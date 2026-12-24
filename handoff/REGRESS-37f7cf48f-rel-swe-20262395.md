@@ -72,3 +72,48 @@
 - 無 commit，未呼叫 `task_pr.py`。
 - worktree `REGRESS-37f7cf48f-rel-swe-20262395` 未改檔。
 - 未讀取或印出任何金鑰；未修改 regress 報告與 `REGRESS-37f7cf48f-triage.md`。
+
+### 續派（rel-triage，2026-12-24 21:27）
+**原因：** 上一輪停在「未判定」；推進器判定無進展 69 分（門檻 60 分）。本輪範圍收斂為不需 cargo build 的證據收集。
+**範圍（依序，只做這三步）：**
+1. 靜態比對 `cf69f21d4`（SA-351，MCP instructions 注入系統提示）前後：D-036 劇本是否依賴「第一次工具呼叫後，模型仍續呼叫」的行為；記錄 `git show cf69f21d4 -- <檔>` 的行號證據。
+2. 確認 `0e9ce95d6`（D-215）對送模型內容的影響：commit 訊息寫「送給模型的工具結果不變」；以 diff 行號驗證，不採信訊息。
+3. 若模型端可用：在 `/home/ubuntu/Workspace/ommd-sandbox/rel-triage/ommd-rc1` 跑一次 D-036，完整 stream 存 `/home/ubuntu/Workspace/ommd-sandbox/rel-swe-20262395/d036-rc1-stream.txt`；模型不可用則記錄 429／無回應並停止，不重試迴圈。
+**限制（不變）：** 不 build；不繞過 CARGO-GATE；不 commit，除非判定為產品缺陷且已有修正計畫。
+**判定輸出：** 產品缺陷／腳本缺陷／模型依賴 三擇一，附證據行號；產品缺陷才改碼並走 `task_pr.py open REGRESS-37f7cf48f`。結果寫在本段之後的 `### 續派結果` 標題下。
+
+### 續派結果
+
+**判定：模型依賴（暫定）。** 不改碼、不 commit、不開 PR（判定非產品缺陷，無修正計畫）。
+
+**步驟 1：cf69f21d4（SA-351）對 D-036 提示無影響**
+- 注入點：`oh-my-moda/crates/oh-my-moda-agent/src/agent.rs:569`，`system_parts.extend(self.mcp_instructions()); // REQ-314`。
+- 內容來源：`tool/mcp/instructions.rs:45`，`(!section.is_empty()).then(...)`；無任何非空 instructions 時回傳 `None`，不加任何段落。
+- D-036 stub 的 initialize 回應（`oh-my-moda/tests/acceptance/D-036.sh:28`）只含 `protocolVersion`、`capabilities`、`serverInfo`，沒有 `instructions`。因此 D-036 送給模型的系統提示與 cf69f21d4 前相同。
+- 結論：cf69f21d4 不能解釋 D-036 的行為差異。
+
+**步驟 2：0e9ce95d6（D-215）未改送模型的工具結果（diff 行號驗證）**
+- `oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs` 改動：refuse（約 450–452 行）、工具執行（約 527–560 行）、拒絕路徑（約 577–580 行）。
+- 送模型的部分不變：`result_string`（`tool_result_text`）、`tool_results.push(...)`、`push_tool_result(...)` 皆未改，只改 `render_tool_result`／`render_refusal` 的顯示呼叫。
+- 新增的 `FilePreview::read`（約 527 行）只讀檔、不寫入 messages。
+- `tool/mcp/catalog.rs` 改動只在 `report()`，呼叫 `terminal_output::note()`，影響 stderr，不進模型。
+- 結論：commit 訊息的「送給模型的工具結果不變」與 diff 一致。
+
+**步驟 3：rc1 完整 stream（模型可用，但第三次請求逾時）**
+- 執行：`/home/ubuntu/Workspace/ommd-sandbox/rel-triage/ommd-rc1`，經 `moda_env.py` 跑 Run A，stream 存 `/home/ubuntu/Workspace/ommd-sandbox/rel-swe-20262395/d036-rc1-stream.txt`。
+- 實際序列（取自該檔）：
+  1. 模型第 1 輪：`ListMcpResourcesTool`，回傳 `res://d036`（is_error false）。
+  2. 模型第 2 輪：`mcp__t__echo {"text":"one"}`，回傳 `ECHO-D036:one`（is_error false）。
+  3. 第 3 次模型請求無回應，結果 `duration_api_ms: 100047`、`num_turns: 2`、`Interrupted · by system (shutdown)`，即腳本的 100 秒 `timeout` 殺掉 ommd。
+- 結論：ommd 在工具結果後等待第三次模型回應，端點未在 100 秒內回應。這與 `loop_.rs:212-244`（工具後必再送模型）一致。產品端沒有「工具後停止」的分支；停止來自模型端無回應。
+- 同一腳本先前的重跑：第一次 `HTTP 429` 三次重試；第二次無任何工具呼叫即逾時（`runA-raw.txt`）。模型端在本次 session 不穩定。
+
+**與原 Reply 的差異**
+- 原 Reply 列 `cf69f21d4` 為「最可疑」：步驟 1 證據排除此候選。
+- `0e9ce95d6` 原列「未讀 diff」：步驟 2 已讀，排除。
+
+**殘留風險（不影響判定，供 lead 參考）**
+- 100 秒腳本逾時與模型端延遲的相互作用，使 D-036 Run A 在模型慢時必然失敗。若要讓此驗收穩定，需 qa 調整逾時或改用可用模型；此屬腳本／環境面，非產品程式碼。
+- 未驗證 rc.6（c840e208b）當時使用的模型；若 rc.6 用的是不同模型，則「模型依賴」的結論需與該模型比對。
+
+**本輪未做**：build（CARGO-GATE）、commit、`task_pr.py`。worktree 未改檔。

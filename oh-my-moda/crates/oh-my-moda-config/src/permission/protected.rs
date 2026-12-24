@@ -62,8 +62,8 @@ pub fn check(tool_name: &str, args: &Value, cwd: &Path, home: Option<&Path>, ses
 /// 不能由 allow 規則核准的呼叫在 Manual、AcceptEdits、DontAsk 的結果；其他模式與其他呼叫回
 /// `None`，照原流程。[`ToolClass::AlwaysAsk`] 在 Plan、BypassPermissions 也要詢問，auto 模式送分類器。
 pub fn decision(mode: PermissionMode, class: &ToolClass) -> Option<Decision> {
-    let (hit, unresolvable) = match class {
-        ToolClass::Guarded { hit, unresolvable } => (hit, unresolvable),
+    let hit = match class {
+        ToolClass::Guarded { hit, .. } => hit,
         ToolClass::AlwaysAsk(what) => {
             return match mode {
                 PermissionMode::DontAsk => Some(Decision::Deny { reason: format!("permission denied: DontAsk mode: {what}") }),
@@ -81,10 +81,6 @@ pub fn decision(mode: PermissionMode, class: &ToolClass) -> Option<Decision> {
     };
     match mode {
         PermissionMode::DontAsk => Some(Decision::Deny { reason: format!("permission denied: DontAsk mode: {reason}") }),
-        // 無法解析的路徑維持直接拒絕（D-134）
-        PermissionMode::Accept | PermissionMode::AcceptEdits if *unresolvable => Some(Decision::Deny {
-            reason: format!("permission denied: cannot resolve path (symbolic link loop or unreadable component); {reason}"),
-        }),
         PermissionMode::Manual | PermissionMode::Accept | PermissionMode::AcceptEdits => Some(Decision::Prompt { reason }),
         PermissionMode::Plan | PermissionMode::Auto | PermissionMode::BypassPermissions => None,
     }

@@ -291,7 +291,8 @@ echo 2 > "$FX/failmain"; POLL=1 ci --sha "$C4" --timeout 20 --baseline "$C3"; ch
 echo 9 > "$FX/failmain"; POLL=1 ci --sha "$C4" --timeout 30 --baseline "$C3"; chk "基準查詢連續 3 次失敗 → CI ERROR" '^CI ERROR gh 連續 3 次失敗（基準查詢' 3; rm -f "$FX/failmain"
 
 echo "== 15 ci-changes.sh（changes job）：只改文件 → code=false；scripts／deps 依路徑；出版分支、無基準、pr/ PR 的規則"
-CR=$T/chg; mkdir -p "$CR/scripts"; cp "$SRC/scripts/ci-changes.sh" "$SRC/scripts/ci-diff-base.sh" "$CR/scripts/"
+CR=$T/chg; mkdir -p "$CR/scripts/py"; cp "$SRC/scripts/ci-changes.sh" "$SRC/scripts/ci-diff-base.sh" "$CR/scripts/"
+cp "$SRC/scripts/py/ci_tested_base.py" "$SRC/scripts/py/ci_baseline.py" "$CR/scripts/py/"
 gc() { git -C "$CR" -c user.name=t -c user.email=t@example.invalid "$@"; }
 gc init -q -b main; gc add -A; gc commit -q -m base; gc update-ref refs/remotes/origin/main HEAD; CB=$(gc rev-parse HEAD)
 chg() { # <檔案…>：在新分支上改這些檔，跑 ci-changes.sh（EVENT/REF/HEAD_REF 由呼叫端環境給）→ OUT＝code/scripts/deps 三行合併
@@ -311,7 +312,23 @@ REF=refs/heads/release/v9.9.9 chg docs/x.md; cchk "出版分支只改文件仍 c
 EVENT=pull_request REF=refs/pull/1/merge HEAD_REF=pr/fix-a chg docs/x.md; cchk "pr/ PR：scripts 一律 true" "code=false scripts=true deps=false"
 EVENT=workflow_dispatch chg docs/x.md; cchk "workflow_dispatch → 全跑" "code=true scripts=true deps=true"
 gc checkout -q -B empty "$CB"; OUT=$(cd "$CR" && bash scripts/ci-changes.sh | grep -v '^#' | paste -sd' '); cchk "沒有差異 → 全跑" "code=true scripts=true deps=true"
-EVENT=push REF=refs/heads/main BEFORE=0000000000000000000000000000000000000000 chg docs/x.md; cchk "push main、before 無效 → 全跑" "code=true scripts=true deps=true"
+reset; EVENT=push REF=refs/heads/main BEFORE=0000000000000000000000000000000000000000 chg docs/x.md; cchk "push main、查不到實跑通過的 run → 全跑" "code=true scripts=true deps=true"
+echo "== 15b push main 的基準＝最近實跑 cargo test 通過的祖先（ci_tested_base.py；2026-12-24 #775／#779 被取代的 run 漏測）"
+mc() { gc add -A; gc commit -q -m "$1"; gc rev-parse HEAD; }
+gc checkout -q -B mainx "$CB"; mkdir -p "$CR/oh-my-moda/crates/a" "$CR/docs"; echo 1 >> "$CR/oh-my-moda/crates/a/lib.rs"; P=$(mc p)
+echo 2 >> "$CR/oh-my-moda/crates/a/lib.rs"; CC=$(mc c)
+echo d >> "$CR/docs/d.md"; D1=$(mc d1)
+reset; runs runs_main.json "$(run 302 "$CC" completed push main)" "$(run 301 "$P" completed push main "$M1")"; jobs 302 cancelled skipped; jobs 301 success success
+OUT=$(cd "$CR" && EVENT=push REF=refs/heads/main BEFORE=$CC bash scripts/ci-changes.sh 2>/dev/null | grep -v '^#' | paste -sd' ')
+cchk "程式碼 push 的 run 被取代、接著只改文件 → 基準＝P、補跑（不用 before）" "code=true scripts=false deps=false"
+echo e >> "$CR/docs/e.md"; D2=$(mc d2)
+reset; runs runs_main.json "$(run 303 "$D1" completed push main)" "$(run 302 "$CC" completed push main "$M1")" "$(run 301 "$P" completed push main "$M2")"
+jobs 303 skipped skipped; jobs 302 success success; jobs 301 success success
+OUT=$(cd "$CR" && EVENT=push REF=refs/heads/main BEFORE=$D1 bash scripts/ci-changes.sh 2>/dev/null | grep -v '^#' | paste -sd' ')
+cchk "程式碼 commit 已測過、連續只改文件 → 仍略過" "code=false scripts=false deps=false"
+echo 9 > "$FX/fail"; OUT=$(cd "$CR" && EVENT=push REF=refs/heads/main BEFORE=$D1 bash scripts/ci-changes.sh 2>/dev/null | grep -v '^#' | paste -sd' '); rm -f "$FX/fail"
+cchk "gh 查詢失敗 → 全跑（寧可多跑）" "code=true scripts=true deps=true"
+unset P CC D1 D2
 unset EVENT REF HEAD_REF
 
 echo

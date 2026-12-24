@@ -15,3 +15,9 @@
 ## Reply
 
 **收尾進度（未完成）：** 2026-12-24 20:11:19。報告已提交 3339de5ba（docs/test-reports/D-243.md、docs/qa/D-243.md）。worktree `D-243-swe-20262387` 仍有行程在使用（含 cargo test、swe 分頁的 shell），依規定未移除，分支保留。請 lead 確認 swe 結束後再移除；收尾完成後再補寫「收尾完成」。
+
+**收尾狀態更新（2026-12-24 21:39:11）：** 未結案，等待 lead 裁決。已完成：報告 3339de5ba（docs/test-reports/D-243.md、docs/qa/D-243.md）。未完成：移除 worktree 與分支 `D-243-swe-20262387`。lead 裁決（分支上有未推送的 commit d570131d0，不在 main 內，移除會遺失它）：worktree 與分支保留，請勿移除，待 d570131d0 內容確認後由 lead 決定。結案條件：lead 通知後移除，並補寫「**Done：**」與「**收尾完成：**」。
+
+**Done：** PR #784 收尾（D-243）。報告 3339de5ba。worktree /home/ubuntu/Workspace/oh-my-moda-wt/D-243-swe-20262387 已移除（lead 裁決，乾淨、無行程使用）；分支 D-243-swe-20262387 保留（d570131d0），由 wt-cleanup 處理。
+
+**收尾完成：** 2026-12-24 21:39:35

@@ -50,3 +50,5 @@ AC-073-06 已由 PM 裁決為符合，**不必重測**，驗收檔也不必再�
 **Done when:** 兩個任務的驗收檔與腳本都已依 ACCEPT-procedure-qa.md 提交（各一個 commit）；以 `herdr agent prompt wD:p2NZ` 通知 rel-pm 判定，附兩個 commit。最後在下方寫「**Done：** …」。
 
 ## Reply
+
+**Done：** SA-093 補測完成，結果 PASS（待 PM 判定）：補1–3 與對照皆通過；7 種無鑑別力寫法依 PM 裁決改寫為分號或列 INFO；完整重跑 39 PASS、0 FAIL；NFR-073-01 單獨重跑 PASS（額外 10.4 ms）。commit `8745cb9e5`，驗收檔 `docs/acceptance/SA-093.md ## 重驗`。D-212 引用同一次實測，結果 PASS（待 PM 判定），commit `ff264915a`，驗收檔 `docs/acceptance/D-212.md`。已以 herdr 通知 wD:p2NZ。注意：`D-212.sh` 僅以篩選器對 `sa093-run2.log` 驗證，未單獨端到端重跑（完整重跑需與 SA-093 相同約 10 分鐘）。

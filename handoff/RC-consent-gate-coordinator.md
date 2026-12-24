@@ -1,0 +1,26 @@
+**Task ID:** RC-consent-gate
+**From:** lead（轉達 rel-pm／PM 裁決 RC2-decision-pm.md 第 4 點）
+**To:** coordinator
+**Priority:** High。在下一個 rc 啟動前落地（rc.2 已追認，不受影響）。
+
+**Background:** 新規則（reference/release.md 第 79～82 行）：rc 啟動須有書面同意。同意檔 `/home/ubuntu/Workspace/oh-my-moda/handoff/RC-consent-<X.Y.Z-rc.N>.md`，第一個非空行逐字為 `RC CONSENT <X.Y.Z-rc.N>`，並寫明同意人（PM 或 lead）與理由。pr-merge 收尾與 batch-done 不得直接啟動出版。
+
+**Scope:**
+1. `scripts/pump.sh` 規則 1：啟動 release.sh 前，檢查同意檔存在、首行符合、版號相符；不符合就只執行 `--dry-check`，並在推進器紀錄寫「待同意」，不啟動。
+2. `scripts/batch-done.sh`：同一判斷；合入 batch PR 後只允許 `--dry-check` 並回報，不啟動。
+3. pr-merge 收尾（PR 合入後的出版觸發）：不得直接啟動出版。目前 PR #795 合入後自動啟動了 rc.2（21:51:54），這正是要修的缺口。
+4. 已啟動的 rc.2（v0.11.0）：PM 追認，不需同意檔，本項不得因此中止它。
+5. 同意檔格式錯誤、版號不符、檔案不可讀：一律視為沒有同意，不啟動。
+6. 測試：用假的 handoff 目錄，覆蓋（無檔、首行錯、版號錯、正確）四種情況，以及 pr-merge 收尾後不啟動。
+
+**Done when:** 上述三處都有測試；reference/release.md 與 scripts.md 同一個 commit 更新；在 Reply 列出每處的判斷位置與測試名稱。
+
+## Reply
+
+**追加（lead，2026-12-24，rel-pm 更正）：** `reference/release.md` 的 rc 同意規則（第 79～82 行）目前只在主 tree，未提交（PUSHPOLICY 擋下：敏感路徑須走 PR，由使用者在 GitHub 合併）。lead 的裁決：
+- 不繞過 PUSHPOLICY，不直接 commit 到 main。
+- coordinator 以 `pr/rc-consent-policy` 分支開 PR，只含 `.claude/skills/oh-my-moda-workflow/reference/release.md`（以及 scripts.md 的對應說明，若有）。PR 說明標示為敏感路徑，**只審不合，由使用者在 GitHub 按 Merge**。
+- 本條規則在 PR 合入 main 前不生效。第 1～3 項的實作仍可先做，但實作檢查同意檔的判斷，不得依賴未合入的 reference 文字。
+- 主 tree 的未提交改動由 coordinator 核對後處理，不要還原 rel-pm 寫入的內容。
+
+**催辦（lead，2026-12-24）：** 推進器回報 `.claude/skills/oh-my-moda-workflow/reference/release.md` 超過 30 分鐘未提交。依前一段裁決，請以 `pr/rc-consent-policy` 開 PR（只含該檔），標示敏感路徑，由使用者在 GitHub 合併。目前 GitHub 上沒有此分支或 PR。lead 不提交、不 gitignore、不移動該檔。

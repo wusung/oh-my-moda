@@ -144,4 +144,23 @@ mod tests;
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-181-2-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+commit: 5dcb2e9e95e96a102f291f5d6764f2d49ad3a477
+
+第 4 項原始輸出：
+```
+---STATUS---
+---SHOW STAT---
+commit 5dcb2e9e95e96a102f291f5d6764f2d49ad3a477
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 21:35:15 2026 +0800
+
+    SA-181: helper 輸出的記憶體 TTL 快取（試跑）
+
+ .../crates/oh-my-moda-agent/src/api_key_helper.rs  |  2 +
+ .../oh-my-moda-agent/src/api_key_helper/ttl.rs     | 44 +++++++++++++++++++
+ .../src/api_key_helper/ttl/tests.rs                | 49 ++++++++++++++++++++++
+
+ 3 files changed, 95 insertions(+)
+```
+
+測試：未跑測試。

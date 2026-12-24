@@ -46,3 +46,9 @@
 **進度（coordinator 2026-12-24 20:10:30）：** #778（缺陷 2、3）review 兩輪退回，已裁決並修正（head 86a65fe0a）：CLOSED 前置 PR 同停放流程（不催開 PR，乾淨閒置關 tab，裁決由 scan 通知 lead）；CLOSED 停放期間 verify-fail 仍由規則 10 派（與 #776 review 裁決一致）。等第三輪 review。上一條 pending「CLOSED 是否重派」已定案。
 
 **進度（coordinator 2026-12-24 20:29:18）：** #778 CI FAIL 51581175492（scripts-e2e）：hooks-test 一案仍期待「前置 PR CLOSED → 擋」，與 CLOSED 同停放的裁決不符。已改為乾淨 CLOSED → 放行（同 OPEN），並補「CLOSED＋未追蹤檔 → 擋」；hooks-test 738／0 通過。重推 pr/park-scan-fix，等新 review 與 CI。
+
+**進度（coordinator 2026-12-24 21:33:16）：** 升級的 #783、#791、#792、#793、#794：#791 由 #792 取代（待使用者／platform 關閉）；#792、#793 review FAIL 已派修；#794 與 main 衝突已解（e5c65ed16）等 review；#783 由推進器 10b-pr 處理。
+
+**進度（coordinator 2026-12-24 22:37:04）：** #778（缺陷 1–6 中的 2、3、4–6 與 CLOSED 停放）待新 review（c6bdade15）；#788（CI 漏測修正）已 APPROVED、請 platform 以 pr-merge.sh 合併，合併後寫本單結案。
+
+**進度（coordinator 2026-12-24 22:37:32）：** #788（CI 漏測）已合入（MERGED）。#778 最新 head c6bdade15 等 review；合入後本單的 CLOSED 停放與 CI 修正均完成。

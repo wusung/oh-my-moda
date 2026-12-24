@@ -498,8 +498,9 @@ chk "停放：hook 以假 gh 查前置 PR 狀態" grep -q 'gh pr view 736' "$E_L
 pt '```\n**等前置 PR：** #736\n```\n'; expect deny "停放：標記寫在圍欄程式碼區塊內不算 → 擋" $HP "$(bj 'herdr tab close wD:t13')" $ME $PG
 pt '> **等前置 PR：** #736\n'; expect deny "停放：標記寫在引用內不算 → 擋" $HP "$(bj 'herdr tab close wD:t13')" $ME $PG
 pt '**等前置 PR：** #736\n'; echo '736 MERGED' > "$T/gh-state"; expect deny "停放：前置 PR 已合入 → 擋（交 lead 派工接續）" $HP "$(bj 'herdr tab close wD:t13')" $ME $PG; why "理由寫前置 PR 狀態" "前置 PR #736 狀態 MERGED"
-echo '736 CLOSED' > "$T/gh-state"; expect deny "停放：前置 PR 已關閉未合入 → 擋" $HP "$(bj 'herdr tab close wD:t13')" $ME $PG
-echo '736 OPEN' > "$T/gh-state"; echo u > "$W13/untracked.txt"; expect deny "停放：worktree 有未提交（未追蹤）檔 → 擋" $HP "$(bj 'herdr tab close wD:t13')" $ME $PG; why "理由寫未提交改動" "未提交"
+echo '736 CLOSED' > "$T/gh-state"; expect allow "停放：前置 PR 已關閉未合入＋worktree 乾淨 → 放行關 tab（同 OPEN，不催開 PR）" $HP "$(bj 'herdr tab close wD:t13')" $ME $PG
+echo '736 CLOSED' > "$T/gh-state"; echo u > "$W13/untracked.txt"; expect deny "停放：前置 PR CLOSED、worktree 有未追蹤檔 → 擋" $HP "$(bj 'herdr tab close wD:t13')" $ME $PG; why "理由寫未提交改動" "未提交"
+echo '736 OPEN' > "$T/gh-state"; expect deny "停放：worktree 有未提交（未追蹤）檔 → 擋" $HP "$(bj 'herdr tab close wD:t13')" $ME $PG; why "理由寫未提交改動" "未提交"
 rm -f "$W13/untracked.txt" "$R/handoff/ZT-908-"*.md; g worktree remove --force "$W13"; set_tabs "${DEFTABS[@]}"
 expect allow "關閉查無交接單／worktree 的 swe tab（unknown）" $HP "$(bj 'herdr tab close wD:t1')" $ME
 set_tabs "${DEFTABS[@]}" wD:t8=swe-8

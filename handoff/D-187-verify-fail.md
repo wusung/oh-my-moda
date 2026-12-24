@@ -29,3 +29,14 @@
 ## 其他
 - 審查提出的非阻擋項：`mount_check.rs:101` 寫 5.14，PR 說明寫 5.13，請統一；`node()` 對 `mount_by_statx` 的 ENOSYS 未退回 `mount_by_handle`，請修（4.11 以前的核心沙箱會全部拒絕執行）。
 - 修正後重推 `D-187`，等新 head 的 review。
+
+## 重驗：PR #786 merge-guard FAIL（head 9ef251149c70222fb1be511bc9c7225a37ae4e0b）
+**來源：** 任務分支 `D-187-swe-20262390` 的 PR #786 merge-guard FAIL（head 9ef251149c70222fb1be511bc9c7225a37ae4e0b），PR https://github.com/wusung/oh-my-moda/pull/786
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> 新增 bash 邏輯（scripts.md「撰寫新腳本：預設 Python」；bash_lint.py，前 5 筆）：BASH-LINT FAIL 1 9ef2511 scripts/wt-cleanup.sh:71 function in_use() { # $1=worktree 路徑：任何 cwd（herdr、行程、ommd 登記）等於它或在它底下
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-187` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

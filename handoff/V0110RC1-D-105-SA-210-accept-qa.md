@@ -35,3 +35,5 @@
 **Done when:** `docs/acceptance/D-105.md` 新增，`docs/acceptance/SA-210.md` 末尾追加 `## 重驗`（都在 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/ 下），附真實輸出與執行檔 sha256；提交後通知 pm（wD:pW）。
 
 ## Reply
+
+**Done：** D-105 已驗收，結果 FAIL（待 PM 判定）：stub 14 PASS、a20 FAIL（主對話第二次請求無 thinking）；真實模型 20 項（允許 19、拒絕 2、空白 0、實際執行 14/20），commit `9b337c96a`，驗收檔 `docs/acceptance/D-105.md`，PM 已於 `aa2f7db6e` 判定。SA-210 重驗結果 FAIL（待 PM 判定；唯 #12 依交接單歸 SA-303）：SA-210.sh 16 PASS；SA-210-turn.sh 全 PASS；新增 #4 `--resume` token 測試 PASS，commit `46b3c1aa2`，驗收檔 `docs/acceptance/SA-210.md ## 重驗`。已以 herdr 通知 wD:pW。

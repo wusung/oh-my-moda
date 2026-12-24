@@ -103,7 +103,7 @@ fn c5_search_results_skip_links_to_denied_files() {
     assert!(!matches.iter().any(|m| m.contains("lnk")), "{matches:?}");
 }
 
-/// AC-298-33（C33）：迴圈一律拒絕，與規則、模式無關；懸空連結看它指向哪裡。
+/// AC-298-33（C33）：迴圈在 bypassPermissions 直接拒絕；其他模式回到詢問，-p 無核准者因此拒絕（FR-153-32）。懸空連結看它指向哪裡。
 #[test]
 fn ac_298_33_loops_and_dangling_links() {
     let env = Env::new();
@@ -114,7 +114,8 @@ fn ac_298_33_loops_and_dangling_links() {
     for mode in ["bypassPermissions", "acceptEdits", "default"] {
         let run = env.run(json!({"defaultMode": mode, "allow": ["Edit", "Write", "Read"]}), &[], &loops);
         for (text, is_error) in &run.results[..5] {
-            assert!(*is_error && text.contains("cannot resolve path"), "{mode}: {text}");
+            let refused = if mode == "bypassPermissions" { text.contains("cannot resolve path") } else { text.contains("not granted") };
+            assert!(*is_error && refused, "{mode}: {text}");
         }
         assert!(run.results[5].0.contains("TOP-OK"), "會話繼續：{:?}", run.results[5]);
     }
