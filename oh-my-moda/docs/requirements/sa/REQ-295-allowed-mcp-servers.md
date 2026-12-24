@@ -56,7 +56,7 @@
 - FR-295-02：未設定時不限制；任一有效來源設定了白名單（包含空陣列）就啟用檢查，各來源的項目取聯集。
 - FR-295-03：managed 設定 `allowManagedMcpServersOnly: true` 時，忽略其他層的 `allowedMcpServers`。該鍵寫在非 managed 層時不生效，並在 debug log 記錄。managed 只設此鍵而沒有白名單時，視為未設定白名單，並在 debug log 註明目前不限制伺服器（官方未載明，ommd 自訂）。
 - FR-295-04：先檢查黑名單，再檢查白名單，兩者都通過才載入。
-- FR-295-05：依伺服器類型比對，規則如上表。`serverUrl`、`serverCommand` 的比對依 REQ-115 FR-115-09～11，但白名單的 `serverUrl` 有兩點較嚴（照 CC 2.1.357 實測，2026-12-24，待 PM 確認）：
+- FR-295-05：依伺服器類型比對，規則如上表。`serverUrl`、`serverCommand` 的比對依 REQ-115 FR-115-09～11，但白名單的 `serverUrl` 有兩點較嚴（照 CC 2.1.357 實測，PM 2026-12-24 核可）：
   - 路徑結尾的 `/` 不忽略：`https://a.test/mcp` 不放行 `https://a.test/mcp/`，反之亦然。
   - 查詢字串不忽略：`https://a.test/mcp` 不放行 `https://a.test/mcp?x=1`。
   - 規則以 `*` 結尾涵蓋到，或規則沒有路徑時，照常放行。其餘正規化（帳號密碼、`#` 片段、預設 port、`..`）與黑名單相同。
@@ -119,7 +119,7 @@
   | `${V}`、`${V}/*` | — | `https://a.test/mcp`、`https://a.test` → `https://a.test/mcp` |
   | `https://${V:-*.test}/*` | 未設 → `https://a.test/mcp` | `*.test` → `https://a.test/mcp` |
 - AC-295-12（FR-295-06，不退回名稱）：遠端 `h`、stdio `c`。清單為 `{"serverUrl": "https://${V}/*"}`、`{"serverName": "h"}`、`{"serverName": "c"}`，`V` 分別為 `*`、空字串、未設 → `h` 封鎖，`c` 載入。加上 `{"serverUrl": "https://a.test/*"}`，`h` 為 `https://a.test/mcp` → `h` 載入。清單為 `{"serverCommand": ["sh", "${N}"]}`（`N` 未設）與兩個 `serverName` → `c` 封鎖，`h` 載入。
-- AC-295-13（FR-295-05，待 PM 確認）：規則 `https://a.test/mcp` → `https://a.test/mcp`、`https://u:p@a.test/mcp`、`https://a.test:443/mcp` 載入；`https://a.test/mcp/`、`https://a.test/mcp?x=1` 封鎖。規則 `https://a.test/*`、`https://a.test` → 五者都載入。
+- AC-295-13（FR-295-05）：規則 `https://a.test/mcp` → `https://a.test/mcp`、`https://u:p@a.test/mcp`、`https://a.test:443/mcp` 載入；`https://a.test/mcp/`、`https://a.test/mcp?x=1` 封鎖。規則 `https://a.test/*`、`https://a.test` → 五者都載入。
 - AC-295-10：使用者層列 A；未信任資料夾的專案設定列 B → B 封鎖。信任後 → B 可通過白名單檢查，仍須經專案伺服器核准。
 
 # 相依
@@ -134,10 +134,11 @@
 
 # 開放問題
 
-FR-295-05 白名單不忽略結尾 `/` 與查詢字串：照 CC 實測補入，待 PM 確認。
+無。FR-295-05 白名單不忽略結尾 `/` 與查詢字串，PM 2026-12-24 核可（照 CC）。
 
 # 變更紀錄
 
+- 2026-12-24：PM 採用 c55eb34ff，並核可 FR-295-05 白名單較嚴的兩點。
 - 2026-12-24：FR-295-06 補「改變 URL 範圍」的定義、預設值與不退回名稱；FR-295-05 補白名單較嚴的兩點；新增 AC-295-11～13 與 CC 2.1.357 實測（SA-316，lead 要求）。
 - 2026-12-22：初版（SA）。
 - 2026-12-22：PM 採用。FR-295-03 補 debug log；前置條件更新為只剩 D-114。
