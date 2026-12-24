@@ -19,3 +19,6 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-342-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+本 PR 僅增量新增測試與說明文件（267 新增、0 刪除），不修改程式行為，不退回既有行為。對應 REQ-066（AC-066-01～06）：clap 路由測試 8 個（args/tests.rs）驗證 mcp list/add/add-json/login --no-browser/reset-project-choices/get/remove 全數解析為 Commands::Mcp，未被 prompt 位置參數吞入互動模式；run 層測試 4 個（commands/mcp/tests.rs）驗證 add→list 伺服器可列、remove→get 回傳非零並含「找不到」、未核准伺服器顯示 Pending approval 且 list 不崩潰、reset-project-choices 清除核准狀態；add_json 測試新增 TEST_CWD_MUTEX 序列化行程全域 env::current_dir，消除 bin 目標內測試 cwd 賽跑。改動僅觸及 crates/ 內 Rust 檔與 docs/notes/swe/SA-086.md 說明，未涉 scripts／hooks／.claude／.github／AGENTS.md、無巢狀重複目錄、備份暫存檔、衝突標記、憑證，亦無 crates/ 外 .rs。merge-platform 自檢：cargo check --workspace --tests、cargo test（cli bin 179 測試、0 失敗）、module_lint 全通過；CI 仍以 release-bin 實際執行檔重驗 acceptance。無實作缺陷，無需求待釐清。
+**Head：** 4e2e47c84a4663a33b715414173ea2498e30419d
+**Review：** PASS

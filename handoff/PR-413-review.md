@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-413-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 0427eecfdffdedcfc233ec4c711dcfda7174200e
+**Review：** PASS
+
+SA-064：PR 僅新增一筆整合測試 `login_cancel_does_not_write_credential_file`（+33 行），對應 AC-064-05（登入取消/逾時不寫入憑證檔、輸出明確錯誤、非零退出碼）。自動檢查無巢狀目錄、無備份檔、無衝突標記、無 scripts/hooks/AGENTS.md 變動、無憑證；單一測試檔，與任務範圍相符，無明顯正確性缺陷。

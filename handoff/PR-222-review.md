@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-222-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** df506ac93a98416055c326e3b56b31b5563a8b5e
+**Review：** PASS
+
+本 PR 僅異動 `oh-my-moda/docs/requirements/sa/REQ-207-interactive-layout.md`（+8／－1），為需求文件的純文字補充，與 commit 訊息「SA-210: REQ-207 補固定底部區（使用者 2026-12-16 截圖）」一致。新增固定底部區描述（依使用者截圖 docs/evidence/SA-210-cc-fixed-bar-20261216.png）、官方文件來源、FR-207-14（固定底部區）、AC-207-14／AC-207-15（pty 實測驗收）與已決項；未刪除既有行為，未碰觸 scripts／hooks／.claude/.github/AGENTS.md，無備份暫存檔、無衝突標記、無憑證外洩，自動檢查亦無異常。次要觀察：FR-207-14 插在 FR-207-11 與 FR-207-12 之間，且 FR-207-13 未出現，僅為編號間隔，不影響需求內容，不阻斷合入。建議合入 main。

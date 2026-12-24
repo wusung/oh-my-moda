@@ -438,5 +438,55 @@ class DeployContains(unittest.TestCase):
         self.assertEqual(p.returncode, 2)
 
 
+
+    def deploy_with_manifest(self, tip, semver, merges):
+        """v<semver> tag 於 tip，合併清單＝merges（release.sh 寫法：只列生效的合併）。"""
+        self.git("tag", f"v{semver}")
+        self.deploy(tip, semver)
+        mani = self.state / "release" / "manifest"
+        mani.mkdir(parents=True, exist_ok=True)
+        (mani / f"v{semver}.txt").write_text("".join(f"{m} {m}\n" for m in merges), encoding="utf-8")
+
+    def test_reverted_then_redone_is_in(self):
+        """D-093 型：合併 m1 被 revert，之後重做 m2；清單只含 m2 → IN（還原的合併不要求在部署內）。"""
+        m1, _ = self.pr_merge(587, "D-093-swe-1")
+        self.git("revert", "--no-edit", "-m", "1", m1)
+        m2, _ = self.pr_merge(591, "D-093-swe-2")
+        tip = self.git("rev-parse", "HEAD")
+        self.deploy_with_manifest(tip, "0.11.0-rc.1", [m2])
+        self.assertEqual(self.cli("D-093"), (0, [f"DEPLOY-IN D-093 {tip[:9]} 合併清單 v0.11.0-rc.1"]))
+
+    def test_reverted_redo_not_deployed_is_missing(self):
+        """同上，但重做的 m2 不在清單（未進部署）→ MISSING，訊息只列 m2。"""
+        m1, _ = self.pr_merge(587, "D-093-swe-1")
+        self.git("revert", "--no-edit", "-m", "1", m1)
+        m2, _ = self.pr_merge(591, "D-093-swe-2")
+        tip = self.git("rev-parse", "HEAD")
+        self.deploy_with_manifest(tip, "0.11.0-rc.1", [])
+        self.assertEqual(self.cli("D-093"), (1, [f"DEPLOY-MISSING D-093 標 Deployed 但不在部署 {tip[:9]}（未含 {m2[:9]}）"]))
+
+    def test_all_reverted_not_redone_is_missing(self):
+        """SA-062 型：唯一的合併 m1 被 revert、沒有重做 → 仍 MISSING（不得因還原而通過）。"""
+        m1, _ = self.pr_merge(43, "SA-062-swe-1")
+        self.git("revert", "--no-edit", "-m", "1", m1)
+        self.write("oh-my-moda/crates/other.rs", "x\n")
+        self.commit("other")
+        tip = self.git("rev-parse", "HEAD")
+        self.deploy_with_manifest(tip, "0.11.0-rc.1", [])
+        self.assertEqual(self.cli("SA-062"), (1, [f"DEPLOY-MISSING SA-062 標 Deployed 但不在部署 {tip[:9]}（未含 {m1[:9]}）"]))
+
+    def test_restored_revert_requires_original(self):
+        """還原又被還原（恢復）：m1 → revert r1 → revert r2（＝恢復 m1）→ m1 須在部署內。"""
+        m1, _ = self.pr_merge(587, "D-093-swe-1")
+        self.git("revert", "--no-edit", "-m", "1", m1)
+        r1 = self.git("rev-parse", "HEAD")
+        self.git("revert", "--no-edit", r1)
+        tip = self.git("rev-parse", "HEAD")
+        self.deploy_with_manifest(tip, "0.11.0-rc.1", [])
+        self.assertEqual(self.cli("D-093"), (1, [f"DEPLOY-MISSING D-093 標 Deployed 但不在部署 {tip[:9]}（未含 {m1[:9]}）"]))
+        self.deploy_with_manifest(tip, "0.11.0-rc.2", [m1])
+        self.assertEqual(self.cli("D-093"), (0, [f"DEPLOY-IN D-093 {tip[:9]} 合併清單 v0.11.0-rc.2"]))
+
+
 if __name__ == "__main__":
     unittest.main()

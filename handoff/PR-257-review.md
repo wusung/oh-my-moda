@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-257-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** ae138cbf53fd617102da1d88c6f47a58de4dee31
+**Review：** PASS
+
+判定摘要：三檔改動（scripts/lib-release.sh 一行、scripts/py/plan_done.py 新增 39 行、scripts/tests/test_plan_done.py 新增 25 行）對應 commit ae138cbf / 7a5d5665 宣稱目的：將 lib-release.sh plan_review_done 的 awk 判定搬入 scripts/py/plan_done.py，並新增接受 `**規劃完成：<YYYY-MM-DD[ HH:MM[:SS]]>**` 語法；粗體內非日期文字（例如 `**規劃完成：尚未**`）不算完成；只看最後一個 `## Reply` 區，` ``` ` 區塊與 `>` 引用內的標記不計。逐案追蹤測試檔 10 組斷言與實作：MARK 正規式與 done() 的開頭錨定、`## Reply` 重置、圍柵切換、引用過濾、末尾 `**` 鎖定皆正確，10 組斷言預期結果皆可通過。兩呼叫端（release.sh:538、pump.sh:253）僅依賴退出碼（0＝完成、非 0＝跳過），與 awk 原行 `END{exit !ok}` 語義相等，無行為退步。checks.md 列出的備份／暫存檔、衝突標記、憑證外洩、資源類／策略路徑皆無；無需同步更新 reference 文件（release.md、automation.md 僅敘述「Reply 寫 `**規劃完成：**` 前 release.sh 不切該版 rc.1」規則，仍成立）。可交 platform 以 merge commit 併入 main。

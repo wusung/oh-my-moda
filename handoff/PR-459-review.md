@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-459-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 01c0de7704b8e00a624c77a1d75ecc375abd1dc2
+**Review：** PASS
+
+D-051 改動限於 bash tool 呼叫點、新增 proc_group.rs 與回歸測試，沒有無關檔案，也沒有動到 scripts／hooks、沒有憑證或暫存檔。Unix 在 spawn 前呼叫 process_group(0)，逾時或 I/O 錯誤時先 killpg(SIGTERM)，等 2 秒（期間以 try_wait 回收 sh，避免殭屍讓 killpg(pgid,0) 一直成功），之後 killpg(SIGKILL) 再 wait；future 被 drop 時 TreeGuard 只送 SIGKILL、不阻塞；正常完成時 disarm，不會殺掉已脫離管線的背景程序。原本的行為都保留：stdin 為 null（與 tokio output() 預設一致）、移除敏感環境變數、注入 OMMD_SCRATCHPAD_DIR、逾時錯誤仍轉自 Elapsed、輸出 JSON 欄位不變。libc 與 tempfile 已列在 crate 依賴中，Windows 走 taskkill /T /F 並以 cfg 隔開。回歸測試以 pid 檔加 kill(pid,0)＝ESRCH 驗證孫程序已不存在，並附 Cleanup 防止留下孤兒程序。次要觀察，不影響判定：子程序在獨立的程序群組執行後，讀 /dev/tty 的互動式指令會被 SIGTTIN 停住，直到逾時；Drop 的 SIGKILL 在 terminate 中途被取消時，理論上有極小的 pgid 重用窗口。

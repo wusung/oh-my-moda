@@ -98,15 +98,12 @@ fn chains_dotdot_absolute_and_home_follow_real_target() {
 }
 
 #[test]
-fn loops_are_denied_without_prompt() {
+fn loops_ask_instead_of_denying() {
     let fx = Fx::new();
     fx.link("l2", "l1");
     fx.link("l1", "l2");
-    for c in ["touch l1", "touch l1/x", "touch /etc/x l1", "touch l1 l?2", "cp a.txt l1"] {
-        let got = fx.bash(c);
-        assert!(matches!(got, Decision::Deny { .. }), "{c}: {got:?}");
-    }
-    assert!(matches!(fx.write("l1"), Decision::Deny { .. }));
+    fx.prompts(&["touch l1", "touch l1/x", "touch /etc/x l1", "touch l1 l?2", "cp a.txt l1"]);
+    assert!(matches!(fx.write("l1"), Decision::Prompt { .. }));
 }
 
 #[test]

@@ -32,7 +32,14 @@ class H(http.server.BaseHTTPRequestHandler):
         req = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}")
         model = req.get("model", "moda"); sc = json.load(open(SCEN))
         if has_tr(req): blk = {"type": "text", "text": "D058-DONE"}; stop = "end_turn"
-        else: blk = {"type": "tool_use", "id": "toolu_d058", "name": "Write", "input": {"file_path": sc["path"], "content": "D058\n"}}; stop = "tool_use"
+        else:
+            # 工具名與參數鍵都取自請求的 tools 清單（rc.1 為小寫 write、參數 path；CC 名 Write 會回 No such tool）
+            tools = req.get("tools") or []
+            t = next((x for x in tools if (x.get("name") or "").lower() == "write"), None)
+            name = t["name"] if t else "write"
+            props = ((t or {}).get("input_schema") or {}).get("properties") or {}
+            pk = "path" if ("path" in props or not props) else "file_path"
+            blk = {"type": "tool_use", "id": "toolu_d058", "name": name, "input": {pk: sc["path"], "content": "D058\n"}}; stop = "tool_use"
         if not req.get("stream"):
             return self._json({"id": "msg_stub", "type": "message", "role": "assistant", "model": model, "content": [blk],
                                "stop_reason": stop, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}})
@@ -67,6 +74,8 @@ echo "  stub=$OMMD_BASE_URL；HOME=$HOME；$(timeout 60 "$BIN" --version </dev/n
 run() { local tag=$1 st=$2; shift 2
   printf '%s\n' "$st" > "$SETTINGS"; rm -f "$ROOT/proj/w-$tag.txt"
   jq -nc --arg p "$ROOT/proj/w-$tag.txt" '{path:$p}' > "$SCEN"
+  # 2026-12-24 修正（REGRESS-37f7cf48f 第 1 項）：根因是 stub 寫死 CC 名稱 `Write`；rc.1 的工具名為小寫 `write`，依 D-065 回 `No such tool available: Write`，不落到權限閘。
+  # 修法改在 stub：依請求的 tools 清單取實際名稱（見 stub 的 name 與輸入鍵）。不加 --tools（預設工具集含 write）。
   timeout 60 "$BIN" -p --output-format stream-json --verbose --max-turns 3 "$@" "D-058 write test" </dev/null 2>&1 | head -200 > "$ROOT/out/$tag.txt"
   RC=${PIPESTATUS[0]}
   J=$(grep '^{' "$ROOT/out/$tag.txt")
@@ -75,6 +84,17 @@ run() { local tag=$1 st=$2; shift 2
   TRC=$(jq -r 'select(.type=="user") | .message.content[]? | select(.type=="tool_result") | .content|if type=="string" then . else tostring end' <<<"$J" 2>/dev/null | head -1 | cut -c1-140)
   RESERR=$(jq -r 'select(.type=="result") | .is_error' <<<"$J" 2>/dev/null | tail -1)
   WROTE=$([ -e "$ROOT/proj/w-$tag.txt" ] && echo 有 || echo 無)
+  # 2026-12-24 修正：寫入工作目錄成功時 rc.1 不附模式理由，acceptEdits 與 bypassPermissions 無法由此區分。
+  # 改試工作目錄外的寫入：acceptEdits 應拒絕（附 AcceptEdits 理由），bypassPermissions 應放行；以此結果取代 TRC 判定模式。
+  if [ "$TRC" = '{"success":true}' ]; then
+    mkdir -p "$ROOT/outside"; jq -nc --arg p "$ROOT/outside/w-$tag.txt" '{path:$p}' > "$SCEN"
+    timeout 60 "$BIN" -p --output-format stream-json --verbose --max-turns 3 "$@" "D-058 write test" </dev/null 2>&1 | head -200 > "$ROOT/out/$tag.outside.txt"
+    J2=$(grep '^{' "$ROOT/out/$tag.outside.txt")
+    TRC=$(jq -r 'select(.type=="user") | .message.content[]? | select(.type=="tool_result") | .content|if type=="string" then . else tostring end' <<<"$J2" 2>/dev/null | head -1 | cut -c1-140)
+    # 工作目錄內成功＋工作目錄外被拒（requested permissions）＝acceptEdits 的行為；工作目錄外也成功＝bypassPermissions
+    case "$TRC" in *"requested permi"*) TRC="AcceptEdits mode（工作目錄內成功、工作目錄外被拒）";; esac
+    jq -nc --arg p "$ROOT/proj/w-$tag.txt" '{path:$p}' > "$SCEN"
+  fi
   ERR=$(grep -iE 'unknown variant|invalid settings|invalid permission mode|settings 區段無法解析' "$ROOT/out/$tag.txt" | head -2 | cut -c1-200 | paste -sd'|')
 }
 cls() { case "$TRC" in

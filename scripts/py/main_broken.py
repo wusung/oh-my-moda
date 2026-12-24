@@ -3,7 +3,8 @@
 MAIN-CI-fail 修正單 swe-fix-start.sh 找不到 worktree 而 SKIP，swe 名額又滿，main 壞了約 1 小時沒人修）。
 
 A. PR 不背鍋（pr-land.sh 的 pr/*、pr_merge.py 的 task／fix PR）：PR 的 CI FAIL 與 main 自己的失敗相同 → PR WAIT，不寫 verify-fail、不通知作者修。
-   main 狀態＝origin/main 最新一個已完成（conclusion success／failure／timed_out；cancelled 等略過）、**有跑 cargo test** 的 push run（main_state，快取 MAIN_TTL 秒）：
+   main 狀態＝origin/main 最新一個已完成（conclusion success／failure／timed_out；cancelled 等略過）、**有跑 cargo test** 的 push／workflow_dispatch run
+     （main_state，快取 MAIN_TTL 秒；2026-12-24 起納入手動 run：它一律實跑，修正的 push run 被取消時靠它解除紅燈）：
      略過 cargo test 的 run（ci.yml changes job「略過：只改文件」；ci-result.sh 的 jq .skip，印 SKIPPED 行，且擋的 job 沒失敗）不算綠也不算紅，往更舊找
      （success run 以 run_skipped：ci-result.sh --sha <commit> --branch main --timeout 0 --require '' 判，記 .pump/run-verdict-<run>＝skip／pass，永久；
      最近的 run 都略過 → unknown）。2026-12-20：815599e00／be80dd119 只改文件、cargo test skipped 被當「上次綠」，同一 d060 失敗連開 3 張 triage 單
@@ -99,20 +100,28 @@ def parse_ci(out):
     return {"jobs": sorted(jobs), "tests": sorted(tests), "aborts": sorted(aborts), "build": bool(re.match(r"^CI FAIL \S+ build ", last)), "last": last}
 
 
+MAIN_EVENTS = ("push", "workflow_dispatch")
+DISPATCH_RUNS = set()   # main_runs 看到的 workflow_dispatch run id：run_skipped 直接判 False（手動 run 的 ci-diff-base 為空 → code=true，一律實跑）
+
+
 def main_runs(ctx, repo):
-    """origin/main 最近 30 個 push run 中已完成且有結論（success／failure／timed_out）者 → [(run id, head sha, conclusion)]（新到舊）| None。"""
+    """origin/main 最近 30 個 push／workflow_dispatch run 中已完成且有結論（success／failure／timed_out）者 → [(run id, head sha, conclusion)]（新到舊）| None。
+    workflow_dispatch（2026-12-24 triage：修正的 push run 被取消、後續 push run 略過測試，手動 run 51553158228 通過也解不了紅燈）：
+    手動 run 一律實跑 cargo build／test（ci-diff-base.sh 對 workflow_dispatch 為空 → 全跑），id 記進 DISPATCH_RUNS 供 run_skipped 判定。"""
     wf = os.environ.get("CI_WORKFLOW") or "ci.yml"
-    j = L.run_json(["gh", "api", f"repos/{repo}/actions/workflows/{wf}/runs?branch=main&event=push&per_page=30"], cwd=str(ctx.root))
+    j = L.run_json(["gh", "api", f"repos/{repo}/actions/workflows/{wf}/runs?branch=main&per_page=30"], cwd=str(ctx.root))
     runs = j.get("workflow_runs") if isinstance(j, dict) else None
     if not isinstance(runs, list):
         return None
     out = []
     for r in sorted((r for r in runs if isinstance(r, dict)), key=lambda r: str(r.get("created_at") or ""), reverse=True):
-        if (r.get("head_repository") or {}).get("full_name") != repo or r.get("status") != "completed":
+        if (r.get("head_repository") or {}).get("full_name") != repo or r.get("status") != "completed" or (r.get("event") or "push") not in MAIN_EVENTS:
             continue
         c, sha = r.get("conclusion") or "", str(r.get("head_sha") or "")
         if c in ("success",) + FAILED_CONCL and re.fullmatch(r"[0-9a-f]{40}", sha):
             out.append((str(r.get("id")), sha, c))
+            if r.get("event") == "workflow_dispatch":
+                DISPATCH_RUNS.add(str(r.get("id")))
     return out
 
 
@@ -125,6 +134,8 @@ def run_skipped(ctx, run, sha, write=True):
     v = _verdict(ctx, run)
     if v:
         return v == "skip"
+    if str(run) in DISPATCH_RUNS:   # 手動 run 不會略過（且 ci-result.sh --branch 只認 push run，查不到它）
+        return False
     repo = _repo(ctx)
     if not repo or not re.fullmatch(r"[0-9a-f]{40}", sha or ""):
         return None
