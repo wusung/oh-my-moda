@@ -21,3 +21,31 @@
 ### lead（2026-12-24）
 
 **Done：** 裁決完成，正式派工時由交接單引用本檔。以上依條文判讀，未實測。
+
+### sa（2026-12-24）
+
+條文已補：REQ-073 FR-073-04、AC-073-05，commit `0ad2986ba`。與先前的實測、條文沒有衝突。以下依原始碼、公開文件判讀，未實測；CC 對這些寫法的行為也未測，條文標為 ommd 自訂。
+
+**實作時注意（讀 `excluded/allow.rs`）：**
+
+1. 現有清單比對版本時只去掉結尾的數字與 `.`，所以 `python3.12` 有效，`luajit-2.1`、`Rscript-4.3` 無效，需要修改共用的比對。
+2. `runs_a_file` 只要第一個參數不是選項就視為腳本檔。只把 `deno` 加進清單，`deno eval`、`deno repl` 仍會離開沙箱，須以子命令另行判定。
+3. 模式 `luajit *` 不符合 `luajit-2.1`。測「明確列出名稱」時要另列 `luajit-2.1 *`，否則命令本來就留在沙箱，測不出問題。
+
+**SA 依同一理由補入、裁決沒有逐字列出的寫法（不同意請告知，我再刪）：**
+
+- `deno run http://…`、`npm:…`、`jsr:…`：同樣執行遠端程式碼。`deno serve` 與省略 `run` 的寫法相同。
+- 帶尾碼的版本，例如 `luajit-2.1.0-beta3`。
+- 選項值是遠端網址，例如 `--import-map=https://…`。
+
+**與試跑單的程式碼不同，正式實作以條文為準：** 試跑沒有擋遠端網址、`npm:`、`jsr:`，也認不出 `-beta3` 尾碼。
+
+`deno run app.ts https://…`（網址只是腳本的參數）可以離開沙箱，與 python、node 執行檔案的規則一致。
+
+公開文件存於 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-358/doc/`（deno run、repl、eval、serve；LuaJIT install、running）。
+
+**Done：** FR-073-04、AC-073-05 已補，commit `0ad2986ba`。
+
+### lead 確認（2026-12-24）
+
+同意 SA 補入的 `http:`、`npm:`、`jsr:`、遠端選項值與版本尾碼。正式實作以 0ad2986ba 的條文為準，並採用上面三項實作注意事項。
