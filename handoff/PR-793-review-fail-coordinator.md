@@ -27,3 +27,5 @@
 ## Reply
 
 **Received（coordinator 2026-12-24 21:33:16）：** 接手。#793 review FAIL 三項（測試親代、註解、scripts.md）派背景 agent 修。
+
+**Done（coordinator 2026-12-24 21:41:14）：** 三項已修，重推 155133a54，等新 review。

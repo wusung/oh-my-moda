@@ -31,3 +31,5 @@
 **進度（coordinator 2026-12-24 21:24:31）：** PR #794（pr/pump-120s，head dd31a1112）已開：規則 6 批次呼叫 deploy_contains（逐行結果與逐 ID 相同），量測規則 6 區段 192／132／181 s → 71／53／40 s，決策逐行相同（pump_bench --compare）。**整輪 < 120 秒未達成**：非規則 6 約 110 秒，估計整輪 150～180 秒（load 22～28）；剩 10、1、16、3e、1e 依賴即時 gh／herdr／release，沙盒無法安全量測，未動。需另開下一張單處理這些規則。
 
 **進度（coordinator 2026-12-24 21:30:06）：** #794 與 main 衝突（scripts.md）：以 diff3 合併，已核對合併結果等於 main 加本 PR 的新增列（無遺失），重推後 POLICY auto、無衝突標記；lint、module_lint、doc-refs 334、deploy_contains／pump_rule6／pump_bench 測試與 pump-blocker 145 OK。
+
+**進度（coordinator 2026-12-24 21:41:14）：** #793 review FAIL 三項已修，重推 head 155133a54：測試親代改為舊 head（驗到 _merge_ok 計數檢查，拿掉該檢查測試失敗已證明）；測試註解與程式對齊（m1 = origin/main）；scripts.md 補 REVIEW REUSED 輸出與 review_reuse.py 列。POLICY auto、無衝突標記。等新 review。
