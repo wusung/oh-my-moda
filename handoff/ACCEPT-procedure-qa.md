@@ -56,4 +56,4 @@
 7. 全部做完：不必通知任何人。推進器偵測到驗收檔後會推 PM 判定；全部 commit 後自動關本 tab。ommd 缺陷（崩潰、與 Claude Code 明顯不一致）另送 triage 一行：`herdr agent prompt wD:pF8 "驗收實測 <ID> 發現 ommd 缺陷：<一句話>，見 <驗收檔絕對路徑>"`。
 
 **Notes:** 不要載入任何 skill；不 prompt 自己；不送 coordinator；所有指令用 Bash tool 實際執行。本檔是常設程序，不需回覆 Received。
-**回歸**：每次部署 PASS 後推進器以 `scripts/regress-acceptance.sh` 在新沙盒重跑所有 `tests/acceptance/*.sh`（報告 `oh-my-moda/docs/bootstrap/regress-<hash>.md`，新出現的失敗交 triage）。腳本要能在乾淨沙盒單獨重跑、5 分鐘內結束。
+**回歸**：每次部署 PASS 後推進器以 `scripts/regress-acceptance.sh` 在新沙盒重跑所有 `tests/acceptance/*.sh`（報告 `oh-my-moda/docs/bootstrap/regress-<hash>.md`，新出現的失敗交 triage）。腳本要能在乾淨沙盒單獨重跑、5 分鐘內結束（個別例外列於 `scripts/py/regress_timeout.py`，一行一筆附理由；目前 SA-196 600 秒）。
