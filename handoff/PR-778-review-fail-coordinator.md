@@ -91,6 +91,35 @@
 > 
 > 本審查只讀，未執行測試。已核對：test_park_wait.py 引用的 helper（Repo.record、self.mr、self.head、self.hd、TABS_OPEN）皆存在；hooks-test.sh 異動限於 498–506 行且與 CLOSED 放行語意一致；checks.md 列的 hooks-test.sh:789–790 疑似憑證為既有憑證路徑 deny 測試案例，不在本 PR 異動範圍內，不列為問題；commit 訊息與 automation.md、roles.md、scripts.md 的 CLOSED 描述一致，唯「tab 還開著交規則 2 催原 swe」對停放中的任務不成立（規則 2 對 HOLD 不催），即上列缺陷的來源。
 
+## 退回（head 2cea3dd470fc32cd094ea84085acbea98322e8e8）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：PASS**（head `a4d1eb9e06d46fc8f96ea31c211cd80fe2f69c5f`；handoff/PR-778-review.md）
+> [comment wusung] **Review agent：PASS**（head `e3e6d54020adedd907fd4fbc54da421592bdb7f0`；handoff/PR-778-review.md）
+> [comment wusung] **Review agent：FAIL**（head `1f0975f2420b26a0ce961ac9ac3d914cb7733334`；handoff/PR-778-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-778-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `4192d877db2ab457253718b36b9bd890592e5b5b`；handoff/PR-778-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-778-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `86a65fe0af8f3e29d1525978c950a6bcecdacebe`；handoff/PR-778-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-778-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `9d79e216520682f91dd9febb80a6e2b7bb694cd2`；handoff/PR-778-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-778-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `2cea3dd470fc32cd094ea84085acbea98322e8e8`；handoff/PR-778-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-778-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-778-review.md）]
+> **Head：** 2cea3dd470fc32cd094ea84085acbea98322e8e8
+> **Review：** FAIL
+> - .claude/skills/oh-my-moda-workflow/reference/scripts.md｜實作缺陷｜park_wait.py 那列寫「原 swe 的 tab 仍開著 → MERGED、CLOSED 都不發」，但 scan 的 CLOSED 分支只要 tab list 可解析就發（tab 仍開著時 tab_note 註明），test_scan_closed_notifies_even_when_tab_open 也驗這個行為；文件與實作相反，lead 依文件會誤判不會收到裁決通知。
+> - .claude/skills/oh-my-moda-workflow/reference/roles.md｜實作缺陷｜生命週期段仍寫「#N 被關閉未合入且原 swe 的 tab 已關 → 推 lead 裁決」，與 scan 實作（tab 開著亦通知）不符，流程改動未同步。
+> - scripts/py/park_wait.py｜實作缺陷｜模組 docstring 的 scan 用法段（diff 第 62–67 行）寫「兩者都要原 swe label 的 tab 已關」，CLOSED 實作已改為不以 tab 關閉為前提（只有 tab list 無法解析才不發）；docstring 與程式不符。
+> 
+> 摘要：程式邏輯面（evaluate 的 CLOSED 分支、pr_opened 的 Head 覆蓋判斷與 archive 規則、branch_tip／covers、hooks-test 的 CLOSED 放行與未追蹤檔擋下）讀過，與對應測試一致，未發現邏輯錯誤。checks.md 標的 hooks-test.sh:789–790 的 credential 字串是既有 deny 測試的路徑清單，不在本 PR diff 範圍，不列為問題。FAIL 原因僅限上列三處文件與實作不符，修正文件後重推即可再審。
+
 ## Reply
 
 ### Reply（coordinator 2026-12-24 19:49:47）
