@@ -2,9 +2,9 @@
 **PR:** #780 https://github.com/wusung/oh-my-moda/pull/780
 **分支：** D-250-swe-20262384
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-250-swe-20262384
-**Head：** 59dfa5aa0af8b2e3d08e81178db765dad546b8ff
+**Head：** acaf21c483a8b8ce92e20ee3f2f2837ba4dcd54f
 **標題：** D-250: 進入 worktree 後檔案工具不能寫入主工作樹（第 1 批）
-**開立：** task_pr.py 2026-12-24 17:06:07（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-24 17:18:57（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 以 `--worktree` 或 `EnterWorktree` 進入 worktree 的會話，Write、Edit 不能再寫入主工作樹（REQ-189 FR-189-22、23，AC-189-26、27）。

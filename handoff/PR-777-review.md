@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-777-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 0a6991aa8d2fe2490829e958e38a4a59573e6a76
+**Review：** PASS
+
+摘要：改動達成 commit 宣稱的三項目的。缺陷 4：decide 逾時改經 `swe_close.py … decide` 關 tab，套用與 wait／done 相同的改派、背景工作核對與延後上限；結束碼 0（真的關掉）才清計時檔並通知 coordinator，延後或關閉失敗都保留計時檔、下一輪再判。缺陷 5：`holder` 沿用同一改派判斷，swe-fix-start.sh 在取號與建 tab 前呼叫；輸出含「已在修」，verifyfail_route.py 判 skip，不會誤推 triage；holder 執行失敗時視為沒有持有者，照原流程派工。改派任務開出 PR 後階段為 wait，不再算持有，之後再被退回仍可重派。缺陷 6：只引用判不出負責人單據的 prompt 會跳過，較新的本人單據仍優先，不會因更舊的改派 prompt 誤判。
+
+測試涵蓋三項缺陷與對照情形，pump-blocker-test.sh B0b 已同步；automation.md、scripts.md 與檔頭說明已更新。沒有無關改動、繞過防護或憑證。本審查只讀，沒有執行測試。

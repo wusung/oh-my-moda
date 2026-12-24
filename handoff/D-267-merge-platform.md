@@ -29,3 +29,5 @@
 - 改動的既有斷言有三處，依據寫在派工單 Reply：`init` 的清單位置，以及不再顯示空的 `(v)`（兩處）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #781 2cf89be31772703f3d316a229f59961c4766d140（pr_merge.py）
