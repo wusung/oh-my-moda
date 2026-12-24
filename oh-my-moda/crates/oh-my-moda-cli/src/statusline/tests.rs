@@ -70,7 +70,8 @@ fn payload_has_claude_code_fields() {
     // AC-076-02：model.display_name、context_window.used_percentage、
     // workspace.current_dir、session_id、version。
     let mut snap = Snapshot { model_id: "moda".into(), output_style: "default".into(), context_window_size: 1000, ..Default::default() };
-    snap.count_history(&[HistoryEntry::User { text: "x".repeat(400) }]);
+    let reply = HistoryEntry::Assistant { text: "ok".into(), usage: None, tool_calls: Vec::new(), thinking: Vec::new() };
+    snap.count_history(&[HistoryEntry::User { text: "x".repeat(400) }, reply]);
     let v = build_payload(&info(), &snap, &ModelPricing::default());
     assert_eq!(v["model"]["display_name"], "moda");
     assert_eq!(v["session_id"], "sid-1");
@@ -85,7 +86,8 @@ fn payload_has_claude_code_fields() {
 fn payload_empty_session_has_zero_usage_and_null_current() {
     let snap = Snapshot { context_window_size: 1000, ..Default::default() };
     let v = build_payload(&info(), &snap, &ModelPricing::default());
-    assert_eq!(v["context_window"]["used_percentage"], 0);
+    assert_eq!(v["context_window"]["total_input_tokens"], 0);
+    assert!(v["context_window"]["used_percentage"].is_null(), "{v}");
     assert!(v["context_window"]["current_usage"].is_null());
 }
 

@@ -116,9 +116,36 @@ pub trait Model: Send + Sync {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Usage {
     pub input_tokens: u64,
+    /// D-243：寫入與讀取提示快取的輸入 token，不含在 `input_tokens` 內；舊 transcript 沒有這兩個欄位。
+    #[serde(default)]
+    pub cache_creation_input_tokens: u64,
+    #[serde(default)]
+    pub cache_read_input_tokens: u64,
     pub output_tokens: u64,
     /// D-048：回應的 `stop_reason`（endpoint 有回報時）；隨 usage 一起寫入 session transcript。
     pub stop_reason: Option<crate::stop_reason::StopReason>,
+}
+
+impl Usage {
+    /// 這次請求的全部輸入，含快取。
+    pub fn total_input_tokens(&self) -> u64 {
+        self.input_tokens + self.cache_creation_input_tokens + self.cache_read_input_tokens
+    }
+
+    /// 端點是否回報了用量；只有 `stop_reason` 時 token 全為 0。
+    pub fn has_tokens(&self) -> bool {
+        self.total_input_tokens() + self.output_tokens > 0
+    }
+
+    /// Anthropic Messages API 格式的 `usage` 物件（transcript 與 `assistant` 事件）。
+    pub fn to_api_json(&self) -> Value {
+        serde_json::json!({
+            "input_tokens": self.input_tokens,
+            "cache_creation_input_tokens": self.cache_creation_input_tokens,
+            "cache_read_input_tokens": self.cache_read_input_tokens,
+            "output_tokens": self.output_tokens,
+        })
+    }
 }
 
 /// The response from a model generation.
