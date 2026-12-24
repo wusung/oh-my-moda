@@ -19,6 +19,8 @@ pub(crate) struct Finished {
     pub stderr: Stream,
     /// 存檔保留的量（bytes）。
     pub stored: u64,
+    /// 命令的行程群組；命令結束後可能還有背景行程。
+    pub group: Option<u32>,
 }
 
 fn lossy(bytes: &[u8]) -> String {

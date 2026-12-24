@@ -19,7 +19,8 @@ impl AgenticLoop {
                 Err(reason) => tracing::debug!("bash command is not read-only: {reason}"),
             }
         }
-        let requires_permission = self.tools.get(tool_name).map(|t| t.requires_permission()).unwrap_or(true);
+        // D-249：免權限的工具，這次呼叫會造成損失時仍需要權限。
+        let requires_permission = self.tools.get(tool_name).is_none_or(|t| t.requires_permission() || t.loss(args).is_some());
         classify_tool_in(tool_name, args, cwd, home, requires_permission, &self.protected_session(cwd, home))
     }
 

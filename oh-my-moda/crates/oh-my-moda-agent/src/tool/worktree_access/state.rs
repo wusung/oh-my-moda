@@ -5,7 +5,7 @@
 //! repo 內的任何檔案都不採信。
 
 use super::location::quoted;
-use super::repo::{Repo, Worktrees};
+use super::repo::{head_branch, head_commit, Repo, Worktrees};
 use oh_my_moda_config::env::ensure_dir_700;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
@@ -36,6 +36,12 @@ pub struct WorktreeState {
     pub worktree: PathBuf,
     pub original_dir: PathBuf,
     pub entry: Entry,
+    /// ommd 為這個 worktree 建立的分支。D-249 之前的狀態檔沒有這兩個欄位。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    /// 建立時的 commit。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
 }
 
 struct Session {
@@ -76,11 +82,14 @@ pub fn enter(worktree: &Path, original_dir: &Path, entry: Entry) -> Option<Strin
         log_old_file(repo);
     }
     let resolved = |path: &Path| fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let created = entry == Entry::Created;
     let state = repo.map(|repo| WorktreeState {
         common_dir: repo.common_dir,
         worktree: resolved(worktree),
         original_dir: resolved(original_dir),
         entry,
+        branch: created.then(|| head_branch(worktree)).flatten(),
+        base: created.then(|| head_commit(worktree)).flatten(),
     });
     let mut session = session();
     session.state = state;

@@ -360,11 +360,10 @@ fn git(dir: &Path, args: &[&str]) {
     assert!(out.status.success(), "git {args:?}：{}", String::from_utf8_lossy(&out.stderr));
 }
 
-/// 進入外部 worktree、移除有變更的 worktree：兩個詢問都不採用先輸入的 `y`。
+/// 進入外部 worktree 的詢問不採用先輸入的 `y`。
 #[test]
 fn typed_ahead_yes_never_answers_worktree_prompts() {
     const ENTER: &str = "是否允許進入？[y/N]: ";
-    const REMOVE: &str = "是否仍要移除？[y/N]: ";
     for view in VIEWS {
         let sb = Sandbox::new();
         let (proj, outside) = (sb.path("proj"), sb.path("outside"));
@@ -372,9 +371,7 @@ fn typed_ahead_yes_never_answers_worktree_prompts() {
         git(&proj, &["commit", "-q", "--allow-empty", "-m", "init"]);
         git(&proj, &["worktree", "add", "-q", outside.to_str().unwrap()]);
         let enter = |id| tool(id, "EnterWorktreeTool", json!({"path": outside}));
-        // 以 `path` 進入的 worktree 離開時保留（FR-189-18），移除的詢問要用 `name` 建立的。
-        let create = tool("t3", "EnterWorktreeTool", json!({"name": "made"}));
-        let replies = vec![enter("t1"), enter("t2"), create, tool("t4", "ExitWorktreeTool", json!({}))];
+        let replies = vec![enter("t1"), enter("t2")];
         let (mut tui, stub) = start_turn(&sb, view, &["--permission-prompts", "auto"], replies);
 
         tui.type_ahead("y\r");
@@ -389,19 +386,28 @@ fn typed_ahead_yes_never_answers_worktree_prompts() {
         tui.send("y\r");
         let result = last_user(&stub.request(3, &tui));
         assert!(result.contains("Switched to existing worktree"), "{view:?}：{result}");
+    }
+}
 
-        stub.release(3);
-        let result = last_user(&stub.request(4, &tui));
-        assert!(result.contains("Created worktree"), "{view:?}：{result}");
-        let dirty = outside.join(".claude/worktrees/worktree-made/dirty");
+/// 捨棄 worktree 變更的核准（REQ-189 FR-189-26）不採用先輸入的 `y`。
+#[test]
+fn typed_ahead_yes_never_discards_a_worktree() {
+    for view in VIEWS {
+        let sb = Sandbox::new();
+        let proj = sb.path("proj");
+        git(&proj, &["init", "-q"]);
+        git(&proj, &["commit", "-q", "--allow-empty", "-m", "init"]);
+        let discard = tool("t1", "ExitWorktreeTool", json!({"action": "remove", "discard_changes": true}));
+        let (mut tui, stub) = start_turn(&sb, view, &["--worktree", "made"], vec![discard]);
+        let dirty = proj.join(".ommd-worktrees/made/dirty");
         std::fs::write(&dirty, "x").unwrap();
 
         tui.type_ahead("y\r");
-        stub.release(4);
-        tui.wait_count(REMOVE, 1);
+        stub.release(1);
+        tui.wait_count(ASK, 1);
         tui.send("n\r");
-        let result = last_user(&stub.request(5, &tui));
-        assert!(result.contains("cancelled by user"), "{view:?}：應取消移除：{result}");
+        let result = last_user(&stub.request(2, &tui));
+        assert!(result.contains("Permission denied"), "{view:?}：應拒絕移除：{result}");
         assert!(dirty.exists(), "{view:?}：worktree 不得移除");
     }
 }

@@ -244,22 +244,15 @@ fn git(dir: &Path, args: &[&str]) {
     assert!(out.status.success(), "git {args:?}：{}", String::from_utf8_lossy(&out.stderr));
 }
 
-/// AC 3：進入外部 worktree、移除有變更的 worktree。
+/// AC 3：進入外部 worktree。移除有變更的 worktree 改走一般核准（REQ-189 FR-189-26），由其他測試涵蓋。
 #[test]
-fn worktree_prompts_stay_visible() {
+fn worktree_prompt_stays_visible() {
     const ENTER: &str = "是否允許進入？[y/N]:";
-    const REMOVE: &str = "是否仍要移除？[y/N]:";
     let Some(tmux) = tmux_bin() else { return };
     for view in VIEWS {
         // 路徑在啟動後才知道：以相對工作目錄的 `../outside` 指定。
-        let replies = vec![
-            tool("t1", "EnterWorktreeTool", json!({"path": "../outside"})),
-            // 移除的詢問只出現在 `name` 建立的 worktree（FR-189-18）。
-            tool("t2", "EnterWorktreeTool", json!({"name": "made"})),
-            tool("t3", "bash", json!({"command": "touch dirty"})),
-            tool("t4", "ExitWorktreeTool", json!({})),
-        ];
-        let args = "--permission-prompts auto --allowedTools 'Bash(touch dirty)'";
+        let replies = vec![tool("t1", "EnterWorktreeTool", json!({"path": "../outside"}))];
+        let args = "--permission-prompts auto";
         let screen = Screen::turn(&tmux, view, args, replies, |root| {
             let work = root.join("work");
             git(&work, &["init", "-q"]);
@@ -273,15 +266,6 @@ fn worktree_prompts_stay_visible() {
         screen.keys(&["Enter"]);
         let result = screen.request(2);
         assert!(result.contains("Switched to existing worktree"), "{view:?}：{result}");
-        screen.request(4);
-        screen.stays_visible(&[REMOVE]);
-        screen.keys(&["-l", "n"]);
-        screen.stays_visible(&[&format!("{REMOVE} n")]);
-        screen.keys(&["Enter"]);
-        let result = screen.request(5);
-        assert!(result.contains("cancelled by user"), "{view:?}：{result}");
-        let dirty = screen.home.path().join("outside/.claude/worktrees/worktree-made/dirty");
-        assert!(dirty.exists(), "{view:?}：worktree 不得移除");
     }
 }
 
