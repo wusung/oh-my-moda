@@ -33,3 +33,5 @@
 - `module_lint.py --base <merge-base>`：`MODULE-LINT OK 1021`。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #807 bbbcb4a0cecbe5c63cdc1721ab7893a5f4f7af16（pr_merge.py）
