@@ -54,7 +54,7 @@ pub(super) fn is_assignment(word: &ShellWord) -> bool {
 
 pub(super) fn unwrap(words: &[ShellWord]) -> Unwrapped<'_> {
     let (mut rest, mut chdir, mut in_shell) = (skip_assignments(words), None, true);
-    let mut env = Environment { assigned: words[..words.len() - rest.len()].to_vec(), cleared: false };
+    let mut env = Environment::new(&words[..words.len() - rest.len()]);
     loop {
         let Some((first, args)) = rest.split_first() else { return Unwrapped::Nothing };
         let name = base_name(&first.text());
@@ -71,17 +71,39 @@ pub(super) fn unwrap(words: &[ShellWord]) -> Unwrapped<'_> {
         in_shell &= matches!(name.as_str(), "command" | "time");
         // `sudo -C` 是另一個選項
         let short_chdir = if name == "sudo" { "D" } else { "C" };
-        chdir = p.value(&[short_chdir, "chdir"]).cloned().or(chdir);
+        if let Some(to) = p.value(&[short_chdir, "chdir"]) {
+            chdir = Some(from_there(chdir, to));
+        }
         rest = &args[args.len() - p.rest..];
         rest = &rest[(*fixed).min(rest.len())..];
+        // `time` 是 bash 的關鍵字，後面還可以設定變數
+        if name == "time" {
+            let values = rest;
+            rest = skip_assignments(values);
+            env.assigned.extend_from_slice(&values[..values.len() - rest.len()]);
+        }
+        if name == "exec" && p.has("c") {
+            env.clear();
+        }
         if matches!(name.as_str(), "env" | "sudo") {
             let ignores = name == "env" && rest.first().is_some_and(|w| w.text() == "-"); // 等同 `env -i`
-            env.cleared |= ignores || name == "sudo" || !p.flags.is_empty() || p.value(&["u", "unset"]).is_some();
+            if ignores || name == "sudo" || !p.flags.is_empty() || p.value(&["u", "unset"]).is_some() {
+                env.clear();
+            }
             let values = &rest[usize::from(ignores)..];
             rest = skip_env_values(values);
             env.assigned.extend_from_slice(&values[..values.len() - rest.len()]);
         }
     }
+}
+
+/// 先到 `from`，再到 `to`。
+fn from_there(from: Option<ShellWord>, to: &ShellWord) -> ShellWord {
+    let absolute = to.0.first().is_some_and(|c| c.c == '/' || (c.c == '~' && c.bare));
+    let Some(mut path) = from.filter(|_| !absolute) else { return to.clone() };
+    path.0.extend(ShellWord::slash().0);
+    path.0.extend_from_slice(&to.0);
+    path
 }
 
 /// `env`、`sudo` 接受引號內的 `NAME=value`，寬鬆比對。

@@ -29,8 +29,10 @@ struct Script<'a> {
     /// 是否確定以 bash 的語法解讀；由命令名稱決定，不是目前使用的 shell。
     bash: bool,
     env: &'a Environment,
-    /// 外層執行到這裡時的狀態；目錄已套用 `env -C` 等選項。
+    /// 外層 shell 的狀態；引數中的變數由它展開。
     outer: &'a State,
+    /// 腳本開始時的狀態：目錄已套用 `env -C` 等選項。
+    start: &'a State,
     /// 執行腳本的指令所在的總深度。
     depth: usize,
 }
@@ -59,7 +61,7 @@ pub(super) fn run(visitor: &mut dyn Visitor, cmd: &Simple, state: &State) {
         return;
     }
     match bash_only::script_words(cmd) {
-        Some(words) => scripts(visitor, &words, &Environment::default(), state, state.nest),
+        Some(words) => scripts(visitor, &words, &Environment::default(), (state, state), state.nest),
         None => unread(visitor, &bash_only::decoded_words(cmd), state),
     }
 }
@@ -94,7 +96,8 @@ fn unread(visitor: &mut dyn Visitor, words: &[ShellWord], state: &State) {
 }
 
 /// 找出並走訪 `words` 執行的內嵌腳本，包含 `find -exec`、`xargs` 等執行的；`depth` 是總深度。
-fn scripts(visitor: &mut dyn Visitor, words: &[ShellWord], env: &Environment, state: &State, depth: usize) {
+/// 兩個狀態依序是展開引數的外層 shell，以及執行到這裡的（目錄可能不同）。
+fn scripts(visitor: &mut dyn Visitor, words: &[ShellWord], env: &Environment, (outer, state): (&State, &State), depth: usize) {
     let Unwrapped::Command { name, args, chdir, env: more, .. } = unwrap(words) else { return };
     let shell = is_shell(&name);
     let carrier = CARRIERS.iter().find(|(n, _)| *n == name);
@@ -102,12 +105,9 @@ fn scripts(visitor: &mut dyn Visitor, words: &[ShellWord], env: &Environment, st
         return;
     }
     if depth > MAX_DEPTH {
-        return unread(visitor, words, state);
+        return unread(visitor, words, outer);
     }
-    let merged = (!more.assigned.is_empty() || more.cleared).then(|| Environment {
-        assigned: env.assigned.iter().cloned().chain(more.assigned).collect(),
-        cleared: env.cleared || more.cleared,
-    });
+    let merged = (!more.is_unchanged()).then(|| env.followed_by(more));
     let env = merged.as_ref().unwrap_or(env);
     let moved = chdir.is_some().then(|| {
         let mut moved = state.clone();
@@ -116,22 +116,29 @@ fn scripts(visitor: &mut dyn Visitor, words: &[ShellWord], env: &Environment, st
     });
     let state = moved.as_ref().unwrap_or(state);
     if let Some((_, spec)) = carrier {
-        return scripts(visitor, &args[args.len() - parse(args, spec, true).rest..], env, state, depth + 1);
+        let p = parse(args, spec, true);
+        // `--process-slot-var=NAME` 會設定變數；當成可能清除，不採用原本的內容
+        let slotted = p.value(&["process-slot-var"]).is_some().then(|| {
+            let mut slotted = env.clone();
+            slotted.clear();
+            slotted
+        });
+        return scripts(visitor, &args[args.len() - p.rest..], slotted.as_ref().unwrap_or(env), (outer, state), depth + 1);
     }
     let texts: Vec<String> = args.iter().map(ShellWord::text).collect();
     let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
     if !shell {
-        return find(visitor, args, &texts, env, state, depth);
+        return find(visitor, args, &texts, env, (outer, state), depth);
     }
     if let Invocation::Script(at) = invocation(&name, &texts) {
         // `bash --posix`、`bash -o posix` 的語法不同
         let bash = name == "bash" && !texts[..at].iter().any(|option| option.contains("posix"));
-        Script { words: &args[at..], bash, env, outer: state, depth }.run(visitor);
+        Script { words: &args[at..], bash, env, outer, start: state, depth }.run(visitor);
     }
 }
 
 /// `find … -exec 命令 ;`；`-execdir` 在找到的項目所在的目錄執行，至少可能是起點。
-fn find(visitor: &mut dyn Visitor, args: &[ShellWord], texts: &[&str], env: &Environment, state: &State, depth: usize) {
+fn find(visitor: &mut dyn Visitor, args: &[ShellWord], texts: &[&str], env: &Environment, (outer, state): (&State, &State), depth: usize) {
     let first = texts.iter().take_while(|t| matches!(**t, "-H" | "-L" | "-P")).count();
     let starts = texts[first..].iter().take_while(|t| !t.starts_with(['-', '(', '!'])).count();
     let mut below = None;
@@ -153,7 +160,7 @@ fn find(visitor: &mut dyn Visitor, args: &[ShellWord], texts: &[&str], env: &Env
         } else {
             state
         };
-        scripts(visitor, &args[at..end], env, state, depth + 1);
+        scripts(visitor, &args[at..end], env, (outer, state), depth + 1);
         at = end;
     }
 }
@@ -162,7 +169,14 @@ impl Script<'_> {
     fn run(&self, visitor: &mut dyn Visitor) {
         let outer = self.outer;
         let words: Vec<_> = self.words.iter().map(|w| tilde(w, outer.home.as_deref())).collect();
-        for choice in outer.choices(&words) {
+        let mut choices = outer.choices(&words);
+        // `$PWD` 由外層展開，不受 `env -C` 影響；從嚴，兩個目錄都判定
+        for choice in if std::ptr::eq(outer, self.start) { Vec::new() } else { self.start.choices(&words) } {
+            if !choices.contains(&choice) {
+                choices.push(choice);
+            }
+        }
+        for choice in choices {
             if visitor.finished() {
                 return;
             }
@@ -178,7 +192,7 @@ impl Script<'_> {
             let args: Vec<ShellWord> = expanded.collect();
             let contents = || plain(std::iter::once(&script).chain(&args));
             let text = Text::new(&script);
-            let state = outer.inner_shell(outer.vars.inherited(self.env, args.clone()), self.depth + 1);
+            let state = self.start.inner_shell(outer.vars.inherited(self.env, args.clone()), self.depth + 1);
             if !reading::visit(visitor, &text.text, self.bash, &state, &|items| text.restore(items)) {
                 visitor.unread(&plain([&script]), Some(&contents()));
             }

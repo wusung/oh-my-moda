@@ -8,17 +8,48 @@ use crate::bash_script::{ShellWord, UNKNOWN};
 /// 啟動內層 shell 的命令對環境變數的影響。
 #[derive(Default, Clone)]
 pub(in crate::permission) struct Environment {
-    /// 命令前面與 `env`、`sudo` 之後的 `NAME=value`。
+    /// 寫在清除環境的指令之前的 `NAME=value`；可能已被清除，也可能還在。
+    before: Vec<ShellWord>,
+    /// 之後（或沒有清除時）的 `NAME=value`，內層一定看得到。
     pub assigned: Vec<ShellWord>,
-    /// `env -i`、`env -u`、`sudo`：可能清除匯出的變數。
-    pub cleared: bool,
+    /// `env -i`、`env -u`、`exec -c`、`sudo`：可能清除匯出的變數。
+    cleared: bool,
+}
+
+impl Environment {
+    pub fn new(assigned: &[ShellWord]) -> Self {
+        Environment { assigned: assigned.to_vec(), ..Environment::default() }
+    }
+
+    /// 執行到可能清除環境的指令。
+    pub fn clear(&mut self) {
+        self.before.append(&mut self.assigned);
+        self.cleared = true;
+    }
+
+    /// 是否與外層的環境相同。
+    pub fn is_unchanged(&self) -> bool {
+        self.assigned.is_empty() && !self.cleared
+    }
+
+    /// 先套用 `self`，再套用 `next`。
+    pub fn followed_by(&self, next: Environment) -> Environment {
+        let mut all = self.clone();
+        if next.cleared {
+            all.clear();
+            all.before.extend(next.before);
+        }
+        all.assigned.extend(next.assigned);
+        all
+    }
 }
 
 impl Vars {
     /// [`Self::inherited`] 會帶進內層的名稱與值的總長度，不含引數。
     pub fn inherited_len(&self, env: &Environment) -> usize {
         let known = self.exported_values().map(|(name, value)| name.len() + value.len());
-        known.sum::<usize>() + env.assigned.iter().map(|w| w.0.len()).sum::<usize>()
+        let possible = self.possible.iter().map(|(name, value)| name.len() + value.len());
+        known.chain(possible).sum::<usize>() + env.before.iter().chain(&env.assigned).map(|w| w.0.len()).sum::<usize>()
     }
 
     /// 內層 shell 開始時的變數。不確定是否匯出的視為未知。
@@ -28,31 +59,41 @@ impl Vars {
             reset: self.reset.iter().filter(|n| *n == "HOME").cloned().collect(),
             maybe_reset: self.maybe_reset.iter().filter(|n| *n == "HOME").cloned().collect(),
             known: self.exported_values().filter(|_| !self.splits).map(|(n, v)| (n.clone(), v.clone())).collect(),
+            possible: self.possible.iter().filter(|(n, _)| self.maybe_exported.contains(*n)).map(|(n, v)| (n.clone(), v.clone())).collect(),
             ..Vars::default()
         };
-        if env.cleared {
-            inner.known.clear();
-            inner.maybe_reset.insert("HOME".to_string());
-        }
         // 環境變數在內層仍是匯出的，更內層也看得到
         inner.exported.extend(inner.known.keys().cloned());
-        inner.maybe_exported.extend(inner.printed.iter().chain(inner.known.keys()).cloned().collect::<Vec<_>>());
-        for word in &env.assigned {
-            let name = word.text().split(['=', '+', '[']).next().unwrap_or_default().to_string();
-            if is_assignment(word) {
-                inner.assign_word(word, true, false);
-            } else {
-                inner.assign(name.clone(), false, true);
-            }
-            inner.exported.insert(name.clone());
-            inner.maybe_exported.insert(name);
+        inner.maybe_exported.extend(inner.printed.iter().chain(inner.known.keys()).chain(inner.possible.keys()).cloned().collect::<Vec<_>>());
+        inner.set_environment(&env.before);
+        if env.cleared {
+            // 之前的設定可能已被清除，也可能還在（`sudo -E`），兩種都要判定
+            inner.exported.clear();
+            inner.possible.extend(std::mem::take(&mut inner.known));
+            inner.reset.clear();
+            inner.maybe_reset.insert("HOME".to_string());
         }
+        inner.set_environment(&env.assigned);
         // shell 啟動時重新設定 PWD，也不採用環境中的 IFS
         inner.reset.remove("PWD");
         inner.maybe_reset.remove("PWD");
         inner.splits = false;
         inner.set_arguments(args);
         inner
+    }
+
+    /// 依序套用環境變數的設定；這些變數都是匯出的。
+    fn set_environment(&mut self, words: &[ShellWord]) {
+        for word in words {
+            let name = word.text().split(['=', '+', '[']).next().unwrap_or_default().to_string();
+            if is_assignment(word) {
+                self.assign_word(word, true, false);
+            } else {
+                self.assign(name.clone(), false, true);
+            }
+            self.exported.insert(name.clone());
+            self.maybe_exported.insert(name);
+        }
     }
 
     /// 確定匯出、而且知道內容的變數。通常只有少數，不必看過全部變數。

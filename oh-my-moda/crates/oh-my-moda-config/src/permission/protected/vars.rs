@@ -24,6 +24,8 @@ pub(in crate::permission) struct Vars {
     maybe_reset: HashSet<String>,
     /// 確定設為固定文字的變數，不會是空的；看不懂的命令之後就清除。
     known: HashMap<String, Rc<str>>,
+    /// 可能是這個內容、也可能是空的或其他內容的變數：設定之後，環境可能被清除（`sudo`、`env -i`）。
+    possible: HashMap<String, Rc<str>>,
     /// 確定以 `export` 匯出的變數；內嵌腳本看得到。
     exported: HashSet<String>,
     /// 可能匯出的變數。
@@ -150,6 +152,9 @@ impl Vars {
     /// 無法得知是目前還是 `other` 的狀態時，只保留兩者都成立的內容。
     pub fn weaken(&mut self, other: &Vars) {
         self.known.retain(|name, value| other.known.get(name) == Some(value));
+        for (name, value) in &other.possible {
+            self.possible.entry(name.clone()).or_insert_with(|| value.clone());
+        }
         let one_side: Vec<_> = self.reset.symmetric_difference(&other.reset).cloned().collect();
         self.maybe_reset.extend(one_side.into_iter().chain(other.maybe_reset.iter().cloned()));
         self.reset.retain(|name| other.reset.contains(name));
@@ -164,6 +169,7 @@ impl Vars {
     fn assign(&mut self, name: String, printed: bool, certain: bool) {
         self.known.remove(&name);
         if certain {
+            self.possible.remove(&name);
             self.printed.remove(&name);
             self.maybe_reset.remove(&name);
             self.reset.insert(name.clone());

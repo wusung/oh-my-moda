@@ -11,10 +11,13 @@ use crate::permission_rules::RuleDecision;
 use crate::settings::PermissionPrompts;
 
 mod commands;
+mod environment;
 mod groups;
 mod inline;
 mod inline_shells;
 mod patterns;
+#[cfg(target_os = "linux")]
+mod real_shell;
 mod removals;
 mod resets;
 

@@ -13,7 +13,7 @@ const MAX_WORDS: usize = 256;
 const MAX_PATH: usize = 4096;
 
 /// 一組一致的假設：同一個命令的字詞都以同一組內容代換。
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub(in crate::permission) struct Choice<'a> {
     home: Option<&'a Path>,
     pwd: Option<&'a Path>,
@@ -153,6 +153,9 @@ impl Vars {
         }
         if self.printed.contains(name) && choice.printed {
             return vec![Content::Unknown(Ch { source: Some(Source::Command { prints_dir: true }), ..ch.clone() })];
+        }
+        if let Some(text) = self.possible.get(name) {
+            return vec![Content::Same(ch), Content::Text(text)];
         }
         if self.reset.contains(name) || self.printed.contains(name) {
             return same();
