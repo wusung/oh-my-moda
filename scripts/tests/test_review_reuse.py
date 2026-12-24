@@ -151,18 +151,17 @@ class Reuse(Repo):
         """A 不是新 head 的祖先：X 之上以 commit-tree 重做成 merge(X, m1)（改寫歷史）。"""
         X = self.rev("HEAD~1")
         tree = self.rev("HEAD~1^{tree}")
-        m1 = self.rev("origin/main~1")   # main 上 m1（X 的祖先）
+        m1 = self.rev("origin/main")   # main 的 tip（m1 commit，X 的祖先）
         M = self.git_(self.w, "commit-tree", tree, "-p", X, "-p", m1, "-m", "rewrite").stdout.strip()
         self.assertEqual(self.check(M)[0], "", "舊 head 不是新 head 的祖先必須重審")
 
     def test_non_main_merge_re_reviewed(self):
-        """併入的親代不在 origin/main 上（B 與 X 都不是 main 祖先）→ 不是「併入 main」。"""
-        self.commit_main("m2.txt", "m2", "m2")
-        B = self.merge_main()
-        tree = self.git_(self.w, "rev-parse", f"{B}^{{tree}}").stdout.strip()
+        """M 以舊 head A 為第一親代、X（A~1，不在 origin/main 上）為第二親代，tree 取 A 的 tree。
+        ②（A 是 M 的祖先）通過，故必須在 _merge_ok 的「恰有一個親代在 origin/main 上」檢查拒絕。"""
+        tree = self.rev(f"{self.A}^{{tree}}")
         X = self.rev(f"{self.A}~1")
-        M = self.git_(self.w, "commit-tree", tree, "-p", B, "-p", X, "-m", "non-main").stdout.strip()
-        self.assertEqual(self.check(M)[0], "", "另一親代不在 origin/main 上必須重審")
+        M = self.git_(self.w, "commit-tree", tree, "-p", self.A, "-p", X, "-m", "non-main").stdout.strip()
+        self.assertEqual(self.check(M)[0], "", "兩親代都不在 origin/main 上（非併入 main）必須重審")
 
     def test_condition_in_verdict_re_reviewed(self):
         self.set_review(self.A, "PASS", extra="合併前須處理：補測試\n")
