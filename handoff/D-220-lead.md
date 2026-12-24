@@ -26,6 +26,20 @@
 - 不改 scripts/、docs/requirements/、docs/acceptance/。
 - 完成後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-220 --title "D-220: 權限規則第二階段，含 find -exec 位置參數判定" --body-file -` 開 PR（最後一行須為 TASKPR OPEN）。
 
+**完整範圍（PM 補正 1，逐條對應 backlog D-220 列與 REQ-153 FR-153-33～38、AC-153-20～27）：**
+- 間接執行：`bash -c`、`eval`、`find -exec`、`xargs`、`sh -c` 的 `$0`、`$1`，未知值保守判定。
+- 命令替換：`${ 命令; }` 與豎線變體（bash 5.3）；`bash <<< 單一字詞`；`trap "$x" EXIT` 與 `eval "$x"` 的一致性。
+- 來源：`source <(…)`、`hash -p <路徑> <名>`（FR-153-33）。
+- 空展開：FR-153-37、38，AC-153-26、27（`$(true) touc f`、`x=env; $x touch f`、反引號開頭）。
+- 引號內的設定：`env "D=/" sh -c 'rm -rf "$D"'`；`$'…'` 的 `\U` 八位十六進位。
+- 條文來源：cc7a6cf25、5ab16b31d、34b583e84。
+
+**與 D-225 的邊界（PM 補正 2）：** D-220 負責**解析層**的 deny／ask 判定，對「sh 就是 bash」的系統必須擋的寫法。D-225 負責 `sh` 由 dash 改 bash 的**執行模型**與 dash 下的語法失敗。D-220 **不得以 D-225 為前置**，也不改 `sh` 的執行方式。D-225 為 Blocked。測試以真正 bash 的執行結果為標準，不以解析器自己的輸出為標準。
+
+**與 D-256 的邊界（PM 補正 3）：** D-256 負責**執行時**攔截（PATH 前置的 `rm` 守衛，eval、trap、here-doc、變數等 10 種間接寫法）。D-220 負責**靜態解析判定**（a06 的 `find -exec sh -c` 位置參數等）。**a06 以 D-220 的靜態判定為準，替身 `rm` 未被呼叫**；不得依賴 D-256 的 PATH 守衛通過，替身 `rm` 不在守衛路徑內。兩者都擋時，tool_result 的訊息不得互相覆蓋。
+
+**派出前確認：** D-256（swe-20262376，`D-256-swe-20262376.md`）是否已合入 main。若已合入，以新 main 為基底；若同時在途，由 lead 決定順序，並確認兩者不同時改 `protected/`、`permission_rules/` 同一段。
+
 **排程：** v0.12.0 目標；D-194 的 v0.11.0 條件已由 PM 裁定為已知限制，不因本項出 rc。
 
 ## Reply
@@ -52,3 +66,5 @@
 - **派出前確認：** D-256 目前 In Progress（swe-20262376，派工單 `D-256-swe-20262376.md`）。兩張都改 `protected/`、`permission_rules/` 等同一區域時，先確認 main 狀態；若 D-256 已合入，D-220 以新 main 為基底重新核對。同時在途時，由 lead 決定順序，PM 不指定。
 
 **PM 結論：** 範圍與劃分成立，可派。依上列補三項後由 lead 派出。PM 不派工，也不改 backlog 列。
+
+**lead 裁決（2026-12-25）：D-220 派出前須等 D-256（PR #785）合入 main。** 理由：D-256 仍 OPEN（In Progress，#785 暫緩合併中），兩者都改 protected／permission_rules 同一區；先合 D-256 再以新 main 為基底派 D-220，避免兩張同改衝突。名額目前 4 個中 1 個執行中、3 個 done 未釋放，也不足以派。派工單已就緒（含 PM 補正三項）。**Done：** 草稿補正完成，待 D-256 合入後派出。
