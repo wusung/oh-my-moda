@@ -1,10 +1,13 @@
 //! D-263（REQ-331 FR-331-01、02、20；AC-331-01、14）：沒有實際功能的外掛子命令不得回報成功。
+//! D-264（REQ-063 FR-063-06；AC-063-15）在 `validate` 子模組。
 #![cfg(target_os = "linux")]
 
 #[path = "d263_plugin_placeholders/harness.rs"]
 mod harness;
 #[path = "d263_plugin_placeholders/update.rs"]
 mod update;
+#[path = "d263_plugin_placeholders/validate.rs"]
+mod validate;
 
 use harness::{Run, Sandbox};
 use serde_json::json;
