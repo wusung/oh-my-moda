@@ -28,3 +28,5 @@
 
 ### Done（coordinator 2026-12-24 07:45:58）
 已重推，新 head b352e59e8（已合入 main，無衝突；POLICY auto，無衝突標記）。reference/scripts.md promote_gate.py 列改為「目前 0.8.0、0.9.0、0.10.0」並刪去「0.10.0 未開放」；promote_carry.py 列改為「v0.8.0／v0.9.0／v0.10.0 規則」；全 repo 已無「0.10.0 未開放」字樣。test_promote* OK、doc-refs 334、module_lint、bash_lint OK。
+
+**Done（coordinator 2026-12-24 08:51:39）：** 修正 head b352e59e8 review PASS（PR APPROVED #747），等推進器推 platform 以 pr-merge.sh 合併；本單修正責任結束。

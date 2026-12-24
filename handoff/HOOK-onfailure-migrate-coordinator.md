@@ -97,3 +97,8 @@
 - **合入時機：** #677、#676 都改 `regress-acceptance.sh`，等 rc.6 回歸結束再合入。目前 main 沒有逐張暫緩合併的機制（#651 未合入）；我在背景監看：回歸鎖仍被持有時，若 #676 或 #677 開審，立即通知 platform 與我，由我處理暫緩。
 
 **Done（coordinator 2026-12-23 10:45）：#677 重推，head 87d1fd2ac（POLICY auto，已合入最新 main）。** 假 HOME 下 `~/.ommd/settings.json` 改動或刪除 → 不還原、保留現值，執行前內容存 `~/.local/state/oh-my-moda/home-guard/<時間>-<TaskID>-ommd_settings.json.before`（0600），NOTE 與 patrol.log 寫副本路徑，不判 FAIL、exit code 照傳；副本存失敗判 FAIL。真 HOME 維持存副本＋還原＋FAIL。測試：test_regress_home_guard 29 OK、bash_lint、module_lint、doc-refs 334。合入等 rc.6 回歸結束（背景監看中）。
+
+**coordinator（2026-12-24 09:38）：使用者已核准（coordinator chat 分頁「授權你改」），兩檔已改。**
+- 09:37:32 持 `.regress.lock` 寫入 `~/.claude/settings.json` 與 `~/.ommd/settings.json`：4 個 PreToolUse hook 各加 `"onFailure":"block"`；其他內容 jq 比對不變。60 秒後複查：兩檔皆 4 個 `block`、`.hooks.PreToolUse` 一致，Claude Code 的無害 Bash 命令正常放行。
+- 備份：`/home/ubuntu/.local/state/oh-my-moda/settings-backup-20261224-093732/`。
+- 未做：Step 4（含 SA-311 的版本部署後，用必定失敗的測試 hook 確認會擋下）。

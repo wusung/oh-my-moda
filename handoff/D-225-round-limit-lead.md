@@ -14,3 +14,8 @@
 **來源：** 推進器：分支 `D-225-swe-20262343` 的 PR #736 第 4 次退回：review agent FAIL
 **先前退回的 head：** 1677aa83095b、39c3f0472ec9、489e957314c5（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-225-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 5 次（head 9d73fcab7d09b4341fbf42b92bc872676011e982）
+**來源：** 推進器：分支 `D-225-swe-20262343` 的 PR #736 第 5 次退回：review agent FAIL
+**先前退回的 head：** 1677aa83095b、39c3f0472ec9、489e957314c5、7a1af2533a84（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-225-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。

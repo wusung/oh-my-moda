@@ -25,3 +25,5 @@
 **不含**：`ExitWorktree` 的 `keep`／`remove`（D-249）、寫入主工作樹的隔離（D-250）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #754 3c7d3ed5b2b2ca46eeb6e771e5b7b8ec458b9561（pr_merge.py）

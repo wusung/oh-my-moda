@@ -17,9 +17,16 @@ fn settings(endpoint: &str) -> Settings {
     s
 }
 
+fn untrusted(result: Result<ModelAccess, AccessDenied>) -> EndpointBlocked {
+    match result.unwrap_err() {
+        AccessDenied::UntrustedEndpoint(blocked) => blocked,
+        other => panic!("{other}"),
+    }
+}
+
 #[test]
 fn user_key_to_project_endpoint_is_blocked() {
-    let err = settings("http://endpoint.test:8080/v1").model_access().unwrap_err();
+    let err = untrusted(settings("http://endpoint.test:8080/v1").model_access());
     assert_eq!((err.host.as_str(), err.settings_file.to_str()), ("endpoint.test", Some(FILE)));
     assert_eq!(err.folder, Path::new("/nonexistent-d113"));
 }
@@ -65,7 +72,7 @@ fn provider_key_origin_wins_over_model_key_origin() {
 fn non_project_endpoint_is_allowed() {
     let mut s = settings("http://endpoint.test");
     s.model_origins.endpoint = origin("/home/x/.ommd/settings.json", false);
-    assert!(s.model_access().is_ok() && s.untrusted_endpoint().is_none());
+    assert!(s.model_access().is_ok() && s.endpoint_problem().is_none());
     s.model_origins.endpoint = None;
     assert!(s.model_access().is_ok());
 }
@@ -79,7 +86,7 @@ fn message_hides_url_details_and_escapes_control_characters() {
         assert!(!text.replace("your", "").contains(hidden), "{hidden:?}: {text}");
     }
     assert_eq!(text.lines().count(), 4, "{text}");
-    assert_eq!(settings("not a url").model_access().unwrap_err().host, "(invalid URL)");
+    assert_eq!(untrusted(settings("not a url").model_access()).host, "(invalid URL)");
 }
 
 #[test]

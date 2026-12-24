@@ -80,3 +80,5 @@
 
 ### Done（coordinator 2026-12-24 07:34:53，head a4e5f1ed4 第 3 輪）
 已重推，新 head f6b767f71（已合入 main，無衝突；POLICY auto，無衝突標記）。swe_close.py 第 54 行 SWE_TICKET_RE 第一組改非貪婪 `^(.+?)-((?:rel-)?swe-[A-Za-z0-9]+)\.md$`：`D-180-backport-v0.10.0-rel-swe-20262296.md` → `rel-swe-20262296`（label 段只允許英數，Task ID 含 `swe-` 字樣的檔名不受影響）。新增 test_owner_of_rel_swe、test_reassigned_to_rel_swe_defers（最近 prompt 指向未完成的 rel-swe 派工單 → 延後、不關），舊程式 FAILED (failures=2)；test_swe_close 18、test_pr_policy OK；bash_lint、module_lint、doc-refs 334 OK。
+
+**Done（coordinator 2026-12-24 08:51:39）：** 第 3 輪修正 head f6b767f71 review PASS（PR APPROVED #743），等推進器推 platform 以 pr-merge.sh 合併；本單修正責任結束，合入後的重新載入記在 PUMP-close-reused-swe 單。

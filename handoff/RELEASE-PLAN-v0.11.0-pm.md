@@ -1036,6 +1036,7 @@
   - 量法：命令為 `true`、本機 stub；總時間由 stub 送完工具呼叫算到收到下一個請求；`bwrap` 由 `PATH` 中的計時包裝程式記錄；啟用與未啟用交錯，各至少 50 次。
   - 紀錄四項中位數、CPU 核心數與量測前後的 1 分鐘負載。負載高於核心數時的超標不算 FAIL，須重測。
   - lead 的 6.4～10.8 ms 不是依公式量的，只供參考，不能當驗收證據。
+  - **重點複測（PM，2026-12-24）：** PR #740 修正輪 2 讓每個沙箱命令多一次掛載核對。swe 以 debug 建置、在負載 28～33 下量到額外 23.6～60.5 ms，只供參考，不能用來判定。公式、次數與負載條件不變。
 - [ ] **啟動時查登記檔的額外時間（同次量測）：** 有、無登記檔交錯，各至少 50 次，記錄中位數與最小值。條文沒有上限，只記錄並回報 PM。先前以 debug 執行檔在高負載下量到中位數差 13 ms、最小值差 3.7 ms，不能代表 release。
 - [ ] **驗收提醒：** AC-073-41 以 `acceptEdits` 驗證。`bypassPermissions` 下 Write 仍會寫到連結的新目標，與 Claude Code 相同，不算 FAIL。
 
@@ -1349,3 +1350,94 @@ rc.1 changelog 與驗收補充：
   - `/clear` 後 `/resume` 舊會話：仍可離開。
   - 新會話已移除 worktree，舊會話再離開：報錯，目前目錄存在，其他 worktree 不受影響。
   - AC-189-24、25 的 `keep`／`remove` 部分隨 D-249、寫入主工作樹部分隨 D-250 驗收，這次不算 FAIL。
+
+**更新（rel-pm，2026-12-24 08:34 核對，main@c4959f4ad）：範圍與條件都沒有變，維持暫停，不補標記。**
+
+- **預覽：** v0.11.0 為 96 項、picks=0、reverts=0，計畫排除 SA-303；v0.10.0 picks=0。`plan_done.py` rc=1。上一則之後只合入流程類 PR #708、#711，沒有產品程式碼。
+- **切分支還缺兩項：** 重新載入常駐 `ommd-agent-report.sh`（仍是 PID 827856，01:32:07 啟動；等 coordinator）；hook 設定遷移（兩檔 0／4，等使用者核可）。
+- **正式版仍缺：** D-225（PR #736，修正輪 5，尚無新的審查結果）→ D-194。
+- **v0.10.0：** PR #747 沒有被擋，是在排隊。審查 PASS、CI 全過，08:05 已核准；推進器依 PR 編號由小到大推 platform 合併，前面還有 #720、#725、#743。PR 上的 `review-fail` 標籤是上一個 head 留下的，由腳本加上，不阻擋合併。
+- **SA-358：** 改為可派，與出版條件無關。
+
+**更新（rel-pm，2026-12-24，依 coordinator 08:52 通知）：常駐 `ommd-agent-report.sh` 不必重新載入，切分支只剩 hook 設定遷移；維持暫停，不補標記。**
+
+- [x] **取代先前「須重新載入」的條件：** 常駐行程（PID 827856）每次判讀都重新執行 `ommd_screen.py`，已是 #745 合入後的版本。
+- **rel-pm 複查：** #745 沒有改常駐腳本。行程載入的 `lib-roles.sh` 確實是 07:50 以前的版本，但常駐腳本只用到其中的 `herdr`、`log`、`ommd_status`，之後的改動都不在這三個函式內，不影響判讀。coordinator 的實測與說明在 /home/ubuntu/Workspace/oh-my-moda/handoff/V0110-reload-agent-report-coordinator.md 。
+- **切分支還缺一項：** hook 設定遷移（兩檔仍是 0／4，等使用者核可，核可後由 coordinator 修改）。完成後 rel-pm 隔 1 分鐘以上複查兩檔、重跑兩線預覽，再補標記。
+- **正式版仍缺：** D-225 → D-194，不變。
+
+**更新（rel-pm，2026-12-24 09:06 核對，main@68c532ca8）：範圍沒有變，D-225 停損情況已發生、待 PM 通知；維持暫停，不補標記。**
+
+- **預覽：** v0.11.0 為 96 項、picks=0、reverts=0，計畫排除 SA-303；v0.10.0 picks=0。`plan_done.py` rc=1。上一次預覽之後只合入流程類 PR #720，沒有產品程式碼。
+- **切分支還缺一項：** hook 設定遷移（兩檔 0／4，等使用者核可）。
+- **D-225 停損：** PR #736 重推後（9d73fcab7）再因漏擋退回，符合 PM 訂的停損條件。lead 已將 D-225 移到 v0.12.0，D-194 改以 main 為基底（f057c96be）。
+  - 本單的正式版條件依約定等 PM 通知才改；改後只缺 D-194。
+  - D-194 的新分支 `D-194-main-swe-20262332` 已建立，目前與 main 相同，不含 D-225 的 commit。開 PR 後再查一次。
+  - 切 v0.11.0 時 D-225 沒有合入 main，不需要排除。rc.1 保留「Bash 工具以 `sh` 執行」的已知限制；changelog 與 usage.md 現在寫「尚無修正版」，不必更正。
+- **不擋版本：** PR #740（D-226、D-227）審查 FAIL，修正輪 3 由 swe-20262373 進行。
+- **v0.10.0：** PR #747 已核准，仍在排隊；#720 已合入，前面還有 #725、#743。
+
+**D-225 停損成立，移到 v0.12.0（rel-pm，2026-12-24，依 PM 通知，392773db7）：正式版的程式條件改為只缺 D-194；切分支條件不變，維持暫停，不補標記。** 本則取代先前各則的「D-225 → D-194」。
+
+- **切分支還缺一項：** hook 設定遷移（兩檔 0／4，等使用者核可）。
+- **正式版的程式條件只缺 D-194。** 分支 `D-194-main-swe-20262332` 已核對：main 之後只有 2 個 D-194 的 commit（e5aa5524c、1da422de4），與 D-225 分支共有的 commit 為 0。
+- [ ] **D-194 開 PR 與合入時各再查一次：** 不含 D-225 的 commit，Bash 工具仍以 `sh` 執行。
+- **不在 v0.11.0：** D-225、SA-362（`~/.bashrc` 別名與函式）、D-250 第 2 批（Bash 與 git）。都沒有合入 main，不需要排除。切分支前若有任何一項提前合入，先問 PM 再決定是否排除。
+- **D-172（唯讀 Bash 命令免詢問）已更正（PM，2026-12-24）：** 不等 D-225，已派 swe-20262374。切分支前合入就隨 v0.11.0，否則歸 v0.12.0；不是擋版條件，也不為它延後切分支。
+- [ ] **切分支前查 D-172 是否合入，依結果寫 rc.1 changelog 與 usage.md：**
+  - **已合入：** 列為行為變更，寫明哪些情況免詢問、哪些仍會詢問，內容取自 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-172-swe-20262374.md` 的 Reply，並以 rc.1 實測。至少核對四點：`[[ … ]]` 與 `git` 命令仍照原流程；`deny`、`ask` 仍優先；有 `Read` 路徑的 `deny` 或 `ask` 規則且範圍可能重疊時，以遞迴或萬用字元讀取內容的命令仍會詢問；不得把這項判定描述為安全邊界。usage.md 由該 PR 更新，合入後核對「Bash 的權限規則」中「單獨執行時依權限模式處理」一句是否仍正確。
+  - **未合入：** changelog 不列為功能，usage.md 不寫免詢問；歸 v0.12.0，不需要排除。
+- **D-250 分兩批：** 第 1 批（Write、Edit）合入時，只刪去該部分的限制；Bash 寫入其他 worktree 的漏檢保留到第 2 批。
+- [x] **對外文件：** 沒有寫過「v0.11.0 支援 bash 語法」；changelog 的 v0.10.0-rc.6 與 usage.md 都沒有寫修正版本，已改為「預計 v0.12.0 改以 bash 執行」，並保留改寫成 `bash -c` 的做法。
+- [x] **usage.md「Bash 的權限規則」：** 限制已補「刻意構造的命令寫法可能避開 `deny`」。
+- [ ] **rc.1 changelog 已知限制（兩項都要列）：**
+  - Bash 工具以 `sh` 執行，不支援 bash 專有語法，附 `bash -c` 做法；預計 v0.12.0 改以 bash 執行（D-225）。
+  - 「刻意構造的命令寫法可能避開 Bash 的 `deny` 規則；在 `sh` 就是 bash 的系統（例如 Fedora、Arch）上，這類寫法較多。Claude Code 也有同樣情況。`deny` 不是安全邊界，需要硬性限制時，請使用容器或獨立帳號。」不列出寫法。
+- [ ] **v0.10.0 正式版段落：** D-225 限制沿用新寫法。`deny` 不加這一句，因為該版的 D-219 限制已寫明 `deny` 可能擋不住，範圍更大。
+
+**D-242 已合入（rel-pm，2026-12-24，依 PM 通知）：PR #755，be1828637，歸 v0.11.0；其他條件不變，維持暫停，不補標記。**
+
+- **預覽：** v0.11.0 新增 D-242，picks=0、reverts=0，不需排除；v0.10.0 picks=0。
+- [ ] **rc.1 changelog 開頭（放在所有項目之前，標題「不相容變更（安全）」）：**
+  - 「`ANTHROPIC_API_KEY`、`ANTHROPIC_AUTH_TOKEN` 只在端點由 `ANTHROPIC_BASE_URL` 指定，或為 `https://api.anthropic.com` 時使用；其他情況會忽略並提示一次。先前版本會把它們送往 moda 等其他端點。兩者的順序也改在 `OMMD_AUTH_TOKEN`、`OMMD_API_KEY` 之後。改法：moda 或其他相容端點的金鑰改設 `OMMD_API_KEY`，或執行 `ommd auth login`。」
+  - 「端點由 `ANTHROPIC_BASE_URL` 指定，而金鑰來自 `MODA_API_KEY`、`providers.moda.apiKey`、`ommd auth login` 或 `ommd setup-token` 時，ommd 會報錯並結束，不送出請求。改法：以 `OMMD_BASE_URL` 指定 moda 端點。」
+  - 另補一句：「`OMMD_API_KEY`、`OMMD_AUTH_TOKEN`、`model.api_key` 仍會送往 `ANTHROPIC_BASE_URL` 指定的端點。」依據：`key_policy.rs` 的 `is_moda_only` 與 AC-184-22。
+- [ ] **rc.1 changelog 修正：** 「`--file` 在沒有金鑰時改為報錯，不再送出沒有金鑰的下載請求。」
+- [ ] **rc.1 重跑 `k.py`、`k4.py`（在 `/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/anthkey/`，腳本環境先加 `OMMD_TRUST_WORKSPACE=1`），並驗收 AC-184-09～26。預期：**
+
+| 案例 | 預期 |
+|---|---|
+| `k.py`：端點不是 Anthropic，只有 `ANTHROPIC_*` 金鑰 | 結束碼 1，沒有請求 |
+| `k.py`：另有 `MODA_API_KEY`、`OMMD_API_KEY`、`OMMD_AUTH_TOKEN` 或 `providers.moda.apiKey` | 送出另一把金鑰，端點收不到 `ANTHROPIC_*` 金鑰 |
+| `k.py`：設定檔 `model.api_key`（寫在 `~/.claude/settings.json`，舊版在這個位置沒有採用它） | 送出 `model.api_key` 或結束碼 1 都可以，但端點不得收到 `ANTHROPIC_*` 金鑰 |
+| `k4.py`：X 端點，金鑰為 `MODA_API_KEY`、`providers.moda.apiKey` 或登入憑證（含 X 寫在設定檔 `env`） | 結束碼 1，X 沒有收到請求 |
+| `k4.py`：X＋`OMMD_API_KEY`；X＋`ANTHROPIC_API_KEY`＋`MODA_API_KEY` | 照常送往 X，分別為 `OMMD_API_KEY`、`ANTHROPIC_API_KEY`，不算 FAIL |
+| `k4.py`：另設 `OMMD_BASE_URL` | 送往 W，X 沒有收到請求 |
+| `k4.py`：設定檔 `env` 有 `ANTHROPIC_*` 金鑰，端點為 W | 送出 moda 端的金鑰，W 收不到 `ANTHROPIC_*` 金鑰 |
+
+- [x] **usage.md：** 認證順序一行已由 25bc2fb09 補上兩個 `ANTHROPIC_*` 變數；「尚無修正版」已由 PR #755 改為「v0.11.0 起修正，尚未出版」，舊版做法保留。
+- [x] **changelog：** v0.8.0（含 rc.20）、v0.9.0、v0.10.0-rc.6 改為「預計 v0.11.0 修正」，做法保留；第二項註明 `OMMD_API_KEY` 修正後仍會送往該端點。
+- [ ] **v0.11.0 正式版打出後：** 上述四段改為「v0.11.0 起已修正」。
+- [ ] **v0.10.0 正式版段落：** 兩項安全提醒保留，沿用新寫法。
+
+**切分支條件全部成立（rel-pm，2026-12-24 09:41 核對，main@13d2dc8c2）。** 本則取代先前各則的「維持暫停」。
+
+- [x] **hook 設定遷移：** 使用者已核准，09:37:32 寫入。09:39 與 09:41 各查一次，`~/.ommd/settings.json` 與 `~/.claude/settings.json` 都是 4 個 hook、4 個 `block`，`PreToolUse` 內容相同，檔案時間沒有變。
+- [x] **其他切分支條件：** D-214 判讀腳本、D-216 畫面核對、常駐腳本都已結案；`V0.11.0-cut-hold-pm.md` 的條件也已成立（#607、#608、#611 都在 main）。
+- [x] **兩線預覽：** v0.11.0 為 97 項（新增 REFAC-006，純搬移，不列 changelog）、picks=0、reverts=0，排除 SA-303；v0.10.0 picks=0、reverts=0。
+- **切分支時間：** 新版號每天 18:00 後才切、每天一次，所以最早是今天 18:00。在那之前合入 main 的任務會自動進入 v0.11.0。
+- [ ] **切分支後以切點紀錄核對實際任務**，與上面 97 項比對，多出的項目補進 changelog 與驗收清單。
+
+**切分支後的歸線（PM 裁決，2026-12-24；由 PM 以 release-plan 執行）：**
+
+| 項目 | 切分支後才合入時 |
+|---|---|
+| D-194 | 納入 v0.11.0，出 rc.2。仍是正式版唯一缺的程式條件 |
+| D-226＋D-227（PR #740） | 在 D-194 合入前或同時合入，一起納入 rc.2；較晚則歸 v0.12.0。不是正式版條件 |
+| D-172、D-252＋D-211 | 歸 v0.12.0 |
+
+- **D-194 分支再查：** 目前 5 個 commit，與 D-225 分支共有的 commit 為 0。
+- [ ] **切分支時仍未合入的盡量趕上項目，在 rc.1 changelog 列為已知限制：** 目前未合入的有 D-226、D-227、D-237、SA-317、D-239、SA-017、SA-050、SA-047、D-210、D-243、D-244、D-245、D-248、D-250，以及 D-194、D-225。各項寫法照本單先前的核對項；切分支後再查一次合入狀態。
+- [ ] **rc.1 部署後的驗收加上 hook 失敗測試：** 依 /home/ubuntu/Workspace/oh-my-moda/handoff/HOOK-onfailure-migrate-coordinator.md 的 Step 4，在沙盒以必定失敗的測試 hook 確認：設 `onFailure: "block"` 時命令被擋下。不在真實 HOME 執行。
+
+**規劃完成：** 2026-12-24

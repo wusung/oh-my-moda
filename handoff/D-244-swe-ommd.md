@@ -142,4 +142,8 @@ perl -pi -e 's{^- [*][*]v0.9.0、v0.10.0：端點送完回覆後直接關閉 TLS
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/D-244-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+commit b8319e18df822284bd3f7c341440de7410cc8910
+第 4 項原始輸出：
+git status --short：無輸出
+git show --stat HEAD：commit b8319e18df822284bd3f7c341440de7410cc8910 ... 3 files changed (85 insertions(+), 2 deletions(-))
+測試：未跑測試

@@ -41,3 +41,24 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-225` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #736 review agent FAIL（head 9d73fcab7d09b4341fbf42b92bc872676011e982）
+**來源：** 任務分支 `D-225-swe-20262343` 的 PR #736 review agent FAIL（head 9d73fcab7d09b4341fbf42b92bc872676011e982），PR https://github.com/wusung/oh-my-moda/pull/736
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-225｜實作缺陷｜有兩種寫法，bash 會執行後面的命令，解析器卻把它當成註解或 here-doc 內文並回傳 `Ok`，deny、ask、受保護路徑與危險刪除都看不到，不符 FR-320-08（判定的語法必須與實際執行的 shell 相同）。以下 `⏎` 為換行，情境為 deny `Bash(touch *)`、bypassPermissions。（一）extglob 樣式中的 `#`:`shopt -s extglob⏎echo @( #); touch PWN⏎)`。bash 逐行解析，第二行把 `@( #)` 讀成一個字詞，接著執行 `touch PWN`，到第三行才是語法錯誤。解析器的 `word_parts` 在 `(` 結束字詞，`script()` 把括號當成子 shell，`#` 之後到行尾當成註解，再以第三行的 `)` 正常結束。（二）未加引號的 here-doc 以反斜線換行拆開分隔字:`cat <<EOF⏎EO\⏎F⏎# \⏎touch PWN⏎EOF`。bash 先接續成 `EOF` 並結束 here-doc，註解行尾的反斜線不接續，所以執行 `touch
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-225` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+**暫停：** lead 2026-12-24，D-225 移到 v0.12.0；v0.11.0 切分支且 D-194 合入後才派修正輪 6（範圍見 D-225-swe-20262343 交接單最後一節），恢復時由 lead 移除本行。
+
+## 重驗：PR #736 與 main 衝突（head 9d73fcab7d09b4341fbf42b92bc872676011e982）
+**來源：** 推進器（pr_pump.py scan）：分支 `D-225-swe-20262343` 的 PR #736 與 main 衝突（head 9d73fcab7d09b4341fbf42b92bc872676011e982），GitHub 無法合併；沒有開著的 swe tab 負責此分支
+**退回原因：** 衝突
+
+**建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/D-225-swe-20262343 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-225-swe-20262343 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-225-swe-20262343 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-225` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷
