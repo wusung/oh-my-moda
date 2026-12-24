@@ -1236,8 +1236,8 @@ ommd auth logout                                    # 清除
 > 這些版本還有下列問題，同樣在 v0.11.0 修正：
 >
 > - 選擇提供者時輸入無效內容，並連同金鑰一次貼上：`/login` 會把金鑰當成下一則訊息送往模型端點，`ommd auth login` 會把金鑰留給 shell 執行。
-> - `/login` 等待金鑰時按 Ctrl-C，會結束整個會話，而且終端機不再顯示輸入；可執行 `stty echo` 恢復。
-> - 在支援 bracketed paste 的終端機以 `/login` 貼上金鑰，存下的金鑰會多出控制字元而無法使用；請改用 `ommd auth login --provider moda`。
+> - `/login`（v0.9.0、v0.10.0 實測）選擇提供者或等待金鑰時按 Ctrl-C，會結束整個會話。等待金鑰時按下，終端機還會不再顯示輸入；可執行 `stty echo` 恢復。
+> - 在支援 bracketed paste 的終端機以 `/login` 貼上金鑰（v0.9.0、v0.10.0 實測），畫面顯示登入成功，但存下的金鑰會多出控制字元而無法使用。曾以 `/login` 貼上金鑰的人，請執行 `ommd auth login --provider moda` 重新登入，會覆寫原本的金鑰。
 >
 > v0.10.0 以前的做法：
 >
