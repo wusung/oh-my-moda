@@ -319,18 +319,88 @@ fn l6_state_without_a_branch() {
     }
 }
 
-/// 新分支以遠端的預設分支為基礎，而原分支落後時，git 拒絕不強制的刪除：保留分支並說明。
-#[test]
-fn l6_branch_git_refuses_to_delete_is_kept() {
+/// 本機 main 落後 `origin/main`：新 worktree 預設以 `origin/main` 為基礎（AC-189-30、修正輪 1）。
+fn behind_origin() -> Repos {
     let r = Repos::new();
     r.git("proj", &["commit", "-q", "--allow-empty", "-m", "ahead"]);
     r.git("proj", &["update-ref", "refs/remotes/origin/main", "HEAD"]);
     r.git("proj", &["reset", "-q", "--hard", "HEAD~1"]);
-    let out = in_n1(&r, &[], vec![exit(), pwd()]);
-    let text = out.ok(0);
-    assert!(text.contains(&format!("kept branch {B1}")) && text.contains("git branch -D"), "{text}");
+    r
+}
+
+/// 沒有變更：分支刪除，之後以同名再進入。
+#[test]
+fn l6_branch_ahead_of_local_main_is_deleted() {
+    let r = behind_origin();
+    let out = in_n1(&r, &[], vec![exit(), pwd(), enter("n1"), pwd(), exit()]);
+    let result: Value = serde_json::from_str(out.ok(0)).unwrap();
+    assert_eq!(result["deleted_branch"], B1, "{result}");
     out.at(1, &r, "proj");
-    assert!(!r.exists(N1) && r.has_branch(B1));
+    out.ok(2);
+    out.at(3, &r, N1);
+    out.ok(4);
+    assert_gone(&r, "本機 main 落後");
+}
+
+/// 未推送的 commit 仍算變更：沒有 `discard_changes` 時拒絕，commit 還在。
+#[test]
+fn l6_unpushed_commits_are_still_changes() {
+    let r = behind_origin();
+    let out = in_n1(&r, &[], vec![bash(COMMIT), exit(), pwd()]);
+    let error = out.err(1);
+    assert!(error.contains("1 commit not on the original branch") && error.contains(UNCHANGED), "{error}");
+    out.at(2, &r, N1);
+    assert_eq!(r.subject(B1), "work");
+}
+
+/// 沒有記錄基礎的舊狀態檔：`origin/main` 多出的 commit 也算變更，要求 `discard_changes`，不會遺失。
+#[test]
+fn l6_state_without_a_base_asks_for_discard() {
+    let r = behind_origin();
+    r.session("proj", &["--session-id", X], vec![enter("n1")]).ok(0);
+    let mut state = r.state(X);
+    assert!(state.as_object_mut().unwrap().remove("base").is_some());
+    std::fs::write(r.state_file(X), Value::to_string(&state)).unwrap();
+    let out = r.session("proj", &["--resume", X], vec![exit(), discard()]);
+    assert!(out.err(0).contains("1 commit"), "{:?}", out.results);
+    out.ok(1);
+    assert_gone(&r, "沒有基礎");
+}
+
+/// 檢查之後，分支被移到別的 commit：分支與 commit 都保留。
+/// 分別在移除 worktree 之後，以及刪除分支的前一刻移動。
+#[test]
+fn l6_branch_moved_after_the_check_is_kept() {
+    let after_removal = "if [ \"$1 $2\" = 'worktree remove' ]; then \"$GIT\" \"$@\" || exit; \"$GIT\" branch -f worktree-n1 w2; exit; fi";
+    let before_deletion = "[ \"$1\" = update-ref ] && \"$GIT\" branch -f worktree-n1 w2";
+    for body in [after_removal, before_deletion] {
+        for (make, call) in [("true", exit()), (COMMIT, discard())] {
+            let r = with_git(body);
+            r.git("proj/.claude/worktrees/w2", &["commit", "-q", "--allow-empty", "-m", "moved"]);
+            let out = in_n1(&r, &[], vec![bash(make), call, pwd()]);
+            let result: Value = serde_json::from_str(out.ok(1)).unwrap();
+            let text = result["message"].as_str().unwrap();
+            assert!(text.contains(&format!("kept branch {B1}")) && result["deleted_branch"].is_null(), "{result}");
+            out.at(2, &r, "proj");
+            assert!(!r.exists(N1));
+            assert_eq!(r.subject(B1), "moved", "{body}");
+        }
+    }
+}
+
+/// 分支同時在另一個 worktree 使用中：保留。
+#[test]
+fn l6_branch_used_by_another_worktree_is_kept() {
+    for (make, call) in [("true", exit()), (COMMIT, discard())] {
+        let r = Repos::new();
+        let share = format!("{make} && git worktree add -q -f '{}' {B1}", r.str("proj/.claude/worktrees/dup"));
+        let out = in_n1(&r, &[], vec![bash(&share), call, pwd()]);
+        out.ok(0);
+        let text = out.ok(1);
+        assert!(text.contains(&format!("kept branch {B1}")) && text.contains(&r.str("proj/.claude/worktrees/dup")), "{text}");
+        out.at(2, &r, "proj");
+        assert!(!r.exists(N1) && r.has_branch(B1), "{make}");
+    }
 }
 
 // ---- git 失敗（別的會話同時建立 worktree 時可能發生，D-261）----

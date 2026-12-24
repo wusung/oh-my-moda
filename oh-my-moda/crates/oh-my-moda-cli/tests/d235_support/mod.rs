@@ -116,6 +116,12 @@ impl Repos {
         out.unwrap().status.success()
     }
 
+    /// 庫 `proj` 的 `rev` 的 commit 標題。
+    pub fn subject(&self, rev: &str) -> String {
+        let out = Command::new("git").current_dir(self.path("proj")).args(["log", "-1", "--format=%s", rev]).output().unwrap();
+        String::from_utf8(out.stdout).unwrap().trim_end().to_string()
+    }
+
     pub fn exists(&self, rel: &str) -> bool {
         self.path(rel).symlink_metadata().is_ok()
     }

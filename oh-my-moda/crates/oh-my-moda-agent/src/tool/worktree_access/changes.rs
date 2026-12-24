@@ -33,7 +33,7 @@ impl Changes {
             Ok(out) => changes.files = out.lines().map(String::from).collect(),
             Err(e) => changes.unknown.push(e),
         }
-        match new_commits(state, main) {
+        match new_commits(state, main, changes.head.as_deref()) {
             Ok(count) => changes.commits = count,
             Err(e) => changes.unknown.push(e),
         }
@@ -44,6 +44,11 @@ impl Changes {
             Err(e) => changes.unknown.push(e),
         }
         changes
+    }
+
+    /// 檢查時 HEAD 指向的 commit。
+    pub fn head(&self) -> Option<&str> {
+        self.head.as_deref()
     }
 
     /// 移除會造成的損失；沒有變更時為 `None`。
@@ -75,8 +80,9 @@ fn count(n: usize, what: &str) -> String {
     format!("{n} {what}{}", if n == 1 { "" } else { "s" })
 }
 
-/// worktree 的 HEAD 有、而建立時的基礎與原目錄的 HEAD 都沒有的 commit 數。
-fn new_commits(state: &WorktreeState, main: &Path) -> Result<usize, String> {
+/// `head`（worktree 的 HEAD）有、而建立時的基礎與原目錄的 HEAD 都沒有的 commit 數。
+fn new_commits(state: &WorktreeState, main: &Path, head: Option<&str>) -> Result<usize, String> {
+    let head = head.ok_or("the current commit could not be read")?;
     let original = head_commit(&state.original_dir).or_else(|| head_commit(main));
     // 狀態檔的值會放進 git 的參數，只接受 commit hash。
     let base = state.base.clone().filter(|base| !base.is_empty() && base.bytes().all(|b| b.is_ascii_hexdigit()));
@@ -84,7 +90,7 @@ fn new_commits(state: &WorktreeState, main: &Path) -> Result<usize, String> {
     if known.is_empty() {
         return Err("the original branch could not be found".into());
     }
-    let mut args = vec!["rev-list", "--count", "HEAD", "--not"];
+    let mut args = vec!["rev-list", "--count", head, "--not"];
     args.extend(known.iter().map(String::as_str));
     let out = git(&state.worktree, &args)?;
     out.trim().parse().map_err(|_| "git rev-list returned an unexpected result".to_string())

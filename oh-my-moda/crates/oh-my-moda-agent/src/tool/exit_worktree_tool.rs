@@ -86,7 +86,8 @@ impl Current {
                 quoted(worktree)
             );
         }
-        let loss = Changes::inspect(&self.state, &self.main).loss();
+        let changes = Changes::inspect(&self.state, &self.main);
+        let loss = changes.loss();
         if let Some(loss) = loss.as_ref().filter(|_| !discard) {
             bail!(
                 "{} Confirm with the user, then call ExitWorktreeTool again with discard_changes: true, \
@@ -98,18 +99,18 @@ impl Current {
             let now = loss.map_or_else(|| "The worktree has no changes now.".to_string(), |loss| loss.text);
             bail!("The worktree changed after this call was approved. {now} Call ExitWorktreeTool again to continue. {NOTHING_DONE}");
         }
-        let force = approved.is_some();
         let (created, current) = (branch::created(&self.state), head_branch(worktree));
-        if let Err(reason) = remove_worktree(&self.main, worktree, force) {
+        if let Err(reason) = remove_worktree(&self.main, worktree, approved.is_some()) {
             return Err(self.removal_failed(&reason, current.or(created).as_deref()));
         }
         state::clear();
-        let branch = branch::delete(&self.main, created.as_deref(), current.as_deref(), force);
-        let note = branch.as_ref().map_or_else(String::clone, |name| format!("deleted branch {name}"));
+        let branch = branch::delete(&self.main, &self.state.common_dir, created.as_deref(), current.as_deref(), changes.head());
+        let deleted = branch.is_ok().then_some(created);
+        let note = branch.unwrap_or_else(|kept| kept);
         let removed = format!("removed worktree: {}; {note}", worktree.display());
         let returned = self.go_back().map_err(|e| anyhow!("{e:#}; {removed}"))?;
         let mut result = result(&self.state, Some(worktree), format!("{returned}; {removed}"));
-        result["deleted_branch"] = json!(branch.ok());
+        result["deleted_branch"] = json!(deleted);
         Ok(result)
     }
 
