@@ -238,3 +238,16 @@
 - **dry-check**：`RELEASE SKIP v0.11.0 距 v0.11.0-rc.3 未滿 120 分鐘（還要 40 分鐘）`。仍由 rc 同意閘門阻擋 rc.4（見前次紀錄），rel-pm 不啟動。
 - **切分支條件**：SA-017 ✅（已合入 main）；SA-303（In Progress，無 PR）、D-187（#804 OPEN，In Progress）、切點紀錄漏列修正、分批任務核對仍未完成。
 - **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh。
+
+### 複查（rel-pm，2026-12-25 04:26，main@9c476f386）：仍不能標記
+- `plan_done.py` rc=1。
+- **v0.12.0 預覽**（`scripts/release.sh --plan-picks 0.12.0`，唯讀）：`PLAN-PICKS v0.12.0-rc.1 開放線（切分支；切下去即凍結，寫切點紀錄）基底=main@9c476f386`，任務 `D-158 D-222 D-239 D-243 REGRESS-37f7cf48f SA-017 SA-047 SA-050 SA-303 SA-317`，計畫排除無，picks=0、reverts=0、skipped=0。與 03:55 相比，main 由 624e422bc 前進到 9c476f386（#805、#809、D-081 補測單等），v0.12.0 預覽任務清單不變。
+- **切分支條件核對**：
+  - D-187：PR #804 `gh pr view` 唯讀查詢為 `OPEN`，`mergedAt=null`，未達成。
+  - SA-017：PR #797 已於 `624e422bc` 合入（條件成立）；backlog 仍為 In Progress，請 lead 核對台帳。
+  - SA-303：backlog In Progress，main 查無 PR 合入紀錄，未達成。
+  - 切點紀錄漏列修正（coordinator）與分批任務核對（SA-050 第 1 批已合入，依 PM 規定須拆新代號後才可標記）：未達成。
+- **D-158**：程式與台帳不一致（backlog 仍 Pending，程式已隨 #807 合入）未處理，仍列在預覽中。
+- **v0.11.0**：picks=1（`6bcef2b`，D-093），skipped=4，沒有變動。rc.4 由 rc 同意閘門阻擋，rel-pm 不啟動、不寫同意檔。
+- **版號**：維持 v0.12.0（開放線），不變更。
+- **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh；Reply 區未寫「**規劃完成：**」，v0.12.0-rc.1 不切。
