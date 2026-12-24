@@ -6,6 +6,8 @@
 mod harness;
 #[path = "d263_plugin_placeholders/update.rs"]
 mod update;
+#[path = "d263_plugin_placeholders/update_version.rs"]
+mod update_version;
 #[path = "d263_plugin_placeholders/validate.rs"]
 mod validate;
 

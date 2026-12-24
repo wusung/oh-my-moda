@@ -31,6 +31,7 @@ mod hooks;
 mod layout;
 mod loading;
 pub mod manifest;
+pub use layout::version;
 pub use loading::{check_loadable, discover_loadable};
 
 /// Result of discovering the plugins inside a plugin root.

@@ -5,15 +5,45 @@
 //! 既有安裝與註冊不受影響（不留半安裝）。
 
 use super::git_source::GitSource;
+use oh_my_moda_agent::skills::SkillDefinition;
 use std::path::{Path, PathBuf};
 
 /// 安裝根目錄下放 git 來源外掛的子目錄。
 const GIT_DIR: &str = "git";
+/// 暫存目錄下放舊版的子目錄。
+const PREVIOUS: &str = "previous";
 
-/// clone、驗證並搬入安裝目錄；回傳最終目錄與外掛 skill 定義。失敗時回傳錯誤訊息（暫存已清除）。
-pub(in crate::commands::plugin) fn fetch_and_place(
-    src: &GitSource,
-) -> Result<(PathBuf, Vec<oh_my_moda_agent::skills::SkillDefinition>), String> {
+/// 已搬入安裝目錄的外掛；舊版保留在暫存目錄，隨本值一起刪除。
+pub(in crate::commands::plugin) struct Placed {
+    pub dest: PathBuf,
+    skills: Vec<SkillDefinition>,
+    staging: tempfile::TempDir,
+}
+
+impl Placed {
+    /// 被換下的舊版目錄；首次安裝時不存在。
+    pub fn previous(&self) -> PathBuf {
+        self.staging.path().join(PREVIOUS)
+    }
+
+    /// 撤回換版：移走新版並放回舊版。
+    pub fn roll_back(self) -> Result<(), String> {
+        let error = |e| format!("Error: PLG_INSTALL_GIT_ROLLBACK 無法還原 {}：{e}", self.dest.display());
+        std::fs::rename(&self.dest, self.staging.path().join("rejected")).map_err(error)?;
+        if self.previous().exists() {
+            std::fs::rename(self.previous(), &self.dest).map_err(error)?;
+        }
+        Ok(())
+    }
+
+    /// 執行外掛宣告的 install 命令；回傳（有輸出, 有失敗）。
+    pub async fn run_install_commands(&self) -> (bool, bool) {
+        super::run_install_commands(&self.skills).await
+    }
+}
+
+/// clone、驗證並搬入安裝目錄。失敗時回傳錯誤訊息（暫存已清除）。
+fn fetch_and_place(src: &GitSource) -> Result<Placed, String> {
     let root = plugins_root()?;
     let staging = tempfile::Builder::new()
         .prefix(".staging-")
@@ -36,7 +66,7 @@ pub(in crate::commands::plugin) fn fetch_and_place(
     let skills = oh_my_moda_agent::plugin::discover(&dest)
         .map(|(s, _)| s)
         .unwrap_or(skills);
-    Ok((dest, skills))
+    Ok(Placed { dest, skills, staging })
 }
 
 /// 外掛安裝根目錄（與 registry.json 同層：`~/.ommd/plugins`）。
@@ -72,7 +102,7 @@ fn swap_into_place(new: &Path, dest: &Path, staging: &Path) -> Result<(), String
     let parent = dest.parent().ok_or("Error: PLG_INSTALL_GIT_PLACE 安裝路徑不合法")?;
     std::fs::create_dir_all(parent)
         .map_err(|e| format!("Error: PLG_INSTALL_GIT_PLACE 無法建立 {}：{e}", parent.display()))?;
-    let old = staging.join("previous");
+    let old = staging.join(PREVIOUS);
     let had_old = dest.exists();
     if had_old {
         std::fs::rename(dest, &old)
@@ -87,29 +117,28 @@ fn swap_into_place(new: &Path, dest: &Path, staging: &Path) -> Result<(), String
     Ok(())
 }
 
-/// 同 [`try_install_from_git`]；失敗時印錯誤並以退出碼 1 結束。
+/// 從 git 位址安裝並執行外掛宣告的 install 命令（語意與本機路徑／URL 安裝相同）；
+/// 失敗時印錯誤並以退出碼 1 結束。
 pub(in crate::commands::plugin) async fn install_from_git(src: &GitSource, json: bool) -> (String, bool, bool) {
-    try_install_from_git(src, json).await.unwrap_or_else(|e| {
+    let placed = place_from_git(src, json).unwrap_or_else(|e| {
         eprintln!("{e}");
         std::process::exit(1);
-    })
+    });
+    let (printed, failed) = placed.run_install_commands().await;
+    (placed.dest.to_string_lossy().into_owned(), printed, failed)
 }
 
-/// 從 git 位址安裝：安裝前顯示來源（FR-125-04），完成後執行外掛宣告的 install 命令
-/// （語意與本機路徑／URL 安裝相同）。失敗時回傳錯誤訊息（暫存已清除，既有版本不變）。
-pub(in crate::commands::plugin) async fn try_install_from_git(
-    src: &GitSource,
-    json: bool,
-) -> Result<(String, bool, bool), String> {
+/// 顯示來源（FR-125-04）後取得、驗證並換版，不執行 install 命令。
+/// 失敗時回傳錯誤訊息（暫存已清除，既有版本不變）。
+pub(in crate::commands::plugin) fn place_from_git(src: &GitSource, json: bool) -> Result<Placed, String> {
     if json {
         eprintln!("從 git 位址安裝外掛：{}", src.address);
     } else {
         println!("從 git 位址安裝外掛：{}", src.address);
     }
-    let (dest, skills) = fetch_and_place(src)?;
+    let placed = fetch_and_place(src)?;
     if !json {
-        println!("✓ 已從 git 取得並驗證外掛：{} ({} 個元件)", src.address, skills.len());
+        println!("✓ 已從 git 取得並驗證外掛：{} ({} 個元件)", src.address, placed.skills.len());
     }
-    let (printed, failed) = super::run_install_commands(&skills).await;
-    Ok((dest.to_string_lossy().into_owned(), printed, failed))
+    Ok(placed)
 }
