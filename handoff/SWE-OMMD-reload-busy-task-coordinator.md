@@ -34,3 +34,5 @@
 - 合入後的下一次部署，從 patrol.log 確認工作中換版成功且任務正確，把該段貼在 Reply。
 
 ## Reply
+
+**Received（coordinator 2026-12-24 20:10:42）：** 接手。交背景 agent 在 pr/swe-ommd-reload 實作：Ctrl+C 中斷後等 idle 再 /exit（核准詢問中不送）、輸入列先清、reload 與 swe_facts 以 session 的 task 為準，補驗收測試。

@@ -22,3 +22,5 @@
 **Done when:** `--strict` 對 37f7cf48f：D-093、D-105 為 `DEPLOY-IN`，SA-062 仍為 `DEPLOY-MISSING`；三種情況都有測試。D-093 已標 Deployed，修好後推進器應會自動派 qa。
 
 ## Reply
+
+**Received（coordinator 2026-12-24 20:10:42）：** 接手。交背景 agent 在 pr/deploy-contains-reverted 實作：還原的合併不列入必須在部署內、全部還原未重做仍 MISSING、還原又還原仍要求原合併；補三情況測試，--strict 驗 D-093／D-105 IN、SA-062 MISSING。
