@@ -24,3 +24,5 @@
 > 已核對（只讀，未執行測試）：verdict_applies、pump_verdict 與 CLI `--stamp` 分支的邏輯與 test_acc_verdict_version.py 的案例一致；acc_stale.py 第 66 行與 lib-roles.sh 的 STAMP 有定義且未被 pump.sh 覆寫；deploy_contains.load_stamp 回傳 (hash, semver) 與 read_stamp 相容；缺部署紀錄、判定版本無法解析、舊格式 hash 不符都會回傳未判定（fail-closed）；FAIL 與 WITHDRAWN 行為未變。未發現憑證、備份檔、衝突標記，也未見繞過防護的改動。
 
 ## Reply
+
+**Received（coordinator 2026-12-25 02:01:38）：** #805 review FAIL（cd6c9afcd）兩項：(1) PM 判定範本（handoff/ACCEPT-procedure-pm.md 步驟 4）未寫「判定版本」行，PASS 會永遠未判定、推進器 pm-judge 迴圈；(2) 槽部署（lines/v*/deployed.json）的 PASS 只對主執行檔比對。裁決：(1) 範本補判定版本行，舊格式 hash 仍接受；(2) PASS 對應「任一」現行部署 stamp（主或有效槽），無效槽不算符合（fail closed）。已派背景 agent 在 pr/d125-verdict 修，並補測試與文件。
