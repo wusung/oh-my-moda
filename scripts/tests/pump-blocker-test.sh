@@ -436,17 +436,23 @@ case "${1:-}" in
 esac
 EOF
 lrun() { rm -f "$LD/calls" "$LD/plog"; LK_DRY=$1 bash -c '
-  ROOT=$1; COORD=$1/coord; RS=oh-my-moda; FINISHING=""
+  ROOT=$1; COORD=$1/coord; HANDOFF_DIR=$1/handoff; RS=oh-my-moda; FINISHING=""
   log() { echo "[$1] ${*:2}" >> "$ROOT/plog"; }; release_cut() { echo abc1234; }; plan_all() { :; }; batch_open() { :; }
   git() { case "$*" in *"diff --quiet"*) return 1 ;; esac; }
   . "$ROOT/rule1.sh"; wait' _ "$LD"; sleep 2; }
 OUT=$(cat "$LD/rule1.sh"); chk "L0 抽出規則 1／1b 本體（含 --promote 與背景出版）"  bash -c 'grep -qF -- "--promote" <<<"$1" && grep -qF "setsid nohup bash" <<<"$1"' _ "$OUT"
 echo "keep" > "$LD/coord/.pump/promote-wait-ids"
+mkdir -p "$LD/handoff"; cp "$SRC/scripts/py/rc_consent.py" "$LD/scripts/py/"; printf 'RC CONSENT 0.9.0-rc.1\n' > "$LD/handoff/RC-consent-0.9.0-rc.1.md"   # 書面同意閘門（rc_consent.py）：有同意才啟動
 lrun "WOULD-RUN v0.9.0-rc.1 main abc1234"; OUT=$(cat "$LD/calls" "$LD/plog" 2>/dev/null)
 chk "L1 規則 1 本輪已啟動出版 → 出版取得鎖並執行（不是 publish-skip）"  bash -c 'grep -qx publish "$1" && ! grep -qx publish-skip "$1"' _ "$LD/calls"
 chk "L1 1b 本輪不呼叫 --promote"                                       bash -c '! grep -q "^promote" "$1"' _ "$LD/calls"
 chk "L1 patrol.log 記 release 啟動且註明本輪略過 1b"                     grep -qF "本輪略過 1b" "$LD/plog"
 chk "L1 略過 1b 時不動 promote-wait-ids（規則 6 正式版阻斷項排序不中斷）"  bash -c '[ "$(cat "$1")" = keep ]' _ "$LD/coord/.pump/promote-wait-ids"
+rm -f "$LD/handoff/RC-consent-0.9.0-rc.1.md"; lrun "WOULD-RUN v0.9.0-rc.1 main abc1234"; OUT=$(cat "$LD/calls" "$LD/plog" 2>/dev/null)
+chk "L1c 無同意 → 不啟動出版（calls 無 publish）"                      bash -c '! grep -q "^publish" "$1"' _ "$LD/calls"
+chk "L1c 無同意 → 推進器紀錄寫待同意，並記下判定（.pump/rc-consent-pending）"  bash -c 'grep -qF "待同意" "$1" && grep -qF "RC CONSENT NONE" "$2"' _ "$LD/plog" "$LD/coord/.pump/rc-consent-pending"
+printf 'RC CONSENT 0.9.0-rc.1\n' > "$LD/handoff/RC-consent-0.9.0-rc.1.md"; lrun "WOULD-RUN v0.9.0-rc.1 main abc1234"
+chk "L1d 同意檔齊備後下一輪啟動，並清除待同意記錄"                     bash -c 'grep -qx publish "$1" && [ ! -e "$2" ]' _ "$LD/calls" "$LD/coord/.pump/rc-consent-pending"
 lrun "SKIP 沒有新的相關變動"; OUT=$(cat "$LD/calls" "$LD/plog" 2>/dev/null)
 chk "L2 規則 1 本輪沒有啟動出版 → 1b 照常 --promote、不啟動出版"      bash -c 'grep -qx promote "$1" && ! grep -q "^publish" "$1"' _ "$LD/calls"
 chk "L2 1b 的 PROMOTE WAIT 照常寫 promote-wait-ids"                    bash -c '[ "$(cat "$1")" = ZT-901 ]' _ "$LD/coord/.pump/promote-wait-ids"
