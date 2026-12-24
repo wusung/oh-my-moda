@@ -67,7 +67,7 @@ impl AgenticLoop {
         if let Some(msg) = target.as_ref().and_then(|t| self.denied_now(tool_name, &args, t)) {
             return Err(msg);
         }
-        // REQ-189 FR-189-04/09：worktree 內部存取隔離（不得寫入同一 repo 的其他 linked worktree）。
+        // worktree 寫入隔離（REQ-189 FR-189-22、23）：判定時檢查過，等待核准期間路徑可能被換成連結。
         match worktree_access::deny_message(tool_name, &args, &self.settings) {
             Some(msg) => Err(msg),
             None => Ok(target),

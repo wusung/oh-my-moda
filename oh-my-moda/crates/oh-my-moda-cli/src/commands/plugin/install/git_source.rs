@@ -8,6 +8,8 @@
 //! 既有來源不受影響：已存在的本機路徑、`.zip` 結尾或非 `<owner>/<repo>` 形狀的 http(s) URL
 //! （REQ-045 zip 下載）、不含 `/` 的外掛名稱（marketplace 註冊）回傳 `Ok(None)`。
 
+use oh_my_moda_config::printable::printable;
+
 /// 簡寫 `owner/repo` 的預設 host（Claude Code 的 GitHub 簡寫）。
 const SHORTHAND_HOST: &str = "github.com";
 
@@ -128,7 +130,7 @@ fn is_host(s: &str) -> bool {
 }
 
 fn format_error(spec: &str, reason: &str) -> String {
-    format!("Error: 無法解析 git 位址 '{spec}'：{reason}。支援格式：{FORMAT_EXAMPLES}")
+    format!("Error: 無法解析 git 位址 '{}'：{reason}。支援格式：{FORMAT_EXAMPLES}", printable(spec))
 }
 
 #[cfg(test)]

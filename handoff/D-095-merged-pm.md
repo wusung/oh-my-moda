@@ -30,3 +30,14 @@
 changelog 建議文字見 /home/ubuntu/Workspace/oh-my-moda/handoff/D-095-swe-20262381.md。
 
 ## Reply
+
+合併 commit 為 5f3c1569e。行為變更 4 項、限制 3 項都接受；`dontAsk`、`deny ["Task"]`、`deny ["*"]`、`allow ["B*"]` 已與 Claude Code 2.1.358 並排實測，結果相同。
+
+1. `deny: ["Read"]` 不限制 `cat`：同意維持 CC 行為，不改需求。補一點：D-172 之後 `cat` 免詢問，所以只設 `deny` 或 `ask` 為 `Read` 的使用者，v0.10.0 會被詢問，v0.11.0 會直接讀出內容。changelog 與 usage.md 都要寫明，並建議改用帶路徑的 `Read(路徑)`，或以 `ask` 規則 `Bash` 恢復逐次詢問。（更正：原本另建議加 `Bash(cat *)`，但它只擋 `cat`，`head`、`grep -r` 仍會讀出內容，rel-pm 實測。）
+2. `--tools`、`settings.tools` 的名稱解析：不另登錄，併入 SA-017。
+
+D-261、SA-188 已更新為可派。
+
+證據：`/home/ubuntu/Workspace/ommd-sandbox/pa/d095m/`（`p.py`、`q.py`、`out.txt`、`out-q.txt`）。
+
+**Done：** PM 2026-12-24，已裁決，backlog 已更新。

@@ -67,7 +67,7 @@ impl Bg {
 
     /// 目前腳本中各次工具呼叫的結果。
     pub fn results(&self, stderr: String) -> Out {
-        Out { code: Some(0), results: self.script.lock().unwrap().results.clone(), stderr }
+        Out { code: Some(0), results: self.script.lock().unwrap().results.clone(), offered: Vec::new(), stderr }
     }
 
     /// 在 `cwd` 執行 `ommd <args>` 到前景行程結束。
@@ -113,7 +113,7 @@ impl Bg {
         let stderr = self.log(&record);
         assert_eq!(record["exit_code"], 0, "{stderr}");
         let results = self.script.lock().unwrap().results.clone();
-        Finished { id: id.into(), record, out: Out { code: Some(0), results, stderr } }
+        Finished { id: id.into(), record, out: Out { code: Some(0), results, offered: Vec::new(), stderr } }
     }
 
     fn log(&self, record: &Value) -> String {

@@ -27,9 +27,10 @@ pub(super) fn manifests(root: &Path) -> impl Iterator<Item = Value> + '_ {
         .filter_map(|file| serde_json::from_str(&std::fs::read_to_string(root.join(file)).ok()?).ok())
 }
 
-/// manifest 的 `version`；沒有或不是字串時回 `None`。
-pub fn version(root: &Path) -> Option<String> {
-    manifests(root).find_map(|m| m.get("version").cloned())?.as_str().map(str::to_string)
+/// 外掛（目錄或 .zip）的 manifest `version`；沒有、不是字串或讀不到外掛時回 `None`。
+pub fn version(path: &Path) -> Option<String> {
+    let (root, _tempdir) = super::resolve_root(path).ok()?;
+    manifests(&root).find_map(|m| m.get("version").cloned())?.as_str().map(str::to_string)
 }
 
 /// 找不到任何技能的錯誤。

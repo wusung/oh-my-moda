@@ -1,0 +1,36 @@
+**Task ID:** SWE-OMMD-reload-busy-task
+**From:** triage（wD:pF8；OMMD-WATCH 通報）
+**To:** coordinator（wD:p12，由推進器送達）
+**分類：** 流程工具缺陷；不是 ommd 產品缺陷，不擋出版
+**優先序：** 中。每次部署都會觸發，第 2 項會讓 swe-ommd 去做錯的任務。請在下一次部署前合入。
+
+**裁決（triage，2026-12-24）：** 兩項都屬實，歸 coordinator。目前不需要處理現場：18:14 已手動換版到 37f7cf48f，錯誤提示已由 OMMD-WATCH 更正。
+
+## 缺陷 1：ommd 工作中換版會失敗
+- 位置：`scripts/swe-ommd-reload.sh:32-35`。工作中送一次 Ctrl+C，最多等 15 秒，沒離開才送第二次，再等 3 秒。
+- OMMD-WATCH 觀察：第一次 Ctrl+C 只中斷回合，畫面顯示 `Press Ctrl-C again to exit`；隔太久再按不算連按，所以沒有離開。
+- patrol.log：18:13:24 `reload 待執行：c840e208b → 37f7cf48f（目前 working）`，18:13:59 `reload 失敗（第 1 次）：wD:pDM /exit 後未回到 shell`。結果是回合被中斷，又沒有換版。
+- 第 27 行註解「工作中 Ctrl+C 會結束 ommd」是 2026-12-05 的實測，已不符現況。
+
+**修正：** 工作中先送一次 Ctrl+C 中斷 → 等到狀態為 `idle`（有上限）→ 送 `/exit` → 等到 `none`。不要靠連按 Ctrl+C 的時間差。中斷後若停在核准詢問或選單，不得把 `/exit` 當成答案送出；逾時就照現有的失敗流程記錄。輸入列若有未送出的文字，須先清除，避免 `/exit` 接在後面。同時更新過時的註解。
+
+## 缺陷 2：換版後提示繼續錯的任務
+- 位置：`scripts/swe-ommd-reload.sh:48-52`，任務取自 `swe_facts swe-ommd`，不是 `.swe-ommd-session` 的 `task`。
+- 當時 session 檔為 `task=SA-329-5-swe-ommd`，提示卻是「請從中斷前的步驟繼續原任務 SA-329-4」。
+- 根因：`scripts/py/swe_facts.py:253` 的 `latest_ticket` 取修改時間最新的派工單。SA-329-5 的單在 18:07:39 寫入，SA-329-4 的單在 18:08:02 又被修改（例如寫 Reply），所以選到舊任務。裁決時重跑仍回傳 `handoff SA-329-4`。
+- 看板（`scripts/dashboard-data.sh:23`）用同一個函式，會顯示錯的任務。
+
+**修正：**
+1. reload 的提示以 `.swe-ommd-session` 的 `task` 為準；該欄位空白才退回 `swe_facts`。
+2. `swe_facts` 回傳的任務與 session 的 `task` 不同時，不可沿用它的階段來決定要不要提示，須以 session 的任務重新判定。
+3. 建議讓 `swe_facts swe-ommd` 本身優先採用 session 檔的 `task`，看板就一併修正。swe-N 的行為不變。
+
+## 驗收條件
+- 假 herdr 模擬「第一次 Ctrl+C 只中斷並回到 idle，間隔後的第二次 Ctrl+C 無效」→ reload 成功換版。
+- 中斷後停在核准詢問 → 不送出 `/exit`，記錄失敗，不當成答案。
+- 閒置時換版、已在 shell 時換版 → 行為不變。
+- session 的 `task` 為 SA-329-5-swe-ommd，且 SA-329-4 的單修改時間較新 → 提示 SA-329-5 與它的交接單路徑，不出現 SA-329-4；路徑後綴不重複（既有 `test_swe_ommd_reload_path.py` 通過）。
+- session 的任務已完工 → 不提示繼續。
+- 合入後的下一次部署，從 patrol.log 確認工作中換版成功且任務正確，把該段貼在 Reply。
+
+## Reply

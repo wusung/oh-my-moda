@@ -363,7 +363,7 @@ fn git(dir: &Path, args: &[&str]) {
 /// 進入外部 worktree 的詢問不採用先輸入的 `y`。
 #[test]
 fn typed_ahead_yes_never_answers_worktree_prompts() {
-    const ENTER: &str = "是否允許進入？[y/N]: ";
+    const ENTER: &str = "Allow this action? [y/n]: ";
     for view in VIEWS {
         let sb = Sandbox::new();
         let (proj, outside) = (sb.path("proj"), sb.path("outside"));

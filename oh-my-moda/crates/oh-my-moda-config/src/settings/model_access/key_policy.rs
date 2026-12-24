@@ -3,8 +3,8 @@
 //! [`decide`] 本身不做 I/O：各層的值由呼叫端依序提供，它同時決定金鑰、來源與被忽略的變數。
 //! 只看端點的來源與主機，不以網址相同推測來源。
 
-use super::printable;
 use crate::credentials::{KeySource, ResolvedKey};
+use crate::printable::printable;
 
 /// Claude Code 的端點變數；端點來自它時，視為使用者指定給 `ANTHROPIC_*` 金鑰的端點。
 pub(crate) const ANTHROPIC_BASE_URL: &str = "ANTHROPIC_BASE_URL";

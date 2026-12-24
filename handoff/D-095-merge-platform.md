@@ -34,3 +34,5 @@
 - 期待值有改變的既有測試與依據，列在交接單 Reply。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #775 5f3c1569e5cf5235e094cdbfaf246679ac0a6787（pr_merge.py）

@@ -1311,7 +1311,12 @@ rc.1 changelog 與驗收補充：
 - **設計如此，不會修正：** Bash 寫入主工作樹（Claude Code 也不擋）；直接在 worktree 目錄啟動 ommd 時，Write、Edit 寫入主工作樹（AC-189-27）。
 - **缺陷（D-250）：** 以 `--worktree` 或 `EnterWorktree` 進入後，Write、Edit 仍可寫入主工作樹；Bash 寫入其他 worktree 的漏檢；Bash 把 git 導向主工作樹。
 - 三版 changelog（含 v0.8.0-rc.20）與 usage.md 兩處已改寫。rel-pm 沒有實測 git 導向一項，對外文件未寫。
-- [ ] **D-250 合入的版本：** 列為修正與行為變更，三個部分分別核對；git 導向一項會連唯讀的 `status`、`log` 一起拒絕，須在 changelog 寫明。「Bash 可以寫入主工作樹」一句保留，不算限制的修正。
+- **拆分（PM，2026-12-24）：** D-250 只含檔案工具（Write、Edit）；Bash 寫入其他 worktree 的漏檢，以及 Bash 把 git 導向主工作樹，拆為 D-275，目標 v0.12.0。五段 changelog（v0.8.0 含 rc.20、v0.9.0、v0.10.0 含 rc.6）與 usage.md 兩處的 Bash 限制已改列 D-275；git 一項對外仍未寫。
+- [x] **PR #780（D-250）已在 17:32 合入（ae9de3e7a），隨 v0.11.0（PM 已通知）。** 切點須包含 ae9de3e7a；17:33 預覽為 115 項（含 D-250）、picks=0、reverts=0，人工補列仍為 19 項。舊版五段改為「預計 v0.11.0 修正（D-250）」。
+- [ ] **rc.1 changelog 行為變更（D-250）：** 「以 `--worktree` 或 `EnterWorktree` 進入 worktree 後，Write、Edit 不能再寫入主工作樹與 git 目錄，與 Claude Code 相同。`--add-dir`、允許規則與 `bypassPermissions` 都不能放行；訊息會寫出 worktree 內對應的檔案。需要修改主工作樹時，請先用 `ExitWorktree` 離開。自行在 worktree 目錄內啟動 ommd 時不受影響，Bash 命令也仍可寫入主工作樹。這是避免誤寫的保護，不是安全邊界。（D-250）」
+- [ ] **rc.1 changelog 已知限制（D-250）：** 「以 `git clone --separate-git-dir` 建立的 repo，如果是從另一個 linked worktree 進入，只保護 git 目錄，Write、Edit 仍可寫入主工作樹。」rc.1 部署後重跑 `w.py`。
+- [x] **#780 合入後的核對（PM，2026-12-24）：** 預覽 115 項已核對。main 的 CI run 51556331491（ae9de3e7a）在 17:42 前結束，結果為 success；`build-test` 的 `cargo build`、`cargo test` 步驟都實際執行並通過，「略過：只改文件」步驟沒有執行。切點仍待切分支後以切點紀錄核對。
+- [ ] **D-275：** 不論 #780 是否合入，rc.1 都列已知限制：「worktree 隔離不是安全邊界，Bash 與 git 的部分還沒有隔離：Bash 命令寫入同一 repo 的其他 worktree，不一定會被擋。需要隔離時，請改用容器或獨立的 clone。目標 v0.12.0 修正（D-275）。」修正合入的版本須寫明 git 導向一項會連唯讀的 `status`、`log` 一起拒絕。「Bash 可以寫入主工作樹」一句保留，不算限制的修正。
 
 **更新（rel-pm，2026-12-24 07:18 核對，main@002a0717d；含 PM 的 D-236 通知）：範圍增為 94 項，條件沒有變，維持暫停，不補標記。**
 
@@ -1383,12 +1388,12 @@ rc.1 changelog 與驗收補充：
 - **切分支還缺一項：** hook 設定遷移（兩檔 0／4，等使用者核可）。
 - **正式版的程式條件只缺 D-194。** 分支 `D-194-main-swe-20262332` 已核對：main 之後只有 2 個 D-194 的 commit（e5aa5524c、1da422de4），與 D-225 分支共有的 commit 為 0。
 - [x] **D-194 開 PR 與合入時各再查一次：** 不含 D-225 的 commit，Bash 工具仍以 `sh` 執行。（合入後核對：與 D-225 分支共有的 commit 為 0；87ac0cc38 的 `tool/sandbox.rs` 仍以 `sh` 啟動。）
-- **不在 v0.11.0：** D-225、SA-362（`~/.bashrc` 別名與函式）、D-250 第 2 批（Bash 與 git）。都沒有合入 main，不需要排除。切分支前若有任何一項提前合入，先問 PM 再決定是否排除。
+- **不在 v0.11.0：** D-225、SA-362（`~/.bashrc` 別名與函式）、D-275（原 D-250 第 2 批，Bash 與 git）。都沒有合入 main，不需要排除。切分支前若有任何一項提前合入，先問 PM 再決定是否排除。
 - **D-172（唯讀 Bash 命令免詢問）已更正（PM，2026-12-24）：** 不等 D-225，已派 swe-20262374。切分支前合入就隨 v0.11.0，否則歸 v0.12.0；不是擋版條件，也不為它延後切分支。
 - [x] **切分支前查 D-172 是否合入，依結果寫 rc.1 changelog 與 usage.md：**（已合入，fdaff460c；定稿文字見本單最後「D-172 已合入」一節。）
   - **已合入：** 列為行為變更，寫明哪些情況免詢問、哪些仍會詢問，內容取自 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-172-swe-20262374.md` 的 Reply，並以 rc.1 實測。至少核對四點：`[[ … ]]` 與 `git` 命令仍照原流程；`deny`、`ask` 仍優先；有 `Read` 路徑的 `deny` 或 `ask` 規則且範圍可能重疊時，以遞迴或萬用字元讀取內容的命令仍會詢問；不得把這項判定描述為安全邊界。usage.md 由該 PR 更新，合入後核對「Bash 的權限規則」中「單獨執行時依權限模式處理」一句是否仍正確。
   - **未合入：** changelog 不列為功能，usage.md 不寫免詢問；歸 v0.12.0，不需要排除。
-- **D-250 分兩批：** 第 1 批（Write、Edit）合入時，只刪去該部分的限制；Bash 寫入其他 worktree 的漏檢保留到第 2 批。
+- **D-250 只含 Write、Edit：** 合入時只刪去該部分的限制；Bash 寫入其他 worktree 的漏檢歸 D-275，限制保留。
 - [x] **對外文件：** 沒有寫過「v0.11.0 支援 bash 語法」；changelog 的 v0.10.0-rc.6 與 usage.md 都沒有寫修正版本，已改為「預計 v0.12.0 改以 bash 執行」，並保留改寫成 `bash -c` 的做法。
 - [x] **usage.md「Bash 的權限規則」：** 限制已補「刻意構造的命令寫法可能避開 `deny`」。
 - [ ] **rc.1 changelog 已知限制（兩項都要列）：**
@@ -1439,7 +1444,7 @@ rc.1 changelog 與驗收補充：
 | D-172（PR #761） | 已於切分支前合入（fdaff460c），隨 rc.1 出貨，本列不再適用 |
 
 - **D-194 分支再查：** 目前 5 個 commit，與 D-225 分支共有的 commit 為 0。
-- [ ] **切分支時仍未合入的盡量趕上項目，在 rc.1 changelog 列為已知限制：** 目前未合入的有 D-237、D-257、SA-317、D-239、SA-017、SA-050、SA-047、D-210、D-243、D-250、D-268、D-270，以及 D-225。各項寫法照本單先前的核對項；切分支後再查一次合入狀態。
+- [ ] **切分支時仍未合入的盡量趕上項目，在 rc.1 changelog 列為已知限制：** 目前未合入的有 D-237、D-257、SA-317、D-239、SA-017、SA-050、CC-ALLTOOLS、SA-047、D-175、D-187、D-188、D-210、D-243、D-275，以及 D-225（D-250 已合入，移除）。各項寫法見「切分支前的最後核對」的結果表；切分支後再查一次合入狀態。
 - [ ] **rc.1 部署後的驗收加上 hook 失敗測試：** 依 /home/ubuntu/Workspace/oh-my-moda/handoff/HOOK-onfailure-migrate-coordinator.md 的 Step 4，在沙盒以必定失敗的測試 hook 確認：設 `onFailure: "block"` 時命令被擋下。不在真實 HOME 執行。
 
 **規劃完成：** 2026-12-24
@@ -1462,11 +1467,39 @@ rc.1 changelog 與驗收補充：
 
 **切分支前的最後核對（PM，2026-12-24）：今天 18:00 後才切分支，不提前；規劃完成標記維持。**
 
-- [ ] **約 17:30 由 rel-pm 執行：**
-  1. 重跑兩線預覽，查 D-237、D-257、D-267、D-268、D-270、SA-317、D-239、SA-017、SA-050、SA-047、D-210、D-243、D-246、D-247、D-250、D-225 是否已合入 main。
+- [x] **約 17:30 由 rel-pm 執行（17:28 完成，main@47e61697f，結果見本節末）：**
+  1. 重跑兩線預覽，查 D-237、D-257、SA-317、D-239、SA-017、SA-050、SA-047、D-210、D-243、D-246、D-247、D-250、D-225 是否已合入 main。
   2. 已合入的從「未合入清單」移除，改列為 rc.1 changelog 的修正或行為變更，並加入驗收；未合入的保留為已知限制。
   3. 複查兩個設定檔的 hook 仍是 4 個 `block`，且 `plan_done.py` rc=0。
 - 17:30 到切分支之間仍可能有 PR 合入，所以切分支後再以切點紀錄核對一次，以切點紀錄為準。
+
+**核對結果（rel-pm，2026-12-24 17:28，main@47e61697f）：切分支條件都成立，沒有提前切分支。**
+
+- **預覽：** v0.11.0 為 114 項、picks=0、reverts=0，計畫排除 SA-303；v0.10.0 沒有挑入。另加人工補列 19 項。
+- **切點須包含的 13 個合併都在 main：** 1a5eeb210、42516514a、ab4523808、87ac0cc38、262893ba4、4c12c491c、58da76684、00578c6ea、fdaff460c、93712265d、5f3c1569e、c8565b50d、2cf89be31。
+- **hook：** 兩個設定檔都是 4 個 hook、4 個 `block`。`plan_done.py` rc=0。
+- **17:28 時上列 13 項都沒有合入。** 其中 D-250（PR #780）於 17:32 合入；切點必要合併因此為 14 個，加上 ae9de3e7a。
+- **rc.1 已知限制的寫法：**
+
+| 任務 | rc.1 changelog |
+|---|---|
+| D-237、D-257 | 用本單「D-226＋D-227 已合入」一節的文字 |
+| SA-317、D-239 | 沿用 v0.10.0 |
+| SA-017、SA-050、CC-ALLTOOLS | 沿用 v0.10.0（目標 v0.12.0），deny 清單拿掉 `fs` |
+| SA-047、D-175、D-188 | 沿用 v0.10.0（目標 v0.12.0） |
+| D-187 | 沿用 v0.10.0（目標 v0.12.0），放在「安全提醒」開頭 |
+| D-210 | `ommd mcp add-json` 只有 `url`、沒有 `type` 時，寫「註冊為 `http`」 |
+| D-243 | 先以 rc.1 實測，改寫為「對話愈長愈高估」 |
+| D-246 | 併入 SA-097、SA-098 的限制，保留「會顯示設定有效」的說明 |
+| D-247 | 不寫；讀碼發現，尚未重現 |
+| D-250 | 17:32 已合入（ae9de3e7a），列為行為變更，見「D-250 說法更正」一節 |
+| D-275 | 見「D-250 說法更正」一節 |
+| D-225 | `sh` 限制與 `deny` 限制兩項都列 |
+
+- **新發現：5 項寫了「預計 v0.11.0」但不會趕上。** 逐一比對已發布段落的「預計 v0.11.0」與實際範圍，不符的有 D-175、D-187、D-188、SA-047、CC-ALLTOOLS；backlog 都是 Pending 或 Redo，沒有進行中的 PR。
+- **PM 裁決（2026-12-24）：** 核對結果採用，18:00 照原定切分支。這 5 項的目標都是 v0.12.0（SA-047 只含回覆修復；CC-ALLTOOLS 隨 SA-017，含 SA-050 第 1 批）。對外寫「目標 v0.12.0」，不寫成確定會修正的版本；rc.1 changelog 的 v0.12.0 項目都用這個寫法，本單較早各節的「預計 v0.12.0」定稿時一併改掉。
+- [x] **changelog：** 五段（v0.8.0 含 rc.20、v0.9.0、v0.10.0 含 rc.6）已改為「目標 v0.12.0」，D-187 移到各段「安全提醒」開頭。
+- [x] **usage.md：** 已更正 SA-047、D-175、D-187 與其他「預計 v0.12.0」；D-187 的安全提醒框保留在原處。比對腳本：`/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/relpm_v11.py`。
 
 **v0.10.0 正式版已打並公告（rel-pm，2026-12-24 10:22）：v0.11.0 的範圍與條件不變，規劃完成標記維持。**
 
@@ -1495,6 +1528,7 @@ rc.1 changelog 與驗收補充：
   - **REBRAND、D-077 在 v0.10.0 已撤回**，只看合併是否在 v0.10.0 的歷史內會誤判為已出貨。
   - **REBRAND 的 changelog 須列為不相容變更：** `ommd --version` 由 `oh-my-moda-cli <版號>` 改為 `<版號> (oh my jet)`，解析這段輸出的腳本必須修改。出版與部署腳本已支援兩種格式（`ommd_version.py`）。
   - **SA-210：** #598、#653 已回移並隨 v0.10.0 出貨，rc.1 changelog 不重複列為新功能，只寫後續 PR 的改動。
+- **第 19 項：D-095（rel-pm，2026-12-24）。** 5f3c1569e（#775）在 main，但預覽只列出同一張 PR 的 D-144，原因與上列相同：D-095 先前的 PR #560 已隨 v0.10.0 出貨。切點核對、changelog 與人工派驗收都要加上它。PM 已同意列入 rc.1 人工補派，共 19 項。
 - SA-114（`/copy`，PR #416）已隨 v0.10.0 出版但沒有驗收紀錄，不屬本版漏列；PM 併入同一輪驗收。
 
 **D-226＋D-227 已合入（rel-pm，2026-12-24，依 PM 通知）：PR #740，1a5eeb210，隨 v0.11.0 出貨；切分支條件與規劃完成標記不變。**
@@ -1603,7 +1637,7 @@ rc.1 changelog 與驗收補充：
 - v0.8.0 沒有 `/login`，不受這兩項影響。
 - **證據：** `/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/login258/`（`b.py`、`c.py`、`ce.py`；`b9-*.out`、`b10-*.out`、`c9.out`、`c10.out`、`ce9.out`、`ce10.out`）。
 - [x] 兩項限制寫入 v0.9.0、v0.10.0（含 rc.6）的 changelog 與 usage.md；v0.8.0（含 rc.20）、v0.9.0、v0.10.0（含 rc.6）的 D-258 由「尚無修正版」改為「預計 v0.11.0 修正」。
-- [ ] **rc.1 部署後：** usage.md 的「尚未出版」依實際出版狀態更新。
+- [x] **rc.1 部署後：** usage.md 的「尚未出版」依實際出版狀態更新（0682bdad6）。
 
 **D-194 已合入（安全，rel-pm，2026-12-24，依 PM 通知）：PR #759，87ac0cc38，早於切分支，隨 rc.1 出貨，不需要為它出 rc.2。v0.11.0 正式版的程式前置已全部合入，剩 rc.1 部署後的驗收；規劃完成標記不變。** 本則取代先前各則的「正式版仍缺 D-194」。
 
@@ -1652,7 +1686,7 @@ rc.1 changelog 與驗收補充：
   - 「移除前的重新檢查只比對檔案清單，不比對內容。詢問期間再次修改已在清單上的檔案，同意後仍會移除（D-249）。」
   - 「以 `setsid` 脫離的背景命令偵測不到，移除 worktree 時可能仍在使用該目錄。移除前請自行確認（D-249）。」
   - 「`--permission-prompts auto` 表示全部核准，會略過 `auto` 模式的安全審查，捨棄 worktree 的變更時也一樣。需要審查時請不要加上這個選項（D-070、D-249）。」這是既有行為，D-249 沒有改，也沒有測。
-- [ ] **rc.1 changelog 更正沿用的限制：** v0.10.0 的「deny `EnterWorktree`、`ExitWorktree` 無效」只保留 `EnterWorktree`（D-095）；「這兩個工具會先詢問」也要改寫，因為 `ExitWorktree` 只在會捨棄變更時詢問。
+- [x] **rc.1 changelog 更正沿用的限制：** D-095 已合入，v0.10.0 的「deny `EnterWorktree`、`ExitWorktree` 無效」整項不沿用，見本單最後「D-095、D-144 已合入」一節。
 - [ ] **rc.1 驗收：** AC-189-30、31，與 D-235、D-251 一起驗。加測 plan 模式：`-p` 不得捨棄變更，互動模式會詢問一次（PM 未另行實測）。
 - [x] **usage.md：** 已由 #766 更新，與上列文字相符。
 - **舊版：** 已發布版本的限制文字不變。D-250（Write、Edit 仍可寫入主工作樹）未合入，維持已知限制。
@@ -1666,11 +1700,7 @@ rc.1 changelog 與驗收補充：
   - 「更新成功後，`ommd plugin list` 顯示新版 `plugin.json` 的版本，更新訊息也列出新舊版本；失敗時檔案與版本都維持原狀。外掛的 install 命令改在更新紀錄寫入後才執行（D-263）。」
   - 「`ommd plugin validate` 指定目錄時會檢查 `.claude-plugin/` 下的 `plugin.json` 與 `marketplace.json`，不必再分兩次執行。`plugin.json` 語法錯誤、欄位型別錯誤或缺少 `name` 時結束碼為 1；未知欄位只警告，加上 `--strict` 時結束碼為 1。直接指定 `plugin.json` 時檢查項目相同（D-264）。」
   - 「以上述命令的結束碼判斷結果的 CI 腳本，可能因此開始失敗。」
-- [ ] **rc.1 changelog 已知限制：**
-  - 「`ommd plugin init` 建立的外掛在 Claude Code 驗證會失敗。請把 `plugin.json` 移到外掛目錄下的 `.claude-plugin/`，並把 `author` 由字串改成物件，例如 `{"name": "您的名稱"}`。`plugin.json` 留在根目錄時，`ommd plugin validate <外掛目錄>` 也不會檢查它，請直接指定檔案路徑（D-267）。」
-  - 「對同一個名稱重複執行 `ommd plugin init`，會直接覆寫既有的 `SKILL.md` 與根目錄的 `plugin.json`，沒有提示。請先備份，或使用新的名稱；名稱不要含斜線或 `..`（D-267）。」
-  - 「剛安裝的外掛在 `ommd plugin list` 沒有顯示版本，第一次更新後才會顯示；安裝時以 `--version` 指定的不受影響（D-266）。」
-- [ ] **D-267 已升為 Medium（PM，2026-12-24），不擋 v0.11.0：** 切分支前後各查一次。已合入就移除上面兩點 D-267 限制，改列行為變更，並註明舊版 `init` 的產物之後 `validate` 會以結束碼 1 結束，安裝與載入不受影響。
+- [x] **rc.1 changelog 已知限制：** D-267、D-266 已於切分支前合入（2cf89be31），原列的三點都不寫；定稿文字見本單最後「D-267、D-266 已合入」一節。
 - **D-267 實測：**
   - 重複執行 `init`：v0.8.0、v0.9.0、v0.10.0 與 #767 建置都以結束碼 0 覆寫 `SKILL.md` 與 `plugin.json`，沒有提示；目錄內其他檔案保留（`ow.py`、`ow-*.out`）。
   - v0.8.0、v0.9.0、v0.10.0 的 `init` 產物相同，都是根目錄 `plugin.json` 加字串 `author`。
@@ -1707,9 +1737,7 @@ rc.1 changelog 與驗收補充：
 - 行內 JSON 的暫存檔權限為 664（umask 0002）。`jq` 檢查得出少一個括號的錯誤（結束碼 5）。
 - **證據：** `/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/settings268/`（`s.py`、`v8.out`、`v9.out`、`v10.out`）。
 - [x] 已知限制寫入 v0.8.0（含 rc.20）、v0.9.0、v0.10.0（含 rc.6）的 changelog 與 usage.md；usage.md 的 `--settings` 範例改用絕對路徑。
-- [ ] **v0.11.0-rc.1 changelog：** 切分支前後各查一次。
-  - 未合入：沿用同一則已知限制，先以 rc.1 重跑 `s.py`。
-  - 已合入：改列安全修正與行為變更（找不到檔案或 JSON 寫錯時報錯，結束碼 1），以 rc.1 重跑 `s.py`，並更新「尚無修正版」。
+- [x] **v0.11.0-rc.1 changelog：** 已於切分支前合入（93712265d），不列已知限制；定稿文字見本單最後「D-268 已合入」一節。
 
 **D-145 設定檔 `env` 的代理不生效（安全，High，rel-pm，2026-12-24，依 PM 通知）：目標 v0.12.0，不擋 v0.11.0；規劃完成標記不變。**
 
@@ -1756,12 +1784,124 @@ rc.1 changelog 與驗收補充：
   - 「設有 `Read(路徑)` 的 deny 或 ask 規則時，`grep -r`、`rg`、`cat *.txt` 等可能讀到這些檔案的命令仍會詢問，比 Claude Code 嚴格（D-172）。」
   - 「與 allow 規則放行的命令寫在一起時，`[[ … ]]` 的數字比較與 `=~`、`printf` 的 `%n` 與非固定格式、`test -v`、`pwd -P` 現在要有規則才放行，因為它們可能改變 shell 變數。數字比較可改用 `[ 1 -eq 1 ]`（D-172）。」
 - [ ] **rc.1 changelog 已知限制**（以 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-172-merged-pm.md` 與 PM 更正為準）：
-  - 「`ls` 的部分長選項寫法會免詢問列出工作目錄以外的檔名，不含檔案內容；設有 `Read` 的 deny 規則時也一樣。在意檔名外洩時，請設定 `permissions.ask` 為 `["Bash"]`（D-270）。」切分支前已合入 D-270 時刪去本則，並同步 usage.md。
   - 「唯讀命令的選項只在 Linux 核對過。macOS 內建程式的選項不同，可能有不該免詢問的寫法直接執行；在 macOS 上請設定 `permissions.ask` 為 `["Bash"]`（D-272，預計 v0.12.0 處理）。」
   - 「比 Claude Code 多詢問的寫法：未加引號的 `grep --include=*.rs`（請加引號，D-271）、`[[ 1 -eq 1 ]]` 這類 `[[ … ]]`、`printf "$HOME"`。檔名含以零寬連接符組成的表情符號時也會詢問（D-172）。」
 - **不要寫成比 Claude Code 嚴：** `[ -f *.txt ]`、`pwd -P` 在 Claude Code 2.1.357 也會詢問。
-- **D-270 對外不寫具體選項**，只寫影響與做法。
+- **D-270 已合入（c8565b50d），不列已知限制**，見本單最後「D-270、D-274 已合入」一節。
 - **實測**（PM 的 7384d29ff 建置，Manual 模式 `-p`）：`permissions.ask` 為 `Bash` 或 `Bash(ls *)` 時，D-270 的寫法不執行；`Read` deny 擋不住。證據：`/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/ro172.dlnV/`（`a.py`、`out.txt`），PM 的比較在 `/home/ubuntu/Workspace/ommd-sandbox/pa/d172m/`。
 - [ ] **rc.1 驗收：** REQ-304 A 階段的 AC（AC-304-19 選用 bash 的部分歸 D-225），`ps` 須在有終端機的環境測；以 rc.1 重跑 `a.py`。
 - [x] **usage.md：** #761 已寫入行為；rel-pm 補上 D-270、D-271、D-272 限制，並更正「Bash 的權限規則」中單獨執行的說明。
 - **舊版 changelog：** 不需修改；v0.10.0 與更早的版本沒有免詢問。
+
+**D-268 已合入（rel-pm，2026-12-24，依 PM 通知）：PR #774，93712265d，早於切分支，隨 rc.1 出貨；切分支條件與規劃完成標記不變。**
+
+- **預覽：** v0.11.0 為 109 項（108 項加 D-268）、picks=0、reverts=0。切點紀錄的比對基準改為 109 項，另加人工補列的 18 項，並確認含 93712265d。
+- [ ] **rc.1 changelog 行為變更（安全）：**
+  - 「`--settings` 的檔案不存在、不是一般檔案、無法讀取，或行內 JSON 語法錯誤時，ommd 說明原因並以結束碼 1 結束。以前會略過設定照常執行，其中的 `deny` 規則不生效（D-268）。」
+  - 「`--settings`、`--mcp-config`、`--plugin-dir`、`--add-dir` 等旗標的相對路徑改以啟動 ommd 的目錄解析，可與 `--worktree`、`--background` 併用（D-268）。」
+  - 「行內 JSON 不再寫到共用的 `/tmp` 檔案，改存成只有自己能讀寫的專用檔案，正常結束時移除。因此家目錄唯讀時，行內 `--settings` 會以結束碼 1 結束，包括在沙箱內再執行 `ommd`；請改用設定檔（D-268）。」
+  - 「`--settings <(命令)` 會被拒絕，因為不是一般檔案；Claude Code 也會拒絕。請改用設定檔（D-268）。」
+- [ ] **rc.1 changelog 已知限制（D-273，Medium，目標 v0.12.0，不擋版本）：** 「`OMMD_SETTINGS_FILE` 與 `--config` 指定的 `deny` 規則可能不生效，也沒有提示：`OMMD_SETTINGS_FILE` 指向不存在的檔案時，ommd 照常執行；`--config` 只採用 `model` 與 `max_tokens`，其他設定會忽略。權限規則請用 `--settings` 指定。」
+- **D-273 實測**（檢查 deny `Bash` 是否生效）：
+
+| 情況 | v0.8.0、v0.9.0 | v0.10.0、#774 建置 |
+|---|---|---|
+| `OMMD_SETTINGS_FILE` 指向不存在的檔案 | deny 失效，stderr 有警告 | deny 失效，沒有提示 |
+| `--config`（JSON、YAML） | deny 失效，沒有提示 | 同左 |
+| `OMMD_SETTINGS_FILE` 檔案存在；`--settings` 絕對路徑 | deny 生效 | 同左 |
+
+- **另外發現，PM 裁決併入 D-273（2026-12-24）：** `--config` 的 `max_tokens` 寫成數字時不採用，沒有提示，四個執行檔都一樣；寫成字串才生效。v0.12.0 起採用數字，型別或值無效時報錯結束。usage.md 現有寫法保留，D-273 合入時再改。
+- **證據：** `/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/settingsfile273/`（`s.py`、`m.py` 與各 `.out`）。
+- [ ] **rc.1 驗收：** 依 backlog D-268，含背景、`respawn` 與多個會話同時啟動；以 rc.1 重跑 `settings268/s.py` 與 `settingsfile273/` 的兩支腳本。
+- [x] **usage.md：** #774 已改寫 D-268；rel-pm 補上 D-273 與 `max_tokens` 的寫法。
+- [x] **舊版 changelog：** v0.8.0（含 rc.20）、v0.9.0、v0.10.0（含 rc.6）保留 D-268 說明，改為「預計 v0.11.0 修正」，並補 D-273。
+
+**D-095、D-144 已合入（rel-pm，2026-12-24，依 PM 通知）：PR #775，5f3c1569e，早於切分支，隨 rc.1 出貨；切分支條件與規劃完成標記不變。**
+
+- **預覽：** v0.11.0 為 110 項（109 項加 D-144）、picks=0、reverts=0。D-095 沒有列出，改為人工補列，補列由 18 項變 19 項。切點紀錄的比對基準改為 110 項加 19 項，並確認含 5f3c1569e。
+- [ ] **rc.1 changelog 升級說明（放在「不相容變更」一節，位置在所有新功能與修正之前）：** 「**升級前請檢查：`deny` 或 `ask` 只寫 `Read` 時，不會限制 Bash。** v0.10.0 執行 `cat` 會先詢問；本版會直接讀出工作目錄內的檔案內容，`head`、`grep` 等唯讀命令也一樣，Claude Code 的行為相同。要限制讀取，請改用帶路徑的規則，例如 `Read(./secret.txt)`，整個工作目錄用 `Read(./**)`；或設定 `permissions.ask` 為 `["Bash"]`，所有 Bash 命令都先詢問。另加 `Bash(cat *)` 之類的規則只擋寫出的命令，其他讀取命令仍會讀出內容（D-095、D-172）。」
+- [ ] **rc.1 changelog 行為變更**（以 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-095-merged-pm.md` 的 4 項為準）：
+  - 「`deny`、`ask`、`allow` 規則對所有內建工具有效，包括四個 subagent 工具、`sendmessage` 與 `EnterWorktree`；名稱不分大小寫，有沒有 `Tool` 結尾都可以。以前沒有作用的規則會開始生效，升級前請檢查設定（D-095）。」
+  - 「`deny` 與 `ask` 的工具名稱可以用 `*`，例如 `Ba*` 涵蓋 `Bash`，`"*"` 涵蓋所有工具與 MCP 工具。`deny` 寫 `"*"` 時，模型沒有任何工具可用。`allow` 只能在 `mcp__<server>__` 之後使用 `*`，其他寫法會略過並顯示警告（D-144）。」
+  - 「`deny` 只寫 `Agent` 會一併停用四個 subagent 工具。`Task` 是 `Agent` 的別名，舊設定中的 `deny: ["Task"]` 也有同樣效果（D-095）。」
+  - 「`dontAsk` 模式直接執行免權限的工具，例如讀取工作目錄內的檔案；以前需要 allow 規則（D-095）。」
+  - 「建立 worktree、進入 `.claude/worktrees/` 內的 worktree 不再詢問。進入其他位置的 worktree 一律需要核准，allow 規則與 `bypassPermissions` 都不能免除，`-p` 會拒絕。worktree 工具的核准改用一般核准畫面，不再是 `[y/N]`（D-095）。」
+- [ ] **rc.1 changelog 已知限制：** 「`auto` 模式下，免權限的工具仍會送安全審查，進入 `.claude/worktrees/` 以外的 worktree 也由它決定（D-095）。」`--tools`、`settings.tools` 的名稱解析歸 SA-017，依該任務寫法。
+- [ ] **不沿用 v0.10.0 的限制：** 「部分 `permissions.deny` 規則不生效（D-095、D-144）」整項移除。
+- **升級說明實測**（Manual 模式 `-p`，工作目錄內的檔案；`cat`、`head`、`grep -r` 各一）：
+
+| 規則 | v0.10.0 | #775 建置 |
+|---|---|---|
+| `deny` 或 `ask` 只寫 `Read` | 都要核准 | 都讀出內容 |
+| `deny` 或 `ask` 寫 `Read(./secret.txt)`；`deny` 寫 `Read(./**)` | 都沒有讀出 | 都沒有讀出 |
+| `deny` 寫 `Read` 與 `Bash(cat *)` | 都沒有讀出 | `cat` 擋下；`head`、`grep -r` 讀出內容 |
+| `ask` 寫 `Bash` | 都沒有讀出 | 都沒有讀出 |
+
+- **證據：** `/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/readdeny095/`（`d.py`、`v10.out`、`n775.out`）；PM 的比較在 `/home/ubuntu/Workspace/ommd-sandbox/pa/d095m/`。
+- [ ] **rc.1 驗收：** D-095、D-144 由 PM 派 qa；以 rc.1 重跑 `d.py`。
+- [x] **usage.md：** #775 已改寫行為；rel-pm 在「唯讀的 Bash 命令免詢問」開頭加上升級說明，並在工具名稱規則一節指向它。
+- [x] **舊版 changelog：** 「部分 `permissions.deny` 規則不生效」加上「預計 v0.11.0 修正」。
+
+**D-270、D-274 已合入（rel-pm，2026-12-24，依 PM 通知）：PR #779，c8565b50d，早於切分支，隨 rc.1 出貨；切分支條件與規劃完成標記不變。**
+
+- **預覽：** v0.11.0 為 112 項（110 項加 D-270、D-274）、picks=0、reverts=0。切點紀錄的比對基準改為 112 項，另加人工補列的 19 項，並確認含 c8565b50d。
+- **changelog 不列這兩項：** D-270 修的是尚未出版的 D-172；D-274 是純測試。
+- [x] **已知限制：** rc.1 定稿與 usage.md 的 D-270 說明都已刪除；D-271、D-272 保留。
+- [ ] **rc.1 驗收：** 重跑 `/home/ubuntu/Workspace/ommd-sandbox/pa/d172m/s.py`，18 例都要是 `OK`。腳本把執行檔寫死為 `bin/ommd270`，重跑時須改指 rc.1 執行檔，並在該目錄內執行。PM 以合入版重跑，18 例都通過（`out-s.txt`）。
+
+**D-267、D-266 已合入（rel-pm，2026-12-24，依 PM 通知）：PR #781，2cf89be31，早於切分支，隨 rc.1 出貨；切分支條件與規劃完成標記不變。**
+
+- **預覽：** v0.11.0 為 114 項（112 項加 D-266、D-267）、picks=0、reverts=0。切點紀錄的比對基準改為 114 項，另加人工補列的 19 項，並確認含 2cf89be31。
+- [ ] **rc.1 changelog 行為變更（D-267）：**
+  - 「`ommd plugin init` 改用與 Claude Code 相同的結構：清單在 `.claude-plugin/plugin.json`，作者取 `--author` 或 git 設定。外掛已存在時不再覆寫，要加 `--force`；名稱含斜線或 `..` 時會拒絕。」
+  - 「`ommd plugin validate` 變嚴：字串形式的 `author`、含空白的 `name` 與不是網址的 `homepage` 都是錯誤，並檢查根目錄的 `plugin.json`。舊版 `init` 建立的外掛因此會驗證失敗，結束碼為 1，但安裝與載入不受影響。修正方式：把 `plugin.json` 移到 `.claude-plugin/`，並把 `author` 改成物件，例如 `{"name": "您的名稱"}`。」
+- [ ] **rc.1 changelog 修正（D-266）：** 「`ommd plugin` 的輸出會跳脫外掛內容中的控制字元。安裝時會記錄 `plugin.json` 的版本，`ommd plugin list` 不再顯示空的 `(v)`。`ommd plugin update` 會列出執行失敗的 install 命令。」
+- [ ] **rc.1 changelog 已知限制（D-276，Medium，目標 v0.12.0，不擋版本）：** 「以網址安裝 zip 外掛會顯示已安裝，但實際沒有載入。請先下載，再以本機路徑安裝；安裝後不要刪除或移動 zip 檔，否則外掛不會再載入。目標 v0.12.0 修正（D-276）。」本機 zip 刪除後不再載入一項，PM 已併入 D-276。
+- **D-276 實測：** v0.8.0、v0.9.0、v0.10.0 與 #781 建置都重現（zip 根目錄放 `SKILL.md`，舊版也接受）；以本機路徑安裝都正常登記。以 #781 建置確認：安裝後保留 zip，下一個會話會載入技能；刪掉 zip 就不再載入。證據：`/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/zipurl276/`（`z.py`、`l.py` 與輸出）。
+- [x] **舊版 changelog：** v0.8.0（含 rc.20）、v0.9.0、v0.10.0 原本沒有 D-267，這次補上覆寫 `SKILL.md` 的說明（三版先前都已實測），並補 D-276。
+- [x] **usage.md：** #781 已改寫 D-267、D-266；D-276 已補在「plugin install 支援 git 位址」一節。
+- [ ] **rc.1 驗收：** 由 qa 依 backlog D-267、D-266 驗；以 rc.1 重跑 `zipurl276/` 的兩支腳本。
+
+**v0.11.0 切點核對（rel-pm，2026-12-24 18:0x）：程式齊全，但切點紀錄的任務清單漏列 25 項。**
+
+- **切點：** 18:00:09 由 release.sh 切出，main＝release/v0.11.0＝37f7cf48f。14 個必要合併都在；`crates`、Cargo 檔與 ae9de3e7a 相同（該 commit 的 main CI 全部通過，`cargo test` 有實跑）。
+- **未合入清單沒有變動：** D-237、D-257、SA-317、D-239、SA-017、SA-050、CC-ALLTOOLS、SA-047、D-175、D-187、D-188、D-210、D-243、D-275、D-225 都不在切點，照規劃列為已知限制。
+- **漏列：** 切點紀錄有 91 項，17:33 預覽有 115 項。切點多 D-077，少 25 項：D-091、D-122、D-123、D-127、D-128、D-142、D-144、D-164、D-165、D-170、D-178、D-194、D-197、D-203、D-211、D-212、D-218、D-222、D-227、D-233、D-234、D-244、D-264、D-266、D-274。這 25 項目前出現在 v0.12.0 的預覽。
+- **原因（初步，未定案）：** 預覽（`release.sh` 的 `ALL`）依提交標題取 TaskID；切點紀錄（`lib-release.sh` 的 `open_line_tasks`）只取每個合併對應的一個 TaskID。同一張 PR 的第二項可以這樣解釋，但 D-194 的分支名稱以自己的代號開頭也漏掉，不能這樣解釋。根因由 coordinator 查：/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-cut-tasks-multi-id-coordinator.md 。
+- **影響：** rc.1 報告與自動派驗收可能漏掉這 25 項，其中 D-194 是正式版條件。程式不受影響，不必重切。
+- **PM 裁決（2026-12-24）：** 不重切；等 rc.1 出版流程結束再改計畫。納入 24 項，不含 D-222：它在 v0.11.0 只有文件更正，測試未做、仍是 Pending，納入會擋正式版，留在 v0.12.0。
+- **正式版條件：** D-194 維持正式版條件。24 項納入完成，且 D-194 驗收通過前，不得出 v0.11.0 正式版。
+- [x] **rel-pm：** rc.1 部署完成或失敗時立即通知 PM。rc.1 於 2026-12-24 18:13 部署完成（37f7cf48f），18:14 已通知。
+- [x] **PM：** 收到通知後執行 `release-plan.sh --include`，加上這 24 項（d3552c823）；移除已無作用的 365d70e4fa60@0.10.0。漏列與前版任務由 lead 標 Deployed 派驗收；D-105、SA-210 另開 /home/ubuntu/Workspace/oh-my-moda/handoff/V0110RC1-D-105-SA-210-accept-qa.md 。
+- [x] **rel-pm：** 改完後核對：`release.sh --lines` 的 v0.11.0 含這 24 項、picks=0、reverts=0；v0.12.0 不再列出它們（D-222 除外）。之後移除 SA-303 排除（3643e0b61）與 12 個略過（24642ac13），v0.11.0 仍是 picks=0、reverts=0。
+- [x] **rel-pm：** 寫 rc.1 changelog 時，以 115 項加人工補列 19 項逐項核對，不以 rc.1 報告的任務清單為準。功能與修正列 106 項；刻意不列的 20 項：D-122、D-123、D-128、D-129、D-150、D-164、D-165、D-178、D-197、D-203、D-221、D-222、D-231、D-233、D-234、D-270、D-274、REFAC-003、REFAC-006、SA-210。
+
+**rc.1 探針結果（rel-pm，2026-12-24）：以 rc.1 執行檔重跑，結果都與 changelog 所寫相符。** 上面各節「重跑」的項目以本節為準；這些是出版前的抽測，不能代替 qa 驗收。輸出在 `/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/rc11/`。
+
+| 範圍 | rc.1 實測 |
+|---|---|
+| D-194、D-256 | 直接下達的刪除命令拒絕；`bypassPermissions` 與間接執行仍可能不詢問，已列安全提醒 |
+| D-242 | 金鑰不再送往不對應的端點；`OMMD_API_KEY` 照送 |
+| D-095、D-172 | 只寫 `Read` 不限制 Bash，帶路徑或 `ask Bash` 有效；18 例全部 OK |
+| D-268、D-244、D-245、D-174、D-177、D-267 | 已修正 |
+| D-075、D-209、D-219 | 6 種 hook 失敗預設放行，`onFailure: block` 都擋下；逐段比對符合 |
+| D-263、背景＋worktree、`agent --prompt` | 符合 |
+| D-243 | 改為累加後高估：1,000／2,000／3,000 的對話回報約 1,000／3,000／6,000 |
+| 仍存在的限制 | D-145、D-162、D-210、D-225、D-273、D-275、D-276、SA-017、SA-376、SA-381、SA-383 |
+
+- **沒有測：** `ulimit -s 8192` 的最深巢狀（由 qa 於 D-194 驗收時測）、Vim 快捷鍵、managed sandbox。D-067 的測試腳本用錯工具名稱，沒有測到，由 qa 驗收。
+
+**SA-381、SA-383 已知限制（rel-pm，2026-12-24，依 PM 通知）：既有版本也相同，不影響切分支。**
+
+- **實測：** v0.8.0、v0.9.0、v0.10.0 與 #781 建置結果相同。`.claude/agents/` 的使用者與專案代理都沒有送給模型，沒有提示。只含 MCP、代理或命令的外掛，`--plugin-dir` 與以本機目錄、本機 zip、網址執行的 `plugin install` 都是 `no plugins found`、結束碼 1；同時有技能時可以安裝，但其他元件不載入，沒有提示。
+- **「顯示已安裝、結束碼 0」：** 只在 `plugin install <名稱>@<marketplace>` 重現；它只登記名稱，沒有取得外掛，屬既有限制 SA-083。git 位址安裝沒有測。
+- **證據：** `/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/agentplug383/`（`a.py`、`r.py` 與輸出）。
+- [x] 已寫入 v0.8.0（含 rc.20）、v0.9.0、v0.10.0 的 changelog 與 usage.md。
+- [x] **rc.1 changelog 已知限制：** 沿用 v0.10.0 段落的兩則文字（SA-383、SA-381）；已以 rc.1 重跑兩支腳本，限制仍在。
+
+**D-278 遠端控制安全提醒（rel-pm，2026-12-24，依 PM 通知 e1efdc8b1）**
+
+- [x] 已寫入 changelog 的安全提醒：v0.11.0-rc.1、v0.10.0（含 rc.6）、v0.9.0、v0.8.0（含 rc.20）、v0.6.0；usage.md 寫在 `--remote-control-client` 與 SA-048 兩節。對外寫「目標 v0.12.0 修正」。
+- 只有 v0.11.0-rc.1 是 PM 實測，其他版本依 lead 讀碼。v0.7.0 只出過候選版，沒有另外補段落，影響範圍已含在「v0.6.0～v0.11.0」。
+- [ ] **若 v0.11.0 要出 rc.2，不論原因，須先通知 lead**，由 lead 把 D-278 改 Pending，一併回移指令允許清單。
+- [ ] D-278 隨 rc.2 修正時，改寫上述各處的影響範圍與目標版本。

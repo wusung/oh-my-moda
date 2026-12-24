@@ -3,7 +3,8 @@
 use super::{file_gate, AgenticLoop};
 use crate::tool::exit_plan_mode::ExitPlanMode;
 use crate::tool::memory::MemoryTool;
-use oh_my_moda_config::permission::protected::{self, Session};
+use crate::tool::Loss;
+use oh_my_moda_config::permission::protected::{self, Hit, Session};
 use oh_my_moda_config::permission::{classify_tool_in, readonly, ToolClass};
 use oh_my_moda_config::settings::PermissionMode;
 use oh_my_moda_config::settings_env::command_home;
@@ -13,15 +14,18 @@ use std::path::Path;
 impl AgenticLoop {
     /// 分類一次工具呼叫。
     /// D-095：requires_permission=false → ReadOnly（Manual 不逐次詢問）；未登記工具預設 true（fail-safe）。
-    pub(super) fn classify(&self, tool_name: &str, args: &Value, cwd: &Path, home: Option<&Path>) -> ToolClass {
+    /// `loss` 是這次呼叫的 [`crate::tool::Tool::loss`]：免權限的工具有損失時仍需要權限（D-249）。
+    pub(super) fn classify(&self, tool_name: &str, args: &Value, cwd: &Path, home: Option<&Path>, loss: Option<&Loss>) -> ToolClass {
+        if let Some(loss) = loss.filter(|loss| loss.always_ask) {
+            return ToolClass::AlwaysAsk(loss.text.clone());
+        }
         if let Some(command) = file_gate::bash_command(tool_name, args) {
             match readonly::check(&command, &self.settings.permissions, cwd, false, file_gate::roots) {
                 Ok(()) => return ToolClass::ReadOnlyCommand,
                 Err(reason) => tracing::debug!("bash command is not read-only: {reason}"),
             }
         }
-        // D-249：免權限的工具，這次呼叫會造成損失時仍需要權限。
-        let requires_permission = self.tools.get(tool_name).is_none_or(|t| t.requires_permission() || t.loss(args).is_some());
+        let requires_permission = loss.is_some() || self.tools.get(tool_name).is_none_or(|t| t.requires_permission());
         let session = self.protected_session(cwd, home);
         let class_at = |home| classify_tool_in(tool_name, args, cwd, home, requires_permission, &session);
         let class = class_at(home);
@@ -43,13 +47,26 @@ impl AgenticLoop {
     }
 }
 
-/// 同一個命令以兩個 `HOME` 分類的結果不同時，取較嚴格的。
+/// 同一個命令以兩個 `HOME` 分類的結果不同時，取較嚴格的；任一邊無法解析路徑時保留這個結果。
 fn stricter(a: ToolClass, b: ToolClass) -> ToolClass {
-    let guarded = |class: &ToolClass| matches!(class, ToolClass::Guarded { .. } | ToolClass::UnresolvablePath(_));
-    match (a, b) {
-        (a, _) if guarded(&a) => a,
-        (_, b) if guarded(&b) => b,
-        (a, b) if a == b => a,
+    let rank = |class: &ToolClass| match class {
+        ToolClass::AlwaysAsk(_) => 5,
+        ToolClass::Guarded { hit: Hit::CriticalRemoval(_), .. } => 4,
+        ToolClass::Guarded { hit: Hit::ProtectedWrite(_), .. } => 3,
+        ToolClass::Guarded { hit: Hit::UnknownRemoval(_), .. } => 2, // allow 規則可以核准
+        ToolClass::UnresolvablePath(_) => 1,
+        _ => 0,
+    };
+    if a == b {
+        return a;
+    }
+    let (high, low) = if rank(&b) > rank(&a) { (b, a) } else { (a, b) };
+    match high {
+        ToolClass::Guarded { hit, unresolvable } => {
+            let low = matches!(low, ToolClass::UnresolvablePath(_) | ToolClass::Guarded { unresolvable: true, .. });
+            ToolClass::Guarded { hit, unresolvable: unresolvable || low }
+        }
+        high if rank(&high) > 0 => high,
         _ => ToolClass::Other,
     }
 }

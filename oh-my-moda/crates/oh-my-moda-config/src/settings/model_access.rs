@@ -10,6 +10,7 @@ pub use key_policy::{Endpoint, EndpointSource, ModaKeyBlocked};
 use super::layer_merge::Origin;
 use super::{Settings, DEFAULT_MODEL_ENDPOINT};
 use crate::credentials::{self, KeySource, DEFAULT_PROVIDER};
+use crate::printable::printable;
 use crate::settings_env;
 use key_policy::Decision;
 use std::path::{Path, PathBuf};
@@ -215,18 +216,6 @@ fn is_loopback(url: &url::Url) -> bool {
         Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
         None => false,
     }
-}
-
-/// 跳脫控制字元與雙向文字控制字元，避免設定值改寫終端機畫面。
-fn printable(text: &str) -> String {
-    text.chars()
-        .flat_map(|c| {
-            let bidi = matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
-            let escaped: Vec<char> =
-                if c.is_control() || bidi { c.escape_default().collect() } else { vec![c] };
-            escaped
-        })
-        .collect()
 }
 
 #[cfg(test)]

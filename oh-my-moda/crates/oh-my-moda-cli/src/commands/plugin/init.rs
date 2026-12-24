@@ -1,72 +1,90 @@
-use crate::*;
+//! `plugin init`（REQ-063 FR-063-08、D-267）：建立 `.claude-plugin/plugin.json` 與 `SKILL.md`，結構同 Claude Code。
+
+use crate::args::InitArgs;
+use author::Author;
+use oh_my_moda_agent::skills::validate_name;
+use oh_my_moda_config::printable::{printable, printable_json};
 use serde::Serialize;
 use std::path::PathBuf;
 
-/// 寫入 plugin 目錄的合法 manifest（供 `ommd plugin install` 與 skills 自動載入識別）。
+mod author;
+mod files;
+
+const DEFAULT_DESCRIPTION: &str = "A plugin for ommd";
+
 #[derive(Serialize)]
-struct PluginManifest {
-    name: String,
-    version: String,
-    description: String,
-    author: String,
+struct PluginManifest<'a> {
+    name: &'a str,
+    version: &'a str,
+    description: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    author: Option<&'a Author>,
+    skills: [&'a str; 1],
 }
 
-pub(crate) fn run(name: String, directory: Option<String>, description: Option<String>, author: Option<String>) {
-    let plugin_name = name.as_str();
-    let plugin_description = description.as_deref().unwrap_or("A plugin for ommd");
-    let plugin_author = author.as_deref().unwrap_or("Unknown");
+pub(crate) fn run(args: InitArgs) {
+    if let Err(e) = create(&args) {
+        eprintln!("Error: {e}");
+        std::process::exit(1);
+    }
+}
 
-    // 預設於 ~/.claude/skills/<name>/ 建立外掛（REQ-063 AC-063-04 / FR-063-08）。
-    let skills_default = dirs::home_dir()
-        .map(|home| home.join(".claude").join("skills"))
-        .unwrap_or_else(|| PathBuf::from(".skills"));
-    let target_dir = match directory.as_deref() {
+/// 所有檢查都在寫入之前完成。
+fn create(args: &InitArgs) -> Result<(), String> {
+    let name = args.name.as_str();
+    check_name(name)?;
+    let dir = parent(args.directory.as_deref()).join(name);
+    let target = files::check(dir, args.force)?;
+
+    let description = args.description.as_deref().unwrap_or(DEFAULT_DESCRIPTION);
+    let author = author::resolve(args.author.clone());
+    let manifest = PluginManifest { name, version: "0.1.0", description, author: author.as_ref(), skills: ["./"] };
+    let manifest = serde_json::to_string_pretty(&manifest).map_err(|e| format!("PLG_INIT_MANIFEST {e}"))?;
+    let skill = skill_md(name, description).map_err(|e| format!("PLG_INIT_SKILL {e}"))?;
+    target.write(&format!("{manifest}\n"), &skill)?;
+
+    let shown = printable(&target.dir.display().to_string());
+    println!("✓ Created plugin '{name}': {shown}");
+    println!("  Description: {}", printable(description));
+    match &author {
+        Some(author) => println!("  Author: {}", printable(&author.to_string())),
+        None => println!("  Author: 沒有寫入（沒有 --author，也沒有 git 的 user.name）"),
+    }
+    println!("  .claude-plugin/plugin.json");
+    println!("  SKILL.md{}", if target.keeps_skill { "（已存在，保留原檔）" } else { "" });
+    match args.directory {
+        None => println!("\nommd 會在下一個會話自動載入。"),
+        Some(_) => println!("\n安裝：ommd plugin install {shown}"),
+    }
+    Ok(())
+}
+
+/// 名稱同時是目錄名稱與技能名稱；不符合技能名稱規則的外掛無法載入，也通不過 `plugin validate`。
+fn check_name(name: &str) -> Result<(), String> {
+    let problem = match validate_name(name) {
+        Err(e) => e.to_string(),
+        Ok(()) if name.contains("..") => "must not contain \"..\"".to_string(),
+        Ok(()) => return Ok(()),
+    };
+    Err(format!("PLG_INIT_NAME 外掛名稱不能使用：{}", printable(&problem)))
+}
+
+/// 外掛目錄的上層；預設為使用者的技能目錄（AC-063-04）。
+fn parent(directory: Option<&str>) -> PathBuf {
+    match directory {
         Some(dir) => PathBuf::from(dir),
-        None => skills_default,
-    };
-
-    println!("Initializing new plugin project");
-    println!("  Directory: {}", target_dir.display());
-    println!("  Name: {}", plugin_name);
-    println!("  Description: {}", plugin_description);
-    println!("  Author: {}", plugin_author);
-
-    let plugin_dir = target_dir.join(plugin_name);
-    let skill_md_path = plugin_dir.join("SKILL.md");
-    let manifest_path = plugin_dir.join("plugin.json");
-
-    if let Err(e) = std::fs::create_dir_all(&plugin_dir) {
-        eprintln!("Error: PLG_INIT_DIR {} 建立失敗：{}", plugin_dir.display(), e);
-        std::process::exit(1);
+        None => dirs::home_dir().map_or_else(|| PathBuf::from(".skills"), |home| home.join(".claude/skills")),
     }
+}
 
-    let skill_md_content = format!(
-        "---\nname: {}\ndescription: {}\nauthor: {}\n---\n\n# {}\n\nThis is a plugin for ommd.\n\n## Installation\n\nThis plugin can be installed with:\n\n```\nommd plugin install {}\n```\n\n## Usage\n\nDocumentation for using this plugin goes here.\n",
-        plugin_name, plugin_description, plugin_author, plugin_name, plugin_name
-    );
-
-    if let Err(e) = std::fs::write(&skill_md_path, skill_md_content) {
-        eprintln!("Error: PLG_INIT_MANIFEST {} 寫入失敗：{}", skill_md_path.display(), e);
-        std::process::exit(1);
-    }
-
-    let manifest = PluginManifest {
-        name: plugin_name.to_string(),
-        version: "0.1.0".to_string(),
-        description: plugin_description.to_string(),
-        author: plugin_author.to_string(),
-    };
-    let manifest_content = serde_json::to_string_pretty(&manifest).expect("plugin manifest 序列化不應失敗");
-    if let Err(e) = std::fs::write(&manifest_path, manifest_content) {
-        eprintln!("Error: PLG_INIT_MANIFEST {} 寫入失敗：{}", manifest_path.display(), e);
-        std::process::exit(1);
-    }
-
-    println!("✓ Created plugin directory: {}", plugin_dir.display());
-    println!("✓ Created SKILL.md: {}", skill_md_path.display());
-    println!("✓ Created plugin.json manifest: {}", manifest_path.display());
-    println!("\nPlugin initialization complete!");
-    println!("To use your plugin:");
-    println!("  1. Navigate to the plugin directory: cd {}", plugin_dir.display());
-    println!("  2. Install it with: ommd plugin install .");
+fn skill_md(name: &str, description: &str) -> anyhow::Result<String> {
+    // 名稱可能像數字或布林值（`123`、`true`），由 serde_yaml 決定要不要加引號。
+    let yaml_name = serde_yaml::to_string(name)?;
+    // 說明固定寫成單行：多行的 YAML 區塊中若有 `---`，會被當成 frontmatter 結尾。
+    let description = printable_json(&description)?;
+    Ok(format!(
+        "---\nname: {}\ndescription: {description}\n---\n\n# {name}\n\nThis is a plugin for ommd.\n\n\
+         ## Usage\n\nDocumentation for using this plugin goes here.\n",
+        yaml_name.trim_end()
+    ))
 }

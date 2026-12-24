@@ -14,12 +14,12 @@ fn deny_covers_servers_globs_and_original_names() {
     for rule in [
         "mcp", "mcp__*", "mcp__my_srv", "mcp__my_srv__*", "mcp__my_srv__get_*", "mcp__*__get_data",
         "mcp__my_srv__get_data", "mcp__my.srv", "mcp__my.srv__*", "mcp__my.srv__get data",
-        "mcp__my.srv__get data(text:secret*)",
+        "mcp__my.srv__get data(text:secret*)", "*", "*__get_data", "Mcp__My_Srv__*",
     ] {
         assert!(denies(rule, "my.srv", "get data"), "{rule}");
         assert!(check_rule(rule).is_ok(), "{rule}: {:?}", check_rule(rule));
     }
-    for rule in ["mcp__my", "mcp__other__*", "mcp__my_srv__get", "mcp__my_srv__get_data(text:x*)", "Bash", "*"] {
+    for rule in ["mcp__my", "mcp__other__*", "mcp__my_srv__get", "mcp__my_srv__get_data(text:x*)", "Bash", "get*"] {
         assert!(!denies(rule, "my.srv", "get data"), "{rule}");
     }
 }
