@@ -54,7 +54,8 @@ pub(super) fn read(recap: &mut AutoRecap, session: Option<Uuid>, reviews: &Backg
         if usage_view::watching() {
             return Read::Unused; // 由 `usage_view::watch` 等按鍵
         }
-        if session.is_none_or(|_| !recap.armed(enabled)) && !reviews.is_running() {
+        // 已有打到一半的字時，下面兩種監看都會直接交給阻塞的讀行，不會發現終端放大。
+        if stdin_gate::has_pending() || (session.is_none_or(|_| !recap.armed(enabled)) && !reviews.is_running()) {
             return wait_for_space();
         }
         return Read::Unused; // 焦點監看與背景審查各有自己的等待迴圈
@@ -81,18 +82,29 @@ pub(super) fn read(recap: &mut AutoRecap, session: Option<Uuid>, reviews: &Backg
 }
 
 /// 逐行輸出中：終端放大到放得下時回到迴圈開頭改用底部區；否則等到有整行可讀。
-/// 打到一半的字留在終端行緩衝，切換後由底部區接手。
 #[cfg(unix)]
 fn wait_for_space() -> Read {
     while !stdin_gate::peek_pending().contains(&b'\n') {
         match bottom_bar::space_available() {
             None => break,
-            Some(true) => return Read::Wake,
-            Some(false) if poll_stdin(100) > 0 => break,
-            Some(false) => {}
+            Some(true) if bottom_bar::can_return() => {
+                back_to_bar();
+                return Read::Wake;
+            }
+            Some(_) if poll_stdin(100) > 0 => break,
+            Some(_) => {}
         }
     }
     Read::Unused
+}
+
+/// 逐行輸出中終端放大，回到迴圈開頭之前呼叫：取出終端行緩衝裡打到一半的字，收回逐行提示框。
+#[cfg(unix)]
+pub(super) fn back_to_bar() {
+    if let Some(_keys) = bottom_bar::KeyMode::enter() {
+        keep_typed_ahead();
+    }
+    bottom_bar::leave_lines();
 }
 
 #[cfg(unix)]

@@ -134,6 +134,11 @@ pub fn leave_prompt() {
     }
 }
 
+/// 逐行輸出時，提示框上方保留給狀態列的列數。
+pub(crate) fn rows_above_prompt() -> usize {
+    RUNTIME.get().map_or(0, |rt| rt.display.reserved())
+}
+
 /// drop 時呼叫 [`leave_prompt`]；放在讀取輸入的函式開頭，所有返回路徑都會離開提示框。
 pub struct LeavePromptOnDrop;
 

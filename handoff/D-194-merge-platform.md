@@ -2,15 +2,28 @@
 **PR:** #759 https://github.com/wusung/oh-my-moda/pull/759
 **分支：** D-194-main-swe-20262332
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-194-swe-20262332
-**Head：** 734a49265654eb0e44efeabd32b4b683d41e7cbe
+**Head：** 3713babd0ebfb960a322f73706f66574d5da5422
 **標題：** D-194: 檢查 -c 內嵌腳本中的刪除，HOME、PWD 可能重設時從嚴
-**開立：** task_pr.py 2026-12-24 09:49:41（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-24 11:35:48（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID：** D-194
 **分支：** D-194-main-swe-20262332（以 main 為基底，不依賴 #736／D-225）
 **Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/D-194-swe-20262332
 **交接單：** handoff/D-194-swe-20262332.md（「接續 2 Reply」）
+
+## 修正輪 1（審查 FAIL 之後）
+
+- 內嵌腳本、引數、環境變數、刪除目標與大括號展開，都先計量再複製，同一個命令的各層共用總量（`protected/budget.rs`）。超過時從嚴，並同時看腳本與引數是否含刪除命令。
+- 同類一併修正：`{,,,…}<長文字>`、相接的 `xargs`（記憶體）與相接的 `find -exec`（堆疊溢位）。
+- 移除 `Visitor::unread` 固定傳 `false` 的 `removes`。
+- **`Read(路徑)`、`Edit(路徑)` 的 deny、ask 規則現在也套用到 `-c` 腳本內的檔案**（從嚴），usage.md 已寫明並有測試。
+- `bypassPermissions` 不套用刪除檢查，`sh -c` 內的刪除仍會執行；usage.md 已寫明並有測試。
+- 新增 `tests/d194_expansion_limits.rs`：以計量配置器確認每個案例不超過 256 MB、CPU 時間 1 秒，含隨機組合。12,000 個隨機的一般命令，新舊版判定相同。
+- 已合併 main（含 #740）。各位置的上限與合併前後的測試結果見 `handoff/D-194-swe-20262375.md` 的 Reply。
+- 已知未處理新增：`sh $X -c '…'`（`$X` 是空的時會執行）；展開超過上限時，`Read`、`Edit` 規則不檢查超過的部分。
+
+下列測試數字與 commit 清單是第一輪的紀錄。
 
 ## 改了什麼
 
