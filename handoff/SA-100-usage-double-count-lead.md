@@ -48,3 +48,14 @@ swe 名額 4/4，排下一個空位。PR #784 沒有改這兩個檔。建議排�
 - v0.11.0 若不含此修正，建議在 changelog 與 usage.md 列已知限制：工具結果多時，`/usage` 的 token 與花費偏高。
 
 ## Reply
+
+### lead 裁決（2026-12-24）
+**接受，排下一個 swe 空位，在 D-238 之前。前置：PR #784（D-243）合入 main。** 代號登錄後寫派工單。
+
+**範圍增加第三處：狀態列的花費也重複計算。** `cli/src/statusline/payload.rs` 的 `count_history`：助手回覆加上端點的 `input_tokens`，其他紀錄又以 `entry_tokens` 加進同一個 `input_tokens`，`cost.total_cost_usd` 由此計算。#784 只修正 `context_window`，花費仍是舊算法（讀 #784 分支確認，尚未實測）。三處須共用同一段判斷；`context_window` 不改。
+
+**與上文不同：** 「狀態列不在範圍」只適用於上下文用量；花費在範圍內。因此本項與 #784 改同一個檔，要等它合入。
+
+**驗收追加：** 相同會話下，狀態列的 `cost.total_cost_usd` 與 `/usage` 的 token 基礎一致；含一次 MCP 呼叫、混合有無 usage 各一例。比對前先扣除 `/usage` 既有的 1.1 倍（狀態列是否乘，維持現況）。
+
+**給 PM：** 登錄時請把狀態列花費寫進範圍；v0.11.0 的已知限制也請一併寫入狀態列。
