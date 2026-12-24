@@ -6,7 +6,7 @@
 #   SKIP    名稱不是 ^[A-Za-z0-9._-]+$（含 |、空白、換行…）→ 一律不處理，只列出
 #   KEEP    develop、release-v*／hotfix-v*（release.sh）、batch-*（批次腳本）、*-backport-v*（backport-register.sh 登記，release.sh 合併）、
 #           release/*・hotfix/* 分支；HEAD 在 main 上但沒有證據顯示分支有自己的 commit（剛派工、尚未 commit）；未合入但最後修改 6～24 小時；可刪但沒有 target/
-#   ACTIVE  不動：herdr pane 或任何行程的 cwd 在其中；有未提交改動、未追蹤檔或 gitignored 檔（oh-my-moda/target、oh-my-moda/Cargo.lock、scripts/{py,tests}/__pycache__ 除外）或 git status 失敗；
+#   ACTIVE  不動：herdr pane、任何行程的 cwd，或 ommd 登記（scripts/py/ommd_active.py，D-187）的工作目錄在其中；登記讀不到 → --apply 拒絕；有未提交改動、未追蹤檔或 gitignored 檔（oh-my-moda/target、oh-my-moda/Cargo.lock、scripts/{py,tests}/__pycache__ 除外）或 git status 失敗；
 #           分支本身有開著的 PR；分支在進行中的批次（handoff/BATCH-<id>-platform.md 而 main 沒有 docs/batches/<id>.md，或 batch-<id> PR 仍開著）；
 #           合併單未結（分支未合入 main、合併單對應本 worktree；*-swe-ommd 試跑的合併單不進批次，不算）；verify-fail 未結；
 #           派工／fix／redo 單（handoff/<TaskID>-swe*.md）指向本 worktree 或分支、比分支最新 commit 新且 backlog 該任務不是 Done；最後修改 < 6 小時
@@ -32,6 +32,7 @@ ROOT=${WT_CLEANUP_ROOT:-/home/ubuntu/Workspace/oh-my-moda}
 WTD=${WT_CLEANUP_DIR:-$ROOT-wt}
 NOW=${WT_CLEANUP_NOW:-$(date +%s)}
 HANDOFF=$ROOT/handoff
+SELF_DIR=$(cd "$(dirname "$0")" && pwd)
 BACKLOG=$ROOT/oh-my-moda/docs/requirements/backlog.md
 APPLY=0
 case "${1:-}" in --apply) APPLY=1 ;; "") ;; *) echo "WT-CLEANUP FAIL 用法：wt-cleanup.sh [--apply]"; exit 1 ;; esac
@@ -56,6 +57,8 @@ collect_facts() {
   else CWDS=""; FACT_ERR+="herdr pane list 失敗；"; fi
   # 本使用者所有行程的 cwd（find 一次讀完，比逐一 readlink 快約 50 倍）；排除本程序
   PCWDS=$(find /proc -maxdepth 2 -path '/proc/[0-9]*/cwd' ! -path "/proc/$BASHPID/cwd" -printf '%l\n' 2>/dev/null | sed 's/ (deleted)$//' | sort -u)
+  # ommd 登記的工作目錄（D-187：ommd 的 /proc 連結不可讀，只能靠登記）；登記讀不到或格式錯誤 → FACT_ERR，--apply 拒絕（失敗關閉）
+  if REGC=$(python3 -I "$SELF_DIR/py/ommd_active.py" cwds 2>&1); then :; else FACT_ERR+="${REGC:-ommd 登記讀取失敗}；"; REGC=""; fi
   if ! OPENPR=$(cd "$ROOT" && gh pr list --state open --limit 500 --json headRefName --jq '.[].headRefName' 2>/dev/null); then OPENPR=""; FACT_ERR+="gh pr list 失敗；"; fi
   OPENB=()
   for f in "$HANDOFF"/BATCH-*-platform.md; do
@@ -65,9 +68,10 @@ collect_facts() {
   done
   WTS=$(g worktree list --porcelain | sed -n 's#^worktree ##p')
 }
-in_use() { # $1=worktree 路徑：任何 cwd 等於它或在它底下
+in_use() { # $1=worktree 路徑：任何 cwd（herdr、行程、ommd 登記）等於它或在它底下
   local c; while IFS= read -r c; do { [ "$c" = "$1" ] || [[ "$c" == "$1"/* ]]; } && return 0; done <<<"$CWDS
-$PCWDS"; return 1; }
+$PCWDS
+$REGC"; return 1; }
 in_open_batch() { # $1=worktree $2=分支
   local f; for f in "${OPENB[@]}"; do
     grep -qP "\Q$1\E(?![\w.-])" "$f" && return 0

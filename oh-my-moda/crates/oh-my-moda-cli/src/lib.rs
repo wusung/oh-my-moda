@@ -1,3 +1,4 @@
+pub mod active_registry;
 pub mod bottom_bar;
 pub mod cloud_session;
 pub mod dialogue;

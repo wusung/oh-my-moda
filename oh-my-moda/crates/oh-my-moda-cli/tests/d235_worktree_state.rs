@@ -433,7 +433,8 @@ fn l9_session_id_cannot_name_another_file() {
             assert!(out.code != Some(0) && out.results.is_empty(), "{args:?}：{out:?}");
         }
     }
-    assert!(!r.exists("home/.local/state") && !r.exists(N1));
+    // D-187：ommd 啟動時會建立 home/.local/state/oh-my-moda/active 登記，所以只檢查產品自己的狀態目錄
+    assert!(!r.exists("home/.local/state/ommd") && !r.exists(N1));
 }
 
 // ---- L11：同時進出 ----
