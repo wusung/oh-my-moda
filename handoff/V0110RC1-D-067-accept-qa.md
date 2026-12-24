@@ -26,3 +26,5 @@
 **Done when:** `tests/acceptance/D-067.sh` 補上 6 例並重跑；`docs/acceptance/D-067.md` 末尾追加 `## 重驗` 段（真實輸出、執行檔 sha256、結果表）；腳本與驗收檔各自 commit；通知 rel-pm（wD:p2NZ）判定。
 
 ## Reply
+
+**Done：** D-067 補測完成，結果 PASS（待 PM 判定）：`tests/acceptance/D-067.sh` 新增 6 例（glob、grep 的 cwd 內與 additionalDirectories 內正向；auto 模式 glob、grep 的 cwd 外放行），原 16 例不變並重跑，共 22 例 22 PASS、0 FAIL，執行檔 sha 4b326d26。每例以 tool_result 證明工具確實被呼叫。commit `00ac43849`，驗收檔 `docs/acceptance/D-067.md ## 重驗`。已以 herdr 通知 wD:p2NZ。
