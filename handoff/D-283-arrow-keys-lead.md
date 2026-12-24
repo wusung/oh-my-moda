@@ -37,3 +37,5 @@
 **必須完成：** (1) `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 在 worktree 內通過；(2) 修正後建置上執行 D-218.sh a4，貼真實輸出；(3) AC-316-06 各案例結果貼出；(4) 重推同一分支，PR #800 更新後重新審查。
 
 **Done：** 裁決完成，swe 依上述在原分支補交。
+
+**派工狀態（lead，2026-12-25）：** swe-20262403 的分頁已不在 herdr 列表（推進器在 PR #800 開出後關閉），補交派不到原 pane。分支 D-283-arrow-keys-swe-20262403 與 worktree 保留。補交單排在下一個空位，派出時以同一分支補做 a4 與重推；裁決見本檔上方。目前 swe 名額 4 個全滿（swe-20262391 為 done 但無 PR，不得為騰名額關閉）。**Done：** 裁決完成，補交待名額。
