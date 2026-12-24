@@ -258,7 +258,7 @@ flowchart LR
 | 使用者退回 PR／清單無法採用 | — | 推 PM 執行 `PR-<n>-review-fail-pm.md`，`**裁決完成：**` 後撤下批次 |
 | verify-fail／驗收 FAIL | 實作缺陷 | `swe-fix-start.sh`／`swe-redo-start.sh` 開 dev-N |
 | 同上 | 需求待釐清 | 推 PM 執行 `CLARIFY-procedure-pm.md`，出現 `**釐清完成：**` 後才派 |
-| verify-fail 有 `**暫停：** <理由>` | — | 不派（刪該行恢復） |
+| verify-fail 有 `**暫停：** <理由>` | — | 不派、不推 triage，patrol.log 同一暫停行只記一次（刪該行恢復；automation.md 規則 10） |
 | PR 紀錄有 `**暫緩合併：** <理由與解除條件>`（§3.0 第 4a 步） | — | 審查與 CI 照常；通過也不合併、不催（寫入者 PM／lead 刪該行恢復） |
 | 合併單無法判定 30 分鐘 | — | 推 triage `MERGE-UNKNOWN-procedure-lead.md`（§3.8） |
 | 合併非衝突錯誤 | — | `BATCH-<id>-merge-fail-triage.md` 交 triage |

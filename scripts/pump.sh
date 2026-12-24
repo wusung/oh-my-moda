@@ -113,9 +113,11 @@ for mr in $(ls -tr "$HANDOFF_DIR"/*-merge-platform.md 2>/dev/null); do
           no_redispatch "$vfm" && continue
           [[ "$ACTIVE_IDS" == *" $mid "* ]] && continue   # 已有 dev-N 在處理該任務（規則 2 的 fix／dev 階段）
           # 合併後測試沒過 → 自動開新 dev-N 沿用原分支修（swe-fix-start.sh；名額滿就排隊，下一輪再試）
-          r=$(bash "$(dirname "$0")/swe-fix-start.sh" "$mid" 2>&1 | tail -1); log pump "verify-fail $mid：$r"
-          case "$r" in "SWE-FIX STARTED"*|*"排隊"*|*"已在修"*) ;; *)
-            push "lead-verifyfail-$mid" 1800 "$(case $mid in RELEASE-v*|REGRESS-*|*-backport-*) echo "$RTRIAGE" ;; *) echo "$TRIAGE" ;; esac)" "推進器（事實核對）：$mid $mfact，自動開新 dev-N 失敗（$r）。請派新 swe 接續同一分支（cwd＝原 worktree），讀 $HANDOFF_DIR/$mid-verify-fail.md 修正後在該 worktree 內以 task_pr.py open $mid 重推（同一張 PR 更新）。$NS" ;; esac ;;
+          # verifyfail_route.py：暫停中（`SWE-FIX SKIP <ID> 暫停中`）不推、狀態改變才記 log；其他 SKIP 推 triage／rel-triage（2026-12-24 PUMP-paused-verifyfail）
+          r=$(bash "$(dirname "$0")/swe-fix-start.sh" "$mid" 2>&1 | tail -1); vr=$(python3 -I "$ROOT/scripts/py/verifyfail_route.py" --state-dir "$CD" "$mid" "$r")
+          [ "$vr" = quiet ] || log pump "verify-fail $mid：$r"
+          case "$vr" in skip|quiet) ;; *)   # 輔助程式失敗（空輸出）照舊推 triage
+            push "lead-verifyfail-$mid" 1800 "$([ "$vr" = rel-triage ] && echo "$RTRIAGE" || echo "$TRIAGE")" "推進器（事實核對）：$mid $mfact，自動開新 dev-N 失敗（$r）。請派新 swe 接續同一分支（cwd＝原 worktree），讀 $HANDOFF_DIR/$mid-verify-fail.md 修正後在該 worktree 內以 task_pr.py open $mid 重推（同一張 PR 更新）。$NS" ;; esac ;;
   esac
 done
 python3 -I "$ROOT/scripts/py/main_broken.py" --root "$ROOT" fix-dispatch >/dev/null 2>&1   # 結果寫 patrol.log； main CI 壞了：triage 的 MAIN-CI-fail-*-verify-fail.md 未修、還沒有 PR 紀錄 → swe-fix-start.sh（從 origin/main 開 worktree、名額 CAP+1）；main 紅了卻沒有未修的單 → MAIN-CI-fail-<sha12>-triage.md
