@@ -43,3 +43,17 @@
 4. 裁決與派出的單寫在本單 Reply。
 
 ## Reply
+
+**裁決（triage，2026-12-24）：真實的編譯失敗，修正已合入 main；不 revert、不另派 swe。**
+
+**不需修：** 修正已由 PR #779（D-270）合入（c8565b50d，17:00）。
+
+- **失敗原因：** run 51549550460 只有一個編譯錯誤：`d248_support/mod.rs:70` 建立 `Out` 時缺 `offered` 欄位（E0063）。
+- **來源：** PR #774（D-268）與 #775（D-095）的語意衝突。各自的 CI 都通過，合起來編譯不過。與觸發這次 run 的 #773 無關，它只是第一個讓 main 重新跑測試的合併。lead 的單：/home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-d248-support-compile-lead.md
+- **修正：** commit 5842291c3，第 70 行補 `offered: Vec::new()`；已從 GitHub main 讀檔確認。
+- **證據：** PR #779 的 run 51549482446 為 success，`cargo test` 有實跑。`oh-my-moda/crates` 的 tree 在該 PR head、合入 commit 與裁決時的 main 完全相同（719cd32b4），測過的就是 main 現在的程式碼。
+- **尚未取得：** main 自己的綠燈。c8565b50d 的 push run 51550868110 還在等待時被文件 commit 取代而取消，後續 push run 略過測試，所以 `main_broken.py state` 仍是 fail。手動觸發的 run 51553158228 執行中，但 `main_broken.py` 只查 `event=push`，它通過也不會解除紅燈狀態；要等下一個有跑測試的 push run。
+- **流程缺口：** 已由 /home/ubuntu/Workspace/oh-my-moda/handoff/CI-main-docs-run-masks-code-coordinator.md 處理，上一點已補進該單。
+- 若 51553158228 或下一個 push run 的 `cargo test` 失敗，屬於新問題，另行判讀。
+
+**Done：** triage 2026-12-24
