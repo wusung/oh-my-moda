@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-798-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** ca1382178398a8fbb5bdf1870eca408ea59e1246
+**Review：** FAIL
+- SA-317｜實作缺陷｜驗收條件未達：AC-073-48 的 managed 端到端只有 enabled: true、allowUnsandboxedCommands: false、denyRead: [] 三情境，缺 managed denyWrite（含寫入驗證）、managed denyRead 雙檔（A、B）、managed allowWrite；AC-073-09 的專案放寬端到端（touch 放寬、未鎖定對照、鎖定後 touch 失敗、專案 denyRead 仍生效、使用者單獨 false 不鎖定）完全無測試，PR 自承未完成。
+
+讀碼審查（未執行 cargo test）：sandbox 逐鍵 overlay、原始鍵存在判斷、鎖定條件（managed > custom > user，排除專案層）、strip_locked_project、disallowedTools 聯集，以及 SandboxSettings 全部欄位的覆寫覆蓋，皆與 FR-073-09 與 D-239 條文相符，未發現正確性缺陷。退回原因僅為端到端驗收缺漏。修正時須確認 CI 具備 bwrap：端到端測試在無 bwrap 時直接 return 視為通過（SKIP），會使驗收形同未執行。
