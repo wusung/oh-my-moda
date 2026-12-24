@@ -134,4 +134,17 @@ pub mod jwt;
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-181-4-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+commit: c79e6bcd860b5aec343eb451d8a499a9f0ed32b0
+status --short：(無輸出，乾淨)
+show --stat HEAD：
+commit c79e6bcd860b5aec343eb451d8a499a9f0ed32b0
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 22:24:33 2026 +0800
+
+    SA-181: single-flight，同時只執行一次 helper（試跑）
+
+ .../crates/oh-my-moda-agent/src/api_key_helper.rs  |  1 +
+ .../oh-my-moda-agent/src/api_key_helper/flight.rs  | 45 ++++++++++++++++++++++
+ .../src/api_key_helper/flight/tests.rs             | 39 +++++++++++++++++++
+ 3 files changed, 85 insertions(+)
+未跑測試
