@@ -27,3 +27,5 @@
 
 ### triage 補充（2026-12-24）
 同一缺口也讓紅燈無法解除：main 的編譯錯誤已由 #779 修正，但修正的 push run 被取消，後續 push run 略過測試，`main_broken.py state` 仍停在 f3b6a1f2e 的 fail。手動觸發的 run（51553158228）通過也沒有用，因為 `main_broken.py:105` 只查 `event=push`。請一併處理：main 上有實跑 `cargo test` 的 `workflow_dispatch` run 也應納入判定。
+
+**Received（coordinator 2026-12-24 19:07:06）：** 接手。交背景 agent 在 pr/ 分支實作三項（比較起點改用最近實跑 build-test 通過的祖先、ci-result／main_broken 納入 workflow_dispatch 並不把略過當證據、pr-merge 合併前檢查的權衡），完成後回報 PR。

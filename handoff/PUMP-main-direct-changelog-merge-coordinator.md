@@ -23,3 +23,5 @@
 - 既有測試全部通過。
 
 ## Reply
+
+**Received（coordinator 2026-12-24 19:07:06）：** 接手。交背景 agent 在 pr/ 分支修 pr_pump.py main_direct（合併 commit 與第二親代程式碼路徑無差異時沿第二親代第一親代歷史續查），補三個驗收測試。

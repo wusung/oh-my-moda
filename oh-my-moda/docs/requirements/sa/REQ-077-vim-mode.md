@@ -67,7 +67,8 @@ Vim 編輯模式讓提示輸入框支援 vi 風格編輯：NORMAL/INSERT/VISUAL 
 **驗收方式：** AC-077-01～10 以 PTY 送鍵驗收，並核對端點收到的訊息文字。只有 AC-077-08 的表格部分可用單元測試。不得以 `ommd vim` 的輸出代替，也不得以 SKIP 判定通過。
 
 # 相依
-- REQ-285（SA-303，逐鍵輸入與游標）：前置。
+- REQ-285（SA-303，逐鍵輸入）與 REQ-335（SA-396，游標移動、單字與刪除紀錄）：前置。輸入緩衝與 REQ-335 共用（FR-335-15）。
+- REQ-336（SA-397，輸入歷史）：FR-077-08、AC-077-06 的瀏覽歷史部分需要它，其他條文不需要。
 - REQ-078（自訂快捷鍵）：Esc 在 Vim 的 INSERT 模式切換到 NORMAL，不觸發 `chat:cancel`。
 - REQ-011-config-layers（設定讀取層級；本 REQ 加入「專案層 vimInsertModeRemaps 被忽略」的驗證）。
 - REQ-003-slash-commands（`/config` 選單）。
