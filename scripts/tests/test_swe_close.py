@@ -3,6 +3,8 @@
 拋棄式 git repo＋<root>-wt/<分支> worktree；herdr 以 pr_lib.run／run_json 替身（假 pane 畫面），/proc 與 transcript 目錄改指暫存目錄。
 執行：python3 -I -m unittest discover -s scripts/tests -p 'test_*.py'
 """
+import contextlib
+import io
 import json
 import os
 import pathlib
@@ -34,6 +36,8 @@ class FakeHerdr:
         self.calls.append(cmd)
         if cmd[:3] == ["herdr", "pane", "list"]:
             return {"result": {"panes": [{"pane_id": PANE, "tab_id": TAB, "agent_session": {"kind": "id", "value": SESS}}]}}
+        if cmd[:3] == ["herdr", "tab", "list"]:
+            return {"result": {"tabs": [{"tab_id": TAB, "label": LBL}, {"tab_id": "wD:tOM", "label": "swe-ommd"}]}}
         return None
 
     def run(self, cmd, timeout=120, input=None, cwd=None, env=None):
@@ -271,6 +275,100 @@ class SweClose(unittest.TestCase):
         with mock.patch.object(L, "run", self.h.run):
             self.assertEqual(self.run_main(), 1)
         self.assertNotIn("tab close", self.log())
+
+    # ---- TLA+ 缺陷 4～6（2026-12-24 PROC-tla-swe-lifecycle）----
+    def pump_decide_line(self, screen_text):
+        """以假 herdr（PATH）跑 pump.sh 規則 2 decide 逾時那一行；回傳 herdr 呼叫紀錄。"""
+        line = next(x for x in (SCRIPTS / "pump.sh").read_text(encoding="utf-8").splitlines() if '"${SWE_DECIDE_ESC:-7200}" ] &&' in x)
+        fake = pathlib.Path(self.tmp.name) / "fake"
+        fake.mkdir(exist_ok=True)
+        (fake / "screen").write_text(screen_text, encoding="utf-8")
+        pl = {"result": {"panes": [{"pane_id": PANE, "tab_id": TAB, "agent_session": {"kind": "id", "value": SESS}}]}}
+        (fake / "panes").write_text(json.dumps(pl), encoding="utf-8")
+        (fake / "herdr").write_text('#!/bin/sh\necho "$*" >> "$FAKE/calls"\ncase "$1 $2" in\n  "pane list") cat "$FAKE/panes" ;;\n'
+                                    '  "pane read") cat "$FAKE/screen" ;;\nesac\nexit 0\n', encoding="utf-8")
+        (fake / "herdr").chmod(0o755)
+        if not (self.root / "scripts").exists():
+            (self.root / "scripts").symlink_to(SCRIPTS)
+        d = fake / "dec"
+        d.write_text("")
+        t = time.time() - 8000
+        os.utime(d, (t, t))
+        env = dict(os.environ, FAKE=str(fake), PATH=f"{fake}:{os.environ['PATH']}", HOME=str(pathlib.Path(self.tmp.name)))
+        body = line.strip().split(" ;;")[0]
+        subprocess.run(["bash", "-c", f'ROOT={self.root} d={d} tab={TAB} pane={PANE} label={LBL} id={TID} pcwd= pfcwd= CD={fake} COORD_PANE=x NS=; '
+                        f'push() {{ echo "push $1" >> "$FAKE/calls"; }}; {body}'], env=env, check=False, timeout=60)
+        try:
+            return (fake / "calls").read_text(encoding="utf-8")
+        except OSError:
+            return ""
+
+    def test_pump_decide_timeout_busy_defers(self):
+        """缺陷 4：decide 逾 SWE_DECIDE_ESC、畫面「2 shells still running」→ 不關 tab、不通知 coordinator，記延後 log。"""
+        calls = self.pump_decide_line(BUSY)
+        self.assertNotIn(f"tab close {TAB}", calls)
+        self.assertNotIn("push swe-", calls)
+        self.assertIn("decide 逾時待關 tab，但畫面顯示背景工作", self.log())
+        self.assertTrue(S.defer_file(self.ctx, LBL).exists())
+
+    def test_pump_decide_timeout_idle_closes(self):
+        """缺陷 4 對照：decide 逾時、無背景工作、無改派 → 關 tab、通知 coordinator，log 記 decide 句。"""
+        calls = self.pump_decide_line(IDLE)
+        self.assertIn(f"tab close {TAB}", calls)
+        self.assertIn(f"push swe-{LBL}-decide-esc", calls)
+        self.assertIn(f"{LBL} {TID} decide 逾時 lead 未處理 → tab close 釋放名額", self.log())
+
+    def test_decide_reassigned_defers(self):
+        """缺陷 4：decide 逾時但已改派未完成任務 → 延後（同 wait／done 的改派核對）。"""
+        self.other_task(opened=False)
+        self.ticket(f"{OTID}-{OTHER}.md", f"**Task ID:** {OTID}\n（執行者：{LBL}）\n")
+        self.assertEqual(self.run_main("decide"), 1)
+        self.assertEqual(self.h.closed(), [])
+        self.assertIn(f"{LBL} {TID} decide 逾時待關 tab，但已改派 {OTID}", self.log())
+
+    def test_holder_finds_reassigned_tab(self):
+        """缺陷 5：swe-46 已由「執行者」改派修 D-217（未完成）→ holder D-217＝swe-46；其他任務、swe-ommd 不算。"""
+        self.other_task(opened=False)
+        self.ticket(f"{OTID}-{OTHER}.md", f"**Task ID:** {OTID}\n（執行者：{LBL}）\n")
+        self.assertEqual(S.holder(self.ctx, OTID), LBL)
+        self.assertEqual(S.holder(self.ctx, "D-999"), "")
+        self.assertEqual(S.holder(self.ctx, TID), "")   # tab 本身的任務交 swe-fix-start.sh 原有去重
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(S.main(["--root", str(self.root), "holder", OTID]), 0)
+        self.assertEqual(out.getvalue(), f"{LBL}\n")
+
+    def test_holder_main_exit_codes(self):
+        """缺陷 5：改派任務已開 PR（wait）→ 不算持有，holder exit 1。"""
+        self.other_task(opened=True)
+        self.ticket(f"{OTID}-{OTHER}.md", f"**Task ID:** {OTID}\n（執行者：{LBL}）\n")
+        self.assertEqual(S.main(["--root", str(self.root), "holder", OTID]), 1)
+
+    def test_swe_fix_start_checks_holder_before_tab_create(self):
+        """缺陷 5：swe-fix-start.sh 在建 tab 前呼叫 swe_close.py holder，找到 → SWE-FIX SKIP … 已在修（verifyfail_route 判 skip）。"""
+        src = (SCRIPTS / "swe-fix-start.sh").read_text(encoding="utf-8")
+        i = src.find('swe_close.py" --root "$ROOT" holder "$id")')
+        self.assertGreater(i, 0)
+        self.assertLess(i, src.find("herdr tab create"))
+        self.assertIn('echo "SWE-FIX SKIP $hl 已在修 $id（改派）"', src)
+
+    def test_reassign_not_masked_by_later_review_prompt(self):
+        """缺陷 6：改派 D-217 後又收到只引用 PR-710-review.md 的 prompt → 仍判改派、不關。"""
+        self.other_task(opened=False)
+        self.ticket("PR-710-review.md", "**PR:** #710\n")
+        self.transcript(f"請 Read /r/handoff/{TID}-{LBL}.md 開工", f"請接手 /r/handoff/{OTID}-{OTHER}.md", "參考 /r/handoff/PR-710-review.md 的意見")
+        self.assertEqual(S.prompt_tickets(self.ctx, LBL, TID, PANE), [f"{OTID}-{OTHER}.md"])
+        self.assertEqual(self.run_main(), 1)
+        self.assertEqual(self.h.closed(), [])
+        self.assertIn("最近 prompt", self.log())
+
+    def test_review_prompt_after_own_ticket_closes(self):
+        """缺陷 6 對照（低誤判）：較新 prompt 引用本人派工單，更舊才有別的任務 → 本人單據為準，不算改派。"""
+        self.other_task(opened=False)
+        self.ticket("PR-710-review.md", "**PR:** #710\n")
+        self.transcript(f"請接手 /r/handoff/{OTID}-{OTHER}.md", f"回到 /r/handoff/{TID}-{LBL}.md", "參考 /r/handoff/PR-710-review.md")
+        self.assertEqual(S.prompt_tickets(self.ctx, LBL, TID, PANE), [])
+        self.assertEqual(self.run_main(), 0)
 
     def test_usage(self):
         self.assertEqual(S.main(["--root", str(self.root), LBL]), 2)
