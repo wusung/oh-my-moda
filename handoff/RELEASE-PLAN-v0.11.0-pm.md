@@ -1898,3 +1898,10 @@ rc.1 changelog 與驗收補充：
 - **證據：** `/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/agentplug383/`（`a.py`、`r.py` 與輸出）。
 - [x] 已寫入 v0.8.0（含 rc.20）、v0.9.0、v0.10.0 的 changelog 與 usage.md。
 - [x] **rc.1 changelog 已知限制：** 沿用 v0.10.0 段落的兩則文字（SA-383、SA-381）；已以 rc.1 重跑兩支腳本，限制仍在。
+
+**D-278 遠端控制安全提醒（rel-pm，2026-12-24，依 PM 通知 e1efdc8b1）**
+
+- [x] 已寫入 changelog 的安全提醒：v0.11.0-rc.1、v0.10.0（含 rc.6）、v0.9.0、v0.8.0（含 rc.20）、v0.6.0；usage.md 寫在 `--remote-control-client` 與 SA-048 兩節。對外寫「目標 v0.12.0 修正」。
+- 只有 v0.11.0-rc.1 是 PM 實測，其他版本依 lead 讀碼。v0.7.0 只出過候選版，沒有另外補段落，影響範圍已含在「v0.6.0～v0.11.0」。
+- [ ] **若 v0.11.0 要出 rc.2，不論原因，須先通知 lead**，由 lead 把 D-278 改 Pending，一併回移指令允許清單。
+- [ ] D-278 隨 rc.2 修正時，改寫上述各處的影響範圍與目標版本。
