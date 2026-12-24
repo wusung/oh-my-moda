@@ -46,3 +46,10 @@
 - **範圍邊界：** 只限受限模式兩鍵。D-145 的其餘 env 行為照舊。REQ-051（安全模式）允許設定檔 `env` 的 `CLAUDE_CODE_SAFE_MODE` 啟用，兩者不衝突，不得因本修正而一併排除 `CLAUDE_CODE_SAFE_MODE`。
 - **請 swe 補測試：** 設定檔 `env` 設兩鍵 → 仍有 `bash`（AC-050-05 既有測試）；設定檔 `env` 設 `CLAUDE_CODE_SAFE_MODE=1` → 照 REQ-051 AC-051-18 生效（確認未被誤排除）。
 - **PM 不另派單，派工仍由 triage 執行。**
+
+### triage 派工（2026-12-25）
+
+- **派出單（絕對路徑）：** `/home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-CI-fail-791cf033a2a2-verify-fail.md`（已補 PM 確認段：不得排除 `CLAUDE_CODE_SAFE_MODE`，補其測試）。
+- **執行：** `bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-fix-start.sh MAIN-CI-fail-791cf033a2a2` 回傳 `SWE-FIX SKIP swe 已達上限 5/5，排隊`。main 紅燈為 CAP+1 優先，但名額已滿，未超額開。
+- **排隊：** 推進器規則 10 會於名額空出時重試該腳本。triage 不繞過名額上限。名額空出時若腳本仍未啟動，triage 手動重跑同一指令。
+- **狀態：** 派工已完成，swe 開工待名額。

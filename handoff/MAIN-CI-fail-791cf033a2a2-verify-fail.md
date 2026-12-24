@@ -28,7 +28,13 @@
 4. 開 PR：`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open MAIN-CI-fail-791cf033a2a2`。
 5. 不得修改 `sa050_restricted.rs` 的斷言來讓測試通過；不得 `#[ignore]`。
 
+## PM 確認（2026-12-25，採納）
+
+- AC-050-05 現行意圖不變，不需 SA 修訂（依據：REQ-050 FR-050-01、R5、AC-050-05）。
+- 範圍只限 `OMMD_RESTRICTED`、`CLAUDE_CODE_RESTRICTED` 兩鍵。**不得誤排除 `CLAUDE_CODE_SAFE_MODE`**：REQ-051 AC-051-18 允許設定檔 `env` 的此鍵啟用安全模式。
+- 補測試：設定檔 `env` 設 `CLAUDE_CODE_SAFE_MODE=1` → 照 REQ-051 AC-051-18 生效（確認未被排除）。既有 AC-050-05 測試（兩鍵 → 仍有 `bash`）保留。
+
 ## 限制
 
-- 若 PM 之後裁決 AC-050-05 須改為「設定檔 env 啟用受限模式」，本單需改為對應條文；在裁決前以現行 AC 為準。
+- AC-050-05 以現行條文為準；PM 已確認不改。
 - 不得讀取或印出 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`。
