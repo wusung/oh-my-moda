@@ -117,7 +117,7 @@ v0.11.0 起，`sandbox.enabled: true` 時，Linux 與 WSL2 上的 Bash 命令在
 ### 工具清單與受限模式（v0.12.0 起，尚未出版）
 
 - **`--tools <工具…>`**：決定模型可用的內建工具，`-p`、互動模式、子代理與子命令都用同一份清單。`--tools ""` 表示沒有內建工具；`--tools default` 與未指定相同。未知名稱靜默忽略。名稱不分大小寫（`Read`、`read` 相同）。MCP 工具不受 `--tools` 影響，要關閉請用 `--disallowed-tools "mcp__*"`。
-- **設定檔 `tools`**：與 `--tools` 同效，互動模式與 `-p` 都生效。`--tools` 出現時覆寫設定檔。
+- **設定檔 `tools`（已棄用）**：仍與 `--tools` 同效，互動模式與 `-p` 都生效，`--tools` 出現時覆寫設定檔；每個含此鍵的設定層在 stderr 印一行棄用警告。保留一版，下一個 minor 版本移除。請改用 `--tools`，或改用 `permissions.deny` 限制工具。
 - **`--disallowed-tools <工具>`**（裸名）：移除該工具，模型看不到。`--allowed-tools` 只影響是否要求核准，不會新增工具。
 - **`--restricted`**（部分實作）：移除內建的 `bash` 與 `webfetch`；只有 `--tools` 逐一指名才恢復。也可以用環境變數 `OMMD_RESTRICTED=1` 或 `CLAUDE_CODE_RESTRICTED=1` 啟用；設定檔的 `env` 不能啟用或關閉。
   - **尚未限制**：設定來源（使用者、專案、local 設定檔仍會讀取）、檔案工具的範圍（仍可讀寫工作目錄以外的檔案）、以旗標帶入的 hooks、外掛與 MCP 伺服器（仍可執行命令）。

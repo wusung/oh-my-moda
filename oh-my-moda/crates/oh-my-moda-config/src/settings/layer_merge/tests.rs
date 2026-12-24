@@ -205,3 +205,22 @@ fn non_object_sections_fail_closed_in_every_layer() {
         }
     }
 }
+
+#[test]
+fn file_tools_key_warns_deprecated_per_layer() {
+    // REQ-016 OQ-5：設定檔 `tools` 鍵保留一版，每層出現時印一行棄用警告；仍生效。
+    let (l, w, _) = merge(&[
+        ("project", "p.json", json!({"tools": ["Read"]})),
+        ("user", "u.json", json!({"model": "m"})),
+    ]);
+    assert_eq!(l.2.tools, Some(vec!["Read".to_string()]), "tools 鍵仍需生效");
+    let hits: Vec<&String> = w.iter().filter(|x| x.contains("tools 鍵已棄用")).collect();
+    assert_eq!(hits.len(), 1, "只有含 tools 的層警告一次：{w:?}");
+    assert!(hits[0].contains("project 層"), "警告需指名層：{hits:?}");
+}
+
+#[test]
+fn file_without_tools_key_has_no_deprecation_warning() {
+    let (_, w, _) = merge(&[("user", "u.json", json!({"model": "m"}))]);
+    assert!(!w.iter().any(|x| x.contains("tools 鍵已棄用")), "{w:?}");
+}
