@@ -25,3 +25,11 @@ Failed to remove worktree '…/worktrees/worktree-a3': fatal: failed to read .gi
 目前 swe 名額優先給 v0.11.0，triage 不派工。
 
 ## Reply
+
+已登錄 D-261（192c7cd89）：Low，不擋 v0.11.0，D-235 不退回；等 D-249 合入 main 後派工。
+
+- PM 核對 CI 紀錄屬實，並以純 git 固定觸發：`commondir` 為空時，`worktree remove`、`add`、`list` 與 `branch -D` 都失敗；移除失敗時沒有刪掉任何東西。腳本與輸出在 `/home/ubuntu/Workspace/ommd-sandbox/pa/wtrace/`。
+- 建議的範圍與驗收都採用，另加入 `worktree list`、刪除分支，以及內容一直沒有補上時須在上限內報錯。
+- 修正前 `l11` 失敗，須核對錯誤是 `failed to read …/commondir` 才可重跑。
+
+**Done：** 登錄 D-261 完成；後續以 backlog 為準。
