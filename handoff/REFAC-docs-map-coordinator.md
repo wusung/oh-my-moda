@@ -62,3 +62,7 @@
 **進度（coordinator 2026-12-24 08:51:39）：** PR #750 review 退回（註解與 fd 重導向解析）已修正，重推 head 3ca52d56b（POLICY auto），等重審。合入後通知 lead 請 PM 登錄批 2、3，接著做批 1。
 
 **進度（coordinator 2026-12-24 10:35:54）：** PR #750 第 3 輪修正（續行與 here-string）已重推 head e5e798b84，POLICY auto，等 review。合入後通知 lead 請 PM 登錄批 2、3（REFAC-docs-map-pm 已開），接著做批 1。
+
+**進度（coordinator 2026-12-24 13:51:32）：** 批 0 PR #750 已合入（head d37b34f28）。已通知 lead 請 PM 將 REFAC-007～009 改 Pending 派工。批 1（對照表第 3 節 14 個誤放檔，*-merge-platform.md 放 handoff/archive/misplaced/）與批 2 的 reference/lifecycle.md:299 修改由 coordinator 開 pr/docs-misplaced 進行中，合入後寫 Done。
+
+**進度（coordinator 2026-12-24 13:55:02）：** 批 1 PR #769（pr/docs-misplaced，head 31db59812，POLICY auto，無衝突標記）等 review。14 檔：12 檔 git mv（R100，內容不變）——頂層 4 檔與內層 handoff-completion.md、5 張內層 *-merge-platform.md 移到 handoff/archive/misplaced/（五張合併單皆有既有正本沒有的行，全部保留）；兩份巢狀 SA-063-swe-1139 改名 *-misplaced.md 放外層 docs/qa、docs/test-reports；2 檔 git rm（巢狀 acceptance/SA-049.md 每行都在內層正本；巢狀 test-reports/SA-061.md 與另兩份完全相同）。scripts/、.claude/ 無讀取這些舊路徑者；唯一遞迴讀 archive 的 dispatch_check.py:243 只比對 SA-1xx-swe-*.md。lifecycle.md:299 已於 #750 改為外層，本 PR 不動。測試：BASH-LINT OK、MODULE-LINT OK 957、doc-refs E2E PASS 334。巢狀 oh-my-moda/oh-my-moda/crates/ 下 2 個 .rs 依對照表由 lead 另判，不在本批。合入後寫 Done。

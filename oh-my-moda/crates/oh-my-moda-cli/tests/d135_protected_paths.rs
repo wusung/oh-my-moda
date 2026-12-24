@@ -117,7 +117,7 @@ impl Sandbox {
             std::fs::write(sb.path(file), "keep").unwrap();
         }
         std::fs::write(sb.path("managed.json"), "{}").unwrap();
-        let allow = json!({"permissions": {"allow": ["Write", "Edit", "Bash(touch *)", "Bash(rm *)"]}});
+        let allow = json!({"permissions": {"allow": ["Write", "Edit", "Bash(touch *)", "Bash(rm *)", "Bash(sh *)", "Bash(bash *)"]}});
         std::fs::write(sb.path("allow.json"), allow.to_string()).unwrap();
         sb
     }
@@ -216,6 +216,32 @@ fn critical_removals_are_refused_in_print_mode() {
                 assert!(sb.all_kept(), "{mode} allow={allow} {command}：檔案不得刪除");
             }
         }
+    }
+}
+
+/// D-194：內嵌腳本、`find -ok` 與 `$(…)` 都接近巢狀上限時，8 MB 的主執行緒堆疊仍夠用。
+/// 沒有 allow 規則，命令只判定並拒絕；內容也不含刪除命令。
+#[test]
+fn deeply_nested_scripts_do_not_overflow_the_stack() {
+    for (groups, carriers) in [(40, 40), (39, 40), (38, 40), (12, 12)] {
+        let script = format!("{}{}sh -c \"$1\" _ \"$1\"{}", "$(".repeat(groups), "find -ok ".repeat(carriers), ")".repeat(groups));
+        let sb = Sandbox::new();
+        let (port, requests) = start_stub(vec![bash(&format!("sh -c '{script}' _ '{script}'"))]);
+        let mut cmd = sb.command(port, "default", false);
+        cmd.args(["--print", "test"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        // SAFETY: setrlimit 是 async-signal-safe，等同 `ulimit -s 8192`。
+        unsafe {
+            cmd.pre_exec(|| {
+                let limit = libc::rlimit { rlim_cur: 8 << 20, rlim_max: 8 << 20 };
+                if libc::setrlimit(libc::RLIMIT_STACK, &limit) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        assert!(Running(cmd.spawn().unwrap()).wait(), "$( {groups} + find -ok {carriers}：ommd 中止");
+        let results = tool_results(&requests);
+        assert!(results.len() == 1 && results[0].1, "{results:?}");
     }
 }
 
@@ -361,10 +387,28 @@ impl FakeRm {
     }
 }
 
-/// 目標無法預知的寫法；`$DIR` 由 [`Sandbox::command`] 的 `TEST_DIR` 提供，一定有值。
-const UNPREDICTABLE: [&str; 2] = ["rm -rf logs/*/*", "rm -rf \"$TEST_DIR\"/*/"];
+/// 目標無法預知的寫法，`$DIR` 由 [`Sandbox::command`] 的 `TEST_DIR` 提供，一定有值；以及 `-c` 腳本（D-194）。
+const UNPREDICTABLE: [&str; 4] = ["rm -rf logs/*/*", "rm -rf \"$TEST_DIR\"/*/", "sh -c 'rm -rf .'", "bash -c 'rm -rf .'"];
 
-/// 有 allow `Bash(rm *)` 時，三種模式的 `-p` 都拒絕；一般目標仍執行（假 `rm`）。
+/// D-194：`-c` 腳本沒有碰到關鍵路徑時，allow `Bash(sh *)`、`Bash(bash *)` 照常放行。
+#[test]
+fn ordinary_inline_scripts_still_run() {
+    std::thread::scope(|scope| {
+        for mode in MODES {
+            scope.spawn(move || {
+                let sb = FakeRm::new();
+                std::fs::write(sb.0.path("proj/script.sh"), "echo SCRIPT-RAN\n").unwrap();
+                for (command, output) in [("sh -c 'rm -rf logs/a'", ""), ("bash -c 'echo INLINE-RAN'", "INLINE-RAN"), ("bash script.sh", "SCRIPT-RAN")] {
+                    let (text, is_error) = sb.print(mode, command);
+                    assert!(!is_error && text.contains(output), "{mode} {command}：{text}");
+                }
+                assert_eq!(sb.log().as_deref(), Some("rm -rf logs/a\n"), "{mode}：必須使用假 rm");
+            });
+        }
+    });
+}
+
+/// 有 allow 規則時，三種模式的 `-p` 都拒絕；一般目標仍執行（假 `rm`）。
 #[test]
 fn unpredictable_removals_are_refused_in_print_mode() {
     std::thread::scope(|scope| {

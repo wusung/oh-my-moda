@@ -11,9 +11,21 @@ use crate::permission_rules::RuleDecision;
 use crate::settings::PermissionPrompts;
 
 mod commands;
+mod environment;
 mod groups;
+mod inline;
+mod inline_shells;
 mod patterns;
+#[cfg(target_os = "linux")]
+mod real_shell;
 mod removals;
+mod resets;
+
+/// 大量產生行程的測試與計時的測試不同時執行。
+fn alone() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 /// `home`、`home/proj`（cwd）；`proj` 內有 `.git`、`sub`（一般檔案）、`conf`（含受保護的 `ommd.json`）。
 pub(super) struct Fx {

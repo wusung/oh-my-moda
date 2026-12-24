@@ -6,6 +6,8 @@
 //! - `names`：清單與名稱比對；`session`：例外與額外保護的路徑。
 //! - `check`：單一路徑；`expand`：大括號、`~`、萬用字元。
 //! - `unknown`：刪除目標含變數或命令替換；`vars`：命令內的變數設定；`wild`：無法預知結果的萬用字元。
+//! - `inline`：`sh -c` 等內嵌腳本；`budget`：展開後內容的總量上限。
+//! - `reading`：同一段文字的各種讀法；`bash_only`、`ampersand`：只有 bash 或 dash 才有的解讀。
 //! - `walk`：走訪 Bash 各段命令並追蹤目前目錄（與 `bash_files` 共用）；`command`：各段命令的判定；
 //!   `wrapper`、`options`：包裝指令與選項。
 
@@ -16,11 +18,16 @@ use serde_json::Value;
 use super::{Decision, ToolClass};
 use crate::settings::PermissionMode;
 
+mod ampersand;
+mod bash_only;
+mod budget;
 mod check;
 pub(super) mod command;
 pub(super) mod expand;
+mod inline;
 pub(crate) mod names;
 pub(super) mod options;
+mod reading;
 mod session;
 mod unknown;
 mod vars;
@@ -42,7 +49,7 @@ pub enum Hit {
 /// 工具呼叫是否寫入受保護路徑、刪除關鍵路徑，或刪除無法判斷的目標；都不是時回 `None`。
 /// 命中多項時依序取關鍵路徑、受保護路徑、無法判斷。
 pub fn check(tool_name: &str, args: &Value, cwd: &Path, home: Option<&Path>, session: &Session) -> Option<Hit> {
-    let checker = check::Checker { cwd, home, session };
+    let checker = check::Checker::new(cwd, home, session);
     let text = |keys: &[&str]| keys.iter().find_map(|k| args.get(*k).and_then(Value::as_str));
     match tool_name.to_ascii_lowercase().as_str() {
         "write" | "edit" => checker.edit(text(&["path", "file_path"])?),

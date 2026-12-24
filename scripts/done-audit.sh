@@ -28,7 +28,7 @@ for id in $ids; do
   rel=$HANDOFF_DIR/$id-release.md
   { python3 -I "$(dirname "$0")/py/done_facts.py" --root "$ROOT" merged "$id" >/dev/null || git -C $ROOT grep -qw -- "$id" main -- "$RS/docs/integration" 2>/dev/null || { [ -f "$rel" ] && release_received "$rel"; } || python3 -I "$(dirname "$0")/py/done_line.py" --root "$ROOT" merged "$id" >/dev/null; }; c5=$?
   { is_deployed "$id" || python3 -I "$(dirname "$0")/py/done_line.py" --root "$ROOT" deployed "$id" >/dev/null; }; c6=$?
-  [ "$(python3 -I "$(dirname "$0")/py/done_verdict.py" --root "$ROOT" "$id")" = PASS ]; c7=$?   # qa 實測＋PM 判定 PASS（2026-12-06 起）；舊版本線 FAIL、後續版本 PASS 算 PASS（2026-12-23）
+  [ "$(python3 -I "$(dirname "$0")/py/done_verdict.py" --root "$ROOT" "$id")" = PASS ]; c7=$?   # qa 實測＋PM 判定 PASS（2026-12-06 起）；舊版本線 FAIL、後續版本 PASS 算 PASS（2026-12-23）；PM PASS 後 qa 對同一部署補測 PASS 仍算 PASS（2026-12-24）
   dec=$(python3 -I "$(dirname "$0")/py/done_decided.py" --root "$ROOT" "$id" $c1 $c2 $c3 $c4 $c5 $c6 $c7)   # lead 已裁決維持 Done 的同一組 ❌
   s=$((c1+c2+c3+c4+c5+c6)); [ $s -gt 0 ] && [ -z "$dec" ] && bad=$((bad+1))   # ⑦未驗收由推進器推 PM，不計入
   done_ids+="$id "

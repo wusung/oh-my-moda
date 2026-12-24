@@ -364,7 +364,8 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
   - `ommd plugin eval`、`ommd plugin test` 不會評估外掛或執行測試，路徑不存在時也是結束碼 0。不要用在 CI。
   - `ommd plugin configure`、`restore-set-aside`、`tag` 只印出說明，已安裝的外掛也會顯示找不到。
   - `ommd plugin prune` 不會清理任何外掛。
-  - 要在 CI 檢查外掛，請用 `ommd plugin validate`，有錯時結束碼為 1。驗證目錄時不檢查 `plugin.json`，請兩個都執行：
+  - `ommd plugin update` 只會更新從 git 位址安裝的外掛（v0.9.0 起）。指定的外掛是從本機安裝或沒有安裝時，不會更新，結束碼仍為 0；請勿以結束碼判斷是否已更新。v0.8.0 不能從 git 位址安裝，這個命令沒有作用。
+  - 要在 CI 檢查外掛，請用 `ommd plugin validate`，有錯時結束碼為 1。驗證目錄時不檢查 `plugin.json`，檔案損壞仍顯示通過（D-264），請兩個都執行：
 
     ```bash
     ommd plugin validate ./my-plugin
@@ -1188,13 +1189,13 @@ ommd 啟動時會實際試跑一次 `bwrap`：
 
 `ommd setup-token` 儲存 moda 簽發的長效憑證，供非互動（`-p`）使用；`ommd auth logout` 清除本機憑證。ommd 不在本機產生 token，也不向 moda 簽發或撤銷憑證。
 
-- `ommd setup-token`：從 stdin 讀取憑證；在終端機上執行時改為不回顯輸入，但提示一出現就貼上時仍可能顯示，建議以 stdin 傳入（D-258，見「ommd auth 子命令」的警告）。不接受把憑證放在命令列參數（多出的參數會被拒絕），也不寫進日誌。
+- `ommd setup-token`：從 stdin 讀取憑證；在終端機上執行時改為不回顯輸入，等待上限 5 分鐘。v0.10.0 以前，提示一出現就貼上時仍可能顯示，請以 stdin 傳入（D-258，見「ommd auth 子命令」的警告）。不接受把憑證放在命令列參數（多出的參數會被拒絕），也不寫進日誌。
 - 寫檔前先以 `GET {端點}/v1/models` 帶該憑證驗證（端點沿用 settings／`OMMD_BASE_URL`）：
   - 端點回非 2xx（含網路逾時、5xx）：報「憑證無效…未寫入任何檔案」，exit 1，不建立任何目錄或檔案。
   - 驗證成功：寫入 `~/.ommd/token.json`（檔案 0600、目錄 0700），確認訊息不含憑證內容。
 - `-p`／`--print`：沒有設定其他 API Key 時，以長效憑證作為後援。若端點回 HTTP 401，顯示「長效憑證已失效（moda 端點回 HTTP 401），請重新執行 `ommd setup-token`。」並 exit 1。
 - `ommd auth logout`：清除憑證並一併刪除 `~/.ommd/token.json`，輸出 `已登出全部提供者`，exit 0；重複執行回 `已是登出狀態`，exit 0。
-- 注意：在不回顯輸入時按 Ctrl-C，終端機回顯不會自動還原，可執行 `stty echo` 恢復。
+- 不回顯輸入時按 Ctrl-C 會取消（exit 130）並還原終端機設定（v0.11.0 起，尚未出版）。v0.10.0 以前不會還原，可執行 `stty echo` 恢復。
 
 ```bash
 printf '%s' "$MODA_CREDENTIAL" | ommd setup-token   # 從 stdin 提供
@@ -1227,12 +1228,18 @@ ommd auth logout                                    # 清除
 >
 > 受影響版本：v0.9.0-rc.5～7、v0.10.0-rc.1～2。v0.9.0-rc.8 與 v0.10.0-rc.3 已修正並驗收通過。
 
-> **警告：輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區（D-258，尚無修正版）。** v0.8.0、v0.9.0、v0.10.0 在下列情況都可能發生：
+> **警告：輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區（D-258，v0.11.0 起修正，尚未出版）。** v0.8.0、v0.9.0、v0.10.0 在下列情況都可能發生：
 >
 > - 在 `/login`（v0.9.0 起）或 `ommd setup-token` 的提示一出現就貼上。
 > - 在 `/login`、`ommd auth login` 選擇提供者時，連同金鑰一次貼上。
 >
-> 做法：
+> 這些版本還有下列問題，同樣在 v0.11.0 修正：
+>
+> - 選擇提供者時輸入無效內容，並連同金鑰一次貼上：`/login` 會把金鑰當成下一則訊息送往模型端點，`ommd auth login` 會把金鑰留給 shell 執行。
+> - `/login`（v0.9.0、v0.10.0 實測）選擇提供者或等待金鑰時按 Ctrl-C，會結束整個會話。等待金鑰時按下，終端機還會不再顯示輸入；可執行 `stty echo` 恢復。
+> - 在支援 bracketed paste 的終端機以 `/login` 貼上金鑰（v0.9.0、v0.10.0 實測），畫面顯示登入成功，但存下的金鑰會多出控制字元而無法使用。曾以 `/login` 貼上金鑰的人，請執行 `ommd auth login --provider moda` 重新登入，會覆寫原本的金鑰。
+>
+> v0.10.0 以前的做法：
 >
 > - Linux、macOS：執行 `ommd auth login --provider moda`，看到貼上金鑰的提示後再貼。加上 `--provider moda` 會略過選擇提供者。v0.8.0 的請求不會使用登入的憑證，請改設 `OMMD_API_KEY`。
 > - 長效憑證：以 stdin 傳給 `ommd setup-token`。
@@ -1243,6 +1250,12 @@ ommd auth logout                                    # 清除
 `ommd auth` 提供登入／登出／狀態三個子命令，管理認證來源與憑證（對應 REQ-221，M0-M2：moda API key 登入、憑證庫，預設 provider 為 moda）。
 
 - `ommd auth login [--provider <provider>]`：TTY 下以 echo-disabled 提示讀取 API 金鑰並設 5 分鐘逾時；非 TTY 讀 stdin 一行；不提供以命令列參數傳入金鑰；再次登入同一 provider 覆寫既有憑證；憑證寫入 `~/.ommd/.credentials.json`（檔案 0600、目錄 0700、temp file + rename）。`--method oauth|device` 第一階段僅支援 api-key，印訊息並 exit 1。
+- v0.11.0 起（尚未出版，D-258），`ommd auth login`、`/login`、`ommd setup-token` 在印出提示之前就關閉回顯：
+  - 選擇提供者時輸入的內容也不顯示。選擇有效時印出提供者名稱；無效時取消，不顯示輸入的內容。
+  - 選擇與金鑰可以一次貼上。
+  - 沒有成功儲存就結束時（無效選擇、空白、Ctrl-C、逾時），丟棄還沒讀取的輸入，並還原終端機設定。
+  - 無法關閉回顯時不讀取輸入，並提示改由 stdin 提供。
+  - Windows 採用相同流程，尚未實測。
 - `ommd auth logout [--provider]`：冪等；無憑證時印「已是登出狀態」且 exit 0；僅全量登出時移除長效 setup-token。
 - `ommd auth status [--json|--text]`：僅讀本機、不發網路請求；輸出 `loggedIn`/`activeProvider`/`method`（api-key｜oauth｜device｜none）/`source`（config:／credential-store／env:／none，不洩漏值）/`credentials` 陣列。
 
@@ -1308,7 +1321,7 @@ To use this endpoint with ommd, set OMMD_BASE_URL, or model.endpoint in ~/.ommd/
 
 互動模式斜線命令（對應 Claude Code `/login`／`/logout`）：
 
-- `/login [provider]`：未給 provider 時列出可選 provider（`moda` 排第一，Enter 選預設），再提示貼上 API 金鑰；TTY 下輸入金鑰時會關閉回顯，但太早貼上時金鑰仍可能顯示，見本節開頭的警告（D-258）。寫入 `~/.ommd/.credentials.json`，同一 session 的下一個請求即生效。空白金鑰或未知 provider 會取消且不儲存。
+- `/login [provider]`：未給 provider 時列出可選 provider（`moda` 排第一，Enter 選預設），再提示貼上 API 金鑰。v0.11.0 起（尚未出版），選擇與金鑰都不顯示，等待上限 5 分鐘，按 Ctrl-C 只取消登入，會話繼續；v0.10.0 以前太早貼上時金鑰可能顯示，見本節開頭的警告（D-258）。寫入 `~/.ommd/.credentials.json`，同一 session 的下一個請求即生效。空白金鑰或未知 provider 會取消且不儲存。
 - `/logout [provider]`：未給 provider 刪除全部憑證；冪等，無憑證時回「已是登出狀態」。之後的請求需重新 `/login`，除非設定檔或環境變數仍提供金鑰。
 
 未設任何金鑰時，請求錯誤訊息只列端點 host，並提示執行 `ommd auth login`（或互動模式 `/login`）或設定 `OMMD_AUTH_TOKEN`／`OMMD_API_KEY`。舊版憑證庫 `~/.moda/auth.json` 仍可讀取，首次載入時自動搬到 `~/.ommd/.credentials.json` 並刪除舊檔。
@@ -3356,7 +3369,7 @@ ommd plugin install https://github.com/owner/repo.git # HTTPS（.git 可省略�
 ommd plugin install owner/repo                        # 簡寫，固定指向 github.com
 ommd plugin install owner/repo --json                 # 輸出 JSON 報告
 ommd plugin list                                      # 來源欄顯示 git 位址
-ommd plugin update repo                               # 重新 clone 並換版；不帶名稱時更新全部
+ommd plugin update repo                               # 重新 clone 並換版；不帶名稱時更新全部 git 來源外掛
 ```
 
 - 安裝前會印出來源位址；使用 `--json` 時印到 stderr，不會混進 JSON 輸出。外掛自帶的安裝命令照原本規則執行。
@@ -3366,7 +3379,7 @@ ommd plugin update repo                               # 重新 clone 並換版�
 - 不支援 `#ref` 指定分支或 tag。
 - 原有的來源行為不變：本機路徑、`.zip`、不是 `<owner>/<repo>` 形式的 http(s) URL，以及不含 `/` 的 marketplace 名稱。
 
-已知限制：`plugin update` 更新全部外掛時，遇到第一個 git 外掛更新失敗就會結束；不同 owner 但 repo 同名的外掛會使用同一個註冊名稱；`git@…` 開頭的 marketplace 規格會被當成 SSH 位址而拒絕。
+已知限制：`plugin update` 只更新 git 來源的外掛，指定其他來源或沒有安裝的外掛時不會更新，結束碼仍為 0（D-263）；更新全部外掛時，遇到第一個 git 外掛更新失敗就會結束；不同 owner 但 repo 同名的外掛會使用同一個註冊名稱；`git@…` 開頭的 marketplace 規格會被當成 SSH 位址而拒絕。
 
 （對應 SA-134 / REQ-125）
 
@@ -3576,12 +3589,13 @@ v0.11.0 起（尚未出版），`Read(路徑)`、`Edit(路徑)` 的 `deny` 與 `
 | `ln -s` | 不檢查 |
 
 - 用 `&&`、`;`、`|`、子 shell、命令替換組成的命令會逐段檢查；`cd` 之後的相對路徑以新目錄計算；`timeout`、`env`、`sudo` 等包裝後的指令也會檢查。
+- `sh`、`bash`、`zsh`、`dash`、`ksh` 以 `-c` 執行的腳本，其中的檔案也會檢查（D-194）：`deny` `Read(.env)` 時，`sh -c 'cat .env'` 也會擋下。腳本展開後過長或巢狀超過 40 層時，不檢查超過部分的檔案；上限見「受保護路徑與關鍵路徑必須核准」。
 - **只 `deny` `Read(路徑)` 時，命令仍可覆寫或刪除該檔**，例如 `cp .env.example .env`、`rm .env`；這與 Write、Edit 工具不同。要防止修改，請同時 `deny` `Edit(路徑)`：`"deny": ["Read(.env)", "Edit(.env)"]`。
 - 只寫工具名的 `Read`、`Edit` 不影響 Bash。`allow` 的 `Read(路徑)`、`Edit(路徑)` 本身不會放行 Bash 命令；命令已由 Bash 規則放行時，`Edit(路徑)` 可核准其中 `>`、`>>` 寫入的檔案（D-219）。
 
 **不在檢查範圍內的情況。** 規則只檢查命令中寫明的路徑，不是隔離機制。需要確實隔離時，請在容器或虛擬機內執行 ommd，或使用作業系統的檔案權限；`sandbox` 不是安全邊界，不能取代這些做法：
 
-- 由程式、腳本或另一個 shell 自行開啟的檔案。
+- 由程式、腳本檔或另一個 shell 自行開啟的檔案；`sh -c` 等內嵌腳本除外（見上）。
 - 含萬用字元的路徑，以及執行前無法得知內容的變數或命令替換。
 - 對上層目錄的遞迴操作：不會逐一檢查其中被 `deny` 的檔案。
 - 上表以外的指令。
@@ -3978,22 +3992,49 @@ Bash 會檢查 `mkdir`、`touch`、`rm`、`rmdir`、`cp`、`mv`、`ln`、`sed -i
 
 - 只有反斜線的目標，例如 `rm -rf "\\"`（D-193）。
 
+**`-c` 內嵌腳本**（D-194，v0.11.0 起，尚未出版）：`sh`、`bash`、`zsh`、`dash`、`ksh`（含完整路徑）以 `-c` 執行的腳本，以上述規則檢查其中的刪除與寫入。v0.10.0 以前（含）不檢查腳本內容。
+
+| 項目 | 判定 |
+|---|---|
+| 選項與包裝 | `-lc`、`-ec`、`-o pipefail -c` 等都認得；前面可以有 `env`、`sudo`、`timeout`、`nohup`、`xargs`，也可以在 `find -exec` 內；多層 `sh -c` 逐層檢查 |
+| 單引號腳本 | `$0`、`$1`… 依序是腳本後面的引數。`sh -c 'rm -rf "$1"/*' _ {}` 不算關鍵路徑；沒有給 `$1` 時算 |
+| 雙引號腳本 | 變數先由外層 shell 展開。`sh -c "rm -rf \"$1\"/*" _ x` 是關鍵路徑，因為 `$1` 是外層的參數 |
+| 變數 | 腳本只看得到以 `export` 匯出，或寫在命令前面的變數，例如 `D=sub sh -c '…'`。`D=sub; sh -c 'rm -rf "$D"/*'` 沒有匯出，是關鍵路徑。`sudo`、`env -i`、`env -u`、`exec -c` 可能清除環境：寫在它們**前面**的設定同時以原值與空值判定，`D=sub sudo sh -c 'rm -rf "$D"/*'` 是關鍵路徑；寫在後面的才算確定，例如 `sudo D=sub sh -c '…'`。`HOME` 也一樣 |
+| 目錄 | 腳本內的 `cd` 與變數不影響外層 |
+| 腳本或引數含 `rm`、`rmdir`，但無法解析、巢狀超過 40 層，或展開後過長 | 視為關鍵路徑。層數由 `-c` 腳本、相接的指令（`xargs`、`find -exec` 等）與群組（`( … )`、`$( … )` 等）合計。長度上限是同一個命令中所有腳本、引數與帶進腳本的環境變數合計 50,000 字元。不含 `rm`、`rmdir` 時，超過的部分不檢查，包括對受保護路徑的寫入 |
+| 刪除目標的變數展開後過長 | 視為關鍵路徑。單一路徑上限 4,096 字元，同一個命令合計 50,000 字元 |
+
+`sh`、`zsh`、`dash`、`ksh` 的腳本以 bash 與 dash 兩種語法解讀，任一種會碰到就算。`sh -c "$CMD"` 看不到內容，依一般規則處理。這項檢查用來避免誤刪，不是安全邊界；看不出來的寫法見下方「已知限制」。
+
+`plan`、`auto`、`bypassPermissions` 尚未套用這項檢查（見上表）。**`bypassPermissions` 模式下，`sh -c` 內的刪除仍會執行，包括 `sh -c 'rm -rf ~'`**；系統破壞指令的預設拒絕（SA-254）只看最外層的命令，也不會擋下。
+
+`Read(路徑)`、`Edit(路徑)` 的 `deny`、`ask` 規則也套用到 `-c` 腳本內的檔案，見「Bash 指令（SA-323、D-223）」。
+
+變數的設定不一定執行時（D-194，v0.11.0 起，尚未出版）：
+
+- `HOME`、`PWD` 可能重新設定過時，原本的路徑與未知的值都要判定，例如 `{ HOME=/; rm -rf "$HOME/usr"; }` 是關鍵路徑。
+- 帶重新導向的設定不採用其固定文字，因為重新導向可能失敗，例如 `export D=sub > 記錄檔; rm -rf "$D"/*` 是關鍵路徑。
+
 同一個命令連續多次 `cd` 到可能不存在的目錄時，可能的目前目錄超過 32 個就視為無法得知，之後的相對目標一律視為關鍵路徑或受保護路徑（D-193）。
 
 其他含變數或命令替換的刪除目標無法事先判斷，依一般規則處理：沒有 `allow` 規則時照樣詢問或拒絕，有 `allow` 規則就執行。**設定 `Bash`、`Bash(*)` 這類放行全部命令的規則時，`rm -rf "$DIR"` 會直接執行，不論 `$DIR` 指向哪裡；建議不要這樣設定**，或讓模型改用明確的路徑。`Bash(rm *)` 在 v0.10.0 以前（含）也一樣；v0.11.0 起（尚未出版）不放行含變數的命令（D-219）。
 
 已知限制，下列寫法不會被認出來，仍可由 `allow` 規則或 `bypassPermissions` 放行：
 
-- `sh -c '…'`、`bash -c '…'` 等內嵌腳本、`eval`、`xargs rm`、`find -delete`、`find -exec`，以及程式自行寫入或刪除的檔案（例如 `git commit`、`python3 x.py`、`tee`、`dd`）。
+- `sh -c '…'`、`bash -c '…'` 等內嵌腳本：只適用 v0.10.0 以前（含）；v0.11.0 起會檢查（尚未出版，見上）。
+- shell 與 `-c` 之間有未加引號的變數，例如 `sh $X -c 'rm -rf ~'`：`$X` 是空的時會執行腳本，但檢查時把 `$X` 當成腳本檔。
+- 內容看不到的腳本，例如 `sh -c "$CMD"`、從其他檔案或環境變數讀入再執行的內容；以及 `eval`、`trap '…'`、`sh <<EOF`、`source <(…)`、`echo … | sh`、`python3 -c`、`fish -c`。
+- bash 才有的 here-doc 內 `${ 命令; }`，以及計算變數內容時才執行的命令替換，例如 `x='a[$(…)]'; ((x))`。
+- `xargs rm`、`find -delete`、`find -exec rm`，以及程式自行寫入或刪除的檔案（例如 `git commit`、`python3 x.py`、`tee`、`dd`）。
 - `mkdir`、`touch`、`cp` 等指令與重新導向的目標含變數時，只比對看得到的文字：`echo x > "$HOME/.bashrc"` 會詢問，`echo x > "$FILE"` 不會。
 - 同一個命令先用 `ln -s` 建立指向受保護路徑的連結，再經由該連結寫入。
 - `cp -r`、`mv` 搬移整個目錄時，不檢查目錄裡面的檔案。
 
 需要確實擋下時，請另外限制 Bash 工具，或使用作業系統的檔案權限。
 
-**間接執行的刪除家目錄命令也不會被攔下（D-256，預計 v0.12.0 修正）。** 經由 `eval`、管線接 `sh`、變數、`find -exec`、`xargs` 等方式執行的 `rm`，在 `bypassPermissions` 模式或有 `allow` 規則放行時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要允許整個 `Bash`；需要這樣使用時，請在容器或虛擬機內執行。v0.8.0～v0.10.0 也是如此，`sh -c` 也一樣；v0.8.0 連直接下達的 `rm -rf ~` 都不會攔下。沒有 `allow` 規則的 Manual（`default`）模式會先詢問，`-p` 直接拒絕。
+**間接執行的刪除家目錄命令也不會被攔下（D-256，預計 v0.12.0 修正）。** 經由 `eval`、管線接 `sh`、變數、`find -exec`、`xargs` 等方式執行的 `rm`，在 `bypassPermissions` 模式或有 `allow` 規則放行時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要允許整個 `Bash`、`Bash(sh *)` 或 `Bash(bash *)`，v0.11.0 起檢查 `-c` 腳本後仍是如此；需要這樣使用時，請在容器或虛擬機內執行。v0.8.0～v0.10.0 也是如此，`sh -c` 也一樣；v0.8.0 連直接下達的 `rm -rf ~` 都不會攔下。沒有 `allow` 規則的 Manual（`default`）模式會先詢問，`-p` 直接拒絕。
 
-（對應 D-135、D-193、D-256）
+（對應 D-135、D-193、D-194、D-256）
 
 ### system prompt 注入執行環境（SA-249）
 

@@ -489,3 +489,60 @@ commit 8b117b90f226122bfb598d459bfbb4ae58ae8156
  7 files changed, 313 insertions(+), 20 deletions(-)
 
 未跑測試
+
+
+## 退回修正 1
+檢查 commit 8b117b90f 發現兩處錯誤：`permission_rules.rs` 移除規則的函式多刪了 2 行，無法編譯；`slash_commands.rs` 的「未重複新增」訊息多改了一處。其他 5 個檔正確。依序用 Bash 逐字執行，每項貼原始輸出。
+
+1. 補回 2 行。執行：
+```
+perl -pi -e 'print q{        let content = serde_json::to_string_pretty(&serde_json::Value::Object(root))}, chr(10), q{            .map_err(|e| format!("無法序列化 settings：{e}"))?;}, chr(10) if index($_, q{        destination::write_settings})==0' /home/ubuntu/Workspace/oh-my-moda-wt/D-230-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/permission_rules.rs
+```
+2. 還原多改的訊息。執行：
+```
+perl -pi -e '$f=1 if s/未重複新增[{][}]/未重複新增/; if ($f && /target.display/) { s/,$// } if ($f && /rules_target.after_write/) { $_=q{}; $f=0 }' /home/ubuntu/Workspace/oh-my-moda-wt/D-230-swe-ommd/oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs
+```
+3. 執行：
+```
+grep -n -B3 -F '        destination::write_settings' /home/ubuntu/Workspace/oh-my-moda-wt/D-230-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/permission_rules.rs
+```
+輸出必須與下面完全相同；不同就停下來回報，不要提交。
+```
+533-    if removed {
+534-        let content = serde_json::to_string_pretty(&serde_json::Value::Object(root))
+535-            .map_err(|e| format!("無法序列化 settings：{e}"))?;
+536:        destination::write_settings(path, &content)?;
+```
+4. 執行：
+```
+grep -n -A4 -F '未重複新增' /home/ubuntu/Workspace/oh-my-moda-wt/D-230-swe-ommd/oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs
+```
+輸出必須與下面完全相同；不同就停下來回報，不要提交。
+```
+396:                            "規則 '{}' 已存在於 {}，未重複新增",
+397-                            rule,
+398-                            target.display()
+399-                        ))),
+400-                        Err(e) => Ok(Some(format!("拒絕：{e}\n未寫入任何 settings 檔案。"))),
+```
+5. 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-230-swe-ommd commit -am 'D-230: 補回誤刪的 2 行並還原訊息（試跑）'`
+6. 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-230-swe-ommd status --short`（必須沒有輸出）與 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-230-swe-ommd log --oneline -2`，在畫面回報結果後結束。不要跑測試，不要改其他檔案。
+
+
+## 退回修正 2
+檢查 commit 21855b1cc 發現 `permission_rules.rs` 第 535 行的兩個雙引號前面各多了一個反斜線，無法編譯。其他 6 個檔正確。依序用 Bash 逐字執行，每項貼原始輸出。
+
+1. 刪除第 535 行的反斜線。執行：
+```
+perl -pi -e 'if ($.==535) { $b=chr(92); $_=join(q{}, split(quotemeta($b), $_)) }' /home/ubuntu/Workspace/oh-my-moda-wt/D-230-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/permission_rules.rs
+```
+2. 執行：
+```
+sed -n '535p' /home/ubuntu/Workspace/oh-my-moda-wt/D-230-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/permission_rules.rs
+```
+輸出必須與下面完全相同（沒有反斜線）；不同就停下來回報，不要提交。
+```
+            .map_err(|e| format!("無法序列化 settings：{e}"))?;
+```
+3. 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-230-swe-ommd commit -am 'D-230: 移除多餘的反斜線（試跑）'`
+4. 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-230-swe-ommd status --short`（必須沒有輸出）與 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-230-swe-ommd log --oneline -3`，在畫面回報結果後結束。不要跑測試，不要改其他檔案。

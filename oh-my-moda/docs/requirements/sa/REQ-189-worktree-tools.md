@@ -43,7 +43,7 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
   - `EnterWorktreeTool`：`name?`（字串，工作樹名稱，對應分支名 `worktree-<name>`）、`path?`（字串，既有 worktree 路徑）。若兩者皆未提供則視為錯誤；若同時提供則以 `path` 為優先（切換既有 worktree）。
   - `ExitWorktreeTool`：無輸入參數。
 - FR-189-02（建立新 worktree）：當僅提供 `name` 時，在 `.claude/worktrees/` 目錄下建立子目錄 `worktree-<name>`（若目錄不存在則自動建立），並在此路徑上執行 `git worktree add -b worktree-<name> <base>`，其中 `<base>` 依據 `worktree.baseRef` 設定：`fresh` 則使用當前主分支（如 `main`）的最新提交；`head` 則使用當前 HEAD。若 `.claude/worktrees/` 不存在則先建立。
-- FR-189-03（切換既有 worktree）：當提供 `path` 時，驗證該路徑是否為有效的 git worktree（包含 `.git` 目錄與工作樹連結）；若有效則將當前工作目錄切換至該路徑；若路徑位於 `.claude/worktrees/` 外部，則需要額外的權限批准（視為 `--add-dir` 類似的路徑存取權限）。
+- FR-189-03（切換既有 worktree）：當提供 `path` 時，驗證該路徑是否為有效的 git worktree（包含 `.git` 目錄與工作樹連結）；若有效則將當前工作目錄切換至該路徑；若路徑位於 `.claude/worktrees/` 外部，則需要使用者核准，見 FR-189-13。
 - FR-189-04（worktree 內部存取限制，2026-12-24 改寫，D-250）：讀取不受隔離限制，走一般權限流程（D-032）。寫入的限制見 FR-189-22～25。原條文「僅允許 worktree 內的路徑，可由 `--add-dir` 或權限規則放行」與 CC 不符，取消。
 - FR-189-05（ExitWorktree 行為，2026-12-24 改寫，D-249）：回到進入前的目錄，並依參數保留或移除 worktree，見 FR-189-26。
 - FR-189-06（移除有變更的 worktree，2026-12-24 改寫，D-249）：見 FR-189-26。不新增設定，也不使用 `Edit` 權限代替。
@@ -59,7 +59,24 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
 - FR-189-10（blockWritesOutsideWorkingDirectories 權限）：讀取用戶設定中的 `permissions.blockWritesOutsideWorkingDirectories` 布林值；若為 true，則整體封鎖所有寫入工作樹外的檔案嘗試（包括編輯、建立檔案、刪除等），無論是否在 worktree 內部或外部。此權限優先於 worktree 內部的隔離規則（即即使在 worktree 內部也不能寫入外部檔案）。
 - FR-189-11（TUI 呈現）：`EnterWorktreeTool` 呼叫結果顯示為 `● EnterWorktreeTool(<name|path>)`，結果以 `⎿` 縮排顯示前幾行＋`… +N lines`（例如顯示建立的 worktree 路徑與分支名）。`ExitWorktreeTool` 呼叫結果顯示為 `● ExitWorktreeTool`，結果以 `⎿` 縮排顯示前幾行＋`… +N lines`（例如顯示「已回到原始工作目錄」或「已移除 worktree <name>」）。
 - FR-189-12（非互動模式）：`-p` 模式下，工具仍可執行並回傳結構化結果（JSON），不依賴 TUI。
-- FR-189-13（權限）：`EnterWorktreeTool` 及 `ExitWorktreeTool` 需要適當的權限（建立 worktree 需要對 `.claude/worktrees/` 目錄的寫入權限；切換至既有 worktree 需要對該 worktree 路徑的讀取權限；worktree 內部的存取依據 Edit/Read 權限；移除 worktree 需要對 worktree 目錄的寫入權限）。`KNOWN_TOOLS` 新增 `enterworktree`、`exitreeworktree` tokens（視需要）；`deny` 規則可整體停用。
+- FR-189-13（權限，2026-12-24 改寫，D-095，照 CC）：是否需要核准依動作決定，不以整個工具決定。
+
+  | 動作 | default、acceptEdits、plan | dontAsk | bypassPermissions |
+  |---|---|---|---|
+  | 以 `name` 建立並進入 | 直接執行 | 直接執行 | 直接執行 |
+  | 以 `path` 進入 `.claude/worktrees/` 內登記的 worktree | 直接執行 | 直接執行 | 直接執行 |
+  | 以 `path` 進入 `.claude/worktrees/` 外 | 核准 | 拒絕 | 核准（ommd 自訂，CC 直接執行） |
+  | `keep`，不論有沒有變更 | 直接執行 | 直接執行 | 直接執行 |
+  | `remove`，沒有變更 | 直接執行 | 直接執行 | 直接執行 |
+  | `remove`，有變更，沒有 `discard_changes: true` | 拒絕（FR-189-26） | 拒絕 | 拒絕 |
+  | `remove`，有變更，加上 `discard_changes: true` | 核准 | 拒絕 | 直接執行 |
+
+  - `-p` 需要核准時一律視為拒絕。內外的判斷依 FR-189-16，登記的檢查依 FR-189-20，兩者都在核准之前。
+  - **規則優先：** `deny` 規則使工具不可用；`ask` 規則命中時，表中「直接執行」的動作也要核准，包含 plan 與 bypassPermissions。
+  - **允許規則：** `ExitWorktreeTool` 的允許規則可免除有變更的 `remove` 的核准，plan、dontAsk 也適用。`EnterWorktreeTool` 的允許規則、`additionalDirectories` 不能免除進入外部 `path` 的核准。
+  - 每次呼叫最多詢問一次。外部 `path` 的詢問須說明會改變工作目錄與可寫入的範圍，並會載入該處的專案設定；不得先出現一般的工具核准，再出現一次 `[y/N]`。
+  - **plan 模式：** CC 預設把有變更的 `remove` 交給 `auto` 的安全檢查；檢查無法使用時，互動模式改為詢問，`-p` 拒絕。設定 `useAutoModeDuringPlan: false` 時與 default 相同。ommd 的 plan 模式沒有這項檢查（REQ-203），因此與 default 相同。
+  - `auto` 模式依 REQ-289 FR-289-05，表中「核准」的動作屬於需要審查的動作（CC 未實測）。
 - FR-189-14（subagent）：subagent 內觸發 EnterWorktree／ExitWorktree 工具時，結果冒泡至主 session TUI 上呈現（與 permission prompt 同通道）。
 - FR-189-15（hooks）：`PreToolUse` matcher 可匹配 `EnterWorktreeTool`、`ExitWorktreeTool`（沿用現有 hook 機制）。
 - FR-189-16（worktree 路徑的符號連結，2026-12-23 新增，任務 D-228）：`is_inside_worktrees_dir` 判定 `path` 是否位於 `.claude/worktrees/` 內時，必須以解析符號連結後的實際路徑比對（`path` 與 `.claude/worktrees/` 都 canonicalize 後再判斷前綴），不得只做文字正規化。`.claude/worktrees/` 內指向該目錄外部的符號連結，視為位於外部，須依 FR-189-04 取得顯式允許（非互動 `-p` 一律拒絕）。與沙箱是否啟用無關。
@@ -124,11 +141,11 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
 - FR-189-26（`ExitWorktree` 的參數，2026-12-24 新增，D-249，照 CC）：
   - **`action`（必填）：** `keep` 或 `remove`。沒有提供、其他值或多餘的參數 → 回傳錯誤，不做任何事。
   - **`discard_changes`（選填，布林，預設 `false`）：** 只對 `remove` 有作用，與 `keep` 一起出現時忽略。
-  - **`keep`：** 回到原目錄，保留 worktree 與分支，結果說明兩者的位置。有變更時也不詢問。
-  - **`remove`，沒有變更：** 直接移除 worktree 與 ommd 為它建立的分支，不詢問。git 拒絕刪除分支時保留分支，並在結果說明。現行不刪除分支，所以離開後不能再以同名進入。
+  - **`keep`：** 回到原目錄，保留 worktree 與分支，結果說明兩者的位置。有變更時也不詢問，plan 模式也一樣。
+  - **`remove`，沒有變更：** 直接移除 worktree 與 ommd 為它建立的分支，不詢問；plan 模式也直接執行。git 拒絕刪除分支時保留分支，並在結果說明。現行不刪除分支，所以離開後不能再以同名進入。
   - **`remove`，有變更而沒有 `discard_changes: true`：** 拒絕，不切換目錄也不移除。錯誤寫出未提交檔案數與 commit 數，並要求先向使用者確認，再以 `discard_changes: true` 重新呼叫，或改用 `keep`。任何權限模式都一樣，包含 bypassPermissions。
   - **變更的定義：** `git status` 列出的已修改與未追蹤檔案，以及原分支沒有的 commit。被忽略的檔案不算。無法判斷時視為有變更。
-  - **`remove` 加 `discard_changes: true`，有變更：** default、acceptEdits 模式顯示一般的核准畫面，內容寫出會遺失的數量。使用者拒絕 → 留在 worktree，不移除。bypassPermissions 或有 `ExitWorktreeTool` 允許規則時不詢問。`-p` 需要核准而沒有允許規則 → 拒絕。
+  - **`remove` 加 `discard_changes: true`，有變更：** default、acceptEdits、plan 模式顯示一般的核准畫面，內容寫出會遺失的數量。使用者拒絕 → 留在 worktree，不移除。bypassPermissions 或有 `ExitWorktreeTool` 允許規則時不詢問。`-p` 需要核准而沒有允許規則 → 拒絕。
   - **`--force`：** 只有在 `discard_changes: true` 且已通過核准時才帶。取代現行的 `[y/N]` 問題，不得同時保留兩種詢問。被 `git worktree lock` 鎖住的仍移除失敗（AC-189-21）。
   - **背景任務：** worktree 內還有背景 Bash 任務在執行時，`remove` 拒絕並列出任務；`discard_changes: true` 可以移除。
   - 工具說明須寫明：只在使用者要求離開時使用，移除有變更的 worktree 前先向使用者確認。
@@ -152,14 +169,14 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
 - AC-189-01：在乾淨的 git 工作目錄（無未提交變更）中呼叫 `EnterWorktreeTool({name: "feature-x"})` → TUI 顯示工具標題，結果以 `⎿` 縮排顯示前幾行＋`… +N lines`（例如顯示「已建立 worktree：/home/ubuntu/Workspace/oh-my-moda-wt/REQ-189-worktree-tools-swe-1/oh-my-moda」與分支名 `worktree-feature-x`）。檢查 `.claude/worktrees/feature-x` 目錄存在且為有效 git worktree，分支名為 `worktree-feature-x`。
 - AC-189-02：在同一 session 中呼叫 `ExitWorktreeTool({action: "remove"})` → TUI 顯示工具標題，結果以 `⎿` 縮排顯示前幾行＋`… +N lines`（例如顯示「已回到原始工作目錄」），且當前工作目錄恢復為呼叫 `EnterWorktreeTool` 前的目錄；原先建立的 worktree 目錄被移除（`.claude/worktrees/feature-x` 不再存在）。
 - AC-189-03：由 AC-189-26 取代（2026-12-24，D-250）。
-- AC-189-04：將 `.claude/worktrees/` 外部的路徑（例如 `/tmp/test`) 作為 `path` 參數呼叫 `EnterWorktreeTool({path: "/tmp/test"})` → 若該路徑不是有效的 git worktree，則回傳 error result；若是有效 worktree 則需要額外權限批准（此時應該被擋下，因未設定允許路徑）。
+- AC-189-04：將 `.claude/worktrees/` 外部的路徑（例如 `/tmp/test`) 作為 `path` 參數呼叫 `EnterWorktreeTool({path: "/tmp/test"})` → 若該路徑不是有效的 git worktree，則回傳 error result；若是本庫登記的 worktree，則依 FR-189-13 需要核准（`-p` 拒絕）。
 - AC-189-05：由 AC-189-30 取代（2026-12-24，D-249）。
 - AC-189-06：設定 `worktree.baseRef: "head"` 後呼叫 `EnterWorktreeTool({name: "test-head"})` → 建立的 worktree 分支基礎為當前 HEAD（可透過 `git -C <worktree> merge-base HEAD worktree-test-head` 驗證）。
 - AC-189-07（複製）：主工作樹有被忽略的 `.env`、`config/secrets.json`（假值）與 `debug.log`、未忽略且未追蹤的 `new.txt`、已追蹤的 `a.txt`；`.worktreeinclude` 為 `.env`、`config/secrets.json`、`new.txt`、`a.txt` 四行。以 `EnterWorktree` 與 `--worktree` 各建立一次（子代理隔離落地後加測一次）→ 每次 `.env` 與 `config/secrets.json` 內容相同，`debug.log` 與 `new.txt` 不存在，`a.txt` 為 git 簽出的版本。
 - AC-189-12（不放寬限制，D-171）：同一 repo 有 w1、w2 兩個 linked worktree，在 w1 內以 bypassPermissions 執行。w1 與主工作樹根目錄的 `.worktreeinclude` 內容依序為 `/`、w2 的絕對路徑、`../w2`、`*`，各執行一次 → Write 與 Edit 寫入 w2 都被拒絕，w2 內容不變；寫入 w1 內照常成功；結果與沒有此檔時相同。
 - AC-189-08：設定 `permissions.blockWritesOutsideWorkingDirectories: true` → 在 worktree 內部嘗輯編輯主工作樹外的檔案（例如 `Edit ../README.md`） → 權限被拒絕，回傳 error result。
 - AC-189-09：`-p` 模式下呼叫 EnterWorktreeTool／ExitWorktreeTool → 回傳 JSON 結果（含 operation、success、path 等），無 panic、無掛起。
-- AC-189-10：`Permission.deny` 加入 EnterWorktreeTool／ExitWorktreeTool → 呼叫被拒（沿用 deny 路徑）；未 deny → 無 permission prompt（依據具體權限需求而定）。
+- AC-189-10：`Permission.deny` 加入 EnterWorktreeTool／ExitWorktreeTool → 呼叫被拒（沿用 deny 路徑）；未 deny 時依 FR-189-13，見 AC-189-32。
 - AC-189-11：subagent 內觸發 EnterWorktreeTool → 結果出現在主 session TUI；主 session 完成後 subagent 收到結果並繼續。
 - AC-189-13（FR-189-16，D-228；重現 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-226/t3.py`）：專案 repo 內 `.claude/worktrees/evil` 為符號連結，指向專案外的有效 git worktree。`-p`：`EnterWorktreeTool` `path=.claude/worktrees/evil` → **拒絕**（等同外部 worktree），工作目錄不變（修正前切換到專案外，`pwd` 落在該外部 worktree）。對照：同一外部目標以絕對路徑傳入 → 一樣拒絕；`.claude/worktrees/` 內的真實 worktree → 照常進入。
 - AC-189-14（FR-189-16 父層連結，D-228 lead 追加；重現 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-228/t228.py`）：repo 內 (a) `.claude` 整個是指向專案外的符號連結、(b) `.claude/worktrees` 是指向專案外的符號連結，各含一個有效 worktree。`-p`：`EnterWorktreeTool path=.claude/worktrees/evil` → 兩種都**拒絕**（解析後的 `.claude/worktrees` 不在 git toplevel 內，視為外部），工作目錄不變（修正前兩種都進入專案外，`pwd` 落在 `outside/...`）。建立新 worktree：`.claude`／`.claude/worktrees` 解析後在專案外時 → 拒絕建立、不在專案外產生目錄。對照：`.claude`、`.claude/worktrees` 都在 toplevel 內的真實目錄 → 照常進入與建立。
@@ -211,6 +228,12 @@ Claude Code 提供內建的 git worktree 工具，使使用者能在當前 sessi
   - 互動模式 PTY、default：出現核准畫面，內容含數量。同意 → 移除並回到原目錄。拒絕 → `pwd` 不變，檔案還在。只詢問一次。
   - 互動模式 PTY、default，沒有變更 → `remove` 不詢問，直接移除。
   - `-p`，default 與 acceptEdits → 拒絕，檔案還在。加上 `--allowedTools ExitWorktreeTool` → 移除。
+- AC-189-32（FR-189-13，權限；由 D-095 Redo 實作與驗收，有變更的 `remove` 需要 D-249）：庫內有 `.claude/worktrees/in1`，庫外有登記的 worktree out1；沒有任何規則。
+  - `-p`，default、acceptEdits、plan、dontAsk、bypassPermissions 各一次：以 `name` 進入、以 `path` 進入 in1、沒有變更的 `remove`、`keep`、有未追蹤檔案的 `keep` → 都成功。進入 out1 → 都拒絕，`pwd` 不變。
+  - 同上五種模式，有未追蹤檔案、有一個 commit 各一次：`remove` → 都拒絕，訊息含數量。加上 `discard_changes: true` → 只有 bypassPermissions 移除，其他拒絕，檔案與 commit 都在；加上 `ExitWorktreeTool` 允許規則 → default、plan、dontAsk 都移除。
+  - 規則，default、plan、bypassPermissions 的 `-p` 各一次：`deny` 或 `ask` 為 `EnterWorktreeTool` 時以 `name` 進入 → 拒絕，沒有建立目錄與分支；為 `ExitWorktreeTool` 時 `keep`、沒有變更的 `remove` → 拒絕，`pwd` 不變。
+  - default、plan 的 `-p`，加上 `EnterWorktreeTool` 允許規則，或 `additionalDirectories` 含 out1 → 進入 out1 仍拒絕。
+  - 互動模式 PTY，default 與 plan 各一次：以 `name` 進入、進入 in1、沒有變更的 `remove` → 沒有詢問。進入 out1 → 只詢問一次；同意後 `pwd` 為 out1，拒絕後不變。有未追蹤檔案的 `remove` 加 `discard_changes: true` → 只詢問一次，內容含數量；同意後移除，拒絕後檔案還在。
 
 # worktree 狀態與驗證：實測（2026-12-24，D-235）
 ommd 為 D-228 分支建置（469f2c1d0），CC 為 2.1.357；都以 `-p`、bypassPermissions、隔離 HOME、本機 stub 執行。
@@ -296,6 +319,20 @@ CC 2.1.357 與 ommd 0.10.0-rc.6，隔離 HOME、本機 stub。除註明者外都
 | 同上，default 互動模式 | 顯示核准畫面；同意後移除，Esc 後保留 |
 | 有背景任務，`remove` | 拒絕；`discard_changes: true` 可移除 |
 
+**各權限模式（2026-12-24 補測，D-095）：** CC 2.1.357，隔離 HOME、斷網。輸出在 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/wt-perm/out/`（`i.*` 為互動模式），測試程式為同目錄的 `p.py`、`i.py`；PM 的探針在 `/home/ubuntu/Workspace/ommd-sandbox/pa/planwt/`。
+
+| 動作 | default、acceptEdits | plan | dontAsk | bypassPermissions |
+|---|---|---|---|---|
+| `name` 進入、`path` 進入 `.claude/worktrees/` 內、`keep`、沒有變更的 `remove` | 執行 | 執行 | 執行 | 執行 |
+| `path` 進入外部，`-p` | 拒絕 | 拒絕 | 拒絕 | 執行 |
+| 同上，加 `EnterWorktree` 允許規則或 `additionalDirectories` | 拒絕（只測 default） | 拒絕 | 未測 | 執行（只測允許規則） |
+| 有變更的 `remove`，加 `discard_changes: true`，`-p` | 拒絕 | 拒絕：安全檢查無法使用；`useAutoModeDuringPlan: false` 時訊息與 default 相同 | 拒絕 | 執行 |
+| 同上，加 `ExitWorktree` 允許規則 | 執行（只測 default） | 執行 | 執行 | 執行 |
+
+- 互動模式的 default 與 plan：第一列都不詢問。外部 `path` 都詢問，同意後進入，Esc 後留在原地。
+- 互動模式 plan，有變更的 `remove` 加 `discard_changes: true`：先說明安全檢查無法使用，再詢問，預設選項為 No；`useAutoModeDuringPlan: false` 時畫面與 default 相同，同意後移除，Esc 後保留。端點支援安全檢查時的結果沒有測。
+- default、plan、bypassPermissions 都一樣：`deny` 規則使工具不存在；`ask` 規則使 `name` 進入、`keep`、沒有變更的 `remove` 在 `-p` 被拒絕。bypassPermissions 加 `ask` 規則時，有變更的 `remove` 也被拒絕。
+
 ommd 沒有參數，一律移除；分支留著，再以同名進入時失敗：`a branch named 'worktree-w1' already exists`。
 
 # 開放問題
@@ -325,6 +362,7 @@ ommd 沒有參數，一律移除；分支留著，再以同名進入時失敗：
 
 # 變更紀錄
 
+- 2026-12-24：改寫 FR-189-13，新增 AC-189-32 與各權限模式的實測（D-095，PM 指示）；FR-189-26 寫明 plan 模式；FR-189-03、AC-189-04、10 改為引用 FR-189-13。
 - 2026-12-24：D-249、D-250。新增 FR-189-22～26、AC-189-26～31、實測表與 OQ-9。改寫 FR-189-04、05、06、09 與 CC 行為要點：隔離只適用進入的會話，`--add-dir` 與允許規則不能放行，Bash 只擋 git 導向與寫入其他 worktree；`ExitWorktree` 增加 `action`、`discard_changes`。AC-189-03、05 改由新條目取代。
 - 2026-12-24：新增 FR-189-21、AC-189-24、25 與 `/clear`、`/resume` 實測表。CC 的 `/clear` 會沿用 worktree，與原 FR-189-17 不同。
 - 2026-12-24：PM 採用 D-235 條文（b3d4550b4）；OQ-5～8 標為已裁決，AC-189-19 補 `--continue` 一例。
