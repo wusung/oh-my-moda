@@ -18,3 +18,5 @@
 **Done when:** PR 已開並標示敏感路徑；在 Reply 寫出 job 名稱、觸發方式與 PR 號；`ci.yml` 語法檢查通過。
 
 ## Reply
+
+**Received（coordinator 2026-12-25 04:13:02）：** 接手。派背景 agent 在 pr/repeat-d197 新增 ci.yml 的 repeat-d197 job（僅 workflow_dispatch，7 檔各 20 輪、並行 7 行程；build 快取與 build-test 相同）。敏感路徑，PR 標示只審不合，由使用者在 GitHub 合併。
