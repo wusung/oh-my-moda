@@ -52,7 +52,10 @@ class CloseMarker(unittest.TestCase):
         self.assertEqual(run("close", "**裁決完成：** abc\n"), 0)
         self.assertEqual(run("bogus", ""), 2)
         lib = (PY.parent / "lib-roles.sh").read_text(encoding="utf-8")
-        self.assertIn('reply_section "$f" | python3 -I "$ROOT/scripts/py/close_marker.py" base && return 0', lib)
+        # 2026-12-24 PUMP-perf 第二階段：先查 blocker_facts.py scan 的結果（BFM），沒有才走同一條管線；
+        #   blocker_facts.py 的 M 欄以同一 BASE_RE 判定（tests/test_blocker_facts.py 比對此管線）
+        self.assertIn('$(reply_section "$f" | python3 -I "$ROOT/scripts/py/close_marker.py" base && echo 1)}" = 1 ] && return 0', lib)
+        self.assertIn("CM.BASE_RE.search", (PY / "blocker_facts.py").read_text(encoding="utf-8"))
 
     def test_blk_closed_shell(self):
         """實跑 bash：reply_section | close_marker.py base（同 blk_closed 該行）。"""
