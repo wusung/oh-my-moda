@@ -542,20 +542,12 @@ fn decide_bypass_permissions_allows_but_deny_still_wins() {
 fn decide_dont_ask_mode() {
     use PermissionMode::DontAsk;
     let p = PermissionPrompts::User;
-    // 未命中 allow → 拒絕
-    assert!(matches!(
-        decide(
-            DontAsk,
-            p,
-            true,
-            ToolClass::ReadOnly,
-            &unmatched(),
-            false,
-            None,
-            "Read(x)"
-        ),
-        Decision::Deny { .. }
-    ));
+    // 未命中 allow → 免權限的放行，其他拒絕（D-095）
+    let unlisted = |class| decide(DontAsk, p, true, class, &unmatched(), false, None, "x");
+    assert_eq!(unlisted(ToolClass::ReadOnly), Decision::Allow);
+    for class in [ToolClass::Other, ToolClass::FileEdit, ToolClass::ReadOnlyOutsideWorkingDirs("/x".into())] {
+        assert!(matches!(unlisted(class), Decision::Deny { .. }));
+    }
     // allow 命中 → 放行
     assert_eq!(
         decide(

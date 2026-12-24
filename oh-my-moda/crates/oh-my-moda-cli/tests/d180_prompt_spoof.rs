@@ -429,7 +429,7 @@ fn path_prompts_are_safe() {
     git(&proj, &["worktree", "add", "-q", "-b", "side", outside.to_str().unwrap()]);
     let replies = vec![tool("EnterWorktreeTool", json!({"path": outside}))];
     let (tui, _stub) = sb.turn(&["--permission-prompts", "auto"], replies);
-    let shown = tui.between("工作樹 '", "[y/N]: ");
+    let shown = tui.between(START, ASK);
     assert_clean(&shown);
 
     let (_stub, port) = Stub::start(vec![]);

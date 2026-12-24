@@ -112,7 +112,7 @@ impl Chat {
         let screen = send(self, &line, &end);
         let results = self.turn.lock().unwrap().results.clone();
         assert_eq!(results.len(), expected, "{results:#?}\n{screen}");
-        (Out { code: None, results, stderr: String::new() }, screen)
+        (Out { code: None, results, offered: Vec::new(), stderr: String::new() }, screen)
     }
 
     /// 送出一行，等 `needle` 與其後的提示列；只看送出之後的輸出，並回傳這段輸出。

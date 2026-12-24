@@ -3,6 +3,7 @@
 use super::{file_gate, AgenticLoop};
 use crate::tool::exit_plan_mode::ExitPlanMode;
 use crate::tool::memory::MemoryTool;
+use crate::tool::Loss;
 use oh_my_moda_config::permission::protected::{self, Session};
 use oh_my_moda_config::permission::{classify_tool_in, readonly, ToolClass};
 use oh_my_moda_config::settings::PermissionMode;
@@ -12,15 +13,18 @@ use std::path::Path;
 impl AgenticLoop {
     /// 分類一次工具呼叫。
     /// D-095：requires_permission=false → ReadOnly（Manual 不逐次詢問）；未登記工具預設 true（fail-safe）。
-    pub(super) fn classify(&self, tool_name: &str, args: &Value, cwd: &Path, home: Option<&Path>) -> ToolClass {
+    /// `loss` 是這次呼叫的 [`crate::tool::Tool::loss`]：免權限的工具有損失時仍需要權限（D-249）。
+    pub(super) fn classify(&self, tool_name: &str, args: &Value, cwd: &Path, home: Option<&Path>, loss: Option<&Loss>) -> ToolClass {
+        if let Some(loss) = loss.filter(|loss| loss.always_ask) {
+            return ToolClass::AlwaysAsk(loss.text.clone());
+        }
         if let Some(command) = file_gate::bash_command(tool_name, args) {
             match readonly::check(&command, &self.settings.permissions, cwd, false, file_gate::roots) {
                 Ok(()) => return ToolClass::ReadOnlyCommand,
                 Err(reason) => tracing::debug!("bash command is not read-only: {reason}"),
             }
         }
-        // D-249：免權限的工具，這次呼叫會造成損失時仍需要權限。
-        let requires_permission = self.tools.get(tool_name).is_none_or(|t| t.requires_permission() || t.loss(args).is_some());
+        let requires_permission = loss.is_some() || self.tools.get(tool_name).is_none_or(|t| t.requires_permission());
         classify_tool_in(tool_name, args, cwd, home, requires_permission, &self.protected_session(cwd, home))
     }
 
