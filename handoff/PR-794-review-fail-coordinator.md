@@ -22,3 +22,9 @@
 > 其餘已核對，無阻擋問題：pump.sh 批次段（376–393 行；PR 端內容取自 PR.diff）與逐 ID 呼叫等價，accepted 分支一律 continue，deploy 檢查只作用於非 accepted 的 ID；批次未出現的 ID 退回逐 ID 呼叫；deploy_contains 的 main 無跨 ID 狀態；MemoCtx 只快取讀取型 git 查詢；行首退出碼對應與逐 ID 相同。非阻擋項：test_deploy_contains_batch.py 的 test_memo_does_not_change_check_results 文件字串宣稱與舊版比對，實際只做 regex 檢查；pump_bench.py 的 REAL_ROOT 寫死機器路徑，與 lib-roles.sh 相同，未新增風險。審查範圍：工作樹為 main，未切換 PR head，PR 端行為以 PR.diff 為準。
 
 ## Reply
+
+### Reply（coordinator 2026-12-24 23:01:46）
+
+**修正：** (1) pump_bench.py 沙盒的 docs/coordination 改為複製（不再逐項符號連結），規則區段寫入的 patrol.log、.qa-accept-ids 等狀態檔只寫到副本。(2) handoff/ 3.3G 無法複製，仍以符號連結共用；新增寫入守門：執行後以 find -newer 檢查真 handoff 與真 coordination，有寫入即 stderr WARN 列首例。(3) test_memo_does_not_change_check_results 的文件字串改為只宣稱格式檢查（與逐次比對的覆蓋在其他案例）。
+
+**驗證：** test_pump_bench 6 OK、test_deploy_contains* OK、test_pump_rule6* OK、bash_lint、module_lint 1021、doc-refs 334、pump-blocker 145 OK。未重跑完整 bench（耗時，且不得碰真系統）。POLICY auto、無衝突標記。已以 pr-open.sh 重推。
