@@ -334,4 +334,28 @@ perl -pi -e 's#(實際位置必須在專案內（user 規則為 `~/.claude/rules
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-182-7-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+e2447d2536ee1dd54c3e7fa29c96936cc89fb700
+SA-182: 以 trustedExternalRules 核准外部規則（試跑）
+
+第 4 項原始輸出：
+git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-182-7-swe-ommd status --short
+（無輸出，工作乾淨）
+git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-182-7-swe-ommd show --stat HEAD
+commit e2447d2536ee1dd54c3e7fa29c96936cc89fb700
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 16:59:35 2026 +0800
+
+    SA-182: 以 trustedExternalRules 核准外部規則（試跑）
+
+ docs/usage.md                                      |  2 +-
+ .../crates/oh-my-moda-agent/src/claude_md.rs       |  1 +
+ .../oh-my-moda-agent/src/claude_md/network.rs      | 25 ++++++++++++++++
+ .../src/claude_md/network/tests.rs                 | 22 +++++++++++++
+ .../crates/oh-my-moda-agent/src/claude_md/rules.rs | 30 ++++++++++++-------
+ .../crates/oh-my-moda-cli/tests/sa182_rules.rs     | 21 +++++++++++++
+ oh-my-moda/crates/oh-my-moda-config/src/lib.rs     |  1 +
+ .../src/trusted_external_rules.rs                  | 34 ++++++++++++++++++++++
+ .../src/trusted_external_rules/tests.rs            | 33 +++++++++++++++++++++
+ 9 files changed, 158 insertions(+), 11 deletions(-)
+
+測試：未跑測試
