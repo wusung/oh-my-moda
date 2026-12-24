@@ -118,7 +118,7 @@ Preview (first 2KB):
 - AC-294-07：stub MCP 工具回傳 60,000 字元 → 存檔。宣告 `maxResultSizeChars: 200000` 後 → 完整送出。回傳 `isError: true` 與 60,000 字元 → 頭尾各 5,000 字元。
 - AC-294-08：`read` 200 KB、超過 25,000 tokens 的文字檔 → 第一頁與 `PARTIAL view`；以提示的 `offset` 續讀可取得下一頁。`read` 300 KB 檔案 → 報錯。
 - AC-294-09：Manual 模式下，模型以 `read` 讀取 AC-294-01 的檔案（指定範圍）→ 不詢問，成功。讀取另一個工作階段的 `tool-results` → 依一般規則處理。
-- AC-294-10：`tool-results` 目錄不可寫 → 工具結果為頭尾摘錄，註明未能保存，ommd 繼續執行。
+- AC-294-10：`tool-results` 目錄不可寫，且 Bash 命令以有效結束碼（例如 0）結束 → 工具結果為頭尾摘錄，註明未能保存，ommd 繼續執行。失敗結果（非有效結束碼）不在本條範圍，依 FR-294-02 不存檔，也不要求註明未能保存。
 - AC-294-11：輸出為 200,000 個中文字 → 預覽與頭尾摘錄都是合法 UTF-8，沒有替代字元。
 - AC-294-12：session 超過 `cleanupPeriodDays` → 對應的 `tool-results` 目錄一併刪除，其他 session 的保留。
 - AC-294-13：Manual 模式下，模型以 `read` 讀取下列路徑 → 都不得免核准，依一般規則處理：`<自己的 tool-results>/../../<其他 session-id>/tool-results/<檔案>`；自己的 `tool-results` 內指向工作目錄外檔案的符號連結。以 `grep` 重做，結果相同。
@@ -143,3 +143,4 @@ Preview (first 2KB):
 - 2026-12-22：PM 採用。FR-294-07 補實際路徑解析與 AC-294-13；FR-294-09 刪除 PostToolUse（目前沒有此 hook，日後加入時再定）；NFR-294-03 註明不適用於 Read。
 - 2026-12-23：依 PM 要求寫明 FR-294-02、AC-294-03 的「結尾」是讀回範圍的結尾，取材行為不變；AC-294-03 改用可辨識位置的輸出，並加一例 `BASH_MAX_OUTPUT_LENGTH=150000`。移除字數的計算方式依 CC 2.1.357 實測補入（SA）。
 - 2026-12-23：依 PM 裁決，FR-294-02 的截斷門檻由 10,000 改為 11,000 字元，AC-294-03 補邊界驗收（SA）。
+- 2026-12-25：依 PM 判定（SA-314，`handoff/SA-314-unsaved-excerpt-triage.md`），AC-294-10 限定為有效結束碼；失敗結果不在本條範圍，FR-294-02 不變（SA）。
