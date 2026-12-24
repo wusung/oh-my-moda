@@ -388,8 +388,14 @@ fn status_shows_all_four_keys_in_both_spellings() {
 fn snapshot(dir: &Path, out: &mut BTreeMap<PathBuf, Vec<u8>>) {
     for entry in std::fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
+        // D-187：ommd 登記目錄（狀態，非設定）排除；其祖先目錄只是它的父層，不列入比對，但仍遞迴
+        if path.ends_with(".local/state/oh-my-moda/active") {
+            continue;
+        }
         if path.is_dir() {
-            out.insert(path.clone(), Vec::new());
+            if !path.ends_with(".local/state/oh-my-moda") && !path.ends_with(".local/state") && !path.ends_with(".local") {
+                out.insert(path.clone(), Vec::new());
+            }
             snapshot(&path, out);
         } else {
             out.insert(path.clone(), std::fs::read(&path).unwrap());

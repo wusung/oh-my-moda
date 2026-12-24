@@ -25,3 +25,9 @@ pub fn protect() {
 /// macOS 與 Windows 沒有 `/proc`。
 #[cfg(not(target_os = "linux"))]
 pub fn protect() {}
+
+/// `main` 的第一個呼叫：先隱藏，再登記工作目錄供清理腳本判斷使用中（D-187）。回傳值須持有到行程結束。
+pub fn start() -> Option<crate::active_registry::Entry> {
+    protect();
+    crate::active_registry::enroll()
+}

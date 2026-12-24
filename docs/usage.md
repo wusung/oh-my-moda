@@ -4461,7 +4461,7 @@ stdio MCP 伺服器需要金鑰時，在該伺服器的 `env` 引用環境變數
 副作用（Linux）：
 
 - 除錯工具無法用於 ommd：`gdb -p`、`strace -p` 會被拒絕，當掉時也不會產生 core dump。以 root 執行的除錯工具不受影響。
-- 其他程式讀不到 ommd 行程的 `/proc/<PID>/cwd`、`exe`、`fd`。`lsof`、`fuser` 等工具不會列出 ommd 開啟的檔案；依行程工作目錄判斷「目錄是否使用中」的清理腳本會漏掉 ommd。
+- 其他程式讀不到 ommd 行程的 `/proc/<PID>/cwd`、`exe`、`fd`。`lsof`、`fuser` 等工具不會列出 ommd 開啟的檔案。ommd 啟動時會把工作目錄登記在 `~/.local/state/oh-my-moda/active/<PID>`（一行，兩欄以 Tab 分隔：啟動時間、工作目錄；正常結束與 SIGTERM 時刪除），專案的清理腳本（`scripts/py/tmp_gc.py`、`scripts/wt-cleanup.sh`）改讀這份登記判斷目錄是否使用中；登記讀不到或格式錯誤時，腳本不刪除並印出原因。
 - `ps`、`kill`、Ctrl+C、Ctrl+Z 與 `fg` 不受影響；ommd 執行的命令也不受影響，仍可除錯。
 - 設定失敗時（例如容器禁止 `prctl`）會印一行 `Warning: could not hide this process's environment …` 後照常執行，此時沒有這項保護。
 

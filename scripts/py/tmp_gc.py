@@ -11,7 +11,9 @@
   與 `ommd-settings-override.json`（`ommd --settings '<JSON>'` 寫入、session 中途重讀，args/apply.rs）一律 KEEP、不走訪；擁有者＝目前使用者（lstat st_uid）；
   閒置 ≥ TMP_GC_AGE 秒（預設 21600）：整棵樹（遞迴、不跟隨符號連結）的 lstat mtime 最大值，走訪超過 TMP_GC_WALK 項（預設 200000）→ KEEP；
   樹內沒有 > TMP_BIG_MB 的一般檔案（含大檔的項目不刪，只走下方大檔通知，由擁有角色處理）；
-  沒有任何行程以其內路徑為 cwd／exe／開啟檔案（掃 /proc/<pid>/{cwd,exe,fd/*}）。
+  沒有任何行程以其內路徑為 cwd／exe／開啟檔案（掃 /proc/<pid>/{cwd,exe,fd/*}），且沒有 ommd 登記（scripts/py/ommd_active.py：
+  登記的 pid 仍存活且 pid_start 相符，其 cwd 在其內）。D-187 後 ommd 的 /proc 連結不可讀，只靠登記才看得到它。
+  登記目錄存在但讀不到或格式錯誤 → 整輪 FAIL、不刪（失敗關閉）；登記目錄不存在 → 沒有登記。
   符號連結：只 unlink 連結本身，不跟隨、不刪目標；目錄：shutil.rmtree（不跟隨內部符號連結）；其他：unlink。
   每輪最多 TMP_GC_MAX 項（預設 2000），每 REFRESH 項重掃 /proc 並對當前項重新判定；/proc 掃描失敗（讀不到任何其他行程，含中途重掃）→ 停止刪除、FAIL。
 大檔（<TMP> 之下深度 ≤ 4 的一般檔案，不跟隨符號連結，走訪 TMP_BIG_BUDGET 秒內為限，預設 20）——一律不刪（含 ommd-* 內的大檔）：
@@ -31,6 +33,9 @@ import stat
 import sys
 import time
 from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parent))   # -I 不含腳本目錄
+import ommd_active as OA  # noqa: E402
 
 PREFIX = "ommd-"
 COORD_PANE = "wD:p12"   # 同 pr_lib.COORD_PANE
@@ -182,13 +187,27 @@ def pct_of(tmp):
         return None
 
 
-def run(tmp, now, apply, refs_fn=proc_refs, uid=None, emit=print):
-    """→ dict(removed, keep, skipped, big, pct, fail)。refs_fn(tmp) 可注入（測試）。"""
-    uid = os.getuid() if uid is None else uid
-    res = {"removed": 0, "keep": 0, "skipped": 0, "big": [], "pct": pct_of(tmp), "fail": ""}
+def in_use_refs(tmp, refs_fn, reg_fn):
+    """→ (使用中路徑集合, 原因)。/proc 掃描或 ommd 登記讀不到 → (None, 原因)；登記的 cwd 併入集合。"""
     refs = refs_fn(tmp)
     if refs is None:
-        res["fail"] = "行程掃描失敗（/proc 讀不到其他行程），不刪"
+        return None, "行程掃描失敗（/proc 讀不到其他行程），不刪"
+    try:
+        reg = reg_fn()
+    except OA.RegistryError as e:
+        return None, f"ommd 登記讀取失敗（{e}），不刪"
+    pre = str(tmp) + "/"
+    refs |= {os.fsdecode(c) for c in reg if os.fsdecode(c).startswith(pre)}
+    return refs, ""
+
+
+def run(tmp, now, apply, refs_fn=proc_refs, uid=None, emit=print, reg_fn=OA.live_cwds):
+    """→ dict(removed, keep, skipped, big, pct, fail)。refs_fn(tmp)、reg_fn() 可注入（測試）。"""
+    uid = os.getuid() if uid is None else uid
+    res = {"removed": 0, "keep": 0, "skipped": 0, "big": [], "pct": pct_of(tmp), "fail": ""}
+    refs, why = in_use_refs(tmp, refs_fn, reg_fn)
+    if refs is None:
+        res["fail"] = why
         return res
     try:
         names = sorted(n for n in os.listdir(tmp) if n.startswith(PREFIX))
@@ -210,9 +229,9 @@ def run(tmp, now, apply, refs_fn=proc_refs, uid=None, emit=print):
             continue
         n += 1
         if n % REFRESH == 0:   # 長清單中途重掃（可能有人剛進去），重掃後對當前項重新判定
-            refs = refs_fn(tmp)
+            refs, why = in_use_refs(tmp, refs_fn, reg_fn)
             if refs is None:
-                res["fail"] = f"中途重掃行程失敗（/proc 讀不到其他行程），已刪 {res['removed']} 項後停止"
+                res["fail"] = f"中途重掃失敗（{why}），已刪 {res['removed']} 項後停止"
                 return res
             tops = used_tops(tmp, refs)
             j = judge(tmp, name, tops, now, uid)

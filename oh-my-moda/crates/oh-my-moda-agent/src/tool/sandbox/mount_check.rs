@@ -81,15 +81,18 @@ pub(super) fn open_real(path: &Path) -> io::Result<File> {
     open_in("/", path).map_err(|e| if is_absent(&e) { ErrorKind::Interrupted.into() } else { e })
 }
 
-// 不讀 `/proc/self/fdinfo`：ommd 設為 non-dumpable 後（D-187），Linux 5.14 之前的核心連自己的都不能讀。
+// 不讀 `/proc/self/fdinfo`：ommd 設為 non-dumpable 後（D-187），Linux 5.13 之前的核心連自己的都不能讀。
 
-/// `file` 所在掛載的編號，與 `mountinfo` 第 1 欄相同；Linux 5.8 之前的核心不提供，回 `None`。
+/// `file` 所在掛載的編號，與 `mountinfo` 第 1 欄相同；Linux 5.8 之前的核心不提供（回 `None`，含 statx 本身不存在的 `ENOSYS`），改用 `mount_by_handle`。
 fn mount_by_statx(file: &File) -> io::Result<Option<u64>> {
     // SAFETY: statx 全為整數，零值有效；fd 與空字串在呼叫期間有效。
     unsafe {
         let mut stat: libc::statx = std::mem::zeroed();
         if libc::statx(file.as_raw_fd(), c"".as_ptr(), libc::AT_EMPTY_PATH, libc::STATX_MNT_ID, &mut stat) != 0 {
-            return Err(io::Error::last_os_error());
+            return match io::Error::last_os_error() {
+                e if e.raw_os_error() == Some(libc::ENOSYS) => Ok(None),
+                e => Err(e),
+            };
         }
         Ok((stat.stx_mask & libc::STATX_MNT_ID != 0).then_some(stat.stx_mnt_id))
     }

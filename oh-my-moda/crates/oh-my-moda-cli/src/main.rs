@@ -103,7 +103,7 @@ fn preprocess_print_argv(argv: Vec<String>) -> (Vec<String>, bool) {
 }
 
 fn main() {
-    oh_my_moda_cli::proc_privacy::protect(); // 必須最先執行（D-187）
+    let _active = oh_my_moda_cli::proc_privacy::start(); // 必須最先執行（D-187）；登記檔於返回時刪除
     // D-018: the terminal line discipline keeps ECHO for the whole session;
     // typed characters echo per keystroke and erase/backspace works. No
     // session-wide echo guard anymore.
