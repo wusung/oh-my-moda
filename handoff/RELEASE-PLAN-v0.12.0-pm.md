@@ -125,3 +125,12 @@
 - **切分支條件未變：** D-187（PR #786 開啟，未合入）、SA-017（In Progress，無 PR）、SA-303（In Progress，無 PR）；切點紀錄漏列修正仍待 coordinator。
 - **hook 設定**：兩個設定檔的 PreToolUse 各 4 筆，`onFailure` 都是 `block`，符合。
 - **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh。
+
+### 複查（rel-pm，2026-12-24 21:17，main@4fb940aff）：仍不能標記
+- `plan_done.py` rc=1。
+- **v0.12.0 預覽：** `D-222 D-243 SA-047 SA-303`，計畫排除無，picks=0、reverts=0，與 20:46 相同。
+- **v0.11.0：** picks=0、reverts=0，`skipped=2`（SA-047、D-243），SKIP 屬預期。
+- **D-243：** backlog 為 In Progress。PR #784 已合入（09a3cc0，列在 v0.11.0 略過）；後續追加 PR #789 仍 OPEN，未合入。
+- **切分支條件未變：** D-187（PR #786 OPEN，未合入）、SA-017（In Progress，無 PR）、SA-303（In Progress，無 PR）；切點紀錄漏列修正仍待 coordinator。
+- **hook 設定**：兩個設定檔的 PreToolUse 各 4 筆，`onFailure` 都是 `block`，符合。
+- **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh。
