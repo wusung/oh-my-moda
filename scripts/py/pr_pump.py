@@ -334,8 +334,8 @@ def worker(ctx, pending, now=None):
         if n not in old or old[n][3] != chk:
             ctx.log("pump", f"pr/* PR #{n}（{br}）狀態：{chk[:300]}")
         rows.append((n, br, h, chk.replace("\t", " "), act.replace("\t", " ")))
-    # 單一 review tab：擋出版的先審，同級等最久的先審（2026-12-14：原依 PR 編號，被退回重推的舊編號 task PR 每輪插隊，#112～#115 等 2 小時；
-    # 2026-12-23 #615 擋出版卻排在 10 張一般 PR 之後 → review_prio.order）
+    # 單一 review tab：擋出版 → lead 優先清單 → 一般，同級等最久的先審（2026-12-14：原依 PR 編號，被退回重推的舊編號 task PR 每輪插隊，#112～#115 等 2 小時；
+    # 2026-12-23 #615 擋出版卻排在 10 張一般 PR 之後 → review_prio.order；2026-12-24 REVIEW-PRIO-lead-list 加 lead 清單）
     if waiting and not (pending or L.review_running(ctx)):
         for _, _, n, br, h in review_prio.order(ctx, waiting, now):
             rtry = ctx.pump_dir / f"review-try-{n}-{h[:12]}"
@@ -344,7 +344,8 @@ def worker(ctx, pending, now=None):
             if older_than(rtry, 600, now):
                 rtry.touch()
                 spawn(["bash", review_start, br, n, h], ctx.coord / "review-start.log")
-                ctx.log("pump", f"pr/* PR #{n}（{br}）等 review → review-start.sh（背景；等最久者先審）")
+                why = review_prio.reason(ctx, n, br, now) or "等最久者先審"
+                ctx.log("pump", f"pr/* PR #{n}（{br}）等 review → review-start.sh（背景；{why}）")
                 break
     rows += land_merged_tasks(ctx, me, pr_merge, now)
     main_ci(ctx, now)
