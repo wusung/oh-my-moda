@@ -163,7 +163,8 @@ fn link_loops_are_denied() {
     env.link("l1", "proj/l2");
     let results = env.run(&[], vec![write("l1"), bash("touch l1")]);
     for (text, err) in &results {
-        assert!(*err && text.contains("permission denied: cannot resolve path"), "{results:?}");
+        // 無法解析的路徑回到詢問；-p 無核准者，因此拒絕（FR-153-32、FR-304-02）
+        assert!(*err && text.contains("cannot be resolved") && text.contains("not granted"), "{results:?}");
     }
 }
 
