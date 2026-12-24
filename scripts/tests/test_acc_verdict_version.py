@@ -5,6 +5,7 @@ PASS 只有在判定段對應目前部署時有效：新格式「判定版本：
 執行：python3 -I -m unittest discover -s scripts/tests -p 'test_acc_verdict_version.py'
 """
 import json
+import re
 import os
 import pathlib
 import subprocess
@@ -133,6 +134,10 @@ class PumpVerdictSlots(unittest.TestCase):
         self.root.mkdir()
         self.git("init", "-q", "-b", "main")
         self.a = self.commit("a")
+        i = 0   # 標題 hash 需含 a-f（HEX_RE）：隨機前 9 碼可能全為數字 → 在打 tag 前換 commit 直到合格（PR-805 review）
+        while not re.search(r"[a-f]", self.a[:9]):
+            i += 1
+            self.a = self.commit(f"a-{i}")
         self.git("tag", "v0.11.0-rc.1")
         self.b = self.commit("b")
         self.git("tag", "v0.11.0-rc.2")
@@ -205,12 +210,16 @@ class PumpVerdictSlots(unittest.TestCase):
         (d / "deployed.json").write_text(json.dumps({"hash": self.a, "semver": "0.11.0-rc.1", "bin": "../x"}), encoding="utf-8")
         self.assertIsNone(self.judged(new("v0.11.0-rc.1")))
 
+    def test_nonobject_slot_does_not_hide_valid_slot(self):
+        """PR-805 review：一個槽內容為 [] 不得使其他有效槽（rc.2）的 PASS 變成未判定。"""
+        self.slot("0.11.0-rc.2", self.b)               # lines/v0.11.0/
+        d = self.lines / "v0.10.0"                     # 另一個槽目錄（每個 X.Y.Z 一個目錄）：內容為非物件 JSON
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "deployed.json").write_text("[]", encoding="utf-8")
+        deps = acc_stale.slot_deps(str(self.root), self.lines)
+        self.assertTrue(any(d["semver"] == "0.11.0-rc.2" for d in deps), deps)
+
     def test_e_slot_old_format_heading_hash(self):
-        import re   # PR-805 review：標題 hash 須含 a-f（HEX_RE），隨機雜湊前 9 碼可能全為數字 → 換一個 commit 直到合格
-        i = 0
-        while not re.search(r"[a-f]", self.a[:9]):
-            i += 1
-            self.a = self.commit(f"a-retry-{i}")
         self.slot("0.11.0-rc.1", self.a)
         old = f"# 驗收\n## PM 判定（2026-12-25，v0.11.0-rc.1 {self.a[:9]}，rel-pm）\nACCEPTANCE PASS\n"
         self.assertEqual(self.judged(old), "PASS")
