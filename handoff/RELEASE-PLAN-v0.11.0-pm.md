@@ -1466,7 +1466,7 @@ rc.1 changelog 與驗收補充：
 **切分支前的最後核對（PM，2026-12-24）：今天 18:00 後才切分支，不提前；規劃完成標記維持。**
 
 - [ ] **約 17:30 由 rel-pm 執行：**
-  1. 重跑兩線預覽，查 D-237、D-257、D-267、SA-317、D-239、SA-017、SA-050、SA-047、D-210、D-243、D-246、D-247、D-250、D-225 是否已合入 main。
+  1. 重跑兩線預覽，查 D-237、D-257、SA-317、D-239、SA-017、SA-050、SA-047、D-210、D-243、D-246、D-247、D-250、D-225 是否已合入 main。
   2. 已合入的從「未合入清單」移除，改列為 rc.1 changelog 的修正或行為變更，並加入驗收；未合入的保留為已知限制。
   3. 複查兩個設定檔的 hook 仍是 4 個 `block`，且 `plan_done.py` rc=0。
 - 17:30 到切分支之間仍可能有 PR 合入，所以切分支後再以切點紀錄核對一次，以切點紀錄為準。
@@ -1670,11 +1670,7 @@ rc.1 changelog 與驗收補充：
   - 「更新成功後，`ommd plugin list` 顯示新版 `plugin.json` 的版本，更新訊息也列出新舊版本；失敗時檔案與版本都維持原狀。外掛的 install 命令改在更新紀錄寫入後才執行（D-263）。」
   - 「`ommd plugin validate` 指定目錄時會檢查 `.claude-plugin/` 下的 `plugin.json` 與 `marketplace.json`，不必再分兩次執行。`plugin.json` 語法錯誤、欄位型別錯誤或缺少 `name` 時結束碼為 1；未知欄位只警告，加上 `--strict` 時結束碼為 1。直接指定 `plugin.json` 時檢查項目相同（D-264）。」
   - 「以上述命令的結束碼判斷結果的 CI 腳本，可能因此開始失敗。」
-- [ ] **rc.1 changelog 已知限制：**
-  - 「`ommd plugin init` 建立的外掛在 Claude Code 驗證會失敗。請把 `plugin.json` 移到外掛目錄下的 `.claude-plugin/`，並把 `author` 由字串改成物件，例如 `{"name": "您的名稱"}`。`plugin.json` 留在根目錄時，`ommd plugin validate <外掛目錄>` 也不會檢查它，請直接指定檔案路徑（D-267）。」
-  - 「對同一個名稱重複執行 `ommd plugin init`，會直接覆寫既有的 `SKILL.md` 與根目錄的 `plugin.json`，沒有提示。請先備份，或使用新的名稱；名稱不要含斜線或 `..`（D-267）。」
-  - 「剛安裝的外掛在 `ommd plugin list` 沒有顯示版本，第一次更新後才會顯示；安裝時以 `--version` 指定的不受影響（D-266）。」
-- [ ] **D-267 已升為 Medium（PM，2026-12-24），不擋 v0.11.0：** 切分支前後各查一次。已合入就移除上面兩點 D-267 限制，改列行為變更，並註明舊版 `init` 的產物之後 `validate` 會以結束碼 1 結束，安裝與載入不受影響。
+- [x] **rc.1 changelog 已知限制：** D-267、D-266 已於切分支前合入（2cf89be31），原列的三點都不寫；定稿文字見本單最後「D-267、D-266 已合入」一節。
 - **D-267 實測：**
   - 重複執行 `init`：v0.8.0、v0.9.0、v0.10.0 與 #767 建置都以結束碼 0 覆寫 `SKILL.md` 與 `plugin.json`，沒有提示；目錄內其他檔案保留（`ow.py`、`ow-*.out`）。
   - v0.8.0、v0.9.0、v0.10.0 的 `init` 產物相同，都是根目錄 `plugin.json` 加字串 `author`。
@@ -1822,3 +1818,16 @@ rc.1 changelog 與驗收補充：
 - **changelog 不列這兩項：** D-270 修的是尚未出版的 D-172；D-274 是純測試。
 - [x] **已知限制：** rc.1 定稿與 usage.md 的 D-270 說明都已刪除；D-271、D-272 保留。
 - [ ] **rc.1 驗收：** 重跑 `/home/ubuntu/Workspace/ommd-sandbox/pa/d172m/s.py`，18 例都要是 `OK`。腳本把執行檔寫死為 `bin/ommd270`，重跑時須改指 rc.1 執行檔，並在該目錄內執行。PM 以合入版重跑，18 例都通過（`out-s.txt`）。
+
+**D-267、D-266 已合入（rel-pm，2026-12-24，依 PM 通知）：PR #781，2cf89be31，早於切分支，隨 rc.1 出貨；切分支條件與規劃完成標記不變。**
+
+- **預覽：** v0.11.0 為 114 項（112 項加 D-266、D-267）、picks=0、reverts=0。切點紀錄的比對基準改為 114 項，另加人工補列的 19 項，並確認含 2cf89be31。
+- [ ] **rc.1 changelog 行為變更（D-267）：**
+  - 「`ommd plugin init` 改用與 Claude Code 相同的結構：清單在 `.claude-plugin/plugin.json`，作者取 `--author` 或 git 設定。外掛已存在時不再覆寫，要加 `--force`；名稱含斜線或 `..` 時會拒絕。」
+  - 「`ommd plugin validate` 變嚴：字串形式的 `author`、含空白的 `name` 與不是網址的 `homepage` 都是錯誤，並檢查根目錄的 `plugin.json`。舊版 `init` 建立的外掛因此會驗證失敗，結束碼為 1，但安裝與載入不受影響。修正方式：把 `plugin.json` 移到 `.claude-plugin/`，並把 `author` 改成物件，例如 `{"name": "您的名稱"}`。」
+- [ ] **rc.1 changelog 修正（D-266）：** 「`ommd plugin` 的輸出會跳脫外掛內容中的控制字元。安裝時會記錄 `plugin.json` 的版本，`ommd plugin list` 不再顯示空的 `(v)`。`ommd plugin update` 會列出執行失敗的 install 命令。」
+- [ ] **rc.1 changelog 已知限制（D-276，Medium，目標 v0.12.0，不擋版本）：** 「以網址安裝 zip 外掛會顯示已安裝，但實際沒有載入。請先下載，再以本機路徑安裝，並把 zip 檔保留在原處（D-276）。」
+- **D-276 實測：** v0.8.0、v0.9.0、v0.10.0 與 #781 建置都重現（zip 根目錄放 `SKILL.md`，舊版也接受）；以本機路徑安裝都正常登記。以 #781 建置確認：安裝後保留 zip，下一個會話會載入技能；刪掉 zip 就不再載入。證據：`/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/zipurl276/`（`z.py`、`l.py` 與輸出）。
+- [x] **舊版 changelog：** v0.8.0（含 rc.20）、v0.9.0、v0.10.0 原本沒有 D-267，這次補上覆寫 `SKILL.md` 的說明（三版先前都已實測），並補 D-276。
+- [ ] **usage.md：** #781 已改寫 D-267、D-266。D-276 等 17:40 後再補（lead 要求在 #780 合入前不改 usage.md）。
+- [ ] **rc.1 驗收：** 由 qa 依 backlog D-267、D-266 驗；以 rc.1 重跑 `zipurl276/` 的兩支腳本。
