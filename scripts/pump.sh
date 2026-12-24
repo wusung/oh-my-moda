@@ -4,7 +4,7 @@
 #       每輪從 git／檔案／交棒紀錄算出「下一步卡在誰」，只推那個角色，並附具體動作。
 # 規則：只推 idle/done 的 agent；同一件事有冷卻（避免重複轟炸）；沒有可做的事就不推。
 #   0 main   ：本機 main 同步 origin/main（main_sync.py：落後 ff、分岔建同步 commit；衝突寫 MAIN-SYNC-FAIL-coordinator.md；不推送）
-#   2 swe-N  ：依 swe_facts 階段推本人（dev/handoff/fix；backport 分支 seal：寫 Reply、通知派工者 --seal，不推 task_pr.py；出版準備分支 prep 同理）；wait（已開 task PR）／done → 關 tab；label 推不出任務 → 以 pane cwd／foreground_cwd 所在 worktree 判定；仍 unknown → 【上報使用者】coordinator（資源問題）
+#   2 swe-N  ：依 swe_facts 階段推本人（dev/handoff/fix；handoff 且派工單有 **等前置 PR：** #N、前置 PR OPEN → 不催（park_wait.py；乾淨且無執行中程序 → 關 tab），前置 PR 合入／關閉 → 通知 lead（2b）；backport 分支 seal：寫 Reply、通知派工者 --seal，不推 task_pr.py；出版準備分支 prep 同理）；wait（已開 task PR）／done → 關 tab；label 推不出任務 → 以 pane cwd／foreground_cwd 所在 worktree 判定；仍 unknown → 【上報使用者】coordinator（資源問題）
 #  10 platform：批次驗證。收集合併單，最舊等滿 BATCH_WAIT（預設 600s，使用者 2026-12-06 由 30 分改 10 分）或沒有 dev-N 在工作 → 開 BATCH-<id>-platform.md，一次合併＋完整測試；FAIL 退回原 dev-N（不在才推 lead）；PASS → platform 以 batch-done.sh 部署
 #  10b PR   ：批次 PR 等 review → 開 review tab（review-start.sh）；review agent PASS／使用者 Merge → 推進器背景執行 batch-done.sh 合入並通知 platform；review agent 逐任務 FAIL → 撤下批次（verify-fail 已寫）；使用者退回 → 推 PM 裁決；PR FAIL → 推 triage
 #            coordinator 的 pr/* PR 同樣開 review tab（單一實例、批次優先）→ PASS（PR APPROVED）推 platform 執行 pr-merge.sh 合併（使用者 2026-12-12）；碰資源類／策略面（pr_policy.py）只審不合、等使用者按 Merge；FAIL → 推 coordinator
@@ -79,6 +79,7 @@ while IFS=$'\t' read -r tab label; do
   [ "$stage" = done ] || rm -f "$CD/done-$label"
   [ "$stage" = unknown ] || rm -f "$CD/swe-unk-$label"
   [ "$stage" = decide ] || rm -f "$CD/swe-dec-$label"   # decide：swe 回報無變更待 lead 裁決（2026-12-14 SA-216），計時檔供升級
+  [ "$stage" = handoff ] && pk=$(python3 -I "$ROOT/scripts/py/park_wait.py" --root "$ROOT" pump "$label" "$tab" "$(swe_wt "$label" "$id")" <<<"$panes") && { [ "$pk" = CLOSED ] && TABS_CHANGED=1; continue; }   # 等前置 PR 停放（PROC-park-waiting-swe）：派工單有 **等前置 PR：** #N 且 PR OPEN → 不催開 PR；乾淨且無執行中程序 → 關 tab（worktree 保留）
   is_idle "$pane" || continue
   case "$stage" in
     # 使用者 2026-12-06：「dev-N 開發完工/交接後，無需等回報，就直接關 tab。如果合併後測試有問題。再開 dev-N 修改。」
@@ -94,6 +95,8 @@ while IFS=$'\t' read -r tab label; do
     *)       push "swe-$label-$stage" 600 "$pane" "推進器（事實核對，不依你的回報）：$id 目前在「$stage」。$fact 只做這一步，做完貼真實輸出，然後繼續下一步直到以 task_pr.py 開出 task PR（commit 前本機 cargo check 與 cargo test 都通過；不合併、不直接執行 gh）。$NS" ;;
   esac
 done < <(jq -r '.result.tabs[]|select(.label|test("^(rel-)?swe-.+$"))|"\(.tab_id)\t\(.label)"' <<<"$tabs")   # bash-ok: 既有行只放寬 label regex（rel-swe 同 swe：TASKPR OPEN 後關 tab）
+# 2b 等前置 PR 停放的任務（tab 多已關）：前置 PR 已合入 → 通知 lead 派工接續；被關閉未合入 → 通知 lead 裁決（不自動開工）；冷卻 PARK_NOTIFY_EVERY（預設 6 小時），lead 派新單或開 PR 後停止
+while IFS=$'\t' read -r k m; do [ -n "$k" ] && push "$k" "${PARK_NOTIFY_EVERY:-21600}" "$LEAD" "$m $NS"; done < <(python3 -I "$ROOT/scripts/py/park_wait.py" --root "$ROOT" scan 2>/dev/null)
 
 # 10 platform 批次驗證（使用者 2026-12-05：收集一段時間的版本後一次測試，有問題 feedback，沒問題再接下一輪）
 #    進行中的批次（BATCH-<id>-platform.md 尚無 docs/batches/<id>.md）→ 推 platform 繼續；
