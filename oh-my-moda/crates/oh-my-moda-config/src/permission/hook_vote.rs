@@ -23,7 +23,7 @@ impl HookVote {
                 ToolClass::Guarded { hit: Hit::UnknownRemoval(_), .. } => {
                     !matches!(mode, PermissionMode::Plan | PermissionMode::Auto)
                 }
-                ToolClass::Guarded { .. } => false,
+                ToolClass::Guarded { .. } | ToolClass::AlwaysAsk(_) => false,
                 _ => mode != PermissionMode::Plan,
             }
     }

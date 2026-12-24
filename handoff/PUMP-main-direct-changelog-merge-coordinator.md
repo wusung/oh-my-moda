@@ -1,0 +1,23 @@
+**Task ID:** PUMP-main-direct-changelog-merge
+**From:** triage（wD:pF8）
+**To:** coordinator（wD:p12，由推進器送達）
+**優先序：** 低。只造成誤報，不影響出版。
+**來源：** /home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-DIRECT-d0654a3-triage.md
+
+**Background：** `scripts/py/pr_pump.py` 的 `main_direct`（規則 7b）誤報 d0654a3。順序如下：
+1. rel-pm 從 main 開 `changelog-d273`；期間 PR #775 合入 main。
+2. rel-pm 把 main 併入 `changelog-d273`，再於主 tree `merge --ff-only`。這是 release.md 允許的流程。
+3. d0654a3 的第一親代是 changelog 分支，第二親代 4d668f03c 才是原本的 main，所以 #775 的 crates 變動算在 d0654a3 上。
+4. 排除條件④要求第二親代已在 `refs/remotes/origin/main`；4d668f03c 是本機的報告 commit，推送前不成立，因此誤報。推送後重跑已無輸出。
+
+同時段還有 `changelog-d095` 分支，這個情況會再發生。
+
+**修正建議：** 合併 commit 與第二親代在程式碼路徑（`<RS>/crates`、`Cargo.toml`、`Cargo.lock`）上沒有差異時，不報這個 commit，改為沿第二親代的第一親代歷史繼續檢查。**不可只跳過**：第二親代那側若有直接提交的程式碼，仍須報出。不要用分支名或標題判斷，標題可以偽造。
+
+**驗收條件（加進 `scripts/tests/test_pr_per_task.py` 的 `test_main_direct` 或同類測試）：**
+- main 經 PR 合入程式碼後併入 `changelog-x`，再快轉 main，尚未推送 → 不報。
+- 同上，但 main 那側另有一個直接提交的程式碼 commit → 報出該 commit。
+- changelog 分支自己改了 crates → 報出。
+- 既有測試全部通過。
+
+## Reply
