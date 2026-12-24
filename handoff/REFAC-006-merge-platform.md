@@ -31,3 +31,5 @@ e469909c4 REFAC-006: 拆分 loop_.rs 到 loop_/ 下的 6 個檔（純搬移）
 ```
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #756 283a2f1cacc3f3ad4301f57d0dcc6fea3f71e811（pr_merge.py）
