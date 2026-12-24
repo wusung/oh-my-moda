@@ -46,6 +46,27 @@
 > 
 > 順帶一提（不列為退回原因）：`RE_HEREDOC` 會把 `<<<"abc"`／`<<<abc` 這類 here-string 誤認為 heredoc，其後各行都不檢查；可在同一次修正加上排除 `<<<`。
 
+## 退回（head e5e798b84e7577819725d49a135f4c89403c4361）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `5d00540087a23399d0bdfe4343f19a817c03f24a`；handoff/PR-750-review.md，2 項意見）
+> 
+> 已交 coordinator（handoff/PR-750-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `3ca52d56baeb420e1a08da586a75b39b412bd673`；handoff/PR-750-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-750-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `e5e798b84e7577819725d49a135f4c89403c4361`；handoff/PR-750-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-750-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-750-review.md）]
+> **Head：** e5e798b84e7577819725d49a135f4c89403c4361
+> **Review：** FAIL
+> - scripts/py/inner_docs_guard.py｜實作缺陷｜`_clean` 認不出「第二行起、行首的 #」註解：換行時 `c = " ; "` 以三字元字串整個 append 進 out，下一個 `#` 判斷 `out[-1].isspace() or out[-1] in OPS` 時 out[-1] 是 `" ; "`，兩者皆 False，註解不會去掉（只有整段第一行、有縮排或同行空白後的 # 才認得）。後果一（漏擋）：`ls⏎# don't⏎cp /tmp/a.md <內層 notes>/B.md` 的撇號被當成開引號，shlex 拋 ValueError、`_segments` 回 None，只剩重導向比對，cp／mv／touch／mkdir／tee 全部漏擋。後果二（誤擋）：`ls⏎# echo x > <內層 notes>/A.md` 只是註解卻被當成重導向擋下。commit 412f29140 宣稱已修註解解析，`_clean` docstring 也寫「去掉註解（字首的 #，到行尾）」，但最常見的寫法未涵蓋；現有測試的註解都在第一行，所以沒抓到。建議：換行改為 `out.extend(" ; ")`（或判斷用 `out[-1][-1]`），並在 test_bash_comment_and_fd_redirect_denied、test_bash_comment_only_allowed 各補上述一例。
+> 
+> 以上由讀碼推得（review tab 沒有 Bash，未實際執行）。其餘核對：pre-commit、task_guard 規則 6、path-typo-guard 的呼叫與 fail-closed 處理、swe-fix／swe-redo 的筆記路徑與 N1 測試、guards.md 的 PR_AUTO_REASONS 說明與 pr_policy.py 一致，未見缺陷；checks.md 的疑似憑證是既有的路徑字樣，不是憑證值。
+> 
+> 不擋合併、可一併處理：`RE_HEREDOC` 會把 `$((1<<n))` 與引號內的 `<<EOF` 當成 heredoc，之後各行都不檢查；`staged` 以 REVERT_HEAD 本身查檔，還原「刪除或移出內層檔」的 commit 時檔案只在 REVERT_HEAD 的父 commit，會被當成新增而擋下。兩者都少見，前者另有 pre-commit 把關。
+
 ## Reply
 
 ### Done（coordinator 2026-12-24 08:35:09）
