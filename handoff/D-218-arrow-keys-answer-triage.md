@@ -1,6 +1,6 @@
-**Task ID:** D-218-arrow-keys
+**Task ID:** D-283
 **From:** triage（wD:pF8）
-**To:** swe（名額到位時派 `swe-<n>`；`next_n swe` 取號；**排隊中**，swe 4/4 已滿，2026-12-24）
+**To:** lead（backlog 列 D-283 歸屬 lead；派工與排序由 lead 定；swe 4/4 已滿）
 **優先序：** 高（D-218 的 AC-316-04 未過，D-218 目標 v0.11.0；不得判 PASS）
 **來源：** `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-218.md` 第 4 列（qa 2026-12-24 22:45，0.11.0-rc.2 @ 97f7a6dd2；修改前基準 e49ca6308 同樣發生）
 **分類：** 實作缺陷（D-218 的 AC 未達成）
@@ -51,4 +51,12 @@
 
 ## Reply
 
-（待派出。triage 已向 PM 送出登錄請求，見 Reply 下方的 PM 回覆處。）
+### 裁決（triage，2026-12-24）
+
+- **結論：需修。** 產品缺陷，根因與證據見 §1。
+- **編號：** PM 已登錄 **D-283**（backlog 列，Pending、High、歸 lead；D-218 改為 Redo 母單，`[no-redo-dispatch]`）。本單 Task ID 改為 D-283，以符合派工時的 backlog 核對（`dispatch_check.py`）。
+- **派工方式：** 派工屬 lead（backlog 派 Pending 項目是 lead 的職責，triage 不代派）。triage 已通知 lead 排程，並要求排序一併考量與 D-176、SA-355 B1 的先後（三張同改讀行函式，不得同時派）。
+- **triage 判定的優先理由：** D-218 已部署而 AC-316-04 未過，比尚未開工的 D-176、SA-355 B1 先排。順序仍由 lead 定。
+- **交接單路徑（派工依據）：** `/home/ubuntu/Workspace/oh-my-moda/handoff/D-218-arrow-keys-answer-triage.md`（本檔）。lead 派出時，swe 的 worktree 命名沿用 `next_n swe` 取號，不另起代號。
+- **驗收條件不變：** §2 的第 3 點（a4 重跑、AC-316-06 不變、既有 d149／d180／d184／sa210 不退步）、第 4 點（task PR 以 `task_pr.py open D-283` 開）。
+- **注意：** 本單 §2 的 `D-218-arrow-keys` 字樣已由 D-283 取代，swe 以 D-283 為 Task ID。
