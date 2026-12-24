@@ -126,6 +126,35 @@ impl PathPattern {
         }
     }
 
+    /// deny、ask 規則是否可能符合 `dir`（各層名稱）之下任一深度的檔案（D-172）；寧可多算。
+    pub(super) fn may_reach_below(&self, dir: &[Cow<str>], roots: &Roots) -> bool {
+        let floating = self.any_depth || self.single_dir;
+        let from = |root: &Path| {
+            let root: Vec<_> = normal(root).collect();
+            if !root.iter().zip(dir).all(|(a, b)| fold(a) == fold(b)) {
+                return false;
+            }
+            // 起點在 `dir` 之下，或規則比對起點下的任何深度
+            if floating || dir.len() <= root.len() {
+                return true;
+            }
+            for (i, name) in dir[root.len()..].iter().enumerate() {
+                match self.segments.get(i) {
+                    Some(Segment::Name(tokens)) if name_matches(tokens, name) => {}
+                    Some(Segment::Name(_)) => return false,
+                    // 規則已涵蓋整個目錄，或之後可以是任何深度
+                    Some(Segment::AnyDirs) | None => return true,
+                }
+            }
+            true
+        };
+        match self.anchor {
+            Anchor::Filesystem => from(Path::new("/")),
+            Anchor::Home => roots.home.as_deref().is_some_and(from),
+            Anchor::Roots => from(&roots.start) || roots.extra.iter().any(|r| from(r)),
+        }
+    }
+
     /// 逐段推進：`at[j]` 表示目前的段落可停在第 j 層。
     fn matches_names(&self, names: &[Cow<str>], floating: bool, include_dir: bool) -> bool {
         let n = names.len();

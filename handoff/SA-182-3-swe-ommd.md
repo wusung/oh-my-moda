@@ -383,4 +383,56 @@ perl -pi -e '$_ .= q{- `paths` 可以是清單，或以逗號分隔的字串，�
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-182-3-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+commit: 8ff9d5dd650f47ef31b818caf441be0889c7bea9
+第 4 項輸出：
+status --short：（無輸出）
+show --stat HEAD：10 files changed, 124 insertions(+), 21 deletions(-)
+測試：未跑測試
+
+## 退回修正 1
+
+比對結果：10 個檔中 9 個正確。`rules.rs` 少了 12 行：步驟 2 第 4 處的新內容只抄到 `fn load` 的第一行，後面的函式內容與 `fn files` 的開頭漏掉，因此無法編譯。
+
+規則同前：不要搜尋或閱讀其他檔案，不跑 cargo，依序完成 M1～M4。
+
+### M1：用 Edit 修改 `/home/ubuntu/Workspace/oh-my-moda-wt/SA-182-3-swe-ommd/oh-my-moda/crates/oh-my-moda-agent/src/claude_md/rules.rs`（1 處）
+舊：
+```
+fn load(cwd: &Path, home: &Path, project: bool) -> (Vec<String>, Vec<String>) {
+    let user = home.join(".claude/rules");
+```
+新：
+```
+fn load(cwd: &Path, home: &Path, project: bool) -> (Vec<String>, Vec<String>) {
+    let (mut blocks, mut warnings) = (Vec::new(), Vec::new());
+    for (tag, path, _) in files(cwd, home, project) {
+        match read_to_string(&path) {
+            Ok(content) => blocks.extend(unscoped(&content).map(|body| render_layer(tag, &path, body))),
+            Err(e) => warnings.push(format!("ommd: warning: cannot read {tag} at {}: {e}", path.display())),
+        }
+    }
+    (blocks, warnings)
+}
+
+/// 所有規則檔，依載入順序：（標記, 路徑, `paths` 的基準目錄）。
+fn files(cwd: &Path, home: &Path, project: bool) -> Vec<(&'static str, PathBuf, PathBuf)> {
+    let user = home.join(".claude/rules");
+```
+
+### M2：核對
+Bash，貼原始輸出：`sha256sum /home/ubuntu/Workspace/oh-my-moda-wt/SA-182-3-swe-ommd/oh-my-moda/crates/oh-my-moda-agent/src/claude_md/rules.rs`
+必須是 `6d281f9a8d34a09ee719a2229004ebf91102c6cafbcf4505bbbea2fdd89c416d`。不同就停下來回報，不要自行改檔，不要提交。
+
+### M3：提交
+1. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-182-3-swe-ommd add oh-my-moda/crates`
+2. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-182-3-swe-ommd commit -m 'SA-182: 補回規則載入漏掉的內容（試跑）'`
+3. Bash，貼原始輸出：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-182-3-swe-ommd status --short`（必須沒有輸出）與 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-182-3-swe-ommd show --stat HEAD`（應為 1 個檔）。
+
+### M4：回報
+用 Edit 把本檔最後一行 `FIX1-PENDING` 換成新的 commit hash、M2 與 M3 的原始輸出。
+
+### 退回修正 1 的 Reply
+commit: cfe3c36400322771f64643235a00146e77e1d138
+M2 sha256sum：6d281f9a8d34a09ee719a2229004ebf91102c6cafbcf4505bbbea2fdd89c416d
+M3 status --short：（無輸出）
+M3 show --stat HEAD：1 file changed, 12 insertions(+)

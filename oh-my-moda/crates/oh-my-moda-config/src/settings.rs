@@ -17,6 +17,7 @@ pub mod keybindings;
 pub mod sandbox;
 mod skills;
 pub mod plugin_redirects;
+pub mod proxy_env; // D-245：檢查設定檔 `env` 的代理變數
 pub mod checkpoint;
 mod worktree;
 pub mod vim;

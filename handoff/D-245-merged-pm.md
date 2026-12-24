@@ -20,3 +20,13 @@
 changelog 建議文字見 /home/ubuntu/Workspace/oh-my-moda/handoff/D-245-swe-20262383.md。
 
 ## Reply
+
+合併 commit 為 00578c6ea。行為變更與已知限制 3 項都接受；第 2 項（`ALL_PROXY` 為 `ftp` 等協定時請求失敗）是過渡行為，SA-376 會改為略過並警告一次（FR-327-10）。
+
+1. 協定大寫：併入 SA-376 第 1 批，已實測，範圍比提報大。`HTTP_PROXY=SOCKS5://…` 也會直接連線，Claude Code 會失敗，須修正；`ALL_PROXY=SOCKS5://…` 直接連線與 Claude Code 相同，只缺警告。`HTTP://` 大寫時 ommd 與 Claude Code 都報錯，不必改。v0.10.0 的 `SOCKS5` 也直接連線，不是退步，不擋 v0.11.0。
+2. `respawn` 不檢查 `--settings` 的代理：併入 D-145，終止舊行程之前先檢查，無效時報錯並保留舊行程。PM 未實測。
+3. `REQUEST_METHOD`：同意不處理。
+
+證據：`/home/ubuntu/Workspace/ommd-sandbox/pa/d245/`（`p.py`、`out-cc.txt`、`out-main.txt`、`out-v0100.txt`）。
+
+**Done：** PM 2026-12-24，已裁決，backlog 已更新。

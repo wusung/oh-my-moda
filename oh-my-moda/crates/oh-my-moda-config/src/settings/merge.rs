@@ -8,6 +8,7 @@ use super::policy_layers::{
 };
 use super::{layer_merge, FallbackParse, Settings};
 use crate::model_policy::ModelPolicy;
+use crate::path_rules::is_read_rule;
 use crate::permission_rules::{partition_rules, PermissionRuleIssue, RuleList};
 
 /// 合併 managed 與 user/project 層並驗證規則（純函式，供測試）。
@@ -52,6 +53,7 @@ pub(super) fn merge_and_validate(
     settings.permissions.allow = valid_allow;
     settings.permissions.deny = valid_deny;
     settings.permissions.ask = valid_ask;
+    settings.permissions.unclear_read_rule = issues.iter().any(|i| i.list != RuleList::Allow && is_read_rule(&i.rule));
     // ===== REQ-175：policy 四鍵裁決（OQ-1 層序） =====
     let mut policy_warnings: Vec<String> = Vec::new();
     let m_denied = layer_ref(managed.as_ref(), |r| &r.denied_models);

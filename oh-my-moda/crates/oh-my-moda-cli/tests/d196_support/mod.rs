@@ -46,6 +46,8 @@ pub struct Case {
     permissions: Value,
     args: Vec<String>,
     replies: Vec<Value>,
+    /// 放在 PATH 最前面的目錄。
+    path: Vec<PathBuf>,
 }
 
 pub struct Run {
@@ -72,6 +74,7 @@ impl Case {
             permissions: json!({}),
             args: vec!["--permission-mode".into(), mode.into()],
             replies: vec![tool("bash", run_marker("m1"))],
+            path: Vec::new(),
         }
     }
 
@@ -148,6 +151,12 @@ impl Case {
         self
     }
 
+    /// 在 PATH 最前面加一個目錄，優先於 `bin`；目錄不必存在。
+    pub fn path_first(mut self, rel: &str) -> Self {
+        self.path.insert(0, self.path(rel));
+        self
+    }
+
     pub fn args(mut self, args: &[&str]) -> Self {
         self.args.extend(args.iter().map(|a| a.to_string()));
         self
@@ -188,7 +197,7 @@ impl Case {
         cmd.current_dir(self.path("work"))
             .env_clear()
             // `bin` 可放假的執行檔，優先於系統的。
-            .env("PATH", format!("{}:{}", self.path("bin").display(), std::env::var("PATH").unwrap_or_default()))
+            .env("PATH", std::env::join_paths(self.path.iter().cloned().chain([self.path("bin")]).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()))).unwrap())
             .env("HOME", self.path("home"))
             .env("OMMD_SESSIONS_DIR", self.path("sessions"))
             .env("OMMD_MEMORY_DIR", self.path("memory"))
