@@ -110,11 +110,11 @@ def probe(d, uid=None, pane_cwds=None):
 
 
 def unknowns(proc="/proc", uid=None, skip=(), pane_cwds=None):
-    """→ [Unknown]（依 pid 排序）。proc 不可讀 → []（呼叫端另行判定掃描失敗）。"""
+    """→ [Unknown]（依 pid 排序）。proc 不可列舉 → 一筆「涵蓋全部」的哨兵（fail closed：不能確定就不刪；PR-796 review）。"""
     try:
         names = sorted((n for n in os.listdir(proc) if n.isdigit() and n not in skip), key=int)
     except OSError:
-        return []
+        return [Unknown(0, "/proc 列舉失敗", "", [], ommd=True)]   # 無證據＋ommd → covers() 對所有路徑為真
     out = []
     for n in names:
         u = probe(Path(proc) / n, uid, pane_cwds)

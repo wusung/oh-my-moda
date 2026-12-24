@@ -38,6 +38,12 @@ class ProcGuard(unittest.TestCase):
         self.assertFalse(u.covers(self.t / "wt" / "A-2"))
         self.assertTrue(u.covers(self.t / "wt"), "候選是證據的上層（行程在其內）→ 涵蓋")
 
+    def test_unlistable_proc_covers_everything(self):
+        """PR-796 review：/proc 不可列舉 → 哨兵涵蓋所有路徑（fail closed），不得回 []。"""
+        u = PG.unknowns(str(self.t / "no-such-proc"))
+        self.assertEqual(len(u), 1)
+        self.assertTrue(PG.covering(u, "/any/where/worktree"))
+
     def test_readable_process_not_unknown(self):
         FP.add(self.proc, 501, unreadable=(), cwd=str(self.wt), exe="/usr/bin/x")
         self.assertIsNone(PG.probe(self.proc / "501"))
