@@ -37,6 +37,7 @@ import time
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
+import proc_guard as PG  # noqa: E402
 import wt_sweommd as S  # noqa: E402
 
 GB = 1024 ** 3
@@ -91,15 +92,15 @@ def newest_mtime(d):
 
 
 def gather(root):
-    """→ (cwds, 致命錯誤)。herdr pane cwd／foreground_cwd＋行程 cwd；gh 失敗與本檔無關，忽略。"""
+    """→ (cwds, 致命錯誤, 讀不到 cwd／exe 的同使用者行程 [proc_guard.Unknown])。herdr pane cwd／foreground_cwd＋行程 cwd；gh 失敗與本檔無關，忽略。"""
     facts = S.collect_facts(root)
     fatal = [x for x in facts.err.split("；") if x and not x.startswith("gh")]
     if not facts.pcwds:
         fatal.append("行程 cwd 掃描失敗（/proc 讀不到其他行程）")
-    return facts.cwds | facts.pcwds, "；".join(fatal)
+    return facts.cwds | facts.pcwds, "；".join(fatal), facts.unk
 
 
-def judge(base, path, cwds, now, keep_h):
+def judge(base, path, cwds, now, keep_h, unk=()):
     """→ (DEL|KEEP, 理由) 或 None（不是 BASE 的直接子目錄／一般檔案）。base 須為 realpath。"""
     if path.parent != base:
         return None
@@ -113,6 +114,9 @@ def judge(base, path, cwds, now, keep_h):
         return "KEEP", "長駐目錄（SANDBOX_GC_KEEP_RE），不刪"
     if S.under(path, cwds):
         return "KEEP", "有 agent／行程的 cwd 在其中"
+    hit = PG.covering(unk, path)
+    if hit:
+        return "KEEP", f"讀不到 cwd／exe 的同使用者行程 pid {','.join(str(u.pid) for u in hit)}（D-187，不確定就不刪）"
     m = newest_mtime(path)
     if m is None:
         return "KEEP", "讀不到 mtime"
@@ -122,14 +126,14 @@ def judge(base, path, cwds, now, keep_h):
     return "DEL", f"閒置 {age:.0f} 小時、沒人在用 → 整個刪除"
 
 
-def plan(base, cwds, now, keep_h):
+def plan(base, cwds, now, keep_h, unk=()):
     try:
         names = sorted(os.listdir(base))
     except OSError:
         return []
     rows = []
     for n in names:
-        j = judge(base, base / n, cwds, now, keep_h)
+        j = judge(base, base / n, cwds, now, keep_h, unk)
         if j:
             rows.append((base / n,) + j)
     return rows
@@ -167,7 +171,13 @@ def apply(base, rows, cwds, keep_h, fixed_now):
         if cls != "DEL":
             continue
         now_cwds = cwds | S.proc_cwds()   # 刪除前重查（可能有人剛進去）
-        j = judge(base, p, now_cwds, time.time() if fixed_now is None else fixed_now, keep_h)
+        pmap = S.pane_cwd_map()   # 與規劃時同樣以 herdr pane cwd 作為證據（PR-796 review）
+        if pmap is None:
+            skipped += 1
+            print(f"SKIP {p} 執行前重查：herdr pane list 失敗，不刪（fail closed）")
+            continue
+        now_unk = S.unknown_procs(pane_cwds=pmap)
+        j = judge(base, p, now_cwds, time.time() if fixed_now is None else fixed_now, keep_h, now_unk)
         if not j or j[0] != "DEL":
             skipped += 1
             print(f"SKIP {p} 執行前重查：{j[1] if j else '已不存在'}")
@@ -198,10 +208,12 @@ def main(argv=None):
     pressure, keep_h, mline = mode_of(base)
     mode = "pressure" if pressure else "normal"
     print(mline)
-    cwds, fatal = gather(a.root)
+    cwds, fatal, unk = gather(a.root)
+    for u in unk:
+        print(u.line(), file=sys.stderr)
     if fatal:
         print(f"WARN {fatal}（cwd 保護無法確認）")
-    rows = plan(base, cwds, now, keep_h)
+    rows = plan(base, cwds, now, keep_h, unk)
     for p, cls, why in rows:
         print(f"{cls} {p} {why}")
     dels = [r[0] for r in rows if r[1] == "DEL"]

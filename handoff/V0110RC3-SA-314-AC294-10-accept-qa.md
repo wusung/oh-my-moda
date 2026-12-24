@@ -1,0 +1,15 @@
+**Task ID:** SA-314 #10（AC-294-10，以有效結束碼重跑）
+**From:** lead（PM 判定：限定有效結束碼；REQ 修訂 9588b7f28）
+**To:** qa
+**Background:** 原 #10 的情境包含失敗結果，不符 AC-294-10 修訂後的範圍。PM 判定：AC-294-10 限定 Bash 以有效結束碼（0）結束的情境；失敗結果依 FR-294-02 不存檔，不適用未保存註記。請以結束碼 0 的命令重跑 #10。
+
+**先讀：**
+- /home/ubuntu/Workspace/oh-my-moda/handoff/SA-314-unsaved-excerpt-triage.md（PM 判定段）
+- /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-294-tool-output-limits.md 的 AC-294-10 與 FR-294-02、FR-294-08（commit 9588b7f28）
+- /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-314.md（#10 原紀錄）
+
+**做法：** 在部署版（00c66170a）上，讓 Bash 產生超過上限的輸出並以結束碼 0 結束，使儲存目錄不可寫；預期結果含「未能保存」與「[190000 characters truncated]」。隔離 HOME、假金鑰、127.0.0.1 stub。結果含真實輸出與執行檔 sha256。
+
+**產出：** 結果寫入 `docs/acceptance/SA-314.md` 的 `## #10 重跑（結束碼 0）` 段，判定 PASS 或 FAIL，並通知 rel-pm／PM。不改 backlog，不改產品程式。
+
+## Reply

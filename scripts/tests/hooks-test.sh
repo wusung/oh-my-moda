@@ -39,7 +39,7 @@ R=$T/oh-my-moda; H=$R/scripts/hooks; WT=$R-wt/ZT-901-swe-5; LOGF=$R/docs/coordin
 mkdir -p "$H"
 for h in "${HOOKS[@]}" lib-hook; do sed "s#$REAL#$R#g" "$SRC/scripts/hooks/$h.sh" > "$H/$h.sh"; done
 mkdir -p "$R/scripts/py"
-for s in lib-roles.sh lib-batch.sh py/backport_branch_guard.py py/blocker_backport.py py/inner_docs_guard.py py/pr_policy.py py/pr_lib.py py/swe_facts.py py/park_wait.py py/backlog.py py/close_marker.py py/swe_tab_label.py py/task_ids.py py/dispatch_check.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
+for s in lib-roles.sh lib-batch.sh py/review_state.py py/proc_guard.py py/backport_branch_guard.py py/blocker_backport.py py/inner_docs_guard.py py/pr_policy.py py/pr_lib.py py/swe_facts.py py/park_wait.py py/backlog.py py/close_marker.py py/swe_tab_label.py py/task_ids.py py/dispatch_check.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
 grep -rlF '/home/ubuntu/Workspace' "$R/scripts" && abort "複製的腳本仍指向真 repo（見上列檔案）"
 # 假 herdr：只回 tab／pane 清單（$T/herdr/*.json），其他子指令回空結果；呼叫記到 $E_LOG/herdr.log
 cat > "$T/bin/herdr" <<EOF
@@ -498,8 +498,9 @@ chk "停放：hook 以假 gh 查前置 PR 狀態" grep -q 'gh pr view 736' "$E_L
 pt '```\n**等前置 PR：** #736\n```\n'; expect deny "停放：標記寫在圍欄程式碼區塊內不算 → 擋" $HP "$(bj 'herdr tab close wD:t13')" $ME $PG
 pt '> **等前置 PR：** #736\n'; expect deny "停放：標記寫在引用內不算 → 擋" $HP "$(bj 'herdr tab close wD:t13')" $ME $PG
 pt '**等前置 PR：** #736\n'; echo '736 MERGED' > "$T/gh-state"; expect deny "停放：前置 PR 已合入 → 擋（交 lead 派工接續）" $HP "$(bj 'herdr tab close wD:t13')" $ME $PG; why "理由寫前置 PR 狀態" "前置 PR #736 狀態 MERGED"
-echo '736 CLOSED' > "$T/gh-state"; expect deny "停放：前置 PR 已關閉未合入 → 擋" $HP "$(bj 'herdr tab close wD:t13')" $ME $PG
-echo '736 OPEN' > "$T/gh-state"; echo u > "$W13/untracked.txt"; expect deny "停放：worktree 有未提交（未追蹤）檔 → 擋" $HP "$(bj 'herdr tab close wD:t13')" $ME $PG; why "理由寫未提交改動" "未提交"
+echo '736 CLOSED' > "$T/gh-state"; expect allow "停放：前置 PR 已關閉未合入＋worktree 乾淨 → 放行關 tab（同 OPEN，不催開 PR）" $HP "$(bj 'herdr tab close wD:t13')" $ME $PG
+echo '736 CLOSED' > "$T/gh-state"; echo u > "$W13/untracked.txt"; expect deny "停放：前置 PR CLOSED、worktree 有未追蹤檔 → 擋" $HP "$(bj 'herdr tab close wD:t13')" $ME $PG; why "理由寫未提交改動" "未提交"
+echo '736 OPEN' > "$T/gh-state"; expect deny "停放：worktree 有未提交（未追蹤）檔 → 擋" $HP "$(bj 'herdr tab close wD:t13')" $ME $PG; why "理由寫未提交改動" "未提交"
 rm -f "$W13/untracked.txt" "$R/handoff/ZT-908-"*.md; g worktree remove --force "$W13"; set_tabs "${DEFTABS[@]}"
 expect allow "關閉查無交接單／worktree 的 swe tab（unknown）" $HP "$(bj 'herdr tab close wD:t1')" $ME
 set_tabs "${DEFTABS[@]}" wD:t8=swe-8

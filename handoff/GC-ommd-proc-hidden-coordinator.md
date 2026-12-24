@@ -32,3 +32,7 @@
 **Done（coordinator ）：** PR #796（pr/proc-hidden，head 53f4844b0）已開，POLICY auto、無衝突標記。/proc 讀不到 cwd／exe 的同 uid 行程改為「不確定就不刪」並印 pid：proc_guard.py 新判準（證據為 cmdline 路徑、environ PWD／TMPDIR、已讀到的 cwd／exe、herdr pane cwd）；tmp_gc、wt-cleanup、wt_target_gc、wt_sweommd（含 sandbox_gc）、park_wait 皆接入；假 /proc 測試 9 案＋各套件受影響案例。待審查與合併後寫最終結案。
 
 **需知會（未解的取捨）：** 無證據的 ommd（例如 ppid=1 孤兒、environ 亦讀不到）會涵蓋全部候選，直到該行程結束，磁碟壓力下回收會暫停；environ 是否在 D-187 後仍可讀、herdr foreground_cwd 是否受影響，未在實機確認。
+
+**進度（coordinator 2026-12-24 22:32:43）：** #796 CI scripts-e2e 失敗原因：hooks-test 的 fixture 只複製白名單檔案，park_wait 新匯入的 proc_guard.py 不在內，hook 載入失敗而 fail-closed 擋下（本地重現 5 項失敗）。已把 py/proc_guard.py 加入白名單，本地 hooks-test 736／0 通過；重推 pr/proc-hidden。
+
+**進度（coordinator 2026-12-24 22:56:50）：** #796 與 main 衝突（automation.md、scripts.md）：以 diff3 合併，已核對 main 新增與本 PR 新增的行都保留（衝突列兩側的修改皆在），lint、module_lint、doc-refs 334、proc_guard／park_wait／tmp_gc／wt_target_gc／wt_sweommd／sandbox_gc 測試與 pump-blocker 145 OK。重推 head 見 PR。

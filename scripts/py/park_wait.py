@@ -6,10 +6,11 @@
 標記：派工單（handoff/<TaskID>-<label>.md，最新那張）一行 `**等前置 PR：** #<N>`（lead 寫；半形冒號也算；同單多行取最後一行）。
   ``` 或 ~~~ 區塊內、`>` 引用行內的不算。
 判定（evaluate；swe_facts 階段 handoff 時才呼叫）：
-  NO     沒有標記、前置 PR 不是 OPEN（已合入／已關閉／查不到）→ 照現行規則（hook 擋 tab close、推進器照常催開 PR）。
-  HOLD   有標記且前置 PR OPEN，但 worktree 有未提交改動（含未追蹤檔）、找不到 worktree、tab 內 agent 在跑（working／blocked）、
+  NO     沒有標記、前置 PR 不是 OPEN／CLOSED（已合入／查不到）→ 照現行規則（hook 擋 tab close、推進器照常催開 PR）。
+  HOLD   有標記且前置 PR OPEN 或 CLOSED（未合入），但 worktree 有未提交改動（含未追蹤檔）、找不到 worktree、tab 內 agent 在跑（working／blocked）、
          或有執行中的程序用到 worktree → 推進器不催開 PR、不關 tab；hook 仍擋 tab close。
-  CLOSE  有標記、前置 PR OPEN、worktree 乾淨、沒有執行中的程序 → hook 放行 tab close；推進器規則 2 關 tab（worktree／分支保留，不清理）。
+  CLOSE  有標記、前置 PR OPEN 或 CLOSED、worktree 乾淨、沒有執行中的程序 → hook 放行 tab close；推進器規則 2 關 tab（worktree／分支保留，不清理）。
+         CLOSED 時不催開 PR（不對 main 開不含前置變更的 PR）；裁決由 scan 通知 lead（tab 關後才發）。verify-fail 修正另由規則 10 派，不受停放擋（見 parked）。
   執行中的程序（/proc 掃描）：執行檔在 worktree 內者一律算；cwd 在 worktree 內者，只豁免該 tab 自己 pane（環境 HERDR_PANE_ID）的
   agent（claude／moda／codex）與 pane 的根殼層（父程序不屬同一 pane）；node、agent 開的背景 shell 都算。本程序與其祖先不算（hook 由關 tab 的一方執行）。
   推進器（pump）關 tab 前另套用 swe_close.py 的改派（reassigned）與背景工作（busy：畫面「N shells still running」、pane 的 shell snapshot 行程，
@@ -22,11 +23,13 @@
   park_wait.py --root R pump <label> <tab_id> <worktree>    同上（用快取）；CLOSE → herdr tab close <tab_id>，印 CLOSED（失敗印 HOLD）；
                                                             HOLD 印 HOLD；兩者 exit 0（推進器略過催促）；NO exit 1（照常推）
   park_wait.py --root R scan                                stdin：herdr tab list JSON。每行 `<冷卻鍵>\\t<訊息>`：有標記的派工單，
-                                                            前置 PR 已 MERGED 且原 swe label 的 tab 已關 → 通知 lead 派工接續（tab 還開著交規則 2 催原 swe；
-                                                            tab list 無法解析 → 本輪不發）；CLOSED（未合入）→ 通知 lead 裁決，不自動開工。
+                                                            前置 PR 已 MERGED → 通知 lead 派工接續；CLOSED（未合入）→ 通知 lead 裁決，不自動開工。
+                                                            MERGED 要原 swe label 的 tab 已關（tab 還開著交規則 2 催原 swe）；CLOSED 不以 tab 關閉為前提（tab 仍開著時訊息註明）；tab list 無法解析 → 兩者本輪都不發；
+                                                            CLOSED 的 tab 條件已由 PR-778 review 第三輪覆寫）。
                                                             略過（停止通知）：同 Task ID 有編號更大的 swe 派工單（不比 mtime）；backlog 該列為 Pending／
-                                                            Pending-Impact／Deployed／Done（Redo 照常通知）；已開 task PR（PR 紀錄〔含 handoff/archive/〕內容的 **Worktree:**／
-                                                            **分支：** 指向本任務，不比 mtime）；CLOSED 另外：標記之後出現「停放當時沒有」的結案行
+                                                            Pending-Impact／Deployed／Done（Redo 照常通知）；本輪已開 task PR（pr_opened：PR 紀錄的 **Worktree:**／
+                                                            **分支：** 指向本任務且 **Head：** 已含分支目前的 commit；archive/ 的紀錄只有帶 **已合入：** 才算；
+                                                            不比 mtime；舊輪 PR 紀錄不擋，TLA+ 缺陷 2）；CLOSED 另外：標記之後出現「停放當時沒有」的結案行
                                                             （close_marker CLOSE_RE）或另一張 swe 派工單絕對路徑（快照 .pump/park-snap-<ID>-pr<N>，
                                                             前置 PR OPEN 時每輪更新）
   park_wait.py --root R parked <TaskID>                     停放中（該任務最新〔swe 編號最大〕的 swe 派工單有標記、前置 PR OPEN 或狀態查不到，用快取）：印 `N` 或 `N 狀態查不到`，exit 0；否則 exit 1
@@ -44,6 +47,7 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parent))
 import backlog as B  # noqa: E402
 import pr_lib as L  # noqa: E402
+import proc_guard as PG  # noqa: E402
 import swe_facts as SF  # noqa: E402
 from close_marker import CLOSE_RE  # noqa: E402
 
@@ -133,14 +137,44 @@ def open_labels(tabs_json):
         return None
 
 
+def branch_tip(ctx, wt, br):
+    """任務分支目前的 commit（worktree HEAD，其次 refs/heads/<br>）；都沒有 → ""。"""
+    cmds = [["git", "-C", wt, "rev-parse", "HEAD"]] if os.path.isdir(wt) else []
+    cmds.append(["git", "-C", str(ctx.root), "rev-parse", "--verify", "-q", f"refs/heads/{br}"])
+    for c in cmds:
+        rc, o, _ = L.run(c, timeout=60)
+        if rc == 0 and re.fullmatch(r"[0-9a-f]{40}", o.strip()):
+            return o.strip()
+    return ""
+
+
+def covers(ctx, head, tip):
+    """PR 紀錄的 **Head：** 已含分支目前的 commit（相同，或 tip 是 head 的祖先）→ True。"""
+    return head == tip or L.run(["git", "-C", str(ctx.root), "merge-base", "--is-ancestor", tip, head], timeout=60)[0] == 0
+
+
 def pr_opened(ctx, tid, lbl, text, wts):
-    """該任務已開 task PR：PR 紀錄（handoff/<TaskID>-merge-platform.md 或 handoff/archive/<TaskID>-merge-platform*.md）的
-    **Worktree:**／**分支：** 指向派工單的 worktree 或分支（swe_facts.record_points_to；同 swe_facts 以紀錄內容判斷，不比 mtime：
-    swe 或 lead 開 PR 後再寫派工單 Reply／接續段不得重新通知）→ 紀錄路徑；否則 ""。"""
+    """本輪派工已開 task PR → 紀錄路徑；否則 ""。PR 紀錄（handoff/<TaskID>-merge-platform.md 或 handoff/archive/<TaskID>-merge-platform*.md）
+    須 **Worktree:**／**分支：** 指向派工單的 worktree 或分支（swe_facts.record_points_to），且：
+      ① 紀錄的 **Head：** 已含分支目前的 commit（相同或為其祖先）——停放時 swe 已提交本輪改動，舊輪（修正輪之前）的 PR 紀錄 Head 不含這些 commit，不算；
+      ② handoff/archive/ 的紀錄（task PR 作廢或已合入後歸檔）只有帶「**已合入：**」才算（作廢的不擋通知）；
+      ③ worktree 與分支都已不存在（合入後收尾清掉）→ 只看「**已合入：**」。
+    不比 mtime：swe 或 lead 開 PR 後再寫派工單 Reply／接續段不得重新通知（PR #757 review）；舊紀錄不得擋住本輪通知（TLA+ 缺陷 2）。"""
     wt = SF.ticket_worktree(ctx.root, text, wts) or f"{ctx.root}-wt/{tid}-{lbl}"
     br = dict(wts).get(wt) or f"{tid}-{lbl}"
+    tip = branch_tip(ctx, wt, br)
     recs = [ctx.handoff / f"{tid}-merge-platform.md", *sorted((ctx.handoff / "archive").glob(f"{glob.escape(tid)}-merge-platform*.md"))]
-    return next((str(r) for r in recs if r.is_file() and SF.record_points_to(r, wt, br)), "")
+    for r in recs:
+        if not (r.is_file() and SF.record_points_to(r, wt, br)):
+            continue
+        rt = SF.read(r)
+        merged = bool(SF.MERGED_RE.search(rt))
+        if r.parent.name == "archive" and not merged:
+            continue
+        h = SF.HEAD_RE.search(rt)
+        if (bool(h) and covers(ctx, h.group(1), tip)) if tip else merged:
+            return str(r)
+    return ""
 
 
 def latest_task_ticket(hdir, tid):
@@ -261,6 +295,10 @@ def busy_procs(wt, tab_panes, proc_root="/proc", skip=()):
     for d in ds:
         if not d.name.isdigit() or int(d.name) in skip:
             continue
+        u = PG.probe(d)   # 讀不到 cwd／exe 的同使用者行程（D-187）：涵蓋 wt 就算忙碌，不確定就不停放
+        if u is not None and PG.covering([u], wt):
+            out.append(f"{d.name}（{u.comm}，讀不到 cwd／exe，D-187）")
+            continue
         cwd, exe = _link(d / "cwd"), _link(d / "exe")
         if not (_under(cwd, roots) or _under(exe, roots)):
             continue
@@ -291,23 +329,28 @@ def evaluate(ctx, lbl, tab, wt, panes_json, ttl=0, proc_root="/proc"):
     if n is None:
         return "NO", f"派工單（{h or '找不到'}）沒有「**等前置 PR：** #N」標記（``` 區塊與 > 引用內不算；由 lead 填）"
     st = pr_state(ctx, n, ttl)
-    if st != "OPEN":
-        return "NO", f"前置 PR #{n} 狀態 {st or '查不到'}（不是 OPEN：照現行規則，已合入請 lead 派工接續、已關閉請 lead 裁決）"
+    if st not in ("OPEN", "CLOSED"):
+        return "NO", f"前置 PR #{n} 狀態 {st or '查不到'}（不是 OPEN／CLOSED：照現行規則，已合入請 lead 派工接續）"
+    # 前置 PR CLOSED（未合入）：同 OPEN 的停放流程——不催開 PR（不會對 main 開不含前置變更的 PR）；
+    # 乾淨且閒置才關 tab，tab 關後 scan 通知 lead 裁決（review PR #778：tab 開著時 lead 收不到通知）。
+    tag = f"等前置 PR #{n}（{st}）"
     if not wt or not os.path.isdir(wt):
-        return "HOLD", f"等前置 PR #{n}（OPEN），但找不到 worktree（{wt or '無'}）"
+        return "HOLD", f"{tag}，但找不到 worktree（{wt or '無'}）"
     d = dirty(wt)
     if d != 0:
-        return "HOLD", f"等前置 PR #{n}（OPEN），但 {wt} 有 {'?' if d is None else d} 個未提交改動（含未追蹤檔）：先 commit 再關 tab"
+        return "HOLD", f"{tag}，但 {wt} 有 {'?' if d is None else d} 個未提交改動（含未追蹤檔）：先 commit 再關 tab"
     ps = tab_panes(panes_json, tab)
     if ps is None:
-        return "HOLD", f"等前置 PR #{n}（OPEN），但無法解析 herdr pane list"
+        return "HOLD", f"{tag}，但無法解析 herdr pane list"
     run = sorted(p for p, s in ps.items() if s in BUSY_ST)
     if run:
-        return "HOLD", f"等前置 PR #{n}（OPEN），但 tab 內 agent 仍在執行（{'、'.join(run)}）"
+        return "HOLD", f"{tag}，但 tab 內 agent 仍在執行（{'、'.join(run)}）"
     bp = busy_procs(wt, set(ps), proc_root, ancestors())
     if bp:
-        return "HOLD", f"等前置 PR #{n}（OPEN），但有執行中的程序用到 {wt}：{'、'.join(bp[:5])}"
-    return "CLOSE", f"等前置 PR #{n}（OPEN）：{wt} 已全部提交、沒有執行中的程序；可關 tab 讓出名額（worktree 與分支保留，#{n} 合入後推進器通知 lead 派工接續）"
+        return "HOLD", f"{tag}，但有執行中的程序用到 {wt}：{'、'.join(bp[:5])}"
+    if st == "CLOSED":
+        return "CLOSE", f"{tag}：{wt} 已全部提交、沒有執行中的程序；未合入、不催開 PR，可關 tab 讓出名額（worktree 與分支保留，推進器通知 lead 裁決）"
+    return "CLOSE", f"{tag}：{wt} 已全部提交、沒有執行中的程序；可關 tab 讓出名額（worktree 與分支保留，#{n} 合入後推進器通知 lead 派工接續）"
 
 
 def close_guard(ctx, lbl, tab, panes_json):
@@ -364,9 +407,13 @@ def scan(ctx, ttl, tabs_json=""):
             out.append((f"park-{tid}-pr{n}-merged", f"推進器（事實核對）：{tid}（{lbl}，派工單 {p}）等的前置 PR #{n} 已合入；"
                         f"{lbl} 的 tab 已關，worktree 與分支保留。請派 swe 接續（依派工單「接續」段：git merge main → 重跑測試 → task_pr.py 開 PR）；"
                         "新派工單不要再寫「**等前置 PR：**」。開出 task PR、派新單或 backlog 改為 Pending／Pending-Impact／Deployed／Done 後即停止通知。"))
-        elif st == "CLOSED" and not decided:
-            out.append((f"park-{tid}-pr{n}-closed", f"推進器（事實核對）：{tid}（{lbl}，派工單 {p}）等的前置 PR #{n} 已關閉、沒有合入；"
-                        "不自動開工。請 lead 裁決（改做法接續、改等別的 PR〔改標記〕或作廢），裁決寫在該派工單標記之後：新的結案行（**作廢：**／**Done：**…）"
+        elif st == "CLOSED" and not decided and labels is not None:
+            # review PR #778（第三輪）：tab 還開著（worktree 有未提交改動而 HOLD）時也要通知，否則停放永遠無人裁決
+            tab_note = ""
+            if lbl in labels:
+                tab_note = f"原 swe（{lbl}）tab 仍開著（未收尾：未提交改動或執行中），請先由 lead 指示該 swe 收尾或關 tab；"
+            out.append((f"park-{tid}-pr{n}-closed", f"推進器（事實核對）：{tid}（{lbl}，派工單 {p}）等的前置 PR #{n} 已關閉、沒有合入；{tab_note}"
+                        "不由停放流程自動開工（verify-fail 修正仍由規則 10 派，PR-778 review 裁決）。請 lead 裁決（改做法接續、改等別的 PR〔改標記〕或作廢），裁決寫在該派工單標記之後：新的結案行（**作廢：**／**Done：**…）"
                         "或新 swe 派工單的絕對路徑，或 backlog 該列改為 Pending／Pending-Impact／Deployed／Done；之後即停止通知。"))
     return out
 

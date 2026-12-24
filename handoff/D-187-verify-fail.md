@@ -29,3 +29,46 @@
 ## 其他
 - 審查提出的非阻擋項：`mount_check.rs:101` 寫 5.14，PR 說明寫 5.13，請統一；`node()` 對 `mount_by_statx` 的 ENOSYS 未退回 `mount_by_handle`，請修（4.11 以前的核心沙箱會全部拒絕執行）。
 - 修正後重推 `D-187`，等新 head 的 review。
+
+## 重驗：PR #786 merge-guard FAIL（head 9ef251149c70222fb1be511bc9c7225a37ae4e0b）
+**來源：** 任務分支 `D-187-swe-20262390` 的 PR #786 merge-guard FAIL（head 9ef251149c70222fb1be511bc9c7225a37ae4e0b），PR https://github.com/wusung/oh-my-moda/pull/786
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> 新增 bash 邏輯（scripts.md「撰寫新腳本：預設 Python」；bash_lint.py，前 5 筆）：BASH-LINT FAIL 1 9ef2511 scripts/wt-cleanup.sh:71 function in_use() { # $1=worktree 路徑：任何 cwd（herdr、行程、ommd 登記）等於它或在它底下
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-187` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #804 review agent FAIL（head 723db3470fc2f14c9529a25bfd96da78a945baf9）
+**來源：** 任務分支 `D-187-swe-20262397` 的 PR #804 review agent FAIL（head 723db3470fc2f14c9529a25bfd96da78a945baf9），PR https://github.com/wusung/oh-my-moda/pull/804
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-187｜需求待釐清｜清理腳本的使用中判斷範圍縮小，需裁定保護範圍。改動前 scripts/py/tmp_gc.py 以 /proc/<pid>/{cwd,exe,fd/*} 判斷 TMP 下 ommd-* 目錄是否使用中；本 PR 後 ommd 行程讀不到這些連結，tmp_gc.py 改只讀 ommd 登記（active_registry.rs 只寫 cwd）。因此 ommd 以 exe 或開啟檔案占用的 TMP 內 ommd-* 目錄不再受保護，閒置達 TMP_GC_AGE（預設 6 小時）即可被 --apply 刪除。PR 說明與 docs/usage.md 未把這點列為已知限制，docs/notes/swe/D-187.md 的教訓也要求列出所有 /proc 消費者並同 PR 處理。請 swe 補上 fd／exe 保護，或由 lead 明確裁定只保護 cwd 並把限制寫進文件。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-187` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 需求待釐清
+
+**釐清完成：** 2026-12-25 PM —— 保護範圍由 PM 裁定：(a) 保護 cwd 與 exe：ommd 登記檔（active_registry.rs，格式 `<pid_start>\t<cwd>`）加寫一列 exe 絕對路徑（ommd 自身 `/proc/self/exe` 的真實路徑）；ommd-sandbox 類 TMP 目錄若含登記的 exe 或 cwd，視為使用中，pid_start 不符或 pid 不存活則不計。tmp_gc.py 與 wt-cleanup.sh 的判斷同時讀這兩列。(b) fd（開啟檔案）不由登記覆蓋，不做保護：此為已知限制，必須寫入 docs/usage.md 與 docs/changelog.md（D-187 版本段），內容為「ommd 以開啟檔案占用的 TMP 內 ommd-* 目錄，若 cwd 與 exe 都不在其內，閒置達 TMP_GC_AGE（預設 6 小時）後可被 --apply 刪除」；已知限制不得以「已保護」表述。(c) 保護失敗關閉維持（沿用 lead 裁決 3 與 R4）。方法（登記格式、腳本實作）由 lead 確認，本 PM 裁定不改。dev 要做：(1) 上述 exe 登記列與 tmp_gc.py／wt-cleanup.sh 的讀取；(2) 補測試 R6：假登記檔含 exe 列且 pid 存活、pid_start 相符 → 該 TMP 目錄不刪；(3) usage.md 與 changelog 寫入 fd 已知限制；(4) 依 docs/notes/swe/D-187.md 教訓，在 PR 說明列出所有 /proc 消費者（tmp_gc.py、wt-cleanup.sh、identity.rs）與各自處置。dev 不做：不新增 fd 登記、不擴大保護範圍到其他 TMP 以外的目錄、不改 D-187 以外行為。REQ：無新增；安全要求見 REQ-073 與 D-116。
+
+## 重驗：PR #804 review agent FAIL（head 7ebda6a2e8298b0f469fe78f5a395264f0020e5d）
+**來源：** 任務分支 `D-187-swe-20262397` 的 PR #804 review agent FAIL（head 7ebda6a2e8298b0f469fe78f5a395264f0020e5d），PR https://github.com/wusung/oh-my-moda/pull/804
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-187｜實作缺陷｜改動讓 ommd 的 /proc cwd／exe 不可讀，但 scripts/py/wt_target_gc.py（cwd 讀不到的略過，--apply 以 shutil.rmtree 刪 oh-my-moda/target）、scripts/py/sandbox_gc.py（--apply 以 shutil.rmtree 刪除）、scripts/py/wt_sweommd.py（--apply 對使用中判斷依 /proc cwd／exe，有改動者以 worktree remove --force 移除）仍以 /proc 判使用中且本 PR 未修改；PR 說明自列「未改，待 lead／coordinator」。與前一輪 FAIL 的根因（漏盤點 /proc 消費者）相同，執行中 ommd 所在目錄可被刪除。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-187` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #804 與 main 衝突（head d730edd8ceaf616b245e049c609b965353aa408d）
+**來源：** 推進器（pr_pump.py scan）：分支 `D-187-swe-20262397` 的 PR #804 與 main 衝突（head d730edd8ceaf616b245e049c609b965353aa408d），GitHub 無法合併；沒有開著的 swe tab 負責此分支
+**退回原因：** 衝突
+
+**建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/D-187-swe-20262397 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-187-swe-20262397 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-187-swe-20262397 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-187` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷

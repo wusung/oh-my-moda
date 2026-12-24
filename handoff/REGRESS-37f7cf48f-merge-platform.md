@@ -1,10 +1,10 @@
 **Task ID:** REGRESS-37f7cf48f
-**PR:** #795 https://github.com/wusung/oh-my-moda/pull/795
-**分支：** REGRESS-37f7cf48f-rel-swe-20262396
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/REGRESS-37f7cf48f-rel-swe-20262396
-**Head：** 991d12e1c2aceaa4d80de78ddb5614c80dd2a81f
+**PR:** #806 https://github.com/wusung/oh-my-moda/pull/806
+**分支：** REGRESS-37f7cf48f-rel-swe-20262407
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/REGRESS-37f7cf48f-rel-swe-20262407
+**Head：** b648f48891451f66f448626f72bf4ba704bacb3f
 **標題：** REGRESS-37f7cf48f: 無法解析的路徑回到一般詢問流程
-**開立：** task_pr.py 2026-12-24 21:34:12（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-25 01:10:59（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 REGRESS-37f7cf48f 的修正（PM Q2 (b)）。

@@ -40,3 +40,11 @@
 **進度（coordinator 2026-12-24 20:29:47）：** 實作 PR #791（pr/swe-ommd-reload，head 416614fea）已開。換版：工作中一次 Ctrl+C 中斷 → 等 idle（上限約 60 秒）→ 草稿先 ctrl+u → /exit → 等 none；blocked 或等不到 idle 不送 /exit。提示任務以 session task 為準；swe_facts 新增 session_task、swe-ommd 優先取 session 任務。測試 test_swe_ommd_reload_busy 12 案（舊碼 7 FAIL）。未驗證：ctrl+u 是否被 ommd 接受、Press Ctrl-C again 畫面是否判 idle；需下一次部署 patrol.log 實測（ticket 驗收）。
 
 **進度（coordinator 2026-12-24 20:56:09）：** #791 CI lint 失敗（run 51584933330）：bash_lint 逐 commit 檢查，原 commit 416614f 的 scripts/swe-ommd-reload.sh 淨增 13 行（上限 5）。換版閒置流程已移到 scripts/py/swe_ommd_quiesce.py，bash 淨增降到 ≤5；但修正 commit 無法在 #791 歷史上解除（需改寫已推送分支歷史），故開新分支 pr/swe-ommd-reload-v2（單一 commit）→ PR #792（head 667a9ef64，POLICY auto、無衝突標記；bash_lint OK、module_lint 1021、doc-refs 334、相關測試與 pump-blocker 145 OK）。#791 保留待關閉（會因歷史 lint 失敗）。
+
+**進度（coordinator 2026-12-24 22:37:04）：** 這張單的 #792 修正已 push（deff44838）；本單 Received 後無新的 coordinator 動作。待 #792 新 review／CI 與合併後寫結案。
+
+**進度（coordinator 2026-12-24 22:37:32）：** PR #792 已合入（gh 確認 MERGED，head deff44838）。換版實機驗收（工作中換版成功、提示任務正確）待下一次部署後從 patrol.log 確認，屆時寫 Done。
+
+**進度（coordinator 2026-12-25 00:31:49）：** #783（D-145）APPROVED 但未合：lead 技術排序將其暫緩（與 #786、#785 在 skills／main.rs 有重疊），非 coordinator 可推進項。#786 由 lead 以 pr_close.py 關閉（已被 #804 取代）。
+
+**進度（coordinator 2026-12-25 03:08:51）：** #792 已合併（換版閒置流程與任務以 session 為準）。實機驗收（工作中換版成功、提示任務正確）待下一次部署後從 patrol.log 確認，屆時寫 Done。

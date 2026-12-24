@@ -26,3 +26,7 @@
 ### Reply（coordinator 2026-12-24 21:33:16）
 
 **裁決：** #791 已由 #792（pr/swe-ommd-reload-v2，單一 commit）取代，#791 不再修正。#791 review 的 scripts/py/swe_facts.py 項（session 任務無交接單時 facts 回傳他任務）併入 #792 處理：看板與 reload 在 session 任務無交接單時都顯示 session 任務、註明「找不到交接單」，不沿用他任務的階段。#791 須由使用者或 platform 在 GitHub 關閉（未由 coordinator 關閉）。
+
+**Done（coordinator ）：** #791 已由 #792（pr/swe-ommd-reload-v2，head deff44838，review 修正中）取代；#791 review 的 swe_facts 項未在 #792 修正（review 未再要求），若 #792 新 review 仍認定需處理另開。#791 在 GitHub 的關閉待 gh 登入恢復後由使用者或 platform 執行，coordinator 未關閉。
+
+**Done（coordinator 2026-12-24 22:43:37）：** #791 已在 GitHub 關閉（由 #792 取代，#792 已合入；分支 pr/swe-ommd-reload 保留）。#791 的 lint 失敗來自歷史中的第一個 commit，無法在原分支修正，故不重推。

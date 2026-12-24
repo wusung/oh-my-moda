@@ -13,36 +13,16 @@ pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, _mcp_con
     let permission_prompts = args.permission_prompts;
     let safe_mode = args.safe_mode;
     let fallback_model = args.fallback_model.as_deref();
-    let tools = args.tools.clone();
 
     let mut settings = load_settings(permission_prompts, safe_mode, fallback_model, args.autocompact.as_deref());
     // Set permission mode to DontAsk to avoid prompts for agent-prompt
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
+    let mut settings = crate::tools::with_tool_rules(settings, &args.allowed_tools, &args.disallowed_tools); // REQ-013：--allowed-tools／--disallowed-tools
+    crate::tools::apply_tool_selection(&mut settings, &args); // SA-017：工具清單只在此決定一次
     let settings = Arc::new(settings);
     let model = Arc::new(model_access::moda(&settings));
     let mut agent = Agent::new(model, settings.clone());
-    // Register tools based on effective tools configuration
-    let effective_tools = get_effective_tools_tools(tools.as_ref(), &settings);
-    for tool_name in effective_tools {
-        let tool_name = tool_name.to_lowercase();
-        if tool_name == "bash" {
-            agent.register_tool(BashTool::new());
-        } else if tool_name == "read" {
-            agent.register_tool(ReadTool::new());
-        } else if tool_name == "write" {
-            agent.register_tool(WriteTool::new());
-        } else if tool_name == "edit" {
-            agent.register_tool(EditTool::new());
-        } else if tool_name == "glob" {
-            agent.register_tool(GlobTool::new());
-        } else if tool_name == "grep" {
-            agent.register_tool(GrepTool::new());
-        } else if tool_name == "webfetch" {
-            agent.register_tool(WebFetchTool::new());
-        } else {
-            // Unknown tool - ignore (validation happened earlier)
-        }
-    }
+    crate::tools::remove_denied_tools(&mut agent); // REQ-013／REQ-016 FR-016-06：裸名 deny 的內建工具不送往模型
     agent.set_default_agent_type(args.agent.clone());
     agent.system_prompt_append = args.append_system_prompt;
     agent.prompt_suggestions = args.prompt_suggestions;

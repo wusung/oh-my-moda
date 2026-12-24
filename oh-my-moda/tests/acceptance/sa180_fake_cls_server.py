@@ -13,7 +13,7 @@
 
 分類器請求以提示開頭句辨識。不可只比對 "permission classifier"：D-070 起拒絕訊息也含這個詞，
 會隨 tool_result 進入主對話請求。
-主對話：最後訊息含 tool_result 就回文字 SA180-TURN-DONE，否則要求執行 bash `echo hello`。
+主對話：最後訊息含 tool_result 就回文字 SA180-TURN-DONE，否則要求執行 bash `echo hello > sa180-out.txt && cat sa180-out.txt`（寫入需分類器）。
 """
 import http.server
 import json
@@ -80,7 +80,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif result is not None:
             block = {"type": "text", "text": "SA180-TURN-DONE"}
         else:
-            block = {"type": "tool_use", "id": "toolu_sa180", "name": "bash", "input": {"command": "echo hello"}}
+            block = {"type": "tool_use", "id": "toolu_sa180", "name": "bash", "input": {"command": "echo hello > sa180-out.txt && cat sa180-out.txt"}}
         return self.send_message(model, block, bool(request.get("stream")))
 
     def send_message(self, model, block, stream):

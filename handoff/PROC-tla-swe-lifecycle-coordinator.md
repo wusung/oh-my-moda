@@ -48,3 +48,11 @@
 **進度（coordinator 2026-12-24 20:29:18）：** #778 CI FAIL 51581175492（scripts-e2e）：hooks-test 一案仍期待「前置 PR CLOSED → 擋」，與 CLOSED 同停放的裁決不符。已改為乾淨 CLOSED → 放行（同 OPEN），並補「CLOSED＋未追蹤檔 → 擋」；hooks-test 738／0 通過。重推 pr/park-scan-fix，等新 review 與 CI。
 
 **進度（coordinator 2026-12-24 21:33:16）：** 升級的 #783、#791、#792、#793、#794：#791 由 #792 取代（待使用者／platform 關閉）；#792、#793 review FAIL 已派修；#794 與 main 衝突已解（e5c65ed16）等 review；#783 由推進器 10b-pr 處理。
+
+**進度（coordinator 2026-12-24 22:37:04）：** #778（缺陷 1–6 中的 2、3、4–6 與 CLOSED 停放）待新 review（c6bdade15）；#788（CI 漏測修正）已 APPROVED、請 platform 以 pr-merge.sh 合併，合併後寫本單結案。
+
+**進度（coordinator 2026-12-24 22:37:32）：** #788（CI 漏測）已合入（MERGED）。#778 最新 head c6bdade15 等 review；合入後本單的 CLOSED 停放與 CI 修正均完成。
+
+**進度（coordinator 2026-12-25 00:31:49）：** #792（換版＋任務修正）已合入；換版實機驗收待下一次部署後從 patrol.log 確認。
+
+**進度（coordinator 2026-12-25 03:08:51）：** #792（換版＋任務修正）與 #778、#776、#777、#788 已合併；CLOSED 停放與 verify-fail 裁決已定案。待辦：model-only 項目、merge spec＋repro 收進 repo 並寫 scripts.md 行、CLOSED prereq 重派（已定：不重派）、結案 Done。

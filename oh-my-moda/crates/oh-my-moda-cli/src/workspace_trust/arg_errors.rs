@@ -1,7 +1,6 @@
 //! 只看命令列就能判定的錯誤（FR-293-02）：早於信任詢問，也早於讀取工作階段。
 
 use crate::args::{validate_session_name, validate_worktree_name};
-use crate::setup::check_restricted_dry_run;
 use crate::Args;
 use oh_my_moda_agent::cli_session_store::SessionStore;
 
@@ -12,7 +11,6 @@ fn fail(message: impl std::fmt::Display) -> ! {
 
 /// 詢問信任之前呼叫：另含只有互動模式才會遇到的錯誤。
 pub(super) fn exit_if_invalid(args: &Args) {
-    check_restricted_dry_run(args);
     if let Some(Some(name)) = &args.worktree
         && let Err(e) = validate_worktree_name(name)
     {
