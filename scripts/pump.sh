@@ -93,7 +93,7 @@ while IFS=$'\t' read -r tab label; do
     # unknown 先觀察 SWE_UNKNOWN_GRACE 秒（預設 15 分）：lead 先建 tab 再寫派工單，swe-20261285／20261289 建 tab 後 1～2 分鐘即被上報（2026-12-13）
     unknown) u=$CD/swe-unk-$label; [ -f "$u" ] || touch "$u"; [ $(( $(date +%s) - $(stat -c %Y "$u") )) -ge "${SWE_UNKNOWN_GRACE:-900}" ] && push "swe-$label-unknown" 1800 "$COORD_PANE" "【上報使用者】推進器（事實核對）：$label（tab $tab，pane $pane）閒置佔 swe 名額且狀態無法判定（資源問題，派工單／worktree／合併單／pane cwd 都對不上任務）：$fact 請查明處理（關 tab 前先備份未提交改動）。$NS" ;;   # 2026-12-12：原推 triage，triage 無從處理
     decide) d=$CD/swe-dec-$label; [ -f "$d" ] || touch "$d"; push "lead-swedecide-$label" "${SWE_DECIDE_EVERY:-1800}" "$LEAD" "$(python3 -I "$ROOT/scripts/py/lead_nudge.py" --root "$ROOT" decide "$label" "$id" "$(pending_count)")"
-      [ $(( $(date +%s) - $(stat -c %Y "$d") )) -ge "${SWE_DECIDE_ESC:-7200}" ] && herdr tab close "$tab" >/dev/null 2>&1 && { rm -f "$d"; TABS_CHANGED=1; log pump "$label $id decide 逾 ${SWE_DECIDE_ESC:-7200}s lead 未處理 → tab close 釋放名額（分支 0 commit、無改動，worktree 保留）"; push "swe-$label-decide-esc" 3600 "$COORD_PANE" "【回覆 coordinator】推進器（事實核對）：$label（$id）無變更待 lead 裁決逾 $(( ${SWE_DECIDE_ESC:-7200} / 60 )) 分鐘，已自動關 tab 釋放 swe 名額（分支 0 commit、無改動，worktree 保留）；派工單交 lead 結案或重派。$NS"; } ;;   # 2026-12-16：只升級不釋放 → 名額被佔 16 小時
+      [ $(( $(date +%s) - $(stat -c %Y "$d") )) -ge "${SWE_DECIDE_ESC:-7200}" ] && python3 -I "$ROOT/scripts/py/swe_close.py" --root "$ROOT" "$label" "$tab" "$pane" decide "$id" "$pcwd" "$pfcwd" && { rm -f "$d"; TABS_CHANGED=1; push "swe-$label-decide-esc" 3600 "$COORD_PANE" "【回覆 coordinator】推進器（事實核對）：$label（$id）無變更待 lead 裁決逾 $(( ${SWE_DECIDE_ESC:-7200} / 60 )) 分鐘，已自動關 tab 釋放 swe 名額（分支 0 commit、無改動，worktree 保留）；派工單交 lead 結案或重派。$NS"; } ;;   # 2026-12-16：只升級不釋放 → 名額被佔 16 小時；2026-12-24 TLA+ 缺陷 4：關前同 wait／done 經 swe_close.py 核對背景 shell／改派（延後有上限，log 由它記）
     seal)    push "swe-$label-seal" 600 "$pane" "推進器（事實核對，不依你的回報）：$id 是 backport 分支，目前在「seal」。$fact 只做這一步，做完貼真實輸出（不開 task PR、不 push、不合併）。$NS" ;;   # 2026-12-22 BACKPORT-pump-task-pr
     *)       push "swe-$label-$stage" 600 "$pane" "推進器（事實核對，不依你的回報）：$id 目前在「$stage」。$fact 只做這一步，做完貼真實輸出，然後繼續下一步直到以 task_pr.py 開出 task PR（commit 前本機 cargo check 與 cargo test 都通過；不合併、不直接執行 gh）。$NS" ;;
   esac
@@ -121,7 +121,7 @@ for mr in $(ls -tr "$HANDOFF_DIR"/*-merge-platform.md 2>/dev/null); do
           if needs_clarify "$vfm"; then   # 需求待釐清：先推 PM，不派 dev
             push "pm-clarify-$mid" 1800 "$PM" "請執行 $HANDOFF_DIR/CLARIFY-procedure-pm.md，Task ID: $mid，退回檔：$vfm（platform 分類為需求待釐清；釐清前不會派 dev-N）。$NS"; continue; fi
           no_redispatch "$vfm" && continue
-          [[ "$ACTIVE_IDS" == *" $mid "* ]] && continue   # 已有 dev-N 在處理該任務（規則 2 的 fix／dev 階段）
+          [[ "$ACTIVE_IDS" == *" $mid "* ]] && continue   # 已有 dev-N 在處理該任務（規則 2 的 fix／dev 階段）；改派給別的 tab 的由 swe-fix-start.sh 以 swe_close.py holder 認（TLA+ 缺陷 5）
           # 合併後測試沒過 → 自動開新 dev-N 沿用原分支修（swe-fix-start.sh；名額滿就排隊，下一輪再試）
           # verifyfail_route.py：暫停中（`SWE-FIX SKIP <ID> 暫停中`）不推、狀態改變才記 log；其他 SKIP 推 triage／rel-triage（2026-12-24 PUMP-paused-verifyfail）
           r=$(bash "$(dirname "$0")/swe-fix-start.sh" "$mid" 2>&1 | tail -1); vr=$(python3 -I "$ROOT/scripts/py/verifyfail_route.py" --state-dir "$CD" "$mid" "$r"); MF=()   # bash-ok: 開過 worktree，其餘合併單改回逐張 bash merge_facts（與批次前行為相同）
