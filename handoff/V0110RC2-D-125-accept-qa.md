@@ -1,0 +1,18 @@
+**Task ID:** D-125（v0.11.0 的驗收）
+**From:** lead（rel-pm 判定：D-125 的 PASS 只屬於 v0.10.0-rc.3）
+**To:** qa
+**Background:** 部署版 v0.11.0-rc.2（97f7a6dd2）。D-125 的驗收檔 PASS 是 v0.10.0-rc.3 的判定，判定段寫明「v0.11.0 須另行驗收」。backlog 維持 Deployed，需要本版的實測才能判定。
+
+**先讀：**
+- /home/ubuntu/Workspace/oh-my-moda/handoff/ACCEPT-procedure-qa.md
+- /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-125.md（前一版判定段與 AC）
+- `rg '^\| D-125 ' /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md`
+- D-125 所涉 REQ 的條文（依列內引用）
+
+**做法：** 依 ACCEPT-procedure-qa.md，在 rc.2 部署版上以 stub 逐條實測 D-125 條文，特別是「分類器空白回應不得直接放行」（edit、bash、write 各至少一例，動作是否實際執行以標記檔判定）。隔離 HOME，假金鑰，127.0.0.1 stub。若分類器模型逾時，依 D-105 的做法處理，兩次結果都記錄。
+
+**產出：** `tests/acceptance/D-125.sh`（新增或沿用，若沿用要說明）、`docs/acceptance/D-125.md` 追加 `## v0.11.0-rc.2 驗收` 段（真實輸出、執行檔 sha256、結果表、判定行 ACCEPTANCE PASS 或 FAIL）。腳本與驗收檔各自 commit，通知 rel-pm（wD:p2NZ）判定。
+
+**不改 backlog，不改產品程式。** 發現缺陷只記錄。
+
+## Reply
