@@ -1,9 +1,10 @@
 //! 外部來源的文字印到終端機前的跳脫：設定檔、外掛清單等內容不得改寫畫面或偽造輸出。
 
-/// 不得原樣印出的字元：控制字元（C0、DEL、C1，含換行）、改變文字方向的字元、行／段分隔與 BOM。
+use crate::terminal_chars::is_terminal_control;
+
+/// 單行欄位中不得原樣印出的字元：[`is_terminal_control`]，加上換行、Tab 與改變文字方向的 U+061C。
 pub fn is_unprintable(c: char) -> bool {
-    c.is_control()
-        || matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}')
+    is_terminal_control(c) || matches!(c, '\n' | '\t' | '\u{61c}')
 }
 
 /// 把 [`is_unprintable`] 的字元換成 `\n`、`\u{1b}` 之類的寫法，結果一定是單行。

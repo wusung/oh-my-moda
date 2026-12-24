@@ -123,7 +123,7 @@ fn swap_into_place(new: &Path, dest: &Path, staging: &Path) -> Result<(), String
 
 /// 從 git 位址安裝並執行外掛宣告的 install 命令（語意與本機路徑／URL 安裝相同）；
 /// 失敗時印錯誤並以退出碼 1 結束。
-pub(in crate::commands::plugin) async fn install_from_git(src: &GitSource, json: bool) -> Fetched {
+pub(super) async fn install_from_git(src: &GitSource, json: bool) -> Fetched {
     let placed = place_from_git(src, json).unwrap_or_else(|e| {
         eprintln!("{e}");
         std::process::exit(1);
