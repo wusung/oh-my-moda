@@ -170,6 +170,7 @@ impl Spinner {
         tokio::runtime::Handle::try_current().ok()?;
         let stop = Arc::new(AtomicBool::new(false));
         let stop_task = Arc::clone(&stop);
+        let model = label == THINKING_LABEL;
         let label = label.to_string();
         let handle = tokio::spawn(async move {
             // Brief delay to avoid showing spinner for very fast operations
@@ -187,10 +188,17 @@ impl Spinner {
                 }
                 let elapsed = format_elapsed(start.elapsed().as_secs());
                 let frame = frames[i % frames.len()];
-                let text = format!("{frame} {label} ({elapsed}){}", crate::retry_notice::progress_suffix());
+                let retry = crate::retry_notice::progress_suffix();
+                let text = format!("{frame} {label} ({elapsed}){retry}");
                 // 超過一列時終端會換行，之後只清得掉最後一列。
                 let text = header::truncate_columns(&text, terminal_width().saturating_sub(1));
-                oh_my_moda_ui::progress_line::draw(&stop_task, &text);
+                // The UI may take over mid-request (D-252: the terminal grew and the bar is back);
+                // a retry notice still has no other place to show.
+                if model && retry.is_empty() && MODEL_PROGRESS_IN_UI.load(Ordering::Relaxed) {
+                    oh_my_moda_ui::progress_line::erase();
+                } else {
+                    oh_my_moda_ui::progress_line::draw(&stop_task, &text);
+                }
                 i = i.wrapping_add(1);
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }

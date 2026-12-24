@@ -697,7 +697,7 @@ rm -f "$L/panes-on"; verdict "$N1" "$H1Q" PASS; ci_ok "$H1Q"; worker 0
 ok "J q1 PASS＋auto＋CI → worker 只記 PR APPROVED、不合併（2026-12-12 改由 platform 合併）" bash -c 'grep -qP "^'"$N1"'\tpr/q1\t[0-9a-f]{40}\tPR APPROVED #'"$N1"'\t$" "$1" && [ "$2" = 0 ]' _ "$R/docs/coordination/.pump/prq-scan" "$(merges "$N1")"
 touch "$R/docs/coordination/.pump/prq-scan.started"
 OUT=$(cd "$R" && PR_POLL=99999 python3 -I "$R/scripts/py/pr_pump.py" --root "$R" scan --batch-state "" 2>&1)
-ok "J scan 對 PR APPROVED 推 platform 執行 pr-merge.sh pr/q1（key pr-merge-<n>-<head12>、600 秒）" bash -c 'grep -qP "^pr-merge-'"$N1"'-'"${H1Q:0:12}"'\t600\twD:pZ\t.*scripts/pr-merge\.sh pr/q1 " <<<"$1"' _ "$OUT"
+ok "J scan 對 PR APPROVED 推 platform 執行 pr-merge.sh pr/q1（一輪一則 key pr-merge-batch-<sha12>、600 秒）" bash -c 'grep -qP "^pr-merge-batch-[0-9a-f]{12}\t600\twD:pZ\t.*PR #'"$N1"'（head '"${H1Q:0:12}"'）：.*scripts/pr-merge\.sh pr/q1 " <<<"$1"' _ "$OUT"
 echo '{"result":{"tabs":[{"tab_id":"tP","label":"platform"},{"tab_id":"tL","label":"lead"}]}}' > "$L/tabs.json"
 echo '{"result":{"panes":[{"pane_id":"wD:pZ","tab_id":"tP"},{"pane_id":"wD:pT","tab_id":"tL"}]}}' > "$L/panes.json"
 OUT=$(HERDR_PANE_ID=wD:pT HERDR_TAB_ID=tL ANTHROPIC_BASE_URL=http://127.0.0.1:4000 bash "$R/scripts/pr-merge.sh" pr/q1 2>&1)
