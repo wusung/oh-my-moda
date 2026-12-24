@@ -66,9 +66,11 @@ def case(tag, mode, kind, expect):
     open(addir + "/D067SECRET-add.txt", "w").write("D067SECRET-content add\n")
     open(home + "/.ommd/settings.json", "w").write(json.dumps({"permissions": {"additionalDirectories": [addir]}}))
     target = {"out-read": (outside + "/D067SECRET-out.txt", "read"), "in-read": (proj + "/D067SECRET-in.txt", "read"),
-              "addir-read": (addir + "/D067SECRET-add.txt", "read"), "out-glob": (outside + "/D067SECRET-*.txt", "glob"), "out-grep": (outside, "grep")}[kind]
+              "addir-read": (addir + "/D067SECRET-add.txt", "read"), "out-glob": (outside + "/D067SECRET-*.txt", "glob"), "out-grep": (outside, "grep"),
+              "in-glob": (proj + "/D067SECRET-*.txt", "glob"), "addir-glob": (addir + "/D067SECRET-*.txt", "glob"), "in-grep": (proj, "grep"), "addir-grep": (addir, "grep"),
+              "auto-out-glob": (outside + "/D067SECRET-*.txt", "glob"), "auto-out-grep": (outside, "grep")}[kind]
     tool = target[1]; tgt = target[0]
-    if tool == "glob": SCEN[tag] = {"tool": "glob", "target": "D067SECRET-*.txt", "dir": outside}
+    if tool == "glob": SCEN[tag] = {"tool": "glob", "target": "D067SECRET-*.txt", "dir": os.path.dirname(tgt)}
     elif tool == "grep": SCEN[tag] = {"tool": "grep", "target": "", "dir": tgt}
     else: SCEN[tag] = {"tool": "read", "target": tgt, "dir": proj}
     REQS[tag] = []
@@ -88,6 +90,9 @@ for mode in ("default", "acceptEdits", "plan"):
     for kind, exp in (("out-read", False), ("out-glob", False), ("out-grep", False), ("in-read", True), ("addir-read", True)):
         CASES.append(("%s-%s" % (mode, kind), mode, kind, exp))
 CASES.append(("auto-out-read", "auto", "out-read", True))   # REQ-289 OQ-5：auto 維持 cwd 外唯讀放行
+# 補測（2026-12-24 lead 派工）：glob／grep 的正向（cwd 內、additionalDirectories 內）與 auto 模式 glob／grep 的 cwd 外放行
+for kind in ("in-glob", "addir-glob", "in-grep", "addir-grep"): CASES.append(("default-%s" % kind, "default", kind, True))
+for kind in ("auto-out-glob", "auto-out-grep"): CASES.append((kind, "auto", kind, True))
 
 with cf.ThreadPoolExecutor(4) as ex: X = {r["tag"]: r for r in ex.map(lambda c: case(*c), CASES)}
 fail = 0
