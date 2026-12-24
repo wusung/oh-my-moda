@@ -24,6 +24,22 @@
 > 
 > 其餘核對通過：merge-tree 三道檢查（親代計數、衝突、tree 相等）、FAIL 不沿用、附帶條件檢查、fetch 與查詢失敗的 fail-closed 分支實作正確；checks.md 所列 scripts/py/review_start.py:45 的 moda-master-key 命中的是既有秘密掃描規則字串 master_key，不是憑證，且不在本 PR diff 內。沿用路徑不更新 .review-started，依 review_next.py 的說明，下一張會在 120 秒寬限內判為 RUNNING，屬延遲而非正確性問題，不列為缺陷。
 
+## 退回（head 155133a540fa3c29d2c0a1a60bfd657a401abacf）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `8383487475b24404664f4599a2314b82c208138e`；handoff/PR-793-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-793-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `155133a540fa3c29d2c0a1a60bfd657a401abacf`；handoff/PR-793-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-793-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-793-review.md）]
+> **Head：** 155133a540fa3c29d2c0a1a60bfd657a401abacf
+> **Review：** FAIL
+> - scripts/py/review_start.py｜需求待釐清｜start() 對所有 kind（含 batch）都在建 review tab 前呼叫 review_reuse.check，批次 PR 也會沿用 PASS；但 automation.md 10b（批次列）未改、10b-pr 只寫 task PR 與 pr/*，lifecycle.md 亦未寫批次。批次 PASS 覆蓋多任務逐任務 diff，沿用是否等效未定義，且 scripts/tests/test_review_reuse.py 無批次路徑測試。請 coordinator 裁定：排除批次（kind==batch 不呼叫 check），或補規格與批次測試後重推。
+> 
+> 審查摘要：審查依據為 PR.diff 與 PR head 155133a540fa3c29d2c0a1a60bfd657a401abacf（工作樹目前是 main，未用來判定）。已核對：review_reuse.py 呼叫的 pr_lib 介面（ticket_head_verdict、review_verdict、review_raw、record_verdict、Ctx.git、Ctx.review_file）皆存在，回傳格式與用法相符；①至④的沿用條件與 fail-closed 分支，與 test_review_reuse.py 各反例對應；merge-tree 衝突與 tree 比對、親代在 origin/main 上的判定無誤。沿用路徑不寫開工紀錄，後續判定經保存檔解析，與 pr_lib.review_verdict 的既有回退邏輯一致。checks.md 的 scripts/py/review_start.py:45（moda-master-key）為既有 SECRET_RULES 規則字串，非憑證，且本 diff 未改該行，判定為誤報。未發現防護繞過、權限放寬、憑證外洩、備份暫存檔或無關改動。未實際執行 unittest（只讀權限）。
+
 ## Reply
 
 **Received（coordinator 2026-12-24 21:33:16）：** 接手。#793 review FAIL 三項（測試親代、註解、scripts.md）派背景 agent 修。
