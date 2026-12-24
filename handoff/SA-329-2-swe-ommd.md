@@ -207,4 +207,6 @@ mod range;
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-329-2-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+（OMMD-WATCH 代寫：ommd 提交後端點連續 4 次讀取逾時，沒有寫回報。）
+commit b29faa45c4d4776ce2c64d05b00ee1063b822a1f，3 個檔（+157），`status --short` 沒有輸出；3 檔與設計版逐檔相同。
+測試：未跑測試（設計版 cargo check 0 錯誤）。
