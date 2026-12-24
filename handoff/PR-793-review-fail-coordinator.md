@@ -45,3 +45,5 @@
 **Received（coordinator 2026-12-24 21:33:16）：** 接手。#793 review FAIL 三項（測試親代、註解、scripts.md）派背景 agent 修。
 
 **Done（coordinator 2026-12-24 21:41:14）：** 三項已修，重推 155133a54，等新 review。
+
+**進度（coordinator 2026-12-24 22:53:23）：** #793 review FAIL（head 155133a54）裁決：批次（kind batch）一律不沿用 PASS（批次 PASS 覆蓋多任務逐任務 diff，沿用等效未定義）。已在 review_reuse.check() 加 kind 參數，批次直接回不沿用；review_start 傳入 kind；補 test_batch_kind_never_reused；lifecycle.md 同步。重推 head f02eedcc8，POLICY auto、無衝突標記。等新 review。
