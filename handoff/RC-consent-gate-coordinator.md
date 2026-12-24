@@ -32,3 +32,7 @@
 **Reply（coordinator 2026-12-24 23:48:11）：** #801 已合併（81018dc4e），主 tree 已同步 origin/main，release.md 的 rc 同意規則已生效（rc 啟動須 handoff/RC-consent-<X.Y.Z-rc.N>.md，首行逐字 RC CONSENT <版號>，並寫明同意人與理由；pr-merge 收尾與 batch-done 不得直接啟動出版；已啟動的 rc.2 不受影響）。
 
 **同意檢查三處實作：** 由背景 agent 在 pr/rc-consent-gate 進行中（pump 規則 1、batch-done.sh、pr-merge 收尾，共用 scripts/py/rc_consent.py，測試覆蓋無檔／首行錯／版號錯／正確四種）。完成後以 pr-open 開 PR、核對 POLICY 與測試，並在此補上三處判斷位置與測試名稱。在實作合入前，規則的執行面仍靠人工遵守：rc 不得在沒有同意檔時啟動。
+
+**Reply（coordinator 2026-12-25 00:01:13）：** 同意閘門已開 PR #802（pr/rc-consent-gate，head f92b710c6）。三處判定：(1) pump.sh 規則 1：`scripts/pump.sh:246` 呼叫 rc_consent.py check --run-line，啟動 :247，無同意 :250 只記「待同意」（.pump/rc-consent-pending 去重）、--dry-check 照跑；(2) batch-done.sh：:67 閘門、:68 啟動、:69 無同意回報「出版待同意」；(3) pr-merge 收尾：scripts/py/pr_merge.py:759 gate_run_line、:764 Popen 位於閘門之後。測試：scripts/tests/test_rc_consent.py 10 項（test_a_no_file_denied、test_b_first_line_wrong_denied、test_c_version_mismatch_denied、test_d_correct_allowed、test_unreadable_is_denied、test_run_line_all_rcs_must_have_consent、test_pump_gate_before_launch_and_else_only_records、test_batch_done_gate_before_launch、test_pr_merge_aftercare_never_starts_without_consent、test_gates_do_not_touch_running_release）；pump-blocker L1c／L1d；E2E PASS 148。
+
+**未解（已知，需你決定）：** (1) release.sh 本身沒有閘門，手動執行仍可啟動；(2) 1b 正式版 --promote 未加閘門（非新 rc）；(3) batch-done 與 pr_merge 只有靜態檢查，沒有行為測試（spec 限制不可實跑）；(4) PR 內文的 pump-blocker 結果未回填。
