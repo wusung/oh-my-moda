@@ -1710,3 +1710,13 @@ rc.1 changelog 與驗收補充：
 - [ ] **v0.11.0-rc.1 changelog：** 切分支前後各查一次。
   - 未合入：沿用同一則已知限制，先以 rc.1 重跑 `s.py`。
   - 已合入：改列安全修正與行為變更（找不到檔案或 JSON 寫錯時報錯，結束碼 1），以 rc.1 重跑 `s.py`，並更新「尚無修正版」。
+
+**D-145 設定檔 `env` 的代理不生效（安全，High，rel-pm，2026-12-24，依 PM 通知）：目標 v0.12.0，不擋 v0.11.0；規劃完成標記不變。**
+
+- **實測：** v0.8.0、v0.9.0、v0.10.0 結果相同（斷網、假金鑰；端點為本機 stub、`http`、`https` 各一）。
+  - 代理設在 shell：請求都經過代理。
+  - 代理寫在 `~/.ommd/settings.json`、`~/.claude/settings.json` 或 `--settings` 的 `env`：都不經過代理；本機端點直接收到請求。自訂變數在 Bash 內是空值。
+  - 專案設定檔由 PM 以 v0.10.0 與 main 實測，結果相同（`/home/ubuntu/Workspace/ommd-sandbox/pa/envproxy/out.txt`）。
+- **證據：** `/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/envproxy145/`（`e.py`、`v8.out`、`v9.out`、`v10.out`）。
+- [x] 已知限制寫入 v0.8.0（含 rc.20）、v0.9.0、v0.10.0（含 rc.6）的 changelog 與 usage.md。
+- [ ] **v0.11.0-rc.1 changelog 已知限制：** 沿用 v0.10.0 同一則，先以 rc.1 重跑 `e.py`。
