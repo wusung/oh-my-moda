@@ -279,7 +279,21 @@ ommd 新增 `--settings` 與 `--setting-sources` 選項來載入自訂設定檔�
 - `--setting-sources <sources>`：指定要載入的設定來源，以逗號分隔的列表（user,project,local）。例如 `--setting-sources user,project` 將只載入用戶和專案設定來源。
 - 同時指定 --settings 和 --setting-sources 時，系統會適當合併設定，其中 --settings 有最高優先級。
 
-> **警告：`--settings` 指定的設定可能沒有載入，也沒有提示，其中的 `deny` 規則因此不生效（D-268，尚無修正版）。** v0.8.0、v0.9.0、v0.10.0 實測，下列情況都會發生：
+v0.11.0 起（尚未出版），`--settings` 無法使用時直接結束，不會略過設定照常執行（D-268）。**行為變更：**
+
+| 情況 | 行為 |
+|---|---|
+| 檔案不存在、不是一般檔案（例如目錄、`<(…)`）、無法讀取 | 說明原因，結束碼 1。不建立 worktree，不啟動背景行程，不送出請求 |
+| 以 `{` 開頭，但 JSON 語法錯誤 | 同上。訊息只有行號與欄位，不含內容 |
+| 檔案存在，但內容損壞 | 與以前相同：權限相關呼叫一律拒絕 |
+
+- 下列旗標的相對路徑一律以啟動 ommd 的目錄解析，搭配 `--worktree`、`--background` 與 `ommd respawn` 也一樣：`--settings`、`--config`、`--mcp-config`、`--plugin-dir`、`--add-dir`、`--agents`（加 `--agents-file`）、`--debug-file`、`--json-schema`、`--paste-cache-dir`，以及環境變數 `OMMD_SETTINGS_FILE`。`--file` 下載的檔案仍存到會話的工作目錄。
+- `--background` 或 `--worktree` 搭配 `--mcp-config`、`--plugin-dir` 時，檔案不存在會直接報錯，結束碼 1，不顯示已啟動。
+- `ommd respawn` 需要的檔案（`--settings`、`--config`、`--mcp-config`、`--plugin-dir`）已不存在時會報錯，原本的行程繼續執行。
+- 行內 JSON 存成這個行程專用的檔案，位於 `~/.local/state/ommd/settings/`，只有您能讀寫，正常結束時移除。行程被強制結束而留下的檔案，下次以行內 JSON 啟動時清掉。無法寫入（例如家目錄唯讀）時結束碼為 1，請改用設定檔。
+- 環境變數 `OMMD_SETTINGS_FILE` 指向不存在的檔案時，仍沒有提示，設定不會生效。
+
+> **警告：`--settings` 指定的設定可能沒有載入，也沒有提示，其中的 `deny` 規則因此不生效（D-268，v0.11.0 起修正，尚未出版）。** v0.8.0、v0.9.0、v0.10.0 實測，下列情況都會發生：
 >
 > - 與 `--worktree` 併用，並使用相對路徑。
 > - 檔案不存在。
@@ -936,7 +950,7 @@ v0.10.0 與更早的版本不會依 `tools` 限制工具，子代理仍可使用
 
 （對應 D-084）
 
-### Manual 模式不再詢問免權限的工具（D-095）
+### 免權限的工具與工具名稱規則（D-095）
 
 v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接執行，不再逐次詢問；`-p` 也不再因此拒絕這些工具。
 
@@ -944,22 +958,47 @@ v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接�
 
 - 讀取與搜尋：`read`、`glob`、`grep`
 - 待辦清單：`todowrite`
-- 計畫模式：`EnterPlanMode`、`ExitPlanMode`
+- 計畫模式：`EnterPlanMode`、`ExitPlanMode`（提交計畫時，由計畫核准畫面決定）
 - 代理：`Agent`、`create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent`、`sendmessage`
+- worktree（v0.11.0 起，尚未出版）：`EnterWorktree`、`ExitWorktree`。進入 `.claude/worktrees/` 以外的 worktree、捨棄變更時仍需核准，見「worktree 存取隔離工具」
 
 其他工具（例如 Bash 與寫入檔案）仍依權限模式與規則判定。v0.11.0 起（尚未出版），唯讀的 Bash 命令也免詢問，見下一節。
 
-- `permissions.deny` 與 `permissions.ask` 規則仍優先：命中 deny 一律拒絕，例外見下方「已知限制」；命中 ask 會詢問，沒有人可回答時拒絕。
-- `dontAsk` 模式不變：沒有命中 allow 規則的工具仍會被拒絕；唯讀的 Bash 命令除外（v0.11.0 起，尚未出版）。
+- `permissions.deny` 與 `permissions.ask` 規則仍優先：命中 deny 一律拒絕（v0.10.0 以前（含）有例外，見下方「已知限制」）；命中 ask 會詢問，沒有人可回答時拒絕。
+- v0.11.0 起（尚未出版），`dontAsk` 模式也直接執行上列工具，唯讀的 Bash 命令也直接執行；讀取工作目錄以外的檔案，以及其他沒有命中 allow 規則的工具，仍會拒絕。v0.10.0 以前（含）的 `dontAsk` 連這些工具也要有 allow 規則。
+- `auto` 模式仍由安全審查決定。
+
+v0.11.0 起（尚未出版），`deny`、`ask`、`allow`、`--allowed-tools`、`--disallowed-tools` 與子代理的 `tools` 清單使用同一份名稱對照，對全部內建工具都有效：
+
+- 不分大小寫，ommd 名稱與 Claude Code 名稱都可以，有沒有 `Tool` 結尾都一樣：`EnterWorktree` 與 `EnterWorktreeTool`、`SendMessage` 與 `sendmessage`、`Task` 與 `Agent`。
+- 只寫工具名稱的 `deny`，會把該工具從提供給模型的清單移除，所有權限模式都一樣。
+- `deny` 只寫 `Agent` 時，一併停用 `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent`。`Agent(名稱)`、`ask` 與 `allow` 只影響 `Agent` 本身。
+- **升級時請檢查既有設定**：以前沒有作用的規則（例如 `deny` 寫 `Task`、`EnterWorktree`、`sendmessage` 或 `create_subagent`）會開始生效。
+
+v0.11.0 起（尚未出版），`deny` 與 `ask` 的工具名稱可以用 `*` 代表任意文字（D-144）：
+
+```json
+{
+  "permissions": {
+    "deny": ["*Worktree"],
+    "ask": ["*"]
+  }
+}
+```
+
+- `*` 比對完整的工具名稱，不分大小寫：`Ba*` 涵蓋 `Bash`，不涵蓋名稱中間才出現 `Bash` 的工具。正式名稱或別名任一符合就算。
+- `"*"` 涵蓋所有工具，包括 MCP 工具。`deny` 命中的工具會從提供給模型的清單移除；`deny` 寫 `"*"` 時，模型沒有任何工具可用。
+- 只有寫出 `Agent` 才會一併停用四個 subagent 工具，`Agen*` 不會。
+- `allow` 只能在 `mcp__<伺服器>__` 之後使用 `*`，例如 `mcp__docs__*`。`*`、`B*` 等寫法會略過並顯示警告，不會放行任何工具。
+- 名稱含 `*` 時不能再帶括號，例如 `B*(git *)` 會略過並顯示警告。`Bash(git *)` 這類寫法不受影響。
+- `--allowed-tools` 與 `--disallowed-tools` 的規則相同。在 shell 中請加引號，例如 `--disallowed-tools "*"`。
 
 已知限制：
 
 - v0.10.0-rc.1 的 `read`、`glob`、`grep` 讀取工作目錄以外的檔案時也不會詢問。需要限制時，請加上 `permissions.deny` 規則。
 - 以 deny 限制讀取時，只 deny `Read` 不夠，還要 deny `Grep`，v0.10.0 與更早的版本另外要 deny `fs`；Bash 命令也能讀檔。v0.11.0 以前，指定路徑的規則不可靠，機密檔請移出 ommd 讀得到的位置；v0.11.0 起（尚未出版）改以實際檔案比對，見「檔案路徑的權限規則」（D-148）。
-- `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 目前無法用 `permissions.deny` 或 `--disallowed-tools` 禁用。這四個工具只登記與查詢代理，不執行命令；要禁止代理執行工作，請 deny `Agent`。
-- deny `EnterWorktree` 目前無效，v0.9.0 也有這個問題。需要限制時請使用預設模式（`default`），這個工具會先詢問。
-- deny `ExitWorktree` 在 v0.10.0 以前（含）無效。v0.11.0 起已修正（尚未出版，D-249），但 `default` 模式只在會捨棄變更時詢問；需要限制時請加上 deny 或 ask 規則。
-- deny 與 ask 的工具名稱目前不支援 `*`（D-144）。例如 `"*"` 不會生效，啟動時會顯示警告。請逐一寫出工具名稱。
+- v0.10.0 以前（含），`create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent`、`sendmessage`、`EnterWorktree`、`ExitWorktree` 的 `deny` 與 `ask` 規則無效。前四個工具只登記與查詢代理，不執行命令；要禁止代理執行工作，請 deny `Agent`。v0.11.0 起已修正（尚未出版）。
+- v0.10.0 以前（含），deny 與 ask 的工具名稱只有 MCP 規則可以用 `*`；`"*"` 不會生效，啟動時會顯示警告。使用這些版本時，請逐一寫出工具名稱。v0.11.0 起已支援（尚未出版，D-144）。
 - v0.10.0 與更早的版本，部分工具的核准提示不會顯示完整內容：WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。v0.11.0 起已修正（尚未出版，D-184）。
 
 （對應 D-095、D-144）
@@ -1652,7 +1691,7 @@ ommd --background --worktree my-task -p "整理 CHANGELOG"
 - `ommd respawn` 沿用同一個 worktree。該 worktree 已被刪除時報錯，結束碼 1，不會另外建立。
 - 背景工作結束後 worktree 會保留。以 `ommd attach <id>` 接續對話後，可用 `ExitWorktree` 離開並回到執行命令時的目錄。
 - 升級前以 `--worktree` 啟動的背景工作階段不能 `respawn`，請重新啟動一個。
-- `--add-dir`、`--settings` 請用絕對路徑：相對路徑會以 worktree 解析。`--settings` 找不到檔案時沒有提示，其中的 `deny` 規則不會生效，見「設定載入選項」的警告（D-268）。
+- `--add-dir`、`--settings` 等旗標的相對路徑以啟動時的目錄解析，見「設定載入選項」（D-268）。
 - 背景工作在開始前就失敗時（例如沒有設定模型），畫面仍顯示已啟動。請以 `ommd logs <id>` 確認。
 
 **已知限制（v0.9.0 到 v0.10.0）：`--background` 不要與 `--worktree` 併用（D-248）。** 指定 worktree 名稱時，畫面顯示已啟動、結束碼 0，但背景工作會立即失敗，沒有執行；`ommd logs <id>` 會顯示 `a branch named '…' already exists`。沒有指定名稱時，工作會在多建立的另一個 worktree 內執行，位置與 `ommd agents` 顯示的不同。請先自行建立 worktree，再到該目錄啟動：
@@ -1891,6 +1930,19 @@ v0.11.0 起（尚未出版），`ExitWorktree` 必須提供 `action`，與 Claud
 - 移除 worktree 不會結束其中的背景命令。以 `setsid` 等方式脫離的命令偵測不到。
 - 允許、詢問與拒絕規則可以寫 `ExitWorktree` 或 `ExitWorktreeTool`。
 
+v0.11.0 起（尚未出版），`EnterWorktree` 以 `name` 建立，或以 `path` 進入 `.claude/worktrees/` 內的 worktree 時，不需核准，任何權限模式都一樣（`auto` 由安全審查決定，D-095）。以前 `default` 模式每次都詢問，`-p` 則拒絕。進入 `.claude/worktrees/` 以外的 worktree：
+
+| 模式 | 行為 |
+|---|---|
+| `default`、`acceptEdits`、`plan`、`bypassPermissions` | 詢問一次；`-p` 拒絕 |
+| `dontAsk` | 拒絕 |
+| `auto` | 由安全審查決定；審查無法使用時改為詢問，`-p` 則拒絕 |
+
+- 核准後，工作目錄與可寫入的範圍會改變，並載入該 worktree 的專案設定；核准畫面會說明。
+- `allow` 規則、`additionalDirectories`、`--permission-prompts auto` 都不能代替這項核准。
+- 核准之後，該路徑若改指向別的 worktree，就不會進入，需要重新呼叫。
+- 想在每次進出時都詢問，請把 `EnterWorktree`、`ExitWorktree` 加入 `ask` 規則；想停用，請加入 `deny`。`-p` 沒有人能回答，命中 `ask` 時拒絕。
+
 其他規則：
 
 - `EnterWorktree` 的 `path` 必須是 `git worktree list` 列出的 linked worktree。一般目錄、worktree 的子目錄、主工作樹與其他 repo 都會拒絕。
@@ -1930,7 +1982,7 @@ v0.11.0 起（尚未出版），worktree 的位置以解析符號連結後的實
 
 | 情況 | 行為 |
 |---|---|
-| `EnterWorktree` 的 `path` 實際位於 `.claude/worktrees/` 之外，或 `.claude/worktrees` 本身連到專案外 | 互動模式先詢問；`-p` 拒絕 |
+| `EnterWorktree` 的 `path` 實際位於 `.claude/worktrees/` 之外，或 `.claude/worktrees` 本身連到專案外 | 需要核准，見上方表格 |
 | `EnterWorktree` 的 `name` 或 `ommd --worktree` 會把 worktree 放到專案外 | 直接拒絕，不建立目錄、檔案或分支；`--worktree` 以結束碼 1 結束 |
 | 連結指向專案內的其他目錄，或專案本身經由連結開啟 | 照常使用 |
 
@@ -3876,7 +3928,7 @@ repo 內的設定檔不能自行關閉權限核准。下列值寫在專案層（
 
 ```bash
 ommd --permission-mode bypassPermissions -p "..."   # 命令列旗標
-ommd --settings "$PWD/ci-settings.json" -p "..."    # 明示指定的設定檔，可放在 repo 內；檔案不存在時沒有提示（D-268）
+ommd --settings "$PWD/ci-settings.json" -p "..."    # 明示指定的設定檔，可放在 repo 內；v0.10.0 以前（含）檔案不存在時沒有提示（D-268）
 ```
 
 或寫在使用者設定 `~/.ommd/settings.json`：
@@ -4357,6 +4409,6 @@ ommd --add-dir ../shared-lib --print "/permissions"       # 列出目前的額�
 已知限制：
 
 - v0.11.0 以前，`acceptEdits` 對 Bash 檔案指令的自動放行只看目前目錄。
-- `--background` 與 `--worktree` 併用時，相對路徑會改以 worktree 解析，請用絕對路徑（尚無修正版）。解析後的目錄不存在時會略過，警告只出現在 `ommd logs <id>`。
+- v0.11.0 起（尚未出版），`--background` 與 `--worktree` 併用時也一樣（D-268）。解析後的目錄不存在時會略過並警告。
 
 （對應 SA-015）

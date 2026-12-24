@@ -9,6 +9,7 @@ use super::parse::{parsed, Form, Subject};
 use super::{path_hits, AccessKind, FileAccess, Roots};
 use crate::permission_rules::{RuleDecision, RuleList};
 use crate::settings::PermissionsSettings;
+use crate::tool_names;
 
 /// Bash 命令對一個檔案的用途，決定適用哪一種規則（FR-298-10「規則對應」，D-223）。
 /// 與檔案工具不同：deny `Read(路徑)` 不擋只寫入的目標。
@@ -112,9 +113,9 @@ impl Restrictions {
     }
 }
 
-/// 是否寫成 `Read(…)`；不論內容是否有效。
+/// 是否寫成 `Read(…)`，包含別名與含 `*` 的名稱（`ReadTool(…)`、`Re*(…)`）；不論內容是否有效。
 pub fn is_read_rule(rule: &str) -> bool {
-    rule.trim_start().to_ascii_lowercase().starts_with("read(")
+    rule.split_once('(').is_some_and(|(tool, _)| tool_names::matches(tool, "read"))
 }
 
 /// deny、ask 中是否有看不懂的 `Read(…)` 規則；它的範圍無法確定（REQ-304 FR-304-19）。

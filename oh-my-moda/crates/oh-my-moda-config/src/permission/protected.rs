@@ -60,9 +60,19 @@ pub fn check(tool_name: &str, args: &Value, cwd: &Path, home: Option<&Path>, ses
 }
 
 /// 不能由 allow 規則核准的呼叫在 Manual、AcceptEdits、DontAsk 的結果；其他模式與其他呼叫回
-/// `None`，照原流程。
+/// `None`，照原流程。[`ToolClass::AlwaysAsk`] 在 Plan、BypassPermissions 也要詢問，auto 模式送分類器。
 pub fn decision(mode: PermissionMode, class: &ToolClass) -> Option<Decision> {
-    let ToolClass::Guarded { hit, unresolvable } = class else { return None };
+    let (hit, unresolvable) = match class {
+        ToolClass::Guarded { hit, unresolvable } => (hit, unresolvable),
+        ToolClass::AlwaysAsk(what) => {
+            return match mode {
+                PermissionMode::DontAsk => Some(Decision::Deny { reason: format!("permission denied: DontAsk mode: {what}") }),
+                PermissionMode::Auto => None,
+                _ => Some(Decision::Prompt { reason: "allow rules cannot approve this".to_string() }),
+            }
+        }
+        _ => return None,
+    };
     let reason = match hit {
         Hit::ProtectedWrite(p) => format!("writes to protected path {}; allow rules cannot approve this", p.display()),
         Hit::CriticalRemoval(p) => format!("removes critical path {}; allow rules cannot approve this", p.display()),

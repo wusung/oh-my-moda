@@ -6,7 +6,7 @@
 use super::store::{BackgroundSessionRecord, BackgroundSessionStore};
 use super::trust::{link, recorded_args, LinkKind};
 use oh_my_moda_agent::tool::worktree_access::state::{self, WorktreeState};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// `main` 處理 `--worktree`：背景工作階段的行程沿用紀錄中的 worktree，其他情況建立新的。
 pub(crate) fn enter(requested: Option<String>) -> Result<(), String> {
@@ -23,6 +23,15 @@ pub(super) fn own_record() ->Option<BackgroundSessionRecord> {
     let folder = Path::new(record.cwd.as_deref()?).canonicalize().ok()?;
     let here = std::env::current_dir().and_then(|dir| dir.canonicalize()).ok()?;
     (here == folder).then_some(record)
+}
+
+/// 本行程屬於以 `--worktree` 啟動的背景工作階段時，使用者當初執行命令的目錄（D-268）。
+pub(crate) fn launch_dir() -> Option<PathBuf> {
+    recorded_launch_dir(&own_record()?)
+}
+
+pub(super) fn recorded_launch_dir(record: &BackgroundSessionRecord) -> Option<PathBuf> {
+    record.worktree.as_ref().map(|state| state.original_dir.clone())
 }
 
 /// 以 `--worktree` 啟動的工作階段，紀錄中的目錄必須還在。不執行 git，可在判定信任之前呼叫。

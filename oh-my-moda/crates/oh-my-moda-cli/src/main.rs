@@ -24,7 +24,6 @@ use crossterm::{
     ExecutableCommand,
 };
 use std::io::{self, stdout, Write, Read, IsTerminal};
-use std::path::PathBuf;
 use tracing_subscriber;
 use std::env;
 
@@ -116,7 +115,7 @@ fn main() {
         std::process::exit(0);
     }
     // Set environment variables from command line arguments
-    args::apply_settings_arg(&args.settings); setup::apply_config(&mut args);
+    args::launch_paths::apply(&mut args); setup::apply_config(&mut args);
     if let Some(sources) = &args.setting_sources {
         unsafe {
             std::env::set_var("OMMD_SETTING_SOURCES", sources);
