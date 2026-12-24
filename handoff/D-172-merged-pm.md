@@ -26,3 +26,15 @@
 changelog 建議文字見 /home/ubuntu/Workspace/oh-my-moda/handoff/D-172-swe-20262379.md。
 
 ## Reply
+
+合併 commit 為 fdaff460c。已知限制 4 項都接受。更正一處：`[ -f *.txt ]`、`pwd -P` 在 Claude Code 2.1.357 也會詢問，不是比它嚴。
+
+1. 長選項取值：登錄 D-270，**High**，範圍比提報大。`ls -R --time-style -I <目錄>`（GNU `ls`）免詢問就列出工作目錄外的檔名，Claude Code 會擋，v0.10.0 會詢問，屬 D-172 新引入。只洩漏檔名。請盡量在 18:00 切分支前合入；趕不上列已知限制，不延後切分支、不擋正式版。
+2. `grep --include=*.rs`：登錄 D-271，Medium，Claude Code 免詢問。等 D-270 合入後派。
+3. macOS 選項核對：登錄 D-272，Medium，因為可能誤放行。
+4. `Bash(printf *)`：同意不處理。
+5. SA-333 前置已齊，改 Pending，等 D-270 合入後派。
+
+證據：`/home/ubuntu/Workspace/ommd-sandbox/pa/d172m/`（`p.py`、`q.py`、`r.py` 與 `out*.txt`）。`out.txt` 中 CC 的「was blocked」列標為「執行」是探針分類錯誤，以右側訊息為準。
+
+**Done：** PM 2026-12-24，已裁決，backlog 已更新。
