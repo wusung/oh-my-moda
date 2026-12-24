@@ -392,14 +392,18 @@ class Park(Repo):
         self.record(path=arc / f"{TID}-merge-platform.md", ago=900)
         self.assertEqual(len(PW.scan(self.ctx, 0, TABS)), 1, "worktree／分支已清掉、紀錄未合入 → 通知")
 
-    def test_scan_closed_skips_when_tab_open(self):
-        """TLA+ 缺陷 3：前置 PR 關閉但原 swe 的 tab 還開著 → 不推 lead 裁決（比照 MERGED）；tab list 無法解析 → 本輪不發。"""
+    def test_scan_closed_notifies_even_when_tab_open(self):
+        """review PR #778 第三輪：前置 PR 關閉、原 swe tab 仍開著（HOLD：未提交改動）→ 仍通知 lead（訊息註明 tab 開著）；tab list 無法解析 → 本輪不發。"""
         self.assertEqual(PW.scan(self.ctx, 0, TABS_OPEN), [])   # OPEN：記快照
         self.set_state("CLOSED")
-        self.assertEqual(PW.scan(self.ctx, 0, TABS_OPEN), [])
+        opened = PW.scan(self.ctx, 0, TABS_OPEN)
+        self.assertEqual([k for k, _ in opened], [f"park-{TID}-pr736-closed"])
+        self.assertIn("仍開著", opened[0][1])
         self.assertEqual(PW.scan(self.ctx, 0, "not json"), [])
         self.assertEqual(PW.scan(self.ctx, 0, ""), [])
-        self.assertEqual([k for k, _ in PW.scan(self.ctx, 0, TABS)], [f"park-{TID}-pr736-closed"])
+        closed_tab = [k for k, m in PW.scan(self.ctx, 0, TABS)]
+        self.assertEqual(closed_tab, [f"park-{TID}-pr736-closed"])
+        self.assertNotIn("仍開著", PW.scan(self.ctx, 0, TABS)[0][1])
 
 
 if __name__ == "__main__":

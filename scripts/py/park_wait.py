@@ -402,8 +402,12 @@ def scan(ctx, ttl, tabs_json=""):
             out.append((f"park-{tid}-pr{n}-merged", f"推進器（事實核對）：{tid}（{lbl}，派工單 {p}）等的前置 PR #{n} 已合入；"
                         f"{lbl} 的 tab 已關，worktree 與分支保留。請派 swe 接續（依派工單「接續」段：git merge main → 重跑測試 → task_pr.py 開 PR）；"
                         "新派工單不要再寫「**等前置 PR：**」。開出 task PR、派新單或 backlog 改為 Pending／Pending-Impact／Deployed／Done 後即停止通知。"))
-        elif st == "CLOSED" and not decided and labels is not None and lbl not in labels:
-            out.append((f"park-{tid}-pr{n}-closed", f"推進器（事實核對）：{tid}（{lbl}，派工單 {p}）等的前置 PR #{n} 已關閉、沒有合入；"
+        elif st == "CLOSED" and not decided and labels is not None:
+            # review PR #778（第三輪）：tab 還開著（worktree 有未提交改動而 HOLD）時也要通知，否則停放永遠無人裁決
+            tab_note = ""
+            if lbl in labels:
+                tab_note = f"原 swe（{lbl}）tab 仍開著（未收尾：未提交改動或執行中），請先由 lead 指示該 swe 收尾或關 tab；"
+            out.append((f"park-{tid}-pr{n}-closed", f"推進器（事實核對）：{tid}（{lbl}，派工單 {p}）等的前置 PR #{n} 已關閉、沒有合入；{tab_note}"
                         "不由停放流程自動開工（verify-fail 修正仍由規則 10 派，PR-778 review 裁決）。請 lead 裁決（改做法接續、改等別的 PR〔改標記〕或作廢），裁決寫在該派工單標記之後：新的結案行（**作廢：**／**Done：**…）"
                         "或新 swe 派工單的絕對路徑，或 backlog 該列改為 Pending／Pending-Impact／Deployed／Done；之後即停止通知。"))
     return out
