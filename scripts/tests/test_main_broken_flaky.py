@@ -61,6 +61,41 @@ class Flaky(unittest.TestCase):
         f = self.ctx.log_file
         return f.read_text(encoding="utf-8").splitlines() if f.exists() else []
 
+    def two_tickets(self):
+        """較新的單沒有標記（另一個 commit），較舊的單有「**偶發：**」。"""
+        self.ticket(flaky=True, age=1200)
+        new = f"MAIN-CI-fail-{self.after[:12]}"
+        p = self.root / "handoff" / f"{new}-verify-fail.md"
+        p.write_text(f"**Task ID:** {new}\n**分類：** 實作缺陷\n")
+        t = time.time() - 300
+        os.utime(p, (t, t))
+        return new
+
+    def test_newer_unflagged_does_not_block_older_flaky(self):
+        """PR #770 review：main 綠、新單無標記 → 不派新單（log 一行）、繼續派較舊的偶發單；300 秒內下一輪新單節流也不擋。"""
+        new = self.two_tickets()
+        out, calls = self.dispatch(GREEN)
+        self.assertEqual(out, "MAINFIX SWE-FIX STARTED swe-9 wD:p9")
+        self.assertEqual([c[-2:] for c in calls], [[self.tid, "--no-overflow"]])
+        self.assertEqual(sum(f"{new}-verify-fail.md 不派 swe" in x for x in self.log_lines()), 1)
+        self.assertTrue((self.ctx.pump_dir / f"main-fix-try-{new}").exists())
+        out, calls = self.dispatch(GREEN)   # 新單仍在 300 秒節流內
+        self.assertEqual([c[-2:] for c in calls], [[self.tid, "--no-overflow"]], out)
+        self.assertEqual(sum(f"{new}-verify-fail.md 不派 swe" in x for x in self.log_lines()), 1, "同一單只記一次")
+
+    def test_newer_unflagged_red_keeps_newest_only(self):
+        """main 紅：維持只處理最新一張未修的單（CAP+1），較舊的偶發單不同時派。"""
+        new = self.two_tickets()
+        out, calls = self.dispatch(RED, runs=[])
+        self.assertEqual([c[-1] for c in calls], [new], out)
+
+    def test_newer_unflagged_with_pr_record_older_flaky_green(self):
+        """新單已有 PR 紀錄（修正中）、main 綠 → 較舊的偶發單仍派。"""
+        new = self.two_tickets()
+        (self.root / "handoff" / f"{new}-merge-platform.md").write_text("x\n")
+        out, calls = self.dispatch(GREEN)
+        self.assertEqual([c[-2:] for c in calls], [[self.tid, "--no-overflow"]], out)
+
     def test_flaky_green_dispatches_normal_cap(self):
         self.ticket()
         self.assertEqual(M.flaky_reason(self.ctx, self.tid), "跨 process 競態，偶爾失敗")

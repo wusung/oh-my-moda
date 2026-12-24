@@ -474,24 +474,32 @@ def fix_dispatch(ctx, now=None):
     單有「**偶發：**」行（flaky_reason）：main 已綠／green_after 不算已修（只認 resolved 的 ① 歸檔 ② 修正分支合入）；main 不是紅的 → 照一般 swe 上限
     （swe-fix-start.sh --no-overflow，不超額）；main 紅 → 與一般單相同（CAP+1）。"""
     now = now or time.time()
-    st, runs, skip = None, None, ""
+    st, runs, skip, hold = None, None, "", ""
     for mt, tid in _tickets(ctx, now, "verify-fail"):
         why = resolved(ctx, tid, mt)
         if not why:
+            fl = flaky_reason(ctx, tid)
+            if hold and fl is None:
+                continue   # 較新的單已擋住（舊碼在此返回）；main 不是紅的時只再往下找偶發單（PR #770 review）
             if (ctx.handoff / f"{tid}-merge-platform.md").exists():
-                return f"MAINFIX SKIP {tid} 已有 PR 紀錄（規則 10 一般路徑處理）"
+                hold = hold or f"MAINFIX SKIP {tid} 已有 PR 紀錄（規則 10 一般路徑處理）"
+                continue
             tr = ctx.pump_dir / f"main-fix-try-{tid}"
             if not older_than(tr, FIX_RETRY, now):
-                return f"MAINFIX SKIP {tid} {FIX_RETRY} 秒內已試過"
+                hold = hold or f"MAINFIX SKIP {tid} {FIX_RETRY} 秒內已試過"
+                continue
             ctx.pump_dir.mkdir(parents=True, exist_ok=True)
             tr.touch()   # main 已綠／gh 失敗也節流（每輪不重查 GitHub）
             st = st or main_state(ctx, now=now)
-            fl, red = flaky_reason(ctx, tid), st.get("status") == "fail"
+            red = st.get("status") == "fail"
+            if hold and red:
+                break   # main 紅：維持「只處理最新一張未修的單」
             if not red and fl is None:
                 w = f"main 不是紅的（{st.get('status')}：{L.safe_text(st.get('why') or st.get('sha', '')[:12], 120)}）"
                 if st.get("status") == "pass":
                     green_note(ctx, tid, w)
-                return f"MAINFIX SKIP {tid} {w}"
+                hold = hold or f"MAINFIX SKIP {tid} {w}"
+                continue   # 不返回：較舊的偶發單仍要派（PR #770 review）
             if fl is None and runs is None:
                 repo = _repo(ctx)
                 runs = main_runs(ctx, repo) if repo else None
@@ -507,6 +515,8 @@ def fix_dispatch(ctx, now=None):
                 return f"MAINFIX {r}"
             green_note(ctx, tid, why)
         skip = skip or f"MAINFIX SKIP {tid} 已修（{why}）"
+    if hold:
+        return hold   # 有未修的單擋住：不另開 triage 單（同舊碼提前返回）
     return red_triage(ctx, now, st, runs) or skip or "MAINFIX NONE"
 
 
