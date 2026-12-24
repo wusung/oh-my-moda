@@ -23,3 +23,12 @@
 **釐清完成：** 2026-12-25 PM —— dev 要做：(1) AC-050-04：實作外掛 skill 內嵌 !`touch <檔>` 在 --restricted 下不執行（REQ-050 第 1 批，不加旗標仍執行），並補對應測試；(2) AC-016-04：REQ-016 已有 PM 裁決（「PM 裁決（2026-12-20，backlog e45f4129a）」段，OQ-1＝小寫別名＋stderr 一行 deprecation，別名期間斷言 Bash、Read），review 稱「找不到」不成立，dev 在 Reply 引用該段，並確認 ac016_04 與裁決一致；(3) AC-016-11 的 Stop 替代測試：不計入 AC-016-11 驗收，可保留但須改名並註明非 AC-016-11。dev 不做：(a) AC-016-11 的 SessionStart 實測，原因：SessionStart 屬 SA-346（Blocked，REQ-309）第一批，等 SA-346 部署後補驗；(b) AC-016-09 資源工具（ListMcpResourcesTool／ReadMcpResourceTool）的歸類與 init 過濾改動，原因：REQ-016 AC-016-09 未定義歸類，已請 SA 修訂（wD:p18），本輪不改該段判定，待 REQ 修訂後另行釐清。REQ：本次 PM 不修訂；AC-016-09 與 FR-016-05 修訂由 SA 執行，commit 另行附上。
 
 **釐清完成（更新，取代上一行 dev 不做 (b)）：** 2026-12-25 PM —— REQ 已由 SA 修訂（05ad14877，FR-016-05、AC-016-09；實測 /home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-017/out/run-2.json）。dev 要做：AC-016-09 實作對齊修訂後 REQ：(1) ListMcpResourcesTool、ReadMcpResourceTool、ReadMcpResourceDirTool 為內建工具：`--tools ""`、`--tools Read` 須過濾掉；`--disallowedTools mcp__*` 不得移除它們，只有裸名可移除（移除 e491639aa 的「mcp__* 涵蓋資源工具」行為）；(2) 測試 stub MCP 宣告 resources 能力並提供一筆 resource，`--mcp-config --strict-mcp-config`，以 init tools 清單判定 AC-016-09 四案；(3) 其餘同上一行 (1)(2)(3)。dev 不做：AC-016-11 SessionStart 實測（等 SA-346）。
+
+## Triage Reply（2026-12-25）
+
+- **裁決：需修。** 實作缺陷，依上段 2026-12-25 PM 釐清（「釐清完成（更新）」）執行。
+- **派出單（派工依據）：** `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-017-verify-fail.md`（本檔）。
+- **執行位置：** 原分支 `SA-017-swe-20262361`，worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-017-swe-20262361`（HEAD e491639aa）。不另開分支。
+- **狀態：排隊中。** 原 `swe-20262361` pane 已不在 herdr 列表，swe 4/4 已滿。名額一空，依 `next_n swe` 開 tab 在上述 worktree 內執行。
+- **範圍：** 只做釐清列出的項目：(1) AC-050-04；(2) AC-016-04 引用 PM 裁決段並核對 ac016_04；(3) AC-016-11 的 Stop 替代測試改名並註明非 AC-016-11；AC-016-09 依修訂後 FR-016-05 修正（移除 e491639aa 的「mcp__* 涵蓋資源工具」行為，資源工具只受裸名與 `--tools` 過濾，測試 stub 宣告 resources 能力）。不做 AC-016-11 SessionStart 實測（等 SA-346）。
+- **驗收：** 本機 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 通過（貼真實輸出摘要）；AC-016-09 四案依修訂後判定；完成後 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-017` 重推。
