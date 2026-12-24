@@ -31,3 +31,15 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-172` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #761 review agent FAIL（head 2ac18c1968d3ae272bdb8cf7fb0c0942f5748033）
+**來源：** 任務分支 `D-172-swe-20262374` 的 PR #761 review agent FAIL（head 2ac18c1968d3ae272bdb8cf7fb0c0942f5748033），PR https://github.com/wusung/oh-my-moda/pull/761
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-172｜實作缺陷｜`strings -o <外部檔案>` 不詢問就讀出工作目錄外的檔案，違反 FR-304-11。`readonly/commands.rs:211` 把 `o` 列為取值的短選項（`"enostTU"`），但 binutils 的 `-o` 不取值，是 `--radix=o` 的別名。`options::parse` 因此把 `strings -o ../../out/o.txt`、`strings -o /etc/passwd`、`strings -o ~/.ssh/id_rsa` 的路徑當成選項的值，既不放進 `operands`，也不放進 `paths`，`scope.content` 完全沒有檢查。寫明路徑的 `Read(路徑)` 規則不受影響:`permission/bash_files/commands.rs:74` 的 `strings` 取值選項是 `"TUenst"`，沒有 `o`，兩份清單不一致。修正:`o` 移到不取值的 `flags`，補上這幾個命令的測試，並逐一核對其他命令的取值選項與手冊一致。
+> D-172｜實作缺陷｜`ls | rg L1 </dev/null` 不詢問就搜尋整個目前目錄，可讀出被 deny `Read` 的檔案，違反 FR-304-19。`readonly.rs` 的 `search` 只要 `piped` 為真且沒有路徑就略過 `scope.tree(".")`，但 `</dev/null` 取代了管線的標準輸入，而 `syntax.rs` 的 `redirect` 對 `/dev/null` 回傳 `None`，`Stage` 沒有留下這項資訊。`rg` 的標準輸入不是檔案、管線或 socket 時會改為搜尋目前目錄。修正:這一段有任何標準輸入重新導向時，不視為讀取管線，並補上搭配 deny `Read(./secret.txt)` 的測試。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-172` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

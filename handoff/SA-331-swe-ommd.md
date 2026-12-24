@@ -309,4 +309,29 @@ perl -pi -e '$_ .= $/ . q{技能內文可以使用參數：`$ARGUMENTS` 是全�
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-331-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+commit 711b03072870fd976aaa3740ac40c0c994abc11b
+
+第 4 項原始輸出：
+
+status --short：(無輸出，已淨)
+
+show --stat HEAD：
+commit 711b03072870fd976aaa3740ac40c0c994abc11b
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 14:09:41 2026 +0800
+
+    SA-331: 技能支援具名參數與技能目錄變數（試跑）
+
+ docs/usage.md                                      |  2 ++
+ .../src/skill_catalog/frontmatter.rs               | 10 ++++++
+ .../src/skill_catalog/frontmatter/tests.rs         | 10 ++++++
+ .../oh-my-moda-agent/src/skill_catalog/mod.rs      | 2 ++
+ .../oh-my-moda-agent/src/skill_catalog/sources.rs  | 1 +
+ .../crates/oh-my-moda-agent/src/tool/skill.rs      | 4 ++-
+ .../oh-my-moda-agent/src/tool/skill/arguments.rs   | 20 +++++++----
+ .../src/tool/skill/arguments/slot.rs               | 40 ++++++++++++++++++++++
+ .../src/tool/skill/arguments/tests.rs              | 27 +++++++++++++++-
+ .../crates/oh-my-moda-cli/tests/d103_skill_tool.rs | 11 ++++++
+ 10 files changed, 119 insertions(+), 8 deletions(-)
+
+測試：未跑測試
