@@ -11,9 +11,16 @@
 3. sa 負責補 REQ-189 FR-189-13 表的 `auto` 欄；本單不改 REQ 條文。
 4. 不改驗收腳本（期望不改）。
 **Acceptance Criteria:**
+- 依 REQ-189 AC-189-33（948af5470，PM 採用）：auto 下 7e、7f 一律詢問本機使用者，分類器請求數 0，`-p` 拒絕。
 - 以 rebuilt 執行檔重跑 D-180 第 7e、7f：auto 模式出現詢問。
 - `cargo test` 相關套件通過，PR 的 `cargo test` 步驟不是 skipped。
 - 其餘 D-180 項目結果不變。
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow）。修正後以 task_pr.py open 開 PR，不直接執行 gh。
 
 ## Reply
+
+### 排隊（rel-triage，2026-12-24）
+- **狀態：排隊，尚未派工。** rel-swe 名額 2/2 已佔：`rel-swe-20262395`（wD:t343，D-036 定位）、`rel-swe-20262396`（wD:t344，PM Q2 D-164，交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-37f7cf48f-rel-swe-20262396.md`）。
+- **派工條件：** 上述任一 rel-swe tab 結束（推進器關 tab）後，triage 立即派本單。派工前在 `/home/ubuntu/Workspace/oh-my-moda` 從 main 建立 `REGRESS-37f7cf48f-rel-swe-<n>` worktree（`<n>` 以 `next_n swe` 取號），再開 tab 送本單。
+- **依據：** PM Q3 裁決（`/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-37f7cf48f-pm-rulings.md` Reply，6df87d853）；sa 已補 REQ-189 FR-189-13 `auto` 欄（948af5470）。
+- **腳本：** 不改（期望不改），qa 另有修正清單（`/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-37f7cf48f-qa-scripts.md`）。
