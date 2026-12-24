@@ -28,3 +28,13 @@
 4. 裁決與派出的單寫在本單 Reply。
 
 ## Reply
+
+### 裁決（triage，2026-12-25）
+
+- **步驟 1（實跑）：** `ci-result.sh --sha 791cf033a2a2…` 輸出：`JOB build-test failure`；`FAILED sa050_restricted::ac050_05_settings_env_does_not_enable_restricted`；`CI FAIL 51681504631 tests=1`。其餘 job（lint、fmt、scripts-e2e、windows-build、deps）皆 success。
+- **步驟 2（肇事）：** 上次綠 `d94716231` 之後的 commit 中，行為變動為 `7ed3426eb` D-145 階段 A「設定檔 env 區段在啟動時套用」（PR #783，merge `cb9a864fe`）。`git log` 顯示該段 commit 作者 wusung。
+- **結論：需修（實作缺陷）。** D-145 讓設定檔 env 的 `OMMD_RESTRICTED=1` 啟用受限模式，違反 REQ-050 AC-050-05（「寫在使用者設定的 env → 仍有 bash」）。測試本身符合條文，不是測試問題。
+- **不 revert：** D-145 的其餘 env 行為已在 main 上運作；只排除受限模式兩個鍵即可，revert 會拖累 D-145 其他條目。
+- **派出單（絕對路徑）：** `/home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-CI-fail-791cf033a2a2-verify-fail.md`。swe 於 origin/main 開分支修正，不改測試斷言。
+- **PM 需確認：** AC-050-05 是否仍為現行意圖（若要改成設定檔可啟用，須 SA 修訂條文，本單隨之調整）。PM 已由 triage 通知。
+- **main 狀態：** main 維持紅燈直到修正合入並通過測試；以 `main_broken.py state` 為準。
