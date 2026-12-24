@@ -26,3 +26,5 @@
 **限制：** `/compact` 指令尚不存在（SA-347），壓縮後的行為只以自動壓縮驗證。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #784 09a3cc0c002dcbbb48c43711a5a883eab3bc3194（pr_merge.py）
