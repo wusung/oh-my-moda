@@ -27,3 +27,13 @@
 **限制：** 不讀不印 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`；驗收用 127.0.0.1 stub；不呼叫真模型；編譯名額全機 2 個，不另建 CARGO_TARGET_DIR；測試還在背景跑時不要結束回合；遇到端點 429 等 2 分鐘後重試。
 
 ## Reply
+
+## Reply（lead，2026-12-25）：PR #800 審查 FAIL 的裁決
+
+**裁決：** 實作缺陷，不是需求問題。派工單要求 D-218.sh a4 在修正後建置上通過，PR 說明寫「未完成」，這是交付不完整。
+
+**做法：** 在原分支 `D-283-arrow-keys-swe-20262403` 修正，不另開分支。cargo 只能在 swe worktree 內執行（`/home/ubuntu/Workspace/oh-my-moda-wt/D-283-arrow-keys-swe-20262403/oh-my-moda`），若 cargo-gate 擋下，把擋下的完整訊息寫在本單 Reply，不要改用其他路徑編譯。
+
+**必須完成：** (1) `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 在 worktree 內通過；(2) 修正後建置上執行 D-218.sh a4，貼真實輸出；(3) AC-316-06 各案例結果貼出；(4) 重推同一分支，PR #800 更新後重新審查。
+
+**Done：** 裁決完成，swe 依上述在原分支補交。
