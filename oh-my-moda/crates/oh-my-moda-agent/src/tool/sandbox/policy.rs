@@ -180,6 +180,8 @@ fn protected(writable: &[PathBuf], ctx: &Context) -> Vec<PathBuf> {
     out.extend(ctx.home.iter().flat_map(|h| [oh_my_moda_config::trust::list_path(h), h.join(".ommd.json")]));
     // worktree 狀態決定離開時切換到哪裡、移除哪個目錄（REQ-189 FR-189-17）。
     out.extend(ctx.home.iter().map(|h| crate::tool::worktree_access::state::dir_in(h)));
+    // `--settings` 的行內 JSON：會話中會重新讀取（D-268）。
+    out.extend(ctx.home.iter().map(|h| oh_my_moda_config::inline_settings::dir_in(h)));
     out
 }
 

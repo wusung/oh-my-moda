@@ -12,6 +12,7 @@ pub mod debug;
 pub mod denied_mcp;
 pub mod env;
 pub mod idp;
+pub mod inline_settings;
 pub mod link_registry;
 pub mod managed_path;
 pub mod mcp;
