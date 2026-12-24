@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use super::expand::tilde;
-use super::inline;
+use super::{bash_only, inline};
 use super::vars::{Choice, Vars};
 use super::wrapper::{unwrap, Unwrapped};
 use crate::bash_script::{Ch, Item, Op, ShellWord, Simple};
@@ -134,6 +134,16 @@ impl State {
         }
     }
 
+    /// `${ 命令; }` 在目前的 shell 執行：併入其中對目錄與變數的變更（可能沒有執行）。
+    fn absorb(&mut self, inner: &State) {
+        add(&mut self.dirs, &inner.dirs);
+        add(&mut self.seen, &inner.seen);
+        self.vars.weaken(&inner.vars);
+        self.moved |= inner.moved;
+        self.cdpath |= inner.cdpath;
+        self.home = self.home.take().filter(|home| inner.home.as_ref() == Some(home));
+    }
+
     /// 記下要走訪的內嵌腳本長度；超過總量時回傳 `false`。
     pub fn spend(&self, len: usize) -> bool {
         // 每個腳本另計固定的成本
@@ -219,8 +229,13 @@ pub(in crate::permission) fn run(visitor: &mut dyn Visitor, items: &[Item], stat
 }
 
 fn simple(visitor: &mut dyn Visitor, cmd: &Simple, state: &mut State, before: Op, after: Op) {
+    let in_place = !cmd.subs.is_empty() && bash_only::substitutes_in_place(cmd);
     for sub in &cmd.subs {
-        run(visitor, sub, &mut state.subshell());
+        let mut inner = state.subshell();
+        run(visitor, sub, &mut inner);
+        if in_place {
+            state.absorb(&inner);
+        }
     }
     visitor.redirects(cmd, state);
     for word in cmd.words.iter().map(ShellWord::text) {
@@ -231,7 +246,7 @@ fn simple(visitor: &mut dyn Visitor, cmd: &Simple, state: &mut State, before: Op
             _ => {}
         }
     }
-    match unwrap(&cmd.words) {
+    match unwrap(&bash_only::command_words(cmd)) {
         Unwrapped::Command { name, args, chdir, in_shell, .. } => match name.as_str() {
             "cd" | "pushd" | "popd" if in_shell => change_dir(&name, args, state, before, after),
             _ => visitor.command(&name, args, state, chdir.as_ref()),

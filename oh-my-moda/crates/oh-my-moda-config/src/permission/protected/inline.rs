@@ -10,9 +10,8 @@ use super::options::{parse, Spec};
 use super::vars::Environment;
 use super::walk::{State, Visitor};
 use super::wrapper::{unwrap, Unwrapped};
+use super::{bash_only, reading};
 use crate::bash_script::{invocation, is_shell, Ch, Invocation, Item, ShellWord, Simple, Source, UNKNOWN};
-
-mod read;
 
 /// 最多走訪幾層腳本；與解析器的巢狀上限相同。
 const MAX_NEST: usize = 40;
@@ -40,7 +39,6 @@ struct Script {
 /// 外層展開變數之後，內層 shell 收到的文字。
 struct Text {
     text: String,
-    bash: bool,
     /// 看不出內容的部分；`text` 中以代號表示。
     marks: Vec<Ch>,
 }
@@ -52,7 +50,7 @@ pub(super) fn run(visitor: &mut dyn Visitor, cmd: &Simple, state: &State) {
         return;
     }
     let mut found = Vec::new();
-    scripts(&read::words(cmd), Environment::default(), state, &mut found);
+    scripts(&bash_only::script_words(cmd),Environment::default(), state, &mut found);
     found.iter().for_each(|script| script.run(visitor));
 }
 
@@ -114,12 +112,12 @@ impl Script {
             let mut words = words.iter().flat_map(|w| outer.vars.replace(w, &choice)).map(outside);
             let Some(script) = words.next() else { continue };
             let args: Vec<ShellWord> = words.collect();
-            let text = Text::new(script, self.bash);
+            let text = Text::new(script);
             let state = outer.inner_shell(outer.vars.inherited(&self.env, &args));
             if state.nest > MAX_NEST || !state.spend(text.text.len()) {
                 visitor.unread(&text.shown(), false);
-            } else {
-                read::read(visitor, &text, &state);
+            } else if !reading::visit(visitor, &text.text, self.bash, &state, &|items| text.restore(items)) {
+                visitor.unread(&text.shown(), false);
             }
         }
     }
@@ -140,9 +138,14 @@ fn outside(word: ShellWord) -> ShellWord {
 const FIRST_MARK: u32 = 0xF_0000;
 const LAST_MARK: u32 = 0xF_FFFD;
 
+/// 是否為代表看不出內容的代號。
+pub(super) fn is_mark(c: char) -> bool {
+    (FIRST_MARK..=LAST_MARK).contains(&u32::from(c))
+}
+
 impl Text {
-    fn new(script: ShellWord, bash: bool) -> Self {
-        let mut new = Text { text: String::new(), bash, marks: Vec::new() };
+    fn new(script: ShellWord) -> Self {
+        let mut new = Text { text: String::new(), marks: Vec::new() };
         for ch in script.0 {
             if ch.c != UNKNOWN {
                 new.text.push(ch.c);

@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 use super::check::{shown, Checker};
 use super::expand::{components, globs, tilde};
 use super::options::{parse, Parsed, Spec};
-use super::walk::{self, State, Visitor};
+use super::walk::{State, Visitor};
 use super::wrapper::is_assignment;
-use super::Hit;
-use crate::bash_script::{self, Ch, ShellWord, Simple};
+use super::{reading, Hit};
+use crate::bash_script::{Ch, ShellWord, Simple};
 
 /// 每種結果各記第一個；關鍵路徑優先回報，因此找到其他結果時不立即停止。
 struct Walker<'a> {
@@ -20,11 +20,9 @@ struct Walker<'a> {
 
 /// 判定整個 Bash 命令。
 pub(super) fn check(command: &str, checker: &Checker) -> Option<Hit> {
-    let (items, parsed) = bash_script::parse(command);
-    let mut state = State::new(checker.cwd, checker.home);
     let mut walker = Walker { checker, write: None, critical: None, unknown: None };
-    walk::run(&mut walker, &items, &mut state);
-    if parsed.is_err() && walker.critical.is_none() && mentions_removal(command) {
+    let complete = reading::visit(&mut walker, command, false, &State::new(checker.cwd, checker.home), &|_| {});
+    if !complete && walker.critical.is_none() && mentions_removal(command) {
         walker.critical = Some(Hit::CriticalRemoval(PathBuf::from(command.trim())));
     }
     walker.critical.or(walker.write).or(walker.unknown)

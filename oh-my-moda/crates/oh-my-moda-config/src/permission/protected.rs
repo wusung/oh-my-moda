@@ -7,6 +7,7 @@
 //! - `check`：單一路徑；`expand`：大括號、`~`、萬用字元。
 //! - `unknown`：刪除目標含變數或命令替換；`vars`：命令內的變數設定；`wild`：無法預知結果的萬用字元。
 //! - `inline`：`sh -c` 等內嵌腳本。
+//! - `reading`：同一段文字的各種讀法；`bash_only`、`ampersand`：只有 bash 或 dash 才有的解讀。
 //! - `walk`：走訪 Bash 各段命令並追蹤目前目錄（與 `bash_files` 共用）；`command`：各段命令的判定；
 //!   `wrapper`、`options`：包裝指令與選項。
 
@@ -17,12 +18,15 @@ use serde_json::Value;
 use super::{Decision, ToolClass};
 use crate::settings::PermissionMode;
 
+mod ampersand;
+mod bash_only;
 mod check;
 pub(super) mod command;
 pub(super) mod expand;
 mod inline;
 pub(crate) mod names;
 pub(super) mod options;
+mod reading;
 mod session;
 mod unknown;
 mod vars;
