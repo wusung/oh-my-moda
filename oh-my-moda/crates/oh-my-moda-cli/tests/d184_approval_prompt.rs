@@ -82,8 +82,8 @@ fn ac04_eighty_parameters_are_all_shown() {
 #[test]
 fn ac10_other_tools_show_every_parameter() {
     for (name, input, shown) in [
-        ("EnterWorktreeTool", json!({"name": "wt", "note": "a\nb"}), vec!["    name: wt", "    note: a", "      b"]),
-        ("EnterWorktreeTool", json!({}), vec!["    (no parameters)"]),
+        ("memory", json!({"name": "wt", "note": "a\nb"}), vec!["    name: wt", "    note: a", "      b"]),
+        ("memory", json!({}), vec!["    (no parameters)"]),
     ] {
         let (prompt, _) = refuse(&Sandbox::new(), &[], tool(name, input));
         assert_eq!(prompt.0[0], format!("Permission required for: Execute tool: {name}: {REASON}"));

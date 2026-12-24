@@ -3,9 +3,8 @@
 use super::events::tool_result_message;
 use super::generate::TurnFallback;
 use super::loop_guard::LoopGuard;
-use super::tool_permission::{is_readonly_tool, should_show_permission_notification, ToolPermission};
+use super::tool_permission::{should_show_permission_notification, ToolPermission};
 use super::{debug_tools, empty_response, prompt_answer, AgenticLoop};
-use oh_my_moda_config::settings::PermissionMode;
 use oh_my_moda_hooks::StopDecision;
 use oh_my_moda_model::traits::Generation;
 use std::future::Future;
@@ -145,17 +144,14 @@ impl AgenticLoop {
                         }
                     }
 
-                    if self.plan_mode.get() == PermissionMode::Plan && self.tools.contains_key(&tool_call.name) && !hook_asks {
-                        if is_readonly_tool(&tool_call.name) {
-                        } else {
-                            let plan_msg = format!("tool \"{}\" not executed: plan mode — present the plan via ExitPlanMode for approval", tool_call.name);
-                            guard.record(&tool_call.name, &tool_call.args, "planned (not executed, plan mode)");
-                            messages.push(tool_result_message(&tool_call_id, plan_msg.clone(), false));
-                            self.record_tool_result(&tool_call_id, &plan_msg, false);
-                            tool_results.push(plan_msg.clone());
-                            callback(format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, plan_msg)).await;
-                            continue;
-                        }
+                    if self.skipped_in_plan_mode(&tool_call.name) && !hook_asks {
+                        let plan_msg = format!("tool \"{}\" not executed: plan mode — present the plan via ExitPlanMode for approval", tool_call.name);
+                        guard.record(&tool_call.name, &tool_call.args, "planned (not executed, plan mode)");
+                        messages.push(tool_result_message(&tool_call_id, plan_msg.clone(), false));
+                        self.record_tool_result(&tool_call_id, &plan_msg, false);
+                        tool_results.push(plan_msg.clone());
+                        callback(format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, plan_msg)).await;
+                        continue;
                     }
 
                     let (result_string, is_error) = match self.process_tool_call(

@@ -53,8 +53,6 @@ pub(crate) struct Decision {
 
 /// `main` 在建立其他執行緒之前呼叫；未取得信任時不返回。
 pub(crate) fn at_startup(args: &Args) {
-    // SAFETY: 由呼叫端保證此時只有單一執行緒。
-    unsafe { record::take_link() };
     let folder = std::env::current_dir().and_then(|d| d.canonicalize()).unwrap_or_default();
     // 背景行程以紀錄為準：命令列上的旗標屬於當初的啟動，不再採用。
     let level = match record::process_level(&folder) {

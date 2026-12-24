@@ -49,6 +49,8 @@ pub enum ToolClass {
     UnresolvablePath(PathBuf),
     /// 寫入受保護路徑或刪除關鍵路徑（D-135）；allow 規則不能核准。`unresolvable` 同上一項
     Guarded { hit: protected::Hit, unresolvable: bool },
+    /// 每次都要由使用者核准（D-095）；allow 規則、hook 與 bypassPermissions 都不能核准。內容是給人看的說明
+    AlwaysAsk(String),
     /// 其他（需完整權限流程）
     Other,
 }
@@ -454,6 +456,8 @@ fn decide_unmatched(mode: PermissionMode, class: ToolClass) -> Decision {
             },
         },
         PermissionMode::Auto => Decision::Allow,
+        // 只拒絕其他模式會詢問的呼叫；免權限的照常執行（D-095，對標 Claude Code）
+        PermissionMode::DontAsk if class == ToolClass::ReadOnly => Decision::Allow,
         PermissionMode::DontAsk => Decision::Deny {
             reason: "permission denied: DontAsk 模式未命中 allow 規則，預設拒絕".to_string(),
         },
