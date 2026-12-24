@@ -13,6 +13,9 @@ import tempfile
 import time
 import unittest
 
+sys.path.append(str(pathlib.Path(__file__).resolve().parent))
+import fake_proc as FP  # noqa: E402
+
 SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "py" / "wt_target_gc.py"
 FAKE_GH = """#!/bin/sh
 case "$1 $2" in
@@ -102,6 +105,18 @@ class WtTargetGc(unittest.TestCase):
     @staticmethod
     def classes(out):
         return {pathlib.Path(x.split()[1]).name: x.split()[0] for x in out if x.startswith(("TARGET ", "KEEP "))}
+
+    def test_unreadable_ommd_keeps_only_its_worktree(self):
+        """D-187：cwd／exe 讀不到的同使用者 ommd，PWD 在 held 內 → held KEEP（列 pid）；無關的 free 照常 TARGET。"""
+        held, free = self.wt("SA-1-swe-1"), self.wt("SA-2-swe-2")
+        proc = self.fake_proc()
+        FP.add(proc, 301, environ={"PWD": f"{held}/oh-my-moda"})
+        rc, out = self.run_gc(pct="0", WT_TARGET_GC_PROC=proc, WT_SWEOMMD_PROC=proc)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.classes(out), {"SA-1-swe-1": "KEEP", "SA-2-swe-2": "TARGET"}, out)
+        row = {pathlib.Path(x.split()[1]).name: x for x in out if x.startswith(("TARGET ", "KEEP "))}
+        self.assertIn("pid 301", row["SA-1-swe-1"])
+        self.assertTrue(self.has_target(held) and self.has_target(free), "乾跑不刪")
 
     def test_classify_and_apply(self):
         merged = self.wt("SA-1-swe-1", merge=True)

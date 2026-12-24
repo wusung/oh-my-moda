@@ -12,6 +12,9 @@ import tempfile
 import time
 import unittest
 
+sys.path.append(str(pathlib.Path(__file__).resolve().parent))
+import fake_proc as FP  # noqa: E402
+
 SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "py" / "sandbox_gc.py"
 FAKE_HERDR = """#!/bin/sh
 [ -f "$FAKE_DIR/herdr-fail" ] && exit 1
@@ -100,6 +103,18 @@ class SandboxGc(unittest.TestCase):
             self.assertTrue((d / "f").exists(), d)
         self.assertTrue((self.base / "link-out").is_symlink() and (self.base / "link-in").is_symlink(), "符號連結本身也不刪")
         self.assertTrue((self.base / "typescript").exists())
+
+    def test_unreadable_ommd_protects_only_its_sandbox(self):
+        """D-187：讀不到 cwd／exe 的同使用者 ommd，PWD 在 held 內 → held KEEP（列 pid）；無關 free 照常 DEL。"""
+        held, free = self.sandbox("qa-held", 40), self.sandbox("qa-free", 40)
+        proc = self.t / "proc"
+        proc.mkdir()
+        FP.add(proc, 301, environ={"PWD": str(held)})
+        rc, out = self.run_gc(WT_SWEOMMD_PROC=str(proc))
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.classes(out), {"qa-held": "KEEP", "qa-free": "DEL"}, out)
+        self.assertTrue(any("pid 301" in x for x in out), out)
+        self.assertTrue(held.exists() and free.exists())
 
     def test_newest_mtime_one_level_down(self):
         d = self.sandbox("20261219-000000", 30)

@@ -44,6 +44,7 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parent))
 import backlog as B  # noqa: E402
 import pr_lib as L  # noqa: E402
+import proc_guard as PG  # noqa: E402
 import swe_facts as SF  # noqa: E402
 from close_marker import CLOSE_RE  # noqa: E402
 
@@ -260,6 +261,10 @@ def busy_procs(wt, tab_panes, proc_root="/proc", skip=()):
         return ["無法讀取 " + str(proc_root)]
     for d in ds:
         if not d.name.isdigit() or int(d.name) in skip:
+            continue
+        u = PG.probe(d)   # 讀不到 cwd／exe 的同使用者行程（D-187）：涵蓋 wt 就算忙碌，不確定就不停放
+        if u is not None and PG.covering([u], wt):
+            out.append(f"{d.name}（{u.comm}，讀不到 cwd／exe，D-187）")
             continue
         cwd, exe = _link(d / "cwd"), _link(d / "exe")
         if not (_under(cwd, roots) or _under(exe, roots)):

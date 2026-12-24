@@ -52,6 +52,7 @@ import time
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
+import proc_guard as PG  # noqa: E402
 import wt_sweommd as S  # noqa: E402
 
 PROTECT_NAME = re.compile(r"^(develop|release-v.*|hotfix-v.*|batch-.*|.*-backport-v.*|.*-swe-ommd)$")
@@ -247,6 +248,9 @@ def judge(root, wtd, path, branch, facts, prs, now, pressure=False, idle=None):
         return "KEEP", "target 路徑不合格（符號連結或逃逸），不刪", None
     if S.under(path, facts.cwds):
         return "KEEP", "有 agent（herdr pane）的 cwd 在其中", t
+    hit = PG.covering(facts.unk, path)
+    if hit:
+        return "KEEP", f"讀不到 cwd／exe 的同使用者行程 pid {','.join(str(u.pid) for u in hit)}（D-187，不確定就不刪）", t
     busy, orphans = busy_procs(path, facts)
     note = f"（忽略孤兒 ommd pid {','.join(map(str, orphans))}）" if orphans else ""
     if busy:
@@ -323,6 +327,8 @@ def main(argv=None):
     mode = "pressure" if pressure else "normal"
     print(mline)
     facts, prs, fatal, warn = gather(root, pressure)
+    for u in facts.unk:
+        print(u.line(), file=sys.stderr)
     if fatal or warn:
         print(f"WARN {'；'.join(x for x in (fatal, warn) if x)}（相關 KEEP 條件無法確認）")
     rows = plan(root, wtd, facts, prs, now, pressure, idle)

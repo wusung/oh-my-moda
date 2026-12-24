@@ -33,6 +33,9 @@ import tarfile
 import time
 from pathlib import Path
 
+sys.path.append(str(Path(__file__).resolve().parent))
+import proc_guard as PG  # noqa: E402
+
 NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 BRANCH_RE = re.compile(r"^[A-Za-z0-9._/-]+-swe-ommd$")
 SUFFIX = "-swe-ommd"
@@ -54,17 +57,26 @@ def git(path, *a):
 
 
 class Facts:
-    """herdr pane cwd（含 swe-ommd tab 的）、行程 cwd、開著 PR 的分支；err 非空＝查詢失敗。"""
+    """herdr pane cwd（含 swe-ommd tab 的）、行程 cwd、讀不到 cwd／exe 的同使用者行程（proc_guard）、開著 PR 的分支；err 非空＝查詢失敗。"""
 
-    def __init__(self, cwds=(), tab_cwds=(), pcwds=(), open_prs=(), err=""):
+    def __init__(self, cwds=(), tab_cwds=(), pcwds=(), open_prs=(), err="", unk=()):
         self.cwds, self.tab_cwds, self.pcwds = set(cwds), set(tab_cwds), set(pcwds)
-        self.open_prs, self.err = set(open_prs), err
+        self.open_prs, self.err, self.unk = set(open_prs), err, list(unk)
+
+
+def proc_root():
+    return os.environ.get("WT_SWEOMMD_PROC") or "/proc"
+
+
+def unknown_procs(pane_cwds=None):
+    """讀不到 cwd／exe 的同使用者行程（D-187）→ [proc_guard.Unknown]；pane_cwds＝{pane_id: [cwd…]}（herdr，可選）。"""
+    return PG.unknowns(proc_root(), skip={str(os.getpid()), str(os.getppid())}, pane_cwds=pane_cwds)
 
 
 def proc_cwds():
     skip = {str(os.getpid()), str(os.getppid())}
     out = set()
-    for p in Path("/proc").glob("[0-9]*"):
+    for p in Path(proc_root()).glob("[0-9]*"):
         if p.name in skip:
             continue
         try:
@@ -75,7 +87,7 @@ def proc_cwds():
 
 
 def collect_facts(root):
-    err, cwds, tab_cwds = [], set(), set()
+    err, cwds, tab_cwds, pane_cwds = [], set(), set(), {}
     pl, tl = run(["herdr", "pane", "list"]), run(["herdr", "tab", "list"])
     try:
         panes = json.loads(pl.stdout)["result"]["panes"] if pl.returncode == 0 else None
@@ -88,13 +100,16 @@ def collect_facts(root):
         tids = {t.get("tab_id") for t in tabs if t.get("label") == TAB_LABEL}
         for p in panes:
             cs = {c for c in (p.get("cwd"), p.get("foreground_cwd")) if c}
+            if p.get("pane_id"):
+                pane_cwds[p["pane_id"]] = sorted(cs)
             cwds |= cs
             if p.get("tab_id") in tids:
                 tab_cwds |= cs
     gh = run(["gh", "pr", "list", "--state", "open", "--limit", "500", "--json", "headRefName", "--jq", ".[].headRefName"], cwd=root)
     if gh.returncode != 0:
         err.append("gh pr list 失敗")
-    return Facts(cwds, tab_cwds, proc_cwds(), gh.stdout.split() if gh.returncode == 0 else (), "；".join(err))
+    return Facts(cwds, tab_cwds, proc_cwds(), gh.stdout.split() if gh.returncode == 0 else (), "；".join(err),
+                 unknown_procs(pane_cwds))
 
 
 def under(path, cwds):
@@ -166,6 +181,9 @@ def exempt_reason(path, branch, facts):
     """→ (動作, 理由) 或 None。"""
     if under(path, facts.tab_cwds):
         return "KEEP", "swe-ommd tab 的 cwd 在其中"
+    hit = PG.covering(facts.unk, path)
+    if hit:
+        return "EXEMPT", f"讀不到 cwd／exe 的同使用者行程 pid {','.join(str(u.pid) for u in hit)}（D-187，不確定就不刪）"
     if under(path, facts.cwds) or under(path, facts.pcwds):
         return "EXEMPT", "有 agent／行程的 cwd 在其中"
     if branch and branch in facts.open_prs:
@@ -301,6 +319,8 @@ def main(argv=None):
     root, wtd = Path(a.root), Path(a.wtd).resolve()
     now = a.now or time.time()
     facts = collect_facts(root)
+    for u in facts.unk:
+        print(u.line(), file=sys.stderr)
     if facts.err:
         print(f"WARN SWEOMMD {facts.err}（EXEMPT 條件無法確認）")
         if a.apply:
