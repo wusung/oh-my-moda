@@ -4032,7 +4032,7 @@ Bash 會檢查 `mkdir`、`touch`、`rm`、`rmdir`、`cp`、`mv`、`ln`、`sed -i
 
 需要確實擋下時，請另外限制 Bash 工具，或使用作業系統的檔案權限。
 
-**間接執行的刪除家目錄命令也不會被攔下（D-256，預計 v0.12.0 修正）。** 經由 `eval`、管線接 `sh`、變數、`find -exec`、`xargs` 等方式執行的 `rm`，在 `bypassPermissions` 模式或有 `allow` 規則放行時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要允許整個 `Bash`；需要這樣使用時，請在容器或虛擬機內執行。v0.8.0～v0.10.0 也是如此，`sh -c` 也一樣；v0.8.0 連直接下達的 `rm -rf ~` 都不會攔下。沒有 `allow` 規則的 Manual（`default`）模式會先詢問，`-p` 直接拒絕。
+**間接執行的刪除家目錄命令也不會被攔下（D-256，預計 v0.12.0 修正）。** 經由 `eval`、管線接 `sh`、變數、`find -exec`、`xargs` 等方式執行的 `rm`，在 `bypassPermissions` 模式或有 `allow` 規則放行時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要允許整個 `Bash`、`Bash(sh *)` 或 `Bash(bash *)`，v0.11.0 起檢查 `-c` 腳本後仍是如此；需要這樣使用時，請在容器或虛擬機內執行。v0.8.0～v0.10.0 也是如此，`sh -c` 也一樣；v0.8.0 連直接下達的 `rm -rf ~` 都不會攔下。沒有 `allow` 規則的 Manual（`default`）模式會先詢問，`-p` 直接拒絕。
 
 （對應 D-135、D-193、D-194、D-256）
 
