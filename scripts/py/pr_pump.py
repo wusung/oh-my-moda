@@ -12,7 +12,7 @@
     - 「作者為本 repo 帳號」＝ PR author.login 等於 `gh api user` 的登入帳號（所有 agent 與 coordinator 共用使用者的 GitHub 帳號；
       外部帳號或 fork 開的同名 pr/* 分支一律不處理），且非 fork（isCrossRepository=false）、base main、head 分支符合 PR_RE。
     - 依 PR 編號由小到大：pr-merge.sh --check pr/<slug>：
-        PR WAIT（無附註）且目前 head 沒有成立的判定 → review-start.sh（背景）。單一實例：review tab 在跑、本輪已開過一個、
+        PR WAIT（無附註）且目前 head 沒有成立的判定 → review-start.sh（背景）。名額（review_slots.dispatch）：審查分頁數達 REVIEW_CAP（預設 3）、
           或批次 PR 正在等 review（--batch-state 為 WAIT 且無判定：批次優先）→ 不開，排到下一輪（依編號順序，舊的先審）；
           同一 head 每 600 秒最多試一次（review-try-<n>-<head 12>，與批次共用）；多張等 review 時等最久者先審（review-wait-<n>-<head 12> 記開始等的時間，2026-12-14）；
           同一 head 的 review tab 卡住被回收 2 次（review_stuck.gated）→ 跳過，已交 coordinator（2026-12-18）。
@@ -55,13 +55,13 @@
     task PR 不再比對標題（「Merge pull request #<n> from …」可被任何人寫進 commit 訊息）。
   metrics（dashboard-data.sh 一行呼叫，2026-12-10 C7）：印一行 JSON {"open_task_prs": <上一輪 worker 看到的 OPEN 變更分支 PR 數>,
     "merged_24h": <24 小時內寫下的 .pump/task-landed-* 數>}。
-  review-tab（規則 10c 的判斷；pump.sh 負責 herdr 關 tab／推送）：讀開工紀錄 → 印 close｜nudge｜none｜abort：
+  review-tabs（規則 10c 的判斷，逐分頁；pump.sh 負責 herdr 關 tab／推送）：讀分頁紀錄 → 每個分頁印一行 `<close|nudge|abort>\t<tab>\t<pane>\t<PR>\t<head>`：
     判定已成立 → close；未判定且 review pane blocked ≥ REVIEW_BLOCK_MAX（600）秒或開工 ≥ REVIEW_MAX_AGE（2700）秒 → abort
     （review_stuck.py 已擷取最後 40 行、關 tab、記次數並排到佇列最後；同一 head 2 次 → handoff/PR-<n>-review-stuck-coordinator.md，不再自動重審；pump.sh 不動作）；審查對象已不在進行中且 tab 已開 ≥120 秒 → close（批次：handoff/BATCH-<id>-platform.md 不是進行中的批次單；
     pr/*：上一輪結果中該 PR 已不是 OPEN 或 head 已變動；結果檔不存在 → 視為進行中）；未判定且已開 ≥120 秒 → nudge；其他 → none。
 用法：pr_pump.py --root R scan --batch-state "<批次 PR 狀態行>"
       pr_pump.py --root R worker --batch-pending 0|1
-      pr_pump.py --root R review-tab --batch-file "<進行中的批次交接單>"
+      pr_pump.py --root R review-tabs --batch-file "<進行中的批次交接單>" [--panes-stdin]（stdin＝herdr pane list JSON；省略則自行查）
       pr_pump.py --root R main-direct --since-epoch <epoch>
       pr_pump.py --root R metrics
 """
@@ -82,6 +82,8 @@ import pr_lib as L  # noqa: E402
 import main_broken  # noqa: E402  triage 單格式共用（MAIN-CI-fail-<sha>-triage.md）
 import review_prio  # noqa: E402  審查佇列優先級：擋出版先審（2026-12-23）
 import review_stuck  # noqa: E402  規則 10c：review tab blocked／逾時回收（2026-12-18）
+import review_slots  # noqa: E402  審查分頁名額與去重（2026-12-24 上限 3）
+import review_state as S  # noqa: E402  審查分頁狀態（.review-started）
 
 RE_WAIT = re.compile(r"^PR WAIT #([0-9]+) \S+ ([0-9a-f]{40})$")
 RE_CONFLICT = re.compile(r"^PR WAIT #([0-9]+) \S+ ([0-9a-f]{40}) conflict")
@@ -337,7 +339,6 @@ def worker(ctx, pending, now=None):
     if repo:
         os.environ["PRLAND_REPO"] = repo
     pr_merge = str(ctx.root / "scripts" / "pr-merge.sh")
-    review_start = str(ctx.root / "scripts" / "review-start.sh")
     waiting = []   # 等 review 的 (開始等的時間, 編號, n, 分支, head)
     rows = []
     for p in cand:
@@ -356,19 +357,15 @@ def worker(ctx, pending, now=None):
         if n not in old or old[n][3] != chk:
             ctx.log("pump", f"pr/* PR #{n}（{br}）狀態：{chk[:300]}")
         rows.append((n, br, h, chk.replace("\t", " "), act.replace("\t", " ")))
-    # 單一 review tab：擋出版 → lead 優先清單 → 一般，同級等最久的先審（2026-12-14：原依 PR 編號，被退回重推的舊編號 task PR 每輪插隊，#112～#115 等 2 小時；
+    # 審查分頁名額（REVIEW_CAP）：擋出版 → lead 優先清單 → 一般，同級等最久的先審（2026-12-14：原依 PR 編號，被退回重推的舊編號 task PR 每輪插隊，#112～#115 等 2 小時；
     # 2026-12-23 #615 擋出版卻排在 10 張一般 PR 之後 → review_prio.order；2026-12-24 REVIEW-PRIO-lead-list 加 lead 清單）
-    if waiting and not (pending or L.review_running(ctx)):
-        for _, _, n, br, h in review_prio.order(ctx, waiting, now):
-            rtry = ctx.pump_dir / f"review-try-{n}-{h[:12]}"
-            if review_stuck.gated(ctx, n, h):   # 同一 head 卡住被回收 2 次 → 已交 coordinator，不佔 review 佇列
-                continue
-            if older_than(rtry, 600, now):
-                rtry.touch()
-                spawn(["bash", review_start, br, n, h], ctx.coord / "review-start.log")
-                why = review_prio.reason(ctx, n, br, now) or "等最久者先審"
-                ctx.log("pump", f"pr/* PR #{n}（{br}）等 review → review-start.sh（背景；{why}）")
-                break
+    # 審查分頁上限 REVIEW_CAP（review_slots.dispatch 在鎖內判定空位與去重）；批次待審時不開 pr/* 分頁（批次優先）。
+    if waiting and not pending:
+        cands = [(br, n, h) for _, _, n, br, h in review_prio.order(ctx, waiting, now) if not review_stuck.gated(ctx, n, h)]   # 同一 head 卡住被回收 2 次 → 已交 coordinator，不佔佇列
+        opened, _stop = review_slots.dispatch(ctx, cands, now, lambda cmd: spawn(cmd, ctx.coord / "review-start.log"))
+        for n, br in opened:
+            why = review_prio.reason(ctx, n, br, now) or "等最久者先審"
+            ctx.log("pump", f"pr/* PR #{n}（{br}）等 review → review-start.sh（背景；{why}）")
     rows += land_merged_tasks(ctx, me, pr_merge, now)
     main_ci(ctx, now)
     tmp = results_path(ctx).with_suffix(".tmp")
@@ -510,41 +507,63 @@ def metrics(ctx, now=None):
     return json.dumps({"open_task_prs": open_n, "merged_24h": merged}, ensure_ascii=False)
 
 
-def review_tab(ctx, batch_file, now=None):
-    rec = L.read_rec(ctx)
-    if not rec or rec[2] == "-":
-        return "none"
-    n, h, t = rec[0], rec[1], rec[3]
-    who = rec[4] if len(rec) > 4 else ""
+_FETCH = object()
+
+
+def review_tabs(ctx, batch_file, now=None, panes=_FETCH):
+    """規則 10c 逐分頁判斷（2026-12-24 多分頁）：每個有 pane 的紀錄 → 一行 `<action>\t<tab>\t<pane>\t<n>\t<head>`，
+    action：close（判定已成立，閒置或寫入滿 grace 由呼叫端判）｜nudge（開工 ≥120 秒、仍無判定且審查對象在進行中，閒置時由呼叫端催）｜close（審查對象已不在進行中）｜abort（已回收）。
+    卡住／逾時在此直接回收（review_stuck.check，逐分頁；不影響其他分頁）。tab 為 -（herdr 查不到）→ 呼叫端不動作。紀錄讀不到 → 不輸出。"""
+    now = now or time.time()
     try:
-        age = (now or time.time()) - int(t)
-    except ValueError:
-        age = 0
-    if L.review_verdict(ctx, n, h):
-        return "close"
-    if review_stuck.check(ctx, rec, now):   # blocked ≥ REVIEW_BLOCK_MAX 或開工 ≥ REVIEW_MAX_AGE 仍無判定 → 已擷取畫面、關 tab、記次數
-        return "abort"
-    if L.PR_RE.match(who) or L.is_change_branch(who):
-        rows = read_results(ctx)
-        active = rows is None or any(r[0] == n and r[2] == h for r in rows)
-    else:
-        active = batch_file == str(ctx.handoff / f"BATCH-{who}-platform.md")
-    if age >= 120:
-        return "nudge" if active else "close"
-    return "none"
+        recs = L.read_recs(ctx)
+    except S.StateError:
+        return []
+    if not any(r.pane != "-" for r in recs):   # 沒有分頁 → 不查 herdr
+        return []
+    if panes is _FETCH:
+        panes = L.herdr_panes()   # pump.sh 已取得 pane 列表時以 --panes-stdin 傳入，這裡不再呼叫
+    out = []
+    for rec in recs:
+        if rec.pane == "-":
+            continue
+        tab = next((p.get("tab_id") for p in panes or [] if isinstance(p, dict) and p.get("pane_id") == rec.pane), "") or "-"
+        n, h, who = rec.n, rec.head, rec.who
+        age = now - rec.epoch
+        if L.review_verdict(ctx, n, h):
+            act = "close"
+        elif review_stuck.check(ctx, rec, now, panes):   # blocked ≥ REVIEW_BLOCK_MAX 或開工 ≥ REVIEW_MAX_AGE 仍無判定 → 已擷取畫面、關該分頁、記次數
+            out.append(f"abort\t{tab}\t{rec.pane}\t{n}\t{h}")
+            continue
+        elif age < 120:
+            continue
+        elif L.PR_RE.match(who) or L.is_change_branch(who):
+            rows = read_results(ctx)
+            act = "nudge" if rows is None or any(r[0] == n and r[2] == h for r in rows) else "close"
+        else:
+            act = "nudge" if batch_file == str(ctx.handoff / f"BATCH-{who}-platform.md") else "close"
+        out.append(f"{act}\t{tab}\t{rec.pane}\t{n}\t{h}")
+    return out
 
 
 def main(argv):
     if len(argv) < 3 or argv[0] != "--root":
-        print("用法：pr_pump.py --root R scan|worker|review-tab …", file=sys.stderr)
+        print("用法：pr_pump.py --root R scan|worker|review-tabs …", file=sys.stderr)
         return 2
     ctx, cmd, a = L.Ctx(argv[1]), argv[2], argv[3:]
     if cmd == "scan" and len(a) == 2 and a[0] == "--batch-state":
         return scan(ctx, a[1])
     if cmd == "worker" and len(a) == 2 and a[0] == "--batch-pending":
         return worker(ctx, a[1] == "1")
-    if cmd == "review-tab" and len(a) == 2 and a[0] == "--batch-file":
-        print(review_tab(ctx, a[1]))
+    if cmd == "review-tabs" and (len(a) == 2 or len(a) == 3 and a[2] == "--panes-stdin") and a[0] == "--batch-file":
+        panes = _FETCH
+        if len(a) == 3:   # stdin：herdr pane list 的 JSON（pump.sh 本輪已有，省一次 herdr 呼叫）
+            try:
+                panes = (json.loads(sys.stdin.read()).get("result") or {}).get("panes")
+            except (ValueError, AttributeError):
+                panes = None
+        for line in review_tabs(ctx, a[1], panes=panes):
+            print(line)
         return 0
     if cmd == "main-direct" and len(a) == 2 and a[0] == "--since-epoch" and a[1].isdigit():
         print(main_direct(ctx, int(a[1])))

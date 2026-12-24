@@ -1,0 +1,17 @@
+Agent
+EnterWorktreeTool
+ExitWorktreeTool
+Skill
+bash
+create_subagent
+edit
+get_subagent
+glob
+grep
+list_subagents
+memory
+read
+terminate_subagent
+todowrite
+webfetch
+write

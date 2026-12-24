@@ -559,7 +559,7 @@ class Merge:
         if v == "FAIL":
             self.review_failed_task(n, h, ov)   # 只在 PM 放行（清單無法採用）時返回：視同 PASS
         elif v != "PASS":
-            # 無判定：此 head 的 CI 已跑完且失敗（與 main 不同）→ 直接 CI FAIL 退回，不佔單一 review tab 的佇列（2026-12-18 #307 CI 紅了仍排 review 70 分鐘）；
+            # 無判定：此 head 的 CI 已跑完且失敗（與 main 不同）→ 直接 CI FAIL 退回，不佔審查分頁名額（2026-12-18 #307 CI 紅了仍排 review 70 分鐘）；
             # PENDING／其他 WAIT／與 main 相同 → 照舊 PR WAIT（純 WAIT，推進器開 review tab；review 與 CI 並行）
             ci = self.task_ci(n, base)
             if ci and ci[0] == "fail" and re.search(rf"^RUN \S+ commit={h}\b", ci[3], re.M):

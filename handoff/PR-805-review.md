@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-805-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 5a5679f56bef17f3dd51e348d568ce5dd3baf6d7
+**Review：** FAIL
+- scripts/tests/test_acc_verdict_version.py｜實作缺陷｜test_e_slot_old_format_heading_hash 以 self.a[:9]（隨機 commit 雜湊前 9 碼）當標題部署 hash；verdict_applies 的 HEX_RE 要求 7–40 位且含 a-f 的 hex 段，前 9 碼全為 0–9 的機率約 1.5%（(10/16)^9），此時舊格式比對失敗、測試隨機誤報。修法：固定 setUp 的 GIT_AUTHOR_DATE／GIT_COMMITTER_DATE，或以固定含 a-f 的 hash 字串取代。
+- .claude/skills/oh-my-moda-workflow/reference/lifecycle.md｜實作缺陷｜第 23 行寫判定版本行「新判定必填」，handoff/ACCEPT-procedure-pm.md 範本卻寫「PASS 判定必填」；程式（acc_stale.py pump_verdict）只對 PASS 套用版本閘，FAIL 不受影響。兩份規範的必填範圍不一致，PM 依範本省略 FAIL 的版本行即與 lifecycle 衝突。修法：統一為同一句必填範圍。
+
+核對範圍：acc_stale.py 的 verdict_section、verdict_applies（rc 等值、版本線僅對正式版、新舊格式、fail-closed）、pump_verdict、slot_deps／read_stamp 的例外處理、main() 的 CLI 分派；lib-roles.sh 的 `$STAMP`、`$ROOT` 已定義；deploy_slots.slots 與 deploy_contains.load_stamp 的回傳格式與呼叫端相符；ACCEPT-procedure-pm.md 步驟 4 含判定版本行且位於 ACCEPTANCE 行之前，符合 test_d 的斷言。未發現繞過防護、憑證外洩、備份檔或衝突標記。本審查為唯讀，未執行 test_acc_verdict_version.py 與 test_acc_stale.py，判定依逐行讀碼。
