@@ -978,6 +978,7 @@ v0.11.0 起（尚未出版），`deny`、`ask`、`allow`、`--allowed-tools`、`
 - 只寫工具名稱的 `deny`，會把該工具從提供給模型的清單移除，所有權限模式都一樣。
 - `deny` 只寫 `Agent` 時，一併停用 `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent`。`Agent(名稱)`、`ask` 與 `allow` 只影響 `Agent` 本身。
 - **升級時請檢查既有設定**：以前沒有作用的規則（例如 `deny` 寫 `Task`、`EnterWorktree`、`sendmessage` 或 `create_subagent`）會開始生效。
+- **`deny` 或 `ask` 只寫 `Read`（或 `Re*`）時，只影響 `read` 工具，不限制 Bash 的 `cat` 等命令**，而這些命令在 v0.11.0 起不再詢問。做法見下一節開頭的升級說明。
 
 v0.11.0 起（尚未出版），`deny` 與 `ask` 的工具名稱可以用 `*` 代表任意文字（D-144）：
 
@@ -1010,6 +1011,12 @@ v0.11.0 起（尚未出版），`deny` 與 `ask` 的工具名稱可以用 `*` �
 ### 唯讀的 Bash 命令免詢問（D-172 / REQ-304）
 
 v0.11.0 起（尚未出版），確定只讀取工作目錄內檔案的 Bash 命令直接執行，不詢問；`-p` 也不再拒絕。適用所有權限模式，包括 `plan` 與 `dontAsk`；`auto` 模式不送分類器。更早的版本每次都會詢問。
+
+> **升級前請檢查：`deny` 或 `ask` 只寫 `Read` 時，不會限制 Bash。** v0.10.0 執行 `cat` 會先詢問；v0.11.0 起會直接讀出工作目錄內的檔案內容，`head`、`grep` 等唯讀命令也一樣。Claude Code 的行為相同。要限制讀取，請擇一設定：
+>
+> - 改用帶路徑的規則，例如 `"deny": ["Read(./secret.txt)"]`；整個工作目錄用 `"Read(./**)"`。`cat`、`head`、`grep -r` 都會被拒絕或改為詢問。
+> - 所有 Bash 命令都要先詢問：`"ask": ["Bash"]`。
+> - 只限制特定命令：另加 `Bash(cat *)` 之類的規則。這只擋寫出的命令，`head`、`grep` 等仍會讀出內容。
 
 **這項判定只用來減少詢問，不是安全邊界。** 需要隔離時，請在容器或虛擬機內執行 ommd。Bash 沙箱（見「ommd sandbox 子命令」）可以另外限制檔案存取，但也有已知限制。
 
