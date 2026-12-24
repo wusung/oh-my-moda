@@ -260,4 +260,10 @@ perl -pi -e '$_ .= q{- 設定鍵 `claudeMdExcludes`（字串陣列，各層設�
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-182-5-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+
+c171138552cdb0f0a556ddb9e591ef3e52f1dc8e
+
+第 4 項輸出：
+status --short：（無輸出，已淨）
+show --stat HEAD：9 個檔
+未跑測試
