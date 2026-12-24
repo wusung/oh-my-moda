@@ -78,18 +78,13 @@ pub struct PermissionInspection {
 }
 
 /// 工具名稱的寫法。`mcp__<server>__<tool>` 可含 `*`（如 `mcp__server__*`、`mcp__*__tool`），
-/// 見 FR-153-25 / OQ-9；比對語意見 [`mcp`]。
+/// 見 FR-153-25 / OQ-9；比對語意見 [`mcp`]。其他名稱也可含 `*`（D-144），比對語意見 [`tool_names`]。
 fn is_tool_name(s: &str) -> bool {
     if s.starts_with("mcp__") {
         return mcp::is_rule_name(s);
     }
-    let mut chars = s.chars();
-    match chars.next() {
-        Some(c) if c.is_ascii_alphabetic() => {}
-        _ => return false,
-    }
-    s.chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '*')
+        && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '*'))
 }
 
 pub fn is_known_tool(name: &str) -> bool {
@@ -255,8 +250,15 @@ pub fn check_rule(rule: &str) -> Result<(), String> {
             ));
         }
         return Err(format!(
-            "工具名稱 '{tool}' 無法解析（僅允許字母、數字、'_'、'-'，須以字母開頭；'*' 僅限 mcp__<server>__<tool> 形式）"
+            "工具名稱 '{tool}' 無法解析（僅允許字母、數字、'_'、'-'、'*'，須以字母或 '*' 開頭）"
         ));
+    }
+    if tool_names::is_open_glob(&tool) {
+        // 可以指還沒提供的工具，不檢查是否已知
+        return match parsed.pattern {
+            None => Ok(()),
+            Some(_) => Err(format!("工具名稱 '{tool}' 含 '*' 時不可帶括號；請寫出完整的工具名稱，或去掉括號")),
+        };
     }
     if !is_known_tool(&tool) {
         return Err(format!(
@@ -278,9 +280,17 @@ pub fn check_rule(rule: &str) -> Result<(), String> {
     }
 }
 
-/// 驗證規則在所屬清單中是否會生效；另查 MCP allow（FR-287-09）與路徑規則寫法（REQ-298）。
+/// allow 規則的工具名稱以 `*` 涵蓋不特定的工具；不放行任何呼叫（D-144）。
+pub(crate) fn is_open_allow(rule: &str, list: RuleList) -> bool {
+    list == RuleList::Allow && parse_rule_parts(rule).is_some_and(|(tool, _)| tool_names::is_open_glob(&tool))
+}
+
+/// 驗證規則在所屬清單中是否會生效；另查 allow 的 `*`（D-144、FR-287-09）與路徑規則寫法（REQ-298）。
 pub fn check_rule_in(rule: &str, list: RuleList) -> Result<(), String> {
     check_rule(rule)?;
+    if is_open_allow(rule, list) {
+        return Err("allow 規則的工具名稱只能在 mcp__<server>__ 之後使用 '*'；請逐一寫出工具名稱".to_string());
+    }
     let mcp = if list == RuleList::Allow { mcp_allow_rule_problem(rule) } else { None };
     mcp.or_else(|| crate::path_rules::advice::inert_reason(rule, list)).map_or(Ok(()), Err)
 }
@@ -570,7 +580,7 @@ pub fn rule_matches(rule: &str, tool_name: &str, main_arg: Option<&str>) -> bool
 
 /// 同 [`rule_matches`]，依規則所屬的清單判斷：不帶內容的 deny `Agent` 也涵蓋 subagent 工具（D-095）。
 fn applies(rule: &str, list: RuleList, tool_name: &str, main_arg: Option<&str>) -> bool {
-    if check_rule(rule).is_err() {
+    if check_rule(rule).is_err() || is_open_allow(rule, list) {
         return false;
     }
     let Some((tool, pattern)) = parse_rule_parts(rule) else {

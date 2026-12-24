@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, RwLock};
 
 use super::matcher::{Anchor, PathPattern};
-use crate::permission_rules::{check_rule, parse_rule_parts, RuleList};
+use crate::permission_rules::{check_rule, is_open_allow, parse_rule_parts, RuleList};
 use crate::tool_names::canonical;
 
 /// 帶路徑的規則所屬的類別。
@@ -64,7 +64,7 @@ pub(super) fn parsed(rule: &str, list: RuleList) -> Arc<Form> {
 }
 
 pub(super) fn parse(rule: &str, list: RuleList) -> Form {
-    if check_rule(rule).is_err() {
+    if check_rule(rule).is_err() || is_open_allow(rule, list) {
         return Form::Inert;
     }
     let Some((tool, pattern)) = parse_rule_parts(rule) else { return Form::Inert };

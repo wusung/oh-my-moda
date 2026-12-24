@@ -17,6 +17,31 @@ fn ommd_and_claude_code_names_are_the_same_tool() {
     }
 }
 
+/// D-144：`*` 比對完整名稱；正式名稱或別名符合即可。
+#[test]
+fn globs_compare_the_whole_name() {
+    for (rule, tool) in [
+        ("*", "bash"),
+        ("Ba*", "Bash"),
+        ("*ASH", "bash"),
+        ("Enter*", "EnterWorktreeTool"),
+        ("*Worktree", "EnterWorktreeTool"),
+        ("*WorktreeTool", "ExitWorktree"),
+        ("*_subagent", "create_subagent"),
+        ("*_subagent", "createsubagent"),
+        ("Tas*", "Agent"),
+        ("*Resources", "ListMcpResourcesTool"),
+    ] {
+        assert!(matches(rule, tool), "{rule} {tool}");
+    }
+    for (rule, tool) in
+        [("Ba*", "Foo_Bash"), ("Ba*", "mcp__x__bash"), ("ash*", "bash"), ("*Tool", "bash"), ("*_read", "read"), ("mc*p", "mcp__a__b")]
+    {
+        assert!(!matches(rule, tool), "{rule} {tool}");
+    }
+    assert!(!bare_deny_covers("Agen*", "create_subagent"), "只有寫出 Agent 才涵蓋 subagent 工具");
+}
+
 #[test]
 fn known_names() {
     for name in ["exitreeworktree", "InvalidTool", "tool", "_", ""] {

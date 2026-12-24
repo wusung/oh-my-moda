@@ -3,7 +3,7 @@
 //! 對標 Claude Code：`Skill(名稱)` 只看技能名稱、不看參數；deny／ask 規則寫任何一個可呼叫到
 //! 該技能的名稱都生效（避免換個寫法繞過），allow 規則只認技能本名與本次呼叫所用的名稱。
 
-use crate::permission_rules::{check_rule, glob_match, pattern_matches, RuleDecision};
+use crate::permission_rules::{check_rule, glob_match, is_open_allow, pattern_matches, RuleDecision, RuleList};
 use crate::settings::PermissionsSettings;
 use crate::tool_names;
 use crate::tool_rules::rule_tool;
@@ -32,7 +32,8 @@ pub fn evaluate(permissions: &PermissionsSettings, target: &SkillRuleTarget) -> 
     if let Some(r) = find(&permissions.ask, &all) {
         return RuleDecision::Ask(r);
     }
-    find(&permissions.allow, &own).map_or(RuleDecision::Unmatched, RuleDecision::Allow)
+    let allow: Vec<_> = permissions.allow.iter().filter(|r| !is_open_allow(r, RuleList::Allow)).cloned().collect();
+    find(&allow, &own).map_or(RuleDecision::Unmatched, RuleDecision::Allow)
 }
 
 fn rule_matches(rule: &str, name: &str, args: &str) -> bool {

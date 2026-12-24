@@ -936,12 +936,30 @@ v0.11.0 起（尚未出版），`deny`、`ask`、`allow`、`--allowed-tools`、`
 - `deny` 只寫 `Agent` 時，一併停用 `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent`。`Agent(名稱)`、`ask` 與 `allow` 只影響 `Agent` 本身。
 - **升級時請檢查既有設定**：以前沒有作用的規則（例如 `deny` 寫 `Task`、`EnterWorktree`、`sendmessage` 或 `create_subagent`）會開始生效。
 
+v0.11.0 起（尚未出版），`deny` 與 `ask` 的工具名稱可以用 `*` 代表任意文字（D-144）：
+
+```json
+{
+  "permissions": {
+    "deny": ["*Worktree"],
+    "ask": ["*"]
+  }
+}
+```
+
+- `*` 比對完整的工具名稱，不分大小寫：`Ba*` 涵蓋 `Bash`，不涵蓋名稱中間才出現 `Bash` 的工具。正式名稱或別名任一符合就算。
+- `"*"` 涵蓋所有工具，包括 MCP 工具。`deny` 命中的工具會從提供給模型的清單移除；`deny` 寫 `"*"` 時，模型沒有任何工具可用。
+- 只有寫出 `Agent` 才會一併停用四個 subagent 工具，`Agen*` 不會。
+- `allow` 只能在 `mcp__<伺服器>__` 之後使用 `*`，例如 `mcp__docs__*`。`*`、`B*` 等寫法會略過並顯示警告，不會放行任何工具。
+- 名稱含 `*` 時不能再帶括號，例如 `B*(git *)` 會略過並顯示警告。`Bash(git *)` 這類寫法不受影響。
+- `--allowed-tools` 與 `--disallowed-tools` 的規則相同。在 shell 中請加引號，例如 `--disallowed-tools "*"`。
+
 已知限制：
 
 - v0.10.0-rc.1 的 `read`、`glob`、`grep` 讀取工作目錄以外的檔案時也不會詢問。需要限制時，請加上 `permissions.deny` 規則。
 - 以 deny 限制讀取時，只 deny `Read` 不夠，還要 deny `Grep`，v0.10.0 與更早的版本另外要 deny `fs`；Bash 命令也能讀檔。v0.11.0 以前，指定路徑的規則不可靠，機密檔請移出 ommd 讀得到的位置；v0.11.0 起（尚未出版）改以實際檔案比對，見「檔案路徑的權限規則」（D-148）。
 - v0.10.0 以前（含），`create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent`、`sendmessage`、`EnterWorktree`、`ExitWorktree` 的 `deny` 與 `ask` 規則無效。前四個工具只登記與查詢代理，不執行命令；要禁止代理執行工作，請 deny `Agent`。v0.11.0 起已修正（尚未出版）。
-- deny 與 ask 的工具名稱目前不支援 `*`（D-144）。例如 `"*"` 不會生效，啟動時會顯示警告。請逐一寫出工具名稱。
+- v0.10.0 以前（含），deny 與 ask 的工具名稱只有 MCP 規則可以用 `*`；`"*"` 不會生效，啟動時會顯示警告。使用這些版本時，請逐一寫出工具名稱。v0.11.0 起已支援（尚未出版，D-144）。
 - v0.10.0 與更早的版本，部分工具的核准提示不會顯示完整內容：WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。v0.11.0 起已修正（尚未出版，D-184）。
 
 （對應 D-095、D-144）

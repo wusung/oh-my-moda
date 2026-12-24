@@ -55,7 +55,8 @@ fn covers(rule_tool: &str, full_name: &str) -> bool {
         return name.starts_with("mcp__") || RESOURCE_TOOLS.contains(&name.as_str());
     }
     if !rule.starts_with("mcp__") {
-        return false;
+        // `*` covers every tool, `*__echo` this tool of any server (D-144).
+        return rule.contains('*') && glob_match(&rule, &name);
     }
     glob_match(&rule, &name) || (!rule.contains('*') && name.strip_prefix(&rule).is_some_and(|r| r.starts_with("__")))
 }

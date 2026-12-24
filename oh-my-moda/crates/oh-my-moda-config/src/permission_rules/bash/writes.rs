@@ -23,11 +23,11 @@ pub struct Place<'a> {
 }
 
 /// 判定寫入目標用的規則：只寫入的目標只比對 `Edit(路徑)`，不看 `Read`（REQ-298 FR-298-10、AC-298-53）。
-/// 檔案工具的 deny `Read(路徑)` 會擋寫入，所以要先去掉。
+/// 檔案工具的 deny `Read(路徑)` 會擋寫入，所以要先去掉；同時涵蓋 Edit 的 `*` 仍要保留。
 pub(super) fn edit_rules(permissions: &PermissionsSettings) -> PermissionsSettings {
     let list = |rules: &[String]| {
-        let is_read = |rule: &str| parse_rule_parts(rule).is_some_and(|(tool, _)| tool_names::matches(&tool, "read"));
-        rules.iter().filter(|r| !is_read(r)).cloned().collect()
+        let only_read = |tool: &str| tool_names::matches(tool, "read") && !tool_names::matches(tool, "edit");
+        rules.iter().filter(|r| !parse_rule_parts(r).is_some_and(|(tool, _)| only_read(&tool))).cloned().collect()
     };
     let (allow, ask, deny) = (list(&permissions.allow), list(&permissions.ask), list(&permissions.deny));
     PermissionsSettings { allow, ask, deny, ..Default::default() }

@@ -6,16 +6,16 @@
 
 use crate::permission_rules::glob_match;
 
-/// ommd 提供的工具，以及為舊設定保留的名稱。
+/// ommd 提供的工具（登記的名稱，小寫），以及為舊設定保留的名稱。
 const BUILTIN: &[&str] = &[
     "agent",
     "bash",
     "create_subagent",
     "edit",
     "enterplanmode",
-    "enterworktree",
+    "enterworktreetool",
     "exitplanmode",
-    "exitworktree",
+    "exitworktreetool",
     "fs", // 已移除（D-182）；舊規則仍可寫，不警告也不換算成其他工具
     "get_subagent",
     "glob",
@@ -59,10 +59,10 @@ const ALIASES: &[(&str, &str)] = &[("task", "agent")];
 /// 裸名 deny `Agent` 另外涵蓋的工具，否則模型可以改用它們啟動子代理。
 const SUBAGENT_TOOLS: [&str; 4] = ["createsubagent", "getsubagent", "listsubagents", "terminatesubagent"];
 
-/// 可以比較的形式。MCP 工具名（`mcp__…`）只忽略大小寫。
+/// 可以比較的形式。MCP 工具名（`mcp__…`）與含 `*` 的規則只忽略大小寫。
 pub fn canonical(name: &str) -> String {
     let lower = name.trim().to_ascii_lowercase();
-    if lower.starts_with("mcp__") {
+    if lower.starts_with("mcp__") || lower.contains('*') {
         return lower;
     }
     let joined = lower.replace('_', "");
@@ -90,10 +90,23 @@ pub(crate) fn hint() -> String {
     [BUILTIN, CLAUDE_CODE_ONLY].concat().join(", ")
 }
 
-/// 規則的工具名是否指 `tool`。
+/// 工具名稱含 `*`，但不是 `mcp__` 開頭的寫法，例如 `*`、`Ba*`。只有 deny、ask 規則可以使用（D-144）。
+pub(crate) fn is_open_glob(rule: &str) -> bool {
+    rule.contains('*') && !rule.starts_with("mcp__")
+}
+
+/// 規則的工具名是否指 `tool`。含 `*` 時比對完整名稱，符合任何一個名稱或別名即可。
 pub(crate) fn matches(rule: &str, tool: &str) -> bool {
-    let (rule, tool) = (canonical(rule), canonical(tool));
-    if rule.contains('*') { glob_match(&rule, &tool) } else { rule == tool }
+    let rule = canonical(rule);
+    if !rule.contains('*') {
+        return rule == canonical(tool);
+    }
+    let hit = |name: &str| glob_match(&rule, name);
+    let base = canonical(tool);
+    hit(&tool.to_ascii_lowercase())
+        || hit(&base)
+        || BUILTIN.iter().any(|name| hit(name) && canonical(name) == base)
+        || ALIASES.iter().any(|(alias, name)| hit(alias) && *name == base)
 }
 
 /// 不帶內容的 deny 規則是否涵蓋 `tool`。
