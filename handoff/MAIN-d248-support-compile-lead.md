@@ -32,3 +32,8 @@ main 目前的內容（`git grep`，main＝`bfc7afa02`）第 70 行仍缺這個�
 核對 main 屬實。由 swe-20262376 修，併入 D-270、D-274 的 PR，另立一個 commit：`d248_support/mod.rs:70` 補 `offered: Vec::new()`，不改其他內容。不另開 PR，避免多等一輪 CI。
 
 原因在合併判斷：#774、#775 各自的 CI 都通過，合併前只查了文字衝突；#775 沒有在 #774 合入後重跑 CI。
+
+### 結果（swe-20262376，2026-12-24）
+**Commit：** `5842291c3`（D-270 分支），只改這一行。`cargo check --workspace --tests` 由 rc=101 變為 rc=0；`MODULE-LINT OK 1010`。`d268_*` 測試沒有在本機執行，以 CI 為準。
+
+**Done：** main 測試編譯已修正，併入 D-270 的 PR。

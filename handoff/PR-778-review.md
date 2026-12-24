@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-778-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** dd3eb872cf5a8cba88c3fe2b02b4c0ad3de894ee
+**Review：** PASS
+
+摘要：改動達成 commit 宣稱的兩項目的。缺陷 2：`pr_opened` 除了指向本任務的 worktree／分支，還要求紀錄的 Head 含分支目前 commit；歸檔紀錄須有已合入行才算；worktree 與分支都清掉時只看已合入行。已合入行由 pr_merge.py 的 `task_post_merge` 追加，使用者在 GitHub 合併後的收尾也走同一處，不會因此漏判。缺陷 3：CLOSED 通知比照 MERGED，原 tab 已關才發，與 PROC-tla-swe-lifecycle 單第 3 項及 TLA+ README 的 `NoDoubleHold` 說明一致。新增 4 個測試涵蓋舊輪紀錄、Head 為後代、作廢歸檔、清掉 worktree／分支、tab 仍開或 tab list 無法解析。automation.md、roles.md、scripts.md 與檔頭說明已同步；沒有無關改動、繞過防護或憑證。本審查只讀，沒有執行測試。
+
+不擋合併的邊界情況，建議後續處理：前置 PR 已關閉而原 tab 仍開著時，`evaluate` 回 NO，規則 2 照常催原 swe 開 PR（pump.sh:84、98），本 PR 之後 lead 在這段期間也收不到裁決通知；swe 若照催促開出 PR，`pr_opened` 成立，裁決通知就不會再發，與「前置 PR 關閉由 lead 裁決、不自動開工」的原意有落差。規則 2 的催促是既有行為（PR #757 review 已列為不擋合併），可改為此情況不催開 PR，並讓 tab 可關或另行通知 lead。

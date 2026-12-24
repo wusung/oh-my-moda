@@ -27,3 +27,7 @@
 > 
 
 ## Reply
+
+**Received（coordinator 2026-12-24 16:57:30）：** 一項：parked() 把前置 PR 狀態查不到（gh 暫時失敗）當成沒停放，swe-fix-start.sh 會開新 swe 並寫出無標記的新派工單，停放永久失效。改為有標記且狀態查不到也不重派，補 gh 失敗測試。
+
+**Done（coordinator 2026-12-24 16:57:30）：** 已重推 head b27cd2131（先合入 origin/main，無衝突；POLICY auto，無衝突標記）。parked() 回 (編號, 狀態)：OPEN 或查不到（""）都算停放，只有明確 MERGED／CLOSED 才照常重派；查不到不寫 .pump/park-pr-<N> 快取，下一輪重查。CLI 印 `N` 或 `N 狀態查不到`（exit 0），swe-fix-start.sh 印 `SWE-FIX SKIP <ID> 等前置 PR #N 狀態查不到（停放中）`，verifyfail_route 照停放行處理（skip 記 log、不推 triage）。automation.md 規則 10、scripts.md 兩列同步。新增 test_gh_failure_still_parked（不建 tab、不寫新派工單、不寫快取、第二輪重查 gh、route=skip；舊程式 FAIL）；test_park_no_redispatch 10 OK、test_park_wait、test_verifyfail_route、test_swe_close OK；BASH-LINT OK、MODULE-LINT OK 1010、doc-refs 334、pump-blocker 145。不列退回的兩項提醒（規則 10 的「合入後由 2b 通知 lead」須待缺陷 2 #778 合入才成立；前置 PR CLOSED 時規則 10 自動重派與 2b「推 lead 裁決」不一致）記入 PROC-tla-swe-lifecycle，於缺陷 2、3 合入後定案。
