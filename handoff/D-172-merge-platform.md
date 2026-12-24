@@ -2,34 +2,23 @@
 **PR:** #761 https://github.com/wusung/oh-my-moda/pull/761
 **分支：** D-172-swe-20262374
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-172-swe-20262374
-**Head：** 7a505cedc0945fa8c049857a02f65d16a7611624
+**Head：** 7384d29ff02ff89f70a8290cfd213d6c868b0705
 **標題：** D-172: 唯讀的 Bash 命令免詢問
-**開立：** task_pr.py 2026-12-24 15:01:58（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-24 15:49:39（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**Task ID：** D-172（REQ-304 A 階段，不含 git）
-**分支：** D-172-swe-20262374
-**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/D-172-swe-20262374
+## 摘要
+確定只讀取工作目錄內檔案的 Bash 命令直接執行，不詢問（REQ-304 A 階段，不含 `git`）。權限規則與 hook 優先；看不懂的語法、選項或路徑一律照原流程詢問。這項判定不是安全邊界，說明見 `docs/usage.md`。
 
-確定只讀取工作目錄的 Bash 命令（`ls`、`cat a.txt`、`grep -rn x .`、`ls | wc -l` 等）不再詢問，`-p` 也能執行。deny、ask 規則與 hook 仍優先。
+## 修正輪 4（上次審查 7a505cedc 退回）
+- `ps -auxe`、`ps -e -x`、`ps -eg` 等寫法會讓 `ps` 改用 BSD 語法解析，不經詢問列出其他行程的環境變數。改為只放行 REQ-304（76482fa96）列舉的四種寫法，其餘一律詢問：`readonly/ps.rs`。
+- 設有 `PS_FORMAT`、`PS_PERSONALITY`、`CMD_ENV`、`UNIX95`、`I_WANT_A_BROKEN_PS` 任何一個時一律詢問；實作原本就有，這次補測試。
+- 更正兩處次要項目：`tests/readonly.rs` 註解的檔名、`alone()` 的空格。
 
-## 本次修正（修正輪 2）
-
-- **`printf 'abc%n' PATH && ls` 會執行目錄內假的 `ls`**：bash 的 `%n`、`[[ PATH=3 -eq 0 ]]`、`test -v 'a[PATH=3]'`、`"$[PATH=3]"` 都能改寫 PATH。唯讀判定與 allow 規則改為共用 `permission/readonly/builtins.rs`，只接受已證明沒有副作用的寫法。
-- **看不懂的 `Read(…)` 規則搭配 `cat *.txt` 不詢問**：無效規則在載入設定時就被剔除，判定看不到。現在剔除時留下標記，萬用字元與遞迴讀取都改為詢問。
-- **CI 的 `d180_prompt_spoof` 失敗**：命令含控制、雙向或零寬字元時一律詢問，字元定義與 D-180 共用。d180、d181 的測試沒有改動。
-
-## 行為變動
-
-與 allow 規則放行的命令寫在一起時，`[[ 1 -eq 1 ]]`、`[[ a =~ b ]]`、`[ -f *.txt ]`、`pwd -P` 現在要有規則才放行。D-219 既有測試全部通過，沒有修改。
-
-## 驗證
-
-- 合併 main 後 270 個測試檔、4,156 項：4,146 通過、0 失敗、10 忽略；doc 測試通過。
-- 端到端：`sh` 為 dash 與 bash 時，PATH 被改寫後假的 `ls` 都不會執行。
-- 隨機測試在同一個 shell 核對 PATH、HOME、PWD、IFS；模擬舊寫法時抓得到 `%n`。
-- 只留 PATH、HOME、CI 的環境：d180、d181 與新的端到端測試都通過。
-
-驗收條件與詳細結果：handoff/D-172-swe-20262379.md 的「修正輪 2」。
+## 測試
+- 修正前 21 種會洩漏的寫法免詢問，修正後都詢問（AC-304-22）。
+- 以真正的 `ps` 核對放行的寫法（AC-304-23）：在 `bwrap` 的 PID 命名空間內、有控制終端機，對照組看得到標記，放行的寫法都看不到。
+- `-p` 端到端：`ps -auxe` 沒有執行，`ps -ef` 執行。
+- `oh-my-moda-config` 全部測試、CLI 的 D-148、D-172、D-196、D-219、D-223 測試通過；`cargo check --workspace --tests` 與 `module_lint` 通過。完整測試以 CI 為準。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

@@ -3,6 +3,7 @@ use super::config::{list_all, set_token, Listing};
 use super::oauth_discovery::{discover, OAuthEndpoints};
 use anyhow::{bail, Context, Result};
 use oh_my_moda_config::mcp_expand::without_defaults;
+use oh_my_moda_model::tls::{InvalidProxy, invalid_proxy};
 use std::io::{IsTerminal, Write};
 
 /// FR-066-09：對 HTTP/SSE/claude.ai connector 啟動 OAuth 流程。
@@ -30,6 +31,7 @@ pub(crate) async fn run(name: String, no_browser: bool) -> Result<()> {
     let base = url.trim_end_matches('/');
     let endpoints = match discover(url).await {
         Ok(e) => e,
+        Err(e) if e.is::<InvalidProxy>() => return Err(e), // D-245：後續請求也會失敗
         Err(e) => {
             eprintln!("OAuth metadata discovery 失敗（{e}），改用 {}/oauth/authorize", written.trim_end_matches('/'));
             OAuthEndpoints {
@@ -144,7 +146,10 @@ async fn exchange_token(
         }))
         .send()
         .await
-        .context("OAuth token 端點連線失敗")?;
+        .map_err(|e| match invalid_proxy(&e) {
+            Some(invalid) => anyhow::anyhow!("OAuth token 端點連線失敗：{invalid}"),
+            None => anyhow::Error::new(e).context("OAuth token 端點連線失敗"),
+        })?;
     let status = resp.status();
     let body: serde_json::Value = resp.json().await.unwrap_or_default();
     let error_desc: Option<String> = body

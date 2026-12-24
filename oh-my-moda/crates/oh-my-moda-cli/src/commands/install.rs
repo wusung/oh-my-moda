@@ -101,7 +101,7 @@ impl From<io::Error> for InstallError {
 
 impl From<reqwest::Error> for InstallError {
     fn from(e: reqwest::Error) -> Self {
-        InstallError::Http(e.to_string())
+        InstallError::Http(oh_my_moda_model::tls::describe_error(&e))
     }
 }
 

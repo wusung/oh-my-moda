@@ -123,12 +123,12 @@ async fn test_plan_mode_readonly_and_nonreadonly() {
         responses: vec![
             Generation {
                 thinking: Vec::new(), usage: None,
-                text: "I'll use the bash tool to list files, then read a file.".to_string(),
+                text: "I'll use the bash tool to create a file, then read a file.".to_string(),
                 tool_calls: vec![
                     ToolCall {
                         id: "call_1".to_string(),
                         name: "bash".to_string(),
-                        args: json!({ "command": "ls -la" }),
+                        args: json!({ "command": "touch x" }),
                     },
                     ToolCall {
                         id: "call_2".to_string(),

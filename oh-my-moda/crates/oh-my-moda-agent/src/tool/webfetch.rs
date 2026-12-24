@@ -44,7 +44,8 @@ impl Tool for WebFetchTool {
         let response = client.get(url)
             .timeout(std::time::Duration::from_secs(30))
             .send()
-            .await?;
+            .await
+            .map_err(oh_my_moda_model::tls::request_error)?;
 
         if !response.status().is_success() {
             return Err(anyhow::anyhow!("HTTP request failed with status: {}", response.status()));
