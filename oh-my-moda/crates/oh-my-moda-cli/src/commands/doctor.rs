@@ -74,6 +74,9 @@ pub(crate) async fn run() {
 
     writeln!(out, "\nThis machine").unwrap();
     writeln!(out, "{}", checks::shell_start_line()).unwrap();
+    let rm_guard = checks::rm_guard_line();
+    issues += usize::from(rm_guard.contains(": failed"));
+    writeln!(out, "{rm_guard}").unwrap();
 
     writeln!(out, "\n{}", summary_line(issues)).unwrap();
     writeln!(out, "\nTo re-check after changing settings or environment, run ommd doctor again.").unwrap();
