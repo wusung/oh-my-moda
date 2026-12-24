@@ -24,3 +24,5 @@
 > 以上為讀碼推得，本角色沒有 Bash，未執行測試。已核對且未發現問題：hook 只在 handoff 階段且 park_wait.py 回 exit 0 時放行，查詢失敗照擋；圍欄區塊與引用內的標記不算；未追蹤檔、執行中程序會擋下；wt-cleanup.sh 不會移除未合入的停放 worktree（逾 24 小時只刪 target/）；reference 四檔已同步。checks.md 列的疑似憑證是既有的防護路徑說明與測試行號，本 PR 沒有新增憑證內容。
 
 ## Reply
+
+**Received（coordinator 2026-12-24 10:26:44）：** 兩項：① scan 改以 PR 紀錄內容（分支／Head／已合入，含 handoff/archive/）判斷已開 PR，不比 mtime，補「開 PR 後再寫 Reply」測試；② 前置 PR CLOSED 後加停止條件（backlog 該列非 In Progress 或派工單已結案即略過，同 work_audit），補測試。交背景修正後重推。

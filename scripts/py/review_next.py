@@ -17,7 +17,7 @@
      pane 為 -（建立中）且開工 300 秒內 → 結束。
   ② review tab 已空：批次 PR 正在等 review（.pump/prstate-<id> 為純 PR WAIT、無判定、handoff/BATCH-<id>-platform.md 存在）→ 批次優先，交推進器規則 10b，結束。
   ③ 佇列＝上一輪 PR 掃描結果（.pump/prq-scan）中純 PR WAIT、目前 head 無判定、未被 review_stuck.gated 擋下的 PR，
-     依 review_prio.order（擋出版先審，同級等最久者先審）；逐張：同一 head 600 秒內試過（review-try-<n>-<head12>，與推進器共用）→ 下一張；
+     依 review_prio.order（擋出版 → lead 優先清單 → 一般，同級等最久者先審）；逐張：同一 head 600 秒內試過（review-try-<n>-<head12>，與推進器共用）→ 下一張；
      gh pr view 重查（結果檔可能過期）：不是 OPEN 或 head 已變 → 下一張；否則 touch review-try、背景 review-start.sh <分支> <n> <head>（pr_pump.spawn，
      去掉 herdr pane 變數）、touch review-next.spawned、記 log、結束。
      ③ 之前先查 starting（PR #657 review 2026-12-23：背景啟動後 review_start.py 要先 ensure_commit／build 才寫開工紀錄，期間再觸發會耗掉
@@ -173,7 +173,7 @@ def start_next(ctx, now):
         rtry.touch()
         P.spawn(["bash", str(ctx.root / "scripts" / "review-start.sh"), br, n, h], ctx.coord / "review-start.log")
         (ctx.pump_dir / "review-next.spawned").touch()
-        why = review_prio.priority(ctx, br, review_prio.blocker_ids(ctx, now))[1]
+        why = review_prio.reason(ctx, n, br, now)
         ctx.log("pump", f"PR #{n}（{br}）等 review → review-start.sh（快速路徑；{why or '等最久者先審'}）")
         return f"STARTED #{n}"
     return "NONE"
