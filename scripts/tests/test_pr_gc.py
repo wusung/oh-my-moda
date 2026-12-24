@@ -42,6 +42,8 @@ class PrGc(unittest.TestCase):
         t = pathlib.Path(self.tmp.name)
         self.bare, self.root, self.bin, self.log = t / "origin.git", t / "repo", t / "bin", t / "gh.log"
         self.bin.mkdir()
+        self.tmproot = t / "tmproot"
+        self.tmproot.mkdir()
         for name, body in (("gh", FAKE_GH), ("herdr", FAKE_HERDR)):
             (self.bin / name).write_text(body)
             (self.bin / name).chmod(0o755)
@@ -90,7 +92,7 @@ class PrGc(unittest.TestCase):
 
     def run_gc(self, cmd, **env):
         e = {"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": self.tmp.name, "PR_GH_LOGIN": "me", "PRLAND_REPO": "o/r", "FAKE_LOG": str(self.log),
-             "FAKE_DIR": self.tmp.name, "FAKE_BARE": str(self.bare),
+             "FAKE_DIR": self.tmp.name, "FAKE_BARE": str(self.bare), "TMP_GC_ROOT": str(self.tmproot),   # (d) tmp_gc 不碰真的 /tmp
              "WT_CLEAN_EVERY": str(10 ** 12), "DISK_CLEAN_PCT": "101", "DISK_ALERT_PCT": "101", "DISK_GC_SYNC": "1", **env}   # 預設關掉 disk_gc 的定期／磁碟觸發、同步執行
         e = {k: v for k, v in e.items() if v is not None}
         r = subprocess.run([sys.executable, "-I", str(SCRIPTS / "py" / "pr_gc.py"), "--root", str(self.root), cmd],
@@ -222,6 +224,24 @@ class PrGc(unittest.TestCase):
         self.assertIn("（觸發：磁碟", self.patrol())
         self.assertIn("GB）：WT-TARGET-GC", self.patrol())
         self.assertEqual(self.log.read_text().count("wt-cleanup --apply"), 1)
+
+    def test_tmp_gc_in_hourly_block(self):
+        """(d) 每小時區塊呼叫 tmp_gc.pump：閒置 ommd-* 刪除、記 [gc] TMP 行；閒置大檔印 TSV 推 coordinator、不刪（2026-12-23）。"""
+        old, keep = self.tmproot / "ommd-test-home-1", self.tmproot / "pmbin-x"
+        old.mkdir()
+        with open(keep, "wb") as f:
+            f.truncate(150 * 1024 * 1024)
+        t = time.time() - 10 * 3600
+        for p in (old, keep):
+            os.utime(p, (t, t))
+        rc, out = self.run_gc("pump")
+        self.assertEqual(rc, 0)
+        self.assertFalse(old.exists())
+        self.assertTrue(keep.exists())
+        self.assertRegex(self.patrol(), r"\[gc\] TMP removed=1 keep=0 skipped=0 big=1 pct=\d+%")
+        line = next(x for x in out if x.startswith("tmp-big\t"))
+        self.assertTrue(line.startswith("tmp-big\t3600\twD:p12\t"), line)
+        self.assertIn(str(keep), line)
 
     def test_pump_sh_strips_pane_vars(self):
         line = next(x for x in (SCRIPTS / "pump.sh").read_text().splitlines() if "pr_gc.py" in x and x.startswith("while"))
