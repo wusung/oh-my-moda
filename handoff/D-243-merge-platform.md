@@ -2,9 +2,9 @@
 **PR:** #784 https://github.com/wusung/oh-my-moda/pull/784
 **分支：** D-243-swe-20262387
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-243-swe-20262387
-**Head：** 5589371d88a19aaaacf70dc2feb9766e6400c0ac
+**Head：** eaf5cf88c12c7f4168ba26b19ff0586b826caa9c
 **標題：** D-243: 狀態列的上下文用量改以最近一次回應計算
-**開立：** task_pr.py 2026-12-24 18:41:08（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-24 19:50:38（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 修正狀態列的 `context_window`：以主對話最近一次模型回應計算，不再逐輪累加（REQ-076 FR-076-08，目標 v0.12.0）。
