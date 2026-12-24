@@ -355,7 +355,7 @@
 |外掛的設定值|`userConfig` 宣告、`plugin install --config`、`plugin configure`、`pluginConfigs` 與憑證庫、`${user_config.*}`、`CLAUDE_PLUGIN_OPTION_*`【來源: https://code.claude.com/docs/en/plugins/manifest-reference ；CC 2.1.358 實測】|未實作|SA-387～389（前置 REQ-333 第 1 批、REQ-221）|REQ-334-plugin-user-config.md|
 |輸入列游標移動與行內編輯|左右鍵、Home、End、Delete、`Ctrl+A/E/K/U/W/Y`、`Alt+B/F/D/Y`、`Ctrl+_`；字元與單字邊界、折行、捲動、貼上佔位符【來源: https://code.claude.com/docs/en/interactive-mode ；CC 2.1.358 實測】|未實作（只能在行尾輸入與刪除）|SA-396（前置 SA-303）|REQ-335-input-cursor-editing.md|
 |輸入歷史|↑↓、`Ctrl+P/N`、`Ctrl+R`；`~/.moda/history.jsonl` 的範圍、權限、停用與 purge【來源: https://code.claude.com/docs/en/interactive-mode ；CC 2.1.358 實測】|未實作|SA-397（前置 SA-396）|REQ-336-input-history.md|
-|安全分類器標記時的自動模型切換|請求被分類器標記時，依類別查表改用備援模型；`switchModelsOnFlag`；每次詢問或停用【來源: https://code.claude.com/docs/en/model-config.md ；CC 2.1.358 實測（設定鍵）；標記格式未實測】|未實作|待 PM 登錄（前置 REQ-174、REQ-175）|REQ-337-classifier-flag-fallback.md|
+|安全分類器標記時的自動模型切換|請求被分類器標記時，依類別查表改用備援模型；`switchModelsOnFlag`；每次詢問或停用【來源: https://code.claude.com/docs/en/model-config.md ；CC 2.1.358 實測（設定鍵）；標記格式未實測】|未實作|SA-400（Blocked：標記格式未實測，付費驗收待使用者核准）|REQ-337-classifier-flag-fallback.md|
 
 ## Changelog 比對紀錄
 
