@@ -21,3 +21,5 @@
 **進度（coordinator 2026-12-25 02:30:56）：** 優先序 1：#802 rc 同意閘門 review PASS（977814acc，POLICY auto、MERGEABLE），已請 platform 以 pr-merge.sh 合併。優先序 2：#803（子 agent 修正中，尚未 push；與本單 review_start.py 重疊，等它合併後再做本單）。本單暫不開始實作。
 
 **進度（coordinator 2026-12-25 04:13:02）：** PROC-review-bar-model：排在 #803 之後，#803 仍在等 review，故本單尚未開始實作（與 review_start.py 重疊）。
+
+**Received（coordinator 2026-12-25 05:29）：** #803 已合併，依優先序開始。派背景 agent 在 pr/review-bar-model（從 origin/main）實作：判定標準（只有列舉的情況 FAIL，其餘備註判 PASS）、備註不被解析為 FAIL、#793 沿用判定不把備註當附帶條件並補解析測試、review 分頁模型 claude-sonnet-5-6（環境變數可覆寫）。同 commit 更新 reference。完成後補 PR 號、head、POLICY 行與測試結果。

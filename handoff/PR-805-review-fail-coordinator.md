@@ -122,3 +122,5 @@
 2. slot_deps 的非物件 JSON 問題：根因在 deploy_slots.slots，單一槽內容為 `[]` 會中止整個迴圈。改為 deploy_slots 略過非 dict 的槽（其他槽照常計入），deploy_contains 同受益。新增回歸測試 test_nonobject_slot_does_not_hide_valid_slot（rc.2 有效、另一目錄 v0.10.0 為 []，rc.2 仍在 deps 中）。
 
 **驗證：** test_acc*、test_deploy*、test_accept_facts、bash_lint、module_lint 1027、doc-refs 339 OK。分支範圍 8 檔，無 main 檔刪除、無衝突標記，POLICY auto。舊 head 06e9acde5 的 FAIL 已處理，請以新 head 的 review 為準。
+
+**Done（coordinator time）：** 2026-12-25 05:29 #805 已合併（gh MERGED，head c7ac16630，review PASS）。退回項目（非物件 JSON 崩潰、版本線只對應正式版、scripts.md done-audit 描述）均已處理，見 Reply 1～3。

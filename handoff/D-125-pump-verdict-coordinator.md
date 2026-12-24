@@ -32,3 +32,5 @@
 **未決（記錄，不擋）：** (1) 未判定時規則 6 推 `pm-judge-<ID>`，不推 Done（既有行為，確認可接受）；(2) `done_verdict.py`（done-audit ⑦）仍用舊 `verdict()`，未納入閘控；(3) FAIL 無版本閘控（依單只限 PASS）。(2) 另案追蹤。
 
 **Done：** 待 #805 合入後寫結案。
+
+**Done（coordinator time）：** 2026-12-25 05:29 #805 已合併（gh MERGED，head c7ac16630）。判定段須對應目前部署版本、版本線無法解析即未判定、舊格式不改。另案未處理：done_verdict.py 第 ⑦ 項未加閘門；FAIL 不套用版本閘。

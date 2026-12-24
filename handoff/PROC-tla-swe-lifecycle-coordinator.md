@@ -56,3 +56,5 @@
 **進度（coordinator 2026-12-25 00:31:49）：** #792（換版＋任務修正）已合入；換版實機驗收待下一次部署後從 patrol.log 確認。
 
 **進度（coordinator 2026-12-25 03:08:51）：** #792（換版＋任務修正）與 #778、#776、#777、#788 已合併；CLOSED 停放與 verify-fail 裁決已定案。待辦：model-only 項目、merge spec＋repro 收進 repo 並寫 scripts.md 行、CLOSED prereq 重派（已定：不重派）、結案 Done。
+
+**進度（coordinator 2026-12-25 05:29）：** 本輪未推進。待辦仍為 model-only 項目、merge spec＋repro 收進 repo 並補 scripts.md 行、結案 Done。CLOSED prereq 不重派（已定）。

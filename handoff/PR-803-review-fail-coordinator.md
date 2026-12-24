@@ -67,3 +67,5 @@
 **Received（coordinator 2026-12-25 02:13:09）：** #803 review FAIL（282ca535）：(a) 同 PR 不同 head 的分頁共用 PR-<n> 審查目錄與單檔，裁決：同一 PR 編號有別 head 的未結分頁時拒絕預留（fail closed），新 head 等舊分頁關閉；(b) 預留超過 300 秒失效後 bind 會改寫同 (PR,head) 的其他紀錄，裁決：bind 只改自己的 token 紀錄，過期則 fail closed，建置中續約；(c) scripts.md 殘留合併標記與舊 review_tab 列要清。已派背景 agent 在 pr/review-parallel3 修，並補測試與文件。
 
 **進度（coordinator 2026-12-25 04:13:02）：** #803 修正後的 head 511e6ac47 等 review；#805 head c7ac16630 等 review。#799 已請 platform 合併，#783 暫緩中。
+
+**Done（coordinator time）：** 2026-12-25 05:29 #803 已合併（gh MERGED，head 511e6ac47，review PASS）。三項退回（同 PR 不同 head 拒絕預留、bind 只改自己 token 紀錄、scripts.md 殘留清除）已完成；變異證明見 PROC-review-parallel3-coordinator.md。
