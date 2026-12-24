@@ -54,7 +54,7 @@
 | 暫時值寫法 | `rg` 沒有結果（rc=1） |
 | 對照 | 保留目錄、命令只留 `echo ✅ é`：執行 6 次（1 次單獨、5 次並行），6 次都失敗 |
 | `module_lint.py` | `MODULE-LINT OK 1010` |
-| `cargo check --workspace --tests` | **失敗，rc=101**，原因在 main，不在本修正，見下方 |
+| `cargo check --workspace --tests` | 通過，rc=0（加上同一 PR 的 `5842291c3` 之後；在 `1431a771b` 上是 rc=101，原因在 main，見下方） |
 | PR 的 `cargo test` | 尚無結果，等 PR 的 CI |
 
 對照的輸出（命令沒有詢問就執行；已還原，沒有進 commit）：
@@ -66,4 +66,6 @@ panicked at crates/oh-my-moda-cli/tests/d180_prompt_spoof.rs:195:13:
 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 11 filtered out; finished in 30.19s
 ```
 
-**`cargo check` 失敗的原因：** main 的 `tests/d248_support/mod.rs:70` 缺 `offered` 欄位（#774 與 #775 合在一起才編譯不過）。細節與建議修正見 /home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-d248-support-compile-lead.md。main 修好之前，PR 的 CI 也會因此失敗。
+**`cargo check` 先前失敗的原因：** main 的 `tests/d248_support/mod.rs:70` 缺 `offered` 欄位（#774 與 #775 合在一起才編譯不過）。依 lead 裁決在同一個 PR 另立 commit `5842291c3` 修正，見 /home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-d248-support-compile-lead.md。
+
+**Done：** D-274 完成，d180 測試 12 項連續 20 次全過；併入 D-270 的 PR，CI 結果待出。
