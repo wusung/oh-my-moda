@@ -36,3 +36,5 @@
 ## Reply
 
 **Received（coordinator 2026-12-24 20:10:42）：** 接手。交背景 agent 在 pr/swe-ommd-reload 實作：Ctrl+C 中斷後等 idle 再 /exit（核准詢問中不送）、輸入列先清、reload 與 swe_facts 以 session 的 task 為準，補驗收測試。
+
+**進度（coordinator 2026-12-24 20:29:47）：** 實作 PR #791（pr/swe-ommd-reload，head 416614fea）已開。換版：工作中一次 Ctrl+C 中斷 → 等 idle（上限約 60 秒）→ 草稿先 ctrl+u → /exit → 等 none；blocked 或等不到 idle 不送 /exit。提示任務以 session task 為準；swe_facts 新增 session_task、swe-ommd 優先取 session 任務。測試 test_swe_ommd_reload_busy 12 案（舊碼 7 FAIL）。未驗證：ctrl+u 是否被 ommd 接受、Press Ctrl-C again 畫面是否判 idle；需下一次部署 patrol.log 實測（ticket 驗收）。
