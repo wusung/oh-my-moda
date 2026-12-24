@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-803-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 511e6ac4700d5b0e2f2762af2b50a3ee9713177e
+**Review：** PASS
+
+核對範圍：PR 全部 diff（PR.part-00.diff 1501 行、PR.part-01.diff 732 行）、checks.md 與 files.txt，以及上一輪 FAIL（ac19f2cc／0bbd32f1／282ca535）的三組退回意見。(a) 同 PR 不同 head 的分頁：reserve_tok 回 pr_busy 拒絕預留，新 head 等舊分頁關閉。(b) 預留逾時：bind 只改 token 相符的那一筆，token 失效即 fail closed 並關閉剛建的 tab，建置中由 keep_alive 續約。(c) scripts.md 的合併殘留標記與舊 review_tab 列已移除，diff 新增行無衝突標記。scripts-e2e 相關的 fixture 白名單（review_state.py）與 pr-flow J 段的 pump.sh 接線比對已同步。`.review-started.lock`、`.review-started.tmp` 落在 docs/coordination/.*，已被 .gitignore 排除。憑證命中（pr_lib.py:101、review_start.py:47、hooks-test.sh:789-790）不在本 PR 的 diff hunk 內，屬既有規則字串或測試 fixture。checks.md 的資源類／策略面路徑為「無」，本 PR 未改 hooks、git-guard、merge-guard、權限設定。review-running 語意改為「沒有空位」，lib-roles.sh 與 pump.sh 批次閘門 `! review_running` 的用途一致。非阻擋：review-start.sh 第 4 行用法註解未列 --reserved／--tok=。本次為唯讀審查，未執行測試，判定依 diff 與 reference 文件讀取結果。
