@@ -64,9 +64,13 @@ impl ClientTimeouts {
     /// 不只顯示最外層的泛用連線錯誤。
     /// `action` 例：`request to`、`failed to read stream from`。
     /// D-115：拒絕跟隨的重新導向回 [`crate::tls::RedirectRefused`]（可 downcast），不附目標 URL。
+    /// D-245：代理網址無效回 [`crate::tls::InvalidProxy`]；不是 [`TransportError`]，所以不會重試。
     pub fn describe(&self, action: &str, host: &str, e: &reqwest::Error) -> anyhow::Error {
         if let Some(refused) = crate::tls::redirect_refused(e) {
             return anyhow::Error::new(refused);
+        }
+        if let Some(invalid) = crate::tls::invalid_proxy(e) {
+            return anyhow::Error::new(invalid);
         }
         let message = if e.is_timeout() && e.is_connect() {
             format!(
