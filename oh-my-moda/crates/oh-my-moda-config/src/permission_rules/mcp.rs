@@ -54,10 +54,6 @@ fn covers(rule_tool: &str, full_name: &str) -> bool {
         // Name of the former generic tool, through which every server was reached.
         return name.starts_with("mcp__") || RESOURCE_TOOLS.contains(&name.as_str());
     }
-    if rule == "mcp__*" {
-        // CC：`mcp__*` 移除所有 MCP 工具，資源工具也是 MCP 工具（REQ-016 FR-016-05、AC-016-09）。
-        return name.starts_with("mcp__") || RESOURCE_TOOLS.contains(&name.as_str());
-    }
     if !rule.starts_with("mcp__") {
         // `*` covers every tool, `*__echo` this tool of any server (D-144).
         return rule.contains('*') && glob_match(&rule, &name);

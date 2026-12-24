@@ -125,8 +125,10 @@ fn ac016_08_bare_deny_removes_scoped_deny_keeps() {
     assert_eq!(set(&init_tools(&scoped)), lower(&["bash", "read"]));
 }
 
+/// AC-016-09（REQ-016 FR-016-05，2026-12-25 修訂）：stub 宣告 resources 能力並提供一筆 resource；
+/// 資源工具是內建工具（受 `--tools` 過濾），`mcp__*` 不移除它們，只有裸名才移除。以 init `tools` 判定。
 #[test]
-fn ac016_09_mcp_tools_survive_empty_tools_and_wildcard_deny_removes() {
+fn ac016_09_resource_tools_follow_builtin_rules_not_mcp_wildcard() {
     let env = Env::new();
     let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/sa305_mcp_server.py");
     let cfg = json!({"mcpServers": {"t": {"command": "python3", "args": ["-I", fixture],
@@ -134,14 +136,39 @@ fn ac016_09_mcp_tools_survive_empty_tools_and_wildcard_deny_removes() {
     let path = env.at_work("mcp.json");
     std::fs::write(&path, cfg.to_string()).unwrap();
     let path = path.display().to_string();
-    let empty = print_json(&env, &["--tools", "", "--mcp-config", &path], json!({}), vec![]);
-    // MCP 會話另提供的資源工具（ListMcpResourcesTool、ReadMcpResourceTool）不是內建工具，不受 --tools 影響（FR-016-05）。
-    let mut init: Vec<String> = init_tools(&empty).into_iter().filter(|t| !t.ends_with("ResourcesTool") && !t.ends_with("ResourceTool")).collect();
-    init.sort();
-    assert_eq!(init, vec!["mcp__t__ping".to_string()], "{}", empty.stderr);
-    assert_eq!(init_tools(&empty).len(), set(&init_tools(&empty)).len(), "init 不得有重複");
-    let denied = print_json(&env, &["--tools", "Read", "--mcp-config", &path, "--disallowed-tools", "mcp__*"], json!({}), vec![]);
-    assert_eq!(set(&init_tools(&denied)), lower(&["read"]), "{}", denied.stderr);
+    let sorted = |run: &Run| {
+        let mut names = init_tools(run);
+        names.sort();
+        names
+    };
+    let ping = "mcp__t__ping".to_string();
+    let list = "ListMcpResourcesTool".to_string();
+    let read = "ReadMcpResourceTool".to_string();
+
+    // 1. `--tools ""`：只剩 MCP 工具，資源工具被 --tools 過濾。
+    let empty = print_json(&env, &["--tools", "", "--mcp-config", &path, "--strict-mcp-config"], json!({}), vec![]);
+    assert_eq!(sorted(&empty), vec![ping.clone()], "{}", empty.stderr);
+
+    // 2. `--tools Read --disallowed-tools mcp__*`：ping 與資源工具都移除。
+    let wildcard = print_json(&env, &["--tools", "Read", "--mcp-config", &path, "--strict-mcp-config", "--disallowed-tools", "mcp__*"], json!({}), vec![]);
+    assert_eq!(sorted(&wildcard), vec!["read".to_string()], "{}", wildcard.stderr);
+
+    // 3. 資源工具以裸名移除（與 ping 的全名一起）。
+    let bare = print_json(
+        &env,
+        &["--tools", "Read", "--mcp-config", &path, "--strict-mcp-config", "--disallowed-tools", "ListMcpResourcesTool,ReadMcpResourceTool,mcp__t__ping"],
+        json!({}),
+        vec![],
+    );
+    assert_eq!(sorted(&bare), vec!["read".to_string()], "{}", bare.stderr);
+
+    // 4. 不加 --tools，只加 `mcp__*`：ping 移除，資源工具仍在（CC 實測，FR-016-05）。
+    // 註：REQ 原文另列 ReadMcpResourceDirTool；ommd 尚未實作該工具（屬 REQ-250），不在本單斷言內。
+    let default_wildcard = print_json(&env, &["--mcp-config", &path, "--strict-mcp-config", "--disallowed-tools", "mcp__*"], json!({}), vec![]);
+    let names = sorted(&default_wildcard);
+    assert!(!names.contains(&ping), "{names:?}");
+    assert!(names.contains(&list) && names.contains(&read), "資源工具不得被 mcp__* 移除：{names:?}");
+    assert_eq!(names.len(), set(&names).len(), "init 不得有重複");
 }
 
 #[test]
@@ -155,10 +182,10 @@ fn ac016_10_model_call_to_removed_tool_does_not_run() {
     assert!(is_error && text.contains("No such tool available: bash"), "{text}");
 }
 
+/// 非 AC-016-11 驗收（PM 2026-12-25 裁決：不計入 AC-016-11）。AC-016-11 原文用 SessionStart 且須等
+/// SA-346 部署後補驗；此處只用 Stop 驗證「`--tools ""` 不影響 hooks」這一件事，保留作為迴歸守門。
 #[test]
-fn ac016_11_empty_tools_keeps_hooks() {
-    // AC-016-11 原文用 SessionStart；ommd 未支援該事件（hook_events.rs 的 SUPPORTED 只有
-    // Interrupt、PreToolUse、Stop），改用 Stop 驗證同一件事：`--tools ""` 不影響 hooks。
+fn alt_stop_hook_survives_empty_tools_not_ac016_11() {
     let env = Env::new();
     let marker = env.at_work("hook-ran.txt");
     let settings = json!({"hooks": {"Stop": [{"hooks": [{"type": "command",

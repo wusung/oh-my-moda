@@ -90,11 +90,9 @@ fn ac08_denied_tools_are_not_offered() {
         run_with(&[("t", stub(env))], &[], &[], json!({"permissions": {"deny": [rule]}})).mcp_tools(0)
     };
     assert_eq!(offered("mcp__t__slow"), with_resources(&["mcp__t__echo"]));
-    for rule in ["mcp__t", "mcp__t__*"] {
+    for rule in ["mcp__t", "mcp__t__*", "mcp__*"] {
         assert_eq!(offered(rule), with_resources(&[]), "{rule}");
     }
-    // REQ-016 AC-016-09：`mcp__*` 涵蓋所有 MCP 工具，含資源工具（原斷言為 REQ-287 舊行為，已依 CC 修正）。
-    assert_eq!(offered("mcp__*"), Vec::<String>::new(), "mcp__* removes every MCP tool, resources included");
     assert_eq!(offered("mcp"), Vec::<String>::new(), "the old generic tool name still denies all of MCP");
     assert_eq!(offered("ReadMcpResourceTool"), ["ListMcpResourcesTool", "mcp__t__echo", "mcp__t__slow"]);
 }
