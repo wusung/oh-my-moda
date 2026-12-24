@@ -62,8 +62,9 @@ fn l4_everyday_commands_run_without_asking() {
 fn ac_304_22_ps() {
     let result = run(&project(), json!({}), &[], &["ps -auxe", "ps -ef"]);
     let ran = |i: usize| result.results[i].0.contains("\"status\"");
-    assert!(result.denied(0) && !ran(0), "ps -auxe 沒有被拒");
-    assert!(!result.denied(1) && ran(1), "ps -ef 沒有執行");
+    assert!(!ran(0), "ps -auxe 執行了");
+    assert!(result.results[0].1 && result.results[0].0.contains("NOT performed"), "{}", result.results[0].0);
+    assert!(ran(1), "ps -ef 沒有執行");
 }
 
 /// AC-304-04、05、06、07、17、19。
