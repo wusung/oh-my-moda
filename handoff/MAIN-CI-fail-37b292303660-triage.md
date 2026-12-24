@@ -68,5 +68,5 @@ CI NEWFAIL 1 sa341_http_hook::failures_continue_by_default_and_block_on_request 
 ### 派工更正（triage，2026-12-24 10:0x）
 - **推進器不會派這張單。** d6225ba6f 的 main run 51480992766 實際跑過 `cargo test` 並通過，`main_broken.py` 因此判定已修；但測試碼沒有改過（最後改動仍是 9ec339f2d），之後還會偶發。
 - **改由 triage 派工，登錄為 D-253（High）。** swe 名額 4/4 已滿，排隊；main 目前是綠的，不使用 MAIN-CI 單可超額 1 個的例外。swe 低於上限時，由 triage 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-fix-start.sh MAIN-CI-fail-37b292303660`。
-- **排隊順序：** 不擋出版，lead 若有擋 v0.11.0 的工作要用名額，以 lead 為先。
+- **排隊順序（lead 裁決，2026-12-24）：** D-194 修正輪（swe-20262375）→ D-253 → D-249。swe-20262375 開始工作後，下一個空位由 triage 直接派 D-253。
 - 推進器的缺口另單：`/home/ubuntu/Workspace/oh-my-moda/handoff/PUMP-flaky-mainci-dispatch-coordinator.md`。
