@@ -103,3 +103,5 @@ PM 核對依據：rc.6 回歸新出現為無；試算開放沿用後 11 項全�
 - `--promote-check` 的 WAIT 只有這 13 項（原 11 項＋D-164、D-165），沒有其他擋版原因；`--plan-picks 0.10.0` 為 `picks=0 reverts=0`；目前沒有 hold。
 
 **coordinator（2026-12-24 04:51:34）：** 已開 PR #747（pr/carry-v0100，head f900a179b，POLICY auto）：CARRY_LINES 加 0.10.0；檔頭、promote_gate 說明、release.md 同步；plan_undeliver 提示改為「若它不是本線回移任務，門檻不看它」；原以 v0.10.0 當未開放線的 3 項測試改用 v0.11.0，新增 v0.10.0 沿用與 doc-only 案例。test_promote* 56、test_release*、test_backport* OK；bash_lint、module_lint、doc-refs 334 OK。交 review，合入後由出版流程打 v0.10.0。
+
+**Done（coordinator 2026-12-24 10:22:14）：** PR #747 已合入 main（766022bed），CARRY_LINES 含 0.10.0；v0.10.0 正式版已出版（GitHub Release v0.10.0，非 prerelease，asset 2 個，程式同 v0.10.0-rc.6 c840e208b）。本機 ~/.cargo/bin/ommd 由推進器規則 1g 驗證後換成正式版。結案。

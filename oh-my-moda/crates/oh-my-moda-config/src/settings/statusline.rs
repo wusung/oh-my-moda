@@ -54,10 +54,10 @@ pub fn statusline_script_path(settings_path: &Path) -> PathBuf {
 
 /// 讀取 settings 檔頂層 JSON 物件；檔案不存在時回傳空物件。
 pub fn read_settings_object(path: &Path) -> Result<Map<String, Value>, String> {
-    if !path.exists() {
+    if !crate::link_registry::exists(path) {
         return Ok(Map::new());
     }
-    let content = fs::read_to_string(path)
+    let content = crate::link_registry::read_to_string(path)
         .map_err(|e| format!("無法讀取 {}：{e}", path.display()))?;
     let value: Value = serde_json::from_str(&content).map_err(|e| {
         format!(
@@ -122,7 +122,7 @@ pub fn write_status_line(settings_path: &Path, description: &str) -> Result<Path
 
 /// 從 settings 檔移除 statusLine 區段（及旁站腳本）。回傳是否有移除。
 pub fn remove_status_line(settings_path: &Path) -> Result<bool, String> {
-    if !settings_path.exists() {
+    if !crate::link_registry::exists(settings_path) {
         return Ok(false);
     }
     let mut root = read_settings_object(settings_path)?;

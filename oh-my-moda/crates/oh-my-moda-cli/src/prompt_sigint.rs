@@ -106,6 +106,11 @@ mod imp {
         PRESSES.store(0, Ordering::SeqCst);
     }
 
+    /// 目前的 Ctrl+C 計數。
+    pub(crate) fn presses() -> u32 {
+        PRESSES.load(Ordering::SeqCst)
+    }
+
     /// 取出「剛按下第一次 Ctrl+C」旗標。
     pub(crate) fn take_hint() -> bool {
         HINT_PENDING.swap(false, Ordering::SeqCst)
@@ -124,12 +129,16 @@ mod imp {
 
     pub(crate) fn reset() {}
 
+    pub(crate) fn presses() -> u32 {
+        0
+    }
+
     pub(crate) fn take_hint() -> bool {
         false
     }
 }
 
-pub(crate) use imp::{reset, take_hint, PromptSigint};
+pub(crate) use imp::{presses, reset, take_hint, PromptSigint};
 
 #[cfg(test)]
 mod tests;

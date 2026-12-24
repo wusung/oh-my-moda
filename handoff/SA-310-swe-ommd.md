@@ -286,3 +286,23 @@ Date:   Thu Dec 24 09:30:52 2026 +0800
  6 files changed, 105 insertions(+), 56 deletions(-)
 
 測試：未跑測試
+
+
+## 退回修正 1
+檢查 commit c09ebeda0 發現 `docs/usage.md` 的範例指令在 `--json-schema` 前面多了一個雙引號，照抄會執行失敗。其他 5 個檔案正確。依序用 Bash 逐字執行，每項貼原始輸出。
+
+1. 移除多餘的雙引號。執行：
+```
+perl -pi -e 's{"--json-schema "}{--json-schema "}' /home/ubuntu/Workspace/oh-my-moda-wt/SA-310-swe-ommd/docs/usage.md
+```
+2. 執行下列指令：
+```
+grep -nF 'cat schema.json' /home/ubuntu/Workspace/oh-my-moda-wt/SA-310-swe-ommd/docs/usage.md
+```
+輸出必須與下一行完全相同；不同就停下來回報，不要提交。
+```
+1412:ommd -p "..." --json-schema "$(cat schema.json)"
+```
+3. 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-310-swe-ommd diff --stat`，應只有 `docs/usage.md`，1 行新增、1 行刪除。
+4. 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-310-swe-ommd commit -am 'SA-310: 修正 usage 範例的引號（試跑）'`
+5. 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-310-swe-ommd status --short`（必須沒有輸出）與 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-310-swe-ommd log --oneline -2`，在畫面回報結果後結束。不要跑測試，不要改其他檔案。
