@@ -149,7 +149,7 @@ fn main() {
     // REQ-055 / FR-055-02..04: create the session worktree before any other
     // work so every subsequent path (background daemon, --print, interactive)
     // runs with cwd inside the new worktree. 信任判定更早（D-114）。
-    workspace_trust::at_startup(&args);
+    setup::proxy_check::exit_if_invalid(&args); workspace_trust::at_startup(&args);
     if args.worktree.is_some() {
         if let Err(e) = setup_worktree(args.worktree.clone().flatten()) {
             eprintln!("Error: {}", e);

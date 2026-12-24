@@ -6,6 +6,7 @@
 //! 任一步取不到 `authorization_endpoint` 時回傳 Err，由呼叫端退回 `<server>/oauth/authorize`。
 
 use anyhow::{anyhow, Context, Result};
+use oh_my_moda_model::tls::{InvalidProxy, invalid_proxy};
 use reqwest::Url;
 use serde_json::Value;
 use std::time::Duration;
@@ -28,7 +29,7 @@ pub(crate) async fn discover(server_url: &str) -> Result<OAuthEndpoints> {
         .timeout(Duration::from_secs(DISCOVERY_TIMEOUT_SECS))
         .build()
         .context("failed to build HTTP client")?;
-    let resource = fetch_first(&client, &well_known_urls(&server, "oauth-protected-resource")).await;
+    let resource = fetch_first(&client, &well_known_urls(&server, "oauth-protected-resource")).await?;
     let auth_server = resource
         .as_ref()
         .and_then(|v| v.get("authorization_servers"))
@@ -40,7 +41,7 @@ pub(crate) async fn discover(server_url: &str) -> Result<OAuthEndpoints> {
         .context("authorization_servers[0] 不是有效 URL")?
         .unwrap_or_else(|| origin_of(&server));
     let metadata = fetch_first(&client, &well_known_urls(&auth_server, "oauth-authorization-server"))
-        .await
+        .await?
         .ok_or_else(|| anyhow!("授權伺服器沒有提供 RFC 8414 metadata"))?;
     let authorization_endpoint = metadata
         .get("authorization_endpoint")
@@ -80,27 +81,26 @@ fn origin_of(url: &Url) -> Url {
     u
 }
 
-/// 依序 GET，回傳第一個 2xx 且本體為 JSON 物件的結果。
-async fn fetch_first(client: &reqwest::Client, urls: &[Url]) -> Option<Value> {
+/// 依序 GET，回傳第一個 2xx 且本體為 JSON 物件的結果。代理網址無效時回傳 Err（D-245）。
+async fn fetch_first(client: &reqwest::Client, urls: &[Url]) -> Result<Option<Value>, InvalidProxy> {
     for url in urls {
-        let Ok(resp) = client
-            .get(url.clone())
-            .header("Accept", "application/json")
-            .send()
-            .await
-        else {
-            continue;
+        let resp = match client.get(url.clone()).header("Accept", "application/json").send().await {
+            Ok(resp) => resp,
+            Err(e) => match invalid_proxy(&e) {
+                Some(invalid) => return Err(invalid),
+                None => continue,
+            },
         };
         if !resp.status().is_success() {
             continue;
         }
         if let Ok(v) = resp.json::<Value>().await {
             if v.is_object() {
-                return Some(v);
+                return Ok(Some(v));
             }
         }
     }
-    None
+    Ok(None)
 }
 
 #[cfg(test)]

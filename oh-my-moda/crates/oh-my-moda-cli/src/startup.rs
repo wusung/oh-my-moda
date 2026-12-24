@@ -1,6 +1,7 @@
 use anyhow::{Context, Result};
 use dirs::home_dir;
 use oh_my_moda_config::settings::Settings;
+use oh_my_moda_model::tls::{InvalidProxy, describe_error, request_error};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::Write;
@@ -57,7 +58,7 @@ pub async fn download_file(
         .await
         .map_err(|e| match oh_my_moda_model::tls::redirect_refused(&e) {
             Some(refused) => format!("{}: request failed: {}", file_id, refused),
-            None => format!("{}: request failed: {}", file_id, e),
+            None => format!("{}: request failed: {}", file_id, describe_error(&e)),
         })?;
 
     if !response.status().is_success() {
@@ -119,6 +120,7 @@ pub async fn download_startup_file() -> Result<()> {
     for _ in 1..=3 {
         let bytes = match fetch_startup_bytes().await {
             Ok(b) => b,
+            Err(e) if e.is::<InvalidProxy>() => return Err(e), // D-245：重試也不會成功
             Err(e) => {
                 last_err = Some(e);
                 continue;
@@ -153,8 +155,9 @@ pub async fn run_startup_download() -> ! {
             println!("Startup files downloaded");
             std::process::exit(0);
         }
-        Err(_e) => {
-            eprintln!("Error: failed to download startup files");
+        Err(e) => {
+            let reason = e.downcast_ref::<InvalidProxy>().map(|e| format!(": {e}")).unwrap_or_default();
+            eprintln!("Error: failed to download startup files{reason}");
             std::process::exit(1);
         }
     }
@@ -166,7 +169,8 @@ async fn fetch_startup_bytes() -> Result<Vec<u8>> {
     let response = client
         .get(STARTUP_FILE_URL)
         .send()
-        .await?
+        .await
+        .map_err(request_error)?
         .error_for_status()?;
     let bytes = response.bytes().await?;
     Ok(bytes.to_vec())
