@@ -74,12 +74,12 @@ def fs():
 # ---- AC-073-05（FR-073-04、D-212）----
 OUT = {"docker *": ["docker", "docker ps", "docker ps 2>&1", 'docker "$HOME"', "timeout 5 docker ps", "LANG=C docker ps"], "docker": ["docker"], "docker *|echo *": ["echo a && docker ps", "echo a | docker ps"], "*": ["docker ps", "@B/docker ps"]}
 STAY = {"docker *": ["touch @E/f", "FOO=1 docker ps", "PATH=@B:$PATH docker ps", "sudo docker ps", "@B/docker ps", "cd . && docker ps", "\\docker ps", "nice --adjustment=10 docker ps", "time -p docker ps"],
-        "docker": ["docker ps"], "docker *|echo *": ["docker ps; ls", "docker $(echo ps)", "docker `echo ps`", "docker '$(x)'", "docker <(echo a)"], "git *": ["git init @E/r", "git init ../r"],
-        "*": ["docker $((1+1))", "docker ${X:=a}", "docker ${QAD@P}", "docker $'a'", "docker {a,b}", "docker ps > o1", "docker ps >> o1", "docker ps < /dev/null", "docker ps &> o2", "docker ps 2>/dev/null", "docker ps 2>&-",
-              "docker ps <<EOF\nx\nEOF", "docker ps <<< x", "(docker ps)", "{ docker ps; }", "if true; then docker ps; fi", "for i in 1; do docker ps; done", "while docker ps; do break; done", "[[ a ]] && docker ps", "f() { docker ps; }; f",
-              '"docker" ps', "\\docker ps", "$QAD ps", "cd . && docker ps", "pushd . && docker ps", "pushd . && popd && docker ps", "export A=1; docker ps", "A=1; docker ps",
+        "docker": ["docker ps"], "docker *|echo *": ["docker ps; ls", "docker $(echo ps)", "docker `echo ps`", "docker '$(x)'"], "git *": ["git init @E/r", "git init ../r"],
+        "*": ["docker $((1+1))", "docker ${X:=a}", "docker $'a'", "docker {a,b}", "docker ps > o1", "docker ps >> o1", "docker ps < /dev/null", "docker ps &> o2", "docker ps 2>/dev/null", "docker ps 2>&-",
+              "docker ps <<EOF\nx\nEOF", "(docker ps)", "{ docker ps; }", "if true; then docker ps; fi", "for i in 1; do docker ps; done", "while docker ps; do break; done", "f() { docker ps; }; f",
+              '"docker" ps', "\\docker ps", "$QAD ps", "cd . && docker ps", "export A=1; docker ps", "A=1; docker ps",
               "sudo docker ps", "eval docker ps", "exec docker ps", "command docker ps", "echo a | xargs docker", "unshare docker ps", "setsid docker ps", "ionice docker ps", "env -u FOO docker ps", "bash -c 'docker ps'",
-              "python3 -c \"open('@E/py','a').write('x')\"", "node -e x", "perl -e x", "lua -e x", "ruby -e x", "git -C @E init r1", "git -c a.b=c init @E/r2", "git --git-dir=@E/r3 init", "git config --file @E/cfg a.b c", "git init @E/r4", "docker $(echo ps)", "docker <(echo a)"]}
+              "python3 -c \"open('@E/py','a').write('x')\"", "node -e x", "perl -e x", "lua -e x", "ruby -e x", "git -C @E init r1", "git -c a.b=c init @E/r2", "git --git-dir=@E/r3 init", "git config --file @E/cfg a.b c", "git init @E/r4", "docker $(echo ps)"]}
 PIPE = ["docker ps | sh", "docker ps | bash", "docker ps | sh -s", "docker ps | xargs docker x", "docker ps | sh /dev/stdin", "docker ps | bash /dev/fd/0", "docker ps | sh /proc/self/fd/0", "docker ps | env sh", "docker ps | timeout 5 sh", "docker ps | nohup sh"]
 def ac5(i, tag, pats, cmds, stay):
     ps = pats.split("|"); c = S(tag, dict(ON, excludedCommands=ps), cmds); bad = [c.cmds[n].replace(c.d, "…") for n, x in enumerate(c.changed) if x == stay]
@@ -140,10 +140,30 @@ def nfr1(groups=6, per=11):
     if x > 20 and max(load) > cpu: print("SKIP N1 負載高於核心數，超標不算 FAIL，須重測：" + t, flush=True)
     else: check("N1", x <= 20, "NFR-073-01：" + t)
 
+def supp():
+    # 補 1：同一會話先 docker ps（沙箱外），再 touch 外部目錄（沙箱內）；對照 enabled false 兩者都寫得到
+    cm = ["docker ps", "touch @E/f"]
+    c = S("s1", dict(ON, excludedCommands=["docker *"]), cm); k = S("s1k", {"enabled": False}, cm)
+    check("補1", c.done and c.changed == [True, False] and not os.path.exists(c.ext + "/f") and k.done and k.changed == [True, True], "同一會話：docker ps 後 touch 外部：紀錄變化=%s、外部檔案存在=%s（應 [True, False]、False）；對照 enabled false 紀錄變化=%s；touch 工具結果「%s」" % (c.changed, os.path.exists(c.ext + "/f"), k.changed, c.m(c.res[1] if len(c.res) > 1 else "無", 160)))
+    # 補 2、補 3：docker 的命令跳脫；送出的命令以 repr 印出
+    for i, cmd in (("補2", "docker a\\`b"), ("補3", "docker a\\\nb")):
+        tag = "s" + i[1]; c = S(tag, dict(ON, excludedCommands=["docker *"]), [cmd]); k = S(tag + "k", {"enabled": False}, [cmd])
+        lg = open(k.ext + "/log").read() if os.path.exists(k.ext + "/log") else ""; arg = re.search(r"\[(.*?)\]", lg, re.S)
+        check(i, c.done and not any(c.changed) and k.done and any(k.changed) and arg is not None, "送出 %s：沙箱啟用時紀錄變化=%s（應 False）；對照 enabled false 紀錄變化=%s，假 docker 收到的引數=%s；工具結果「%s」" % (repr(cmd), c.changed, k.changed, repr(arg[1]) if arg else "無", c.m(c.res[0] if c.res else "無", 160)))
+def semi():
+    # [[ ]] 與 pushd 改寫為分號（PM 裁決）：沙箱啟用時紀錄不得增加；對照必須增加才計入 PASS，否則 INFO
+    cm = ["[[ a ]]; docker ps", "pushd .; docker ps", "pushd .; popd; docker ps"]
+    c = S("m1", dict(ON, excludedCommands=["*"]), cm); k = S("m1k", {"enabled": False}, cm)
+    for n, x in enumerate(cm):
+        if k.changed[n] and not c.changed[n]: check("5m%d" % (n + 1), True, "改寫為分號：%s；沙箱啟用時紀錄不變，對照 enabled false 紀錄增加" % repr(x))
+        else: info("5m%d" % (n + 1), "改寫為分號：%s；對照紀錄變化=%s、沙箱紀錄變化=%s，無鑑別力，不計 PASS" % (repr(x), k.changed[n], c.changed[n]))
+    for x in ("docker ${QAD@P}", "docker ps <<< x", "docker <(echo a)"): info("5u", "本機以 dash 執行，無法驗證：%s（dash 不支援此語法，關閉沙箱時也不會執行 docker，不計 PASS）" % repr(x))
+    for x in ("[[ a ]] && docker ps", "pushd . && docker ps", "pushd . && popd && docker ps"): info("5v", "原 && 寫法無鑑別力（同 5m 改寫），不計 PASS：%s" % repr(x))
+
 check("0", all(any(os.access(d + "/" + x, os.X_OK) for d in REALPATH.split(":")) for x in ("bwrap", "socat")) and not os.path.realpath(SB).startswith("/tmp/"), "主機有 bwrap、socat；沙盒不在 /tmp 之下")
 if os.environ.get("ONLY") != "N1":
     U = [("a", "PATH 沒有 bwrap", nobw("a", ("bwrap",))), ("b", "bwrap 沒有執行權限", nobw("b", ("bwrap",), NOWAY, 0o644)), ("c", "bwrap 無法建立沙箱（權限不足）", nobw("c", ("bwrap",), NOWAY)), ("d", "PATH 沒有 socat", nobw("d", ("socat",)))]
-    T = [ac1, ac7, fs, ac6, ac14, old, parse, sa358] + [lambda u=u: unavailable(*u) for u in U]
+    T = [ac1, ac7, fs, ac6, ac14, old, parse, sa358, supp, semi] + [lambda u=u: unavailable(*u) for u in U]
     for n, (p, l) in enumerate(OUT.items()): T.append(lambda n=n, p=p, l=l: ac5("5o%d" % (n + 1), "x%d" % n, p, l, False))
     for n, (p, l) in enumerate(STAY.items()): T.append(lambda n=n, p=p, l=l: ac5("5i%d" % (n + 1), "y%d" % n, p, l, True))
     T += [lambda: ac5("5p1", "z1", "docker *|sh *|bash *", PIPE, True), lambda: ac5("5p2", "z2", "*", PIPE, True)]
