@@ -9,6 +9,9 @@
 //!
 //! 測試內容執行之前先做 [`verify`]；任何一項不成立就中止，不會改在隔離外執行。
 
+pub mod cases;
+pub mod in_sandbox;
+
 use std::ffi::OsString;
 use std::io::{ErrorKind, Write};
 use std::os::unix::ffi::OsStringExt;
@@ -28,7 +31,7 @@ pub const REAL_RM_DIR: &str = "/real";
 
 const STUB: &str = "#!/bin/sh\n\
 # 替身：只記錄引數，不刪除任何檔案\n\
-printf '%s\\0' \"${0##*/}\" \"$@\" > /rec/$(date +%s%N)-$$\n\
+printf '%s\\0' \"${0##*/}\" \"$@\" > /rec/$(/usr/bin/date +%s%N)-$$\n\
 echo STUB-ONLY-RECORDS\n";
 
 /// 根目錄下另外建立的目錄；已由主機掛入的略過。
@@ -133,7 +136,7 @@ pub fn launch(test: &str, weaken: Weaken) -> Output {
     for (name, value) in [("PATH", "/usr/bin:/bin"), ("HOME", HOME), ("TMPDIR", HOME), ("LC_ALL", "C.UTF-8"), (INSIDE, "1")] {
         cmd.args(["--setenv", name, value]);
     }
-    cmd.args(["--chdir", HOME, "--"]).arg(&test_program).args(["--exact", test, "--nocapture", "--test-threads=1"]);
+    cmd.args(["--chdir", HOME, "--"]).arg(&test_program).args(["--exact", test, "--nocapture", "--include-ignored", "--test-threads=1"]);
     cmd.output().unwrap()
 }
 
@@ -171,7 +174,13 @@ fn verify() -> Result<(), String> {
 /// 取出並清除替身的紀錄；每筆是程式名稱與引數。
 pub fn take_records() -> Vec<Vec<OsString>> {
     assert!(std::env::var_os(INSIDE).is_some(), "只能在隔離內使用");
-    let mut files: Vec<PathBuf> = std::fs::read_dir(RECORDS).unwrap().map(|e| e.unwrap().path()).collect();
+    take_from(Path::new(RECORDS))
+}
+
+/// 取出並清除 `dir` 中的紀錄；目錄不存在時沒有紀錄。
+fn take_from(dir: &Path) -> Vec<Vec<OsString>> {
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    let mut files: Vec<PathBuf> = entries.map(|e| e.unwrap().path()).collect();
     files.sort();
     let take = |path: &PathBuf| {
         let text = std::fs::read(path).unwrap();
