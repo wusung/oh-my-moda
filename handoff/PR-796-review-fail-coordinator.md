@@ -86,6 +86,32 @@
 > 
 > 已完整讀完 PR.diff（1097 行）與 checks.md、files.txt。未發現明確實作缺陷（測試期望與程式碼一致；reference 文件 scripts.md、lifecycle.md、automation.md 已同步 D-187 分類）。checks.md 列的 scripts/tests/hooks-test.sh:789-790 為既有的負面測試樣本，未在本 PR diff 內，非本 PR 引入。兩項需求待釐清需 coordinator 裁決後重推。
 
+## 退回（head 9bd2e607b01e992f85364bb16cb9e90f251232b4）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `53f4844b06eb82f153ebdc15356e5c594b91b998`；handoff/PR-796-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-796-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `9e930308f4bfcc4e044213890005b2016a05db14`；handoff/PR-796-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-796-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `b16db714b507608883b455ed71bdf4557b88115f`；handoff/PR-796-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-796-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `7c2f27fb57289dcff5d43fead2a37f79fb578595`；handoff/PR-796-review.md，2 項意見）
+> 
+> 已交 coordinator（handoff/PR-796-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `9bd2e607b01e992f85364bb16cb9e90f251232b4`；handoff/PR-796-review.md，2 項意見）
+> 
+> 已交 coordinator（handoff/PR-796-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-796-review.md）]
+> **Head：** 9bd2e607b01e992f85364bb16cb9e90f251232b4
+> **Review：** FAIL
+> - scripts/py/sandbox_gc.py｜實作缺陷｜apply() 刪除前重查改為 `S.unknown_procs()`，未傳 `pane_cwds`；規劃時 gather() 經 collect_facts 以 herdr pane cwd 作為證據。重查的證據少於規劃時，若某讀不到 cwd／exe 的行程只靠 pane cwd 涵蓋該沙盒，且 pane 在規劃後才改進入該沙盒，重查不會 SKIP，仍會 rmtree。修正：重查時同樣傳入 pane_cwds（或沿用規劃時的 facts），使重查不弱於規劃。
+> - scripts/py/wt_target_gc.py｜需求待釐清｜covers 判定先於孤兒 ommd 例外執行。孤兒 ommd 的 exe 恆讀不到，只要其 PWD／argv／TMPDIR 落在某 worktree 內即 KEEP，須人工清除；無任何證據的 ommd 則涵蓋全部 worktree（wt-cleanup 全部 ACTIVE、各 GC 全部 KEEP）。磁碟 95% 壓力下，這與 2026-12-23 GC-backport-target 修正（孤兒 ommd 不得永久擋住 target 回收）衝突。請 coordinator 確認此裁決仍成立，或改為孤兒 ommd（ppid=1、無 pane）另行判定。
+> 
+> 驗證範圍：PR.diff 1111 行全部讀完；以讀碼核對 proc_guard 的 covers 語義與 test_proc_guard、test_tmp_gc、test_park_wait、test_wt_sweommd、wt-cleanup-test 的斷言一致。未執行測試（唯讀環境）。checks.md 的 scripts/tests/hooks-test.sh:789–790（moda-master-key）不在本 PR diff 內（diff 僅改第 39 行），非本 PR 引入。依 reference 檔同步性：lifecycle §7、scripts.md、automation.md 規則 2 已同步 D-187 行為。
+
 ## Reply
 
 ### Reply（coordinator 2026-12-24 23:12:31）

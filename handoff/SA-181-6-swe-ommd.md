@@ -84,4 +84,23 @@ pub mod source;
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-181-6-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+commit 64d18824f6cfaf67ac915603ebd7078ae0c4903a
+
+`git status --short`（原始輸出）：
+ M oh-my-moda/crates/oh-my-moda-agent/src/api_key_helper.rs
+?? oh-my-moda/crates/oh-my-moda-agent/src/api_key_helper/notice.rs
+?? oh-my-moda/crates/oh-my-moda-agent/src/api_key_helper/notice/
+
+`git show --stat HEAD`（原始輸出）：
+commit 64d18824f6cfaf67ac915603ebd7078ae0c4903a
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 23:32:53 2026 +0800
+
+    SA-181: apiKeyHelper 被忽略時的提示文字（試跑）
+
+ .../crates/oh-my-moda-agent/src/api_key_helper.rs      |  1 +
+ .../oh-my-moda-agent/src/api_key_helper/notice.rs      | 18 ++++++++++++++++++
+ .../src/api_key_helper/notice/tests.rs                 | 15 +++++++++++++++
+ 3 files changed, 34 insertions(+)
+
+測試：未跑測試（交接單說明不跑 cargo）
