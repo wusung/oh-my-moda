@@ -27,6 +27,11 @@ pub(super) fn manifests(root: &Path) -> impl Iterator<Item = Value> + '_ {
         .filter_map(|file| serde_json::from_str(&std::fs::read_to_string(root.join(file)).ok()?).ok())
 }
 
+/// manifest 的 `version`；沒有或不是字串時回 `None`。
+pub fn version(root: &Path) -> Option<String> {
+    manifests(root).find_map(|m| m.get("version").cloned())?.as_str().map(str::to_string)
+}
+
 /// 找不到任何技能的錯誤。
 pub(super) fn not_found(path: &Path) -> anyhow::Error {
     anyhow::anyhow!(

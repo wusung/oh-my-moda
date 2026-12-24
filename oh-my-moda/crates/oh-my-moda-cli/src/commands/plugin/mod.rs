@@ -11,14 +11,25 @@ mod validate;
 mod details;
 mod init;
 mod new;
-mod test;
-mod eval;
 mod marketplace;
 mod prune;
-mod restore_set_aside;
 pub(crate) mod state;
-mod tag;
-mod configure;
+mod unsupported;
+
+/// 不需要載入設定、外掛或 MCP 伺服器的子命令：處理完回 `None`，其他原樣交回。
+fn run_without_loading(plugin_cmd: PluginCommands) -> Option<PluginCommands> {
+    const VALIDATE: Option<&str> = Some("要檢查外掛內容，請執行 ommd plugin validate <路徑>");
+    match plugin_cmd {
+        PluginCommands::Configure { .. } => unsupported::exit("configure", None),
+        PluginCommands::Eval { .. } => unsupported::exit("eval", VALIDATE),
+        PluginCommands::Prune { .. } => prune::run(),
+        PluginCommands::RestoreSetAside { .. } => unsupported::exit("restore-set-aside", None),
+        PluginCommands::Tag { .. } => unsupported::exit("tag", None),
+        PluginCommands::Test { .. } => unsupported::exit("test", VALIDATE),
+        other => return Some(other),
+    }
+    None
+}
 
 /// 建立 plugin 命令的 Agent：設定權限模式、建立模型並註冊工具（含 MCP 個別工具）。
 async fn build_plugin_agent(
@@ -57,6 +68,7 @@ pub(crate) async fn run(plugin_cmd: PluginCommands, mut args: Args, mcp_config: 
             }
         },
     };
+    let Some(plugin_cmd) = run_without_loading(plugin_cmd) else { return };
     // Extract needed args fields before calling load_settings to avoid moving parts of args
     let permission_prompts = args.permission_prompts;
     let safe_mode = args.safe_mode;
@@ -70,6 +82,9 @@ pub(crate) async fn run(plugin_cmd: PluginCommands, mut args: Args, mcp_config: 
         if redirected != reg {
             let _ = save_registry(&redirected);
         }
+    }
+    if let PluginCommands::Update { plugin, force } = plugin_cmd {
+        return update::run(plugin, force).await; // 只看安裝紀錄，不需要 Agent（D-263）
     }
     let mut agent = build_plugin_agent(settings, &mcp_config, tools.as_ref(), args.strict_mcp_config, args.restricted).await;
 
@@ -90,9 +105,6 @@ pub(crate) async fn run(plugin_cmd: PluginCommands, mut args: Args, mcp_config: 
         PluginCommands::Uninstall { plugin, purge } => {
             uninstall::run(plugin, purge);
         }
-        PluginCommands::Update { plugin, force } => {
-            update::run(plugin, force, &args, &mcp_config).await;
-        }
         PluginCommands::Validate { path, strict } => {
             validate::run(path, strict);
         }
@@ -105,27 +117,16 @@ pub(crate) async fn run(plugin_cmd: PluginCommands, mut args: Args, mcp_config: 
         PluginCommands::New { directory, name, description, author } => {
             new::run(name, directory, description, author);
         }
-        PluginCommands::Test { plugin, verbose } => {
-            test::run(plugin, verbose);
-        }
-        PluginCommands::Eval { ref plugin, ref target, ref options } => {
-            eval::run(plugin, target, options);
-        }
         PluginCommands::Marketplace { subcommand } => {
             marketplace::run(subcommand);
         }
-        PluginCommands::Prune { yes } => {
-            prune::run(yes, &args, &mcp_config);
-        }
-        PluginCommands::RestoreSetAside { plugin, options } => {
-            restore_set_aside::run(plugin, options, &args, &mcp_config);
-        }
-        PluginCommands::Tag { plugin, name, options } => {
-            tag::run(plugin, name, options, &args, &mcp_config);
-        }
-        PluginCommands::Configure { plugin, options } => {
-            configure::run(plugin, options, &args, &mcp_config);
-        }
+        PluginCommands::Configure { .. }
+        | PluginCommands::Eval { .. }
+        | PluginCommands::Prune { .. }
+        | PluginCommands::RestoreSetAside { .. }
+        | PluginCommands::Tag { .. }
+        | PluginCommands::Test { .. }
+        | PluginCommands::Update { .. } => unreachable!("已在建立 Agent 之前處理"),
     }
     return;
 }

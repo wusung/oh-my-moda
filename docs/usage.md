@@ -279,12 +279,24 @@ ommd 新增 `--settings` 與 `--setting-sources` 選項來載入自訂設定檔�
 - `--setting-sources <sources>`：指定要載入的設定來源，以逗號分隔的列表（user,project,local）。例如 `--setting-sources user,project` 將只載入用戶和專案設定來源。
 - 同時指定 --settings 和 --setting-sources 時，系統會適當合併設定，其中 --settings 有最高優先級。
 
+> **警告：`--settings` 指定的設定可能沒有載入，也沒有提示，其中的 `deny` 規則因此不生效（D-268，尚無修正版）。** v0.8.0、v0.9.0、v0.10.0 實測，下列情況都會發生：
+>
+> - 與 `--worktree` 併用，並使用相對路徑。
+> - 檔案不存在。
+> - 行內 JSON 寫錯。
+>
+> 做法：
+>
+> - 一律使用絕對路徑，並先確認檔案存在，例如 `test -r /home/me/ci-settings.json && ommd --settings /home/me/ci-settings.json -p "..."`。
+> - 行內 JSON 先以 `printf '%s' '<JSON>' | jq .` 檢查，沒有錯誤再使用。
+> - 行內 JSON 會寫入 `/tmp` 的檔案，同一台主機的其他使用者讀得到，不要在其中放金鑰。
+
 使用範例：
 ```bash
-ommd --settings ./custom-settings.json --print "測試"
+ommd --settings "$PWD/custom-settings.json" --print "測試"
 ommd --setting-sources user,project --print "測試"
 ommd --settings '{"theme":"dark"}' --print "測試"
-ommd --settings ./settings.json --setting-sources user --print "測試"
+ommd --settings "$PWD/settings.json" --setting-sources user --print "測試"
 ```
 
 ### --fork-session 旗標
@@ -354,18 +366,31 @@ ommd 新增 `--list-models` 選項，允許使用者列出當前配置端點提�
 ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
 
 - `ommd plugin init <name> [--directory <dir>]`：建立新外掛，預設於 `~/.claude/skills/<name>/` 建立並寫入合法的 plugin.json manifest；`<name>` 為位置參數，`--directory` 為選項。
-- `ommd plugin validate <path>`：驗證外掛路徑。檔案路徑做 JSON 語法解析，失敗輸出 line/column 錯誤位置並以結束代碼 1 退出；目錄路徑委派既有驗證邏輯；不存在回 NOT_FOUND 並以結束代碼 1 退出。
+  - 已知限制（v0.8.0 起，尚無修正版，D-267）：建立的外掛在 ommd 可以使用，但在 Claude Code 驗證會失敗。要給 Claude Code 使用時，請把 `plugin.json` 移到外掛目錄下的 `.claude-plugin/`，並把 `author` 由字串改成物件，例如 `"author": {"name": "您的名稱"}`。
+  - `plugin.json` 留在外掛根目錄時，`ommd plugin validate <外掛目錄>` 不會檢查它。請照上一點移動，或直接指定 `plugin.json` 的路徑驗證。
+  - 已知限制（v0.8.0 起，尚無修正版，D-267）：對同一個名稱重複執行 `ommd plugin init`，會直接覆寫既有的 `SKILL.md` 與根目錄的 `plugin.json`，沒有提示。請先備份，或使用新的名稱；名稱不要含斜線或 `..`。
+- `ommd plugin validate <path>`：驗證外掛目錄或單一清單檔。有錯誤時結束碼為 1，訊息指出檔案與欄位，JSON 語法錯誤另指出行與欄；路徑不存在時結束碼也是 1。
+  - 指定目錄（v0.11.0 起，尚未出版，D-264）：先檢查 `.claude-plugin/` 下的 `plugin.json` 與 `marketplace.json`，兩個都有就都檢查，再檢查技能。沒有清單也沒有技能時結束碼為 1；有清單就不要求一定要有技能。
+  - 指定檔案：只檢查該檔，`plugin.json` 的檢查項目與指定目錄時相同（v0.11.0 起；更早的版本只檢查 JSON 語法）。
+  - `plugin.json`：缺 `name`、欄位型別錯誤（例：`"hooks": 5`）是錯誤；未知欄位、`author` 寫成字串只警告。
+  - `marketplace.json`：只檢查 JSON 語法。
+  - 清單檔存在但讀不到（沒有權限、連結目標不存在、是目錄）時是錯誤。
   - 外掛根目錄的 `bin/`（含子目錄）只要有任何檔案（符號連結也算），stderr 會印 `warning: <外掛名稱>: bin/ directory contains files (<bin 路徑>); claude.ai rejects plugins with bin/ contents`；外掛名稱取 `.claude-plugin/plugin.json` 的 `name`，沒有就用目錄名稱。只檢查是否存在，不讀、不執行 bin/ 內的檔案。沒有 `bin/` 或 `bin/` 是空的不警告。
   - `--strict`：有任何 warning 就以結束代碼 1 退出（未加時 warning 不影響結束代碼，仍為 0）。例：`ommd plugin validate ./my-plugin --strict`（對應 SA-142 / REQ-133）。
 - `ommd plugin uninstall <name>`：移除外掛註冊，並同步刪除 `~/.claude/skills/<plugin>/` 技能目錄。
 - `ommd plugin install <plugin>[@marketplace] --json`（SA-121 / REQ-121）：以 JSON 輸出單一物件，含 `commandPrinted`、`commandFailed` 兩個布林欄位。無 install 命令時兩欄皆 false；安裝命令向 stderr 寫入至少一個位元組即設 commandPrinted=true（不緩存內容）；非零退出、訊號終止、逾時 kill 設 commandFailed=true；commandFailed=true 時仍輸出合法 JSON，整體 exit code 與既有錯誤處理一致，失敗僅以 JSON 欄位回報。
 - 已知限制：`ommd plugin install <名稱>@<marketplace>` 會顯示已安裝，實際沒有取得外掛；請改由本機路徑安裝（SA-083）。
-- 已知限制（v0.8.0～v0.10.0 實測，尚無修正版）：部分外掛子命令沒有實際作用，卻一律以結束碼 0 結束（D-263）。
-  - `ommd plugin eval`、`ommd plugin test` 不會評估外掛或執行測試，路徑不存在時也是結束碼 0。不要用在 CI。
-  - `ommd plugin configure`、`restore-set-aside`、`tag` 只印出說明，已安裝的外掛也會顯示找不到。
-  - `ommd plugin prune` 不會清理任何外掛。
-  - `ommd plugin update` 只會更新從 git 位址安裝的外掛（v0.9.0 起）。指定的外掛是從本機安裝或沒有安裝時，不會更新，結束碼仍為 0；請勿以結束碼判斷是否已更新。v0.8.0 不能從 git 位址安裝，這個命令沒有作用。
-  - 要在 CI 檢查外掛，請用 `ommd plugin validate`，有錯時結束碼為 1。驗證目錄時不檢查 `plugin.json`，檔案損壞仍顯示通過（D-264），請兩個都執行：
+- `ommd plugin eval`、`test`、`configure`、`restore-set-aside`、`tag`：尚未支援。v0.11.0 起（尚未出版）一律以結束碼 1 結束，並在 stderr 說明（D-263）。要檢查外掛內容請用 `ommd plugin validate`。
+- `ommd plugin prune`：ommd 不會自動安裝相依的外掛，因此沒有可移除的項目，結束碼 0。
+- `ommd plugin update [名稱]`（v0.11.0 起，尚未出版，D-263）：
+  - 指定名稱：從 git 位址安裝的外掛會更新。其他來源尚未支援更新，沒有安裝的外掛也無法更新，兩者結束碼都是 1，版本不變。
+  - 不帶名稱：更新所有從 git 位址安裝的外掛，並列出沒有更新的外掛與原因。其中一個失敗時保留它的原版本、繼續更新其餘外掛，最後列出失敗項目並以結束碼 1 結束；來源不支援更新不算失敗。
+  - 更新成功後，`ommd plugin list` 顯示新版 `plugin.json` 的 `version`，並取代安裝時以 `--version` 指定的值；新版沒有標示 `version` 時顯示 `(v)`。
+  - 已知限制（尚無修正版，D-266）：安裝時不會記錄 `plugin.json` 的版本。沒有用 `--version` 安裝的外掛，第一次更新前 `ommd plugin list` 仍顯示 `(v)`。
+- **行為變更（v0.11.0 起，尚未出版）：** 上述五個命令與部分 `update` 由結束碼 0 改為 1，`validate` 指定目錄時會擋下損壞的 `plugin.json`，原本通過的 CI 腳本可能因此失敗。
+- 已知限制（v0.8.0～v0.10.0）：
+  - 上述五個命令沒有實際作用，`update` 也可能沒有更新，結束碼卻都是 0。不要用在 CI，也不要以結束碼判斷是否已更新。v0.8.0 不能從 git 位址安裝，`update` 沒有作用。
+  - `ommd plugin validate` 指定目錄時不檢查 `plugin.json`，檔案損壞仍顯示通過。在 CI 請兩個都執行：
 
     ```bash
     ommd plugin validate ./my-plugin
@@ -1342,6 +1367,7 @@ To use this endpoint with ommd, set OMMD_BASE_URL, or model.endpoint in ~/.ommd/
 
 **連線到模型端點的已知限制：**
 
+- **寫在設定檔 `env` 的 `HTTPS_PROXY`、`HTTP_PROXY` 不會生效，ommd 會直接連線，沒有提示（D-145，v0.8.0 起，預計 v0.12.0 修正）。** 寫在使用者、專案設定檔、`~/.claude/settings.json` 或 `--settings` 指定的檔案都一樣。流量必須經過代理時，請在啟動 ommd 的 shell 設定，例如 `export HTTPS_PROXY=http://proxy.example.com:8080`，並確認代理端有收到請求。設定檔 `env` 的自訂變數也不會傳給 Bash，同樣請在 shell 設定。
 - **代理網址格式錯誤時，ommd 不會警告，而是繞過代理直接連線（D-245，尚無修正版）。** `HTTP_PROXY`、`HTTPS_PROXY` 的網址請寫完整並包含 `http://`，例如 `HTTPS_PROXY=http://proxy.example.com:8080`。設定後先確認代理端有收到請求，再開始使用。
 - **v0.9.0、v0.10.0：端點送完回覆後直接關閉 TLS 連線時，ommd 不顯示回覆，只顯示讀取失敗（D-244，尚無修正版）。** `-p` 會以結束碼 1 結束。經過 TLS 檢查設備，或端點會直接關閉連線時，可能遇到這個問題，沒有設定可以避開。
 
@@ -1582,7 +1608,21 @@ ommd rm <id>                    # 刪除紀錄與日誌，印 Removed session <i
 - 每個會話有自己的日誌檔，存在背景會話目錄中。
 - 限制：只支援 Unix。不帶 prompt 的 `--bg`（背景互動會話）會立即結束並記為 `exited`。`attach` 跟隨輸出時按 Ctrl-C 會直接結束 attach，不會進入 resume。
 
-**已知限制：`--background`（`--bg`）不要與 `--worktree` 併用（D-248，v0.9.0 起，尚無修正版）。** 指定 worktree 名稱時，畫面顯示已啟動、結束碼 0，但背景工作會立即失敗，沒有執行；`ommd logs <id>` 會顯示 `a branch named '…' already exists`。沒有指定名稱時，工作會在多建立的另一個 worktree 內執行，位置與 `ommd agents` 顯示的不同。請先自行建立 worktree，再到該目錄啟動：
+v0.11.0 起（尚未出版），`--background`（`--bg`）可以與 `--worktree` 併用（D-248）：
+
+```bash
+ommd --background --worktree my-task -p "整理 CHANGELOG"
+```
+
+- 只建立一個 worktree，背景工作在其中執行，位置就是 `ommd agents` 顯示的目錄。沒有指定名稱時自動產生。
+- 同名的 worktree 或分支已存在時，直接報錯，結束碼 1，不會啟動背景工作。
+- `ommd respawn` 沿用同一個 worktree。該 worktree 已被刪除時報錯，結束碼 1，不會另外建立。
+- 背景工作結束後 worktree 會保留。以 `ommd attach <id>` 接續對話後，可用 `ExitWorktree` 離開並回到執行命令時的目錄。
+- 升級前以 `--worktree` 啟動的背景工作階段不能 `respawn`，請重新啟動一個。
+- `--add-dir`、`--settings` 請用絕對路徑：相對路徑會以 worktree 解析。`--settings` 找不到檔案時沒有提示，其中的 `deny` 規則不會生效，見「設定載入選項」的警告（D-268）。
+- 背景工作在開始前就失敗時（例如沒有設定模型），畫面仍顯示已啟動。請以 `ommd logs <id>` 確認。
+
+**已知限制（v0.9.0 到 v0.10.0）：`--background` 不要與 `--worktree` 併用（D-248）。** 指定 worktree 名稱時，畫面顯示已啟動、結束碼 0，但背景工作會立即失敗，沒有執行；`ommd logs <id>` 會顯示 `a branch named '…' already exists`。沒有指定名稱時，工作會在多建立的另一個 worktree 內執行，位置與 `ommd agents` 顯示的不同。請先自行建立 worktree，再到該目錄啟動：
 
 ```bash
 git worktree add -b my-task ../my-task
@@ -3439,7 +3479,7 @@ ommd plugin update repo                               # 重新 clone 並換版�
 - 不支援 `#ref` 指定分支或 tag。
 - 原有的來源行為不變：本機路徑、`.zip`、不是 `<owner>/<repo>` 形式的 http(s) URL，以及不含 `/` 的 marketplace 名稱。
 
-已知限制：`plugin update` 只更新 git 來源的外掛，指定其他來源或沒有安裝的外掛時不會更新，結束碼仍為 0（D-263）；更新全部外掛時，遇到第一個 git 外掛更新失敗就會結束；不同 owner 但 repo 同名的外掛會使用同一個註冊名稱；`git@…` 開頭的 marketplace 規格會被當成 SSH 位址而拒絕。
+已知限制：`plugin update` 只更新 git 來源的外掛；v0.10.0 以前，指定其他來源或沒有安裝的外掛時結束碼仍為 0，更新全部外掛時遇到第一個失敗就會結束（v0.11.0 起已修正，尚未出版，D-263）；不同 owner 但 repo 同名的外掛會使用同一個註冊名稱；`git@…` 開頭的 marketplace 規格會被當成 SSH 位址而拒絕。
 
 （對應 SA-134 / REQ-125）
 
@@ -3816,7 +3856,7 @@ repo 內的設定檔不能自行關閉權限核准。下列值寫在專案層（
 
 ```bash
 ommd --permission-mode bypassPermissions -p "..."   # 命令列旗標
-ommd --settings ci-settings.json -p "..."           # 明示指定的設定檔，可放在 repo 內
+ommd --settings "$PWD/ci-settings.json" -p "..."    # 明示指定的設定檔，可放在 repo 內；檔案不存在時沒有提示（D-268）
 ```
 
 或寫在使用者設定 `~/.ommd/settings.json`：
@@ -4092,7 +4132,7 @@ Bash 會檢查 `mkdir`、`touch`、`rm`、`rmdir`、`cp`、`mv`、`ln`、`sed -i
 
 需要確實擋下時，請另外限制 Bash 工具，或使用作業系統的檔案權限。
 
-**間接執行的刪除家目錄命令也不會被攔下（D-256，預計 v0.12.0 修正）。** 經由 `eval`、管線接 `sh`、變數、`find -exec`、`xargs` 等方式執行的 `rm`，在 `bypassPermissions` 模式或有 `allow` 規則放行時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要允許整個 `Bash`；需要這樣使用時，請在容器或虛擬機內執行。v0.8.0～v0.10.0 也是如此，`sh -c` 也一樣；v0.8.0 連直接下達的 `rm -rf ~` 都不會攔下。沒有 `allow` 規則的 Manual（`default`）模式會先詢問，`-p` 直接拒絕。
+**間接執行的刪除家目錄命令也不會被攔下（D-256，預計 v0.12.0 修正）。** 經由 `eval`、管線接 `sh`、變數、`find -exec`、`xargs` 等方式執行的 `rm`，在 `bypassPermissions` 模式或有 `allow` 規則放行時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要允許整個 `Bash`、`Bash(sh *)` 或 `Bash(bash *)`，v0.11.0 起檢查 `-c` 腳本後仍是如此；需要這樣使用時，請在容器或虛擬機內執行。v0.8.0～v0.10.0 也是如此，`sh -c` 也一樣；v0.8.0 連直接下達的 `rm -rf ~` 都不會攔下。沒有 `allow` 規則的 Manual（`default`）模式會先詢問，`-p` 直接拒絕。
 
 （對應 D-135、D-193、D-194、D-256）
 
@@ -4294,6 +4334,9 @@ ommd --add-dir ../shared-lib --print "/permissions"       # 列出目前的額�
 - 搭配 `--bare` 時，另外載入這些目錄的 `CLAUDE.md`、`AGENTS.md`（含 `.claude/` 下的同名檔）；沒有 `--bare` 時不載入。
 - `/permissions` 會分別列出來自 `--add-dir` 與 `additionalDirectories` 的目錄。
 
-已知限制：v0.11.0 以前，`acceptEdits` 對 Bash 檔案指令的自動放行只看目前目錄；`--background` 與 `--worktree` 併用時，相對路徑可能改以 worktree 解析，請用絕對路徑。
+已知限制：
+
+- v0.11.0 以前，`acceptEdits` 對 Bash 檔案指令的自動放行只看目前目錄。
+- `--background` 與 `--worktree` 併用時，相對路徑會改以 worktree 解析，請用絕對路徑（尚無修正版）。解析後的目錄不存在時會略過，警告只出現在 `ommd logs <id>`。
 
 （對應 SA-015）

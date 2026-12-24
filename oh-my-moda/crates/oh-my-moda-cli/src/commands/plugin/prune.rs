@@ -1,46 +1,4 @@
-use crate::*;
-
-pub(crate) fn run(yes: bool, args: &Args, _mcp_config: &McpConfig) {
-    // Actual plugin pruning logic
-    println!("Pruning unused plugins");
-    if yes {
-        println!("Skipping confirmation prompt");
-    } else {
-        println!("Would prompt for confirmation before pruning (use --yes to skip)");
-    }
-
-    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
-    settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
-    let settings = Arc::new(settings);
-    let mut agent = Agent::new(Arc::new(model_access::moda(&settings)), settings.clone());
-
-    // Register basic tools
-    agent.register_tool(BashTool::new());
-    agent.register_tool(ReadTool::new());
-    agent.register_tool(WriteTool::new());
-    agent.register_tool(EditTool::new());
-    agent.register_tool(GlobTool::new());
-    agent.register_tool(GrepTool::new());
-    agent.register_tool(WebFetchTool::new());
-
-    if agent.loaded_plugins.is_empty() {
-        println!("No plugins loaded - nothing to prune");
-        return;
-    }
-
-    println!("Found {} loaded plugin(s)", agent.loaded_plugins.len());
-    println!("\nIn a full implementation, this command would:");
-    println!("  1. Identify plugins that are loaded but not currently enabled");
-    println!("  2. Identify plugins that have newer versions available");
-    println!("  3. Identify plugins that are no longer needed");
-    println!("  4. Optionally remove associated data and files");
-    println!("  5. Free up memory by unloading unused plugins");
-
-    if !yes {
-        println!("\nTo actually perform pruning, run with --yes flag:");
-        println!("  ommd plugin prune --yes");
-    } else {
-        println!("\n✓ Pruning completed (in full implementation)");
-        println!("  Note: Actual implementation would unload plugins and clean up associated data");
-    }
+/// ommd 不會自動安裝相依的外掛，因此沒有可移除的項目（D-263、REQ-331 FR-331-20）。
+pub(crate) fn run() {
+    println!("沒有可移除的項目：ommd 不會自動安裝相依的外掛。要移除已安裝的外掛，請執行 ommd plugin uninstall <名稱>");
 }
