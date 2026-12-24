@@ -1,0 +1,86 @@
+//! D-250 第 1 批（REQ-189 FR-189-19、23）：進入 worktree 之後，Write、Edit 目標的各種寫法，
+//! 以及互動模式中與核准的先後順序。
+#![cfg(unix)]
+
+mod d114_support;
+mod d235_support;
+mod d251_support;
+
+use d235_support::*;
+use d251_support::*;
+use serde_json::json;
+
+const SIDE: &str = "proj/.ommd-worktrees/side";
+
+fn write_as(path: &str) -> Call {
+    ("write", json!({"path": path, "content": "x"}))
+}
+
+fn edit_as(path: &str) -> Call {
+    ("edit", json!({"path": path, "old_string": "one", "new_string": "two"}))
+}
+
+// ---- L6 ----
+
+#[test]
+fn l6_every_spelling_of_a_main_tree_path_is_denied() {
+    let r = Repos::new();
+    r.git("proj", &["worktree", "add", "-q", "-b", "in1", &r.str("proj/.ommd-worktrees/in1")]);
+    let mut r = r;
+    let home = r.str("");
+    r.0.env("HOME", home.trim_end_matches('/'));
+    let own = "proj/.ommd-worktrees/in1";
+    r.link(&r.str("proj/a.txt"), &format!("{own}/file"));
+    r.link(&r.str("proj"), &format!("{own}/dir"));
+    r.link("../../missing.txt", &format!("{own}/dangling"));
+    r.link("dangling", &format!("{own}/two"));
+    let new = ["../../f", "~/proj/f", "dir/f", "dir/no/such/f", "dangling", "two", "./x/../../../f"];
+    let mut calls = vec![enter_path(&r.str(own))];
+    calls.extend(new.map(write_as));
+    calls.extend(["../../a.txt", "~/proj/a.txt", "file", "dir/a.txt"].map(edit_as));
+    calls.push(write_as("file"));
+    let last = calls.len();
+    calls.push(write_as("own.txt"));
+    let out = r.session("proj", &[], calls);
+    out.ok(0);
+    (1..last).for_each(|i| out.denied(i));
+    out.ok(last);
+    assert!(r.exists(&format!("{own}/own.txt")));
+    assert!(["f", "no", "missing.txt"].iter().all(|f| !r.exists(&format!("proj/{f}"))));
+    assert_eq!(std::fs::read_to_string(r.path("proj/a.txt")).unwrap(), "one\n");
+}
+
+/// 等待核准期間，路徑中的目錄被換成指向主工作樹的連結。
+#[test]
+fn l6_path_replaced_while_asking_is_denied() {
+    let r = Repos::new();
+    let mut chat = Chat::start_in("default", &r, "proj", &["--worktree", "side"]);
+    std::fs::create_dir(r.path(&format!("{SIDE}/dir"))).unwrap();
+    let (out, _) = chat.turn_asked(vec![r.write_call(&format!("{SIDE}/dir/new"))], |_| {
+        std::fs::remove_dir(r.path(&format!("{SIDE}/dir"))).unwrap();
+        r.link(&r.str("proj"), &format!("{SIDE}/dir"));
+        "y"
+    });
+    out.denied(0);
+    assert!(!r.exists("proj/new"));
+}
+
+// ---- L4 ----
+
+/// `turn` 遇到核准畫面會逾時，所以通過表示沒有詢問。
+#[test]
+fn l4_denied_without_asking() {
+    let r = Repos::new();
+    let mut chat = Chat::start_in("default", &r, "proj", &["--worktree", "side"]);
+    let calls = || vec![r.write_call("proj/new"), edit_as(&r.str("proj/a.txt")), r.write_call(&format!("{WT}/w2/new"))];
+    for _ in 0..2 {
+        let out = chat.turn(calls());
+        (0..3).for_each(|i| out.denied(i));
+        chat.clear("/clear");
+    }
+    assert!(!r.exists("proj/new") && !r.exists(&format!("{WT}/w2/new")));
+    // 對照：寫入目前的 worktree 照常詢問。
+    let (out, screen) = chat.turn_asked(vec![r.write_call(&format!("{SIDE}/new"))], |_| "y");
+    out.ok(0);
+    assert_eq!(screen.matches(QUESTION).count(), 1, "{screen}");
+}
