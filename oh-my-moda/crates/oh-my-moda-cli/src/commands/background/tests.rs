@@ -73,6 +73,23 @@ fn rm_requires_stopped_session() {
     assert!(store.find(&short).is_none());
 }
 
+/// AC-062-04: after `rm`, the short id still resolves to the conversation UUID.
+#[test]
+fn conversation_resolves_by_short_id_after_rm() {
+    let (_dir, store) = temp_store();
+    let short = store.create(None, None, "default").expect("create");
+    let mut rec = store.find(&short).expect("find");
+    let conversation = uuid::Uuid::new_v4();
+    rec.conversation_id = Some(conversation.to_string());
+    store.save(&rec).expect("save");
+    assert_eq!(store.conversation_for_short_id(&short), Some(conversation));
+    store.set_status(&short, "stopped").expect("stop");
+    store.remove(&short).expect("remove");
+    assert_eq!(store.conversation_for_short_id(&short), Some(conversation));
+    assert_eq!(store.conversation_for_short_id("../etc"), None);
+    assert_eq!(store.conversation_for_short_id("deadbeef"), None);
+}
+
 /// NFR-104-02: unknown sessions give an explicit error.
 #[test]
 fn unknown_session_errors_name_the_ref() {
