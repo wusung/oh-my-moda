@@ -235,8 +235,8 @@ impl AnthropicModel {
     /// Create a new AnthropicModel.
     ///
     /// * `endpoint` - Base URL, e.g. `http://127.0.0.1:4000` (or with a trailing `/v1`).
-    /// * `api_key` - API key; falls back to `OMMD_AUTH_TOKEN` / `OMMD_API_KEY` / `MODA_API_KEY` env vars when `None`
-    ///   (the settings layer additionally honors legacy `ANTHROPIC_*` names with a once-per-process warning).
+    /// * `api_key` - API key. `None` requires [`AnthropicModel::with_key_resolver`]; this crate never reads keys
+    ///   from the environment, because whether a key may be sent depends on where the endpoint came from (D-242).
     /// * `model` - Model name sent in the request body.
     ///
     /// D-033：逾時取自 [`ClientTimeouts::from_env`]（連線 10s、閒置讀取 120s，無總時限）。
@@ -266,18 +266,10 @@ impl AnthropicModel {
     }
 
     /// REQ-221：以解析器取代固定金鑰（`api_key` 為 `None` 時使用；每次請求重新呼叫）。
-    /// 設定解析器後不再自行讀環境變數，否則會繞過解析器的拒絕（D-113）。
+    /// 解析器回錯時請求失敗，不改用其他金鑰（D-113）。
     pub fn with_key_resolver(mut self, resolver: KeyResolver) -> Self {
         self.key_resolver = Some(resolver);
         self
-    }
-
-    /// 無金鑰錯誤（AC-221-02：提示 `ommd auth login`；只含 host，不含憑證）。
-    fn missing_key_error(&self) -> anyhow::Error {
-        anyhow::anyhow!(
-            "no API key configured for model endpoint host {}: run `ommd auth login` (or /login in interactive mode), or set OMMD_AUTH_TOKEN or OMMD_API_KEY",
-            self.host()
-        )
     }
 
     /// 固定預設（D-048 critique；D-060 Redo 恢復 rc.11）：只認 `--max-tokens`／`OMMD_MAX_TOKENS`，
@@ -385,35 +377,10 @@ impl AnthropicModel {
         let key = match (&self.api_key, &self.key_resolver) {
             (Some(key), _) => Some(key.clone()),
             (None, Some(resolve)) => resolve()?,
-            (None, None) => Self::env_api_key(),
+            (None, None) => None,
         };
-        key.ok_or_else(|| self.missing_key_error())
+        key.ok_or_else(|| crate::error::missing_key(&self.endpoint))
     }
-
-    fn env_api_key() -> Option<String> {
-        std::env::var("OMMD_AUTH_TOKEN")
-            .ok()
-            .filter(|v| !v.is_empty())
-            .or_else(|| std::env::var("OMMD_API_KEY").ok().filter(|v| !v.is_empty()))
-            .or_else(|| legacy_env("ANTHROPIC_AUTH_TOKEN"))
-            .or_else(|| legacy_env("ANTHROPIC_API_KEY"))
-            .or_else(|| std::env::var("MODA_API_KEY").ok().filter(|v| !v.is_empty()))
-    }
-}
-
-/// REQ-184：舊名 `ANTHROPIC_*` 後備（本 crate 不依賴 oh-my-moda-config，故就地實作；
-/// 每程序僅警告一次，訊息不含實際值）。新名與統一警告見 `oh_my_moda_config::env`。
-fn legacy_env(name: &str) -> Option<String> {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    static WARNED: AtomicBool = AtomicBool::new(false);
-    let value = std::env::var(name).ok().filter(|v| !v.is_empty())?;
-    if !WARNED.swap(true, Ordering::SeqCst) {
-        eprintln!(
-            "warning: 偵測到舊版環境變數（OMD_*／ANTHROPIC_*），已以後備方式套用；\
-             請改用 OMMD_* 新名（見 README「相容策略／棄用說明」）"
-        );
-    }
-    Some(value)
 }
 
 #[async_trait]

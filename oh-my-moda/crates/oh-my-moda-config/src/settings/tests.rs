@@ -309,7 +309,7 @@ fn test_default_settings() {
 
     let settings = Settings::default();
     assert_eq!((settings.resolved_model(), settings.model_name()), (None, String::new())); // D-064：不再寫死 "moda"
-    assert!(settings.model_endpoint().is_none());
+    assert_eq!(settings.endpoint().source, EndpointSource::Default);
     assert_eq!(settings.model_endpoint_or_default(), DEFAULT_MODEL_ENDPOINT);
     assert!(settings.model_access().unwrap().api_key.is_none());
     assert_eq!(settings.permissions.prompts, PermissionPrompts::User);
