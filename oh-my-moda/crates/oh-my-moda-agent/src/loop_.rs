@@ -156,7 +156,7 @@ impl AgenticLoop {
                 tool_calls: Vec::new(),
             });
         }
-        crate::autocompact::apply_autocompact(&self.settings, &mut self.history);
+        self.autocompact_history();
         // REQ-010: inject resumed history between the system prompt and the
         // current user input. The marker (if any) rides along as a system-role
         // generation (see format_messages_for_openai).
