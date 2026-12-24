@@ -83,15 +83,26 @@ impl AgenticLoop {
         arguments: Option<&Value>,
         reason: &str,
     ) -> Result<PromptAnswer, anyhow::Error> {
+        // FR-200-05: prompts=auto must not print a per-call approval line.
+        if self.settings.permissions.prompts == PermissionPrompts::Auto {
+            return Ok(PromptAnswer::Allow(None));
+        }
+        self.answer_always_ask(call, arguments, reason).await
+    }
+
+    /// 同 [`Self::answer_prompt`]，但 `auto` 不能代替使用者核准（[`crate::tool::Loss::always_ask`]）。
+    pub(super) async fn answer_always_ask(
+        &self,
+        call: &ToolCall,
+        arguments: Option<&Value>,
+        reason: &str,
+    ) -> Result<PromptAnswer, anyhow::Error> {
         let tool_name = &call.name;
         // 拒絕訊息與 stderr 只用這段簡短摘要，不含參數值（FR-307-12）。
         let description = format!("{}: {reason}", crate::classifier::tool_description(tool_name, &call.args));
         let perms = &self.settings.permissions;
-        match perms.prompts {
-            // FR-200-05: prompts=auto must not print a per-call approval line.
-            PermissionPrompts::Auto => return Ok(PromptAnswer::Allow(None)),
-            PermissionPrompts::Deny => return Ok(PromptAnswer::Deny(NONE_DENIED_MESSAGE.to_string())),
-            PermissionPrompts::User => {}
+        if perms.prompts == PermissionPrompts::Deny {
+            return Ok(PromptAnswer::Deny(NONE_DENIED_MESSAGE.to_string()));
         }
         if perms.headless {
             return Ok(match perms.prompt_tool.as_deref() {

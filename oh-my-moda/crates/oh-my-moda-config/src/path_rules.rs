@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use crate::permission::protected::names::{is_protected, Worktrees};
 use crate::permission_rules::{evaluate_rules, RuleDecision, RuleList};
 use crate::settings::PermissionsSettings;
+use crate::tool_names;
 
 pub mod advice;
 mod legacy;
@@ -123,14 +124,14 @@ fn subject_applies(subject: Subject, list: RuleList, tool: &str, kind: AccessKin
 
 /// 只寫工具名的規則（FR-298-04、CC C24）。
 fn bare_applies(name: &str, list: RuleList, tool: &str, kind: AccessKind) -> bool {
-    if name.eq_ignore_ascii_case(tool) {
+    if tool_names::matches(name, tool) {
         return true;
     }
     if list == RuleList::Allow {
         return false; // allow `Read`／`Edit`／`Write` 不放行其他工具
     }
     // deny `Read` 也擋寫入，但不含 NotebookEdit。
-    name.eq_ignore_ascii_case("read")
+    tool_names::matches(name, "read")
         && kind == AccessKind::Write
         && list == RuleList::Deny
         && !tool.eq_ignore_ascii_case("notebookedit")

@@ -13,7 +13,7 @@ const REFUSED_ENTER: &str = "Entering worktree outside .claude/worktrees/ not al
 const REFUSED_CREATE: &str = "Refusing to create worktree";
 const ENTERED: &str = "Switched to existing worktree";
 const CREATED: &str = "Created worktree";
-const QUESTION: &str = "是否允許進入？[y/N]";
+const QUESTION: &str = "Allow this action? [y/n]: ";
 const STATE: &str = ".enter_worktree_state.json";
 const BYPASS: [&str; 2] = ["--permission-mode", "bypassPermissions"];
 

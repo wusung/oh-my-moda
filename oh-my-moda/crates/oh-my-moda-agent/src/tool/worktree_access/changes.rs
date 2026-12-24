@@ -72,7 +72,7 @@ impl Changes {
         }
         let text = format!("The worktree has {}. Removing it will discard this work permanently.", parts.join(", "));
         let detail = format!("{:?}", (&self.files, self.commits, &self.head, &self.tasks, &self.unknown));
-        Some(Loss { text, detail })
+        Some(Loss { text, detail, always_ask: false })
     }
 }
 

@@ -184,7 +184,8 @@ impl Repos {
             std::thread::sleep(Duration::from_millis(10));
         };
         let results = stub.results.lock().unwrap().clone();
-        Out { code, results, stderr: std::fs::read_to_string(log.path()).unwrap() }
+        let offered = stub.offered.lock().unwrap().clone();
+        Out { code, results, offered, stderr: std::fs::read_to_string(log.path()).unwrap() }
     }
 }
 
@@ -203,6 +204,8 @@ pub struct Out {
     pub code: Option<i32>,
     /// 各次工具呼叫的（是否為錯誤, 內容）。
     pub results: Vec<(bool, String)>,
+    /// 提供給模型的工具名稱（只有 `-p` 會記錄）。
+    pub offered: Vec<String>,
     pub stderr: String,
 }
 
@@ -241,6 +244,7 @@ impl Out {
 struct Stub {
     port: u16,
     results: Arc<Mutex<Vec<(bool, String)>>>,
+    offered: Arc<Mutex<Vec<String>>>,
 }
 
 impl Stub {
@@ -250,6 +254,8 @@ impl Stub {
         let port = listener.local_addr().unwrap().port();
         let results = Arc::new(Mutex::new(Vec::new()));
         let seen = Arc::clone(&results);
+        let offered = Arc::new(Mutex::new(Vec::new()));
+        let names = Arc::clone(&offered);
         std::thread::spawn(move || {
             let mut calls = calls.into_iter().enumerate();
             for mut stream in listener.incoming().flatten() {
@@ -262,12 +268,14 @@ impl Stub {
                 let with_tools = request["tools"].as_array().is_some_and(|t| !t.is_empty());
                 if with_tools {
                     *seen.lock().unwrap() = tool_results(&request, &prefix);
+                    let tools = request["tools"].as_array().into_iter().flatten();
+                    *names.lock().unwrap() = tools.map(|t| t["name"].as_str().unwrap().to_string()).collect();
                 }
                 let call = if with_tools { calls.next() } else { None };
                 let _ = stream.write_all(&response(call, &prefix, end));
             }
         });
-        Self { port, results }
+        Self { port, results, offered }
     }
 }
 
