@@ -33,3 +33,5 @@
 - 沒有修改既有測試。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #771 58da76684b47a640765aec135bd534a01562af3b（pr_merge.py）
