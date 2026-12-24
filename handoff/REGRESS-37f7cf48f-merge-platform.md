@@ -17,3 +17,7 @@ REGRESS-37f7cf48f 的修正（PM Q2 (b)）。
 驗證：cargo check --workspace --tests 通過；cargo test --workspace --no-fail-fast EXIT=0；D-164.sh（rebuilt target/debug/ommd）0 FAIL，3m 的 -p 拒絕、互動有詢問。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #795 0cc3eb8b5e6d800c10391fb2c89d9e570de3c7b9（pr_merge.py）
+
+**已合入：** PR #795 0cc3eb8b5e6d800c10391fb2c89d9e570de3c7b9（pr_merge.py）
