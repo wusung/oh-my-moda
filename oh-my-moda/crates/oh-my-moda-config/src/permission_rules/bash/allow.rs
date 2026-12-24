@@ -6,7 +6,8 @@ use super::prefix::allow_positions;
 use super::segment::{assignment, base_name, is_complete, join, text_from, Reading};
 use super::writes::{approve, edit_rules, Place};
 use super::{short, Pattern};
-use crate::bash_script::{Heading, Item, Simple, Token};
+use crate::bash_script::{Heading, Item, Op, Simple, Token};
+use crate::permission::readonly;
 use crate::permission::scope::within_working_directories;
 
 /// 帶範圍的規則不放行更長的命令。
@@ -15,8 +16,16 @@ const MAX_CHARS: usize = 10_000;
 /// 不論有沒有規則都不放行：會執行引數中的命令，或取代目前的 shell。
 const NEVER: [&str; 3] = ["eval", "exec", "setsid"];
 
+/// 會改變目前 shell 的內建命令；放行之後，後面的段落不再以唯讀放行。
+#[rustfmt::skip]
+const SHELL_STATE: [&str; 21] = [
+    ".", "alias", "bind", "builtin", "declare", "enable", "export", "getopts", "hash", "local", "mapfile", "read", "readarray", "readonly",
+    "set", "shopt", "source", "trap", "typeset", "unalias", "unset",
+];
+
 /// 命令可以放行時回傳其中一條規則，否則回傳原因。
 pub(super) fn permits<'r>(command: &str, readings: &[Reading], patterns: &[Pattern<'r>], place: Option<&Place>) -> Result<&'r str, String> {
+    let asked = place;
     let edits = place.map(|p| edit_rules(p.permissions));
     let place = place.zip(edits.as_ref()).map(|(p, permissions)| Place { permissions, ..*p });
     let place = place.as_ref();
@@ -39,13 +48,15 @@ pub(super) fn permits<'r>(command: &str, readings: &[Reading], patterns: &[Patte
     if command.contains("$\\\n") || command.contains('\0') {
         return Err("命令在 `$` 之後換行，allow 規則不放行".to_string());
     }
-    let mut walker = Walker { patterns, place, moved: false, rule: None };
+    let mut walker = Walker { patterns, place, asked, moved: false, simple: false, changed: false, rule: None };
     for reading in readings {
         if !is_complete(&reading.items) {
             return Err("命令的語法不完整，allow 規則不放行".to_string());
         }
         // 迴圈中後面的 `cd` 也會影響前面的寫入
         walker.moved = reading.items.contains(&Item::Open) && reading.items.iter().any(|i| matches!(i, Item::Command(c) if changes_directory(c)));
+        walker.simple = reading.items.iter().all(|i| matches!(i, Item::Command(_) | Item::Op(Op::Seq | Op::And | Op::Or | Op::Pipe)));
+        walker.changed = false;
         walker.run(&reading.items)?;
     }
     walker.rule.ok_or_else(|| no_rule(command))
@@ -79,7 +90,13 @@ fn changes_directory(cmd: &Simple) -> bool {
 struct Walker<'p, 'r> {
     patterns: &'p [Pattern<'r>],
     place: Option<&'p Place<'p>>,
+    /// 同 `place`，但保留 `Read(路徑)` 規則，供唯讀判定使用。
+    asked: Option<&'p Place<'p>>,
     moved: bool,
+    /// 沒有迴圈、群組與背景執行；唯讀的段落才能不靠規則放行（FR-304-04）。
+    simple: bool,
+    /// 前面有靠規則放行的段落，可能已改動檔案。
+    changed: bool,
     /// 第一條用到的規則。
     rule: Option<&'r str>,
 }
@@ -151,9 +168,12 @@ impl Walker<'_, '_> {
         }
         if let Some(found) = self.patterns.iter().find(|p| texts.iter().any(|t| p.matches(t))) {
             self.rule.get_or_insert(found.rule);
+            self.changed = true;
+            // 會改變 shell 狀態（PATH、別名…），之後的命令名稱不一定是原本的程式
+            self.simple &= !SHELL_STATE.contains(&base_name(&name.raw));
             return Ok(());
         }
-        if self.is_harmless(words) { Ok(()) } else { Err(no_rule(&shown())) }
+        if self.is_harmless(words) || self.is_read_only(&shown()) { Ok(()) } else { Err(no_rule(&shown())) }
     }
 
     /// 無副作用的內建命令，不需要規則。
@@ -168,6 +188,12 @@ impl Walker<'_, '_> {
             "cd" => matches!(args, [to] if self.stays_inside(to)),
             _ => false,
         }
+    }
+
+    /// 這一段是唯讀的命令（D-172）。
+    fn is_read_only(&self, segment: &str) -> bool {
+        let Some(p) = self.asked.filter(|_| self.simple && !self.moved) else { return false };
+        readonly::check(segment, p.permissions, p.cwd, self.changed, || p.roots.clone()).is_ok()
     }
 
     /// `cd` 到工作目錄內的一般路徑。

@@ -74,6 +74,21 @@ impl Restrictions {
         })
     }
 
+    /// 是否有 `Read(路徑)` 規則可能涵蓋 `dir` 之下的檔案（REQ-304 FR-304-19）；無法確定時算有。
+    pub fn may_read_below(&self, dir: &Path) -> bool {
+        let (dirs, resolved) = Places::locate(dir);
+        let below = |pattern: &PathPattern| dirs.iter().any(|d| self.roots.iter().any(|r| pattern.may_reach_below(&names(d), r)));
+        !resolved
+            || self.rules.iter().any(|(_, _, form, moved)| match &**form {
+                Form::Path { subject: Subject::Read, pattern, text } => {
+                    pattern.as_ref().is_none_or(below)
+                        || moved.iter().any(below)
+                        || text.as_ref().is_some_and(|t| dirs.iter().any(|d| text_may_reach(t, d)))
+                }
+                _ => false,
+            })
+    }
+
     /// 以檔案工具的對應判定，供測試確認路徑比對與 `path_rules::evaluate` 一致。
     #[cfg(test)]
     pub(crate) fn evaluate(&self, tool: &str, access: &FileAccess) -> RuleDecision {
@@ -95,4 +110,18 @@ impl Restrictions {
             None => RuleDecision::Unmatched,
         }
     }
+}
+
+/// deny、ask 中是否有看不懂的 `Read(…)` 規則；它的範圍無法確定（REQ-304 FR-304-19）。
+pub fn has_unclear_read_rule(permissions: &PermissionsSettings) -> bool {
+    let lists = [(RuleList::Deny, &permissions.deny), (RuleList::Ask, &permissions.ask)];
+    let mut rules = lists.into_iter().flat_map(|(list, rules)| rules.iter().map(move |r| (list, r)));
+    rules.any(|(list, rule)| rule.trim_start().to_ascii_lowercase().starts_with("read(") && matches!(*parsed(rule, list), Form::Inert))
+}
+
+/// 字串比對的規則（`*` 可跨越 `/`）是否可能符合 `dir` 之下的檔案：看第一個萬用字元之前的部分。
+fn text_may_reach(text: &str, dir: &Path) -> bool {
+    let fixed = text.split(['*', '?', '[', '\\']).next().unwrap_or_default().to_lowercase();
+    let dir = dir.to_string_lossy().to_lowercase();
+    fixed.starts_with(&dir) || dir.starts_with(&fixed)
 }

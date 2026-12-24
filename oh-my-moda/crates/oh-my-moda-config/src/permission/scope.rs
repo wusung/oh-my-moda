@@ -54,7 +54,7 @@ pub fn classify_read(tool_name: &str, args: &serde_json::Value, cwd: &Path) -> T
 /// acceptEdits（含 `Accept` 別名）在未命中規則時的模式矩陣。
 pub fn accept_edits_decision(class: ToolClass) -> Decision {
     match class {
-        ToolClass::ReadOnly | ToolClass::FileEdit | ToolClass::FsCommandInCwd => Decision::Allow,
+        ToolClass::ReadOnly | ToolClass::ReadOnlyCommand | ToolClass::FileEdit | ToolClass::FsCommandInCwd => Decision::Allow,
         ToolClass::ReadOnlyOutsideWorkingDirs(path) => Decision::Prompt {
             reason: format!(
                 "ommd requested permissions to read from {}, but you haven't granted it yet.",

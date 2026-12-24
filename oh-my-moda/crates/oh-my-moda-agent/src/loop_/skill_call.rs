@@ -59,7 +59,7 @@ impl AgenticLoop {
             Decision::Allow if mode == PermissionMode::Auto && rule == RuleDecision::Unmatched => {
                 self.classifier_permission(prompts, interactive, SKILL_TOOL_NAME, tool_args).await
             }
-            Decision::Allow | Decision::HookAllow => ToolPermission::Allow,
+            Decision::Allow | Decision::HookAllow | Decision::ReadOnlyAllow => ToolPermission::Allow,
             // `-p` 沒有人能回答時直接回報如何允許。
             Decision::Prompt { .. }
                 if permissions.headless && permissions.prompt_tool.is_none() && prompts == PermissionPrompts::User =>
