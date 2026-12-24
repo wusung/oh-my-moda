@@ -1,6 +1,6 @@
 use super::super::access::Access;
 use super::super::{MAX_MENTIONS, Places};
-use super::{BLOCKED, Collected, collect};
+use super::{BLOCKED, Collected, Limits, collect};
 use oh_my_moda_config::settings::PermissionsSettings;
 use std::fs;
 use std::path::Path;
@@ -23,7 +23,17 @@ fn rule(dir: &Path, name: &str) -> String {
 
 fn run(dir: &Path, permissions: &PermissionsSettings, text: &str) -> Collected {
     let places = Places { cwd: dir, home: None };
-    collect(text, &places, &Access::new(permissions, &places, None), 1000)
+    collect(text, &places, &Access::new(permissions, &places, None), &Limits { file: 1000, total: 1000 }).unwrap()
+}
+
+#[test]
+fn stops_when_the_total_is_exceeded() {
+    let dir = project();
+    let permissions = PermissionsSettings::default();
+    let places = Places { cwd: dir.path(), home: None };
+    let access = Access::new(&permissions, &places, None);
+    let error = collect("@a.txt @sec.txt", &places, &access, &Limits { file: 1000, total: 1 }).unwrap_err().to_string();
+    assert!(error.starts_with("Prompt is too long: the first 1 files"), "{error}");
 }
 
 #[test]

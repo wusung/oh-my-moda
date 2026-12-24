@@ -8,14 +8,20 @@ use crate::history::HistoryEntry;
 use oh_my_moda_model::traits::Generation;
 
 impl AgenticLoop {
-    /// 回合開始：先放 `earlier_prompts`，最後是 `prompt`。
-    pub(super) fn start_user_turn(&mut self, messages: &mut Vec<Generation>, prompt: String) {
+    /// 回合開始：先放 `earlier_prompts`，再放 `prompt`，最後是引用的檔案內容（寫入會話，恢復後不重新讀檔）。
+    pub(super) async fn start_user_turn(&mut self, messages: &mut Vec<Generation>, prompt: String) -> anyhow::Result<()> {
         let mut texts = std::mem::take(&mut self.earlier_prompts);
         texts.push(prompt);
-        for text in &texts {
-            self.push_user_message(messages, text.clone());
+        let attached = self.read_mentions(messages, &texts).await?;
+        for text in texts {
+            self.push_user_message(messages, text);
         }
-        self.attach_mentions(messages, &texts);
+        for text in attached {
+            let entry = HistoryEntry::Injected { text };
+            messages.push(entry.to_generation());
+            self.record_history(entry);
+        }
+        Ok(())
     }
 
     /// 在對話結尾加入一則使用者訊息，並寫進會話紀錄。

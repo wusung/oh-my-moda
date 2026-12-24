@@ -2,31 +2,34 @@
 
 use super::AgenticLoop;
 use super::file_gate::cwd_and_home;
-use crate::history::HistoryEntry;
+use crate::history::tokens_for_chars;
 use crate::mentions::access::Access;
-use crate::mentions::collect::collect;
+use crate::mentions::collect::{Limits, collect};
 use crate::mentions::{MAX_MENTIONS, Places};
 use crate::tool::read::page::{MAX_TOKENS_ENV, parse_max_tokens};
 use oh_my_moda_config::debug;
 use oh_my_moda_model::traits::Generation;
 
 impl AgenticLoop {
-    /// 附上的內容寫入會話紀錄，恢復後不重新讀檔。原訊息已由呼叫端加入，不修改。
-    pub(super) fn attach_mentions(&self, messages: &mut Vec<Generation>, texts: &[String]) {
+    /// 讀取 `texts` 引用的檔案，回傳要附上的文字。`messages` 是已有的對話；加上後超過模型的上下文上限時
+    /// 回傳錯誤。在訊息寫入會話之前呼叫，失敗的訊息才不會留在會話中。
+    pub(super) async fn read_mentions(&self, messages: &[Generation], texts: &[String]) -> anyhow::Result<Vec<String>> {
         if !self.expand_mentions || !texts.iter().any(|text| text.contains('@')) {
-            return;
+            return Ok(Vec::new());
         }
+        let window = self.model.context_window().await;
+        let said = messages.iter().map(|message| &message.text).chain(texts);
+        let used = tokens_for_chars(said.map(|text| text.chars().count() as u64).sum());
+        let mut room = window.map_or(u64::MAX, |window| u64::from(window).saturating_sub(used));
+        let mut attached = Vec::new();
         let (cwd, home) = cwd_and_home();
         let places = Places { cwd: &cwd, home: home.as_deref() };
         let access = Access::new(&self.settings.permissions, &places, self.read_fence());
         let max_tokens = parse_max_tokens(std::env::var(MAX_TOKENS_ENV).ok().as_deref());
         for text in texts {
-            let found = collect(text, &places, &access, max_tokens);
-            for text in found.attached {
-                let entry = HistoryEntry::Injected { text };
-                messages.push(entry.to_generation());
-                self.record_history(entry);
-            }
+            let found = collect(text, &places, &access, &Limits { file: max_tokens, total: room })?;
+            room -= found.tokens;
+            attached.extend(found.attached);
             for (path, reason) in found.skipped {
                 self.report_skipped(&format!("@{} was not attached: {reason}", path.display()));
             }
@@ -34,6 +37,7 @@ impl AgenticLoop {
                 eprintln!("warning: only the first {MAX_MENTIONS} of {} @ references were processed", found.total);
             }
         }
+        Ok(attached)
     }
 
     /// 互動模式顯示一行；`-p` 只寫入 debug log。路徑來自訊息，控制字元不得送到終端機。

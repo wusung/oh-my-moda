@@ -168,7 +168,7 @@ impl AgenticLoop {
             messages.extend(std::mem::take(&mut self.history));
         }
 
-        self.start_user_turn(&mut messages, prompt);
+        self.start_user_turn(&mut messages, prompt).await?;
 
         // REQ-196: turn limit (--max-turns > OMMD_MAX_ITERATIONS > mode default)
         // plus no-progress detection via LoopGuard.
