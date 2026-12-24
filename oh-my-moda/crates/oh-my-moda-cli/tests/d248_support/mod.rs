@@ -18,6 +18,8 @@ struct Script {
     results: Vec<(bool, String)>,
     /// 帶有工具清單的模型請求數。
     requests: usize,
+    /// 這些請求的 `max_tokens`。
+    max_tokens: std::collections::BTreeSet<u64>,
 }
 
 /// `Repos` 加上自己的模型 stub；丟棄時結束尚未結束的背景行程。
@@ -56,6 +58,16 @@ impl Bg {
 
     pub fn model_requests(&self) -> usize {
         self.script.lock().unwrap().requests
+    }
+
+    /// 目前腳本中，各請求不重複的 `max_tokens`。
+    pub fn max_tokens(&self) -> Vec<u64> {
+        self.script.lock().unwrap().max_tokens.iter().copied().collect()
+    }
+
+    /// 目前腳本中各次工具呼叫的結果。
+    pub fn results(&self, stderr: String) -> Out {
+        Out { code: Some(0), results: self.script.lock().unwrap().results.clone(), stderr }
     }
 
     /// 在 `cwd` 執行 `ommd <args>` 到前景行程結束。
@@ -161,6 +173,7 @@ fn serve(script: Arc<Mutex<Script>>) -> u16 {
             let with_tools = request["tools"].as_array().is_some_and(|t| !t.is_empty());
             let call = if with_tools {
                 script.requests += 1;
+                script.max_tokens.extend(request["max_tokens"].as_u64());
                 script.results = tool_results(&request, &script.prefix);
                 script.calls.next()
             } else {
