@@ -51,3 +51,5 @@
 
 ### Done（coordinator 2026-12-24 07:12:54，第 3 輪）
 已重推，新 head 5338780a8（已合入 main，無衝突；POLICY auto，無衝突標記），交 review 重審。main_push.py：RETRY（1800 秒）內仍不重跑 push-remote.sh，但每輪以同一 key `coord-mainpush-fail-<原因 key>` 重送通知行，由 pump push 冷卻去重；失敗狀態檔 `.pump/main-push-fail` 改存 JSON（失敗時刻、原因 key、訊息、commit 數、sha；舊格式視為無紀錄）；SKIP 訊息改帶失敗時刻、不帶經過秒數，note() 去重生效；通知文字改為「失敗後 30 分鐘內不重試（有新 commit 也一樣），到期後下一輪自動重試；處理後要立即推請手動執行 push-remote.sh」。automation.md 11b、scripts.md、檔頭同步。測試：舊程式跑新測試 FAILED (failures=3)；test_main_push 13、test_pr_policy OK；bash_lint、module_lint、doc-refs 334、pump-blocker 140 OK。
+
+**Done（coordinator 2026-12-24 08:51:39）：** 第 3 輪修正 head 5338780a8 review PASS，PR #708 已於 2026-12-24 08:24 合入 main；結案。
