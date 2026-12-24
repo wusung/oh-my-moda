@@ -140,7 +140,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     // interactive session only. --print / --output-format never enable this,
     // keeping their output byte-identical (FR-200-07).
     agent.render_tool_events = true;
-    attach_history(&mut agent, active_session, is_teleport); crate::tools::apply_skill_flags(&mut agent, &args); // REQ-291
+    attach_history(&mut agent, active_session, is_teleport, oh_my_moda_agent::tool::worktree_access::state::bind); crate::tools::apply_skill_flags(&mut agent, &args); // REQ-291
     let agent = Arc::new(std::sync::Mutex::new(crate::tools::drop_denied_tools(agent))); // REQ-013：裸名 deny 的工具自模型移除
 
     // Initialize SlashCommandHandler
