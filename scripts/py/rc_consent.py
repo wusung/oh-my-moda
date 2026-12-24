@@ -6,6 +6,12 @@
 缺檔／首行不符／版號不符／不可讀（含 UTF-8 解碼失敗、目錄）一律視為沒有同意。
 只管新 rc 的啟動：已打 tag 的 rc（例：v0.11.0-rc.2）不經過本閘門，進行中的出版不中止。
 
+需求裁決（PR #802 review，coordinator 2026-12-25）：
+  1. 寫入者：同意檔由 PM 或 lead 寫入，為**文件約定**（reference/release.md），本閘門不驗寫入者。不以 git-guard 限制 RC-consent-*.md：
+     hook 屬防護範圍，改動須使用者合併；另列為待使用者裁決的選項（若要機械強制，需使用者決定）。
+  2. 綁定：同意只綁版號，不綁 main hash。release.sh 啟動時自行重算 rc 與 hash；dry-check 到啟動之間 main 可前進的
+     窗口為秒級。若要綁 hash，須同時改 release.sh 的參數與同意檔格式，屬另案。
+
 用法：
   rc_consent.py check <rc>... [--handoff DIR]          rc 為 X.Y.Z-rc.N 或 vX.Y.Z-rc.N；全部有同意才 exit 0
   rc_consent.py check --run-line "<RELEASE WOULD-RUN 行>" [--handoff DIR]
