@@ -609,7 +609,8 @@ impl Agent {
         self.run_prompts(prompts, arguments, true).await
     }
 
-    async fn run_prompts(
+    /// 同 [`Self::run_messages`]；`expand_mentions` 為否時不展開 `@路徑`，用於模型產生的提示。
+    pub async fn run_prompts(
         &self,
         prompts: Vec<String>,
         arguments: Option<serde_json::Value>,
