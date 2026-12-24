@@ -91,3 +91,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-187` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #804 CI FAIL（run 51681551767）（head ddb51dfbe714be96ecd0184ca29840f65471885b）
+**來源：** 任務分支 `D-187-swe-20262397` 的 PR #804 CI FAIL（run 51681551767）（head ddb51dfbe714be96ecd0184ca29840f65471885b），PR https://github.com/wusung/oh-my-moda/pull/804
+**失敗項目**：CI FAIL（run 51681551767）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 1 sa050_restricted::ac050_05_settings_env_does_not_enable_restricted run=51681551767 base=51665980493
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-187` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

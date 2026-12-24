@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-804-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** ddb51dfbe714be96ecd0184ca29840f65471885b
+**Review：** PASS
+
+D-187 的 PM 驗收（執行中 ommd 的 cwd／exe 由登記保護、讀不到登記即不刪、fd 限制寫入 usage 與 changelog、R6 測試）已在 diff 中落實。前一輪指出的 cwd 登記過期，已由 EnterWorktree、ExitWorktree、`--worktree` 三個切換點改寫登記處理。更早一輪指出的 `wt_target_gc.py`、`sandbox_gc.py`、`wt_sweommd.py`，在目前 main 上已接入 `proc_guard`（讀不到且有證據涵蓋即保留）。本次只做靜態審查，未執行任何測試。
+
+**備註：**
+- `proc_guard` 的證據是啟動時快照，上述三支腳本不讀 ommd 登記；以絕對路徑啟動後再 EnterWorktree 的 ommd，其 worktree 仍可能不被涵蓋。屬 lead 2026-12-24 排除範圍與 PR-796 review 已接受的殘餘風險，建議 coordinator 讓這三支腳本也併讀 `ommd_active.py`。
+- `active_registry.rs` 的 `prune_stale` 會把內容無法解析的檔案當殘檔刪除，包括存活行程的 `fail_closed` 標記；另一個 ommd 啟動時若剛好讀到 `fs::write` 截斷中的空檔，也會刪掉該登記。發生條件是寫入失敗或極短的競態，建議只在 pid 不存活時刪除，改寫採暫存檔加 rename。
+- `ommd_active.py` 的 `entries()` 在 `listdir` 與讀檔之間遇到 ommd 正常結束（檔案消失）會整輪失敗關閉；建議忽略 `FileNotFoundError`。
+- R7 只有 `rewrite_entry` 單元測試，沒有驗證 `cwd_observer` 接線的端對端測試。
+- `docs/usage.md` 的登記路徑只寫 `~/.local/state`，未提 `XDG_STATE_HOME`。
+- `d235_worktree_state.rs` 的斷言由 `home/.local/state` 不存在縮小為 `home/.local/state/ommd` 不存在。
+- `docs/changelog.md` 由 swe 寫入（依 PM 裁定），屬 `pr_policy.py` 的策略面路徑，需由使用者在 GitHub 合併。
