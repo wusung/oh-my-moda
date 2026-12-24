@@ -150,10 +150,19 @@ fn get_tools_by_names(
     tool_names: &[String],
     subagent_manager: Arc<crate::subagent::SubagentManager>,
     settings: Arc<Settings>,
+    plan_mode: &PlanModeState,
 ) -> Vec<Arc<dyn Tool>> {
     let mut tools = Vec::new();
     for name in tool_names {
         let tool: Option<Arc<dyn Tool>> = match oh_my_moda_config::tool_names::canonical(name).as_str() {
+            // 與預設集合相同：非互動（-p）不提供計畫模式工具（D-065）。
+            "enterplanmode" if !is_non_interactive() => Some(Arc::new(EnterPlanMode::new(plan_mode.clone()))),
+            "exitplanmode" if !is_non_interactive() => Some(Arc::new(ExitPlanMode::new(
+                Arc::clone(&settings),
+                plan_mode.clone(),
+                Uuid::new_v4().to_string(),
+                PlanSeq::default(),
+            ))),
             "bash" => Some(Arc::new(BashTool::new())),
             "read" => Some(Arc::new(ReadTool::new())),
             "write" => Some(Arc::new(WriteTool::new())),
@@ -289,46 +298,25 @@ impl Agent {
         //（大小寫敏感，拼錯退回 Default，見 OutputStyleSet::selected）。
         agent.output_styles.set_selected(agent.settings.output_style.clone());
 
-        // Determine which tools to register based on configuration
-        let tools_to_register = match &agent.settings.tools {
-            Some(tools) => {
-                // Specific tools requested via settings or --tools flag
-                if tools.is_empty() {
-                    // Empty list means no tools
-                    Vec::new()
-                } else if tools.len() == 1 && tools[0].eq_ignore_ascii_case("default") {
-                    // "default" means use ommd's full tool set (all built-in tools)
-                    get_tools_by_names(
-                        &vec![
-                            "bash".to_string(),
-                            "read".to_string(),
-                            "write".to_string(),
-                            "edit".to_string(),
-                            "glob".to_string(),
-                            "grep".to_string(),
-                            "webfetch".to_string(),
-                            "memory".to_string(),
-                            "agent".to_string(),
-                            "create_subagent".to_string(),
-                            "get_subagent".to_string(),
-                            "list_subagents".to_string(),
-                            "terminate_subagent".to_string(),
-                            "sendmessage".to_string(),
-                            "skill".to_string(),
-                        ],
-                        shared_manager.clone(),
-                        agent.settings.clone(),
-                    )
-                } else {
-                    // Specific tool names requested
-                    get_tools_by_names(&oh_my_moda_config::removed_tools::replace_fs(tools), shared_manager.clone(), agent.settings.clone())
-                }
-            }
-            None => {
-                // No specific tools configured, use ommd's built-in default
-                get_ommd_default_tools(shared_manager.clone(), agent.settings.clone(), agent.plan_mode.clone())
-            }
+        // SA-017：工具登記的唯一位置。`settings.tools` 已由 CLI 的 apply_tool_selection 決定（`--tools`
+        // 覆寫設定檔；`default` 單獨出現時為 None）。子代理複製同一份 settings，因此繼承同一份清單。
+        let explicit = match &agent.settings.tools {
+            Some(tools) if !(tools.len() == 1 && tools[0].eq_ignore_ascii_case("default")) => Some(tools.clone()),
+            _ => None,
         };
+        let mut tools_to_register = match explicit {
+            Some(tools) if tools.is_empty() => Vec::new(),
+            Some(tools) => get_tools_by_names(
+                &oh_my_moda_config::removed_tools::replace_fs(&tools),
+                shared_manager.clone(),
+                agent.settings.clone(),
+                &agent.plan_mode,
+            ),
+            None => get_ommd_default_tools(shared_manager.clone(), agent.settings.clone(), agent.plan_mode.clone()),
+        };
+        // SA-017／REQ-050 FR-050-02：`--restricted` 移除的工具（bash、webfetch，除非 --tools 指名）。
+        let removals = agent.settings.tool_removals.clone();
+        tools_to_register.retain(|t| !removals.contains(&oh_my_moda_config::tool_names::canonical(&t.name())));
         // Register the determined tools
         for tool in tools_to_register {
             agent.tools.insert(tool.name().to_string(), tool.clone());

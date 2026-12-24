@@ -130,10 +130,14 @@ pub struct Settings {
     #[serde(skip)]
     pub fallback_model: Option<Vec<String>>,
     /// Built-in tools to make available (from `--tools` CLI or settings.tools).
-    /// None means use the built-in default (which is bash-only for ommd, per REQ-204).
-    /// Some(Vec) means exactly those tools (after validation).
+    /// None means the built-in default set (`Agent::new`); `default` alone is normalized to None.
+    /// Some(Vec) means exactly those names (unknown names ignored; REQ-016 FR-016-03).
     #[serde(default, deserialize_with = "deserialize_tools")]
     pub tools: Option<Vec<String>>,
+    /// SA-017／REQ-050 FR-050-02：啟動時由 CLI 決定、`Agent::new` 登記後移除的內建工具（canonical 名稱）。
+    /// 只由 `--restricted`（或其環境變數）設定，設定檔不能寫入。
+    #[serde(skip)]
+    pub tool_removals: Vec<String>,
     /// Allowed tools list (from `--allowed-tools` CLI).
     /// None means no allowlist restriction (all tools allowed unless denied).
     /// Some(Vec) means only these tools are allowed (after applying denylist).
@@ -186,6 +190,7 @@ impl Default for Settings {
                 model_policy: ModelPolicy::default(),
                 fallback_model: None,
                 tools: None,
+                tool_removals: Vec::new(),
                 allowed_tools: None,
                 disallowed_tools: None,
                 auto_mode: AutoModeSettings::default(),

@@ -54,7 +54,8 @@ fn registered() -> BTreeSet<(Option<&'static str>, String)> {
         let settings = Settings { tools: tools.map(|t| vec![t.to_string()]), ..Settings::default() };
         agent("", settings).0.tools.into_keys().map(move |name| (tools, name)).collect::<Vec<_>>()
     };
-    names(None).into_iter().chain(names(Some("default"))).collect()
+    // `sendmessage` 不在預設集合內（REQ-016 AC-016-02），以明確指名的設定涵蓋。
+    names(None).into_iter().chain(names(Some("default"))).chain(names(Some("sendmessage"))).collect()
 }
 
 /// 以 bypassPermissions 呼叫 `tool` 一次，回傳送給模型的工具結果。需要詢問時交給不存在的

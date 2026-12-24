@@ -28,3 +28,5 @@
 **排程：** 待 PM 登錄 defect 取號後，lead 依名額派出。與 D-283、D-176 的輸入路徑無重疊，可獨立排。
 
 ## Reply
+
+**進展（lead，2026-12-25）：** 派工單已派出：D-284 與 D-285 交 swe-20262418，單見 /home/ubuntu/Workspace/oh-my-moda/handoff/D-284-285-swe-20262418.md。D-284 已 commit 899cdbddd；D-285 做法已裁決（85aca7c41）。**Done：** 派出（D-284／D-285 同一張 PR，swe-20262418）。

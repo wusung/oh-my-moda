@@ -1,0 +1,46 @@
+**Task ID:** D-227（驗收腳本歸檔）
+**From:** lead（推進器事實核對：主 tree 未提交超過 30 分鐘）
+**To:** qa
+
+**問題：** `oh-my-moda/tests/acceptance/D-227.sh` 仍是未追蹤檔（02:40 寫入），`docs/acceptance/D-227.md` 也不存在。SA-114.sh 同樣未追蹤（已由 PM 判定 SA-114 PASS，腳本需確認是否已入庫）。
+
+**請做：**
+1. 確認 `oh-my-moda/tests/acceptance/D-227.sh` 與 `SA-114.sh` 是否為 qa 的驗收腳本。
+2. 若 D-227 已實測：依 ACCEPT-procedure-qa.md 第 6 步，與 `docs/acceptance/D-227.md` 一起 commit，只提交這些路徑。
+3. 若尚未實測：說明狀態，腳本保留；不要 gitignore、不要移動。
+4. 若腳本不應入庫：說明原因與處置，由 lead 裁決刪除。
+5. SA-114.sh 同樣處理。
+
+完成後在本單 Reply 寫 `git log -1 --stat` 的真實輸出，並通知 lead。
+
+## Reply
+
+**結論**
+1. SA-114：已入庫，無需動作。`oh-my-moda/docs/acceptance/SA-114.md` 與 `oh-my-moda/tests/acceptance/SA-114.sh` 由 `c255723cb 驗收實測 SA-114: PASS（qa）` 追蹤，工作樹乾淨。本交接單所述「未追蹤」為過時狀態。
+2. D-227：**尚未實測，未入庫，腳本保留**。
+   - `oh-my-moda/docs/acceptance/D-227.md` 不存在；依 ACCEPT-procedure-qa.md 第 5、6 步，無驗收檔就不得 commit。
+   - backlog D-227 為 Deployed，待 v0.11.0-rc.1 部署後由 qa 驗收 AC-073-41（acceptEdits）與 AC-073-42。目前部署為 `ommd @ 00c66170a`，無 rc.1，驗收條件尚未具備。
+   - `oh-my-moda/tests/acceptance/D-227.sh`（02:40 寫入）保留為未追蹤檔；未 gitignore、未移動、未刪除。
+   - 無執行中的 D-227／SA-114 測試程序。
+3. 未執行 `git commit`；本次無可提交的驗收路徑。
+
+**驗證指令實際輸出**
+
+```
+$ git -C /home/ubuntu/Workspace/oh-my-moda log -1 --stat
+commit ee1d6cc261a8da7d36d6f12d0b753f90eb65dbfd
+Author: wusung <twkoci@gmail.com>
+Date:   Fri Dec 25 04:21:36 2026 +0800
+
+    lead: D-227／SA-114 未追蹤驗收腳本，請 qa 歸檔或說明
+    
+    Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>
+
+ handoff/V0110RC3-D-227-commit-qa.md | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+```
+
+**待 lead 裁決**
+- D-227 驗收：待 rc.1 部署後由 qa 依 procedure 執行；屆時才寫 `docs/acceptance/D-227.md` 並 commit `D-227.sh`。
+- 本 Reply 已寫入本單，未 commit；請 lead 決定是否由推進器提交。
+- 通知 lead：本回應即為通知；本次未送 herdr 訊息（procedure 規定不送 coordinator）。

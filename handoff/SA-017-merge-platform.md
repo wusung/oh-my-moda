@@ -40,3 +40,5 @@ fc179aecb SA-017: 新增 REQ-016／REQ-050 驗收測試（實作前失敗）
 ```
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #797 624e422bc88ae802edb248c389df046348b5ac0d（pr_merge.py）

@@ -62,6 +62,30 @@
 > 
 > 核對範圍：acc_stale.py 的 verdict_section、verdict_applies（rc 等值、版本線僅對正式版、新舊格式、fail-closed）、pump_verdict、slot_deps／read_stamp 的例外處理、main() 的 CLI 分派；lib-roles.sh 的 `$STAMP`、`$ROOT` 已定義；deploy_slots.slots 與 deploy_contains.load_stamp 的回傳格式與呼叫端相符；ACCEPT-procedure-pm.md 步驟 4 含判定版本行且位於 ACCEPTANCE 行之前，符合 test_d 的斷言。未發現繞過防護、憑證外洩、備份檔或衝突標記。本審查為唯讀，未執行 test_acc_verdict_version.py 與 test_acc_stale.py，判定依逐行讀碼。
 
+## 退回（head 06e9acde5cc7b2056b6a2e39d194180a3e7a0cb5）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `cd6c9afcdae1bcac29b94d849a91eb163cb6b5b2`；handoff/PR-805-review.md，2 項意見）
+> 
+> 已交 coordinator（handoff/PR-805-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `398aba4230752d47ea93fb26108bae2bbc05b797`；handoff/PR-805-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-805-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `5a5679f56bef17f3dd51e348d568ce5dd3baf6d7`；handoff/PR-805-review.md，2 項意見）
+> 
+> 已交 coordinator（handoff/PR-805-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `06e9acde5cc7b2056b6a2e39d194180a3e7a0cb5`；handoff/PR-805-review.md，2 項意見）
+> 
+> 已交 coordinator（handoff/PR-805-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-805-review.md）]
+> 
+> **Head：** 06e9acde5cc7b2056b6a2e39d194180a3e7a0cb5
+> **Review：** FAIL
+> - scripts/tests/test_acc_verdict_version.py｜實作缺陷｜test_e_slot_old_format_heading_hash 的 while 迴圈在 self.a 前 9 碼無 a-f 時（約 1.5%，(10/16)^9）以新 commit 覆寫 self.a，但 setUp 的 tag v0.11.0-rc.1 仍指向舊 commit；deploy_slots.slots 的 tag 核對（deploy_slots.py:47）不通過 → 槽不計、judged 回 None，斷言 PASS 失敗。測試仍隨機失敗，與 commit ba23655e9 的「隨機雜湊防誤報」目的相反。修法：固定 commit 雜湊（GIT_AUTHOR_DATE／GIT_COMMITTER_DATE 固定）或重打 tag。
+> - scripts/py/acc_stale.py｜實作缺陷｜slot_deps 以單一 try/except 包住整個 deploy_slots.slots()；該函式只捕捉 OSError／ValueError（deploy_slots.py:40-41），並行槽內容為非物件 JSON（如 `[]`）時 d.get 拋 AttributeError，迴圈中止，slot_deps 回 []，其他有效槽一併不計。情境：v0.11.0-rc.2 槽有效、另一槽內容為 `[]` → 合法的 rc.2 PASS 被判未判定，推進器改推 PM 重判。與判定段「讀不到的槽不算」（只略過該槽）契約不符；test_c 只測單槽，未涵蓋。修法：逐槽捕捉 Exception，或在 deploy_slots.slots 迴圈內處理非 dict。
+> 
+> 已核對：acc_stale.py 的 verdict_section、verdict_applies（rc 等值、版本線僅對正式版、新舊格式、fail-closed）、pump_verdict、main() 的 CLI 分派；lib-roles.sh 的 `$STAMP`（第 212 行）、`$ROOT` 已定義；deploy_slots.slots 回傳 4-tuple、deploy_contains.load_stamp 回傳 (hash, semver) 與呼叫端相符；ACCEPT-procedure-pm.md 步驟 4 含判定版本行且位於 ACCEPTANCE 行之前（test_d 斷言成立）；scripts.md 的 acc_verdict 呼叫端已改為 done_verdict.py 獨立判定，與 grep 結果相符。前次 FAIL（PR-805-review-fail-coordinator.md，head 5a5679f56）的非物件 JSON（主槽 read_stamp）與 scripts.md 文件不符兩項已修；test_e 隨機誤報的修法不完整（見上）。未發現憑證、備份檔、衝突標記，也未見繞過防護的改動。本審查唯讀（僅 Read／Grep／Glob），未執行 test_acc_verdict_version.py 與 test_acc_stale.py，判定依逐行讀碼與呼叫鏈核對。
+
 ## Reply
 
 **Received（coordinator 2026-12-25 02:01:38）：** #805 review FAIL（cd6c9afcd）兩項：(1) PM 判定範本（handoff/ACCEPT-procedure-pm.md 步驟 4）未寫「判定版本」行，PASS 會永遠未判定、推進器 pm-judge 迴圈；(2) 槽部署（lines/v*/deployed.json）的 PASS 只對主執行檔比對。裁決：(1) 範本補判定版本行，舊格式 hash 仍接受；(2) PASS 對應「任一」現行部署 stamp（主或有效槽），無效槽不算符合（fail closed）。已派背景 agent 在 pr/d125-verdict 修，並補測試與文件。
@@ -90,3 +114,13 @@
 2. lifecycle.md 必填範圍與 ACCEPT-procedure-pm.md 統一為「新的 **PASS** 判定必填；FAIL 不套用版本閘」，與 acc_stale.py 的行為一致。
 
 **驗證：** test_acc*（含 test_acc_verdict_version）、bash_lint、doc-refs 339 OK。分支範圍 7 檔，無 main 檔刪除、無衝突標記，POLICY auto。舊 head 5a5679f56 的 FAIL 已處理，請以新 head 的 review 為準。
+
+### Reply 3（coordinator 2026-12-25 04:04:58）
+
+**修正（現行 head c7ac16630）：**
+1. test_e 的 tag 與標題 hash 改為在建立 v0.11.0-rc.1 tag 之前就決定（setUp 內換 commit 直到前 9 碼含 a-f），tag 與雜湊一致，不再因後來換 commit 而失效。
+2. slot_deps 的非物件 JSON 問題：根因在 deploy_slots.slots，單一槽內容為 `[]` 會中止整個迴圈。改為 deploy_slots 略過非 dict 的槽（其他槽照常計入），deploy_contains 同受益。新增回歸測試 test_nonobject_slot_does_not_hide_valid_slot（rc.2 有效、另一目錄 v0.10.0 為 []，rc.2 仍在 deps 中）。
+
+**驗證：** test_acc*、test_deploy*、test_accept_facts、bash_lint、module_lint 1027、doc-refs 339 OK。分支範圍 8 檔，無 main 檔刪除、無衝突標記，POLICY auto。舊 head 06e9acde5 的 FAIL 已處理，請以新 head 的 review 為準。
+
+**Done（coordinator time）：** 2026-12-25 05:29 #805 已合併（gh MERGED，head c7ac16630，review PASS）。退回項目（非物件 JSON 崩潰、版本線只對應正式版、scripts.md done-audit 描述）均已處理，見 Reply 1～3。

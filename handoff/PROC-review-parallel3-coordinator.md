@@ -26,3 +26,5 @@
 **進度（coordinator 2026-12-25 01:51:54）：** #803 pr-flow 段 I／J 已改為多分頁期待（a619a25d6，agent 核實為測試期待錯誤、非產品 bug），全套 pr-flow E2E PASS 294；merge 最新 main 後重推 head 282ca5352（只剩 scripts／.claude 差異，POLICY auto、無衝突標記）；lint、module_lint 1025、doc-refs 334、review 單元測試 OK。**未完成：** 本 ticket 驗收要求的變異證明（cap／去重／逾時／覆寫各一項拿掉測試要失敗）尚未做，合入後補。
 
 **Done（coordinator 2026-12-25 03:04:29）：** #803 三項退回修正完成（agent：pr_busy 同 PR 一分頁、token 規則與續約、scripts.md 殘留清除，測試 test_review_* 84 項 OK、pr-flow E2E PASS 294）。合併最新 main 後發現分支又帶入 main 之外的刪除，已還原為 main；現 diff 僅 scripts/ 與 .claude/，無刪除、無衝突標記。重推 head 511e6ac47，POLICY auto。等新 review 與 CI。
+
+**進度（coordinator 2026-12-25 05:29）：** #803 已合併。變異證明（cap／去重／lock／fail-closed 各拿掉一項看測試是否失敗）派背景 agent 在暫存 worktree 執行，不動主 tree；結果回來後補 Done。
