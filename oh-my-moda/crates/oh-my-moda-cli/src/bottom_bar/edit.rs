@@ -5,7 +5,7 @@
 
 mod utf8;
 
-use crate::paste::is_oversized;
+use crate::paste::{is_oversized, paste_id, placeholder};
 
 const ESC: u8 = 0x1b;
 const PASTE_START: &str = "\x1b[200~";
@@ -75,13 +75,13 @@ pub fn plain_text(items: &[Item]) -> String {
     out
 }
 
-/// 顯示用文字：長貼上折疊為 `[Pasted text +M lines]`（門檻同 FR-201-01）。
+/// 顯示用文字：長貼上折疊為 `[Pasted text #N +M lines]`（門檻同 FR-201-01）。
 pub fn shown_text(items: &[Item]) -> String {
     let mut out = String::new();
     for item in items {
         match item {
             Item::Char(c) => out.push(*c),
-            Item::Paste(p) if is_oversized(p) => out.push_str(&format!("[Pasted text +{} lines]", p.lines().count())),
+            Item::Paste(p) if is_oversized(p) => out.push_str(&placeholder(paste_id(p), p.lines().count())),
             Item::Paste(p) => out.push_str(p),
             Item::Invalid(_) => out.push(INVALID_SHOWN),
         }

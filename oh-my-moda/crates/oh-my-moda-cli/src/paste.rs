@@ -37,15 +37,36 @@ pub fn default_cache_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(".moda/paste-cache"))
 }
 
+/// 程序內的貼上編號登記表（REQ-201 NFR-201-03，REQ-285 AC-285-04 之後的顯示一致性）：
+/// 以文字內容的 sha256 為鍵，第一次出現時配發下一個序號。輸入列每次重繪都會重播位元組，
+/// 因此編號必須由內容決定，不能在每次解析時遞增。相同內容的兩次貼上共用一個編號。
+#[derive(Default)]
+struct PasteIds {
+    next: usize,
+    by_sha: HashMap<String, usize>,
+}
+
+static PASTE_IDS: std::sync::OnceLock<std::sync::Mutex<PasteIds>> = std::sync::OnceLock::new();
+
+/// 貼上文字的編號（session 內唯一、遞增；同內容同編號）。
+pub fn paste_id(text: &str) -> usize {
+    let sha = sha256_hex(text);
+    let table = PASTE_IDS.get_or_init(|| std::sync::Mutex::new(PasteIds { next: 1, by_sha: HashMap::new() }));
+    let mut ids = table.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(&id) = ids.by_sha.get(&sha) {
+        return id;
+    }
+    let id = ids.next;
+    ids.next += 1;
+    ids.by_sha.insert(sha, id);
+    id
+}
+
 /// 一筆待還原的貼上內容（快取內鍵為 id，值為完整文字）。
 #[derive(Debug, Clone, Default)]
 pub struct PasteState {
-    /// 下一個貼上序號（本 session 內單調遞增、唯一；NFR-201-03）。
-    next_id: usize,
     /// id → 完整貼上文字（快取未過期前保留，供歷史回取重複還原）。
     cache: HashMap<usize, String>,
-    /// sha256 → id（內容定址去重）。
-    id_by_sha: HashMap<String, usize>,
     /// paste cache 根目錄。
     dir: PathBuf,
 }
@@ -63,12 +84,7 @@ impl PasteState {
                 eprintln!("ommd: notice: paste cache 目錄權限設定失敗 {dir:?}: {e}");
             }
         }
-        Self {
-            next_id: 1,
-            cache: HashMap::new(),
-            id_by_sha: HashMap::new(),
-            dir,
-        }
+        Self { cache: HashMap::new(), dir }
     }
 
     /// 快取檔路徑（內容定址：<sha256>）。
@@ -80,11 +96,10 @@ impl PasteState {
     /// 檔案權限 0600（NFR-201-01）。
     pub fn store(&mut self, text: &str) -> usize {
         let sha = sha256_hex(text);
-        if let Some(&id) = self.id_by_sha.get(&sha) {
+        let id = paste_id(text);
+        if self.cache.contains_key(&id) {
             return id;
         }
-        let id = self.next_id;
-        self.next_id += 1;
         let path = self.cache_path(&sha);
         match fs::File::create(&path) {
             Ok(mut f) => {
@@ -99,7 +114,6 @@ impl PasteState {
             Err(e) => eprintln!("ommd: notice: paste cache 檔案建立失敗 {path:?}: {e}"),
         }
         self.cache.insert(id, text.to_string());
-        self.id_by_sha.insert(sha, id);
         id
     }
 
@@ -162,6 +176,16 @@ pub fn expand_placeholders(state: &PasteState, input: &str) -> String {
         }
     }
     out
+}
+
+/// 輸入中是否含快取已遺失的佔位符（FR-201-06 的判斷依據）。
+pub fn has_lost_placeholder(state: &PasteState, input: &str) -> bool {
+    input.match_indices(PLACEHOLDER_PREFIX).any(|(at, _)| {
+        let after = &input[at + PLACEHOLDER_PREFIX.len()..];
+        let Some(end) = after.find(']') else { return false };
+        let id = after[..end].split_whitespace().next().and_then(|t| t.parse::<usize>().ok());
+        matches!(id, Some(id) if state.text_for(id).is_none())
+    })
 }
 
 /// 移除貼上內容中的不可見 Unicode（零寬字元等），提交時執行（FR-201-07，與 CC 一致）。

@@ -78,10 +78,10 @@ fn ac08_paste_is_one_item() {
     screen.go(&stub);
     screen.typed("see ");
     screen.paste("p1\np2\np3\np4\np5");
-    let rows = screen.wait_input("see [Pasted text +5 lines]");
+    let rows = screen.wait_input("see [Pasted text #1 +5 lines]");
     assert!(Bar::parse(&rows).unwrap().queue.is_empty());
     screen.key("Enter");
-    screen.wait_queue(&["❯ see [Pasted text +5 lines]"]);
+    screen.wait_queue(&["❯ see [Pasted text #1 +5 lines]"]);
     stub.release(2);
     assert_eq!(last_user(&stub.request(2, &screen)), ["see p1\np2\np3\np4\np5"]);
     screen.wait_idle("");
@@ -209,7 +209,7 @@ fn over_the_limit_stays_in_the_input_row() {
     let Some(screen) = Screen::start(&stub, SIZE, "") else { return };
     screen.go(&stub);
     let big = "0123456789\n".repeat(3600); // 約 39 KB，兩份超過 64 KB
-    let folded = "[Pasted text +3600 lines]";
+    let folded = "[Pasted text #1 +3600 lines]";
     screen.paste(&big);
     screen.wait_input(folded);
     screen.key("Enter");

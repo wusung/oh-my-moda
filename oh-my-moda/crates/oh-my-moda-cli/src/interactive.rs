@@ -212,7 +212,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         let mut should_continue = true;
         for unit in inputs {
             unit.echo();
-            let input = queued::resolve(&unit.raw, &paste_state, &mut pretype_gate);
+            let Some(input) = queued::submit(&unit.raw, &paste_state, &mut pretype_gate) else { continue };
             let input = input.as_str();
             // The TTY already echoed the line (D-018); replay needs its own copy on non-TTY stdin.
             if args.replay_user_messages && !render::interactive() {

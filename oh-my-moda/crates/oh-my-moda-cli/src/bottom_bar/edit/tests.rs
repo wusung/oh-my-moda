@@ -38,7 +38,8 @@ fn paste_is_one_item_and_survives_round_trip() {
     let mut e = Editor::default();
     e.feed(b"x \x1b[200~1\n2\n3\n4\x1b[20");
     e.feed(b"1~ y");
-    assert_eq!(e.display(), "x [Pasted text +4 lines] y");
+    let ph = crate::paste::placeholder(crate::paste::paste_id("1\n2\n3\n4"), 4);
+    assert_eq!(e.display(), format!("x {ph} y"));
     let mut again = Editor::default();
     assert_eq!(again.feed(&e.to_bytes()), Fed::Pending);
     assert_eq!(again.display(), e.display());

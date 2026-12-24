@@ -1,6 +1,6 @@
 //! 主迴圈處理的輸入單元，與排隊項目的送出（D-198／REQ-308 FR-308-04）。
 
-use crate::paste::{expand_placeholders, fold_paste, strip_zero_width, PasteState};
+use crate::paste::{expand_placeholders, fold_paste, has_lost_placeholder, strip_zero_width, PasteState};
 use oh_my_moda_cli::bottom_bar::{self, edit::Item as Key};
 use oh_my_moda_cli::input_queue::{self, Item};
 use oh_my_moda_cli::render::PretypeGate;
@@ -33,6 +33,20 @@ pub(super) fn resolve(raw: &str, paste: &PasteState, gate: &mut PretypeGate) -> 
     let mut input = strip_zero_width(&expand_placeholders(paste, raw)).trim().to_string();
     gate.admit(&mut input);
     input.trim().to_string()
+}
+
+/// 要送出的一則（FR-201-06）。快取遺失時，`/` 命令與 `!` 命令不得執行：原文留在輸入列，回傳 `None`。
+/// 一般文字照常送出（佔位符已移除）。
+pub(super) fn submit(raw: &str, paste: &PasteState, gate: &mut PretypeGate) -> Option<String> {
+    if has_lost_placeholder(paste, raw) {
+        let text = strip_zero_width(&expand_placeholders(paste, raw)).trim().to_string();
+        if text.starts_with('/') || text.starts_with('!') {
+            bottom_bar::note("ommd: 貼上內容的快取已遺失，命令未執行，原文保留在輸入列");
+            oh_my_moda_ui::stdin_gate::push_pending(raw.as_bytes());
+            return None;
+        }
+    }
+    Some(resolve(raw, paste, gate))
 }
 
 /// 取出佇列的下一批並印到對話區；佇列為空時回傳 `None`。

@@ -499,7 +499,7 @@ fn paste_waits_for_enter_and_submits_once() {
     screen.tmux(&["set-buffer", "p1\np2\np3\np4\np5"]);
     screen.keys(&["-l", "see "]);
     screen.tmux(&["paste-buffer", "-p"]);
-    screen.wait_bar("折疊貼上", 120, "see [Pasted text +5 lines]");
+    screen.wait_bar("折疊貼上", 120, "see [Pasted text #1 +5 lines]");
     assert!(s.bodies.lock().unwrap().is_empty(), "Enter 之前不可送出");
     screen.keys(&["Enter"]);
     let rows = screen.wait("回答", |r| r.iter().any(|l| l.contains("PASTE_ANSWER")));

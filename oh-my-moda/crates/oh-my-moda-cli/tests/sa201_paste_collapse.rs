@@ -393,10 +393,35 @@ fn sa201_cache_lost_slash_command_cancelled() {
         bodies
     );
     let output = session.text();
+    // B.2（FR-201-06）：命令不得執行，原文保留在輸入列，並顯示取消訊息。
+    assert!(
+        output.contains("命令未執行"),
+        "slash command must be cancelled with a notice, got: {output:?}"
+    );
     assert!(
         output.contains("paste cache lost"),
         "expected a paste-cache-lost notice, got: {output:?}"
     );
+    session.write_all(b"/exit\n");
+    let (code, _out) = session.finish();
+    assert_eq!(code, 0, "session must exit cleanly");
+}
+
+/// AC-201-03（B.3）：貼上後接著輸入其他文字並提交 → 模型收到「完整貼上內容＋該文字」，且只一次請求。
+#[test]
+fn sa201_ac03_text_after_paste_submitted_with_paste() {
+    let (port, bodies) = start_capture_mock();
+    let url = format!("http://127.0.0.1:{port}");
+    let cache = tempfile::Builder::new().prefix("ommd-sa201-ac03-").tempdir().expect("cache dir");
+    let cache_arg = cache.path().to_string_lossy().into_owned();
+    let mut session = PtySession::spawn("sa201-ac03", &["--interactive", "--paste-cache-dir", cache_arg.as_str()], &mock_env(&url));
+    assert!(session.wait_for("❯ ", Duration::from_secs(10)), "prompt never appeared; output: {:?}", session.text());
+    session.write_all(format!("{PASTE_START}{}{PASTE_END}tail-xyz\n", ten_lines()).as_bytes());
+    assert!(session.wait_for("MOCK_ANSWER", Duration::from_secs(15)), "model answer never arrived; output: {:?}", session.text());
+    let bodies = bodies.lock().expect("lock").clone();
+    assert_eq!(bodies.len(), 1, "expected exactly one model submission, got {}: {:?}", bodies.len(), bodies);
+    assert!(bodies[0].contains("line10") && bodies[0].contains("tail-xyz"), "body must hold the full paste and the trailing text: {}", bodies[0]);
+    assert!(!bodies[0].contains("[Pasted text"), "placeholder must not reach the model: {}", bodies[0]);
     session.write_all(b"/exit\n");
     let (code, _out) = session.finish();
     assert_eq!(code, 0, "session must exit cleanly");
