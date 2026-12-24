@@ -12,6 +12,7 @@ const RESTRICTED_REMOVED: [&str; 2] = ["bash", "webfetch"];
 pub(crate) fn apply(settings: &mut Settings, args: &Args) {
     let cli: Option<Vec<String>> = (!args.tools.is_empty()).then(|| crate::tools::tool_tokens(&args.tools));
     if let Some(list) = &cli {
+        warn_lowercase_aliases(list);
         settings.tools = Some(list.clone());
     }
     // `default` 單獨出現＝預設集合（None），與未指定相同（REQ-016 FR-016-04、AC-016-02）。
@@ -27,6 +28,19 @@ pub(crate) fn apply(settings: &mut Settings, args: &Args) {
     } else {
         Vec::new()
     };
+}
+
+/// 小寫內部名（`bash`、`read`）保留一版作為 CC 名稱的別名，並在 stderr 印一行 deprecation（REQ-016 OQ-1，PM 2026-12-20）。
+/// 不分大小寫的比對本身不變；未知名稱仍靜默忽略（OQ-2）。
+fn warn_lowercase_aliases(list: &[String]) {
+    let lower: Vec<&str> = list
+        .iter()
+        .map(String::as_str)
+        .filter(|t| t.starts_with(|c: char| c.is_ascii_lowercase()) && oh_my_moda_config::tool_names::is_builtin(t))
+        .collect();
+    if !lower.is_empty() {
+        eprintln!("--tools: 小寫工具名 {} 已棄用，請改用 Claude Code 名稱（如 Bash、Read）；下一個 minor 版本移除", lower.join(", "));
+    }
 }
 
 /// `--tools` 逐一指名才恢復（REQ-050 FR-050-04）。`default`、設定檔 `tools`、allow 規則都不恢復。

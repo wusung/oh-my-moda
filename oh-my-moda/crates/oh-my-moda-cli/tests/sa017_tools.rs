@@ -84,9 +84,13 @@ fn ac016_03_comma_and_space_forms_match() {
 
 #[test]
 fn ac016_04_names_are_case_insensitive() {
-    // 決定（見 Reply）：名稱解析用 D-095 的共用對照（不分大小寫），不採 CC 的大小寫敏感。
+    // REQ-016 OQ-1（PM 2026-12-20）：小寫名作為別名保留一版，stderr 印一行 deprecation。
     let run = print_json(&Env::new(), &["--tools", "bash,read"], json!({}), vec![]);
     assert_eq!(set(&init_tools(&run)), lower(&["bash", "read"]), "{}", run.stderr);
+    let notices: Vec<&str> = run.stderr.lines().filter(|l| l.contains("已棄用")).collect();
+    assert_eq!(notices.len(), 1, "stderr：{}", run.stderr);
+    let cased = print_json(&Env::new(), &["--tools", "Bash,Read"], json!({}), vec![]);
+    assert!(!cased.stderr.contains("已棄用"), "CC 名稱不得印 deprecation：{}", cased.stderr);
 }
 
 #[test]
@@ -136,9 +140,7 @@ fn ac016_09_mcp_tools_survive_empty_tools_and_wildcard_deny_removes() {
     init.sort();
     assert_eq!(init, vec!["mcp__t__ping".to_string()], "{}", empty.stderr);
     assert_eq!(init_tools(&empty).len(), set(&init_tools(&empty)).len(), "init 不得有重複");
-    // 既有設計（sa305 ac08、permission_rules::mcp）：`mcp__*` 不涵蓋資源工具；裸名 `mcp` 涵蓋全部 MCP 工具。
-    // AC-016-09 寫的 `mcp__*` 與此不符，以 `mcp` 驗證同一件事（見 Reply 的已知差異）。
-    let denied = print_json(&env, &["--tools", "Read", "--mcp-config", &path, "--disallowed-tools", "mcp"], json!({}), vec![]);
+    let denied = print_json(&env, &["--tools", "Read", "--mcp-config", &path, "--disallowed-tools", "mcp__*"], json!({}), vec![]);
     assert_eq!(set(&init_tools(&denied)), lower(&["read"]), "{}", denied.stderr);
 }
 

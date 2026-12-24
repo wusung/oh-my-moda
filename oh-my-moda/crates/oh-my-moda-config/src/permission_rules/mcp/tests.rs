@@ -62,7 +62,9 @@ fn allow_must_be_anchored_and_without_specifier() {
 fn bare_deny_removes_tools_but_parameter_deny_does_not() {
     assert!(mcp_fully_denied("mcp__t", "mcp__t__echo"));
     assert!(mcp_fully_denied("mcp", "ReadMcpResourceTool"));
-    assert!(!mcp_fully_denied("mcp__*", "ReadMcpResourceTool"));
+    assert!(mcp_fully_denied("mcp__*", "ReadMcpResourceTool"));
+    assert!(mcp_fully_denied("mcp__*", "ListMcpResourcesTool"));
+    assert!(!mcp_fully_denied("mcp__t__*", "ReadMcpResourceTool"));
     assert!(!mcp_fully_denied("mcp__t__echo(text:x)", "mcp__t__echo"));
     assert!(!mcp_fully_denied("mcp", "bash"));
 }
