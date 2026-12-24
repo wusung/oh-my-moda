@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-761-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 7a505cedc0945fa8c049857a02f65d16a7611624
+**Review：** FAIL
+
+- D-172｜實作缺陷｜`ps -auxe`、`ps -axe`、`ps -ax -e` 會被判為唯讀，不詢問就列出同一使用者其他行程的環境變數，可能包含 ommd 本身的 API 金鑰。`readonly/special.rs` 的 `ps()` 只在「有不以 `-` 開頭的引數」時（`bsd`）才檢查小寫 `e`，這三種寫法的引數全部以 `-` 開頭，所以放行。但 procps 先以 SysV 語法解析，`-x` 不被接受、或 `-u` 後面的使用者 `xe` 不存在時，會改用 BSD 語法重新解析同一組引數（man ps 對 `ps -aux` 的說明），此時 `e` 是「顯示環境變數」。`BashTool` 以 `remove_inherited_credentials` 移除子行程的金鑰，這個寫法可從 ommd 行程的環境讀回來，且 `-p`、`plan`、`dontAsk` 都直接執行。修正：引數可能退回 BSD 解讀時（以 `-` 開頭的短選項群組同時含 `x` 與 `e`、`-u` 的值含 `e`，或分散在不同引數），一律不算唯讀；較簡單的做法是只接受列出的寫法，例如 `-e`、`-f`、`-ef`、`aux`。測試補上這三種寫法與 `ps -auxwwe`、`ps -ax -ef`，`ps aux`、`ps -ef` 照常放行，並以真正的 `ps` 核對輸出不含預先放入的環境變數標記。
+
+依據與限制：本項由讀碼與 procps 的行為推得，審查權限只讀，沒有實際執行。本機為 procps 4.0.4，`/usr/bin/ps` 內含「must set personality to get -x option」錯誤字串，與上述退回路徑相符。請先以假的環境變數重現，再修正。REQ-304 命令清單的 `ps` 條件（只有存在不帶 `-` 的引數時才限制 `e`）有同樣的缺口，建議 SA 一併修訂；實作先從嚴不違反 REQ，結果只是多詢問一次。
+
+其餘核對：前幾輪退回的項目（PATH 改寫、看不懂的 `Read` 規則、隱形字元、`strings -o`、`rg` 的標準輸入重新導向）在這個 head 都已修正並有測試。規則、hook、fail-closed 的優先順序，路徑與萬用字元檢查，以及與 allow 規則混用時的限制，讀碼沒有發現其他缺陷。沒有無關改動、備份檔、巢狀目錄或憑證；沒有改到 scripts 與 hooks。
+
+次要（不影響判定）：`permission_rules/bash/tests/readonly.rs` 開頭的註解引用 `tests/d172_rules_fuzz.rs`，該檔不存在，實際是 `tests/d172_readonly_fuzz.rs`；`protected/tests.rs` 的 `alone()` 在 `->` 之後少一個空格。
