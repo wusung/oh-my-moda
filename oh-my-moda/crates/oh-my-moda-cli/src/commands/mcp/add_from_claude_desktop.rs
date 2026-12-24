@@ -42,7 +42,12 @@ fn claude_desktop_config_path() -> Option<PathBuf> {
 }
 
 fn is_wsl() -> bool {
-    OS == "linux" && std::fs::read_to_string("/proc/version").map(|v| v.contains("Microsoft")).unwrap_or(false)
+    OS == "linux" && std::fs::read_to_string("/proc/version").map(|v| is_wsl_version(&v)).unwrap_or(false)
+}
+
+/// `/proc/version` 內容是否為 WSL 核心（D-158：不分大小寫，WSL 核心字串可能為小寫 `microsoft`）。
+fn is_wsl_version(proc_version: &str) -> bool {
+    proc_version.to_ascii_lowercase().contains("microsoft")
 }
 
 pub(crate) fn run(scope: String) -> Result<()> {
