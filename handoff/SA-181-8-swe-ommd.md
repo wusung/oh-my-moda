@@ -142,4 +142,23 @@ pub mod flight;
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-181-8-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+632ef88a42693ccc122c7f94b37c47477171b15a
+
+第 4 項原始輸出：
+
+```
+commit 632ef88a42693ccc122c7f94b37c47477171b15a
+Author: wusung <twkoci@gmail.com>
+Date:   Fri Dec 25 00:07:15 2026 +0800
+
+    SA-181: helper 執行的稽核行格式（試跑）
+
+ .../crates/oh-my-moda-agent/src/api_key_helper.rs  |  1 +
+ .../oh-my-moda-agent/src/api_key_helper/audit.rs   | 53 ++++++++++++++++++++++
+ .../src/api_key_helper/audit/tests.rs              | 37 +++++++++++++
+ 3 files changed, 91 insertions(+)
+ create mode 100644 oh-my-moda/crates/oh-my-moda-agent/src/api_key_helper/audit.rs
+ create mode 100644 oh-my-moda/crates/oh-my-moda-agent/src/api_key_helper/audit/tests.rs
+```
+
+測試：未跑測試（本單規定不跑 cargo）。
