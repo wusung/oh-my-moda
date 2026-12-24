@@ -16,9 +16,12 @@ use serde_json::{Map, Value};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+mod disallowed;
 mod model_origins;
 pub mod project_allow;
 mod project_mode_guard;
+mod sandbox;
+pub(crate) use disallowed::merge_disallowed;
 pub use model_origins::ModelOrigins;
 pub(super) use model_origins::Origin;
 
@@ -80,6 +83,15 @@ impl LayerKeys {
         if let Some(Value::Object(perms)) = obj.get("permissions") {
             keys.extend(perms.iter().filter(|(_, v)| is_set(v)).map(|(k, _)| format!("permissions.{k}")));
         }
+        // SA-317：sandbox.<鍵> 與 sandbox.<內層>.<鍵>；須在 normalize_keys 之後收集（蛇形已轉為 camelCase）。
+        if let Some(Value::Object(sb)) = obj.get("sandbox") {
+            for (k, v) in sb.iter().filter(|(_, v)| is_set(v)) {
+                keys.insert(format!("sandbox.{k}"));
+                if let Value::Object(inner) = v {
+                    keys.extend(inner.iter().filter(|(_, v)| is_set(v)).map(|(k2, _)| format!("sandbox.{k}.{k2}")));
+                }
+            }
+        }
         Self(keys)
     }
 
@@ -91,6 +103,7 @@ impl LayerKeys {
 /// 以 file 層為底、managed 層逐鍵優先，回傳合併結果（D-100）。
 /// 「managed 有沒有設定」看原始鍵是否存在（[`LayerKeys`]），故明確設成預設值也以 managed 為準。
 /// 各區段維持整段覆蓋；與預設值不同者（含 `sandbox: {}` 這類 serde 預設與 `Default` 不同的區段）照舊覆蓋。
+/// 例外：`sandbox` 由 [`sandbox::overlay`] 逐鍵合併（SA-317，FR-073-09）。
 /// tools 3 組、pluginRedirects、policy 四鍵、fallbackModel、inferenceIdpOidc 由 `merge_and_validate` 單獨合併。
 pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
     let mut base = file.clone();
@@ -110,12 +123,12 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
         keybindings: "keybindings",
         output_style: "outputStyle",
         providers: "providers",
-        sandbox: "sandbox",
         skills: "skills",
         statusline: "statusLine",
         vim: "vim",
         worktree: "worktree",
     }
+    sandbox::overlay(&mut base.sandbox, &managed.sandbox, &managed.layer_keys); // SA-317：逐鍵，不整段取代
     overlay_gate(&mut base.disable_auto_mode, &managed.disable_auto_mode);
     if managed.layer_keys.has("providers") || managed.providers != def.providers {
         base.model_origins.provider_key = managed.model_origins.provider_key.clone();
@@ -293,12 +306,13 @@ pub(super) fn read_managed(path: &Path, safe_mode: bool, warnings: &mut Vec<Stri
 /// 整檔無法解析的層：標記 fail-closed、略過該層，其餘層照常合併（權限呼叫因 fail-closed 一律拒絕）。
 pub(super) fn load_file_layers(
     safe_mode: bool,
+    managed: Option<&Settings>,
     warnings: &mut Vec<String>,
     sources: &mut Vec<SettingsSource>,
     hook_layers: &mut HookLayers,
 ) -> (Option<FileLayer>, Option<String>) {
     let project_allow = crate::trust::project_allow_applies();
-    merge_candidates(super::candidate_settings_paths(), safe_mode, project_allow, warnings, sources, hook_layers)
+    merge_candidates(super::candidate_settings_paths(), managed, safe_mode, project_allow, warnings, sources, hook_layers)
 }
 
 /// 一般模式、資料夾確切受信任、沒有 managed 時的 [`merge_candidates`]，並套用 hook 政策。
@@ -309,7 +323,7 @@ pub(super) fn merge_paths(
     sources: &mut Vec<SettingsSource>,
 ) -> (Option<FileLayer>, Option<String>) {
     let mut hook_layers = HookLayers::default();
-    let (mut layer, fail) = merge_candidates(candidates, false, true, warnings, sources, &mut hook_layers);
+    let (mut layer, fail) = merge_candidates(candidates, None, false, true, warnings, sources, &mut hook_layers);
     hook_layers.apply(&mut None, &mut layer, warnings);
     (layer, fail)
 }
@@ -318,6 +332,7 @@ pub(super) fn merge_paths(
 /// `safe_mode` 時先移除各層的自訂項目，其餘流程相同；`project_allow` 為 false 時不採用專案層的 allow。
 fn merge_candidates(
     candidates: Vec<(String, PathBuf)>,
+    managed: Option<&Settings>,
     safe_mode: bool,
     project_allow: bool,
     warnings: &mut Vec<String>,
@@ -329,6 +344,7 @@ fn merge_candidates(
     let mut fail_src: Option<String> = None;
     let mut origins = ModelOrigins::for_current_dir();
     let guard = project_mode_guard::ProjectModeGuard::new(&candidates);
+    let sandbox_locked = sandbox::lock_active(managed, &candidates); // FR-073-09：鎖定時專案層放寬無效
     // candidate_settings_paths 為高→低（其他模組依此取第一個命中層）；合併需低→高。
     for (layer, path) in candidates.into_iter().rev() {
         let file = read_layer_file(&layer, &path);
@@ -350,7 +366,11 @@ fn merge_candidates(
                 }
                 warnings.extend(super::sandbox::legacy_key_warnings(&path, &obj)); // D-142
                 let obj = super::sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj));
-                super::worktree::normalize_keys(obj) // D-152
+                let mut obj = super::worktree::normalize_keys(obj); // D-152
+                if sandbox_locked && guard.is_project_file(&layer, &path) {
+                    sandbox::strip_locked_project(&mut obj); // FR-073-09：合併前移除專案層放寬，此時仍知道來源層
+                }
+                obj
             }
             LayerFile::Broken(e) => {
                 fail_src = Some(path.display().to_string());
