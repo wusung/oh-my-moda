@@ -22,3 +22,5 @@
 - `oh-my-moda-config` 全部測試、CLI 的 D-148、D-172、D-196、D-219、D-223 測試通過；`cargo check --workspace --tests` 與 `module_lint` 通過。完整測試以 CI 為準。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #761 fdaff460c6c8feb449d63ebf459bcb35a22b8294（pr_merge.py）
