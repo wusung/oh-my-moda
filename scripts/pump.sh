@@ -7,7 +7,7 @@
 #   2 swe-N  ：依 swe_facts 階段推本人（dev/handoff/fix；handoff 且派工單有 **等前置 PR：** #N、前置 PR OPEN → 不催（park_wait.py；乾淨且無執行中程序 → 關 tab），前置 PR 合入／關閉 → 通知 lead（2b）；backport 分支 seal：寫 Reply、通知派工者 --seal，不推 task_pr.py；出版準備分支 prep 同理）；wait（已開 task PR）／done → 關 tab；label 推不出任務 → 以 pane cwd／foreground_cwd 所在 worktree 判定；仍 unknown → 【上報使用者】coordinator（資源問題）
 #  10 platform：批次驗證。收集合併單，最舊等滿 BATCH_WAIT（預設 600s，使用者 2026-12-06 由 30 分改 10 分）或沒有 dev-N 在工作 → 開 BATCH-<id>-platform.md，一次合併＋完整測試；FAIL 退回原 dev-N（不在才推 lead）；PASS → platform 以 batch-done.sh 部署
 #  10b PR   ：批次 PR 等 review → 開 review tab（review-start.sh）；review agent PASS／使用者 Merge → 推進器背景執行 batch-done.sh 合入並通知 platform；review agent 逐任務 FAIL → 撤下批次（verify-fail 已寫）；使用者退回 → 推 PM 裁決；PR FAIL → 推 triage
-#            coordinator 的 pr/* PR 同樣開 review tab（單一實例、批次優先）→ PASS（PR APPROVED）推 platform 執行 pr-merge.sh 合併（使用者 2026-12-12）；碰資源類／策略面（pr_policy.py）只審不合、等使用者按 Merge；FAIL → 推 coordinator
+#            coordinator 的 pr/* PR 同樣開 review tab（上限 REVIEW_CAP、批次優先）→ PASS（PR APPROVED）推 platform 執行 pr-merge.sh 合併（使用者 2026-12-12）；碰資源類／策略面（pr_policy.py）只審不合、等使用者按 Merge；FAIL → 推 coordinator
 #  10c review：判定成立或批次／pr/* PR 結束 → 關 review tab（以開工紀錄的 pane 辨識）
 #  10d 非批次 PR：coordinator 的 pr/<slug> PR CI 通過（pr-land.sh --scan READY）→ 推 platform 執行 pr-land.sh；已合併未同步 → 推 platform 重跑
 #   1 出版   ：main 在最新的 release 切點（各 rc／正式版 tag 與 main 的 merge-base 中最新者）之後有程式碼變動（有未出版的任務），
@@ -222,7 +222,7 @@ elif [ ${#pend[@]} -gt 0 ]; then
     FINISHING+="pending-merge "   # 還在收集：整合先等（最多 INTEGRATE_MAX_WAIT）
   fi
 fi
-# 10b-pr coordinator 的 pr/* PR（使用者 2026-12-09：作者、審查者、合併者分開）：OPEN、head 分支 pr/*、作者＝gh 登入帳號、非 fork → 沒有判定開 review tab（單一實例，
+# 10b-pr coordinator 的 pr/* PR（使用者 2026-12-09：作者、審查者、合併者分開）：OPEN、head 分支 pr/*、作者＝gh 登入帳號、非 fork → 沒有判定開 review tab（上限 REVIEW_CAP，
 #   批次 PR 待審時批次優先）、review PASS＋auto＋CI 通過 → 推 platform 執行 pr-merge.sh 合併（2026-12-12）；user-merge 只審不合；FAIL → 交接單推 coordinator。實作與節流：scripts/py/pr_pump.py 檔頭。
 #   觸發事件：handoff/ 寫入（review 單寫回）叫醒推進器；備援間隔：GitHub 端沒有本機事件來源，背景掃描每 PR_POLL（180）秒最多一次。
 while IFS=$'\t' read -r qk qc qp qm; do push "$qk" "$qc" "$qp" "$qm"; done < <(python3 -I "$ROOT/scripts/py/pr_pump.py" --root "$ROOT" scan --batch-state "${prs:-}")
@@ -445,21 +445,20 @@ fi
 dirty=$(git -C $ROOT status --short -- oh-my-moda/crates oh-my-omda/crates 2>/dev/null | awk '{print $2}' | head -5 | tr '\n' ' ')
 [ -n "$dirty" ] && push "triage-maintree-${dirty//[^A-Za-z0-9]/_}" 1800 "$TRIAGE" "推進器（事實核對）：主 working tree 有未提交的程式碼改動：$dirty。swe 必須在自己的 worktree 工作（skill reference/lifecycle.md 原 Git Worktree §1）。請找出是哪個 swe（看各 swe pane 的 cwd），先 git diff 備份到 handoff/backup/<TaskID>/，把改動搬回該 swe 的 worktree，再只還原這幾個檔。不得在主 tree commit 這些改動（git-guard 擋；2026-12-14 9fdbd920 被直接 commit 推上 main 致 CI 紅燈），程式碼只經 task PR 合入。$NS"
 
-# 10c review tab（review-start.sh 開，非常駐、不重啟）：以開工紀錄 REVIEW_REC 的 pane 辨識（不看 label）
-#   觸發事件：handoff/ 寫入（review 單寫回）與 herdr agent idle 事件叫醒推進器；備援間隔：推進器定時備援（600 秒）。
-#   判斷在 scripts/py/pr_pump.py review-tab：該 PR head 的判定已成立 → 閒置時關 tab（判定寫入滿 REVIEW_CLOSE_GRACE 300 秒仍未閒置也關）；審查對象（批次單／pr/* PR 的 OPEN 與 head）已不在進行中且 tab 已開 ≥120 秒 → 閒置時關 tab；
+# 10c review tab（review-start.sh 開，非常駐、不重啟；2026-12-24 多分頁：上限 REVIEW_CAP，每個分頁各自判斷）：以開工紀錄 REVIEW_REC 每行的 pane 辨識（不看 label）
+#   判斷在 scripts/py/pr_pump.py review-tabs（逐分頁；卡住／逾時在 python 內已關該分頁）：每行 close｜nudge＋tab＋pane＋PR＋head。
+#   該 PR head 的判定已成立 → 閒置時關該分頁（判定寫入滿 REVIEW_CLOSE_GRACE 300 秒仍未閒置也關）；審查對象已不在進行中且分頁已開 ≥120 秒 → 閒置時關；
 #   還沒判定、已開 ≥120 秒且閒置 → 推它補完（15 分鐘一次）。紀錄的 pane 為 -（建立中）或已不存在 → 不動作。
-if read -r rvn rvh rvp _ 2>/dev/null < "$REVIEW_REC" && [ "$rvp" != - ]; then
-  rvtab=$(jq -r --arg p "$rvp" '.result.panes[]|select(.pane_id==$p)|.tab_id' <<<"$panes" | head -1)
-  if [ -n "$rvtab" ]; then
-    rva=$(python3 -I "$ROOT/scripts/py/pr_pump.py" --root "$ROOT" review-tab --batch-file "${bf:-}")   # close｜nudge｜none｜abort（abort：blocked ≥10 分或開工 ≥45 分無判定，review_stuck.py 已擷取畫面並關 tab）
+if [ -s "$REVIEW_REC" ]; then
+  while IFS=$'\t' read -r rva rvtab rvp rvn rvh; do
+    [ -n "$rva" ] && [ "$rvtab" != - ] || continue
     if [ "$rva" = close ]; then
       # 判定已寫入 PR-<n>-review.md 滿 300 秒仍未閒置（模型卡在思考，2026-12-14 wD:p0G 寫完 PASS 後卡 15 分，review 佇列停擺）→ 不等閒置直接關
       { is_idle "$rvp" || [ $(( $(date +%s) - $(stat -c %Y "$HANDOFF_DIR/PR-$rvn-review.md" 2>/dev/null || date +%s) )) -ge "${REVIEW_CLOSE_GRACE:-300}" ]; } && herdr tab close "$rvtab" >/dev/null 2>&1 && log pump "review PR #$rvn 已判定或審查對象已結束 → tab close"
     elif [ "$rva" = nudge ] && is_idle "$rvp"; then
       push "review-left-$rvn-${rvh:0:12}" 900 "$rvp" "推進器（事實核對）：$HANDOFF_DIR/PR-$rvn-review.md 的 Reply 區還沒有 PR head $rvh 成立的判定。格式：$REVIEW_FMT。請繼續執行該單步驟 3～6；只讀，不改其他檔案。"
     fi
-  fi
+  done < <(printf '%s\n' "$panes" | python3 -I "$ROOT/scripts/py/pr_pump.py" --root "$ROOT" review-tabs --batch-file "${bf:-}" --panes-stdin)   # 每行 <close|nudge>\t<tab>\t<pane>\t<n>\t<head>；abort（blocked／逾時）已由 review_stuck.py 擷取畫面並關該分頁
 fi
 
 # 9 qa（原 boot-test）（2026-12-05 使用者：測完關 tab，lead 通知 release 後才以 scripts/qa-start.sh 重開）

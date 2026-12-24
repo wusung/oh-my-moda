@@ -68,7 +68,9 @@ class Base(unittest.TestCase):
         os.utime(self.ctx.review_rec, (past, past))
 
     def tab(self, dt=0):
-        return pr_pump.review_tab(self.ctx, "", now=self.t0 + dt)
+        """規則 10c 逐分頁判斷（pr_pump.review_tabs）的第一筆動作；沒有 → none。"""
+        lines = pr_pump.review_tabs(self.ctx, "", now=self.t0 + dt)
+        return lines[0].split("\t")[0] if lines else "none"
 
     def log(self):
         return self.ctx.log_file.read_text(encoding="utf-8") if self.ctx.log_file.exists() else ""
@@ -122,12 +124,12 @@ class Blocked(Base):
         self.rec(age=5000)
         self.ctx.review_file(7).write_text(f"## Reply\n**Head：** {H1}\n**Review：** PASS\n")
         self.assertEqual(self.tab(), "close")
-        self.assertEqual(self.h.calls, [], "判定已成立 → 不查 herdr、不回收")
+        self.assertEqual([c[:3] for c in self.h.calls], [["herdr", "pane", "list"]], "判定已成立 → 只查 pane 列表、不回收")
 
     def test_creating_pane_untouched(self):
         self.rec(pane="-", age=5000)
         self.assertEqual(self.tab(), "none")
-        self.assertEqual(self.h.calls, [])
+        self.assertFalse([c for c in self.h.calls if c[:2] == ["herdr", "tab"] or c[:2] == ["herdr", "pane"] and c[2:3] == ["read"]])
 
 
 class Timeout(Base):
@@ -218,13 +220,13 @@ class ScanSkipsGated(Base):
                 mock.patch.object(L, "own_task_pr", return_value=False), \
                 mock.patch.object(L, "own_pr", return_value=True), \
                 mock.patch.object(L, "gh_repo", return_value=""), \
-                mock.patch.object(L, "review_running", return_value=False), \
+                mock.patch.object(L, "pane_ids", return_value=set()), \
                 mock.patch.object(pr_pump, "land_merged_tasks", return_value=[]), \
                 mock.patch.object(pr_pump, "main_ci", return_value=None), \
                 mock.patch.object(pr_pump, "spawn", lambda cmd, log: spawned.append(cmd)):
             prs[0]["baseRefName"] = prs[1]["baseRefName"] = "main"
             self.assertEqual(pr_pump.worker(self.ctx, False, now=self.t0), 0)
-        self.assertEqual([c[2:] for c in spawned], [["pr/b", "8", H2]], "gated 的 #7 跳過，開 #8")
+        self.assertEqual([c[2:] for c in spawned], [["--reserved", "pr/b", "8", H2]], "gated 的 #7 跳過，開 #8")
 
 
 if __name__ == "__main__":
