@@ -428,4 +428,50 @@ perl -pi -e 's#^(- 送出後立即回到提示列，.*也一樣。)$#$1底部的
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/D-139-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+
+commit a572eaa00882a2b1fe867f1594c2c95796929c2d
+
+git status --short: （無輸出，乾淨）
+git show --stat HEAD:
+commit a572eaa00882a2b1fe867f1594c2c95796929c2d
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 13:59:39 2026 +0800
+
+    D-139: 審查期間顯示進度與 token 數（試跑）
+
+    docs/usage.md                                      |  2 +-
+    .../crates/oh-my-moda-agent/src/code_review.rs     |  1 +
+    .../oh-my-moda-agent/src/code_review/background.rs | 28 ++++++++++++--
+    .../src/code_review/background/tests.rs            | 21 +++++++++-
+    .../oh-my-moda-agent/src/code_review/metered.rs    | 45 ++++++++++++++++++++++
+    .../oh-my-moda-cli/src/bottom_bar/mode_line.rs     | 11 ++++--
+    .../oh-my-moda-cli/src/interactive.rs              | 2 +-
+    .../oh-my-moda-cli/src/interactive/goal_command.rs | 10 ++++-
+    .../oh-my-moda-cli/tests/d088_background_review.rs | 35 ++++++++++++++++-
+    9 files changed, 141 insertions(+), 14 deletions(-)
+
+測試：未跑測試（交接單規定試跑不執行 cargo，僅完成交付內容與自檢）。
+
+修正 1 結果：
+background.rs 刪除重複的 `let begun = Instant::now();`（第100行）。
+sha256sum：1c23ecc3fd6e54068159ab88d0ed48cd1e15b774d076334760182a43e2f5e5c9（與預期相同）。
+git add -A && git commit -m "D-139: 刪除重複的一行（試跑）"
+commit 61627c14e D-139: 刪除重複的一行（試跑）
+
+## 退回修正 1
+
+`background.rs` 第 99、100 行是同一行 `let begun = Instant::now();`，多了一行。其他 8 個檔案都正確，不要動。
+
+1. 刪除多的一行：
+```
+sed -i '100d' /home/ubuntu/Workspace/oh-my-moda-wt/D-139-swe-ommd/oh-my-moda/crates/oh-my-moda-agent/src/code_review/background.rs
+```
+2. 核對校驗碼：
+```
+sha256sum /home/ubuntu/Workspace/oh-my-moda-wt/D-139-swe-ommd/oh-my-moda/crates/oh-my-moda-agent/src/code_review/background.rs
+```
+預期值：`1c23ecc3fd6e54068159ab88d0ed48cd1e15b774d076334760182a43e2f5e5c9`。**不同就停下來回報，不要自行改檔，不要提交。**
+3. 相同才提交，並把輸出寫進 Reply 後面的「修正 1 結果」：
+```
+git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-139-swe-ommd add -A && git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-139-swe-ommd commit -m "D-139: 刪除重複的一行（試跑）" && git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-139-swe-ommd log --oneline -1
+```
