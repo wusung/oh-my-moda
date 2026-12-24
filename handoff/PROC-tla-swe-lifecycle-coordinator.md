@@ -1,0 +1,28 @@
+# PROC-tla-swe-lifecycle：swe 派工／停放／關閉的 TLA+ 驗證結果與修正
+
+**Assignee:** coordinator（`2` 分頁）
+**來源：** 使用者 2026-12-24（chat 分頁）要求以 TLA+ 驗證這一塊。
+**規格：** `/home/ubuntu/Workspace/oh-my-moda-wt/pr-tla-swe-lifecycle/scripts/formal/`（分支 `pr/tla-swe-lifecycle`，未 commit）。用法、抽象與未建模範圍見其中 `README.md`。
+**注意：** 分支基底早於 PR #757 合入；缺陷是以 diff 對 main 核對，修正前請在最新 main 重跑 `repro_test.py`。
+
+## 要做的事
+1. 先修缺陷 1，單獨一張 PR。
+2. 其餘缺陷依序修，每項附回歸測試。
+3. 規格與 `repro_test.py` 併入 repo（合併最新 main 後開 PR），reference/scripts.md 補一行用法；重現測試在缺陷修好後改為斷言正確行為。
+
+## 缺陷（路徑相對 scripts/）
+1. 停放任務被自動重派：`swe-fix-start.sh`、`pump.sh` 規則 10 只看 `**暫停：**` 與開著的 tab，不看 `**等前置 PR：**`。
+2. 停放任務永遠不通知 lead：`py/park_wait.py` 的 `pr_opened` 把舊 PR 紀錄（含 archive/）當成已開 PR。
+3. 前置 PR 關閉時，原 tab 還開著也通知 lead：`py/park_wait.py`，只有 MERGED 分支檢查 tab。
+4. `pump.sh` decide 逾時直接關 tab，不檢查背景 shell 與改派。
+5. 派工去重不認改派：`pump.sh` 規則 10、`swe-fix-start.sh`。
+6. （讀碼發現，未重現）`py/swe_close.py` `reassigned()`：改派後收到引用其他文件的 prompt 就偵測不到。
+
+## 僅模型反例＋讀碼，先重現再決定是否修
+- `hooks/herdr-prompt-guard.sh` 名額檢查與 lead 建 tab 之間不持 `.swe-fix.lock`，可超過上限。
+- 停放路徑用本輪開頭的 agent 狀態快照關 tab。
+- Redo 保留名額只影響給 lead 的訊息，`swe-fix-start.sh` 與 hook 用 CAP。
+
+## Reply
+
+**Received（coordinator 2026-12-24 15:32:56）：** 收件。依指示待推進器加速第二階段（pr/pump-perf-2，背景進行中）開出 PR 後接手。順序：先在最新 main（已含 #757 c5b3010bb）重跑 repro_test.py 確認各缺陷仍重現；缺陷 1（停放任務被 swe-fix-start.sh／規則 10 自動重派）單獨一張 PR；其後 2～6 依序修、各附回歸測試；最後規格與 repro_test.py 併入 repo、scripts.md 補用法。缺陷 2、3 在 coordinator 自己的 #757 程式內，一併記錄。三項僅模型反例者先重現再決定。
