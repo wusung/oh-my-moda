@@ -18,3 +18,17 @@
 ## Reply
 
 **Received（coordinator 2026-12-25 00:31:49）：** 接手。派背景 agent 在 pr/d125-verdict 實作：判定段須對應目前部署版本，版本線無法解析即未判定，不推 PM 標 Done；新判定格式寫入 reference，舊檔不改；補 D-125 情境與同版、無法解析測試。
+
+### Reply（coordinator 2026-12-25 00:39:37）
+
+**前提核對：** main 已有 rc.2 重驗 PASS（b1a4f111e，docs/acceptance/D-125.md 判定段，部署 97f7a6dd2），與 deployed.json 相同，所以目前 D-125 的 PASS 有效；交接單的「rc.3 PASS 仍被推」情境已不是現況。此項修正仍需要：之後新的判定若對應的版本過時，推進器不能再推 PM 標 Done。
+
+**實作：** PR #805（pr/d125-verdict，head cd6c9afcd），POLICY auto、無衝突標記。
+- 判斷位置：`scripts/py/acc_stale.py` `verdict_section`／`verdict_applies`（新格式 `**判定版本：** <X.Y.Z-rc.N 或 vX.Y.Z>`；舊格式以段標題的部署 hash 比對 deployed.json）、`pump_verdict`（PASS 不對應部署 → None）、CLI `verdict --stamp`；`scripts/lib-roles.sh:237` acc_verdict 傳 `--stamp`。
+- 規則：無法解析、缺部署資料、無 hash → 未判定；FAIL／WITHDRAWN 行為不變；舊檔不改，只對新判定套用。
+- 測試：`scripts/tests/test_acc_verdict_version.py`（16 項，含 D-125 情境 rc.3 PASS → None、同版 → PASS、hash 不符、版本線、無法解析、缺部署資料）。既有 test_acc_stale*、test_accept_facts、test_pump_rule6_batch、test_done_verdict 通過。
+- 文件：lifecycle.md §4.2 C.3、automation.md 規則 6。
+
+**未決（記錄，不擋）：** (1) 未判定時規則 6 推 `pm-judge-<ID>`，不推 Done（既有行為，確認可接受）；(2) `done_verdict.py`（done-audit ⑦）仍用舊 `verdict()`，未納入閘控；(3) FAIL 無版本閘控（依單只限 PASS）。(2) 另案追蹤。
+
+**Done：** 待 #805 合入後寫結案。
