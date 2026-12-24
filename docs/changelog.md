@@ -249,6 +249,8 @@
   - `ommd plugin update` 只會更新從 git 位址安裝的外掛。指定的外掛是從本機安裝或沒有安裝時，不會更新，都顯示需要先安裝，結束碼仍為 0；請勿以結束碼判斷是否已更新
   - 要在 CI 檢查外掛，請改用 `ommd plugin validate <外掛目錄>`，有錯時結束碼為 1
 - **`ommd plugin validate <外掛目錄>` 不檢查 `plugin.json`**，檔案損壞時仍顯示通過、結束碼為 0，預計 v0.11.0 修正（D-264）。請另外執行 `ommd plugin validate <外掛目錄>/.claude-plugin/plugin.json` 檢查 JSON 語法
+- **對同一個名稱重複執行 `ommd plugin init`，會直接覆寫既有的 `SKILL.md`**，沒有提示。請先備份，或使用新的名稱；名稱不要含斜線或 `..`。另外，建立的外掛在 Claude Code 驗證會失敗。預計 v0.11.0 修正（D-267）
+- **以網址安裝 zip 外掛會顯示已安裝，但實際沒有載入**。請先下載，再以本機路徑安裝，並把 zip 檔保留在原處。預計 v0.12.0 修正（D-276）
 - `ommd --version` 仍顯示舊名稱 `oh-my-moda-cli`，`ommd --help` 沒有顯示產品名稱，不影響功能；預計 v0.11.0 修正（REBRAND-oh-my-jet-1）
 
 ### 未通過驗收，待重做
@@ -535,6 +537,8 @@
   - `ommd plugin update` 只會更新從 git 位址安裝的外掛。指定的外掛是從本機安裝或沒有安裝時，不會更新，都顯示需要先安裝，結束碼仍為 0；請勿以結束碼判斷是否已更新
   - 要在 CI 檢查外掛，請改用 `ommd plugin validate <外掛目錄>`，有錯時結束碼為 1
 - **`ommd plugin validate <外掛目錄>` 不檢查 `plugin.json`**，檔案損壞時仍顯示通過、結束碼為 0，預計 v0.11.0 修正（D-264）。請另外執行 `ommd plugin validate <外掛目錄>/.claude-plugin/plugin.json` 檢查 JSON 語法
+- **對同一個名稱重複執行 `ommd plugin init`，會直接覆寫既有的 `SKILL.md`**，沒有提示。請先備份，或使用新的名稱；名稱不要含斜線或 `..`。另外，建立的外掛在 Claude Code 驗證會失敗。預計 v0.11.0 修正（D-267）
+- **以網址安裝 zip 外掛會顯示已安裝，但實際沒有載入**。請先下載，再以本機路徑安裝，並把 zip 檔保留在原處。預計 v0.12.0 修正（D-276）
 - `ommd --version` 仍顯示舊名稱 `oh-my-moda-cli`，`ommd --help` 沒有顯示產品名稱，不影響功能；預計 v0.11.0 修正（REBRAND-oh-my-jet-1）
 
 ### 未通過驗收，待重做
@@ -759,6 +763,8 @@
   - `ommd plugin update` 不會更新任何外掛，結束碼仍為 0；這一版也不能從 git 位址安裝外掛
   - 要在 CI 檢查外掛，請改用 `ommd plugin validate <外掛目錄>`，有錯時結束碼為 1
 - **`ommd plugin validate <外掛目錄>` 不檢查 `plugin.json`**，檔案損壞時仍顯示通過、結束碼為 0，預計 v0.11.0 修正（D-264）。請另外執行 `ommd plugin validate <外掛目錄>/.claude-plugin/plugin.json` 檢查 JSON 語法
+- **對同一個名稱重複執行 `ommd plugin init`，會直接覆寫既有的 `SKILL.md`**，沒有提示。請先備份，或使用新的名稱；名稱不要含斜線或 `..`。另外，建立的外掛在 Claude Code 驗證會失敗。預計 v0.11.0 修正（D-267）
+- **以網址安裝 zip 外掛會顯示已安裝，但實際沒有載入**。請先下載，再以本機路徑安裝，並把 zip 檔保留在原處。預計 v0.12.0 修正（D-276）
 
 ### 未通過驗收，待重做
 - SA-016: --debug／--debug-file 除錯輸出：本版沒有這兩個選項，v0.9.0 起提供
@@ -1933,6 +1939,8 @@
   - `ommd plugin update` 不會更新任何外掛，結束碼仍為 0；這一版也不能從 git 位址安裝外掛
   - 要在 CI 檢查外掛，請改用 `ommd plugin validate <外掛目錄>`，有錯時結束碼為 1
 - **`ommd plugin validate <外掛目錄>` 不檢查 `plugin.json`**，檔案損壞時仍顯示通過、結束碼為 0，預計 v0.11.0 修正（D-264）。請另外執行 `ommd plugin validate <外掛目錄>/.claude-plugin/plugin.json` 檢查 JSON 語法
+- **對同一個名稱重複執行 `ommd plugin init`，會直接覆寫既有的 `SKILL.md`**，沒有提示。請先備份，或使用新的名稱；名稱不要含斜線或 `..`。另外，建立的外掛在 Claude Code 驗證會失敗。預計 v0.11.0 修正（D-267）
+- **以網址安裝 zip 外掛會顯示已安裝，但實際沒有載入**。請先下載，再以本機路徑安裝，並把 zip 檔保留在原處。預計 v0.12.0 修正（D-276）
 
 ### 未通過驗收，待重做
 - SA-016: --debug／--debug-file 除錯輸出：本版沒有這兩個選項，v0.9.0 起提供
