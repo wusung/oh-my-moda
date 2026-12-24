@@ -360,6 +360,17 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
 - `ommd plugin uninstall <name>`：移除外掛註冊，並同步刪除 `~/.claude/skills/<plugin>/` 技能目錄。
 - `ommd plugin install <plugin>[@marketplace] --json`（SA-121 / REQ-121）：以 JSON 輸出單一物件，含 `commandPrinted`、`commandFailed` 兩個布林欄位。無 install 命令時兩欄皆 false；安裝命令向 stderr 寫入至少一個位元組即設 commandPrinted=true（不緩存內容）；非零退出、訊號終止、逾時 kill 設 commandFailed=true；commandFailed=true 時仍輸出合法 JSON，整體 exit code 與既有錯誤處理一致，失敗僅以 JSON 欄位回報。
 - 已知限制：`ommd plugin install <名稱>@<marketplace>` 會顯示已安裝，實際沒有取得外掛；請改由本機路徑安裝（SA-083）。
+- 已知限制（v0.8.0～v0.10.0 實測，尚無修正版）：部分外掛子命令沒有實際作用，卻一律以結束碼 0 結束（D-263）。
+  - `ommd plugin eval`、`ommd plugin test` 不會評估外掛或執行測試，路徑不存在時也是結束碼 0。不要用在 CI。
+  - `ommd plugin configure`、`restore-set-aside`、`tag` 只印出說明，已安裝的外掛也會顯示找不到。
+  - `ommd plugin prune` 不會清理任何外掛。
+  - `ommd plugin update` 只會更新從 git 位址安裝的外掛（v0.9.0 起）。指定的外掛是從本機安裝或沒有安裝時，不會更新，結束碼仍為 0；請勿以結束碼判斷是否已更新。v0.8.0 不能從 git 位址安裝，這個命令沒有作用。
+  - 要在 CI 檢查外掛，請用 `ommd plugin validate`，有錯時結束碼為 1。驗證目錄時不檢查 `plugin.json`，檔案損壞仍顯示通過（D-264），請兩個都執行：
+
+    ```bash
+    ommd plugin validate ./my-plugin
+    ommd plugin validate ./my-plugin/.claude-plugin/plugin.json   # 只檢查 JSON 語法
+    ```
 
 （對應 SA-083 / REQ-063）
 
@@ -1179,13 +1190,13 @@ ommd 啟動時會實際試跑一次 `bwrap`：
 
 `ommd setup-token` 儲存 moda 簽發的長效憑證，供非互動（`-p`）使用；`ommd auth logout` 清除本機憑證。ommd 不在本機產生 token，也不向 moda 簽發或撤銷憑證。
 
-- `ommd setup-token`：從 stdin 讀取憑證；在終端機上執行時改為不回顯輸入，但提示一出現就貼上時仍可能顯示，建議以 stdin 傳入（D-258，見「ommd auth 子命令」的警告）。不接受把憑證放在命令列參數（多出的參數會被拒絕），也不寫進日誌。
+- `ommd setup-token`：從 stdin 讀取憑證；在終端機上執行時改為不回顯輸入，等待上限 5 分鐘。v0.10.0 以前，提示一出現就貼上時仍可能顯示，請以 stdin 傳入（D-258，見「ommd auth 子命令」的警告）。不接受把憑證放在命令列參數（多出的參數會被拒絕），也不寫進日誌。
 - 寫檔前先以 `GET {端點}/v1/models` 帶該憑證驗證（端點沿用 settings／`OMMD_BASE_URL`）：
   - 端點回非 2xx（含網路逾時、5xx）：報「憑證無效…未寫入任何檔案」，exit 1，不建立任何目錄或檔案。
   - 驗證成功：寫入 `~/.ommd/token.json`（檔案 0600、目錄 0700），確認訊息不含憑證內容。
 - `-p`／`--print`：沒有設定其他 API Key 時，以長效憑證作為後援。若端點回 HTTP 401，顯示「長效憑證已失效（moda 端點回 HTTP 401），請重新執行 `ommd setup-token`。」並 exit 1。
 - `ommd auth logout`：清除憑證並一併刪除 `~/.ommd/token.json`，輸出 `已登出全部提供者`，exit 0；重複執行回 `已是登出狀態`，exit 0。
-- 注意：在不回顯輸入時按 Ctrl-C，終端機回顯不會自動還原，可執行 `stty echo` 恢復。
+- 不回顯輸入時按 Ctrl-C 會取消（exit 130）並還原終端機設定（v0.11.0 起，尚未出版）。v0.10.0 以前不會還原，可執行 `stty echo` 恢復。
 
 ```bash
 printf '%s' "$MODA_CREDENTIAL" | ommd setup-token   # 從 stdin 提供
@@ -1218,12 +1229,18 @@ ommd auth logout                                    # 清除
 >
 > 受影響版本：v0.9.0-rc.5～7、v0.10.0-rc.1～2。v0.9.0-rc.8 與 v0.10.0-rc.3 已修正並驗收通過。
 
-> **警告：輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區（D-258，尚無修正版）。** v0.8.0、v0.9.0、v0.10.0 在下列情況都可能發生：
+> **警告：輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區（D-258，v0.11.0 起修正，尚未出版）。** v0.8.0、v0.9.0、v0.10.0 在下列情況都可能發生：
 >
 > - 在 `/login`（v0.9.0 起）或 `ommd setup-token` 的提示一出現就貼上。
 > - 在 `/login`、`ommd auth login` 選擇提供者時，連同金鑰一次貼上。
 >
-> 做法：
+> 這些版本還有下列問題，同樣在 v0.11.0 修正：
+>
+> - 選擇提供者時輸入無效內容，並連同金鑰一次貼上：`/login` 會把金鑰當成下一則訊息送往模型端點，`ommd auth login` 會把金鑰留給 shell 執行。
+> - `/login`（v0.9.0、v0.10.0 實測）選擇提供者或等待金鑰時按 Ctrl-C，會結束整個會話。等待金鑰時按下，終端機還會不再顯示輸入；可執行 `stty echo` 恢復。
+> - 在支援 bracketed paste 的終端機以 `/login` 貼上金鑰（v0.9.0、v0.10.0 實測），畫面顯示登入成功，但存下的金鑰會多出控制字元而無法使用。曾以 `/login` 貼上金鑰的人，請執行 `ommd auth login --provider moda` 重新登入，會覆寫原本的金鑰。
+>
+> v0.10.0 以前的做法：
 >
 > - Linux、macOS：執行 `ommd auth login --provider moda`，看到貼上金鑰的提示後再貼。加上 `--provider moda` 會略過選擇提供者。v0.8.0 的請求不會使用登入的憑證，請改設 `OMMD_API_KEY`。
 > - 長效憑證：以 stdin 傳給 `ommd setup-token`。
@@ -1234,6 +1251,12 @@ ommd auth logout                                    # 清除
 `ommd auth` 提供登入／登出／狀態三個子命令，管理認證來源與憑證（對應 REQ-221，M0-M2：moda API key 登入、憑證庫，預設 provider 為 moda）。
 
 - `ommd auth login [--provider <provider>]`：TTY 下以 echo-disabled 提示讀取 API 金鑰並設 5 分鐘逾時；非 TTY 讀 stdin 一行；不提供以命令列參數傳入金鑰；再次登入同一 provider 覆寫既有憑證；憑證寫入 `~/.ommd/.credentials.json`（檔案 0600、目錄 0700、temp file + rename）。`--method oauth|device` 第一階段僅支援 api-key，印訊息並 exit 1。
+- v0.11.0 起（尚未出版，D-258），`ommd auth login`、`/login`、`ommd setup-token` 在印出提示之前就關閉回顯：
+  - 選擇提供者時輸入的內容也不顯示。選擇有效時印出提供者名稱；無效時取消，不顯示輸入的內容。
+  - 選擇與金鑰可以一次貼上。
+  - 沒有成功儲存就結束時（無效選擇、空白、Ctrl-C、逾時），丟棄還沒讀取的輸入，並還原終端機設定。
+  - 無法關閉回顯時不讀取輸入，並提示改由 stdin 提供。
+  - Windows 採用相同流程，尚未實測。
 - `ommd auth logout [--provider]`：冪等；無憑證時印「已是登出狀態」且 exit 0；僅全量登出時移除長效 setup-token。
 - `ommd auth status [--json|--text]`：僅讀本機、不發網路請求；輸出 `loggedIn`/`activeProvider`/`method`（api-key｜oauth｜device｜none）/`source`（config:／credential-store／env:／none，不洩漏值）/`credentials` 陣列。
 
@@ -1299,7 +1322,7 @@ To use this endpoint with ommd, set OMMD_BASE_URL, or model.endpoint in ~/.ommd/
 
 互動模式斜線命令（對應 Claude Code `/login`／`/logout`）：
 
-- `/login [provider]`：未給 provider 時列出可選 provider（`moda` 排第一，Enter 選預設），再提示貼上 API 金鑰；TTY 下輸入金鑰時會關閉回顯，但太早貼上時金鑰仍可能顯示，見本節開頭的警告（D-258）。寫入 `~/.ommd/.credentials.json`，同一 session 的下一個請求即生效。空白金鑰或未知 provider 會取消且不儲存。
+- `/login [provider]`：未給 provider 時列出可選 provider（`moda` 排第一，Enter 選預設），再提示貼上 API 金鑰。v0.11.0 起（尚未出版），選擇與金鑰都不顯示，等待上限 5 分鐘，按 Ctrl-C 只取消登入，會話繼續；v0.10.0 以前太早貼上時金鑰可能顯示，見本節開頭的警告（D-258）。寫入 `~/.ommd/.credentials.json`，同一 session 的下一個請求即生效。空白金鑰或未知 provider 會取消且不儲存。
 - `/logout [provider]`：未給 provider 刪除全部憑證；冪等，無憑證時回「已是登出狀態」。之後的請求需重新 `/login`，除非設定檔或環境變數仍提供金鑰。
 
 未設任何金鑰時，請求錯誤訊息只列端點 host，並提示執行 `ommd auth login`（或互動模式 `/login`）或設定 `OMMD_AUTH_TOKEN`／`OMMD_API_KEY`。舊版憑證庫 `~/.moda/auth.json` 仍可讀取，首次載入時自動搬到 `~/.ommd/.credentials.json` 並刪除舊檔。
@@ -3368,7 +3391,7 @@ ommd plugin install https://github.com/owner/repo.git # HTTPS（.git 可省略�
 ommd plugin install owner/repo                        # 簡寫，固定指向 github.com
 ommd plugin install owner/repo --json                 # 輸出 JSON 報告
 ommd plugin list                                      # 來源欄顯示 git 位址
-ommd plugin update repo                               # 重新 clone 並換版；不帶名稱時更新全部
+ommd plugin update repo                               # 重新 clone 並換版；不帶名稱時更新全部 git 來源外掛
 ```
 
 - 安裝前會印出來源位址；使用 `--json` 時印到 stderr，不會混進 JSON 輸出。外掛自帶的安裝命令照原本規則執行。
@@ -3378,7 +3401,7 @@ ommd plugin update repo                               # 重新 clone 並換版�
 - 不支援 `#ref` 指定分支或 tag。
 - 原有的來源行為不變：本機路徑、`.zip`、不是 `<owner>/<repo>` 形式的 http(s) URL，以及不含 `/` 的 marketplace 名稱。
 
-已知限制：`plugin update` 更新全部外掛時，遇到第一個 git 外掛更新失敗就會結束；不同 owner 但 repo 同名的外掛會使用同一個註冊名稱；`git@…` 開頭的 marketplace 規格會被當成 SSH 位址而拒絕。
+已知限制：`plugin update` 只更新 git 來源的外掛，指定其他來源或沒有安裝的外掛時不會更新，結束碼仍為 0（D-263）；更新全部外掛時，遇到第一個 git 外掛更新失敗就會結束；不同 owner 但 repo 同名的外掛會使用同一個註冊名稱；`git@…` 開頭的 marketplace 規格會被當成 SSH 位址而拒絕。
 
 （對應 SA-134 / REQ-125）
 

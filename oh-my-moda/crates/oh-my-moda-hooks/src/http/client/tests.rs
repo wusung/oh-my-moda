@@ -72,7 +72,7 @@ async fn lying_and_endless_bodies_terminate() {
 
 #[tokio::test]
 async fn connection_errors_and_statuses() {
-    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let closed = 1; // `:0` 不會配到埠 1，並行測試不會佔用
     let url = |port: u16| format!("http://u:p@127.0.0.1:{port}/a?b=c");
     let got = post(&net(&[], &[]), &url(closed)).await;
     assert_eq!(got, Err(format!("connect ECONNREFUSED 127.0.0.1:{closed}")));

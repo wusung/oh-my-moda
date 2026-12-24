@@ -154,7 +154,7 @@ flowchart LR
 - 無法歸因 → `handoff/BATCH-<id>-test-fail-triage.md` 交 triage，本批不合入。
 
 ### 3.6 通過 → 開 PR、review、合入 main
-1. 寫 `docs/test-reports/<TaskID>.md` 與 `docs/qa/<TaskID>.md`，commit 到批次分支。
+1. 寫 `/home/ubuntu/Workspace/oh-my-moda-wt/batch-<id>/docs/test-reports/<TaskID>.md` 與 `…/batch-<id>/docs/qa/<TaskID>.md`（批次 worktree 根目錄的外層 docs/；內層 `oh-my-moda/docs/` 禁止新增），commit 到批次分支。
 2. `bash /home/ubuntu/Workspace/oh-my-moda/scripts/batch-done.sh <id>`：
    - 檢查批次切出後 main 的程式碼沒變（變了 → FAIL、重建批次）；
    - 把 main 的新文件 commit 合入批次分支；
@@ -258,7 +258,7 @@ flowchart LR
 | 使用者退回 PR／清單無法採用 | — | 推 PM 執行 `PR-<n>-review-fail-pm.md`，`**裁決完成：**` 後撤下批次 |
 | verify-fail／驗收 FAIL | 實作缺陷 | `swe-fix-start.sh`／`swe-redo-start.sh` 開 dev-N |
 | 同上 | 需求待釐清 | 推 PM 執行 `CLARIFY-procedure-pm.md`，出現 `**釐清完成：**` 後才派 |
-| verify-fail 有 `**暫停：** <理由>` | — | 不派（刪該行恢復） |
+| verify-fail 有 `**暫停：** <理由>` | — | 不派、不推 triage，patrol.log 同一暫停行只記一次（刪該行恢復；automation.md 規則 10） |
 | PR 紀錄有 `**暫緩合併：** <理由與解除條件>`（§3.0 第 4a 步） | — | 審查與 CI 照常；通過也不合併、不催（寫入者 PM／lead 刪該行恢復） |
 | 合併單無法判定 30 分鐘 | — | 推 triage `MERGE-UNKNOWN-procedure-lead.md`（§3.8） |
 | 合併非衝突錯誤 | — | `BATCH-<id>-merge-fail-triage.md` 交 triage |
@@ -296,7 +296,7 @@ flowchart LR
 
 **D. QA 獨立抽審（PPQA）**——swe 自審不具客觀性，以獨立抽審補足。
 1. 每日 Done 稽核（`scripts/done-audit.sh`，核對 Done 任務的事實：main commit、報告、部署、驗收判定等）隨機抽 1 個 Done 任務（不重複），記在 `docs/coordination/qa-sample.log`（只由 done-audit.sh 寫入，其他角色不得追加；稽核結果只寫在 audit 檔），推進器規則 7 推 lead 執行 `handoff/QA-SAMPLE-procedure-lead.md`。
-2. lead（非該任務產出者）逐條核對：REQ 驗收條件 ↔ 測試／QA 報告宣稱 ↔ 獨立證據（main 原始碼 `rg`、報告引用的測試函式確實存在且有斷言、`cargo test <名稱>` 真實輸出），寫 `oh-my-moda/docs/qa/audit/<TaskID>.md`，最後一行 `AUDIT PASS` 或 `AUDIT FAIL`。此稽核紀錄是 lead 唯一可自行撰寫的檔案（§8.3 例外）。
+2. lead（非該任務產出者）逐條核對：REQ 驗收條件 ↔ 測試／QA 報告宣稱 ↔ 獨立證據（main 原始碼 `rg`、報告引用的測試函式確實存在且有斷言、`cargo test <名稱>` 真實輸出），寫 `docs/qa/audit/<TaskID>.md`（repo 根目錄的外層 docs/；內層 `oh-my-moda/docs/qa/` 禁止新增，REFAC-docs 批 0；讀取端兩層都找），最後一行 `AUDIT PASS` 或 `AUDIT FAIL`。此稽核紀錄是 lead 唯一可自行撰寫的檔案（§8.3 例外）。
 3. AUDIT FAIL → lead 把該任務改為 Redo、請 PM 登錄並指派新 swe-N；同時在 `docs/coordination/incidents.md` 記錄（造假或漏測）。
 
 ## 6. 出版與部署

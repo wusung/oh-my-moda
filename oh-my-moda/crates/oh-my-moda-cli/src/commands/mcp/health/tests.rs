@@ -125,12 +125,8 @@ async fn sse_data_prefix_error_is_detected() {
 /// 無伺服器監聽 → 連線錯誤，而非 JSON-RPC 錯誤。
 #[tokio::test]
 async fn connection_refused_is_unreachable() {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("綁定測試連接埠失敗");
-    let port = listener.local_addr().expect("讀取連接埠失敗").port();
-    drop(listener); // 釋放連接埠，連線即會被拒絕
-    let cfg = http_cfg(format!("http://127.0.0.1:{port}/mcp"));
+    // `:0` 不會配到埠 1，並行測試不會佔用
+    let cfg = http_cfg("http://127.0.0.1:1/mcp".to_string());
     match check(&cfg).await {
         HealthStatus::Unreachable(reason) => {
             assert!(!reason.is_empty(), "原因不得為空");
