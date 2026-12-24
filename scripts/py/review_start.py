@@ -20,7 +20,7 @@
      deny Write／NotebookEdit 與憑證路徑；AskUserQuestion／EnterPlanMode／ExitPlanMode 列入 disallowedTools（會開對話框等人回答）。
      同一 head 的 review tab 卡住被推進器回收 2 次（review_stuck.gated，規則 10c）→ REVIEW SKIP，已交 coordinator。
      環境變數 OMMD_AGENT_ROLE=review 供 git-guard／path-typo-guard 辨識角色（review 判定只寫開工紀錄那個 PR 的 review 單；edit-guard 2026-12-10 移除後，寫檔範圍只靠工具組與提示約束）
-最後一行：REVIEW STARTED <pane> PR #<n> | REVIEW SKIP <原因>
+最後一行：REVIEW STARTED <pane> PR #<n> | REVIEW REUSED PR #<n> 沿用 <舊> → <新> | REVIEW SKIP <原因>
 """
 import fcntl
 import json
@@ -34,6 +34,7 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parent))
 import pr_lib as L  # noqa: E402
 import pr_policy  # noqa: E402
+import review_reuse  # noqa: E402
 import review_stuck  # noqa: E402
 
 SECRET_RULES = (
@@ -233,6 +234,10 @@ def start(ctx, who, n, H):
         raise Skip(f"本機沒有 PR head {H}", 1)
     if L.review_verdict(ctx, n, H):
         raise Skip(f"PR #{n} head {H[:7]} 已有判定", 0)
+    old, _why = review_reuse.check(ctx, n, H, kind)   # 併 main 後沿用原 PASS（review_reuse.py；不成立 → 照常重審；批次不沿用）
+    if old:
+        review_reuse.apply(ctx, n, H, old)
+        return f"REVIEW REUSED PR #{n} 沿用 {old[:7]} → {H[:7]}（未開 review tab）"
     if review_stuck.gated(ctx, n, H):
         raise Skip(f"PR #{n} head {H[:7]} 的 review tab 已卡住被回收 {review_stuck.aborts(ctx, n, H)} 次，已交 coordinator（{review_stuck.ticket_path(ctx, n)}）", 0)
     if L.review_running(ctx):
