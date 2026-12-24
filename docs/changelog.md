@@ -191,12 +191,14 @@
 - **間接執行的刪除家目錄命令不會被攔下**，例如經由 `sh -c`、`eval`、管線接 `sh`、變數、`find -exec` 或 `xargs` 執行的 `rm`。使用 `bypassPermissions` 模式，或以 `allow` 規則放行這類命令時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要在權限設定允許整個 `Bash`；需要這樣使用時，請在容器或虛擬機內執行。這不是本版才有的問題，預計 v0.12.0 修正（D-256）
 - `PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續。尚無修正版（D-202）
 - **Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰**，移除子程序的環境變數不能完全防止。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
-- **輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區**：在 `/login` 或 `ommd setup-token` 的提示一出現就貼上，或在 `/login`、`ommd auth login` 選擇提供者時連同金鑰一次貼上，都可能發生。這不是本版才有的問題，尚無修正版（D-258）。做法：
+- **輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區**：在 `/login` 或 `ommd setup-token` 的提示一出現就貼上，或在 `/login`、`ommd auth login` 選擇提供者時連同金鑰一次貼上，都可能發生。這不是本版才有的問題，預計 v0.11.0 修正（D-258）。做法：
   - Linux、macOS：改用 `ommd auth login --provider moda`，看到貼上金鑰的提示後再貼。請加上 `--provider moda`，略過選擇提供者
   - 長效憑證：以 stdin 傳給 `ommd setup-token`
   - Windows：`/login` 與 `ommd auth login` 都沒有關閉回顯，請以 stdin 將金鑰傳給 `ommd auth login`（依程式碼判斷，尚未實測）
   - 金鑰若已顯示，請清除終端機的捲動區，必要時更換金鑰
   - 選擇提供者時輸入無效而取消，一起貼上的金鑰會繼續被當成輸入：`/login` 會把它當成下一則訊息送給模型，`ommd auth login` 則會留給 shell，可能被當成命令執行並記入歷史。發生時請更換金鑰
+- **以 `/login` 貼上的金鑰可能無效**：終端機支援 bracketed paste 時（多數終端機都支援），貼上的控制碼會混進金鑰，畫面仍顯示登入成功，之後的請求卻無法通過驗證。曾以 `/login` 貼上金鑰的人，請執行 `ommd auth login --provider moda` 重新登入，會覆寫原本的金鑰。預計 v0.11.0 修正（D-258）
+- **`/login` 時按 Ctrl+C 會結束整個會話**，不是只取消登入。在輸入金鑰時按下，結束後終端機還會不顯示輸入的文字，請執行 `stty echo` 恢復。登入請改用 `ommd auth login --provider moda`。預計 v0.11.0 修正（D-258）
 - **stdio MCP 伺服器與 `statusLine` 命令仍會收到環境變數中的 API 金鑰**，請只設定你信任的伺服器與命令。另外，`MODA_API_KEY` 不在移除範圍，Bash 工具與 hook 也讀得到；請改用 `OMMD_API_KEY` 設定金鑰。預計 v0.11.0 修正（D-116）
 - **`Interrupt` hook 的輸入格式與 Claude Code 不同**：`source` 是物件（例如 `{"type":"person","channel":"keyboard"}`），使用者中斷時 `type` 為 `person`；Claude Code 的 `source` 是字串，使用者中斷時為 `user`。沿用 Claude Code 的 hook 時，請改讀 `.source.type`。另外，本版不能用 `matcher` 篩選中斷來源。預計 v0.11.0 修正（D-188）
 - 以 `ommd stop <id>` 停止 `--bg` 背景工作時，仍會執行 `Interrupt` hook，收到的來源是 `system`（原因 `shutdown`）；Claude Code 在這種情況不執行這個 hook。請不要用這個來源判斷是否為系統關機。v0.11.0 起改為與 Claude Code 一致（D-188）
@@ -484,12 +486,14 @@
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
 - **Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰**，移除子程序的環境變數不能完全防止。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
-- **輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區**：在 `/login` 或 `ommd setup-token` 的提示一出現就貼上，或在 `/login`、`ommd auth login` 選擇提供者時連同金鑰一次貼上，都可能發生。這不是本版才有的問題，尚無修正版（D-258）。做法：
+- **輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區**：在 `/login` 或 `ommd setup-token` 的提示一出現就貼上，或在 `/login`、`ommd auth login` 選擇提供者時連同金鑰一次貼上，都可能發生。這不是本版才有的問題，預計 v0.11.0 修正（D-258）。做法：
   - Linux、macOS：改用 `ommd auth login --provider moda`，看到貼上金鑰的提示後再貼。請加上 `--provider moda`，略過選擇提供者
   - 長效憑證：以 stdin 傳給 `ommd setup-token`
   - Windows：`/login` 與 `ommd auth login` 都沒有關閉回顯，請以 stdin 將金鑰傳給 `ommd auth login`（依程式碼判斷，尚未實測）
   - 金鑰若已顯示，請清除終端機的捲動區，必要時更換金鑰
   - 選擇提供者時輸入無效而取消，一起貼上的金鑰會繼續被當成輸入：`/login` 會把它當成下一則訊息送給模型，`ommd auth login` 則會留給 shell，可能被當成命令執行並記入歷史。發生時請更換金鑰
+- **以 `/login` 貼上的金鑰可能無效**：終端機支援 bracketed paste 時（多數終端機都支援），貼上的控制碼會混進金鑰，畫面仍顯示登入成功，之後的請求卻無法通過驗證。曾以 `/login` 貼上金鑰的人，請執行 `ommd auth login --provider moda` 重新登入，會覆寫原本的金鑰。預計 v0.11.0 修正（D-258）
+- **`/login` 時按 Ctrl+C 會結束整個會話**，不是只取消登入。在輸入金鑰時按下，結束後終端機還會不顯示輸入的文字，請執行 `stty echo` 恢復。登入請改用 `ommd auth login --provider moda`。預計 v0.11.0 修正（D-258）
 - **stdio MCP 伺服器與 `statusLine` 命令仍會收到環境變數中的 API 金鑰**，請只設定你信任的伺服器與命令。另外，`MODA_API_KEY` 不在移除範圍，Bash 工具與 hook 也讀得到；請改用 `OMMD_API_KEY` 設定金鑰。預計 v0.11.0 修正（D-116）
 - **`Interrupt` hook 的輸入格式與 Claude Code 不同**：`source` 是物件（例如 `{"type":"person","channel":"keyboard"}`），使用者中斷時 `type` 為 `person`；Claude Code 的 `source` 是字串，使用者中斷時為 `user`。沿用 Claude Code 的 hook 時，請改讀 `.source.type`。另外，本版不能用 `matcher` 篩選中斷來源。預計 v0.11.0 修正（D-188）
 - 以 `ommd stop <id>` 停止 `--bg` 背景工作時，仍會執行 `Interrupt` hook，收到的來源是 `system`（原因 `shutdown`）；Claude Code 在這種情況不執行這個 hook。請不要用這個來源判斷是否為系統關機。v0.11.0 起改為與 Claude Code 一致（D-188）
@@ -680,7 +684,7 @@
 - **部分工具的核准提示不會顯示完整內容**：WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。預計 v0.11.0 修正（D-184）
 - **不支援 `type: "http"` 的 hook**。PreToolUse 設了這種 hook 時，不會送出請求，符合的工具會全部被擋下。請改用 `type: "command"`，在腳本內呼叫服務。預計 v0.11.0 支援（SA-341）
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
-- **輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區**：在 `ommd auth login` 選擇提供者時連同金鑰一次貼上，或在 `ommd setup-token` 的提示一出現就貼上，都可能發生。本版請以環境變數 `OMMD_API_KEY` 設定金鑰，長效憑證請以 stdin 傳給 `ommd setup-token`。金鑰若已顯示，請清除終端機的捲動區，必要時更換金鑰。選擇提供者時輸入無效而取消，一起貼上的金鑰會留給 shell，可能被當成命令執行並記入歷史，發生時請更換金鑰。這不是本版才有的問題，尚無修正版（D-258）
+- **輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區**：在 `ommd auth login` 選擇提供者時連同金鑰一次貼上，或在 `ommd setup-token` 的提示一出現就貼上，都可能發生。本版請以環境變數 `OMMD_API_KEY` 設定金鑰，長效憑證請以 stdin 傳給 `ommd setup-token`。金鑰若已顯示，請清除終端機的捲動區，必要時更換金鑰。選擇提供者時輸入無效而取消，一起貼上的金鑰會留給 shell，可能被當成命令執行並記入歷史，發生時請更換金鑰。這不是本版才有的問題，預計 v0.11.0 修正（D-258）
 - **Bash 工具執行的命令可能取得 ommd 使用中的 API 金鑰**。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
 - **stdio MCP 伺服器會收到環境變數中的 API 金鑰**，請只設定你信任的伺服器。另外，以 `MODA_API_KEY` 設定的金鑰，Bash 工具與 hook 也讀得到；請改用 `OMMD_API_KEY` 設定金鑰。預計 v0.11.0 修正（D-116）
 - **`PreToolUse` hook 的部分決策會被忽略**：頂層的 `"decision": "block"`、`permissionDecision` 的 `ask` 與 `updatedInput` 都不生效，也沒有警告，工具仍可能以原參數執行；`allow` 也不能略過核准。把關用的 hook 請以結束碼 2 結束，或以結束碼 0 結束並在 `hookSpecificOutput` 內輸出 `"permissionDecision": "deny"`。本版遇到其他非 0 結束碼也會擋下工具，但 v0.11.0 起改為預設放行，請不要依賴這個行為。這不是本版才有的問題，尚無修正版（D-196）
@@ -976,12 +980,14 @@
 - **間接執行的刪除家目錄命令不會被攔下**，例如經由 `sh -c`、`eval`、管線接 `sh`、變數、`find -exec` 或 `xargs` 執行的 `rm`。使用 `bypassPermissions` 模式，或以 `allow` 規則放行這類命令時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要在權限設定允許整個 `Bash`；需要這樣使用時，請在容器或虛擬機內執行。這不是本版才有的問題，預計 v0.12.0 修正（D-256）
 - `PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續。尚無修正版（D-202）
 - **Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰**，移除子程序的環境變數不能完全防止。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
-- **輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區**：在 `/login` 或 `ommd setup-token` 的提示一出現就貼上，或在 `/login`、`ommd auth login` 選擇提供者時連同金鑰一次貼上，都可能發生。這不是本版才有的問題，尚無修正版（D-258）。做法：
+- **輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區**：在 `/login` 或 `ommd setup-token` 的提示一出現就貼上，或在 `/login`、`ommd auth login` 選擇提供者時連同金鑰一次貼上，都可能發生。這不是本版才有的問題，預計 v0.11.0 修正（D-258）。做法：
   - Linux、macOS：改用 `ommd auth login --provider moda`，看到貼上金鑰的提示後再貼。請加上 `--provider moda`，略過選擇提供者
   - 長效憑證：以 stdin 傳給 `ommd setup-token`
   - Windows：`/login` 與 `ommd auth login` 都沒有關閉回顯，請以 stdin 將金鑰傳給 `ommd auth login`（依程式碼判斷，尚未實測）
   - 金鑰若已顯示，請清除終端機的捲動區，必要時更換金鑰
   - 選擇提供者時輸入無效而取消，一起貼上的金鑰會繼續被當成輸入：`/login` 會把它當成下一則訊息送給模型，`ommd auth login` 則會留給 shell，可能被當成命令執行並記入歷史。發生時請更換金鑰
+- **以 `/login` 貼上的金鑰可能無效**：終端機支援 bracketed paste 時（多數終端機都支援），貼上的控制碼會混進金鑰，畫面仍顯示登入成功，之後的請求卻無法通過驗證。曾以 `/login` 貼上金鑰的人，請執行 `ommd auth login --provider moda` 重新登入，會覆寫原本的金鑰。預計 v0.11.0 修正（D-258）
+- **`/login` 時按 Ctrl+C 會結束整個會話**，不是只取消登入。在輸入金鑰時按下，結束後終端機還會不顯示輸入的文字，請執行 `stty echo` 恢復。登入請改用 `ommd auth login --provider moda`。預計 v0.11.0 修正（D-258）
 - **stdio MCP 伺服器與 `statusLine` 命令仍會收到環境變數中的 API 金鑰**，請只設定你信任的伺服器與命令。另外，`MODA_API_KEY` 不在移除範圍，Bash 工具與 hook 也讀得到；請改用 `OMMD_API_KEY` 設定金鑰。預計 v0.11.0 修正（D-116）
 - **`Interrupt` hook 的輸入格式與 Claude Code 不同**：`source` 是物件（例如 `{"type":"person","channel":"keyboard"}`），使用者中斷時 `type` 為 `person`；Claude Code 的 `source` 是字串，使用者中斷時為 `user`。沿用 Claude Code 的 hook 時，請改讀 `.source.type`。另外，本版不能用 `matcher` 篩選中斷來源。預計 v0.11.0 修正（D-188）
 - 以 `ommd stop <id>` 停止 `--bg` 背景工作時，仍會執行 `Interrupt` hook，收到的來源是 `system`（原因 `shutdown`）；Claude Code 在這種情況不執行這個 hook。請不要用這個來源判斷是否為系統關機。v0.11.0 起改為與 Claude Code 一致（D-188）
@@ -1838,7 +1844,7 @@
 - **部分工具的核准提示不會顯示完整內容**：WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。預計 v0.11.0 修正（D-184）
 - **不支援 `type: "http"` 的 hook**。PreToolUse 設了這種 hook 時，不會送出請求，符合的工具會全部被擋下。請改用 `type: "command"`，在腳本內呼叫服務。預計 v0.11.0 支援（SA-341）
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
-- **輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區**：在 `ommd auth login` 選擇提供者時連同金鑰一次貼上，或在 `ommd setup-token` 的提示一出現就貼上，都可能發生。本版請以環境變數 `OMMD_API_KEY` 設定金鑰，長效憑證請以 stdin 傳給 `ommd setup-token`。金鑰若已顯示，請清除終端機的捲動區，必要時更換金鑰。選擇提供者時輸入無效而取消，一起貼上的金鑰會留給 shell，可能被當成命令執行並記入歷史，發生時請更換金鑰。這不是本版才有的問題，尚無修正版（D-258）
+- **輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區**：在 `ommd auth login` 選擇提供者時連同金鑰一次貼上，或在 `ommd setup-token` 的提示一出現就貼上，都可能發生。本版請以環境變數 `OMMD_API_KEY` 設定金鑰，長效憑證請以 stdin 傳給 `ommd setup-token`。金鑰若已顯示，請清除終端機的捲動區，必要時更換金鑰。選擇提供者時輸入無效而取消，一起貼上的金鑰會留給 shell，可能被當成命令執行並記入歷史，發生時請更換金鑰。這不是本版才有的問題，預計 v0.11.0 修正（D-258）
 - **Bash 工具執行的命令可能取得 ommd 使用中的 API 金鑰**。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
 - **stdio MCP 伺服器會收到環境變數中的 API 金鑰**，請只設定你信任的伺服器。另外，以 `MODA_API_KEY` 設定的金鑰，Bash 工具與 hook 也讀得到；請改用 `OMMD_API_KEY` 設定金鑰。預計 v0.11.0 修正（D-116）
 - **`PreToolUse` hook 的部分決策會被忽略**：頂層的 `"decision": "block"`、`permissionDecision` 的 `ask` 與 `updatedInput` 都不生效，也沒有警告，工具仍可能以原參數執行；`allow` 也不能略過核准。把關用的 hook 請以結束碼 2 結束，或以結束碼 0 結束並在 `hookSpecificOutput` 內輸出 `"permissionDecision": "deny"`。本版遇到其他非 0 結束碼也會擋下工具，但 v0.11.0 起改為預設放行，請不要依賴這個行為。這不是本版才有的問題，尚無修正版（D-196）
