@@ -490,4 +490,34 @@ perl -pi -e 'print q{### 模型請求加上自訂標頭（SA-332）}, chr(10), q
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-332-2-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+
+COMMIT 36f9f805879262a033ed6bd99bad812b7578eb2d
+
+第 4 項原始輸出：
+git status --short：
+（無輸出）
+git show --stat HEAD：
+commit 36f9f805879262a033ed6bd99bad812b7578eb2d (HEAD -> SA-332-2-swe-ommd)
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 11:22:48 2026 +0800
+
+    SA-332: 模型請求加上自訂標頭 OMMD_CUSTOM_HEADERS（試跑）
+
+ docs/usage.md                                      |  14 +++
+ oh-my-moda/crates/oh-my-moda-cli/src/main.rs       |   2 +-
+ oh-my-moda/crates/oh-my-moda-cli/src/setup.rs      |   1 +
+ .../oh-my-moda-cli/src/setup/custom_headers.rs     |  17 +++
+ oh-my-moda/crates/oh-my-moda-cli/src/startup.rs    |   6 +-
+ oh-my-moda/crates/oh-my-moda-cli/tests/sa332_custom_headers.rs   | 101 +++++++++++++++++
+ oh-my-moda/crates/oh-my-moda-config/src/env.rs     |   1 +
+ .../src/mcp_expand/credential_names.rs             |   1 +
+ .../crates/oh-my-moda-model/src/anthropic.rs       |  11 +-
+ .../oh-my-moda-model/src/anthropic/response.rs     |   3 +-
+ .../crates/oh-my-moda-model/src/custom_headers.rs  | 125 +++++++++++++++++++++
+ .../oh-my-moda-model/src/custom_headers/tests.rs   |  51 +++++++++
+ oh-my-moda/crates/oh-my-moda-model/src/lib.rs      |   1 +
+ oh-my-moda/crates/oh-my-moda-model/src/moda.rs     |   5 +-
+ .../crates/oh-my-moda-model/src/model_limits.rs    |   2 +-
+ 15 files changed, 324 insertions(+), 17 deletions(-)
+
+測試：未跑測試
