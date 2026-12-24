@@ -1867,9 +1867,13 @@ rc.1 changelog 與驗收補充：
 - **切點：** 18:00:09 由 release.sh 切出，main＝release/v0.11.0＝37f7cf48f。14 個必要合併都在；`crates`、Cargo 檔與 ae9de3e7a 相同（該 commit 的 main CI 全部通過，`cargo test` 有實跑）。
 - **未合入清單沒有變動：** D-237、D-257、SA-317、D-239、SA-017、SA-050、CC-ALLTOOLS、SA-047、D-175、D-187、D-188、D-210、D-243、D-275、D-225 都不在切點，照規劃列為已知限制。
 - **漏列：** 切點紀錄有 91 項，17:33 預覽有 115 項。切點多 D-077，少 25 項：D-091、D-122、D-123、D-127、D-128、D-142、D-144、D-164、D-165、D-170、D-178、D-194、D-197、D-203、D-211、D-212、D-218、D-222、D-227、D-233、D-234、D-244、D-264、D-266、D-274。這 25 項目前出現在 v0.12.0 的預覽。
-- **原因：** 預覽（`release.sh` 的 `ALL`）依提交標題取 TaskID；切點紀錄（`lib-release.sh` 的 `open_line_tasks`）只取每個合併分支對應的一個 TaskID。
+- **原因（初步，未定案）：** 預覽（`release.sh` 的 `ALL`）依提交標題取 TaskID；切點紀錄（`lib-release.sh` 的 `open_line_tasks`）只取每個合併對應的一個 TaskID。同一張 PR 的第二項可以這樣解釋，但 D-194 的分支名稱以自己的代號開頭也漏掉，不能這樣解釋。根因由 coordinator 查：/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-cut-tasks-multi-id-coordinator.md 。
 - **影響：** rc.1 報告與自動派驗收可能漏掉這 25 項，其中 D-194 是正式版條件。程式不受影響，不必重切。
-- [ ] **PM：** rc.1 出版流程結束後，以 `release-plan.sh` 把 25 項納入 0.11.0；驗收人工補派。腳本根因轉 coordinator。
+- **PM 裁決（2026-12-24）：** 不重切；等 rc.1 出版流程結束再改計畫。納入 24 項，不含 D-222：它在 v0.11.0 只有文件更正，測試未做、仍是 Pending，納入會擋正式版，留在 v0.12.0。
+- **正式版條件：** D-194 維持正式版條件。24 項納入完成，且 D-194 驗收通過前，不得出 v0.11.0 正式版。
+- [ ] **rel-pm：** rc.1 部署完成或失敗時立即通知 PM。
+- [ ] **PM：** 收到通知後執行 `release-plan.sh --include`，保留現有全部納入項目，加上這 24 項；其中尚未 Done 的由 PM 人工派驗收。
+- [ ] **rel-pm：** 改完後核對：`release.sh --lines` 的 v0.11.0 含這 24 項、picks=0、reverts=0；v0.12.0 不再列出它們（D-222 除外）。
 - [ ] **rel-pm：** 寫 rc.1 changelog 時，以 115 項加人工補列 19 項逐項核對，不以 rc.1 報告的任務清單為準。
 
 **SA-381、SA-383 已知限制（rel-pm，2026-12-24，依 PM 通知）：既有版本也相同，不影響切分支。**
