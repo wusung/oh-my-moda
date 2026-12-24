@@ -343,6 +343,7 @@ BLOCKER_ROOT_GLOBS=("${BLOCKER_LATEST_GLOBS[@]}" "${BLOCKER_WINDOW_GLOBS[@]}")
 #   （7 天視窗真系統試算：INTEGRATE-fix-c83474a-swe-1055 已以「fix(SA-056)」合入，但自己的 ID 查不到而被誤判閒置）
 DEVELOP_RETIRED_EPOCH=1796597400   # 2026-12-07 06:50 +0800（常數：source 時不 fork date；推進器規則 7b 同用）
 BLOCKER_SINCE=${BLOCKER_SINCE:-$DEVELOP_RETIRED_EPOCH}
+declare -gA BFW=() BFG=() BFB=() BFT=() BFM=()   # 規則 3e 批次結果（blocker_idle_scan 以 local 遮蔽填入；其他呼叫端為空 → blk_closed 照舊逐張查）
 BLK_TO_SWE_RE='^\*\*(To|Assignee)(:|：)\*\*.*\bswe-(?!ommd\b)'   # 派給 swe（swe-ommd 除外）；接 \K[0-9]+ 取指定的 swe 編號
 blk_safe() { safe_text "$1" 120; }   # 進訊息／log 前：去控制字元、截 120 字
 blk_key() { printf '%s' "${1//[^A-Za-z0-9._-]/_}"; }   # 狀態檔名用
@@ -378,10 +379,12 @@ blocker_fix_tickets() {   # → 每行：<自己的 ID>\t<Task ID>\t<交接單>\
   # 一次 grep 多檔（逐檔呼叫在真 handoff/ 數百張單時要十幾秒）
   while IFS= read -r f; do mark[$f]=1; done < <(printf '%s\0' "${!cand[@]}" | xargs -0 -r grep -lP -- "$BLK_TO_SWE_RE" 2>/dev/null)
   while IFS= read -r f; do ref[$f]=1; done < <(printf '%s\0' "${!mark[@]}" | xargs -0 -r python3 -I "$ROOT/scripts/py/blocker_ref.py" match 2>/dev/null)
+  local need=(); for f in "${!mark[@]}"; do [ -f "$f" ] && { [ "${cand[$f]}" = R ] || [ -n "${ref[$f]:-}" ]; } && need+=("$f"); done   # 下一行只查會用到 blk_created 的單（同下方迴圈的前兩個條件）
+  local -A BC=(); while IFS=$'\t' read -r _bf _bc; do BC[$_bf]=$_bc; done < <(python3 -I "$(dirname "${BASH_SOURCE[0]}")/py/blocker_facts.py" --root "$ROOT" created "$lim" "${need[@]}")   # blk_created 批次（同一 git 指令並行；PUMP-perf 第二階段）
   for f in "${!mark[@]}"; do
     src=${cand[$f]}; [ -f "$f" ] || continue
     [ "$src" = R ] || [ -n "${ref[$f]:-}" ] || continue
-    c=$(blk_created "$f" "$lim"); [ "$c" -ge "$lim" ] && [ "$c" -ge "$BLOCKER_SINCE" ] || continue
+    c=${BC[$f]-$(blk_created "$f" "$lim")}; [ "$c" -ge "$lim" ] && [ "$c" -ge "$BLOCKER_SINCE" ] || continue   # bash-ok: 既有行改先查 blocker_facts.py 的結果，沒有才逐張 blk_created
     tri=0; grep -qiP '^\*\*(From|To|Assignee)(:|：)\*\*.*triage' "$f" && tri=1
     grep -qE -- "$REL_FIX_RE" "$f" && tri=2   # 2＝出版線修正：同時催 rel-triage（不是 triage）
     tid=$(blk_tid "$f")
@@ -393,11 +396,11 @@ blk_closed() {   # <自己的 ID> <交接單> <建立 epoch>：已結＝已交�
   if blk_id_ok "$id"; then
     [ -f "$HANDOFF_DIR/$id-merge-platform.md" ] && return 0
     re=${id//./\\.}   # 整詞：前後不得接 [A-Za-z0-9_-]（SA-20 不命中 SA-203、SA-20-swe-1）
-    git -C $ROOT log main -1 -E --since="@$(( c - 3600 ))" --grep "(^|[^A-Za-z0-9_-])$re([^A-Za-z0-9_-]|\$)" --format=%h -- "$RS/crates" 2>/dev/null | grep -q . && return 0
+    [ "${BFG["$id|$f|$c"]-$(git -C $ROOT log main -1 -E --since="@$(( c - 3600 ))" --grep "(^|[^A-Za-z0-9_-])$re([^A-Za-z0-9_-]|\$)" --format=%h -- "$RS/crates" 2>/dev/null | grep -q . && echo 1)}" = 1 ] && return 0   # bash-ok: 既有行改先查 blocker_facts.py scan 的結果（BFG），沒有才逐張 git log
     case "$(backlog_status "$re" 2>/dev/null)" in Done|Deployed|Verified) return 0 ;; esac
   fi
   reply_section "$f" | grep -qP '^\s*\*\*(Done|結案|作廢|取消|不需修)[^*]*\*\*' && return 0
-  reply_section "$f" | python3 -I "$ROOT/scripts/py/close_marker.py" base && return 0   # 結案標記單一定義（上一行既有判定依 bash_lint 保留不改；本行補 **完成：**，2026-12-20）
+  [ "${BFM["$id|$f|$c"]-$(reply_section "$f" | python3 -I "$ROOT/scripts/py/close_marker.py" base && echo 1)}" = 1 ] && return 0   # 結案標記單一定義（上一行既有判定依 bash_lint 保留不改；本行補 **完成：**，2026-12-20）
   # 已被後續事實取代：單（ID 與內文）提到的候選版全都已出版（tag 存在）；或提到的出版阻斷單全都在 Reply 判「**不需修：**」
   #   （2026-12-08 真系統試算：RELEASE-fail-v0.1.4-rc.3-swe-fix 在 rc.3 出版後、INTEGRATE-fail-8cb5941-fix 在原單判不需修後仍會被誤判閒置）
   local txt v r n=0 ok=0 rf; txt="$id $(cat "$f" 2>/dev/null)"
@@ -411,8 +414,8 @@ blk_closed() {   # <自己的 ID> <交接單> <建立 epoch>：已結＝已交�
     n=$((n+1)); reply_section "$rf" | grep -qP '^\s*\*\*不需修(：|:)\*\*' && ok=$((ok+1))
   done < <(grep -oP '\b(RELEASE-fail-v\d+\.\d+\.\d+-rc\.\d+|INTEGRATE-fail-[0-9a-f]{7,40}|DEVELOP-TEST-fail-[0-9a-f]{7,40}|BATCH-\d{8}-\d{4})\b' <<<"$txt" | sort -u)
   [ "$n" -gt 0 ] && [ "$ok" -eq "$n" ] && return 0
-  python3 -I "$ROOT/scripts/py/blocker_backport.py" --root "$ROOT" done "$f" "$c" >/dev/null 2>&1 && return 0   # backport 分支已封存（head＝tip）或同分支有較新派工單（2026-12-18 SA-070）
-  python3 -I "$ROOT/scripts/py/blocker_taskpr.py" --root "$ROOT" done "$f" "$c" >/dev/null 2>&1 && return 0   # Task ID 的 PR 紀錄（<TaskID>-merge-platform*.md）屬本單分支／worktree（2026-12-20 D-056）
+  [ "${BFB["$id|$f|$c"]-$(python3 -I "$ROOT/scripts/py/blocker_backport.py" --root "$ROOT" done "$f" "$c" >/dev/null 2>&1 && echo 1)}" = 1 ] && return 0   # backport 分支已封存（head＝tip）或同分支有較新派工單（2026-12-18 SA-070）
+  [ "${BFT["$id|$f|$c"]-$(python3 -I "$ROOT/scripts/py/blocker_taskpr.py" --root "$ROOT" done "$f" "$c" >/dev/null 2>&1 && echo 1)}" = 1 ] && return 0   # Task ID 的 PR 紀錄（<TaskID>-merge-platform*.md）屬本單分支／worktree（2026-12-20 D-056）
   return 1; }
 blk_tabs() {   # → herdr tab list JSON（BLK_TABS_JSON 有值時沿用推進器規則 2 已取得的）；失敗或格式不對 → return 1（呼叫端整輪略過，不得當成沒有 swe）
   local j; j=${BLK_TABS_JSON:-$(herdr tab list --workspace $WS 2>/dev/null)}
@@ -456,13 +459,14 @@ blocker_idle_scan() {   # [<blocker_fix_tickets 輸出> <swe_slots 輸出>] → 
   if [ $# -ge 2 ]; then tk=$1; slots=$2
   else tk=$(blocker_fix_tickets); slots=$(swe_slots "$(cut -f1,2 <<<"$tk" | tr '\t\n' '  ')") || return 1; fi
   busy=$(swe_busy_ids <<<"$slots"); now=$(date +%s)
+  local -A BFW=() BFG=() BFB=() BFT=() BFM=(); while IFS=$'\t' read -r _i _f _c _w _g _b _t _m; do BFW["$_i|$_f|$_c"]=$_w; BFG["$_i|$_f|$_c"]=$_g; BFB["$_i|$_f|$_c"]=$_b; BFT["$_i|$_f|$_c"]=$_t; BFM["$_i|$_f|$_c"]=$_m; done < <(BLK_TABS_JSON="${tabs-}" BLK_PANES_JSON="${panes-}" python3 -I "$(dirname "${BASH_SOURCE[0]}")/py/blocker_facts.py" --root "$ROOT" --rs "$RS" scan "$tk" <<<"$slots")   # 各張 worked／blk_closed 的 git 與 Python 檢查一次算完（PUMP-perf 第二階段）
   while IFS=$'\t' read -r id tid f c tri; do
     [ -n "$id" ] || continue
     [ $(( now - c )) -ge $(( ${BLOCKER_IDLE_MIN:-10} * 60 )) ] || continue
     [[ "$busy" == *" $id "* || "$busy" == *" $tid "* ]] && continue
     # 單的 To 已指定某個 swe-<數字>，且該 tab 還在 → 有 swe 在做
     to=$(grep -m1 -E '^\*\*(To|Assignee)(:|：)\*\*' "$f" | grep -oE '(rel-)?swe-[0-9]+' | head -1); [ -n "$to" ] && [[ "$busy" == *" $to "* ]] && continue
-    BLK_TABS_JSON="${tabs-}" BLK_PANES_JSON="${panes-}" python3 -I "$ROOT/scripts/py/blocker_worked.py" --root "$ROOT" worked "$f" <<<"$slots" >/dev/null 2>&1 && continue   # swe 派工單分支／worktree 欄＝本單分支、Task ID 相同或 pane cwd 在本單 worktree 內（2026-12-21 D-060-backport）
+    [ "${BFW["$id|$f|$c"]-$(BLK_TABS_JSON="${tabs-}" BLK_PANES_JSON="${panes-}" python3 -I "$ROOT/scripts/py/blocker_worked.py" --root "$ROOT" worked "$f" <<<"$slots" >/dev/null 2>&1 && echo 1)}" = 1 ] && continue   # swe 派工單分支／worktree 欄＝本單分支、Task ID 相同或 pane cwd 在本單 worktree 內（2026-12-21 D-060-backport）
     blk_closed "$id" "$f" "$c" && continue
     REL_ON="$REL_ON" python3 -I "$ROOT/scripts/py/blocker_worked.py" --root "$ROOT" relq "$f" <<<"$slots" >/dev/null 2>&1 && tri=3   # 3＝出版線修正、rel-swe 名額已滿：rel-triage 排隊（只提醒 rel-triage、不計閒置、不上報；2026-12-21 SA-111）
     printf '%s\t%s\t%s\t%s\n' "$id" "$f" $(( now - c )) "$tri"
