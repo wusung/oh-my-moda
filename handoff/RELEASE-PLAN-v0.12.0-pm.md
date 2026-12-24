@@ -210,3 +210,12 @@
 - **v0.11.0**：picks=0、reverts=0，`skipped=3`（SA-047、D-243、SA-317），沒有變動。
 - **切分支條件未變**：D-187（PR #804 OPEN，In Progress）、SA-017（In Progress）、SA-303（In Progress）。SA-201、D-173、D-185 隨 SA-303 的 PR 進 v0.12.0，尚未合入。
 - **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh。
+
+### 複查（rel-pm，2026-12-25 02:4x，main@f1911e34e → 36bf0a655 → 8da22618e）：仍不能標記
+- `plan_done.py` rc=1。
+- **v0.12.0 預覽新增 `D-158`**：任務為 `D-158 D-222 D-239 D-243 REGRESS-37f7cf48f SA-047 SA-303 SA-317`，picks=0、reverts=0。D-158 的程式碼已隨 D-053（#807，commit `9588dbda9`）進入 main 與 rc.3，但 backlog 仍為 Pending，changelog 未列。這是**程式與台帳不一致**，需 lead 確認：D-158 應標 Done（隨 rc.3）或在 backlog 註明已由 #807 合入。在此之前，v0.12.0 的預覽會持續列出 D-158。
+- **v0.11.0**：picks=0、reverts=0，`skipped=3`，沒有變動。
+- **rc 同意閘門**：`rc_consent.py check` 對 rc.3、rc.4 皆阻擋（exit 3）；#801、#802 已合入 main；#802 合入後無新的出版啟動。
+- **rc.3 處置**：不回退，維持現況；changelog 已加註「未經書面同意啟動，不是 v0.11.0 候選，不得用於正式版出版判定」（main `8da22618e`）。
+- **切分支條件未變**：D-187（#804 OPEN）、SA-017、SA-303 仍未完成。
+- **hook 設定**：兩個設定檔的 PreToolUse 各 4 筆，`onFailure` 都是 `block`，符合。

@@ -88,6 +88,7 @@ sys.path.append(str(Path(__file__).resolve().parent))
 import main_broken  # noqa: E402
 import pr_lib as L  # noqa: E402
 import pr_policy  # noqa: E402
+import rc_consent  # noqa: E402
 import task_guard  # noqa: E402
 
 TRUSTED_ASSOC = ("OWNER", "MEMBER", "COLLABORATOR")
@@ -754,6 +755,10 @@ class Merge:
         if mark.exists():
             return ""
         r = L.last_line(L.run(["bash", str(ctx.root / "scripts" / "release.sh"), "--dry-check"], timeout=300)[1])
+        if r.startswith("RELEASE WOULD-RUN"):   # 書面同意閘門（reference/release.md）：無同意只留 --dry-check 結果，不啟動
+            ok, why = rc_consent.gate_run_line(r, str(ctx.handoff))
+            if not ok:
+                r = f"出版待同意（{why}）：未啟動 release.sh（只跑 --dry-check）"
         if r.startswith("RELEASE WOULD-RUN"):
             with open(ctx.coord / "release.log", "a") as lf:
                 subprocess.Popen(["bash", str(ctx.root / "scripts" / "release.sh")], stdin=subprocess.DEVNULL, stdout=lf,

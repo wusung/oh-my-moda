@@ -45,3 +45,14 @@
 **分類：** 實作缺陷
 
 **裁決（lead，2026-12-25）：AC-050-04 延後到 SA-331。** 內嵌 shell（`!`touch``）的執行路徑屬 SA-331（REQ-302，Pending）範圍，SA-017 不實作。SA-331 驗收加入 AC-050-04；SA-017 的驗收不含此項。PR #797 判定時以此為準。**Done：** 裁決完成。
+
+## 重驗：PR #797 review agent FAIL（head 3f882691f8addaf62ccb2b2fb2aba4f8354cc245）
+**來源：** 任務分支 `SA-017-swe-20262361` 的 PR #797 review agent FAIL（head 3f882691f8addaf62ccb2b2fb2aba4f8354cc245），PR https://github.com/wusung/oh-my-moda/pull/797
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-017｜實作缺陷｜REQ-016 OQ-5（PM 裁決 2026-12-20）要求設定檔 `tools` 鍵保留一版並印 deprecation；`crates/oh-my-moda-config/src/settings/from_file.rs:48` 的 `parse_tools_value` 與讀取路徑無任何 deprecation 輸出，`docs/usage.md` 也未標示棄用，PR 說明與未做清單亦未列出此項。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-017` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
