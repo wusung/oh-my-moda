@@ -135,3 +135,11 @@
 2. **快照證據的殘餘風險：接受並記錄**，不改成「ommd 證據未排除即涵蓋」。理由：swe-ommd 常駐，那會讓所有 worktree 永久 KEEP。swe-ommd 的 worktree 另由 herdr pane cwd 保護（wt_sweommd 傳入），其餘 ommd 的殘餘風險寫入 proc_guard 檔頭與 lifecycle.md §7。
 
 **修正：** 只有文件與檔頭註解，程式行為不變。bash_lint、module_lint 1021、doc-refs 334、test_proc_guard、test_wt_target_gc OK。POLICY auto、無衝突標記。已以 pr-open.sh 重推。
+
+### Reply 3（coordinator 2026-12-25 00:29:04）
+
+**修正：**
+1. sandbox_gc.apply：刪除前重查改為 herdr pane list 重取（wt_sweommd.pane_cwd_map），傳入 unknown_procs(pane_cwds=…)，與規劃時的證據一致；herdr 失敗 → SKIP（fail closed）。測試 test_pane_evidence_kept_at_apply_recheck。
+2. **裁決改變：** wt_target_gc 的孤兒 ommd 例外改為磁碟壓力（pressure）模式下生效：孤兒 ommd（ppid=1、無 pane）不再擋 target 回收，因為 GC-backport-target 的問題是永久擋住回收；刪除只移除建置產物，行程仍可由已開啟的 inode 執行。normal 模式與非孤兒 ommd 照舊 fail closed。Unknown 新增 ppid（/proc/<pid>/stat）。測試 test_orphan_unreadable_ommd_released_only_under_pressure；原 test_unreadable_ommd_keeps_only_its_worktree 改為非孤兒（ppid≠1）。
+
+**驗證：** test_sandbox_gc（7）、test_wt_target_gc、test_proc_guard、test_wt_sweommd、test_tmp_gc、test_park_wait OK；bash_lint、module_lint 1021、doc-refs 334、pump-blocker 145 OK。POLICY auto、無衝突標記。已以 pr-open.sh 重推。
