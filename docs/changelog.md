@@ -684,7 +684,7 @@
 - **部分工具的核准提示不會顯示完整內容**：WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。預計 v0.11.0 修正（D-184）
 - **不支援 `type: "http"` 的 hook**。PreToolUse 設了這種 hook 時，不會送出請求，符合的工具會全部被擋下。請改用 `type: "command"`，在腳本內呼叫服務。預計 v0.11.0 支援（SA-341）
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
-- **輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區**：在 `ommd auth login` 選擇提供者時連同金鑰一次貼上，或在 `ommd setup-token` 的提示一出現就貼上，都可能發生。本版請以環境變數 `OMMD_API_KEY` 設定金鑰，長效憑證請以 stdin 傳給 `ommd setup-token`。金鑰若已顯示，請清除終端機的捲動區，必要時更換金鑰。選擇提供者時輸入無效而取消，一起貼上的金鑰會留給 shell，可能被當成命令執行並記入歷史，發生時請更換金鑰。這不是本版才有的問題，尚無修正版（D-258）
+- **輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區**：在 `ommd auth login` 選擇提供者時連同金鑰一次貼上，或在 `ommd setup-token` 的提示一出現就貼上，都可能發生。本版請以環境變數 `OMMD_API_KEY` 設定金鑰，長效憑證請以 stdin 傳給 `ommd setup-token`。金鑰若已顯示，請清除終端機的捲動區，必要時更換金鑰。選擇提供者時輸入無效而取消，一起貼上的金鑰會留給 shell，可能被當成命令執行並記入歷史，發生時請更換金鑰。這不是本版才有的問題，預計 v0.11.0 修正（D-258）
 - **Bash 工具執行的命令可能取得 ommd 使用中的 API 金鑰**。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
 - **stdio MCP 伺服器會收到環境變數中的 API 金鑰**，請只設定你信任的伺服器。另外，以 `MODA_API_KEY` 設定的金鑰，Bash 工具與 hook 也讀得到；請改用 `OMMD_API_KEY` 設定金鑰。預計 v0.11.0 修正（D-116）
 - **`PreToolUse` hook 的部分決策會被忽略**：頂層的 `"decision": "block"`、`permissionDecision` 的 `ask` 與 `updatedInput` 都不生效，也沒有警告，工具仍可能以原參數執行；`allow` 也不能略過核准。把關用的 hook 請以結束碼 2 結束，或以結束碼 0 結束並在 `hookSpecificOutput` 內輸出 `"permissionDecision": "deny"`。本版遇到其他非 0 結束碼也會擋下工具，但 v0.11.0 起改為預設放行，請不要依賴這個行為。這不是本版才有的問題，尚無修正版（D-196）
@@ -1844,7 +1844,7 @@
 - **部分工具的核准提示不會顯示完整內容**：WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。預計 v0.11.0 修正（D-184）
 - **不支援 `type: "http"` 的 hook**。PreToolUse 設了這種 hook 時，不會送出請求，符合的工具會全部被擋下。請改用 `type: "command"`，在腳本內呼叫服務。預計 v0.11.0 支援（SA-341）
 - **hook 收到的 Write、Read 路徑欄位是 `path`，不是 Claude Code 的 `file_path`**。沿用 Claude Code 的檢查腳本時，請同時讀兩個欄位，例如 `jq -r '.tool_input.file_path // .tool_input.path'`；讀不到路徑時應拒絕，不要放行。預計 v0.11.0 修正（D-183）
-- **輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區**：在 `ommd auth login` 選擇提供者時連同金鑰一次貼上，或在 `ommd setup-token` 的提示一出現就貼上，都可能發生。本版請以環境變數 `OMMD_API_KEY` 設定金鑰，長效憑證請以 stdin 傳給 `ommd setup-token`。金鑰若已顯示，請清除終端機的捲動區，必要時更換金鑰。選擇提供者時輸入無效而取消，一起貼上的金鑰會留給 shell，可能被當成命令執行並記入歷史，發生時請更換金鑰。這不是本版才有的問題，尚無修正版（D-258）
+- **輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區**：在 `ommd auth login` 選擇提供者時連同金鑰一次貼上，或在 `ommd setup-token` 的提示一出現就貼上，都可能發生。本版請以環境變數 `OMMD_API_KEY` 設定金鑰，長效憑證請以 stdin 傳給 `ommd setup-token`。金鑰若已顯示，請清除終端機的捲動區，必要時更換金鑰。選擇提供者時輸入無效而取消，一起貼上的金鑰會留給 shell，可能被當成命令執行並記入歷史，發生時請更換金鑰。這不是本版才有的問題，預計 v0.11.0 修正（D-258）
 - **Bash 工具執行的命令可能取得 ommd 使用中的 API 金鑰**。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。預計 v0.11.0 修正（D-187）
 - **stdio MCP 伺服器會收到環境變數中的 API 金鑰**，請只設定你信任的伺服器。另外，以 `MODA_API_KEY` 設定的金鑰，Bash 工具與 hook 也讀得到；請改用 `OMMD_API_KEY` 設定金鑰。預計 v0.11.0 修正（D-116）
 - **`PreToolUse` hook 的部分決策會被忽略**：頂層的 `"decision": "block"`、`permissionDecision` 的 `ask` 與 `updatedInput` 都不生效，也沒有警告，工具仍可能以原參數執行；`allow` 也不能略過核准。把關用的 hook 請以結束碼 2 結束，或以結束碼 0 結束並在 `hookSpecificOutput` 內輸出 `"permissionDecision": "deny"`。本版遇到其他非 0 結束碼也會擋下工具，但 v0.11.0 起改為預設放行，請不要依賴這個行為。這不是本版才有的問題，尚無修正版（D-196）
