@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # task PR 檢查沒過（merge-guard／CI／review FAIL，PR-PER-TASK 2026-12-09；回退用的批次：合併後測試沒過）→ 開新的 dev-N 修（使用者 2026-12-06：「dev-N 開發完工/交接後，無需等回報，就直接關 tab。如果合併後測試有問題。再開 dev-N 修改。」）
 # 由推進器規則 10 在合併單判為 fail（verify-fail 比合併單新）且沒有 swe tab 在處理該任務時呼叫。
-# 用法：swe-fix-start.sh <TaskID> [--rel]
+# 用法：swe-fix-start.sh <TaskID> [--rel|--no-overflow]
 # 出版線修正（Task ID 為 RELEASE-v*／REGRESS-*／*-backport-*，或帶 --rel；使用者 2026-12-10 出版資源獨立）：tab label rel-swe-<next_n swe>、名額 REL_CAP（不佔 swe CAP，swe 也不佔它）
-# MAIN-CI-fail-<sha>（main CI 壞了，2026-12-16）：沒有 worktree → scripts/py/main_broken.py fix-worktree 從 origin/main 開 <ROOT>-wt/<ID>-<label>；名額 CAP+1（main 擋住所有 PR，優先）。
+# MAIN-CI-fail-<sha>（main CI 壞了，2026-12-16）：沒有 worktree → scripts/py/main_broken.py fix-worktree 從 origin/main 開 <ROOT>-wt/<ID>-<label>；名額 CAP+1（main 擋住所有 PR，優先）；帶 --no-overflow（main_broken.py fix-dispatch：單有「**偶發：**」且 main 不是紅的）→ 一般 CAP，不超額。
 # 做法：沿用原分支與 worktree（不另開分支）；開 swe-<下一個編號> tab（cwd＝原 worktree），寫修正交接單 handoff/<TaskID>-swe-N.md，派工。
 # 最後一行：SWE-FIX STARTED <label> <pane> | SWE-FIX SKIP <原因>
 set -uo pipefail
@@ -17,7 +17,7 @@ mr=$HANDOFF_DIR/$id-merge-platform.md; vf=$HANDOFF_DIR/$id-verify-fail.md
 grep -q '^\*\*暫停：\*\*' "$vf" && { echo "SWE-FIX SKIP $id 暫停中（$(grep -m1 '^\*\*暫停：\*\*' "$vf")）"; exit 0; }
 wt=$(mr_wt "$mr" "$id"); mf=""; [[ $id == MAIN-CI-fail-* ]] && mf=1   # main CI 壞了：沒有 worktree 就從 origin/main 新開、名額可超過 CAP 1 個
 [ -n "$wt$mf" ] || { echo "SWE-FIX SKIP 找不到 $id 的 worktree（交 lead）"; exit 1; }
-c=$CAP; [ -n "$rel" ] && c=$REL_CAP; [ -n "$mf" ] && c=$((CAP+1)); s=$(role_count "${rel}swe"); [ "$s" -lt "$c" ] || { echo "SWE-FIX SKIP ${rel}swe 已達上限 $s/$c，排隊"; exit 0; }
+c=$CAP; [ -n "$rel" ] && c=$REL_CAP; [ -n "$mf" ] && [ "${2:-}" != --no-overflow ] && c=$((CAP+1)); s=$(role_count "${rel}swe"); [ "$s" -lt "$c" ] || { echo "SWE-FIX SKIP ${rel}swe 已達上限 $s/$c，排隊"; exit 0; }
 mg=$(python3 -I "$(dirname "$0")/py/mem_gate.py" --root "$ROOT" check swe-fix) || { echo "SWE-FIX SKIP $mg，排隊"; exit 0; }   # 可用記憶體不足不開新 tab（mem_gate.py）
 # 同一任務已有修正交接單比 verify-fail 新、且該 tab 還在 → 不重開
 for h in $(ls -t "$HANDOFF_DIR"/"$id"-swe-[0-9]*.md "$HANDOFF_DIR"/"$id"-rel-swe-[0-9]*.md 2>/dev/null); do
