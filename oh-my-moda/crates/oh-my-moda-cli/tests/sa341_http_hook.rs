@@ -77,10 +77,6 @@ fn failures_continue_by_default_and_block_on_request() {
         use std::io::Write;
         let _ = write!(s, "HTTP/1.1 307 X\r\nlocation: {location}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
     };
-    let refused = {
-        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        l.local_addr().unwrap().port()
-    };
     let slow = Stub::start(|_, _, _| std::thread::sleep(Duration::from_secs(8)));
     let cases = [
         (Stub::fixed(200, "plain text").url(), "HTTP hook must return JSON, but got non-JSON response body: plain text"),
@@ -88,7 +84,8 @@ fn failures_continue_by_default_and_block_on_request() {
         (Stub::fixed(200, r#"{"hookSpecificOutput":{"permissionDecision":"maybe"}}"#).url(), "Hook JSON output validation failed"),
         (Stub::fixed(500, deny("not used")).url(), "HTTP 500 from http://127.0.0.1:"),
         (Stub::start(redirect).url(), "HTTP 307 from http://127.0.0.1:"),
-        (format!("http://127.0.0.1:{refused}/hook"), "connect ECONNREFUSED 127.0.0.1:"),
+        // 埠 1 不會被 `:0` 配到；先綁定再釋放的埠可能被並行案例的 stub 拿走。
+        ("http://127.0.0.1:1/hook".to_string(), "connect ECONNREFUSED 127.0.0.1:"),
         (slow.url(), "timed out"),
     ];
     std::thread::scope(|scope| {

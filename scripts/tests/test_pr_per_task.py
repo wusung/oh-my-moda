@@ -513,15 +513,37 @@ esac""")
         self.assertFalse(L.round_waiting(None))
 
     def test_approved_pushes_platform_merge(self):
-        """2026-12-12：PR APPROVED（task／fix／pr/*）→ 推 platform 執行 pr-merge.sh <分支>（worker 不合併）；有動作結果的列不推。"""
+        """2026-12-12：PR APPROVED（task／fix／pr/*）→ 推 platform 執行 pr-merge.sh <分支>（worker 不合併）；有動作結果的列不推。
+        2026-12-24：一輪一則列出全部 APPROVED（pump.sh 每 pane 每輪一則，逐 PR 推一輪只合一張）；擋出版的先、同級依編號。"""
         self.herdr("[]", "[]")
-        out = self.scan([("30", "SA-30-swe-1", H1, "PR APPROVED #30", ""), ("31", "pr/x", H2, "PR APPROVED #31", ""),
-                         ("32", "SA-32-swe-2", H1, "PR APPROVED #32", f"PR MERGED #32 {H2}")])
-        self.assertEqual([(x[0], x[1], x[2]) for x in out],
-                         [(f"pr-merge-30-{H1[:12]}", "600", L.PLAT_PANE), (f"pr-merge-31-{H2[:12]}", "600", L.PLAT_PANE)])
-        self.assertIn(f"bash {self.ctx.root}/scripts/pr-merge.sh SA-30-swe-1 2>&1 | tail -3", out[0][3])
-        self.assertIn("不要直接 gh pr merge", out[0][3])
-        self.assertIn("scripts/pr-merge.sh pr/x ", out[1][3])
+        rows = [("31", "pr/x", H2, "PR APPROVED #31", ""), ("30", "SA-30-swe-1", H1, "PR APPROVED #30", ""),
+                ("32", "SA-32-swe-2", H1, "PR APPROVED #32", f"PR MERGED #32 {H2}"), ("33", "FIX-v0110-y", H1, "PR APPROVED #33", "")]
+        out = self.scan(rows)
+        self.assertEqual(len(out), 1, out)
+        k, c, p, m = out[0]
+        self.assertTrue(k.startswith("pr-merge-batch-") and len(k) == len("pr-merge-batch-") + 12, k)
+        self.assertEqual((c, p), ("600", L.PLAT_PANE))
+        r = self.root
+        self.assertIn(f"1. PR #33（head {H1[:12]}）：`bash {r}/scripts/pr-merge.sh FIX-v0110-y 2>&1 | tail -3`", m, "出版線修正分支先")
+        self.assertIn(f"2. PR #30（head {H1[:12]}）：`bash {r}/scripts/pr-merge.sh SA-30-swe-1 2>&1 | tail -3`", m)
+        self.assertIn(f"3. PR #31（head {H2[:12]}）：`bash {r}/scripts/pr-merge.sh pr/x 2>&1 | tail -3`", m)
+        self.assertNotIn("PR #32", m)
+        self.assertIn("不要直接 gh pr merge", m)
+        self.assertIn("繼續下一張", m)
+        self.assertEqual(self.scan(list(reversed(rows)))[0][0], k, "同一組 (n, head) → 同一 key（與列順序無關）")
+        self.assertNotEqual(self.scan(rows[:2])[0][0], k, "清單變了 → 新 key（不等 600 秒冷卻）")
+        self.assertNotEqual(self.scan([(n, b, H2 if n == "30" else h, c_, a) for n, b, h, c_, a in rows])[0][0], k, "head 變了 → 新 key")
+
+    def test_approved_skips_merged_head(self):
+        """2026-12-24 #711：結果檔比合併舊（列仍是 APPROVED）→ head 已在 origin/main／main 的祖先就不列，不占其他 PR 的合併。"""
+        self.herdr("[]", "[]")
+        _, h = self.branch("SA-50-a", {"docs/a.md": "a\n"})
+        self.git("merge", "-q", "--no-ff", "-m", "Merge pull request #50", "SA-50-a")
+        out = self.scan([("50", "SA-50-a", h, "PR APPROVED #50", ""), ("51", "pr/y", H2, "PR APPROVED #51", "")])
+        self.assertEqual(len(out), 1, out)
+        self.assertNotIn("PR #50", out[0][3])
+        self.assertIn("1. PR #51", out[0][3])
+        self.assertEqual(self.scan([("50", "SA-50-a", h, "PR APPROVED #50", "")]), [], "只剩已合入的 → 不推")
 
     def test_worker_approved_not_merged(self):
         """worker 對 PR APPROVED 只跑 --check、不跑一般模式 pr-merge.sh（合併交 platform）。"""

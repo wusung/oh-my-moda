@@ -1234,6 +1234,7 @@ ommd auth logout                                    # 清除
 > - 長效憑證：以 stdin 傳給 `ommd setup-token`。
 > - Windows：`/login` 與 `ommd auth login` 都沒有關閉回顯，請以 stdin 傳入金鑰，例如在 PowerShell 執行 `Get-Content <金鑰檔> | ommd auth login --provider moda`，完成後刪除金鑰檔。這是依程式碼判斷的結果，尚未實測。
 > - 金鑰若已顯示，請清除終端機的捲動區，必要時更換金鑰。
+> - 選擇提供者時輸入無效而取消，一起貼上的金鑰會繼續被當成輸入：`/login` 會把它當成下一則訊息送給模型，`ommd auth login` 則會留給 shell，可能被當成命令執行並記入歷史。發生時請更換金鑰。
 
 `ommd auth` 提供登入／登出／狀態三個子命令，管理認證來源與憑證（對應 REQ-221，M0-M2：moda API key 登入、憑證庫，預設 provider 為 moda）。
 
