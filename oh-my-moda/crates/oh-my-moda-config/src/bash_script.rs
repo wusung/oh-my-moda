@@ -5,10 +5,12 @@
 //! `accepted_programs::command_programs` 不理會引號、子 shell 與 heredoc，不能用在這裡。
 
 mod expansion;
+mod invocation;
 mod word;
 mod written;
 
 pub use expansion::{Form, Source};
+pub use invocation::{invocation, is_shell, Invocation};
 pub use word::{Ch, ShellWord, UNKNOWN};
 pub use written::{Heading, Redirect, Token, Written};
 

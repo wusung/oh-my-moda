@@ -1,5 +1,6 @@
 //! 單一路徑的判定：受保護路徑（FR-289-05 c）與關鍵路徑（f）。
 
+use std::cell::OnceCell;
 use std::path::{Path, PathBuf};
 
 use super::expand::{braces, components, globs, matches, matches_everything, tilde};
@@ -16,11 +17,28 @@ pub(super) struct Checker<'a> {
     pub cwd: &'a Path,
     pub home: Option<&'a Path>,
     pub session: &'a Session,
+    /// 家目錄與 cwd 的兩種寫法；同一次判定只解析一次，命令有上百段時才不會太慢。
+    fixed: OnceCell<Vec<PathBuf>>,
+    cwds: OnceCell<Vec<PathBuf>>,
+}
+
+impl<'a> Checker<'a> {
+    pub fn new(cwd: &'a Path, home: Option<&'a Path>, session: &'a Session) -> Self {
+        Self { cwd, home, session, fixed: OnceCell::new(), cwds: OnceCell::new() }
+    }
 }
 
 /// 訊息中顯示的字詞；展開的部分以 `$…` 表示。
 pub(super) fn shown(word: &ShellWord) -> PathBuf {
     PathBuf::from(word.text().replace(UNKNOWN, "$…"))
+}
+
+/// 訊息中顯示的命令內容；太長時只留開頭。
+pub(super) fn brief(text: &str) -> PathBuf {
+    const SHOWN: usize = 200;
+    let text = text.trim();
+    let start: String = text.chars().take(SHOWN).collect();
+    PathBuf::from(if start.len() < text.len() { format!("{start}…") } else { start }.replace(UNKNOWN, "$…"))
 }
 
 /// 要求的路徑，以及解析符號連結後的路徑。
@@ -120,17 +138,21 @@ impl Checker<'_> {
     pub fn is_critical(&self, path: &Path) -> bool {
         names::is_top_level(path)
             || self.fixed().iter().any(|p| names::same(p, path))
-            || both(self.cwd).iter().any(|cwd| names::within(cwd, path))
+            || self.cwds().iter().any(|cwd| names::within(cwd, path))
     }
 
-    fn fixed(&self) -> Vec<PathBuf> {
-        self.home.map(both).unwrap_or_default()
+    fn fixed(&self) -> &[PathBuf] {
+        self.fixed.get_or_init(|| self.home.map(both).unwrap_or_default())
+    }
+
+    fn cwds(&self) -> &[PathBuf] {
+        self.cwds.get_or_init(|| both(self.cwd))
     }
 
     /// `parent` 正下方、屬於關鍵路徑的名稱。
     fn critical_children(&self, parent: &Path) -> Vec<String> {
-        let mut paths = self.fixed();
-        paths.extend(both(self.cwd).iter().flat_map(|c| c.ancestors().map(Path::to_path_buf).collect::<Vec<_>>()));
+        let mut paths = self.fixed().to_vec();
+        paths.extend(self.cwds().iter().flat_map(|c| c.ancestors().map(Path::to_path_buf).collect::<Vec<_>>()));
         if parent == Path::new("/") {
             paths.extend(std::fs::read_dir("/").into_iter().flatten().flatten().map(|e| e.path()));
         }

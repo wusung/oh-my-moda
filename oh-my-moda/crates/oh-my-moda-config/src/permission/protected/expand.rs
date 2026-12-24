@@ -7,25 +7,39 @@ use crate::bash_script::{Ch, ShellWord, UNKNOWN};
 /// 一個字詞最多展開成幾個路徑；超過時由呼叫端從嚴處理。
 const MAX_PATHS: usize = 20_000;
 const MAX_WORDS: usize = 256;
+/// 大括號展開後增加的總長度上限。
+pub(super) const MAX_ADDED: usize = 100_000;
 
-/// 大括號展開（`sh` 為 bash 時有效）。`{a..z}` 或數量過多時整個字詞視為未知。
+/// 大括號展開（`sh` 為 bash 時有效）。`{a..z}` 或內容過多時整個字詞視為未知。
 pub(in crate::permission) fn braces(word: &ShellWord) -> Vec<ShellWord> {
-    let unknown = || vec![ShellWord(vec![Ch::new(UNKNOWN, true)])];
-    let (mut todo, mut out) = (vec![word.clone()], Vec::new());
+    listed(word).unwrap_or_else(unknown)
+}
+
+fn unknown() -> Vec<ShellWord> {
+    vec![ShellWord(vec![Ch::new(UNKNOWN, true)])]
+}
+
+/// 同 [`braces`]；項目太多或總長度太長時回 `None`。
+pub(super) fn listed(word: &ShellWord) -> Option<Vec<ShellWord>> {
+    let limit = MAX_ADDED + word.0.len();
+    let (mut todo, mut out, mut held) = (vec![word.clone()], Vec::new(), word.0.len());
     while let Some(word) = todo.pop() {
-        if todo.len() + out.len() > MAX_WORDS {
-            return unknown();
-        }
         match first_brace(&word.0) {
             None => out.push(word),
             Some((open, close, commas)) if commas.is_empty() => {
                 let inner: String = word.0[open + 1..close].iter().map(|c| c.c).collect();
                 if inner.contains("..") {
-                    return unknown();
+                    return Some(unknown());
                 }
                 out.push(word); // `{x}` 是一般文字
             }
             Some((open, close, commas)) => {
+                // 複製之前先確認放得下
+                let (items, around) = (commas.len() + 1, word.0.len() - (close + 1 - open));
+                held = held - word.0.len() + items * around + (close - open - items);
+                if todo.len() + out.len() + items > MAX_WORDS + 1 || held > limit {
+                    return None;
+                }
                 let mut start = open + 1;
                 for end in commas.into_iter().chain([close]) {
                     todo.push(ShellWord([&word.0[..open], &word.0[start..end], &word.0[close + 1..]].concat()));
@@ -34,32 +48,38 @@ pub(in crate::permission) fn braces(word: &ShellWord) -> Vec<ShellWord> {
             }
         }
     }
-    out
+    Some(out)
 }
 
 /// 第一組會展開的大括號：（`{` 位置, `}` 位置, 最外層逗號位置）；都不展開時回第一組序列寫法。
 fn first_brace(chars: &[Ch]) -> Option<(usize, usize, Vec<usize>)> {
-    for open in (0..chars.len()).filter(|i| chars[*i] == Ch::new('{', true)) {
-        let (mut depth, mut commas) = (0, Vec::new());
-        for (i, ch) in chars.iter().enumerate().skip(open).filter(|(_, ch)| ch.bare) {
-            match ch.c {
-                '{' => depth += 1,
-                ',' if depth == 1 => commas.push(i),
-                '}' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        let sequence = chars[open..i].windows(2).any(|w| w[0].c == '.' && w[1].c == '.');
-                        if !commas.is_empty() || sequence {
-                            return Some((open, i, commas));
-                        }
-                        break;
-                    }
+    let mut open: Vec<(usize, Vec<usize>)> = Vec::new();
+    let (mut first, mut dots) = (None::<(usize, usize, Vec<usize>)>, 0);
+    for (i, ch) in chars.iter().enumerate() {
+        if ch.c == '.' && i > 0 && chars[i - 1].c == '.' {
+            dots = i;
+        }
+        match ch.c {
+            '{' if ch.bare => open.push((i, Vec::new())),
+            ',' if ch.bare => {
+                if let Some((_, commas)) = open.last_mut() {
+                    commas.push(i);
                 }
-                _ => {}
             }
+            '}' if ch.bare => {
+                let Some((at, commas)) = open.pop() else { continue };
+                if (!commas.is_empty() || dots > at) && first.as_ref().is_none_or(|(before, ..)| at < *before) {
+                    first = Some((at, i, commas));
+                }
+                // 更前面的 `{` 都已經成對
+                if open.is_empty() && first.is_some() {
+                    break;
+                }
+            }
+            _ => {}
         }
     }
-    None
+    first
 }
 
 /// 展開開頭的 `~`、`~/`；家目錄未知或 `~user` 等寫法變成未知內容。
