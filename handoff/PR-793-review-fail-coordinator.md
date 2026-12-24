@@ -25,3 +25,5 @@
 > 其餘核對通過：merge-tree 三道檢查（親代計數、衝突、tree 相等）、FAIL 不沿用、附帶條件檢查、fetch 與查詢失敗的 fail-closed 分支實作正確；checks.md 所列 scripts/py/review_start.py:45 的 moda-master-key 命中的是既有秘密掃描規則字串 master_key，不是憑證，且不在本 PR diff 內。沿用路徑不更新 .review-started，依 review_next.py 的說明，下一張會在 120 秒寬限內判為 RUNNING，屬延遲而非正確性問題，不列為缺陷。
 
 ## Reply
+
+**Received（coordinator 2026-12-24 21:33:16）：** 接手。#793 review FAIL 三項（測試親代、註解、scripts.md）派背景 agent 修。

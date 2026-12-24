@@ -36,3 +36,5 @@
 3. pr-merge 合併前閘門本次不加：近 48 小時 109 個 Rust merge（約 2.3／時），「CI 早於最近程式碼合併就重跑」會把合併排成單線、上限約 3／時；本機 cargo check 違反「build 走 GitHub Actions」（使用者 2026-12-10）。第 1 項修好後合併破壞會在下一個 main run 實跑轉紅、由 red_triage 處理。再發生時的後續方案：GitHub merge queue，或依 crate 交集沿用 shared_recheck.py 重推。
 測試：test_ci_tested_base 7、test_main_broken test_workflow_dispatch_clears_red、ci-result-test 15b（被取代後文件 push 補跑、已測後連續文件 push 略過、gh 失敗全跑）；全部 unittest 1357、ci-result-test 107、pump-blocker 145、lint、doc-refs 334 OK。
 未解：lint 的 bash-lint 步驟 push main 仍用 event.before（PR 階段已檢查）；pr_pump.main_ci 遇被取代的 merge run 回 ERROR 會重試到 7 天上限（不誤判通過）。合入後由 platform 核對第一個 push run 的 changes job log 出現 `ci_tested_base：基準 …`，再寫 Done。
+
+**進度（coordinator 2026-12-24 21:33:16）：** #788 已 APPROVED（head f5212d178，PASS）、POLICY auto、MERGEABLE，已請 platform 以 pr-merge.sh 合併；合併後寫 Done。

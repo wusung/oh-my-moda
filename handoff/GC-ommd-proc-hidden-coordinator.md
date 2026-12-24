@@ -26,3 +26,5 @@
 **Done when：** 上述腳本都有對應測試，reference 文件同一個 commit 更新，並在 Reply 列出每支腳本的處理方式。
 
 ## Reply
+
+**Received（coordinator 2026-12-24 21:33:16）：** 接手。派背景 agent 在 pr/proc-hidden 修五支腳本的 /proc 讀取假設（自己行程讀不到 cwd／exe／fd 不視為閒置），補假 /proc 測試；部署 v0.12.0-rc.1 前完成。

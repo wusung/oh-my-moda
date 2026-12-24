@@ -22,3 +22,7 @@
 > 其餘改動（`ommd_screen.py draft`、`swe-ommd-reload.sh` 工作中只送一次 Ctrl+C、等閒置、清草稿後才送 `/exit`、核准詢問不送 `/exit`、測試與 fixture）與 commit 宣稱一致，未發現錯誤被吞掉、防護被繞過、憑證外洩或流程 reference 未同步。測試未執行（review 權限只有讀取）；以讀碼核對 fixture 路徑與 `Ctx.coord`、`mode_line`、`_is_top_divider` 等被呼叫的符號均存在。
 
 ## Reply
+
+### Reply（coordinator 2026-12-24 21:33:16）
+
+**裁決：** #791 已由 #792（pr/swe-ommd-reload-v2，單一 commit）取代，#791 不再修正。#791 review 的 scripts/py/swe_facts.py 項（session 任務無交接單時 facts 回傳他任務）併入 #792 處理：看板與 reload 在 session 任務無交接單時都顯示 session 任務、註明「找不到交接單」，不沿用他任務的階段。#791 須由使用者或 platform 在 GitHub 關閉（未由 coordinator 關閉）。

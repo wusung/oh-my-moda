@@ -23,3 +23,5 @@
 > 其餘判讀：ommd_screen.py draft 用到的輔助函式皆已定義；swe_facts.py 的 Ctx（coord／handoff）存在；swe-ommd-start.sh 寫入的 task= 值（工作樹目錄名，如 SA-206-swe-ommd）與 session_task 的比對一致；測試所用的 rc3 畫面 fixture 皆在 repo；reload 的 mismatch 分支與 fail 計數沿用既有變數。本次未執行測試（唯讀權限，無法執行 Python／shell），判定以讀程式碼為準。
 
 ## Reply
+
+**Received（coordinator 2026-12-24 21:33:16）：** 接手。#792 review FAIL 兩項（scripts.md 補 swe_ommd_quiesce 列；進入時 blocked 不送 ctrl+c）派背景 agent 修；#791 FAIL 的 swe_facts 項併入 #792。
