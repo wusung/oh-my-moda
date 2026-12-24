@@ -1,6 +1,6 @@
 use crate::*;
 use chrono::Utc;
-use std::io::{BufRead, Read as _, Write as _};
+use oh_my_moda_ui::secret_prompt::{discard_typed, Answer, Ask, SecretPrompt, TIMEOUT};
 #[cfg(unix)]
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::process;
@@ -29,15 +29,18 @@ pub(crate) async fn run() {
 
     // FR-079-03：只以 moda 端點回應判斷憑證有效性，不看任何本地旗標。
     if let Err(reason) = validate_credential(endpoint, settings.model_name(), &credential).await {
+        discard_typed();
         eprintln!("Error: 憑證無效，moda 端點驗證失敗：{reason}；未寫入任何檔案。");
         process::exit(1);
     }
 
     let Some(path) = default_setup_token_path() else {
+        discard_typed();
         eprintln!("Error: 無法判定 home 目錄；未寫入任何檔案。");
         process::exit(1);
     };
     if let Err(e) = save_credential(&path, &credential) {
+        discard_typed();
         eprintln!("Error: 無法寫入憑證檔：{e}");
         process::exit(1);
     }
@@ -47,17 +50,46 @@ pub(crate) async fn run() {
 
 /// 讀取憑證：stdin 為終端機時提示並以不回顯方式讀一行，否則讀整個 stdin。
 fn read_credential() -> Option<String> {
-    let stdin = std::io::stdin();
-    let raw = if stdin.is_terminal() {
-        eprint!("請貼上 moda 簽發的長效憑證（輸入不回顯）：");
-        let _ = std::io::stderr().flush();
-        read_line_no_echo().ok()?
-    } else {
-        let mut buf = String::new();
-        stdin.lock().read_to_string(&mut buf).ok()?;
-        buf
-    };
-    parse_credential(&raw)
+    let mut stdin = std::io::stdin();
+    if stdin.is_terminal() {
+        return read_hidden();
+    }
+    let mut buf = String::new();
+    stdin.read_to_string(&mut buf).ok()?;
+    parse_credential(&buf)
+}
+
+/// 終端機輸入：確認回顯已關閉之後才提示（D-258）。讀到有效憑證後即還原終端，
+/// 端點驗證期間 Ctrl+C 照常結束行程；其他結束方式都丟棄剩下的輸入。
+fn read_hidden() -> Option<String> {
+    let mut prompt = SecretPrompt::open(TIMEOUT).unwrap_or_else(|e| {
+        eprintln!(
+            "Error: 無法關閉終端回顯（{e}），繼續輸入會顯示憑證；未讀取輸入，未寫入任何檔案。\
+             請改由 stdin 提供：ommd setup-token < 憑證檔"
+        );
+        process::exit(1);
+    });
+    let mut err = std::io::stderr();
+    let answer = prompt.ask(&mut err, "請貼上 moda 簽發的長效憑證（輸入不回顯）：");
+    prompt.end_line(&mut err, "");
+    match answer {
+        Answer::Line(line) => {
+            let credential = parse_credential(&line)?;
+            prompt.accept();
+            Some(credential)
+        }
+        Answer::Interrupted => {
+            drop(prompt); // process::exit 不會執行 Drop
+            eprintln!("Error: 已取消（Ctrl-C）；未寫入任何檔案。");
+            process::exit(130);
+        }
+        Answer::TimedOut => {
+            drop(prompt);
+            eprintln!("Error: 等待輸入逾時（5 分鐘）；未寫入任何檔案。");
+            process::exit(1);
+        }
+        Answer::Unreadable | Answer::Closed => None,
+    }
 }
 
 /// 去除前後空白；空字串或內含空白／控制字元（多行等）視為無效。
@@ -67,57 +99,6 @@ pub(crate) fn parse_credential(raw: &str) -> Option<String> {
         return None;
     }
     Some(cred.to_string())
-}
-
-/// 關閉終端機回顯讀一行，讀完（含失敗）一律還原終端機設定。
-#[cfg(unix)]
-fn read_line_no_echo() -> std::io::Result<String> {
-    use std::os::fd::AsRawFd;
-    let fd = std::io::stdin().as_raw_fd();
-    // SAFETY: termios 為純資料結構；tcgetattr／tcsetattr 只讀寫該結構與 fd 屬性。
-    let mut term: libc::termios = unsafe { std::mem::zeroed() };
-    if unsafe { libc::tcgetattr(fd, &mut term) } != 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    let original = term;
-    term.c_lflag &= !libc::ECHO;
-    term.c_lflag |= libc::ECHONL;
-    unsafe { libc::tcsetattr(fd, libc::TCSANOW, &term) };
-    let mut line = String::new();
-    let result = std::io::stdin().lock().read_line(&mut line);
-    unsafe { libc::tcsetattr(fd, libc::TCSANOW, &original) };
-    result.map(|_| line)
-}
-
-/// 非 unix（Windows）：以 crossterm raw mode 讀按鍵，不回顯；Enter 結束，
-/// 讀完（含失敗）一律離開 raw mode（D-040）。
-#[cfg(not(unix))]
-fn read_line_no_echo() -> std::io::Result<String> {
-    use crossterm::event::{read, Event, KeyCode, KeyEventKind, KeyModifiers};
-    crossterm::terminal::enable_raw_mode()?;
-    let mut line = String::new();
-    let result = loop {
-        match read() {
-            Ok(Event::Key(k)) if k.kind != KeyEventKind::Release => match k.code {
-                KeyCode::Enter => break Ok(()),
-                KeyCode::Char('c') if k.modifiers.contains(KeyModifiers::CONTROL) => {
-                    line.clear();
-                    break Ok(());
-                }
-                KeyCode::Char(c) => line.push(c),
-                KeyCode::Backspace => {
-                    line.pop();
-                }
-                _ => {}
-            },
-            Ok(Event::Paste(text)) => line.push_str(&text),
-            Ok(_) => {}
-            Err(e) => break Err(e),
-        }
-    };
-    let _ = crossterm::terminal::disable_raw_mode();
-    eprintln!();
-    result.map(|_| line)
 }
 
 /// 以憑證呼叫 moda 端點 `GET /v1/models` 驗證（沿用現有端點設定與 reqwest

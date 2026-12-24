@@ -1,14 +1,41 @@
 //! 以行程內 PTY 驗證逾時、panic 與「取消優先於已讀到的內容」；逾時秒數由參數注入。
 
 use super::super::ReadResult;
-use super::imp::read_secret;
+use super::read_key;
+use oh_my_moda_ui::secret_prompt::{Ask, SecretPrompt};
 use std::fs::File;
 use std::io::Write;
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 const LONG: Duration = Duration::from_secs(30);
+
+/// 寫出提示的當下執行一次 `F`。
+struct OnPrompt<F>(Option<F>);
+
+impl<F: FnOnce()> Write for OnPrompt<F> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if let Some(run) = self.0.take() {
+            run();
+        }
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// 讀取一行金鑰；返回時終端與 SIGINT 都已還原。
+fn read_secret(fd: RawFd, timeout: Duration, on_prompt: impl FnOnce()) -> ReadResult {
+    let mut prompt = SecretPrompt::open_on(fd, timeout).expect("關閉回顯");
+    let result = read_key(&mut prompt, &mut OnPrompt(Some(on_prompt)), "提示");
+    if matches!(result, ReadResult::Key(_)) {
+        prompt.accept();
+    }
+    result
+}
 
 /// SIGINT 處置與旗標為整個行程共用，測試須逐一執行。
 fn serial() -> MutexGuard<'static, ()> {
