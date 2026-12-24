@@ -15,6 +15,9 @@ use crate::permission_rules::RuleDecision;
 /// 單次判定最多檢查的路徑與目錄項目數；超過時不判定。
 const MAX_ENTRIES: usize = 10_000;
 
+/// 路徑最多幾層；逐層解析的時間隨層數平方增加，超過時不判定（NFR-304-01）。
+const MAX_DEPTH: usize = 40;
+
 /// 某一段命令執行時的目錄。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Dir {
@@ -55,6 +58,9 @@ impl<'a> Scope<'a> {
     /// 路徑的實際位置在工作目錄內，而且是一般檔案、目錄或不存在。回傳實際位置。
     pub fn path(&self, text: &str) -> Checked<PathBuf> {
         self.count()?;
+        if text.split('/').count() > MAX_DEPTH {
+            return Err(format!("a path has more than {MAX_DEPTH} levels"));
+        }
         if self.place.changed {
             return Err(format!("{text} may have been changed by an earlier command"));
         }

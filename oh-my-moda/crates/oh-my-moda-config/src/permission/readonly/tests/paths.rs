@@ -89,3 +89,12 @@ fn paths_after_another_command_are_not_judged() {
     fx.read_only(&["ls", "pwd", "wc -l", "grep x", "tail -5", "echo a"]);
     fx.asks(&["cat a.txt", "ls *", "ls sub", "grep -r x", "rg x", "cat < a.txt", "cd sub"]);
 }
+
+/// 極深的路徑不判定（NFR-304-01）。
+#[test]
+fn very_deep_paths_are_not_judged() {
+    let fx = Fx::new();
+    let deep = |levels: usize| format!("ls {}", vec!["a"; levels].join("/"));
+    fx.read_only(&[&deep(40)]);
+    fx.asks(&[&deep(41)]);
+}

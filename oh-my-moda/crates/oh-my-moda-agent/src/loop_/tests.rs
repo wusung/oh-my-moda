@@ -188,7 +188,7 @@ async fn test_permission_checking() {
     assert!(gate_requires_prompt(loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await)); // D-067：cwd 外唯讀回 Prompt（/tmp/x 不在 cwd 內）
     let loop_ = loop_with_mode(PermissionMode::Auto);
     // 分類器端點不可用：Auto mode 分類器失敗回傳 ClassifierFailed（fail-closed，FR-180-05 / SA-133）。
-    assert!(matches!(loop_.permission_gate("bash", &json!({"command": "ls"})).await, ToolPermission::ClassifierFailed(_)));
+    assert!(matches!(loop_.permission_gate("bash", &json!({"command": "touch x"})).await, ToolPermission::ClassifierFailed(_)));
     assert!(matches!(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await, ToolPermission::ClassifierFailed(_)));
 }
 
