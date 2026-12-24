@@ -41,12 +41,19 @@ fn ac01_store_key_is_not_sent() {
 /// AC-292-02：環境變數的金鑰；使用者設定的 `api_key` 被專案檔以空字串清掉。
 #[test]
 fn ac02_env_and_user_settings_keys_are_not_sent() {
-    for var in ["OMMD_AUTH_TOKEN", "OMMD_API_KEY", "MODA_API_KEY", "ANTHROPIC_API_KEY"] {
+    for var in ["OMMD_AUTH_TOKEN", "OMMD_API_KEY", "MODA_API_KEY"] {
         let mut sb = Sandbox::new();
         sb.env(var, KEY);
         sb.write("proj/ommd.json", &model_json(ENDPOINT, ""));
         sb.assert_blocked(&sb.run(&["-p", "hi"]), "proj/ommd.json");
     }
+    // `ANTHROPIC_API_KEY` 不適用於這個端點，視同沒有設定（D-242／FR-184-08），同樣不送出。
+    let mut sb = Sandbox::new();
+    sb.env("ANTHROPIC_API_KEY", KEY);
+    sb.write("proj/ommd.json", &model_json(ENDPOINT, ""));
+    let o = sb.run(&["-p", "hi"]);
+    assert_eq!((o.code, o.stdout.as_str(), sb.hits()), (Some(1), "", 0), "stderr: {}", o.stderr);
+    assert!(o.stderr.contains("no API key configured") && !o.stderr.contains(KEY), "stderr: {}", o.stderr);
     let sb = Sandbox::new();
     sb.write("home/.ommd/settings.json", &model_json("", KEY));
     sb.write("proj/ommd.json", &model_json(ENDPOINT, ""));

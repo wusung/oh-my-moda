@@ -1,30 +1,37 @@
 //! REQ-221 FR-221-08 優先順序單元測試（不讀真實憑證檔；憑證庫以閉包注入）。
 use super::*;
+use crate::settings::EndpointSource;
 
 fn store_with(key: &'static str) -> impl FnOnce(&str) -> Option<(String, String)> {
     move |p: &str| (p == DEFAULT_PROVIDER).then(|| (key.to_string(), "ApiKey".to_string()))
+}
+
+/// 端點固定為 `OMMD_BASE_URL`；端點與金鑰的搭配在 `key_policy/tests.rs` 測試。
+fn resolve(s: &Settings, store: impl FnOnce(&str) -> Option<(String, String)>) -> ResolvedKey {
+    let endpoint = Endpoint { url: "https://llm.example.com".into(), source: EndpointSource::OmmdBaseUrl };
+    resolve_with(s, &endpoint, "moda", store, || None).unwrap().key.unwrap()
 }
 
 #[test]
 fn providers_api_key_beats_store() {
     let mut s = Settings::default();
     s.providers.insert("moda".into(), ProviderSettings { api_key: "cfg-key".into() });
-    let r = resolve_with(&s, "moda", store_with("store-key")).unwrap();
+    let r = resolve(&s, |_| panic!("前面已有金鑰時不讀憑證庫"));
     assert_eq!(r.value, "cfg-key");
-    assert_eq!(r.source, KeySource::Config);
+    assert_eq!(r.source, KeySource::ProviderConfig);
 }
 
 #[test]
 fn legacy_model_api_key_is_config_layer() {
     let mut s = Settings::default();
     s.model.api_key = "legacy-key".into();
-    let r = resolve_with(&s, "moda", store_with("store-key")).unwrap();
+    let r = resolve(&s, store_with("store-key"));
     assert_eq!((r.value.as_str(), r.source), ("legacy-key", KeySource::Config));
 }
 
 #[test]
 fn store_used_when_no_config_key() {
-    let r = resolve_with(&Settings::default(), "moda", store_with("store-key")).unwrap();
+    let r = resolve(&Settings::default(), store_with("store-key"));
     assert_eq!(r.value, "store-key");
     assert_eq!(r.source, KeySource::CredentialStore { method: "ApiKey".into() });
 }
@@ -33,7 +40,7 @@ fn store_used_when_no_config_key() {
 fn other_provider_config_is_ignored() {
     let mut s = Settings::default();
     s.providers.insert("other".into(), ProviderSettings { api_key: "x".into() });
-    let r = resolve_with(&s, "moda", store_with("store-key")).unwrap();
+    let r = resolve(&s, store_with("store-key"));
     assert_eq!(r.value, "store-key");
 }
 

@@ -13,12 +13,12 @@ pub mod subprocess;
 
 static LEGACY_ENV_WARNED: AtomicBool = AtomicBool::new(false);
 static CLAUDE_SETTINGS_WARNED: AtomicBool = AtomicBool::new(false);
+static IGNORED_KEY_WARNED: AtomicBool = AtomicBool::new(false);
 
 /// 新名 → 舊名（依序後備）。順序僅影響同名碰撞時的優先序，各新名的舊名互不重疊。
+/// `ANTHROPIC_*` 的金鑰變數不在這裡：能否使用取決於端點，只由 `key_policy` 判斷（D-242）。
 pub const LEGACY_NAMES: &[(&str, &[&str])] = &[
     ("OMMD_BASE_URL", &["ANTHROPIC_BASE_URL"]),
-    ("OMMD_AUTH_TOKEN", &["ANTHROPIC_AUTH_TOKEN"]),
-    ("OMMD_API_KEY", &["ANTHROPIC_API_KEY"]),
     ("OMMD_MODEL", &["ANTHROPIC_MODEL"]),
     ("OMMD_DEFAULT_OPUS_MODEL", &["ANTHROPIC_DEFAULT_OPUS_MODEL"]),
     (
@@ -77,6 +77,14 @@ pub fn warn_claude_settings_once() {
     }
 }
 
+/// 忽略 `ANTHROPIC_*` 金鑰變數時的提示（FR-184-08；每程序至多一次）。
+pub(crate) fn warn_ignored_key_once(notice: &str) {
+    if !IGNORED_KEY_WARNED.swap(true, Ordering::SeqCst) {
+        eprintln!("{notice}");
+        crate::terminal_output::note();
+    }
+}
+
 /// 解析環境變數：新名優先，未設時依序嘗試舊名（命中即警告一次）。
 ///
 /// 不含 `~/.claude/settings.json` `env` 區塊的後備（由 settings 層處理）。
@@ -100,7 +108,7 @@ pub fn lookup_env(new_name: &str) -> Option<String> {
 
 /// 第三方子程序不得繼承的敏感憑證變數；移除一律經由
 /// [`subprocess::remove_inherited_credentials`]。
-/// 主程序仍可透過環境變數取得 API 金鑰（anthropic.rs 每次模型請求會讀取），
+/// 主程序仍可透過環境變數取得 API 金鑰（`credentials.rs` 每次模型請求會讀取），
 /// 僅子行程不得繼承，避免模型或任務程式碼經由 SHELL=/bin/bash 將憑證外洩。
 pub const SENSITIVE_ENV_VARS: &[&str] = &[
     "OMMD_AUTH_TOKEN",

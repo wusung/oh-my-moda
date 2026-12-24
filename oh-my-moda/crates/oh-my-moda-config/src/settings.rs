@@ -9,7 +9,8 @@ mod hook_command;
 pub mod hook_events; mod hook_on_failure; pub mod hook_policy; mod hook_types; mod http_hook;
 pub mod layer_merge;
 mod model_access; // D-113：endpoint 與金鑰的單一取得函式
-pub use model_access::{EndpointBlocked, ModelAccess};
+pub(crate) use model_access::key_policy;
+pub use model_access::{AccessDenied, Endpoint, EndpointBlocked, EndpointSource, ModaKeyBlocked, ModelAccess};
 #[cfg(test)] mod managed_file_tests;
 mod safe_mode;
 pub mod keybindings;
@@ -42,7 +43,7 @@ mod model_settings;
 mod permissions_settings;
 mod policy_layers;
 mod report;
-pub(crate) use claude_env::env_or_claude;
+pub(crate) use claude_env::{env_or_claude, EnvLookup};
 pub use fallback::{parse_fallback_model_flag, parse_fallback_value, FallbackParse};
 pub use from_file::ParsedSettings;
 use from_file::{deserialize_tools, sanitize_parse_error};
