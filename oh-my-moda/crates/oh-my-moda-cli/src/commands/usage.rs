@@ -5,7 +5,7 @@
 //! `/cost` 與 `/stats` 為 `/usage` 別名。
 
 mod breakdown;
-mod plan;
+pub(crate) mod plan;
 
 pub(crate) use breakdown::Window;
 #[cfg(test)]

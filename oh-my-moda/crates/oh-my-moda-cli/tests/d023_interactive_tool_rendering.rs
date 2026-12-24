@@ -594,7 +594,7 @@ fn ac200_07_user_mode_keeps_y_n_prompt() {
         tool_use_response(
             "toolu_1",
             "bash",
-            serde_json::json!({"command": "echo granted"}),
+            serde_json::json!({"command": "touch granted"}),
         ),
         text_response("USER_DONE"),
     ];

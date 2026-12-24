@@ -1,45 +1,36 @@
 **Task ID:** D-095
-**PR:** #560 https://github.com/wusung/oh-my-moda/pull/560
-**分支：** D-095-swe-20262123
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-095-swe-20262123
-**Head：** 69d5576c563ac108b3ba95ce0d9d709f7d7d3c42
-**標題：** Manual 模式免權限工具不再逐次詢問（修正 lint 與 handoff 異動）
-**開立：** task_pr.py 2026-12-21 09:14:27（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #775 https://github.com/wusung/oh-my-moda/pull/775
+**分支：** D-095-swe-20262381
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-095-swe-20262381
+**Head：** 1e4d29b3249c095fdd7e11c027939cfae0d6384a
+**標題：** D-095、D-144: 工具名稱規則對全部內建工具有效並支援 *，worktree 工具免權限
+**開立：** task_pr.py 2026-12-24 16:25:02（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-## 摘要
+## 內容
 
-D-095 修正重推：PR #560 先前因「task PR 異動 handoff/」被 merge-guard 擋下，且 CI lint（run 50700229460，job=lint）失敗。本次僅修本任務的實作缺陷，不碰其他任務。
+**D-095**
+- 工具名稱與別名對照集中在 `config/src/tool_names.rs`，規則、`--allowed-tools`、`--disallowed-tools`、子代理 `tools` 清單與已知工具檢查共用。
+- 四個 subagent 工具、`sendmessage`、`EnterWorktree` 的 deny、ask、allow 生效；裸名 deny `Agent` 一併停用四個 subagent 工具。
+- worktree 工具依動作決定是否需要核准（REQ-189 FR-189-13）。進入 `.claude/worktrees/` 以外的 worktree 一律需要核准，allow 規則不能免除。
 
-## 分支／worktree
+**D-144**
+- deny、ask 的工具名稱支援 `*`，比對完整名稱；`"*"` 含 MCP 工具。
+- allow 只接受 `mcp__<server>__` 之後的 `*`，其他寫法略過並警告。
 
-- 分支：D-095-swe-20262123
-- Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/D-095-swe-20262123
+## 行為變更
+- 以前沒有作用的 deny、ask 規則開始生效。
+- 建立 worktree、進入 `.claude/worktrees/` 內的 worktree 不再詢問。
+- `dontAsk` 模式直接執行所有免權限工具。
 
-## 本次修正與原因
+## 審查重點
+- 與 D-172 的合併：分類順序為 always_ask → 唯讀的 Bash 命令 → `requires_permission`；`is_read_rule` 改用共用名稱對照。
+- `deny ["Re*"]` 與 `deny ["Read"]` 相同，不限制 Bash 的 `cat`（REQ-298 既有規定）。
 
-1. 移除 task 分支對 handoff/ 的異動（merge-guard 要求：交接單只在主 tree /home/ubuntu/Workspace/oh-my-moda/handoff/ 維護，不得納入 task 分支 commit）。
-2. CI lint 修正：`loop_.rs` 與 `permission/tests.rs` 皆為 `scripts/module-baseline.json` 登記的超標檔；D-095 的 `requires_permission` 閘門與三項新測試擴大了它們。壓縮 D-095 新增內容（`loop_.rs` 1192→1184、`permission/tests.rs` 955→906，回到基準值，基準檔未調高），並把 D-095 的三項行為測試遷入 `crates/oh-my-moda-config/tests/d095_tool_exempt.rs`（整合測試檔，不計入 `src/` 行數上限），驗證覆蓋不變。
-3. 增加交接筆記 `docs/notes/swe/D-095.md` 節 `## 2026-12-21 swe-20262129`（結果／根因／教訓）。
+## 測試
+- 新測試：`d095_*`、`d144_*`。
+- 併入 main 後執行全部 291 個測試執行檔：4377 項通過，1 項計時測試在高負載下失敗（`many_scripts_are_judged_quickly`），單獨重跑 3 次通過。
+- `MODULE-LINT OK`。沒有在缺少 bwrap 的環境執行。
+- 期待值有改變的既有測試與依據，列在交接單 Reply。
 
-未修項目：無（失敗分類為實作缺陷，無「屬其他任務／阻塞於其他 REQ／等其他任務部署後補驗」條件）。
-
-## 驗證
-
-- `cargo check --workspace --tests`：通過
-- `cargo test --workspace --no-fail-fast`：乾淨殼層環境（`env -u ANTHROPIC_*`）全通過；先前 6 個失敗為殼層遺留 `ANTHROPIC_AUTH_TOKEN` 等 legacy 環境變數所致，與本改動無關（同 PR 驗證說明）。
-- `scripts/py/module_lint.py`：`MODULE-LINT OK 499`
-
-## `git log --oneline main..HEAD`
-
-69d5576c5 D-095: 修正 PR 檢查失敗（移除 handoff/ 異動、D-095 程式碼與測試回到 module-baseline 上限、D-095 行為測試遷入 crate tests/）
-1cd6b2783 D-095: 從 task 分支移除 handoff/ 變更（merge-guard 要求）
-7da0dbd06 D-095: Manual 模式免權限工具不再逐次詢問
-
-## 驗收條件（D-095 backlog）
-
-- Manual 模式：todowrite 等免權限工具決策為 Allow（不逐次詢問）；bash 等需權限工具仍 Prompt。
-- deny 規則命中免權限工具仍為 Deny。
-- commit 含 Task ID；開 task PR（本單）。
-
-**已合入：** PR #560 9da7bd20959d7c054d56e6ee0dea31ac77af1802（pr_merge.py）
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

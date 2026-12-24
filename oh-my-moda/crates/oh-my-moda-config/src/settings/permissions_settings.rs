@@ -45,4 +45,7 @@ pub struct PermissionsSettings {
     /// REQ-043 FR-043-04：`--permission-prompt-tool mcp__<server>__<tool>`。僅 CLI 設定。
     #[serde(skip)]
     pub prompt_tool: Option<String>,
+    /// deny、ask 中有看不懂的 `Read(…)` 規則。無效的規則載入時已從清單剔除，唯讀命令的判定仍須知道（D-172）。
+    #[serde(skip)]
+    pub unclear_read_rule: bool,
 }

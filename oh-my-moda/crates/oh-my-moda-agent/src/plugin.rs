@@ -179,7 +179,7 @@ pub async fn download_plugin_url(url: &str) -> anyhow::Result<tempfile::NamedTem
         .get(parsed)
         .send()
         .await
-        .map_err(|e| anyhow::anyhow!("failed to download plugin from '{url}': {e}"))?;
+        .map_err(|e| anyhow::anyhow!("failed to download plugin from '{url}': {}", oh_my_moda_model::tls::describe_error(&e)))?;
     let status = response.status();
     if !status.is_success() {
         anyhow::bail!("failed to download plugin from '{url}': HTTP {status}");

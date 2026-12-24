@@ -2,11 +2,13 @@
 
 use std::path::{Component, Path};
 
+use super::external::is_external;
 use super::prefix::allow_positions;
 use super::segment::{assignment, base_name, is_complete, join, text_from, Reading};
 use super::writes::{approve, edit_rules, Place};
 use super::{short, Pattern};
-use crate::bash_script::{Heading, Item, Simple, Token};
+use crate::bash_script::{Heading, Item, Op, Simple, Token};
+use crate::permission::readonly::{self, builtins};
 use crate::permission::scope::within_working_directories;
 
 /// 帶範圍的規則不放行更長的命令。
@@ -17,6 +19,7 @@ const NEVER: [&str; 3] = ["eval", "exec", "setsid"];
 
 /// 命令可以放行時回傳其中一條規則，否則回傳原因。
 pub(super) fn permits<'r>(command: &str, readings: &[Reading], patterns: &[Pattern<'r>], place: Option<&Place>) -> Result<&'r str, String> {
+    let asked = place;
     let edits = place.map(|p| edit_rules(p.permissions));
     let place = place.zip(edits.as_ref()).map(|(p, permissions)| Place { permissions, ..*p });
     let place = place.as_ref();
@@ -39,13 +42,15 @@ pub(super) fn permits<'r>(command: &str, readings: &[Reading], patterns: &[Patte
     if command.contains("$\\\n") || command.contains('\0') {
         return Err("命令在 `$` 之後換行，allow 規則不放行".to_string());
     }
-    let mut walker = Walker { patterns, place, moved: false, rule: None };
+    let mut walker = Walker { patterns, place, asked, moved: false, simple: false, changed: false, rule: None };
     for reading in readings {
         if !is_complete(&reading.items) {
             return Err("命令的語法不完整，allow 規則不放行".to_string());
         }
         // 迴圈中後面的 `cd` 也會影響前面的寫入
         walker.moved = reading.items.contains(&Item::Open) && reading.items.iter().any(|i| matches!(i, Item::Command(c) if changes_directory(c)));
+        walker.simple = reading.items.iter().all(|i| matches!(i, Item::Command(_) | Item::Op(Op::Seq | Op::And | Op::Or | Op::Pipe)));
+        walker.changed = false;
         walker.run(&reading.items)?;
     }
     walker.rule.ok_or_else(|| no_rule(command))
@@ -79,7 +84,13 @@ fn changes_directory(cmd: &Simple) -> bool {
 struct Walker<'p, 'r> {
     patterns: &'p [Pattern<'r>],
     place: Option<&'p Place<'p>>,
+    /// 同 `place`，但保留 `Read(路徑)` 規則，供唯讀判定使用。
+    asked: Option<&'p Place<'p>>,
     moved: bool,
+    /// 沒有迴圈、群組與背景執行，前面靠規則放行的也都是外部程式；唯讀的段落才能不靠規則放行（FR-304-04）。
+    simple: bool,
+    /// 前面有靠規則放行或寫入檔案的段落，可能已改動檔案。
+    changed: bool,
     /// 第一條用到的規則。
     rule: Option<&'r str>,
 }
@@ -126,6 +137,7 @@ impl Walker<'_, '_> {
             self.words(cmd)?;
         }
         cmd.writes.iter().try_for_each(|w| approve(w, self.moved, self.place))?;
+        self.changed |= cmd.writes.iter().any(|w| w.text() != "/dev/null");
         self.moved |= changes_directory(cmd);
         Ok(())
     }
@@ -151,23 +163,28 @@ impl Walker<'_, '_> {
         }
         if let Some(found) = self.patterns.iter().find(|p| texts.iter().any(|t| p.matches(t))) {
             self.rule.get_or_insert(found.rule);
+            self.changed = true;
+            // 其他命令可能改變 shell 狀態（PATH、別名…），之後的命令名稱不一定是原本的程式
+            self.simple &= is_external(words);
             return Ok(());
         }
-        if self.is_harmless(words) { Ok(()) } else { Err(no_rule(&shown())) }
+        if self.is_harmless(cmd) || self.is_read_only(&shown()) { Ok(()) } else { Err(no_rule(&shown())) }
     }
 
-    /// 無副作用的內建命令，不需要規則。
-    fn is_harmless(&self, words: &[Token]) -> bool {
+    /// 無副作用的內建命令，不需要規則；判定與唯讀命令共用。
+    fn is_harmless(&self, cmd: &Simple) -> bool {
+        let (words, parsed) = (&cmd.written.words, &cmd.words);
         let (name, args) = (words[0].raw.as_str(), &words[1..]);
-        match name {
-            "pwd" | "true" | "false" | ":" | "echo" => true,
-            // `printf -v` 會設定變數
-            "printf" => args.first().is_none_or(|a| !a.plain.starts_with('-')),
-            // bash 會執行陣列索引中的命令替換，即使寫在單引號內
-            "test" | "[" | "[[" => !args.iter().any(|a| a.plain.contains("$(") || a.plain.contains('`')),
-            "cd" => matches!(args, [to] if self.stays_inside(to)),
-            _ => false,
+        if name == "cd" {
+            return matches!(args, [to] if self.stays_inside(to));
         }
+        parsed.len() == words.len() && builtins::check(name, &parsed[1..]).is_ok()
+    }
+
+    /// 這一段是唯讀的命令（D-172）。
+    fn is_read_only(&self, segment: &str) -> bool {
+        let Some(p) = self.asked.filter(|_| self.simple && !self.moved) else { return false };
+        readonly::check(segment, p.permissions, p.cwd, self.changed, || p.roots.clone()).is_ok()
     }
 
     /// `cd` 到工作目錄內的一般路徑。
@@ -196,6 +213,10 @@ fn check_word(word: &Token) -> Result<(), String> {
     if let Some(odd) = word.expansions.iter().find(|e| !known(e)) {
         return Err(format!("命令含「{}」，帶範圍的 allow 規則不放行", short(odd)));
     }
+    // 舊式算術 `$[…]`；雙引號內的不在 `expansions` 中
+    if has_old_arithmetic(&word.raw) {
+        return Err(format!("命令含「{}」，帶範圍的 allow 規則不放行", short(&word.raw)));
+    }
     if expands_braces(&word.raw) {
         return Err(format!("命令含大括號展開「{}」，帶範圍的 allow 規則不放行", short(&word.raw)));
     }
@@ -206,6 +227,22 @@ fn check_word(word: &Token) -> Result<(), String> {
 fn is_arithmetic(expansion: &str) -> bool {
     let inner = expansion.strip_prefix("$((").and_then(|e| e.strip_suffix("))"));
     inner.is_some_and(|e| e.chars().all(|c| c.is_ascii_digit() || " +-*/%()".contains(c)))
+}
+
+/// 是否有單引號以外、未跳脫的 `$[`。
+fn has_old_arithmetic(raw: &str) -> bool {
+    let (mut single, mut double) = (false, false);
+    let mut chars = raw.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\'' if !double => single = !single,
+            '"' if !single => double = !double,
+            '\\' if !single => drop(chars.next()),
+            '$' if !single && chars.peek() == Some(&'[') => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 /// 是否有沒加引號的 `{a,b}` 或 `{1..3}`。

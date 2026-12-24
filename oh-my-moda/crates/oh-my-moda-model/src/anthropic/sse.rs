@@ -172,6 +172,13 @@ impl SseAccumulator {
     }
 }
 
+/// 還沒有換行的 `line` 是否已是完整的 `message_stop` 事件；端點可能省略最後的換行（D-244）。
+fn is_message_stop(line: &[u8]) -> bool {
+    let data = line.strip_prefix(b"data:").filter(|data| data.ends_with(b"}"));
+    let event = data.and_then(|data| serde_json::from_slice::<Value>(data).ok());
+    event.is_some_and(|event| event["type"] == "message_stop")
+}
+
 /// 一次 `/v1/messages` 串流請求。
 pub(super) struct StreamAttempt<'a, 's> {
     pub model: &'a AnthropicModel,
@@ -208,7 +215,7 @@ impl AnthropicModel {
             .map_err(|error| AttemptError { error, output })
     }
 
-    /// 讀完 SSE 本體並累積到 `acc`。
+    /// 讀取 SSE 本體並累積到 `acc`；收到 `message_stop` 就結束，不等連線關閉（D-244）。
     async fn read_sse(
         &self,
         response: reqwest::Response,
@@ -224,6 +231,12 @@ impl AnthropicModel {
             while let Some(pos) = buf.iter().position(|b| *b == b'\n') {
                 let line: Vec<u8> = buf.drain(..=pos).collect();
                 acc.feed_line(&String::from_utf8_lossy(&line), sink)?;
+                if acc.saw_stop {
+                    return Ok(());
+                }
+            }
+            if is_message_stop(&buf) {
+                break;
             }
         }
         if !buf.is_empty() {
