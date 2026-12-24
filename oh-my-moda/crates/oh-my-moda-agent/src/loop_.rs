@@ -232,7 +232,7 @@ impl AgenticLoop {
                 }
             } else {
                 // No tool calls, we assume the model has returned a final answer.
-                let _hook_cwd = std::env::current_dir()
+                let _hook_cwd = crate::exec_cwd::current()
                     .map(|p| p.to_string_lossy().into_owned())
                     .unwrap_or_default();
                 match self.hooks.run_stop(&self.session_id, &_hook_cwd, self.scratchpad_dir.as_deref()).await {

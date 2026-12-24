@@ -11,7 +11,7 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::any::Any;
-use std::env;
+use crate::exec_cwd;
 use std::path::{Path, PathBuf};
 
 const NOTHING_DONE: &str = "The working directory was not changed and nothing was removed.";
@@ -157,10 +157,11 @@ fn remove_worktree(main: &Path, path: &Path, force: bool) -> Result<(), String> 
 
 fn go_back(state: &WorktreeState, main: &Path) -> anyhow::Result<String> {
     let original = &state.original_dir;
-    if env::set_current_dir(original).is_ok() {
+    if original.is_dir() {
+        exec_cwd::set(original);
         return Ok(format!("Returned to original directory: {}", original.display()));
     }
-    env::set_current_dir(main).map_err(|e| anyhow!("Cannot return to {} or {}: {e}", quoted(original), quoted(main)))?;
+    exec_cwd::set(main);
     Ok(format!(
         "The original directory {} no longer exists; returned to the main working tree instead: {}",
         quoted(original),
@@ -203,14 +204,14 @@ impl ExitWorktreeTool {
         if args.action != Action::Remove || !args.discard_changes {
             return None;
         }
-        let repo = Repo::at(&env::current_dir().ok()?);
+        let repo = Repo::at(&exec_cwd::current().ok()?);
         let current = Current::verified(state, repo.as_ref()).ok()?;
         Changes::inspect(&current.state, &current.main).loss()
     }
 
     fn exit(args: &Value, approved: Option<&Loss>) -> anyhow::Result<Value> {
         let args = Args::parse(args)?;
-        let cwd = env::current_dir();
+        let cwd = exec_cwd::current();
         let repo = cwd.as_ref().ok().and_then(|cwd| Repo::at(cwd));
         if let Some(repo) = &repo {
             state::log_old_file(repo);

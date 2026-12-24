@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 impl AgenticLoop {
     fn with_block_context<T>(&self, tool_name: &str, f: impl FnOnce(&BlockContext) -> T) -> T {
-        let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+        let cwd = crate::exec_cwd::current().unwrap_or_else(|_| PathBuf::from("."));
         let home = std::env::var_os("HOME").map(PathBuf::from);
         let memory_dir = memory::memory_dir_for(&cwd, home.as_deref().unwrap_or(Path::new("")));
         let tool_results = output_limit::readable_root(tool_name, &cwd);

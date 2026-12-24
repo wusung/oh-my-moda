@@ -1,4 +1,5 @@
 use super::*;
+use std::env;
 use std::fs;
 use std::process::Command as StdCommand;
 use tempfile;
@@ -181,4 +182,25 @@ fn test_session_state_applies_only_outside_linked_worktrees() {
     fs::remove_dir_all(&wt_a).unwrap();
     assert_eq!(current_worktree_root(), None, "worktree 已不存在");
     state::clear();
+}
+
+/// D-284／SA-213 疑點：子代理進入 worktree 只改寫自己的單元；主 session 的目錄、寫入範圍與狀態都不變。
+#[tokio::test]
+async fn test_subagent_enter_leaves_main_session_unchanged() {
+    let _lock = crate::tool::test_cwd::lock();
+    let (_tmp, repo, wt_a, _wt_b, _outside) = linked_worktree_fixture();
+    let _guard = DirGuard::enter(&repo);
+    let process_before = env::current_dir().unwrap();
+    state::scope_unit(async {
+        assert_eq!(crate::exec_cwd::current().unwrap(), repo, "子代理單元起始於呼叫者的目錄");
+        crate::exec_cwd::set(&wt_a);
+        assert_eq!(state::enter(&wt_a, &repo, state::Entry::Existing), None);
+        assert_eq!(crate::exec_cwd::current().unwrap().join("x"), wt_a.join("x"), "子代理的相對路徑指向其 worktree");
+        assert_eq!(current_worktree_root(), Some(wt_a.clone()));
+    })
+    .await;
+    assert_eq!(env::current_dir().unwrap(), process_before, "行程目錄不變");
+    assert_eq!(crate::exec_cwd::current().unwrap().join("x"), repo.join("x"), "主 session 的相對路徑仍指向原目錄");
+    assert_eq!(current_worktree_root(), None, "主 session 的寫入範圍不因子代理改變");
+    assert!(state::current().is_none());
 }

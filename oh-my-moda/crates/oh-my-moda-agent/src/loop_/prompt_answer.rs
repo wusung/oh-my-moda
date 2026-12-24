@@ -168,7 +168,7 @@ impl AgenticLoop {
             return fail("MCP is not available in this session".to_string());
         };
         // D-183：與 PreToolUse hook 共用同一份欄位轉換。
-        let cwd = std::env::current_dir().unwrap_or_default();
+        let cwd = crate::exec_cwd::current().unwrap_or_default();
         let args = json!({
             "tool_name": oh_my_moda_hooks::claude_tool_name(tool_name),
             "input": to_claude_input(tool_name, tool_args, &cwd),

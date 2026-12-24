@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 pub(super) fn cwd_and_home() -> (PathBuf, Option<PathBuf>) {
-    (std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")), std::env::var_os("HOME").map(PathBuf::from))
+    (crate::exec_cwd::current().unwrap_or_else(|_| PathBuf::from(".")), std::env::var_os("HOME").map(PathBuf::from))
 }
 
 /// 路徑規則的起點。

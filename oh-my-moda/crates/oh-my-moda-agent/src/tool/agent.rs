@@ -292,8 +292,8 @@ impl Tool for AgentTool {
                 })));
             }
 
-            // Execute the prompt to get the subagent's output
-            let agent_output = exec_agent.run(queued_prompt.to_string(), None).await?;
+            // Execute the prompt to get the subagent's output. D-284：子代理在自己的執行單元內，EnterWorktree 只改寫它自己的目錄與狀態。
+            let agent_output = crate::tool::worktree_access::state::scope_unit(exec_agent.run(queued_prompt.to_string(), None)).await?;
 
             Ok(serde_json::json!({
                 "output": agent_output,

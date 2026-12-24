@@ -65,7 +65,8 @@ pub(super) fn prepare(availability: &Availability, command: &str, fs: &SandboxFi
         Availability::NestedUserns(path) => (path, true),
         Availability::Unavailable(reason) => anyhow::bail!("{reason}"),
     };
-    let cwd = std::env::current_dir()?;
+    // D-284：bwrap 內的 --chdir 與可寫範圍跟呼叫者執行單元的目錄。
+    let cwd = crate::exec_cwd::current()?;
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let tmp = crate::scratchpad::user_tmp();
     let other_settings: Vec<PathBuf> = oh_my_moda_config::env::lookup_env("OMMD_SETTINGS_FILE")

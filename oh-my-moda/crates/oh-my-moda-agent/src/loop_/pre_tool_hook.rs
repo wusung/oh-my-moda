@@ -88,7 +88,7 @@ impl AgenticLoop {
     pub(super) async fn prepare_call(&self, call: &ToolCall) -> Prepared {
         let mut prepared = Prepared { call: call.clone(), hook: HookGate::default(), denied: None, notices: Vec::new() };
         let Some(tool) = self.tools.get(&call.name) else { return prepared };
-        let cwd = std::env::current_dir().unwrap_or_default();
+        let cwd = crate::exec_cwd::current().unwrap_or_default();
         let sent = self.file_target(&call.name, &call.args).map_or_else(|| call.args.clone(), |t| t.gate_args(&call.args));
         let outcome = self
             .hooks

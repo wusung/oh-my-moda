@@ -56,7 +56,7 @@ impl AgenticLoop {
             }
             // Format messages for the model API
             let formatted_prompt = self.next_request(&mut messages);
-            let _hook_cwd = std::env::current_dir()
+            let _hook_cwd = crate::exec_cwd::current()
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_default();
 
