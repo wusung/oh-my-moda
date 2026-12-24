@@ -84,6 +84,9 @@ impl Prompt {
             // 每 20ms 檢查一次是否已取消。終端的內部緩衝在 open 時已清空，poll 看得到全部輸入。
             #[cfg(unix)]
             if (self.tty || prompt_hook_installed()) && poll_stdin(20) == 0 {
+                if let Some(idle) = PROMPT_IDLE.get() {
+                    idle();
+                }
                 continue;
             }
             let chunk = match self.stdin.fill_buf() {

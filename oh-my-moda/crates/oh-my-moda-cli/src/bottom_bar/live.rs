@@ -69,7 +69,8 @@ pub(crate) fn finish_live(rows: impl FnOnce() -> String) {
     let rows = rows();
     b.preview.clear();
     b.queue_dialogue(rows);
-    if active() && BUSY.load(Ordering::SeqCst) && !b.paused && !(b.shown.is_empty() && b.dialogue.is_empty()) {
+    let resizing = active() && BUSY.load(Ordering::SeqCst) && b.hide_while_resizing();
+    if active() && BUSY.load(Ordering::SeqCst) && !b.paused && !resizing && !(b.shown.is_empty() && b.dialogue.is_empty()) {
         b.paint();
     } else {
         emit(&std::mem::take(&mut b.dialogue));
@@ -92,9 +93,8 @@ pub(super) fn print_above(write: &mut dyn FnMut()) {
         break;
     }
     if let Some(b) = held.as_mut() {
-        // 縮放後位置已變，交給下一次重繪清除。
-        if term::size() == Some(b.size) && !term::resumed() {
-            emit(&b.erase_preview());
+        if !term::resumed() {
+            b.step_aside();
         }
     }
     write();
