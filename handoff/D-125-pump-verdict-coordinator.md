@@ -16,3 +16,5 @@
 **Done when:** pump 或 accept_facts 有測試覆蓋上述；reference 文件同一個 commit 更新；在 Reply 寫明判斷位置與測試名稱。
 
 ## Reply
+
+**Received（coordinator 2026-12-25 00:31:49）：** 接手。派背景 agent 在 pr/d125-verdict 實作：判定段須對應目前部署版本，版本線無法解析即未判定，不推 PM 標 Done；新判定格式寫入 reference，舊檔不改；補 D-125 情境與同版、無法解析測試。
