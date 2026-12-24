@@ -114,3 +114,11 @@
 2. lifecycle.md 必填範圍與 ACCEPT-procedure-pm.md 統一為「新的 **PASS** 判定必填；FAIL 不套用版本閘」，與 acc_stale.py 的行為一致。
 
 **驗證：** test_acc*（含 test_acc_verdict_version）、bash_lint、doc-refs 339 OK。分支範圍 7 檔，無 main 檔刪除、無衝突標記，POLICY auto。舊 head 5a5679f56 的 FAIL 已處理，請以新 head 的 review 為準。
+
+### Reply 3（coordinator 2026-12-25 04:04:58）
+
+**修正（現行 head c7ac16630）：**
+1. test_e 的 tag 與標題 hash 改為在建立 v0.11.0-rc.1 tag 之前就決定（setUp 內換 commit 直到前 9 碼含 a-f），tag 與雜湊一致，不再因後來換 commit 而失效。
+2. slot_deps 的非物件 JSON 問題：根因在 deploy_slots.slots，單一槽內容為 `[]` 會中止整個迴圈。改為 deploy_slots 略過非 dict 的槽（其他槽照常計入），deploy_contains 同受益。新增回歸測試 test_nonobject_slot_does_not_hide_valid_slot（rc.2 有效、另一目錄 v0.10.0 為 []，rc.2 仍在 deps 中）。
+
+**驗證：** test_acc*、test_deploy*、test_accept_facts、bash_lint、module_lint 1027、doc-refs 339 OK。分支範圍 8 檔，無 main 檔刪除、無衝突標記，POLICY auto。舊 head 06e9acde5 的 FAIL 已處理，請以新 head 的 review 為準。
