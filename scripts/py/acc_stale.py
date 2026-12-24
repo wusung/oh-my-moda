@@ -1,6 +1,11 @@
 #!/usr/bin/env -S python3 -I
 """驗收檔是否過期（lib-roles.sh acc_stale／accepted、qa_gate.py accepted 共用；推進器規則 6）。
 
+判定對應版本（D-125-pump-verdict 2026-12-25；verdict_applies）：推進器只把 PASS 當成有效判定，前提是判定段說明它對應的部署：
+  新格式：判定段（含最後判定行的 `##` 段）有一行 `**判定版本：** <X.Y.Z-rc.N 或 vX.Y.Z>`，值須等於部署 semver（rc）或與部署 semver 同一版本線（vX.Y.Z）。
+  舊格式（沒有該行，既有驗收檔不改）：段標題列的部署 hash 須與 deployed.json hash 前綴相符。
+  值無法解析、部署紀錄缺、判斷不出 → 未判定（不推 PM 標 Done）。只改推進器的 PASS；FAIL、done_verdict.py（done-audit）不受影響。
+
 過期＝該任務在驗收之後有新的程式改動，舊的 PASS／FAIL 不能再拿來標 Done／Redo，要 qa 重驗。任一成立即過期：
   a) 舊條件：main 上有非 merge commit 改 oh-my-moda/crates、標題帶該 Task ID（邊界精確），且比驗收檔最後一次 commit 新。
   b) 2026-12-18 起：main 上有該任務 swe 分支的 PR 合併（merge 標題 `Merge pull request #N from <owner>/<ID>-swe-…`，
@@ -44,7 +49,9 @@
   acc_stale.py --root R [--deployed H] plan <ID…>  乾跑：每個 ID 印一行（同上），最後一行 `ACC-PLAN <過期數>/<總數>`；exit 0
                                                    （推進器規則 6 以此一次查全部 ID；同一程序內相同的 git 查詢只跑一次，MemoCtx）
   acc_stale.py --root R pending <ID…>              每個待 PM 判定的 ID 印一行（只印 ID）；有任一 exit 0，沒有 exit 1
-  acc_stale.py verdict < 驗收檔                     最新一輪最後一個判定行：印 PASS／FAIL；沒有判定或是 WITHDRAWN → 不印；exit 0
+  acc_stale.py verdict [--stamp <deployed.json>] < 驗收檔
+                                                   推進器規則 6 的 acc_verdict：最新一輪最後一個判定行：印 PASS／FAIL；沒有判定、WITHDRAWN，
+                                                   或 PASS 不對應目前部署（verdict_applies）→ 不印；exit 0
 """
 import json
 import re
@@ -54,6 +61,7 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
 import backlog  # noqa: E402
+import deploy_contains  # noqa: E402
 import deploy_picks  # noqa: E402
 import path_log_cache  # noqa: E402
 import pr_lib as L  # noqa: E402
@@ -155,6 +163,59 @@ def verdict(text):
     """同 lib-roles.sh acc_verdict：PASS／FAIL；沒有判定或 PM 已撤回（WITHDRAWN）→ None（待重驗）。"""
     v = last_verdict(text)
     return None if v == "WITHDRAWN" else v
+
+
+VER_LINE_RE = re.compile(r"^判定版本\s*[:：]\s*(.*)$")
+VER_VAL_RE = re.compile(r"^v?(\d+\.\d+\.\d+)(-rc\.\d+)?$")
+SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+")
+HEX_RE = re.compile(r"(?<![0-9A-Za-z])(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}(?![0-9A-Za-z])")
+
+
+def verdict_section(text):
+    """最新一輪中含最後判定行的段（行首「## 」起、到下一個「## 」前）；沒有判定 → ""。"""
+    rnd = latest_round(text)
+    ms = list(VERDICT_RE.finditer(rnd))
+    if not ms:
+        return ""
+    end = ms[-1].start()
+    i = rnd.rfind("\n## ", 0, end)
+    nxt = rnd.find("\n## ", end)
+    return rnd[i + 1 if i >= 0 else 0: nxt if nxt >= 0 else len(rnd)]
+
+
+def verdict_applies(text, dep):
+    """PASS 是否對應目前部署（D-125-pump-verdict 2026-12-25；只給推進器規則 6 的 acc_verdict 用）。
+    dep＝deployed.json 的 {"hash", "semver"}。判定段＝含最後判定行的 `##` 段：
+      有「判定版本：」行（取最後一行，去掉 * 與反引號後比對）→ 新格式：值 `X.Y.Z-rc.N` 或 `vX.Y.Z-rc.N` 須等於部署 semver；
+        值 `vX.Y.Z`（或 `X.Y.Z`）須與部署 semver 的 X.Y.Z 相同（版本線）。值無法解析 → False。
+      沒有此行 → 舊格式（D-125 既有驗收檔）：段標題列內第一個部署 hash（7～40 位、含 a-f）須與部署 hash 前綴相符。
+    其餘（段不存在、部署資料缺、標題無 hash）→ False＝未判定，不得預設有效。"""
+    sec = verdict_section(text)
+    if not sec:
+        return False
+    sem, cur = dep.get("semver") or "", dep.get("hash") or ""
+    vals = [m.group(1).strip() for ln in sec.splitlines()
+            for m in [VER_LINE_RE.match(ln.replace("*", "").replace("`", "").strip())] if m]
+    if vals:
+        m = VER_VAL_RE.match(vals[-1])
+        if not m or not SEMVER_RE.match(sem):
+            return False
+        base, rc = m.groups()
+        return sem == base + rc if rc else sem.split("-")[0] == base
+    h = HEX_RE.search(sec.split("\n", 1)[0])
+    return bool(h and len(cur) >= 7 and (cur.startswith(h.group(0)) or h.group(0).startswith(cur)))
+
+
+def pump_verdict(text, dep):
+    """推進器規則 6 的 acc_verdict：verdict() 加上 PASS 須對應目前部署（verdict_applies）；不對應 → None（未判定，不推 PM 標 Done）。"""
+    v = verdict(text)
+    return v if v != "PASS" or verdict_applies(text, dep) else None
+
+
+def read_stamp(path):
+    """部署紀錄 deployed.json → {"hash", "semver"}（讀法同 deploy_contains.load_stamp）；讀不到 → 空值。"""
+    h, sem = deploy_contains.load_stamp(path)
+    return {"hash": h, "semver": sem}
 
 
 def awaiting_verdict(text):
@@ -345,8 +406,9 @@ def line(i, st, why):
 
 
 def main(argv):
-    if argv == ["verdict"]:
-        v = verdict(sys.stdin.read())
+    if argv[:1] == ["verdict"] and (len(argv) == 1 or (len(argv) == 3 and argv[1] == "--stamp")):
+        stamp = argv[2] if len(argv) == 3 else str(STAMP)   # 推進器：lib-roles.sh acc_verdict 傳 $STAMP
+        v = pump_verdict(sys.stdin.read(), read_stamp(stamp))
         if v:
             print(v)
         return 0

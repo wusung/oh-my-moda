@@ -234,7 +234,7 @@ acc_stale() { python3 -I "$ROOT/scripts/py/acc_stale.py" --root "$ROOT" "$1" >/d
 accepted()   { on_main "docs/acceptance/$1.md" && ! acc_stale "$1"; }
 # 驗收判定（使用者 2026-12-06：「調整為 qa 做執行驗收測試。pm 做判定」）：qa 寫的實測檔沒有判定行，PM 判定後才補最後一行 ACCEPTANCE PASS|FAIL（撤回：ACCEPTANCE WITHDRAWN，2026-12-20 SA-110）
 acc_verdict() { local d; for d in "" oh-my-moda/; do git -C $ROOT show "main:${d}docs/acceptance/$1.md" 2>/dev/null && break; done \
-  | python3 -I "$ROOT/scripts/py/acc_stale.py" verdict; }   # 最新一輪（acc_latest）最後一個判定行，可帶附註如「ACCEPTANCE PASS（AC-10 除外…）」；ACCEPTANCE WITHDRAWN（PM 撤回）→ 空＝待重驗
+  | python3 -I "$ROOT/scripts/py/acc_stale.py" verdict --stamp "$STAMP"; }   # 最新一輪（acc_latest）最後一個判定行，可帶附註如「ACCEPTANCE PASS（AC-10 除外…）」；ACCEPTANCE WITHDRAWN（PM 撤回）→ 空＝待重驗；PASS 須對應目前部署（判定版本行，見 acc_stale.py 檔頭；D-125-pump-verdict）→ 不對應空
 qa_audited() { on_main "docs/qa/audit/$1.md"; }
 swe_facts() {   # 2026-12-05 起：dev-N 改 code＋cargo check → 交合併單 → 等 platform 批次結果（wait）→ FAIL 退回本人修（fix）／PASS（done）後由 lead 派下一個任務或關 tab
   # 實作與階段（start／dev／decide／handoff／seal／prep／wait／fix／conflict／done／unknown）：scripts/py/swe_facts.py 檔頭（2026-12-10 由 bash 搬入，新增 conflict 階段）
