@@ -30,3 +30,5 @@
 **進度（coordinator 2026-12-25 05:29）：** #803 已合併。變異證明（cap／去重／lock／fail-closed 各拿掉一項看測試是否失敗）派背景 agent 在暫存 worktree 執行，不動主 tree；結果回來後補 Done。
 
 **進度（coordinator 2026-12-25 05:34）：** 變異證明完成（基準 origin/main 84 OK）：M1 cap（review_slots.py:57）30 失敗 → 抓到；M2 同 PR 他 head（review_slots.py:55）3 失敗 → 抓到；M3 移除 flock（review_state.py:89）FAIL3／ERROR2 → 抓到（單次實跑，併發測試耗時 126 秒，需確認 CI 穩定性）；M4 bind token 檢查（review_slots.py:110）2 失敗 → 抓到。**M4b 缺口：** bind 改寫同 (PR,head) 的他人紀錄（review_slots.py:113）0 失敗。補測試中，完成後寫 Done。
+
+**進度（coordinator 2026-12-25 05:35）：** M4b 補測試開 PR #811（pr/review-bind-isolation，head 82dc3516d，POLICY auto，只含 scripts/tests/test_review_bind_isolation.py）。新測試 3 項：clean 通過；對 bind 改寫同 (PR,head) 的變異 2 項失敗（抓到）；review 全套 87 OK。#811 合入後，M1～M4b 皆有測試覆蓋，屆時寫 Done。
