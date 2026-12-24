@@ -26,3 +26,7 @@
 > 附註（不列為退回理由）：偶發單修正期間若 main 因別的原因變紅，`fix_dispatch` 會在該單返回，不會執行 `red_triage`，新的失敗不會由此寫 triage 單。這符合「有未修的 verify-fail 單就不另開」的現行規則，但偶發單不再因 main 綠過而結案，發生機會變高；修正時可一併考慮。
 
 ## Reply
+
+**Received（coordinator 2026-12-24 14:54:51）：** 一項：main 不是紅的時，較新的無標記單提前返回，擋住較舊的偶發單；300 秒節流的返回也會擋。改為記下後繼續往下找偶發單，補多單測試。
+
+**Done（coordinator 2026-12-24 14:54:51）：** 已重推 head e5709cff1（含合入 main 解 automation.md 衝突，雙方內容皆保留；POLICY auto，無衝突標記）。fix_dispatch：較新的單無標記且 main 非紅、已有 PR 紀錄、或 300 秒節流內 → 記為 hold 後繼續，只再找有 `**偶發：**` 的單；main 紅時遇 hold 即停（維持只處理最新一張未修的單）；有 hold 時仍不呼叫 red_triage（同舊碼提前返回）。automation.md 規則 10 補一句。新增 3 測試：新單無標記＋舊單偶發、main 綠 → 派舊單（--no-overflow），300 秒內下一輪新單節流不擋、新單 log 只一行；main 紅 → 只派新單；新單已有 PR 紀錄、main 綠 → 派舊單。舊程式 FAILED failures=2；test_main_broken* 36 OK、test_mem_gate／test_verifyfail_route／test_swe_tab_label OK、BASH-LINT OK、MODULE-LINT OK 977、doc-refs E2E PASS 334、pump-blocker E2E PASS 145。附註（偶發單修正期間 main 另因別的原因變紅不寫 triage 單）本輪未改，維持「有未修的 verify-fail 單就不另開」。

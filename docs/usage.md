@@ -354,18 +354,31 @@ ommd 新增 `--list-models` 選項，允許使用者列出當前配置端點提�
 ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
 
 - `ommd plugin init <name> [--directory <dir>]`：建立新外掛，預設於 `~/.claude/skills/<name>/` 建立並寫入合法的 plugin.json manifest；`<name>` 為位置參數，`--directory` 為選項。
-- `ommd plugin validate <path>`：驗證外掛路徑。檔案路徑做 JSON 語法解析，失敗輸出 line/column 錯誤位置並以結束代碼 1 退出；目錄路徑委派既有驗證邏輯；不存在回 NOT_FOUND 並以結束代碼 1 退出。
+  - 已知限制（v0.8.0 起，尚無修正版，D-267）：建立的外掛在 ommd 可以使用，但在 Claude Code 驗證會失敗。要給 Claude Code 使用時，請把 `plugin.json` 移到外掛目錄下的 `.claude-plugin/`，並把 `author` 由字串改成物件，例如 `"author": {"name": "您的名稱"}`。
+  - `plugin.json` 留在外掛根目錄時，`ommd plugin validate <外掛目錄>` 不會檢查它。請照上一點移動，或直接指定 `plugin.json` 的路徑驗證。
+  - 已知限制（v0.8.0 起，尚無修正版，D-267）：對同一個名稱重複執行 `ommd plugin init`，會直接覆寫既有的 `SKILL.md` 與根目錄的 `plugin.json`，沒有提示。請先備份，或使用新的名稱；名稱不要含斜線或 `..`。
+- `ommd plugin validate <path>`：驗證外掛目錄或單一清單檔。有錯誤時結束碼為 1，訊息指出檔案與欄位，JSON 語法錯誤另指出行與欄；路徑不存在時結束碼也是 1。
+  - 指定目錄（v0.11.0 起，尚未出版，D-264）：先檢查 `.claude-plugin/` 下的 `plugin.json` 與 `marketplace.json`，兩個都有就都檢查，再檢查技能。沒有清單也沒有技能時結束碼為 1；有清單就不要求一定要有技能。
+  - 指定檔案：只檢查該檔，`plugin.json` 的檢查項目與指定目錄時相同（v0.11.0 起；更早的版本只檢查 JSON 語法）。
+  - `plugin.json`：缺 `name`、欄位型別錯誤（例：`"hooks": 5`）是錯誤；未知欄位、`author` 寫成字串只警告。
+  - `marketplace.json`：只檢查 JSON 語法。
+  - 清單檔存在但讀不到（沒有權限、連結目標不存在、是目錄）時是錯誤。
   - 外掛根目錄的 `bin/`（含子目錄）只要有任何檔案（符號連結也算），stderr 會印 `warning: <外掛名稱>: bin/ directory contains files (<bin 路徑>); claude.ai rejects plugins with bin/ contents`；外掛名稱取 `.claude-plugin/plugin.json` 的 `name`，沒有就用目錄名稱。只檢查是否存在，不讀、不執行 bin/ 內的檔案。沒有 `bin/` 或 `bin/` 是空的不警告。
   - `--strict`：有任何 warning 就以結束代碼 1 退出（未加時 warning 不影響結束代碼，仍為 0）。例：`ommd plugin validate ./my-plugin --strict`（對應 SA-142 / REQ-133）。
 - `ommd plugin uninstall <name>`：移除外掛註冊，並同步刪除 `~/.claude/skills/<plugin>/` 技能目錄。
 - `ommd plugin install <plugin>[@marketplace] --json`（SA-121 / REQ-121）：以 JSON 輸出單一物件，含 `commandPrinted`、`commandFailed` 兩個布林欄位。無 install 命令時兩欄皆 false；安裝命令向 stderr 寫入至少一個位元組即設 commandPrinted=true（不緩存內容）；非零退出、訊號終止、逾時 kill 設 commandFailed=true；commandFailed=true 時仍輸出合法 JSON，整體 exit code 與既有錯誤處理一致，失敗僅以 JSON 欄位回報。
 - 已知限制：`ommd plugin install <名稱>@<marketplace>` 會顯示已安裝，實際沒有取得外掛；請改由本機路徑安裝（SA-083）。
-- 已知限制（v0.8.0～v0.10.0 實測，尚無修正版）：部分外掛子命令沒有實際作用，卻一律以結束碼 0 結束（D-263）。
-  - `ommd plugin eval`、`ommd plugin test` 不會評估外掛或執行測試，路徑不存在時也是結束碼 0。不要用在 CI。
-  - `ommd plugin configure`、`restore-set-aside`、`tag` 只印出說明，已安裝的外掛也會顯示找不到。
-  - `ommd plugin prune` 不會清理任何外掛。
-  - `ommd plugin update` 只會更新從 git 位址安裝的外掛（v0.9.0 起）。指定的外掛是從本機安裝或沒有安裝時，不會更新，結束碼仍為 0；請勿以結束碼判斷是否已更新。v0.8.0 不能從 git 位址安裝，這個命令沒有作用。
-  - 要在 CI 檢查外掛，請用 `ommd plugin validate`，有錯時結束碼為 1。驗證目錄時不檢查 `plugin.json`，檔案損壞仍顯示通過（D-264），請兩個都執行：
+- `ommd plugin eval`、`test`、`configure`、`restore-set-aside`、`tag`：尚未支援。v0.11.0 起（尚未出版）一律以結束碼 1 結束，並在 stderr 說明（D-263）。要檢查外掛內容請用 `ommd plugin validate`。
+- `ommd plugin prune`：ommd 不會自動安裝相依的外掛，因此沒有可移除的項目，結束碼 0。
+- `ommd plugin update [名稱]`（v0.11.0 起，尚未出版，D-263）：
+  - 指定名稱：從 git 位址安裝的外掛會更新。其他來源尚未支援更新，沒有安裝的外掛也無法更新，兩者結束碼都是 1，版本不變。
+  - 不帶名稱：更新所有從 git 位址安裝的外掛，並列出沒有更新的外掛與原因。其中一個失敗時保留它的原版本、繼續更新其餘外掛，最後列出失敗項目並以結束碼 1 結束；來源不支援更新不算失敗。
+  - 更新成功後，`ommd plugin list` 顯示新版 `plugin.json` 的 `version`，並取代安裝時以 `--version` 指定的值；新版沒有標示 `version` 時顯示 `(v)`。
+  - 已知限制（尚無修正版，D-266）：安裝時不會記錄 `plugin.json` 的版本。沒有用 `--version` 安裝的外掛，第一次更新前 `ommd plugin list` 仍顯示 `(v)`。
+- **行為變更（v0.11.0 起，尚未出版）：** 上述五個命令與部分 `update` 由結束碼 0 改為 1，`validate` 指定目錄時會擋下損壞的 `plugin.json`，原本通過的 CI 腳本可能因此失敗。
+- 已知限制（v0.8.0～v0.10.0）：
+  - 上述五個命令沒有實際作用，`update` 也可能沒有更新，結束碼卻都是 0。不要用在 CI，也不要以結束碼判斷是否已更新。v0.8.0 不能從 git 位址安裝，`update` 沒有作用。
+  - `ommd plugin validate` 指定目錄時不檢查 `plugin.json`，檔案損壞仍顯示通過。在 CI 請兩個都執行：
 
     ```bash
     ommd plugin validate ./my-plugin
@@ -932,7 +945,8 @@ v0.10.0-rc.1 起，Manual（`default`）模式下，不需權限的工具直接�
 - v0.10.0-rc.1 的 `read`、`glob`、`grep` 讀取工作目錄以外的檔案時也不會詢問。需要限制時，請加上 `permissions.deny` 規則。
 - 以 deny 限制讀取時，只 deny `Read` 不夠，還要 deny `Grep`，v0.10.0 與更早的版本另外要 deny `fs`；Bash 命令也能讀檔。v0.11.0 以前，指定路徑的規則不可靠，機密檔請移出 ommd 讀得到的位置；v0.11.0 起（尚未出版）改以實際檔案比對，見「檔案路徑的權限規則」（D-148）。
 - `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 目前無法用 `permissions.deny` 或 `--disallowed-tools` 禁用。這四個工具只登記與查詢代理，不執行命令；要禁止代理執行工作，請 deny `Agent`。
-- deny `EnterWorktree`、`ExitWorktree` 目前無效，v0.9.0 也有這個問題。需要限制時請使用預設模式（`default`），這兩個工具會先詢問。
+- deny `EnterWorktree` 目前無效，v0.9.0 也有這個問題。需要限制時請使用預設模式（`default`），這個工具會先詢問。
+- deny `ExitWorktree` 在 v0.10.0 以前（含）無效。v0.11.0 起已修正（尚未出版，D-249），但 `default` 模式只在會捨棄變更時詢問；需要限制時請加上 deny 或 ask 規則。
 - deny 與 ask 的工具名稱目前不支援 `*`（D-144）。例如 `"*"` 不會生效，啟動時會顯示警告。請逐一寫出工具名稱。
 - v0.10.0 與更早的版本，部分工具的核准提示不會顯示完整內容：WebFetch 的網址過長時會截斷，MCP 工具不顯示參數，Write、Edit 只顯示路徑、不顯示要寫入的內容。核准前若看不到完整內容，請拒絕該請求。v0.11.0 起已修正（尚未出版，D-184）。
 
@@ -1769,12 +1783,33 @@ v0.11.0 起（尚未出版），進出狀態存在 `~/.local/state/ommd/worktree
 
 | 情況 | `ExitWorktree` 的行為 |
 |---|---|
-| 以 `name` 或 `ommd --worktree` 建立的 worktree | 回到原目錄並移除 worktree；分支保留。有未提交變更時，互動模式先詢問，`-p` 拒絕 |
-| 以 `path` 進入的 worktree | 回到原目錄，保留 worktree |
+| 以 `name` 或 `ommd --worktree` 建立的 worktree | 回到原目錄，依 `action` 保留或移除（見下方） |
+| 以 `path` 進入的 worktree | 只能用 `keep` 離開；`remove` 回報錯誤，留在原地 |
 | 這個會話沒有進入 worktree | 回報錯誤，不切換目錄，也不移除任何內容 |
 | worktree 目錄已被刪除 | 回到原目錄，不移除任何內容 |
 | 原目錄已不存在 | 回到主工作樹，結果訊息會說明 |
 | 無法取得 worktree 清單，或 worktree 已不屬於目前的 repo | 回報錯誤，不切換目錄，也不移除任何內容 |
+
+v0.11.0 起（尚未出版），`ExitWorktree` 必須提供 `action`，與 Claude Code 相同（D-249）。**不相容變更：** 以前沒有參數，一律移除 ommd 建立的 worktree，並保留分支。
+
+| 參數 | 行為 |
+|---|---|
+| `action: "keep"` | 回到原目錄，保留 worktree、分支與所有變更，不詢問 |
+| `action: "remove"`，沒有變更 | 移除 worktree 與 ommd 為它建立的分支，不詢問。之後可以用同一個名稱再建立 |
+| `action: "remove"`，有變更 | 拒絕並列出數量，任何權限模式都一樣 |
+| `action: "remove"` 加 `discard_changes: true`，有變更 | `default`、`acceptEdits`、`plan` 模式先顯示核准畫面，寫明會遺失的數量；`-p` 與 `dontAsk` 模式拒絕。`auto` 模式由安全審查決定，審查無法使用時改為詢問，`-p` 則拒絕。`bypassPermissions` 或有 `ExitWorktree` 允許規則時直接移除。**遺失的內容無法復原** |
+
+- 沒有 `action`、值不正確或有多餘的參數時，回報錯誤，不做任何事。
+- 「變更」包括：未提交與未追蹤的檔案、原分支沒有的 commit、在 worktree 內啟動且仍在執行的背景命令。被 git 忽略的檔案不算，會隨 worktree 刪除。
+- 無法判斷時視為有變更，例如 worktree 含 submodule，或 repo 未受信任而略過 `git status`。
+- 核准之後、移除之前會再檢查一次。檔案清單、commit 或背景命令與核准時不同就不移除，需要重新呼叫。只比對清單，不比對內容：詢問期間再次修改已在清單上的檔案，仍會移除。
+- 只刪除 ommd 為該 worktree 建立的分支。worktree 已切換到其他分支時，兩個分支都保留。
+- 刪除分支前會確認它仍指向檢查時的 commit。分支已移到其他 commit、在另一個 worktree 使用中（包括正在 rebase 或 bisect），或 git 失敗時，會保留分支並說明原因，結果的 `deleted_branch` 為 `null`。本機分支落後 `origin/main` 不影響刪除。
+- 以 `git worktree lock` 鎖住的 worktree 不會移除，加上 `discard_changes: true` 也一樣。
+- 移除 worktree 不會結束其中的背景命令。以 `setsid` 等方式脫離的命令偵測不到。
+- 允許、詢問與拒絕規則可以寫 `ExitWorktree` 或 `ExitWorktreeTool`。
+
+其他規則：
 
 - `EnterWorktree` 的 `path` 必須是 `git worktree list` 列出的 linked worktree。一般目錄、worktree 的子目錄、主工作樹與其他 repo 都會拒絕。
 - 以 `--resume`、`--continue` 或 `/resume` 恢復會話後，仍可離開該會話先前進入的 worktree。恢復時不會自動回到 worktree。
@@ -3382,7 +3417,7 @@ ommd plugin update repo                               # 重新 clone 並換版�
 - 不支援 `#ref` 指定分支或 tag。
 - 原有的來源行為不變：本機路徑、`.zip`、不是 `<owner>/<repo>` 形式的 http(s) URL，以及不含 `/` 的 marketplace 名稱。
 
-已知限制：`plugin update` 只更新 git 來源的外掛，指定其他來源或沒有安裝的外掛時不會更新，結束碼仍為 0（D-263）；更新全部外掛時，遇到第一個 git 外掛更新失敗就會結束；不同 owner 但 repo 同名的外掛會使用同一個註冊名稱；`git@…` 開頭的 marketplace 規格會被當成 SSH 位址而拒絕。
+已知限制：`plugin update` 只更新 git 來源的外掛；v0.10.0 以前，指定其他來源或沒有安裝的外掛時結束碼仍為 0，更新全部外掛時遇到第一個失敗就會結束（v0.11.0 起已修正，尚未出版，D-263）；不同 owner 但 repo 同名的外掛會使用同一個註冊名稱；`git@…` 開頭的 marketplace 規格會被當成 SSH 位址而拒絕。
 
 （對應 SA-134 / REQ-125）
 

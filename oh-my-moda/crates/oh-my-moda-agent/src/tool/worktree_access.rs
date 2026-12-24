@@ -6,6 +6,7 @@
 //!
 //! `.worktreeinclude` 的用途只有建立 worktree 時複製檔案，不影響此處判斷（FR-189-08 (e)，D-171）。
 
+pub mod changes;
 pub mod location;
 pub mod repo;
 pub mod state;

@@ -159,7 +159,7 @@ fn get_tools_by_names(
             "write" => Some(Arc::new(WriteTool::new())),
             "edit" => Some(Arc::new(EditTool::new())),
             "enterworktree" => Some(Arc::new(EnterWorktreeTool::new(Arc::clone(&settings)))),
-            "exitreeworktree" => Some(Arc::new(ExitWorktreeTool::new())),
+            "exitworktree" | "exitworktreetool" => Some(Arc::new(ExitWorktreeTool::new())),
             "glob" => Some(Arc::new(GlobTool::new())),
             "grep" => Some(Arc::new(GrepTool::new())),
             "webfetch" => Some(Arc::new(WebFetchTool::new())),

@@ -2,9 +2,9 @@
 **PR:** #761 https://github.com/wusung/oh-my-moda/pull/761
 **分支：** D-172-swe-20262374
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-172-swe-20262374
-**Head：** 2ac18c1968d3ae272bdb8cf7fb0c0942f5748033
+**Head：** 7a505cedc0945fa8c049857a02f65d16a7611624
 **標題：** D-172: 唯讀的 Bash 命令免詢問
-**開立：** task_pr.py 2026-12-24 14:05:24（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-24 15:01:58（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID：** D-172（REQ-304 A 階段，不含 git）

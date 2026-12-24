@@ -24,7 +24,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 pub(crate) use file_preview::FilePreview;
-pub(crate) use header::{display_name, render_tool_call};
+pub(crate) use header::{display_name, render_tool_call, truncate_chars};
 pub use marker::{set_marker_repaint, user_message_shown};
 pub(crate) use marker::turn;
 pub(crate) use result::{render_notice, render_refusal, render_tool_result};

@@ -418,7 +418,8 @@ fn git(dir: &Path, args: &[&str]) {
     assert!(out.status.success(), "git {args:?}：{}", String::from_utf8_lossy(&out.stderr));
 }
 
-/// 進入外部 worktree、移除有變更的 worktree、ultrareview 信任資料夾：路徑含控制字元。
+/// 進入外部 worktree、ultrareview 信任資料夾：路徑含控制字元。
+/// 移除有變更的 worktree 改走一般核准（REQ-189 FR-189-26），畫面不含路徑。
 #[test]
 fn path_prompts_are_safe() {
     let sb = Sandbox::new();
@@ -426,22 +427,10 @@ fn path_prompts_are_safe() {
     git(&proj, &["init", "-q"]);
     git(&proj, &["commit", "-q", "--allow-empty", "-m", "init"]);
     git(&proj, &["worktree", "add", "-q", "-b", "side", outside.to_str().unwrap()]);
-    // 移除的詢問只出現在 `name` 建立的 worktree（FR-189-18）；它建在 `outside` 之下，路徑同樣含控制字元。
-    let replies = vec![
-        tool("EnterWorktreeTool", json!({"path": outside})),
-        tool("EnterWorktreeTool", json!({"name": "made"})),
-        tool("bash", json!({"command": "touch dirty"})),
-        tool("ExitWorktreeTool", json!({})),
-    ];
-    let args = ["--permission-prompts", "auto", "--allowedTools", "Bash(touch dirty)"];
-    let (mut tui, _stub) = sb.turn(&args, replies);
+    let replies = vec![tool("EnterWorktreeTool", json!({"path": outside}))];
+    let (tui, _stub) = sb.turn(&["--permission-prompts", "auto"], replies);
     let shown = tui.between("工作樹 '", "[y/N]: ");
     assert_clean(&shown);
-    tui.send("y\r");
-    tui.wait_for("是否仍要移除？");
-    let shown = tui.raw().rsplit("工作樹 '").next().unwrap().to_string();
-    assert_clean(&shown);
-    assert!(shown.contains("worktree-made"), "{shown:?}");
 
     let (_stub, port) = Stub::start(vec![]);
     let tui = sb.run(&outside, port, &["ultrareview"]);

@@ -277,6 +277,22 @@ class Swe(Base):
         (self.h / "archive" / "SA-3-merge-platform-pr9.md").write_text("**Branch:** SA-3-swe-3\n")
         self.assertIsNone(self.status("SA-3-swe-3", self.run_wa()))
 
+    def test_parked_waiting_prereq_pr(self):
+        """PROC-park-waiting-swe（2026-12-24 D-194 等 #736）：tab 已關的 swe 派工單有 **等前置 PR：** #N →
+        前置 PR 仍 OPEN 判 QUEUED；已不是 OPEN 歸 lead（推進器 2b 已通知）；標記在 ``` 區塊內不算 → 仍 ORPHAN。"""
+        self.set_prs([{"number": 736, "title": "D-225", "headRefName": "D-225-swe-1", "headRefOid": "a" * 40, "author": {"login": "me"},
+                       "isCrossRepository": False, "baseRefName": "main", "updatedAt": "2026-12-24T00:00:00Z", "statusCheckRollup": []}])
+        self.ticket("SA-7-swe-3.md", body="**Task ID:** SA-7\n**等前置 PR：** #736", age_min=90)
+        self.ticket("SA-8-swe-4.md", body="**Task ID:** SA-8\n**等前置 PR：** #735", age_min=90)
+        self.ticket("SA-9-swe-5.md", body="**Task ID:** SA-9\n```\n**等前置 PR：** #736\n```", age_min=90)
+        out = self.run_wa()
+        self.assertEqual(self.status("SA-7-swe-3", out)[0], "QUEUED")
+        self.assertIn("等前置 PR #736", out)
+        st = self.status("SA-8-swe-4", out)
+        self.assertNotEqual(st[0], "ORPHAN")
+        self.assertIn("lead", st[2])
+        self.assertEqual(self.status("SA-9-swe-5", out)[0], "ORPHAN")
+
     def test_superseded_and_backlog_closed(self):
         self.backlog([("SA-5", "Pending"), ("SA-6", "In Progress")])
         self.ticket("SA-5-swe-1.md", body="**Task ID:** SA-5", age_min=90)

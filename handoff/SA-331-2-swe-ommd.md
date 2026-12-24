@@ -427,4 +427,26 @@ perl -pi -e 's/換成技能目錄。沒有對應參數的寫法保留原文。$/
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-331-2-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+93d96bc60 （含退回修正 1）
+
+status --short（無輸出）
+show --stat HEAD：10 個檔（docs/usage.md, tool/skill.rs, arguments.rs, arguments/tests.rs, shell.rs, shell/tests.rs, d103_skill_tool.rs, settings.rs, skill_shell.rs, skill_shell/tests.rs）
+未跑測試
+
+## 退回修正 1
+
+`arguments/tests.rs` 第 48 行不該改：那裡呼叫的是測試自己的 `expand(body, args)`。其他 9 個檔案都正確，不要動。
+
+1. 改回這一行：
+```
+sed -i '48s/expand(&.Segment::Text(body)., args)/expand(body, args)/' /home/ubuntu/Workspace/oh-my-moda-wt/SA-331-2-swe-ommd/oh-my-moda/crates/oh-my-moda-agent/src/tool/skill/arguments/tests.rs
+```
+2. 核對校驗碼：
+```
+sha256sum /home/ubuntu/Workspace/oh-my-moda-wt/SA-331-2-swe-ommd/oh-my-moda/crates/oh-my-moda-agent/src/tool/skill/arguments/tests.rs
+```
+預期值：`49770a303a1612cb49bbad5059aaab1ff90cebb9d65358cb73093ed4facc2689`。**不同就停下來回報，不要自行改檔，不要提交。**
+3. 相同才提交：
+```
+git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-331-2-swe-ommd commit -am "SA-331: 改回測試中的一行（試跑）" && git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-331-2-swe-ommd log --oneline -1
+```
