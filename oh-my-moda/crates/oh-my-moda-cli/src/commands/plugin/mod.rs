@@ -111,11 +111,11 @@ pub(crate) async fn run(plugin_cmd: PluginCommands, mut args: Args, mcp_config: 
         PluginCommands::Details { plugin } => {
             details::run(plugin);
         }
-        PluginCommands::Init { directory, name, description, author } => {
-            init::run(name, directory, description, author);
+        PluginCommands::Init(init_args) => {
+            init::run(init_args);
         }
-        PluginCommands::New { directory, name, description, author } => {
-            new::run(name, directory, description, author);
+        PluginCommands::New(init_args) => {
+            new::run(init_args);
         }
         PluginCommands::Marketplace { subcommand } => {
             marketplace::run(subcommand);

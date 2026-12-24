@@ -190,7 +190,8 @@ pub(crate) fn auto_permission_prompts_warning() -> Option<String> {
         "ommd: warning: auto permission prompts are in effect (--permission-prompts auto): \
          all tool calls are auto-approved; Bash has NO sandbox unless sandbox.enabled is true. Path isolation only blocks writes \
          into other linked worktrees of the same repository, and only when the cwd is a linked git \
-         worktree or an EnterWorktree session is active; reads are never isolated — readable paths outside the cwd \
+         worktree or an EnterWorktree session is active; after entering a worktree (--worktree or EnterWorktree), \
+         Write and Edit also cannot write into the main working tree, but Bash can; reads are never isolated — readable paths outside the cwd \
          (including ~/.config/ credential paths) are NOT protected."
             .to_string(),
     )

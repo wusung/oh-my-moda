@@ -350,6 +350,9 @@
 |以企業啟動器執行背景行程|`CLAUDE_CODE_PROCESS_WRAPPER`、`processWrapper`：ommd 自行啟動的背景行程經由指定的啟動器執行；設定無效時拒絕啟動；專案層不得設定【來源: https://code.claude.com/docs/en/corporate-launcher ；CC 2.1.357 實測】|未實作（設定沒有作用也沒有提示）|SA-378|REQ-329-process-wrapper.md|
 |依工作內容建議外掛|marketplace 條目的 `relevance`：依目錄、命令、主機、檔案與套件相依顯示安裝建議，須由 managed 設定允許；`plugin validate` 檢查欄位【來源: https://code.claude.com/docs/en/plugins/relevance ；CC 2.1.357 實測】|未實作|SA-379（前置 SA-083、SA-164、SA-304）|REQ-330-plugin-relevance.md|
 |以測試案例評估外掛|`plugin eval`：案例與評分條件、沒有外掛的對照組、隔離執行、JSON 結果與 CI 結束碼【來源: https://code.claude.com/docs/en/plugin-evals ；CC 2.1.357 實測】|未實作；`plugin eval`、`plugin test` 只印出說明卻 exit 0|D-263（第 0 批）、SA-380|REQ-331-plugin-eval.md|
+|代理定義檔|`.claude/agents/*.md`、`~/.claude/agents/*.md`：位置與優先序、欄位、委派清單、`Agent(<名稱>)` 規則、`permissionMode` 與未受信任資料夾的限制【來源: https://code.claude.com/docs/en/sub-agents ；CC 2.1.358 實測】|未實作（代理檔不載入，也沒有提示）|SA-381、SA-382（前置 SA-035）；第 3、4 批待 PM 登錄|REQ-332-agent-definition-files.md|
+|外掛附的 MCP 伺服器、代理與命令|`.mcp.json`、`agents/`、`commands/` 與 manifest 對應欄位的載入、命名、變數、去重、政策與驗證；未支援的元件要提示【來源: https://code.claude.com/docs/en/plugins/components ；CC 2.1.358 實測】|未實作（只載入技能，其他元件無聲忽略；沒有技能的外掛無法載入）|SA-383～386|REQ-333-plugin-components.md|
+|外掛的設定值|`userConfig` 宣告、`plugin install --config`、`plugin configure`、`pluginConfigs` 與憑證庫、`${user_config.*}`、`CLAUDE_PLUGIN_OPTION_*`【來源: https://code.claude.com/docs/en/plugins/manifest-reference ；CC 2.1.358 實測】|未實作|SA-387～389（前置 REQ-333 第 1 批、REQ-221）|REQ-334-plugin-user-config.md|
 
 ## Changelog 比對紀錄
 
@@ -633,3 +636,5 @@
 - 官方文件巡檢 2026-12-24 第二輪（cc-changelog UPTODATE v2.1.357）`corporate-launcher`、`plugins/relevance`、`plugin-evals`：全文讀完並實測，已建 REQ-329～REQ-331
 - 官方文件巡檢 2026-12-24 第二輪 等待時的內建提示、`spinnerTipsEnabled`、`spinnerTipsOverride`：ommd 沒有提示列；REQ-330 只涵蓋外掛建議與 `spinnerTipsEnabled` 對它的影響，其餘留待下一輪判定
 - 官方文件巡檢 2026-12-24 其餘未對到 REQ 的頁面：只以頁名比對，未逐頁閱讀；清單見 `sa-tmp/patrol-1224/pages-unreferenced.txt`
+- 官方文件巡檢 2026-12-24 第三輪（cc-changelog UPTODATE v2.1.358）`sub-agents`、`plugins/components`、`plugins/manifest-reference` 的代理檔、外掛元件與 `userConfig`：已建 REQ-332～REQ-334
+- 官方文件巡檢 2026-12-24 第三輪 `settings-reference`：以完整鍵名比對 REQ 全文，沒有出現的鍵列在 `sa-tmp/patrol-1224c/missing-keys.txt`。只處理了 `pluginConfigs`，其餘未判定；下一輪優先看 `requiredMinimumVersion`／`requiredMaximumVersion`、`claudeMd`、`companyAnnouncements`、`bashEditDiffEnabled`、`autoMode.classifyAllShell`、`sandbox.allowNestedUserNamespaces`、`sandbox.bwrapPath`、`spinnerTipsOverride`

@@ -12,6 +12,8 @@
 
 同時段還有 `changelog-d095` 分支，這個情況會再發生。
 
+**第二例（2026-12-24 17:32）：** 9ff875d「Merge branch 'main' into changelog-v12」。第二親代 7618c7b42 是 PR #780 的本機同步 commit，尚未推送；changelog 分支只改 `docs/changelog.md`。一小時內兩次，每次都要 triage 核對一輪。見 /home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-DIRECT-9ff875d-triage.md
+
 **修正建議：** 合併 commit 與第二親代在程式碼路徑（`<RS>/crates`、`Cargo.toml`、`Cargo.lock`）上沒有差異時，不報這個 commit，改為沿第二親代的第一親代歷史繼續檢查。**不可只跳過**：第二親代那側若有直接提交的程式碼，仍須報出。不要用分支名或標題判斷，標題可以偽造。
 
 **驗收條件（加進 `scripts/tests/test_pr_per_task.py` 的 `test_main_direct` 或同類測試）：**

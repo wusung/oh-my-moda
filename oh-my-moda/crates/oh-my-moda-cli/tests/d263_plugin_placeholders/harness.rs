@@ -65,6 +65,11 @@ impl Sandbox {
     }
 
     pub fn ommd(&self, args: &[&str]) -> Run {
+        self.ommd_with(args, &[])
+    }
+
+    /// 同 [`Self::ommd`]，另外設定或覆寫環境變數。
+    pub fn ommd_with(&self, args: &[&str], vars: &[(&str, &str)]) -> Run {
         let base = format!("file://{}/", self.root.join("mirror").display());
         let out = Command::new("timeout")
             .arg("60")
@@ -90,6 +95,7 @@ impl Sandbox {
             .env("GIT_CONFIG_KEY_0", format!("url.{base}.insteadOf"))
             .env("GIT_CONFIG_VALUE_0", "https://github.com/")
             .env("LC_ALL", "C.UTF-8")
+            .envs(vars.iter().copied())
             .stdin(Stdio::null())
             .output()
             .expect("spawn ommd");

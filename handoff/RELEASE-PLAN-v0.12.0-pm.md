@@ -1,0 +1,63 @@
+**Task ID:** RELEASE-PLAN-v0.12.0
+**From:** 推進器（規則 1e，2026-12-24 18:02:44）
+**To:** rel-pm（出版專用臨時 tab，推進器以 scripts/py/rel_start.py 開；用完即關）
+**Background:** 上一條線已切 rc（第一次切 rc 即凍結，不論 rc.1 成不成功；最新 rc tag：凍結線 v0.11.0（切點 37f7cf4，rc.1 尚未成功；最新 rc tag v0.10.0-rc.6）），功能凍結；之後合入 main 的新任務歸開放線 **v0.12.0**。使用者：「版本有 rc 的時候，就可以規劃新版本了」。規則正本：/home/ubuntu/Workspace/oh-my-moda/skill reference/release.md 原 Git Worktree §6；計畫指令見 /home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-PLAN-procedure-pm.md。
+**Scope:** 決定 v0.12.0 出什麼、不出什麼。**你在 Reply 區寫 `**規劃完成：**` 之前，release.sh 不會切 v0.12.0-rc.1**（待正式線、hotfix 照常）。
+**Acceptance Criteria:** Reply 區有下列各欄；有改計畫就附 `PLAN OK` 那一行真實輸出；最後一行 `**規劃完成：** <日期>`。
+
+**Steps:**
+1. Bash：`bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-status.sh`，貼各線與計畫欄位（排除、略過、納入、Hotfix）。
+2. 檢視**排除**與**略過**：它們套用所有版號線、跨版延續。逐項判斷是否只為上一版加的（例：為了讓上一版出版而排除的任務、略過的合併）；v0.12.0 不該再排除的，用 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh - <仍要排除的 TaskID…>`（整欄取代）與 `release-plan.sh --skip <仍要略過的 sha…>`（不給 sha＝清除）更新。
+3. Bash：`bash /home/ubuntu/Workspace/oh-my-moda/scripts/release.sh --plan-picks 0.12.0`，貼「任務」與「計畫排除」；Read /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md，列出本版目標（要在 v0.12.0 完成的 Pending／Redo 任務，依優先順序），交 lead 派工。
+4. 版號：預設 v0.12.0（MINOR）；要改（例：MAJOR）用 `release-plan.sh <X.Y.Z> <排除…>`。出版頻率要調整就改 /home/ubuntu/Workspace/oh-my-moda/docs/releases/cadence.md（與 lead 協調）。
+5. 在本檔 Reply 區寫下列欄位，最後一行 `**規劃完成：** <日期>`。
+
+**Notes:** 不要載入任何 skill；計畫檔不得手改（edit-guard 擋），一律用 release-plan.sh；完成後不送 coordinator。
+
+## Reply
+**狀態（rel-pm，2026-12-24 18:1x）：規劃內容已備妥，暫不寫完成標記，v0.12.0 先不切分支。** 推進器會因此定期推本單，屬預期行為；切分支條件見下。
+
+**版號：** v0.12.0（MINOR），不指定、由腳本自動產生。cadence 不調整：候選版間隔 120 分、新版號每天 18 點後開始整合、每天一個。
+
+**排除（保留／移除與理由）：** 移除 SA-303，等 v0.11.0-rc.1 出版流程結束再執行。
+- SA-303（逐鍵輸入）前置都已合入，可派；它是 SA-356、SA-357、SA-350 與 SA-355 第 3 批的前置，屬本版目標。
+- 排除若留著，SA-303 合入後，切 v0.12.0 時會被 revert。main 目前沒有它的合併，所以移除不影響 v0.11.0；之後合入也只歸 v0.12.0。
+
+**略過（保留／移除與理由）：** 12 個 sha 全部清除，等 v0.11.0-rc.1 出版流程結束再執行。它們都是 12-20 為 v0.8.0 加的，已逐一確認都在 v0.10.0 與 v0.11.0 切點（37f7cf48f）內，不會再被挑入，略過已沒有作用。清除後須確認 v0.11.0 仍是 picks=0、reverts=0，不符就還原。
+
+**預覽（main@cf6bb51a2）：** 列出 25 項，計畫排除 SA-303，picks=0、reverts=0。這 25 項是 v0.11.0 切點漏列的任務，不是 v0.12.0 的新內容：24 項由 PM 納入 0.11.0，只有 D-222 留在本版。明細見 /home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-PLAN-v0.11.0-pm.md 最後兩節。除了 D-222，v0.12.0 目前沒有新任務合入。
+
+**本版目標任務：** 狀態依 backlog（2026-12-24 18:06）。順序是建議，swe 名額與同檔衝突由 lead 安排。
+
+| 順序 | 任務 | 狀態與前置 |
+|---|---|---|
+| 1. 第一批（切分支條件） | D-187 命令可能取得 API 金鑰 | Pending，可派 |
+| 1. 第一批（切分支條件） | SA-017＋SA-050 第 1 批＋CC-ALLTOOLS，`--tools`、`--restricted` 生效 | Pending，可派 |
+| 2. 安全與權限 | SA-317＋D-239（同一張 PR）、D-220、SA-348 | Pending，可派；D-220 派工單先送 PM 核對 |
+| 2. 安全與權限 | D-145、D-256 | In Progress；D-145 在切分支後可開 PR |
+| 2. 安全與權限 | D-273 | Pending，等 D-145 |
+| 2. 安全與權限 | D-175、SA-376 第 1 批（代理） | Pending，可派 |
+| 2. 安全與權限 | D-225（PR #736）→ D-275 | Blocked；D-275 等 D-225 |
+| 3. High 功能與缺陷 | D-243 | In Progress |
+| 3. High 功能與缺陷 | D-205、SA-303、SA-383、SA-035、SA-333、SA-355 第 1 批、SA-365、SA-047 回覆修復 | Pending 或 Redo，可派 |
+| 3. High 功能與缺陷 | SA-347、SA-359 | Blocked，只等 v0.11.0 切分支，條件已成立，請 PM 改 Pending |
+| 3. High 功能與缺陷 | SA-381（等 SA-035）、SA-369 與 SA-370（等 SA-365）、SA-356（等 SA-303、SA-304）、SA-346（等 D-202） | Blocked |
+| 4. Medium 以下，盡量趕上 | D-188、D-237、D-271、D-272、D-276、D-257、D-210 | Pending；D-276 不與 SA-383、SA-348 同時派 |
+| 4. Medium 以下，盡量趕上 | SA-349 | Blocked，只等 v0.11.0 切分支，條件已成立，請 PM 改 Pending |
+| 4. Medium 以下，盡量趕上 | SA-357、SA-350（等 SA-303）、SA-352（等 SA-318）、SA-362（等 D-225）、SA-363、SA-364 | Blocked |
+| 4. Medium 以下，盡量趕上 | D-222 測試 | Pending，併入 D-202 的 PR |
+
+- D-172、D-194、D-250 已在 v0.11.0；SA-351 也在 v0.11.0 切點，backlog 中的「目標 v0.12.0」是先前的條件句，不列入本版。
+- 項目很多，無法保證全部趕上。第 2 批以後都不擋切分支，未合入的列為已知限制或順延；對外仍寫「目標 v0.12.0」，不寫成確定會修正。
+
+**切分支條件（全部成立才寫完成標記）：**
+- [ ] v0.11.0-rc.1 已成功，且 24 項已納入 0.11.0：`--lines` 的 v0.12.0 不再列出它們。否則切 v0.12.0 時會把它們當成本版任務。
+- [ ] 排除 SA-303 與 12 個略過都已更新，附 `PLAN OK` 輸出。
+- [ ] D-187 已合入 main。PM 已裁定不得再順延。
+- [ ] SA-017（含 SA-050 第 1 批）已合入 main。PM 指定與 D-187 同列第一批；若要改為不擋，由 PM 裁決。
+- [ ] coordinator 已修正切點紀錄漏列任務的問題（/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-cut-tasks-multi-id-coordinator.md ），否則 v0.12.0 切分支時會再漏。
+- [ ] 切分支前核對 main 的 CI 有實際執行 `cargo test` 並通過、兩個設定檔的 hook 都是 4 個 `block`。
+
+**為什麼不先標記：** 標記後，最快 2026-12-25 18:00 就會自動切分支並凍結，切點不能重切。
+
+**PLAN OK 輸出（有改計畫時）：** 還沒有改計畫。依 PM 裁決，等 v0.11.0-rc.1 出版流程結束再改，避免途中變更。

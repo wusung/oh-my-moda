@@ -21,3 +21,9 @@
 - 連續只改文件的 push，而前一個程式碼 commit 已測過 → 仍略過，不增加負擔。
 
 ## Reply
+
+### lead 補充（2026-12-24 17:05）
+再次發生：#779（c8565b50d）的 main run 51550868110 還在 pending，就被文件 commit 7b8c5c65c 取代而取消。`ci-diff-base.sh` 對 push main 直接用 `event.before`，已確認這就是漏測的原因。
+
+### triage 補充（2026-12-24）
+同一缺口也讓紅燈無法解除：main 的編譯錯誤已由 #779 修正，但修正的 push run 被取消，後續 push run 略過測試，`main_broken.py state` 仍停在 f3b6a1f2e 的 fail。手動觸發的 run（51553158228）通過也沒有用，因為 `main_broken.py:105` 只查 `event=push`。請一併處理：main 上有實跑 `cargo test` 的 `workflow_dispatch` run 也應納入判定。

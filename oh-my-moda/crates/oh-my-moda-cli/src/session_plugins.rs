@@ -11,6 +11,7 @@
 
 use crate::commands::plugin::state::{load_registry, PluginRegistry};
 use oh_my_moda_agent::agent::Agent;
+use oh_my_moda_config::printable::printable;
 use std::path::Path;
 
 /// 會話啟動時載入 `~/.ommd/plugins/registry.json` 中已啟用的外掛。
@@ -23,7 +24,7 @@ pub(crate) fn load_installed_plugins(agent: &mut Agent, safe_mode: bool, bare: b
         Err(e) => vec![format!("略過已安裝外掛的自動載入：{e}")],
     };
     for w in warnings {
-        eprintln!("Warning: {w}");
+        eprintln!("Warning: {}", printable(&w));
     }
 }
 
@@ -47,7 +48,9 @@ pub(crate) fn load_from_registry(agent: &mut Agent, reg: &PluginRegistry) -> Vec
             continue;
         }
         match agent.load_plugin_from(path, &plugin.name) {
-            Ok(n) if debug => eprintln!("[debug] plugins: 已自動載入 '{}'（{n} 個元件，{path}）", plugin.name),
+            Ok(n) if debug => {
+                eprintln!("[debug] plugins: 已自動載入 '{}'（{n} 個元件，{}）", printable(&plugin.name), printable(path));
+            }
             Ok(_) => {}
             Err(e) => warnings.push(format!("外掛 '{}' 自動載入失敗，已略過：{e}", plugin.name)),
         }
