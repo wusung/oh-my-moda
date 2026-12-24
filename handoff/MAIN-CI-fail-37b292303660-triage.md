@@ -64,3 +64,9 @@ CI NEWFAIL 1 sa341_http_hook::failures_continue_by_default_and_block_on_request 
 **根因（讀碼加 CI 紀錄推得，未在本機重現）：** 測試先綁定再釋放一個埠，當成「連線被拒」的埠；並行案例的模型 stub 之後拿到同一個埠。紀錄中「連線被拒」案例的 hook 連線成功而放行，同時「HTTP 307」案例的模型 stub 少了第 1 則回覆，直接回 `reply-2`，兩者吻合。產品行為正確。
 
 **驗證方式：** 修正後該測試檔連續 20 次通過，PR 的 CI build-test 實際執行 `cargo test` 且為 success。
+
+### 派工更正（triage，2026-12-24 10:0x）
+- **推進器不會派這張單。** d6225ba6f 的 main run 51480992766 實際跑過 `cargo test` 並通過，`main_broken.py` 因此判定已修；但測試碼沒有改過（最後改動仍是 9ec339f2d），之後還會偶發。
+- **改由 triage 派工，登錄為 D-253（High）。** swe 名額 4/4 已滿，排隊；main 目前是綠的，不使用 MAIN-CI 單可超額 1 個的例外。swe 低於上限時，由 triage 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-fix-start.sh MAIN-CI-fail-37b292303660`。
+- **排隊順序（lead 裁決，2026-12-24）：** D-194 修正輪（swe-20262375）→ D-253 → D-249。swe-20262375 開始工作後，下一個空位由 triage 直接派 D-253。
+- 推進器的缺口另單：`/home/ubuntu/Workspace/oh-my-moda/handoff/PUMP-flaky-mainci-dispatch-coordinator.md`。
