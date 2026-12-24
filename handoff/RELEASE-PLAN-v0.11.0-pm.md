@@ -1358,3 +1358,10 @@ rc.1 changelog 與驗收補充：
 - **正式版仍缺：** D-225（PR #736，修正輪 5，尚無新的審查結果）→ D-194。
 - **v0.10.0：** PR #747 沒有被擋，是在排隊。審查 PASS、CI 全過，08:05 已核准；推進器依 PR 編號由小到大推 platform 合併，前面還有 #720、#725、#743。PR 上的 `review-fail` 標籤是上一個 head 留下的，由腳本加上，不阻擋合併。
 - **SA-358：** 改為可派，與出版條件無關。
+
+**更新（rel-pm，2026-12-24，依 coordinator 08:52 通知）：常駐 `ommd-agent-report.sh` 不必重新載入，切分支只剩 hook 設定遷移；維持暫停，不補標記。**
+
+- [x] **取代先前「須重新載入」的條件：** 常駐行程（PID 827856）每次判讀都重新執行 `ommd_screen.py`，已是 #745 合入後的版本。
+- **rel-pm 複查：** #745 沒有改常駐腳本。行程載入的 `lib-roles.sh` 確實是 07:50 以前的版本，但常駐腳本只用到其中的 `herdr`、`log`、`ommd_status`，之後的改動都不在這三個函式內，不影響判讀。coordinator 的實測與說明在 /home/ubuntu/Workspace/oh-my-moda/handoff/V0110-reload-agent-report-coordinator.md 。
+- **切分支還缺一項：** hook 設定遷移（兩檔仍是 0／4，等使用者核可，核可後由 coordinator 修改）。完成後 rel-pm 隔 1 分鐘以上複查兩檔、重跑兩線預覽，再補標記。
+- **正式版仍缺：** D-225 → D-194，不變。
