@@ -154,7 +154,7 @@ flowchart LR
 - 無法歸因 → `handoff/BATCH-<id>-test-fail-triage.md` 交 triage，本批不合入。
 
 ### 3.6 通過 → 開 PR、review、合入 main
-1. 寫 `docs/test-reports/<TaskID>.md` 與 `docs/qa/<TaskID>.md`，commit 到批次分支。
+1. 寫 `/home/ubuntu/Workspace/oh-my-moda-wt/batch-<id>/docs/test-reports/<TaskID>.md` 與 `…/batch-<id>/docs/qa/<TaskID>.md`（批次 worktree 根目錄的外層 docs/；內層 `oh-my-moda/docs/` 禁止新增），commit 到批次分支。
 2. `bash /home/ubuntu/Workspace/oh-my-moda/scripts/batch-done.sh <id>`：
    - 檢查批次切出後 main 的程式碼沒變（變了 → FAIL、重建批次）；
    - 把 main 的新文件 commit 合入批次分支；
@@ -296,7 +296,7 @@ flowchart LR
 
 **D. QA 獨立抽審（PPQA）**——swe 自審不具客觀性，以獨立抽審補足。
 1. 每日 Done 稽核（`scripts/done-audit.sh`，核對 Done 任務的事實：main commit、報告、部署、驗收判定等）隨機抽 1 個 Done 任務（不重複），記在 `docs/coordination/qa-sample.log`（只由 done-audit.sh 寫入，其他角色不得追加；稽核結果只寫在 audit 檔），推進器規則 7 推 lead 執行 `handoff/QA-SAMPLE-procedure-lead.md`。
-2. lead（非該任務產出者）逐條核對：REQ 驗收條件 ↔ 測試／QA 報告宣稱 ↔ 獨立證據（main 原始碼 `rg`、報告引用的測試函式確實存在且有斷言、`cargo test <名稱>` 真實輸出），寫 `oh-my-moda/docs/qa/audit/<TaskID>.md`，最後一行 `AUDIT PASS` 或 `AUDIT FAIL`。此稽核紀錄是 lead 唯一可自行撰寫的檔案（§8.3 例外）。
+2. lead（非該任務產出者）逐條核對：REQ 驗收條件 ↔ 測試／QA 報告宣稱 ↔ 獨立證據（main 原始碼 `rg`、報告引用的測試函式確實存在且有斷言、`cargo test <名稱>` 真實輸出），寫 `docs/qa/audit/<TaskID>.md`（repo 根目錄的外層 docs/；內層 `oh-my-moda/docs/qa/` 禁止新增，REFAC-docs 批 0；讀取端兩層都找），最後一行 `AUDIT PASS` 或 `AUDIT FAIL`。此稽核紀錄是 lead 唯一可自行撰寫的檔案（§8.3 例外）。
 3. AUDIT FAIL → lead 把該任務改為 Redo、請 PM 登錄並指派新 swe-N；同時在 `docs/coordination/incidents.md` 記錄（造假或漏測）。
 
 ## 6. 出版與部署
