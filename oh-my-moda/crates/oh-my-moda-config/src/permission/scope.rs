@@ -3,7 +3,7 @@
 //! 工作目錄＝canonicalize(cwd) ∪ user/managed/custom `permissions.additionalDirectories`
 //! （`block::working_directories`，project 層不匯入，FR-172-05）。
 //! 目標路徑以 `resolve_path` 逐一元件展開符號連結（含懸空連結，D-134）；無法解析時不視為
-//! 範圍內：write／edit 回 `UnresolvablePath`（acceptEdits 拒絕），讀取視為範圍外。
+//! 範圍內：write／edit 回 `UnresolvablePath`（acceptEdits 詢問，FR-153-32），讀取視為範圍外。
 
 use std::path::{Path, PathBuf};
 
@@ -67,9 +67,10 @@ pub fn accept_edits_decision(class: ToolClass) -> Decision {
                 path.display()
             ),
         },
-        ToolClass::UnresolvablePath(path) => Decision::Deny {
+        // 無法解析：回到一般詢問流程（FR-153-32、FR-304-02），不直接拒絕
+        ToolClass::UnresolvablePath(path) => Decision::Prompt {
             reason: format!(
-                "permission denied: cannot resolve path {} (symbolic link loop or unreadable component)",
+                "ommd requested permissions to write to {}, but the path cannot be resolved (symbolic link loop or unreadable component).",
                 path.display()
             ),
         },

@@ -32,9 +32,12 @@ impl AgenticLoop {
         FileTarget::resolve(self.tools.get(tool_name)?.as_ref(), args, &cwd, home.as_deref())
     }
 
-    /// 不受規則與權限模式影響的拒絕：工作目錄圍欄（REQ-172），以及無法解析的檔案路徑（SA-321）。
-    pub(super) fn hard_denial(&self, tool_name: &str, args: &Value, target: Option<&FileTarget>) -> Option<String> {
-        self.block_denial(tool_name, args).or_else(|| path_rules::unresolvable(target?.access().path))
+    /// 不受規則影響的拒絕：工作目錄圍欄（REQ-172），以及無法解析的檔案路徑（SA-321）。
+    /// 無法解析的路徑在會詢問的模式（Manual、Plan、Accept、AcceptEdits）回到一般詢問流程（REQ-153 FR-153-32、
+    /// REQ-304 FR-304-02）；不詢問的模式（Auto、BypassPermissions、DontAsk）無法確認範圍，維持拒絕。
+    pub(super) fn hard_denial(&self, tool_name: &str, args: &Value, target: Option<&FileTarget>, mode: PermissionMode) -> Option<String> {
+        let asks = matches!(mode, PermissionMode::Manual | PermissionMode::Plan | PermissionMode::Accept | PermissionMode::AcceptEdits);
+        self.block_denial(tool_name, args).or_else(|| if asks { None } else { path_rules::unresolvable(target?.access().path) })
     }
 
     /// 以目前的檔案系統重驗：路徑無法解析或命中 deny 規則時回傳拒絕訊息。
