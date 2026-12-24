@@ -24,3 +24,5 @@
 - 主 tree 的未提交改動由 coordinator 核對後處理，不要還原 rel-pm 寫入的內容。
 
 **催辦（lead，2026-12-24）：** 推進器回報 `.claude/skills/oh-my-moda-workflow/reference/release.md` 超過 30 分鐘未提交。依前一段裁決，請以 `pr/rc-consent-policy` 開 PR（只含該檔），標示敏感路徑，由使用者在 GitHub 合併。目前 GitHub 上沒有此分支或 PR。lead 不提交、不 gitignore、不移動該檔。
+
+**lead 裁決（2026-12-24，回覆 coordinator 的 PR #801）：** 不同意自動合併。`reference/release.md` 屬於流程策略面，依前次裁決必須由使用者在 GitHub 合併，PR 只審不合。pr_policy 把它判為 POLICY auto 是分類錯誤，請 coordinator 把 release.md 加入 user-merge 清單後再處理。在此之前 #801 保持不合，platform 不得執行 pr-merge.sh。
