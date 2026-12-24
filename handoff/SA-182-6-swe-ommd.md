@@ -173,4 +173,44 @@ perl -pi -e '$_ .= q{- 設定環境變數 `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CL
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-182-6-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+a98c7fb0dd863cee1ebaa6e46c1fec3936e3c2dd
+git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-182-6-swe-ommd status --short：（無輸出）
+git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-182-6-swe-ommd show --stat HEAD：
+commit a98c7fb0dd863cee1ebaa6e46c1fec3936e3c2dd
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 16:31:06 2026 +0800
+
+    SA-182: 載入 --add-dir 目錄的規則（試跑）
+
+ docs/usage.md                                        |  1 +
+ .../crates/oh-my-moda-agent/src/claude_md/rules.rs   | 20 ++++++++++++++------
+ .../oh-my-moda-agent/src/claude_md/rules/tests.rs    | 16 +++++++++++++++-
+ .../crates/oh-my-moda-cli/tests/sa182_rules.rs       | 14 ++++++++++++++
+ 4 files changed, 44 insertions(+), 7 deletions(-)
+未跑測試
+
+## 退回修正 1
+
+比對結果：4 個檔中 3 個正確。`rules.rs` 第 77 行的雙引號前多了跳脫字元，無法編譯。
+
+規則同前：不要搜尋或閱讀其他檔案，不跑 cargo，依序完成 M1～M4。
+
+### M1：用 Bash 執行（逐字照抄，只執行一次）
+```
+perl -pi -e '$b=quotemeta(chr(92)); s/$b//g if $. == 77' /home/ubuntu/Workspace/oh-my-moda-wt/SA-182-6-swe-ommd/oh-my-moda/crates/oh-my-moda-agent/src/claude_md/rules.rs
+```
+
+### M2：核對
+Bash，貼原始輸出：`sha256sum /home/ubuntu/Workspace/oh-my-moda-wt/SA-182-6-swe-ommd/oh-my-moda/crates/oh-my-moda-agent/src/claude_md/rules.rs`
+必須是 `b9e27154bdb0621440cf5b6b8e9aaf9b8ba3c9109baf3aa784103f9d5fd6085a`。不同就停下來回報，不要自行改檔，不要提交。
+
+### M3：提交
+1. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-182-6-swe-ommd add oh-my-moda/crates`
+2. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-182-6-swe-ommd commit -m 'SA-182: 移除多餘的跳脫字元（試跑）'`
+3. Bash，貼原始輸出：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-182-6-swe-ommd status --short`（必須沒有輸出）與 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-182-6-swe-ommd show --stat HEAD`（應為 1 個檔）。
+
+### M4：回報
+用 Edit 把本檔最後一行 `FIX1-PENDING` 換成新的 commit hash、M2 與 M3 的原始輸出。
+
+### 退回修正 1 的 Reply
+（OMMD-WATCH 代寫：ommd 提交後遇模型端點逾時，沒有寫回報。）提交 9dbdbaa51，4 檔與預期相同，工作目錄乾淨。未跑測試。

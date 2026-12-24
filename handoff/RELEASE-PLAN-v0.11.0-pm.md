@@ -1495,6 +1495,7 @@ rc.1 changelog 與驗收補充：
   - **REBRAND、D-077 在 v0.10.0 已撤回**，只看合併是否在 v0.10.0 的歷史內會誤判為已出貨。
   - **REBRAND 的 changelog 須列為不相容變更：** `ommd --version` 由 `oh-my-moda-cli <版號>` 改為 `<版號> (oh my jet)`，解析這段輸出的腳本必須修改。出版與部署腳本已支援兩種格式（`ommd_version.py`）。
   - **SA-210：** #598、#653 已回移並隨 v0.10.0 出貨，rc.1 changelog 不重複列為新功能，只寫後續 PR 的改動。
+- **第 19 項：D-095（rel-pm，2026-12-24）。** 5f3c1569e（#775）在 main，但預覽只列出同一張 PR 的 D-144，原因與上列相同：D-095 先前的 PR #560 已隨 v0.10.0 出貨。切點核對、changelog 與人工派驗收都要加上它。
 - SA-114（`/copy`，PR #416）已隨 v0.10.0 出版但沒有驗收紀錄，不屬本版漏列；PM 併入同一輪驗收。
 
 **D-226＋D-227 已合入（rel-pm，2026-12-24，依 PM 通知）：PR #740，1a5eeb210，隨 v0.11.0 出貨；切分支條件與規劃完成標記不變。**
@@ -1652,7 +1653,7 @@ rc.1 changelog 與驗收補充：
   - 「移除前的重新檢查只比對檔案清單，不比對內容。詢問期間再次修改已在清單上的檔案，同意後仍會移除（D-249）。」
   - 「以 `setsid` 脫離的背景命令偵測不到，移除 worktree 時可能仍在使用該目錄。移除前請自行確認（D-249）。」
   - 「`--permission-prompts auto` 表示全部核准，會略過 `auto` 模式的安全審查，捨棄 worktree 的變更時也一樣。需要審查時請不要加上這個選項（D-070、D-249）。」這是既有行為，D-249 沒有改，也沒有測。
-- [ ] **rc.1 changelog 更正沿用的限制：** v0.10.0 的「deny `EnterWorktree`、`ExitWorktree` 無效」只保留 `EnterWorktree`（D-095）；「這兩個工具會先詢問」也要改寫，因為 `ExitWorktree` 只在會捨棄變更時詢問。
+- [x] **rc.1 changelog 更正沿用的限制：** D-095 已合入，v0.10.0 的「deny `EnterWorktree`、`ExitWorktree` 無效」整項不沿用，見本單最後「D-095、D-144 已合入」一節。
 - [ ] **rc.1 驗收：** AC-189-30、31，與 D-235、D-251 一起驗。加測 plan 模式：`-p` 不得捨棄變更，互動模式會詢問一次（PM 未另行實測）。
 - [x] **usage.md：** 已由 #766 更新，與上列文字相符。
 - **舊版：** 已發布版本的限制文字不變。D-250（Write、Edit 仍可寫入主工作樹）未合入，維持已知限制。
@@ -1786,3 +1787,29 @@ rc.1 changelog 與驗收補充：
 - [ ] **rc.1 驗收：** 依 backlog D-268，含背景、`respawn` 與多個會話同時啟動；以 rc.1 重跑 `settings268/s.py` 與 `settingsfile273/` 的兩支腳本。
 - [x] **usage.md：** #774 已改寫 D-268；rel-pm 補上 D-273 與 `max_tokens` 的寫法。
 - [x] **舊版 changelog：** v0.8.0（含 rc.20）、v0.9.0、v0.10.0（含 rc.6）保留 D-268 說明，改為「預計 v0.11.0 修正」，並補 D-273。
+
+**D-095、D-144 已合入（rel-pm，2026-12-24，依 PM 通知）：PR #775，5f3c1569e，早於切分支，隨 rc.1 出貨；切分支條件與規劃完成標記不變。**
+
+- **預覽：** v0.11.0 為 110 項（109 項加 D-144）、picks=0、reverts=0。D-095 沒有列出，改為人工補列，補列由 18 項變 19 項。切點紀錄的比對基準改為 110 項加 19 項，並確認含 5f3c1569e。
+- [ ] **rc.1 changelog 升級說明（放在「不相容變更」一節，位置在所有新功能與修正之前）：** 「**升級前請檢查：`deny` 或 `ask` 只寫 `Read` 時，不會限制 Bash。** v0.10.0 執行 `cat` 會先詢問；本版會直接讀出工作目錄內的檔案內容，`head`、`grep` 等唯讀命令也一樣，Claude Code 的行為相同。要限制讀取，請改用帶路徑的規則，例如 `Read(./secret.txt)`，整個工作目錄用 `Read(./**)`；或設定 `permissions.ask` 為 `["Bash"]`，所有 Bash 命令都先詢問。另加 `Bash(cat *)` 之類的規則只擋寫出的命令，其他讀取命令仍會讀出內容（D-095、D-172）。」
+- [ ] **rc.1 changelog 行為變更**（以 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-095-merged-pm.md` 的 4 項為準）：
+  - 「`deny`、`ask`、`allow` 規則對所有內建工具有效，包括四個 subagent 工具、`sendmessage` 與 `EnterWorktree`；名稱不分大小寫，有沒有 `Tool` 結尾都可以。以前沒有作用的規則會開始生效，升級前請檢查設定（D-095）。」
+  - 「`deny` 與 `ask` 的工具名稱可以用 `*`，例如 `Ba*` 涵蓋 `Bash`，`"*"` 涵蓋所有工具與 MCP 工具。`deny` 寫 `"*"` 時，模型沒有任何工具可用。`allow` 只能在 `mcp__<server>__` 之後使用 `*`，其他寫法會略過並顯示警告（D-144）。」
+  - 「`deny` 只寫 `Agent` 會一併停用四個 subagent 工具。`Task` 是 `Agent` 的別名，舊設定中的 `deny: ["Task"]` 也有同樣效果（D-095）。」
+  - 「`dontAsk` 模式直接執行免權限的工具，例如讀取工作目錄內的檔案；以前需要 allow 規則（D-095）。」
+  - 「建立 worktree、進入 `.claude/worktrees/` 內的 worktree 不再詢問。進入其他位置的 worktree 一律需要核准，allow 規則與 `bypassPermissions` 都不能免除，`-p` 會拒絕。worktree 工具的核准改用一般核准畫面，不再是 `[y/N]`（D-095）。」
+- [ ] **rc.1 changelog 已知限制：** 「`auto` 模式下，免權限的工具仍會送安全審查，進入 `.claude/worktrees/` 以外的 worktree 也由它決定（D-095）。」`--tools`、`settings.tools` 的名稱解析歸 SA-017，依該任務寫法。
+- [ ] **不沿用 v0.10.0 的限制：** 「部分 `permissions.deny` 規則不生效（D-095、D-144）」整項移除。
+- **升級說明實測**（Manual 模式 `-p`，工作目錄內的檔案；`cat`、`head`、`grep -r` 各一）：
+
+| 規則 | v0.10.0 | #775 建置 |
+|---|---|---|
+| `deny` 或 `ask` 只寫 `Read` | 都要核准 | 都讀出內容 |
+| `deny` 或 `ask` 寫 `Read(./secret.txt)`；`deny` 寫 `Read(./**)` | 都沒有讀出 | 都沒有讀出 |
+| `deny` 寫 `Read` 與 `Bash(cat *)` | 都沒有讀出 | `cat` 擋下；`head`、`grep -r` 讀出內容 |
+| `ask` 寫 `Bash` | 都沒有讀出 | 都沒有讀出 |
+
+- **證據：** `/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/readdeny095/`（`d.py`、`v10.out`、`n775.out`）；PM 的比較在 `/home/ubuntu/Workspace/ommd-sandbox/pa/d095m/`。
+- [ ] **rc.1 驗收：** D-095、D-144 由 PM 派 qa；以 rc.1 重跑 `d.py`。
+- [x] **usage.md：** #775 已改寫行為；rel-pm 在「唯讀的 Bash 命令免詢問」開頭加上升級說明，並在工具名稱規則一節指向它。
+- [x] **舊版 changelog：** 「部分 `permissions.deny` 規則不生效」加上「預計 v0.11.0 修正」。
