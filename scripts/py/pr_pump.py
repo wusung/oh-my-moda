@@ -33,8 +33,12 @@
       PR REJECTED … PR-<n>-review-fail-pm.md（使用者退回）→ 推 PM（key 含 head；Reply 區有該 head 的「**裁決完成：** <head>」就停）。
       PR REJECTED … verify-fail（merge-guard／CI／review FAIL）→ 推進器規則 10 依 verify-fail 以 swe-fix-start.sh 開 swe 修；
       PR REJECTED 與 PR FAIL（變更分支）另通知 platform（只記錄、不動作，收尾時一併寫進 docs/qa；2026-12-10 C5）。
-    - scan：上一輪結果為 PR APPROVED #<n>（task／fix／pr/*）→ 推 platform（L.PLAT_PANE；key pr-merge-<n>-<head 12>，600 秒一次）執行
-      `bash <ROOT>/scripts/pr-merge.sh <分支>` 並回報最後一行；不得直接 gh pr merge（閘門都在腳本內）。不另寫交接單：
+    - scan：上一輪結果為 PR APPROVED #<n>（task／fix／pr/*）→ 全部合成一則推 platform（L.PLAT_PANE；key pr-merge-batch-<sha1(排序後 n-head 清單) 前 12 碼>，
+      600 秒一次；清單（PR 或 head）變了 key 就變）：依序（擋出版的先〔review_prio.priority〕、同級依編號）各執行
+      `bash <ROOT>/scripts/pr-merge.sh <分支>` 並回報各自最後一行，WAIT／FAIL 不中斷、繼續下一個；不得直接 gh pr merge（閘門都在腳本內）。
+      pump.sh 每輪每個 pane 只推一則，逐 PR 推時一輪只合一張（2026-12-24 #720／#725／#743 等 APPROVED 60 分鐘以上）。
+      已合入的列不列：head 已是 origin/main 或本機 main 的祖先（結果檔比合併舊，2026-12-24 #711 合入後又推一次）。
+      暫緩合併（PR-HOLD）在 pr-merge.sh --check 就回 WAIT、不會是 APPROVED，這裡不另查。不另寫交接單：
       handoff/*-merge-platform.md 是 task PR 紀錄／合併單的保留檔名（推進器合併單狀態機、swe_facts、work_audit 都會讀），合入後另有 PR-<n>-done-platform.md 收尾單。
     - scan 另掃 handoff/PR-<n>-done-platform.md（pr_merge.py 合入後寫）：Reply 區沒有「**收尾完成：**」→ 推 platform 執行（30 分鐘一次）。
   main-direct（規則 7b，2026-12-10 A6 由 pump.sh 的 awk 搬入）：最近 24 小時 main 第一親代上動到程式碼（<RS>/crates、Cargo.toml、Cargo.lock）的 commit，
@@ -59,6 +63,7 @@
 """
 import datetime
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -144,6 +149,7 @@ def scan(ctx, batch_state, now=None):
                "--batch-pending", "1" if batch_pending(ctx, batch_state) else "0"], ctx.pump_dir / "prq-worker.log")
     out = []
     herdr = {}   # tab／pane 清單：本輪第一次需要時查一次（D：herdr 查詢移出迴圈）
+    approved = []   # PR APPROVED → 本輪合成一則推 platform（merge_push）
     for n, br, h, chk, act in rows:
         last = act or chk
         change = L.is_change_branch(br)
@@ -181,8 +187,10 @@ def scan(ctx, batch_state, now=None):
                         f"通知（只記錄、不動作）：分支 {br} 的 PR #{n}（head {h[:12]}）{'退回' if last.startswith('PR REJECTED') else '合併失敗'}："
                         f"{L.safe_text(last.split(' ', 2)[-1], 200)}。推進器已交負責方（swe-fix／PM／triage）。platform 不修、不合併、不 gh；"
                         f"之後收尾時在 docs/qa/{L.task_rid(br)}.md 一併記下這次退回。"))
-        if chk == f"PR APPROVED #{n}" and not act:
-            out.append(merge_push(ctx, n, br, h))
+        if chk == f"PR APPROVED #{n}" and not act and not merged_head(ctx, h):
+            approved.append((n, br, h))
+    if approved:
+        out.append(merge_push(ctx, approved))
     for f in sorted(ctx.handoff.glob("PR-*-done-platform.md")):
         if "**收尾完成" not in (L.reply_section(f) or ""):
             out.append((f"platform-{f.stem}", 1800, L.PLAT_PANE,
@@ -192,12 +200,22 @@ def scan(ctx, batch_state, now=None):
     return 0
 
 
-def merge_push(ctx, n, br, h):
-    """PR APPROVED → 推 platform 執行 pr-merge.sh（使用者 2026-12-12：platform 合併）。(key, 冷卻秒, pane, 訊息)。"""
-    return (f"pr-merge-{n}-{h[:12]}", 600, L.PLAT_PANE,
-            f"推進器（事實核對）：PR #{n}（{br}，head {h[:12]}）review PASS、CI 通過、可自動合併。請 Bash "
-            f"`bash {ctx.root}/scripts/pr-merge.sh {br} 2>&1 | tail -3`，回報最後一行：PR MERGED → 完成（task PR 另有 PR-{n}-done-platform.md 收尾單）；"
-            "PR WAIT／PR FAIL／PR REJECTED → 結束本輪（推進器會再通知或交負責方）。不要直接 gh pr merge（閘門都在 pr-merge.sh 內）；本則訊息只跑一次，但推進器之後再推同一 PR 是新一輪（WAIT 原因可能已解除），要再跑，不要以「已跑過」略過。")
+def merged_head(ctx, h):
+    """head h 已是 origin/main 或本機 main 的祖先（PR 已合入、結果檔還沒更新）→ True。查不到 commit → False。"""
+    return any(ctx.git("merge-base", "--is-ancestor", h, ref)[0] == 0 for ref in ("refs/remotes/origin/main", "refs/heads/main"))
+
+
+def merge_push(ctx, items):
+    """PR APPROVED（items：[(n, 分支, head)]）→ 一則推 platform 依序執行 pr-merge.sh（使用者 2026-12-12：platform 合併；2026-12-24 一輪一則）。
+    順序：擋出版的先（review_prio.priority），同級依編號。(key, 冷卻秒, pane, 訊息)。"""
+    ids = review_prio.blocker_ids(ctx)
+    items = sorted(items, key=lambda x: (review_prio.priority(ctx, x[1], ids)[0], int(x[0])))
+    sig = hashlib.sha1(" ".join(sorted(f"{n}-{h}" for n, _, h in items)).encode()).hexdigest()[:12]
+    steps = "；".join(f"{i}. PR #{n}（head {h[:12]}）：`bash {ctx.root}/scripts/pr-merge.sh {br} 2>&1 | tail -3`" for i, (n, br, h) in enumerate(items, 1))
+    return (f"pr-merge-batch-{sig}", 600, L.PLAT_PANE,
+            f"推進器（事實核對）：{len(items)} 張 PR review PASS、CI 通過、可自動合併。請依序 Bash：{steps}。"
+            "每張回報最後一行：PR MERGED → 完成（task PR 另有 PR-<n>-done-platform.md 收尾單）；PR WAIT／PR FAIL／PR REJECTED → 記下、繼續下一張（各張獨立，推進器會再通知或交負責方）。"
+            "不要直接 gh pr merge（閘門都在 pr-merge.sh 內）；本則訊息只跑一次，但推進器之後再推同一 PR 是新一輪（WAIT 原因可能已解除），要再跑，不要以「已跑過」略過。")
 
 
 def herdr_lists():
@@ -334,8 +352,8 @@ def worker(ctx, pending, now=None):
         if n not in old or old[n][3] != chk:
             ctx.log("pump", f"pr/* PR #{n}（{br}）狀態：{chk[:300]}")
         rows.append((n, br, h, chk.replace("\t", " "), act.replace("\t", " ")))
-    # 單一 review tab：擋出版的先審，同級等最久的先審（2026-12-14：原依 PR 編號，被退回重推的舊編號 task PR 每輪插隊，#112～#115 等 2 小時；
-    # 2026-12-23 #615 擋出版卻排在 10 張一般 PR 之後 → review_prio.order）
+    # 單一 review tab：擋出版 → lead 優先清單 → 一般，同級等最久的先審（2026-12-14：原依 PR 編號，被退回重推的舊編號 task PR 每輪插隊，#112～#115 等 2 小時；
+    # 2026-12-23 #615 擋出版卻排在 10 張一般 PR 之後 → review_prio.order；2026-12-24 REVIEW-PRIO-lead-list 加 lead 清單）
     if waiting and not (pending or L.review_running(ctx)):
         for _, _, n, br, h in review_prio.order(ctx, waiting, now):
             rtry = ctx.pump_dir / f"review-try-{n}-{h[:12]}"
@@ -344,7 +362,8 @@ def worker(ctx, pending, now=None):
             if older_than(rtry, 600, now):
                 rtry.touch()
                 spawn(["bash", review_start, br, n, h], ctx.coord / "review-start.log")
-                ctx.log("pump", f"pr/* PR #{n}（{br}）等 review → review-start.sh（背景；等最久者先審）")
+                why = review_prio.reason(ctx, n, br, now) or "等最久者先審"
+                ctx.log("pump", f"pr/* PR #{n}（{br}）等 review → review-start.sh（背景；{why}）")
                 break
     rows += land_merged_tasks(ctx, me, pr_merge, now)
     main_ci(ctx, now)

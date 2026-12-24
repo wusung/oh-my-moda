@@ -49,7 +49,7 @@ fn stamp(path: &Path) -> Stamp {
 
 /// 載入並合併有效綁定。檔案不存在時只用預設、不產生警告。
 pub fn load_effective(path: &Path) -> (EffectiveBindings, ValidationReport) {
-    if !path.exists() {
+    if !crate::link_registry::exists(path) {
         return (EffectiveBindings::defaults(), ValidationReport::default());
     }
     let (_file, report) = load_keybindings_lenient(path);

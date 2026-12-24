@@ -188,7 +188,7 @@ fn parse_style_file(path: &Path, source: OutputStyleSource) -> OutputStyle {
         .unwrap_or(&file_name)
         .to_string();
 
-    let content = std::fs::read_to_string(path).unwrap_or_default();
+    let content = crate::link_registry::read_to_string(path).unwrap_or_default();
 
     // 嘗試分割 frontmatter：以 `---\n` 開頭，再找下一個 `\n---\n` 或 `\n---` 結尾。
     if let Some(rest) = content.strip_prefix(FRONTMATTER_DELIM) {
@@ -235,6 +235,7 @@ fn parse_style_file(path: &Path, source: OutputStyleSource) -> OutputStyle {
 
 /// 從一個目錄遞迴載入所有 `*.md` 風格檔（使用 std::fs，避免額外依賴）。
 fn load_dir(dir: &Path, source: OutputStyleSource) -> Vec<OutputStyle> {
+    let dir = &crate::link_registry::locate(dir);
     let mut out = Vec::new();
     if !dir.is_dir() {
         return out;

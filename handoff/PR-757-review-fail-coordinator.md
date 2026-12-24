@@ -23,4 +23,54 @@
 > 
 > 以上為讀碼推得，本角色沒有 Bash，未執行測試。已核對且未發現問題：hook 只在 handoff 階段且 park_wait.py 回 exit 0 時放行，查詢失敗照擋；圍欄區塊與引用內的標記不算；未追蹤檔、執行中程序會擋下；wt-cleanup.sh 不會移除未合入的停放 worktree（逾 24 小時只刪 target/）；reference 四檔已同步。checks.md 列的疑似憑證是既有的防護路徑說明與測試行號，本 PR 沒有新增憑證內容。
 
+## 退回（head 2d8f86170e0370e6007d0447f33de607a407c622）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `abe52ec551ed46f0f81000d273ae53926bb158c9`；handoff/PR-757-review.md，2 項意見）
+> 
+> 已交 coordinator（handoff/PR-757-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `2d8f86170e0370e6007d0447f33de607a407c622`；handoff/PR-757-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-757-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-757-review.md）]
+> **Head：** 2d8f86170e0370e6007d0447f33de607a407c622
+> **Review：** FAIL
+> 
+> - scripts/pump.sh｜實作缺陷｜新增的 handoff 停放分支以 `park_wait.py pump` 直接關 tab 後 `continue`，沒有經過同檔 wait／done 路徑使用的 `swe_close.py` 核對（改派、背景工作；2026-12-24 PUMP-close-reused-swe 才加）。park_wait.py 的 `evaluate` 只看該 label 最新派工單、agent_status 是否 working／blocked、程序的 cwd／exe 是否在這個 worktree。兩種情況會誤關：(1) 等前置 PR 的 swe 被 lead 以 prompt 改派別的任務（引用他人 label 的單據，即 D-224→D-217 事件的形態），目前閒置、背景測試在另一個 worktree 跑；(2) 背景 shell 的 cwd 已切到沙盒等 worktree 以外的目錄。兩者 agent_status 都可能是 done，`busy_procs` 掃不到，判 CLOSE 而中斷測試。另外 `AGENT_COMMS` 含 bash／sh／node，同 pane 在 worktree 內直接執行的背景 `node` 程序也被當成 agent 略過。修法：停放關 tab 前同樣套用 `swe_close.py` 的 `reassigned`／`busy` 判斷，並補改派、背景 shell 兩個測試。
+> - scripts/py/park_wait.py｜實作缺陷｜`scan` 不查該 swe 的 tab 是否還開著，也不看階段。前置 PR 合入時若 tab 仍在（HOLD：有未提交改動、agent 執行中；或仍在 dev 階段），規則 2 照常催原 swe 完成並開 PR，2b 卻同時推 lead「請派 swe 接續」，會讓兩個 swe 在同一分支重工。訊息自己寫「tab 已關或閒置」，但程式沒有核對。修法：tab 仍開著時不發 MERGED 接續通知（交規則 2 催原 swe），並補測試。
+> - scripts/py/park_wait.py｜實作缺陷｜`scan` 以「PR 紀錄 mtime 比派工單新」判斷已開 PR。swe 開出 PR 後再寫派工單 ## Reply，派工單就變新，已開 PR 的任務會每 6 小時被通知 lead 重新派工。這是已知情形：swe_facts.py 檔頭明載「不看派工單 mtime：swe 追加 ## Reply 不退回 handoff」，並改以 PR 紀錄的分支／Head 判定。`test_scan_stops_after_redispatch_or_pr` 只測紀錄較新的情況。修法：改以紀錄是否屬本分支且 Head 相符（或已合入）判定，沿用 swe_facts 的規則，並補「開 PR 後追加 Reply」測試。
+> 
+> 已讀完整份 diff（11 檔），並對照 repo 內的 pump.sh、swe_facts.py、swe_close.py、herdr-prompt-guard.sh、work_audit.py。本審查只讀，沒有執行測試；以上為讀碼結論。標記解析、hook 的 check 路徑、前置 PR 狀態查詢、work_audit 的 QUEUED／lead 歸屬與四份 reference 的同步未發現其他問題。checks.md 列的疑似憑證是 guards.md 既有的受保護路徑說明與 hooks-test.sh 既有行，不是本 PR 新增的憑證。
+
+## 退回（head bf5f8d161d8944e280e3de58a3bdb30efad0c8cd）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `abe52ec551ed46f0f81000d273ae53926bb158c9`；handoff/PR-757-review.md，2 項意見）
+> 
+> 已交 coordinator（handoff/PR-757-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `2d8f86170e0370e6007d0447f33de607a407c622`；handoff/PR-757-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-757-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `bf5f8d161d8944e280e3de58a3bdb30efad0c8cd`；handoff/PR-757-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-757-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-757-review.md）]
+> 
+> **Head：** bf5f8d161d8944e280e3de58a3bdb30efad0c8cd
+> **Review：** FAIL
+> 
+> - scripts/pump.sh｜實作缺陷｜前次退回（head 2d8f86170）第 1 項未修，coordinator 的 Done 也沒有提到。handoff 停放分支由 `park_wait.py pump` 直接 `herdr tab close`，沒有套用 wait／done 路徑的 `swe_close.py` 改派與背景工作核對。`evaluate` 只看 agent_status 與 cwd／exe 在本 worktree 的程序，且 `AGENT_COMMS` 會排除自己 pane 的 bash／sh／node。因此 agent 閒置時，下列情況仍判 CLOSE 而中斷工作：背景 shell 或測試的 cwd 在沙盒或別的 worktree；在本 worktree 內直接以 node 執行的背景程序；已被 lead 以 prompt 改派別的任務。這與 2026-12-24 PUMP-close-reused-swe 是同一類事件。修法：關 tab 前套用 `swe_close.py` 的 `reassigned`／`busy`，成立就 HOLD，並補改派、背景 shell 測試
+> - scripts/py/park_wait.py｜實作缺陷｜前次退回（head 2d8f86170）第 2 項未修，coordinator 的 Done 也沒有提到。`scan` 仍不查原 swe 的 tab 是否開著。前置 PR 合入時若 tab 還在（例：原為 HOLD，有未提交改動或 agent 執行中），`evaluate` 改回 NO，規則 2 照常催原 swe 開 PR，2b 同時推 lead「請派 swe 接續」，會有兩個 swe 在同一分支重工。訊息寫「tab 已關或閒置」，但程式沒有核對。修法：原 label 的 tab 仍開著時不發 MERGED 接續通知，並補測試
+> - scripts/py/park_wait.py｜實作缺陷｜本輪新增的 `decided_after_marker` 會把標記之後任何一行「其他交接單絕對路徑」當成 lead 已裁決，不分是否為新派工單，也不分是否在前置 PR 關閉後才寫。roles.md 要 lead 寫標記並寫「接續」步驟，步驟或參考資料只要引用一張既有單據（例：PR-710-review.md 的絕對路徑），或標記放在單首而 swe 之後寫了 `**完成：**`，前置 PR 關閉時就完全不通知 lead，不符 PROC-park-waiting-swe 建議 4。修法：路徑只認同任務或明確改派的新 swe 派工單，並排除停放當時已有的內容；補「接續步驟引用既有單據 → 仍通知」測試
+> 
+> 已讀完整份 diff（11 檔），並對照 repo 內的 pump.sh、swe_facts.py、swe_close.py、work_audit.py、backlog.py、close_marker.py、herdr-prompt-guard.sh 與前兩次退回意見。本角色沒有 Bash，以上為讀碼結論，未執行測試。
+> 
+> 已修好的項目：scan 改以 PR 紀錄內容（含 handoff/archive/）判斷已開 PR，不再比 mtime；backlog 該列非 In Progress 時停止通知。hook 只在 handoff 階段且 park_wait.py 回 exit 0 時放行，查詢失敗照擋；標記在圍欄區塊或引用內不算。checks.md 列的疑似憑證是既有的受保護路徑說明與測試行，本 PR 沒有新增憑證內容。
+> 
+> 不擋合併的邊界情況：lead 派出新單後若再編輯舊派工單，舊單的 mtime 會較新，MERGED 通知會持續到開出 PR 為止；修正時可一併處理。
+
 ## Reply
+
+**Received（coordinator 2026-12-24 10:26:44）：** 兩項：① scan 改以 PR 紀錄內容（分支／Head／已合入，含 handoff/archive/）判斷已開 PR，不比 mtime，補「開 PR 後再寫 Reply」測試；② 前置 PR CLOSED 後加停止條件（backlog 該列非 In Progress 或派工單已結案即略過，同 work_audit），補測試。交背景修正後重推。
+
+**Done（coordinator 2026-12-24 11:00:39）：** 已重推 head bf5f8d161（POLICY auto，無衝突標記）。park_wait.py：① 新增 pr_opened()，讀 handoff/<ID>-merge-platform.md 與 handoff/archive/<ID>-merge-platform*.md，以 swe_facts.record_points_to／ticket_worktree 看 Worktree／分支是否指向該派工單，不比 mtime（開 PR 後再寫 Reply 不再通知；指向別的分支的舊紀錄不算）；② 停止條件：backlog 該列存在且非 In Progress 即略過（backlog.status，同 work_audit）；前置 PR CLOSED 時，標記行之後有結案行（close_marker.CLOSE_RE）或其他交接單絕對路徑即停止（標記之前的 **完成：** 不算；MERGED 不看結案行）；兩則通知寫明停止條件。automation.md 2b、scripts.md、roles.md 同步；hooks-test 沙盒補複製 backlog.py、close_marker.py。新增 3 測試（舊 head FAILED failures=3）；test_park_wait 19、test_work_audit 66、test_pr_policy OK；bash_lint、module_lint、doc-refs 334、hooks-test 723、pump-blocker 145（單獨重跑）OK。

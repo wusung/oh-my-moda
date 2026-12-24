@@ -16,7 +16,7 @@ pub const DEFAULT_ENABLED: bool = true;
 /// 自候選檔中找出第一個把 `sessionRecap` 設為布林的 JSON 檔，回傳（值, 檔案）。
 pub fn read_value(candidates: &[PathBuf]) -> Option<(bool, PathBuf)> {
     candidates.iter().find_map(|path| {
-        let text = std::fs::read_to_string(path).ok()?;
+        let text = crate::link_registry::read_to_string(path).ok()?;
         let json: Value = serde_json::from_str(&text).ok()?;
         let v = json.get(KEY)?.as_bool()?;
         Some((v, path.clone()))
@@ -48,7 +48,7 @@ pub fn write_path(candidates: &[PathBuf]) -> PathBuf {
 
 /// 把開關寫回 settings：保留檔內其他鍵，只改 `sessionRecap`。
 pub fn persist(path: &Path, on: bool) -> anyhow::Result<()> {
-    let mut json = match std::fs::read_to_string(path) {
+    let mut json = match crate::link_registry::read_to_string(path) {
         Ok(text) if !text.trim().is_empty() => serde_json::from_str::<Value>(&text)
             .map_err(|e| anyhow::anyhow!("設定檔不是合法 JSON，未寫入：{}：{e}", path.display()))?,
         _ => serde_json::json!({}),

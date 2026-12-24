@@ -74,7 +74,7 @@ pub fn data_file() -> PathBuf {
 
 /// 載入允許清單；檔案不存在或損壞時回傳空清單（不放行任何程式）。
 pub fn load(path: &Path) -> AcceptedPrograms {
-    match std::fs::read_to_string(path) {
+    match crate::link_registry::read_to_string(path) {
         Ok(raw) => serde_json::from_str(&raw).unwrap_or_default(),
         Err(_) => AcceptedPrograms::default(),
     }

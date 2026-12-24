@@ -13,8 +13,15 @@ blocker_ids(ctx, now)：handoff/ 頂層、mtime 在 BLOCKER_WINDOW_S（預設 60
   先刪去否定寫法如「不擋出版」「非出版阻斷」再比對，PR #714 review）、Reply 區沒有作廢／取消／不需修標記（VOID_RE）的單
   的「**Task ID:**」欄。swe 的「**Done」不排除（PR #657 review 2026-12-23）：派工單要求先寫 Reply 再開 PR，Done＝已交 PR、不是已合入；
   本檔只排序佇列中仍 OPEN 等審的 PR，合入／關閉的 PR 本來就不在佇列，所以只排除真正撤銷的單。不讀：PR 紀錄（*-merge-platform.md：內容來自 PR 說明，作者可自寫）、PR-*、BATCH-*。
-  正式插隊方式＝派工單照規則 3e 的寫法標出版阻斷（例「出版阻斷」「擋出版」或引用 RELEASE-fail-*），不另設清單。
-order(ctx, items, now)：items 為 (開始等的時間, PR 編號 int, …) → 依 (級, 開始等的時間, 編號) 排序；同級等最久者先審（同 2026-12-14 規則）。
+  插隊方式：擋出版＝派工單照規則 3e 的寫法標出版阻斷（例「出版阻斷」「擋出版」或引用 RELEASE-fail-*）；
+  一般 PR 之間＝lead 優先清單（下段）。
+lead 優先清單（REVIEW-PRIO-lead-list，2026-12-24；起因：使用者指定最優先的 D-200 #737 與 v0.11.0 條件 D-225 被當一般 PR，排在流程類 PR 之後）：
+  LEAD_LIST＝docs/coordination/review-priority.txt，lead 維護；每行一筆：Task ID（D-200）或 PR 編號（737 或 #737），行內第一個空白後當註解；
+  空行、「# 」開頭（# 後不是數字）的註解行、格式不符的行略過。lead_rank(ctx, n, br, entries)：清單中第一個符合的行號（Task ID 比 pr_lib.task_rid(分支)、
+  PR 編號比 n），不符 → None。檔案不存在／讀不到／空白／全是錯行 → entries 為空＝與舊排序相同，不擋佇列。
+  只排序佇列中 OPEN 等審的 PR，關閉／合併的 PR 不在 items，對應的行自然失效、不需清理。
+order(ctx, items, now)：items 為 (開始等的時間, PR 編號 int, n, 分支, …) → 依 (級, 清單位置, 開始等的時間, 編號) 排序：擋出版 → lead 清單（依檔案順序）→ 一般；
+  同級等最久者先審（同 2026-12-14 規則）。擋出版的 PR 不看清單（清單只能在一般 PR 中插隊）。
 唯讀，不呼叫 gh／herdr。
 """
 import os
@@ -29,6 +36,9 @@ TO_SWE_RE = re.compile(r"(?m)^\*\*(To|Assignee)(:|：)\*\*.*\bswe-(?!ommd\b)")  
 VOID_RE = re.compile(r"(?m)^\s*(?:[-*]\s*)?\*\*(?:作廢|取消|不需修)")   # 撤銷的單（close_marker.BASE_RE 去掉 Done／結案／完成）
 BACKPORT_WORD_RE = re.compile(r"(?:^|[/_-])backport(?:$|[/_-])")
 SKIP_NAME_RE = re.compile(r"(-merge-platform|-verify-fail)\.md$|^(PR|BATCH)-")
+LEAD_LIST = "review-priority.txt"   # 在 ctx.coord（docs/coordination/）下
+LEAD_PR_RE = re.compile(r"^#?([0-9]+)$")
+LEAD_TID_RE = re.compile(rf"^{L.TASK_RE}$")
 
 
 def window():
@@ -75,7 +85,49 @@ def priority(ctx, br, ids):
     return 1, ""
 
 
+def lead_entries(ctx):
+    """lead 優先清單 → [("pr", "737") | ("tid", "D-200"), …]（檔案順序）；讀不到或沒有有效行 → []。"""
+    try:
+        text = (ctx.coord / LEAD_LIST).read_text(encoding="utf-8", errors="replace")
+    except (OSError, ValueError):
+        return []
+    out = []
+    for line in text.splitlines():
+        tok = (line.split() or [""])[0]
+        m = LEAD_PR_RE.match(tok)
+        if m:
+            out.append(("pr", str(int(m.group(1)))))
+        elif LEAD_TID_RE.match(tok):
+            out.append(("tid", tok))
+    return out
+
+
+def lead_rank(ctx, n, br, entries):
+    """PR n（分支 br）在 lead 清單的位置（0 起）；不在清單 → None。"""
+    n = str(n).lstrip("#")
+    rid = L.task_rid(br or "")
+    for i, (kind, v) in enumerate(entries):
+        if (kind == "pr" and v == n) or (kind == "tid" and rid and v == rid):
+            return i
+    return None
+
+
+def reason(ctx, n, br, now=None):
+    """記錄用：擋出版理由 → lead 清單 → ""（一般）。"""
+    why = priority(ctx, br, blocker_ids(ctx, now))[1]
+    if why:
+        return why
+    i = lead_rank(ctx, n, br, lead_entries(ctx))
+    return "" if i is None else f"lead 優先清單第 {i + 1} 筆"
+
+
 def order(ctx, items, now=None):
-    """items：(開始等的時間, 編號 int, n, 分支, …)；→ 依 (級, 時間, 編號) 排好的同一批 tuple。"""
+    """items：(開始等的時間, 編號 int, n, 分支, …)；→ 依 (級, lead 清單位置, 時間, 編號) 排好的同一批 tuple。"""
     ids = blocker_ids(ctx, now)
-    return sorted(items, key=lambda x: (priority(ctx, x[3], ids)[0], x[0], x[1]))
+    entries = lead_entries(ctx)
+
+    def key(x):
+        lv = priority(ctx, x[3], ids)[0]
+        i = lead_rank(ctx, x[1], x[3], entries) if lv else None
+        return (lv, len(entries) if i is None else i, x[0], x[1])
+    return sorted(items, key=key)
