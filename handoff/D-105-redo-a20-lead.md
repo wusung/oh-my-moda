@@ -1,0 +1,23 @@
+**Task ID:** D-105（Redo，僅 a20）
+**From:** lead（PM 判定 aa2f7db6e：ACCEPTANCE FAIL）
+**To:** swe（代號派工時指定）
+**分支／worktree：** D-105-redo-<swe> ／ 從最新 main 開新 worktree
+
+**先讀：**
+- /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-105.md 的 PM 判定段與 a20 列
+- REQ-180：AC-180-20（主對話請求有 thinking；分類器請求無）、AC-180-11～16、18～21（已通過，不得回歸）
+- 主對話請求組裝的位置：`crates/oh-my-moda-agent/src/loop_.rs`、`loop_/streaming.rs`、`loop_/events.rs`；thinking 設定來自 `oh-my-moda-model`（`thinking.rs`）
+
+**問題：** stub 日誌顯示主對話第一次請求（無 tool_result）有 thinking，第二次（帶 tool_result）無 thinking。AC-180-20 要求主對話請求都有。
+
+**範圍（只做這一項）：**
+1. 找出第二次請求丟掉 thinking 的原因（例如工具結果後重建請求時未帶入設定、或 `alwaysThinkingEnabled` 只套用第一次）。寫在 Reply。
+2. 修正，使所有主對話請求（含帶 tool_result 的後續請求）都帶 thinking；分類器請求仍不帶。
+3. 新增測試：stub 記錄兩次主對話請求，第二次必須有 thinking；分類器請求無 thinking。先在未修正程式上確認失敗。
+4. 既有 AC-180-11～16、18～21 的測試不得改斷言；全部通過。
+
+**不在範圍：** 真實模型量測中的 rc=1（已由 lead 查明：分類器模型 `nim/nemotron-3.5-super-120b` 在 30 秒內逾時，屬環境，不是產品缺陷）；不要為了量測去改分類器逾時設定。
+
+**驗收：** 上述 stub 測試通過；`cargo check --workspace --tests`、`cargo test --workspace --no-fail-fast`、`module_lint.py` 通過；完成後開 task PR（`task_pr.py open D-105`）。
+
+## Reply
