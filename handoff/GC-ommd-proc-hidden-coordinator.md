@@ -28,3 +28,7 @@
 ## Reply
 
 **Received（coordinator 2026-12-24 21:33:16）：** 接手。派背景 agent 在 pr/proc-hidden 修五支腳本的 /proc 讀取假設（自己行程讀不到 cwd／exe／fd 不視為閒置），補假 /proc 測試；部署 v0.12.0-rc.1 前完成。
+
+**Done（coordinator ）：** PR #796（pr/proc-hidden，head 53f4844b0）已開，POLICY auto、無衝突標記。/proc 讀不到 cwd／exe 的同 uid 行程改為「不確定就不刪」並印 pid：proc_guard.py 新判準（證據為 cmdline 路徑、environ PWD／TMPDIR、已讀到的 cwd／exe、herdr pane cwd）；tmp_gc、wt-cleanup、wt_target_gc、wt_sweommd（含 sandbox_gc）、park_wait 皆接入；假 /proc 測試 9 案＋各套件受影響案例。待審查與合併後寫最終結案。
+
+**需知會（未解的取捨）：** 無證據的 ommd（例如 ppid=1 孤兒、environ 亦讀不到）會涵蓋全部候選，直到該行程結束，磁碟壓力下回收會暫停；environ 是否在 D-187 後仍可讀、herdr foreground_cwd 是否受影響，未在實機確認。
