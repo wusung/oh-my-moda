@@ -1,4 +1,5 @@
-//! D-113（REQ-292 FR-292-04）：在送出任何請求、寫出任何 stdout 之前，拒絕未信任專案指定的 endpoint。
+//! 在送出任何請求、寫出任何 stdout 之前，拒絕未信任專案指定的 endpoint（D-113／REQ-292 FR-292-04），
+//! 以及把 moda 專用金鑰送往 `ANTHROPIC_BASE_URL`（D-242／REQ-184 FR-184-09）。
 //!
 //! 這裡只負責及早報錯；真正的把關在 `Settings::model_access`，漏掉的入口在請求時仍會被拒絕。
 

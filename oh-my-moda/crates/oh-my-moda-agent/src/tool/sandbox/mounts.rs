@@ -3,6 +3,7 @@
 //! 底層整個唯讀，再由淺到深逐一掛載，較深的蓋過較淺的。各路徑若位於另一個可寫目錄內，
 //! 途中每一層目錄也要各自掛載：掛載點不能改名，命令才無法搬走上層目錄再建一個新的。
 
+use super::mount_check::{lookup, Expected, View};
 use super::placeholder::Placeholder;
 use super::policy::Policy;
 use std::ffi::OsString;
@@ -27,8 +28,10 @@ pub(super) struct Mounts {
     pub args: Vec<OsString>,
     /// 命令執行期間擺在主機上的佔位檔，結束後清除。
     pub placeholders: Vec<Placeholder>,
-    /// 可寫目錄內的符號連結與其目標；連結不能掛載，所以結束後檢查。
-    pub links: Vec<(PathBuf, PathBuf)>,
+    /// 命令能改寫、需要登記的位置與預期目標；`None` 代表不得成為連結。連結本身不能掛載。
+    pub links: Vec<(PathBuf, Option<PathBuf>)>,
+    /// 每個掛載應有的樣子：檢查之後仍可能被另一個會話換成連結，命令執行前要再核對。
+    pub checks: Vec<Expected>,
     applied: Vec<(PathBuf, Kind)>,
     hidden_dirs: Vec<PathBuf>,
 }
@@ -44,18 +47,27 @@ impl Mounts {
         add(&policy.read_only, Kind::ReadOnly);
         add(&policy.hidden, Kind::Hidden);
         // 可寫目錄的上層也不能搬走，否則命令可以在原處換上指向別處的連結。
-        let fixed = policy.writable.iter().chain(&policy.read_only).chain(&policy.hidden).chain(&policy.links);
-        let pins: Vec<PathBuf> = fixed.flat_map(|p| p.ancestors().skip(1)).map(Path::to_path_buf).collect();
+        let fixed = policy.writable.iter().chain(&policy.read_only).chain(&policy.hidden).chain(policy.links.iter().map(|(link, _)| link));
+        let roots = policy.roots.iter().filter(|p| !policy.writable.contains(p));
+        let pins = fixed.flat_map(|p| p.ancestors().skip(1)).chain(roots.flat_map(|p| p.ancestors()));
+        // 每個位置只掛載一次，核對時才分得出這次掛載有沒有落在別處；其他掛載同樣使它不能改名。
+        let mounted = |p: &Path| [&policy.writable, &policy.read_only, &policy.hidden].iter().any(|list| list.iter().any(|m| m == p));
+        let pins = pins.filter(|p| !mounted(p));
+        let pins: Vec<PathBuf> = pins.map(Path::to_path_buf).collect();
         add(&pins, Kind::Pin);
         entries.sort_by_cached_key(|(path, kind)| (path.components().count(), path.clone(), *kind));
         entries.dedup();
         for (path, kind) in entries {
             mounts.apply(path, kind)?;
         }
-        for link in &policy.links {
-            if mounts.is_writable(link) && !mounts.links.iter().any(|(l, _)| l == link) {
-                let target = std::fs::read_link(link)?;
-                mounts.links.push((link.clone(), target));
+        for (link, target) in &policy.links {
+            mounts.watch(link, Some(target));
+        }
+        // 沒有掛載的位置（不存在，或是一般檔案）可以換成連結。其他命令登記的位置也要登記：
+        // 它們沒有掛載該處，刪除目錄後，本命令的掛載會失效而能換上連結。
+        for path in policy.roots.iter().flat_map(|root| root.ancestors()) {
+            if policy.shared.iter().any(|p| p == path) || !mounts.applied.iter().any(|(applied, _)| applied == path) {
+                mounts.watch(path, None);
             }
         }
         // 內層都掛載後才能把遮蓋用的空目錄改成唯讀。
@@ -76,8 +88,22 @@ impl Mounts {
         within.max_by_key(|(p, kind)| (p.components().count(), *kind)).map(|(_, kind)| *kind)
     }
 
-    fn is_writable(&self, path: &Path) -> bool {
+    fn watch(&mut self, path: &Path, target: Option<&PathBuf>) {
+        if self.is_writable(path) && !self.links.iter().any(|(seen, _)| seen == path) {
+            self.links.push((path.to_path_buf(), target.cloned()));
+        }
+    }
+
+    pub fn is_writable(&self, path: &Path) -> bool {
         matches!(self.covering(path), Some(Kind::Pin | Kind::Writable))
+    }
+
+    /// 記下 `path` 現在的內容與掛載後應有的樣子。已被換成連結或移走時回 `Interrupted`，由呼叫端重新判斷。
+    fn expect(&mut self, path: &Path, view: View) -> io::Result<()> {
+        let original = lookup(path)?.ok_or(ErrorKind::Interrupted)?;
+        self.checks.retain(|check| check.path != path); // 同一處較早的掛載會被蓋住
+        self.checks.push(Expected { path: path.to_path_buf(), view, original });
+        Ok(())
     }
 
     fn apply(&mut self, path: PathBuf, kind: Kind) -> io::Result<()> {
@@ -85,14 +111,26 @@ impl Mounts {
             Kind::System => {
                 let option = if path.ends_with("proc") { "--proc" } else { "--dev" };
                 self.push(&[option], &[&path]);
+                self.checks.retain(|check| check.path != path);
             }
-            Kind::Writable => self.push(&["--bind"], &[&path, &path]),
-            Kind::Pin if self.is_writable(&path) && path.is_dir() => self.push(&["--bind"], &[&path, &path]),
-            Kind::Visible => self.push(&["--ro-bind"], &[&path, &path]),
+            Kind::Pin if !self.is_writable(&path) || !lookup(&path)?.is_some_and(|node| node.is_dir) => return Ok(()),
+            Kind::Writable | Kind::Pin => {
+                self.expect(&path, View::Writable)?;
+                self.push(&["--bind"], &[&path, &path]);
+            }
+            Kind::Visible => {
+                self.expect(&path, View::ReadOnly)?;
+                self.push(&["--ro-bind"], &[&path, &path]);
+            }
             Kind::ReadOnly if self.is_writable(&path) => return self.read_only(path),
-            Kind::Hidden if self.covering(&path) != Some(Kind::Hidden) => {
-                let Ok(meta) = path.symlink_metadata() else { return Ok(()) }; // 沒有內容可遮
-                if meta.is_dir() {
+            Kind::Hidden if self.covering(&path) != Some(Kind::Hidden) && path != Path::new("/dev/null") => {
+                let node = match lookup(&path) {
+                    Err(e) if e.kind() == ErrorKind::InvalidFilename => return Ok(()), // 不可能存在
+                    other => other?,
+                };
+                let Some(node) = node else { return Ok(()) }; // 沒有內容可遮
+                self.expect(&path, View::Masked)?;
+                if node.is_dir {
                     self.push(&["--tmpfs"], &[&path]);
                     self.hidden_dirs.push(path.clone());
                 } else {
@@ -124,11 +162,15 @@ impl Mounts {
             Err(e) if e.kind() == ErrorKind::NotADirectory => return Ok(()),
             Err(e) => return Err(e),
         };
-        match &placeholder {
-            Some(p) if !p.is_dir() => self.push(&["--ro-bind", "/dev/null"], &[&first]),
-            _ => self.push(&["--ro-bind"], &[&first, &first]),
+        let is_file = placeholder.as_ref().is_some_and(|p| !p.is_dir());
+        self.placeholders.extend(placeholder); // 先交給 `self`，之後失敗時才會清除
+        if is_file {
+            self.expect(&first, View::Placeholder)?;
+            self.push(&["--ro-bind", "/dev/null"], &[&first]);
+        } else {
+            self.expect(&first, View::ReadOnly)?;
+            self.push(&["--ro-bind"], &[&first, &first]);
         }
-        self.placeholders.extend(placeholder);
         self.applied.push((first, Kind::ReadOnly));
         Ok(())
     }

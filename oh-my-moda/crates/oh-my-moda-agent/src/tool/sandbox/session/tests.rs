@@ -15,7 +15,7 @@ fn writable_paths_are_resolved_once() {
     symlink("../real", base.join("w/link")).unwrap();
     let session = Session::new();
     let paths = ["w", "w/link", "w/new", "w/a/b"].map(|p| base.join(p));
-    let writable = || session.writable(&paths, &base, false);
+    let writable = || session.writable(&paths, &Expected::default(), &base, false);
     assert_eq!(writable(), ["w", "real", "w/a/b"].map(|p| base.join(p)));
 
     remove_file(base.join("w/link")).unwrap();
@@ -35,11 +35,11 @@ fn writable_paths_are_resolved_once() {
 fn late_paths_do_not_follow_links_a_command_could_plant() {
     let (_temp, base) = dirs(&["w", "real", "plain"]);
     let session = Session::new();
-    session.writable(&[base.join("w")], &base, false);
+    session.writable(&[base.join("w")], &Expected::default(), &base, false);
     for link in ["w/planted", "w/configured", "outside"] {
         symlink(base.join("real"), base.join(link)).unwrap();
     }
-    let writable = |path: &str, loading| session.writable(&[base.join(path)], &base, loading);
+    let writable = |path: &str, loading| session.writable(&[base.join(path)], &Expected::default(), &base, loading);
     assert!(writable("w/planted", false).is_empty() && writable("w/planted", true).is_empty());
     assert_eq!(writable("w/configured", true), [base.join("real")]);
     assert_eq!(writable("outside", false), [base.join("real")]);

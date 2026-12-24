@@ -91,7 +91,7 @@
     - **政策項目**：從「釘選環境」展開，也就是 ommd 啟動時的環境，加上 managed settings 的 `env`；同名時 managed 優先。使用者層只能依下方規則補值，不能覆寫已有的值或 `:-default`；專案層完全不參與。
   - `deniedMcpServers` 的補值規則：
     - 變數在啟動環境沒有值，也沒有 `:-default` 時，改從 repo 外的設定檔（使用者層、managed 層）的 `env` 補值，managed 優先。專案層有值也不採用。這只會讓項目比對到更多 server，不會讓它變窄。
-    - 展開後即使改變了 URL 的 scheme、host 或 path 範圍，這個項目仍然生效。
+    - 展開後即使改變了 URL 的 scheme、host 或 path 範圍，這個項目仍然生效。REQ-295 FR-295-06 的失效規定只適用白名單；黑名單不檢查變數值，一律以展開後的文字比對，視同直接寫在規則中（CC 2.1.357 實測，REQ-295）。值為 `*` 或空字串時，`https://${V}/*` 會擋下所有 `https` 主機。
   - 範例：項目寫成 `["${HOME}/bin/server"]`，`.mcp.json` 的 server 寫同一個參照或寫展開後的路徑，兩者都命中。
   - 語法、未設與空字串的處理兩邊都依 REQ-299 FR-299-02：未設且沒有預設值時保留原文，不換成空字串；空字串算已設定，不用預設值。（CC 2.1.355 實測，REQ-299 C50、C51）
   - 政策項目的 `serverUrl` 引用 REQ-299 FR-299-05 的憑證類變數時，以實際值與空值各比對一次，任一符合就命中（REQ-299 C53）。`serverCommand` 只用實際值。
@@ -188,6 +188,9 @@
   - `mcp list`、`mcp get bad` → 標記檔不存在，遠端 server 的 stub 沒有收到請求；輸出含「未檢查」與檔案路徑，結束碼 0。
   - `mcp add`、`mcp remove` → 成功，設定已改變，沒有啟動 server。`mcp login <遠端 server>` → 結束碼 1，stub 沒有收到請求。
 - AC-115-17（修復）：修好 AC-115-12 的檔案後重新執行 → `ok` 啟動，`bad` 沒有啟動，沒有警告。
+- AC-115-18（FR-115-12，改變範圍的值仍生效）：`V` 設在啟動環境，`https://ok.test/api` 作為對照。
+  - `https://${V}/*`，`V` 為 `a.test:8443`、`127.0.0.1:8080`、`a.test/x`、`u@a.test` → 分別擋下 `https://a.test:8443/z`、`https://127.0.0.1:8080/z`、`https://a.test/x/z`、`https://a.test/z`，`ok.test` 仍出現。`V` 為 `*`、空字串 → 包含 `ok.test` 都不出現。
+  - `${V}`，`V` 為 `https://a.test/mcp`；`https://a.test/x/${V}`，`V` 為 `../mcp` → `https://a.test/mcp` 不出現，`ok.test` 仍出現。
 - AC-115-04：移除名稱型項目後，對應 connector 重新出現（熱重載或重啟後）。
 - AC-115-05：project settings 的 `deniedMcpServers` 不得覆寫 managed settings 的同名設定。
 
@@ -225,6 +228,7 @@ M2 — 安全政策面設定；隨 MCP 設定系統一併交付。
   - **PM 裁決（2026-12-22，3ea00733b，更正原裁決）：** 照 CC，明寫預設 port 等同沒寫，比對所有 port。已寫入 FR-115-09、FR-115-10、AC-115-10。
 
 # 變更紀錄
+- 2026-12-24：FR-115-12 寫明黑名單不套用 REQ-295 FR-295-06 的失效規定，新增 AC-115-18（SA-316，lead 要求；CC 2.1.357 實測）。
 - 2026-12-05：初版，依 CC 2.1.330 changelog 撰寫。
 - 2026-12-20：依 Lead 裁決（/home/ubuntu/Workspace/oh-my-moda/handoff/SA-124-swe-20261881.md）修訂（SA-124 PASS 後 PM 派工）。
   - 新增 FR-115-08（物件型 `serverName`／`serverUrl`，其他形狀載入報錯）與 FR-115-09（URL 正規化）。

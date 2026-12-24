@@ -60,7 +60,7 @@ pub(super) fn settings_json(paths: &[PathBuf]) -> Vec<(PathBuf, Value)> {
     paths
         .iter()
         .filter_map(|p| {
-            let text = std::fs::read_to_string(p).ok()?;
+            let text = oh_my_moda_config::link_registry::read_to_string(p).ok()?;
             let yaml = p.extension().is_some_and(|e| e == "yaml" || e == "yml");
             let v: Value = if yaml {
                 serde_yaml::from_str(&text).ok()?

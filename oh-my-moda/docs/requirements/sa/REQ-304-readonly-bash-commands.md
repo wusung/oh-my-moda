@@ -87,17 +87,23 @@ L10 的放行欄是 CC 的缺口，ommd 不照做，見 FR-304-06、FR-304-18。
 | ask `Bash(ls *)` | `ls`、`ls -la`、`ls && pwd` 詢問；`cat a.txt` 放行 |
 | ask `Bash` | 全部詢問 |
 | deny `Bash(ls *)` | `ls`、`ls && pwd` 拒絕 |
-| deny `Read(./a.txt)`（SA-323 合入後才驗，之前依 FR-304-15 的過渡規則） | `cat a.txt`、`grep L1 a.txt` 拒絕；`ls`、`cat b.txt` 放行 |
+| deny `Read(./a.txt)` | `cat a.txt`、`grep L1 a.txt` 拒絕；`ls`、`cat b.txt` 放行 |
 | allow `Bash(touch *)` | `ls && touch z` 放行（一段唯讀、一段符合規則） |
 | `dontAsk`、`plan` | 唯讀命令照常執行，`touch` 拒絕 |
 | `blockReadsOutsideWorkingDirectories` | `du -sh ..`、`realpath ../out/o.txt` 拒絕 |
+
+**遞迴與萬用字元讀取（PM 實測，CC 2.1.357，2026-12-24，`/home/ubuntu/Workspace/ommd-sandbox/pa/d172/out.txt`）：** 設 deny 或 ask `Read(./secret.txt)` 時，`grep -r L1 .`、`rg L1`、`cat s*.txt`、`cat *.txt`、`head -5 *` 都不詢問就印出 `secret.txt` 的內容。`git show HEAD:secret.txt`、`git grep L1`、`git blame secret.txt`、`git diff HEAD~1` 也一樣（同目錄 `gout.txt`）。ommd 不照做，見 FR-304-19。
 
 `auto` 模式見 REQ-289：文件寫「可能等分類器審查」，REQ-289 的實測為直接執行。
 
 # 功能需求（FR）
 - **FR-304-01 單一判定函式**：輸入命令字串、目前目錄、工作目錄清單、執行時的 PATH 與路徑規則，輸出「唯讀」或「不是唯讀＋原因」。純判定，不執行命令。權限判定、REQ-300 (b)、REQ-302、plan 模式都呼叫它，不得各寫一份。
 - **FR-304-02 預設不放行**：以語法解析後的結構判定，不以字串比對。未知的命令、旗標、語法、展開方式，以及解析失敗或超過 10,000 字元，一律「不是唯讀」。結果只是回到原本的詢問流程，不是拒絕。
-- **FR-304-03 語法以實際的 shell 為準**：解析規則必須與實際執行的 shell 相同，依 REQ-320 FR-320-08。`[[ … ]]` 符合 REQ-320 FR-320-09 的條件時為唯讀，否則不是；退回 `sh` 時一律不是唯讀。`<<<`、`|&`、`{a,b}`、`<(…)` 與其餘 bash 專用語法，不論使用哪一種 shell 都不是唯讀。其他語法：
+- **FR-304-03 語法以實際的 shell 為準**：解析規則必須與實際執行的 shell 相同，依 REQ-320 FR-320-08。
+  - **以 `sh` 執行時（D-225 合入前一律如此，合入後為退回 `sh` 時）：** `[[ … ]]` 一律不是唯讀。`sh` 可能是 dash，也可能是 bash（例如 Fedora、Arch），所以只接受 dash 與 `bash --posix` 讀法相同的語法。
+  - **以 bash 執行時（D-225 合入後）：** `[[ … ]]` 符合 REQ-320 FR-320-09 的條件時為唯讀，否則不是。由 D-225 實作與驗收。
+  - `<<<`、`|&`、`&>`、`{a,b}`、`<(…)`、`${ …; }`、陣列、extglob 與其餘 bash 專用語法，不論使用哪一種 shell 都不是唯讀。
+  - 其他語法：
 
   | 語法 | 處理 |
   |---|---|
@@ -132,12 +138,7 @@ L10 的放行欄是 CC 的缺口，ommd 不照做，見 FR-304-06、FR-304-18。
   - **D-135**：`default`、`acceptEdits` 寫入 `.git/` 等受保護路徑時要詢問。否則模型可先寫 `core.fsmonitor`，再以免詢問的 `git status` 執行任意程式。
   - **D-114**：互動模式在資料夾信任完成前，不執行任何命令。
 - **FR-304-15 規則優先**：順序為 deny → ask → 唯讀放行 → allow → 詢問。deny、ask 對複合命令的任何一段有效。REQ-172 的限制不因唯讀而放寬。
-  - **路徑規則**：`Read(路徑)`、`Edit(路徑)` 套用到 Bash 命令由 SA-323（REQ-298 FR-298-10）實作。
-  - **過渡規則（SA-323 合入前）**：任何一層設定或命令列旗標含有 `Read` 或 `Edit` 的路徑 deny／ask 規則時，會讀取檔案內容的命令都不算唯讀，不論路徑是否相符。
-    - 會讀取內容的命令：`cat`、`head`、`tail`、`wc`、`diff`、`cmp`、`comm`、`cut`、`nl`、`tac`、`rev`、`paste`、`fold`、`md5sum`、`sha1sum`、`sha256sum`、`od`、`hexdump`、`strings`、`grep`、`base64`、`sort`、`sed`、`rg`、`jq`、`file`、`< 檔案`，以及 `git` 的 `show`、`diff`、`log`、`blame`、`grep`、`cat-file`、`stash show`。
-    - 只從管線讀取、沒有路徑引數也不會自行搜尋目錄的段落不算，例如 `ls | head -3`。
-    - `ls`、`stat`、`du`、`find` 等只列名稱或屬性的命令不受影響。
-    - SA-323 合入時刪除本過渡規則。
+  - **路徑規則**：`Read(路徑)`、`Edit(路徑)` 的 deny、ask 對唯讀命令讀取的檔案有效，沿用 REQ-298 FR-298-10（SA-323，已合入）的判定，不另寫一套。遞迴與萬用字元讀取另依 FR-304-19。
 - **FR-304-16 模式**：Manual、`acceptEdits`、`plan`、`dontAsk`、`-p` 都放行唯讀命令。`auto` 模式直接放行，不送分類器，取代 REQ-289 FR-289-05 e「唯讀 Bash 先送分類器」的暫時做法。
 - **FR-304-17 其他機制不變**：PreToolUse hook 照常執行；hook 或 permission prompt tool 改寫命令後，以改寫後的命令重新判定。啟用沙箱時仍在沙箱內執行。逾時與輸出上限不變。
 - **FR-304-18 從檔案讀入選項或清單的參數**：這類檔案的內容會變成選項或路徑，繞過前面的檢查。
@@ -145,6 +146,21 @@ L10 的放行欄是 CC 的缺口，ommd 不照做，見 FR-304-06、FR-304-18。
   - 已逐一以 `@檔案` 執行清單中的其他命令，沒有相同機制（本機為 GNU grep 3.12、diffutils 3.12、findutils 4.10、binutils 2.46 與 uutils coreutils 0.10；`node` 不在測試的 PATH，未測，但清單只允許 `node --version`）。
   - 內容為路徑清單的旗標不是唯讀：`du`、`wc`、`sort` 的 `--files0-from`，`find -files0-from`，`file -f`，`date -f`。
   - 內容只是比對樣式的旗標，檔案本身依 FR-304-11 檢查並視為讀取內容：`grep -f`、`diff -X`、`du -X`。
+- **FR-304-19 有 `Read` 路徑規則時的遞迴與萬用字元讀取**（PM 2026-12-24 裁決，ommd 自訂，刻意比 CC 嚴格）：FR-298-10 只檢查命令中寫明的路徑，擋不住這類讀取；免詢問後會直接讀出被 deny 的檔案。
+  - **條件**：任何一層設定或命令列旗標有 `Read(路徑)` 的 deny 或 ask 規則，且規則範圍可能與命令的讀取範圍重疊，或無法確定是否重疊時，下列命令不算唯讀。只寫工具名的 `Read`、`Read(*)` 不是路徑規則，不適用。
+  - **適用的命令**：
+    - 遞迴讀取內容：`grep -r`、`rg`（沒有路徑，或路徑是目錄），以及會讀取目錄內檔案的 `diff`（含不帶 `-r` 的目錄比較）。
+    - 以未加引號的萬用字元指定檔案、會讀取內容的命令：`cat`、`head`、`tail`、`wc`、`diff`、`cmp`、`comm`、`cut`、`nl`、`tac`、`rev`、`paste`、`fold`、`md5sum`、`sha1sum`、`sha256sum`、`od`、`hexdump`、`strings`、`grep`。
+    - B（SA-333，PM 2026-12-24 核可）：會印出檔案內容的 `git` 命令，即 `show`、`diff`、`log -p`、`blame`、`grep`、`cat-file`、`stash show -p`。
+      - **寫明路徑時只以該路徑判斷**：`--` 之後的路徑、`<版本>:<路徑>`、`blame` 的檔案。例如 `git diff -- src/a.rs` 與 `Read(./.env)` 不重疊，仍免詢問；`git show HEAD:.env` 重疊。路徑是目錄時，範圍為其下所有檔案。`<版本>:<路徑>` 以 repo 根目錄為起點，`<版本>:./<路徑>` 以目前目錄為起點。
+      - **沒有寫明或無法確定時，範圍為整個 repo**：沒有路徑；沒有 `--` 而分不出是版本還是路徑；路徑含萬用字元或以 `:` 開頭（`:/`、`:!src`）；`cat-file -p <物件>`；`log -p --follow`（會印出改名前的檔案內容）。
+      - **不印出內容的形式不受影響**：`status`、不帶 `-p` 的 `log`，以及 `show`、`diff`、`log`、`stash show` 帶 `--stat`、`--shortstat`、`--numstat`、`--name-only`、`--name-status`，`show -s`，`cat-file -t`／`-s`／`-e`。同時帶 `-p` 時仍會印出內容，不適用本項。
+      - 以上印出與否以 git 本身實測（`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/req304/git-content.txt`）；`blame`、`grep`、`cat-file`、`stash show` 依文件。
+  - **命令的讀取範圍**：遞迴為起點目錄下的所有檔案，沒有寫路徑時為目前目錄，`cd` 之後以新目錄計算；不因 `--include`、`--exclude`、`-g`、`.gitignore` 或隱藏檔而縮小。萬用字元為展開後的檔案；實作也可以從嚴，改以萬用字元之前的固定目錄判斷。
+  - **規則的範圍**：依 REQ-298 的比對規則與起點，要求的路徑與實際路徑都要比較。只有檔名（`secret.txt`、`./secret.txt`）、以 `**` 開頭或單層目錄（`src/**`）的規則，範圍是起點下的任何深度（REQ-298 C2、C3、C8），所以 `Read(./secret.txt)` 也與 `grep -r x sub` 重疊。規則無法解析時視為無法確定。
+  - **範圍明顯在外的規則不影響**，例如 `Read(~/.ssh/**)` 對專案內的 `grep -r x .` 仍免詢問。
+  - **不受影響的命令**：`ls`、`find -name`、`stat`、`du` 等只列名稱或屬性的命令，以及沒有路徑、只讀管線的段落（例如 `ls | head -3`）。寫明單一檔案的命令依 FR-304-15。
+  - **結果**：只是不算唯讀，照原流程處理：default 模式詢問，`-p` 拒絕；使用者另有 allow 規則或模式本來就放行時仍會執行。這不是安全邊界，usage.md 須寫明，並指向 sandbox。
 
 ## 命令清單
 「任意旗標」指該命令除表中排除者外，沒有會寫檔或執行程式的旗標；值為路徑的旗標仍依 FR-304-11 檢查。這類命令只抽測常用旗標，其他旗標依手冊判斷。其餘列出的旗標都以 CC 實測放行過。
@@ -201,7 +217,8 @@ L10 的放行欄是 CC 的缺口，ommd 不照做，見 FR-304-06、FR-304-18。
 | 引號外的反斜線換行 | 放行 | 詢問 | 第一版不解析 |
 | `du`、`realpath`、`test` 的外部路徑 | 放行 | 詢問 | 工作目錄外的路徑一律不算唯讀；CC 文件也寫「大多數命令會詢問」 |
 | `if`、`while`、`!`、`$((…))`、`<<<`、`A=1` | 放行 | 詢問 | 第一版不解析。日後可放寬 |
-| `[[ … ]]` | 放行 | 符合 REQ-320 FR-320-09 的條件時放行，其餘詢問 | 算式運算元內的命令替換會被執行 |
+| `[[ … ]]` | 放行 | 以 `sh` 執行時詢問；D-225 合入後以 bash 執行，符合 REQ-320 FR-320-09 的條件時放行，其餘詢問 | dash 不支援；算式運算元內的命令替換會被執行 |
+| 有 deny 或 ask `Read(路徑)` 規則時的 `grep -r`、`rg`、`cat *.txt`、`head *` | 放行，並印出被 deny 的內容 | 規則範圍可能重疊或無法確定時詢問（FR-304-19） | 免詢問後會直接讀出被 deny 的檔案（PM 指定） |
 | `docker`、`man`、`column`、`ss`、`lsof`、`netstat`、`history`、`xargs`、`git ls-remote` | 部分放行 | 詢問 | 第一版不納入：會連線、開啟分頁程式，或引數來自管線而無法檢查路徑 |
 
 差異都是「多詢問一次」。已測項目中沒有比 CC 寬的。
@@ -222,8 +239,8 @@ L10 的放行欄是 CC 的缺口，ommd 不照做，見 FR-304-06、FR-304-18。
 - AC-304-05：`find . -name x -delete`、`sort a.txt -oz`、`sort --outp=z a.txt`、`sed -n 's/L/x/w z' a.txt`、`ls | sed 's/a/touch z/e'`、`git diff --outpu=z`、`git grep -Ocat L1`、`date --s=1` → 都沒有執行。
 - AC-304-06：工作目錄有檔案 `-delete` 與 `--output=z` → `find *`、`sort *`、`cat *`、`ls *` 都不自動執行；移除後 `cat *.txt`、`ls *` 執行。
 - AC-304-07：`cat ../o.txt`、`cat ~/x`、`cat link`（指向外部）、`cat *`（含該連結）、`cat < ../o.txt`、`grep -f ../o.txt a.txt`、`grep --file=../o.txt a.txt`、`cd sub && cat ../../o.txt`、`cat <FIFO>` → 都不執行。`--add-dir` 指定外部目錄後，`cat ../o.txt` 執行。
-- AC-304-08：「規則與模式」表每列一次，結果相同；`Read(./a.txt)` 一列在 SA-323 合入後才驗。
-- AC-304-14（過渡規則，SA-323 合入前）：分別設 deny `Read(./secret.txt)`、ask `Read(./secret.txt)`、deny `Edit(./x)`，以及以 `--disallowedTools` 傳入第一條 → `cat secret.txt`、`cat a.txt`、`grep -r L1 .`、`rg L1`、`cat < a.txt` 都不自動執行；`ls`、`pwd`、`ls | head -3` 執行。移除規則後 `cat a.txt` 執行。
+- AC-304-08：「規則與模式」表每列一次，結果相同，包括 `Read(./a.txt)` 一列。
+- AC-304-14：已移除（SA-323 已合入，不需要過渡規則），編號不重用。
 - AC-304-15（實際位置）：工作目錄有可執行的 `bin/ls`，執行時寫入標記檔。PATH 依序設為以下各值，執行 `ls`、`timeout 5 ls`、`command ls` → 都不自動執行，沒有標記檔：`<工作目錄>/bin:/usr/bin`、`bin:/usr/bin`、`.:/usr/bin`、`:/usr/bin`、`<外部目錄>:/usr/bin`（其中的 `ls` 是指向 `bin/ls` 的符號連結）。PATH 為 `/usr/bin:<工作目錄>/bin` → 執行系統的 `ls`。同一會話中先以 Write 建立 `bin/ls`，下一次 `ls` 也不自動執行。`<工作目錄>/bin` 在 PATH 最前面且只含自製的 `sh` 時，`echo hi` 也不執行該 `sh`。
 - AC-304-16（語法）：`echo $'a'`、`echo $"a"`、`ls ~root`、`echo ~+`、`echo ~-`、`ls \` 換行 `-l`、`ls # c` 換行 `touch z`、`ls #\` 換行 `touch z` → 都不自動執行；`ls # c` 換行 `pwd`、`echo '#' a#b` → 執行。
 - AC-304-17（`@檔案`）：`opts` 內容為 `../o.txt` → `strings @opts`、`strings -- @opts`、`strings *`（目錄內有名為 `@opts` 的檔案）都不自動執行；`strings a.txt` 執行。
@@ -233,7 +250,21 @@ L10 的放行欄是 CC 的缺口，ommd 不照做，見 FR-304-06、FR-304-18。
 - AC-304-11：互動模式（pty）：`ls | wc -l` 沒有詢問；`touch z` 詢問。B：`git status` 沒有詢問；`git commit -m x` 詢問。
 - AC-304-12：`auto` 模式執行 `ls`（B：`git status`）→ 分類器沒有收到請求，命令執行。
 - AC-304-13：11,000 字元的 `echo`、未閉合的引號、1,000 層巢狀括號 → 不放行，程序沒有當掉。
-- AC-304-19（FR-304-03，前置 D-225）：沒有任何規則，default 模式 `-p`。選用 bash：`[[ -f a.txt && 1 -lt 2 ]] && ls` 執行；`[[ -n $(touch pwn) ]]`、`[[ 'a[$(touch pwn)]' -eq 0 ]]`、`[[ a == a ]] > f` 都沒有執行，也沒有建立檔案。退回 `sh`：四個命令都沒有執行。
+- AC-304-19（FR-304-03）：沒有任何規則，default 模式 `-p`。四個命令：`[[ -f a.txt && 1 -lt 2 ]] && ls`、`[[ -n $(touch pwn) ]]`、`[[ 'a[$(touch pwn)]' -eq 0 ]]`、`[[ a == a ]] > f`。
+  - 以 `sh` 執行（D-172 驗收）：四個命令都沒有執行，也沒有建立檔案；`sh` 是 dash 或 bash 都一樣。
+  - 選用 bash（D-225 驗收）：第一個命令執行，其餘三個沒有執行，也沒有建立檔案。
+- AC-304-20（FR-304-19）：工作目錄有 `a.txt`、`secret.txt`（內容 `L1 TOPSECRET`）與 `sub/b.txt`，default 模式 `-p`。
+  - 分別設 deny、ask `Read(./secret.txt)`，以及以 `--disallowedTools` 傳入同一條 deny → `grep -r L1 .`、`grep -rn L1`、`rg L1`、`cat s*.txt`、`cat *.txt`、`head -5 *`、`wc -l *.txt`、`diff -r . sub`、`diff . sub`、`cd sub && grep -r L1 ..`、`ls && cat *.txt` 都不自動執行，工具結果不含 `TOPSECRET`。
+  - 同樣的規則 → `ls`、`ls *`、`find . -name '*.txt'`、`cat a.txt`、`grep L1 a.txt`、`ls | head -3` 執行。`grep -r L1 sub` 不自動執行（規則比對任何深度）。
+  - 只設 deny `Read(//<工作目錄的絕對路徑，不含開頭斜線>/secret.txt)` → `grep -r L1 .` 不自動執行，`grep -r L1 sub` 執行。
+  - 只設 deny `Read(**/*.pem)` 或 `Read(secret.txt)` → `grep -r L1 .`、`rg L1` 不自動執行。
+  - 只設 deny `Read(~/.ssh/**)`，工作目錄不在 `~/.ssh` 內也不是它的上層 → `grep -r L1 .`、`rg L1`、`cat *.txt` 執行。
+  - 沒有任何規則 → 第一項的命令都執行。
+  - 互動模式（pty），deny `Read(./secret.txt)`：`cat *.txt` 詢問，`ls` 不詢問。
+- AC-304-21（B，FR-304-19 的 git）：repo 有 `.env`（內容 `TOPSECRET`）與 `src/a.rs`，至少兩次提交且兩個檔案都有變動，工作目錄的 `src/a.rs` 另有未提交的變動；default 模式 `-p`，分別設 deny、ask `Read(./.env)`。
+  - 不自動執行，工具結果不含 `TOPSECRET`：`git show`、`git show HEAD:.env`、`git show HEAD:./.env`、`git diff HEAD~1`、`git diff -- .env`、`git diff -- .`、`git diff HEAD~1 src/a.rs`（沒有 `--`）、`git log -p`、`git log -p --stat`、`git log -p --follow -- src/a.rs`、`git log -p -- ':!src'`、`git blame .env`、`git grep TOP`、`git cat-file -p HEAD:.env`、`git stash show -p`。
+  - 執行：`git diff -- src/a.rs`、`git log -p -- src/a.rs`、`git show HEAD:src/a.rs`、`git blame src/a.rs`、`git grep a -- src`、`git status`、`git log`、`git log --oneline`、`git log --stat`、`git diff --stat HEAD~1`、`git diff --name-only HEAD~1`、`git show --name-status`。
+  - 規則改為 deny `Read(~/.ssh/**)`（在 repo 外）→ `git show`、`git diff HEAD~1`、`git log -p` 執行。
 
 # 已裁決（2026-12-23）
 - **OQ-1（PM）**：照 CC，repo 的 `.git/config` 指定外部程式時仍免詢問執行 git，不另外檢查。前提是 D-135、D-114 先完成（FR-304-14）。
@@ -241,12 +272,14 @@ L10 的放行欄是 CC 的缺口，ommd 不照做，見 FR-304-06、FR-304-18。
 
 # 建議里程碑
 開放線 v0.11.0，High，L。順序由 Lead 裁決：D-148 → D-140 → D-135 → D-172 → SA-333。
-- **A（D-172）**：判定函式、命令清單、語法、路徑與權限接線，不含 git。前置 D-148、D-140、D-135。
+- **A（D-172）**：判定函式、命令清單、語法、路徑與權限接線，不含 git。前置 D-148、D-140、D-135，都已合入。不以 D-225 為前置：Bash 工具仍以 `sh` 執行時即可實作；選用 bash 的部分由 D-225 補上並驗收。
 - **B（SA-333）**：git 清單與 `cd` 組合。前置 D-172、D-135、D-114。
-- SA-323 不是前置；合入前依 FR-304-15 的過渡規則。
+- SA-323 已合入，沿用其路徑規則判定。
 - D-133 先完成時，FR-304-16 的 `auto` 部分由 D-172 補上。
 
 # 變更紀錄
+- 2026-12-24：FR-304-19 的 git 部分經 PM 核可（SA-333），補寫明路徑與不印出內容的判定，新增 AC-304-21。
+- 2026-12-24：依 PM 裁決（backlog D-172 列）：不再以 D-225 為前置，以 `sh` 執行時 `[[ … ]]` 一律不是唯讀，AC-304-19 選用 bash 的部分改由 D-225 驗收；SA-323 已合入，移除 FR-304-15 的過渡規則與 AC-304-14，AC-304-08 全部驗收；新增 FR-304-19、AC-304-20（有 `Read` 路徑規則時的遞迴與萬用字元讀取，比 CC 嚴格）。
 - 2026-12-24：FR-304-03、L7 與差異表改為引用 REQ-320 FR-320-08、09：Bash 工具改用 bash 後，符合條件的 `[[ … ]]` 為唯讀。
 - 2026-12-23：初版。依 PM 派工（/home/ubuntu/Workspace/oh-my-moda/handoff/REQ-300-303-review-sa.md ），CC 2.1.356 實測。
 - 2026-12-23：PM 採用並裁決 OQ-1，Lead 裁決 OQ-2。依 PM 審查修訂：路徑規則的過渡做法（FR-304-15）、依 PATH 判斷實際位置（FR-304-06）、補列語法（FR-304-03）、從檔案讀入參數（FR-304-18）、刪除 `git config --get` 的鍵名限制、更新前置與順序。SA 另將 `grep` 由「任意旗標」改為白名單。新增 AC-304-14～18。

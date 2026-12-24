@@ -60,3 +60,5 @@
 5. #750 合入後請通知 lead，我再請 PM 登錄批 2、3。
 
 **進度（coordinator 2026-12-24 08:51:39）：** PR #750 review 退回（註解與 fd 重導向解析）已修正，重推 head 3ca52d56b（POLICY auto），等重審。合入後通知 lead 請 PM 登錄批 2、3，接著做批 1。
+
+**進度（coordinator 2026-12-24 10:35:54）：** PR #750 第 3 輪修正（續行與 here-string）已重推 head e5e798b84，POLICY auto，等 review。合入後通知 lead 請 PM 登錄批 2、3（REFAC-docs-map-pm 已開），接著做批 1。

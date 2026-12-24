@@ -50,3 +50,5 @@
 
 ### Done（coordinator 2026-12-24 08:35:09）
 已重推，新 head 3ca52d56b（修正 412f29140＋合入 main，無衝突；POLICY auto，無衝突標記）。inner_docs_guard.py：新增 `_clean()` 在換行轉 `;` 前逐字掃描，引號外字首 `#` 才算註解（到行尾），字中 `#`（`PR#750`、`${x#y}`）不算；shlex 關掉 commenters。重導向前的 fd 編號（`2>`、`1>>`）先去掉；`_is_redir` 涵蓋 `>&`、`&>`、`&>>`、`>|`，cp／mv 目的地不再被 `2>/dev/null`、`2>&1` 吃掉；`>&` 後接 fd 編號或 `-` 不算寫入目標。新增 test_bash_comment_and_fd_redirect_denied（12 種寫法，舊程式 FAIL）、test_bash_comment_only_allowed（6 種放行）。test_*guard* OK、hooks-test 725、pump-blocker 145、bash_lint、module_lint、doc-refs 334 OK。
+
+**Done（coordinator 2026-12-24 10:20:43，第 3 輪）：** 已重推 head e5e798b84（已合入 main，無衝突；POLICY auto，無衝突標記）。`_clean` 開頭先處理續行：引號外與雙引號內的 `\`＋換行整個去掉（單引號內保留）；`RE_HEREDOC` 加 `(?<!<)<<(?!<)` 排除 here-string。新增 test_bash_line_continuation_denied（8 種：cd＋續行＋cp、續行在目的地後、續行接 2>/dev/null、touch／mkdir 續行、雙引號內續行、`<<<abc`、`<<<"abc"` 後寫入）與 test_bash_line_continuation_allowed（3 種），舊程式 FAIL。test_*guard* OK、bash_lint、module_lint、doc-refs 334 OK；hooks-test 722/725，失敗 3 項皆為已知高負載效能案例（600 段 3381ms、50 MB transcript 4.98s／6.68s），與本修正無關。

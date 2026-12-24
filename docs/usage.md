@@ -1054,6 +1054,7 @@ v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，ommd 預設不提供自動更新
 >
 > - **網路**：尚未隔離，只檢查命令文字。
 > - **Unix socket**：尚未隔離。請不要讓執行 ommd 的帳號能存取 Docker 等高權限服務的 socket。
+> - **符號連結**：命令執行期間，同時執行的其他程式（例如另一個終端機中的 git 或編輯器）仍可能看到被命令換掉的符號連結。
 > - **憑證**：沙箱內預設仍讀得到家目錄下的 SSH、雲端與 ommd 憑證檔，請自行加入 `denyRead`。
 >
 > 需要隔離時，請在容器或虛擬機內執行 ommd。v0.10.0 以前（含）只檢查命令文字，沒有任何作業系統隔離。
@@ -1086,6 +1087,15 @@ Linux 與 WSL2 上，啟用後模型執行的 Bash 命令（含子代理的）�
 - `filesystem.denyRead`：命令看到的是空目錄，或無法讀取的檔案；優先於 `allowWrite`。工作目錄與 `$TMPDIR` 本身例外，即使上層列入 `denyRead` 仍可使用。命令文字直接寫出該路徑時，執行前就會拒絕，`enabled` 為 `false` 時也一樣。
 - 路徑可用絕對路徑、`~/` 或相對於工作目錄的寫法，不支援萬用字元。
 - 以下設定檔不開放命令寫入，但仍有已知限制，請不要當成保證：各層的 ommd 設定檔、`.mcp.json`、`~/.ommd.json` 與資料夾信任清單；以及可寫目錄內已存在的 `.git/config`、`.git/hooks`、`.claude/commands`、`.claude/agents`、`.claude/skills`、`.vscode`、`.idea`、`.bashrc` 等。因此沙箱內的 `git config`（寫入 repo 設定）會失敗。
+- 上述設定檔、`denyRead`／`denyWrite` 的路徑，或可寫目錄若經由符號連結指定，命令不能永久改變這些連結：
+  - 命令結束後會還原連結，並在結果中說明。命令換上的檔案或目錄移到 `~/.local/state/ommd/sandbox/replaced/`，位置會印在 stderr，不會自動刪除；無法移到該處時，就地改名為 `<名稱>.sandbox-<uuid>`。
+  - 連結被換掉的期間，其他 ommd 工作階段仍使用原本的目標。ommd 異常結束時，由下一個 ommd 還原。
+  - `allowWrite` 或附加目錄的路徑還不存在時，命令可以建立目錄，但在該處建立的符號連結會被移除。
+  - 可寫範圍的路徑或其上層目錄讀不到（例如沒有權限）、是符號連結迴圈，或正被另一個沙箱命令換成符號連結時，命令不執行，錯誤訊息會說明是哪個路徑。因權限而讀不到時，恢復權限後即可再執行；該路徑若在 ommd 啟動時就讀不到，要重新啟動才可寫。
+  - 建立沙箱的途中，可寫、唯讀或 `denyRead` 的路徑若被其他程式移走或換掉，命令不執行，並說明是哪個路徑；重新執行即可。以改名存檔的一般檔案不受影響，但 `denyRead` 所列的檔案例外。
+  - 因權限而無法還原的連結會印在 stderr；恢復權限後，由下一個沙箱命令或下次啟動的 ommd 還原。
+  - 請不要在沙箱命令執行期間自行修改這些連結，結束時會被改回原狀。
+  - 登記資料存在 `~/.local/state/ommd/sandbox/`，沙箱內看不到。其中的 `links.json` 損毀時，沙箱內的命令一律不執行，錯誤訊息會說明處理方式。`~/.local` 等途中的目錄若缺少擁有者的權限，使 ommd 讀不到登記，ommd 會自動補回。工作目錄位於家目錄，且 `~/.local` 等途中的目錄是符號連結時，命令也不執行。
 - 命令執行期間，工作目錄可能短暫出現空的 `ommd.json`、`.mcp.json`、`.claude` 等佔位檔，命令結束後會刪除。
 
 **其他設定**
@@ -1142,7 +1152,7 @@ ommd 啟動時會實際試跑一次 `bwrap`：
 - 憑證遮罩（`certificateMasking`）尚未實作，不會保護憑證內容。
 - 沙箱內的命令仍可能改寫 `.git` 內的部分檔案，之後在沙箱外執行 git 時，可能執行其中指定的程式。處理不信任的內容時，請把 `.git` 加入 `filesystem.denyWrite`；加入後，沙箱內無法提交。
 
-（對應 SA-093 / REQ-073 / AC-073-01、04～08、14、D-141、D-142）
+（對應 SA-093 / REQ-073 / AC-073-01、04～08、14、41～44、D-141、D-142、D-226、D-227）
 
 ### ommd import 子命令（SA-088 / REQ-068）
 
@@ -1209,9 +1219,48 @@ ommd auth logout                                    # 清除
 - `ommd auth logout [--provider]`：冪等；無憑證時印「已是登出狀態」且 exit 0；僅全量登出時移除長效 setup-token。
 - `ommd auth status [--json|--text]`：僅讀本機、不發網路請求；輸出 `loggedIn`/`activeProvider`/`method`（api-key｜oauth｜device｜none）/`source`（config:／credential-store／env:／none，不洩漏值）/`credentials` 陣列。
 
-認證來源優先順序（請求路徑與 `auth status` 共用同一個解析器）：設定檔 `providers.<id>.apiKey`／`model.api_key` > 憑證庫 OAuth/device > 憑證庫 api-key > 環境變數 `OMMD_AUTH_TOKEN` → `OMMD_API_KEY` → `MODA_API_KEY`（舊名相容）> none。`auth status` 回報的 `source` 就是實際送出請求的金鑰來源；`activeProvider` 為 provider id（`moda`）。
+認證來源優先順序（請求路徑與 `auth status` 共用同一個解析器）：設定檔 `providers.<id>.apiKey`／`model.api_key` > 憑證庫 OAuth/device > 憑證庫 api-key > 環境變數 `OMMD_AUTH_TOKEN` → `OMMD_API_KEY` → `MODA_API_KEY`（舊名相容）> none。v0.11.0 起（尚未出版），`ANTHROPIC_AUTH_TOKEN`、`ANTHROPIC_API_KEY` 只在符合下節條件時使用，排在 `OMMD_API_KEY` 之後、`MODA_API_KEY` 之前（D-242）。`auth status` 回報的 `source` 就是實際送出請求的金鑰來源；`activeProvider` 為 provider id（`moda`）。
 
-**注意：金鑰可能被送往不對應的端點（D-242，尚無修正版）。** ommd 找不到 `OMMD_*` 變數時，會改用對應的 `ANTHROPIC_*` 變數，但不檢查金鑰與端點是否屬於同一個服務。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也一樣。
+#### 金鑰只送往對應的端點（D-242）
+
+適用於 v0.11.0 起（尚未出版）。有兩項**不相容變更**，同時使用 Claude Code 的人請先檢查環境變數與 `~/.claude/settings.json` 的 `env`。
+
+**1. `ANTHROPIC_API_KEY`、`ANTHROPIC_AUTH_TOKEN` 只用於 Anthropic 的端點。** 符合下列任一項才會使用，否則視同沒有設定：
+
+- 實際採用的端點來自 `ANTHROPIC_BASE_URL`。`model.endpoint` 或 `OMMD_BASE_URL` 有設定時，端點由它們決定，不符合這一項。
+- 端點是 `https://api.anthropic.com`（連接埠 443）。
+
+忽略時會改查 `MODA_API_KEY` 與 `setup-token` 的憑證，並在 stderr 提示一次：
+
+```
+warning: 已忽略 ANTHROPIC_API_KEY：模型端點 llm.example.com 不是 Anthropic 的端點，也不是由 ANTHROPIC_BASE_URL 設定。請改用 OMMD_API_KEY，或執行 ommd auth login。
+```
+
+這兩個變數現在排在 `OMMD_AUTH_TOKEN`、`OMMD_API_KEY` 之後，`MODA_API_KEY` 之前。採用時，`auth status` 的 `source` 顯示實際的變數名稱，例如 `env:ANTHROPIC_API_KEY`。
+
+**2. moda 金鑰不會送往 `ANTHROPIC_BASE_URL`。** 端點來自 `ANTHROPIC_BASE_URL`，而選出的金鑰來自 `providers.moda.apiKey`、`ommd auth login`、`MODA_API_KEY` 或 `ommd setup-token` 時，ommd 在送出請求前報錯，結束碼 1，也不會改用其他金鑰或端點：
+
+```
+Error: not sending your moda API key to gateway.example.com.
+The model endpoint comes from ANTHROPIC_BASE_URL, but the key comes from MODA_API_KEY.
+To use this endpoint with ommd, set OMMD_BASE_URL, or model.endpoint in ~/.ommd/settings.json.
+```
+
+`--list-models` 與 `ommd setup-token` 也會檢查，後者在讀取憑證之前就拒絕。`auth status` 照常執行；`ommd doctor` 會在端點後標示 `blocked`。會話中途以 `/login` 存入 moda 金鑰而形成這種情況時，下一次請求報錯，會話不結束。
+
+這項檢查不包括 `OMMD_API_KEY`、`OMMD_AUTH_TOKEN` 與 `model.api_key`：它們仍會送往 `ANTHROPIC_BASE_URL` 指定的端點。用它們存放 moda 金鑰時，請以 `OMMD_BASE_URL` 明確指定端點。
+
+| 原本的設定 | 改法 |
+|---|---|
+| 以 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 存放 moda 或其他相容端點的金鑰 | 改設 `OMMD_API_KEY`，或執行 `ommd auth login` |
+| 以 `ANTHROPIC_BASE_URL` 指定 moda 端點 | 改設 `OMMD_BASE_URL`。網址與 `ANTHROPIC_BASE_URL` 相同也可以，ommd 只看由哪個變數指定 |
+| 以 `ANTHROPIC_BASE_URL` 指定公司閘道，並使用閘道自己的金鑰 | 金鑰放在 `ANTHROPIC_API_KEY`、`ANTHROPIC_AUTH_TOKEN` 或 `OMMD_API_KEY` 時不必修改；若另有 `ommd auth login` 的憑證或 `providers.moda.apiKey`，它們的順序較前，會報錯；請執行 `ommd auth logout` 或移除該設定 |
+
+（對應 D-242／REQ-184 FR-184-08、FR-184-09）
+
+#### v0.10.0 以前（含）的金鑰風險
+
+**注意：金鑰可能被送往不對應的端點（D-242，v0.11.0 起修正，尚未出版）。** ommd 找不到 `OMMD_*` 變數時，會改用對應的 `ANTHROPIC_*` 變數，但不檢查金鑰與端點是否屬於同一個服務。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也一樣。
 
 | 情況 | 影響 | 做法 |
 |---|---|---|
@@ -1222,6 +1271,8 @@ ommd auth logout                                    # 清除
 - 只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`。
 - v0.9.0 起，已用 `ommd auth login` 登入，或設定檔有 `providers.moda.apiKey` 時，不受第一種情況影響；第二種情況仍受影響。在 v0.8.0，這兩種做法擋不住第一種情況。
 - 金鑰若已送到不信任的端點，請撤銷並重新產生。
+
+#### 端點連線與互動登入
 
 **連線到模型端點的已知限制：**
 
@@ -2980,7 +3031,7 @@ Bash 工具的指令逾時後，ommd 會終止該指令產生的所有子程序�
 
 ### Bash 工具以 sh 執行（D-225，已知限制）
 
-Bash 工具以系統的 `sh` 執行命令。Debian、Ubuntu 的 `sh` 是 dash，不支援 `[[ ]]`、陣列等 bash 專有語法，命令會失敗。需要這些語法時，請在提示中要求寫成 `bash -c '…'`，例如：
+Bash 工具以系統的 `sh` 執行命令。Debian、Ubuntu 的 `sh` 是 dash，不支援 `[[ ]]`、陣列等 bash 專有語法，命令會失敗。預計 v0.12.0 改以 bash 執行；在那之前需要這些語法時，請在提示中要求寫成 `bash -c '…'`，例如：
 
 ```bash
 bash -c 'files=(a.txt b.txt); [[ ${#files[@]} -eq 2 ]] && echo "${files[1]}"'
@@ -3416,6 +3467,7 @@ Bash 規則不核准寫入的檔案。`make > build.log` 除了 `Bash(make *)`�
 #### 目前的限制
 
 - 只比對命令中直接寫出的程式。交給另一個 shell、直譯器、腳本或其他程式執行的命令不會比對（部分由 D-220 處理）。
+- 刻意構造的命令寫法可能避開 `deny`。在 `sh` 就是 bash 的系統（例如 Fedora、Arch）上，這類寫法較多。Claude Code 也有同樣情況。
 - 請不要以 `allow` 放行 shell 或直譯器，`deny` 也不能當成安全邊界。需要硬性限制時，請使用容器或獨立帳號。
 
 ### 檔案路徑的權限規則（D-148 / REQ-298）
@@ -3912,7 +3964,9 @@ Bash 會檢查 `mkdir`、`touch`、`rm`、`rmdir`、`cp`、`mv`、`ln`、`sed -i
 
 需要確實擋下時，請另外限制 Bash 工具，或使用作業系統的檔案權限。
 
-（對應 D-135、D-193）
+**間接執行的刪除家目錄命令也不會被攔下（D-256，預計 v0.12.0 修正）。** 經由 `eval`、管線接 `sh`、變數、`find -exec`、`xargs` 等方式執行的 `rm`，在 `bypassPermissions` 模式或有 `allow` 規則放行時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要允許整個 `Bash`；需要這樣使用時，請在容器或虛擬機內執行。v0.8.0～v0.10.0 也是如此，`sh -c` 也一樣；v0.8.0 連直接下達的 `rm -rf ~` 都不會攔下。沒有 `allow` 規則的 Manual（`default`）模式會先詢問，`-p` 直接拒絕。
+
+（對應 D-135、D-193、D-256）
 
 ### system prompt 注入執行環境（SA-249）
 
@@ -3954,7 +4008,7 @@ v0.9.0-rc.5 起，ommd 會從目前目錄取樣 git 管理的原始碼檔（最�
 
 > **安全提醒：v0.11.0 之前的版本使用 `--safe-mode` 時，權限的 deny 規則與組織管理層的權限限制不會生效。** 需要這些限制時，不要在這些版本使用這個旗標。v0.11.0 起修正，尚未出版（D-174）。
 
-Bash 工具執行前，ommd 會先擋下會破壞系統的指令，不論權限模式（含 `--permission-mode bypassPermissions`）都一律拒絕，不需要自行設定 `permissions.deny`：
+v0.9.0 起，Bash 工具執行前，ommd 會先擋下會破壞系統的指令，不論權限模式（含 `--permission-mode bypassPermissions`）都拒絕，不需要自行設定 `permissions.deny`。只檢查直接寫在命令中的指令；經由 `eval`、`xargs` 等間接執行的不會擋下，見「受保護路徑與關鍵路徑必須核准」一節的已知限制（D-256）。
 
 | 類別 | 例子 |
 |---|---|

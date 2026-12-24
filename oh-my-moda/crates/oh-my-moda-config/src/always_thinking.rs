@@ -13,7 +13,7 @@ pub const KEY: &str = "alwaysThinkingEnabled";
 /// 自候選檔中取第一個布林值。
 pub fn read_value(candidates: &[PathBuf]) -> Option<bool> {
     candidates.iter().find_map(|path| {
-        let text = std::fs::read_to_string(path).ok()?;
+        let text = crate::link_registry::read_to_string(path).ok()?;
         serde_json::from_str::<Value>(&text).ok()?.get(KEY)?.as_bool()
     })
 }

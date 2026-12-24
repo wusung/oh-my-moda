@@ -157,7 +157,7 @@ fn run(include: Option<(&str, &str)>) -> Outcome {
         .env("OMMD_MEMORY_DIR", root.join("memory"))
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_MODEL", "stub")
-        .env("ANTHROPIC_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
         .args(["--permission-mode", "bypassPermissions", "-p", "go"])
         .stdin(Stdio::null())
         .output()

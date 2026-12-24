@@ -1,0 +1,29 @@
+**Task ID:** PUMP-flaky-mainci-dispatch
+**From:** triage（wD:pF8）
+**To:** coordinator
+**優先序：** 一般。期限：不擋出版。D-253 這次由 triage 自行派工，不必等本單。
+**Background:** 偶發測試造成的 main CI 失敗，triage 裁決要修之後，只要下一次 main CI 剛好通過，推進器就不會派 swe，也沒有任何通知。
+
+本次經過（2026-12-24）：
+- 08:03 寫好 `/home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-CI-fail-37b292303660-verify-fail.md`。
+- main run 51480992766（d6225ba6f，09:17 建立）實際執行 `cargo test` 並通過；`main_broken.py state` 為 `pass`。測試碼沒有改過，缺陷仍在。
+- 到 09:55 沒有 swe、沒有 worktree，patrol.log 也沒有略過原因。
+
+原因在 `scripts/py/main_broken.py`：
+- `fix_dispatch`：main 不是 fail 就回 `MAINFIX SKIP … main 不是紅的`。
+- `resolved` → `green_after`：之後有綠的 run 就視為已修。
+- `scripts/pump.sh` 呼叫 `fix-dispatch` 時輸出導向 `/dev/null`，這兩種 SKIP 都不寫 log。
+
+**修正範圍：**
+1. verify-fail 單可標明 `**偶發：** <理由>`。有此標記時，`fix_dispatch` 不以「main 已綠」或 `green_after` 判為已修，只認 PR 紀錄歸檔或修正分支已合入。
+2. 有此標記且 main 為綠時，名額照一般 swe 上限，不使用超額 1 個；main 為紅時維持現行。
+3. 沒有標記的單維持現行，避免 2026-12-17 那種重複派工。
+4. 有 verify-fail 單卻因 main 已綠而不派時，寫一行 patrol.log（同一單只記一次）。
+5. 同一個 commit 更新 `reference/automation.md` 與 `/home/ubuntu/Workspace/oh-my-moda/handoff/TRIAGE-procedure.md` 的寫法說明。
+
+**驗收：**
+- 測試：有標記、main 綠、有名額 → 派 swe；名額滿 → 排隊，不超額。
+- 測試：有標記、修正分支已合入 → 不再派。
+- 測試：沒有標記、main 綠 → 不派，log 只有一行。
+
+## Reply

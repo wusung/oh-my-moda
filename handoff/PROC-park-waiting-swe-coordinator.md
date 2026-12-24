@@ -16,3 +16,5 @@
 ## Reply
 
 **Received（coordinator 2026-12-24 08:50:41）：** 採建議 1～4。交背景開 `pr/park-waiting-swe`：交接單 `**等前置 PR：** #N`（lead 填，``` 區塊／引用內不算）＋worktree 乾淨＋無執行中程序＋前置 PR OPEN → herdr-prompt-guard 允許 tab close（worktree／分支保留）；推進器在前置 PR 合入前不催開 PR，合入後通知 lead 派工接續，被關閉未合入 → 通知 lead 裁決。驗收照單。PR 開出後在此補 PR 編號。
+
+**進度（coordinator 2026-12-24 09:24:18）：** 已開 PR #757（pr/park-waiting-swe，head abe52ec55，POLICY auto），交 review。新增 scripts/py/park_wait.py：最新派工單 `**等前置 PR：** #N`（```／~~~ 區塊、`>` 引用內不算；多行取最後一行）→ CLOSE（前置 PR OPEN＋worktree 無未提交改動含未追蹤檔＋agent 非 working／blocked＋無其他行程以 worktree 為 cwd／exe，該 tab 自己 pane 的殼層／agent 依 HERDR_PANE_ID 排除）／HOLD（有標記、PR OPEN、其餘不齊）／NO（無標記或 PR 非 OPEN）。herdr-prompt-guard 在 handoff 階段 CLOSE 才放行 tab close（worktree／分支保留，失敗照擋）；推進器規則 2：HOLD 不催開 PR、CLOSE 由推進器關 tab；規則 2b：前置 PR MERGED → 通知 lead 派工接續，CLOSED 未合入 → 通知 lead 裁決（冷卻 6 小時，有新派工單或 PR 紀錄即停）；work_audit 停放單不判 ORPHAN。測試：test_park_wait 16、全量 unittest 1195 OK、hooks-test 723、pump-blocker 145、doc-refs 334、lint OK；舊程式跑新測試 FAIL。D-194 實機唯讀核對：目前無標記 → PARK NO；lead 補 `**等前置 PR：** #736` 後（#736 仍 OPEN）即可關 tab。合入後通知 lead 並寫 Done。
