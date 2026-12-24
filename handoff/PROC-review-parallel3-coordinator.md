@@ -28,3 +28,5 @@
 **Done（coordinator 2026-12-25 03:04:29）：** #803 三項退回修正完成（agent：pr_busy 同 PR 一分頁、token 規則與續約、scripts.md 殘留清除，測試 test_review_* 84 項 OK、pr-flow E2E PASS 294）。合併最新 main 後發現分支又帶入 main 之外的刪除，已還原為 main；現 diff 僅 scripts/ 與 .claude/，無刪除、無衝突標記。重推 head 511e6ac47，POLICY auto。等新 review 與 CI。
 
 **進度（coordinator 2026-12-25 05:29）：** #803 已合併。變異證明（cap／去重／lock／fail-closed 各拿掉一項看測試是否失敗）派背景 agent 在暫存 worktree 執行，不動主 tree；結果回來後補 Done。
+
+**進度（coordinator 2026-12-25 05:34）：** 變異證明完成（基準 origin/main 84 OK）：M1 cap（review_slots.py:57）30 失敗 → 抓到；M2 同 PR 他 head（review_slots.py:55）3 失敗 → 抓到；M3 移除 flock（review_state.py:89）FAIL3／ERROR2 → 抓到（單次實跑，併發測試耗時 126 秒，需確認 CI 穩定性）；M4 bind token 檢查（review_slots.py:110）2 失敗 → 抓到。**M4b 缺口：** bind 改寫同 (PR,head) 的他人紀錄（review_slots.py:113）0 失敗。補測試中，完成後寫 Done。
