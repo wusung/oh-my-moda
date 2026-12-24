@@ -1,7 +1,8 @@
 //! 在 PTY 上執行 `ommd`，並由測試端檢查終端設定、送出輸入、暫停輸出。
 
 use crate::pty::{self, PtyChild};
-use crate::support::{Sandbox, Stub};
+use crate::support::{Sandbox, Stub, O};
+use std::ffi::OsString;
 use std::fs::File;
 use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
@@ -27,18 +28,24 @@ pub struct Term {
 
 impl Term {
     pub fn start(args: &[&str], size: Option<(u16, u16)>) -> Self {
-        Self::launch(args, size, false)
+        Self::launch(args, size, false, Sandbox::ommd_endpoint())
+    }
+
+    /// 端點拒絕連線：憑證讀完之後驗證失敗。
+    pub fn start_with_endpoint_down(args: &[&str]) -> Self {
+        Self::launch(args, None, false, Sandbox::new().with("OMMD_BASE_URL", "http://127.0.0.1:1"))
     }
 
     /// 啟動前就暫停終端輸出（同 Ctrl+S）：行程停在第一次寫入，不會往下執行。
     pub fn start_with_output_stopped(args: &[&str]) -> Self {
-        Self::launch(args, None, true)
+        Self::launch(args, None, true, Sandbox::ommd_endpoint())
     }
 
-    fn launch(args: &[&str], size: Option<(u16, u16)>, stopped: bool) -> Self {
-        let sandbox = Sandbox::ommd_endpoint();
+    fn launch(args: &[&str], size: Option<(u16, u16)>, stopped: bool, sandbox: Sandbox) -> Self {
+        // 會話原本就有金鑰，取消登入後才能照常送出訊息。
+        let sandbox = sandbox.with("OMMD_API_KEY", O);
         let mut cmd: Command = sandbox.command(args);
-        cmd.env("TERM", "xterm-256color").env("NO_COLOR", "1");
+        cmd.env("TERM", "xterm-256color").env("NO_COLOR", "1").env("PATH", path_with_fake_bwrap(&sandbox));
         let (master, slave) = pty::open(size);
         pty::set_nonblocking(&master);
         let original = termios(&slave);
@@ -101,6 +108,22 @@ impl Term {
         assert_eq!(now.c_lflag & flags, self.original.c_lflag & flags, "終端設定未還原");
     }
 
+    pub fn signal(&self, signal: libc::c_int) {
+        // SAFETY: 子行程尚未回收，pid 有效。
+        assert_eq!(unsafe { libc::kill(self.child.id() as libc::pid_t, signal) }, 0);
+    }
+
+    /// 暫停（同 Ctrl+Z）再恢復：停下時終端已還原，恢復後再次關閉回顯。
+    #[track_caller]
+    pub fn suspend_and_resume(&mut self) {
+        self.signal(libc::SIGTSTP);
+        let stat = format!("/proc/{}/stat", self.child.id());
+        self.until("行程停下", |_| std::fs::read_to_string(&stat).unwrap().contains(") T "));
+        assert!(self.echo(), "停下時應已還原回顯");
+        self.signal(libc::SIGCONT);
+        self.until("恢復後關閉回顯", |t| !t.echo());
+    }
+
     /// 等行程結束：正常結束為結束碼，被訊號終止為 128＋訊號（同 shell）。
     #[track_caller]
     pub fn exit(&mut self) -> i32 {
@@ -154,6 +177,17 @@ impl Term {
     pub fn assert_key_not_sent(&self) {
         assert!(self.stub().requests().iter().all(|r| !r.contains(KEY)), "金鑰送往模型端點");
     }
+}
+
+/// 找不到 bwrap 時會先印沙箱警告；放一個假的，第一個輸出在任何環境都是提示。本檔的測試不執行 Bash 工具。
+fn path_with_fake_bwrap(sandbox: &Sandbox) -> OsString {
+    let bin = sandbox.path("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    for name in ["bwrap", "socat"] {
+        std::os::unix::fs::symlink("/bin/true", bin.join(name)).unwrap();
+    }
+    let inherited = std::env::var_os("PATH").unwrap_or_default();
+    std::env::join_paths(std::iter::once(bin).chain(std::env::split_paths(&inherited))).unwrap()
 }
 
 fn masked(text: &str) -> String {

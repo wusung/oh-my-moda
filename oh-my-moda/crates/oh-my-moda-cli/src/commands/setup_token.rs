@@ -1,7 +1,6 @@
 use crate::*;
 use chrono::Utc;
 use oh_my_moda_ui::secret_prompt::{discard_typed, Answer, Ask, SecretPrompt, TIMEOUT};
-use std::io::{Read as _, Write as _};
 #[cfg(unix)]
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::process;
@@ -36,6 +35,7 @@ pub(crate) async fn run() {
     }
 
     let Some(path) = default_setup_token_path() else {
+        discard_typed();
         eprintln!("Error: 無法判定 home 目錄；未寫入任何檔案。");
         process::exit(1);
     };

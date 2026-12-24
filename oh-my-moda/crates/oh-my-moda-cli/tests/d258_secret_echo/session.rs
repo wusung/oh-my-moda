@@ -10,17 +10,16 @@ fn session(size: Option<(u16, u16)>) -> Term {
     t
 }
 
-/// 會話仍可繼續：送出一則訊息並收到回覆，而且端點沒有收到金鑰。
+/// 會話仍可繼續：送出一則訊息並收到回覆；結束後終端還原，畫面沒有金鑰。
 #[track_caller]
 fn assert_session_continues(t: &mut Term) {
     let before = t.stub().hits();
     t.send_and_wait("second\r", "pong");
     assert!(t.stub().hits() > before);
-    t.assert_key_not_shown();
-    t.assert_key_not_sent();
     t.send_and_wait("/exit\r", "Goodbye!");
     assert_eq!(t.exit(), 0);
     t.assert_restored();
+    t.assert_key_not_shown();
 }
 
 /// 取消後要求：畫面與端點都沒有金鑰、沒有儲存、會話可以繼續。
@@ -28,6 +27,7 @@ fn assert_session_continues(t: &mut Term) {
 fn assert_cancelled(t: &mut Term) {
     assert!(t.saved_key().is_none(), "取消後不得儲存");
     assert_session_continues(t);
+    t.assert_key_not_sent();
 }
 
 #[test]
@@ -124,9 +124,20 @@ fn a_terminating_signal_restores_the_terminal() {
     for size in SIZES {
         let mut t = session(size);
         t.send_and_wait("/login moda\r", KEY_PROMPT);
-        // SAFETY: 子行程尚未回收，pid 有效。
-        unsafe { libc::kill(t.child.id() as libc::pid_t, libc::SIGTERM) };
+        t.signal(libc::SIGTERM);
         assert_eq!(t.exit(), 128 + libc::SIGTERM);
         t.assert_restored();
+    }
+}
+
+#[test]
+fn input_stays_hidden_after_suspend_and_resume() {
+    for size in SIZES {
+        let mut t = session(size);
+        t.send_and_wait("/login moda\r", KEY_PROMPT);
+        t.suspend_and_resume();
+        t.send_and_wait(&format!("{KEY}\r"), "已登入提供者");
+        assert_eq!(t.saved_key().as_deref(), Some(KEY));
+        assert_session_continues(&mut t);
     }
 }

@@ -33,12 +33,6 @@ fn flags(fd: RawFd) -> libc::tcflag_t {
     }
 }
 
-fn readable(fd: RawFd) -> bool {
-    let mut pfd = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
-    // SAFETY: pfd 在呼叫期間有效，數量為 1。
-    unsafe { libc::poll(&mut pfd, 1, 0) > 0 }
-}
-
 fn ask(prompt: &mut SecretPrompt) -> Answer {
     prompt.ask(&mut io::sink(), "")
 }

@@ -114,6 +114,20 @@ fn blank_input_cancels_and_leaves_nothing_for_the_shell() {
     }
 }
 
+/// 憑證讀完之後才失敗，同樣不留下其後的輸入。
+#[test]
+fn a_rejected_setup_token_leaves_nothing_for_the_shell() {
+    let mut t = Term::start_with_endpoint_down(&["setup-token"]);
+    t.wait_after(0, SETUP_PROMPT);
+    t.send(&format!("{KEY}\n{KEY}\n"));
+    assert_eq!(t.exit(), 1);
+    assert!(t.text().contains("憑證無效"), "{}", t.text());
+    assert!(t.saved("token.json").is_none());
+    t.assert_key_not_shown();
+    t.assert_restored();
+    assert_eq!(t.left_for_shell(), "", "不得留給 shell");
+}
+
 #[test]
 fn ctrl_c_cancels_with_the_terminal_restored() {
     let cases: [(&[&str], &str); 3] =
@@ -130,6 +144,18 @@ fn ctrl_c_cancels_with_the_terminal_restored() {
     }
 }
 
+#[test]
+fn input_stays_hidden_after_suspend_and_resume() {
+    let mut t = Term::start(&["auth", "login", "--provider", "moda"], None);
+    t.wait_after(0, KEY_PROMPT);
+    t.suspend_and_resume();
+    t.send(&format!("{KEY}\n"));
+    assert_eq!(t.exit(), 0);
+    assert_eq!(t.saved_key().as_deref(), Some(KEY));
+    t.assert_key_not_shown();
+    t.assert_restored();
+}
+
 /// 被訊號終止時也要還原終端，並丟棄還沒讀的內容。
 #[test]
 fn a_terminating_signal_restores_the_terminal() {
@@ -137,8 +163,7 @@ fn a_terminating_signal_restores_the_terminal() {
         let mut t = Term::start(&["auth", "login"], None);
         t.wait_after(0, LIST);
         t.send(KEY);
-        // SAFETY: 子行程尚未回收，pid 有效。
-        unsafe { libc::kill(t.child.id() as libc::pid_t, signal) };
+        t.signal(signal);
         assert_eq!(t.exit(), 128 + signal);
         t.assert_restored();
         t.assert_key_not_shown();
