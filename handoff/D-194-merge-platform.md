@@ -2,15 +2,24 @@
 **PR:** #759 https://github.com/wusung/oh-my-moda/pull/759
 **分支：** D-194-main-swe-20262332
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-194-swe-20262332
-**Head：** 3713babd0ebfb960a322f73706f66574d5da5422
+**Head：** e9b00bb77735410b518c57a97461fd324a96a723
 **標題：** D-194: 檢查 -c 內嵌腳本中的刪除，HOME、PWD 可能重設時從嚴
-**開立：** task_pr.py 2026-12-24 11:35:48（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-24 12:31:46（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID：** D-194
 **分支：** D-194-main-swe-20262332（以 main 為基底，不依賴 #736／D-225）
 **Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/D-194-swe-20262332
 **交接單：** handoff/D-194-swe-20262332.md（「接續 2 Reply」）
+
+## 修正輪 2（堆疊溢位）
+
+- `-c` 腳本、相接的指令（`xargs`、`find -exec` 等）與群組共用同一個總深度 40；原本各有 40 層的上限會相乘，約 1,000 字元的命令就讓 debug 版 `ommd` 在 8 MB 堆疊下中止。
+- debug 版判定需要的堆疊由約 7.0 MB 降為最多 446 KB。
+- 新增 `tests/d194_nesting_stack.rs`（子行程、1 MB 執行緒，含隨機混合），以及完整 `ommd` 在 8 MB 下的端對端測試。
+- 12,688 個命令（含巢狀 1～10 層）新舊版判定相同。整個 workspace 4080 通過、0 失敗、10 略過。
+- 合計超過 40 層時，含 `rm`、`rmdir` 的視為關鍵路徑；較深處的受保護路徑寫入與 `Read`、`Edit` 規則不檢查，usage.md 已寫明。
+- 遞迴函式與上限的清單見 `handoff/D-194-swe-20262375.md` 的「修正輪 2 Reply」。
 
 ## 修正輪 1（審查 FAIL 之後）
 
