@@ -44,3 +44,5 @@
 - `cargo check --workspace --tests`：EXIT=0（`ommd-sandbox/d093-check.log`）
 - `cargo test --workspace --no-fail-fast`：TEST_EXIT=0，全部 `test result` 行皆 `0 failed`（`ommd-sandbox/d093-test.log`）；含新增 `known_marketplace::tests::*`（4 項）與 `d093_plugin_install_marketplace_found`（1 項）、`d093_plugin_install_marketplace`（1 項）。
 - 驗收檔的條件 #2 以已部署執行檔實測須於 rc 部署後由 qa 重跑（本 PR 未部署）。
+
+**已合入：** PR #808 6bcef2b428e6b9648c995b7ada911bc0c12e9d29（pr_merge.py）
