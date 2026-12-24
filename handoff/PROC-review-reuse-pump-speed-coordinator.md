@@ -29,3 +29,5 @@
 **進度（coordinator 2026-12-24 21:21:48）：** #793 CI NEWFAIL：失敗的是 ommd 的 Rust 測試 d226_sandbox_links::repeated_swaps_never_reach_another_session（斷言 !registry.exists()，背景迴圈換連結與收尾競態），不是本 PR 的改動（本 PR 只動 review_reuse.py／review_start.py 與文件，無 Rust）。同 head 的 CI 重跑只重跑失敗的 job（run 51589535698）。main 上 b0580b5ed 的 CI 綠燈；此測試為既有競態，應另開單給 triage 處理（未修改 Rust 測試）。重跑結果出來後再判。
 
 **進度（coordinator 2026-12-24 21:24:31）：** PR #794（pr/pump-120s，head dd31a1112）已開：規則 6 批次呼叫 deploy_contains（逐行結果與逐 ID 相同），量測規則 6 區段 192／132／181 s → 71／53／40 s，決策逐行相同（pump_bench --compare）。**整輪 < 120 秒未達成**：非規則 6 約 110 秒，估計整輪 150～180 秒（load 22～28）；剩 10、1、16、3e、1e 依賴即時 gh／herdr／release，沙盒無法安全量測，未動。需另開下一張單處理這些規則。
+
+**進度（coordinator 2026-12-24 21:30:06）：** #794 與 main 衝突（scripts.md）：以 diff3 合併，已核對合併結果等於 main 加本 PR 的新增列（無遺失），重推後 POLICY auto、無衝突標記；lint、module_lint、doc-refs 334、deploy_contains／pump_rule6／pump_bench 測試與 pump-blocker 145 OK。
