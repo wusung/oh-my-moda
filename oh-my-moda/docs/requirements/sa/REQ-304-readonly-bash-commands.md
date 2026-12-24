@@ -27,7 +27,7 @@
 | R5 | `sed -n 1p f`、`sed -n '1,2p' f`、`sed -n '1p;2p' f`、管線中的 `sed s/a/b/` | `sed s/…/…/ f`、`sed -i`、`sed 'w z' f`、`sed -e 1p f`、`sed -n '/L/p' f`、`sed -n '$p' f` |
 | R6 | `rg L1`、`rg -n`／`-l`／`-i`／`-g '…'` | `rg --pre …`、`rg --files` |
 | R7 | `date`、`date +%s`、`date -d now`、`hostname`、`which node`、`which -a node`、`file f` | `date -s 1`、`hostname x`、`which -i`、`which --read-functions`、`file -m`、`tree -o` |
-| R8 | `ps aux`、`ps -ef` | `ps auxe`、`ps aux -e` |
+| R8 | `ps aux`、`ps -ef`、`ps -ew` | `ps auxe`、`ps aux -e`、`ps -auxe`、`ps -axe`、`ps -ex`、`ps -e -x`、`ps -ef -x`、`ps -aux`、`ps -eo pid,args` |
 | R9 | `node --version`、`python3 --version` | `git --version`、`npm --version`、`cargo --version`、`python3 -V` |
 | R10 | `jq`、`column`、`man`、`docker ps`／`images`／`logs`／`inspect`、`ss`、`lsof`、`netstat`、`history`、`xargs echo`／`grep`／`wc` | `docker -H … ps`、`docker exec`、`xargs cat`、`xargs rm`、`xargs -n1 …` |
 
@@ -181,8 +181,24 @@ L10 的放行欄是 CC 的缺口，ommd 不照做，見 FR-304-06、FR-304-18。
 | `hostname` | 沒有引數 | 否 |
 | `which` | 只允許 `-a` | 否 |
 | `file` | 只允許 `-b`、`-i`、`--mime-type` | 否 |
-| `ps` | 沒有 `-` 的引數不含 `e`；同時有這類引數時，`-` 開頭的引數也不含 `e` | 否 |
+| `ps` | 依下方「`ps` 的條件」 | 否 |
 | `node`、`python3` | 唯一引數為 `--version` | 否 |
+
+### `ps` 的條件
+`ps` 以標準語法解析失敗時，會把同一組引數改用 BSD 語法重新解析。這時 `e` 的意思變成「顯示環境變數」，會列出其他行程的環境變數，其中可能有金鑰。觸發條件不只是 `x`，所以只放行列舉的寫法（PM 2026-12-24 裁決）：
+
+1. 任何引數含 `E` 或 `env`（不分大小寫）→ 詢問。
+2. 所有引數都不含 `e` → 免詢問，例如 `ps aux`、`ps -aux`、`ps aux --sort=-%cpu`。
+3. 有引數含 `e` 時，每個引數都屬於下列寫法才免詢問，其餘詢問（包括沒有 `-` 的引數、長選項，以及 `-u`、`-C`、`-t`、`-g` 等取值的選項）：
+   - 不取值的短選項群組，字母限 `A a d e f F H j l L w y`。
+   - `-p`，下一個引數為數字與逗號。
+   - `-o`，下一個引數為欄位清單，限小寫字母、`%` 與逗號。`-o` 可接在群組最後（`-eo pid,args`）。
+   - 有 `-o` 時，所有群組的字母只限 `A a d e H L w y`，不論先後、合併或分開。有控制終端機時，`-ef -o cmd` 會洩漏。
+4. **待 PM 確認：** 執行命令的環境有 `PS_PERSONALITY`、`CMD_ENV` 或 `I_WANT_A_BROKEN_PS` 任何一個時（不論值），第 3 項不適用，含 `e` 一律詢問。前兩者為 `bsd`、`old`，或第三者存在（空值也算）時，`ps -e`、`-ef`、`-eo pid,args`、`-ef -p 1` 都會洩漏。
+
+以上依 procps-ng 4.0.4 實測，其他實作未測。部分洩漏只在有控制終端機時出現。證據：
+- PM：`/home/ubuntu/Workspace/ommd-sandbox/pa/psenv/`，字母組合見 `out-g-tty.txt`，`-o` 見 `out-h-tty.txt`，CC 見 `out-cc.txt`。
+- SA：`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/psenv/`，`tty.txt` 為沒有 `e` 的群組加 `-o`、重複的 `-o`、單獨的 `-o`，都沒有洩漏；`env-tty.txt` 為環境變數。
 
 ## git 清單
 
@@ -220,8 +236,9 @@ L10 的放行欄是 CC 的缺口，ommd 不照做，見 FR-304-06、FR-304-18。
 | `[[ … ]]` | 放行 | 以 `sh` 執行時詢問；D-225 合入後以 bash 執行，符合 REQ-320 FR-320-09 的條件時放行，其餘詢問 | dash 不支援；算式運算元內的命令替換會被執行 |
 | 有 deny 或 ask `Read(路徑)` 規則時的 `grep -r`、`rg`、`cat *.txt`、`head *` | 放行，並印出被 deny 的內容 | 規則範圍可能重疊或無法確定時詢問（FR-304-19） | 免詢問後會直接讀出被 deny 的檔案（PM 指定） |
 | `docker`、`man`、`column`、`ss`、`lsof`、`netstat`、`history`、`xargs`、`git ls-remote` | 部分放行 | 詢問 | 第一版不納入：會連線、開啟分頁程式，或引數來自管線而無法檢查路徑 |
+| `ps -aux`、`ps -eo pid,args` | 詢問 | 放行 | 唯一比 CC 寬的項目：實測不會顯示環境變數，條件見「`ps` 的條件」（PM 指定） |
 
-差異都是「多詢問一次」。已測項目中沒有比 CC 寬的。
+除 `ps` 一列外，差異都是「多詢問一次」，已測項目中沒有其他比 CC 寬的。
 
 # 非功能需求（NFR）
 - NFR-304-01：單次判定在 5 毫秒內完成（不含檔案系統展開），解析有深度與長度上限，不得當機或無限遞迴。
@@ -265,6 +282,16 @@ L10 的放行欄是 CC 的缺口，ommd 不照做，見 FR-304-06、FR-304-18。
   - 不自動執行，工具結果不含 `TOPSECRET`：`git show`、`git show HEAD:.env`、`git show HEAD:./.env`、`git diff HEAD~1`、`git diff -- .env`、`git diff -- .`、`git diff HEAD~1 src/a.rs`（沒有 `--`）、`git log -p`、`git log -p --stat`、`git log -p --follow -- src/a.rs`、`git log -p -- ':!src'`、`git blame .env`、`git grep TOP`、`git cat-file -p HEAD:.env`、`git stash show -p`。
   - 執行：`git diff -- src/a.rs`、`git log -p -- src/a.rs`、`git show HEAD:src/a.rs`、`git blame src/a.rs`、`git grep a -- src`、`git status`、`git log`、`git log --oneline`、`git log --stat`、`git diff --stat HEAD~1`、`git diff --name-only HEAD~1`、`git show --name-status`。
   - 規則改為 deny `Read(~/.ssh/**)`（在 repo 外）→ `git show`、`git diff HEAD~1`、`git log -p` 執行。
+- AC-304-22（`ps`，D-172）：default 模式。
+  - 詢問：`ps auxe`、`ps aux -e`、`ps -auxe`、`ps -axe`、`ps -xe`、`ps -e -x`、`ps -ef -x`、`ps -eg`、`ps -eh`、`ps -en`、`ps -es`、`ps -et`、`ps -eu`、`ps -ev`、`ps -eS`、`ps -eX`、`ps -ef -o cmd`、`ps -efo pid,args`、`ps -e -o args -f`、`ps -eu root`、`ps -ef --forest`、`ps -p 1 e`、`ps -E`、`ps -o environ`。
+  - 免詢問：`ps`、`ps aux`、`ps -aux`、`ps aux --sort=-%cpu`、`ps -e`、`ps -ef`、`ps -eww`、`ps -eo pid,args`、`ps -e -o pid,args`、`ps -ef -p 1`、`ps -p 1 -o etime`。
+  - `-p` 端到端：`ps -auxe` 被拒，`ps -ef` 執行。
+  - 待 PM 確認的第 4 項：環境分別設 `PS_PERSONALITY=bsd`、`CMD_ENV=old`、`I_WANT_A_BROKEN_PS=`（空值）時，`ps -ef` 詢問，`ps aux` 免詢問。
+- AC-304-23（以真正的 `ps` 核對，D-172）：在隔離的 PID 命名空間內啟動一個環境變數帶假標記的行程，逐一執行列舉範圍內的寫法，輸出都不含標記。
+  - 必須有控制終端機，例如在隔離環境內用 `script` 建立；先確認終端機存在，不存在就讓測試失敗。
+  - 對照組 `ps -auxe` 與 `ps -eg` 都必須看得到標記，否則測試無效。
+  - 範圍：允許的字母兩兩組合，合併與拆成兩個引數各一次；有 `-o` 與沒有 `-o` 分開測；另測 `-p`。
+  - 只檢查有沒有標記，不得印出 `ps` 的輸出；標記不得出現在測試自己的命令列。無法隔離時略過並說明，不得改在隔離外執行。
 
 # 已裁決（2026-12-23）
 - **OQ-1（PM）**：照 CC，repo 的 `.git/config` 指定外部程式時仍免詢問執行 git，不另外檢查。前提是 D-135、D-114 先完成（FR-304-14）。
@@ -278,6 +305,7 @@ L10 的放行欄是 CC 的缺口，ommd 不照做，見 FR-304-06、FR-304-18。
 - D-133 先完成時，FR-304-16 的 `auto` 部分由 D-172 補上。
 
 # 變更紀錄
+- 2026-12-24：`ps` 改為列舉允許的寫法，避免退回 BSD 語法時顯示其他行程的環境變數；新增 AC-304-22、23，更正 R8 與差異表（D-172，PM 指示）。環境變數的規則（「`ps` 的條件」第 4 項）待 PM 確認。
 - 2026-12-24：FR-304-19 的 git 部分經 PM 核可（SA-333），補寫明路徑與不印出內容的判定，新增 AC-304-21。
 - 2026-12-24：依 PM 裁決（backlog D-172 列）：不再以 D-225 為前置，以 `sh` 執行時 `[[ … ]]` 一律不是唯讀，AC-304-19 選用 bash 的部分改由 D-225 驗收；SA-323 已合入，移除 FR-304-15 的過渡規則與 AC-304-14，AC-304-08 全部驗收；新增 FR-304-19、AC-304-20（有 `Read` 路徑規則時的遞迴與萬用字元讀取，比 CC 嚴格）。
 - 2026-12-24：FR-304-03、L7 與差異表改為引用 REQ-320 FR-320-08、09：Bash 工具改用 bash 後，符合條件的 `[[ … ]]` 為唯讀。
