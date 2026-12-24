@@ -35,10 +35,7 @@ impl AgenticLoop {
         let call = &prepared.call;
         // FR-200-01: one header line per tool call, before any
         // permission prompt or execution. 顯示生效參數。
-        if render_tool_events {
-            self.erase_parent_spinner();
-            crate::tool_render::render_tool_call(&call.name, &call.args);
-        }
+        if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_call(&call.name, &call.args); }
         prepared.show_notices(render_tool_events);
         if let Some(msg) = &prepared.denied {
             return Ok(self.refuse(tool_call, &format!("denied by hook: {msg}"), msg.clone(), guard, tool_results, render_tool_events));
@@ -97,10 +94,7 @@ impl AgenticLoop {
             }
             // Add tool result as a tool message
             let result_string = self.tool_result_text(&tool_call.name, result);
-            if render_tool_events {
-                self.erase_parent_spinner();
-                crate::tool_render::render_tool_result(&result_string, is_error, file);
-            }
+            if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_result(&result_string, is_error, file); }
             guard.record(&tool_call.name, &tool_call.args, &if is_error { format!("error: {result_string}") } else { result_string.clone() });
             tool_results.push(format!("Tool {} executed", tool_call.name));
             Ok((result_string, is_error))

@@ -204,9 +204,7 @@ impl AgenticLoop {
 
             // FR-200-03: intermediate model text in a tool-calling turn is
             // shown in place (REQ-154 block format), in time order.
-            if self.render_tool_events
-                && !self.suppress_spinner
-                && !generation.text.is_empty()
+            if self.render_tool_events && !self.suppress_spinner && !generation.text.is_empty()
                 && !generation.tool_calls.is_empty()
             {
                 crate::tool_render::render_assistant_text(&generation.text);
