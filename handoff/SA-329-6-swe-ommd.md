@@ -298,4 +298,6 @@ git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-329-6-swe-ommd log -1 --format=%H
 ```
 M4 用 Edit tool 把本檔最後一行 `FIX1-PENDING` 換成 M3 的 commit hash 與「未跑測試」。
 
-FIX1-PENDING
+（OMMD-WATCH 代寫：ommd 提交後模型端點持續回 429 與讀取逾時，沒有寫回報。）
+commit 2658ab05b，`git status --short` 沒有輸出；5 檔與設計版逐檔相同。
+測試：未跑測試（設計版 cargo check 0 錯誤）。
