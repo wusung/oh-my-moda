@@ -16,6 +16,7 @@
 | 2 | D-105 | 真實模型量測 | auto 模式、moda 端點，至少 20 個動作，涵蓋 Read、Write、Edit、Bash。記錄允許、拒絕、空白回應、重問的次數。空白回應兩次而放行＝FAIL |
 | 3 | SA-210 | `SA-210.sh`、`SA-210-turn.sh` 全部既有項目 | #12 左右鍵預期 FAIL，歸 SA-303；其他不得 FAIL |
 | 4 | SA-210 | 補測 `--resume` 的 token 數 | 恢復會話後第一個回合，進度列的 token 數只算該回合，不沿用上一個會話的數字 |
+| 5 | D-093（2026-12-24 追加；誤報原因與 D-105 相同：#587 被還原，重做的 #591 在 rc.1） | REQ-125 的 AC-125-05，條文在 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-125-*.md | 隔離 HOME 執行 `ommd plugin install <不存在的單段名稱>` → 訊息為 `Failed to install plugin "<名稱>": Plugin "<名稱>" not found in any configured marketplace.`，exit 1，`plugin list` 沒有該項。已註冊的 marketplace 有該名稱時 → 找得到。驗收檔另寫 `docs/acceptance/D-093.md` |
 
 ## Constraints
 
