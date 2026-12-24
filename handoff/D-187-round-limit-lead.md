@@ -14,3 +14,8 @@
 **來源：** 推進器：分支 `D-187-swe-20262397` 的 PR #804 第 4 次退回：與 main 衝突
 **先前退回的 head：** 723db3470fc2、7ebda6a2e829、d730edd8ceaf（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-187-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 5 次（head e1ea711e0ed461482374f0633d6cf4b46877579e）
+**來源：** 推進器：分支 `D-187-swe-20262397` 的 PR #804 第 5 次退回：review agent FAIL
+**先前退回的 head：** 2628fc9c24a2、723db3470fc2、7ebda6a2e829、d730edd8ceaf（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-187-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
