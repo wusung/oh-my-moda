@@ -100,15 +100,50 @@ jobs:
         if: needs.changes.outputs.code == 'true'
         with:
           tool: cargo-nextest@0.9.152
+      # 隔離／畫面測試的外部程式（handoff/CI-bubblewrap-coordinator.md，2026-12-23）：缺少時 sa093_sandbox_fs（bwrap、socat）、
+      #   sa210_fixed_bar／d195_name_on_divider（tmux）只印 SKIP 仍算通過。只裝映像沒有的（映像已有時不跑 apt，省時間）。
+      #   自我檢查 `bwrap --ro-bind / / --unshare-all true` 成功才設 OMMD_TEST_REQUIRE_BWRAP=1（之後的步驟缺 bwrap 改為失敗，不再略過）。
+      #   Ubuntu 的 AppArmor 擋非特權使用者命名空間（kernel.apparmor_restrict_unprivileged_userns=1）時：只在本 job 的一次性 runner
+      #   以 sysctl 設 0 後重試；仍失敗 → ::warning、不設變數（測試照舊 SKIP，由「skipped tests」步驟列出）。
+      - name: sandbox tools
+        if: needs.changes.outputs.code == 'true'
+        working-directory: .
+        run: |
+          need=(); for p in bwrap:bubblewrap socat:socat tmux:tmux; do command -v "${p%%:*}" >/dev/null || need+=("${p#*:}"); done
+          if [ ${#need[@]} -gt 0 ]; then
+            echo "apt install：${need[*]}"
+            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends "${need[@]}" >/dev/null || echo "::warning::apt 安裝 ${need[*]} 失敗"
+          fi
+          echo "bwrap: $(bwrap --version 2>&1 | head -1)"
+          echo "socat: $(socat -V 2>&1 | grep -m1 -i 'socat version' || echo 無)"
+          echo "tmux: $(tmux -V 2>&1 | head -1)"
+          selfcheck() { bwrap --ro-bind / / --unshare-all true 2>&1; }
+          if out=$(selfcheck); then res=ok
+          elif [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ]; then
+            echo "AppArmor 限制非特權使用者命名空間（$out）：本 job 內設 kernel.apparmor_restrict_unprivileged_userns=0 後重試"
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 >/dev/null || true
+            if out=$(selfcheck); then res=ok-apparmor; else res=fail; fi
+          else res=fail; fi
+          if [ "$res" = fail ]; then
+            echo "::warning::bwrap 自我檢查失敗：$out（不設 OMMD_TEST_REQUIRE_BWRAP；沙箱測試會 SKIP）"
+          else
+            echo "bwrap self-check: PASS ($res)"
+            echo "OMMD_TEST_REQUIRE_BWRAP=1" >> "$GITHUB_ENV"
+          fi
       - name: cargo build
         id: build
         if: needs.changes.outputs.code == 'true'
         run: cargo build --workspace
+      # nextest 以 tool config 開 JUnit 報告並保存通過測試的輸出（target/nextest/default/junit.xml），供「skipped tests」步驟列出略過行；
+      #   主控台輸出不變（ci-result.sh 照舊解析）。
       - name: cargo test
         if: needs.changes.outputs.code == 'true'
         run: |
+          cfg=$RUNNER_TEMP/nextest-ommd-ci.toml
+          printf '[profile.default.junit]\npath = "junit.xml"\nstore-success-output = true\n' > "$cfg"
+          rm -f target/nextest/default/junit.xml
           echo "ommd-ci: nextest" | tee "$RUNNER_TEMP/test.log"
-          cargo nextest run --workspace --no-fail-fast --color never 2>&1 | tee -a "$RUNNER_TEMP/test.log"; rn=${PIPESTATUS[0]}
+          cargo nextest run --tool-config-file "ommd-ci:$cfg" --workspace --no-fail-fast --color never 2>&1 | tee -a "$RUNNER_TEMP/test.log"; rn=${PIPESTATUS[0]}
           echo "ommd-ci: doctest" | tee -a "$RUNNER_TEMP/test.log"
           cargo test --workspace --doc --no-fail-fast 2>&1 | tee -a "$RUNNER_TEMP/test.log"; rd=${PIPESTATUS[0]}
           echo "ommd-ci: end nextest=$rn doctest=$rd"
@@ -125,6 +160,12 @@ jobs:
             echo "- nextest：\`$(grep -E '^ *Summary \[' "$RUNNER_TEMP/test.log" 2>/dev/null | tail -1 | sed -E 's/^ +//' | tr -d '`')\`"
             echo "- doctest：$(sed -n "/^ommd-ci: doctest$/,\$p" "$RUNNER_TEMP/test.log" | grep -cE "^test result: ok\." || true) 個 crate ok、$(sed -n "/^ommd-ci: doctest$/,\$p" "$RUNNER_TEMP/test.log" | grep -cE "^test result: FAILED\." || true) 個 FAILED"
           } >> "$GITHUB_STEP_SUMMARY"
+      # 列出測試輸出中的「略過／SKIPPED」行數與測試名（scripts/py/ci_test_skips.py；exit 一律 0，不擋 CI）
+      - name: skipped tests
+        if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
+        run: |
+          python3 -I ../scripts/py/ci_test_skips.py --junit target/nextest/default/junit.xml --log "$RUNNER_TEMP/test.log" | tee "$RUNNER_TEMP/skips.txt"
+          echo "- 略過行：$(tail -1 "$RUNNER_TEMP/skips.txt" | tr -d '`')" >> "$GITHUB_STEP_SUMMARY"
       # 批次逐項驗收用的執行檔（ci-result.sh --download-bin；build 成功就上傳，測試失敗也上傳）
       - name: upload ommd
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}

@@ -85,6 +85,19 @@ class Prio(Base):
         self.assertEqual(R.priority(self.ctx, "D-117-swe-20262001", ids), (0, "D-117 為出版阻斷單的任務"))
         self.assertEqual(R.priority(self.ctx, "D-124-swe-20262006", ids)[0], 1)
 
+    def test_blocker_negated_wording(self):
+        """否定寫法不算出版阻斷（同規則 3e 的 blocker_ref.refs_blocker；D-193「不擋出版」，PR #714 review）。"""
+        self.blocker("D-193-swe-20262301.md", "D-193", extra="D-193 修正（不擋出版）")
+        self.blocker("D-194-swe-20262302.md", "D-194", extra="非出版阻斷，排一般優先序")
+        self.blocker("D-195-swe-20262303.md", "D-195", extra="not blocking the release; release is not blocked")
+        self.blocker("D-196-swe-20262304.md", "D-196", extra="不卡出版，也不阻斷出版")
+        self.blocker("D-197-swe-20262305.md", "D-197", extra="本項不擋出版；但 RELEASE-fail-v0.9.0-rc.6-triage.md 擋出版")   # 肯定與否定並存 → 仍算
+        ids = R.blocker_ids(self.ctx)
+        self.assertEqual(ids, {"D-197"})
+        self.assertEqual(R.priority(self.ctx, "D-193-swe-20262301", ids)[0], 1)
+        items = [(100, 5, "5", "pr/foo", H1), (300, 9, "9", "D-193-swe-20262301", H2)]
+        self.assertEqual([x[2] for x in R.order(self.ctx, items)], ["5", "9"])   # 不插隊：同級依開始等的時間（5 較早）
+
     def test_done_blocker_pr_waiting_review_first(self):
         # swe 寫完 Done 才開 PR（D-084 PR #630 實例）：PR 仍等審 → 照樣先審
         self.blocker("D-118-swe-20262002.md", "D-118", reply="**Done：** 已修，PR #630\n")

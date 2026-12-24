@@ -6,9 +6,11 @@
 import importlib.util
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -320,6 +322,63 @@ class Guard(unittest.TestCase):
         self.assertIsNotNone(snap[".claude/settings.json"][0])
         self.assertIsNone(snap[".claude/settings.json"][1])   # Claude Code 設定只記雜湊、不複製
 
+    def stop_guard(self, body, grace="5"):
+        """guard run（SA-1 列 .regress-realhome）-- timeout 300 bash -c <body>（timeout 自成行程群組）；腳本寫出 pid 後對 guard 送 SIGTERM。→ (Popen, 腳本 pid)。"""
+        pidf = Path(self.td.name) / "child.pid"
+        env = {k: v for k, v in os.environ.items() if k not in ("HOME", "MODA_ENV_CHILD_HOME")}
+        env.update(HOME=str(self.home), TMPDIR=self.td.name, REGRESS_GUARD_GRACE=grace)
+        acc = Path(self.td.name) / "acc"
+        acc.mkdir(exist_ok=True)
+        (acc / ".regress-realhome").write_text("SA-1 真 HOME（還原與中止的路徑）\n")
+        p = subprocess.Popen([sys.executable, "-I", str(ME), "run", "--log", str(self.log), "--accdir", str(acc), "--tag", "SA-1", "--",
+                              "timeout", "300", "bash", "-c", f"echo $$ > {pidf}; {body}"],
+                             stdout=subprocess.PIPE, text=True, env=env, cwd=self.sb)
+        for _ in range(200):
+            if pidf.is_file() and pidf.read_text().strip():
+                break
+            time.sleep(0.05)
+        time.sleep(0.2)
+        p.send_signal(signal.SIGTERM)
+        return p, int(pidf.read_text())
+
+    def gone(self, pid):
+        for _ in range(40):
+            try:
+                if Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] == "Z":
+                    return True
+            except (OSError, IndexError):
+                return True
+            time.sleep(0.05)
+        return False
+
+    def test_sigterm_forwarded_then_restore_and_cleanup(self):
+        ommd = self.home / ".ommd" / "settings.json"
+        ommd.write_text('{"a":1}')
+        p, pid = self.stop_guard(f"echo x > {ommd}; sleep 60")
+        out, _ = p.communicate(timeout=30)
+        self.assertEqual(p.returncode, 128 + signal.SIGTERM)
+        self.assertTrue(self.gone(pid), "timeout 群組內的腳本仍在跑")
+        self.assertEqual(ommd.read_text(), '{"a":1}')
+        self.assertIn("STOP HOME-GUARD 收到 SIGTERM，已停止指令並完成比對", out)
+        self.assertIn("~/.ommd/settings.json（內容改變；已還原", out)
+        self.assertEqual(self.leftovers(), [])
+        self.assertIn("收到 SIGTERM", self.log.read_text())
+
+    def test_sigterm_ignored_escalates_to_sigkill(self):
+        t0 = time.monotonic()
+        p, pid = self.stop_guard("trap '' TERM; while :; do sleep 0.1; done", grace="1")
+        out, _ = p.communicate(timeout=30)
+        self.assertLess(time.monotonic() - t0, 20)
+        self.assertTrue(self.gone(pid))
+        self.assertIn("STOP HOME-GUARD 收到 SIGTERM", out)
+        self.assertEqual(self.leftovers(), [])
+
+    def test_claude_hit_still_86_when_stopped(self):
+        p, _ = self.stop_guard(f"rm {self.st}; sleep 60")
+        out, _ = p.communicate(timeout=30)
+        self.assertEqual(p.returncode, G.STOP_RC)
+        self.assertIn("~/.claude/settings.json（被刪除", out)
+
 
 class Skip(unittest.TestCase):
     def setUp(self):
@@ -342,11 +401,12 @@ class Skip(unittest.TestCase):
         with tempfile.TemporaryDirectory() as empty:
             self.assertEqual(self.skip(empty, "SA-089").returncode, 1)
 
-    def test_repo_skip_list_has_sa089(self):
+    def test_repo_skip_list_without_sa089(self):
+        """SA-089.sh 已隔離 HOME（2026-12-23），不再略過；清單本身仍讀得到（SA-305 長期略過）。"""
         d = Path(__file__).resolve().parents[2] / "oh-my-moda" / "tests" / "acceptance"
         p = self.skip(str(d), "SA-089")
-        self.assertEqual(p.returncode, 0)
-        self.assertIn("INCIDENT-claude-json-purge", p.stdout)
+        self.assertEqual((p.returncode, p.stdout), (1, ""))
+        self.assertEqual(self.skip(str(d), "SA-305").returncode, 0)
 
     def test_usage_error(self):
         p = subprocess.run([sys.executable, "-I", str(ME), "run"], capture_output=True, text=True, timeout=30, check=False)

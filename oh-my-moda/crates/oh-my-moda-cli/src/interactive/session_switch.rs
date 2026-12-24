@@ -1,6 +1,6 @@
 //! D-124：互動會話切換的唯一路徑（`/clear`、`/reset`、`/new`、`/resume`、`/teleport`）。
 //!
-//! 所有每會話狀態都在 [`Switch::activate`] 一次換掉；新增每會話狀態時加在那裡，
+//! 所有每會話狀態都在 [`Switch::switch_to`] 一次換掉；新增每會話狀態時加在那裡，
 //! 不要在各指令內各自更新。語意對齊 Claude Code：`/clear` 以空的上下文開始新會話，
 //! 舊會話保留可續接；`/clear <name>` 為舊會話命名，不帶參數則新會話沿用原名稱。
 
@@ -10,6 +10,7 @@ use crate::args::validate_session_name;
 use crate::session_helpers::{attach_history, persist_session_name, pick_session_interactive};
 use oh_my_moda_agent::cli_session_store::{SessionError, SessionStore};
 use oh_my_moda_agent::slash_commands::{SlashCommandHandler, CLEAR_SCREEN};
+use oh_my_moda_agent::tool::worktree_access::state;
 use oh_my_moda_agent::Agent;
 use std::io::Write;
 use std::sync::{Arc, Mutex};
@@ -59,8 +60,13 @@ pub(crate) fn command(input: &str, ctx: &mut Switch<'_>) -> bool {
 }
 
 impl Switch<'_> {
-    /// 換到 `id`（`None`＝不持久化的空對話）。呼叫前須確認會話已存在。
+    /// 換到既有的會話 `id`，worktree 狀態改用該會話自己的。呼叫前須確認會話已存在。
     pub(super) fn activate(&mut self, id: Option<Uuid>) {
+        self.switch_to(id, state::bind);
+    }
+
+    /// 換到 `id`（`None`＝不持久化的空對話）；`switch_worktree` 見 [`attach_history`]。
+    fn switch_to(&mut self, id: Option<Uuid>, switch_worktree: fn(Option<Uuid>) -> Option<String>) {
         let name = match &id {
             Some(id) => stored_name(id),
             None => self.current.name.clone(),
@@ -71,7 +77,7 @@ impl Switch<'_> {
             if let Some(id) = &id {
                 agent.init_scratchpad(id);
             }
-            attach_history(&mut agent, id, false);
+            attach_history(&mut agent, id, false, switch_worktree);
         }
         self.handler.set_session(id);
         self.handler.background_reviews.detach();
@@ -111,8 +117,8 @@ impl Switch<'_> {
             }
         };
         self.leave_teleport();
-        self.activate(id);
-        println!("{CLEAR_SCREEN}");
+        println!("{CLEAR_SCREEN}"); // 先清畫面，切換時的警告才看得到
+        self.switch_to(id, state::carry);
     }
 
     /// 建立新會話並處理命名；任一步失敗就移除新記錄，不切換。

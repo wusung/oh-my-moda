@@ -169,6 +169,7 @@ chk "C5 下一輪 PASS v$nx"                                 out_has "RELEASE PA
 chk "C5 v$nx 含 backport 內容"                            tree_has "v$nx" shared.rs "line=A-fix-backport"
 chk "C5 backport 合併訊息記下涵蓋的 main 合併"            bash -c 'git -C "$1" log -1 --merges --format=%B "$2" | grep -q "cherry picked from commit $3"' _ "$R" "v$nx" "$(mergeof ZT-901 swe-3)"
 chk "C5 RELEASE-fail 單已歸檔"                            fmissing "$R/handoff/RELEASE-fail-v$nx-triage.md"
+chk "C5 歸檔搬移已提交（handoff/ 無 RELEASE-fail 殘留）"  bash -c '[ -z "$(git -C "$1" status --porcelain -uall -- handoff/RELEASE-fail-v0.2.0-rc.\* handoff/archive/RELEASE-fail-v0.2.0-rc.\*)" ] && git -C "$1" log -1 --format=%s -- handoff/archive | grep -qF "RELEASE-fail 單歸檔"' _ "$R"
 
 echo "== C6 冪等：重跑不出新 rc、沒有重複套用"
 s0=$(g tag -l 'v*' | md5sum); rel; s1=$(g tag -l 'v*' | md5sum)
