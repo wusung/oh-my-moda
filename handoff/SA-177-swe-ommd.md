@@ -575,4 +575,27 @@ perl -pi -e 'print q{### 模型名稱對應到端點的模型 ID：modelOverride
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-177-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-fc7e16e7277946795dbed78b63e8cc123eae5c20；未跑測試。
+d0bbf4ce4；未跑測試。
+
+
+## 退回修正 1
+檢查 commit fc7e16e72 發現 `settings.rs` 新增的 3 行被寫成同一行，換行變成了文字，欄位因此成為註解的一部分，無法編譯。依序用 Bash 逐字執行，每項貼原始輸出。
+
+1. 把這一行換成 3 行。執行：
+```
+perl -pi -e '$_ = join(chr(10), q{    /// 模型名稱 → 送往端點的 ID（REQ-177）；查詢用 [`Settings::wire_model`]。}, q{    #[serde(default, rename = "modelOverrides")]}, q{    pub model_overrides: std::collections::BTreeMap<String, String>,}, q{}) if index($_, q{（REQ-177）；查詢用})>=0' /home/ubuntu/Workspace/oh-my-moda-wt/SA-177-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/settings.rs
+```
+2. 執行下列指令：
+```
+grep -n -A3 -F '（REQ-177）；查詢用' /home/ubuntu/Workspace/oh-my-moda-wt/SA-177-swe-ommd/oh-my-moda/crates/oh-my-moda-config/src/settings.rs
+```
+輸出必須與下面 4 行完全相同；不同就停下來回報，不要提交。
+```
+132:    /// 模型名稱 → 送往端點的 ID（REQ-177）；查詢用 [`Settings::wire_model`]。
+133-    #[serde(default, rename = "modelOverrides")]
+134-    pub model_overrides: std::collections::BTreeMap<String, String>,
+135-    /// Built-in tools to make available (from `--tools` CLI or settings.tools).
+```
+3. 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-177-swe-ommd diff --stat`，應只有 `settings.rs`，3 行新增、1 行刪除。
+4. 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-177-swe-ommd commit -am 'SA-177: 修正 settings.rs 的 modelOverrides 欄位（試跑）'`
+5. 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-177-swe-ommd status --short`（必須沒有輸出）與 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-177-swe-ommd log --oneline -2`，在畫面回報結果後結束。不要跑測試，不要改其他檔案。

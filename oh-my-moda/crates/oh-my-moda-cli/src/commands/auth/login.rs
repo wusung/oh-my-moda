@@ -1,7 +1,9 @@
 use crate::*;
 use oh_my_moda_agent::auth::{AuthManager, Credential, CredentialMethod};
 use oh_my_moda_agent::device_code_flow::DeviceCodeFlowHandler;
+use oh_my_moda_agent::slash_commands::login::PROVIDERS;
 use oh_my_moda_config::settings::Settings;
+use oh_my_moda_ui::secret_prompt::{Ask, SecretPrompt};
 use std::io::{self, BufRead, Read};
 use std::process;
 use std::sync::mpsc;
@@ -44,39 +46,40 @@ pub(crate) async fn run(
         eprintln!("注意：第一階段僅支援 api-key 登入（--sso／--console 將於 M3-M6 實作），此次以 api-key 方式繼續。");
     }
 
-    let is_tty = io::stdin().is_terminal();
-    let provider = resolve_login_provider(provider, is_tty);
+    if provider == Some("") {
+        eprintln!("Error: --provider 不得為空字串");
+        process::exit(1);
+    }
+    if !io::stdin().is_terminal() {
+        let provider = provider.unwrap_or(PROVIDERS[0]);
+        return store(provider, method, email, read_stdin_key(), None);
+    }
+    let (provider, key, prompt) = secret_input::read(provider);
+    store(&provider, method, email, key, Some(prompt));
+}
 
-    let key = if is_tty {
-        read_tty_key(&provider)
-    } else {
-        read_stdin_key()
-    };
-
-    let mut mgr = match AuthManager::new() {
-        Ok(m) => m,
-        Err(e) => {
-            eprintln!("Error: 無法開啟憑證庫：{e}");
-            process::exit(1);
-        }
-    };
-
-    println!("已登入提供者 '{provider}'（方式：api-key）");
-
-    let created_at = chrono::Utc::now().to_rfc3339();
+/// 寫入憑證庫。`prompt` 持有到儲存成功為止：失敗時先還原終端、丟棄剩下的輸入再結束行程。
+fn store(provider: &str, method: CredentialMethod, email: Option<&str>, key: String, prompt: Option<SecretPrompt>) {
     let credential = Credential {
-        provider,
+        provider: provider.to_string(),
         method,
         account: email.map(|e| e.to_string()),
         expires_at: None,
-        created_at,
+        created_at: chrono::Utc::now().to_rfc3339(),
         value: key,
     };
-
-    if let Err(e) = mgr.upsert(credential) {
-        eprintln!("Error: 儲存憑證失敗：{e}");
+    let saved = AuthManager::new()
+        .map_err(|e| format!("無法開啟憑證庫：{e}"))
+        .and_then(|mut mgr| mgr.upsert(credential).map_err(|e| format!("儲存憑證失敗：{e}")));
+    if let Err(e) = saved {
+        drop(prompt); // process::exit 不會執行 Drop
+        eprintln!("Error: {e}");
         process::exit(1);
     }
+    if let Some(mut prompt) = prompt {
+        prompt.accept();
+    }
+    println!("已登入提供者 '{provider}'（方式：api-key）");
 }
 
 /// `ommd auth login --method device`：IdP 設備碼登入（REQ-252 FR-252-02／03）。
@@ -117,46 +120,6 @@ fn resolve_login_method(method: Option<&str>) -> CredentialMethod {
     }
 }
 
-/// 解析登入提供者：給了非空字串即用；TTY 下未給則互動選擇，非 TTY 未給則預設 `moda`。
-fn resolve_login_provider(provider: Option<&str>, is_tty: bool) -> String {
-    match provider {
-        Some(p) if !p.is_empty() => p.to_string(),
-        Some(_) => {
-            eprintln!("Error: --provider 不得為空字串");
-            process::exit(1);
-        }
-        None => {
-            if is_tty {
-                select_provider_interactive()
-            } else {
-                DEFAULT_PROVIDER.to_string()
-            }
-        }
-    }
-}
-
-/// TTY 下以不回顯提示讀入 API 金鑰；使用者取消（Ctrl-C）輸出明確訊息並以 130 結束，不寫憑證（AC-064-05）。
-fn read_tty_key(provider: &str) -> String {
-    // FR-221-02：TTY 下顯示不回顯的輸入提示（提示寫到 stderr，不混入 stdout）。
-    let timeout = Duration::from_secs(LOGIN_TIMEOUT_SECS);
-    match secret_input::read_secret(&secret_prompt(provider), timeout) {
-        ReadResult::Key(k) => k,
-        ReadResult::Empty => {
-            eprintln!("Error: 登入取消：未輸入 API 金鑰，未儲存任何憑證");
-            process::exit(1);
-        }
-        ReadResult::TimedOut => {
-            eprintln!("Error: 登入逾時（5 分鐘）：等待 API 金鑰輸入，未儲存任何憑證");
-            process::exit(1);
-        }
-        ReadResult::Interrupted => {
-            // read_secret 返回前已還原終端回顯；這裡輸出明確訊息並以 130 結束（AC-064-05）。
-            eprintln!("Error: 登入取消（Ctrl-C），未儲存任何憑證");
-            process::exit(130);
-        }
-    }
-}
-
 /// 非 TTY 從 stdin 讀一行當 API 金鑰；輸入結束或空輸入皆視為使用者取消，不寫憑證。
 fn read_stdin_key() -> String {
     let reader = StdinReader(io::stdin());
@@ -173,49 +136,8 @@ fn read_stdin_key() -> String {
     }
 }
 
-/// 第一階段可供選擇的登入提供者（FR-221-02）：`moda` 排第一且為預設。
-/// 第二階段（M3-M6）增至 github-copilot／openai／gitlab／xai。
-const PROVIDERS: &[&str] = &["moda"];
-const DEFAULT_PROVIDER: &str = "moda";
-const DEFAULT_PROVIDER_INDEX: usize = 0;
 /// NFR-221-03：登入流程預設 5 分鐘逾時。
 const LOGIN_TIMEOUT_SECS: u64 = 5 * 60;
-
-/// TTY 下互動選擇提供者；列出清單後讀一行，空白輸入即預設 `moda`。
-fn select_provider_interactive() -> String {
-    println!("可用的登入提供者：");
-    for (i, p) in PROVIDERS.iter().enumerate() {
-        let mark = if *p == DEFAULT_PROVIDER { "（預設）" } else { "" };
-        println!("  {}. {}{}", i + 1, p, mark);
-    }
-    print!("選擇提供者 [{}]: ", DEFAULT_PROVIDER_INDEX + 1);
-    let _ = io::stdout().flush();
-    let mut input = String::new();
-    if io::stdin().read_line(&mut input).is_err() {
-        process::exit(1);
-    }
-    match parse_provider_selection(input.trim()) {
-        Ok(idx) => PROVIDERS[idx].to_string(),
-        Err(()) => {
-            eprintln!("Error: 無效的提供者選擇");
-            process::exit(1);
-        }
-    }
-}
-
-/// 將使用者輸入解析為 `PROVIDERS` 索引；空白輸入回傳預設索引（可單元測試）。
-pub(crate) fn parse_provider_selection(input: &str) -> Result<usize, ()> {
-    let trimmed = input.trim();
-    if trimmed.is_empty() {
-        return Ok(DEFAULT_PROVIDER_INDEX);
-    }
-    let n: usize = trimmed.parse().map_err(|_| ())?;
-    if n >= 1 && n <= PROVIDERS.len() {
-        Ok(n - 1)
-    } else {
-        Err(())
-    }
-}
 
 /// TTY 登入時的金鑰輸入提示（FR-221-02；可單元測試）。
 pub(crate) fn secret_prompt(provider: &str) -> String {

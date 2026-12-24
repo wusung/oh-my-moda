@@ -311,8 +311,8 @@ impl Model {
     }
 }
 
-/// 沒有程式監聽的連接埠。
+/// 沒有程式監聽的連接埠：`:0` 不會配到埠 1，並行測試不會佔用。
 pub fn closed_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+    1
 }
 
