@@ -292,7 +292,7 @@ fn read_stdin_units(
         WatchOutcome::Eof => return None,
     }
     // D-088：背景審查完成時不必等使用者輸入，回到迴圈開頭注入 task notification。
-    if background_review::wait_for_input(reviews, is_interactive) == Wake::Review {
+    if background_review::wait_for_input(reviews, is_interactive) != Wake::Input {
         return Some(vec![]);
     }
     let next = oh_my_moda_cli::line_input::next_stdin_line(is_interactive);

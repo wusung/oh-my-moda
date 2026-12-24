@@ -69,4 +69,11 @@ CI NEWFAIL 1 sa341_http_hook::failures_continue_by_default_and_block_on_request 
 - **推進器不會派這張單。** d6225ba6f 的 main run 51480992766 實際跑過 `cargo test` 並通過，`main_broken.py` 因此判定已修；但測試碼沒有改過（最後改動仍是 9ec339f2d），之後還會偶發。
 - **改由 triage 派工，登錄為 D-253（High）。** swe 名額 4/4 已滿，排隊；main 目前是綠的，不使用 MAIN-CI 單可超額 1 個的例外。swe 低於上限時，由 triage 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-fix-start.sh MAIN-CI-fail-37b292303660`。
 - **排隊順序（lead 裁決，2026-12-24）：** D-194 修正輪（swe-20262375）→ D-253 → D-249。swe-20262375 開始工作後，下一個空位由 triage 直接派 D-253。
+- **已派出（2026-12-24 10:4x，lead 同意使用 3/4 的空位）：** swe-20262377（wD:p33N），交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-CI-fail-37b292303660-swe-20262377.md`。
 - 推進器的缺口另單：`/home/ubuntu/Workspace/oh-my-moda/handoff/PUMP-flaky-mainci-dispatch-coordinator.md`。
+
+### 結案（triage，2026-12-24）
+- PR #762 已合入 main（7cb56a617），PM 已將 D-253 標 Done。PR head cee2d3d87 的 CI run 51501237832 為 success，`cargo test` 步驟實際執行並通過。
+- 合入 commit 自己的 main run 51502640759 被取消，沒有結果；後續 main run 51502753497 在寫本段時仍在執行。
+- 其餘同樣寫法由 D-260（Pending、Low，lead 排程）處理，共 6 處，已含 lead 列的 4 處。目前不派。
+- 基底含 7cb56a617 的 CI 若再出現同一測試失敗，視為新缺陷，不得當已知偶發重跑。

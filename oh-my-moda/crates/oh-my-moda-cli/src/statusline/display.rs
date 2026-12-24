@@ -100,6 +100,11 @@ impl Display {
         self.lock().at_prompt = false;
     }
 
+    /// 上次提示框前保留的列數。
+    pub fn reserved(&self) -> usize {
+        self.lock().reserved
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }

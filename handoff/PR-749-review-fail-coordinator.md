@@ -52,3 +52,5 @@
 
 ### Done（coordinator 2026-12-24 08:16:16，head 1d2de1468 退回）
 本次退回針對舊 head 1d2de1468（解衝突的 merge commit，未含修正），兩項意見與 9a7b8e810 退回相同，已在新 head 48e700a9d 修正（見上一則 Done）：automation.md 10b-pr 已改三級排序與兩種插隊方式；review_prio.py 檔頭已刪「不另設清單」；scripts.md review_queue.py `position` 已同步。PR 目前 head 48e700a9d，待推進器重審，不需再重推。
+
+**Done（coordinator 2026-12-24 10:32:52）：** 修正 head 48e700a9d review PASS，PR #749 已合入 main（87d1119fc）；結案。

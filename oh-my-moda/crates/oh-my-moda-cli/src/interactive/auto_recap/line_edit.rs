@@ -87,6 +87,11 @@ impl LineEdit {
         Fed::Pending
     }
 
+    /// 目前的內容，含未完成的 UTF-8 字元。
+    pub(crate) fn to_bytes(&self) -> Vec<u8> {
+        [self.text().as_bytes(), &self.partial].concat()
+    }
+
     fn text(&self) -> String {
         self.chars.iter().collect()
     }

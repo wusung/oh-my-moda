@@ -3,21 +3,31 @@
 //! 緊急還原（訊號處理函式、`process::exit`、panic）只用原子變數與
 //! async-signal-safe 呼叫，不取任何鎖。
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 /// 底部區已設定捲動區域，離開前必須還原。
 pub(super) static INSTALLED: AtomicBool = AtomicBool::new(false);
+/// 底部區因縮放暫時收起：畫面上沒有，但 ECHO 仍關閉、游標仍隱藏，離開前同樣必須還原。
+pub(super) static HIDDEN: AtomicBool = AtomicBool::new(false);
 /// 游標停在輸入列，對話區游標存於 DECSC。
 pub(super) static AT_INPUT: AtomicBool = AtomicBool::new(false);
 /// Ctrl+Z 後回到前景：捲動區域與 termios 要重設。
 static RESUMED: AtomicBool = AtomicBool::new(false);
+/// 收到 SIGWINCH 的次數。
+static RESIZES: AtomicU64 = AtomicU64::new(0);
 
-/// 取消捲動區域並清掉底部區；游標停在對話內容之後。
-const RELEASE: &str = "\x1b7\x1b[r\x1b8\x1b[J\x1b[?25h";
-const RELEASE_AT_INPUT: &str = "\x1b[r\x1b8\x1b[J\x1b[?25h";
+/// 取消捲動區域並清掉底部區；游標停在對話內容之後。清除分成兩段，理由見 `resize::CLEAR_BELOW`：
+/// 終端大幅縮窄時，折行會把對話區的游標推到左上角。
+const RELEASE: &str = "\x1b7\x1b[r\x1b8\x1b[0m\x1b7\x1b[K\x1b[B\x1b[J\x1b8\x1b[?25h";
+const RELEASE_AT_INPUT: &str = "\x1b[r\x1b8\x1b[0m\x1b7\x1b[K\x1b[B\x1b[J\x1b8\x1b[?25h";
 
 pub(super) fn release_seq(at_input: bool) -> &'static str {
     if at_input { RELEASE_AT_INPUT } else { RELEASE }
+}
+
+/// 終端縮放的次數；大小變了又變回來時也會增加。
+pub(super) fn resizes() -> u64 {
+    RESIZES.load(Ordering::SeqCst)
 }
 
 /// 剛從 Ctrl+Z 恢復，還沒重設畫面。
@@ -121,7 +131,8 @@ mod imp {
 
     /// 還原捲動區域與 termios（async-signal-safe）；未安裝時不動作。
     pub fn emergency_restore() {
-        if !INSTALLED.swap(false, Ordering::SeqCst) {
+        let hidden = HIDDEN.swap(false, Ordering::SeqCst);
+        if !INSTALLED.swap(false, Ordering::SeqCst) && !hidden {
             return;
         }
         let seq = release_seq(AT_INPUT.swap(false, Ordering::SeqCst));
@@ -159,6 +170,11 @@ mod imp {
         RESUMED.store(true, Ordering::SeqCst);
     }
 
+    /// SIGWINCH：只計數，由下一次更新重繪。
+    extern "C" fn on_resize(_sig: libc::c_int) {
+        RESIZES.fetch_add(1, Ordering::SeqCst);
+    }
+
     /// 安裝處理函式並回傳舊處置；原本忽略該訊號時不接管。
     fn trap(sig: libc::c_int, handler: extern "C" fn(libc::c_int)) -> Option<libc::sigaction> {
         // SAFETY: sigaction 以零初始化後填入處理函式。
@@ -191,6 +207,7 @@ mod imp {
             let _ = OLD_HUP.set(old);
         }
         trap(libc::SIGTSTP, on_suspend);
+        trap(libc::SIGWINCH, on_resize);
         let previous = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
             // 其他執行緒的 panic 由 tokio 接住，會話繼續。

@@ -106,10 +106,10 @@ impl McpConfig {
     /// malformed.
     pub fn from_file(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref();
-        if !path.exists() {
+        if !crate::link_registry::exists(path) {
             anyhow::bail!("--mcp-config file does not exist: {}", path.display());
         }
-        let content = std::fs::read_to_string(path)
+        let content = crate::link_registry::read_to_string(path)
             .with_context(|| format!("failed to read --mcp-config file: {}", path.display()))?;
         Self::parse(&content, &path.display().to_string())
             .with_context(|| format!("invalid --mcp-config file: {}", path.display()))

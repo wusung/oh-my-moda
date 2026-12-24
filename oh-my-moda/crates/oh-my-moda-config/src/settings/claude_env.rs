@@ -3,14 +3,13 @@
 use dirs::home_dir;
 use std::cell::OnceCell;
 use std::collections::HashMap;
-use std::fs;
 
 /// 讀取 `~/.claude/settings.json` 的 `env` 區塊（Claude Code 風格，缺失則回傳空映射）。
 fn claude_settings_env() -> HashMap<String, String> {
     let mut map = HashMap::new();
     if let Some(home) = home_dir() {
         let path = home.join(".claude").join("settings.json");
-        if let Ok(content) = fs::read_to_string(&path) {
+        if let Ok(content) = crate::link_registry::read_to_string(&path) {
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(&content) {
                 if let Some(env_obj) = v.get("env").and_then(|e| e.as_object()) {
                     for (k, v) in env_obj {

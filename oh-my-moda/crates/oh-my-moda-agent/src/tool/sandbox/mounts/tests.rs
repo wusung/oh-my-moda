@@ -96,8 +96,23 @@ fn symlinks_inside_writable_directories_are_recorded() {
     let policy = Policy {
         writable: vec![base.join("w")],
         read_only: vec![base.join("real/f")],
-        links: vec![base.join("w/link"), base.join("elsewhere")],
+        links: vec![(base.join("w/link"), PathBuf::from("../real")), (base.join("elsewhere"), PathBuf::from("x"))],
         ..Default::default()
     };
-    assert_eq!(Mounts::build(&policy).unwrap().links, [(base.join("w/link"), PathBuf::from("../real"))]);
+    assert_eq!(Mounts::build(&policy).unwrap().links, [(base.join("w/link"), Some(PathBuf::from("../real")))]);
+}
+
+/// 可寫範圍途中：已存在的目錄固定住，不存在的位置與一般檔案登記為不得是連結。
+#[test]
+fn paths_to_writable_roots_cannot_become_links() {
+    let (_temp, base) = dirs(&["w/a/late"]);
+    std::fs::write(base.join("w/file"), "").unwrap();
+    let policy = Policy {
+        writable: vec![base.join("w")],
+        roots: vec![base.join("w"), base.join("w/a/late"), base.join("w/x/y"), base.join("w/file"), base.join("outside")],
+        ..Default::default()
+    };
+    let mounts = Mounts::build(&policy).unwrap();
+    assert_eq!(lines(&mounts, &base)[3..], ["--bind w w", "--bind w/a w/a", "--bind w/a/late w/a/late"]);
+    assert_eq!(mounts.links, ["w/x/y", "w/x", "w/file"].map(|p| (base.join(p), None)));
 }

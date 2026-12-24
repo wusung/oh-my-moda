@@ -81,27 +81,28 @@ pub(crate) fn watch(_reviews: &BackgroundReviews) -> Option<WatchOutcome> {
 
 #[cfg(unix)]
 fn watch_keys(shown: Window, reviews: &BackgroundReviews) -> Option<WatchOutcome> {
-    use super::auto_recap::imp::{hand_over, poll_stdin, read_available, write_echo};
+    use super::auto_recap::imp::{back_to_bar, hand_over, poll_stdin, read_available, write_echo, Interrupts};
     use super::auto_recap::line_edit::{Fed, LineEdit};
     use oh_my_moda_ui::stdin_gate::push_pending;
 
     let mut edit = LineEdit::default();
+    let mut interrupts = Interrupts::new();
     loop {
         if edit.is_empty() && reviews.has_ready() {
             set_shown(Some(shown)); // 通知顯示後繼續監看
             return Some(WatchOutcome::Proceed);
         }
-        match poll_stdin(250) {
-            0 if edit.is_empty() && oh_my_moda_cli::bottom_bar::space_available() == Some(true) => {
-                set_shown(Some(shown)); // 終端放大：改由底部區繼續監看
+        let ready = poll_stdin(100);
+        if interrupts.take() {
+            edit.clear(); // PromptSigint 已印提示
+        }
+        if ready <= 0 {
+            if back_to_bar(&edit) {
+                // 終端放大：還沒有輸入時改由底部區繼續監看。
+                set_shown(edit.is_empty().then_some(shown));
                 return Some(WatchOutcome::Wake);
             }
-            0 => continue,
-            n if n < 0 => {
-                edit.clear(); // EINTR：Ctrl+C（PromptSigint 已印提示）
-                continue;
-            }
-            _ => {}
+            continue; // 逾時或 EINTR
         }
         let Some(bytes) = read_available() else { return Some(WatchOutcome::Proceed) };
         if edit.is_empty() {

@@ -198,6 +198,15 @@ pub fn absorb_typed_ahead() {
     if !bottom_bar::active() {
         return;
     }
+    absorb_between(alone);
+}
+
+/// 回合中終端放大、恢復底部區時呼叫：逐行輸出期間完成的行依序排入，各成一則。
+pub(crate) fn absorb_lines() {
+    absorb_between(false);
+}
+
+fn absorb_between(alone: bool) {
     let bytes = stdin_gate::take_pending_bytes();
     let draft = queue().absorb(&bytes, Source::Between { alone }, |_| false);
     stdin_gate::push_pending(&draft);

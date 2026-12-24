@@ -79,12 +79,8 @@ async fn unsupported_scheme_is_rejected() {
 
 #[tokio::test]
 async fn unreachable_host_reports_network_error() {
-    // Bind then drop a listener to obtain a port that is guaranteed closed.
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    drop(listener);
-    let url = format!("http://127.0.0.1:{port}/plugin.zip");
-    let err = download_plugin_url(&url).await.unwrap_err();
+    // Port 1 is never handed out by `:0`, so no parallel test can be listening on it.
+    let err = download_plugin_url("http://127.0.0.1:1/plugin.zip").await.unwrap_err();
     assert!(
         err.to_string().contains("failed to download"),
         "unexpected error: {err}"

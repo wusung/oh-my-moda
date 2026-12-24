@@ -329,4 +329,4 @@ perl -pi -e 's{^- 變數只採用 managed.*}{q{- 變數只採用 managed 設定�
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-316-3-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+commit 465cedbca050b73a5c34986a33173f32094a80c3；status --short 無輸出；show --stat HEAD 5 個檔；未跑測試。

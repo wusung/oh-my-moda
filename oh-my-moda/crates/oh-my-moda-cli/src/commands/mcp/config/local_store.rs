@@ -7,7 +7,6 @@ use super::McpServerConfig;
 use anyhow::{bail, Context, Result};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 /// ommd 使用者狀態檔：`~/.ommd.json`。
@@ -35,10 +34,10 @@ pub fn load(cwd: &Path) -> Result<BTreeMap<String, McpServerConfig>> {
 
 /// 讀取狀態檔（不存在回傳空物件；根節點必須是物件）。
 pub(in crate::commands::mcp) fn read_state(path: &Path) -> Result<Value> {
-    if !path.exists() {
+    if !oh_my_moda_config::link_registry::exists(path) {
         return Ok(Value::Object(Map::new()));
     }
-    let content = fs::read_to_string(path)
+    let content = oh_my_moda_config::link_registry::read_to_string(path)
         .with_context(|| format!("failed to read {}", path.display()))?;
     let value: Value = serde_json::from_str(&content)
         .with_context(|| format!("invalid JSON: {}", path.display()))?;
