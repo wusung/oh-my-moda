@@ -44,12 +44,13 @@ const RULES: [(&str, &str); 10] = [
     ("ExitWorktreeTool", "ExitWorktreeTool"),
 ];
 
-/// 使用者設定；`sendmessage` 只在 `tools: ["default"]` 時提供。
+/// 使用者設定；`sendmessage` 不在預設集合內（REQ-016 AC-016-02：`default` 與未指定相同），需明確指名。
 fn repos(tool: &str, permissions: serde_json::Value) -> Repos {
     let r = Repos::new();
     let mut settings = json!({"permissions": permissions});
     if tool == "sendmessage" {
-        settings["tools"] = json!(["default"]);
+        // 另加一個工具：只剩一個工具時，移除後模型請求沒有可執行的工具，無法取得結果。
+        settings["tools"] = json!(["read", "sendmessage"]);
     }
     r.write(USER, &settings.to_string());
     r

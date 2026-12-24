@@ -308,7 +308,8 @@ fn worktree_tools_are_found_by_name() {
     let settings = Arc::new(Settings::default());
     let find = |name: &str| {
         let manager = Arc::new(crate::subagent::SubagentManager::new(Settings::default()));
-        get_tools_by_names(&[name.to_string()], manager, Arc::clone(&settings)).iter().map(|t| t.name()).collect::<Vec<_>>()
+        let plan_mode = crate::plan_mode::PlanModeState::new(settings.permissions.mode);
+        get_tools_by_names(&[name.to_string()], manager, Arc::clone(&settings), &plan_mode).iter().map(|t| t.name()).collect::<Vec<_>>()
     };
     assert_eq!(find("EnterWorktree"), ["EnterWorktreeTool"]);
     assert_eq!(find("ExitWorktree"), ["ExitWorktreeTool"]);
