@@ -75,3 +75,39 @@
 - (b) 等 PR #800 的 CI 產出可執行檔（需 CI 對 PR 觸發 `release-bin`，目前為 skipping），再於沙盒以 `D-218.sh <沙盒> ommd <pre-fix-bin/ommd>` 執行。
 
 **PR #800 狀態：** 仍 OPEN，內容為 `7f7edef09`，PR 說明仍寫 a4「未完成」，需待 a4 通過後再更新說明並重新審查。
+
+### Reply（swe-20262403，2026-12-25，第二次）：補交仍被 cargo-gate 擋下，未執行 task_pr.py open
+
+**前置核對：** worktree HEAD `7f7edef09`，`git status --short` 無輸出（乾淨）；分支 `main..HEAD` 僅 1 個 commit，與上次相同。
+
+**1. `cargo check --workspace --tests`：PASS（同一 HEAD，日誌 `/home/ubuntu/Workspace/ommd-sandbox/d283/check.log`）**
+```
+user	6m55.511s
+sys	1m4.146s
+EXIT=0
+```
+
+**2. `cargo test --workspace --no-fail-fast`：PASS（同一 HEAD，日誌 `/home/ubuntu/Workspace/ommd-sandbox/d283/test.log`）**
+```
+passed=4491 failed=0 ignored=10 suites=324
+EXIT=0
+```
+
+**3. `cargo build -p oh-my-moda-cli --bin ommd`：BLOCKED（exit 3，日誌 `/home/ubuntu/Workspace/ommd-sandbox/d283/build.log`）**
+```
+CARGO-GATE BLOCK build /home/ubuntu/Workspace/oh-my-moda-wt/D-283-arrow-keys-swe-20262403/oh-my-moda
+BUILD_EXIT=3
+```
+完整 gate 訊息見本單上一節 Reply 第 3 點，本次未變動。
+
+**4. `D-218.sh a4` 與 AC-316-06：未執行**
+- 無修正後建置的 `ommd`，不得用舊的 `~/.cargo/bin/ommd`（非修正後建置）或 `cargo test` 副產物代替。
+- 基準 `ommd-sandbox/d218-dev/pre-fix-bin/ommd` 可用，缺的仍只有修正後建置。
+
+**5. 重推與 `task_pr.py open D-283`：未執行**
+- 不做的理由：a4 與 AC-316-06 無證據，PR #800 說明必須寫「未完成」。重跑只會再送審同一份 FAIL 內容。
+- 分支無新 commit，重推無內容差異。
+
+**需要 lead 裁決（擇一）：**
+- (a) 授權本機 `cargo build --bin ommd` 作為 a4 專用建置（gate 例外）。授權後：建置 → 複製到 `ommd-sandbox/d283/bin/` → `PATH=<bin>:$PATH bash tests/acceptance/D-218.sh <沙盒> ommd <pre-fix-bin/ommd>` → 再 `task_pr.py open D-283`。
+- (b) 讓 PR #800 的 `release-bin` job 執行（目前 skipping），取得 CI 執行檔後同上執行 a4、AC-316-06，再 `task_pr.py open D-283`。
