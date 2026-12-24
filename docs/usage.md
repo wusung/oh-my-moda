@@ -1206,7 +1206,44 @@ ommd auth logout                                    # 清除
 
 認證來源優先順序（請求路徑與 `auth status` 共用同一個解析器）：設定檔 `providers.<id>.apiKey`／`model.api_key` > 憑證庫 OAuth/device > 憑證庫 api-key > 環境變數 `OMMD_AUTH_TOKEN` → `OMMD_API_KEY` → `MODA_API_KEY`（舊名相容）> none。`auth status` 回報的 `source` 就是實際送出請求的金鑰來源；`activeProvider` 為 provider id（`moda`）。
 
-**注意：金鑰可能被送往不對應的端點（D-242，尚無修正版）。** ommd 找不到 `OMMD_*` 變數時，會改用對應的 `ANTHROPIC_*` 變數，但不檢查金鑰與端點是否屬於同一個服務。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也一樣。
+#### 金鑰只送往對應的端點（D-242）
+
+適用於 v0.11.0 起（尚未出版）。有兩項**不相容變更**，同時使用 Claude Code 的人請先檢查環境變數與 `~/.claude/settings.json` 的 `env`。
+
+**1. `ANTHROPIC_API_KEY`、`ANTHROPIC_AUTH_TOKEN` 只用於 Anthropic 的端點。** 符合下列任一項才會使用，否則視同沒有設定：
+
+- 實際採用的端點來自 `ANTHROPIC_BASE_URL`。`model.endpoint` 或 `OMMD_BASE_URL` 有設定時，端點由它們決定，不符合這一項。
+- 端點是 `https://api.anthropic.com`（連接埠 443）。
+
+忽略時會改查 `MODA_API_KEY` 與 `setup-token` 的憑證，並在 stderr 提示一次：
+
+```
+warning: 已忽略 ANTHROPIC_API_KEY：模型端點 llm.example.com 不是 Anthropic 的端點，也不是由 ANTHROPIC_BASE_URL 設定。請改用 OMMD_API_KEY，或執行 ommd auth login。
+```
+
+這兩個變數現在排在 `OMMD_AUTH_TOKEN`、`OMMD_API_KEY` 之後，`MODA_API_KEY` 之前。採用時，`auth status` 的 `source` 顯示實際的變數名稱，例如 `env:ANTHROPIC_API_KEY`。
+
+**2. moda 金鑰不會送往 `ANTHROPIC_BASE_URL`。** 端點來自 `ANTHROPIC_BASE_URL`，而選出的金鑰來自 `providers.moda.apiKey`、`ommd auth login`、`MODA_API_KEY` 或 `ommd setup-token` 時，ommd 在送出請求前報錯，結束碼 1，也不會改用其他金鑰或端點：
+
+```
+Error: not sending your moda API key to gateway.example.com.
+The model endpoint comes from ANTHROPIC_BASE_URL, but the key comes from MODA_API_KEY.
+To use this endpoint with ommd, set OMMD_BASE_URL, or model.endpoint in ~/.ommd/settings.json.
+```
+
+`--list-models` 與 `ommd setup-token` 也會檢查，後者在讀取憑證之前就拒絕。`auth status` 照常執行；`ommd doctor` 會在端點後標示 `blocked`。會話中途以 `/login` 存入 moda 金鑰而形成這種情況時，下一次請求報錯，會話不結束。
+
+| 原本的設定 | 改法 |
+|---|---|
+| 以 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 存放 moda 或其他相容端點的金鑰 | 改設 `OMMD_API_KEY`，或執行 `ommd auth login` |
+| 以 `ANTHROPIC_BASE_URL` 指定 moda 端點 | 改設 `OMMD_BASE_URL`。網址與 `ANTHROPIC_BASE_URL` 相同也可以，ommd 只看由哪個變數指定 |
+| 以 `ANTHROPIC_BASE_URL` 指定公司閘道，並使用閘道自己的金鑰 | 金鑰放在 `ANTHROPIC_API_KEY`、`ANTHROPIC_AUTH_TOKEN` 或 `OMMD_API_KEY` 時不必修改；若另有 `ommd auth login` 的憑證或 `providers.moda.apiKey`，它們的順序較前，會報錯；請執行 `ommd auth logout` 或移除該設定 |
+
+（對應 D-242／REQ-184 FR-184-08、FR-184-09）
+
+#### v0.10.0 以前（含）的金鑰風險
+
+**注意：金鑰可能被送往不對應的端點（D-242，v0.11.0 起修正，尚未出版）。** ommd 找不到 `OMMD_*` 變數時，會改用對應的 `ANTHROPIC_*` 變數，但不檢查金鑰與端點是否屬於同一個服務。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也一樣。
 
 | 情況 | 影響 | 做法 |
 |---|---|---|
@@ -1217,6 +1254,8 @@ ommd auth logout                                    # 清除
 - 只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`。
 - v0.9.0 起，已用 `ommd auth login` 登入，或設定檔有 `providers.moda.apiKey` 時，不受第一種情況影響；第二種情況仍受影響。在 v0.8.0，這兩種做法擋不住第一種情況。
 - 金鑰若已送到不信任的端點，請撤銷並重新產生。
+
+#### 端點連線與互動登入
 
 **連線到模型端點的已知限制：**
 

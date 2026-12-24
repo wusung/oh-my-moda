@@ -58,7 +58,7 @@ pub struct ModaModel {
     client: Client,
     endpoint: String,
     api_key: Option<String>,
-    /// D-113：每次請求重新解析並檢查金鑰；設定後不再自行讀環境變數。
+    /// D-113：每次請求重新解析並檢查金鑰。
     key_resolver: Option<KeyResolver>,
     /// D-064：未設定時為 `None`（不再寫死 `"moda"`）；送請求前回錯。
     model: Option<String>,
@@ -72,7 +72,7 @@ impl ModaModel {
     /// # Arguments
     ///
     /// * `endpoint` - The base URL for the moda API (e.g., "https://api.moda.ai/v1").
-    /// * `api_key` - The API key for authentication. If None, it will be read from the environment variable `MODA_API_KEY`.
+    /// * `api_key` - The API key for authentication. `None` requires [`ModaModel::with_key_resolver`]; keys are never read from the environment here (D-242).
     ///
     /// D-106：連線／閒置讀取逾時與 anthropic 路徑相同（[`ClientTimeouts::from_env`]）。
     pub fn new(endpoint: String, api_key: Option<String>) -> Self {
@@ -116,14 +116,14 @@ impl ModaModel {
         self
     }
 
-    /// Helper function to get the API key from the instance or environment.
+    /// The fixed key, or the one from the resolver.
     fn get_api_key(&self) -> Result<String, anyhow::Error> {
         let key = match (&self.api_key, &self.key_resolver) {
             (Some(key), _) => Some(key.clone()),
             (None, Some(resolve)) => resolve()?,
-            (None, None) => std::env::var("MODA_API_KEY").ok(),
+            (None, None) => None,
         };
-        key.ok_or_else(|| anyhow::anyhow!("MODA_API_KEY not set"))
+        key.ok_or_else(|| crate::error::missing_key(&self.endpoint))
     }
 }
 
