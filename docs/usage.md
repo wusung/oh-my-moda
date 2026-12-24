@@ -1730,7 +1730,7 @@ ommd --background -p "整理 CHANGELOG"
 `ommd stop`、`ommd kill`、`ommd respawn` 送出訊號前，會先確認紀錄中的 PID 仍是當初啟動的那個背景 ommd 程序，避免 PID 被系統重新分配給其他程序後誤殺：
 
 - 會話已記為 `exited`／`stopped`，或已有結束碼：不送任何訊號。
-- Linux 上以 `/proc/<pid>/stat` 的啟動時間核對；升級前建立、沒有啟動時間的舊紀錄改核對 `/proc/<pid>/exe`。身分不符時視為已結束：`ommd agents` 顯示 `exited`，`stop` 不送訊號。
+- Linux 上以 `/proc/<pid>/stat` 的啟動時間核對；升級前建立、沒有啟動時間的舊紀錄改核對 `/proc/<pid>/exe`，讀不到時視為身分不符（v0.12.0 起的 ommd 行程讀不到，但它們的紀錄都有啟動時間，D-187）。身分不符時視為已結束：`ommd agents` 顯示 `exited`，`stop` 不送訊號。
 - 身分相符時才終止；只有該程序目前仍屬於紀錄中的程序群組時才終止整個群組（連同 worker），否則只終止該 PID。
 
 已知限制：
@@ -4331,7 +4331,7 @@ ommd -p --fallback-model fail-a,fail-b "hi"   # 本次沒有 fallback，不會�
 
 ### Bash 工具與 hook 的子程序環境移除憑證變數；session 目錄權限 700（SEC-ommd-env）
 
-> **安全提醒：移除環境變數不代表命令無法取得金鑰。** Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內執行，並使用權限受限、可隨時撤銷的金鑰。目標 v0.12.0 修正（D-187）。
+> **安全提醒：移除環境變數不代表命令無法取得金鑰。** Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內執行，並使用權限受限、可隨時撤銷的金鑰。v0.12.0 起（尚未出版）擋下其中一種做法，其餘仍然存在，見「子程序不能由 `/proc` 讀取 ommd 的金鑰」（D-187）。
 
 ommd 主程序仍可從環境變數讀取 API 金鑰，但以下子程序不會繼承金鑰變數（適用於 v0.11.0 起，該版尚未出版；較早的版本見本節的已知限制）：
 
@@ -4371,6 +4371,38 @@ stdio MCP 伺服器需要金鑰時，在該伺服器的 `env` 引用環境變數
 （子程序範圍、`MODA_API_KEY` 與 MCP `env`：對應 D-116、D-151）
 
 已知限制（v0.10.0 以前（含））：只有 Bash 工具與 hook 會移除金鑰變數；stdio MCP 伺服器（含健康檢查）、`statusLine` 命令與外掛安裝命令仍會收到環境變數中的 API 金鑰，請只使用你信任的伺服器、命令與外掛。`MODA_API_KEY` 不在移除範圍，請改用 `OMMD_API_KEY`。v0.11.0 起修正，該版尚未出版（D-116）。
+
+#### 子程序不能由 `/proc` 讀取 ommd 的金鑰（D-187，v0.12.0 起，尚未出版）
+
+在 Linux 上，v0.11.0 與更早版本的子程序雖然沒有繼承金鑰變數，仍可由 `/proc/<ommd 的 PID>/environ` 讀到。v0.12.0 起，核心會拒絕同一使用者的其他行程讀取 ommd 行程的環境變數與記憶體，適用於互動模式、`-p`、背景工作階段與 `ommd mcp serve` 等所有 ommd 行程。不需要設定。
+
+**這只擋住一種讀法，不是安全邊界。** 命令仍可能由下列途徑取得金鑰：
+
+| 途徑 | 說明 |
+|---|---|
+| 啟動 ommd 的 shell | 在 shell `export` 的金鑰也在那個 shell 的 `/proc/<PID>/environ`，ommd 無法改變。啟用 Bash 沙箱時，沙箱內的命令看不到 ommd 與這個 shell |
+| 設定檔與憑證庫 | 同一使用者的命令可以讀取 `~/.ommd/settings.json`、`~/.claude/settings.json`、`~/.ommd/.credentials.json` 等檔案 |
+| ommd 自己執行的 `git` 等工具 | `git`、`gh`、`tmux`、IDE 與瀏覽器仍會繼承金鑰變數；已信任的 repo 以 `core.fsmonitor` 等設定指定的程式也會收到 |
+| 命令列參數 | `/proc/<PID>/cmdline` 與 `ps` 仍看得到參數。不要把金鑰寫在 `--settings` 的 JSON 字串或其他參數 |
+| root 或有 `CAP_SYS_PTRACE` 的行程 | 不受限制 |
+| ommd 剛啟動的瞬間 | 設定在程式開始執行後才生效，之前約有數毫秒仍讀得到 |
+
+金鑰放在哪裡的取捨：
+
+- **不要在 shell 匯出金鑰**，尤其是寫在 `~/.bashrc` 等啟動檔：該 shell 執行的所有程式都會收到，也都能由 `/proc` 讀到。
+- 改用 `ommd auth login` 或使用者設定檔時，金鑰不在任何行程的環境變數中，但同一使用者的程式讀得到檔案。可在 `permissions.deny` 加入 `Read(~/.ommd/**)` 減少誤讀，這不能阻止所有命令。
+- 需要真正隔離時，請以容器、虛擬機或另一個使用者執行，並使用可隨時撤銷的金鑰。
+
+副作用（Linux）：
+
+- 除錯工具無法用於 ommd：`gdb -p`、`strace -p` 會被拒絕，當掉時也不會產生 core dump。以 root 執行的除錯工具不受影響。
+- 其他程式讀不到 ommd 行程的 `/proc/<PID>/cwd`、`exe`、`fd`。`lsof`、`fuser` 等工具不會列出 ommd 開啟的檔案；依行程工作目錄判斷「目錄是否使用中」的清理腳本會漏掉 ommd。
+- `ps`、`kill`、Ctrl+C、Ctrl+Z 與 `fg` 不受影響；ommd 執行的命令也不受影響，仍可除錯。
+- 設定失敗時（例如容器禁止 `prctl`）會印一行 `Warning: could not hide this process's environment …` 後照常執行，此時沒有這項保護。
+
+macOS 沒有 `/proc`，不在這項修正的範圍。
+
+（對應 D-187）
 
 session、背景工作、scratchpad、accept-program 資料等 ommd 建立的目錄，在 Unix 上權限設為 `700`（僅擁有者可存取）；目錄已存在時也會改成 `700`。
 
