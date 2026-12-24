@@ -8,6 +8,7 @@
 
 use super::{check_rule, glob_match, parse_rule_parts, pattern_matches, RuleDecision};
 use crate::mcp_names::{full_name, is_name_char, normalize};
+use crate::tool_names::canonical;
 use serde_json::Value;
 
 /// The resource tools that, with the individual tools, replaced the generic `mcp` tool.
@@ -40,16 +41,22 @@ fn comparable(name: &str) -> String {
     normalized.to_ascii_lowercase()
 }
 
+/// Whether a rule names the former generic `mcp` tool.
+fn is_generic(rule_tool: &str) -> bool {
+    canonical(rule_tool) == "mcp"
+}
+
 /// Whether a deny／ask rule's tool part covers the full tool name.
 fn covers(rule_tool: &str, full_name: &str) -> bool {
     let rule = comparable(rule_tool);
     let name = full_name.to_ascii_lowercase();
-    if rule == "mcp" {
+    if is_generic(rule_tool) {
         // Name of the former generic tool, through which every server was reached.
         return name.starts_with("mcp__") || RESOURCE_TOOLS.contains(&name.as_str());
     }
     if !rule.starts_with("mcp__") {
-        return false;
+        // `*` covers every tool, `*__echo` this tool of any server (D-144).
+        return rule.contains('*') && glob_match(&rule, &name);
     }
     glob_match(&rule, &name) || (!rule.contains('*') && name.strip_prefix(&rule).is_some_and(|r| r.starts_with("__")))
 }
@@ -89,7 +96,7 @@ pub fn mcp_rule_matches(rule: &str, server: &str, tool: &str, tool_args: &Value)
 /// can (or is not an MCP rule).
 pub fn mcp_allow_rule_problem(rule: &str) -> Option<String> {
     let (tool, pattern) = parse_rule_parts(rule)?;
-    if tool.eq_ignore_ascii_case("mcp") {
+    if is_generic(&tool) {
         return Some("通用 mcp 工具已移除；請改用 mcp__<server>__*".to_string());
     }
     let rest = tool.strip_prefix("mcp__")?;

@@ -247,7 +247,7 @@ fn git(dir: &Path, args: &[&str]) {
 /// AC 3：進入外部 worktree。移除有變更的 worktree 改走一般核准（REQ-189 FR-189-26），由其他測試涵蓋。
 #[test]
 fn worktree_prompt_stays_visible() {
-    const ENTER: &str = "是否允許進入？[y/N]:";
+    const ENTER: &str = "Allow this action? [y/n]:";
     let Some(tmux) = tmux_bin() else { return };
     for view in VIEWS {
         // 路徑在啟動後才知道：以相對工作目錄的 `../outside` 指定。
