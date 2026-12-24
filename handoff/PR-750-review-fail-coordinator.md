@@ -25,6 +25,27 @@
 > 
 > 其餘核對沒有發現問題：Write／Edit 路徑判斷、pre-commit 的 staged 檢查與合併中例外、task_guard 規則 6、swe-fix／swe-redo 的絕對路徑 pathspec、pr_pump 訊息、reference 檔同步；qa/audit 的讀取端（lib-roles.sh、work_audit.py、swe-redo-start.sh）確實兩層都找。checks.md 的疑似憑證為 guards.md 既有的路徑說明，以及 hooks-test.sh 中本 PR 未改動的行，不是本 PR 新增的憑證。
 
+## 退回（head 3ca52d56baeb420e1a08da586a75b39b412bd673）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `5d00540087a23399d0bdfe4343f19a817c03f24a`；handoff/PR-750-review.md，2 項意見）
+> 
+> 已交 coordinator（handoff/PR-750-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `3ca52d56baeb420e1a08da586a75b39b412bd673`；handoff/PR-750-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-750-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-750-review.md）]
+> 
+> **Head：** 3ca52d56baeb420e1a08da586a75b39b412bd673
+> **Review：** FAIL
+> - scripts/py/inner_docs_guard.py｜實作缺陷｜`_clean` 沒有處理引號外的續行（`\`＋換行）：反斜線分支把兩個字元原樣留下，`shlex`（posix）再把它解成內容為換行字元的 token，不是空白。結果指令名或 cp／mv 目的地判錯，不報錯直接放行：(1) `cd <WT>/oh-my-moda && \⏎  cp /tmp/a.md docs/notes/swe/A.md` 的指令名變成換行字元，cp／mv／touch／mkdir／tee 都不檢查，`cd` 接在續行後也不會更新 cwd；(2) `cp /tmp/a.md <內層>/B.md \⏎  && ls` 或 `… \⏎  2>/dev/null` 的最後一個參數變成換行字元，被當成目的地。這是常見的多行寫法，與 guards.md 宣稱擋 cp／mv／touch／mkdir 目標不符。請在 `_clean` 把引號外與雙引號內的 `\`＋換行整個去掉（單引號內保留；lib-hook.sh 的正規化也去掉續行），並補上述寫法的測試。
+> 
+> 以上為讀程式碼並對照 /usr/lib/python3.14/shlex.py 推演的結果，未實際執行（本 tab 沒有 Bash）。git pre-commit 與 task_guard 規則 6 仍會在 commit／合併前擋下這些檔案，影響限於 hook 這一層。
+> 
+> 前一輪的兩項（註解與字中 `#`、帶 fd 的重導向與 `&>`／`>|`）已修正，並有對應測試。其餘核對無問題：task_guard 規則 6 用的 diff_entries 帶 `--no-renames`；pre-commit 的合併／cherry-pick 例外；guards.md 對 PR_AUTO_REASONS 的說明與 pr_policy.py 一致；修正單／Redo 單的筆記路徑與 commit 路徑一致；自動檢查列的 moda-master-key 是既有說明文字與測試中的路徑字樣，未見憑證值。
+> 
+> 順帶一提（不列為退回原因）：`RE_HEREDOC` 會把 `<<<"abc"`／`<<<abc` 這類 here-string 誤認為 heredoc，其後各行都不檢查；可在同一次修正加上排除 `<<<`。
+
 ## Reply
 
 ### Done（coordinator 2026-12-24 08:35:09）
