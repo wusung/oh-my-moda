@@ -147,7 +147,7 @@ fn check_stage(stage: &Stage, piped: bool, scope: &Scope) -> Checked<Option<file
             parsed.paths.iter().try_for_each(|w| scope.content(&w.text()))?;
             parsed.operands.iter().try_for_each(read)
         }
-        Args::Search(spec) => search(row, &options::parse(args, spec)?, piped, scope),
+        Args::Search(spec) => search(row, &options::parse(args, spec)?, piped && !stage.stdin_redirected, scope),
         Args::Own(check) => check(args, scope),
     }
     .map(|()| None)
@@ -173,8 +173,8 @@ fn check_wild(row: &Row, args: &[ShellWord], scope: &Scope) -> Checked {
     Ok(())
 }
 
-/// `grep`、`rg`：樣式已由 `options` 分開；遞迴時讀取目錄下的所有檔案。
-fn search(row: &Row, parsed: &options::Parsed, piped: bool, scope: &Scope) -> Checked {
+/// `grep`、`rg`：樣式已由 `options` 分開；遞迴時讀取目錄下的所有檔案。`reads_pipe` 表示標準輸入確定是管線。
+fn search(row: &Row, parsed: &options::Parsed, reads_pipe: bool, scope: &Scope) -> Checked {
     parsed.paths.iter().try_for_each(|w| scope.content(&w.text()))?;
     let files = &parsed.operands;
     files.iter().try_for_each(|w| scope.content(&w.text()))?;
@@ -182,8 +182,8 @@ fn search(row: &Row, parsed: &options::Parsed, piped: bool, scope: &Scope) -> Ch
     if !always && !parsed.has(&["r", "recursive"]) {
         return Ok(());
     }
-    // `rg` 沒有路徑時，標準輸入是管線就讀它
-    if files.is_empty() && !(always && piped) {
+    // `rg` 沒有路徑時，標準輸入是管線就讀它；`grep -r` 一律讀目前目錄
+    if files.is_empty() && !(always && reads_pipe) {
         return scope.tree(".");
     }
     for word in files {

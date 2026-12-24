@@ -73,11 +73,13 @@ pub(super) fn diff(parsed: &Parsed, scope: &Scope) -> Checked {
     Ok(())
 }
 
+/// `find` 取值的條件；值不是路徑。
+pub(super) const FIND_VALUES: [&str; 12] =
+    ["-iname", "-ipath", "-maxdepth", "-mindepth", "-mmin", "-mtime", "-name", "-path", "-printf", "-regex", "-size", "-type"];
+
 /// `find`：起點之後只接受列出的條件。
 pub(super) fn find(args: &[ShellWord], scope: &Scope) -> Checked {
     const ALONE: [&str; 9] = ["!", "(", ")", "-a", "-empty", "-not", "-o", "-print", "-print0"];
-    const WITH_VALUE: [&str; 11] =
-        ["-iname", "-ipath", "-maxdepth", "-mindepth", "-mmin", "-mtime", "-name", "-path", "-printf", "-regex", "-size"];
     let args = texts(args);
     let starts = args.iter().take_while(|a| !a.starts_with('-') && !matches!(a.as_str(), "!" | "(" | ")" | ",")).count();
     args[..starts].iter().try_for_each(|a| scope.path(a).map(drop))?;
@@ -85,7 +87,7 @@ pub(super) fn find(args: &[ShellWord], scope: &Scope) -> Checked {
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             a if ALONE.contains(&a) || a == "-prune" => {}
-            a if WITH_VALUE.contains(&a) || a == "-type" => {
+            a if FIND_VALUES.contains(&a) => {
                 rest.next().ok_or("find without a value")?;
             }
             "-newer" => scope.path(rest.next().ok_or("find without a value")?).map(drop)?,

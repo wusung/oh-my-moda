@@ -13,6 +13,8 @@ pub(super) struct Stage {
     pub words: Vec<ShellWord>,
     /// `<` 讀取的檔案。
     pub inputs: Vec<ShellWord>,
+    /// 標準輸入有任何重新導向，包含 `/dev/null` 與 here-document；此時不會讀到管線。
+    pub stdin_redirected: bool,
 }
 
 impl Stage {
@@ -175,6 +177,7 @@ impl Source<'_> {
             while let Some(redirect) = redirects.next_if(|r| r.at <= i) {
                 self.blanks()?;
                 self.eat(&redirect.raw)?;
+                stage.stdin_redirected |= redirect.op.starts_with('<');
                 stage.inputs.extend(self.redirect(redirect, &mut reads, home)?);
             }
             let (Some(token), Some(word)) = (written.words.get(i), cmd.words.get(i)) else { continue };

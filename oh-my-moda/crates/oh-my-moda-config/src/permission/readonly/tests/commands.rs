@@ -123,6 +123,18 @@ fn ac_304_18_grep_options() {
     Fx::new().var("GREP_OPTIONS", "-R").asks(&["grep L1 a.txt"]);
 }
 
+/// `-o` 不取值，後面的路徑是要讀取的檔案。
+#[test]
+fn strings_o_takes_no_value() {
+    let fx = Fx::new();
+    fx.read_only(&["strings -o a.txt", "strings -ao a.txt", "strings -o -n 3 a.txt", "strings -t x a.txt"]);
+    fx.asks(&[
+        "strings -o ../../out/o.txt", "strings -o /etc/passwd", "strings -ao ../x", "strings -oa ../../out/o.txt", "strings -o ~/x",
+        "strings -o ../../out/o.txt a.txt", "strings -n 3 -o ../../out/o.txt",
+    ]);
+    fx.deny("Read(./a.txt)").asks(&["strings -o a.txt"]);
+}
+
 /// 會寫檔、執行程式，或從檔案讀入清單的旗標。
 #[test]
 fn excluded_options() {

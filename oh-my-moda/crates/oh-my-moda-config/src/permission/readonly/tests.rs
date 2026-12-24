@@ -15,6 +15,8 @@ mod hidden;
 mod limits;
 mod location;
 mod paths;
+#[cfg(target_os = "linux")]
+mod real_programs;
 mod rules;
 mod syntax;
 

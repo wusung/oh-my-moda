@@ -161,7 +161,7 @@ const TAIL: Spec = digits(values(
 ));
 
 #[rustfmt::skip]
-const COMMANDS: &[Row] = &[
+pub(super) const COMMANDS: &[Row] = &[
     builtin(own("[", special::bracket)),
     no_glob(reads("base64", flags("d", &["decode"]))),
     free("basename"),
@@ -208,7 +208,7 @@ const COMMANDS: &[Row] = &[
     free("sleep"),
     no_glob(reads("sort", flags("bfhnruV", &[]))),
     lists("stat", values(flags("fLt", &["cached", "dereference", "file-system", "printf", "terse"]), "c", &["format"])),
-    reads("strings", digits(values(flags("adfw", &["all", "data", "include-all-whitespace", "print-file-name"]), "enostTU", &["bytes", "encoding", "output-separator", "radix", "target", "unicode"]))),
+    reads("strings", digits(values(flags("adfow", &["all", "data", "include-all-whitespace", "print-file-name"]), "enstTU", &["bytes", "encoding", "output-separator", "radix", "target", "unicode"]))),
     reads("tac", values(flags("br", &["before", "regex"]), "s", &["separator"])),
     reads("tail", TAIL),
     builtin(own("test", special::test)),

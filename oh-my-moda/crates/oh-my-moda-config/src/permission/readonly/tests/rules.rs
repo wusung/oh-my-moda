@@ -30,6 +30,24 @@ fn ac_304_20_deny_and_ask() {
     }
 }
 
+/// `rg` 沒有路徑時，標準輸入是管線才讀它，否則搜尋目前目錄。
+#[test]
+fn rg_searches_the_directory_unless_it_reads_the_pipe() {
+    const REDIRECTED: [&str; 10] = [
+        "ls | rg L1 </dev/null", "ls | rg L1 < /dev/null", "ls | rg L1 0</dev/null", "ls | </dev/null rg L1", "ls | rg L1 < a.txt",
+        "ls | rg L1 0< a.txt", "ls | rg L1 <<'E'\nx\nE", "ls | rg L1 0<<'E'\nx\nE", "ls | timeout 5 rg L1 </dev/null", "ls | rg L1 | rg L1 </dev/null",
+    ];
+    // 前一段的輸出被導走時，標準輸入仍是（空的）管線
+    const PIPED: [&str; 5] = ["ls | rg L1", "ls >/dev/null | rg L1", "ls >&2 | rg L1", "ls </dev/null | rg L1", "ls | rg L1 >/dev/null 2>&1"];
+    let fx = with_secret().deny("Read(./secret.txt)");
+    fx.asks(&REDIRECTED);
+    fx.asks(&["ls | rg L1 <<< x", "ls | rg L1 <&0", "ls | rg L1 <&-", "ls | grep -r L1"]);
+    fx.read_only(&PIPED);
+    fx.read_only(&["ls | rg L1 a.txt </dev/null","ls | grep L1 </dev/null"]);
+    with_secret().read_only(&REDIRECTED);
+    with_secret().read_only(&PIPED);
+}
+
 #[test]
 fn ac_304_20_where_the_rule_can_reach() {
     let fx = with_secret().deny("Read(//<P>/secret.txt)");
