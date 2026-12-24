@@ -21,3 +21,6 @@
 - 連續只改文件的 push，而前一個程式碼 commit 已測過 → 仍略過，不增加負擔。
 
 ## Reply
+
+### lead 補充（2026-12-24 17:05）
+再次發生：#779（c8565b50d）的 main run 51550868110 還在 pending，就被文件 commit 7b8c5c65c 取代而取消。`ci-diff-base.sh` 對 push main 直接用 `event.before`，已確認這就是漏測的原因。
