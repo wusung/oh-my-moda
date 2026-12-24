@@ -1786,7 +1786,7 @@ v0.11.0 起（尚未出版），`ExitWorktree` 必須提供 `action`，與 Claud
 - 沒有 `action`、值不正確或有多餘的參數時，回報錯誤，不做任何事。
 - 「變更」包括：未提交與未追蹤的檔案、原分支沒有的 commit、在 worktree 內啟動且仍在執行的背景命令。被 git 忽略的檔案不算，會隨 worktree 刪除。
 - 無法判斷時視為有變更，例如 worktree 含 submodule，或 repo 未受信任而略過 `git status`。
-- 核准之後、移除之前會再檢查一次。變更與核准時不同就不移除，需要重新呼叫。
+- 核准之後、移除之前會再檢查一次。檔案清單、commit 或背景命令與核准時不同就不移除，需要重新呼叫。只比對清單，不比對內容：詢問期間再次修改已在清單上的檔案，仍會移除。
 - 只刪除 ommd 為該 worktree 建立的分支。worktree 已切換到其他分支時，兩個分支都保留。
 - 刪除分支前會確認它仍指向檢查時的 commit。分支已移到其他 commit、在另一個 worktree 使用中（包括正在 rebase 或 bisect），或 git 失敗時，會保留分支並說明原因，結果的 `deleted_branch` 為 `null`。本機分支落後 `origin/main` 不影響刪除。
 - 以 `git worktree lock` 鎖住的 worktree 不會移除，加上 `discard_changes: true` 也一樣。
