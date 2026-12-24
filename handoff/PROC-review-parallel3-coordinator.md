@@ -24,3 +24,5 @@
 **進度（coordinator 2026-12-25 01:25:08）：** #803 CI scripts-e2e 兩次失敗：(1) hooks／push-remote fixture 白名單缺 review_state.py（pr_lib 新匯入）、test_swe_facts_multi_wt 同上，已修；(2) pr-flow-test 的 I／J 段仍是單一實例舊期待（REVIEW SKIP review tab 已存在、review-tab 單數 CLI），已派背景 agent 依多分頁語意改期待、不削弱 cap／去重／fail closed，修後重推。
 
 **進度（coordinator 2026-12-25 01:51:54）：** #803 pr-flow 段 I／J 已改為多分頁期待（a619a25d6，agent 核實為測試期待錯誤、非產品 bug），全套 pr-flow E2E PASS 294；merge 最新 main 後重推 head 282ca5352（只剩 scripts／.claude 差異，POLICY auto、無衝突標記）；lint、module_lint 1025、doc-refs 334、review 單元測試 OK。**未完成：** 本 ticket 驗收要求的變異證明（cap／去重／逾時／覆寫各一項拿掉測試要失敗）尚未做，合入後補。
+
+**Done（coordinator 2026-12-25 03:04:29）：** #803 三項退回修正完成（agent：pr_busy 同 PR 一分頁、token 規則與續約、scripts.md 殘留清除，測試 test_review_* 84 項 OK、pr-flow E2E PASS 294）。合併最新 main 後發現分支又帶入 main 之外的刪除，已還原為 main；現 diff 僅 scripts/ 與 .claude/，無刪除、無衝突標記。重推 head 511e6ac47，POLICY auto。等新 review 與 CI。
