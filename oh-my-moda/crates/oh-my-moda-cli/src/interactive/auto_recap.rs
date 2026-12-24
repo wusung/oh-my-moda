@@ -209,18 +209,21 @@ pub(super) mod imp {
     fn watch_loop(recap: &mut AutoRecap, id: &Uuid, reviews: &BackgroundReviews) -> WatchOutcome {
         let mut away = false;
         let mut edit = LineEdit::default();
+        let mut interrupts = Interrupts::new();
         loop {
             // D-088：背景審查完成且提示列沒有打到一半的字 → 交回互動迴圈注入通知。
             if edit.is_empty() && reviews.has_ready() {
                 return WatchOutcome::Proceed;
             }
-            match poll_stdin(250) {
-                0 => continue,
-                n if n < 0 => {
-                    edit.clear(); // EINTR：Ctrl+C（PromptSigint 已印提示並回到提示列）
-                    continue;
+            let ready = poll_stdin(100);
+            if interrupts.take() {
+                edit.clear(); // PromptSigint 已印提示並回到提示列
+            }
+            if ready <= 0 {
+                if back_to_bar(&edit) {
+                    return WatchOutcome::Wake;
                 }
-                _ => {}
+                continue; // 逾時或 EINTR（Ctrl+C、終端縮放）
             }
             let Some(bytes) = read_available() else {
                 return WatchOutcome::Proceed; // EOF／錯誤：交回一般讀行處理
@@ -256,6 +259,31 @@ pub(super) mod imp {
                     return WatchOutcome::Proceed;
                 }
             }
+        }
+    }
+
+    /// 終端已放得下固定底部區時，交回打到一半的字並收回逐行提示框；回傳 true 表示要回到迴圈開頭（D-211）。
+    pub(in crate::interactive) fn back_to_bar(edit: &LineEdit) -> bool {
+        let grown = oh_my_moda_cli::bottom_bar::can_return();
+        if grown {
+            oh_my_moda_ui::stdin_gate::push_pending(&edit.to_bytes());
+            crate::interactive::bar_input::back_to_bar();
+        }
+        grown
+    }
+
+    /// 等待輸入期間的 Ctrl+C。不能以 poll 回傳 EINTR 判斷：終端縮放的訊號也會中斷 poll。
+    pub(in crate::interactive) struct Interrupts(u32);
+
+    impl Interrupts {
+        pub(in crate::interactive) fn new() -> Self {
+            Self(crate::prompt_sigint::presses())
+        }
+
+        /// 上次呼叫之後按過 Ctrl+C。
+        pub(in crate::interactive) fn take(&mut self) -> bool {
+            let now = crate::prompt_sigint::presses();
+            std::mem::replace(&mut self.0, now) != now
         }
     }
 

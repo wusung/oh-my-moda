@@ -28,6 +28,7 @@ static TYPED: Mutex<Typed> = Mutex::new(Typed { held: Vec::new(), pending: Vec::
 static ESC_LISTENING: AtomicBool = AtomicBool::new(false);
 static ESC_SEEN: AtomicBool = AtomicBool::new(false);
 static PROMPT_HOOK: OnceLock<fn(bool)> = OnceLock::new();
+static PROMPT_IDLE: OnceLock<fn()> = OnceLock::new();
 
 /// 使用者已輸入、尚未取用的位元組。`held` 早於 `pending`。
 struct Typed {
@@ -40,6 +41,12 @@ struct Typed {
 /// 巢狀 guard 只在最外層呼叫；只能登記一次。
 pub fn set_prompt_hook(hook: fn(bool)) {
     let _ = PROMPT_HOOK.set(hook);
+}
+
+/// 登記詢問等待按鍵期間每 20 ms 呼叫一次的函式（D-252：處理終端縮放）。監看器可能正卡在詢問持有的
+/// stdin 鎖，所以由詢問自己呼叫；函式不得讀 stdin。只能登記一次。
+pub fn set_prompt_idle(idle: fn()) {
+    let _ = PROMPT_IDLE.set(idle);
 }
 
 /// 是否已登記提示回呼：登記者負責在提示期間開啟終端 ECHO，提示端不必自己回顯答案。
