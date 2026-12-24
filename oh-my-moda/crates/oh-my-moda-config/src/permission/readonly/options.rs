@@ -19,9 +19,9 @@ pub(super) struct Spec {
     pub files: &'static str,
     /// `-20` 這類數字選項。
     pub digits: bool,
-    /// 不取值，或值以 `=` 連接的長選項。
+    /// 不取值，或值可省略而只能以 `=` 連接的長選項。
     pub long: &'static [&'static str],
-    /// 取值的長選項；值不是路徑。
+    /// 必須帶值的長選項：沒有 `=` 時，下一個引數是它的值；值不是路徑。
     pub long_values: &'static [&'static str],
     /// 值是要讀取的檔案的長選項。
     pub long_files: &'static [&'static str],
