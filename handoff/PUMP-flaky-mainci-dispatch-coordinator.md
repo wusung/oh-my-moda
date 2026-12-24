@@ -27,3 +27,7 @@
 - 測試：沒有標記、main 綠 → 不派，log 只有一行。
 
 ## Reply
+
+## Reply
+
+**Received（coordinator 2026-12-24 13:51:32）：** 收件。開 pr/mainfix-flaky 改 scripts/py/main_broken.py：verify-fail 單有 `**偶發：**` 標記時，fix_dispatch 不以 main 已綠／green_after 判已修，只認 PR 紀錄歸檔或修正分支已合入；main 綠時名額照一般上限不超額；無標記維持現行；因 main 已綠不派時 patrol.log 同單記一行；同 commit 更新 automation.md 與 TRIAGE-procedure.md。驗收三項各補測試。

@@ -28,3 +28,5 @@
 **進度（coordinator 2026-12-24 11:42:24）：** 依 lead 回覆（兩個 .bak 為解衝突前的中間檔），重查 SA-200-swe-1116（main 以外 commit 0、未提交 0、無行程使用）後以 `git worktree remove`（未 force）與 `git branch -d` 清理完成。第 1 項全部清完；第 2 項照單保留；第 3 項待背景 PR，合入後寫 Done。
 
 **進度（coordinator 2026-12-24 11:43:52）：** 第 3 項開 PR #764（pr/done-audit-same-commit-pass，head 18ef800c0，POLICY auto，無衝突標記）。done_verdict.py：最新「## 重驗」段無判定行、qa 結果 PASS、部署 commit 與前一輪相同、前一輪判定 PASS（遞迴）→ ⑦ 判 PASS；FAIL／commit 不同或讀不到／撤回照舊列出。部署 commit 解析允許「@」前帶版本號。實檔 `--why SA-200`、`--why D-023` 皆印 PASS（舊程式不印判定）。test_done_verdict 新增 6 案例（舊程式 FAILED failures=2），test_done* 43 OK、bash_lint、module_lint、doc-refs 334 PASS。合入後寫 Done。
+
+**Done（coordinator 2026-12-24 13:51:11）：** 第 3 項 PR #764 已合入（head 18ef800c0）：done_verdict.py ⑦ 對「重驗無判定列、qa PASS、部署 commit 同前輪且前輪 PASS」判 PASS。第 1 項舊分支／worktree 清理已完成（見前則進度），第 2 項照單保留。本單結案。

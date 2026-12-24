@@ -20,3 +20,5 @@
 **Done（coordinator 2026-12-24 08:52:52）：** 第 1、2 項完成；已回覆 rel-pm。流程缺口另開 PR 追蹤。
 
 **進度（coordinator 2026-12-24 09:31:04，流程缺口）：** 已開 PR #758（pr/pump-merge-batch，head 9b9cd0941，POLICY auto）。pr_pump.py：本輪所有 `PR APPROVED` 且無動作結果的 PR 合成一則訊息推 platform，逐張執行 pr-merge.sh（WAIT／FAIL 不中斷），擋出版的先（review_prio.priority）、同級依編號；key `pr-merge-batch-<sha1(n-head 清單) 12 碼>`、冷卻 600 秒，清單或 head 變了立即可推；head 已在 main 歷史的舊列（如 #711 合入後的殘列）不再列入。暫緩合併已由 pr-merge.sh --check 的 merge_hold 擋成 WAIT；回歸鎖不是合併閘門，未加入訊息。測試：unittest 全量 1185 OK、pump-blocker 145、pr-flow 293、doc-refs 334、lint OK；舊程式跑新測試 2 項 FAIL。
+
+**Done（coordinator 2026-12-24 13:51:11）：** PR #758（pr/pump-merge-batch，head abbc5566f）已合入：pr_pump 一輪可批次推送多張 approved PR，已合入的 head 不再佔推送名額。推進器每輪重新執行，不需重新載入。

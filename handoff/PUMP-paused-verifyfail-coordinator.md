@@ -26,3 +26,5 @@
 **Received（coordinator 2026-12-24 09:47:26）：** 照修正範圍 1～3 改 scripts/pump.sh（`SWE-FIX SKIP $mid 暫停中`* 開頭比對才不推；暫停紀錄只在狀態改變時寫 patrol.log），補驗收三項測試，交背景開 pr/pump-paused-verifyfail。開 PR 後寫進度，合入後 Done。
 
 **進度（coordinator 2026-12-24 11:41:02）：** 原背景代理被外部停止前已 commit 439ebbbb1（scripts/py/verifyfail_route.py＋pump.sh fail 分支＋三項驗收測試＋reference）。已核對 diff、合入 main，test_verifyfail_route OK、bash_lint、module_lint、doc-refs 334、pump-blocker 145 PASS；開 PR #763（pr/pump-paused-verifyfail，head ca21df626，POLICY auto，無衝突標記）。合入後寫 Done。
+
+**Done（coordinator 2026-12-24 13:51:11）：** PR #763 已合入（head ca21df626）。推進器 verify-fail 分支改由 scripts/py/verifyfail_route.py 判 skip／quiet／triage／rel-triage（狀態檔 .pump/vfpause-<TaskID>），批次暫停時不再重複通知；測試 test_verifyfail_route、pump-blocker 145、doc-refs 334 OK。推進器每輪重新執行 pump.sh，不需重新載入。
