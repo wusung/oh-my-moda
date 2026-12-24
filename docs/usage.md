@@ -971,6 +971,7 @@ v0.11.0 起（尚未出版），確定只讀取工作目錄內檔案的 Bash 命
 **下列情況仍會詢問**（`-p` 與 `dontAsk` 直接拒絕）：
 
 - 會寫檔或執行其他程式的選項，例如 `find -delete`、`find -exec`、`sort -o`、`sed -i`；ommd 不認得的選項也會詢問。
+- `ps` 只有 `ps`、`ps aux`、`ps -ef`、`ps -p 1` 這幾類寫法免詢問；`ps -aux`、`ps -eo pid,args`、`ps aux --sort=-%cpu` 等其他寫法會詢問，因為部分寫法會列出其他行程的環境變數，其中可能有金鑰。環境設有 `PS_FORMAT`、`PS_PERSONALITY`、`CMD_ENV`、`UNIX95` 或 `I_WANT_A_BROKEN_PS` 時一律詢問。
 - 寫入檔案的重新導向，以及命令替換 `$(…)`、`[[ … ]]`、背景執行 `&`、迴圈，和 `$HOME` 以外的變數。
 - 讀取工作目錄與附加目錄（`--add-dir`）以外的檔案，包括經由符號連結。
 - 命令的執行檔位於工作目錄內，或環境變數會改變命令的行為，例如設了 `GREP_OPTIONS`、`RIPGREP_CONFIG_PATH`、`CDPATH`。

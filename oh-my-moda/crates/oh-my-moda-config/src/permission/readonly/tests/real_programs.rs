@@ -6,6 +6,8 @@ use std::io::{ErrorKind, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+mod ps;
+
 use super::super::commands::{Args, COMMANDS};
 use super::super::special::FIND_VALUES;
 

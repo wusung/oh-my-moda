@@ -4,7 +4,7 @@
 
 use super::files::Scope;
 use super::options::{Parsed, Spec};
-use super::{special, Checked};
+use super::{ps, special, Checked};
 use crate::bash_script::ShellWord;
 
 pub(super) enum Args {
@@ -194,7 +194,7 @@ pub(super) const COMMANDS: &[Row] = &[
     reads("od", Spec { attached: "w", ..values(flags("abcdfilosxv", &["output-duplicates", "width"]), "AjNSt", &["address-radix", "endian", "format", "read-bytes", "skip-bytes"]) }),
     reads("paste", values(flags("sz", &["serial", "zero-terminated"]), "d", &["delimiters"])),
     builtin(free("printf")),
-    Row { env: &["CMD_ENV", "I_WANT_A_BROKEN_PS", "PS_FORMAT", "PS_PERSONALITY", "UNIX95"], ..own("ps", special::ps) },
+    Row { env: &["CMD_ENV", "I_WANT_A_BROKEN_PS", "PS_FORMAT", "PS_PERSONALITY", "UNIX95"], ..own("ps", ps::check) },
     builtin(free("pwd")),
     own("python3", special::version),
     lists("readlink", flags("efmnqsvz", &["canonicalize", "canonicalize-existing", "canonicalize-missing", "no-newline", "quiet", "silent", "verbose", "zero"])),

@@ -121,14 +121,6 @@ pub(super) fn no_operands(parsed: &Parsed, _: &Scope) -> Checked {
     if parsed.operands.is_empty() { Ok(()) } else { refuse("file arguments are not accepted") }
 }
 
-/// `ps`：`e` 會列出其他行程的環境變數。
-pub(super) fn ps(args: &[ShellWord], _: &Scope) -> Checked {
-    let args = texts(args);
-    let bsd = args.iter().any(|a| !a.starts_with('-'));
-    let shows = |a: &String| a.contains('E') || a.to_lowercase().contains("env") || (bsd && a.contains('e'));
-    if args.iter().any(shows) { refuse("ps may show environment variables") } else { Ok(()) }
-}
-
 /// `sed`：`-n` 加行號與 `p`，或沒有檔名時的單一 `s/…/…/`。
 pub(super) fn sed(args: &[ShellWord], scope: &Scope) -> Checked {
     let args = texts(args);

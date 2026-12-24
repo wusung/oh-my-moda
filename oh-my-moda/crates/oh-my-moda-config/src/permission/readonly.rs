@@ -21,6 +21,7 @@ mod commands;
 mod files;
 mod locate;
 mod options;
+mod ps;
 mod special;
 mod syntax;
 
