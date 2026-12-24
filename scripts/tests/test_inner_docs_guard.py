@@ -80,6 +80,20 @@ class Hook(Base):
                   f"echo x >| {n}/A.md", f"echo x &>> {n}/A.md", f"echo x 1>{n}/A.md", f"echo x >&{n}/A.md"):
             self.assertIsNotNone(self.hook("Bash", command=c), c)
 
+    def test_bash_line_continuation_denied(self):
+        """PR-750 review 第 3 輪：引號外與雙引號內的 \\＋換行是續行，不得讓指令名或 cp／mv 目的地判錯；<<< 不是 heredoc。"""
+        n = f"{self.R}/oh-my-moda/docs/notes/swe"
+        for c in (f"cd {self.WT}/oh-my-moda && \\\n  cp /tmp/a.md docs/notes/swe/A.md", f"cp /tmp/a.md {n}/B.md \\\n  && ls",
+                  f"cp /tmp/a.md {n}/B.md \\\n  2>/dev/null", f"touch \\\n  {n}/A.md", f"mkdir -p \\\n {self.R}/oh-my-moda/docs/releases/x",
+                  f'echo "a\\\nb" > {n}/A.md', f"cat <<<abc\necho x > {n}/A.md", f'tr a b <<<"abc"\ntouch {n}/A.md'):
+            self.assertIsNotNone(self.hook("Bash", command=c), c)
+
+    def test_bash_line_continuation_allowed(self):
+        n = f"{self.R}/oh-my-moda/docs/notes/swe"
+        for c in (f"cp /tmp/a.md \\\n  {self.R}/docs/notes/swe/B.md 2>/dev/null", f"echo '{n}/A.md \\\n' > {self.R}/docs/x.md",
+                  f"cat <<EOF > {self.R}/docs/x.md\n{n}/A.md \\\nEOF"):
+            self.assertIsNone(self.hook("Bash", command=c), c)
+
     def test_bash_comment_only_allowed(self):
         n = f"{self.R}/oh-my-moda/docs/notes/swe"
         for c in (f"# echo x > {n}/A.md", f"ls # touch {n}/A.md", f"echo '#' > {self.R}/docs/x.md", f"cp /tmp/a.md {self.R}/docs/qa/B.md 2>&1",

@@ -31,7 +31,7 @@ WRAPPERS = {"command", "env", "exec", "nice", "nohup", "sudo", "time"}
 RE_REDIR = re.compile(r"(?:^|[^<>&0-9])(?:[0-9]?>>?|&>>?)\|?\s*([^\s;&|<>()]+)")
 RE_PYOPEN = re.compile(r"\bopen\(\s*[rbuf]*[\"']([^\"']+)[\"']\s*,\s*(?:mode\s*=\s*)?[rbuf]*[\"'][rbt+]*[wax]")
 RE_PYPATH = re.compile(r"\bPath\(\s*[rbuf]*[\"']([^\"']+)[\"']\s*\)\s*\.\s*(?:write_text|write_bytes|touch|mkdir)\b")
-RE_HEREDOC = re.compile(r"<<-?\s*([\"']?)([A-Za-z_][\w]*)\1")
+RE_HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*([\"']?)([A-Za-z_][\w]*)\1")
 
 
 def outer_of(rel):
@@ -87,10 +87,13 @@ OPS = set(";&|()<>")
 
 
 def _clean(cmd):
-    """引號外：去掉註解（字首的 #，到行尾）、重導向前的 fd 編號（2>、1>>），換行 → ;。字中 #（PR#7、${x#y}）不算註解。"""
+    """引號外與雙引號內的 \\＋換行（續行）去掉；引號外：去掉註解（字首的 #，到行尾）、重導向前的 fd 編號（2>、1>>），換行 → ;。字中 #（PR#7、${x#y}）不算註解。"""
     out, q, i, n = [], None, 0, len(cmd)
     while i < n:
         c = cmd[i]
+        if c == "\\" and q != "'" and cmd[i + 1:i + 2] == "\n":   # 續行（引號外、雙引號內）：整個去掉（PR-750 review 第 3 輪）
+            i += 2
+            continue
         if q == "'":
             q = None if c == "'" else q
         elif q == '"':
