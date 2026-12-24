@@ -40,10 +40,10 @@
 | 2. 安全與權限 | D-225（PR #736）→ D-275 | Blocked；D-275 等 D-225 |
 | 3. High 功能與缺陷 | D-243 | In Progress |
 | 3. High 功能與缺陷 | D-205、SA-303、SA-383、SA-035、SA-333、SA-355 第 1 批、SA-365、SA-047 回覆修復 | Pending 或 Redo，可派 |
-| 3. High 功能與缺陷 | SA-347、SA-359 | Blocked，只等 v0.11.0 切分支，條件已成立，請 PM 改 Pending |
+| 3. High 功能與缺陷 | SA-347（7 批）、SA-359（4 批） | Pending，可派 |
 | 3. High 功能與缺陷 | SA-381（等 SA-035）、SA-369 與 SA-370（等 SA-365）、SA-356（等 SA-303、SA-304）、SA-346（等 D-202） | Blocked |
 | 4. Medium 以下，盡量趕上 | D-188、D-237、D-271、D-272、D-276、D-257、D-210 | Pending；D-276 不與 SA-383、SA-348 同時派 |
-| 4. Medium 以下，盡量趕上 | SA-349 | Blocked，只等 v0.11.0 切分支，條件已成立，請 PM 改 Pending |
+| 4. Medium 以下，盡量趕上 | SA-349 | Pending，可派 |
 | 4. Medium 以下，盡量趕上 | SA-357、SA-350（等 SA-303）、SA-352（等 SA-318）、SA-362（等 D-225）、SA-363、SA-364 | Blocked |
 | 4. Medium 以下，盡量趕上 | D-222 測試 | Pending，併入 D-202 的 PR |
 
@@ -56,7 +56,13 @@
 - [ ] D-187 已合入 main。PM 已裁定不得再順延。
 - [ ] SA-017（含 SA-050 第 1 批）已合入 main。PM 指定與 D-187 同列第一批；若要改為不擋，由 PM 裁決。
 - [ ] coordinator 已修正切點紀錄漏列任務的問題（/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-cut-tasks-multi-id-coordinator.md ），否則 v0.12.0 切分支時會再漏。
+- [ ] 分批任務已逐一核對（PM，2026-12-24）：只合入一部分的，標記前先通知 PM，由 PM 把未做的批次拆成新代號，否則會擋 v0.12.0 正式版。要核對的有 SA-347（7 批）、SA-359（4 批）、SA-346（6 批）、SA-365、SA-369、SA-370（各 3 張 PR）、SA-355、SA-348、SA-376、D-188，以及只做一部分的 SA-050、SA-047、CC-ALLTOOLS。
 - [ ] 切分支前核對 main 的 CI 有實際執行 `cargo test` 並通過、兩個設定檔的 hook 都是 4 個 `block`。
+
+**PM 裁決（2026-12-24）：** 規劃與切分支條件採用，同意暫不標記；D-187、SA-017 維持為必要條件。SA-347、SA-359、SA-349 已改 Pending。改計畫檔的順序固定，不同時改：
+1. v0.11.0-rc.1 出版流程結束，rel-pm 通知 PM。
+2. PM 把 24 項納入 0.11.0，通知 rel-pm。
+3. rel-pm 核對歸線後，移除 SA-303 的排除並清除 12 個略過，再確認 v0.11.0 仍是 picks=0、reverts=0。
 
 **為什麼不先標記：** 標記後，最快 2026-12-25 18:00 就會自動切分支並凍結，切點不能重切。
 
