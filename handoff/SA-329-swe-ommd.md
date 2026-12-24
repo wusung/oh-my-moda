@@ -271,4 +271,28 @@ pub mod mentions;
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-329-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+
+SA-329（試跑）已完成。
+commit: e2f9cd73bbd9a73fb15c3451ee6a40ba75345104
+
+第 4 項原始輸出：
+```
+git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-329-swe-ommd status --short
+```
+（無輸出）
+```
+git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-329-swe-ommd show --stat HEAD
+commit e2f9cd73bbd9a73fb15c3451ee6a40ba75345104
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 17:09:58 2026 +0800
+
+    SA-329: 解析訊息中的 @路徑 引用（試跑）
+
+ oh-my-moda/crates/oh-my-moda-agent/src/lib.rs      |   1 +
+ oh-my-moda/crates/oh-my-moda-agent/src/mentions.rs | 112 +++++++++++++++++++++
+ .../crates/oh-my-moda-agent/src/mentions/range.rs  |  28 ++++++
+ .../crates/oh-my-moda-agent/src/mentions/tests.rs  |  75 ++++++++++
+ 4 files changed, 216 insertions(+)
+```
+
+測試：未跑測試（交接單為試跑，未執行 cargo test）。
