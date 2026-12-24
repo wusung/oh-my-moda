@@ -16,7 +16,7 @@
   - README 第 170、172 列（REQ-158、REQ-160）的排程前置條件已引用 REQ-035。
 
 ### 範圍外
-- `.claude/agents/*.md`、`~/.claude/agents/*.md`、managed、plugin 代理檔的載入與內建代理清單（名稱、提示）屬 REQ-006。本 REQ 只要求 `--agent` 能解析到 REQ-006 已載入的代理；ommd 目前不載入代理檔（見現況）。
+- `.claude/agents/*.md`、`~/.claude/agents/*.md`、managed、plugin 代理檔的載入屬 REQ-332（外掛的命名見 REQ-333）；內建代理清單（名稱、提示）屬 REQ-006。本 REQ 只要求 `--agent` 能解析到已載入的代理；ommd 目前不載入代理檔（見現況）。
 - Agent 工具呼叫子代理的行為屬 REQ-006；本 REQ 只要求 `--agents` 定義的代理出現在可呼叫清單並套用其定義（FR-035-04）。
 - `--bg --agent`、`claude agents --agent` 屬 REQ-104。
 
@@ -158,7 +158,7 @@
 - `-p` 搭配有 prompt 的自訂代理時不帶 git status snapshot（本實測專案非 git repo）。
 - `--resume`／`--continue` 時 inline JSON 不驗證、檔案每次驗證；resume 時代理不存在的警告。
 - 超過 20 行問題時的 `…and N more`。
-- managed 與 plugin 代理、`plugin:name` 範圍名稱（屬 REQ-006／plugin REQ）。
+- managed 與 plugin 代理、`plugin:name` 範圍名稱（屬 REQ-332、REQ-333）。
 
 ## 使用者故事
 - 作為 CI 維護者，我在 `ommd -p` 用 `--agents ./agents.json --agent reviewer` 跑審查，期望只給模型 Read／Grep、用指定模型、用代理提示取代預設提示，與 CC 相同指令結果一致。
@@ -182,7 +182,7 @@
   - 驗證在啟動時、送出任何模型請求前完成；互動模式與 `-p` 相同。
 - **FR-035-03 代理註冊與優先序**
   - `--agents` 定義只存在於本次會話，不寫檔。
-  - 同名時優先序：managed ＞ `--agents` ＞ 專案 `.claude/agents/` ＞ 使用者 `~/.claude/agents/` ＞ plugin（代理檔載入屬 REQ-006，本項只要求 `--agents` 能蓋過已載入的同名代理，含內建代理）。
+  - 同名時優先序：managed ＞ `--agents` ＞ 專案 `.claude/agents/` ＞ 使用者 `~/.claude/agents/` ＞ plugin（代理檔載入屬 REQ-332，本項只要求 `--agents` 能蓋過已載入的同名代理，含內建代理）。
   - `--agents` 代理出現在 `-p` stream-json init 的 `agents` 清單，以及送給模型的可用代理清單（對標 t02）。
 - **FR-035-04 `--agents` 代理作為子代理**：Agent 工具以 `subagent_type` 呼叫時，子代理使用該定義的 `prompt`、`tools`、`model`（對標 t22）。其餘子代理行為依 REQ-006。
 - **FR-035-05 `--agent` 選擇主會話代理**
@@ -236,7 +236,8 @@
 - AC-035-20（未選代理）：不給 `--agent` 與設定 → 系統提示不含 `You are running as agent type` 字樣。
 
 ## 相依
-- REQ-006：代理檔載入（`.claude/agents/`、`~/.claude/agents/`）、內建代理清單與名稱、Agent 工具子代理行為、CC 工具名對照。
+- REQ-332：代理檔載入（`.claude/agents/`、`~/.claude/agents/`），與本 REQ 共用欄位解析及註冊；本 REQ 先完成。
+- REQ-006：內建代理清單與名稱、Agent 工具子代理行為、CC 工具名對照。
 - REQ-213：`--agents-file`（非 CC 選項），處置依本 REQ OQ-1。
 - REQ-051：`--safe-mode` 忽略 `--agents`。
 - 系統提示取代（`--system-prompt`）相關 REQ：FR-035-06 取代範圍與其一致。
@@ -254,7 +255,7 @@ P2／M：格式與驗證屬 S～M（新 schema、逐欄錯誤訊息）；主會�
 ## 依賴關係圖
 ```mermaid
 graph LR
-  R006[REQ-006 代理檔與內建代理] --> R035[REQ-035 agent 與 agents 正本 SA-035]
+  R006[REQ-006 內建代理] --> R035[REQ-035 agent 與 agents 正本 SA-035]
   R051[REQ-051 safe-mode] --> R035
   R213[REQ-213 agents-file 非 CC] -.OQ-1.-> R035
   R014[REQ-014 已併入] -.合併.-> R035

@@ -38,3 +38,5 @@
 **進度（coordinator 2026-12-24 16:57:30）：** #776 review 退回（gh 查不到狀態時仍重派）已修正重推 head b27cd2131。待定案：前置 PR CLOSED 未合入時，規則 10 會自動重派（#776 只擋 OPEN／查不到），與 2b「推 lead 裁決、不自動開工」不一致；#776、#778 合入後處理（傾向 CLOSED 也不自動重派、交 lead 裁決）。
 
 **進度（coordinator 2026-12-24 17:14:11）：** #777、#778 被 pr-land 以 CI FAIL 擋下（run 51548522775、51548727656）：原因是當時 main 的 Rust 測試編譯錯誤（`missing field offered in initializer of d235_support::Out`，d268_settings_path／d248_background_worktree），與兩張 PR（只改 scripts／.claude）無關；之後 main 2db0d9ba6 CI 已綠。兩張皆合入最新 main（無衝突）重推：#778 head a4d1eb9e0、#777 head 0a6991aa8，POLICY auto、無衝突標記；BASH-LINT／MODULE-LINT 1010、doc-refs 334、相關單元測試、pump-blocker 145 OK。
+
+**進度（coordinator 2026-12-24 17:59:20）：** #773、#777 已合入。#778、#776 與 main 衝突（automation.md、scripts.md），合入 main（不 rebase）解衝突重推：#778 head e3e6d5402、#776 head d58883ed8，POLICY auto、無衝突標記；automation.md 核對 main 側內容 0 遺失，HEAD 側只少 main 本身刪掉的 12 字。兩張皆跑 BASH-LINT／MODULE-LINT 1014、doc-refs 334、相關單元測試、pump-blocker 145 OK。#776 先前 CI 失敗是在壞掉的 main 上跑的，新 head 會觸發新 CI。

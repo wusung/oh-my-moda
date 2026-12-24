@@ -1315,7 +1315,7 @@ rc.1 changelog 與驗收補充：
 - [x] **PR #780（D-250）已在 17:32 合入（ae9de3e7a），隨 v0.11.0（PM 已通知）。** 切點須包含 ae9de3e7a；17:33 預覽為 115 項（含 D-250）、picks=0、reverts=0，人工補列仍為 19 項。舊版五段改為「預計 v0.11.0 修正（D-250）」。
 - [ ] **rc.1 changelog 行為變更（D-250）：** 「以 `--worktree` 或 `EnterWorktree` 進入 worktree 後，Write、Edit 不能再寫入主工作樹與 git 目錄，與 Claude Code 相同。`--add-dir`、允許規則與 `bypassPermissions` 都不能放行；訊息會寫出 worktree 內對應的檔案。需要修改主工作樹時，請先用 `ExitWorktree` 離開。自行在 worktree 目錄內啟動 ommd 時不受影響，Bash 命令也仍可寫入主工作樹。這是避免誤寫的保護，不是安全邊界。（D-250）」
 - [ ] **rc.1 changelog 已知限制（D-250）：** 「以 `git clone --separate-git-dir` 建立的 repo，如果是從另一個 linked worktree 進入，只保護 git 目錄，Write、Edit 仍可寫入主工作樹。」rc.1 部署後重跑 `w.py`。
-- [ ] **#780 合入後的核對（PM，2026-12-24）：** #780 會動到 `crates`，須重新核對 v0.11.0 預覽項數與切點，並確認 main 上該次 CI 的 `cargo test` 步驟真的有跑且通過。該 CI 失敗，或 18:00 前沒有結果時，以 release 分支的完整 CI 把關，沒有全過不出 rc.1。
+- [x] **#780 合入後的核對（PM，2026-12-24）：** 預覽 115 項已核對。main 的 CI run 51556331491（ae9de3e7a）在 17:42 前結束，結果為 success；`build-test` 的 `cargo build`、`cargo test` 步驟都實際執行並通過，「略過：只改文件」步驟沒有執行。切點仍待切分支後以切點紀錄核對。
 - [ ] **D-275：** 不論 #780 是否合入，rc.1 都列已知限制：「worktree 隔離不是安全邊界，Bash 與 git 的部分還沒有隔離：Bash 命令寫入同一 repo 的其他 worktree，不一定會被擋。需要隔離時，請改用容器或獨立的 clone。目標 v0.12.0 修正（D-275）。」修正合入的版本須寫明 git 導向一項會連唯讀的 `status`、`log` 一起拒絕。「Bash 可以寫入主工作樹」一句保留，不算限制的修正。
 
 **更新（rel-pm，2026-12-24 07:18 核對，main@002a0717d；含 PM 的 D-236 通知）：範圍增為 94 項，條件沒有變，維持暫停，不補標記。**
@@ -1637,7 +1637,7 @@ rc.1 changelog 與驗收補充：
 - v0.8.0 沒有 `/login`，不受這兩項影響。
 - **證據：** `/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/login258/`（`b.py`、`c.py`、`ce.py`；`b9-*.out`、`b10-*.out`、`c9.out`、`c10.out`、`ce9.out`、`ce10.out`）。
 - [x] 兩項限制寫入 v0.9.0、v0.10.0（含 rc.6）的 changelog 與 usage.md；v0.8.0（含 rc.20）、v0.9.0、v0.10.0（含 rc.6）的 D-258 由「尚無修正版」改為「預計 v0.11.0 修正」。
-- [ ] **rc.1 部署後：** usage.md 的「尚未出版」依實際出版狀態更新。
+- [x] **rc.1 部署後：** usage.md 的「尚未出版」依實際出版狀態更新（0682bdad6）。
 
 **D-194 已合入（安全，rel-pm，2026-12-24，依 PM 通知）：PR #759，87ac0cc38，早於切分支，隨 rc.1 出貨，不需要為它出 rc.2。v0.11.0 正式版的程式前置已全部合入，剩 rc.1 部署後的驗收；規劃完成標記不變。** 本則取代先前各則的「正式版仍缺 D-194」。
 
@@ -1861,3 +1861,47 @@ rc.1 changelog 與驗收補充：
 - [x] **舊版 changelog：** v0.8.0（含 rc.20）、v0.9.0、v0.10.0 原本沒有 D-267，這次補上覆寫 `SKILL.md` 的說明（三版先前都已實測），並補 D-276。
 - [x] **usage.md：** #781 已改寫 D-267、D-266；D-276 已補在「plugin install 支援 git 位址」一節。
 - [ ] **rc.1 驗收：** 由 qa 依 backlog D-267、D-266 驗；以 rc.1 重跑 `zipurl276/` 的兩支腳本。
+
+**v0.11.0 切點核對（rel-pm，2026-12-24 18:0x）：程式齊全，但切點紀錄的任務清單漏列 25 項。**
+
+- **切點：** 18:00:09 由 release.sh 切出，main＝release/v0.11.0＝37f7cf48f。14 個必要合併都在；`crates`、Cargo 檔與 ae9de3e7a 相同（該 commit 的 main CI 全部通過，`cargo test` 有實跑）。
+- **未合入清單沒有變動：** D-237、D-257、SA-317、D-239、SA-017、SA-050、CC-ALLTOOLS、SA-047、D-175、D-187、D-188、D-210、D-243、D-275、D-225 都不在切點，照規劃列為已知限制。
+- **漏列：** 切點紀錄有 91 項，17:33 預覽有 115 項。切點多 D-077，少 25 項：D-091、D-122、D-123、D-127、D-128、D-142、D-144、D-164、D-165、D-170、D-178、D-194、D-197、D-203、D-211、D-212、D-218、D-222、D-227、D-233、D-234、D-244、D-264、D-266、D-274。這 25 項目前出現在 v0.12.0 的預覽。
+- **原因（初步，未定案）：** 預覽（`release.sh` 的 `ALL`）依提交標題取 TaskID；切點紀錄（`lib-release.sh` 的 `open_line_tasks`）只取每個合併對應的一個 TaskID。同一張 PR 的第二項可以這樣解釋，但 D-194 的分支名稱以自己的代號開頭也漏掉，不能這樣解釋。根因由 coordinator 查：/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-cut-tasks-multi-id-coordinator.md 。
+- **影響：** rc.1 報告與自動派驗收可能漏掉這 25 項，其中 D-194 是正式版條件。程式不受影響，不必重切。
+- **PM 裁決（2026-12-24）：** 不重切；等 rc.1 出版流程結束再改計畫。納入 24 項，不含 D-222：它在 v0.11.0 只有文件更正，測試未做、仍是 Pending，納入會擋正式版，留在 v0.12.0。
+- **正式版條件：** D-194 維持正式版條件。24 項納入完成，且 D-194 驗收通過前，不得出 v0.11.0 正式版。
+- [x] **rel-pm：** rc.1 部署完成或失敗時立即通知 PM。rc.1 於 2026-12-24 18:13 部署完成（37f7cf48f），18:14 已通知。
+- [x] **PM：** 收到通知後執行 `release-plan.sh --include`，加上這 24 項（d3552c823）；移除已無作用的 365d70e4fa60@0.10.0。漏列與前版任務由 lead 標 Deployed 派驗收；D-105、SA-210 另開 /home/ubuntu/Workspace/oh-my-moda/handoff/V0110RC1-D-105-SA-210-accept-qa.md 。
+- [x] **rel-pm：** 改完後核對：`release.sh --lines` 的 v0.11.0 含這 24 項、picks=0、reverts=0；v0.12.0 不再列出它們（D-222 除外）。之後移除 SA-303 排除（3643e0b61）與 12 個略過（24642ac13），v0.11.0 仍是 picks=0、reverts=0。
+- [x] **rel-pm：** 寫 rc.1 changelog 時，以 115 項加人工補列 19 項逐項核對，不以 rc.1 報告的任務清單為準。功能與修正列 106 項；刻意不列的 20 項：D-122、D-123、D-128、D-129、D-150、D-164、D-165、D-178、D-197、D-203、D-221、D-222、D-231、D-233、D-234、D-270、D-274、REFAC-003、REFAC-006、SA-210。
+
+**rc.1 探針結果（rel-pm，2026-12-24）：以 rc.1 執行檔重跑，結果都與 changelog 所寫相符。** 上面各節「重跑」的項目以本節為準；這些是出版前的抽測，不能代替 qa 驗收。輸出在 `/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/rc11/`。
+
+| 範圍 | rc.1 實測 |
+|---|---|
+| D-194、D-256 | 直接下達的刪除命令拒絕；`bypassPermissions` 與間接執行仍可能不詢問，已列安全提醒 |
+| D-242 | 金鑰不再送往不對應的端點；`OMMD_API_KEY` 照送 |
+| D-095、D-172 | 只寫 `Read` 不限制 Bash，帶路徑或 `ask Bash` 有效；18 例全部 OK |
+| D-268、D-244、D-245、D-174、D-177、D-267 | 已修正 |
+| D-075、D-209、D-219 | 6 種 hook 失敗預設放行，`onFailure: block` 都擋下；逐段比對符合 |
+| D-263、背景＋worktree、`agent --prompt` | 符合 |
+| D-243 | 改為累加後高估：1,000／2,000／3,000 的對話回報約 1,000／3,000／6,000 |
+| 仍存在的限制 | D-145、D-162、D-210、D-225、D-273、D-275、D-276、SA-017、SA-376、SA-381、SA-383 |
+
+- **沒有測：** `ulimit -s 8192` 的最深巢狀（由 qa 於 D-194 驗收時測）、Vim 快捷鍵、managed sandbox。D-067 的測試腳本用錯工具名稱，沒有測到，由 qa 驗收。
+
+**SA-381、SA-383 已知限制（rel-pm，2026-12-24，依 PM 通知）：既有版本也相同，不影響切分支。**
+
+- **實測：** v0.8.0、v0.9.0、v0.10.0 與 #781 建置結果相同。`.claude/agents/` 的使用者與專案代理都沒有送給模型，沒有提示。只含 MCP、代理或命令的外掛，`--plugin-dir` 與以本機目錄、本機 zip、網址執行的 `plugin install` 都是 `no plugins found`、結束碼 1；同時有技能時可以安裝，但其他元件不載入，沒有提示。
+- **「顯示已安裝、結束碼 0」：** 只在 `plugin install <名稱>@<marketplace>` 重現；它只登記名稱，沒有取得外掛，屬既有限制 SA-083。git 位址安裝沒有測。
+- **證據：** `/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/agentplug383/`（`a.py`、`r.py` 與輸出）。
+- [x] 已寫入 v0.8.0（含 rc.20）、v0.9.0、v0.10.0 的 changelog 與 usage.md。
+- [x] **rc.1 changelog 已知限制：** 沿用 v0.10.0 段落的兩則文字（SA-383、SA-381）；已以 rc.1 重跑兩支腳本，限制仍在。
+
+**D-278 遠端控制安全提醒（rel-pm，2026-12-24，依 PM 通知 e1efdc8b1）**
+
+- [x] 已寫入 changelog 的安全提醒：v0.11.0-rc.1、v0.10.0（含 rc.6）、v0.9.0、v0.8.0（含 rc.20）、v0.6.0；usage.md 寫在 `--remote-control-client` 與 SA-048 兩節。對外寫「目標 v0.12.0 修正」。
+- 只有 v0.11.0-rc.1 是 PM 實測，其他版本依 lead 讀碼。v0.7.0 只出過候選版，沒有另外補段落，影響範圍已含在「v0.6.0～v0.11.0」。
+- [ ] **若 v0.11.0 要出 rc.2，不論原因，須先通知 lead**，由 lead 把 D-278 改 Pending，一併回移指令允許清單。
+- [ ] D-278 隨 rc.2 修正時，改寫上述各處的影響範圍與目標版本。

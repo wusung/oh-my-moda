@@ -124,6 +124,7 @@ for mr in $(ls -tr "$HANDOFF_DIR"/*-merge-platform.md 2>/dev/null); do
           [[ "$ACTIVE_IDS" == *" $mid "* ]] && continue   # 已有 dev-N 在處理該任務（規則 2 的 fix／dev 階段）；改派給別的 tab 的由 swe-fix-start.sh 以 swe_close.py holder 認（TLA+ 缺陷 5）
           # 合併後測試沒過 → 自動開新 dev-N 沿用原分支修（swe-fix-start.sh；名額滿就排隊，下一輪再試）
           # verifyfail_route.py：暫停中（`SWE-FIX SKIP <ID> 暫停中`）不推、狀態改變才記 log；其他 SKIP 推 triage／rel-triage（2026-12-24 PUMP-paused-verifyfail）
+          #   停放中（最新 swe 派工單有「**等前置 PR：** #N」且 #N OPEN：`SWE-FIX SKIP <ID> 等前置 PR #N（停放中）`，swe-fix-start.sh 以 park_wait.py parked 判定）同樣不推（TLA+ 缺陷 1）
           r=$(bash "$(dirname "$0")/swe-fix-start.sh" "$mid" 2>&1 | tail -1); vr=$(python3 -I "$ROOT/scripts/py/verifyfail_route.py" --state-dir "$CD" "$mid" "$r"); MF=()   # bash-ok: 開過 worktree，其餘合併單改回逐張 bash merge_facts（與批次前行為相同）
           [ "$vr" = quiet ] || log pump "verify-fail $mid：$r"
           case "$vr" in skip|quiet) ;; *)   # 輔助程式失敗（空輸出）照舊推 triage
