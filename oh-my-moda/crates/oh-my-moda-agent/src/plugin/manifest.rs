@@ -3,6 +3,7 @@
 //! 只供驗證使用：載入外掛時仍忽略壞欄位（REQ-147），由 [`super::layout`]、[`super::hooks`] 各自取用需要的鍵；
 //! 新增載入的鍵或改變可接受的型別時，同步更新 [`FIELDS`]。
 
+use oh_my_moda_config::printable::is_unprintable;
 use serde_json::Value;
 
 /// 欄位可接受的型別。
@@ -118,17 +119,35 @@ pub fn check(manifest: &Value) -> ManifestProblems {
         let shown = field.escape_debug();
         match FIELDS.iter().find(|(name, _)| name == field) {
             None => out.warnings.push(format!("{shown}：未知欄位，載入時會忽略")),
-            Some((_, kind)) if kind.accepts(value) => {}
-            // `ommd plugin init` 產生字串形式的 author，不能視為錯誤。
-            Some(("author", _)) if value.is_string() => {
-                out.warnings.push("author：應為物件（例：{\"name\": \"…\"}），Claude Code 不接受字串".to_string());
-            }
-            Some((_, kind)) => {
-                out.errors.push(format!("{shown}：型別錯誤，應為{}，實際為{}", kind.expected(), type_name(value)));
-            }
+            Some((_, kind)) if kind.accepts(value) => out.errors.extend(value_error(field, value)),
+            Some((_, kind)) => out.errors.push(wrong_type(&shown.to_string(), *kind, value)),
         }
     }
     out
+}
+
+/// 型別正確之後的內容檢查（D-267，對齊 CC 2.1.357 的實測結果）。
+fn value_error(field: &str, value: &Value) -> Option<String> {
+    match (field, value) {
+        ("author", Value::Object(author)) => match author.get("name") {
+            None => Some("author.name：缺少必要欄位".to_string()),
+            Some(Value::String(name)) if name.is_empty() => Some("author.name：不得為空".to_string()),
+            Some(Value::String(_)) => None,
+            Some(other) => Some(wrong_type("author.name", Kind::Text, other)),
+        },
+        // 不限協定；`reqwest::Url` 與 CC 一樣依 WHATWG 規則解析。
+        ("homepage", Value::String(url)) => {
+            reqwest::Url::parse(url).is_err().then(|| "homepage：不是絕對網址（例：https://example.com）".to_string())
+        }
+        ("name", Value::String(name)) if !name.trim().is_empty() => {
+            name.contains(|c| c == ' ' || is_unprintable(c)).then(|| "name：不得含空白或控制字元".to_string())
+        }
+        _ => None,
+    }
+}
+
+fn wrong_type(field: &str, kind: Kind, value: &Value) -> String {
+    format!("{field}：型別錯誤，應為{}，實際為{}", kind.expected(), type_name(value))
 }
 
 fn type_name(value: &Value) -> &'static str {

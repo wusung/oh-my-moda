@@ -16,7 +16,7 @@ pub(crate) use self::apply::{apply_max_turns, apply_settings_arg};
 pub(crate) use self::instance::InstanceCommands;
 pub(crate) use self::marketplace::MarketplaceSubcommands;
 pub(crate) use self::parse::{parse_permission_mode, parse_permission_prompt_tool, parse_permission_prompts};
-pub(crate) use self::plugin::PluginCommands;
+pub(crate) use self::plugin::{InitArgs, PluginCommands};
 pub(crate) use self::subagent::SubagentCommands;
 pub(crate) use self::validate::{validate_session_name, validate_worktree_name};
 use serde_json;

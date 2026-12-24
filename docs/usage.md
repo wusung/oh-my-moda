@@ -365,14 +365,19 @@ ommd 新增 `--list-models` 選項，允許使用者列出當前配置端點提�
 
 ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
 
-- `ommd plugin init <name> [--directory <dir>]`：建立新外掛，預設於 `~/.claude/skills/<name>/` 建立並寫入合法的 plugin.json manifest；`<name>` 為位置參數，`--directory` 為選項。
-  - 已知限制（v0.8.0 起，尚無修正版，D-267）：建立的外掛在 ommd 可以使用，但在 Claude Code 驗證會失敗。要給 Claude Code 使用時，請把 `plugin.json` 移到外掛目錄下的 `.claude-plugin/`，並把 `author` 由字串改成物件，例如 `"author": {"name": "您的名稱"}`。
-  - `plugin.json` 留在外掛根目錄時，`ommd plugin validate <外掛目錄>` 不會檢查它。請照上一點移動，或直接指定 `plugin.json` 的路徑驗證。
-  - 已知限制（v0.8.0 起，尚無修正版，D-267）：對同一個名稱重複執行 `ommd plugin init`，會直接覆寫既有的 `SKILL.md` 與根目錄的 `plugin.json`，沒有提示。請先備份，或使用新的名稱；名稱不要含斜線或 `..`。
+- `ommd plugin init <name> [--directory <dir>] [--description <文字>] [--author <名稱>] [--force]`：在 `~/.claude/skills/<name>/` 建立新外掛，下一個會話自動載入。指定 `--directory` 時建立在 `<dir>/<name>/`。`ommd plugin new` 是同一個命令。以下為 v0.11.0 起的行為（尚未出版，D-267）：
+  - 檔案：建立 `.claude-plugin/plugin.json` 與 `SKILL.md`，結構與 Claude Code 相同。
+  - 作者：名稱取 `--author`，沒有指定時取 git 的 `user.name`；email 取 git 的 `user.email`。git 設定以目前目錄為準。沒有名稱（包括 `--author ""`）時，清單不寫 `author`。輸出會顯示實際寫入的作者。
+  - 名稱：只能用英數字、`-`、`_`、`.`，最長 64 個字元，不能以 `.` 開頭或含 `..`。不符合時結束碼為 1，不建立任何檔案。
+  - 已經有 `.claude-plugin/` 時，結束碼為 1，不改動任何檔案；加上 `--force`（`-f`）會覆寫 `plugin.json` 與 `SKILL.md`。只有 `SKILL.md` 時保留原檔，只建立清單。
+  - **行為變更：** v0.8.0～v0.10.0 的 `init` 把 `plugin.json` 建在外掛根目錄，`author` 寫成字串。這些外掛仍可安裝與載入，但 `ommd plugin validate` 現在會以結束碼 1 結束。修正方式：把 `plugin.json` 移到 `.claude-plugin/`，並把 `author` 改成物件，例如 `"author": {"name": "您的名稱"}`，或刪除 `author`。
+  - 已知限制（v0.8.0～v0.10.0）：對同一個名稱重複執行 `init`，會直接覆寫既有的 `SKILL.md`，沒有提示；名稱含斜線或 `..` 時會寫到技能目錄之外。
 - `ommd plugin validate <path>`：驗證外掛目錄或單一清單檔。有錯誤時結束碼為 1，訊息指出檔案與欄位，JSON 語法錯誤另指出行與欄；路徑不存在時結束碼也是 1。
   - 指定目錄（v0.11.0 起，尚未出版，D-264）：先檢查 `.claude-plugin/` 下的 `plugin.json` 與 `marketplace.json`，兩個都有就都檢查，再檢查技能。沒有清單也沒有技能時結束碼為 1；有清單就不要求一定要有技能。
   - 指定檔案：只檢查該檔，`plugin.json` 的檢查項目與指定目錄時相同（v0.11.0 起；更早的版本只檢查 JSON 語法）。
-  - `plugin.json`：缺 `name`、欄位型別錯誤（例：`"hooks": 5`）是錯誤；未知欄位、`author` 寫成字串只警告。
+  - `plugin.json`：缺 `name`、欄位型別錯誤（例：`"hooks": 5`）是錯誤；未知欄位只警告。
+  - 下列內容也是錯誤（v0.11.0 起，尚未出版，D-267）：`author` 是字串、`author` 物件沒有 `name`、`name` 含空白或控制字元、`homepage` 不是絕對網址（例如 `example.com`）。這些只影響 `validate`，外掛仍可安裝與載入。
+  - 只有外掛根目錄有 `plugin.json`、沒有 `.claude-plugin/plugin.json` 時（v0.11.0 起，尚未出版，D-267）：照樣檢查內容，並警告 Claude Code 不讀這個位置。更早的版本指定目錄時不檢查這個檔案。
   - `marketplace.json`：只檢查 JSON 語法。
   - 清單檔存在但讀不到（沒有權限、連結目標不存在、是目錄）時是錯誤。
   - 外掛根目錄的 `bin/`（含子目錄）只要有任何檔案（符號連結也算），stderr 會印 `warning: <外掛名稱>: bin/ directory contains files (<bin 路徑>); claude.ai rejects plugins with bin/ contents`；外掛名稱取 `.claude-plugin/plugin.json` 的 `name`，沒有就用目錄名稱。只檢查是否存在，不讀、不執行 bin/ 內的檔案。沒有 `bin/` 或 `bin/` 是空的不警告。

@@ -30,6 +30,7 @@ pub mod permission_mode;
 pub mod permission_prompts;
 pub mod permission_rules;
 pub mod plans_dir;
+pub mod printable;
 pub mod removed_tools;
 pub mod retention;
 pub mod safety_refusal;

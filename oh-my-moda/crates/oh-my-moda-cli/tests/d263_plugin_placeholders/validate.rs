@@ -136,12 +136,13 @@ fn unreadable_manifest_is_an_error() {
     }
 }
 
-/// `plugin init` 產生的清單必須通過（`author` 為字串，只警告）。
+/// `plugin init` 產生的清單必須通過，而且沒有警告（D-267）。
 #[test]
 fn manifest_from_plugin_init_passes() {
     let s = Sandbox::new();
-    s.ommd(&["plugin", "init", "mine", "--directory", "."]).code(0);
-    validate(&s, "./mine", &["--strict"]).code(0);
-    let run = validate(&s, "./mine/plugin.json", &[]).code(0);
-    assert!(run.stderr.contains("author"), "{}", run.stderr);
+    s.ommd(&["plugin", "init", "mine", "--directory", ".", "--author", "me"]).code(0);
+    for path in ["./mine", "./mine/.claude-plugin/plugin.json"] {
+        let run = validate(&s, path, &["--strict"]).code(0);
+        assert_eq!(run.stderr, "", "{path}");
+    }
 }
