@@ -34,10 +34,12 @@ fn run_without_loading(plugin_cmd: PluginCommands) -> Option<PluginCommands> {
 /// 建立 plugin 命令的 Agent：設定權限模式、建立模型並註冊工具（含 MCP 個別工具）。
 async fn build_plugin_agent(mut settings: Settings, mcp_config: &McpConfig, args: &Args) -> Agent {
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
+    let mut settings = crate::tools::with_tool_rules(settings, &args.allowed_tools, &args.disallowed_tools); // REQ-013：--allowed-tools／--disallowed-tools
     crate::tools::apply_tool_selection(&mut settings, args); // SA-017：工具清單只在此決定一次
     let settings = Arc::new(settings);
     let model = Arc::new(model_access::moda(&settings));
     let mut agent = Agent::new(model, settings.clone());
+    crate::tools::remove_denied_tools(&mut agent); // REQ-013／REQ-016 FR-016-06：裸名 deny 的內建工具不送往模型
     crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, args.strict_mcp_config, args.restricted).await;
     agent
 }

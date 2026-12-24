@@ -17,10 +17,12 @@ pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, _mcp_con
     let mut settings = load_settings(permission_prompts, safe_mode, fallback_model, args.autocompact.as_deref());
     // Set permission mode to DontAsk to avoid prompts for agent-prompt
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
+    let mut settings = crate::tools::with_tool_rules(settings, &args.allowed_tools, &args.disallowed_tools); // REQ-013：--allowed-tools／--disallowed-tools
     crate::tools::apply_tool_selection(&mut settings, &args); // SA-017：工具清單只在此決定一次
     let settings = Arc::new(settings);
     let model = Arc::new(model_access::moda(&settings));
     let mut agent = Agent::new(model, settings.clone());
+    crate::tools::remove_denied_tools(&mut agent); // REQ-013／REQ-016 FR-016-06：裸名 deny 的內建工具不送往模型
     agent.set_default_agent_type(args.agent.clone());
     agent.system_prompt_append = args.append_system_prompt;
     agent.prompt_suggestions = args.prompt_suggestions;
