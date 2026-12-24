@@ -227,3 +227,14 @@
 - **dry-check**：`RELEASE SKIP v0.11.0 距 v0.11.0-rc.3 未滿 120 分鐘（還要 80 分鐘）`。120 分鐘後若自動執行會以 `v0.11.0-rc.4` 啟動，但 `rc_consent.py check` 對 `RC-consent-0.11.0-rc.4.md` 回傳 `RC CONSENT NONE`（exit 3），會被阻擋。
 - **處置**：rel-pm 不啟動 rc.4，也不寫同意檔。rc.4 是否啟動、是否由 PM 或 lead 寫入 `handoff/RC-consent-0.11.0-rc.4.md`，由 PM 或 lead 決定。D-093 的修正要等 rc.4 部署後才能重驗。
 - **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh。
+
+### 複查（rel-pm，2026-12-25 03:55，main@624e422bc）：仍不能標記
+- `plan_done.py` rc=1。
+- **v0.12.0 預覽變動**：`D-158 D-222 D-239 D-243 REGRESS-37f7cf48f SA-017 SA-047 SA-050 SA-303 SA-317`，picks=0、reverts=0。新增 `SA-017`、`SA-050`。
+- **PR #797（SA-017＋SA-050 第 1 批）已合入 main**（`624e422bc`，2026-12-24T19:55:19Z，即 +0800 03:55）。
+  - SA-017 切分支條件之一的「合入 main」已成立。但 backlog 的 SA-017 仍為 In Progress，請 lead 核對台帳。
+  - SA-050 只合入第 1 批，屬分批任務。依 PM 規定，切分支前須先通知 PM，由 PM 把未做的批次拆成新代號，否則會擋 v0.12.0 正式版。
+- **v0.11.0**：picks=1（`6bcef2b`，D-093），`skipped=4`（SA-047、D-243、SA-317、SA-017）。SA-017 的略過屬預期，它在 v0.11.0 切點之後才合入。
+- **dry-check**：`RELEASE SKIP v0.11.0 距 v0.11.0-rc.3 未滿 120 分鐘（還要 40 分鐘）`。仍由 rc 同意閘門阻擋 rc.4（見前次紀錄），rel-pm 不啟動。
+- **切分支條件**：SA-017 ✅（已合入 main）；SA-303（In Progress，無 PR）、D-187（#804 OPEN，In Progress）、切點紀錄漏列修正、分批任務核對仍未完成。
+- **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh。
