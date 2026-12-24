@@ -30,6 +30,8 @@ pub struct AgentTool {
     event_forwarder: Option<Arc<dyn Fn(Value) + Send + Sync>>,
     /// REQ-071: id of the tool_use that triggered this subagent, set before invoke.
     parent_tool_use_id: Arc<Mutex<Option<String>>>,
+    /// D-285：主 session 互動模式時為 true；子代理的工具呼叫與結果以同一路徑顯示於主 TUI。
+    render_events: Arc<std::sync::atomic::AtomicBool>,
     /// 父 agent 的外掛（subagent 沿用其技能）；`None`＝父 agent 沒有 `Skill` 工具。
     parent_plugins: Mutex<Option<Vec<LoadedPluginSet>>>,
 }
@@ -51,6 +53,7 @@ impl AgentTool {
             forward_subagent_text: false,
             event_forwarder: None,
             parent_tool_use_id: Arc::new(Mutex::new(None)),
+            render_events: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             parent_plugins: Mutex::new(Some(Vec::new())),
         }
     }
@@ -68,6 +71,7 @@ impl AgentTool {
             forward_subagent_text: false,
             event_forwarder: None,
             parent_tool_use_id: Arc::new(Mutex::new(None)),
+            render_events: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             parent_plugins: Mutex::new(Some(Vec::new())),
         }
     }
@@ -85,6 +89,11 @@ impl AgentTool {
     /// REQ-291：父 agent 每次執行前同步，見 `Agent::tools_for_run`。
     pub(crate) fn set_parent_plugins(&self, plugins: Option<Vec<LoadedPluginSet>>) {
         *self.parent_plugins.lock().unwrap() = plugins;
+    }
+
+    /// D-285：由主迴圈在呼叫前設定，與互動模式的工具顯示一致。
+    pub fn set_render_tool_events(&self, on: bool) {
+        self.render_events.store(on, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// REQ-071: set the parent_tool_use_id before invoke.
@@ -270,6 +279,7 @@ impl Tool for AgentTool {
             exec_agent.subagent_manager = self.subagent_manager.clone();
             exec_agent.set_default_agent_type(Some(subagent_type.clone()));
             exec_agent.is_subagent = true;
+            exec_agent.render_tool_events = self.render_events.load(std::sync::atomic::Ordering::Relaxed);
             exec_agent.inherit_skills(self.parent_plugins.lock().unwrap().clone());
             crate::subagent::tool_filter::apply(&mut exec_agent);
 
