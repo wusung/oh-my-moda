@@ -14,3 +14,5 @@
 **優先度：** 一般。修好前 lead 不繞過防護，D-194 的分頁維持原狀。
 
 ## Reply
+
+**Received（coordinator 2026-12-24 08:50:41）：** 採建議 1～4。交背景開 `pr/park-waiting-swe`：交接單 `**等前置 PR：** #N`（lead 填，``` 區塊／引用內不算）＋worktree 乾淨＋無執行中程序＋前置 PR OPEN → herdr-prompt-guard 允許 tab close（worktree／分支保留）；推進器在前置 PR 合入前不催開 PR，合入後通知 lead 派工接續，被關閉未合入 → 通知 lead 裁決。驗收照單。PR 開出後在此補 PR 編號。
