@@ -174,12 +174,51 @@ class Park(Repo):
         nt.write_text(f"**Task ID:** {TID}\n接續\n")
         self.assertEqual(PW.scan(self.ctx, 0), [])   # 同 Task ID 有更新的派工單
         nt.unlink()
-        self.mr.write_text("**Task ID:** D-31\n")
+        self.record(ago=600)   # PR 紀錄 **分支：** D-31-swe-83
         self.assertEqual(PW.scan(self.ctx, 0), [])   # 已開 task PR
         self.mr.unlink()
         self.ticket.write_text(f"**Task ID:** {TID}\n```\n**等前置 PR：** #736\n```\n")
         self.assertEqual(PW.scan(self.ctx, 0), [])   # 區塊內不算
 
+    def test_scan_pr_opened_then_reply_written(self):
+        """review #757：開 PR 後再寫派工單 Reply／接續段（派工單比 PR 紀錄新）→ 仍以紀錄內容判已開 PR，不再通知。"""
+        self.set_state("MERGED")
+        self.record(ago=3000)
+        with self.ticket.open("a") as f:
+            f.write("\n### 接續 2\n步驟 6 已開 PR；步驟 7 寫 Reply。\n")
+        self.assertGreater(self.ticket.stat().st_mtime, self.mr.stat().st_mtime)
+        self.assertEqual(PW.scan(self.ctx, 0), [])
+        self.mr.unlink()
+        arc = self.hd / "archive"
+        arc.mkdir()
+        self.record(path=arc / f"{TID}-merge-platform-pr420.md", merged=True)
+        self.assertEqual(PW.scan(self.ctx, 0), [], "紀錄已歸檔（含 -pr<n> 尾碼）也算")
+        for f in arc.iterdir():
+            f.unlink()
+        self.record(branch="D-31-swe-1")   # 別的分支（舊嘗試）的紀錄不算
+        self.assertEqual(len(PW.scan(self.ctx, 0)), 1)
+
+    def test_scan_backlog_not_in_progress_stops(self):
+        bl = self.root / "oh-my-moda" / "docs" / "requirements" / "backlog.md"
+        bl.parent.mkdir(parents=True)
+        self.set_state("CLOSED")
+        for st, n in (("In Progress", 1), ("Pending", 0), ("Done", 0)):
+            bl.write_text(f"| ID | Source | Item | Status |\n|---|---|---|---|\n| {TID} | sa | x | {st} |\n")
+            self.assertEqual(len(PW.scan(self.ctx, 0)), n, st)
+
+    def test_scan_closed_stops_after_lead_decision(self):
+        """review #757：前置 PR 被關閉 → lead 在標記之後寫裁決（作廢／Done／新派工單路徑）即停止；標記之前 swe 的 **完成：** 不算。"""
+        self.set_state("CLOSED")
+        self.ticket.write_text(f"**Task ID:** {TID}\n\n## Reply\n**完成：** 實作已提交\n\n**等前置 PR：** #736\n")
+        self.assertEqual([k for k, _ in PW.scan(self.ctx, 0)], [f"park-{TID}-pr736-closed"])
+        with self.ticket.open("a") as f:
+            f.write("**作廢：** lead 裁決，前置做法放棄\n")
+        self.assertEqual(PW.scan(self.ctx, 0), [])
+        self.ticket.write_text(f"**Task ID:** {TID}\n**等前置 PR：** #736\n改派 {self.hd}/D-32-swe-90.md\n")
+        self.assertEqual(PW.scan(self.ctx, 0), [])
+        self.set_state("MERGED")
+        self.ticket.write_text(f"**Task ID:** {TID}\n**等前置 PR：** #736\n\n## Reply\n**完成：** x\n")
+        self.assertEqual(len(PW.scan(self.ctx, 0)), 1, "MERGED 不看結案行（swe 的 Reply 不擋接續通知）")
 
 if __name__ == "__main__":
     unittest.main()

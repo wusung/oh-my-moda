@@ -19,10 +19,13 @@
   park_wait.py --root R check <label> <tab_id> <worktree>   stdin：herdr pane list JSON → `PARK CLOSE|HOLD|NO <理由>`；exit 0｜3｜1（hook 用）
   park_wait.py --root R pump <label> <tab_id> <worktree>    同上（用快取）；CLOSE → herdr tab close <tab_id>，印 CLOSED（失敗印 HOLD）；
                                                             HOLD 印 HOLD；兩者 exit 0（推進器略過催促）；NO exit 1（照常推）
-  park_wait.py --root R scan                                每行 `<冷卻鍵>\\t<訊息>`：有標記的最新派工單（同 Task ID 沒有更新的派工單、
-                                                            PR 紀錄 <TaskID>-merge-platform.md 不比派工單新）其前置 PR 已 MERGED → 通知 lead 派工接續；
-                                                            CLOSED（未合入）→ 通知 lead 裁決，不自動開工
+  park_wait.py --root R scan                                每行 `<冷卻鍵>\\t<訊息>`：有標記的最新派工單，其前置 PR 已 MERGED → 通知 lead 派工接續；
+                                                            CLOSED（未合入）→ 通知 lead 裁決，不自動開工。略過（停止通知）：同 Task ID 有更新的派工單；
+                                                            backlog 該列存在且不是 In Progress（同 work_audit）；已開 task PR（PR 紀錄〔含 handoff/archive/〕
+                                                            內容的 **Worktree:**／**分支：** 指向本任務，不比 mtime：開 PR 後再寫 Reply 不重新通知）；
+                                                            CLOSED 另外：標記之後已有結案行（close_marker CLOSE_RE）或其他交接單絕對路徑（lead 已裁決）
 """
+import glob
 import json
 import os
 import re
@@ -31,8 +34,10 @@ import time
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
+import backlog as B  # noqa: E402
 import pr_lib as L  # noqa: E402
 import swe_facts as SF  # noqa: E402
+from close_marker import CLOSE_RE  # noqa: E402
 
 MARK_RE = re.compile(r"^\s*\*\*等前置\s*PR\s*[：:]\s*\*\*\s*#?(\d+)\b")
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
@@ -44,10 +49,10 @@ BUSY_ST = frozenset({"working", "blocked"})
 CODE = {"CLOSE": 0, "HOLD": 3, "NO": 1}
 
 
-def marker(text):
-    """派工單的前置 PR 編號（int）；沒有 → None。``` ／~~~ 區塊內與 `>` 引用行不算。"""
-    n, fence = None, None
-    for line in (text or "").splitlines():
+def marker_at(text):
+    """(前置 PR 編號, 該標記的行號)；沒有 → (None, -1)。``` ／~~~ 區塊內與 `>` 引用行不算；多行取最後一行。"""
+    n, at, fence = None, -1, None
+    for i, line in enumerate((text or "").splitlines()):
         m = FENCE_RE.match(line)
         if m:
             fence = m.group(1) if fence is None else (None if fence == m.group(1) else fence)
@@ -56,8 +61,33 @@ def marker(text):
             continue
         m = MARK_RE.match(line)
         if m:
-            n = int(m.group(1))
-    return n
+            n, at = int(m.group(1)), i
+    return n, at
+
+
+def marker(text):
+    """派工單的前置 PR 編號（int）；沒有 → None。"""
+    return marker_at(text)[0]
+
+
+def decided_after_marker(text, hdir, self_path):
+    """前置 PR 被關閉後 lead 已裁決：標記那一行之後有結案標記行（close_marker.CLOSE_RE：**Done：**／**作廢：**／**結案：**…，同 work_audit.reply_closed），
+    或引用其他交接單的絕對路徑（已派出／轉交）。只看標記之後：swe 先前寫的 Reply（例 **完成：**）不算裁決。"""
+    _, at = marker_at(text)
+    for ln in (text or "").splitlines()[at + 1:] if at >= 0 else []:
+        if CLOSE_RE.match(ln) or (hdir in ln and hdir in ln.replace(self_path, "")):
+            return True
+    return False
+
+
+def pr_opened(ctx, tid, lbl, text, wts):
+    """該任務已開 task PR：PR 紀錄（handoff/<TaskID>-merge-platform.md 或 handoff/archive/<TaskID>-merge-platform*.md）的
+    **Worktree:**／**分支：** 指向派工單的 worktree 或分支（swe_facts.record_points_to；同 swe_facts 以紀錄內容判斷，不比 mtime：
+    swe 或 lead 開 PR 後再寫派工單 Reply／接續段不得重新通知）→ 紀錄路徑；否則 ""。"""
+    wt = SF.ticket_worktree(ctx.root, text, wts) or f"{ctx.root}-wt/{tid}-{lbl}"
+    br = dict(wts).get(wt) or f"{tid}-{lbl}"
+    recs = [ctx.handoff / f"{tid}-merge-platform.md", *sorted((ctx.handoff / "archive").glob(f"{glob.escape(tid)}-merge-platform*.md"))]
+    return next((str(r) for r in recs if r.is_file() and SF.record_points_to(r, wt, br)), "")
 
 
 def pr_state(ctx, n, ttl=0, write=True):
@@ -192,8 +222,12 @@ def ticket_tid(text, name, lbl):
 
 
 def scan(ctx, ttl):
-    """→ [(冷卻鍵, 訊息)]：前置 PR 已 MERGED／CLOSED 的停放任務。"""
-    out = []
+    """→ [(冷卻鍵, 訊息)]：前置 PR 已 MERGED／CLOSED、仍待 lead 處理的停放任務。停止條件見檔頭。"""
+    out, wts, hdir = [], L.worktree_list(ctx), str(ctx.handoff) + "/"
+    try:
+        bl = (ctx.root / B.PATH).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        bl = ""
     for p in sorted(ctx.handoff.glob("*-*swe-*.md")):
         m = LABEL_RE.search(p.name)
         text = SF.read(p) if m else ""
@@ -203,18 +237,22 @@ def scan(ctx, ttl):
         lbl = m.group(1)
         tid = ticket_tid(text, p.name, lbl)
         pt = SF.mtime(p) or 0
-        if any(LABEL_RE.search(q.name) and (SF.mtime(q) or 0) > pt for q in ctx.handoff.glob(f"{tid}-*.md") if q != p):
+        if any(LABEL_RE.search(q.name) and (SF.mtime(q) or 0) > pt for q in ctx.handoff.glob(f"{glob.escape(tid)}-*.md") if q != p):
             continue   # 同 Task ID 已有更新的派工單（lead 已派接續）
-        if (SF.mtime(ctx.handoff / f"{tid}-merge-platform.md") or 0) > pt:
-            continue   # 已開 task PR
+        st = B.status(bl, tid)
+        if st is not None and st != "In Progress":
+            continue   # backlog 該列已不是 In Progress（作廢／退回 Pending／已完成；同 work_audit）
+        if pr_opened(ctx, tid, lbl, text, wts):
+            continue   # 已開 task PR（紀錄內容指向本任務的 worktree／分支）
         st = pr_state(ctx, n, ttl)
         if st == "MERGED":
             out.append((f"park-{tid}-pr{n}-merged", f"推進器（事實核對）：{tid}（{lbl}，派工單 {p}）等的前置 PR #{n} 已合入；"
                         f"該任務的 worktree 與分支保留、tab 已關或閒置。請派 swe 接續（依派工單「接續」段：git merge main → 重跑測試 → task_pr.py 開 PR）；"
-                        "新派工單不要再寫「**等前置 PR：**」。"))
-        elif st == "CLOSED":
+                        "新派工單不要再寫「**等前置 PR：**」。開出 task PR、派新單或 backlog 改離 In Progress 後即停止通知。"))
+        elif st == "CLOSED" and not decided_after_marker(text, hdir, str(p)):
             out.append((f"park-{tid}-pr{n}-closed", f"推進器（事實核對）：{tid}（{lbl}，派工單 {p}）等的前置 PR #{n} 已關閉、沒有合入；"
-                        "不自動開工。請 lead 裁決（改做法接續、改等別的 PR〔改標記〕或作廢），結果寫該派工單 Reply。"))
+                        "不自動開工。請 lead 裁決（改做法接續、改等別的 PR〔改標記〕或作廢），裁決寫在該派工單標記之後：結案行（**作廢：**／**Done：**…）"
+                        "或新派工單絕對路徑，或 backlog 該列改離 In Progress；之後即停止通知。"))
     return out
 
 
