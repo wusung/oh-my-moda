@@ -29,19 +29,47 @@ fn add_json_missing_type_defaults_to_stdio() {
 /// D-053 Redo（REQ-066）：add-json 傳輸字串與 Claude Code 對齊。
 #[test]
 fn add_json_resolve_transport_streamable_http_is_http() {
-    assert_eq!(super::resolve_transport("streamable-http").unwrap(), "http");
-    assert_eq!(super::resolve_transport("STREAMABLE-HTTP").unwrap(), "http");
+    assert_eq!(super::resolve_transport("s", "streamable-http").unwrap(), "http");
+    assert_eq!(super::resolve_transport("s", "STREAMABLE-HTTP").unwrap(), "http");
 }
 
+/// AC-066-04(a)：訊息含 `unknown "type"` 與 `"ws"`，並指出伺服器名稱。
 #[test]
 fn add_json_resolve_transport_websocket_rejected() {
-    let err = super::resolve_transport("websocket").unwrap_err().to_string();
-    assert!(err.contains("expected one of stdio, sse, http, ws"));
-    assert!(err.contains("'websocket'"));
+    let err = super::resolve_transport("bad", "websocket").unwrap_err().to_string();
+    assert!(err.contains("bad"), "{err}");
+    assert!(err.contains(r#"unknown "type""#), "{err}");
+    assert!(err.contains(r#""ws""#), "{err}");
 }
 
+/// AC-066-04(b) 過渡期：訊息含伺服器名稱並說明不支援 WebSocket（ws）。
 #[test]
 fn add_json_resolve_transport_ws_rejected() {
-    let err = super::resolve_transport("ws").unwrap_err().to_string();
-    assert!(err.contains("尚未支援 WebSocket 傳輸（D-087）"));
+    let err = super::resolve_transport("ws1", "ws").unwrap_err().to_string();
+    assert!(err.contains("ws1"), "{err}");
+    assert!(err.contains("尚未支援 WebSocket（ws）"), "{err}");
+}
+
+/// AC-066-04(a)(b)：拒絕時結束失敗，且設定檔不寫入該伺服器。
+#[test]
+fn add_json_rejected_type_does_not_write_config() {
+    let tmp = tempfile::TempDir::new().expect("建立臨時目錄失敗");
+    let cwd = super::super::tests::CwdGuard::enter(tmp.path());
+    let bad = run(
+        "bad".to_string(),
+        r#"{"type":"websocket","url":"wss://example.invalid/mcp"}"#.to_string(),
+        "project".to_string(),
+        None,
+    );
+    let ws = run(
+        "ws1".to_string(),
+        r#"{"type":"ws","url":"wss://example.invalid/mcp"}"#.to_string(),
+        "project".to_string(),
+        None,
+    );
+    drop(cwd);
+    assert!(bad.is_err() && ws.is_err());
+    let cfg = super::super::config::load_config(&tmp.path().join(".mcp.json"))
+        .expect("讀取設定檔失敗");
+    assert!(!cfg.contains_key("bad") && !cfg.contains_key("ws1"));
 }

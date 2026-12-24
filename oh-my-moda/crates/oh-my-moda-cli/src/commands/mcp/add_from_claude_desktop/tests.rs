@@ -64,3 +64,11 @@ fn import_resolves_type_and_keeps_both_fields() {
     servers["sse"]["type"] = json!("sse");
     assert_eq!(read(&tmp.path().join(".mcp.json")), json!({ "mcpServers": servers }));
 }
+
+/// D-158：WSL 判定不分大小寫（`Microsoft` 與小寫 `microsoft` 都視為 WSL）。
+#[test]
+fn wsl_detection_is_case_insensitive() {
+    assert!(is_wsl_version("Linux version 5.15 (microsoft-standard-WSL2)"));
+    assert!(is_wsl_version("Linux version 5.15 (Microsoft@xyz)"));
+    assert!(!is_wsl_version("Linux version 6.8.0-generic (buildd@ubuntu)"));
+}
