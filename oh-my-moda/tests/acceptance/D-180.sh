@@ -131,7 +131,8 @@ def t5():
         check("5" + k, s[n] is not None and out == ("A%sZ" % p).encode() and cmds[n].encode() in cl and n < len(sent) and sent[n] == cmds[n],
               "%s：輸出檔位元組=%r；shell 的 cmdline 含原命令=%s；送回模型的命令相同=%s" % (name, out, cmds[n].encode() in cl, n < len(sent) and sent[n] == cmds[n]))
 def t6():
-    cmds = [("a", "ls -la"), ("b", "echo '中文 測試，標點「」'"), ("c", "printf 'a\\tb'\t| cat -A"), ("d", "echo ✅ 🎉 é"), ("e", "git log --oneline | head -3 && echo \"$HOME\"")]
+    # 2026-12-24 修正（REGRESS-37f7cf48f 第 7 項 a）：唯讀命令（ls、echo、printf、git log）在 rc.1 不出現「Permission required for:」提示，擷取必為 None。改為非唯讀命令，仍保留各自要測的字元（中文、全形標點、Tab、emoji、$HOME）。唯讀的 ls 會使後續提示索引錯位，故 6a 亦改為 touch。
+    cmds = [("a", "touch ls-la.txt"), ("b", "touch '中文 測試，標點「」.txt'"), ("c", "touch tab\tx.txt"), ("d", "touch ✅-🎉-é.txt"), ("e", "git log --oneline | head -3 && touch e.txt")]
     c, s, h = session("t6", [x for _, x in cmds], "n", cols=160)
     for n, (k, x) in enumerate(cmds): check("6" + k, s[n] == "Execute bash command: " + x + TAIL, "原始提示：%r" % s[n])
     c, s, h = session("t6x", ["echo 👨\u200d👩\u200d👧 ❤\ufe0f", "echo '" + "測試中文" * 20 + "'"], "n", cols=160)

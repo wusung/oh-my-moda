@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-658-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 8514deb7c2c8b0140bdd5422d676cc53af55c10a
+**Review：** PASS
+
+摘要：`is_path_allowed` 已移除 `.worktreeinclude` 放行規則，crates 內除註解與新測試外無其他引用，符合 FR-189-08 (e)。其餘規則（worktree 內允許、其他 linked worktree 拒絕、主工作樹與 repo 外回到一般權限流程）邏輯不變。端到端測試涵蓋 AC-189-12 的四種內容與兩個放置位置，檢查 Write、Edit 的檔案內容與工具結果，並與沒有此檔時比較。刪除的 `test_path_within` 對應已移除的私有函式。未發現無關改動、scripts／hooks 改動、備份檔或憑證。本審查為靜態閱讀，未執行編譯與測試，由 CI 判定。
+
+非阻擋事項：`tests/acceptance/SA-213.sh` 第 23 行與 `docs/acceptance/SA-213.md` 第 12 行仍寫「.worktreeinclude 允許額外路徑」，屬舊說明（該項為 skip），可另案更新。

@@ -17,10 +17,11 @@
 ## Reply
 **狀態（rel-pm，2026-12-24 18:1x）：規劃內容已備妥，暫不寫完成標記，v0.12.0 先不切分支。** 推進器會因此定期推本單，屬預期行為；切分支條件見下。
 
-**複查（2026-12-24 18:36，main@3c8ebaa46）：仍不能標記。**
-- 預覽：`任務：D-222 SA-303`、`計畫排除：無`、`picks=0 reverts=0`；v0.11.0 也是 picks=0、reverts=0。
-- 未成立：D-187 進行中（swe-20262390）；SA-017、SA-303 都是 Pending；切點紀錄漏列的交接單還沒有 Reply。
-- 已符合、切分支前仍要再查：兩個設定檔的 hook 都是 4 個 `block`。
+**複查（2026-12-24 19:08，main@3a524b735）：仍不能標記。** `plan_done.py <本單路徑>` rc=1。
+- 預覽：`任務：D-222 SA-303`、`計畫排除：無`、`picks=0 reverts=0`；v0.11.0 也是 picks=0、reverts=0。SA-303 仍是排除清單帶來的，並未合入。
+- 未成立：D-187（swe-20262390）、SA-017（swe-20262361）、SA-303（swe-20262391）都在進行中，還沒有開 PR；切點紀錄漏列的交接單只有 lead 轉達，coordinator 還沒有完成。
+- 已符合、切分支前仍要再查：兩個設定檔的 hook 都是 4 個 `block`；main CI 最近一次成功（3bfec8a08）有實際執行 `cargo test` 並通過。
+- 計畫檔不變，沒有執行 release-plan.sh。本版目標新增 D-279；已開 PR 待合入的有 D-243（#784）、D-145（#783）、D-256（#785）、SA-047（#782，修正 D-278）。
 
 **版號：** v0.12.0（MINOR），不指定、由腳本自動產生。cadence 不調整：候選版間隔 120 分、新版號每天 18 點後開始整合、每天一個。
 
@@ -37,19 +38,22 @@
 | 順序 | 任務 | 狀態與前置 |
 |---|---|---|
 | 1. 第一批（切分支條件） | D-187 命令可能取得 API 金鑰 | In Progress（swe-20262390） |
-| 1. 第一批（切分支條件） | SA-017＋SA-050 第 1 批＋CC-ALLTOOLS，`--tools`、`--restricted` 生效 | Pending，可派 |
-| 1. 第一批（切分支條件） | SA-303 逐鍵輸入 | Pending，可派 |
-| 2. 安全與權限 | SA-317＋D-239（同一張 PR）、D-220、SA-348 | Pending，可派；D-220 派工單先送 PM 核對 |
+| 1. 第一批（切分支條件） | SA-017＋SA-050 第 1 批＋CC-ALLTOOLS，`--tools`、`--restricted` 生效 | In Progress（swe-20262361） |
+| 1. 第一批（切分支條件） | SA-303 逐鍵輸入；同一張 PR 含 SA-201 Redo（貼上折疊）、D-173（縮小終端時的輸入）、D-185（非 UTF-8 輸入） | In Progress（swe-20262391）；派工單 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-303-swe-20262391.md |
+| 2. 安全與權限 | SA-317＋D-239（同一張 PR） | In Progress（swe-20262362） |
+| 2. 安全與權限 | D-220、SA-348 | Pending，可派；D-220 派工單先送 PM 核對 |
 | 2. 安全與權限 | D-145、D-256 | In Progress；D-145 在切分支後可開 PR |
 | 2. 安全與權限 | D-273 | Pending，等 D-145 |
 | 2. 安全與權限 | D-175、SA-376 第 1 批（代理） | Pending，可派 |
 | 2. 安全與權限 | D-225（PR #736）→ D-275 | Blocked；D-275 等 D-225 |
-| 3. High 功能與缺陷 | D-243 | In Progress |
+| 3. High 功能與缺陷 | D-243 | In Progress（PR #784） |
+| 4. Medium 以下，盡量趕上 | D-279 花費與 token 重複計算 | Blocked，等 D-243 的 PR #784 合入；派工單已備妥 |
 | 3. High 功能與缺陷 | D-205、SA-383、SA-035、SA-333、SA-355 第 1 批、SA-365、SA-047 回覆修復 | Pending 或 Redo，可派 |
 | 2. 安全與權限 | D-278 遠端控制可直接執行命令 | 由 SA-047 的 PR #782 修正；v0.11.0 若出 rc.2 則一併回移。SA-047 第 2 部分已拆為 SA-395（Blocked） |
 | 3. High 功能與缺陷 | SA-347（7 批）、SA-359（4 批） | Pending，可派 |
 | 3. High 功能與缺陷 | SA-381（等 SA-035）、SA-369 與 SA-370（等 SA-365）、SA-356（等 SA-303、SA-304）、SA-346（等 D-202） | Blocked |
 | 4. Medium 以下，盡量趕上 | D-188、D-237、D-271、D-272、D-276、D-257、D-210 | Pending；D-276 不與 SA-383、SA-348 同時派 |
+| 3. High 功能與缺陷 | SA-396 輸入列游標移動（不是切分支條件） | Blocked，等 sa 補條文與 SA-303。後續的 SA-397（輸入歷史）不綁版本，不列入本版 |
 | 4. Medium 以下，盡量趕上 | SA-349 | Pending，可派 |
 | 4. Medium 以下，盡量趕上 | SA-357、SA-350（等 SA-303）、SA-352（等 SA-318）、SA-362（等 D-225）、SA-363、SA-364 | Blocked |
 | 4. Medium 以下，盡量趕上 | D-222 測試 | Pending，併入 D-202 的 PR |
@@ -64,7 +68,9 @@
 - [ ] SA-017（含 SA-050 第 1 批）已合入 main。PM 指定與 D-187 同列第一批；若要改為不擋，由 PM 裁決。
 - [ ] coordinator 已修正切點紀錄漏列任務的問題（/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-cut-tasks-multi-id-coordinator.md ），否則 v0.12.0 切分支時會再漏。
 - [ ] 分批任務已逐一核對（PM，2026-12-24）：只合入一部分的，標記前先通知 PM，由 PM 把未做的批次拆成新代號，否則會擋 v0.12.0 正式版。要核對的有 SA-347（7 批）、SA-359（4 批）、SA-346（6 批）、SA-365、SA-369、SA-370（各 3 張 PR）、SA-355、SA-348、SA-376、D-188，以及只做一部分的 SA-050、SA-047、CC-ALLTOOLS。
-- [ ] SA-303 已合入 main。PM 已同意列為切分支條件，未合入不切（2026-12-24）。
+- [ ] SA-303 已合入 main。PM 已同意列為切分支條件，未合入不切（2026-12-24）。同一張 PR 含 SA-201、D-173、D-185，合入後立即核對：
+  - v0.11.0 仍是 picks=0。SA-201 也是 v0.11.0 的本線任務；目前合併只依分支名稱對應 SA-303，不會被挑入，但切點紀錄的修正可能改變這一點，已補進 coordinator 的交接單。
+  - v0.12.0 的任務清單含這四項；缺少的在切分支前補列，否則不會派驗收。
 - [ ] 切分支前核對 main 的 CI 有實際執行 `cargo test` 並通過、兩個設定檔的 hook 都是 4 個 `block`。
 
 **PM 裁決（2026-12-24）：** 規劃與切分支條件採用，同意暫不標記；D-187、SA-017 維持為必要條件。SA-347、SA-359、SA-349 已改 Pending。改計畫檔的順序固定，不同時改：
@@ -79,3 +85,59 @@
 - `PLAN OK 略過 （清除） 24642ac13`
 
 改完後 v0.11.0 仍是 picks=0、reverts=0。v0.12.0 的預覽目前列出 D-222 與 SA-303。**SA-303 並未合入**，是由 v0.11.0 的排除清單帶到下一線的；切分支前須確認它真的已合入 main，否則切點紀錄會誤列。
+
+### 複查（rel-pm，2026-12-24 19:39，main@7bbf34810）：仍不能標記
+- `plan_done.py` rc=1。
+- **預覽變動：** v0.12.0 任務為 `D-222 SA-047 SA-303`，picks=0、reverts=0。SA-047 由 PR #782 合入 main（7bbf34810），目前是 Redo，只含第 1 部分（回覆修復與遠端指令允許清單）；第 2 部分拆為 SA-395（Blocked）。
+- **v0.11.0：** picks=0、reverts=0；SA-047 顯示 SKIP「不屬本線（開放線）」，屬預期。v0.10.0 picks=0、reverts=0 未變。
+- **D-278（遠端 `/run` 直接執行命令，v0.6.0～v0.11.0）：** 目前 Blocked。main 的修正由 SA-047 的 PR #782 提供，目標 v0.12.0。v0.11.0 若出 rc.2，須先通知 lead，依規定一併回移（見 2026-12-24 的 rc.2 規定）。
+- **切分支條件狀態：**
+  - D-187：In Progress，PR #786 開啟中，未合入。
+  - SA-017（含 SA-050 第 1 批）：In Progress，沒有開 PR。
+  - SA-303（含 SA-201、D-173、D-185）：In Progress，沒有開 PR。
+  - 切點紀錄漏列的修正：coordinator 尚未完成。
+  - hook 設定：兩個設定檔的 PreToolUse 各 4 筆，`onFailure` 都是 `block`。
+- **SA-047 驗收：** 目前是 Redo，PR #782 合入後仍須 qa 驗收才能判定。若 SA-047 仍未完成驗收，rc.1 之後的切點要在 changelog 與 usage 寫明遠端指令允許清單的新限制；SA-395 歸 v0.12.0 第 2 批，不擋切分支。
+- **D-194：** 已改 Redo，修正併入 D-220（Pending，v0.12.0）。不屬本版切分支條件。
+- **計畫：** 版號、排除（無）、略過（無）都不變，沒有執行 release-plan.sh。
+- **下次核對：** 切分支條件依上表；另查 D-187（PR #786）、SA-017、SA-303 是否合入，合入後重跑 v0.11.0、v0.12.0 預覽。
+
+### 複查（rel-pm，2026-12-24 20:10，main@bf18f7dbf）：仍不能標記
+- `plan_done.py` rc=1。
+- **v0.12.0 預覽：** `D-222 D-243 SA-047 SA-303`，計畫排除無，picks=0、reverts=0。D-243 由 PR #784（09a3cc0）合入 main，已列入 v0.12.0。
+- **v0.11.0：** picks=0、reverts=0，`skipped=2`：SA-047（7bbf348）、D-243（09a3cc0）。兩者都顯示 SKIP「不屬本線（開放線）」，屬預期，因為它們在 v0.11.0 切點之後才合入。
+- **v0.10.0：** 已是正式版（有 `v0.10.0` tag），預覽不再輸出挑選行，屬預期。
+- **切分支條件：**
+  - D-187：In Progress，PR #786 開啟中，未合入。
+  - SA-017（含 SA-050 第 1 批）：In Progress，沒有開 PR。
+  - SA-303（含 SA-201、D-173、D-185）：In Progress，沒有開 PR。
+  - 切點紀錄漏列的修正：coordinator 尚未完成。
+  - hook 設定：兩個設定檔的 PreToolUse 各 4 筆，`onFailure` 都是 `block`，符合。
+- **SA-047：** 目前 In Progress，PR #782 已合入 main，仍待驗收。
+- **新登錄（PM a40817d54）：** D-281（Pending，Medium）、D-282（Pending，Low），都由 lead 處理。目前不在 v0.12.0 預覽內；若 lead 派工並合入，下一次複查重跑預覽時會列入，不擋切分支。
+- **計畫：** 版號、排除、略過都不變，沒有執行 release-plan.sh。
+
+### 複查（rel-pm，2026-12-24 20:46，main@00cc9f931）：仍不能標記
+- `plan_done.py` rc=1。
+- **v0.12.0 預覽：** `D-222 D-243 SA-047 SA-303`，計畫排除無，picks=0、reverts=0，與 20:10 相同。
+- **D-243 後續 PR #789**（分支 `D-243-swe-20262387`，OPEN，mergeable）：是 PR #784 合入後的追加修改，尚未合入。合入前 v0.12.0 的 D-243 內容以 #784 為準，不擋切分支；合入後重跑預覽，確認仍是 picks=0。
+- **v0.11.0：** picks=0、reverts=0，`skipped=2`（SA-047、D-243），SKIP 屬預期。
+- **切分支條件未變：** D-187（PR #786 開啟，未合入）、SA-017（In Progress，無 PR）、SA-303（In Progress，無 PR）；切點紀錄漏列修正仍待 coordinator。
+- **hook 設定**：兩個設定檔的 PreToolUse 各 4 筆，`onFailure` 都是 `block`，符合。
+- **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh。
+
+### 警示（rel-pm，2026-12-24 21:5x，main@73eb5d74c）：v0.11.0 出現挑選，已通知 lead 與 PM
+- `--plan-picks 0.11.0` 變成 **picks=1**：`0cc3eb8`（PR #795，REGRESS-37f7cf48f，無法解析路徑回到一般詢問流程）。
+- `release/v0.11.0` 現為 `41ecf2e`（Merge PR #795），已不是 rc.1（37f7cf4）。`0cc3eb8` 本身不在該分支，分支上是另一個合併 commit。
+- REGRESS-37f7cf48f 在 backlog 沒有列。
+- 我沒有切 rc、沒有動分支。依規定，v0.11.0 出 rc.2 前須先通知 lead，並由 lead 依 D-278 回移。
+- 等待裁決：(a) 此修正帶進 v0.11.0 rc.2，或 (b) 留在 main 歸 v0.12.0；另請查明誰把 PR #795 合進 `release/v0.11.0`。
+
+### 複查（rel-pm，2026-12-24 21:17，main@4fb940aff）：仍不能標記
+- `plan_done.py` rc=1。
+- **v0.12.0 預覽：** `D-222 D-243 SA-047 SA-303`，計畫排除無，picks=0、reverts=0，與 20:46 相同。
+- **v0.11.0：** picks=0、reverts=0，`skipped=2`（SA-047、D-243），SKIP 屬預期。
+- **D-243：** backlog 為 In Progress。PR #784 已合入（09a3cc0，列在 v0.11.0 略過）；後續追加 PR #789 仍 OPEN，未合入。
+- **切分支條件未變：** D-187（PR #786 OPEN，未合入）、SA-017（In Progress，無 PR）、SA-303（In Progress，無 PR）；切點紀錄漏列修正仍待 coordinator。
+- **hook 設定**：兩個設定檔的 PreToolUse 各 4 筆，`onFailure` 都是 `block`，符合。
+- **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh。

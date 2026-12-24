@@ -118,6 +118,21 @@ class State(Base):
         with mock.patch.dict(os.environ, {"CI_REPO": "me/r"}), mock.patch.object(L, "run_json", return_value=None):
             self.assertEqual(M.main_state(self.ctx, write=False)["status"], "unknown")
 
+    def test_workflow_dispatch_clears_red(self):
+        """2026-12-24 triage：修正的 push run 被取消、之後的 push run 略過 cargo test，手動 run 通過仍停在紅燈（只查 event=push）。
+        workflow_dispatch run 納入、一律算實跑（不以 ci-result.sh --branch 查，它只認 push run）；schedule／pull_request 不算。"""
+        j = self.runs((9, "f", "completed", "success", "2026-12-24T09"), (8, "e", "completed", "success", "2026-12-24T08"),
+                      (7, "d", "completed", "success", "2026-12-24T07"), (1, "a", "completed", "failure", "2026-12-24T01"))
+        for r, ev in zip(j["workflow_runs"], ("schedule", "workflow_dispatch", "push", "push")):
+            r["event"] = ev
+        with mock.patch.dict(os.environ, {"CI_REPO": "me/r"}), mock.patch.object(L, "run_json", return_value=j) as rj, \
+                mock.patch.object(L, "run", return_value=(0, "SKIPPED 7 x\nCI PASS 7\n", "")) as r:
+            st = M.main_state(self.ctx, write=False)
+            self.assertEqual((st["status"], st["sha"], st["run"]), ("pass", "e" * 40, "8"))
+            self.assertEqual(r.call_count, 0, "手動 run 不查是否略過")
+            self.assertNotIn("event=push", rj.call_args[0][0][-1])
+            self.assertEqual([x[0] for x in M.main_runs(self.ctx, "me/r")], ["8", "7", "1"], "schedule run 不算")
+
     def test_nonblocking_job_only_is_pass(self):
         """2026-12-19：main 的 windows-build 持續失敗、ci-result.sh 判 CI PASS（不在 --require），main 不算紅、記 run-verdict。"""
         j = self.runs((7, "e", "completed", "failure", "2026-12-19T01"))

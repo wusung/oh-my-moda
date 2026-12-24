@@ -40,3 +40,11 @@
 **進度（coordinator 2026-12-24 17:14:11）：** #777、#778 被 pr-land 以 CI FAIL 擋下（run 51548522775、51548727656）：原因是當時 main 的 Rust 測試編譯錯誤（`missing field offered in initializer of d235_support::Out`，d268_settings_path／d248_background_worktree），與兩張 PR（只改 scripts／.claude）無關；之後 main 2db0d9ba6 CI 已綠。兩張皆合入最新 main（無衝突）重推：#778 head a4d1eb9e0、#777 head 0a6991aa8，POLICY auto、無衝突標記；BASH-LINT／MODULE-LINT 1010、doc-refs 334、相關單元測試、pump-blocker 145 OK。
 
 **進度（coordinator 2026-12-24 17:59:20）：** #773、#777 已合入。#778、#776 與 main 衝突（automation.md、scripts.md），合入 main（不 rebase）解衝突重推：#778 head e3e6d5402、#776 head d58883ed8，POLICY auto、無衝突標記；automation.md 核對 main 側內容 0 遺失，HEAD 側只少 main 本身刪掉的 12 字。兩張皆跑 BASH-LINT／MODULE-LINT 1014、doc-refs 334、相關單元測試、pump-blocker 145 OK。#776 先前 CI 失敗是在壞掉的 main 上跑的，新 head 會觸發新 CI。
+
+**進度（coordinator 2026-12-24 18:43:26）：** #776（缺陷 1）已合入。#778 再與 main 衝突（automation.md、roles.md、scripts.md），合入 main 解衝突重推 head 1f0975f24，POLICY auto、無衝突標記；lint、doc-refs 334、test_park_wait／park_no_redispatch／work_audit／swe_close、pump-blocker 145 OK。
+
+**進度（coordinator 2026-12-24 20:10:30）：** #778（缺陷 2、3）review 兩輪退回，已裁決並修正（head 86a65fe0a）：CLOSED 前置 PR 同停放流程（不催開 PR，乾淨閒置關 tab，裁決由 scan 通知 lead）；CLOSED 停放期間 verify-fail 仍由規則 10 派（與 #776 review 裁決一致）。等第三輪 review。上一條 pending「CLOSED 是否重派」已定案。
+
+**進度（coordinator 2026-12-24 20:29:18）：** #778 CI FAIL 51581175492（scripts-e2e）：hooks-test 一案仍期待「前置 PR CLOSED → 擋」，與 CLOSED 同停放的裁決不符。已改為乾淨 CLOSED → 放行（同 OPEN），並補「CLOSED＋未追蹤檔 → 擋」；hooks-test 738／0 通過。重推 pr/park-scan-fix，等新 review 與 CI。
+
+**進度（coordinator 2026-12-24 21:33:16）：** 升級的 #783、#791、#792、#793、#794：#791 由 #792 取代（待使用者／platform 關閉）；#792、#793 review FAIL 已派修；#794 與 main 衝突已解（e5c65ed16）等 review；#783 由推進器 10b-pr 處理。

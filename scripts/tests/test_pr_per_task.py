@@ -1072,6 +1072,50 @@ class PumpTaskPR(Repo):
                            capture_output=True, text=True)
         self.assertIn(direct[:7], r.stdout)
 
+    def _changelog_merge(self, main_direct_code=False, changelog_code=False):
+        """changelog-x 從 main 開出 → main 經 PR 合入程式碼（可再加直接提交）→ main 併入 changelog-x → 主 tree 快轉 main；沒有 origin/main（尚未推送）。
+        → (since, 直接提交的 hash 或 None, 合併 commit 的 hash)"""
+        since = int(time.time()) + 5
+        os.environ["GIT_COMMITTER_DATE"] = f"@{since + 5} +0000"
+        self.addCleanup(os.environ.pop, "GIT_COMMITTER_DATE", None)
+        files = {"docs/changelog.md": "v\n"}
+        if changelog_code:
+            files["oh-my-moda/crates/x/src/z.rs"] = "\n"
+        w, _ = self.branch("changelog-x", files)
+        _, h = self.branch("SA-80-swe-1", {"oh-my-moda/crates/x/src/a.rs": "\n"})
+        self.git("merge", "-q", "--no-ff", "-m", "Merge pull request #8 from me/SA-80-swe-1", "SA-80-swe-1")
+        (self.ctx.handoff / "SA-80-merge-platform.md").write_text(f"**分支：** SA-80-swe-1\n**Head：** {h}\n{L.BODY_MARK}\nb\n")
+        direct = None
+        if main_direct_code:
+            self.write("oh-my-moda/crates/x/src/d.rs", "\n")
+            direct = self.commit("direct on main")
+        self.git("merge", "-q", "--no-edit", "main", cwd=w)
+        merge = self.git("rev-parse", "HEAD", cwd=w)
+        self.git("merge", "-q", "--ff-only", "changelog-x")
+        self.assertEqual(self.git("rev-parse", "main"), merge)
+        return since, direct, merge
+
+    def test_main_direct_changelog_merge(self):
+        """⑤ main 經 PR 合入程式碼後併入 changelog-x、快轉 main、尚未推送 → 合併 commit 與第二親代程式碼無差異，不報（d0654a3、9ff875d）。"""
+        since, _, merge = self._changelog_merge()
+        self.assertEqual(pr_pump.main_direct(self.ctx, since), "")
+
+    def test_main_direct_changelog_merge_direct_on_main_side(self):
+        """⑤ 不可只跳過：第二親代那側直接提交的程式碼照報；合併 commit 本身不報。"""
+        since, direct, merge = self._changelog_merge(main_direct_code=True)
+        out = pr_pump.main_direct(self.ctx, since)
+        self.assertIn(direct[:7], out)
+        self.assertNotIn(merge[:7], out)
+        self.assertNotIn("#8", out)
+        self.assertEqual(out.count("；"), 1, out)
+
+    def test_main_direct_changelog_branch_code(self):
+        """changelog 分支自己改了 crates → 合併 commit 與第二親代有差異 → 報出合併 commit。"""
+        since, _, merge = self._changelog_merge(changelog_code=True)
+        out = pr_pump.main_direct(self.ctx, since)
+        self.assertIn(merge[:7], out)
+        self.assertNotIn("#8", out)
+
     def test_main_ci_triage(self):
         """C4：合入後 main CI 轉紅（相對合併前基準是新失敗）→ MAIN-CI-fail-<sha>-triage.md；不 revert。PASS → 只記錄。"""
         m = self.git("rev-parse", "HEAD")

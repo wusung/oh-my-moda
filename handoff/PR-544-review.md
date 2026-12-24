@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-544-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 933f62e1f6a45867105edbb6b1ed7866cbce0bf7
+**Review：** PASS
+
+摘要：本 PR 單一 commit（pump 規則 3e：同分支／worktree 的 swe 算有人在做），新增 scripts/py/blocker_worked.py 與其單元測試 scripts/tests/test_blocker_worked.py，並同步更新 scripts/lib-roles.sh 的 blocker_idle_scan 呼叫點與兩份 skill reference（automation.md 規則 3e「沒有 swe 在做」定義、scripts.md 工具說明）。判定條件、參數、測試名稱與實作一致；依賴的 blocker_taskpr.task_id／ticket_refs／norm_wt、blocker_backport.branches_of、swe_facts.read／TICKET_FIELD_RE／TICKET_PAREN_RE、pr_lib.Ctx／worktree_list／worktree_of 現有簽名皆存在，worktree_of 傳入 None 時因有 wts 參數而不會存取 ctx。逐條核過自動檢查：無 crates/ 以外非相關檔、無重複巢狀目錄、無備份／暫存檔、無衝突標記、無憑證外洩；改動僅限 scripts／.claude/skills 相關路徑，無資源類／策略面路徑，與 commit 訊息宣稱目的相符；reference 檔已同步更新，無流程改動漏更新。未發現正確性 bug、錯誤被吞掉、引號／跳脫問題、刪除既有行為、無關改動或防護繞過（hooks、git-guard、merge-guard、權限設定）。

@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-488-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 8c92c12737a3edb5d3ef004d391acaff0033111a
+**Review：** PASS
+
+摘要：PR.diff 全 795 行已讀完。改動達成 commit 宣稱目的：regress-acceptance.sh 每支腳本（含基準執行檔重跑）改經 regress_home_guard.py run 執行，預設以 mkdtemp 空假 HOME 經 MODA_ENV_CHILD_HOME 交給 moda_env.py（金鑰仍以真 HOME 讀、子行程換 HOME 並清 XDG_*_HOME，假 HOME 不放憑證複本、結束即刪）；真 HOME 前後比對 Claude Code 設定只偵測不還原（~/.claude.json 只在 projects 條目消失／信任旗標取消／檔案消失時命中），~/.ommd/settings.json 以 0600 私有複本還原；新增路徑只列名不讀內容，可歸因者 exit 86 中止本輪並寫 triage，最後一行與報告結尾不會是「新出現：無）」。base_fails 在 rc=86 時不重跑基準（避免二次破壞），基準重跑命中 86 時正確累加 HGSTOP（函式非子殼層，`$?` 取自 && 串列左側狀態，邏輯正確）。.regress-skip 列 SA-089 為 SKIP、不算失敗；.regress-realhome 例外清單目前為空。憑證檔（litellm-moda／claude-oauth／nvidia、Workspace/.env、~/.ommd/token.json、含 token/key/secret/credential 檔名）以 is_forbidden 排除；checks.md 標的 moda-master-key 命中為既有金鑰路徑說明文字與測試用例，非憑證外洩。release-e2e.sh 新增案例在既有假 HOME 下執行（檔頭第 9～10 行），不碰真 HOME。reference/lifecycle.md、reference/scripts.md 已同步。無繞過防護、無無關改動、無備份暫存檔。非阻擋備註：moda_env.py 檔頭寫假 HOME「在沙盒內建」，實作是 TMPDIR 下 mkdtemp，文字不一致；驗收腳本自身以 exit 86 結束時會被誤判為 HOME-GUARD 中止；break 時 log 一律寫「改動 Claude Code 設定」，新增路徑命中時措辭不精確。三者皆不影響防護正確性。

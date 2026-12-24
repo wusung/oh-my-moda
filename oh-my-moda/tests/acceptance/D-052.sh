@@ -193,7 +193,7 @@ print("asked=%d" % asked)
 PY
 PR=$(timeout 60 python3 -I "$ROOT/pty.py" "$BIN" "$ROOT/out/inter.pty" y n 2>&1 | head -5)
 PTXT=$(tr -d '\r' < "$ROOT/out/inter.pty" | sed 's/\x1b\[[0-9;?]*[A-Za-z]//g')
-QS=$(grep -o "此專案的 .mcp.json 有新的 MCP 伺服器：'[^']*'" <<<"$PTXT" | sed "s/.*：//" | paste -sd,)
+QS=$(grep -o "此專案的 .mcp.json 有新的 MCP 伺服器：'[^']*'" <<<"$PTXT" | sed "s/.*：//" | awk '!seen[$0]++' | paste -sd,)  # 2026-12-24（REGRESS-37f7cf48f 第 6 項）：TUI 重繪使同一行提示重複，去重後比對；產品行為正確（asked=2）。
 CH=$(jq -c --arg p "$(pwd -P)" '.projects[$p] | [.enabledMcpjsonServers, .disabledMcpjsonServers]' "$HOME/.ommd.json" 2>/dev/null)
 SAME5=$(cmp -s "$ROOT/mcp-before5.json" .mcp.json && [ -z "$(ls -A .claude)" ] && echo 未改 || echo "已改：$(ls -A .claude | paste -sd,)")
 SPI=$(st ay bn)

@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-71-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 891621f08a3584aa2d1ca15b7cb69e6290168e92
+**Review：** PASS
+
+本 PR 僅新增設計文件 docs/design/native-agents.md（75 新增／0 刪除），無程式碼變更，與 commit 訊息「design: 以 Claude Code 內建 agent 管理取代 watchdog（herdr 只當終端）」一致。自動檢查無異常：無備份/暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 變動、無資源/策略路徑、無憑證外洩。內容與既有規範無衝突（watchdog 最終移除、herdr 僅作終端、Stop hook ≤3 次擋續做、身分判定 fail-closed 等），階段性實作與 reference 檔同步留往後 P1+ PR。無缺陷，判定 PASS，platform 可以 merge commit 合併至 main（非資源/策略路徑，無需由使用者在 GitHub 合併）。

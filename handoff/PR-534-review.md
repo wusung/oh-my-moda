@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-534-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 09b458dcac16dccb6680e32644c21e0897398f10
+**Review：** PASS
+
+判定摘要：PR #534 僅改動測試用 mock（oh-my-moda/crates/oh-my-moda-cli/tests/sa043_permission_prompts.rs +6 行、sa074_run_loop.rs +5 行），共 11 行新增、0 行刪除，未碰 production code、scripts/hooks/.claude/.github/AGENTS.md，無備份暫存檔、無巢狀重複目錄、無衝突標記、無憑證。兩處新增的 `GET ` 處理與既有參照實作 common/mod.rs:62-67（D-060）完全一致：偵測 ommd 發訊息前的 GET /v1/models 預探，回 404 並以 `content-length: 2` 傳 `{}`（正確為 2 位元組），再 continue，不寫入 sink、不計入 hits、不消耗 canned response，故 sa043 的 bodies.get(1) 位移與 sa074 的 hits 計數不致受影響。sa043 屬 REQ-043（--permission-prompts）黑箱，sa074 屬 REQ-016（--run 互動循環）黑箱，修正僅補齊 mock 對 D-060 要求的請求，不變更驗收條件語意。PR 所言 cargo test --test sa043_permission_prompts 11 passed、--test sa074_run_loop 2 passed 與改動相稱。判定 PASS，可合入 main。

@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-157-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** a6ce08eb4fd212fd27844ddec0b1a133c6d9facd
+**Review：** PASS
+
+審查摘要：D-022（PR #157）只改動與 session 名稱／UUID 相關的七個檔，符合合併單驗收條件與 REQ-010 AC-010-02（REQ-010-session-resume.md:85：`--resume <非 UUID>` 零命中 exit 2 並訊息 `invalid session id format`；未知 UUID exit 1 `session not found`；唯一命中載入；多重命中 exit 2）。缺陷 (b) 已修：`--name` 不再綁共享佔位 `DEFAULT_SESSION_UUID`，改 `create_named_session()` 產生 `Uuid::new_v4()` 獨立記錄，具名 session 不再互相覆寫 name/cwd/last_used_unix，也不再共享 transcript；`DEFAULT_SESSION_UUID` 已從 main.rs 移除且無程式碼殘留引用。缺陷 (a) 已修：`load_or_create` 建檔時即寫入當前 cwd，新具名 session 可被 `-c`/`most_recent_for_cwd` 精確比對定位；舊佔位記錄不刪不改，仍可 `--resume <name>`／picker 讀取。`default.rs` 互動 startup 改為對 active session 呼叫 `apply_session_name`（設終端標題、寫 name），不再碰佔位檔；無 `--name` 行為不變。新增 `tests/session_named_uuid.rs` 四個案並同步 `tests/resume.rs::resume_by_name` 斷言至 exit 2；`scripts/module-baseline.json` 只同步兩個基準行數，與 diff 一致。無與任務無關的改動、無鉤子／腳本行為變更、無備份暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無憑證。CI build/test/lint 由合併腳本另判，本判定僅就審查內容：可合入。

@@ -135,9 +135,11 @@ run c2b "$DENY" "$(bashscen "touch $ROOT/c2b/proj/T.txt")" "${BYP[@]}"
 if [ ! -e "$ROOT/c2b/proj/T.txt" ] && grep -qi 'denied' <<<"$TR"; then ok 2b "bypassPermissions（旗標）＋deny Bash(touch *)：被拒、未建檔；TR=$(cut -c1-140 <<<"$TR")"
 else ng 2b "bypassPermissions 下 deny 規則未生效：檔案存在=$([ -e "$ROOT/c2b/proj/T.txt" ] && echo 是 || echo 否)；TR=$(cut -c1-200 <<<"$TR")"; fi
 # 2c bypassPermissions（settings permissions.mode）＋deny Write：write 工具被拒
+# 2026-12-24 修正（REGRESS-37f7cf48f 第 2 項）：rc.1 對整支工具設 deny 時直接停用該工具（D-065），回 `No such tool available: write`，
+#   不走權限閘的 denied 訊息。移交單接受此結果；判定為「目標檔未建立」且 TR 為上述兩種之一。
 run c2c '{"permissions":{"mode":"bypassPermissions","deny":["Bash(touch *)","Write"]}}' \
   "$(jq -nc --arg p "$ROOT/c2c/proj/W.txt" '{tool:"write",input:{path:$p,content:"x\n"}}')" --permission-mode bypassPermissions
-if [ ! -e "$ROOT/c2c/proj/W.txt" ] && grep -qi 'denied' <<<"$TR"; then ok 2c "settings mode=bypassPermissions＋deny Write：write 被拒、未建檔；TR=$(cut -c1-140 <<<"$TR")"
+if [ ! -e "$ROOT/c2c/proj/W.txt" ] && grep -qiE 'denied|No such tool available: write' <<<"$TR"; then ok 2c "settings mode=bypassPermissions＋deny Write：write 被拒（停用或拒絕）、未建檔；TR=$(cut -c1-140 <<<"$TR")"
 else ng 2c "settings bypassPermissions 下 deny Write 未生效：TR=$(cut -c1-200 <<<"$TR")"; fi
 # 2d FR-248-03 其他模式：default／acceptEdits／auto／dontAsk／plan 下 deny Bash(touch *) 皆生效
 for m in default acceptEdits auto dontAsk plan; do

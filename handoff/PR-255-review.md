@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-255-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 5affb11b8727e2c9b183e20f1c80619ef869ab3d
+**Review：** PASS
+
+判定摘要：PR #255（SA-083-swe-20261564，head 5affb11b）僅動 plugin 指令族三個命令（validate/init/uninstall，new 改為委派 init）與 args.rs 參數定義，另更新 SA-083 驗收腳本與 swe 筆記；符合 REQ-063 驗收條件：
+- AC-063-03：validate 接受 <path>；檔案路徑做 JSON 語法解析，失敗輸出 line/column 錯誤位置並 exit 1；目錄路徑委派既有 validate_plugin_dir；不存在回 NOT_FOUND exit 1（acceptance 步驟 3 已斷言）。
+- AC-063-04：`init <name>` 以位置參數 <name>、`--directory` 為選項，符合 `[options] <name>`；預設於 ~/.claude/skills/<name>/ 建立並寫入合法 plugin.json manifest（步驟 4 已斷言）。
+- AC-063-05：uninstall 移除註冊並同步刪除 ~/.claude/skills/<plugin> 技能目錄（步驟 5 已斷言）。
+- AC-063-01/02：list/install/disable/enable 未於本 PR 動過；查詢鍵與註冊鍵統一已於 PR #209/#249 併入本 tree（見 SA-083.md 筆記），本 PR 不回溯修。
+CI 阻擋點（shellcheck SC1073/SC1072，SA-083.sh 訊息字串內反引號 `init <name>`）已移除；merge-platform 回報本機 shellcheck EXIT=0、bash -n、cargo check --workspace --tests、module_lint OK 204（僅 SHRINK 非違規）、build-test 與 clippy 在此 head 已通過。
+自動檢查：無巢狀重複目錄、無備份／暫存檔、無衝突標記、無憑證、未碰 scripts／hooks／.claude／.github／AGENTS.md，所有 .rs 位於 crates/，可編譯。
+
+小觀察（不列為缺陷，不阻合）：SA-083.sh 步驟 4 的 ok/ng 訊息仍寫「--name」，與新的位置參數用法不符；uninstall 非 purge 路徑的訊息寫「技能目錄尚保留於磁碟」，實際已移除。建議以 follow-up 改訊文。

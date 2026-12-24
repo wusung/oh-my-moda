@@ -109,7 +109,8 @@ PY
 
 echo "== 3 機密鍵遮罩"
 SEC="sk-d082-$(head -c8 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-J "{\"command\":\"echo D082-VISIBLE\",\"api_key\":\"$SEC\",\"nested\":[{\"Access-Token\":\"$SEC\"}]}"; run secret deny bash "$ROOT/in.json"
+# 2026-12-24 修正（REGRESS-37f7cf48f 第 4 項；PM Q1）：echo 為唯讀、rc.1 不送分類器；改用非唯讀 touch，prompt 仍含 D082-VISIBLE。
+J "{\"command\":\"touch D082-VISIBLE.txt\",\"api_key\":\"$SEC\",\"nested\":[{\"Access-Token\":\"$SEC\"}]}"; run secret deny bash "$ROOT/in.json"
 { [ "$NCLS" -ge 1 ] && ! grep -qF "$SEC" "$PR" && grep -qF '"api_key":"***"' "$PR" && grep -qF '"Access-Token":"***"' "$PR" && grep -qF D082-VISIBLE "$PR"; } \
   && ok 3 "api_key 與巢狀 Access-Token 皆為 ***，原值不在 prompt，其他參數保留" || ng 3 "分類器請求=$NCLS 含原值=$(grep -cF "$SEC" "$PR")｜$(grep -F '{' "$PR" | sed "s/$SEC/<SEC>/g" | cut -c1-300)"
 

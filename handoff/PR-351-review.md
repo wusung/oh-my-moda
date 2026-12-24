@@ -19,3 +19,6 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-351-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** ed029c738a0343fca8d0ba8a1ae3119369f869f0
+**Review：** PASS
+本 PR 僅新增 swe tab 編號撞號防護：herdr-prompt-guard.sh 在 `tab create` 時解析 `--cwd`，對 `(rel-)swe-<n>` label 呼叫 scripts/py/swe_tab_label.py 做 fail-closed 檢查（開著的 tab 同號、或本機／origin 已有同號分支且 `--cwd` 不在該分支 worktree 內即擋下；放行不印出、exit 0），並同步更新 guards.md／scripts.md 說明與新增 hooks-test.sh、test_swe_tab_label.py 測試。靜態審查未發現正確性缺陷、憑證外洩、繞過防護或無關改動；測試案例與沙盒假 repo 狀態相容。建議 PASS，交由 platform 以 merge commit 合入 main。

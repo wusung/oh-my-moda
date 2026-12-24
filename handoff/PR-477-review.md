@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-477-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** e35f4977ab9f2ab41ddb6a2df538431f747de491
+**Review：** PASS
+
+D-058 符合 backlog 的 PM 裁決：PermissionMode 改用自訂 Deserialize，經 from_str_value 不分大小寫解析，接受 Claude Code 的 camelCase 六個值與舊的 PascalCase／manual／accept；default 對應 Manual；Serialize 輸出 camelCase。permissions.defaultMode 在 from_file 逐檔正規化為 mode，兩者並存時以 defaultMode 為準，不會跨層互相干擾。CLI 的 parse_permission_mode 委派同一個函式，錯誤訊息列出合法值。CLI 現在可傳 bypassPermissions／auto，這兩個模式仍經 permission_gate 的 bypass／auto gate 管控。透過 settings 的 pub use 與 lib.rs 的 pub use settings::* 保留公開路徑，permission.rs、permission_gate.rs 的既有引用不受影響。scripts/module-baseline.json 只把 settings.rs 基準下修到 1497，對應把 enum 搬出 settings.rs 與 merge main 的結果，屬任務相關。docs/notes/swe/D-058.md 是 swe 筆記。沒有發現 unwrap 處理使用者輸入、吞掉錯誤、備份檔、巢狀目錄或憑證。測試涵蓋驗收條件 (a)～(e) 與序列化。
