@@ -1570,7 +1570,20 @@ ommd rm <id>                    # 刪除紀錄與日誌，印 Removed session <i
 - 每個會話有自己的日誌檔，存在背景會話目錄中。
 - 限制：只支援 Unix。不帶 prompt 的 `--bg`（背景互動會話）會立即結束並記為 `exited`。`attach` 跟隨輸出時按 Ctrl-C 會直接結束 attach，不會進入 resume。
 
-**已知限制：`--background`（`--bg`）不要與 `--worktree` 併用（D-248，v0.9.0 起，尚無修正版）。** 指定 worktree 名稱時，畫面顯示已啟動、結束碼 0，但背景工作會立即失敗，沒有執行；`ommd logs <id>` 會顯示 `a branch named '…' already exists`。沒有指定名稱時，工作會在多建立的另一個 worktree 內執行，位置與 `ommd agents` 顯示的不同。請先自行建立 worktree，再到該目錄啟動：
+v0.11.0 起（尚未出版），`--background`（`--bg`）可以與 `--worktree` 併用（D-248）：
+
+```bash
+ommd --background --worktree my-task -p "整理 CHANGELOG"
+```
+
+- 只建立一個 worktree，背景工作在其中執行，位置就是 `ommd agents` 顯示的目錄。沒有指定名稱時自動產生。
+- 同名的 worktree 或分支已存在時，直接報錯，結束碼 1，不會啟動背景工作。
+- `ommd respawn` 沿用同一個 worktree。該 worktree 已被刪除時報錯，結束碼 1，不會另外建立。
+- 背景工作結束後 worktree 會保留。以 `ommd attach <id>` 接續對話後，可用 `ExitWorktree` 離開並回到執行命令時的目錄。
+- 升級前以 `--worktree` 啟動的背景工作階段不能 `respawn`，請重新啟動一個。
+- `--add-dir` 請用絕對路徑：相對路徑會以 worktree 解析。
+
+**已知限制（v0.9.0 到 v0.10.0）：`--background` 不要與 `--worktree` 併用（D-248）。** 指定 worktree 名稱時，畫面顯示已啟動、結束碼 0，但背景工作會立即失敗，沒有執行；`ommd logs <id>` 會顯示 `a branch named '…' already exists`。沒有指定名稱時，工作會在多建立的另一個 worktree 內執行，位置與 `ommd agents` 顯示的不同。請先自行建立 worktree，再到該目錄啟動：
 
 ```bash
 git worktree add -b my-task ../my-task
@@ -4269,6 +4282,9 @@ ommd --add-dir ../shared-lib --print "/permissions"       # 列出目前的額�
 - 搭配 `--bare` 時，另外載入這些目錄的 `CLAUDE.md`、`AGENTS.md`（含 `.claude/` 下的同名檔）；沒有 `--bare` 時不載入。
 - `/permissions` 會分別列出來自 `--add-dir` 與 `additionalDirectories` 的目錄。
 
-已知限制：v0.11.0 以前，`acceptEdits` 對 Bash 檔案指令的自動放行只看目前目錄；`--background` 與 `--worktree` 併用時，相對路徑可能改以 worktree 解析，請用絕對路徑。
+已知限制：
+
+- v0.11.0 以前，`acceptEdits` 對 Bash 檔案指令的自動放行只看目前目錄。
+- `--background` 與 `--worktree` 併用時，相對路徑會改以 worktree 解析，請用絕對路徑（尚無修正版）。解析後的目錄不存在時會略過，警告只出現在 `ommd logs <id>`。
 
 （對應 SA-015）

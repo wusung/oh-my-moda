@@ -13,6 +13,7 @@ mod rm;
 mod stop;
 mod store;
 pub(crate) mod trust;
+pub(crate) mod worktree;
 #[cfg(test)]
 mod tests;
 
