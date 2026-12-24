@@ -5,7 +5,7 @@
 //! - 請求：`MAX_THINKING_TOKENS`（或呼叫端預設，來自 settings `alwaysThinkingEnabled`）有值時帶
 //!   `thinking:{type:"enabled",budget_tokens}`；未設不送（對標 Claude Code）。
 //! - 續回合：內部 OpenAI 格式訊息以 [`WIRE_KEY`] 攜帶，anthropic 路徑原樣放回 text／tool_use
-//!   之前；沒有 signature 的 thinking 端點無法驗證，不回送。
+//!   之前；空白 block 不回送，無簽章的非空白 thinking 原樣回送（D-105 a20，端點自己產生的內容）。
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -113,9 +113,10 @@ pub fn to_content(blocks: &[ThinkingBlock]) -> Vec<Value> {
     blocks.iter().map(|b| json!(b)).collect()
 }
 
-/// 把可回送的 thinking 掛到內部 OpenAI 格式的 assistant 訊息；沒有則不加欄位。
+/// 把非空白的 thinking 掛到內部 OpenAI 格式的 assistant 訊息；沒有則不加欄位。
+/// D-105 a20：無簽章的 thinking 也回送（工具續回合需以 thinking 開頭，否則 guard 會停用 thinking）。
 pub fn attach(message: &mut Map<String, Value>, blocks: &[ThinkingBlock]) {
-    let replay: Vec<Value> = blocks.iter().filter(|b| b.is_replayable()).map(|b| json!(b)).collect();
+    let replay: Vec<Value> = blocks.iter().filter(|b| !b.is_blank()).map(|b| json!(b)).collect();
     if !replay.is_empty() {
         message.insert(WIRE_KEY.to_string(), Value::Array(replay));
     }
