@@ -8,8 +8,15 @@ use d182_support::*;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
+/// 小寫集合；`Task` 與 `Agent` 視為同一工具（REQ-016 OQ-4）。
 fn set(names: &[String]) -> BTreeSet<String> {
-    names.iter().map(|n| n.to_ascii_lowercase()).collect()
+    names
+        .iter()
+        .map(|n| {
+            let l = n.to_ascii_lowercase();
+            if l == "task" { "agent".to_string() } else { l }
+        })
+        .collect()
 }
 
 fn lower(list: &[&str]) -> BTreeSet<String> {

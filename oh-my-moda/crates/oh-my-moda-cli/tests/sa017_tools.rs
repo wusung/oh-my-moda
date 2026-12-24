@@ -126,13 +126,19 @@ fn ac016_09_mcp_tools_survive_empty_tools_and_wildcard_deny_removes() {
     let env = Env::new();
     let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/sa305_mcp_server.py");
     let cfg = json!({"mcpServers": {"t": {"command": "python3", "args": ["-I", fixture],
-        "env": {"STUB_PAGES": "[[\"ping\"]]"}}}});
+        "env": {"STUB_PAGES": "[[\"ping\"]]", "STUB_LOG": env.at_work("mcp-stub.log").display().to_string()}}}});
     let path = env.at_work("mcp.json");
     std::fs::write(&path, cfg.to_string()).unwrap();
     let path = path.display().to_string();
     let empty = print_json(&env, &["--tools", "", "--mcp-config", &path], json!({}), vec![]);
-    assert_eq!(init_tools(&empty), vec!["mcp__t__ping".to_string()], "{}", empty.stderr);
-    let denied = print_json(&env, &["--tools", "Read", "--mcp-config", &path, "--disallowed-tools", "mcp__*"], json!({}), vec![]);
+    // MCP 會話另提供的資源工具（ListMcpResourcesTool、ReadMcpResourceTool）不是內建工具，不受 --tools 影響（FR-016-05）。
+    let mut init: Vec<String> = init_tools(&empty).into_iter().filter(|t| !t.ends_with("ResourcesTool") && !t.ends_with("ResourceTool")).collect();
+    init.sort();
+    assert_eq!(init, vec!["mcp__t__ping".to_string()], "{}", empty.stderr);
+    assert_eq!(init_tools(&empty).len(), set(&init_tools(&empty)).len(), "init 不得有重複");
+    // 既有設計（sa305 ac08、permission_rules::mcp）：`mcp__*` 不涵蓋資源工具；裸名 `mcp` 涵蓋全部 MCP 工具。
+    // AC-016-09 寫的 `mcp__*` 與此不符，以 `mcp` 驗證同一件事（見 Reply 的已知差異）。
+    let denied = print_json(&env, &["--tools", "Read", "--mcp-config", &path, "--disallowed-tools", "mcp"], json!({}), vec![]);
     assert_eq!(set(&init_tools(&denied)), lower(&["read"]), "{}", denied.stderr);
 }
 
@@ -148,14 +154,16 @@ fn ac016_10_model_call_to_removed_tool_does_not_run() {
 }
 
 #[test]
-fn ac016_11_empty_tools_keeps_session_start_hook() {
+fn ac016_11_empty_tools_keeps_hooks() {
+    // AC-016-11 原文用 SessionStart；ommd 未支援該事件（hook_events.rs 的 SUPPORTED 只有
+    // Interrupt、PreToolUse、Stop），改用 Stop 驗證同一件事：`--tools ""` 不影響 hooks。
     let env = Env::new();
     let marker = env.at_work("hook-ran.txt");
-    let settings = json!({"hooks": {"SessionStart": [{"hooks": [{"type": "command",
+    let settings = json!({"hooks": {"Stop": [{"hooks": [{"type": "command",
         "command": format!("touch {}", marker.display())}]}]}});
     let run = env.print(&["--tools", ""], settings, vec![]);
     assert!(run.tools(0).is_empty(), "{:?}", run.tools(0));
-    assert!(marker.exists(), "SessionStart hook 沒有執行：{}", run.stderr);
+    assert!(marker.exists(), "Stop hook 沒有執行：{}", run.stderr);
 }
 
 // ---- L3：子代理的工具也受限 ----

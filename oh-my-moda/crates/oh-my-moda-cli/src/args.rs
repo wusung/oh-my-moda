@@ -64,9 +64,10 @@ pub struct Args {
     /// Download a plugin .zip from the specified URL and load it for this session
     #[arg(long, value_name = "URL")]
     pub(crate) plugin_url: Option<String>,
-    /// --tools flag：要開放的內建工具清單；`std::vec::Vec<String>`（clap derive 將 `Vec<T>` 視為多值，見 parse_tools，REL-v0.1.4）。
-    #[arg(long, value_name = "TOOLS", value_parser = crate::tools::parse_tools)]
-    pub(crate) tools: Option<std::vec::Vec<String>>,
+    /// --tools flag：要開放的內建工具（原始引數；逗號與空白切分見 `tools::tool_tokens`）。
+    /// 未指定時為空。`num_args = 1..` 讓 `--tools Bash Edit Read` 收集每一個引數（REQ-016 FR-016-01）。
+    #[arg(long, value_name = "TOOLS", num_args = 1..)]
+    pub(crate) tools: Vec<String>,
     /// Tools that run without prompting, e.g. "Bash(git *) Edit" (comma or space separated; REQ-013)
     #[arg(long = "allowed-tools", visible_alias = "allowedTools", value_name = "TOOLS")]
     pub(crate) allowed_tools: Vec<String>,
@@ -257,7 +258,11 @@ pub struct Args {
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) strict_mcp_config: bool,
 
-    /// Restrict MCP server to only execute commands listed in allowed_commands
+    /// Restricted mode (partial; SA-050 batch 1): removes the built-in `bash` and `webfetch` tools
+    /// unless named in --tools; also enabled by OMMD_RESTRICTED=1 or CLAUDE_CODE_RESTRICTED=1.
+    /// Not yet restricted: settings sources (user, project, local), file-tool scope. Hooks, plugins
+    /// and MCP servers loaded by flags can still run commands. MCP allowedCommands still applies.
+    /// Not a security boundary.
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) restricted: bool,
 
