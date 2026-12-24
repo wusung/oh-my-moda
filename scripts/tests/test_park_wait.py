@@ -207,9 +207,18 @@ class Park(Repo):
         bl = self.root / "oh-my-moda" / "docs" / "requirements" / "backlog.md"
         bl.parent.mkdir(parents=True)
         self.set_state("CLOSED")
-        for st, n in (("In Progress", 1), ("Pending", 0), ("Done", 0)):
+        for st, n in (("In Progress", 1), ("Redo", 1), ("Pending", 0), ("Pending-Impact", 0), ("Deployed", 0), ("Done", 0)):
             bl.write_text(f"| ID | Source | Item | Status |\n|---|---|---|---|\n| {TID} | sa | x | {st} |\n")
             self.assertEqual(len(PW.scan(self.ctx, 0, TABS)), n, st)
+
+    def test_scan_redo_still_notifies(self):
+        """PR #757 review：Redo 任務開發期間 backlog 仍是 Redo（swe-redo-start.sh 不改 backlog），MERGED、CLOSED 都要通知 lead。"""
+        bl = self.root / "oh-my-moda" / "docs" / "requirements" / "backlog.md"
+        bl.parent.mkdir(parents=True)
+        bl.write_text(f"| ID | Source | Item | Status |\n|---|---|---|---|\n| {TID} | sa | x | Redo |\n")
+        for st in ("MERGED", "CLOSED"):
+            self.set_state(st)
+            self.assertEqual([k for k, _ in PW.scan(self.ctx, 0, TABS)], [f"park-{TID}-pr736-{st.lower()}"], st)
 
     def test_scan_closed_stops_after_lead_decision(self):
         """review #757：前置 PR 被關閉 → lead 在標記之後新寫裁決（作廢／Done／新 swe 派工單路徑）即停止；停放時已有的 **完成：** 不算。"""

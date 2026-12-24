@@ -24,8 +24,8 @@
   park_wait.py --root R scan                                stdin：herdr tab list JSON。每行 `<冷卻鍵>\\t<訊息>`：有標記的派工單，
                                                             前置 PR 已 MERGED 且原 swe label 的 tab 已關 → 通知 lead 派工接續（tab 還開著交規則 2 催原 swe；
                                                             tab list 無法解析 → 本輪不發）；CLOSED（未合入）→ 通知 lead 裁決，不自動開工。
-                                                            略過（停止通知）：同 Task ID 有編號更大的 swe 派工單（不比 mtime）；backlog 該列存在且不是
-                                                            In Progress（同 work_audit）；已開 task PR（PR 紀錄〔含 handoff/archive/〕內容的 **Worktree:**／
+                                                            略過（停止通知）：同 Task ID 有編號更大的 swe 派工單（不比 mtime）；backlog 該列為 Pending／
+                                                            Pending-Impact／Deployed／Done（Redo 照常通知）；已開 task PR（PR 紀錄〔含 handoff/archive/〕內容的 **Worktree:**／
                                                             **分支：** 指向本任務，不比 mtime）；CLOSED 另外：標記之後出現「停放當時沒有」的結案行
                                                             （close_marker CLOSE_RE）或另一張 swe 派工單絕對路徑（快照 .pump/park-snap-<ID>-pr<N>，
                                                             前置 PR OPEN 時每輪更新）
@@ -307,6 +307,9 @@ def ticket_tid(text, name, lbl):
     return L.SWE_SUFFIX_RE.sub("", m.group(1)) if m else name[: -len(f"-{lbl}.md")]
 
 
+# backlog 狀態為以下任一 → 停止通知；In Progress、Redo（開發中，backlog 維持 Redo）與其他狀態照常通知（PR #757 review）
+STOP_STATES = frozenset({"Pending", "Pending-Impact", "Deployed", "Done"})
+
 def scan(ctx, ttl, tabs_json=""):
     """→ [(冷卻鍵, 訊息)]：前置 PR 已 MERGED／CLOSED、仍待 lead 處理的停放任務。停止條件見檔頭。tabs_json：herdr tab list（推進器規則 2 已取得）。"""
     out, wts, hdir, labels = [], L.worktree_list(ctx), str(ctx.handoff) + "/", open_labels(tabs_json)
@@ -325,8 +328,8 @@ def scan(ctx, ttl, tabs_json=""):
         if any((q := LABEL_RE.search(o.name)) and label_no(q.group(1)) > label_no(lbl) for o in ctx.handoff.glob(f"{glob.escape(tid)}-*.md")):
             continue   # 同 Task ID 已有較新的 swe 派工單（swe 編號只增不減；不比 mtime：lead 派出新單後再改舊單不算）
         st = B.status(bl, tid)
-        if st is not None and st != "In Progress":
-            continue   # backlog 該列已不是 In Progress（作廢／退回 Pending／已完成；同 work_audit）
+        if st in STOP_STATES:
+            continue   # backlog 該列已退回 Pending 或已完成；Redo 仍在開發（swe-redo-start.sh 不改 backlog），照常通知（PR #757 review）
         if pr_opened(ctx, tid, lbl, text, wts):
             continue   # 已開 task PR（紀錄內容指向本任務的 worktree／分支）
         st = pr_state(ctx, n, ttl)
@@ -334,11 +337,11 @@ def scan(ctx, ttl, tabs_json=""):
         if st == "MERGED" and labels is not None and lbl not in labels:
             out.append((f"park-{tid}-pr{n}-merged", f"推進器（事實核對）：{tid}（{lbl}，派工單 {p}）等的前置 PR #{n} 已合入；"
                         f"{lbl} 的 tab 已關，worktree 與分支保留。請派 swe 接續（依派工單「接續」段：git merge main → 重跑測試 → task_pr.py 開 PR）；"
-                        "新派工單不要再寫「**等前置 PR：**」。開出 task PR、派新單或 backlog 改離 In Progress 後即停止通知。"))
+                        "新派工單不要再寫「**等前置 PR：**」。開出 task PR、派新單或 backlog 改為 Pending／Pending-Impact／Deployed／Done 後即停止通知。"))
         elif st == "CLOSED" and not decided:
             out.append((f"park-{tid}-pr{n}-closed", f"推進器（事實核對）：{tid}（{lbl}，派工單 {p}）等的前置 PR #{n} 已關閉、沒有合入；"
                         "不自動開工。請 lead 裁決（改做法接續、改等別的 PR〔改標記〕或作廢），裁決寫在該派工單標記之後：新的結案行（**作廢：**／**Done：**…）"
-                        "或新 swe 派工單的絕對路徑，或 backlog 該列改離 In Progress；之後即停止通知。"))
+                        "或新 swe 派工單的絕對路徑，或 backlog 該列改為 Pending／Pending-Impact／Deployed／Done；之後即停止通知。"))
     return out
 
 
