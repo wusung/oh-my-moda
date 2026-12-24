@@ -16,6 +16,7 @@
 
 ### 安全提醒
 - **Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰**，移除子程序的環境變數不能完全防止。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。目標 v0.12.0 修正（D-187）
+- **持有遠端控制金鑰的人，可以用 `/run` 等斜線指令，在執行 `--remote-control` 的主機上直接執行命令**，不會詢問，`deny` 規則也擋不住。v0.6.0～v0.11.0 都受影響。請把這把金鑰視同該主機的登入憑證；修正前，建議不要啟用 `--remote-control`，也不要以 `OMMD_REMOTE_BIND` 對外開放。連線沒有加密。目標 v0.12.0 修正（D-278）
 - **不要使用 acceptEdits 模式，任何專案都一樣**，請改用 default 模式逐次核准。v0.10.0 以前（含）的版本在該模式下可能未經核准就執行任意命令，或寫入、刪除不該更動的檔案。本版已修正，但還沒有完成驗收，驗收通過前請維持這項做法（D-134、D-135、D-140）
 - **不要使用 `bypassPermissions`，也不要在權限設定允許整個 `Bash`、`Bash(sh *)` 或 `Bash(bash *)`**。間接執行的刪除命令仍可能不經詢問就執行，包括刪除家目錄。需要這樣使用時，請在容器或虛擬機內執行，詳見已知限制（D-194、D-256）
 - **`-p` 不會詢問是否信任資料夾，仍會執行專案設定的 hooks**。在不可信的 repo 執行時，請加 `--setting-sources user` 或 `--safe-mode`（D-114）
@@ -279,6 +280,7 @@
 
 ### 安全提醒
 - **Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰**，移除子程序的環境變數不能完全防止。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。目標 v0.12.0 修正（D-187）
+- **持有遠端控制金鑰的人，可以用 `/run` 等斜線指令，在執行 `--remote-control` 的主機上直接執行命令**，不會詢問，`deny` 規則也擋不住。v0.6.0～v0.11.0 都受影響。請把這把金鑰視同該主機的登入憑證；修正前，建議不要啟用 `--remote-control`，也不要以 `OMMD_REMOTE_BIND` 對外開放。連線沒有加密。目標 v0.12.0 修正（D-278）
 - **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`。已用 `ommd auth login` 登入，或設定檔有 `providers.moda.apiKey` 時不受影響。這不是本版才有的問題，預計 v0.11.0 修正（D-242）
 - **環境或設定檔的 `env` 中有 `ANTHROPIC_BASE_URL`，而沒有設定 `OMMD_BASE_URL` 時，moda 金鑰會被送往該端點**，包括 `MODA_API_KEY`、`OMMD_API_KEY`、`providers.moda.apiKey` 與 `ommd auth login` 儲存的金鑰。請以 `OMMD_BASE_URL` 明確指定端點。這一項與上一項的金鑰若已送到不信任的端點，請撤銷並重新產生。這不是本版才有的問題，預計 v0.11.0 修正；`OMMD_API_KEY` 在修正後仍會送往該端點，請照樣以 `OMMD_BASE_URL` 指定（D-242）
 - **使用 v0.10.0-rc.5 以前（含）的版本，或 v0.8.0、v0.9.0 時，工具核准提示顯示的命令可能被偽裝，與實際執行的不同**。用這些版本處理不可信的內容（陌生 repo、網頁、他人提供的檔案）時，請在容器或虛擬機內執行，不要只依賴核准提示。本版已修正（D-180）
@@ -589,6 +591,7 @@
 
 ### 安全提醒
 - **Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰**，移除子程序的環境變數不能完全防止。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。目標 v0.12.0 修正（D-187）
+- **持有遠端控制金鑰的人，可以用 `/run` 等斜線指令，在執行 `--remote-control` 的主機上直接執行命令**，不會詢問，`deny` 規則也擋不住。v0.6.0～v0.11.0 都受影響。請把這把金鑰視同該主機的登入憑證；修正前，建議不要啟用 `--remote-control`，也不要以 `OMMD_REMOTE_BIND` 對外開放。連線沒有加密。目標 v0.12.0 修正（D-278）
 - **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`。已用 `ommd auth login` 登入，或設定檔有 `providers.moda.apiKey` 時不受影響。這不是本版才有的問題，預計 v0.11.0 修正（D-242）
 - **環境或設定檔的 `env` 中有 `ANTHROPIC_BASE_URL`，而沒有設定 `OMMD_BASE_URL` 時，moda 金鑰會被送往該端點**，包括 `MODA_API_KEY`、`OMMD_API_KEY`、`providers.moda.apiKey` 與 `ommd auth login` 儲存的金鑰。請以 `OMMD_BASE_URL` 明確指定端點。這一項與上一項的金鑰若已送到不信任的端點，請撤銷並重新產生。這不是本版才有的問題，預計 v0.11.0 修正；`OMMD_API_KEY` 在修正後仍會送往該端點，請照樣以 `OMMD_BASE_URL` 指定（D-242）
 - **工具核准提示顯示的命令可能被偽裝，與實際執行的不同**。處理不可信的內容（陌生 repo、網頁、他人提供的檔案）時，請在容器或虛擬機內執行，不要只依賴核准提示。v0.8.0、v0.9.0 沒有修正版，v0.10.0 起已修正（D-180）
@@ -876,6 +879,7 @@
 
 ### 安全提醒
 - **Bash 工具執行的命令可能取得 ommd 使用中的 API 金鑰**。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。目標 v0.12.0 修正（D-187）
+- **持有遠端控制金鑰的人，可以用 `/run` 等斜線指令，在執行 `--remote-control` 的主機上直接執行命令**，不會詢問，`deny` 規則也擋不住。v0.6.0～v0.11.0 都受影響。請把這把金鑰視同該主機的登入憑證；修正前，建議不要啟用 `--remote-control`，也不要以 `OMMD_REMOTE_BIND` 對外開放。連線沒有加密。目標 v0.12.0 修正（D-278）
 - **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`；在本版，用 `ommd auth login` 登入或在設定檔寫 `providers.moda.apiKey` 也擋不住這兩個變數。這不是本版才有的問題，預計 v0.11.0 修正（D-242）
 - **環境或設定檔的 `env` 中有 `ANTHROPIC_BASE_URL`，而沒有設定 `OMMD_BASE_URL` 時，moda 金鑰會被送往該端點**，包括 `MODA_API_KEY` 與 `OMMD_API_KEY`。請以 `OMMD_BASE_URL` 明確指定端點。這一項與上一項的金鑰若已送到不信任的端點，請撤銷並重新產生。這不是本版才有的問題，預計 v0.11.0 修正；`OMMD_API_KEY` 在修正後仍會送往該端點，請照樣以 `OMMD_BASE_URL` 指定（D-242）
 - **工具核准提示顯示的命令可能被偽裝，與實際執行的不同**。處理不可信的內容（陌生 repo、網頁、他人提供的檔案）時，請在容器或虛擬機內執行，不要只依賴核准提示。v0.8.0、v0.9.0 沒有修正版，v0.10.0 起已修正（D-180）
@@ -1100,6 +1104,7 @@
 
 ### 安全提醒
 - **Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰**，移除子程序的環境變數不能完全防止。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。目標 v0.12.0 修正（D-187）
+- **持有遠端控制金鑰的人，可以用 `/run` 等斜線指令，在執行 `--remote-control` 的主機上直接執行命令**，不會詢問，`deny` 規則也擋不住。v0.6.0～v0.11.0 都受影響。請把這把金鑰視同該主機的登入憑證；修正前，建議不要啟用 `--remote-control`，也不要以 `OMMD_REMOTE_BIND` 對外開放。連線沒有加密。目標 v0.12.0 修正（D-278）
 - **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`。已用 `ommd auth login` 登入，或設定檔有 `providers.moda.apiKey` 時不受影響。這不是本版才有的問題，預計 v0.11.0 修正（D-242）
 - **環境或設定檔的 `env` 中有 `ANTHROPIC_BASE_URL`，而沒有設定 `OMMD_BASE_URL` 時，moda 金鑰會被送往該端點**，包括 `MODA_API_KEY`、`OMMD_API_KEY`、`providers.moda.apiKey` 與 `ommd auth login` 儲存的金鑰。請以 `OMMD_BASE_URL` 明確指定端點。這一項與上一項的金鑰若已送到不信任的端點，請撤銷並重新產生。這不是本版才有的問題，預計 v0.11.0 修正；`OMMD_API_KEY` 在修正後仍會送往該端點，請照樣以 `OMMD_BASE_URL` 指定（D-242）
 - **使用 v0.10.0-rc.5 以前（含）的版本，或 v0.8.0、v0.9.0 時，工具核准提示顯示的命令可能被偽裝，與實際執行的不同**。用這些版本處理不可信的內容（陌生 repo、網頁、他人提供的檔案）時，請在容器或虛擬機內執行，不要只依賴核准提示。本版已修正（D-180）
@@ -2054,6 +2059,7 @@
 
 ### 安全提醒
 - **Bash 工具執行的命令可能取得 ommd 使用中的 API 金鑰**。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內使用權限受限、可隨時撤銷的金鑰。目標 v0.12.0 修正（D-187）
+- **持有遠端控制金鑰的人，可以用 `/run` 等斜線指令，在執行 `--remote-control` 的主機上直接執行命令**，不會詢問，`deny` 規則也擋不住。v0.6.0～v0.11.0 都受影響。請把這把金鑰視同該主機的登入憑證；修正前，建議不要啟用 `--remote-control`，也不要以 `OMMD_REMOTE_BIND` 對外開放。連線沒有加密。目標 v0.12.0 修正（D-278）
 - **環境中有 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 時，ommd 可能把這把金鑰送往目前設定的模型端點**，即使端點不是 Anthropic，而且優先於 `MODA_API_KEY`。執行 ommd 時請移除這兩個變數：`env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN ommd`。變數寫在設定檔的 `env`（包括 `~/.claude/settings.json`）時也有這個問題，請從設定檔移除；Claude Code 仍需要它時，改在執行 ommd 的 shell 設定 `OMMD_AUTH_TOKEN`。只設定 `OMMD_API_KEY` 擋不住 `ANTHROPIC_AUTH_TOKEN`；在本版，用 `ommd auth login` 登入或在設定檔寫 `providers.moda.apiKey` 也擋不住這兩個變數。這不是本版才有的問題，預計 v0.11.0 修正（D-242）
 - **環境或設定檔的 `env` 中有 `ANTHROPIC_BASE_URL`，而沒有設定 `OMMD_BASE_URL` 時，moda 金鑰會被送往該端點**，包括 `MODA_API_KEY` 與 `OMMD_API_KEY`。請以 `OMMD_BASE_URL` 明確指定端點。這一項與上一項的金鑰若已送到不信任的端點，請撤銷並重新產生。這不是本版才有的問題，預計 v0.11.0 修正；`OMMD_API_KEY` 在修正後仍會送往該端點，請照樣以 `OMMD_BASE_URL` 指定（D-242）
 - **工具核准提示顯示的命令可能被偽裝，與實際執行的不同**。處理不可信的內容（陌生 repo、網頁、他人提供的檔案）時，請在容器或虛擬機內執行，不要只依賴核准提示。v0.8.0、v0.9.0 沒有修正版，v0.10.0 起已修正（D-180）
@@ -6208,6 +6214,9 @@
 - SA-206: 新增 --list-models 選項，列出當前端點提供的所有可用模型 ID
 - SA-212: 新增 --remote-control-client <ADDR> 選項，允許連接遠端控制伺服器進行遠端控制和協作
 - SA-248: 新增 Core system prompt（身分與語氣、回應長度與格式、主動性界限）
+
+### 安全提醒
+- **持有遠端控制金鑰的人，可以用 `/run` 等斜線指令，在執行 `--remote-control` 的主機上直接執行命令**，不會詢問，`deny` 規則也擋不住。v0.6.0～v0.11.0 都受影響。請把這把金鑰視同該主機的登入憑證；修正前，建議不要啟用 `--remote-control`，也不要以 `OMMD_REMOTE_BIND` 對外開放。連線沒有加密。目標 v0.12.0 修正（D-278）
 
 ## v0.6.0-rc.3（2026-12-15，BATCH-20261215-0032，部署 78bf1e5c）
 - D-019: 互動模式 Agentic loop 上限改為可設定（--max-turns），預設 1000，耗盡時優雅結束而非直接終止
