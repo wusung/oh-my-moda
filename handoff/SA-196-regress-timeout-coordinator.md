@@ -37,3 +37,5 @@
 **進度（coordinator 2026-12-23 23:09:52）：** PR 仍 OPEN 在 review 佇列（單一 review tab 依「等最久者先審」，目前審 #705）；合入後收尾。
 
 **進度（coordinator 2026-12-24 08:51:39）：** PR #725 解衝突重推 head ebcd90c16，review PASS（PR APPROVED #725），排在 platform 合併佇列（推進器每輪推一張，#720 之後）。合入後通知 qa 端（SA196_LIMIT_SECS）並寫 Done。
+
+**Done（coordinator 2026-12-24 09:31:30）：** PR #725 已合入 main（d6225ba6f）。regress_timeout.py 生效：SA-196 回歸上限 600 秒，其他 300 秒；明確設定 REGRESS_TIMEOUT 仍優先。qa tab 目前不存在，已通知 lead 轉達 qa：SA196_LIMIT_SECS 可提高到 600 內，手動跑 SA-196 要背景跑（Bash 工具前景上限 600 秒）。
