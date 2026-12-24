@@ -36,6 +36,35 @@ impl Repo {
     pub fn worktrees(&self) -> Result<Worktrees, String> {
         Worktrees::list(&self.dir)
     }
+
+    /// `path`（已解析符號連結）所在的共用 git 目錄或主工作樹（D-250）。
+    /// `original_dir` 是進入 worktree 之前的目錄，可能就在主工作樹內。
+    pub fn main_containing(&self, path: &Path, worktrees: &Worktrees, original_dir: &Path) -> Option<Main> {
+        if path.starts_with(&self.common_dir) {
+            return Some(Main::GitDir);
+        }
+        let mut trees = if worktrees.main == self.common_dir {
+            // submodule 與 `--separate-git-dir` 登記的是 git 目錄。submodule 的 git 目錄記錄了工作樹；
+            // `--separate-git-dir` 沒有，只能由原目錄得知。
+            let recorded = rev_parse_path(&self.common_dir, "--show-toplevel");
+            let original = Repo::at(original_dir).filter(|repo| repo.common_dir == self.common_dir && repo.linked_root.is_none());
+            let original = original.and_then(|repo| rev_parse_path(&repo.dir, "--show-toplevel"));
+            recorded.into_iter().chain(original).filter_map(|tree| fs::canonicalize(tree).ok()).collect()
+        } else {
+            vec![worktrees.main.clone()]
+        };
+        trees.retain(|tree| path.starts_with(tree));
+        let tree = trees.pop()?;
+        // bare 庫沒有主工作樹；`.git` 設為 bare 時，登記的是它的上層目錄。查不到時照樣保護。
+        let bare = rev_parse(&self.common_dir, &["--is-bare-repository"]).is_some_and(|out| out == b"true");
+        (!bare).then_some(Main::Tree(tree))
+    }
+}
+
+/// 庫的主要部分，不屬於任何 linked worktree。
+pub enum Main {
+    GitDir,
+    Tree(PathBuf),
 }
 
 /// 庫登記的 worktree，路徑都已解析符號連結（目錄已不存在時為登記的路徑）。
@@ -65,11 +94,11 @@ impl Worktrees {
         Ok(Self { main, linked: paths.collect() })
     }
 
-    /// 包含 `path` 的最內層 worktree 是 `current` 以外的 linked worktree（D-034）。
-    pub fn in_other_linked(&self, path: &Path, current: &Path) -> bool {
+    /// 包含 `path` 的最內層 worktree；只在它是 `current` 以外的 linked worktree 時回傳（D-034）。
+    pub fn other_linked(&self, path: &Path, current: &Path) -> Option<&Path> {
         let all = self.linked.iter().chain([&self.main]);
         let owner = all.filter(|root| path.starts_with(root)).max_by_key(|root| root.components().count());
-        owner.is_some_and(|root| *root != self.main && root != current)
+        owner.map(PathBuf::as_path).filter(|root| *root != self.main && *root != current)
     }
 }
 

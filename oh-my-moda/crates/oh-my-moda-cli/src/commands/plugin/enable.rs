@@ -1,5 +1,6 @@
 use crate::*;
 use super::state::{find_plugin, load_registry, save_registry};
+use oh_my_moda_config::printable::printable;
 
 pub(crate) fn run(plugin: String, _args: &Args, _mcp_config: &McpConfig) {
     let mut reg = match load_registry() {
@@ -11,7 +12,7 @@ pub(crate) fn run(plugin: String, _args: &Args, _mcp_config: &McpConfig) {
     };
 
     let Some(pos) = find_plugin(&reg, &plugin) else {
-        eprintln!("Error: PLG_ENABLE_NOT_FOUND 找不到外掛 '{}'，請先執行 'ommd plugin install {}'", plugin, plugin);
+        eprintln!("Error: PLG_ENABLE_NOT_FOUND 找不到外掛 '{}'，請先執行 'ommd plugin install {}'", printable(&plugin), printable(&plugin));
         std::process::exit(1);
     };
     reg.plugins[pos].enabled = true;
@@ -19,5 +20,5 @@ pub(crate) fn run(plugin: String, _args: &Args, _mcp_config: &McpConfig) {
         eprintln!("Error: PLG_ENABLE_SAVE 儲存外掛註冊失敗：{e}");
         std::process::exit(1);
     }
-    println!("外掛 '{}' 已啟用", plugin);
+    println!("外掛 '{}' 已啟用", printable(&plugin));
 }

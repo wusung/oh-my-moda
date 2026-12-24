@@ -19,3 +19,5 @@
 - 派工單會加這一步：PR 開出後，swe 在派工單 Reply 寫 PR 編號、head 與建置位置，再通知 lead；由 lead 以【回覆 coordinator】通知你核對，swe 不直接 prompt coordinator。
 - 實擷核對在 PR 合併之前做，畫面不合時在同一張 PR 修。
 - 派出後在這裡補派工單的絕對路徑。
+
+**Done（lead 2026-12-24）：** B1 派工單為 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-355-swe-20262389.md ，Step 7 為 PR 開出後的核對步驟，由 lead 轉知 coordinator。

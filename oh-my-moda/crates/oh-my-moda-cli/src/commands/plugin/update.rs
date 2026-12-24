@@ -1,6 +1,7 @@
 //! `plugin update`：是否已安裝、能否更新都以安裝紀錄為準（D-263、REQ-331 FR-331-20）。
 
 use super::state::{find_plugin, load_registry, InstalledPlugin, PluginRegistry};
+use oh_my_moda_config::printable::printable;
 
 mod git;
 
@@ -52,7 +53,7 @@ async fn update_all(reg: &PluginRegistry) {
     if !skipped.is_empty() {
         println!("沒有更新的外掛（來源尚未支援更新）：");
         for entry in skipped {
-            println!("  {}：{}", entry.name, origin(entry));
+            println!("  {}：{}", printable(&entry.name), printable(&origin(entry)));
         }
     }
     if !failed.is_empty() {
@@ -72,6 +73,6 @@ fn origin(entry: &InstalledPlugin) -> String {
 }
 
 fn fail(message: &str) -> ! {
-    eprintln!("Error: {message}");
+    eprintln!("Error: {}", printable(message));
     std::process::exit(1);
 }

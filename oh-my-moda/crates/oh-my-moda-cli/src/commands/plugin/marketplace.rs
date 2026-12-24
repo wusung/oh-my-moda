@@ -1,11 +1,12 @@
 use crate::*;
+use oh_my_moda_config::printable::printable;
 
 pub(crate) fn run(subcommand: MarketplaceSubcommands) {
     // Actual plugin marketplace logic
     println!("Managing plugin marketplace");
     match subcommand {
         MarketplaceSubcommands::Search { query, limit } => {
-            println!("Searching marketplace for: {}", query);
+            println!("Searching marketplace for: {}", printable(&query));
             println!("Limit: {}", limit);
             println!("\nIn a full implementation, this command would:");
             println!("  1. Connect to configured plugin marketplace repositories");
@@ -16,9 +17,9 @@ pub(crate) fn run(subcommand: MarketplaceSubcommands) {
             println!("      in the ommd settings or using default community repositories.");
         }
         MarketplaceSubcommands::Info { plugin } => {
-            println!("Showing info for marketplace plugin: {}", plugin);
+            println!("Showing info for marketplace plugin: {}", printable(&plugin));
             println!("\nIn a full implementation, this command would:");
-            println!("  1. Query the plugin marketplace for information about '{}'", plugin);
+            println!("  1. Query the plugin marketplace for information about '{}'", printable(&plugin));
             println!("  2. Retrieve detailed information including:");
             println!("     - Latest version available");
             println!("     - Description and author information");

@@ -20,7 +20,7 @@ fn line_output_takes_only_the_first_field() {
 #[test]
 fn the_innermost_worktree_owns_a_path() {
     let list = Worktrees { main: "/r".into(), linked: vec!["/r/w1".into(), "/r/w1/in".into(), "/r/w2".into()] };
-    let other = |path: &str| list.in_other_linked(Path::new(path), Path::new("/r/w1"));
+    let other = |path: &str| list.other_linked(Path::new(path), Path::new("/r/w1")).is_some();
     assert!(other("/r/w2/f") && other("/r/w1/in/f"));
     assert!(!other("/r/f") && !other("/r/w1/f") && !other("/r/w22/f") && !other("/tmp/f"));
 }
