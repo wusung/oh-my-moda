@@ -47,6 +47,9 @@ push() { # key cooldown_s pane msg
 #   每 MAIN_SYNC_EVERY（180）秒 fetch 一次；落後 → ff，分岔 → merge-tree 無衝突才建同步 commit 再 ff（持 .pr-land.lock，不碰未提交改動、不推送）；
 #   衝突／被未提交改動擋住 → handoff/MAIN-SYNC-FAIL-coordinator.md（同一 origin/main sha 一次）。放第一個：本輪之後呼叫的 py 腳本即是新版。見 scripts/py/main_sync.py 檔頭
 python3 -I "$ROOT/scripts/py/main_sync.py" --root "$ROOT" --every "${MAIN_SYNC_EVERY:-180}" >/dev/null 2>&1
+#   commit-graph（含 changed-path Bloom filter）每 COMMIT_GRAPH_EVERY（3600）秒在背景重寫一次（PUMP-perf 2026-12-24）：各規則的「git log main … -- <路徑>」
+#   不必逐 commit 比對 tree（handoff 單檔 1.5～4.8 秒 → 0.2 秒），查詢結果不變。見 scripts/py/commit_graph.py 檔頭
+setsid python3 -I "$ROOT/scripts/py/commit_graph.py" --root "$ROOT" --every "${COMMIT_GRAPH_EVERY:-3600}" >/dev/null 2>&1 < /dev/null &
 
 # 2 swe-N（dev-N）：dev/handoff/fix 推本人；交出合併單（wait）或已完成（done）→ 立即關 tab（2026-12-06 起不等批次結果）
 tabs=$(herdr tab list --workspace $WS); panes=$(herdr pane list --workspace $WS); FINISHING=""; ACTIVE_IDS=" "; WORKING=""
@@ -98,9 +101,12 @@ done < <(jq -r '.result.tabs[]|select(.label|test("^(rel-)?swe-.+$"))|"\(.tab_id
 # 10 platform 批次驗證（使用者 2026-12-05：收集一段時間的版本後一次測試，有問題 feedback，沒問題再接下一輪）
 #    進行中的批次（BATCH-<id>-platform.md 尚無 docs/batches/<id>.md）→ 推 platform 繼續；
 #    沒有進行中的批次、有待驗證的合併單，且（最舊的已等 BATCH_WAIT 秒，或沒有 swe 還在開發）→ 開新一輪
-pend=(); oldest=""
+#    各合併單狀態先以 merge_facts.py 一次判定（PUMP-perf 2026-12-24：逐張 bash merge_facts 各跑一次 git worktree list＋python，約 280 張一輪 90～180 秒）；
+#    陣列沒有的（或本輪 swe-fix-start.sh 開過 worktree 後）退回 bash merge_facts
+pend=(); oldest=""; declare -A MF=()   # bash-ok: 規則 10 批次判定結果的查表（merge_facts.py，PUMP-perf）
+while IFS=$'\t' read -r mfp mfl; do MF[$mfp]=$mfl; done < <(python3 -I "$ROOT/scripts/py/merge_facts.py" --root "$ROOT" "$HANDOFF_DIR"/*-merge-platform.md 2>/dev/null)
 for mr in $(ls -tr "$HANDOFF_DIR"/*-merge-platform.md 2>/dev/null); do
-  IFS=$'\t' read -r mst mid mfact <<<"$(merge_facts "$mr")"
+  IFS=$'\t' read -r mst mid mfact <<<"${MF[$mr]-$(merge_facts "$mr")}"   # bash-ok: 既有行改先查 merge_facts.py 的結果，沒有才逐張 bash merge_facts
   case "$mst" in
     pending) pend+=("$mr"); [ -n "$oldest" ] || oldest=$(stat -c %Y "$mr") ;;
     trial) ;;   # swe-ommd 試跑，不進批次
@@ -115,7 +121,7 @@ for mr in $(ls -tr "$HANDOFF_DIR"/*-merge-platform.md 2>/dev/null); do
           [[ "$ACTIVE_IDS" == *" $mid "* ]] && continue   # 已有 dev-N 在處理該任務（規則 2 的 fix／dev 階段）
           # 合併後測試沒過 → 自動開新 dev-N 沿用原分支修（swe-fix-start.sh；名額滿就排隊，下一輪再試）
           # verifyfail_route.py：暫停中（`SWE-FIX SKIP <ID> 暫停中`）不推、狀態改變才記 log；其他 SKIP 推 triage／rel-triage（2026-12-24 PUMP-paused-verifyfail）
-          r=$(bash "$(dirname "$0")/swe-fix-start.sh" "$mid" 2>&1 | tail -1); vr=$(python3 -I "$ROOT/scripts/py/verifyfail_route.py" --state-dir "$CD" "$mid" "$r")
+          r=$(bash "$(dirname "$0")/swe-fix-start.sh" "$mid" 2>&1 | tail -1); vr=$(python3 -I "$ROOT/scripts/py/verifyfail_route.py" --state-dir "$CD" "$mid" "$r"); MF=()   # bash-ok: 開過 worktree，其餘合併單改回逐張 bash merge_facts（與批次前行為相同）
           [ "$vr" = quiet ] || log pump "verify-fail $mid：$r"
           case "$vr" in skip|quiet) ;; *)   # 輔助程式失敗（空輸出）照舊推 triage
             push "lead-verifyfail-$mid" 1800 "$([ "$vr" = rel-triage ] && echo "$RTRIAGE" || echo "$TRIAGE")" "推進器（事實核對）：$mid $mfact，自動開新 dev-N 失敗（$r）。請派新 swe 接續同一分支（cwd＝原 worktree），讀 $HANDOFF_DIR/$mid-verify-fail.md 修正後在該 worktree 內以 task_pr.py open $mid 重推（同一張 PR 更新）。$NS" ;; esac ;;
@@ -362,9 +368,13 @@ sa_rule5   # lib-roles.sh：cc-changelog.sh NEW → 900 秒；UPTODATE／FAIL �
 #   主執行檔不含時再查各並行槽 lines/*/deployed.json（--any-slot，DEPLOYED-PRECHECK-side-slot 2026-12-23：SA-100／SA-064 在並行槽被誤推改回 In Progress）：只在並行槽 → 不派 qa（會測主執行檔）、推 PM 開寫明該槽執行檔的 qa 單（6 小時冷卻）；已有未結案 qa 單涵蓋 → 不派不推
 dep_ids=$(rg -oP '^\|\s*\K[A-Za-z]+-[0-9A-Za-z-]+(?=\s*\|(?:[^|]*\|){2}\s*Deployed\s*\|)' "$BACKLOG" 2>/dev/null)
 qa_ids=(); pm_pushed=0
-for id in $(python3 -I "$ROOT/scripts/py/qa_gate.py" --root "$ROOT" order $dep_ids $(swe_task_ids)); do   # 去重＋正式版阻斷項排最前：PM 項目每輪只推一個，SA-248 不再排在 SEC-ommd-env 之後（2026-12-15 20:06～22:22 只推 pm-judge-SEC-ommd-env）
-  st=$(backlog_status "$id"); case "$st" in Deployed|Done) ;; *) continue ;; esac
-  if accepted "$id"; then
+#   逐 ID 的 backlog 狀態與驗收是否有效先以 accept_facts.py 一次查完（PUMP-perf 2026-12-24：逐 ID rg＋git＋acc_stale.py 一輪 180～550 秒）；陣列沒有的 ID 退回原函式
+r6_ids=$(python3 -I "$ROOT/scripts/py/qa_gate.py" --root "$ROOT" order $dep_ids $(swe_task_ids))   # 去重＋正式版阻斷項排最前：PM 項目每輪只推一個，SA-248 不再排在 SEC-ommd-env 之後（2026-12-15 20:06～22:22 只推 pm-judge-SEC-ommd-env）
+declare -A R6_ST=() R6_ACC=()   # bash-ok: 規則 6 批次查詢結果（accept_facts.py 輸出讀入的查表，PUMP-perf）
+while IFS=$'\t' read -r r6i r6s r6a; do R6_ST[$r6i]=$r6s; R6_ACC[$r6i]=$r6a; done < <(python3 -I "$ROOT/scripts/py/accept_facts.py" --root "$ROOT" --backlog "$BACKLOG" $r6_ids)
+for id in $r6_ids; do   # bash-ok: 既有迴圈改讀上一行先算好的 ID 清單（內容同原 qa_gate.py order）
+  st=${R6_ST[$id]-$(backlog_status "$id")}; case "$st" in Deployed|Done) ;; *) continue ;; esac   # bash-ok: 既有行改先查 accept_facts.py 的結果，沒有才逐 ID rg
+  if case ${R6_ACC[$id]-} in fresh) true ;; stale) false ;; *) accepted "$id" ;; esac; then   # bash-ok: 既有判斷改先查 accept_facts.py（fresh＝accepted 成立、stale＝不成立），其餘照舊呼叫 accepted
     [ "$st" = Deployed ] && [ $pm_pushed = 0 ] || continue
     case "$(acc_verdict "$id")" in
       PASS) push "pm-done-$id" 1800 "$RPM" "推進器（事實核對）：$id 的驗收檔最後一行是 ACCEPTANCE PASS，但 backlog 仍是 Deployed。請依 §4.2 C.3 把 $id 標為 Done（只改這一列），commit 後回覆 git log -1。$NS" ;;
