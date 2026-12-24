@@ -6,13 +6,14 @@ use std::sync::OnceLock;
 use super::normalize;
 use super::parse::{has_parent_dir, is_single_slash, parse, Form, TEXT_ONLY_TOOLS};
 use crate::permission_rules::{bash::compound_allow_note, parse_rule_parts, RuleDecision, RuleList};
+use crate::tool_names::canonical;
 
 /// CC 不會比對的寫法 → 建議的寫法；CC 有定義的寫法回 `None`。
 pub fn suggestion(rule: &str) -> Option<String> {
     let (tool, pattern) = parse_rule_parts(rule)?;
     let pattern = pattern.filter(|p| p != "*")?;
     let path = comparable(&pattern);
-    match tool.to_ascii_lowercase().as_str() {
+    match canonical(&tool).as_str() {
         "write" | "notebookedit" => Some(format!("Edit({path})")),
         "grep" | "glob" => Some(format!("Read({path})")),
         "fs" => Some(format!("Read({path})（讀取、列出）或 Edit({path})（寫入）")),
@@ -40,7 +41,7 @@ fn comparable(pattern: &str) -> String {
 pub(crate) fn inert_reason(rule: &str, list: RuleList) -> Option<String> {
     let (tool, pattern) = parse_rule_parts(rule)?;
     let pattern = pattern.filter(|p| p != "*")?;
-    let tool = tool.to_ascii_lowercase();
+    let tool = canonical(&tool);
     let is_path_rule = matches!(tool.as_str(), "read" | "edit");
     if is_path_rule && pattern.starts_with('!') {
         return Some(format!("permissions.{list} 尚不支援 '!' 例外"));
@@ -60,7 +61,7 @@ pub fn text_only_note(rule: &str, list: RuleList) -> Option<String> {
     if list == RuleList::Allow || inert_reason(rule, list).is_some() {
         return None;
     }
-    let tool = parse_rule_parts(rule)?.0.to_ascii_lowercase();
+    let tool = canonical(&parse_rule_parts(rule)?.0);
     match parse(rule, list) {
         Form::OwnText if TEXT_ONLY_TOOLS.contains(&tool.as_str()) => {}
         Form::Path { text: Some(_), .. } => {}

@@ -113,7 +113,7 @@ impl Bg {
         let stderr = self.log(&record);
         assert_eq!(record["exit_code"], 0, "{stderr}");
         let results = self.script.lock().unwrap().results.clone();
-        Finished { id: id.into(), record, out: Out { code: Some(0), results, stderr } }
+        Finished { id: id.into(), record, out: Out { code: Some(0), results, offered: Vec::new(), stderr } }
     }
 
     fn log(&self, record: &Value) -> String {
