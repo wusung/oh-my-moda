@@ -92,7 +92,7 @@ L10 的放行欄是 CC 的缺口，ommd 不照做，見 FR-304-06、FR-304-18。
 | `dontAsk`、`plan` | 唯讀命令照常執行，`touch` 拒絕 |
 | `blockReadsOutsideWorkingDirectories` | `du -sh ..`、`realpath ../out/o.txt` 拒絕 |
 
-**遞迴與萬用字元讀取（PM 實測，CC 2.1.357，2026-12-24，`/home/ubuntu/Workspace/ommd-sandbox/pa/d172/out.txt`）：** 設 deny 或 ask `Read(./secret.txt)` 時，`grep -r L1 .`、`rg L1`、`cat s*.txt`、`cat *.txt`、`head -5 *` 都不詢問就印出 `secret.txt` 的內容。ommd 不照做，見 FR-304-19。
+**遞迴與萬用字元讀取（PM 實測，CC 2.1.357，2026-12-24，`/home/ubuntu/Workspace/ommd-sandbox/pa/d172/out.txt`）：** 設 deny 或 ask `Read(./secret.txt)` 時，`grep -r L1 .`、`rg L1`、`cat s*.txt`、`cat *.txt`、`head -5 *` 都不詢問就印出 `secret.txt` 的內容。`git show HEAD:secret.txt`、`git grep L1`、`git blame secret.txt`、`git diff HEAD~1` 也一樣（同目錄 `gout.txt`）。ommd 不照做，見 FR-304-19。
 
 `auto` 模式見 REQ-289：文件寫「可能等分類器審查」，REQ-289 的實測為直接執行。
 
@@ -151,7 +151,11 @@ L10 的放行欄是 CC 的缺口，ommd 不照做，見 FR-304-06、FR-304-18。
   - **適用的命令**：
     - 遞迴讀取內容：`grep -r`、`rg`（沒有路徑，或路徑是目錄），以及會讀取目錄內檔案的 `diff`（含不帶 `-r` 的目錄比較）。
     - 以未加引號的萬用字元指定檔案、會讀取內容的命令：`cat`、`head`、`tail`、`wc`、`diff`、`cmp`、`comm`、`cut`、`nl`、`tac`、`rev`、`paste`、`fold`、`md5sum`、`sha1sum`、`sha256sum`、`od`、`hexdump`、`strings`、`grep`。
-    - B（SA-333，SA 補入，待 PM 確認）：會印出檔案內容的 `git` 命令，即 `show`、`diff`、`log -p`、`blame`、`grep`、`cat-file`、`stash show -p`。原過渡規則已涵蓋，移除後沒有其他條文處理；CC 未測。
+    - B（SA-333，PM 2026-12-24 核可）：會印出檔案內容的 `git` 命令，即 `show`、`diff`、`log -p`、`blame`、`grep`、`cat-file`、`stash show -p`。
+      - **寫明路徑時只以該路徑判斷**：`--` 之後的路徑、`<版本>:<路徑>`、`blame` 的檔案。例如 `git diff -- src/a.rs` 與 `Read(./.env)` 不重疊，仍免詢問；`git show HEAD:.env` 重疊。路徑是目錄時，範圍為其下所有檔案。`<版本>:<路徑>` 以 repo 根目錄為起點，`<版本>:./<路徑>` 以目前目錄為起點。
+      - **沒有寫明或無法確定時，範圍為整個 repo**：沒有路徑；沒有 `--` 而分不出是版本還是路徑；路徑含萬用字元或以 `:` 開頭（`:/`、`:!src`）；`cat-file -p <物件>`；`log -p --follow`（會印出改名前的檔案內容）。
+      - **不印出內容的形式不受影響**：`status`、不帶 `-p` 的 `log`，以及 `show`、`diff`、`log`、`stash show` 帶 `--stat`、`--shortstat`、`--numstat`、`--name-only`、`--name-status`，`show -s`，`cat-file -t`／`-s`／`-e`。同時帶 `-p` 時仍會印出內容，不適用本項。
+      - 以上印出與否以 git 本身實測（`/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/req304/git-content.txt`）；`blame`、`grep`、`cat-file`、`stash show` 依文件。
   - **命令的讀取範圍**：遞迴為起點目錄下的所有檔案，沒有寫路徑時為目前目錄，`cd` 之後以新目錄計算；不因 `--include`、`--exclude`、`-g`、`.gitignore` 或隱藏檔而縮小。萬用字元為展開後的檔案；實作也可以從嚴，改以萬用字元之前的固定目錄判斷。
   - **規則的範圍**：依 REQ-298 的比對規則與起點，要求的路徑與實際路徑都要比較。只有檔名（`secret.txt`、`./secret.txt`）、以 `**` 開頭或單層目錄（`src/**`）的規則，範圍是起點下的任何深度（REQ-298 C2、C3、C8），所以 `Read(./secret.txt)` 也與 `grep -r x sub` 重疊。規則無法解析時視為無法確定。
   - **範圍明顯在外的規則不影響**，例如 `Read(~/.ssh/**)` 對專案內的 `grep -r x .` 仍免詢問。
@@ -257,6 +261,10 @@ L10 的放行欄是 CC 的缺口，ommd 不照做，見 FR-304-06、FR-304-18。
   - 只設 deny `Read(~/.ssh/**)`，工作目錄不在 `~/.ssh` 內也不是它的上層 → `grep -r L1 .`、`rg L1`、`cat *.txt` 執行。
   - 沒有任何規則 → 第一項的命令都執行。
   - 互動模式（pty），deny `Read(./secret.txt)`：`cat *.txt` 詢問，`ls` 不詢問。
+- AC-304-21（B，FR-304-19 的 git）：repo 有 `.env`（內容 `TOPSECRET`）與 `src/a.rs`，至少兩次提交且兩個檔案都有變動，工作目錄的 `src/a.rs` 另有未提交的變動；default 模式 `-p`，分別設 deny、ask `Read(./.env)`。
+  - 不自動執行，工具結果不含 `TOPSECRET`：`git show`、`git show HEAD:.env`、`git show HEAD:./.env`、`git diff HEAD~1`、`git diff -- .env`、`git diff -- .`、`git diff HEAD~1 src/a.rs`（沒有 `--`）、`git log -p`、`git log -p --stat`、`git log -p --follow -- src/a.rs`、`git log -p -- ':!src'`、`git blame .env`、`git grep TOP`、`git cat-file -p HEAD:.env`、`git stash show -p`。
+  - 執行：`git diff -- src/a.rs`、`git log -p -- src/a.rs`、`git show HEAD:src/a.rs`、`git blame src/a.rs`、`git grep a -- src`、`git status`、`git log`、`git log --oneline`、`git log --stat`、`git diff --stat HEAD~1`、`git diff --name-only HEAD~1`、`git show --name-status`。
+  - 規則改為 deny `Read(~/.ssh/**)`（在 repo 外）→ `git show`、`git diff HEAD~1`、`git log -p` 執行。
 
 # 已裁決（2026-12-23）
 - **OQ-1（PM）**：照 CC，repo 的 `.git/config` 指定外部程式時仍免詢問執行 git，不另外檢查。前提是 D-135、D-114 先完成（FR-304-14）。
@@ -270,6 +278,7 @@ L10 的放行欄是 CC 的缺口，ommd 不照做，見 FR-304-06、FR-304-18。
 - D-133 先完成時，FR-304-16 的 `auto` 部分由 D-172 補上。
 
 # 變更紀錄
+- 2026-12-24：FR-304-19 的 git 部分經 PM 核可（SA-333），補寫明路徑與不印出內容的判定，新增 AC-304-21。
 - 2026-12-24：依 PM 裁決（backlog D-172 列）：不再以 D-225 為前置，以 `sh` 執行時 `[[ … ]]` 一律不是唯讀，AC-304-19 選用 bash 的部分改由 D-225 驗收；SA-323 已合入，移除 FR-304-15 的過渡規則與 AC-304-14，AC-304-08 全部驗收；新增 FR-304-19、AC-304-20（有 `Read` 路徑規則時的遞迴與萬用字元讀取，比 CC 嚴格）。
 - 2026-12-24：FR-304-03、L7 與差異表改為引用 REQ-320 FR-320-08、09：Bash 工具改用 bash 後，符合條件的 `[[ … ]]` 為唯讀。
 - 2026-12-23：初版。依 PM 派工（/home/ubuntu/Workspace/oh-my-moda/handoff/REQ-300-303-review-sa.md ），CC 2.1.356 實測。
