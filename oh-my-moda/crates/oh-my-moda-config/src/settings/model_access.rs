@@ -8,9 +8,10 @@ pub(crate) mod key_policy;
 pub use key_policy::{Endpoint, EndpointSource, ModaKeyBlocked};
 
 use super::layer_merge::Origin;
-use super::{EnvLookup, Settings, DEFAULT_MODEL_ENDPOINT};
+use super::{Settings, DEFAULT_MODEL_ENDPOINT};
 use crate::credentials::{self, KeySource, DEFAULT_PROVIDER};
 use crate::printable::printable;
+use crate::settings_env;
 use key_policy::Decision;
 use std::path::{Path, PathBuf};
 
@@ -88,19 +89,19 @@ impl From<ModaKeyBlocked> for AccessDenied {
 
 impl Settings {
     /// 生效的 endpoint 與它的來源：`model.endpoint` → `OMMD_BASE_URL` → `ANTHROPIC_BASE_URL`（舊名，警告一次）
-    /// → [`DEFAULT_MODEL_ENDPOINT`]。兩個變數都是行程環境優先，其次是 `~/.claude/settings.json` 的 `env`。
+    /// → [`DEFAULT_MODEL_ENDPOINT`]。行程環境已套用設定檔的 `env`，同名時設定檔優先（D-145）；
+    /// 專案層的 `env` 不套用，所以兩個變數都屬於使用者（REQ-292）。
     pub fn endpoint(&self) -> Endpoint {
         if !self.model.endpoint.is_empty() {
             return Endpoint { url: self.model.endpoint.clone(), source: EndpointSource::Settings };
         }
-        let env = EnvLookup::default();
         for (var, source) in [
             ("OMMD_BASE_URL", EndpointSource::OmmdBaseUrl),
             (key_policy::ANTHROPIC_BASE_URL, EndpointSource::AnthropicBaseUrl),
         ] {
-            if let Some(found) = env.get(var) {
-                env.warn_if_fallback(var);
-                return Endpoint { url: found.value, source };
+            if let Some(url) = settings_env::non_empty(var) {
+                settings_env::warn_if_fallback(var);
+                return Endpoint { url, source };
             }
         }
         Endpoint { url: DEFAULT_MODEL_ENDPOINT.to_string(), source: EndpointSource::Default }

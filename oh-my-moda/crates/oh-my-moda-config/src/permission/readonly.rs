@@ -96,9 +96,10 @@ pub fn judge(command: &str, place: &Place) -> Checked {
     Ok(())
 }
 
-/// 以目前行程的環境判定；Bash 工具的子行程沿用同一份環境變數。
+/// 以目前行程的環境判定；Bash 工具的子行程沿用同一份環境變數，只有 `HOME` 可能由設定檔另外指定（D-145）。
 pub fn check(command: &str, permissions: &PermissionsSettings, cwd: &Path, changed: bool, roots: impl FnOnce() -> Roots) -> Checked {
-    let vars = std::env::vars_os().map(|(k, v)| (k.to_string_lossy().into_owned(), v)).collect();
+    let home = crate::settings_env::settings_home().map(|home| ("HOME".to_string(), home.into()));
+    let vars = std::env::vars_os().map(|(k, v)| (k.to_string_lossy().into_owned(), v)).chain(home).collect();
     let rules = Restrictions::new(permissions, roots);
     let place = Place {
         cwd,

@@ -85,3 +85,8 @@
 **進展（lead，2026-12-25）：** D-220 派工單尚未寫，原因：PM 已把「開頭展開為空」的條文交 sa（/home/ubuntu/Workspace/oh-my-moda/handoff/D-220-empty-expansion-sa.md），條文未齊前不能派，a06 已列入範圍。sa 條文齊後寫派工單並送 PM 核對。swe 名額目前 4 個全滿（3 執行中、swe-20262391 done 無 PR），D-105 派不出去。未結案。
 
 **進展（lead，2026-12-25）：** D-220 派工草稿已寫（f17707bd2，含 a06 斷言），已送 PM 核對；核對後派出。**Done：** 草稿完成，待 PM 核對後派 D-220。
+
+### 結案（lead，2026-12-25）
+- D-220 派工草稿已寫（f17707bd2，含 a06 斷言），已送 PM 核對。D-220 派出前須等 D-256（PR #785）合入 main（見 D-220-lead.md 的 lead 裁決）。
+- D-194 追蹤於 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-220-lead.md`。
+- **Done：** 裁決完成，派工追蹤於 D-220-lead.md（草稿完成，待 D-256 合入後派出）。

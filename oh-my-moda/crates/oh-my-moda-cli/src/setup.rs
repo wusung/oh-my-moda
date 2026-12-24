@@ -13,6 +13,7 @@ pub(crate) mod model_unset; // D-064：未設定模型時列出可用模型並�
 pub(crate) mod proxy_check; // D-245：代理網址無法解析時，在送出任何請求前結束
 pub(crate) mod safe_mode_notice;
 pub(crate) mod sandbox_notice;
+pub(crate) mod settings_env; // D-145：套用設定檔的 env
 
 /// Copy a directory recursively from `src` to `dst`.
 pub(crate) fn copy_dir<P: AsRef<std::path::Path>, Q: AsRef<std::path::Path>>(src: P, dst: Q) -> std::io::Result<()> {
@@ -421,6 +422,7 @@ pub(crate) fn apply_config(args: &mut Args) {
         }
     }
     apply_debug(args);
+    oh_my_moda_config::settings_env::log_applied();
     oh_my_moda_config::path_rules::set_session_root(); // D-148：相對規則的起點
     // SA-015：須在 --worktree 切換 cwd 之前註冊，相對路徑才以啟動目錄解析。
     for warning in oh_my_moda_config::add_dir::register(&args.add_dir) {

@@ -43,3 +43,5 @@
 - AC-062-04：`rm <id>` 後 `--resume <同一短ID>` 可恢復對話（待 qa 於部署後實測）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #799 f77e55ac0f32b6ee508763f6b0af465b74c1a540（pr_merge.py）

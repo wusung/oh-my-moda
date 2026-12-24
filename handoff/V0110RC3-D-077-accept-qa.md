@@ -22,3 +22,7 @@
 **不改 backlog，不改產品程式，不判定。**
 
 ## Reply
+
+### 結案（lead，2026-12-25）
+- qa 補測完成（bdc3a5277）；PM 已判 ACCEPTANCE PASS（29ff740f9，moda 路徑替代情境接受，末尾 user 段列殘留）。
+- **Done：** 補測完成，PM 已判 PASS，結案。
