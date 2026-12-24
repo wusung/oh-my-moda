@@ -4,6 +4,7 @@
 use super::{hooks, layout, resolve_root, LoadedPluginSet};
 use crate::agent::Agent;
 use crate::skills::{self, SkillDefinition};
+use oh_my_moda_config::printable::printable;
 use std::path::{Path, PathBuf};
 
 /// 可載入的外掛內容。
@@ -68,7 +69,7 @@ impl Agent {
     pub fn load_plugin_from(&mut self, path: &str, source: &str) -> anyhow::Result<usize> {
         let LoadablePlugin { skills, skipped, root, tempdir } = discover_loadable(Path::new(path))?;
         for reason in skipped {
-            eprintln!("Warning: skipped plugin skill: {reason}");
+            eprintln!("Warning: skipped plugin skill: {}", printable(&reason));
         }
         // 只登記通過檢查的技能；不把上層目錄加入搜尋路徑，否則被略過的技能仍可用 `/skill` 執行。
         for skill in &skills {

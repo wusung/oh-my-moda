@@ -3,7 +3,7 @@
 //! 只供驗證使用：載入外掛時仍忽略壞欄位（REQ-147），由 [`super::layout`]、[`super::hooks`] 各自取用需要的鍵；
 //! 新增載入的鍵或改變可接受的型別時，同步更新 [`FIELDS`]。
 
-use oh_my_moda_config::printable::is_unprintable;
+use oh_my_moda_config::printable::{is_unprintable, printable};
 use serde_json::Value;
 
 /// 欄位可接受的型別。
@@ -116,11 +116,11 @@ pub fn check(manifest: &Value) -> ManifestProblems {
         Some(_) => {}
     }
     for (field, value) in fields {
-        let shown = field.escape_debug();
+        let shown = printable(field);
         match FIELDS.iter().find(|(name, _)| name == field) {
             None => out.warnings.push(format!("{shown}：未知欄位，載入時會忽略")),
             Some((_, kind)) if kind.accepts(value) => out.errors.extend(value_error(field, value)),
-            Some((_, kind)) => out.errors.push(wrong_type(&shown.to_string(), *kind, value)),
+            Some((_, kind)) => out.errors.push(wrong_type(&shown, *kind, value)),
         }
     }
     out

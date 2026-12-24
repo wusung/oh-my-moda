@@ -1,5 +1,6 @@
 use crate::*;
 use super::state::{find_plugin, load_registry, save_registry};
+use oh_my_moda_config::printable::printable;
 use std::path::PathBuf;
 
 pub(crate) fn run(plugin: String, purge: bool) {
@@ -12,7 +13,7 @@ pub(crate) fn run(plugin: String, purge: bool) {
     };
 
     let Some(pos) = find_plugin(&reg, &plugin) else {
-        eprintln!("Error: PLG_UNINSTALL_NOT_FOUND 找不到外掛 '{}'", plugin);
+        eprintln!("Error: PLG_UNINSTALL_NOT_FOUND 找不到外掛 '{}'", printable(&plugin));
         std::process::exit(1);
     };
     reg.plugins.remove(pos);
@@ -28,6 +29,7 @@ pub(crate) fn run(plugin: String, purge: bool) {
         .map(|home| home.join(".claude").join("skills").join(&plugin))
         .unwrap_or_else(|| PathBuf::from(format!(".skills/{}", plugin)));
 
+    let plugin = printable(&plugin);
     if skills_dir.exists() {
         match std::fs::remove_dir_all(&skills_dir) {
             Ok(()) => println!("已移除外掛 '{}' 及其技能目錄與註冊資訊", plugin),

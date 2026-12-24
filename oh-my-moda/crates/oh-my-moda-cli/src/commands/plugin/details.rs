@@ -1,5 +1,6 @@
 use crate::*;
 use super::state::load_registry;
+use oh_my_moda_config::printable::printable;
 
 pub(crate) fn run(plugin: String) {
     let plugin_path = std::path::Path::new(&plugin);
@@ -17,12 +18,12 @@ pub(crate) fn run(plugin: String) {
         }
     };
 
-    println!("Showing details for plugin: {}", plugin);
-    println!("  Path: {}", path_to_show);
+    println!("Showing details for plugin: {}", printable(&plugin));
+    println!("  Path: {}", printable(&path_to_show));
 
     let plugin_path = std::path::Path::new(&path_to_show);
     if !plugin_path.exists() {
-        println!("✗ Plugin path '{}' does not exist", path_to_show);
+        println!("✗ Plugin path '{}' does not exist", printable(&path_to_show));
         std::process::exit(1);
     }
 
@@ -32,21 +33,21 @@ pub(crate) fn run(plugin: String) {
             let estimated_tokens: usize = skills.iter()
                 .map(|s| s.description.len() + s.name.len())
                 .sum::<usize>() / 4 + skills.len() * 150;
-            println!("✓ Plugin '{}' details:", plugin);
+            println!("✓ Plugin '{}' details:", printable(&plugin));
             println!("  Type: Local directory");
             println!("  Components: {} skill(s)", skills.len());
             println!("  Projected token cost: ~{}", estimated_tokens);
             for skill in &skills {
-                println!("    - Name: {}", skill.name);
-                println!("      Description: {}", skill.description);
-                println!("      Dir: {}", skill.dir.display());
+                println!("    - Name: {}", printable(&skill.name));
+                println!("      Description: {}", printable(&skill.description));
+                println!("      Dir: {}", printable(&skill.dir.display().to_string()));
                 if let Some(script_path) = &skill.script_path {
-                    println!("      Script: {}", script_path.display());
+                    println!("      Script: {}", printable(&script_path.display().to_string()));
                 }
             }
         }
         Err(e) => {
-            println!("✗ Failed to get details for plugin '{}': {}", plugin, e);
+            println!("✗ Failed to get details for plugin '{}': {}", printable(&plugin), printable(&e.to_string()));
             std::process::exit(1);
         }
     }
