@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-796-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 4e08aa5a9363ef80c09d56fcc3948373304f48f0
+**Review：** FAIL
+- .claude/skills/oh-my-moda-workflow/reference/scripts.md｜實作缺陷｜wt-cleanup.sh 列的 ACTIVE 說明寫「`proc_guard.py evidence`」，但 scripts/py/proc_guard.py 的 CLI 只接受 `list`、`covers`（argparse choices=("list","covers")），照文件執行會失敗；證據判定是模組內部邏輯，不是 CLI 子指令，應改掉該子指令名稱後重推。
+
+審查範圍：PR.diff 19 檔（591／47）全部讀完，與 files.txt 一致。commit 宣稱的四項（/proc 不可列舉時 fail closed、D-187 讀不到 cwd／exe 的同使用者行程涵蓋、sandbox_gc 刪前以 pane cwd 重查、wt_target_gc 磁碟壓力下孤兒 ommd 放行）與程式碼一致。test_wt_target_gc 的 pct 語意（DISK_CLEAN_PCT=0 為壓力、101 為 normal）已核對，測試期望與程式一致。checks.md 列的 hooks-test.sh:789-790 為既有的憑證路徑防護測例字串（非外洩），本 PR 未改該段。未執行測試（只讀審查），結論以讀碼為準。修正範圍只有 scripts.md 一行，不需改程式碼。
