@@ -1495,7 +1495,7 @@ rc.1 changelog 與驗收補充：
   - **REBRAND、D-077 在 v0.10.0 已撤回**，只看合併是否在 v0.10.0 的歷史內會誤判為已出貨。
   - **REBRAND 的 changelog 須列為不相容變更：** `ommd --version` 由 `oh-my-moda-cli <版號>` 改為 `<版號> (oh my jet)`，解析這段輸出的腳本必須修改。出版與部署腳本已支援兩種格式（`ommd_version.py`）。
   - **SA-210：** #598、#653 已回移並隨 v0.10.0 出貨，rc.1 changelog 不重複列為新功能，只寫後續 PR 的改動。
-- **第 19 項：D-095（rel-pm，2026-12-24）。** 5f3c1569e（#775）在 main，但預覽只列出同一張 PR 的 D-144，原因與上列相同：D-095 先前的 PR #560 已隨 v0.10.0 出貨。切點核對、changelog 與人工派驗收都要加上它。
+- **第 19 項：D-095（rel-pm，2026-12-24）。** 5f3c1569e（#775）在 main，但預覽只列出同一張 PR 的 D-144，原因與上列相同：D-095 先前的 PR #560 已隨 v0.10.0 出貨。切點核對、changelog 與人工派驗收都要加上它。PM 已同意列入 rc.1 人工補派，共 19 項。
 - SA-114（`/copy`，PR #416）已隨 v0.10.0 出版但沒有驗收紀錄，不屬本版漏列；PM 併入同一輪驗收。
 
 **D-226＋D-227 已合入（rel-pm，2026-12-24，依 PM 通知）：PR #740，1a5eeb210，隨 v0.11.0 出貨；切分支條件與規劃完成標記不變。**
@@ -1782,7 +1782,7 @@ rc.1 changelog 與驗收補充：
 | `--config`（JSON、YAML） | deny 失效，沒有提示 | 同左 |
 | `OMMD_SETTINGS_FILE` 檔案存在；`--settings` 絕對路徑 | deny 生效 | 同左 |
 
-- **另外發現，已通知 PM：** `--config` 的 `max_tokens` 寫成數字時不採用，沒有提示，四個執行檔都一樣；寫成字串才生效。已寫入 usage.md，是否併入 D-273 由 PM 決定。
+- **另外發現，PM 裁決併入 D-273（2026-12-24）：** `--config` 的 `max_tokens` 寫成數字時不採用，沒有提示，四個執行檔都一樣；寫成字串才生效。v0.12.0 起採用數字，型別或值無效時報錯結束。usage.md 現有寫法保留，D-273 合入時再改。
 - **證據：** `/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/settingsfile273/`（`s.py`、`m.py` 與各 `.out`）。
 - [ ] **rc.1 驗收：** 依 backlog D-268，含背景、`respawn` 與多個會話同時啟動；以 rc.1 重跑 `settings268/s.py` 與 `settingsfile273/` 的兩支腳本。
 - [x] **usage.md：** #774 已改寫 D-268；rel-pm 補上 D-273 與 `max_tokens` 的寫法。
