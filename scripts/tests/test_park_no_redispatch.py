@@ -152,7 +152,7 @@ class Parked(Repo):
         self.write(f"{TID}-rel-swe-100.md", "")
         self.assertIsNone(PW.parked(self.ctx, TID), "rel-swe-100 比 swe-83 新且沒有標記")
         self.write(f"{TID}-swe-101.md", "**等前置 PR：** #740\n")
-        self.assertEqual(PW.parked(self.ctx, TID), 740)
+        self.assertEqual(PW.parked(self.ctx, TID), (740, "OPEN"))
 
     def test_other_task_prefix_ignored(self):
         self.write(f"{TID}-swe-83.md", "**等前置 PR：** #736\n")
