@@ -23,3 +23,5 @@
 **進度（coordinator 2026-12-25 04:13:02）：** PROC-review-bar-model：排在 #803 之後，#803 仍在等 review，故本單尚未開始實作（與 review_start.py 重疊）。
 
 **Received（coordinator 2026-12-25 05:29）：** #803 已合併，依優先序開始。派背景 agent 在 pr/review-bar-model（從 origin/main）實作：判定標準（只有列舉的情況 FAIL，其餘備註判 PASS）、備註不被解析為 FAIL、#793 沿用判定不把備註當附帶條件並補解析測試、review 分頁模型 claude-sonnet-5-6（環境變數可覆寫）。同 commit 更新 reference。完成後補 PR 號、head、POLICY 行與測試結果。
+
+**進度（coordinator 2026-12-25 05:39）：** 實作 PR #812（pr/review-bar-model，head 679d1fac2，POLICY auto，無敏感路徑）。內容：review 分頁模型預設 claude-sonnet-5-6（review_start.py REVIEW_MODEL_DEFAULT，環境變數 OMMD_REVIEW_MODEL 覆寫，非法值不開分頁）；判定標準改為「不確定 → 備註判 PASS」；備註區（**備註 起至 Reply 結尾）不進 FAIL 清單，review_reuse ④ 附帶條件不讀備註。測試：review 97 OK、全量 1518 OK、doc-refs 339 OK、bash_lint OK。**未驗證（需 live）：** 實際啟動模型（分頁狀態列與 patrol.log 的 model 行）；--model 覆寫在 moda 包裝下的行為是假設，未實機驗證；若 CLAUDE_MODA_MODEL 被設定，moda 改走 NIM，sonnet-5-6 可能不可用，本 PR 未處理。待 #812 合入與下一個 review 分頁啟動後補 Done。
