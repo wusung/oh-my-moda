@@ -40,6 +40,8 @@ fn l6_time_added_to_each_rm() {
                 }
             }
             take_records();
+            let [direct, guarded] = times.each_ref().map(|t| t.iter().min().unwrap().as_secs_f64() * 1000.0);
+            println!("{label}：直接 {direct:.2} ms，攔截 {guarded:.2} ms，增加 {:.2} ms（最小值）", guarded - direct);
             let [direct, guarded] = times.map(median);
             println!("{label}：直接 {direct:.2} ms，攔截 {guarded:.2} ms，增加 {:.2} ms（中位數，各 {rounds} 次）", guarded - direct);
         }
