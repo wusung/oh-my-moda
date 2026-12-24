@@ -121,6 +121,7 @@ flowchart LR
   - git hook `commit-msg` 在 `batch-*` 分支只放行腳本的合併（`OMMD_BATCH_MERGE=1`；git-guard 擋 agent 自設，也擋 `commit -n`、`commit-tree`）與只改測試報告／QA／批次報告／`usage.md` 的 commit（白名單在 `scripts/lib-batch.sh`）。
   - hook 擋不到 cherry-pick、rebase、fast-forward；**最後一道是 batch-done.sh 開 PR 前的歷史檢查**：每個合併訊息須為標準格式、內容須等於兩個父的乾淨合併（`git merge-tree`）、來源分支須在批次單表格且只合一次；一般 commit 只能改報告。不合規 → `BATCH-DONE FAIL`。
 - 測試一律 `cargo test --workspace --no-fail-fast`（不加時第一個失敗的 crate 就停，後面 crate 的失敗被遮住）。CI 的 build-test job（2026-12-09 起）以 `cargo nextest run --workspace --no-fail-fast`＋`cargo test --workspace --doc --no-fail-fast` 跑，失敗鍵格式與本機 cargo test 相同（ci-result.sh 對應 nextest binary-id）；只改文件（handoff／docs／tasks／*.md）的 push，build-test 以略過步驟結束、ci-result.sh 判 PASS／NOREGRESS（`SKIPPED` 行；沒有 `ommd-bin`，`BIN FAIL`）。
+- CI 的 `repeat-d197` job（手動觸發，2026-12-25 加入）：只認 `workflow_dispatch`，其他事件 skipped。建置與快取同 build-test（shared-key `build-test`、`save-if: false`），以 `cargo test --test <名>` 並行 7 個行程（`sa201_paste_collapse sa154_interactive_rendering d023_interactive_tool_rendering d064_default_model sa096_statusline sa202_interactive_tools sa074_run_loop`），每行程連跑 20 輪，每輪等全部結束；任一次失敗 job 即 FAIL，逐輪印結果與失敗輸出。不在 ci-result.sh 判定內；D-197 條件 2 證據＝該手動 run 的 URL 與結果。觸發與合併由使用者在 GitHub 執行。
 
 ### 3.3 批次逾時與撤下
 - 條件：批次分支存在且尚未開 PR（`PR NONE`），自批次 id 時間起算超過 3 小時（`BATCH_MAX`）。
