@@ -36,3 +36,5 @@
 - AC-180-11～16、18～21 的斷言未改。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #809 ab15b176287e79701cdbd2c0a4c8dcea6b3b294e（pr_merge.py）

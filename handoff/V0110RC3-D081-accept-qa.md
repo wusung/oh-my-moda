@@ -25,3 +25,15 @@
 **不改 backlog，不改產品程式，不判定。** 若有 transcript 或 stub 的實測需要，依 ACCEPT-procedure-qa.md 的隔離規定。
 
 ## Reply
+
+**qa 回覆（僅補測、未判定；部署 ommd @ 00c66170a）**
+- 腳本：`oh-my-moda/tests/acceptance/D-081-ext.sh`，commit `ce3b3a1a6`。
+- 驗收檔：`oh-my-moda/docs/acceptance/D-081.md` 末尾 `## 重驗`，commit `d0b05e722`。
+- 結果：
+  - X1 statusLine `cost.total_cost_usd`＝0.0198528，`ommd usage` 花費 $0.0198（輸入 3008 對 payload 3016）：不一致，❌。
+  - X1-dur `cost.total_api_duration_ms`＝0 恆為零；源碼 `statusline/payload.rs:138` 取 `snap.total_api_duration_ms`，production 未設值：❌。
+  - X2 stream-json `result.total_cost_usd`＝0.0099，`ommd usage` $0.0099：一致，✅。
+  - X3（僅記錄）：快照 25 分鐘、40 分鐘皆顯示 Last-known；無快照顯示明確錯誤。部署版門檻為 60 分鐘，與 FR-081-04 一致、與 AC-081-03 的 30 分鐘不一致，交 SA 裁決。
+- 驗收檔最後行：`QA 實測：FAIL（待 PM 判定）`（因 X1、X1-dur ❌）。
+- 通知：已送 rel-pm（wD:p2NZ）。
+- 未完成：兩個 commit 未含 Co-Authored-By trailer。主 tree 的 git rebase 被 guard 攔截，未以其他方式改寫 main 歷史；需要補 trailer 請 lead 裁決。
