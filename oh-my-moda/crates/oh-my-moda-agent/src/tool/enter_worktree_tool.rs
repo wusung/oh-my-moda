@@ -73,7 +73,7 @@ impl EnterWorktreeTool {
 
     /// 切換到 `worktree`（FR-189-03）並記錄；後續工具在此目錄執行。回傳附在結果訊息後的警告。
     fn switch_to(worktree: &Path, original_dir: &Path, entry: Entry) -> anyhow::Result<String> {
-        env::set_current_dir(worktree)?;
+        crate::cwd_observer::set_current_dir(worktree)?;
         Ok(state::enter(worktree, original_dir, entry).map(|w| format!("\nWarning: {w}")).unwrap_or_default())
     }
 

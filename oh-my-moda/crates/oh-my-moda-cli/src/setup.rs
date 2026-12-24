@@ -86,7 +86,7 @@ pub(crate) fn setup_worktree(requested: Option<String>) -> Result<std::path::Pat
             String::from_utf8_lossy(&added.stderr).trim()
         ));
     }
-    std::env::set_current_dir(&wt_path)
+    oh_my_moda_agent::cwd_observer::set_current_dir(&wt_path)
         .map_err(|e| format!("failed to enter worktree {}: {}", wt_path.display(), e))?;
     oh_my_moda_config::trust::rebind(); // 同一個 repo，沿用啟動時的信任判定（D-114）
     oh_my_moda_config::path_rules::set_session_root();

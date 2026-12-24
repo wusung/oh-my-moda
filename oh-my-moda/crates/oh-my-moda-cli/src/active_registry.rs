@@ -61,6 +61,32 @@ pub fn prune_stale(dir: &Path) {
     }
 }
 
+/// 改寫登記 cwd 所需的資料：登記檔路徑、pid_start、exe（啟動後不變）。
+static REGISTRATION: OnceLock<(PathBuf, u64, PathBuf)> = OnceLock::new();
+
+/// 以新的 cwd 改寫登記檔（pid_start 與 exe 不變）。格式完整寫入；失敗時改寫成無法解析的內容，讓清理腳本失敗關閉。
+pub fn rewrite_entry(path: &Path, pid_start: u64, cwd: &Path, exe: &Path) -> io::Result<()> {
+    fs::write(path, format_entry(pid_start, cwd, exe))
+}
+
+/// 登記改寫失敗時的標記：清理腳本讀到格式錯誤即退出 1，不刪除任何目錄。
+pub fn fail_closed(path: &Path) {
+    let _ = fs::write(path, b"unparseable\n");
+}
+
+/// `cwd_observer` 的觀察者：目前目錄改變（EnterWorktree、ExitWorktree、`--worktree`）時更新登記。
+/// 寫入失敗只印一行警告，並把登記改成失敗關閉的內容。
+pub fn on_cwd_change(cwd: &Path) {
+    let Some((path, pid_start, exe)) = REGISTRATION.get() else { return };
+    if let Err(e) = rewrite_entry(path, *pid_start, cwd, exe) {
+        fail_closed(path);
+        let _ = std::io::Write::write_fmt(
+            &mut std::io::stderr(),
+            format_args!("Warning: could not update the working directory registered for cleanup tools: {e}\n"),
+        );
+    }
+}
+
 /// 持有期間登記有效；離開作用域時刪除登記檔。
 pub struct Entry {
     path: PathBuf,
@@ -120,13 +146,16 @@ pub fn enroll() -> Option<Entry> {
         let cwd = std::env::current_dir()?;
         let exe = std::env::current_exe()?;
         prune_stale(&root);
-        register_in(&root, std::process::id(), start, &cwd, &exe)
+        let path = register_in(&root, std::process::id(), start, &cwd, &exe)?;
+        let _ = REGISTRATION.set((path.clone(), start, exe));
+        Ok(path)
     })();
     match result {
         Ok(path) => {
             if let Ok(c) = CString::new(path.as_os_str().as_encoded_bytes()) {
                 trap_term(c);
             }
+            oh_my_moda_agent::cwd_observer::install(on_cwd_change);
             Some(Entry { path })
         }
         Err(e) => {

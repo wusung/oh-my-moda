@@ -157,10 +157,10 @@ fn remove_worktree(main: &Path, path: &Path, force: bool) -> Result<(), String> 
 
 fn go_back(state: &WorktreeState, main: &Path) -> anyhow::Result<String> {
     let original = &state.original_dir;
-    if env::set_current_dir(original).is_ok() {
+    if crate::cwd_observer::set_current_dir(original).is_ok() {
         return Ok(format!("Returned to original directory: {}", original.display()));
     }
-    env::set_current_dir(main).map_err(|e| anyhow!("Cannot return to {} or {}: {e}", quoted(original), quoted(main)))?;
+    crate::cwd_observer::set_current_dir(main).map_err(|e| anyhow!("Cannot return to {} or {}: {e}", quoted(original), quoted(main)))?;
     Ok(format!(
         "The original directory {} no longer exists; returned to the main working tree instead: {}",
         quoted(original),

@@ -43,3 +43,29 @@ fn prune_stale_removes_dead_pid_and_keeps_live_self() {
     assert!(!base.join("2000000000").exists());
     let _ = fs::remove_dir_all(&base);
 }
+
+#[test]
+fn rewrite_entry_replaces_cwd_and_keeps_pid_start_and_exe() {
+    let base = std::env::temp_dir().join(format!("ommd-rewrite-test-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&base);
+    let path = register_in(&base, 4343, 77, Path::new("/tmp/main-repo"), Path::new("/tmp/ommd")).unwrap();
+    rewrite_entry(&path, 77, Path::new("/tmp/wt-x"), Path::new("/tmp/ommd")).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), b"77\t/tmp/wt-x\n77\t/tmp/ommd\n");
+    let _ = fs::remove_dir_all(&base);
+}
+
+#[test]
+fn rewrite_entry_failure_leaves_fail_closed_marker() {
+    let base = std::env::temp_dir().join(format!("ommd-failclosed-test-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&base);
+    let path = register_in(&base, 4444, 8, Path::new("/tmp/a"), Path::new("/tmp/ommd")).unwrap();
+    // 目標不可寫（以目錄佔住登記檔路徑）時寫入失敗，改寫標記應為無法解析的內容。
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    assert!(rewrite_entry(&path, 8, Path::new("/tmp/b"), Path::new("/tmp/ommd")).is_err());
+    fs::remove_dir(&path).unwrap();
+    fs::write(&path, b"8\t/tmp/a\n").unwrap();
+    fail_closed(&path);
+    assert_eq!(fs::read(&path).unwrap(), b"unparseable\n");
+    let _ = fs::remove_dir_all(&base);
+}
