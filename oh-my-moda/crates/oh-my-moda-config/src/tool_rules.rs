@@ -6,6 +6,7 @@
 //! （deny > ask > allow）。裸工具名的 deny（如 `Bash`）另將該工具自模型可用工具移除。
 //! 無效項目（未知工具、語法錯誤）不套用，回傳警告字串，程式繼續執行（FR-013-06）。
 
+use crate::path_rules::is_read_rule;
 use crate::permission_rules::{bash::compound_allow_note, check_rule_in, mcp_fully_denied, RuleList};
 use crate::settings::Settings;
 
@@ -93,6 +94,7 @@ pub fn apply_tool_rules(settings: &mut Settings, cli_allowed: &[String], cli_dis
     let (a, mut warnings) = merge_list("--allowed-tools", RuleList::Allow, &allowed, &mut settings.permissions.allow);
     let (d, w) = merge_list("--disallowed-tools", RuleList::Deny, &disallowed, &mut settings.permissions.deny);
     warnings.extend(w);
+    settings.permissions.unclear_read_rule |= disallowed.iter().any(|r| is_read_rule(r) && check_rule_in(r, RuleList::Deny).is_err());
     settings.allowed_tools = if allowed.is_empty() { None } else { Some(a) };
     settings.disallowed_tools = if disallowed.is_empty() { None } else { Some(d) };
     warnings

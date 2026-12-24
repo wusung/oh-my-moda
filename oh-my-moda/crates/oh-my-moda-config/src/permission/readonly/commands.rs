@@ -25,7 +25,7 @@ pub(super) struct Row {
     pub glob: bool,
     /// 會讀取檔案內容，適用 `Read(路徑)` 規則。
     pub reads: bool,
-    /// dash 與 bash 都是內建命令，不查 PATH。
+    /// dash 與 bash 都是內建命令，不查 PATH；引數由 `builtins` 檢查。
     pub builtin: bool,
     /// 設定後會改變行為的環境變數。
     pub env: &'static [&'static str],
@@ -193,9 +193,9 @@ const COMMANDS: &[Row] = &[
     free("nproc"),
     reads("od", Spec { attached: "w", ..values(flags("abcdfilosxv", &["output-duplicates", "width"]), "AjNSt", &["address-radix", "endian", "format", "read-bytes", "skip-bytes"]) }),
     reads("paste", values(flags("sz", &["serial", "zero-terminated"]), "d", &["delimiters"])),
-    builtin(own("printf", special::printf)),
+    builtin(free("printf")),
     Row { env: &["CMD_ENV", "I_WANT_A_BROKEN_PS", "PS_FORMAT", "PS_PERSONALITY", "UNIX95"], ..own("ps", special::ps) },
-    builtin(own("pwd", special::no_args)),
+    builtin(free("pwd")),
     own("python3", special::version),
     lists("readlink", flags("efmnqsvz", &["canonicalize", "canonicalize-existing", "canonicalize-missing", "no-newline", "quiet", "silent", "verbose", "zero"])),
     lists("realpath", files(flags("eELmPqsz", &["canonicalize", "canonicalize-existing", "canonicalize-missing", "logical", "no-symlinks", "physical", "quiet", "strip", "zero"]), "", &["relative-base", "relative-to"])),

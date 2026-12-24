@@ -112,11 +112,19 @@ impl Restrictions {
     }
 }
 
+/// 是否寫成 `Read(…)`；不論內容是否有效。
+pub fn is_read_rule(rule: &str) -> bool {
+    rule.trim_start().to_ascii_lowercase().starts_with("read(")
+}
+
 /// deny、ask 中是否有看不懂的 `Read(…)` 規則；它的範圍無法確定（REQ-304 FR-304-19）。
 pub fn has_unclear_read_rule(permissions: &PermissionsSettings) -> bool {
+    if permissions.unclear_read_rule {
+        return true;
+    }
     let lists = [(RuleList::Deny, &permissions.deny), (RuleList::Ask, &permissions.ask)];
     let mut rules = lists.into_iter().flat_map(|(list, rules)| rules.iter().map(move |r| (list, r)));
-    rules.any(|(list, rule)| rule.trim_start().to_ascii_lowercase().starts_with("read(") && matches!(*parsed(rule, list), Form::Inert))
+    rules.any(|(list, rule)| is_read_rule(rule) && matches!(*parsed(rule, list), Form::Inert))
 }
 
 /// 字串比對的規則（`*` 可跨越 `/`）是否可能符合 `dir` 之下的檔案：看第一個萬用字元之前的部分。

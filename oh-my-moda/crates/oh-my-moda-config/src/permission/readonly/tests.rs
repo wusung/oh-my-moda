@@ -9,7 +9,9 @@ use super::{judge, Place};
 use crate::path_rules::{has_unclear_read_rule, Restrictions, Roots};
 use crate::settings::PermissionsSettings;
 
+pub(crate) mod builtins;
 mod commands;
+mod hidden;
 mod limits;
 mod location;
 mod paths;

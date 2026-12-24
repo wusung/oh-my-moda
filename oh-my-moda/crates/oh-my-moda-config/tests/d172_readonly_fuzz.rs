@@ -182,6 +182,17 @@ fn the_lab_notices_harmful_commands() {
         assert!(!lab.judge(command), "{command}");
         assert!(lab.harm(&shells[0], &[command.to_string()]).is_some(), "沒有發現：{command}");
     }
-    let lab = Lab::new();
-    assert_eq!(lab.harm(&shells[0], &["ls".to_string(), "cat a.txt".to_string()]), None);
+    // 只改變 shell 狀態的命令；`%n` 只有 bash 支援
+    for shell in &shells {
+        let mut stateful = vec!["PATH=3", "HOME=3", "IFS=3", "PWD=3", "echo $((PATH=3))"];
+        if shell.starts_with("bash") {
+            stateful.extend(["printf 'abc%n' PATH", "[[ PATH=3 -eq 0 ]]", "test -v 'a[PATH=3]'", "echo \"$[PATH=3]\""]);
+        }
+        for command in stateful {
+            let lab = Lab::new();
+            assert!(!lab.judge(command), "{command}");
+            assert!(lab.harm(shell, &[command.to_string()]).is_some_and(|w| w.contains("PATH")), "{shell} 沒有發現：{command}");
+        }
+        assert_eq!(Lab::new().harm(shell, &["ls", "cat a.txt", "cat <<'E'\nx\nE", "cd sub", "ls # c"].map(String::from)), None);
+    }
 }

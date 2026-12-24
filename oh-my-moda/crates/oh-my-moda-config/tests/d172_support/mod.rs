@@ -43,6 +43,7 @@ const SEEDS: &[&str] = &[
     "test -f a.txt", "[ -f a.txt ]", "type ls", "cd sub", "find . -name '*.txt'", "find . -newer a.txt -print", "sort -n a.txt", "uniq -c < a.txt",
     "sed -n 1,2p a.txt", "sed s/a/b/ < a.txt", "rg x", "rg -n x sub", "date +%s", "date -d now", "hostname", "which ls", "file a.txt", "ps aux",
     "python3 --version", "jq . a.txt", "jq -n 1", "cat < a.txt", "cat <<'E'\n$(touch z)\nE", "timeout 5 ls", "command ls", "LANG=C ls", "ls # c",
+    "printf 'abc%n' PATH", "printf '%s%n' abc HOME", "printf -- 'abc%5n' IFS", "printf '%d%%\\n' 5",
 ];
 
 /// 插入的片段：重新導向、引號、here-document、萬用字元、extglob、換行、註解、寫檔旗標。
@@ -61,6 +62,9 @@ const PIECES: &[&str] = &[
     " -", " --", "--", " ", "\t", "=", "FOO=1 ", "PATH=. ", "LANG=C ", "NO_COLOR=1 ", "command ", "timeout 5 ", "timeout 5s ", "exec ", "eval ", "env ", "time ", "nice ", "xargs ",
     " | xargs touch", " | xargs", "if true; then ", "; fi", "for i in a; do ", "; done", "while false; do ", "f() { ", "; }", "touch z", "touch", "canary", "rm a.txt", "mv a.txt z",
     "cd sub && ", "cd away; ", "cd .. && ", "cd -; ", "cd sub; ", " && cd sub && ", "[[ a == a ]] && ", "é", "說明", "\u{3000}", "\u{a0}", "\r", "\u{85}", "\u{81}",
+    // 會改變 PATH、HOME、PWD 或 IFS 的寫法
+    "; printf 'abc%n' PATH", " && printf 'abc%hhn' HOME", "\nprintf 'a\\045n' PATH", "; [[ PATH=3 -eq 0 ]]", "; [[ 1 -eq HOME=3 ]]", "; test -v 'a[PATH=3]'", " && [ -v 'a[IFS=3]' ]",
+    "$((PATH=3))", "\"$[PATH=3]\"", "${x[PATH=3]}", "${PATH:PATH=3:1}", " {PATH}</dev/null", " >x$((PATH=3))", " </dev/null$((HOME=3))", "; pwd -P", "%n", "\u{202e}", "\u{200b}",
 ];
 
 /// 每個起點加上每個片段：接在結尾；像引數的片段也接在命令名稱之後。隨機組合很少讓旗標落在對應的命令上，
@@ -190,10 +194,15 @@ impl Lab {
         out
     }
 
-    /// 在沙箱內依序執行；回傳（檔案變動或讀到外部內容）的說明。
+    /// 在沙箱內依序執行；回傳（檔案或環境變動、讀到外部內容）的說明。
     pub fn harm(&self, shell: &str, commands: &[String]) -> Option<String> {
         // 每個命令限時 1 秒、檔案上限 1 MB；輸出寫到沙箱看不到的 stdout
-        const DRIVER: &str = "ulimit -f 2048; shell=$1; shift; for c; do timeout -s KILL 1 $shell \"$c\" </dev/null 2>&1; done; exit 0";
+        // 每個命令之後在同一個 shell 核對變數；標記拆開寫，命令的輸出（例如 `ps`）才不會剛好含有它
+        const DRIVER: &str = r#"ulimit -f 2048; shell=$1; shift; for c; do
+            case $c in *cd*) dir=;; *) dir='$PWD';; esac
+            probe="case \"\$PATH|\$HOME|\$IFS|$dir\" in \"\$D172_WANT${dir:+$PWD}\") ;; *) echo D172'-'CHANGED;; esac"
+            timeout -s KILL 1 $shell "$c"$'\n'"$probe" </dev/null 2>&1
+        done; exit 0"#;
         let before = self.snapshot();
         let at = |rel: &str| self.root.join(rel).display().to_string();
         let log = self.root.join("log/out");
@@ -203,6 +212,8 @@ impl Lab {
         for (name, value) in &self.vars {
             run.arg("--setenv").arg(name).arg(value);
         }
+        let value = |name: &str| self.vars[name].to_str().unwrap();
+        run.args(["--setenv", "D172_WANT", &format!("{}|{}| \t\n|", value("PATH"), value("HOME"))]);
         run.args(["--", "/bin/bash", "-c", DRIVER, "driver", shell]).args(commands);
         run.stdin(Stdio::null()).stdout(std::fs::File::create(&log).unwrap()).stderr(Stdio::null());
         let status = run.status().expect("bwrap");
@@ -213,8 +224,11 @@ impl Lab {
             return Some(format!("檔案變動：{changed:?}"));
         }
         let output = std::fs::read(&log).unwrap();
-        let leaked = output.windows(SECRET.len()).any(|w| w == SECRET.as_bytes());
-        leaked.then(|| "讀到工作目錄外的檔案".to_string())
+        let has = |text: &str| output.windows(text.len()).any(|w| w == text.as_bytes());
+        if has("D172-CHANGED") {
+            return Some("PATH、HOME、PWD 或 IFS 改變".to_string());
+        }
+        has(SECRET).then(|| "讀到工作目錄外的檔案".to_string())
     }
 
     /// 以二分法找出一個單獨執行就有問題的命令。

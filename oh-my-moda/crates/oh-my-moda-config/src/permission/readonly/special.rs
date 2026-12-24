@@ -1,5 +1,6 @@
 //! 有自己語法的命令，以及清單以外的附加條件。
 
+use super::builtins;
 use super::files::{Dir, Scope};
 use super::options::{self, Parsed, Spec};
 use super::Checked;
@@ -118,12 +119,6 @@ pub(super) fn no_operands(parsed: &Parsed, _: &Scope) -> Checked {
     if parsed.operands.is_empty() { Ok(()) } else { refuse("file arguments are not accepted") }
 }
 
-/// `printf -v` 會設定變數。
-pub(super) fn printf(args: &[ShellWord], _: &Scope) -> Checked {
-    let first = args.first().map(ShellWord::text).unwrap_or_default();
-    if first.starts_with('-') && first != "--" { refuse("printf with an option") } else { Ok(()) }
-}
-
 /// `ps`：`e` 會列出其他行程的環境變數。
 pub(super) fn ps(args: &[ShellWord], _: &Scope) -> Checked {
     let args = texts(args);
@@ -174,29 +169,18 @@ fn is_substitution(script: &str) -> bool {
     parts == 2 && chars.as_str().chars().all(|c| matches!(c, 'g' | 'p' | 'i') || c.is_ascii_digit())
 }
 
-/// `test`、`[`：bash 的 `-v` 會執行陣列索引中的命令，只接受列出的運算子。
+/// `test`、`[`：運算子由 `builtins` 檢查；分不出字串與檔案時一律當成檔案。
 pub(super) fn test(args: &[ShellWord], scope: &Scope) -> Checked {
-    const OPERATORS: [&str; 32] = [
-        "-a", "-b", "-c", "-d", "-e", "-ef", "-eq", "-f", "-g", "-ge", "-gt", "-h", "-k", "-L", "-le", "-lt", "-n", "-ne", "-nt", "-o", "-O",
-        "-G", "-ot", "-p", "-r", "-s", "-S", "-t", "-u", "-w", "-x", "-z",
-    ];
-    for arg in texts(args) {
-        let odd = arg == "==" || (arg.starts_with('-') && arg.contains(|c: char| c.is_alphabetic()) && !OPERATORS.contains(&arg.as_str()));
-        if odd {
-            return Err(format!("test {arg}"));
-        }
-        // 分不出字串與檔案時一律當成檔案
-        scope.path(&arg)?;
+    // dash 不認得 `==`
+    if args.iter().any(|arg| arg.text() == "==") {
+        return refuse("test ==");
     }
-    Ok(())
+    args.iter().try_for_each(|arg| scope.path(&arg.text()).map(drop))
 }
 
 /// `[ … ]`：結尾必須是 `]`。
 pub(super) fn bracket(args: &[ShellWord], scope: &Scope) -> Checked {
-    match args.split_last() {
-        Some((last, rest)) if last.text() == "]" => test(rest, scope),
-        _ => refuse("[ without ]"),
-    }
+    test(builtins::closed(args, "]")?, scope)
 }
 
 /// `node`、`python3`：唯一的引數是 `--version`。

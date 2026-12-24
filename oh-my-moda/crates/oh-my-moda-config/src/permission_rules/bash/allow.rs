@@ -8,7 +8,7 @@ use super::segment::{assignment, base_name, is_complete, join, text_from, Readin
 use super::writes::{approve, edit_rules, Place};
 use super::{short, Pattern};
 use crate::bash_script::{Heading, Item, Op, Simple, Token};
-use crate::permission::readonly;
+use crate::permission::readonly::{self, builtins};
 use crate::permission::scope::within_working_directories;
 
 /// 帶範圍的規則不放行更長的命令。
@@ -168,21 +168,17 @@ impl Walker<'_, '_> {
             self.simple &= is_external(words);
             return Ok(());
         }
-        if self.is_harmless(words) || self.is_read_only(&shown()) { Ok(()) } else { Err(no_rule(&shown())) }
+        if self.is_harmless(cmd) || self.is_read_only(&shown()) { Ok(()) } else { Err(no_rule(&shown())) }
     }
 
-    /// 無副作用的內建命令，不需要規則。
-    fn is_harmless(&self, words: &[Token]) -> bool {
+    /// 無副作用的內建命令，不需要規則；判定與唯讀命令共用。
+    fn is_harmless(&self, cmd: &Simple) -> bool {
+        let (words, parsed) = (&cmd.written.words, &cmd.words);
         let (name, args) = (words[0].raw.as_str(), &words[1..]);
-        match name {
-            "pwd" | "true" | "false" | ":" | "echo" => true,
-            // `printf -v` 會設定變數
-            "printf" => args.first().is_none_or(|a| !a.plain.starts_with('-')),
-            // bash 會執行陣列索引中的命令替換，即使寫在單引號內
-            "test" | "[" | "[[" => !args.iter().any(|a| a.plain.contains("$(") || a.plain.contains('`')),
-            "cd" => matches!(args, [to] if self.stays_inside(to)),
-            _ => false,
+        if name == "cd" {
+            return matches!(args, [to] if self.stays_inside(to));
         }
+        parsed.len() == words.len() && builtins::check(name, &parsed[1..]).is_ok()
     }
 
     /// 這一段是唯讀的命令（D-172）。
@@ -217,6 +213,10 @@ fn check_word(word: &Token) -> Result<(), String> {
     if let Some(odd) = word.expansions.iter().find(|e| !known(e)) {
         return Err(format!("命令含「{}」，帶範圍的 allow 規則不放行", short(odd)));
     }
+    // 舊式算術 `$[…]`；雙引號內的不在 `expansions` 中
+    if has_old_arithmetic(&word.raw) {
+        return Err(format!("命令含「{}」，帶範圍的 allow 規則不放行", short(&word.raw)));
+    }
     if expands_braces(&word.raw) {
         return Err(format!("命令含大括號展開「{}」，帶範圍的 allow 規則不放行", short(&word.raw)));
     }
@@ -227,6 +227,22 @@ fn check_word(word: &Token) -> Result<(), String> {
 fn is_arithmetic(expansion: &str) -> bool {
     let inner = expansion.strip_prefix("$((").and_then(|e| e.strip_suffix("))"));
     inner.is_some_and(|e| e.chars().all(|c| c.is_ascii_digit() || " +-*/%()".contains(c)))
+}
+
+/// 是否有單引號以外、未跳脫的 `$[`。
+fn has_old_arithmetic(raw: &str) -> bool {
+    let (mut single, mut double) = (false, false);
+    let mut chars = raw.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\'' if !double => single = !single,
+            '"' if !single => double = !double,
+            '\\' if !single => drop(chars.next()),
+            '$' if !single && chars.peek() == Some(&'[') => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 /// 是否有沒加引號的 `{a,b}` 或 `{1..3}`。

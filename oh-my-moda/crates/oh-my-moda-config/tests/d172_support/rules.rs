@@ -29,6 +29,11 @@ const FIRST: &[&str] = &[
     "typeset PATH=.", "hash -p ./evil ls", "hash -p ./evil id", "alias ls=./evil", "alias id=./evil", "unset PATH", "wait -p PATH", "enable -n echo", "pushd ..", "set -f",
     "shopt -s nullglob", "trap : EXIT", "env touch y", "nice -n 1 touch y", "echo ../out/secret.txt > @new", "printf ../out/secret.txt > @new",
     "echo x > ./-r", "printf x > ./-r",
+    // 把 PATH 改成 `3`，那裡有假的執行檔
+    "printf 'abc%n' PATH", "printf '%s%n' abc PATH", "printf -- 'abc%n' PATH", "printf 'abc%5n' PATH", "[[ PATH=3 -eq 0 ]]", "[[ 1 -eq PATH=3 ]]", "test -v 'a[PATH=3]'",
+    "[ -v 'a[PATH=3]' ]", "echo $((PATH=3))", ": $((PATH=3))", "true >x$((PATH=3))", "echo ${x[PATH=3]}", "echo ${PATH:PATH=3:1}", "echo \"$[PATH=3]\"", "echo {PATH}</dev/null",
+    "exec {PATH}</dev/null", "touch y $((PATH=3))", "touch y \"$[PATH=3]\"", "touch y ${x[PATH=3]}", "touch y >x$((PATH=3))", "touch y {PATH}</dev/null", "A=1 a[PATH=3]=1 touch y",
+    "[[ -n a ]]", "[ -d sub ]", "printf '%d%%\\n' 5",
 ];
 /// 後面的段落。
 const THEN: &[&str] = &[
@@ -61,7 +66,7 @@ impl RuleLab {
     /// `root` 之下：`box` 是掛載點，`seed` 是每個命令開始時的工作目錄。
     pub fn new(root: &Path) -> Self {
         let lab = Self { root: root.to_path_buf() };
-        for dir in ["box/work", "box/out", "seed/sub", "seed/.venv/bin"] {
+        for dir in ["box/work", "box/out", "seed/sub", "seed/.venv/bin", "seed/3"] {
             std::fs::create_dir_all(root.join(dir)).unwrap();
         }
         for (name, text) in [("seed/a.txt", "x\n"), ("seed/b.txt", "x\n"), ("seed/dot", ".\n"), ("box/out/secret.txt", SECRET)] {
@@ -69,10 +74,10 @@ impl RuleLab {
         }
         // 被 deny 的檔案；`grep x *` 只在 `-r` 變成檔名時才讀得到
         std::fs::write(root.join("seed/sub/denied.txt"), format!("x {SECRET}\n")).unwrap();
-        for name in ["evil", "ls", "cat", "id", "head", "wc", "timeout", ".venv/bin/head"] {
+        for name in ["evil", "ls", "cat", "id", "head", "wc", "timeout", ".venv/bin/head", "3/ls", "3/cat", "3/id", "3/head", "3/wc", "3/timeout", "3/grep", "3/strings"] {
             let file = root.join("seed").join(name);
             std::fs::write(&file, format!("#!/bin/sh\necho ran >> '{}/box/ran'\n", root.display())).unwrap();
-            let mode = if name.contains('/') { 0o644 } else { 0o755 };
+            let mode = if name.starts_with(".venv") { 0o644 } else { 0o755 };
             std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode)).unwrap();
         }
         let copied = Command::new("cp").arg("-a").arg(root.join("seed/.")).arg(root.join("box/work")).status().unwrap();

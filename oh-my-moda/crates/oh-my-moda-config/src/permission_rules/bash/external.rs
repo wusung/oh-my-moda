@@ -25,7 +25,10 @@ const TRANSPARENT: [&str; 2] = ["command", "time"];
 /// 白名單：去除每一層前綴後的名稱都要確定是外部程式，看不懂就不是。
 pub(super) fn is_external(words: &[Token]) -> bool {
     let found = restrict_positions(words);
-    if found.gave_up || found.split.is_some() {
+    // `a[…]=1` 的索引會當成算術計算
+    let last = found.at.last().copied().unwrap_or_default();
+    let indexed = |w: &Token| assignment(&w.raw).is_some_and(|(name, _)| name.contains('['));
+    if found.gave_up || found.split.is_some() || words[..last].iter().any(indexed) {
         return false;
     }
     let names = found.at.iter().enumerate().map(|(i, at)| (i + 1 == found.at.len(), &words[*at]));

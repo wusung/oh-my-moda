@@ -4,7 +4,7 @@
 //! 原文的每個字元都有對應的解析結果，而且每個字詞以 `bash_words` 嚴格斷詞的結果相同。
 
 use super::Checked;
-use crate::bash_script::{self, Ch, Item, Op, Redirect, ShellWord, Simple, Token, UNKNOWN};
+use crate::bash_script::{self, Ch, Form, Item, Op, Redirect, ShellWord, Simple, Source as Origin, Token, UNKNOWN};
 use crate::bash_words::{self, Quote};
 
 /// 一個簡單命令；環境變數設定與重新導向已去掉。
@@ -227,29 +227,34 @@ fn plain_word(token: &Token, parsed: &ShellWord, home: Option<&str>) -> Checked<
     let strict = bash_words::home_word(&token.raw, home.unwrap_or("\0")).map_err(|e| e.0.to_string())?;
     let strict: Vec<(char, bool)> =
         strict.segments.iter().flat_map(|s| s.text.chars().map(|c| (c, s.quote == Quote::None))).collect();
-    let mut chars: Vec<(char, bool)> = Vec::with_capacity(strict.len());
+    // 留下來源，`builtins` 才分得出固定文字
+    let from_home = |home: &str| -> Vec<Ch> {
+        let source = Origin::Variable { name: "HOME".to_string(), form: Form::Plain };
+        home.chars().map(|c| Ch { source: Some(source.clone()), ..Ch::new(c, false) }).collect()
+    };
+    let mut chars: Vec<Ch> = Vec::with_capacity(strict.len());
     for ch in &parsed.0 {
         match (ch.c, home) {
-            (UNKNOWN, Some(home)) => chars.extend(home.chars().map(|c| (c, false))),
+            (UNKNOWN, Some(home)) => chars.extend(from_home(home)),
             (UNKNOWN, None) => return Err("$HOME cannot be used".to_string()),
-            (c, _) => chars.push((c, ch.bare)),
+            (c, _) => chars.push(Ch::new(c, ch.bare)),
         }
     }
-    if chars != strict {
+    if !chars.iter().map(|ch| (ch.c, ch.bare)).eq(strict) {
         return Err("ambiguous quoting".to_string());
     }
-    if chars.iter().any(|(c, bare)| *bare && !c.is_ascii() && c.is_whitespace()) {
+    if chars.iter().any(|ch| ch.bare && !ch.c.is_ascii() && ch.c.is_whitespace()) {
         return Err("unusual white space".to_string());
     }
-    if chars.windows(2).any(|w| matches!(w[0].0, '=' | ':') && w[1] == ('~', true)) {
+    let tilde = |ch: &Ch| ch.c == '~' && ch.bare;
+    if chars.windows(2).any(|w| matches!(w[0].c, '=' | ':') && tilde(&w[1])) {
         return Err("~ inside a word".to_string());
     }
-    if chars.first() == Some(&('~', true)) {
-        if !matches!(chars.get(1), None | Some(('/', true))) {
+    if chars.first().is_some_and(tilde) {
+        if !chars.get(1).is_none_or(|ch| ch.c == '/' && ch.bare) {
             return Err("~ other than ~/".to_string());
         }
-        let home = home.ok_or("~ cannot be used")?;
-        chars.splice(..1, home.chars().map(|c| (c, false)));
+        chars.splice(..1, from_home(home.ok_or("~ cannot be used")?));
     }
-    Ok(ShellWord(chars.into_iter().map(|(c, bare)| Ch::new(c, bare)).collect()))
+    Ok(ShellWord(chars))
 }

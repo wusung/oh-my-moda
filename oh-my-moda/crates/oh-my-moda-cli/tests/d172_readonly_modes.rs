@@ -140,3 +140,79 @@ fn a_fake_program_does_not_run_after_an_allowed_command() {
         assert!(!failed(&run.result) && run.result.contains("copied"), "{shell}: {}", run.result);
     }
 }
+
+/// 工作目錄的 `3/ls` 是假的；只印文字。
+fn with_ls_in_3(shell: &str, rules: &[&str], command: &str) -> Case {
+    let case = with_fake_ls(shell, None, rules, command);
+    case.put("work/3/ls", "#!/bin/sh\necho FAKE-LS\n");
+    std::fs::set_permissions(case.path("work/3/ls"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    case
+}
+
+/// 修正輪 2 第 1～3 點：內建命令或引數的展開把 PATH 改成 `3` 之後，`ls` 不得免規則執行。
+#[test]
+fn a_fake_program_does_not_run_after_path_changes() {
+    let cases = [
+        ("printf 'abc%n' PATH; ls", true),
+        ("touch y; printf 'abc%n' PATH; ls", true),
+        ("[[ PATH=3 -eq 0 ]]; ls; touch y", true),
+        ("test -v 'a[PATH=3]'; ls; touch y", true),
+        ("echo \"$[PATH=3]\"; ls; touch y", true),
+        ("echo $((PATH=3)); ls", false),
+        ("touch y $((PATH=3)); ls", false),
+    ];
+    for shell in shells() {
+        d196_support::each(&cases, |(command, only_bash)| {
+            let run = with_ls_in_3(shell, &["Bash(touch *)"], command).run();
+            assert!(failed(&run.result) && !run.result.contains("FAKE-LS"), "{shell} {command}: {}", run.result);
+            // 對照：全部放行時，假的 `ls` 真的會執行
+            if !(shell.ends_with("dash") && *only_bash) {
+                let run = with_ls_in_3(shell, &["Bash"], command).run();
+                assert!(run.result.contains("FAKE-LS"), "{shell} {command}: {}", run.result);
+            }
+        });
+    }
+}
+
+/// 修正輪 2 第 4 點：設定檔中看不懂的 `Read(…)` 規則。
+#[test]
+fn wildcards_ask_when_a_read_rule_is_unclear() {
+    let mut cases = Vec::new();
+    for command in ["cat *.txt", "head *", "grep L1 *"] {
+        cases.extend([(Some("Read(!x)"), command), (Some("Read(secret.txt"), command), (None, command)]);
+    }
+    d196_support::each(&cases, |(rule, command)| {
+        let case = Case::new("default").permissions(json!({ "deny": rule.iter().collect::<Vec<_>>() })).call("bash", bash(command));
+        case.put("work/secret.txt", "L1 TOPSECRET\n");
+        let run = case.run();
+        assert_eq!(failed(&run.result), rule.is_some(), "{rule:?} {command}: {}", run.result);
+        assert_eq!(run.result.contains("TOPSECRET"), rule.is_none(), "{rule:?} {command}: {}", run.result);
+    });
+    // 以旗標指定、ask 清單，以及遞迴讀取
+    let by_flag = Case::new("default").args(&["--disallowed-tools", "Read(!x)"]).call("bash", bash("cat *.txt"));
+    let by_ask = Case::new("default").permissions(json!({"ask": ["Read(!x)"]})).call("bash", bash("grep -r L1 ."));
+    for case in [by_flag, by_ask] {
+        case.put("work/secret.txt", "L1 TOPSECRET\n");
+        let run = case.run();
+        assert!(failed(&run.result) && !run.result.contains("TOPSECRET"), "{}", run.result);
+    }
+}
+
+/// 修正輪 2 第 5 點：控制、雙向與零寬字元須由使用者看過。`Case` 的目錄保留到執行結束；
+/// 目錄先被刪除時一律詢問，測不出唯讀判定（`d180_prompt_spoof` 在較慢的機器上就是這樣）。
+#[test]
+fn hidden_characters_always_ask() {
+    let mut cases = Vec::new();
+    for command in ["true", "echo", "ls", "cat"] {
+        cases.extend(['\u{8}', '\u{202e}', '\u{200b}'].map(|c| (format!("{command} A{c}Z.txt"), true)));
+        cases.extend(["說明.txt", "🚀.txt"].map(|name| (format!("{command} {name}"), false)));
+    }
+    d196_support::each(&cases, |(command, asks)| {
+        let case = Case::new("default").call("bash", bash(command));
+        for name in ["說明.txt", "🚀.txt", "A\u{202e}Z.txt", "A\u{200b}Z.txt", "A\u{8}Z.txt"] {
+            case.put(&format!("work/{name}"), "x\n");
+        }
+        let run = case.run();
+        assert_eq!(failed(&run.result), *asks, "{command:?}: {}", run.result);
+    });
+}

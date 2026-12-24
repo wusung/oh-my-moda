@@ -4,6 +4,7 @@
 //! 詢問。判定只減少詢問，不是安全邊界；判定之後檔案才被換掉的情況不處理，與其他路徑判定相同。
 //!
 //! - `syntax`：接受的語法；`commands`：命令清單；`options`：選項；`special`：有自己語法的命令。
+//! - `builtins`：引數沒有副作用的內建命令，與 allow 規則共用。
 //! - `files`：路徑、萬用字元與 `Read(路徑)` 規則；`locate`：環境變數與命令的實際位置。
 
 use std::collections::HashMap;
@@ -13,7 +14,9 @@ use std::path::{Path, PathBuf};
 use crate::bash_script::ShellWord;
 use crate::path_rules::{has_unclear_read_rule, Restrictions, Roots};
 use crate::settings::PermissionsSettings;
+use crate::terminal_chars::is_hidden;
 
+pub(crate) mod builtins;
 mod commands;
 mod files;
 mod locate;
@@ -51,6 +54,10 @@ pub struct Place<'a> {
 pub fn judge(command: &str, place: &Place) -> Checked {
     if command.chars().count() > MAX_CHARS {
         return Err(format!("longer than {MAX_CHARS} characters"));
+    }
+    // 畫面與實際內容不同，須由使用者看過
+    if command.contains(is_hidden) {
+        return Err("control or invisible character".to_string());
     }
     let home = locate::home(place.vars);
     let pipelines = syntax::pipelines(command, home.as_deref())?;
@@ -127,6 +134,9 @@ fn check_stage(stage: &Stage, piped: bool, scope: &Scope) -> Checked<Option<file
     if name == "strings" && args.iter().any(|w| w.text().starts_with('@')) {
         return Err("strings @file reads options from a file".to_string());
     }
+    if row.builtin {
+        builtins::check(&name, args)?;
+    }
     check_wild(row, args, scope)?;
     match &row.args {
         Args::Free => Ok(()),
@@ -149,6 +159,9 @@ fn check_wild(row: &Row, args: &[ShellWord], scope: &Scope) -> Checked {
     for word in args.iter().filter(|w| w.is_wild()) {
         if !row.glob {
             return Err(format!("{} with an unquoted wildcard", row.name));
+        }
+        if row.reads && scope.place.unclear_rules {
+            return Err("wildcard with a Read rule that cannot be understood".to_string());
         }
         for path in scope.expand(word)? {
             if path.starts_with('-') || (row.name == "strings" && path.starts_with('@')) {
@@ -186,4 +199,4 @@ fn search(row: &Row, parsed: &options::Parsed, piped: bool, scope: &Scope) -> Ch
 }
 
 #[cfg(all(test, unix))]
-mod tests;
+pub(crate) mod tests;
