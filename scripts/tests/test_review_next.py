@@ -160,7 +160,7 @@ esac""")
         self.assertEqual(N.run(self.ctx), "closed #4 STARTED #9 #5", "關 #4 後空位 3：依優先序開 #9、#5")
         self.assertIn("tab close t9", self.herdr_log())
         self.assertEqual(L.verdict_file(self.ctx, "4", H4).read_text().split(), ["PASS", H4])
-        starts = [c for c in self.spawned if c[0] == "bash"]
+        starts = [c[:6] for c in self.spawned if c[0] == "bash"]   # 末項為 --tok=<token>
         self.assertEqual(starts, [["bash", str(self.root / "scripts" / "review-start.sh"), "--reserved", "pr/backport-unseal", "9", H2],
                                   ["bash", str(self.root / "scripts" / "review-start.sh"), "--reserved", "SA-1-swe-1", "5", H1]])
         self.assertTrue(any("worker" in c for c in self.spawned), "關 tab 後啟動 PR 掃描 worker")

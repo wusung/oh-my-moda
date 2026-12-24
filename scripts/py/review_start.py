@@ -20,7 +20,8 @@
      deny Write／NotebookEdit 與憑證路徑；AskUserQuestion／EnterPlanMode／ExitPlanMode 列入 disallowedTools（會開對話框等人回答）。
      同一 head 的 review tab 卡住被推進器回收 2 次（review_stuck.gated，規則 10c）→ REVIEW SKIP，已交 coordinator。
      環境變數 OMMD_AGENT_ROLE=review 供 git-guard／path-typo-guard 辨識角色（review 判定只寫開工紀錄那個 PR 的 review 單；edit-guard 2026-12-10 移除後，寫檔範圍只靠工具組與提示約束）
---reserved：review_next.py（review_slots.dispatch）已在鎖內預留分頁名額，這裡不再預留；預留的紀錄在任何綁定 tab 前的失敗都會移除。
+--reserved --tok=<token>：review_next.py（review_slots.dispatch）已在鎖內預留分頁名額（紀錄帶 token），這裡不再預留；建置期間以 keep_alive 續約；
+  失敗的預留只移除自己 token 的那一筆；bind 失敗（token 紀錄已逾時失效）→ 關閉剛建的 tab、不補寫（fail closed，2026-12-25 #803 退回 (b)）。
 最後一行：REVIEW STARTED <pane> PR #<n> | REVIEW REUSED PR #<n> 沿用 <舊> → <新> | REVIEW SKIP <原因>
 """
 import json
@@ -223,13 +224,26 @@ def herdr_json(*args):
     return L.run_json(["herdr", *args], timeout=60)
 
 
-def start(ctx, who, n, H, reserved=False):
-    """reserved：呼叫端（review_next.py）已在鎖內預留名額（review_slots.reserve）；否則這裡自己預留（上限、去重）。
-    任何在 tab 綁定前的失敗 → release 預留紀錄（不留佔位）；綁定後的失敗保留紀錄（tab 仍在，由 review_stuck 回收）。"""
+def close_tab(pane):
+    """依 pane 找 tab_id 後關閉（綁定失敗時用）；查不到也不補寫紀錄。"""
+    panes = L.herdr_panes() or []
+    tab = next((p.get("tab_id") for p in panes if isinstance(p, dict) and p.get("pane_id") == pane), "")
+    if tab:
+        L.run(["herdr", "tab", "close", tab], timeout=30)
+
+
+def start(ctx, who, n, H, reserved=False, tok=""):
+    """reserved：呼叫端（review_next.py）已在鎖內預留名額（review_slots.reserve_tok），tok 為該預留的 token；否則這裡自己預留（上限、去重）。
+    任何在 tab 綁定前的失敗 → release 自己 token 的預留紀錄（不留佔位）；綁定後的失敗保留紀錄（tab 仍在，由 review_stuck 回收）。
+    建置期間（held）每 KEEP_ALIVE_EVERY 秒續約預留，避免 build 超過 STARTING_MAX 時被另一次 dispatch 視為失效。"""
     kind = "pr" if L.PR_RE.match(who) else ("task" if L.is_change_branch(who) else "batch")   # fix 分支的審查格式同 task
     B = who if kind != "batch" else f"batch-{who}"
-    held, bound = reserved, False
+    if reserved and not tok:
+        raise Skip("預留缺少 token（review-start.sh --reserved 需 --tok=）", 1)
+    held, bound, stop_beat = reserved, False, None
     try:
+        if reserved:
+            stop_beat = review_slots.keep_alive(ctx, n, H, tok)
         if not L.ensure_commit(ctx, H, B if kind != "batch" else None):
             raise Skip(f"本機沒有 PR head {H}", 1)
         if L.review_verdict(ctx, n, H):
@@ -241,10 +255,11 @@ def start(ctx, who, n, H, reserved=False):
         if review_stuck.gated(ctx, n, H):
             raise Skip(f"PR #{n} head {H[:7]} 的 review tab 已卡住被回收 {review_stuck.aborts(ctx, n, H)} 次，已交 coordinator（{review_stuck.ticket_path(ctx, n)}）", 0)
         if not reserved:
-            st, why = review_slots.reserve(ctx, n, H, who)   # 上限、同 PR head 去重、狀態不明 → 不開（fail closed）
+            st, why, tok = review_slots.reserve_tok(ctx, n, H, who)   # 上限、同 PR head 去重、同 PR 他 head 未結 → 不開；狀態不明 → 不開（fail closed）
             if st != "ok":
                 raise Skip(why, 0)
             held = True
+            stop_beat = review_slots.keep_alive(ctx, n, H, tok)
         RD, rows = build(ctx, kind, B, n, H)   # 先產審查資料（失敗 → Skip，不建 tab）
         F = ticket(ctx, kind, B, n, H, RD, rows)
         SF = RD / "review-settings.json"
@@ -253,9 +268,14 @@ def start(ctx, who, n, H, reserved=False):
         pane = ((((j or {}).get("result") or {}).get("root_pane") or {}).get("pane_id")) or ""
         if not pane:
             raise Skip("建立 tab 失敗", 1)
-        bound = review_slots.bind(ctx, n, H, pane, who)
+        if stop_beat:
+            stop_beat()
+            stop_beat = None
+        bound = review_slots.bind(ctx, n, H, pane, tok)
         if not bound:
-            raise Skip(f"無法寫入分頁紀錄（pane {pane}）", 1)
+            close_tab(pane)   # 預留已失效（token 紀錄不在）→ 關掉剛建的 tab，不補寫、不改他人紀錄
+            held = False
+            raise Skip(f"預留已失效（token {tok}），已關閉分頁 {pane}；未開審查", 1)
         L.run(["herdr", "pane", "run", pane, launch_cmd(SF)], timeout=60)
         for _ in range(40):
             j = herdr_json("agent", "get", pane)
@@ -270,13 +290,17 @@ def start(ctx, who, n, H, reserved=False):
         ctx.log("review", f"start {pane} PR #{n}（{B}，head {H[:7]}）")
         return f"REVIEW STARTED {pane} PR #{n}"
     finally:
+        if stop_beat:
+            stop_beat()
         if held and not bound:
-            review_slots.release(ctx, n, H)
+            review_slots.release(ctx, n, H, tok)
 
 
 def main(argv):
-    reserved = "--reserved" in argv   # review_next.py 已預留名額（review_slots.dispatch）
-    argv = [a for a in argv if a != "--reserved"]
+    reserved_arg = [a for a in argv if a == "--reserved" or a.startswith("--tok=")]
+    reserved = "--reserved" in reserved_arg   # review_next.py 已預留名額（review_slots.dispatch）
+    tok = next((a[len("--tok="):] for a in reserved_arg if a.startswith("--tok=")), "")
+    argv = [a for a in argv if a not in reserved_arg]
     if len(argv) != 5 or argv[0] != "--root":
         print("REVIEW SKIP 用法：review-start.sh <batch id|pr/<slug>|<TaskID>-…|出版線修正分支> <PR 編號> <PR head 40 位>")
         return 1
@@ -288,7 +312,7 @@ def main(argv):
     ctx.coord.mkdir(parents=True, exist_ok=True)
     ctx.pump_dir.mkdir(parents=True, exist_ok=True)
     try:
-        print(start(ctx, who, n, H, reserved))
+        print(start(ctx, who, n, H, reserved, tok))
     except Skip as e:
         print(f"REVIEW SKIP {e.msg}")
         return e.code

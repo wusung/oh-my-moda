@@ -53,13 +53,13 @@ def close_done(ctx, now, panes):
     for r in S.read(ctx.review_rec):
         if r.pane == "-":
             if now - r.epoch >= S.STARTING_MAX:
-                review_slots.release(ctx, r.n, r.head)
+                review_slots.release(ctx, r.n, r.head, r.tok)
             continue
         if panes is None:
             continue   # herdr 查不到：不動作，交推進器
         tab = next((p.get("tab_id") for p in panes if isinstance(p, dict) and p.get("pane_id") == r.pane), "")
         if not tab:
-            review_slots.release(ctx, r.n, r.head)   # 分頁已不在
+            review_slots.release(ctx, r.n, r.head, r.tok)   # 分頁已不在
             continue
         v = L.review_verdict(ctx, r.n, r.head)
         if not v:
@@ -74,7 +74,7 @@ def close_done(ctx, now, panes):
             continue
         if L.run(["herdr", "tab", "close", tab], timeout=30)[0] != 0:
             continue
-        review_slots.release(ctx, r.n, r.head)
+        review_slots.release(ctx, r.n, r.head, r.tok)
         ctx.log("pump", f"review PR #{r.n} 已判定 {v}（快速路徑，head {r.head[:12]}）→ tab close")
         closed.append(r.n)
     return closed, idle_wait

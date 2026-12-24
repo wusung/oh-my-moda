@@ -226,7 +226,7 @@ class ScanSkipsGated(Base):
                 mock.patch.object(pr_pump, "spawn", lambda cmd, log: spawned.append(cmd)):
             prs[0]["baseRefName"] = prs[1]["baseRefName"] = "main"
             self.assertEqual(pr_pump.worker(self.ctx, False, now=self.t0), 0)
-        self.assertEqual([c[2:] for c in spawned], [["--reserved", "pr/b", "8", H2]], "gated 的 #7 跳過，開 #8")
+        self.assertEqual([c[2:6] for c in spawned], [["--reserved", "pr/b", "8", H2]], "gated 的 #7 跳過，開 #8")
 
 
 if __name__ == "__main__":

@@ -131,7 +131,8 @@ class Dedupe(Base):
     def test_same_pr_head_not_opened_twice(self):
         self.assertEqual(V.reserve(self.ctx, 7, H[0], "pr/a")[0], "ok")
         self.assertEqual(V.reserve(self.ctx, 7, H[0], "pr/a")[0], "dup")
-        self.assertEqual(V.reserve(self.ctx, 7, H[1], "pr/a")[0], "ok", "新 head 可另開（舊 head 的分頁仍占名額）")
+        self.assertEqual(V.reserve(self.ctx, 7, H[1], "pr/a")[0], "pr_busy", "同 PR 另一 head 的分頁未結 → 拒絕（PR-<n>／單檔共用）")
+        self.assertEqual(V.reserve(self.ctx, 8, H[1], "pr/b")[0], "ok", "不同 PR 不受影響")
         self.assertEqual(len(self.recs()), 2)
 
     def test_dispatch_same_pr_twice_opens_once(self):
@@ -242,16 +243,78 @@ class Format(Base):
         self.assertEqual(self.recs()[1].pane, "-")
 
     def test_release_and_bind(self):
-        V.reserve(self.ctx, 7, H[0], "pr/a")
-        self.assertTrue(V.bind(self.ctx, 7, H[0], "wD:pNEW"))
+        _, _, tok = V.reserve_tok(self.ctx, 7, H[0], "pr/a")
+        self.assertTrue(V.bind(self.ctx, 7, H[0], "wD:pNEW", tok))
         self.assertEqual(self.recs()[0].pane, "wD:pNEW")
-        self.assertTrue(V.release(self.ctx, 7, H[0]))
+        self.assertTrue(V.release(self.ctx, 7, H[0], tok))
         self.assertEqual(self.recs(), [])
 
-    def test_bind_after_stale_reservation_appends(self):
-        """預留已逾時被移除 → bind 補寫一筆（不留孤兒分頁）。"""
-        self.assertTrue(V.bind(self.ctx, 7, H[0], "wD:pNEW", "pr/a"))
-        self.assertEqual([(r.n, r.pane, r.who) for r in self.recs()], [("7", "wD:pNEW", "pr/a")])
+    def test_token_written_and_legacy_line_readable(self):
+        """紀錄帶 token（t＋16 hex）；無 token 的舊行仍可讀（tok＝空字串），who 不被吃掉。"""
+        _, _, tok = V.reserve_tok(self.ctx, 7, H[0], "pr/a")
+        self.assertRegex(tok, r"^t[0-9a-f]{16}$")
+        self.assertEqual(self.recs()[0].tok, tok)
+        self.assertEqual(self.recs()[0].who, "pr/a")
+        self.ctx.review_rec.write_text(f"7 {H[0]} - {int(time.time())} pr/a {tok}\n8 {H[1]} wD:pB {int(time.time())} batch-20261224-0100\n")
+        self.assertEqual((self.recs()[1].tok, self.recs()[1].who), ("", "batch-20261224-0100"))
+
+    def test_bind_after_expiry_refused_and_does_not_rewrite_other_reservation(self):
+        """(i) A 的預留逾時（建置超過 300 秒）→ 另一次 dispatch 對同 (PR, head) 預留成功（B）→ A 的 bind 必須失敗，B 原樣保留。"""
+        _, _, tok_a = V.reserve_tok(self.ctx, 7, H[0], "pr/a", now=time.time() - S.STARTING_MAX - 60)
+        st, _, tok_b = V.reserve_tok(self.ctx, 7, H[0], "pr/a")
+        self.assertEqual(st, "ok", "A 已失效 → B 可預留")
+        self.assertFalse(V.bind(self.ctx, 7, H[0], "wD:pA", tok_a), "token 已不在 → fail closed")
+        recs = self.recs()
+        self.assertEqual([(r.pane, r.tok) for r in recs], [("-", tok_b)], "B 不被改寫、不補寫")
+
+    def test_live_reservation_blocks_second_reserve_same_pr_head(self):
+        """(ii) 建置中（預留未滿 300 秒、或已續約）→ 同 (PR, head) 第二次預留 dup，不產生第二筆。"""
+        t0 = time.time()
+        _, _, tok = V.reserve_tok(self.ctx, 7, H[0], "pr/a", now=t0)
+        self.assertEqual(V.reserve(self.ctx, 7, H[0], "pr/a", now=t0 + 200)[0], "dup")
+        self.assertTrue(V.renew(self.ctx, 7, H[0], tok, now=t0 + 250))
+        self.assertEqual(V.reserve(self.ctx, 7, H[0], "pr/a", now=t0 + 400)[0], "dup", "續約後 450 秒仍占位")
+        self.assertEqual(len(self.recs()), 1)
+
+    def test_keep_alive_renews_own_reservation(self):
+        t0 = time.time()
+        _, _, tok = V.reserve_tok(self.ctx, 7, H[0], "pr/a", now=t0 - 200)
+        stop = V.keep_alive(self.ctx, 7, H[0], tok, every=0.05)
+        time.sleep(0.3)
+        stop()
+        self.assertGreater(self.recs()[0].epoch, t0 - 100, "建置中續約 epoch")
+
+    def test_bind_updates_only_own_token(self):
+        """(iii) bind 只換自己 token 的那一筆；renew／release 亦然。"""
+        _, _, tok_a = V.reserve_tok(self.ctx, 7, H[0], "pr/a")
+        _, _, tok_c = V.reserve_tok(self.ctx, 8, H[1], "pr/b")
+        self.assertTrue(V.bind(self.ctx, 7, H[0], "wD:pA", tok_a))
+        self.assertEqual([(r.n, r.pane) for r in self.recs()], [("7", "wD:pA"), ("8", "-")])
+        self.assertFalse(V.renew(self.ctx, 7, H[0], tok_a), "已綁定的紀錄不續約")
+        self.assertTrue(V.release(self.ctx, 8, H[1], tok_c))
+        self.assertEqual([r.n for r in self.recs()], ["7"])
+        V.release(self.ctx, 7, H[0], tok_c)   # token 不符：不移除任何紀錄
+        self.assertEqual([r.n for r in self.recs()], ["7"], "token 不符不移除")
+
+    def test_same_pr_other_head_refused_until_released(self):
+        """(a) 同 PR 編號有其他 head 的未結分頁 → pr_busy；第一個分頁移除後才允許新 head。"""
+        _, _, tok0 = V.reserve_tok(self.ctx, 7, H[0], "pr/a")
+        st, why, _ = V.reserve_tok(self.ctx, 7, H[1], "pr/a")
+        self.assertEqual(st, "pr_busy")
+        self.assertIn(H[0][:7], why)
+        self.assertEqual(V.dispatch(self.ctx, [("pr/a", "7", H[1])], time.time(), lambda c: self.spawned.append(c))[0], [])
+        self.assertEqual(self.spawned, [], "新 head 不得另開分頁")
+        self.assertTrue(V.release(self.ctx, 7, H[0], tok0))
+        self.assertEqual(V.reserve(self.ctx, 7, H[1], "pr/a")[0], "ok")
+
+    def test_same_pr_other_head_bound_tab_blocks(self):
+        """舊 head 的分頁已綁定（pane 存在）→ 新 head 仍拒絕；pane 已不在（分頁已關）→ 新 head 可開。"""
+        _, _, tok0 = V.reserve_tok(self.ctx, 7, H[0], "pr/a")
+        V.bind(self.ctx, 7, H[0], "wD:pA", tok0)
+        self.panes = [{"pane_id": "wD:pA", "tab_id": "tA"}]
+        self.assertEqual(V.reserve(self.ctx, 7, H[1], "pr/a")[0], "pr_busy")
+        self.panes = []
+        self.assertEqual(V.reserve(self.ctx, 7, H[1], "pr/a")[0], "ok", "分頁已不在 → 移除紀錄，新 head 可開")
 
     def test_dead_pane_pruned_and_verdict_saved(self):
         """分頁已不在 → 下次預留時剔除；已成立的判定先保存（record_verdict），之後仍可讀。"""
@@ -263,7 +326,7 @@ class Format(Base):
         self.assertEqual(L.verdict_file(self.ctx, "7", H[0]).read_text().split(), ["PASS", H[0]])
 
     def test_stale_reservation_expires(self):
-        self.ctx.review_rec.write_text(f"7 {H[0]} - {int(time.time()) - S.STARTING_MAX - 1} pr/a\n")
+        self.ctx.review_rec.write_text(f"7 {H[0]} - {int(time.time()) - S.STARTING_MAX - 1} pr/a t0123456789abcdef\n")
         self.assertEqual(V.reserve(self.ctx, 7, H[0], "pr/a")[0], "ok", "預留逾時 → 失效，可重新預留")
 
     def test_verdict_bound_to_head_per_record(self):
@@ -278,6 +341,33 @@ class Format(Base):
         self.ctx.review_rec.write_text(f"7 {H[0]} wD:pA {now - 100} pr/a\n7 {H[0]} wD:pB {now - 100} pr/a\n")
         self.ctx.review_file(7).write_text(f"## Reply\n**Head：** {H[0]}\n**Review：** PASS\n", encoding="utf-8")
         self.assertEqual(L.review_verdict(self.ctx, "7", H[0]), "", "同 PR head 兩筆 → 矛盾，不成立")
+
+
+class StartExpired(Base):
+    def test_start_with_expired_token_closes_tab_and_keeps_others(self):
+        """預留逾時後 start 才綁定（建置超過 300 秒且續約未跑）→ bind 失敗：關閉剛建的 tab、不補寫、另一筆同 (PR, head) 紀錄原樣。"""
+        _, _, tok_a = V.reserve_tok(self.ctx, 7, H[0], "pr/a", now=time.time() - S.STARTING_MAX - 60)
+        _, _, tok_b = V.reserve_tok(self.ctx, 7, H[0], "pr/a")   # 另一次 dispatch 的預留（A 已失效）
+        self.panes = [{"pane_id": "wD:pNEW", "tab_id": "tNEW"}]
+        RD = self.ctx.coord / ".review" / "PR-7"
+        with mock.patch.object(L, "ensure_commit", return_value=True), \
+             mock.patch.object(RS.review_reuse, "check", return_value=(None, "")), \
+             mock.patch.object(RS.review_stuck, "gated", return_value=False), \
+             mock.patch.object(RS, "build", return_value=(RD, [])), \
+             mock.patch.object(RS, "ticket", return_value=RD / "PR-7-review.md"), \
+             mock.patch.object(RS, "herdr_json", side_effect=[{"result": {"root_pane": {"pane_id": "wD:pNEW"}}}]), \
+             mock.patch.object(RS, "review_settings", return_value={}):
+            RD.mkdir(parents=True, exist_ok=True)
+            with self.assertRaises(RS.Skip) as e:
+                RS.start(self.ctx, "pr/a", "7", H[0], reserved=True, tok=tok_a)
+        self.assertIn("預留已失效", e.exception.msg)
+        self.assertEqual(self.closed, ["tNEW"], "剛建的 tab 必須關閉")
+        self.assertEqual([(r.pane, r.tok) for r in self.recs()], [("-", tok_b)], "B 原樣保留")
+
+    def test_start_reserved_without_token_fails_closed(self):
+        with self.assertRaises(RS.Skip):
+            RS.start(self.ctx, "pr/a", "7", H[0], reserved=True, tok="")
+        self.assertEqual(self.recs(), [])
 
 
 if __name__ == "__main__":

@@ -93,11 +93,11 @@ def check(ctx, rec, now=None, panes=None):
         return False
     if not tab:   # herdr 查不到 pane／tab → 關不了，不計次（下一輪再判斷）
         return False
-    abort(ctx, n, h, pane, tab, why, now)
+    abort(ctx, n, h, pane, tab, why, now, rec.tok)
     return True
 
 
-def abort(ctx, n, h, pane, tab, why, now):
+def abort(ctx, n, h, pane, tab, why, now, tok=""):
     blk, cnt, stuck, wait = _marks(ctx, n, h)
     snap = snapshot(pane)
     k = aborts(ctx, n, h) + 1
@@ -107,7 +107,7 @@ def abort(ctx, n, h, pane, tab, why, now):
         f.write(f"== {stamp} 第 {k} 次 PR #{n} head {h} pane {pane}：{why}\n{snap}\n")
     closed = L.run(["herdr", "tab", "close", tab], timeout=30)[0] == 0
     if closed:
-        review_slots.release(ctx, n, h)   # 分頁已關：移除此筆紀錄（其他分頁不受影響）
+        review_slots.release(ctx, n, h, tok)   # 分頁已關：移除此筆紀錄（同 token；其他分頁不受影響）
     cnt.write_text(f"{k}\n", encoding="utf-8")
     blk.unlink(missing_ok=True)
     wait.touch()
