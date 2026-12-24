@@ -398,4 +398,20 @@ mod rules;
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-182-2-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+commit 6fe3eedd0de3d17a4b3ddea515975ae0558b9c9f
+第 4 項輸出：
+git status --short：無輸出（工作樹乾淨）
+git show --stat HEAD：
+commit 6fe3eedd0de3d17a4b3ddea515975ae0558b9c9f
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 15:34:56 2026 +0800
+
+    SA-182: 新增規則 paths 的解析與比對（試跑）
+
+ .../crates/oh-my-moda-agent/src/claude_md.rs       |  1 +
+ .../oh-my-moda-agent/src/claude_md/rule_paths.rs   | 80 ++++++++++++++++++
+ .../src/claude_md/rule_paths/braces.rs             | 98 ++++++++++++++++++++++
+ .../src/claude_md/rule_paths/name.rs               | 89 ++++++++++++++++++++
+ .../src/claude_md/rule_paths/tests.rs              | 73 ++++++++++++++++
+ 5 files changed, 341 insertions(+)
+測試：未跑測試
