@@ -81,6 +81,33 @@ pub(super) fn open_real(path: &Path) -> io::Result<File> {
     open_in("/", path).map_err(|e| if is_absent(&e) { ErrorKind::Interrupted.into() } else { e })
 }
 
+// 不讀 `/proc/self/fdinfo`：ommd 設為 non-dumpable 後（D-187），Linux 5.14 之前的核心連自己的都不能讀。
+
+/// `file` 所在掛載的編號，與 `mountinfo` 第 1 欄相同；Linux 5.8 之前的核心不提供，回 `None`。
+fn mount_by_statx(file: &File) -> io::Result<Option<u64>> {
+    // SAFETY: statx 全為整數，零值有效；fd 與空字串在呼叫期間有效。
+    unsafe {
+        let mut stat: libc::statx = std::mem::zeroed();
+        if libc::statx(file.as_raw_fd(), c"".as_ptr(), libc::AT_EMPTY_PATH, libc::STATX_MNT_ID, &mut stat) != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok((stat.stx_mask & libc::STATX_MNT_ID != 0).then_some(stat.stx_mnt_id))
+    }
+}
+
+/// 同上，供較舊的核心使用。不支援 file handle 的檔案系統會回錯誤。
+fn mount_by_handle(file: &File) -> io::Result<u64> {
+    let mut mount: libc::c_int = 0;
+    // 長度 0：只要掛載編號，核心填入後以 EOVERFLOW 回報放不下 handle。
+    let mut handle = libc::file_handle { handle_bytes: 0, handle_type: 0, f_handle: [] };
+    // SAFETY: 指標在呼叫期間有效；長度為 0，核心不會寫入 handle 的內容。
+    let done = unsafe { libc::name_to_handle_at(file.as_raw_fd(), c"".as_ptr(), &mut handle, &mut mount, libc::AT_EMPTY_PATH) };
+    match io::Error::last_os_error() {
+        e if done != 0 && e.raw_os_error() != Some(libc::EOVERFLOW) => Err(e),
+        _ => u64::try_from(mount).map_err(|_| ErrorKind::InvalidData.into()),
+    }
+}
+
 fn node(root: &str, path: &Path) -> io::Result<Node> {
     let file = open_in(root, path)?;
     let meta = file.metadata()?;
@@ -92,9 +119,10 @@ fn node(root: &str, path: &Path) -> io::Result<Node> {
         }
         stat.f_flag & libc::ST_RDONLY != 0
     };
-    let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{}", file.as_raw_fd()))?;
-    let mount = info.lines().find_map(|line| line.strip_prefix("mnt_id:")?.trim().parse().ok());
-    let mount = mount.ok_or(ErrorKind::InvalidData)?;
+    let mount = match mount_by_statx(&file)? {
+        Some(id) => id,
+        None => mount_by_handle(&file)?,
+    };
     Ok(Node { identity: (meta.dev(), meta.ino()), is_dir: meta.is_dir(), is_file: meta.is_file(), read_only, mount })
 }
 
