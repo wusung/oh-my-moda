@@ -94,10 +94,17 @@ class Park(Repo):
             self.ticket.write_text(body)
             self.assertEqual(self.ev()[0], "NO", body)
 
-    def test_prereq_merged_closed_or_unknown(self):
-        for s in ("MERGED", "CLOSED", "WEIRD"):
+    def test_prereq_merged_or_unknown(self):
+        for s in ("MERGED", "WEIRD"):
             self.set_state(s)
             self.assertEqual(self.ev()[0], "NO", s)
+
+    def test_prereq_closed_parks_like_open(self):
+        """review PR #778：前置 PR CLOSED 不催開 PR（同 OPEN 的停放）；乾淨閒置 → CLOSE 讓 tab 關，裁決由 scan 通知 lead；dirty → HOLD。"""
+        self.set_state("CLOSED")
+        self.assertEqual(self.ev()[0], "CLOSE")
+        (self.wt / "dirty.txt").write_text("x")
+        self.assertEqual(self.ev()[0], "HOLD")
 
     def test_dirty_or_untracked_holds(self):
         (self.wt / "s.sh").write_text("changed\n")

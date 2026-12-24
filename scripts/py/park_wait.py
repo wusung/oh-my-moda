@@ -323,23 +323,28 @@ def evaluate(ctx, lbl, tab, wt, panes_json, ttl=0, proc_root="/proc"):
     if n is None:
         return "NO", f"派工單（{h or '找不到'}）沒有「**等前置 PR：** #N」標記（``` 區塊與 > 引用內不算；由 lead 填）"
     st = pr_state(ctx, n, ttl)
-    if st != "OPEN":
-        return "NO", f"前置 PR #{n} 狀態 {st or '查不到'}（不是 OPEN：照現行規則，已合入請 lead 派工接續、已關閉請 lead 裁決）"
+    if st not in ("OPEN", "CLOSED"):
+        return "NO", f"前置 PR #{n} 狀態 {st or '查不到'}（不是 OPEN／CLOSED：照現行規則，已合入請 lead 派工接續）"
+    # 前置 PR CLOSED（未合入）：同 OPEN 的停放流程——不催開 PR（不會對 main 開不含前置變更的 PR）；
+    # 乾淨且閒置才關 tab，tab 關後 scan 通知 lead 裁決（review PR #778：tab 開著時 lead 收不到通知）。
+    tag = f"等前置 PR #{n}（{st}）"
     if not wt or not os.path.isdir(wt):
-        return "HOLD", f"等前置 PR #{n}（OPEN），但找不到 worktree（{wt or '無'}）"
+        return "HOLD", f"{tag}，但找不到 worktree（{wt or '無'}）"
     d = dirty(wt)
     if d != 0:
-        return "HOLD", f"等前置 PR #{n}（OPEN），但 {wt} 有 {'?' if d is None else d} 個未提交改動（含未追蹤檔）：先 commit 再關 tab"
+        return "HOLD", f"{tag}，但 {wt} 有 {'?' if d is None else d} 個未提交改動（含未追蹤檔）：先 commit 再關 tab"
     ps = tab_panes(panes_json, tab)
     if ps is None:
-        return "HOLD", f"等前置 PR #{n}（OPEN），但無法解析 herdr pane list"
+        return "HOLD", f"{tag}，但無法解析 herdr pane list"
     run = sorted(p for p, s in ps.items() if s in BUSY_ST)
     if run:
-        return "HOLD", f"等前置 PR #{n}（OPEN），但 tab 內 agent 仍在執行（{'、'.join(run)}）"
+        return "HOLD", f"{tag}，但 tab 內 agent 仍在執行（{'、'.join(run)}）"
     bp = busy_procs(wt, set(ps), proc_root, ancestors())
     if bp:
-        return "HOLD", f"等前置 PR #{n}（OPEN），但有執行中的程序用到 {wt}：{'、'.join(bp[:5])}"
-    return "CLOSE", f"等前置 PR #{n}（OPEN）：{wt} 已全部提交、沒有執行中的程序；可關 tab 讓出名額（worktree 與分支保留，#{n} 合入後推進器通知 lead 派工接續）"
+        return "HOLD", f"{tag}，但有執行中的程序用到 {wt}：{'、'.join(bp[:5])}"
+    if st == "CLOSED":
+        return "CLOSE", f"{tag}：{wt} 已全部提交、沒有執行中的程序；未合入、不催開 PR，可關 tab 讓出名額（worktree 與分支保留，推進器通知 lead 裁決）"
+    return "CLOSE", f"{tag}：{wt} 已全部提交、沒有執行中的程序；可關 tab 讓出名額（worktree 與分支保留，#{n} 合入後推進器通知 lead 派工接續）"
 
 
 def close_guard(ctx, lbl, tab, panes_json):
