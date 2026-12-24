@@ -3926,7 +3926,7 @@ endpoint 寫在使用者設定、managed 設定、`--settings` 指定的檔或 `
 - git worktree 以主 checkout 的資料夾判定。
 - `/` 與家目錄本身不採用；`#` 開頭與空行略過。
 
-這項檢查只管 ommd 自己送出的金鑰。專案的 hooks、`statusLine` 與 `allow` 規則見下一節。
+這項檢查只管 ommd 自己送出的金鑰。專案的 hooks、`statusLine` 與 `allow` 規則見下一節。信任資料夾之後，repo 的 git 設定所指定的程式仍可能收到環境變數中的金鑰，信任前請先檢查 `.git/config`，見「Bash 工具與 hook 的子程序環境移除憑證變數」一節（D-280）。
 
 （對應 D-113／REQ-292）
 
@@ -3945,6 +3945,7 @@ Files here can run code without asking. Learn more: ...
 enter to confirm · esc to cancel
 ```
 
+- 選 Yes 之前，請先檢查設定檔與 `.git/config`：信任後，git 設定指定的程式會執行，並可能收到環境變數中的 API 金鑰（D-280，目標 v0.12.0 修正）。
 - 選 Yes：資料夾寫入 `~/.config/ommd/trusted-folders`，之後不再詢問。git repo 以根目錄為準，子目錄與 worktree 都適用。
 - 選 No 或按 Esc、Ctrl+C：不啟動、不記錄。結束碼依序為 1、0、0。
 - 在家目錄選 Yes 只在本次有效，下次會再問。
@@ -4353,7 +4354,14 @@ ommd -p --fallback-model fail-a,fail-b "hi"   # 本次沒有 fallback，不會�
 
 > **安全提醒：移除環境變數不代表命令無法取得金鑰。** Bash 工具執行的命令仍可能取得 ommd 使用中的 API 金鑰。核准命令前請先看清楚內容；處理不可信的專案時，請在容器或虛擬機內執行，並使用權限受限、可隨時撤銷的金鑰。目標 v0.12.0 修正（D-187）。
 
-ommd 主程序仍可從環境變數讀取 API 金鑰，但以下子程序不會繼承金鑰變數（適用於 v0.11.0 起；較早的版本見本節的已知限制）：
+> **安全提醒：不要在來源不明的 repo 執行 ommd，信任前先檢查 `.git/config`（D-280）。** ommd 自己執行 `git` 等外部程式時，沒有移除金鑰環境變數，包括 `ommd plugin install <git 位址>` 執行的 `git`。repo 可以用 git 設定指定要執行的程式，啟動一般會話時，該程式就會收到 `OMMD_API_KEY`、`ANTHROPIC_API_KEY`、`ANTHROPIC_AUTH_TOKEN`。
+>
+> - v0.11.0：只發生在已信任的 repo。以 `--trust-workspace` 或 `OMMD_TRUST_WORKSPACE=1` 執行也算已信任。
+> - v0.8.0～v0.10.0：不會先詢問是否信任，任何 repo 都受影響，請在執行前就檢查。
+>
+> 目標 v0.12.0 修正。
+
+ommd 主程序仍可從環境變數讀取 API 金鑰，但以下子程序不會繼承金鑰變數（適用於 v0.11.0 起；較早的版本見本節的已知限制）。ommd 自己執行的 `git` 等外部程式不在其中，見上面的提醒：
 
 - Bash 工具執行的命令
 - hook 命令
