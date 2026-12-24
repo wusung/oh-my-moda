@@ -52,10 +52,16 @@ fn session() -> MutexGuard<'static, Session> {
     SESSION.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// 換到會話 `id`。只在啟動與切換會話時呼叫；子代理沿用主會話，不呼叫。
+/// 換到會話 `id`，改用它自己的狀態。只在啟動與切換會話時呼叫；子代理沿用主會話，不呼叫。
 /// 回傳要顯示給使用者的警告。
 pub fn bind(id: Option<Uuid>) -> Option<String> {
     session().bind(id, dir().as_deref())
+}
+
+/// `/clear` 開始新會話 `id`：沿用行程內目前的狀態，並以新 id 另寫一份；原會話的檔案不變（FR-189-21）。
+/// 回傳要顯示給使用者的警告。
+pub fn carry(id: Option<Uuid>) -> Option<String> {
+    session().carry(id, dir().as_deref())
 }
 
 /// 目前會話進入的 worktree。使用前必須通過 [`verify`]。
@@ -143,6 +149,11 @@ impl Session {
             self.state = id.zip(dir).and_then(|(id, dir)| load(&file_in(dir, id)));
         }
         None
+    }
+
+    fn carry(&mut self, id: Option<Uuid>, dir: Option<&Path>) -> Option<String> {
+        (self.bound, self.id) = (true, id);
+        self.save(dir)
     }
 
     fn save(&self, dir: Option<&Path>) -> Option<String> {

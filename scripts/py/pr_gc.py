@@ -15,6 +15,7 @@
         (c) 同一個每小時區塊接著 disk_gc.pump（每次評估記 [gc] DISK <pct>% wt-cleanup=<觸發|none>）：有刪除、距上次 ≥ WT_CLEAN_EVERY（6 小時）
             或磁碟 ≥ DISK_CLEAN_PCT（85%）→ 背景執行 wt-cleanup.sh --apply＋wt_target_gc.py --apply（其分類與每步重查即安全判斷）；
             清理後仍 ≥ DISK_ALERT_PCT（95%）→ handoff/DISK-full-coordinator.md（詳見 disk_gc.py）。gh 失敗、(b) 被拒時 (c) 仍執行。
+        (d) 同一區塊接著 tmp_gc.pump（2026-12-23 TMP-tmpfs-memory）：/tmp 第一層閒置、沒人用的 ommd-* 測試殘留刪除，閒置大檔只印 TSV 通知 coordinator（詳見 tmp_gc.py）。
         2026-12-20 根因修正：pump.sh 在 coordinator-watch.sh 的 herdr pane 內執行、繼承 HERDR_PANE_ID，review_merge_denied 拒絕 →
             (b)(c) 自 2026-12-14 起從未執行且不留 log（branch-gc-at／wt-cleanup-at 戳記不存在），根檔案系統 12-20 再度滿 100%。
             pump.sh 改以 env -u 去掉 pane 變數呼叫；被拒時記 [gc] 一行，(c) 不再受此限制。
@@ -46,6 +47,7 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parent))
 import disk_gc as D  # noqa: E402
 import pr_lib as L  # noqa: E402
+import tmp_gc as T  # noqa: E402
 
 ONCE = 315360000   # pump push 冷卻：實際上「同一 key 只推一次」
 PROTECT_RE = re.compile(r"^(main|release/.*|hotfix/.*)$")
@@ -225,6 +227,8 @@ def main(argv):
                 plan = branch_plan(ctx, prs, cwds, now)
                 deleted = gc_apply(ctx, plan) if plan else 0
             D.pump(ctx, deleted, now, background=True)   # 磁碟清理不涉合併權限：不受 review_merge_denied 限制
+            for k, c, pane, m in T.pump(ctx, now):   # (d) /tmp 測試殘留＋大檔通知
+                print(f"{k}\t{c}\t{pane}\t{L.safe_text(m, 1500)}")
         return 0
     for k, c, pane, m in pushes:
         print(f"PRSTALE {k} → {pane}：{m[:200]}")

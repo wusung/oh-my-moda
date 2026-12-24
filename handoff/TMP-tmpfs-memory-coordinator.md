@@ -50,3 +50,6 @@
 - **規範：** roles.md「環境注意事項」補「驗證用 ommd 執行檔放 `/home/ubuntu/Workspace/ommd-sandbox/<角色>/`，不放 /tmp」；automation.md 規則 16、scripts.md 同步。
 - **測試：** test_tmp_gc 11 項。coordinator 以 `TMP_GC_ROOT` 指到隔離目錄重跑全套 unittest：`Ran 913 tests … OK`。module_lint、bash_lint、doc-refs 334 OK。
 - **目前：** /tmp 3.9G（25%），各角色清理後已降到門檻以下。
+
+### 補記（coordinator 2026-12-24 08:44:44，推進器 /tmp 大檔通知）
+推進器回報 12 個 > 100MB、閒置 ≥ 2 小時的檔案。擁有角色的 tab 多已關閉（qa、rel-swe），12-23 請 qa 處理後仍未清。逐一核對：目錄內 2 小時內無寫入、沒有行程以其為 exe／cwd。處置：不刪，整個目錄移到磁碟 `/home/ubuntu/Workspace/ommd-sandbox/tmp-moved-20261224/`（同名，共 3.2G）：sa100-2290-acc.IlRU、sa210demo、tmp.JmO4fp2v3p、d137bp、d164-logs、d164-r2-v0.8.0-sci2、d164-r2-v0.9.0-PRY6、d164-r2-v0.10.0-ONQN、d164-r2-v0.10.0-rc4-p0Yj、d164-qa-v0.9.0-I8ev、d164-qa-v0.10.0-r8Jo、d164-qa-Xevn。/tmp 用量 26% → 6%。已通知 sa、rel-triage：要用的從新位置取，用不到自行刪。

@@ -24,7 +24,7 @@
 #   7 lead   ：done-audit 抽中的任務尚無 QA 稽核檔 → 推 lead 執行 QA-SAMPLE-procedure（§4.2 D）
 #   8 lead   ：主 working tree 的 crates/ 有未提交改動（swe 越界）→ 推 lead 搬回 worktree
 #   9 qa（原 boot-test）：該輪自舉測試報告已 commit 且閒置 → 關 tab（重開由 lead 執行 scripts/qa-start.sh）
-#  16 lead／gc：退回 PR 等名額／等裁決 ≥24h → 推 lead 重新裁決，≥48h →【上報使用者】；遠端任務分支 MERGED 或 CLOSED 滿 24h → 刪（pr_gc.py）
+#  16 lead／gc：退回 PR 等名額／等裁決 ≥24h → 推 lead 重新裁決，≥48h →【上報使用者】；遠端任務分支 MERGED 或 CLOSED 滿 24h → 刪（pr_gc.py）；/tmp 閒置 ommd-* 測試殘留刪、閒置大檔推 coordinator（tmp_gc.py）
 set -u
 . "$(dirname "$0")/lib-roles.sh"
 . "$(dirname "$0")/lib-release.sh"   # 2026-12-07 多版號線：plan_all、stamp_ok、RFLAGS
@@ -490,6 +490,9 @@ if [ $(( now - last )) -ge "${HANDOFF_COMMIT_EVERY:-300}" ] && [ ! -e "$ROOT/.gi
     fi
   fi
 fi
+# 11b 本機 main 領先 origin/main 且最舊未推 commit 超過 MAIN_PUSH_GRACE（120 秒）→ push-remote.sh 一般模式推（2026-12-23 changelog 未推、Release 頁落後 3 次）；
+#     只推 main、不 force、遠端領先不 pull；失敗／分岔持續 → 通知 coordinator。判定見 scripts/py/main_push.py 檔頭
+while IFS=$'\t' read -r mk mq mp mm; do push "$mk" "$mq" "$mp" "$mm"; done < <(python3 -I "$ROOT/scripts/py/main_push.py" --root "$ROOT" --every "${MAIN_PUSH_EVERY:-60}" 2>/dev/null)
 
 # 12 swe-ommd 換版備援（使用者 2026-12-05：release 新版時 swe-ommd 換上新版並還原 session，正在跑的等完工）
 #    即時觸發在 deploy-ommd.sh 部署 PASS；這裡補漏（例如部署當下腳本失敗）。reload 腳本自帶 flock 與「等完工」。

@@ -17,6 +17,7 @@ echo "herdr $*" >> "$FAKE_LOG"
 case "$1 $2" in
   "tab list") cat "$FAKE_TABS" ;;
   "pane list") cat "$FAKE_PANES" ;;
+  "pane process-info") cat "$FAKE_DIR/procinfo.json" 2>/dev/null || echo '{"result":{"process_info":{"shell_pid":100,"foreground_processes":[{"pid":101,"name":"claude"}]}}}' ;;
   "agent get") s=$(cat "$FAKE_DIR/st-$(echo "$3" | tr ':' '_')" 2>/dev/null || echo none); echo "{\\"result\\":{\\"agent\\":{\\"agent_status\\":\\"$s\\"}}}" ;;
   "agent prompt"|"tab close") exit 0 ;;
   *) exit 1 ;;
@@ -71,7 +72,7 @@ class QaGate(unittest.TestCase):
 
     def run_g(self, mode, *ids, **env):
         e = {"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": str(self.t), "FAKE_LOG": str(self.log), "FAKE_DIR": str(self.t),
-             "FAKE_TABS": str(self.t / "tabs.json"), "FAKE_PANES": str(self.t / "panes.json"), **env}
+             "FAKE_TABS": str(self.t / "tabs.json"), "FAKE_PANES": str(self.t / "panes.json"), "QA_BUSY_PROC": str(self.t / "proc"), **env}
         r = subprocess.run([sys.executable, "-I", str(SCRIPTS / "py" / "qa_gate.py"), "--root", str(self.root), mode, *ids],
                            capture_output=True, text=True, env=e, timeout=60)
         return r.stdout.strip().splitlines(), self.log.read_text() if self.log.exists() else ""
@@ -88,7 +89,7 @@ class QaGate(unittest.TestCase):
         self.assertNotIn("tab close", log)
         self.idle_since(301)
         out, log = self.run_g("plan", "D-019", "SA-248")
-        self.assertTrue(out[-1].startswith("QA-GATE PLAN CLOSE t0 wD:pQA：qa 閒置 5 分且無未完成驗收批次（規則 6 待驗收：D-019 SA-248）"), out)
+        self.assertTrue(out[-1].startswith("QA-GATE PLAN CLOSE t0 wD:pQA：qa 閒置 5 分且無未完成驗收批次、背景行程 0、未結單 0（規則 6 待驗收：D-019 SA-248）"), out)
         self.assertNotIn("tab close", log, "plan 不動作")
         out, log = self.run_g("pump", "D-019", "SA-248")
         self.assertEqual(out[-1], "QA-GATE CLOSE t0 wD:pQA")
@@ -207,6 +208,89 @@ class QaGate(unittest.TestCase):
         self.accept("X-1")   # 有新驗收 commit＝有進展 → 不送
         self.log.unlink()
         self.assertNotIn("agent prompt", self.run_g("pump", "D-020")[1])
+
+    # ── 關 tab 前的工作檢查（qa_busy.py；2026-12-23 QA-GATE-background-close：qa 背景跑 3 個 shell＋2 張 lead 直派的未結單，被閘門關 tab）──
+    def procs(self, *rows):
+        """假 /proc：rows＝(pid, ppid, 狀態, 已跑秒數)；shell 100 → 前景 agent 101（fake herdr process-info 預設）。"""
+        d = self.t / "proc"
+        d.mkdir(exist_ok=True)
+        (d / "uptime").write_text("100000.00 1.00\n")
+        hz = os.sysconf("SC_CLK_TCK")
+        for pid, ppid, st, age in ((100, 1, "S", 9000), (101, 100, "S", 9000), *rows):
+            (d / str(pid)).mkdir(exist_ok=True)
+            (d / str(pid) / "stat").write_text(f"{pid} (bash -c x) {st} {ppid} " + " ".join(["0"] * 17) + f" {int((100000 - age) * hz)} 0 0\n")
+
+    def qa_ticket(self, name, age_s, done=False):
+        h = self.root / "handoff"
+        h.mkdir(exist_ok=True)
+        f = h / f"{name}-qa.md"
+        f.write_text(f"**Task ID:** {name}\n**From:** lead\n**To:** qa\n\n## Reply\n" + ("**Done：** x\n" if done else ""))
+        t = time.time() - age_s
+        os.utime(f, (t, t))
+
+    def test_background_procs_block_close(self):
+        """有背景行程（前景 agent 的子行程；殭屍與 agent 本身不算）→ 不關，log 寫明背景行程數、未結單數；行程結束後照常關。"""
+        self.procs((200, 101, "S", 600), (201, 101, "S", 300), (202, 200, "S", 300), (203, 101, "Z", 300), (300, 1, "S", 600))
+        self.idle_since(5000)
+        out, log = self.run_g("pump")
+        self.assertEqual(out[-1], "QA-GATE WAIT qa 閒置但仍有工作：背景行程 2、未結單 0")
+        self.assertNotIn("tab close", log)
+        self.assertIn("qa-gate：qa 閒置但仍有工作：背景行程 2、未結單 0 → 不關 tab", (self.coord / "patrol.log").read_text())
+        self.run_g("pump")
+        self.assertEqual((self.coord / "patrol.log").read_text().count("不關 tab"), 1, "狀態不變不重複寫 log")
+        for p in (200, 201, 202, 203):
+            (self.t / "proc" / str(p) / "stat").unlink()
+            (self.t / "proc" / str(p)).rmdir()
+        out, log = self.run_g("pump")
+        self.assertEqual(out[-1], "QA-GATE CLOSE t0 wD:pQA")
+        self.assertIn("背景行程 0、未結單 0", (self.coord / "patrol.log").read_text())
+
+    def test_open_qa_ticket_blocks_close(self):
+        """交給 qa 的未結單、最後進展未超過稽核門檻 2 倍（120 分）→ 不關；已結案或超過 2 倍 → 可關。"""
+        self.procs()
+        self.qa_ticket("D-189-retest-rc6", 1800)
+        self.qa_ticket("D-1-old", 60)
+        (self.root / "handoff" / "D-1-old-qa.md").write_text("## Reply\n**Done：** ok\n")
+        self.idle_since(5000)
+        out, log = self.run_g("pump")
+        self.assertEqual(out[-1], "QA-GATE WAIT qa 閒置但仍有工作：背景行程 0、未結單 1（D-189-retest-rc6-qa）")
+        self.assertNotIn("tab close", log)
+        t = time.time() - 121 * 60
+        os.utime(self.root / "handoff" / "D-189-retest-rc6-qa.md", (t, t))
+        out, log = self.run_g("pump")
+        self.assertEqual(out[-1], "QA-GATE CLOSE t0 wD:pQA", "久無進展（> 門檻 2 倍）仍可關，不永久擋規則 6")
+
+    def test_no_work_closes(self):
+        """沒有背景行程、沒有未結單 → 照常關，log 寫判斷依據。"""
+        self.procs()
+        self.qa_ticket("SA-1", 60, done=True)
+        self.idle_since(5000)
+        out, log = self.run_g("plan")
+        self.assertEqual(out[-1], "QA-GATE PLAN CLOSE t0 wD:pQA：qa 閒置 83 分且無未完成驗收批次、背景行程 0、未結單 0")
+        out, log = self.run_g("pump")
+        self.assertEqual(out[-1], "QA-GATE CLOSE t0 wD:pQA")
+        self.assertIn("無未完成驗收批次、背景行程 0、未結單 0 → tab close", (self.coord / "patrol.log").read_text())
+
+    def test_background_overdue_notifies_lead(self):
+        """背景行程 ≥ QA_BG_MAX_SEC → 不關、推 lead 一次（lead 忙碌下一輪再送）。"""
+        self.procs((200, 101, "S", 7300), (201, 100, "S", 60))
+        self.idle_since(5000)
+        self.st("wD:pT", "working")
+        out, log = self.run_g("pump")
+        self.assertEqual(out[-1], "QA-GATE WAIT 背景行程 2 個，最久 pid 200 已 121 分（lead 忙碌，下一輪再通知）")
+        self.assertNotIn("agent prompt", log)
+        self.st("wD:pT", "idle")
+        out, log = self.run_g("plan")
+        self.assertEqual(out[-1], "QA-GATE PLAN BG-OVERDUE t0（背景行程 2 個，最久 pid 200 已 121 分）")
+        out, log = self.run_g("pump")
+        self.assertEqual(out[-1], "QA-GATE BG-OVERDUE-SENT t0")
+        self.assertIn("herdr agent prompt wD:pT 推進器（qa 閘門）", log)
+        self.assertNotIn("tab close", log)
+        self.log.unlink()
+        out, log = self.run_g("pump")
+        self.assertEqual(out[-1], "QA-GATE WAIT 背景行程 2 個，最久 pid 200 已 121 分（已通知 lead）")
+        self.assertNotIn("agent prompt", log)
+        self.assertNotIn("tab close", log)
 
 
 if __name__ == "__main__":
