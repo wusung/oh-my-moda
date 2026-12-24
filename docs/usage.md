@@ -145,12 +145,15 @@ ommd --cloud https://claude.ai/code/3f2b...-uuid -p "繼續"   # 以 URL 附加
 ### --remote-control-client <ADDR>
 連接至遠端控制伺服器。身分驗證金鑰讀自環境變數 `OMMD_REMOTE_KEY`。
 
-> **已知限制（v0.6.0～v0.10.0）：遠端互動不能使用。** 可以連線並通過授權，但用戶端收不到任何回覆。一般訊息仍會送到模型並計入用量；斜線指令沒有輸出，`-p` 仍以結束碼 0 結束。需要遠端使用時，請以 SSH 登入該主機後直接執行 `ommd`。預計 v0.11.0 修正（SA-047）。
+> **已知限制（v0.6.0 起，v0.12.0 修正，尚未出版）：遠端互動不能使用。** 可以連線並通過授權，但用戶端收不到任何回覆。一般訊息仍會送到模型並計入用量；斜線指令沒有輸出，`-p` 仍以結束碼 0 結束。需要遠端使用時，請以 SSH 登入該主機後直接執行 `ommd`（SA-047）。
 
 - `ADDR` 格式為 `host[:port]`，省略 port 時預設 `15001`；IPv6 寫成 `[::1]` 或 `[::1]:15001`。host 空白或 port 非法時直接報錯並以 exit 2 結束。
 - 連線逾時 10 秒。連不上時顯示 `Failed to connect to <addr>`；金鑰被拒時顯示 `authentication failed: server rejected the key (...)`，未設 `OMMD_REMOTE_KEY` 會另附設定提示。
-- 帶 positional prompt 時，prompt 經協議送給伺服器；加 `-p`／`--print` 則送出一次後轉印伺服器輸出，直到伺服器關閉連線。
+- 帶 positional prompt 時，prompt 經協議送給伺服器；加 `-p`／`--print` 則印出完整回覆後結束。多行 prompt 會逐行送出，每行各得到一則回覆。
 - 不加 `-p` 進入互動模式，每輸入一行就送給伺服器；伺服器斷線時在 stderr 提示後正常結束。
+- v0.12.0 起（尚未出版）：`-p` 收到錯誤回覆，或回覆完成前斷線時，以結束碼 1 結束。
+- v0.12.0 起（尚未出版）：遠端會話沒有任何工具。斜線指令只能使用 `/help`、`/context`、`/mcp`、`/debug`、`/skill-doctor`、`/clear`（`/new`、`/reset`）與 `/exit`（`/quit`）；`/run`、`/skill`、`/config` 等其他指令會被拒絕，請在本機的 `ommd` 執行。
+- 伺服器與用戶端請使用相同版本：v0.12.0 起，每則回覆的最後一行是結束標示（單獨一個 `0x04` 字元，錯誤時為 `0x04` 加 `error`）。自行以 socket 連線的程式要讀到這一行才算回覆結束；內容行若以 `0x04` 開頭，會多加一個 `0x04`。
 
 ```bash
 export OMMD_REMOTE_KEY=your_secret_key
