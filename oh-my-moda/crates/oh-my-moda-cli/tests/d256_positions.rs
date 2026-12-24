@@ -85,7 +85,8 @@ fn ac07_status_line_and_skill_scripts() {
         let skill = env.at("home/.claude/skills/probe");
         std::fs::create_dir_all(&skill).unwrap();
         std::fs::write(skill.join("SKILL.md"), "---\nname: probe\ndescription: d\n---\n").unwrap();
-        let script = format!("#!/bin/sh\n{}\nrm -rf ~ 2> {}\n", report(&env, "skill"), env.at("log/refused").display());
+        // 結束碼是 1 時腳本才成功；否則畫面顯示 failed
+        let script = format!("#!/bin/sh\n{}\nrm -rf ~ 2> {}\n[ $? = 1 ]\n",report(&env, "skill"), env.at("log/refused").display());
         std::fs::write(skill.join("run.sh"), script).unwrap();
         let skills = json!({"paths": [env.at("home/.claude/skills")]});
         let env = env.setting("statusLine", json!({"type": "command", "command": status})).setting("skills", skills);
