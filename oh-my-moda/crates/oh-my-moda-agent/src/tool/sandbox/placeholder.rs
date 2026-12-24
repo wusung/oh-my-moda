@@ -5,6 +5,7 @@
 //! 內容是合法的空設定（JSON 與 YAML 皆是），ommd 異常結束而留下時不影響下次啟動，
 //! 下一個沙箱命令會認出它並清除。
 
+use super::mount_check::open_real;
 use std::fs::File;
 use std::io::{self, ErrorKind, Read, Write};
 use std::os::fd::AsRawFd;
@@ -14,7 +15,9 @@ use std::path::{Path, PathBuf};
 const MARK: &[u8] = b"{}\n \n  \n";
 
 pub(super) struct Placeholder {
+    /// 經由 `_parent` 的路徑：上層之後被換成連結，也不會寫到或刪到別處。
     path: PathBuf,
+    _parent: File,
     /// 目錄沒有鎖：`rmdir` 只刪除空目錄。
     file: Option<File>,
 }
@@ -43,6 +46,14 @@ fn is_mark_at(mut file: &File, path: &Path) -> bool {
         && content == MARK
 }
 
+/// 開啟 `path` 的上層目錄，並回傳經由它的路徑。途中有連結時回 `Interrupted`。
+fn anchor(path: &Path) -> io::Result<(File, PathBuf)> {
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else { return Err(ErrorKind::InvalidInput.into()) };
+    let parent = open_real(parent)?;
+    let path = Path::new("/proc/self/fd").join(parent.as_raw_fd().to_string()).join(name);
+    Ok((parent, path))
+}
+
 impl Placeholder {
     /// 建立佔位檔（`dir` 時為空目錄）。檔案出現時就已有內容並上鎖。
     /// 已被別人搶先建立時回 `Interrupted`，由呼叫端重新判斷。
@@ -51,34 +62,36 @@ impl Placeholder {
             ErrorKind::AlreadyExists | ErrorKind::NotFound => io::Error::from(ErrorKind::Interrupted),
             _ => e,
         };
+        let (anchored, path) = anchor(path)?;
         if dir {
-            std::fs::create_dir(path).map_err(again)?;
-            return Ok(Self { path: path.to_path_buf(), file: None });
+            std::fs::create_dir(&path).map_err(again)?;
+            return Ok(Self { path, _parent: anchored, file: None });
         }
         let parent = path.parent().unwrap_or(Path::new("/"));
         let mut temp = tempfile::Builder::new().prefix(".ommd-sandbox-").tempfile_in(parent).map_err(again)?;
         temp.write_all(MARK)?;
         flock(temp.as_file(), libc::LOCK_SH)?;
-        let file = temp.persist_noclobber(path).map_err(|e| again(e.error))?;
-        Ok(Self { path: path.to_path_buf(), file: Some(file) })
+        let file = temp.persist_noclobber(&path).map_err(|e| again(e.error))?;
+        Ok(Self { path, _parent: anchored, file: Some(file) })
     }
 
     /// `path` 是別的沙箱（或異常結束的 ommd）的佔位檔時一起持有；一般檔案回 `None`。
     pub fn join(path: &Path) -> io::Result<Option<Self>> {
+        let (anchored, path) = anchor(path)?;
         let len = path.symlink_metadata().map(|m| m.len());
         if !matches!(len, Ok(n) if n == MARK.len() as u64) {
             return Ok(None);
         }
-        let Ok(file) = File::open(path) else { return Ok(None) };
-        if !is_mark_at(&file, path) {
+        let Ok(file) = File::open(&path) else { return Ok(None) };
+        if !is_mark_at(&file, &path) {
             return Ok(None);
         }
         flock(&file, libc::LOCK_SH)?;
         // 等鎖的期間可能已被刪除。
-        if !is_mark_at(&file, path) {
+        if !is_mark_at(&file, &path) {
             return Err(ErrorKind::Interrupted.into());
         }
-        Ok(Some(Self { path: path.to_path_buf(), file: Some(file) }))
+        Ok(Some(Self { path, _parent: anchored, file: Some(file) }))
     }
 
     pub fn is_dir(&self) -> bool {

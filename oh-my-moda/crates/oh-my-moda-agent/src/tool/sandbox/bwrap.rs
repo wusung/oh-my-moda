@@ -101,10 +101,7 @@ pub(super) fn prepare(availability: &Availability, command: &str, fs: &SandboxFi
     if let Some(id) = &registered {
         cmd.args(owner::mark_args(id));
     }
-    if !checks.is_empty() {
-        cmd.arg("--block-fd").arg(gate_fd.to_string());
-    }
-    cmd.arg("--info-fd").arg(info_fd.to_string()).arg("--chdir").arg(&cwd);
+    cmd.arg("--block-fd").arg(gate_fd.to_string()).arg("--info-fd").arg(info_fd.to_string()).arg("--chdir").arg(&cwd);
     cmd.args(["--", "sh", "-c", command]);
     match &tmp {
         Some((_, dir)) => cmd.env("TMPDIR", dir),
@@ -188,7 +185,7 @@ fn build_mounts(fs: &SandboxFilesystem, context: &Context) -> anyhow::Result<Mou
             Err(e) => return Err(anyhow::Error::new(e).context("無法建立沙箱，命令未執行")),
         }
     }
-    anyhow::bail!("無法建立沙箱，命令未執行：受保護的設定檔持續變動")
+    anyhow::bail!("無法建立沙箱，命令未執行：可寫範圍或受限的路徑持續變動")
 }
 
 impl SandboxRun {
