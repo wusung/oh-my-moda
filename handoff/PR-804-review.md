@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-804-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 7ebda6a2e8298b0f469fe78f5a395264f0020e5d
+**Review：** FAIL
+- D-187｜實作缺陷｜改動讓 ommd 的 /proc cwd／exe 不可讀，但 scripts/py/wt_target_gc.py（cwd 讀不到的略過，--apply 以 shutil.rmtree 刪 oh-my-moda/target）、scripts/py/sandbox_gc.py（--apply 以 shutil.rmtree 刪除）、scripts/py/wt_sweommd.py（--apply 對使用中判斷依 /proc cwd／exe，有改動者以 worktree remove --force 移除）仍以 /proc 判使用中且本 PR 未修改；PR 說明自列「未改，待 lead／coordinator」。與前一輪 FAIL 的根因（漏盤點 /proc 消費者）相同，執行中 ommd 所在目錄可被刪除。
+
+判讀依據：已讀完 PR 說明、checks.md、files.txt、全部 diff（PR.part-00／01）與 D-187-merge-platform.md 的 R1–R6 驗收條件；逐一以 grep 核對 scripts/py 內 /proc 讀取點與 rmtree／remove 動作。本次只讀 diff，未重跑測試，其餘 Rust 與 tmp_gc.py、wt-cleanup.sh 的登記判斷未發現額外正確性缺陷。
+
+非阻擋注意：(1) docs/changelog.md 為 PM 專屬出版文件（checks.md 列為策略面路徑），本 PR 直接編輯；PASS 後仍需使用者於 GitHub 合併。(2) tests/d235_worktree_state.rs 的斷言由 `home/.local/state` 改為 `home/.local/state/ommd`，登記目錄實為 `oh-my-moda/active`，該斷言的覆蓋範圍變窄，需作者確認產品狀態目錄名稱。
