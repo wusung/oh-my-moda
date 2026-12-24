@@ -127,7 +127,7 @@ def run_once(tree, work, start, end):
            "BENCH_OUT": str(out), "BENCH_CALLS": str(calls)}
     marker = Path(work) / "guard.marker"
     marker.touch()
-    subprocess.run(["bash", str(driver)], env=env, capture_output=True, text=True, timeout=900, check=False)
+    drv = subprocess.run(["bash", str(driver)], env=env, capture_output=True, text=True, timeout=900, check=False)
     # 寫入守門：handoff 仍以符號連結共用（3.3G，無法複製），規則區段若寫到真 handoff 會在此回報
     wrote = subprocess.run(["find", str(REAL_ROOT / "handoff"), str(REAL_ROOT / "docs" / "coordination"),
                             "-newer", str(marker), "-not", "-path", "*/.pump/*"],
@@ -143,14 +143,21 @@ def run_once(tree, work, start, end):
         for line in calls.read_text(encoding="utf-8").splitlines():
             c = line.split()[0] if line.split() else ""   # git／python3／herdr（herdr 行只計 herdr）
             counts[c] = counts.get(c, 0) + 1
-    return {"seconds": sec, "calls": counts, "decisions": decisions}
+    # 驅動失敗（rc≠0、缺 SECONDS 行）不算量測結果；compare 對無效結果一律 DIFF（PR-794 review：避免假陽性）
+    ok = drv.returncode == 0 and sec is not None
+    if not ok:
+        print(f"ERROR 驅動失敗 rc={drv.returncode} {(drv.stderr or '')[-300:]}", file=sys.stderr)
+    return {"ok": ok, "seconds": sec, "calls": counts, "decisions": decisions}
 
 
 def compare(a, b):
-    """→ 兩份結果的決策逐行相同（且次數相同）→ True；秒數不比。"""
+    """→ 兩份結果的決策逐行相同 → True；秒數與子程序次數不比（次數本來就是要改善的對象）。任一份含無效量測 → False。"""
     da, db = json.loads(Path(a).read_text(encoding="utf-8")), json.loads(Path(b).read_text(encoding="utf-8"))
-    same = all(x["decisions"] == y["decisions"] for x, y in zip(da["runs"], db["runs"])) and len(da["runs"]) == len(db["runs"])
-    return same
+    if not da["runs"] or len(da["runs"]) != len(db["runs"]):
+        return False
+    if any(not r.get("ok", False) for r in da["runs"] + db["runs"]):
+        return False
+    return all(x["decisions"] == y["decisions"] for x, y in zip(da["runs"], db["runs"]))
 
 
 def main(argv):
@@ -172,6 +179,9 @@ def main(argv):
         r = run_once(a.tree, a.work, a.start, a.end)
         r["wall"] = round(time.time() - t, 2)
         runs.append(r)
+        if not r["ok"]:
+            print("ERROR 量測失敗（見上方 stderr）", flush=True)
+            return 2
         print(f"BENCH {r['seconds']}s calls={json.dumps(r['calls'], sort_keys=True)}", flush=True)
     if a.out:
         Path(a.out).write_text(json.dumps({"tree": a.tree, "runs": runs}, ensure_ascii=False, indent=1), encoding="utf-8")

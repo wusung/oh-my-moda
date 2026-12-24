@@ -44,15 +44,24 @@ class Compare(unittest.TestCase):
 
     def test_same_decisions_pass_and_timing_ignored(self):
         with tempfile.TemporaryDirectory() as d:
-            a = self.write(d, [{"seconds": 10.0, "decisions": ["PUSH|k|p|m", "QA|X"]}])
-            b = self.write(d, [{"seconds": 99.0, "decisions": ["PUSH|k|p|m", "QA|X"]}])
+            a = self.write(d, [{"ok": True, "seconds": 10.0, "decisions": ["PUSH|k|p|m", "QA|X"]}])
+            b = self.write(d, [{"ok": True, "seconds": 99.0, "decisions": ["PUSH|k|p|m", "QA|X"]}])
             self.assertTrue(PB.compare(a, b))
 
     def test_different_decision_fails(self):
         with tempfile.TemporaryDirectory() as d:
-            a = self.write(d, [{"seconds": 1, "decisions": ["PUSH|k|p|m"]}])
-            b = self.write(d, [{"seconds": 1, "decisions": ["PUSH|k|p|other"]}])
+            a = self.write(d, [{"ok": True, "seconds": 1, "decisions": ["PUSH|k|p|m"]}])
+            b = self.write(d, [{"ok": True, "seconds": 1, "decisions": ["PUSH|k|p|other"]}])
             self.assertFalse(PB.compare(a, b))
+
+
+    def test_invalid_run_never_passes(self):
+        """PR-794 review：驅動失敗（ok=False、無決策）不得判為 SAME。"""
+        with tempfile.TemporaryDirectory() as d:
+            a = self.write(d, [{"ok": False, "seconds": None, "decisions": []}])
+            b = self.write(d, [{"ok": False, "seconds": None, "decisions": []}])
+            self.assertFalse(PB.compare(a, b))
+            self.assertFalse(PB.compare(self.write(d, []), self.write(d, [])))
 
 
 class Sandbox(unittest.TestCase):

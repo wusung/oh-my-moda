@@ -130,9 +130,29 @@ class BatchParityTest(Fixture):
         self.assertEqual(self.cli("SA-4")[0], 0)
 
     def test_memo_does_not_change_check_results(self):
-        """MemoCtx 版 main() 的輸出格式不變（SA-3 的 DEPLOY-MISSING 行，regex 檢查）。與舊版逐次 L.Ctx 的結果一致性由 test_batch_equals_per_id 等案例覆蓋；本案只檢查格式。"""
-        _, out = self.cli("SA-3")
-        self.assertRegex(out[0], r"^DEPLOY-MISSING SA-3 標 Deployed 但不在部署 [0-9a-f]{9}（未含 [0-9a-f]{9}）$")
+        """PR-794 review：同一組 ID，MemoCtx 版 main() 與改回一般 L.Ctx 的輸出逐行相同（判定不變的實證）。"""
+        import contextlib, io
+        argv = ["--root", str(self.root), "--state", str(self.state), "--any-slot",
+                "--handoff", str(self.root / "handoff"), "SA-1", "SA-2", "SA-3", "SA-4"]
+
+        def run():
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                try:
+                    DC.main(argv)
+                except SystemExit:
+                    pass
+            return buf.getvalue().splitlines()
+
+        memo_out = run()
+        orig = DC.MemoCtx
+        DC.MemoCtx = L.Ctx   # 一般 Ctx：每次都重跑 git
+        try:
+            plain_out = run()
+        finally:
+            DC.MemoCtx = orig
+        self.assertTrue(memo_out)
+        self.assertEqual(memo_out, plain_out)
 
 
 if __name__ == "__main__":
