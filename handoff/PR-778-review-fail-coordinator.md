@@ -66,6 +66,31 @@
 > 
 > 核對結果：park_wait.py 的 CLOSED 停放分支、pr_opened 的 Head 祖先判定與 archive/「已合入」規則、scan 的 CLOSED 通知（tab 已關才發、tab list 無法解析不發）與 scripts/tests/test_park_wait.py 新增案例一致；SF.HEAD_RE 限定 40 位小寫 hex，傳入 git merge-base 無參數注入風險；automation.md、scripts.md 與程式碼語意一致；diff 內無憑證、無備份檔、無繞過 hooks／git-guard／merge-guard／權限的改動。未執行測試（本單唯讀）。修正方式：roles.md 第 23 行把「前置 PR 仍 OPEN」改為「OPEN 或 CLOSED（未合入）」並補上 CLOSED 時推進器關 tab、裁決由 scan 通知 lead 的敘述，重推後再審。
 
+## 退回（head 9d79e216520682f91dd9febb80a6e2b7bb694cd2）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：PASS**（head `a4d1eb9e06d46fc8f96ea31c211cd80fe2f69c5f`；handoff/PR-778-review.md）
+> [comment wusung] **Review agent：PASS**（head `e3e6d54020adedd907fd4fbc54da421592bdb7f0`；handoff/PR-778-review.md）
+> [comment wusung] **Review agent：FAIL**（head `1f0975f2420b26a0ce961ac9ac3d914cb7733334`；handoff/PR-778-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-778-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `4192d877db2ab457253718b36b9bd890592e5b5b`；handoff/PR-778-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-778-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `86a65fe0af8f3e29d1525978c950a6bcecdacebe`；handoff/PR-778-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-778-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `9d79e216520682f91dd9febb80a6e2b7bb694cd2`；handoff/PR-778-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-778-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-778-review.md）]
+> 
+> **Head：** 9d79e216520682f91dd9febb80a6e2b7bb694cd2
+> **Review：** FAIL
+> - scripts/py/park_wait.py｜實作缺陷｜前置 PR CLOSED 且 worktree 有未提交改動（或有執行中程序）時 evaluate 回 HOLD：推進器不催 swe、不關 tab；scan 第 367 行要求原 swe tab 已關才通知 lead，tab 開著即不發，停放永遠無人裁決（靜默卡死）。MERGED 不會卡住，因 parked 不再成立，規則 2 會恢復催促；CLOSED 仍被 parked 視為停放，規則 2 不催。修正：CLOSED 的裁決通知不以 tab 關閉為前提，或 HOLD 期間照常通知 lead 要求 swe 先 commit。
+> 
+> 本審查只讀，未執行測試。已核對：test_park_wait.py 引用的 helper（Repo.record、self.mr、self.head、self.hd、TABS_OPEN）皆存在；hooks-test.sh 異動限於 498–506 行且與 CLOSED 放行語意一致；checks.md 列的 hooks-test.sh:789–790 疑似憑證為既有憑證路徑 deny 測試案例，不在本 PR 異動範圍內，不列為問題；commit 訊息與 automation.md、roles.md、scripts.md 的 CLOSED 描述一致，唯「tab 還開著交規則 2 催原 swe」對停放中的任務不成立（規則 2 對 HOLD 不催），即上列缺陷的來源。
+
 ## Reply
 
 ### Reply（coordinator 2026-12-24 19:49:47）
@@ -81,3 +106,11 @@
 **修正（head 86a65fe0a）：** (1) `park_wait.py` 檔頭 check 說明：NO／HOLD／CLOSE 三條改為含 CLOSED；(2) `scripts.md` park_wait 列同步（HOLD／NO 的 CLOSED 描述）；(3) 需求裁決：**CLOSED 停放期間 verify-fail 不擋重派**，維持規則 10 既有寫法（#776 review 已裁決「只有明確 MERGED／CLOSED 才照常重派」，verify-fail 是實作缺陷，修正不需等前置 PR）。`scan` 的 CLOSED 訊息由「不自動開工」改為「不由停放流程自動開工（verify-fail 修正仍由規則 10 派）」，與 automation.md 規則 10 一致。`parked()` 行為不變。
 
 **驗證：** test_park_wait OK、test_park_no_redispatch OK、bash_lint、module_lint 1018、doc-refs 334、pump-blocker 145 OK。POLICY auto、無衝突標記。已以 pr-open.sh 重推 pr/park-scan-fix。
+
+### Reply 3（coordinator 2026-12-24 20:37:58）
+
+**裁決：** 採審查建議第一項：CLOSED 的裁決通知**不以原 swe tab 關閉為前提**。tab 仍開著（worktree 有未提交改動而 HOLD）時照樣通知 lead，訊息註明「原 swe tab 仍開著，請先由 lead 指示收尾或關 tab」。理由：HOLD 期間停放無人裁決是靜默卡死；TLA+ 缺陷 3 原本的「原 swe 仍在時不推」以此覆寫——CLOSED 表示 swe 的實作前提已失效，lead 知情比不知情好，冷卻與「裁決後停止」規則不變。tab list 無法解析仍不發。
+
+**修正（head 見 PR）：** `park_wait.py` scan CLOSED 條件去掉 `lbl not in labels`，訊息依 tab 狀態附註；`test_scan_closed_notifies_even_when_tab_open` 取代舊的 skip 測試；automation.md 2b 同步。
+
+**驗證：** test_park_wait 34 OK、test_park_no_redispatch OK、bash_lint、module_lint 1018、doc-refs 334、pump-blocker 145 OK。POLICY auto、無衝突標記。已以 pr-open.sh 重推。
