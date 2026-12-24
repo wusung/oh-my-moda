@@ -14,3 +14,8 @@
 **來源：** 推進器：分支 `SA-017-swe-20262361` 的 PR #797 第 4 次退回：review agent FAIL
 **先前退回的 head：** ba6dd8b89990、be6258960f40、e491639aa38b（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-017-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 5 次（head 733c9a51de266fb8b3341ef2eeab1aa10d4717e5）
+**來源：** 推進器：分支 `SA-017-swe-20262361` 的 PR #797 第 5 次退回：review agent FAIL
+**先前退回的 head：** 3f882691f8ad、ba6dd8b89990、be6258960f40、e491639aa38b（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-017-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
