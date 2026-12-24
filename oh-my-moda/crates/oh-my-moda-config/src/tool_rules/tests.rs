@@ -76,3 +76,20 @@ fn list_from_keys_accepts_string_or_array() {
     assert_eq!(list_from_keys(&obj, &["disallowedTools", "disallowed_tools"]), Some(s(&["Write"])));
     assert_eq!(list_from_keys(&obj, &["nope"]), None);
 }
+
+/// `ExitWorktree` 與 `ExitWorktreeTool` 是同一個工具；錯字 `exitreeworktree` 不再是已知工具（D-249）。
+#[test]
+fn both_names_of_exit_worktree_work_in_every_list() {
+    const TOOL: &str = "ExitWorktreeTool";
+    for name in ["ExitWorktree", "ExitWorktreeTool", "exitworktree"] {
+        let rule = s(&[name]);
+        assert_eq!(evaluate_rules(&rule, &[], &[], TOOL, None), RuleDecision::Allow(name.into()));
+        assert_eq!(evaluate_rules(&[], &rule, &[], TOOL, None), RuleDecision::Ask(name.into()));
+        assert_eq!(evaluate_rules(&[], &[], &rule, TOOL, None), RuleDecision::Deny(name.into()));
+        assert_eq!(evaluate_rules(&rule, &rule, &rule, "EnterWorktreeTool", None), RuleDecision::Unmatched);
+        let mut st = Settings::default();
+        assert!(apply_tool_rules(&mut st, &[], &rule).is_empty(), "{name}");
+        assert!(builtin_fully_denied(&st, TOOL) && !builtin_fully_denied(&st, "EnterWorktreeTool"));
+    }
+    assert_eq!(apply_tool_rules(&mut Settings::default(), &s(&["exitreeworktree"]), &[]).len(), 1);
+}
