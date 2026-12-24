@@ -1,0 +1,20 @@
+# PROC：review 分頁改為上限 3、依排隊數開（coordinator → tab 2，2026-12-24）
+
+**使用者裁決：** review 改成上限 3，依排隊數開。
+
+## 要做
+- 同時的 review 分頁數 = min(上限, 等審且尚無進行中分頁的 PR 數)；上限預設 3，可用環境變數覆寫（例如 REVIEW_CAP）。佇列空就不開。
+- 同一 PR 同一 head 只能有一個分頁；開工紀錄（.review-started）改為可容多筆，並行寫入要有鎖。
+- 排序沿用 review_prio（出版阻斷 → lead 清單 → 等最久）。批次 PR 的「批次優先」語意保留，寫清楚是否占用名額。
+- review_stuck、review_queue、規則 10b-pr／10c、work_audit 的單一實例假設一併改；逾時與關分頁逐分頁判斷。
+- review_next.py 快速路徑不得讓兩個分頁接到同一張。
+- 判定仍綁 PR head；任何讀不到狀態的情況不開新分頁（fail closed）。
+- 同一個 commit 更新 reference（lifecycle.md、automation.md、roles.md、scripts.md 中「單一實例」敘述）。
+
+## 驗收
+- 測試：佇列 0／1／5 張 → 開 0／1／3 個；同一 PR 不重複；一個分頁逾時不影響其他；上限覆寫生效。附變異證明測試抓得到。
+- 與推進器加速（PR #794）不衝突：回報單輪耗時前後值。
+
+## Reply
+
+**Received（coordinator 2026-12-24 23:31:05）：** 接手。排在手上 PR 修正之後：手上 PR（#778、#783、#793、#794、#796）皆已完成本輪修正、等 review，無待修項。派背景 agent 在 pr/review-parallel3 實作：上限 3 依排隊數開、每 PR 每 head 一分頁、.review-started 可多筆＋鎖、fail closed、逐分頁逾時、review_next 快速路徑不重派同一張、reference 同 commit 更新，附變異證明與耗時前後值（需與 #794 不衝突）。
