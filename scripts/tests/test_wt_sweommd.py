@@ -16,6 +16,9 @@ from unittest import mock
 
 sys.path.append(str(pathlib.Path(__file__).resolve().parents[1] / "py"))
 import wt_sweommd as S  # noqa: E402
+import proc_guard as PG  # noqa: E402
+sys.path.append(str(pathlib.Path(__file__).resolve().parent))
+import fake_proc as FP  # noqa: E402
 
 DAY = 86400
 
@@ -74,6 +77,25 @@ class WtSweOmmd(unittest.TestCase):
 
     def facts(self, **kw):
         return S.Facts(**kw)
+
+    def test_unreadable_ommd_exempts_only_its_worktree(self):
+        """D-187：讀不到 cwd／exe 的同使用者 ommd（證據＝其 worktree 內路徑）→ 該 swe-ommd worktree EXEMPT（列 pid），其他照常。"""
+        held, other = "/nonexistent/wt/A-1-swe-ommd", "/nonexistent/wt/B-2-swe-ommd"
+        f = self.facts(unk=[PG.Unknown(301, "ommd", "", [held + "/oh-my-moda"], ommd=True)])
+        ex = S.exempt_reason(pathlib.Path(held), "A-1-swe-ommd", f)
+        self.assertEqual(ex[0], "EXEMPT")
+        self.assertIn("301", ex[1])
+        self.assertIsNone(S.exempt_reason(pathlib.Path(other), "B-2-swe-ommd", f))
+
+    def test_collect_facts_reads_unreadable_ommd_from_proc_root(self):
+        """collect_facts 經 WT_SWEOMMD_PROC 掃假 /proc：讀不到 cwd／exe 的 ommd 進 Facts.unk（herdr／gh 失敗不影響）。"""
+        proc = pathlib.Path(self.root).parent / "fproc"
+        FP.add(proc, 302, cmdline=("ommd",))
+        with mock.patch.dict(os.environ, {"WT_SWEOMMD_PROC": str(proc)}), mock.patch.object(S, "run") as r:
+            r.return_value = subprocess.CompletedProcess([], 1, "", "")
+            f = S.collect_facts(pathlib.Path(self.root))
+        self.assertEqual([u.pid for u in f.unk], [302])
+        self.assertTrue(f.unk[0].covers("/anywhere"), "無證據的 ommd 涵蓋全部（不確定就不刪）")
 
     def run_main(self, *extra, facts=None, side=None):
         out = io.StringIO()

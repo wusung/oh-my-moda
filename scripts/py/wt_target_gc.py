@@ -2,6 +2,10 @@
 """推進器規則 16 (c) 的 target-only 回收：閒置、沒人在用的任務 worktree 只刪 `<WT>/<名稱>/oh-my-moda/target`（建置產物）。
 由 scripts/py/disk_gc.py 在 wt-cleanup.sh --apply 之前呼叫（釋出量遠大於 wt-cleanup）；coordinator 也可手動乾跑。
 
+順序（PR-796 第三輪裁決，2026-12-24）：normal 模式下 D-187 的 covers（讀不到 cwd／exe 的同使用者行程有證據落在 worktree 內，或無證據的 ommd）
+先於孤兒例外，fail closed。磁碟壓力（pressure）下，孤兒 ommd（ppid=1、無 pane）不再擋 target 回收（對應 GC-backport-target 的永久擋住問題）：
+刪除只移除建置產物，行程仍可由已開啟的 inode 執行；非孤兒的 ommd 照舊 fail closed。
+
 起因（2026-12-20 ~09:10）：根檔案系統 100%，221 個 worktree 中 94 個有 target/（每個 1.6～6.4G）。wt-cleanup.sh 只對
 MERGED（乾淨、能證明分支自己的 commit 已進 main → 整個 worktree 移除）與 STALE（未合入、乾淨 → 刪 target/）動手；
 分支已合入／PR 已關閉但仍有未提交改動、未結交接單等被判 ACTIVE／KEEP 的 worktree，target/ 永遠留著（coordinator 手動刪 45 個、釋出 155G）。
@@ -52,6 +56,7 @@ import time
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
+import proc_guard as PG  # noqa: E402
 import wt_sweommd as S  # noqa: E402
 
 PROTECT_NAME = re.compile(r"^(develop|release-v.*|hotfix-v.*|batch-.*|.*-backport-v.*|.*-swe-ommd)$")
@@ -247,6 +252,13 @@ def judge(root, wtd, path, branch, facts, prs, now, pressure=False, idle=None):
         return "KEEP", "target 路徑不合格（符號連結或逃逸），不刪", None
     if S.under(path, facts.cwds):
         return "KEEP", "有 agent（herdr pane）的 cwd 在其中", t
+    hit = PG.covering(facts.unk, path)
+    # 磁碟壓力（PR-796 review／GC-backport-target）：孤兒 ommd（ppid=1、無 pane）只剩 target/ 的建置產物，不因讀不到 exe 永久擋住回收；
+    # 刪除不毀原始碼，行程仍可由已開啟的 inode 執行。非孤兒或 normal 模式照舊 fail closed。
+    if hit and pressure and all(u.ommd and u.ppid == 1 and not u.pane for u in hit):
+        hit = []
+    if hit:
+        return "KEEP", f"讀不到 cwd／exe 的同使用者行程 pid {','.join(str(u.pid) for u in hit)}（D-187，不確定就不刪）", t
     busy, orphans = busy_procs(path, facts)
     note = f"（忽略孤兒 ommd pid {','.join(map(str, orphans))}）" if orphans else ""
     if busy:
@@ -323,6 +335,8 @@ def main(argv=None):
     mode = "pressure" if pressure else "normal"
     print(mline)
     facts, prs, fatal, warn = gather(root, pressure)
+    for u in facts.unk:
+        print(u.line(), file=sys.stderr)
     if fatal or warn:
         print(f"WARN {'；'.join(x for x in (fatal, warn) if x)}（相關 KEEP 條件無法確認）")
     rows = plan(root, wtd, facts, prs, now, pressure, idle)
