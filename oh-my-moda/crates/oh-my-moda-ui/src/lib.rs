@@ -1,6 +1,7 @@
 pub mod input;
 pub mod progress_line;
 pub mod renderer;
+pub mod secret_prompt;
 pub mod select_menu;
 pub mod stdin_gate;
 pub mod theme;
