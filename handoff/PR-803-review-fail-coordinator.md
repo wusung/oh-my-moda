@@ -42,4 +42,24 @@
 > 
 > 判定摘要：FAIL。上列三項均為上一輪（head ac19f2ccc）的退回意見，0bbd32f1c 僅補 hooks-test.sh、push-remote-branch-test.sh、test_swe_facts_multi_wt.py 的 fixture 白名單，未處理。其餘核對通過：自動檢查未見衝突標記；憑證命中（scripts/py/pr_lib.py:101、scripts/py/review_start.py:46、scripts/tests/hooks-test.sh:789-790）為偵測規則字串與測試 fixture，不是真實憑證；repo 內 read_rec／review_tab 呼叫點已全部改寫；.review-started 單筆舊格式可由 review_state.parse 讀取。
 
+## 退回（head 282ca535269b462dee354a77746afc2d539309a7）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `ac19f2ccc5093e928334e38c3f93e79dd114e5da`；handoff/PR-803-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-803-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `0bbd32f1c088db69ad9f6f38f50b90a34587746b`；handoff/PR-803-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-803-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `282ca535269b462dee354a77746afc2d539309a7`；handoff/PR-803-review.md，2 項意見）
+> 
+> 已交 coordinator（handoff/PR-803-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-803-review.md）]
+> **Head：** 282ca535269b462dee354a77746afc2d539309a7
+> **Review：** FAIL
+> - scripts/py/review_slots.py｜實作缺陷｜reserve 只以 (PR 編號, head) 去重，同一 PR 的舊 head 分頁仍占名額，因此 PR head 在審查中被推新 commit 時，新 head 可在舊分頁未閒置、未判定的窗口內再開一個分頁。審查資料目錄 `docs/coordination/.review/PR-<n>/` 與單 `handoff/PR-<n>-review.md` 只以 PR 編號命名，新 head 的 build（review_start.start）會覆寫舊分頁正在審的檔案（PR.diff、checks.md、單內 Head）；舊分頁的判定可能以覆寫後的 Head 寫回，ticket_verdict 即把它當作新 head 的判定採用，判定與實際審查內容可能不對應。修正：同一 PR 編號已有其他 head 的未結分頁時不預留（或先關舊分頁再開新的）；或審查目錄與單檔改以 PR 編號加 head 命名。
+> - scripts/py/review_slots.py｜實作缺陷｜reserve 把預留（pane 為 -）超過 300 秒視為失效並剔除；review_start.start 在預留後要 ensure_commit 與 build，耗時超過 300 秒時，另一次 dispatch 可對同一 (PR, head) 再次預留成功，之後原 start 的 bind 以 r._replace 把同一 (PR, head) 的所有紀錄都改成同一 pane，留下同 head 重複紀錄與雙分頁。ticket_verdict 遇到同 head 兩筆即回空（fail closed），該 PR 只能靠 review_stuck 逾時回收。修正：bind 只改自己持有的那一筆（以預留 token 或 epoch 識別），並於 build 期間續約預留。
+> 
+> 其餘核對通過：自動檢查列出的敏感路徑與憑證命中皆為既有規則字串（review_start.py:46、pr_lib.py:101）與測試 fixture（hooks-test.sh:789-790），不是真實憑證；未刪既有防護、未繞過 hooks、git-guard、merge-guard 或權限設定；repo 內 read_rec、review_tab 呼叫點與 `.review-started` 讀取處皆已改寫；review_start.py 移除的 fcntl 無其他使用；測試 fixture 白名單已補 review_state.py；pr-flow-test.sh 的 J 接線檢查已改為 review-tabs；reference 檔（automation、lifecycle、roles、scripts）與程式行為一致。未發現需求待釐清項目。
+
 ## Reply
