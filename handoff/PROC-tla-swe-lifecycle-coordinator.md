@@ -42,3 +42,5 @@
 **進度（coordinator 2026-12-24 17:59:20）：** #773、#777 已合入。#778、#776 與 main 衝突（automation.md、scripts.md），合入 main（不 rebase）解衝突重推：#778 head e3e6d5402、#776 head d58883ed8，POLICY auto、無衝突標記；automation.md 核對 main 側內容 0 遺失，HEAD 側只少 main 本身刪掉的 12 字。兩張皆跑 BASH-LINT／MODULE-LINT 1014、doc-refs 334、相關單元測試、pump-blocker 145 OK。#776 先前 CI 失敗是在壞掉的 main 上跑的，新 head 會觸發新 CI。
 
 **進度（coordinator 2026-12-24 18:43:26）：** #776（缺陷 1）已合入。#778 再與 main 衝突（automation.md、roles.md、scripts.md），合入 main 解衝突重推 head 1f0975f24，POLICY auto、無衝突標記；lint、doc-refs 334、test_park_wait／park_no_redispatch／work_audit／swe_close、pump-blocker 145 OK。
+
+**進度（coordinator 2026-12-24 20:10:30）：** #778（缺陷 2、3）review 兩輪退回，已裁決並修正（head 86a65fe0a）：CLOSED 前置 PR 同停放流程（不催開 PR，乾淨閒置關 tab，裁決由 scan 通知 lead）；CLOSED 停放期間 verify-fail 仍由規則 10 派（與 #776 review 裁決一致）。等第三輪 review。上一條 pending「CLOSED 是否重派」已定案。
