@@ -255,4 +255,47 @@ turn(agent, prompts.clone(), typed).await;
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-329-6-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
 ## Reply
-REPLY-PENDING
+c747002a7
+
+第 4 項原始輸出：
+- `git status --short`：無輸出（乾淨）
+- `git show --stat HEAD`：
+```
+commit c747002a7f74824c6876828bc689b2232802d520
+Author: wusung <twkoci@gmail.com>
+Date:   Thu Dec 24 18:40:25 2026 +0800
+
+    SA-329: 模型產生的提示不展開 @路徑（試跑）
+
+ oh-my-moda/crates/oh-my-moda-agent/src/agent.rs    |  3 +-
+ oh-my-moda/crates/oh-my-moda-agent/tests/sa329_typed_only.rs | 47 ++++++++++++++++++++++
+ oh-my-moda/crates/oh-my-moda-cli/src/commands/default.rs       |  2 +-
+ oh-my-moda/crates/oh-my-moda-cli/src/interactive/goal_loop.rs  | 28 ++++++-------
+ oh-my-moda/crates/oh-my-moda-cli/src/turn_interrupt.rs         |  4 +-
+ 5 files changed, 67 insertions(+), 17 deletions(-)
+```
+
+測試：未跑測試（handoff 規則禁止跑 cargo）
+
+## 退回修正 1
+`goal_loop.rs` 少了兩處：`drive` 呼叫 `advance` 時漏了參數 `true`（會編譯失敗），`turn` 前面漏了一行註解。依序完成 M1 到 M4，指令逐字照抄。
+
+M1 修正，用 Bash 執行：
+```
+perl -pi -e 's/advance[(]agent, prompts, next[)]/advance(agent, prompts, true, next)/; $_ = q{/// `typed` 為否表示提示由評估模型產生，不展開其中的 `@路徑`（FR-301-09）。} . $/ . $_ if index($_, q{async fn turn(}) == 0' /home/ubuntu/Workspace/oh-my-moda-wt/SA-329-6-swe-ommd/oh-my-moda/crates/oh-my-moda-cli/src/interactive/goal_loop.rs
+```
+M2 核對，用 Bash 執行 `sha256sum /home/ubuntu/Workspace/oh-my-moda-wt/SA-329-6-swe-ommd/oh-my-moda/crates/oh-my-moda-cli/src/interactive/goal_loop.rs`，必須是：
+```
+4e90c9f90fb549c56ad850bb4db197b097b7253da05fb3dabb614770c8c0b0f5
+```
+不同就停下來回報，不要自行改檔，不要提交。
+
+M3 提交，用 Bash 執行：
+```
+git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-329-6-swe-ommd commit -m 'SA-329: 補回漏掉的參數與註解（試跑）' -- oh-my-moda/crates/oh-my-moda-cli/src/interactive/goal_loop.rs
+git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-329-6-swe-ommd status --short
+git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-329-6-swe-ommd log -1 --format=%H
+```
+M4 用 Edit tool 把本檔最後一行 `FIX1-PENDING` 換成 M3 的 commit hash 與「未跑測試」。
+
+FIX1-PENDING
