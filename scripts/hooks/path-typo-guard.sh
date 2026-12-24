@@ -20,6 +20,14 @@ deny_inner() { hook_deny path-typo inner-dir "$1" "已攔截：放錯層的路�
 # 2026-12-07 起另擋：根目錄 docs/requirements/（backlog／REQ 正本在 oh-my-moda/docs/requirements/；c54647d 寫錯層把正本清空）、
 # 殘留檔 oh-my-moda/main.rs（不屬任何 crate、不會被編譯；SA-016/061/204/011/062 把實作寫在這裡）
 inner() { local x=$1; [[ "$x" == /* ]] || x="$cwd/$x"; [[ "$x" == "$R/oh-my-moda/handoff/"* || "$x" == "$R/oh-my-moda/docs/coordination/"* || "$x" == "$R/docs/requirements/"* || "$x" == "$R/oh-my-moda/main.rs" ]]; }
+# 2026-12-24 REFAC-docs 批 0：內層 oh-my-moda/docs/{notes,qa,test-reports,releases,batches}/ 不得新增檔案（含 worktree；改既有檔、刪除、移出放行），
+# 理由寫出外層正確路徑。判斷在 scripts/py/inner_docs_guard.py（與 git pre-commit、task_guard 同一份規則）；輸入不含這些字樣不跑 python
+if grep -q docs <<<"$in" && grep -qE 'notes|qa|test-reports|releases|batches' <<<"$in"; then
+  why=$(python3 -I "${BASH_SOURCE[0]%/*}/../py/inner_docs_guard.py" hook --root "$R" <<<"$in" 2>&1); rc=$?
+  what=$(jq -r '.tool_input.file_path // .tool_input.path // .tool_input.notebook_path // .tool_input.command // empty' <<<"$in")
+  [ "$rc" = 1 ] && hook_deny path-typo inner-docs "$what" "$why"
+  [ "$rc" = 0 ] || hook_deny path-typo inner-docs-err "$what" "path-typo-guard：inner_docs_guard.py 失敗（rc=$rc：${why:0:200}），為安全起見擋下；請回報 coordinator 修 hook"
+fi
 case "$tool" in
   Write|Edit|MultiEdit|NotebookEdit)
     p=$(jq -r '.tool_input.file_path // .tool_input.path // .tool_input.notebook_path // empty' <<<"$in")   # bash-ok: D-183 ommd 的 Write/Read/Edit 送 path，CC 送 file_path，兩者都讀

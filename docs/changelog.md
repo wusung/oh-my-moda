@@ -234,6 +234,12 @@
   - deny `EnterWorktree`、`ExitWorktree` 無效。需要限制時請用 default 模式，這兩個工具會先詢問
   - 工具名稱不支援 `*`（例如 `"*"`），啟動時會顯示警告。請逐一寫出工具名稱
   - `create_subagent`、`list_subagents`、`get_subagent`、`terminate_subagent` 無法禁用，也不會詢問。這四個工具只做登記與查詢；要禁止代理執行工作，請 deny `Agent`
+- **部分外掛子命令沒有實際作用，卻一律以結束碼 0 結束**，尚無修正版（D-263）：
+  - `ommd plugin eval`、`ommd plugin test` 不會評估外掛或執行測試，路徑不存在時也是結束碼 0。不要用在 CI
+  - `ommd plugin configure`、`restore-set-aside`、`tag` 只印出說明，已安裝的外掛也會顯示找不到；`ommd plugin prune` 不會清理任何外掛
+  - `ommd plugin update` 只會更新從 git 位址安裝的外掛。指定的外掛是從本機安裝或沒有安裝時，不會更新，都顯示需要先安裝，結束碼仍為 0；請勿以結束碼判斷是否已更新
+  - 要在 CI 檢查外掛，請改用 `ommd plugin validate <外掛目錄>`，有錯時結束碼為 1
+- **`ommd plugin validate <外掛目錄>` 不檢查 `plugin.json`**，檔案損壞時仍顯示通過、結束碼為 0，尚無修正版（D-264）。請另外執行 `ommd plugin validate <外掛目錄>/.claude-plugin/plugin.json` 檢查 JSON 語法
 - `ommd --version` 仍顯示舊名稱 `oh-my-moda-cli`，`ommd --help` 沒有顯示產品名稱，不影響功能；預計 v0.11.0 修正（REBRAND-oh-my-jet-1）
 
 ### 未通過驗收，待重做
@@ -505,6 +511,12 @@
 - **`ommd -p "/code-review"`（與 `/review`）不會執行審查**，只把這串文字當成一般提示送給模型，結束碼仍為 0。CI 請改用 `ommd ultrareview --trust-workspace`；預計 v0.11.0 修正（D-138）
 - `--tools` 為空值或含有未知的工具名稱時，會顯示錯誤並以結束碼 2 結束。Claude Code 則是空值代表停用全部內建工具，未知名稱會略過。沿用 Claude Code 的腳本時，請只列出 ommd 支援的工具名稱；預計 v0.11.0 修正（CC-ALLTOOLS）
 - `ommd auto-mode defaults --label <文字>` 會列出所有包含該文字的規則，不是只列以它開頭的規則，結果可能比 Claude Code 多；尚無修正版（D-099）
+- **部分外掛子命令沒有實際作用，卻一律以結束碼 0 結束**，尚無修正版（D-263）：
+  - `ommd plugin eval`、`ommd plugin test` 不會評估外掛或執行測試，路徑不存在時也是結束碼 0。不要用在 CI
+  - `ommd plugin configure`、`restore-set-aside`、`tag` 只印出說明，已安裝的外掛也會顯示找不到；`ommd plugin prune` 不會清理任何外掛
+  - `ommd plugin update` 只會更新從 git 位址安裝的外掛。指定的外掛是從本機安裝或沒有安裝時，不會更新，都顯示需要先安裝，結束碼仍為 0；請勿以結束碼判斷是否已更新
+  - 要在 CI 檢查外掛，請改用 `ommd plugin validate <外掛目錄>`，有錯時結束碼為 1
+- **`ommd plugin validate <外掛目錄>` 不檢查 `plugin.json`**，檔案損壞時仍顯示通過、結束碼為 0，尚無修正版（D-264）。請另外執行 `ommd plugin validate <外掛目錄>/.claude-plugin/plugin.json` 檢查 JSON 語法
 - `ommd --version` 仍顯示舊名稱 `oh-my-moda-cli`，`ommd --help` 沒有顯示產品名稱，不影響功能；預計 v0.11.0 修正（REBRAND-oh-my-jet-1）
 
 ### 未通過驗收，待重做
@@ -716,6 +728,12 @@
 - `EnterWorktree` 工具在預設設定下無法建立 worktree，會顯示 `invalid reference`。請在使用者設定檔加上 `"worktree": {"baseRef": "head"}`；專案另有設定檔時，使用者設定不生效（見上一項），請改用 `--worktree` 旗標（D-152）
 - 使用 `--worktree` 或 `EnterWorktree` 時，專案已啟用的 git hook 會讀到環境變數中的 API 金鑰；不要對不信任的 repo 使用（D-153）
 - 互動模式貼上多行文字後會立即送出，不等 Enter，送出前無法修改或刪除；貼上前請先確認內容不含密鑰（SA-201）
+- **部分外掛子命令沒有實際作用，卻一律以結束碼 0 結束**，尚無修正版（D-263）：
+  - `ommd plugin eval`、`ommd plugin test` 不會評估外掛或執行測試，路徑不存在時也是結束碼 0。不要用在 CI
+  - `ommd plugin configure`、`restore-set-aside`、`tag` 只印出說明，已安裝的外掛也會顯示找不到；`ommd plugin prune` 不會清理任何外掛
+  - `ommd plugin update` 不會更新任何外掛，結束碼仍為 0；這一版也不能從 git 位址安裝外掛
+  - 要在 CI 檢查外掛，請改用 `ommd plugin validate <外掛目錄>`，有錯時結束碼為 1
+- **`ommd plugin validate <外掛目錄>` 不檢查 `plugin.json`**，檔案損壞時仍顯示通過、結束碼為 0，尚無修正版（D-264）。請另外執行 `ommd plugin validate <外掛目錄>/.claude-plugin/plugin.json` 檢查 JSON 語法
 
 ### 未通過驗收，待重做
 - SA-016: --debug／--debug-file 除錯輸出：本版沒有這兩個選項，v0.9.0 起提供
@@ -1868,6 +1886,12 @@
 - `EnterWorktree` 工具在預設設定下無法建立 worktree，會顯示 `invalid reference`。請在使用者設定檔加上 `"worktree": {"baseRef": "head"}`；專案另有設定檔時，使用者設定不生效（見上一項），請改用 `--worktree` 旗標（D-152）
 - 使用 `--worktree` 或 `EnterWorktree` 時，專案已啟用的 git hook 會讀到環境變數中的 API 金鑰；不要對不信任的 repo 使用（D-153）
 - 互動模式貼上多行文字後會立即送出，不等 Enter，送出前無法修改或刪除；貼上前請先確認內容不含密鑰（SA-201）
+- **部分外掛子命令沒有實際作用，卻一律以結束碼 0 結束**，尚無修正版（D-263）：
+  - `ommd plugin eval`、`ommd plugin test` 不會評估外掛或執行測試，路徑不存在時也是結束碼 0。不要用在 CI
+  - `ommd plugin configure`、`restore-set-aside`、`tag` 只印出說明，已安裝的外掛也會顯示找不到；`ommd plugin prune` 不會清理任何外掛
+  - `ommd plugin update` 不會更新任何外掛，結束碼仍為 0；這一版也不能從 git 位址安裝外掛
+  - 要在 CI 檢查外掛，請改用 `ommd plugin validate <外掛目錄>`，有錯時結束碼為 1
+- **`ommd plugin validate <外掛目錄>` 不檢查 `plugin.json`**，檔案損壞時仍顯示通過、結束碼為 0，尚無修正版（D-264）。請另外執行 `ommd plugin validate <外掛目錄>/.claude-plugin/plugin.json` 檢查 JSON 語法
 
 ### 未通過驗收，待重做
 - SA-016: --debug／--debug-file 除錯輸出：本版沒有這兩個選項，v0.9.0 起提供

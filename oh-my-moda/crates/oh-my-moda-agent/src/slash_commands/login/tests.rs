@@ -5,7 +5,7 @@ use std::io::Cursor;
 fn run_with(arg: Option<&str>, input: &str) -> (String, Option<Credential>, String) {
     let mut saved = None;
     let mut out = Vec::new();
-    let msg = run(arg, &mut Cursor::new(input.as_bytes().to_vec()), false, &mut out, |c| {
+    let msg = run(arg, &mut PipedLines(&mut Cursor::new(input.as_bytes().to_vec())), &mut out, |c| {
         saved = Some(c);
         Ok(())
     });
@@ -45,3 +45,6 @@ fn parse_selection_variants() {
     assert_eq!(parse_selection("0"), None);
     assert_eq!(parse_selection("x"), None);
 }
+
+#[cfg(unix)]
+mod terminal;

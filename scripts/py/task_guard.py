@@ -18,6 +18,8 @@
   4. 新增 bash 邏輯（scripts/py/bash_lint.py merge-base..head --brief 5）。
   5. 只對出版線修正分支（類別 fix，--fix；merge-guard.sh 規則 4 / lib-batch.sh fix_scope_check 的 Python 版，2026-12-10 C1）：
      改到 .github/ 或 scripts/，或非新增檔（diff-filter=M）單檔增刪 > fix_max（預設 300，環境 GUARD_FIX_MAX_LINES）→ FAIL（請拆單）。
+  6. 淨新增內層 <RS>/docs/{notes,qa,test-reports,releases,batches}/ 的檔案（這五類只放外層 docs/；REFAC-docs 批 0，lead 2026-12-24；
+     規則正本 inner_docs_guard.py，與 path-typo-guard、git pre-commit 同一份）。改既有內層檔、刪除不算。
 路徑清單取自 pr_policy.diff_entries（與分級同一份 diff，-z 不怕空白檔名）；行數用 git diff --numstat。
 用法：task_guard.py [--repo R] [--rs oh-my-moda] [--body-file F] [--fix] <base> <head>
 輸出：失敗時每條一行 `- <原因>`；最後一行 `GUARD PASS <head> crates/ +<增> −<刪>`（exit 0）｜`GUARD FAIL <head> <第一條原因>`（exit 1）｜
@@ -31,6 +33,7 @@ import subprocess
 import sys
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import inner_docs_guard  # noqa: E402
 import pr_lib  # noqa: E402
 import pr_policy  # noqa: E402
 
@@ -115,6 +118,10 @@ def check(repo, base, head, body="", rs=DEFAULT_RS, max_del=None, lint=True, fix
     ho = [p for p, _, _ in entries if p.startswith("handoff/") and _blob(repo, head, p) != _blob(repo, "main", p)]
     if ho:
         fails.append(f"task PR 不得改 handoff/（交接單只在主 tree 維護，經 PR 帶入會讓本機 main 無法同步）：{' '.join(ho[:5])}——請 git checkout <merge-base> -- handoff/ 還原後重推")
+    inner = inner_docs_guard.new_inner_paths([p for p, st, _ in entries if st == "A"]) if rs == inner_docs_guard.RS else []
+    if inner:
+        fails.append(f"新增內層文件（{'、'.join(inner_docs_guard.DIRS)} 只放外層 docs/）：{' '.join(f'{a} → {b}' for a, b in inner[:5])}"
+                     f"{' …' if len(inner) > 5 else ''}——請 git mv 到外層路徑後重推")
     add, dele, rows = numstat(repo, mb, head, paths=(f"{rs}/crates",))
     if dele > max_del and dele > add and not RE_BIG_DEL.search(body):
         top = " ".join(f"{p}(-{d})" for _, d, p in rows[:3])

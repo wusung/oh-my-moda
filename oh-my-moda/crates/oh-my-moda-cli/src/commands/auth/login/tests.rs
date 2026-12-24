@@ -1,5 +1,12 @@
 use super::*;
+use oh_my_moda_agent::slash_commands::login::parse_selection;
 use std::io::Cursor;
+
+/// 選擇由 `/login` 共用的 `parse_selection` 解析；回傳 `PROVIDERS` 的索引。
+fn parse_provider_selection(input: &str) -> Result<usize, ()> {
+    let id = parse_selection(input).ok_or(())?;
+    PROVIDERS.iter().position(|p| *p == id).ok_or(())
+}
 
 #[test]
 fn parse_provider_selection_empty_defaults_to_moda() {
