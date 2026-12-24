@@ -171,7 +171,7 @@ pub(super) fn rows_above_caret(old: &Layout, cols: u16) -> u16 {
 }
 
 /// 一列重排成 `cols` 欄後佔幾列；全形字放不進列尾時整個移到下一列。
-fn wrapped_rows(row: &str, cols: usize) -> usize {
+pub(super) fn wrapped_rows(row: &str, cols: usize) -> usize {
     let (mut rows, mut used) = (1, 0);
     for ch in strip_ansi_codes(row).chars() {
         let w = measure_text_width(ch.encode_utf8(&mut [0; 4]));

@@ -522,7 +522,12 @@ ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: o
 - **權限詢問**：出現 y/n 詢問時，打到一半的字會先收起，詢問結束後放回。詢問中按 Ctrl+C 會直接中斷這一輪，不必再按 Enter；v0.11.0 起（尚未出版）按 Esc 也可以（D-218）。
 - **進度列**：顯示這一輪經過的時間與輸出 token 數，結束後清空。格式見「進度列與完成列」。
 
-Windows 一律逐行輸出。Linux 與 macOS 在終端小於 20 欄 x 10 列、無法取得大小，或 `TERM` 未設定或為 `dumb` 時，也改用逐行輸出。放大終端後會恢復固定底部區；若在模型工作中縮小又放大，要到下一次出現輸入提示時才恢復。
+Windows 一律逐行輸出。Linux 與 macOS 在終端小於 20 欄 x 10 列、無法取得大小，或 `TERM` 未設定或為 `dumb` 時，也改用逐行輸出。放大終端後會恢復固定底部區。
+
+恢復的時機依版本不同：
+
+- v0.11.0 起（尚未出版）：停止縮放後 1 秒內恢復，模型工作中、權限詢問中與閒置時都一樣。打到一半的字與排隊中的訊息會保留（D-252、D-211）。連續縮放期間底部區可能暫時不顯示。
+- v0.10.x：在模型工作中縮小又放大，要到下一次出現輸入提示時才恢復，偶爾會留下舊的分隔線。完成 3 個回合後在閒置中放大也不會自動恢復，再送出一則訊息即可。
 
 v0.11.0 起（尚未出版），畫面樣式另有下列改變（D-200）；v0.10.0 以前（含）送出的訊息以 `> ` 開頭，沒有底色：
 
@@ -1173,7 +1178,7 @@ ommd 啟動時會實際試跑一次 `bwrap`：
 
 `ommd setup-token` 儲存 moda 簽發的長效憑證，供非互動（`-p`）使用；`ommd auth logout` 清除本機憑證。ommd 不在本機產生 token，也不向 moda 簽發或撤銷憑證。
 
-- `ommd setup-token`：從 stdin 讀取憑證；在終端機上執行時改為不回顯輸入。不接受把憑證放在命令列參數（多出的參數會被拒絕），也不寫進日誌。
+- `ommd setup-token`：從 stdin 讀取憑證；在終端機上執行時改為不回顯輸入，但提示一出現就貼上時仍可能顯示，建議以 stdin 傳入（D-258，見「ommd auth 子命令」的警告）。不接受把憑證放在命令列參數（多出的參數會被拒絕），也不寫進日誌。
 - 寫檔前先以 `GET {端點}/v1/models` 帶該憑證驗證（端點沿用 settings／`OMMD_BASE_URL`）：
   - 端點回非 2xx（含網路逾時、5xx）：報「憑證無效…未寫入任何檔案」，exit 1，不建立任何目錄或檔案。
   - 驗證成功：寫入 `~/.ommd/token.json`（檔案 0600、目錄 0700），確認訊息不含憑證內容。
@@ -1211,6 +1216,19 @@ ommd auth logout                                    # 清除
 > - 若已誤存，執行 `ommd auth logout`。
 >
 > 受影響版本：v0.9.0-rc.5～7、v0.10.0-rc.1～2。v0.9.0-rc.8 與 v0.10.0-rc.3 已修正並驗收通過。
+
+> **警告：輸入金鑰時，金鑰可能顯示在畫面上並留在捲動區（D-258，尚無修正版）。** v0.8.0、v0.9.0、v0.10.0 在下列情況都可能發生：
+>
+> - 在 `/login`（v0.9.0 起）或 `ommd setup-token` 的提示一出現就貼上。
+> - 在 `/login`、`ommd auth login` 選擇提供者時，連同金鑰一次貼上。
+>
+> 做法：
+>
+> - Linux、macOS：執行 `ommd auth login --provider moda`，看到貼上金鑰的提示後再貼。加上 `--provider moda` 會略過選擇提供者。v0.8.0 的請求不會使用登入的憑證，請改設 `OMMD_API_KEY`。
+> - 長效憑證：以 stdin 傳給 `ommd setup-token`。
+> - Windows：`/login` 與 `ommd auth login` 都沒有關閉回顯，請以 stdin 傳入金鑰，例如在 PowerShell 執行 `Get-Content <金鑰檔> | ommd auth login --provider moda`，完成後刪除金鑰檔。這是依程式碼判斷的結果，尚未實測。
+> - 金鑰若已顯示，請清除終端機的捲動區，必要時更換金鑰。
+> - 選擇提供者時輸入無效而取消，一起貼上的金鑰會繼續被當成輸入：`/login` 會把它當成下一則訊息送給模型，`ommd auth login` 則會留給 shell，可能被當成命令執行並記入歷史。發生時請更換金鑰。
 
 `ommd auth` 提供登入／登出／狀態三個子命令，管理認證來源與憑證（對應 REQ-221，M0-M2：moda API key 登入、憑證庫，預設 provider 為 moda）。
 
@@ -1280,7 +1298,7 @@ To use this endpoint with ommd, set OMMD_BASE_URL, or model.endpoint in ~/.ommd/
 
 互動模式斜線命令（對應 Claude Code `/login`／`/logout`）：
 
-- `/login [provider]`：未給 provider 時列出可選 provider（`moda` 排第一，Enter 選預設），再提示貼上 API 金鑰；TTY 下輸入不回顯，金鑰不出現在輸入列、歷史或輸出。寫入 `~/.ommd/.credentials.json`，同一 session 的下一個請求即生效。空白金鑰或未知 provider 會取消且不儲存。
+- `/login [provider]`：未給 provider 時列出可選 provider（`moda` 排第一，Enter 選預設），再提示貼上 API 金鑰；TTY 下輸入金鑰時會關閉回顯，但太早貼上時金鑰仍可能顯示，見本節開頭的警告（D-258）。寫入 `~/.ommd/.credentials.json`，同一 session 的下一個請求即生效。空白金鑰或未知 provider 會取消且不儲存。
 - `/logout [provider]`：未給 provider 刪除全部憑證；冪等，無憑證時回「已是登出狀態」。之後的請求需重新 `/login`，除非設定檔或環境變數仍提供金鑰。
 
 未設任何金鑰時，請求錯誤訊息只列端點 host，並提示執行 `ommd auth login`（或互動模式 `/login`）或設定 `OMMD_AUTH_TOKEN`／`OMMD_API_KEY`。舊版憑證庫 `~/.moda/auth.json` 仍可讀取，首次載入時自動搬到 `~/.ommd/.credentials.json` 並刪除舊檔。
