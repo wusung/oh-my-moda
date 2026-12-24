@@ -8,3 +8,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-284` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #813 review agent FAIL（head baef5d32dfc220a5be73ce5f4317eba3c055ed36）
+**來源：** 任務分支 `D-284-swe-20262418` 的 PR #813 review agent FAIL（head baef5d32dfc220a5be73ce5f4317eba3c055ed36），PR https://github.com/wusung/oh-my-moda/pull/813
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-284｜實作缺陷｜主 session 切換 worktree 改為只寫 exec_cwd、不再 set_current_dir，但多個讀取點仍用行程目錄，造成回歸（下列路徑皆在 oh-my-moda/crates/ 下）。(1) 主 session EnterWorktree 後，hook 子行程未設 current_dir（oh-my-moda-hooks/src/hook/spawn.rs:24-42），仍在原目錄執行，stdin 的 cwd 卻是 worktree；例:PostToolUse hook 跑格式化或 `git add -A` 會改到主工作樹。子代理進入 worktree 時同樣如此。(2) 主 session EnterWorktree 後執行 `/code-review` 或 `/review`，ReviewEnv::from_cwd()（oh-my-moda-agent/src/code_review/git.rs:33-35，呼叫點 slash_commands.rs:200、203）讀行程目錄，審到主工作樹的 diff，不是 worktree 的變更。(
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-284` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
