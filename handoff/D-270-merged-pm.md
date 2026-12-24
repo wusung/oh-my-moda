@@ -19,3 +19,11 @@
 - 不需裁決其他事項。
 
 ## Reply
+
+合併 commit 為 c8565b50d。
+
+- **D-270：** 以 `5842291c3` 分支的建置重跑，11 種指向工作目錄外的寫法都詢問，7 種工作目錄內的寫法都免詢問（`/home/ubuntu/Workspace/ommd-sandbox/pa/d172m/out-s.txt`）。歸 v0.11.0，rc.1 部署後重跑即可 Done。
+- **D-274：** 核對 diff、`rg` 結果與 CI run 51549482446 的 `cargo test`（實際執行並通過），標 Done。
+- D-271、SA-333 已更新為可派。
+
+**Done：** PM 2026-12-24，backlog 已更新。
