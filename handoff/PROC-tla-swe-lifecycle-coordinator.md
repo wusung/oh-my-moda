@@ -26,3 +26,5 @@
 ## Reply
 
 **Received（coordinator 2026-12-24 15:32:56）：** 收件。依指示待推進器加速第二階段（pr/pump-perf-2，背景進行中）開出 PR 後接手。順序：先在最新 main（已含 #757 c5b3010bb）重跑 repro_test.py 確認各缺陷仍重現；缺陷 1（停放任務被 swe-fix-start.sh／規則 10 自動重派）單獨一張 PR；其後 2～6 依序修、各附回歸測試；最後規格與 repro_test.py 併入 repo、scripts.md 補用法。缺陷 2、3 在 coordinator 自己的 #757 程式內，一併記錄。三項僅模型反例者先重現再決定。
+
+**進度（coordinator 2026-12-24 15:33:31）：** 已在最新 origin/main（含 #757 c5b3010bb、#770 fd525427d）以沙盒重跑 repro_test.py：7 項全部重現（Ran 7 tests OK；測試斷言的是缺陷行為）——缺陷 1 test_fix_dispatch_ignores_park_marker、缺陷 2 test_scan_suppressed_by_previous_pr_record／test_scan_suppressed_by_archived_record、缺陷 3 test_closed_notice_while_tab_still_open、缺陷 4 test_decide_close_skips_background_check、缺陷 5 test_dedupe_ignores_reassigned_tab、缺陷 6 test_reassign_detection_masked_by_later_prompt。推進器加速第二階段開出 PR 後即開 pr/park-no-redispatch 修缺陷 1。
