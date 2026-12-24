@@ -15,7 +15,7 @@
 
 # Claude Code 行為（實測）
 **方法：** `claude -p`、隔離 HOME、本機 stub、斷網；整個檔案系統唯讀，只有暫存目錄可寫；真正的 `rm`、`rmdir` 換成只記錄參數的替身，因此沒有執行任何刪除。沙箱一組不能再包一層 bwrap，改由 CC 沙箱提供唯讀（先確認不可寫），替身放在 `PATH` 中真正的 `rm` 之前。測試目標經由腳本檔 `r.sh` 傳給 `rm`，避開執行前判定。只觀察行為，沒有閱讀 CC 的攔截程式。
-**輸出：** `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/d256/`（`t0`～`t8.txt`、`out/*.json`，程式在 `h/`）；PM 探針在 `/home/ubuntu/Workspace/ommd-sandbox/pa/d194known/`。
+**輸出：** `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/d256/`（`t1.txt`～`t8.txt`、`out/*.json`，程式在 `h/`）；PM 探針在 `/home/ubuntu/Workspace/ommd-sandbox/pa/d194known/`。
 
 ## 目標
 
