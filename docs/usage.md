@@ -1233,6 +1233,8 @@ To use this endpoint with ommd, set OMMD_BASE_URL, or model.endpoint in ~/.ommd/
 
 `--list-models` 與 `ommd setup-token` 也會檢查，後者在讀取憑證之前就拒絕。`auth status` 照常執行；`ommd doctor` 會在端點後標示 `blocked`。會話中途以 `/login` 存入 moda 金鑰而形成這種情況時，下一次請求報錯，會話不結束。
 
+這項檢查不包括 `OMMD_API_KEY`、`OMMD_AUTH_TOKEN` 與 `model.api_key`：它們仍會送往 `ANTHROPIC_BASE_URL` 指定的端點。用它們存放 moda 金鑰時，請以 `OMMD_BASE_URL` 明確指定端點。
+
 | 原本的設定 | 改法 |
 |---|---|
 | 以 `ANTHROPIC_API_KEY` 或 `ANTHROPIC_AUTH_TOKEN` 存放 moda 或其他相容端點的金鑰 | 改設 `OMMD_API_KEY`，或執行 `ommd auth login` |

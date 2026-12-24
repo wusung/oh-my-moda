@@ -1394,3 +1394,28 @@ rc.1 changelog 與驗收補充：
   - Bash 工具以 `sh` 執行，不支援 bash 專有語法，附 `bash -c` 做法；預計 v0.12.0 改以 bash 執行（D-225）。
   - 「刻意構造的命令寫法可能避開 Bash 的 `deny` 規則；在 `sh` 就是 bash 的系統（例如 Fedora、Arch）上，這類寫法較多。Claude Code 也有同樣情況。`deny` 不是安全邊界，需要硬性限制時，請使用容器或獨立帳號。」不列出寫法。
 - [ ] **v0.10.0 正式版段落：** D-225 限制沿用新寫法。`deny` 不加這一句，因為該版的 D-219 限制已寫明 `deny` 可能擋不住，範圍更大。
+
+**D-242 已合入（rel-pm，2026-12-24，依 PM 通知）：PR #755，be1828637，歸 v0.11.0；其他條件不變，維持暫停，不補標記。**
+
+- **預覽：** v0.11.0 新增 D-242，picks=0、reverts=0，不需排除；v0.10.0 picks=0。
+- [ ] **rc.1 changelog 開頭（放在所有項目之前，標題「不相容變更（安全）」）：**
+  - 「`ANTHROPIC_API_KEY`、`ANTHROPIC_AUTH_TOKEN` 只在端點由 `ANTHROPIC_BASE_URL` 指定，或為 `https://api.anthropic.com` 時使用；其他情況會忽略並提示一次。先前版本會把它們送往 moda 等其他端點。兩者的順序也改在 `OMMD_AUTH_TOKEN`、`OMMD_API_KEY` 之後。改法：moda 或其他相容端點的金鑰改設 `OMMD_API_KEY`，或執行 `ommd auth login`。」
+  - 「端點由 `ANTHROPIC_BASE_URL` 指定，而金鑰來自 `MODA_API_KEY`、`providers.moda.apiKey`、`ommd auth login` 或 `ommd setup-token` 時，ommd 會報錯並結束，不送出請求。改法：以 `OMMD_BASE_URL` 指定 moda 端點。」
+  - 另補一句：「`OMMD_API_KEY`、`OMMD_AUTH_TOKEN`、`model.api_key` 仍會送往 `ANTHROPIC_BASE_URL` 指定的端點。」依據：`key_policy.rs` 的 `is_moda_only` 與 AC-184-22。
+- [ ] **rc.1 changelog 修正：** 「`--file` 在沒有金鑰時改為報錯，不再送出沒有金鑰的下載請求。」
+- [ ] **rc.1 重跑 `k.py`、`k4.py`（在 `/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/anthkey/`，腳本環境先加 `OMMD_TRUST_WORKSPACE=1`），並驗收 AC-184-09～26。預期：**
+
+| 案例 | 預期 |
+|---|---|
+| `k.py`：端點不是 Anthropic，只有 `ANTHROPIC_*` 金鑰 | 結束碼 1，沒有請求 |
+| `k.py`：另有 `MODA_API_KEY`、`OMMD_API_KEY`、`OMMD_AUTH_TOKEN` 或 `providers.moda.apiKey` | 送出另一把金鑰，端點收不到 `ANTHROPIC_*` 金鑰 |
+| `k.py`：設定檔 `model.api_key`（寫在 `~/.claude/settings.json`，舊版在這個位置沒有採用它） | 送出 `model.api_key` 或結束碼 1 都可以，但端點不得收到 `ANTHROPIC_*` 金鑰 |
+| `k4.py`：X 端點，金鑰為 `MODA_API_KEY`、`providers.moda.apiKey` 或登入憑證（含 X 寫在設定檔 `env`） | 結束碼 1，X 沒有收到請求 |
+| `k4.py`：X＋`OMMD_API_KEY`；X＋`ANTHROPIC_API_KEY`＋`MODA_API_KEY` | 照常送往 X，分別為 `OMMD_API_KEY`、`ANTHROPIC_API_KEY`，不算 FAIL |
+| `k4.py`：另設 `OMMD_BASE_URL` | 送往 W，X 沒有收到請求 |
+| `k4.py`：設定檔 `env` 有 `ANTHROPIC_*` 金鑰，端點為 W | 送出 moda 端的金鑰，W 收不到 `ANTHROPIC_*` 金鑰 |
+
+- [x] **usage.md：** 認證順序一行已由 25bc2fb09 補上兩個 `ANTHROPIC_*` 變數；「尚無修正版」已由 PR #755 改為「v0.11.0 起修正，尚未出版」，舊版做法保留。
+- [x] **changelog：** v0.8.0（含 rc.20）、v0.9.0、v0.10.0-rc.6 改為「預計 v0.11.0 修正」，做法保留；第二項註明 `OMMD_API_KEY` 修正後仍會送往該端點。
+- [ ] **v0.11.0 正式版打出後：** 上述四段改為「v0.11.0 起已修正」。
+- [ ] **v0.10.0 正式版段落：** 兩項安全提醒保留，沿用新寫法。
