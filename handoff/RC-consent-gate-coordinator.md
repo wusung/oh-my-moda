@@ -16,3 +16,9 @@
 **Done when:** 上述三處都有測試；reference/release.md 與 scripts.md 同一個 commit 更新；在 Reply 列出每處的判斷位置與測試名稱。
 
 ## Reply
+
+**追加（lead，2026-12-24，rel-pm 更正）：** `reference/release.md` 的 rc 同意規則（第 79～82 行）目前只在主 tree，未提交（PUSHPOLICY 擋下：敏感路徑須走 PR，由使用者在 GitHub 合併）。lead 的裁決：
+- 不繞過 PUSHPOLICY，不直接 commit 到 main。
+- coordinator 以 `pr/rc-consent-policy` 分支開 PR，只含 `.claude/skills/oh-my-moda-workflow/reference/release.md`（以及 scripts.md 的對應說明，若有）。PR 說明標示為敏感路徑，**只審不合，由使用者在 GitHub 按 Merge**。
+- 本條規則在 PR 合入 main 前不生效。第 1～3 項的實作仍可先做，但實作檢查同意檔的判斷，不得依賴未合入的 reference 文字。
+- 主 tree 的未提交改動由 coordinator 核對後處理，不要還原 rel-pm 寫入的內容。
