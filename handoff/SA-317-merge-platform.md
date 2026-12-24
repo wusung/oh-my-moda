@@ -47,3 +47,5 @@ git log --oneline main..HEAD
 - `b78ce9a1a` SA-317：補 AC-073-48／AC-073-09 的端到端測試
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #798 9293c6206ddd137582b272de70a6109e300e86c2（pr_merge.py）

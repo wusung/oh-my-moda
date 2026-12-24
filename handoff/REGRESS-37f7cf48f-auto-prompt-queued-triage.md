@@ -25,6 +25,21 @@
 - **依據：** PM Q3 裁決（`/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-37f7cf48f-pm-rulings.md` Reply，6df87d853）；sa 已補 REQ-189 FR-189-13 `auto` 欄（948af5470）。
 - **腳本：** 不改（期望不改），qa 另有修正清單（`/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-37f7cf48f-qa-scripts.md`）。
 
+### 執行（rel-swe-20262407，worktree `REGRESS-37f7cf48f-rel-swe-20262407`）
+- **PR：** #806，`https://github.com/wusung/oh-my-moda/pull/806`，commit `b648f4889`（`task_pr.py open REGRESS-37f7cf48f` 輸出 `TASKPR OPEN #806`）。
+- **改動：**
+  - `Tool::auto_ask` 新方法（預設 `None`）；`EnterWorktreeTool` 對 7e 回傳進入外部路徑的 loss 說明；`ExitWorktreeTool` 對 7f 回傳有變更 `remove` 的說明，**不論 `discard_changes`**（抽出 `pending_removal`，`discarded` 行為不變）。
+  - `ToolPermission::AutoAsk`：`auto` 模式下 `auto_ask` 命中時，在 `Decision::Allow` 之前回傳，**不進分類器**；`tool_call.rs` 以 `answer_always_ask` 詢問（`-p` 與 `deny` 拒絕，與 AlwaysAsk 相同）；`streaming.rs` 與 HookAsk 同樣延後給 `process_tool_call`。
+  - deny 規則仍先於此判定；非 auto 模式不變。
+- **決策（Lead 裁決，不上報）：** 7f 在 auto 下不論 `discard_changes` 都詢問（AC-189-33 明文）。核准一個沒有 `discard_changes` 的 7f 時，工具仍依 FR-189-26 拒絕並提示加上該參數，這是保留的既有行為。
+- **測試：**
+  - 新增 `loop_/tool_permission/tests.rs`（3 項）：auto＋`auto_ask` → `AutoAsk`；Manual 不套用；auto 無 `auto_ask` 仍走分類器。`cargo test -p oh-my-moda-agent --lib auto_ask`：3 passed。
+  - `cargo test -p oh-my-moda-agent --test d249_discard_needs_approval --test d095_streaming_worktree`：2 個測試檔全數通過。
+  - `cargo test -p oh-my-moda-cli --test d095_worktree_permissions --test d095_worktree_prompts --test d095_every_tool --test d249_exit_worktree --test d235_worktree_state --test d235_worktree_paths --test d228_worktree_symlink`：7 個測試檔全數通過。
+  - `module_lint.py`：`MODULE-LINT OK`；新檔放子模組，未增加 `loop_/tests.rs` 基準。
+- **未完成（如實）：** 未以 rebuilt 執行檔實跑 D-180 第 7e、7f（需 tmux 與 stub，本輪未執行）。AC「auto 模式出現詢問」與「分類器請求數 0」目前由單元測試證明，尚待 qa 以 PR 合入後的執行檔實測。
+- **腳本：** 未改（期望不改）。sa 的 REQ-189 FR-189-13 `auto` 欄（948af5470）未改動。
+
 ### 已派工（rel-triage，2026-12-25 00:0x）
 - **狀態：已派。** 名額空出（`role_count rel-swe` = 0），派給 `rel-swe-20262407`（tab `wD:t35A`，pane `wD:p37D`，`herdr agent prompt` rc=0）。
 - **worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/REGRESS-37f7cf48f-rel-swe-20262407`，分支 `REGRESS-37f7cf48f-rel-swe-20262407`，從 main `55f14e89f` 建立。
