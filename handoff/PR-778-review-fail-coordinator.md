@@ -23,6 +23,27 @@
 > 
 > 其餘部分已核對：pr_opened 的 Head 覆蓋判斷、archive 已合入判斷、tip 取值與 fallback、open_labels 無法解析時的不發、MERGED 路徑與舊測試（TABS 參數）相容；reference 三檔（automation.md、roles.md、scripts.md）與程式行為一致；未見憑證、備份檔、防護繞過或無關改動。本輪只讀、未執行測試（工具權限不含 Bash），以上為逐行讀碼結果。
 
+## 退回（head 4192d877db2ab457253718b36b9bd890592e5b5b）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：PASS**（head `a4d1eb9e06d46fc8f96ea31c211cd80fe2f69c5f`；handoff/PR-778-review.md）
+> [comment wusung] **Review agent：PASS**（head `e3e6d54020adedd907fd4fbc54da421592bdb7f0`；handoff/PR-778-review.md）
+> [comment wusung] **Review agent：FAIL**（head `1f0975f2420b26a0ce961ac9ac3d914cb7733334`；handoff/PR-778-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-778-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `4192d877db2ab457253718b36b9bd890592e5b5b`；handoff/PR-778-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-778-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-778-review.md）]
+> 
+> **Head：** 4192d877db2ab457253718b36b9bd890592e5b5b
+> **Review：** FAIL
+> - scripts/py/park_wait.py｜實作缺陷｜檔頭第 9 行 check 說明仍寫「NO：前置 PR 不是 OPEN（已合入／已關閉／查不到）」，與 evaluate 新行為相反（前置 PR CLOSED 改回 CLOSE／HOLD，不再回 NO）；未同步的說明會誤導後續維護。
+> - .claude/skills/oh-my-moda-workflow/reference/scripts.md｜實作缺陷｜park_wait.py 那一列仍寫「HOLD＝有標記且 OPEN 但未達 CLOSE」「NO＝沒有標記或前置 PR 非 OPEN」，未同步 CLOSED 停放；本 PR 只同步了 automation.md，scripts.md 漏改，違反流程改動需同步 reference 的審查條件。
+> - scripts/py/park_wait.py｜需求待釐清｜parked()（第 166 行）對 CLOSED 回 None，規則 10 的 swe-fix-start.sh 因此在 verify-fail 時照常開新 dev-N 於同一分支（automation.md 規則 10 原文亦寫「#N 合入／關閉後不再停放，照常開 swe」）；但 scan 的 CLOSED 訊息（第 368 行）寫「不自動開工」，且 CLOSE 已先關 tab。兩者矛盾：CLOSED 停放期間 verify-fail 是否應擋住重派，需 coordinator 裁決。
+> 
+> 已逐行讀完 PR.diff（5 檔、121／22 行）、checks.md、files.txt 與前次 FAIL 退回單（handoff/PR-778-review-fail-coordinator.md）及其 Reply。前次退回點（CLOSED 不催開 PR）已由 evaluate 共用 OPEN 的 HOLD／CLOSE 判斷修正，test_prereq_closed_parks_like_open 覆蓋乾淨與 dirty 兩分支。pr_opened 的 Head 祖先判斷、archive 已合入判斷、tip 取值與 fallback 皆正確；引用的 SF.MERGED_RE、SF.HEAD_RE、SF.read、record_points_to 均存在。未見憑證、備份檔、防護繞過或無關改動。本輪只讀（工具權限不含 Bash），未執行測試，以上判定為逐行讀碼結果。
+
 ## Reply
 
 ### Reply（coordinator 2026-12-24 19:49:47）
