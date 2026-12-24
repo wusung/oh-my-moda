@@ -17,7 +17,7 @@ import unittest
 
 SCRIPTS = pathlib.Path(__file__).resolve().parents[1]
 PY = SCRIPTS / "py" / "deploy_contains.py"
-sys.path.insert(0, str(SCRIPTS / "py"))
+sys.path.append(str(SCRIPTS / "py"))   # 不放在 sys.path 最前（test_pr_policy 禁止）
 import pr_lib as L  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("deploy_contains", PY)

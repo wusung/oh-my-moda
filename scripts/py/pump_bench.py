@@ -79,12 +79,14 @@ def sandbox(work, tree):
         (root / ".git").symlink_to(REAL_ROOT / ".git")
     doc = root / "docs"
     doc.mkdir(exist_ok=True)
-    for ent in (REAL_ROOT / "docs").iterdir():
+    real_docs = REAL_ROOT / "docs"
+    for ent in (real_docs.iterdir() if real_docs.is_dir() else []):   # CI 的 checkout 可能沒有 docs/
         if ent.name != "coordination" and not (doc / ent.name).exists():
             (doc / ent.name).symlink_to(ent)
     coord = doc / "coordination"
     coord.mkdir(exist_ok=True)
-    for ent in (REAL_ROOT / "docs" / "coordination").iterdir():
+    real_coord = REAL_ROOT / "docs" / "coordination"
+    for ent in (real_coord.iterdir() if real_coord.is_dir() else []):
         if ent.name != ".pump" and not (coord / ent.name).exists():
             (coord / ent.name).symlink_to(ent)
     (coord / ".pump").mkdir(exist_ok=True)
