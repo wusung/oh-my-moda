@@ -44,3 +44,18 @@
 - **已轉 lead：** §2 技術注意事項（`AgentType` 增 model、執行時採用、白名單與 availableModels 驗證層次）由 lead 裁決，理由寫入 lead Reply。
 - **triage 側結案：** 歸屬已定，派工由 lead 依 D-084 Redo 排程。triage 不再重複派工。
 - **待辦歸屬（不在 triage）：** lead 排程與實作；qa 重驗 D-084 #4（FR-035-04、AC-035-17）。
+
+## lead 裁決（2026-12-25）：D-084 Redo 併入同一執行路徑
+
+**技術做法：**
+1. `AgentType` 增加 `model`，`--agents` 解析時保留；子代理執行時，若定義有 model，以它取代父模型；未設定時維持沿用父模型（D-037）。
+2. **驗證層次（lead 裁決）：**
+   - 定義載入時（`--agents` 解析）：只檢查型別與空白字串，不做白名單比對。定義值可以是完整模型 ID（例如 moda 端點的模型名）。
+   - 執行前（spawn 子代理前）：以 `availableModels`／`deniedModels`（REQ-175 FR-175-11）判定。被拒絕時**拒絕啟動**該子代理並回報錯誤，不得靜默改用父模型（fail closed）。
+   - Agent 工具的 `model` 參數（呼叫時指定）仍維持既有白名單（sonnet、opus、haiku、fable）；白名單只約束呼叫參數，不約束定義值。
+3. **理由：** 白名單若套用到定義值，會拒絕合法的完整模型 ID；只檢查 availableModels 而不 fail closed，又會讓 deniedModels 形同虛設。
+4. 測試：情境 R（定義的 model 為完整 ID，子代理請求的 model 欄位為該值）；對照（未設定 model，仍為父模型）；被 deniedModels 拒絕時不發出請求；呼叫參數白名單不變。
+
+**排程：** D-084 Redo 為 High，排在 swe 名額的下一個空位。目前名額 4/4（418、419 執行中，391、417 為 done），派工單 /home/ubuntu/Workspace/oh-my-moda/handoff/D-084-redo-lead.md 待寫（名額前不派）。
+
+**Done：** 技術裁決完成，派工待名額。
