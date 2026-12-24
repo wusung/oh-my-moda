@@ -278,7 +278,7 @@ fn interactive_text_before_a_tool_call_has_no_terminal_controls() {
 /// 工具標頭的隱形與雙向字元寫法與核准提示相同；中文與 emoji 不變。
 #[test]
 fn tool_header_shows_invisible_characters() {
-    let command = "echo 中文 ✅ ❤\u{fe0f} A\u{200b}B\u{202e}C";
+    let command = "touch 中文 ✅ ❤\u{fe0f} A\u{200b}B\u{202e}C";
     let reply = json!([{"type": "tool_use", "id": "t1", "name": "bash", "input": {"command": command}}]);
     let (_bodies, port) = start_stub(vec![reply]);
     let sb = Sandbox::new();
@@ -287,7 +287,7 @@ fn tool_header_shows_invisible_characters() {
     tui.send("go\r");
     tui.wait_for("Allow this action? [y/n]: ");
     let raw = tui.raw();
-    assert!(raw.contains("Bash\x1b[0m(echo 中文 ✅ ❤\u{fe0f} A\\u{200b}B\\u{202e}C)\r\n"), "{raw:?}");
+    assert!(raw.contains("Bash\x1b[0m(touch 中文 ✅ ❤\u{fe0f} A\\u{200b}B\\u{202e}C)\r\n"), "{raw:?}");
     assert!(!raw.contains(['\u{200b}', '\u{202e}']), "{raw:?}");
 }
 

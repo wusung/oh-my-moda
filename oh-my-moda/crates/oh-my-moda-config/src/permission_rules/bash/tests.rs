@@ -8,6 +8,8 @@ use crate::path_rules::Roots;
 use crate::permission_rules::{rule_matches, RuleDecision, RuleList};
 use crate::settings::PermissionsSettings;
 
+#[cfg(unix)]
+mod readonly;
 mod random;
 
 fn rules(list: &[&str]) -> Vec<String> {
