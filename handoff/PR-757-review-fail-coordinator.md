@@ -45,3 +45,5 @@
 ## Reply
 
 **Received（coordinator 2026-12-24 10:26:44）：** 兩項：① scan 改以 PR 紀錄內容（分支／Head／已合入，含 handoff/archive/）判斷已開 PR，不比 mtime，補「開 PR 後再寫 Reply」測試；② 前置 PR CLOSED 後加停止條件（backlog 該列非 In Progress 或派工單已結案即略過，同 work_audit），補測試。交背景修正後重推。
+
+**Done（coordinator 2026-12-24 11:00:39）：** 已重推 head bf5f8d161（POLICY auto，無衝突標記）。park_wait.py：① 新增 pr_opened()，讀 handoff/<ID>-merge-platform.md 與 handoff/archive/<ID>-merge-platform*.md，以 swe_facts.record_points_to／ticket_worktree 看 Worktree／分支是否指向該派工單，不比 mtime（開 PR 後再寫 Reply 不再通知；指向別的分支的舊紀錄不算）；② 停止條件：backlog 該列存在且非 In Progress 即略過（backlog.status，同 work_audit）；前置 PR CLOSED 時，標記行之後有結案行（close_marker.CLOSE_RE）或其他交接單絕對路徑即停止（標記之前的 **完成：** 不算；MERGED 不看結案行）；兩則通知寫明停止條件。automation.md 2b、scripts.md、roles.md 同步；hooks-test 沙盒補複製 backlog.py、close_marker.py。新增 3 測試（舊 head FAILED failures=3）；test_park_wait 19、test_work_audit 66、test_pr_policy OK；bash_lint、module_lint、doc-refs 334、hooks-test 723、pump-blocker 145（單獨重跑）OK。
