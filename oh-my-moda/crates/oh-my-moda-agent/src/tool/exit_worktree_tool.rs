@@ -211,7 +211,8 @@ impl ExitWorktreeTool {
 
     fn exit(args: &Value, approved: Option<&Loss>) -> anyhow::Result<Value> {
         let args = Args::parse(args)?;
-        let cwd = exec_cwd::current();
+        // 目錄已被刪除時不算有效的工作目錄，走 leave_deleted。
+        let cwd = exec_cwd::current().and_then(|dir| if dir.is_dir() { Ok(dir) } else { Err(std::io::Error::other("directory removed")) });
         let repo = cwd.as_ref().ok().and_then(|cwd| Repo::at(cwd));
         if let Some(repo) = &repo {
             state::log_old_file(repo);

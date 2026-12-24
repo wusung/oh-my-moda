@@ -33,9 +33,12 @@ pub fn current() -> io::Result<PathBuf> {
 /// 只把目前執行單元的工作目錄改為 `dir`；主 session 的目錄只由主 session 的切換改變。
 pub fn set(dir: &Path) {
     let dir = dir.to_path_buf();
-    if let Err(_) = UNIT.try_with(|unit| *lock(unit) = dir.clone()) {
-        *MAIN.write().unwrap_or_else(|e| e.into_inner()) = Some(dir);
+    if UNIT.try_with(|unit| *lock(unit) = dir.clone()).is_ok() {
+        return;
     }
+    // 回到行程目錄時不留覆寫，之後的讀取與一般行程目錄一致。
+    let process = std::env::current_dir().ok();
+    *MAIN.write().unwrap_or_else(|e| e.into_inner()) = (process.as_deref() != Some(dir.as_path())).then_some(dir);
 }
 
 /// 在新的子代理單元內執行 `fut`，初始目錄為呼叫當時的目錄。
