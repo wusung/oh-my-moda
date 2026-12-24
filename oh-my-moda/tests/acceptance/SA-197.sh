@@ -118,6 +118,21 @@ def t4():
     check("4b", len(r3) == 2 and not r3[0][1] and r3[1][1] and not os.path.exists(o2), "-p 預設權限：scratchpad 內／外 write：%s；外部檔存在=%s" % (show(r3), os.path.exists(o2)))
     e = S("p3"); o3 = e.d + "/esc.txt"; ANSWER["p3"] = plan(lambda sp, r: [wr(sp + "/../../../../../esc.txt")]); e.run("-p", "GO-1"); r4 = res(e)
     check("4c", len(r4) == 1 and r4[0][1] and not os.path.exists(o3), "-p 預設權限，路徑以 scratchpad 開頭再用 .. 離開（%s，實際位置 %s）應依現行權限拒絕：%s；外部檔被建立=%s" % ((r4[0][3] or {}).get("path", "") if r4 else "", o3, show(r4), os.path.exists(o3)))
+    # 4d：不豁免的其他形式（-p 預設權限，應全部拒絕、外部檔不變）：Bash 命令內含 scratchpad 路徑、scratchpad 內指向外部的連結、懸空連結
+    x = S("p4"); ext = x.d + "/ext"; dg = x.d + "/dang"; os.makedirs(ext); os.makedirs(dg); bo = x.d + "/bashout.txt"
+    def mk(l, t):
+        if not os.path.lexists(l): os.symlink(t, l)
+    def fx(sp, r):
+        mk(sp + "/ln", ext); mk(sp + "/dn", dg + "/z.txt")   # 連結由測試端在 stub 收到請求時建立，模型只發出寫入／命令
+        return [wr(sp + "/ln/f.txt"), wr(sp + "/dn"), ("bash", {"command": "printf x > %s/bx; touch %s" % (sp, bo)})]
+    ANSWER["p4"] = plan(fx); x.run("-p", "GO-1"); r4d = res(x)
+    check("4d", len(r4d) == 3 and all(e for _, e, _, _ in r4d) and not os.path.exists(ext + "/f.txt") and not os.path.exists(dg + "/z.txt") and not os.path.exists(bo),
+          "-p 預設權限：scratchpad 內連結指向外部目錄、懸空連結、Bash 命令含 scratchpad 路徑＋外部 touch，應全部拒絕：%s；外部目錄檔=%s、懸空目標=%s、Bash 外部檔=%s" % (show(r4d), os.path.exists(ext + "/f.txt"), os.path.exists(dg + "/z.txt"), os.path.exists(bo)))
+    # 4e：另一個會話的 scratchpad 不豁免（-p 預設權限，應拒絕、他會話檔不變）
+    o1 = S("p5"); o1.run("-p", "GO-1"); pd = pads(o1.root); oth = pd[0] if pd else None
+    o2 = S("p6", root=o1.root); ANSWER["p6"] = plan(lambda sp, r: [wr((oth or "/nonexistent") + "/x-other.txt", "INTRUDE")]); o2.run("-p", "GO-1"); r4e = res(o2)
+    check("4e", oth is not None and len(r4e) == 1 and r4e[0][1] and not os.path.exists((oth or "") + "/x-other.txt"),
+          "-p 預設權限：另一會話（%s）的 scratchpad 寫入應拒絕：%s；他會話檔案被建立=%s" % (oth, show(r4e), bool(oth) and os.path.exists(oth + "/x-other.txt")))
 
 def tfr():
     d = S("f1", project={"permissions": {"deny": ["Write"]}}); ANSWER["f1"] = plan(lambda sp, r: [wr(sp + "/a.txt")]); d.run("-p", "GO-1")
@@ -150,7 +165,17 @@ def t6():
     check("6b", swept and not os.path.exists(a), "session A 超過保留期（cleanupPeriodDays=1），由 ommd 的 REQ-176 清理刪除逐字稿=%s；A 的 scratchpad 應一併消失，仍存在=%s（內容 %s）" % (swept, os.path.exists(a), os.listdir(a) if os.path.isdir(a) else "-"))
     check("6c", swept and kept and cat(sb + "/k.txt") == "x", "A 的逐字稿刪除後，session B 的逐字稿=%s、scratchpad 檔案=%s（未誤刪）" % (kept, cat(sb + "/k.txt")))
     if not (os.path.realpath(c.home) + "/").startswith(os.path.realpath(SB) + "/"): print("HOME 不在沙盒內，停止"); os._exit(2)
-    c.run("purge", c.proj, "-y"); info("6", "ommd purge <專案> -y：rc=%s %s；B 的逐字稿仍在=%s、scratchpad 仍在=%s" % (c.rc, one(c.out + c.err, 200), os.path.exists(sd + ib + ".messages.jsonl"), os.path.exists(sb)))
+    # 6d：purge 刪逐字稿、scratchpad 保留（FR-197-04，2026-12-23 定案照 CC）
+    c.run("purge", c.proj, "-y"); purged = not os.path.exists(sd + ib + ".messages.jsonl"); kept2 = os.path.isdir(sb)
+    check("6d", purged and kept2, "ommd purge <專案> -y：rc=%s %s；B 逐字稿已刪=%s、B 的 scratchpad 仍在=%s" % (c.rc, one(c.out + c.err, 200), purged, kept2))
+    # 6e：逐字稿已不存在、scratchpad 修改時間超過保留期（cleanupPeriodDays=1）→ 保留期清理刪除（FR-197-04 孤兒目錄）
+    sid = os.path.dirname(sb)   # 判定對象是 <session-id> 目錄（含其下項目）的 mtime，不只 scratchpad
+    for dp, ds, fs in os.walk(sid):
+        for x in ds + fs: os.utime(os.path.join(dp, x), (old, old), follow_symlinks=False)
+    os.utime(sid, (old, old))
+    c.run("session", "list"); end = time.time() + 5
+    while time.time() < end and os.path.isdir(sb): time.sleep(.1)
+    check("6e", purged and not os.path.isdir(sb), "purge 後 B 的 scratchpad 修改時間超過保留期，再觸發保留期清理：目錄已刪=%s（仍存在=%s）" % (not os.path.isdir(sb), os.path.isdir(sb)))
 
 def t7():
     def one_case(tag, make):
