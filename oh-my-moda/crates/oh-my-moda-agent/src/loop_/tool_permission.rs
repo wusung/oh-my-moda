@@ -38,6 +38,8 @@ pub(super) enum ToolPermission {
     Deny(String),
     /// 需要互動詢問；字串為原因（附工具描述）。
     NeedsPrompt(String),
+    /// `auto` 模式下必須由本機使用者核准（[`crate::tool::Tool::auto_ask`]）：不送分類器，`-p` 拒絕；字串是核准畫面的說明。
+    AutoAsk(String),
     /// 分類器失敗（fail-closed）：互動時強制詢問、非互動時拒絕（FR-180-05）。
     ClassifierFailed(String),
     /// PreToolUse hook 要求詢問，且有人能回答（D-196）。
@@ -80,6 +82,8 @@ impl AgenticLoop {
             rule_decision::evaluate(tool_name, tool_args, settings, self.tools.get(tool_name), mode, arg.as_deref(), target),
         );
         let class = self.classify(tool_name, tool_args, &cwd, home.as_deref(), hook.loss.as_ref());
+        // FR-189-13 `auto` 欄（REGRESS-37f7cf48f Q3）：7e、7f 一律詢問本機使用者，不經分類器；deny 規則仍先於此判定。
+        let auto_ask = if matches!(mode, PermissionMode::Auto) { self.tools.get(tool_name).and_then(|t| t.auto_ask(tool_args)) } else { None };
         // `--permission-prompts auto` 不能代替使用者核准，auto 模式也不能因此略過分類器。
         let always_ask = matches!(class, ToolClass::AlwaysAsk(_));
         let prompts = if always_ask && prompts == PermissionPrompts::Auto { PermissionPrompts::User } else { prompts };
@@ -106,6 +110,7 @@ impl AgenticLoop {
             oh_my_moda_config::permission::Decision::Deny { reason } => rule_decision::noted(ToolPermission::Deny(rule_decision::explained_call(reason, settings, &rule, target, file_gate::bash_command(tool_name, tool_args))), &rule, tool_name, arg.as_deref(), settings, mode),
             // 先於 own_file：scratchpad 與存檔的工具輸出也要詢問（FR-004-08）。
             oh_my_moda_config::permission::Decision::HookAsk => hook.ask_permission(settings, prompts, answerable),
+            _ if auto_ask.is_some() => ToolPermission::AutoAsk(auto_ask.unwrap_or_default()),
             _ if own_file => ToolPermission::Allow,
             oh_my_moda_config::permission::Decision::HookAllow | oh_my_moda_config::permission::Decision::ReadOnlyAllow => ToolPermission::Allow,
             oh_my_moda_config::permission::Decision::Allow => {
@@ -129,3 +134,6 @@ impl AgenticLoop {
         (msg, true)
     }
 }
+
+#[cfg(all(test, unix))]
+mod tests;

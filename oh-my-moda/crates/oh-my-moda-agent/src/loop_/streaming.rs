@@ -130,7 +130,7 @@ impl AgenticLoop {
                             }
                         }
                         // 詢問交給 process_tool_call()；每個模式都要問，包含 dontAsk。
-                        ToolPermission::Allow | ToolPermission::HookAsk(_) => {}
+                        ToolPermission::Allow | ToolPermission::HookAsk(_) | ToolPermission::AutoAsk(_) => {}
                         ToolPermission::ClassifierFailed(msg) => {
                             if let Some(denied_msg) = self.classifier_failed_denied(
                                 &prepared.call, arguments.as_ref(), &msg, &mut guard, &mut tool_results, self.render_tool_events,

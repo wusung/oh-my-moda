@@ -78,7 +78,8 @@ impl ToolPermission {
             Self::NeedsPrompt(reason) => Self::NeedsPrompt(add(reason)),
             Self::ClassifierFailed(reason) => Self::ClassifierFailed(add(reason)),
             Self::HookAsk(ask) => Self::HookAsk(HookAsk { reason: add(ask.reason), ..ask }),
-            decided @ (Self::Allow | Self::Deny(_)) => decided,
+            // AutoAsk 的說明已含損失內容（Tool::auto_ask），不再附加。
+            decided @ (Self::Allow | Self::Deny(_) | Self::AutoAsk(_)) => decided,
         }
     }
 }

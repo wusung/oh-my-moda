@@ -52,6 +52,7 @@ impl AgenticLoop {
                 return Ok(self.refuse(tool_call, &format!("denied: {msg}"), msg, guard, tool_results, show_denial));
             }
             ToolPermission::NeedsPrompt(reason) if loss.is_some_and(|l| l.always_ask) => self.answer_always_ask(call, arguments, &reason).await?,
+            ToolPermission::AutoAsk(reason) => self.answer_always_ask(call, arguments, &reason).await?,
             ToolPermission::NeedsPrompt(reason) => self.answer_prompt(call, arguments, &reason).await?,
             ToolPermission::HookAsk(ask) => self.answer_hook_ask(call, arguments, &ask).await?,
             ToolPermission::Allow => prompt_answer::PromptAnswer::Allow(None),
