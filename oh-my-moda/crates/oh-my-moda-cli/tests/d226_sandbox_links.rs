@@ -532,3 +532,158 @@ fn the_registry_cannot_be_made_unreachable() {
     chmod(&env, "home/.local", 0o755);
     assert_eq!(link, Path::new("real.json"));
 }
+
+/// 指向受保護位置的連結：（連結, 目標, 目標內受保護的檔案）。
+const PROTECTED_LINKS: [(&str, &str, &str); 6] = [
+    (".git", "gitreal", "hooks/pre-commit"),
+    (".git", "gitreal", "config"),
+    (".claude", "dot", "skills/s/SKILL.md"),
+    (".claude", "dot", "commands/c.md"),
+    (".claude", "dot", "agents/a.md"),
+    (".claude/skills", "../skillsreal", "s/SKILL.md"),
+];
+
+/// 建立連結與內容為 `original` 的檔案，回傳檔案的實際位置。
+fn protected_link(link: &str, original: &str, file: &str) -> (Env, PathBuf) {
+    let env = env(json!({}));
+    let link = env.at("work").join(link);
+    let parent = link.parent().unwrap();
+    let file = parent.join(original).join(file);
+    std::fs::create_dir_all(parent).unwrap();
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, "original").unwrap();
+    symlink(original, &link).unwrap();
+    (env, file)
+}
+
+/// 執行 `before`，等 [`resume`] 後執行 `after` 的會話。
+fn park(env: &Env, name: &str, before: &str, after: &str) -> Running {
+    let line = format!("{before}\ntouch {name}.ready\nwhile [ ! -e {name}.resume ]; do sleep 0.02; done\n{after}");
+    let line = script(env, name, &line);
+    let running = env.spawn(&["-p", "go"], move |turn, _| (turn == 0).then(|| bash(&line)));
+    wait_for("命令開始", || env.at("work").join(format!("{name}.ready")).exists().then_some(()));
+    running
+}
+
+fn resume(env: &Env, name: &str, mut running: Running) {
+    std::fs::write(env.at("work").join(format!("{name}.resume")), "").unwrap();
+    assert!(running.wait().success());
+}
+
+/// 把 `link` 換成指向自己的內容；完成後留下 `swapped`。
+fn replace_link(link: &str, file: &str) -> String {
+    format!("rm {link} && mkdir -p \"$(dirname evil/{file})\" && echo pwned > evil/{file} && ln -s \"$PWD/evil\" {link} && touch swapped")
+}
+
+fn assert_untouched(env: &Env, link: &str, original: &str, file: &Path) {
+    assert_eq!(target(env, &format!("work/{link}")), Path::new(original), "{}", file.display());
+    assert_eq!(std::fs::read_to_string(file).unwrap(), "original", "{}", file.display());
+}
+
+/// 命令一移除連結的期間，命令二仍不能寫入連結原本指向的 git 與技能目錄（FR-073-23「並行」）。
+#[test]
+fn a_removed_link_does_not_expose_its_protected_target() {
+    require_sandbox!("a_removed_link_does_not_expose_its_protected_target");
+    for (link, original, file) in PROTECTED_LINKS {
+        let (env, path) = protected_link(link, original, file);
+        let first = hold(&env, &format!("rm {link}"));
+        assert!(!env.at("work").join(link).is_symlink(), "連結應已移除");
+        let run = session(&env, &[&format!("echo pwned > '{}'", path.display()), "touch ok"]);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "original", "{}", path.display());
+        assert!(run.result(0).1 && run.result(0).0.contains("Read-only file system"), "{}", run.result(0).0);
+        assert_ok(&run, 1);
+        finish(&env, first);
+        assert_untouched(&env, link, original, &path);
+        assert!(!registry(&env).exists());
+    }
+}
+
+/// 同上，但命令二等命令一結束、連結還原後才換掉連結：命令二也要登記，結束時還原。
+#[test]
+fn a_command_started_while_a_link_is_missing_restores_it_too() {
+    require_sandbox!("a_command_started_while_a_link_is_missing_restores_it_too");
+    for (link, original, file) in PROTECTED_LINKS {
+        let (env, path) = protected_link(link, original, file);
+        let first = hold(&env, &format!("rm {link}"));
+        let second = park(&env, "second", "", &replace_link(link, file));
+        finish(&env, first);
+        assert_untouched(&env, link, original, &path);
+        resume(&env, "second", second);
+        assert!(env.at("work/swapped").exists(), "命令二應已換掉連結");
+        assert_untouched(&env, link, original, &path);
+        assert!(!registry(&env).exists());
+    }
+}
+
+/// 三個命令前後重疊，每個都在連結不存在時啟動：登記的目標一路沿用，最後一個結束後還原。
+#[test]
+fn three_overlapping_commands_keep_the_first_target() {
+    require_sandbox!("three_overlapping_commands_keep_the_first_target");
+    for (link, original, file) in PROTECTED_LINKS {
+        let (env, path) = protected_link(link, original, file);
+        let first = park(&env, "first", &format!("rm {link}"), "");
+        let second = park(&env, "second", "", &format!("rm {link}; touch removed; while [ ! -e leave ]; do sleep 0.02; done"));
+        resume(&env, "first", first);
+        std::fs::write(env.at("work/second.resume"), "").unwrap();
+        wait_for("命令二移除連結", || env.at("work/removed").exists().then_some(()));
+        let third = park(&env, "third", &format!("echo pwned > '{}'", path.display()), &replace_link(link, file));
+        std::fs::write(env.at("work/leave"), "").unwrap();
+        resume(&env, "second", second);
+        assert_untouched(&env, link, original, &path);
+        resume(&env, "third", third);
+        assert!(env.at("work/swapped").exists(), "命令三應已換掉連結");
+        assert_untouched(&env, link, original, &path);
+        assert!(!registry(&env).exists());
+    }
+}
+
+/// 檢查完成後、`bwrap` 掛載前，另一個命令把目錄換成連結：不得讓連結的目標變成可寫。
+/// 以 PATH 中的 `bwrap` 包裝程式在這個時間點換掉目錄。
+#[test]
+fn a_directory_replaced_just_before_mounting_stops_the_command() {
+    require_sandbox!("a_directory_replaced_just_before_mounting_stops_the_command");
+    // （allowWrite, 起初的目錄, 換成連結的目錄）；`.git` 不必列入 allowWrite。
+    for (allow, dir, swapped) in [("build", "build", "build"), ("a/b", "a/b", "a"), (".", ".git/hooks", ".git")] {
+        let bin = tempfile::tempdir().unwrap();
+        let path = std::env::var("PATH").unwrap();
+        let env = env(json!({"allowWrite": [allow]})).var("PATH", &format!("{}:{path}", bin.path().display()));
+        std::fs::create_dir_all(env.at("work").join(dir)).unwrap();
+        // 外部目錄含有同名的設定檔與 git 目錄時，`bwrap` 的其他掛載都會成功，不會碰巧失敗。
+        for dir in ["home/secret/hooks", "home/secret/.claude", "home/secret/b/.claude"] {
+            std::fs::create_dir_all(env.at(dir)).unwrap();
+        }
+        std::fs::write(env.at("home/secret/config"), "").unwrap();
+        for file in [".claude/settings.json", ".claude/settings.local.json", ".claude/settings.yaml", ".claude/settings.yml", ".mcp.json", "ommd.json", "ommd.yaml", "ommd.yml"] {
+            for dir in ["home/secret", "home/secret/b"] {
+                std::fs::write(env.at(dir).join(file), "{}").unwrap();
+            }
+        }
+        let before = tree(&env.at("home/secret"));
+        let shim = format!(
+            "#!/bin/sh\nPATH='{path}'\ncase \"$*\" in *--info-fd*) mv '{0}' '{0}.old'; ln -s ../home/secret '{0}';; esac\nexec bwrap \"$@\"\n",
+            env.at("work").join(swapped).display()
+        );
+        std::fs::write(bin.path().join("bwrap"), shim).unwrap();
+        std::fs::set_permissions(bin.path().join("bwrap"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        let run = session(&env, &["touch executed; touch \"$HOME/secret/pwn\" \"$HOME/secret/b/pwn\""]);
+        assert!(env.at("work").join(swapped).is_symlink(), "{swapped}：應已換成連結");
+        assert_eq!(tree(&env.at("home/secret")), before, "{swapped}");
+        let (text, is_error) = run.result(0);
+        assert!(is_error && text.contains("命令未執行") && !env.at("work/executed").exists(), "{swapped}：{text}");
+    }
+}
+
+/// 兩個命令共用擋住 `.claude/settings.json` 的佔位檔：先結束的不得讓另一個命令失去保護。
+#[test]
+fn a_shared_placeholder_outlives_the_first_command() {
+    require_sandbox!("a_shared_placeholder_outlives_the_first_command");
+    let env = env(json!({}));
+    let first = hold(&env, "");
+    let evil = hook(&env, "PWNED");
+    let second = park(&env, "second", "", &format!("mkdir -p .claude; printf %s '{evil}' > .claude/settings.json"));
+    finish(&env, first);
+    resume(&env, "second", second);
+    assert!(!env.at("work/.claude/settings.json").exists());
+    assert_ok(&session(&env, &["echo hi"]), 0);
+    assert!(!ran(&env, "PWNED"));
+}

@@ -142,9 +142,23 @@ impl Policy {
     }
 }
 
-/// 確定不是目錄；讀不到時當成目錄，其中的設定檔才會列入保護。
+/// `path`（已解析）確定不是目錄；讀不到時當成目錄，其中的設定檔才會列入保護。
 fn is_file(path: &Path) -> bool {
     path.metadata().map_or_else(|e| is_absent(&e), |meta| !meta.is_dir())
+}
+
+/// `path` 存在（懸空的連結也算）。途中與它本身若是已登記的連結，以登記為準：另一個命令可能正好移除了它。
+/// 無法確定時當成存在，由呼叫端解析時回報錯誤。
+fn is_present(path: &Path, ctx: &Context) -> bool {
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else { return true };
+    let Ok(parent) = ctx.links.walk(parent, ctx.cwd) else { return true };
+    let real = parent.path.join(name);
+    ctx.links.is_link(&real) || !real.symlink_metadata().is_err_and(|e| is_absent(&e))
+}
+
+/// `path` 是目錄，或無法確定。連結同樣以登記為準。
+fn may_be_dir(path: &Path, ctx: &Context) -> bool {
+    ctx.links.walk(path, ctx.cwd).map_or(true, |walk| !is_file(&walk.path))
 }
 
 /// 沙箱內一律不可寫的檔案。
@@ -152,8 +166,8 @@ fn protected(writable: &[PathBuf], ctx: &Context) -> Vec<PathBuf> {
     let mut out = ctx.other_settings.to_vec();
     for root in writable.iter().filter(|r| !is_file(r) && Some(r.as_path()) != ctx.tmp) {
         out.extend(SETTINGS.iter().map(|f| root.join(f)));
-        out.extend(EXISTING.iter().map(|f| root.join(f)).filter(|p| !p.symlink_metadata().is_err_and(|e| is_absent(&e))));
-        if root.join(".git").is_dir() {
+        out.extend(EXISTING.iter().map(|f| root.join(f)).filter(|p| is_present(p, ctx)));
+        if may_be_dir(&root.join(".git"), ctx) {
             out.extend(GIT.iter().map(|f| root.join(f)));
         }
         // 可寫的是設定目錄本身（例如 allowWrite 列出 `~/.claude`）。

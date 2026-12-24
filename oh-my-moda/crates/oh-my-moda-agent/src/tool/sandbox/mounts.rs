@@ -3,6 +3,7 @@
 //! 底層整個唯讀，再由淺到深逐一掛載，較深的蓋過較淺的。各路徑若位於另一個可寫目錄內，
 //! 途中每一層目錄也要各自掛載：掛載點不能改名，命令才無法搬走上層目錄再建一個新的。
 
+use super::mount_check::{identity, Expected};
 use super::placeholder::Placeholder;
 use super::policy::Policy;
 use oh_my_moda_config::permission::resolve::is_absent;
@@ -30,6 +31,8 @@ pub(super) struct Mounts {
     pub placeholders: Vec<Placeholder>,
     /// 命令能改寫、需要登記的位置與預期目標；`None` 代表不得成為連結。連結本身不能掛載。
     pub links: Vec<(PathBuf, Option<PathBuf>)>,
+    /// 位於其他可寫目錄內的可寫掛載：檢查之後仍可能被換成連結，命令執行前要再核對。
+    pub checks: Vec<Expected>,
     applied: Vec<(PathBuf, Kind)>,
     hidden_dirs: Vec<PathBuf>,
 }
@@ -48,6 +51,9 @@ impl Mounts {
         let fixed = policy.writable.iter().chain(&policy.read_only).chain(&policy.hidden).chain(policy.links.iter().map(|(link, _)| link));
         let roots = policy.roots.iter().filter(|p| !policy.writable.contains(p));
         let pins = fixed.flat_map(|p| p.ancestors().skip(1)).chain(roots.flat_map(|p| p.ancestors()));
+        // 每個位置只掛載一次，核對時才分得出這次掛載有沒有落在別處；其他掛載同樣使它不能改名。
+        let mounted = |p: &Path| [&policy.writable, &policy.read_only, &policy.hidden].iter().any(|list| list.iter().any(|m| m == p));
+        let pins = pins.filter(|p| !mounted(p));
         let pins: Vec<PathBuf> = pins.map(Path::to_path_buf).collect();
         add(&pins, Kind::Pin);
         entries.sort_by_cached_key(|(path, kind)| (path.components().count(), path.clone(), *kind));
@@ -93,7 +99,18 @@ impl Mounts {
         matches!(self.covering(path), Some(Kind::Pin | Kind::Writable))
     }
 
+    /// `path` 若位於其他可寫目錄內，記下它現在是哪個目錄。已被換成連結時回 `Interrupted`，由呼叫端重新判斷。
+    fn expect(&mut self, path: &Path) -> io::Result<()> {
+        if self.is_writable(path) {
+            self.checks.push(Expected { path: path.to_path_buf(), identity: identity(path)? });
+        }
+        Ok(())
+    }
+
     fn apply(&mut self, path: PathBuf, kind: Kind) -> io::Result<()> {
+        if kind == Kind::Writable || (kind == Kind::Pin && self.is_writable(&path) && path.is_dir()) {
+            self.expect(&path)?;
+        }
         match kind {
             Kind::System => {
                 let option = if path.ends_with("proc") { "--proc" } else { "--dev" };

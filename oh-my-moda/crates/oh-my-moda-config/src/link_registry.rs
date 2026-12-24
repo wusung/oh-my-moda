@@ -44,6 +44,11 @@ impl Expected {
         walk(path, cwd, &self.0)
     }
 
+    /// `path` 登記為連結，即使現在不是。
+    pub fn is_link(&self, path: &Path) -> bool {
+        matches!(self.0.get(path), Some(Some(_)))
+    }
+
     /// `path` 已登記（預期目標或不得是連結）。
     pub fn contains(&self, path: &Path) -> bool {
         self.0.contains_key(path)

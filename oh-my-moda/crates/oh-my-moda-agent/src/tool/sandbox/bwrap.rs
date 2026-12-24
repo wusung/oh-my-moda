@@ -1,6 +1,7 @@
 //! 在 bubblewrap 內執行一個命令。
 
 use super::availability::{Availability, DISABLE_USERNS, NAMESPACES};
+use super::mount_check::{self, Expected as ExpectedMount};
 use super::mounts::Mounts;
 use super::owner;
 use super::policy::{Context, Policy};
@@ -12,11 +13,12 @@ use anyhow::Context as _;
 use oh_my_moda_config::link_registry::{self, Expected};
 use oh_my_moda_config::permission::resolve::walk;
 use oh_my_moda_config::settings::sandbox::SandboxFilesystem;
-use std::io::{ErrorKind, PipeReader, PipeWriter, Read};
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::io::{ErrorKind, PipeReader, PipeWriter, Read, Write};
+use std::os::fd::{AsFd, AsRawFd, OwnedFd};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 /// 佔位檔被其他沙箱同時建立或刪除時，重新判斷的次數。
@@ -29,8 +31,10 @@ static SESSION: Session = Session::new();
 
 /// 執行中的沙箱；結束或取消時收尾，佔位檔隨 `mounts` 刪除。
 pub struct SandboxRun {
-    /// `bwrap --info-fd` 的兩端；讀取端可得知沙箱 1 號行程的 pid。
-    info: Option<(PipeReader, PipeWriter)>,
+    /// 核對掛載並放行命令的執行緒，與 `bwrap` 繼承的兩個 fd（`--info-fd`、`--block-fd`）。
+    supervisor: Option<(JoinHandle<Started>, PipeWriter, PipeReader)>,
+    /// 命令沒有執行的原因。
+    refused: Option<String>,
     mounts: Mounts,
     /// 有登記連結時的命令 id。
     registered: Option<String>,
@@ -82,9 +86,11 @@ pub(super) fn prepare(availability: &Availability, command: &str, fs: &SandboxFi
         registry: links.dir.as_deref(),
         loading: false,
     };
-    let mounts = build_mounts(fs, &context)?;
-    let (reader, writer) = std::io::pipe()?;
-    let info_fd = writer.as_raw_fd();
+    let mut mounts = build_mounts(fs, &context)?;
+    let (info, info_writer) = std::io::pipe()?;
+    let (gate_reader, gate) = std::io::pipe()?;
+    let (info_fd, gate_fd) = (info_writer.as_raw_fd(), gate_reader.as_raw_fd());
+    let checks = std::mem::take(&mut mounts.checks);
     let registered = links.register(&mounts)?;
 
     let mut cmd = Command::new(program);
@@ -95,6 +101,9 @@ pub(super) fn prepare(availability: &Availability, command: &str, fs: &SandboxFi
     if let Some(id) = &registered {
         cmd.args(owner::mark_args(id));
     }
+    if !checks.is_empty() {
+        cmd.arg("--block-fd").arg(gate_fd.to_string());
+    }
     cmd.arg("--info-fd").arg(info_fd.to_string()).arg("--chdir").arg(&cwd);
     cmd.args(["--", "sh", "-c", command]);
     match &tmp {
@@ -103,12 +112,22 @@ pub(super) fn prepare(availability: &Availability, command: &str, fs: &SandboxFi
     };
     // SAFETY: fork 之後只呼叫 async-signal-safe 的 fcntl；fd 由 SandboxRun 持有到命令結束。
     unsafe {
-        cmd.pre_exec(move || match libc::fcntl(info_fd, libc::F_SETFD, 0) {
+        cmd.pre_exec(move || match libc::fcntl(info_fd, libc::F_SETFD, 0) | libc::fcntl(gate_fd, libc::F_SETFD, 0) {
             -1 => Err(std::io::Error::last_os_error()),
             _ => Ok(()),
         });
     }
-    Ok((cmd, SandboxRun { info: Some((reader, writer)), mounts, registered }))
+    let supervisor = std::thread::Builder::new().name("sandbox".to_string()).spawn(move || supervise(info, gate, &checks));
+    // 執行緒建立失敗時命令沒有執行，但已登記：由 `SandboxRun` 收尾。
+    let (supervisor, failed) = match supervisor {
+        Ok(thread) => (Some((thread, info_writer, gate_reader)), None),
+        Err(e) => (None, Some(e)),
+    };
+    let run = SandboxRun { supervisor, refused: None, mounts, registered };
+    match failed {
+        Some(e) => Err(anyhow::Error::new(e).context("無法建立沙箱，命令未執行")),
+        None => Ok((cmd, run)),
+    }
 }
 
 /// 登記檔與其中的連結。
@@ -179,7 +198,9 @@ impl SandboxRun {
         let stderr = output.stderr_text();
         let failed = output.status != Some(0);
         let mut notes = Vec::new();
-        if failed && stderr.starts_with("bwrap: ") {
+        if let Some(reason) = &self.refused {
+            notes.push(format!("{reason}，命令未執行。"));
+        } else if failed && stderr.starts_with("bwrap: ") {
             notes.push("沙箱啟動失敗，命令未執行，也沒有改以無沙箱重跑。".to_string());
         } else if is_write_denied(&stderr) || (failed && is_write_denied(&output.stdout_text())) {
             notes.push(
@@ -201,9 +222,21 @@ impl SandboxRun {
 
     /// 先等沙箱內的行程全部結束，否則留在背景的命令可以趁佔位檔刪除時寫入。
     fn close(&mut self) -> Vec<Restored> {
-        let Some((reader, writer)) = self.info.take() else { return Vec::new() };
-        drop(writer);
-        let exited = wait_for_exit(reader);
+        let exited = match self.supervisor.take() {
+            None => true, // 沒有啟動 `bwrap`，或已收尾
+            Some((thread, info_writer, _gate_reader)) => {
+                drop(info_writer);
+                thread.join().is_ok_and(|started| {
+                    self.refused = started.refused;
+                    // 沙箱的 1 號行程結束時，核心已終止並回收其中所有行程。
+                    match started.process {
+                        Process::Gone => true,
+                        Process::Unknown => false,
+                        Process::Running(pidfd) => mount_check::has_exited(pidfd.as_raw_fd(), EXIT_WAIT_MS),
+                    }
+                })
+            }
+        };
         if !exited {
             self.mounts.placeholders.clear(); // 留在原處，由下一個沙箱命令清除
         }
@@ -237,29 +270,65 @@ fn is_write_denied(text: &str) -> bool {
     ["Read-only file system", "唯讀檔案系統", "Device or resource busy"].iter().any(|m| text.contains(m))
 }
 
-/// 沙箱的 1 號行程結束時，核心已終止並回收其中所有行程。逾時回 `false`。
-fn wait_for_exit(mut info: PipeReader) -> bool {
+/// 沙箱的 1 號行程。
+enum Process {
+    /// `bwrap` 在建立沙箱前就失敗，或已結束。
+    Gone,
+    /// 無從得知是否結束。
+    Unknown,
+    Running(OwnedFd),
+}
+
+/// [`supervise`] 的結果。
+struct Started {
+    process: Process,
+    /// 沒有放行命令的原因。
+    refused: Option<String>,
+    /// 留到行程結束才關閉：`bwrap` 還在寫入 `--info-fd` 時關閉讀取端會使它終止；
+    /// 沒有放行就關閉 `--block-fd` 的寫入端，它會直接執行命令。
+    _pipes: (PipeReader, PipeWriter),
+}
+
+/// 取得沙箱的 1 號行程，核對掛載後放行命令；不符就終止它。
+fn supervise(mut info: PipeReader, mut gate: PipeWriter, checks: &[ExpectedMount]) -> Started {
+    let process = match read_pid(&mut info) {
+        Ok(Some(pid)) => mount_check::open_pidfd(pid).map(|pidfd| pidfd.map(|pidfd| (pid, pidfd))),
+        Ok(None) => Ok(None),
+        Err(e) => Err(e),
+    };
+    let mut refused = None;
+    let process = match process {
+        Ok(Some((pid, pidfd))) => {
+            if let Err(reason) = mount_check::verify(pid, &pidfd, checks) {
+                mount_check::kill(pidfd.as_fd());
+                refused = Some(reason);
+            } else {
+                let _ = gate.write_all(b"1"); // 失敗代表 `bwrap` 已結束
+            }
+            Process::Running(pidfd)
+        }
+        Ok(None) => Process::Gone,
+        Err(_) => Process::Unknown,
+    };
+    Started { process, refused, _pipes: (info, gate) }
+}
+
+/// 沙箱 1 號行程的 pid；`bwrap` 在建立沙箱前就失敗時回 `None`。它分次寫入，要讀到完整的 JSON。
+fn read_pid(info: &mut PipeReader) -> std::io::Result<Option<i64>> {
+    let mut text = Vec::new();
     let mut buf = [0u8; 1024];
-    let len = loop {
+    loop {
         match info.read(&mut buf) {
-            Ok(0) => return true, // bwrap 在建立沙箱前就失敗
-            Ok(len) => break len,
+            Ok(0) if text.is_empty() => return Ok(None),
+            Ok(0) => return Err(ErrorKind::UnexpectedEof.into()),
+            Ok(len) => text.extend_from_slice(&buf[..len]),
             Err(e) if e.kind() == ErrorKind::Interrupted => {}
-            Err(_) => return false,
+            Err(e) => return Err(e),
         }
-    };
-    let pid = serde_json::from_slice::<serde_json::Value>(&buf[..len]).ok().and_then(|v| v["child-pid"].as_i64());
-    let Some(pid) = pid else { return false };
-    // SAFETY: pidfd_open 只讀取 pid；成功時回傳新的 fd，由 OwnedFd 接手。
-    let pidfd = unsafe {
-        match libc::syscall(libc::SYS_pidfd_open, pid, 0) {
-            -1 => return std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH),
-            fd => OwnedFd::from_raw_fd(fd as i32),
+        if let Ok(value) = serde_json::from_slice::<serde_json::Value>(&text) {
+            return value["child-pid"].as_i64().map(Some).ok_or_else(|| ErrorKind::InvalidData.into());
         }
-    };
-    let mut poll = libc::pollfd { fd: pidfd.as_raw_fd(), events: libc::POLLIN, revents: 0 };
-    // SAFETY: 只傳入一個有效的 pollfd。
-    unsafe { libc::poll(&mut poll, 1, EXIT_WAIT_MS) == 1 }
+    }
 }
 
 #[cfg(test)]
