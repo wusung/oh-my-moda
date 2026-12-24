@@ -279,7 +279,21 @@ ommd 新增 `--settings` 與 `--setting-sources` 選項來載入自訂設定檔�
 - `--setting-sources <sources>`：指定要載入的設定來源，以逗號分隔的列表（user,project,local）。例如 `--setting-sources user,project` 將只載入用戶和專案設定來源。
 - 同時指定 --settings 和 --setting-sources 時，系統會適當合併設定，其中 --settings 有最高優先級。
 
-> **警告：`--settings` 指定的設定可能沒有載入，也沒有提示，其中的 `deny` 規則因此不生效（D-268，尚無修正版）。** v0.8.0、v0.9.0、v0.10.0 實測，下列情況都會發生：
+v0.11.0 起（尚未出版），`--settings` 無法使用時直接結束，不會略過設定照常執行（D-268）。**行為變更：**
+
+| 情況 | 行為 |
+|---|---|
+| 檔案不存在、不是一般檔案（例如目錄、`<(…)`）、無法讀取 | 說明原因，結束碼 1。不建立 worktree，不啟動背景行程，不送出請求 |
+| 以 `{` 開頭，但 JSON 語法錯誤 | 同上。訊息只有行號與欄位，不含內容 |
+| 檔案存在，但內容損壞 | 與以前相同：權限相關呼叫一律拒絕 |
+
+- 下列旗標的相對路徑一律以啟動 ommd 的目錄解析，搭配 `--worktree`、`--background` 與 `ommd respawn` 也一樣：`--settings`、`--config`、`--mcp-config`、`--plugin-dir`、`--add-dir`、`--agents`（加 `--agents-file`）、`--debug-file`、`--json-schema`、`--paste-cache-dir`，以及環境變數 `OMMD_SETTINGS_FILE`。`--file` 下載的檔案仍存到會話的工作目錄。
+- `--background` 或 `--worktree` 搭配 `--mcp-config`、`--plugin-dir` 時，檔案不存在會直接報錯，結束碼 1，不顯示已啟動。
+- `ommd respawn` 需要的檔案（`--settings`、`--config`、`--mcp-config`、`--plugin-dir`）已不存在時會報錯，原本的行程繼續執行。
+- 行內 JSON 存成這個行程專用的檔案，位於 `~/.local/state/ommd/settings/`，只有您能讀寫，正常結束時移除。行程被強制結束而留下的檔案，下次以行內 JSON 啟動時清掉。無法寫入（例如家目錄唯讀）時結束碼為 1，請改用設定檔。
+- 環境變數 `OMMD_SETTINGS_FILE` 指向不存在的檔案時，仍沒有提示，設定不會生效。
+
+> **警告：`--settings` 指定的設定可能沒有載入，也沒有提示，其中的 `deny` 規則因此不生效（D-268，v0.11.0 起修正，尚未出版）。** v0.8.0、v0.9.0、v0.10.0 實測，下列情況都會發生：
 >
 > - 與 `--worktree` 併用，並使用相對路徑。
 > - 檔案不存在。
@@ -1646,7 +1660,7 @@ ommd --background --worktree my-task -p "整理 CHANGELOG"
 - `ommd respawn` 沿用同一個 worktree。該 worktree 已被刪除時報錯，結束碼 1，不會另外建立。
 - 背景工作結束後 worktree 會保留。以 `ommd attach <id>` 接續對話後，可用 `ExitWorktree` 離開並回到執行命令時的目錄。
 - 升級前以 `--worktree` 啟動的背景工作階段不能 `respawn`，請重新啟動一個。
-- `--add-dir`、`--settings` 請用絕對路徑：相對路徑會以 worktree 解析。`--settings` 找不到檔案時沒有提示，其中的 `deny` 規則不會生效，見「設定載入選項」的警告（D-268）。
+- `--add-dir`、`--settings` 等旗標的相對路徑以啟動時的目錄解析，見「設定載入選項」（D-268）。
 - 背景工作在開始前就失敗時（例如沒有設定模型），畫面仍顯示已啟動。請以 `ommd logs <id>` 確認。
 
 **已知限制（v0.9.0 到 v0.10.0）：`--background` 不要與 `--worktree` 併用（D-248）。** 指定 worktree 名稱時，畫面顯示已啟動、結束碼 0，但背景工作會立即失敗，沒有執行；`ommd logs <id>` 會顯示 `a branch named '…' already exists`。沒有指定名稱時，工作會在多建立的另一個 worktree 內執行，位置與 `ommd agents` 顯示的不同。請先自行建立 worktree，再到該目錄啟動：
@@ -3870,7 +3884,7 @@ repo 內的設定檔不能自行關閉權限核准。下列值寫在專案層（
 
 ```bash
 ommd --permission-mode bypassPermissions -p "..."   # 命令列旗標
-ommd --settings "$PWD/ci-settings.json" -p "..."    # 明示指定的設定檔，可放在 repo 內；檔案不存在時沒有提示（D-268）
+ommd --settings "$PWD/ci-settings.json" -p "..."    # 明示指定的設定檔，可放在 repo 內；v0.10.0 以前（含）檔案不存在時沒有提示（D-268）
 ```
 
 或寫在使用者設定 `~/.ommd/settings.json`：
@@ -4351,6 +4365,6 @@ ommd --add-dir ../shared-lib --print "/permissions"       # 列出目前的額�
 已知限制：
 
 - v0.11.0 以前，`acceptEdits` 對 Bash 檔案指令的自動放行只看目前目錄。
-- `--background` 與 `--worktree` 併用時，相對路徑會改以 worktree 解析，請用絕對路徑（尚無修正版）。解析後的目錄不存在時會略過，警告只出現在 `ommd logs <id>`。
+- v0.11.0 起（尚未出版），`--background` 與 `--worktree` 併用時也一樣（D-268）。解析後的目錄不存在時會略過並警告。
 
 （對應 SA-015）

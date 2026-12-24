@@ -112,6 +112,19 @@ fn l2_unusable_settings_stop_before_anything_starts() {
     }
 }
 
+/// 代理檢查（D-245）讀得到以相對路徑指定的設定，而且早於建立 worktree。
+#[test]
+fn l2_proxy_check_reads_relative_settings() {
+    let mut bg = new_bg();
+    bg.write("x/proxy.json", r#"{"env":{"HTTPS_PROXY":"http://["}}"#);
+    for mode in [&["-p", "hi"][..], &["--background", "-p", "hi"]] {
+        bg.script(vec![]);
+        let run = bg.run_in("proj", &[&["--worktree", "foo", "--settings", "../x/proxy.json"], mode].concat());
+        assert_eq!((run.code, bg.model_requests(), bg.added().len(), bg.records().len()), (Some(1), 0, 0, 0), "{}", run.stderr);
+        assert!(run.stderr.contains("HTTPS_PROXY") && !bg.has_branch("foo"), "{}", run.stderr);
+    }
+}
+
 /// 檔案存在但內容損壞：維持 fail-closed，不直接結束。
 #[test]
 fn l2_damaged_settings_still_fail_closed() {
@@ -151,6 +164,7 @@ fn l3_other_flags_use_the_launch_directory() {
     bg.write("proj/a.json", r#"{"name":"mine","description":"d","prompt":"p"}"#);
     bg.write("proj/schema.json", r#"{"type":"object"}"#);
     bg.write("proj/plug/.claude-plugin/plugin.json", r#"{"name":"plug","version":"1.0.0"}"#);
+    bg.write("proj/plug/skills/demo/SKILL.md", "---\nname: demo\ndescription: d\n---\nhi\n");
     let flags = [
         "--config", "c.json", "--mcp-config", "m.json", "--strict-mcp-config", "--plugin-dir", "plug", "--add-dir", "../lib",
         "--agents", "a.json", "--agents-file", "--debug-file", "d.log", "--permission-mode", "acceptEdits", "-p", "hi",
