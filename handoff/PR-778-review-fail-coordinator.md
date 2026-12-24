@@ -44,6 +44,28 @@
 > 
 > 已逐行讀完 PR.diff（5 檔、121／22 行）、checks.md、files.txt 與前次 FAIL 退回單（handoff/PR-778-review-fail-coordinator.md）及其 Reply。前次退回點（CLOSED 不催開 PR）已由 evaluate 共用 OPEN 的 HOLD／CLOSE 判斷修正，test_prereq_closed_parks_like_open 覆蓋乾淨與 dirty 兩分支。pr_opened 的 Head 祖先判斷、archive 已合入判斷、tip 取值與 fallback 皆正確；引用的 SF.MERGED_RE、SF.HEAD_RE、SF.read、record_points_to 均存在。未見憑證、備份檔、防護繞過或無關改動。本輪只讀（工具權限不含 Bash），未執行測試，以上判定為逐行讀碼結果。
 
+## 退回（head 86a65fe0af8f3e29d1525978c950a6bcecdacebe）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：PASS**（head `a4d1eb9e06d46fc8f96ea31c211cd80fe2f69c5f`；handoff/PR-778-review.md）
+> [comment wusung] **Review agent：PASS**（head `e3e6d54020adedd907fd4fbc54da421592bdb7f0`；handoff/PR-778-review.md）
+> [comment wusung] **Review agent：FAIL**（head `1f0975f2420b26a0ce961ac9ac3d914cb7733334`；handoff/PR-778-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-778-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `4192d877db2ab457253718b36b9bd890592e5b5b`；handoff/PR-778-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-778-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `86a65fe0af8f3e29d1525978c950a6bcecdacebe`；handoff/PR-778-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-778-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-778-review.md）]
+> 
+> **Head：** 86a65fe0af8f3e29d1525978c950a6bcecdacebe
+> **Review：** FAIL
+> - .claude/skills/oh-my-moda-workflow/reference/roles.md｜實作缺陷｜第 23 行生命週期段仍只寫「前置 PR 仍 OPEN、worktree 乾淨…時推進器不催開 PR、關 tab」；本 PR 讓 CLOSED（未合入）同樣停放並由推進器關 tab（park_wait.py evaluate 的 CLOSE 分支、automation.md 規則 2 已改），roles.md 未同步，lead 依此文件會誤判 CLOSED 時 tab 不會關。
+> 
+> 核對結果：park_wait.py 的 CLOSED 停放分支、pr_opened 的 Head 祖先判定與 archive/「已合入」規則、scan 的 CLOSED 通知（tab 已關才發、tab list 無法解析不發）與 scripts/tests/test_park_wait.py 新增案例一致；SF.HEAD_RE 限定 40 位小寫 hex，傳入 git merge-base 無參數注入風險；automation.md、scripts.md 與程式碼語意一致；diff 內無憑證、無備份檔、無繞過 hooks／git-guard／merge-guard／權限的改動。未執行測試（本單唯讀）。修正方式：roles.md 第 23 行把「前置 PR 仍 OPEN」改為「OPEN 或 CLOSED（未合入）」並補上 CLOSED 時推進器關 tab、裁決由 scan 通知 lead 的敘述，重推後再審。
+
 ## Reply
 
 ### Reply（coordinator 2026-12-24 19:49:47）

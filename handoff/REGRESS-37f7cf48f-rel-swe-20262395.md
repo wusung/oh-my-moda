@@ -19,3 +19,56 @@
 6. 依判定：產品缺陷 → 在 worktree 修正、加回歸測試（放 tests/ 或子模組測試檔，不放實作檔）、`cargo test` 貼 test result 行、commit `REGRESS-37f7cf48f: <說明>`，再 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open REGRESS-37f7cf48f 2>&1 | tail -3` 貼真實輸出；腳本拒絕此 TaskID 時停下，在 Reply 回報 triage，不手寫 gh。腳本缺陷 → 不 commit，只寫 Reply。
 7. Reply 寫在本檔「## Reply」之後，用 ### 標題；Reply 含本檔絕對路徑與根因一行。
 **Notes:** 不要載入任何 skill（本 skill oh-my-moda-workflow 例外）；不 prompt 自己；不送 coordinator；不讀不印任何金鑰（~/.config/litellm-moda、~/.config/claude-oauth、~/.config/nvidia）；不改 regress 報告與 REGRESS-37f7cf48f-triage.md。
+
+## Reply
+
+### Received
+- `git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h` → `a40817d54`
+- `wc -l AGENTS.md` → `45`
+
+### 結論
+**未判定為產品缺陷，也未證實為腳本缺陷。** 根因未定位；目前證據指向「模型在第一個工具呼叫後不再發出工具呼叫」，尚未排除 ommd 端的模型回應錯誤。未修改任何程式碼、未 commit、未開 PR。
+
+本檔絕對路徑：`/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-37f7cf48f-rel-swe-20262395.md`
+
+### 重現（rc1 對照）
+- 執行檔：`/home/ubuntu/Workspace/ommd-sandbox/rel-triage/ommd-rc1`（0.11.0-rc.1，sha256 前綴 `4b326d26f6e7`）
+- 以 `moda_env.py` 包裝執行 `tests/acceptance/D-036.sh`，輸出存於 `/home/ubuntu/Workspace/ommd-sandbox/rel-swe-20262395/d036-rc1.out`
+- 結果：`1b` FAIL、`1e` FAIL（`tools/call=0`）、`2` FAIL（echo=0、res=0、boom=0）；`1b-list` PASS（收到 tools/list）
+- `1e` 的失敗條件是 `ncall>=2` 不成立，與 1b／2 同源（t 的第二次 tools/call 未發生）
+
+### Server 收訊（a.log）
+- 重現 run（`d036-rc1/acc-D-036/a.log`）：`initialize` → `notifications/initialized` → `tools/list` → `resources/list`，**無 tools/call**。
+- 登記在 regress 的 run（`/home/ubuntu/Workspace/ommd-sandbox/20261224-181938/acc-D-036/a.log`）：多一筆 `tools/call(echo, "one")`，之後無後續請求。
+- 兩者都只到第一個工具呼叫，與 handoff 描述一致。
+
+### 程式碼證據（已讀）
+- `oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs:212-244`：有工具呼叫時執行工具、寫入 tool_result，並**回到 loop 頂端再次呼叫模型**（無 break）。因此「工具結果後不再送模型」不是此段程式的行為；後續停止只能來自模型回應（無 tool_call 即 end_turn，`loop_.rs:244-258`）或模型錯誤（`empty_response.rs` 的 Err，`loop_.rs` 的 `stop_after_tool_error`）。
+- `loop_.rs:196-200`：空回應會經 `reject_empty` 轉為 Err。
+
+### 模型狀態（本次限制）
+- 本次 session 的模型為 `nim/nemotron-3.5-super-120b`（`stream-json` system init 行）。
+- 同一腳本兩次重跑：第一次出現 `HTTP 429 · retrying` 三次，第二次模型請求 100 秒無回應（`duration_api_ms: 100017`，`Interrupted · by system (shutdown)`）。`/home/ubuntu/Workspace/ommd-sandbox/rel-swe-20262395/runA-raw.txt` 為第二次 raw 輸出。
+- 因此目前無法取得完整的第二輪模型回應，無法確認是 end_turn 還是錯誤。
+
+### 候選 commit（c840e208b..main，MCP 相關）
+- `cf69f21d4` SA-351：把 MCP 使用說明送進模型（改 `prompt_text.rs`、`tool/mcp/catalog.rs`、`tool/mcp/mod.rs`）。**最可疑**：改變模型看到的提示內容，可能改變模型是否續呼叫；未驗證。
+- `bb2adfbb6`、`65869d864`（SA-305）：MCP tools/list 接線、個別工具與 resources 工具；`1b-list` PASS，與此段失敗無直接關聯。
+- `0e9ce95d6`（D-215）：改動 `loop_.rs` 17 行，未讀 diff；應在下一步檢查。
+- `ca5641f96`（D-151）、`fad5f57a5`（D-182）：未直接相關，未讀。
+- `41632ed9b`（D-236）：未直接相關，未讀。
+
+### 阻擋（未繞過）
+- 步驟 5 `cargo build -p oh-my-moda-cli` 被 CARGO-GATE 擋下（`EXIT=3`，`CARGO-GATE BLOCK build`）。本機只放行 `cargo check`／`cargo test`，執行檔由 CI 的 release-bin 產出。因此無法產生 `ommd-fix`，也無法在重建執行檔上驗證。
+- 未繞過 gate，未手動 `cargo build`。
+
+### 判定所需的下一步（建議，由 lead／triage 決定）
+1. 在模型端可用且能完整回應時，重跑 `D-036.sh`（rc1 對照），用 `runA-raw.txt` 式的 tee 取得完整 stream，確認第二輪模型回應是 end_turn、錯誤，或 tool_call。
+2. 若第二輪為 end_turn：比對 `cf69f21d4` 前後送給模型的提示（SA-351 的 MCP 使用說明），判斷是否為提示造成的行為變化；腳本「一步一呼叫」的指示若依賴特定模型遵從，則歸為腳本／模型依賴。
+3. 若第二輪為模型錯誤：ommd 應把該錯誤寫出（目前 -p 輸出未見對應訊息），屬產品缺陷，需修。
+4. 驗證修正需 CI 產出的 release-bin 或 lead 核准的本機 build 路徑；本 worktree 未驗證任何修正。
+
+### 狀態
+- 無 commit，未呼叫 `task_pr.py`。
+- worktree `REGRESS-37f7cf48f-rel-swe-20262395` 未改檔。
+- 未讀取或印出任何金鑰；未修改 regress 報告與 `REGRESS-37f7cf48f-triage.md`。
