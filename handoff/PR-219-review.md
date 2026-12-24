@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-219-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 052182f475e515f5123c0b40c16b8c8a6611b9ee
+**Review：** PASS
+
+SA-210 / PR #219：diff 只動 3 個檔（docs/notes/swe/SA-210.md 新增，interactive.rs 與 render.rs 修改），符合合併單驗收條件（cargo check --workspace--tests 通過、cargo test --workspace--no-fail-fast 0 failed）與 REQ-207；swe-20261526 根因教訓已簽記於 052182f4。自動檢查無 crates/ 外 .rs 編譯疑慮、無巢狀重複目錄、無備份暫存檔、無衝突標記、無 scripts/hooks/.claude/.github/AGENTS.md 改動、無憑證。interactive_loop 從 289 行拆為 current_dir_display() 與 repl_bottom_prompt() 後縮為 266 行，module_lint 與 bash_lint 通過；render::input_prompt 嚴格用 ASCII `>`（FR-207-03／09、AC-207-03／09，PM 2026-12-16 釐清），assistant_block 以 `● ` 印助手回應且不印獨立 `assistant` 標籤（FR-207-02／07），non-TTY 降級為純答案（FR-154-12／NFR-207-03）。未發現明顯正確性 bug、未刪除既有行為、未改動與任務無關的檔案；僅 cwd 顯示／底部提示符拆分與渲染函式重複屬公開 API 遺留，不構成編譯或阻斷性缺陷。cargo clippy 為 CI lint 剩餘項，由 merge-guard/script 最終判定。判定 PASS，可合併至 main。

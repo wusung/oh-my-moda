@@ -44,3 +44,5 @@
 **進度（coordinator 2026-12-24 18:43:26）：** #776（缺陷 1）已合入。#778 再與 main 衝突（automation.md、roles.md、scripts.md），合入 main 解衝突重推 head 1f0975f24，POLICY auto、無衝突標記；lint、doc-refs 334、test_park_wait／park_no_redispatch／work_audit／swe_close、pump-blocker 145 OK。
 
 **進度（coordinator 2026-12-24 20:10:30）：** #778（缺陷 2、3）review 兩輪退回，已裁決並修正（head 86a65fe0a）：CLOSED 前置 PR 同停放流程（不催開 PR，乾淨閒置關 tab，裁決由 scan 通知 lead）；CLOSED 停放期間 verify-fail 仍由規則 10 派（與 #776 review 裁決一致）。等第三輪 review。上一條 pending「CLOSED 是否重派」已定案。
+
+**進度（coordinator 2026-12-24 20:29:18）：** #778 CI FAIL 51581175492（scripts-e2e）：hooks-test 一案仍期待「前置 PR CLOSED → 擋」，與 CLOSED 同停放的裁決不符。已改為乾淨 CLOSED → 放行（同 OPEN），並補「CLOSED＋未追蹤檔 → 擋」；hooks-test 738／0 通過。重推 pr/park-scan-fix，等新 review 與 CI。

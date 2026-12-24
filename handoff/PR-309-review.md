@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-309-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** a2ad029e1c28ecd49f3b1728d2c4bdc62a1b260b
+**Review：** PASS
+
+本審核已讀完 checks.md、files.txt、D-028-merge-platform.md 與 PR.diff 全文，並核對 REQ-189（FR-189-04/09 worktree 隔離強制）。判定 PASS：修正對應六項 CI NEWFAIL 的根因（cargo 測試與其 spawn 子處理序 cwd 位於 worktree 內後，current_worktree_root() 以 cwd 偵測綁定 worktree 根，使 is_path_allowed 將 /tmp、/、/nonexistent 判為 worktree 外而拒絕）；本 PR 分別採子處理序 cwd 移至 git 庫外暫存目錄（boot2_tool_loop ×3、d023 pty chdir 至 /tmp 家目錄）、測試命令與讀取路徑改為相對於 cwd（loop_ `echo hi`、plan mode `test.txt`）、並在 setup_worktree 寫入 worktree 狀態並補 current_worktree_root cwd fallback 與對應單元測試。未刪除既有行動、未碰 scripts／hooks／.claude／.github／AGENTS.md、無備份暫存檔、無巢狀重複目錄、無憑證；新測試以 TempDir＋CWD 鎖＋DirGuard 自清，不會殘留狀態污染其他測試。

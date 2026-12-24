@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-628-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** a53c7feb5112c856c937aabb0bbdb5211a45257e
+**Review：** PASS
+
+摘要：讀完全部 diff，對照 REQ-072 第一階段（FR-072-01～09、AC-072-01～11），沒有發現不符或正確性缺陷。以下為讀碼結論，本次審查沒有執行測試。
+
+已核對：未設或空的端點在連網前即以結束碼 1 結束；套件管理器判定最先執行；版本比較符合 SemVer 2.0.0，無法解析時報錯不更新；查詢總逾時 10 秒，下載連線 10 秒、無資料 30 秒、不設總時間；新檔先設權限並 fsync 才替換；unix 先複製備份再以一次 rename 覆蓋，現行檔路徑不會消失；失敗時暫存檔由 TempFile 刪除。main 的 `tls::client_builder()`（SA-261）有保留，且它不設逾時，不影響上述數值。
+
+範圍：只改 `commands/update*` 與其測試，沒有 scripts、hooks、備份檔或憑證。main 的 `docs/usage.md` 已有對應說明，與 PR 說明一致。
+
+不影響判定的事項：Windows 替換分支沿用原邏輯，PR 記載本機未編譯或測試，以 CI 為準。使用者在下載中按 Ctrl+C 會留下暫存檔，PM 已裁決不影響 D-123，另立 D-143。
