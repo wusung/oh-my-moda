@@ -172,7 +172,25 @@ fn finished_in_foo(bg: &mut Bg, cwd: &str) -> Finished {
     assert!(!bg.exists(&format!("{WT}/w2/new")));
     let state = bg.state(&done.conversation());
     assert_eq!((&state["worktree"], &state["original_dir"]), (&bg.str(FOO).into(), &bg.str(cwd).into()));
+    // `ExitWorktree` 依這兩個欄位刪除分支、計算新的 commit（D-249）。
+    assert_eq!((&state["branch"], &state["base"]), (&"foo".into(), &commit_of(bg, "main").unwrap().into()));
+    assert_eq!(state, done.record["worktree"], "與紀錄相同");
     done
+}
+
+/// 分支 `name` 指向的 commit；分支不存在時為 `None`。
+fn commit_of(bg: &Bg, name: &str) -> Option<String> {
+    let args = ["rev-parse", "--verify", "-q", &format!("refs/heads/{name}")];
+    let out = std::process::Command::new("git").current_dir(bg.path("proj")).args(args).output().unwrap();
+    out.status.success().then(|| String::from_utf8(out.stdout).unwrap().trim().to_string())
+}
+
+/// `foo` 與它的分支都已移除，其他 worktree 不變。
+#[track_caller]
+fn assert_foo_removed(bg: &Bg, case: &str) {
+    assert!(!bg.exists(FOO), "{case}");
+    assert_eq!(commit_of(bg, "foo"), None, "{case}");
+    bg.assert_worktrees_intact(case);
 }
 
 /// 從 worktree 或主工作樹恢復，都能離開並回到最初的目錄。
@@ -187,8 +205,7 @@ fn l4_resumed_session_returns_to_the_first_directory() {
         out.denied(0);
         out.ok(1);
         out.at(2, &bg, "proj/sub");
-        assert!(!bg.exists(FOO));
-        bg.assert_worktrees_intact(from);
+        assert_foo_removed(&bg, from);
     }
 }
 
@@ -201,8 +218,7 @@ fn l4_attached_session_can_leave() {
     out.at(0, &bg, FOO);
     out.ok(1);
     out.at(2, &bg, "proj");
-    assert!(!bg.exists(FOO));
-    bg.assert_worktrees_intact("attach");
+    assert_foo_removed(&bg, "attach");
 }
 
 /// 背景工作階段自己離開；之後 `respawn` 報錯，不另外建立。
@@ -212,7 +228,7 @@ fn l4_background_session_can_leave_by_itself() {
     let done = bg.background_in("proj", &["--worktree", "foo", "-p", "hi"], vec![exit(), pwd()]);
     done.out.ok(0);
     done.out.at(1, &bg, "proj");
-    bg.assert_worktrees_intact("背景離開");
+    assert_foo_removed(&bg, "背景離開");
     let run = bg.run_in("proj", &["respawn", &done.id]);
     assert_eq!((run.code, bg.added().len()), (Some(1), 0), "{}{}", run.stdout, run.stderr);
 }
@@ -225,7 +241,24 @@ fn l4_respawned_session_can_leave() {
     again.out.denied(0);
     again.out.ok(1);
     again.out.at(2, &bg, "proj");
-    bg.assert_worktrees_intact("respawn");
+    assert_foo_removed(&bg, "respawn");
+}
+
+/// 基礎是建立時的 commit，不是 `respawn` 時的：先前的 commit 仍算變更，不會被直接移除（D-249）。
+#[test]
+fn l4_commits_from_before_a_respawn_are_not_discarded() {
+    let mut bg = Bg::new();
+    let commit = "git -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m work";
+    let first = bg.background_in("proj", &["--worktree", "foo", "-p", "hi"], vec![bash(commit), keep(), pwd()]);
+    first.out.ok(1);
+    first.out.at(2, &bg, "proj");
+    let work = commit_of(&bg, "foo");
+    assert!(work.is_some() && work != commit_of(&bg, "main"));
+
+    let again = bg.respawn(&first.id, vec![exit(), pwd()]);
+    assert!(again.out.err(0).contains("1 commit"), "{}", again.out.err(0));
+    again.out.at(1, &bg, FOO);
+    assert_eq!((only_worktree(&bg, &again).as_str(), commit_of(&bg, "foo")), (FOO, work));
 }
 
 // ---- L5：行程之間的資訊 ----
