@@ -1441,3 +1441,19 @@ rc.1 changelog 與驗收補充：
 - [ ] **rc.1 部署後的驗收加上 hook 失敗測試：** 依 /home/ubuntu/Workspace/oh-my-moda/handoff/HOOK-onfailure-migrate-coordinator.md 的 Step 4，在沙盒以必定失敗的測試 hook 確認：設 `onFailure: "block"` 時命令被擋下。不在真實 HOME 執行。
 
 **規劃完成：** 2026-12-24
+
+**D-256 間接執行的刪除家目錄命令（安全，rel-pm，2026-12-24，依 PM 通知）：目標 v0.12.0，不擋 v0.11.0；規劃完成標記不變。**
+
+- **D-194：** PR #759 修正輪中（展開引數沒有記憶體上限）。仍是正式版條件，不影響切分支與 rc.1。
+- **三版實測**（allow `Bash` 的 default 模式，與沒有規則的 bypassPermissions，結果相同；假 `rm` 只記錄參數，外層唯讀、斷網，家目錄為暫存目錄）：
+
+| 寫法 | v0.8.0 | v0.9.0、v0.10.0-rc.6 |
+|---|---|---|
+| 直接下達 | **執行** | 拒絕 |
+| `sh -c`、`eval`、管線接 `sh`、變數、here-doc、`trap`、`find -exec`、`xargs` | 執行 | 執行 |
+| `eval`、`xargs`，沒有 allow 規則的 default 模式，`-p` | 拒絕 | 拒絕 |
+
+- **證據：** `/home/ubuntu/Workspace/ommd-sandbox/relpm.65tj/indirect-rm/`（`r.py`；`v8.out`、`v9.out`、`v10.out`）。
+- [x] 已知限制寫入 v0.8.0（含 rc.20）、v0.9.0、v0.10.0-rc.6 與 usage.md；v0.8.0 另加安全提醒「直接下達也不會攔下」。
+- [ ] **v0.11.0-rc.1 changelog：** 列同一則已知限制，部署後以 rc.1 重跑 `r.py`。D-194 合入的版本，在 allow 規則下 `sh -c` 應改為詢問或拒絕，屆時從該版的清單拿掉 `sh -c`，但註明 `bypassPermissions` 下仍會執行。
+- [ ] **v0.10.0 正式版段落：** 保留這項限制。
