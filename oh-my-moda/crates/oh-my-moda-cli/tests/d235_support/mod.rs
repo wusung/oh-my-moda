@@ -223,14 +223,14 @@ impl Stub {
                     *seen.lock().unwrap() = tool_results(&request, &prefix);
                 }
                 let call = if with_tools { calls.next() } else { None };
-                let _ = stream.write_all(&response(call, &prefix));
+                let _ = stream.write_all(&response(call, &prefix, "done"));
             }
         });
         Self { port, results }
     }
 }
 
-fn tool_results(request: &Value, prefix: &str) -> Vec<(bool, String)> {
+pub fn tool_results(request: &Value, prefix: &str) -> Vec<(bool, String)> {
     let messages = request["messages"].as_array().into_iter().flatten();
     let blocks = messages.flat_map(|m| m["content"].as_array().into_iter().flatten());
     blocks
@@ -242,12 +242,12 @@ fn tool_results(request: &Value, prefix: &str) -> Vec<(bool, String)> {
         .collect()
 }
 
-fn response(call: Option<(usize, Call)>, prefix: &str) -> Vec<u8> {
+pub fn response(call: Option<(usize, Call)>, prefix: &str, end: &str) -> Vec<u8> {
     let (block, stop) = match call {
         Some((i, (name, input))) => {
             (json!({"type": "tool_use", "id": format!("{prefix}{i}"), "name": name, "input": input}), "tool_use")
         }
-        None => (json!({"type": "text", "text": "done"}), "end_turn"),
+        None => (json!({"type": "text", "text": end}), "end_turn"),
     };
     let body = json!({"id": "m", "type": "message", "role": "assistant", "model": "moda", "content": [block],
         "stop_reason": stop, "usage": {"input_tokens": 1, "output_tokens": 1}})
@@ -257,7 +257,7 @@ fn response(call: Option<(usize, Call)>, prefix: &str) -> Vec<u8> {
 }
 
 /// 讀完一個 POST 請求的 JSON；其他請求回傳 `None`。
-fn read_request(stream: &mut TcpStream) -> Option<Value> {
+pub fn read_request(stream: &mut TcpStream) -> Option<Value> {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
     let (mut buf, mut tmp) = (Vec::new(), [0u8; 65536]);
     loop {
