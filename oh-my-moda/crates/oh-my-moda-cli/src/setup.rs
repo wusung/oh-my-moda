@@ -98,14 +98,6 @@ pub(crate) fn setup_worktree(requested: Option<String>) -> Result<std::path::Pat
     Ok(wt_path)
 }
 
-/// Check for --restricted and --dry-run mutual exclusion.
-pub(crate) fn check_restricted_dry_run(args: &Args) {
-    if args.restricted && args.dry_run {
-        eprintln!("Error: Cannot use --restricted with --dry-run");
-        std::process::exit(1);
-    }
-}
-
 /// Resolve the MCP allow-list for this invocation.
 ///
 /// An unreadable or invalid --mcp-config is fatal (exit 1): silently ignoring
@@ -116,7 +108,6 @@ pub(crate) fn check_restricted_dry_run(args: &Args) {
 /// D-179: a broken settings file may hide deny rules, so the list is then empty
 /// and no `.mcp.json` approval is asked or recorded.
 pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
-    check_restricted_dry_run(args);
     // REQ-115：deniedMcpServers 隱藏的 server 不進入工具允許清單（形狀錯誤為致命錯誤）。
     let denied = match oh_my_moda_config::denied_mcp::DeniedMcpServers::load() {
         Ok(denied) => denied,
@@ -418,6 +409,8 @@ pub(crate) fn apply_config_overrides(args: &mut Args, config: &Value) {
 /// REQ-022: 載入 `--config` 設定檔並套用覆寫；設定檔缺失或格式錯誤時
 /// 印出 `Error: invalid config file` 並以非零退出碼結束。
 pub(crate) fn apply_config(args: &mut Args) {
+    // SA-017／REQ-050 FR-050-01：受限模式的環境變數在設定檔載入之前讀一次；設定檔的 env 不能啟用或關閉。
+    args.restricted |= env_enables("OMMD_RESTRICTED") || env_enables("CLAUDE_CODE_RESTRICTED");
     if let Some(path) = args.config.as_deref() {
         match load_config_file(path) {
             Ok(config) => apply_config_overrides(args, &config),
@@ -434,6 +427,11 @@ pub(crate) fn apply_config(args: &mut Args) {
         eprintln!("{warning}");
     }
     register_protected_paths(args);
+}
+
+/// 行程環境變數是否為 `1`（只讀行程環境，不讀設定檔的 env 區塊）。
+fn env_enables(name: &str) -> bool {
+    std::env::var(name).is_ok_and(|v| v == "1")
 }
 
 /// D-135：旗標指定的檔案與目錄也是受保護路徑；同樣須在切換 cwd 之前登記。

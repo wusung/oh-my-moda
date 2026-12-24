@@ -275,6 +275,18 @@ pub(super) fn read_obj(path: &Path) -> Result<Map<String, Value>> {
     }
 }
 
+/// 設定檔頂層 `tools` 鍵（REQ-016 OQ-5，PM 裁決 2026-12-20）：保留一版，每層出現時印一行棄用警告。
+/// 改用 `--tools` 或 `permissions.deny`；下一個 minor 移除。
+fn tools_key_warning(layer: &str, path: &Path, obj: &Map<String, Value>) -> Vec<String> {
+    if !obj.contains_key("tools") {
+        return Vec::new();
+    }
+    vec![format!(
+        "settings 的 tools 鍵已棄用（{layer} 層），請改用 --tools 或 permissions.deny；下一個 minor 版本移除：{}",
+        path.display()
+    )]
+}
+
 /// 讀取並分段解析 managed 設定檔；`model` 物件可省略欄位，缺的補空字串（＝未設）。
 /// 棄用鍵名的警告寫入 `warnings`；hook 的警告由 `HookLayers::apply` 產生。
 /// 只放寬 managed：file 層若也可省略，專案檔只寫 endpoint 就會與使用者層的 api_key 深合併，造成金鑰外送。
@@ -285,6 +297,7 @@ pub(super) fn read_managed(path: &Path, safe_mode: bool, warnings: &mut Vec<Stri
         super::safe_mode::strip_disabled("managed", &mut obj);
     }
     warnings.extend(super::sandbox::legacy_key_warnings(path, &obj));
+    warnings.extend(tools_key_warning("managed", path, &obj)); // REQ-016 OQ-5
     if let Some(Value::Object(model)) = obj.get_mut("model")
         && FIELDS.iter().any(|k| model.contains_key(*k))
     {
@@ -365,6 +378,7 @@ fn merge_candidates(
                     project_allow::strip(&mut obj); // D-114；說明由 CLI 啟動時印一次
                 }
                 warnings.extend(super::sandbox::legacy_key_warnings(&path, &obj)); // D-142
+                warnings.extend(tools_key_warning(&layer, &path, &obj)); // REQ-016 OQ-5
                 let obj = super::sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj));
                 let mut obj = super::worktree::normalize_keys(obj); // D-152
                 if sandbox_locked && guard.is_project_file(&layer, &path) {

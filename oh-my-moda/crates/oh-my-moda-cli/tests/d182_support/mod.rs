@@ -130,6 +130,11 @@ impl Env {
         self.0.path().join(rel)
     }
 
+    /// 工作目錄內的路徑（不要求檔案存在）。
+    pub fn at_work(&self, name: &str) -> PathBuf {
+        self.at(&format!("work/{name}"))
+    }
+
     /// 寫入工作目錄內的檔案。
     pub fn put(&self, name: &str, text: &str) {
         std::fs::write(self.at("work").join(name), text).unwrap();
@@ -139,9 +144,9 @@ impl Env {
         std::fs::read_to_string(self.at("work").join(name)).ok()
     }
 
-    fn vars(&self, port: u16) -> Vec<(&'static str, String)> {
+    fn vars(&self, port: u16, extra: &[(&'static str, String)]) -> Vec<(&'static str, String)> {
         let path = |rel: &str| self.at(rel).display().to_string();
-        vec![
+        let mut vars = vec![
             ("PATH", std::env::var("PATH").unwrap_or_default()),
             ("HOME", path("home")),
             ("OMMD_SESSIONS_DIR", path("sessions")),
@@ -152,7 +157,44 @@ impl Env {
             ("OMMD_AUTH_TOKEN", "test-fake-token".to_string()),
             ("OMMD_MODEL", "moda".to_string()),
             ("NO_COLOR", "1".to_string()),
-        ]
+        ];
+        vars.extend(extra.iter().cloned());
+        vars
+    }
+
+    /// 同 [`Env::command`]，另加行程環境變數（SA-017 的 `OMMD_RESTRICTED` 等）。
+    pub fn command_env(&self, args: &[&str], settings: Value, script: Vec<Vec<Call>>, extra: &[(&'static str, String)]) -> Run {
+        self.write_settings(&settings);
+        let (port, requests) = start_stub(script);
+        let out = Command::new(BIN)
+            .args(args)
+            .env_clear()
+            .envs(self.vars(port, extra))
+            .current_dir(self.at("work"))
+            .stdin(Stdio::null())
+            .output()
+            .expect("spawn ommd");
+        let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+        let run = Run { requests: requests.lock().unwrap().clone(), stdout: text(&out.stdout), stderr: text(&out.stderr) };
+        assert!(out.status.success(), "{args:?}: {:?}\n{}", out.status.code(), run.stderr);
+        run
+    }
+
+    /// 同 [`Env::command_env`]，但不要求結束碼為 0；回傳 `(run, 結束碼)`。
+    pub fn command_status(&self, args: &[&str], settings: Value, script: Vec<Vec<Call>>, extra: &[(&'static str, String)]) -> (Run, Option<i32>) {
+        self.write_settings(&settings);
+        let (port, requests) = start_stub(script);
+        let out = Command::new(BIN)
+            .args(args)
+            .env_clear()
+            .envs(self.vars(port, extra))
+            .current_dir(self.at("work"))
+            .stdin(Stdio::null())
+            .output()
+            .expect("spawn ommd");
+        let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+        let run = Run { requests: requests.lock().unwrap().clone(), stdout: text(&out.stdout), stderr: text(&out.stderr) };
+        (run, out.status.code())
     }
 
     fn write_settings(&self, settings: &Value) {
@@ -166,7 +208,7 @@ impl Env {
         let out = Command::new(BIN)
             .args(args)
             .env_clear()
-            .envs(self.vars(port))
+            .envs(self.vars(port, &[]))
             .current_dir(self.at("work"))
             .stdin(Stdio::null())
             .output()
@@ -204,7 +246,7 @@ impl Env {
     pub fn interactive(&self, args: &[&str], settings: Value, prompt: &str) -> (Vec<Value>, String) {
         self.write_settings(&settings);
         let (port, requests) = start_stub(vec![]);
-        let vars = self.vars(port);
+        let vars = self.vars(port, &[]);
         let mut pty = Pty::spawn(args, &vars, &self.at("work"));
         pty.wait("❯ ", |screen| screen.contains("❯ "));
         pty.send(&format!("{prompt}\r"));

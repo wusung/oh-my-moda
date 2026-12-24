@@ -164,13 +164,14 @@ pr_pick() { # <gh pr list 的 JSON> <本機批次 commit> → 有效 PR（head �
 pr_state_cleanup() { # <PR 編號> <批次分支>：PR 合入或撤下後清除狀態檔
   python3 -I "$ROOT/scripts/py/pr_lib.py" --root "$ROOT" cleanup "$1" "$2"; }
 reply_section() { awk '/^## Reply/{buf=""; next} {buf=buf $0 "\n"} END{printf "%s", buf}' "$1" 2>/dev/null; }   # 最後一個「## Reply」標題之後的原文
-# review 單 handoff/PR-<n>-review.md：review agent（review tab）寫判定；review-start.sh 產生並寫開工紀錄 REVIEW_REC（<n> <head> <pane|-> <epoch> <batch id|pr/<slug>>）
+# review 單 handoff/PR-<n>-review.md：review agent（review tab）寫判定；review-start.sh 產生並預留分頁紀錄 REVIEW_REC（多分頁，一行一個：<n> <head> <pane|-> <epoch> <batch id|pr/<slug>>；2026-12-24）
 REVIEW_REC=$COORD/.review-started
 REVIEW_FMT='「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）'
 pr_review_lines() { # 比對用：Reply 區去掉 ``` 區塊與 > 引用行，全形「｜：」正規化為半形
   python3 -I "$ROOT/scripts/py/pr_lib.py" --root "$ROOT" lines "$1"; }
 pr_review_verdict() { # <PR 編號> <PR head 40 位> → PASS|FAIL；不成立（無開工紀錄、早於開工、Head 不符、重複或矛盾）→ 空
   python3 -I "$ROOT/scripts/py/pr_lib.py" --root "$ROOT" verdict "$1" "$2"; }
+# 2026-12-24 多分頁：review_running＝沒有空位（分頁數 ≥ REVIEW_CAP，預設 3；紀錄或 herdr 狀態不明 → 視為沒有空位，fail closed）
 review_running() { # review tab 是否在跑：開工紀錄的 pane 還在（建立中 pane 為 -，300 秒內視為在跑）
   python3 -I "$ROOT/scripts/py/pr_lib.py" --root "$ROOT" review-running; }
 redo_clarify_ids() { local i a; for i in $(redo_ids); do a=$(acc_file "$i"); needs_clarify "$a" && echo "$i"; done | tr '\n' ' '; }
@@ -234,7 +235,7 @@ acc_stale() { python3 -I "$ROOT/scripts/py/acc_stale.py" --root "$ROOT" "$1" >/d
 accepted()   { on_main "docs/acceptance/$1.md" && ! acc_stale "$1"; }
 # 驗收判定（使用者 2026-12-06：「調整為 qa 做執行驗收測試。pm 做判定」）：qa 寫的實測檔沒有判定行，PM 判定後才補最後一行 ACCEPTANCE PASS|FAIL（撤回：ACCEPTANCE WITHDRAWN，2026-12-20 SA-110）
 acc_verdict() { local d; for d in "" oh-my-moda/; do git -C $ROOT show "main:${d}docs/acceptance/$1.md" 2>/dev/null && break; done \
-  | python3 -I "$ROOT/scripts/py/acc_stale.py" verdict; }   # 最新一輪（acc_latest）最後一個判定行，可帶附註如「ACCEPTANCE PASS（AC-10 除外…）」；ACCEPTANCE WITHDRAWN（PM 撤回）→ 空＝待重驗
+  | python3 -I "$ROOT/scripts/py/acc_stale.py" verdict --stamp "$STAMP" --root "$ROOT"; }   # 最新一輪（acc_latest）最後一個判定行，可帶附註如「ACCEPTANCE PASS（AC-10 除外…）」；ACCEPTANCE WITHDRAWN（PM 撤回）→ 空＝待重驗；PASS 須對應目前部署（主執行檔或並行槽 deployed.json，判定版本行，見 acc_stale.py 檔頭；D-125-pump-verdict）→ 不對應空
 qa_audited() { on_main "docs/qa/audit/$1.md"; }
 swe_facts() {   # 2026-12-05 起：dev-N 改 code＋cargo check → 交合併單 → 等 platform 批次結果（wait）→ FAIL 退回本人修（fix）／PASS（done）後由 lead 派下一個任務或關 tab
   # 實作與階段（start／dev／decide／handoff／seal／prep／wait／fix／conflict／done／unknown）：scripts/py/swe_facts.py 檔頭（2026-12-10 由 bash 搬入，新增 conflict 階段）

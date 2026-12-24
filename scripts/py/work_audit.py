@@ -79,6 +79,7 @@ import swe_cap as SC  # noqa: E402
 import pr_pump as P  # noqa: E402
 import park_wait as PW  # noqa: E402  等前置 PR 停放的 swe 單（2026-12-24 PROC-park-waiting-swe）
 import review_queue as RQ  # noqa: E402  等 review 的 PR：佇列在動 → QUEUED（2026-12-20 #426～#428）
+import review_state as RS  # noqa: E402  審查分頁紀錄（多分頁：每個 PR 各自判斷，2026-12-24）
 
 STALE_MIN = {"handoff": 60, "swe": 60, "merge": 60, "pr": 60, "backlog": 60, "batch": 60, "blocker": 30, "pr-user": 1440}
 ESCALATE_X = 2
@@ -729,9 +730,9 @@ def pr_owner(f, kind_state, n, head):
     if s.startswith("PR WAIT") or not s:
         if head and L.review_verdict(f.ctx, n, head):
             return "推進器", None, "pr-pump", "pr"
-        rec = L.read_rec(f.ctx)
-        if rec and rec[0] == str(n) and rec[2] != "-" and f.pane_exists(rec[2]):
-            return "review", rec[2], "pr-review", "pr"
+        mine = [r for r in review_recs(f) if r.n == str(n) and r.pane != "-" and f.pane_exists(r.pane)]   # 這個 PR 的分頁還在
+        if mine:
+            return "review", mine[0].pane, "pr-review", "pr"
         return "推進器（開 review tab）", None, "pr-review", "pr"
     if s.startswith("PR REJECTED"):
         if "（輪數上限：交 lead" in s:   # pr_merge.py：退回達 ROUND_MAX 輪 → handoff/<ID>-round-limit-lead.md（使用者 2026-12-13：關 PR 交 lead）
@@ -783,20 +784,27 @@ def audit_prs(f, items):
             ev += f"；已被 PR #{sup} 取代"
         it = Item("pr", f"PR #{n}", who, pane, f.pr_time(p), prog, ev, STALE_MIN[tk], nxt, note=L.safe_text(p.get("title"), 60))
         q = pr_slot_wait(f, nx, ref, st if who == "推進器" else "")
-        if not q and who == "推進器（開 review tab）":   # 只有一個 review tab、依序審：正在審別的 PR → 排隊（2026-12-14 #112 排在 #108／#111／#109 後）
-            rec = L.read_rec(f.ctx)
-            if rec and rec[0] != n and rec[2] != "-" and f.pane_exists(rec[2]):
-                q = f"排隊：review tab（{rec[2]}）正在審 PR #{rec[0]}，依序審查"
+        if not q and who == "推進器（開 review tab）":   # 審查分頁已達上限（REVIEW_CAP）→ 排隊（2026-12-14 #112；2026-12-24 多分頁）
+            busy = [r for r in review_recs(f) if r.pane != "-" and f.pane_exists(r.pane)]
+            if len(busy) >= RS.cap():
+                q = f"排隊：review 分頁已滿（{len(busy)}／{RS.cap()}，正在審 " + "、".join(f"PR #{r.n}" for r in busy) + "）"
         if not q and who == "推進器（開 review tab）" and P.RE_WAIT.match(st or ""):
             q = review_queued(f, p, n)
-        if who == "review" and pane:   # 正在審它：開工時間算進展（卡住由 review_stuck 在 REVIEW_MAX_AGE 回收）
-            rec = L.read_rec(f.ctx)
-            it.progress = max(it.progress, int(rec[3]) if rec and rec[3].isdigit() else 0)
+        if who == "review" and pane:   # 正在審它：開工時間算進展（卡住由 review_stuck 在 REVIEW_MAX_AGE 回收；逐分頁）
+            it.progress = max(it.progress, max((r.epoch for r in review_recs(f) if r.n == str(n) and r.pane == pane), default=0))
         if not q and nx == "pr-hold":
             q = f"暫緩合併中：{L.safe_text(st.split(' 暫緩合併（', 1)[-1], 160)}"
         if q:   # 已裁決續做／待解衝突、但 swe 名額已滿 → 排隊，不算逾時（2026-12-13 #66／#37 每輪被升級）
             it.status, it.note = "QUEUED", q
         items.append(it)
+
+
+def review_recs(f):
+    """審查分頁紀錄；讀不到 → []（不判定占用，視同沒有分頁；開新分頁由 review_slots fail closed 擋）。"""
+    try:
+        return L.read_recs(f.ctx)
+    except RS.StateError:
+        return []
 
 
 def review_queued(f, p, n):

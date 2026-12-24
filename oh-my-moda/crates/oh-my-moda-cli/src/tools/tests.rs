@@ -1,70 +1,58 @@
-use crate::tools::{get_effective_tools_tools, parse_tools, valid_builtin_tool_names};
+use crate::args::Args;
+use crate::tools::{apply_tool_selection, tool_tokens};
+use clap::Parser;
 use oh_my_moda_config::settings::Settings;
 
-#[test]
-fn parse_tools_empty_rejects() {
-    let err = parse_tools("").unwrap_err();
-    assert!(err.contains("requires at least one tool name"), "got: {err}");
+fn tokens(values: &[&str]) -> Vec<String> {
+    tool_tokens(&values.iter().map(|s| s.to_string()).collect::<Vec<_>>())
 }
 
+/// SA-017 / REQ-016 AC-016-01：`""` 合法，表示沒有內建工具（不報錯）。
 #[test]
-fn parse_tools_whitespace_only_rejects() {
-    let err = parse_tools("   ,   ").unwrap_err();
-    assert!(err.contains("requires at least one tool name"), "got: {err}");
+fn tokens_empty_is_no_tools() {
+    assert_eq!(tokens(&[""]), Vec::<String>::new());
+    assert_eq!(tokens(&["   ,   "]), Vec::<String>::new());
 }
 
+/// REQ-016 FR-016-01：每個引數再以逗號或空白切分，去頭尾空白。
 #[test]
-fn parse_tools_valid_names_accepted() {
-    for t in ["read", "Read", "READ", "bash", "Bash", "write", "edit", "glob", "grep", "webfetch", "default"] {
-        let got = parse_tools(t).unwrap();
-        assert_eq!(got.len(), 1, "tool {t} should parse to one entry, got {got:?}");
-    }
+fn tokens_split_on_comma_and_space() {
+    assert_eq!(tokens(&["Read, Write, Edit"]), vec!["Read", "Write", "Edit"]);
+    assert_eq!(tokens(&["Bash", "Edit", "Read"]), vec!["Bash", "Edit", "Read"]);
+    assert_eq!(tokens(&["Bash,Edit", "Read"]), vec!["Bash", "Edit", "Read"]);
 }
 
+/// SA-017 / REQ-016 FR-016-03：未知名稱不在這裡過濾，留給 `Agent::new` 靜默忽略。
 #[test]
-fn parse_tools_comma_separated_valid() {
-    let got = parse_tools("Read, Write, Edit").unwrap();
-    assert_eq!(got, vec!["Read", "Write", "Edit"]);
+fn tokens_keep_unknown_names() {
+    assert_eq!(tokens(&["read,bogus,write"]), vec!["read", "bogus", "write"]);
 }
 
-#[test]
-fn parse_tools_unknown_tool_rejects_and_lists_valid() {
-    let err = parse_tools("bogus").unwrap_err();
-    assert!(err.contains("unknown tool"), "got: {err}");
-    // valid_builtin_tool_names 列出的是小寫名稱
-    for name in ["read", "write", "edit", "bash", "grep", "glob", "webfetch"] {
-        assert!(err.contains(name), "missing {name} in: {err}");
-    }
+fn selection(argv: &[&str]) -> Settings {
+    let args = Args::try_parse_from(std::iter::once("ommd").chain(argv.iter().copied())).expect("args");
+    let mut settings = Settings::default();
+    apply_tool_selection(&mut settings, &args);
+    settings
 }
 
+/// REQ-016 FR-016-04：`default` 單獨出現與未指定相同（None）。
 #[test]
-fn parse_tools_mixed_valid_and_invalid_rejects() {
-    let err = parse_tools("read,bogus,write").unwrap_err();
-    assert!(err.contains("unknown tool"), "got: {err}");
-    assert!(err.contains("bogus"), "got: {err}");
+fn apply_default_alone_is_unset() {
+    assert_eq!(selection(&["--tools", "default"]).tools, None);
+    assert_eq!(selection(&[]).tools, None);
 }
 
+/// REQ-016 FR-016-01：`default` 與其他名稱混用時不展開（`Agent::new` 忽略它）。
 #[test]
-fn print_path_default_effective_tool_set_is_bash_core_plus_builtins() {
-    // AC-202-07：print 路徑預設註冊集合（cli 層 get_effective_tools_tools 預設）
-    // 必須等於文件化的 bash 核心＋不重疊內建工具，且每項皆可由 register_effective_tools 註冊。
-    let settings = Settings::default();
-    let effective = get_effective_tools_tools(None, &settings);
-    let expected = [
-        "bash", "create_subagent", "get_subagent", "list_subagents",
-        "terminate_subagent", "agent", "memory",
-    ];
-    let mut got: Vec<&str> = effective.iter().map(String::as_str).collect();
-    let mut want: Vec<&str> = expected.iter().copied().collect();
-    got.sort_unstable();
-    want.sort_unstable();
-    assert_eq!(got, want, "print 預設工具集合：{effective:?}");
-    let valid: std::collections::HashSet<&str> =
-        valid_builtin_tool_names().iter().copied().collect();
-    for t in &effective {
-        assert!(
-            valid.contains(t.as_str()),
-            "print 預設工具 {t} 不在 register_effective_tools 可註冊的內建名稱中"
-        );
-    }
+fn apply_default_mixed_is_not_expanded() {
+    assert_eq!(selection(&["--tools", "Read,default"]).tools, Some(vec!["Read".to_string(), "default".to_string()]));
+}
+
+/// REQ-050 FR-050-02、04：`--restricted` 移除 bash、webfetch；`--tools` 逐一指名才恢復。
+#[test]
+fn apply_restricted_removes_and_explicit_restores() {
+    assert_eq!(selection(&["--restricted"]).tool_removals, vec!["bash", "webfetch"]);
+    assert_eq!(selection(&["--restricted", "--tools", "bash,read"]).tool_removals, vec!["webfetch"]);
+    assert_eq!(selection(&["--restricted", "--tools", "Bash", "Read"]).tool_removals, vec!["webfetch"]);
+    assert!(selection(&[]).tool_removals.is_empty());
 }

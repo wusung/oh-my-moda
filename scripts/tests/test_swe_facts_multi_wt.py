@@ -161,7 +161,7 @@ class MultiWorktree(unittest.TestCase):
         """lib-roles.sh swe_wt 一行呼叫 swe_facts.py --wt：派工單指定者優先；沒有派工單 → 既有規則。"""
         old, new = self.sa104()
         (self.root / "scripts" / "py").mkdir(parents=True)
-        for s in ("lib-roles.sh", "lib-batch.sh", "py/swe_facts.py", "py/pr_lib.py", "py/blocker_backport.py", "py/task_ids.py"):
+        for s in ("lib-roles.sh", "lib-batch.sh", "py/swe_facts.py", "py/pr_lib.py", "py/review_state.py", "py/blocker_backport.py", "py/task_ids.py"):
             (self.root / "scripts" / s).write_text((SCRIPTS / s).read_text().replace(REAL, str(self.root)))
         sh = f'source "{self.root}/scripts/lib-roles.sh" >/dev/null 2>&1; swe_wt swe-1955 SA-104; swe_wt swe-none SA-104'
         out = subprocess.run(["bash", "-c", sh], capture_output=True, text=True).stdout.split("\n")
