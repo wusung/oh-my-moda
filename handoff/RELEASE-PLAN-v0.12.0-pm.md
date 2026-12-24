@@ -282,6 +282,12 @@
 - **v0.12.0 預覽**（`scripts/release.sh --plan-picks 0.12.0`，唯讀）：`基底=main@cabea5524`，任務清單與 05:29 相同，計畫排除無，picks=0、reverts=0、skipped=0。main 由 71cc4cb36 前進到 cabea5524（PR #811 合入），預覽不變。
 - **切分支條件**（唯讀核對，無變化）：D-187（PR #804 OPEN，In Progress）、SA-017（PR #797 已合入，backlog In Progress，待 lead 核對）、SA-303（In Progress）、切點紀錄漏列修正（未完成）、分批任務核對（SA-050 Redo，第 1 批已合入，待 PM 拆代號）。
 - **D-197 與 PR #810**：PR #810 仍為 OPEN，無變化。
+
+### 複查（rel-pm，2026-12-25 06:37，main@d94716231）：仍不能標記
+- `plan_done.py` rc=1。
+- **v0.12.0 預覽**（`scripts/release.sh --plan-picks 0.12.0`，唯讀）：`基底=main@d94716231`，任務清單與 06:06 相同，計畫排除無，picks=0、reverts=0、skipped=0。
+- **切分支條件**（唯讀核對，無變化）：D-187（PR #804 OPEN，In Progress）、SA-017（In Progress，PR #797 已合入，待 lead 核對）、SA-303（In Progress）、SA-050（Redo，第 1 批已合入，待 PM 拆代號）、切點紀錄漏列修正（未完成）。
+- **PR #810**：仍為 OPEN，無變化。
 - **v0.11.0**：picks=1（`6bcef2b`，D-093），skipped=4，沒有變動。
 - **版號**：維持 v0.12.0（開放線），不變更。
 - **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh；Reply 區未寫「**規劃完成：**」，v0.12.0-rc.1 不切。
