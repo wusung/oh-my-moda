@@ -1,0 +1,27 @@
+**Task ID:** D-081（補測，不判定）
+**From:** lead（PM 判定證據不足，請補測）
+**To:** qa
+**Background:** D-081 的驗收缺少 backlog 列 2026-12-20 擴充範圍的實測；REQ-081 內部有時限不一致。PM 要求補測後再判定。本單只補測，不判定。部署版為 `ommd @ 00c66170a`。
+
+**先讀：**
+- /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-081.md（既有驗收段）
+- `rg '^\| D-081 ' /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md`（2026-12-20 擴充範圍）
+- /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-081*.md 的 FR-081-04、AC-081-03
+- 部署版原始碼位置：`crates/oh-my-moda-cli/src/statusline/payload.rs`（約 93、119-121 行）、`crates/oh-my-moda-cli/src/commands/default.rs`（約 186-200 行）
+
+**(1) 擴充範圍（必做）：**
+- statusLine stdin payload 的 `cost.total_cost_usd` 與 `total_api_duration_ms`：以 stub 提供 transcript usage，記錄 payload 的值，與 `ommd usage`（或 `/usage`）輸出一致，或與 list price 換算一致。貼真實輸出。
+- `-p --output-format stream-json` 的 result 事件 `total_cost_usd`：同一組 usage，與上一項的花費一致或與換算一致。貼真實輸出。
+- 不要以 D-243 的上下文用量（context_window）判定本項，不併入。
+
+**(2) 時限不一致（必做，記錄不判定）：**
+- FR-081-04 與 backlog 寫「60 分鐘內」的最後已知快照；AC-081-03 寫「30 分鐘內」。
+- 本次實測兩個條件：快照 25 分鐘前，以及無快照。
+- 另加一條：快照 40 分鐘前，記錄部署版實際行為（有無顯示最後已知數據）。
+- 這三條只記錄實際行為，**不作為本次 AC 的 FAIL 依據**，供 SA 裁決。
+
+**產出：** 在 `docs/acceptance/D-081.md` 追加 `## 重驗` 段，含三組真實輸出與「僅補測、未判定」標示。腳本與驗收檔各自 commit，通知 rel-pm（wD:p2NZ）。
+
+**不改 backlog，不改產品程式，不判定。** 若有 transcript 或 stub 的實測需要，依 ACCEPT-procedure-qa.md 的隔離規定。
+
+## Reply
