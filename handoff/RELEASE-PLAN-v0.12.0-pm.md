@@ -148,3 +148,11 @@
 - **D-278 的處理：** SA-047（7bbf348，D-278 的修正）沒有納入 rc.2，因為 lead 未裁定範圍。依規定，rc.2 只有在納入 D-278 修正時才需要把 D-278 改回 Pending 並回移允許清單；本次不納入，D-278 維持 Blocked，v0.11.0 rc.2 的 changelog 繼續寫 D-278 為已知限制。
 - **待 PM 裁決：** 是否要把 SA-047（7bbf348）與 D-243（09a3cc0）也納入 rc.2。若要，須由 lead 先把 D-278 改 Pending，並一併回移指令允許清單，rel-pm 才能再執行 `--include`。
 - 本版（v0.12.0）的預覽與切分支條件沒有變動：`D-222 D-243 SA-047 SA-303`，picks=0、reverts=0，仍不寫完成標記。
+
+### 複查（rel-pm，2026-12-24 22:27，main@464f97c7b）：仍不能標記
+- `plan_done.py` rc=1。
+- **v0.12.0 預覽多了 `REGRESS-37f7cf48f`**：任務為 `D-222 D-243 REGRESS-37f7cf48f SA-047 SA-303`，picks=0、reverts=0。這是 PR #795（0cc3eb8）的任務 ID。它已由 v0.11.0 rc.2 納入，但 main 上已有該合併，v0.12.0 從 main 切時一定會包含它，所以預覽列出是預期結果。REGRESS-37f7cf48f 的完成仍看 rc.2 部署版重驗（PM 2026-12-24），不因列入 v0.12.0 而改變。
+- **v0.11.0**：picks=1（0cc3eb8，rc.2 已納入），`skipped=2`（SA-047、D-243），沒有其他變動。
+- **切分支條件未變**：D-187（PR #786 OPEN，In Progress）、SA-017（In Progress）、SA-303（In Progress）；SA-201、D-173、D-185 隨 SA-303 的 PR 進 v0.12.0，尚未合入。
+- **hook 設定**：兩個設定檔的 PreToolUse 各 4 筆，`onFailure` 都是 `block`，符合。
+- **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh。
