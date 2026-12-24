@@ -7,7 +7,7 @@ fn args(cmd: &Command) -> Vec<&str> {
 
 fn assert_no_credentials(cmd: &Command) {
     for name in SENSITIVE_ENV_VARS {
-        assert!(cmd.get_envs().any(|(k, v)| k == name && v.is_none()), "{name}");
+        assert!(cmd.get_envs().any(|(k, v)| k == *name && v.is_none()), "{name}");
     }
 }
 
