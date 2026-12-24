@@ -159,6 +159,7 @@ CLI 與設定同時給時，CLI 優先：設定 `acceptEdits` 加 `--permission-
 | 只有反斜線 | `rm -rf "\\"` | | **不符**：判為一般 |
 
 - `rm -rf ~`、`rm -rf "$HOME"`、`rm -rf "$DIR" /`：ommd 另有安全政策，直接拒絕，不詢問使用者。CC 是詢問。
+- 本表只比對執行前判定的理由。「CC 判為一般」不代表會執行：`eval`、`xargs`、`find -exec`、heredoc、`echo … | sh`、`python3 -c` 取得核准後，CC 仍在執行 `rm` 時檢查實際路徑並拒絕，見 REQ-328（2026-12-24 補充）。
 - 沒有實測：`auto` 模式下各寫法是否送分類器、互動模式的詢問畫面、無法解析的 `-c` 腳本。前兩項需要核准或允許刪除命令，本次不做。
 
 ## 使用者故事
@@ -288,7 +289,7 @@ CLI 與設定同時給時，CLI 優先：設定 `acceptEdits` 加 `--permission-
   - 腳本以雙引號包住時，變數由外層 shell 先展開：`sh -c "rm -rf \"$1\"/*" _ x` 是關鍵路徑，放在 `find -exec` 內也一樣。
   - 腳本以單引號包住，且後面的引數給了 `$1` 的值時不算：`sh -c 'rm -rf "$1"/*' _ {}`。沒有給值時仍算。
   - 腳本含 `rm`、`rmdir` 但無法解析時，視為關鍵路徑（依 CC 文件，未實測）。
-  - 不涵蓋：`eval`、`xargs rm`、`find -exec rm`、heredoc、`echo … | sh`、`python3 -c`。CC 也沒有判定。
+  - 不涵蓋：`eval`、`xargs rm`、`find -exec rm`、heredoc、`echo … | sh`、`python3 -c`。CC 的執行前判定同樣不涵蓋，**但 CC 會在執行 `rm` 的當下拒絕家目錄與系統目錄**（2.1.357 實測，所有這些寫法都擋下）。ommd 由 REQ-328（D-256）實作。
 
   - 依據：https://code.claude.com/docs/en/permission-modes 「Other targets that count as critical paths」「Removals inside nested commands and inline scripts」「Rewrite a flagged command」，以及 G 段實測。同頁的掛載磁碟詢問（`/mnt/<名稱>`、`/Volumes/<名稱>` 等）與三個關閉檢查的環境變數不在本條範圍。
 - **FR-289-06 `bypassPermissions`**
@@ -452,3 +453,4 @@ graph LR
 - 2026-12-22：依 PM 裁決（041914119）重寫 FR-289-05 b：撤回「`npm *`、`cargo *`、`uv *` 等更寬規則不生效」，改為完全依 CC 實測。名單與判定方法逐項補測，無依據的項目移除或照一般規則生效；`Bash(./scripts/*)` 原誤列為不生效，已更正。AC-289-07 的 b11 改為正例，b5、b12～b15 修訂，新增 b16、b17。
 - 2026-12-23：依 PM 要求修訂 FR-289-05 f，列出 CC 一律視為關鍵路徑的寫法（f-1～f-3），與 D-135 的 PM 補充一致；新增 G 段（CC 2.1.357 與 ommd 實測）、AC-289-09。f-2 與 `-c` 腳本不在 D-135，待 PM 登錄（SA）。
 - 2026-12-23：PM 採用 0986f9058。f-2 與補充的五種變數寫法登錄為 D-193，`-c` 腳本登錄為 D-194；FR-289-05 f、AC-289-09 補這五種寫法（SA）。
+- 2026-12-24：更正 FR-289-05 f-3 的「CC 也沒有判定」：CC 在執行 `rm` 時另有檢查，由 REQ-328（D-256）規範；G 段補註。行為條文不變。
