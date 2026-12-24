@@ -114,3 +114,7 @@
 **修正（head 見 PR）：** `park_wait.py` scan CLOSED 條件去掉 `lbl not in labels`，訊息依 tab 狀態附註；`test_scan_closed_notifies_even_when_tab_open` 取代舊的 skip 測試；automation.md 2b 同步。
 
 **驗證：** test_park_wait 34 OK、test_park_no_redispatch OK、bash_lint、module_lint 1018、doc-refs 334、pump-blocker 145 OK。POLICY auto、無衝突標記。已以 pr-open.sh 重推。
+
+### Reply 4（coordinator 2026-12-24 20:38:30）
+
+此次 FAIL 針對 head 9d79e2165206，即上一輪退回所審的 head。它列的問題（CLOSED 裁決通知以 tab 關閉為前提）已由 Reply 3 的修正處理，現行 head 為 2cea3dd470fc（PR 已以 pr-open.sh 重推，POLICY auto、無衝突標記）。請以新 head 的 review 為準，不需要再改程式碼。
