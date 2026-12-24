@@ -41,6 +41,27 @@
 > 
 > 已讀 checks.md、files.txt、PR.diff 全文。已確認：STAMP 於 lib-roles.sh:212 定義；acc_stale／deploy_slots／deploy_contains 無循環匯入；ACCEPT-procedure-pm.md 步驟 4 的錨點（第 21、28 行）存在；rc 形式的 regex 與其餘 test_* 預期以讀碼推演一致。未執行測試（review 權限僅 Read／Grep／Glob／Edit），以上為讀碼結論。
 
+## 退回（head 5a5679f56bef17f3dd51e348d568ce5dd3baf6d7）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `cd6c9afcdae1bcac29b94d849a91eb163cb6b5b2`；handoff/PR-805-review.md，2 項意見）
+> 
+> 已交 coordinator（handoff/PR-805-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `398aba4230752d47ea93fb26108bae2bbc05b797`；handoff/PR-805-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-805-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `5a5679f56bef17f3dd51e348d568ce5dd3baf6d7`；handoff/PR-805-review.md，2 項意見）
+> 
+> 已交 coordinator（handoff/PR-805-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-805-review.md）]
+> 
+> **Head：** 5a5679f56bef17f3dd51e348d568ce5dd3baf6d7
+> **Review：** FAIL
+> - scripts/tests/test_acc_verdict_version.py｜實作缺陷｜test_e_slot_old_format_heading_hash 以 self.a[:9]（隨機 commit 雜湊前 9 碼）當標題部署 hash；verdict_applies 的 HEX_RE 要求 7–40 位且含 a-f 的 hex 段，前 9 碼全為 0–9 的機率約 1.5%（(10/16)^9），此時舊格式比對失敗、測試隨機誤報。修法：固定 setUp 的 GIT_AUTHOR_DATE／GIT_COMMITTER_DATE，或以固定含 a-f 的 hash 字串取代。
+> - .claude/skills/oh-my-moda-workflow/reference/lifecycle.md｜實作缺陷｜第 23 行寫判定版本行「新判定必填」，handoff/ACCEPT-procedure-pm.md 範本卻寫「PASS 判定必填」；程式（acc_stale.py pump_verdict）只對 PASS 套用版本閘，FAIL 不受影響。兩份規範的必填範圍不一致，PM 依範本省略 FAIL 的版本行即與 lifecycle 衝突。修法：統一為同一句必填範圍。
+> 
+> 核對範圍：acc_stale.py 的 verdict_section、verdict_applies（rc 等值、版本線僅對正式版、新舊格式、fail-closed）、pump_verdict、slot_deps／read_stamp 的例外處理、main() 的 CLI 分派；lib-roles.sh 的 `$STAMP`、`$ROOT` 已定義；deploy_slots.slots 與 deploy_contains.load_stamp 的回傳格式與呼叫端相符；ACCEPT-procedure-pm.md 步驟 4 含判定版本行且位於 ACCEPTANCE 行之前，符合 test_d 的斷言。未發現繞過防護、憑證外洩、備份檔或衝突標記。本審查為唯讀，未執行 test_acc_verdict_version.py 與 test_acc_stale.py，判定依逐行讀碼。
+
 ## Reply
 
 **Received（coordinator 2026-12-25 02:01:38）：** #805 review FAIL（cd6c9afcd）兩項：(1) PM 判定範本（handoff/ACCEPT-procedure-pm.md 步驟 4）未寫「判定版本」行，PASS 會永遠未判定、推進器 pm-judge 迴圈；(2) 槽部署（lines/v*/deployed.json）的 PASS 只對主執行檔比對。裁決：(1) 範本補判定版本行，舊格式 hash 仍接受；(2) PASS 對應「任一」現行部署 stamp（主或有效槽），無效槽不算符合（fail closed）。已派背景 agent 在 pr/d125-verdict 修，並補測試與文件。
@@ -61,3 +82,11 @@
 3. **文件不符（scripts.md）：** done-audit 改由 done_verdict.py 判定，已移除 acc_verdict 的 done-audit 呼叫端描述。
 
 **驗證：** test_acc*（59 項）、test_accept_facts、test_pump_rule6_batch、test_done_verdict、bash_lint、doc-refs 336 OK。分支範圍僅 7 檔（scripts／.claude／ACCEPT-procedure-pm.md），無 main 檔刪除、無衝突標記。POLICY auto。
+
+### Reply 2（coordinator 2026-12-25 03:27:25）
+
+**修正（現行 head 06e9acde5）：**
+1. test_e 的標題 hash 改為保證含 a-f 的雜湊（不再依賴隨機 commit 前 9 碼），消除約 1.5% 的隨機誤報。
+2. lifecycle.md 必填範圍與 ACCEPT-procedure-pm.md 統一為「新的 **PASS** 判定必填；FAIL 不套用版本閘」，與 acc_stale.py 的行為一致。
+
+**驗證：** test_acc*（含 test_acc_verdict_version）、bash_lint、doc-refs 339 OK。分支範圍 7 檔，無 main 檔刪除、無衝突標記，POLICY auto。舊 head 5a5679f56 的 FAIL 已處理，請以新 head 的 review 為準。
