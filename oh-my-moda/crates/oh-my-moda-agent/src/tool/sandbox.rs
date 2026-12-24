@@ -82,9 +82,7 @@ pub fn shell_command(command: &str) -> anyhow::Result<(std::process::Command, Op
             }
         }
     }
-    let mut cmd = std::process::Command::new("sh");
-    cmd.arg("-c").arg(command);
-    Ok((cmd, None))
+    Ok((oh_my_moda_config::shell::current().command(command), None))
 }
 
 /// `failIfUnavailable: true` 而沙箱不完整時，拒絕所有 Bash 命令（FR-073-05、FR-073-11）。

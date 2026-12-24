@@ -102,7 +102,9 @@ pub(super) fn prepare(availability: &Availability, command: &str, fs: &SandboxFi
         cmd.args(owner::mark_args(id));
     }
     cmd.arg("--block-fd").arg(gate_fd.to_string()).arg("--info-fd").arg(info_fd.to_string()).arg("--chdir").arg(&cwd);
-    cmd.args(["--", "sh", "-c", command]);
+    cmd.arg("--");
+    let shell = oh_my_moda_config::shell::current();
+    shell.append_to(&mut cmd, shell.path(), command);
     match &tmp {
         Some((_, dir)) => cmd.env("TMPDIR", dir),
         None => cmd.env_remove("TMPDIR"),

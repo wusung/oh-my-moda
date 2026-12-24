@@ -3,7 +3,6 @@ use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::any::Any;
 use std::time::Duration;
-use oh_my_moda_config::env::subprocess::remove_inherited_credentials;
 
 mod capture;
 mod exit_meaning;
@@ -103,10 +102,8 @@ impl Tool for BashTool {
         // override it (e.g. for cold `cargo build --workspace` runs).
         // REQ-073：沙箱啟用時改在 bwrap 內執行；`sandbox` 須活到命令結束。
         let (cmd, sandbox) = sandbox::shell_command(command)?;
+        // 金鑰已由 `config::shell` 移除（D-116）。
         let mut cmd = tokio::process::Command::from(cmd);
-        // 移除敏感憑證變數，避免 bash 子行程繼承完整環境並將
-        // API 金鑰外洩給模型或任務執行的 SHELL=/bin/bash。
-        remove_inherited_credentials(cmd.as_std_mut());
         // REQ-197-06(b)：子程序 env 注入 OMMD_SCRATCHPAD_DIR。
         if let Ok(dir) = std::env::var("OMMD_SCRATCHPAD_DIR") {
             cmd.env("OMMD_SCRATCHPAD_DIR", dir);

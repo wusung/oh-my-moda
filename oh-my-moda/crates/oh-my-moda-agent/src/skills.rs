@@ -278,9 +278,7 @@ pub async fn execute_skill(skill: &SkillDefinition, args: &[String]) -> anyhow::
 
     let spawn = |use_sh: bool| {
         let mut cmd = if use_sh {
-            let mut c = tokio::process::Command::new("sh");
-            c.arg(script);
-            c
+            tokio::process::Command::from(oh_my_moda_config::shell::current().script(script))
         } else {
             tokio::process::Command::new(script)
         };
