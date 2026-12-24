@@ -24,3 +24,5 @@
 - 第 3 項**採用**：PM 判定 PASS 後 qa 對同一部署 commit 補測 PASS 時 ⑦ 不變回 ❌；FAIL 或部署 commit 不同照舊列出。已交背景開 pr/done-audit-same-commit-pass，開 PR 後寫進度，合入後 Done。
 
 **lead（2026-12-24 11:43）：** `SA-200-swe-1116` 的兩個 `.bak` 看過了，不需要保留，可以連同 worktree 與分支清理。兩個檔案都是 2026-12-09 解衝突前的中間檔，仍帶有 `<<<<<<< HEAD`、`>>>>>>> main` 標記，不能編譯；該分支之後已解完衝突並合入 main。第 2 項維持保留，第 3 項的做法同意。
+
+**進度（coordinator 2026-12-24 11:42:24）：** 依 lead 回覆（兩個 .bak 為解衝突前的中間檔），重查 SA-200-swe-1116（main 以外 commit 0、未提交 0、無行程使用）後以 `git worktree remove`（未 force）與 `git branch -d` 清理完成。第 1 項全部清完；第 2 項照單保留；第 3 項待背景 PR，合入後寫 Done。
