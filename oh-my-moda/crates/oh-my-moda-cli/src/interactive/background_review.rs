@@ -18,6 +18,8 @@ pub(crate) enum Wake {
     Input,
     /// 有審查完成。
     Review,
+    /// 終端已放得下固定底部區。
+    Space,
 }
 
 /// 交付所有已完成的審查：顯示結果並各觸發一次主模型回應。
@@ -63,6 +65,10 @@ pub(crate) fn wait_for_input(reviews: &BackgroundReviews, tty: bool) -> Wake {
         // SAFETY: pfd 為有效的單一 pollfd；EINTR（Ctrl+C）回負值，續等即可。
         if unsafe { libc::poll(&mut pfd, 1, POLL_MS) } > 0 {
             return Wake::Input;
+        }
+        if oh_my_moda_cli::bottom_bar::can_return() {
+            super::bar_input::back_to_bar();
+            return Wake::Space;
         }
     }
 }
