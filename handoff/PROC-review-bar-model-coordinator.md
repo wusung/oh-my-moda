@@ -1,0 +1,21 @@
+# PROC：review 判定標準與模型（chat coordinator → tab 2，2026-12-25）
+
+**使用者裁決：** 照以下兩項改。依據：PROC-review-reason-audit-coordinator.md 與 2026-12-25 核對（9 張中多張退回理由過嚴或錯誤）。
+
+## 1. 判定標準
+- 只有下列情況 FAIL：可重現的缺陷（寫出輸入／狀態→錯誤結果與 file:line）、未達成的驗收條件（指出條文）、安全或資料遺失問題、違反產品原則或 CI 必要規範、會讓流程腳本讀錯的文件內容（例：合併衝突標記）。
+- 其餘（文件小錯、設計取捨、既存問題、推測性風險）列「備註」，判 PASS。
+- 宣稱「缺少／未列」前須以 Grep 查證，含交接單與同號的多個 REQ 檔。
+- 備註不得被 verdict 解析當成 FAIL，也不得被 #793 的沿用判定當成「附帶條件」；補解析測試。
+
+## 2. 模型
+- review 分頁改用 claude-sonnet-5-6，只影響 review；可用環境變數覆寫。
+- 注意 ~/.local/bin/moda 讀 agent-model（目前 haiku）會蓋掉預設：以實際啟動的分頁狀態列確認模型，貼輸出。
+
+## 順序與交付
+- review_start.py 與 #803 重疊：在 #803 之上做或等它合併，不要互相蓋掉。
+- 同一 commit 更新 reference。敏感路徑由使用者合併，Reply 寫明 PR 編號與是否需要使用者按 Merge。
+
+## Reply
+
+**進度（coordinator 2026-12-25 02:30:56）：** 優先序 1：#802 rc 同意閘門 review PASS（977814acc，POLICY auto、MERGEABLE），已請 platform 以 pr-merge.sh 合併。優先序 2：#803（子 agent 修正中，尚未 push；與本單 review_start.py 重疊，等它合併後再做本單）。本單暫不開始實作。

@@ -375,19 +375,11 @@ fn parse_plugin_spec(spec: &str) -> (String, String) {
     }
 }
 
-/// 查詢已註冊的 marketplace 是否包含指定名稱的外掛。
-///
-/// 市場客戶端尚未落地（`commands/plugin/marketplace.rs` 僅為樁碼），
-/// 沒有可查詢的外掛索引，因此目前視為「任何名稱皆不在 marketplace 中」。
-/// 待 marketplace 客戶端實作後，此處即可改為真正的查詢；屆時純名稱安裝
-/// 在 marketplace 找得到名稱時即可回傳 `true`，進而正常註冊（rc=0）。
-pub(crate) fn is_plugin_in_marketplace(_name: &str) -> bool {
-    let _ = _name;
-    false
-}
-
 pub(super) mod git_install;
 pub(super) mod git_source;
+pub(super) mod known_marketplace;
+
+use known_marketplace::is_plugin_in_marketplace;
 
 #[cfg(test)]
 mod tests;

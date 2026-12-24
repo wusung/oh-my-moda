@@ -242,10 +242,13 @@ if flock -n "$COORD/.release.lock" true; then   # 沒有出版在跑（release.s
     # 批次進行中一律不啟動：批次通過後由 batch-done.sh 觸發。間隔、指紋、版號檢查都由 release.sh --dry-check 判斷（頻率由 lead／PM 在 docs/releases/cadence.md 決定）
     if [ -z "$(batch_open)" ] && { [ -z "$FINISHING" ] || [ "$age" -gt "${RELEASE_MAX_WAIT:-3600}" ]; }; then
       r=$(bash "$ROOT/scripts/release.sh" --dry-check 2>/dev/null | tail -1)
-      case "$r" in "RELEASE WOULD-RUN"*)
+      case "$r" in "RELEASE WOULD-RUN"*)   # 新 rc 啟動須有書面同意（reference/release.md）：無同意只留 --dry-check 結果，記「待同意」、不啟動
+        if rcc=$(python3 -I "$ROOT/scripts/py/rc_consent.py" check --run-line "$r" --handoff "$HANDOFF_DIR" 2>&1); then
         setsid nohup bash "$ROOT/scripts/release.sh" >>"$COORD/release.log" 2>&1 </dev/null &
-        rs1=1
-        log pump "release 啟動：${r#RELEASE WOULD-RUN }（切點 ${lcut:0:7} 之後最舊 ${age}s；收尾中：${FINISHING:-無}；本輪略過 1b）" ;;
+        rs1=1; rm -f "$COORD/.pump/rc-consent-pending"
+        log pump "release 啟動：${r#RELEASE WOULD-RUN }（切點 ${lcut:0:7} 之後最舊 ${age}s；收尾中：${FINISHING:-無}；本輪略過 1b）"
+        else [ "$(cat "$COORD/.pump/rc-consent-pending" 2>/dev/null)" = "$rcc" ] || { log pump "待同意：${r#RELEASE WOULD-RUN }（$rcc）；未啟動 release.sh（只跑 --dry-check；同意檔寫入後下一輪自動啟動）"; mkdir -p "$COORD/.pump"; printf '%s\n' "$rcc" > "$COORD/.pump/rc-consent-pending"; }
+        fi ;;
       esac
     fi
   fi

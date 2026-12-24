@@ -38,3 +38,5 @@
 **未解（已知，需你決定）：** (1) release.sh 本身沒有閘門，手動執行仍可啟動；(2) 1b 正式版 --promote 未加閘門（非新 rc）；(3) batch-done 與 pr_merge 只有靜態檢查，沒有行為測試（spec 限制不可實跑）；(4) PR 內文的 pump-blocker 結果未回填。
 
 **進度（coordinator 2026-12-25 00:21:14）：** #802 CI scripts-e2e 失敗原因：test_rc_consent.py:18 用 sys.path.insert（test_pr_policy 禁止）。已改 append，test_rc_consent／test_pr_policy OK，重推 pr/rc-consent-gate（head 489912a40），POLICY auto、無衝突標記。
+
+**進度（coordinator 2026-12-25 02:41:24）：** 注意：v0.11.0-rc.3 已 PASS 部署（release.log，18:36Z 左右），#802 同意閘門 18:33Z 合併，但 handoff/ 無 RC-consent-0.11.0-rc.3.md；已通知 lead 查啟動路徑。

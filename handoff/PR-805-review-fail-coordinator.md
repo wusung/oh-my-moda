@@ -23,6 +23,32 @@
 > 
 > 已核對（只讀，未執行測試）：verdict_applies、pump_verdict 與 CLI `--stamp` 分支的邏輯與 test_acc_verdict_version.py 的案例一致；acc_stale.py 第 66 行與 lib-roles.sh 的 STAMP 有定義且未被 pump.sh 覆寫；deploy_contains.load_stamp 回傳 (hash, semver) 與 read_stamp 相容；缺部署紀錄、判定版本無法解析、舊格式 hash 不符都會回傳未判定（fail-closed）；FAIL 與 WITHDRAWN 行為未變。未發現憑證、備份檔、衝突標記，也未見繞過防護的改動。
 
+## 退回（head 398aba4230752d47ea93fb26108bae2bbc05b797）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `cd6c9afcdae1bcac29b94d849a91eb163cb6b5b2`；handoff/PR-805-review.md，2 項意見）
+> 
+> 已交 coordinator（handoff/PR-805-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `398aba4230752d47ea93fb26108bae2bbc05b797`；handoff/PR-805-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-805-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-805-review.md）]
+> **Head：** 398aba4230752d47ea93fb26108bae2bbc05b797
+> **Review：** FAIL
+> - scripts/py/acc_stale.py｜實作缺陷｜`slot_deps` 只捕捉 OSError，`deploy_slots.slots`（deploy_slots.py:40-42）只捕捉 OSError／ValueError；並行槽 deployed.json 內容為非物件 JSON（如 `[]`、`null`）時 `d.get(...)` 拋出 AttributeError。主執行檔走 `read_stamp` → deploy_contains.py:78-80 同樣未捕捉。`acc_stale.py verdict` 因而無輸出、非零結束，pump.sh:386 的 `acc_verdict` 回空，落入 `*)` 分支推 `pm-judge`，所有 PASS 的 ID 同時被誤推為待 PM 判定。此行為違反判定段「讀不到的槽不算」的契約；test_acc_verdict_version.py 的 test_c 只涵蓋 `{not json` 與空字串，未涵蓋非物件 JSON。
+> - scripts/py/acc_stale.py｜需求待釐清｜版本線形式 `判定版本：vX.Y.Z` 對 X.Y.Z 下任一 rc 皆採用（verdict_applies 的 `sem.split("-")[0] == base`）。若 rc.1 測得 PASS、目前部署為 rc.2，PM 寫 `v0.11.0` 即被採用，未對 rc.2 重驗，與本 PR 要防止的「判定對象與部署不符」同型。請裁決：保留版本線形式，或限定須指明具體 rc。
+> - .claude/skills/oh-my-moda-workflow/reference/scripts.md｜實作缺陷｜verdict 列（本 PR 改動的行）把 done-audit.sh 列為 acc_verdict 呼叫端；grep 全 scripts/ 確認 acc_verdict 只被 pump.sh:386 呼叫，done-audit 走 done_verdict.py。文件與實作不符。
+> 
+> 已讀 checks.md、files.txt、PR.diff 全文。已確認：STAMP 於 lib-roles.sh:212 定義；acc_stale／deploy_slots／deploy_contains 無循環匯入；ACCEPT-procedure-pm.md 步驟 4 的錨點（第 21、28 行）存在；rc 形式的 regex 與其餘 test_* 預期以讀碼推演一致。未執行測試（review 權限僅 Read／Grep／Glob／Edit），以上為讀碼結論。
+
 ## Reply
 
 **Received（coordinator 2026-12-25 02:01:38）：** #805 review FAIL（cd6c9afcd）兩項：(1) PM 判定範本（handoff/ACCEPT-procedure-pm.md 步驟 4）未寫「判定版本」行，PASS 會永遠未判定、推進器 pm-judge 迴圈；(2) 槽部署（lines/v*/deployed.json）的 PASS 只對主執行檔比對。裁決：(1) 範本補判定版本行，舊格式 hash 仍接受；(2) PASS 對應「任一」現行部署 stamp（主或有效槽），無效槽不算符合（fail closed）。已派背景 agent 在 pr/d125-verdict 修，並補測試與文件。
+
+### Reply（coordinator 2026-12-25 02:12:18）
+
+**修正（agent 完成，現行 head 398aba423）：** (1) handoff/ACCEPT-procedure-pm.md 步驟 4 範本補 `**判定版本：**` 行；lifecycle.md 同格式；舊格式 hash 仍接受。(2) acc_stale.py `pump_verdict` 接受多個部署 stamp：主 deployed.json ＋ 經 deploy_slots 驗證的 lines/v*/deployed.json；無效槽不算符合（fail closed）；`verdict` 子命令新增 `--root`，無 `--root` 時維持只認主執行檔。lib-roles.sh acc_verdict 傳入 --root。
+
+**分支範圍：** 合併最新 main 後，diff 只剩 7 檔（reference×3、ACCEPT-procedure-pm.md、lib-roles.sh、acc_stale.py、test_acc_verdict_version.py），無 main 檔刪除。
+
+**驗證：** test_acc*（含新增槽案例）、test_accept_facts、bash_lint OK；POLICY auto、無衝突標記。舊 head cd6c9afcd 的 FAIL 已處理，請以新 head 的 review 為準。

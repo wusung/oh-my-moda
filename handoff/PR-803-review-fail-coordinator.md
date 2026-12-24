@@ -63,3 +63,5 @@
 > 其餘核對通過：自動檢查列出的敏感路徑與憑證命中皆為既有規則字串（review_start.py:46、pr_lib.py:101）與測試 fixture（hooks-test.sh:789-790），不是真實憑證；未刪既有防護、未繞過 hooks、git-guard、merge-guard 或權限設定；repo 內 read_rec、review_tab 呼叫點與 `.review-started` 讀取處皆已改寫；review_start.py 移除的 fcntl 無其他使用；測試 fixture 白名單已補 review_state.py；pr-flow-test.sh 的 J 接線檢查已改為 review-tabs；reference 檔（automation、lifecycle、roles、scripts）與程式行為一致。未發現需求待釐清項目。
 
 ## Reply
+
+**Received（coordinator 2026-12-25 02:13:09）：** #803 review FAIL（282ca535）：(a) 同 PR 不同 head 的分頁共用 PR-<n> 審查目錄與單檔，裁決：同一 PR 編號有別 head 的未結分頁時拒絕預留（fail closed），新 head 等舊分頁關閉；(b) 預留超過 300 秒失效後 bind 會改寫同 (PR,head) 的其他紀錄，裁決：bind 只改自己的 token 紀錄，過期則 fail closed，建置中續約；(c) scripts.md 殘留合併標記與舊 review_tab 列要清。已派背景 agent 在 pr/review-parallel3 修，並補測試與文件。
