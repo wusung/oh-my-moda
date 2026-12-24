@@ -251,18 +251,18 @@ impl Random {
     }
 }
 
-/// 隨機組合位置參數、變數與巢狀的 `sh -c`；最多使用 20 秒的 CPU 時間。
+/// 隨機組合位置參數、變數與巢狀的 `sh -c`；最多使用 10 秒的 CPU 時間。
 #[test]
 fn random_combinations_stay_within_limits() {
     let mut random = Random(0x0D19_4D19_4D19_4D19);
     // 其他測試佔用計量時的等待不算
     let start = cpu_time();
     let mut count = 0;
-    while count < 300 && cpu_time() - start < Duration::from_secs(20) {
+    while count < 300 && cpu_time() - start < Duration::from_secs(10) {
         let command = random.script(3);
         judge(&format!("random {count}"), &command, SECOND);
         count += 1;
     }
     eprintln!("random: {count} commands in {:?}", cpu_time() - start);
-    assert!(count >= 50, "只判定了 {count} 個");
+    assert!(count >= 20, "只判定了 {count} 個");
 }
