@@ -19,3 +19,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-284` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #813 review agent FAIL（head 40c83b8341a5b7634afa30dd83c7ba05a87367d1）
+**來源：** 任務分支 `D-284-swe-20262418` 的 PR #813 review agent FAIL（head 40c83b8341a5b7634afa30dd83c7ba05a87367d1），PR https://github.com/wusung/oh-my-moda/pull/813
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-284｜實作缺陷｜下列路徑皆在 oh-my-moda/crates/ 下，均可重現。(1) 子代理可刪掉主 session 正在使用的 worktree:`scope_unit`（oh-my-moda-agent/src/tool/worktree_access/state.rs:75-78）把主 session 的狀態（含 `Entry::Created`）複製給子代理。主 session 以 `name` 進入 worktree（無變更）後呼叫 Agent，子代理執行 `ExitWorktreeTool {action:"remove"}`，通過驗證並刪除目錄與分支（tool/exit_worktree_tool.rs:103-106），但只清子代理的狀態與目錄。主 session 的 exec_cwd 與會話狀態仍指向已刪目錄，之後 Bash 以該目錄為 `current_dir` 啟動失敗（tool/bash.rs:108-111）。PR 前全域狀態與行程目錄會一併回到原目錄。違反 D-284 派工「ExitWorktree 只改寫呼叫者單元的狀態、子代理不得改變主 ses
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-284` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
