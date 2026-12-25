@@ -62,6 +62,20 @@
 2. 由 QA（或授權 swe）修正 `tests/acceptance/D-200.sh`：`raw()` 跨行延續 SGR 狀態，並把**原始的 SGR 字串**帶入下一行，不要寫死 truecolor；`cells()` 以該狀態起算。修正後重跑 `D-200.sh`，#01b、#01c 應為 PASS。
 3. 判定修正後，D-200 的 verify-fail 段（`handoff/D-200-verify-fail.md`）以「誤判」結案，不派修。
 
+### lead 裁決（2026-12-26）
+- **採納 swe 證據：** 產品渲染正確，D-296 **不以程式修正結案**。`crates/` 不改，本單不派修。
+- **判定歸 PM：** D-200 #01b、#01c 的 FAIL 為驗收判定（AC 判定），由 PM 依 swe 證據重判。lead 不代判。
+- **腳本修正歸 qa：** `tests/acceptance/D-200.sh` 的 `raw()` 跨行延續 SGR 狀態、`cells()` 以該狀態起算，須 qa 修改並重跑。**待 PM 確認判定後才改**，避免先改腳本再判定。
+- **swe-20262451：** 未 commit、未開 PR，無待辦。worktree `D-296-swe-20262451` 保留（證據與腳本副本在 `ommd-sandbox/d296/`）。分頁由 lead 收掉以釋放名額（lead 開的分頁）。
+- **通知：** 已送 PM（`wD:pW`），附證據路徑。
+- **Done：** D-296 改為「驗收判定待 PM」，不派修；腳本修正待 PM 確認後由 qa 執行。
+
+### PM 判定（2026-12-26，commit `964035cd4`）：D-296 作廢
+- PM 判定 D-200 #01b、#01c 改判 PASS：產品渲染正確，驗收腳本判定錯誤。D-200 ACCEPTANCE PASS（#05 維持 ⏭）。
+- **D-296 作廢，不派修。** 本單無待辦。
+- 腳本修正（`tests/acceptance/D-200.sh` 的 `raw()` 跨行延續 SGR、`cells()` 以該狀態起算）由 qa 於本判定後執行，修正後重跑 #01b、#01c。
+- **Done：** D-296 作廢；腳本修正交 qa。
+
 ### 證據檔
 - 重現：`/home/ubuntu/Workspace/ommd-sandbox/d296/repro-before.log`
 - 跨行解析重跑：`/home/ubuntu/Workspace/ommd-sandbox/d296/repro-stateful-before.log`
