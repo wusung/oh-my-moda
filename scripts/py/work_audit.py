@@ -94,13 +94,13 @@ CAP = 2                           # 同 lib-roles.sh CAP 預設；main() 依 swe
 REL_CAP = L.REL_CAP               # 同 lib-roles.sh REL_CAP（rel-swe-<n>，不計入 CAP）
 
 # 常駐角色 → pane（正本 reference/roles.md「Pane ID」表；lib-roles.sh RESIDENT／COORD_PANE／PLAT_PANE；測試交叉比對）
-ROLE_PANES = {"coordinator": L.COORD_PANE, "lead": "wD:pT", "pm": L.PM_PANE, "sa": L.SA_PANE, "platform": "wD:pZ", "triage": L.TRIAGE_PANE}
+ROLE_PANES = {"coordinator": L.COORD_PANE, "lead": "wD:pT", "pm": L.PM_PANE, "sa": L.SA_PANE, "platform": "wD:pZ", "triage": L.TRIAGE_PANE, "architect": "wD:p3BK"}
 # 臨時角色：以 tab label 辨識（qa：tab qa；review：開工紀錄的 pane；swe-N：tab swe-<N>；出版專用 rel-triage／rel-pm／rel-swe-N，2026-12-10）
 #   rel-triage／rel-pm 用完即關：pane 欄填 label（推進器 push 遇 rel-* 改由 rel_start.py 找 tab 或開 tab），tab 不在不算 ORPHAN
 EPHEMERAL_ROLES = ("qa", "review", "swe-N", "rel-triage", "rel-pm", "rel-swe-N")
 REL_ROLES = (L.REL_TRIAGE, L.REL_PM)
 # 尾碼比對取最左邊的「-」：X-rel-pm.md → rel-pm（不是 pm）、X-rel-swe-3.md → rel-swe-3（不是 swe-3）
-SUFFIX_RE = re.compile(r"-(rel-triage|rel-pm|rel-swe-[0-9]+|lead|pm|sa|triage|platform|coordinator|qa|swe-[0-9]+)\.md$")
+SUFFIX_RE = re.compile(r"-(rel-triage|rel-pm|rel-swe-[0-9]+|lead|architect|pm|sa|triage|platform|coordinator|qa|swe-[0-9]+)\.md$")
 REL_BLOCKER_RE = re.compile(r"^(RELEASE-fail-|REGRESS-)")   # 出版線阻斷單 → rel-triage
 SKIP_RE = re.compile(r"(-merge-platform|-swe-ommd|-verify-fail|-deploy-fail)\.md$|^PR-[0-9]+-review\.md$|procedure|template", re.I)
 NOFIX_RE = re.compile(r"\*\*不需修[：:](\*\*|[^*\n]+\*\*)")   # **不需修：** 理由，或粗體包整句 **不需修：理由**（2026-12-19 triage 寫法）

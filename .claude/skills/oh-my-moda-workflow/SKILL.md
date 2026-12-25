@@ -1,6 +1,6 @@
 ---
 name: oh-my-moda-workflow
-description: oh-my-moda 多 agent 開發工作流（herdr 多 tab：coordinator／lead／pm／sa／swe-N／platform／triage／qa／swe-ommd）的完整操作手冊——需求→backlog→派工→swe worktree→task PR（task_pr.py）→review／CI→main→release 分支候選版 rc→部署→qa 驗收／PM 判定→回歸→正式版→changelog→push，以及各角色職責、交接單寫法、防護 hooks、推進器規則、腳本輸出契約。在 oh-my-moda repo 內處理派工、交接、合併、出版、版號、驗收、backlog、卡住的 agent、或查「為什麼還沒出版」時使用。
+description: oh-my-moda 多 agent 開發工作流（herdr 多 tab：coordinator／lead／architect／pm／sa／swe-N／platform／triage／qa／swe-ommd）的完整操作手冊——需求→backlog→派工→swe worktree→task PR（task_pr.py）→review／CI→main→release 分支候選版 rc→部署→qa 驗收／PM 判定→回歸→正式版→changelog→push，以及各角色職責、交接單寫法、防護 hooks、推進器規則、腳本輸出契約。在 oh-my-moda repo 內處理派工、交接、合併、出版、版號、驗收、backlog、卡住的 agent、或查「為什麼還沒出版」時使用。
 ---
 
 # oh-my-moda 工作流
@@ -15,6 +15,7 @@ description: oh-my-moda 多 agent 開發工作流（herdr 多 tab：coordinator�
 | lead | wD:pT | 技術決策、backlog Pending 派工、部署後標 Deployed、QA 抽審；不寫交付物 | [roles](reference/roles.md) |
 | pm | wD:pW | backlog 唯一登錄者、排序、驗收判定、定版號、寫 changelog | [roles](reference/roles.md)・[release](reference/release.md) |
 | sa | wD:p18 | 對標 Claude Code 寫 REQ | [roles](reference/roles.md) |
+| architect | wD:p3BK | 跨模組架構與設計審查、方案比較，建議交 lead 決定；固定用 Opus | [roles](reference/roles.md) |
 | triage | wD:pF8 | 擋出版／部署的缺陷，決策權同 lead | [roles](reference/roles.md) |
 | platform | wD:pZ | task PR 合入後收尾（報告、QA、清理、通知 lead）；批次流程僅回退用 | [lifecycle](reference/lifecycle.md) |
 | swe-N | 臨時 | 在自己的 worktree 改 code、本機 cargo check／test 通過後 commit（CI 最終判定），在該 worktree 內以 `task_pr.py open <ID>` 開 task PR 即關 tab | [lifecycle](reference/lifecycle.md) |

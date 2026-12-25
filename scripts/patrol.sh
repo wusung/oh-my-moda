@@ -13,7 +13,7 @@ tabs=$(herdr tab list --workspace $WS | jq -r '.result.tabs[] | "\(.tab_id)\t\(.
 panes=$(herdr pane list --workspace $WS)
 : > "$STATE.new"
 while IFS=$'\t' read -r tab label; do
-  case "$label" in lead|pm|sa|triage|swe-*|rel-*|test-*|qa-*|qa|test|platform) ;; *) continue ;; esac   # rel-*：出版專用臨時 tab（同 qa）
+  case "$label" in lead|pm|sa|triage|architect|swe-*|rel-*|test-*|qa-*|qa|test|platform) ;; *) continue ;; esac   # rel-*：出版專用臨時 tab（同 qa）
   pane=$(jq -r --arg t "$tab" '[.result.panes[]|select(.tab_id==$t)][0].pane_id' <<<"$panes")
   agent=$(jq -r --arg p "$pane" '.result.panes[]|select(.pane_id==$p)|.agent // "null"' <<<"$panes")
   st=$(jq -r --arg p "$pane" '.result.panes[]|select(.pane_id==$p)|.agent_status // "none"' <<<"$panes")
@@ -25,7 +25,7 @@ while IFS=$'\t' read -r tab label; do
   if [ "$agent" = null ]; then
     [ -f "$em" ] || { date +%s > "$em"; continue; }
     [ $(( $(date +%s) - $(cat "$em") )) -ge 90 ] || continue
-    rm -f "$em"; log patrol "$label $pane 空殼 → pane run moda"; herdr pane run "$pane" moda >/dev/null 2>&1; continue
+    rm -f "$em"; log patrol "$label $pane 空殼 → pane run $(role_agent_cmd "$label")"; herdr pane run "$pane" "$(role_agent_cmd "$label")" >/dev/null 2>&1; continue
   fi
   rm -f "$em"
   if [ "$st" = blocked ]; then log patrol "$label $pane blocked（不自動回答，需人工查看）"; continue; fi
