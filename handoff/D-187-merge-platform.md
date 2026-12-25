@@ -2,9 +2,9 @@
 **PR:** #834 https://github.com/wusung/oh-my-moda/pull/834
 **分支：** D-187-swe-20262441
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-187-swe-20262441
-**Head：** 3652bedb614c4fa13a09e6abb2dd6c650355c3e6
+**Head：** 5496480fe7b49bddf6699efc00f4bca77154295d
 **標題：** [D-187] [D-187] 其他行程不能從 /proc 讀到 ommd 的金鑰
-**開立：** task_pr.py 2026-12-26 04:18:10（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-26 06:57:57（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-187
@@ -42,3 +42,7 @@
   - 不受影響：`pump.sh`（只看 cargo／rustc 的 cwd）、`swe_close.py`（只看 Claude Code 的 shell）、`cargo-limit.sh` 與 `push-remote.sh`（鎖檔的 fd）、`qa_busy.py`（stat）、`regress_ctl.py`（cmdline）、`mem_gate.py`（meminfo）、`swe-ommd-start.sh`（uuid）、`identity.rs`（以 stat 的啟動時間判斷；讀 `exe` 的退路只用於沒有 `pid_start` 的舊紀錄，那些行程屬於仍讀得到的舊版 ommd，已寫在檔頭）。
 - (5) 測試用假登記與假 `/proc`，五支腳本各有案例。另以真正的 ommd 執行檔實測：執行中只保護所在目錄；移除登記後全部不刪；行程結束後不再保護。
 - (6) fd 的已知限制不變。
+
+**第 4 次推送（背景 daemon 沒有登記）：**
+- `--background` 以 `daemonize` 分岔後，由存活的 daemon 重新登記自己的 pid，結束時刪除自己的登記。這是目前唯一會換 pid 而繼續執行的地方；worker 重新 `exec`，會自己登記。
+- 新增 `the_supervisor_registers_its_working_directory`：執行中有 daemon pid 的登記且內含工作目錄，結束後登記目錄為空。未修正時此測試失敗。

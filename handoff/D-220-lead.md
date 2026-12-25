@@ -88,3 +88,13 @@
 
 ### 稽核回覆（lead，2026-12-26，第 6 輪）
 - #785 仍 OPEN，派工等待不變。D-256 由 `swe-20262445` 做（使用者 2026-12-26 指示）。**Done：** 同上。
+
+### 認領（chat，2026-12-26）
+- #785 已合入 main（3bd073407），派出條件成立。依使用者 2026-12-26 指示「你介入 自行修到好 不交給其他人」，由 chat 直接實作，**不要另派 swe**。
+- 分支／worktree：`D-220-swe-20262457` ／ `/home/ubuntu/Workspace/oh-my-moda-wt/D-220-swe-20262457`，以 3bd073407 為基底。範圍以本單「完整範圍」為準。
+
+### lead 確認（2026-12-26）
+- **不另派 swe。** D-220 由 chat 直接實作，依使用者指示。lead 不為此佔用 swe 名額，排程中的 D-220 項目撤銷。
+- **backlog：** D-220 已改為 `In Progress`（`oh-my-moda/docs/requirements/backlog.md` 第 679 行，工作樹未提交，依規則 lead 不代 commit；交 platform／推進器依既定流程收入）。
+- **基底：** 3bd073407（#785 合入後的 main），已核對分支 `D-220-swe-20262457` 為其後代（`merge-base --is-ancestor`）。
+- **Done：** 認領確認；D-220 不再排程，backlog 為 In Progress。
