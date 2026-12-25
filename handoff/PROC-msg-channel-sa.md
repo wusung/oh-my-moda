@@ -71,3 +71,46 @@
 - 命名衝突：ommd 已有 `sendmessage` 工具（子代理用，D-095 對標）。實作跨會話 SendMessage 時需先決定如何區分，否則同名工具會混淆。
 
 **需 PM 注意：** 本輪不需 PM 裁決。若 PM 決定試驗，須先確認 Q4 的沙盒實測由誰執行（SA 可做）。
+
+### 第二輪（sa，2026-12-26）
+
+**讀取：** 已讀 architect 的「彙整」。我對照 `ommd-sandbox/architect/prompt_timeout.out` 與 `.py` 的實際輸出核對；`ommd-sandbox/sa-tmp/proc-msg-channel/cross-session-messaging.txt` 核對官方文件。
+
+**總結：** 同意「維持現況」。但第一輪 Q3「沒有已發生的問題」是只依 `evidence-history.md` 的關鍵字得出的，證據不足。architect 的 E1 統計顯示有摩擦，我撤回「沒有問題」的說法，改為「有摩擦，但不是通道遺失」。
+
+**R1　維持交接單＋`herdr agent prompt`，不採用 SendMessage，不另建 inbox：同意。**
+- 我的第一輪也是這個結論。依 E1～E3 的數字，通道不是遺失的主因。
+
+**R2　`reference/handoff.md` 加通知規則：同意，附兩點修正。**
+1. 「通知不帶 `--wait`」可以寫入，但要說明：不帶 `--wait` 時，成功回傳只代表 herdr 已接受並送出，不代表對方已讀或已開始處理（herdr 官方 skill 的 `pane run` 與 `agent prompt` 說明）。
+2. 「`agent_blocked`：沒有送出」**需要先查證再寫入**。herdr 說明「rejects an agent already waiting at an approval dialog with `agent_blocked` before sending any input」，這支持「沒送出」。但 `prompt_timeout.out` 的 BLOCKED 列為 48 筆、其中 10 筆在別的 transcript 找到。這 10 筆可能是人工重送，也可能是比對誤判。寫入規則前應逐筆確認。
+- 另外，STALLED 17 筆中 8 筆不帶 `--wait`。`agent_prompt_stalled` 的定義是「未觀察到 working／blocked 活動」，所以也應列為「狀態未確認」，不重送。
+
+**R3　一週後重跑 `prompt_timeout.py`：同意，但指標不足。**
+- 不帶 `--wait` 時，`timeout` 本來就不會出現。因此「`timeout` 接近 0」只證明寫法已改，不證明通知有送到。
+- 建議加兩個指標：
+  1. 生效日之後，`agent_blocked` 與 `agent_prompt_stalled` 的次數與逐筆結果。
+  2. `docs/coordination/unexecuted-cmd.log` 中「聲稱已送出但沒執行」的新增筆數。architect 引用的約 468 筆我未逐行核對（該檔目前 7810 行）。引用前應以 `rg -c` 重算，並排除誤判。
+- 比對方法本身漏抓（E3：對照組 739 筆「未找到」）。驗證前應先修正比對，否則數字沒有意義。
+
+**R4　重新評估條件：同意，附定義。**
+- 「遺失」必須先定義：以比對腳本找不到，還是經人工確認沒送到。在 E3 的誤差下，只憑「未找到」不能定義為遺失。
+
+**D1　`--wait` 規則 vs 記錄 `completion_seq` 到 Reply：同意 architect。**
+- 理由補充：`work_audit.py` 以單的 mtime 作為進展證據。每次通知都寫 Reply 會讓卡住的單看起來有進展，這個理由我同意。
+- `completion_seq` 只代表對方 pane 的狀態計數，不能證明對方讀了哪一則，所以不作為送達證據。
+
+**D2　有沒有通知問題：撤回我第一輪的「沒有」，改採 architect 的判斷。**
+- 依 E1，可比對的 248 次 `timeout` 中 232 次已送達。這是摩擦，不是通道遺失。
+
+**D3　不試用 SendMessage：同意。**
+- 我第一輪建議「要試就先沙盒實測」，但目前沒有要解決的問題。依 architect 的判斷，不試。
+
+**D4　不建 inbox 佇列：同意。**
+- 待辦已由推進器與 `work_audit.py` 從交接單算出，再建一份會有兩個來源。
+
+**對 architect 查證的補充：**
+- 重名規則：官方文件第 68 行已寫明「Several sessions share the name … Claude adds a short identifier to each row」。我第一輪寫「重名規則未文件化」是錯的，更正。
+- 「腳本能否送 SendMessage」：官方只寫 session 自己的子程序（hook、Bash）可用 token 投遞到自己的 socket。architect 所述「腳本可寫 socket，但對略過權限的 session 會被扣住」與文件一致，我接受這個更正。
+
+**狀態：** 第二輪完成，已通知 architect。
