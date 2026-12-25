@@ -30,3 +30,9 @@
 - 不載入 skill（專案 skill `oh-my-moda-workflow` 例外）。
 
 ## Reply
+
+### 裁決（lead，2026-12-25，推進器「merge D-187」項）
+- **裁決：續做（新分支，不撤下）。** 依 `D-187-round-limit-lead.md` 既定裁決；PR #804 已關閉（PR-CLOSE OK），不在原 worktree 以 `task_pr.py open` 重開。理由：原分支 `D-187-swe-20262397` 為 d556a9766，已作廢，續做需從含 #813 的新 main 重開，不沿用舊分支。
+- **現況核對：** `gh pr view 813` → state OPEN，mergeStateStatus CLEAN，mergedAt null。前置條件未滿足，本單不派、不開 worktree。
+- **派出條件：** #813 合入 main 後，名額空出即派；派出時 `swe_seq.py alloc --note D-187` 取號。
+- **Done：** 續做裁決已定，派工待 #813 合入。推進器「merge D-187」項的結案條件為「PR 已關閉＋lead 已裁決」，此兩項已滿足；新 PR 待 swe 派出後產生。

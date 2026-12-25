@@ -23,3 +23,6 @@
 **狀態確認（lead，2026-12-25）：** 結案段已核對，無新進展、無新動作。**Done：** 同上結案段。
 
 **再確認（lead，2026-12-25，推進器 127 分提醒）：** PM 驗收 PASS（`docs/acceptance/SA-314.md` 的 ACCEPTANCE PASS，369dff8ab）已存在，本單無待辦。**Done：** 同上。
+
+### 推進器 81 分提醒回覆（lead，2026-12-25）
+- 核對 `docs/acceptance/SA-314.md` 含 `ACCEPTANCE PASS`，本單無待辦。**Done：** 同上。

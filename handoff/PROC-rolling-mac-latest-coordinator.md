@@ -61,3 +61,9 @@
 1. 盤點／PR-A 背景 agent 以 HTTP 401「OAuth token revoked」中止，未產出盤點、未開 PR。需使用者在本機執行 `/login` 後重派。
 2. 部署 main 最新綠燈 `3feb8c655`（CI run 51710176434，success）被既有機制擋住：`deploy-ommd.sh` 需 `release-bin` artifact，而 ci.yml 的 `release-bin` 只在 `release/v*`、`hotfix/v*` 推送時執行；手動 `DEPLOY_REF=main` 會 DEPLOY FAIL。依使用者 2026-12-10 裁決不做本機編譯，所以不能直接部署。
 3. 需要的改動（待使用者確認後派）：ci.yml 的 `release-bin` 對 main push 也執行；deploy-ommd.sh 接受 `DEPLOY_BRANCH=main` 的 CI 執行檔並保留 attestation 驗證。兩者都屬部署與 CI 面，pr_policy 判定為 auto。
+
+## 追加（使用者 2026-12-25）：「不再管理版本。 都用 main or hash 值」
+- main 部署的版本識別只用 commit hash（或 main@<hash>）；拿掉寫死的 `0.12.0` 基底與任何版號遞增。
+- 驗收判定、回歸報告、基準、Deployed 判定一律以 hash 與 commit 祖先關係比對，不解析、不排序版號。
+- 若建置工具必須有 semver（例：Cargo.toml），保留固定佔位值、流程不得讀它做判斷，Reply 寫明。
+- backlog／文件不再新增版本欄位或版本線。

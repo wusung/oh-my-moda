@@ -1,0 +1,70 @@
+**Task ID:** PR-818-review-fail
+**From:** pr-merge.sh（自動產生）
+**To:** coordinator（wD:p12）
+**Background:** coordinator 的 PR #818（`pr/no-release`，https://github.com/wusung/oh-my-moda/pull/818）review 不通過；PR 未合併，main 沒有變動。
+**Steps:**
+1. Read 下方各段退回意見與 /home/ubuntu/Workspace/oh-my-moda/handoff/PR-818-review.md 的 Reply 區。
+2. 要修：在原分支 `pr/no-release` 修正、commit，以 pr-open.sh 重推（PR head 變動 → 推進器自動重開 review tab 審新 head）。
+   不修：在 GitHub 關閉 PR，並刪除分支。
+3. 處理結果寫在本單 Reply。不要自行 gh pr merge（合併只由 pr-merge.sh 執行）。
+
+## 退回（head 61eabe648dc5827dcf773d5724ebe8336fb66616）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `61eabe648dc5827dcf773d5724ebe8336fb66616`；handoff/PR-818-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-818-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-818-review.md）]
+> 
+> **Head：** 61eabe648dc5827dcf773d5724ebe8336fb66616
+> **Review：** FAIL
+> - oh-my-moda/docs/requirements/backlog.md｜實作缺陷｜資料遺失：本 commit 還原了 main 上較新的內容，合併後會從 main 刪除。包括 backlog 的 SA-401／402／403 三列、`sa/README.md` 三列、`sa/REQ-338-*.md`、`REQ-339-*.md`、`REQ-340-*.md` 三個檔、`handoff/SA-401-403-queue-lead.md`、`handoff/D-102-verify-fail.md`，以及 `handoff/PR-816-review.md` 的 FAIL 判定（PR.diff:357-671）。commit 訊息只宣稱停用版本控管。reflog 顯示原本基於 665581a06，之後 reset 到 38246d2e5 再提交舊 tree。修法：上述路徑全部從 38246d2e5 還原後重推，並以 `git diff 38246d2e5 <新 head> --stat` 確認只剩版本控管相關檔案。事後在本機 merge main 不會把這些內容帶回。
+> - scripts/py/regress_line.py｜實作缺陷｜main 版號的驗收判定選錯。`regress-acceptance.sh:52` 只去掉 `-rc.N`，傳出的 `--line` 是 `0.12.0-main.g<sha9>`；驗收檔標題解析出的版本線是 `0.12.0`（`regress_line.py` 的 `parse_semver`／`line_of`）。`applicable()`（約 :184-198）的同線比對不成立，`ver_key` 去後綴後 `0.12.0` 也不算較低線，於是退回舊線判定。重現：驗收檔有 0.11.0 的 `ACCEPTANCE FAIL` 與較新的 `0.12.0-main.g…` `ACCEPTANCE PASS`，`verdict <ID> --line 0.12.0-main.gabc123def` 回 FAIL，`regress-acceptance.sh:113` 因此不把該任務的新失敗計入 newfail。只修了 `int()` 例外；新增測試沒有涵蓋「main 線自身有判定」的情況。
+> - scripts/py/regress_line.py｜實作缺陷｜同一根因使 `pick_base`（約 :139、:148）、`regressed`、`flaky`（`same_line_rows` 約 :248 的 `line_of(v) != line`）在 main 部署上永遠比不到同線報告：`flaky` 取到 0 份而回 exit 1，時好時壞的腳本一律算新失敗；`regressed` 恆為無輸出。修法：`--line` 進入時正規化為 X.Y.Z（涵蓋 `verdict`／`base`／`regressed`／`flaky` 四個子命令），並補對應測試。
+> 
+> 其餘部署路徑（`deploy-ommd.sh --main`、`deploy_main.py`、ci.yml `release-bin` 條件、pump 規則 1）讀碼未發現阻擋合併的缺陷。本輪只讀，未執行任何程式或測試。
+> 
+> **備註：**
+> - `regress-acceptance.sh:53-58` 的基準取 H 祖先中最新的正式版 tag；停止打 tag 後基準固定在最後一個正式版，需確認是否符合預期。
+> - `pump.sh` 規則 6b 的 `regress_ctl.py supersede`／`order` 不再帶並行槽紀錄，既有 `lines/v*` 槽不再跑回歸；`supersede` 只認 `-rc.N`，對 main 部署實際上不會停止任何回歸。
+> - `deploy_main.py` 與 ci.yml 把版號基底固定為 `0.12.0`，之後升版需手動改 ci.yml。
+> - `checks.md` 列的 `backlog.md:19`（openai-key）不在本 diff 的改動段落內。
+
+## 退回（head 397619c354ad9603833d7845f84e438e0a7f3b1e）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `61eabe648dc5827dcf773d5724ebe8336fb66616`；handoff/PR-818-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-818-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `397619c354ad9603833d7845f84e438e0a7f3b1e`；handoff/PR-818-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-818-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-818-review.md）]
+> 
+> **Head：** 397619c354ad9603833d7845f84e438e0a7f3b1e
+> **Review：** FAIL
+> 
+> - scripts/py/regress_line.py｜實作缺陷｜main 版號的回歸報告版本鍵全部相同（0.12.0，rc＝inf；L71-L73），`same_line_rows` 的 `not v < cur`（L247）把先前所有 main 報告濾掉，`regressed`（L276-L281）永遠回 None。重現：基準報告 X 為 FAIL（例：regress-acceptance.sh:58 固定取最新正式版 tag 的報告），同線 main 報告 A 的 X 為 PASS（同一版腳本），本次 main 部署 B 的 X 為 FAIL，X 的適用驗收判定為 PASS。預期列入「新出現」並寫 REGRESS triage 單；實際走 regress-acceptance.sh:116 視為既有失敗，修好後再壞不會告警。rc 版號原本可依 rc.N 排序，此防護因部署改跟隨 main 而失效。修法方向：main 版號的先後改用 commit 祖先關係或報告順序判定，並補此情境的測試。
+> 
+> 摘要：停用版本控管的主體路徑（release.sh 閘門、推進器規則 1、`deploy-ommd.sh --main`、ci.yml release-bin、合入後不再出版）核對後與 commit 宣稱相符。前次的 `--line` 正規化已補上；上列問題是同一 main 版號在版本先後比較上的另一處。本次只做靜態閱讀，未執行任何測試。
+> 
+> **備註：**
+> - scripts/regress-acceptance.sh:69 的基準執行檔只接受 rc／正式版版號，`.prev` 是 main 版號時不採用；新納管且本來就失敗的腳本會被算成新失敗。
+> - reference/scripts.md 沒有新增 scripts/py/deploy_main.py 的條目（reference/ 內 Grep `deploy_main` 無結果）。
+> - scripts/deploy-ommd.sh 的 `--main` 鎖（fd 7）會被背景啟動的 swe-ommd-reload.sh 繼承，reload 結束前下一輪部署回 SKIP。
+> - 移除推進器規則 1b 後，`.pump/promote-wait-ids` 不再有人清除；殘留內容仍會影響規則 6 的 qa 派工排序。
+> - scripts/dashboard-data.sh、scripts/release-status.sh 仍呼叫 `release.sh --lines`，現在只會得到 SKIP 行，版號線資訊為空。
+
+## Reply
+
+### Reply（agent 2026-12-25）
+
+**修正（本機，未推送）：** `pr/no-release` 目前 head `397619c35`（merge main `b6a962be7`＋regress 修正），對 main 的 diff 為 24 個檔、全部在 scripts/、.claude/、.github/；範圍外檔案（backlog、sa/*、handoff 等）已還原成 main 版本，`git diff main HEAD` 範圍外為 0。
+1. 資料遺失（範圍外還原）：已處理。main 的 SA-401／402／403、REQ-338～340、PR-816-review 等保留為 main 版本。
+2. regress_line `--line` main 版號：CLI 入口統一 `norm_line` 正規化為 X.Y.Z（verdict／base／regressed／flaky 共用）。測試 NormLine（2 項）加入；test_regress* OK。
+3. 備註（未改）：regress-acceptance 基準固定在最後正式版、pump 規則 6b supersede 只認 -rc、版號基底 0.12.0 寫死。
+
+**驗證：** bash_lint（main..HEAD）OK 2、module_lint OK 1029、test_regress* OK、test_deploy* OK。deploy-ci-test／pump-blocker 為前一輪結果，之後僅 regress 相關程式變動。
+
+**未完成：** 推送仍需 pr-open.sh（本 agent session 不能執行，未推送、未 gh pr merge）。
+**需 coordinator：** `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-open.sh pr/no-release "<標題>" <說明檔>`。
