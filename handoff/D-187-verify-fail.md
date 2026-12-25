@@ -103,4 +103,14 @@
 
 **分類：** 實作缺陷
 
-**暫停：** 使用者 2026-12-26 指示由 chat 在原 worktree 直接修，推出新 head 後移除本行；不要派 swe。
+
+## 重驗：PR #834 review agent FAIL（head 29bedf64ae008a3b3c121da13cc614ee77bd6bba）
+**來源：** 任務分支 `D-187-swe-20262441` 的 PR #834 review agent FAIL（head 29bedf64ae008a3b3c121da13cc614ee77bd6bba），PR https://github.com/wusung/oh-my-moda/pull/834
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-187｜實作缺陷｜`-p` 模式收到 SIGTERM 時不再關閉 stdio MCP 伺服器（既有行為遺失）。`main` 先由 `enroll()` 安裝 SIGTERM 處理函式（oh-my-moda/crates/oh-my-moda-cli/src/active_registry.rs `remove_on_exit`），之後 `child_registry::install_signal` 只在處置仍為 `SIG_DFL` 時安裝（oh-my-moda/crates/oh-my-moda-mcp/src/child_registry.rs:178-181），因此略過 SIGTERM；`on_term` 交回 `SIG_DFL` 後直接結束，不執行 `atexit`，`shutdown_all` 不會被呼叫。重現:Linux 上 `ommd -p … --mcp-config` 掛一個 stdin EOF 後不退出的 stdio 伺服器（例:oh-my-moda-mcp 關閉測試的 linger 模式），工具清單取得後 `kill -TERM <ommd PID>`，結果伺
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-187` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
