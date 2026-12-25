@@ -17,6 +17,9 @@ use std::time::{Duration, Instant};
 
 /// 單一等待條件的上限（到時即失敗，不作為同步手段）。
 pub const STEP: Duration = Duration::from_secs(30);
+/// 固定底部區核准選單的按鍵提示列。
+pub const MENU_HINT: &str = " esc to cancel";
+/// 沒有固定底部區時的文字詢問。
 pub const ASK: &str = "Allow this action? [y/n]: ";
 pub const ESC: &str = "\x1b";
 pub const CTRL_C: &str = "\x03";
@@ -171,6 +174,13 @@ impl Tui {
             assert!(start.elapsed() < STEP, "等不到{what}；畫面：\n{}", self.screen());
             std::thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    /// 等標題為 `title` 的第 `n` 個核准選單顯示完成。
+    pub fn wait_menu(&self, title: &str, n: usize) {
+        self.wait(&format!("第 {n} 個選單"), || {
+            self.raw().split(title).nth(n).is_some_and(|rest| rest.contains("1. Yes")) && self.screen().contains("1. Yes")
+        });
     }
 
     pub fn send(&mut self, keys: &str) {

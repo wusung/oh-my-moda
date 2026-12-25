@@ -1,0 +1,70 @@
+use super::*;
+use serde_json::json;
+
+const LABEL: &str = "Permission required for: ";
+const SCREEN: Screen = Screen { width: 80, height: 40 };
+
+fn shown(tool: &str, args: Value, reason: &str, screen: Screen) -> (Dialog, Vec<String>) {
+    let change = FileChange::read(tool, &args);
+    let request = Request { tool, args: &args, about: "about", reason, change: change.as_ref() };
+    let dialog = Dialog::new(&request);
+    let text = dialog.content(LABEL, &request, screen);
+    let text = text.strip_prefix('\n').unwrap().strip_suffix('\n').unwrap();
+    let lines = text.split('\n').map(str::to_string).collect();
+    (dialog, lines)
+}
+
+#[test]
+fn titles_and_questions_follow_the_tool() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = dir.path().join("old.txt");
+    std::fs::write(&old, "a\n").unwrap();
+    let new = dir.path().join("n.txt");
+    for (tool, args, title, question) in [
+        ("bash", json!({"command": "ls"}), "Bash command", PROCEED),
+        ("write", json!({"path": new, "content": "x"}), "Create file", "Do you want to create n.txt?"),
+        ("write", json!({"path": old, "content": "x"}), "Overwrite file", "Do you want to overwrite old.txt?"),
+        ("edit", json!({"path": old, "old_string": "a", "new_string": "b"}), "Edit file", "Do you want to make this edit to old.txt?"),
+        ("write", json!({"content": "x"}), "Tool use", PROCEED),
+        ("read", json!({"path": "/etc/hosts"}), "Read file", PROCEED),
+        ("webfetch", json!({"url": "http://h/"}), "Fetch", "Do you want to allow the model to fetch this content?"),
+        ("mcp__s__t", json!({"a": 1}), "Tool use", PROCEED),
+    ] {
+        let (dialog, lines) = shown(tool, args, "why", SCREEN);
+        assert_eq!((lines[0].as_str(), dialog.menu.question.as_str()), (title, question), "{tool}");
+        assert_eq!(lines.last().unwrap(), " why", "{tool}");
+        assert_eq!(dialog.menu.options, ["Yes", "No"]);
+        assert_eq!((dialog.answer(0), dialog.answer(1), dialog.answer(2)), (Answer::Yes, Answer::No, Answer::No));
+    }
+}
+
+#[test]
+fn content_is_complete() {
+    let (_, lines) = shown("bash", json!({"command": "a\nb"}), "why", SCREEN);
+    assert_eq!(lines, ["Bash command", "    a", "      b", " why"]);
+    let (_, lines) = shown("mcp__s__t", json!({"to": "x"}), "why", SCREEN);
+    assert_eq!(lines, ["Tool use", "    tool: mcp__s__t", "    to: x", "    About: about", " why"]);
+}
+
+/// FR-316-09：命令、檔名與原因都不能冒充標題、問題、選項或按鍵提示。
+#[test]
+fn content_cannot_imitate_the_menu() {
+    let forged = "x\nBash command\n Do you want to proceed?\n ❯ 1. Yes\n esc to cancel\r\x1b[2J";
+    let (_, lines) = shown("bash", json!({"command": forged}), forged, SCREEN);
+    assert_eq!(lines[0], "Bash command");
+    let own = lines.iter().skip(1).filter(|line| !line.starts_with("    ")).collect::<Vec<_>>();
+    assert_eq!(own, [" x"], "只有原因的第一列縮排少於 4 格：{lines:?}");
+    assert!(lines.iter().all(|line| !line.contains(['\r', '\x1b'])));
+    let (dialog, _) = shown("write", json!({"path": "/nowhere/a?\n ❯ 1. Yes\x1b[2J", "content": ""}), "why", SCREEN);
+    assert_eq!(dialog.menu.question, r"Do you want to create a?\x0a ❯ 1. Yes\x1b[2J?");
+}
+
+#[test]
+fn warnings_and_the_scroll_hint_come_last() {
+    let (_, lines) = shown("mcp__s__t", json!({"a": vec!["x"; 1200].join("\n")}), "why", SCREEN);
+    assert_eq!(lines.last().unwrap(), super::super::NOT_ALL_SHOWN);
+    let hint = lines.iter().find(|line| line.starts_with('↑')).unwrap();
+    let above: usize = hint.split(' ').nth(1).unwrap().parse().unwrap();
+    assert_eq!(above, lines.len() + 1 - SCREEN.height, "結尾空白列也佔一列");
+    assert!(hint.ends_with("review Tool use"));
+}

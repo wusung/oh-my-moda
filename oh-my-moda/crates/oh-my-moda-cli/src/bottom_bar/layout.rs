@@ -1,6 +1,6 @@
 //! 底部區各列的內容（純函式，不碰終端）。
 
-use super::{divider, queue};
+use super::{divider, menu, queue};
 use crate::dialogue;
 use console::{measure_text_width, strip_ansi_codes, truncate_str};
 use oh_my_moda_ui::theme::{Color, ColorDepth};
@@ -11,6 +11,8 @@ const MIN_CONTENT_ROWS: u16 = 4;
 const BASE_ROWS: u16 = 6;
 const MIN_COLS: u16 = 20;
 const QUEUE_WHILE_ASKING: usize = 4;
+/// 顯示選單時，對話區在最矮的終端仍保留的列數。
+const CONTENT_WITH_MENU: usize = 2;
 
 /// 底部區要顯示的內容。
 #[derive(Debug, Default, Clone)]
@@ -27,6 +29,8 @@ pub(super) struct Content {
     pub queue_full: bool,
     /// 核准詢問顯示中：排隊區最多佔 [`QUEUE_WHILE_ASKING`] 列，空間留給詢問。
     pub asking: bool,
+    /// 核准選單；顯示期間沒有進度列。
+    pub menu: Option<menu::View>,
     pub status: Vec<String>,
     pub mode: String,
     /// 工作中：由底部區自己畫游標（實際游標在對話區）。
@@ -55,7 +59,15 @@ pub(super) fn compose(c: &Content, (cols, rows): (u16, u16)) -> Layout {
     if status.is_empty() {
         status.push(String::new());
     }
-    let max_input = 1 + spare - (status.len() - 1);
+    let mut max_input = 1 + spare - (status.len() - 1);
+    let menu = c.menu.as_ref().map(|menu| {
+        // 分隔線與模式列共 3 列、輸入列至少 1 列；選單優先，其次是狀態列，剩下的給輸入列與排隊區。
+        let room = (rows as usize).saturating_sub(CONTENT_WITH_MENU + 4);
+        let shown = menu.rows(width, room.min(menu.height(width)), c.depth);
+        status.truncate(room.saturating_sub(shown.len()));
+        max_input = (1 + spare).saturating_sub(status.len() + shown.len() - 2).max(1);
+        shown
+    });
     let (input, caret) = if c.input.is_empty() && !c.queue.is_empty() {
         let indent = measure_text_width(&c.label);
         let hint = queue::hint(width.saturating_sub(indent + 1), c.draw_caret, c.depth);
@@ -75,7 +87,11 @@ pub(super) fn compose(c: &Content, (cols, rows): (u16, u16)) -> Layout {
     }
     let queue = queue::rows(&c.queue, width, if c.asking { room.min(QUEUE_WHILE_ASKING) } else { room }, c.depth);
     out.extend(queue);
-    out.extend([fit(&progress, width), divider(c.name.as_deref())]);
+    match menu {
+        Some(menu) => out.extend(menu),
+        None => out.push(fit(&progress, width)),
+    }
+    out.push(divider(c.name.as_deref()));
     let caret = (out.len() as u16 + caret.0, caret.1);
     out.extend(input);
     out.push(divider(None));

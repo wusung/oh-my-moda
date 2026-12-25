@@ -43,7 +43,7 @@ fn refuse(sb: &Sandbox, call: Value) -> (Prompt, String) {
     let before = std::fs::read(&file).ok();
     let (mut tui, stub) = sb.turn(&[], vec![call]);
     let prompt = tui.prompt();
-    tui.send("n\r");
+    tui.send("\x04"); // 只拒絕這一次
     let result = tool_result(&stub.request(2));
     assert!(result.contains("Permission denied"), "{result}");
     assert_eq!(std::fs::read(&file).ok(), before, "拒絕後仍寫入了檔案");
@@ -260,7 +260,7 @@ fn fifo_does_not_block_the_prompt() {
         assert!(std::process::Command::new("mkfifo").arg(sb.path("proj/pipe")).status().unwrap().success());
         let (mut tui, stub) = sb.turn(&[], vec![call]);
         assert_eq!(tui.prompt().0[1..], shown);
-        tui.send("n\r");
+        tui.send("\x04"); // 只拒絕這一次
         assert!(tool_result(&stub.request(2)).contains("Permission denied"));
     }
 }

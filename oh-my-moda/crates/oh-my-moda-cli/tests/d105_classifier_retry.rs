@@ -173,7 +173,7 @@ fn command_for(root: &Path, port: u16) -> Command {
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
         // AC-180-20：主對話開啟 thinking，分類器不受影響。
         .env("MAX_THINKING_TOKENS", "4000")
-        .env("TERM", "xterm-256color")
+        .env("TERM", "dumb") // 文字詢問；選單由 sa355_approval_menu 涵蓋
         .env("NO_COLOR", "1")
         .args(["--permission-mode", "auto", "--debug-file"])
         .arg(root.join("debug.log"));
@@ -261,7 +261,7 @@ fn drive_pty(mut cmd: Command) -> String {
     wait_for(&mut master, &mut out, &["❯ "]);
     master.write_all(b"run it\r").unwrap();
     if wait_for(&mut master, &mut out, &[ASK, DONE]) == ASK {
-        master.write_all(b"n\r").unwrap();
+        master.write_all(b"\x04").unwrap();
         wait_for(&mut master, &mut out, &[DONE]);
     }
     String::from_utf8_lossy(&out).into_owned()
