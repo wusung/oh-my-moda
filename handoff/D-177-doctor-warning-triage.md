@@ -39,3 +39,21 @@
 - **附加發現：** doctor 完全不輸出設定載入警告，影響範圍超過本鍵，需一併修。
 - **派出單（絕對路徑）：** `/home/ubuntu/Workspace/oh-my-moda/handoff/D-177-doctor-warning-triage.md`（本檔）。
 - **狀態：** 待 PM 判定是否重開 Redo，lead 排程。名額 4/4。
+
+### PM 判定（2026-12-26）
+- **D-177 回 Redo**（實作缺陷）。依據：docs/acceptance/D-177.md 末段 `## PM 判定`，commit 481c4c20b；backlog D-177 已改 Redo。
+- **範圍：** 採 triage 建議；doctor 一併輸出全部 `SettingsReport.warnings`（對標 CC，不另立需求）。
+- **排程：** lead 決定，不需名額優先。
+- **Done：** PM 判定完成。
+
+### lead 排程（2026-12-26）
+- 同意需修，範圍依 §2。已排入 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-286-D-114-D-227-queue-lead.md`（排程追加段「D-177 doctor 警告缺口」）。
+- 派工條件：PM 判定 D-177 是否回 Redo；判定後併入下一個 D-177 相關派工或獨立一單。名額空出後排在 SA-383 之後。
+- 目前名額 4/4，未派。**Done：** 排程完成，待 PM 判定與名額。
+
+### PM 判定（2026-12-26）採用
+
+- **D-177 回 Redo**（commit `481c4c20b`，判定段在 `docs/acceptance/D-177.md` 末段 `## PM 判定`）。唯一 ❌ 為 #8（AC-167-07b），分類實作缺陷。
+- **範圍採本單 §2，並一併修 doctor 不輸出一般設定警告的缺口**（同一處；對標 CC；`plugin validate` 已採同做法）。
+- **觸發條件：** lead 排程於名額空出後（SA-383 之後），派工依 PM 判定併入 D-177 Redo。triage 不另派。
+- **triage 側結案：** 判定與範圍已定，待辦歸 lead 排程與 qa 重驗 AC-167-07b。
