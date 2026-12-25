@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-820-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** b61f1c3824d69d02ea75f96f462d3c3e8dcb8672
+**Review：** PASS
+
+改動達成三個 commit 宣稱的目的：停住判定、pump 鎖檢查、行程群組停止、cron PATH 補 herdr、herdr 失敗判定。patrol.log 時間格式與 lib-roles.sh 的 `ts()` 一致。pump 鎖與 coordinator-watch.sh 使用同一檔案與 flock 機制。未發現繞過防護、憑證外洩、無關改動或刪除既有行為。本次只做靜態審查，未執行測試。
+
+**備註：**
+- patrol.log 另有其他寫入者（例如 lib-roles.sh 的 `log`）；coordinator-watch 已死但其他腳本持續寫 log 時，不會判定停住。
+- `WATCH_CMD_MARK`（scripts/py/watch_guard.py:48）未限定 `--root`；其他 checkout 或沙盒以 `bash …/scripts/coordinator-watch.sh` 執行的行程也會被停掉。
+- `stop_watch` 停整個行程群組（scripts/py/watch_guard.py:212）；若 coordinator-watch 由無 job control 的父腳本啟動，同群組的父行程會一併收到訊號。在 watchdog pane 互動 shell 啟動時不受影響。
+- `watchdog_pane` 的 `json.loads`（scripts/py/watch_guard.py:159、164）遇到非 JSON 輸出會拋例外，只留 traceback，不寫 patrol.log。
+- reference/automation.md 的 watchdog 段仍寫「重啟 watchdog 需在該 tab 前景重跑（coordinator 負責）」，可補上 watch_guard 自動重啟。
+- cron 項目不在本 PR 內，合併後須確認已安裝，監看才會生效。
