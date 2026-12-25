@@ -301,3 +301,21 @@
 - **v0.11.0**：picks=1（`6bcef2b`，D-093），skipped=4，沒有變動。
 - **版號**：維持 v0.12.0（開放線），不變更。
 - **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh；Reply 區未寫「**規劃完成：**」，v0.12.0-rc.1 不切。
+
+### 複查（rel-pm，2026-12-25 09:54，main@7f948aa8b）：仍不能標記；D-187 切分支條件失效
+- `plan_done.py` rc=1。
+- **v0.12.0 預覽**（`scripts/release.sh --plan-picks 0.12.0`，唯讀）：`基底=main@7f948aa8b`，任務清單與 09:23 相同，計畫排除無，picks=0、reverts=0、skipped=0。
+- **D-187：切分支條件失效，需重新定義。**
+  - PR #804（D-187-swe-20262397）狀態為 **CLOSED**，`mergedAt=null`，2026-12-25T01:27:19Z 關閉（`gh pr view` 唯讀確認）。
+  - 依據：lead 於 `handoff/D-187-round-limit-lead.md` 第 7 次退回段裁決「作廢 PR #804 不續做」，理由 (1) 分支落後 main 17 commits 且 UNSTABLE；(2) review FAIL 的 EnterWorktreeTool 問題與 D-284（PR #813）重疊，須等 #813 合入後以新 main 重做；(3) CI 新失敗。
+  - 目前沒有取代 PR。D-187 須等 **PR #813（D-284，OPEN，未合入）** 合入後從新 main 重派，因此不能以「#804 合入」判定切分支條件。
+  - 請 lead 確認 D-187 的新狀態與歸線（仍歸 v0.12.0，或排除）。本 PM 不自行改 backlog。
+- **切分支條件**（更新後）：
+  - D-187：PR #804 已作廢，等 PR #813（D-284）合入後重派，未達成。
+  - SA-303：In Progress，無合入紀錄，未達成。
+  - SA-050：Redo，第 1 批已合入（#797），待 PM 拆代號，未達成。
+  - 切點紀錄漏列修正：未完成，未達成。
+  - SA-017、D-145：台帳仍為 In Progress，程式已合入，待 lead 核對。
+- **v0.11.0**：picks=1（`6bcef2b`，D-093），skipped=4，沒有變動。
+- **版號**：維持 v0.12.0（開放線），不變更。
+- **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh；Reply 區未寫「**規劃完成：**」，v0.12.0-rc.1 不切。
