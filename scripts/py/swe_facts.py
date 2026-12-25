@@ -105,6 +105,12 @@ def held_by_lead(h):
     return bool(HOLD_RE.search("\n".join(body)))
 
 
+def task_held(ctx, tid):
+    """Task ID 最新 swe 派工單（<TaskID>-*swe-*.md，排除 verify-fail／merge-platform）有停放標記 → True。"""
+    tickets = [p for p in ctx.handoff.glob(f"{tid}-*swe-*.md") if "verify-fail" not in p.name and "merge-platform" not in p.name]
+    return bool(tickets) and held_by_lead(max(tickets, key=lambda p: p.stat().st_mtime))
+
+
 def asks_lead(h):
     """派工單 h 的 ## Reply 區有「請 lead 裁決／無變更」結論 → True。"""
     return bool(h) and bool(DECIDE_RE.search(L.reply_section(h) or ""))
@@ -413,6 +419,8 @@ def facts(ctx, lbl, cwds=()):
         if opened and not newer(vf, mr) and not rejected:
             return ("wait", tid, f"已開 task PR（紀錄 {mr}，head {head[:12]} 與分支一致），等 review／CI／合併；這段時間不要改分支（衝突或退回時推進器另行通知）。"
                     + (f"暫緩合併中（**暫緩合併：** {hold}）：通過後也不合併，解除後推進器照常合併。" if hold else ""))
+        if held_by_lead(h) and not handed():   # SWE-hold（2026-12-26 review）：退回／衝突也不催，先於 conflict／fix 判斷（PR #827 review）
+            return ("held", tid, f"lead 已裁決停放（{hs} 內有 **停放（lead 裁決）：**）：不催 swe 改 code／commit；{wt}（分支 {br}）的 {n} 個 commit、{dirty} 個未提交改動保留，worktree 不動。推進器關 tab 釋放 swe 名額；恢復時 lead 派新單。")
         if (handed() or opened) and (newer(vf, mr) or rejected) and last_section_conflict(vf):
             return ("conflict", tid, f"task PR 與 main 衝突（衝突退回單 {vf}），GitHub 無法合併。下一步：先在 worktree 併 main：`git -C {wt} merge main`（不要 rebase／force），"
                     f"解衝突（Edit 工具改檔，保留 main 既有程式碼；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過）→ `git -C {wt} commit`（訊息含 {tid}）→ "
@@ -426,8 +434,6 @@ def facts(ctx, lbl, cwds=()):
         if hold and dirty == 0 and (opened or handed()):
             return ("wait", tid, f"已開 task PR 且暫緩合併（紀錄 {mr}：**暫緩合併：** {hold}）；審查與 CI 照常，解除前不合併。"
                     "這段時間不要改分支；tab 可關，解除後由推進器照常合併（退回時另行通知）。")
-        if held_by_lead(h) and not handed():   # SWE-hold：lead 裁決停放 → 不催 swe（見 HOLD_RE）；已合入者照常 wait／done
-            return ("held", tid, f"lead 已裁決停放（{hs} 內有 **停放（lead 裁決）：**）：不催 swe 改 code／commit；{wt}（分支 {br}）的 {n} 個 commit、{dirty} 個未提交改動保留，worktree 不動。推進器關 tab 釋放 swe 名額；恢復時 lead 派新單。")
         if dirty > 0:
             return ("dev", tid, f"{wt} 有 {dirty} 個未 commit 的改動。下一步：改完後本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過，再 git -C {wt} commit（CI 仍為最終判定）（訊息含 {tid}）。")
         if n == 0 and handed():
@@ -463,6 +469,8 @@ def main(argv):
     if len(argv) < 3 or argv[0] != "--root":
         print("unknown\t?\t用法：swe_facts.py --root <repo> <label> [<pane cwd>…]｜--root <repo> --wt <label>")
         return 2
+    if argv[2] == "held" and len(argv) > 3:   # swe-fix-start.sh：該任務最新 swe 派工單是否有停放標記（退出碼 0＝停放）
+        return 0 if task_held(L.Ctx(argv[1]), argv[3]) else 1
     if argv[2] == "--wt":   # lib-roles.sh swe_wt：最新派工單指定的既有 worktree
         ctx = L.Ctx(argv[1])
         h = latest_ticket(ctx.handoff, argv[3], session_task(ctx) if argv[3] == "swe-ommd" else "") if len(argv) > 3 else None
