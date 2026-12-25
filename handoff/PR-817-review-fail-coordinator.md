@@ -66,3 +66,14 @@
 
 **未完成：** 推送到 PR head。pr-open.sh 在本 agent session 被 hook 擋下（只允許 coordinator 執行），未重推，未用其他方式推送，未 gh pr merge。
 **下一步（需 coordinator）：** 在主 tree 執行 `scripts/pr-open.sh pr/no-release "<標題>" <說明檔>` 重推 9f1279973，等新 review；PASS 後由 pr-merge.sh 合併。
+
+### Reply（agent 2026-12-25，第二輪）
+
+**修正（本機，未推送）：** `pr/no-release` 壓成單一 commit `61eabe648`（base 38246d2e5，tree 含以下全部修正）。
+- scripts/py/regress_line.py：`ver_key` 去掉 `-main.g<sha9>`／`-rc.N` 後綴再比較，修正 `int("0-main")` 拋例外吞掉驗收回歸。單元測試 MainVersion（2 項）加入 test_regress_line.py；test_regress* 全套 OK。
+- 第一輪修正仍在：deploy_main.py rollback 不裝回、pump 規則 14 main 版號不推 changelog（grep 判斷，避開 bash_lint 的 jq 規則）。
+- regress-acceptance.sh 本 commit 不改動（曾改 SVL 行，因含 jq 被 bash_lint 擋，已還原）。
+- 檢查：bash_lint（38246d2e5..HEAD）OK、module_lint OK、deploy-ci-test 176 OK、pump-blocker 138 OK（第一輪結果，之後程式未改動）。
+
+**未完成：** 推送到 PR head 仍需 pr-open.sh；本 agent session 不能執行，未推送、未 gh pr merge。
+**需 coordinator：** `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-open.sh pr/no-release "<標題>" <說明檔>`（壓縮歷史後為強制更新，pr-open 會先刪遠端再推）。
