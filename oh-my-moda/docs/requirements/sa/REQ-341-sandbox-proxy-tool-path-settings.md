@@ -15,8 +15,8 @@
 
 # 功能需求
 - **FR-341-01（httpProxyPort）：** 數字，本機 TCP 埠。設定後，沙箱內命令的 HTTP 流量改送該埠，ommd 不再執行自己的 proxy，且**停止套用** ommd 的網域清單與網路提示（使用者 proxy 接管過濾）。未設定時 ommd 執行自己的 proxy（REQ-073）。
-  - 範圍限制（照 CC）：`allowManagedDomainsOnly` 設定時，只有 managed 來源的埠有效；專案與本機設定中的埠被忽略。
-- **FR-341-02（socksProxyPort）：** 數字，本機 TCP 埠，語意同 FR-341-01，套用於 SOCKS5 流量。兩埠可各自設定。
+  - 範圍限制（照 CC，sandbox-admin-config 同一條件）：managed 設 `sandbox.enabled: true` 且（`allowManagedDomainsOnly: true` 或 `allowUnsandboxedCommands: false`）時，專案與本機設定中的 `httpProxyPort` 被忽略（視為未設定，ommd 記錄一次警告）；其餘情況照常生效。
+- **FR-341-02（socksProxyPort）：** 數字，本機 TCP 埠，語意同 FR-341-01（含同一條件下專案與本機層被忽略），套用於 SOCKS5 流量。兩埠可各自設定。
 - **FR-341-03（socatPath）：** 字串，managed 來源。絕對路徑；相對路徑被丟棄，改用 `PATH` 尋找 `socat`。未設定時照 `PATH`。
   - 此路徑同時用於 REQ-073 的啟動相依檢查與每個沙箱命令的包裝。
 - **FR-341-04（enableWeakerNestedSandbox）：** 布林，預設 `false`。`true` 時，沙箱在無特權 Docker 容器內執行，bwrap 無法掛載新的 `/proc`，改為 bind 掛載容器既有的 `/proc`（會暴露行程資訊，隔離降低）。
@@ -31,7 +31,7 @@
 
 # 驗收條件
 - AC-341-01（FR-341-01）：`httpProxyPort: 18080`（managed 未限制）且沙箱啟用，命令 `curl` 經 `HTTP_PROXY`／連線流量到達該埠；ommd 自己的 proxy 不監聽。
-- AC-341-02（FR-341-01）：設定 `allowManagedDomainsOnly` 為 managed，專案層寫入 `httpProxyPort` → 忽略，沙箱仍使用 ommd proxy。
+- AC-341-02（FR-341-01）：(a) managed 設 `sandbox.enabled: true`、`allowManagedDomainsOnly: true`，專案層寫入 `httpProxyPort` → 忽略，沙箱仍使用 ommd proxy，有一次警告；(b) managed 設 `sandbox.enabled: true`、`allowUnsandboxedCommands: false`（不設 allowManagedDomainsOnly），專案層寫入 `httpProxyPort` → 同樣忽略；(c) managed 只設 `sandbox.enabled: true`，專案層寫入 → 照常生效。`socksProxyPort` 同樣測（FR-341-02）。
 - AC-341-03（FR-341-02）：`socksProxyPort` 設定後，SOCKS5 流量改送該埠。
 - AC-341-04（FR-341-03）：managed `socatPath` 指向自建的假 socat（絕對路徑）→ 相依檢查與包裝使用該檔；相對路徑 → 丟棄，使用 `PATH`。
 - AC-341-05（FR-341-04）：`enableWeakerNestedSandbox: true` → 啟用時有隔離降低的說明；(a) managed 未設上述兩條件：專案層 `true` 生效並有隔離降低說明；(b) managed 設 `sandbox.enabled: true` 與 `allowManagedDomainsOnly: true`：專案層 `true` 被忽略並有一次警告。
@@ -54,3 +54,4 @@
 - 2026-12-25：新增草案（SA，cc-changelog 巡檢 UPTODATE v2.1.358 後的總表缺口）。
 - 2026-12-25：PM 採用（SA-404）；OQ-1～3 裁決寫入開放問題段。
 - 2026-12-25：SA 依 OQ-2 補擷取 CC sandbox-admin-config，FR-341-04、AC-341-05 改為 CC 的 managed 條件規則（與 PM 保守預設不同，待 PM 確認）。
+- 2026-12-25：同一條件補上 `httpProxyPort`、`socksProxyPort`（FR-341-01、02、AC-341-02）。
