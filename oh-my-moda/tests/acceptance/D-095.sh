@@ -22,7 +22,9 @@ for l in sys.stdin:
     print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}), flush=True)
 ''')
 MCP, MCP_ARGS = mcp_call("qa", "ping")     # v0.11.0 起是 mcp__qa__ping，之前是通用的 mcp 工具（SA-305）
-ASK = r"Allow this action\?"
+ASK = r"1\. Yes[ \t]*\n[ \t]*(?:❯[ \t]*)?2\. No"    # SA-355 M12：核准改為 Yes／No 選單（舊：Allow this action?）
+def pick_no(c): c.tm("send-keys", "-t", c.tag, "-l", "2")     # 數字 2 = No（不送 Enter；選 No 會中斷回合）
+def pick_yes(c): c.tm("send-keys", "-t", c.tag, "Enter")      # Enter = 游標所在的 Yes（游標預設在第 1 項）
 UUID = "00000000-0000-4000-8000-000000000000"
 MAN = ("--permission-mode", "default")
 def free(c):
@@ -76,14 +78,14 @@ def tui_gated(tool):
     r = session(c, *MAN)
     before, why = changed(c), "Manual mode: per-call approval required" in c.screen()
     if r == "詢問":
-        c.key("n")
+        pick_no(c)
         c.wait("STUB-DONE", 15)
     check("2/" + ("mcp" if tool == MCP else tool), r == "詢問" and not before and not changed(c), "互動 Manual：%s（含 Manual mode 原因=%s）；答 n 後結果「%s」；副作用 %s" % (r, why, one(text_of(c.results), 110), changed(c)))
 
 def tui_yes(tool, name):
     c = new("t-yes-" + name, gated, tool)
     r = session(c, *MAN)
-    c.key("y")
+    pick_yes(c)
     ok = c.wait("STUB-DONE", 15)
     check("2/%s-y" % name, r == "詢問" and ok and changed(c) == [name], "%s 答 y 後執行（對照，證明標記有效）：%s，副作用 %s" % (tool, r, changed(c)))
 
@@ -191,14 +193,14 @@ def s_tui_out():
     t = "ti-out"; IN, OUT = paths(t)
     c = wcase(t, [("EnterWorktreeTool", {"path": OUT})])
     r = session(c, *MAN); n = len(re.findall(ASK, c.screen()))
-    c.key("n"); c.wait("STUB-DONE", 15)
+    pick_no(c); c.wait("STUB-DONE", 15)
     check("2/tui-out", r == "詢問" and n == 1 and wts(c) == 3, "互動 default，path 進入庫外 worktree：%s，詢問次數 %d；答 n 後 worktree 數 %d" % (r, n, wts(c)))
 
 def s_tui_rm():
     t = "ti-rm"
     c = wcase(t, [("EnterWorktreeTool", {"name": "tr"}), ("write", {"path": "u.txt", "content": "x"}), ("ExitWorktreeTool", {"action": "remove", "discard_changes": True})], user={"permissions": {"allow": ["write", "Write"]}})
     r = session(c, *MAN); n = len(re.findall(ASK, c.screen()))
-    c.key("n"); c.wait("STUB-DONE", 15)
+    pick_no(c); c.wait("STUB-DONE", 15)
     check("2/tui-rm", r == "詢問" and n == 1 and wts(c) == 4, "互動 default，有未追蹤檔案的 remove 加 discard_changes：%s，詢問次數 %d；答 n 後檔案保留 worktree 數 %d" % (r, n, wts(c)))
 
 MAP = {"EnterWorktree": "EnterWorktreeTool", "ExitWorktree": "ExitWorktreeTool"}
