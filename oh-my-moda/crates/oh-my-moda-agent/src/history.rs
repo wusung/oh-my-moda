@@ -284,6 +284,30 @@ pub struct HistoryRecorder {
     record_keeper: Option<session_record::RecordKeeper>,
 }
 
+/// 建立 sessions 目錄並設為 0700（REQ-201 NFR-201-01：transcript 含貼上全文，不得給其他使用者讀取）。
+/// 目錄已存在時也收緊權限；Windows 無 POSIX 權限位元，略過。
+fn create_private_dir(dir: &std::path::Path) -> std::io::Result<()> {
+    fs::create_dir_all(dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
+}
+
+/// transcript 檔的開啟選項：新建時 0600（append）。
+fn private_file_options() -> OpenOptions {
+    let mut opts = OpenOptions::new();
+    opts.create(true).append(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    opts
+}
+
 impl HistoryRecorder {
     /// Open (or create) the history file at `path`, seeding the in-memory
     /// buffer with `initial` (the entries read at resume time). Tool calls
@@ -291,7 +315,7 @@ impl HistoryRecorder {
     pub fn open(path: PathBuf, initial: Vec<HistoryEntry>) -> Self {
         let file_ok = path
             .parent()
-            .map(|p| fs::create_dir_all(p).is_ok())
+            .map(|p| create_private_dir(p).is_ok())
             .unwrap_or(false);
         Self {
             path,
@@ -316,7 +340,7 @@ impl HistoryRecorder {
         if let Some(keeper) = &self.record_keeper {
             keeper.ensure();
         }
-        if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&self.path) {
+        if let Ok(mut f) = private_file_options().open(&self.path) {
             let _ = writeln!(f, "{line}");
         }
     }
