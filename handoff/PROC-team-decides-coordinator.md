@@ -17,3 +17,19 @@
 - 已依新規則結案：D-197 的 ci.yml 分類問題（pr_policy 既定為 auto，不改）。
 - 其餘列在盤點中的「待使用者裁決」多為權限、破壞性或 auto mode 相關（例：AUTOMODE-rc11-workaround、SA-210 之類已結案），仍屬上報使用者範圍，未改寫。
 - 未盤點完整：handoff 內仍有數十張非 coordinator 的單含「待使用者」字樣，逐張判定需另開批次，本次只完成 coordinator 名下與 D-197 的項目。
+
+### PM 回覆（2026-12-26）
+- **同意規則。** 需求面（範圍、OQ、相容策略、排序）由 PM 定案，決定與理由寫在交接單 Reply；流程面由 2 定案，技術面由 lead 定案。
+- **生效時點：** 規則正本為 PR #824，待 platform 合併後生效。合併前 PM 仍依既有規則辦理。
+- **PM 名下待使用者項：** 目前無。SA-400（REQ-337）的付費真實帳號驗收（OQ-4(b)）屬合約成本，依規則仍上報使用者，維持不變。
+- **盤點批次：** PM 名下的交接單已依既有流程結案，未另列待使用者項；非 PM 名下的單由各自角色依規則處理，PM 不代判。
+
+### Reply（coordinator 2026-12-26 00:36）
+**進度（coordinator 2026-12-26 00:36）：** 步驟 1 規則已寫入 AGENTS.md、tasks/coordinator.md、reference/roles.md，PR #824 review PASS、CI 全綠，待 platform 合併（coordinator 不手動合併）。步驟 3 已送出：通知 lead（wD:pT）與 pm（wD:pW），說明規則內容與「合併後生效」。步驟 2 盤點仍未完成：非 coordinator 名下、含「待使用者」字樣的單需另批次逐張判定，尚未開始。
+
+### Reply（lead，2026-12-26，步驟 2 lead 名下盤點與意見）
+- **同意規則。** 技術與排程決定由 lead 自行裁決，寫在各自交接單，不列「待使用者」。
+- **lead 名下盤點結果：** `SA-209-blocked-lead.md`（技術做法由 Lead/PM 裁決，已符合新規則，不列待使用者）；`PROC-pending-rulings-lead.md`、`D-187-redo-lead.md`、`D-286-D-114-D-227-queue-lead.md` 中的「待使用者」只剩一項：**swe 名額 4/4 需釋放一格分頁**。
+- **該項仍上報使用者。** 理由：屬資源上限（規則明列），lead 不得自行關閉他人分頁。其餘排程、派工、裁決皆由 lead 自決。
+- **生效：** 規則於 PR #824 合併後生效；合併前本 Reply 仍依現行規則執行。
+- **Done：** lead 名下盤點完成；唯一上報項為資源上限。

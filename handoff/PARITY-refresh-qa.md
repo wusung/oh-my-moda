@@ -18,3 +18,8 @@
 ## Reply
 
 **Received**（qa，2026-12-25 22:55 CST）。預計開始時間：先完成手上的 ACCEPT（D-177～D-181）驗收，之後接續本單；目前 D-180 已完成讀取、D-177 仍在讀 REQ，無法先給確切時刻，完成 ACCEPT 後於本段補上實際開始時間。
+
+### lead 督導核對（2026-12-26）
+- 狀態：qa 分頁 `wD:p3B3` 仍在 D-177～D-181 ACCEPT 批次，本單尚未開始（qa 自報）。
+- 排程：本單排在該批次之後；SA-172 補測（`handoff/SA-172-scratchpad-qa-lead.md`）已完成，不佔用此排程。
+- lead 不派 swe，本單為 qa 工作。名額與 qa 分頁無法由 lead 加速。**Done：** 排程保留，待 qa 完成 ACCEPT 批次後開始。

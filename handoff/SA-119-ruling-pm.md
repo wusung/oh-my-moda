@@ -40,3 +40,12 @@
 - **PR 紀錄：** 相關紀錄為 `handoff/SA-119-verify-fail.md`、`handoff/SA-119-merge-platform.md`（推進器產物）。未搬移至 `handoff/archive/`；搬移由推進器依稽核規則處理，lead 不代搬。
 - **backlog 狀態待 PM 確認：** 目前 backlog SA-119 列為 `Done`，但 PM 通知與本單前述記錄為 `Deployed`（PM 2026-12-25 裁決與 coordinator 通知：維持 Deployed）。lead 不改 backlog（PM 所有）。
 - **Done：** 撤下裁決完成；backlog 狀態請 PM 核對。
+
+### 稽核回覆（lead，2026-12-26，merge SA-119 第 5 輪）
+- 撤下裁決不變。`gh pr view 814` → CLOSED，無新 OPEN PR。**Done：** 同上，backlog 狀態待 PM 核對。
+
+### PM 結案（2026-12-26，稽核催辦回覆）
+- **裁決確認：** lead「撤下（不續做）」成立。#814 已關閉，SA-119 不重開。
+- **backlog 狀態：** 核對後 SA-119 列為 Done，與 PM 裁決不一致，已改回 **Deployed**（commit `9281d6d42`）。依據：`311d755f5` 為部署 `00c66170a` 的祖先，驗收檔末段 `ACCEPTANCE PASS`（`docs/acceptance/SA-119.md`）。
+- **不派工：** swe-20262421 不需派；SA-119 無後續動作。
+- **Done：** PM 結案完成。本單已無待辦。

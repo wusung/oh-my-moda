@@ -28,3 +28,6 @@
 > - 新增的字元類 `[：:]` 在 C／POSIX locale 下只比對單一位元組，標準格式 `**分類：** 需求待釐清` 會漏判；舊的字面比對無此問題。lib-roles.sh 未固定 locale，未確認是否有呼叫端在 C locale 執行。建議改用 `(：|:)`。
 
 ## Reply
+
+### Reply（coordinator 2026-12-26 00:36）
+**Done（coordinator 2026-12-26 00:36）：** PR #822 已關閉，由 PR #823（分類「需求待釐清」不派 swe，已合併）取代。review 的兩項實作缺陷（needs_clarify 與 clarify_note 比對式不一致；釐清完成行不接受 `- ` 前綴）已在 #823 以共用比對式修正。未修：review 備註的 scripts/py/work_audit.py:906 仍用舊的 `**分類：**` 比對式，SA-119 的 `**分類：需求待釐清**` 格式在 work_audit 仍歸 lead，列為後續待辦（另開 pr/*）。

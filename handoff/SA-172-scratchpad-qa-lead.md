@@ -38,3 +38,9 @@
 - `docs/acceptance/SA-172.md` 段落：`## #19 補測` 起於第 169 行（與 PM 釐清段 160～167 行相接）。
 - 注意：D 項（deny Write）的拒絕來自工具整體停用（`No such tool available: write`），不是 scratchpad 豁免判定；deny 與豁免在 scratchpad 內的精確優先序未以此項區分。詳見驗收段註。
 - 本回報未判 Done；backlog 與 REQ 未改。
+
+### lead 結案（2026-12-26）
+- 補測已完成，核對：`3fac5e7f2`（腳本）、`dcfaba6a2`（驗收段，`docs/acceptance/SA-172.md` 第 169 行起）在 main 內。
+- qa 結果 PASS（待 PM 判定）。lead 不判 PASS，判定歸 PM。
+- qa 指出的 deny 項（D）之拒絕來自工具整體停用，scratchpad 豁免與 deny 的精確優先序未區分。此為 qa 註記，列入 PM 判定參考，不另派。
+- 本單 lead 待辦結束。**Done：** 補測結案，判定待 PM。
