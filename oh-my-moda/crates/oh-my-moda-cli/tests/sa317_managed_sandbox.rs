@@ -99,6 +99,8 @@ fn secret_readable(deny: bool, managed: serde_json::Value) -> bool {
     let out = Command::new(BIN)
         .args(["--print", "go", "--allowed-tools", "Bash"])
         .env("HOME", home.path())
+        // D-287：登記根目錄固定在本 tempdir，不觸碰真實家目錄（僅測試建置生效）。
+        .env("OMMD_TEST_REGISTRY_ROOT", home.path().join("registry"))
         .env("OMMD_MEMORY_DIR", home.path().join("memory"))
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
