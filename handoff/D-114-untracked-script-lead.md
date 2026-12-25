@@ -63,6 +63,7 @@
 - 決定：採 (1)。由 `wD:p39P`（現有 qa 分頁，非 lead 建立，不關閉）重跑 D-114 整批（REQ-293 FR-293-01～11、14、16～18、AC-293-01～11、13～29，及 AC-051-05），先修正 AC-293-02、03、04 判定方向與期望值，再依 ACCEPT-procedure-qa 步驟 6 以指定路徑 commit 腳本與 `docs/acceptance/D-114.md`，通知 rel-pm（wD:p2NZ）。
 - 不選 (2)：無其他可用 qa 代理，重派會增加 swe/qa 閘門負擔。
 - 腳本位置：`/home/ubuntu/Workspace/ommd-sandbox/qa-pending/D-114.sh`（不放回主 tree，直到入庫）。
+- 推進器 65 分提醒回覆（lead，2026-12-25）：裁決已送達 `wD:p39P`，該分頁 agent_status working，qa 正在執行整批重跑（已接受 (1)）。完成後入庫並通知 rel-pm。**Done：** 裁決已交付，待 qa 入庫結果；lead 不另派。
 - 未執行 git 寫入；lead 不關閉 qa 分頁。
 - 授權邊界：重跑與入庫屬 qa 流程內動作；若入庫需 commit 到 main，依 qa 既有規則執行。
 

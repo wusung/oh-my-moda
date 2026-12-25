@@ -57,4 +57,6 @@ Date:   Fri Dec 25 04:21:36 2026 +0800
 
 **推進器 81 分提醒回覆（lead，2026-12-25）：** 本單已結案段，但衍生單結果已完成；僅待 PM 判定 AC-073-42 FAIL 與 defect 登錄。lead 不自行判定、不派 dev。**Done：** 同上。
 
+**推進器 62 分提醒回覆（lead，2026-12-25）：** 無新動作。待 PM 判定（見上）。**Done：** 同上。
+
 **衍生單結果（lead，2026-12-25，推進器 61 分提醒）：** 衍生單 `V0110-main-D-227-accept-qa.md` 已完成 AC-073-41（PASS）與 AC-073-42 第一輪（FAIL，待 PM）。PM 釐清後的重測單 `V0110-main-D-227-AC42-retest-qa.md` 也已完成，結果 `QA 實測：FAIL（待 PM 判定）`，`docs/acceptance/D-227.md` 末尾為 `ACCEPTANCE FAIL`，分類「實作缺陷」。依 PM 釐清，不符 FR-073-21 須由 PM 另登錄 defect；lead 不替 PM 登錄，也不派 dev。**Done：** qa 實測已結案，判定與 defect 登錄待 PM。
