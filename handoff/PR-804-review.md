@@ -19,3 +19,17 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-804-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** d556a9766771c3cae424c14e262a2d92219ff797
+**Review：** FAIL
+
+- D-187｜實作缺陷｜SIGTERM 不再關閉 MCP stdio 伺服器（刪掉 D-036 既有行為）。`active_registry.rs` 的 `trap_term` 由 `main.rs:106`（`proc_privacy::start`）在最早時點安裝 SIGTERM 處理函式；`oh-my-moda-mcp/src/child_registry.rs:174-187` 的 `install_signal` 只在原處置為 `SIG_DFL` 時安裝，因此 Linux 上登記成功後永遠跳過 SIGTERM。重現：設定一個忽略 stdin EOF 與 SIGTERM 的 stdio MCP 伺服器（`oh-my-moda-mcp/tests/fixtures/fake_mcp_server.py stubborn`），啟動互動模式或 `ommd -p`，連線後對 ommd 行程送 `kill -TERM`。修改前：`on_signal` 執行 `shutdown_all`，伺服器被結束。修改後：`cleanup::on_signal` → `on_term` → `SIG_DFL` 後結束，`shutdown_all` 未執行（`atexit` 不因訊號執行），伺服器殘留。
+
+摘要：以上為靜態追蹤結果（本審查只讀，未實跑）。啟動順序已核對：`default.rs:145`／`interactive.rs:88` 的 `register_mcp_tools` 早於 `attach_history` 的 `cleanup::install`，所以修改前 `child_registry` 裝得上 SIGTERM。既有的 `shutdown_test.rs` 直接使用函式庫，不經 ommd 的 `main`，CI 全綠測不到。修正後需補一個經由 ommd 執行檔的 SIGTERM 回歸測試（stubborn 伺服器）。SIGINT、SIGHUP 不受影響。
+
+**備註：**
+- `proc_guard.py` 檔頭假設 ommd 的 environ 可讀，本 PR 之後不可讀：argv 不含絕對路徑的常駐 ommd 會成為「無證據」並涵蓋全部路徑，`wt-cleanup.sh`、`tmp_gc.py` 在其存活期間全部 KEEP（偏安全側，但清理停擺），建議交 lead 確認。
+- `prune_stale` 會刪掉讀起來無法解析的登記檔：`fail_closed` 寫入的 `unparseable` 標記會被下一個啟動的 ommd 清除；另一個 ommd 在 `fs::write` 截斷與寫入之間讀到空檔時，也會刪掉存活行程的登記。建議以暫存檔加 rename 寫入，且 pid 存活時不刪。
+- 以不同 `HOME`／`XDG_STATE_HOME` 啟動的 ommd（例如驗證沙盒）登記在別處，清理腳本讀不到，此時只剩 `proc_guard` 的證據判定。
+- `docs/changelog.md` 依規定只由 PM 寫入，本 PR 直接新增「未發布」段。
+- `wt_target_gc.py`、`wt_sweommd.py`、`sandbox_gc.py` 未改，PR 說明已列出並待 lead 裁定，本次不列缺陷。
