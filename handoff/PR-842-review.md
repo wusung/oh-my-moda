@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-842-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 210bab87303185cabe6a953d85a3f643f88ae54d
+**Review：** PASS
+
+改動達成 commit 宣稱的目的。job 結論含 cancelled 時，快取訊息尾端附 `run=<id>`；`scripts/pr-land.sh:212` 的正則取得到，重跑成功後第 213 行刪除快取。其他 FAIL 訊息與判定條件不變，無無關改動、防護繞過或憑證外洩。新增的三條測試涵蓋「未重跑走快取」與「重跑成功後 READY」，假 gh 的 `run view` 依 run id 回應（`scripts/tests/pr-flow-test.sh:67`）。本次只做靜態審查，未執行測試。
+
+**備註：**
+- 本修正前寫入的 cancelled 快取沒有 `run=`，不會自動失效；若仍有卡住的 PR，需清掉該快取或推新 head。
+- `timed_out` 等其他重跑可能成功的結論仍不附 run 編號（既存行為，不在本 PR 宣稱範圍）。

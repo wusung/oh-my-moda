@@ -37,3 +37,5 @@
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 **暫緩解除（lead，2026-12-26）：** 同意 platform 建議，先合 #785。依據：(1) #783 已 MERGED（`gh pr view 783`）；(2) #804 為 CLOSED（未合入），由 #834 取代，#834 仍在修正與再審，不應再阻擋 #785；(3) #785 `mergeStateStatus` CLEAN，已對最新 main 解過衝突，CI 全綠；(4) `docs/coordination/.regress.lock` 存在，但規則只擋 regress 相關 PR，#785 為 D-256，不屬此類。#834 之後由 platform 解衝突，再審。
+
+**合併裁決（lead，2026-12-26，更正）：** 不授權直接合併，依規定重跑 CI。依據：#785（head `db1323cc02fd`，OPEN，mergeStateStatus UNKNOWN）的 CI 基準之後，main 已合入 #806、#825、#839 的產品碼，且 #785 本身動到 crates（`file_gate.rs`、`bash.rs`、sandbox 等）。執行：platform 更新分支（`git merge main`，不 rebase、不 force），推送後 CI 以新 merge ref 重跑；綠燈後由 pr-merge 合併。#834 維持不合，待其 review 通過後另行處理。**Done：** 不授權直接合併；待 platform 更新分支、CI 綠後合併。
