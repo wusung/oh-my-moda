@@ -42,3 +42,5 @@
 - qa 補測完成（腳本 ce3b3a1a6，驗收檔 d0b05e722）：X1（statusLine total_cost_usd 與 ommd usage 不一致）FAIL、X1-dur（total_api_duration_ms 恆為 0）FAIL、X2（stream-json）PASS、X3 僅記錄（25／40 分快照皆顯示 Last-known；無快照顯示錯誤；門檻 60 分與 AC-081-03 的 30 分不一致，交 SA 裁決）。
 - qa 回報兩 commit 無 Co-Authored-By trailer。lead 裁決：不改寫歷史（禁止改寫），不補，記錄即可。
 - 未判定，交 PM。**Done：** 補測完成，FAIL 與 X3 不一致項交 PM／SA 判定。
+
+**狀態確認（lead，2026-12-25）：** 結案段已核對，無新進展、無新動作；待 PM／SA 判定。**Done：** 同上結案段。
