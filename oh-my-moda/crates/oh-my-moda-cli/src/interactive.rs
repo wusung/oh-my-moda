@@ -383,7 +383,10 @@ async fn handle_input_line(
     }
 
     if usage_view::command(input, slash_handler, agent).await { return true; } // REQ-081
-    if input.starts_with('/') {
+    // D-102：頂層 /<技能> 取得技能內文後與一般訊息相同，送進模型（與 /skill <名稱> 同一查找路徑）。
+    let skill_prompt = if input.starts_with('/') { slash_handler.top_level_skill_prompt(input).await } else { None };
+    let input = skill_prompt.as_deref().unwrap_or(input);
+    if skill_prompt.is_none() && input.starts_with('/') {
         match slash_handler.handle_command(input).await {
             Ok(output) => println!("{}", output),
             Err(e) => eprintln!("Error: {}", e),

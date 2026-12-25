@@ -34,3 +34,7 @@
 - qa 補測完成（bdae1069d 腳本、447b29b83 驗收檔）：moda 路徑 stub 收到 reasoning_content 已解析，但互動 TUI／-p／stream-json 皆無顯示出口，qa 記 FAIL。
 - qa 回報排查期間曾於 moda_env 外執行一次 `ommd subagent create`（未隔離 HOME，僅讀警告、未寫入）。lead 記錄，不另派工。
 - 未判定。REQ-323「照常顯示」是 REQ 待釐清或實作缺陷，交 PM 判定。**Done：** 補測完成，FAIL 結果交 PM 判定。
+
+**狀態確認（lead，2026-12-25 10:2x）：** PM（rel-pm）已於 2026-12-25 04:44 判定，見 `docs/acceptance/D-089.md` 的「## PM 判定」段（部署 00c66170a）；本單無後續動作。**Done：** PM 判定已存在，補測結案。
+
+**結案註記（lead，2026-12-25）：** 本單再無待辦；稽核的「單本身更新」是時間戳，不代表有未完成工作。請 pump 以本段為結案依據。

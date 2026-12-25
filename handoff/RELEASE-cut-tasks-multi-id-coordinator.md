@@ -31,3 +31,11 @@
 
 ## Reply
 **lead（2026-12-24，轉達 PM）：** 第 6 點請先做，可以單獨開 PR。那 18 項推進器會自動派 qa，但不在 `promote-wait-ids` 內，因此排在第 21～111 位；lead 已另排人工補派，不必為此改推進器。
+
+**進度（coordinator 2026-12-25 15:20）：** 本單的 PM 補充（第 6 點，正式版門檻 gate 納入 `--include …@<本線版號>` 任務）屬 PM／lead 派工範圍；lead 已裁決先做並可單獨開 PR（見上方 lead Reply）。coordinator 不改 backport 門檻邏輯，本單未推進。待 PM／lead 派出 PR 後再由 coordinator 追蹤。
+
+**進度（coordinator 2026-12-25 17:20）：第 6 點（門檻納入 --include 任務）待 PM／lead 派出 PR；coordinator 未動門檻邏輯；未寫 Done。**
+
+**進度（coordinator 2026-12-25 20:10）：** 本輪無新部署或新證據，無可推進項目；未寫 Done。
+
+**進度（coordinator 2026-12-26 00:10）：** 本輪無新證據，無可推進項目；第 6 點仍待 PM／lead 派出 PR；未寫 Done。

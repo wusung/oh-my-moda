@@ -22,7 +22,7 @@ R=$T/repo; FB=$T/bin; FX=$T/fx; BWD=$T/bw; export FX E_LOG=$T/log; mkdir -p "$R/
 REAL=/home/ubuntu/Workspace/oh-my-moda
 sed "s#$REAL#$R#g" "$SRC/scripts/deploy-ommd.sh" > "$R/scripts/deploy-ommd.sh"
 grep -q "$REAL" "$R/scripts/deploy-ommd.sh" && { echo "ABORT 複製的腳本仍指向真 repo"; exit 2; }
-mkdir -p "$R/scripts/py"; cp "$SRC/scripts/py/ommd_version.py" "$R/scripts/py/"   # deploy-ommd.sh 的 --version 比對（REBRAND-version-check）
+mkdir -p "$R/scripts/py"; cp "$SRC"/scripts/py/*.py "$R/scripts/py/"   # deploy-ommd.sh 的 --version 比對（REBRAND-version-check）
 printf '#!/usr/bin/env bash\nexit 0\n' > "$R/scripts/swe-ommd-reload.sh"
 # 假 cargo：共用 fake-bin/cargo（每次呼叫記到 $E_LOG/cargo.log）；本機不編譯，cargo.log 應全程不存在
 cp "$SRC/scripts/tests/fake-bin/cargo" "$FB/cargo"; chmod +x "$FB/cargo"
@@ -49,6 +49,7 @@ case "$1" in
     p=$1
     case $p in
       "repos/wusung/oh-my-moda/actions/workflows/ci.yml/runs?head_sha="*) cat "$FX/runs.json" ;;
+      "repos/wusung/oh-my-moda/actions/artifacts?name=ommd-release"*) cat "$FX/repo_arts.json" 2>/dev/null || exit 1 ;;
       repos/wusung/oh-my-moda/actions/runs/*/jobs*) id=${p#*runs/}; id=${id%%/*}
         n=$(cat "$FX/pending_$id" 2>/dev/null || echo 0)
         if [ "$n" -gt 0 ]; then echo $((n-1)) > "$FX/pending_$id"; cat "$FX/jobs_$id.pending.json"; exit 0; fi
@@ -186,7 +187,7 @@ ok "1 沒有跑 cargo install"  [ "$(cargo_n)" = "$c0" ]
 ok "1 主執行檔＝artifact 的 ommd、權限 0755"  bash -c 'cmp -s "$1" "$2" && [ "$(stat -c %a "$1")" = 755 ]' _ "$P" "$FX/art_$RID/ommd"
 ok "1 舊版保留為 .prev"  cmp -s "$P.prev" "$T/old-ommd"
 ok "1 deployed.json：source、ci_run、ci_why 空、sha256 完整 64 碼"  bash -c '[ "$(jq -r .source "$1")" = ci-run-9001 ] && [ "$(jq -r .ci_run "$1")" = 9001 ] && [ "$(jq -r .ci_why "$1")" = "" ] && [ "$(jq -r .sha256 "$1")" = "$(sha256sum "$2" | cut -d" " -f1)" ]' _ "$ST/deployed.json" "$P"
-ok "1 DEPLOYMENTS.md 記來源、tag v$VER 指向部署 commit"  bash -c 'grep -qF -- "- 來源: CI run 9001" "$1" && [ "$(git -C "$2" rev-parse "v$3^{commit}")" = "$4" ]' _ "$R/DEPLOYMENTS.md" "$R" "$VER" "$SHA"
+ok "1 DEPLOYMENTS.md 記來源、不打任何 tag"  bash -c 'grep -qF -- "- 來源: CI run 9001" "$1" && [ -z "$(git -C "$2" tag -l)" ]' _ "$R/DEPLOYMENTS.md" "$R"
 ok "1 attestation verify 參數：repo、cert-identity＝ci.yml@refs/heads/$BR（完全比對，不用前綴比對的 signer-workflow）、source-digest＝commit、source-ref＝refs/heads/$BR、deny-self-hosted"  \
   grep -qxF "verify $XDG_RUNTIME_DIR/$(sed -n 's#^download-dir '"$XDG_RUNTIME_DIR"'/##p' "$FX/gh.log" | head -1)/ommd repo=wusung/oh-my-moda wf= id=https://github.com/wusung/oh-my-moda/.github/workflows/ci.yml@refs/heads/$BR digest=$SHA ref=refs/heads/$BR deny=1" "$FX/attest.log"
 ok "1 下載到 XDG_RUNTIME_DIR（不在 state 目錄），結束後暫存目錄與 .ommd.new.* 都清掉"  bash -c 'grep -q "^download-dir $1/ommd-ci\." "$2" && [ -z "$(ls -A "$1")" ] && [ -z "$(find "$3" "$4" -maxdepth 1 \( -name ".ci-bin.*" -o -name "ommd-ci.*" -o -name ".ommd.new.*" \))" ]' _ "$XDG_RUNTIME_DIR" "$FX/gh.log" "$ST" "$HOME/.cargo/bin"
@@ -339,7 +340,8 @@ ok "12c deploy-ci.log 只有 CI 來源（沒有本機 cargo install）"  bash -c
 echo "== 14 ci.yml release-bin（審查 A1／A3）：GitHub 代管 runner、needs、最小權限、action 釘 SHA、--locked、attestation、與 build-test 同 toolchain、next-rc.sh"
 RBJ=$(awk '/^  release-bin:$/ {f=1; print; next} f && /^  [A-Za-z0-9_-]+:$/ {exit} f' "$SRC/.github/workflows/ci.yml")
 rbj() { grep -qE -- "$1" <<<"$RBJ"; }
-ok "14 needs: [build-test, lint]"  rbj '^    needs: \[build-test, lint\]$'
+ok "14 needs: [changes, build-test, lint]"  rbj '^    needs: \[changes, build-test, lint\]$'
+ok "14 推 main（程式或 scripts 有變動）也建置，版號帶 commit hash，且寫入 GITHUB_ENV（非註解內）"  bash -c 'grep -qF "refs/heads/main" <<<"$1" && grep -qF "echo \"OMMD_VERSION=0.0.0-main.g\${GITHUB_SHA:0:9}\" | tee -a \"\$GITHUB_ENV\"" <<<"$1"' _ "$RBJ"
 ok "14 runs-on: ubuntu-latest（不用 self-hosted）"  bash -c 'grep -qx "    runs-on: ubuntu-latest" <<<"$1" && ! grep -q "self-hosted" <<<"$1"' _ "$RBJ"
 ok "14 permissions 只有 contents: read、id-token: write、attestations: write"  \
   bash -c '[ "$(awk "/^    permissions:\$/ {f=1; next} f && /^      / {print; next} f {exit}" <<<"$1" | LC_ALL=C sort | paste -sd,)" = "      attestations: write,      contents: read,      id-token: write" ]' _ "$RBJ"
@@ -355,6 +357,28 @@ for t in v0.2.0-rc.1 v0.2.0-rc.2 v0.2.0-rc.10 v0.2.0-rc.099 v0.2.0-rc.99x v0.2.0
 ok "15 只認 v<X.Y.Z>-rc.<不含前導零的整數>，取最大＋1（數值排序）"  [ "$(bash "$SRC/scripts/next-rc.sh" 0.2.0 "$NR")" = 0.2.0-rc.11 ]
 ok "15 版號格式錯 → exit 2"  bash -c '! bash "$1" 0.2 "$2" >/dev/null 2>&1; [ "$(bash "$1" 0.2 "$2" >/dev/null 2>&1; echo $?)" = 2 ]' _ "$SRC/scripts/next-rc.sh" "$NR"
 ok "15 release.sh next_rc 呼叫 next-rc.sh"  grep -qF 'next_rc() { bash "$ROOT/scripts/next-rc.sh" "$1" "$ROOT"' "$SRC/scripts/release.sh"
+
+echo "== 16 --main（版本控管停用）：最新的 main artifact → 安裝；不打 tag；已是最新 → SKIP；rollback 掉的版本不裝回"
+MV=0.0.0-main.g${SHA:0:9}
+goodm() { # [版號] [artifact 的分支]
+  rm -rf "${FX:?}"/*; echo "$SHA" > "$FX/expect_sha"; echo main > "$FX/expect_br"
+  setruns "$(runj $RID "$SHA" push .github/workflows/ci.yml "$REPO" "$REPO" main)"; setjobs $RID; setarts $RID "$(artj $RID)"
+  BI="commit=$SHA"$'\n'"run=$RID"$'\n'"version=${1:-$MV}"$'\n'"lock_sha256=$(printf '%064d' 1)" setart $RID "${1:-$MV} (oh my jet)"
+  printf '{"artifacts":[{"expired":false,"created_at":"2026-12-25T00:00:00Z","workflow_run":{"id":%s,"head_sha":"%s","head_branch":"%s"}}]}' $RID "$SHA" "${2:-main}" > "$FX/repo_arts.json"; }
+mreset() { cp "$T/old-ommd" "$P"; cp "$T/old-stamp" "$ST/deployed.json"; rm -f "$ST/deploy-hold"; }
+mreset; goodm; dep --main
+ok "16 --main：DEPLOY PASS、紀錄 hash／semver、沒有 tag"  bash -c '[ "$1" = 0 ] && tail -1 <<<"$2" | grep -q "^DEPLOY PASS " && [ "$(jq -r .semver "$3")" = "$4" ] && [[ $5 == "$(jq -r .hash "$3")"* ]] && [ -z "$(git -C "$6" tag -l)" ]' _ "$RC" "$OUT" "$ST/deployed.json" "$MV" "$SHA" "$R"
+: > "$FX/gh.log"; dep --main
+ok "16b 再跑一次 → DEPLOY SKIP、不查 gh"  bash -c '[ "$1" = 0 ] && tail -1 <<<"$2" | grep -q "^DEPLOY SKIP " && [ ! -s "$3" ]' _ "$RC" "$OUT" "$FX/gh.log"
+dep --rollback; goodm; dep --main
+ok "16c --rollback 後不自動裝回"  bash -c 'tail -1 <<<"$1" | grep -qF "已被 --rollback" && cmp -s "$2" "$3"' _ "$OUT" "$P" "$T/old-ommd"
+mreset; goodm "$MV" release/v0.2.0; dep --main
+ok "16d 沒有 main 的 artifact → SKIP"  bash -c '[ "$1" = 0 ] && tail -1 <<<"$2" | grep -qF "main 還沒有 CI 執行檔" && cmp -s "$3" "$4"' _ "$RC" "$OUT" "$P" "$T/old-ommd"
+mreset; goodm; dep --main; dep --rollback
+SA0=$SHA; git -C "$R" commit -q --allow-empty -m scripts-only; SHA=$(git -C "$R" rev-parse HEAD); goodm; dep --main; SHA=$SA0
+ok "16f --rollback 後，只改 scripts（程式與被還原版本相同）的 main commit 不裝回"  bash -c 'tail -1 <<<"$1" | grep -qF "與已被 --rollback 的版本程式相同" && cmp -s "$2" "$3"' _ "$OUT" "$P" "$T/old-ommd"
+mreset; goodm 0.0.0-main.g000000000; dep --main
+ok "16e main 建置版號的 hash 不符 → FAIL、主執行檔不變"  bash -c '[ "$1" = 1 ] && tail -1 <<<"$2" | grep -qF "版本不符" && cmp -s "$3" "$4"' _ "$RC" "$OUT" "$P" "$T/old-ommd"
 
 echo "== 13 全程 gh 沒有寫入型呼叫；全程沒有呼叫 cargo（本機不編譯）"
 ok "13 gh-write.log 為空"  bash -c '[ ! -s "$1" ]' _ "$E_LOG/gh-write.log"

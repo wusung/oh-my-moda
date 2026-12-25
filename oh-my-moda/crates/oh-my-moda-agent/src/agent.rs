@@ -622,6 +622,7 @@ impl Agent {
         }
         // REQ-200: hand the interactive-rendering flag down to the loop.
         loop_.render_tool_events = self.render_tool_events;
+        loop_.suppress_spinner = self.is_subagent;
         self.inject_history(&mut loop_);
         // SA-012: hand the event sink (installed by the CLI for --output-format
         // json|stream-json) to the loop, along with the partial-messages flag,

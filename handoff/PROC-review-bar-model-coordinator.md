@@ -27,3 +27,17 @@
 **進度（coordinator 2026-12-25 05:39）：** 實作 PR #812（pr/review-bar-model，head 679d1fac2，POLICY auto，無敏感路徑）。內容：review 分頁模型預設 claude-sonnet-5-6（review_start.py REVIEW_MODEL_DEFAULT，環境變數 OMMD_REVIEW_MODEL 覆寫，非法值不開分頁）；判定標準改為「不確定 → 備註判 PASS」；備註區（**備註 起至 Reply 結尾）不進 FAIL 清單，review_reuse ④ 附帶條件不讀備註。測試：review 97 OK、全量 1518 OK、doc-refs 339 OK、bash_lint OK。**未驗證（需 live）：** 實際啟動模型（分頁狀態列與 patrol.log 的 model 行）；--model 覆寫在 moda 包裝下的行為是假設，未實機驗證；若 CLAUDE_MODA_MODEL 被設定，moda 改走 NIM，sonnet-5-6 可能不可用，本 PR 未處理。待 #812 合入與下一個 review 分頁啟動後補 Done。
 
 **進度（coordinator 2026-12-25 06:35）：** #812 已合入 main（gh MERGED，head 679d1fac2）。仍待 live 驗證：下一個 review 分頁啟動後，讀分頁狀態列模型名與 patrol.log 的 model 行；以及 CLAUDE_MODA_MODEL 設定時的 NIM 路徑風險。驗證完成後寫 Done。
+
+**進度（coordinator 2026-12-25 07:40）：** patrol.log 的 [review] start 行（06:35 wD:p399 PR #813、07:04 wD:p39C PR #804、07:15 wD:p39D PR #813）皆記 model claude-sonnet-5-6。這是啟動設定的紀錄，不是實際模型證據；讀 wD:p39D 分頁輸出未抓到模型名稱。實際模型核對與 NIM 路徑風險仍待驗證，Done 暫不寫。
+
+**進度（coordinator 2026-12-25 08:45）：** 本輪無新的 live 證據。實際模型核對（分頁狀態列）與 NIM 路徑風險仍待驗證，Done 暫不寫。
+
+**進度（coordinator 2026-12-25 09:56）：** 本輪無新證據，無可推進項目；待辦與前次一致（見上方進度行）。
+
+**進度（coordinator 2026-12-25 15:20）：** 本輪無新證據，無可推進項目；待辦與前次一致。未寫 Done。
+
+**進度（coordinator 2026-12-25 16:28）：** 本輪無新證據，無可推進項目；live 驗證（分頁模型名、NIM 路徑）仍待。未寫 Done。
+
+**進度（coordinator 2026-12-25 20:10）：** 本輪無新部署或新證據，無可推進項目；未寫 Done。
+
+**進度（coordinator 2026-12-26 00:10）：** 本輪無新證據，無可推進項目；未寫 Done。

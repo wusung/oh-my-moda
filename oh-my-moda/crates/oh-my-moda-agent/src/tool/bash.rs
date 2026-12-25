@@ -103,9 +103,12 @@ impl Tool for BashTool {
         // Default is 30 seconds per NFL-001.01; OMMD_BASH_TIMEOUT_SECS may
         // override it (e.g. for cold `cargo build --workspace` runs).
         // REQ-073：沙箱啟用時改在 bwrap 內執行；`sandbox` 須活到命令結束。
-        let cwd = std::env::current_dir().ok();
-        let (cmd, sandbox) = sandbox::shell_command(command)?;
-        // 金鑰已由 `config::shell` 移除（D-116）。
+        // D-284：命令在呼叫者執行單元的目錄執行，不依賴行程目錄。
+        let cwd = crate::exec_cwd::current().ok();
+        let (mut cmd, sandbox) = sandbox::shell_command(command)?;
+        if let Some(dir) = &cwd {
+            cmd.current_dir(dir);
+        }
         let mut cmd = tokio::process::Command::from(cmd);
         // REQ-197-06(b)：子程序 env 注入 OMMD_SCRATCHPAD_DIR。
         if let Ok(dir) = std::env::var("OMMD_SCRATCHPAD_DIR") {

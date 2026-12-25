@@ -100,7 +100,7 @@ fn last_reply(entries: &[HistoryEntry], compacted_at: usize) -> Option<Usage> {
 
 /// 目前工作目錄（失敗時為 `.`）。
 pub fn current_dir() -> String {
-    std::env::current_dir()
+    oh_my_moda_agent::exec_cwd::current()
         .map(|d| d.to_string_lossy().into_owned())
         .unwrap_or_else(|_| ".".to_string())
 }

@@ -301,3 +301,51 @@
 - **v0.11.0**：picks=1（`6bcef2b`，D-093），skipped=4，沒有變動。
 - **版號**：維持 v0.12.0（開放線），不變更。
 - **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh；Reply 區未寫「**規劃完成：**」，v0.12.0-rc.1 不切。
+
+### 複查（rel-pm，2026-12-25 09:54，main@7f948aa8b）：仍不能標記；D-187 切分支條件失效
+- `plan_done.py` rc=1。
+- **v0.12.0 預覽**（`scripts/release.sh --plan-picks 0.12.0`，唯讀）：`基底=main@7f948aa8b`，任務清單與 09:23 相同，計畫排除無，picks=0、reverts=0、skipped=0。
+- **D-187：切分支條件失效，需重新定義。**
+  - PR #804（D-187-swe-20262397）狀態為 **CLOSED**，`mergedAt=null`，2026-12-25T01:27:19Z 關閉（`gh pr view` 唯讀確認）。
+  - 依據：lead 於 `handoff/D-187-round-limit-lead.md` 第 7 次退回段裁決「作廢 PR #804 不續做」，理由 (1) 分支落後 main 17 commits 且 UNSTABLE；(2) review FAIL 的 EnterWorktreeTool 問題與 D-284（PR #813）重疊，須等 #813 合入後以新 main 重做；(3) CI 新失敗。
+  - 目前沒有取代 PR。D-187 須等 **PR #813（D-284，OPEN，未合入）** 合入後從新 main 重派，因此不能以「#804 合入」判定切分支條件。
+  - 請 lead 確認 D-187 的新狀態與歸線（仍歸 v0.12.0，或排除）。本 PM 不自行改 backlog。
+- **切分支條件**（更新後）：
+  - D-187：PR #804 已作廢，等 PR #813（D-284）合入後重派，未達成。
+  - SA-303：In Progress，無合入紀錄，未達成。
+  - SA-050：Redo，第 1 批已合入（#797），待 PM 拆代號，未達成。
+  - 切點紀錄漏列修正：未完成，未達成。
+  - SA-017、D-145：台帳仍為 In Progress，程式已合入，待 lead 核對。
+- **v0.11.0**：picks=1（`6bcef2b`，D-093），skipped=4，沒有變動。
+- **版號**：維持 v0.12.0（開放線），不變更。
+- **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh；Reply 區未寫「**規劃完成：**」，v0.12.0-rc.1 不切。
+
+### 複查（rel-pm，2026-12-25 10:25，main@4baafdaf7）：仍不能標記
+- `plan_done.py` rc=1。
+- **v0.12.0 預覽**（`scripts/release.sh --plan-picks 0.12.0`，唯讀）：`基底=main@4baafdaf7`，任務清單與 09:54 相同，計畫排除無，picks=0、reverts=0、skipped=0。
+- **D-187**：lead 已在 `handoff/D-187-redo-lead.md`（4baafdaf7 自動提交）派出重做，前置為 **PR #813（D-284，OPEN，未合入）**，#813 合入前不派、不開 worktree。切分支條件由「#804 合入」改為「#813 合入後 D-187 重做 PR 合入」，目前未達成。
+- **切分支條件**（更新後，未達成）：
+  - D-187：等 PR #813 合入，再由 lead 派重做。
+  - SA-303：In Progress，無合入紀錄。
+  - SA-050：Redo，第 1 批已合入（#797），待 PM 拆代號。
+  - 切點紀錄漏列修正：未完成。
+  - SA-017、D-145：台帳仍為 In Progress，程式已合入，待 lead 核對。
+- **v0.11.0**：picks=1（`6bcef2b`，D-093），skipped=4，沒有變動。
+- **版號**：維持 v0.12.0（開放線），不變更。
+- **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh；Reply 區未寫「**規劃完成：**」，v0.12.0-rc.1 不切。
+
+### 停止（rel-pm，2026-12-25 10:43）：使用者指示取消版本控管，本計畫即刻停止
+- **依據：** 使用者指示「取消版本控管，一律用 Mac 的最新版提供測試」，細節見 `/home/ubuntu/Workspace/oh-my-moda/handoff/PROC-rolling-mac-latest-coordinator.md`。rel-triage 於同日補充指示（見下）。
+- **停止範圍（即刻生效）：**
+  - v0.12.0 出版規劃：不再做「規劃完成」判定、不再做預覽與切分支條件複查、不再追加複查段。
+  - rc 同意檔：rel-pm 不寫、不審；v0.11.0-rc.4 等 rc 同意相關事項一律不再推進。
+  - 版本排除、略過、挑選（`release.sh --plan-picks`、`release-plan.sh`）：不再執行。
+  - changelog 與正式版標記：不再新增版本段。
+- **rel-triage 補充指示（同日）：**
+  - `RELEASE-fail-v0.11.0-rc.2` 不再重跑部署段，撤銷 triage 先前請 PM 重跑的要求。
+  - `release.sh`、backport、凍結線修正一律不再啟動。
+  - 進行中的功能與修正照常。
+- **不停止（照做）：** 進行中的功能與修正、驗收判定（ACCEPT 程序）、交接單 Reply 與提交。
+- **版號與分支：** v0.12.0 開放線、v0.11.0 候選線的狀態停留在本段停止前的內容，不刪除、不回退已出的 tag 或 release。
+- **本停止段不改 backlog、不改 PROC 交接單。** 實作由 coordinator 依 PROC 交接單處理。
+- **D-187、SA-050、SA-303 等切分支條件：** 不再以「切分支」為目標，改依 PROC 交接單的新流程處理，由 lead 決定。

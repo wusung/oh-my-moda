@@ -2,34 +2,38 @@
 **PR:** #813 https://github.com/wusung/oh-my-moda/pull/813
 **分支：** D-284-swe-20262418
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-284-swe-20262418
-**Head：** 40c83b8341a5b7634afa30dd83c7ba05a87367d1
+**Head：** d136253eaf23fab0eb7c31fb7d79b0d86d7ee053
 **標題：** D-284／D-285: 子代理的 worktree 進入不改主 session 目錄，結果冒泡到主 TUI
-**開立：** task_pr.py 2026-12-25 07:14:54（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-25 16:15:03（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-## 內容
-- D-284（第 2 輪退回修正，head baef5d32d 的 review agent FAIL 兩項）：
-  1. hook 子行程：`oh-my-moda-hooks/src/hook/spawn.rs` 的 `command()` 設定 `current_dir` 為事件 `cwd`（執行單元目錄，與 stdin 的 cwd 一致）。原先繼承行程目錄，主 session `EnterWorktree` 後 PostToolUse 等 hook 仍在原專案目錄執行（例：`git add -A` 改到主工作樹）；子代理同樣。事件 `cwd` 不存在或不是目錄時維持原行為。
-  2. `/code-review`、`/review`：`oh-my-moda-agent/src/code_review/git.rs` 的 `ReviewEnv::from_cwd()` 改讀 `exec_cwd::current()`，審查 worktree 的變更，不是主工作樹。
-- 第 1 輪（環境區塊 cwd／branch／dirty 改讀 exec_cwd）維持不變。
-- 原因：上一輪只修環境區塊，未盤點其餘讀取行程目錄的呼叫點。
+**大量刪除：** 否（新增 +32 行，刪除 1 行）
 
-## 未做項目（逐條說明）
-- 退回檔 `handoff/D-284-verify-fail.md` 第 2 輪所列 (1)、(2) 已實作。
-- 其他仍讀行程目錄的每回合系統提示來源 `code_conventions/prompt.rs:141`（`system_prompt_segment`）：不在退回檔範圍，本 PR 不修；需另開任務。
-- 驗收 #7a／#7b（`.worktreeinclude` 複製）：屬 SA-189，未在本 PR，不實作。
+**Task ID：** D-284
+**分支：** D-284-swe-20262418
+**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/D-284-swe-20262418
+**退回來源：** handoff/D-284-verify-fail.md 最後一段「重驗：PR #813 review agent FAIL（head 09245f5df）」（`/copy` 相對寫檔路徑）
 
-## 新增測試
-- `hook::spawn::tests::hook_runs_in_the_event_cwd`：hook 子行程的 `pwd -P` 等於事件 `cwd`。
-- `code_review::tests::review_env_follows_the_unit_directory`：於 `exec_cwd::scope` 內 `ReviewEnv::from_cwd()` 指向單元目錄。
+## 本次修正（第 7 輪，review agent）
+1. **`/copy` 寫檔路徑改讀執行單元目錄**：`oh-my-moda-agent/src/copy_command.rs` 的 `CopyIo.cwd` 原用 `std::env::current_dir()`，改為 `copy_cwd()`（包住 `exec_cwd::current()`）。EnterWorktree 後，相對路徑與預設檔名（`ommd-copy-N.md`）寫入 worktree，不再覆寫主工作樹。
+2. 新增測試 `copy_command::tests::copy_relative_write_follows_execution_unit`（`copy_command/tests.rs`）：在 `exec_cwd::scope` 內設定單元目錄，驗證 `copy_cwd()` 與相對路徑寫檔結果都落在單元目錄。
+- 筆記：docs/notes/swe/D-284.md 新增 `## 2026-12-25 swe-20262440` 節。
+
+## 範圍判定
+退回檔此項標註 D-284 實作缺陷、為 REQ-189 FR-189-03 的工作目錄來源，屬本任務，已修正。
 
 ## 本地驗證
-- `cargo check --workspace --tests`：通過（`Finished`，僅既有 warning）。
-- `cargo test --workspace --no-fail-fast`：4565 passed，0 failed。
-- 新增兩則測試皆 ok。
+- `cargo check --workspace --tests` → Finished（僅既有 warning）
+- `cargo test --workspace --no-fail-fast` → 338 個 test result 行，passed=4645、failed=0（exit 0）
+- `python3 -I scripts/py/module_lint.py --base main`（worktree 根目錄）→ `MODULE-LINT OK 1032`
 
-## 提交
-- 40c83b834 D-284: hook 子行程與 /code-review 改讀執行單元目錄（本次修正＋swe 筆記）
-- baef5d32d、243916fe9、748663283、293903f52、899cdbddd（前次 D-284／D-285 內容）
+## 未做項目（逐條說明）
+- `oh-my-moda-agent` 內 `code_conventions/prompt.rs:141`、`app.rs`、`session.rs`、`block.rs` 等仍讀行程目錄的讀取點：不在本輪退回檔的明列項目，依範圍規則不實作，需另開任務盤點。（沿用前幾輪說明）
+- 驗收 #7a／#7b（`.worktreeinclude` 複製）：屬 SA-189，未在本 PR。（沿用前幾輪說明）
+
+## 本分支提交（`git log --oneline main..HEAD`）
+見 PR 紀錄 handoff/D-284-merge-platform.md。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #813 12519583ca10bf92640c4e36203238df0fc8c71d（pr_merge.py）

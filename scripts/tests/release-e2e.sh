@@ -17,6 +17,7 @@
 #       不需要 cargo、herdr、rg、python、~/.config；rg 由假工具以 grep -P 模擬（只涵蓋被測腳本用到的子集）。
 # 契約：最後一行 `E2E PASS <n>` 或 `E2E FAIL <失敗數>/<總數>`；exit 0（全過）／1（有失敗）；2＝前置中止（ABORT）。
 set -u
+export OMMD_RELEASE_ENABLE_TEST=1   # release.sh 已停用（2026-12-25）；本測試在沙盒驗既有邏輯
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=scripts/tests/lib-e2e.sh
 . "$SCRIPT_DIR/lib-e2e.sh"
