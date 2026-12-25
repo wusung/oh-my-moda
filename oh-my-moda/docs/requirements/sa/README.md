@@ -360,7 +360,7 @@
 |提交與 PR 歸屬、檢查點與 Bash 變更紀錄設定鍵|`attribution`（commit／pr／sessionUrl）、`includeCoAuthoredBy`（棄用）、`prUrlTemplate`、`fileCheckpointingEnabled`、`bashEditDiffEnabled`【來源: https://code.claude.com/docs/en/settings-reference.md（2026-12-25 擷取）；ommd 原始碼無命中】|未實作（PM 8d7f9e987 採用：OQ-1 延後 attribution 文字；OQ-3 讀 includeCoAuthoredBy）|REQ-339-attribution-checkpoint-settings.md|
 |組織託管 CLAUDE.md、公告與版本閘|managed `claudeMd`、`companyAnnouncements`、`requiredMinimumVersion`／`requiredMaximumVersion`（啟動時版本閘）【來源: https://code.claude.com/docs/en/settings-reference.md（2026-12-25 擷取）；ommd 原始碼無命中】|未實作（PM 8d7f9e987 採用：版本閘比較 ommd 版本）|REQ-340-managed-announcements-version-gate.md|
 |沙箱代理埠、外部工具路徑與巢狀沙箱鍵|`sandbox.network.httpProxyPort`、`socksProxyPort`（使用者自備 proxy 時停用 ommd 網域清單）、`sandbox.socatPath`（managed）、`sandbox.enableWeakerNestedSandbox`【來源: https://code.claude.com/docs/en/settings-reference.md（2026-12-25 擷取）；ommd 原始碼與 REQ 無命中】|未實作（SA-404，PM 2026-12-25 採用；OQ-2 專案層保守不生效，待 SA 補擷取 sandbox-admin-config 後修訂）|REQ-341-sandbox-proxy-tool-path-settings.md|
-|功能開關與外掛清單鍵|`enableWorkflows`、`disableBundledSkills`、`showThinkingSummaries`、`prependPlugins`／`appendPlugins`【來源: https://code.claude.com/docs/en/settings-reference.md（2026-12-25 擷取）；ommd 原始碼與 REQ 無命中】|未實作|待 PM 分派（OQ-1 enableWorkflows 預設；OQ-2 思考顯示歸屬；OQ-3 使用者層條件）|REQ-342-feature-switch-plugin-list-settings.md|
+|功能開關與外掛清單鍵|`enableWorkflows`、`disableBundledSkills`、`prependPlugins`／`appendPlugins`；`showThinkingSummaries` 不適用（無 Ctrl+O 展開與折疊 stub，PM 查核）【來源: https://code.claude.com/docs/en/settings-reference.md（2026-12-25 擷取）；ommd 原始碼與 REQ 無命中】|未實作|待 PM 分派（OQ-1 enableWorkflows 預設；OQ-2 思考顯示歸屬；OQ-3 使用者層條件）|REQ-342-feature-switch-plugin-list-settings.md|
 
 ## Changelog 比對紀錄
 
