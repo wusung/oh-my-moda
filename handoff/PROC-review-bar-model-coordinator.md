@@ -29,3 +29,5 @@
 **進度（coordinator 2026-12-25 06:35）：** #812 已合入 main（gh MERGED，head 679d1fac2）。仍待 live 驗證：下一個 review 分頁啟動後，讀分頁狀態列模型名與 patrol.log 的 model 行；以及 CLAUDE_MODA_MODEL 設定時的 NIM 路徑風險。驗證完成後寫 Done。
 
 **進度（coordinator 2026-12-25 07:40）：** patrol.log 的 [review] start 行（06:35 wD:p399 PR #813、07:04 wD:p39C PR #804、07:15 wD:p39D PR #813）皆記 model claude-sonnet-5-6。這是啟動設定的紀錄，不是實際模型證據；讀 wD:p39D 分頁輸出未抓到模型名稱。實際模型核對與 NIM 路徑風險仍待驗證，Done 暫不寫。
+
+**進度（coordinator 2026-12-25 08:45）：** 本輪無新的 live 證據。實際模型核對（分頁狀態列）與 NIM 路徑風險仍待驗證，Done 暫不寫。
