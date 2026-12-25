@@ -227,3 +227,22 @@ async fn test_subagent_cannot_remove_worktree_created_by_main_session() {
     state::clear();
     crate::exec_cwd::set(&repo);
 }
+
+/// D-284 第 5 輪：`ommd --worktree` 啟動後行程目錄在 worktree 內；remove 後行程目錄不得指向已刪除的目錄。
+#[tokio::test]
+async fn test_remove_moves_process_dir_out_of_deleted_worktree() {
+    use crate::tool::exit_worktree_tool::ExitWorktreeTool;
+    use crate::tool::Tool;
+    let _lock = crate::tool::test_cwd::lock();
+    let (_tmp, repo, wt_a, _wt_b, _outside) = linked_worktree_fixture();
+    let _guard = DirGuard::enter(&repo);
+    assert_eq!(state::enter(&wt_a, &repo, state::Entry::Created), None);
+    env::set_current_dir(&wt_a).unwrap();
+    crate::exec_cwd::set(&wt_a);
+    let out = ExitWorktreeTool::new().invoke(serde_json::json!({"action": "remove"})).await;
+    assert!(out.is_ok(), "remove 應成功: {out:?}");
+    assert!(!wt_a.exists(), "worktree 目錄已刪除");
+    assert_eq!(env::current_dir().unwrap(), repo, "行程目錄離開已刪除的 worktree");
+    assert_eq!(crate::exec_cwd::current().unwrap(), repo, "執行單元目錄回到原目錄");
+    state::clear();
+}

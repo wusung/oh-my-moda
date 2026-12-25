@@ -49,6 +49,10 @@ pub fn run_command(
 ) -> ExecOutcome {
     let mut cmd = Command::new("sh");
     remove_inherited_credentials(&mut cmd);
+    // 在執行單元目錄執行（D-284）；行程目錄不再隨 EnterWorktree 改變。
+    if let Ok(dir) = oh_my_moda_agent::exec_cwd::current() {
+        cmd.current_dir(dir);
+    }
     cmd.arg("-c")
         .arg(command)
         .env("COLUMNS", size.0.to_string())

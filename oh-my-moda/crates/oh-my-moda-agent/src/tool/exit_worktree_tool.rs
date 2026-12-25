@@ -158,15 +158,29 @@ fn remove_worktree(main: &Path, path: &Path, force: bool) -> Result<(), String> 
 fn go_back(state: &WorktreeState, main: &Path) -> anyhow::Result<String> {
     let original = &state.original_dir;
     if original.is_dir() {
+        repair_process_dir(&state.worktree, original);
         exec_cwd::set(original);
         return Ok(format!("Returned to original directory: {}", original.display()));
     }
+    repair_process_dir(&state.worktree, main);
     exec_cwd::set(main);
     Ok(format!(
         "The original directory {} no longer exists; returned to the main working tree instead: {}",
         quoted(original),
         main.display()
     ))
+}
+
+/// 行程目錄（`ommd --worktree` 啟動時切入）落在已刪除的 worktree 內時，改到 `target`，
+/// 否則行程之後所有依行程目錄的讀取（`current_dir`、設定載入）都會失敗。worktree 仍存在時不動。
+fn repair_process_dir(worktree: &Path, target: &Path) {
+    if worktree.symlink_metadata().is_ok() {
+        return;
+    }
+    let stranded = std::env::current_dir().map_or(true, |dir| dir.starts_with(worktree));
+    if stranded {
+        let _ = std::env::set_current_dir(target);
+    }
 }
 
 fn result(state: &WorktreeState, removed: Option<&Path>, message: String) -> Value {
