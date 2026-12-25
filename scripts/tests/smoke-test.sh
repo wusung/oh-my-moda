@@ -17,6 +17,7 @@
 # 相依：bash、git、jq、coreutils、GNU grep（-P）、sed、awk、flock。不需要 rg、python、herdr、cargo。
 # 契約：最後一行 `E2E PASS <n>` 或 `E2E FAIL <失敗數>/<總數>`；exit 0／1；ABORT exit 2。
 set -u
+export OMMD_RELEASE_ENABLE_TEST=1   # release.sh 已停用（2026-12-25）；本測試在沙盒驗既有邏輯
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=scripts/tests/lib-e2e.sh
 . "$SCRIPT_DIR/lib-e2e.sh"

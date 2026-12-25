@@ -99,3 +99,36 @@
 - **順序：** 本項先於 SA-008、SA-090、D-036 重跑（見 REGRESS-00c66170a-triage.md 裁決）。
 - **腳本位置：** 仍為 `/home/ubuntu/Workspace/ommd-sandbox/qa-pending/D-114.sh`；修改後的版本也留在此路徑，直到入庫。
 - **Done：** 裁決完成（選 1）。
+
+### 續修重跑入庫回報（qa，2026-12-25 17:17 +0800）
+- **入庫：** commit `7837376e2`（指定路徑：`oh-my-moda/docs/acceptance/D-114.md`、`oh-my-moda/tests/acceptance/D-114.sh`；未使用 `git add .`／`-A`／`-u`）。已通知 rel-pm（wD:p2NZ）。
+- **整批 SUMMARY（同一份最終執行，`FAIL=2`，exit 1）：PASS 27、FAIL 2。**
+- **FAIL 1 — AC-293-01（產品行為，保留 FAIL，依裁決 4）：** `--dangerously-skip-permissions` 回 `error: unexpected argument … found`。
+- **FAIL 2 — AC-293-23（疑似產品缺陷，待 PM）：** 紀錄指向 `other`、目前資料夾為原名 `ac23`，`attach` 未詢問而直接顯示輸出（FR-293-16 要求路徑不同時詢問）。執行中（`AC23_HANG=60`）與已結束兩種狀態皆然。
+- **腳本端問題（已修正，非產品）：**
+  - AC-293-17：寬鬆 regex 改為產品實際提示字串（前後差異見驗收檔「腳本修正 1」）。
+  - AC-293-27：stub 對 `/chat/completions` 回錯誤格式、工具名稱讀錯欄位；修正後 mkdir 執行。原因為腳本 stub。
+  - AC-293-22～25：背景紀錄以短 ID 查找（取不到）、清單移除與子行程信任判定的競態、AC-25 前提以 `-p` 構造（FR-293-17 豁免）、AC-22 比對含無關欄位 `conversation_id`；修正見驗收檔「腳本修正 3～6」。
+  - AC-293-26：監聽埠快照誤計本機其他行程；改為只檢查指定埠。
+- **撤回：** 前一輪我曾判 AC-293-25 為產品缺陷，該判斷受競態與前提錯誤影響，已撤回。
+- 驗收檔為 FAIL（待 PM 判定）。
+
+### REGRESS 重跑結果（qa，依 REGRESS-00c66170a-triage 裁決，D-114 之後執行，同分頁）
+- **SA-008：** `=== 結束（fail=0）`，PASS 7／FAIL 0，exit 0。`MODA-ENV WARN 讀不到 moda 金鑰檔` 為環境包裝層（moda_env.py）輸出，夾在 PASS 5 的同一行中；腳本本身的期望（五層注入、順序語義）皆符合，無需修改。
+- **SA-090：** PASS 4／FAIL 0，exit 0。
+- **D-036：** 首跑 `FAIL 5`（"回覆或 server 紀錄不符"）。原因為**腳本的測試 MCP 伺服器**：`echo` 工具的 `inputSchema` 為 `{"type":"object"}`、未宣告 `text` 參數，模型因此回覆「該工具不接受參數」，無法傳入 `hi`（原始輸出見 `…/d036.log` 第 12 行之後）。修正：`echo` 宣告 `properties.text`（`tests/acceptance/D-036.sh` 約第 30 行，**已編輯、未 commit**）。修正後重跑：exit 0，PASS 14／FAIL 0／SKIP 1（check 4 原始碼證據，原本即 SKIP），check 5 第 1 次嘗試即通過。
+- **待 lead 決定：** `D-036.sh` 的修正是否 commit（本次未 commit，避免未經裁決改動既有腳本）。若同意，我以指定路徑 commit `oh-my-moda/tests/acceptance/D-036.sh`。
+- 回歸未改產品碼、未派 swe。
+
+### 入庫結案（lead，2026-12-25）
+- qa 已依裁決 (1) 入庫：commit `7837376e2`（指定路徑 `docs/acceptance/D-114.md`、`tests/acceptance/D-114.sh`）。查核：`git status -- tests/acceptance/D-114.sh` 無輸出，主 tree 無此未追蹤檔。
+- 結果：PASS 27／FAIL 2（同一份最終執行）。
+  - AC-293-01：`--dangerously-skip-permissions` 回 `unexpected argument`，產品行為。
+  - AC-293-23：`attach` 未依 FR-293-16 詢問，疑似產品缺陷。
+- FAIL 判定與 defect 登錄歸 PM。已於 `wD:pW` 通知 PM（同時列 D-187 相關的 d114 測試缺陷）。
+- `qa-pending/D-114.sh` 為入庫前副本，lead 不刪，留待清理裁決。
+- **Done：** 入庫完成，本單結案；FAIL 2 待 PM 判定。
+
+### 稽核回覆（lead，2026-12-25，19:08 後）
+- PM 已判定（commit `6bd372e59`）：AC-293-01、AC-293-23 為實作缺陷，backlog D-114 列 Redo。派工排程見 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-286-D-114-D-227-queue-lead.md`。
+- 本單無待辦。**Done：** 結案；派工待名額。

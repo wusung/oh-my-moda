@@ -24,6 +24,7 @@
 # 相依：bash、git、jq、coreutils、GNU grep（-P）、sed、awk、util-linux（flock）。不需要 cargo、herdr、rg、python、~/.config。
 #       rg 由假工具以 grep -P 模擬（只涵蓋被測腳本用到的子集）。--monitor --watch 另可選 inotifywait（沒有就改用 sleep）。
 set -u
+export OMMD_RELEASE_ENABLE_TEST=1   # release.sh 已停用（2026-12-25）；本測試在沙盒驗既有邏輯
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd); SELF=$SCRIPT_DIR/$(basename "$0")
 MON_DEFAULT_REPO=/home/ubuntu/Workspace/oh-my-moda   # 只用於 --monitor 的預設 MON_REPO
 

@@ -66,3 +66,9 @@
 **進度（coordinator 2026-12-25 09:56）：** 本輪無新證據，無可推進項目；待辦與前次一致（見上方進度行）。
 
 **進度（coordinator 2026-12-25 15:20）：** 本輪無新證據，無可推進項目；model-only 項目、merge spec＋repro 收進 repo 並補 scripts.md 行、結案 Done 仍待辦。未寫 Done。
+
+**進度（coordinator 2026-12-25 17:20）：本輪無新證據；model-only 項目、merge spec＋repro 收進 repo、結案仍待辦；未寫 Done。**
+
+**進度（coordinator 2026-12-25 20:10）：** 本輪無新部署或新證據，無可推進項目；未寫 Done。
+
+**進度（coordinator 2026-12-26 00:10）：** 本輪無新證據，無可推進項目；未寫 Done。

@@ -42,7 +42,7 @@ flowchart LR
 5. **task PR 檢查**（§3.0，現行）：推進器規則 10b-pr 背景跑 `pr-merge.sh --check <TaskID>-…`：merge-guard → 衝突退回 swe → review tab → 分級 → CI → `PR APPROVED` 推 platform 執行 `pr-merge.sh <TaskID>-…`（`gh pr merge`）；FAIL → `handoff/<TaskID>-verify-fail.md` → 推進器開 swe 在原分支修。以下批次步驟已停用（§3.0.1，回退用）：**Platform** 跑批次 `handoff/BATCH-<id>-platform.md`：從 main 切、merge-guard＋合併＋build＋test（推批次分支跑 GitHub CI，`ci-result.sh` 判定；CI 不可用才本機）＋驗收（合入前）、`docs/test-reports/<TaskID>.md`＋`docs/qa/<TaskID>.md`；FAIL → `handoff/<TaskID>-verify-fail.md` → 回同一個 dev-N → 下一輪；PASS → `scripts/batch-done.sh <id>` 開 GitHub PR，推進器以 `review-start.sh` 開只讀 **review** tab 審 PR head。
 6. 不建立 test-N／qa-N；Lead 只被通知，不是關卡。
 7. **review** PASS（或使用者在 GitHub 按 Merge）→ task PR：推進器推 platform 執行 `pr-merge.sh <分支>`，以 `gh pr merge` 合入 main、同步本機 main、觸發 release.sh、寫 `PR-<n>-done-platform.md` 由 platform 收尾（報告、清理、通知 lead）；（回退用批次：）推進器背景重跑 `batch-done.sh` 以 merge commit 合入 main → platform 清理 worktree／分支 → `docs/batches/<id>.md`；review FAIL → 列出的任務寫 verify-fail、批次撤下；使用者退回 → PM 裁決（§3 批次）。
-8. **出版**（`scripts/release.sh`，batch-done.sh／推進器觸發）：多版號線並行（新功能升 MINOR、hotfix 升 PATCH）→ 每條線第一次切 rc 時從 main 切一次 release 分支並寫切點紀錄（即凍結，不論成敗），之後的 rc（含重試 rc.1）＝本線基底（最新 rc，沒有 rc 時＝切點）＋revert＋cherry-pick 屬於本線的修正（hotfix 從正式版 tag 切）→ build＋test → 部署候選版 vX.Y.Z-rc.N（最新主線放主執行檔，其餘放並行槽；頻率由 lead／PM 在 `docs/releases/cadence.md` 決定）；最舊的待正式線回歸沒有新失敗＋任務皆已判定 → 正式版 vX.Y.Z（`release.sh --promote`，依序、不限每天數量），其餘線不重切；FAIL 只擋該線，交出版專用臨時 tab rel-triage（`scripts/py/rel_start.py` 開，用完即關；修正派 rel-swe-<n>，不佔功能 swe 名額）。新版號每天 cadence「整合開始時間」（18 點）後才切、每天一次。見 release.md。
+8. **部署**：版本控管已停用（2026-12-25）。推進器規則 1 以 `deploy-ommd.sh --main` 部署最新綠燈 main；不切分支、不打 tag、不建 release（release.md 首節）。
 9. **驗收**（§4.2 C）：DEPLOY PASS 後 **qa** 對照 REQ 驗收條件逐條實測，寫 `docs/acceptance/<TaskID>.md`；**PM** 依證據判定，PASS 才標 Done，FAIL 標 Redo 退回 Lead。Lead 不標 Done（DEPLOY PASS 後標 `Deployed`）。
 10. **Coordinator** 只管資源、卡住處理與流程腳本；不在需求路徑上（§4.3）。
 
@@ -193,7 +193,7 @@ flowchart LR
 - **觸發事件與備援間隔**：
   - 規則 10b：觸發＝批次分支 ref 變動、handoff 寫入（review 單比快取新且已有 `**Review：**` 行即重查）；GitHub 端沒有本機事件來源，備援每 3 分鐘最多查一次；結果（含 `PR FAIL`）一律走快取、狀態改變才寫 log；`PR FAIL` 推 triage、不催 platform。
   - 規則 10c（關 review tab）：觸發＝handoff 寫入、herdr agent idle 事件；備援＝推進器 600 秒定時。以分頁紀錄逐行的 pane 辨識各自的 review tab（**逐分頁判斷**：各自關閉、各自逾時回收，互不影響）；判定成立、或審查對象已結束（批次單不再進行中；`pr/*` PR 已不是 OPEN 或 head 已變動）且 tab 已開 ≥120 秒 → 閒置時關 tab；未判定且已開 ≥120 秒 → 推它補完（判斷在 `scripts/py/pr_pump.py review-tabs`，每行一個分頁的動作）。
-- 合入 main 後 batch-done.sh 執行 `release.sh`（release.md）。最後一行 `BATCH-DONE PASS／FAIL／WAIT`。
+- 合入 main 後不出版，部署由推進器跟隨 main（release.md 首節）。最後一行 `BATCH-DONE PASS／FAIL／WAIT`。
 - agent 不得自行 `gh pr merge／create` 或以 `gh api` 改遠端（git-guard 擋）。
 - 之後移除通過任務的 worktree／分支與批次 worktree。
 
@@ -281,7 +281,7 @@ flowchart LR
 3. PM 依影響評估排序並改為 `Pending`；之後才可派工。
 
 **C. 驗收（RD SP3.5）**——狀態流 `Pending → In Progress → Deployed → Done`（失敗 `Redo`）。**qa 執行驗收測試、PM 判定**。
-1. DEPLOY PASS 後，lead 把 backlog 標為 `Deployed`（不直接標 Done）。PR 合入 main 不標 Deployed；合入後維持 In Progress，rc 部署 PASS 後 lead 才標 Deployed（2026-12-20：SA-251 合入 main 就標 Deployed，qa 測不含該任務的執行檔假 FAIL；只改 scripts/、.claude/、docs/ 的任務合入即生效，例 D-031）。
+1. DEPLOY PASS 後，lead 把 backlog 標為 `Deployed`（不直接標 Done）。PR 合入 main 不標 Deployed；合入後維持 In Progress，含該 commit 的 main 部署 PASS（`deploy-ommd.sh --main`）後 lead 才標 Deployed（2026-12-20：SA-251 合入 main 就標 Deployed，qa 測不含該任務的執行檔假 FAIL；只改 scripts/、.claude/、docs/ 的任務合入即生效，例 D-031）。
 2. **qa 實測**（`handoff/ACCEPT-procedure-qa.md`）：
    - Read 該任務 REQ 驗收條件，在沙盒逐條用**已部署的 ommd** 實測（經 `scripts/py/moda_env.py` 注入 moda 金鑰，使用者 2026-12-13；直接跑會被 proxy 以沒有金鑰擋下）；只能看原始碼的條件註明「原始碼證據，未黑箱」。
    - 寫 `oh-my-moda/docs/acceptance/<TaskID>.md`（逐條 ✅/❌/⏭＋真實輸出），最後一行 `QA 實測：PASS|FAIL（待 PM 判定）`，每項各自 commit。qa 不判定、不改 backlog。
@@ -302,7 +302,7 @@ flowchart LR
 3. AUDIT FAIL → lead 把該任務改為 Redo、請 PM 登錄並指派新 swe-N；同時在 `docs/coordination/incidents.md` 記錄（造假或漏測）。
 
 ## 6. 出版與部署
-見 [release.md](release.md)（原 Git Worktree §6）。候選版部署後 lead 標 `Deployed`，接 §5 C 驗收。
+見 [release.md](release.md)（原 Git Worktree §6）。版本控管已停用（2026-12-25）：部署跟隨 main（release.md 首節）；main 部署後 lead 標 `Deployed`，接 §5 C 驗收。
 
 ## 7. Worktree 清理（`scripts/wt-cleanup.sh`）
 - **遠端分支回收與自動執行**（使用者 2026-12-14：「要有自動機制去觸發處理。不是人工查」）：推進器規則 16（`scripts/py/pr_gc.py`）每小時一次刪 origin 上已 MERGED（head 在 origin/main）或 CLOSED 滿 24 小時（無 OPEN PR、head 未變、本機 worktree 乾淨且無 pane）的任務分支，同一每小時區塊接著 `scripts/py/disk_gc.py` 判斷是否執行 `wt-cleanup.sh --apply`（本節分類與每步重查即安全判斷；任一觸發即跑）：(a) 本輪有刪遠端分支；(b) 距上次執行 ≥ `WT_CLEAN_EVERY`（預設 6 小時，戳記 `.pump/wt-cleanup-at`）；(c) `oh-my-moda-wt` 所在檔案系統用量 ≥ `DISK_CLEAN_PCT`（預設 85%）。每次評估都記 patrol.log `[gc] DISK <pct>% wt-cleanup=<觸發|none>`，執行另記一行（觸發、前後用量、target-gc 與 wt-cleanup 各自的最後一行與釋出 GB）；推進器呼叫時清理在背景 worker 執行（`disk_gc.py --root R run`，同時最多一個）。wt-cleanup 之前先跑 `scripts/py/wt_target_gc.py --apply`：沒有 pane／行程 cwd 在其中、target 閒置 ≥ `TARGET_IDLE_H`（預設 2）小時的 worktree 只刪 `oh-my-moda/target`；磁碟 ≥ `DISK_CLEAN_PCT` 時不要求合入（target/ 可重建，未完成的工作只付重新編譯的代價），低於門檻另要求分支已合入 main 或 PR 已 MERGED／CLOSED、無 OPEN PR（不要求乾淨；受保護名稱、`*-swe-ommd`、符號連結 target 不碰；herdr／行程掃描失敗拒絕、每刪前重查；細節見 automation.md 規則 16）——補 MERGED／STALE 因未提交改動、未結交接單等被判 ACTIVE／KEEP 而 target/ 永遠留著的缺口（2026-12-20 根檔案系統再度 100%，coordinator 手動刪 45 個 target/ 釋出 155G）。2026-12-20 根因：pr_gc.py 把每小時區塊放在 `review_merge_denied` 之後，推進器在 coordinator-watch 的 herdr pane 內執行被拒，分支回收與 disk_gc 自 12-14／12-18 起從未執行且不留 log；pump.sh 改以 `env -u HERDR_PANE_ID -u HERDR_TAB_ID -u HERDR_ENV` 呼叫，被拒時記 `[gc] 遠端分支回收略過：<原因>`，磁碟清理不受此限。清理後仍 ≥ `DISK_ALERT_PCT`（預設 95%）→ 寫／覆寫 `handoff/DISK-full-coordinator.md`（df 數字＋前 10 大 worktree 的 `target/` 大小；每 `DISK_ALERT_EVERY` 6 小時最多一次），由規則 15 推 coordinator；自動化只做本節分類決定的刪除，不另刪任何東西。起因 2026-12-18：根檔案系統 100%（0 可用）、git 無法建分支，STALE 的 `target/` 原本從未自動清。pr_close.py 關閉 PR 不刪分支，由此回收；pr/* 只列出交 coordinator。根因：CLOSED 的 PR 原本沒有任何步驟刪分支；使用者在 GitHub 合併的 pr/* 經同步路徑收尾、不經 pr-land 合併流程裡的刪分支；pr_merge 合併後刪分支沒刪成（keep／fail）原本靜默，改記 patrol.log。

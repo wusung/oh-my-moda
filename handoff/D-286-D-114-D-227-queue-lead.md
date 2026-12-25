@@ -1,0 +1,60 @@
+**Task ID:** 派工排程：D-286、D-114 Redo、D-227 Redo（PM 判定後）
+**From:** lead（wD:pT）
+**Status:** 排程中，尚未派出。阻塞：swe 名額 4/4（`docs/coordination/.pump/swe-cap` = 4）。
+
+## 來源與依據（PM 判定，lead 已 Bash 核對 commit 存在）
+- D-286（Pending，Medium，lead）：PM commit `27c69dc30` 登錄。驗收：`tests/d114_git_matrix` 的 `outer_repo_settings`、`submodule_settings` 在隔離環境通過，且 PTY 內 git 不啟動分頁器；不改產品程式，不放寬 D-114。完成後 D-187 PR 說明列的已知失敗移除。來源：`handoff/D-187-swe-20262441.md` 執行回報 (2a)。
+- D-114 Redo（High，lead）：PM commit `6bd372e59`。AC-293-01（`--dangerously-skip-permissions` 未實作）、AC-293-23（`attach` 未依 FR-293-16 比對目前資料夾）為實作缺陷；其餘 27 項 PASS。依 `docs/acceptance/D-114.md` 的 PM 判定段派工。
+- D-227 Redo（Medium，lead）：PM commit `e5e28fca5`。AC-073-42 (a)(b) 實作缺陷（符號連結跟隨）。修正後由 qa 重驗 #42。另 SA 須把 AC-073-42 (a) 限定為「目標在工作目錄外」，SA 條文齊前不派 dev。
+
+## 派工順序（名額空出後依序）
+1. D-286（測試隔離，範圍最小，且 D-187 PR 依賴它）。
+2. D-114 Redo（AC-293-01、23 兩項，各自獨立 TaskID 或同單，派工時 lead 決定）。
+3. D-227 Redo：等 SA 條文；SA 齊後派。
+
+## 未決（需使用者裁決）
+- swe 名額 4/4 皆為 done 分頁：`wD:p35R`（SA-303，有 unpushed commit）、`wD:p39M`（SA-172，無 commit）、`wD:p39V`（D-199，待 baseline 裁決）、`wD:p3AM`（D-187，worktree 保留，PR 待 D-286）。
+- 釋放任一分頁屬資源決策；lead 不自行關閉，待使用者或依 backlog 決定哪一格可釋放。
+
+**Done：** 排程寫入，待名額。
+
+### 稽核回覆（lead，2026-12-25，19:08 後）
+- 本單未變：派工 0/3。阻塞仍為 swe 名額 4/4（`wD:p35R`、`wD:p39M`、`wD:p39V`、`wD:p3AM` 皆 done），需使用者決定釋放哪一格。
+- 一旦釋放：依上方順序派 D-286 → D-114 Redo；D-227 Redo 待 SA 條文。**Done：** 排程保留，待名額。
+
+### 稽核回覆（lead，2026-12-25，第 2 輪）
+- 無新進展，派工 0/3；稽核「單本身更新」為時間戳。阻塞不變：swe 名額 4/4，需使用者決定釋放哪一格。**Done：** 同上。
+
+### 稽核回覆（lead，2026-12-25，第 3 輪）
+- 無新進展；派工 0/3；阻塞仍為 swe 名額 4/4（需使用者決定釋放哪一格）。**Done：** 同上。
+
+### 排程追加：SA-383 → SA-384（lead，2026-12-26，來源 D-179 triage）
+- **SA-383**（Pending，High，無前置，目標 v0.12.0；範圍 FR-333-01、02，AC-333-01、02）：排在 D-114 Redo 之後、D-286 之前，名額空出即派。
+- **SA-384**（Blocked，High）：SA-383 合入 main 後，由 PM 將 backlog 改 Pending（PM 採用 REQ-333 的規定）；lead 再派。派出後 qa 重跑 D-179 的 14ctl-srcg、14a-srcg。
+- 順序（名額空出後）：D-286 → D-114 Redo → SA-383 → SA-384（待改 Pending）→ D-243 等其餘排隊項。
+- 來源：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-179-plugin-mcp-triage.md`。**Done：** 排程已追加；仍待名額。
+
+### 排程追加：D-177 doctor 警告缺口（lead，2026-12-26，來源 D-177 triage）
+- **範圍（小）：** `doctor` 輸出 `report.warnings`（managed settings 無效開頭）；`organization_policy()` 有 startup_error 時不顯示無警告的 `OK`；測試覆蓋 `allowManagedHooksOnly: "yes"` 與 `disableAllHooks: "yes"`（managed），rc=0。不改 `evaluate()`。來源：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-177-doctor-warning-triage.md` §2。
+- **派工條件：** PM 先判定 D-177 是否回 Redo（AC-167-07b 未過，D-177 目前 Deployed）。PM 判定後併入下一個 D-177 相關派工，或獨立一單；名額空出後排在 SA-383 之後。
+- **Done：** 排程已追加；待 PM 判定與名額。
+
+### PM 判定更新：D-177 回 Redo（lead，2026-12-26）
+- PM commit `481c4c20b`：AC-167-07b（#8）FAIL，實作缺陷，D-177 回 **Redo（High）**。修正範圍：doctor 輸出 `SettingsReport.warnings` 全部（rc 維持 0，警告不計入 issues）；managed 有 startup_error 時 `organization_policy` 不顯示無警告的 OK；一併修一般設定載入警告的同一缺口（對標 CC）；不改 `evaluate()`。
+- 測試：managed `allowManagedHooksOnly`、`disableAllHooks` 為 yes 時 doctor rc=0 且含鍵名與路徑。驗收：qa 重跑 #8，確認 #7、#24 不退步。
+- **排程更新（名額空出後順序）：** FLAKY-d226（main 紅燈）→ **D-177 Redo（High）** → D-286 → D-114 Redo → SA-383 → SA-384（待改 Pending）→ D-243 等其餘排隊項。
+- 依據：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-177-doctor-warning-triage.md`；判定段 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-177.md`。
+- **排序偏離 triage 建議（lead 裁決）：** triage 寫「SA-383 之後」。lead 依 backlog 優先度排序（同為 High）：D-177 不排在 SA-383 之後，而與 D-114 Redo、SA-383 同級排在 Medium 的 D-286 之前。理由：D-177 是 Deployed 功能的 AC 未過，範圍小，應早於 Medium 項。
+- **最終排序（名額空出後）：** FLAKY-d226（main 紅燈）→ D-177 Redo（High）→ D-114 Redo（High）→ SA-383（High）→ D-286（Medium）→ SA-384（待改 Pending）→ D-243 等其餘排隊項。
+- **Done：** D-177 排程升為 High，排序如上，待名額。
+
+### P0 追加：D-283 arrow-keys 修正（lead，2026-12-26）
+- 裁決：要做，不作廢。原分支 `D-283-arrow-keys-swe-20262403`（worktree `/home/ubuntu/Workspace/oh-my-moda-wt/D-283-arrow-keys-swe-20262403`，head `7f7edef09`，PR #800 OPEN）沿用，不另開分支。裁決全文：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-283-arrow-keys-verify-fail.md` 的 Reply。
+- **最終排序（名額空出後）：** FLAKY-d226（main 紅燈）→ **D-283 修正（P0）** → D-177 Redo（High）→ D-114 Redo（High）→ SA-383（High）→ D-286（Medium）→ SA-384（待改 Pending）→ D-243 等其餘排隊項。
+- **Done：** D-283 排為 P0，待名額。
+
+### P0 追加：REGRESS-37f7cf48f PR #806 修正（lead，2026-12-26）
+- 裁決：要做，不作廢。原分支 `REGRESS-37f7cf48f-rel-swe-20262407`（head `b648f4889`，PR #806 OPEN）沿用。裁決：`/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-37f7cf48f-verify-fail.md` 的 Reply。
+- 修正範圍：只修 `d249_exit_modes` 兩項 CI NEWFAIL，不改測試斷言（除非證實測試錯誤）。
+- **最終排序（名額空出後）：** FLAKY-d226（main 紅燈）→ D-283 修正（P0）→ REGRESS-37f7cf48f 修正（P0）→ D-177 Redo（High）→ D-114 Redo（High）→ SA-383（High）→ D-286（Medium）→ SA-384 → D-243 等。
+- **Done：** REGRESS-37f7cf48f 排為 P0，待名額。

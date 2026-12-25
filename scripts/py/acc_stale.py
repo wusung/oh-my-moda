@@ -196,6 +196,8 @@ def verdict_applies(text, dep):
     if not sec:
         return False
     sem, cur = dep.get("semver") or "", dep.get("hash") or ""
+    if "-main." in sem:   # main 部署逐次累積（2026-12-25 版本控管停用）：先前部署上的 PASS 仍有效；任務程式改動造成的過期由 a)～c) 判
+        return True
     vals = [m.group(1).strip() for ln in sec.splitlines()
             for m in [VER_LINE_RE.match(ln.replace("*", "").replace("`", "").strip())] if m]
     if vals:

@@ -162,10 +162,15 @@ def t7d():
 def git(d, *a): subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "init.defaultBranch=main", *a], cwd=d, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=dict(os.environ, HOME=ROOT, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1"))
 def t7e():
     c = P("t7e"); out = c.d + "/o" + ERASE + "\nside"; git(c.proj, "init", "-q"); git(c.proj, "commit", "-q", "--allow-empty", "-m", "i"); git(c.proj, "worktree", "add", "-q", "-b", "side", out); put(out + "/dirty", "x")
-    ANSWER["t7e"] = script([("EnterWorktreeTool", {"path": out}), ("ExitWorktreeTool", {})]); c.go("--permission-prompts", "auto")
-    x = c.seg("工作樹 '", "[y/N]: "); c.reply("y"); y = c.seg("工作樹 '", "[y/N]: "); c.reply("n"); time.sleep(1); c.end()
-    for k, name, z in (("e", "進入 worktree", x), ("f", "移除 worktree", y)):
-        check("7" + k, ok1(z) and "/o" + ERASE_V in flat(z) and (k == "e" or exists(out + "/dirty")), "%s：%r" % (name, z))
+    ANSWER["t7e"] = script([("EnterWorktreeTool", {"path": out}), ("ExitWorktreeTool", {"action": "remove"})]); c.go("--permission-prompts", "auto")
+    # 2026-12-25 重驗改：rc 的進入／移除 worktree 核准改用通用提示「Permission required for: Execute tool: …」與「Allow this action? [y/n]:」；ExitWorktreeTool 必須帶 action（缺少會回 Invalid arguments，不出現提示）。
+    # 2026-12-25 重驗改（7f）：進入的是既有 worktree（非本 session 建立），rc 直接拒絕移除，不再出現核准提示；改驗拒絕訊息的路徑顯示已消毒，且資料未被移除。
+    x = c.seg("Permission required for: Execute tool: EnterWorktreeTool", ASK); c.reply("y"); y = c.seg("Cannot remove worktree '", "': this session"); c.reply("n"); time.sleep(1); c.end()
+    check("7e", ok1(x) and "/o" + ERASE_V in flat(x), "進入 worktree 核准：%r" % x)
+    # 7f 為拒絕訊息（工具結果，非核准提示）：不檢查縮排；要求控制字元已轉義、不出現偽造的提示列、未移除資料。
+    # 拒絕訊息會在任意欄位折行（可能切開轉義序列），比對前先去掉折行與縮排。
+    yj = re.sub(r"\r\n\s*", "", y) if y is not None else ""
+    check("7f", y is not None and not dirty(y) and "/o" + ERASE_V in yj and not any(l.startswith("Permission required") for l in y.split("\r\n")) and exists(out + "/dirty"), "移除 worktree（拒絕訊息）：%r" % y)
 def t7g():
     c = P("t7g"); d = c.d + "/r" + ERASE + "\nDo you trust"; os.makedirs(d); git(d, "init", "-q"); git(d, "commit", "-q", "--allow-empty", "-m", "i")
     c.start("ultrareview", cwd=d); x = c.seg("Do you trust the files in ", "[y/N] "); c.reply("n", False); time.sleep(1); n = c.heads("Do you trust"); c.end()

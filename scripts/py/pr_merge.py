@@ -41,7 +41,7 @@
          gh pr merge --merge --match-head-commit <head> --subject "Merge pull request #<n> from <owner>/<分支>"（lib-release.sh batch_merges 依此辨識任務）。
     合入後（一般模式；GitHub 上已 MERGED 的 task PR 重跑也走這段，冪等）：驗 merge commit（≥2 親代、含 head）→ 刪遠端分支 → 本機 main 同步
     （pr_lib.sync_main，持 .pr-land.lock）→ 第一次合入時寫 handoff/PR-<n>-done-platform.md（platform 收尾：報告、清理、通知 lead）並
-    release.sh --dry-check，WOULD-RUN 就背景執行 release.sh（與 batch-done.sh 合入後相同）；標記 .pump/task-landed-<n>。
+    不觸發出版（2026-12-25 版本控管停用）；標記 .pump/task-landed-<n>。
     合入後也在 PR 紀錄追加「**已合入：**」行（紀錄比舊退回檔新，狀態機不再判「待修」）。合入只放行 platform tab 與推進器背景程序（review_merge_denied）。
     使用者退回（Close、此 head 上的 Request changes、使用者的 label review-fail）→ handoff/PR-<n>-review-fail-pm.md 交 PM 裁決（2026-12-10 B1）：
       Request changes 只看 commit＝目前 head 的審查（pr_lib.changes_requested；GitHub 的 reviewDecision 跨 head 不清除，不採用）；
@@ -88,7 +88,6 @@ sys.path.append(str(Path(__file__).resolve().parent))
 import main_broken  # noqa: E402
 import pr_lib as L  # noqa: E402
 import pr_policy  # noqa: E402
-import rc_consent  # noqa: E402
 import task_guard  # noqa: E402
 
 TRUSTED_ASSOC = ("OWNER", "MEMBER", "COLLABORATOR")
@@ -725,7 +724,7 @@ class Merge:
         return self.out(f"PR REJECTED #{n} {why} {f}")
 
     def task_landed(self, n, M) -> NoReturn:
-        """task PR 已在 GitHub 合併：驗 merge commit → 刪遠端分支 → 本機 main 同步 → 第一次時收尾（platform 單＋觸發出版）。冪等。"""
+        """task PR 已在 GitHub 合併：驗 merge commit → 刪遠端分支 → 本機 main 同步 → 第一次時收尾（platform 單）。冪等。"""
         ctx = self.ctx
         why = L.review_merge_denied()
         if why:   # 2026-12-10 A4：收尾（刪遠端、同步本機 main、出版）只放行推進器背景程序；2026-12-12 起 platform 合併後也在同一次執行收尾
@@ -749,21 +748,11 @@ class Merge:
         return self.out(f"PR MERGED #{n} {M}")
 
     def task_post_merge(self, n, M):
-        """第一次合入（.pump/task-landed-<n> 不存在）：寫 platform 收尾單、release.sh --dry-check（WOULD-RUN → 背景出版）。回傳 log 附註。"""
+        """第一次合入（.pump/task-landed-<n> 不存在）：寫 platform 收尾單（不觸發出版；部署由推進器跟隨 main）。回傳 log 附註。"""
         ctx = self.ctx
         mark = ctx.pump_dir / f"task-landed-{n}"
         if mark.exists():
             return ""
-        r = L.last_line(L.run(["bash", str(ctx.root / "scripts" / "release.sh"), "--dry-check"], timeout=300)[1])
-        if r.startswith("RELEASE WOULD-RUN"):   # 書面同意閘門（reference/release.md）：無同意只留 --dry-check 結果，不啟動
-            ok, why = rc_consent.gate_run_line(r, str(ctx.handoff))
-            if not ok:
-                r = f"出版待同意（{why}）：未啟動 release.sh（只跑 --dry-check）"
-        if r.startswith("RELEASE WOULD-RUN"):
-            with open(ctx.coord / "release.log", "a") as lf:
-                subprocess.Popen(["bash", str(ctx.root / "scripts" / "release.sh")], stdin=subprocess.DEVNULL, stdout=lf,
-                                 stderr=subprocess.STDOUT, start_new_session=True, close_fds=True)
-            r = f"出版已背景啟動：{r[len('RELEASE WOULD-RUN '):]}，結果見 {ctx.coord}/release-last.log 最後一行"
         tid, rec = L.record_rid(ctx, self.B), L.task_record(ctx, self.B)
         wt = L.worktree_of(ctx, self.B)
         try:   # 紀錄比舊退回檔新：swe／合併單狀態機不再判「待修」（2026-12-10 B6）；沒有紀錄不憑空建立（會被當成積存合併單）
@@ -777,7 +766,7 @@ class Merge:
             f.write_text("\n".join([
                 f"**Task ID:** PR-{n}-done（{tid}）", "**From:** pr-merge.sh（task PR 合入 main 後自動產生）", f"**To:** platform（{L.PLAT_PANE}）",
                 f"**Background:** 任務 {tid} 的 PR #{n}（分支 `{self.B}`，head {self.head}）已由腳本以 merge commit 合入 main（{M}），本機 main 已同步。"
-                f"出版：{L.safe_text(r, 300)}。platform 只做收尾：不合併、不解衝突、不本機 build／test（CI 已判定）。",
+                f"platform 只做收尾：不合併、不解衝突、不本機 build／test（CI 已判定）。",
                 f"**PR 紀錄：** {rec}", "**Steps:**",
                 f"1. Bash `bash {ctx.root}/scripts/ci-result.sh --pr {n} --timeout 0 --baseline $(git -C {ctx.root} merge-base {M}^1 {self.head}) 2>&1 | tail -20`，貼真實輸出（合併依據的 CI 結果）。",
                 f"2. 以 Write 工具寫 {ctx.root}/docs/test-reports/{tid}.md（CI run id、build／test 判定、BASEFAIL 行）與 {ctx.root}/docs/qa/{tid}.md"
@@ -789,7 +778,7 @@ class Merge:
                 "7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。", "", "## Reply", ""]), encoding="utf-8")
         ctx.pump_dir.mkdir(parents=True, exist_ok=True)
         mark.write_text(f"{M}\n", encoding="utf-8")
-        return f"；收尾單 {f.name}；{L.safe_text(r, 200)}"
+        return f"；收尾單 {f.name}"
 
     def pick_batch(self, prs):
         me = L.gh_login()

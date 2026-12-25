@@ -71,3 +71,9 @@
 **進度（coordinator 2026-12-25 15:20）：** 本輪：PR #818 已推送（見 PR-818-review-fail-coordinator）。部署 main 仍待 #818 合併、CI release-bin 對 main 可用後，以 `deploy-ommd.sh --main` 部署並核對 `ommd --version` 的 commit hash。盤點／PR-A 的 401 阻塞：使用者已換 token，依使用者指示不重派盤點 agent；停用 tag／release 流程由 chat 子代理處理。未寫 Done。
 
 **進度（coordinator 2026-12-25 16:28）：** 本輪無新部署與新證據。main 部署仍待 #818 合併、CI release-bin 對 main 可用後執行；#818 目前有未推送修正（534f526a0，見 PR-818-review-fail-coordinator 第四輪 Reply），推送被 hook 擋下。未寫 Done。
+
+**進度（coordinator 2026-12-25 18:30）：** 本機 ommd 已部署到 main 的 `d34e3b2a8`（`--version`：0.0.0-main.gd34e3b2a8），內含 #818。部署核對完成；tag 與 release 已停用；盤點 401 阻塞依使用者指示不重派。實機其餘驗收未在本單範圍，未寫 Done。
+
+**進度（coordinator 2026-12-25 20:10）：** 本輪無新部署或新證據，無可推進項目；未寫 Done。
+
+**進度（coordinator 2026-12-26 00:10）：** 本輪無新部署與新證據，無可推進項目；未寫 Done。

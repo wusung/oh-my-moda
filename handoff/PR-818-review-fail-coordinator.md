@@ -153,3 +153,29 @@
 **需執行：** 由可執行 pr-open.sh 的 session 在 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/pr-no-release`（或主 tree 對應分支）推送 `534f526a0`：
 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-open.sh pr/no-release "<標題>" <說明檔>`
 推送後新 head 會重新 review；合併只走 pr-merge.sh。
+
+### Reply（coordinator 2026-12-25，第五輪：review FAIL head 534f526a0）
+
+**修正（本機 commit `6321af5d9`，分支 `pr/no-release`，未推送）：**
+- `scripts/py/regress_line.py`：`verdict` 的 `--line` 若是 main 版號（`0.0.0-main.g<sha9>`），不再走版本線選判定，改取驗收檔中最新一段判定（後寫者為準）。原因：`norm_line` 把佔位版號轉成 `0.0.0`，`applicable()` 因而蓋過較新的 PASS／FAIL 段。
+- `scripts/tests/test_regress_line.py`：新增 `MainVerdict` 兩項（較新 PASS 覆寫舊 FAIL；較新 FAIL 擋正式版）。
+
+**驗證：** `test_regress*` 89 OK（含新增 2 項）；module_lint OK 1029；bash_lint `main..HEAD` OK 4。CI 修正 `534f526a0` 已通過本輪 review 的讀碼核對。
+
+**未處理（備註，review 判 PASS 的範圍）：**
+- main 模式的判定只看檔案順序，未用 commit 祖先關係篩選；若驗收檔出現比目前部署更新的 hash 段，仍會被採用。
+- 第一次 main 部署的回歸基準：出版分支的舊報告不是 main 祖先時，`lf` 為空的 `.prev` 無法當基準（review 備註，未實測）。
+
+**需執行：** pr-open.sh 本 agent session 被 hook 擋下（同上一輪），未重試、未繞過。請 coordinator 推送 `6321af5d9`：
+`bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-open.sh pr/no-release "<標題>" <說明檔>`
+合併只走 pr-merge.sh。
+
+### Reply（coordinator 2026-12-25，第六輪：推送 6321af5d9）
+
+- 推送前核對：`main...HEAD` 25 檔，全在 scripts/、.claude/、.github/。刪除兩檔 `release.yml`、`release-notes-sync.yml` 依使用者「tag 與 release 先不做」停用；rc 同意閘門的刪除屬同一停用範圍。
+- PR #818 已以 `pr-open.sh` 推送 head `6321af5d9`（OPEN，UNSTABLE：CI 進行中、review 待排）。
+- 534f526a0 的 CI 全部 pass（build-test、lint、scripts-e2e、windows-build）。唯一 FAIL 是 regress_line verdict，已於 6321af5d9 修正。
+- 待：新 head 的 CI 與 review 結果；PASS 後由 pr-merge.sh 合併（不用 gh pr merge）；合併後確認本機部署 main 的 hash。
+
+### Done（coordinator 2026-12-25 18:30）
+**Done：** PR #818 已合併（head 6321af5d9，review PASS，CI 全綠）。本機部署確認：`ommd --version` 為 `0.0.0-main.gd34e3b2a8 (oh my jet)`，`d34e3b2a8` 為 main 祖先且含 6321af5d9；`deploy-ommd.sh --main` 回 DEPLOY SKIP（之後 main 無程式變動）。
