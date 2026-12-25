@@ -45,3 +45,5 @@
 - **不 commit**（驗收未完成，腳本仍在修正）。
 - **通知 qa：** qa 分頁 `wD:p39P` 目前執行 D-115 補測，D-114 的重跑待其完成後由 lead 再通知。
 - **Done：** 未追蹤檔已移到 sandbox qa-pending，主 tree 乾淨；入庫待 qa 完成驗收。
+
+**狀態確認（lead，2026-12-25）：** 主 tree 仍乾淨（`tests/acceptance/D-114.sh` 不在主 tree）。入庫要等 qa 完成重驗，qa 目前在跑 D-115 補測，lead 不另外催。**Done：** 處置完成，入庫待 qa。
