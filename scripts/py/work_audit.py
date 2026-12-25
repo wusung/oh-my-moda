@@ -78,6 +78,7 @@ import redo_stale  # noqa: E402
 import swe_cap as SC  # noqa: E402
 import pr_pump as P  # noqa: E402
 import park_wait as PW  # noqa: E402  等前置 PR 停放的 swe 單（2026-12-24 PROC-park-waiting-swe）
+import swe_facts as SF  # noqa: E402  lead 裁決停放（held，2026-12-26 SWE-hold）：tab 已關不算 ORPHAN
 import review_queue as RQ  # noqa: E402  等 review 的 PR：佇列在動 → QUEUED（2026-12-20 #426～#428）
 import review_state as RS  # noqa: E402  審查分頁紀錄（多分頁：每個 PR 各自判斷，2026-12-24）
 
@@ -694,6 +695,9 @@ def orphan_or_worked(f, it, role, path):
         return
     if n is not None:
         it.pane, it.owner, it.note = ROLE_PANES["lead"], f"lead（{role} 等的前置 PR #{n} 已不是 OPEN）", f"{role} tab 已關；前置 PR #{n} 已合入或關閉，推進器 2b 已通知 lead 派工接續或裁決"
+        return
+    if not w and SF.held_by_lead(path):
+        it.status, it.note = "QUEUED", f"{role} 已由 lead 裁決停放（派工單 **停放（lead 裁決）：**）：tab 已關、worktree 保留；lead 派新單後接續"
         return
     if not w:
         it.status, it.note = "ORPHAN", f"{role} tab 不存在"
