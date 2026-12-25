@@ -130,6 +130,9 @@ role_count() { # role -> 目前 tab 數；swe 計所有 swe-* tab（非數字命
   local re="^$1-[0-9]+\$"; [ "$1" = swe ] && re='^swe-.+$'
   herdr tab list --workspace $WS | jq -r '.result.tabs[].label' | rg -v '^swe-ommd$' | rg -c "$re" || echo 0
 }
+swe_slot() { # <label> <上限> → 原子檢查並預約名額（swe_slot.py，TLA+ CapRespected）；印 SWE-SLOT …，rc 0＝可以開   # bash-ok: 只轉送 herdr 清單，判斷全在 swe_slot.py；hook 與兩支開 tab 腳本共用同一行呼叫
+  herdr tab list --workspace $WS | python3 -I "$ROOT/scripts/py/swe_slot.py" --root "$ROOT" take "$1" --cap "$2" 2>&1
+}
 next_n() { # role -> 下一個未用過的編號（掃 tab、分支、handoff、docs）
   local m
   m=$( { herdr tab list --workspace $WS | jq -r '.result.tabs[].label'; git -C $ROOT branch -a --format='%(refname:short)'; git -C $ROOT log --all --format=%s;

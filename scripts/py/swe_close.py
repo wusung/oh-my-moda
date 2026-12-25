@@ -44,6 +44,7 @@ BUSY_MAX = 3600        # 背景工作延後上限（秒）：測試卡住也不�
 REASSIGN_MAX = 7200    # 改派任務未完成的延後上限（秒）
 DEFER_GAP = 1800       # 兩次延後間隔超過此值 → 重新起算（推進器備援 600 秒一輪）
 SCREEN_LINES = 40
+WORKING = frozenset({"working", "blocked"})
 PROMPT_SCAN = 5
 TAIL_BYTES = 4 << 20
 PROJECTS = Path.home() / ".claude" / "projects"
@@ -277,6 +278,19 @@ def busy(pane):
 
 # ---------- 延後計時與關閉 ----------
 
+def tab_working(tab):
+    """關 tab 前重新查一次：該 tab 有 agent 正在執行 → pane 清單，否則 ""（TLA+ `NoCloseWorking`，2026-12-26）。
+
+    推進器在本輪開頭取得狀態，之後的核對要讀畫面與 /proc；這段時間 agent 可能被喚醒。查不到清單時視為執行中（不關）。
+    """
+    j = L.run_json(["herdr", "pane", "list", "--workspace", L.WS], timeout=30)
+    try:
+        ps = [p for p in j["result"]["panes"] if p.get("tab_id") == tab]
+    except (KeyError, TypeError):
+        return "查不到 pane 狀態"
+    return "、".join(str(p.get("pane_id")) for p in ps if p.get("agent_status") in WORKING)
+
+
 def defer_file(ctx, lbl):
     return ctx.pump_dir / f"swe-close-defer-{lbl}"
 
@@ -327,6 +341,9 @@ def main(argv):
     cwds = [c for c in argv[7:] if c]
     verdict, note = decide(ctx, lbl, tid, pane, cwds, stage=stage)
     if verdict != "close":
+        return 1
+    if on := tab_working(tab):
+        ctx.log("pump", f"{lbl} {tid} 可關 tab，但剛被喚醒或狀態不明（{on}）→ 不關，下一輪再判斷")
         return 1
     if L.run(["herdr", "tab", "close", tab], timeout=30)[0] != 0:
         return 1
