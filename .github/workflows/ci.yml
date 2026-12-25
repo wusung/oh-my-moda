@@ -183,18 +183,79 @@ jobs:
           retention-days: 3
           if-no-files-found: error
 
+  # D-197 條件 2 證據（handoff/D-197-repeat-ci-coordinator.md）：7 個測試檔各一個獨立行程並行，每個行程連跑 20 輪；每輪等 7 個全部結束，
+  #   任一次失敗即整個 job 失敗，逐輪印出結果與失敗輸出。只認 workflow_dispatch（其他事件 skipped）；不在 ci-result.sh 的判定內。
+  #   測試名＝oh-my-moda/tests/acceptance/D-197.sh 的 TESTS（改名要一起改）。建置、快取、toolchain 步驟與 build-test 相同（shared-key build-test）；
+  #   本 job 不寫快取（save-if: false），避免手動連跑覆寫 build-test 的快取。
+  repeat-d197:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      REPEAT_TESTS: sa201_paste_collapse sa154_interactive_rendering d023_interactive_tool_rendering d064_default_model sa096_statusline sa202_interactive_tools sa074_run_loop
+    defaults:
+      run:
+        working-directory: oh-my-moda
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        with:
+          persist-credentials: false
+      - name: toolchain
+        run: bash ../scripts/ci-rust-toolchain.sh
+      - uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038   # v1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0   # v2.9.3
+        if: ${{ !startsWith(github.ref, 'refs/heads/release/') && !startsWith(github.ref, 'refs/heads/hotfix/') }}
+        with:
+          workspaces: oh-my-moda -> target
+          shared-key: build-test
+          save-if: false
+      - name: 建置 D-197 測試執行檔
+        run: |
+          args=(); for t in $REPEAT_TESTS; do args+=(--test "$t"); done
+          cargo test --manifest-path crates/oh-my-moda-cli/Cargo.toml --no-run "${args[@]}"
+      - name: 並行連跑 D-197 測試（7 行程 × 20 輪）
+        run: |
+          rounds=20; bad=0; logs="$RUNNER_TEMP/repeat-logs"; mkdir -p "$logs"
+          read -ra tests <<<"$REPEAT_TESTS"
+          for r in $(seq 1 $rounds); do
+            pids=()
+            for t in "${tests[@]}"; do
+              timeout 900 cargo test --manifest-path crates/oh-my-moda-cli/Cargo.toml --test "$t" >"$logs/r$r-$t.log" 2>&1 &
+              pids+=("$!")
+            done
+            line="第 $r 輪："
+            for i in "${!tests[@]}"; do
+              t=${tests[$i]}
+              if wait "${pids[$i]}"; then
+                line+=" $t=PASS"
+              else
+                rc=$?; bad=$((bad+1)); line+=" $t=FAIL(rc=$rc)"
+                echo "::group::第 $r 輪 $t 失敗輸出（rc=$rc）"
+                grep -E 'panicked|FAILED|failures:|test result: FAILED|^error' "$logs/r$r-$t.log" | head -30 || true
+                echo "--- 末 60 行 ---"; tail -60 "$logs/r$r-$t.log" || true
+                echo "::endgroup::"
+              fi
+            done
+            echo "$line"
+          done
+          echo "合計失敗次數：$bad／$((rounds * ${#tests[@]}))"
+          echo "- D-197 並行連跑：失敗 $bad 次（$rounds 輪 × ${#tests[@]} 行程）" >> "$GITHUB_STEP_SUMMARY"
+          [ "$bad" -eq 0 ] || { echo "::error::D-197 並行連跑 FAIL：$bad 次失敗"; exit 1; }
+
   # 部署用 release 執行檔（使用者 2026-12-08：「部署改用 CI 執行檔」）：scripts/deploy-ommd.sh 以 attestation 驗證來源後優先採用，失敗退回本機 cargo install。
   # coordinator 審查 A1：在 GitHub 代管的一次性 runner（ubuntu-latest）建置（全 workflow 已改代管 runner；部署端 attestation verify 仍拒絕非代管 runner 的簽章）；
   #   以 actions/attest-build-provenance 簽 build provenance（deploy 端 gh attestation verify，參數見 scripts/deploy-ommd.sh）。
   #   本 job 的 actions 一律釘 commit SHA（tag 在註解）；只開 contents: read、id-token: write、attestations: write。
-  # 只在推 release/v*、hotfix/v*（release.sh 出 rc）時跑，needs build-test 與 lint（審查 A3），不在 ci-result.sh 的判定內。
+  # 推 main（程式或 scripts／workflow 有變動；部署來源）與 release/v*、hotfix/v*（出版已停用，不再產生）時跑，needs build-test 與 lint（審查 A3），不在 ci-result.sh 的判定內。
   # OMMD_VERSION＝scripts/next-rc.sh（與 release.sh 共用：GitHub 上 v<X.Y.Z>-rc.* 最大序號＋1）；與 release.sh 實際的 rc 不符時 deploy 退回本機。
   # Cargo.lock 不在 repo（oh-my-moda/.gitignore）：job 內 cargo generate-lockfile 後 --locked 建置，lockfile 的 sha256 記進 BUILDINFO。
   # toolchain：與 build-test 同一支 scripts/ci-rust-toolchain.sh（依 oh-my-moda/rust-toolchain.toml）。
   # artifact 名、檔名（ommd、BUILDINFO、SHA256SUMS）與 BUILDINFO 鍵是 deploy-ommd.sh 的驗證依據，改名要一起改
   release-bin:
-    needs: [build-test, lint]
-    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/heads/release/v') || startsWith(github.ref, 'refs/heads/hotfix/v'))
+    needs: [changes, build-test, lint]
+    if: >-
+      github.event_name == 'push' && (startsWith(github.ref, 'refs/heads/release/v') || startsWith(github.ref, 'refs/heads/hotfix/v')
+      || (github.ref == 'refs/heads/main' && (needs.changes.outputs.code == 'true' || needs.changes.outputs.scripts == 'true')))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -214,6 +275,12 @@ jobs:
         env:
           REF_NAME: ${{ github.ref_name }}
         run: |
+          # main（2026-12-25 不再管理版本）：固定佔位＋commit hash；scripts/deploy-ommd.sh --main 只依 hash 後綴與 BUILDINFO commit 驗證
+          if [ "$REF_NAME" = main ]; then
+            echo "OMMD_VERSION=0.0.0-main.g${GITHUB_SHA:0:9}" | tee -a "$GITHUB_ENV"
+            echo "CARGO_TARGET_DIR=$RUNNER_TEMP/target-release-bin" >> "$GITHUB_ENV"
+            exit 0
+          fi
           [[ $REF_NAME =~ ^(release|hotfix)/v((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$ ]] || { echo "::error::分支名不是 release|hotfix/vX.Y.Z：$REF_NAME"; exit 1; }
           ov=$(bash scripts/next-rc.sh "${BASH_REMATCH[2]}") || { echo "::error::next-rc.sh 失敗"; exit 1; }
           echo "OMMD_VERSION=$ov" | tee -a "$GITHUB_ENV"

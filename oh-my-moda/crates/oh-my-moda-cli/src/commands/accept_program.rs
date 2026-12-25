@@ -19,8 +19,9 @@ use std::path::{Path, PathBuf};
 use std::process;
 
 /// 目前 UTC 時間（ISO-8601）。
+/// 毫秒精度：同一秒內先後受理的程式仍能依受理先後排序（秒精度時排序結果不確定）。
 fn now_utc() -> String {
-    chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
+    chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()
 }
 
 /// `accept-program [path]` 核心邏輯；回傳要印到 stdout 的訊息。

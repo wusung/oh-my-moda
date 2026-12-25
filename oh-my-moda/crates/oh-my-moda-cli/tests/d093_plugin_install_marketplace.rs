@@ -1,7 +1,8 @@
 //! D-093：`ommd plugin install <單段名稱>` 先查 marketplace，查無則回非零、不寫 registry。
 //!
-//! 全程沙盒：假 HOME、不連外網。marketplace 客戶端尚未落地，因此任何純名稱
-//! 皆視為「未在 marketplace 中」，應回非零並給可辨識錯誤，且不得建立 registry。
+//! 全程沙盒：假 HOME、不連外網。查找來源為 `~/.ommd/settings.json` 的
+//! `extraKnownMarketplaces`（本機 directory／file 來源）。未登錄或查無名稱 → 非零、不建立 registry；
+//! 已登錄且含該名稱 → 不報找不到。
 
 use assert_cmd::Command;
 use std::path::Path;

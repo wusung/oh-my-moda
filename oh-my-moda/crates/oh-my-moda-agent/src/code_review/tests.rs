@@ -240,3 +240,16 @@ fn total_findings_counts_all_branches() {
     };
     assert_eq!(review.total_findings(), 3);
 }
+
+/// `/code-review` 的審查目錄取執行單元目錄（進入 worktree 後為該 worktree，不是行程目錄）。
+#[tokio::test]
+async fn review_env_follows_the_unit_directory() {
+    let dir = TempDir::new().unwrap();
+    let want = fs::canonicalize(dir.path()).unwrap();
+    crate::exec_cwd::scope(async {
+        crate::exec_cwd::set(&want);
+        let env = crate::code_review::git::ReviewEnv::from_cwd();
+        assert_eq!(fs::canonicalize(&env.repo).unwrap(), want);
+    })
+    .await;
+}

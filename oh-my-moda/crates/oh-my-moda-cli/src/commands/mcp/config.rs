@@ -166,10 +166,14 @@ pub(crate) fn load_user_scope(cwd: &Path) -> Result<BTreeMap<String, McpServerCo
     Ok(servers)
 }
 
-/// 新增單一伺服器。名稱在該 scope 的可見集合（user 含舊檔）已存在則回報錯誤；
-/// 寫入只碰新位置，不自動遷移舊檔條目。
+/// 新增單一伺服器。名稱在該 scope 的寫入檔已存在則回報錯誤；
+/// 寫入只碰新位置，不自動遷移舊檔條目，舊檔同名條目不擋（D-158）。
 pub(crate) fn add_server(scope: Scope, cwd: &Path, name: &str, cfg: McpServerConfig) -> Result<()> {
-    if load_scope(scope, cwd)?.contains_key(name) {
+    let writable = match scope {
+        Scope::User => load_config(&config_path_for_scope(scope, cwd))?,
+        _ => load_scope(scope, cwd)?,
+    };
+    if writable.contains_key(name) {
         bail!(
             "MCP server '{}' 已存在於 {}（scope={}），請先用 'ommd mcp remove {}' 移除或改用其他名稱",
             name,
@@ -196,7 +200,7 @@ static USER_MCP_DEPRECATION_WARNED: std::sync::Once = std::sync::Once::new();
 fn print_user_mcp_deprecation_once(old_path: &Path) {
     USER_MCP_DEPRECATION_WARNED.call_once(|| {
         eprintln!(
-            "ommd: MCP user scope 舊檔 {} 仍有伺服器，已不再自動讀寫；ommd user scope 現在於 ~/.claude.json 的頂層 mcpServers（與 Claude Code 一致）。舊檔不會自動遷移，請以 `ommd mcp add -s user <名稱>` 重新加入伺服器。",
+            "ommd: MCP user scope 舊檔 {} 仍有伺服器；ommd 僅讀取作相容（同名以 ~/.claude.json 為準），不再寫入、不自動遷移。ommd user scope 現在於 ~/.claude.json 的頂層 mcpServers（與 Claude Code 一致）。如需重新加入，請執行 `ommd mcp add -s user <名稱>`，只寫入新位置，舊檔不動。",
             old_path.display()
         );
     });

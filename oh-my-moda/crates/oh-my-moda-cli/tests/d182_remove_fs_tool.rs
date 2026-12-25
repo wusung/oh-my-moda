@@ -81,7 +81,8 @@ fn a1_subagents_never_get_fs() {
 /// 外掛子命令不送模型請求；確認寫了 `fs` 的設定不影響執行。
 #[test]
 fn a1_plugin_commands_accept_settings_that_name_fs() {
-    for args in [&["plugin", "list"][..], &["--tools", "fs", "plugin", "list"]] {
+    // `--tools` 為變長引數（與 CC 相同），`--tools=fs` 只取一個值，不吞掉子命令（SA-017）。
+    for args in [&["plugin", "list"][..], &["--tools=fs", "plugin", "list"]] {
         let run = Env::new().command(args, json!({"tools": ["fs"]}), vec![]);
         assert!(run.fs_warnings() <= 1 && !run.stderr.contains("unknown tool"), "{}", run.stderr);
     }

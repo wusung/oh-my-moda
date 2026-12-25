@@ -157,7 +157,7 @@ fn remove_from_old_file_preserves_the_rest() {
     assert!(!e.file("user").exists());
 }
 
-/// 新增 user server 不把舊檔條目帶進新檔（`add` 與 `add-json`）；舊檔已有同名則拒絕。
+/// 新增 user server 不把舊檔條目帶進新檔（`add` 與 `add-json`）；舊檔同名條目不擋，只寫新檔（D-158）。
 #[test]
 fn adding_does_not_migrate_old_entries() {
     let e = Env::new();
@@ -165,11 +165,15 @@ fn adding_does_not_migrate_old_entries() {
     let before = std::fs::read_to_string(e.old_file()).unwrap();
     e.mcp(&["add", "-s", "user", "n1", "true"]).success();
     e.mcp(&["add-json", "-s", "user", "n2", r#"{"command":"true"}"#]).success();
+    e.mcp(&["add-json", "-s", "user", "web", r#"{"command":"true"}"#]).success();
     e.mcp(&["add-json", "-s", "user", "web", r#"{"command":"true"}"#])
         .failure()
         .stderr(predicate::str::contains("已存在"));
     let entry = json!({"type": "stdio", "command": "true"});
-    assert_eq!(read(&e.file("user")), json!({"mcpServers": {"n1": entry, "n2": entry}}));
+    assert_eq!(
+        read(&e.file("user")),
+        json!({"mcpServers": {"n1": entry, "n2": entry, "web": entry}})
+    );
     assert_eq!(std::fs::read_to_string(e.old_file()).unwrap(), before);
 }
 

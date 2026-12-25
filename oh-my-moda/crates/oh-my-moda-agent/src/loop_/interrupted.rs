@@ -16,7 +16,8 @@ impl AgenticLoop {
         tool_definitions: &[Value],
     ) -> Result<Generation, anyhow::Error> {
         let recorder = self.history_recorder.clone();
-        let live = self.render_tool_events;
+        // D-285：子代理的回覆不進主 TUI，與 `tool_events_visible` 一致。
+        let live = self.tool_events_visible();
         live_reply::begin(live);
         let observe = |event: &Value| {
             live_reply::observe(live, event);
@@ -36,7 +37,7 @@ impl AgenticLoop {
                 })
                 .await
         } else {
-            crate::stream_status::generate(model, formatted_prompt, tools, self.render_tool_events, &observe).await
+            crate::stream_status::generate(model, formatted_prompt, tools, live, &observe).await
         };
         if let Some(recorder) = &recorder {
             recorder.reply_finished(result.as_ref().ok());
@@ -52,3 +53,6 @@ impl AgenticLoop {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

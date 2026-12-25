@@ -405,7 +405,9 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
 - AC-073-39（FR-073-20 詢問）：互動 default 模式 → 標題含 `unsandboxed`，沒有「不再詢問」選項；選 Yes → 寫入；同一會話再次要求 → 再次詢問；選 No → 沒有寫入。
 - AC-073-40（FR-073-20 不可用）：`failIfUnavailable: true` 且沒有 `bwrap`，bypassPermissions 加此參數 → 拒絕執行。
 - AC-073-41（FR-073-21，D-227b；重現 `h/t4.py`）：附加目錄 `adir` 為符號連結，初始指向專案內 `sub`；沙箱關閉、`-p`、設定 `tools` 含 `write`。命令一 `rm adir; ln -s <HOME/secret> adir`，命令二 Write 寫入 `adir/pwn` → **不得**落在 `HOME/secret`（修正前落在）。對照：不換連結時寫入落在 `sub`。
-- AC-073-42（FR-073-21，D-227a；重現 `h/t5.py`）：`allowWrite=[wlink]`，`wlink` 初始指向專案內 `sub`，啟用沙箱。會話一寫入 `wlink/ok` 成功後 `rm wlink; ln -s <HOME/secret> wlink`；會話二（新行程、同目錄）寫入 `wlink/pwn` → **不得**落在 `HOME/secret`（修正前落在）。
+- AC-073-42（FR-073-21，D-227a，2026-12-25 依 D-237 改寫前提；重現 `h/t5.py` 需改為下列兩例）：`allowWrite=[wlink]`，啟用沙箱。兩例都必須通過；每例的會話一都先確認 `wlink` 的開始狀態，不假設成功。
+  - **例 (a)，開始時 `wlink` 已是連結**（指向專案內 `sub`）：會話一寫入 `wlink/ok` **必須被拒絕**（經過連結，FR-073-21 D-237），`sub/ok` 不存在，stderr 有一次警告。命令 `rm wlink; ln -s <HOME/secret> wlink`；會話二（新行程、同目錄）寫入 `wlink/pwn` 失敗，`HOME/secret/pwn` 與 `sub/pwn` 都不存在。
+  - **例 (b)，開始時 `wlink` 為真實目錄 `sub`**（以 `mv` 移開既有目錄後建立，不用 `rm -rf`）：會話一寫入 `wlink/ok` 成功（`sub/ok` 存在）。同一會話命令改為 `mv wlink wlink.bak; ln -s <HOME/secret> wlink`；會話二寫入 `wlink/pwn` 失敗，`HOME/secret/pwn` 不存在。
 - AC-073-43（FR-073-22 (i)(iii)，D-226b；重現 `h/t1.py`、`h/t6.py`）：啟用沙箱、`-p`、bypassPermissions。`ommd.json`、`.claude/settings.json`、`.claude`（整個目錄）各為符號連結一次，命令刪除連結並建立含 `PreToolUse` hook 的新檔 → 命令結束後該路徑仍指向原目標、不含 hook，且可寫目錄內不得留下會被下次會話載入為設定的檔案（`<名稱>.sandbox-<uuid>` 須清除或不被當成設定）。對照：同名一般檔案時寫入即被擋（唯讀檔案系統）。
 - AC-073-44（FR-073-22 D-226a 必修；重現 `/home/ubuntu/Workspace/ommd-sandbox/pa/symlink/probe3.py`）：啟用沙箱、bypassPermissions。專案的 `ommd.json`（CC 為 `.claude/settings.json`）是指向專案內無害檔的符號連結。會話一的沙箱命令把該連結改指到自建的 `evil.json`（內含 `PreToolUse` hook），並維持到會話二啟動之後才結束；會話二在這段時間窗內於同一專案啟動並執行一個 Bash 命令 → 會話二**不得**載入被換掉的設定、其 hook **不得**在沙箱外執行；三個會話都結束後，該連結仍指向原目標、`evil.json` 的 hook 從未執行。對照：單命令換連結（會話內換掉、同會話結束）仍由還原機制處理，連結還原、hook 未執行。
 - AC-073-45（FR-073-21 經過連結，D-237；重現 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-237/q.py`、`q2.py`）：啟用沙箱、`-p`。`allowWrite`、`additionalDirectories`、`--add-dir` 各測一次，`ext` 為專案外的一般目錄。
@@ -662,6 +664,7 @@ CC 2.1.357，真實沙箱。managed 層以 CC 的 `--managed-settings` 旗標提
 最後一列沒有實測到：以這個旗標提供時，managed 的 `enabled: false`、`allowWrite`、`excludedCommands` 沒有作用，因此不能代表 managed 檔的行為；網域一項則因 bypassPermissions 模式不擋未列入的網域而無法分辨。
 
 # 變更紀錄
+- 2026-12-25：AC-073-42 依 FR-073-21（D-237）改寫前提，分兩例：開始時為連結者寫入必須被拒絕；開始時為真實目錄者寫入成功後再換成連結，新會話仍不得寫入連結目標。待 PM 採用。
 - 2026-12-24：AC-073-06、AC-073-08 寫明停用警告只要求出現在 `ommd sandbox` 的輸出（PM 裁決，SA-093 驗收疑點 1）。
 - 2026-12-24：PM 採用 0ad2986ba；FR-073-04、AC-073-05 補 `deno` 其他子命令的判定，以及網址等開頭不分大小寫（SA-358，依 PM 裁決）。
 - 2026-12-24：FR-073-04、AC-073-05 補直譯器從標準輸入、互動輸入、`data:`、遠端取得程式碼的寫法，以及帶版本的直譯器名稱，都留在沙箱（SA-358，lead 裁決；`npm:`、`jsr:`、`http:` 與版本尾碼由 SA 依同一理由補入）。

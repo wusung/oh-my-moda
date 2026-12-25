@@ -12,6 +12,8 @@ import unittest
 
 PY = pathlib.Path(__file__).resolve().parents[1] / "py"
 sys.path.append(str(PY))
+sys.path.append(str(pathlib.Path(__file__).resolve().parent))
+import fake_proc as FP  # noqa: E402
 import tmp_gc as T  # noqa: E402
 
 H = 3600
@@ -64,7 +66,7 @@ class TmpGc(unittest.TestCase):
 
     def run_gc(self, apply=True, refs=None):
         lines = []
-        res = T.run(self.tmp, self.now, apply, refs_fn=refs or (lambda _t: set(self.refs)), emit=lines.append)
+        res = T.run(self.tmp, self.now, apply, refs_fn=refs or (lambda _t: (set(self.refs), [])), emit=lines.append)
         return res, lines
 
     def test_old_unused_deleted_new_kept(self):
@@ -95,7 +97,7 @@ class TmpGc(unittest.TestCase):
         self.assertTrue(other.exists() and lookalike.exists())
         self.assertEqual(lines, [])
         d = self.mkdir("ommd-test-home-9", 10)
-        res = T.run(self.tmp, self.now, True, refs_fn=lambda _t: set(), uid=os.getuid() + 1, emit=lambda _m: None)
+        res = T.run(self.tmp, self.now, True, refs_fn=lambda _t: (set(), []), uid=os.getuid() + 1, emit=lambda _m: None)
         self.assertTrue(d.exists(), "擁有者不是目前使用者不刪")
 
     def test_symlink_not_followed(self):
@@ -174,7 +176,7 @@ class TmpGc(unittest.TestCase):
 
         def refs(_t):
             calls.append(1)
-            return set() if len(calls) == 1 else None
+            return (set(), []) if len(calls) == 1 else None
         old = T.REFRESH
         T.REFRESH = 2
         try:
@@ -191,7 +193,7 @@ class TmpGc(unittest.TestCase):
 
         def refs(_t):
             calls.append(1)
-            return set() if len(calls) == 1 else {str(ds[1] / "a")}   # 重掃時第 2 項剛被使用
+            return ((set(), []) if len(calls) == 1 else ({str(ds[1] / "a")}, []))   # 重掃時第 2 項剛被使用
         old = T.REFRESH
         T.REFRESH = 2
         try:
@@ -235,7 +237,7 @@ class TmpGc(unittest.TestCase):
         for p in (old, deep, too_deep, fresh, small, used):
             self.assertTrue(p.exists(), "大檔只警告不刪")
         ctx = Ctx()
-        push = T.pump(ctx, self.now, tmp=str(self.tmp), refs_fn=lambda _t: {str(used)})
+        push = T.pump(ctx, self.now, tmp=str(self.tmp), refs_fn=lambda _t: ({str(used)}, []))
         self.assertEqual(len(push), 1)
         k, cd, pane, msg = push[0]
         self.assertEqual((k, cd, pane), ("tmp-big", 3600, "wD:p12"))
@@ -246,19 +248,85 @@ class TmpGc(unittest.TestCase):
     def test_pump_no_big_no_push(self):
         self.mkdir("ommd-test-home-1", 10)
         ctx = Ctx()
-        self.assertEqual(T.pump(ctx, self.now, tmp=str(self.tmp), refs_fn=lambda _t: set()), [])
+        self.assertEqual(T.pump(ctx, self.now, tmp=str(self.tmp), refs_fn=lambda _t: (set(), [])), [])
         self.assertIn("removed=1", ctx.lines[0])
 
     def test_proc_refs_sees_own_child(self):
         d = self.mkdir("ommd-test-home-cwd", 10)
         p = subprocess.Popen(["sleep", "30"], cwd=d)
         try:
-            refs = T.proc_refs(self.tmp)
+            refs, _unk = T.proc_refs(self.tmp)
             self.assertIsNotNone(refs)
             self.assertIn(str(d), refs)
         finally:
             p.kill()
             p.wait()
+
+    def fake_proc_gc(self, *procs):
+        """假 /proc（D-187）：procs＝(pid, kwargs)；→ 假 /proc 路徑。"""
+        f = self.t / "proc"
+        f.mkdir()
+        for pid, kw in procs:
+            FP.add(f, pid, **kw)
+        return f
+
+    def test_unknown_with_evidence_keeps_only_its_path(self):
+        held = self.mkdir("ommd-held-home", 10)
+        free = self.mkdir("ommd-free-home", 10)
+        f = self.fake_proc_gc((500, {"environ": {"PWD": str(held / "sub")}}))
+        lines = []
+        res = T.run(self.tmp, self.now, True, refs_fn=lambda t: T.proc_refs(t, proc=str(f)), emit=lines.append)
+        self.assertTrue(held.exists(), "讀不到 cwd／exe 的行程 PWD 在其中 → 不刪")
+        self.assertFalse(free.exists(), "無關目錄照常回收")
+        self.assertEqual(res["unknown"], [500])
+        self.assertTrue(any(ln.startswith("UNKNOWN pid=500 ") for ln in lines), lines)
+        self.assertTrue(any(ln.startswith("KEEP ") and "pid 500" in ln for ln in lines), lines)
+        self.assertEqual((res["removed"], res["keep"]), (1, 1))
+
+    def test_unknown_cmdline_path_protects(self):
+        d = self.mkdir("ommd-settings-x", 10)
+        f = self.fake_proc_gc((501, {"cmdline": ("ommd", "--data", str(d / "cfg.json"))}))
+        res = T.run(self.tmp, self.now, True, refs_fn=lambda t: T.proc_refs(t, proc=str(f)), emit=lambda _m: None)
+        self.assertTrue(d.exists())
+        self.assertEqual(res["removed"], 0)
+
+    def test_unlocated_unknown_keeps_everything(self):
+        d = self.mkdir("ommd-test-home-u", 10)
+        f = self.fake_proc_gc((502, {"cmdline": ("ommd",)}))   # 無 cwd／exe 證據、無 PWD：無法定位 → 全部保留
+        res = T.run(self.tmp, self.now, True, refs_fn=lambda t: T.proc_refs(t, proc=str(f)), emit=lambda _m: None)
+        self.assertTrue(d.exists())
+        self.assertEqual((res["removed"], res["unknown"]), (0, [502]))
+
+    def test_readable_known_process_still_uses_links(self):
+        d = self.mkdir("ommd-test-home-k", 10)
+        other = self.t / "elsewhere"
+        other.mkdir()
+        f = self.fake_proc_gc((503, {"unreadable": (), "cwd": str(other), "exe": str(other / "x")}))
+        res = T.run(self.tmp, self.now, True, refs_fn=lambda t: T.proc_refs(t, proc=str(f)), emit=lambda _m: None)
+        self.assertFalse(d.exists())
+        self.assertEqual(res["unknown"], [])
+
+    def test_unlocated_non_ommd_does_not_block(self):
+        d = self.mkdir("ommd-test-home-s", 10)
+        f = self.fake_proc_gc((506, {"comm": "sshd-session", "cmdline": ("sshd-session",)}))   # 系統守護程序：無證據不涵蓋
+        lines = []
+        res = T.run(self.tmp, self.now, True, refs_fn=lambda t: T.proc_refs(t, proc=str(f)), emit=lines.append)
+        self.assertFalse(d.exists())
+        self.assertEqual(res["unknown"], [506])
+        self.assertTrue(any(ln.startswith("UNKNOWN pid=506 ") for ln in lines), lines)
+
+    def test_pump_log_names_unknown_pid(self):
+        self.mkdir("ommd-test-home-p", 10)
+        ctx = Ctx()
+        f = self.fake_proc_gc((504, {"environ": {"PWD": "/nowhere-else"}}))
+        T.pump(ctx, self.now, tmp=str(self.tmp), refs_fn=lambda t: T.proc_refs(t, proc=str(f)))
+        self.assertIn("unknown=504", ctx.lines[0])
+
+    def test_proc_refs_seen_unknown_is_not_failure(self):
+        f = self.fake_proc_gc((505, {}))
+        got = T.proc_refs(self.tmp, proc=str(f))
+        self.assertIsNotNone(got)
+        self.assertEqual([u.pid for u in got[1]], [505])
 
     def test_cli_dry(self):
         self.mkdir("ommd-test-home-1", 10)

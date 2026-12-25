@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# platform 批次結束：把通過的批次經 GitHub PR 合入 main（主幹，scripts/pr-merge.sh），再觸發出版（release.sh）。
+# platform 批次結束：把通過的批次經 GitHub PR 合入 main（主幹，scripts/pr-merge.sh）。不觸發出版（2026-12-25 版本控管停用）。
 # 2026-12-07 起 develop 退役（使用者：「好，照這個方案改」——main 主幹＋release 分支＋rc／正式版 tag）。
 # 用法：bash /home/ubuntu/Workspace/oh-my-moda/scripts/batch-done.sh <batch id>
 # 前提：批次 worktree $ROOT-wt/batch-<id> 已合併通過的任務、build＋test＋驗收通過、測試報告／QA 已 commit 到 batch-<id>。
 # 檢查：批次切出後 main 的程式碼沒有變（只能有文件 commit），否則批次測過的組合不等於合入後的 main → FAIL，請重建批次。
 # 已合入（PR 已合併、本機 main 已含批次）時重跑回報 PASS，不重做。同一批次以 flock 序列化（推進器背景執行與手動重跑）。
-# 最後一行：BATCH-DONE PASS <main hash> <release 結果> | BATCH-DONE FAIL <原因> | BATCH-DONE WAIT <原因>（等 review、主 tree 未提交改動、另一個執行中）
+# 最後一行：BATCH-DONE PASS <main hash> | BATCH-DONE FAIL <原因> | BATCH-DONE WAIT <原因>（等 review、主 tree 未提交改動、另一個執行中）
 set -uo pipefail
 . "$(dirname "$0")/lib-roles.sh"
 . "$(dirname "$0")/lib-batch.sh"
@@ -13,10 +13,10 @@ id=${1:?用法：batch-done.sh <batch id>}; B=batch-$id
 git -C $ROOT rev-parse -q --verify "$B^{commit}" >/dev/null || { echo "BATCH-DONE FAIL 沒有分支 $B"; exit 1; }
 # 同一批次一次只跑一個（推進器規則 10b 在背景執行、platform 也可能手動重跑）
 exec 8>"$(batch_lock_file "$COORD" "$id")"; flock -w 1200 8 || { echo "BATCH-DONE WAIT 批次 $id 有其他腳本執行中（batch-merge／batch-done／batch-abandon；等它結束後再看結果）"; exit 1; }
-# 已合入（PR 已合併、本機 main 已含批次）：回報 PASS，不重做；出版由推進器規則 1 處理
+# 已合入（PR 已合併、本機 main 已含批次）：回報 PASS，不重做；部署由推進器規則 1 處理
 if git -C $ROOT merge-base --is-ancestor "$B" main; then
   pr=$(bash "$ROOT/scripts/pr-merge.sh" --status "$B" 2>&1 | tail -1)
-  [[ $pr == "PR MERGED"* ]] && { echo "BATCH-DONE PASS $(git -C $ROOT rev-parse --short main)（已合入：${pr#PR MERGED }；出版由推進器規則 1 處理）"; exit 0; }
+  [[ $pr == "PR MERGED"* ]] && { echo "BATCH-DONE PASS $(git -C $ROOT rev-parse --short main)（已合入：${pr#PR MERGED }；部署由推進器規則 1 跟隨 main）"; exit 0; }
   echo "BATCH-DONE FAIL $B 已在 main 裡但找不到已合併的 PR（$pr）：請交 triage"; exit 1
 fi
 mb=$(git -C $ROOT merge-base main "$B")
@@ -61,9 +61,5 @@ for try in 1 2 3 4 5; do
 done
 [ -n "$ok" ] || { echo "BATCH-DONE FAIL main 一直在變動，5 次都無法 fast-forward：$(tail -2 <<<"$out" | tr '\n' ' ')"; exit 1; }
 m=$(git -C $ROOT rev-parse --short main)
-log batch "$B 經 PR $prn 已合入 main $m → release.sh"
-# 出版改背景執行（審查 C14：build＋test 最長約 70 分鐘，超過 platform Bash tool 上限會被整組殺掉）；出版間隔由 lead／PM 在 docs/releases/cadence.md 決定
-r=$(bash "$ROOT/scripts/release.sh" --dry-check 2>&1 | tail -1)
-[ -n "${BATCH_DONE_SYNC:-}" ] && [[ $r == "RELEASE WOULD-RUN"* ]] && r=$(bash "$ROOT/scripts/release.sh" 2>&1 | tail -1)   # 測試／手動用：同步出版
-case "$r" in "RELEASE WOULD-RUN"*) setsid nohup bash "$ROOT/scripts/release.sh" >>"$COORD/release.log" 2>&1 </dev/null & r="出版已背景啟動：${r#RELEASE WOULD-RUN }，結果見 $COORD/release-last.log 最後一行" ;; esac
-echo "BATCH-DONE PASS $m（PR $prn；$r）"
+log batch "$B 經 PR $prn 已合入 main $m"
+echo "BATCH-DONE PASS $m（部署由推進器規則 1 跟隨 main）"

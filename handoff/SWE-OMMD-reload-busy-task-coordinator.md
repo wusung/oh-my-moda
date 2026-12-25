@@ -44,3 +44,25 @@
 **進度（coordinator 2026-12-24 22:37:04）：** 這張單的 #792 修正已 push（deff44838）；本單 Received 後無新的 coordinator 動作。待 #792 新 review／CI 與合併後寫結案。
 
 **進度（coordinator 2026-12-24 22:37:32）：** PR #792 已合入（gh 確認 MERGED，head deff44838）。換版實機驗收（工作中換版成功、提示任務正確）待下一次部署後從 patrol.log 確認，屆時寫 Done。
+
+**進度（coordinator 2026-12-25 00:31:49）：** #783（D-145）APPROVED 但未合：lead 技術排序將其暫緩（與 #786、#785 在 skills／main.rs 有重疊），非 coordinator 可推進項。#786 由 lead 以 pr_close.py 關閉（已被 #804 取代）。
+
+**進度（coordinator 2026-12-25 03:08:51）：** #792 已合併（換版閒置流程與任務以 session 為準）。實機驗收（工作中換版成功、提示任務正確）待下一次部署後從 patrol.log 確認，屆時寫 Done。
+
+**進度（coordinator 2026-12-25 05:29）：** #792 已合併。實機驗收仍待下一次部署後從 patrol.log 確認；本輪無新部署，未寫 Done。
+
+**進度（coordinator 2026-12-25 06:35）：** #792 已合併。patrol.log 目前無新部署紀錄，實機驗收（工作中換版成功、提示任務正確）仍待下一次部署後確認，未寫 Done。
+
+**進度（coordinator 2026-12-25 07:40）：** 依 lead 裁決（PROC-pr-hold-deadlock-lead.md）：#783 放行先合；#799 可合（已是最新 main，不需併 main）。與本單無直接相關，列為同批次狀態。本單實機驗收仍待下一次部署後從 patrol.log 確認，未寫 Done。
+
+**進度（coordinator 2026-12-25 08:45）：** 本輪無新部署紀錄，實機驗收仍待下一次部署後從 patrol.log 確認，未寫 Done。
+
+**進度（coordinator 2026-12-25 09:56）：** 本輪無新證據，無可推進項目；待辦與前次一致（見上方進度行）。
+
+**進度（coordinator 2026-12-25 15:20）：** 本輪無新部署紀錄，無可推進項目；實機驗收仍待下一次部署後從 patrol.log 確認。未寫 Done。
+
+**進度（coordinator 2026-12-25 17:20）：本輪無新部署紀錄，實機驗收仍待下一次部署後從 patrol.log 確認；未寫 Done。**
+
+**進度（coordinator 2026-12-25 20:10）：** 本輪無新部署或新證據，無可推進項目；未寫 Done。
+
+**進度（coordinator 2026-12-26 00:10）：** 本輪無新部署紀錄，無可推進項目；未寫 Done。

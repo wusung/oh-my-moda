@@ -53,11 +53,40 @@ fn openai_reasoning_fields_are_parsed_without_signature() {
     assert!(from_openai_message(&json!({"content": "x", "reasoning": {"k": 1}})).is_empty());
 }
 
+/// D-105 a20：工具續回合的 assistant 訊息若丟掉無簽章 thinking，續回合會被 guard 停用 thinking。
 #[test]
-fn only_signed_or_redacted_blocks_are_replayed() {
+fn unsigned_thinking_is_replayed_so_tool_continuation_keeps_thinking() {
+    let mut assistant = Map::new();
+    assistant.insert("role".into(), json!("assistant"));
+    assistant.insert("content".into(), json!(""));
+    attach(&mut assistant, &[thinking("plan", "")]);
+    assistant.insert(
+        "tool_calls".into(),
+        json!([{"id": "t1", "type": "function", "function": {"name": "Read", "arguments": "{}"}}]),
+    );
+    let prompt = json!([
+        {"role": "user", "content": "q"},
+        Value::Object(assistant),
+        {"role": "tool", "tool_call_id": "t1", "content": "out"},
+    ])
+    .to_string();
+    let (_system, messages) = crate::anthropic::translate_prompt(&prompt);
+    let mut payload = json!({"messages": messages});
+    apply_budget(&mut payload, 32_000, Some(4_000));
+    assert_eq!(payload["thinking"], json!({"type": "enabled", "budget_tokens": 4_000}));
+}
+
+#[test]
+fn non_blank_thinking_and_redacted_blocks_are_replayed() {
     let mut msg = Map::new();
+    attach(&mut msg, &[thinking("", "")]);
+    assert!(msg.is_empty(), "blank blocks are never replayed");
     attach(&mut msg, &[thinking("unsigned", "")]);
-    assert!(msg.is_empty());
+    assert_eq!(
+        replay_blocks(&Value::Object(msg.clone())),
+        vec![json!({"type": "thinking", "thinking": "unsigned", "signature": ""})]
+    );
+    msg.clear();
     attach(&mut msg, &[thinking("t", "sig"), ThinkingBlock::Redacted { data: "enc".into() }]);
     assert_eq!(
         replay_blocks(&Value::Object(msg)),

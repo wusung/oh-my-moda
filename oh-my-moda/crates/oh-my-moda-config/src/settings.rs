@@ -3,7 +3,7 @@ use serde::Deserialize;
 #[cfg(test)] use std::env; // settings/tests.rs 經 `use super::*` 使用
 #[cfg(test)] use std::fs; // 同上
 use std::path::PathBuf;
-mod bash_output; pub(crate) mod broken_files; pub mod classifier_model;
+mod bash_output; pub(crate) mod broken_files;
 mod context;
 mod hook_command;
 pub mod hook_events; mod hook_on_failure; pub mod hook_policy; mod hook_types; mod http_hook;
@@ -17,7 +17,6 @@ pub mod keybindings;
 pub mod sandbox;
 mod skills;
 pub mod plugin_redirects;
-pub mod proxy_env; // D-245：檢查設定檔 `env` 的代理變數
 pub mod checkpoint;
 mod worktree;
 pub mod vim;
@@ -33,7 +32,6 @@ pub use crate::settings::checkpoint::CheckpointSettings;
 pub use worktree::WorktreeSettings;
 use crate::model_policy::{DefaultResolution, ModelPolicy};
 use crate::permission_gate;
-mod claude_env;
 mod fallback;
 mod from_file;
 mod hooks_settings;
@@ -44,14 +42,12 @@ mod model_settings;
 mod permissions_settings;
 mod policy_layers;
 mod report;
-pub(crate) use claude_env::{env_or_claude, EnvLookup};
 pub use fallback::{parse_fallback_model_flag, parse_fallback_value, FallbackParse};
 pub use from_file::ParsedSettings;
 use from_file::{deserialize_tools, sanitize_parse_error};
 pub use hooks_settings::{HookMatcher, HooksSettings};
 pub use inspect::inspect_permission_rules;
-pub(crate) use inspect::candidate_settings_paths;
-use inspect::is_user_claude_settings;
+pub(crate) use inspect::{candidate_paths, candidate_settings_paths, is_user_claude_settings};
 pub use keybindings_settings::KeybindingsSettings;
 use merge::merge_and_validate;
 pub use model_settings::{ModelSettings, DEFAULT_MODEL_ENDPOINT};
@@ -130,10 +126,14 @@ pub struct Settings {
     #[serde(skip)]
     pub fallback_model: Option<Vec<String>>,
     /// Built-in tools to make available (from `--tools` CLI or settings.tools).
-    /// None means use the built-in default (which is bash-only for ommd, per REQ-204).
-    /// Some(Vec) means exactly those tools (after validation).
+    /// None means the built-in default set (`Agent::new`); `default` alone is normalized to None.
+    /// Some(Vec) means exactly those names (unknown names ignored; REQ-016 FR-016-03).
     #[serde(default, deserialize_with = "deserialize_tools")]
     pub tools: Option<Vec<String>>,
+    /// SA-017／REQ-050 FR-050-02：啟動時由 CLI 決定、`Agent::new` 登記後移除的內建工具（canonical 名稱）。
+    /// 只由 `--restricted`（或其環境變數）設定，設定檔不能寫入。
+    #[serde(skip)]
+    pub tool_removals: Vec<String>,
     /// Allowed tools list (from `--allowed-tools` CLI).
     /// None means no allowlist restriction (all tools allowed unless denied).
     /// Some(Vec) means only these tools are allowed (after applying denylist).
@@ -150,7 +150,6 @@ pub struct Settings {
     pub output_style: Option<String>,
     #[serde(default, rename = "autoMode")] pub auto_mode: AutoModeSettings,
     #[serde(default, rename = "bashOutputMaxChars")] pub bash_output_max_chars: Option<BashOutputMaxChars>, // SA-314
-    #[serde(skip)] pub classifier_model: Option<String>, // REQ-180：settings `env` 區塊指定的分類器模型
     #[serde(skip)]
     pub disable_bypass_gate: permission_gate::GateState,
     #[serde(skip)]
@@ -186,10 +185,10 @@ impl Default for Settings {
                 model_policy: ModelPolicy::default(),
                 fallback_model: None,
                 tools: None,
+                tool_removals: Vec::new(),
                 allowed_tools: None,
                 disallowed_tools: None,
                 auto_mode: AutoModeSettings::default(),
-                classifier_model: None,
                 output_style: None, bash_output_max_chars: None,
                 disable_bypass_gate: permission_gate::GateState::default(),
                 disable_auto_gate: permission_gate::GateState::default(),
@@ -242,7 +241,7 @@ impl Settings {
         };
         // 1. Managed settings (read-only layer, managed precedence for rules).
         let mut managed: Option<(String, PathBuf, Settings, FallbackParse)> = None;
-        if let Some((layer, path)) = managed_file.clone() {
+        if let Some((layer, path)) = managed_file {
             match layer_merge::read_managed(&path, safe_mode, &mut warnings) {
                 Ok(parsed) => {
                     for f in &parsed.failures {
@@ -274,7 +273,7 @@ impl Settings {
         }
 
         // 2-5. 非 managed 層逐鍵深合併（D-096）。
-        let (mut file_layer, file_fail) = layer_merge::load_file_layers(safe_mode, &mut warnings, &mut sources, &mut hook_layers);
+        let (mut file_layer, file_fail) = layer_merge::load_file_layers(safe_mode, managed.as_ref().map(|m| &m.2), &mut warnings, &mut sources, &mut hook_layers);
         if let Some(src) = file_fail {
             fail_closed = true;
             fail_closed_source.get_or_insert(src);
@@ -284,7 +283,6 @@ impl Settings {
         let (mut settings, issues, policy_warnings) = merge_and_validate(managed, file_layer); // 彙總 fallback（前）與 policy（後）警告
         (settings.permissions_fail_closed, settings.hook_policy) = (fail_closed, hook_policy);
         settings.fail_closed_source = fail_closed_source;
-        settings.classifier_model = classifier_model::load(managed_file);
         permission_gate::apply_gates_to_settings(&mut settings, bypass_gate, auto_gate, &mut warnings);
         // FR-175-07：Default 被 enforce 改道時發一條警告（stderr／warning_lines）。
         if settings.model.name.is_empty() {

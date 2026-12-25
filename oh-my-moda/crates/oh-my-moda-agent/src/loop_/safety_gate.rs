@@ -7,6 +7,7 @@ use crate::tool::sandbox::bash_deny_reason;
 use oh_my_moda_config::permission::deny_read_hit;
 use oh_my_moda_config::safety_refusal;
 use oh_my_moda_config::settings::Settings;
+use oh_my_moda_config::settings_env::command_home;
 use serde_json::Value;
 use std::path::Path;
 
@@ -28,7 +29,9 @@ pub(super) fn bash_pre_deny_checks(
     };
     // denyRead 軟檢查（FR-153-18 Phase 1）：僅 Bash；fail-closed 由 decide() 鉗制。
     if !settings.permissions_fail_closed {
-        if let Some(hit) = deny_read_hit(cmd, &settings.sandbox.filesystem.deny_read, cwd, home) {
+        let hit = |home: Option<&Path>| deny_read_hit(cmd, &settings.sandbox.filesystem.deny_read, cwd, home);
+        // 命令的 `HOME` 可能由設定檔指定，兩個都要檢查（D-145）。
+        if let Some(hit) = hit(home).or_else(|| hit(command_home().as_deref())) {
             return Some(ToolPermission::Deny(format!(
                 "permission denied by settings: matched sandbox.filesystem.denyRead (soft boundary, not OS-enforced): {hit}"
             )));

@@ -190,6 +190,26 @@ fn default_copy_path_never_overwrites() {
     assert_eq!(p2, dir.path().join("ommd-copy-2-2.md"));
 }
 
+/// D-284：EnterWorktree 後 `/copy` 的相對寫檔路徑以執行單元目錄為基準，不寫進行程（主工作樹）目錄。
+#[tokio::test]
+async fn copy_relative_write_follows_execution_unit() {
+    let unit = tempfile::tempdir().unwrap();
+    let unit_dir = unit.path().to_path_buf();
+    crate::exec_cwd::scope(async {
+        crate::exec_cwd::set(&unit_dir);
+        let cwd = copy_cwd().unwrap();
+        assert_eq!(cwd, unit_dir);
+        let mut input = Cursor::new(Vec::new());
+        let mut out: Vec<u8> = Vec::new();
+        let clip = |_: &str| -> Result<String, String> { Err("無剪貼簿（測試）".to_string()) };
+        let mut io = CopyIo { input: &mut input, out: &mut out, clipboard: &clip, cwd };
+        let msg = write_selection(&CopyItem::Full, "body", 1, Some(PathBuf::from("notes.md")), &mut io).unwrap();
+        assert!(msg.contains("已將"), "{msg}");
+    })
+    .await;
+    assert_eq!(std::fs::read_to_string(unit_dir.join("notes.md")).unwrap(), "body");
+}
+
 #[test]
 fn run_clipboard_missing_tool_is_error() {
     assert!(clipboard::run_clipboard("no-such-ommd-clipboard-tool", &[], "text").is_err());

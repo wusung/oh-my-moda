@@ -58,6 +58,8 @@
 set -uo pipefail
 python3 -I "$(dirname "$0")/py/release_args.py" "$@"; _RA=$?   # 參數檢查在取鎖、讀計畫、任何 git 動作之前：--help／-h 印用法，不認得的參數 exit 2（scripts/py/release_args.py）
 [ "$_RA" -eq 0 ] || exit $(( _RA == 10 ? 0 : _RA ))
+# 版本控管停用（使用者 2026-12-25「tag release 卡住流程」）：任何模式都不動作。OMMD_RELEASE_ENABLE_TEST 只給沙盒測試驗既有邏輯
+[ -n "${OMMD_RELEASE_ENABLE_TEST:-}" ] || { echo "RELEASE SKIP 版本控管已停用：不切分支、不打 tag、不建 release；部署跟隨 main（deploy-ommd.sh --main）"; exit 0; }   # bash-ok: 停用閘門（2026-12-25）
 _PLAN_ENV=${PLAN:-}
 . "$(dirname "$0")/lib-roles.sh"
 . "$(dirname "$0")/lib-release.sh"

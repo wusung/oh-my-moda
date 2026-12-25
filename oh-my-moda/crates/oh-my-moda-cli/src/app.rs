@@ -145,6 +145,24 @@ fn filter_task_compatible_sessions(
         .filter(|h| task_compatible(&h.task, &current_task))
         .collect()
 }
+
+/// --resume <raw> 的候選：先依名稱查；無命中時改以 `ommd rm` 顯示的背景會話短 ID 查對話（AC-062-04）。
+fn resume_candidates(
+    store: &SessionStore,
+    raw: &str,
+) -> Vec<oh_my_moda_agent::cli_session_store::SessionRecord> {
+    let hits = filter_task_compatible_sessions(store.find_by_name(raw));
+    if !hits.is_empty() {
+        return hits;
+    }
+    let conversation = commands::background::BackgroundSessionStore::with_default_dir()
+        .conversation_for_short_id(raw);
+    match conversation.and_then(|c| store.load_existing(&c).ok().flatten()) {
+        Some(rec) => filter_task_compatible_sessions(vec![rec]),
+        None => Vec::new(),
+    }
+}
+
 /// --session-id 優先於 --continue／--resume：併用時印提示，不阻塞。
 fn session_id_precedence_notes(args: &Args) {
     if args.continue_session {
@@ -505,8 +523,7 @@ pub(crate) async fn async_main(mut args: Args) {
                         }
                     },
                     Err(_) => {
-                        let hits = store.find_by_name(&raw);
-                        let hits = filter_task_compatible_sessions(hits);
+                        let hits = resume_candidates(&store, &raw);
                         match hits.len() {
                             0 => {
                                 eprintln!("Error: invalid session id format (expected UUID or an existing session name): {}", raw);
