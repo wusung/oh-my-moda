@@ -2,7 +2,7 @@
 
 **Git baseline:** dd53045
 
-**PM 2026-12-25（使用者指示：取消版本控管，一律以 Mac 最新版提供測試）：** 停止出版規劃、rc 同意檔與版本排除。Notes 內既有的「歸線 vX.Y.Z」「v0.x 開放線」等版本註記全部作廢，不再據此排程；排序改依優先序與依賴。Deployed 判定改為「含該項的 main commit 已部署」，不再以 rc 與 task_in_tag 為準。進行中的功能與修正照做。細節：handoff/PROC-rolling-mac-latest-coordinator.md。
+**PM 2026-12-25（使用者指示：取消版本控管，一律以 Mac 最新版提供測試）：** 停止出版規劃、rc 同意檔與版本排除。Notes 內既有的「歸線 vX.Y.Z」「v0.x 開放線」等版本註記全部作廢，不再據此排程；排序改依優先序與依賴。Deployed 判定改為「含該項的 main commit 已部署」，不再以 rc 與 task_in_tag 為準。進行中的功能與修正照做。使用者 2026-12-25 追加：不打 tag、不建 GitHub release；Mac 執行檔改由 main 的 CI artifact 提供。細節：handoff/PROC-rolling-mac-latest-coordinator.md。
 
 | ID | Source | Item | Status | Priority | Work Stream | Notes |
 |----|--------|------|--------|----------|-------------|-------|
