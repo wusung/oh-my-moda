@@ -50,7 +50,7 @@ pub(crate) fn command(input: &str, ctx: &mut Switch<'_>) -> bool {
     let (head, rest) = input.split_once(char::is_whitespace).unwrap_or((input, ""));
     match (head, rest.trim()) {
         ("/clear" | "/reset" | "/new", name) => ctx.clear(name),
-        ("/resume", "") => ctx.resume(),
+        ("/resume", name) => ctx.resume(name),
         // SA-053 / REQ-053-04：`/teleport` 返回原會話或切換至指定會話。
         ("/teleport", "") => super::handle_teleport_return(ctx),
         ("/teleport", target) => super::handle_teleport_to(ctx, target),
@@ -139,11 +139,30 @@ impl Switch<'_> {
         named.map(|_| id)
     }
 
-    fn resume(&mut self) {
-        let Some(id) = pick_session_interactive() else {
-            println!("resume cancelled");
+    /// `/resume`：不帶參數開選單；`/resume <名稱>` 以名稱精確比對（D-297，AC-207-16 #3）。
+    /// 找不到或重名時說明並維持原會話。
+    fn resume(&mut self, name: &str) {
+        if name.is_empty() {
+            let Some(id) = pick_session_interactive() else {
+                println!("resume cancelled");
+                return;
+            };
+            self.load(id);
             return;
-        };
+        }
+        let hits = SessionStore::with_default_dir().find_by_name(name);
+        match hits.as_slice() {
+            [] => eprintln!("Error: 找不到會話: {name}"),
+            [hit] => match Uuid::parse_str(&hit.id) {
+                Ok(id) => self.load(id),
+                Err(_) => eprintln!("Error: 儲存的會話 id '{}' 無效", hit.id),
+            },
+            _ => eprintln!("Error: 多個會話名為 '{name}'，請用 /resume 從選單選取"),
+        }
+    }
+
+    /// 載入既有會話 `id` 並切換過去；失敗時維持原會話。
+    fn load(&mut self, id: Uuid) {
         let store = SessionStore::with_default_dir();
         if let Err(e) = oh_my_moda_agent::history::read_history(&store.messages_path(&id)) {
             eprintln!("Error: could not read session history {id}: {e}");
