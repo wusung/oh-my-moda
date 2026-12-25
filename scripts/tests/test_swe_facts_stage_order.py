@@ -306,6 +306,20 @@ class LeadHold(Repo):
         age(self.ticket, 600)
         self.assertEqual(self.stage()[0], "dev")
 
+    def test_hold_beats_reject_and_newer_verify_fail(self):
+        """PR #827 review：退回（verify-fail 比 PR 紀錄新）＋停放 → held，不是 fix／conflict。"""
+        (self.wt / "s.sh").write_text("echo 3\n")
+        self.record(body="## D-31\n")
+        self.reject(ago=60)
+        self.hold()
+        self.assertEqual(self.stage()[0], "held")
+
+    def test_cli_held_exit_codes(self):
+        """swe-fix-start.sh 用的 CLI：停放 → 0，否則 1。"""
+        self.hold()
+        self.assertEqual(swe_facts.main(["--root", str(self.root), "held", TID]), 0)
+        self.assertEqual(swe_facts.main(["--root", str(self.root), "held", "D-99"]), 1)
+
     def test_merged_record_beats_hold(self):
         self.record(body="## D-31\n", merged=True)
         self.hold()
