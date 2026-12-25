@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-840-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 24230fa31b16245d5dfe381adbae361b64cae88c
+**Review：** PASS
+
+`/resume <名稱>` 已分派至名稱精確比對，符合 AC-207-16「`/clear done` 後再 `/resume done`，結尾為 ` done ─`」。無參數的選單路徑行為不變；抽出的 `load(id)` 與原邏輯一致。改動限於 2 個檔案，均與任務相關。本次為讀碼審查，未執行測試。
+
+**備註：**
+- REQ-010 FR-010-13（條文針對 `--resume <名稱>`）要求重名時列出候選並改用 ID；`session_switch.rs` 的重名分支只提示改用 `/resume` 選單，未列候選。
+- `/resume <會話 ID>` 會被當成名稱而回「找不到會話」。REQ-010 重播表列有 `/resume <id>`；修改前為 `Unknown command`，屬既有缺口，建議另立任務。
+- 重名分支沒有測試涵蓋。
