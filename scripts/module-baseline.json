@@ -5,14 +5,14 @@
   "oh-my-moda/crates/oh-my-moda-config/src/settings/tests.rs": 1364
  },
  "fn": {
-  "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs::run": 116,
+  "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs::run": 115,
   "oh-my-moda/crates/oh-my-moda-agent/src/loop_/streaming.rs::run_streaming": 186,
   "oh-my-moda/crates/oh-my-moda-agent/src/loop_/tests.rs::invoke": 217,
   "oh-my-moda/crates/oh-my-moda-cli/src/app.rs::async_main": 444,
   "oh-my-moda/crates/oh-my-moda-cli/src/commands/default.rs::run": 254,
   "oh-my-moda/crates/oh-my-moda-cli/src/editor/keys.rs::handle_ai_command": 109,
   "oh-my-moda/crates/oh-my-moda-cli/src/editor/keys.rs::handle_insert_mode": 108,
-  "oh-my-moda/crates/oh-my-moda-cli/src/interactive.rs::interactive_loop": 207,
+  "oh-my-moda/crates/oh-my-moda-cli/src/interactive.rs::interactive_loop": 204,
   "oh-my-moda/crates/oh-my-moda-model/src/anthropic.rs::translate_prompt": 148
  },
  "inline": {

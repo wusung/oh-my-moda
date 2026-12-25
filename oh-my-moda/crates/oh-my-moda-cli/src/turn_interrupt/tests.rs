@@ -199,3 +199,17 @@ fn session_key_prefers_active_session() {
     assert_eq!(session_key(Some(id)), id.to_string());
     assert_eq!(session_key(None), session_key(None));
 }
+
+/// 進入 worktree 後 Interrupt hook 的 cwd 必須是執行單元目錄，不是行程目錄（D-284 退回：turn_interrupt.rs:48）。
+#[tokio::test]
+async fn interrupt_config_cwd_follows_the_execution_unit() {
+    let process = std::env::current_dir().unwrap();
+    let unit_dir = process.join("interrupt-unit-worktree");
+    let cfg = oh_my_moda_agent::exec_cwd::scope(async {
+        oh_my_moda_agent::exec_cwd::set(&unit_dir);
+        TurnInterruptConfig::for_session("cwd-unit".to_string(), false)
+    })
+    .await;
+    assert_eq!(cfg.cwd, unit_dir.to_string_lossy());
+    assert_ne!(cfg.cwd, process.to_string_lossy());
+}

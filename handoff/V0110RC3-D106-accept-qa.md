@@ -23,6 +23,15 @@
 
 ## Reply
 
+**Done：** #28i、#29i 互動整屏補測完成，僅補測、未判定。
+- 腳本：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/D-106-screen.sh`，commit `1452f39e0`。
+- 驗收檔：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-106.md`「## 重驗（補測）」段，commit `3e281f314`。
+- 執行檔 sha256：`cb0bead172791983cda802b78eb5dc9579f37f30bae43234796c05913d833893`（`/home/ubuntu/.cargo/bin/ommd`），部署 `00c66170a`。
+- (1) #28i：同一整屏快照同時含 `HTTP 429`、`retrying in 1s`、`attempt 1/10`。
+- (2) #29i：Ctrl+C 後 `Interrupted · by user (signal)` 於 +0.117s 出現，狀態列 `esc to interrupt` 同時消失；輸入列 `❯` 在 Ctrl+C 前已存在，故「輸入列在 1 秒內出現」無法以輸入列判定。程序存活，請求數 1→1。
+- 疑點：第一次執行頂部殘留信任對話框文字（時序問題，第二次未出現，未確認是否為 ommd 重繪）；Ctrl+C 後 1 秒整屏仍含舊的 `retrying in` 行。
+- 已通知 rel-pm（wD:p2NZ）。
+
 ### 派出（lead，2026-12-25）
 - qa 分頁 `wD:p39P` 先等到 done 後，以 `herdr agent prompt wD:p39P` 派出本單；回傳後 agent_status 為 working。
 - **Done：** 派出完成，待 qa 寫入 D-106 驗收檔「## 重驗（補測）」段並回 Reply 結案。

@@ -29,9 +29,9 @@ impl ReviewEnv {
         Self { repo: repo.into(), path_env: None }
     }
 
-    /// 以目前工作目錄建立。
+    /// 以目前執行單元的工作目錄建立（子代理或進入 worktree 後，為該 worktree，不是行程目錄）。
     pub fn from_cwd() -> Self {
-        Self::new(std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
+        Self::new(crate::exec_cwd::current().unwrap_or_else(|_| PathBuf::from(".")))
     }
 
     /// 執行 `program args...`；無法啟動時回 Err（例如找不到 `gh`）。

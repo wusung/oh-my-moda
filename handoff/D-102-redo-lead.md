@@ -33,3 +33,15 @@
 - 不 commit 不相關的未追蹤檔，不用 `git add .`／`-A`。
 
 ## Reply
+
+### 派出（lead，2026-12-25）
+- 名額空出後，以 `swe_seq.py alloc --note D-102` 取號 `swe-20262433`，worktree `/home/ubuntu/Workspace/oh-my-moda-wt/D-102-swe-20262433`（分支 `D-102-swe-20262433`，從 main `2bed210fa`），tab `swe-20262433`（pane `wD:p39S`）。
+- 交接單：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-102-swe-20262433.md`（已 ls 確認、已 prompt）。
+- 2026-12-25 實測：`wD:p39S` 狀態 working。
+- **Done：** 派出完成，待 swe-20262433 在交接單 Reply 寫 PR 編號與真實輸出。
+
+### 結案（lead，2026-12-25）
+- 核對（`gh pr view 816`）：state MERGED，mergedAt 2026-12-25T06:16:36Z，mergeCommit `ce127e6df7895d72b6f477e1dae3d02db8890294`。`git merge-base --is-ancestor ce127e6df main` 通過。
+- 報告 `docs/test-reports/D-102.md` 存在。`git worktree list` 無 D-102 項目，worktree 與分支已由 platform 移除（依 platform 回報）。
+- 派工範圍（頂層 `/<外掛技能>` 分派）已入 main。最終驗收仍依 qa 重跑 D-102 #1～#3 與 PM 判定。
+- **Done：** PR #816 已合入 main（ce127e6df），本派工單結案。swe-20262433 分頁（`wD:p39S`）由 lead 建立，待其狀態確認後另行收尾；本單不關閉。

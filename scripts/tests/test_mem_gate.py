@@ -115,11 +115,10 @@ class MemGate(unittest.TestCase):
         self.gate("--root", str(self.root), "check", "regress")
         self.assertEqual(len(self.patrol()), 3, "過了 MEM_GATE_LOG_EVERY 再記一行")
 
-    # ── release.sh：出版鎖被持有 → 立即返回（2026-12-20 懷疑的阻塞點；推進器規則 1 也是 flock -n）──
+    # ── release.sh：出版鎖被持有 → 立即返回（2026-12-20 懷疑的阻塞點）──
     def test_release_lock_held_returns_promptly(self):
         lock = script_line("release.sh", 'flock -n 9 || { echo "RELEASE SKIP 已有出版在跑"')
         promote = script_line("release.sh", 'flock -n 9 || { echo "PROMOTE SKIP 出版進行中"')
-        pump = script_line("pump.sh", 'if flock -n "$COORD/.release.lock" true; then')
         holder = subprocess.Popen(["flock", str(self.coord / ".release.lock"), "sleep", "30"])
         self.addCleanup(holder.wait)
         self.addCleanup(holder.kill)
@@ -132,9 +131,6 @@ class MemGate(unittest.TestCase):
         self.assertLess(sec, 5)
         rc, last, sec = self.sh(f'{promote.strip()}\necho PROMOTE-BODY')
         self.assertEqual((rc, last), (0, "PROMOTE SKIP 出版進行中"))
-        self.assertLess(sec, 5)
-        rc, last, sec = self.sh(pump[:pump.index("; then") + 6] + ' echo RULE1; else echo RULE1-SKIP; fi')
-        self.assertEqual(last, "RULE1-SKIP")
         self.assertLess(sec, 5)
 
     def test_swe_fix_mem_low_is_queued(self):

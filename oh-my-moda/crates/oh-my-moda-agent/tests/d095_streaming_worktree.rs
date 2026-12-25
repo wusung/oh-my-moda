@@ -66,7 +66,7 @@ impl Case {
         } else {
             agent.run("go".into(), None).await.unwrap();
         }
-        std::env::current_dir().unwrap()
+        oh_my_moda_agent::exec_cwd::current().unwrap()
     }
 }
 
@@ -92,6 +92,7 @@ async fn both_loops_follow_the_table() {
                 git(&main, &["worktree", "add", "-q", "-b", branch, path.to_str().unwrap()]);
             }
             std::env::set_current_dir(&main).unwrap();
+            oh_my_moda_agent::exec_cwd::set(&main); // 清除上一輪留下的主 session 目錄覆寫
             let name = || (ENTER, json!({"name": "n"}));
             let (keep, remove) = (|| (EXIT, json!({"action": "keep"})), || (EXIT, json!({"action": "remove"})));
             let discard = || (EXIT, json!({"action": "remove", "discard_changes": true}));

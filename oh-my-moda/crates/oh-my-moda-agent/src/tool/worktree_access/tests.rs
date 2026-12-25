@@ -1,4 +1,5 @@
 use super::*;
+use std::env;
 use std::fs;
 use std::process::Command as StdCommand;
 use tempfile;
@@ -180,5 +181,68 @@ fn test_session_state_applies_only_outside_linked_worktrees() {
     }
     fs::remove_dir_all(&wt_a).unwrap();
     assert_eq!(current_worktree_root(), None, "worktree 已不存在");
+    state::clear();
+}
+
+/// D-284／SA-213 疑點：子代理進入 worktree 只改寫自己的單元；主 session 的目錄、寫入範圍與狀態都不變。
+#[tokio::test]
+async fn test_subagent_enter_leaves_main_session_unchanged() {
+    let _lock = crate::tool::test_cwd::lock();
+    let (_tmp, repo, wt_a, _wt_b, _outside) = linked_worktree_fixture();
+    let _guard = DirGuard::enter(&repo);
+    let process_before = env::current_dir().unwrap();
+    state::scope_unit(async {
+        assert_eq!(crate::exec_cwd::current().unwrap(), repo, "子代理單元起始於呼叫者的目錄");
+        crate::exec_cwd::set(&wt_a);
+        assert_eq!(state::enter(&wt_a, &repo, state::Entry::Existing), None);
+        assert_eq!(crate::exec_cwd::current().unwrap().join("x"), wt_a.join("x"), "子代理的相對路徑指向其 worktree");
+        assert_eq!(current_worktree_root(), Some(wt_a.clone()));
+    })
+    .await;
+    assert_eq!(env::current_dir().unwrap(), process_before, "行程目錄不變");
+    assert_eq!(crate::exec_cwd::current().unwrap().join("x"), repo.join("x"), "主 session 的相對路徑仍指向原目錄");
+    assert_eq!(current_worktree_root(), None, "主 session 的寫入範圍不因子代理改變");
+    assert!(state::current().is_none());
+}
+
+/// D-284 第 3 輪：子代理沿用主 session 建立的 worktree 時只能 keep，不能 remove；否則主 session 的目錄會被刪除。
+#[tokio::test]
+async fn test_subagent_cannot_remove_worktree_created_by_main_session() {
+    use crate::tool::exit_worktree_tool::ExitWorktreeTool;
+    use crate::tool::Tool;
+    let _lock = crate::tool::test_cwd::lock();
+    let (_tmp, repo, wt_a, _wt_b, _outside) = linked_worktree_fixture();
+    let _guard = DirGuard::enter(&repo);
+    assert_eq!(state::enter(&wt_a, &repo, state::Entry::Created), None);
+    crate::exec_cwd::set(&wt_a);
+    let refused = state::scope_unit(async {
+        assert_eq!(state::current().map(|s| s.entry), Some(state::Entry::Existing), "子代理沿用的狀態降為 Existing");
+        ExitWorktreeTool::new().invoke(serde_json::json!({"action": "remove"})).await
+    })
+    .await;
+    assert!(refused.is_err(), "子代理不得移除主 session 的 worktree");
+    assert!(wt_a.is_dir(), "worktree 目錄仍存在");
+    assert_eq!(crate::exec_cwd::current().unwrap(), wt_a, "主 session 目錄不變");
+    assert_eq!(state::current().map(|s| s.entry), Some(state::Entry::Created), "主 session 狀態不變");
+    state::clear();
+    crate::exec_cwd::set(&repo);
+}
+
+/// D-284 第 5 輪：`ommd --worktree` 啟動後行程目錄在 worktree 內；remove 後行程目錄不得指向已刪除的目錄。
+#[tokio::test]
+async fn test_remove_moves_process_dir_out_of_deleted_worktree() {
+    use crate::tool::exit_worktree_tool::ExitWorktreeTool;
+    use crate::tool::Tool;
+    let _lock = crate::tool::test_cwd::lock();
+    let (_tmp, repo, wt_a, _wt_b, _outside) = linked_worktree_fixture();
+    let _guard = DirGuard::enter(&repo);
+    assert_eq!(state::enter(&wt_a, &repo, state::Entry::Created), None);
+    env::set_current_dir(&wt_a).unwrap();
+    crate::exec_cwd::set(&wt_a);
+    let out = ExitWorktreeTool::new().invoke(serde_json::json!({"action": "remove"})).await;
+    assert!(out.is_ok(), "remove 應成功: {out:?}");
+    assert!(!wt_a.exists(), "worktree 目錄已刪除");
+    assert_eq!(env::current_dir().unwrap(), repo, "行程目錄離開已刪除的 worktree");
+    assert_eq!(crate::exec_cwd::current().unwrap(), repo, "執行單元目錄回到原目錄");
     state::clear();
 }

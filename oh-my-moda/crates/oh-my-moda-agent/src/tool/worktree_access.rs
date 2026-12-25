@@ -19,7 +19,7 @@ use location::quoted;
 use repo::{Main, Repo, Worktrees};
 use serde_json::Value;
 use state::WorktreeState;
-use std::env;
+use crate::exec_cwd;
 use std::path::{Path, PathBuf};
 
 pub(crate) const WORKTREES_DIR: &str = ".claude/worktrees";
@@ -38,7 +38,7 @@ impl Isolation {
     /// 目前目錄在 linked worktree 內時一律以它為準；不在其中時才看會話的狀態，
     /// 所以狀態只能增加限制（FR-189-18）。
     fn current() -> Option<Self> {
-        let repo = Repo::at(&env::current_dir().ok()?)?;
+        let repo = Repo::at(&exec_cwd::current().ok()?)?;
         if let Some(root) = repo.linked_root.clone() {
             let entered = state::current().filter(|state| state.worktree == root);
             return Some(Self { root, repo, worktrees: None, entered });

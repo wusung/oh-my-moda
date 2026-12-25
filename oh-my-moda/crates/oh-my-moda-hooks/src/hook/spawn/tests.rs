@@ -43,6 +43,18 @@ fn only_the_braced_project_dir_is_substituted_once() {
     }
 }
 
+/// 子行程的工作目錄取自事件的 `cwd`（執行單元目錄），不取行程目錄。
+#[tokio::test]
+async fn hook_runs_in_the_event_cwd() {
+    let dir = tempfile::tempdir().unwrap();
+    let want = std::fs::canonicalize(dir.path()).unwrap();
+    let hooks = hooks_from("PreToolUse", direct(r#"printf '%s' "$(pwd -P)" >&2; exit 2"#, &[]));
+    let input = json!({});
+    let run = hooks.run_pre_tool_use("bash", &input, "s", want.to_str().unwrap(), None);
+    let outcome = tokio::time::timeout(LIMIT, run).await.expect("hook 卡住");
+    assert_eq!(denial(outcome), want.display().to_string());
+}
+
 #[tokio::test]
 async fn args_are_passed_verbatim() {
     let hook = direct(r#"printf '%s' "$#" >&2; printf '[%s]' "$@" >&2; exit 2"#, &["x y", "$HOME", ";", ""]);

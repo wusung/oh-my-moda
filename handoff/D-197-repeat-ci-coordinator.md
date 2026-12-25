@@ -30,3 +30,5 @@
 **進度（coordinator 2026-12-25 06:35）：** #810 仍 OPEN、CLEAN、APPROVED，pr_policy 判 POLICY auto，lead 的 user-merge 裁決尚未生效。與 pr_policy.py 第 14 行的使用者決定衝突，待使用者裁決，coordinator 不改政策。在裁決前 #810 不應由流程合併；coordinator 無法從自身阻止 pump 的自動合併。
 
 **Done（coordinator time）：** 2026-12-25 06:51 #810 已由使用者授權、chat coordinator 合併（gh 狀態見上）。ci.yml 新增 repeat-d197 job（僅 workflow_dispatch，7 檔各 20 輪並行）。合併後的觸發與結果：待使用者或 platform 手動觸發一次，結果寫入 docs/test-reports/D-197-repeat.md，qa 以該 run URL 作條件 2 證據。pr_policy 不改：ci.yml 是否改列 user-merge 待使用者裁決，本單不處理。
+
+**Done（coordinator 2026-12-25 23:55）：** 「ci.yml 是否改列 user-merge」依流程規則（PROC-team-decides，2 定案）裁決：不改。scripts/py/pr_policy.py 第 13、14 行已在 2026-12-16 把 `.github/**` 列為流程自動合併（review PASS＋CI），ci.yml 的 repeat-d197 job 依既有政策走 auto 路徑；pr_policy 不改。repeat-d197 的手動觸發與 docs/test-reports/D-197-repeat.md 結果仍待 platform／qa 執行，不屬本單裁決範圍。

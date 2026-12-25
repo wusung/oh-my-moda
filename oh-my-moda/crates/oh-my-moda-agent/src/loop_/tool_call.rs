@@ -35,9 +35,7 @@ impl AgenticLoop {
         let call = &prepared.call;
         // FR-200-01: one header line per tool call, before any
         // permission prompt or execution. 顯示生效參數。
-        if render_tool_events {
-            crate::tool_render::render_tool_call(&call.name, &call.args);
-        }
+        if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_call(&call.name, &call.args); }
         prepared.show_notices(render_tool_events);
         if let Some(msg) = &prepared.denied {
             return Ok(self.refuse(tool_call, &format!("denied by hook: {msg}"), msg.clone(), guard, tool_results, render_tool_events));
@@ -82,8 +80,9 @@ impl AgenticLoop {
             self.tag_agent_tool_call(tool, &tool_call.name, &tool_call.id);
             // 執行前讀取原內容，供成功後顯示差異（REQ-315 FR-315-09）
             let file = crate::tool_render::FilePreview::read(render_tool_events, &tool_call.name, &merged_args, target.as_ref());
+            // D-285：子代理不畫動畫列，避免與主 session 的 Agent 動畫列互相覆寫。
             let tool_spinner = crate::tool_render::Spinner::start(
-                render_tool_events,
+                render_tool_events && !self.suppress_spinner,
                 &crate::tool_render::display_name(&tool_call.name),
             );
             let (result, is_error) = match self.run_tool(tool, &tool_call.name, merged_args, target.as_ref(), loss).await {
@@ -95,9 +94,7 @@ impl AgenticLoop {
             }
             // Add tool result as a tool message
             let result_string = self.tool_result_text(&tool_call.name, result);
-            if render_tool_events {
-                crate::tool_render::render_tool_result(&result_string, is_error, file);
-            }
+            if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_result(&result_string, is_error, file); }
             guard.record(&tool_call.name, &tool_call.args, &if is_error { format!("error: {result_string}") } else { result_string.clone() });
             tool_results.push(format!("Tool {} executed", tool_call.name));
             Ok((result_string, is_error))
@@ -110,6 +107,14 @@ impl AgenticLoop {
             }
             tool_results.push(error_msg.clone());
             Ok((error_msg, true))
+        }
+    }
+
+    /// D-285：子代理的工具列印在主 session 的 Agent 動畫列之後時，先清掉那一列，避免結果接在動畫列後面。
+    /// 主 session 自己的工具動畫在列印前已停止，這裡不作用。
+    fn erase_parent_spinner(&self) {
+        if self.suppress_spinner {
+            oh_my_moda_ui::progress_line::erase();
         }
     }
 

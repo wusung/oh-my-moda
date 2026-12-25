@@ -60,3 +60,18 @@ fn accepted_list_is_honored_by_permission_check() {
     let verdict = check_command(&cmd, dir.path(), None, &load(&data_file));
     assert_eq!(verdict, Verdict::Accepted(vec![bin.to_string_lossy().into()]));
 }
+
+/// SA-117 / AC-108-02：同一秒內先後受理的程式，最近受理者必須排在前面（時間戳需含毫秒）。
+#[test]
+fn list_orders_same_second_acceptances_by_time() {
+    assert!(now_utc().ends_with('Z') && now_utc().contains('.'));
+    let dir = tempfile::tempdir().unwrap();
+    let data_file = dir.path().join("accepted-programs.json");
+    let doc = serde_json::json!({ "programs": [
+        { "path": "/x/git", "canonical_path": "/x/git", "hash": "h1", "size": 1, "accepted_at": "2026-12-25T11:02:53.100Z" },
+        { "path": "/x/qatool", "canonical_path": "/x/qatool", "hash": "h2", "size": 1, "accepted_at": "2026-12-25T11:02:53.900Z" },
+    ]});
+    fs::write(&data_file, doc.to_string()).unwrap();
+    let list = run_with(None, &data_file).unwrap();
+    assert!(list.find("/x/qatool").unwrap() < list.find("/x/git").unwrap());
+}

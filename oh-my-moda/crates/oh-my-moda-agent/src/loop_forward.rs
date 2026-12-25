@@ -14,6 +14,7 @@ impl AgenticLoop {
         if name == "Agent" {
             if let Some(agent_tool) = tool.as_any().downcast_ref::<AgentTool>() {
                 agent_tool.set_parent_tool_use_id(id.to_string());
+                agent_tool.set_render_tool_events(self.render_tool_events);
             }
         }
     }

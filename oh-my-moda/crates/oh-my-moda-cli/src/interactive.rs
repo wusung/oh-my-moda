@@ -82,10 +82,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
 
     let mut current_model = model_name.clone();
     let initial_model = std::sync::Arc::new(build_model(&settings, Some(&model_name)));
-    let mut agent = Agent::new(initial_model, settings.clone()).with_bare(args.bare);
-    // D-199：工具執行期間排入的一般訊息，在該批工具結束後送給模型（同一回合）。
-    let mid_turn: oh_my_moda_agent::MidTurnInbox = std::sync::Arc::new(oh_my_moda_cli::input_queue::take_mid_turn);
-    agent.mid_turn_inbox = Some(mid_turn);
+    let mut agent = Agent::new(initial_model, settings.clone()).with_bare(args.bare).with_mid_turn_inbox(oh_my_moda_cli::input_queue::take_mid_turn);
     // REQ-197-01：session 啟動時建立 scratchpad（session-id 與 ~/.moda/sessions/<id> 一致）。
     if let Some(id) = active_session { agent.init_scratchpad(&id); }
     crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, strict_mcp_config, args.restricted).await;
@@ -386,7 +383,10 @@ async fn handle_input_line(
     }
 
     if usage_view::command(input, slash_handler, agent).await { return true; } // REQ-081
-    if input.starts_with('/') {
+    // D-102：頂層 /<技能> 取得技能內文後與一般訊息相同，送進模型（與 /skill <名稱> 同一查找路徑）。
+    let skill_prompt = if input.starts_with('/') { slash_handler.top_level_skill_prompt(input).await } else { None };
+    let input = skill_prompt.as_deref().unwrap_or(input);
+    if skill_prompt.is_none() && input.starts_with('/') {
         match slash_handler.handle_command(input).await {
             Ok(output) => println!("{}", output),
             Err(e) => eprintln!("Error: {}", e),

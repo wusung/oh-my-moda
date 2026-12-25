@@ -14,6 +14,14 @@ pub type MidTurnInbox = Arc<dyn Fn() -> Vec<String> + Send + Sync>;
 /// FR-308-10：說明文字由 ommd 自訂，每則訊息各附一次。
 const MID_TURN_NOTE: &str = "（以下是使用者在工作中送來的新訊息，請在繼續時處理）";
 
+impl crate::agent::Agent {
+    /// D-199：工具執行期間排入的一般訊息由 `inbox` 取得，在該批工具結束後送給模型（同一回合）。
+    pub fn with_mid_turn_inbox(mut self, inbox: impl Fn() -> Vec<String> + Send + Sync + 'static) -> Self {
+        self.mid_turn_inbox = Some(Arc::new(inbox));
+        self
+    }
+}
+
 impl AgenticLoop {
     /// 回合開始：先放 `earlier_prompts`，最後是 `prompt`。
     pub(super) fn start_user_turn(&mut self, messages: &mut Vec<Generation>, prompt: String) {

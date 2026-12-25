@@ -1,14 +1,17 @@
 //! 目前會話進入的 worktree（REQ-189 FR-189-17、18，D-235）。
 //!
-//! 目前目錄屬於整個行程，狀態因此也放在行程內，主迴圈與子代理共用。執行中一律以行程內的狀態為準；
+//! 主 session 的狀態放在行程內（[`SESSION`]），只在主 session 存檔。子代理在 [`scope_unit`] 內執行，
+//! 進入或離開 worktree 只改寫自己的狀態（[`UNIT_STATE`]，D-284），主 session 的狀態不受影響。
 //! `$HOME/.local/state/ommd/worktrees/<會話 id>.json` 只在綁定會話時讀一次，供 resume 使用。
 //! repo 內的任何檔案都不採信。
 
 use super::location::quoted;
 use super::repo::{head_branch, head_commit, Repo, Worktrees};
+use crate::exec_cwd;
 use oh_my_moda_config::env::ensure_dir_700;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
+use std::future::Future;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
@@ -54,8 +57,25 @@ struct Session {
 
 static SESSION: Mutex<Session> = Mutex::new(Session::new());
 
+tokio::task_local! {
+    /// 子代理執行單元進入的 worktree；只有在 [`scope_unit`] 之內才有值。
+    static UNIT_STATE: Mutex<Option<WorktreeState>>;
+}
+
 fn session() -> MutexGuard<'static, Session> {
     SESSION.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn unit_lock(state: &Mutex<Option<WorktreeState>>) -> MutexGuard<'_, Option<WorktreeState>> {
+    state.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// 在子代理的執行單元內執行 `fut`。工作目錄與進入的 worktree 都由這個單元持有，初始值沿用呼叫當時的狀態；
+/// 單元內的 `EnterWorktree`、`ExitWorktree` 不影響主 session（D-284）。
+/// 沿用的狀態一律降為 `Existing`：主 session 建立的 worktree 仍由主 session 使用，子代理只能 `keep` 離開，不能移除。
+pub async fn scope_unit<F: Future>(fut: F) -> F::Output {
+    let state = current().map(|state| WorktreeState { entry: Entry::Existing, ..state });
+    exec_cwd::scope(UNIT_STATE.scope(Mutex::new(state), fut)).await
 }
 
 /// 換到會話 `id`，改用它自己的狀態。只在啟動與切換會話時呼叫；子代理沿用主會話，不呼叫。
@@ -70,12 +90,15 @@ pub fn carry(id: Option<Uuid>) -> Option<String> {
     session().carry(id, dir().as_deref())
 }
 
-/// 目前會話進入的 worktree。使用前必須通過 [`verify`]。
+/// 目前執行單元進入的 worktree（子代理為單元自己的狀態，主 session 為會話狀態）。使用前必須通過 [`verify`]。
 pub fn current() -> Option<WorktreeState> {
-    session().state.clone()
+    match UNIT_STATE.try_with(|state| unit_lock(state).clone()) {
+        Ok(state) => state,
+        Err(_) => session().state.clone(),
+    }
 }
 
-/// 記錄已進入 `worktree`。回傳要顯示給使用者的警告。
+/// 記錄目前執行單元已進入 `worktree`。主 session 會存檔；子代理只寫自己的單元。回傳要顯示給使用者的警告。
 pub fn enter(worktree: &Path, original_dir: &Path, entry: Entry) -> Option<String> {
     let repo = Repo::at(worktree);
     if let Some(repo) = &repo {
@@ -91,10 +114,14 @@ pub fn enter(worktree: &Path, original_dir: &Path, entry: Entry) -> Option<Strin
         branch: created.then(|| head_branch(worktree)).flatten(),
         base: created.then(|| head_commit(worktree)).flatten(),
     });
+    let missing = state.is_none().then(|| format!("ExitWorktree can't leave {}: its git repository could not be found", quoted(worktree)));
+    if UNIT_STATE.try_with(|unit| *unit_lock(unit) = state.clone()).is_ok() {
+        return missing;
+    }
     let mut session = session();
     session.state = state;
     if session.state.is_none() {
-        return Some(format!("ExitWorktree can't leave {}: its git repository could not be found", quoted(worktree)));
+        return missing;
     }
     session.save(dir().as_deref())
 }
@@ -102,7 +129,7 @@ pub fn enter(worktree: &Path, original_dir: &Path, entry: Entry) -> Option<Strin
 /// 沿用同一個工作階段的行程已經進入的 worktree（`--background`、`respawn`，D-248）。
 /// 目前目錄必須就是它，並通過 [`verify`]；綁定會話時才寫入狀態檔。
 pub fn adopt(state: WorktreeState) -> Result<(), String> {
-    if !std::env::current_dir().and_then(fs::canonicalize).is_ok_and(|dir| dir == state.worktree) {
+    if !exec_cwd::current().and_then(fs::canonicalize).is_ok_and(|dir| dir == state.worktree) {
         return Err("it is not the current directory".into());
     }
     verify_at(&state)?;
@@ -118,7 +145,9 @@ pub fn verify_at(state: &WorktreeState) -> Result<(), String> {
 
 /// 已離開 worktree。
 pub fn clear() {
-    session().clear(dir().as_deref());
+    if UNIT_STATE.try_with(|unit| *unit_lock(unit) = None).is_err() {
+        session().clear(dir().as_deref());
+    }
 }
 
 /// 使用狀態前的驗證，寫入隔離與 `ExitWorktree` 共用：目前目錄屬於同一個庫，而且記錄的 worktree 存在，

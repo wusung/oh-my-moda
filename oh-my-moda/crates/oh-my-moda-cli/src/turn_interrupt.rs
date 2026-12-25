@@ -45,7 +45,7 @@ impl TurnInterruptConfig {
     pub fn for_session(session_id: String, watch_keyboard: bool) -> Self {
         Self {
             session_id,
-            cwd: std::env::current_dir()
+            cwd: oh_my_moda_agent::exec_cwd::current()
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_default(),
             watch_keyboard,
