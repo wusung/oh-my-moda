@@ -42,4 +42,5 @@ CommonMark 把 `` `a\`b` `` 視為程式碼 `a\`，跳脫的反引號可以結�
 - 決定：需修，實作缺陷；修正方向如上。
 - 交接單：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-213-verify-fail.md`（重驗段）。
 - 未實跑：本次未執行 `cargo` 或 `tests/acceptance/D-213.sh`；根因為程式碼讀取結果，以 swe 實跑與 qa 重驗為準。
+- **lead 派工（2026-12-26）：** 派工單 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-288-lead.md`，分支從 main 開；採本單修正方向，與 CommonMark 差異已依本單裁定。名額滿，排隊中（Medium，排在 D-287 與 High 項之後）。**Done：** 派工單已寫，待名額。
 - 與 CommonMark 不同的結果（`` `a\`b` `` 顯示程式碼 `a\`b`）已由本單裁定採用；swe 若實作結果不同，須在 Reply 說明，不另行決定。

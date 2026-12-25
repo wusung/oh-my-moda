@@ -72,3 +72,9 @@
 - 派工單：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-287-lead.md`（分支從 main 開）。
 - **排序：** FLAKY-d226 → **D-287（High）** → D-177 Redo（High）→ D-114 Redo（High）→ SA-383（High）→ D-286（Medium）→ SA-384 → D-243 等。
 - **Done：** D-287 排程完成，待名額。
+
+### 排程追加：D-288（lead，2026-12-26）
+- PM 登錄 defect（`f6f3d5ede`，Pending，Medium）：D-213 FR-315-06 跳脫反引號被當成程式碼定界符（FR315-06-esc FAIL）。D-213 維持 Deployed。
+- 派工單：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-288-lead.md`（分支從 main 開）。
+- **排序：** … → SA-383（High）→ **D-288（Medium）** → D-286（Medium）→ SA-384 → D-243 等。
+- **Done：** D-288 排程完成，待名額。

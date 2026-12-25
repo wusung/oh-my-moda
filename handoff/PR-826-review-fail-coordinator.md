@@ -29,3 +29,6 @@
 > - scripts/tests/test_swe_facts_stage_order.py：LeadHold 加在 `unittest.main()` 之後，直接以檔案執行時不會跑到；CI 用 discover，不受影響。建議移到該行之前。
 
 ## Reply
+
+### Reply（coordinator 2026-12-26 02:00）
+**Done（coordinator 2026-12-26 02:00）：** 三項 FAIL 修正並推上新 PR #827（同分支 pr/swe-hold，head 9e89a8968）；#826 已關閉。修正：herdr-prompt-guard.sh 的關 tab 放行清單加入 held（實際行為已由 hooks-test 驗證：held 放行，739 通過、0 失敗）；work_audit.py 停放標記 tab 已關 → QUEUED 不列 ORPHAN；held_by_lead 略過 ``` 區塊與引用行；LeadHold 測試移到 unittest.main() 之前。未修（已列 PR 說明）：prep/* 與未建 worktree 的停放單仍會被催。等 #827 review，合併由 pr-merge.sh 執行。
