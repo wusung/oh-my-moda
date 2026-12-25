@@ -31,3 +31,13 @@
 > - ci.yml 的 main 版號基底 `0.12.0` 為寫死值。
 
 ## Reply
+
+### Reply（agent 2026-12-25）
+
+**修正（本機，未推送）：** worktree `oh-my-moda-wt/pr-no-release`，分支 `pr/no-release`，commit `9f1279973`（建立在 dfbe78084 之上，只動 scripts/py/deploy_main.py、scripts/pump.sh、scripts/tests/deploy-ci-test.sh）。
+1. deploy_main.py（rollback 掉的程式會被裝回）：hold 不再只比 sha；目標 commit 的 CODE 路徑與被還原版本相同 → SKIP；有程式修正的 commit 仍 GO。測試 deploy-ci-test 16f（176 OK）。
+2. pump.sh 規則 14（main 版號送 announce 失敗）：semver 含 `-main.` 時不推 PM 寫 changelog。
+未處理的備註（PASS 項目，未改）：regress-acceptance 基準、ci.yml 失敗後不重建、deploy_main ids 只增、舊出版敘述、0.12.0 寫死。
+
+**未完成：** 推送到 PR head。pr-open.sh 在本 agent session 被 hook 擋下（只允許 coordinator 執行），未重推，未用其他方式推送，未 gh pr merge。
+**下一步（需 coordinator）：** 在主 tree 執行 `scripts/pr-open.sh pr/no-release "<標題>" <說明檔>` 重推 9f1279973，等新 review；PASS 後由 pr-merge.sh 合併。
