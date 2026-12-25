@@ -205,8 +205,19 @@ impl SkillManager {
             "/skill-doctor" => Ok(Some(self.handle_skill_doctor())),
             "/statusline" => self.handle_statusline(parts, agent).await,
             "/teleport" => self.handle_teleport_subcommand(parts, agent).await,
-            _ => Ok(Some(format!("Unknown command: {}", parts[0]))),
+            _ => Ok(Some(self.run_top_level_skill_or_unknown(&parts).await)),
         }
+    }
+
+    /// 頂層 `/<名稱>`（不在判定表內）：與 `/skill <名稱>` 共用 [`Self::execute_skill_by_name`] 的查找路徑；
+    /// 找不到技能時回 `Unknown command`。
+    async fn run_top_level_skill_or_unknown(&self, parts: &[&str]) -> String {
+        let name = parts[0].strip_prefix('/').unwrap_or(parts[0]);
+        if self.loaded_skills.contains_key(name) || self.find_skill(name).is_ok() {
+            let args: Vec<String> = parts[1..].iter().map(|s| s.to_string()).collect();
+            return self.execute_skill_by_name(name, &args).await;
+        }
+        format!("Unknown command: {}", parts[0])
     }
 
     /// Handle skill subcommands (load, list, remove, available, help) and

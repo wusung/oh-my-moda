@@ -114,3 +114,59 @@ async fn unknown_command_still_unknown_d102() {
         "unknown command should report Unknown command, got: {out}"
     );
 }
+
+/// 頂層 `/<名稱>` 與 `/skill <名稱>` 同一查找路徑：三種外掛來源都要觸發技能內文。
+fn make_agent_from_source(plugin_dir: &std::path::Path, source: &str) -> Agent {
+    let mut settings = Settings::default();
+    settings.skills.auto_load = false;
+    let mut agent = Agent::new(Arc::new(MockModel), Arc::new(settings));
+    let count = agent
+        .load_plugin_from(plugin_dir.to_str().unwrap(), source)
+        .expect("plugin should load");
+    assert_eq!(count, 1);
+    agent
+}
+
+#[tokio::test]
+async fn top_level_plugin_skill_plugin_dir_d102() {
+    let tmp = tempfile::tempdir().unwrap();
+    write_skill(tmp.path(), "greet-plugin", "echo hello from plugin");
+    let handler = make_handler(make_agent_with_plugin(tmp.path()));
+
+    let out = handler
+        .handle_command("/greet-plugin")
+        .await
+        .expect("slash command should not error");
+    assert!(!out.contains("Unknown command"), "top-level plugin skill should run, got: {out}");
+    assert!(out.contains("hello from plugin"), "skill body should appear, got: {out}");
+}
+
+#[tokio::test]
+async fn top_level_plugin_skill_plugin_url_d102() {
+    let tmp = tempfile::tempdir().unwrap();
+    write_skill(tmp.path(), "greet-plugin", "echo hello from url plugin");
+    let agent = make_agent_from_source(tmp.path(), "http://127.0.0.1:1/plugin.zip");
+    let handler = make_handler(agent);
+
+    let out = handler
+        .handle_command("/greet-plugin")
+        .await
+        .expect("slash command should not error");
+    assert!(!out.contains("Unknown command"), "top-level plugin skill should run, got: {out}");
+    assert!(out.contains("hello from url plugin"), "skill body should appear, got: {out}");
+}
+
+#[tokio::test]
+async fn top_level_plugin_skill_registry_d102() {
+    let tmp = tempfile::tempdir().unwrap();
+    write_skill(tmp.path(), "greet-plugin", "echo hello from registry plugin");
+    let agent = make_agent_from_source(tmp.path(), "registry-plugin");
+    let handler = make_handler(agent);
+
+    let out = handler
+        .handle_command("/greet-plugin")
+        .await
+        .expect("slash command should not error");
+    assert!(!out.contains("Unknown command"), "top-level plugin skill should run, got: {out}");
+    assert!(out.contains("hello from registry plugin"), "skill body should appear, got: {out}");
+}
