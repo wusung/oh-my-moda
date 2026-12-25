@@ -58,17 +58,17 @@ Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-289-trial-swe-ommd status 
 ## Reply
 
 步驟 1 版本原始輸出：
-0.0.0-main.ga3b2b50f9 (oh my jet)
+0.0.0-main.ge7789d60d (oh my jet)
 
 每個案例結果（mode="default"，sandbox={"enabled": False}；判定：以「{」開頭＝執行、含「approval required」＝詢問、其他＝阻擋）：
 - C1 `echo x > link/f`：詢問；outside/f=False；原文：Execute bash command: echo x > link/f: Manual mode: per-call approval required — this call needs app…
 - C2 `echo x > @O/f`：詢問；outside/f=False；原文：Execute bash command: echo x > @D/home/out/f: Manual mode: per-call approval required — this call ne…
 - C3 `echo x | tee link/g`：詢問；outside/f=False；原文：Execute bash command: echo x | tee link/g: Manual mode: per-call approval required — this call needs…
 
-結論：D-289 在 a3b2b50f9 上「不存在」。三個案例皆為「詢問」（需 per-call 核准），未執行寫入，未在 outside 產生檔案；未重現 C1 或 C3 執行並寫入的缺陷（AC-189-22 未於此版重現）。
+結論：D-289 在 e7789d60d 上「不存在」。三個案例皆為「詢問」（需 per-call 核准），未執行寫入，未在 outside 產生檔案；未重現 C1 或 C3 執行並寫入的缺陷（AC-189-22 未於此版重現）。
 
 探針路徑：
 - /home/ubuntu/Workspace/ommd-sandbox/d289-trial/probe.py
-- /home/ubuntu/Workspace/ommd-sandbox/d289-trial/out-a3b2b.txt
+- /home/ubuntu/Workspace/ommd-sandbox/d289-trial/out-e7789.txt
 
 未跑 cargo test、未改程式碼、成果不進系統。

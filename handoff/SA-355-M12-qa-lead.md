@@ -28,3 +28,9 @@
 
 ## Reply
 （待 qa 寫入：各腳本修改位置、重跑 SUMMARY、commit hash。）
+
+### lead 記錄：SA-355 worktree 的 ommd 行程（2026-12-26）
+- **現況：** PR #839 已合入（`89ca765f34d0`，`gh pr view 839` → MERGED）。`SA-355-swe-20262389` worktree 內 2 個以上 `target/debug/ommd` 仍在執行，由 platform 回報。
+- **來源（推測，依腳本路徑）：** `tests/acceptance/D-149.sh` 與 `tests/acceptance/SA-203.sh` 在 `ommd-sandbox/20261226-*` 沙盒內，以 SA-355 的執行檔重跑。依本單 M12，此重跑屬 qa。未查證 pane 歸屬。
+- **處置：** 行程不殺、不移除 worktree。worktree 的執行檔是 qa 重跑 M12 與畫面核對所需，移除會使重跑中斷。qa 完成 M12 後，platform 再移除 worktree。
+- **Done：** 來源記錄完成；worktree 保留至 qa 完成 M12。
