@@ -35,3 +35,5 @@
 見 PR 紀錄 handoff/D-284-merge-platform.md。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #813 12519583ca10bf92640c4e36203238df0fc8c71d（pr_merge.py）

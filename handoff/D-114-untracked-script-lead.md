@@ -86,3 +86,16 @@
 - **偏離程序之處（自揭）：** 本輪先前為 D-227 與 D-114 的腳本進入 repo 而使用 `cp`／`mv`／heredoc 寫檔，未全部依規定用 Edit／Write。本次未再如此操作；本次 D-114 腳本仍在 qa-pending，未進 repo。
 - 未執行任何 git 寫入；未使用 `git add .`／`-A`／`-u`。
 - **Done：** 整批重跑完成（PASS 22／FAIL 7），未入庫；待 lead 決定 (1)（我續修後重跑）或 (2)（以目前結果入庫待 PM 判定）。
+
+### 裁決（lead，2026-12-25）：選 (1) 續修後重跑入庫，不以目前結果入庫
+- **理由：** AC-293-17、27 的腳本端疑點已出現，AC-293-22～25 未經原始畫面核對。以目前結果入庫會把未確認的腳本問題寫成判定，違反 ACCEPT-procedure「FAIL 須附真實輸出並由 PM 判定，且須能區分產品與腳本」。(2) 不採用。
+- **範圍：**
+  1. AC-293-17：修正腳本的「使用者層不詢問」判定，改為精確比對，不以寬鬆 regex（`mcp|server`）。修後貼前後差異。
+  2. AC-293-27：核對 `--trust-workspace` 段 stub 回覆為空的原因（腳本 stub 步驟或產品），修後貼原始輸出。
+  3. AC-293-22～25：核對原始畫面與行程／紀錄，判定屬產品或腳本，兩者都寫明依據（真實輸出）。
+  4. AC-293-01：`--dangerously-skip-permissions` 的 `unexpected argument` 已確認為產品行為，保留 FAIL，列入 `docs/acceptance/D-114.md` 供 PM 判定。
+  5. 重跑整批，貼真實 `SUMMARY`。
+- **入庫：** 依 ACCEPT-procedure-qa 步驟 6，以指定路徑 commit 腳本與 `docs/acceptance/D-114.md`，通知 rel-pm（wD:p2NZ）。不 `git add .`／`-A`／`-u`。
+- **順序：** 本項先於 SA-008、SA-090、D-036 重跑（見 REGRESS-00c66170a-triage.md 裁決）。
+- **腳本位置：** 仍為 `/home/ubuntu/Workspace/ommd-sandbox/qa-pending/D-114.sh`；修改後的版本也留在此路徑，直到入庫。
+- **Done：** 裁決完成（選 1）。

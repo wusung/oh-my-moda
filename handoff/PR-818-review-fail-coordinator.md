@@ -81,6 +81,32 @@
 > - scripts/pump.sh：main 版號的部署一律不推 pm-changelog，版本控管停用後 changelog 無自動觸發來源。
 > - .claude/skills/oh-my-moda-workflow/reference/automation.md：僅改規則 1 列，其他列仍有 release.sh／rc 敘述；由 release.md 首節的優先序條款涵蓋。
 
+## 退回（head 534f526a0f0260a24a1c10fadf668014bf116087）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `61eabe648dc5827dcf773d5724ebe8336fb66616`；handoff/PR-818-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-818-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `397619c354ad9603833d7845f84e438e0a7f3b1e`；handoff/PR-818-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-818-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `23ff1da91999991f783d9622e3d1447314531034`；handoff/PR-818-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-818-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `534f526a0f0260a24a1c10fadf668014bf116087`；handoff/PR-818-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-818-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-818-review.md）]
+> **Head：** 534f526a0f0260a24a1c10fadf668014bf116087
+> **Review：** FAIL
+> - scripts/py/regress_line.py｜實作缺陷｜`verdict` 沒有走 main 模式。`scripts/regress-acceptance.sh:114` 傳 `--line "$SVL"`（`0.0.0-main.g<sha9>`），`norm_line` 轉成固定佔位 `0.0.0`，`applicable()` 仍依版本線挑判定：`lower` 恆為空，`same`／`unknown` 會蓋過檔案中較新的判定。重現 1：驗收檔先有標題無版號（或 hash 無 tag）段的 `ACCEPTANCE FAIL`，後有 `## 重驗（v0.11.0-rc.1）` 段的 `ACCEPTANCE PASS`，`applicable(vs, "0.0.0")` 回舊的 FAIL。重現 2：先有 `## 重驗（v0.0.0-main.gaaaaaaaaa）` FAIL，後有 `## 重驗（部署 ommd @ bbbbbbbbb）` PASS，同樣回舊的 FAIL。結果：已驗收任務在 main 回歸中 FAIL 時，走「只標 Redo、不擋」分支，不列入 newfail，也不開 REGRESS triage 單，真回歸被吞掉。修法：main 模式下 `verdict` 的 line 視為空（取全檔最新），並補上述兩個案例的測試；現有 `test_main_line_prefers_same_line_verdict` 用 `0.12.0`，main 部署不會產生這個版號。
+> 
+> 其餘核對項目（停用閘門、三個出版啟動點移除、`deploy_main.py` 目標挑選、`--rollback` hold、ci.yml main 建置版號寫入 `GITHUB_ENV`）以讀碼方式檢查，未發現可重現缺陷；本輪未執行任何測試。
+> 
+> **備註：**
+> - 第一次 main 部署的回歸基準：出版分支上的舊報告不是 main 的祖先，可能取不到基準或只取到很舊的報告；`lf` 為空時，上一版 rc 的 `.prev` 也無法當基準執行檔。既有缺口可能被一次性列為新失敗（推測，未實測）。
+> - `.claude/skills/oh-my-moda-workflow/reference/automation.md` 等處仍有 1b／1e／1g 的交叉敘述；`release.md` 首節已聲明優先，屬清理項目。
+
 ## Reply
 
 ### Reply（agent 2026-12-25）
