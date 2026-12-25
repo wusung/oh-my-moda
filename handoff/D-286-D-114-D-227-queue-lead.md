@@ -113,3 +113,8 @@
 - platform 通知 PR #830 合入：merge `cf294370a`；報告 `6e263a4e3`（`docs/test-reports/D-286.md`）。lead 核對：兩者皆在 main 內；`gh pr view 830` → MERGED；分支 `D-286-swe-20262448` 的 worktree 已不在 `git worktree list`。
 - **對 D-187 的影響：** D-286 合入，D-187 續做條件滿足（停放解除）。續做依 `handoff/D-187-redo-lead.md` 與 `handoff/D-187-swe-20262441.md` 進行，需名額。
 - **Done：** D-286 結案；D-187 停放條件解除，待名額。
+
+### 結案：REGRESS-37f7cf48f 已合入（lead，2026-12-26）
+- platform 通知 PR #806 合入：merge `a036d9e78`；報告 `e2786c91f`（`docs/test-reports/REGRESS-37f7cf48f.md`、`docs/qa/REGRESS-37f7cf48f.md` 的「## PR #806」一節）。lead 核對：兩者皆在 main 內；`gh pr view 806` → MERGED。
+- 分支 `REGRESS-37f7cf48f-rel-swe-20262407` 的 worktree 已移除。`git worktree list` 另有 `REGRESS-37f7cf48f-rel-swe-20262395`（分支同名前綴，不同 TaskID 派工），不屬本次，lead 不動，待 platform 確認。
+- 排程中 REGRESS-37f7cf48f 項目撤銷。**Done：** REGRESS-37f7cf48f 結案。

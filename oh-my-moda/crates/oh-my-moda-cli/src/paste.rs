@@ -14,6 +14,7 @@ use std::io::Write;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use dirs;
 use sha2::{Digest, Sha256};
@@ -37,9 +38,13 @@ pub fn default_cache_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(".moda/paste-cache"))
 }
 
-/// 一筆待還原的貼上內容（快取內鍵為 id，值為完整文字）。
+/// 本 session 的貼上內容。`clone` 共用同一份編號與快取：回合中送出的訊息由另一處折疊（D-199）。
 #[derive(Debug, Clone, Default)]
-pub struct PasteState {
+pub struct PasteState(Arc<Mutex<Pastes>>);
+
+/// 待還原的貼上內容（快取內鍵為 id，值為完整文字）。
+#[derive(Debug, Default)]
+struct Pastes {
     /// 下一個貼上序號（本 session 內單調遞增、唯一；NFR-201-03）。
     next_id: usize,
     /// id → 完整貼上文字（快取未過期前保留，供歷史回取重複還原）。
@@ -63,14 +68,25 @@ impl PasteState {
                 eprintln!("ommd: notice: paste cache 目錄權限設定失敗 {dir:?}: {e}");
             }
         }
-        Self {
-            next_id: 1,
-            cache: HashMap::new(),
-            id_by_sha: HashMap::new(),
-            dir,
-        }
+        Self(Arc::new(Mutex::new(Pastes { next_id: 1, cache: HashMap::new(), id_by_sha: HashMap::new(), dir })))
     }
 
+    fn pastes(&self) -> MutexGuard<'_, Pastes> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// 存入貼上文字，回傳序號，見 [`Pastes::store`]。
+    pub fn store(&mut self, text: &str) -> usize {
+        self.pastes().store(text)
+    }
+
+    /// 取得 id 對應的完整文字（不消除；供歷史回取重複還原）。
+    pub fn text_for(&self, id: usize) -> Option<String> {
+        self.pastes().cache.get(&id).cloned()
+    }
+}
+
+impl Pastes {
     /// 快取檔路徑（內容定址：<sha256>）。
     fn cache_path(&self, sha: &str) -> PathBuf {
         self.dir.join(sha)
@@ -78,7 +94,7 @@ impl PasteState {
 
     /// 存入貼上文字，回傳序號；相同內容（sha256 相同）回傳既有序號（去重）。
     /// 檔案權限 0600（NFR-201-01）。
-    pub fn store(&mut self, text: &str) -> usize {
+    fn store(&mut self, text: &str) -> usize {
         let sha = sha256_hex(text);
         if let Some(&id) = self.id_by_sha.get(&sha) {
             return id;
@@ -101,11 +117,6 @@ impl PasteState {
         self.cache.insert(id, text.to_string());
         self.id_by_sha.insert(sha, id);
         id
-    }
-
-    /// 取得 id 對應的完整文字（不消除；供歷史回取重複還原）。
-    pub fn text_for(&self, id: usize) -> Option<&String> {
-        self.cache.get(&id)
     }
 }
 
@@ -143,7 +154,7 @@ pub fn expand_placeholders(state: &PasteState, input: &str) -> String {
                     let id = inner.split_whitespace().next().and_then(|t| t.trim_start_matches('#').parse::<usize>().ok());
                     if let Some(id) = id {
                         match state.text_for(id) {
-                            Some(full) => out.push_str(full),
+                            Some(full) => out.push_str(&full),
                             None => {
                                 eprintln!(
                                     "ommd: notice: paste cache lost for [Pasted text #{id}]; placeholder removed"

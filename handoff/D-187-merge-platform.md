@@ -2,9 +2,9 @@
 **PR:** #834 https://github.com/wusung/oh-my-moda/pull/834
 **分支：** D-187-swe-20262441
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-187-swe-20262441
-**Head：** 29bedf64ae008a3b3c121da13cc614ee77bd6bba
+**Head：** 4dd141cb8f1d2f748ce1c489e99b9bdcd6a04efb
 **標題：** [D-187] 其他行程不能從 /proc 讀到 ommd 的金鑰
-**開立：** task_pr.py 2026-12-26 02:54:39（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-26 03:21:50（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-187
@@ -25,3 +25,8 @@
 - `wt_target_gc.py`、`sandbox_gc.py`、`wt_sweommd.py`、`park_wait.py`：main 已改用 `proc_guard`，讀不到的行程視為使用中，本 PR 不改。
 - `sa050_restricted` 的 CI 失敗：已由 main 的 #815 修正。
 - 結束時殘留登記檔：許多路徑以 `process::exit` 結束，不會執行 `Drop`，改用 `atexit` 刪除；`d187_registry_dirs.rs` 驗證正常結束後目錄是空的。
+
+**第 2 次推送（處理 review 與 CI）：**
+- 不再攔截 SIGTERM。原本的處理函式先安裝，使 MCP 的清理（只在預設處置時安裝）被略過：互動模式閒置時收到 SIGTERM，MCP 伺服器會殘留。已在舊版重現，修正後以同一方式確認伺服器會結束。被訊號結束時留下的登記檔由下一次啟動清掉。
+- 新增測試 `sigterm_at_the_prompt_still_stops_mcp_servers`。
+- 登記模組只在 Linux 編譯，修正 Windows 編譯失敗；`cargo check --target x86_64-pc-windows-gnu` 通過。

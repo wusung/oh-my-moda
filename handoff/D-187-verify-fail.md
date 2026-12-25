@@ -115,4 +115,16 @@
 
 **分類：** 實作缺陷
 
-**暫停：** 使用者 2026-12-26 指示由 chat 在原 worktree 直接修，推出新 head 後移除本行；不要派 swe。
+
+## 重驗：PR #834 review agent FAIL（head 4dd141cb8f1d2f748ce1c489e99b9bdcd6a04efb）
+**來源：** 任務分支 `D-187-swe-20262441` 的 PR #834 review agent FAIL（head 4dd141cb8f1d2f748ce1c489e99b9bdcd6a04efb），PR https://github.com/wusung/oh-my-moda/pull/834
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-187｜需求待釐清｜本 PR 使 `wt_target_gc.py`、`sandbox_gc.py`、`wt_sweommd.py` 對使用中 ommd 的保護失效，可刪除其工作目錄內容。這三支不讀新登記；`/proc/<pid>/cwd` 不可讀者被略過（`scripts/py/wt_target_gc.py:94-97`），只剩 `proc_guard` 證據，而本 PR 讓 `environ` 也不可讀（`scripts/py/proc_guard.py:104-108` 取不到 PWD／TMPDIR／HERDR_PANE_ID；檔頭第 4 行「environ 仍可讀」的前提不再成立）。重現:在 `ommd-sandbox/x`（或 `oh-my-moda-wt/X`）以絕對路徑啟動 ommd（例 `/home/ubuntu/.cargo/bin/ommd`，`ommd-moda` 即以此方式 exec），且沒有 herdr pane 或其他可讀行程的 cwd 在該目錄（例:`--background` 後 shell 已離開）。證據只剩執行檔路徑，非空但不涵蓋該目錄（`pr
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-187` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 需求待釐清
+
+**釐清完成：** 2026-12-26 PM —— dev 要做：(1) 在本 PR 內，`scripts/py/wt_target_gc.py`、`scripts/py/sandbox_gc.py`、`scripts/py/wt_sweommd.py` 的「使用中」判斷改讀 ommd 登記（沿用 2025-12-25 PM 裁定 (a) 的 cwd＋exe 列與 `pid_start` 規則，與 `tmp_gc.py`、`wt-cleanup.sh` 相同）；登記目錄讀不到或格式錯誤時，三支腳本都不刪除並印出原因。(2) `/proc` 讀不到 cwd 的行程不得略過而視為無保護，改為失敗關閉（與 2025-12-24 lead 裁決 3 一致）。(3) `scripts/py/park_wait.py`（以 `/proc` 掃描 worktree 內執行中程序）：先確認本 PR 之後是否失效；會失效則同樣納入本 PR；不會失效則在 PR 說明列出理由。(4) 依 `docs/notes/swe/D-187.md` 教訓，在 PR 說明列出全部 `/proc` 消費者（`tmp_gc.py`、`wt-cleanup.sh`、`wt_target_gc.py`、`sandbox_gc.py`、`wt_sweommd.py`、`park_wait.py`、`identity.rs`、`proc_guard.py`）與各自處置。(5) 測試以假登記目錄與假 `/proc`（沿用各腳本既有注入點，如 `WT_TARGET_GC_PROC`、`WT_SWEOMMD_PROC`）；cases：登記存在且 cwd 讀不到 → 不刪；登記不可讀 → 不刪並印原因；不得執行真實刪除，目標限於測試目錄。(6) `fd` 已知限制維持 2025-12-25 裁定（`docs/usage.md`、`docs/changelog.md` 已要求記錄），不新增 fd 登記。**PM 覆寫：** 2026-12-24 lead 裁決將 `wt_target_gc.py`、`wt_sweommd.py` 交 coordinator（GC-ommd-proc-hidden）。本 PR 造成的保護回歸不得留在 main，故此二支與 `sandbox_gc.py` 改由本 PR 處理；coordinator 負責的其他項不變。dev 不做：不擴大保護到 TMP 與 worktree 以外的目錄；不改 D-187 以外的 ommd 行為；不新增 fd 登記。REQ：無新增；安全要求見 REQ-073 與 D-116。

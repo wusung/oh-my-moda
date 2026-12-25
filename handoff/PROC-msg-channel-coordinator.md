@@ -27,3 +27,6 @@
 **不採用的建議**：architect 提出的「用 herdr-prompt-guard 全面擋 `--wait`」不採用，因為 370 次帶 `--wait` 幾乎沒有逾時，全面擋會增加誤擋。
 
 **狀態：** 定案（R2 待 PR #833 合併後生效）。
+
+### Reply（coordinator 2026-12-26 03:59）
+**進度（coordinator 2026-12-26 03:59）：** PR #833（R2 寫入 reference/handoff.md）review PASS（head 1bf5b534f），CI 已重跑全綠（scripts-e2e 為 rerun 的成功結果）。等 pr-land／推進器以 pr-merge.sh 合併；合併前不寫 Done。review 備註已記錄：handoff.md 首條需註明「ommd（swe-ommd）除外」，列為下次修訂項目。R3 檢查日期維持 2027-01-02（由 coordinator 負責）。

@@ -60,31 +60,30 @@ fn plan_and_dont_ask_never_discard() {
     }
 }
 
-/// 分類器拒絕，或沒有可用的審查結果：保留。
+/// FR-189-13 `auto` 欄：一律要由本機使用者核准，`-p` 沒有人能回答，因此拒絕；分類器允許也不放行。
 #[test]
-fn auto_keeps_changes_unless_the_review_allows() {
+fn auto_keeps_changes_whatever_the_classifier_says() {
     for commit in [false, true] {
         for format in FORMATS {
-            for (verdict, reason) in [("deny", "classifier denied"), ("done", "classifier unavailable")] {
+            for verdict in ["allow", "deny", "done"] {
                 let r = changed(commit);
                 let out = discard_in(&r, "auto", format, verdict);
-                assert!(out.err(0).contains(reason), "{verdict}：{:?}", out.results);
+                assert!(out.err(0).contains("this call needs approval"), "{verdict}：{:?}", out.results);
+                out.at(1, &r, N1);
                 assert_kept(&r, commit, &format!("auto {format} {verdict}"));
             }
         }
     }
 }
 
-/// 對照：同樣的呼叫在審查允許或 bypassPermissions 時會移除，證明上面的保留來自權限判定。
+/// 對照：同樣的呼叫在 bypassPermissions 時會移除，證明上面的保留來自權限判定。
 #[test]
 fn the_same_call_discards_when_approved() {
-    for (mode, verdict) in [("auto", "allow"), ("bypassPermissions", "done")] {
-        for format in FORMATS {
-            let r = changed(true);
-            let out = discard_in(&r, mode, format, verdict);
-            out.ok(0);
-            out.at(1, &r, "proj");
-            assert!(!r.exists(N1) && !r.has_branch(B1), "{mode} {format}");
-        }
+    for format in FORMATS {
+        let r = changed(true);
+        let out = discard_in(&r, "bypassPermissions", format, "done");
+        out.ok(0);
+        out.at(1, &r, "proj");
+        assert!(!r.exists(N1) && !r.has_branch(B1), "bypassPermissions {format}");
     }
 }

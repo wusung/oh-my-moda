@@ -30,7 +30,8 @@ for h in $(ls -t "$HANDOFF_DIR"/"$id"-swe-[0-9]*.md "$HANDOFF_DIR"/"$id"-rel-swe
 done
 # 已由 lead 改派到本任務的 swe tab（交接單「執行者」／最近 prompt；swe_close.py holder，TLA+ 缺陷 5 2026-12-24）→ 不重開
 hl=$(python3 -I "$ROOT/scripts/py/swe_close.py" --root "$ROOT" holder "$id") && { echo "SWE-FIX SKIP $hl 已在修 $id（改派）"; exit 0; }
-L=$rel$(next_n swe); H=$HANDOFF_DIR/$id-$L.md; nw=""
+L=$rel$(next_n swe); sl=$(swe_slot "$L" "$c") || { case $sl in "SWE-SLOT FULL "*) echo "SWE-FIX SKIP ${rel}swe 已達上限 ${sl#SWE-SLOT FULL }，排隊" ;; *) echo "SWE-FIX SKIP 名額檢查失敗：$sl" ;; esac; exit 0; }   # 原子預約：上面的檢查到建 tab 之間 lead 可能也在開（TLA+ CapRespected）
+H=$HANDOFF_DIR/$id-$L.md; nw=""
 [ -n "$wt" ] || { wt=$(python3 -I "$ROOT/scripts/py/main_broken.py" --root "$ROOT" fix-worktree "$id" "$L") && nw="（main CI 壞了，推進器已從 origin/main 新開；第一次開 PR 須帶 --title 與 --body-file）"; } || { echo "SWE-FIX SKIP $id 從 origin/main 開 worktree 失敗"; exit 1; }
 br=$(git -C "$wt" branch --show-current)
 cwd=$wt; [ -d "$wt/$RS" ] && cwd=$wt/$RS
