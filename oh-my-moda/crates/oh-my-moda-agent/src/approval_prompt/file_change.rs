@@ -150,7 +150,7 @@ pub(crate) fn read_regular(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
 }
 
 fn links_to(path: &Path) -> Option<String> {
-    let cwd = std::env::current_dir().unwrap_or_default();
+    let cwd = crate::exec_cwd::current().unwrap_or_default();
     match resolve_path(path, &cwd) {
         Some(real) if real == cwd.join(path) => None,
         Some(real) => Some(real.to_string_lossy().into_owned()),

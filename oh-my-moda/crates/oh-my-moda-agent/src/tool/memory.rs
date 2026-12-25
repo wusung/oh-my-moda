@@ -185,7 +185,7 @@ impl MemoryTool {
                 return Self::with_dir(PathBuf::from(dir));
             }
         }
-        let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+        let cwd = crate::exec_cwd::current().unwrap_or_else(|_| PathBuf::from("."));
         match dirs::home_dir() {
             Some(home) => match memory_dir_for(&cwd, &home) {
                 Some(dir) => Self::with_dir(dir),

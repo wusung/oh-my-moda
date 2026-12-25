@@ -34,6 +34,10 @@ pub(super) fn command(hook: &HookCommand, context: &Value) -> Result<Option<Comm
             cmd
         }
     };
+    // 工作目錄跟隨事件的 `cwd`（執行單元目錄，與 stdin 的 cwd 一致）；行程目錄不一定是執行單元目錄。
+    if let Some(dir) = context.get("cwd").and_then(Value::as_str).map(Path::new).filter(|d| d.is_dir()) {
+        cmd.current_dir(dir);
+    }
     cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     process_tree::isolate(&mut cmd);
     // 移除敏感憑證變數，避免 hook 子行程繼承完整環境並將

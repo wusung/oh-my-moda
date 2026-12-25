@@ -15,7 +15,7 @@ impl Agent {
         let configured = &self.settings.skills;
         let roots = SkillRoots {
             home: dirs::home_dir(),
-            cwd: std::env::current_dir().unwrap_or_default(),
+            cwd: crate::exec_cwd::current().unwrap_or_default(),
             configured: configured.paths.iter().filter(|_| configured.auto_load).map(PathBuf::from).collect(),
             plugins: self.loaded_plugins.iter().map(|p| p.skill_dirs()).collect(),
         };

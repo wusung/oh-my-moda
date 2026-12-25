@@ -82,6 +82,8 @@ pub struct AgenticLoop {
     /// terminal. Set from `Agent::render_tool_events`; interactive sessions
     /// only. Defaults to false so `--print` output stays byte-identical.
     pub render_tool_events: bool,
+    /// D-285：子代理的工具結果仍顯示，但不畫動畫列與中間文字（避免覆寫主 session 的 Agent 動畫列）。
+    pub suppress_spinner: bool,
     /// REQ-197-06：session scratchpad 絕對路徑（啟用時），傳入 hook stdin
     /// JSON 的 `scratchpad_dir` 欄位與權限豁免判斷。
     pub scratchpad_dir: Option<PathBuf>,
@@ -127,6 +129,7 @@ impl AgenticLoop {
             include_partial_messages: false,
             event_model: None,
             render_tool_events: false,
+            suppress_spinner: false,
             scratchpad_dir: None,
             parent_tool_use_id: None,
             skill_launches: Vec::new(),
@@ -139,6 +142,10 @@ impl AgenticLoop {
     /// Override the session id (e.g. CLI-provided id for output events).
     pub fn set_session_id(&mut self, session_id: String) {
         self.session_id = session_id;
+    }
+    /// 工具事件與 spinner 是否顯示在終端（互動模式且未被子代理抑制）。
+    pub(crate) fn tool_events_visible(&self) -> bool {
+        self.render_tool_events && !self.suppress_spinner
     }
 
     /// Run the agentic loop with the given prompt and optional global tool arguments.
@@ -189,7 +196,7 @@ impl AgenticLoop {
             // (wrapped as `stream_event` when enabled); REQ-174 wraps the call
             // in the fallback-model chain (5xx-only switching).
             let model_spinner =
-                crate::tool_render::Spinner::start(self.render_tool_events, crate::tool_render::THINKING_LABEL);
+                crate::tool_render::Spinner::start(self.render_tool_events && !self.suppress_spinner, crate::tool_render::THINKING_LABEL);
             let gen_result = self
                 .generate_with_fallback(&formatted_prompt, &tool_definitions, &mut turn_fallback)
                 .await;
@@ -201,8 +208,7 @@ impl AgenticLoop {
 
             // FR-200-03: intermediate model text in a tool-calling turn is
             // shown in place (REQ-154 block format), in time order.
-            if self.render_tool_events
-                && !generation.text.is_empty()
+            if self.render_tool_events && !self.suppress_spinner && !generation.text.is_empty()
                 && !generation.tool_calls.is_empty()
             {
                 crate::tool_render::render_assistant_text(&generation.text);
@@ -232,7 +238,7 @@ impl AgenticLoop {
                 }
             } else {
                 // No tool calls, we assume the model has returned a final answer.
-                let _hook_cwd = std::env::current_dir()
+                let _hook_cwd = crate::exec_cwd::current()
                     .map(|p| p.to_string_lossy().into_owned())
                     .unwrap_or_default();
                 match self.hooks.run_stop(&self.session_id, &_hook_cwd, self.scratchpad_dir.as_deref()).await {
