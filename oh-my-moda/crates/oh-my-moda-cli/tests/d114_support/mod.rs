@@ -148,6 +148,8 @@ impl Sandbox {
             .current_dir(&self.cwd)
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
             .env("HOME", self.path("home"))
+            // D-287：登記根目錄固定在本 tempdir，不觸碰真實家目錄（僅測試建置生效）。
+            .env("OMMD_TEST_REGISTRY_ROOT", self.path("registry"))
             .env("OMMD_MEMORY_DIR", self.path("mem"))
             .env("OMMD_MANAGED_SETTINGS_FILE", self.path("managed.json"))
             .env("OMMD_BASE_URL", format!("http://127.0.0.1:{}", self.stub.port))

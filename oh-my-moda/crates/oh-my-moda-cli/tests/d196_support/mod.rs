@@ -199,6 +199,8 @@ impl Case {
             // `bin` 可放假的執行檔，優先於系統的。
             .env("PATH", std::env::join_paths(self.path.iter().cloned().chain([self.path("bin")]).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()))).unwrap())
             .env("HOME", self.path("home"))
+            // D-287：登記根目錄固定在本 tempdir，不觸碰真實家目錄（僅測試建置生效）。
+            .env("OMMD_TEST_REGISTRY_ROOT", self.path("registry"))
             .env("OMMD_SESSIONS_DIR", self.path("sessions"))
             .env("OMMD_MEMORY_DIR", self.path("memory"))
             .env("OMMD_TMPDIR", self.path("tmp"))
