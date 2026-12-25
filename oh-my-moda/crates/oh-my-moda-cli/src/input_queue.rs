@@ -4,11 +4,11 @@
 //! 畫面顯示、↑ 取回、回合結束後送出都讀這個佇列。只有使用固定底部區時才排入，
 //! 逐行輸出時完整的行仍留在 `stdin_gate`，由主輸入迴圈逐行讀取（FR-308-09）。
 //!
-//! 佇列只由監看執行緒（回合中）與主迴圈（回合之間）修改，兩者不會同時進行。
+//! 監看執行緒（回合中）、`Agent`（工具批次結束時取件）與主迴圈（回合之間）都會修改佇列，由 `QUEUE` 的鎖互斥。
 
 use crate::bottom_bar;
 use crate::bottom_bar::edit::{plain_text, shown_text, Editor, Fed, Item as Key};
-use crate::paste::strip_zero_width;
+use crate::paste::{fold_paste, strip_zero_width, PasteState};
 use crate::render::PRETYPE_BUFFER_MAX;
 use oh_my_moda_agent::terminal_text::strip_terminal_controls;
 use oh_my_moda_ui::stdin_gate;
@@ -17,6 +17,10 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 const CTRL_D: u8 = 0x04;
 const ESC: u8 = 0x1b;
+
+/// 換會話的命令（同 `interactive/session_switch.rs` 的 `command`）與離開的命令。
+const LEAVES_SESSION: [&str; 9] =
+    ["/clear", "/exit", "/new", "/quit", "/reset", "/resume", "/teleport", "exit", "quit"];
 
 static QUEUE: Mutex<Queue> = Mutex::new(Queue { items: Vec::new(), full: false });
 
@@ -56,6 +60,24 @@ impl Item {
         };
         let shown = strip_terminal_controls(&shown_text(&keys)).trim().to_string();
         Some(Self { kind, alone, keys, text, shown })
+    }
+
+    /// 執行後會換到另一個會話或離開的命令；之後的訊息不屬於目前的會話。
+    fn leaves_session(&self) -> bool {
+        let head = self.text.split_whitespace().next().unwrap_or("");
+        self.kind == Kind::Slash && LEAVES_SESSION.contains(&head)
+    }
+
+    /// 輸入列的內容，長貼上存入 `paste` 並換成 `[Pasted text #N +M lines]`（FR-201-04）。
+    pub fn folded(&self, paste: &mut PasteState) -> String {
+        let mut raw = String::new();
+        for key in &self.keys {
+            match key {
+                Key::Char(c) => raw.push(*c),
+                Key::Paste(text) => raw.push_str(&fold_paste(paste, text)),
+            }
+        }
+        raw
     }
 }
 
@@ -163,6 +185,21 @@ impl Queue {
         keys
     }
 
+    /// D-199：工具批次結束後送出的一般訊息（啟動前預打的除外）；`/` 與 `!` 命令留在佇列。
+    /// 遇到換會話或離開的命令就停止：之後的訊息要等命令執行後才送（AC-308-06）。
+    fn take_mid_turn(&mut self) -> Vec<Item> {
+        let end = self.items.iter().position(Item::leaves_session).unwrap_or(self.items.len());
+        let later = self.items.split_off(end);
+        let (taken, mut kept): (Vec<Item>, Vec<Item>) =
+            std::mem::take(&mut self.items).into_iter().partition(|i| i.kind == Kind::Message && !i.alone);
+        kept.extend(later);
+        self.items = kept;
+        if !taken.is_empty() {
+            self.full = false;
+        }
+        taken
+    }
+
     /// 下一個回合要處理的項目：連續的一般訊息一起，命令各自一則。
     fn next_batch(&mut self) -> Vec<Item> {
         self.full = false;
@@ -210,6 +247,21 @@ fn absorb_between(alone: bool) {
     let bytes = stdin_gate::take_pending_bytes();
     let draft = queue().absorb(&bytes, Source::Between { alone }, |_| false);
     stdin_gate::push_pending(&draft);
+}
+
+/// D-199：工具批次結束時由 `Agent` 呼叫的函式。取走排隊中的一般訊息，印到對話區（長貼上折疊）並回傳全文；
+/// 命令留在佇列。
+pub fn mid_turn_inbox(paste: &PasteState) -> impl Fn() -> Vec<String> + Send + Sync + 'static {
+    let paste = paste.clone();
+    move || {
+        let items = queue().take_mid_turn();
+        if !items.is_empty() {
+            let shown: Vec<String> = items.iter().map(|item| item.folded(&mut paste.clone())).collect();
+            bottom_bar::refresh_queue();
+            bottom_bar::echo_queued(&shown);
+        }
+        items.into_iter().map(|item| item.text).collect()
+    }
 }
 
 /// 取出下一個回合要處理的項目；佇列為空時回傳空的。
