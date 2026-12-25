@@ -10,9 +10,7 @@
 #            coordinator 的 pr/* PR 同樣開 review tab（上限 REVIEW_CAP、批次優先）→ PASS（PR APPROVED）推 platform 執行 pr-merge.sh 合併（使用者 2026-12-12）；碰資源類／策略面（pr_policy.py）只審不合、等使用者按 Merge；FAIL → 推 coordinator
 #  10c review：判定成立或批次／pr/* PR 結束 → 關 review tab（以開工紀錄的 pane 辨識）
 #  10d 非批次 PR：coordinator 的 pr/<slug> PR CI 通過（pr-land.sh --scan READY）→ 推 platform 執行 pr-land.sh；已合併未同步 → 推 platform 重跑
-#   1 出版   ：main 在最新的 release 切點（各 rc／正式版 tag 與 main 的 merge-base 中最新者）之後有程式碼變動（有未出版的任務），
-#              且沒有批次進行中、沒有合併單在收集（或最舊已等超過 RELEASE_MAX_WAIT 秒）
-#              → 背景執行 release.sh（開放線切 release 分支、待正式線 cherry-pick→build＋test→部署候選版 vX.Y.Z-rc.N）
+#   1 部署   ：每 300 秒背景 deploy-ommd.sh --main（部署最新綠燈 main；2026-12-25 版本控管停用，原出版／正式版／規劃／凍結規則 1、1b、1e、1f、1g 移除）
 #   3 lead   ：swe 有空位且 backlog 有 Pending → 推 lead 開新 swe；有 deploy-fail 交接單 → 推 lead 處理
 #  3e lead   ：出版阻斷修正單建立 ≥10 分鐘仍沒有 swe 在做 → 催 lead／triage 派工或搶佔 swe 名額（附建議對象）；30 分鐘一次；已催 ≥1 次且（連續催 3 次後 10 分鐘仍閒置，或自判定閒置起 ≥90 分鐘）；或自判定閒置起 ≥180 分鐘一律上報 → 【上報使用者】coordinator
 #   4 pm     ：有 REQ 尚未出現在 backlog（REQ-NNN 或 SA-NNN 皆算）→ 推 pm 吸收
@@ -227,69 +225,14 @@ fi
 #   觸發事件：handoff/ 寫入（review 單寫回）叫醒推進器；備援間隔：GitHub 端沒有本機事件來源，背景掃描每 PR_POLL（180）秒最多一次。
 while IFS=$'\t' read -r qk qc qp qm; do push "$qk" "$qc" "$qp" "$qm"; done < <(python3 -I "$ROOT/scripts/py/pr_pump.py" --root "$ROOT" scan --batch-state "${prs:-}")
 
-# 1 出版（放在 swe、platform 之後：要知道是否有合併單正在驗證）。正常由 batch-done.sh 觸發，這裡補漏（例：手動合入、出版失敗後修正）
-rs1=""   # 規則 1 本輪是否已背景啟動出版（1b 依此跳過）
-if flock -n "$COORD/.release.lock" true; then   # 沒有出版在跑（release.sh 持有同一把鎖）
-  lt=$(git -C $ROOT for-each-ref --sort=-taggerdate --sort=-creatordate --count=1 --format='%(refname:short)' 'refs/tags/v*')
-  # tag 打在 release 分支上（不在 main），比較基準改用 main 上最新的切點：rc tag 與 main 的 merge-base 中最新者
-  lcut=$(release_cut); lcut=${lcut:-$(git -C $ROOT rev-list --max-parents=0 main | tail -1)}
-  # 計畫檔有 Hotfix 行、或計畫檔比最新 tag 新時，main 程式碼沒變也要讓 release.sh 判斷（新的 rc 可能來自 cherry-pick 修正、排除或略過的變更）
-  if ! git -C $ROOT diff --quiet "$lcut" main -- "$RS/crates" "$RS/Cargo.toml" "$RS/Cargo.lock" \
-     || plan_all Hotfix | grep -q . \
-     || { [ -n "$lt" ] && [ "$(git -C $ROOT log -1 --format=%ct main -- docs/releases/next.md 2>/dev/null || echo 0)" -gt "$(git -C $ROOT for-each-ref --format='%(creatordate:unix)' "refs/tags/$lt")" ]; }; then
-    oldest=$(git -C $ROOT log --no-merges --reverse --format=%ct "$lcut..main" -- "$RS/crates" | head -1)
-    age=$(( $(date +%s) - ${oldest:-$(date +%s)} ))
-    # 批次進行中一律不啟動：批次通過後由 batch-done.sh 觸發。間隔、指紋、版號檢查都由 release.sh --dry-check 判斷（頻率由 lead／PM 在 docs/releases/cadence.md 決定）
-    if [ -z "$(batch_open)" ] && { [ -z "$FINISHING" ] || [ "$age" -gt "${RELEASE_MAX_WAIT:-3600}" ]; }; then
-      r=$(bash "$ROOT/scripts/release.sh" --dry-check 2>/dev/null | tail -1)
-      case "$r" in "RELEASE WOULD-RUN"*)   # 新 rc 啟動須有書面同意（reference/release.md）：無同意只留 --dry-check 結果，記「待同意」、不啟動
-        if rcc=$(python3 -I "$ROOT/scripts/py/rc_consent.py" check --run-line "$r" --handoff "$HANDOFF_DIR" 2>&1); then
-        setsid nohup bash "$ROOT/scripts/release.sh" >>"$COORD/release.log" 2>&1 </dev/null &
-        rs1=1; rm -f "$COORD/.pump/rc-consent-pending"
-        log pump "release 啟動：${r#RELEASE WOULD-RUN }（切點 ${lcut:0:7} 之後最舊 ${age}s；收尾中：${FINISHING:-無}；本輪略過 1b）"
-        else [ "$(cat "$COORD/.pump/rc-consent-pending" 2>/dev/null)" = "$rcc" ] || { log pump "待同意：${r#RELEASE WOULD-RUN }（$rcc）；未啟動 release.sh（只跑 --dry-check；同意檔寫入後下一輪自動啟動）"; mkdir -p "$COORD/.pump"; printf '%s\n' "$rcc" > "$COORD/.pump/rc-consent-pending"; }
-        fi ;;
-      esac
-    fi
-  fi
-  # 1b 正式版（release.sh --promote 自行檢查：部署中為 rc、每天時間窗、回歸沒有新失敗、本版任務皆已驗收判定）
-  #    規則 1 本輪剛背景啟動出版 → 本輪跳過 1b 與停擺紀錄（不動 promote-wait-ids／promote-frozen），下一輪再判斷：兩者都以 flock -n 取 .release.lock，
-  #    --promote 先搶到時出版印 RELEASE SKIP 已有出版在跑就退出（2026-12-22 連 5 次，v0.8.0-rc.16 晚約 23 分鐘，PUMP-release-lock-race）
-  if [ -z "$rs1" ]; then r=$(bash "$ROOT/scripts/release.sh" --promote 2>/dev/null | tail -1)
-  case "$r" in "PROMOTE PASS"*) log pump "正式版：$r" ;; "PROMOTE WAIT"*) [ "$(date +%M)" -lt 10 ] && log pump "正式版等待：${r#PROMOTE WAIT }" ;; esac
-  [[ $r =~ 尚未驗收判定：(.*)$ ]] && printf '%s\n' ${BASH_REMATCH[1]} > "$COORD/.pump/promote-wait-ids" || rm -f "$COORD/.pump/promote-wait-ids"   # 規則 6 派 qa 時正式版阻斷項排最前（2026-12-14 SA-248 被擠出 5 項批次）
-  # 最舊的待正式線已凍結但 rc.1 尚未成功 → 正式版依序停擺；狀態改變才記 log（不另推 triage：已有 RELEASE-fail 單）（審查 M2）
-  pf=$COORD/.pump/promote-frozen; mkdir -p "$COORD/.pump"
-  if [[ $r == "PROMOTE SKIP"*已凍結* ]]; then [ "$(cat "$pf" 2>/dev/null)" = "$r" ] || { log pump "正式版停擺：${r#PROMOTE SKIP }（較新的線要等它 rc.1 成功或 PM --abandon）"; printf '%s\n' "$r" > "$pf"; }
-  else rm -f "$pf"; fi
-  fi
-  # 1g 正式版安裝（使用者 2026-12-09：「為什麼 swe-ommd 都裝 rc1 版本，能不能調整為 release 版」）：promote 只打 tag，這裡每輪一次把主執行檔換成
-  #    GitHub Release 的正式版 asset（驗 sha256、attestation、--version、commit；原子替換、保留 .prev 可 deploy-ommd.sh --rollback），直到 OK；
-  #    主執行檔已是較新的 rc／手動部署時不覆蓋；asset 未建好 → WAIT 下一輪重試。判斷規則、狀態檔、log 見 scripts/py/install_release.py 檔頭
-  python3 -I "$ROOT/scripts/py/install_release.py" --root "$ROOT" >/dev/null 2>&1
+# 1 部署 main（使用者 2026-12-25 版本控管停用：不出版、不打 tag、不等 rc 同意）：每 DEPLOY_MAIN_EVERY（300）秒背景跑 deploy-ommd.sh --main
+#    （部署最新綠燈的 main CI 執行檔；腳本自帶 flock，已是最新就 SKIP）；上一次結果是 DEPLOY FAIL → 推 triage
+if [ $(( $(date +%s) - $(stat -c %Y "$CD/deploy-main" 2>/dev/null || echo 0) )) -ge "${DEPLOY_MAIN_EVERY:-300}" ]; then   # bash-ok: 部署節流（取代原出版規則）
+  touch "$CD/deploy-main"
+  dl=$(grep -E '^DEPLOY (PASS|FAIL|SKIP)' "$COORD/deploy-main.log" 2>/dev/null | tail -1)   # bash-ok: 上一輪部署結果
+  [[ $dl == "DEPLOY FAIL"* ]] && push "triage-deploy-main" 3600 "$TRIAGE" "推進器（事實核對）：main 自動部署失敗：$dl（紀錄 $COORD/deploy-main.log）。請查原因並處理。$NS"   # bash-ok: 部署失敗通知
+  setsid bash "$(dirname "$0")/deploy-ommd.sh" --main >> "$COORD/deploy-main.log" 2>&1 < /dev/null &
 fi
-
-# 1e 下一版規劃（使用者 2026-12-08：「版本有 rc 的時候，就可以規劃新版本了」）：開放線 vX.Y.Z（尚未切 release 分支）出現 → 建規劃單推 PM；
-#    上一版第一次切 rc（寫切點紀錄）就凍結，--lines 的 open= 隨即改為下一個 MINOR（不必等 rc.1 成功）；
-#    PM 在 Reply 寫 **規劃完成：** 前 release.sh 不為它切 rc.1。觸發事件：release／任務分支 refs、handoff 寫入（event-watch files）；備援：推進器 600 秒定時，推 PM 冷卻 1800 秒
-rl=$(bash "$ROOT/scripts/release.sh" --lines 2>/dev/null)
-ov=$(grep -oP '^LINES .*\bopen=v\K[0-9]+\.[0-9]+\.[0-9]+' <<<"$rl")
-if [ -n "$ov" ] && ! plan_review_done "$ov"; then
-  pf=$(plan_review_file "$ov")
-  if [ ! -f "$pf" ]; then
-    lf=$(git -C $ROOT for-each-ref --sort=-creatordate --count=1 --format='%(refname:short)' 'refs/tags/v*-rc.*')
-    # 有凍結但 rc.1 尚未成功的線時，範本的 {{LASTRC}} 改填它（審查 L4）
-    fz=$(grep -oP '^LINE \K\S+(?= mainline .*\brc1=pending\b)' <<<"$rl" | tail -1)
-    [ -n "$fz" ] && lf="凍結線 v$fz（切點 $(grep -oP "^LINE ${fz//./\\.} mainline .*\bcut=\K[0-9a-f]+" <<<"$rl")，rc.1 尚未成功；最新 rc tag ${lf:-無}）"
-    sed -e "s/{{VER}}/$ov/g" -e "s/{{LASTRC}}/${lf:-無}/g" -e "s/{{DATE}}/$(date '+%F %T')/g" "$HANDOFF_DIR/RELEASE-PLAN-next-template.md" > "$pf" \
-      && log pump "下一版規劃：開放線 v$ov（上一個 rc：${lf:-無}）→ 建 $(basename "$pf") 推 PM"
-  fi
-  push "pm-plan-v$ov" 1800 "$RPM" "請執行 $pf（規劃下一版 v$ov：檢視排除／略過、預覽本版任務、決定範圍與版號；Reply 區寫 **規劃完成：** 前不會切 v$ov-rc.1）。$NS"
-fi
-
-# 1f 凍結上限（使用者 2026-12-09）：待正式線凍結超過 24 小時仍無 rc.1、或已登記 backport ≥3 → 每線每條件推 PM 一次（建議 --abandon 從 main 重切，或先修 main）；
-#    規則本體 lib-release.sh freeze_limit_pump（狀態 $COORD/.pump/freeze-<rc1|bp>-v<X_Y_Z>）
-freeze_limit_pump "$rl" "$RPM"
 
 # 1d backlog 完整性（2026-12-07：PM 以 sed 改壞 working copy 的 backlog，推進器與 promote 讀不到任務狀態）：壞了立刻推 PM 還原（30 分鐘一次）
 r=$(bash "$(dirname "$0")/backlog-check.sh" | tail -1)
@@ -395,7 +338,7 @@ for id in $r6_ids; do   # bash-ok: 既有迴圈改讀上一行先算好的 ID �
   fi
   [ "$st" = Deployed ] || is_deployed "$id" || continue
   if [ -n "${R6_DM[$id]-}" ]; then dm=${R6_DM[$id]} rc=${R6_DMRC[$id]}; else dm=$(python3 -I "$ROOT/scripts/py/deploy_contains.py" --root "$ROOT" --any-slot --handoff "$HANDOFF_DIR" "$id"); rc=$?; fi   # bash-ok: 既有行改讀上方批次結果（PUMP-perf）
-  case $rc in 0) ;; 4) continue ;; 3) push "pm-slot-qa-$id" 21600 "$RPM" "推進器（事實核對）：${dm#DEPLOY-SLOT }。$id 的 Deployed 正確、不要改回 In Progress；qa 驗收不自動派（ACCEPT-procedure-qa.md 會測主執行檔而假 FAIL）。請開 qa 驗收單 $HANDOFF_DIR/<名>-qa.md，寫明 Task ID 與該槽執行檔絕對路徑；該單未結案前推進器不再提醒。$NS"; continue ;; *) push "lead-undeployed-$id" 21600 "$LEAD" "推進器（事實核對）：${dm#DEPLOY-MISSING }（主執行檔與各並行槽都不含）。qa 驗收暫不派。請依 lifecycle.md §4.2 C.1 把 $id 改回 In Progress（PR 合入 main 不標 Deployed；rc 部署 PASS 後才標）或安排進下一個 rc。$NS"; continue ;; esac
+  case $rc in 0) ;; 4) continue ;; 3) push "pm-slot-qa-$id" 21600 "$RPM" "推進器（事實核對）：${dm#DEPLOY-SLOT }。$id 的 Deployed 正確、不要改回 In Progress；qa 驗收不自動派（ACCEPT-procedure-qa.md 會測主執行檔而假 FAIL）。請開 qa 驗收單 $HANDOFF_DIR/<名>-qa.md，寫明 Task ID 與該槽執行檔絕對路徑；該單未結案前推進器不再提醒。$NS"; continue ;; *) push "lead-undeployed-$id" 21600 "$LEAD" "推進器（事實核對）：${dm#DEPLOY-MISSING }（主執行檔與各並行槽都不含）。qa 驗收暫不派。請依 lifecycle.md §4.2 C.1 把 $id 改回 In Progress（PR 合入 main 不標 Deployed；含該 commit 的 main 部署 PASS 後才標）或等 main 部署。$NS"; continue ;; esac
   qa_ids+=("$id")
 done
 #   qa 執行：qa tab 不存在、距上次派工 ≥ 10 分鐘 → 開 qa tab 派這批（qa 正在跑其他交接單時等它關 tab）
@@ -411,8 +354,8 @@ python3 -I "$ROOT/scripts/py/qa_gate.py" --root "$ROOT" pump "${qa_ids[@]}" >/de
 # 6b 驗收回歸（使用者 2026-12-06）：已部署 hash 還沒有回歸報告、且有 qa 納管的驗收腳本 → 背景跑 regress-acceptance.sh（自帶 lock，同一 hash 只跑一次）
 #    多版號線（2026-12-07）：主執行檔之外，並行槽 ~/.local/state/oh-my-moda/lines/v*/deployed.json（較舊主線、hotfix）也要回歸；一輪只啟動一個
 #    排序與停止（REGRESS-verdict-gate 第 4 點，2026-12-23：rc.3 部署後 rc.2 的回歸仍占鎖；正式版要從最舊的線依序發）：scripts/py/regress_ctl.py
-python3 -I "$ROOT/scripts/py/regress_ctl.py" --root "$ROOT" supersede "$MAIN_STAMP" "$LINES"/v*/deployed.json >/dev/null   # 正在跑的回歸已被同線新 rc 取代 → SIGTERM（guard 轉送給 timeout 群組並完成比對／還原後主腳本不開下一支、EXIT 清理；不刪鎖檔）
-for dj in $(python3 -I "$ROOT/scripts/py/regress_ctl.py" --root "$ROOT" order "$MAIN_STAMP" "$LINES"/v*/deployed.json); do   # 最舊的待正式線優先、暫緩（regress_ctl.py hold）的線不列
+python3 -I "$ROOT/scripts/py/regress_ctl.py" --root "$ROOT" supersede "$MAIN_STAMP" >/dev/null   # 正在跑的回歸已被同線新 rc 取代 → SIGTERM（guard 轉送給 timeout 群組並完成比對／還原後主腳本不開下一支、EXIT 清理；不刪鎖檔）
+for dj in $(python3 -I "$ROOT/scripts/py/regress_ctl.py" --root "$ROOT" order "$MAIN_STAMP"); do   # 最舊的待正式線優先、暫緩（regress_ctl.py hold）的線不列
   [ -f "$dj" ] || continue
   if [ "$dj" = "$MAIN_STAMP" ]; then rh=$(jq -r '.hash // empty' "$dj" 2>/dev/null); sv=$(jq -r '.semver // ""' "$dj" 2>/dev/null); [[ $rh =~ ^[0-9a-f]{7,40}$ ]] || continue
   else ok=$(stamp_ok "$dj") || continue; read -r sv rh _ <<<"$ok"              # 並行槽：須通過驗證，且只回歸尚未正式的 rc
@@ -530,6 +473,7 @@ fi
 for dj in "$STAMP" "$LINES"/v*/deployed.json; do
   [ -f "$dj" ] || continue; [ "$dj" = "$STAMP" ] || stamp_ok "$dj" >/dev/null || continue
   dh=$(jq -r '.hash // empty' "$dj" 2>/dev/null); [[ $dh =~ ^[0-9a-f]{7,40}$ ]] || continue
+  grep -q '"semver":"[^"]*-main\.' "$dj" && continue   # main 版號（2026-12-25 版本控管停用）announce 不接受，不推 changelog
   git -C $ROOT show main:docs/changelog.md 2>/dev/null | grep -q "部署 $dh" && continue
   push "pm-changelog-$dh" 1800 "$RPM" "請執行 $HANDOFF_DIR/RELEASE-NOTES-procedure-pm.md：部署 $dh（$(jq -r '.semver // ""' "$dj")；任務 $(jq -r '.tasks' "$dj")）尚未寫入 changelog。寫好在 main commit 後送 coordinator【版本更新】。$NS"; break   # bash-ok: 既有行只改推送對象為 rel-pm（出版專用）
 done

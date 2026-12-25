@@ -64,7 +64,7 @@ flowchart LR
 
 | 想知道 | 指令 |
 |---|---|
-| 為什麼還沒出正式版 | `bash scripts/release-status.sh`（**不要**用 `release.sh --promote`，條件成立時會真的打 tag） |
+| 為什麼 main 還沒部署 | 版本控管已停用（2026-12-25，release.md 首節）；看 `docs/coordination/deploy-main.log`、`bash scripts/deploy-ommd.sh --status` |
 | 目前部署版本 | `bash scripts/deploy-ommd.sh --status` |
 | backlog 是否完整 | `bash scripts/backlog-check.sh` |
 | 未推送範圍是否乾淨 | `bash scripts/push-preflight.sh` |

@@ -2,6 +2,14 @@
 
 本檔為出版規則正本（原 AGENTS.md Git Worktree §6）。
 
+## 版本控管停用（使用者 2026-12-25「tag release 卡住流程」；優先於本檔其餘各節與其他 reference 中的出版敘述）
+
+- 沒有版號線、release 分支、rc／正式版、tag、GitHub Release、出版計畫、凍結／排除／cherry-pick、rc 同意檔、cadence。git、PR、review、CI 照舊。既有 tag、release、分支保留不刪。
+- `release.sh` 任何模式只印 `RELEASE SKIP 版本控管已停用`；推進器、batch-done.sh、pr_merge.py 不再呼叫它；`release.yml`、`release-notes-sync.yml` 已移除。下方各節只是舊流程紀錄，腳本清理另案。
+- **部署跟隨 main**：push main（程式或 scripts／workflow 有變動）→ ci.yml `release-bin` 建置（版本欄位為固定佔位 `0.0.0-main.g<commit 9 碼>`，流程只用 commit hash 識別、不管理版號；attestation）→ 推進器規則 1 每 300 秒執行 `deploy-ommd.sh --main`（只部署 `crates`／`Cargo.*`／toolchain 有變動的較新 commit；`--rollback` 掉的版本不自動裝回；結果記 `docs/coordination/deploy-main.log`，FAIL → 推 triage）。
+- **Deployed 判定**：含該任務程式 commit 的 main commit 已部署到本機（`deploy_contains.py`／`is_deployed` 以祖先判定）。測試以 `ommd --version` 的 commit hash 辨識。
+- main 部署上的驗收 PASS 不因後續部署失效；任務本身程式改動造成的過期仍由 `acc_stale.py` a)～c) 判定。
+
 ## 觸發
 - `scripts/release.sh` 正常由 task／fix PR 合入 main 後觸發（`pr_merge.py` 合入後 `release.sh --dry-check`，WOULD-RUN 就背景執行；回退用批次則由 `batch-done.sh` 觸發）；推進器規則 1 在 main 有未出版程式碼且沒有進行中批次時補啟動（細節見「候選版」）。
 

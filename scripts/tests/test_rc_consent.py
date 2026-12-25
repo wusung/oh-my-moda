@@ -5,12 +5,11 @@
 已打 tag 的 rc.2 不經閘門（閘門只看 WOULD-RUN 行，且三處都不殺進行中的出版）。
 執行：python3 -I -m unittest discover -s scripts/tests -p test_rc_consent.py
 """
-import ast
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import os
 import unittest
 from pathlib import Path
 
@@ -95,56 +94,23 @@ class RcConsentCases(unittest.TestCase):
         self.assertTrue(ok)
 
 
-class LaunchSiteStatic(unittest.TestCase):
-    """三個啟動點：同意判定在 release.sh 啟動之前；無同意分支不呼叫啟動。"""
+class NoLaunchSite(unittest.TestCase):
+    """版本控管停用（2026-12-25）：原三個啟動點不再呼叫 release.sh；release.sh 本身直接 SKIP。"""
 
-    def read(self, rel):
-        return (REPO / rel).read_text(encoding="utf-8").splitlines()
-
-    def test_pump_gate_before_launch_and_else_only_records(self):
-        ls = self.read("scripts/pump.sh")
-        gate = next(i for i, l in enumerate(ls) if "rc_consent.py" in l)
-        dry = next(i for i, l in enumerate(ls) if 'release.sh" --dry-check' in l and i < gate)
-        launch = next(i for i, l in enumerate(ls) if i > gate and 'setsid nohup bash "$ROOT/scripts/release.sh"' in l)
-        else_ = next(i for i, l in enumerate(ls) if i > gate and l.lstrip().startswith("else "))
-        self.assertLess(dry, gate)
-        self.assertLess(gate, launch)
-        self.assertLess(launch, else_)   # 無同意分支在啟動行之後，只記「待同意」
-        self.assertNotIn("setsid", ls[else_])   # 無同意分支不啟動（訊息文字可提到 release.sh）
-
-    def test_batch_done_gate_before_launch(self):
-        ls = self.read("scripts/batch-done.sh")
-        gate = next(i for i, l in enumerate(ls) if "rc_consent.py" in l)
-        dry = next(i for i, l in enumerate(ls) if 'release.sh" --dry-check' in l)
-        launch = next(i for i, l in enumerate(ls) if "setsid nohup" in l and "release.sh" in l)
-        self.assertLess(dry, gate)
-        self.assertLess(gate, launch)
-        self.assertIn("出版待同意", "\n".join(ls[launch:launch + 3]))
-
-    def test_pr_merge_aftercare_never_starts_without_consent(self):
-        src = (REPO / "scripts/py/pr_merge.py").read_text(encoding="utf-8")
-        fn = next(n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.FunctionDef) and n.name == "task_post_merge")
-        calls = {}
-        for n in ast.walk(fn):
-            if isinstance(n, ast.Call):
-                name = ast.unparse(n.func)
-                calls.setdefault(name, []).append(n.lineno)
-        self.assertIn("rc_consent.gate_run_line", calls)
-        self.assertIn("subprocess.Popen", calls)
-        self.assertLess(min(calls["rc_consent.gate_run_line"]), min(calls["subprocess.Popen"]))
-        # 只有 release.sh --dry-check 會直接執行；啟動（Popen）前必須經閘門
-        dry_calls = [c for c in ast.walk(fn) if isinstance(c, ast.Constant) and c.value == "--dry-check"]
-        self.assertTrue(dry_calls)
-        self.assertEqual(rc_consent.gate_run_line("RELEASE WOULD-RUN v0.11.0-rc.3 main abc", REPO / "nonexistent")[0], False)
-
-    def test_gates_do_not_touch_running_release(self):
-        """已開始的 rc.2（v0.11.0）不中止：三處都不 kill／pkill／SIGTERM 出版程序，閘門也不寫 release 鎖。"""
+    def test_no_script_launches_release(self):
         for rel in ("scripts/pump.sh", "scripts/batch-done.sh", "scripts/py/pr_merge.py"):
             text = (REPO / rel).read_text(encoding="utf-8")
-            for pat in (r"\bpkill\b", r"\bkill\b", r"SIGTERM", r"\.release\.lock"):
-                for line in text.splitlines():
-                    if "rc_consent" in line or "rc-consent" in line:
-                        self.assertIsNone(re.search(pat, line), f"{rel}: {line}")
+            code = "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("#"))
+            self.assertNotRegex(code, r"""(bash[^\n#]*[/\"]release\.sh|"release\.sh")""", rel)
+            self.assertNotIn("install_release", code, rel)
+
+    def test_release_sh_is_disabled(self):
+        env = {k: v for k, v in os.environ.items() if k != "OMMD_RELEASE_ENABLE_TEST"}
+        for mode in ((), ("--promote",), ("--dry-check",)):
+            r = subprocess.run(["bash", str(REPO / "scripts/release.sh"), *mode], capture_output=True, text=True, env=env, timeout=60)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertTrue(r.stdout.strip().startswith("RELEASE SKIP 版本控管已停用"), r.stdout)
+
 
 
 if __name__ == "__main__":

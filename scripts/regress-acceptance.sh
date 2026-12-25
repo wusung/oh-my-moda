@@ -54,6 +54,7 @@ lf=$(git -C $ROOT tag -l 'v*' | grep -xP 'v\d+\.\d+\.\d+' | sort -rV | while rea
        git -C $ROOT merge-base --is-ancestor "$f^{commit}" "$H" 2>/dev/null && { echo "$f"; break; }
        git -C $ROOT rev-parse -q --verify "refs/heads/hotfix/$f" >/dev/null && continue
        { [ -z "$SVL" ] || [ "$(printf '%s\n%s\n' "${f#v}" "$SVL" | sort -V | head -1)" = "${f#v}" ] && [ "${f#v}" != "$SVL" ]; } && { echo "$f"; break; }; done)
+[[ $SVL == *-main.g* ]] && lf=""   # main 部署（不再管理版本）：沒有版號基準，基準由 regress_line.py base 以 commit 祖先決定
 base=$( [ -n "$lf" ] && git -C $ROOT rev-parse --short=${#H} "$lf^{commit}" 2>/dev/null )
 if [ -n "$base" ] && git -C $ROOT cat-file -e "main:$RS/docs/bootstrap/regress-$base.md" 2>/dev/null; then prev=$RS/docs/bootstrap/regress-$base.md; else
 prev=$(python3 -I "$ROOT/scripts/py/regress_line.py" --root "$ROOT" base --exclude "$H" --line "$SVL" --stamp "$DJ"); fi
@@ -63,11 +64,11 @@ prevtxt=$( [ -n "$prev" ] && git -C $ROOT show "main:$prev" 2>/dev/null )
 #   基準報告未列的任務 FAIL 時，用基準執行檔在新沙盒重跑；基準也 FAIL → 既有缺口，不算新失敗。找不到基準執行檔 → 照舊算新失敗。
 BASEBIN=${REGRESS_BASEBIN:-}
 case $BIN in /*) pbin=$BIN.prev ;; *) pbin=$HOME/.cargo/bin/$BIN.prev ;; esac
-if [ -z "$BASEBIN" ] && [ -n "$lf" ] && [ -x "$pbin" ]; then
+if [ -z "$BASEBIN" ] && { [ -n "$lf" ] || [[ $SVL == *-main.g* ]]; } && [ -x "$pbin" ]; then
   bv=$(env -i PATH=/usr/bin:/bin HOME="$HOME" timeout 10 "$pbin" --version 2>/dev/null | awk 'NR==1{print $2}')
   bv=$(env -i PATH=/usr/bin:/bin HOME="$HOME" timeout 10 "$pbin" --version 2>/dev/null | python3 -I "$ROOT/scripts/py/ommd_version.py" parse)   # 以此為準：兩種格式完全比對（REBRAND-version-check），覆寫上一行的第 2 欄
-  [[ $bv =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] && [ "$(git -C $ROOT rev-parse -q --verify "refs/tags/v$bv^{commit}" 2>/dev/null)" = "$(git -C $ROOT rev-parse -q --verify "$lf^{commit}" 2>/dev/null)" ] \
-    && BASEBIN=$pbin
+  { [[ $bv =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] && [ "$(git -C $ROOT rev-parse -q --verify "refs/tags/v$bv^{commit}" 2>/dev/null)" = "$(git -C $ROOT rev-parse -q --verify "$lf^{commit}" 2>/dev/null)" ]; } \
+    || [[ $bv == *-main.g* && "$(basename "$prev" .md)" == "regress-${bv##*-main.g}"* ]] && BASEBIN=$pbin
 fi
 # 基準執行檔同樣固定（副本名＝受測執行檔名稱，base_fails 以 PATH 最前面的 $BPD 讓腳本以名稱呼叫也拿到基準版）；固定失敗 → 視同找不到基準執行檔
 [ -z "$BASEBIN" ] || { BPIN=$(python3 -I "$ROOT/scripts/py/regress_pin.py" pin --into "$PD" --name "$(basename "$BIN")" --expect "${bv:-}" "$BASEBIN") && read -r BPD BASEBIN _ <<<"$BPIN" || BASEBIN=""; }
@@ -115,7 +116,7 @@ for s in "${S[@]}"; do
     elif rf=$(python3 -I "$ROOT/scripts/py/regress_line.py" --root "$ROOT" regressed "$id" --base "$prev" --exclude "$H" --line "$SVL" --stamp "$DJ" --script "$s"); then newfail+="$id "; detail+="（$rf）"$'\n'
     elif grep -qP "^\| $id \| (FAIL|TIMEOUT) " <<<"$prevtxt"; then :
     # 不穩定（rel-triage 2026-12-23 08:28 第 1 點）：只看同線、同一版腳本最近 REGRESS_FLAKY_N（預設 5）份報告，PASS／FAIL 至少交替兩次 → 不算新失敗、報告另列「## 不穩定」；不足 2 份照舊
-    elif fk=$(python3 -I "$ROOT/scripts/py/regress_line.py" --root "$ROOT" flaky "$id" --exclude "$H" --line "$SVL" --script "$s"); then flaky+="$id "; detail+="（$fk，不算新失敗）"$'\n'
+    elif fk=$(python3 -I "$ROOT/scripts/py/regress_line.py" --root "$ROOT" flaky "$id" --exclude "$H" --line "$SVL" --script "$s" --stamp "$DJ"); then flaky+="$id "; detail+="（$fk，不算新失敗）"$'\n'
     elif ! grep -qP "^\| $id \| " <<<"$prevtxt" && base_fails "$s"; then detail+="（$id 基準報告未列；上一個正式版 $lf 的執行檔同樣 FAIL → 既有缺口，不算新失敗）"$'\n'
     else newfail+="$id "; fi
   fi
