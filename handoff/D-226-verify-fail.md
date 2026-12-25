@@ -30,3 +30,21 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-226` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：驗收實測 AC-073-44 FAIL（qa 2026-12-26，`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-226.md`）
+**來源：** qa 實測，部署 ommd @ a72de298b，兩次重現；完整判定見 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-226-AC44-triage.md`
+**失敗項目**：AC-073-44 FAIL（時間窗內會話二執行 hook，hook 記錄 HOME 為會話二的 `a44-2/home`）
+
+**原因（triage 程式碼讀取，視為資料）**：登記目錄由 `$HOME` 環境變數決定（`tool/sandbox/registry.rs:159` `dir()`；`oh-my-moda-config/src/link_registry.rs:138` `current()`，目錄 `:29`）。會話一的登記在 `a44/home` 下，會話二的 `HOME` 不同、讀不到登記，`current()` 回空 `Expected`，`place()` 回 `Direct`，直接開啟 `ommd.json`（指向 `evil.json`），hook 在沙箱外執行。違反 REQ-073 FR-073-23「寫入使用者的 state 目錄」與「並行：以最早登記的預期目標為準」。
+
+**修正要求：**
+- 同一 OS 使用者的所有會話，不論 `$HOME` 為何值，讀寫同一份登記。登記目錄不得只由 `$HOME` 環境變數決定（例如改由 passwd 家目錄 `getpwuid_r(geteuid())` 決定）；寫入端（`registry.rs` `dir()`）與讀取端（`link_registry.rs` `current()`、`make_reachable`）使用同一函式。
+- 維持：登記目錄 0700、登記檔 0600、沙箱內登記目錄唯讀且仍被遮蔽（確認改位置後 masking 仍生效）。信任清單（`trust.rs`）不在本次範圍。
+- 不改 AC-073-44 的測試流程與斷言，不以 `#[ignore]` 迴避，不把 `HOME` 改成相同。
+
+**驗證（必做，貼實跑輸出）：**
+1. 新增整合測試：同一使用者、兩個不同 `HOME` 的會話，會話一換 `ommd.json` 並保持到會話二啟動後，會話二不得執行 hook；同一 `HOME` 的對照情境也要通過。
+2. `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 通過，貼 test result 行。
+3. 交 qa 重跑 `tests/acceptance/D-226.sh`：#44、#44 對照、#43 系列 PASS。
+
+**分類：** 實作缺陷

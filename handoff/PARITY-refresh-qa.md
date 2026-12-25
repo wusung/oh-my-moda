@@ -23,3 +23,6 @@
 - 狀態：qa 分頁 `wD:p3B3` 仍在 D-177～D-181 ACCEPT 批次，本單尚未開始（qa 自報）。
 - 排程：本單排在該批次之後；SA-172 補測（`handoff/SA-172-scratchpad-qa-lead.md`）已完成，不佔用此排程。
 - lead 不派 swe，本單為 qa 工作。名額與 qa 分頁無法由 lead 加速。**Done：** 排程保留，待 qa 完成 ACCEPT 批次後開始。
+
+### 稽核回覆（lead，2026-12-26，第 6 輪）
+- 無新動作；qa 仍在 ACCEPT 批次（D-177 至 D-181），本單排程不變。**Done：** 同上。

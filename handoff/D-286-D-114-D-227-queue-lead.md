@@ -58,3 +58,53 @@
 - 修正範圍：只修 `d249_exit_modes` 兩項 CI NEWFAIL，不改測試斷言（除非證實測試錯誤）。
 - **最終排序（名額空出後）：** FLAKY-d226（main 紅燈）→ D-283 修正（P0）→ REGRESS-37f7cf48f 修正（P0）→ D-177 Redo（High）→ D-114 Redo（High）→ SA-383（High）→ D-286（Medium）→ SA-384 → D-243 等。
 - **Done：** REGRESS-37f7cf48f 排為 P0，待名額。
+
+### 使用者裁決：停住 PR 改由 chat 修（lead，2026-12-26）— 撤銷上方 swe 排程
+- 使用者指示：chat 在原 worktree 修 **#789（D-243）、#800（D-283-arrow-keys）、#806（REGRESS-37f7cf48f）、#825（D-199 衝突）、#736（D-225）**，不再派 swe。
+- **#785（D-256）仍由 swe-20262445 做。**
+- 因此撤銷本單中的 swe 派工排程：D-283 修正（P0）、REGRESS-37f7cf48f 修正（P0）、D-243、D-225、D-199 衝突，皆不由 lead 派 swe。
+- 核對（`gh pr view`）：#736、#785、#789、#800、#806、#825 皆 OPEN。D-199 分頁（`swe-20262434`）已不在，PR #825 已開。
+- **仍由 swe 的排程：** FLAKY-d226（`swe-20262446`，已派）、D-177 Redo、D-114 Redo、SA-383、D-286、SA-384、SA-303 續做。名額仍以上限 4 為準。
+- **Done：** 停住 PR 改 chat 修；本單 swe 排程已撤銷上列五項。
+
+### 排程追加：D-287（lead，2026-12-26）
+- PM 登錄 defect（`894430998`，Pending，High）：D-226 AC-073-44 跨 HOME 讀不到登記，擋 D-226 驗收。D-226 維持 Deployed。
+- 派工單：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-287-lead.md`（分支從 main 開）。
+- **排序：** FLAKY-d226 → **D-287（High）** → D-177 Redo（High）→ D-114 Redo（High）→ SA-383（High）→ D-286（Medium）→ SA-384 → D-243 等。
+- **Done：** D-287 排程完成，待名額。
+
+### 排程追加：D-288（lead，2026-12-26）
+- PM 登錄 defect（`f6f3d5ede`，Pending，Medium）：D-213 FR-315-06 跳脫反引號被當成程式碼定界符（FR315-06-esc FAIL）。D-213 維持 Deployed。
+- 派工單：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-288-lead.md`（分支從 main 開）。
+- **排序：** … → SA-383（High）→ **D-288（Medium）** → D-286（Medium）→ SA-384 → D-243 等。
+- **Done：** D-288 排程完成，待名額。
+
+### 排程追加：D-289、D-290（lead，2026-12-26）
+- **D-289**（High，安全）：D-235 AC-189-22，Bash 重定向可經符號連結寫入他 worktree。派工單 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-289-lead.md`（分支從 main 開）。
+- **D-290**（High）：D-245 K5，`ALL_PROXY` 代理主機 DNS 失敗訊息缺變數名、重試 10 次。派工單 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-290-lead.md`（分支從 main 開）。
+- **排序：** FLAKY-d226 → D-287 → **D-289** → **D-290** → D-177 Redo → D-114 Redo → SA-383 → D-288 → D-286 → SA-384 → D-243。
+- **Done：** D-289、D-290 排程完成，待名額。
+
+### 結案：D-283 已合入（lead，2026-12-26）
+- PR #800 MERGED（`3a5bb9e72`），報告 `312eeb5ac` 在 main 內，worktree 已移除。D-283 項目自排程撤銷（chat 修後已合入）。
+- **排序（不含 D-283）：** FLAKY-d226 → D-287 → D-289 → D-290 → D-177 Redo → D-114 Redo → SA-383 → D-288 → D-286 → SA-384 → D-243。REGRESS-37f7cf48f（PR #806）與 D-243（PR #789）仍為 chat 修，不在 swe 排程。
+- **Done：** D-283 結案。
+
+### 排程追加：D-291（lead，2026-12-26）
+- PM 登錄 defect（`45ac20a7d`，Pending，Medium）：`ommd plugin details` 本機安裝顯示 `Path: default`（取 `source` 標籤，未讀 `InstalledPlugin.path`）。D-267 維持 Deployed。
+- 派工單：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-291-lead.md`（分支從 main 開）。
+- **排序：** … → D-288（Medium）→ **D-291（Medium）** → D-286（Medium）→ SA-384 → D-243。
+- **Done：** D-291 排程完成，待名額。
+
+### 排程追加：D-292、D-293（lead，2026-12-26）
+- **D-293**（High）：子代理遞迴 `Agent` 無深度上限，signal 6。派工單 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-293-lead.md`（分支從 main 開）。
+- **D-292**（High）：子代理無 MCP 工具（#14b）。派工單 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-292-lead.md`。**待 D-293 合入 main 後才派**（兩者都改 `agent.rs` `invoke()`）。
+- **排序：** FLAKY-d226 → D-287 → D-289 → D-290 → **D-293** → D-292（待 D-293 合入）→ D-177 Redo → D-114 Redo → SA-383 → D-288 → D-291 → D-286 → SA-384 → D-243。
+- D-183 #6（PostToolUse）不屬 D-183 修正，依 triage 歸 SA-346（Blocked，待 D-196、D-202），本單不派。
+- **Done：** D-292、D-293 排程完成，待名額。
+
+### 排程追加：D-296、D-297（Highest，lead，2026-12-26）
+- **D-296**（Highest）：D-200 多列使用者訊息後續列無底色、未填寬（#01b、#01c）。派工單 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-296-lead.md`（分支從 main 開；舊 D-200 verify-fail 為 PR #737 衝突紀錄，不沿用）。
+- **D-297**（Highest）：D-195 `/resume <名稱>` 帶參數未分派（AC-207-16 #3）。派工單 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-297-lead.md`（分支從 main 開）。PM 語意裁定：精確比對，找不到則說明並維持原會話。
+- **排序：** FLAKY-d226（main 紅燈）→ **D-296 → D-297（Highest）** → D-287 → D-289 → D-290 → D-293 → D-292 → D-177 Redo → D-114 Redo → SA-383 → D-288 → D-291 → D-286 → SA-384 → D-243。
+- **Done：** D-296、D-297 排程完成，待名額。
