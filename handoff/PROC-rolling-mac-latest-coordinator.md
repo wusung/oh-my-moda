@@ -36,3 +36,10 @@
 
 **Received（coordinator 2026-12-25 10:43）：** 接手。分三段：(1) 盤點受影響腳本（先列再動）；(2) PR-A：停用自動出版（pump 規則 1、batch-done、pr-merge 收尾）＋同 commit 更新 reference；(3) PR-B：CI macOS 建置與滾動 latest 預發佈；PR-C：Deployed 判定改為 main commit 已部署。(2) 已派背景 agent；(3)(4) 待盤點結果審過後再派。
 **待使用者裁決（留待 Reply）：** 需使用者合併的 PR 範圍：ci.yml 與 .github/** 目前 pr_policy 判 auto（2026-12-16 使用者裁決），是否改列 user-merge 尚未定。
+
+## 追加（使用者 2026-12-25）：「tag 與 release 可以先不用做了」
+- 不打 tag、不建 GitHub release，取代上面第 2 項的 `latest` 預發佈。
+- Mac 執行檔改由 main 的 CI 以 artifact 提供（附 sha256；Reply 寫下載指令，例：gh run download）。
+- release.yml（tag 觸發）不再會跑；release-notes-sync 等依賴 tag／release 的 workflow 與腳本一併列出並停用。已有的 tag／release 保留。
+
+**Received（coordinator 2026-12-25 10:43）：** 接受使用者追加：不打 tag、不建 release；Mac 版改由 main 的 CI artifact 提供（不做 latest 預發佈）；release.yml 的 tag 觸發與 release-notes-sync 一併停用（已有 tag／release 保留）。已通知盤點 agent 把這些 workflow 納入 PR-A 的盤點與停用範圍。
