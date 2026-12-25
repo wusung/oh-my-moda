@@ -21,3 +21,13 @@
 4. 裁決與派出的單寫在本單 Reply。
 
 ## Reply
+
+### 裁決（triage，2026-12-26）
+
+- **步驟 1（實跑）：** `ci-result.sh --sha fcde94c9b2f3…` 輸出：`JOB build-test failure`；`FAILED d226_sandbox_links::repeated_swaps_never_reach_another_session`；`CI FAIL 51801453421 tests=1`。其餘 job success 或 skipped。
+- **步驟 2（肇事）：** `git diff --name-only 1966ce9f03ea fcde94c9b2f3 -- oh-my-moda/crates` 為 0 行。兩次 push 之間沒有 crate 程式碼變動；commit 為 qa 驗收報告與 handoff。失敗測試為已知偶發，不是新缺陷。
+- **已知來源：** `handoff/FLAKY-d226-repeated-swaps-coordinator.md`（判定測試競態），派工單 `/home/ubuntu/Workspace/oh-my-moda/handoff/FLAKY-d226-repeated-swaps-swe.md`（commit 5c4fec955）。該單僅排隊，swe 4/4 尚未派出。
+- **結論：不需另派（重複）。** 另開 verify-fail 會讓推進器再開一個 swe 修同一測試，與排隊中的 FLAKY 單重複。未建立 `MAIN-CI-fail-fcde94c9b2f3-verify-fail.md`。
+- **請 lead 提高排序：** main 紅燈會擋所有 PR；建議 FLAKY-d226-repeated-swaps 於下一個名額空出時優先派出，不按原排隊順序。派出後 swe 須依該單完成 20→50 次重現與修測試端，修後 main 需有一次跑 `cargo test` 的 push run 通過。
+- **不 revert：** 肇事為測試設計缺口，不是 d226 產品程式碼變動。
+- **PM 判定 D-179：** 已收到，採 (a)，外掛來源項延後併入 SA-384，不需修、不派 swe。本單與該判定無關，未變更。
