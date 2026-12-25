@@ -19,3 +19,17 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-816-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** fc6f61aa0ab9cab695af26ea1062cb436909a4a0
+**Review：** FAIL
+- D-102｜實作缺陷｜驗收條件未達成：`D-102-redo-lead.md`「測試」要求「頂層 `/<名稱>` 對三種來源皆觸發技能內文（stub 收到技能內文）」並由 qa 重跑 #1～#3。重現：互動模式 `ommd --plugin-dir <qadir>` 送 `/qadir` → `interactive.rs:386-391` 只 `println!` handler 回傳字串後 `return`，不呼叫模型；回傳值是 `skills.rs:270-276` 的技能內文（經 `slash_commands.rs:214-221`）→ 畫面印出內文，模型請求 0 次，`tests/acceptance/D-102.sh` 的 `hit=False`，#1～#3 仍 FAIL（`--plugin-url`、registry 同路徑）。
+
+三個新測試只斷言 `handle_command` 回傳字串含內文，未驗證模型請求，因此抓不到此缺口。修正方向：互動模式的頂層 `/<名稱>` 命中 prompt 型技能時，把展開後的內文送進模型回合；補以 stub 模型記錄請求內容的測試。判定依據為讀碼，本輪未執行程式。
+
+**備註：**
+- lead 單同時要求「與 `/skill <名稱>` 共用查找路徑」與「`/skill <名稱>` 行為不變」；`/skill` 目前只印內文，故送模型只應加在頂層 `/<名稱>`，共用範圍限查找。
+- 頂層分派未檢查 `user-invocable: false` 與 `skillOverrides: off`（`slash_commands.rs:216`）；`/skill <名稱>` 為既存同樣行為。改為送模型時建議一併處理（REQ-296 FR-296-04 對 `-p` 已規定不送模型）。
+- 設定搜尋路徑中的非外掛技能也成為頂層可執行（含有 script 的技能），swe 已在 `D-102-swe-20262433.md` 說明。
+- 判定表內但 `handle_slash_command` 無分支的名稱（例：`/cost`、`/model`）也落入 `_ =>`，若未被 CLI 先攔截，同名技能會被執行。
+- `SKILL.md` 載入失敗的技能在頂層回 `Unknown command`，`/skill <名稱>` 則顯示載入錯誤原因。
+- swe 回報 `cargo test --workspace` 兩次均有 2 個 PTY 測試逾時失敗、單獨執行通過；本輪未查證。
