@@ -1,6 +1,6 @@
 # REQ-343：沙箱違規報告抑制、受管讀取路徑與檢視模式鍵
 
-**狀態：** 草案（SA 2026-12-26，cc-changelog 巡檢 UPTODATE v2.1.358 後的總表缺口檢查）。**任務：** 待 PM 分派。
+**狀態：** 已採用（PM 2026-12-26，backlog SA-406，Blocked，不派工；SA 2026-12-26 cc-changelog 巡檢 UPTODATE v2.1.358 後的總表缺口）。**任務：** 見 OQ 裁決；解除條件見 backlog SA-406。
 **相關：** REQ-073（沙箱本體；第 87 行已明文延後 `ignoreViolations` 等鍵）、REQ-011（設定層級與驗證）、REQ-341（沙箱代理埠，同批）、REQ-338（顯示偏好，同批）。
 
 # 功能描述
@@ -46,8 +46,13 @@
 
 # 開放問題
 - **OQ-1（ignoreViolations 相依）：** ommd 是否已有沙箱違規報告機制（REQ-073）？若無，FR-343-01 的驗收改為「鍵被接受、不報錯」，報告抑制延後。由 PM 或 Lead 判定。
+  - **PM 裁決（2026-12-26）：** 無違規報告機制（`crates/` 內無沙箱違規報告程式）。FR-343-01 報告抑制延後，待 REQ-073 違規報告機制另案實作。本批只要求鍵被接受、不報錯；未知鍵已被容忍（`settings/tests.rs` 的 `someUnknownFutureKey` 覆蓋）。AC-343-01、AC-343-02 延後。
 - **OQ-2（viewMode 範圍）：** ommd 是否有 `/focus`、`verbose` 檢視？SA 未查證。若無，`viewMode` 列不適用，只接受不報錯。由 PM 裁決。
+  - **PM 裁決（2026-12-26）：** ommd 無 `/focus`，無 `verbose` 設定（`verbose` 僅為 CLI 旗標）。`viewMode` 不實作、不列驗收，只接受不報錯。AC-343-04 延後。若日後實作 focus 檢視，依對標 CC 另立需求，並與 REQ-338 顯示偏好一併評估。
 - **OQ-3（skipWebFetchPreflight 不適用）：** 列不適用的理由是 moda 端點取代 `api.anthropic.com`，需 PM 確認。
+  - **PM 裁決（2026-12-26）：** 核准不適用。ommd 的 WebFetch 走 moda 端點，不向 `api.anthropic.com` 送主機名（AGENTS 產品原則 moda 平台例外）。
+- **FR-343-02 延後（PM 裁決 2026-12-26）：** 依 SA-340 第一版不含 `allowManagedReadPathsOnly`（PM 2026-12-23），本條與 AC-343-03 延後，待 SA-340 合入 main 後另派。
 
 # 變更紀錄
 - 2026-12-26：新增草案（SA，cc-changelog 巡檢 UPTODATE v2.1.358 後的總表缺口）。
+- 2026-12-26：PM 採用（backlog SA-406，Blocked）；OQ-1 延後違規報告，OQ-2 viewMode 不實作（接受不報錯），OQ-3 核准不適用；FR-343-02 延後至 SA-340 後。
