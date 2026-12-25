@@ -163,6 +163,18 @@ impl Queue {
         keys
     }
 
+    /// D-199：工具批次結束後送出的一般訊息。取走所有一般訊息（啟動前預打的除外）；`/` 與 `!` 命令留在佇列。
+    fn take_mid_turn(&mut self) -> Vec<String> {
+        let (taken, kept): (Vec<Item>, Vec<Item>) = std::mem::take(&mut self.items)
+            .into_iter()
+            .partition(|i| i.kind == Kind::Message && !i.alone);
+        self.items = kept;
+        if !taken.is_empty() {
+            self.full = false;
+        }
+        taken.into_iter().map(|i| i.text).collect()
+    }
+
     /// 下一個回合要處理的項目：連續的一般訊息一起，命令各自一則。
     fn next_batch(&mut self) -> Vec<Item> {
         self.full = false;
@@ -210,6 +222,16 @@ fn absorb_between(alone: bool) {
     let bytes = stdin_gate::take_pending_bytes();
     let draft = queue().absorb(&bytes, Source::Between { alone }, |_| false);
     stdin_gate::push_pending(&draft);
+}
+
+/// D-199：工具批次結束時由 `Agent` 呼叫。取走排隊中的一般訊息，送出並印到對話區；命令留在佇列。
+pub fn take_mid_turn() -> Vec<String> {
+    let texts = queue().take_mid_turn();
+    if !texts.is_empty() {
+        bottom_bar::refresh_queue();
+        bottom_bar::echo_queued(&texts);
+    }
+    texts
 }
 
 /// 取出下一個回合要處理的項目；佇列為空時回傳空的。

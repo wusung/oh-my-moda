@@ -56,9 +56,7 @@ impl AgenticLoop {
             }
             // Format messages for the model API
             let formatted_prompt = self.next_request(&mut messages);
-            let _hook_cwd = crate::exec_cwd::current()
-                .map(|p| p.to_string_lossy().into_owned())
-                .unwrap_or_default();
+            let _hook_cwd = crate::exec_cwd::current().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
 
             let tool_definitions = debug_tools::announce(self.refreshed_tool_definitions().await);
 
@@ -170,6 +168,7 @@ impl AgenticLoop {
                     self.record_tool_result(&tool_call_id.clone(), &result_string, is_error);
                     callback(format!("{}{}\n{}", prefix, tool_call_id.clone(), result_string)).await;
                 }
+                self.push_mid_turn_messages(&mut messages);
             } else {
                 // No tool calls, we assume the model has returned a final answer.
                 let mut full_output = String::with_capacity(prompt.len() + generation.text.len() + 1);
