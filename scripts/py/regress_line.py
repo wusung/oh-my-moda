@@ -77,6 +77,12 @@ def line_of(k):
     return f"{k[0]}.{k[1]}.{k[2]}" if k else ""
 
 
+def norm_line(s):
+    """--line 正規化為 X.Y.Z（main 版號 0.12.0-main.g<sha9> → 0.12.0；2026-12-25，PR #818 review）：驗收檔的版本線不帶後綴。"""
+    k = parse_semver(s)
+    return line_of(k) if k else s
+
+
 def fmt(k):
     return line_of(k) + ("" if k[3] == float("inf") else f"-rc.{k[3]}")
 
@@ -316,6 +322,7 @@ def main(argv=None):
     for o in ("--base", "--exclude", "--line", "--stamp", "--semver", "--script"):
         g.add_argument(o, default="")
     a = ap.parse_args(argv)
+    a.line = norm_line(a.line)   # 四個子命令共用：main 版號的 --line 與驗收檔的版本線比對
     root = Path(a.root)
     if a.cmd == "base":
         cur = parse_semver(a.semver or (stamp_semver(a.stamp) if a.stamp else ""))

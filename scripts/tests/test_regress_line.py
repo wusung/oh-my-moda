@@ -224,5 +224,17 @@ class MainVersion(unittest.TestCase):
         self.assertEqual(L.applicable(vs, "0.12.0-main.gabc123def")[2], "0.11.0")
 
 
+class NormLine(unittest.TestCase):
+    """PR #818 review FAIL：main 版號的 --line 須正規化為 X.Y.Z，才能比到驗收檔自身的 0.12.0 判定。"""
+    def test_norm_line(self):
+        self.assertEqual(L.norm_line("0.12.0-main.gabc123def"), "0.12.0")
+        self.assertEqual(L.norm_line("0.11.0-rc.3"), "0.11.0")
+        self.assertEqual(L.norm_line(""), "")
+
+    def test_main_line_prefers_same_line_verdict(self):
+        vs = [("T-1", "FAIL", "0.11.0"), ("T-1", "PASS", "0.12.0")]
+        self.assertEqual(L.applicable(vs, L.norm_line("0.12.0-main.gabc123def"))[1], "PASS")
+
+
 if __name__ == "__main__":
     unittest.main()
