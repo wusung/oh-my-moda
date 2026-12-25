@@ -4,7 +4,7 @@
 # 判定：127.0.0.1 stub 充當分類器與主模型（假金鑰，不連真實模型）。分類器請求以 system 含 "You are a permission classifier" 辨識；
 #   每個情境的分類器回應序列依請求次序取用（空白、只有空白字元、只有 thinking、allow／deny、max_tokens、503、不回應）。
 #   動作是否執行以沙盒內標記檔 m1 判定；請求次數、結束碼、stderr 訊息與 debug log 另行判定。
-# 互動情境（AC-12、AC-14 互動）以 PTY 驅動，逐次回答 [y/n]。
+# 互動情境（AC-12、AC-14 互動）以 PTY 驅動，逐次回答 Yes／No 選單（SA-355 M12；n＝數字 2）或 [y/n]。
 . "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2
 for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
@@ -16,6 +16,7 @@ cat > "$ROOT/drive.py" <<'PY'
 import concurrent.futures as cf, fcntl, http.server, json, os, pty, re, secrets, select, signal, struct, subprocess, sys, termios, threading, time
 ROOT, BIN = os.environ["D105_ROOT"], os.environ["D105_BIN"]
 KEY = "d105-" + secrets.token_hex(12); SCEN = {}; REQS = {}; LOCK = threading.Lock(); THINK = "D105THINK-marker"
+MENU = r"1\. Yes\s*\n\s*(?:❯\s*)?2\. No"    # SA-355 M12：核准改為 Yes／No 選單（舊：[y/n]）；窄終端仍為 [y/n] 文字詢問
 
 def sse(events):
     return b"".join(("event: %s\ndata: %s\n\n" % (e, json.dumps(dict(d, type=e)))).encode() for e, d in events)
@@ -94,8 +95,10 @@ def tty(argv, env, cwd, answers):
             seg = clean(buf[pos:])
             if not sent:
                 if re.search(r"[>❯] ", seg) and time.time() - quiet > 1: os.write(m, b"go"); time.sleep(0.4); os.write(m, b"\r"); sent = True; pos = len(buf)
-            elif "[y/n]" in seg and time.time() - quiet > 0.4:
-                a = answers[min(n, len(answers) - 1)]; n += 1; pos = len(buf); os.write(m, a.encode()); time.sleep(0.2); os.write(m, b"\r")
+            elif ("[y/n]" in seg or re.search(MENU, seg)) and time.time() - quiet > 0.4:
+                a = answers[min(n, len(answers) - 1)]; n += 1; pos = len(buf)
+                if "[y/n]" in seg: os.write(m, a.encode()); time.sleep(0.2); os.write(m, b"\r")
+                else: os.write(m, b"2" if a == "n" else b"1")   # 選單：數字鍵即回答，不送 Enter（選 No 會中斷回合）
             elif time.time() - quiet > 8: break
     finally:
         try: os.killpg(p.pid, signal.SIGKILL)
