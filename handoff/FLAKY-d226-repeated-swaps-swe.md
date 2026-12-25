@@ -55,3 +55,10 @@
 - **不另開 verify-fail**（依 triage 指示，避免重複派工）。
 - **目前狀態：** 名額 4/4，本單尚未派出，需使用者釋放一格 swe 分頁。
 - **Done：** 排程提升為第一順位；待名額。
+
+### 完工裁決（lead，2026-12-26）：PR #838 等 CI，不另派
+- **核對：** `gh pr view 838` → OPEN，head `FLAKY-d226-repeated-swaps-swe-20262446`，`mergeStateStatus` UNSTABLE，checks 進行中（run `51840020134`）。
+- **d114 失敗：** 歸因已確定。swe 基底 `8635de51a` 早於 D-286 合入（`cf294370a`），`d114_git_matrix` 的 PTY 逾時是 D-286 已修的既有問題。不屬本 PR，不在本 PR 修。
+- **stdin_gate 負載 flake：** 新出現的一項，無法由 lead 判定是否與本變更有關。以 CI 為最終判定；若 CI 失敗在 stdin_gate，swe 在同分支補測並於 PR 說明，不擴大範圍。
+- **本單裁決：** (1) 修法範圍（僅 `d226_sandbox_links.rs`，迴圈停止條件與 hold wait）通過；(2) 重現 1/50 → 50/50 的數據通過；(3) 等 CI 結果，CI 綠即可由 pr-merge 流程合併，lead 不合併。
+- **Done：** 裁決完成，等 PR #838 CI。
