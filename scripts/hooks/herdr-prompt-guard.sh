@@ -110,7 +110,8 @@ while read -r tab; do
   #   worktree 無未提交改動（含未追蹤檔）、沒有執行中的程序用到 worktree → 放行關 tab（worktree／分支保留）；判斷在 park_wait.py（失敗 → 照常擋）
   pk=""; [ "$st" = handoff ] && { pk=$(herdr pane list --workspace "${tab%%:*}" 2>/dev/null | python3 -I "$ROOT/scripts/py/park_wait.py" --root "$ROOT" check "$lbl" "$tab" "$(swe_wt "$lbl" "$id")" 2>&1) && continue; }
   case "$st" in
-    done|decide|wait) ;;   # wait：已開 task PR＝完工（推進器規則 2 同樣關 tab，2026-12-20 SWEFACTS-wait-stage-tabclose）；decide：swe 回報無變更、請 lead 裁決（0 commit、無未提交改動，沒有可遺失的改動）→ lead 結案後可關 tab 釋放名額（2026-12-14）
+    done|decide|wait|held) ;;   # held：lead 派單內 **停放（lead 裁決）：**（2026-12-26 SWE-hold）→ 不催、可關 tab 釋放名額，worktree 保留
+    # wait：已開 task PR＝完工（推進器規則 2 同樣關 tab，2026-12-20 SWEFACTS-wait-stage-tabclose）；decide：swe 回報無變更、請 lead 裁決（0 commit、無未提交改動，沒有可遺失的改動）→ lead 結案後可關 tab 釋放名額（2026-12-14）
     unknown|start) ;;   # 找不到交接單，或尚未開工（沒有 worktree、沒有改動可遺失）：不擋，派工與否由 lead 負責
     seal) deny tabclose "已攔截：$tab（$lbl，$id）backport 分支尚未完工（階段 seal）：$fact agent 狀態 done 只代表閒置。請用 herdr agent prompt 催它完成這一步再關。" ;;   # backport 不開 task PR、不交合併單（2026-12-22 PR-606 review）
     prep) deny tabclose "已攔截：$tab（$lbl，$id）出版準備分支尚未完工（階段 prep）：$fact agent 狀態 done 只代表閒置。完工＝有自有 commit（從出版線基底算）、改動全部 commit 且派工單 ## Reply 在最後一個 commit 之後寫過（不開 task PR）；請用 herdr agent prompt 催它完成這一步再關，或先把半成品備份到 handoff/backup/$id/。" ;;   # PR-664 review

@@ -94,8 +94,15 @@ def label_fixed(vf, rec):
 HOLD_RE = re.compile(r"(?m)^\*\*停放（lead 裁決）(：|:)\*\*")
 
 def held_by_lead(h):
-    """派工單 h（全文）有 **停放（lead 裁決）：** 行 → True（只看最新派工單；lead 派新單後自然失效）。"""
-    return bool(HOLD_RE.search(read(h)))
+    """派工單 h 有 **停放（lead 裁決）：** 行 → True（``` 區塊與 > 引用行不算，同 park_wait；只看最新派工單，lead 派新單後自然失效）。"""
+    fence, body = None, []
+    for line in read(h).splitlines():
+        if re.match(r"\s*(```|~~~)", line):
+            fence = None if fence else line.strip()[:3]
+            continue
+        if fence is None and not line.lstrip().startswith(">"):
+            body.append(line)
+    return bool(HOLD_RE.search("\n".join(body)))
 
 
 def asks_lead(h):

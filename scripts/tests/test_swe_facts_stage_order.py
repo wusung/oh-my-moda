@@ -270,10 +270,6 @@ class BackportSealed(Repo):
         self.assertEqual(self.stage()[0], "seal")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class LeadHold(Repo):
     """SWE-hold（2026-12-26）：派工單內 **停放（lead 裁決）：** → held，不催 swe；已合入者不受影響。"""
 
@@ -304,7 +300,18 @@ class LeadHold(Repo):
         age(self.ticket, 600)
         self.assertEqual(self.stage()[0], "dev")
 
+    def test_marker_in_fence_or_quote_is_not_held(self):
+        (self.wt / "s.sh").write_text("echo 3\n")
+        self.ticket.write_text(self.ticket.read_text(encoding="utf-8") + "\n```\n**停放（lead 裁決）：** 範例\n```\n> **停放（lead 裁決）：** 引用\n")
+        age(self.ticket, 600)
+        self.assertEqual(self.stage()[0], "dev")
+
     def test_merged_record_beats_hold(self):
         self.record(body="## D-31\n", merged=True)
         self.hold()
         self.assertNotEqual(self.stage()[0], "held")
+
+
+if __name__ == "__main__":
+    unittest.main()
+
