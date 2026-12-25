@@ -473,6 +473,7 @@ fi
 for dj in "$STAMP" "$LINES"/v*/deployed.json; do
   [ -f "$dj" ] || continue; [ "$dj" = "$STAMP" ] || stamp_ok "$dj" >/dev/null || continue
   dh=$(jq -r '.hash // empty' "$dj" 2>/dev/null); [[ $dh =~ ^[0-9a-f]{7,40}$ ]] || continue
+  [[ $(jq -r '.semver // ""' "$dj") == *-main.* ]] && continue   # main 版號（2026-12-25 版本控管停用）announce 不接受，不推 changelog
   git -C $ROOT show main:docs/changelog.md 2>/dev/null | grep -q "部署 $dh" && continue
   push "pm-changelog-$dh" 1800 "$RPM" "請執行 $HANDOFF_DIR/RELEASE-NOTES-procedure-pm.md：部署 $dh（$(jq -r '.semver // ""' "$dj")；任務 $(jq -r '.tasks' "$dj")）尚未寫入 changelog。寫好在 main commit 後送 coordinator【版本更新】。$NS"; break   # bash-ok: 既有行只改推送對象為 rel-pm（出版專用）
 done

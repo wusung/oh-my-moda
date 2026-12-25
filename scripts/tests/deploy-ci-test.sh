@@ -374,6 +374,9 @@ dep --rollback; goodm; dep --main
 ok "16c --rollback 後不自動裝回"  bash -c 'tail -1 <<<"$1" | grep -qF "已被 --rollback" && cmp -s "$2" "$3"' _ "$OUT" "$P" "$T/old-ommd"
 mreset; goodm "$MV" release/v0.2.0; dep --main
 ok "16d 沒有 main 的 artifact → SKIP"  bash -c '[ "$1" = 0 ] && tail -1 <<<"$2" | grep -qF "main 還沒有 CI 執行檔" && cmp -s "$3" "$4"' _ "$RC" "$OUT" "$P" "$T/old-ommd"
+mreset; goodm; dep --main; dep --rollback
+SA0=$SHA; git -C "$R" commit -q --allow-empty -m scripts-only; SHA=$(git -C "$R" rev-parse HEAD); goodm; dep --main; SHA=$SA0
+ok "16f --rollback 後，只改 scripts（程式與被還原版本相同）的 main commit 不裝回"  bash -c 'tail -1 <<<"$1" | grep -qF "與已被 --rollback 的版本程式相同" && cmp -s "$2" "$3"' _ "$OUT" "$P" "$T/old-ommd"
 mreset; goodm 0.12.0-main.g000000000; dep --main
 ok "16e main 建置版號的 hash 不符 → FAIL、主執行檔不變"  bash -c '[ "$1" = 1 ] && tail -1 <<<"$2" | grep -qF "版本不符" && cmp -s "$3" "$4"' _ "$RC" "$OUT" "$P" "$T/old-ommd"
 

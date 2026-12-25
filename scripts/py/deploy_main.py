@@ -69,8 +69,9 @@ def plan(ctx, state, artifacts=gh_artifacts):
     run, sha = hit
     if not run.isdigit() or rev(sha) != sha or not ancestor(sha, "main"):
         return f"SKIP 本機 main 尚未含 {sha[:9]}"
-    if read(Path(state) / "deploy-hold").strip() == sha:
-        return f"SKIP {sha[:9]} 已被 --rollback，等下一個 main 版本"
+    held = read(Path(state) / "deploy-hold").strip()
+    if held and ctx.git("diff", "--quiet", held, sha, "--", *CODE)[0] == 0:   # 程式與已 --rollback 的版本相同（只改文件／scripts 不算）→ 不裝回
+        return f"SKIP {sha[:9]} 與已被 --rollback 的版本程式相同，等有程式修正的 main 版本"
     if cur and ancestor(sha, cur):
         return f"SKIP 已部署 {cur[:9]}，不降版"
     inside = set(ctx.git("rev-list", sha, timeout=300)[1].split())
