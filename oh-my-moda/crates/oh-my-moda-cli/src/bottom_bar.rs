@@ -295,6 +295,11 @@ pub fn prepare() -> bool {
 
 /// 顯示提示框並等待輸入。`label` 是輸入列提示符，`name` 是會話名稱（上分隔線），`mode` 是模式列。
 pub fn show_prompt(label: String, name: Option<&str>, mode: String) {
+    // SA-303 A.5：測試用 panic，只在 debug_assertions 建置有效，不進入出版執行檔。
+    #[cfg(debug_assertions)]
+    if std::env::var_os("OMMD_TEST_PANIC").is_some() {
+        panic!("OMMD_TEST_PANIC: 測試用 panic（REQ-285 AC-285-08(f)）");
+    }
     let mut b = bar();
     b.content.label = label;
     b.content.name = name.map(str::to_string);
