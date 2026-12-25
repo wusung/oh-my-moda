@@ -29,6 +29,7 @@ TAB_LABEL = "watchdog"
 WS = "wD"
 WATCH_CMD_MARK = "scripts/coordinator-watch.sh"
 STOP_WAIT_SEC = 30
+HERDR_DIR = "/home/ubuntu/.local/bin"
 
 
 def last_log_epoch(patrol_log: Path) -> float:
@@ -62,11 +63,30 @@ def pump_running(lock: Path) -> bool:
     return False
 
 
+def sh(cmd: list):
+    """執行外部指令 → (returncode, stdout)。cron 的 PATH 不含 herdr（/home/ubuntu/.local/bin），此處補上；找不到或逾時 → (127, "")。"""
+    env = dict(os.environ, PATH=os.environ.get("PATH", "") + ":" + HERDR_DIR)
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=60, env=env)
+        return r.returncode, r.stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return 127, ""
+
+
 def watch_pids(run) -> list:
     """目前執行中的 coordinator-watch.sh 行程 pid（排除自己）。"""
-    out = run(["pgrep", "-f", WATCH_CMD_MARK])
+    rc, out = run(["pgrep", "-f", WATCH_CMD_MARK])
+    if rc not in (0, 1):
+        return []
     me = os.getpid()
     return [int(p) for p in out.split() if p.isdigit() and int(p) != me]
+
+
+def group_of(pid: int):
+    try:
+        return os.getpgid(pid)
+    except ProcessLookupError:
+        return None
 
 
 def alive(pid: int) -> bool:
@@ -79,28 +99,43 @@ def alive(pid: int) -> bool:
     return True
 
 
-def stop_watch(pids: list, kill, sleep, wait: int = STOP_WAIT_SEC) -> list:
-    """TERM → 等 wait 秒 → 仍存活者 KILL；回傳仍存活的 pid（應為空）。"""
+def group_alive(run, pgid: int) -> bool:
+    rc, out = run(["pgrep", "-g", str(pgid)])
+    return rc == 0 and bool(out.strip())
+
+
+def stop_watch(pids: list, pgids: list, run, kill, killpg, sleep, wait: int = STOP_WAIT_SEC) -> list:
+    """整個行程群組一起停（子監聽程序同群組）：TERM → 等 wait 秒 → 仍存活者 KILL → 確認群組已空。回傳殘留（應為空）。"""
+    for g in pgids:
+        killpg(g, signal.SIGTERM)
     for p in pids:
         kill(p, signal.SIGTERM)
+
+    def residue():
+        return [p for p in pids if alive(p)] + [g for g in pgids if group_alive(run, g)]
+
     for _ in range(wait):
-        if not any(alive(p) for p in pids):
+        if not residue():
             return []
         sleep(1)
+    for g in pgids:
+        killpg(g, signal.SIGKILL)
     for p in pids:
         if alive(p):
             kill(p, signal.SIGKILL)
     sleep(1)
-    return [p for p in pids if alive(p)]
+    return residue()
 
 
 def watchdog_pane(run):
-    """label 為 watchdog 的 tab 中第一個 pane；找不到 → None。"""
-    tabs = json.loads(run(["herdr", "tab", "list", "--workspace", WS]) or "{}")
+    """label 為 watchdog 的 tab 中第一個 pane；找不到或 herdr 失敗 → None。"""
+    rc, out = run(["herdr", "tab", "list", "--workspace", WS])
+    tabs = json.loads(out or "{}") if rc == 0 else {}
     tab_ids = [t["tab_id"] for t in tabs.get("result", {}).get("tabs", []) if t.get("label") == TAB_LABEL]
     if not tab_ids:
         return None
-    panes = json.loads(run(["herdr", "pane", "list", "--workspace", WS]) or "{}")
+    rc, out = run(["herdr", "pane", "list", "--workspace", WS])
+    panes = json.loads(out or "{}") if rc == 0 else {}
     for p in panes.get("result", {}).get("panes", []):
         if p.get("tab_id") in tab_ids:
             return p["pane_id"]
@@ -120,7 +155,7 @@ def log_line(patrol_log: Path, msg: str, now: float) -> None:
         f.write(f"{stamp} [watch-guard] {msg}\n")
 
 
-def main(argv=None, run=None, kill=os.kill, sleep=time.sleep, now=None) -> int:
+def main(argv=None, run=None, kill=os.kill, killpg=os.killpg, sleep=time.sleep, now=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", required=True)
     ap.add_argument("--stale", type=int, default=STALE_SEC)
@@ -132,9 +167,7 @@ def main(argv=None, run=None, kill=os.kill, sleep=time.sleep, now=None) -> int:
     lock = coord / ".pump.lock"
     now_t = now() if now else time.time()
     if run is None:
-        def run(cmd):
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
-            return r.stdout if r.returncode in (0, 1) else ""
+        run = sh
 
     last = last_log_epoch(patrol_log)
     age = int(now_t - last) if last else -1
@@ -150,22 +183,26 @@ def main(argv=None, run=None, kill=os.kill, sleep=time.sleep, now=None) -> int:
         return 0
 
     pids = watch_pids(run)
+    pgids = sorted({g for g in (group_of(p) for p in pids) if g and g != os.getpgid(0)})
     pane = watchdog_pane(run)
-    plan = f"停住 {age} 秒；停舊 pid {pids}；在 watchdog 分頁（pane {pane}）執行 coordinator-watch.sh"
+    plan = f"停住 {age} 秒；停舊 pid {pids}（群組 {pgids}）；在 watchdog 分頁（pane {pane}）執行 coordinator-watch.sh"
     print(("DRY-RUN " if a.dry_run else "") + plan)
     if a.dry_run:
         return 0
     if not pane:
-        log_line(patrol_log, "停住但找不到 watchdog 分頁，未重啟", now_t)
+        log_line(patrol_log, "停住但找不到 watchdog 分頁（herdr 失敗或分頁不存在），未重啟", now_t)
         return 1
     log_line(patrol_log, f"停住 {age} 秒，重啟 coordinator-watch：{plan}", now_t)
     if pids:
-        left = stop_watch(pids, kill, sleep)
+        left = stop_watch(pids, pgids, run, kill, killpg, sleep)
         if left:
-            log_line(patrol_log, f"舊 coordinator-watch 停不掉 pid {left}，未重啟", now_t)
+            log_line(patrol_log, f"舊 coordinator-watch 停不掉 {left}，未重啟", now_t)
             return 1
-        log_line(patrol_log, f"舊 coordinator-watch 已停（pid {pids}）", now_t)
-    run(["herdr", "pane", "run", pane, f"bash {root}/scripts/coordinator-watch.sh"])
+        log_line(patrol_log, f"舊 coordinator-watch 已停（pid {pids}，群組 {pgids}）", now_t)
+    rc, _ = run(["herdr", "pane", "run", pane, f"bash {root}/scripts/coordinator-watch.sh"])
+    if rc != 0:
+        log_line(patrol_log, f"herdr pane run 失敗（rc {rc}，pane {pane}），coordinator-watch 未啟動", now_t)
+        return 1
     log_line(patrol_log, f"已在 pane {pane} 啟動 coordinator-watch", now_t)
     return 0
 

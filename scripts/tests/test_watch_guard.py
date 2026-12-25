@@ -51,40 +51,72 @@ class PumpLock(unittest.TestCase):
 
 
 class StopWatch(unittest.TestCase):
-    def test_terminates_and_confirms(self):
+    def test_group_terminated_and_confirmed(self):
         sent = []
         alive_set = {111, 222}
+        groups = {50}
 
         def kill(pid, sig):
-            sent.append((pid, sig))
+            sent.append(("pid", pid, sig))
             alive_set.discard(pid)
 
-        def fake_alive(pid):
-            return pid in alive_set
+        def killpg(g, sig):
+            sent.append(("pg", g, sig))
+            groups.discard(g)
+            alive_set.difference_update({111, 222})
+
+        def run(cmd):
+            if cmd[:2] == ["pgrep", "-g"]:
+                return (0, "111\n") if int(cmd[2]) in groups else (1, "")
+            return (1, "")
 
         orig = W.alive
-        W.alive = fake_alive
+        W.alive = lambda pid: pid in alive_set
         try:
-            left = W.stop_watch([111, 222], kill, lambda s: None, wait=3)
+            left = W.stop_watch([111, 222], [50], run, kill, killpg, lambda s: None, wait=3)
         finally:
             W.alive = orig
         self.assertEqual(left, [])
-        self.assertTrue(all(sig == W.signal.SIGTERM for _, sig in sent))
+        self.assertIn(("pg", 50, W.signal.SIGTERM), sent)
 
-    def test_kill_when_term_ignored(self):
+    def test_kill_when_term_ignored_and_residue_reported(self):
         sent = []
 
         def kill(pid, sig):
             sent.append(sig)
 
+        def killpg(g, sig):
+            sent.append(sig)
+
+        def run(cmd):
+            return (0, "333\n")
+
         orig = W.alive
         W.alive = lambda pid: True
         try:
-            left = W.stop_watch([333], kill, lambda s: None, wait=2)
+            left = W.stop_watch([333], [333], run, kill, killpg, lambda s: None, wait=2)
         finally:
             W.alive = orig
         self.assertIn(W.signal.SIGKILL, sent)
-        self.assertEqual(left, [333])
+        self.assertEqual(left, [333, 333])
+
+
+class Herdr(unittest.TestCase):
+    def test_cron_path_gets_herdr_dir(self):
+        cap = {}
+        orig = W.subprocess.run
+
+        def fake(cmd, **kw):
+            cap["path"] = kw["env"]["PATH"]
+            raise FileNotFoundError("herdr")
+
+        W.subprocess.run = fake
+        try:
+            rc, out = W.sh(["herdr", "tab", "list"])
+        finally:
+            W.subprocess.run = orig
+        self.assertIn(W.HERDR_DIR, cap["path"])
+        self.assertEqual((rc, out), (127, ""), "找不到執行檔不得拋例外")
 
 
 class MainFlow(unittest.TestCase):
@@ -97,31 +129,52 @@ class MainFlow(unittest.TestCase):
     def tearDown(self):
         self.d.cleanup()
 
+    def stale_log(self, now):
+        self.log.write_text(time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now - 2000)) + " [x]\n", encoding="utf-8")
+
+    def tabs_run(self, pane_run_rc=0, calls=None):
+        def run(cmd):
+            if calls is not None:
+                calls.append(cmd)
+            if cmd[:3] == ["herdr", "tab", "list"]:
+                return (0, '{"result":{"tabs":[{"tab_id":"wD:t2A","label":"watchdog"}]}}')
+            if cmd[:3] == ["herdr", "pane", "list"]:
+                return (0, '{"result":{"panes":[{"pane_id":"wD:p2H","tab_id":"wD:t2A"}]}}')
+            if cmd[:3] == ["herdr", "pane", "run"]:
+                return (pane_run_rc, "")
+            return (1, "")
+        return run
+
     def test_fresh_log_does_nothing(self):
         now = time.time()
         self.log.write_text(time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now - 60)) + " [x]\n", encoding="utf-8")
         calls = []
-        rc = W.main(["--root", str(self.root)], run=lambda c: calls.append(c) or "", now=lambda: now)
+        rc = W.main(["--root", str(self.root)], run=lambda c: calls.append(c) or (0, ""), now=lambda: now)
         self.assertEqual(rc, 0)
         self.assertEqual(calls, [], "未停住時不得呼叫任何外部指令")
 
-    def test_dry_run_stale_no_side_effects(self):
+    def test_dry_run_no_side_effects(self):
         now = time.time()
-        self.log.write_text(time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now - 2000)) + " [x]\n", encoding="utf-8")
+        self.stale_log(now)
         calls = []
-
-        def run(cmd):
-            calls.append(cmd)
-            if cmd[:3] == ["herdr", "tab", "list"]:
-                return '{"result":{"tabs":[{"tab_id":"wD:t2A","label":"watchdog"}]}}'
-            if cmd[:3] == ["herdr", "pane", "list"]:
-                return '{"result":{"panes":[{"pane_id":"wD:p2H","tab_id":"wD:t2A"}]}}'
-            return ""
-
-        rc = W.main(["--root", str(self.root), "--dry-run"], run=run, now=lambda: now)
+        rc = W.main(["--root", str(self.root), "--dry-run"], run=self.tabs_run(calls=calls), now=lambda: now)
         self.assertEqual(rc, 0)
         self.assertFalse(any(c[:3] == ["herdr", "pane", "run"] for c in calls))
         self.assertEqual(self.log.read_text(encoding="utf-8").count("[watch-guard]"), 0)
+
+    def test_pane_run_failure_is_not_success(self):
+        now = time.time()
+        self.stale_log(now)
+        orig_pids = W.watch_pids
+        W.watch_pids = lambda run: []
+        try:
+            rc = W.main(["--root", str(self.root)], run=self.tabs_run(pane_run_rc=1), now=lambda: now)
+        finally:
+            W.watch_pids = orig_pids
+        self.assertEqual(rc, 1)
+        text = self.log.read_text(encoding="utf-8")
+        self.assertIn("herdr pane run 失敗", text)
+        self.assertNotIn("已在 pane", text)
 
 
 if __name__ == "__main__":
