@@ -11,7 +11,7 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::any::Any;
-use std::env;
+use crate::exec_cwd;
 use std::path::{Path, PathBuf};
 
 const NOTHING_DONE: &str = "The working directory was not changed and nothing was removed.";
@@ -157,15 +157,30 @@ fn remove_worktree(main: &Path, path: &Path, force: bool) -> Result<(), String> 
 
 fn go_back(state: &WorktreeState, main: &Path) -> anyhow::Result<String> {
     let original = &state.original_dir;
-    if env::set_current_dir(original).is_ok() {
+    if original.is_dir() {
+        repair_process_dir(&state.worktree, original);
+        exec_cwd::set(original);
         return Ok(format!("Returned to original directory: {}", original.display()));
     }
-    env::set_current_dir(main).map_err(|e| anyhow!("Cannot return to {} or {}: {e}", quoted(original), quoted(main)))?;
+    repair_process_dir(&state.worktree, main);
+    exec_cwd::set(main);
     Ok(format!(
         "The original directory {} no longer exists; returned to the main working tree instead: {}",
         quoted(original),
         main.display()
     ))
+}
+
+/// 行程目錄（`ommd --worktree` 啟動時切入）落在已刪除的 worktree 內時，改到 `target`，
+/// 否則行程之後所有依行程目錄的讀取（`current_dir`、設定載入）都會失敗。worktree 仍存在時不動。
+fn repair_process_dir(worktree: &Path, target: &Path) {
+    if worktree.symlink_metadata().is_ok() {
+        return;
+    }
+    let stranded = std::env::current_dir().map_or(true, |dir| dir.starts_with(worktree));
+    if stranded {
+        let _ = std::env::set_current_dir(target);
+    }
 }
 
 fn result(state: &WorktreeState, removed: Option<&Path>, message: String) -> Value {
@@ -211,14 +226,15 @@ impl ExitWorktreeTool {
         if args.action != Action::Remove {
             return None;
         }
-        let repo = Repo::at(&env::current_dir().ok()?);
+        let repo = Repo::at(&exec_cwd::current().ok()?);
         let current = Current::verified(state, repo.as_ref()).ok()?;
         Changes::inspect(&current.state, &current.main).loss()
     }
 
     fn exit(args: &Value, approved: Option<&Loss>) -> anyhow::Result<Value> {
         let args = Args::parse(args)?;
-        let cwd = env::current_dir();
+        // 目錄已被刪除時不算有效的工作目錄，走 leave_deleted。
+        let cwd = exec_cwd::current().and_then(|dir| if dir.is_dir() { Ok(dir) } else { Err(std::io::Error::other("directory removed")) });
         let repo = cwd.as_ref().ok().and_then(|cwd| Repo::at(cwd));
         if let Some(repo) = &repo {
             state::log_old_file(repo);

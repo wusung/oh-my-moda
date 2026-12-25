@@ -15,7 +15,8 @@
 //! 本模組只讀憑證庫；寫入（原子化、0600／0700、遷移舊檔）在 `oh_my_moda_agent::auth::store`。
 
 use crate::settings::key_policy::{self, Decision, Endpoint, ModaKeyBlocked};
-use crate::settings::{EnvLookup, Settings};
+use crate::settings::Settings;
+use crate::settings_env;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::iter::once_with;
@@ -129,14 +130,13 @@ pub(crate) fn resolve_with(
     store: impl FnOnce(&str) -> Option<(String, String)>,
     setup_token: impl FnOnce() -> Option<String>,
 ) -> Result<Decision, ModaKeyBlocked> {
-    let env = EnvLookup::default();
     let from_env = |var: &str, value: String| ResolvedKey { value, source: KeySource::Env(var.to_string()) };
     let stored = || {
         let (value, method) = store(provider)?;
         Some(ResolvedKey { value, source: KeySource::CredentialStore { method } })
     };
-    // `MODA_API_KEY` 只看行程環境，不看 `~/.claude/settings.json`。
-    let moda = || Some(from_env(key_policy::MODA_KEY_VAR, std::env::var(key_policy::MODA_KEY_VAR).ok()?));
+    // 行程環境已套用設定檔的 `env`（D-145），所以金鑰變數也可以寫在設定檔。
+    let env = |var: &str| Some(from_env(var, settings_env::non_empty(var)?));
     let long_lived = || Some(ResolvedKey { value: setup_token()?, source: KeySource::SetupToken });
     let candidates = config_key(settings, provider)
         .into_iter()
@@ -145,9 +145,9 @@ pub(crate) fn resolve_with(
             key_policy::OMMD_KEY_VARS
                 .into_iter()
                 .chain(key_policy::ANTHROPIC_KEY_VARS)
-                .filter_map(|var| Some(from_env(var, env.get(var)?.value))),
+                .chain([key_policy::MODA_KEY_VAR])
+                .filter_map(env),
         )
-        .chain(once_with(moda).flatten())
         .chain(once_with(long_lived).flatten());
 
     let decision = key_policy::decide(endpoint, candidates)?;
@@ -155,7 +155,7 @@ pub(crate) fn resolve_with(
         crate::env::warn_ignored_key_once(&notice);
     }
     if let Some(KeySource::Env(var)) = decision.key.as_ref().map(|k| &k.source) {
-        env.warn_if_fallback(var);
+        settings_env::warn_if_fallback(var);
     }
     Ok(decision)
 }

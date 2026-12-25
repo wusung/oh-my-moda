@@ -370,9 +370,13 @@ class Consistency(unittest.TestCase):
 class ReviewTab(Base):
     def setUp(self):
         super().setUp()
-        p = mock.patch.object(pr_pump.review_stuck, "pane_info", return_value=(None, None))   # 不連真 herdr（卡住回收見 test_review_stuck.py）
+        p = mock.patch.object(L, "herdr_panes", return_value=[])   # 不連真 herdr（卡住回收見 test_review_stuck.py）
         p.start()
         self.addCleanup(p.stop)
+
+    def act(self, bf, now=None):
+        lines = pr_pump.review_tabs(self.ctx, bf, now=now)
+        return lines[0].split("\t")[0] if lines else "none"
 
     def rows(self, *rows):
         self.ctx.pump_dir.mkdir(exist_ok=True)
@@ -381,28 +385,28 @@ class ReviewTab(Base):
     def test_batch(self):
         bf = str(self.ctx.handoff / "BATCH-20261209-1200-platform.md")
         self.rec(age=10)
-        self.assertEqual(pr_pump.review_tab(self.ctx, bf), "none")
+        self.assertEqual(self.act(bf), "none")
         self.rec(age=200)
-        self.assertEqual(pr_pump.review_tab(self.ctx, bf), "nudge")
-        self.assertEqual(pr_pump.review_tab(self.ctx, ""), "close", "批次已結束")
+        self.assertEqual(self.act(bf), "nudge")
+        self.assertEqual(self.act(""), "close", "批次已結束")
         self.review(f"**Head：** {H1}\n**Review：** PASS\n")
         self.rec(age=5)
         os.utime(self.ctx.review_file(7))
-        self.assertEqual(pr_pump.review_tab(self.ctx, bf), "close", "判定已成立")
+        self.assertEqual(self.act(bf), "close", "判定已成立")
 
     def test_pr(self):
         self.rec(who="pr/x", age=200)
-        self.assertEqual(pr_pump.review_tab(self.ctx, ""), "nudge", "沒有結果檔 → 視為進行中")
+        self.assertEqual(self.act(""), "nudge", "沒有結果檔 → 視為進行中")
         self.rows(("7", "pr/x", H1, f"PR WAIT #7 u {H1}", ""))
-        self.assertEqual(pr_pump.review_tab(self.ctx, ""), "nudge")
+        self.assertEqual(self.act(""), "nudge")
         self.rows(("7", "pr/x", H2, f"PR WAIT #7 u {H2}", ""))
-        self.assertEqual(pr_pump.review_tab(self.ctx, ""), "close", "head 已變動")
+        self.assertEqual(self.act(""), "close", "head 已變動")
         self.rows()
-        self.assertEqual(pr_pump.review_tab(self.ctx, ""), "close", "PR 已不是 OPEN")
+        self.assertEqual(self.act(""), "close", "PR 已不是 OPEN")
 
     def test_creating_pane(self):
         self.rec(pane="-", age=500)
-        self.assertEqual(pr_pump.review_tab(self.ctx, ""), "none")
+        self.assertEqual(self.act(""), "none")
 
 
 class Scan(Base):

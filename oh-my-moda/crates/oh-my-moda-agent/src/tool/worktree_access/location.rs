@@ -9,7 +9,8 @@ use crate::prompt_text::prompt_text;
 use anyhow::{anyhow, bail, Context, Result};
 use oh_my_moda_config::permission::resolve::resolve_path;
 use std::path::{Component, Path, PathBuf};
-use std::{env, fs, io};
+use crate::exec_cwd;
+use std::{fs, io};
 
 /// 在 `<base>/<dir>/<name>` 建立 worktree 之前的檢查；`base` 必須是既存的目錄。不建立任何內容。
 ///
@@ -26,7 +27,7 @@ pub fn new_worktree(base: &Path, dir: &str, name: &str) -> Result<PathBuf> {
 /// 已解析的 `target` 是否在目前目錄的 `.claude/worktrees/` 內，且該目錄本身在專案內。
 /// 不是時，錯誤說明原因。
 pub fn check_inside_worktrees_dir(target: &Path) -> Result<()> {
-    let worktrees = resolve_inside(&env::current_dir()?.join(WORKTREES_DIR), &toplevel()?)?;
+    let worktrees = resolve_inside(&exec_cwd::current()?.join(WORKTREES_DIR), &toplevel()?)?;
     if !target.starts_with(&worktrees) {
         bail!("it is outside {}", quoted(&worktrees));
     }
@@ -36,7 +37,7 @@ pub fn check_inside_worktrees_dir(target: &Path) -> Result<()> {
 /// 寫入 `path`（可為相對路徑）時實際落在的位置：連結展開到最終指向，該位置不存在也一樣。
 /// 連結循環、沒有權限時回傳錯誤，不退回連結本身的路徑。
 pub(super) fn destination(path: &Path) -> io::Result<PathBuf> {
-    let cwd = env::current_dir()?;
+    let cwd = exec_cwd::current()?;
     resolve_path(path, &cwd).ok_or_else(|| io::Error::other("symbolic link loop or no permission"))
 }
 
@@ -46,7 +47,7 @@ pub fn quoted(path: &Path) -> String {
 }
 
 fn toplevel() -> Result<PathBuf> {
-    let root = rev_parse_path(Path::new("."), "--show-toplevel").context("cannot find the root of this git repository")?;
+    let root = rev_parse_path(&exec_cwd::current()?, "--show-toplevel").context("cannot find the root of this git repository")?;
     fs::canonicalize(&root).with_context(|| format!("cannot resolve {}", quoted(&root)))
 }
 

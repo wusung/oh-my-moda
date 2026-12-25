@@ -83,9 +83,11 @@ async fn changes_are_kept_without_approval() {
                     std::fs::write(worktree.join("new.txt"), "x").unwrap();
                 }
                 std::env::set_current_dir(&worktree).unwrap();
+                // 主 session 目錄與行程目錄一致（清除上一輪測試留下的覆寫）
+                oh_my_moda_agent::exec_cwd::set(&worktree);
                 discard(mode, streaming).await;
 
-                let cwd = std::env::current_dir().unwrap();
+                let cwd = oh_my_moda_agent::exec_cwd::current().unwrap();
                 std::env::set_current_dir("/").unwrap();
                 state::clear();
                 if mode == BypassPermissions {

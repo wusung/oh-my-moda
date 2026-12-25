@@ -15,7 +15,7 @@ export HOME=$T/home GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=$T/home/.gitconfig
 mkdir -p "$HOME"; printf '[user]\n\tname = t\n\temail = t@example.invalid\n[init]\n\tdefaultBranch = main\n' > "$GIT_CONFIG_GLOBAL"
 R=$T/repo; O=$T/origin.git; FB=$T/bin; L=$T/log; mkdir -p "$R/scripts/py" "$FB" "$L"
 REAL=/home/ubuntu/Workspace/oh-my-moda
-for s in push-remote.sh lib-roles.sh lib-batch.sh py/pr_lib.py py/gitleaks_scan.py py/push_policy.py py/pr_policy.py py/push_race.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
+for s in push-remote.sh lib-roles.sh lib-batch.sh py/pr_lib.py py/review_state.py py/gitleaks_scan.py py/push_policy.py py/pr_policy.py py/push_race.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
 grep -q "$REAL" "$R/scripts/push-remote.sh" "$R/scripts/lib-roles.sh" "$R/scripts/lib-batch.sh" "$R/scripts/py/pr_lib.py" && { echo "ABORT 複製的腳本仍指向真 repo"; exit 2; }
 git init -q --bare "$O"
 g() { git -C "$R" "$@"; }

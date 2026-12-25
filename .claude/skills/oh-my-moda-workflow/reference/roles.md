@@ -6,7 +6,7 @@
 
 ## 總覽與執行方式（原 Status、Overview）
 - herdr workspace `wD`。各角色 tab 以 **moda CLI** 執行（coordinator 為 Claude Code；swe-ommd 例外，用 ommd）。`ommd` 已可自舉（BOOT-1～4 Done），目前只在 swe-ommd tab 試跑。
-- 單一實例：coordinator、lead、pm、sa、platform、triage；臨時單一：qa、review、rel-triage、rel-pm；多實例：swe-N（上限預設 2，`CAP`，使用者以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/swe_cap.py set <n>` 動態調整〔2026-12-13〕，agent 不得改；使用者 2026-12-12 由 3 改 1：共用 NVIDIA NIM 金鑰限流 10 RPM；同日改 2：「調整 swe 為2 試試」）、rel-swe-N（出版專用，上限 2，與 swe 名額互不計入）；常駐試跑：swe-ommd。
+- 單一實例：coordinator、lead、pm、sa、platform、triage；臨時單一：qa、rel-triage、rel-pm（review 為臨時多分頁，上限 `REVIEW_CAP`，見 review 節）；多實例：swe-N（上限預設 2，`CAP`，使用者以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/swe_cap.py set <n>` 動態調整〔2026-12-13〕，agent 不得改；使用者 2026-12-12 由 3 改 1：共用 NVIDIA NIM 金鑰限流 10 RPM；同日改 2：「調整 swe 為2 試試」）、rel-swe-N（出版專用，上限 2，與 swe 名額互不計入）；常駐試跑：swe-ommd。
 - **出版資源獨立**（使用者 2026-12-10：「把 release 的資源用獨立的資源處理 swe, pm, triage 等。都獨立的。不與原本功能開發資源排擠」「release 專用的 用完即關 不要開著」）：出版線工作（RELEASE-fail、REGRESS、backport、凍結線修正、出版計畫、changelog、正式版標記、rc 驗收判定）交臨時 tab `rel-triage`／`rel-pm`／`rel-swe-N`，用完即關；triage／pm／swe-N 只做功能開發與 main 的問題。
 - **不使用** test-N、qa-N 多實例與 `test` tab（單一的 `qa` tab 不在此限）。
 - 決策與實作分離：lead 只做決策（技術設計、標準、tool 框架、架構方向）並確保實作符合；實作由專職角色做（swe 寫 code、platform 測試／部署／維運、qa 實測、pm 判定）。
@@ -49,6 +49,7 @@
 - 輸入：使用者（資源、流程、卡住處理）、lead（決策、架構更新）、pm（proposal 狀態）、其他角色（進度、阻塞）。輸出：紀錄、狀態更新、決策轉達紀錄（`docs/coordination/`）。
 - 只收三種 prompt：`【回覆 coordinator】`、`【上報使用者】`、`【版本更新】`（herdr-prompt-guard 擋其他；`【版本更新】`只能經 `scripts/py/announce.py`）。進度與完工只通知 lead。
 - **修改一律送 PR**（使用者 2026-12-08：「現在修改應該都是送 PR」）：腳本、hooks、CI、流程文件的修改走非批次 PR（`pr-open.sh` 開 PR → 推進器規則 10b-pr 開 review tab 審查 → platform 執行 `pr-merge.sh` 經既有 `pr-land.sh` 合併（`PRLAND_REVIEW=1`，review PASS 視同核准）；範圍、判定與合併見 lifecycle.md §3.10）。**作者、審查者、合併者**（使用者 2026-12-09；2026-12-12 合併者改 platform）：coordinator 只開 PR、不自行合併；碰資源類／策略面（正本 `scripts/py/pr_policy.py`）的 PR 只審不合，由使用者在 GitHub 按 Merge（只能選 Create a merge commit）；review FAIL 收 `handoff/PR-<n>-review-fail-coordinator.md`（【回覆 coordinator】），修正後以 pr-open.sh 重推即重審。GitHub Approve 不是核准來源。不再直接 commit 到本機 main 再 push；推進器規則 11 自動提交的交接單與各角色依程序 commit 的文件不在此限。`PR FAIL` 以【回覆 coordinator】通知，修正後重推。
+- **流程與設計由 lead、pm、2 自行決定**（使用者 2026-12-25：「以後應該是 lead/pm/2 要討論 自行決策」）：流程、工具、設計方案（含 cron 這類流程面補丁）不列「待使用者裁決／確認」。提案者寫交接單（方案與理由），相關角色在同一單的 Reply 表示意見；流程面由 2 定案、技術面由 lead 定、需求面由 pm 定；決定與理由寫在該單，並通知 lead、pm。原本就要上報使用者的項目不變：權限、破壞性且不可逆的操作、資源上限、合約成本。
 - 規則全文：`tasks/coordinator.md`。
 
 ## lead（wD:pT，單一實例、常駐）
@@ -159,9 +160,9 @@
 - 自舉：lead 收到 release（部署完成）通知後執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/qa-start.sh` 開 tab，交接單 `handoff/BOOT-PROBE-qa.md`，在沙盒跑 S1～S9，報告 `docs/bootstrap/probe-<部署hash>.md` 交 lead；報告 commit 後推進器規則 9 自動關 tab；同一部署 hash 不重測；失敗由 lead 判斷（技術異常）。
 - 使用方式：`qa-start.sh USAGE-PROBE-qa.md` 實測 `docs/usage.md` 教學與依 SA REQ 驗收，報告 `docs/bootstrap/usage-<hash>.md`、`accept-<hash>.md`；不符 SA 需求交 pm、缺陷交 lead。
 
-## review（臨時 tab `review`，單一實例、不佔 swe 名額）
-- 由推進器規則 10b／10b-pr 以 `review-start.sh <batch id|pr/<slug>|<TaskID>-…> <PR 編號> <PR head>` 開（swe 的 task PR、批次 PR 與 coordinator 的 `pr/*` PR 共用；task PR 的 FAIL 清單格式同批次；單一實例，批次優先；cwd＝`docs/coordination/.review/PR-<n>/` 審查資料；`env OMMD_AGENT_ROLE=review moda --setting-sources user --permission-mode dontAsk --settings <審查目錄>/review-settings.json --disallowedTools Bash,…`，未允許即拒絕、不詢問），以開工紀錄 `docs/coordination/.review-started` 的 pane 辨識。
-- 做：依 `handoff/PR-<n>-review.md` 讀自動檢查、各任務合併單與 REQ、各任務完整 diff，在 Reply 區寫判定（`**Head：**` 下一行 `**Review：** PASS|FAIL`，FAIL 逐任務 `- <TaskID>｜實作缺陷|需求待釐清｜<理由>`；`pr/*` 沒有任務，逐問題 `- <檔案>｜…｜<理由>`）。只審不合：作者、審查者、合併者分開，PASS 後由 platform 執行 `pr-merge.sh` 合併（使用者 2026-12-12），碰資源類／策略面（`scripts/py/pr_policy.py`）則由使用者在 GitHub 按 Merge。
+## review（臨時 tab `review`，同時最多 `REVIEW_CAP` 個〔預設 3〕、每 PR head 一個分頁，不佔 swe 名額）
+- 由推進器規則 10b／10b-pr 以 `review-start.sh <batch id|pr/<slug>|<TaskID>-…> <PR 編號> <PR head>` 開（swe 的 task PR、批次 PR 與 coordinator 的 `pr/*` PR 共用；task PR 的 FAIL 清單格式同批次；分頁數受 REVIEW_CAP 限制，批次優先（批次占一個名額）；cwd＝`docs/coordination/.review/PR-<n>/` 審查資料；`env OMMD_AGENT_ROLE=review moda --setting-sources user --permission-mode dontAsk --settings <審查目錄>/review-settings.json --model <審查模型> --disallowedTools Bash,…`，未允許即拒絕、不詢問）。**審查模型**（2026-12-25 PROC-review-bar-model）：只影響 review 分頁，預設 `claude-sonnet-5-6`（`scripts/py/review_start.py` 的 `REVIEW_MODEL_DEFAULT`），環境變數 `OMMD_REVIEW_MODEL` 覆寫（格式不合 → 不開分頁）；`--model` 在 moda 包裝的 `--model` 之後，以它為準，`~/.local/state/oh-my-moda/agent-model` 不蓋過。實際模型看分頁狀態列，開工紀錄 `patrol.log` 的 `[review] start` 行也記模型名。，以分頁紀錄 `docs/coordination/.review-started`（多分頁，逐行）的 pane 辨識，每個分頁各自判斷。
+- 做：依 `handoff/PR-<n>-review.md` 讀自動檢查、各任務合併單與 REQ、各任務完整 diff，在 Reply 區寫判定（`**Head：**` 下一行 `**Review：** PASS|FAIL`，FAIL 逐任務 `- <TaskID>｜實作缺陷|需求待釐清｜<理由>`；`pr/*` 沒有任務，逐問題 `- <檔案>｜…｜<理由>`）。**判定標準**（2026-12-25）：只有可重現的缺陷（輸入／狀態→錯誤結果與 file:line）、未達成的驗收條件（引用條文）、安全或資料遺失、違反產品原則或 CI 必要規範、會讓流程腳本讀錯的文件內容（例：合併衝突標記）才 FAIL；其餘（文件小錯、設計取捨、既存問題、推測性風險）寫在 Reply 最後的「**備註：**」區（`- …` 一行一條，不用 ｜ 格式）並判 PASS。備註不被判定解析、不列 FAIL、不算附帶條件（沿用判定 #793）。宣稱「缺少／未列」前須 Grep 查證（含交接單與同號的多個 REQ 檔）。只審不合：作者、審查者、合併者分開，PASS 後由 platform 執行 `pr-merge.sh` 合併（使用者 2026-12-12），碰資源類／策略面（`scripts/py/pr_policy.py`）則由使用者在 GitHub 按 Merge。
 - 不做：Bash、gh、改其他檔案（只寫開工紀錄那個 PR 的 review 單；edit-guard 2026-12-10 移除後無 hook 強制，靠工具組與提示約束）；不回報 AGENTS.md hash（§8.1 例外）。判定後由規則 10c 關 tab，不重啟（bypass-guard 與 restart-tabs 不處理，關閉後由推進器重開）。
 
 ## swe-ommd（常駐試跑，原 Status）

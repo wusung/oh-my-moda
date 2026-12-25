@@ -171,11 +171,13 @@ fn user_settings_env_block_applies() {
     assert_eq!(classifier_model(Setup { user: Some("cls-user"), ..NONE }), "cls-user");
 }
 
-/// `--settings` 檔優先於使用者層；shell 環境變數優先於兩者。
+/// `--settings` 檔優先於使用者層；兩者都優先於 shell 環境變數（FR-180-03，依 REQ-297）。
 #[test]
-fn shell_beats_custom_beats_user() {
+fn custom_beats_user_beats_shell() {
     let base = Setup { user: Some("cls-user"), custom: Some("cls-custom"), ..NONE };
-    assert_eq!(classifier_model(Setup { shell: Some("cls-shell"), ..base }), "cls-shell");
+    assert_eq!(classifier_model(Setup { shell: Some("cls-shell"), ..base }), "cls-custom");
+    assert_eq!(classifier_model(Setup { shell: Some("cls-shell"), user: Some("cls-user"), ..NONE }), "cls-user");
+    assert_eq!(classifier_model(Setup { shell: Some("cls-shell"), ..NONE }), "cls-shell");
     assert_eq!(classifier_model(Setup { user: Some("cls-user"), custom: Some("cls-custom"), ..NONE }), "cls-custom");
 }
 

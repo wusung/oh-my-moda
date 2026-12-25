@@ -1,6 +1,7 @@
 mod base_ref;
 
 use crate::code_review::git::ReviewEnv;
+use crate::exec_cwd;
 use crate::repo_git;
 use crate::tool::worktree_access::repo::{Repo, Worktrees};
 use crate::tool::worktree_access::state::{self, Entry};
@@ -11,7 +12,6 @@ use oh_my_moda_config::settings::Settings;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::any::Any;
-use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -40,7 +40,7 @@ impl EnterWorktreeTool {
         if path.is_absolute() {
             Ok(path.to_path_buf())
         } else {
-            Ok(env::current_dir()?.join(path))
+            Ok(exec_cwd::current()?.join(path))
         }
     }
 
@@ -60,7 +60,7 @@ impl EnterWorktreeTool {
     fn registered_worktree(&self, path: &str) -> anyhow::Result<PathBuf> {
         let shown = location::quoted(Path::new(path));
         let real = fs::canonicalize(self.resolve_path(path)?).map_err(|e| anyhow::anyhow!("Cannot open {shown}: {e}"))?;
-        let worktrees = Worktrees::list(Path::new(".")).map_err(|e| anyhow::anyhow!("Cannot enter {shown}: {e}"))?;
+        let worktrees = Worktrees::list(&exec_cwd::current().map_err(|e| anyhow::anyhow!("Cannot enter {shown}: {e}"))?).map_err(|e| anyhow::anyhow!("Cannot enter {shown}: {e}"))?;
         // 登記的目錄可能已換成別的內容，再由該目錄本身確認。
         let is_root = || Repo::at(&real).is_some_and(|repo| repo.linked_root.as_ref() == Some(&real));
         if !worktrees.linked.contains(&real) || !is_root() {
@@ -73,13 +73,13 @@ impl EnterWorktreeTool {
 
     /// 切換到 `worktree`（FR-189-03）並記錄；後續工具在此目錄執行。回傳附在結果訊息後的警告。
     fn switch_to(worktree: &Path, original_dir: &Path, entry: Entry) -> anyhow::Result<String> {
-        env::set_current_dir(worktree)?;
+        exec_cwd::set(worktree);
         Ok(state::enter(worktree, original_dir, entry).map(|w| format!("\nWarning: {w}")).unwrap_or_default())
     }
 
     /// 進入既有的 worktree。`approved` 是使用者核准的內容；核准之後位置可能改變，因此重新檢查。
     fn enter_existing(&self, path: &str, approved: Option<&Loss>) -> anyhow::Result<Value> {
-        let original_dir = env::current_dir()?;
+        let original_dir = exec_cwd::current()?;
         // FR-189-16：之後的檢查、紀錄、顯示與進入都用解析符號連結後的同一個路徑
         let real_path = self.registered_worktree(path)?;
         let outside = Self::outside(&real_path);
@@ -104,7 +104,7 @@ impl EnterWorktreeTool {
 
     /// 建立並進入 `worktree-<name>`。
     async fn create(&self, name: &str) -> anyhow::Result<Value> {
-        let original_dir = env::current_dir()?;
+        let original_dir = exec_cwd::current()?;
         let worktree_name = format!("worktree-{name}");
         let base_ref = base_ref::resolve(&ReviewEnv::new(&original_dir), &self.settings.worktree.base_ref)
             .map_err(|e| anyhow::anyhow!("Failed to create worktree '{name}': {e}"))?;
@@ -113,7 +113,7 @@ impl EnterWorktreeTool {
         let worktree_path = location::new_worktree(&original_dir, worktree_access::WORKTREES_DIR, &worktree_name)?;
 
         // 執行 git worktree add -b worktree-<name> <base>；缺少的上層目錄由 git 建立（FR-189-02）
-        let output = Command::from(repo_git::command(Path::new("."), &["worktree", "add"])?)
+        let output = Command::from(repo_git::command(&original_dir, &["worktree", "add"])?)
             .arg("-b")
             .arg(&worktree_name)
             .arg(&worktree_path)

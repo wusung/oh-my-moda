@@ -15,7 +15,6 @@
 //! 子模組：[`attempt`] 送出請求並在空白時重問一次（D-105）；[`failure`] 為失敗類別、
 //! 訊息與指引；[`prompt`] 組裝 prompt。
 
-use oh_my_moda_config::settings::classifier_model::CLASSIFIER_MODEL_ENV;
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_model::traits::Model;
 use serde_json::Value;
@@ -29,6 +28,9 @@ pub mod prompt;
 
 pub use failure::ClassifierError;
 use failure::classify_error;
+
+/// 分類器模型的環境變數。
+const CLASSIFIER_MODEL_ENV: &str = "CLAUDE_CODE_AUTO_MODE_MODEL";
 
 /// 分類器判定結果，供呼叫端（loop_.rs）映射到 ToolPermission。
 #[derive(Debug, Clone)]
@@ -114,13 +116,13 @@ pub fn classifier_error_msg(
     )
 }
 
-/// 決定分類器模型（FR-180-02／03）：shell 環境變數 `CLAUDE_CODE_AUTO_MODE_MODEL`
-/// ＞ settings `env` 區塊（`settings.classifier_model`）＞ `main_model`。
+/// 決定分類器模型（FR-180-02／03）：環境變數 `CLAUDE_CODE_AUTO_MODE_MODEL` ＞ `main_model`。
+/// 設定檔 `env` 的值在啟動時已套用到環境，蓋過 shell 的同名變數（REQ-297）。
 /// `main_model` 是 session 實際使用的主模型（含 `--model`、`/model`），由 loop 傳入。
-/// 不做 alias 展開、不限模型系列（FR-180-04）；shell 值為空白時記錄忽略原因（AC-180-08）。
-pub fn resolve_model(settings: &Settings, main_model: &str) -> String {
-    let shell = std::env::var(CLASSIFIER_MODEL_ENV).ok();
-    let (model, ignored) = pick_model(shell.as_deref(), settings.classifier_model.as_deref(), main_model);
+/// 不做 alias 展開、不限模型系列（FR-180-04）；值為空白時記錄忽略原因（AC-180-08）。
+pub fn resolve_model(main_model: &str) -> String {
+    let value = std::env::var(CLASSIFIER_MODEL_ENV).ok();
+    let (model, ignored) = pick_model(value.as_deref(), main_model);
     if let Some(reason) = ignored {
         match global_debug_sink() {
             Some(sink) => sink.log(&reason),
@@ -132,15 +134,12 @@ pub fn resolve_model(settings: &Settings, main_model: &str) -> String {
     model
 }
 
-/// [`resolve_model`] 的純函式部分：回傳 (模型名, shell 值被忽略的原因)。
-fn pick_model(shell: Option<&str>, from_settings: Option<&str>, main_model: &str) -> (String, Option<String>) {
-    let shell_value = shell.map(str::trim).filter(|v| !v.is_empty());
-    let model = shell_value.or(from_settings).unwrap_or(main_model).to_string();
-    let ignored = (shell.is_some() && shell_value.is_none()).then(|| {
-        let used = if from_settings.is_some() { "settings env value" } else { "session main model" };
-        format!("ignoring {CLASSIFIER_MODEL_ENV}: empty value; using {used}")
-    });
-    (model, ignored)
+/// [`resolve_model`] 的純函式部分：回傳 (模型名, 值被忽略的原因)。
+fn pick_model(value: Option<&str>, main_model: &str) -> (String, Option<String>) {
+    let usable = value.map(str::trim).filter(|v| !v.is_empty());
+    let ignored = (value.is_some() && usable.is_none())
+        .then(|| format!("ignoring {CLASSIFIER_MODEL_ENV}: empty value; using session main model"));
+    (usable.unwrap_or(main_model).to_string(), ignored)
 }
 
 impl Classifier {

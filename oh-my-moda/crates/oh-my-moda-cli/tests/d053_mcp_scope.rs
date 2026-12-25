@@ -306,7 +306,9 @@ fn h_add_json_websocket_rejected() {
     )
     .assert()
     .failure()
-    .stderr(predicate::str::contains("expected one of stdio, sse, http, ws"));
+    .stderr(predicate::str::contains(r#"unknown "type""#))
+    .stderr(predicate::str::contains(r#""ws""#))
+    .stderr(predicate::str::contains("w3"));
     assert!(!e.project.join(".mcp.json").exists());
 }
 
@@ -327,7 +329,9 @@ fn i_add_json_ws_rejected() {
     )
     .assert()
     .failure()
-    .stderr(predicate::str::contains("尚未支援 WebSocket 傳輸（D-087）"));
+    .stderr(predicate::str::contains("尚未支援 WebSocket（ws）傳輸（D-087）"))
+    .stderr(predicate::str::contains("w4"));
+    assert!(!e.project.join(".mcp.json").exists());
 }
 
 /// (j) `mcp add-json` 接受 `streamable-http` 作為 http 別名，寫入 type=http，不寫 transport。

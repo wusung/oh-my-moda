@@ -68,6 +68,11 @@ impl SkillManager {
         })
     }
 
+    /// 依名稱解析技能定義：已載入者優先，其次搜尋路徑與外掛登記（與 `/skill <名稱>` 同一路徑）。
+    pub fn resolve_skill(&self, name: &str) -> Option<SkillDefinition> {
+        self.loaded_skills.get(name).map(|l| l.definition.clone()).or_else(|| self.find_skill(name).ok())
+    }
+
     /// Load a skill from a directory.
     pub async fn load_skill(&mut self, skill_dir: &std::path::Path, _agent: &mut Agent) -> anyhow::Result<()> {
         let definition = skills::load_skill_from_dir(skill_dir)?;
@@ -205,8 +210,19 @@ impl SkillManager {
             "/skill-doctor" => Ok(Some(self.handle_skill_doctor())),
             "/statusline" => self.handle_statusline(parts, agent).await,
             "/teleport" => self.handle_teleport_subcommand(parts, agent).await,
-            _ => Ok(Some(format!("Unknown command: {}", parts[0]))),
+            _ => Ok(Some(self.run_top_level_skill_or_unknown(&parts).await)),
         }
+    }
+
+    /// 頂層 `/<名稱>`（不在判定表內）：與 `/skill <名稱>` 共用 [`Self::execute_skill_by_name`] 的查找路徑；
+    /// 找不到技能時回 `Unknown command`。
+    async fn run_top_level_skill_or_unknown(&self, parts: &[&str]) -> String {
+        let name = parts[0].strip_prefix('/').unwrap_or(parts[0]);
+        if self.loaded_skills.contains_key(name) || self.find_skill(name).is_ok() {
+            let args: Vec<String> = parts[1..].iter().map(|s| s.to_string()).collect();
+            return self.execute_skill_by_name(name, &args).await;
+        }
+        format!("Unknown command: {}", parts[0])
     }
 
     /// Handle skill subcommands (load, list, remove, available, help) and
@@ -731,5 +747,22 @@ impl SlashCommandHandler {
             Some(r) => Ok(r),
             None => Err(format!("Unknown slash command: {}", input).into()),
         }
+    }
+
+    /// 互動模式（D-102）：頂層 `/<名稱>` 不在判定表內且為已載入或外掛技能時，回傳技能內文，
+    /// 由呼叫端當作使用者訊息送進模型。其餘情況回 `None`，交給 `handle_command`。
+    pub async fn top_level_skill_prompt(&self, command: &str) -> Option<String> {
+        let parts: Vec<&str> = command.split_whitespace().collect();
+        if parts.is_empty() || !parts[0].starts_with('/') || registry::find(parts[0]).is_some() {
+            return None;
+        }
+        let name = parts[0].trim_start_matches('/');
+        // 鎖只在取得定義時持有，執行技能前即釋放（不跨 await）。
+        let definition = self.agent.lock().expect("Failed to lock agent").skill_manager.resolve_skill(name)?;
+        let args: Vec<String> = parts[1..].iter().map(|s| s.to_string()).collect();
+        Some(match skills::execute_skill(&definition, &args).await {
+            Ok(output) => output,
+            Err(e) => format!("Skill '{name}' failed: {e}"),
+        })
     }
 }

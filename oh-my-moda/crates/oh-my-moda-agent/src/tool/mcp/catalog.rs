@@ -123,14 +123,25 @@ impl McpSession {
         let catalog = self.catalog.lock().unwrap();
         let mut tools: Vec<Arc<dyn Tool>> = Vec::new();
         if !catalog.servers.is_empty() {
-            tools.push(Arc::new(ListMcpResourcesTool(self.clone())));
-            tools.push(Arc::new(ReadMcpResourceTool(self.clone())));
+            // REQ-016 FR-016-05：資源工具是內建工具，`--tools` 有清單時只在名單內才提供。
+            if self.builtin_listed("ListMcpResourcesTool") {
+                tools.push(Arc::new(ListMcpResourcesTool(self.clone())));
+            }
+            if self.builtin_listed("ReadMcpResourceTool") {
+                tools.push(Arc::new(ReadMcpResourceTool(self.clone())));
+            }
         }
         for tool in catalog.tools.iter().filter(|t| self.command_allowed(&t.server, t.original())) {
             tools.push(Arc::new(McpServerTool::new(self.clone(), tool.clone())));
         }
         tools.retain(|t| !builtin_fully_denied(&self.settings, &t.name()));
         tools
+    }
+
+    /// `--tools`（或設定檔 `tools`）是否把內建工具 `name` 列入：沒有清單（預設集合）即列入。
+    fn builtin_listed(&self, name: &str) -> bool {
+        use oh_my_moda_config::tool_names::canonical;
+        self.settings.tools.as_ref().is_none_or(|list| list.iter().any(|t| canonical(t) == canonical(name)))
     }
 
     /// Replace the MCP server tools in `offered` with the current ones.

@@ -22,6 +22,7 @@ import time
 import pr_lib as L
 import pr_pump as P
 import review_prio
+import review_state as S
 import review_stuck
 
 TAIL_BYTES = 256 * 1024
@@ -47,15 +48,15 @@ def _log_tail(ctx):
 
 def moving(ctx, now, pane_ok):
     best = (0, "")
-    rec = L.read_rec(ctx)
-    if rec:
-        try:
-            t = int(rec[3])
-        except ValueError:
-            t = 0
-        if rec[2] == "-" and now - t < 300 or rec[2] != "-" and pane_ok(rec[2]):
-            return now, f"review tab 正在審 PR #{rec[0]}"
-        best = max(best, (t, f"PR #{rec[0]} review 開工"))
+    try:
+        recs = L.read_recs(ctx)
+    except S.StateError:
+        return now, "審查分頁狀態不可讀（視為仍在動）"   # 不明 → 不判逾時（work_audit 不升級）
+    for rec in recs:
+        t = rec.epoch
+        if rec.pane == "-" and now - t < 300 or rec.pane != "-" and pane_ok(rec.pane):
+            return now, f"review tab 正在審 PR #{rec.n}"
+        best = max(best, (t, f"PR #{rec.n} review 開工"))
     for p in ctx.pump_dir.glob("review-verdict-*"):
         try:
             best = max(best, (int(p.stat().st_mtime), f"PR #{p.name.split('-')[2]} 判定"))
@@ -92,13 +93,17 @@ def ci_done(p):
 
 
 def waiting(ctx, rows, now):
+    try:
+        held = {(r.n, r.head) for r in L.read_recs(ctx)}
+    except S.StateError:
+        held = set()
     out = []
     for r in rows:
         m = P.RE_WAIT.match(r[3])
         if not m or m.group(1) != r[0]:
             continue
         n, h = r[0], m.group(2)
-        if L.review_verdict(ctx, n, h) or review_stuck.gated(ctx, n, h):
+        if (n, h) in held or L.review_verdict(ctx, n, h) or review_stuck.gated(ctx, n, h):
             continue
         w = ctx.pump_dir / f"review-wait-{n}-{h[:12]}"
         try:

@@ -1,0 +1,152 @@
+//! SA-317／FR-073-09：managed 逐鍵合併（L3～L5）與專案層鎖定。
+//! 測試走 `merge_candidates` 與 `overlay_managed` 的真實路徑；候選層為高→低順序。
+use super::super::{merge_candidates, overlay_managed};
+use crate::settings::hook_policy::HookLayers;
+use crate::settings::{Settings, SandboxSettings};
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+
+/// 合併候選層（高→低）與可選的 managed 層，回傳合併後的 `Settings`。
+fn merged(managed: Option<Value>, layers: &[(&str, Value)]) -> Settings {
+    let dir = tempfile::tempdir().unwrap();
+    let candidates: Vec<(String, PathBuf)> = layers
+        .iter()
+        .map(|(layer, v)| {
+            let path = dir.path().join(format!("{layer}.json"));
+            std::fs::write(&path, v.to_string()).unwrap();
+            (layer.to_string(), path)
+        })
+        .collect();
+    let managed = managed.map(|v| Settings::from_obj(v.as_object().unwrap().clone(), Path::new("managed.json")).settings);
+    let (mut warnings, mut sources, mut hooks) = (Vec::new(), Vec::new(), HookLayers::default());
+    let (file, _) = merge_candidates(candidates, managed.as_ref(), false, true, &mut warnings, &mut sources, &mut hooks);
+    let file = file.expect("至少一層").2;
+    match managed {
+        Some(m) => overlay_managed(&file, &m),
+        None => file,
+    }
+}
+
+fn sandbox(managed: Option<Value>, layers: &[(&str, Value)]) -> SandboxSettings {
+    merged(managed, layers).sandbox
+}
+
+#[test]
+fn managed_false_fail_if_unavailable_overrides_user_true() {
+    // L3：單一值，managed 明寫 false 必須覆寫使用者的 true。
+    let s = sandbox(Some(json!({"sandbox": {"failIfUnavailable": false}})), &[("user", json!({"sandbox": {"failIfUnavailable": true}}))]);
+    assert!(!s.fail_if_unavailable);
+}
+
+#[test]
+fn managed_enabled_true_keeps_user_deny_read() {
+    // 缺陷情境：managed 寫 enabled 時，使用者的 denyRead 不得消失。
+    let user = json!({"sandbox": {"enabled": false, "filesystem": {"denyRead": ["/secret"]}}});
+    let s = sandbox(Some(json!({"sandbox": {"enabled": true}})), &[("user", user)]);
+    assert!(s.enabled);
+    assert_eq!(s.filesystem.deny_read, vec!["/secret".to_string()]);
+}
+
+#[test]
+fn managed_allow_unsandboxed_false_does_not_disable_user_sandbox() {
+    // 缺陷情境：managed 只寫 allowUnsandboxedCommands: false 時，沙箱不得因此停用。
+    let user = json!({"sandbox": {"enabled": true, "filesystem": {"denyRead": ["/secret"]}}});
+    let s = sandbox(Some(json!({"sandbox": {"allowUnsandboxedCommands": false}})), &[("user", user)]);
+    assert!(s.enabled);
+    assert!(!s.allow_unsandboxed_commands);
+    assert_eq!(s.filesystem.deny_read, vec!["/secret".to_string()]);
+}
+
+#[test]
+fn managed_empty_array_does_not_clear_user_list() {
+    let user = json!({"sandbox": {"filesystem": {"denyRead": ["/secret"]}, "excludedCommands": ["ls"]}});
+    let managed = json!({"sandbox": {"filesystem": {"denyRead": []}, "excludedCommands": []}});
+    let s = sandbox(Some(managed), &[("user", user)]);
+    assert_eq!(s.filesystem.deny_read, vec!["/secret".to_string()]);
+    assert_eq!(s.excluded_commands, vec!["ls".to_string()]);
+}
+
+#[test]
+fn managed_list_merges_and_dedupes_across_layers() {
+    let user = json!({"sandbox": {"excludedCommands": ["touch *", "ls"]}});
+    let managed = json!({"sandbox": {"excludedCommands": ["mkdir *", "touch *"]}});
+    let s = sandbox(Some(managed), &[("user", user)]);
+    assert_eq!(s.excluded_commands, vec!["touch *".to_string(), "ls".to_string(), "mkdir *".to_string()]);
+}
+
+#[test]
+fn managed_snake_case_keys_match_camel_case() {
+    // L4：仍受支援的蛇形鍵名，結果與 camelCase 相同。
+    let user = json!({"sandbox": {"failIfUnavailable": true, "allowUnsandboxedCommands": true}});
+    let snake = sandbox(Some(json!({"sandbox": {"fail_if_unavailable": false, "allow_unsandboxed_commands": false}})), &[("user", user.clone())]);
+    let camel = sandbox(Some(json!({"sandbox": {"failIfUnavailable": false, "allowUnsandboxedCommands": false}})), &[("user", user)]);
+    assert_eq!(snake, camel);
+    assert!(!snake.fail_if_unavailable);
+    assert!(!snake.allow_unsandboxed_commands);
+}
+
+#[test]
+fn managed_without_sandbox_keeps_user_sandbox() {
+    // L5：managed 完全沒有 sandbox 時，結果與修改前相同（沿用使用者層）。
+    let user = json!({"sandbox": {"enabled": true, "filesystem": {"denyRead": ["/secret"]}}});
+    let s = sandbox(Some(json!({"outputStyle": "x"})), &[("user", user.clone())]);
+    let plain = sandbox(None, &[("user", user)]);
+    assert_eq!(s, plain);
+}
+
+const PROJECT_LOOSENS: &str = r#"{"sandbox": {"enabled": false, "excludedCommands": ["touch *"], "filesystem": {"allowWrite": ["/x"], "denyRead": ["/p"]}, "network": {"allowedDomains": ["a.test"]}}, "permissions": {"allow": ["WebFetch(domain:a.test)", "Bash(ls *)"]}}"#;
+
+#[test]
+fn lock_ignores_project_loosening_and_keeps_project_deny_read() {
+    // FR-073-09：使用者 enabled、--settings 寫 allowUnsandboxedCommands: false → 鎖定。
+    let custom = json!({"sandbox": {"enabled": true, "allowUnsandboxedCommands": false}});
+    let user = json!({"sandbox": {"enabled": true, "filesystem": {"denyRead": ["/secret"]}}});
+    let project: Value = serde_json::from_str(PROJECT_LOOSENS).unwrap();
+    let s = merged(None, &[("custom", custom), ("project", project), ("user", user)]);
+    assert!(s.sandbox.enabled);
+    assert!(s.sandbox.excluded_commands.is_empty());
+    assert!(s.sandbox.filesystem.allow_write.is_empty());
+    assert!(s.sandbox.network.allowed_domains.is_empty());
+    assert_eq!(s.sandbox.filesystem.deny_read, vec!["/secret".to_string(), "/p".to_string()]);
+    // FR-073-03：鎖定時專案層的 WebFetch(domain:…) allow 不得作用於沙箱網域。
+    assert!(!format!("{:?}", s.permissions.allow).contains("a.test"));
+}
+
+#[test]
+fn lock_from_managed_ignores_project_loosening() {
+    let managed = json!({"sandbox": {"enabled": true, "allowUnsandboxedCommands": false}});
+    let user = json!({"sandbox": {"enabled": true}});
+    let project: Value = serde_json::from_str(PROJECT_LOOSENS).unwrap();
+    let s = sandbox(Some(managed), &[("project", project), ("user", user)]);
+    assert!(s.enabled);
+    assert!(s.excluded_commands.is_empty());
+}
+
+#[test]
+fn user_only_false_does_not_lock_project_loosening() {
+    // 只寫在使用者設定檔的 false 不鎖定，專案層放寬照常生效。
+    let user = json!({"sandbox": {"enabled": true, "allowUnsandboxedCommands": false}});
+    let project = json!({"sandbox": {"enabled": false}});
+    let s = sandbox(None, &[("project", project), ("user", user)]);
+    assert!(!s.enabled);
+}
+
+#[test]
+fn managed_true_overrides_custom_false_so_no_lock() {
+    // managed 設 true 時，--settings 的 false 無效，因此不鎖定。
+    let managed = json!({"sandbox": {"allowUnsandboxedCommands": true}});
+    let custom = json!({"sandbox": {"allowUnsandboxedCommands": false}});
+    let user = json!({"sandbox": {"enabled": true}});
+    let project = json!({"sandbox": {"enabled": false}});
+    let s = sandbox(Some(managed), &[("custom", custom), ("project", project), ("user", user)]);
+    assert!(!s.enabled);
+}
+
+#[test]
+fn lock_is_not_active_when_sandbox_disabled() {
+    // 有效的 enabled 為 false 時不構成鎖定，專案層的排除項目照常生效。
+    let custom = json!({"sandbox": {"enabled": false, "allowUnsandboxedCommands": false}});
+    let project = json!({"sandbox": {"excludedCommands": ["touch *"]}});
+    let s = sandbox(None, &[("custom", custom), ("project", project)]);
+    assert_eq!(s.excluded_commands, vec!["touch *".to_string()]);
+}

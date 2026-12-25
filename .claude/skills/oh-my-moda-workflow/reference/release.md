@@ -2,6 +2,14 @@
 
 本檔為出版規則正本（原 AGENTS.md Git Worktree §6）。
 
+## 版本控管停用（使用者 2026-12-25「tag release 卡住流程」；優先於本檔其餘各節與其他 reference 中的出版敘述）
+
+- 沒有版號線、release 分支、rc／正式版、tag、GitHub Release、出版計畫、凍結／排除／cherry-pick、rc 同意檔、cadence。git、PR、review、CI 照舊。既有 tag、release、分支保留不刪。
+- `release.sh` 任何模式只印 `RELEASE SKIP 版本控管已停用`；推進器、batch-done.sh、pr_merge.py 不再呼叫它；`release.yml`、`release-notes-sync.yml` 已移除。下方各節只是舊流程紀錄，腳本清理另案。
+- **部署跟隨 main**：push main（程式或 scripts／workflow 有變動）→ ci.yml `release-bin` 建置（版本欄位為固定佔位 `0.0.0-main.g<commit 9 碼>`，流程只用 commit hash 識別、不管理版號；attestation）→ 推進器規則 1 每 300 秒執行 `deploy-ommd.sh --main`（只部署 `crates`／`Cargo.*`／toolchain 有變動的較新 commit；`--rollback` 掉的版本不自動裝回；結果記 `docs/coordination/deploy-main.log`，FAIL → 推 triage）。
+- **Deployed 判定**：含該任務程式 commit 的 main commit 已部署到本機（`deploy_contains.py`／`is_deployed` 以祖先判定）。測試以 `ommd --version` 的 commit hash 辨識。
+- main 部署上的驗收 PASS 不因後續部署失效；任務本身程式改動造成的過期仍由 `acc_stale.py` a)～c) 判定。
+
 ## 觸發
 - `scripts/release.sh` 正常由 task／fix PR 合入 main 後觸發（`pr_merge.py` 合入後 `release.sh --dry-check`，WOULD-RUN 就背景執行；回退用批次則由 `batch-done.sh` 觸發）；推進器規則 1 在 main 有未出版程式碼且沒有進行中批次時補啟動（細節見「候選版」）。
 
@@ -76,10 +84,6 @@ bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh --clear
 ## 出版頻率（cadence）
 - 由 lead／PM 決定，寫在 `docs/releases/cadence.md`：`**候選版最短間隔（分鐘）：**`（預設 120）、`**正式版時間（每天幾點後）：**`（腳本預設 18；目前設 0＝整合 OK 就出，使用者 2026-12-09）、`**每天正式版上限：**`（0／不寫＝不限）、`**Hotfix 支援正式版數：**`（預設 2）、`**整合開始時間（每天幾點後）：**`（腳本預設 0＝不限；目前 18，使用者 2026-12-10「改為 18:00 開始整合準備 release 一個版本」）。
 - **整合開始時間**：只管開放線第一次切（新版號 rc.1）——本地時間（`date +%-H`）未到該點不切、每天最多一次（今天＝任一切點紀錄 `# time` 是今天〔`# source migrate` 除外〕或任一 `v*-rc.1` tag 今天建立）；`RELEASE_NOW=1` 略過兩者，環境變數 `OPEN_AFTER` 可覆寫欄位。檢查在 release.sh `release_line` 開放線間隔檢查之後，`--dry-check` 同樣印 `RELEASE SKIP 新版號 v… 每天 18:00 後才開始整合`／`… 今天已開過新版號（…），每天一次`，推進器規則 1、pr_merge.py、batch-done.sh 因此不啟動。已凍結的待正式線（rc.N）與 hotfix 不受影響。`release-status.sh` 的 cadence 行顯示此欄。
-- **rc 啟動須有書面同意**（PM 裁決 RC2-decision-pm.md，2026-12-24）：之後任何 rc（新 rc 或 rc.N+1）的自動啟動，都要先有 PM 或 lead 的書面同意。同意以交接單寫入 `handoff/RC-consent-<X.Y.Z-rc.N>.md`，第一個非空行逐字為 `RC CONSENT <X.Y.Z-rc.N>`，並寫明同意人（PM 或 lead）與理由。沒有同意檔時，pump 規則 1、batch-done.sh、pr-merge 收尾都不得啟動 release.sh，只可 `--dry-check` 並在推進器紀錄列出「待同意」。同意檔只對該一個 rc 有效。
-  - **pr-merge 收尾不得直接啟動出版**：合入 batch PR 後，batch-done.sh 只可執行 `--dry-check` 並回報結果，不啟動；是否出版由同意檔決定。
-  - **已啟動的 rc.2（v0.11.0）**：PM 2026-12-24 追認（RC2-decision-pm.md 第 1 點），不需補同意檔。
-  - 實作（pump.sh 規則 1 與 batch-done.sh 的啟動判斷）由 coordinator 落地；在落地前，rel-pm 與 lead 手動啟動 rc 時仍需先有同意檔。
 - **出版專用臨時 tab 預設停用**（使用者 2026-12-14：「移除 rel-* 相關的 agent。因為現在同時可以跑的 agent 太少了」）：rel-triage／rel-pm 的工作改推常駐 triage／pm，出版線修正用功能 swe 名額；`docs/coordination/.pump/rel-tabs-on` 存在才恢復下一條的獨立資源。
 - **出版專用資源**（使用者 2026-12-10：「release 的資源用獨立的資源處理 swe, pm, triage 等。都獨立的。不與原本功能開發資源排擠」「release 專用的 用完即關 不要開著」）：出版線的工作交臨時 tab `rel-triage`（RELEASE-fail、REGRESS、backport、凍結線修正裁決與派工）、`rel-pm`（出版計畫、排除、changelog、正式版標記、rc 驗收判定）、`rel-swe-<n>`（修正實作，上限 `REL_CAP` 2）；都不佔功能 swe 名額（`CAP` 2），功能 swe 也不佔它們。`rel-triage`／`rel-pm` 由 `scripts/py/rel_start.py` 依 label 找 tab（沒有就開），工作結了且閒置由推進器規則 9b 關；`rel-swe` 在 TASKPR OPEN 後由規則 2 關。角色細節見 roles.md 各節。
 - 間隔內的批次合成一版；例外（不等間隔）：有未處理的 RELEASE-fail／REGRESS 單、或 `RELEASE_NOW=1`（各線細節見「候選版」第 1 點）。

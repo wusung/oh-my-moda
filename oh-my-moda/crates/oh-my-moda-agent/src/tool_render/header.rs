@@ -86,7 +86,7 @@ pub(crate) fn tool_summary(tool_name: &str, args: &Value) -> Option<String> {
 
 /// 檔案路徑的顯示方式：實際位置在工作目錄內為相對路徑，否則為絕對路徑。
 pub(super) fn shown_path(raw: &str) -> String {
-    let cwd = std::env::current_dir().unwrap_or_default();
+    let cwd = crate::exec_cwd::current().unwrap_or_default();
     let home = std::env::var_os("HOME").map(PathBuf::from);
     path_from(raw, &cwd, home.as_deref())
 }

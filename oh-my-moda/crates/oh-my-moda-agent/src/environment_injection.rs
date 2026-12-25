@@ -64,7 +64,8 @@ pub fn git_dirty(cwd: &Path) -> Option<bool> {
 
 /// Capture the current environment. Each field fails independently and safely.
 pub fn capture_environment() -> EnvironmentInfo {
-    let cwd = std::env::current_dir().ok();
+    // D-284：讀執行單元目錄（子代理進入 worktree 後指向該 worktree），不讀行程目錄。
+    let cwd = crate::exec_cwd::current().ok();
 
     EnvironmentInfo {
         cwd: cwd.as_ref().map(|p| p.to_string_lossy().into_owned()),

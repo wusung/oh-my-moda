@@ -196,10 +196,13 @@ class DeploySlots(unittest.TestCase):
 
     def pump_rule6(self, *ids):
         """執行 pump.sh 規則 6 的部署核對那一行 → (push 紀錄, 會派 qa 的 ID)。"""
-        line = next(ln for ln in (SCRIPTS / "pump.sh").read_text(encoding="utf-8").splitlines()
-                    if "scripts/py/deploy_contains.py" in ln and ln.lstrip().startswith("dm="))
-        sh = ('push() { printf "PUSH %s %s %s\\n" "$1" "$3" "$4"; }\nqa_ids=()\n'
-              f'for id in {" ".join(ids)}; do\n{line}\n  qa_ids+=("$id")\ndone\necho "QA ${{qa_ids[*]}}"\n')
+        # PUMP-perf 批次後：逐 ID 的 fallback（R6_DM 空）＋ 其後的 case 分派，直到 qa_ids+= 之前
+        lines = (SCRIPTS / "pump.sh").read_text(encoding="utf-8").splitlines()
+        i = next(k for k, ln in enumerate(lines) if 'R6_DM[$id]-' in ln and "deploy_contains.py" in ln)
+        j = next(k for k in range(i, len(lines)) if lines[k].strip() == 'qa_ids+=("$id")')
+        body = "\n".join(lines[i:j])
+        sh = ('push() { printf "PUSH %s %s %s\\n" "$1" "$3" "$4"; }\nqa_ids=()\ndeclare -A R6_DM=() R6_DMRC=()\n'
+              f'for id in {" ".join(ids)}; do\n{body}\n  qa_ids+=("$id")\ndone\necho "QA ${{qa_ids[*]}}"\n')
         env = {**os.environ, "HOME": str(self.home), "ROOT": str(self.root), "HANDOFF_DIR": str(self.handoff),
                "LEAD": "LEAD", "RPM": "RPM", "NS": ""}
         o = subprocess.run(["bash", "-c", sh], capture_output=True, text=True, env=env, check=True).stdout

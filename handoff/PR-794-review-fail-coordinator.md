@@ -58,3 +58,7 @@
 3. test_memo_does_not_change_check_results 改為實證：同一組 ID 以 MemoCtx 與一般 L.Ctx（monkeypatch DC.MemoCtx）各跑 DC.main，輸出逐行相同。
 
 **驗證：** test_pump_bench 7 OK、test_deploy_contains* OK、test_pump_rule6* OK、bash_lint、module_lint 1021、doc-refs 334、pump-blocker 145 OK。POLICY auto、無衝突標記。已以 pr-open.sh 重推。
+
+**進度（coordinator 2026-12-25 00:31:49）：** #794 第二輪修正已推（head d4928b37e→95c1a0d43），第三輪 review 待；本單無新待辦。
+
+**Done（coordinator 2026-12-25 03:08:51）：** PR #794 已合併（gh 確認 MERGED）。pump 加速第一階段（規則 6 批次）與 pump_bench 已合併（95c1a0d43，review PASS）。整輪 120 秒未達成，後續規則須實機量測。

@@ -2,6 +2,7 @@
 """regress_line.py（同一版號線的基準、驗收判定、不穩定）：暫存 git repo，不碰真 repo。"""
 import importlib.util
 import io
+import json
 import os
 import subprocess
 import tempfile
@@ -209,6 +210,85 @@ class Regressed(Repo):
         self.report("aaaaaa004", "0.9.0-rc.4", {"T-1": "FAIL"}, script=self.s)
         self.assertEqual(self.reg("aaaaaa004", "eee", "0.9.0-rc.5"), (1, ""))
         self.assertEqual(self.run_main("regressed", "T-1", "--base", f"{BOOT}/regress-aaaaaa004.md", "--exclude", "eee")[0], 1)   # 本線不明
+
+
+
+class MainVersion(unittest.TestCase):
+    """2026-12-25：main 部署的版號 0.12.0-main.g<sha9> 不得讓 ver_key 拋例外（PR #817 review FAIL）。"""
+    def test_ver_key_strips_prerelease_suffixes(self):
+        self.assertEqual(L.ver_key("0.12.0-main.gabc123def"), (0, 12, 0))
+        self.assertEqual(L.ver_key("0.11.0-rc.3"), (0, 11, 0))
+        self.assertEqual(L.ver_key("0.11.0"), (0, 11, 0))
+
+    def test_applicable_with_main_line_does_not_raise(self):
+        vs = [("T-1", "FAIL", "0.11.0"), ("T-1", "PASS", "0.10.0")]
+        self.assertEqual(L.applicable(vs, "0.12.0-main.gabc123def")[2], "0.11.0")
+
+
+class NormLine(unittest.TestCase):
+    """PR #818 review FAIL：main 版號的 --line 須正規化為 X.Y.Z，才能比到驗收檔自身的 0.12.0 判定。"""
+    def test_norm_line(self):
+        self.assertEqual(L.norm_line("0.12.0-main.gabc123def"), "0.12.0")
+        self.assertEqual(L.norm_line("0.11.0-rc.3"), "0.11.0")
+        self.assertEqual(L.norm_line(""), "")
+
+    def test_main_line_prefers_same_line_verdict(self):
+        vs = [("T-1", "FAIL", "0.11.0"), ("T-1", "PASS", "0.12.0")]
+        self.assertEqual(L.applicable(vs, L.norm_line("0.12.0-main.gabc123def"))[1], "PASS")
+
+
+class MainVerdict(Repo):
+    """main 部署的 verdict 不走版本線：取檔案中最新一段判定（PR #818 review：placeholder 0.0.0 不得蓋過較新判定）。"""
+    def test_main_verdict_uses_latest_section(self):
+        h1, h2 = "a" * 40, "b" * 40
+        self.commit(f"{ACC}/T-1.md", "\n".join([
+            "# 驗收 T-1", "## 重驗（v0.11.0-rc.1）", "ACCEPTANCE PASS", "",
+            f"## 重驗（部署 ommd @ {h1[:9]}）", "ACCEPTANCE FAIL", "",
+            f"## 重驗（部署 ommd @ {h2[:9]}）", "ACCEPTANCE PASS", ""]))
+        ph = "0.0.0-main.g" + "c" * 9
+        self.assertEqual(self.run_main("verdict", "T-1", "--line", ph), (0, ""))
+
+    def test_main_verdict_latest_fail_blocks(self):
+        self.commit(f"{ACC}/T-1.md", "\n".join([
+            "# 驗收 T-1", "## 重驗（v0.11.0-rc.1）", "ACCEPTANCE PASS", "",
+            "## 重驗（部署 ommd @ aaaaaaaaa）", "ACCEPTANCE FAIL", ""]))
+        rc, out = self.run_main("verdict", "T-1", "--line", "0.0.0-main.g" + "c" * 9)
+        self.assertEqual(rc, 1)
+
+
+class MainMode(Repo):
+    """2026-12-25 不再管理版本：main 部署只以 hash 與 commit 祖先關係判定（不看版號、不分版本線）。"""
+    def setUp(self):
+        super().setUp()
+        self.c1 = self.commit("src/a.txt", "1\n")
+        self.report(self.c1, "0.0.0-main.g" + self.c1[:9], {"T-1": "FAIL"})
+        self.c2 = self.commit("src/a.txt", "2\n")
+        self.report(self.c2, "0.0.0-main.g" + self.c2[:9], {"T-1": "PASS"})
+        self.c3 = self.commit("src/a.txt", "3\n")
+        self.stamp = self.r / "deployed.json"
+        self.stamp.write_text(json.dumps({"hash": self.c3, "semver": "0.0.0-main.g" + self.c3[:9]}), encoding="utf-8")
+
+    def test_base_is_newest_ancestor_report(self):
+        rc, out = self.run_main("base", "--stamp", str(self.stamp))
+        self.assertEqual((rc, out), (0, f"{BOOT}/regress-{self.c2}.md"))
+
+    def test_non_ancestor_report_is_ignored(self):
+        self.g("checkout", "-q", "-b", "side", self.c1)
+        side = self.commit("src/side.txt", "s\n")
+        self.report(side, "0.0.0-main.g" + side[:9], {"T-1": "PASS"})
+        self.g("checkout", "-q", "main")
+        rc, out = self.run_main("base", "--stamp", str(self.stamp))
+        self.assertEqual(out, f"{BOOT}/regress-{self.c2}.md")
+
+    def test_regressed_uses_ancestry_not_version(self):
+        rc, out = self.run_main("regressed", "T-1", "--base", f"{BOOT}/regress-{self.c1}.md", "--exclude", self.c3,
+                                "--stamp", str(self.stamp), "--script", "")
+        self.assertEqual(rc, 0)
+        self.assertIn("曾 PASS", out)
+
+    def test_main_mode_detection(self):
+        self.assertTrue(L.main_mode("0.0.0-main.gabc123def"))
+        self.assertFalse(L.main_mode("0.11.0-rc.3"))
 
 
 if __name__ == "__main__":

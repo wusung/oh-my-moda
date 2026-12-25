@@ -72,7 +72,9 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     println!("Type /help for available commands.");
     io::stdout().flush().unwrap();
     let current_dir = current_dir_display();
-    let settings = Arc::new(crate::tools::with_tool_rules(settings, &args.allowed_tools, &args.disallowed_tools)); // REQ-013
+    let mut settings = crate::tools::with_tool_rules(settings, &args.allowed_tools, &args.disallowed_tools); // REQ-013
+    crate::tools::apply_tool_selection(&mut settings, &args); // SA-017：工具清單只在此決定一次
+    let settings = Arc::new(settings);
     // BOOT-2: non-slash input goes through the agent tool loop, backed by the
     // Anthropic Messages API model. --model selects the session's initial model.
     // D-056：與 -p 共用 settings.model_name()；ANTHROPIC_MODEL 只當舊名，見 settings.rs。
@@ -83,16 +85,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let mut agent = Agent::new(initial_model, settings.clone()).with_bare(args.bare);
     // REQ-197-01：session 啟動時建立 scratchpad（session-id 與 ~/.moda/sessions/<id> 一致）。
     if let Some(id) = active_session { agent.init_scratchpad(&id); }
-    // Register basic tools unless in restricted mode
-    if !args.restricted {
-        agent.register_tool(ReadTool::new());
-        agent.register_tool(WriteTool::new());
-        agent.register_tool(EditTool::new());
-        agent.register_tool(BashTool::new());
-        agent.register_tool(GlobTool::new());
-        agent.register_tool(GrepTool::new());
-        agent.register_tool(WebFetchTool::new());
-    }
     crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, strict_mcp_config, args.restricted).await;
     agent.prompt_suggestions = args.prompt_suggestions;
     display_welcome_screen(&current_dir, &model_name);
@@ -119,7 +111,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         }
     }
     oh_my_moda_cli::statusline::init(oh_my_moda_cli::statusline::SessionInfo::new(active_session, ommd_version(), args.name.clone()), settings.statusline.clone(), !args.safe_mode); // REQ-076（SA-096）
-    agent.register_tool(oh_my_moda_agent::tool::BashTool::new());
     // FR-045-02/03/04: load the plugin archive downloaded from --plugin-url.
     if !args.safe_mode {
         if let Some(zip) = plugin_zip {
@@ -392,7 +383,10 @@ async fn handle_input_line(
     }
 
     if usage_view::command(input, slash_handler, agent).await { return true; } // REQ-081
-    if input.starts_with('/') {
+    // D-102：頂層 /<技能> 取得技能內文後與一般訊息相同，送進模型（與 /skill <名稱> 同一查找路徑）。
+    let skill_prompt = if input.starts_with('/') { slash_handler.top_level_skill_prompt(input).await } else { None };
+    let input = skill_prompt.as_deref().unwrap_or(input);
+    if skill_prompt.is_none() && input.starts_with('/') {
         match slash_handler.handle_command(input).await {
             Ok(output) => println!("{}", output),
             Err(e) => eprintln!("Error: {}", e),
