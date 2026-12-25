@@ -4,6 +4,9 @@
 //! [`Sandbox::command`] 建立命令：環境清空、HOME 與 XDG 目錄都在暫存目錄，不成立就 panic、不執行。
 #![cfg(target_os = "linux")]
 
+#[path = "common/signals.rs"]
+mod signals;
+
 use serde_json::{json, Value};
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -327,7 +330,7 @@ impl Term {
                 if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
                     return Err(std::io::Error::last_os_error());
                 }
-                Ok(())
+                signals::restore_defaults()
             });
         }
         Self { child: cmd.spawn().unwrap(), master, out }
