@@ -40,3 +40,5 @@ Unknown command: /resume
 - 名稱比對採區分大小寫的精確比對（PM 裁定）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #840 f47912d1286b32a96798adfa935f09e0b206f9b7（pr_merge.py）
