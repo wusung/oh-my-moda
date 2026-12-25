@@ -78,3 +78,20 @@
 - 派工單：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-288-lead.md`（分支從 main 開）。
 - **排序：** … → SA-383（High）→ **D-288（Medium）** → D-286（Medium）→ SA-384 → D-243 等。
 - **Done：** D-288 排程完成，待名額。
+
+### 排程追加：D-289、D-290（lead，2026-12-26）
+- **D-289**（High，安全）：D-235 AC-189-22，Bash 重定向可經符號連結寫入他 worktree。派工單 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-289-lead.md`（分支從 main 開）。
+- **D-290**（High）：D-245 K5，`ALL_PROXY` 代理主機 DNS 失敗訊息缺變數名、重試 10 次。派工單 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-290-lead.md`（分支從 main 開）。
+- **排序：** FLAKY-d226 → D-287 → **D-289** → **D-290** → D-177 Redo → D-114 Redo → SA-383 → D-288 → D-286 → SA-384 → D-243。
+- **Done：** D-289、D-290 排程完成，待名額。
+
+### 結案：D-283 已合入（lead，2026-12-26）
+- PR #800 MERGED（`3a5bb9e72`），報告 `312eeb5ac` 在 main 內，worktree 已移除。D-283 項目自排程撤銷（chat 修後已合入）。
+- **排序（不含 D-283）：** FLAKY-d226 → D-287 → D-289 → D-290 → D-177 Redo → D-114 Redo → SA-383 → D-288 → D-286 → SA-384 → D-243。REGRESS-37f7cf48f（PR #806）與 D-243（PR #789）仍為 chat 修，不在 swe 排程。
+- **Done：** D-283 結案。
+
+### 排程追加：D-291（lead，2026-12-26）
+- PM 登錄 defect（`45ac20a7d`，Pending，Medium）：`ommd plugin details` 本機安裝顯示 `Path: default`（取 `source` 標籤，未讀 `InstalledPlugin.path`）。D-267 維持 Deployed。
+- 派工單：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-291-lead.md`（分支從 main 開）。
+- **排序：** … → D-288（Medium）→ **D-291（Medium）** → D-286（Medium）→ SA-384 → D-243。
+- **Done：** D-291 排程完成，待名額。

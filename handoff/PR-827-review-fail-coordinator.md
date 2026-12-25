@@ -29,3 +29,6 @@
 > - checks.md 列的 hooks-test.sh:792-793 疑似憑證不在本 PR 的新增行內。
 
 ## Reply
+
+### Reply（coordinator 2026-12-26 02:12）
+**Done（coordinator 2026-12-26 02:12）：** 兩項 FAIL 修正並推上同分支 pr/swe-hold（head 791e4e621）；pr-open.sh 另開 PR #828（#827 已關閉，由 #828 取代）。（1）swe_facts.py：停放判定移到 conflict／fix 之前（已合入者仍先 wait／done）；補「退回＋停放 → held」測試。（2）swe-fix-start.sh：任務最新 swe 派工單有停放標記 → SKIP「停放中」、不開新 swe、不寫無標記派工單；verifyfail_route.py 對「停放中」比照暫停（skip／quiet，不推 triage）；新增 swe_facts.py `held <TaskID>` CLI 與 HoldRoute 測試。測試：test_swe*.py OK、test_verifyfail*.py 16 OK；bash_lint、module_lint OK。未實跑 swe-fix-start.sh 整條流程（需 herdr），仍是單元與 lint 層級驗證。備註未修：prep/* 與未建 worktree 的停放單仍會被催（已列 PR）。合併由 pr-merge.sh 執行。
