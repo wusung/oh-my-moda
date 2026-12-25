@@ -20,3 +20,5 @@
 
 - 新增 `tests/common/signals.rs`：`restore_defaults()` 在子行程 `exec` 前還原訊號，`common/pty.rs`、`d155`、`sa314_support` 使用。
 - `d114_git_matrix.rs` 固定 `PAGER=cat`。
+
+**已合入：** PR #830 cf294370aad0f67d7516b458fefcfc5f30e1959c（pr_merge.py）
