@@ -30,3 +30,5 @@
 **需注意：** memory project-retire-watchdog 記錄使用者 2026-12-12 決定 watchdog 最終移除，且「設計先交使用者確認再實作」。第 1 點是補丁，第 3 點是新稽核職責；實作前請使用者確認 watchdog 是否仍保留。
 
 **本輪未改任何程式。** #818 目前 OPEN（head 534f526a0，review 進行中）。
+
+**進度（coordinator 2026-12-25 18:30）：** 調查結果與設計已寫入本單 Reply。#818 已合併，實作仍待使用者確認 watchdog 是否保留（project-retire-watchdog 的決定）。未寫 Done。
