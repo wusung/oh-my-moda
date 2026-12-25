@@ -26,3 +26,12 @@
 **不改 backlog，不改產品程式，不判定。** 發現缺陷只記錄。
 
 ## Reply
+
+**Done：** (1)～(3) 補測完成，僅補測、未判定。
+- 腳本：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/D-113-paths.sh`，commit `31914a2cd`。
+- 驗收檔：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-113.md`「## 重驗（補測）」段，commit `a41bd6091`。
+- 執行檔 sha256：`cb0bead172791983cda802b78eb5dc9579f37f30bae43234796c05913d833893`（`/home/ubuntu/.cargo/bin/ommd`），部署 `00c66170a`。
+- (1) subagent：`forward-subagent` 未信任 rc=1、模型POST=0、訊息含 endpoint.test 與 `--trust-workspace`；信任時 POST=1。`subagent create` 未信任仍 rc=0 建立成功（與交接單預期不符，記錄為觀察）。
+- (2) remote control：未信任 rc=1、伺服器未啟動、訊息含 `--trust-workspace`（不含主機）；信任時伺服器就緒、AUTH 成功、模型 POST=1，但 60 秒內未收到回覆，`/cost` 診斷亦無回覆。遠端路徑的黑箱證據不完整，原因未判定。
+- (3) 分類器：未信任 rc=1、POST=0；信任時分類器請求=1、工具執行。
+- 已通知 rel-pm（wD:p2NZ）。
