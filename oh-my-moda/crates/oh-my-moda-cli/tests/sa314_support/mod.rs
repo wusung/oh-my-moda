@@ -168,20 +168,27 @@ pub struct Env {
     base: TempDir,
     settings: Value,
     vars: Vec<(String, String)>,
+    home: String,
 }
 
 impl Env {
     pub fn new() -> Self {
         let base = tempfile::Builder::new().prefix("ommd-sa314-").tempdir().unwrap();
-        for dir in ["home/.ommd", "work", "sessions", "memory", "scratch", "tmp", "interrupts", "log"] {
+        for dir in ["home/.ommd", "registry", "work", "sessions", "memory", "scratch", "tmp", "interrupts", "log"] {
             std::fs::create_dir_all(base.path().join(dir)).unwrap();
         }
         std::fs::write(base.path().join("secret.txt"), "SECRET\nSECRET\nSECRET\n").unwrap();
-        Self { base, settings: json!({"permissions": {"allow": ["Bash"]}}), vars: Vec::new() }
+        Self { base, settings: json!({"permissions": {"allow": ["Bash"]}}), vars: Vec::new(), home: "home".into() }
     }
 
     pub fn at(&self, rel: &str) -> PathBuf {
         self.base.path().join(rel)
+    }
+
+    /// 之後啟動的會話以 `rel`（相對於此 Env）當作 `HOME`；預設 `home`。設定檔一併寫入該處。
+    #[allow(dead_code)]
+    pub fn use_home(&mut self, rel: &str) {
+        self.home = rel.to_string();
     }
 
     pub fn setting(mut self, key: &str, value: Value) -> Self {
@@ -226,13 +233,17 @@ impl Env {
     }
 
     pub fn command(&self, args: &[&str], port: u16) -> Command {
-        std::fs::write(self.at("home/.ommd/settings.json"), self.settings.to_string()).unwrap();
+        let home = self.at(&self.home);
+        std::fs::create_dir_all(home.join(".ommd")).unwrap();
+        std::fs::write(home.join(".ommd/settings.json"), self.settings.to_string()).unwrap();
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
         cmd.args(args)
             .env_clear()
             .env("PATH", std::env::var("PATH").unwrap_or_default())
             .env("LC_ALL", "C.UTF-8")
-            .env("HOME", self.at("home"))
+            .env("HOME", home)
+            // D-287：登記根目錄固定在本 Env 的 tempdir，不觸碰真實家目錄（僅測試建置生效）。
+            .env("OMMD_TEST_REGISTRY_ROOT", self.at("registry"))
             .env("TMPDIR", self.at("tmp"))
             .env("OMMD_SESSIONS_DIR", self.at("sessions"))
             .env("OMMD_MEMORY_DIR", self.at("memory"))

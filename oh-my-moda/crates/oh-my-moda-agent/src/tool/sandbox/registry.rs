@@ -156,7 +156,7 @@ pub(super) fn report(restored: &[Restored]) {
 
 /// 本使用者的登記目錄。
 pub(super) fn dir() -> io::Result<PathBuf> {
-    let home = dirs::home_dir().ok_or_else(|| io::Error::other("找不到家目錄"))?;
+    let home = link_registry::registry_home().ok_or_else(|| io::Error::other("找不到家目錄"))?;
     link_registry::make_reachable(&home);
     Ok(link_registry::dir(&home))
 }

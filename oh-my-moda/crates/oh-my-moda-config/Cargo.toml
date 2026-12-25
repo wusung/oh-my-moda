@@ -3,6 +3,10 @@ name = "oh-my-moda-config"
 version = "0.1.0"
 edition = "2024"
 
+# D-287 裁決 A：測試用登記根目錄（僅 cli 的 dev-dependency 啟用，release 不編入）。
+[features]
+test-registry-root = []
+
 [dependencies]
 serde = { workspace = true }
 serde_yaml = { workspace = true }

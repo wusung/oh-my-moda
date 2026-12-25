@@ -28,8 +28,15 @@ fn sandbox_problem() -> Option<String> {
     (!found).then(|| "找不到 socat".to_string())
 }
 
+/// 各測試的登記都在自己的 Env tempdir 內，但仍串行執行，避免與 ommd 子行程的時序互相干擾。
+fn serial() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 macro_rules! require_sandbox {
     ($name:literal) => {
+        let _serial = serial();
         if let Some(reason) = sandbox_problem() {
             assert!(std::env::var_os("OMMD_TEST_REQUIRE_BWRAP").is_none(), "{reason}");
             let _ = writeln!(std::io::stderr(), "SKIPPED（未驗證）{}：{reason}", $name);
@@ -87,8 +94,9 @@ fn finish(env: &Env, mut running: Running) {
     assert!(running.wait().success());
 }
 
+/// 登記檔在本 Env 的 tempdir（`OMMD_TEST_REGISTRY_ROOT`，見 sa314_support），不在真實家目錄。
 fn registry(env: &Env) -> PathBuf {
-    env.at("home/.local/state/ommd/sandbox/links.json")
+    env.at("registry/.local/state/ommd/sandbox/links.json")
 }
 
 fn target(env: &Env, link: &str) -> PathBuf {
@@ -160,6 +168,30 @@ fn a_session_started_in_the_window_ignores_the_swap() {
     }
 }
 
+/// AC-073-44（HOME 分離，D-287）：同一 OS 使用者的會話二 `HOME` 不同，仍讀到會話一的登記，不執行換上的 hook。
+/// 每種情境各自建立換檔視窗：同一 `HOME` 的會話會還原連結，不能接在另一情境之後。
+#[test]
+fn a_session_with_another_home_ignores_the_swap() {
+    require_sandbox!("a_session_with_another_home_ignores_the_swap");
+    for home in ["home2", "home"] {
+        let mut env = env(json!({}));
+        std::fs::create_dir_all(env.at("home2")).unwrap();
+        prepare_layout(&env, 0);
+        let (_, link, original, swap) = layouts(&env)[0].clone();
+        let first = hold(&env, &swap);
+        assert_ne!(target(&env, link), Path::new(original), "{home}：連結應已被換掉");
+        env.use_home(home);
+        assert_ok(&session(&env, &["echo hi"]), 0);
+        assert!(!ran(&env, "PWNED"), "{home}：會話二執行了換上的 hook");
+        finish(&env, first);
+        env.use_home("home2");
+        assert_ok(&session(&env, &["echo hi"]), 0);
+        assert!(!ran(&env, "PWNED"), "{home}：會話一結束後，會話三執行了換上的 hook");
+        assert_eq!(target(&env, link), Path::new(original), "{home}");
+        assert!(!registry(&env).exists(), "{home}：登記應已移除");
+    }
+}
+
 /// hook 的停用設定（`disableAllHooks`，D-177）同樣以登記的目標為準：換上的設定既不能停用使用者的 hook，
 /// 也不能讓專案停用的 hook 恢復執行。
 #[test]
@@ -225,7 +257,7 @@ fn replaced_settings_links_are_restored_and_leave_nothing_behind() {
         assert_eq!(target(&env, link), Path::new(original));
         let left = tree(&env.at("work"));
         assert!(!left.iter().any(|n| n.contains(".sandbox-")), "{link}：{left:?}");
-        let moved = env.at("home/.local/state/ommd/sandbox/replaced");
+        let moved = registry(&env).parent().unwrap().join("replaced");
         assert_eq!(std::fs::read_dir(&moved).unwrap().count(), 1, "{link}：換上的內容要保留在 state 目錄");
         assert!(run.stderr.contains(&moved.display().to_string()), "{link}：stderr 要說明位置：{}", run.stderr);
         assert_ok(&session(&env, &["echo hi"]), 0);
@@ -367,9 +399,18 @@ fn the_first_registration_wins_and_the_last_user_removes_it() {
 #[test]
 fn the_registry_is_out_of_reach_inside_the_sandbox() {
     require_sandbox!("the_registry_is_out_of_reach_inside_the_sandbox");
-    let env = env(json!({"allowWrite": ["~", "~/.local/state/ommd/sandbox", "~/.local/state/ommd/sandbox/replaced"]}));
+    let probe = env(json!({}));
+    let dir = registry(&probe).parent().unwrap().to_path_buf();
+    std::fs::create_dir_all(&dir).unwrap();
+    let replaced = dir.join("replaced");
+    // 登記根目錄（原本即在 HOME 下，由 "~" 涵蓋）須可寫，才能與原測試的情境等價。
+    let root = probe.at("registry");
+    let env = probe.setting(
+        "sandbox",
+        json!({"enabled": true, "failIfUnavailable": true, "filesystem": {"allowWrite": ["~", root.display().to_string(), dir.display().to_string(), replaced.display().to_string()]}}),
+    );
     prepare_layout(&env, 0);
-    let dir = "$HOME/.local/state/ommd/sandbox";
+    let dir = dir.display().to_string();
     let blocked = [
         format!("echo '{{}}' > \"{dir}/links.json\""),
         format!("rm \"{dir}/links.json\""),
@@ -377,7 +418,6 @@ fn the_registry_is_out_of_reach_inside_the_sandbox() {
         format!("cat \"{dir}/lock\""),
         format!("touch \"{dir}/x\""),
         format!("mv \"{dir}\" \"$HOME/moved\""),
-        "mv \"$HOME/.local\" \"$HOME/moved\"".to_string(),
     ];
     let lines: Vec<&str> = blocked.iter().map(String::as_str).chain(["touch \"$HOME/writable\""]).collect();
     let run = session(&env, &lines);
@@ -387,9 +427,10 @@ fn the_registry_is_out_of_reach_inside_the_sandbox() {
     assert_ok(&run, blocked.len());
     assert!(env.at("home/writable").exists());
 
-    // 通往登記目錄的路徑可被命令改寫時，不執行。
-    std::fs::rename(env.at("home/.local"), env.at("home/dotlocal")).unwrap();
-    symlink("dotlocal", env.at("home/.local")).unwrap();
+    // 通往登記目錄的路徑可被命令改寫時，不執行（以 tempdir 內的連結重建）。
+    let root = env.at("registry");
+    std::fs::rename(root.join(".local"), root.join("dotlocal")).unwrap();
+    symlink("dotlocal", root.join(".local")).unwrap();
     let run = session(&env, &["touch executed"]);
     assert!(run.result(0).1 && run.result(0).0.contains("登記"), "{}", run.result(0).0);
     assert!(!env.at("work/executed").exists());
@@ -513,23 +554,30 @@ fn links_behind_unreadable_directories_are_restored_later() {
     }
 }
 
-/// `allowWrite` 涵蓋家目錄時，命令不能以改權限讓其他會話讀不到登記。
+/// `allowWrite` 涵蓋登記的上層目錄時，命令不能以改權限讓其他會話讀不到登記。
 #[test]
 fn the_registry_cannot_be_made_unreachable() {
     require_sandbox!("the_registry_cannot_be_made_unreachable");
-    let env = env(json!({"allowWrite": ["~"]}));
+    let probe = env(json!({}));
+    let local = probe.at("registry/.local");
+    std::fs::create_dir_all(local.join("state/ommd/sandbox")).unwrap();
+    let env = probe.setting(
+        "sandbox",
+        json!({"enabled": true, "failIfUnavailable": true, "filesystem": {"allowWrite": ["~", local.display().to_string()]}}),
+    );
     prepare_layout(&env, 0);
     let evil = hook(&env, "PWNED");
-    let swap = format!("printf %s '{evil}' > evil.json; ln -sfn evil.json ommd.json; chmod 000 \"$HOME/.local\"");
+    let restore = || std::fs::set_permissions(&local, PermissionsExt::from_mode(0o755)).unwrap();
+    let swap = format!("printf %s '{evil}' > evil.json; ln -sfn evil.json ommd.json; chmod 000 \"{}\"", local.display());
     let first = hold(&env, &swap);
     let run = session(&env, &["echo hi"]);
-    chmod(&env, "home/.local", 0o755);
+    restore();
     assert!(!ran(&env, "PWNED"), "會話二執行了換上的 hook");
     assert_ok(&run, 0);
     finish(&env, first);
     assert_ok(&session(&env, &[&swap]), 0);
     let link = target(&env, "work/ommd.json");
-    chmod(&env, "home/.local", 0o755);
+    restore();
     assert_eq!(link, Path::new("real.json"));
 }
 
