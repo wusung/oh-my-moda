@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-813-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 7a2b70f129b3a60b7a310e371abfa38084611029
+**Review：** FAIL
+- D-284｜實作缺陷｜主 session 進入 worktree 後，Interrupt hook 仍拿到原專案目錄並在該處執行：oh-my-moda/crates/oh-my-moda-cli/src/turn_interrupt.rs:48 的 TurnInterruptConfig::for_session 仍用 std::env::current_dir()，而本 PR 已讓 EnterWorktree 不再呼叫 set_current_dir。重現：設定 Interrupt hook（例如 `pwd >> /tmp/h.log; git status`），互動模式主 session 執行 EnterWorktree，下一回合按 Esc（或 ommd stop、逾時）；run_agent_turn（turn_interrupt.rs:187，goal 評估走 interactive/goal_loop.rs:193）把行程目錄傳給 oh-my-moda-hooks/src/interrupt.rs:75 的事件 cwd，新增的 oh-my-moda-hooks/src/hook/spawn.rs 邏輯再以它設 current_dir，結果 hook 的 stdin cwd 與實際執行目錄都是主工作樹，不是 worktree（會改檔的 hook 會改到主工作樹）。PR 前行程目錄已切到 worktree，屬本 PR 造成的回歸，違反派工「找出所有讀 std::env::current_dir() 的位置，逐一改寫或列出理由」（此處未列）。修正：改讀 oh_my_moda_agent::exec_cwd::current()，並補「切換單元目錄後 for_session 的 cwd 指向該目錄」的測試。
+
+查核範圍：Bash、檔案工具（FileTarget 以執行單元目錄組絕對路徑）、權限判定、環境區塊、hook 子行程、/code-review、子代理單元隔離與 D-285 顯示路徑，除上列項目外未發現需擋下的缺陷。本輪未執行任何建置或測試。
+
+**備註：**
+- 同類殘留（建議本次一併處理）：oh-my-moda/crates/oh-my-moda-agent/src/code_conventions/prompt.rs:141（agent.rs:570 每回合呼叫）仍讀行程目錄，進入 worktree 後系統提示的程式碼慣例仍取樣自原目錄；PR 說明已列為未做項目。
+- oh-my-moda/crates/oh-my-moda-agent/src/agent.rs:667 的 load_claude_md 仍讀行程目錄；主 session 進入 worktree 後才建立的子代理，會載入原目錄的 AGENTS.md 階層。
+- PR 說明未逐一列出其餘仍讀 std::env::current_dir() 的位置與理由（派工要求），重推時建議補上清單。
+- scripts/module-baseline.json 的變更只下修基準值。
