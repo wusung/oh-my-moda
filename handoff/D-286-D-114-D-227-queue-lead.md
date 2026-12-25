@@ -102,3 +102,9 @@
 - **排序：** FLAKY-d226 → D-287 → D-289 → D-290 → **D-293** → D-292（待 D-293 合入）→ D-177 Redo → D-114 Redo → SA-383 → D-288 → D-291 → D-286 → SA-384 → D-243。
 - D-183 #6（PostToolUse）不屬 D-183 修正，依 triage 歸 SA-346（Blocked，待 D-196、D-202），本單不派。
 - **Done：** D-292、D-293 排程完成，待名額。
+
+### 排程追加：D-296、D-297（Highest，lead，2026-12-26）
+- **D-296**（Highest）：D-200 多列使用者訊息後續列無底色、未填寬（#01b、#01c）。派工單 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-296-lead.md`（分支從 main 開；舊 D-200 verify-fail 為 PR #737 衝突紀錄，不沿用）。
+- **D-297**（Highest）：D-195 `/resume <名稱>` 帶參數未分派（AC-207-16 #3）。派工單 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-297-lead.md`（分支從 main 開）。PM 語意裁定：精確比對，找不到則說明並維持原會話。
+- **排序：** FLAKY-d226（main 紅燈）→ **D-296 → D-297（Highest）** → D-287 → D-289 → D-290 → D-293 → D-292 → D-177 Redo → D-114 Redo → SA-383 → D-288 → D-291 → D-286 → SA-384 → D-243。
+- **Done：** D-296、D-297 排程完成，待名額。
