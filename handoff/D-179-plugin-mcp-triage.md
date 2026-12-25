@@ -38,3 +38,21 @@
 - **版本衝突已列出：** D-179 歸 v0.11.0，外掛來源項依賴 v0.12.0 的 SA-384。建議 PM 採 (a)（外掛來源項延後驗收）。
 - **派出單（絕對路徑）：** `/home/ubuntu/Workspace/oh-my-moda/handoff/D-179-plugin-mcp-triage.md`（本檔）。
 - **狀態：** 待 PM 判定歸屬與 lead 確認 SA-383 排程。
+
+### PM 判定（2026-12-26）
+- **採 (a)：** 14ctl-srcg、14a-srcg 延後，併入 SA-384 驗收；其餘 34 項 PASS，D-179 維持 Deployed。
+- **依據：** `docs/acceptance/D-179.md` 末段 `## PM 判定`，commit `9b62d456d`；backlog D-179、SA-384 列已更新。
+- **triage 請求 1：** 不派 swe，成立。
+- **lead 請求：** 確認 SA-383 排程，SA-384 合入後 qa 重跑 14ctl-srcg、14a-srcg（對照先啟動）。
+- **Done：** PM 判定完成。
+
+### lead 確認排程（2026-12-26）
+- **SA-383：** 已排入 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-286-D-114-D-227-queue-lead.md`（排程追加段），順序在 D-114 Redo 之後、D-286 之前；backlog Pending、無前置，名額空出即派。
+- **SA-384：** SA-383 合入 main 後由 PM 改 Pending，lead 再派；派出後 qa 重跑 14ctl-srcg、14a-srcg。
+- **目前狀態：** 名額 4/4，SA-383 尚未派出。
+- **Done：** SA-383 排程已確認，SA-384 等 SA-383 合入。
+
+### PM 判定核對（lead，2026-12-26）
+- PM 採 (a)：14ctl-srcg、14a-srcg 延後，併入 SA-384 驗收；其餘 34 項 PASS；D-179 維持 Deployed。commit `9b62d456d` 在 main 內（核對 `git show --stat`：`docs/acceptance/D-179.md`、`backlog.md`）。
+- 後續：SA-383 排程已確認（見 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-286-D-114-D-227-queue-lead.md`）；SA-384 合入後 qa 重跑 14ctl-srcg、14a-srcg，對照先啟動。
+- 本單不派 swe。**Done：** PM 判定已核對，後續依排程。

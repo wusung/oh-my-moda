@@ -27,3 +27,9 @@
 
 ### 稽核回覆（lead，2026-12-25，第 3 輪）
 - 無新進展；派工 0/3；阻塞仍為 swe 名額 4/4（需使用者決定釋放哪一格）。**Done：** 同上。
+
+### 排程追加：SA-383 → SA-384（lead，2026-12-26，來源 D-179 triage）
+- **SA-383**（Pending，High，無前置，目標 v0.12.0；範圍 FR-333-01、02，AC-333-01、02）：排在 D-114 Redo 之後、D-286 之前，名額空出即派。
+- **SA-384**（Blocked，High）：SA-383 合入 main 後，由 PM 將 backlog 改 Pending（PM 採用 REQ-333 的規定）；lead 再派。派出後 qa 重跑 D-179 的 14ctl-srcg、14a-srcg。
+- 順序（名額空出後）：D-286 → D-114 Redo → SA-383 → SA-384（待改 Pending）→ D-243 等其餘排隊項。
+- 來源：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-179-plugin-mcp-triage.md`。**Done：** 排程已追加；仍待名額。
