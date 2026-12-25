@@ -34,3 +34,9 @@
 - 核對 PM commit `64675e7dd` 存在；`311d755f5` 為 `00c66170a` 祖先。
 - 未派 swe-20262421；SA-119 依 PM 裁決視為 Deployed。
 - **Done：** #814 已關閉，SA-119 結案。
+
+### merge SA-119 稽核裁決（lead，2026-12-26）
+- **裁決：撤下（不續做）。** #814 已關閉（`gh pr view 814` → CLOSED）；內容僅 swe 筆記，無程式。PM 已判 SA-119 PASS 並 Deployed，不需續做，不重開。
+- **PR 紀錄：** 相關紀錄為 `handoff/SA-119-verify-fail.md`、`handoff/SA-119-merge-platform.md`（推進器產物）。未搬移至 `handoff/archive/`；搬移由推進器依稽核規則處理，lead 不代搬。
+- **backlog 狀態待 PM 確認：** 目前 backlog SA-119 列為 `Done`，但 PM 通知與本單前述記錄為 `Deployed`（PM 2026-12-25 裁決與 coordinator 通知：維持 Deployed）。lead 不改 backlog（PM 所有）。
+- **Done：** 撤下裁決完成；backlog 狀態請 PM 核對。
