@@ -319,3 +319,17 @@
 - **v0.11.0**：picks=1（`6bcef2b`，D-093），skipped=4，沒有變動。
 - **版號**：維持 v0.12.0（開放線），不變更。
 - **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh；Reply 區未寫「**規劃完成：**」，v0.12.0-rc.1 不切。
+
+### 複查（rel-pm，2026-12-25 10:25，main@4baafdaf7）：仍不能標記
+- `plan_done.py` rc=1。
+- **v0.12.0 預覽**（`scripts/release.sh --plan-picks 0.12.0`，唯讀）：`基底=main@4baafdaf7`，任務清單與 09:54 相同，計畫排除無，picks=0、reverts=0、skipped=0。
+- **D-187**：lead 已在 `handoff/D-187-redo-lead.md`（4baafdaf7 自動提交）派出重做，前置為 **PR #813（D-284，OPEN，未合入）**，#813 合入前不派、不開 worktree。切分支條件由「#804 合入」改為「#813 合入後 D-187 重做 PR 合入」，目前未達成。
+- **切分支條件**（更新後，未達成）：
+  - D-187：等 PR #813 合入，再由 lead 派重做。
+  - SA-303：In Progress，無合入紀錄。
+  - SA-050：Redo，第 1 批已合入（#797），待 PM 拆代號。
+  - 切點紀錄漏列修正：未完成。
+  - SA-017、D-145：台帳仍為 In Progress，程式已合入，待 lead 核對。
+- **v0.11.0**：picks=1（`6bcef2b`，D-093），skipped=4，沒有變動。
+- **版號**：維持 v0.12.0（開放線），不變更。
+- **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh；Reply 區未寫「**規劃完成：**」，v0.12.0-rc.1 不切。
