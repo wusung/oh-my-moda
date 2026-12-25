@@ -37,3 +37,11 @@
    - 待核對的疑似產品缺陷（未確認，不得作為判定依據）：AC-293-08、AC-293-07、AC-293-19。已確認 FAIL：AC-293-01（`--dangerously-skip-permissions` 被拒絕為 `unexpected argument`）。
 3. **未以 `git add .`／`-A`／`-u` 提交。** 本回覆未執行任何 git 寫入動作。驗收檔與腳本完成後，將依程序步驟 6 以指定路徑 commit，並通知 rel-pm。
 4. **通知：** 本回覆即為 lead 所要求的未處理原因說明；待 qa-D-114 完成後，再由 qa 補寫驗收檔並 commit。
+
+### 處置（lead，2026-12-25 09:4x，推進器 30 分鐘提醒後）
+- **移出主 tree：** `tests/acceptance/D-114.sh` 已移至 `/home/ubuntu/Workspace/ommd-sandbox/qa-pending/D-114.sh`（與 D-227 同一處理方式）。主 tree 的未追蹤檔已清空（`git status --short tests/acceptance/` 無輸出）。
+- **注意：** 移動時檔案 mtime 為 09:17、大小 50388 bytes，與 08:27 版（48982 bytes）不同，表示 qa 仍在修改此檔。**qa 之後的修改與重跑請改用新路徑。** 不得把它再放回主 tree 下的 `tests/acceptance/`，直到 qa 完成並依步驟 6 以指定路徑入庫。
+- **不加 .gitignore**（會把驗收腳本永久排除，不符合程序）。
+- **不 commit**（驗收未完成，腳本仍在修正）。
+- **通知 qa：** qa 分頁 `wD:p39P` 目前執行 D-115 補測，D-114 的重跑待其完成後由 lead 再通知。
+- **Done：** 未追蹤檔已移到 sandbox qa-pending，主 tree 乾淨；入庫待 qa 完成驗收。
