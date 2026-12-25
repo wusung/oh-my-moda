@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-841-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** cccd8b9121ad7b730dc2d925bf354224b99bb678
+**Review：** FAIL
+
+- D-287｜實作缺陷｜未達 D-287-lead.md 裁決 A 第 3、5 條（「測試各自指向 tempdir」「不得以任何方式觸碰真實家目錄」）：只有 `tests/sa314_support/mod.rs` 設定 `OMMD_TEST_REGISTRY_ROOT`；`tests/d141_sandbox_settings.rs:163-183` 與 `tests/sa317_managed_sandbox.rs:99-115` 只把 `HOME` 指向 tempdir。重現：有 bwrap／socat、外層未設該變數時跑 `cargo test --workspace`（例如 `object_sections_merge_and_deny_read_applies`、`managed_enabled_keeps_user_deny_read`）→ 沙箱命令經 `bwrap.rs:146-151` 呼叫 `registry::dir()` → 取 passwd 家目錄 → 對真實 `~/.local/state/ommd/sandbox` 執行 `make_reachable`、`Registry::open`、`recover`（可能改動使用者真實會話遺留的登記與連結）。修正前這些測試用的是 tempdir HOME。
+
+修正方向：所有會啟動沙箱的測試 harness 都把 `OMMD_TEST_REGISTRY_ROOT` 指向自己的 tempdir（上述兩支；另逐一盤點 `d196_hook_safety.rs`、`d235_worktree_state.rs` 等以 `HOME` 隔離的測試）。驗證時外層不要設該變數。PR 說明的實測是在外層設 `OMMD_TEST_REGISTRY_ROOT=<tmp>` 下執行，沒有 `env_clear` 的子行程會繼承它，因此測不出這個缺口；登記目錄 mtime 不變也不能證明未存取（`lock` 已存在且沒有連結要登記時，目錄內容不變）。
+
+**備註：**
+- `passwd_home()` 依裁決只用 `getpwuid_r`：uid 不在 passwd（例如容器以任意 uid 執行）或 passwd 家目錄不可寫時，即使 `HOME` 可用，沙箱命令也會失敗；原本可用。建議 lead 確認是否接受。
+- 升級前寫在 `$HOME`（與 passwd 家目錄不同者）下的登記不會遷移，新版讀不到，其中未還原的連結不會被處理。
+- `current()` 讀取登記失敗時 fail-open 屬既存問題，PR 已列出並另登錄 defect。
+- 本次為靜態審查，未執行任何測試；正式建置的登記位置改動本身未發現缺陷。
