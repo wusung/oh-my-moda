@@ -361,6 +361,7 @@
 |組織託管 CLAUDE.md、公告與版本閘|managed `claudeMd`、`companyAnnouncements`、`requiredMinimumVersion`／`requiredMaximumVersion`（啟動時版本閘）【來源: https://code.claude.com/docs/en/settings-reference.md（2026-12-25 擷取）；ommd 原始碼無命中】|未實作（PM 8d7f9e987 採用：版本閘比較 ommd 版本）|REQ-340-managed-announcements-version-gate.md|
 |沙箱代理埠、外部工具路徑與巢狀沙箱鍵|`sandbox.network.httpProxyPort`、`socksProxyPort`（使用者自備 proxy 時停用 ommd 網域清單）、`sandbox.socatPath`（managed）、`sandbox.enableWeakerNestedSandbox`【來源: https://code.claude.com/docs/en/settings-reference.md（2026-12-25 擷取）；ommd 原始碼與 REQ 無命中】|未實作（SA-404，PM 2026-12-25 採用；OQ-2：SA 已依 sandbox-admin-config 修訂為 CC 的 managed 條件規則，待 PM 確認）|REQ-341-sandbox-proxy-tool-path-settings.md|
 |功能開關與外掛清單鍵|`enableWorkflows`、`disableBundledSkills`、`prependPlugins`／`appendPlugins`；`showThinkingSummaries` 不適用（無 Ctrl+O 展開與折疊 stub，PM 查核）【來源: https://code.claude.com/docs/en/settings-reference.md（2026-12-25 擷取）；ommd 原始碼與 REQ 無命中】|未實作|待 PM 分派（OQ-1 enableWorkflows 預設；OQ-2 思考顯示歸屬；OQ-3 使用者層條件）|REQ-342-feature-switch-plugin-list-settings.md|
+|沙箱違規報告抑制、受管讀取路徑與檢視模式鍵|`sandbox.ignoreViolations`、`sandbox.filesystem.allowManagedReadPathsOnly`、`viewMode`【來源: https://code.claude.com/docs/en/settings-reference.md（2026-12-26 重新擷取）；REQ-073 第 87 行已延後 ignoreViolations；ommd 原始碼與 REQ 無命中】|未實作|待 PM 分派（OQ-1 違規報告機制；OQ-2 viewMode 範圍）|REQ-343-sandbox-violation-report-view-mode.md|
 
 ## Changelog 比對紀錄
 
