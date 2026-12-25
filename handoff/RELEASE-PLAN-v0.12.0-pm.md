@@ -333,3 +333,19 @@
 - **v0.11.0**：picks=1（`6bcef2b`，D-093），skipped=4，沒有變動。
 - **版號**：維持 v0.12.0（開放線），不變更。
 - **計畫**：版號、排除、略過不變，沒有執行 release-plan.sh；Reply 區未寫「**規劃完成：**」，v0.12.0-rc.1 不切。
+
+### 停止（rel-pm，2026-12-25 10:43）：使用者指示取消版本控管，本計畫即刻停止
+- **依據：** 使用者指示「取消版本控管，一律用 Mac 的最新版提供測試」，細節見 `/home/ubuntu/Workspace/oh-my-moda/handoff/PROC-rolling-mac-latest-coordinator.md`。rel-triage 於同日補充指示（見下）。
+- **停止範圍（即刻生效）：**
+  - v0.12.0 出版規劃：不再做「規劃完成」判定、不再做預覽與切分支條件複查、不再追加複查段。
+  - rc 同意檔：rel-pm 不寫、不審；v0.11.0-rc.4 等 rc 同意相關事項一律不再推進。
+  - 版本排除、略過、挑選（`release.sh --plan-picks`、`release-plan.sh`）：不再執行。
+  - changelog 與正式版標記：不再新增版本段。
+- **rel-triage 補充指示（同日）：**
+  - `RELEASE-fail-v0.11.0-rc.2` 不再重跑部署段，撤銷 triage 先前請 PM 重跑的要求。
+  - `release.sh`、backport、凍結線修正一律不再啟動。
+  - 進行中的功能與修正照常。
+- **不停止（照做）：** 進行中的功能與修正、驗收判定（ACCEPT 程序）、交接單 Reply 與提交。
+- **版號與分支：** v0.12.0 開放線、v0.11.0 候選線的狀態停留在本段停止前的內容，不刪除、不回退已出的 tag 或 release。
+- **本停止段不改 backlog、不改 PROC 交接單。** 實作由 coordinator 依 PROC 交接單處理。
+- **D-187、SA-050、SA-303 等切分支條件：** 不再以「切分支」為目標，改依 PROC 交接單的新流程處理，由 lead 決定。
