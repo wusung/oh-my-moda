@@ -4517,7 +4517,7 @@ stdio MCP 伺服器需要金鑰時，在該伺服器的 `env` 引用環境變數
 副作用（Linux）：
 
 - 除錯工具無法用於 ommd：`gdb -p`、`strace -p` 會被拒絕，當掉時也不會產生 core dump。以 root 執行的除錯工具不受影響。
-- 其他程式讀不到 ommd 行程的 `/proc/<PID>/cwd`、`exe`、`fd`。`lsof`、`fuser` 等工具不會列出 ommd 開啟的檔案。ommd 會把工作目錄、執行檔路徑，以及執行期間進入過的 worktree 登記在 `~/.local/state/oh-my-moda/active/<PID>`（每列以 Tab 分隔：啟動時間、路徑；正常結束與 SIGTERM 時刪除），專案的清理腳本（`scripts/py/tmp_gc.py`、`scripts/wt-cleanup.sh`）改讀這份登記判斷目錄是否使用中；登記讀不到或格式錯誤時，腳本不刪除並印出原因。
+- 其他程式讀不到 ommd 行程的 `/proc/<PID>/cwd`、`exe`、`fd`。`lsof`、`fuser` 等工具不會列出 ommd 開啟的檔案。ommd 會把工作目錄、執行檔路徑，以及執行期間進入過的 worktree 登記在 `~/.local/state/oh-my-moda/active/<PID>`（每列以 Tab 分隔：啟動時間、路徑；正常結束時刪除，被訊號結束時由下一次啟動清掉），專案的清理腳本（`scripts/py/tmp_gc.py`、`scripts/wt-cleanup.sh`）改讀這份登記判斷目錄是否使用中；登記讀不到或格式錯誤時，腳本不刪除並印出原因。
 - **已知限制（清理腳本）：** ommd 以開啟檔案占用的 TMP 內 `ommd-*` 目錄，若工作目錄與執行檔都不在其內，閒置達 `TMP_GC_AGE`（預設 6 小時）後可被 `tmp_gc.py --apply` 刪除。ommd 不登記開啟的檔案，此類目錄不在保護範圍內。
 - `ps`、`kill`、Ctrl+C、Ctrl+Z 與 `fg` 不受影響；ommd 執行的命令也不受影響，仍可除錯。
 - 設定失敗時（例如容器禁止 `prctl`）會印一行 `Warning: could not hide this process's environment …` 後照常執行，此時沒有這項保護。

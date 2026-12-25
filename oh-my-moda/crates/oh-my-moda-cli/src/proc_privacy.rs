@@ -29,5 +29,6 @@ pub fn protect() {}
 /// `main` 的第一個呼叫：先隱藏，再登記工作目錄供清理腳本判斷使用中（D-187）。
 pub fn start() {
     protect();
+    #[cfg(target_os = "linux")]
     crate::active_registry::enroll();
 }

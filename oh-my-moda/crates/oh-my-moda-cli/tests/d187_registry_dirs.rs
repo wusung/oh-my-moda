@@ -4,6 +4,8 @@
 mod d114_support;
 mod d235_support;
 
+use d114_support::pty::Pty;
+use d114_support::{alive, wait_for, Sandbox, READY};
 use d235_support::*;
 
 const X: &str = "d1870000-0000-4000-8000-000000000001";
@@ -32,4 +34,32 @@ fn entered_worktrees_stay_registered_until_exit() {
     assert_eq!(dirs(&out, 2), [main.clone(), n1.clone()], "進入後主目錄與 worktree 都在使用中");
     assert_eq!(dirs(&out, 4), [main, n1], "離開後保留到行程結束");
     assert_eq!(std::fs::read_dir(r.path(ACTIVE)).unwrap().count(), 0, "正常結束時刪除登記");
+}
+
+/// 在提示列等待輸入時收到 SIGTERM：MCP 伺服器仍會關閉（登記不得佔用訊號處置）；留下的登記由下一次啟動清掉。
+#[test]
+fn sigterm_at_the_prompt_still_stops_mcp_servers() {
+    let sb = Sandbox::new();
+    sb.trust(&["proj"]);
+    let fake = concat!(env!("CARGO_MANIFEST_DIR"), "/../oh-my-moda-mcp/tests/fixtures/fake_mcp_server.py");
+    // linger：stdin 關閉後不會自行結束。
+    let server = serde_json::json!({"command": "python3", "args": ["-I", fake, "linger"], "env": {"FAKE_MCP_PID_FILE": sb.path("pid")}});
+    sb.write("mcp.json", &serde_json::json!({"mcpServers": {"t": server}}).to_string());
+    let config = sb.path("mcp.json");
+    let mut pty = Pty::start(&sb, &["--strict-mcp-config", "--mcp-config", config.to_str().unwrap()]);
+    pty.wait_text(READY);
+    let server_pid = || std::fs::read_to_string(sb.path("pid")).ok().and_then(|s| s.trim().parse::<i64>().ok());
+    wait_for("MCP 伺服器啟動", || server_pid().is_some());
+    std::thread::sleep(std::time::Duration::from_millis(500)); // 等工具清單取得、回到提示列
+
+    let entries = || std::fs::read_dir(sb.path(ACTIVE)).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap());
+    let pid: i32 = entries().next().expect("登記檔").parse().unwrap();
+    // SAFETY: 只對本測試啟動的 ommd 送訊號。
+    assert_eq!(unsafe { libc::kill(pid, libc::SIGTERM) }, 0);
+    pty.exit_code();
+    let server = server_pid().unwrap();
+    wait_for("MCP 伺服器結束", || !alive(server));
+
+    assert_eq!(sb.run(&["-p", "hi"]).code, Some(0));
+    assert_eq!(entries().count(), 0, "殘留的登記由下一次啟動清掉");
 }

@@ -5,7 +5,8 @@
 //! 之後是執行期間進入過的目錄（EnterWorktree、ExitWorktree、`--worktree`，含子代理）。
 //! 目錄只增不減：行程自己的 cwd 不隨 EnterWorktree 改變，主 session 與各子代理也可能同時在不同目錄；多保留到行程結束，不會誤刪。
 //! `pid_start` 為 `/proc/self/stat` 第 22 欄（起始時間），腳本以它排除 pid 被重用的情形。
-//! 寫入失敗只印一行警告；行程結束（`main` 返回、`process::exit`）與 SIGTERM 時刪除；無法攔截的結束（SIGKILL）留下殘檔，腳本以 pid 存活與 `pid_start` 判定為不使用。
+//! 只在 Linux 編譯（`lib.rs`）：其他平台沒有 `/proc`，不登記，也不警告。
+//! 寫入失敗只印一行警告；行程結束（`main` 返回、`process::exit`）時刪除；被訊號結束時留下殘檔，腳本以 pid 存活與 `pid_start` 判定為不使用。
 
 use std::ffi::CString;
 use std::fs;
@@ -49,7 +50,7 @@ pub fn register_in(dir: &Path, pid: u32, pid_start: u64, paths: &[PathBuf]) -> i
 }
 
 /// 刪除 pid 已不存在、或 `pid_start` 不符（pid 被重用）的殘檔；行程仍在而內容無法解析的保留（清理腳本據此不刪除任何目錄）。
-/// SIGKILL 不會刪除登記，由下一次啟動清理。
+/// 被訊號結束的行程不會刪除登記，由下一次啟動清理。
 pub fn prune_stale(dir: &Path) {
     let Ok(read) = fs::read_dir(dir) else { return };
     for entry in read.flatten() {
@@ -97,52 +98,25 @@ fn on_enter(dir: &Path) {
     }
 }
 
-static TERM_PATH: OnceLock<CString> = OnceLock::new();
-static OLD_TERM: OnceLock<libc::sigaction> = OnceLock::new();
+static ENTRY: OnceLock<CString> = OnceLock::new();
 
-/// 刪除登記檔；只用 async-signal-safe 的呼叫。
 extern "C" fn unlink_entry() {
-    if let Some(path) = TERM_PATH.get() {
-        // SAFETY: unlink 為 async-signal-safe；路徑在安裝時已建立且不再改動。
+    if let Some(path) = ENTRY.get() {
+        // SAFETY: 路徑在登記時已建立且不再改動。
         unsafe { libc::unlink(path.as_ptr()) };
     }
 }
 
-/// SIGTERM：刪除登記檔後交回原處置。只用 async-signal-safe 的呼叫（unlink、sigaction、raise）。
-extern "C" fn on_term(sig: libc::c_int) {
-    unlink_entry();
-    if let Some(old) = OLD_TERM.get() {
-        // SAFETY: sigaction／raise 為 async-signal-safe；處理函式返回後訊號依原處置送達。
-        unsafe {
-            libc::sigaction(sig, old, std::ptr::null_mut());
-            libc::raise(sig);
-        }
-    }
-}
-
 /// 結束時刪除登記檔：許多路徑以 `process::exit` 結束，不會執行 `Drop`，所以用 `atexit`。
-/// 另外安裝 SIGTERM 處理函式；原本忽略時不接管。與 `bottom_bar::term` 的處理函式互相銜接：後裝者記下前者為舊處置。
+/// 不攔截訊號：先裝的處理函式會讓 MCP 的清理（`child_registry` 只在預設處置時安裝）失效，留下伺服器行程；
+/// 被訊號結束而留下的殘檔由下一次啟動清理，清理腳本也不會把它當成使用中。
 fn remove_on_exit(path: CString) {
-    let _ = TERM_PATH.set(path);
-    // SAFETY: 處理函式只讀取已建立的靜態資料；登記失敗時留下殘檔，由下一次啟動清理。
+    let _ = ENTRY.set(path);
+    // SAFETY: 只登記一個函式；失敗時留下殘檔，由下一次啟動清理。
     unsafe { libc::atexit(unlink_entry) };
-    // SAFETY: sigaction 以零初始化後填入處理函式。
-    unsafe {
-        let mut old: libc::sigaction = std::mem::zeroed();
-        if libc::sigaction(libc::SIGTERM, std::ptr::null(), &mut old) != 0 || old.sa_sigaction == libc::SIG_IGN {
-            return;
-        }
-        let mut action: libc::sigaction = std::mem::zeroed();
-        action.sa_sigaction = on_term as *const () as libc::sighandler_t;
-        libc::sigemptyset(&mut action.sa_mask);
-        if libc::sigaction(libc::SIGTERM, &action, std::ptr::null_mut()) == 0 {
-            let _ = OLD_TERM.set(old);
-        }
-    }
 }
 
-/// 登記本行程的工作目錄並安裝 SIGTERM 清除。失敗只印一行警告，不中止。
-#[cfg(target_os = "linux")]
+/// 登記本行程的工作目錄，結束時刪除。失敗只印一行警告，不中止。
 pub fn enroll() {
     let result = (|| -> io::Result<PathBuf> {
         let root = dir().ok_or_else(|| io::Error::other("沒有 HOME"))?;
@@ -172,10 +146,6 @@ pub fn enroll() {
         }
     }
 }
-
-/// 沒有 `/proc` 的平台不登記，也不警告。
-#[cfg(not(target_os = "linux"))]
-pub fn enroll() {}
 
 #[cfg(test)]
 mod tests;
