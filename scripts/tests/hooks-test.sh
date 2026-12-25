@@ -401,6 +401,11 @@ expect allow "pane run moda 在 swe-5" $HP "$(bj 'herdr pane run wD:p50 moda')" 
 expect allow "agent start 到 swe-5" $HP "$(bj 'herdr agent start swe-5 --kind claude --pane wD:p50')" $ME
 set_tabs "${DEFTABS[@]}"
 set_tabs wD:t1=lead wD:t5=swe-5 wD:t7=swe-x wD:t9=swe-ommd
+echo 'not json' > "$T/herdr/tabs.json"   # PR #835 review：名額檢查故障（tab list 非 JSON）→ 擋下但不得說成排隊
+expect deny "名額檢查失敗（tab list 非 JSON）時開 swe tab → 擋（fail-closed）" $HP "$(bj 'herdr tab create --workspace wD --label=swe-8')" $ME
+why "故障理由寫名額檢查失敗、不是排隊" "名額檢查失敗"
+if reason | grep -qF "排隊"; then fail "故障理由不得說成排隊"; else pass "故障理由不說排隊"; fi
+set_tabs wD:t1=lead wD:t5=swe-5 wD:t7=swe-x wD:t9=swe-ommd
 expect deny "swe 已達上限 2（非數字命名也算、swe-ommd 不算）時開 tab" $HP "$(bj 'herdr tab create --workspace wD --label=swe-8')" $ME
 why "理由列出名額" "2/2"
 set_tabs wD:t1=lead wD:t5=swe-5 wD:t9=swe-ommd

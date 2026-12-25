@@ -30,11 +30,12 @@ check_cap() { # <label>：在同一把鎖內檢查並預約名額（swe_slot.py�
   # 有 Redo 等著派、而且沒有 swe 在做 Redo → 最後一個名額留給它（TLA+ ReserveKept；自動修正單 swe-fix-start.sh 不受此限）
   r=$(redo_next 2>/dev/null) && [ -n "$r" ] && [ -z "$(redo_active 2>/dev/null)" ] && c=$((CAP - 1))
   n=$(swe_slot "$1" "$c") && return
+  [[ $n == "SWE-SLOT FULL "* ]] || deny swe-slot-fail "已攔截：swe 名額檢查失敗：$n（不是名額已滿）。請回報 coordinator 修正，不要當成名額已滿而等待。"   # 故障不顯示為排隊（PR #835 review）
   [[ $c -lt $CAP && $n == "SWE-SLOT FULL $c/$c" ]] && deny swe-redo "已攔截：最後一個 swe 名額（使用中 $c/$CAP）保留給待處理的 Redo $r，由推進器自動派工（skill reference/roles.md swe-N）。"
   [[ $n == "SWE-SLOT FULL "*"/$c" ]] && n=${n%/$c}/$CAP
   deny swe-cap "已攔截：swe 已達上限 ${n#SWE-SLOT FULL }（skill reference/roles.md swe-N），排隊等現有 swe 交合併單後由推進器關 tab 再開。"
 }
-check_rel_cap() { local n; [ -n "$REL_ON" ] || deny rel-swe-off "已攔截：rel-swe 臨時 tab 已停用（使用者 2026-12-14「移除 rel-* 相關的 agent」）：出版線修正改開一般 swe-<n>（swe-fix-start.sh 不帶 --rel），佔一般 swe 名額；需要時建 docs/coordination/.pump/rel-tabs-on 恢復。"; n=$(swe_slot "$1" "$REL_CAP") || deny rel-swe-cap "已攔截：rel-swe 已達上限 ${n#SWE-SLOT FULL }（skill reference/roles.md rel-swe-N；與功能 swe 名額互不計入），排隊等現有 rel-swe 開出 PR 後由推進器關 tab 再開。"; }
+check_rel_cap() { local n; [ -n "$REL_ON" ] || deny rel-swe-off "已攔截：rel-swe 臨時 tab 已停用（使用者 2026-12-14「移除 rel-* 相關的 agent」）：出版線修正改開一般 swe-<n>（swe-fix-start.sh 不帶 --rel），佔一般 swe 名額；需要時建 docs/coordination/.pump/rel-tabs-on 恢復。"; n=$(swe_slot "$1" "$REL_CAP") || { [[ $n == "SWE-SLOT FULL "* ]] || deny rel-swe-fail "已攔截：rel-swe 名額檢查失敗：$n（不是名額已滿）。請回報 coordinator 修正，不要當成名額已滿而等待。"; deny rel-swe-cap "已攔截：rel-swe 已達上限 ${n#SWE-SLOT FULL }（skill reference/roles.md rel-swe-N；與功能 swe 名額互不計入），排隊等現有 rel-swe 開出 PR 後由推進器關 tab 再開。"; }; }
 check_rel_one() { herdr tab list --workspace $WS 2>/dev/null | jq -e --arg l "$1" '.result.tabs[]|select(.label==$l)' >/dev/null && deny rel-dup "已攔截：$1 tab 已存在（出版專用臨時角色各最多 1 個）；要派工請 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/rel_start.py --root /home/ubuntu/Workspace/oh-my-moda push $1 --msg <訊息>（tab 已存在就推到該 tab）。"; return 0; }
 check_slot() { # <label>：其他檢查都通過後才預約，被擋的呼叫不佔名額
   [[ $1 =~ ^swe-[0-9]+$ ]] && check_cap "$1"
