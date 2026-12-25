@@ -64,7 +64,7 @@ impl AgenticLoop {
 
             // Generate a response from the model with tool definitions (REQ-174 fallback chain).
             let model_spinner =
-                crate::tool_render::Spinner::start(self.render_tool_events && !self.suppress_spinner, crate::tool_render::THINKING_LABEL);
+                crate::tool_render::Spinner::start(self.tool_events_visible(), crate::tool_render::THINKING_LABEL);
             let gen_result = self
                 .generate_with_fallback(&formatted_prompt, &tool_definitions, &mut turn_fallback)
                 .await;
@@ -77,8 +77,7 @@ impl AgenticLoop {
             if !generation.text.is_empty() {
                 callback(generation.text.clone()).await;
             }
-            if self.render_tool_events
-                && !self.suppress_spinner
+            if self.tool_events_visible()
                 && !generation.text.is_empty()
                 && !generation.tool_calls.is_empty()
             {

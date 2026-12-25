@@ -143,6 +143,10 @@ impl AgenticLoop {
     pub fn set_session_id(&mut self, session_id: String) {
         self.session_id = session_id;
     }
+    /// 工具事件與 spinner 是否顯示在終端（互動模式且未被子代理抑制）。
+    pub(crate) fn tool_events_visible(&self) -> bool {
+        self.render_tool_events && !self.suppress_spinner
+    }
 
     /// Run the agentic loop with the given prompt and optional global tool arguments.
     /// This function will continue to call the model and execute tools until the model returns a final answer.
