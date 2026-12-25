@@ -52,3 +52,9 @@
 - 裁決：要做，不作廢。原分支 `D-283-arrow-keys-swe-20262403`（worktree `/home/ubuntu/Workspace/oh-my-moda-wt/D-283-arrow-keys-swe-20262403`，head `7f7edef09`，PR #800 OPEN）沿用，不另開分支。裁決全文：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-283-arrow-keys-verify-fail.md` 的 Reply。
 - **最終排序（名額空出後）：** FLAKY-d226（main 紅燈）→ **D-283 修正（P0）** → D-177 Redo（High）→ D-114 Redo（High）→ SA-383（High）→ D-286（Medium）→ SA-384（待改 Pending）→ D-243 等其餘排隊項。
 - **Done：** D-283 排為 P0，待名額。
+
+### P0 追加：REGRESS-37f7cf48f PR #806 修正（lead，2026-12-26）
+- 裁決：要做，不作廢。原分支 `REGRESS-37f7cf48f-rel-swe-20262407`（head `b648f4889`，PR #806 OPEN）沿用。裁決：`/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-37f7cf48f-verify-fail.md` 的 Reply。
+- 修正範圍：只修 `d249_exit_modes` 兩項 CI NEWFAIL，不改測試斷言（除非證實測試錯誤）。
+- **最終排序（名額空出後）：** FLAKY-d226（main 紅燈）→ D-283 修正（P0）→ REGRESS-37f7cf48f 修正（P0）→ D-177 Redo（High）→ D-114 Redo（High）→ SA-383（High）→ D-286（Medium）→ SA-384 → D-243 等。
+- **Done：** REGRESS-37f7cf48f 排為 P0，待名額。
