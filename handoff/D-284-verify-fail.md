@@ -63,3 +63,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-284` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #813 review agent FAIL（head 2556936c559ab1d07fa6d7b6769792fe22e22a11）
+**來源：** 任務分支 `D-284-swe-20262418` 的 PR #813 review agent FAIL（head 2556936c559ab1d07fa6d7b6769792fe22e22a11），PR https://github.com/wusung/oh-my-moda/pull/813
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-284｜實作缺陷｜D-285 部分:子代理的模型串流進入主 TUI 與主對話進度列。`oh-my-moda/crates/oh-my-moda-agent/src/tool/agent.rs:282` 讓子代理 `render_tool_events=true`，但 `oh-my-moda/crates/oh-my-moda-agent/src/loop_/interrupted.rs:19-39` 的 `generate_once` 只看 `render_tool_events`、未套 `suppress_spinner`。重現:互動模式（TTY、固定底部區啟用、未開 forward_subagent_text）讓主 session 呼叫 Agent，子代理回覆任一段文字 → `live_reply::begin/observe/end(true)` 經 `oh-my-moda/crates/oh-my-moda-cli/src/live_reply.rs:52-60` 把子代理文字以主回覆的 `● ` 區塊即時印進對話區；同時 `stream_status::generate(
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-284` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
