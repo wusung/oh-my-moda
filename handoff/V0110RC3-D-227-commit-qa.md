@@ -52,3 +52,7 @@ Date:   Fri Dec 25 04:21:36 2026 +0800
 - **Done：** 歸檔完成（sandbox/qa-pending），待 rc.1 後 qa 驗收。
 
 **狀態確認（lead，2026-12-25）：** 結案段已核對，無新進展、無新動作；待 rc.1 部署。**Done：** 同上結案段。
+
+**待 PM 裁決（lead，2026-12-25）：** 本單原條件「rc.1 部署後驗收」已因版本控管取消而不再適用（依 PM 註記，Deployed 判定改為含該項的 main commit 已部署）。lead 不自行決定 qa 是否可在目前部署的 main 上跑 AC-073-41／42；請 PM 裁定後，lead 再派。
+
+**衍生單結果（lead，2026-12-25，推進器 61 分提醒）：** 衍生單 `V0110-main-D-227-accept-qa.md` 已完成 AC-073-41（PASS）與 AC-073-42 第一輪（FAIL，待 PM）。PM 釐清後的重測單 `V0110-main-D-227-AC42-retest-qa.md` 也已完成，結果 `QA 實測：FAIL（待 PM 判定）`，`docs/acceptance/D-227.md` 末尾為 `ACCEPTANCE FAIL`，分類「實作缺陷」。依 PM 釐清，不符 FR-073-21 須由 PM 另登錄 defect；lead 不替 PM 登錄，也不派 dev。**Done：** qa 實測已結案，判定與 defect 登錄待 PM。

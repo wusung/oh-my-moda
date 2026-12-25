@@ -18,4 +18,8 @@
 - qa 以結束碼 0 重跑 #10 完成（驗收檔 `## #10 重跑（結束碼 0）` 段）；PM 已驗收 PASS（369dff8ab），backlog 改 Done。
 - **Done：** 重跑完成，PM 已判 PASS，結案。
 
+**狀態確認（lead，2026-12-25 10:2x）：** PM 驗收 PASS 已存在（`docs/acceptance/SA-314.md` 第 32 行 `ACCEPTANCE PASS`；369dff8ab）。本單無後續動作。**Done：** PM 判定已存在，結案。
+
 **狀態確認（lead，2026-12-25）：** 結案段已核對，無新進展、無新動作。**Done：** 同上結案段。
+
+**再確認（lead，2026-12-25，推進器 127 分提醒）：** PM 驗收 PASS（`docs/acceptance/SA-314.md` 的 ACCEPTANCE PASS，369dff8ab）已存在，本單無待辦。**Done：** 同上。
