@@ -272,3 +272,39 @@ class BackportSealed(Repo):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LeadHold(Repo):
+    """SWE-hold（2026-12-26）：派工單內 **停放（lead 裁決）：** → held，不催 swe；已合入者不受影響。"""
+
+    def hold(self):
+        self.ticket.write_text(self.ticket.read_text(encoding="utf-8") + "\n**停放（lead 裁決）：** 2026-12-26 不開 PR，等 #813 合入\n")
+        age(self.ticket, 600)
+
+    def test_dirty_without_marker_is_dev(self):
+        (self.wt / "s.sh").write_text("echo 3\n")
+        self.assertEqual(self.stage()[0], "dev")
+
+    def test_dirty_with_marker_is_held(self):
+        (self.wt / "s.sh").write_text("echo 3\n")
+        self.hold()
+        st, tid, msg = self.stage()
+        self.assertEqual((st, tid), ("held", TID), msg)
+        self.assertIn("worktree 不動", msg)
+
+    def test_marker_with_half_width_colon_is_held(self):
+        (self.wt / "s.sh").write_text("echo 3\n")
+        self.ticket.write_text(self.ticket.read_text(encoding="utf-8") + "\n**停放（lead 裁決）:** 停\n")
+        age(self.ticket, 600)
+        self.assertEqual(self.stage()[0], "held")
+
+    def test_marker_in_plain_text_is_not_held(self):
+        (self.wt / "s.sh").write_text("echo 3\n")
+        self.ticket.write_text(self.ticket.read_text(encoding="utf-8") + "\n說明：不要寫成 **停放（lead 裁決）：** 這種標記\n")
+        age(self.ticket, 600)
+        self.assertEqual(self.stage()[0], "dev")
+
+    def test_merged_record_beats_hold(self):
+        self.record(body="## D-31\n", merged=True)
+        self.hold()
+        self.assertNotEqual(self.stage()[0], "held")

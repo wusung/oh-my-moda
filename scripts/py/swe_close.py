@@ -6,7 +6,7 @@
 
 用法：swe_close.py --root R <label> <tab> <pane> <stage> <Task ID> [<pane cwd>…]
   結束碼 0＝已關 tab（呼叫端清 done-<label>／swe-dec-<label>、設 TABS_CHANGED）；1＝延後或關閉失敗；2＝參數錯誤。stdout 不輸出，決定記 patrol.log [pump]。
-  stage 為 wait／done（規則 2 完工）或 decide（規則 2 decide 逾 SWE_DECIDE_ESC，TLA+ 缺陷 4，2026-12-24：原本直接 herdr tab close，
+  stage 為 wait／done（規則 2 完工）、held（lead 裁決停放，2026-12-26 SWE-hold）或 decide（規則 2 decide 逾 SWE_DECIDE_ESC，TLA+ 缺陷 4，2026-12-24：原本直接 herdr tab close，
   不看背景 shell 與改派）；兩者核對與延後上限相同，只有 log 句子不同。
 用法二：swe_close.py --root R holder <Task ID>
   派工去重（swe-fix-start.sh，推進器規則 10 經它派修；TLA+ 缺陷 5）：逐一看 (rel-)swe tab（swe-ommd 除外），以 swe_facts 算該 tab 本身的任務，
@@ -307,7 +307,7 @@ def decide(ctx, lbl, tid, pane, cwds, now=None, stage="wait"):
     ctx.pump_dir.mkdir(parents=True, exist_ok=True)
     if first is None:
         f.write_text(f"{int(now)} {tid} {why}\n", encoding="utf-8")
-        where = "decide 逾時待關 tab" if stage == "decide" else "已在 wait／done"
+        where = {"decide": "decide 逾時待關 tab", "held": "lead 裁決停放待關 tab"}.get(stage, "已在 wait／done")
         ctx.log("pump", f"{lbl} {tid} {where}，但{why} → 不關 tab，下一輪再判斷（上限 {cap // 60} 分）")
     os.utime(f, (now, now))
     return "defer", why
@@ -333,6 +333,8 @@ def main(argv):
     defer_file(ctx, lbl).unlink(missing_ok=True)
     if stage == "decide":
         msg = f"{lbl} {tid} decide 逾時 lead 未處理 → tab close 釋放名額（分支 0 commit、無改動，worktree 保留）"
+    elif stage == "held":
+        msg = f"{lbl} {tid} lead 裁決停放（派工單 **停放（lead 裁決）：**）→ tab close 釋放名額（worktree 與未提交改動保留）"
     else:
         msg = f"{lbl} {tid} 已開 task PR（wait）或 PR 已合入（done）：{stage} → tab close（不等 review／合併結果）"
     ctx.log("pump", msg + (f"；{note}" if note else ""))
