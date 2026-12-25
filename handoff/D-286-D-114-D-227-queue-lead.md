@@ -47,3 +47,8 @@
 - **排序偏離 triage 建議（lead 裁決）：** triage 寫「SA-383 之後」。lead 依 backlog 優先度排序（同為 High）：D-177 不排在 SA-383 之後，而與 D-114 Redo、SA-383 同級排在 Medium 的 D-286 之前。理由：D-177 是 Deployed 功能的 AC 未過，範圍小，應早於 Medium 項。
 - **最終排序（名額空出後）：** FLAKY-d226（main 紅燈）→ D-177 Redo（High）→ D-114 Redo（High）→ SA-383（High）→ D-286（Medium）→ SA-384（待改 Pending）→ D-243 等其餘排隊項。
 - **Done：** D-177 排程升為 High，排序如上，待名額。
+
+### P0 追加：D-283 arrow-keys 修正（lead，2026-12-26）
+- 裁決：要做，不作廢。原分支 `D-283-arrow-keys-swe-20262403`（worktree `/home/ubuntu/Workspace/oh-my-moda-wt/D-283-arrow-keys-swe-20262403`，head `7f7edef09`，PR #800 OPEN）沿用，不另開分支。裁決全文：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-283-arrow-keys-verify-fail.md` 的 Reply。
+- **最終排序（名額空出後）：** FLAKY-d226（main 紅燈）→ **D-283 修正（P0）** → D-177 Redo（High）→ D-114 Redo（High）→ SA-383（High）→ D-286（Medium）→ SA-384（待改 Pending）→ D-243 等其餘排隊項。
+- **Done：** D-283 排為 P0，待名額。
