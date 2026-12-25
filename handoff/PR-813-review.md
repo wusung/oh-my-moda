@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-813-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 40c83b8341a5b7634afa30dd83c7ba05a87367d1
+**Review：** FAIL
+- D-284｜實作缺陷｜下列路徑皆在 oh-my-moda/crates/ 下，均可重現。(1) 子代理可刪掉主 session 正在使用的 worktree：`scope_unit`（oh-my-moda-agent/src/tool/worktree_access/state.rs:75-78）把主 session 的狀態（含 `Entry::Created`）複製給子代理。主 session 以 `name` 進入 worktree（無變更）後呼叫 Agent，子代理執行 `ExitWorktreeTool {action:"remove"}`，通過驗證並刪除目錄與分支（tool/exit_worktree_tool.rs:103-106），但只清子代理的狀態與目錄。主 session 的 exec_cwd 與會話狀態仍指向已刪目錄，之後 Bash 以該目錄為 `current_dir` 啟動失敗（tool/bash.rs:108-111）。PR 前全域狀態與行程目錄會一併回到原目錄。違反 D-284 派工「ExitWorktree 只改寫呼叫者單元的狀態、子代理不得改變主 session 目錄」。(2) statusLine 命令未設 `current_dir`（oh-my-moda-cli/src/statusline/exec.rs:50-64）：statusLine 設 `git branch --show-current`，主 session `EnterWorktree name=x` 後 stdin JSON 的 `workspace.current_dir` 是 worktree，命令仍在原目錄執行，顯示原分支（PR 前顯示 `worktree-x`）。`--worktree` 啟動後以 `ExitWorktreeTool remove` 離開時，行程目錄是已刪除的目錄，該命令內的 git 直接失敗。(3) Interrupt hook 仍取行程目錄（oh-my-moda-cli/src/turn_interrupt.rs:48-50，每回合經 `agent_interrupt_config` 建立）：主 session 進入 worktree 後的下一回合按 Esc，Interrupt hook 收到原目錄的 `cwd`，並因本次 spawn.rs 的修改在主工作樹執行（例：hook 跑 `git stash` 或 `git add -A` 會動到主工作樹）。與第 2 輪退回的 hook 缺陷同類。修正方向：子代理對繼承自主 session 的 worktree 拒絕 `remove`；statusLine 與 Interrupt 的目錄改讀 `exec_cwd::current()`，各補一則測試。
+
+摘要：第 2 輪退回的兩項（hook 子行程、`/code-review`）已修正，檔案工具以執行單元目錄組成絕對路徑，未見問題；D-285 未見缺陷。本次只做靜態審查，未執行測試。
+
+**備註：**
+- oh-my-moda-agent/src/code_conventions/prompt.rs:141 仍讀行程目錄，主 session 進入 worktree 後，慣例提示取自原目錄（PR 說明已列為未做，建議另開任務）。
+- oh-my-moda-agent/src/agent.rs:667 `load_claude_md` 與 agent.rs:269 的 output styles 讀行程目錄；主 session 進入 worktree 後建立的子代理，改從原目錄載入 AGENTS.md（PR 前隨 worktree）。建議併入同一次修正盤點。

@@ -50,3 +50,5 @@ Date:   Fri Dec 25 04:21:36 2026 +0800
 - lead 處置：`D-227.sh` 已自主樹移至 `/home/ubuntu/Workspace/ommd-sandbox/qa-pending/D-227.sh`（不在主樹、未入庫，已核對存在）。
 - 待 v0.11.0-rc.1 部署後，由 qa 依 procedure 驗 AC-073-41／42，屆時寫驗收檔並 commit。
 - **Done：** 歸檔完成（sandbox/qa-pending），待 rc.1 後 qa 驗收。
+
+**狀態確認（lead，2026-12-25）：** 結案段已核對，無新進展、無新動作；待 rc.1 部署。**Done：** 同上結案段。
