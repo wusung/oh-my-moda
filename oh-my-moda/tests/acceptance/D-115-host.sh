@@ -119,14 +119,14 @@ def reset(*names):
     for n in names: REQ[n] = []
 
 # ---- stubs ----
-PA = free()                                          # 原始 endpoint 埠（127.0.0.1）
-PB = free()                                          # 跨埠目標（127.0.0.2）
+PA = free()                                          # (a)(b) 同埠：原始 endpoint 127.0.0.1:PA，目標 127.0.0.2:PA
+PB = free()                                          # (c) 跨埠：目標 127.0.0.2:PB（原始 endpoint 另有埠）
+PS = free()                                          # (d1) 同主機同埠不同路徑
 PT = free()                                          # TLS 原始 endpoint（127.0.0.1）
 PC = free()                                          # 降級目標（http，127.0.0.1）
 PU = free()                                          # 升級目標（TLS，127.0.0.1）
-serve("A_same", "127.0.0.1", PA, make_handler("A_same", same=True))
-# (a)(b)(c) 的原始 endpoint 需要「/cross」路徑會被導向；同一埠 PA 上的 A 指向 127.0.0.2:PA（a）或 127.0.0.2:PB（c）
-pa_a = serve("A_cross_a", "127.0.0.1", free(), make_handler("A_cross_a", cross="http://127.0.0.2:%d" % PA))
+serve("A_same", "127.0.0.1", PS, make_handler("A_same", same=True))
+pa_a = serve("A_cross_a", "127.0.0.1", PA, make_handler("A_cross_a", cross="http://127.0.0.2:%d" % PA))
 pa_c = serve("A_cross_c", "127.0.0.1", free(), make_handler("A_cross_c", cross="http://127.0.0.2:%d" % PB))
 serve("B_same_port", "127.0.0.2", PA, make_handler("B_same_port"))     # (a) 目標：127.0.0.2:PA
 serve("B_diff_port", "127.0.0.2", PB, make_handler("B_diff_port"))     # (c) 目標：127.0.0.2:PB
@@ -160,7 +160,7 @@ show("(c) -p 不同主機不同埠（127.0.0.1 → 127.0.0.2:%d）" % PB, rc, ou
 
 # ---- (d1) 同主機同埠不同路徑：照常跟隨 ----
 reset("A_same")
-rc, out, err = case("d1", "http://127.0.0.1:%d/same" % PA)
+rc, out, err = case("d1", "http://127.0.0.1:%d/same" % PS)
 show("(d1) -p 同主機同埠不同路徑", rc, out, err, ["A_same"])
 
 # ---- (d2-對照) TLS 原始 endpoint 無重新導向：確認 SSL_CERT_FILE 信任生效 ----
