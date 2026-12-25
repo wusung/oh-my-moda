@@ -221,7 +221,8 @@ fn tools_prompts_queue_and_drafts_keep_the_position() {
     term.send("y\r");
     wait_text(&term, "第17段");
     stub.release();
-    term.wait_done(2);
+    // D-199：排隊訊息在第一個工具結束後隨結果送出，與後續回覆同屬一個回合。
+    term.wait_done(1);
     assert_clean(&term, 18, "工具與詢問");
     assert!(sb.ran("made"));
 }

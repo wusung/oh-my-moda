@@ -6,6 +6,9 @@
 mod d198_support;
 
 use d198_support::*;
+
+/// D-199：排隊訊息在工作中送出時的說明前綴（FR-308-10）。
+const NOTE: &str = "（以下是使用者在工作中送來的新訊息，請在繼續時處理）";
 use std::time::Duration;
 
 const SIZE: (u16, u16) = (100, 30);
@@ -38,12 +41,13 @@ fn ac07_queued_yes_never_answers() {
     println!("--- 等待核准時有排隊 ---\n{}", screen.rows().join("\n"));
     screen.key("y");
     screen.key("Enter");
-    stub.request(2, &screen);
+    // D-199：排隊的 y 在工具結束後隨結果送出（同一回合），不回答詢問。
+    let second = stub.request(2, &screen);
     assert!(ran(&screen), "詢問後的 y 才核准");
-    screen.wait_queue(&["❯ y"]);
+    assert_eq!(last_user(&second), [format!("{NOTE}\ny")]);
+    screen.wait_queue(&[]);
     screen.wait_input("dr");
-    stub.release(3);
-    assert_eq!(last_user(&stub.request(3, &screen)), ["y"]);
+    stub.release(2);
     screen.wait_idle("dr");
 }
 
@@ -64,9 +68,9 @@ fn prompt_is_visible_on_a_small_screen() {
     screen.key("n");
     screen.wait("答案可見", |r| r.iter().any(|l| l.ends_with("[y/n]: n")));
     screen.key("Enter");
-    stub.release(3);
-    let sent = last_user(&stub.request(3, &screen));
-    assert_eq!(sent, (0..6).map(|i| format!("item{i}")).collect::<Vec<_>>());
+    // D-199：六則排隊訊息隨拒絕結果送出，各為獨立文字區塊。
+    let sent = last_user(&stub.request(2, &screen));
+    assert_eq!(sent, (0..6).map(|i| format!("{NOTE}\nitem{i}")).collect::<Vec<_>>());
     assert!(!ran(&screen));
 }
 
@@ -86,6 +90,48 @@ fn ac08_paste_is_one_item() {
     assert_eq!(last_user(&stub.request(2, &screen)), ["see p1\np2\np3\np4\np5"]);
     screen.wait_idle("");
     assert_lines(&screen.history(), "❯ see [Pasted text #1 +5 lines]", 1);
+}
+
+/// D-199（FR-201-04）：工作中送出的長貼上，模型收到全文，對話區只顯示佔位符；編號與回合結束後的貼上連續。
+#[test]
+fn long_paste_sent_mid_turn_is_folded_on_screen() {
+    let stub = Stub::start(vec![bash("t1", "echo tool-done")]);
+    let Some(screen) = Screen::start(&stub, SIZE, "--allowedTools \"Bash(echo *)\"") else { return };
+    screen.go(&stub);
+    screen.typed("see ");
+    screen.paste("p1\np2\np3\np4\np5");
+    screen.wait_input("see [Pasted text +5 lines]");
+    screen.key("Enter");
+    screen.wait_queue(&["❯ see [Pasted text +5 lines]"]);
+    stub.release(1);
+    assert_eq!(last_user(&stub.request(2, &screen)), [format!("{NOTE}\nsee p1\np2\np3\np4\np5")]);
+    screen.wait_queue(&[]);
+    screen.paste("q1\nq2\nq3\nq4");
+    screen.key("Enter");
+    screen.wait_queue(&["❯ [Pasted text +4 lines]"]);
+    stub.release(3);
+    assert_eq!(last_user(&stub.request(3, &screen)), ["q1\nq2\nq3\nq4"]);
+    screen.wait_idle("");
+    let history = screen.history();
+    assert_lines(&history, "❯ see [Pasted text #1 +5 lines]", 1);
+    assert_lines(&history, "❯ [Pasted text #2 +4 lines]", 1);
+}
+
+/// AC-308-06（D-199）：工具執行中依序排入 `/clear`、`after` → `after` 不隨工具結果送出，由新會話處理。
+#[test]
+fn message_after_clear_waits_for_the_new_session() {
+    let stub = Stub::start(vec![bash("t1", "echo tool-done")]);
+    let Some(screen) = Screen::start(&stub, SIZE, "--allowedTools \"Bash(echo *)\"") else { return };
+    screen.go(&stub);
+    screen.enqueue("before", &["❯ before"]);
+    screen.enqueue("/clear", &["❯ before", "❯ /clear"]);
+    screen.enqueue("after", &["❯ before", "❯ /clear", "❯ after"]);
+    stub.release(1);
+    assert_eq!(last_user(&stub.request(2, &screen)), [format!("{NOTE}\nbefore")]);
+    screen.wait_queue(&["❯ /clear", "❯ after"]);
+    stub.release(3);
+    assert_eq!(all_user(&stub.request(3, &screen)), ["after"]);
+    screen.wait_idle("");
 }
 
 /// 沒有 bracketed paste 標記的整批多行：與閒置時相同，視為一則；含 `/` 命令時逐行。
@@ -284,10 +330,17 @@ fn enter_racing_a_prompt() {
         if Bar::parse(&rows).unwrap().input == ["racing"] {
             screen.key("Enter");
         }
-        stub.request(3, &screen);
         screen.wait_idle("");
+        // 草稿可能在 `wait_idle` 返回後才開始新回合（回顯已出現、請求尚未送出）：等到有請求含 racing 才讀取。
+        let delivered = |n: usize| (1..=n).any(|k| all_user(&stub.request(k, &screen)).iter().any(|t| t.ends_with("racing")));
+        let start = std::time::Instant::now();
+        while !delivered(stub.count()) {
+            assert!(start.elapsed() < WAIT, "racing 未送出；請求數 {}", stub.count());
+            std::thread::sleep(Duration::from_millis(10));
+        }
         let sent = all_user(&stub.request(stub.count(), &screen));
-        assert_eq!(sent.iter().filter(|t| *t == "racing").count(), 1, "{sent:?}");
+        // 與提示同時到達的 Enter 屬啟動前的單獨回合（alone），仍於回合結束送出，不走工作中送達。
+        assert_eq!(sent.iter().filter(|t| *t == "racing" || t.ends_with("\nracing")).count(), 1, "{sent:?}");
         assert!(!ran(&screen));
     }
 }

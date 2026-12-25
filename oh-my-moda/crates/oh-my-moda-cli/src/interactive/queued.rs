@@ -1,8 +1,8 @@
 //! 主迴圈處理的輸入單元，與排隊項目的送出（D-198／REQ-308 FR-308-04）。
 
-use crate::paste::{expand_placeholders, fold_paste, strip_zero_width, PasteState};
-use oh_my_moda_cli::bottom_bar::{self, edit::Item as Key};
-use oh_my_moda_cli::input_queue::{self, Item};
+use crate::paste::{expand_placeholders, strip_zero_width, PasteState};
+use oh_my_moda_cli::bottom_bar;
+use oh_my_moda_cli::input_queue;
 use oh_my_moda_cli::render::PretypeGate;
 
 /// 一次交給 `handle_input_line` 的輸入。
@@ -37,7 +37,7 @@ pub(super) fn resolve(raw: &str, paste: &PasteState, gate: &mut PretypeGate) -> 
 
 /// 取出佇列的下一批並印到對話區；佇列為空時回傳 `None`。
 pub(super) fn take(paste: &mut PasteState, gate: &mut PretypeGate) -> Option<Vec<Unit>> {
-    let mut raws: Vec<String> = input_queue::next_batch().into_iter().map(|item| fold(item, paste)).collect();
+    let mut raws: Vec<String> = input_queue::next_batch().into_iter().map(|item| item.folded(paste)).collect();
     if raws.is_empty() {
         return None;
     }
@@ -46,17 +46,6 @@ pub(super) fn take(paste: &mut PasteState, gate: &mut PretypeGate) -> Option<Vec
     let raw = raws.pop()?;
     let earlier = raws.iter().map(|raw| resolve(raw, paste, gate)).collect();
     Some(vec![Unit { raw, earlier, queued: true }])
-}
-
-fn fold(item: Item, paste: &mut PasteState) -> String {
-    let mut raw = String::new();
-    for key in item.keys {
-        match key {
-            Key::Char(c) => raw.push(c),
-            Key::Paste(text) => raw.push_str(&fold_paste(paste, &text)),
-        }
-    }
-    raw
 }
 
 /// 離開會話時說明還有幾則沒有送出。

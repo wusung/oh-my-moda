@@ -56,6 +56,8 @@ pub struct Agent {
     /// `run()` and moved into the agentic loop; receives `assistant`/`user`
     /// events (and `stream_event` wrappers when partial messages are enabled).
     pub event_sink: std::sync::Mutex<Option<Box<dyn FnMut(serde_json::Value) + Send + Sync>>>,
+    /// D-199：工具執行期間排入的使用者訊息來源，每次 `run_messages` 交給主迴圈；子代理不設。
+    pub mid_turn_inbox: Option<crate::loop_::MidTurnInbox>,
     /// SA-012: wrap raw model SSE events as `stream_event` in the sink (requires the sink).
     pub event_include_partial_messages: bool,
     /// SA-012: model name reported in emitted `assistant` events.
@@ -278,6 +280,7 @@ impl Agent {
             prompt_suggestions: true, // Default to enabled per REQ-046
             history_recorder: None,
             event_sink: std::sync::Mutex::new(None),
+            mid_turn_inbox: None,
             event_include_partial_messages: false,
             event_model: None,
             event_session_id: None,
@@ -622,6 +625,7 @@ impl Agent {
         }
         // REQ-200: hand the interactive-rendering flag down to the loop.
         loop_.render_tool_events = self.render_tool_events;
+        loop_.mid_turn_inbox = self.mid_turn_inbox.clone();
         loop_.suppress_spinner = self.is_subagent;
         self.inject_history(&mut loop_);
         // SA-012: hand the event sink (installed by the CLI for --output-format
