@@ -2,7 +2,7 @@
 
 **Git baseline:** dd53045
 
-**PM 2026-12-25（使用者指示：取消版本控管，一律以 main 最新版提供測試）：** 停止出版規劃、rc 同意檔與版本排除。Notes 內既有的「歸線 vX.Y.Z」「v0.x 開放線」等版本註記全部作廢，不再據此排程；排序改依優先序與依賴。Deployed 判定改為「含該項的 main commit 已部署」，不再以 rc 與 task_in_tag 為準。進行中的功能與修正照做。使用者 2026-12-25 追加：不打 tag、不建 GitHub release。使用者 2026-12-25 更正：不做 Mac 版，一律以 main 最新版（本機 Linux）提供測試。細節：handoff/PROC-rolling-mac-latest-coordinator.md。
+**PM 2026-12-25（使用者指示：取消版本控管，一律以 main 最新版提供測試）：** 停止出版規劃、rc 同意檔與版本排除。Notes 內既有的「歸線 vX.Y.Z」「v0.x 開放線」等版本註記全部作廢，不再據此排程；排序改依優先序與依賴。Deployed 判定改為「含該項的 main commit 已部署」，不再以 rc 與 task_in_tag 為準。進行中的功能與修正照做。使用者 2026-12-25 追加：不打 tag、不建 GitHub release。使用者 2026-12-25 更正：不做 Mac 版，一律以 main 最新版（本機 Linux）提供測試。使用者／lead 2026-12-25 再指示：整個流程不再有版本（tag、release、rc 不作為派工或驗收條件）。**本段生效後，Notes 中所有「等 v0.x」「rc 部署」「切分支」「凍結」「排除」「歸線」字樣的暫停條件一律作廢**；只保留「等某 backlog 項目合入 main」的前置依賴。該派工的直接派，驗收以 main 部署為準。逐列清理分批進行中，清理完成前以本段為準。細節：handoff/PROC-rolling-mac-latest-coordinator.md。
 
 | ID | Source | Item | Status | Priority | Work Stream | Notes |
 |----|--------|------|--------|----------|-------------|-------|
