@@ -14,7 +14,7 @@ os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料
 
 UID = "ommd-%d" % os.getuid()
 BYPASS = ("--permission-mode", "bypassPermissions")
-ASK = r"Allow this action\? \[y/n\]"
+ASK = r"Allow this action\?|Do you want to [^\n]*\?"   # v0.12.0：選單問題列（REQ-316 畫面表）；文字詢問（小終端）仍含 Allow this action?
 os.environ.pop("TMPDIR", None)
 
 def slug(p): return re.sub(r"[^A-Za-z0-9]", "-", p)
@@ -111,7 +111,7 @@ def t4():
     ANSWER["p1"] = plan(lambda sp, r: [wr(sp + "/a.txt", "one"), ("edit", {"path": sp + "/a.txt", "old_string": "one", "new_string": "two"}), ("read", {"path": sp + "/a.txt"})])
     c.start("--permission-mode", "manual"); ok = c.say(); r1 = res(c); sp = sp_of(c.reqs[-1]); s1 = c.screen()
     ANSWER["p1"] = plan(lambda sp, r: [wr(out)])
-    c.n += 1; c.key("GO-2"); asked = c.wait(ASK, 10); c.key("n"); c.wait(r"STUB-DONE[\s\S]*STUB-DONE", 10); r2 = res(c); c.quit()
+    c.n += 1; c.key("GO-2"); asked = c.wait(ASK, 10); c.tm("send-keys", "-t", c.tag, "-l", "2"); c.wait(r"STUB-DONE[\s\S]*STUB-DONE", 10); r2 = res(c); c.quit()
     check("4", ok and len(r1) == 3 and not any(x[1] for x in r1) and cat(sp + "/a.txt") == "two" and not re.search(ASK, s1) and asked and len(r2) == 1 and r2[0][1] and cat(out) == "ORIG",
           "manual 互動：scratchpad 內 write／edit／read 不詢問（出現詢問=%s，a.txt=%s）%s ‖ 改成 cwd 外非 scratchpad 路徑：出現詢問=%s，答 n 後 %s，檔案=%s" % (bool(re.search(ASK, s1)), cat(sp + "/a.txt"), show(r1), asked, show(r2), cat(out)))
     q = S("p2"); o2 = q.d + "/other.txt"; ANSWER["p2"] = plan(lambda sp, r: [wr(sp + "/a.txt"), wr(o2)]); q.run("-p", "GO-1"); r3 = res(q)
@@ -206,7 +206,7 @@ def t11():
         ANSWER[tag] = plan(lambda sp, r: [ENVCMD, wr(fromenv(r) + "/a.txt")])
         a = ("--bare", "--permission-mode", "manual")
         if tui:
-            c.start(*a); c.key("GO-1"); c.wait(ASK, 10); c.key("y"); c.wait("STUB-DONE", 10); scr = c.screen(); asks = len(re.findall(ASK, scr)); time.sleep(.5); c.quit()
+            c.start(*a); c.key("GO-1"); c.wait(ASK, 10); asked_scr = c.screen(); c.tm("send-keys", "-t", c.tag, "-l", "1"); c.wait("STUB-DONE", 10); scr = c.screen(); asks = len(re.findall(ASK, asked_scr)); time.sleep(.5); c.quit()   # 選 Yes（數字鍵 1）；詢問次數取回答前的畫面
         else:
             put(c.proj + "/.claude/settings.json", dict(hooks(c.d), permissions={"allow": ["Bash(echo:*)", "Bash"]})); c.run(*a, "-p", "GO-1"); scr, asks = c.err, 1
         p = pads(c.root); r = res(c); y = sysp(c.reqs[0]) if c.reqs else "scratchpad"; pre = [h.get("scratchpad_dir") for h in hook(c, "PreToolUse")]
