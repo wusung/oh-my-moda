@@ -4,6 +4,11 @@
 
 ## 交接機制（原 §4）
 - **送訊息**：`herdr agent prompt <pane_id> "<訊息>"` 送到目標角色的 pane。ommd（swe-ommd）不被 herdr 辨識為 agent：`herdr pane send-text <pane> "<訊息>" && herdr pane send-keys <pane> enter`。
+  - **通道定案（PROC-msg-channel 2026-12-26）**：角色間不用 SendMessage，不另建 inbox；內容寫交接單，通知一律 `herdr agent prompt`。
+  - 只是通知時**不帶 `--wait`**；回傳成功只代表已送出，不代表對方已讀。
+  - 回 `timeout`／`agent_prompt_stalled`：狀態未確認，不記 FAILED。先 `herdr agent get`、`herdr agent read` 查看；確認對方沒收到才由寄件者重送一次。
+  - 回 `agent_blocked`：沒有送出。不得代按對方的對話框；本輪結束前重送一次。
+  - 重送後仍無法確認：在該單 Reply 寫一行 `**通知狀態未確認：** <pane> <時間> <回傳碼>`（只在異常時寫，正常通知不寫，避免干擾 work_audit 的進展判斷）。
 - **交接單（Rule 5）**：內容一律寫成檔案 `handoff/<TaskID>-<slug>.md`，派工只送 `herdr agent prompt <pane> "請執行 <交接單絕對路徑>"`。
   - 一律用**絕對路徑**（接收方 cwd 與 worktree 不同，相對路徑會找錯檔）；送出前先 `ls` 確認存在；禁止 prompt 自己的 pane。違規 prompt 由 PreToolUse hook `scripts/hooks/herdr-prompt-guard.sh` 擋下。
   - 一律寫在專案根目錄 `/home/ubuntu/Workspace/oh-my-moda/handoff/`；寫到 `oh-my-moda/handoff/`、`oh-my-moda/docs/coordination/` 會被 `path-typo-guard.sh` 擋下。
