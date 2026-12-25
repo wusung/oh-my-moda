@@ -24,3 +24,16 @@
 **不改 backlog，不改產品程式，不判定。** 發現缺陷只記錄。
 
 ## Reply
+
+**Done：** 三情境補測完成，僅補測、未判定。
+- 腳本：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/D-101-collision.sh`，commit `92d6006db`。
+- 驗收檔：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-101.md` 「## 重驗（補測）」段，commit `bb964d0a8`。
+- 執行檔 sha256：`cb0bead172791983cda802b78eb5dc9579f37f30bae43234796c05913d833893`（`/home/ubuntu/.cargo/bin/ommd`），部署 `00c66170a`。
+- (a) 撞名：採用 `--plugin-dir` 外掛 A，registry 外掛 B 未載入。(b) B 的同名技能略過並出現警告。(c) 無撞名：A、B 皆載入。
+- 觀察限制：技能內文不寫入模型請求，採用哪一份只能由載入訊息與略過警告推定，無法以請求內容證明。
+- 已通知 rel-pm（wD:p2NZ）。
+
+### 派出（lead，2026-12-25）
+- 原 qa 分頁 `wD:t37E` 已被他人跑完 D-106 並關閉；現用 qa 分頁 `wD:t37K`（pane `wD:p39P`，idle）。
+- 已以 `herdr agent prompt wD:p39P` 派出本單（結果回傳 agent_status idle，任務由 qa 接手）。
+- **Done：** 派出完成，待 qa 寫入 D-101 驗收檔「## 重驗（補測）」段並回 Reply 結案。

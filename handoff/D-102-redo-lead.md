@@ -4,6 +4,8 @@
 **分支／worktree：** `D-102-swe-<n>` ／ 從最新 main 開新 worktree
 **來源：** `/home/ubuntu/Workspace/oh-my-moda/handoff/D-102-toplevel-skill-triage.md`（triage 判定需修）；`docs/acceptance/D-102.md`（qa 實測 #1～#3 ❌，#4 ✅）
 
+**狀態（lead，2026-12-25 實測）：** 仍未派出，阻塞原因是 swe 名額。`herdr tab list` 的 swe 分頁：`swe-20262428`、`swe-20262431`、`swe-20262432` working；`swe-20262391` idle（SA-303，2 個未推送 commit，不得為騰名額關閉）。4/4 滿，名額空出即派。
+
 **狀態：** PM 已判定 Redo（commit 829216f9f，歸線 v0.11.0）。**尚未派出**，待 swe 名額：`role_count swe` 4/4（swe-20262426、swe-20262428 working；swe-20262391 done 有未推送 commit、swe-20262429 done，不得為騰名額關閉，等 platform／pump 收尾）。名額空出即派。派出前不改 backlog。
 
 **問題：** `crates/oh-my-moda-agent/src/slash_commands.rs` `handle_slash_command` 以 `registry::find(parts[0])` 分派，最後的 `_ =>`（約 :208）直接回 `Unknown command: {parts[0]}`，不查 `skill_manager`。外掛技能（`--plugin-dir`、`--plugin-url`、registry）只能經 `/skill <名稱>`（`handle_skill_subcommand`，約 :214）執行，頂層 `/<名稱>` 不生效。
