@@ -19,6 +19,7 @@ ng() { fail=$((fail + 1)); echo "FAIL $1：$2"; }
 chk() { if eval "$2"; then ok "$1"; else ng "$1" "$2"; fi; }
 
 export HOME=$T/home GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=$T/home/.gitconfig
+unset XDG_STATE_HOME   # 登記路徑規則：${XDG_STATE_HOME:-$HOME/.local/state}/oh-my-moda/active；測試固定用 HOME 下的路徑
 mkdir -p "$HOME" "$T/bin"
 printf '[user]\n\tname = t\n\temail = t@example.invalid\n[init]\n\tdefaultBranch = main\n' > "$GIT_CONFIG_GLOBAL"
 R=$T/repo; W=$T/repo-wt; mkdir -p "$R" "$W"
@@ -167,6 +168,32 @@ chk "動作行 DO worktree remove" 'grep -q "^DO worktree remove $W/merged1" "$T
 # ── 冪等：再跑一次 dry-run 沒有可刪的 ───────────────────────────────
 bash "$S" > "$T/out4" 2>&1
 chk "再跑 dry-run 只剩 late1（merged=1 stale=0）" 'tail -1 "$T/out4" | grep -q "merged=1 stale=0"'
+
+# ── ommd 登記（D-187）：/proc 讀不到 ommd 的 cwd，只能靠登記。假 /proc（OMMD_ACTIVE_PROC）＋假登記，不讀真實行程 ──
+# 存活且 pid_start 相符 → late1 ACTIVE、不刪；pid_start 不符（pid 重用）→ 照舊 MERGED；登記格式錯誤 → --apply 拒絕
+PROC=$T/fakeproc; REG=$HOME/.local/state/oh-my-moda/active
+mkdir -p "$PROC/4242" "$REG"
+printf '4242 (ommd) S %s777\n' "$(printf '0 %.0s' {1..18})" > "$PROC/4242/stat"
+printf '777\t%s\n' "$W/late1/oh-my-moda" > "$REG/4242"
+OMMD_ACTIVE_PROC=$PROC bash "$S" > "$T/out5" 2>&1
+cls_in() { grep -F "$W/$2 " "$1" | grep -E '^[A-Z]+ ' | head -1 | cut -d' ' -f1; }   # 指定輸出檔的類別
+chk "登記存活（pid_start 相符）→ late1 ACTIVE" '[ "$(cls_in "$T/out5" late1)" = ACTIVE ]'
+OMMD_ACTIVE_PROC=$PROC bash "$S" --apply > "$T/out6" 2>&1; rc=$?
+chk "登記存活時 --apply 不刪 late1 目錄" '[ $rc = 0 ] && [ -d "$W/late1" ] && ! grep -q "DO worktree remove $W/late1" "$T/out6"'
+printf '999\t%s\n' "$W/late1/oh-my-moda" > "$REG/4242"
+OMMD_ACTIVE_PROC=$PROC bash "$S" > "$T/out7" 2>&1
+chk "pid_start 不符（pid 重用）→ 不視為使用中（late1 MERGED）" '[ "$(cls_in "$T/out7" late1)" = MERGED ]'
+printf 'garbage\n' > "$REG/4242"
+s8=$(snap)
+OMMD_ACTIVE_PROC=$PROC bash "$S" --apply > "$T/out8" 2>&1; rc=$?
+chk "登記格式錯誤 --apply 拒絕（exit 1、WT-CLEANUP FAIL）且不改東西" '[ $rc = 1 ] && tail -1 "$T/out8" | grep -q "^WT-CLEANUP FAIL.*登記" && [ "$(snap)" = "$s8" ]'
+rm -rf "$REG"; echo x > "$REG"   # 登記目錄不可讀（此處以「非目錄」模擬）→ 拒絕 --apply
+s9=$(snap)
+OMMD_ACTIVE_PROC=$PROC bash "$S" --apply > "$T/out10" 2>&1; rc=$?
+chk "登記目錄不可讀 --apply 拒絕且不改東西" '[ $rc = 1 ] && tail -1 "$T/out10" | grep -q "^WT-CLEANUP FAIL.*登記" && [ "$(snap)" = "$s9" ]'
+rm -f "$REG"
+bash "$S" > "$T/out9" 2>&1
+chk "無登記（刪除後）→ late1 照舊 MERGED" '[ "$(cls_in "$T/out9" late1)" = MERGED ]'
 
 total=$((pass + fail))
 if [ $fail = 0 ]; then echo "WT-CLEANUP-TEST PASS $total"; exit 0; fi

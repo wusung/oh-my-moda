@@ -1,4 +1,3 @@
-pub mod active_registry;
 pub mod agent;
 pub mod api_error;
 mod approval_prompt;
@@ -22,6 +21,7 @@ pub mod model_access;
 pub mod plan_mode;
 pub mod classifier;
 pub mod copy_command;
+pub mod cwd_observer;
 mod loop_forward;
 mod loop_helpers;
 pub mod plugin;

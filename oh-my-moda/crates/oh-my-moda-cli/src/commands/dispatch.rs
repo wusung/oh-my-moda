@@ -67,10 +67,6 @@ async fn dispatch(mut args: Args, mcp_config: McpConfig, resolved_session: Optio
             commands::mcp::run(mcp_cmd, args, mcp_config).await
         }
         None => {
-            // D-187：預設會話開始才登記（子命令與前置驗證失敗都不寫檔）；失敗只警告。
-            if let Err(e) = oh_my_moda_agent::active_registry::register_startup() {
-                eprintln!("warning: ommd 登記失敗（清理腳本無法看到此行程的工作目錄）：{e}");
-            }
             commands::default::run(args, mcp_config, resolved_session).await;
         }
         Some(Commands::Instance(instance_cmd)) => {

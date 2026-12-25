@@ -11,9 +11,12 @@
   與 `ommd-settings-override.json`（`ommd --settings '<JSON>'` 寫入、session 中途重讀，args/apply.rs）一律 KEEP、不走訪；擁有者＝目前使用者（lstat st_uid）；
   閒置 ≥ TMP_GC_AGE 秒（預設 21600）：整棵樹（遞迴、不跟隨符號連結）的 lstat mtime 最大值，走訪超過 TMP_GC_WALK 項（預設 200000）→ KEEP；
   樹內沒有 > TMP_BIG_MB 的一般檔案（含大檔的項目不刪，只走下方大檔通知，由擁有角色處理）；
-  沒有任何行程以其內路徑為 cwd／exe／開啟檔案（掃 /proc/<pid>/{cwd,exe,fd/*}）；且沒有「讀不到 cwd／exe 的同使用者行程」
-  依 proc_guard 的證據（cmdline 路徑、environ PWD／OLDPWD／TMPDIR）涵蓋該路徑（D-187：ommd 行程的 cwd／exe 對同使用者也拒讀，
-  不確定就不刪；無證據者涵蓋全部）。
+  沒有任何行程以其內路徑為 cwd／exe／開啟檔案（掃 /proc/<pid>/{cwd,exe,fd/*}），且沒有 ommd 登記（scripts/py/ommd_active.py：
+  登記的 pid 仍存活且 pid_start 相符，其登記的 cwd 或 exe 在其內）。D-187 後 ommd 的 /proc 連結不可讀，只靠登記才看得到它的 cwd 與 exe。
+  已知限制：ommd 以開啟檔案（fd）占用、且 cwd 與 exe 都不在其內的目錄，不在保護範圍內，閒置達 TMP_GC_AGE 後可被 --apply 刪除（PM 2026-12-25 裁定）。
+  登記目錄存在但讀不到或格式錯誤 → 整輪 FAIL、不刪（失敗關閉）；登記目錄不存在 → 沒有登記。
+  且沒有「讀不到 cwd／exe 的同使用者行程」依 proc_guard 的證據（cmdline 路徑、environ PWD／OLDPWD／TMPDIR）涵蓋該路徑
+  （D-187：ommd 行程的 cwd／exe 對同使用者也拒讀，不確定就不刪；無證據者涵蓋全部）。
   符號連結：只 unlink 連結本身，不跟隨、不刪目標；目錄：shutil.rmtree（不跟隨內部符號連結）；其他：unlink。
   每輪最多 TMP_GC_MAX 項（預設 2000），每 REFRESH 項重掃 /proc 並對當前項重新判定；/proc 掃描失敗（讀不到任何其他行程，含中途重掃）→ 停止刪除、FAIL。
   讀不到 cwd／exe 的行程（proc_guard）每輪印一行 `UNKNOWN pid=… …`；pump 記入 patrol.log 的 unknown=<pid,…>。
@@ -36,6 +39,7 @@ import time
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
+import ommd_active as OA  # noqa: E402
 import proc_guard as PG  # noqa: E402
 
 PREFIX = "ommd-"
@@ -196,15 +200,29 @@ def pct_of(tmp):
         return None
 
 
-def run(tmp, now, apply, refs_fn=proc_refs, uid=None, emit=print):
-    """→ dict(removed, keep, skipped, big, pct, unknown, fail)。refs_fn(tmp) → (refs, unk) 或 None；可注入（測試）。"""
-    uid = os.getuid() if uid is None else uid
-    res = {"removed": 0, "keep": 0, "skipped": 0, "big": [], "pct": pct_of(tmp), "unknown": [], "fail": ""}
+def in_use_refs(tmp, refs_fn, reg_fn):
+    """→ (refs, unk, 原因)。/proc 掃描或 ommd 登記讀不到 → (None, None, 原因)；登記的 cwd 與 exe 併入 refs（聯集，失敗關閉）。"""
     got = refs_fn(tmp)
     if got is None:
-        res["fail"] = "行程掃描失敗（/proc 讀不到其他行程），不刪"
-        return res
+        return None, None, "行程掃描失敗（/proc 讀不到其他行程），不刪"
+    try:
+        reg = reg_fn()
+    except OA.RegistryError as e:
+        return None, None, f"ommd 登記讀取失敗（{e}），不刪"
     refs, unk = got
+    pre = str(tmp) + "/"
+    refs = set(refs) | {os.fsdecode(c) for c in reg if os.fsdecode(c).startswith(pre)}
+    return refs, unk, ""
+
+
+def run(tmp, now, apply, refs_fn=proc_refs, uid=None, emit=print, reg_fn=OA.live_paths):
+    """→ dict(removed, keep, skipped, big, pct, unknown, fail)。refs_fn(tmp) → (refs, unk) 或 None；reg_fn() → 登記路徑；皆可注入（測試）。"""
+    uid = os.getuid() if uid is None else uid
+    res = {"removed": 0, "keep": 0, "skipped": 0, "big": [], "pct": pct_of(tmp), "unknown": [], "fail": ""}
+    refs, unk, why = in_use_refs(tmp, refs_fn, reg_fn)
+    if refs is None:
+        res["fail"] = why
+        return res
     res["unknown"] = [u.pid for u in unk]
     for u in unk:
         emit(u.line())
@@ -228,11 +246,10 @@ def run(tmp, now, apply, refs_fn=proc_refs, uid=None, emit=print):
             continue
         n += 1
         if n % REFRESH == 0:   # 長清單中途重掃（可能有人剛進去），重掃後對當前項重新判定
-            got = refs_fn(tmp)
-            if got is None:
-                res["fail"] = f"中途重掃行程失敗（/proc 讀不到其他行程），已刪 {res['removed']} 項後停止"
+            refs, unk, why = in_use_refs(tmp, refs_fn, reg_fn)
+            if refs is None:
+                res["fail"] = f"中途重掃失敗（{why}），已刪 {res['removed']} 項後停止"
                 return res
-            refs, unk = got
             tops = used_tops(tmp, refs)
             j = judge(tmp, name, tops, now, uid, unk)
             if not j:
@@ -267,10 +284,10 @@ def big_message(tmp, res):
             f"推進器不刪；請通知擁有角色刪除或移到 /home/ubuntu/Workspace/ommd-sandbox/<角色>/（驗證用執行檔放磁碟，不放 /tmp）。")
 
 
-def pump(ctx, now, tmp=None, refs_fn=proc_refs):
+def pump(ctx, now, tmp=None, refs_fn=proc_refs, reg_fn=OA.live_paths):
     """pr_gc.py 每小時區塊呼叫（--apply）。→ [(key, 冷卻秒, pane, 訊息)] 給 pump.sh push。"""
     tmp = tmp_root(tmp)
-    res = run(tmp, now, True, refs_fn, emit=lambda _m: None)
+    res = run(tmp, now, True, refs_fn, emit=lambda _m: None, reg_fn=reg_fn)
     ctx.log("gc", f"TMP {res['fail'] or summary(res)}" + (f" unknown={','.join(map(str, res['unknown']))}" if res["unknown"] else ""))
     return [("tmp-big", PUSH_COOLDOWN, COORD_PANE, big_message(tmp, res))] if res["big"] else []
 

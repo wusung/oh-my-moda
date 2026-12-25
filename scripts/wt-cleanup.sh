@@ -32,6 +32,7 @@ ROOT=${WT_CLEANUP_ROOT:-/home/ubuntu/Workspace/oh-my-moda}
 WTD=${WT_CLEANUP_DIR:-$ROOT-wt}
 NOW=${WT_CLEANUP_NOW:-$(date +%s)}
 HANDOFF=$ROOT/handoff
+SELF_DIR=$(cd "$(dirname "$0")" && pwd)
 BACKLOG=$ROOT/oh-my-moda/docs/requirements/backlog.md
 APPLY=0
 case "${1:-}" in --apply) APPLY=1 ;; "") ;; *) echo "WT-CLEANUP FAIL 用法：wt-cleanup.sh [--apply]"; exit 1 ;; esac
@@ -56,6 +57,8 @@ collect_facts() {
   else CWDS=""; FACT_ERR+="herdr pane list 失敗；"; fi
   # 本使用者所有行程的 cwd（find 一次讀完，比逐一 readlink 快約 50 倍）；排除本程序
   PCWDS=$(find /proc -maxdepth 2 -path '/proc/[0-9]*/cwd' ! -path "/proc/$BASHPID/cwd" -printf '%l\n' 2>/dev/null | sed 's/ (deleted)$//' | sort -u)
+  # ommd 登記的工作目錄與執行檔（D-187：ommd 的 /proc 連結不可讀，只能靠登記）；讀不到或格式錯誤 → FACT_ERR，--apply 拒絕（失敗關閉）
+  if REGC=$(python3 -I "$SELF_DIR/../scripts/py/ommd_active.py" paths 2>&1); then PCWDS="$PCWDS"$'\n'"$REGC"; else FACT_ERR+="${REGC:-ommd 登記讀取失敗}；"; fi
   python3 -I "$(dirname "$0")/py/proc_guard.py" list >&2 2>/dev/null || true   # D-187：讀不到 cwd／exe 的同使用者行程（列 UNKNOWN）
   if ! OPENPR=$(cd "$ROOT" && gh pr list --state open --limit 500 --json headRefName --jq '.[].headRefName' 2>/dev/null); then OPENPR=""; FACT_ERR+="gh pr list 失敗；"; fi
   OPENB=()

@@ -1,7 +1,6 @@
 mod base_ref;
 
 use crate::code_review::git::ReviewEnv;
-use crate::active_registry;
 use crate::exec_cwd;
 use crate::repo_git;
 use crate::tool::worktree_access::repo::{Repo, Worktrees};
@@ -75,12 +74,7 @@ impl EnterWorktreeTool {
     /// 切換到 `worktree`（FR-189-03）並記錄；後續工具在此目錄執行。回傳附在結果訊息後的警告。
     fn switch_to(worktree: &Path, original_dir: &Path, entry: Entry) -> anyhow::Result<String> {
         exec_cwd::set(worktree);
-        // 登記失敗只附警告，不改變進入結果（D-187）。
-        let mut warnings: Vec<String> = state::enter(worktree, original_dir, entry).into_iter().collect();
-        if let Err(e) = active_registry::update_cwd(worktree) {
-            warnings.push(format!("ommd 登記的工作目錄未更新：{e}"));
-        }
-        Ok(warnings.iter().map(|w| format!("\nWarning: {w}")).collect())
+        Ok(state::enter(worktree, original_dir, entry).map(|w| format!("\nWarning: {w}")).unwrap_or_default())
     }
 
     /// 進入既有的 worktree。`approved` 是使用者核准的內容；核准之後位置可能改變，因此重新檢查。
