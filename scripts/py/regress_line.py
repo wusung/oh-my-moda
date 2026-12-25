@@ -229,7 +229,7 @@ def applicable(vs, line):
 
 
 def verdict(root, tid, line=""):
-    """→ (是否 PASS, 原因句)。"""
+    """→ (是否 PASS, 原因句)。line 空（含 main 部署）→ 檔案中最新一段判定（後寫者為準）。"""
     text = git(root, "show", f"main:{ACC}/{tid}.md")
     v = applicable(verdicts(text, Tags(root)), line)
     if v is None:
@@ -360,6 +360,7 @@ def main(argv=None):
     for o in ("--base", "--exclude", "--line", "--stamp", "--semver", "--script"):
         g.add_argument(o, default="")
     a = ap.parse_args(argv)
+    main_line = main_mode(a.line)   # verdict：main 部署不走版本線選判定（2026-12-25 PR #818 review）
     a.line = norm_line(a.line)   # 四個子命令共用：main 版號的 --line 與驗收檔的版本線比對
     root = Path(a.root)
     # main 模式（2026-12-25 不再管理版本）：只用 stamp 的 hash 與 commit 祖先關係，不看版號與版本線
@@ -378,7 +379,7 @@ def main(argv=None):
             print(p)
         return 0
     if a.cmd == "verdict":
-        ok, why = verdict(root, a.tid, a.line)
+        ok, why = verdict(root, a.tid, "" if main_line else a.line)
         if not ok:
             print(why)
         return 0 if ok else 1

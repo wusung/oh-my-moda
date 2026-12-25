@@ -237,6 +237,25 @@ class NormLine(unittest.TestCase):
         self.assertEqual(L.applicable(vs, L.norm_line("0.12.0-main.gabc123def"))[1], "PASS")
 
 
+class MainVerdict(Repo):
+    """main 部署的 verdict 不走版本線：取檔案中最新一段判定（PR #818 review：placeholder 0.0.0 不得蓋過較新判定）。"""
+    def test_main_verdict_uses_latest_section(self):
+        h1, h2 = "a" * 40, "b" * 40
+        self.commit(f"{ACC}/T-1.md", "\n".join([
+            "# 驗收 T-1", "## 重驗（v0.11.0-rc.1）", "ACCEPTANCE PASS", "",
+            f"## 重驗（部署 ommd @ {h1[:9]}）", "ACCEPTANCE FAIL", "",
+            f"## 重驗（部署 ommd @ {h2[:9]}）", "ACCEPTANCE PASS", ""]))
+        ph = "0.0.0-main.g" + "c" * 9
+        self.assertEqual(self.run_main("verdict", "T-1", "--line", ph), (0, ""))
+
+    def test_main_verdict_latest_fail_blocks(self):
+        self.commit(f"{ACC}/T-1.md", "\n".join([
+            "# 驗收 T-1", "## 重驗（v0.11.0-rc.1）", "ACCEPTANCE PASS", "",
+            "## 重驗（部署 ommd @ aaaaaaaaa）", "ACCEPTANCE FAIL", ""]))
+        rc, out = self.run_main("verdict", "T-1", "--line", "0.0.0-main.g" + "c" * 9)
+        self.assertEqual(rc, 1)
+
+
 class MainMode(Repo):
     """2026-12-25 不再管理版本：main 部署只以 hash 與 commit 祖先關係判定（不看版號、不分版本線）。"""
     def setUp(self):
