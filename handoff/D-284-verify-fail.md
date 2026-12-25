@@ -41,3 +41,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-284` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #813 review agent FAIL（head 7a2b70f129b3a60b7a310e371abfa38084611029）
+**來源：** 任務分支 `D-284-swe-20262418` 的 PR #813 review agent FAIL（head 7a2b70f129b3a60b7a310e371abfa38084611029），PR https://github.com/wusung/oh-my-moda/pull/813
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-284｜實作缺陷｜主 session 進入 worktree 後，Interrupt hook 仍拿到原專案目錄並在該處執行:oh-my-moda/crates/oh-my-moda-cli/src/turn_interrupt.rs:48 的 TurnInterruptConfig::for_session 仍用 std::env::current_dir()，而本 PR 已讓 EnterWorktree 不再呼叫 set_current_dir。重現:設定 Interrupt hook（例如 `pwd >> /tmp/h.log; git status`），互動模式主 session 執行 EnterWorktree，下一回合按 Esc（或 ommd stop、逾時）；run_agent_turn（turn_interrupt.rs:187，goal 評估走 interactive/goal_loop.rs:193）把行程目錄傳給 oh-my-moda-hooks/src/interrupt.rs:75 的事件 cwd，新增的 oh-my-moda-hooks/src/hook
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-284` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

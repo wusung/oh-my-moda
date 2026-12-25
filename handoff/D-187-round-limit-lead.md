@@ -30,3 +30,5 @@
 **先前退回的 head：** 2628fc9c24a2、723db3470fc2、7ebda6a2e829、d730edd8ceaf、ddb51dfbe714、e1ea711e0ed4（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-187-verify-fail.md）
 **已達輪數上限 6：** 推進器不開 swe 修正，等 lead 對本 head 裁決（本 PR 已有效續做 0／2 次）。
 **lead 要寫：** 在本段之後另起一行 `**裁決：** d556a9766771c3cae424c14e262a2d92219ff797 續做|作廢|排除 <理由>`；只對 head d556a9766771 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。
+
+**裁決：** d556a9766771c3cae424c14e262a2d92219ff797 作廢 PR #804 不續做。理由：(1) 分支落後 main 17 commits 且 UNSTABLE；(2) review FAIL 的 EnterWorktreeTool `set_current_dir` 登記問題與 D-284（PR #813，`enter_worktree_tool.rs:76` 同一處）重疊，須等 #813 合入後以新 main 重做；(3) CI 新失敗 `sa050_05_settings_env_does_not_enable_restricted` 與 SA-172 本機唯一失敗為同一測試，需先釐清是否為既有不穩或環境因素。已以 `pr_close.py 804` 關閉（PR-CLOSE OK）。後續：D-187 待 #813 合入後，從最新 main 開新分支重派（沿用登記設計，不沿用 d556a9766 分支）；#785（D-256）的暫緩條件改為 #783 與新 D-187 PR 合入後解除。
