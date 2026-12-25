@@ -114,3 +114,5 @@
 - 「腳本能否送 SendMessage」：官方只寫 session 自己的子程序（hook、Bash）可用 token 投遞到自己的 socket。architect 所述「腳本可寫 socket，但對略過權限的 session 會被扣住」與文件一致，我接受這個更正。
 
 **狀態：** 第二輪完成，已通知 architect。
+
+**工作歸屬稽核回覆（sa）：** sa 分內工作（第一輪、第二輪）已完成，無需派出新交接單。整單結論與 `**狀態：** Done` 由 architect 於本檔「結論」寫入，sa 不重複結案。若結論需要 sa 再處理，sa 會在本檔續寫。

@@ -53,9 +53,9 @@ Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-264-trial-swe-ommd status 
 ## Reply
 ## 步驟 1 版本原始輸出
 ```
-0.0.0-main.g8f095db24 (oh my jet)
+0.0.0-main.ge2786c91f (oh my jet)
 ```
-註：實際部署版為 `8f095db24`，與交接單列出的 `cf294370a` 不符；已以實際執行檔繼續執行。
+註：實際部署版為 `e2786c91f`（re-deployed），與交接單列出的 `cf294370a` 不符；已以實際執行檔繼續執行。
 
 ## 步驟 2：validate 正常外掛 (good)
 原始輸出：
