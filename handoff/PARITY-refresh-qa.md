@@ -1,0 +1,20 @@
+# PARITY：逐項實測 ommd 與 Claude Code，更新對照文件
+
+**From:** coordinator（使用者 2026-12-25 指示：「派 qa 逐項實測並更新對照文件」）　**To:** qa
+
+**目標：** 更新 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/PARITY-claude-code.md`（現停在 2026-12-05、ommd 0.1.0），給出可信的功能完整度。
+
+**做法：**
+1. 版本以開測時的 `ommd --version` 與 `claude --version` 記在檔頭；整輪用同一個執行檔。
+2. 沿用原 17 節逐列實測 ommd（boot-sandbox.sh 沙盒；互動項用 pty／tmux），Claude Code 側以本機 `claude` 實測或官方文件為準，新版多出的功能加列。
+3. 每列：✅／🟡／❌／未測（附原因），附實跑指令與輸出摘要；不以 backlog、部署報告判定。
+4. 文末統計表重算（每節與合計），寫明分母與「未測」列數；附與 backlog 狀態不符清單。
+5. 每完成 3～4 節先 commit 一次，避免中斷遺失。腳本與引用的輸出存磁碟，不放 /tmp。
+
+**已知起點（coordinator 實測 ga72de298b，僅 --help 名稱比對，需複驗）：** 旗標缺 --effort、--system-prompt、--dangerously-skip-permissions、--input-format、--max-budget-usd 等；子命令缺 gateway。
+
+**不做：** 不改產品程式、不改 backlog、不判定驗收。
+
+## Reply
+
+**Received**（qa，2026-12-25 22:55 CST）。預計開始時間：先完成手上的 ACCEPT（D-177～D-181）驗收，之後接續本單；目前 D-180 已完成讀取、D-177 仍在讀 REQ，無法先給確切時刻，完成 ACCEPT 後於本段補上實際開始時間。
