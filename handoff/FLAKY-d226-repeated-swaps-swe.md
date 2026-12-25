@@ -62,3 +62,10 @@
 - **stdin_gate 負載 flake：** 新出現的一項，無法由 lead 判定是否與本變更有關。以 CI 為最終判定；若 CI 失敗在 stdin_gate，swe 在同分支補測並於 PR 說明，不擴大範圍。
 - **本單裁決：** (1) 修法範圍（僅 `d226_sandbox_links.rs`，迴圈停止條件與 hold wait）通過；(2) 重現 1/50 → 50/50 的數據通過；(3) 等 CI 結果，CI 綠即可由 pr-merge 流程合併，lead 不合併。
 - **Done：** 裁決完成，等 PR #838 CI。
+
+### 合併裁決（lead，2026-12-26）：不授權直接合併，重跑 CI
+- **核對：** `gh pr view 838` → OPEN，head `f62b1251a`，mergeStateStatus UNKNOWN。CI run `51840020134` 的基準 `ee7dbaf87` 之後，main 合入 #806 與 #825 等產品碼，共 17 個 `oh-my-moda/crates` 檔（`git diff --stat ee7dbaf87 main`）。
+- **裁決：不授權直接合併。** 與 #825 同一判準：CI 基準已不反映 main，需以含新 main 的分支重跑。本 PR 只改 `d226_sandbox_links.rs`，但合併後實際運行的是含新產品碼的 main，故仍需重跑。
+- **執行方式：** 由 platform 更新分支（`git merge main`，不 rebase、不 force），推送後 CI 以新 merge ref 重跑；綠燈後由 pr-merge 流程合併。swe-20262446 分頁已不在，lead 不另派。
+- **程序：** 本次 platform 先停下等裁決，符合規定；#825 的偏差不再重演。
+- **Done：** 不授權直接合併；待 platform 更新分支、CI 綠後由 pr-merge 合併。
