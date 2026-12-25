@@ -341,7 +341,7 @@ echo "== 14 ci.yml release-bin（審查 A1／A3）：GitHub 代管 runner、need
 RBJ=$(awk '/^  release-bin:$/ {f=1; print; next} f && /^  [A-Za-z0-9_-]+:$/ {exit} f' "$SRC/.github/workflows/ci.yml")
 rbj() { grep -qE -- "$1" <<<"$RBJ"; }
 ok "14 needs: [changes, build-test, lint]"  rbj '^    needs: \[changes, build-test, lint\]$'
-ok "14 推 main（程式或 scripts 有變動）也建置，版號帶 commit hash"  bash -c 'grep -qF "refs/heads/main" <<<"$1" && grep -qF "OMMD_VERSION=0.12.0-main.g\${GITHUB_SHA:0:9}" <<<"$1"' _ "$RBJ"
+ok "14 推 main（程式或 scripts 有變動）也建置，版號帶 commit hash"  bash -c 'grep -qF "refs/heads/main" <<<"$1" && grep -qF "OMMD_VERSION=0.0.0-main.g\${GITHUB_SHA:0:9}" <<<"$1"' _ "$RBJ"
 ok "14 runs-on: ubuntu-latest（不用 self-hosted）"  bash -c 'grep -qx "    runs-on: ubuntu-latest" <<<"$1" && ! grep -q "self-hosted" <<<"$1"' _ "$RBJ"
 ok "14 permissions 只有 contents: read、id-token: write、attestations: write"  \
   bash -c '[ "$(awk "/^    permissions:\$/ {f=1; next} f && /^      / {print; next} f {exit}" <<<"$1" | LC_ALL=C sort | paste -sd,)" = "      attestations: write,      contents: read,      id-token: write" ]' _ "$RBJ"
@@ -359,7 +359,7 @@ ok "15 版號格式錯 → exit 2"  bash -c '! bash "$1" 0.2 "$2" >/dev/null 2>&
 ok "15 release.sh next_rc 呼叫 next-rc.sh"  grep -qF 'next_rc() { bash "$ROOT/scripts/next-rc.sh" "$1" "$ROOT"' "$SRC/scripts/release.sh"
 
 echo "== 16 --main（版本控管停用）：最新的 main artifact → 安裝；不打 tag；已是最新 → SKIP；rollback 掉的版本不裝回"
-MV=0.12.0-main.g${SHA:0:9}
+MV=0.0.0-main.g${SHA:0:9}
 goodm() { # [版號] [artifact 的分支]
   rm -rf "${FX:?}"/*; echo "$SHA" > "$FX/expect_sha"; echo main > "$FX/expect_br"
   setruns "$(runj $RID "$SHA" push .github/workflows/ci.yml "$REPO" "$REPO" main)"; setjobs $RID; setarts $RID "$(artj $RID)"
@@ -377,7 +377,7 @@ ok "16d 沒有 main 的 artifact → SKIP"  bash -c '[ "$1" = 0 ] && tail -1 <<<
 mreset; goodm; dep --main; dep --rollback
 SA0=$SHA; git -C "$R" commit -q --allow-empty -m scripts-only; SHA=$(git -C "$R" rev-parse HEAD); goodm; dep --main; SHA=$SA0
 ok "16f --rollback 後，只改 scripts（程式與被還原版本相同）的 main commit 不裝回"  bash -c 'tail -1 <<<"$1" | grep -qF "與已被 --rollback 的版本程式相同" && cmp -s "$2" "$3"' _ "$OUT" "$P" "$T/old-ommd"
-mreset; goodm 0.12.0-main.g000000000; dep --main
+mreset; goodm 0.0.0-main.g000000000; dep --main
 ok "16e main 建置版號的 hash 不符 → FAIL、主執行檔不變"  bash -c '[ "$1" = 1 ] && tail -1 <<<"$2" | grep -qF "版本不符" && cmp -s "$3" "$4"' _ "$RC" "$OUT" "$P" "$T/old-ommd"
 
 echo "== 13 全程 gh 沒有寫入型呼叫；全程沒有呼叫 cargo（本機不編譯）"

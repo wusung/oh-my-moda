@@ -211,7 +211,7 @@ ci_fetch() {
   [[ $(bi lock_sha256) =~ ^[0-9a-f]{64}$ ]] || { CIWHY="run $CIRUN BUILDINFO lock_sha256 格式不符"; return 1; }
   bv=$(bi version)
   if [ -n "$MAINMODE" ]; then   # bash-ok: main 建置的版號由 CI 決定，須帶本 commit 的 hash
-    [[ $bv =~ ^[0-9]+\.[0-9]+\.[0-9]+-main\.g${full:0:9}$ ]] || { CIWHY="run $CIRUN 版本不符（main 建置須為 X.Y.Z-main.g${full:0:9}，實得 ${bv//[^A-Za-z0-9._-]/}）"; return 1; }
+    [[ $bv == *-main.g${full:0:9} ]] || { CIWHY="run $CIRUN 版本不符（main 建置須帶 -main.g${full:0:9} hash 後綴，實得 ${bv//[^A-Za-z0-9._-]/}）"; return 1; }
     semver=$bv; want="$pkg $semver」或「$semver (oh my jet)"
   fi
   if [ "$bv" != "$semver" ]; then

@@ -2,6 +2,7 @@
 """regress_line.py（同一版號線的基準、驗收判定、不穩定）：暫存 git repo，不碰真 repo。"""
 import importlib.util
 import io
+import json
 import os
 import subprocess
 import tempfile
@@ -234,6 +235,41 @@ class NormLine(unittest.TestCase):
     def test_main_line_prefers_same_line_verdict(self):
         vs = [("T-1", "FAIL", "0.11.0"), ("T-1", "PASS", "0.12.0")]
         self.assertEqual(L.applicable(vs, L.norm_line("0.12.0-main.gabc123def"))[1], "PASS")
+
+
+class MainMode(Repo):
+    """2026-12-25 不再管理版本：main 部署只以 hash 與 commit 祖先關係判定（不看版號、不分版本線）。"""
+    def setUp(self):
+        super().setUp()
+        self.c1 = self.commit("src/a.txt", "1\n")
+        self.report(self.c1, "0.0.0-main.g" + self.c1[:9], {"T-1": "FAIL"})
+        self.c2 = self.commit("src/a.txt", "2\n")
+        self.report(self.c2, "0.0.0-main.g" + self.c2[:9], {"T-1": "PASS"})
+        self.c3 = self.commit("src/a.txt", "3\n")
+        self.stamp = self.r / "deployed.json"
+        self.stamp.write_text(json.dumps({"hash": self.c3, "semver": "0.0.0-main.g" + self.c3[:9]}), encoding="utf-8")
+
+    def test_base_is_newest_ancestor_report(self):
+        rc, out = self.run_main("base", "--stamp", str(self.stamp))
+        self.assertEqual((rc, out), (0, f"{BOOT}/regress-{self.c2}.md"))
+
+    def test_non_ancestor_report_is_ignored(self):
+        self.g("checkout", "-q", "-b", "side", self.c1)
+        side = self.commit("src/side.txt", "s\n")
+        self.report(side, "0.0.0-main.g" + side[:9], {"T-1": "PASS"})
+        self.g("checkout", "-q", "main")
+        rc, out = self.run_main("base", "--stamp", str(self.stamp))
+        self.assertEqual(out, f"{BOOT}/regress-{self.c2}.md")
+
+    def test_regressed_uses_ancestry_not_version(self):
+        rc, out = self.run_main("regressed", "T-1", "--base", f"{BOOT}/regress-{self.c1}.md", "--exclude", self.c3,
+                                "--stamp", str(self.stamp), "--script", "")
+        self.assertEqual(rc, 0)
+        self.assertIn("曾 PASS", out)
+
+    def test_main_mode_detection(self):
+        self.assertTrue(L.main_mode("0.0.0-main.gabc123def"))
+        self.assertFalse(L.main_mode("0.11.0-rc.3"))
 
 
 if __name__ == "__main__":

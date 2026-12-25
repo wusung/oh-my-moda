@@ -130,8 +130,32 @@ def report_version(root, path, h, tags):
     return found[-1] if found else tags.lookup(h)
 
 
+def main_mode(semver):
+    """main 部署（2026-12-25 不再管理版本）：版本欄位只是 hash 標記（X.Y.Z-main.g<sha9>，X.Y.Z 為固定佔位），
+    回歸判定一律以 commit 祖先關係比對，不排序版號、不分版本線。"""
+    return "-main.g" in (semver or "")
+
+
+def is_anc(root, a, b):
+    """a 是 b 的祖先（且不同）。"""
+    if not a or not b or same_hash(a, b):
+        return False
+    return subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", a, b],
+                          capture_output=True, check=False).returncode == 0
+
+
 def same_hash(a, b):
     return bool(a and b) and (a.startswith(b) or b.startswith(a))
+
+
+def pick_base_main(root, exclude, cur_h, explain=None):
+    """main 模式：最新一份「commit 是 cur_h 祖先」的報告（報告由新到舊排列）；沒有 → ""。"""
+    for p, h in reports(root):
+        if same_hash(h, exclude) or not is_anc(root, h, cur_h):
+            continue
+        explain and explain(f"main 基準：祖先 {h[:9]} 的最新報告（{p}）")
+        return p
+    return ""
 
 
 def pick_base(root, exclude="", line="", cur=None, explain=None):
@@ -243,16 +267,21 @@ def script_commit(root, script):
     return git(root, "log", "-1", "--format=%H", "main", "--", str(rel)).strip()
 
 
-def same_line_rows(root, tid, exclude, line, commit="", cur=None):
+def same_line_rows(root, tid, exclude, line, commit="", cur=None, cur_h=None):
     """同線報告中 tid 的列，新→舊 [(路徑, 版本鍵, 結果)]；只取 PASS／FAIL／TIMEOUT，commit 非空時只取腳本 commit 相同的列，
     cur 非 None 時只取版本小於 cur 的報告；本輪 hash（exclude）不算。"""
     tags, out = Tags(root), []
     for p, h in reports(root):
         if same_hash(h, exclude):
             continue
-        v = report_version(root, p, h, tags)
-        if line_of(v) != line or (cur is not None and not v < cur):
-            continue
+        if cur_h is not None:   # main 模式：祖先關係，不看版本
+            if not is_anc(root, h, cur_h):
+                continue
+            v = None
+        else:
+            v = report_version(root, p, h, tags)
+            if line_of(v) != line or (cur is not None and not v < cur):
+                continue
         r, c = row_of(git(root, "show", f"main:{p}"), tid)
         if r in ("FAIL", "TIMEOUT", "PASS") and not (commit and not same_hash(c, commit)):
             out.append((p, v, r))
@@ -266,29 +295,37 @@ def oscillates(results):
     return sum(1 for a, b in zip(seq, seq[1:]) if a != b) >= 2
 
 
-def flaky(root, tid, exclude, line, n, commit=""):
+def flaky(root, tid, exclude, line, n, commit="", cur_h=None):
     """→ (FAIL 數, PASS 數, 採計份數, 是否時好時壞)：同線最近 n 份報告；commit 非空時只採計腳本 commit 相同的列。"""
-    res = [r for _, _, r in same_line_rows(root, tid, exclude, line, commit)[:n]]
+    res = [r for _, _, r in same_line_rows(root, tid, exclude, line, commit, cur_h=cur_h)[:n]]
     return sum(r != "PASS" for r in res), res.count("PASS"), len(res), oscillates(res)
 
 
-def regressed(root, tid, base, exclude, line, commit, cur, n):
+def regressed(root, tid, base, exclude, line, commit, cur, n, cur_h=None):
     """基準報告該列為 FAIL／TIMEOUT，但同線先前（版本小於本次）同一版腳本曾 PASS → 原因句；否則 None。
     同線最近 n 份時好時壞 → None（照舊算既有失敗）。"""
-    if not base or not line:
+    if not base or (not line and cur_h is None):
         return None
     r, _ = row_of(git(root, "show", f"main:{base}"), tid)
     if r not in ("FAIL", "TIMEOUT"):
         return None
-    rows = same_line_rows(root, tid, exclude, line, commit, cur)
+    rows = same_line_rows(root, tid, exclude, line, commit, cur, cur_h=cur_h)
     if oscillates([x for _, _, x in rows[:n]]):
         return None
     hit = next(((p, v) for p, v, x in rows if x == "PASS"), None)
     if hit is None:
         return None
     same = f"同一版腳本 {commit[:9]} " if commit else ""
-    return (f"{tid} 基準報告為 {r}，但同線 v{line} 先前的 {fmt(hit[1])}（{hit[0].rsplit('/', 1)[-1]}）{same}曾 PASS"
+    where = f"同線 v{line} 先前的 {fmt(hit[1])}" if hit[1] is not None else "祖先 commit 的報告"
+    return (f"{tid} 基準報告為 {r}，但{where}（{hit[0].rsplit('/', 1)[-1]}）{same}曾 PASS"
             "，仍算新失敗")
+
+
+def stamp_hash(path):
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8")).get("hash") or ""
+    except (OSError, ValueError, AttributeError):
+        return ""
 
 
 def stamp_semver(path):
@@ -317,6 +354,7 @@ def main(argv=None):
     f.add_argument("--line", default="")
     f.add_argument("--n", type=int, default=0)
     f.add_argument("--script", default="")
+    f.add_argument("--stamp", default="")
     g = sub.add_parser("regressed")
     g.add_argument("tid")
     for o in ("--base", "--exclude", "--line", "--stamp", "--semver", "--script"):
@@ -324,11 +362,18 @@ def main(argv=None):
     a = ap.parse_args(argv)
     a.line = norm_line(a.line)   # 四個子命令共用：main 版號的 --line 與驗收檔的版本線比對
     root = Path(a.root)
+    # main 模式（2026-12-25 不再管理版本）：只用 stamp 的 hash 與 commit 祖先關係，不看版號與版本線
+    st = getattr(a, "stamp", "")
+    sv = getattr(a, "semver", "") or (stamp_semver(st) if st else "")
+    cur_h = stamp_hash(st) if (st and main_mode(sv)) else None
     if a.cmd == "base":
-        cur = parse_semver(a.semver or (stamp_semver(a.stamp) if a.stamp else ""))
+        cur = parse_semver(sv)
         line = a.line or line_of(cur)
         explain = (lambda s: print(s, file=sys.stderr)) if a.v else None
-        p = pick_base(root, a.exclude, line, cur, explain)
+        if cur_h:
+            p = pick_base_main(root, a.exclude, cur_h, explain)
+        else:
+            p = pick_base(root, a.exclude, line, cur, explain)
         if p:
             print(p)
         return 0
@@ -343,17 +388,19 @@ def main(argv=None):
         n = 5
     commit = script_commit(root, a.script)
     if a.cmd == "regressed":
-        cur = parse_semver(a.semver or (stamp_semver(a.stamp) if a.stamp else ""))
-        why = regressed(root, a.tid, a.base, a.exclude, a.line or line_of(cur), commit, cur, max(n, 1))
+        cur = parse_semver(sv)
+        why = regressed(root, a.tid, a.base, a.exclude, "" if cur_h else (a.line or line_of(cur)), commit, cur,
+                        max(n, 1), cur_h=cur_h)
         if why:
             print(why)
         return 0 if why else 1
-    if n <= 0 or not a.line:
+    if n <= 0 or not (a.line or cur_h):
         return 1
-    fl, ps, k, osc = flaky(root, a.tid, a.exclude, a.line, n, commit)
+    fl, ps, k, osc = flaky(root, a.tid, a.exclude, "" if cur_h else a.line, n, commit, cur_h=cur_h)
     if k >= 2 and fl and ps and osc:
         same = f"、腳本 {commit[:9]} " if commit else " "
-        print(f"{a.tid} 不穩定：同線 v{a.line}{same}最近 {k} 份報告 FAIL {fl}、PASS {ps}")
+        where = f"同線 v{a.line}" if not cur_h else f"祖先 {cur_h[:9]} 之前"
+        print(f"{a.tid} 不穩定：{where}{same}最近 {k} 份報告 FAIL {fl}、PASS {ps}")
         return 0
     return 1
 
