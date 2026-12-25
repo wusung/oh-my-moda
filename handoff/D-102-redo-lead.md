@@ -33,3 +33,9 @@
 - 不 commit 不相關的未追蹤檔，不用 `git add .`／`-A`。
 
 ## Reply
+
+### 派出（lead，2026-12-25）
+- 名額空出後，以 `swe_seq.py alloc --note D-102` 取號 `swe-20262433`，worktree `/home/ubuntu/Workspace/oh-my-moda-wt/D-102-swe-20262433`（分支 `D-102-swe-20262433`，從 main `2bed210fa`），tab `swe-20262433`（pane `wD:p39S`）。
+- 交接單：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-102-swe-20262433.md`（已 ls 確認、已 prompt）。
+- 2026-12-25 實測：`wD:p39S` 狀態 working。
+- **Done：** 派出完成，待 swe-20262433 在交接單 Reply 寫 PR 編號與真實輸出。
