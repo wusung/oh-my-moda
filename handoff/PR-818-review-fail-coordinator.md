@@ -31,3 +31,15 @@
 > - `checks.md` 列的 `backlog.md:19`（openai-key）不在本 diff 的改動段落內。
 
 ## Reply
+
+### Reply（agent 2026-12-25）
+
+**修正（本機，未推送）：** `pr/no-release` 目前 head `397619c35`（merge main `b6a962be7`＋regress 修正），對 main 的 diff 為 24 個檔、全部在 scripts/、.claude/、.github/；範圍外檔案（backlog、sa/*、handoff 等）已還原成 main 版本，`git diff main HEAD` 範圍外為 0。
+1. 資料遺失（範圍外還原）：已處理。main 的 SA-401／402／403、REQ-338～340、PR-816-review 等保留為 main 版本。
+2. regress_line `--line` main 版號：CLI 入口統一 `norm_line` 正規化為 X.Y.Z（verdict／base／regressed／flaky 共用）。測試 NormLine（2 項）加入；test_regress* OK。
+3. 備註（未改）：regress-acceptance 基準固定在最後正式版、pump 規則 6b supersede 只認 -rc、版號基底 0.12.0 寫死。
+
+**驗證：** bash_lint（main..HEAD）OK 2、module_lint OK 1029、test_regress* OK、test_deploy* OK。deploy-ci-test／pump-blocker 為前一輪結果，之後僅 regress 相關程式變動。
+
+**未完成：** 推送仍需 pr-open.sh（本 agent session 不能執行，未推送、未 gh pr merge）。
+**需 coordinator：** `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-open.sh pr/no-release "<標題>" <說明檔>`。
