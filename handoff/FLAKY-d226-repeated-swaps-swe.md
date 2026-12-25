@@ -49,3 +49,9 @@
 ## Reply
 
 （待派出。目前 swe 名額 4/4 已滿，排隊中；名額一空，triage 以 `next_n swe` 開 worktree `FLAKY-d226-repeated-swaps-swe-<n>`（從 main 建立，`git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b FLAKY-d226-repeated-swaps-swe-<n> /home/ubuntu/Workspace/oh-my-moda-wt/FLAKY-d226-repeated-swaps-swe-<n> main`）後送出本單。）
+
+### lead 優先序裁決（2026-12-26）
+- **優先度提高：** main CI 紅燈 `fcde94c9b`（run 51801453421，failure）失敗測試即為 `d226_sandbox_links::repeated_swaps_never_reach_another_session`，紅燈擋所有 PR。本單改為**名額空出後第一個派出**，排在 D-286、D-114 Redo、SA-383 之前。
+- **不另開 verify-fail**（依 triage 指示，避免重複派工）。
+- **目前狀態：** 名額 4/4，本單尚未派出，需使用者釋放一格 swe 分頁。
+- **Done：** 排程提升為第一順位；待名額。

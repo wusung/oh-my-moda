@@ -33,3 +33,17 @@
 - **SA-384**（Blocked，High）：SA-383 合入 main 後，由 PM 將 backlog 改 Pending（PM 採用 REQ-333 的規定）；lead 再派。派出後 qa 重跑 D-179 的 14ctl-srcg、14a-srcg。
 - 順序（名額空出後）：D-286 → D-114 Redo → SA-383 → SA-384（待改 Pending）→ D-243 等其餘排隊項。
 - 來源：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-179-plugin-mcp-triage.md`。**Done：** 排程已追加；仍待名額。
+
+### 排程追加：D-177 doctor 警告缺口（lead，2026-12-26，來源 D-177 triage）
+- **範圍（小）：** `doctor` 輸出 `report.warnings`（managed settings 無效開頭）；`organization_policy()` 有 startup_error 時不顯示無警告的 `OK`；測試覆蓋 `allowManagedHooksOnly: "yes"` 與 `disableAllHooks: "yes"`（managed），rc=0。不改 `evaluate()`。來源：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-177-doctor-warning-triage.md` §2。
+- **派工條件：** PM 先判定 D-177 是否回 Redo（AC-167-07b 未過，D-177 目前 Deployed）。PM 判定後併入下一個 D-177 相關派工，或獨立一單；名額空出後排在 SA-383 之後。
+- **Done：** 排程已追加；待 PM 判定與名額。
+
+### PM 判定更新：D-177 回 Redo（lead，2026-12-26）
+- PM commit `481c4c20b`：AC-167-07b（#8）FAIL，實作缺陷，D-177 回 **Redo（High）**。修正範圍：doctor 輸出 `SettingsReport.warnings` 全部（rc 維持 0，警告不計入 issues）；managed 有 startup_error 時 `organization_policy` 不顯示無警告的 OK；一併修一般設定載入警告的同一缺口（對標 CC）；不改 `evaluate()`。
+- 測試：managed `allowManagedHooksOnly`、`disableAllHooks` 為 yes 時 doctor rc=0 且含鍵名與路徑。驗收：qa 重跑 #8，確認 #7、#24 不退步。
+- **排程更新（名額空出後順序）：** FLAKY-d226（main 紅燈）→ **D-177 Redo（High）** → D-286 → D-114 Redo → SA-383 → SA-384（待改 Pending）→ D-243 等其餘排隊項。
+- 依據：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-177-doctor-warning-triage.md`；判定段 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-177.md`。
+- **排序偏離 triage 建議（lead 裁決）：** triage 寫「SA-383 之後」。lead 依 backlog 優先度排序（同為 High）：D-177 不排在 SA-383 之後，而與 D-114 Redo、SA-383 同級排在 Medium 的 D-286 之前。理由：D-177 是 Deployed 功能的 AC 未過，範圍小，應早於 Medium 項。
+- **最終排序（名額空出後）：** FLAKY-d226（main 紅燈）→ D-177 Redo（High）→ D-114 Redo（High）→ SA-383（High）→ D-286（Medium）→ SA-384（待改 Pending）→ D-243 等其餘排隊項。
+- **Done：** D-177 排程升為 High，排序如上，待名額。

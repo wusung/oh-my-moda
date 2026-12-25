@@ -57,3 +57,9 @@
 - **範圍採本單 §2，並一併修 doctor 不輸出一般設定警告的缺口**（同一處；對標 CC；`plugin validate` 已採同做法）。
 - **觸發條件：** lead 排程於名額空出後（SA-383 之後），派工依 PM 判定併入 D-177 Redo。triage 不另派。
 - **triage 側結案：** 判定與範圍已定，待辦歸 lead 排程與 qa 重驗 AC-167-07b。
+
+### lead 排程裁決（2026-12-26）
+- 已核對 PM commit `481c4c20b` 在 main 內；backlog D-177 為 Redo（High）。
+- **排序偏離本單建議：** 本單寫「SA-383 之後」。lead 依 backlog 優先度排：D-177 Redo（High）排在 D-114 Redo、SA-383 同級，早於 Medium 的 D-286。理由：Deployed 功能的 AC 未過，範圍小。
+- 最終排序與依據見 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-286-D-114-D-227-queue-lead.md`。
+- 目前名額 4/4，未派。qa 重驗 #8、#7、#24 於 swe 修正後執行。**Done：** 排程裁決完成，待名額。
