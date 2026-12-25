@@ -18,7 +18,7 @@ mkdir -p "$COORD"
 # 常駐角色 label → pane（由事件層 watch-idle 負責）
 COORD_PANE=wD:p12   # coordinator（只收【回覆 coordinator】／【上報使用者】；herdr-prompt-guard 規則 4）
 PLAT_PANE=wD:pZ     # platform（批次、pr-land.sh）
-declare -A RESIDENT=( [lead]=wD:pT [pm]=wD:pW [sa]=wD:p18 [triage]=wD:pF8 )   # triage：擋部署的缺陷分診（使用者 2026-12-06），決策權同 lead
+declare -A RESIDENT=( [lead]=wD:pT [pm]=wD:pW [sa]=wD:p18 [triage]=wD:pF8 [architect]=wD:p3BK )   # triage：擋部署的缺陷分診（使用者 2026-12-06），決策權同 lead
 REL_ON=$([ -f "$COORD/.pump/rel-tabs-on" ] && echo 1)   # 使用者 2026-12-14「移除 rel-* 相關的 agent」：預設停用；出版修正改用一般 swe 名額，rel-triage／rel-pm 由 rel_start.py 轉常駐 triage／pm
 REL_CAP=2; REL_FIX_RE='RELEASE-fail-|RELEASE-v[0-9]|REGRESS-|-backport-v[0-9]|rel-triage|rel-swe-'   # 出版專用臨時角色（使用者 2026-12-10：獨立資源、用完即關）：rel-swe-<n> 上限（不計入 CAP）；出版線修正單辨識（規則 3e）
 # 出版專用臨時 tab：rel-triage、rel-pm（各最多 1 個，scripts/py/rel_start.py 依 label 找／開，推進器收尾關閉）、rel-swe-<n>（編號同 next_n swe 全域遞增）；不佔 swe 名額

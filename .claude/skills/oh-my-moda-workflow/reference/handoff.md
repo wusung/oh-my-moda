@@ -68,6 +68,8 @@
 |---|---|---|---|
 | PM → Lead | 提案可做技術審查 | 提案、範圍、驗收條件 | Lead 核准或退回釐清 |
 | Lead → swe-N | 設計核准；任務指派給特定 swe-N，檔案／crate 歸屬明確 | 設計規格、工具／框架決策、架構圖 | swe-N 回 Received 並開工 |
+| Lead → Architect | 跨模組設計題目、同一處反覆失敗、需要比較方案 | 題目、限制、已試過的做法 | architect 回 Received，結論寫在 Reply |
+| Architect → Lead | 設計或審查完成 | 建議、理由、被排除的方案、驗證方式 | Lead 採用或退回並寫理由 |
 | Lead → SA | 指派分析批次 | 分析批次 | SA 回 Received 並開始分析 |
 | Lead → PM | 設計決策影響範圍 | 設計決策紀錄、更新的架構 | PM 視需要更新提案 |
 | Platform → swe-N | 環境就緒／部署結果 | 環境資訊、build／deploy／install 結果 | swe-N 確認 build |
