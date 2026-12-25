@@ -61,4 +61,50 @@ Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-266-trial-swe-ommd status 
 - 「未跑 cargo test、未改程式碼、成果不進系統」
 
 ## Reply
-REPLY-PENDING
+
+- 步驟 1 版本原始輸出：
+  `0.0.0-main.gcf294370a (oh my jet)`，exit=0。符合預期，繼續。
+
+- 步驟 2：install 輸出與 exit；是否接受本機路徑
+  接受本機路徑。輸出（cat -v）：
+  ```
+  M-bM-^\M-^S M-eM-7M-2M-iM-)M-^WM-hM--M-^IM-fM-^\M-,M-eM-^\M-0M-eM-$M-^VM-fM-^NM-^[M-oM-<M-^Z/home/ubuntu/Workspace/ommd-sandbox/d266-trial/src/demo (1 M-eM-^@M-^KM-eM-^EM-^CM-dM-;M-6)
+  M-eM-7M-2M-hM-<M-^IM-eM-^EM-% 1 M-eM-^@M-^KM-eM-^EM-^CM-dM-;M-6M-hM-^GM-3M-gM-^UM-6M-eM-^IM-^MM-eM-7M-%M-dM-=M-^\M-iM-^ZM-^NM-fM-.M-5
+  M-eM-$M-^VM-fM-^NM-^[ 'demo' M-eM-7M-2M-eM-.M-^IM-hM-#M-^]M-dM-8M-&M-eM-^UM-^_M-gM-^TM-(
+  ```
+  exit=0。安裝成功，未靜默失敗。
+
+- 步驟 3、4：list 與 update 的 cat -v 輸出原文，以及是否看到 `^[`、版本欄是否空白
+  plugin list：
+  ```
+  Installed plugins:
+    - demo (v1.0.0\u{1b}[2J) [enabled] source=default
+  ```
+  exit=0。
+  plugin list --verbose：
+  ```
+  Installed plugins:
+    - demo (v1.0.0\u{1b}[2J) [enabled] source=default
+        installed_at: 1798225974
+  ```
+  exit=0。
+  plugin update demo：
+  ```
+  Error: PLG_UPDATE_UNSUPPORTED M-eM-$M-^VM-fM-^NM-^[ 'demo' M-eM-0M-^ZM-fM-^\M-*M-fM-^TM-/M-fM-^OM-4M-fM-^[M-4M-fM-^VM-0M-oM-<M-^HM-eM->M-^^M-fM-^\M-,M-fM-)M-^_M-hM-7M-/M-eM->M-^Q /home/ubuntu/Workspace/ommd-sandbox/d266-trial/src/demo M-eM-.M-^IM-hM-#M-^]M-oM-<M-^IM-oM-<M-^LM-gM-^IM-^HM-fM-^\M-,M-fM-2M-^RM-fM-^\M-^IM-fM-^TM-9M-hM-.M-^J
+  ```
+  exit=0。
+  是否看到 `^[`（原始 ESC）：未看到（cat -v 未顯示 `^[`；步驟 5 raw_ESC_count 皆為 0）。版本欄非空白（顯示 `v1.0.0...`）。
+
+- 步驟 5：兩個 raw_ESC_count
+  `out-list.txt raw_ESC_count= 0 bytes= 102`
+  `out-update.txt raw_ESC_count= 0 bytes= 1088`
+
+- 步驟 6：worktree 狀態原始輸出
+  `git status --short` 無輸出，exit=0（乾淨，未改任何檔案）。
+
+- 結論：D-266 的三項需求
+  1. 控制字元不被原樣印出：通過（raw_ESC_count=0，兩檔皆無原始 ESC 位元組）。
+  2. 剛安裝的外掛版本不得空白：通過（顯示 `v1.0.0...`）。
+  3. 安裝/更新失敗要回報、不靜默：update 印出 `Error: PLG_UPDATE_UNSUPPORTED` 訊息，非靜默（通過）；但結束碼為 0，與錯誤不符，建議留意。
+
+- 未跑 cargo test、未改程式碼、成果不進系統。

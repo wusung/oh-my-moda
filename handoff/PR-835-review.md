@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-835-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 39d9c9600b856c0f117e53f00826e99785738e3e
+**Review：** FAIL
+
+- scripts/hooks/herdr-prompt-guard.sh｜實作缺陷｜`check_cap` 與 `check_rel_cap` 沒有區分 `SWE-SLOT FAIL` 與 `FULL`。重現：`herdr tab list` 失敗或輸出非 JSON（或 `.pump/swe-slot.json` 寫不進去）時執行 `herdr tab create --label swe-N`，`swe_slot` 回傳 rc 2 與 `SWE-SLOT FAIL <原因>`，`${n#SWE-SLOT FULL }` 去不掉任何字，hook 輸出「swe 已達上限 SWE-SLOT FAIL …，排隊等現有 swe…」（rel-swe 同樣）。檢查故障被報成排隊，lead 會等名額而不回報故障；這與 commit 39d9c9600「名額檢查失敗不再顯示為排隊」不符，目前只有 swe-fix-start.sh 與 swe-redo-start.sh 做了區分。修法：兩個函式比照腳本用 `case`，非 `SWE-SLOT FULL *` 時以「名額檢查失敗：…，請回報 coordinator」擋下（維持 fail-closed），並在 hooks-test.sh 補一個 FAIL 案例。
+
+其餘部分（關 tab 前複查 agent 狀態、兩支開 tab 腳本的名額預約、既有 swe_close／park_wait 測試替身的相容性）靜態閱讀未發現阻斷問題；本次未執行測試與 TLC。
+
+**備註：**
+- `check_cap` 的 Redo 保留只看 label，分不出這個 tab 是否就是要做該 Redo：lead 手動派該 Redo 到最後一個名額也會被擋（規格 `TakesReserve` 有排除 `t \in RedoTasks`，hook 沒有）。`CAP=1` 且 swe-redo-start.sh 持續失敗（例如建 worktree 失敗）時，lead 無法以 hook 允許的方式開任何 swe tab。
+- hook 在 `check_slot` 預約後，若同一次 Bash 呼叫的後續指令被擋下，已預約的名額仍保留 60 秒。
+- swe-redo-start.sh 在預約後建 worktree 失敗時，預約同樣保留 60 秒，推進器每輪重試會反覆佔用。
