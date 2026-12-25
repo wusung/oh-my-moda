@@ -31,6 +31,7 @@ mod tool_error;
 mod tool_permission;
 mod updated_input;
 mod user_messages;
+pub use user_messages::MidTurnInbox;
 use oh_my_moda_config::settings::Settings;
 #[cfg(test)] use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts}; // 供測試模組的 `use super::*`
 use oh_my_moda_config::env;
@@ -89,6 +90,8 @@ pub struct AgenticLoop {
     pub parent_tool_use_id: Option<String>,
     /// 本回合載入、待下一個請求送出的技能（REQ-291）。
     skill_launches: Vec<crate::tool::skill::SkillLaunch>,
+    /// 工具執行期間排入的使用者訊息來源（D-199）；`None` 時不送。
+    pub mid_turn_inbox: Option<MidTurnInbox>,
 }
 impl AgenticLoop {
     /// Create a new AgenticLoop with the given model, tools, and settings.
@@ -130,6 +133,7 @@ impl AgenticLoop {
             scratchpad_dir: None,
             parent_tool_use_id: None,
             skill_launches: Vec::new(),
+            mid_turn_inbox: None,
         }
     }
     /// REQ-197-06：設定 session scratchpad 絕對路徑。
@@ -230,11 +234,10 @@ impl AgenticLoop {
                     };
                     self.push_tool_result(&mut messages, &tool_call_id.clone(), result_string, is_error);
                 }
+                self.push_mid_turn_messages(&mut messages);
             } else {
                 // No tool calls, we assume the model has returned a final answer.
-                let _hook_cwd = std::env::current_dir()
-                    .map(|p| p.to_string_lossy().into_owned())
-                    .unwrap_or_default();
+                let _hook_cwd = std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
                 match self.hooks.run_stop(&self.session_id, &_hook_cwd, self.scratchpad_dir.as_deref()).await {
                     StopDecision::Block(reason) => {
                         if stop_blocks >= 2 {

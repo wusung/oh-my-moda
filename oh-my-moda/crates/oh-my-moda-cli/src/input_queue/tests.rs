@@ -30,6 +30,16 @@ impl Session {
 }
 
 #[test]
+fn mid_turn_takes_messages_and_leaves_commands() {
+    // AC-308-12：m1、/compact、m3 → m1、m3 送出，/compact 留到回合結束。
+    let mut s = Session::default();
+    s.feed(b"m1\n").feed(b"/compact\n").feed(b"m3\n");
+    assert_eq!(s.queue.take_mid_turn(), ["m1", "m3"]);
+    assert_eq!(s.batch(), ["/compact"]);
+    assert!(s.queue.take_mid_turn().is_empty());
+}
+
+#[test]
 fn enter_moves_the_line_and_keeps_the_draft() {
     let mut s = Session::default();
     s.feed(b"one").feed(b"\n").feed(b"  \n").feed(b"\n").feed(b"tw").feed(b"o\ndr");
