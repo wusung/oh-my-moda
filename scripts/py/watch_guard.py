@@ -27,7 +27,7 @@ from pathlib import Path
 STALE_SEC = 900
 TAB_LABEL = "watchdog"
 WS = "wD"
-WATCH_CMD_MARK = "scripts/coordinator-watch.sh"
+WATCH_CMD_MARK = r"^bash .*scripts/coordinator-watch\.sh$"   # pgrep -f 正則：只比對以 bash 執行本腳本的行程（編輯器、提示詞不算）
 STOP_WAIT_SEC = 30
 HERDR_DIR = "/home/ubuntu/.local/bin"
 
@@ -104,12 +104,20 @@ def group_alive(run, pgid: int) -> bool:
     return rc == 0 and bool(out.strip())
 
 
+def _send(fn, target, sig) -> None:
+    """目標已結束（ProcessLookupError）視為成功；其餘錯誤照常拋出。"""
+    try:
+        fn(target, sig)
+    except ProcessLookupError:
+        pass
+
+
 def stop_watch(pids: list, pgids: list, run, kill, killpg, sleep, wait: int = STOP_WAIT_SEC) -> list:
     """整個行程群組一起停（子監聽程序同群組）：TERM → 等 wait 秒 → 仍存活者 KILL → 確認群組已空。回傳殘留（應為空）。"""
     for g in pgids:
-        killpg(g, signal.SIGTERM)
+        _send(killpg, g, signal.SIGTERM)
     for p in pids:
-        kill(p, signal.SIGTERM)
+        _send(kill, p, signal.SIGTERM)
 
     def residue():
         return [p for p in pids if alive(p)] + [g for g in pgids if group_alive(run, g)]
@@ -119,10 +127,10 @@ def stop_watch(pids: list, pgids: list, run, kill, killpg, sleep, wait: int = ST
             return []
         sleep(1)
     for g in pgids:
-        killpg(g, signal.SIGKILL)
+        _send(killpg, g, signal.SIGKILL)
     for p in pids:
         if alive(p):
-            kill(p, signal.SIGKILL)
+            _send(kill, p, signal.SIGKILL)
     sleep(1)
     return residue()
 
@@ -170,7 +178,7 @@ def main(argv=None, run=None, kill=os.kill, killpg=os.killpg, sleep=time.sleep, 
         run = sh
 
     last = last_log_epoch(patrol_log)
-    age = int(now_t - last) if last else -1
+    age = int(now_t - last) if last else "無法讀取"
     verdict = decide(now_t, last, a.stale, pump_running(lock))
     if verdict == "ok":
         print(f"ok（patrol.log 末筆 {age} 秒前）")

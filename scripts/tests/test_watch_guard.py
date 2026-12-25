@@ -101,6 +101,40 @@ class StopWatch(unittest.TestCase):
         self.assertEqual(left, [333, 333])
 
 
+class RaceSafe(unittest.TestCase):
+    def test_signal_to_exited_process_is_ignored_and_restart_proceeds(self):
+        def raising(*_a):
+            raise ProcessLookupError()
+
+        def run(cmd):
+            return (1, "")  # pgrep -g 查無群組 → 已空
+        orig = W.alive
+        W.alive = lambda pid: False
+        try:
+            left = W.stop_watch([111], [50], run, raising, raising, lambda s: None, wait=1)
+        finally:
+            W.alive = orig
+        self.assertEqual(left, [], "目標已結束時清理仍完成，回傳無殘留")
+
+    def test_multiple_groups_all_get_kill_when_one_raises(self):
+        sent = []
+
+        def killpg(g, sig):
+            if g == 1:
+                raise ProcessLookupError()
+            sent.append((g, sig))
+
+        def run(cmd):
+            return (0, "7\n")
+        orig = W.alive
+        W.alive = lambda pid: True
+        try:
+            left = W.stop_watch([], [1, 2], run, lambda p, s: None, killpg, lambda s: None, wait=1)
+        finally:
+            W.alive = orig
+        self.assertIn((2, W.signal.SIGKILL), sent, "g1 拋例外不得中斷 g2 的 KILL")
+
+
 class Herdr(unittest.TestCase):
     def test_cron_path_gets_herdr_dir(self):
         cap = {}
