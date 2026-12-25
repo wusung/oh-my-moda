@@ -24,7 +24,6 @@ use crossterm::{
     ExecutableCommand,
 };
 use std::io::{self, stdout, Write, Read, IsTerminal};
-use tracing_subscriber;
 use std::env;
 
 mod app;
@@ -103,6 +102,7 @@ fn preprocess_print_argv(argv: Vec<String>) -> (Vec<String>, bool) {
 }
 
 fn main() {
+    oh_my_moda_config::rm_guard::enter(ommd_version()); // 以 `rm` 執行時不會返回（D-256）
     // D-018: the terminal line discipline keeps ECHO for the whole session;
     // typed characters echo per keystroke and erase/backspace works. No
     // session-wide echo guard anymore.

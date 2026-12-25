@@ -12,6 +12,7 @@ use crate::tool::bash::Finished;
 use anyhow::Context as _;
 use oh_my_moda_config::link_registry::{self, Expected};
 use oh_my_moda_config::permission::resolve::walk;
+use oh_my_moda_config::rm_guard;
 use oh_my_moda_config::settings::sandbox::SandboxFilesystem;
 use std::io::{ErrorKind, PipeReader, PipeWriter, Read, Write};
 use std::os::fd::{AsFd, AsRawFd, OwnedFd};
@@ -103,7 +104,9 @@ pub(super) fn prepare(availability: &Availability, command: &str, fs: &SandboxFi
         cmd.args(owner::mark_args(id));
     }
     cmd.arg("--block-fd").arg(gate_fd.to_string()).arg("--info-fd").arg(info_fd.to_string()).arg("--chdir").arg(&cwd);
-    cmd.args(["--", "sh", "-c", command]);
+    cmd.arg("--");
+    let shell = oh_my_moda_config::shell::current();
+    shell.append_to(&mut cmd, shell.path(), command);
     match &tmp {
         Some((_, dir)) => cmd.env("TMPDIR", dir),
         None => cmd.env_remove("TMPDIR"),
@@ -179,8 +182,10 @@ impl Links {
 }
 
 fn build_mounts(fs: &SandboxFilesystem, context: &Context) -> anyhow::Result<Mounts> {
+    // 先建立攔截程式，才能掛載它的目錄；無法使用時由建立命令的函式警告
+    let rm_guard = rm_guard::root().filter(|_| matches!(rm_guard::status(), Some(Ok(_))));
     for _ in 0..ATTEMPTS {
-        match Mounts::build(&Policy::new(fs, context)?) {
+        match Mounts::build(&Policy::new(fs, context)?.with_rm_guard(rm_guard)) {
             Ok(mounts) => return Ok(mounts),
             Err(e) if e.kind() == ErrorKind::Interrupted => std::thread::yield_now(),
             Err(e) => return Err(anyhow::Error::new(e).context("無法建立沙箱，命令未執行")),
