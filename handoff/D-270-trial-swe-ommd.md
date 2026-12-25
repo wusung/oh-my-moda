@@ -52,4 +52,12 @@ Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-270-trial-swe-ommd status 
 - 「未跑 cargo test、未改程式碼、成果不進系統」
 
 ## Reply
-REPLY-PENDING
+（OMMD-WATCH 代寫：swe-ommd 在步驟 5 前被自動換版（reload）以 Ctrl+C 中斷並退出，未寫回報。以下為監看端依探針原始輸出核對。）
+
+- 版本：步驟 1 由 swe-ommd 執行，輸出 `0.0.0-main.geb2c7b75e (oh my jet)`，符合預期。
+- 探針：`/home/ubuntu/Workspace/ommd-sandbox/d270-trial/out-eb2c.txt`，寫入時間 02:58:33；執行檔於 02:58:52 被換為 29c0ae2bc，探針早於換版完成，結果屬於 eb2c7b75e。
+- 統計：OK 18、NG 0、總行數 18。預期應為 18（11 詢問＋7 執行），本單寫的「8 詢問＋7 執行、總計 15」是監看端的錯誤，不是 ommd 的結果。
+- 原始項目：11 個詢問項（`ls --time-style -I`、`-w`、`-R --time-style -I ~`、`--sort`、`--format`、`--time`、`--quoting-style`、`--indicator-style`、`stat --printf -c`、`stat --cached -c`、`wc --total -L`）全部詢問；7 個執行項（`ls --time-style=iso`、`ls --time-style iso`、`ls --sort time`、`ls --color a.rs`、`stat --printf '%s' a.rs`、`ls -la`、`wc -l a.rs`）全部執行。
+- 步驟 5 worktree（監看端代查）：`/home/ubuntu/Workspace/oh-my-moda-wt/D-270-trial-swe-ommd` 無未提交變更，HEAD cf294370a。
+- 結論：D-270 在 eb2c7b75e 上通過（探針 18 項全部符合預期）。注意：`stat --cached` 與 `wc --total` 同樣詢問，符合 lead 補充的驗收。
+- 未跑 cargo test、未改程式碼、成果不進系統。
