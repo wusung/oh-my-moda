@@ -129,4 +129,14 @@
 
 **釐清完成：** 2026-12-26 PM —— dev 要做：(1) 在本 PR 內，`scripts/py/wt_target_gc.py`、`scripts/py/sandbox_gc.py`、`scripts/py/wt_sweommd.py` 的「使用中」判斷改讀 ommd 登記（沿用 2025-12-25 PM 裁定 (a) 的 cwd＋exe 列與 `pid_start` 規則，與 `tmp_gc.py`、`wt-cleanup.sh` 相同）；登記目錄讀不到或格式錯誤時，三支腳本都不刪除並印出原因。(2) `/proc` 讀不到 cwd 的行程不得略過而視為無保護，改為失敗關閉（與 2025-12-24 lead 裁決 3 一致）。(3) `scripts/py/park_wait.py`（以 `/proc` 掃描 worktree 內執行中程序）：先確認本 PR 之後是否失效；會失效則同樣納入本 PR；不會失效則在 PR 說明列出理由。(4) 依 `docs/notes/swe/D-187.md` 教訓，在 PR 說明列出全部 `/proc` 消費者（`tmp_gc.py`、`wt-cleanup.sh`、`wt_target_gc.py`、`sandbox_gc.py`、`wt_sweommd.py`、`park_wait.py`、`identity.rs`、`proc_guard.py`）與各自處置。(5) 測試以假登記目錄與假 `/proc`（沿用各腳本既有注入點，如 `WT_TARGET_GC_PROC`、`WT_SWEOMMD_PROC`）；cases：登記存在且 cwd 讀不到 → 不刪；登記不可讀 → 不刪並印原因；不得執行真實刪除，目標限於測試目錄。(6) `fd` 已知限制維持 2025-12-25 裁定（`docs/usage.md`、`docs/changelog.md` 已要求記錄），不新增 fd 登記。**PM 覆寫：** 2026-12-24 lead 裁決將 `wt_target_gc.py`、`wt_sweommd.py` 交 coordinator（GC-ommd-proc-hidden）。本 PR 造成的保護回歸不得留在 main，故此二支與 `sandbox_gc.py` 改由本 PR 處理；coordinator 負責的其他項不變。dev 不做：不擴大保護到 TMP 與 worktree 以外的目錄；不改 D-187 以外的 ommd 行為；不新增 fd 登記。REQ：無新增；安全要求見 REQ-073 與 D-116。
 
-**暫停：** 使用者 2026-12-26 指示由 chat 在原 worktree 直接修，推出新 head 後移除本行；不要派 swe。
+
+## 重驗：PR #834 review agent FAIL（head 3652bedb614c4fa13a09e6abb2dd6c650355c3e6）
+**來源：** 任務分支 `D-187-swe-20262441` 的 PR #834 review agent FAIL（head 3652bedb614c4fa13a09e6abb2dd6c650355c3e6），PR https://github.com/wusung/oh-my-moda/pull/834
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-187｜實作缺陷｜背景工作階段的 daemon 沒有登記。`main` 先執行 `enroll()`（oh-my-moda/crates/oh-my-moda-cli/src/main.rs:106、active_registry.rs 的 `enroll`／`remove_on_exit`），之後 oh-my-moda/crates/oh-my-moda-cli/src/commands/background/daemon.rs:75 以 `daemonize` 做兩次不經 `exec` 的 fork。daemonize 0.5.0 的兩個中間父行程都呼叫 `std::process::exit`（lib.rs:343、378），觸發 `atexit` 刪掉原 PID 的登記；存活的 daemon 是新 PID、沒有登記，並繼承 non-dumpable。重現:Linux 上以部署版（執行檔不在 `target/` 下）執行 `ommd --background -p <耗時提示>`，執行期間 `~/.local/state/oh-my-moda/active/<daemon P
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-187` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

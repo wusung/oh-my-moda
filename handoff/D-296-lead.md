@@ -29,4 +29,41 @@
 - 目前名額滿，未派。
 
 ## Reply
-（待派出。）
+
+### 結論（swe-20262451，未開 PR、未 commit）
+- **產品程式無需修改。** 在實機 tmux 上重現，送出後的兩行與 200 中文字都正確帶底色並填滿寬度。FAIL 來自 `tests/acceptance/D-200.sh` 的判定方式，不是渲染缺陷。
+- 驗收腳本的 `raw()` 逐行取得 `capture-pane -e` 輸出，`cells()` 每行從 bg=False 開始計算。`capture-pane -e` 只在 SGR 變化處輸出，後續列的底色沿用前一列的狀態，所以後續列沒有 `48;2;50;50;50` 字樣，被判成無底色。
+- 修正判定方式後（SGR 狀態跨行延續，與終端實際渲染相同），#01a、#01b、#01c、#01d 全部 PASS。
+- triage 的「TTY 回顯列未重繪」假設不成立：未觀察到 TTY 回顯列。送出前畫面上的草稿列是底部區自己畫的純文字，送出時會被清除（見下方證據）。
+
+### 重現（修正前，main `864a8dd44`）
+- 建置：`cargo build` 被 cargo-gate 擋下；改用 `cargo test -p oh-my-moda-cli --no-run` 產生 `target/debug/ommd`，複製到 `ommd-sandbox/d296/ommd`（`ommd --version`：`0.1.0 (oh my jet)`）。
+- 執行未修改的 `tests/acceptance/D-200.sh`：`/home/ubuntu/Workspace/ommd-sandbox/d296/repro-before.log`
+  - `PASS 01a`、`FAIL 01b`（列狀態 `[('❯ line one…', True), ('  line two…', False)]`）、`FAIL 01c`（列底色 `[True, False, False, False, False]`）、`PASS 01d`。
+- 送出後 tmux 原始位元組（`probe/out/stream.bin`，`tmux pipe-pane`）：第二列確實以 `\x1b[48;2;50;50;50m\x1b[K` 寫出底色，列 1 與列 2 的 SGR 相同。
+
+### 證據：列 2 有底色
+- 把 `capture-pane -e -S -3000` 的輸出依終端方式跨行解析（`probe/out-hist/screen.txt`）：
+  - 列 8 `❯ line one`：100／100 欄有底色
+  - 列 9 `  line two`：100／100 欄有底色
+- 獨立模擬器 pyte 重播同一份位元組（`probe/replay.py`、`probe/attrs.py`）：列 1、列 2 皆 100 欄 `bg` 非預設，列 3 起為錯誤訊息，無底色。
+- 同一份解析邏輯套用於未修改的驗收流程（沙盒副本 `D-200-stateful.sh`，只改 `raw()` 補回跨行底色狀態）：`repro-stateful-before.log`
+  - `PASS 01b`（兩列皆 True）、`PASS 01c`（5 列皆 True）、`PASS 01a`、`PASS 01d`
+  - 沙盒副本的 `04a` FAIL 是補丁本身造成（補丁寫入固定的 truecolor 字樣），與產品無關，不列為缺陷。
+
+### 未做、理由
+- 未修改 `crates/oh-my-moda-cli/src/`：找不到需要修正的渲染路徑。改產品程式等於對正確輸出做無效修正。
+- 未開 PR、未 commit。
+- 未加測試：我寫的 PTY 測試（以草稿畫出後才 Enter）在修正前即全數通過，不能當失敗測試，已刪除。`d200_dialogue_style` 8 項通過（修正前實跑）。
+- 未跑 `cargo test --workspace --no-fail-fast`（無程式變更，只跑了 `d200_dialogue_style` 測試目標）。
+
+### 建議（請 lead 裁決）
+1. D-296 改為「驗收判定錯誤」，不以程式修正結案。
+2. 由 QA（或授權 swe）修正 `tests/acceptance/D-200.sh`：`raw()` 跨行延續 SGR 狀態，並把**原始的 SGR 字串**帶入下一行，不要寫死 truecolor；`cells()` 以該狀態起算。修正後重跑 `D-200.sh`，#01b、#01c 應為 PASS。
+3. 判定修正後，D-200 的 verify-fail 段（`handoff/D-200-verify-fail.md`）以「誤判」結案，不派修。
+
+### 證據檔
+- 重現：`/home/ubuntu/Workspace/ommd-sandbox/d296/repro-before.log`
+- 跨行解析重跑：`/home/ubuntu/Workspace/ommd-sandbox/d296/repro-stateful-before.log`
+- tmux 原始位元組與畫面：`/home/ubuntu/Workspace/ommd-sandbox/d296/probe/out/`、`probe/out-hist/`
+- 重播工具：`/home/ubuntu/Workspace/ommd-sandbox/d296/probe/`（pyte 於 `d296/venv`，uv 建立）

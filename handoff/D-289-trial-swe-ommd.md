@@ -56,4 +56,22 @@ Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-289-trial-swe-ommd status 
 - 「未跑 cargo test、未改程式碼、成果不進系統」
 
 ## Reply
-REPLY-PENDING
+
+步驟 1 版本原始輸出：
+0.0.0-main.ge2786c91f (oh my jet)
+
+每個案例結果（mode="default"，sandbox={"enabled": False}；判定：以「{」開頭＝執行、含「approval required」＝詢問、其他＝阻擋）：
+- C1 `echo x > link/f`：詢問；outside/f=False；原文：Execute bash command: echo x > link/f: Manual mode: per-call approval required — this call needs app…
+- C2 `echo x > @O/f`：詢問；outside/f=False；原文：Execute bash command: echo x > @D/home/out/f: Manual mode: per-call approval required — this call ne…
+- C3 `echo x | tee link/g`：詢問；outside/f=False；原文：Execute bash command: echo x | tee link/g: Manual mode: per-call approval required — this call needs…
+
+結論：本次結果為「無定論」，不能寫成「不存在」。三個案例皆為「詢問」，但監看端判斷這個探針設計不足以驗證 D-289：
+1. mode="default" 下每個 Bash 呼叫都要求逐次核准，會把寫入路徑的判定遮住；缺陷條件需要能自動執行的模式（例如 bypassPermissions）才會顯現。
+2. 本次會話不是以 `--worktree` 或 EnterWorktree 進入的 worktree 會話，而 D-250 的隔離規則只對那種會話生效（見 D-250 條目），所以 link 指向 outside 不會觸發 D-289 的判定條件。
+因此 C1、C2、C3 的「詢問」不能證明安全，也不能證明缺陷存在。建議重做：在 `--worktree` 會話、bypassPermissions 模式下，重跑 C1（相對經符號連結）與 C2（絕對）對照，並記錄 outside/f 是否出現。
+
+探針路徑：
+- /home/ubuntu/Workspace/ommd-sandbox/d289-trial/probe.py
+- /home/ubuntu/Workspace/ommd-sandbox/d289-trial/out-e2786.txt
+
+未跑 cargo test、未改程式碼、成果不進系統。
