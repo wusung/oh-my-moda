@@ -38,13 +38,15 @@ fn paste_is_one_item_and_survives_round_trip() {
     let mut e = Editor::default();
     e.feed(b"x \x1b[200~1\n2\n3\n4\x1b[20");
     e.feed(b"1~ y");
-    let ph = crate::paste::placeholder(crate::paste::paste_id("1\n2\n3\n4"), 4);
-    assert_eq!(e.display(), format!("x {ph} y"));
+    let shown = e.display();
+    assert!(shown.starts_with("x [Pasted text #") && shown.ends_with("+4 lines] y"), "{shown}");
+    // 重播位元組保留同一編號（NFR-201-03：重繪不得重新配號）。
     let mut again = Editor::default();
     assert_eq!(again.feed(&e.to_bytes()), Fed::Pending);
     assert_eq!(again.display(), e.display());
     e.feed(b"\x1b[200~5\n6\x1b[201~");
-    assert_eq!(line(&mut e, b"\n").text, "x \x1b[200~1\n2\n3\n4\x1b[201~ y5\n6\n");
+    let text = line(&mut e, b"\n").text;
+    assert!(text.starts_with("x \x1b[200;") && text.ends_with("\x1b[201~ y5\n6\n"), "{text:?}");
     again.feed(b"\x7f\x7f\x7f");
     assert_eq!(again.display(), "x ");
 }
@@ -69,7 +71,7 @@ fn unsupported_keys_are_dropped_not_inserted() {
     }));
     let mut paste = Editor::default();
     let l = line(&mut paste, b"\x1b[200~a\tb\x1b[201~\n");
-    assert_eq!(l.text, "\x1b[200~a\tb\x1b[201~\n");
+    assert!(l.text.starts_with("\x1b[200;") && l.text.ends_with("a\tb\x1b[201~\n"), "{:?}", l.text);
 }
 
 #[test]

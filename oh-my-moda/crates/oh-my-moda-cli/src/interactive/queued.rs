@@ -77,7 +77,7 @@ fn fold(item: Item, paste: &mut PasteState) -> String {
     for key in item.keys {
         match key {
             Key::Char(c) => raw.push(c),
-            Key::Paste(text) => raw.push_str(&fold_paste(paste, &text)),
+            Key::Paste(p) => raw.push_str(&fold_paste(paste, p.id, &p.text)),
             // 不合法項目已在 `take` 過濾；這裡只為窮盡比對，不會送出。
             Key::Invalid(_) => raw.push('\u{FFFD}'),
         }

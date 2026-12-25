@@ -407,6 +407,26 @@ fn sa201_cache_lost_slash_command_cancelled() {
     assert_eq!(code, 0, "session must exit cleanly");
 }
 
+/// AC-201-01（B.3）：貼上後等待 1 秒，按 Enter 之前 0 次請求；按 Enter 後恰好 1 次。
+#[test]
+fn sa201_ac01_no_request_before_enter() {
+    let (port, bodies) = start_capture_mock();
+    let url = format!("http://127.0.0.1:{port}");
+    let cache = tempfile::Builder::new().prefix("ommd-sa201-ac01-").tempdir().expect("cache dir");
+    let cache_arg = cache.path().to_string_lossy().into_owned();
+    let mut session = PtySession::spawn("sa201-ac01", &["--interactive", "--paste-cache-dir", cache_arg.as_str()], &mock_env(&url));
+    assert!(session.wait_for("❯ ", Duration::from_secs(10)), "prompt never appeared; output: {:?}", session.text());
+    session.write_all(format!("{PASTE_START}{}{PASTE_END}", ten_lines()).as_bytes());
+    std::thread::sleep(Duration::from_secs(1));
+    assert!(bodies.lock().expect("lock").is_empty(), "貼上後、Enter 之前不得送出任何請求");
+    session.write_all(b"\n");
+    assert!(session.wait_for("MOCK_ANSWER", Duration::from_secs(15)), "model answer never arrived; output: {:?}", session.text());
+    assert_eq!(bodies.lock().expect("lock").len(), 1, "Enter 後恰好 1 次請求");
+    session.write_all(b"/exit\n");
+    let (code, _out) = session.finish();
+    assert_eq!(code, 0, "session must exit cleanly");
+}
+
 /// AC-201-03（B.3）：貼上後接著輸入其他文字並提交 → 模型收到「完整貼上內容＋該文字」，且只一次請求。
 #[test]
 fn sa201_ac03_text_after_paste_submitted_with_paste() {

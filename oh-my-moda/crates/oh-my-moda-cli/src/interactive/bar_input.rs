@@ -35,7 +35,7 @@ pub(super) fn keep_typed_ahead() {
             stdin_gate::push_pending(&[0x04]); // 預打的 Ctrl+D：讀到就沒了，留給輸入列處理
             return;
         }
-        stdin_gate::push_pending(&chunk);
+        stdin_gate::push_pending(&oh_my_moda_cli::paste::canonical_bytes(&chunk));
     }
 }
 
@@ -158,7 +158,7 @@ impl Waiter<'_> {
             if poll_stdin(100) <= 0 {
                 continue; // 逾時或 EINTR
             }
-            let Some(bytes) = read_burst() else { return Read::Eof };
+            let Some(bytes) = read_burst().map(|b| oh_my_moda_cli::paste::canonical_bytes(&b)) else { return Read::Eof };
             let (events, bytes) = match self.watch {
                 Some(_) => auto_recap::split_focus(&bytes),
                 None => (Vec::new(), bytes),

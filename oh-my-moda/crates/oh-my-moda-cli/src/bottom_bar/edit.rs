@@ -2,10 +2,13 @@
 //!
 //! 閒置與 turn 期間共用：turn 期間位元組仍存在 `stdin_gate` pending，底部區每次以
 //! [`Editor::replay`] 重播出要顯示的文字；閒置時由互動迴圈逐批 [`Editor::feed`]。
+//!
+//! 貼上編號（NFR-201-03）：開始標記 `ESC[200;N~` 攜帶編號 N 並沿用；原始 `ESC[200~`（未經
+//! `paste::canonical_bytes` 改寫的位元組）在開始時配發新 N。重播不會重新配號。
 
 mod utf8;
 
-use crate::paste::{is_oversized, paste_id, placeholder};
+use crate::paste::{is_oversized, next_paste_n, placeholder, tagged_start};
 
 const ESC: u8 = 0x1b;
 const PASTE_START: &str = "\x1b[200~";
@@ -13,11 +16,25 @@ const PASTE_END: &str = "\x1b[201~";
 /// 不合法位元組的顯示字元（D-185）。
 const INVALID_SHOWN: char = '\u{FFFD}';
 
+/// 一次貼上作業：編號與完整內容（不含標記）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PasteItem {
+    pub id: usize,
+    pub text: String,
+}
+
+impl PasteItem {
+    /// 新的貼上作業，配發新編號（只用於確定是新事件的內容，例如排隊時的一段突發輸入）。
+    pub fn new(text: String) -> Self {
+        Self { id: next_paste_n(), text }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Item {
     Char(char),
     /// 一次 bracketed paste 的內容；Backspace 整段刪除。
-    Paste(String),
+    Paste(PasteItem),
     /// 不合法的 UTF-8 位元組（D-185）：顯示為 `�`，按 Enter 時整行丟棄並警告。
     Invalid(Vec<u8>),
 }
@@ -25,7 +42,7 @@ pub enum Item {
 /// 按下 Enter 完成的一行。
 #[derive(Debug, PartialEq, Eq)]
 pub struct Line {
-    /// 送出的內容（含結尾 `\n`；一段貼上保留 bracketed paste 標記）。
+    /// 送出的內容（含結尾 `\n`；一段貼上以 `ESC[200;N~ … ESC[201~` 標記）。
     pub text: String,
     /// 顯示用文字（長貼上已折疊）。
     pub shown: String,
@@ -57,8 +74,8 @@ pub struct Editor {
     partial: Vec<u8>,
     /// 未完成的 ESC 序列。
     esc: Vec<u8>,
-    /// 進行中的貼上內容。
-    paste: Option<Vec<u8>>,
+    /// 進行中的貼上內容：（編號，已收到的位元組）。
+    paste: Option<(usize, Vec<u8>)>,
     report_up: bool,
 }
 
@@ -68,7 +85,7 @@ pub fn plain_text(items: &[Item]) -> String {
     for item in items {
         match item {
             Item::Char(c) => out.push(*c),
-            Item::Paste(p) => out.push_str(p),
+            Item::Paste(p) => out.push_str(&p.text),
             Item::Invalid(_) => out.push(INVALID_SHOWN),
         }
     }
@@ -81,12 +98,21 @@ pub fn shown_text(items: &[Item]) -> String {
     for item in items {
         match item {
             Item::Char(c) => out.push(*c),
-            Item::Paste(p) if is_oversized(p) => out.push_str(&placeholder(paste_id(p), p.lines().count())),
-            Item::Paste(p) => out.push_str(p),
+            Item::Paste(p) if is_oversized(&p.text) => out.push_str(&placeholder(p.id, p.text.lines().count())),
+            Item::Paste(p) => out.push_str(&p.text),
             Item::Invalid(_) => out.push(INVALID_SHOWN),
         }
     }
     out
+}
+
+/// 開始標記的編號：`ESC[200~` 配發新編號；`ESC[200;N~` 取 N。其他序列回傳 `None`。
+fn paste_start_id(esc: &[u8]) -> Option<usize> {
+    if esc == PASTE_START.as_bytes() {
+        return Some(next_paste_n());
+    }
+    let s = std::str::from_utf8(esc).ok()?;
+    s.strip_prefix("\x1b[200;")?.strip_suffix('~')?.parse().ok()
 }
 
 impl Editor {
@@ -187,8 +213,8 @@ impl Editor {
             _ => true,
         };
         if done {
-            if self.esc == PASTE_START.as_bytes() {
-                self.paste = Some(Vec::new());
+            if let Some(id) = paste_start_id(&self.esc) {
+                self.paste = Some((id, Vec::new()));
             }
             let up = matches!(self.esc.as_slice(), b"\x1b[A" | b"\x1bOA");
             self.esc.clear();
@@ -198,17 +224,17 @@ impl Editor {
     }
 
     fn feed_paste(&mut self, b: u8) {
-        let Some(buf) = self.paste.as_mut() else { return };
+        let Some((_, buf)) = self.paste.as_mut() else { return };
         buf.push(b);
         if buf.ends_with(PASTE_END.as_bytes()) {
             buf.truncate(buf.len() - PASTE_END.len());
-            let raw = self.paste.take().unwrap_or_default();
+            let Some((id, raw)) = self.paste.take() else { return };
             if raw.is_empty() {
                 return;
             }
             // 貼上含不合法位元組：整段成為一個不合法項目（D-185 做法 5）。
             match String::from_utf8(raw) {
-                Ok(text) => self.items.push(Item::Paste(text.replace("\r\n", "\n").replace('\r', "\n"))),
+                Ok(text) => self.items.push(Item::Paste(PasteItem { id, text: text.replace("\r\n", "\n").replace('\r', "\n") })),
                 Err(e) => self.items.push(Item::Invalid(e.into_bytes())),
             }
         }
@@ -227,14 +253,14 @@ impl Editor {
 
     /// 送出的一行。貼上處理一行只認一組標記：給第一段要折疊的貼上，其餘以純文字併入。
     fn submit_text(&self) -> String {
-        let paste = |long: bool| self.items.iter().position(|i| matches!(i, Item::Paste(p) if !long || is_oversized(p)));
+        let paste = |long: bool| self.items.iter().position(|i| matches!(i, Item::Paste(p) if !long || is_oversized(&p.text)));
         let marked = paste(true).or_else(|| paste(false));
         let mut out = String::new();
         for (i, item) in self.items.iter().enumerate() {
             match item {
                 Item::Char(c) => out.push(*c),
-                Item::Paste(p) if marked == Some(i) => out.push_str(&format!("{PASTE_START}{p}{PASTE_END}")),
-                Item::Paste(p) => out.push_str(p),
+                Item::Paste(p) if marked == Some(i) => out.push_str(&format!("{}{}{PASTE_END}", tagged_start(p.id), p.text)),
+                Item::Paste(p) => out.push_str(&p.text),
                 Item::Invalid(_) => out.push(INVALID_SHOWN),
             }
         }
@@ -243,18 +269,18 @@ impl Editor {
     }
 
     /// 尚未送出的內容，還原成可再次 `feed` 的位元組（交回 `stdin_gate` pending）。
-    /// 不合法位元組原樣保留（D-185 做法 7）。
+    /// 不合法位元組原樣保留（D-185 做法 7）；貼上編號一併保留（重播不重新配號）。
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut out = Vec::new();
         for item in &self.items {
             match item {
                 Item::Char(c) => out.extend_from_slice(c.to_string().as_bytes()),
-                Item::Paste(p) => out.extend_from_slice(format!("{PASTE_START}{p}{PASTE_END}").as_bytes()),
+                Item::Paste(p) => out.extend_from_slice(format!("{}{}{PASTE_END}", tagged_start(p.id), p.text).as_bytes()),
                 Item::Invalid(b) => out.extend_from_slice(b),
             }
         }
-        if let Some(buf) = &self.paste {
-            out.extend_from_slice(PASTE_START.as_bytes());
+        if let Some((id, buf)) = &self.paste {
+            out.extend_from_slice(tagged_start(*id).as_bytes());
             out.extend_from_slice(buf);
         }
         out.extend_from_slice(&self.partial);
