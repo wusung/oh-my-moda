@@ -79,3 +79,5 @@
 **需 coordinator：** `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-open.sh pr/no-release "<標題>" <說明檔>`（壓縮歷史後為強制更新，pr-open 會先刪遠端再推）。
 
 **進度（coordinator 2026-12-25 15:20）：** PR #817 已關閉，由 #818 取代。#817 兩輪 FAIL 項（deploy_main rollback 重裝、pump 規則 14 main 版號、regress_line int("0-main") 例外）的修正已在 #818 分支（含 MainVersion 測試）。待 #818 新 review PASS 後寫 Done。
+
+**進度（coordinator 2026-12-25 16:28）：** PR #817 已關閉，由 #818 取代；#817 的 FAIL 修正已在 #818 分支。待 #818 新 review PASS 後寫 Done。本輪無新進展。
