@@ -39,3 +39,5 @@
 - 建議：存活監看放在主程序之外，例如 cron（每 5 分鐘）檢查 patrol.log 最後一筆是否 ≥5 分鐘，逾時就重啟 watchdog 分頁並寫 log；cron 是 Claude Code 原生機制之外的最小補丁，符合 project-retire-watchdog 的「只補 CC 做不到的」原則。
 - 未推送稽核：pr/* 本機 HEAD 領先 origin 逾 10 分鐘 → 列入工作歸屬稽核並通知 coordinator；可在 pr_pump／work_audit 加判定，屬流程面小改。
 - 需要確認：同意以 cron 做存活監看（不採 systemd 常駐、不改 hooks／settings）後，我開 PR 實作。未寫 Done。
+
+**進度（coordinator 2026-12-25 20:50）：** 設計結論已寫入本單 Reply（第二階段）：存活監看用 cron 放在主程序之外；未推送稽核列為 pr_pump／work_audit 小改。待使用者確認 cron 方案後實作；未寫 Done。
