@@ -12,7 +12,8 @@ use std::ffi::CString;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::atomic::{AtomicPtr, Ordering};
+use std::sync::{Mutex, Once};
 
 /// 登記目錄：`${XDG_STATE_HOME:-$HOME/.local/state}/oh-my-moda/active`（XDG 規範：非絕對路徑的 `XDG_STATE_HOME` 忽略）。
 /// 兩者都沒有時回 `None`。清理腳本（`scripts/py/ommd_active.py`）採用相同規則。
@@ -98,12 +99,15 @@ fn on_enter(dir: &Path) {
     }
 }
 
-static ENTRY: OnceLock<CString> = OnceLock::new();
+/// 結束時要刪除的登記檔（`CString::into_raw`，不釋放）；daemon 分岔後重新登記時換成自己的。
+static ENTRY: AtomicPtr<libc::c_char> = AtomicPtr::new(std::ptr::null_mut());
+static AT_EXIT: Once = Once::new();
 
 extern "C" fn unlink_entry() {
-    if let Some(path) = ENTRY.get() {
-        // SAFETY: 路徑在登記時已建立且不再改動。
-        unsafe { libc::unlink(path.as_ptr()) };
+    let path = ENTRY.load(Ordering::Acquire);
+    if !path.is_null() {
+        // SAFETY: 指向 `CString::into_raw` 的內容，從不釋放或改動。
+        unsafe { libc::unlink(path) };
     }
 }
 
@@ -111,12 +115,15 @@ extern "C" fn unlink_entry() {
 /// 不攔截訊號：先裝的處理函式會讓 MCP 的清理（`child_registry` 只在預設處置時安裝）失效，留下伺服器行程；
 /// 被訊號結束而留下的殘檔由下一次啟動清理，清理腳本也不會把它當成使用中。
 fn remove_on_exit(path: CString) {
-    let _ = ENTRY.set(path);
-    // SAFETY: 只登記一個函式；失敗時留下殘檔，由下一次啟動清理。
-    unsafe { libc::atexit(unlink_entry) };
+    ENTRY.store(path.into_raw(), Ordering::Release);
+    // SAFETY: 只登記一個函式；失敗時留下殘檔，由下一次啟動清理。分岔出的行程沿用，不必再登記。
+    AT_EXIT.call_once(|| unsafe {
+        libc::atexit(unlink_entry);
+    });
 }
 
 /// 登記本行程的工作目錄，結束時刪除。失敗只印一行警告，不中止。
+/// 分岔後繼續執行的行程（`--background` 的 daemon）pid 不同，原登記也已隨父行程結束而刪除，必須再呼叫一次。
 pub fn enroll() {
     let result = (|| -> io::Result<PathBuf> {
         let root = dir().ok_or_else(|| io::Error::other("沒有 HOME"))?;
