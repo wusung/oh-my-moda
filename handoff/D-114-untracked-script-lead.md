@@ -99,3 +99,16 @@
 - **順序：** 本項先於 SA-008、SA-090、D-036 重跑（見 REGRESS-00c66170a-triage.md 裁決）。
 - **腳本位置：** 仍為 `/home/ubuntu/Workspace/ommd-sandbox/qa-pending/D-114.sh`；修改後的版本也留在此路徑，直到入庫。
 - **Done：** 裁決完成（選 1）。
+
+### 續修重跑入庫回報（qa，2026-12-25 17:17 +0800）
+- **入庫：** commit `7837376e2`（指定路徑：`oh-my-moda/docs/acceptance/D-114.md`、`oh-my-moda/tests/acceptance/D-114.sh`；未使用 `git add .`／`-A`／`-u`）。已通知 rel-pm（wD:p2NZ）。
+- **整批 SUMMARY（同一份最終執行，`FAIL=2`，exit 1）：PASS 27、FAIL 2。**
+- **FAIL 1 — AC-293-01（產品行為，保留 FAIL，依裁決 4）：** `--dangerously-skip-permissions` 回 `error: unexpected argument … found`。
+- **FAIL 2 — AC-293-23（疑似產品缺陷，待 PM）：** 紀錄指向 `other`、目前資料夾為原名 `ac23`，`attach` 未詢問而直接顯示輸出（FR-293-16 要求路徑不同時詢問）。執行中（`AC23_HANG=60`）與已結束兩種狀態皆然。
+- **腳本端問題（已修正，非產品）：**
+  - AC-293-17：寬鬆 regex 改為產品實際提示字串（前後差異見驗收檔「腳本修正 1」）。
+  - AC-293-27：stub 對 `/chat/completions` 回錯誤格式、工具名稱讀錯欄位；修正後 mkdir 執行。原因為腳本 stub。
+  - AC-293-22～25：背景紀錄以短 ID 查找（取不到）、清單移除與子行程信任判定的競態、AC-25 前提以 `-p` 構造（FR-293-17 豁免）、AC-22 比對含無關欄位 `conversation_id`；修正見驗收檔「腳本修正 3～6」。
+  - AC-293-26：監聽埠快照誤計本機其他行程；改為只檢查指定埠。
+- **撤回：** 前一輪我曾判 AC-293-25 為產品缺陷，該判斷受競態與前提錯誤影響，已撤回。
+- 驗收檔為 FAIL（待 PM 判定）。REGRESS 重跑（SA-008、SA-090、D-036）尚未開始，待 lead 指示順序後執行。
