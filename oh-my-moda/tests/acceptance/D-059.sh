@@ -9,15 +9,15 @@ import sys, stat
 sys.path.insert(0, sys.argv[3])
 from qa_lib import *
 os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾；沒有 D-114 的版本會忽略
-ASK, OPT = r"Allow this action\?", r"[k\d]\. +keep-planning"
+ASK, OPT = r"❯ 1\. Yes\b", r"[k\d]\. +keep-planning"   # SA-355 M12：核准詢問改為 Yes／No 選單（游標在 Yes）
 def drive(c, args, prompt):
-    """互動模式送出 prompt；y/n 詢問答 y，ExitPlanMode 的核准選單選 2（核准，逐次詢問）。回傳是否走到 stub 的結尾文字。"""
+    """互動模式送出 prompt；核准詢問（Yes／No 選單）按數字 1 選 Yes，ExitPlanMode 的核准選單選 2（核准，逐次詢問）。回傳是否走到 stub 的結尾文字。"""
     c.tui(*args)
     if not c.wait(PROMPT, 25): return False
     n = lambda rx: len(re.findall(rx, c.screen()))
     time.sleep(1); a = o = 0; c.key(prompt); end = time.time() + 40
     while time.time() < end:
-        if n(ASK) > a: a = n(ASK); time.sleep(.5); c.key("y")
+        if n(ASK) > a: a = n(ASK); time.sleep(.5); c.tm("send-keys", "-t", c.tag, "1")   # SA-355 M12：數字 1 = Yes（不送 y）
         elif n(OPT) > o: o = n(OPT); time.sleep(.5); c.key("2")
         elif n("STUB-DONE"): time.sleep(1); return True
         time.sleep(.15)
