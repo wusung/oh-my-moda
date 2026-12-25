@@ -33,3 +33,5 @@
 > - PROC-review-stall 交接單記「待使用者確認 cron 方案」；本腳本檔頭記 2026-12-25 已同意，該單尚未補記。
 
 ## Reply
+
+**Done（coordinator 2026-12-26 00:10）：** 三輪 review FAIL 的項目皆已修正並合併：pgrep 限定、群組停止、ProcessLookupError 忽略、herdr 失敗判定、test 的 sys.path 規則（7806b6f62 → b61f1c382 → d20096f3c）。PR #820 合併為 76d413996，review PASS、CI 全綠。
