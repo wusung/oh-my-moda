@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-813-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** d136253eaf23fab0eb7c31fb7d79b0d86d7ee053
+**Review：** PASS
+
+前一輪退回項（`/copy` 相對寫檔路徑）已改讀執行單元目錄，並有對應測試。另抽查 Read／Edit／Write／Glob／Grep（經 `FileTarget` 以執行單元目錄轉絕對路徑）、Bash 與沙箱、hook 與 statusline 子行程、`Agent` 工具的 `scope_unit`、module-baseline（只下修），未發現可重現的阻擋缺陷。本次為靜態審查，未執行編譯與測試。
+
+**備註：**
+- `oh-my-moda/crates/oh-my-moda-agent/src/agent.rs:667`（AGENTS.md 階層）、`agent.rs:269`（output styles）、`code_conventions/prompt.rs:141` 仍讀行程目錄。主 session 進入 worktree 後建立的子代理，這幾項仍取自啟動目錄。建議另開任務盤點。
+- `exec_cwd/tests.rs` 與 `environment_injection/tests.rs`、`turn_interrupt/tests.rs` 的新測試讀行程目錄或全域 `MAIN`，部分沒有取 `test_cwd::lock()`；與會切換目錄的測試並行時可能偶發失敗。
+- D-284 派工單寫「以子代理標籤顯示」；目前子代理的工具列沿用主 session 的列印格式，沒有標籤。lead 後續裁決限定只接通道與顯示，AC-189-11 也未要求標籤。
+- PR 說明的「新增 +32 行，刪除 1 行」與整個 PR 的 515／65 不符，應只是最後一輪的統計。
