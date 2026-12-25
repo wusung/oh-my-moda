@@ -25,6 +25,7 @@
 | sa | `wD:p18` | `wD:t12` | `moda` |
 | platform | `wD:pZ` | `wD:tV` | `moda` |
 | triage | `wD:pF8` | `wD:tE8` | `moda` |
+| architect | `wD:p3BK` | `wD:t39C` | `moda-opus`（固定用 Opus，不隨 `agent-model` 切換） |
 | chat（唯讀入口，tab label `chat`） | 每次不同（`herdr agent get chat`） | 每次不同 | `python3 -I scripts/py/chat_tab.py`（Claude Code，dontAsk） |
 | watchdog（`scripts/coordinator-watch.sh` 常駐） | `wD:p2H` | `wD:t2A` | — |
 | 既有預設 Claude Code agent | `wD:pN` | `wD:tK` | （既有） |
@@ -93,6 +94,13 @@
 - 輸入：使用者（業務需求、操作流程、系統規格、功能行為）、lead（指派分析批次）、PM（澄清需求）。DoD：PM 接收並排入 backlog。
 - 不做：寫 code、排優先順序（PM）、架構決策（lead）。
 - 原則：與 Claude Code 不一致時以 Claude Code 為目標；例外限 moda 平台需要，經 PM 核准。
+
+## architect（wD:p3BK，單一實例、常駐；使用者 2026-12-26 增設，指定用 Opus）
+- 做：跨 crate／跨模組的架構與技術設計、方案比較、設計審查、找出共同根因（同一處反覆出缺陷時）；主持 lead、sa、pm 之間的技術討論並彙整結論。設計文件放 `docs/architecture/`，附理由、被排除的方案與驗證方式。
+- 不做：寫產品程式、派工、開 swe tab、合併、改流程規則正本、排需求優先順序。
+- 決策權在 lead：architect 提出建議，lead 採用或退回並寫明理由；流程面由 coordinator 定案，需求面由 pm 定案。
+- 輸入：lead（設計題目、反覆失敗的任務）、sa（REQ 的技術可行性）、使用者。輸出：交接單 `handoff/<ID>-architect.md` 的 Reply，或設計文件。DoD：lead 已回覆採用或退回。
+- 沒有交接單時待命，推進器不推送閒置提示。
 
 ## triage（wD:pF8）
 - 範圍（2026-12-10 起）：只處理功能開發與 main 的問題；出版線的 RELEASE-fail、REGRESS、backport、凍結線修正交 rel-triage（見該節；2026-12-14 起 rel-* 臨時 tab 預設停用，改由本角色處理）。

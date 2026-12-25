@@ -143,5 +143,14 @@ class PumpFailBranch(unittest.TestCase):
         self.assertIn("PUSH lead-verifyfail-D-060-backport-v0.8.0 rel-triage", self.out())
 
 
+class HoldRoute(Route):
+    """SWE-hold（PR #827 review）：lead 停放的任務退回後，推進器不推 triage。"""
+
+    def test_hold_skip_not_triage(self):
+        p = "SWE-FIX SKIP D-226 停放中（lead 裁決，SWE-hold）"
+        self.assertEqual(V.route(self.d, "D-226", p), "skip", "首次停放：記 log、不推 triage")
+        self.assertEqual(V.route(self.d, "D-226", p), "quiet", "同一停放：不記 log")
+
+
 if __name__ == "__main__":
     unittest.main()

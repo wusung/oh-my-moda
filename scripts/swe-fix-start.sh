@@ -17,6 +17,7 @@ mr=$HANDOFF_DIR/$id-merge-platform.md; vf=$HANDOFF_DIR/$id-verify-fail.md
 grep -q '^\*\*暫停：\*\*' "$vf" && { echo "SWE-FIX SKIP $id 暫停中（$(grep -m1 '^\*\*暫停：\*\*' "$vf")）"; exit 0; }
 # 停放（TLA+ 缺陷 1，2026-12-24）：該任務最新的 swe 派工單有「**等前置 PR：** #N」且 #N 仍 OPEN → 不開（原 tab 是停放邏輯關的；#N 合入／關閉後由規則 2b 通知 lead）
 pk=$(python3 -I "$(dirname "$0")/py/park_wait.py" --root "$ROOT" parked "$id") && { echo "SWE-FIX SKIP $id 等前置 PR #$pk（停放中）"; exit 0; }   # pk＝N 或「N 狀態查不到」（gh 失敗也不重派，PR #776 review）
+python3 -I "$(dirname "$0")/py/swe_facts.py" --root "$ROOT" held "$id" && { echo "SWE-FIX SKIP $id 停放中（lead 裁決，SWE-hold）"; exit 0; }   # lead 寫 **停放（lead 裁決）：** 的任務：退回也不由推進器重開（PR #827 review）
 wt=$(mr_wt "$mr" "$id"); mf=""; [[ $id == MAIN-CI-fail-* ]] && mf=1   # main CI 壞了：沒有 worktree 就從 origin/main 新開、名額可超過 CAP 1 個
 [ -n "$wt$mf" ] || { echo "SWE-FIX SKIP 找不到 $id 的 worktree（交 lead）"; exit 1; }
 c=$CAP; [ -n "$rel" ] && c=$REL_CAP; [ -n "$mf" ] && [ "${2:-}" != --no-overflow ] && c=$((CAP+1)); s=$(role_count "${rel}swe"); [ "$s" -lt "$c" ] || { echo "SWE-FIX SKIP ${rel}swe 已達上限 $s/$c，排隊"; exit 0; }

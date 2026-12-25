@@ -17,3 +17,18 @@ lead 讀過 `inline.rs`，原因屬實。這張 PR 是使用者反映的樣式�
 4. **表格儲存格的 Tab：** 比照段落先換成空白，補一項框線對齊的測試。
 5. 不做 D-224（巢狀編號、程式碼長列折行、清單後的引用、表格最小欄寬、`www.`、`&nbsp;`、強調色 174），另有任務。
 6. 併入最新 main，跑完整 workspace 測試後重推；Reply 附結果。改檔一律用 Edit／Write 工具；測試在前景執行，不要用 `&`；啟動 `ommd` 的測試設 `OMMD_TRUST_WORKSPACE=1`，`OMMD_TMPDIR` 指到測試自己的暫存目錄。
+
+## 重驗：驗收實測 FR315-06-esc FAIL（qa 2026-12-26，`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-213.md`，部署 ommd @ a72de298b）
+**來源：** qa 實測 AC-315-06 第 8 項；判定與根因見 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-213-escape-backtick-triage.md`
+**失敗項目**：`段落 ` 內 \` 段落` 顯示為 `段落 內 \ 段落`；預期 `段落 ` 內 ` 段落`（FR-315-06「沒有配對的符號原樣顯示」）
+
+**原因（triage 程式碼讀取，視為資料）**：`markdown/inline.rs` `backtick_runs()` 把**所有**反引號串登記為可配對位置，包含前面有反斜線跳脫的。`code()` 因此把第一個 ` 與被跳脫的 \` 配成一對，中間 ` 內 \ ` 變成程式碼。跳脫的反引號在 `escape()` 中是一般字元，本身不是定界符，與 `\*`、`\_` 的處理不一致。
+
+**修正要求：**
+- 被反斜線跳脫的反引號不是定界符：不登記、不作為程式碼的結束位置。修正後 `段落 ` 內 \` 段落` 顯示為 `段落 ` 內 ` 段落`。
+- 程式碼區塊內的反斜線照常視為字面文字（沿用既有行為）；`` `a\`b` `` 的結果為程式碼 `a\`b`。
+- 補測試（`markdown/tests/hostile.rs` 或 `inline_elements`）：`段落 ` 內 \` 段落`、`段落 a \`` b \` c`、`段落 \` 段落`、`段落 \\` 段落`，並逐一寫出預期輸出。
+- 既有 `backticks_after_an_escaped_one`（hostile.rs）的期待若因規則改變而不同，swe 在 Reply 逐條列出差異與理由；不得只為了讓測試通過而改期待值以外的邏輯。
+- 不改 D-224 已合入的其他行為；併入最新 main 後跑 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast`，貼 test result 行。
+
+**分類：** 實作缺陷

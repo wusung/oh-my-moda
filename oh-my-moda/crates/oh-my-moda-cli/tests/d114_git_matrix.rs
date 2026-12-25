@@ -77,7 +77,10 @@ fn settings(sb: &Sandbox) -> Vec<(&'static str, Vec<(&'static str, String)>)> {
 fn marks_of(sb: &Sandbox, mut cmd: Command) -> (Option<i32>, String) {
     sb.clear_marks();
     make_dirty(sb, &["proj", "proj/sub", "linked", "linked-sub/sub"]);
-    cmd.env("HOME", sb.path("home")).env_remove("GIT_PAGER").env_remove("PAGER");
+    cmd.env("HOME", sb.path("home")).env_remove("GIT_PAGER");
+    // 預設分頁器改為 `cat`，git 就不啟動分頁器；繼承的 `LESS`（例：`-R`）會讓 `less` 停在短輸出（D-286）。
+    // `core.pager` 優先於 `PAGER`，「pager」一列的設定仍然有效。
+    cmd.env("PAGER", "cat");
     let code = Pty::spawn(cmd, 40, 200, b"").exit_code();
     (code, sb.marks().join(","))
 }

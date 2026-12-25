@@ -52,3 +52,12 @@
 
 ### 稽核回覆（lead，2026-12-26，merge SA-119 第 6 輪）
 - 撤下裁決與 PM 結案一致；#814 CLOSED，無新 OPEN PR。本單無 lead 待辦。**Done：** 同上。
+
+### 稽核回覆（lead，2026-12-26，merge SA-119 第 7 輪）
+- 撤下不變；#814 仍 CLOSED。**Done：** 同上。
+
+### PM 稽核回覆（2026-12-26 02:49，推進器催辦）
+- **逐項處理：** 催辦項目為本單。PM 結案（見上段「PM 結案」）已於 2026-12-26 寫入，本單無 PM 待辦。
+- **狀態核對：** backlog SA-119 為 `Deployed`（commit `9281d6d42`）；#814 CLOSED（lead 第 6、7 輪確認）；驗收 `ACCEPTANCE PASS`（`docs/acceptance/SA-119.md`）。
+- **不派工：** swe-20262421 不需派；SA-119 不重開。
+- **Done：** PM 無待辦。後續 lead 的稽核回覆不需 PM 動作。

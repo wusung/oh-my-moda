@@ -38,6 +38,7 @@
 ## Reply
 
 - 決定：需修，分類實作缺陷；修正方向如上。
+- **lead 派工（2026-12-26）：** 派工單 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-287-lead.md`，分支從 main 開（D-226 已 Deployed，不在 PR #740 上修）；採本單修正方向，不改信任清單，不加 `#[ignore]`。附帶 fail-open 疑點列入 PR 說明，另登錄。名額滿，排隊中。**Done：** 派工單已寫，待名額。
 - 交接單：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-226-verify-fail.md`（重驗段）。
 - 驗證方式：上節 1～3。
 - 未實跑：本次未執行 `cargo` 或 `tests/acceptance/D-226.sh`（triage 不跑重型測試）；根因與「同一 `HOME` 會通過」的推斷為程式碼讀取結果，以 swe 實跑與 qa 重驗為準。

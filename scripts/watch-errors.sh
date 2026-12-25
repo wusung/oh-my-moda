@@ -64,7 +64,7 @@ while :; do
   tabs=$(herdr tab list --workspace $WS 2>/dev/null | jq -r '.result.tabs[] | "\(.tab_id)\t\(.label)"')
   panes=$(herdr pane list --workspace $WS 2>/dev/null)
   while IFS=$'\t' read -r tab label; do
-    case "$label" in lead|lead-2|pm|sa|platform|qa|test|swe-*|test-*|qa-*) ;; *) continue ;; esac
+    case "$label" in lead|lead-2|architect|pm|sa|platform|qa|test|swe-*|test-*|qa-*) ;; *) continue ;; esac
     pane=$(jq -r --arg t "$tab" '[.result.panes[]|select(.tab_id==$t)][0].pane_id' <<<"$panes")
     st=$(jq -r --arg p "$pane" '.result.panes[]|select(.pane_id==$p)|.agent_status // "none"' <<<"$panes")
     [ "$st" = idle ] || [ "$st" = "done" ] || continue

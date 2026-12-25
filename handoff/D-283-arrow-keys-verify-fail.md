@@ -23,4 +23,8 @@
 - 使用者指示 chat 在原 worktree（`D-283-arrow-keys-swe-20262403`，PR #800 OPEN）直接修，不再派 swe。上方「P0、名額空出後派 swe」的排程作廢。
 - 修法與驗收標準不變（上方 Reply 之派工要求仍適用）。**Done：** 改由 chat 修。
 
-**暫停：** 使用者 2026-12-26 指示由 chat 在原 worktree 直接修，推出新 head 後移除本行；不要派 swe。
+### 結案（lead，2026-12-26）
+- platform 通知 PR #800 已合入：merge `3a5bb9e72`；收尾報告 `312eeb5ac`（`docs/test-reports/D-283-arrow-keys.md`）。lead 核對：`git merge-base --is-ancestor` 兩者皆在 main 內；`gh pr view 800` → MERGED；`git worktree list` 無 D-283 項目。
+- 本單退回已解除。派工排程中的 D-283 項目撤銷。**Done：** D-283 結案。
+
+

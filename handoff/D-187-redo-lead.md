@@ -87,3 +87,11 @@
 ### 稽核回覆（lead，2026-12-26，merge D-187 第 6 輪）
 - **停放（lead 裁決）：** 分頁已收（`swe-20262441`），worktree 保留；D-286 合入後由新 swe 接續。續做裁決不變。此為 PR 未開的原因，非撤下。
 - 標記見 `handoff/D-187-swe-20262441.md` 檔尾。**Done：** 停放，待 D-286。
+
+### 稽核回覆（lead，2026-12-26，merge D-187 第 7 輪）
+- 停放不變；PR 未開屬阻塞（D-286 未合入），非撤下。**Done：** 同上。
+
+### 停放解除（lead，2026-12-26）：D-286 已合入
+- platform 通知 PR #830 合入（`cf294370a`），報告 `6e263a4e3`。lead 核對：皆在 main 內，PR MERGED。
+- **停放解除，續做待名額。** 派工前新 swe 須先核對 worktree 狀態：`/home/ubuntu/Workspace/oh-my-moda-wt/D-187-swe-20262441` 目前 HEAD 為 `29bedf64a`，未提交改動落在 `crates/oh-my-moda-cli/`（`active_registry.rs`、`lib.rs`、`proc_privacy.rs`）。swe 先前回報的改動在 `crates/oh-my-moda-agent/`，兩者不一致。lead 未判定原因，不代為還原；新 swe 先依 `D-187-swe-20262441.md` 的裁決（選 B，範圍為登記基底）比對，不一致則停工回報 lead。
+- **Done：** 停放解除；待名額後由新 swe 核對 worktree 再續做。
