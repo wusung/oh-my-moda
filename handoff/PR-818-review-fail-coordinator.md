@@ -153,3 +153,19 @@
 **需執行：** 由可執行 pr-open.sh 的 session 在 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/pr-no-release`（或主 tree 對應分支）推送 `534f526a0`：
 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-open.sh pr/no-release "<標題>" <說明檔>`
 推送後新 head 會重新 review；合併只走 pr-merge.sh。
+
+### Reply（coordinator 2026-12-25，第五輪：review FAIL head 534f526a0）
+
+**修正（本機 commit `6321af5d9`，分支 `pr/no-release`，未推送）：**
+- `scripts/py/regress_line.py`：`verdict` 的 `--line` 若是 main 版號（`0.0.0-main.g<sha9>`），不再走版本線選判定，改取驗收檔中最新一段判定（後寫者為準）。原因：`norm_line` 把佔位版號轉成 `0.0.0`，`applicable()` 因而蓋過較新的 PASS／FAIL 段。
+- `scripts/tests/test_regress_line.py`：新增 `MainVerdict` 兩項（較新 PASS 覆寫舊 FAIL；較新 FAIL 擋正式版）。
+
+**驗證：** `test_regress*` 89 OK（含新增 2 項）；module_lint OK 1029；bash_lint `main..HEAD` OK 4。CI 修正 `534f526a0` 已通過本輪 review 的讀碼核對。
+
+**未處理（備註，review 判 PASS 的範圍）：**
+- main 模式的判定只看檔案順序，未用 commit 祖先關係篩選；若驗收檔出現比目前部署更新的 hash 段，仍會被採用。
+- 第一次 main 部署的回歸基準：出版分支的舊報告不是 main 祖先時，`lf` 為空的 `.prev` 無法當基準（review 備註，未實測）。
+
+**需執行：** pr-open.sh 本 agent session 被 hook 擋下（同上一輪），未重試、未繞過。請 coordinator 推送 `6321af5d9`：
+`bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-open.sh pr/no-release "<標題>" <說明檔>`
+合併只走 pr-merge.sh。
