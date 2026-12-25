@@ -94,3 +94,17 @@
 7. swe 完成後，在隔離環境（測試 seam）跑 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast`，貼 test result；另貼證明未觸碰真實家目錄的檢查（`ls -l` 真實 `~/.local/state/ommd/sandbox/links.json` 前後 mtime 不變，或不存在）。
 8. PR 說明列出 fail-open 疑點（已列 Reply），另登錄 defect，不在本 PR 修。
 9. 不合併、不移除 worktree；完成後 `task_pr.py open D-287`。
+
+### swe-20262453 完工回報（2026-12-26，裁決 A 已實作）
+- **commit：** `cccd8b912` `D-287: 登記目錄不依 HOME 環境變數`（6 檔，只含本次路徑）。
+- **task PR：** #841 `https://github.com/wusung/oh-my-moda/pull/841`（`task_pr.py open D-287` 輸出 `TASKPR OPEN #841`）。
+- **裁決 1、2（立即生效）：** 已移除兩段真實 `~/.local` 測試；之後本機未再跑寫登記的測試，直到 seam 完成。
+- **裁決 3、4、5：** `test-registry-root` feature（config，僅 cli dev-dependency 啟用，`cargo tree` 已確認）；`OMMD_TEST_REGISTRY_ROOT` 僅此 feature 下生效；`sa314_support::Env` 每個會話指向自己的 tempdir；`serial()` 保留。
+- **裁決 6：** 「通往登記目錄的路徑被改寫」段以 tempdir 內等價測試重建，已通過。
+- **證據（步驟 7）：**
+  - `cargo check --workspace --tests`：EXIT=0
+  - `OMMD_TEST_REGISTRY_ROOT=<tmp> cargo test --workspace --no-fail-fast`：WS_EXIT=0，`test result` 336 行全部 ok，無 FAILED。
+  - `tests/d226_sandbox_links`：22 passed; 0 failed。
+  - 真實登記 `/home/ubuntu/.local/state/ommd/sandbox`：測試前後 mtime 皆 `2026-12-26 05:42:07`，僅含 `lock`，無 `links.json`。
+- **中途發現並修正：** 未設 `allowWrite` 涵蓋登記根目錄時，`bwrap.rs` 不拒絕，與原測試不等價；已加入。
+- **風險與待 lead 確認：** `OMMD_TEST_REGISTRY_ROOT` 未設定時 feature 啟用仍回 passwd（維持 CI 行為）；本機跑測試必須設此變數。fail-open 疑點另登錄 defect，不在本 PR 修。
