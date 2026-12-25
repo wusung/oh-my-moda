@@ -341,7 +341,7 @@ echo "== 14 ci.yml release-bin（審查 A1／A3）：GitHub 代管 runner、need
 RBJ=$(awk '/^  release-bin:$/ {f=1; print; next} f && /^  [A-Za-z0-9_-]+:$/ {exit} f' "$SRC/.github/workflows/ci.yml")
 rbj() { grep -qE -- "$1" <<<"$RBJ"; }
 ok "14 needs: [changes, build-test, lint]"  rbj '^    needs: \[changes, build-test, lint\]$'
-ok "14 推 main（程式或 scripts 有變動）也建置，版號帶 commit hash"  bash -c 'grep -qF "refs/heads/main" <<<"$1" && grep -qF "OMMD_VERSION=0.0.0-main.g\${GITHUB_SHA:0:9}" <<<"$1"' _ "$RBJ"
+ok "14 推 main（程式或 scripts 有變動）也建置，版號帶 commit hash，且寫入 GITHUB_ENV（非註解內）"  bash -c 'grep -qF "refs/heads/main" <<<"$1" && grep -qF "echo \"OMMD_VERSION=0.0.0-main.g\${GITHUB_SHA:0:9}\" | tee -a \"\$GITHUB_ENV\"" <<<"$1"' _ "$RBJ"
 ok "14 runs-on: ubuntu-latest（不用 self-hosted）"  bash -c 'grep -qx "    runs-on: ubuntu-latest" <<<"$1" && ! grep -q "self-hosted" <<<"$1"' _ "$RBJ"
 ok "14 permissions 只有 contents: read、id-token: write、attestations: write"  \
   bash -c '[ "$(awk "/^    permissions:\$/ {f=1; next} f && /^      / {print; next} f {exit}" <<<"$1" | LC_ALL=C sort | paste -sd,)" = "      attestations: write,      contents: read,      id-token: write" ]' _ "$RBJ"
