@@ -56,3 +56,8 @@
 - 測試交付物：本機 Linux 部署的 ommd，跟隨 main 最新 commit（CI 綠燈後自動部署，可由版本輸出看出 commit hash）。
 - 優先順序：先把目前 main 最新綠燈 commit 部署一次給使用者測（走既有部署腳本與權限規定，不打 tag），再做自動化與停用出版流程。
 - 不打 tag、不建 release 照舊。
+
+**進度（coordinator 2026-12-25 11:35）— 阻塞：**
+1. 盤點／PR-A 背景 agent 以 HTTP 401「OAuth token revoked」中止，未產出盤點、未開 PR。需使用者在本機執行 `/login` 後重派。
+2. 部署 main 最新綠燈 `3feb8c655`（CI run 51710176434，success）被既有機制擋住：`deploy-ommd.sh` 需 `release-bin` artifact，而 ci.yml 的 `release-bin` 只在 `release/v*`、`hotfix/v*` 推送時執行；手動 `DEPLOY_REF=main` 會 DEPLOY FAIL。依使用者 2026-12-10 裁決不做本機編譯，所以不能直接部署。
+3. 需要的改動（待使用者確認後派）：ci.yml 的 `release-bin` 對 main push 也執行；deploy-ommd.sh 接受 `DEPLOY_BRANCH=main` 的 CI 執行檔並保留 attestation 驗證。兩者都屬部署與 CI 面，pr_policy 判定為 auto。
