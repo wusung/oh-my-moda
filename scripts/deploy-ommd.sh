@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # platform 用：安裝 GitHub Actions 建出的 CLI（ommd），留下可驗證的部署紀錄。本機不編譯（使用者 2026-12-10：「所有需要 build 都用 github action 處理」）。
-# 用法：deploy-ommd.sh <TaskID>...      部署 DEPLOY_REF（預設 main；release.sh 傳 release/v<版號>），記錄涵蓋的 Task ID
+# 用法：deploy-ommd.sh --main              部署最新的 main CI 執行檔（推進器規則 1；2026-12-25 起的正常路徑；版號 X.Y.Z-main.g<sha9>、不打 tag；
+#                                        Task ID 自 main 合併累積；沒有新版 → DEPLOY SKIP；--rollback 掉的版本不自動裝回）
+#       deploy-ommd.sh <TaskID>...      部署 DEPLOY_REF（預設 main；release.sh 傳 release/v<版號>），記錄涵蓋的 Task ID
 #       SEMVER_SET=<x.y.z-rc.N>          指定版號（release.sh 依版號線決定：新功能 MINOR、hotfix PATCH）
 #       deploy-ommd.sh --rollback      還原上一版（依上一筆部署紀錄的執行檔名，~/.cargo/bin/<bin>.prev）
 #       deploy-ommd.sh --status         顯示目前部署的 main hash
@@ -47,11 +49,22 @@ case "${1:-}" in
   --status)   [ -f "$STAMP" ] && cat "$STAMP" || echo "尚無部署紀錄"; exit 0 ;;
   --rollback) pb=$(jq -r '.bin // "ommd"' "$STAMP.prev" 2>/dev/null || echo ommd); P=$HOME/.cargo/bin/$pb
               [ -f "$P.prev" ] || fail "沒有 $P.prev 可還原"
+              git -C $ROOT rev-parse -q --verify "$(jq -r '.hash // ""' "$STAMP")^{commit}" > "$STATE/deploy-hold"   # bash-ok: --main 不自動裝回剛還原掉的版本
               cp -p "$P.prev" "$P" && cp -p "$STAMP.prev" "$STAMP"
               "$P" --version >/dev/null 2>&1 || fail "還原後 $pb --version 失敗"
               echo "DEPLOY PASS rollback $(cat "$STAMP" 2>/dev/null)"; exit 0 ;;
-  ""|-*)      fail "用法：deploy-ommd.sh <TaskID>... | --rollback | --status" ;;
+  --main)     ;;
+  ""|-*)      fail "用法：deploy-ommd.sh <TaskID>... | --main | --rollback | --status" ;;
 esac
+
+# ── --main：部署最新的 main CI 執行檔（使用者 2026-12-25 版本控管停用：不打 tag、不建 release）──
+MAINMODE=""
+if [ "${1:-}" = --main ]; then
+  exec 7>"$STATE/deploy-main.lock"; flock -n 7 || { echo "DEPLOY SKIP 另一個 --main 部署進行中"; exit 0; }   # bash-ok: 同時只跑一個自動部署
+  read -r mk DEPLOY_REF DEPLOY_CI_RUN mids <<<"$(python3 -I "$(dirname "$0")/py/deploy_main.py" --root "$ROOT" --state "$STATE" | tail -1)"   # bash-ok: 目標挑選在 py/deploy_main.py
+  [ "$mk" = GO ] || { echo "DEPLOY ${mk:-FAIL} ${DEPLOY_REF:-deploy_main.py 失敗} ${DEPLOY_CI_RUN:-} ${mids:-}"; [ "$mk" = SKIP ]; exit; }   # bash-ok: SKIP／FAIL 原樣回報
+  MAINMODE=1; DEPLOY_BRANCH=main; SEMVER_SET=""; read -ra ids <<<"$mids"; set -- "${ids[@]}"   # bash-ok: 交給下方既有部署流程
+fi
 
 REF=${DEPLOY_REF:-main}
 # 2026-12-07 安全審查：release.sh 傳的是已測過的完整 commit hash（不傳分支名，避免測試後被改動）；版號只接受 X.Y.Z 或 X.Y.Z-rc.N
@@ -76,9 +89,7 @@ if [ -n "$LROOT" ]; then keep="並行槽，主執行檔不受影響"; else keep=
 semver=${SEMVER_SET:-}
 if [ -n "$semver" ]; then
   grep -q 'OMMD_VERSION' "$crate/src/main.rs" 2>/dev/null || fail "SEMVER_SET=$semver 但 $crate/src/main.rs 不支援 OMMD_VERSION"
-  echo "== semver v$semver（release.sh 指定）"
-else
-  echo "== 未指定 SEMVER_SET：不打 v tag（版號由 release.sh 決定）"
+  echo "== semver v$semver（指定）"
 fi
 ci_run_in=${DEPLOY_CI_RUN:-}; ci_br_in=${DEPLOY_BRANCH:-}; ci_wait_in=${DEPLOY_CI_WAIT:-600}
 [ -n "$ci_run_in" ] && echo "== 指定 CI run ${ci_run_in//[^0-9]/}（release.sh 已判定 CI PASS；分支 ${ci_br_in//[^A-Za-z0-9.\/_-]/}；等 release-bin 上限 ${ci_wait_in//[^0-9]/}s）"
@@ -113,12 +124,12 @@ job_state() { jq -r --arg j "$3" --arg s "$full" --argjson id "$2" '[.jobs[]? | 
     elif .status!="completed" then "pending" else (.conclusion // "null") end end' <<<"$1" 2>/dev/null | tr -cd 'a-z_'; }
 ci_fetch() {
   local rl rj c id st jb s j note pend bad art n size h v bv ghv bw a line_ver dl ahelp i
-  [ -n "$semver" ] || { CIWHY="未指定 SEMVER_SET（手動部署），不找 CI 執行檔"; return 1; }
+  [ -n "$semver" ] || [ -n "$MAINMODE" ] || { CIWHY="未指定 SEMVER_SET（手動部署），不找 CI 執行檔；部署 main 用 --main"; return 1; }
   [ "$REF" != main ] || { CIWHY="DEPLOY_REF=main（手動部署），不找 CI 執行檔"; return 1; }
-  [[ $semver == *-rc.* ]] || { CIWHY="SEMVER_SET=$semver 不是候選版，不找 CI 執行檔"; return 1; }
+  [[ $semver == *-rc.* ]] || [ -n "$MAINMODE" ] || { CIWHY="SEMVER_SET=$semver 不是候選版，不找 CI 執行檔"; return 1; }
   [[ $DEPLOY_CI_WAIT =~ ^[0-9]+$ && $DEPLOY_CI_POLL =~ ^[1-9][0-9]*$ ]] || { CIWHY="DEPLOY_CI_WAIT／DEPLOY_CI_POLL 格式錯誤"; return 1; }
   [ -z "${DEPLOY_CI_RUN:-}" ] || [[ $DEPLOY_CI_RUN =~ ^[1-9][0-9]*$ ]] || { CIWHY="DEPLOY_CI_RUN 格式錯誤"; return 1; }
-  CIBR=""; line_ver=${semver%-rc.*}; BRRE="^(release|hotfix)/v${line_ver//./\\.}\$"
+  CIBR=""; line_ver=${semver%-rc.*}; BRRE="^(release|hotfix)/v${line_ver//./\\.}\$"; [ -z "$MAINMODE" ] || BRRE='^main$'
   if [ -n "${DEPLOY_BRANCH:-}" ]; then [[ $DEPLOY_BRANCH =~ $BRRE ]] || { CIWHY="DEPLOY_BRANCH 與 SEMVER_SET 不符"; return 1; }
     BRRE="^${DEPLOY_BRANCH//./\\.}\$"; fi
   [ "$name" = ommd ] || { CIWHY="執行檔名 $name 不是 CI artifact 的 ommd"; return 1; }
@@ -199,6 +210,10 @@ ci_fetch() {
   [ "$(bi run)" = "$CIRUN" ] || { CIWHY="run $CIRUN BUILDINFO run 不符"; return 1; }
   [[ $(bi lock_sha256) =~ ^[0-9a-f]{64}$ ]] || { CIWHY="run $CIRUN BUILDINFO lock_sha256 格式不符"; return 1; }
   bv=$(bi version)
+  if [ -n "$MAINMODE" ]; then   # bash-ok: main 建置的版號由 CI 決定，須帶本 commit 的 hash
+    [[ $bv =~ ^[0-9]+\.[0-9]+\.[0-9]+-main\.g${full:0:9}$ ]] || { CIWHY="run $CIRUN 版本不符（main 建置須為 X.Y.Z-main.g${full:0:9}，實得 ${bv//[^A-Za-z0-9._-]/}）"; return 1; }
+    semver=$bv; want="$pkg $semver」或「$semver (oh my jet)"
+  fi
   if [ "$bv" != "$semver" ]; then
     if [ "${bv%-rc.*}" = "${semver%-rc.*}" ] && [[ ${bv##*-rc.} =~ ^[0-9]+$ ]] && [ "${bv##*-rc.}" -lt "${semver##*-rc.}" ]; then
       CIWHY="GitHub tag 落後：CI 推算 v$bv，本次 v$semver（上一個 rc tag 未在 origin）"
@@ -249,8 +264,9 @@ echo "$v；sha256 $sha；來源 $SRCNOTE"
 
 printf '\n## %s%s%s\n- Commit: %s\n- Tasks: %s\n- %s\n- sha256: %s\n- 來源: %s\n' "$now" "${semver:+ v$semver}" "${LROOT:+（並行版號線，$BIN）}" "$hash" "$*" "$name $v" "$sha" "$SRCNOTE" >> $ROOT/DEPLOYMENTS.md
 git -C $ROOT commit -q -m "deploy: $name @ $hash ($*)" -- DEPLOYMENTS.md || echo "（DEPLOYMENTS.md commit 失敗，部署本身已完成）"
-# deploy-<時間>-<hash> tag 2026-12-07 起停用：出版部署以 vX.Y.Z-rc.N 標記，每次部署（含手動、--rollback）記在 DEPLOYMENTS.md 與 deployed.json；既有 deploy-* tag 保留不刪
-[ -n "$semver" ] && { OMMD_RELEASE_TAG=1 git -C $ROOT tag -a "v$semver" -m "oh my jet v$semver（ommd，$REF @ $hash）" "$hash" >/dev/null 2>&1 && echo "== tag v$semver → $hash" || echo "（v$semver tag 已存在，未覆寫）"; }
+# 不打任何 tag（2026-12-25 版本控管停用）：每次部署（含手動、--rollback）記在 DEPLOYMENTS.md 與 deployed.json；既有 deploy-* tag 保留不刪
+# 版本控管停用（2026-12-25）：部署不打 tag；只有沙盒測試（OMMD_RELEASE_ENABLE_TEST，同 release.sh）驗舊出版流程時才打
+[ -n "${OMMD_RELEASE_ENABLE_TEST:-}" ] && [ -n "$semver" ] && { OMMD_RELEASE_TAG=1 git -C $ROOT tag -a "v$semver" -m "oh my jet v$semver（ommd，$REF @ $hash）" "$hash" >/dev/null 2>&1 && echo "== tag v$semver → $hash" || echo "（v$semver tag 已存在，未覆寫）"; }   # bash-ok: 既有打 tag 行改為只在測試啟用
 # 常駐 swe-ommd 換上新版並還原 session（等該輪完工；背景執行，不影響部署結果）
 [ -n "$LROOT" ] || setsid bash "$(dirname "$0")/swe-ommd-reload.sh" >/dev/null 2>&1 < /dev/null &
 echo "DEPLOY PASS $hash（來源：$SRCNOTE；sha256 $sha）"

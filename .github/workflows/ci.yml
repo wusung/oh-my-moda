@@ -246,14 +246,16 @@ jobs:
   # coordinator 審查 A1：在 GitHub 代管的一次性 runner（ubuntu-latest）建置（全 workflow 已改代管 runner；部署端 attestation verify 仍拒絕非代管 runner 的簽章）；
   #   以 actions/attest-build-provenance 簽 build provenance（deploy 端 gh attestation verify，參數見 scripts/deploy-ommd.sh）。
   #   本 job 的 actions 一律釘 commit SHA（tag 在註解）；只開 contents: read、id-token: write、attestations: write。
-  # 只在推 release/v*、hotfix/v*（release.sh 出 rc）時跑，needs build-test 與 lint（審查 A3），不在 ci-result.sh 的判定內。
+  # 推 main（程式或 scripts／workflow 有變動；部署來源）與 release/v*、hotfix/v*（出版已停用，不再產生）時跑，needs build-test 與 lint（審查 A3），不在 ci-result.sh 的判定內。
   # OMMD_VERSION＝scripts/next-rc.sh（與 release.sh 共用：GitHub 上 v<X.Y.Z>-rc.* 最大序號＋1）；與 release.sh 實際的 rc 不符時 deploy 退回本機。
   # Cargo.lock 不在 repo（oh-my-moda/.gitignore）：job 內 cargo generate-lockfile 後 --locked 建置，lockfile 的 sha256 記進 BUILDINFO。
   # toolchain：與 build-test 同一支 scripts/ci-rust-toolchain.sh（依 oh-my-moda/rust-toolchain.toml）。
   # artifact 名、檔名（ommd、BUILDINFO、SHA256SUMS）與 BUILDINFO 鍵是 deploy-ommd.sh 的驗證依據，改名要一起改
   release-bin:
-    needs: [build-test, lint]
-    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/heads/release/v') || startsWith(github.ref, 'refs/heads/hotfix/v'))
+    needs: [changes, build-test, lint]
+    if: >-
+      github.event_name == 'push' && (startsWith(github.ref, 'refs/heads/release/v') || startsWith(github.ref, 'refs/heads/hotfix/v')
+      || (github.ref == 'refs/heads/main' && (needs.changes.outputs.code == 'true' || needs.changes.outputs.scripts == 'true')))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -273,6 +275,12 @@ jobs:
         env:
           REF_NAME: ${{ github.ref_name }}
         run: |
+          # main（2026-12-25 版本控管停用）：固定基底＋commit hash；scripts/deploy-ommd.sh --main 依此格式驗證
+          if [ "$REF_NAME" = main ]; then
+            echo "OMMD_VERSION=0.12.0-main.g${GITHUB_SHA:0:9}" | tee -a "$GITHUB_ENV"
+            echo "CARGO_TARGET_DIR=$RUNNER_TEMP/target-release-bin" >> "$GITHUB_ENV"
+            exit 0
+          fi
           [[ $REF_NAME =~ ^(release|hotfix)/v((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$ ]] || { echo "::error::分支名不是 release|hotfix/vX.Y.Z：$REF_NAME"; exit 1; }
           ov=$(bash scripts/next-rc.sh "${BASH_REMATCH[2]}") || { echo "::error::next-rc.sh 失敗"; exit 1; }
           echo "OMMD_VERSION=$ov" | tee -a "$GITHUB_ENV"
