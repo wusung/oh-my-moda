@@ -11,6 +11,7 @@ const OMMD: &[&str] = &[
     "INTERRUPT_DIR",
     "MANAGED_SETTINGS_FILE",
     "NONINTERACTIVE",
+    "RESTRICTED",
     "SCRATCHPAD_DIR",
     "SESSION_ID",
     "SETTINGS_FILE",
