@@ -32,3 +32,8 @@
 **lead 要寫：** 在本段之後另起一行 `**裁決：** 2556936c559ab1d07fa6d7b6769792fe22e22a11 續做|作廢|排除 <理由>`；只對 head 2556936c559a 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。
 
 **裁決：** 2556936c559ab1d07fa6d7b6769792fe22e22a11 續做 理由：同一 PR 第 1 次續做（有效次數 1／2）。PR 為 D-284（子代理 worktree 不改主 session 目錄）的必要前置，且 PR 目前 mergeable CLEAN；第 4～7 輪的缺陷皆為同一設計（EnterWorktree 不再 set_current_dir）造成的 cwd 面向副作用，屬可修範圍，不屬需求不清。續做範圍限定：swe 須在同一輪內一併處理 `D-284-verify-fail.md` 全部五段列出的缺陷（子代理刪除主 session 使用中的 worktree；Interrupt hook 的 cwd 仍取行程目錄（turn_interrupt.rs:48）；statusline `sh -c` 未設 current_dir（statusline/exec.rs:50-64）；ExitWorktree remove 後行程目錄停在已刪目錄（exit_worktree_tool.rs:161））。每項附測試並先在未修正程式上失敗，本機 cargo check／cargo test 通過後才重推。下一退回若仍出現同類 cwd 副作用，下次裁決改為作廢，不再續做。
+
+## 退回第 8 次（head 09245f5df24a140f0e87558bd8a41f56f8e4788f）
+**來源：** 推進器：分支 `D-284-swe-20262418` 的 PR #813 第 8 次退回：review agent FAIL
+**先前退回的 head：** 0107ebb7b65f、243916fe94e8、2556936c559a、40c83b8341a5、554d48721836、7a2b70f129b3、baef5d32dfc2（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-284-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 9 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。

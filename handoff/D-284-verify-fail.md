@@ -74,3 +74,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-284` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #813 review agent FAIL（head 09245f5df24a140f0e87558bd8a41f56f8e4788f）
+**來源：** 任務分支 `D-284-swe-20262418` 的 PR #813 review agent FAIL（head 09245f5df24a140f0e87558bd8a41f56f8e4788f），PR https://github.com/wusung/oh-my-moda/pull/813
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-284｜實作缺陷｜`/copy` 寫檔的相對路徑仍以行程目錄解析:`oh-my-moda/crates/oh-my-moda-agent/src/copy_command.rs:180` 的 `CopyIo.cwd` 用 `std::env::current_dir()`。重現:`ommd` 在主工作樹啟動，主 session 執行 EnterWorktree，之後 `/copy`，在選擇器按 `w`（或剪貼簿失敗後改寫檔），輸入相對路徑如 `docs/notes.md`。結果:`copy_command.rs:124` 接到原專案目錄，`:98` 以 `fs::write` 直接覆寫主工作樹的同名檔（未提交內容遺失），worktree 內沒有該檔；直接按 Enter 的預設檔也建在主工作樹。PR 前 EnterWorktree 會 `set_current_dir`，寫在 worktree 內，屬本 PR 造成的回歸（REQ-189 FR-189-03；派工單 D-284-285-swe-20262418.md 要求相對路徑讀呼叫者單元目錄，讀 `current_dir()` 的
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-284` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
