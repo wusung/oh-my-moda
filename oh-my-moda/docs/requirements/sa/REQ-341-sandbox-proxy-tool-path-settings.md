@@ -47,7 +47,7 @@
 
 # 開放問題
 - **OQ-1（proxy 停用語意，已裁決 PM 2026-12-25）：** 照 CC。設定使用者自備 proxy 埠時，ommd 停止套用 REQ-073 網域清單與網路提示；FR-341-01、02 依此。
-- **OQ-2（專案層 enableWeakerNestedSandbox，PM 2026-12-25 裁決保守處理，SA 補擷取後修訂）：** SA 擷取 CC sandbox-admin-config（2026-12-25，`ommd-sandbox/sa-tmp/sa-patrol-20261225/sandbox-admin-config.md`）後，CC 規則為：只有 managed 設 `sandbox.enabled: true` 且（`allowManagedDomainsOnly: true` 或 `allowUnsandboxedCommands: false`）時，專案與本機的 `enableWeakerNestedSandbox: true` 才被忽略。無此 managed 條件時 CC 不忽略。SA 修訂為照 CC 規則（見 FR-341-04），與 PM 保守預設不同，請 PM 確認是否採用。
+- **OQ-2（專案層 enableWeakerNestedSandbox，PM 2026-12-25 裁決保守處理，SA 補擷取後修訂）：** SA 擷取 CC sandbox-admin-config（2026-12-25，`ommd-sandbox/sa-tmp/sa-patrol-20261225/sandbox-admin-config.md`）後，CC 規則為：只有 managed 設 `sandbox.enabled: true` 且（`allowManagedDomainsOnly: true` 或 `allowUnsandboxedCommands: false`）時，專案與本機的 `enableWeakerNestedSandbox: true` 才被忽略。無此 managed 條件時 CC 不忽略。SA 修訂為照 CC 規則（見 FR-341-04），與 PM 保守預設不同，請 PM 確認是否採用。**PM 2026-12-25 裁決：採用 SA 修訂（照 CC）。** 理由：產品原則對標 Claude Code；忽略條件是 managed 政策顯式啟用，不是 ommd 自行放寬；未忽略時 FR-341-04 要求的隔離降低說明必須輸出，不得靜默生效。**範圍補正（請 SA 修訂）：** CC 同一條件也忽略專案與本機的 `httpProxyPort`、`socksProxyPort`，而 FR-341-01、AC-341-02 目前只在 `allowManagedDomainsOnly` 時限制。FR-341-01、02 的忽略條件須改為同一組條件（managed `sandbox.enabled: true` 且 `allowManagedDomainsOnly: true` 或 `allowUnsandboxedCommands: false`）。
 - **OQ-3（驗收環境，已裁決 PM 2026-12-25）：** FR-341-04 列為外部環境驗收項目（無特權 Docker 容器），不阻擋 SA-404 其他條目；由 PM 另行安排環境，不自行付費。
 
 # 變更紀錄
