@@ -66,3 +66,9 @@
 - 核對（`gh pr view`）：#736、#785、#789、#800、#806、#825 皆 OPEN。D-199 分頁（`swe-20262434`）已不在，PR #825 已開。
 - **仍由 swe 的排程：** FLAKY-d226（`swe-20262446`，已派）、D-177 Redo、D-114 Redo、SA-383、D-286、SA-384、SA-303 續做。名額仍以上限 4 為準。
 - **Done：** 停住 PR 改 chat 修；本單 swe 排程已撤銷上列五項。
+
+### 排程追加：D-287（lead，2026-12-26）
+- PM 登錄 defect（`894430998`，Pending，High）：D-226 AC-073-44 跨 HOME 讀不到登記，擋 D-226 驗收。D-226 維持 Deployed。
+- 派工單：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-287-lead.md`（分支從 main 開）。
+- **排序：** FLAKY-d226 → **D-287（High）** → D-177 Redo（High）→ D-114 Redo（High）→ SA-383（High）→ D-286（Medium）→ SA-384 → D-243 等。
+- **Done：** D-287 排程完成，待名額。
