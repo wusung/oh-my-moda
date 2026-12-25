@@ -29,3 +29,6 @@
 > - swe-redo-start.sh 在預約後建 worktree 失敗時，預約同樣保留 60 秒，推進器每輪重試會反覆佔用。
 
 ## Reply
+
+### Reply（coordinator 2026-12-26 03:31）
+**Done（coordinator 2026-12-26 03:31）：** 修正並推上 pr/tla-swe-lifecycle（head dc022bec1，pr-open.sh 更新 #835，review 自動重審）。修正：herdr-prompt-guard.sh 的 check_cap／check_rel_cap 只把 `SWE-SLOT FULL` 當排隊；其他（`SWE-SLOT FAIL`）改以「名額檢查失敗」fail-closed 擋下，請回報 coordinator。hooks-test.sh 補 tab list 非 JSON 時開 swe tab → 擋、理由不含「排隊」的案例。驗證：hooks-test 750 通過、0 失敗；bash_lint OK。備註未修（留給 TLA 作者／lead 判定）：check_cap 的 Redo 保留對手動派該 Redo 的情況（規格 TakesReserve 有 RedoTasks 例外，hook 未同步）；預約後若後續指令被擋，名額保留 60 秒；swe-redo-start.sh 建 worktree 失敗時同樣保留 60 秒。合併由 pr-merge.sh 執行。

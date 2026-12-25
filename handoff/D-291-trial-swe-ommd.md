@@ -52,4 +52,13 @@ Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-291-trial-swe-ommd status 
 - 「未跑 cargo test、未改程式碼、成果不進系統」
 
 ## Reply
-REPLY-PENDING
+（OMMD-WATCH 代寫：swe-ommd 已在 pane 完成所有步驟並給出結論，但沒有把內容寫入本檔。以下依其畫面報告與原始輸出整理。）
+
+- 步驟 1：版本 `0.0.0-main.gcf294370a`，符合預期。
+- 步驟 2：`plugin list` exit=0，列出 `demo (v1.0.0\u{1b}[2J) [enabled] source=default`。
+- 步驟 3：`plugin details demo` exit=1，輸出含 `Path: default` 與 `✗ Plugin path 'default' does not exist`。
+- 步驟 4：沙盒 HOME 內沒有 `demo` 的安裝副本；`registry.json` 把 `demo` 的 path 記為 `/home/ubuntu/Workspace/ommd-sandbox/d266-trial/src/demo`（D-266 試用時的來源目錄，因監看端複製 HOME 而帶過來）。這一點不影響重現結論：details 顯示的是 `source` 標籤 `default`，不是實際路徑。
+- 步驟 5：`Path: default` 計 1、`does not exist` 計 1。
+- 步驟 6：worktree 乾淨（exit=0，無輸出）。
+- 結論：D-291 在 cf294370a 上「仍存在」。
+- 未跑 cargo test、未改程式碼、成果不進系統。
