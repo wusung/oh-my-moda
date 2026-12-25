@@ -41,3 +41,14 @@
 - 需要確認：同意以 cron 做存活監看（不採 systemd 常駐、不改 hooks／settings）後，我開 PR 實作。未寫 Done。
 
 **進度（coordinator 2026-12-25 20:50）：** 設計結論已寫入本單 Reply（第二階段）：存活監看用 cron 放在主程序之外；未推送稽核列為 pr_pump／work_audit 小改。待使用者確認 cron 方案後實作；未寫 Done。
+
+### Reply（coordinator 2026-12-25 23:35，cron 存活監看已實作並裝入）
+
+- 實作：PR #820（pr/watch-guard）合併為 `76d413996`，review PASS（d20096f3c）、CI 全綠。內容：`scripts/py/watch_guard.py`、`scripts/tests/test_watch_guard.py`（13 項）、reference/scripts.md 一列。
+- review 三輪的修正：cron PATH 補 herdr 目錄；以行程群組停止並確認群組已空；目標已結束不拋例外；herdr pane run 失敗不記成功；比對限定 `^bash .*scripts/coordinator-watch\.sh$`。
+- crontab 已裝入（保留既有 ommd-watch-monitor 行）：`*/5 * * * * python3 -I …/scripts/py/watch_guard.py --root …`，輸出到 `~/.cache/watch-guard.log`。
+- 驗證（cron 最小 PATH，`env -i PATH=/usr/bin:/bin`）：正常時輸出 `ok（patrol.log 末筆 8 秒前）`、rc 0；`--stale 1 --dry-run` 正確找到 watchdog pane（wD:p2H）與 8 個 coordinator-watch 行程（群組 2816457）。
+- 未驗證：真正停舊、重啟的路徑沒有在正式 watchdog 上執行（會中斷現行監看）；已由單元測試覆蓋停止與失敗分支。若要實機演練，需在不影響正式 watchdog 的情況下另行安排。
+- 未推送稽核（10 分鐘領先）未實作，列為下一步。
+
+**進度（coordinator 2026-12-25 23:35）：** cron 存活監看完成；未寫 Done（未推送稽核、實機重啟演練未做）。

@@ -12,3 +12,8 @@
 3. 通知 lead、pm。
 
 ## Reply
+
+### Reply（coordinator 2026-12-25 23:55，盤點）
+- 已依新規則結案：D-197 的 ci.yml 分類問題（pr_policy 既定為 auto，不改）。
+- 其餘列在盤點中的「待使用者裁決」多為權限、破壞性或 auto mode 相關（例：AUTOMODE-rc11-workaround、SA-210 之類已結案），仍屬上報使用者範圍，未改寫。
+- 未盤點完整：handoff 內仍有數十張非 coordinator 的單含「待使用者」字樣，逐張判定需另開批次，本次只完成 coordinator 名下與 D-197 的項目。
