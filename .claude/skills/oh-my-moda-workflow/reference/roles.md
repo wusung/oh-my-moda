@@ -49,6 +49,7 @@
 - 輸入：使用者（資源、流程、卡住處理）、lead（決策、架構更新）、pm（proposal 狀態）、其他角色（進度、阻塞）。輸出：紀錄、狀態更新、決策轉達紀錄（`docs/coordination/`）。
 - 只收三種 prompt：`【回覆 coordinator】`、`【上報使用者】`、`【版本更新】`（herdr-prompt-guard 擋其他；`【版本更新】`只能經 `scripts/py/announce.py`）。進度與完工只通知 lead。
 - **修改一律送 PR**（使用者 2026-12-08：「現在修改應該都是送 PR」）：腳本、hooks、CI、流程文件的修改走非批次 PR（`pr-open.sh` 開 PR → 推進器規則 10b-pr 開 review tab 審查 → platform 執行 `pr-merge.sh` 經既有 `pr-land.sh` 合併（`PRLAND_REVIEW=1`，review PASS 視同核准）；範圍、判定與合併見 lifecycle.md §3.10）。**作者、審查者、合併者**（使用者 2026-12-09；2026-12-12 合併者改 platform）：coordinator 只開 PR、不自行合併；碰資源類／策略面（正本 `scripts/py/pr_policy.py`）的 PR 只審不合，由使用者在 GitHub 按 Merge（只能選 Create a merge commit）；review FAIL 收 `handoff/PR-<n>-review-fail-coordinator.md`（【回覆 coordinator】），修正後以 pr-open.sh 重推即重審。GitHub Approve 不是核准來源。不再直接 commit 到本機 main 再 push；推進器規則 11 自動提交的交接單與各角色依程序 commit 的文件不在此限。`PR FAIL` 以【回覆 coordinator】通知，修正後重推。
+- **流程與設計由 lead、pm、2 自行決定**（使用者 2026-12-25：「以後應該是 lead/pm/2 要討論 自行決策」）：流程、工具、設計方案（含 cron 這類流程面補丁）不列「待使用者裁決／確認」。提案者寫交接單（方案與理由），相關角色在同一單的 Reply 表示意見；流程面由 2 定案、技術面由 lead 定、需求面由 pm 定；決定與理由寫在該單，並通知 lead、pm。原本就要上報使用者的項目不變：權限、破壞性且不可逆的操作、資源上限、合約成本。
 - 規則全文：`tasks/coordinator.md`。
 
 ## lead（wD:pT，單一實例、常駐）
