@@ -13,3 +13,24 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+```
+RUN 51690590055 commit=6a5e70dd650b328bdb42e519c190227eded75ff3 branch=MAIN-CI-fail-791cf033a2a2-swe-20262429
+JOB changes success
+JOB repeat-d197 skipped
+JOB scripts-e2e success
+JOB deps success
+JOB windows-build success
+JOB lint success
+JOB build-test success
+JOB fmt success
+JOB release-bin skipped
+BASE 51681504631 failed=1
+BASEFAIL sa050_restricted::ac050_05_settings_env_does_not_enable_restricted
+FIXED sa050_restricted::ac050_05_settings_env_does_not_enable_restricted
+CI NOREGRESS run=51690590055 base=51681504631 known=1
+```
+報告 commit 3f2a8db85（docs/test-reports/MAIN-CI-fail-791cf033a2a2.md、docs/qa/MAIN-CI-fail-791cf033a2a2.md）。worktree 與分支已移除。
+
+**Done：** PR #815 收尾
+**收尾完成：** 2026-12-25 09:00:54
