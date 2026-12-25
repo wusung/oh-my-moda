@@ -177,7 +177,8 @@ def verdicts(text, tags):
 
 
 def ver_key(line):
-    return tuple(int(x) for x in line.split("."))
+    # 去掉 -rc.N／-main.g<sha9> 等後綴，只比 X.Y.Z 主線（main 版號 0.12.0-main.g… 不得讓 int() 拋例外吞掉驗收回歸）
+    return tuple(int(x) for x in line.split("-")[0].split("."))
 
 
 def applicable(vs, line):

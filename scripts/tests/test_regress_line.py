@@ -211,5 +211,18 @@ class Regressed(Repo):
         self.assertEqual(self.run_main("regressed", "T-1", "--base", f"{BOOT}/regress-aaaaaa004.md", "--exclude", "eee")[0], 1)   # 本線不明
 
 
+
+class MainVersion(unittest.TestCase):
+    """2026-12-25：main 部署的版號 0.12.0-main.g<sha9> 不得讓 ver_key 拋例外（PR #817 review FAIL）。"""
+    def test_ver_key_strips_prerelease_suffixes(self):
+        self.assertEqual(L.ver_key("0.12.0-main.gabc123def"), (0, 12, 0))
+        self.assertEqual(L.ver_key("0.11.0-rc.3"), (0, 11, 0))
+        self.assertEqual(L.ver_key("0.11.0"), (0, 11, 0))
+
+    def test_applicable_with_main_line_does_not_raise(self):
+        vs = [("T-1", "FAIL", "0.11.0"), ("T-1", "PASS", "0.10.0")]
+        self.assertEqual(L.applicable(vs, "0.12.0-main.gabc123def")[2], "0.11.0")
+
+
 if __name__ == "__main__":
     unittest.main()

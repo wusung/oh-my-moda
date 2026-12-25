@@ -356,9 +356,6 @@
 |輸入列游標移動與行內編輯|左右鍵、Home、End、Delete、`Ctrl+A/E/K/U/W/Y`、`Alt+B/F/D/Y`、`Ctrl+_`；字元與單字邊界、折行、捲動、貼上佔位符【來源: https://code.claude.com/docs/en/interactive-mode ；CC 2.1.358 實測】|未實作（只能在行尾輸入與刪除）|SA-396（前置 SA-303）|REQ-335-input-cursor-editing.md|
 |輸入歷史|↑↓、`Ctrl+P/N`、`Ctrl+R`；`~/.moda/history.jsonl` 的範圍、權限、停用與 purge【來源: https://code.claude.com/docs/en/interactive-mode ；CC 2.1.358 實測】|未實作|SA-397（前置 SA-396）|REQ-336-input-history.md|
 |安全分類器標記時的自動模型切換|請求被分類器標記時，依類別查表改用備援模型；`switchModelsOnFlag`；每次詢問或停用【來源: https://code.claude.com/docs/en/model-config.md ；CC 2.1.358 實測（設定鍵）；標記格式未實測】|未實作|SA-400（Blocked：標記格式未實測，付費驗收待使用者核准）|REQ-337-classifier-flag-fallback.md|
-|顯示、複製與通知偏好設定鍵|`autoScrollEnabled`、`syntaxHighlightingDisabled`、`copyOnSelect`、`copyFullResponse`、`diffTool`、`spellcheck`、`awaySummaryEnabled` 等 17 個鍵：讀取與驗證；無對應功能者接受不報錯並列不適用【來源: https://code.claude.com/docs/en/settings-reference.md（2026-12-25 擷取）；ommd 原始碼與 REQ 無命中】|未實作|待 PM 分派（OQ-1 範圍裁決）|REQ-338-display-interaction-settings.md|
-|提交與 PR 歸屬、檢查點與 Bash 變更紀錄設定鍵|`attribution`（commit／pr／sessionUrl）、`includeCoAuthoredBy`（棄用）、`prUrlTemplate`、`fileCheckpointingEnabled`、`bashEditDiffEnabled`【來源: https://code.claude.com/docs/en/settings-reference.md（2026-12-25 擷取）；ommd 原始碼無命中】|未實作|待 PM 分派（OQ-1 至 OQ-3）|REQ-339-attribution-checkpoint-settings.md|
-|組織託管 CLAUDE.md、公告與版本閘|managed `claudeMd`、`companyAnnouncements`、`requiredMinimumVersion`／`requiredMaximumVersion`（啟動時版本閘）【來源: https://code.claude.com/docs/en/settings-reference.md（2026-12-25 擷取）；ommd 原始碼無命中】|未實作|待 PM 分派（OQ-2 版號線裁決）|REQ-340-managed-announcements-version-gate.md|
 
 ## Changelog 比對紀錄
 
