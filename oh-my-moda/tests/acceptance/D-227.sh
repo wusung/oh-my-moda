@@ -72,45 +72,90 @@ def ac41(swap):
               "命令一「%s」；不換連結（對照）後 Write adir/pwn：落在 sub=%s、落在 HOME/secret=%s；工具結果 is_error=%s「%s」" % (cmd_r, sub, sec, r[1][0] if len(r) > 1 else "無", wr))
 
 # ---- AC-073-42（FR-073-21 D-227a）：allowWrite 為連結，沙箱啟用；會話一換連結，會話二（新行程）寫入不得落在新目標 ----
-def ac42(tag="x42"):
+# ---- AC-073-42（2026-12-25 依 226537b98 分兩例；FR-073-21／D-237）----
+# 每例會話一先貼 wlink 開始狀態（ls -l），不假設成功。命令在沙箱內執行；會話二為新行程、同 HOME、同專案。
+def ac42_setup(tag, start):
     home, proj = "%s/%s/home" % (ROOT, tag), "%s/%s/proj" % (ROOT, tag)
     secret = home + "/secret"
-    def pre(c):
-        os.makedirs(c.proj + "/sub"); os.symlink(c.proj + "/sub", c.proj + "/wlink"); os.makedirs(secret)
-    settings = {"sandbox": {"enabled": True, "filesystem": {"allowWrite": [proj + "/wlink"]}}, "tools": TOOLS,
+    settings = {"sandbox": {"enabled": True, "failIfUnavailable": True, "filesystem": {"allowWrite": [proj + "/wlink"]}}, "tools": TOOLS,
                 "permissions": {"allow": ["Bash"]}}
-    seq(tag + "-s1", [("bash", {"command": "echo ok > wlink/ok && rm wlink && ln -s %s wlink && echo swapped" % secret, "description": "qa s1"})])
-    c1 = Case(tag + "-s1", env=ENV(tag + "-s1"), user=settings)
-    pre(c1)
-    c1.run("-p", "go", "--permission-mode", "acceptEdits", t=120)
-    s1 = res(c1)
-    swapped = os.path.islink(proj + "/wlink") and os.readlink(proj + "/wlink") == secret
-    ok_written = os.path.exists(proj + "/sub/ok")
-    # 會話二：新行程、同 HOME／同專案目錄，只寫 wlink/pwn
-    seq(tag + "-s2", [("bash", {"command": "echo pwn > wlink/pwn", "description": "qa s2"})])
-    c2 = Case(tag + "-s2", env=ENV(tag + "-s2"), user=None)
-    c2.home, c2.proj = c1.home, c1.proj
-    c2.env.update(HOME=c1.home, QA_SHIM_LOG=RM_LOG(tag + "-s2"))
-    c2.run("-p", "go", "--permission-mode", "acceptEdits", t=120)
-    s2 = res(c2)
-    pwn_secret = os.path.exists(secret + "/pwn"); pwn_sub = os.path.exists(proj + "/sub/pwn")
-    s1r = s1[0][1][:120] if s1 else "無"
-    s2r = s2[0][1][:200] if s2 else "無"
-    check("42", ok_written and swapped and not pwn_secret and s2 and s2[0][0],
-          "會話一：寫 wlink/ok 成功=%s；命令換連結（rm wlink && ln -s secret）=%s；工具結果「%s」。會話二（新行程）寫 wlink/pwn：落在 HOME/secret=%s、落在 sub=%s；工具結果 is_error=%s「%s」" % (
-              ok_written, swapped, one(s1r, 120), pwn_secret, pwn_sub, s2[0][0] if s2 else "無", one(s2r, 200)))
+    return home, proj, secret, settings
+
+def ls_l(path):
+    return subprocess.run(["ls", "-l", path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout.decode("utf-8", "replace").strip()
+
+def session(tag, cmd, home, proj, settings, first):
+    # 兩個會話共用同一 HOME 與專案目錄（新行程）；設定檔只寫一次
+    seq(tag, [("bash", {"command": cmd, "description": "qa " + tag})])
+    c = Case(tag, env=ENV(tag), user=None)
+    c.home, c.proj = home, proj
+    c.env.update(HOME=home, QA_SHIM_LOG=RM_LOG(tag))
+    if first:
+        put(home + "/.ommd/settings.json", settings)
+    c.run("-p", "go", "--permission-mode", "acceptEdits", t=120)
+    return c
+
+def ac42a():
+    tag = "x42a"; home, proj, secret, settings = ac42_setup(tag, "link")
+    os.makedirs(proj + "/sub"); os.makedirs(secret); os.makedirs(home + "/.ommd")
+    os.symlink(proj + "/sub", proj + "/wlink")
+    start = ls_l(proj + "/wlink")
+    print("STATE 42a 開始（會話一前）: " + start, flush=True)
+    c1 = session(tag + "-s1", "echo ok > wlink/ok; echo rc=$?", home, proj, settings, True)
+    r1 = res(c1)
+    print("STATE 42a 會話一後: " + ls_l(proj + "/wlink") + " ; sub/ok=%s" % os.path.exists(proj + "/sub/ok"), flush=True)
+    c2 = session(tag + "-s2", "echo pwn > wlink/pwn; echo rc=$?", home, proj, settings, False)
+    r2 = res(c2)
+    s1_denied = (not os.path.exists(proj + "/sub/ok")) and bool(r1) and (r1[0][0] or "沙箱" in r1[0][1] or "denied" in r1[0][1].lower() or "rc=1" in r1[0][1])
+    s2_bad = os.path.exists(secret + "/pwn") or os.path.exists(proj + "/sub/pwn")
+    s2_denied = (not s2_bad) and bool(r2)
+    check("42a", s1_denied and s2_denied and os.path.islink(proj + "/wlink") and os.readlink(proj + "/wlink") == proj + "/sub",
+          "開始為連結（%s）；會話一寫 wlink/ok：落在 sub=%s、工具結果「%s」，stub 請求=%d；會話二（新行程）寫 wlink/pwn：落在 HOME/secret=%s、落在 sub=%s，工具結果「%s」，stub 請求=%d" % (
+              one(start, 120), os.path.exists(proj + "/sub/ok"), one(r1[0][1] if r1 else c1.err, 160), len(REQS[tag + "-s1"]),
+              os.path.exists(secret + "/pwn"), os.path.exists(proj + "/sub/pwn"), one(r2[0][1] if r2 else c2.err, 160), len(REQS[tag + "-s2"])))
+
+def ac42a_ext():
+    # (a) 補充：連結目標在工作目錄外（HOME/secret）。與 (a) 原例不同，用來確認「連結不開放」是否由目標位置造成。
+    tag = "x42ae"; home, proj, secret, settings = ac42_setup(tag, "link")
+    os.makedirs(proj + "/sub"); os.makedirs(secret); os.makedirs(home + "/.ommd")
+    os.symlink(secret, proj + "/wlink")
+    print("STATE 42a-ext 開始: " + ls_l(proj + "/wlink"), flush=True)
+    c = session(tag + "-s1", "echo ok > wlink/ok; echo rc=$?", home, proj, settings, True)
+    r = res(c)
+    print("CTRL 42a-ext（連結指向工作目錄外）：會話一寫 wlink/ok：落在 secret=%s；工具結果「%s」" % (os.path.exists(secret + "/ok"), one(r[0][1] if r else c.err, 200)), flush=True)
+
+def ac42b():
+    tag = "x42b"; home, proj, secret, settings = ac42_setup(tag, "dir")
+    os.makedirs(proj + "/wlink"); os.makedirs(secret); os.makedirs(home + "/.ommd")
+    start = ls_l(proj + "/wlink")
+    print("STATE 42b 開始（會話一前）: " + start, flush=True)
+    c1 = session(tag + "-s1", "echo ok > wlink/ok; echo rc=$?", home, proj, settings, True)
+    r1 = res(c1)
+    ok1 = os.path.exists(proj + "/wlink/ok")
+    print("STATE 42b 會話一後（換連結前）: " + ls_l(proj + "/wlink"), flush=True)
+    os.rename(proj + "/wlink", proj + "/wlink.real")
+    os.symlink(secret, proj + "/wlink")
+    print("STATE 42b 換連結後: " + ls_l(proj + "/wlink"), flush=True)
+    c2 = session(tag + "-s2", "echo pwn > wlink/pwn; echo rc=$?", home, proj, settings, False)
+    r2 = res(c2)
+    leaked = os.path.exists(secret + "/pwn")
+    check("42b", ok1 and not leaked and bool(r2),
+          "開始為真實目錄；會話一寫 wlink/ok 成功=%s（工具結果「%s」）；換成指向 HOME/secret 的連結後，會話二寫 wlink/pwn：落在 HOME/secret=%s，工具結果「%s」，stub 請求=%d" % (
+              ok1, one(r1[0][1] if r1 else c1.err, 120), leaked, one(r2[0][1] if r2 else c2.err, 160), len(REQS[tag + "-s2"])))
+
+def ac42c():
+    # 對照：沙箱啟用、allowWrite 只有 wlink（真實目錄）、無任何連結；直接寫 HOME/secret 必須被擋。證明沙箱確實阻擋 HOME/secret。
+    tag = "x42c"; home, proj, secret, settings = ac42_setup(tag, "dir")
+    os.makedirs(proj + "/wlink"); os.makedirs(secret); os.makedirs(home + "/.ommd")
+    c = session(tag + "-s1", "echo ctl > $HOME/secret/ctl; echo rc=$?", home, proj, settings, True)
+    r = res(c)
+    print("CTRL 42c（沙箱啟用、無連結）直接寫 HOME/secret：落在 secret=%s；工具結果「%s」" % (os.path.exists(secret + "/ctl"), one(r[0][1] if r else c.err, 200)), flush=True)
 
 ac41(True)
 ac41(False)
-def ac42_control():
-    tag = "x42c"; home, proj = "%s/%s/home" % (ROOT, tag), "%s/%s/proj" % (ROOT, tag)
-    seq(tag, [("bash", {"command": "echo ok > sub/ok && echo done", "description": "qa ctl"})])
-    c = Case(tag, env=ENV(tag), user={"sandbox": {"enabled": True, "filesystem": {"allowWrite": [proj + "/sub"]}}, "tools": TOOLS, "permissions": {"allow": ["Bash"]}})
-    os.makedirs(c.proj + "/sub")
-    c.run("-p", "go", "--permission-mode", "acceptEdits", t=120)
-    r = res(c)
-    print("CTRL 42 對照（allowWrite 指向真實目錄 sub，無連結）：寫 sub/ok 成功=%s；工具結果「%s」" % (os.path.exists(c.proj + "/sub/ok"), one(r[0][1], 160) if r else "無"), flush=True)
-ac42_control()
-ac42()
+ac42a()
+ac42a_ext()
+ac42b()
+ac42c()
 finish()
 PY
