@@ -14,7 +14,6 @@ target-*/
 docs/coordination/.*
 docs/coordination/integrate.log
 docs/coordination/integrate-last.log
-docs/coordination/deploy-main.log
 docs/coordination/release.log
 docs/coordination/release-last*.log
 docs/coordination/review-start.log

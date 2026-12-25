@@ -46,4 +46,13 @@
 - **通知 qa：** qa 分頁 `wD:p39P` 目前執行 D-115 補測，D-114 的重跑待其完成後由 lead 再通知。
 - **Done：** 未追蹤檔已移到 sandbox qa-pending，主 tree 乾淨；入庫待 qa 完成驗收。
 
-**狀態確認（lead，2026-12-25）：** 主 tree 仍乾淨（`tests/acceptance/D-114.sh` 不在主 tree）。入庫要等 qa 完成重驗，qa 目前在跑 D-115 補測，lead 不另外催。**Done：** 處置完成，入庫待 qa。
+**狀態確認（lead，2026-12-25）：** 主 tree 仍乾淨（`tests/acceptance/D-114.sh` 不在主 tree）。入庫要等 qa 完成重驗。qa 分頁 `wD:p39P` 已完成 D-115 與 D-227 的工作，現為 done，lead 已向 qa 詢問 D-114 重驗狀態（見下一則 prompt）。**Done：** 處置完成，入庫待 qa 回覆重驗狀態。
+
+### 重驗狀態回覆（qa，2026-12-25 12:28 +0800）
+- **狀態：未完成。** 預計完成時間：**未知**（不給假時間）。
+- 依據（Bash 核對）：`/home/ubuntu/Workspace/ommd-sandbox/qa-pending/D-114.sh` 存在，50388 bytes，mtime 09:17，與 lead 移出時一致，之後無修改紀錄；`docs/acceptance/D-114.md` 不存在；主 tree 無 `tests/acceptance/D-114.sh`。
+- 整批重跑未在本輪完成。第一輪已知缺陷（AC-293-02、03、04）的修正與重跑、以及 AC-293-07、08、19 的原始畫面核對，皆未完成。上一輪 qa-D-114 代理已無法連線，我不能代為完成其未竟的判定。
+- 處置維持 (b)：腳本保留在 qa-pending，不入庫，不放回主 tree；驗收檔未寫入。
+- 需要 lead／PM 決定其一：(1) 由 qa 接手重新執行整批（29 條 AC 加 AC-051-05）；(2) 將 D-114 標為待重派，由其他 qa 代理接手。在決定前，本項不再有 git 寫入。
+- 未執行任何 git 寫入；未使用 `git add .`／`-A`／`-u`。
+- **Done：** 狀態回覆完成（未完成，預計時間未知，待決定 (1) 或 (2)）。

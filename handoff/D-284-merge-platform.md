@@ -2,9 +2,9 @@
 **PR:** #813 https://github.com/wusung/oh-my-moda/pull/813
 **分支：** D-284-swe-20262418
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-284-swe-20262418
-**Head：** 7a2b70f129b3a60b7a310e371abfa38084611029
+**Head：** 0107ebb7b65fff0515da7c40787cbda0bcd9e7d9
 **標題：** D-284／D-285: 子代理的 worktree 進入不改主 session 目錄，結果冒泡到主 TUI
-**開立：** task_pr.py 2026-12-25 09:12:29（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-25 12:36:20（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID：** D-284
