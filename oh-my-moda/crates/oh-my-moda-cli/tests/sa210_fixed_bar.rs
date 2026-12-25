@@ -254,6 +254,7 @@ fn ac2_ac3_busy_layout_and_typing() {
     screen.keys(&["go", "Enter"]);
     let rows = screen.wait("工具已執行且等待模型", |r| {
         r.iter().any(|l| l.contains("TOOL_42")) && r.iter().any(|l| l.contains("LONG-60")) && s.bodies.lock().unwrap().len() == 2
+            && is_receiving(&as_manual(r)[34])
     });
     assert_bar(&as_manual(&rows), 120, "");
     assert!(is_receiving(&rows[34]), "進度列：{:?}", rows[34]);
