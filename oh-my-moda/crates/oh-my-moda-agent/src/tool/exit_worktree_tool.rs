@@ -77,7 +77,7 @@ impl Current {
         Ok(result(&self.state, None, format!("{returned}; kept worktree: {} ({branch})", worktree.display())))
     }
 
-    /// `approved` 是使用者核准捨棄的內容。
+    /// `approved` 是使用者核准捨棄的內容；`auto` 模式沒有 `discard` 也會詢問，核准後同樣可以移除。
     fn remove(&self, discard: bool, approved: Option<&Loss>) -> anyhow::Result<Value> {
         let worktree = &self.state.worktree;
         if self.state.entry == Entry::Existing {
@@ -88,7 +88,7 @@ impl Current {
         }
         let changes = Changes::inspect(&self.state, &self.main);
         let loss = changes.loss();
-        if let Some(loss) = loss.as_ref().filter(|_| !discard) {
+        if let Some(loss) = loss.as_ref().filter(|_| !discard && approved.is_none()) {
             bail!(
                 "{} Confirm with the user, then call ExitWorktreeTool again with discard_changes: true, \
                  or use action \"keep\" to keep the worktree. {NOTHING_DONE}",
@@ -213,9 +213,17 @@ impl ExitWorktreeTool {
 
     /// 只有 `remove` 加 `discard_changes: true` 會捨棄變更；其他呼叫不是保留，就是在有變更時拒絕。
     fn discarded(args: &Value) -> Option<Loss> {
+        if !Args::parse(args).ok()?.discard_changes {
+            return None;
+        }
+        Self::pending_removal(args)
+    }
+
+    /// `remove` 會捨棄的變更，不論 `discard_changes`；`auto` 模式的詢問（FR-189-13 `auto` 欄）與 [`Self::discarded`] 共用。
+    fn pending_removal(args: &Value) -> Option<Loss> {
         let args = Args::parse(args).ok()?;
         let state = state::current().filter(|state| state.entry == Entry::Created)?;
-        if args.action != Action::Remove || !args.discard_changes {
+        if args.action != Action::Remove {
             return None;
         }
         let repo = Repo::at(&exec_cwd::current().ok()?);
@@ -287,6 +295,11 @@ impl Tool for ExitWorktreeTool {
 
     fn loss(&self, args: &Value) -> Option<Loss> {
         Self::discarded(args)
+    }
+
+    /// FR-189-13 `auto` 欄：有變更的 `remove`（7f）一律詢問，不論有無 `discard_changes`。
+    fn auto_ask(&self, args: &Value) -> Option<Loss> {
+        Self::pending_removal(args)
     }
 
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
