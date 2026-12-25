@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-785-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 63974e232aceead9e481f9543323f3fd22e4087c
+**Review：** PASS
+
+已讀完三段 diff 與 REQ-328，未發現可重現的缺陷。攔截判定、拒絕訊息、安裝與核對、沙箱唯讀掛載、Write／Edit 拒寫、doctor 狀態均與 FR-328-01～16 相符。Bash（含沙箱）與技能腳本都經 `config/src/shell.rs`；hook、statusLine、stdio MCP、外掛安裝依規格不套用。本審查只做靜態閱讀，未執行測試。
+
+**備註：**
+- `d256_program.rs` 的 `path_first` 註解寫「ommd 還沒有把設定檔的 env 套用到命令」，併入 main 的 D-145 後已過時。AC-328-09 的「設定檔 env 設 PATH」沒有端到端案例；依程式（`shell.rs` 的 `clean_env` 讀行程的 PATH）推斷成立，建議 rc 驗收補測。
+- AC-328-16（macOS）、noexec 實機、NFR-328-01 與 AC-328-15 的時間量測尚未驗證，依合併單留待 rc。
+- REQ-328「相依與里程碑」要求寫入 changelog（PATH 多一個目錄、`which rm` 結果改變），本 PR 的改動檔案不含 changelog，出版時需補。
+- 合併單回報 `ac050_05_settings_env_does_not_enable_restricted` 在 main `572c1f6dc` 同樣失敗，屬既存問題，需 lead 另排；本審查未重跑。
+- 合併單末段仍有「暫緩合併」行（解除條件：#783、#804 合入 main 後由 lead 移除）。本審查未查證該條件，合併前由 lead 或 platform 確認。
+- 攔截程式無法執行（例如 noexec）時，失敗結果不快取，每個命令都會重新比對並試跑；只影響該環境的耗時。
