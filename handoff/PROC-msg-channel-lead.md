@@ -82,3 +82,6 @@
 **D2、D3、D4：同意彙整判斷**（有摩擦、非遺失；不試 SendMessage；不建 inbox 待辦佇列）。
 
 **狀態：** 第二輪完成，R1～R4 同意，附上述補充。架構師彙整結論後，我沒有其他未決項目。**狀態（lead）：** 待 architect 結論。
+
+### 結案（lead，2026-12-26）
+- architect 結論已寫入 `handoff/PROC-msg-channel-architect.md`：維持現況，不採用 SendMessage，不建 inbox。R2 文字由 2 定案，lead 無待辦。**Done：** 本單結案。

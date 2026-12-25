@@ -18,7 +18,7 @@ mkdir -p "$COORD"
 # 常駐角色 label → pane（由事件層 watch-idle 負責）
 COORD_PANE=wD:p12   # coordinator（只收【回覆 coordinator】／【上報使用者】；herdr-prompt-guard 規則 4）
 PLAT_PANE=wD:pZ     # platform（批次、pr-land.sh）
-declare -A RESIDENT=( [lead]=wD:pT [pm]=wD:pW [sa]=wD:p18 [triage]=wD:pF8 )   # triage：擋部署的缺陷分診（使用者 2026-12-06），決策權同 lead
+declare -A RESIDENT=( [lead]=wD:pT [pm]=wD:pW [sa]=wD:p18 [triage]=wD:pF8 [architect]=wD:p3BK )   # triage：擋部署的缺陷分診（使用者 2026-12-06），決策權同 lead
 REL_ON=$([ -f "$COORD/.pump/rel-tabs-on" ] && echo 1)   # 使用者 2026-12-14「移除 rel-* 相關的 agent」：預設停用；出版修正改用一般 swe 名額，rel-triage／rel-pm 由 rel_start.py 轉常駐 triage／pm
 REL_CAP=2; REL_FIX_RE='RELEASE-fail-|RELEASE-v[0-9]|REGRESS-|-backport-v[0-9]|rel-triage|rel-swe-'   # 出版專用臨時角色（使用者 2026-12-10：獨立資源、用完即關）：rel-swe-<n> 上限（不計入 CAP）；出版線修正單辨識（規則 3e）
 # 出版專用臨時 tab：rel-triage、rel-pm（各最多 1 個，scripts/py/rel_start.py 依 label 找／開，推進器收尾關閉）、rel-swe-<n>（編號同 next_n swe 全域遞增）；不佔 swe 名額
@@ -109,6 +109,8 @@ is_ommd_pane() {   # 標記 tab 內、且 herdr 認不出 agent 的 pane（同 t
   local a; a=$(command herdr agent get "$1" 2>/dev/null | jq -r '.result.agent.agent // empty')
   case "$a" in ""|null|ommd) return 0 ;; *) return 1 ;; esac; }
 ommd_status() {
+  # 前景只剩 shell 本身＝ommd 已結束。畫面判斷認不得 zsh 的 `➜` 提示，曾誤判 working，保活與重載都不動作（2026-12-26 wD:pDM 停擺）；查不到就照舊看畫面
+  [ "$(command herdr pane process-info --pane "$1" 2>/dev/null | jq -r '.result.process_info|select(.shell_pid!=null)|.foreground_process_group_id==.shell_pid' 2>/dev/null)" = true ] && { echo none; return; }   # bash-ok: 單一查詢，沒有解析邏輯；放在 ommd_status 的第一步才能讓所有呼叫端生效
   local scr last re='^(\[[^]]*\] )?(>|❯) ?(⏵⏵ [^(]*\(shift\+tab to cycle\) esc to interrupt [0-9]+ agents)?$'; scr=$(command herdr pane read "$1" --source recent --lines 40 2>/dev/null) || { echo none; return; }   # 讀 recent（底部）不讀 visible：visible 隨 pane 捲動位置而變，捲上去就看不到提示列（2026-12-14 wD:pDM）
   local st; st=$(python3 -I "$ROOT/scripts/py/ommd_screen.py" status <<<"$scr"); case $st in idle|working|blocked) echo "$st"; return ;; esac   # 固定底部區或核准詢問；legacy 或 python 失敗 → 舊版判斷
   last=$(sed 's/[[:space:]]*$//' <<<"$scr" | grep -v '^$' | tail -1)
@@ -127,6 +129,9 @@ is_idle() { local s; s=$(status_of "$1"); [ "$s" = idle ] || [ "$s" = "done" ]; 
 role_count() { # role -> 目前 tab 數；swe 計所有 swe-* tab（非數字命名也佔名額，使用者 2026-12-08），swe-ommd 除外
   local re="^$1-[0-9]+\$"; [ "$1" = swe ] && re='^swe-.+$'
   herdr tab list --workspace $WS | jq -r '.result.tabs[].label' | rg -v '^swe-ommd$' | rg -c "$re" || echo 0
+}
+swe_slot() { # <label> <上限> → 原子檢查並預約名額（swe_slot.py，TLA+ CapRespected）；印 SWE-SLOT …，rc 0＝可以開   # bash-ok: 只轉送 herdr 清單，判斷全在 swe_slot.py；hook 與兩支開 tab 腳本共用同一行呼叫
+  herdr tab list --workspace $WS | python3 -I "$ROOT/scripts/py/swe_slot.py" --root "$ROOT" take "$1" --cap "$2" 2>&1
 }
 next_n() { # role -> 下一個未用過的編號（掃 tab、分支、handoff、docs）
   local m

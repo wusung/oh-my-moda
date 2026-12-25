@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-831-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 08bedc4645a59a5b0604a1ac698a12ad8e35c68e
+**Review：** PASS
+
+改動達成兩個 commit 宣稱的目的：新增常駐角色 architect，且空殼補啟動（patrol.sh）與重啟（restart-tabs.sh）依 label 就地選用 moda-opus。lib-roles.sh 的 RESIDENT、work_audit.py 的 ROLE_PANES／SUFFIX_RE、測試 fixture 與 roles.md 的 Pane ID 表及章節彼此一致。moda-opus 存在且以 "$@" 轉傳參數，--resume 可用。diff 內未見刪除既有行為、無關改動或繞過防護。本次為靜態審查，未執行測試。
+
+**備註：**
+- 自動檢查標示的 scripts/quota-watch.sh:14（moda-master-key 規則）不在本 PR diff 內；本 PR 在該檔只改角色清單那一行。
+- restart-tabs.sh 回報用的 model 擷取樣式只含 Nemotron／Mistral／gpt-oss／gemma，architect 重啟成功時會顯示 model=?；只影響輸出訊息。

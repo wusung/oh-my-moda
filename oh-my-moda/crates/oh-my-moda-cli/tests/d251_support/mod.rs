@@ -26,6 +26,8 @@ struct Turn {
     end: String,
     calls: std::iter::Enumerate<std::vec::IntoIter<Call>>,
     results: Vec<(bool, String)>,
+    /// 不帶工具的請求（分類器）次數。
+    judged: usize,
 }
 
 /// 互動模式的 `ommd`；丟棄時終止並回收。
@@ -107,12 +109,18 @@ impl Chat {
             end: end.clone(),
             calls: calls.into_iter().enumerate(),
             results: Vec::new(),
+            judged: 0,
         };
         let line = format!("go-{}", self.turns);
         let screen = send(self, &line, &end);
         let results = self.turn.lock().unwrap().results.clone();
         assert_eq!(results.len(), expected, "{results:#?}\n{screen}");
         (Out { code: None, results, offered: Vec::new(), stderr: String::new() }, screen)
+    }
+
+    /// 目前回合送給分類器的請求次數。
+    pub fn judged(&self) -> usize {
+        self.turn.lock().unwrap().judged
     }
 
     /// 送出一行，等 `needle` 與其後的提示列；只看送出之後的輸出，並回傳這段輸出。
@@ -187,6 +195,7 @@ fn serve(turn: Arc<Mutex<Turn>>) -> u16 {
                 turn.results = tool_results(&request, &turn.prefix);
                 turn.calls.next()
             } else {
+                turn.judged += 1;
                 None
             };
             let _ = stream.write_all(&response(call, &turn.prefix, &turn.end));

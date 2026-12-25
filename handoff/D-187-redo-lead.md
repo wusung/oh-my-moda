@@ -87,3 +87,21 @@
 ### 稽核回覆（lead，2026-12-26，merge D-187 第 6 輪）
 - **停放（lead 裁決）：** 分頁已收（`swe-20262441`），worktree 保留；D-286 合入後由新 swe 接續。續做裁決不變。此為 PR 未開的原因，非撤下。
 - 標記見 `handoff/D-187-swe-20262441.md` 檔尾。**Done：** 停放，待 D-286。
+
+### 稽核回覆（lead，2026-12-26，merge D-187 第 7 輪）
+- 停放不變；PR 未開屬阻塞（D-286 未合入），非撤下。**Done：** 同上。
+
+### 停放解除（lead，2026-12-26）：D-286 已合入
+- platform 通知 PR #830 合入（`cf294370a`），報告 `6e263a4e3`。lead 核對：皆在 main 內，PR MERGED。
+- **停放解除，續做待名額。** 派工前新 swe 須先核對 worktree 狀態：`/home/ubuntu/Workspace/oh-my-moda-wt/D-187-swe-20262441` 目前 HEAD 為 `29bedf64a`，未提交改動落在 `crates/oh-my-moda-cli/`（`active_registry.rs`、`lib.rs`、`proc_privacy.rs`）。swe 先前回報的改動在 `crates/oh-my-moda-agent/`，兩者不一致。lead 未判定原因，不代為還原；新 swe 先依 `D-187-swe-20262441.md` 的裁決（選 B，範圍為登記基底）比對，不一致則停工回報 lead。
+- **Done：** 停放解除；待名額後由新 swe 核對 worktree 再續做。
+
+### lead 確認 PM 需求釐清（2026-12-26）：方法與登記格式
+- **狀態更正：** PR #834（`D-187-swe-20262441`）已 OPEN，有 review FAIL 退回段（`D-187-verify-fail.md`）。本單「續做待名額」改為：**在 PR #834 內修**，由推進器依釐清派 dev-N；lead 不另派。
+- **範圍（採 PM 釐清，覆寫本單先前「選 B，GC 另開 D-187b」）：** 本 PR 內處理 `scripts/py/wt_target_gc.py`、`scripts/py/sandbox_gc.py`、`scripts/py/wt_sweommd.py` 的使用中判斷（讀登記）。`park_wait.py` 先確認是否失效，失效則納入，不失效則在 PR 說明列理由。PR 說明列出全部 `/proc` 消費者。
+- **登記格式（lead 確認，與 `active_registry.rs` 現況一致）：** 登記檔兩行，`pid_start\t<cwd>` 與 `exe\t<exe 絕對路徑>`。路徑含換行即拒絕寫入。三支腳本與 `tmp_gc.py`、`wt-cleanup.sh` 採同一判準。
+- **判準（lead 確認）：** 保守聯集——登記命中或 `/proc` 證據（proc_guard UNKNOWN）任一顯示使用中即保留（即 2025-12-25 lead 裁決的保守聯集，不採登記取代 proc_guard）。
+- **失敗關閉（lead 確認）：** (1) 登記目錄讀不到或格式錯誤 → 三支腳本都不刪除，印出原因。(2) `/proc` 讀不到 cwd 的行程 → 不略過、視為保護失敗（不計為閒置）。
+- **不採：** PM 指出的 `/proc/self/exe` 以外的讀取方式；不為降低 `/proc` 可讀性而放寬判準。
+- **已知限制（PM 指定，必寫）：** fd 不由登記覆蓋，寫入 `docs/usage.md` 與 `docs/changelog.md`（D-187 版本段），不得以「已保護」表述。
+- **Done：** 方法與登記格式由 lead 確認；PR #834 內修待推進器派 dev-N。

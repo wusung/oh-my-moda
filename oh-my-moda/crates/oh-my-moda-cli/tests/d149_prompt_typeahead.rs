@@ -272,6 +272,11 @@ fn refused_after_typing(typed: &str, args: &[&str]) {
         assert!(result.to_lowercase().contains("denied"), "{case}：應拒絕：{result}");
         assert!(!sb.path("proj/ran").exists(), "{case}：命令不得執行");
         assert_eq!(tui.count(ASK), 1, "{case}：只詢問一次");
+        if matches!(view, View::Bar) && typed.ends_with('\r') {
+            // D-199：固定底部區的訊息在整批工具結束後，與拒絕結果同一請求送出。
+            assert!(result.contains(&format!("\\n{}\"", typed.trim_end())), "{case}：應隨工具結果送出：{result}");
+            continue;
+        }
         stub.release(2);
         if !typed.ends_with('\r') {
             tui.wait_count("END-1", 1);
@@ -305,9 +310,14 @@ fn typed_ahead_message_survives_the_prompt() {
         stub.release(1);
         tui.wait_count(ASK, 1);
         tui.send("y\r");
-        stub.request(2, &tui);
+        let second = stub.request(2, &tui);
         assert!(sb.path("proj/ran").exists(), "{view:?}：答 y 應執行");
         assert_eq!((tui.count(ASK), tui.count("Please enter")), (1, 0), "{view:?}：不得當成無效答案");
+        if matches!(view, View::Bar) {
+            // D-199：固定底部區的訊息隨工具結果送出。
+            assert!(last_user(&second).contains(&format!("\\n{message}\"")), "{view:?}：隨工具結果送出");
+            continue;
+        }
         stub.release(2);
         assert!(last_user(&stub.request(3, &tui)).contains(message), "{view:?}");
     }
@@ -322,11 +332,19 @@ fn double_yes_does_not_answer_the_next_prompt() {
         stub.release(2);
         tui.wait_count(ASK, 1);
         tui.send("y\ry\r");
+        let second = stub.request(2, &tui);
+        assert!(sb.path("proj/ran").exists(), "{view:?}：第一個已核准");
+        if matches!(view, View::Bar) {
+            // D-199：多出的 y 是一般訊息，隨第一個工具結果送出，不回答第二個詢問。
+            assert!(last_user(&second).contains("\\ny\""), "{view:?}：多出的 y 隨工具結果送出");
+        }
         tui.wait_count(ASK, 2);
         tui.send("n\r");
         stub.request(3, &tui);
-        assert!(sb.path("proj/ran").exists(), "{view:?}：第一個已核准");
         assert!(!sb.path("proj/ran2").exists(), "{view:?}：第二個不得自動放行");
+        if matches!(view, View::Bar) {
+            continue;
+        }
         stub.release(3);
         assert!(last_user(&stub.request(4, &tui)).contains("\"y\""), "{view:?}：多出的 y 留給下一則訊息");
     }
@@ -427,6 +445,11 @@ fn typed_ahead_keys_never_choose_in_plan_menu() {
         tui.send("use fewer steps\r");
         let result = last_user(&stub.request(2, &tui));
         assert!(result.contains("keep_planning") && result.contains("use fewer steps"), "{view:?}：{result}");
+        if matches!(view, View::Bar) {
+            // D-199：固定底部區的「1」隨工具結果送出，且沒有選擇選單的第 1 項。
+            assert!(result.contains("\\n1\""), "{view:?}：先輸入的字隨工具結果送出：{result}");
+            continue;
+        }
         stub.release(2);
         assert!(last_user(&stub.request(3, &tui)).contains("\"1\""), "{view:?}：先輸入的字成為下一則訊息");
     }

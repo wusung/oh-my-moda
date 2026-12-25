@@ -1,5 +1,8 @@
 //! SA-314 端到端測試共用：127.0.0.1 模型 stub 與隔離的執行環境。
 
+#[path = "../common/signals.rs"]
+mod signals;
+
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -259,7 +262,7 @@ impl Env {
                 if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) < 0 || libc::getppid() != parent {
                     return Err(std::io::Error::last_os_error());
                 }
-                Ok(())
+                signals::restore_defaults()
             });
         }
         Running { child: cmd.spawn().expect("spawn ommd"), stdout }

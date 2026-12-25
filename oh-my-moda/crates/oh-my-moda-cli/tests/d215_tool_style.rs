@@ -270,10 +270,8 @@ fn marker_is_updated_after_the_queue_grows_the_bar() {
         let row = screen.find("● Bash(");
         assert_eq!(rows[row..row + 2], ["● Bash(sleep 3; echo slow)", "  ⎿  slow"], "{}", rows.join("\n"));
         assert_eq!(screen.at(row, 0).fg, fg(SUCCESS));
-        // 擷取畫面時，排隊訊息的回合可能也已回覆 `● END`；本回合只到下一個 `❯` 列為止。
-        let next = row + rows[row..].iter().position(|r| r.starts_with('❯')).unwrap();
+        // D-199：排隊訊息在工具結束後隨結果送出，與 `● END` 同屬一個回合（`❯` 列只是回顯）；標記只有 Bash 與一個 END。
         let markers = |rows: &[String]| rows.iter().filter(|r| r.starts_with('●')).cloned().collect::<Vec<_>>();
-        assert_eq!(markers(&rows[row - 3..next]), ["● Bash(sleep 3; echo slow)", "● END"], "多出標記：{}", rows.join("\n"));
-        assert!(markers(&rows[next..]).iter().all(|r| r == "● END"), "多出標記：{}", rows.join("\n"));
+        assert_eq!(markers(&rows[row - 3..]), ["● Bash(sleep 3; echo slow)", "● END"], "多出標記：{}", rows.join("\n"));
     }
 }

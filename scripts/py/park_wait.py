@@ -446,9 +446,13 @@ def main(argv):
     if v == "NO":
         return 1
     if v == "CLOSE":
+        import swe_close as SC   # 只有 pump 需要
         why = close_guard(ctx, lbl, tab, panes_json)
         if why:
             ctx.log("pump", f"{lbl} 停放可關 tab，但{why} → HOLD")
+            v = "HOLD"
+        elif on := SC.tab_working(tab):   # evaluate 用的是推進器本輪開頭的快照（TLA+ NoCloseWorking，2026-12-26）
+            ctx.log("pump", f"{lbl} 停放可關 tab，但剛被喚醒或狀態不明（{on}）→ HOLD")
             v = "HOLD"
     if v == "CLOSE" and L.run(["herdr", "tab", "close", tab], timeout=60)[0] == 0:
         ctx.log("pump", f"{lbl} 停放 → tab close：{why}")

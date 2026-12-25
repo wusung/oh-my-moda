@@ -109,13 +109,22 @@ fn answering_a_prompt_leaves_queue_and_draft_alone() {
     tui.wait_count(ASK, 2);
     assert!(queued(&tui), "↑ 不得取回佇列：\n{}", tui.screen());
     tui.send("n\r");
+    // D-199：整批工具結束後，排隊訊息與拒絕結果同一請求送出，不再留到回合結束。
     let body = stub.request(2);
     assert!(result(&body, "ran").contains("denied"), "{body:#}");
-    assert_eq!(count_text(&body, "queued"), 0, "{body:#}");
+    assert_eq!(suffix_count(&body, "\nqueued"), 1, "{body:#}");
+    assert_complete(&body);
+    tui.wait("草稿仍在輸入列", || drafted(&tui));
+    tui.send("aft\r");
     let body = stub.request(3);
     assert_complete(&body);
-    assert_eq!(blocks(&body).last().unwrap().1["text"], "queued", "{body:#}");
-    assert_draft(&mut tui, &stub, 4);
+    assert_eq!(blocks(&body).last().unwrap().1["text"], "draft", "{body:#}");
+    assert_eq!(suffix_count(&body, "\nqueued"), 1, "{body:#}");
     assert_eq!(tui.count("Interrupted · "), 0);
     assert!(!sb.ran("ran"));
+}
+
+/// 文字區塊結尾為 `suffix` 的數量（排隊訊息帶有 ommd 的說明前綴，故比對結尾）。
+fn suffix_count(body: &Value, suffix: &str) -> usize {
+    blocks(body).iter().filter(|(_, b)| b["type"] == "text" && b["text"].as_str().is_some_and(|t| t.ends_with(suffix))).count()
 }

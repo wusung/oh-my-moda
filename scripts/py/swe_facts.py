@@ -6,6 +6,7 @@
 用法：swe_facts.py --root R <label> [<pane cwd>…]   輸出一行「<階段>\\t<Task ID>\\t<事實與下一步>」
 階段：start（沒有 worktree）｜dev（未 commit 改動或尚無 commit）｜decide（尚無 commit、無未提交改動，且派工單 ## Reply 寫「請 lead 裁決／無變更」：交 lead 結案或重派，2026-12-14）｜handoff（有 commit、還沒開 task PR）｜wait（已開 PR／已合入等收尾）｜
       fix（退回檔比 PR 紀錄新）｜conflict（退回檔最新一段是衝突退回：「**退回原因：** 衝突」，pr_pump.py 寫；2026-12-10 B2）｜
+      held（lead 派出單內寫 **停放（lead 裁決）：**：不催 swe，關 tab 釋放名額，worktree 保留，2026-12-26 SWE-hold）｜
       done（已合入 main、worktree 已清理；backport 派工單的分支已封存且 head＝tip，2026-12-20）｜
       done「待拆除」（沒有派工單、由 worktree 推得任務，分支相對 main 0 個 commit、工作樹乾淨〔含未追蹤檔〕，且該任務已有合入 main 的 PR：
         PR 紀錄〔含 handoff/archive/〕有「**已合入：**」或 main 有「Merge pull request #N from …/<TaskID>-…」合併 commit → 推進器規則 2 關 tab、wt-cleanup 回收 worktree，
@@ -33,6 +34,7 @@ worktree：pane cwd 所在、屬本任務（或派工單指定）的 worktree �
    swe-20261955／67／68 被推「SA-104-swe-20261622 未開 PR」等錯誤分支；hooks、patrol 只傳 label 不傳 cwd，故派工單欄位排在 cwd 之後。）
 另一用法：swe_facts.py --root R --wt <label> → 印該 label 最新派工單指定的既有 worktree（沒有印空行）；lib-roles.sh swe_wt 一行呼叫，同一順序。
 """
+import glob
 import os
 import re
 import sys
@@ -86,6 +88,37 @@ def label_fixed(vf, rec):
     body = read(rec)
     need = [rxs for k, rxs in LABEL_FIX if any(k in x for x in why)]
     return bool(why) and all(any(k in x for k, _ in LABEL_FIX) for x in why) and all(any(rx.search(body) for rx in rxs) for rxs in need)
+
+
+# 2026-12-26 SWE-hold：lead 已裁決停放（不開 PR、不派 swe 改 code）→ 派工單內寫 **停放（lead 裁決）：**（lead 寫）→ held：
+#   推進器不再每 10 分鐘催 swe 改 code（SA-172、D-199、D-187 同一指令重送 10 次以上，名額被佔），改為關 tab 釋放名額，worktree 與未提交改動保留
+HOLD_RE = re.compile(r"(?m)^\*\*停放（lead 裁決）(：|:)\*\*")
+
+def held_by_lead(h):
+    """派工單 h 有 **停放（lead 裁決）：** 行 → True（``` 區塊與 > 引用行不算，同 park_wait；只看最新派工單，lead 派新單後自然失效）。"""
+    fence, body = None, []
+    for line in read(h).splitlines():
+        if re.match(r"\s*(```|~~~)", line):
+            fence = None if fence else line.strip()[:3]
+            continue
+        if fence is None and not line.lstrip().startswith(">"):
+            body.append(line)
+    return bool(HOLD_RE.search("\n".join(body)))
+
+
+TASK_LBL_RE = re.compile(r"(?:rel-)?swe-[0-9]+")   # 同 park_wait.TASK_LBL_RE（不 import park_wait：它已 import 本模組）
+
+
+def task_held(ctx, tid):
+    """Task ID 最新 swe 派工單（handoff/<TaskID>-(rel-)swe-<n>.md，編號最大，不比 mtime；backport 等其他標籤不算）有停放標記 → True。"""
+    best = None
+    for p in ctx.handoff.glob(f"{glob.escape(tid)}-*swe-*.md"):
+        lbl = p.name[len(tid) + 1:-3]
+        if TASK_LBL_RE.fullmatch(lbl):
+            n = int(re.search(r"([0-9]+)$", lbl).group(1))
+            if best is None or n > best[0]:
+                best = (n, p)
+    return bool(best) and held_by_lead(best[1])
 
 
 def asks_lead(h):
@@ -396,6 +429,8 @@ def facts(ctx, lbl, cwds=()):
         if opened and not newer(vf, mr) and not rejected:
             return ("wait", tid, f"已開 task PR（紀錄 {mr}，head {head[:12]} 與分支一致），等 review／CI／合併；這段時間不要改分支（衝突或退回時推進器另行通知）。"
                     + (f"暫緩合併中（**暫緩合併：** {hold}）：通過後也不合併，解除後推進器照常合併。" if hold else ""))
+        if held_by_lead(h) and not handed():   # SWE-hold（2026-12-26 review）：退回／衝突也不催，先於 conflict／fix 判斷（PR #827 review）
+            return ("held", tid, f"lead 已裁決停放（{hs} 內有 **停放（lead 裁決）：**）：不催 swe 改 code／commit；{wt}（分支 {br}）的 {n} 個 commit、{dirty} 個未提交改動保留，worktree 不動。推進器關 tab 釋放 swe 名額；恢復時 lead 派新單。")
         if (handed() or opened) and (newer(vf, mr) or rejected) and last_section_conflict(vf):
             return ("conflict", tid, f"task PR 與 main 衝突（衝突退回單 {vf}），GitHub 無法合併。下一步：先在 worktree 併 main：`git -C {wt} merge main`（不要 rebase／force），"
                     f"解衝突（Edit 工具改檔，保留 main 既有程式碼；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過）→ `git -C {wt} commit`（訊息含 {tid}）→ "
@@ -444,6 +479,8 @@ def main(argv):
     if len(argv) < 3 or argv[0] != "--root":
         print("unknown\t?\t用法：swe_facts.py --root <repo> <label> [<pane cwd>…]｜--root <repo> --wt <label>")
         return 2
+    if argv[2] == "held" and len(argv) > 3:   # swe-fix-start.sh：該任務最新 swe 派工單是否有停放標記（退出碼 0＝停放）
+        return 0 if task_held(L.Ctx(argv[1]), argv[3]) else 1
     if argv[2] == "--wt":   # lib-roles.sh swe_wt：最新派工單指定的既有 worktree
         ctx = L.Ctx(argv[1])
         h = latest_ticket(ctx.handoff, argv[3], session_task(ctx) if argv[3] == "swe-ommd" else "") if len(argv) > 3 else None

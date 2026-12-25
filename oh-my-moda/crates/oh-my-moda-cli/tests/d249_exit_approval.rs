@@ -54,7 +54,7 @@ fn l1_discarding_changes_asks_once() {
     }
 }
 
-/// plan 模式，以及 `auto` 模式沒有審查結果時，都先詢問：拒絕則保留，同意才移除。
+/// plan 與 `auto` 模式都先詢問（`auto` 不看分類器）：拒絕則保留，同意才移除。
 #[test]
 fn l1_plan_and_auto_ask_before_discarding() {
     for mode in ["plan", "auto"] {

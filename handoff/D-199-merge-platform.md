@@ -2,9 +2,9 @@
 **PR:** #825 https://github.com/wusung/oh-my-moda/pull/825
 **分支：** D-199-swe-20262434
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-199-swe-20262434
-**Head：** 7d11ba3aed266211d81373999de0467ec0c4caf0
-**標題：** 工具執行中訊息在該批工具結束後送給模型
-**開立：** task_pr.py 2026-12-26 01:47:50（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** 888f554ff0c41e91269016987c569f3550447ecf
+**標題：** [D-199] 工具執行中訊息在該批工具結束後送給模型
+**開立：** task_pr.py 2026-12-26 03:27:44（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-199
@@ -23,6 +23,13 @@
 
 **修正內容（測試）：** D-198 CLI 測試更新為 D-199 送達時序（固定底部區）；Plain 視圖維持回合結束送出（FR-308-09）。`enter_racing_a_prompt` 競態修正：等到請求實際含 racing 才斷言（300 次壓力測試通過）。
 
+**退回修正（FR-201-04）：** 工作中送出的長貼上在畫面上整段顯示。現在與閒置時相同，摺疊為 `[Pasted text #N +M lines]`，編號共用；送給模型的仍是完整內容。新增 `long_paste_sent_mid_turn_is_folded_on_screen`。
+
 **交接單：** `/home/ubuntu/Workspace/oh-my-moda/handoff/D-199-swe-20262434.md`
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+
+**處理第 2 次 review 退回：** 換會話或離開的命令（`/clear`、`/reset`、`/new`、`/resume`、`/teleport`、`/exit`、`/quit`）之後排入的訊息不再提前送進目前的會話，等命令執行後才送（AC-308-06）；`/compact` 維持可越過（AC-308-12）。新增單元測試與 `message_after_clear_waits_for_the_new_session`。
+
+**上次 CI 的 `l11_parallel_sessions_do_not_interfere` 失敗**：錯誤為 `failed to read …/commondir`，是已登錄的 D-261（git 同時進出 worktree 的競態），與本 PR 無關。

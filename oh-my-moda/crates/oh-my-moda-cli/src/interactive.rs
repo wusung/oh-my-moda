@@ -82,7 +82,10 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
 
     let mut current_model = model_name.clone();
     let initial_model = std::sync::Arc::new(build_model(&settings, Some(&model_name)));
-    let mut agent = Agent::new(initial_model, settings.clone()).with_bare(args.bare);
+    let mut paste_state = PasteState::new(
+        args.paste_cache_dir.clone().unwrap_or_else(default_cache_dir),
+    );
+    let mut agent = Agent::new(initial_model, settings.clone()).with_bare(args.bare).with_mid_turn_inbox(oh_my_moda_cli::input_queue::mid_turn_inbox(&paste_state));
     // REQ-197-01：session 啟動時建立 scratchpad（session-id 與 ~/.moda/sessions/<id> 一致）。
     if let Some(id) = active_session { agent.init_scratchpad(&id); }
     crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, strict_mcp_config, args.restricted).await;
@@ -154,9 +157,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         print!("\x1b[?2004h");
         let _ = io::stdout().flush();
     }
-    let mut paste_state = PasteState::new(
-        args.paste_cache_dir.clone().unwrap_or_else(default_cache_dir),
-    );
     // REQ-201：預先輸入（首個 prompt 前 stdin 已有資料）各行各自提交；貼上爆發才合併為單一單元（FR-201-02，AC-201-01/05）。
     let stdin_pre_typed = stdin_pre_typed();
     /// bracketed paste 進行中的待合併狀態：(ESC[200~ 之前的一般文字，貼上內容累積)。

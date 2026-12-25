@@ -6,7 +6,7 @@
 
 用法：swe_close.py --root R <label> <tab> <pane> <stage> <Task ID> [<pane cwd>…]
   結束碼 0＝已關 tab（呼叫端清 done-<label>／swe-dec-<label>、設 TABS_CHANGED）；1＝延後或關閉失敗；2＝參數錯誤。stdout 不輸出，決定記 patrol.log [pump]。
-  stage 為 wait／done（規則 2 完工）或 decide（規則 2 decide 逾 SWE_DECIDE_ESC，TLA+ 缺陷 4，2026-12-24：原本直接 herdr tab close，
+  stage 為 wait／done（規則 2 完工）、held（lead 裁決停放，2026-12-26 SWE-hold）或 decide（規則 2 decide 逾 SWE_DECIDE_ESC，TLA+ 缺陷 4，2026-12-24：原本直接 herdr tab close，
   不看背景 shell 與改派）；兩者核對與延後上限相同，只有 log 句子不同。
 用法二：swe_close.py --root R holder <Task ID>
   派工去重（swe-fix-start.sh，推進器規則 10 經它派修；TLA+ 缺陷 5）：逐一看 (rel-)swe tab（swe-ommd 除外），以 swe_facts 算該 tab 本身的任務，
@@ -44,6 +44,7 @@ BUSY_MAX = 3600        # 背景工作延後上限（秒）：測試卡住也不�
 REASSIGN_MAX = 7200    # 改派任務未完成的延後上限（秒）
 DEFER_GAP = 1800       # 兩次延後間隔超過此值 → 重新起算（推進器備援 600 秒一輪）
 SCREEN_LINES = 40
+WORKING = frozenset({"working", "blocked"})
 PROMPT_SCAN = 5
 TAIL_BYTES = 4 << 20
 PROJECTS = Path.home() / ".claude" / "projects"
@@ -60,7 +61,7 @@ BAR_RE = re.compile(rf"·\s*([1-9][0-9]*)\s+(?:{_UNIT}|background\s+tasks?)\s*(?
 HANDOFF_REF_RE = re.compile(r"handoff/([A-Za-z0-9][A-Za-z0-9._-]*\.md)")
 SWE_TICKET_RE = re.compile(r"^(.+?)-((?:rel-)?swe-[A-Za-z0-9]+)\.md$")
 TASK_REC_RE = re.compile(rf"^({L.TASK_RE})-(?:verify-fail|merge-platform)\.md$")
-DONE_STAGES = ("wait", "done", "unknown")
+DONE_STAGES = ("wait", "done", "unknown", "held")   # held：lead 裁決停放，不算改派未完成（SWE-hold 2026-12-26，PR #828 備註）
 
 
 def executor_re(lbl):
@@ -277,6 +278,19 @@ def busy(pane):
 
 # ---------- 延後計時與關閉 ----------
 
+def tab_working(tab):
+    """關 tab 前重新查一次：該 tab 有 agent 正在執行 → pane 清單，否則 ""（TLA+ `NoCloseWorking`，2026-12-26）。
+
+    推進器在本輪開頭取得狀態，之後的核對要讀畫面與 /proc；這段時間 agent 可能被喚醒。查不到清單時視為執行中（不關）。
+    """
+    j = L.run_json(["herdr", "pane", "list", "--workspace", L.WS], timeout=30)
+    try:
+        ps = [p for p in j["result"]["panes"] if p.get("tab_id") == tab]
+    except (KeyError, TypeError):
+        return "查不到 pane 狀態"
+    return "、".join(str(p.get("pane_id")) for p in ps if p.get("agent_status") in WORKING)
+
+
 def defer_file(ctx, lbl):
     return ctx.pump_dir / f"swe-close-defer-{lbl}"
 
@@ -307,7 +321,7 @@ def decide(ctx, lbl, tid, pane, cwds, now=None, stage="wait"):
     ctx.pump_dir.mkdir(parents=True, exist_ok=True)
     if first is None:
         f.write_text(f"{int(now)} {tid} {why}\n", encoding="utf-8")
-        where = "decide 逾時待關 tab" if stage == "decide" else "已在 wait／done"
+        where = {"decide": "decide 逾時待關 tab", "held": "lead 裁決停放待關 tab"}.get(stage, "已在 wait／done")
         ctx.log("pump", f"{lbl} {tid} {where}，但{why} → 不關 tab，下一輪再判斷（上限 {cap // 60} 分）")
     os.utime(f, (now, now))
     return "defer", why
@@ -328,11 +342,16 @@ def main(argv):
     verdict, note = decide(ctx, lbl, tid, pane, cwds, stage=stage)
     if verdict != "close":
         return 1
+    if on := tab_working(tab):
+        ctx.log("pump", f"{lbl} {tid} 可關 tab，但剛被喚醒或狀態不明（{on}）→ 不關，下一輪再判斷")
+        return 1
     if L.run(["herdr", "tab", "close", tab], timeout=30)[0] != 0:
         return 1
     defer_file(ctx, lbl).unlink(missing_ok=True)
     if stage == "decide":
         msg = f"{lbl} {tid} decide 逾時 lead 未處理 → tab close 釋放名額（分支 0 commit、無改動，worktree 保留）"
+    elif stage == "held":
+        msg = f"{lbl} {tid} lead 裁決停放（派工單 **停放（lead 裁決）：**）→ tab close 釋放名額（worktree 與未提交改動保留）"
     else:
         msg = f"{lbl} {tid} 已開 task PR（wait）或 PR 已合入（done）：{stage} → tab close（不等 review／合併結果）"
     ctx.log("pump", msg + (f"；{note}" if note else ""))

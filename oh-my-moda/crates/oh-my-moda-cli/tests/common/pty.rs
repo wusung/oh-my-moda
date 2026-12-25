@@ -6,6 +6,8 @@
 //! - [`PtyChild`] 丟棄時（含 panic）終止並回收子行程。
 #![allow(dead_code)] // 每個測試檔只用到其中一部分
 
+mod signals;
+
 use std::fs::File;
 use std::ops::{Deref, DerefMut};
 use std::os::fd::{AsRawFd, FromRawFd};
@@ -62,7 +64,7 @@ pub fn spawn(mut cmd: Command, slave: &File) -> PtyChild {
             if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
                 return Err(std::io::Error::last_os_error());
             }
-            Ok(())
+            signals::restore_defaults()
         });
     }
     PtyChild(cmd.spawn().expect("spawn on pty"))

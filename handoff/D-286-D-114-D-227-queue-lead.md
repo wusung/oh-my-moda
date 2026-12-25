@@ -108,3 +108,13 @@
 - **D-297**（Highest）：D-195 `/resume <名稱>` 帶參數未分派（AC-207-16 #3）。派工單 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-297-lead.md`（分支從 main 開）。PM 語意裁定：精確比對，找不到則說明並維持原會話。
 - **排序：** FLAKY-d226（main 紅燈）→ **D-296 → D-297（Highest）** → D-287 → D-289 → D-290 → D-293 → D-292 → D-177 Redo → D-114 Redo → SA-383 → D-288 → D-291 → D-286 → SA-384 → D-243。
 - **Done：** D-296、D-297 排程完成，待名額。
+
+### 結案：D-286 已合入（lead，2026-12-26）
+- platform 通知 PR #830 合入：merge `cf294370a`；報告 `6e263a4e3`（`docs/test-reports/D-286.md`）。lead 核對：兩者皆在 main 內；`gh pr view 830` → MERGED；分支 `D-286-swe-20262448` 的 worktree 已不在 `git worktree list`。
+- **對 D-187 的影響：** D-286 合入，D-187 續做條件滿足（停放解除）。續做依 `handoff/D-187-redo-lead.md` 與 `handoff/D-187-swe-20262441.md` 進行，需名額。
+- **Done：** D-286 結案；D-187 停放條件解除，待名額。
+
+### 結案：REGRESS-37f7cf48f 已合入（lead，2026-12-26）
+- platform 通知 PR #806 合入：merge `a036d9e78`；報告 `e2786c91f`（`docs/test-reports/REGRESS-37f7cf48f.md`、`docs/qa/REGRESS-37f7cf48f.md` 的「## PR #806」一節）。lead 核對：兩者皆在 main 內；`gh pr view 806` → MERGED。
+- 分支 `REGRESS-37f7cf48f-rel-swe-20262407` 的 worktree 已移除。`git worktree list` 另有 `REGRESS-37f7cf48f-rel-swe-20262395`（分支同名前綴，不同 TaskID 派工），不屬本次，lead 不動，待 platform 確認。
+- 排程中 REGRESS-37f7cf48f 項目撤銷。**Done：** REGRESS-37f7cf48f 結案。

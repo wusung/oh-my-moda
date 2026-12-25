@@ -39,7 +39,7 @@ R=$T/oh-my-moda; H=$R/scripts/hooks; WT=$R-wt/ZT-901-swe-5; LOGF=$R/docs/coordin
 mkdir -p "$H"
 for h in "${HOOKS[@]}" lib-hook; do sed "s#$REAL#$R#g" "$SRC/scripts/hooks/$h.sh" > "$H/$h.sh"; done
 mkdir -p "$R/scripts/py"
-for s in lib-roles.sh lib-batch.sh py/review_state.py py/proc_guard.py py/backport_branch_guard.py py/blocker_backport.py py/inner_docs_guard.py py/pr_policy.py py/pr_lib.py py/swe_facts.py py/park_wait.py py/backlog.py py/close_marker.py py/swe_tab_label.py py/task_ids.py py/dispatch_check.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
+for s in lib-roles.sh lib-batch.sh py/review_state.py py/proc_guard.py py/backport_branch_guard.py py/blocker_backport.py py/inner_docs_guard.py py/pr_policy.py py/pr_lib.py py/swe_facts.py py/park_wait.py py/backlog.py py/close_marker.py py/swe_tab_label.py py/swe_slot.py py/task_ids.py py/dispatch_check.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
 grep -rlF '/home/ubuntu/Workspace' "$R/scripts" && abort "複製的腳本仍指向真 repo（見上列檔案）"
 # 假 herdr：只回 tab／pane 清單（$T/herdr/*.json），其他子指令回空結果；呼叫記到 $E_LOG/herdr.log
 cat > "$T/bin/herdr" <<EOF
@@ -74,7 +74,7 @@ export PATH=$T/bin:$PATH
 export OMMD_HOOK_BIN=$T/bin OMMD_HOOK_JQ
 OMMD_HOOK_JQ=$(command -v jq)
 [ "$(command -v herdr)" = "$T/bin/herdr" ] && [ "$(command -v rg)" = "$T/bin/rg" ] || abort "假 herdr／rg 沒有排在 PATH 最前"
-set_tabs() { printf '%s\n' "$@" | jq -Rn '{result:{tabs:[inputs|split("=")|{tab_id:.[0],label:.[1],workspace_id:"wD"}]}}' > "$T/herdr/tabs.json"; }
+set_tabs() { rm -f "$R/docs/coordination/.pump/swe-slot.json"; printf '%s\n' "$@" | jq -Rn '{result:{tabs:[inputs|split("=")|{tab_id:.[0],label:.[1],workspace_id:"wD"}]}}' > "$T/herdr/tabs.json"; }
 DEFTABS=(wD:t1=lead wD:t2=pm wD:t5=swe-5 wD:t9=swe-ommd)
 set_tabs "${DEFTABS[@]}"
 jq -n '{result:{panes:[{pane_id:"wD:p90",tab_id:"wD:t9"},{pane_id:"wD:p91",tab_id:"wD:t9"},{pane_id:"wD:p50",tab_id:"wD:t5"},{pane_id:"wD:p77",tab_id:"wD:t7"}]}}' > "$T/herdr/panes.json"
@@ -401,10 +401,31 @@ expect allow "pane run moda 在 swe-5" $HP "$(bj 'herdr pane run wD:p50 moda')" 
 expect allow "agent start 到 swe-5" $HP "$(bj 'herdr agent start swe-5 --kind claude --pane wD:p50')" $ME
 set_tabs "${DEFTABS[@]}"
 set_tabs wD:t1=lead wD:t5=swe-5 wD:t7=swe-x wD:t9=swe-ommd
+echo 'not json' > "$T/herdr/tabs.json"   # PR #835 review：名額檢查故障（tab list 非 JSON）→ 擋下但不得說成排隊
+expect deny "名額檢查失敗（tab list 非 JSON）時開 swe tab → 擋（fail-closed）" $HP "$(bj 'herdr tab create --workspace wD --label=swe-8')" $ME
+why "故障理由寫名額檢查失敗、不是排隊" "名額檢查失敗"
+if reason | grep -qF "排隊"; then fail "故障理由不得說成排隊"; else pass "故障理由不說排隊"; fi
+set_tabs wD:t1=lead wD:t5=swe-5 wD:t7=swe-x wD:t9=swe-ommd
 expect deny "swe 已達上限 2（非數字命名也算、swe-ommd 不算）時開 tab" $HP "$(bj 'herdr tab create --workspace wD --label=swe-8')" $ME
 why "理由列出名額" "2/2"
 set_tabs wD:t1=lead wD:t5=swe-5 wD:t9=swe-ommd
 expect allow "swe=1（上限 2）時開 tab" $HP "$(bj 'herdr tab create --workspace wD --label swe-8')" $ME
+# 名額預約（swe_slot.py，2026-12-26）：放行的呼叫在 tab 出現前就佔名額；被其他檢查擋下的不佔
+set_tabs wD:t1=lead wD:t6=swe-6 wD:t9=swe-ommd
+expect deny "編號撞號被擋（swe-6）" $HP "$(bj 'herdr tab create --workspace wD --label swe-6 --cwd /tmp')" $ME
+expect allow "被擋的呼叫不佔名額，swe-8 可開" $HP "$(bj 'herdr tab create --workspace wD --label swe-8')" $ME
+expect allow "同一 label 重試不重複計" $HP "$(bj 'herdr tab create --workspace wD --label swe-8')" $ME
+expect deny "swe-8 尚未出現在清單，但已預約最後一個名額" $HP "$(bj 'herdr tab create --workspace wD --label swe-10')" $ME
+why "理由列出名額" "2/2"
+# 最後一個名額留給待派的 Redo（TLA+ ReserveKept）
+cp "$R/oh-my-moda/docs/requirements/backlog.md" "$T/backlog.keep"
+printf '| SA-77 | feature | x | Redo | High | lead | |\n' >> "$R/oh-my-moda/docs/requirements/backlog.md"
+set_tabs wD:t1=lead wD:t6=swe-6 wD:t9=swe-ommd
+expect deny "有 Redo 待派時不能開最後一個名額" $HP "$(bj 'herdr tab create --workspace wD --label swe-8')" $ME
+why "理由列出保留的 Redo" "保留給待處理的 Redo SA-77"
+set_tabs wD:t1=lead wD:t9=swe-ommd
+expect allow "有 Redo 待派，但不是最後一個名額" $HP "$(bj 'herdr tab create --workspace wD --label swe-8')" $ME
+cp "$T/backlog.keep" "$R/oh-my-moda/docs/requirements/backlog.md"
 # swe 編號撞號（2026-12-19：triage 手開 swe-20261768 撞 SA-089 的 tab／分支 → ORPHAN；scripts/py/swe_tab_label.py）
 set_tabs wD:t1=lead wD:t6=swe-6 wD:t9=swe-ommd
 expect deny "tab create 編號與開著的 tab 相同（swe-6）" $HP "$(bj 'herdr tab create --workspace wD --label swe-6 --cwd /tmp')" $ME
@@ -472,6 +493,9 @@ expect allow "wait 階段（已開 task PR，無備份）→ 放行關 tab（同
 rm -rf "$R/handoff/backup" "$R/handoff/ZT-903-"*.md; g worktree remove --force "$W6"; set_tabs "${DEFTABS[@]}"
 W7=$R-wt/ZT-904-swe-7; g worktree add -q -b ZT-904-swe-7 "$W7" main; printf '# 派工\n**Task ID:** ZT-904\n\n## Reply\n結論：功能已在 main，無變更，請 Lead 裁決。\n' > "$R/handoff/ZT-904-swe-7.md"; set_tabs "${DEFTABS[@]}" wD:t7=swe-7
 expect allow "decide 階段（swe 回報無變更、0 commit、無改動）→ 放行關 tab 釋放名額（2026-12-14）" $HP "$(bj 'herdr tab close wD:t7')" $ME; rm -f "$R/handoff/ZT-904-"*.md; g worktree remove --force "$W7"; set_tabs "${DEFTABS[@]}"
+# SWE-hold（2026-12-26）：派工單 **停放（lead 裁決）：** → held 階段，不催、可關 tab 釋放名額（worktree 與未提交改動保留）
+W8=$R-wt/ZT-907-swe-8; g worktree add -q -b ZT-907-swe-8 "$W8" main; echo h > "$W8/h.txt"; printf '# 派工\n**Task ID:** ZT-907\n\n## Reply\n\n**停放（lead 裁決）：** 2026-12-26 不開 PR\n' > "$R/handoff/ZT-907-swe-8.md"; set_tabs "${DEFTABS[@]}" wD:t8=swe-8
+expect allow "held 階段（lead 裁決停放、有未提交改動）→ 放行關 tab 釋放名額（SWE-hold 2026-12-26）" $HP "$(bj 'herdr tab close wD:t8')" $ME; rm -f "$R/handoff/ZT-907-"*.md; g worktree remove --force --force "$W8"; set_tabs "${DEFTABS[@]}"
 W10=$R-wt/ZT-905-backport-v0.9.0; g worktree add -q -b ZT-905-backport-v0.9.0 "$W10" main; echo b > "$W10/b.txt"; git -C "$W10" add b.txt; git -C "$W10" commit -qm "ZT-905: bp"; printf '# 派工\n**Task ID:** ZT-905-backport-v0.9.0\n\n## Reply\n' > "$R/handoff/ZT-905-backport-v0.9.0-swe-10.md"; touch -d '-2 hours' "$R/handoff/ZT-905-backport-v0.9.0-swe-10.md"; set_tabs "${DEFTABS[@]}" wD:t10=swe-10
 expect deny "seal 階段（backport 有 commit、未封存）、沒有備份 → 擋（2026-12-22 PR-606）" $HP "$(bj 'herdr tab close wD:t10')" $ME; why "seal 理由引 \$fact（--seal）" "--seal ZT-905-backport-v0.9.0"; if reason | grep -qF merge-platform; then fail "seal 理由不得要求交合併單"; else pass "seal 理由不提合併單"; fi
 mkdir -p "$R/handoff/backup/ZT-905-backport-v0.9.0"; git -C "$W10" diff main > "$R/handoff/backup/ZT-905-backport-v0.9.0/bp.diff"; touch -d '+1 minute' "$R/handoff/backup/ZT-905-backport-v0.9.0/bp.diff"
