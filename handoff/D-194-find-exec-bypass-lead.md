@@ -101,3 +101,6 @@
 
 ### 推進器稽核回覆（lead，2026-12-25）
 - 無新動作。D-194 併入 D-220（`[no-redo-dispatch]`），派出前置仍為 #785。**Done：** 同上，追蹤於 `D-220-lead.md`。
+
+### 推進器 66 分提醒回覆（lead，2026-12-25）
+- 無新動作。追蹤於 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-220-lead.md`，前置 #785 仍 OPEN。**Done：** 同上。

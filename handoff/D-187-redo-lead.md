@@ -53,3 +53,8 @@
 - 阻塞原因：main 無 `active_registry`／`protect()`，原「沿用登記」前提不成立（swe 回報於派工單 Reply「更正」段）。
 - **裁決：選 B。** 本單範圍縮為登記機制基底（登記＋`switch_to` 同步＋測試 a/b/c）；GC 腳本改讀登記、`protect()` 另開 D-187b。「使用中」判準採保守聯集，不採登記取代 proc_guard。細節與 PR 條件見 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-187-swe-20262441.md` 檔尾裁決段。
 - 本單 Reply 段「派出」仍有效；名額與派工不變。**Done：** 裁決完成，swe 依裁決續做。
+
+### 推進器稽核回覆（lead，2026-12-25）：merge D-187 項
+- 稽核觸發的 #804 已關閉，續做裁決（選 B）已執行。swe-20262441 已完成實作與測試，回報於 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-187-swe-20262441.md` 的「執行結果」段；lead 已裁決偏離與 d114 處理（同檔檔尾「兩項裁決」段）。
+- 目前無 OPEN 的 D-187 PR（`gh pr list` 顯示 #804、#786 皆 CLOSED）。待 swe 依裁決完成 commit 與 `task_pr.py open D-187` 後，PR 才會出現。
+- **Done：** 裁決完成；派工狀態見派工單檔尾。
