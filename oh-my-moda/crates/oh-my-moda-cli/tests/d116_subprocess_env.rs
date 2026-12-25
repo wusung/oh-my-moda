@@ -38,6 +38,8 @@ const KEYS: [&str; 11] = [
     "OMMD_TRUST_WORKSPACE", // D-113：單次信任，不是金鑰，但同樣不得傳入子程序
 ];
 
+const GUARDED_PATH: &str = "PATH after the rm check";
+
 struct Fixture {
     root: tempfile::TempDir,
 }
@@ -86,8 +88,11 @@ impl Fixture {
         for key in KEYS {
             s += &format!("[ -n \"${{{key}+x}}\" ] && echo 'leak {key}'\n");
         }
+        // Bash 工具的 `PATH` 前面多一個 `rm` 攔截程式的目錄（D-256），其餘不變
+        let path = std::env::var("PATH").unwrap();
+        s += &format!("case \"${{PATH%%:*}}\" in */home/.ommd/rm-guard/*) [ \"${{PATH#*:}}\" = '{path}' ] && echo 'keep {GUARDED_PATH}' ;; esac\n");
         for (name, value) in self.plain_env() {
-            s += &format!("[ \"${name}\" = '{value}' ] && echo 'keep {name}'\n");
+            s +=&format!("[ \"${name}\" = '{value}' ] && echo 'keep {name}'\n");
         }
         s += &format!("[ \"$ANTHROPIC_API_KEY\" = '{EXPLICIT}' ] && echo explicit\n");
         s + &format!("echo done\n}} > '{out}.tmp.'$$\nmv '{out}.tmp.'$$ '{out}'\n")
@@ -131,9 +136,13 @@ impl Fixture {
     }
 
     fn assert_scrubbed(&self) {
+        self.assert_scrubbed_with("PATH");
+    }
+
+    fn assert_scrubbed_with(&self, path: &str) {
         let probe = self.probe();
         assert_eq!(probe.leaked, Vec::<String>::new(), "子程序看得到金鑰變數");
-        assert_eq!(probe.kept, ["PATH", "HOME", "HTTPS_PROXY", "D116_CUSTOM"], "一般變數沒有原樣傳入");
+        assert_eq!(probe.kept, [path, "HOME", "HTTPS_PROXY", "D116_CUSTOM"], "一般變數沒有原樣傳入");
     }
 
     /// 設定明確給的 `ANTHROPIC_API_KEY` 收到設定的值，其他金鑰仍被移除。
@@ -248,7 +257,7 @@ fn bash_tool_does_not_inherit_keys_but_model_request_uses_them() {
     let fx = Fixture::new();
     let (port, sent) = start_model(vec![tool_use("bash", json!({"command": fx.command_line()})), text("ok")]);
     assert_success(&print_mode(&mut fx.ommd(port, &KEYS)).output().unwrap());
-    fx.assert_scrubbed();
+    fx.assert_scrubbed_with(GUARDED_PATH);
     let sent = sent.lock().unwrap();
     assert!(sent.len() >= 2, "應有兩次以上的模型請求，實際 {}", sent.len());
     assert!(sent.iter().all(|k| *k == fake("OMMD_AUTH_TOKEN")), "模型請求沒有帶環境變數的金鑰");

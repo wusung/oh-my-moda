@@ -278,9 +278,7 @@ pub async fn execute_skill(skill: &SkillDefinition, args: &[String]) -> anyhow::
 
     let spawn = |use_sh: bool| {
         let mut cmd = if use_sh {
-            let mut c = tokio::process::Command::new("sh");
-            c.arg(script);
-            c
+            tokio::process::Command::from(oh_my_moda_config::shell::current().script(script))
         } else {
             tokio::process::Command::new(script)
         };
@@ -291,7 +289,7 @@ pub async fn execute_skill(skill: &SkillDefinition, args: &[String]) -> anyhow::
             .stderr(Stdio::piped())
             // Sanitised environment: only a minimal allowlist is passed through.
             .env_clear()
-            .env("PATH", std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".to_string()))
+            .env("PATH", oh_my_moda_config::shell::path_or("/usr/bin:/bin"))
             .env("HOME", oh_my_moda_config::settings_env::command_home().unwrap_or_else(|| skill.dir.clone()))
             .env("LANG", std::env::var("LANG").unwrap_or_else(|_| "C.UTF-8".to_string()))
             .env("OMMD_SKILL_NAME", &skill.name)

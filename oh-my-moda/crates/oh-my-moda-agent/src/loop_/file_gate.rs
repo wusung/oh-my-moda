@@ -3,8 +3,9 @@
 use super::{rule_decision, AgenticLoop};
 use crate::tool::file_access::FileTarget;
 use crate::tool::{worktree_access, HiddenPaths, Loss, Tool};
-use oh_my_moda_config::path_rules::{self, Roots};
+use oh_my_moda_config::path_rules::{self, AccessKind, Roots};
 use oh_my_moda_config::permission_rules::RuleDecision;
+use oh_my_moda_config::rm_guard;
 use oh_my_moda_config::settings::PermissionMode;
 use serde_json::Value;
 use std::path::PathBuf;
@@ -25,6 +26,17 @@ pub(super) fn bash_command(tool_name: &str, args: &Value) -> Option<String> {
     (tool_name == "bash").then(|| args.get("command").and_then(Value::as_str).map(str::to_string)).flatten()
 }
 
+/// 無法解析的路徑（SA-321），以及寫入 `rm` 的攔截程式（REQ-328 FR-328-14）。
+fn fixed_denial(target: &FileTarget) -> Option<String> {
+    path_rules::unresolvable(target.access().path).or_else(|| rm_denial(target))
+}
+
+/// 寫入 `rm` 的攔截程式（REQ-328 FR-328-14）。
+fn rm_denial(target: &FileTarget) -> Option<String> {
+    let access = target.access();
+    rm_guard::write_denial(access.path).filter(|_| access.kind == AccessKind::Write)
+}
+
 impl AgenticLoop {
     /// 本次呼叫存取的檔案；不是檔案工具時為 `None`。
     pub(super) fn file_target(&self, tool_name: &str, args: &Value) -> Option<FileTarget> {
@@ -32,17 +44,20 @@ impl AgenticLoop {
         FileTarget::resolve(self.tools.get(tool_name)?.as_ref(), args, &cwd, home.as_deref())
     }
 
-    /// 不受規則影響的拒絕：工作目錄圍欄（REQ-172），以及無法解析的檔案路徑（SA-321）。
+    /// 不受規則影響的拒絕：工作目錄圍欄（REQ-172）、寫入 `rm` 的攔截程式（REQ-328 FR-328-14，任何模式都拒絕），
+    /// 以及無法解析的檔案路徑（SA-321）。
     /// 無法解析的路徑在會詢問的模式（Manual、Plan、Accept、AcceptEdits）回到一般詢問流程（REQ-153 FR-153-32、
     /// REQ-304 FR-304-02）；不詢問的模式（Auto、BypassPermissions、DontAsk）無法確認範圍，維持拒絕。
     pub(super) fn hard_denial(&self, tool_name: &str, args: &Value, target: Option<&FileTarget>, mode: PermissionMode) -> Option<String> {
         let asks = matches!(mode, PermissionMode::Manual | PermissionMode::Plan | PermissionMode::Accept | PermissionMode::AcceptEdits);
-        self.block_denial(tool_name, args).or_else(|| if asks { None } else { path_rules::unresolvable(target?.access().path) })
+        self.block_denial(tool_name, args)
+            .or_else(|| if asks { None } else { path_rules::unresolvable(target?.access().path) })
+            .or_else(|| rm_denial(target?))
     }
 
-    /// 以目前的檔案系統重驗：路徑無法解析或命中 deny 規則時回傳拒絕訊息。
+    /// 以目前的檔案系統重驗：一律拒絕的路徑，或命中 deny 規則時回傳拒絕訊息。
     fn denied_now(&self, tool_name: &str, args: &Value, target: &FileTarget) -> Option<String> {
-        if let Some(reason) = path_rules::unresolvable(target.access().path) {
+        if let Some(reason) = fixed_denial(target) {
             return Some(reason);
         }
         let mapped = oh_my_moda_hooks::claude_tool_name(tool_name);
