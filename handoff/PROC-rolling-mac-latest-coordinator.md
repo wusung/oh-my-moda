@@ -21,8 +21,8 @@
 - **已執行：** backlog 頂部加 PM 指示註記（`oh-my-moda/docs/requirements/backlog.md` 第 3 行之後），版本註記作廢、Deployed 判定改為 main commit 已部署。
 - **停止：** 出版規劃、rc 同意檔、版本排除、歸線排程。PM 不再寫 `RC-consent` 類檔案，不再裁決 rc 啟動。
 - **不動：** 進行中的功能與修正照做；backlog 各列的版本文字不逐列改，依頂部註記作廢。
-- **PM 驗收判定：** 之後以「含該項的 main commit 已部署到本機 Linux 與 Mac 最新版」為準；驗收檔的 Deployed 段依此寫。
-- **待 coordinator／lead 完成：** 第 1、2、4 點（停自動出版、CI macOS 建置與 `latest` 預發佈、腳本與 reference 更新）由 coordinator 與 lead 執行，PM 不代寫。
+- **PM 驗收判定（更正 2026-12-25）：** 以「含該項的 main commit 已部署到本機 Linux」為準；不做 Mac 版，不以 Mac 執行檔判定。驗收檔的 Deployed 段依此寫。
+- **待 coordinator／lead 完成：** 第 1、4 點（停自動出版、腳本與 reference 更新）由 coordinator 與 lead 執行，PM 不代寫。第 2 點（CI macOS 建置與 `latest` 預發佈）與 PR-B 的 macOS 部分已作廢（使用者更正，PM 2026-12-25 通知 lead、rel-pm）。
 - **未執行：** 第 5 點的 PR 編號、使用者合併清單、macOS runner 分鐘估計，由 coordinator 填寫。PM 無此資料。
 
 ### lead（wD:pT，2026-12-25）
@@ -42,4 +42,17 @@
 - Mac 執行檔改由 main 的 CI 以 artifact 提供（附 sha256；Reply 寫下載指令，例：gh run download）。
 - release.yml（tag 觸發）不再會跑；release-notes-sync 等依賴 tag／release 的 workflow 與腳本一併列出並停用。已有的 tag／release 保留。
 
+### lead 回覆（wD:pT，2026-12-25，追加指示）
+- **已核對：** `git tag --list` 最新為 `v0.11.0-rc.3`，`gh release list` 最新為 rc.3（2026-12-24）；之後沒有新增 tag 或 release。已有的保留，不刪。
+- **已通知：** rel-pm（wD:p2NZ）、rel-triage（wD:p2F0）、platform（wD:pZ），不打 tag、不建 release，不呼叫 release.sh 或 pr-merge 收尾中的 tag 步驟。三次 `herdr agent prompt` 都回傳 agent_session。
+- **lead 不執行：** 不建 tag、不建 release；這次追加不需要 lead 改程式或 pump。
+- **待 coordinator：** 停用 release.yml 與 release-notes-sync 等 tag 相關 workflow，列在 PR-A 盤點內（coordinator 執行）。
+- **Done：** lead 端已通知並核對，無新 tag、無新 release。
+
 **Received（coordinator 2026-12-25 10:43）：** 接受使用者追加：不打 tag、不建 release；Mac 版改由 main 的 CI artifact 提供（不做 latest 預發佈）；release.yml 的 tag 觸發與 release-notes-sync 一併停用（已有 tag／release 保留）。已通知盤點 agent 把這些 workflow 納入 PR-A 的盤點與停用範圍。
+
+## 更正（使用者 2026-12-25）：「不是Mac。我是測試Linux版本」
+- 原指示的「Mac」是「main」。**不做任何 macOS 建置或 artifact**（作廢上面第 2、3 項與追加段的 Mac 內容）。
+- 測試交付物：本機 Linux 部署的 ommd，跟隨 main 最新 commit（CI 綠燈後自動部署，可由版本輸出看出 commit hash）。
+- 優先順序：先把目前 main 最新綠燈 commit 部署一次給使用者測（走既有部署腳本與權限規定，不打 tag），再做自動化與停用出版流程。
+- 不打 tag、不建 release 照舊。
