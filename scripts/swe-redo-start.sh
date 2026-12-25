@@ -12,7 +12,8 @@ id=$(redo_next) || true
 [ -n "$id" ] || { echo "SWE-REDO SKIP 沒有待處理的 Redo"; exit 0; }
 [ "${1:-}" = --dry-run ] && { echo "SWE-REDO NEXT $id"; exit 0; }
 s=$(role_count swe); [ "$s" -lt "$CAP" ] || { echo "SWE-REDO SKIP swe 已達上限 $s/$CAP（等名額；lead 派 Pending 只到 CAP-1）"; exit 0; }
-L=$(next_n swe); WT=$ROOT-wt/$id-$L; H=$HANDOFF_DIR/$id-$L.md
+L=$(next_n swe); sl=$(swe_slot "$L" "$CAP") || { echo "SWE-REDO SKIP swe 已達上限 ${sl#SWE-SLOT FULL }（等名額）"; exit 0; }   # 原子預約（TLA+ CapRespected）
+WT=$ROOT-wt/$id-$L; H=$HANDOFF_DIR/$id-$L.md
 git -C $ROOT worktree add -b "$id-$L" "$WT" main >/dev/null 2>&1 || { echo "SWE-REDO SKIP 建 worktree 失敗（$WT）"; exit 1; }
 row=$(rg -m1 "^\|\s*$id\s*\|" "$BACKLOG" | cut -c1-1500)
 req=$(grep -oP 'REQ-[0-9]+' <<<"$row" | head -1)
