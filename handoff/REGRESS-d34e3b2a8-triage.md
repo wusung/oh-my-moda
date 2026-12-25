@@ -31,3 +31,7 @@
 - 已派工 2 單（rel-swe 名額 0/2 → 2/2）。兩個 worktree 從 main `db2b63bc2` 建立。
 - qa 腳本修正（D-123、SA-092、MAIN-CI-fail-cd682be20296）尚未派送：目前 qa 分頁不存在，需推進器或 coordinator 指定。
 - 無 commit、無 PR（由 rel-swe 完成後開）。
+
+### 報告入庫（lead，2026-12-25）
+- 未追蹤檔 `oh-my-moda/docs/bootstrap/regress-d34e3b2a8.md` 已由 lead 入庫：commit `64db2ab79`（只含該路徑，1316 行），與 `regress-00c66170a.md`、`regress-37f7cf48f.md` 同格式。
+- 本單引用的報告路徑現已在 main 內，可追溯。根因判定與 rel-swe 派工不變。
