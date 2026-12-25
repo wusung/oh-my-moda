@@ -32,7 +32,7 @@ def state_file(state_dir: str, task_id: str) -> Path:
 
 def route(state_dir: str, task_id: str, result: str) -> str:
     sf = state_file(state_dir, task_id)
-    if result.startswith((f"SWE-FIX SKIP {task_id} 暫停中", f"SWE-FIX SKIP {task_id} 等前置 PR #")):
+    if result.startswith((f"SWE-FIX SKIP {task_id} 暫停中", f"SWE-FIX SKIP {task_id} 等前置 PR #", f"SWE-FIX SKIP {task_id} 停放中")):
         try:
             if sf.read_text(encoding="utf-8") == result:
                 return "quiet"
