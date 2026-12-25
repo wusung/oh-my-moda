@@ -15,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 SB, BINP = sys.argv[1:3]
 ROOT = os.path.join(os.path.abspath(SB), "d144-" + secrets.token_hex(3)); os.makedirs(ROOT)
 SOCK = ROOT + "/t.sock"; MODEL = "d144-m"
+MENU = r"1\. Yes\s*\n\s*(?:❯\s*)?2\. No"    # SA-355 M12：核准改為 Yes／No 選單（舊："Allow this action? [y/n]"）
 FAILS = []; SCEN = {}; REQS = {}; LOCK = threading.Lock(); TLOCK = threading.Lock()
 def one(s, n=600): return re.sub(r"\s+", " ", str(s)).strip()[:n]
 def check(i, cond, msg):
@@ -104,11 +105,12 @@ def run_tui(tag, settings, answer, name="bash", inp={"command": "touch m1"}):
     prompted = False; end = time.time() + 20
     while time.time() < end:
         s = screen(tag)
-        if "Allow this action? [y/n]" in s: prompted = True; break
+        if re.search(MENU, s): prompted = True; break
         if "D144-DONE" in s: break
         time.sleep(0.2)
     if prompted and answer:
-        tm("send-keys", "-t", tag, "-l", answer); tm("send-keys", "-t", tag, "Enter")
+        if answer == "n": tm("send-keys", "-t", tag, "-l", "2")     # 數字 2 = No（不送 Enter）
+        else: tm("send-keys", "-t", tag, "Enter")                     # Enter = 游標所在的 Yes
     end = time.time() + 15
     while time.time() < end and "D144-DONE" not in screen(tag): time.sleep(0.2)
     time.sleep(1); s = screen(tag)
