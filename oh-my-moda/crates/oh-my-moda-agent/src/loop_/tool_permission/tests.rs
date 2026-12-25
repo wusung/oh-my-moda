@@ -1,7 +1,7 @@
 //! FR-189-13 `auto` 欄（REGRESS-37f7cf48f Q3）：`Tool::auto_ask` 回傳時，auto 模式一律詢問、不送分類器。
 
 use super::*;
-use crate::tool::Tool;
+use crate::tool::{Loss, Tool};
 use oh_my_moda_config::settings::{PermissionMode, Settings};
 use async_trait::async_trait;
 use futures::Stream;
@@ -44,8 +44,8 @@ impl Tool for AutoAskTool {
     fn as_any(&self) -> &(dyn std::any::Any + 'static) {
         self
     }
-    fn auto_ask(&self, _: &Value) -> Option<String> {
-        self.0.map(str::to_string)
+    fn auto_ask(&self, _: &Value) -> Option<Loss> {
+        self.0.map(|text| Loss { text: text.into(), detail: String::new(), always_ask: false })
     }
 }
 
@@ -62,7 +62,7 @@ fn loop_with_tool(mode: PermissionMode, tool: AutoAskTool) -> AgenticLoop {
 async fn auto_ask_is_answered_by_user_without_classifier() {
     let loop_ = loop_with_tool(PermissionMode::Auto, AutoAskTool(Some("worktree change")));
     let gate = loop_.permission_gate("FakeWorktree", &json!({})).await;
-    assert!(matches!(gate, ToolPermission::AutoAsk(ref s) if s == "worktree change"), "{gate:?}");
+    assert!(matches!(gate, ToolPermission::AutoAsk(ref l) if l.text == "worktree change"), "{gate:?}");
 }
 
 #[tokio::test]

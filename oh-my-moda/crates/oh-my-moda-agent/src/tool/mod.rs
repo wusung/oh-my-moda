@@ -123,12 +123,12 @@ pub trait Tool: Send + Sync {
     fn loss(&self, _args: &Value) -> Option<Loss> {
         None
     }
-    /// `auto` 模式下必須由本機使用者核准的說明（REQ-189 FR-189-13 `auto` 欄，REGRESS-37f7cf48f Q3）；`None` 照一般流程。
-    /// 回傳時不送權限分類器，`-p` 拒絕。說明本身即為核准畫面的內容（不再附加 [`Tool::loss`] 的文字）。
-    fn auto_ask(&self, _args: &Value) -> Option<String> {
+    /// `auto` 模式下必須由本機使用者核准的內容（REQ-189 FR-189-13 `auto` 欄，REGRESS-37f7cf48f Q3）；`None` 照一般流程。
+    /// 回傳時不送權限分類器，`-p` 拒絕。核准後改以這一份作為 [`Tool::invoke_approved`] 的 `approved`，不使用 [`Tool::loss`]。
+    fn auto_ask(&self, _args: &Value) -> Option<Loss> {
         None
     }
-    /// 同 `invoke`；`approved` 是權限判定之前 `loss` 的結果，也就是使用者核准的內容。
+    /// 同 `invoke`；`approved` 是權限判定之前 `loss`（或 `auto_ask`）的結果，也就是使用者核准的內容。
     /// 覆寫 `loss` 的工具執行前必須重新檢查，與 `approved` 不同就拒絕。
     async fn invoke_approved(&self, args: Value, _approved: Option<&Loss>) -> anyhow::Result<Value> {
         self.invoke(args).await

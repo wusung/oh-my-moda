@@ -77,7 +77,7 @@ impl Current {
         Ok(result(&self.state, None, format!("{returned}; kept worktree: {} ({branch})", worktree.display())))
     }
 
-    /// `approved` 是使用者核准捨棄的內容。
+    /// `approved` 是使用者核准捨棄的內容；`auto` 模式沒有 `discard` 也會詢問，核准後同樣可以移除。
     fn remove(&self, discard: bool, approved: Option<&Loss>) -> anyhow::Result<Value> {
         let worktree = &self.state.worktree;
         if self.state.entry == Entry::Existing {
@@ -88,7 +88,7 @@ impl Current {
         }
         let changes = Changes::inspect(&self.state, &self.main);
         let loss = changes.loss();
-        if let Some(loss) = loss.as_ref().filter(|_| !discard) {
+        if let Some(loss) = loss.as_ref().filter(|_| !discard && approved.is_none()) {
             bail!(
                 "{} Confirm with the user, then call ExitWorktreeTool again with discard_changes: true, \
                  or use action \"keep\" to keep the worktree. {NOTHING_DONE}",
@@ -298,8 +298,8 @@ impl Tool for ExitWorktreeTool {
     }
 
     /// FR-189-13 `auto` 欄：有變更的 `remove`（7f）一律詢問，不論有無 `discard_changes`。
-    fn auto_ask(&self, args: &Value) -> Option<String> {
-        Self::pending_removal(args).map(|loss| loss.text)
+    fn auto_ask(&self, args: &Value) -> Option<Loss> {
+        Self::pending_removal(args)
     }
 
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {

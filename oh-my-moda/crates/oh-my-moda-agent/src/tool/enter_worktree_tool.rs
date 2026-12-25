@@ -194,8 +194,8 @@ impl Tool for EnterWorktreeTool {
     }
 
     /// FR-189-13 `auto` 欄：進入 `.claude/worktrees/` 外（7e）一律詢問。
-    fn auto_ask(&self, args: &Value) -> Option<String> {
-        self.loss(args).map(|loss| loss.text)
+    fn auto_ask(&self, args: &Value) -> Option<Loss> {
+        self.loss(args)
     }
 
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {

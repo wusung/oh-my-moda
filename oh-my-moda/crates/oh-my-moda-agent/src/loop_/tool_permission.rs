@@ -6,6 +6,7 @@ use super::{
     safety_gate, AgenticLoop,
 };
 use crate::tool::file_access::FileTarget;
+use crate::tool::Loss;
 use oh_my_moda_config::permission::ToolClass;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts};
 use oh_my_moda_model::traits::ToolCall;
@@ -38,8 +39,8 @@ pub(super) enum ToolPermission {
     Deny(String),
     /// 需要互動詢問；字串為原因（附工具描述）。
     NeedsPrompt(String),
-    /// `auto` 模式下必須由本機使用者核准（[`crate::tool::Tool::auto_ask`]）：不送分類器，`-p` 拒絕；字串是核准畫面的說明。
-    AutoAsk(String),
+    /// `auto` 模式下必須由本機使用者核准（[`crate::tool::Tool::auto_ask`]）：不送分類器，`-p` 拒絕；內容是使用者要核准的損失。
+    AutoAsk(Loss),
     /// 分類器失敗（fail-closed）：互動時強制詢問、非互動時拒絕（FR-180-05）。
     ClassifierFailed(String),
     /// PreToolUse hook 要求詢問，且有人能回答（D-196）。
@@ -110,12 +111,13 @@ impl AgenticLoop {
             oh_my_moda_config::permission::Decision::Deny { reason } => rule_decision::noted(ToolPermission::Deny(rule_decision::explained_call(reason, settings, &rule, target, file_gate::bash_command(tool_name, tool_args))), &rule, tool_name, arg.as_deref(), settings, mode),
             // 先於 own_file：scratchpad 與存檔的工具輸出也要詢問（FR-004-08）。
             oh_my_moda_config::permission::Decision::HookAsk => hook.ask_permission(settings, prompts, answerable),
-            _ if auto_ask.is_some() => ToolPermission::AutoAsk(auto_ask.unwrap_or_default()),
+            _ if auto_ask.is_some() => auto_ask.map_or(ToolPermission::Deny(String::new()), ToolPermission::AutoAsk),
             _ if own_file => ToolPermission::Allow,
             oh_my_moda_config::permission::Decision::HookAllow | oh_my_moda_config::permission::Decision::ReadOnlyAllow => ToolPermission::Allow,
             oh_my_moda_config::permission::Decision::Allow => {
                 // Auto mode：放行前經權限分類器（REQ-180）；明示 --permission-prompts auto 不走分類器（D-070）。
-                if matches!(mode, PermissionMode::Auto) {
+                // worktree 工具在 `auto_ask` 沒有要求時直接執行（FR-189-13 `auto` 欄、AC-189-33）。
+                if matches!(mode, PermissionMode::Auto) && !crate::tool::worktree_access::is_switch_tool(tool_name) {
                     return self.classifier_permission(prompts, interactive, tool_name, tool_args).await;
                 }
                 ToolPermission::Allow

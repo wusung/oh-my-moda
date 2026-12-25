@@ -24,6 +24,11 @@ use std::path::{Path, PathBuf};
 
 pub(crate) const WORKTREES_DIR: &str = ".claude/worktrees";
 
+/// 切換 worktree 的工具：是否需要核准依動作決定（FR-189-13），由 `Tool::loss`、`Tool::auto_ask` 回報。
+pub(crate) fn is_switch_tool(tool_name: &str) -> bool {
+    matches!(tool_name, "EnterWorktreeTool" | "ExitWorktreeTool")
+}
+
 /// 寫入隔離的範圍。
 struct Isolation {
     root: PathBuf,
