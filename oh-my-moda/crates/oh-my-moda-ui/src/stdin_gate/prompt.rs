@@ -12,6 +12,17 @@ use std::io::StdinLock;
 #[cfg(unix)]
 const MAX_EARLY: usize = 1 << 20;
 
+/// 詢問的讀法。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kind {
+    /// 逐鍵（`select_menu`），由呼叫端切換終端模式。
+    Keys,
+    /// 一行答案；回合進行中時，單獨的 Esc 會中斷回合（D-218）。
+    Line,
+    /// 固定底部區的選單（`menu`）；終端已在逐字、不回顯的模式。
+    Menu,
+}
+
 /// 進行中的詢問：持有 stdin，存在期間監看器不讀。結束時沒用到的位元組放回 pending。
 pub(crate) struct Prompt {
     // 欄位依序釋放：先還原終端設定，再放開 stdin，最後宣告提示結束。
@@ -28,18 +39,15 @@ pub(crate) struct Prompt {
 impl Prompt {
     /// 移走既有輸入；返回後才可以印出詢問。被中斷（含先按的 Esc）時為錯誤。
     pub(crate) fn open() -> io::Result<Self> {
-        Self::start(false)
+        Self::start(Kind::Keys)
     }
 
-    /// `line`：要讀一行答案；回合進行中時，單獨的 Esc 會中斷回合（D-218）。
-    fn start(line: bool) -> io::Result<Self> {
+    pub(super) fn start(kind: Kind) -> io::Result<Self> {
         let cancels = CANCELS.load(Ordering::SeqCst);
-        let guard = PromptGuard::new();
+        let guard = PromptGuard::new(if kind == Kind::Menu { PromptPhase::Menu } else { PromptPhase::Line });
         let mut stdin = io::stdin().lock();
         #[cfg(unix)]
-        let esc_key = if line && ESC_LISTENING.load(Ordering::SeqCst) { esc_key::EscKey::listen() } else { None };
-        #[cfg(not(unix))]
-        let _ = line;
+        let esc_key = if kind == Kind::Line && ESC_LISTENING.load(Ordering::SeqCst) { esc_key::EscKey::listen() } else { None };
         let tty = set_aside(&mut stdin)?;
         let unread = if tty { Vec::new() } else { take_pending_bytes() };
         let prompt = Self {
@@ -123,6 +131,32 @@ impl Prompt {
         Ok(split_esc(&self.unread).0)
     }
 
+    /// 目前已送達的位元組，不等待。
+    pub(super) fn take_ready(&mut self) -> io::Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        #[cfg(unix)]
+        if let Some(current) = esc_key::termios() {
+            drain_terminal(&mut self.stdin, &current, false, &mut bytes)?;
+        }
+        Ok(bytes)
+    }
+
+    /// 等到有輸入，回傳一次送達的全部位元組；結尾的 ESC 與貼上標記等後續到齊。EOF 為空的。
+    /// 等待期間每 20 ms 呼叫 `idle`；它回傳 `false` 時不再等待，結果為 `None`。
+    pub(super) fn read_ready(&mut self, idle: fn() -> bool) -> io::Result<Option<Vec<u8>>> {
+        #[cfg(unix)]
+        while poll_stdin(20) == 0 {
+            self.check_cancelled()?;
+            if !idle() {
+                return Ok(None);
+            }
+        }
+        #[cfg(not(unix))]
+        let _ = idle;
+        self.check_cancelled()?;
+        self.take_ready().map(Some)
+    }
+
     fn check_cancelled(&self) -> io::Result<()> {
         if CANCELS.load(Ordering::SeqCst) == self.cancels { Ok(()) } else { Err(cancelled()) }
     }
@@ -134,7 +168,7 @@ impl Drop for Prompt {
     }
 }
 
-fn cancelled() -> io::Error {
+pub(super) fn cancelled() -> io::Error {
     io::Error::other("prompt cancelled")
 }
 
@@ -143,7 +177,7 @@ fn cancelled() -> io::Error {
 /// 被 [`cancel_prompts`] 或 Esc 中斷時為錯誤，呼叫端一律視為拒絕。回合中的呼叫端還要在 [`esc_seen`]
 /// 期間等待回合被中斷，不得先回報結果：監看端每 50 ms 才檢查一次，期間會跳出下一個詢問（D-218）。
 pub fn ask_line(show: impl FnOnce() -> io::Result<()>, buf: &mut String) -> io::Result<usize> {
-    let mut prompt = Prompt::start(true)?;
+    let mut prompt = Prompt::start(Kind::Line)?;
     show()?;
     let line = prompt.read_line()?;
     let visible = strip_sequences(&line);

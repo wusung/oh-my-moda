@@ -22,7 +22,7 @@ fn runs_without_asking(sb: &Sandbox, command: &str, expected: &str) {
 fn asks(sb: &Sandbox, command: &str) -> String {
     let (mut tui, stub) = sb.turn(&[], vec![bash(command)]);
     assert!(tui.prompt().0[0].contains(command.split(' ').next().unwrap()));
-    tui.send("n\r");
+    tui.send("\x04"); // 只拒絕這一次
     tool_result(&stub.request(2))
 }
 

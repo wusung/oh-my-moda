@@ -10,7 +10,7 @@ use d214_support::screen::Screen;
 use d214_support::stub::{Reply, Step, Stub};
 use d214_support::*;
 use d217_support::stub::bash;
-use d217_support::{Sandbox, ASK, CTRL_C, ESC};
+use d217_support::{Sandbox, CTRL_C, ESC, MENU_HINT};
 use std::time::Duration;
 
 fn text(t: &str) -> Step {
@@ -214,11 +214,11 @@ fn tools_prompts_queue_and_drafts_keep_the_position() {
     let gap = term.screen().lines()[tool..second].to_vec();
     assert!(gap.last().unwrap().is_empty() && !gap[gap.len() - 2].is_empty(), "{gap:?}");
     stub.release();
-    term.wait("核准詢問", |s| s.lines().iter().any(|l| l == ASK.trim_end()));
+    term.wait("核准詢問", |s| s.lines().iter().any(|l| l == MENU_HINT));
     std::thread::sleep(Duration::from_millis(300)); // 詢問期間不得再有輸出
     assert_eq!(row("● 第06段"), second, "{}", dump(&term.screen()));
     assert!(row("● Bash(touch made)") > second);
-    term.send("y\r");
+    term.send("1");
     wait_text(&term, "第17段");
     stub.release();
     // D-199：排隊訊息在第一個工具結束後隨結果送出，與後續回覆同屬一個回合。

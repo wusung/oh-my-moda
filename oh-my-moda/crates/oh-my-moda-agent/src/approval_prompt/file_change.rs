@@ -62,6 +62,16 @@ impl FileChange {
         Some(Self { action, path: path.to_string(), links_to: links_to(Path::new(path)), unknown, content })
     }
 
+    /// 工具實際開啟的位置。
+    pub(super) fn path(&self) -> &str {
+        &self.path
+    }
+
+    /// `Create file`、`Overwrite file` 或 `Edit file`。
+    pub(super) fn action(&self) -> &'static str {
+        self.action
+    }
+
     pub fn summary(&self) -> String {
         format!("{}: {}", self.action, self.path)
     }

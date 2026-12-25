@@ -34,11 +34,32 @@ ommd 的權限系統已加強，支援更精細的工具允許與拒絕清單，
 {"permissions": {"deny": ["fs"]}}
 ```
 
+**核准詢問是輸入列上方的選單（SA-355）。** 模型要執行需要核准的操作時，對話區顯示標題、內容與原因，輸入列上方顯示選單：
+
+```
+Bash command
+    touch made
+ Manual mode: per-call approval required
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. No
+ esc to cancel
+────────────────────────────────
+❯
+```
+
+- **回答**：`↑`、`↓`（或 Ctrl+P、Ctrl+N）移動，Enter 選取；按 `1`、`2` 直接選取。`y`、`n` 沒有作用。
+- **`No` 與 Esc**：拒絕並中斷回合，其餘工具呼叫不執行。只想拒絕這一次、讓模型繼續時按 Ctrl+D。
+- **輸入列有文字時**：按鍵都屬於輸入列，提示改為 `Send or clear your message to answer`。送出或清空後，隔半秒才能回答。貼上的內容不會被當成回答。
+- **命中 `ask` 規則時**：原因列出規則與所在的設定檔。
+- **沒有固定底部區時**（視窗小於 20 欄或 10 列、`TERM=dumb`、大小未知）：改用文字詢問 `Allow this action? [y/n]:`。`n` 同樣會中斷回合。
+
 **核准詢問只採用詢問顯示之後輸入的內容（D-149）。** 回合進行中先輸入的文字（含還沒按 Enter 的）不會回答詢問，會留到回合結束後：
 
 - 已按 Enter 的整行：回合結束後當成下一則訊息送出。
 - 還沒按 Enter 的字：留在輸入列，可繼續編輯。
-- 一次多打的答案（例如連按兩次 `y`、Enter）：第一行回答目前的詢問，其餘不會回答下一個詢問，同樣留給下一則訊息。
+- 一次多打的答案：第一個回答目前的詢問，其餘不會回答下一個詢問，留在輸入列或成為下一則訊息。
 - 詢問出現前按的 Esc：中斷回合，不顯示詢問。
 
 **詢問中按 Esc 會中斷回合（D-218，v0.11.0 起）。** 目前的呼叫不執行，同一則回覆中其餘的呼叫不再詢問也不執行，打到一半的答案捨棄。方向鍵等以 ESC 開頭的按鍵不算 Esc。更早的版本在詢問中按 Esc 沒有作用，請按 Ctrl+C。限制：詢問中按 Ctrl+Z 暫停再恢復後，該次詢問的 Esc 不會立即生效，請改按 Ctrl+C。
@@ -57,12 +78,13 @@ ommd 的權限系統已加強，支援更精細的工具允許與拒絕清單，
 | 其他工具 | 工具名稱與全部參數 |
 
 ```
-Permission required for: MCP tool: mcp__chat__send: Manual mode: per-call approval required
+Tool use
+    tool: mcp__chat__send
     channel: ops
     text: 第一行
       第二行
     About: Send a message to a channel
-Allow this action? [y/n]:
+ Manual mode: per-call approval required
 ```
 
 參數值的第二行起縮排較深，因此 `鍵: 值` 那一欄的文字一定是真正的參數。`About:` 是伺服器自己寫的，不代表 ommd 驗證過。
@@ -70,12 +92,13 @@ Allow this action? [y/n]:
 Write 與 Edit 的內容附行號，`-` 是刪除的行，`+` 是新增的行：
 
 ```
-Permission required for: Edit file: /home/me/proj/app.toml: Manual mode: per-call approval required
+Edit file
+    /home/me/proj/app.toml
     1   [server]
     2 - port = 8080
     2 + port = 9090
     3   host = "127.0.0.1"
-Allow this action? [y/n]:
+ Manual mode: per-call approval required
 ```
 
 - 路徑是實際開啟的絕對路徑。經過符號連結時，另以 `links to:` 顯示實際寫入的檔案。
@@ -83,6 +106,8 @@ Allow this action? [y/n]:
 - 既有檔案不是 UTF-8、讀不到、不是一般檔案或超過 10 MB 時，Write 顯示 `existing file cannot be shown` 與全部新內容。
 - Edit 無法套用時（例如找不到 `old_string`），顯示 `change cannot be shown as a diff` 與 `old_string`、`new_string` 全文。
 - 差異以提示出現當時的檔案計算。核准之前檔案若被其他程式修改，Edit 會套用在修改後的內容上。
+
+文字詢問時，首行為 `Permission required for:` 加上操作與原因，其餘內容相同。
 
 提示過長時，問題前會多出以下說明，可能同時出現：
 

@@ -11,8 +11,8 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// 有固定底部區，以及大小未知時的逐行輸出。
-const SIZES: [Size; 2] = [BAR, None];
+/// 文字詢問：大小未知，以及終端放不下固定底部區。選單由 `sa355_approval_menu` 涵蓋。
+const SIZES: [Size; 2] = [None, Some((18, 8))];
 
 fn touch(marker: &str) -> Value {
     bash(marker, &format!("touch {marker}"))
@@ -26,6 +26,17 @@ fn asked(sb: &Sandbox, size: Size, calls: Vec<Value>) -> (Tui, Arc<Stub>) {
     wait_ask(&tui, 1);
     (tui, stub)
 }
+
+/// 送出 `go`，停在固定底部區的第一個選單。
+fn asked_in_menu(sb: &Sandbox, calls: Vec<Value>) -> (Tui, Arc<Stub>) {
+    let (stub, port) = Stub::start(vec![Reply::Json(calls)]);
+    let mut tui = Tui::start(sb, port, BAR, &[]);
+    tui.send("go\r");
+    tui.wait_menu(BASH, 1);
+    (tui, stub)
+}
+
+const BASH: &str = "Bash command";
 
 /// 窄終端會在詢問中間換行，因此只比對不換行的結尾。
 fn wait_ask(tui: &Tui, n: usize) {
@@ -51,16 +62,10 @@ fn escape_interrupts(size: Size) {
     assert_eq!((count_text(&body, TOOL_NOTE), count_text(&body, "next")), (1, 1), "{body:#}");
 }
 
-/// AC-316-01。
+/// AC-316-01、08。
 #[test]
 fn escape_refuses_and_interrupts() {
     SIZES.into_iter().for_each(escape_interrupts);
-}
-
-/// AC-316-08：18 欄 8 列，沒有固定底部區。
-#[test]
-fn escape_works_in_a_tiny_terminal() {
-    escape_interrupts(Some((18, 8)));
 }
 
 /// AC-316-02：其餘呼叫不詢問也不執行；已核准的保留結果。
@@ -118,7 +123,7 @@ fn escape_sequences_are_not_escape() {
             tui.send("\r"); // 這一行不是有效答案，重新詢問
             wait_ask(&tui, 2);
             assert!(!sb.ran("ran"), "{size:?} {keys:?}");
-            tui.send("n\r");
+            tui.send("\x04");
             assert!(result(&stub.request(2), "ran").contains("denied"), "{size:?} {keys:?}");
             assert!(!sb.ran("ran"), "{size:?} {keys:?}");
         }
@@ -136,7 +141,7 @@ fn text_typed_before_the_prompt_stays_in_the_draft() {
     tui.send("go\r");
     stub.request(1);
     tui.send("y");
-    wait_ask(&tui, 1);
+    tui.wait_menu(BASH, 1);
     tui.send(ESC);
     tui.wait_interrupted(1);
     assert!(!sb.ran("ran"));
@@ -150,7 +155,7 @@ fn other_answers_and_terminal_modes_are_unchanged() {
     // （按鍵, 是否執行, 詢問次數, 是否中斷）
     let cases = [
         ("y\r", true, 1, false),
-        ("n\r", false, 1, false),
+        ("n\r", false, 1, true), // FR-316-23
         ("yn\x7f\r", true, 1, false),
         ("what\r", false, 2, false),
         ("\x04", false, 1, false),
@@ -169,7 +174,7 @@ fn other_answers_and_terminal_modes_are_unchanged() {
             tui.send(keys);
             if asks == 2 {
                 wait_ask(&tui, 2);
-                tui.send("n\r");
+                tui.send("\x04");
             }
             if interrupts {
                 tui.wait_interrupted(1);
@@ -197,7 +202,7 @@ fn interrupt_hook_runs_once_and_stop_does_not() {
         "Interrupt": hook(format!("cat >> {0}; echo >> {0}", log.display())),
         "Stop": hook(format!("cat >> {}", stop.display())),
     }}));
-    let (mut tui, _stub) = asked(&sb, BAR, vec![touch("ran")]);
+    let (mut tui, _stub) = asked_in_menu(&sb, vec![touch("ran")]);
     tui.send(ESC);
     tui.wait_interrupted(1);
     std::thread::sleep(Duration::from_millis(500));
@@ -218,13 +223,13 @@ fn escape_never_races_into_the_next_prompt() {
     let mut tui = Tui::start(&sb, port, BAR, &[]);
     for i in 1..=ROUNDS {
         tui.send("go\r");
-        wait_ask(&tui, i);
+        tui.wait_menu(BASH, i);
         tui.send(ESC);
         tui.wait_interrupted(i);
-        assert_eq!((tui.count("[y/n]: "), stub.received()), (i, i), "第 {i} 次");
+        assert_eq!((tui.count(BASH), stub.received()), (i, i), "第 {i} 次");
     }
     std::thread::sleep(Duration::from_secs(1));
-    assert_eq!((tui.count("[y/n]: "), stub.received()), (ROUNDS, ROUNDS));
+    assert_eq!((tui.count(BASH), stub.received()), (ROUNDS, ROUNDS));
     assert_eq!(std::fs::read_dir(sb.path("proj")).unwrap().count(), 0, "沒有命令執行");
 }
 
@@ -251,7 +256,7 @@ fn escape_in_a_tool_prompt_interrupts() {
     let (stub, port) = Stub::start(vec![Reply::Json(vec![enter, touch("ran")])]);
     let mut tui = Tui::start(&sb, port, BAR, &["--permission-prompts", "auto"]);
     tui.send("go\r");
-    tui.wait_count("Allow this action? [y/n]: ", 1);
+    tui.wait_menu("Tool use", 1);
     tui.send(ESC);
     tui.wait_interrupted(1);
     std::thread::sleep(Duration::from_millis(500));

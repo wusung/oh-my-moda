@@ -1,0 +1,97 @@
+//! 以選單詢問時的標題、內容、問題與選項（REQ-316 FR-316-08～11，SA-355）。
+//!
+//! 內容印在對話區，縮排規則同 [`super`]：標題在行首，原因縮排 1 格，不可信的內容從 4 格開始，因此無法冒充它們。
+//! 問題、選項與按鍵提示由固定底部區畫出，不在內容可到達的位置。
+
+use super::body::{Body, CONTINUATION};
+use super::{finish, FileChange, Request, Screen};
+use crate::prompt_text::{fold_rows, visible_inline, INDENT};
+use oh_my_moda_ui::stdin_gate::menu::Menu;
+use serde_json::Value;
+use std::path::Path;
+
+/// 選項的意義；呼叫端只看意義，不看編號。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Answer {
+    Yes,
+    /// 不執行，並中斷回合（FR-316-23）。
+    No,
+}
+
+/// 一次核准詢問的選單。
+pub(crate) struct Dialog {
+    title: &'static str,
+    pub menu: Menu,
+    answers: Vec<Answer>,
+}
+
+impl Dialog {
+    pub fn new(request: &Request) -> Self {
+        let (title, question) = heading(request);
+        let choices = [("Yes", Answer::Yes), ("No", Answer::No)];
+        let options = choices.iter().map(|(label, _)| label.to_string()).collect();
+        Self { title, menu: Menu { question, options }, answers: choices.map(|(_, answer)| answer).to_vec() }
+    }
+
+    /// 第 `chosen` 項的意義；沒有這一項時視為拒絕。
+    pub fn answer(&self, chosen: usize) -> Answer {
+        self.answers.get(chosen).copied().unwrap_or(Answer::No)
+    }
+
+    /// 選單上方的內容，以換行結尾。`screen.height` 是選單以外的列數；`label` 為詢問的由來。
+    pub fn content(&self, label: &str, request: &Request, screen: Screen) -> String {
+        let mut body = Body::new(screen.width);
+        body.lines.push(self.title.to_string());
+        if let Some(change) = request.change {
+            body.push(fold_rows(INDENT, change.path(), CONTINUATION, screen.width));
+            change.show(&mut body);
+        } else if let Some(command) = request.args.get("command").and_then(Value::as_str).filter(|_| request.tool == "bash") {
+            body.push(fold_rows(INDENT, command, CONTINUATION, screen.width));
+        } else {
+            if self.title == TOOL_USE {
+                body.push(fold_rows(&format!("{INDENT}tool: "), request.tool, CONTINUATION, screen.width));
+            }
+            body.parameters(request.tool, request.args);
+            if request.tool.starts_with("mcp__") && !request.about.is_empty() {
+                body.about(request.about);
+            }
+        }
+        // 標題已說明要核准什麼；只留下由來（分類器、hook）。
+        let origin = label.strip_suffix("Permission required for: ").unwrap_or(label);
+        body.push(fold_rows(&format!(" {origin}"), request.reason, CONTINUATION, screen.width));
+        // 結尾的換行另佔一列，與選單隔開。
+        let screen = Screen { height: screen.height.saturating_sub(1), ..screen };
+        finish(body, self.title, None, screen) + "\n"
+    }
+}
+
+const TOOL_USE: &str = "Tool use";
+const PROCEED: &str = "Do you want to proceed?";
+
+/// 標題與問題（FR-316-08）。`write`、`edit` 的參數不完整時，不說會改哪個檔案。
+fn heading(request: &Request) -> (&'static str, String) {
+    if let Some(change) = request.change {
+        let name = file_name(change);
+        let question = match change.action() {
+            "Create file" => format!("Do you want to create {name}?"),
+            "Overwrite file" => format!("Do you want to overwrite {name}?"),
+            _ => format!("Do you want to make this edit to {name}?"),
+        };
+        return (change.action(), question);
+    }
+    match request.tool {
+        "bash" => ("Bash command", PROCEED.to_string()),
+        "read" => ("Read file", PROCEED.to_string()),
+        "webfetch" => ("Fetch", "Do you want to allow the model to fetch this content?".to_string()),
+        _ => (TOOL_USE, PROCEED.to_string()),
+    }
+}
+
+/// 完整路徑已列在內容，問題只寫檔名。
+fn file_name(change: &FileChange) -> String {
+    let name = Path::new(change.path()).file_name().map(|name| name.to_string_lossy().into_owned());
+    visible_inline(&name.unwrap_or_else(|| change.path().to_string()))
+}
+
+#[cfg(test)]
+mod tests;
