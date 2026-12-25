@@ -253,7 +253,7 @@ fn remove_path(obj: &mut Map<String, Value>, parts: &[&str]) {
 }
 
 /// 讀取 JSON／YAML 設定檔為頂層物件；不存在、語法錯誤或頂層非物件 → `Err`。
-pub(super) fn read_obj(path: &Path) -> Result<Map<String, Value>> {
+pub(crate) fn read_obj(path: &Path) -> Result<Map<String, Value>> {
     if !crate::link_registry::exists(path) {
         anyhow::bail!("File does not exist: {}", path.display());
     }

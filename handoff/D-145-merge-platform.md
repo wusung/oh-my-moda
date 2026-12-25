@@ -31,3 +31,5 @@
 **測試**：併入 main 後，`cargo check --workspace --tests`、`module_lint`、全部 d145 測試與 D-095、D-144、D-172、D-180、D-242、D-245、D-248、D-249、D-250、D-268、SA-180 相關測試，以及 agent、config、hooks、model 的單元測試都通過。併入前跑過完整測試；併入後的完整測試由 CI 判定。改變期待值的既有測試列在交接單 Reply。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #783 cb9a864fe4deef1910148bad2266849885788f72（pr_merge.py）

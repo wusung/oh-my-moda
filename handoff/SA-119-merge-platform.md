@@ -1,10 +1,10 @@
 **Task ID:** SA-119
-**PR:** #595 https://github.com/wusung/oh-my-moda/pull/595
-**分支：** SA-119-swe-20261653
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-119-swe-20261653
-**Head：** 311d755f5692d7008d6a9cb202903e845c893384
+**PR:** #814 https://github.com/wusung/oh-my-moda/pull/814
+**分支：** SA-119-swe-20262421
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-119-swe-20262421
+**Head：** ebd06848f67a557efdfb862fa1ce448f39840070
 **標題：** /code-review 載入並套用 REVIEW.md 規則（FR-110-01～08）
-**開立：** task_pr.py 2026-12-22 18:52:09（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-25 07:29:53（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-119（REQ-110）

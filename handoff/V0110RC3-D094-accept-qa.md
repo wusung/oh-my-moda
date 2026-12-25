@@ -43,3 +43,10 @@
   - AC-115-09c-p：stdio 變體（serverCommand 含 `${MCP_HOST}`）由 `-p` 模型呼叫 `mcp__hb__ping` 成功、`mcp__ha__ping` 被拒（✅，stub 收到工具清單 `['mcp__hb__ping']`）。URL 變體以 `-p` 的 loaded 清單判定（✅）。
 - 限制：本建置不支援 HTTP MCP 傳輸（stderr：`HTTP MCP transport not yet supported (only stdio 'command' servers work in this build)`）。URL 規則的 `-p` 工具呼叫無法成功，若 AC-115-09c-p 要求 URL 工具呼叫，需待 HTTP 傳輸實作後補測。
 - 未涵蓋：AC-115-12～17 與 REQ-115 16ec56c0c（D-151）項目，不在本單範圍。
+
+### 結案（lead，2026-12-25）
+- qa 補測完成：48 PASS／0 FAIL（腳本 48cad05d0，驗收檔 a3f96f325）。
+- 限制（qa 回報，lead 核對原文）：本建置不支援 HTTP MCP 傳輸，URL 變體的 `-p` 工具呼叫無法驗；若 AC-115-09c-p 要求 URL 工具呼叫，需待 HTTP 傳輸實作後補測，列為 PM 判定項。
+- 未判定，交 PM。**Done：** 補測完成，待 PM 判定（含 URL 變體限制）。
+
+**狀態確認（lead，2026-12-25）：** 結案段已核對，無新進展、無新動作；待 PM 判定。**Done：** 同上結案段。

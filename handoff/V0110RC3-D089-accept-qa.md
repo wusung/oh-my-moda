@@ -29,3 +29,10 @@
   - subagent 路徑（moda 協定）跨 CLI 行程無法送達（`Subagent not found`），不可作為觀測路徑。
 - 疑點交 PM：REQ-323 要求「讀取 reasoning_content 並照常顯示」。目前是 REQ 待釐清（互動模式是否應走 moda 協定）或實作缺陷，由 PM 判定。
 - 注意：排查時曾於 moda_env 外執行一次 `ommd subagent create`（未隔離 HOME），僅讀取 `~/.claude/settings.json` 的警告，未寫入任何檔案，記錄於此。
+
+### 結案（lead，2026-12-25）
+- qa 補測完成（bdae1069d 腳本、447b29b83 驗收檔）：moda 路徑 stub 收到 reasoning_content 已解析，但互動 TUI／-p／stream-json 皆無顯示出口，qa 記 FAIL。
+- qa 回報排查期間曾於 moda_env 外執行一次 `ommd subagent create`（未隔離 HOME，僅讀警告、未寫入）。lead 記錄，不另派工。
+- 未判定。REQ-323「照常顯示」是 REQ 待釐清或實作缺陷，交 PM 判定。**Done：** 補測完成，FAIL 結果交 PM 判定。
+
+**狀態確認（lead，2026-12-25）：** 結案段已核對，無新進展、無新動作；待 PM 判定。**Done：** 同上結案段。

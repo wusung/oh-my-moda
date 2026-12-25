@@ -14,6 +14,31 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
 
+/// D-145：兩個 `HOME` 的分類不同時，順序不影響結果，也不會變寬鬆。
+#[test]
+fn the_stricter_class_wins() {
+    let guarded = |hit: fn(PathBuf) -> Hit, unresolvable| ToolClass::Guarded { hit: hit("/x".into()), unresolvable };
+    let (critical, write) = (guarded(Hit::CriticalRemoval, false), guarded(Hit::ProtectedWrite, false));
+    let (unknown, loop_) = (guarded(Hit::UnknownRemoval, false), ToolClass::UnresolvablePath("/x".into()));
+    let ask = ToolClass::AlwaysAsk("why".into());
+    let cases = [
+        (ask.clone(), critical.clone(), ask.clone()),
+        (ask.clone(), ToolClass::FsCommandInCwd, ask),
+        (critical.clone(), unknown.clone(), critical.clone()),
+        (write.clone(), unknown.clone(), write.clone()),
+        (critical.clone(), write.clone(), critical),
+        (write, loop_.clone(), guarded(Hit::ProtectedWrite, true)),
+        (unknown, guarded(Hit::ProtectedWrite, true), guarded(Hit::ProtectedWrite, true)),
+        (loop_.clone(), ToolClass::FsCommandInCwd, loop_),
+        (ToolClass::FsCommandInCwd, ToolClass::Other, ToolClass::Other),
+        (ToolClass::FsCommandInCwd, ToolClass::FsCommandInCwd, ToolClass::FsCommandInCwd),
+    ];
+    for (a, b, expected) in cases {
+        assert_eq!(stricter(a.clone(), b.clone()), expected, "{a:?} {b:?}");
+        assert_eq!(stricter(b.clone(), a.clone()), expected, "{b:?} {a:?}");
+    }
+}
+
 struct NoModel;
 
 #[async_trait]

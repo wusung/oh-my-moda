@@ -4,7 +4,7 @@ use hyper::header::HeaderValue;
 use hyper_util::client::proxy::matcher::Matcher;
 use url::{Host, Url};
 
-/// proxy 相關的環境變數；大寫優先，同 ommd 的其他連線。
+/// proxy 相關的環境變數；小寫優先，同 ommd 的其他連線（照 Claude Code）。
 #[derive(Default)]
 pub(super) struct ProxyEnv {
     http: Option<String>,
@@ -15,7 +15,7 @@ pub(super) struct ProxyEnv {
 impl ProxyEnv {
     pub(super) fn from_vars(vars: impl Fn(&str) -> Option<String>) -> Self {
         let get = |upper: &str| {
-            [upper.to_string(), upper.to_ascii_lowercase()].iter().find_map(|n| vars(n).filter(|v| !v.trim().is_empty()))
+            [upper.to_ascii_lowercase(), upper.to_string()].iter().find_map(|n| vars(n).filter(|v| !v.trim().is_empty()))
         };
         Self { http: get("HTTP_PROXY"), https: get("HTTPS_PROXY"), no_proxy: get("NO_PROXY").unwrap_or_default() }
     }
