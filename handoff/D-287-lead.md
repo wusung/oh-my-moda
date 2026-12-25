@@ -31,4 +31,51 @@
 - 目前名額滿（D-256 `swe-20262445`、FLAKY `swe-20262446`、SA-184 `swe-20262447`、`swe-20262449` 占用），未派。
 
 ## Reply
-（待派出。）
+
+### 狀態：阻擋中，未 commit、未開 PR（swe-20262453，worktree `D-287-swe-20262453`，base `9a3169fec`）
+
+需 lead 裁決：測試隔離（見下方「阻擋」）。修正本身已完成、未提交。
+
+### 修正（已寫入 worktree，未提交）
+- `crates/oh-my-moda-config/src/link_registry.rs`：新增 `registry_home()`，以 `getpwuid_r(geteuid())` 取 passwd 家目錄，不看 `$HOME`；`current()` 改用它。
+- `crates/oh-my-moda-agent/src/tool/sandbox/registry.rs` `dir()`：改用同一函式 `link_registry::registry_home()`。寫入端與讀取端共用一個函式；`link_registry::dir(home)`、masking、0700／0600、`make_reachable` 行為不變；`trust.rs` 未改；無 `#[ignore]`。
+
+### 測試（步驟 5）
+- 新增 `a_session_with_another_home_ignores_the_swap`（`crates/oh-my-moda-cli/tests/d226_sandbox_links.rs`）：會話一換 `ommd.json` 並保持；會話二 HOME=`home2`（不同）、同 HOME 對照各一輪；會話一結束後的會話三不執行 hook。
+- `sa314_support::Env` 加 `use_home()`（最小擴充，供切換 HOME）。
+- 修正前實跑（修正前失敗證據）：
+  ```
+  test a_session_with_another_home_ignores_the_swap ... FAILED
+  panicked at crates/oh-my-moda-cli/tests/d226_sandbox_links.rs:198:9:
+  home2：會話二執行了換上的 hook
+  test result: FAILED. 0 passed; 1 failed
+  ```
+- 修正後測試：**未執行**（見阻擋）。
+
+### 阻擋：登記位置 vs 測試隔離（需 lead 裁決）
+1. 登記改由 passwd 決定後，所有跑 sandbox 的測試都寫**真實家目錄** `/home/ubuntu/.local/state/ommd/sandbox`。該目錄同時被本機其他 ommd 會話使用（SA-060 驗收、D-289 試跑等行程仍在跑）。
+2. 我的測試造成一次事故：`a_damaged_registry_stops_the_command` 把 `links.json` 留為 `[]`（mtime 05:32:34，與我的測試執行吻合）。真實家目錄的 ommd 沙箱命令會因此回報登記損毀。**已於 05:42 移除該檔**（確認內容為 `[]`；`lock` 為 12-24 既有檔，未動）。損毀期間約 05:32–05:42，其他會話可能受影響。
+3. 其他風險（已存在於測試中）：`the_registry_cannot_be_made_unreachable` 會對真實 `~/.local` 做 `chmod 000` 再還原（panic 時不會還原）；`the_registry_is_out_of_reach_inside_the_sandbox` 會嘗試 `mv` 真實 `~/.local`（依賴沙箱拒絕）。
+4. 隔離替代方案不可用：`unshare -rm` 回 `uid_map: Operation not permitted`。
+5. 後果：合入後，本機任何 `cargo test --workspace`（含 sandbox 測試）都會寫真實登記。
+
+**建議（請 lead 裁決，我未自行加入）：**
+- **A（推薦）**：`oh-my-moda-config` 加 cargo feature（僅 cli 的 dev-dependency 啟用，release 不編入）；該 feature 下才讀測試用的登記根目錄環境變數，測試各自指向 tempdir。正式行為仍由 passwd 決定。代價：新增測試 seam，需 lead 核可。
+- **B**：sandbox 整合測試只在 CI 乾淨 runner 執行，本機不跑。代價：本機無法驗 AC-073-44，需 qa 在隔離環境驗證。
+
+### 測試覆蓋變更（需 lead 知悉）
+- 移除 `the_registry_is_out_of_reach_inside_the_sandbox` 結尾「通往登記目錄的路徑被改寫」段（原用測試 HOME 的 `.local` 符號連結模擬）。登記路徑已不在測試 HOME 內，且在真實家目錄做此測試不安全。若要保留，需依 A 或 B 另行設計。
+- 其他 D-226 測試的登記路徑斷言改為 passwd 家目錄（`registry()`），並以 `serial()` 互斥鎖串行化（共用同一份登記檔）。
+
+### 已通過（不觸碰登記）
+- `cargo check --workspace --tests`：`EXIT=0`（最終狀態重跑，無 touched 檔案警告）。
+- `python3 -I scripts/py/module_lint.py`（worktree 根目錄）：`MODULE-LINT OK 1042`。
+- `cargo test --workspace --no-fail-fast`：**未執行**（會寫真實登記，見阻擋）。
+
+### fail-open 疑點（PR 說明用；程式碼推斷，未實跑）
+- `link_registry.rs` `current()`：讀取失敗 → 空 `Expected` → `place()` 回 `Direct` → 直接開啟 `ommd.json`。
+- 可達性取決於沙箱命令能否改動登記目錄的祖先（例如 rename `.local`）且 masking 未涵蓋；本次未驗證。依 lead 裁定，另登錄 defect，不併入本單。
+
+### 未做
+- 未 commit、未執行 `task_pr.py open D-287`、未開 PR。
+- worktree 保留未提交改動（4 檔：`registry.rs`、`link_registry.rs`、`d226_sandbox_links.rs`、`sa314_support/mod.rs`），待 lead 裁決 A／B 後續做。
