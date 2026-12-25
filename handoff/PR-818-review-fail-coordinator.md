@@ -68,3 +68,21 @@
 
 **未完成：** 推送仍需 pr-open.sh（本 agent session 不能執行，未推送、未 gh pr merge）。
 **需 coordinator：** `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-open.sh pr/no-release "<標題>" <說明檔>`。
+
+### Reply（agent 2026-12-25，第三輪：依使用者「不再管理版本，都用 main or hash」）
+
+**新 head（本機，未推送）：`23ff1da91`**（分支 `pr/no-release`，merge main `78b22959a`；對 main 的 diff 25 檔全在 scripts/、.claude/、.github/，範圍外 0）。
+
+**改了什麼**
+1. `regress_line.py`：main 模式（stamp 的 semver 含 `-main.g`）改用 commit 祖先關係：`pick_base_main`、`same_line_rows(cur_h=…)`、`regressed(cur_h=…)`、`flaky(cur_h=…)`。不排序版號、不分版本線；`--line` 在 main 模式不生效。這修掉「main 報告版本鍵全相同 → regressed 恆 None」與「flaky 取 0 份」。
+2. `regress-acceptance.sh`：main 部署不取版號 tag 作基準（`lf` 清空，基準改由 `regress_line.py base` 以祖先決定，取代「固定最後正式版」）。基準執行檔 `.prev` 改以 `--version` 的 hash 後綴對照基準報告 hash，main 版本不再被拒（修掉 review 第 2 點）。flaky 呼叫補 `--stamp`。
+3. `ci.yml`／`deploy-ommd.sh`：main 建置版本欄位改為固定佔位 `0.0.0-main.g<sha9>`（Cargo 需要 semver）；部署只驗 hash 後綴與 BUILDINFO commit，不讀版號。`release.md` 同步。拿掉寫死的 `0.12.0` 基底。
+4. 測試：`test_regress_line` 新增 `MainMode` 4 項（基準取最新祖先報告、非祖先報告排除、回歸跨 hash 判定、模式偵測）。`test_regress*` 87 OK、`test_deploy*` OK、`deploy-ci-test` 176 OK（測試期待字串同步改為佔位版本）、bash_lint OK 3、module_lint OK 1029。
+
+**未處理（需另案，非本 PR 範圍，請 coordinator 決定）**
+- 驗收判定 `regress_line.py verdict --line` 仍以驗收檔的版本標題（`0.x.y`）比對；要改成 hash 祖先需改 `docs/acceptance` 判定格式，影響 acc_stale／test_acc_verdict_version（仍含 0.12.0 測試字串）。這是「驗收一律 hash」的剩餘項目。
+- `test_verifyfail_route.py` 內仍有 0.12.0 字串（非回歸路徑）。
+- 備註項：`deploy-ommd.sh` 的 `--main` 鎖 fd 7 被背景 swe-ommd-reload 繼承；`scripts/dashboard-data.sh`、`release-status.sh` 仍呼叫 `release.sh --lines`。兩項未修，與版本識別無直接關係。
+- review 第 4 點與 `supersede` 只認 `-rc`：`pump.sh` 規則 6b 對 main 部署不停止回歸（未改）。
+
+**需 coordinator 推送**：`pr-open.sh pr/no-release "<標題>" <說明檔>`（本 agent 不能執行）。

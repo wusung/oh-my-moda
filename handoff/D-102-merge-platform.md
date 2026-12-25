@@ -34,3 +34,5 @@ fc6f61aa0 D-102: 頂層 /<外掛技能> 分派
 ```
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #816 ce127e6df7895d72b6f477e1dae3d02db8890294（pr_merge.py）
