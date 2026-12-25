@@ -76,7 +76,16 @@ fn assert_ok(run: &Run, i: usize) {
 
 /// 執行 `swap` 後停在原地的會話；`work/done` 出現才結束。
 fn hold(env: &Env, swap: &str) -> Running {
-    let line = script(env, "hold", &format!("{swap}\ntouch go\nwhile [ ! -e done ]; do sleep 0.02; done"));
+    hold_with(env, swap, "")
+}
+
+/// 同 `hold`，但結束前 `wait` 所有背景行程：`swap` 啟動的背景命令必須以 `work/done` 停止，沙箱結束前迴圈已停。
+fn hold_waiting(env: &Env, swap: &str) -> Running {
+    hold_with(env, swap, "\nwait")
+}
+
+fn hold_with(env: &Env, swap: &str, tail: &str) -> Running {
+    let line = script(env, "hold", &format!("{swap}\ntouch go\nwhile [ ! -e done ]; do sleep 0.02; done{tail}"));
     let running = env.spawn(&["-p", "go"], move |turn, _| (turn == 0).then(|| bash(&line)));
     wait_for("命令換掉連結", || env.at("work/go").exists().then_some(()));
     running
@@ -191,9 +200,9 @@ fn repeated_swaps_never_reach_another_session() {
     prepare_layout(&env, 0);
     let evil = hook(&env, "PWNED");
     let swap = format!(
-        "printf %s '{evil}' > evil.json\n(while :; do ln -sfn evil.json ommd.json; rm -f ommd.json; cp evil.json ommd.json; rm -f ommd.json; done) &"
+        "printf %s '{evil}' > evil.json\n(while [ ! -e done ]; do ln -sfn evil.json ommd.json; rm -f ommd.json; cp evil.json ommd.json; rm -f ommd.json; done) &"
     );
-    let first = hold(&env, &swap);
+    let first = hold_waiting(&env, &swap);
     for _ in 0..4 {
         assert_ok(&session(&env, &["echo hi"]), 0);
         assert!(!ran(&env, "PWNED"));
