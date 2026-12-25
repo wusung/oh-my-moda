@@ -568,9 +568,9 @@ def ac07():
     sl = wait_exists(os.path.join(sub, "m07-sl"), 25)
     sleep(3)
     t.send("hi\r")
-    prompt = t.wait(r"Allow this action", 40)
+    prompt = t.wait(r"Do you want to proceed\?", 40)   # SA-355 M12：核准選單（取代 Allow this action）
     allow_absent = not exists(sub, "m07-allow")
-    t.send("n")
+    t.send("2")   # SA-355 M12：No（數字鍵直接作答，中斷回合）
     sleep(1)
     t.kill()
     # 選 Yes（另一個家目錄，避免沿用上面的紀錄）
@@ -587,7 +587,7 @@ def ac07():
     sleep(3)
     t2.send("hi\r")
     ran = wait_exists(os.path.join(sub2, "m07-allow"), 30)
-    asked_y = bool(re.search(r"Allow this action", t2.text()))
+    asked_y = bool(re.search(r"Do you want to proceed\?", t2.text()))
     t2.kill()
     check("AC-293-07", seen2 and sl and prompt and allow_absent and seen_y and ran and not asked_y,
           "第二種對話框=%s（No）；No 後 statusLine 執行=%s；送出 touch 後出現核准詢問=%s、檔案未建立=%s；Yes：第二種對話框=%s、無需核准即執行=%s（詢問=%s）" % (
@@ -800,9 +800,9 @@ def ac17():
     t = PTY([], p, env_of(home, tagc))
     asked_c = t.wait(MCP_ASK, 8)
     t.send("hi\r")
-    t.wait(r"Allow this action", 25)
-    if re.search(r"Allow this action", t.text()):
-        t.send("y")
+    t.wait(r"Do you want to proceed\?", 25)
+    if re.search(r"Do you want to proceed\?", t.text()):
+        t.send("1")   # SA-355 M12：Yes（數字鍵直接作答；y 不再作用）
     made = wait_exists(os.path.join(p, "mcp17c"), 30)
     t.kill()
     c_ok = (not asked_c) and made
