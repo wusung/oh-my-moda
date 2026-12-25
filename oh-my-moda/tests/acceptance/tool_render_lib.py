@@ -11,10 +11,43 @@ BASH = lambda cmd: ("bash", {"command": cmd, "description": "qa"})
 MARKER = re.search(r"\b0\.[89]\.\d+", VERSION) is not None      # v0.8.0、v0.9.0：說明文字前印獨立的 assistant 標籤行；v0.10.0 起改為 ● 前綴（REQ-207 FR-207-02、07）
 TEE, IND = ("  ⎿  ", " " * 5) if NEW else ("⎿ ", "  ")      # 結果區塊第一列與後續列的開頭：v0.11.0 起依 REQ-315 FR-315-09（D-215）
 BAD = ["Manual 模式", "需逐次核准"]
-ASK = "Allow this action?"
+ASK = "Allow this action?"      # 文字詢問的問題列（小終端退回 `Allow this action? [y/n]:`，REQ-316 FR-316-26～28）
+ASK_MENU = re.compile(r"^ Do you want to .+\?\s*$", re.M)   # v0.12.0 選單的問題列（REQ-316 FR-316-08 縮排 1；標題與問題依 REQ-316 畫面表）
 DECO = ["●", "⎿", "\x1b", "\r"] + list("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
 INLINE = re.compile(r"^\s*[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Bash \((\d+)s\)")                 # 工具執行中的 spinner 列（FR-200-04）
 PROGRESS = re.compile(r"^\s*(?:[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] \S+ \(|[·✢*✶✻✽] \S+…)")      # 任何工作中的指示：spinner 列或 REQ-207 進度列
+
+
+def count_asks(text):
+    """畫面上可見的核准詢問數（選單問題列＋文字詢問問題列）。"""
+    return text.count(ASK) + len(ASK_MENU.findall(text))
+
+
+def asks(text):
+    """畫面是否在等核准（選單或文字詢問）。"""
+    return count_asks(text) > 0
+
+
+def wait_asks(c, t=20):
+    """等待畫面出現核准詢問（選單或文字詢問）；逾時回傳 False。"""
+    end = time.time() + t
+    while time.time() < end:
+        if asks(c.screen()):
+            return True
+        time.sleep(0.15)
+    return False
+
+
+def pick_yes(c):
+    """選 Yes：送數字鍵 1（選單的數字鍵即回答，不需 Enter）。"""
+    c.tm("send-keys", "-t", c.tag, "-l", "1")
+    time.sleep(0.3)
+
+
+def pick_no(c):
+    """選 No：送數字鍵 2。"""
+    c.tm("send-keys", "-t", c.tag, "-l", "2")
+    time.sleep(0.3)
 
 
 def is_cls(r):
@@ -166,7 +199,7 @@ def c7auto(name, flags, tool="bash", **kw):
     def f():
         c = T("p" + name, [BASH("echo QA-P%d" % k) if tool == "bash" else ("write", {"path": "w%d.txt" % k, "content": "QA"}) for k in (1, 2, 3)], **kw).go(*flags)
         L = c.end(); turn = "\n".join(L[max(0, next((i for i, x in enumerate(L) if re.match(r"^[>❯] go$", x)), 0)):])
-        hit = [w for w in BAD + ["auto-approved", ASK, "Permission required"] if w in turn]
+        hit = [w for w in BAD + ["auto-approved", ASK, "Permission required"] if w in turn] + (["Do you want to …?（選單）"] if ASK_MENU.search(turn) else [])
         c.verdict("7-" + name, len(heads(L, "Bash" if tool == "bash" else "Write")) == 3 and c.errors() == [False] * 3 and not hit,
                   "%s：標頭 %d 行、工具結果 is_error=%s、送出後的畫面含權限行=%s" % (" ".join(flags), len(heads(L, "Bash" if tool == "bash" else "Write")), c.errors(), hit))
         if "--permission-prompts" in flags:     # AC-200-07「輸出中不出現 auto-approved」：只看送出訊息之後，啟動警告不算（PM 裁決 2026-12-23）
@@ -177,16 +210,18 @@ def c7auto(name, flags, tool="bash", **kw):
 
 def c7user():
     c = T("puser", [BASH("echo QA-P%d" % k) for k in (1, 2, 3)]).go("--permission-prompts", "user")
-    asked = []
+    asked = []                              # 每次詢問：(畫面上可見的詢問數, 選單內容是否為本次的指令)；選單回答後即自畫面移除，故逐次判定而非累計
     for k in (1, 2, 3):
-        c.wait(r"(?s)(?:%s.*){%d}" % (re.escape(ASK), k), 20) if c.ready else None
+        wait_asks(c, 20) if c.ready else None
         time.sleep(1)                       # 多等 1 秒，重複詢問會在這裡出現
-        asked.append(c.screen().count(ASK))
-        c.key("y")
+        scr = c.screen()
+        seg = scr[scr.rfind("Bash command"):scr.rfind("Do you want to")] if "Bash command" in scr else ""
+        asked.append((count_asks(scr), ("    echo QA-P%d" % k) in seg))
+        pick_yes(c)                         # 選 Yes（數字鍵 1）；v0.12.0 起 y 不作用
     L = c.end(); s = "\n".join(L)
     hit = [w for w in BAD + ["auto-approved"] if w in s]
-    c.verdict("7-user", asked == [1, 2, 3] and s.count(ASK) == 3 and len(heads(L)) == 3 and c.errors() == [False] * 3 and not hit,
-              "--permission-prompts user：三次呼叫時累計詢問 %s 次（應為 1、2、3）、is_error=%s、矛盾字樣=%s" % (asked, c.errors(), hit))
+    c.verdict("7-user", asked == [(1, True)] * 3 and len(heads(L)) == 3 and c.errors() == [False] * 3 and not hit,
+              "--permission-prompts user：三次呼叫各顯示一個詢問且內容為本次指令 %s（應為 [(1, True)]×3）、is_error=%s、矛盾字樣=%s" % (asked, c.errors(), hit))
 
 
 def c9(auto):
