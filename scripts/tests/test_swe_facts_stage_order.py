@@ -270,5 +270,80 @@ class BackportSealed(Repo):
         self.assertEqual(self.stage()[0], "seal")
 
 
+class LeadHold(Repo):
+    """SWE-hold（2026-12-26）：派工單內 **停放（lead 裁決）：** → held，不催 swe；已合入者不受影響。"""
+
+    def hold(self):
+        self.ticket.write_text(self.ticket.read_text(encoding="utf-8") + "\n**停放（lead 裁決）：** 2026-12-26 不開 PR，等 #813 合入\n")
+        age(self.ticket, 600)
+
+    def test_dirty_without_marker_is_dev(self):
+        (self.wt / "s.sh").write_text("echo 3\n")
+        self.assertEqual(self.stage()[0], "dev")
+
+    def test_dirty_with_marker_is_held(self):
+        (self.wt / "s.sh").write_text("echo 3\n")
+        self.hold()
+        st, tid, msg = self.stage()
+        self.assertEqual((st, tid), ("held", TID), msg)
+        self.assertIn("worktree 不動", msg)
+
+    def test_marker_with_half_width_colon_is_held(self):
+        (self.wt / "s.sh").write_text("echo 3\n")
+        self.ticket.write_text(self.ticket.read_text(encoding="utf-8") + "\n**停放（lead 裁決）:** 停\n")
+        age(self.ticket, 600)
+        self.assertEqual(self.stage()[0], "held")
+
+    def test_marker_in_plain_text_is_not_held(self):
+        (self.wt / "s.sh").write_text("echo 3\n")
+        self.ticket.write_text(self.ticket.read_text(encoding="utf-8") + "\n說明：不要寫成 **停放（lead 裁決）：** 這種標記\n")
+        age(self.ticket, 600)
+        self.assertEqual(self.stage()[0], "dev")
+
+    def test_marker_in_fence_or_quote_is_not_held(self):
+        (self.wt / "s.sh").write_text("echo 3\n")
+        self.ticket.write_text(self.ticket.read_text(encoding="utf-8") + "\n```\n**停放（lead 裁決）：** 範例\n```\n> **停放（lead 裁決）：** 引用\n")
+        age(self.ticket, 600)
+        self.assertEqual(self.stage()[0], "dev")
+
+    def test_hold_beats_reject_and_newer_verify_fail(self):
+        """PR #827 review：退回（verify-fail 比 PR 紀錄新）＋停放 → held，不是 fix／conflict。"""
+        (self.wt / "s.sh").write_text("echo 3\n")
+        self.record(body="## D-31\n")
+        self.reject(ago=60)
+        self.hold()
+        self.assertEqual(self.stage()[0], "held")
+
+    def test_reedited_old_marker_ticket_does_not_hold(self):
+        """PR #828 review：舊單（編號較小）有標記、之後又被編輯（mtime 最新）；較新的派工單無標記 → 不停放（以編號為準，不比 mtime）。"""
+        old = self.hd / f"{TID}-swe-82.md"
+        old.write_text("**Task ID:** D-31\n\n**停放（lead 裁決）：** 舊\n")
+        age(old, 0)
+        self.assertFalse(swe_facts.task_held(self.ctx, TID))
+
+    def test_backport_and_rel_label_prefixes(self):
+        """PR #828 review：同前綴的 backport 單不算本任務；rel-swe 單照編號判定。"""
+        bp = self.hd / f"{TID}-backport-v0.10.0-rel-swe-90.md"
+        bp.write_text("**停放（lead 裁決）：** 他單\n")
+        age(bp, 0)
+        self.assertFalse(swe_facts.task_held(self.ctx, TID))
+        rel = self.hd / f"{TID}-rel-swe-91.md"
+        rel.write_text("**停放（lead 裁決）：** 本任務\n")
+        age(rel, 0)
+        self.assertTrue(swe_facts.task_held(self.ctx, TID))
+
+    def test_cli_held_exit_codes(self):
+        """swe-fix-start.sh 用的 CLI：停放 → 0，否則 1。"""
+        self.hold()
+        self.assertEqual(swe_facts.main(["--root", str(self.root), "held", TID]), 0)
+        self.assertEqual(swe_facts.main(["--root", str(self.root), "held", "D-99"]), 1)
+
+    def test_merged_record_beats_hold(self):
+        self.record(body="## D-31\n", merged=True)
+        self.hold()
+        self.assertNotEqual(self.stage()[0], "held")
+
+
 if __name__ == "__main__":
     unittest.main()
+

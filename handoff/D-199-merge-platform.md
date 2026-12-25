@@ -2,9 +2,9 @@
 **PR:** #825 https://github.com/wusung/oh-my-moda/pull/825
 **分支：** D-199-swe-20262434
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-199-swe-20262434
-**Head：** 7d11ba3aed266211d81373999de0467ec0c4caf0
-**標題：** 工具執行中訊息在該批工具結束後送給模型
-**開立：** task_pr.py 2026-12-26 01:47:50（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** 207806c7708c0d492210c00a34a662a0f5c087bf
+**標題：** [D-199] 工具執行中訊息在該批工具結束後送給模型
+**開立：** task_pr.py 2026-12-26 02:50:12（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-199
@@ -22,6 +22,8 @@
 **解衝突（2026-12-26）：** hook 的工作目錄取 main 的 `exec_cwd::current()`（D-284）；接線改為 `Agent::with_mid_turn_inbox`，`interactive_loop` 不增加行數，模組基準只下修。
 
 **修正內容（測試）：** D-198 CLI 測試更新為 D-199 送達時序（固定底部區）；Plain 視圖維持回合結束送出（FR-308-09）。`enter_racing_a_prompt` 競態修正：等到請求實際含 racing 才斷言（300 次壓力測試通過）。
+
+**退回修正（FR-201-04）：** 工作中送出的長貼上在畫面上整段顯示。現在與閒置時相同，摺疊為 `[Pasted text #N +M lines]`，編號共用；送給模型的仍是完整內容。新增 `long_paste_sent_mid_turn_is_folded_on_screen`。
 
 **交接單：** `/home/ubuntu/Workspace/oh-my-moda/handoff/D-199-swe-20262434.md`
 
