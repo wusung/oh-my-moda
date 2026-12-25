@@ -26,7 +26,7 @@ notify_all() {
   local tab label pane msg facts
   command herdr tab list --workspace $WS | jq -r '.result.tabs[] | "\(.tab_id)\t\(.label)"' |
   while IFS=$'\t' read -r tab label; do
-    case "$label" in lead|pm|sa|platform|swe-*) ;; *) continue ;; esac
+    case "$label" in lead|architect|pm|sa|platform|swe-*) ;; *) continue ;; esac
     pane=$(command herdr pane list --workspace $WS | jq -r --arg t "$tab" '[.result.panes[]|select(.tab_id==$t)][0].pane_id')
     msg="後端額度已恢復（先前 402 錢包餘額不足，之前的請求都沒有執行）。AGENTS.md 已更新至 $(git -C $ROOT log -1 --format=%h -- AGENTS.md)，先 Read /home/ubuntu/Workspace/oh-my-moda/AGENTS.md 與 /home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/roles.md 自己角色那一節（platform 看 platform 節「部署」），再 Read 你最近的交接單，從尚未完成的步驟繼續。"
     if [[ "$label" == swe-* ]]; then

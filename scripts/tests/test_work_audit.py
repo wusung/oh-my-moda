@@ -19,7 +19,7 @@ import work_audit as W  # noqa: E402
 
 GENV = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
         "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
-RESIDENT = {"1": "wD:p12", "lead": "wD:pT", "pm": "wD:pW", "sa": "wD:p18", "platform": "wD:pZ", "triage": "wD:pF8"}
+RESIDENT = {"1": "wD:p12", "lead": "wD:pT", "pm": "wD:pW", "sa": "wD:p18", "platform": "wD:pZ", "triage": "wD:pF8", "architect": "wD:p3BK"}
 BACKLOG_HEAD = "# Backlog\n\n| ID | Source | Item | Status | Priority | Work Stream | Notes |\n|----|----|----|----|----|----|----|\n"
 FAKE_HERDR = """#!/bin/sh
 case "$1 $2" in
