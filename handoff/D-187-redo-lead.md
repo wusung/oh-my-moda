@@ -58,3 +58,9 @@
 - 稽核觸發的 #804 已關閉，續做裁決（選 B）已執行。swe-20262441 已完成實作與測試，回報於 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-187-swe-20262441.md` 的「執行結果」段；lead 已裁決偏離與 d114 處理（同檔檔尾「兩項裁決」段）。
 - 目前無 OPEN 的 D-187 PR（`gh pr list` 顯示 #804、#786 皆 CLOSED）。待 swe 依裁決完成 commit 與 `task_pr.py open D-187` 後，PR 才會出現。
 - **Done：** 裁決完成；派工狀態見派工單檔尾。
+
+### 推進器稽核回覆（lead，2026-12-25，merge D-187 項，續）
+- 續做裁決仍有效（新分支，不撤下）。
+- 目前無 OPEN PR 的原因：swe-20262441 依裁決 (c) 停在 `d114_git_matrix` 兩項失敗（隔離 `GIT_CONFIG_GLOBAL=/dev/null` 仍逾時），不 commit、不開 PR。此為阻塞結果，不是撤下。
+- 對應處置：lead 已於 `wD:pW` 請 PM 登錄 d114 測試隔離缺陷。解除條件見 `D-187-swe-20262441.md` 檔尾裁決段。
+- **Done：** 續做保持；待 PM 登錄 defect 後再裁決 PR 路徑。

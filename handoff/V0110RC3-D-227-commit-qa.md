@@ -69,3 +69,7 @@ Date:   Fri Dec 25 04:21:36 2026 +0800
 
 ### 推進器稽核回覆（lead，2026-12-25，66 分提醒）
 - 無新動作。等待 PM 判定 AC-073-42 並登錄 defect。**Done：** 同上。
+
+### 推進器稽核回覆（lead，2026-12-25，本輪）
+- 已於 `wD:pW` 通知 PM 待判定：AC-073-42 FAIL 與 defect 登錄。lead 不登錄、不派 dev。
+- 本單無 lead 待辦。**Done：** 待 PM 判定；本單歸檔不變（`D-227.sh` 在 `ommd-sandbox/qa-pending/`）。

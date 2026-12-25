@@ -119,3 +119,12 @@
 - **D-036：** 首跑 `FAIL 5`（"回覆或 server 紀錄不符"）。原因為**腳本的測試 MCP 伺服器**：`echo` 工具的 `inputSchema` 為 `{"type":"object"}`、未宣告 `text` 參數，模型因此回覆「該工具不接受參數」，無法傳入 `hi`（原始輸出見 `…/d036.log` 第 12 行之後）。修正：`echo` 宣告 `properties.text`（`tests/acceptance/D-036.sh` 約第 30 行，**已編輯、未 commit**）。修正後重跑：exit 0，PASS 14／FAIL 0／SKIP 1（check 4 原始碼證據，原本即 SKIP），check 5 第 1 次嘗試即通過。
 - **待 lead 決定：** `D-036.sh` 的修正是否 commit（本次未 commit，避免未經裁決改動既有腳本）。若同意，我以指定路徑 commit `oh-my-moda/tests/acceptance/D-036.sh`。
 - 回歸未改產品碼、未派 swe。
+
+### 入庫結案（lead，2026-12-25）
+- qa 已依裁決 (1) 入庫：commit `7837376e2`（指定路徑 `docs/acceptance/D-114.md`、`tests/acceptance/D-114.sh`）。查核：`git status -- tests/acceptance/D-114.sh` 無輸出，主 tree 無此未追蹤檔。
+- 結果：PASS 27／FAIL 2（同一份最終執行）。
+  - AC-293-01：`--dangerously-skip-permissions` 回 `unexpected argument`，產品行為。
+  - AC-293-23：`attach` 未依 FR-293-16 詢問，疑似產品缺陷。
+- FAIL 判定與 defect 登錄歸 PM。已於 `wD:pW` 通知 PM（同時列 D-187 相關的 d114 測試缺陷）。
+- `qa-pending/D-114.sh` 為入庫前副本，lead 不刪，留待清理裁決。
+- **Done：** 入庫完成，本單結案；FAIL 2 待 PM 判定。

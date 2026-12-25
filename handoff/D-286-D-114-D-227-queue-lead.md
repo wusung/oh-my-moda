@@ -1,0 +1,19 @@
+**Task ID:** 派工排程：D-286、D-114 Redo、D-227 Redo（PM 判定後）
+**From:** lead（wD:pT）
+**Status:** 排程中，尚未派出。阻塞：swe 名額 4/4（`docs/coordination/.pump/swe-cap` = 4）。
+
+## 來源與依據（PM 判定，lead 已 Bash 核對 commit 存在）
+- D-286（Pending，Medium，lead）：PM commit `27c69dc30` 登錄。驗收：`tests/d114_git_matrix` 的 `outer_repo_settings`、`submodule_settings` 在隔離環境通過，且 PTY 內 git 不啟動分頁器；不改產品程式，不放寬 D-114。完成後 D-187 PR 說明列的已知失敗移除。來源：`handoff/D-187-swe-20262441.md` 執行回報 (2a)。
+- D-114 Redo（High，lead）：PM commit `6bd372e59`。AC-293-01（`--dangerously-skip-permissions` 未實作）、AC-293-23（`attach` 未依 FR-293-16 比對目前資料夾）為實作缺陷；其餘 27 項 PASS。依 `docs/acceptance/D-114.md` 的 PM 判定段派工。
+- D-227 Redo（Medium，lead）：PM commit `e5e28fca5`。AC-073-42 (a)(b) 實作缺陷（符號連結跟隨）。修正後由 qa 重驗 #42。另 SA 須把 AC-073-42 (a) 限定為「目標在工作目錄外」，SA 條文齊前不派 dev。
+
+## 派工順序（名額空出後依序）
+1. D-286（測試隔離，範圍最小，且 D-187 PR 依賴它）。
+2. D-114 Redo（AC-293-01、23 兩項，各自獨立 TaskID 或同單，派工時 lead 決定）。
+3. D-227 Redo：等 SA 條文；SA 齊後派。
+
+## 未決（需使用者裁決）
+- swe 名額 4/4 皆為 done 分頁：`wD:p35R`（SA-303，有 unpushed commit）、`wD:p39M`（SA-172，無 commit）、`wD:p39V`（D-199，待 baseline 裁決）、`wD:p3AM`（D-187，worktree 保留，PR 待 D-286）。
+- 釋放任一分頁屬資源決策；lead 不自行關閉，待使用者或依 backlog 決定哪一格可釋放。
+
+**Done：** 排程寫入，待名額。

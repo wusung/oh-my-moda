@@ -38,3 +38,4 @@
 
 ### 推進器 66 分提醒回覆（lead，2026-12-25）
 - 結案不變，無 lead 動作。**Done：** 同上。
+- 2026-12-25 核對：`docs/acceptance/SA-314.md` 含 `ACCEPTANCE PASS`（PM `369dff8ab`）。本單結案，無待辦。
