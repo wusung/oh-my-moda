@@ -10,7 +10,10 @@ import sys
 sys.path.insert(0, sys.argv[3])
 from qa_lib import *
 os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
-ASK = r"Allow this action\?"
+ASK = r"1\. Yes[ \t]*\n[ \t]*(?:❯[ \t]*)?2\. No"    # SA-355 M12：核准改為 Yes／No 選單（舊：Allow this action?）
+def pick(c, a):   # n＝數字 2 = No（不送 Enter；選 No 會中斷回合）；y＝Enter = 游標所在的 Yes
+    if a == "n": c.tm("send-keys", "-t", c.tag, "-l", "2")
+    else: c.tm("send-keys", "-t", c.tag, "Enter")
 # qa_lib 的 stub 只會回文字或工具；特殊 content 以記號代替，送出前換掉，並計數確認真的換過
 SPECIAL = {"@@THINKING": [{"type": "thinking", "thinking": "I should decide whether to allow this.", "signature": "qa"}], "@@NOCONTENT": []}
 SWAPPED = {}
@@ -66,7 +69,7 @@ class T:
         asked = early = False; end = time.time() + 25
         while time.time() < end:
             scr = s.c.screen()
-            if not asked and len(re.findall(ASK, scr)) > a0: asked = True; time.sleep(.5); early = s.ran(); s.c.key(reply); end = time.time() + 8
+            if not asked and len(re.findall(ASK, scr)) > a0: asked = True; time.sleep(.5); early = s.ran(); pick(s.c, reply); end = time.time() + 8
             if scr.count("STUB-DONE") > d0: break
             time.sleep(.15)
         time.sleep(.5); return asked, early, s.ran()
