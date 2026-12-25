@@ -39,6 +39,20 @@ fn mid_turn_takes_messages_and_leaves_commands() {
     assert!(s.queue.take_mid_turn().is_empty());
 }
 
+/// AC-308-06：換會話或離開的命令之後的訊息不提前送進目前的會話。
+#[test]
+fn mid_turn_stops_at_a_command_that_leaves_the_session() {
+    for command in ["/clear", "/clear old", "/reset", "/new", "/resume", "/teleport", "/exit", "quit"] {
+        let mut s = Session::default();
+        s.feed(b"m1\n").feed(b"/compact\n").feed(b"m2\n");
+        s.feed(format!("{command}\n").as_bytes()).feed(b"after\n");
+        assert_eq!(s.queue.take_mid_turn().into_iter().map(|i| i.text).collect::<Vec<_>>(), ["m1", "m2"], "{command}");
+        assert_eq!(s.batch(), ["/compact"]);
+        assert_eq!(s.batch(), [command]);
+        assert_eq!(s.batch(), ["after"]);
+    }
+}
+
 #[test]
 fn enter_moves_the_line_and_keeps_the_draft() {
     let mut s = Session::default();

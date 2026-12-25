@@ -4,7 +4,7 @@
 //! 畫面顯示、↑ 取回、回合結束後送出都讀這個佇列。只有使用固定底部區時才排入，
 //! 逐行輸出時完整的行仍留在 `stdin_gate`，由主輸入迴圈逐行讀取（FR-308-09）。
 //!
-//! 佇列只由監看執行緒（回合中）與主迴圈（回合之間）修改，兩者不會同時進行。
+//! 監看執行緒（回合中）、`Agent`（工具批次結束時取件）與主迴圈（回合之間）都會修改佇列，由 `QUEUE` 的鎖互斥。
 
 use crate::bottom_bar;
 use crate::bottom_bar::edit::{plain_text, shown_text, Editor, Fed, Item as Key};
@@ -17,6 +17,10 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 const CTRL_D: u8 = 0x04;
 const ESC: u8 = 0x1b;
+
+/// 換會話的命令（同 `interactive/session_switch.rs` 的 `command`）與離開的命令。
+const LEAVES_SESSION: [&str; 9] =
+    ["/clear", "/exit", "/new", "/quit", "/reset", "/resume", "/teleport", "exit", "quit"];
 
 static QUEUE: Mutex<Queue> = Mutex::new(Queue { items: Vec::new(), full: false });
 
@@ -56,6 +60,12 @@ impl Item {
         };
         let shown = strip_terminal_controls(&shown_text(&keys)).trim().to_string();
         Some(Self { kind, alone, keys, text, shown })
+    }
+
+    /// 執行後會換到另一個會話或離開的命令；之後的訊息不屬於目前的會話。
+    fn leaves_session(&self) -> bool {
+        let head = self.text.split_whitespace().next().unwrap_or("");
+        self.kind == Kind::Slash && LEAVES_SESSION.contains(&head)
     }
 
     /// 輸入列的內容，長貼上存入 `paste` 並換成 `[Pasted text #N +M lines]`（FR-201-04）。
@@ -175,11 +185,14 @@ impl Queue {
         keys
     }
 
-    /// D-199：工具批次結束後送出的一般訊息。取走所有一般訊息（啟動前預打的除外）；`/` 與 `!` 命令留在佇列。
+    /// D-199：工具批次結束後送出的一般訊息（啟動前預打的除外）；`/` 與 `!` 命令留在佇列。
+    /// 遇到換會話或離開的命令就停止：之後的訊息要等命令執行後才送（AC-308-06）。
     fn take_mid_turn(&mut self) -> Vec<Item> {
-        let (taken, kept): (Vec<Item>, Vec<Item>) = std::mem::take(&mut self.items)
-            .into_iter()
-            .partition(|i| i.kind == Kind::Message && !i.alone);
+        let end = self.items.iter().position(Item::leaves_session).unwrap_or(self.items.len());
+        let later = self.items.split_off(end);
+        let (taken, mut kept): (Vec<Item>, Vec<Item>) =
+            std::mem::take(&mut self.items).into_iter().partition(|i| i.kind == Kind::Message && !i.alone);
+        kept.extend(later);
         self.items = kept;
         if !taken.is_empty() {
             self.full = false;

@@ -117,6 +117,23 @@ fn long_paste_sent_mid_turn_is_folded_on_screen() {
     assert_lines(&history, "❯ [Pasted text #2 +4 lines]", 1);
 }
 
+/// AC-308-06（D-199）：工具執行中依序排入 `/clear`、`after` → `after` 不隨工具結果送出，由新會話處理。
+#[test]
+fn message_after_clear_waits_for_the_new_session() {
+    let stub = Stub::start(vec![bash("t1", "echo tool-done")]);
+    let Some(screen) = Screen::start(&stub, SIZE, "--allowedTools \"Bash(echo *)\"") else { return };
+    screen.go(&stub);
+    screen.enqueue("before", &["❯ before"]);
+    screen.enqueue("/clear", &["❯ before", "❯ /clear"]);
+    screen.enqueue("after", &["❯ before", "❯ /clear", "❯ after"]);
+    stub.release(1);
+    assert_eq!(last_user(&stub.request(2, &screen)), [format!("{NOTE}\nbefore")]);
+    screen.wait_queue(&["❯ /clear", "❯ after"]);
+    stub.release(3);
+    assert_eq!(all_user(&stub.request(3, &screen)), ["after"]);
+    screen.wait_idle("");
+}
+
 /// 沒有 bracketed paste 標記的整批多行：與閒置時相同，視為一則；含 `/` 命令時逐行。
 #[test]
 fn unmarked_burst_is_one_item() {
