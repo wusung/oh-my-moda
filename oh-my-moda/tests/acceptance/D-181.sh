@@ -155,7 +155,7 @@ def t_trust():
 def t_header():
     """13 (4)：工具標頭的 U+200B 不得原樣輸出。"""
     t = Term("D181h13", lambda r: {"tool": "bash", "input": {"command": "touch " + Q1 + "\u200b" + Q2}} if not r["results"] else {"text": "STUB-DONE"}).start()
-    t.ready(); t.send("go"); t.until(lambda: "Allow this action" in t.raw(), 40); raw = t.raw(); t.end()
+    t.ready(); t.send("go"); t.until(lambda: "Do you want to proceed?" in t.raw(), 40); raw = t.raw(); t.end()   # SA-355 M12：Bash 核准選單的問題文字（不再是 Allow this action）
     check("13", Q1 in raw and "\u200b" not in raw, "工具標頭 U+200B：標頭出現=%s；原始位元組含 U+200B=%s" % (Q1 in raw, "\u200b" in raw))
 
 def agent_answer(r):
@@ -166,9 +166,9 @@ def agent_answer(r):
 
 def t_agent():
     """14 (5)：subagent 的詢問來自 Agent 工具（工具名 Agent），詢問內容不得原樣輸出。"""
-    t = Term("D181s14", agent_answer).start(); t.ready(); t.send("go"); t.until(lambda: "Allow this action" in t.raw(), 40); raw = t.raw(); t.end()
+    t = Term("D181s14", agent_answer).start(); t.ready(); t.send("go"); t.until(lambda: "Do you want to proceed?" in t.raw(), 40); raw = t.raw(); t.end()
     plain = re.sub(r"\x1b\[[0-9;]*m", "", raw)   # 去掉 ommd 自己的 SGR 後比對工具標頭文字
-    check("14", "● Agent" in plain and "Allow this action" in raw and Q1 in raw and not bare(raw), "subagent 詢問（Agent 工具）：● Agent 標頭出現=%s；詢問出現=%s；原始輸出含原樣序列=%s" % ("● Agent" in plain, "Allow this action" in raw, bare(raw)))
+    check("14", "● Agent" in plain and "Do you want to proceed?" in raw and Q1 in raw and not bare(raw), "subagent 詢問（Agent 工具）：● Agent 標頭出現=%s；詢問出現=%s；原始輸出含原樣序列=%s" % ("● Agent" in plain, "Do you want to proceed?" in raw, bare(raw)))
 
 par([lambda: t_split(), lambda: [t_seq(*x) for x in [(n, l, s, n != "4") for n, l, s in SEQ]], t_sgr, t_own_color, t_resume, t_copy, t_trust, t_header, t_agent], 4)
 finish()
