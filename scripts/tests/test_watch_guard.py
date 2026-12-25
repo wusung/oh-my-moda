@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / "py"))
+sys.path.append(str(HERE.parent / "py"))
 import watch_guard as W  # noqa: E402
 
 
