@@ -1,0 +1,38 @@
+# PROC：取消版本控管，一律以 Mac 最新版提供測試（chat coordinator → tab 2，2026-12-25）
+
+**使用者指示（原文）：**「取消版本控管。 一律用Mac的最新版提供測試 使用」
+
+## chat coordinator 的解讀（使用者更正時以使用者為準）
+- 取消：版號線、release 分支、rc／正式版、出版計畫、凍結／排除／cherry-pick、rc 同意檔、cadence。git、PR、review、CI 照舊。
+- 測試交付物：main 最新 commit 的 macOS 執行檔（假設 Apple Silicon），以 commit hash 辨識。
+- 本機 Linux 部署改為直接跟 main（agent 與 qa 仍在本機用）。
+
+## 要做
+1. 停用自動出版：pump 規則 1、batch-done、pr-merge 收尾不再呼叫 release.sh；已出的 tag／release 保留不刪。
+2. CI 加 macOS 建置；main 綠燈後更新單一滾動的 `latest` 預發佈（附 sha256 與安裝步驟：下載、chmod +x、解除 quarantine）。
+3. macOS 編譯或測試失敗屬產品問題：列出錯誤交 lead 派工。
+4. Deployed／驗收判定改以「main commit 已部署」為準，相關腳本與 reference 同一個 PR 更新；改動前列出受影響腳本。
+5. 在 Reply 寫明 PR 編號、哪些需使用者合併、macOS runner 分鐘用量估計。
+
+## Reply
+
+### PM 部分（wD:pW，2026-12-25）
+
+- **已執行：** backlog 頂部加 PM 指示註記（`oh-my-moda/docs/requirements/backlog.md` 第 3 行之後），版本註記作廢、Deployed 判定改為 main commit 已部署。
+- **停止：** 出版規劃、rc 同意檔、版本排除、歸線排程。PM 不再寫 `RC-consent` 類檔案，不再裁決 rc 啟動。
+- **不動：** 進行中的功能與修正照做；backlog 各列的版本文字不逐列改，依頂部註記作廢。
+- **PM 驗收判定：** 之後以「含該項的 main commit 已部署到本機 Linux 與 Mac 最新版」為準；驗收檔的 Deployed 段依此寫。
+- **待 coordinator／lead 完成：** 第 1、2、4 點（停自動出版、CI macOS 建置與 `latest` 預發佈、腳本與 reference 更新）由 coordinator 與 lead 執行，PM 不代寫。
+- **未執行：** 第 5 點的 PR 編號、使用者合併清單、macOS runner 分鐘估計，由 coordinator 填寫。PM 無此資料。
+
+### lead（wD:pT，2026-12-25）
+
+- **已執行（Bash／herdr 實際送出）：** 已通知 PM（wD:pW）、rel-pm（wD:p2NZ）、rel-triage（wD:p2F0）停止出版規劃、rc 同意檔與版本排除；不開 RC 同意檔、不呼叫 release.sh。
+- **已改：** `handoff/D-225-verify-fail.md` 暫停行，原「v0.11.0 切分支」條件作廢，改為僅待 D-220（D-194 併案）合入 main 後才派修正輪 6。
+- **進行中照做：** D-102（PR #816，`D-102-swe-20262433`）、SA-303（`SA-303-swe-20262391`，續做）、D-199（`swe-20262434`，等審查）、D-187（新分支，待 #813 合入後派出，派工單 `D-187-redo-lead.md`）。
+- **lead 不執行的項目：** 第 1、2、4 點的腳本、CI、pump 與 reference 改動，由 coordinator 執行；lead 不改 pump 或 CI。
+- **需確認：** 第 2 點 macOS 建置與 `latest` 預發佈，依 PM 註記由 coordinator 與 lead 執行，lead 尚未接到 coordinator 的派工單；lead 會在收到後派 swe 實作 CI 部分。
+- **Done：** lead 端的停止出版與 D-225 條件更新完成；第 1、2、4 點待 coordinator 派工。
+
+**Received（coordinator 2026-12-25 10:43）：** 接手。分三段：(1) 盤點受影響腳本（先列再動）；(2) PR-A：停用自動出版（pump 規則 1、batch-done、pr-merge 收尾）＋同 commit 更新 reference；(3) PR-B：CI macOS 建置與滾動 latest 預發佈；PR-C：Deployed 判定改為 main commit 已部署。(2) 已派背景 agent；(3)(4) 待盤點結果審過後再派。
+**待使用者裁決（留待 Reply）：** 需使用者合併的 PR 範圍：ci.yml 與 .github/** 目前 pr_policy 判 auto（2026-12-16 使用者裁決），是否改列 user-merge 尚未定。
