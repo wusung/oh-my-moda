@@ -29,3 +29,6 @@
 > - 停放標記的寫法只記在 automation.md 與 scripts.md；lead 依循的 roles.md 若一併寫明較不易漏。
 
 ## Reply
+
+### Reply（coordinator 2026-12-26 02:29）
+**Done（coordinator 2026-12-26 02:29）：** 兩項 FAIL 修正並推上同分支 pr/swe-hold（head 43cf411ff）；pr-open.sh 另開 PR #829，#828 已關閉由 #829 取代。（1）task_held 改為以 swe 編號選最新派工單（不比 mtime），舊單再編輯不再蓋過新單；補測試。（2）檔名 label 須完整符合 (rel-)swe-<n>，backport 同前綴不混入；補測試。另依備註：swe_close.py 的 DONE_STAGES 加入 held，停放任務被引用時不視為改派未完成。未修：prep/* 與未建 worktree 的停放單仍會被催（已列 PR 說明）；roles.md 未寫停放標記（留給 lead 規則文件整理）。test_swe* 通過（RC=0）、park／verifyfail 測試 OK、bash_lint、module_lint OK。合併由 pr-merge.sh 執行。
