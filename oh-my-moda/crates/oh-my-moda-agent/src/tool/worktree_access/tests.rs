@@ -204,3 +204,26 @@ async fn test_subagent_enter_leaves_main_session_unchanged() {
     assert_eq!(current_worktree_root(), None, "主 session 的寫入範圍不因子代理改變");
     assert!(state::current().is_none());
 }
+
+/// D-284 第 3 輪：子代理沿用主 session 建立的 worktree 時只能 keep，不能 remove；否則主 session 的目錄會被刪除。
+#[tokio::test]
+async fn test_subagent_cannot_remove_worktree_created_by_main_session() {
+    use crate::tool::exit_worktree_tool::ExitWorktreeTool;
+    use crate::tool::Tool;
+    let _lock = crate::tool::test_cwd::lock();
+    let (_tmp, repo, wt_a, _wt_b, _outside) = linked_worktree_fixture();
+    let _guard = DirGuard::enter(&repo);
+    assert_eq!(state::enter(&wt_a, &repo, state::Entry::Created), None);
+    crate::exec_cwd::set(&wt_a);
+    let refused = state::scope_unit(async {
+        assert_eq!(state::current().map(|s| s.entry), Some(state::Entry::Existing), "子代理沿用的狀態降為 Existing");
+        ExitWorktreeTool::new().invoke(serde_json::json!({"action": "remove"})).await
+    })
+    .await;
+    assert!(refused.is_err(), "子代理不得移除主 session 的 worktree");
+    assert!(wt_a.is_dir(), "worktree 目錄仍存在");
+    assert_eq!(crate::exec_cwd::current().unwrap(), wt_a, "主 session 目錄不變");
+    assert_eq!(state::current().map(|s| s.entry), Some(state::Entry::Created), "主 session 狀態不變");
+    state::clear();
+    crate::exec_cwd::set(&repo);
+}

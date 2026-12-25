@@ -72,8 +72,9 @@ fn unit_lock(state: &Mutex<Option<WorktreeState>>) -> MutexGuard<'_, Option<Work
 
 /// 在子代理的執行單元內執行 `fut`。工作目錄與進入的 worktree 都由這個單元持有，初始值沿用呼叫當時的狀態；
 /// 單元內的 `EnterWorktree`、`ExitWorktree` 不影響主 session（D-284）。
+/// 沿用的狀態一律降為 `Existing`：主 session 建立的 worktree 仍由主 session 使用，子代理只能 `keep` 離開，不能移除。
 pub async fn scope_unit<F: Future>(fut: F) -> F::Output {
-    let state = current();
+    let state = current().map(|state| WorktreeState { entry: Entry::Existing, ..state });
     exec_cwd::scope(UNIT_STATE.scope(Mutex::new(state), fut)).await
 }
 
