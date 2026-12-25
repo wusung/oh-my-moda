@@ -13,7 +13,7 @@ fn fold_oversized_stores_and_placeholders() {
     let long = "x".repeat(900);
     let folded = fold_paste(&mut state, &long);
     assert!(folded.starts_with("[Pasted text #1 +1 lines]"));
-    assert_eq!(state.text_for(1).map(String::as_str), Some(long.as_str()));
+    assert_eq!(state.text_for(1).as_deref(), Some(long.as_str()));
 }
 
 #[test]

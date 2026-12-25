@@ -8,7 +8,7 @@
 
 use crate::bottom_bar;
 use crate::bottom_bar::edit::{plain_text, shown_text, Editor, Fed, Item as Key};
-use crate::paste::strip_zero_width;
+use crate::paste::{fold_paste, strip_zero_width, PasteState};
 use crate::render::PRETYPE_BUFFER_MAX;
 use oh_my_moda_agent::terminal_text::strip_terminal_controls;
 use oh_my_moda_ui::stdin_gate;
@@ -56,6 +56,18 @@ impl Item {
         };
         let shown = strip_terminal_controls(&shown_text(&keys)).trim().to_string();
         Some(Self { kind, alone, keys, text, shown })
+    }
+
+    /// 輸入列的內容，長貼上存入 `paste` 並換成 `[Pasted text #N +M lines]`（FR-201-04）。
+    pub fn folded(&self, paste: &mut PasteState) -> String {
+        let mut raw = String::new();
+        for key in &self.keys {
+            match key {
+                Key::Char(c) => raw.push(*c),
+                Key::Paste(text) => raw.push_str(&fold_paste(paste, text)),
+            }
+        }
+        raw
     }
 }
 
@@ -164,7 +176,7 @@ impl Queue {
     }
 
     /// D-199：工具批次結束後送出的一般訊息。取走所有一般訊息（啟動前預打的除外）；`/` 與 `!` 命令留在佇列。
-    fn take_mid_turn(&mut self) -> Vec<String> {
+    fn take_mid_turn(&mut self) -> Vec<Item> {
         let (taken, kept): (Vec<Item>, Vec<Item>) = std::mem::take(&mut self.items)
             .into_iter()
             .partition(|i| i.kind == Kind::Message && !i.alone);
@@ -172,7 +184,7 @@ impl Queue {
         if !taken.is_empty() {
             self.full = false;
         }
-        taken.into_iter().map(|i| i.text).collect()
+        taken
     }
 
     /// 下一個回合要處理的項目：連續的一般訊息一起，命令各自一則。
@@ -224,14 +236,19 @@ fn absorb_between(alone: bool) {
     stdin_gate::push_pending(&draft);
 }
 
-/// D-199：工具批次結束時由 `Agent` 呼叫。取走排隊中的一般訊息，送出並印到對話區；命令留在佇列。
-pub fn take_mid_turn() -> Vec<String> {
-    let texts = queue().take_mid_turn();
-    if !texts.is_empty() {
-        bottom_bar::refresh_queue();
-        bottom_bar::echo_queued(&texts);
+/// D-199：工具批次結束時由 `Agent` 呼叫的函式。取走排隊中的一般訊息，印到對話區（長貼上折疊）並回傳全文；
+/// 命令留在佇列。
+pub fn mid_turn_inbox(paste: &PasteState) -> impl Fn() -> Vec<String> + Send + Sync + 'static {
+    let paste = paste.clone();
+    move || {
+        let items = queue().take_mid_turn();
+        if !items.is_empty() {
+            let shown: Vec<String> = items.iter().map(|item| item.folded(&mut paste.clone())).collect();
+            bottom_bar::refresh_queue();
+            bottom_bar::echo_queued(&shown);
+        }
+        items.into_iter().map(|item| item.text).collect()
     }
-    texts
 }
 
 /// 取出下一個回合要處理的項目；佇列為空時回傳空的。

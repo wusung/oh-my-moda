@@ -92,6 +92,31 @@ fn ac08_paste_is_one_item() {
     assert_lines(&screen.history(), "❯ see [Pasted text #1 +5 lines]", 1);
 }
 
+/// D-199（FR-201-04）：工作中送出的長貼上，模型收到全文，對話區只顯示佔位符；編號與回合結束後的貼上連續。
+#[test]
+fn long_paste_sent_mid_turn_is_folded_on_screen() {
+    let stub = Stub::start(vec![bash("t1", "echo tool-done")]);
+    let Some(screen) = Screen::start(&stub, SIZE, "--allowedTools \"Bash(echo *)\"") else { return };
+    screen.go(&stub);
+    screen.typed("see ");
+    screen.paste("p1\np2\np3\np4\np5");
+    screen.wait_input("see [Pasted text +5 lines]");
+    screen.key("Enter");
+    screen.wait_queue(&["❯ see [Pasted text +5 lines]"]);
+    stub.release(1);
+    assert_eq!(last_user(&stub.request(2, &screen)), [format!("{NOTE}\nsee p1\np2\np3\np4\np5")]);
+    screen.wait_queue(&[]);
+    screen.paste("q1\nq2\nq3\nq4");
+    screen.key("Enter");
+    screen.wait_queue(&["❯ [Pasted text +4 lines]"]);
+    stub.release(3);
+    assert_eq!(last_user(&stub.request(3, &screen)), ["q1\nq2\nq3\nq4"]);
+    screen.wait_idle("");
+    let history = screen.history();
+    assert_lines(&history, "❯ see [Pasted text #1 +5 lines]", 1);
+    assert_lines(&history, "❯ [Pasted text #2 +4 lines]", 1);
+}
+
 /// 沒有 bracketed paste 標記的整批多行：與閒置時相同，視為一則；含 `/` 命令時逐行。
 #[test]
 fn unmarked_burst_is_one_item() {
