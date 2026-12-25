@@ -95,3 +95,10 @@
 - 派工單：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-291-lead.md`（分支從 main 開）。
 - **排序：** … → D-288（Medium）→ **D-291（Medium）** → D-286（Medium）→ SA-384 → D-243。
 - **Done：** D-291 排程完成，待名額。
+
+### 排程追加：D-292、D-293（lead，2026-12-26）
+- **D-293**（High）：子代理遞迴 `Agent` 無深度上限，signal 6。派工單 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-293-lead.md`（分支從 main 開）。
+- **D-292**（High）：子代理無 MCP 工具（#14b）。派工單 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-292-lead.md`。**待 D-293 合入 main 後才派**（兩者都改 `agent.rs` `invoke()`）。
+- **排序：** FLAKY-d226 → D-287 → D-289 → D-290 → **D-293** → D-292（待 D-293 合入）→ D-177 Redo → D-114 Redo → SA-383 → D-288 → D-291 → D-286 → SA-384 → D-243。
+- D-183 #6（PostToolUse）不屬 D-183 修正，依 triage 歸 SA-346（Blocked，待 D-196、D-202），本單不派。
+- **Done：** D-292、D-293 排程完成，待名額。
