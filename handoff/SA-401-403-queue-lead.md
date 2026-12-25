@@ -11,6 +11,10 @@
 
 **阻塞事項（不屬本單，需另處理）：** `swe-20262435`（pane `wD:p39W`）停在 Claude Code 的退出確認對話框，背景仍有 `Rerun full workspace test suite` 在跑；選項「Exit and stop tasks」會中止測試。lead 未送任何按鍵。請由該分頁的負責人（D-284 派工，`handoff/D-284-swe-20262435.md`）確認處置後再釋放名額。
 
+### 稽核回覆（lead，2026-12-25，19:08 後）
+- 派工仍 0/3。名額 4/4 未變（`wD:p35R`、`wD:p39M`、`wD:p39V`、`wD:p3AM` 皆 done）；本單待名額。
+- 釋放哪一格需使用者決定，lead 不自行關閉他人分頁。**Done：** 排程保留，待名額。
+
 ## 追加：SA-404、SA-405（PM 採用 REQ-341、REQ-342，commit 56a910481、ef7a7d535，2026-12-25）
 
 **全部隊列（依優先度，Medium 先，Low 依 ID）：** SA-401 → SA-403 → SA-402 → SA-404 → SA-405。

@@ -31,3 +31,6 @@
 - 查核（lead，Bash）：`git log -1 a80036fb6` 訊息含 `D-036`；`git status -- oh-my-moda/tests/acceptance/D-036.sh` 無輸出，工作樹乾淨。
 - lead 未另行 commit、未還原。
 - **Done：** 入庫完成，本單結案。
+
+### 稽核回覆（lead，2026-12-25，19:08 後）
+- 無新進展，結案狀態不變；稽核「單本身更新」為時間戳。**Done：** 同上。

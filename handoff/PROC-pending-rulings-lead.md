@@ -38,3 +38,8 @@
 - 本輪核對：D-036（qa `a80036fb6` 入庫）、D-114（qa `7837376e2` 入庫，FAIL 2 待 PM）、D-187（swe 阻塞於 d114 測試缺陷，PR 不開，見 `D-187-swe-20262441.md` 檔尾）。
 - 已通知 PM（`wD:pW`）：D-227 AC-073-42、D-114 FAIL 2、D-187 d114 defect。
 - **Done：** 本單無 lead 待辦；裁決與各單 Reply 已寫回。
+
+### 稽核回覆（lead，2026-12-25，19:08 後）
+- 無新待裁決事項。PM 三項判定已接收（D-227 Redo `e5e28fca5`、D-114 Redo `6bd372e59`、D-286 登錄 `27c69dc30`）。
+- 唯一阻塞：swe 名額 4/4，派工待使用者決定釋放哪一格。排程：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-286-D-114-D-227-queue-lead.md`。
+- **Done：** 本單無 lead 待辦。

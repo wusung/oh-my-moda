@@ -73,3 +73,7 @@ Date:   Fri Dec 25 04:21:36 2026 +0800
 ### 推進器稽核回覆（lead，2026-12-25，本輪）
 - 已於 `wD:pW` 通知 PM 待判定：AC-073-42 FAIL 與 defect 登錄。lead 不登錄、不派 dev。
 - 本單無 lead 待辦。**Done：** 待 PM 判定；本單歸檔不變（`D-227.sh` 在 `ommd-sandbox/qa-pending/`）。
+
+### 稽核回覆（lead，2026-12-25，19:08 後）
+- PM 已判定（commit `e5e28fca5`）：AC-073-42 實作缺陷，backlog D-227 列 Redo；修正後由 qa 重驗 #42。SA 須先限定 AC-073-42 (a)。
+- 派工排程：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-286-D-114-D-227-queue-lead.md`（SA 條文齊後才派）。**Done：** 判定已收，派工待名額與 SA 條文。

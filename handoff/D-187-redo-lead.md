@@ -64,3 +64,8 @@
 - 目前無 OPEN PR 的原因：swe-20262441 依裁決 (c) 停在 `d114_git_matrix` 兩項失敗（隔離 `GIT_CONFIG_GLOBAL=/dev/null` 仍逾時），不 commit、不開 PR。此為阻塞結果，不是撤下。
 - 對應處置：lead 已於 `wD:pW` 請 PM 登錄 d114 測試隔離缺陷。解除條件見 `D-187-swe-20262441.md` 檔尾裁決段。
 - **Done：** 續做保持；待 PM 登錄 defect 後再裁決 PR 路徑。
+
+### 稽核回覆（lead，2026-12-25，merge D-187 項，19:08 後）
+- PM 已登錄 d114 缺陷為 D-286（Pending，Medium，commit `27c69dc30`）。D-187 PR 說明列為已知失敗，D-286 合入後移除。
+- D-187 不開 PR 的原因未變；worktree `D-187-swe-20262441` 保留。派工待 D-286 與名額。
+- 「無 OPEN PR」是阻塞結果，非撤下。**Done：** 續做保持，待 D-286 與名額。

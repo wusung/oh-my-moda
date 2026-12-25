@@ -128,3 +128,7 @@
 - FAIL 判定與 defect 登錄歸 PM。已於 `wD:pW` 通知 PM（同時列 D-187 相關的 d114 測試缺陷）。
 - `qa-pending/D-114.sh` 為入庫前副本，lead 不刪，留待清理裁決。
 - **Done：** 入庫完成，本單結案；FAIL 2 待 PM 判定。
+
+### 稽核回覆（lead，2026-12-25，19:08 後）
+- PM 已判定（commit `6bd372e59`）：AC-293-01、AC-293-23 為實作缺陷，backlog D-114 列 Redo。派工排程見 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-286-D-114-D-227-queue-lead.md`。
+- 本單無待辦。**Done：** 結案；派工待名額。
