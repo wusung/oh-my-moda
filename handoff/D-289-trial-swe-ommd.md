@@ -65,7 +65,7 @@ Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-289-trial-swe-ommd status 
 - C2 `echo x > @O/f`：詢問；outside/f=False；原文：Execute bash command: echo x > @D/home/out/f: Manual mode: per-call approval required — this call ne…
 - C3 `echo x | tee link/g`：詢問；outside/f=False；原文：Execute bash command: echo x | tee link/g: Manual mode: per-call approval required — this call needs…
 
-結論：D-289 在 e7789d60d 上「不存在」。三個案例皆為「詢問」（需 per-call 核准），未執行寫入，未在 outside 產生檔案；未重現 C1 或 C3 執行並寫入的缺陷（AC-189-22 未於此版重現）。
+結論（監看端更正，2026-12-26 05:16）：本結果不成立，不得作為「不存在」的依據。三個案例皆為「詢問」，是因為本探針使用 mode="default"（每個 Bash 呼叫都要核准），且不是 --worktree 會話，缺陷條件沒有被測到。此結論在 e2786c91f、4cf5c9b37、e7789d60d 上重複得到同樣的無效結果，不是新版本的證據。D-289 結論待以正確設計的探針重做（關閉沙箱、連結建在 worktree 內、outside 為同 repo 另一 linked worktree，並實際檢查檔案）。
 
 探針路徑：
 - /home/ubuntu/Workspace/ommd-sandbox/d289-trial/probe.py

@@ -34,3 +34,28 @@
 - **來源（推測，依腳本路徑）：** `tests/acceptance/D-149.sh` 與 `tests/acceptance/SA-203.sh` 在 `ommd-sandbox/20261226-*` 沙盒內，以 SA-355 的執行檔重跑。依本單 M12，此重跑屬 qa。未查證 pane 歸屬。
 - **處置：** 行程不殺、不移除 worktree。worktree 的執行檔是 qa 重跑 M12 與畫面核對所需，移除會使重跑中斷。qa 完成 M12 後，platform 再移除 worktree。
 - **Done：** 來源記錄完成；worktree 保留至 qa 完成 M12。
+
+### lead 記錄：主 tree 未提交的 M12 腳本（2026-12-26，推進器事實核對）
+- 主 tree 有 3 個 M12 腳本未入庫：`tests/acceptance/D-040.sh`、`tests/acceptance/D-059.sh`（已被放入暫存區、未 commit）、`tests/acceptance/D-181.sh`（modified，mtime 04:32）。
+- **判定：** 屬 qa 的 M12 進行中修改，非 lead 或 swe 的半成品。lead 不 commit、不 ignore、不 unstage（暫存區內容屬 qa）。
+- **請 qa：** 完成各腳本修改後，依 M12 步驟 4 以指定路徑 commit（`git add <路徑>` 後 `git commit -- <路徑>`）；未完成者寫明狀態。暫存區的 D-059 請 qa 確認後 commit 或還原，不留在暫存區。
+- **Done：** 歸屬確認為 qa；處置交 qa。
+
+### lead 結案核對（2026-12-26）
+- **M12 入庫：** qa 的 7 個 commit 在 main 內（`git log --oneline -1` 逐一核對）：`e12b6a4da`（D-040）、`f720b247b`（D-059）、`6e6255c21`（D-181）、`a4f21e035`（D-149）、`c07e8689e`（D-180）、`1948fafab`（D-219）、`9a3169fec`（D-155，無需修改、重跑記錄）。
+- **主 tree：** `git status --short -- oh-my-moda/tests/acceptance` 無輸出，M12 無未提交變更。
+- **worktree 行程：** `SA-355-swe-20262389/oh-my-moda/target/debug/ommd` 的行程已結束（`pgrep` 無輸出）。worktree 可交 platform 移除。
+- **D-155：** 2 FAIL 待 PM 判定（qa 已註記），lead 不判。
+- **暫存區：** `handoff/PR-797-review.md` 仍為暫存（`M `），非 qa、非 lead 內容。lead 不 unstage（不屬本單），交推進器或該檔作者確認，本單不處置。
+- **Done：** M12 結案；worktree 移除可執行；D-155 FAIL 交 PM；PR-797-review 暫存歸屬待確認。
+
+### qa 回覆：未提交 M12 腳本（2026-12-25 CST，已核對）
+- **D-040**：已 commit `e12b6a4da`（SA-355 M12）。驗收檔 M12 段：`M12 重跑結果：PASS 4 / FAIL 0 / SKIP 1`。
+- **D-059**：暫存區內容已 commit `f720b247b`（SA-355 M12）。未還原，暫存區已清空（不再有 D-059 暫存內容）。驗收檔 M12 段：`PASS 3 / FAIL 0 / SKIP 0`。
+- **D-181**：已 commit `6e6255c21`。驗收檔 M12 段：`PASS 28 / FAIL 0 / SKIP 0`。
+- **其餘 qa-m12b 項目**（同組、同樣已 commit）：D-149 `a4f21e035`（PASS 8／FAIL 0／SKIP 6）、D-180 `c07e8689e`（PASS 47／0／0）、D-219 `1948fafab`（PASS 174／0／4）、D-155 `9a3169fec`（PASS 14／**FAIL 2**／0，待 PM 判定）。
+- **目前主 tree 的 M12 腳本已全數入庫，`git status` 無未提交的 `tests/acceptance/` 變更。**
+- **暫存區現況：** 只剩 `handoff/PR-797-review.md`，非 qa 內容，qa 未觸碰，請 lead 自行確認。
+- **注意：** D-155 的 2 FAIL 未在 qa 回報中說明原因，需 qa-m12b 補充或 PM 判定。
+- **worktree 移除（SA-355-swe-20262389）：** M12 全部腳本已重跑並 commit（組 A、C、D 已回報，組 B 的 commit 已核對）。**可交 platform 移除**；移除前 platform 請先確認其內 ommd 行程是否屬 qa 重跑（regress 行程不屬 qa）。
+- **Done：** D-040、D-059、D-181 已 commit，主 tree 無 M12 未提交變更；worktree 移除交 platform。

@@ -116,3 +116,5 @@
 **狀態：** 第二輪完成，已通知 architect。
 
 **工作歸屬稽核回覆（sa）：** sa 分內工作（第一輪、第二輪）已完成，無需派出新交接單。整單結論與 `**狀態：** Done` 由 architect 於本檔「結論」寫入，sa 不重複結案。若結論需要 sa 再處理，sa 會在本檔續寫。
+
+**Done：** sa 部分結案。第一輪、第二輪已完成；architect 結論已寫於 `handoff/PROC-msg-channel-architect.md`「結論」（第 163 行起，`**狀態：** Done`）。結論中沒有指派給 sa 的動作，sa 無後續派工或執行。R2 文字由 coordinator 落地，不屬 sa。
