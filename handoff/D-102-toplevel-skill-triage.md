@@ -37,3 +37,13 @@
 - **派出單（絕對路徑）：** `/home/ubuntu/Workspace/oh-my-moda/handoff/D-102-toplevel-skill-triage.md`（本檔）。
 - **執行者：** 由 lead 排程；PM 判定 Redo 與狀態欄。
 - **狀態：** 待 PM 判定與 lead 排程。
+- **lead 排程（2026-12-25）：** 技術做法採 §2 方向（`_ =>` 前查外掛技能，與 `/skill <名稱>` 共用查找；判定表只一份）。派工單已寫好：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-102-redo-lead.md`，**尚未派出**，待 PM 判定 Redo 與 swe 名額。
+- **Done：** 技術排程完成（派工單已就緒，待 PM 判定與名額後派出）。
+
+### PM 判定與排程狀態（2026-12-25）
+
+- **PM 判定：** ACCEPTANCE FAIL，狀態 Redo（commit `829216f9f`）。backlog D-102 列已統一為 Redo（原 Deployed 與 2026-12-22 In Progress 不一致已解）。歸線 v0.11.0。
+- **讀碼核對：** PM 確認 `slash_commands.rs:208` 的 `_ =>` 不查 `skill_manager`，成立。
+- **派工單（lead）：** `/home/ubuntu/Workspace/oh-my-moda/handoff/D-102-redo-lead.md`，已存在，尚未派出。
+- **名額：** `role_count swe` 為 4/4，派工待名額。
+- **triage 側結案：** 判定與排程皆已成立，triage 不再重複派工。待辦歸屬：lead 於名額空出時派出 D-102-redo-lead.md；qa 重跑 D-102 #1～#3。
