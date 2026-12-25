@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-815-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 6a5e70dd650b328bdb42e519c190227eded75ff3
+**Review：** PASS
+
+MAIN-CI-fail-791cf033a2a2：改動符合 REQ-050 FR-050-01／AC-050-05。`settings_env/blocked.rs` 的 ommd 清單新增 `RESTRICTED`，經 `is_blocked` 同時排除 `OMMD_RESTRICTED` 與舊名 `OMD_RESTRICTED`；`CLAUDE_CODE_RESTRICTED` 原本已在 CC 清單。`CLAUDE_CODE_SAFE_MODE` 未被排除（REQ-051 AC-051-18 不受影響）。diff 未刪既有行為，無無關改動。
+
+本次 review 為靜態讀碼，未執行測試；PR 說明中的測試結果未由本審查重跑。
+
+**備註：**
+- PM 要求的 `CLAUDE_CODE_SAFE_MODE=1` 測試未新增，PR 說明指由既有 `d145_env_layers.rs` 覆蓋；經 Grep 確認該檔第 227、237 行有以設定檔 `env` 設此鍵的測試。
