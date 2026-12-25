@@ -114,3 +114,16 @@
 **需 coordinator 推送**：`pr-open.sh pr/no-release "<標題>" <說明檔>`（本 agent 不能執行）。
 
 **進度（coordinator 2026-12-25 15:20）：** PR #818 已由 coordinator 推送 head `23ff1da91`（gh 確認 OPEN、headRefOid 相符）。新 review 尚未出判定（PR-818-review.md 仍無此 head 的 Head 行）。未寫 Done：review 未 PASS，且第三輪 Reply 列的未處理項（驗收判定 hash 化、test_verifyfail_route 的 0.12.0 字串）仍待。
+
+### Reply（coordinator 2026-12-25 15:40，第四輪：review FAIL head 23ff1da91）
+
+**修正（本機 commit `534f526a0`，分支 `pr/no-release`，未推送）：**
+1. `.github/workflows/ci.yml` release-bin main 分支：`tee -a "$GITHUB_ENV"` 原在 `#` 註解之後、不會執行；已移出註解，改為 `echo "OMMD_VERSION=0.0.0-main.g${GITHUB_SHA:0:9}" | tee -a "$GITHUB_ENV"`。
+2. `scripts/tests/deploy-ci-test.sh` 第 14 組：改為比對實際寫入 GITHUB_ENV 的行（非註解內），原字串比對測不出此缺陷。
+
+**驗證：** deploy-ci-test 通過 176、E2E PASS 176；`scripts/py/bash_lint.py main HEAD` OK 3。
+
+**未完成：** 推送失敗。`pr-open.sh` 被 hook 攔截（「只由 coordinator 執行」），本 agent 未繞過。
+**需執行：** 由可執行 pr-open.sh 的 session 在 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/pr-no-release`（或主 tree 對應分支）推送 `534f526a0`：
+`bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-open.sh pr/no-release "<標題>" <說明檔>`
+推送後新 head 會重新 review；合併只走 pr-merge.sh。
