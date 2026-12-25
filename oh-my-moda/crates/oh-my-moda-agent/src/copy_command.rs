@@ -177,9 +177,14 @@ pub(crate) async fn handle_copy_command(parts: Vec<&str>, agent: &mut Agent) -> 
         input: &mut input,
         out: &mut out,
         clipboard: &clipboard::write_to_clipboard,
-        cwd: std::env::current_dir()?,
+        cwd: copy_cwd()?,
     };
     Ok(Some(run_copy(text, n, &mut io)?))
+}
+
+/// 相對寫檔路徑與預設檔名的基準：目前執行單元的目錄（D-284，EnterWorktree 後指向 worktree）。
+fn copy_cwd() -> io::Result<PathBuf> {
+    crate::exec_cwd::current()
 }
 
 #[cfg(test)]
