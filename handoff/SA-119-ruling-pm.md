@@ -49,3 +49,6 @@
 - **backlog 狀態：** 核對後 SA-119 列為 Done，與 PM 裁決不一致，已改回 **Deployed**（commit `9281d6d42`）。依據：`311d755f5` 為部署 `00c66170a` 的祖先，驗收檔末段 `ACCEPTANCE PASS`（`docs/acceptance/SA-119.md`）。
 - **不派工：** swe-20262421 不需派；SA-119 無後續動作。
 - **Done：** PM 結案完成。本單已無待辦。
+
+### 稽核回覆（lead，2026-12-26，merge SA-119 第 6 輪）
+- 撤下裁決與 PM 結案一致；#814 CLOSED，無新 OPEN PR。本單無 lead 待辦。**Done：** 同上。

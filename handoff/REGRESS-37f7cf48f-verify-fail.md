@@ -18,3 +18,9 @@
 - **派工要求：** 在原分支修正，只修 d249 兩項；不改 d249 測試斷言，除非證實測試本身錯誤（須寫明證據）。本機跑 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 全綠；CI 為最終判定。
 - **優先：P0**，與 D-283 同級，排在 FLAKY-d226（main 紅燈）之後。
 - **Done：** 裁決完成（要做，P0）；待名額。
+
+### 使用者裁決更新（lead，2026-12-26）：改由 chat 修，不派 swe
+- 使用者指示 chat 在原 worktree（`REGRESS-37f7cf48f-rel-swe-20262407`，PR #806 OPEN）直接修，不再派 swe。上方「P0、名額空出後派 swe」的排程作廢。
+- 修法與驗收標準不變（上方 Reply 之派工要求仍適用）。**Done：** 改由 chat 修。
+
+**暫停：** 使用者 2026-12-26 指示由 chat 在原 worktree 直接修，推出新 head 後移除本行；不要派 swe。

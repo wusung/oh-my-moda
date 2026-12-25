@@ -58,3 +58,11 @@
 - 修正範圍：只修 `d249_exit_modes` 兩項 CI NEWFAIL，不改測試斷言（除非證實測試錯誤）。
 - **最終排序（名額空出後）：** FLAKY-d226（main 紅燈）→ D-283 修正（P0）→ REGRESS-37f7cf48f 修正（P0）→ D-177 Redo（High）→ D-114 Redo（High）→ SA-383（High）→ D-286（Medium）→ SA-384 → D-243 等。
 - **Done：** REGRESS-37f7cf48f 排為 P0，待名額。
+
+### 使用者裁決：停住 PR 改由 chat 修（lead，2026-12-26）— 撤銷上方 swe 排程
+- 使用者指示：chat 在原 worktree 修 **#789（D-243）、#800（D-283-arrow-keys）、#806（REGRESS-37f7cf48f）、#825（D-199 衝突）、#736（D-225）**，不再派 swe。
+- **#785（D-256）仍由 swe-20262445 做。**
+- 因此撤銷本單中的 swe 派工排程：D-283 修正（P0）、REGRESS-37f7cf48f 修正（P0）、D-243、D-225、D-199 衝突，皆不由 lead 派 swe。
+- 核對（`gh pr view`）：#736、#785、#789、#800、#806、#825 皆 OPEN。D-199 分頁（`swe-20262434`）已不在，PR #825 已開。
+- **仍由 swe 的排程：** FLAKY-d226（`swe-20262446`，已派）、D-177 Redo、D-114 Redo、SA-383、D-286、SA-384、SA-303 續做。名額仍以上限 4 為準。
+- **Done：** 停住 PR 改 chat 修；本單 swe 排程已撤銷上列五項。
