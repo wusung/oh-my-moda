@@ -8,3 +8,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-102` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #816 review agent FAIL（head acbef5fd18f3072b31a2be270b7ecb5931bfc32c）
+**來源：** 任務分支 `D-102-swe-20262433` 的 PR #816 review agent FAIL（head acbef5fd18f3072b31a2be270b7ecb5931bfc32c），PR https://github.com/wusung/oh-my-moda/pull/816
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-102｜實作缺陷｜安全問題:遠端控制可繞過限制執行本機技能腳本。狀態:`skills.paths` 內有腳本型技能 `deploy`，已通過認證的遠端用戶端送 `/deploy x`。結果:腳本在本機以參數 `x` 執行、輸出回傳遠端（main 上回 `Unknown command: /deploy`）。路徑:`oh-my-moda/crates/oh-my-moda-cli/src/remote_control/slash.rs:14-18` 對判定表外名稱不拒絕 → `remote_control.rs:188-193` 呼叫 `handle_command` → `oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs:213,219-224` 新增的 `_ =>` 分支執行技能。違反同檔 `slash.rs:3-5` 明定的限制（`/run`、`/skill` 會在本機執行程式故不放行、新增指令預設不放行）與 REQ-047 FR-047-05（遠端會話無工具）。修正方向:遠端路徑一律不得解析頂層技能（例:`ref
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-102` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
