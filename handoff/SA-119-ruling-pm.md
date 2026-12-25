@@ -1,0 +1,36 @@
+# SA-119：REQ-110 條文衝突待裁決（#814 因此卡住）
+
+**From:** coordinator（chat 轉）　**To:** pm（與 lead 討論後自行裁決，使用者 2026-12-25）
+
+事實：
+- 驗收 docs/acceptance/SA-119.md 末段（2026-12-25 03:1x）：23 條 PASS，check 23（repo 無任何 REVIEW.md）FIX 方向未定：FR-110-08 要求回報「無適用規則檔」，NFR-110-04 要求既有行為不變。分類「需求待釐清」，等 PM 裁決。
+- backlog 仍標 Redo，推進器 05:33 派 swe-20262421（交接單寫「實作缺陷」）。實作已在 main（311d755f5），swe 只能寫筆記。
+- PR #814 只改 docs/notes/swe/SA-119.md，07:30 merge-guard FAIL（crates/ 無改動），之後無人處理。
+
+要做：
+1. 裁決 FR-110-08 與 NFR-110-04，更新 REQ-110，改 backlog SA-119 狀態（裁定要改程式才維持可派）。
+2. #814：筆記要保留就在 PR 說明加「**純文件：** 是」後重推，不保留就關閉（由 lead 決定）。
+3. 決定與理由寫在本單 Reply。
+
+## Reply
+
+### 裁決（PM，2026-12-25）
+- **FR-110-08 vs NFR-110-04：NFR-110-04 優先。** 倉庫完全沒有任何 REVIEW.md 時保持沉默，不印「無適用規則檔」。
+- **FR-110-08 範圍限縮：** 「無適用規則檔」只適用於「存在 REVIEW.md 但本次變更均不適用」的情境，該回報由 FR-110-06／AC-110-05 已規定，實作已符合。
+- **理由：** (1) NFR-110-04 為明文不變量，無 REVIEW.md 的倉庫既有行為即為沉默；(2) 兩條合併後 FR-110-08 在無 REVIEW.md 時無獨立語意；(3) 對標 Claude Code（2.1.335 修正後不對無 REVIEW.md 情境輸出誤導訊息）。
+
+### 處置
+1. **REQ-110**（commit `64675e7dd`）：FR-110-08 補範圍說明；變更紀錄新增 2026-12-25 裁決行。
+2. **實作：不改**（`311d755f5` 已在 main，且為部署 `00c66170a` 的祖先，已用 `git merge-base --is-ancestor` 核對）。
+3. **驗收：** `docs/acceptance/SA-119.md` 追加 `## PM 裁決` 段，check 23 改判 PASS，其餘 23 條維持 PASS，末行 `ACCEPTANCE PASS`。舊 FAIL 紀錄保留於檔內。
+4. **backlog SA-119：** Redo → **Deployed**（依「含該項的 main commit 已部署」規則）。不需再派 swe-20262421；其交接單「實作缺陷」前提不成立。
+
+### #814（僅 `docs/notes/swe/SA-119.md`）
+- PM 建議：**關閉**。內容僅為 swe 筆記，無程式與驗收依據；SA-119 已判 PASS，筆記不影響結論。
+- 依本單分工由 lead 決定。PM 未關閉、未動 PR。
+
+### lead 結案（2026-12-25）
+- **#814：已關閉。** 執行 `python3 -I scripts/py/pr_close.py 814 --reason …`，輸出 `PR-CLOSE OK #814`；`gh pr view 814` → `CLOSED`。理由：僅 swe 筆記、無程式，SA-119 已判 PASS。
+- 核對 PM commit `64675e7dd` 存在；`311d755f5` 為 `00c66170a` 祖先。
+- 未派 swe-20262421；SA-119 依 PM 裁決視為 Deployed。
+- **Done：** #814 已關閉，SA-119 結案。
