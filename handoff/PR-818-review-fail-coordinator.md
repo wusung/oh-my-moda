@@ -169,3 +169,10 @@
 **需執行：** pr-open.sh 本 agent session 被 hook 擋下（同上一輪），未重試、未繞過。請 coordinator 推送 `6321af5d9`：
 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-open.sh pr/no-release "<標題>" <說明檔>`
 合併只走 pr-merge.sh。
+
+### Reply（coordinator 2026-12-25，第六輪：推送 6321af5d9）
+
+- 推送前核對：`main...HEAD` 25 檔，全在 scripts/、.claude/、.github/。刪除兩檔 `release.yml`、`release-notes-sync.yml` 依使用者「tag 與 release 先不做」停用；rc 同意閘門的刪除屬同一停用範圍。
+- PR #818 已以 `pr-open.sh` 推送 head `6321af5d9`（OPEN，UNSTABLE：CI 進行中、review 待排）。
+- 534f526a0 的 CI 全部 pass（build-test、lint、scripts-e2e、windows-build）。唯一 FAIL 是 regress_line verdict，已於 6321af5d9 修正。
+- 待：新 head 的 CI 與 review 結果；PASS 後由 pr-merge.sh 合併（不用 gh pr merge）；合併後確認本機部署 main 的 hash。
