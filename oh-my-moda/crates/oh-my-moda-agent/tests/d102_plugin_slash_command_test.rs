@@ -170,3 +170,27 @@ async fn top_level_plugin_skill_registry_d102() {
     assert!(!out.contains("Unknown command"), "top-level plugin skill should run, got: {out}");
     assert!(out.contains("hello from registry plugin"), "skill body should appear, got: {out}");
 }
+
+/// 互動模式：頂層 `/<外掛技能>` 回傳技能內文（供送進模型），三種來源共用同一路徑。
+#[tokio::test]
+async fn top_level_skill_prompt_returns_body_d102() {
+    let tmp = tempfile::tempdir().unwrap();
+    write_skill(tmp.path(), "greet-plugin", "Reply QA-greet-plugin.");
+    let handler = make_handler(make_agent_with_plugin(tmp.path()));
+
+    let body = handler.top_level_skill_prompt("/greet-plugin").await.expect("plugin skill should resolve");
+    assert!(body.contains("Reply QA-greet-plugin."), "skill body should be returned, got: {body}");
+    assert!(handler.top_level_skill_prompt("/greet-plugin extra args").await.is_some());
+}
+
+/// 互動模式：不存在的名稱、判定表內的命令都不回技能內文。
+#[tokio::test]
+async fn top_level_skill_prompt_ignores_unknown_and_builtin_d102() {
+    let tmp = tempfile::tempdir().unwrap();
+    write_skill(tmp.path(), "greet-plugin", "body");
+    let handler = make_handler(make_agent_with_plugin(tmp.path()));
+
+    assert!(handler.top_level_skill_prompt("/does-not-exist").await.is_none());
+    assert!(handler.top_level_skill_prompt("/help").await.is_none());
+    assert!(handler.top_level_skill_prompt("hello").await.is_none());
+}
