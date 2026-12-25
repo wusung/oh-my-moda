@@ -153,8 +153,8 @@ redo_handled() {   # id → 0＝已有人處理（合併單在佇列／驗證失
 acc_file() { local d; for d in "" "$RS/"; do [ -f "$ROOT/${d}docs/acceptance/$1.md" ] && { echo "$ROOT/${d}docs/acceptance/$1.md"; return; }; done; }
 # 驗收檔可有多輪：Redo 修好重新部署後，qa 在原檔末尾追加「## 重驗（部署 <hash>）」；判定、分類、釐清只看最新一輪（使用者 2026-12-06 同意）。
 acc_latest() { awk '/^## 重驗/{buf=""} {buf=buf $0 "\n"} END{printf "%s", buf}'; }   # stdin：驗收檔或退回檔；輸出最後一個「## 重驗」起的內容（沒有就全文）
-needs_clarify() { [ -f "$1" ] && acc_latest <"$1" | grep -qP '^\s*(- )?\*\*分類[：:]\*{0,2}\s*需求待釐清' && ! acc_latest <"$1" | grep -qP '^\s*\*\*釐清完成[：:]'; }   # bash-ok: 既有函式修正比對格式（2026-12-25 SA-119「- **分類：需求待釐清**」漏判 → 派了 swe，PR #814）
-clarify_note() { [ -f "$1" ] && acc_latest <"$1" | grep -oP '^\s*\*\*釐清完成：\*\*\s*\K.*' | tail -1; }
+needs_clarify() { [ -f "$1" ] && acc_latest <"$1" | grep -qP '^\s*(- )?\*\*分類[：:]\*{0,2}\s*需求待釐清' && ! acc_latest <"$1" | grep -qP '^\s*(- )?\*\*釐清完成[：:]'; }   # bash-ok: 既有函式修正比對格式（2026-12-25 SA-119「- **分類：需求待釐清**」漏判 → 派了 swe，PR #814）
+clarify_note() { [ -f "$1" ] && acc_latest <"$1" | grep -oP '^\s*(- )?\*\*釐清完成[：:]\*{0,2}\s*\K.*' | tail -1; }   # bash-ok: 既有函式修正比對格式（與 needs_clarify 同式，review FAIL 2026-12-25）
 no_redispatch() { clarify_note "$1" | grep -q '不需重派'; }
 # ── 批次 PR／pr/* PR（pr-merge.sh、review-start.sh、batch-abandon.sh、pump.sh 規則 10b／10c 共用；邏輯在 scripts/py/pr_lib.py，這裡只留一行呼叫）──
 TASK_RE='[A-Z]+-[0-9]+[a-z]?'   # Task ID；批次內以「Merge branch '<TaskID>-…'」辨識
