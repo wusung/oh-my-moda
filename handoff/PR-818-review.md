@@ -19,3 +19,17 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-818-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 397619c354ad9603833d7845f84e438e0a7f3b1e
+**Review：** FAIL
+
+- scripts/py/regress_line.py｜實作缺陷｜main 版號的回歸報告版本鍵全部相同（0.12.0，rc＝inf；L71-L73），`same_line_rows` 的 `not v < cur`（L247）把先前所有 main 報告濾掉，`regressed`（L276-L281）永遠回 None。重現：基準報告 X 為 FAIL（例：regress-acceptance.sh:58 固定取最新正式版 tag 的報告），同線 main 報告 A 的 X 為 PASS（同一版腳本），本次 main 部署 B 的 X 為 FAIL，X 的適用驗收判定為 PASS。預期列入「新出現」並寫 REGRESS triage 單；實際走 regress-acceptance.sh:116 視為既有失敗，修好後再壞不會告警。rc 版號原本可依 rc.N 排序，此防護因部署改跟隨 main 而失效。修法方向：main 版號的先後改用 commit 祖先關係或報告順序判定，並補此情境的測試。
+
+摘要：停用版本控管的主體路徑（release.sh 閘門、推進器規則 1、`deploy-ommd.sh --main`、ci.yml release-bin、合入後不再出版）核對後與 commit 宣稱相符。前次的 `--line` 正規化已補上；上列問題是同一 main 版號在版本先後比較上的另一處。本次只做靜態閱讀，未執行任何測試。
+
+**備註：**
+- scripts/regress-acceptance.sh:69 的基準執行檔只接受 rc／正式版版號，`.prev` 是 main 版號時不採用；新納管且本來就失敗的腳本會被算成新失敗。
+- reference/scripts.md 沒有新增 scripts/py/deploy_main.py 的條目（reference/ 內 Grep `deploy_main` 無結果）。
+- scripts/deploy-ommd.sh 的 `--main` 鎖（fd 7）會被背景啟動的 swe-ommd-reload.sh 繼承，reload 結束前下一輪部署回 SKIP。
+- 移除推進器規則 1b 後，`.pump/promote-wait-ids` 不再有人清除；殘留內容仍會影響規則 6 的 qa 派工排序。
+- scripts/dashboard-data.sh、scripts/release-status.sh 仍呼叫 `release.sh --lines`，現在只會得到 SKIP 行，版號線資訊為空。
