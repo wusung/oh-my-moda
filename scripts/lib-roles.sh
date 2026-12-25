@@ -24,7 +24,6 @@ REL_CAP=2; REL_FIX_RE='RELEASE-fail-|RELEASE-v[0-9]|REGRESS-|-backport-v[0-9]|re
 # 出版專用臨時 tab：rel-triage、rel-pm（各最多 1 個，scripts/py/rel_start.py 依 label 找／開，推進器收尾關閉）、rel-swe-<n>（編號同 next_n swe 全域遞增）；不佔 swe 名額
 CAP=$(cat "$COORD/.pump/swe-cap" 2>/dev/null); [[ $CAP =~ ^[1-9]$ ]] || CAP=2   # swe 同時存在上限：使用者以 python3 -I $ROOT/scripts/py/swe_cap.py set <n> 動態調整（2026-12-13），預設 2（skill reference/roles.md swe-N；使用者 2026-12-06 由 2 改 4、2026-12-08 改 3、2026-12-12 改 1（NIM 限流）、同日改 2、改回 1，2026-12-13 再改 2（使用者：「把 swe 改為2個。以免遇到類似問題」：單一 swe 卡住占滿名額））；2026-12-03 起不再建立 test-N/qa-N，swe 自行 開發＋測試＋QA
 
-role_agent_cmd() { [ "$1" = architect ] && echo moda-opus || echo moda; }   # 角色分頁的啟動指令；architect 固定用 Opus（使用者 2026-12-26）
 ts()  { date '+%F %T'; }
 # moda／ommd-moda agent 工作階段（ANTHROPIC_BASE_URL 或 OMMD_BASE_URL 指向本機 litellm）；hooks 用同義的 lib-hook.sh hook_is_agent_session
 is_agent_session() { [ "${ANTHROPIC_BASE_URL:-}" = http://127.0.0.1:4000 ] || [ "${OMMD_BASE_URL:-}" = http://127.0.0.1:4000 ]; }

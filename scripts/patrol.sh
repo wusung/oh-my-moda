@@ -25,7 +25,8 @@ while IFS=$'\t' read -r tab label; do
   if [ "$agent" = null ]; then
     [ -f "$em" ] || { date +%s > "$em"; continue; }
     [ $(( $(date +%s) - $(cat "$em") )) -ge 90 ] || continue
-    rm -f "$em"; log patrol "$label $pane 空殼 → pane run $(role_agent_cmd "$label")"; herdr pane run "$pane" "$(role_agent_cmd "$label")" >/dev/null 2>&1; continue
+    cmd=moda; [ "$label" = architect ] && cmd=moda-opus   # architect 固定用 Opus（使用者 2026-12-26）
+    rm -f "$em"; log patrol "$label $pane 空殼 → pane run $cmd"; herdr pane run "$pane" "$cmd" >/dev/null 2>&1; continue
   fi
   rm -f "$em"
   if [ "$st" = blocked ]; then log patrol "$label $pane blocked（不自動回答，需人工查看）"; continue; fi
