@@ -1,6 +1,6 @@
 # REQ-340：組織託管的 CLAUDE.md、公告與版本閘
 
-**狀態：** 草案（SA 2026-12-25，cc-changelog 巡檢 UPTODATE v2.1.358 後的總表缺口檢查）。**任務：** 待 PM 分派。
+**狀態：** 已採用（PM 2026-12-25，backlog SA-403）。**任務：** SA-403。
 **相關：** REQ-011（設定層級與 managed 來源）、REQ-008（CLAUDE.md 自動發現）、REQ-030（system prompt 與 CLAUDE.md）、REQ-164（managed 市集政策）、REQ-165（strictPluginOnlyCustomization）、REQ-167（allowManagedHooksOnly）、REQ-322（權限寫入位置）、REQ-337（同批巡檢）。
 
 # 功能描述

@@ -1,6 +1,6 @@
 # REQ-339：提交與 PR 歸屬、檢查點與 Bash 變更紀錄設定鍵
 
-**狀態：** 草案（SA 2026-12-25，cc-changelog 巡檢 UPTODATE v2.1.358 後的總表缺口檢查）。**任務：** 待 PM 分派。
+**狀態：** 已採用（PM 2026-12-25，backlog SA-402）。**任務：** SA-402。
 **相關：** REQ-074（checkpointing 與 `/rewind`）、REQ-051（安全模式，已保留 `attribution` 鍵）、REQ-011（設定層級與驗證）、REQ-010（hooks，PostToolUse Bash）、REQ-073（沙箱，Bash 寫入）、REQ-338（顯示偏好）。
 
 # 功能描述

@@ -1,6 +1,6 @@
 # REQ-338：顯示、複製與通知偏好設定鍵
 
-**狀態：** 草案（SA 2026-12-25，cc-changelog 巡檢 UPTODATE v2.1.358 後的總表缺口檢查）。**任務：** 待 PM 分派。
+**狀態：** 已採用（PM 2026-12-25，backlog SA-401）。**任務：** SA-401（只做 FR-338-01、04、05、06）。
 **相關：** REQ-074（checkpointing，`fileCheckpointingEnabled` 見 REQ-339）、REQ-337（同批巡檢）、REQ-318（多行輸入）、REQ-335（輸入列游標）、REQ-003（`/config`）、REQ-011（設定層級與驗證）。
 
 # 功能描述
