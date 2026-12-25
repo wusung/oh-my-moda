@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-837-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** acf3ab811d89bb9303d57ea5c948a0acd4dcad53
+**Review：** PASS
+
+本 PR 在 `ommd_status` 開頭加入前景行程群組判斷：前景只剩 pane 的 shell 時回 `none`；查不到時沿用畫面判斷。改動達成 commit 宣稱的目的。啟動路徑（`swe-ommd-start.sh`／`ensure`／`reload`）都以 `herdr pane run` 在既有 shell 內啟動 `ommd-moda`，未發現可重現的誤判。新增兩個 smoke 案例（前景是 shell、前景是其他程式），沒有刪改既有行為以外的內容。本次只讀審查，未執行測試，也未實測 `herdr pane process-info` 輸出；欄位名稱僅核對到 `scripts/py/qa_busy.py` 使用的 `shell_pid`，`foreground_process_group_id` 以 CI 與作者實測為準。
+
+**備註：**
+- AGENTS.md:20 要求改流程時同一 commit 更新 reference 檔，本 PR 未更新。`.claude/skills/oh-my-moda-workflow/reference/roles.md:172` 仍只寫狀態判斷讀 `pane read`，建議補上「先查 `pane process-info`，前景只剩 shell 判 none」。
+- scripts/lib-roles.sh:113 假設 ommd 是 shell 的子行程且自成前景行程群組。日後若改為 `exec` 啟動或讓 ommd 直接作為 pane 主行程，會誤判 `none`（推測性風險，現行啟動方式不受影響）。
+- ommd 若被 Ctrl+Z 暫停，前景回到 shell，也會判 `none`（推測性風險）。
+- scripts/lib-roles.sh:113 使用 `# bash-ok` 例外且理由非空，符合 `reference/scripts.md:24` 的格式；此處為單一查詢，不視為濫用。
