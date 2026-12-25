@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-834-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 4dd141cb8f1d2f748ce1c489e99b9bdcd6a04efb
+**Review：** FAIL
+
+- D-187｜需求待釐清｜本 PR 使 `wt_target_gc.py`、`sandbox_gc.py`、`wt_sweommd.py` 對使用中 ommd 的保護失效，可刪除其工作目錄內容。這三支不讀新登記；`/proc/<pid>/cwd` 不可讀者被略過（`scripts/py/wt_target_gc.py:94-97`），只剩 `proc_guard` 證據，而本 PR 讓 `environ` 也不可讀（`scripts/py/proc_guard.py:104-108` 取不到 PWD／TMPDIR／HERDR_PANE_ID；檔頭第 4 行「environ 仍可讀」的前提不再成立）。重現：在 `ommd-sandbox/x`（或 `oh-my-moda-wt/X`）以絕對路徑啟動 ommd（例 `/home/ubuntu/.cargo/bin/ommd`，`ommd-moda` 即以此方式 exec），且沒有 herdr pane 或其他可讀行程的 cwd 在該目錄（例：`--background` 後 shell 已離開）。證據只剩執行檔路徑，非空但不涵蓋該目錄（`proc_guard.py:67-75`）；目錄閒置達門檻後，`sandbox_gc.py --apply` 整個刪除 `x`，`wt_target_gc.py --apply` 在 `X` 符合其他刪除條件時 `rmtree` `oh-my-moda/target`（第 253-264、311 行）。改動前 `/proc` cwd 可讀，兩者皆 KEEP。PR 說明稱「讀不到的行程視為使用中，本 PR 不改」與上述不符。需 lead 裁決：三支改讀 `ommd_active.py`（與 `proc_guard` 取聯集）併入本 PR，或交 coordinator 先行修正並合入後再合本 PR。先前排除裁決（`D-187-verify-fail.md` lead 裁決第 4 點）的前提是 GC-ommd-proc-hidden 會補上保護，該單 Reply 已註明「environ 是否在 D-187 後仍可讀」未確認。
+
+其餘核對結果：上次退回的 SIGTERM 問題已移除成因（不再安裝訊號處理函式），並有回歸測試；`tmp_gc.py` 與 `wt-cleanup.sh` 已讀登記且讀取失敗時不刪；diff 兩段已全部讀完。本次只讀，未執行任何測試。
+
+**備註：**
+- `docs/changelog.md` 未寫入 PM 2026-12-25 裁定的 fd 已知限制；repo 流程規定 changelog 只由 PM 寫，故不列缺陷，請 PM 於出版段落補上（`docs/usage.md` 已寫）。
+- `environ` 不可讀後，argv 不含任何絕對路徑的 ommd 在 `proc_guard` 成為「無證據」並涵蓋全部路徑，其存活期間各清理腳本全部 KEEP（偏安全側，但清理停擺）；`proc_guard.py` 與 `tmp_gc.py` 檔頭的 environ 敘述需一併更新。
+- 以不同 `HOME`／`XDG_STATE_HOME` 啟動的 ommd，或登記寫入失敗（只印警告）的 ommd，清理腳本看不到其登記。
+- `park_wait.py` 同樣依賴 `proc_guard` 證據，上述情境會誤判為不忙碌（不刪檔）。

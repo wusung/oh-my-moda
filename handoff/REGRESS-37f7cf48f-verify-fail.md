@@ -24,7 +24,6 @@
 - 修法與驗收標準不變（上方 Reply 之派工要求仍適用）。**Done：** 改由 chat 修。
 
 
-**暫停：** 使用者 2026-12-26 指示由 chat 在原 worktree 直接修，推出新 head 後移除本行；不要派 swe。
 
 ## 重驗：PR #806 review agent FAIL（head 0d17a7af12e7e73d4b7ef2e0b5650818eff8d5ed）
 **來源：** 任務分支 `REGRESS-37f7cf48f-rel-swe-20262407` 的 PR #806 review agent FAIL（head 0d17a7af12e7e73d4b7ef2e0b5650818eff8d5ed），PR https://github.com/wusung/oh-my-moda/pull/806

@@ -105,6 +105,8 @@ Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-266-trial-swe-ommd status 
 - 結論：D-266 的三項需求
   1. 控制字元不被原樣印出：通過（raw_ESC_count=0，兩檔皆無原始 ESC 位元組）。
   2. 剛安裝的外掛版本不得空白：通過（顯示 `v1.0.0...`）。
-  3. 安裝/更新失敗要回報、不靜默：update 印出 `Error: PLG_UPDATE_UNSUPPORTED` 訊息，非靜默（通過）；但結束碼為 0，與錯誤不符，建議留意。
+  3. 安裝/更新失敗要回報、不靜默：update 印出 `Error: PLG_UPDATE_UNSUPPORTED` 訊息，非靜默（通過）。
+
+- 監看端更正（OMMD-WATCH，2026-12-26 03:27）：上面「結束碼為 0」不成立。步驟 4 的指令是 `… | head -200 | cat -v; echo "exit=$?"`，`$?` 取的是管線最後一段（`cat -v`）的結束碼，不是 ommd 的。監看端不經管線重跑，`ommd plugin update demo` 的真實結束碼為 1（`ommd exit=1`，原始輸出仍是 `Error: PLG_UPDATE_UNSUPPORTED …`）。第 3 項結論不變：通過。本單的 exit 寫法有缺陷，之後的試用單改用 `set -o pipefail` 或不經管線。
 
 - 未跑 cargo test、未改程式碼、成果不進系統。
