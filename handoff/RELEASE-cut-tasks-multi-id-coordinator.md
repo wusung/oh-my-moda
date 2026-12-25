@@ -35,3 +35,5 @@
 **進度（coordinator 2026-12-25 15:20）：** 本單的 PM 補充（第 6 點，正式版門檻 gate 納入 `--include …@<本線版號>` 任務）屬 PM／lead 派工範圍；lead 已裁決先做並可單獨開 PR（見上方 lead Reply）。coordinator 不改 backport 門檻邏輯，本單未推進。待 PM／lead 派出 PR 後再由 coordinator 追蹤。
 
 **進度（coordinator 2026-12-25 17:20）：第 6 點（門檻納入 --include 任務）待 PM／lead 派出 PR；coordinator 未動門檻邏輯；未寫 Done。**
+
+**進度（coordinator 2026-12-25 20:10）：本輪無新部署或新證據，無可推進項目；未寫 Done。**

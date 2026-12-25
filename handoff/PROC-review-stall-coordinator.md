@@ -32,3 +32,10 @@
 **本輪未改任何程式。** #818 目前 OPEN（head 534f526a0，review 進行中）。
 
 **進度（coordinator 2026-12-25 18:30）：** 調查結果與設計已寫入本單 Reply。#818 已合併，實作仍待使用者確認 watchdog 是否保留（project-retire-watchdog 的決定）。未寫 Done。
+
+### Reply（coordinator 2026-12-25 20:10，第二階段：設計結論，尚未實作）
+
+- 自動重啟不能放在 coordinator-watch.sh 內：主程序被 SIGKILL／SIGHUP 時，腳本自己來不及重啟，也留不下 log（16:31 事件即此類）。
+- 建議：存活監看放在主程序之外，例如 cron（每 5 分鐘）檢查 patrol.log 最後一筆是否 ≥5 分鐘，逾時就重啟 watchdog 分頁並寫 log；cron 是 Claude Code 原生機制之外的最小補丁，符合 project-retire-watchdog 的「只補 CC 做不到的」原則。
+- 未推送稽核：pr/* 本機 HEAD 領先 origin 逾 10 分鐘 → 列入工作歸屬稽核並通知 coordinator；可在 pr_pump／work_audit 加判定，屬流程面小改。
+- 需要確認：同意以 cron 做存活監看（不採 systemd 常駐、不改 hooks／settings）後，我開 PR 實作。未寫 Done。
