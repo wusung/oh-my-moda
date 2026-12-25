@@ -34,6 +34,7 @@ worktree：pane cwd 所在、屬本任務（或派工單指定）的 worktree �
    swe-20261955／67／68 被推「SA-104-swe-20261622 未開 PR」等錯誤分支；hooks、patrol 只傳 label 不傳 cwd，故派工單欄位排在 cwd 之後。）
 另一用法：swe_facts.py --root R --wt <label> → 印該 label 最新派工單指定的既有 worktree（沒有印空行）；lib-roles.sh swe_wt 一行呼叫，同一順序。
 """
+import glob
 import os
 import re
 import sys
@@ -105,10 +106,19 @@ def held_by_lead(h):
     return bool(HOLD_RE.search("\n".join(body)))
 
 
+TASK_LBL_RE = re.compile(r"(?:rel-)?swe-[0-9]+")   # 同 park_wait.TASK_LBL_RE（不 import park_wait：它已 import 本模組）
+
+
 def task_held(ctx, tid):
-    """Task ID 最新 swe 派工單（<TaskID>-*swe-*.md，排除 verify-fail／merge-platform）有停放標記 → True。"""
-    tickets = [p for p in ctx.handoff.glob(f"{tid}-*swe-*.md") if "verify-fail" not in p.name and "merge-platform" not in p.name]
-    return bool(tickets) and held_by_lead(max(tickets, key=lambda p: p.stat().st_mtime))
+    """Task ID 最新 swe 派工單（handoff/<TaskID>-(rel-)swe-<n>.md，編號最大，不比 mtime；backport 等其他標籤不算）有停放標記 → True。"""
+    best = None
+    for p in ctx.handoff.glob(f"{glob.escape(tid)}-*swe-*.md"):
+        lbl = p.name[len(tid) + 1:-3]
+        if TASK_LBL_RE.fullmatch(lbl):
+            n = int(re.search(r"([0-9]+)$", lbl).group(1))
+            if best is None or n > best[0]:
+                best = (n, p)
+    return bool(best) and held_by_lead(best[1])
 
 
 def asks_lead(h):

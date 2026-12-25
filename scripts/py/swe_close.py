@@ -60,7 +60,7 @@ BAR_RE = re.compile(rf"·\s*([1-9][0-9]*)\s+(?:{_UNIT}|background\s+tasks?)\s*(?
 HANDOFF_REF_RE = re.compile(r"handoff/([A-Za-z0-9][A-Za-z0-9._-]*\.md)")
 SWE_TICKET_RE = re.compile(r"^(.+?)-((?:rel-)?swe-[A-Za-z0-9]+)\.md$")
 TASK_REC_RE = re.compile(rf"^({L.TASK_RE})-(?:verify-fail|merge-platform)\.md$")
-DONE_STAGES = ("wait", "done", "unknown")
+DONE_STAGES = ("wait", "done", "unknown", "held")   # held：lead 裁決停放，不算改派未完成（SWE-hold 2026-12-26，PR #828 備註）
 
 
 def executor_re(lbl):

@@ -314,6 +314,24 @@ class LeadHold(Repo):
         self.hold()
         self.assertEqual(self.stage()[0], "held")
 
+    def test_reedited_old_marker_ticket_does_not_hold(self):
+        """PR #828 review：舊單（編號較小）有標記、之後又被編輯（mtime 最新）；較新的派工單無標記 → 不停放（以編號為準，不比 mtime）。"""
+        old = self.hd / f"{TID}-swe-82.md"
+        old.write_text("**Task ID:** D-31\n\n**停放（lead 裁決）：** 舊\n")
+        age(old, 0)
+        self.assertFalse(swe_facts.task_held(self.ctx, TID))
+
+    def test_backport_and_rel_label_prefixes(self):
+        """PR #828 review：同前綴的 backport 單不算本任務；rel-swe 單照編號判定。"""
+        bp = self.hd / f"{TID}-backport-v0.10.0-rel-swe-90.md"
+        bp.write_text("**停放（lead 裁決）：** 他單\n")
+        age(bp, 0)
+        self.assertFalse(swe_facts.task_held(self.ctx, TID))
+        rel = self.hd / f"{TID}-rel-swe-91.md"
+        rel.write_text("**停放（lead 裁決）：** 本任務\n")
+        age(rel, 0)
+        self.assertTrue(swe_facts.task_held(self.ctx, TID))
+
     def test_cli_held_exit_codes(self):
         """swe-fix-start.sh 用的 CLI：停放 → 0，否則 1。"""
         self.hold()
