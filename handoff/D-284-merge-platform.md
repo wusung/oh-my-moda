@@ -2,33 +2,33 @@
 **PR:** #813 https://github.com/wusung/oh-my-moda/pull/813
 **分支：** D-284-swe-20262418
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-284-swe-20262418
-**Head：** 09245f5df24a140f0e87558bd8a41f56f8e4788f
+**Head：** d136253eaf23fab0eb7c31fb7d79b0d86d7ee053
 **標題：** D-284／D-285: 子代理的 worktree 進入不改主 session 目錄，結果冒泡到主 TUI
-**開立：** task_pr.py 2026-12-25 15:50:58（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-25 16:15:03（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**大量刪除：** 否（僅新增 +65 行，刪除 2 行）
+**大量刪除：** 否（新增 +32 行，刪除 1 行）
 
 **Task ID：** D-284
 **分支：** D-284-swe-20262418
 **Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/D-284-swe-20262418
-**退回來源：** handoff/D-284-verify-fail.md 最後一段「重驗：PR #813 review agent FAIL（head 2556936c5）」（D-285 部分）
+**退回來源：** handoff/D-284-verify-fail.md 最後一段「重驗：PR #813 review agent FAIL（head 09245f5df）」（`/copy` 相對寫檔路徑）
 
-## 本次修正（第 6 輪，review agent）
-1. **子代理的模型回覆與串流進入主 TUI**：`oh-my-moda-agent/src/loop_/interrupted.rs` 的 `generate_once` 原本只讀 `render_tool_events`，未套 `suppress_spinner`，子代理文字因此經 `live_reply` 印進主回覆區，並更新主進度列。改為 `live = self.tool_events_visible()`，同時作為 `live_reply::begin/observe/end` 與 `stream_status::generate` 的 enabled／record 參數。
-2. 新增測試 `loop_::interrupted::tests::{subagent_loop_hides_tool_events_and_reply_stream, interactive_loop_shows_tool_events_and_reply_stream}`（測試放子模組檔 `loop_/interrupted/tests.rs`，因 `loop_/tests.rs` 已在基準上限 970）。
-- 筆記：docs/notes/swe/D-284.md 新增 `## 2026-12-25 swe-20262439` 節。
+## 本次修正（第 7 輪，review agent）
+1. **`/copy` 寫檔路徑改讀執行單元目錄**：`oh-my-moda-agent/src/copy_command.rs` 的 `CopyIo.cwd` 原用 `std::env::current_dir()`，改為 `copy_cwd()`（包住 `exec_cwd::current()`）。EnterWorktree 後，相對路徑與預設檔名（`ommd-copy-N.md`）寫入 worktree，不再覆寫主工作樹。
+2. 新增測試 `copy_command::tests::copy_relative_write_follows_execution_unit`（`copy_command/tests.rs`）：在 `exec_cwd::scope` 內設定單元目錄，驗證 `copy_cwd()` 與相對路徑寫檔結果都落在單元目錄。
+- 筆記：docs/notes/swe/D-284.md 新增 `## 2026-12-25 swe-20262440` 節。
 
 ## 範圍判定
-退回項目標註 D-284 實作缺陷、內容為 D-285 的子代理顯示；本 PR 標題即為 D-284／D-285 合併，且該回歸由本分支 748663283（D-285）引入，故納入本次修正。
+退回檔此項標註 D-284 實作缺陷、為 REQ-189 FR-189-03 的工作目錄來源，屬本任務，已修正。
 
 ## 本地驗證
 - `cargo check --workspace --tests` → Finished（僅既有 warning）
-- `cargo test --workspace --no-fail-fast` → 338 個 test result 行，passed=4644、failed=0（exit 0）
+- `cargo test --workspace --no-fail-fast` → 338 個 test result 行，passed=4645、failed=0（exit 0）
 - `python3 -I scripts/py/module_lint.py --base main`（worktree 根目錄）→ `MODULE-LINT OK 1032`
 
 ## 未做項目（逐條說明）
-- `oh-my-moda-agent` 內 `code_conventions/prompt.rs:141` 等仍讀行程目錄的每回合系統提示來源：不在退回檔範圍，需另開任務。（沿用前幾輪說明）
+- `oh-my-moda-agent` 內 `code_conventions/prompt.rs:141`、`app.rs`、`session.rs`、`block.rs` 等仍讀行程目錄的讀取點：不在本輪退回檔的明列項目，依範圍規則不實作，需另開任務盤點。（沿用前幾輪說明）
 - 驗收 #7a／#7b（`.worktreeinclude` 複製）：屬 SA-189，未在本 PR。（沿用前幾輪說明）
 
 ## 本分支提交（`git log --oneline main..HEAD`）
