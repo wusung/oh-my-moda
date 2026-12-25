@@ -167,6 +167,7 @@ struct Tui {
     _child: pty::PtyChild,
     master: File,
     out: Arc<Mutex<Vec<u8>>>,
+    view: View,
 }
 
 impl Tui {
@@ -186,7 +187,7 @@ impl Tui {
             // 回顯出現＝已進入終端的輸入緩衝。
             wait_until("先輸入的字回顯", || !out.lock().unwrap().is_empty(), String::new);
         }
-        Self { _child: pty::spawn(cmd, &slave), master, out }
+        Self { _child: pty::spawn(cmd, &slave), master, out, view }
     }
 
     fn screen(&self) -> String {
@@ -199,6 +200,31 @@ impl Tui {
 
     fn wait_count(&self, needle: &str, n: usize) {
         wait_until(&format!("{needle:?} 第 {n} 次"), || self.count(needle) >= n, || self.screen());
+    }
+
+    /// 等第 `n` 個核准詢問：固定底部區為標題 `title` 的選單，逐行輸出為文字詢問。
+    fn wait_ask(&self, title: &str, n: usize) {
+        match self.view {
+            View::Bar => wait_until(
+                &format!("第 {n} 個選單"),
+                || self.screen().split(title).nth(n).is_some_and(|rest| rest.contains("1. Yes")),
+                || self.screen(),
+            ),
+            View::Plain => self.wait_count(ASK, n),
+        }
+    }
+
+    fn asks(&self, title: &str) -> usize {
+        self.count(if self.view == View::Bar { title } else { ASK })
+    }
+
+    fn approve(&mut self) {
+        self.send(if self.view == View::Bar { "1" } else { "y\r" });
+    }
+
+    /// 只拒絕這一次；`n` 會中斷回合（FR-316-23）。
+    fn deny(&mut self) {
+        self.send("\x04");
     }
 
     fn send(&mut self, keys: &str) {
@@ -261,17 +287,20 @@ fn start_turn(sb: &Sandbox, view: View, args: &[&str], replies: Vec<Value>) -> (
 /// 先輸入 `typed` → 停在詢問、命令不執行；答 n → 拒絕；先輸入的整行成為下一則訊息。
 fn refused_after_typing(typed: &str, args: &[&str]) {
     for view in VIEWS {
+        if view == View::Bar && !typed.ends_with('\r') {
+            continue; // 有草稿的選單由 sa355_approval_menu 涵蓋
+        }
         let sb = Sandbox::new();
         let (mut tui, stub) = start_turn(&sb, view, args, vec![bash("t1", "touch ran")]);
         tui.type_ahead(typed);
         stub.release(1);
-        tui.wait_count(ASK, 1);
-        tui.send("n\r");
+        tui.wait_ask("Bash command", 1);
+        tui.deny();
         let result = last_user(&stub.request(2, &tui));
         let case = format!("{view:?} {typed:?} {args:?}");
         assert!(result.to_lowercase().contains("denied"), "{case}：應拒絕：{result}");
         assert!(!sb.path("proj/ran").exists(), "{case}：命令不得執行");
-        assert_eq!(tui.count(ASK), 1, "{case}：只詢問一次");
+        assert_eq!(tui.asks("Bash command"), 1, "{case}：只詢問一次");
         if matches!(view, View::Bar) && typed.ends_with('\r') {
             // D-199：固定底部區的訊息在整批工具結束後，與拒絕結果同一請求送出。
             assert!(result.contains(&format!("\\n{}\"", typed.trim_end())), "{case}：應隨工具結果送出：{result}");
@@ -308,11 +337,11 @@ fn typed_ahead_message_survives_the_prompt() {
         let (mut tui, stub) = start_turn(&sb, view, &[], vec![bash("t1", "touch ran")]);
         tui.type_ahead(&format!("{message}\r"));
         stub.release(1);
-        tui.wait_count(ASK, 1);
-        tui.send("y\r");
+        tui.wait_ask("Bash command", 1);
+        tui.approve();
         let second = stub.request(2, &tui);
         assert!(sb.path("proj/ran").exists(), "{view:?}：答 y 應執行");
-        assert_eq!((tui.count(ASK), tui.count("Please enter")), (1, 0), "{view:?}：不得當成無效答案");
+        assert_eq!((tui.asks("Bash command"), tui.count("Please enter")), (1, 0), "{view:?}：不得當成無效答案");
         if matches!(view, View::Bar) {
             // D-199：固定底部區的訊息隨工具結果送出。
             assert!(last_user(&second).contains(&format!("\\n{message}\"")), "{view:?}：隨工具結果送出");
@@ -326,25 +355,19 @@ fn typed_ahead_message_survives_the_prompt() {
 /// 第一個詢問快速輸入兩次 `y`：第二個詢問仍要等新的回答。
 #[test]
 fn double_yes_does_not_answer_the_next_prompt() {
-    for view in VIEWS {
+    // 選單的對應行為由 sa355_approval_menu 涵蓋。
+    for view in [View::Plain] {
         let sb = Sandbox::new();
         let (mut tui, stub) = start_turn(&sb, view, &[], vec![bash("t1", "touch ran"), bash("t2", "touch ran2")]);
         stub.release(2);
-        tui.wait_count(ASK, 1);
+        tui.wait_ask("Bash command", 1);
         tui.send("y\ry\r");
-        let second = stub.request(2, &tui);
+        stub.request(2, &tui);
         assert!(sb.path("proj/ran").exists(), "{view:?}：第一個已核准");
-        if matches!(view, View::Bar) {
-            // D-199：多出的 y 是一般訊息，隨第一個工具結果送出，不回答第二個詢問。
-            assert!(last_user(&second).contains("\\ny\""), "{view:?}：多出的 y 隨工具結果送出");
-        }
-        tui.wait_count(ASK, 2);
-        tui.send("n\r");
+        tui.wait_ask("Bash command", 2);
+        tui.deny();
         stub.request(3, &tui);
         assert!(!sb.path("proj/ran2").exists(), "{view:?}：第二個不得自動放行");
-        if matches!(view, View::Bar) {
-            continue;
-        }
         stub.release(3);
         assert!(last_user(&stub.request(4, &tui)).contains("\"y\""), "{view:?}：多出的 y 留給下一則訊息");
     }
@@ -353,14 +376,15 @@ fn double_yes_does_not_answer_the_next_prompt() {
 /// 答案無效而重新詢問時，同一批多打的 `y` 不得回答第二次詢問。
 #[test]
 fn extra_line_does_not_answer_the_repeated_prompt() {
-    for view in VIEWS {
+    // 選單的對應行為由 sa355_approval_menu 涵蓋。
+    for view in [View::Plain] {
         let sb = Sandbox::new();
         let (mut tui, stub) = start_turn(&sb, view, &[], vec![bash("t1", "touch ran")]);
         stub.release(1);
-        tui.wait_count(ASK, 1);
+        tui.wait_ask("Bash command", 1);
         tui.send("what\ry\r");
-        tui.wait_count(ASK, 2);
-        tui.send("n\r");
+        tui.wait_ask("Bash command", 2);
+        tui.deny();
         stub.request(2, &tui);
         assert!(!sb.path("proj/ran").exists(), "{view:?}");
     }
@@ -381,7 +405,6 @@ fn git(dir: &Path, args: &[&str]) {
 /// 進入外部 worktree 的詢問不採用先輸入的 `y`。
 #[test]
 fn typed_ahead_yes_never_answers_worktree_prompts() {
-    const ENTER: &str = "Allow this action? [y/n]: ";
     for view in VIEWS {
         let sb = Sandbox::new();
         let (proj, outside) = (sb.path("proj"), sb.path("outside"));
@@ -394,14 +417,14 @@ fn typed_ahead_yes_never_answers_worktree_prompts() {
 
         tui.type_ahead("y\r");
         stub.release(1);
-        tui.wait_count(ENTER, 1);
-        tui.send("n\r");
+        tui.wait_ask("Tool use", 1);
+        tui.deny();
         let result = last_user(&stub.request(2, &tui));
         assert!(result.contains("not allowed"), "{view:?}：應拒絕進入：{result}");
 
         stub.release(2);
-        tui.wait_count(ENTER, 2);
-        tui.send("y\r");
+        tui.wait_ask("Tool use", 2);
+        tui.approve();
         let result = last_user(&stub.request(3, &tui));
         assert!(result.contains("Switched to existing worktree"), "{view:?}：{result}");
     }
@@ -422,8 +445,8 @@ fn typed_ahead_yes_never_discards_a_worktree() {
 
         tui.type_ahead("y\r");
         stub.release(1);
-        tui.wait_count(ASK, 1);
-        tui.send("n\r");
+        tui.wait_ask("Tool use", 1);
+        tui.deny();
         let result = last_user(&stub.request(2, &tui));
         assert!(result.contains("Permission denied"), "{view:?}：應拒絕移除：{result}");
         assert!(dirty.exists(), "{view:?}：worktree 不得移除");

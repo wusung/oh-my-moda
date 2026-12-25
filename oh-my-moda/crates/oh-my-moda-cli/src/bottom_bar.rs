@@ -15,6 +15,7 @@ pub mod edit;
 mod layout;
 mod legacy;
 mod live;
+mod menu;
 pub mod mode_line;
 mod queue;
 mod resize;
@@ -28,7 +29,8 @@ use crate::{dialogue, input_queue};
 use layout::{Content, Layout};
 use oh_my_moda_agent::terminal_text::strip_terminal_controls;
 use oh_my_moda_config::terminal_output;
-use oh_my_moda_ui::{stdin_gate, theme::ColorDepth};
+use oh_my_moda_ui::stdin_gate::{self, PromptPhase};
+use oh_my_moda_ui::theme::ColorDepth;
 use std::io::{self, IsTerminal, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
@@ -73,6 +75,7 @@ impl Bar {
             queue: Vec::new(),
             queue_full: false,
             asking: false,
+            menu: None,
             status: Vec::new(),
             mode: String::new(),
             draw_caret: false,
@@ -257,6 +260,7 @@ pub fn session() -> Session {
         oh_my_moda_agent::set_marker_repaint(repaint_marker);
         terminal_output::set_printer(live::print_above);
         stdin_gate::set_prompt_hook(on_prompt);
+        stdin_gate::menu::set_menu_host(menu::host());
         stdin_gate::set_prompt_idle(resize::tick_prompt);
     }
     Session(())
@@ -470,6 +474,7 @@ impl Drop for Turn {
         let mut b = bar();
         b.paused = false; // 提示可能仍未歸還
         b.content.asking = false;
+        b.content.menu = None;
         b.content.progress.clear();
         b.content.draw_caret = false;
         b.preview.clear();
@@ -530,12 +535,12 @@ pub fn sync_echo() {
     }
 }
 
-/// y/n 提示與選單開始（`true`）／結束（`false`）：turn 期間暫停底部區，把終端交給提示。
+/// y/n 提示與選單開始、結束：turn 期間暫停底部區，把終端交給提示。核准選單由底部區自己畫，不回顯按鍵。
 /// 打到一半的字由 `stdin_gate` 移到保留區，不會被當成答案，結束後照常顯示。turn 中縮到放不下時同樣適用。
-fn on_prompt(waiting: bool) {
+fn on_prompt(phase: PromptPhase) {
     let busy = BUSY.load(Ordering::SeqCst);
     terminal_output::note();
-    if waiting {
+    if phase != PromptPhase::Ended {
         if !busy {
             return;
         }
@@ -548,15 +553,22 @@ fn on_prompt(waiting: bool) {
             b.paint(); // 模式列也要拿掉 `esc to interrupt`
         }
         b.paused = true;
-        term::set_echo(true);
-        emit("\x1b[?25h");
+        if phase == PromptPhase::Line {
+            term::set_echo(true);
+            emit("\x1b[?25h");
+        }
         drop(stdin);
     } else {
         let mut b = bar();
         b.paused = false;
         b.content.asking = false;
+        let menu = b.content.menu.take().is_some();
         if busy && active() {
             emit("\x1b[?25l");
+            if menu && !b.hide_while_resizing() {
+                b.content.progress = crate::turn_status::progress_line();
+                b.paint(); // 選項立即從畫面移除
+            }
         }
     }
 }

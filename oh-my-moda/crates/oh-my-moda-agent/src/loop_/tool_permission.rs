@@ -115,8 +115,10 @@ impl AgenticLoop {
                 }
                 ToolPermission::Allow
             }
-            oh_my_moda_config::permission::Decision::Prompt { reason } =>
-                rule_decision::noted(d009_manual_reason::on_prompt_permission(mode, prompts, settings.permissions.deny_instead_of_prompting, &mapped, &reason), &rule, tool_name, arg.as_deref(), settings, mode),
+            oh_my_moda_config::permission::Decision::Prompt { mut reason } => {
+                reason += &oh_my_moda_config::path_rules::advice::ask_origin(&rule);
+                rule_decision::noted(d009_manual_reason::on_prompt_permission(mode, prompts, settings.permissions.deny_instead_of_prompting, &mapped, &reason), &rule, tool_name, arg.as_deref(), settings, mode)
+            }
         }
     }
     /// 拒絕一次呼叫：記入進度摘要、顯示、回傳 (tool_result, is_error)。

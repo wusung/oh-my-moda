@@ -119,7 +119,8 @@ fn a_turn_that_started_too_small() {
     }
 }
 
-/// 詢問中：詢問與打到一半的答案留在原處，底部區在下方恢復；答案有效，草稿不會變成答案。
+/// 詢問中、輸入列有草稿。一直放得下時選單與草稿都恢復；縮到放不下時改用文字詢問（FR-316-27），
+/// 放大後詢問與打到一半的答案留在原處。草稿不會變成答案。
 #[test]
 fn while_asking() {
     each(PATHS, |path| {
@@ -132,26 +133,39 @@ fn while_asking() {
         term.send("dr");
         recovers(&term, SIZE, &Want { queue: &[], input: "dr", busy: true });
         stub.release();
+        menu_recovers(&term, SIZE, "dr");
         let asked = |s: &d214_support::screen::Screen, tail: &str| s.lines().iter().any(|l| *l == format!("{ASK}{tail}").trim_end());
-        term.wait("詢問", |s| asked(s, ""));
-        term.send("y");
-        term.wait("答案", |s| asked(s, "y"));
-        let want = Want { queue: &[], input: "dr", busy: true };
+        let mut in_text = false;
         for size in path {
-            if fits(*size) {
-                resize(&mut term, *size);
-                recovers(&term, *size, &want);
+            if !fits(*size) {
+                shrink(&mut term, *size);
+                term.wait("文字詢問", |s| d214_support::flat(&s.all()).contains(&ASK.replace(' ', "")));
+                term.send("y");
+                in_text = true;
+                continue;
+            }
+            resize(&mut term, *size);
+            if in_text {
+                recovers(&term, *size, &Want { queue: &[], input: "dr", busy: true });
                 assert!(asked(&term.screen(), "y"), "{}", dump(&term));
             } else {
-                shrink(&mut term, *size);
+                menu_recovers(&term, *size, "dr");
             }
         }
+        std::thread::sleep(Duration::from_millis(300));
         assert!(!sb.ran("made"));
-        term.send("\r");
+        if in_text {
+            term.send("\r");
+        } else {
+            term.send("\x7f\x7f"); // 清空草稿，過了冷卻時間才能回答
+            std::thread::sleep(Duration::from_millis(700));
+            assert!(!sb.ran("made"));
+            term.send("1");
+        }
         stub.release();
         term.wait_done(1);
         assert!(sb.ran("made"));
-        recovers(&term, *path.last().unwrap(), &Want::idle("dr"));
+        recovers(&term, *path.last().unwrap(), &Want::idle(if in_text { "dr" } else { "" }));
         assert_no_residue(&term);
     });
 }

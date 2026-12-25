@@ -93,7 +93,9 @@ impl Chat {
             chat.master.write_all(format!("{line}\n").as_bytes()).unwrap();
             let asked = chat.wait(from, "核准畫面", |new| new.contains(question));
             let reply = answer(&asked);
-            chat.master.write_all(format!("{reply}\n").as_bytes()).unwrap();
+            // `n` 會中斷回合（FR-316-23）；這裡只要拒絕這一次，用 Ctrl+D。
+            let keys = if reply == "n" { "\x04".to_string() } else { format!("{reply}\n") };
+            chat.master.write_all(keys.as_bytes()).unwrap();
             chat.wait(from, end, |new| new.split_once(end).is_some_and(|(_, rest)| rest.contains(PROMPT)))
         })
     }

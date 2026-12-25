@@ -189,7 +189,7 @@ fn ac15_ask_prompts_once_when_interactive() {
         std::fs::write(&settings, json!({"permissions": {"allow": ["Bash"], "ask": ["Bash(touch *)"]}}).to_string()).unwrap();
         let (mut tui, stub) = sb.turn(&["--settings", settings.to_str().unwrap()], vec![tool("bash", json!({"command": command}))]);
         assert!(tui.prompt().unfolded().contains("Bash(touch *)"), "{command}");
-        tui.send("n\r");
+        tui.send("\x04"); // 只拒絕這一次
         tool_result(&stub.request(2));
         assert_eq!(tui.raw().matches(ASK).count(), 1, "{command}");
         assert!(!sb.path("proj/pwn").exists(), "{command}");

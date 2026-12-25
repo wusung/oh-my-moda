@@ -26,6 +26,7 @@ pub use max_turns::{configure_print_mode, DEFAULT_MAX_ITERATIONS_INTERACTIVE, LI
 mod safety_gate;
 mod skill_call;
 mod streaming;
+mod terminal_prompt;
 mod tool_call;
 mod tool_error;
 mod tool_permission;

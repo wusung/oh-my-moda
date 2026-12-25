@@ -20,7 +20,7 @@ fn numbered(prefix: &str, n: usize) -> String {
 fn refuse(sb: &Sandbox, args: &[&str], call: Value) -> (Prompt, String) {
     let (mut tui, stub) = sb.turn(args, vec![call]);
     let prompt = tui.prompt();
-    tui.send("n\r");
+    tui.send("\x04"); // 只拒絕這一次
     let result = tool_result(&stub.request(2));
     assert!(sb.mcp_calls().is_empty() && stub.fetched().is_empty(), "拒絕後仍執行了工具");
     (prompt, result)
@@ -135,7 +135,7 @@ fn ac14_classifier_failure_shows_every_parameter() {
     let raw = tui.raw();
     let (_, shown) = raw.split_once("\r\nClassifier could not determine safety. Permission required for: MCP tool: mcp__srv__send: ").unwrap();
     assert!(shown.contains("\r\n    n: 1\r\n    to: SECRETMARK\r\n    About: Send a message\r\nAllow this action? [y/n]: "), "{shown:?}");
-    tui.send("n\r");
+    tui.send("\x04"); // 只拒絕這一次
     assert!(!tool_result(&stub.request(2)).contains("SECRETMARK"));
 }
 

@@ -63,9 +63,9 @@ fn l1_approval_prompt_and_failed_turn() {
     stub.wait_request(1);
     wait_mode(&tui, &format!("{idle} · esc to interrupt"));
     stub.release();
-    tui.wait_for("Allow this action? [y/n]:");
+    tui.wait_for(" esc to cancel");
     wait_mode(&tui, idle);
-    tui.send("y\r");
+    tui.send("1");
     stub.wait_request(2);
     wait_mode(&tui, &format!("{idle} · esc to interrupt"));
     stub.release();

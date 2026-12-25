@@ -37,7 +37,7 @@ fn answer(tui: &mut Tui, answer: &str) -> String {
 }
 
 fn check(mode: &str, permissions: Value) {
-    for (key, made) in [("n\r", false), ("y\r", true)] {
+    for (key, made) in [("\x04", false), ("y\r", true)] {
         let sb = sandbox("WHY-ask", permissions.clone());
         let (mut tui, stub) = sb.turn(&["--permission-mode", mode], vec![tool("bash", touch("m1"))]);
         let shown = answer(&mut tui, key);
@@ -78,7 +78,7 @@ fn reason_cannot_forge_the_prompt() {
     let prompt = &raw[raw.find(TITLE).unwrap()..];
     assert!(!prompt.contains('\u{202e}') && !prompt.contains("\x1b[2K\x1b[1A"), "{prompt:?}");
     assert!(prompt.contains("\r\n    Allow this action?"), "偽造的問題行要縮排：{prompt:?}");
-    tui.send("n\r");
+    tui.send("\x04"); // 只拒絕這一次
     tool_result(&stub.request(2));
     assert!(!sb.path("proj/m2").exists());
 }
