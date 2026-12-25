@@ -15,8 +15,8 @@
   登記的 pid 仍存活且 pid_start 相符，其登記的 cwd 或 exe 在其內）。D-187 後 ommd 的 /proc 連結不可讀，只靠登記才看得到它的 cwd 與 exe。
   已知限制：ommd 以開啟檔案（fd）占用、且 cwd 與 exe 都不在其內的目錄，不在保護範圍內，閒置達 TMP_GC_AGE 後可被 --apply 刪除（PM 2026-12-25 裁定）。
   登記目錄存在但讀不到或格式錯誤 → 整輪 FAIL、不刪（失敗關閉）；登記目錄不存在 → 沒有登記。
-  且沒有「讀不到 cwd／exe 的同使用者行程」依 proc_guard 的證據（cmdline 路徑、environ PWD／OLDPWD／TMPDIR）涵蓋該路徑
-  （D-187：ommd 行程的 cwd／exe 對同使用者也拒讀，不確定就不刪；無證據者涵蓋全部）。
+  且沒有「讀不到 cwd／exe 的同使用者行程」依 proc_guard 的證據（cmdline 路徑、ommd 登記、讀得到時的 environ）涵蓋該路徑
+  （D-187：ommd 行程的 cwd／exe 對同使用者也拒讀，不確定就不刪；沒有登記的部署版 ommd 涵蓋全部）。
   符號連結：只 unlink 連結本身，不跟隨、不刪目標；目錄：shutil.rmtree（不跟隨內部符號連結）；其他：unlink。
   每輪最多 TMP_GC_MAX 項（預設 2000），每 REFRESH 項重掃 /proc 並對當前項重新判定；/proc 掃描失敗（讀不到任何其他行程，含中途重掃）→ 停止刪除、FAIL。
   讀不到 cwd／exe 的行程（proc_guard）每輪印一行 `UNKNOWN pid=… …`；pump 記入 patrol.log 的 unknown=<pid,…>。

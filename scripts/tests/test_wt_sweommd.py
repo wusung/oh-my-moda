@@ -97,6 +97,20 @@ class WtSweOmmd(unittest.TestCase):
         self.assertEqual([u.pid for u in f.unk], [302])
         self.assertTrue(f.unk[0].covers("/anywhere"), "無證據的 ommd 涵蓋全部（不確定就不刪）")
 
+    def test_collect_facts_uses_the_registry(self):
+        """PR-834 review：cwd／exe／environ 都讀不到 → 依登記判斷；登記格式錯誤 → 涵蓋全部。"""
+        t = pathlib.Path(self.root).parent
+        FP.add(t / "fproc", 303, cmdline=("/home/u/.cargo/bin/ommd",), unreadable=("cwd", "exe", "environ"), start=77)
+        reg = FP.register(t / "home", 303, 77, self.wtd / "A-1-swe-ommd")
+        with mock.patch.dict(os.environ, {"WT_SWEOMMD_PROC": str(t / "fproc")}), mock.patch.object(S, "run") as r:
+            r.return_value = subprocess.CompletedProcess([], 1, "", "")
+            f = S.collect_facts(pathlib.Path(self.root))
+            (reg / "303").write_text("broken\n")
+            broken = S.collect_facts(pathlib.Path(self.root))
+        self.assertEqual(S.exempt_reason(self.wtd / "A-1-swe-ommd", "A-1-swe-ommd", f)[0], "EXEMPT")
+        self.assertIsNone(S.exempt_reason(self.wtd / "B-2-swe-ommd", "B-2-swe-ommd", f))
+        self.assertEqual(S.exempt_reason(self.wtd / "B-2-swe-ommd", "B-2-swe-ommd", broken)[0], "EXEMPT")
+
     def run_main(self, *extra, facts=None, side=None):
         out = io.StringIO()
         fx = mock.patch.object(S, "collect_facts", side_effect=side or (lambda root: facts or self.facts()))
