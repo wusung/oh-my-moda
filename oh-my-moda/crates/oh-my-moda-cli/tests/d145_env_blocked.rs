@@ -23,6 +23,8 @@ const BLOCKED: &[&str] = &[
     "OMMD_BG_ATTACH",
     "OMMD_BG_STORE",
     "OMMD_INTERRUPT_DIR",
+    // SA-050／REQ-050 FR-050-01：受限模式只由旗標與行程環境決定
+    "OMMD_RESTRICTED",
     // 舊名
     "OMD_TRUST_WORKSPACE",
     "OMD_SETTINGS_FILE",

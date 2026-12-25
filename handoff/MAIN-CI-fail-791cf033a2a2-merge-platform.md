@@ -47,3 +47,5 @@
 - AC-050-05 既有其他子項（環境變數、旗標優先）維持通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #815 c307e67e67a8362bf3554fce611c89b5239b3b3d（pr_merge.py）
