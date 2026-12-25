@@ -16,3 +16,5 @@ REGRESS-d34e3b2a8 驗收回歸 SA-117 2b 根因修正。
 大量刪除：否
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #819 a72de298b1b9d443056c277410530cadb94aca79（pr_merge.py）

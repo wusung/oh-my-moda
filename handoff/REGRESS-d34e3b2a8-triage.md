@@ -35,3 +35,8 @@
 ### 報告入庫（lead，2026-12-25）
 - 未追蹤檔 `oh-my-moda/docs/bootstrap/regress-d34e3b2a8.md` 已由 lead 入庫：commit `64db2ab79`（只含該路徑，1316 行），與 `regress-00c66170a.md`、`regress-37f7cf48f.md` 同格式。
 - 本單引用的報告路徑現已在 main 內，可追溯。根因判定與 rel-swe 派工不變。
+
+### 平台合入核對（lead，2026-12-25）
+- PR #819 合入：merge `a72de298b`（分支 `REGRESS-d34e3b2a8-rel-swe-20262443`）；收尾報告 `d43e76d12`（`docs/test-reports/REGRESS-d34e3b2a8.md`、`docs/qa/REGRESS-d34e3b2a8.md`）。`git merge-base --is-ancestor` 核對兩者皆在 main 內。
+- lead 入庫的 `docs/bootstrap/regress-d34e3b2a8.md`（`64db2ab79`）為另一份副本，保留不刪。
+- 另一 worktree `REGRESS-d34e3b2a8-rel-swe-20262442`（分支 `REGRESS-d34e3b2a8-rel-swe-20262442`，db2b63bc2）屬不同分支，lead 不處置。
