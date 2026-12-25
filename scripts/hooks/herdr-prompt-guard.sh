@@ -31,6 +31,7 @@ check_cap() { # <label>：在同一把鎖內檢查並預約名額（swe_slot.py�
   r=$(redo_next 2>/dev/null) && [ -n "$r" ] && [ -z "$(redo_active 2>/dev/null)" ] && c=$((CAP - 1))
   n=$(swe_slot "$1" "$c") && return
   [[ $c -lt $CAP && $n == "SWE-SLOT FULL $c/$c" ]] && deny swe-redo "已攔截：最後一個 swe 名額（使用中 $c/$CAP）保留給待處理的 Redo $r，由推進器自動派工（skill reference/roles.md swe-N）。"
+  [[ $n == "SWE-SLOT FULL "*"/$c" ]] && n=${n%/$c}/$CAP
   deny swe-cap "已攔截：swe 已達上限 ${n#SWE-SLOT FULL }（skill reference/roles.md swe-N），排隊等現有 swe 交合併單後由推進器關 tab 再開。"
 }
 check_rel_cap() { local n; [ -n "$REL_ON" ] || deny rel-swe-off "已攔截：rel-swe 臨時 tab 已停用（使用者 2026-12-14「移除 rel-* 相關的 agent」）：出版線修正改開一般 swe-<n>（swe-fix-start.sh 不帶 --rel），佔一般 swe 名額；需要時建 docs/coordination/.pump/rel-tabs-on 恢復。"; n=$(swe_slot "$1" "$REL_CAP") || deny rel-swe-cap "已攔截：rel-swe 已達上限 ${n#SWE-SLOT FULL }（skill reference/roles.md rel-swe-N；與功能 swe 名額互不計入），排隊等現有 rel-swe 開出 PR 後由推進器關 tab 再開。"; }

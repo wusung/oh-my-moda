@@ -3,7 +3,7 @@
 
 用法：
   run.py <base.cfg> [NAME=VALUE …] [--inv I1,I2] [--live|--no-live] [--trace]
-  run.py --suite [base] [mutation] [limit]   跑 README 的全部檢查（不指定＝全部，約 8～10 分鐘）
+  run.py --suite [base] [mutation] [limit]   跑 README 的全部檢查（不指定＝全部，約 15 分鐘）
 環境：TLA2TOOLS＝tla2tools.jar 路徑；TLC_HEAP（預設 2g）；TLC_WORKERS（預設 2，上限 2）。
 """
 import os
