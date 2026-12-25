@@ -11,7 +11,7 @@ import sys
 sys.path.insert(0, sys.argv[3])
 from qa_lib import *
 os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # 視同已信任測試資料夾，不出現信任對話框
-ASK = r"Allow this action\?"
+ASK = r"1\. Yes[ \t]*\n[ \t]*(?:❯[ \t]*)?2\. No"    # SA-355 M12：核准改為 Yes／No 選單（舊：Allow this action?）
 OPT = r"3\. +keep-planning"
 FEED = r"Tell the model what to change"
 SPIN = r"\(\d+s\)"
@@ -93,7 +93,7 @@ def perm():
     s.go("bash", {"command": "sleep 6 && touch " + mark})
     asked = s.c.wait(ASK, 25); time.sleep(3.5); scr = s.c.screen()
     before = residue(scr)
-    s.c.key("y")
+    s.c.tm("send-keys", "-t", s.c.tag, "Enter")    # SA-355 M12：Enter = 游標所在的 Yes（舊：key("y")）
     resumed = until(lambda: bool(residue(s.c.screen())), 4)
     ran = until(lambda: os.path.exists(mark), 25)
     return [("3", asked and re.search(ASK, scr) is not None and not before, "權限詢問等待 3.5 秒：問題可見=%s、轉圈列=%s" % (asked, before)),
@@ -128,7 +128,7 @@ def wt():
         print("SKIP 3b 未黑箱：EnterWorktreeTool 的 requires_permission=false 且不呼叫 ask_line，本版無此詢問可測（實測直接建立 worktree，無詢問）", flush=True)
         return []
     time.sleep(3.5); scr = s.c.screen()
-    s.c.key("n")
+    s.c.tm("send-keys", "-t", s.c.tag, "-l", "2")    # SA-355 M12：數字 2 = No（舊：key("n")；選 No 會中斷回合）
     return [("3b", re.search(ASK, scr) is not None and not residue(scr), "EnterWorktreeTool 詢問等待 3.5 秒：問題可見=%s、轉圈列=%s" % (True, residue(scr)))]
 
 
