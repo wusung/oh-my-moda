@@ -4,6 +4,7 @@
 //! 既有輸入有三個來源：監看器已讀走的 pending、標準輸入的內部緩衝、終端尚未讀取的內容
 //!（含整行模式下還沒按 Enter 的字）。stdin 不是終端時不移走，照舊先取 pending 再讀。
 
+use super::answer::strip_sequences;
 use super::*;
 use std::io::StdinLock;
 
@@ -145,9 +146,10 @@ pub fn ask_line(show: impl FnOnce() -> io::Result<()>, buf: &mut String) -> io::
     let mut prompt = Prompt::start(true)?;
     show()?;
     let line = prompt.read_line()?;
-    let text = String::from_utf8_lossy(&line);
+    let visible = strip_sequences(&line);
+    let text = String::from_utf8_lossy(&visible);
     buf.push_str(&text);
-    Ok(text.len())
+    Ok(line.len())
 }
 
 /// 把既有輸入移到保留區；回傳 stdin 是否為終端（不是終端時什麼都不做）。

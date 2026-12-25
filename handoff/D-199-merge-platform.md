@@ -1,0 +1,28 @@
+**Task ID:** D-199
+**PR:** #825 https://github.com/wusung/oh-my-moda/pull/825
+**分支：** D-199-swe-20262434
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-199-swe-20262434
+**Head：** 7d11ba3aed266211d81373999de0467ec0c4caf0
+**標題：** 工具執行中訊息在該批工具結束後送給模型
+**開立：** task_pr.py 2026-12-26 01:47:50（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+
+<!-- task_pr.py：以下為 PR 說明 -->
+**Task ID:** D-199
+
+**範圍：** REQ-308 FR-308-10、AC-308-11～15。工作中排入的一般訊息在工具批次全部結束後，隨工具結果送出（同一回合）；`run` 與 `run_streaming` 一致；`/`、`!` 命令不提前；訊息不影響權限判定。
+
+**測試結果（本機）：**
+- `cargo check --workspace --tests`：通過。
+- `module_lint`：`MODULE-LINT OK 1029`。
+- 新增 `crates/oh-my-moda-agent/tests/d199_mid_turn_messages.rs`（3 項）：通過。
+- 併入 main 後重跑受影響的測試（agent、cli 單元測試與 d149、d198、d199、d215、d217、d236）：全部通過。
+
+**本機固定失敗的 12 項（前次說明列為既有失敗）：** 不是不穩定測試，CI 上全部通過。原因是測試繼承了執行環境（`LESS=-R`、背景執行時忽略的 SIGINT），由 D-286 修正，與本 PR 無關。
+
+**解衝突（2026-12-26）：** hook 的工作目錄取 main 的 `exec_cwd::current()`（D-284）；接線改為 `Agent::with_mid_turn_inbox`，`interactive_loop` 不增加行數，模組基準只下修。
+
+**修正內容（測試）：** D-198 CLI 測試更新為 D-199 送達時序（固定底部區）；Plain 視圖維持回合結束送出（FR-308-09）。`enter_racing_a_prompt` 競態修正：等到請求實際含 racing 才斷言（300 次壓力測試通過）。
+
+**交接單：** `/home/ubuntu/Workspace/oh-my-moda/handoff/D-199-swe-20262434.md`
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

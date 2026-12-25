@@ -16,3 +16,7 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-243` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+**暫停：** 已結案，不再派工。D-243 由 PR #784（09a3cc0c0）合入 main；#789 為空的重複 PR，2026-12-26 已關閉。
+
+**Done（chat 2026-12-26）：** 無剩餘工作。

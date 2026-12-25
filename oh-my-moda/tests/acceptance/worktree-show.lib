@@ -1,0 +1,11 @@
+import json, sys, glob, os
+for f in sorted(glob.glob(os.path.join(sys.argv[1], "[0-9]*.json"))):
+    d = json.load(open(f))
+    for m in d["body"].get("messages", []):
+        c = m.get("content")
+        if isinstance(c, list):
+            for b in c:
+                if isinstance(b, dict) and b.get("type") == "tool_result":
+                    cc = b.get("content")
+                    t = cc if isinstance(cc, str) else " ".join(x.get("text", "") for x in cc if isinstance(x, dict))
+                    print(d["n"], "RESULT:", t[:260].replace("\n", " | "))

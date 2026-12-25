@@ -55,3 +55,6 @@
 
 ### Reply（coordinator 2026-12-26 00:36）
 **進度（coordinator 2026-12-26 00:36）：** cron 存活監看已合併（PR #820，76d413996），watch_guard 已裝入 crontab，PR-820 單已 Done。未完成：（3）未推分支稽核（pr/* 本地領先 origin 超過 10 分鐘）尚未實作；實際重啟路徑（非 dry-run 的停舊與 pane run）尚未在正式 watchdog 上演練。本單暫不結案。
+
+### Reply（coordinator 2026-12-26 01:47）
+**進度（coordinator 2026-12-26 01:47）：** 本輪無新增實作。未完成仍為：（3）未推分支稽核、實機重啟演練。未寫 Done。

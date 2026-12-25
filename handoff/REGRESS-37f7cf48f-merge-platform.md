@@ -2,22 +2,28 @@
 **PR:** #806 https://github.com/wusung/oh-my-moda/pull/806
 **分支：** REGRESS-37f7cf48f-rel-swe-20262407
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/REGRESS-37f7cf48f-rel-swe-20262407
-**Head：** b648f48891451f66f448626f72bf4ba704bacb3f
-**標題：** REGRESS-37f7cf48f: 無法解析的路徑回到一般詢問流程
-**開立：** task_pr.py 2026-12-25 01:10:59（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** 0d17a7af12e7e73d4b7ef2e0b5650818eff8d5ed
+**標題：** auto 模式捨棄 worktree 變更一律詢問使用者
+**開立：** task_pr.py 2026-12-26 01:42:50（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-REGRESS-37f7cf48f 的修正（PM Q2 (b)）。
+**Task ID:** REGRESS-37f7cf48f
+**分支：** REGRESS-37f7cf48f-rel-swe-20262407
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/REGRESS-37f7cf48f-rel-swe-20262407
 
-- 無法解析的寫入與讀取，在會詢問的模式（Manual、Plan、Accept、AcceptEdits）回到一般詢問；-p 無核准者仍拒絕。
-- Auto、BypassPermissions、DontAsk 維持直接拒絕；核准後執行前重驗仍拒絕。
-- deny／allow 規則比對不變；REQ 條文不改。
-- 更新直接拒絕舊期望的測試：d134 link_loops_are_denied、sa321 ac_298_33、protected unresolvable_protected_path_still_asks、symlink_tests loops_ask_instead_of_denying。
+`auto` 模式下，以 `path` 進入 `.claude/worktrees/` 外（7e）與移除有變更的 worktree（7f）一律由本機使用者核准，不交給分類器；`-p` 沒有人能回答，因此拒絕。依據：REQ-189 FR-189-13 `auto` 欄、AC-189-33（PM 裁決 Q3，2026-12-24）。
 
-驗證：cargo check --workspace --tests 通過；cargo test --workspace --no-fail-fast EXIT=0；D-164.sh（rebuilt target/debug/ommd）0 FAIL，3m 的 -p 拒絕、互動有詢問。
+## 改動
 
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+- `Tool::auto_ask`：工具宣告在 `auto` 模式下必須由使用者核准的說明；`EnterWorktreeTool`（7e）與 `ExitWorktreeTool`（7f）實作。
+- `ToolPermission::AutoAsk`：不送分類器。deny 規則與 PreToolUse hook 的詢問仍先於此判定。
+- `loop_/tool_permission/tests.rs`：三項單元測試（`auto` 會詢問、其他模式不受影響、沒有宣告的工具照舊送分類器）。
 
-**已合入：** PR #795 0cc3eb8b5e6d800c10391fb2c89d9e570de3c7b9（pr_merge.py）
+## 上次退回（CI 新失敗 2 項）的處理
 
-**已合入：** PR #795 0cc3eb8b5e6d800c10391fb2c89d9e570de3c7b9（pr_merge.py）
+`d249_exit_modes` 的兩項寫於裁決之前（D-249），期望 `auto` 由分類器決定，與 FR-189-13 現行條文相反。條文寫明「不以分類器結果放行或拒絕」「`-p` 視為拒絕」，因此修改的是測試：
+
+- `auto_keeps_changes_whatever_the_classifier_says`（原 `auto_keeps_changes_unless_the_review_allows`）：分類器允許、拒絕、無結果三種都必須保留變更，且回報需要核准。比原測試多驗「允許也不放行」。
+- `the_same_call_discards_when_approved`：對照組只留 `bypassPermissions`。
+
+互動模式的 `auto` 詢問由 `d249_exit_approval::l1_plan_and_auto_ask_before_discarding` 涵蓋，未修改。
