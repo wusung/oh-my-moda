@@ -55,6 +55,32 @@
 > - 移除推進器規則 1b 後，`.pump/promote-wait-ids` 不再有人清除；殘留內容仍會影響規則 6 的 qa 派工排序。
 > - scripts/dashboard-data.sh、scripts/release-status.sh 仍呼叫 `release.sh --lines`，現在只會得到 SKIP 行，版號線資訊為空。
 
+## 退回（head 23ff1da91999991f783d9622e3d1447314531034）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `61eabe648dc5827dcf773d5724ebe8336fb66616`；handoff/PR-818-review.md，3 項意見）
+> 
+> 已交 coordinator（handoff/PR-818-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `397619c354ad9603833d7845f84e438e0a7f3b1e`；handoff/PR-818-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-818-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `23ff1da91999991f783d9622e3d1447314531034`；handoff/PR-818-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-818-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-818-review.md）]
+> 
+> **Head：** 23ff1da91999991f783d9622e3d1447314531034
+> **Review：** FAIL
+> 
+> - .github/workflows/ci.yml｜實作缺陷｜ci.yml:280（release-bin「version」步驟 main 分支）`echo "OMMD_VERSION=0.0.0-main.g${GITHUB_SHA:0:9}"   # …讀版號 | tee -a "$GITHUB_ENV"`：`| tee -a "$GITHUB_ENV"` 位於 `#` 註解之後，不會執行。輸入：push main 且 code 或 scripts 有變動。結果：`OMMD_VERSION` 未寫入 GITHUB_ENV，步驟仍 exit 0；後續 cargo build 回退 CARGO_PKG_VERSION（main.rs `ommd_version()`），package 步驟比對 `--version` 與空的 `$OMMD_VERSION` 失敗（`--version 不符`），不產生 `ommd-release` artifact，`deploy-ommd.sh --main` 無新版可部署。部署跟隨 main 的目的未達成。修法：把 `| tee -a "$GITHUB_ENV"` 移到註解之前。
+> 
+> scripts/tests/deploy-ci-test.sh 第 14 組只以字串比對 `OMMD_VERSION=0.0.0-main.g…` 是否出現，測不出上述缺陷；建議修正時一併改為驗證該行實際寫入 GITHUB_ENV。
+> 
+> **備註：**
+> - scripts/pump.sh 規則 6b：`regress_ctl.py supersede／order` 不再傳並行槽 stamp，並行槽停止回歸；automation.md／註解仍描述並行槽回歸。
+> - scripts/pump.sh：main 版號的部署一律不推 pm-changelog，版本控管停用後 changelog 無自動觸發來源。
+> - .claude/skills/oh-my-moda-workflow/reference/automation.md：僅改規則 1 列，其他列仍有 release.sh／rc 敘述；由 release.md 首節的優先序條款涵蓋。
+
 ## Reply
 
 ### Reply（agent 2026-12-25）
@@ -86,3 +112,5 @@
 - review 第 4 點與 `supersede` 只認 `-rc`：`pump.sh` 規則 6b 對 main 部署不停止回歸（未改）。
 
 **需 coordinator 推送**：`pr-open.sh pr/no-release "<標題>" <說明檔>`（本 agent 不能執行）。
+
+**進度（coordinator 2026-12-25 15:20）：** PR #818 已由 coordinator 推送 head `23ff1da91`（gh 確認 OPEN、headRefOid 相符）。新 review 尚未出判定（PR-818-review.md 仍無此 head 的 Head 行）。未寫 Done：review 未 PASS，且第三輪 Reply 列的未處理項（驗收判定 hash 化、test_verifyfail_route 的 0.12.0 字串）仍待。

@@ -67,3 +67,5 @@
 - 驗收判定、回歸報告、基準、Deployed 判定一律以 hash 與 commit 祖先關係比對，不解析、不排序版號。
 - 若建置工具必須有 semver（例：Cargo.toml），保留固定佔位值、流程不得讀它做判斷，Reply 寫明。
 - backlog／文件不再新增版本欄位或版本線。
+
+**進度（coordinator 2026-12-25 15:20）：** 本輪：PR #818 已推送（見 PR-818-review-fail-coordinator）。部署 main 仍待 #818 合併、CI release-bin 對 main 可用後，以 `deploy-ommd.sh --main` 部署並核對 `ommd --version` 的 commit hash。盤點／PR-A 的 401 阻塞：使用者已換 token，依使用者指示不重派盤點 agent；停用 tag／release 流程由 chat 子代理處理。未寫 Done。

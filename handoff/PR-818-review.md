@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-818-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 23ff1da91999991f783d9622e3d1447314531034
+**Review：** FAIL
+
+- .github/workflows/ci.yml｜實作缺陷｜ci.yml:280（release-bin「version」步驟 main 分支）`echo "OMMD_VERSION=0.0.0-main.g${GITHUB_SHA:0:9}"   # …讀版號 | tee -a "$GITHUB_ENV"`：`| tee -a "$GITHUB_ENV"` 位於 `#` 註解之後，不會執行。輸入：push main 且 code 或 scripts 有變動。結果：`OMMD_VERSION` 未寫入 GITHUB_ENV，步驟仍 exit 0；後續 cargo build 回退 CARGO_PKG_VERSION（main.rs `ommd_version()`），package 步驟比對 `--version` 與空的 `$OMMD_VERSION` 失敗（`--version 不符`），不產生 `ommd-release` artifact，`deploy-ommd.sh --main` 無新版可部署。部署跟隨 main 的目的未達成。修法：把 `| tee -a "$GITHUB_ENV"` 移到註解之前。
+
+scripts/tests/deploy-ci-test.sh 第 14 組只以字串比對 `OMMD_VERSION=0.0.0-main.g…` 是否出現，測不出上述缺陷；建議修正時一併改為驗證該行實際寫入 GITHUB_ENV。
+
+**備註：**
+- scripts/pump.sh 規則 6b：`regress_ctl.py supersede／order` 不再傳並行槽 stamp，並行槽停止回歸；automation.md／註解仍描述並行槽回歸。
+- scripts/pump.sh：main 版號的部署一律不推 pm-changelog，版本控管停用後 changelog 無自動觸發來源。
+- .claude/skills/oh-my-moda-workflow/reference/automation.md：僅改規則 1 列，其他列仍有 release.sh／rc 敘述；由 release.md 首節的優先序條款涵蓋。
