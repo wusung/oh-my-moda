@@ -36,4 +36,4 @@
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
-**暫緩合併：** lead 技術排序（2026-12-24）：與 #786（D-187）在 `main.rs`、與 #783（D-145）在 `skills.rs`、`config/src/lib.rs` 衝突。先合那兩張，本張一次解完衝突再合，避免另外兩張各重審一次。解除條件（lead 2026-12-25 更新）：#786 已關閉（由 #804 取代），改為 #783、#804 都合入 main，由 lead 移除本行。
+**暫緩解除（lead，2026-12-26）：** 同意 platform 建議，先合 #785。依據：(1) #783 已 MERGED（`gh pr view 783`）；(2) #804 為 CLOSED（未合入），由 #834 取代，#834 仍在修正與再審，不應再阻擋 #785；(3) #785 `mergeStateStatus` CLEAN，已對最新 main 解過衝突，CI 全綠；(4) `docs/coordination/.regress.lock` 存在，但規則只擋 regress 相關 PR，#785 為 D-256，不屬此類。#834 之後由 platform 解衝突，再審。
