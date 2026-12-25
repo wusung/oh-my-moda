@@ -15,3 +15,7 @@
 ## Reply
 
 **收尾進度（未完成）：** 2026-12-26 04:52:15。報告已提交（docs/test-reports/SA-355.md、docs/qa/SA-355.md）。worktree SA-355-swe-20262389 仍有 ommd 行程在使用（剛啟動，疑為 swe 測試），依規定未移除，分支保留（0 個獨有 commit）。待行程結束後再移除並寫收尾完成。
+
+**Done：** PR #839 收尾（SA-355）。報告 commit 150342f75（docs/test-reports/SA-355.md、docs/qa/SA-355.md）。行程已結束後，worktree SA-355-swe-20262389 已移除（乾淨、0 個改動、無行程使用）；分支 SA-355-swe-20262389 已刪除（0 個獨有 commit）。
+
+**收尾完成：** 2026-12-26 05:47:00

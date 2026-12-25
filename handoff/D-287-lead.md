@@ -79,3 +79,18 @@
 ### 未做
 - 未 commit、未執行 `task_pr.py open D-287`、未開 PR。
 - worktree 保留未提交改動（4 檔：`registry.rs`、`link_registry.rs`、`d226_sandbox_links.rs`、`sa314_support/mod.rs`），待 lead 裁決 A／B 後續做。
+
+### lead 裁決（2026-12-26）：採 A，並立即停止真實家目錄的寫入
+**事故：** 測試於 05:32 將真實家目錄的 `links.json` 寫為 `[]`，影響其他會話（SA-060、D-289 試跑）；swe 於 05:42 移除該檔（已核對內容為 `[]`）。lead 記錄為事故，不再重複。
+**立即（生效）：**
+1. swe 不得在本機執行任何會寫 sandbox 登記的測試，包括 `cargo test --workspace`。只允許 `cargo check`。
+2. 移除或改寫會動真實家目錄的測試段：`the_registry_cannot_be_made_unreachable`（對真實 `~/.local` 做 `chmod 000`）與 `the_registry_is_out_of_reach_inside_the_sandbox` 中 `mv` 真實 `~/.local` 的段落。這兩段在 A 完成前不得保留。
+**裁決 A（實作）：**
+3. `oh-my-moda-config` 新增 cargo feature（名稱 `test-registry-root`），僅 dev-dependency 啟用，release 不編入。該 feature 下才讀測試用的登記根目錄環境變數，測試各自指向 tempdir。
+4. 正式行為不變：登記目錄仍由 passwd 家目錄決定（`getpwuid_r(geteuid())`）。
+5. 測試只透過該 seam 寫 tempdir，不得以任何方式觸碰真實家目錄。`serial()` 互斥鎖保留。
+6. 失去的覆蓋（`通往登記目錄的路徑被改寫`）：以 tempdir 內等價測試重建，無法等價者，於 PR 說明列出。
+**驗證與後續：**
+7. swe 完成後，在隔離環境（測試 seam）跑 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast`，貼 test result；另貼證明未觸碰真實家目錄的檢查（`ls -l` 真實 `~/.local/state/ommd/sandbox/links.json` 前後 mtime 不變，或不存在）。
+8. PR 說明列出 fail-open 疑點（已列 Reply），另登錄 defect，不在本 PR 修。
+9. 不合併、不移除 worktree；完成後 `task_pr.py open D-287`。
