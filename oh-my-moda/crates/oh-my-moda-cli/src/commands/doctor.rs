@@ -10,6 +10,7 @@ mod checks;
 
 use crate::*;
 
+pub(crate) use checks::truthy;
 use checks::TRAFFIC_ENV;
 use oh_my_moda_config::managed_path::{managed_settings_path, SYSTEM_MANAGED_SETTINGS};
 use oh_my_moda_config::settings::{AccessDenied, Settings, SettingsReport};
@@ -48,7 +49,8 @@ pub(crate) async fn run() {
     writeln!(out, "Search: {search}").unwrap();
     let paths: Vec<PathBuf> = report.sources.iter().map(|s| s.path.clone()).collect();
     let settings_json = checks::settings_json(&paths);
-    let auto = checks::auto_updates_status(&|k| env::var(k).ok(), &settings_json);
+    let settings_json = checks::applied_env(settings_json);
+    let auto = checks::auto_updates_status(&checks::shell_env, &settings_json);
     writeln!(out, "Auto-updates: {auto}").unwrap();
     writeln!(out, "Auto-update channel: {}", checks::auto_update_channel(&settings_json)).unwrap();
     writeln!(out, "Last update attempt: not recorded — ommd update does not keep an attempt log").unwrap();

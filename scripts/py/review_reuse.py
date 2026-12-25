@@ -4,7 +4,7 @@
   ① review 單的判定是 PASS（FAIL 不沿用），且它的 Head 是本 PR 的舊 head（pr_lib.ticket_head_verdict），並已成立（pr_lib.review_verdict）。
   ② 舊 head 是新 head 的祖先；舊..新之間每個 commit 都是合併 commit，且恰有一個親代在 origin/main 上（＝併入 main；沒有自寫 commit）。
   ③ 每個合併 commit 的 tree 等於 git 目前自動合併的結果（git merge-tree --write-tree 以同樣兩個親代重算後比 tree；有衝突或人工改動 → 重審）。
-  ④ 原判定 Reply 區沒有附帶條件（CONDITION_RE，例如「合併前須處理」「附帶條件」）。
+  ④ 原判定 Reply 區（不含「**備註**」區）沒有附帶條件（CONDITION_RE，例如「合併前須處理」「附帶條件」）。
 沿用時：review 單末尾追加一行（舊 head、新 head、理由）、判定保存為新 head 的 PASS（pr_lib.record_verdict），patrol.log 記一行。
 CI 不受影響：新 head 仍由 pr-merge.sh --check 驗 CI；只省審查。敏感路徑由使用者合併的規則不變（pr_lib.approval 仍依新 diff 分級）。
 由 review_start.py 的 start() 在建立 review tab 之前呼叫（推進器與審查快速路徑都經過它）。
@@ -60,7 +60,7 @@ def check(ctx, n, new, kind=None):
         return "", "新 head 與判定的 head 相同"
     if L.review_verdict(ctx, n, old) != "PASS":   # ①：判定須已成立（依據仍在）
         return "", "舊 head 的 PASS 判定未成立"
-    m = CONDITION_RE.search(L.review_raw(ctx, n) or "")
+    m = CONDITION_RE.search(L.review_body(ctx, n) or "")   # 備註不算附帶條件
     if m:   # ④
         return "", f"原判定含附帶條件（{m.group(0)}）"
     if ctx.git("fetch", "-q", "origin", "main", timeout=120)[0]:

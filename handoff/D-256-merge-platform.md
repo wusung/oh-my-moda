@@ -2,9 +2,9 @@
 **PR:** #785 https://github.com/wusung/oh-my-moda/pull/785
 **分支：** D-256-swe-20262376
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-256-swe-20262376
-**Head：** 9d7a977bb379adb8d588711479e0e989afcf9a34
+**Head：** bfe6ec34af4c2d50e7c70c124bb8955665d90fb0
 **標題：** D-256: 執行 rm 時攔截家目錄與系統目錄
-**開立：** task_pr.py 2026-12-24 23:10:34（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-25 05:10:43（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 實作 REQ-328（目標 v0.12.0）：ommd 執行的命令以名稱執行 `rm` 時，先檢查展開後的實際路徑；目標是家目錄或系統目錄就整個不執行，其他情況原樣交給真正的 `rm`。
@@ -49,4 +49,4 @@
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
-**暫緩合併：** lead 技術排序（2026-12-24）：與 #786（D-187）在 `main.rs`、與 #783（D-145）在 `skills.rs`、`config/src/lib.rs` 衝突。先合那兩張，本張一次解完衝突再合，避免另外兩張各重審一次。解除條件：#786、#783 都合入 main，由 lead 移除本行。
+**暫緩合併：** lead 技術排序（2026-12-24）：與 #786（D-187）在 `main.rs`、與 #783（D-145）在 `skills.rs`、`config/src/lib.rs` 衝突。先合那兩張，本張一次解完衝突再合，避免另外兩張各重審一次。解除條件（lead 2026-12-25 更新）：#786 已關閉（由 #804 取代），改為 #783、#804 都合入 main，由 lead 移除本行。

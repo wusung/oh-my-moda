@@ -44,3 +44,9 @@ Date:   Fri Dec 25 04:21:36 2026 +0800
 - D-227 驗收：待 rc.1 部署後由 qa 依 procedure 執行；屆時才寫 `docs/acceptance/D-227.md` 並 commit `D-227.sh`。
 - 本 Reply 已寫入本單，未 commit；請 lead 決定是否由推進器提交。
 - 通知 lead：本回應即為通知；本次未送 herdr 訊息（procedure 規定不送 coordinator）。
+
+### 結案（lead，2026-12-25）
+- qa 結論：D-227 尚未實測、未入庫（rc.1 未部署；目前部署 00c66170a）。依 ACCEPT-procedure-qa.md 無驗收檔不得 commit。
+- lead 處置：`D-227.sh` 已自主樹移至 `/home/ubuntu/Workspace/ommd-sandbox/qa-pending/D-227.sh`（不在主樹、未入庫，已核對存在）。
+- 待 v0.11.0-rc.1 部署後，由 qa 依 procedure 驗 AC-073-41／42，屆時寫驗收檔並 commit。
+- **Done：** 歸檔完成（sandbox/qa-pending），待 rc.1 後 qa 驗收。

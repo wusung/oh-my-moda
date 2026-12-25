@@ -2,6 +2,7 @@
 //! FR-065-03): search self-test, auto-update configuration, shell start time.
 
 use oh_my_moda_agent::tool::{GrepTool, Tool};
+use oh_my_moda_config::settings_env;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -15,7 +16,7 @@ const SEARCH_PROBE_TEXT: &str = "ommd doctor search probe\n";
 const SEARCH_PROBE_PATTERN: &str = r"search\s+probe";
 
 /// Truthy env value: `1`, `true`, `yes`, `on` (case-insensitive).
-pub(super) fn truthy(v: &str) -> bool {
+pub(crate) fn truthy(v: &str) -> bool {
     matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on")
 }
 
@@ -72,8 +73,23 @@ pub(super) fn settings_json(paths: &[PathBuf]) -> Vec<(PathBuf, Value)> {
         .collect()
 }
 
+/// The variable as set by the shell; `None` when a settings file provides it (D-145).
+pub(super) fn shell_env(key: &str) -> Option<String> {
+    std::env::var(key).ok().filter(|_| settings_env::source(key).is_none())
+}
+
+/// `settings` with each `env` section reduced to the variables that were applied from that file.
+pub(super) fn applied_env(mut settings: Vec<(PathBuf, Value)>) -> Vec<(PathBuf, Value)> {
+    for (path, v) in &mut settings {
+        if let Some(env) = v.get_mut("env").and_then(Value::as_object_mut) {
+            env.retain(|key, _| settings_env::source(key) == Some(path.as_path()));
+        }
+    }
+    settings
+}
+
 /// Auto-update state, Claude Code precedence: process env, then settings
-/// (`env.DISABLE_AUTOUPDATER`, `autoUpdates: false`), else `enabled`.
+/// (`env`, `autoUpdates: false`), else `enabled`.
 pub(super) fn auto_updates_status(
     env: &dyn Fn(&str) -> Option<String>,
     settings: &[(PathBuf, Value)],
@@ -84,15 +100,14 @@ pub(super) fn auto_updates_status(
         }
     }
     for (path, v) in settings {
-        let settings_env = v.get("env").and_then(|e| e.get(AUTOUPDATER_ENV));
-        let env_disabled = match settings_env {
+        let disables = |key: &&str| match v.get("env").and_then(|e| e.get(key)) {
             Some(Value::String(s)) => truthy(s),
             Some(Value::Bool(b)) => *b,
             Some(Value::Number(n)) => n.as_i64() == Some(1),
             _ => false,
         };
-        if env_disabled {
-            return format!("disabled (set by settings env: {AUTOUPDATER_ENV} in {})", path.display());
+        if let Some(key) = [TRAFFIC_ENV, AUTOUPDATER_ENV].into_iter().find(disables) {
+            return format!("disabled (set by settings env: {key} in {})", path.display());
         }
         if v.get("autoUpdates").and_then(Value::as_bool) == Some(false) {
             return format!("disabled (set by config: autoUpdates in {})", path.display());

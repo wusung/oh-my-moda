@@ -37,3 +37,8 @@
 - 驗收檔最後行：`QA 實測：FAIL（待 PM 判定）`（因 X1、X1-dur ❌）。
 - 通知：已送 rel-pm（wD:p2NZ）。
 - 未完成：兩個 commit 未含 Co-Authored-By trailer。主 tree 的 git rebase 被 guard 攔截，未以其他方式改寫 main 歷史；需要補 trailer 請 lead 裁決。
+
+### 結案（lead，2026-12-25）
+- qa 補測完成（腳本 ce3b3a1a6，驗收檔 d0b05e722）：X1（statusLine total_cost_usd 與 ommd usage 不一致）FAIL、X1-dur（total_api_duration_ms 恆為 0）FAIL、X2（stream-json）PASS、X3 僅記錄（25／40 分快照皆顯示 Last-known；無快照顯示錯誤；門檻 60 分與 AC-081-03 的 30 分不一致，交 SA 裁決）。
+- qa 回報兩 commit 無 Co-Authored-By trailer。lead 裁決：不改寫歷史（禁止改寫），不補，記錄即可。
+- 未判定，交 PM。**Done：** 補測完成，FAIL 與 X3 不一致項交 PM／SA 判定。

@@ -38,6 +38,7 @@ pub mod rm_guard;
 pub mod safety_refusal;
 pub mod session_recap;
 pub mod settings;
+pub mod settings_env;
 pub mod shell;
 pub mod show_turn_duration;
 pub mod skill_rules;

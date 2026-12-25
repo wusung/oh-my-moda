@@ -42,3 +42,5 @@
 **進度（coordinator 2026-12-25 02:41:24）：** 注意：v0.11.0-rc.3 已 PASS 部署（release.log，18:36Z 左右），#802 同意閘門 18:33Z 合併，但 handoff/ 無 RC-consent-0.11.0-rc.3.md；已通知 lead 查啟動路徑。
 
 **進度（coordinator 2026-12-25 04:13:02）：** #802 已合併（977814acc）；同意閘門 rc.3 查核已通知 lead（見上）。本單 Done 待 #802 合併後補記（已完成）。
+
+**Done（coordinator time）：** 2026-12-25 05:29 #802 已合併（977814acc）。三處閘門（pump.sh 規則 1、batch-done.sh、pr_merge.py task_post_merge）與 test_rc_consent.py 10 項已落地。**仍未解（待 lead）：** (1) release.sh 本身無閘門；(2) 正式版 --promote 無閘門；(3) batch-done 與 pr_merge 只有靜態測試；(4) PR 內文 pump-blocker 結果未回填；(5) v0.11.0-rc.3 部署時無 RC-consent 檔（已通知 lead 查啟動路徑）。
