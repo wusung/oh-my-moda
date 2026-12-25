@@ -19,3 +19,17 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-817-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 9f1279973ec8b09282f042dd2aa37ed76b7a00b4
+**Review：** FAIL
+
+- scripts/py/regress_line.py｜實作缺陷｜新版號 `0.12.0-main.g<sha9>`（.github/workflows/ci.yml release-bin）使驗收回歸吞掉新失敗。推進器規則 6b 照常對主部署紀錄啟動 scripts/regress-acceptance.sh；第 52 行 `SVL=${SVL%-rc.*}` 只去 rc 尾碼，SVL 成為 `0.12.0-main.g<sha9>` 並以 `--line` 傳入。scripts/py/regress_line.py:190（`applicable`）呼叫 `ver_key(line)`，第 180 行執行 `int("0-main")` 拋 ValueError（驗收檔有帶版號標題的判定即觸發，例 oh-my-moda/docs/acceptance/D-020.md）。regress-acceptance.sh:113 的 `if ! av=$(… verdict …)` 把 exit 1 當成「尚未驗收通過，不擋」，該任務不進 `newfail`，不寫 REGRESS-<hash>-triage.md：已驗收功能壞掉時沒有任何通知。同一原因，第 147 行（`pick_base`）在需要退回找基準報告時也會拋例外，`prev` 變空。
+
+上述缺陷以讀碼確認，本 tab 只讀、未實際執行。修正方向：main 版號在回歸路徑正規化為 `X.Y.Z`，並處理各 main 版號解析後排序鍵相同的問題（`same_line_rows` 第 247 行要求 `v < cur`，只改 SVL 會讓 `regressed` 對 main 對 main 的比較永遠查不到先前 PASS）；補一個 semver 為 `-main.g…` 的回歸測試。
+
+其餘核對項目未發現需列 FAIL 的問題：release.sh 停用閘門、三個啟動點移除、`deploy-ommd.sh --main` 的版號與來源驗證、`--rollback` 後不裝回。main 的 CI 基準取最近一次實跑通過的 run（scripts/ci-diff-base.sh），被 concurrency 取代的程式 push 不會漏建。
+
+**備註：**
+- scripts/py/deploy_main.py 的 `newest_main` 依 artifact `created_at` 取最新；重跑舊 run 會讓舊 commit 排最前，結果是「不降版」SKIP，較新的版本要等下一次建置才部署（推測情境，未重現）。
+- scripts/lib-roles.sh 的批次派工單文字仍寫「batch-done.sh 觸發 release.sh 出版」（批次流程已停用，屬文件小錯）。
+- ci.yml 的基底版號 `0.12.0` 寫死，之後不會自行前進（設計取捨）。
