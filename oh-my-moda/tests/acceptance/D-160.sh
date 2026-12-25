@@ -11,7 +11,8 @@ import sys
 sys.path.insert(0, sys.argv[3])
 from qa_lib import *
 os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
-ASK = r"Allow this action\?"
+ASK = r"Do you want to (proceed|create)\b[^\n]*\?"   # SA-355 M12：核准選單（1. Yes／2. No）；y→1、n→2 直接送出，不加 Enter
+REPLY_KEY = {"y": "1", "n": "2"}
 OPT = r"[k\d]\. +keep-planning"   # 選項清單最後一行；等待輸入時轉圈動畫會蓋掉 Select option:
 FEED = r"Tell the model what to change"   # v0.9.0 起選 keep-planning 後的提問
 class S:
@@ -32,7 +33,7 @@ class S:
         s.c.key("QA-CALL-%d go" % s.n); asked = early = opted = fed = False; f0 = s.count(FEED); end = time.time() + 20
         while time.time() < end:
             if not asked and s.count(ASK) > a0:
-                asked = True; time.sleep(.5); early = os.path.exists(mark); s.c.key(reply); end = time.time() + 8
+                asked = True; time.sleep(.5); early = os.path.exists(mark); s.c.tm("send-keys", "-t", s.c.tag, "-l", REPLY_KEY[reply]); end = time.time() + 8
             if option and not opted and s.count(OPT) > o0:
                 opted = True; time.sleep(.5); s.c.key(option); end = time.time() + 8
             if opted and not fed and s.count(FEED) > f0:
