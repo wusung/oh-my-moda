@@ -170,6 +170,8 @@ impl Env {
         }
         cmd.current_dir(self.root.join("proj"))
             .env("HOME", self.root.join("home"))
+            // D-287：登記根目錄固定在本 tempdir，不觸碰真實家目錄（僅測試建置生效）。
+            .env("OMMD_TEST_REGISTRY_ROOT", self.root.join("registry"))
             .env("TMPDIR", self.root.join("tmp"))
             .env("PATH", self.root.join("bin"))
             .env("OMMD_MEMORY_DIR", self.root.join("mem"))

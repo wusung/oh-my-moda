@@ -48,6 +48,8 @@ unicode-width = "0.2"
 daemonize = "0.5.0"
 
 [dev-dependencies]
+# D-287 裁決 A：只有測試建置啟用 test-registry-root（ommd 測試行程讀 OMMD_TEST_REGISTRY_ROOT）。
+oh-my-moda-config = { path = "../oh-my-moda-config", features = ["test-registry-root"] }
 assert_cmd = { workspace = true }
 async-trait = { workspace = true }
 futures = { workspace = true }

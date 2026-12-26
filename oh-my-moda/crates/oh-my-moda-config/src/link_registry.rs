@@ -25,7 +25,56 @@ const ATTEMPTS: usize = 100;
 /// 已登記的連結不能使用時代替的路徑；不可能存在。
 const BLOCKED: &str = "/dev/null/ommd-blocked-link";
 
-/// 登記目錄。與信任清單相同只看家目錄，不看 `XDG_STATE_HOME`：每個會話都必須讀到同一份。
+/// 登記所在的家目錄，不看 `$HOME`（D-287）。寫入端與讀取端都經由此函式。
+/// 正式建置：本 OS 使用者的 passwd 家目錄。`test-registry-root` 功能（僅測試建置）且設定
+/// `OMMD_TEST_REGISTRY_ROOT` 時，改用該目錄，使測試不觸碰真實家目錄。
+pub fn registry_home() -> Option<PathBuf> {
+    test_root().or_else(passwd_home)
+}
+
+#[cfg(feature = "test-registry-root")]
+fn test_root() -> Option<PathBuf> {
+    std::env::var_os("OMMD_TEST_REGISTRY_ROOT").map(PathBuf::from).filter(|p| p.is_absolute())
+}
+
+#[cfg(not(feature = "test-registry-root"))]
+fn test_root() -> Option<PathBuf> {
+    None
+}
+
+/// 本 OS 使用者的 passwd 家目錄（`getpwuid_r(geteuid())`）。
+#[cfg(unix)]
+fn passwd_home() -> Option<PathBuf> {
+    use std::ffi::{CStr, OsStr};
+    use std::os::unix::ffi::OsStrExt;
+    // SAFETY: geteuid 沒有前提條件，也不會失敗。
+    let uid = unsafe { libc::geteuid() };
+    let mut buf = vec![0u8; 16384];
+    loop {
+        // SAFETY: pw、buf、out 在呼叫期間有效；成功時 pw.pw_dir 指向 buf 內以 NUL 結尾的字串。
+        let mut pw: libc::passwd = unsafe { std::mem::zeroed() };
+        let mut out: *mut libc::passwd = std::ptr::null_mut();
+        let rc = unsafe { libc::getpwuid_r(uid, &mut pw, buf.as_mut_ptr().cast(), buf.len(), &mut out) };
+        if rc == libc::ERANGE && buf.len() < 1 << 20 {
+            buf.resize(buf.len() * 2, 0);
+            continue;
+        }
+        if rc != 0 || out.is_null() || pw.pw_dir.is_null() {
+            return None;
+        }
+        // SAFETY: 同上，成功時 pw_dir 有效。
+        let dir = unsafe { CStr::from_ptr(pw.pw_dir) };
+        let path = PathBuf::from(OsStr::from_bytes(dir.to_bytes()));
+        return path.is_absolute().then_some(path);
+    }
+}
+
+#[cfg(not(unix))]
+fn passwd_home() -> Option<PathBuf> {
+    dirs::home_dir() // 這些平台沒有沙箱，不會有登記
+}
+
+/// 登記目錄：`home` 下的 `.local/state/ommd/sandbox`。與信任清單不同，不看 `XDG_STATE_HOME`：每個會話都必須讀到同一份。
 pub fn dir(home: &Path) -> PathBuf {
     home.join(".local").join("state").join("ommd").join("sandbox")
 }
@@ -135,7 +184,7 @@ fn load_reachable(home: &Path) -> io::Result<Record> {
 /// 目前的登記。讀不到時警告一次並視為沒有登記；沙箱命令則會拒絕執行。
 fn current() -> Expected {
     static WARNED: AtomicBool = AtomicBool::new(false);
-    let Some(home) = dirs::home_dir() else { return Expected::default() };
+    let Some(home) = registry_home() else { return Expected::default() };
     match load_reachable(&home) {
         Ok(record) => Expected::new(&record),
         Err(e) => {
