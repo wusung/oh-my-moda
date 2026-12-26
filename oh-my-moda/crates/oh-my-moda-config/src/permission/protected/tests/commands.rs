@@ -57,9 +57,56 @@ fn wrappers_and_assignments_are_skipped() {
         "timeout -k 3 --signal=KILL 5s touch .git/x", "time touch .git/x", "time -p touch .git/x", "nice touch .git/x",
         "nice -n 5 touch .git/x", "nice -5 touch .git/x", "sudo nice env timeout 1 touch .git/x", "/usr/bin/env touch .git/x",
         "exec touch .git/x", "env -C .git touch x", "sudo -D .git touch x",
+        "a[0]=1 touch .git/x", "a[0 + 1]=1 touch .git/x", "a[1;2]+=1 B=2 touch .git/x", "if a[1 | 2]=1 touch .git/x; then :; fi",
     ]);
-    fx.critical(&["sudo rm -rf /", "env -S 'rm -rf x'", "env A=1 timeout 3 rm -rf ./*"]);
+    fx.critical(&["a[0 + 1]=1 rm -rf /", "sudo rm -rf /","env -S 'rm -rf x'", "env A=1 timeout 3 rm -rf ./*"]);
     fx.ordinary(&["command -v touch .git/x", "sudo cat .git/x", "timeout 5 grep touch .git/x", "env", "A=.git/x", "sudo -u touch cat .git/x"]);
+}
+
+/// D-225 修正輪 3：`名稱[…]` 是一個字詞或照常切開，兩種讀法都要判定。
+#[test]
+fn both_readings_of_an_index_are_checked() {
+    let fx = Fx::new();
+    fx.protected(&[
+        "true; -p a[1;touch .git/x;b]", "A=1 ! a[1;touch .git/x;b]", ">f if a[1;touch .git/x;b]", "x a[1;echo > .git/x;b]", "a[ # ]; touch .git/x",
+        "A=1 a[ # ]; touch .git/x", "a[1;touch .git/x;b]",
+    ]);
+    fx.critical(&[
+        "true; -p a[1;rm -rf /;b]", "-- a[1;rm -rf /;b]", "A=1 { a[1;rm -rf /;b]", "$x a[1;rm -rf /;b]", "'!' a[1;rm -rf /;b]", "a[ # ]; rm -rf /",
+        "coproc X a[ # ]; rm -rf /", "a[1;rm -rf /;b]",
+    ]);
+    fx.ordinary(&["a[1;touch x;b]", "a[0 + 1]=1", "x a[1;rm -rf /srv/a/b;b]", "echo 'a[1;rm -rf /;b]'"]);
+}
+
+/// D-225 修正輪 4：先存放、之後才計算或執行的文字，不論在引號、here-doc 或反引號內。
+#[test]
+fn text_run_later_is_checked() {
+    let fx = Fx::new();
+    let stores = [
+        "x='@'; ", "x=$(cat <<'E'\n@\nE\n); ", "x=${ cat <<'E'\n@\nE\n}; ", "read -r x <<< '@'; ", "read -r x < <(echo '@'); ", "mapfile -t x <<'E'\n@\nE\n",
+        "cat >f <<'E'\n@\nE\nread x <f; ",
+    ];
+    let filled = |command: &str| -> Vec<String> {
+        let math = stores.iter().flat_map(|s| [format!("a[$({command})]"), format!("a[`{command}`]")].map(|t| s.replace('@', &t) + "((x))"));
+        let code = stores.iter().flat_map(|s| [command.to_string(), format!("`{command}`")].map(|t| s.replace('@', &t) + "eval \"$x\""));
+        let direct = ["bash <<'E'\n@\nE", "bash -c '@'", "eval '@'", "source <(echo '@')", "trap '@' EXIT", "echo @ | bash"];
+        math.chain(code).chain(direct.iter().map(|d| d.replace('@', command))).collect()
+    };
+    let refs = |list: &[String]| list.iter().map(|c| Box::leak(c.clone().into_boxed_str()) as &'static str).collect::<Vec<_>>();
+    fx.protected(&refs(&filled("touch .git/x")));
+    fx.critical(&refs(&filled("rm -rf /")));
+    fx.protected(&[
+        "cd .git; x='a[`touch x`]'; ((x)); cd ..", "(cd .git; eval 'touch x')", "(cd $D; eval 'touch x')", "x='a[`touch x`]'; (cd $D; ((x)))", "cd .git; eval \"touch x\"", "x='touch .git/x'; y=1; eval \"$x\"",
+        "{touch,.git/x}", "env {touch,.git/x}",
+    ]);
+    fx.critical(&[
+        "{rm,-rf,/}", "command {rm,-rf,/}", "{rm,-rf,/,{1..2}}", "x='rm -rf / \"'; eval \"$x\"", "D=/; x='a[$(rm -rf $D/*)]'; ((x))",
+    ]);
+    fx.ordinary(&[
+        "x='a[`touch y`]'; ((x))", "x='rm -rf /'; echo \"$x\"", "cat <<'E'\nrm -rf /\n`rm -rf /`\nE", "i=1; ((i++)); echo 'rm -rf /'",
+        "git commit -m \"don't rm it\"; eval \"$x\"", "eval \"$(ssh-agent -s)\"", "echo {1..300}", "bash x.sh 'rm -rf /'",
+        "S=$(cd \"$(dirname \"$0\")\" && pwd); trap 'touch \"$T\"' EXIT", "S=$(cd $D && pwd); eval 'touch x'",
+    ]);
 }
 
 #[test]
@@ -126,4 +173,30 @@ fn unusual_environment() {
     assert!(matches!(hit("rm -rf ~/x", "/srv/a/b"), Some(Hit::CriticalRemoval(_))));
     assert!(matches!(hit("cd && rm -rf x", "/srv/a/b"), Some(Hit::CriticalRemoval(_))));
     assert_eq!(hit("rm -rf x", "/srv/a/b"), None);
+}
+
+/// D-225 修正輪 5：分不清楚 `${…}` 的結尾時，後面的命令仍要判定；`$'…'` 寫成的名稱與路徑也是。
+#[test]
+fn commands_after_ambiguous_quotes_are_checked() {
+    let fx = Fx::new();
+    let wrap = |command: &str| {
+        [
+            format!("echo \"${{HOME:-'\"'}}\"; {command}; echo \"'\"'}}\" # '"),
+            format!("echo \"${{NOPE:='\"'}}\"; {command}; echo \"'\"'}}\" # '"),
+            format!("echo \"${{HOME#'\"'}}\"; {command}; echo \"'\"'}}\" # '"),
+            format!("echo \"${{HOME/'\"'/x}}\"; {command}; echo \"'\"'/x}}\" # '"),
+            format!("echo \"${{NOPE:-'}}'}}\"; {command}; echo \"'}}\" # '"),
+            format!("cat <<E\n${{NOPE:-'\"'}}\nE\n{command}\ncat <<E\n'\"'}}\nE"),
+            format!("echo \"${{NOPE:-'$({command})'}}\""),
+        ]
+    };
+    for command in ["touch .git/x", "echo x > .git/x", "touch $'.git/x'", "echo x > $'.git/x'", "$'touch' .git/x"] {
+        fx.protected(&wrap(command).each_ref().map(String::as_str));
+        fx.protected(&[command]);
+    }
+    for command in ["rm -rf /", "$'rm' -rf /", "$'sudo' $'r\\x6d' -rf /"] {
+        fx.critical(&wrap(command).each_ref().map(String::as_str));
+        fx.critical(&[command]);
+    }
+    fx.ordinary(&["echo \"${X:-it's}\"; touch a", "echo \"${X%.*}\" > out", "touch $'a'", "D=$'a' touch b", "echo \"${X:-'\"'}\"; touch a"]);
 }

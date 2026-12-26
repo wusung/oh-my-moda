@@ -75,7 +75,7 @@ pub(crate) async fn run() {
     writeln!(out, "- Feature flags: none — ommd has no feature-flag service").unwrap();
 
     writeln!(out, "\nThis machine").unwrap();
-    writeln!(out, "{}", checks::shell_start_line()).unwrap();
+    writeln!(out, "{}", checks::shell_lines()).unwrap();
     let rm_guard = checks::rm_guard_line();
     issues += usize::from(rm_guard.contains(": failed"));
     writeln!(out, "{rm_guard}").unwrap();

@@ -3,16 +3,19 @@
 //! 命令由 `bash_script` 解析，deny、ask 與 allow 各有獨立的判定，看不懂的寫法都往嚴的方向走：
 //! - `restrict`（deny、ask）：任一段符合就生效，盡量多比對。
 //! - `allow`：白名單，每一段都要有規則，寫入的檔案另需核准。
+//! - `evaluated`：bash 會再計算一次的引數，以及不需要規則的測試式。
 //! - `segment`：切段、粗略切段與語法是否完整；`prefix`：`timeout`、`env` 等前綴，兩種判定各一份清單。
 //! - `inner`：`bash -c`、`eval`、`find -exec` 等執行的命令；`variants`：開頭的字詞可能為空或由變數指定時，實際執行的命令。
 //! - `external`：段落是否確定由外部程式執行；之後的唯讀段落才能免規則（D-172）。
 //! - `targets`：`tee`、`<` 存取的檔案與 acceptEdits 的檔案命令。
 //! - `writes`：重新導向的寫入目標；`advice`：啟動警告。
 //!
-//! Bash 工具以 `sh -c` 執行，`sh` 可能是 dash 或 bash；兩者解讀不同的寫法兩種都算。
+//! 以實際執行的 shell 解讀（REQ-320 FR-320-08）：選用 bash 時只用 bash；退回 `sh` 時可能是 dash 或 bash，
+//! 解讀不同的寫法兩種都算。
 
 mod advice;
 mod allow;
+mod evaluated;
 mod external;
 mod inner;
 mod prefix;
@@ -23,11 +26,13 @@ pub(crate) mod variants;
 mod writes;
 
 pub use advice::compound_allow_note;
+pub(crate) use restrict::{hidden, runs_text, Hidden};
 pub use writes::Place;
 
 use std::cell::OnceCell;
 
 use super::{check_rule, is_open_allow, parse_rule_parts, pattern_matches, RuleDecision, RuleList};
+use crate::bash_script::ShellKind;
 use crate::tool_names;
 
 /// 一條 Bash 規則。
@@ -64,14 +69,21 @@ pub struct Judgement {
     pub note: Option<String>,
 }
 
-/// 依 deny > ask > allow 判定整個命令。沒有 `place` 時無法判定寫入目標與目錄，allow 一律不放行這類命令。
-pub fn judge(allow: &[String], ask: &[String], deny: &[String], command: &str, place: Option<&Place>) -> Judgement {
+/// 依 deny > ask > allow 判定由 `shell` 執行的整個命令。沒有 `place` 時無法判定寫入目標與目錄，allow 一律不放行這類命令。
+pub fn judge(
+    shell: ShellKind,
+    allow: &[String],
+    ask: &[String],
+    deny: &[String],
+    command: &str,
+    place: Option<&Place>,
+) -> Judgement {
     let (deny, ask) = (patterns(deny, RuleList::Deny), patterns(ask, RuleList::Ask));
     let scoped = deny.iter().chain(&ask).find(|p| p.text.is_some());
     // 只解析一次；沒有帶範圍的規則時不需要解析
     let parsed = OnceCell::new();
-    let readings = || parsed.get_or_init(|| segment::readings(command)).as_slice();
-    let texts = scoped.map(|_| restrict::texts(command, readings())).unwrap_or_default();
+    let readings = || parsed.get_or_init(|| segment::readings(command, shell)).as_slice();
+    let texts = scoped.map(|_| restrict::texts(command, readings(), shell)).unwrap_or_default();
     let done = |decision: RuleDecision, note: Option<String>| Judgement { decision, note: note.map(|n| visible(&n)) };
     if let Some((rule, segment)) = texts.first_hit(&deny) {
         return done(RuleDecision::Deny(rule.to_string()), segment.map(|s| format!("命中的部分：「{}」", short(s))));
@@ -91,7 +103,7 @@ pub fn judge(allow: &[String], ask: &[String], deny: &[String], command: &str, p
     if allow.is_empty() && !place.is_some_and(|p| p.accept_edits) {
         return done(RuleDecision::Unmatched, None);
     }
-    match allow::permits(command, readings(), &allow, place) {
+    match allow::permits(command, shell, readings(), &allow, place) {
         Ok(rule) => done(RuleDecision::Allow(rule.to_string()), None),
         Err(reason) => done(RuleDecision::Unmatched, Some(reason)),
     }

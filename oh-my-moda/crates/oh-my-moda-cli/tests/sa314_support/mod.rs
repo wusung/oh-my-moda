@@ -127,6 +127,9 @@ fn start_stub(script: impl Fn(usize, &[ToolResult]) -> Option<Call> + Send + 'st
 
 pub struct Run {
     results: Vec<ToolResult>,
+    /// 模型收到的每個請求。
+    #[allow(dead_code)]
+    pub requests: Vec<Value>,
     pub stdout: String,
     pub stderr: String,
 }
@@ -297,8 +300,9 @@ impl Env {
         let status = child.wait();
         let stderr = std::fs::read_to_string(self.at("log/stderr")).unwrap_or_default();
         assert!(status.success(), "{args:?}: {status:?}\n{stderr}");
-        let results = requests.lock().unwrap().last().map(results).unwrap_or_default();
-        Run { results, stdout: child.stdout(), stderr }
+        let requests = requests.lock().unwrap().clone();
+        let results = requests.last().map(results).unwrap_or_default();
+        Run { results, requests, stdout: child.stdout(), stderr }
     }
 
     pub fn print(&self, args: &[&str], calls: Vec<Call>) -> Run {

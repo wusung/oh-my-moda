@@ -97,6 +97,8 @@ fn never_leaves_even_with_a_star() {
         "(docker ps)", "{ docker ps; }", "docker ps && { docker ps; }", "coproc docker ps", "if docker; then docker; fi",
         "for x in a; do docker; done", "while docker; do docker; done", "[[ -n x ]]", "docker() { x; }", "function f { x; }",
         "case a in a) docker;; esac",
+        // 索引有不同讀法（D-225）
+        "docker a[1; docker b]", "docker; a[1; docker]", "docker a[1 2]",
         // 命令名稱
         "\"docker\" ps", "do'ck'er ps", "\\docker ps", "$X ps", "${X} ps", "dock?r ps", "~/docker ps",
         // 改變 shell 狀態

@@ -2,13 +2,14 @@
 
 use std::path::{Component, Path};
 
+use super::evaluated::{deferred, has_substitution, is_plain_test, is_test, operands, reevaluates};
 use super::external::is_external;
 use super::prefix::allow_positions;
-use super::segment::{assignment, base_name, is_complete, join, text_from, Reading};
+use super::segment::{assignment, base_name, is_complete, join, text_from};
 use super::targets::{approve_read, approve_tee, find_action, is_file_command, may_add_links};
 use super::writes::{approve, edit_rules, Place};
 use super::{short, Pattern};
-use crate::bash_script::{Heading, Item, Op, Simple, Token};
+use crate::bash_script::{Heading, Item, Op, Reading, Redirect, ShellKind, ShellWord, Simple, Token};
 use crate::permission::readonly::{self, builtins};
 use crate::permission::scope::within_working_directories;
 
@@ -19,7 +20,13 @@ const MAX_CHARS: usize = 10_000;
 const NEVER: [&str; 7] = ["eval", "exec", "flock", "ionice", "setsid", "trap", "watch"];
 
 /// 命令可以放行時回傳其中一條規則，否則回傳原因。
-pub(super) fn permits<'r>(command: &str, readings: &[Reading], patterns: &[Pattern<'r>], place: Option<&Place>) -> Result<&'r str, String> {
+pub(super) fn permits<'r>(
+    command: &str,
+    shell: ShellKind,
+    readings: &[Reading],
+    patterns: &[Pattern<'r>],
+    place: Option<&Place>,
+) -> Result<&'r str, String> {
     let asked = place;
     let edits = place.map(|p| edit_rules(p.permissions));
     let place = place.zip(edits.as_ref()).map(|(p, permissions)| Place { permissions, ..*p });
@@ -43,7 +50,7 @@ pub(super) fn permits<'r>(command: &str, readings: &[Reading], patterns: &[Patte
     if command.contains("$\\\n") || command.contains('\0') {
         return Err("命令在 `$` 之後換行，allow 規則不放行".to_string());
     }
-    let mut walker = Walker { patterns, place, asked, moved: false, simple: false, changed: false, linked: false, edited: false, rule: None };
+    let mut walker = Walker { shell, patterns, place, asked, moved: false, simple: false, changed: false, linked: false, edited: false, rule: None };
     for reading in readings {
         if !is_complete(&reading.items) {
             return Err("命令的語法不完整，allow 規則不放行".to_string());
@@ -102,6 +109,7 @@ fn links_early(items: &[Item]) -> bool {
 }
 
 struct Walker<'p, 'r> {
+    shell: ShellKind,
     patterns: &'p [Pattern<'r>],
     place: Option<&'p Place<'p>>,
     /// 同 `place`，但保留 `Read(路徑)` 規則，供唯讀判定使用。
@@ -138,17 +146,14 @@ impl Walker<'_, '_> {
     fn command(&mut self, cmd: &Simple) -> Result<(), String> {
         let written = &cmd.written;
         match &written.heading {
-            None => {}
+            None | Some(Heading::Condition) => {}
             Some(Heading::For(words)) => check_loop(words)?,
             Some(Heading::Select(_)) => return Err("命令含 `select`，帶範圍的 allow 規則不放行".to_string()),
             Some(Heading::Case(_)) => return Err("命令含 `case`，帶範圍的 allow 規則不放行".to_string()),
             Some(Heading::Heredoc) => return Err("命令含會展開的 here-doc，帶範圍的 allow 規則不放行；分隔字可加上引號".to_string()),
         }
         for redirect in &written.redirects {
-            // dash 會把這些寫法拆成另一個命令或引數
-            if redirect.fd.len() > 1 || (redirect.op.starts_with("&>") && redirect.at < written.words.len()) {
-                return Err(format!("「{}」在不同的 shell 有不同的結果，allow 規則不放行", short(&redirect.raw)));
-            }
+            self.check_redirect(redirect, written.words.len())?;
             check_word(&redirect.target)?;
         }
         written.words.iter().try_for_each(check_word)?;
@@ -170,6 +175,22 @@ impl Walker<'_, '_> {
         Ok(())
     }
 
+    fn check_redirect(&self, redirect: &Redirect, words: usize) -> Result<(), String> {
+        let refuse = |why: &str| Err(format!("「{}」{why}，allow 規則不放行", short(&redirect.raw)));
+        // `{PATH}>f` 會把變數設為檔案描述子的編號，影響後面的命令
+        if redirect.fd.starts_with('{') {
+            return refuse("會設定變數");
+        }
+        // dash 會把這些寫法拆成另一個命令或引數
+        if self.shell == ShellKind::Sh && (redirect.fd.len() > 1 || (redirect.op.starts_with("&>") && redirect.at < words)) {
+            return refuse("在不同的 shell 有不同的結果");
+        }
+        if ["/dev/tcp/", "/dev/udp/"].iter().any(|p| redirect.target.plain.starts_with(p)) {
+            return refuse("在 bash 中會建立網路連線");
+        }
+        Ok(())
+    }
+
     fn words(&mut self, cmd: &Simple) -> Result<(), String> {
         let words = &cmd.written.words;
         let positions = allow_positions(words);
@@ -182,8 +203,31 @@ impl Walker<'_, '_> {
         if !plain || (name.raw.contains(['*', '?', '[']) && !matches!(name.raw.as_str(), "[" | "[[")) {
             return Err(format!("命令名稱「{}」含引號、反斜線、變數或萬用字元，allow 規則不放行", short(&name.raw)));
         }
-        if NEVER.contains(&base_name(&name.raw)) {
+        // `trap - EXIT` 只是還原
+        let resets = name.raw == "trap" && deferred(&words[last..]).is_empty();
+        if NEVER.contains(&base_name(&name.raw)) && !resets {
             return Err(format!("帶範圍的 allow 規則不放行 `{}`", base_name(&name.raw)));
+        }
+        if is_test(&name.raw) {
+            // `[ * ]` 展開成檔名後可能含 `-v` 等運算子；`[[ … ]]` 不展開
+            let globs = name.raw != "[[" && cmd.words[last.min(cmd.words.len())..].iter().skip(1).any(ShellWord::is_wild);
+            // 有任何展開都要詢問（FR-320-09），包含唯讀判定接受的 `$HOME`
+            let fixed = words[last..].iter().all(|w| w.expansions.is_empty());
+            let harmless = fixed && ((is_plain_test(&words[last..]) && !globs) || self.is_harmless(cmd));
+            if harmless && cmd.written.redirects.is_empty() {
+                return Ok(());
+            }
+            return Err(format!("測試式「{}」含展開、萬用字元、重新導向，或會計算的運算元，allow 規則不放行", short(&shown())));
+        }
+        if operands(&words[last..]).iter().any(|w| has_substitution(&w.plain)) {
+            return Err(format!("「{}」的引數含命令替換，bash 會執行，allow 規則不放行", short(&shown())));
+        }
+        // 變數的內容可能由前面的命令設定，這裡無法得知
+        if reevaluates(&words[last..]) {
+            return Err(format!("「{}」會把變數或引數的內容當成算式或名稱再計算一次，帶範圍的 allow 規則不放行", short(&shown())));
+        }
+        if !deferred(&words[last..]).is_empty() {
+            return Err(format!("「{}」的引數是之後才執行的命令，帶範圍的 allow 規則不放行", short(&shown())));
         }
         check_indirect(base_name(&name.raw), &words[last..], cmd)?;
         if base_name(&name.raw) == "tee" && cmd.words.len() == words.len() {

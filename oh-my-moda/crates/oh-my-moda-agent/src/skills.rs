@@ -276,8 +276,8 @@ pub async fn execute_skill(skill: &SkillDefinition, args: &[String]) -> anyhow::
         return Ok(skill.body.clone());
     };
 
-    let spawn = |use_sh: bool| {
-        let mut cmd = if use_sh {
+    let spawn = |through_shell: bool| {
+        let mut cmd = if through_shell {
             tokio::process::Command::from(oh_my_moda_config::shell::current().script(script))
         } else {
             tokio::process::Command::new(script)
@@ -303,7 +303,7 @@ pub async fn execute_skill(skill: &SkillDefinition, args: &[String]) -> anyhow::
     let child = match retry_on_etxtbsy(|| spawn(false).spawn()).await {
         Ok(c) => c,
         Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
-            // Script without the executable bit: fall back to `sh <script>`.
+            // Script without the executable bit: run it with `sh` or bash (REQ-320 FR-320-06).
             retry_on_etxtbsy(|| spawn(true).spawn())
                 .await
                 .map_err(|e2| anyhow::anyhow!("failed to spawn skill script {}: {e2}", script.display()))?

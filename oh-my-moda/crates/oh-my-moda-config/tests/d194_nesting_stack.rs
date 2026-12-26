@@ -20,7 +20,7 @@ const END: char = '\x01';
 /// 每行一個結果：`check` 是否為關鍵路徑。
 fn judge(command: &str) -> bool {
     let (cwd, home) = (Path::new("/home/nobody-d194/proj"), Path::new("/home/nobody-d194"));
-    files(command, cwd, Some(home));
+    files(oh_my_moda_config::bash_script::ShellKind::Sh, command, cwd, Some(home));
     let args = serde_json::json!({ "command": command });
     matches!(check("bash", &args, cwd, Some(home), &Session::default()), Some(Hit::CriticalRemoval(_)))
 }

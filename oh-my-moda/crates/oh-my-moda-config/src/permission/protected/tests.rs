@@ -153,7 +153,7 @@ fn session_exceptions_cannot_be_faked() {
     for path in paths {
         assert!(fx.write(path).is_some(), "沒有提供時不給例外：{path}");
     }
-    fx.session = Session { plan: Some((plans, "s1".into())), scratchpad: Some(pad.clone()), memory: Some(memory.clone()), extra: Vec::new() };
+    fx.session = Session { plan: Some((plans, "s1".into())), scratchpad: Some(pad.clone()), memory: Some(memory.clone()), ..Session::default() };
     for path in paths.iter().chain(&[".claude/worktrees/w/src/a"]) {
         assert_eq!(fx.write(path), None, "{path}");
     }

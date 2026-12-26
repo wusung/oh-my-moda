@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
+use oh_my_moda_config::bash_script::ShellKind;
 use oh_my_moda_config::permission::bash_files::files;
 use oh_my_moda_config::permission::protected::{check, Hit, Session};
 
@@ -86,7 +87,7 @@ fn judge(name: &str, command: &str, limit: Duration) -> Option<Hit> {
     let args = serde_json::json!({ "command": command });
     let session = Session::default();
     let (hit, first) = fastest(limit, || check("bash", &args, Path::new(CWD), Some(Path::new(HOME)), &session));
-    let (_, second) = fastest(limit, || files(command, Path::new(CWD), Some(Path::new(HOME))));
+    let (_, second) = fastest(limit, || files(ShellKind::Sh, command, Path::new(CWD), Some(Path::new(HOME))));
     for (what, cost) in [("check", first), ("files", second)] {
         eprintln!("{name:<28} {what} {:>4} MB {:>5} ms", cost.peak >> 20, cost.time.as_millis());
         assert!(cost.peak <= PEAK_LIMIT, "{name} {what}：{} MB；{command:.200}", cost.peak >> 20);
@@ -183,6 +184,8 @@ fn copies_of_the_state() {
     judge("many groups", &format!("x={long}; set -- {long}; {}", "(a); ".repeat(2_000)), SECOND);
     judge("find -exec × names", &format!("{names} find . {}", "-exec sh -c x \\; ".repeat(2_500)), SECOND);
     judge("find -exec × value", &format!("A={long} find . {}", "-exec sh -c x \\; ".repeat(2_500)), SECOND);
+    judge("find {} × starts", &format!("find {} {}", "a ".repeat(5_000), "-exec sh -c x {} \\; ".repeat(2_000)), SECOND);
+    judge("find {} × names", &format!("find {} {} {}", "abc/".repeat(2_000), "-name '*a*b*c*d' ".repeat(500), "-exec sh -c x {} \\; ".repeat(1_000)), SECOND);
     judge("find -execdir × starts", &format!("find {} {}", "a ".repeat(5_000), "-execdir sh -c x \\; ".repeat(2_000)), SECOND);
     let start = format!("/{}", "a".repeat(15_000));
     for command in ["echo", "sh -c x", "rm -rf"] {

@@ -40,7 +40,7 @@ impl Fx {
             let path = f.path.strip_prefix(&cwd).map_or_else(|_| f.path.display().to_string(), |p| p.display().to_string());
             format!("{usage}:{}", path.replace(self.base.to_str().unwrap(), "@"))
         };
-        files(&command.replace('@', self.base.to_str().unwrap()), &cwd, Some(&home)).into_iter().map(show).collect()
+        files(Default::default(), &command.replace('@', self.base.to_str().unwrap()), &cwd, Some(&home)).into_iter().map(show).collect()
     }
 
     fn expect(&self, cases: &[(&str, &[&str])]) {
@@ -54,7 +54,23 @@ impl Fx {
         let permissions = PermissionsSettings { deny: list(deny), ask: list(ask), allow: vec!["Read(**)".into()], ..Default::default() };
         let (cwd, home) = (self.base.join("home/p"), self.base.join("home"));
         let roots = Roots { start: cwd.clone(), home: Some(home.clone()), ..Default::default() };
-        restriction(&permissions, command, &cwd, Some(&home), || roots)
+        restriction(&permissions, Default::default(), command, &cwd, Some(&home), || roots)
+    }
+}
+
+/// D-225 修正輪 4：先存放、之後才執行的命令也受檔案規則限制。
+#[test]
+fn commands_run_later() {
+    let fx = Fx::new();
+    for command in [
+        "eval 'cat secret.txt'", "x='a[`cat secret.txt`]'; ((x))", "x=$(cat <<'E'\ncat secret.txt\nE\n); eval \"$x\"", "bash <<'E'\ncat secret.txt\nE",
+        "cd sub; trap 'cat ../secret.txt' EXIT",
+    ] {
+        let found = fx.judge(&["Read(secret.txt)"], &[], command);
+        assert!(matches!(found, Some(Restriction { decision: RuleDecision::Deny(_), .. })), "{command:?} {found:?}");
+    }
+    for command in ["echo 'cat secret.txt'", "x='cat secret.txt'; echo \"$x\"", "eval 'cat ok.txt'"] {
+        assert_eq!(fx.judge(&["Read(secret.txt)"], &[], command), None, "{command:?}");
     }
 }
 

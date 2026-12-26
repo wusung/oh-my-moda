@@ -1,30 +1,15 @@
 //! 切段：各種 shell 解讀、每一段的文字、語法是否完整，以及無法解析時的粗略切段。
 
-use crate::permission::protected::bash_only::substitute;
-use crate::bash_script::{parse_as, Broken, Dialect, Heading, Item, Op, Simple, Token};
-
-/// 命令的一種解讀。
-pub(super) struct Reading {
-    pub items: Vec<Item>,
-    pub parsed: Result<(), Broken>,
-}
+pub(super) use crate::bash_script::assignment;
+use crate::bash_script::{self, Heading, Item, Op, Reading, ShellKind, Simple, Token};
 
 /// 命令可能的解讀；第一個是 bash 對原文的解讀。
 ///
-/// - dash 把 `$'…'` 當成 `$` 加單引號字串，結尾的位置可能不同。
-/// - 反斜線加換行會先被去掉，`"$\⏎(cmd)"` 因此是命令替換，解析器沒有處理。
-pub(super) fn readings(command: &str) -> Vec<Reading> {
+/// 反斜線加換行會先被去掉，`"$\⏎(cmd)"` 因此是命令替換；解析器沒有處理，所以另外解讀一次。
+pub(super) fn readings(command: &str, shell: ShellKind) -> Vec<Reading> {
     let joined = command.contains("\\\n").then(|| command.replace("\\\n", ""));
-    let mut out = Vec::new();
-    for text in std::iter::once(command).chain(joined.as_deref()) {
-        let dialects = [Dialect::Bash, Dialect::Dash];
-        for dialect in dialects.into_iter().filter(|d| *d == Dialect::Bash || text.contains("$'")) {
-            let (mut items, parsed) = parse_as(text, dialect);
-            // bash 5.3 的 `${ 命令; }`、`${| 命令; }`
-            let parsed = if substitute(&mut items) { parsed } else { Err(Broken) };
-            out.push(Reading { items, parsed });
-        }
-    }
+    let mut out = bash_script::readings(command, shell);
+    out.extend(joined.into_iter().flat_map(|text| bash_script::readings(&text, shell)));
     out
 }
 
@@ -51,17 +36,6 @@ pub(super) fn text_from(cmd: &Simple, from: usize) -> String {
         parts.extend(words.get(i).map(|w| w.raw.as_str()));
     }
     join(parts)
-}
-
-/// `NAME=value`、`NAME+=value`、`NAME[i]=value` 的名稱與值；名稱不可加引號。
-pub(super) fn assignment(raw: &str) -> Option<(&str, &str)> {
-    let (left, value) = raw.split_once('=')?;
-    let end = left.find(|c: char| !c.is_ascii_alphanumeric() && c != '_').unwrap_or(left.len());
-    let (name, rest) = left.split_at(end);
-    let index = rest.strip_suffix('+').unwrap_or(rest);
-    let indexed = index.starts_with('[') && index.ends_with(']');
-    let named = !name.is_empty() && !name.starts_with(|c: char| c.is_ascii_digit());
-    (named && (index.is_empty() || indexed)).then_some((left, value))
 }
 
 /// 去掉目錄的名稱。

@@ -58,7 +58,7 @@ fn redirected_writes_obey_globs_that_cover_edit() {
     let run = |ask: &str| {
         let permissions = PermissionsSettings { allow: allow.to_vec(), ask: list(ask), ..Default::default() };
         let place = Place { permissions: &permissions, cwd: Path::new("/w"), roots: &roots, accept_edits: false };
-        judge(&allow, &[], &[], "echo a > /w/x", Some(&place)).decision
+        judge(oh_my_moda_config::bash_script::ShellKind::Sh, &allow, &[], &[], "echo a > /w/x", Some(&place)).decision
     };
     assert!(matches!(run("Rea*"), RuleDecision::Allow(_)));
     assert_eq!(run("*"), RuleDecision::Unmatched);

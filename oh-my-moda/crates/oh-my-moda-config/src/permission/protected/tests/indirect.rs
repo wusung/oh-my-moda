@@ -51,6 +51,17 @@ fn conditions_that_exclude_the_start() {
     none_critical(&each(&["-name Home", "-name 'h*x'", "-name 'hom'", "-name 'homes'", "-name home -type f"], "~").iter().map(String::as_str).collect::<Vec<_>>());
 }
 
+/// 起點之前可以有全域選項。
+#[test]
+fn options_before_the_start() {
+    let options = ["-O3", "-O", "-D tree", "-D exec,opt -L", "--", "-H -L -P", "-O2 -- ", "-x", "-Ex", "-s -f"];
+    let with = |start: &str| -> Vec<String> { options.iter().map(|o| format!("find {o} {start} -exec sh -c 'rm -rf \"$1\"' _ {{}} \\;")).collect() };
+    for start in ["~", "/", "sub ~", "'(x)' ~", "- ~", "'!x' /"] {
+        all_critical(&with(start).iter().map(String::as_str).collect::<Vec<_>>());
+    }
+    none_critical(&with("sub").iter().map(String::as_str).collect::<Vec<_>>());
+}
+
 /// D-194 a06：`{}` 的內容執行時才知道。
 #[test]
 fn paths_from_find_are_unknown() {

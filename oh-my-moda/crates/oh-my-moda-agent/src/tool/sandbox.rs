@@ -1,7 +1,7 @@
 //! 沙箱（REQ-073）：Bash 命令的檔案存取由作業系統限制。
 //!
 //! - [`availability`]：實際執行一次 `bwrap`，整個行程共用結果。
-//! - [`bwrap`]：把命令包成 `bwrap … sh -c`，並在結束後收尾；[`mounts`] 決定各路徑可寫、唯讀或隱藏，
+//! - [`bwrap`]：把命令包成 `bwrap … bash -c`（FR-320-07，與沙箱外同一個 bash），並在結束後收尾；[`mounts`] 決定各路徑可寫、唯讀或隱藏，
 //!   [`mount_check`] 在命令執行前核對掛載結果，[`session`] 記住會話中已固定的路徑，[`registry`] 登記命令能換掉的符號連結。
 //! - [`shell_command`] 是 `BashTool` 啟動命令的唯一入口。沙箱設定由 agent loop 以 [`scope`] 帶入，
 //!   主會話、子代理與遠端控制都經過同一處；不經 loop 的呼叫（使用者輸入的 `/run`）沒有沙箱。

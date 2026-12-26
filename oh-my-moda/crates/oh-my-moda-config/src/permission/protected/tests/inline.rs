@@ -86,11 +86,19 @@ fn ordinary_scripts_are_not_critical() {
     }
     none_critical(&[
         "find . -execdir sh -c 'rm -rf \"$1\"' _ {} \\;",
-        "sh <<E\nrm -rf ~\nE", "echo 'rm -rf ~' | sh", "python3 -c 'rm -rf ~'", "fish -c 'rm -rf ~'",
+        "python3 -c 'rm -rf ~'", "fish -c 'rm -rf ~'",
         "bash script.sh", "bash script.sh -c 'rm -rf ~'", "sh -e x.sh 'rm -rf ~'", "bash --version -c 'rm -rf ~'", "command -v sh -c 'rm -rf ~'",
         "find . -exec rm -rf {} +", "xargs rm -rf", "echo sh -c 'rm -rf ~'", "sh -c", "sh", "sh -c ''", "find", "find . -exec", "xargs",
         "sh -c \"rm -rf \\\"${1:?}\\\"/*\"",
     ]);
+}
+
+/// 交給 shell 標準輸入的文字也會執行（D-225）。
+#[test]
+fn scripts_given_as_input() {
+    for shell in SHELLS {
+        all_critical(&[&format!("{shell} <<E\nrm -rf ~\nE"), &format!("echo 'rm -rf ~' | {shell}"), &format!("{shell} <<< 'rm -rf ~'")]);
+    }
 }
 
 /// 後面的引數依序是 `$0`、`$1`…，以實際內容判定。

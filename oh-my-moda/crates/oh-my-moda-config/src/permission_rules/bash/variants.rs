@@ -49,12 +49,13 @@ pub(crate) fn variants(cmd: &Simple, defs: &Definitions, scripts: Scripts) -> Va
     let mut found = Variants::default();
     let tokens = &cmd.written.words;
     let size = |words: &mut dyn Iterator<Item = &Token>| words.map(|w| w.raw.len() + 8).sum::<usize>();
+    let max_copied = if scripts == Scripts::Searched { MAX_COPIED / 10 } else { MAX_COPIED };
     let odd = |w: &Token| !w.expansions.is_empty() || has_braces(w) || w.raw.contains(crate::bash_script::is_mark);
     if tokens.len() != cmd.words.len() || (defs.is_empty() && !tokens.iter().any(odd)) || next_open(tokens, 0, defs, scripts).is_none() {
         return found;
     }
     let (mut rounds, mut copied) = (0, size(&mut tokens.iter()));
-    if copied > MAX_COPIED {
+    if copied > max_copied {
         found.gave_up = true;
         return found;
     }
@@ -63,7 +64,7 @@ pub(crate) fn variants(cmd: &Simple, defs: &Definitions, scripts: Scripts) -> Va
     while let Some((words, from, changed)) = todo.pop() {
         rounds += 1;
         copied += size(&mut words.iter().map(|w| &w.1));
-        if rounds > MAX_ROUNDS || found.lists.len() > MAX_COMBINATIONS || copied > MAX_COPIED {
+        if rounds > MAX_ROUNDS || found.lists.len() > MAX_COMBINATIONS || copied > max_copied {
             found.gave_up = true;
             break;
         }
@@ -96,6 +97,16 @@ pub(crate) fn variants(cmd: &Simple, defs: &Definitions, scripts: Scripts) -> Va
         }
     }
     found
+}
+
+/// 所有展開都是變數，而且內容只是一般文字，代換後不會改變命令的結構。
+pub(super) fn is_known(token: &Token, defs: &Definitions) -> bool {
+    let plain = |text: &String| text.chars().all(|c| c.is_alphanumeric() || " /._-".contains(c));
+    // 每一段都要複製變數的內容
+    token.expansions.len() <= MAX_COMBINATIONS && token.expansions.iter().all(|e| match variable(e).map(|name| defs.values(name)) {
+        Some(Values::Known(values)) => values.iter().flatten().all(plain),
+        Some(Values::Unknown | Values::TooMany) | None => false,
+    })
 }
 
 fn uses_known(token: &Token, defs: &Definitions) -> bool {

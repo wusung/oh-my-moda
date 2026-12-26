@@ -70,9 +70,9 @@ fn unknown_contents_ask() {
 /// AC-153-25。
 #[test]
 fn sourced_output_and_renamed_commands() {
-    all_unclear(&["source <(echo 'touch pwn')", ". <(printf 'touch pwn')"]);
+    all_unclear(&["source <(cat f)", ". <(cat f)"]);
     all_denied(&[
-        "source <(touch pwn)", "source <<< 'touch pwn'", ". /dev/stdin <<< 'touch pwn'", "hash -p /bin/echo touch; touch pwn", "hash -p /usr/bin/touch foo; foo pwn",
+        "source <(echo 'touch pwn')", ". <(printf 'touch pwn')", "source <(touch pwn)", "source <<< 'touch pwn'", ". /dev/stdin <<< 'touch pwn'", "hash -p /bin/echo touch; touch pwn", "hash -p /usr/bin/touch foo; foo pwn",
         "hash -p/usr/bin/touch foo", "hash -rp /usr/bin/touch foo && foo pwn", "command hash -p /usr/bin/touch foo",
     ]);
     // 只有改名前的路徑是命令本身；改名後的呼叫也以路徑比對

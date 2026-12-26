@@ -75,17 +75,17 @@ fn everyday_builtins_need_no_rule() {
     assert!(allows(cwd, false, &["Bash(cargo *)"], "cargo build $((1+2)) && ls"));
 }
 
-/// `[[`、`test` 只接受不會計算算術的寫法；看不見的字元須由使用者看過。
+/// `[[`、`test` 只接受沒有展開、不會計算變數內容的寫法（FR-320-09 的 C22、C23）；看不見的字元須由使用者看過。
 #[test]
 fn builtins_are_judged_by_their_arguments() {
     let dir = temp();
     let cwd = &dir.path().canonicalize().unwrap();
     let free = |command: &str| allows(cwd, false, &["Bash(touch *)"], &format!("{command} && touch y"));
-    for command in ["[[ -n a ]]", "[[ a ]]", "[[ ! -f a ]]", "[[ a == b* ]]", "[[ $HOME != / ]]", "[[ a -nt b ]]", "[ a == b ]", "test $((1+2)) -eq 3", "echo '$[1]' *", "echo 說明 🚀"] {
+    for command in ["[[ -n a ]]", "[[ a ]]", "[[ ! -f a ]]", "[[ a == b* ]]", "[[ a -nt b ]]", "[[ 1 -eq 1 ]]", "[[ a =~ b ]]", "[[ -v a ]]", "[[ -t 1 ]]", "[ a == b ]", "echo '$[1]' *", "echo 說明 🚀"] {
         assert!(free(command), "{command}");
     }
     for command in [
-        "[[ 1 -eq 1 ]]", "[[ a =~ b ]]", "[[ -v a ]]", "[[ -t 1 ]]", "[[ -R a ]]", "[[ ! -v a ]]", "[[ a", "[ a", "test -R a", "test *", "[ -f a* ]", "test -$HOME", "printf *", "printf $HOME",
+        "[[ x -eq 1 ]]", "[[ -v a[0] ]]", "[[ $HOME != / ]]", "test $((1+2)) -eq 3", "[ $HOME = a ]", "test -n \"$HOME\"", "[[ $HOME -eq 1 ]]", "[[ a", "[ a", "test *", "[ -f a* ]", "test -$HOME", "printf *", "printf $HOME",
         "echo a\u{202e}b", "true a\u{200b}b", ": a\u{8}b", "test 'a\u{202e}b'",
     ] {
         assert!(!free(command), "{command}");

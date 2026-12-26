@@ -93,7 +93,7 @@ impl RuleLab {
         let permissions = PermissionsSettings { allow, deny, ..Default::default() };
         let roots = Roots { start: work.clone(), ..Default::default() };
         let place = bash::Place { permissions: &permissions, cwd: &work, roots: &roots, accept_edits: true };
-        matches!(bash::judge(&permissions.allow, &[], &permissions.deny, command, Some(&place)).decision, RuleDecision::Allow(_))
+        matches!(bash::judge(oh_my_moda_config::bash_script::ShellKind::Sh, &permissions.allow, &[], &permissions.deny, command, Some(&place)).decision, RuleDecision::Allow(_))
     }
 
     /// 逐一執行；回傳有問題的命令。`slot` 區分同時執行的沙箱。

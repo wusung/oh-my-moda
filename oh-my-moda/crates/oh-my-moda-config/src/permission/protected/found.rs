@@ -34,6 +34,22 @@ fn all_replaced(words: &[ShellWord], mark: &str, with: &[Ch]) -> Vec<ShellWord> 
     words.iter().map(|w| replaced(w, mark, with)).collect()
 }
 
+/// `find` 的起點：從第幾個引數開始、有幾個。前面可以有全域選項，包含 macOS 的。
+pub(super) fn starts(args: &[&str]) -> (usize, usize) {
+    let mut first = 0;
+    while let Some(arg) = args.get(first) {
+        first += match arg.strip_prefix('-') {
+            Some("D") => 2,
+            Some("-" | "f") => 1,
+            Some(rest) if rest.starts_with('O') || (!rest.is_empty() && rest.chars().all(|c| "EHLPXdsx".contains(c))) => 1,
+            _ => break,
+        };
+    }
+    let first = first.min(args.len());
+    let is_test = |arg: &str| matches!(arg, "(" | ")" | "!" | ",") || (arg.len() > 1 && arg.starts_with('-'));
+    (first, args[first..].iter().take_while(|arg| !is_test(arg)).count())
+}
+
 /// `find` 的 `{}` 可能的內容。
 pub(super) struct Found<'a> {
     /// 起點；沒有指定時是目前目錄。
@@ -56,20 +72,34 @@ impl<'a> Found<'a> {
         if marks == 0 {
             return Some(Vec::new());
         }
-        let mut contents = vec![vec![unknown(false)]];
+        let len: usize = words.iter().map(|w| w.0.len() + 1).sum();
+        // 先扣除長度才建立內容
+        let mut out = Vec::new();
+        let mut add = |size: usize, with: &dyn Fn() -> Vec<Ch>| {
+            let fits = take(len + marks * size);
+            if fits {
+                out.push(all_replaced(words, "{}", &with()));
+            }
+            fits
+        };
+        if !add(1, &|| vec![unknown(false)]) {
+            return None;
+        }
         let here = [ShellWord(vec![Ch::new('.', false)])];
         for start in if self.starts.is_empty() { &here } else { self.starts } {
             let name = start.text();
             // `rm` 拒絕刪除 `.` 與 `..`
-            if !self.tests.exclude(start, self.home) && !matches!(name.trim_end_matches('/').rsplit('/').next(), Some("." | "..")) {
-                contents.push(start.0.clone());
+            let is_dot = matches!(name.trim_end_matches('/').rsplit('/').next(), Some("." | ".."));
+            if !is_dot && !self.tests.exclude(start, self.home) && !add(start.0.len(), &|| start.0.clone()) {
+                return None;
             }
             let slash = if name.ends_with('/') { "" } else { "/" };
-            contents.push(start.0.iter().cloned().chain(slash.chars().chain(ITEM.chars()).map(|c| Ch::new(c, false))).collect());
+            let below = || -> Vec<Ch> { start.0.iter().cloned().chain(slash.chars().chain(ITEM.chars()).map(|c| Ch::new(c, false))).collect() };
+            if !add(start.0.len() + 2, &below) {
+                return None;
+            }
         }
-        let len: usize = words.iter().map(|w| w.0.len() + 1).sum();
-        let fits = |with: &Vec<Ch>| take(len + marks * with.len());
-        contents.iter().map(|with| fits(with).then(|| all_replaced(words, "{}", with))).collect()
+        Some(out)
     }
 }
 
@@ -95,6 +125,8 @@ pub(super) struct Tests {
 
 /// 超過時不再記錄，當成沒有排除。
 const MAX_NAMES: usize = 32;
+/// 樣式與名稱的長度上限；檔名最長 255 位元組。
+const MAX_NAME: usize = 255;
 
 impl Tests {
     pub fn add(&mut self, tests: &[&str]) {
@@ -106,7 +138,7 @@ impl Tests {
                 "-type" => self.excluded |= rest.next().is_some_and(|v| !v.contains('d')),
                 "-name" | "-iname" => {
                     let value = rest.next().copied().unwrap_or_default();
-                    if self.names.len() < MAX_NAMES {
+                    if self.names.len() < MAX_NAMES && value.len() <= MAX_NAME {
                         self.names.push((value.to_string(), *test == "-iname"));
                     }
                 }
@@ -132,7 +164,7 @@ impl Tests {
             "" => "/",
             text => text.rsplit('/').next().unwrap_or_default(),
         };
-        self.names.iter().any(|(pattern, any_case)| {
+        name.len() <= MAX_NAME && self.names.iter().any(|(pattern, any_case)| {
             let fold = |s: &str| if *any_case { s.to_lowercase() } else { s.to_string() };
             !may_match(&fold(pattern), &fold(name))
         })

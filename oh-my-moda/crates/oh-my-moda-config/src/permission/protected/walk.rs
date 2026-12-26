@@ -2,14 +2,16 @@
 //!
 //! 無法確定某個 `cd` 是否執行時，同時保留變更前後的目錄，由判定端逐一檢查。
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use super::budget::Budgets;
+use super::command::base_name;
 use super::expand::tilde;
-use super::{bash_only, inline};
 use super::vars::{Choice, Vars};
 use super::wrapper::{unwrap, Unwrapped};
+use super::{bash_only, inline};
 use crate::bash_script::{Ch, Item, Op, ShellWord, Simple, Written};
 use crate::permission::lexical_normalize;
 use crate::permission::resolve::resolve_path;
@@ -89,6 +91,8 @@ pub(in crate::permission) struct State {
     pub budgets: Budgets,
     /// 以固定文字指定的變數，不追蹤順序；只用來找出命令名稱（FR-153-38）。
     pub defs: Rc<Definitions>,
+    /// 最外層已經找過「之後才執行的命令」的文字，見 `later`。
+    pub searched: Rc<HashSet<String>>,
 }
 
 impl State {
@@ -112,6 +116,7 @@ impl State {
             nest: 0,
             budgets: Budgets::new(),
             defs: Rc::default(),
+            searched: Rc::default(),
         }
     }
 
@@ -124,6 +129,13 @@ impl State {
     pub fn places(&self, chdir: Option<&ShellWord>) -> Vec<Place> {
         let Some(to) = chdir else { return self.dirs.clone() };
         self.dirs.iter().flat_map(|from| go(from, to, self)).collect()
+    }
+
+    /// 不知道何時執行的命令所用的狀態：可能在 `places` 任一個目錄，變數的內容無法得知。
+    pub fn at_any_time(mut self, places: &[Place]) -> State {
+        add(&mut self.dirs, places);
+        Rc::make_mut(&mut self.vars).forget_values();
+        self
     }
 
     /// 子 shell 的起始狀態；其中的變更不影響外層。
@@ -252,6 +264,45 @@ pub(in crate::permission) fn run(visitor: &mut dyn Visitor, items: &[Item], stat
     }
 }
 
+/// 去掉包裝後，指令名稱是第幾個字詞。
+fn command_word(words: &[ShellWord]) -> Option<usize> {
+    match unwrap(words) {
+        Unwrapped::Command { args, .. } => Some(words.len() - args.len() - 1),
+        Unwrapped::Opaque | Unwrapped::Nothing => None,
+    }
+}
+
+/// 以 `$'…'` 寫成的部分換成實際的字元：`$'rm' -rf /` 就是 `rm -rf /`，`> $'.git/x'` 會寫入 `.git/x`。
+/// `rm` 的引數不換，仍當成看不出內容的刪除目標。
+fn decoded(cmd: &Simple) -> Option<Simple> {
+    let written = &cmd.written;
+    if !written.words.iter().chain(written.redirects.iter().map(|r| &r.target)).any(|t| t.decoded().is_some()) {
+        return None;
+    }
+    let mut out = cmd.clone();
+    for redirect in &written.redirects {
+        let Some(target) = redirect.target.decoded() else { continue };
+        if matches!(redirect.op, "<" | "<>") {
+            out.reads.push(target.clone());
+        }
+        if redirect.op.contains('>') {
+            out.writes.push(target);
+        }
+    }
+    let word = |at: usize| written.words.get(at).filter(|t| t.raw.contains("$'")).map(|t| bash_only::decoded(&cmd.words[at], t));
+    while let Some(at) = command_word(&out.words).filter(|at| out.words[*at].is_unknown()) {
+        let Some(name) = word(at).filter(|name| !name.is_unknown()) else { break };
+        out.words[at] = name;
+    }
+    // 指令之前的變數指定不換：整個換掉就不再是指定
+    if let Some(name) = command_word(&out.words).filter(|at| !matches!(base_name(&out.words[*at].text()).as_str(), "rm" | "rmdir")) {
+        for at in name + 1..out.words.len() {
+            out.words[at] = word(at).unwrap_or_else(|| out.words[at].clone());
+        }
+    }
+    Some(out)
+}
+
 /// 走訪子 shell，回傳結束時的狀態；太深時不走訪，回傳 `None`。
 fn nested(visitor: &mut dyn Visitor, items: &[Item], state: &State) -> Option<Box<State>> {
     if state.nest >= MAX_DEPTH {
@@ -273,6 +324,8 @@ fn simple(visitor: &mut dyn Visitor, cmd: &Simple, state: &mut State, before: Op
             _ => {}
         }
     }
+    let decoded = decoded(cmd);
+    let cmd = decoded.as_ref().unwrap_or(cmd);
     visitor.redirects(cmd, state);
     for word in cmd.words.iter().map(ShellWord::text) {
         // `HOME=…`、`export HOME=…`、`unset HOME`、`read HOME` 之後 `~` 無法得知
@@ -305,6 +358,11 @@ fn simple(visitor: &mut dyn Visitor, cmd: &Simple, state: &mut State, before: Op
 /// 判定命令本身與它執行的內嵌腳本。
 fn perform(visitor: &mut dyn Visitor, cmd: &Simple, state: &mut State, before: Op, after: Op) {
     let words = bash_only::command_words(cmd);
+    // `{a..c}`：不知道會執行哪個命令
+    let named = |words: &[ShellWord]| command_word(words).map(|at| words[at].clone());
+    if named(&cmd.words).is_some_and(|w| w.0.iter().any(|c| c.bare && c.c == '{')) && words.as_deref().and_then(named).is_some_and(|w| w.is_unknown()) {
+        visitor.opaque(cmd);
+    }
     match words.as_deref().map_or(Unwrapped::Opaque, unwrap) {
         Unwrapped::Command { name, args, chdir, in_shell, .. } => match name.as_str() {
             "cd" | "pushd" | "popd" if in_shell => change_dir(&name, args, state, before, after),

@@ -58,6 +58,50 @@ fn brace_command_substitutions() {
 }
 
 /// 只有外層或內層是 bash 時才會展開的寫法。
+/// 內嵌腳本中之後才執行的文字；腳本太長或太深時，由內層各自檢查。
+#[test]
+fn text_run_later_inside_scripts() {
+    let fx = fixture();
+    for command in ["eval 'touch .git/x'", "trap 'touch .git/x' EXIT", "x='a[$(touch .git/x)]'; ((x))", "cd .git; eval 'touch x'"] {
+        let quoted = command.replace('\'', "'\\''");
+        for shell in SHELLS {
+            for outer in ["", "find . -exec ", "xargs "] {
+                fx.protected(&[&format!("{outer}{shell} -c '{quoted}'")]);
+            }
+        }
+    }
+    // 超過最外層往下看的總量
+    let long = format!("echo {}; eval 'touch .git/x'", "a".repeat(12_000));
+    fx.protected(&[&wrapped(&wrapped(&wrapped(&long)))]);
+    fx.protected(&["sh -c 'eval \"$1\"' _ 'touch .git/x'", "x='touch .git/x' sh -c 'eval \"$x\"'", "sh -c \"sh -c 'cd .git; eval \\\"touch x\\\"'\""]);
+}
+
+/// 第 6 次退回的兩種寫法（`@` 在測試中代表暫存目錄，改用 `+(`），直接執行與寫在 `-c` 腳本中。
+#[test]
+fn commands_after_unclear_patterns_and_delimiters() {
+    let fx = fixture();
+    let around = |inner: &str| [format!("shopt -s extglob\necho +( #); {inner}\n)"), format!("cat <<EOF\nEO\\\nF\n# \\\n{inner}\nEOF")];
+    for command in around("touch .git/x").iter().chain(&around("echo x > .git/x")) {
+        fx.protected(&[command, &wrapped(command)]);
+    }
+    for command in around("rm -rf ~").iter().chain(&around("rm -rf /")) {
+        assert!(is_critical(&fx, command) && is_critical(&fx, &wrapped(command)), "{command:?}");
+    }
+}
+
+/// 第 7 次退回：算式與索引中的 `$'…'` 會先換成實際字元，再計算其中的命令替換。
+#[test]
+fn commands_in_encoded_arithmetic() {
+    let fx = fixture();
+    let around = |inner: &str| ["echo ${HOME:$'a[#]'}", "echo \"${a[$'#']}\"", "echo $[$'a[#]']", "(($'a[#]'))"].map(|c| c.replace('#', &format!("\\x24({inner})")));
+    for command in around("touch .git/x") {
+        fx.protected(&[&command, &wrapped(&command)]);
+    }
+    for command in around("rm -rf ~").iter().chain(&around("rm -rf /")) {
+        assert!(is_critical(&fx, command) && is_critical(&fx, &wrapped(command)), "{command:?}");
+    }
+}
+
 #[test]
 fn scripts_written_with_quotes_and_braces() {
     for shell in SHELLS {

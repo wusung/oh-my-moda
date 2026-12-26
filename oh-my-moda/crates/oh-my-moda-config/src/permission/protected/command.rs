@@ -7,7 +7,7 @@ use super::expand::{components, globs, tilde};
 use super::options::{parse, Parsed, Spec};
 use super::walk::{State, Visitor};
 use super::wrapper::is_assignment;
-use super::{reading, Hit};
+use super::{later, Hit};
 use crate::bash_script::{Ch, ShellWord, Simple};
 
 /// 每種結果各記第一個；關鍵路徑優先回報，因此找到其他結果時不立即停止。
@@ -21,8 +21,8 @@ struct Walker<'a> {
 /// 判定整個 Bash 命令。
 pub(super) fn check(command: &str, checker: &Checker) -> Option<Hit> {
     let mut walker = Walker { checker, write: None, critical: None, unknown: None };
-    let complete = reading::visit(&mut walker, command, false, &State::new(checker.cwd, checker.home), &|_| {});
-    if !complete && walker.critical.is_none() && mentions_removal(command) {
+    let unread = later::visit(&mut walker, command, checker.session.shell, checker.cwd, checker.home);
+    if walker.critical.is_none() && (unread.removal.is_some() || (unread.command && mentions_removal(command))) {
         walker.critical = Some(Hit::CriticalRemoval(PathBuf::from(command.trim())));
     }
     walker.critical.or(walker.write).or(walker.unknown)

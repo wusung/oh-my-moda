@@ -55,6 +55,8 @@ pub(super) struct Context<'a> {
     pub additional: &'a [FixedDir],
     /// 專案與使用者目錄以外的設定檔（`--settings`、managed）。
     pub other_settings: &'a [PathBuf],
+    /// 執行命令的 bash：在沙箱內要能執行，但不能改寫（FR-320-07）。
+    pub shell: Option<&'a Path>,
     pub session: &'a Session,
     /// 執行中的沙箱命令登記的連結（FR-073-23）。
     pub links: &'a Expected,
@@ -67,7 +69,7 @@ pub(super) struct Context<'a> {
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct Policy {
     pub writable: Vec<PathBuf>,
-    /// 工作目錄列入 `denyWrite` 時仍要看得到，即使上層被隱藏。
+    /// 即使上層被隱藏仍要看得到：列入 `denyWrite` 的工作目錄，以及執行命令的 bash。
     pub visible: Vec<PathBuf>,
     pub read_only: Vec<PathBuf>,
     pub hidden: Vec<PathBuf>,
@@ -133,12 +135,17 @@ impl Policy {
                 writable.push(path);
             }
         }
-        let visible = if writable.contains(&cwd) { Vec::new() } else { vec![cwd.clone()] };
+        let mut visible = if writable.contains(&cwd) { Vec::new() } else { vec![cwd.clone()] };
         let mut read_only = deny_write;
         for path in protected(&writable, ctx) {
             read_only.push(resolved(&path)?);
         }
-        let hidden = hidden.into_iter().filter(|p| !needed(p)).collect();
+        let shell = ctx.shell.map(&mut resolved).transpose()?;
+        if let Some(shell) = shell.iter().find(|s| covers(&hidden, s) || covers(&writable, s)) {
+            visible.push(shell.clone());
+            read_only.push(shell.clone()); // 上層目錄也不能搬走
+        }
+        let hidden = hidden.into_iter().filter(|p| !needed(p) && shell.as_ref() != Some(p)).collect();
         Ok(Self { writable, visible, read_only, hidden, links, roots, shared })
     }
 

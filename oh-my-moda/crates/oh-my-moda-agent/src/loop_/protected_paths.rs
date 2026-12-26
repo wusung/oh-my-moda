@@ -4,10 +4,12 @@ use super::{file_gate, AgenticLoop};
 use crate::tool::exit_plan_mode::ExitPlanMode;
 use crate::tool::memory::MemoryTool;
 use crate::tool::Loss;
+use oh_my_moda_config::bash_script::ShellKind;
 use oh_my_moda_config::permission::protected::{self, Hit, Session};
 use oh_my_moda_config::permission::{classify_tool_in, readonly, ToolClass};
 use oh_my_moda_config::settings::PermissionMode;
 use oh_my_moda_config::settings_env::command_home;
+use oh_my_moda_config::shell;
 use serde_json::Value;
 use std::path::Path;
 
@@ -26,7 +28,9 @@ impl AgenticLoop {
             }
         }
         let requires_permission = loss.is_some() || self.tools.get(tool_name).is_none_or(|t| t.requires_permission());
-        let session = self.protected_session(cwd, home);
+        // 只有 Bash 需要知道 shell；其他工具不必因此去選
+        let shell = if tool_name == "bash" { shell::current().kind() } else { Default::default() };
+        let session = self.protected_session(cwd, home, shell);
         let class_at = |home| classify_tool_in(tool_name, args, cwd, home, requires_permission, &session);
         let class = class_at(home);
         // 設定檔可以另外指定命令的 `HOME`（D-145）；檔案工具由 ommd 執行，不受影響。
@@ -36,12 +40,13 @@ impl AgenticLoop {
         }
     }
 
-    fn protected_session(&self, cwd: &Path, home: Option<&Path>) -> Session {
+    fn protected_session(&self, cwd: &Path, home: Option<&Path>, shell: ShellKind) -> Session {
         let plan_tool = self.tools.get("ExitPlanMode").and_then(|t| t.as_any().downcast_ref::<ExitPlanMode>());
         Session {
             plan: plan_tool.and_then(ExitPlanMode::plan_files).map(|(dir, id)| (cwd.join(dir), id)),
             scratchpad: self.scratchpad_dir.clone(),
             memory: MemoryTool::dir_from_env(cwd, home),
+            shell,
             extra: protected::startup().to_vec(),
         }
     }

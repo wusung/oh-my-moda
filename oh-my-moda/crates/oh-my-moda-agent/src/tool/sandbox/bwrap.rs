@@ -14,6 +14,7 @@ use oh_my_moda_config::link_registry::{self, Expected};
 use oh_my_moda_config::permission::resolve::walk;
 use oh_my_moda_config::rm_guard;
 use oh_my_moda_config::settings::sandbox::SandboxFilesystem;
+use oh_my_moda_config::shell;
 use std::io::{ErrorKind, PipeReader, PipeWriter, Read, Write};
 use std::os::fd::{AsFd, AsRawFd, OwnedFd};
 use std::os::unix::process::CommandExt;
@@ -52,6 +53,7 @@ pub(super) fn fix_paths(fs: &SandboxFilesystem) {
         tmp: None,
         additional: &oh_my_moda_config::block::additional_directories(&cwd),
         other_settings: &[],
+        shell: None, // 還不需要選用 shell
         session: &SESSION,
         links: &links.expected,
         registry: None,
@@ -76,10 +78,15 @@ pub(super) fn prepare(availability: &Availability, command: &str, fs: &SandboxFi
         .chain(oh_my_moda_config::managed_path::managed_settings_path())
         .map(|p| cwd.join(p))
         .collect();
+    // 沙箱內以實際的檔案執行：途中的符號連結可能在隱藏的目錄內
+    let shell = shell::current();
+    let bash = Some(shell.path()).filter(|p| p.is_absolute()); // `sh` 依 PATH 尋找，不能解析成工作目錄內的檔案
+    let program_inside = bash.and_then(|p| p.canonicalize().ok()).unwrap_or_else(|| shell.path().to_path_buf());
     let mut links = Links::open()?;
     let context = Context {
         cwd: &cwd,
         home: home.as_deref(),
+        shell: bash,
         tmp: tmp.as_ref().map(|(tree, _)| tree.as_path()),
         additional: &oh_my_moda_config::block::additional_directories(&cwd),
         other_settings: &other_settings,
@@ -105,8 +112,7 @@ pub(super) fn prepare(availability: &Availability, command: &str, fs: &SandboxFi
     }
     cmd.arg("--block-fd").arg(gate_fd.to_string()).arg("--info-fd").arg(info_fd.to_string()).arg("--chdir").arg(&cwd);
     cmd.arg("--");
-    let shell = oh_my_moda_config::shell::current();
-    shell.append_to(&mut cmd, shell.path(), command);
+    shell.append_to(&mut cmd, &program_inside, command);
     match &tmp {
         Some((_, dir)) => cmd.env("TMPDIR", dir),
         None => cmd.env_remove("TMPDIR"),

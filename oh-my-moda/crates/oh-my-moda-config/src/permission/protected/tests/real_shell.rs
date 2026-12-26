@@ -6,8 +6,8 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use crate::bash_script::{Form, ShellWord, Simple, Source, UNKNOWN};
-use crate::permission::protected::reading;
+use crate::bash_script::{Form, ShellKind, ShellWord, Simple, Source, UNKNOWN};
+use crate::permission::protected::later;
 use crate::permission::protected::walk::{State, Visitor};
 
 const NAMES: [&str; 4] = ["D", "E", "HOME", "PWD"];
@@ -176,7 +176,7 @@ fn compare(commands: &[String], cwd: &Path, home: &Path) -> Tally {
     let mut tally = Tally::default();
     for command in commands {
         let mut prints = Prints { home, found: Vec::new() };
-        reading::visit(&mut prints, command, true, &State::new(cwd, Some(home)), &|_| {});
+        later::visit(&mut prints, command, ShellKind::Bash, cwd, Some(home));
         let Some(actual) = actual(command, cwd, home) else { continue };
         for (i, value) in actual.iter().enumerate() {
             let claims: Vec<_> = prints.found.iter().filter_map(|found| found.get(i)).collect();

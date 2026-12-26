@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use super::wrapper::is_assignment;
 use crate::bash_script::{Ch, ShellWord, UNKNOWN};
 
 /// 一個字詞最多展開成幾個路徑；超過時由呼叫端從嚴處理。
@@ -45,6 +46,38 @@ pub(crate) fn listed(word: &ShellWord) -> Option<Vec<ShellWord>> {
                     todo.push(ShellWord([&word.0[..open], &word.0[start..end], &word.0[close + 1..]].concat()));
                     start = end + 1;
                 }
+            }
+        }
+    }
+    Some(out)
+}
+
+/// 展開整個命令的大括號；shell 會去掉變成空白的字詞。
+#[derive(Debug, Default)]
+pub(crate) struct Expanded {
+    pub words: Vec<ShellWord>,
+    /// `words` 中結果未知的位置。
+    pub unknown: Vec<usize>,
+}
+
+/// bash 展開大括號之後的字詞：`{touch,x}` 會執行 `touch x`。沒有大括號展開時回傳 `None`。
+pub(crate) fn expanded(words: &[ShellWord]) -> Option<Expanded> {
+    const MAX_WORDS: usize = 1_000;
+    if !words.iter().any(|w| first_brace(&w.0).is_some()) {
+        return None;
+    }
+    let mut out = Expanded::default();
+    let mut leading = true;
+    for word in words {
+        leading &= is_assignment(word);
+        // 變數指定不展開；太多時後面的字詞也不再展開，命令名稱在最前面
+        let known = if leading || out.words.len() >= MAX_WORDS { Some(vec![word.clone()]) } else { listed(word) };
+        let sequence = |all: &Vec<ShellWord>| !word.is_unknown() && all.iter().any(ShellWord::is_unknown);
+        match known.filter(|all| !sequence(all)) {
+            Some(all) => out.words.extend(all.into_iter().rev().filter(|w| !w.0.is_empty())),
+            None => {
+                out.unknown.push(out.words.len());
+                out.words.extend(unknown());
             }
         }
     }

@@ -9,10 +9,11 @@ use std::path::{Path, PathBuf};
 
 use super::protected::command::{copy_operands, sed_files, Copy};
 use super::protected::expand::{braces, tilde};
+use super::protected::later;
 use super::protected::options::parse;
-use super::protected::walk::{self, Dir, State, Visitor};
+use super::protected::walk::{Dir, State, Visitor};
 use super::{lexical_normalize, resolve::resolve_path};
-use crate::bash_script::{self, Ch, ShellWord, Simple};
+use crate::bash_script::{Ch, ShellKind, ShellWord, Simple};
 use crate::path_rules::{CommandUse, Restrictions, Roots};
 use crate::permission_rules::RuleDecision;
 use crate::settings::PermissionsSettings;
@@ -40,6 +41,7 @@ pub struct Restriction {
 /// 沒有檔案規則時不解析命令，也不呼叫 `roots`。
 pub fn restriction(
     permissions: &PermissionsSettings,
+    shell: ShellKind,
     command: &str,
     cwd: &Path,
     home: Option<&Path>,
@@ -47,7 +49,7 @@ pub fn restriction(
 ) -> Option<Restriction> {
     let rules = Restrictions::new(permissions, roots)?;
     let mut ask = None;
-    for file in files(command, cwd, home) {
+    for file in files(shell, command, cwd, home) {
         let decision = rules.for_command(file.usage, &file.raw, &file.path);
         match decision {
             RuleDecision::Deny(_) => return Some(Restriction { decision, path: file.path }),
@@ -59,13 +61,10 @@ pub fn restriction(
 }
 
 /// 命令會讀寫、且路徑可以確定的檔案，依命令中的順序。
-pub fn files(command: &str, cwd: &Path, home: Option<&Path>) -> Vec<CommandFile> {
+pub fn files(shell: ShellKind, command: &str, cwd: &Path, home: Option<&Path>) -> Vec<CommandFile> {
     // 語法看不懂時仍判定已解析的部分
-    let (items, _) = bash_script::parse(command);
     let mut found = Collector { home, files: Vec::new() };
-    let mut state = State::new(cwd, home);
-    state.define(&items);
-    walk::run(&mut found, &items, &mut state);
+    later::visit(&mut found, command, shell, cwd, home);
     found.files
 }
 

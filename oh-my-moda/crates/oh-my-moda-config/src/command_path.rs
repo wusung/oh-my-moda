@@ -10,7 +10,7 @@ use crate::permission::resolve::resolve_path;
 
 /// 目前使用者能否執行（以有效 UID／GID 判斷，與 shell 搜尋 PATH 相同），不是任一執行位元。
 #[cfg(unix)]
-fn is_executable(file: &Path) -> bool {
+pub(crate) fn is_executable(file: &Path) -> bool {
     use std::os::unix::ffi::OsStrExt;
     let Ok(path) = std::ffi::CString::new(file.as_os_str().as_bytes()) else { return false };
     // SAFETY: `path` 是以 NUL 結尾的有效字串，呼叫期間不會釋放。
@@ -18,7 +18,7 @@ fn is_executable(file: &Path) -> bool {
 }
 
 #[cfg(not(unix))]
-fn is_executable(_: &Path) -> bool {
+pub(crate) fn is_executable(_: &Path) -> bool {
     true
 }
 

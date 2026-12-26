@@ -7,13 +7,13 @@
 use super::budget::Budget;
 use super::command::base_name;
 use super::expand::tilde;
-use super::found::{Found, Tests, from_xargs};
+use super::found::{starts, Found, Tests, from_xargs};
 use super::options::{parse, Spec};
 use super::vars::{Choice, Environment};
 use super::walk::{State, Visitor, MAX_DEPTH};
 use super::wrapper::{unwrap, Unwrapped};
-use super::{bash_only, reading};
-use crate::bash_script::{invocation, is_mark, is_shell, Ch, Invocation, Item, ShellWord, Simple, Source, FIRST_MARK, LAST_MARK, UNKNOWN};
+use super::{bash_only, later};
+use crate::bash_script::{invocation, is_mark, is_shell, Ch, Invocation, Item, ShellKind, ShellWord, Simple, Source, FIRST_MARK, LAST_MARK, UNKNOWN};
 use crate::permission_rules::bash::variants::Definitions;
 
 /// 後面接著另一個命令的指令。只用來找出 shell；`xargs rm` 這類直接執行的刪除不判定（f-3）。
@@ -28,8 +28,8 @@ const CARRIERS: [(&str, Spec); 4] = [
 struct Script<'a> {
     /// 腳本，接著是 `$0`、`$1`…。
     words: &'a [ShellWord],
-    /// 是否確定以 bash 的語法解讀；由命令名稱決定，不是目前使用的 shell。
-    bash: bool,
+    /// 由命令名稱決定，不是目前使用的 shell。
+    shell: ShellKind,
     env: &'a Environment,
     /// 外層 shell 的狀態；引數中的變數由它展開。
     outer: &'a State,
@@ -147,16 +147,14 @@ fn scripts(visitor: &mut dyn Visitor, words: &[ShellWord], env: &Environment, (o
         return find(visitor, args, &texts, env, (outer, state), depth);
     }
     if let Invocation::Script(at) = invocation(&name, &texts) {
-        // `bash --posix`、`bash -o posix` 的語法不同
-        let bash = name == "bash" && !texts[..at].iter().any(|option| option.contains("posix"));
-        Script { words: &args[at..], bash, env, outer, start: state, depth }.run(visitor);
+        let shell = ShellKind::of_script(&name, &texts[..at]);
+        Script { words: &args[at..], shell, env, outer, start: state, depth }.run(visitor);
     }
 }
 
 /// `find … -exec 命令 ;`；`-execdir` 在找到的項目所在的目錄執行，至少可能是起點。
 fn find(visitor: &mut dyn Visitor, args: &[ShellWord], texts: &[&str], env: &Environment, (outer, state): (&State, &State), depth: usize) {
-    let first = texts.iter().take_while(|t| matches!(**t, "-H" | "-L" | "-P")).count();
-    let starts = texts[first..].iter().take_while(|t| !t.starts_with(['-', '(', '!'])).count();
+    let (first, starts) = starts(texts);
     let mut below = None;
     let mut tests = Tests::default();
     let (mut at, mut seen) = (0, first + starts);
@@ -219,7 +217,10 @@ impl Script<'_> {
             let text = Text::new(&script);
             let defs = Definitions::for_expanded(&self.env.assigned, &args, &outer.defs);
             let state = self.start.inner_shell(outer.vars.inherited(self.env, args.clone()), defs, self.depth + 1);
-            if !reading::visit(visitor, &text.text, self.bash, &state, &|items| text.restore(items)) {
+            let unread = later::visit_from(visitor, &text.text, self.shell, &state, &|items| text.restore(items));
+            if unread.removal.is_some() {
+                visitor.unread(&plain([&script]), None);
+            } else if unread.command {
                 visitor.unread(&plain([&script]), Some(&contents()));
             }
         }

@@ -21,6 +21,8 @@ pub(super) enum Role {
 pub(crate) enum Scripts {
     /// 只看原文；腳本中的變數要在這裡代換。
     Written,
+    /// 與 `Written` 相同，但只找之後才執行的文字；代換的總量較少，超過時由呼叫端從嚴處理。
+    Searched,
     /// 自己會展開腳本。這裡不能再代換：層層相接時，工作量會成倍增加。
     Expanded,
 }

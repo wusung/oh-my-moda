@@ -68,6 +68,30 @@ async fn execute_script_skill_passes_args() {
     assert!(out.contains("args: a b c"), "unexpected output: {out}");
 }
 
+/// D-225（AC-320-07）：沒有執行權限的腳本依第一行選擇 shell，沒有指定時用 bash。
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn scripts_without_permission_follow_their_first_line() {
+    use std::os::unix::fs::PermissionsExt;
+    let sh = std::process::Command::new("sh").args(["-c", "readlink /proc/$$/exe; :"]).output().unwrap();
+    let sh = String::from_utf8(sh.stdout).unwrap();
+    let bash = format!("{}\n", std::fs::canonicalize("/bin/bash").unwrap().display());
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = write_skill(tmp.path(), "shell", "name: shell\ndescription: x", "");
+    let script = dir.join("run.sh");
+    for (first, body, expected) in [
+        ("#!/bin/bash", "a=(1 2); echo ${#a[@]} $1", "2 arg\n"),
+        ("", "a=(1 2); echo ${#a[@]} $1", "2 arg\n"),
+        ("#!/bin/bash", "readlink /proc/$$/exe; :", bash.as_str()),
+        ("#!/bin/sh", "readlink /proc/$$/exe; :", sh.as_str()),
+    ] {
+        std::fs::write(&script, format!("{first}\n{body}\n")).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let skill = load_skill_from_dir(&dir).unwrap();
+        assert_eq!(execute_skill(&skill, &["arg".to_string()]).await.unwrap(), expected, "{first} {body}");
+    }
+}
+
 #[tokio::test]
 async fn execute_failing_skill_reports_error_without_panicking() {
     let tmp = tempfile::tempdir().unwrap();

@@ -4,13 +4,24 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use super::{compound_allow_note, judge, Judgement, Place};
+use crate::bash_script::ShellKind;
 use crate::path_rules::Roots;
 use crate::permission_rules::{rule_matches, RuleDecision, RuleList};
 use crate::settings::PermissionsSettings;
 
+#[cfg(target_os = "linux")]
+mod batch;
+#[cfg(target_os = "linux")]
+mod braces;
+#[cfg(target_os = "linux")]
+mod characters;
+#[cfg(target_os = "linux")]
+mod differential;
+mod random;
 #[cfg(unix)]
 mod readonly;
-mod random;
+#[cfg(target_os = "linux")]
+mod reevaluated;
 #[cfg(unix)]
 mod targets;
 
@@ -22,7 +33,7 @@ fn judge_at(cwd: &Path, accept_edits: bool, allow: &[&str], deny: &[&str], comma
     let permissions = PermissionsSettings { allow: rules(allow), deny: rules(deny), ..Default::default() };
     let roots = Roots::current(cwd, None);
     let place = Place { permissions: &permissions, cwd, roots: &roots, accept_edits };
-    judge(&permissions.allow, &permissions.ask, &permissions.deny, command, Some(&place))
+    judge(ShellKind::Sh, &permissions.allow, &permissions.ask, &permissions.deny, command, Some(&place))
 }
 
 fn allows(cwd: &Path, accept_edits: bool, allow: &[&str], command: &str) -> bool {
@@ -153,6 +164,11 @@ fn judging_time() {
         ("quotes", format!("x {}", "'a'\\b ".repeat(1_666))),
         ("unparsable", format!("y '{}", "a;b ".repeat(2_499))),
         ("redirects", format!("y {}", "&>f a ".repeat(1_666))),
+        ("short", "x --all 'a b' && git status --all".to_string()),
+        ("short index", "a[0 + 1]=1 x a; x b[1;2]".to_string()),
+        ("indexes", "x a[1; 2]; ".repeat(909)),
+        ("open brackets", "a[".repeat(5_000)),
+        ("brackets", format!("{}{}", "a[".repeat(3_333), "]".repeat(3_333))),
     ];
     for (name, command) in shapes {
         // 其他行程會搶處理器，取最短的一次
@@ -161,7 +177,7 @@ fn judging_time() {
             judge_at(dir.path(), false, &["Bash(x *)", "Bash(git * --all)"], &["Bash(touch *)", "Bash(* zz *)"], &command);
         });
         let parsing = least(&|| {
-            super::segment::readings(&command);
+            super::segment::readings(&command, ShellKind::Sh);
         });
         println!("judging_time {name}: {} chars {spent:?}（解析 {parsing:?}）", command.len());
         assert!(spent < Duration::from_secs(2), "{name}: {spent:?}");
@@ -195,6 +211,50 @@ fn a_thousand_levels() {
         "`".repeat(n + 1),
         "<<a ".repeat(n),
     ]);
+}
+
+/// D-225（FR-320-08、AC-320-11）：`sh -c` 的內層可能由 dash 執行，兩種解讀都算；最外層選用 bash 時只用 bash。
+/// 內層的命令由 D-220 接上這裡的 `ShellKind::Sh`。
+#[test]
+fn operators_follow_the_shell() {
+    let deny = |shell, command: &str| {
+        let decision = judge(shell, &[], &[], &rules(&["Bash(touch *)"]), command, None).decision;
+        matches!(decision, RuleDecision::Deny(_))
+    };
+    let allow = |shell, command: &str| {
+        let decision = judge(shell, &rules(&["Bash(echo *)", "Bash(cat *)"]), &[], &[], command, None).decision;
+        matches!(decision, RuleDecision::Allow(_))
+    };
+    assert!(deny(ShellKind::Sh, "echo a &>f touch x") && !deny(ShellKind::Bash, "echo a &>f touch x"));
+    for command in ["echo a &>/dev/null b", "echo a 12>/dev/null"] {
+        assert!(allow(ShellKind::Bash, command) && !allow(ShellKind::Sh, command), "{command}");
+    }
+    for shell in [ShellKind::Bash, ShellKind::Sh] {
+        assert!(allow(shell, "echo a |& cat -") && !allow(shell, "echo a {PATH}>/dev/null") && !allow(shell, "echo a >/dev/tcp/h/1"));
+        assert!(!allow(shell, "let 'a[$(echo b)]'") && !allow(shell, "echo ${ echo a; }"));
+        assert!(deny(shell, "echo ${ touch x; }") && deny(shell, "echo ${X:-<(touch x)}"));
+    }
+}
+
+/// D-225：會再計算一次的內容要解析多次，巢狀時總量不能成倍增加。
+#[test]
+fn nested_evaluation() {
+    for n in [12, 39, 300] {
+        judge_huge(&[
+            format!("{}touch b{}", "[[ -v \"a[$(".repeat(n), ")]\" ]]".repeat(n)),
+            format!("{}touch b{}", "[[ -v 'a[$(".repeat(n), ")]' ]]".repeat(n)),
+            format!("{}touch b{}", "(( 'a[$(".repeat(n), ")]' ))".repeat(n)),
+            format!("{}touch b{}", "echo $(( \"a[\\$(".repeat(n), ")]\" ))".repeat(n)),
+            format!("{}touch b{}", "echo $['a[$(".repeat(n), ")]']".repeat(n)),
+            format!("{}touch b{}", "echo ${a['${ ".repeat(n), "; }']}".repeat(n)),
+            // 每一層的索引都有不同讀法
+            format!("{}touch b{}", "a[1; ".repeat(n), "; 2]".repeat(n)),
+            format!("{}touch b{}", "a[1; $(".repeat(n), ") 2]=1".repeat(n)),
+            format!("{}touch b{}", "x a[1; `".repeat(n), "` 2]".repeat(n)),
+            format!("{}touch b{}", "(( 'a[$(-p a[1; ".repeat(n), "; 2])]' ))".repeat(n)),
+            format!("{}touch b{}", "trap 'a[1; x ".repeat(n), "; 2]' EXIT".repeat(n)),
+        ]);
+    }
 }
 
 /// 不當掉，也不因為太長或太深而放行。
