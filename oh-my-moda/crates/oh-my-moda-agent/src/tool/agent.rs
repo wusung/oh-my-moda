@@ -35,6 +35,8 @@ pub struct AgentTool {
     render_events: Arc<std::sync::atomic::AtomicBool>,
     /// 父 agent 的外掛（subagent 沿用其技能）；`None`＝父 agent 沒有 `Skill` 工具。
     parent_plugins: Mutex<Option<Vec<LoadedPluginSet>>>,
+    /// D-292：父 agent 的 MCP session（`None`＝父 agent 尚未附 MCP）；每次 `run()` 同步。
+    parent_mcp: Mutex<Option<Arc<crate::tool::McpSession>>>,
 }
 
 /// D-037：subagent 預設 model——與 CLI `build_model` 相同的端點／憑證／模型名
@@ -56,6 +58,7 @@ impl AgentTool {
             parent_tool_use_id: Arc::new(Mutex::new(None)),
             render_events: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             parent_plugins: Mutex::new(Some(Vec::new())),
+            parent_mcp: Mutex::new(None),
         }
     }
 
@@ -74,6 +77,7 @@ impl AgentTool {
             parent_tool_use_id: Arc::new(Mutex::new(None)),
             render_events: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             parent_plugins: Mutex::new(Some(Vec::new())),
+            parent_mcp: Mutex::new(None),
         }
     }
 
@@ -90,6 +94,11 @@ impl AgentTool {
     /// REQ-291：父 agent 每次執行前同步，見 `Agent::tools_for_run`。
     pub(crate) fn set_parent_plugins(&self, plugins: Option<Vec<LoadedPluginSet>>) {
         *self.parent_plugins.lock().unwrap() = plugins;
+    }
+
+    /// D-292：父 agent 每次執行前同步其 MCP session，子代理據此取得 MCP 工具。
+    pub(crate) fn set_parent_mcp(&self, mcp: Option<Arc<crate::tool::McpSession>>) {
+        *self.parent_mcp.lock().unwrap() = mcp;
     }
 
     /// D-285：由主迴圈在呼叫前設定，與互動模式的工具顯示一致。
@@ -289,6 +298,11 @@ impl Tool for AgentTool {
             exec_agent.is_subagent = true;
             exec_agent.render_tool_events = self.render_events.load(std::sync::atomic::Ordering::Relaxed);
             exec_agent.inherit_skills(self.parent_plugins.lock().unwrap().clone());
+            // D-292：沿用父代理的 MCP 工具，再由 tool_filter 套用類型白名單（D-084）。
+            // 不設定 `exec_agent.mcp`：loop 的 mcp_refresh 會把全部 MCP 工具重新加回，繞過白名單。
+            if let Some(mcp) = self.parent_mcp.lock().unwrap().clone() {
+                mcp.offer_in(&mut exec_agent.tools);
+            }
             crate::subagent::tool_filter::apply(&mut exec_agent);
 
             // REQ-071: when forward_subagent_text is enabled and we have a parent
