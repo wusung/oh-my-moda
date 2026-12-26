@@ -44,3 +44,13 @@
 - **完整 `cargo test --workspace --no-fail-fast` 須在 TEST_EXIT=0 後才 commit**（維持 swe 的既定 gate）。
 - **基準 worktree 完成後移除**（它是 swe 自己建立的，移除無風險；移除前確認無行程使用）。
 - **Done：** 裁決完成；swe 依上列 1～4 續做，完成後回報。
+
+### swe 完工（swe-20262474，2026-12-26）
+- **PR：** #852（https://github.com/wusung/oh-my-moda/pull/852），commit `029df54f3`，`TASKPR OPEN` 已輸出。
+- **斷言改寫（裁決 1）：** 僅兩處，已逐條列入 PR 說明：`d184_approval_prompt::ac14_subagent_shows_every_parameter`；`sa351_mcp_instructions::subagents_get_neither_mcp_tools_nor_instructions`（改名為 `subagents_get_mcp_tools_but_no_instructions`）。
+- **修正前後：** 修正前 `d292_subagent_mcp_test::subagent_offers_parent_mcp_tools` 失敗（子代理工具清單無 `mcp__*`）；修正後通過。
+- **偏離交接單：** 未設定 `exec_agent.mcp`，改為把父代理 MCP 工具 `offer_in` 進子代理工具表後再套 `tool_filter`。原因：loop 的 `mcp_refresh` 會重新加回全部 MCP 工具，繞過 D-084 白名單。白名單負向測試通過。
+- **本機 gate：** `cargo check --workspace --tests` → `CHECK_EXIT=0`；`cargo test --workspace --no-fail-fast` → `TEST_EXIT=0`（359 行 `test result: ok`，無 FAILED）。
+- **sa355_approval_menu 基準對照（裁決 2，規則 (b)）：** 修正後 3/6 失敗（`no_and_escape_interrupt_the_turn`×2、`file_changes_name_the_file`、`keys_that_approve`）；main 基準（detached worktree，已移除）2/6 失敗（`menu_replaces_the_progress_row_and_leaves_no_residue`×2）。兩邊同型偶發，判為既有 flake，非本變更造成；CI 為最終判定。
+- **未涵蓋：** 子代理仍無 `mcp`，`--permission-prompt-tool` 在子代理內不可用（與修正前相同）；MCP 說明不注入子代理。
+- **Done：** 等待 review tab 與 CI；合併由 pr-merge.sh 執行，本 swe 不合併。

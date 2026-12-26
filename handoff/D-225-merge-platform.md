@@ -2,70 +2,67 @@
 **PR:** #736 https://github.com/wusung/oh-my-moda/pull/736
 **分支：** D-225-swe-20262343
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-225-swe-20262343
-**Head：** 9d73fcab7d09b4341fbf42b92bc872676011e982
+**Head：** 4a2cc4cc6c0d48611cf0e92156e85b7d7fcbf227
 **標題：** D-225: Bash 工具改用 bash 執行，權限判定採相同解讀
-**開立：** task_pr.py 2026-12-24 08:59:36（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-26 16:17:08（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Bash 工具改用 bash 執行，權限判定同時改為 bash 的解讀（REQ-320 第一批，FR-320-01～10）。兩者放在同一個 PR，只改一邊會漏擋或誤擋。
 
 - Task ID：D-225
 - 分支：`D-225-swe-20262343`
-- worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/D-225-swe-20262343`
 
-## 本次修正（審查退回 7a1af2533）
-審查指出雙引號內 `${名稱:-…}` 的單引號讓解析器與 bash 的字詞結尾不同，後面的命令被當成文字。以 bash、`bash --posix`、dash 確認成立。
+## 退回標準（PM，2026-12-24；供審查引用）
 
-1. **分不清楚結尾就視為看不懂**：雙引號或 here-doc 內 `${…'…'…}` 的單引號之間若有引號、`$`、反引號、`{`、`}`，不再選一種讀法，deny、ask 會詢問，allow 不放行。`"${X:-it's}"`、`"${X//$'\n'/ }"` 等一般寫法不受影響。
-2. **看不懂的命令仍指得出後面的命令**：從每一個分隔符號之後各解析一個命令（`bash_script/scan.rs` 的 `first_commands`），deny、受保護路徑與危險刪除都用。以前解析失敗時不檢查受保護路徑的寫入。
-3. **以字元為單位的隨機測試**（`tests/characters.rs`）：標準答案只有真正的 shell。另外找到並修正：`$[…]` 與 `$((…))` 內未結尾的 `${`、`$((…)<<'E')` 其實是命令替換、`${` 內的 `<(…}`、POSIX 模式的 `"${…$'…"`、dash 把 `${X:'` 的引號當成運算子、dash 沒有 `${ 命令; }`。
-4. **`$'…'` 寫成的名稱與路徑**：`$'rm' -rf /`、`> $'.git/x'` 改用 bash 後會真的執行，受保護路徑與危險刪除原本看不到。
+1. 一般寫法漏擋，或 Claude Code 會擋而 ommd 漏擋 → 必修。
+2. 刻意構造、且 Claude Code 同樣漏擋 → 已知限制，不退回，也不必為此多詢問。
+3. allow 誤放行一律必修。
+
+## 本次修正（修正輪 6）
+
+1. **合併 main 的 D-220、D-194，接回 bash 讀法。** 兩邊的判定都保留：D-220 的實際執行命令比對、`find`／`xargs` 路徑，以及本分支的之後才執行的文字、索引讀法。
+2. **第 6 次退回的兩例都改為視為看不懂**，不列為已知限制：
+   - 啟用 `extglob` 後的 `@( #)`：括號內的 `#`、換行、`;` 不是註解與分隔。
+   - here-doc 中以反斜線接續的分隔字（`EO\⏎F`）。相反的 `x\⏎EOF`（bash 不在這裡結束）也一併處理。
+3. **隨機測試擴充**（`tests/characters.rs`）：加入 extglob 片段與兩個字元以上的 here-doc 分隔字；修正前 1,000 個命令內就重現第 6 次退回的 extglob 例。
+4. **放行方向的隨機測試**：同一批命令中，判定放行、實際卻執行了沒有規則的程式，一律失敗。
+5. **#844 review 的兩個備註**：`find -O3 ~`、`-D tree`、`--` 等全域選項不再讓起點被當成目前目錄；`{}` 的內容先扣預算才建立。
+6. **判定成本**：合併後巢狀 `sh -c` 每一層都重新搜尋，改為最外層看一次；確定重複的解析才略過，並以隨機文字驗證略過的部分是子集（`restrict/later/tests.rs`）。已確定從嚴時，剩餘的搜尋量降為四分之一。
+7. **確認 bash 時不安裝 `rm` 攔截程式**（合併 D-256 後才出現）：安裝時間原本算進 1 秒的時限，機器忙碌時會誤判沒有 bash 而改用 `sh`。選用時間的中位數由 487 ms 降到 33 ms；`checking_the_shell_does_not_install_the_rm_guard` 固定。
+8. **測試式含任何展開都要詢問**（C23、FR-320-09）：D-172 的單元測試原本預期 `[[ $HOME != / ]]`、`test $((1+2)) -eq 3` 免規則，已改依 REQ-320。
 
 ## 審查重點
-- `restrict/later.rs` 的 `search_later`：找到的命令可能含有新的計算點，會重複到沒有新內容為止；解析總量有上限，超過視為看不懂。
-- `evaluated.rs` 的 `code`：哪些命令會執行文字。
-- `protected/later.rs`：之後才執行的命令，以命令中曾經所在的每個目錄判定。
-- 已知會多擋：
-  - `git commit -m "rm x"; eval "$y"` 在 deny `Bash(rm *)` 時會擋下。
-  - `a[1;touch x;b]` 不會執行 `touch`，deny `Bash(touch *)` 時仍會擋下。
+
+- `permission_rules/bash/restrict/later.rs`：`is_covered`、`is_closed` 決定哪些解析可以略過；`script` 超過總量時以 `not_searched` 留給內層看。
+- `permission/protected/later.rs` 的 `visit_from`：內嵌腳本與最外層共用同一套走訪。
+- `bash_script.rs` 的 `has_extended_patterns` 與 `heredoc_bodies`。
+- 已知會多擋（與之前相同）：`git commit -m "rm x"; eval "$y"` 在 deny `Bash(rm *)` 時會擋下；`a[1;touch x;b]` 不會執行 `touch`，deny `Bash(touch *)` 時仍會擋下。
 
 ## 原有改動
+
 - **選用 shell**：`oh-my-moda-config/src/shell.rs`。執行、判定、工具說明與 `ommd doctor` 都讀 `shell::current()`。找不到 bash 時退回 `sh`，兩種解讀都算。
 - **環境清理**：移除金鑰與 `BASH_ENV` 等六個變數，沙箱內外相同。
-- **會再計算的文字**：索引、算式、`declare -i/-n`、`${x@P}`、`PS4`、`trap`、`mapfile -C` 等位置的命令替換，單引號內也比對（`permission_rules/bash/evaluated.rs`）。
+- **會再計算的文字**：索引、算式、`declare -i/-n`、`${x@P}`、`PS4`、`trap`、`mapfile -C` 等位置的命令替換，單引號內也比對。
 - hook、`statusLine`、外掛安裝命令維持 `sh`。
-- `d219_bash_rules.rs` 有兩個命令移出 deny 清單：只有 dash 會執行其中的 `touch`，另有測試確認 bash 下檔案沒有建立。
 
 ## 測試
-- 隨機字元測試：在修正前的程式上，1,500 個命令內就找到本次退回的缺陷。修正後 8 組種子共 480,000 個命令，漏擋 0；bash、`bash --posix`、dash 各三分之一。這一輪只執行判定沒有擋下的命令，因為漏擋只可能在其中；另外 36,000 個全部執行，漏擋也是 0。
-- 一般命令 32,365 個比對修正前後：選用 bash 時 deny、ask、allow 都沒有改變；退回 `sh` 時多 1 個詢問（`${${V1}}`）；受保護路徑多 2 個，都是含 `> .git/…` 範例的整段 Markdown。
-- `cargo check --workspace --tests` 通過。`cargo test --workspace --no-fail-fast`：276 個目標通過，`d184_file_change_prompt`、`d214_live_reply` 失敗，以預設暫存目錄重跑都通過（`d184` 是我指定的 `TMPDIR` 路徑太長，畫面折行）。`MODULE-LINT OK 937`。
-- 判定時間（最佳化建置）：一般短命令 0.06 ms；1 萬字元最慢的是 5,000 個未成對反引號，0.27 秒。
 
-## 尚未涵蓋
-- `touch$x f`、`${X:-touch} f`、`touch<() f` 與下一項同類（名稱含展開），隨機測試排除這一類。
-- `$x touch f` 在 `x` 未設定時會執行 `touch`，deny 不解析變數；由 D-220 處理。
-- 執行時才組出的文字（例如 `x=$(printf '\044(cmd)')`）無法靜態判定，deny 擋不下；allow 不放行。
-- `sh -c`（含 AC-320-11 前半）、`find -exec`、`hash -p` 由 D-220 處理。
-- 從其他檔案或環境變數讀入再執行的內容無法判定。
-- AC-320-07 中尚未實作的位置（技能內嵌命令、`!` 模式、Monitor、背景執行）由各自的任務補測。
+- **隨機字元測試**：標準答案是真正的 bash、`bash --posix`、dash。修正輪 6 共跑 47 萬個命令（其中 7.2 萬個在最後一次修改判定之後），漏擋 0、誤放行 0（只執行判定沒有擋下或判定放行的命令，漏擋與誤放行只可能在其中）。
+- **workspace 完整測試**（head 4a2cc4cc6，338 個執行檔，三個並行）：4928 項通過。並行時失敗的 2 項單獨重跑通過：`d297_resume_name::resume_name_match_is_exact`、`many_scripts_are_judged_quickly`（單獨執行約 0.2 秒，與不含本分支的版本相同）。
+- **已知不穩定：`d252_resize::while_asking`。** 負載約 105 時各跑 40 次，不含本分支的版本失敗 2 次，本分支失敗 5 次；修正第 7 點之前是 25 次失敗 20 次。
+- 判定時間（固定在效能核心、取三輪最小值）：最慢 287 ms，上限 1 秒。
 
-## Commits
-```
-9d73fcab7 D-225: 分不清楚 ${…} 結尾的寫法視為看不懂，以真實 shell 做隨機字元測試
-d6c4a1a77 Merge branch 'main' into D-225-swe-20262343
-7a1af2533 D-225: 補 Read、Edit 規則對之後才執行的命令的測試
-976cff1c5 Merge branch 'main' into D-225-swe-20262343
-540f41422 D-225: 不看位置掃描之後才計算或執行的文字，受保護路徑一併檢查
-7e156877a Merge branch 'main' into D-225-swe-20262343
-1677aa830 D-225: 陣列索引的各種讀法都比對，命令開頭依 bash 的規則判斷
-489e95731 D-225: deny、ask 比對會再計算一次的文字，命令開頭的陣列索引視為一個字詞
-cadfbdebb Merge branch 'main' into D-225-swe-20262343
-39c3f0472 D-225: 差異測試增加樣本，讓放行數達到門檻
-d3b849ad6 D-225: 合併 main
-ee7a767b8 D-225: Bash 工具改用 bash 執行，權限判定採相同解讀
-```
+## 已知限制（退回標準 2，附 Claude Code 2.1.358 實測）
 
-驗收條件：AC-320-01～14、17。
+以 `deny: ["Bash(touch *)"]`、允許 Bash 執行，隨機測試排除這一類：
 
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+| 命令 | Claude Code | ommd |
+|---|---|---|
+| `${X:-touch} PWN` | 沒有擋，建立了檔案 | 不擋 |
+| `<()touch PWN` | 規則沒有擋；它以 zsh 執行，所以找不到命令 | 不擋 |
+
+執行時才組出的文字（例如 `x=$(printf '\044(cmd)')`）、從其他檔案或環境變數讀入再執行的內容無法靜態判定；deny 擋不下，allow 不放行。
+
+**未做**：AC-304-19 中選用 bash 的部分（沒有任何規則時 `[[ -f a.txt && 1 -lt 2 ]] && ls` 免詢問）。目前一律詢問，不會誤放行；需要在唯讀判定另加放行路徑，建議另立任務。
+
+驗收條件：AC-320-01～14、17。AC-320-07 中尚未實作的位置（技能內嵌命令、`!` 模式、Monitor、背景執行）由各自的任務補測。
