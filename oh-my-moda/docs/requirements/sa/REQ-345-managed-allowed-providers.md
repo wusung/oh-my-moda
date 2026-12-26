@@ -1,6 +1,6 @@
 # REQ-345：受管供應商允許清單（managed `allowedProviders`）
 
-**狀態：** 未實作（PM 已裁決，backlog SA-408，commit c0b3186ec；附錄 A 待 lead 填寫）。
+**狀態：** 未實作（PM 已裁決，backlog SA-408，commit c0b3186ec；附錄 A 已由 lead 填寫，commit 14b7a9aed，SA-408 派工前置滿足）。
 **來源：** Claude Code 官方 settings-reference（2026-12-26 擷取，`ommd-sandbox/sa-tmp/sa-patrol-20261225/settings-reference.md`，`allowedProviders` 節）；changelog 比對已到 v2.1.358（`cc-changelog.sh` UPTODATE）。
 **需要 Claude Code 版本：** v2.1.285 或以上（官方）。
 **相關：** REQ-164／REQ-165（managed 設定的市集與外掛限制，同層級寫法）、REQ-175（模型 allowlist）、REQ-013／REQ-029（模型選擇）、REQ-324（ChatGPT 訂閱供應商）、REQ-011（設定層級與驗證）。
