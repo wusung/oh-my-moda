@@ -57,6 +57,31 @@ fn entered_directories_are_added_once_and_never_removed() {
 }
 
 #[test]
+fn missing_dirs_lists_only_absent_levels_deepest_first() {
+    let base = tempfile::tempdir().unwrap();
+    let existing = base.path().join("state");
+    fs::create_dir(&existing).unwrap();
+    let target = existing.join("oh-my-moda/active");
+    assert_eq!(missing_dirs(&target), vec![target.clone(), existing.join("oh-my-moda")]);
+    assert!(missing_dirs(&existing).is_empty());
+}
+
+#[test]
+fn created_dirs_are_removed_only_when_empty() {
+    let base = tempfile::tempdir().unwrap();
+    let outer = base.path().join("oh-my-moda");
+    let active = outer.join("active");
+    let created = missing_dirs(&active);
+    register_in(&active, 4444, 1, &paths(&["/a"])).unwrap();
+    // 登記檔仍在：目錄不得刪除。
+    remove_created_dirs(&created);
+    assert!(active.exists());
+    fs::remove_file(active.join("4444")).unwrap();
+    remove_created_dirs(&created);
+    assert!(!active.exists() && !outer.exists());
+}
+
+#[test]
 fn failed_update_is_reported() {
     let base = tempfile::tempdir().unwrap();
     // 登記檔的位置被目錄佔住：寫入失敗。
