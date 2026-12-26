@@ -60,9 +60,12 @@ pub(super) async fn run_limited(mut cmd: Command, limit: Duration, limits: Limit
             guard.terminate(&mut child).await;
             Err(e.into())
         }
-        Err(elapsed) => {
+        Err(_elapsed) => {
             guard.terminate(&mut child).await;
-            Err(elapsed.into())
+            Err(anyhow::anyhow!(
+                "Command timed out after {}s (limit set by OMMD_BASH_TIMEOUT_SECS)",
+                limit.as_secs()
+            ))
         }
     }
 }
@@ -160,3 +163,5 @@ fn taskkill(pid: u32) -> std::process::Command {
         .stderr(Stdio::null());
     c
 }
+#[cfg(test)]
+mod tests;
