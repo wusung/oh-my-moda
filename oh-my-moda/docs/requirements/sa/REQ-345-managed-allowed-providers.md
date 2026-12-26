@@ -1,6 +1,6 @@
 # REQ-345：受管供應商允許清單（managed `allowedProviders`）
 
-**狀態：** 未實作（待 PM 分派；backlog 編號未指定）。
+**狀態：** 未實作（PM 已裁決，backlog SA-408，commit c0b3186ec；附錄 A 待 lead 填寫）。
 **來源：** Claude Code 官方 settings-reference（2026-12-26 擷取，`ommd-sandbox/sa-tmp/sa-patrol-20261225/settings-reference.md`，`allowedProviders` 節）；changelog 比對已到 v2.1.358（`cc-changelog.sh` UPTODATE）。
 **需要 Claude Code 版本：** v2.1.285 或以上（官方）。
 **相關：** REQ-164／REQ-165（managed 設定的市集與外掛限制，同層級寫法）、REQ-175（模型 allowlist）、REQ-013／REQ-029（模型選擇）、REQ-324（ChatGPT 訂閱供應商）、REQ-011（設定層級與驗證）。
@@ -44,9 +44,12 @@ ommd 目前有多個模型供應商路徑（moda 端點、NVIDIA NIM、ChatGPT �
 - AC-345-05（測試用假金鑰，隔離 HOME，無外部網路）：所有測試使用假金鑰與本機 stub，不得連線到真實供應商端點。
 
 # 未決問題（OQ）
-- **OQ-1：** ommd 的供應商識別碼清單（moda、NIM、ChatGPT 訂閱等）如何對應 `allowedProviders` 的值域？需 PM 指定名稱與對應表。
-- **OQ-2：** 空清單（`[]`）的語意。官方文件未明確定義，推測為全部拒絕。PM 裁決：全部拒絕，或忽略此鍵。
-- **OQ-3：** 登入檢查（FR-345-02）對應 ommd 的哪一種登入。ommd 認證走 moda 端點（AGENTS 例外條款），是否適用登入檢查由 PM 裁決。
+- **OQ-1（PM 裁決）：** `allowedProviders` 的值域採 ommd 內部供應商名稱，至少包含 `moda`。其餘供應商名稱與 CC 值域的對照表由 lead 列於附錄 A，寫入本 REQ 後生效；未列入附錄 A 的名稱視為無效項目（依 FR-345-06 忽略並記錄）。
+- **OQ-2（PM 裁決）：** 空清單（`[]`）全部拒絕。
+- **OQ-3（PM 裁決）：** 登入檢查（FR-345-02）適用於 moda 登入。無登入流程的供應商，於每次呼叫 API 前檢查，不在啟動與登入時檢查。
+
+# 附錄 A：供應商識別碼對照表
+待 lead 列出（ommd 內部名稱 ↔ `allowedProviders` 值）。至少包含 `moda`。
 
 # 變更紀錄
 - 2026-12-26：新增（官方 settings-reference 缺口，依 cc-changelog UPTODATE v2.1.358 巡檢；前次 README 巡檢紀錄列為「需 PM 判定」，本輪判定為缺口並建立本 REQ）。
