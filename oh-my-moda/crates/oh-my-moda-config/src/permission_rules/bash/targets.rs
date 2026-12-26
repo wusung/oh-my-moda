@@ -1,6 +1,6 @@
 //! 命令存取的檔案（FR-153-35、36）：`tee` 的目標、`<` 的來源，以及 acceptEdits 免詢問的檔案命令。
 
-use super::segment::base_name;
+use super::segment::{assignment, base_name};
 use super::writes::{self, Place};
 use super::{short, variants::contents};
 use crate::bash_script::{ShellWord, Token};
@@ -18,9 +18,9 @@ pub(super) fn find_action(words: &[Token]) -> Option<&str> {
     words[1..].iter().map(|w| w.plain.as_str()).find(|arg| acts(arg))
 }
 
-/// `tee` 寫入的每個檔案都要在工作目錄內且不受保護，或有 `Edit` 規則核准。`words` 從 `tee` 開始。
-pub(super) fn approve_tee(words: &[Token], parsed: &[ShellWord], moved: bool, place: Option<&Place>) -> Result<(), String> {
-    let place = place.map(|p| Place { accept_edits: true, ..*p });
+/// `tee` 寫入的每個檔案都要在工作目錄內且不受保護，或有 `Edit` 規則核准；`linked` 時只看規則。`words` 從 `tee` 開始。
+pub(super) fn approve_tee(words: &[Token], parsed: &[ShellWord], (moved, linked): (bool, bool), place: Option<&Place>) -> Result<(), String> {
+    let place = place.map(|p| Place { accept_edits: !linked, ..*p });
     let mut options = true;
     for (token, word) in words.iter().zip(parsed).skip(1) {
         if options && token.plain == "--" {
@@ -32,8 +32,8 @@ pub(super) fn approve_tee(words: &[Token], parsed: &[ShellWord], moved: bool, pl
     Ok(())
 }
 
-/// `<` 的來源在工作目錄內，或有 `Read` 規則核准。`place` 須保留 `Read(路徑)` 規則。
-pub(super) fn approve_read(source: &ShellWord, moved: bool, place: Option<&Place>) -> Result<(), String> {
+/// `<` 的來源在工作目錄內，或有 `Read` 規則核准；`linked` 表示路徑可能經由剛建立的連結指到外面，此時只看規則。`place` 須保留 `Read(路徑)` 規則。
+pub(super) fn approve_read(source: &ShellWord, moved: bool, linked: bool, place: Option<&Place>) -> Result<(), String> {
     let text = source.text();
     if text == "/dev/null" {
         return Ok(());
@@ -50,7 +50,8 @@ pub(super) fn approve_read(source: &ShellWord, moved: bool, place: Option<&Place
     let access = FileAccess { kind: AccessKind::Read, raw: &text, path: &path };
     match path_rules::evaluate(place.permissions, "Read", &access, place.roots) {
         RuleDecision::Allow(_) => Ok(()),
-        RuleDecision::Unmatched if within_working_directories(&path, place.cwd) => Ok(()),
+        RuleDecision::Unmatched if !linked && within_working_directories(&path, place.cwd) => Ok(()),
+        RuleDecision::Unmatched if linked => Err(format!("前面的命令可能建立了連結，讀取「{}」另需核准；可加上 Read 的 allow 規則", short(&text))),
         RuleDecision::Unmatched | RuleDecision::Ask(_) | RuleDecision::Deny(_) => Err(needed()),
     }
 }
@@ -63,8 +64,11 @@ pub(super) fn is_file_command(segment: &str, place: Option<&Place>) -> bool {
 }
 
 /// 執行後，原本在工作目錄內的路徑可能經由連結指到外面：搬移、建立連結，或複製整個目錄。
+/// `words` 是去掉前綴的命令。
 pub(super) fn may_add_links(words: &[Token]) -> bool {
     let plain = |w: &Token| contents(w).0;
+    let Some(name) = words.iter().position(|w| assignment(&w.raw).is_none()) else { return false };
+    let words = &words[name..];
     match base_name(&words[0].plain) {
         "mv" | "ln" => true,
         "cp" => words[1..].iter().any(|w| plain(w).starts_with('-')),

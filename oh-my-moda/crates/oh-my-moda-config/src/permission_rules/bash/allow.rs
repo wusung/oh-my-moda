@@ -51,7 +51,9 @@ pub(super) fn permits<'r>(command: &str, readings: &[Reading], patterns: &[Patte
         // 迴圈中後面的 `cd` 也會影響前面的寫入
         walker.moved = reading.items.contains(&Item::Open) && reading.items.iter().any(|i| matches!(i, Item::Command(c) if changes_directory(c)));
         walker.simple = reading.items.iter().all(|i| matches!(i, Item::Command(_) | Item::Op(Op::Seq | Op::And | Op::Or | Op::Pipe)));
-        (walker.changed, walker.linked) = (false, false);
+        // 迴圈、管線與背景執行時，寫在後面的 `mv`、`ln` 也可能先執行
+        walker.linked = links_early(&reading.items);
+        walker.changed = walker.linked;
         walker.run(&reading.items)?;
     }
     // acceptEdits 的檔案命令不需要規則
@@ -84,6 +86,19 @@ fn changes_directory(cmd: &Simple) -> bool {
     let last = allow_positions(words).pop().unwrap_or_default();
     let name = words[last.min(words.len())..].iter().find(|w| assignment(&w.raw).is_none());
     name.is_some_and(|w| matches!(w.plain.as_str(), "cd" | "pushd" | "popd"))
+}
+
+fn may_link(cmd: &Simple) -> bool {
+    let words = &cmd.written.words;
+    let last = allow_positions(words).pop().unwrap_or_default().min(words.len());
+    may_add_links(&words[last..])
+}
+
+/// 是否有 `mv`、`ln` 等命令可能比寫在它前面的命令先執行。
+fn links_early(items: &[Item]) -> bool {
+    let commands = || items.iter().filter_map(|i| if let Item::Command(c) = i { Some(c) } else { None });
+    let unordered = items.iter().any(|i| matches!(i, Item::Open | Item::Op(Op::Pipe | Op::Background)));
+    unordered && commands().count() > 1 && commands().any(may_link)
 }
 
 struct Walker<'p, 'r> {
@@ -142,12 +157,14 @@ impl Walker<'_, '_> {
         if !cmd.subs.is_empty() && !math {
             return Err("命令含命令替換或行程替換，帶範圍的 allow 規則不放行".to_string());
         }
+        let linked = self.linked; // 重新導向在命令執行之前開啟檔案
         if !written.words.is_empty() {
             self.words(cmd)?;
         }
-        let place = self.place.map(|p| Place { accept_edits: p.accept_edits && !self.linked, ..*p });
+        self.linked |= may_link(cmd);
+        let place = self.place.map(|p| Place { accept_edits: p.accept_edits && !linked, ..*p });
         cmd.writes.iter().try_for_each(|w| approve(w, self.moved, place.as_ref()))?;
-        cmd.reads.iter().try_for_each(|w| approve_read(w, self.moved, self.asked))?;
+        cmd.reads.iter().try_for_each(|w| approve_read(w, self.moved, linked, self.asked))?;
         self.changed |= cmd.writes.iter().any(|w| w.text() != "/dev/null");
         self.moved |= changes_directory(cmd);
         Ok(())
@@ -170,7 +187,7 @@ impl Walker<'_, '_> {
         }
         check_indirect(base_name(&name.raw), &words[last..], cmd)?;
         if base_name(&name.raw) == "tee" && cmd.words.len() == words.len() {
-            approve_tee(&words[last..], &cmd.words[last..], self.moved || self.linked, self.place)?;
+            approve_tee(&words[last..], &cmd.words[last..], (self.moved, self.linked), self.place)?;
         }
         let action = if base_name(&name.raw) == "find" { find_action(&words[last..]) } else { None };
         let mut texts: Vec<String> = positions.iter().map(|at| join(words[*at..].iter().map(|w| w.raw.as_str()))).collect();
@@ -190,7 +207,6 @@ impl Walker<'_, '_> {
         }
         let segment = join(words.iter().map(|w| w.raw.as_str()));
         if !self.moved && !self.linked && is_file_command(&segment, self.place) {
-            self.linked = may_add_links(words);
             (self.edited, self.changed) = (true, true);
             return Ok(());
         }
