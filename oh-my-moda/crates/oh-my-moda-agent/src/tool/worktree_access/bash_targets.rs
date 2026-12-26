@@ -20,7 +20,7 @@ const WRAPPERS: &[&str] = &[
 ];
 const SHELLS: &[&str] = &["sh", "bash", "zsh", "dash", "ksh"];
 /// 寫入每個非選項參數的命令。
-const ALL_ARGS: &[&str] = &["tee", "rm", "rmdir", "unlink", "touch", "mkdir", "truncate", "shred", "install"];
+const ALL_ARGS: &[&str] = &["tee", "rm", "rmdir", "unlink", "touch", "mkdir", "truncate", "shred", "install", "rustfmt"];
 /// 寫入位於最後一個參數（或 `-t` 指定）的命令。
 const DESTINATION: &[&str] = &["cp", "mv", "ln"];
 /// 會刪除來源的命令：來源與目的地都是寫入目標（`mv /w2/f mine` 會搬走 `/w2/f`）。
@@ -29,6 +29,7 @@ const MOVES: &[&str] = &["mv"];
 const PATH_OPTIONS: &[&str] = &["-C", "--git-dir", "--work-tree", "--manifest-path", "--target-dir"];
 /// 子命令的位置參數即寫入路徑（`git rm /w2/f`、`git worktree remove /w2`、`cargo new /w2/x`）。
 const PATH_SUBCOMMANDS: &[(&str, &str)] = &[
+    ("cargo", "fmt"),
     ("cargo", "init"),
     ("cargo", "new"),
     ("git", "add"),
@@ -63,8 +64,8 @@ const FIND_EXEC: &[&str] = &["-exec", "-execdir", "-ok", "-okdir"];
 const FIND_OUTPUT: &[&str] = &["-fls", "-fprint", "-fprint0", "-fprintf"];
 /// 可能由 stdin 取得參數而寫入任意位置的命令；出現在 `xargs` 參數中即無法判定。
 const WRITERS: &[&str] = &[
-    "tee", "rm", "rmdir", "unlink", "touch", "mkdir", "truncate", "shred", "install", "cp", "mv", "ln", "dd", "git",
-    "cargo", "find", "eval", "sh", "bash", "zsh", "dash", "ksh",
+    "tee", "rm", "rmdir", "unlink", "touch", "mkdir", "truncate", "shred", "install", "rustfmt", "cp", "mv", "ln", "dd",
+    "git", "cargo", "find", "eval", "sh", "bash", "zsh", "dash", "ksh",
 ];
 
 /// 命令字串中的一個寫入目標。
@@ -132,7 +133,10 @@ struct State {
 impl State {
     fn command(&mut self, words: &[Word], redirs: &[Word], out: &mut Vec<Target>) {
         out.extend(redirs.iter().filter_map(|w| self.classify(w)));
-        let Some((name, args)) = command_start(words).split_first() else {
+        // 重定向由外層 shell 先套用，不受包裝命令的目錄切換影響；之後的命令才比照 `cd` 處理。
+        let (command, chdir) = command_start(words);
+        self.cwd_changed |= chdir;
+        let Some((name, args)) = command.split_first() else {
             return;
         };
         if name.dynamic && (name.text.contains('$') || name.text.contains('`')) {
@@ -194,12 +198,11 @@ impl State {
                     options = false;
                     continue;
                 }
-                if t == "-t" || t == "--target-directory" {
-                    explicit = iter.next().cloned();
-                    continue;
-                }
-                if let Some(dir) = t.strip_prefix("--target-directory=") {
-                    explicit = Some(Word { text: dir.to_string(), dynamic: false });
+                if let Some(opt) = target_dir_option(t) {
+                    explicit = match opt {
+                        DirOption::Attached(dir) => Some(Word { text: dir.to_string(), dynamic: w.dynamic }),
+                        DirOption::Next => iter.next().cloned(),
+                    };
                     continue;
                 }
                 if t.starts_with('-') && t.len() > 1 {
@@ -332,12 +335,13 @@ impl State {
     }
 }
 
-/// 略過保留字、變數指定，以及包裝命令與其選項，回傳真正的命令與參數。
-fn command_start(words: &[Word]) -> &[Word] {
+/// 略過保留字、變數指定，以及包裝命令與其選項，回傳真正的命令與參數，以及包裝命令是否切換目錄（`env -C`、`sudo -D`）。
+fn command_start(words: &[Word]) -> (&[Word], bool) {
     let mut i = 0;
     let mut wrapper: Option<&str> = None;
     let mut positionals = 0;
     let mut value_pending = false;
+    let mut chdir = false;
     while let Some(w) = words.get(i) {
         let t = w.text.as_str();
         let skip = if value_pending {
@@ -350,6 +354,7 @@ fn command_start(words: &[Word]) -> &[Word] {
             positionals += wrapper_positionals(t);
             true
         } else if wrapper.is_some() && t.starts_with('-') {
+            chdir |= is_chdir_option(wrapper, t);
             value_pending = wrapper_value_options(wrapper).contains(&t);
             true
         } else if wrapper.is_some() && positionals > 0 {
@@ -363,7 +368,17 @@ fn command_start(words: &[Word]) -> &[Word] {
         }
         i += 1;
     }
-    &words[i..]
+    (&words[i..], chdir)
+}
+
+/// 包裝命令的目錄選項：`env -C DIR`、`sudo -D DIR`、`--chdir[=DIR]`，含黏連寫法（`-C/dir`、`-iC/dir`）。
+fn is_chdir_option(wrapper: Option<&str>, t: &str) -> bool {
+    let short = match wrapper {
+        Some("env") => 'C',
+        Some("sudo") => 'D',
+        _ => return false,
+    };
+    t.starts_with("--chdir") || t.strip_prefix('-').is_some_and(|body| body.contains(short))
 }
 
 /// 包裝命令中後接值的選項；該值不是被執行的命令（`nice -n 5 rm`）。
@@ -428,6 +443,38 @@ fn operands(args: &[Word]) -> Vec<&Word> {
         out.push(w);
     }
     out
+}
+
+/// `cp`、`mv`、`ln` 的目錄選項值：`Attached` 為同一參數內的值（`-t/dir`、`-rt/dir`、`--target-directory=dir`），`Next` 為下一個參數。
+enum DirOption<'a> {
+    Attached(&'a str),
+    Next,
+}
+
+/// 辨識 `-t`／`--target-directory`（含唯一縮寫）與叢集中的 `t`（`-rt DIR`、`-sft DIR`）；`-S SUFFIX` 的值不解讀。
+fn target_dir_option(t: &str) -> Option<DirOption<'_>> {
+    if let Some(long) = t.strip_prefix("--") {
+        let (name, value) = match long.split_once('=') {
+            Some((name, value)) => (name, Some(value)),
+            None => (long, None),
+        };
+        if name.is_empty() || !"target-directory".starts_with(name) {
+            return None;
+        }
+        return Some(value.map_or(DirOption::Next, DirOption::Attached));
+    }
+    let body = t.strip_prefix('-').filter(|b| !b.is_empty())?;
+    for (i, c) in body.char_indices() {
+        match c {
+            't' => {
+                let rest = &body[i + 1..];
+                return Some(if rest.is_empty() { DirOption::Next } else { DirOption::Attached(rest) });
+            }
+            'S' => return None,
+            _ => {}
+        }
+    }
+    None
 }
 
 fn joined(args: &[Word]) -> String {

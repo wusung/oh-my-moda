@@ -185,3 +185,32 @@ fn wrapper_option_values_are_skipped() {
     assert_eq!(write_targets("ionice -c3 rm /w2/f"), vec![p("/w2/f")]);
     assert_eq!(write_targets("setsid -f nice -n 5 rm /w2/f"), vec![p("/w2/f")]);
 }
+
+#[test]
+fn wrapper_chdir_makes_relative_targets_dynamic() {
+    assert_eq!(write_targets("env -C /w2 rm f"), vec![d("f")]);
+    assert_eq!(write_targets("sudo -D /w2 rm f"), vec![d("f")]);
+    assert_eq!(write_targets("env --chdir=/w2 rm f"), vec![d("f")]);
+    assert_eq!(write_targets("env -C/w2 rm f"), vec![d("f")]);
+    assert_eq!(write_targets("env -iC/w2 rm f"), vec![d("f")]);
+    assert_eq!(write_targets("env -C /w2 rm /w1/f"), vec![p("/w1/f")]);
+    assert_eq!(write_targets("env -C /w2 rm f > g"), vec![p("g"), d("f")]);
+    assert_eq!(write_targets("env FOO=1 nice -n 5 rm /w2/f"), vec![p("/w2/f")]);
+}
+
+#[test]
+fn copy_link_target_dir_forms() {
+    assert_eq!(write_targets("cp -rt /w2/dir a b"), vec![p("/w2/dir")]);
+    assert_eq!(write_targets("cp -t/w2/dir a"), vec![p("/w2/dir")]);
+    assert_eq!(write_targets("ln -sft /w2 a"), vec![p("/w2")]);
+    assert_eq!(write_targets("cp --target-dir=/w2 a"), vec![p("/w2")]);
+    assert_eq!(write_targets("cp --target-dir /w2 a"), vec![p("/w2")]);
+    assert_eq!(write_targets("cp -St /w2 a"), vec![p("a")]);
+}
+
+#[test]
+fn cargo_fmt_and_rustfmt_path_operands() {
+    assert_eq!(write_targets("cargo fmt -- /w2/src/lib.rs"), vec![p("/w2/src/lib.rs")]);
+    assert_eq!(write_targets("cargo fmt --all"), Vec::<Target>::new());
+    assert_eq!(write_targets("rustfmt /w2/src/lib.rs"), vec![p("/w2/src/lib.rs")]);
+}
