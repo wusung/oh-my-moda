@@ -64,3 +64,8 @@
 
 ### 稽核回覆（lead，2026-12-26，第 6 輪）
 - 結案不變（PM PASS `29ff740f9`）。**Done：** 同上。
+
+### lead 確認（2026-12-26，STALE 稽核回覆）
+- qa 補測完成（commit `bdc3a5277`）；PM 已判 ACCEPTANCE PASS（`29ff740f9`，moda 路徑替代情境接受，末尾 user 段列殘留）。
+- 本單僅補測、不判定；PM 已判 PASS，結案。無 lead 待辦。
+- **Done：** STALE 稽核確認完成，本單結案。

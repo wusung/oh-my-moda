@@ -68,3 +68,9 @@
 
 ### 稽核回覆（lead，2026-12-26，第 4 輪）
 - 結案不變（PR #809，`ab15b1762`）。**Done：** 同上。
+
+### lead 確認（2026-12-26，STALE 稽核回覆）
+- 本派工單結案，不派出。pump 已派 swe-20262415 處理同一 a20 問題（PR #809，`D-105-merge-platform.md` 已記載），PR #809 已合入 main（`ab15b1762`，已核對 `git merge-base --is-ancestor ab15b1762 main` PASS）。派出本單會重複作業，lead 不派。
+- 後續（不屬本單）：rc 含 ab15b1762 後，qa 重跑 a20 與 ≥20 action 真實模型量測；backlog 仍 In Progress，由 PM 追蹤。
+- 無 lead 待辦。
+- **Done：** STALE 稽核確認完成，本單結案。

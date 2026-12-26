@@ -29,4 +29,10 @@
 
 **限制：** `/compact` 指令尚不存在（SA-347），壓縮後的行為只以自動壓縮驗證。
 
+## lead 裁決（2026-12-26，STALE 稽核回覆）
+- PR #789 state: CLOSED，未合併，head `d570131d0` NOT in main。
+- 但 D-243 實作 commit `9fa0a81bc` 已在 main（已核對 `git merge-base --is-ancestor 9fa0a81bc main` PASS），透過 PR #784 併入 main `24642ac13`。D-243 實作已合入，不需重開 PR #789，不續做 swe。
+- D-243 backlog 狀態維持 In Progress（合入≠Deployed），等 rc 部署 PASS＋task_in_tag 核對後才標 Deployed。
+- task PR #789 已關閉，PR 紀錄保留於本單，不移 handoff/archive/（實作已合入，非撤下案）。
+- **Done：** D-243 merge 單結案，無 lead 待辦。
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

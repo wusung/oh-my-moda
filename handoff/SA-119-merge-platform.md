@@ -53,3 +53,9 @@
 - `module_lint.py`：MODULE-LINT OK。
 
 **已合入：** PR #595 2cec7da1e2e48fcc051924217241c11dcdbe9228（pr_merge.py）
+
+## lead 裁決（2026-12-26，STALE 稽核回覆）
+- PR #814 state: CLOSED，未合併。但 SA-119 實作 commit `311d755f5` 已在 main（transit 經 PR #595 `2cec7da1e`，部署 00c66170a 的祖先，已核對 `git merge-base --is-ancestor 311d755f5 main` PASS）。
+- PR #814 僅為 docs/notes/swe/SA-119.md 的 task PR，實作已在 main，**不重開 PR #814**，不續做 swe。
+- backlog SA-119 已從 Done 改為 Deployed（PM 2026-12-26 核對）。PR #814 已關閉，PR 紀錄保留於本單，不移 handoff/archive/（實作已合入，非撤下案）。
+- **Done：** SA-119 結案，無 lead 待辦。
