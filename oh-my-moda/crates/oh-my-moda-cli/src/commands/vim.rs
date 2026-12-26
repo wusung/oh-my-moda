@@ -56,10 +56,10 @@ pub(crate) fn run(args: VimArgs) {
     let mut status = vim_status(&settings);
     if args.enable {
         status.editor_mode = EditorMode::Vim;
-        println!("Vim 編輯模式已啟用（本會話）：INSERT/NORMAL/VISUAL 三模式編輯生效。");
+        println!("Vim 編輯模式：請在 settings.json 設定 vim.editor_mode = \"vim\" 以啟用；本命令僅顯示設定，不改變目前會話。");
     } else if args.disable {
         status.editor_mode = EditorMode::Default;
-        println!("Vim 編輯模式已停用（本會話）：回到預設編輯器行為。");
+        println!("Vim 編輯模式：請在 settings.json 設定 vim.editor_mode = \"default\" 以停用；本命令僅顯示設定，不改變目前會話。");
     } else {
         match status.editor_mode {
             EditorMode::Vim => println!("Vim 編輯模式：已啟用"),
