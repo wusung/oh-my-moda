@@ -52,3 +52,11 @@
   3. SA-088 的快照只比對檔案（`snap` 不含目錄），空目錄殘留是否能造成 `檔案快照相同=False` 未證實。swe 須用 SA-088 重跑證明。
 - **請 swe 回寫（原交接單 `REGRESS-46185a534-rel-swe-20262471.md` 的 Reply）：** 四項的重跑結果、根因與 commit 或 PR 號、cargo 摘要。
 - 本單結案前不派其他 swe；超過門檻 2 倍仍無 commit 時交 coordinator。
+
+### 裁決與派出（rel-triage，2026-12-26 15:17）
+
+- **swe 提問：** `rel-swe-20262471` 回報完整 workspace `cargo test` 因 `d149_prompt_typeahead::typed_ahead_yes_never_answers_permission_prompt` 兩次失敗（單獨 3/3 PASS），請求裁決：(1) 基準驗證，或 (2) 放寬 d149 時序等待。
+- **裁決：** 不放寬 d149（不採方案 2）；不以基準完整測試作前置（不採方案 1）。d149 與登記目錄改動無關；build／test 最終判定交 CI；本地相關範圍 `active_registry`、`d187_registry_dirs`、`sa104_background_flow` 須通過。理由與步驟寫在 `/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-46185a534-rel-swe-20262471-decision.md`。
+- **派出：** 已送 `請執行 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-46185a534-rel-swe-20262471-decision.md` 至 pane `wD:p3DK`。
+- **未完成項（須 swe 回寫）：** D-071、D-100、SA-082 尚無對應改動，須判定根因或明寫未定。SA-088 是否由目前改動解決，須以重跑證明。
+- **結案條件：** 4 項各有判定與 commit／PR 號，或明寫未定根因與已排除項目。

@@ -6,7 +6,7 @@
 //! 目錄只增不減：行程自己的 cwd 不隨 EnterWorktree 改變，主 session 與各子代理也可能同時在不同目錄；多保留到行程結束，不會誤刪。
 //! `pid_start` 為 `/proc/self/stat` 第 22 欄（起始時間），腳本以它排除 pid 被重用的情形。
 //! 只在 Linux 編譯（`lib.rs`）：其他平台沒有 `/proc`，不登記，也不警告。
-//! 寫入失敗只印一行警告；行程結束（`main` 返回、`process::exit`）時刪除；被訊號結束時留下殘檔，腳本以 pid 存活與 `pid_start` 判定為不使用。
+//! 寫入失敗只印一行警告；行程結束（`main` 返回、`process::exit`）時刪除登記檔，以及本行程建立、已為空的登記目錄；被訊號結束時留下殘檔，腳本以 pid 存活與 `pid_start` 判定為不使用。
 
 use std::ffi::CString;
 use std::fs;
@@ -43,11 +43,41 @@ pub fn format_entry(pid_start: u64, paths: &[PathBuf]) -> Vec<u8> {
 }
 
 /// 寫入 `<dir>/<pid>`；目錄不存在時建立。回傳登記檔路徑。
+/// 另一個行程結束時會刪除它建立的空目錄（`remove_created_dirs`），所以建立後寫入遇到目錄不存在時重試。
 pub fn register_in(dir: &Path, pid: u32, pid_start: u64, paths: &[PathBuf]) -> io::Result<PathBuf> {
-    fs::create_dir_all(dir)?;
     let path = dir.join(pid.to_string());
-    fs::write(&path, format_entry(pid_start, paths))?;
-    Ok(path)
+    let body = format_entry(pid_start, paths);
+    let mut attempts = 0;
+    loop {
+        fs::create_dir_all(dir)?;
+        attempts += 1;
+        match fs::write(&path, &body) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound && attempts < 3 => continue,
+            result => return result.map(|()| path),
+        }
+    }
+}
+
+/// `dir` 與其上層中不存在的目錄，由深到淺排列（先刪子目錄才能刪父目錄）。
+/// `enroll` 在建立登記目錄前呼叫，結束時只刪除這些目錄中仍為空的部分（D-187：不留下使用者 HOME 的殘留目錄）。
+pub fn missing_dirs(dir: &Path) -> Vec<PathBuf> {
+    let mut missing = Vec::new();
+    let mut cur = Some(dir);
+    while let Some(d) = cur {
+        if d.exists() {
+            break;
+        }
+        missing.push(d.to_path_buf());
+        cur = d.parent();
+    }
+    missing
+}
+
+/// 依序刪除空目錄；非空或已不存在的略過。
+pub fn remove_created_dirs(dirs: &[PathBuf]) {
+    for d in dirs {
+        let _ = fs::remove_dir(d);
+    }
 }
 
 /// 刪除 pid 已不存在、或 `pid_start` 不符（pid 被重用）的殘檔；行程仍在而內容無法解析的保留（清理腳本據此不刪除任何目錄）。
@@ -102,6 +132,8 @@ fn on_enter(dir: &Path) {
 /// 結束時要刪除的登記檔（`CString::into_raw`，不釋放）；daemon 分岔後重新登記時換成自己的。
 static ENTRY: AtomicPtr<libc::c_char> = AtomicPtr::new(std::ptr::null_mut());
 static AT_EXIT: Once = Once::new();
+/// 本行程建立的登記目錄（深到淺）；結束時只刪空目錄。
+static CREATED_DIRS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
 extern "C" fn unlink_entry() {
     let path = ENTRY.load(Ordering::Acquire);
@@ -109,6 +141,8 @@ extern "C" fn unlink_entry() {
         // SAFETY: 指向 `CString::into_raw` 的內容，從不釋放或改動。
         unsafe { libc::unlink(path) };
     }
+    let dirs = CREATED_DIRS.lock().unwrap_or_else(|e| e.into_inner());
+    remove_created_dirs(&dirs);
 }
 
 /// 結束時刪除登記檔：許多路徑以 `process::exit` 結束，不會執行 `Drop`，所以用 `atexit`。
@@ -134,7 +168,9 @@ pub fn enroll() {
             .ok_or_else(|| io::Error::other("讀不到 /proc/self/stat"))?;
         let paths = vec![std::env::current_dir()?, std::env::current_exe()?];
         prune_stale(&root);
+        let created = missing_dirs(&root);
         let path = register_in(&root, std::process::id(), start, &paths)?;
+        *CREATED_DIRS.lock().unwrap_or_else(|e| e.into_inner()) = created;
         *REGISTRATION.lock().unwrap_or_else(|e| e.into_inner()) = Some(Registration { file: path.clone(), pid_start: start, paths });
         Ok(path)
     })();
