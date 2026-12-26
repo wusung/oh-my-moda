@@ -19,3 +19,5 @@
 - `cargo test --workspace --no-fail-fast`：僅 `d297_resume_name::resume_name_match_is_exact` 一次失敗；單獨重跑 4/4 通過，判定為 PTY 時序不穩定，與本變更無關。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #854 cfd652aeb9238cce90a9d82ca536babc4ab3da49（pr_merge.py）

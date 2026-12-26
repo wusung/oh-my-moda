@@ -42,3 +42,5 @@ cccd8b912 D-287: 登記目錄不依 HOME 環境變數
 ```
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #841 6b5318abfdbac8df7c19ff33a9260a73ab019b96（pr_merge.py）

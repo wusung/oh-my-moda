@@ -27,3 +27,5 @@
 - `cargo test --workspace --no-fail-fast`：4648 passed；3 failed 為 `d114_git_matrix`（`outer_repo_settings`、`submodule_settings`，PTY 60 秒逾時）與 `stdin_gate` 的一次性負載失敗。d114 單獨重跑仍失敗，本 PR 未改該檔，未在 base 上對照驗證；`stdin_gate` 單獨重跑通過。CI 為最終判定。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #838 d54fc0a4bb9f4a68382599b1d9817aedff0d470c（pr_merge.py）
