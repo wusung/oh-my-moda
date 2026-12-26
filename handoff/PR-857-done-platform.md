@@ -14,4 +14,4 @@
 
 ## Reply
 
-**暫停：** Step 6 通知受阻。lead pane `wD:pT` agent_status＝`working`（忙碌），`herdr agent prompt --wait` 超時，未能送達。未重複執行同一指令。等待 lead pane 回到 `done`/`idle` 後，重新發送同一則通知，再寫入 `**收尾完成：**`。Step 1～5 已完成（CI 全過、兩份報告已 commit `df51bd8a1`、worktree 已移除、分支 D-289-swe-20262462 已刪除）。
+**Done：** 2026-12-26。CI run=51940234573 全過（base=51872412562，failed=0，known=0）；docs/test-reports/D-289.md 與 docs/qa/D-289.md 已建立；commit df51bd8a1；worktree D-289-swe-20262462 已移除、分支已刪除；lead wD:pT 已通知（`agent_prompted`）。

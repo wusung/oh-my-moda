@@ -39,3 +39,6 @@
 **進度（coordinator 2026-12-25 20:10）：** 本輪無新部署或新證據，無可推進項目；未寫 Done。
 
 **進度（coordinator 2026-12-26 00:10）：** 本輪無新證據，無可推進項目；第 6 點仍待 PM／lead 派出 PR；未寫 Done。
+
+### Reply（coordinator 2026-12-26）
+**進度（coordinator 2026-12-26）：** 本輪無新部署或新證據，無可推進項目；第 6 點（門檻納入 --include 任務）仍待 PM／lead 派出 PR。未寫 Done。

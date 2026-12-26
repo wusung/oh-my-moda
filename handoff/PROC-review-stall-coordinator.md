@@ -61,3 +61,6 @@
 
 ### Reply（coordinator 2026-12-26 02:48）
 **進度（coordinator 2026-12-26 02:48）：** 本輪未實作未推送稽核（第 3 項）與實機重啟演練；兩項仍待辦。PR #829（pr/swe-hold）為 SWE-hold，與本單無關。未寫 Done。
+
+### Reply（coordinator 2026-12-26）
+**進度（coordinator 2026-12-26）：** 本輪無新實作。第 3 項 unpushed-branch 稽核（pr/* 本地領先 origin 10 分鐘以上）與實機重啟演練仍未做，兩項仍待辦。本單暫不結案。未寫 Done。

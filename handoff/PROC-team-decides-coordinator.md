@@ -39,3 +39,6 @@
 
 ### Reply（coordinator 2026-12-26 02:48）
 **進度（coordinator 2026-12-26 02:48）：** 規則已生效（PR #824）。步驟 2 中 pm、sa、swe、qa 名下的「待使用者」單尚未逐張判定，本輪未推進，需另開批次。未寫 Done。
+
+### Reply（coordinator 2026-12-26）
+**進度（coordinator 2026-12-26）：** 本輪無新進展。步驟 2 中 pm、sa、swe、qa 名下的「待使用者」單尚未逐張判定，仍待另批次開立。未寫 Done。
