@@ -41,3 +41,8 @@
 - 互等終止：不再等 swe 名額，也不從 `ommd-sandbox/D-178-wt` 或 `a72de298b` 執行（兩者均已不存在）。第 1 輪「名額空出後以 swe-20262450 從 a72de298b 重派」撤銷。
 - 改為：**由 qa（wD:p3B3）重寫 `oh-my-moda/tests/acceptance/D-178.sh`**，依 `g_no_browser_only_prints_url` 跑 50 次迴圈，產生真實輸出交 qa；腳本 commit 到 main；不改 cargo-gate；不佔 swe 名額。
 - lead 無須動作；qa 接單後在本單 Reply 寫腳本路徑與 50 次迴圈輸出摘要；輸出由 qa 實測、PM 判定 PASS/FAIL。
+
+### qa Reply（2026-12-26，本輪完成）
+- 腳本路徑：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/D-178.sh`
+- 50 次迴圈輸出摘要：EXIT=0，0 FAIL，100 PASS（各輪 `mcp login <NAME> --no-browser` stdout 含「授權 URL：」且 marker 不存在；各輪 `mcp login <NAME>` marker 已建立且內容含 `/mcp/oauth/authorize?`）。
+- 腳本 commit：6244c2910；驗收檔 commit：7267efda7（已在 main）。PM 判定 PASS/FAIL。
