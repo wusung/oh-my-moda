@@ -2272,7 +2272,7 @@ OMMD_DEBUG=1 ommd -p "列出檔案" 2>&1 >/dev/null | head
 - `/context all`：展開逐項明細，列出每個工具／檔案／訊息類別的 token 佔用。
 - 容量警示：使用率超過可設定閾值（建議 80%）時明確警告；超過 100% 時顯示超出量與釋放空間的指令建議（如 `/compact`）。
 - 輸出包含目前模型的 context window 大小與剩餘 token 數。
-- 互補指令：`/compact [instructions]` 以摘要釋放 context，可帶 focus 指示。**目前沒有這個指令**，輸入後會顯示 `Unknown command: /compact`；本文件與畫面提到 `/compact` 的地方都還不能使用。可用 `/autocompact` 調整自動壓縮的時機，但壓縮不會保留內容摘要，見「較長對話的內容保留」（D-204）。
+- 互補指令：`/compact [instructions]` 以摘要釋放 context，可帶 focus 指示。輸入後會將較老的對話紀錄摘要為一條 `Injected` 紀錄，並保留最近四分之一（至少一條）；回合中排入的 `/compact` 於回合結束後執行（D-295）。可用 `/autocompact` 調整自動壓縮的時機，但壓縮不會保留內容摘要，見「較長對話的內容保留」（D-204）。
 - token 計數僅以本地 tokenizer 估算，不發起 API 請求，執行時間 < 200ms；與 API 回報的 usage 誤差 < 5%（同一 tokenizer）。
 - 輸出渲染不破壞既有對話渲染（grid 以 ANSI/字元繪製）。
 
