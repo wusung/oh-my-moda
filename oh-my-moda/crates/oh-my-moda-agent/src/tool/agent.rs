@@ -113,6 +113,39 @@ impl AgentTool {
 
 }
 
+/// D-084 Redo（REQ-035 FR-035-04／AC-035-17）：解析子代理執行用的模型。
+/// 類型定義有 `model` 時使用之，仍須通過 availableModels／deniedModels（REQ-175
+/// FR-175-11）；不套用 validate_args 的 sonnet／opus／haiku／fable 白名單。
+/// 未設定時沿用父 agent 模型（D-037）。
+fn subagent_model(
+    subagent_manager: &SubagentManager,
+    subagent_type: &str,
+    parent_model: Arc<dyn Model>,
+    settings: &Settings,
+) -> Result<Arc<dyn Model>, Error> {
+    let type_model: Option<String> = subagent_manager
+        .get_agent_type(subagent_type)
+        .and_then(|t| t.model);
+    match type_model.as_deref() {
+        Some(name) => {
+            if !settings.model_allowed(name) {
+                return Err(anyhow::anyhow!(format!(
+                    "subagent 類型 '{subagent_type}' 的 model '{name}' 不被允許{}",
+                    settings
+                        .model_reject_message(name)
+                        .map(|m| format!(": {m}"))
+                        .unwrap_or_default()
+                )));
+            }
+            Ok(Arc::new(crate::model_access::anthropic(
+                settings,
+                name.to_string(),
+            )))
+        }
+        None => Ok(parent_model),
+    }
+}
+
 #[async_trait]
 impl Tool for AgentTool {
     fn name(&self) -> String {
@@ -286,13 +319,12 @@ impl Tool for AgentTool {
             }
             let queued_prompt = &messages[0];
 
-            // Create a temporary agent to execute the subagent's prompt
+            // Create a temporary agent to execute the subagent's prompt. D-084 Redo：
+            // 類型定義的 `model` 下放給子代理（FR-035-04／AC-035-17），未設定時沿用
+            // 父模型（D-037），設定的模型仍須通過 availableModels／deniedModels。
             let settings = self.settings.as_ref().unwrap().clone();
-            let model = self.model.lock().unwrap().clone();
+            let model = subagent_model(&self.subagent_manager, &subagent_type, self.model.lock().unwrap().clone(), &settings)?;
             let mut exec_agent = Agent::new(model, settings);
-            // D-084：沿用工具的 subagent_manager（含自訂類型），否則
-            // set_default_agent_type 找不到自訂名稱就退回 "default"，並印
-            // fallback 警告到 stderr，自訂 agent 的 tools 限制也失效。
             exec_agent.subagent_manager = self.subagent_manager.clone();
             exec_agent.set_default_agent_type(Some(subagent_type.clone()));
             exec_agent.is_subagent = true;

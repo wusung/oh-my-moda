@@ -10,6 +10,7 @@ mod tests {
                 description: "".to_string(),
                 prompt: "".to_string(),
                 tools: vec![],
+                model: None,
                 default_isolation: None,
             },
             AgentType {
@@ -17,6 +18,7 @@ mod tests {
                 description: "".to_string(),
                 prompt: "".to_string(),
                 tools: vec![],
+                model: None,
                 default_isolation: None,
             },
             AgentType {
@@ -24,6 +26,7 @@ mod tests {
                 description: "".to_string(),
                 prompt: "".to_string(),
                 tools: vec![],
+                model: None,
                 default_isolation: None,
             },
         ]

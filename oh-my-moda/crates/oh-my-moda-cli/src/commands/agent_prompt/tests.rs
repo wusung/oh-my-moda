@@ -16,6 +16,7 @@ fn mock_agent_types() -> Vec<AgentType> {
             description: "Code reviewer".to_string(),
             prompt: "You review code.".to_string(),
             tools: vec![],
+            model: None,
             default_isolation: None,
         },
         AgentType {
@@ -23,6 +24,7 @@ fn mock_agent_types() -> Vec<AgentType> {
             description: "Lead agent".to_string(),
             prompt: "You lead.".to_string(),
             tools: vec![],
+            model: None,
             default_isolation: None,
         },
         AgentType {
@@ -30,6 +32,7 @@ fn mock_agent_types() -> Vec<AgentType> {
             description: "Security reviewer".to_string(),
             prompt: "You review security.".to_string(),
             tools: vec![],
+            model: None,
             default_isolation: None,
         },
     ]
