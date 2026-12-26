@@ -13,7 +13,9 @@ pub mod changes;
 pub mod location;
 pub mod repo;
 pub mod state;
+mod bash_targets;
 
+use bash_targets::Target;
 use oh_my_moda_config::settings::Settings;
 use location::quoted;
 use repo::{Main, Repo, Worktrees};
@@ -192,7 +194,7 @@ pub fn is_write_tool(tool_name: &str, args: &Value) -> bool {
         "bash" => args
             .get("command")
             .and_then(|v| v.as_str())
-            .map(is_write_command)
+            .map(|cmd| is_write_command(cmd) || !bash_targets::write_targets(cmd).is_empty())
             .unwrap_or(false),
         _ => false,
     }
@@ -203,10 +205,34 @@ pub fn deny_message(tool_name: &str, args: &Value, _settings: &Settings) -> Opti
     if !is_write_tool(tool_name, args) {
         return None;
     }
+    if tool_name == "bash" {
+        return bash_deny_message(args);
+    }
     let path = tool_main_path(tool_name, args)?;
-    let shown = path.display();
-    let file_tool = tool_name != "bash";
-    let reason = match write_denial(&path, file_tool)? {
+    let shown = path.display().to_string();
+    let denial = write_denial(&path, true)?;
+    Some(format!("permission denied: worktree isolation {}", reason(denial, &shown, true)))
+}
+
+/// Bash：命令中每個寫入目標都必須通過判定；無法靜態確定的目標在 worktree 內 fail-closed（D-289）。
+fn bash_deny_message(args: &Value) -> Option<String> {
+    let cmd = args.get("command")?.as_str()?;
+    Isolation::current()?;
+    write_targets_reason(bash_targets::write_targets(cmd)).map(|text| format!("permission denied: worktree isolation {text}"))
+}
+
+fn write_targets_reason(targets: Vec<Target>) -> Option<String> {
+    targets.into_iter().find_map(|target| match target {
+        Target::Path(path) => write_denial(Path::new(&path), false).map(|denial| reason(denial, &path, false)),
+        Target::Dynamic(text) => Some(format!(
+            "cannot determine the write target of '{text}' (variable, command substitution, glob or relative path after cd)"
+        )),
+    })
+}
+
+/// 拒絕原因的說明文字。`file_tool` 為 false（Bash）時不提供 Edit 的替代路徑。
+fn reason(denial: Denial, shown: &str, file_tool: bool) -> String {
+    match denial {
         Denial::Protected { place, root, instead } => {
             let mut text = format!("blocks access to '{shown}' in {place} of this repository");
             if file_tool {
@@ -215,14 +241,11 @@ pub fn deny_message(tool_name: &str, args: &Value, _settings: &Settings) -> Opti
             }
             text
         }
-        // 沒有路徑的 Bash 命令以整個命令代替，解析不了不代表寫入位置有問題。
-        Denial::Unresolvable if tool_name == "bash" && !names_a_path(&path) => return None,
         Denial::Unresolvable => format!("cannot resolve '{shown}' (symbolic link loop or no permission)"),
         Denial::Unlisted(reason) => {
             format!("could not list the worktrees of this repository, so writing to '{shown}' outside the current worktree is blocked ({reason})")
         }
-    };
-    Some(format!("permission denied: worktree isolation {reason}"))
+    }
 }
 
 #[cfg(test)]
