@@ -115,6 +115,7 @@ fn main() {
         println!("{} (oh my jet)", ommd_version());
         std::process::exit(0);
     }
+    oh_my_moda_cli::proc_privacy::register_cwd(); // D-187：--help 已由 clap 結束，--version 已於上方結束，兩者都不登記
     // Set environment variables from command line arguments
     args::launch_paths::apply(&mut args);
     setup::settings_env::apply(&mut args);
