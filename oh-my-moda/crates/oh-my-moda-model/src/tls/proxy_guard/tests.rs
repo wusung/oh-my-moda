@@ -121,7 +121,8 @@ async fn blocked_requests_report_the_variable() {
 /// 分支（ALL_PROXY 格式正確時）由 CLI 測試 `d245_invalid_all_proxy` 端到端驗證。
 #[tokio::test]
 async fn unresolvable_proxy_host_is_reported_without_retry() {
-    const PROXY: &str = "http://fakeuser:fakepass@nohost-d290.invalid:3128";
+    // 主機名稱含大寫：`Url` 會正規化為小寫，reqwest 傳入的仍是原大小寫（D-290 退回原因）。
+    const PROXY: &str = "http://fakeuser:fakepass@NoHost-D290.invalid:3128";
     // `HTTP_PROXY` 無效使 `reqwest` 讀不懂，改由這裡選擇代理；https 端點只會用到第一個變數。
     for (name, vars) in [
         ("ALL_PROXY", [("ALL_PROXY", PROXY), ("HTTP_PROXY", "http://")]),
@@ -139,8 +140,9 @@ async fn unresolvable_proxy_host_is_reported_without_retry() {
         assert_eq!(invalid_proxy(&error), Some(InvalidProxy(name)), "{what}");
         let message = describe_error(&error);
         assert!(message.contains(name) && message.contains("http://proxy.example.com:8080"), "{what}：{message}");
+        let lower = message.to_lowercase();
         for secret in ["nohost-d290", "fakeuser", "fakepass"] {
-            assert!(!message.contains(secret), "{what}：{message}");
+            assert!(!lower.contains(secret), "{what}：{message}");
         }
         let wrapped = crate::client_timeouts::ClientTimeouts::from_env().describe("request to", "127.0.0.1", &error);
         assert!(wrapped.downcast_ref::<crate::error::TransportError>().is_none(), "{what}");

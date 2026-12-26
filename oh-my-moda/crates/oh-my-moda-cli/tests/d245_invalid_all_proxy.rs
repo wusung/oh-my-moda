@@ -40,7 +40,8 @@ fn requests_through_it_fail_without_retry() {
 /// D-290：格式正確但代理主機無法解析（DNS 失敗）：訊息含變數名與格式、不含主機與帳號密碼、不重試。
 #[test]
 fn unresolvable_proxy_host_fails_without_retry() {
-    let proxy = "http://fakeuser:fakepass@nohost-d290.invalid:3128";
+    // 主機名稱含大寫（退回原因）：比對須不分大小寫。
+    let proxy = "http://fakeuser:fakepass@NoHost-D290.invalid:3128";
     for name in NAMES {
         let endpoint = Stub::start();
         let sandbox = Sandbox::new(&endpoint.url()).with(name, proxy);
@@ -48,8 +49,9 @@ fn unresolvable_proxy_host_fails_without_retry() {
         let all = format!("{}{}", out.stdout, out.stderr);
         assert_eq!(out.code, Some(1), "{name}：{all}");
         assert!(all.contains(&format!("{name} is not a valid proxy URL")) && all.contains(FORMAT), "{name}：{all}");
+        let lower = all.to_lowercase();
         for secret in ["nohost-d290", "fakeuser", "fakepass"] {
-            assert!(!all.contains(secret), "{name}：{all}");
+            assert!(!lower.contains(secret), "{name}：{all}");
         }
         assert!(!all.to_lowercase().contains("retrying"), "{name}：{all}");
         assert!(endpoint.seen().is_empty(), "{name}");

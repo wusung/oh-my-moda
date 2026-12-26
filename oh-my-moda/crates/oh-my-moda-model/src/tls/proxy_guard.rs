@@ -216,7 +216,8 @@ struct Resolver {
 
 impl Resolve for Resolver {
     fn resolve(&self, name: Name) -> Resolving {
-        let host = name.as_str().to_string();
+        // `proxy_hosts` 經 `Url` 正規化為小寫，reqwest 傳入的主機名稱保留原大小寫；比對前統一小寫（D-290）。
+        let host = name.as_str().to_ascii_lowercase();
         let proxy = self.proxy_hosts.iter().find(|(h, _)| *h == host).map(|(_, var)| *var);
         Box::pin(async move {
             let mut names = STARTUP_PROXY_VARS.into_iter().chain(ALL_VARS).map(InvalidProxy);
