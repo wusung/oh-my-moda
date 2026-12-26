@@ -44,3 +44,9 @@
 
 ## Reply
 本單的裁決與派出單如上。派出單絕對路徑：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-187-fix-version-stderr-swe-20262463.md`。
+
+## 重發：main e34336728（run 51876623821）同一錯誤
+- `deploy-main.log` 再次 `DEPLOY FAIL … 實得「Warning could not register this processs working directory…」`。原因同上：修正尚未進 main，每個新的 main 提交都會重現。
+- 修正進度：PR #845（分支 `D-187-fix-version-stderr-swe-20262463`，head 33e833c50）CI 全綠、mergeStateStatus CLEAN，`handoff/PR-845-review.md` 審查中。修正內容：`--version` 於結束前不呼叫 `enroll()`，`register_cwd()` 放在 `--version` 結束之後；無 HOME 不印警告。審查 PASS 後由推進器合入，之後 main 的部署即可通過。
+- 不需另派 swe。若 PR #845 review FAIL，依 `handoff/D-187-fix-version-stderr-merge-platform.md` 的原分支流程處理。
+- 部署狀態不變：`~/.cargo/bin/ommd` 仍為 66aa1e4f3。
