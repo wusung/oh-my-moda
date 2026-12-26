@@ -13,3 +13,5 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**暫停：** Step 6 通知受阻。lead pane `wD:pT` agent_status＝`working`（忙碌），`herdr agent prompt --wait` 超時，未能送達。未重複執行同一指令。等待 lead pane 回到 `done`/`idle` 後，重新發送同一則通知，再寫入 `**收尾完成：**`。Step 1～5 已完成（CI 全過、兩份報告已 commit `df51bd8a1`、worktree 已移除、分支 D-289-swe-20262462 已刪除）。
