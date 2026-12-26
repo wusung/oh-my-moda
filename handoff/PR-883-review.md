@@ -19,3 +19,18 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-883-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** d0cc7d9bae0be698cf12aba85e1e81797f09bb0f
+**Review：** PASS
+
+**審查摘要：** 5 檔 81+3 行，均屬 D-246 宣告範圍（vim.rs、vim/tests.rs、keybindings/file.rs、keybindings/tests.rs、docs/notes/swe/D-246.md），無巢狀重複目錄、備份暫存檔、衝突標記、scripts／hooks／.claude／.github／AGENTS.md 改動，亦無憑證。
+
+**對 REQ 與驗收條件的核對：**
+- FR-077-11：`ommd vim --enable/--disable` 改為呼叫 `vim_enable_message()`/`vim_disable_message()`，訊息含「不改變目前會話」並說明在 settings.json 設定 `vim.editor_mode`，不再宣稱「本會話」/「生效」（vim.rs:40-47, 54-60）。
+- REQ-078 分批建議第 1 批：`keybindings_report()` 不再輸出 `changes apply without restart`，改為 `bindings are verifiable but not yet applied to input`（file.rs:42-47）；`ommd keybindings` 與 `/keybindings` 皆經 `keybindings_command_output()`（file.rs:60-66，slash_commands.rs:202 同一函式），輸出一致。
+- 新增單元測試：vim/tests.rs 2 個（enable/disable 訊息斷言）；keybindings/tests.rs 1 個（報告含「verifiable but not yet applied to input」、不含「changes apply without restart」）。
+- AC-077-01～10、AC-078-01～14 的 PTY 送鍵驗收依交接單照實標註尚未完成，前置為 REQ-285/SA-303 合入，本分支未以 SKIP 判定通過，符合交接單預期。
+- 測試數主張（cli 219 passed / config keybindings 37 passed、cargo check 通過）由 swe 自報，審查層不重跑；程式碼層無明顯正確性問題（format! 行續、pub(crate) 可見性、tempfile 用法皆與既有模式一致）。
+
+**備註：**
+- docs/notes/swe/D-246.md 內「HEAD f711c7cb7；本分支另增 1 commit，尚未提交」為撰寫時狀態，實際 PR head 已為 d0cc7d9ba（含該筆記與雜湊記錄），僅為文件內時間差，不影響判定。
