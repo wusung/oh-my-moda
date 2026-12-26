@@ -12,3 +12,26 @@
 - 代碼修改：`crates/oh-my-moda-cli/src/main.rs`
 - 需求文件：`docs/requirements/sa/REQ-035-agent.md`
 **Notes:** 待後續實作完整 agent 類別行為與工具註冊。
+
+### 結
+
+commit hash：`3cb896b71`（訊息含 SA-035）
+PR 編號：#882（https://github.com/wusung/oh-my-moda/pull/882）
+
+測試真實輸出：
+- `cargo check -p oh-my-moda-config --tests`：Finished，僅預先存在警告，無錯誤。
+- `cargo test -p oh-my-moda-cli --lib`：218 passed，0 failed（含新增 `tests::agent_flags_parse`）；bin 單元測試 1 passed（`agent_flags_parse`）。
+- `cargo test -p oh-my-moda-cli --test sa035_agent`：3 passed，0 failed（`agent_type_default_when_no_flags`、`agent_type_demo_with_valid_agents_json`、`invalid_agents_json_reports_error_and_exits`）。
+- `cargo test -p oh-my-moda-cli --test agents`（迴歸）：8 passed，0 failed。
+- `cargo test -p oh-my-moda-agent --lib subagent`：15 passed，0 failed。
+- `cargo check --workspace --tests`：Finished，無錯誤。
+- `cargo test --workspace --no-fail-fast`：exit code 0，全工作區測試通過。
+- `module_lint`：MODULE-LINT OK 1100（`default.rs::run` 行數已回收至基準，未新增違規）。
+
+驗收條件皆符合：
+1. `ommd --agent demo --agents '{"demo":{"name":"demo","description":"Demo agent","prompt":"You are a demo.","tools":[],"default_isolation":"none"}}' --print "test"` → 顯示 `Agent type: demo`，不因解析錯誤退出。
+2. `--agents` 錯誤 JSON → stderr 回報 `Error loading agent definitions: ...`，非零退出。
+3. 未提供 `--agent`/`--agents` → 顯示 `Agent type: default`。
+
+代碼修改：`crates/oh-my-moda-cli/src/main.rs`、`crates/oh-my-moda-cli/src/setup/agent_types.rs`（新）、`crates/oh-my-moda-cli/src/setup.rs`、`crates/oh-my-moda-cli/src/commands/default.rs`、`crates/oh-my-moda-agent/src/subagent.rs`、`crates/oh-my-moda-cli/src/tests.rs`、`crates/oh-my-moda-cli/tests/sa035_agent.rs`（新）。
+
