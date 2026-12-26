@@ -38,3 +38,17 @@
 
 - 無。qa 分頁 `wD:p3AS` 仍 blocked（D-124），腳本過期清單待 qa 可接單時再派。
 - 注意：D-187 的 `proc_privacy` 是安全功能（`proc_privacy.rs` 模組說明：不讓同一使用者的其他行程讀取 ommd 的環境變數）；REQ 出處未核對。swe 不得以停用它來讓驗收通過；若需調整，Reply 列出選項交 rel-triage 裁決。
+
+### 進展（rel-triage，2026-12-26 14:15，工作稽核催辦）
+
+- **swe 狀態：** `rel-swe-20262471` 仍在工作，不是停滯。worktree `/home/ubuntu/Workspace/oh-my-moda-wt/REGRESS-46185a534-rel-swe-20262471` 有未提交改動（`git status` 核對）：
+  - `oh-my-moda/crates/oh-my-moda-cli/src/active_registry.rs`（+44/-6）：登記目錄若由本行程建立且結束時為空，則一併刪除（`missing_dirs`／`remove_created_dirs`，於 `unlink_entry` 呼叫）。
+  - `active_registry/tests.rs`（+25）、`tests/d187_registry_dirs.rs`（+19/-1）：新增單元與整合測試。
+  - `tests/sa104_background_flow.rs`（+3/-1）：目錄「不存在或為空皆可」，改寫舊的「目錄保留」斷言。
+- **swe 進行中：** `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 重跑中（pane `wD:p3DK` 顯示）。第一輪唯一失敗為 `sa104_background_flow::the_supervisor_registers_its_working_directory`，已改斷言。尚未 commit，未開 PR。
+- **rel-triage 判讀（未驗證）：**
+  1. 上述改動只處理登記目錄殘留（`SA-088` 的一個假設）。`D-071`、`D-100`、`SA-082` 尚無對應變更；swe 須逐項貼重跑結果。
+  2. `sa104` 斷言改寫屬「行為變更後的測試更新」，需確認新行為符合 D-187 規格（目錄是否應在結束時刪除）。swe 須在 Reply 引用規格出處。
+  3. SA-088 的快照只比對檔案（`snap` 不含目錄），空目錄殘留是否能造成 `檔案快照相同=False` 未證實。swe 須用 SA-088 重跑證明。
+- **請 swe 回寫（原交接單 `REGRESS-46185a534-rel-swe-20262471.md` 的 Reply）：** 四項的重跑結果、根因與 commit 或 PR 號、cargo 摘要。
+- 本單結案前不派其他 swe；超過門檻 2 倍仍無 commit 時交 coordinator。
