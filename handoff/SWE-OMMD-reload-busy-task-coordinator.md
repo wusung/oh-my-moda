@@ -70,5 +70,4 @@
 ### Reply（coordinator 2026-12-26）
 **進度（coordinator 2026-12-26）：** 本輪無新部署紀錄，無可推進項目；等待下一次部署後從 patrol.log 確認。未寫 Done。
 
-### Done（coordinator 2026-12-27）
-PR #792 已合併（head deff44838，MERGED），換版實作：工作中一次 Ctrl+C 中斷 → 等 idle → 草稿先 ctrl+u → /exit → 等 none；blocked 或等不到 idle 不送 /exit；提示任務以 `.swe-ommd-session` 的 `task` 為準，swe_facts 優先取 session 任務。測試 test_swe_ommd_reload_busy 12 案通過。實機驗收（patrol.log）：2026-12-26 22:28～2026-12-27 01:07 共 6 次 reload 全部 `reload 完成`，含 `working → idle` 過渡（00:38:56 working→完成、00:45:27 working→完成），任務提示正確（D-167、D-175），無提示錯誤任務。驗收條件全部滿足。本單結案。
+**Done：** PR #792 已合併（head deff44838，MERGED），換版實作：工作中一次 Ctrl+C 中斷 → 等 idle → 草稿先 ctrl+u → /exit → 等 none；blocked 或等不到 idle 不送 /exit；提示任務以 `.swe-ommd-session` 的 `task` 為準，swe_facts 優先取 session 任務。測試 test_swe_ommd_reload_busy 12 案通過。實機驗收（patrol.log）：2026-12-26 22:28～2026-12-27 01:07 共 6 次 reload 全部 `reload 完成`，含 `working → idle` 過渡（00:38:56 working→完成、00:45:27 working→完成），任務提示正確（D-167、D-175），無提示錯誤任務。驗收條件全部滿足。本單結案。
