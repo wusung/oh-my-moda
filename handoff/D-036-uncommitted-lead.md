@@ -52,3 +52,8 @@
 
 ### 稽核回覆（lead，2026-12-26，第 7 輪）
 - 結案不變。**Done：** 同上。
+
+### lead 確認（2026-12-26，STALE 稽核回覆）
+- qa 已依處置 (a) 完成並入庫：commit `a80036fb6`（只含 `oh-my-moda/tests/acceptance/D-036.sh`，未 `git add .`／`-A`／`-u`），訊息含 `D-036`。
+- `a80036fb6` 已核對在 main 內；`git status -- oh-my-moda/tests/acceptance/D-036.sh` 無輸出，工作樹乾淨。
+- lead 未另行 commit、未還原。**Done：** STALE 稽核確認完成，入庫完成，本單結案。

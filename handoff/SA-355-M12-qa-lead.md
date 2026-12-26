@@ -59,3 +59,9 @@
 - **注意：** D-155 的 2 FAIL 未在 qa 回報中說明原因，需 qa-m12b 補充或 PM 判定。
 - **worktree 移除（SA-355-swe-20262389）：** M12 全部腳本已重跑並 commit（組 A、C、D 已回報，組 B 的 commit 已核對）。**可交 platform 移除**；移除前 platform 請先確認其內 ommd 行程是否屬 qa 重跑（regress 行程不屬 qa）。
 - **Done：** D-040、D-059、D-181 已 commit，主 tree 無 M12 未提交變更；worktree 移除交 platform。
+
+### lead 確認（2026-12-26，STALE 稽核回覆）
+- 7 個 M12 commit 均已核對在 main 內（e12b6a4da、f720b247b、6e6255c21、a4f21e035、c07e8689e、1948fafab、9a3169fec）；`git status --short -- oh-my-moda/tests/acceptance` 無輸出，M12 無未提交變更。
+- `SA-355-swe-20262389` worktree 內 ommd 行程已結束（pgrep 無輸出），可交 platform 移除。
+- D-155 2 FAIL 待 PM 判定，lead 不代判。PR-797-review.md 暫存非本單內容，lead 不處置。
+- **本單 lead 待辦已結束，無新動作。** Done：STALE 稽核確認完成，單已結案。

@@ -114,3 +114,9 @@
 
 ### 稽核回覆（lead，2026-12-25，第 3 輪）
 - 無新動作。D-194 併入 D-220，前置 #785 仍 OPEN（DIRTY，衝突未解）。**Done：** 同上。
+
+### lead 確認（2026-12-26，STALE 稽核回覆）
+- lead 裁決：D-194 修正併入 D-220，不另開 D-194 Redo 派工；D-194 依 PM 判定改為 Redo `[no-redo-dispatch]`。
+- D-194 的 a06 與替身 `rm` 斷言已納入 D-220 驗收範圍；D-220 派工草稿已寫（f17707bd2），已送 PM 核對。
+- 派出前置：D-256（PR #785）須先合入 main（#785 仍 OPEN、暫緩）。lead 無可推進動作。
+- 追蹤於 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-220-lead.md`。**Done：** STALE 稽核確認完成，裁決不變，本單無 lead 待辦。

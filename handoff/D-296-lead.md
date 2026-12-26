@@ -76,6 +76,12 @@
 - 腳本修正（`tests/acceptance/D-200.sh` 的 `raw()` 跨行延續 SGR、`cells()` 以該狀態起算）由 qa 於本判定後執行，修正後重跑 #01b、#01c。
 - **Done：** D-296 作廢；腳本修正交 qa。
 
+### lead 確認（2026-12-26，STALE 稽核回覆）
+- PM 判定 D-296 作廢（commit `964035cd4`）：D-200 #01b、#01c 改判 PASS，產品渲染正確，驗收腳本判定錯誤。
+- D-296 不派修，本單無待辦。腳本修正（`raw()` 跨行延續 SGR、`cells()` 以該狀態起算）由 qa 於 PM 判定後執行。
+- 證據檔保留於 `/home/ubuntu/Workspace/ommd-sandbox/d296/`。
+- **Done：** STALE 稽核確認完成，本單已結案，無 lead 待辦。
+
 ### 證據檔
 - 重現：`/home/ubuntu/Workspace/ommd-sandbox/d296/repro-before.log`
 - 跨行解析重跑：`/home/ubuntu/Workspace/ommd-sandbox/d296/repro-stateful-before.log`
