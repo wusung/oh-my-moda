@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-844-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** fc3cf35b9efab9bf4a54ecfdcab5bd93077cb567
+**Review：** FAIL
+
+- D-220｜實作缺陷｜`find … -exec` 的 `{}` 代換少算長度，可耗盡記憶體。`oh-my-moda/crates/oh-my-moda-config/src/permission/protected/found.rs:51` 的 `marks` 只數「含 `{}` 的字詞數」，`:67` 以 `len + marks * with.len()` 扣預算；`replaced`（`:14`）卻換掉字詞內每一處 `{}`。輸入：起點為約 15,000 字元的路徑 `/aaa…`，命令 `find /aaa… -exec echo {}{}…{} \;`（單一字詞含 8,000 個 `{}`，整串約 3.1 萬字元）。預算 50,000 放行前兩種內容（約 16,007＋31,007），實際配置 8,000 × 15,001 ≈ 1.2 億個 `Ch`（數 GB），在權限判定階段就讓 ommd 記憶體耗盡或被系統終止；此判定沒有命令長度上限，各權限模式都會執行。修法：依 `{}` 的出現次數扣預算（或代換前先算出實際總長度），並加一個單一字詞含多個 `{}` 的回歸測試。（由程式碼推算，review 只讀，未實際執行。）
+
+其餘抽查的 AC-153-20～27 對應實作與測試，未發現其他需退回的項目。
+
+**備註：**
+- `permission_rules/bash/variants.rs` 的 `odd` 只認「以 `{` 開頭」的大括號：沒有變數指定時，`t{ouc,}h f` 這類字中大括號不會展開比對，有 `x=1;` 時才會；FR-153-37、38 未要求，且與模組註解「含大括號時也列出」的範圍不完全一致。
+- `docs/notes/swe/D-220.md` 與 PR 說明未記載 AC-153-27 要求的 release 判定時間（參考值 5 ms）。
