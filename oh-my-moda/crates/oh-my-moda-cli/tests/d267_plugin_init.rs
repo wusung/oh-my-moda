@@ -38,8 +38,15 @@ fn snapshot(s: &Sandbox) -> BTreeMap<String, Vec<u8>> {
     fn walk(dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
         for entry in std::fs::read_dir(dir).unwrap().flatten() {
             let (path, kind) = (entry.path(), entry.file_type().unwrap());
+            // D-187：ommd 登記目錄（狀態）排除；其祖先目錄只是父層，不列入比對，但仍遞迴
+            if path.ends_with(".local/state/oh-my-moda/active") {
+                continue;
+            }
+            let ancestor = path.ends_with(".local") || path.ends_with(".local/state") || path.ends_with(".local/state/oh-my-moda");
             let content = if kind.is_file() { std::fs::read(&path).unwrap() } else { format!("{kind:?}").into_bytes() };
-            out.insert(path.display().to_string(), content);
+            if !(kind.is_dir() && ancestor) {
+                out.insert(path.display().to_string(), content);
+            }
             if kind.is_dir() {
                 walk(&path, out);
             }

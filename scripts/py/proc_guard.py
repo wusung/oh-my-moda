@@ -1,15 +1,20 @@
 #!/usr/bin/env -S python3 -I
 """讀不到 cwd／exe 的同使用者行程（D-187）→ 清理腳本的「不確定就不刪」判準。
 
-起因：ommd 行程（D-187）讓同一使用者讀 /proc/<pid>/{cwd,exe,fd/*} 也被拒絕；stat、status、cmdline、environ 仍可讀。
+起因：ommd 行程（D-187）讓同一使用者讀 /proc/<pid>/{cwd,exe,fd/*,environ} 也被拒絕；stat、status、cmdline 仍可讀。
 清理腳本若把讀不到的連結當成「沒人在用」，會刪掉執行中 ommd 所在的目錄。
 
 判準（probe）：同 uid（status 的 Uid）、stat 可讀、cmdline 非空（排除核心執行緒／殭屍），且 cwd 或 exe 任一讀不到 → Unknown。
   Unknown.evidence＝可以推出它「可能在用」的路徑（已讀到的 cwd／exe，加上以下來源）：
     · cmdline 的絕對路徑參數（含 `--opt=/path`）
-    · environ 的 PWD、OLDPWD、TMPDIR（絕對路徑值）
+    · ommd 自己的登記（ommd_active.py：啟動時的 cwd、exe 與進入過的 worktree，pid_start 須相符）
+    · environ 的 PWD、OLDPWD、TMPDIR（絕對路徑值；讀得到時）
     · herdr pane_cwds（呼叫端給的 {pane_id: [cwd…]}，依 environ 的 HERDR_PANE_ID 對應；沒有就不加）
   不採用祖先行程的 cwd：父行程可能是 herdr 伺服器或已 cd 過的殼層，證據不可靠。
+  ommd 沒有登記、environ 也讀不到（登記寫入失敗、另一個 HOME）→ 位置不明，丟棄其他證據、涵蓋所有路徑。
+    例外：argv0 在 `target/<profile>/` 之下的開發版（cargo test 以隔離的 HOME 啟動，幾乎隨時都有）只用 argv 證據，
+    否則清理永久停擺；它的 cwd 是測試自己的暫存目錄，由各腳本的閒置門檻保護。
+  登記讀不到或格式錯誤 → probe 對該 ommd、unknowns 對整體都涵蓋所有路徑，並以 UNKNOWN 行印出原因。
   殘餘風險（PR-796 review 裁決，2026-12-24）：environ 與 argv 是行程啟動時的快照，行程之後 chdir 不會更新。
     若快照的 PWD 不指向它實際所在的 worktree，covers() 可能漏掉該 worktree。不改成「ommd 證據未排除即涵蓋全部」：
     swe-ommd 常駐，那會讓所有 worktree 永久 KEEP。接受此風險並由 lifecycle.md §7 記錄；swe-ommd 的 worktree 另由
@@ -27,9 +32,14 @@
 """
 import argparse
 import os
+import re
 import sys
 from pathlib import Path
 
+sys.path.append(str(Path(__file__).resolve().parent))
+import ommd_active as OA  # noqa: E402
+
+DEV_BUILD = re.compile(rb"/target/(?:[^/]+/){1,2}ommd\Z")   # 開發版執行檔（可含 --target 的三元組）
 ENV_KEYS = ("PWD", "OLDPWD", "TMPDIR")
 
 
@@ -60,8 +70,10 @@ def _norm(p):
 
 
 class Unknown:
-    def __init__(self, pid, comm, pane, evidence, ommd=False, ppid=None):
+    def __init__(self, pid, comm, pane, evidence, ommd=False, ppid=None, why="", registered=False):
         self.pid, self.comm, self.pane, self.evidence, self.ommd = pid, comm, pane, tuple(evidence), ommd
+        self.registered = registered   # 證據含 ommd 自己的登記，位置確定
+        self.why = why     # 涵蓋全部的原因（登記讀取失敗等），印在 UNKNOWN 行
         self.ppid = ppid   # /proc/<pid>/stat 第 4 欄；孤兒判定（ppid＝1）用
 
     def covers(self, path):
@@ -76,7 +88,7 @@ class Unknown:
 
     def line(self):
         ev = ";".join(self.evidence) or ("（無，無法定位；ommd 涵蓋全部）" if self.ommd else "（無，無法定位；不涵蓋）")
-        return f"UNKNOWN pid={self.pid} comm={self.comm} 證據={ev}"
+        return f"UNKNOWN pid={self.pid} comm={self.comm} 證據={ev}" + (f" 原因={self.why}" if self.why else "")
 
 
 def probe(d, uid=None, pane_cwds=None):
@@ -100,8 +112,8 @@ def probe(d, uid=None, pane_cwds=None):
     ev = [cwd, exe]
     for a in cmd.decode("utf-8", "replace").split("\0"):
         ev += [a, a.split("=", 1)[-1]]
-    env = {}
-    for kv in (_read(f"{d}/environ") or b"").decode("utf-8", "replace").split("\0"):
+    environ, env = _read(f"{d}/environ"), {}
+    for kv in (environ or b"").decode("utf-8", "replace").split("\0"):
         k, sep, v = kv.partition("=")
         if sep:
             env[k] = v
@@ -114,7 +126,18 @@ def probe(d, uid=None, pane_cwds=None):
     st = (_read(f"{d}/stat") or b"").decode("utf-8", "replace")
     tail = st.rsplit(")", 1)[-1].split()
     ppid = int(tail[1]) if len(tail) > 1 and tail[1].isdigit() else None
-    return Unknown(pid, comm, pane, ev, ommd=comm == "ommd" or argv0 == "ommd", ppid=ppid)
+    ommd, why, reg = comm == "ommd" or argv0 == "ommd", "", None
+    if ommd:
+        try:
+            reg = OA.paths_of(pid, os.path.dirname(d))
+        except OA.RegistryError as e:
+            ev, why = [], str(e)
+        else:
+            if reg is not None:
+                ev = sorted({*ev, *reg})
+            elif environ is None and not DEV_BUILD.search(cmd.split(b"\0", 1)[0]):
+                ev, why = [], "沒有登記"
+    return Unknown(pid, comm, pane, ev, ommd=ommd, ppid=ppid, why=why, registered=reg is not None)
 
 
 def unknowns(proc="/proc", uid=None, skip=(), pane_cwds=None):
@@ -124,6 +147,10 @@ def unknowns(proc="/proc", uid=None, skip=(), pane_cwds=None):
     except OSError:
         return [Unknown(0, "/proc 列舉失敗", "", [], ommd=True)]   # 無證據＋ommd → covers() 對所有路徑為真
     out = []
+    try:
+        OA.entries(proc=proc)
+    except OA.RegistryError as e:
+        out.append(Unknown(0, "ommd 登記", "", [], ommd=True, why=str(e)))
     for n in names:
         u = probe(Path(proc) / n, uid, pane_cwds)
         if u is not None:

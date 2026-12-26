@@ -85,6 +85,7 @@ class WtTargetGc(unittest.TestCase):
              "DISK_ALERT_PCT": alert, **env}
         r = subprocess.run([sys.executable, "-I", str(SCRIPT), "--root", str(self.root), "--wtd", str(self.wtd),
                             "--now", str(time.time() + ahead), *a], capture_output=True, text=True, env=e, cwd=self.t, timeout=120)
+        self.err = r.stderr
         return r.returncode, r.stdout.strip().splitlines()
 
     def fake_proc(self, *ps):
@@ -118,6 +119,23 @@ class WtTargetGc(unittest.TestCase):
         row = {pathlib.Path(x.split()[1]).name: x for x in out if x.startswith(("TARGET ", "KEEP "))}
         self.assertIn("pid 301", row["SA-1-swe-1"])
         self.assertTrue(self.has_target(held) and self.has_target(free), "乾跑不刪")
+
+    def test_registered_ommd_keeps_its_worktree(self):
+        """PR-834 review：部署版背景 ommd（ppid=1）依登記保護，磁碟壓力下也一樣；自己編出的孤兒照舊忽略；登記壞掉全部不刪。"""
+        held, free = self.wt("SA-1-swe-1"), self.wt("SA-2-swe-2")
+        proc = self.fake_proc()
+        FP.add(proc, 303, cmdline=("/home/u/.cargo/bin/ommd",), unreadable=("cwd", "exe", "environ"), start=77)
+        env = {"WT_TARGET_GC_PROC": proc, "WT_SWEOMMD_PROC": proc}
+        reg = FP.register(self.t, 303, 77, held / "oh-my-moda", "/home/u/.cargo/bin/ommd")
+        rc, out = self.run_gc(pct="0", **env)
+        self.assertEqual(self.classes(out), {"SA-1-swe-1": "KEEP", "SA-2-swe-2": "TARGET"}, out)
+        FP.register(self.t, 303, 77, held / "oh-my-moda", held / "oh-my-moda/target/debug/ommd")
+        rc, out = self.run_gc(pct="0", **env)
+        self.assertEqual(self.classes(out)["SA-1-swe-1"], "TARGET", out)
+        (reg / "303").write_text("broken\n")
+        rc, out = self.run_gc(pct="101", **env)
+        self.assertEqual(self.classes(out), {"SA-1-swe-1": "KEEP", "SA-2-swe-2": "KEEP"}, out)
+        self.assertIn("格式錯誤", self.err)
 
     def test_orphan_unreadable_ommd_released_only_under_pressure(self):
         """PR-796 review：孤兒 ommd（ppid=1、無 pane、讀不到 exe）在磁碟壓力下不永久擋 target 回收；normal 模式照舊 KEEP。"""

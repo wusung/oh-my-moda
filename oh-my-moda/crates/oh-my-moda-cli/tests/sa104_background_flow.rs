@@ -40,7 +40,7 @@ impl Env {
 
     fn cmd(&self) -> Command {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
-        for var in ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_MODEL", "OMMD_API_KEY", "OMMD_SETTINGS_FILE", "OMMD_BG_WORKER", "OMMD_BG_RESPAWN"] {
+        for var in ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_MODEL", "OMMD_API_KEY", "OMMD_SETTINGS_FILE", "OMMD_BG_WORKER", "OMMD_BG_RESPAWN", "XDG_STATE_HOME"] {
             cmd.env_remove(var);
         }
         cmd.env("HOME", self.dir.path().join("home"))
@@ -191,4 +191,22 @@ fn respawn_without_id_restarts_newest() {
     let out = env.run(&["respawn"]);
     assert!(out.status.success() && text(&out).0.contains(&format!("Respawned session {short}")), "{:?}", text(&out));
     assert!(alive(env.only_record().unwrap()["pid"].as_i64().unwrap()));
+}
+
+/// D-187: daemonizing changes the pid, so the supervisor registers its own
+/// working directory for the cleanup tools and removes the entry on exit.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_supervisor_registers_its_working_directory() {
+    let active = |env: &Env| env.dir.path().join("home/.local/state/oh-my-moda/active");
+    let env = Env::hanging();
+    let entry = active(&env).join(env.start_detached("hi")["pid"].to_string());
+    let text = wait_for(|| std::fs::read_to_string(&entry).ok().filter(|t| t.ends_with('\n')));
+    let cwd = env.dir.path().canonicalize().unwrap();
+    assert!(text.lines().any(|row| row.split_once('\t').is_some_and(|(_, path)| path == cwd.to_str().unwrap())), "{text}");
+
+    let env = Env::echo();
+    env.start_detached("hi");
+    wait_for(|| env.only_record().filter(|r| r["status"] == "exited"));
+    wait_for(|| (std::fs::read_dir(active(&env)).unwrap().count() == 0).then_some(()));
 }
