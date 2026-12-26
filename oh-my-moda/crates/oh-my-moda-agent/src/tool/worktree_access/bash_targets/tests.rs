@@ -155,7 +155,7 @@ fn read_only_commands_have_no_targets() {
 
 #[test]
 fn depth_limit_is_fail_closed() {
-    assert_eq!(script("echo x > a", MAX_DEPTH + 1, false), vec![d("echo x > a")]);
+    assert_eq!(script("echo x > a", MAX_DEPTH + 1, Cwd::Original), vec![d("echo x > a")]);
 }
 
 #[test]
@@ -213,4 +213,25 @@ fn cargo_fmt_and_rustfmt_path_operands() {
     assert_eq!(write_targets("cargo fmt -- /w2/src/lib.rs"), vec![p("/w2/src/lib.rs")]);
     assert_eq!(write_targets("cargo fmt --all"), Vec::<Target>::new());
     assert_eq!(write_targets("rustfmt /w2/src/lib.rs"), vec![p("/w2/src/lib.rs")]);
+}
+
+#[test]
+fn cwd_switch_makes_pathless_write_subcommands_targets() {
+    assert_eq!(write_targets("git reset --hard"), Vec::<Target>::new());
+    assert_eq!(write_targets("cd /w2 && git reset --hard"), vec![p("/w2")]);
+    assert_eq!(write_targets("cd /w2 && git clean -fdx"), vec![p("/w2")]);
+    assert_eq!(write_targets("cd /w2 && git checkout -f"), vec![p("/w2")]);
+    assert_eq!(write_targets("cd /w2 && git commit -am x"), vec![p("/w2")]);
+    assert_eq!(write_targets("cd /w2 && git stash"), vec![p("/w2")]);
+    assert_eq!(write_targets("cd /w2 && cargo clean"), vec![p("/w2")]);
+    assert_eq!(write_targets("cd /w1 && git commit -am x"), vec![p("/w1")]);
+    assert_eq!(write_targets("cd /w2 && git status"), Vec::<Target>::new());
+    assert_eq!(write_targets("cd /w2 && git -C /w1 reset --hard"), vec![p("/w1"), p("/w2")]);
+    assert_eq!(write_targets("cd /w2; cd /w1; git reset --hard"), vec![p("/w1")]);
+    assert_eq!(write_targets("cd sub && git reset --hard"), vec![d("sub")]);
+    assert_eq!(write_targets("cd; git reset --hard"), vec![d("reset --hard")]);
+    assert_eq!(write_targets("env -C /w2 git clean -fdx"), vec![p("/w2")]);
+    assert_eq!(write_targets("sudo -D /w2 git reset --hard"), vec![p("/w2")]);
+    assert_eq!(write_targets("env -iC /w2 cargo clean"), vec![p("/w2")]);
+    assert_eq!(write_targets("env -C /w2 cargo metadata"), Vec::<Target>::new());
 }
