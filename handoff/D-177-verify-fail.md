@@ -25,3 +25,14 @@ dev 不做：
 - 不改詢問文字、不影響判讀腳本。
 
 REQ：REQ-167-allow-managed-hooks-only.md、REQ-004-hooks.md，定案於 06b5e2ca5，無新修訂。rc.1 驗收 AC-167-01～14＋AC-004-13。
+
+## 重驗：PR #868 CI FAIL（run 51986744794）（head 6337d210a91cf5f05403b7ceb37a7b2befd6d12f）
+**來源：** 任務分支 `D-177-swe-20262494` 的 PR #868 CI FAIL（run 51986744794）（head 6337d210a91cf5f05403b7ceb37a7b2befd6d12f），PR https://github.com/wusung/oh-my-moda/pull/868
+**失敗項目**：CI FAIL（run 51986744794）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 1 ommd::commands::doctor::tests::doctor_emits_report_warnings run=51986744794 base=51974559505
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-177` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

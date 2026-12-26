@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-870-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** d962f3c26bf3c04ae94824b669b2d9dcd0a31d73
+**Review：** PASS
+
+判定：PR #870（pr/ommd-live-2，head d962f3c26bf3c04ae94824b669b2d9dcd0a31d73）將 swe-ommd 從「常駐試跑（成果不進系統）」改為「正式接任務，以 ommd 執行，成果經 task PR、review、CI 進入 main」，並同步更新 skill reference 與相關腳本。完整讀畢 diff（318 增／22 刪）與新增測試，未發現可重現的正確性缺陷；各改動與既有流程（lib-roles.sh、roles.md、swe_seq.py、swe_facts.py、merge_facts）內部一致，採 fail-closed（gh 查詢失敗即不派、試跑衝突不帶入、start.sh 遇 ommd 工作中即退），未刪除既有防護，亦無憑證外洩或無關改動。
+
+備註：
+- scripts/py/swe_ommd_dispatch.py 的 open_pr_heads 依賴 gh 與 GitHub 網路，查詢失敗會 FAIL 不派（fail-closed，設計取捨，非缺陷）。
+- scripts/swe-ommd-reload.sh 修正 SESS_ID 截斷（%-swe-*），使正式任務 <TaskID>-swe-<n> 不會被誤判為 mismatch（舊版 %-swe-ommd 無法截斷 formal 任務）。
+- scripts/swe_facts.py 新增 formal 任務交接單直接命中（<TaskID>-swe-<n>.md），避免誤找 *-swe-ommd.md。
+- scripts/ommd-watch-monitor.sh 移除「無違規則寫紀錄並叫醒 triage」的 else 分支（2026-12-27 決策，避免每 3 分鐘寫死紀錄）。
