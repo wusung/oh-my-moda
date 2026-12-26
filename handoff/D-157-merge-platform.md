@@ -32,3 +32,5 @@ safe mode 下 managed skills 被捨棄時回到預設，`auto_load` 從 false �
 
 不含 handoff/；不改 backlog／changelog；不合併 PR；不用 amend/rebase/force push。
 TASKPR OPEN
+
+**已合入：** PR #881 5d3d2f65a311563ad7f7cde4fd2f98404498ad26（pr_merge.py）
