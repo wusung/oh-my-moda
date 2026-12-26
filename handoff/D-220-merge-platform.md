@@ -2,9 +2,9 @@
 **PR:** #844 https://github.com/wusung/oh-my-moda/pull/844
 **分支：** D-220-swe-20262457
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-220-swe-20262457
-**Head：** 97982e364af708afee44f6c24b9b21e46c85bdd2
-**標題：** D-220: 權限規則第二階段，含 find -exec 位置參數判定
-**開立：** task_pr.py 2026-12-26 09:20:04（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** e7a618caef3c023ef72b8bc7eb873ca8a4532a85
+**標題：** [D-220] D-220: 權限規則第二階段，含 find -exec 位置參數判定
+**開立：** task_pr.py 2026-12-26 10:06:41（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-220
@@ -15,7 +15,7 @@ Bash 權限規則第二階段（REQ-153 FR-153-33～38、AC-153-20～27），含
 
 - **`deny`、`ask` 比對實際執行的命令：** `bash -c`、`bash <<<`、`eval`、`trap`、`find -exec` 等四種動作、`hash -p` 改名、`source <(…)`；開頭或前綴展開後可能為空（`$x touch f`、`touch$x f`、`{touch,f}`）；名稱由同一命令中的固定文字指定（`x=touch; $x f`）。內容看不出來時詢問，`-p` 拒絕。
 - **`allow` 收緊：** `Bash(find *)` 不放行 `-delete`、`-exec`、`-fprint` 等；`tee` 的目標比照 `>`；`<` 讀工作目錄外的檔案要有 `Read` 規則；`eval`、`exec`、`flock`、`ionice`、`setsid`、`trap`、`watch` 不由含 `*` 的規則放行。
-- **`acceptEdits` 逐段判定：** `touch a && touch b` 直接執行；有一段不是工作目錄內的檔案命令就照規則判定。
+- **`acceptEdits` 逐段判定：** `touch a && touch b` 直接執行；有一段不是工作目錄內的檔案命令就照規則判定。先執行 `mv`、`ln`、帶選項的 `cp` 時（含由規則放行的），後面的檔案命令、`<` 讀取與寫檔要有 `Read`、`Edit` 規則；迴圈、管線、背景執行時，寫在前面的也一樣（review 退回的兩項，另補規則放行、管線與背景三種）。
 - **關鍵路徑（a06）：** `find`、`xargs` 帶進腳本的路徑視為未知，`find . -exec sh -c 'rm -rf "$1"/*' _ {} \;` 判為刪除關鍵路徑。上述可能為空與變數指定的寫法也套用到刪除判定。
 - **另兩項：** `$'\U0000007e'` 讀 8 位十六進位；`env "D=/" sh -c …` 的引號內設定視為已知。
 
@@ -30,7 +30,7 @@ Bash 權限規則第二階段（REQ-153 FR-153-33～38、AC-153-20～27），含
 
 `d140_accept_edits_exec.rs` 的 `touch 'q*' && true` 原本預期拒絕，FR-153-36 逐段判定後改為執行；另補 `touch m2 && python3 -c pass` 仍拒絕。
 
-**完整測試：** 合併 main（393ce7797）後 `cargo check --workspace --tests` 通過；`cargo test --workspace` 只有上述 `d140` 一項失敗，更新預期後該檔重跑 5 項全過，沒有再跑一次全部。
+**完整測試：** 合併最新 main 後，`cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 全部通過。
 
 **判定時間（`--release`，20 次平均）：** 一般命令 0.11 ms、變數指定 0.05 ms、16 種組合 0.73 ms、巢狀 0.02 ms；參考值 5 ms。
 

@@ -27,3 +27,5 @@
 0.1.0 (oh my jet)
 ```
 exit=0；stderr 為空。
+
+**已合入：** PR #845 46185a5349033de0653ee333181616ef91e343d4（pr_merge.py）
