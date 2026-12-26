@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-873-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 48365de3c28cda2be3059c3dd3a5c7c2a735890e
+**Review：** PASS
+**備註：**
+- 新增 inline 規則僅認 Done／結案／作廢／取消／不需修；清單內 `**完成：**` 視為逐項進度、不結案（與 handoff.md 新增段落一致）。行首 `**完成：**` 仍由舊分支認定，行為未變，非缺陷。
+- `> ` 引用行一律不認；`**Done：**` 非清單開頭且未緊接全形句號（如 `- 完成後寫 **Done：** 摘要`）亦不認，皆由新測試 `test_bullet_and_after_sentence` 覆蓋。
+- `lib-roles.sh blk_closed` 與 `blocker_facts.py` 未在本 PR 改動，與現有測試的 `CM.BASE_RE.search` 與 shell 管線斷言保持一致。
