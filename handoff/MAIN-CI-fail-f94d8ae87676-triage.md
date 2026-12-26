@@ -17,5 +17,5 @@
 
 ## Reply
 
-**不需修：** 主 CI 失敗為偶發，非程式碼缺陷，無需修正與不派 swe。bdcf5177ca23..f94d8ae87676 間僅有 handoff 交接單，無 crates/ 程式碼變動；失敗測試 sa104_background_flow::the_supervisor_registers_its_working_directory 為 D-187 背景 supervisor 註冊工作目錄，時序敏感（spawn + wait_for 輪詢），主機負載高時登記檔寫入或輪詢易超時，重跑可能通過。依 TRIAGE-procedure step 3 不派 swe，不建立 verify-fail，不開 swe；下一個 main run 若剛好綠燈即視為已修。
+**不需修（由既有分支處理）：** main CI 失敗為產品競爭條件，非主機負載偶發：背景會話登記目錄時，父行程正在刪空目錄，`create_dir_all` 回 `File exists` 後沒有重試，會話就沒有登記（`the_supervisor_registers_its_working_directory`）。用戶 chat 2026-12-27 已找到根因並修，分支 `FLAKY-supervisor-registers-swe-20262498` 已在處理，請不要另派。bdcf5177ca23..f94d8ae87676 間無 crates/ 程式碼變動。不建立 verify-fail，不開 swe；等 `FLAKY-supervisor-registers-swe-20262498` 合入後主 CI 恢復。
 
