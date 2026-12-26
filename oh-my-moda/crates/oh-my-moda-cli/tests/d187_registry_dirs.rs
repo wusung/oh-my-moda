@@ -33,7 +33,7 @@ fn entered_worktrees_stay_registered_until_exit() {
     assert_eq!(dirs(&out, 0), [main.clone()], "啟動時");
     assert_eq!(dirs(&out, 2), [main.clone(), n1.clone()], "進入後主目錄與 worktree 都在使用中");
     assert_eq!(dirs(&out, 4), [main, n1], "離開後保留到行程結束");
-    assert_eq!(std::fs::read_dir(r.path(ACTIVE)).unwrap().count(), 0, "正常結束時刪除登記");
+    assert!(!r.path(ACTIVE).exists(), "正常結束時刪除登記檔與本行程建立的空目錄（不留殘留目錄）");
 }
 
 /// 在提示列等待輸入時收到 SIGTERM：MCP 伺服器仍會關閉（登記不得佔用訊號處置）；留下的登記由下一次啟動清掉。
@@ -62,4 +62,21 @@ fn sigterm_at_the_prompt_still_stops_mcp_servers() {
 
     assert_eq!(sb.run(&["-p", "hi"]).code, Some(0));
     assert_eq!(entries().count(), 0, "殘留的登記由下一次啟動清掉");
+}
+
+/// SA-088：`import codex --dry-run` 不得在使用者 HOME 留下任何檔案或目錄（登記目錄在結束時一併刪除）。
+#[test]
+fn dry_run_leaves_no_registry_directories_in_home() {
+    let home = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(home.path().join(".codex")).unwrap();
+    std::fs::write(home.path().join(".codex/config.toml"), "model = \"gpt-5\"\n").unwrap();
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_ommd"))
+        .args(["import", "codex", "--dry-run"])
+        .env("HOME", home.path())
+        .env_remove("XDG_STATE_HOME")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(!home.path().join(".local").exists(), "dry-run 不得在 HOME 留下 .local 目錄");
 }

@@ -208,5 +208,6 @@ fn the_supervisor_registers_its_working_directory() {
     let env = Env::echo();
     env.start_detached("hi");
     wait_for(|| env.only_record().filter(|r| r["status"] == "exited"));
-    wait_for(|| (std::fs::read_dir(active(&env)).unwrap().count() == 0).then_some(()));
+    // 登記檔與本行程建立的空目錄都已刪除（目錄不存在或為空皆可）。
+    wait_for(|| std::fs::read_dir(active(&env)).map_or(true, |mut d| d.next().is_none()).then_some(()));
 }
