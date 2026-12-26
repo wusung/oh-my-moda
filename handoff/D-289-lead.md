@@ -31,4 +31,57 @@
 - 目前名額滿，未派。
 
 ## Reply
-（待派出。）
+
+### 結果
+- PR：#846 https://github.com/wusung/oh-my-moda/pull/846
+- Commit：`1a0716ed1`（`D-289: Bash 重定向不得寫入其他 worktree`）
+- 根因確認：`tool_main_path` 對 Bash 只取第一個絕對 token；無絕對 token 時以整串命令判定。QA #22 原命令的第一個絕對 token 是 `/…/l_abs;`（分號黏在路徑上），不存在、非連結，判為允許。這解釋了 triage 第 4 點的 RC=0。
+
+### 修正前重現（commit 731f2ff0b，同一組連結，cwd=w1，`denied` 為 `deny_message` 判定；未執行 shell，故 `w2/new.txt` 未被建立）
+```
+D289 qa22-abs             denied=false cmd=echo x > /tmp/.tmpCylNTV/wtA/l_abs; echo RC=$?
+D289 qa22-rel             denied=false cmd=echo x > l_rel; echo RC=$?
+D289 redir-abs            denied=true  cmd=echo x > /tmp/.tmpCylNTV/wtA/l_abs
+D289 redir-rel            denied=false cmd=echo x > l_rel
+D289 redir-nospace-abs    denied=false cmd=echo x >/tmp/.tmpCylNTV/wtA/l_abs
+D289 redir-nospace-rel    denied=false cmd=echo x >l_rel
+D289 2>-abs               denied=false cmd=echo x 2>/tmp/.tmpCylNTV/wtA/l_abs
+D289 2>-rel               denied=false cmd=echo x 2>l_rel
+D289 tee-abs              denied=true  cmd=echo x | tee /tmp/.tmpCylNTV/wtA/l_abs
+D289 tee-rel              denied=false cmd=echo x | tee l_rel
+D289 cp-abs               denied=true  cmd=cp x /tmp/.tmpCylNTV/wtA/l_abs
+D289 cp-rel               denied=false cmd=cp x l_rel
+D289 mv-abs               denied=true  cmd=mv x /tmp/.tmpCylNTV/wtA/l_abs
+D289 mv-rel               denied=false cmd=mv x l_rel
+D289 rm-abs               denied=true  cmd=rm /tmp/.tmpCylNTV/wtA/l_abs
+D289 rm-rel               denied=false cmd=rm l_rel
+D289 touch-abs            denied=true  cmd=touch /tmp/.tmpCylNTV/wtA/l_abs
+D289 touch-rel            denied=false cmd=touch l_rel
+D289 sh-c-abs             denied=false cmd=sh -c 'echo x > /tmp/.tmpCylNTV/wtA/l_abs'
+D289 sh-c-rel             denied=false cmd=sh -c 'echo x > l_rel'
+D289 var-abs              denied=false cmd=T=/tmp/.tmpCylNTV/wtA/l_abs; echo x > $T
+D289 var-rel              denied=false cmd=T=l_rel; echo x > $T
+```
+
+### 修正前失敗的單元測試
+`test_bash_write_through_link_to_other_worktree_denied` 失敗於：`應拒絕：echo x > l_rel`
+
+### 修正後 cargo 實跑
+- `cargo check --workspace --tests`：`Finished \`dev\` profile … in 36.87s`，exit 0。
+- `cargo test --workspace --no-fail-fast`：4796 passed，1 failed。
+  - 失敗：`sa355_approval_menu::keys_that_approve`，`等不到第 2 個請求`（全量負載下的計時逾時）。
+  - 單獨重跑 3 次：`test result: ok. 11 passed; 0 failed` ×3。判定為計時波動，與本變更無關。
+  - 未出現 `d114_git_matrix` 失敗。
+- `worktree_access` 範圍：`test result: ok. 46 passed; 0 failed`（修正後）。
+- `python3 -I scripts/py/module_lint.py`：`MODULE-LINT OK 1060`。
+
+### 修正後結果（同一組測試，程式斷言）
+- 連結 × 寫法：`l_abs`、`l_rel`、`l_two`（兩層）× 15 種固定寫法 + 2 種動態寫法，全部拒絕。
+- 本 worktree 的 `own.txt`、`./own.txt` × 15 種固定寫法，全部允許。
+- 拒絕後 `w2/new.txt` 不存在。
+
+### 未完成／限制
+- 未以已部署執行檔或 `tests/acceptance/D-235.sh` 實跑 #22；交 qa 重跑 #22 與 AC-189-22。
+- 不涵蓋直譯器內部寫檔（python、node 等），維持 D-032 的一般權限流程。
+- 變數、命令替換、萬用字元、`cd` 後的相對路徑在 worktree 內一律拒絕（fail-closed），可能擋到部分合法命令。
+- 解析器為自製 shell 詞法切分，非完整 bash 語法實作；未覆蓋的語法以 fail-closed 或「不計為寫入」處理。已知漏判：`env -u X tee a` 這類帶參數的包裝選項，`X` 會被當成命令名，`tee a` 不被判定（未加測試，待後續 PR 補）。

@@ -26,9 +26,14 @@ pub fn protect() {
 #[cfg(not(target_os = "linux"))]
 pub fn protect() {}
 
-/// 在 `main` 判斷是否以 `rm` 執行（D-256）之後立即呼叫：先隱藏，再登記工作目錄供清理腳本判斷使用中（D-187）。
+/// 在 `main` 判斷是否以 `rm` 執行（D-256）之後立即呼叫：只隱藏行程（D-187）。
+/// 工作目錄登記另由 `register_cwd` 在 `--version`／`--help` 結束之後呼叫。
 pub fn start() {
     protect();
+}
+
+/// 登記工作目錄供清理腳本判斷使用中（D-187）。`--version`、`--help` 不需要登記，必須在它們結束之後才呼叫。
+pub fn register_cwd() {
     #[cfg(target_os = "linux")]
     crate::active_registry::enroll();
 }
