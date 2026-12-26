@@ -1,4 +1,5 @@
 **Task ID:** D-225
+**暫停：** 使用者 2026-12-26 指示由 chat 在原 worktree 直接修，推出新 head 後移除本行；不要派 swe。
 **來源：** 任務分支 `D-225-swe-20262343` 的 PR #736 review agent FAIL（head 39c3f0472ec912ed8ef73c7bbc990e11ac2226f4），PR https://github.com/wusung/oh-my-moda/pull/736
 **失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
 
@@ -69,5 +70,16 @@
 **退回原因：** 衝突
 
 **建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/D-225-swe-20262343 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-225-swe-20262343 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-225-swe-20262343 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-225` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #736 review agent FAIL（head 57a6022444dbc59a265cde513a7b545b055ed3f8）
+**來源：** 任務分支 `D-225-swe-20262343` 的 PR #736 review agent FAIL（head 57a6022444dbc59a265cde513a7b545b055ed3f8），PR https://github.com/wusung/oh-my-moda/pull/736
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-225｜實作缺陷｜`$'…'` 寫在 `${…}` 內時不解碼，deny、ask、受保護路徑與危險刪除看不到其中的命令（違反 FR-320-08、09）。重現:選用 bash，deny `Bash(touch *)`、bypassPermissions，執行 `echo ${HOME:$'a[\x24(touch x)]'}`。bash 解析時把 `$'…'` 換成 `'a[$(touch x)]'`，再當成位移算式計算而執行 `touch x`；判定結果卻是未命中。原因:`oh-my-moda/crates/oh-my-moda-config/src/bash_script/word.rs:365` 只跳過 `$'…'`，`word.rs:463` 與 `word.rs:439` 的 `math()` 拿未解碼的原文找命令替換，`\x24(` 不會被認成 `$(`；`written.rs` 只在整段展開是 `$'…'` 時解碼，`octal_decoded` 只認三位八進位。同一路徑也涉及 `${a[$'\x24(cmd)']}`、雙引號內的 `"${HOME:$'a[\x24(
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-225` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
