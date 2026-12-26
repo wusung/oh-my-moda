@@ -31,6 +31,7 @@ mod hooks;
 mod layout;
 mod loading;
 pub mod manifest;
+mod unsupported;
 pub use layout::version;
 pub use loading::{check_loadable, discover_loadable};
 
@@ -228,26 +229,28 @@ fn find_plugin_dirs(root: &Path) -> anyhow::Result<Vec<PathBuf>> {
 /// long as the skills are used.
 // Verified: discover function is public (pub) to ensure plugin command builds correctly
 pub fn discover(path: &Path) -> anyhow::Result<(Vec<SkillDefinition>, Option<tempfile::TempDir>)> {
-    let (skills, tempdir) = discover_any(path)?;
-    if skills.is_empty() {
+    let (skills, tempdir, present) = discover_any(path)?;
+    // FR-333-02：沒有技能但含有其他元件（MCP、代理、命令…）時仍可安裝與驗證。
+    if skills.is_empty() && !present {
         return Err(layout::not_found(path));
     }
     Ok((skills, tempdir))
 }
 
-/// 同 [`discover`]，但沒有任何技能時回傳空清單。
-fn discover_any(path: &Path) -> anyhow::Result<(Vec<SkillDefinition>, Option<tempfile::TempDir>)> {
+/// 同 [`discover`]，但沒有任何技能時回傳空清單；第三個值為外掛是否含有任何元件。
+fn discover_any(path: &Path) -> anyhow::Result<(Vec<SkillDefinition>, Option<tempfile::TempDir>, bool)> {
     let (scan_root, tempdir) = resolve_root(path)?;
     let mut skills = Vec::new();
     for dir in find_plugin_dirs(&scan_root)? {
         skills.push(skills::load_skill_from_dir(&dir)?);
     }
-    Ok((skills, tempdir))
+    let present = unsupported::present(&scan_root);
+    Ok((skills, tempdir, present))
 }
 
 /// 驗證有清單檔的外掛目錄中的技能，回傳數量；有清單就不要求有技能（D-264）。
 pub fn validate_optional_skills(path: &str) -> anyhow::Result<usize> {
-    discover_any(Path::new(path)).map(|(skills, _tempdir)| skills.len())
+    discover_any(Path::new(path)).map(|(skills, _tempdir, _present)| skills.len())
 }
 
 /// Validate a plugin path without loading anything (used for fail-fast checks).
