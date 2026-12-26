@@ -133,3 +133,12 @@
 - **排序插入：** SA-383 之後、D-288 之前 → D-220（High，v0.12.0）。
 - **#736（D-225）：** 歸屬 chat（使用者 2026-12-26 指示，在原 worktree 修，不派 swe），不在 swe 排程。
 - **Done：** D-256 結案；D-220 排程插入，待名額。
+
+### 最高優先：D-187-deploy-stderr（Highest，擋部署，lead，2026-12-26）
+- PM 登錄（backlog `5c3f0d890`，Pending，Highest）：`ommd --version` 在無 HOME 時 stderr 印警告，部署腳本以 `2>&1` 合併後比對版號，main `393ce77` 部署 FAIL。
+- 依據：triage `/home/ubuntu/Workspace/oh-my-moda/handoff/DEPLOY-393ce77-fail-triage.md`（判定：需修，ommd 實作）。
+- **已派：** triage 派出 `swe-20262463`（tab `wD:t3AN`，worktree `/home/ubuntu/Workspace/oh-my-moda-wt/D-187-fix-version-stderr-swe-20262463`），交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-187-fix-version-stderr-swe-20262463.md`。範圍：只修 `--version` stderr 與版號比對，不動 D-187 其他保護邏輯、不改 deploy 腳本。
+- **名額：** swe 4/4（`swe-20262447`、`swe-20262449`、`swe-20262462`、`swe-20262463`）。本項占用一格，屬 Highest 且擋部署，不因名額調整排序。
+- **D-187 列：** PM 指示維持 In Progress（lead 不改 D-187 狀態）。
+- **排序：** D-187-deploy-stderr 為第一順位（已執行）；其後 D-289（執行中，`swe-20262462`）→ D-290 → D-293 → D-292 → D-177 Redo（pump）→ D-114 Redo（pump）→ D-288 → D-291 → SA-384 → SA-407。
+- **Done：** Highest 項目已派出，排程記錄完成。
