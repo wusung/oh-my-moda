@@ -22,7 +22,7 @@ use crate::history::{estimate_tokens, thinking_tokens};
 
 /// NFR-094-03：自動壓縮關閉且上下文已滿時的明確提示。
 pub const OFF_FULL_NOTICE: &str =
-    "ommd: 自動壓縮已關閉（auto-compact window = 0），上下文已達窗口上限；請執行 /compact 手動壓縮或以 /autocompact 重新開啟。";
+    "ommd: 自動壓縮已關閉（auto-compact window = 0），上下文已達窗口上限；請以 /autocompact 重新開啟，或以 /clear 開啟新對話；/clear 不保留對話內容。";
 
 /// Parsed autocompact configuration.
 #[derive(Debug, Clone, PartialEq, Eq)]
