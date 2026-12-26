@@ -15,6 +15,7 @@ sys.path.append(str(PY))
 sys.path.append(str(pathlib.Path(__file__).resolve().parent))
 import fake_proc as FP  # noqa: E402
 import tmp_gc as T  # noqa: E402
+import ommd_active as OA  # noqa: E402
 
 H = 3600
 
@@ -31,6 +32,12 @@ class TmpGc(unittest.TestCase):
     def setUp(self):
         self.td = tempfile.TemporaryDirectory()
         self.t = pathlib.Path(os.path.realpath(self.td.name))
+        # 隔離 ommd 登記：HOME 指向暫存目錄，不讀真實使用者的登記
+        self.home = self.t / "home"
+        self.home.mkdir()
+        self.oldhome = os.environ.get("HOME")
+        self.oldxdg = os.environ.pop("XDG_STATE_HOME", None)   # 登記路徑：XDG_STATE_HOME 未設時用 HOME/.local/state
+        os.environ["HOME"] = str(self.home)
         self.tmp = self.t / "tmp"
         self.out = self.t / "outside"
         self.tmp.mkdir()
@@ -41,7 +48,31 @@ class TmpGc(unittest.TestCase):
 
     def tearDown(self):
         os.environ.update(self.saved)
+        if self.oldhome is None:
+            os.environ.pop("HOME", None)
+        else:
+            os.environ["HOME"] = self.oldhome
+        if self.oldxdg is not None:
+            os.environ["XDG_STATE_HOME"] = self.oldxdg
         self.td.cleanup()
+
+    # ── ommd 登記（D-187）：假 /proc（<proc>/<pid>/stat）＋登記檔，不讀真實行程 ──
+    def fake_proc(self, pid, start):
+        d = self.t / "proc" / str(pid)
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "stat").write_text(f"{pid} (ommd) " + " ".join(["S"] + ["0"] * 18 + [str(start)]) + "\n")
+        return self.t / "proc"
+
+    def register(self, pid, start, *paths):   # 列：cwd，再 exe（與 Rust active_registry 相同）
+        d = self.home / ".local/state/oh-my-moda/active"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / str(pid)).write_bytes("".join(f"{start}\t{p}\n" for p in paths).encode())
+
+    def run_reg(self, proc):
+        lines = []
+        res = T.run(self.tmp, self.now, True, refs_fn=lambda _t: (set(), []),
+                    reg_fn=lambda: OA.live_paths(proc=str(proc)), emit=lines.append)
+        return res, lines
 
     def age(self, p, hours):
         t = self.now - hours * H
@@ -66,7 +97,7 @@ class TmpGc(unittest.TestCase):
 
     def run_gc(self, apply=True, refs=None):
         lines = []
-        res = T.run(self.tmp, self.now, apply, refs_fn=refs or (lambda _t: (set(self.refs), [])), emit=lines.append)
+        res = T.run(self.tmp, self.now, apply, refs_fn=refs or (lambda _t: (set(self.refs), [])), emit=lines.append, reg_fn=lambda: [])
         return res, lines
 
     def test_old_unused_deleted_new_kept(self):
@@ -97,7 +128,7 @@ class TmpGc(unittest.TestCase):
         self.assertTrue(other.exists() and lookalike.exists())
         self.assertEqual(lines, [])
         d = self.mkdir("ommd-test-home-9", 10)
-        res = T.run(self.tmp, self.now, True, refs_fn=lambda _t: (set(), []), uid=os.getuid() + 1, emit=lambda _m: None)
+        res = T.run(self.tmp, self.now, True, refs_fn=lambda _t: (set(), []), uid=os.getuid() + 1, emit=lambda _m: None, reg_fn=lambda: [])
         self.assertTrue(d.exists(), "擁有者不是目前使用者不刪")
 
     def test_symlink_not_followed(self):
@@ -237,7 +268,7 @@ class TmpGc(unittest.TestCase):
         for p in (old, deep, too_deep, fresh, small, used):
             self.assertTrue(p.exists(), "大檔只警告不刪")
         ctx = Ctx()
-        push = T.pump(ctx, self.now, tmp=str(self.tmp), refs_fn=lambda _t: ({str(used)}, []))
+        push = T.pump(ctx, self.now, tmp=str(self.tmp), refs_fn=lambda _t: ({str(used)}, []), reg_fn=lambda: [])
         self.assertEqual(len(push), 1)
         k, cd, pane, msg = push[0]
         self.assertEqual((k, cd, pane), ("tmp-big", 3600, "wD:p12"))
@@ -248,7 +279,7 @@ class TmpGc(unittest.TestCase):
     def test_pump_no_big_no_push(self):
         self.mkdir("ommd-test-home-1", 10)
         ctx = Ctx()
-        self.assertEqual(T.pump(ctx, self.now, tmp=str(self.tmp), refs_fn=lambda _t: (set(), [])), [])
+        self.assertEqual(T.pump(ctx, self.now, tmp=str(self.tmp), refs_fn=lambda _t: (set(), []), reg_fn=lambda: []), [])
         self.assertIn("removed=1", ctx.lines[0])
 
     def test_proc_refs_sees_own_child(self):
@@ -275,7 +306,7 @@ class TmpGc(unittest.TestCase):
         free = self.mkdir("ommd-free-home", 10)
         f = self.fake_proc_gc((500, {"environ": {"PWD": str(held / "sub")}}))
         lines = []
-        res = T.run(self.tmp, self.now, True, refs_fn=lambda t: T.proc_refs(t, proc=str(f)), emit=lines.append)
+        res = T.run(self.tmp, self.now, True, refs_fn=lambda t: T.proc_refs(t, proc=str(f)), emit=lines.append, reg_fn=lambda: [])
         self.assertTrue(held.exists(), "讀不到 cwd／exe 的行程 PWD 在其中 → 不刪")
         self.assertFalse(free.exists(), "無關目錄照常回收")
         self.assertEqual(res["unknown"], [500])
@@ -286,14 +317,14 @@ class TmpGc(unittest.TestCase):
     def test_unknown_cmdline_path_protects(self):
         d = self.mkdir("ommd-settings-x", 10)
         f = self.fake_proc_gc((501, {"cmdline": ("ommd", "--data", str(d / "cfg.json"))}))
-        res = T.run(self.tmp, self.now, True, refs_fn=lambda t: T.proc_refs(t, proc=str(f)), emit=lambda _m: None)
+        res = T.run(self.tmp, self.now, True, refs_fn=lambda t: T.proc_refs(t, proc=str(f)), emit=lambda _m: None, reg_fn=lambda: [])
         self.assertTrue(d.exists())
         self.assertEqual(res["removed"], 0)
 
     def test_unlocated_unknown_keeps_everything(self):
         d = self.mkdir("ommd-test-home-u", 10)
         f = self.fake_proc_gc((502, {"cmdline": ("ommd",)}))   # 無 cwd／exe 證據、無 PWD：無法定位 → 全部保留
-        res = T.run(self.tmp, self.now, True, refs_fn=lambda t: T.proc_refs(t, proc=str(f)), emit=lambda _m: None)
+        res = T.run(self.tmp, self.now, True, refs_fn=lambda t: T.proc_refs(t, proc=str(f)), emit=lambda _m: None, reg_fn=lambda: [])
         self.assertTrue(d.exists())
         self.assertEqual((res["removed"], res["unknown"]), (0, [502]))
 
@@ -302,7 +333,7 @@ class TmpGc(unittest.TestCase):
         other = self.t / "elsewhere"
         other.mkdir()
         f = self.fake_proc_gc((503, {"unreadable": (), "cwd": str(other), "exe": str(other / "x")}))
-        res = T.run(self.tmp, self.now, True, refs_fn=lambda t: T.proc_refs(t, proc=str(f)), emit=lambda _m: None)
+        res = T.run(self.tmp, self.now, True, refs_fn=lambda t: T.proc_refs(t, proc=str(f)), emit=lambda _m: None, reg_fn=lambda: [])
         self.assertFalse(d.exists())
         self.assertEqual(res["unknown"], [])
 
@@ -310,7 +341,7 @@ class TmpGc(unittest.TestCase):
         d = self.mkdir("ommd-test-home-s", 10)
         f = self.fake_proc_gc((506, {"comm": "sshd-session", "cmdline": ("sshd-session",)}))   # 系統守護程序：無證據不涵蓋
         lines = []
-        res = T.run(self.tmp, self.now, True, refs_fn=lambda t: T.proc_refs(t, proc=str(f)), emit=lines.append)
+        res = T.run(self.tmp, self.now, True, refs_fn=lambda t: T.proc_refs(t, proc=str(f)), emit=lines.append, reg_fn=lambda: [])
         self.assertFalse(d.exists())
         self.assertEqual(res["unknown"], [506])
         self.assertTrue(any(ln.startswith("UNKNOWN pid=506 ") for ln in lines), lines)
@@ -319,7 +350,7 @@ class TmpGc(unittest.TestCase):
         self.mkdir("ommd-test-home-p", 10)
         ctx = Ctx()
         f = self.fake_proc_gc((504, {"environ": {"PWD": "/nowhere-else"}}))
-        T.pump(ctx, self.now, tmp=str(self.tmp), refs_fn=lambda t: T.proc_refs(t, proc=str(f)))
+        T.pump(ctx, self.now, tmp=str(self.tmp), refs_fn=lambda t: T.proc_refs(t, proc=str(f)), reg_fn=lambda: [])
         self.assertIn("unknown=504", ctx.lines[0])
 
     def test_proc_refs_seen_unknown_is_not_failure(self):
@@ -335,6 +366,57 @@ class TmpGc(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertRegex(r.stdout.splitlines()[-1], r"^TMP-GC DRY removed=1 keep=0 skipped=0 big=0 pct=\d+%$")
         self.assertTrue((self.tmp / "ommd-test-home-1").exists())
+
+    # R1：ommd 執行中（登記存活、pid_start 相符）→ 其工作目錄不刪
+    def test_registry_live_ommd_cwd_kept(self):
+        old = self.mkdir("ommd-test-home-r1", 7)
+        self.register(4242, 777, old)
+        res, lines = self.run_reg(self.fake_proc(4242, 777))
+        self.assertTrue(old.exists(), lines)
+        self.assertEqual((res["removed"], res["keep"], res["fail"]), (0, 1, ""))
+
+    # R6：登記的 exe 在 TMP 內、pid 存活、pid_start 相符（cwd 在別處）→ 該 TMP 目錄不刪
+    def test_registry_live_ommd_exe_kept(self):
+        old = self.mkdir("ommd-test-home-r6", 7)
+        self.register(4242, 777, self.t / "elsewhere", old / "bin" / "ommd")
+        res, lines = self.run_reg(self.fake_proc(4242, 777))
+        self.assertTrue(old.exists(), lines)
+        self.assertEqual((res["removed"], res["keep"], res["fail"]), (0, 1, ""))
+
+    # R2：沒有登記目錄 → 與改動前相同，閒置目錄照刪
+    def test_no_registry_deletes_as_before(self):
+        old = self.mkdir("ommd-test-home-r2", 7)
+        res, _ = self.run_gc()
+        self.assertFalse(old.exists())
+        self.assertEqual((res["removed"], res["fail"]), (1, ""))
+
+    # R3：pid 存在但 pid_start 不符（pid 被重用）→ 不視為使用中，照舊清除
+    def test_registry_pid_reuse_not_in_use(self):
+        old = self.mkdir("ommd-test-home-r3", 7)
+        self.register(4242, 999, old)
+        res, lines = self.run_reg(self.fake_proc(4242, 777))
+        self.assertFalse(old.exists(), lines)
+        self.assertEqual((res["removed"], res["fail"]), (1, ""))
+
+    # R4：登記目錄不可讀（此處以「非目錄」模擬）→ 不刪、回報原因
+    def test_registry_unreadable_fails_closed(self):
+        old = self.mkdir("ommd-test-home-r4", 7)
+        base = self.home / ".local/state/oh-my-moda"
+        base.mkdir(parents=True)
+        (base / "active").write_text("not a directory")
+        res, lines = self.run_reg(self.fake_proc(4242, 777))
+        self.assertTrue(old.exists(), lines)
+        self.assertEqual(res["removed"], 0)
+        self.assertIn("ommd 登記讀取失敗", res["fail"])
+
+    # R4b：登記檔格式錯誤 → 同樣失敗關閉
+    def test_registry_malformed_fails_closed(self):
+        old = self.mkdir("ommd-test-home-r4b", 7)
+        (self.home / ".local/state/oh-my-moda/active").mkdir(parents=True)
+        (self.home / ".local/state/oh-my-moda/active/4242").write_text("garbage\n")
+        res, lines = self.run_reg(self.fake_proc(4242, 777))
+        self.assertTrue(old.exists(), lines)
+        self.assertIn("格式錯誤", res["fail"])
 
 
 if __name__ == "__main__":

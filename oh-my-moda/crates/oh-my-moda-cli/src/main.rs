@@ -102,7 +102,8 @@ fn preprocess_print_argv(argv: Vec<String>) -> (Vec<String>, bool) {
 }
 
 fn main() {
-    oh_my_moda_config::rm_guard::enter(ommd_version()); // 以 `rm` 執行時不會返回（D-256）
+    oh_my_moda_config::rm_guard::enter(ommd_version()); // 以 `rm` 執行時不會返回（D-256），因此先於登記
+    oh_my_moda_cli::proc_privacy::start(); // 必須緊接在上一行之後（D-187）
     // D-018: the terminal line discipline keeps ECHO for the whole session;
     // typed characters echo per keystroke and erase/backspace works. No
     // session-wide echo guard anymore.

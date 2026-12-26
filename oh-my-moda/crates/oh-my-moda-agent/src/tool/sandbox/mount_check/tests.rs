@@ -29,3 +29,21 @@ fn mount_points_are_unescaped() {
     assert_eq!(unescape(br"/a\040b\134c\012"), b"/a b\\c\n");
     assert_eq!(unescape("/專案\\".as_bytes()), "/專案\\".as_bytes());
 }
+
+/// 兩種取得掛載編號的方法都與核心在 `fdinfo` 回報的相同（D-187）。
+#[test]
+fn mount_ids_match_the_kernel() {
+    let temp = tempfile::tempdir().unwrap();
+    for path in [Path::new("/"), Path::new("/dev/null"), temp.path()] {
+        let file = open_real(&path.canonicalize().unwrap()).unwrap();
+        let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{}", file.as_raw_fd())).unwrap();
+        let expected: u64 = info.lines().find_map(|line| line.strip_prefix("mnt_id:")?.trim().parse().ok()).unwrap();
+        if let Some(id) = mount_by_statx(&file).unwrap() {
+            assert_eq!(id, expected, "{}", path.display());
+        }
+        match mount_by_handle(&file) {
+            Ok(id) => assert_eq!(id, expected, "{}", path.display()),
+            Err(e) => assert_eq!(e.raw_os_error(), Some(libc::EOPNOTSUPP), "{}", path.display()),
+        }
+    }
+}

@@ -250,6 +250,10 @@ land --check 3; ok "lint job 不存在 → FAIL" last '^PR FAIL #3 CI job 未成
 mkpr pr/jobs scripts/jobs.sh j3; open_ pr/jobs "jobs" "$BODY"; HJ3=$(g rev-parse pr/jobs); approve 3 "ok" >/dev/null
 cires "$HJ3" 0 "$OKCI" 503; echo '{"jobs":[{"name":"scripts-e2e","status":"completed","conclusion":"cancelled"},{"name":"lint","status":"completed","conclusion":"success"}]}' > "$L/jobs-503.json"
 land --check 3; ok "scripts-e2e cancelled → FAIL" last '^PR FAIL #3 CI job 未成功（scripts-e2e=cancelled）'
+land --check 3; ok "同一 head 未重跑 → 走快取" last '未重跑 CI 查詢'
+echo success > "$L/run-503"; echo '{"jobs":[{"name":"scripts-e2e","status":"completed","conclusion":"success"},{"name":"lint","status":"completed","conclusion":"success"}]}' > "$L/jobs-503.json"
+land --check 3; ok "被取消的 run 重跑成功 → 快取失效、READY（#833）" last "^PR READY #3 $HJ3"
+rm -f "$L/run-503"
 
 echo "== 7 head 變動：CI 判定期間、合併當下；run commit≠head"
 printf 'cd %q && echo v4 > scripts/foo.sh && git commit -qam v4 && OMMD_PR_PUSH=1 bash %q --branch pr/fix-a --quiet >/dev/null\n' "$T/wt-pr_fix-a" "$R/scripts/push-remote.sh" > "$L/ci.advance"

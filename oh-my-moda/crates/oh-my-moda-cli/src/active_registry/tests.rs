@@ -1,0 +1,65 @@
+use super::*;
+
+#[test]
+fn parse_stat_start_reads_field_22_after_comm() {
+    // comm 含空白與括號：(a b) c)；第 22 欄 starttime＝12345
+    let stat = "42 (a b) c) S 1 42 42 0 -1 4194560 100 0 0 0 1 2 0 0 20 0 1 0 12345 0 0";
+    assert_eq!(parse_stat_start(stat), Some(12345));
+}
+
+#[test]
+fn parse_stat_start_rejects_short_or_bad_input() {
+    assert_eq!(parse_stat_start("42 (x) S 1"), None);
+    assert_eq!(parse_stat_start("no parens here"), None);
+}
+
+fn paths(list: &[&str]) -> Vec<PathBuf> {
+    list.iter().map(PathBuf::from).collect()
+}
+
+#[test]
+fn register_in_writes_one_row_per_path_and_creates_dir() {
+    let base = tempfile::tempdir().unwrap();
+    let dir = base.path().join("nested/active");
+    let path = register_in(&dir, 4242, 9, &paths(&["/tmp/wt", "/tmp/ommd"])).unwrap();
+    assert_eq!(path, dir.join("4242"));
+    assert_eq!(fs::read(&path).unwrap(), b"9\t/tmp/wt\n9\t/tmp/ommd\n");
+}
+
+#[test]
+fn prune_stale_removes_dead_and_reused_pids_only() {
+    let base = tempfile::tempdir().unwrap();
+    let me = std::process::id();
+    let start = parse_stat_start(&fs::read_to_string("/proc/self/stat").unwrap()).unwrap();
+    let file = register_in(base.path(), me, start, &paths(&["/tmp/live"])).unwrap();
+    let dead = register_in(base.path(), 2_000_000_000, 5, &paths(&["/tmp/dead"])).unwrap();
+    prune_stale(base.path());
+    assert!(file.exists() && !dead.exists());
+    // 行程仍在、內容無法解析：保留，清理腳本才會失敗關閉。
+    fs::write(&file, b"unparseable\n").unwrap();
+    prune_stale(base.path());
+    assert!(file.exists());
+    register_in(base.path(), me, start + 1, &paths(&["/tmp/reused"])).unwrap();
+    prune_stale(base.path());
+    assert!(!file.exists());
+}
+
+#[test]
+fn entered_directories_are_added_once_and_never_removed() {
+    let base = tempfile::tempdir().unwrap();
+    let start = paths(&["/repo", "/bin/ommd"]);
+    let file = register_in(base.path(), 4343, 77, &start).unwrap();
+    let mut r = Registration { file: file.clone(), pid_start: 77, paths: start };
+    for dir in ["/repo/wt", "/repo", "/repo/wt"] {
+        r.add(Path::new(dir)).unwrap();
+    }
+    assert_eq!(fs::read(&file).unwrap(), b"77\t/repo\n77\t/bin/ommd\n77\t/repo/wt\n");
+}
+
+#[test]
+fn failed_update_is_reported() {
+    let base = tempfile::tempdir().unwrap();
+    // 登記檔的位置被目錄佔住：寫入失敗。
+    let mut r = Registration { file: base.path().to_path_buf(), pid_start: 8, paths: paths(&["/a"]) };
+    assert!(r.add(Path::new("/b")).is_err());
+}

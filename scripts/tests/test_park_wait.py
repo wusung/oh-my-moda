@@ -9,7 +9,9 @@ import os
 import pathlib
 import subprocess
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 from test_swe_facts_stage_order import Repo, age
 
@@ -147,6 +149,17 @@ class Park(Repo):
         self.assertEqual(v, "HOLD", why)
         self.assertIn("301", why)
         self.assertNotIn("302", why)
+
+    def test_registered_ommd_in_worktree_holds(self):
+        """PR-834 review：environ 也讀不到時依登記判斷；在別處的不擋。"""
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"HOME": home}):
+            FP.add(self.proc, 303, cmdline=("/home/u/.cargo/bin/ommd",), unreadable=("cwd", "exe", "environ"), start=77)
+            FP.register(home, 303, 77, "/elsewhere")
+            self.assertEqual(self.ev()[0], "CLOSE")
+            FP.register(home, 303, 77, self.wt / "oh-my-moda")
+            v, why = self.ev()
+        self.assertEqual(v, "HOLD", why)
+        self.assertIn("303", why)
 
     def test_missing_worktree_holds(self):
         v, _ = PW.evaluate(self.ctx, LBL, TAB, "", PANES, 0, str(self.proc))

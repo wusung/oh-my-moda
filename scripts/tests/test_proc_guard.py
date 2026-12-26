@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 PY = pathlib.Path(__file__).resolve().parents[1] / "py"
 sys.path.append(str(PY))
@@ -24,9 +25,61 @@ class ProcGuard(unittest.TestCase):
         self.proc = self.t / "proc"
         self.proc.mkdir()
         self.wt = self.t / "wt" / "A-1"
+        env = mock.patch.dict(os.environ, {"HOME": str(self.t / "home")})   # 不讀這台機器真正的登記
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("XDG_STATE_HOME", None)
 
     def tearDown(self):
         self.td.cleanup()
+
+    HIDDEN = ("cwd", "exe", "environ")
+
+    def hidden(self, pid, *argv, start=77):
+        FP.add(self.proc, pid, cmdline=argv or ("/home/u/.cargo/bin/ommd",), unreadable=self.HIDDEN, start=start)
+
+    def test_registered_directories_are_evidence(self):
+        """PR-834 review：絕對路徑啟動、cwd／exe／environ 都讀不到，只有登記說得出它在哪裡。"""
+        self.hidden(520)
+        FP.register(self.t / "home", 520, 77, self.wt / "oh-my-moda", "/home/u/.cargo/bin/ommd")
+        for u in (PG.probe(self.proc / "520"), *PG.unknowns(str(self.proc))):
+            self.assertTrue(u.covers(self.wt))
+            self.assertFalse(u.covers(self.t / "other"))
+
+    def test_unregistered_ommd_covers_everything(self):
+        self.hidden(521)
+        FP.register(self.t / "home", 521, 1, self.wt)   # pid 被重用：登記不屬於這個行程
+        u = PG.probe(self.proc / "521")
+        self.assertTrue(u.covers(self.t / "other"))
+        self.assertIn("原因=沒有登記", u.line())
+
+    def test_development_build_only_covers_its_worktree(self):
+        for pid, exe in ((522, "target/debug/ommd"), (523, "target/x86_64-unknown-linux-gnu/release/ommd")):
+            self.hidden(pid, str(self.wt / exe))
+            u = PG.probe(self.proc / str(pid))
+            self.assertTrue(u.covers(self.wt), exe)
+            self.assertFalse(u.covers(self.t / "other"), exe)
+
+    def test_broken_entry_of_a_live_process_covers_everything(self):
+        self.hidden(524)
+        FP.register(self.t / "home", 524, 77, text="unparseable\n")
+        for u in (PG.probe(self.proc / "524"), PG.unknowns(str(self.proc))[0]):
+            self.assertTrue(u.covers(self.t / "other"))
+            self.assertIn("格式錯誤", u.line())
+
+    def test_broken_entry_of_a_dead_process_is_ignored(self):
+        FP.register(self.t / "home", 525, 77, text="77\t/a\nexe\t/b\n")
+        self.assertEqual(PG.unknowns(str(self.proc)), [])
+
+    def test_unreadable_registry_covers_everything(self):
+        d = FP.register(self.t / "home", 526, 77, self.wt)
+        d.chmod(0)
+        try:
+            u = PG.unknowns(str(self.proc))
+        finally:
+            d.chmod(0o700)
+        self.assertTrue(PG.covering(u, self.t / "other"))
+        self.assertIn("讀不到", u[0].line())
 
     def test_unreadable_same_uid_ommd_with_pwd_evidence(self):
         FP.add(self.proc, 500, environ={"PWD": str(self.wt / "oh-my-moda")})

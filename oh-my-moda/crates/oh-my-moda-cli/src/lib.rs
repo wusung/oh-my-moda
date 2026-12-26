@@ -1,3 +1,5 @@
+#[cfg(target_os = "linux")]
+pub mod active_registry;
 pub mod bottom_bar;
 pub mod cloud_session;
 pub mod dialogue;
@@ -11,6 +13,7 @@ pub mod markdown;
 pub mod memory;
 pub mod paste;
 pub mod pricing;
+pub mod proc_privacy;
 pub mod remote_client_addr;
 pub mod render;
 pub mod session;

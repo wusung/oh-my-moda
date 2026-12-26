@@ -44,3 +44,8 @@
 **狀態確認（lead，2026-12-25）：** PR #813（D-284）仍 OPEN，D-187 派工被其阻擋，lead 無可推進動作。#813 合入後依 `D-187-redo-lead.md` 派出。**Done：** 等待前置 PR，裁決不變。
 
 **稽核註記（lead，2026-12-25）：** 「task PR #804 沒有 OPEN PR」是 #804 已作廢（PR-CLOSE OK）的正常結果，不是待處理項。續做裁決（新分支）已定，撤下不做。派工待 #813 合入。
+
+## 退回第 4 次（head 5496480fe7b49bddf6699efc00f4bca77154295d）
+**來源：** 推進器：分支 `D-187-swe-20262441` 的 PR #834 第 4 次退回：與 main 衝突
+**先前退回的 head：** 29bedf64ae00、3652bedb614c、4dd141cb8f1d（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-187-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。

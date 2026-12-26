@@ -66,6 +66,7 @@ class SandboxGc(unittest.TestCase):
         e = {"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": str(self.t), "FAKE_DIR": str(self.t), "DISK_CLEAN_PCT": pct, **env}
         r = subprocess.run([sys.executable, "-I", str(SCRIPT), "--root", str(self.root), "--base", str(self.base),
                             "--now", str(self.now), *a], capture_output=True, text=True, env=e, cwd=self.t, timeout=120)
+        self.err = r.stderr
         return r.returncode, r.stdout.strip().splitlines()
 
     @staticmethod
@@ -114,6 +115,20 @@ class SandboxGc(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertEqual(self.classes(out), {"qa-held": "KEEP", "qa-free": "DEL"}, out)
         self.assertTrue(any("pid 301" in x for x in out), out)
+        self.assertTrue(held.exists() and free.exists())
+
+    def test_registered_ommd_protects_its_sandbox(self):
+        """PR-834 review：cwd／exe／environ 都讀不到、以絕對路徑啟動的 ommd，依登記保護；登記讀不到時全部不刪並印原因。"""
+        held, free = self.sandbox("qa-held", 40), self.sandbox("qa-free", 40)
+        proc = self.t / "proc"
+        FP.add(proc, 303, cmdline=("/home/u/.cargo/bin/ommd",), unreadable=("cwd", "exe", "environ"), start=77)
+        reg = FP.register(self.t, 303, 77, held, "/home/u/.cargo/bin/ommd")
+        rc, out = self.run_gc(WT_SWEOMMD_PROC=str(proc))
+        self.assertEqual(self.classes(out), {"qa-held": "KEEP", "qa-free": "DEL"}, out)
+        (reg / "303").write_text("broken\n")
+        rc, out = self.run_gc("--apply", WT_SWEOMMD_PROC=str(proc))
+        self.assertEqual(self.classes(out), {"qa-held": "KEEP", "qa-free": "KEEP"}, out)
+        self.assertIn("格式錯誤", self.err)
         self.assertTrue(held.exists() and free.exists())
 
     def test_pane_evidence_kept_at_apply_recheck(self):
