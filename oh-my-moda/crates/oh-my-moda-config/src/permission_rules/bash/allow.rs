@@ -211,7 +211,9 @@ impl Walker<'_, '_> {
         if is_test(&name.raw) {
             // `[ * ]` 展開成檔名後可能含 `-v` 等運算子；`[[ … ]]` 不展開
             let globs = name.raw != "[[" && cmd.words[last.min(cmd.words.len())..].iter().skip(1).any(ShellWord::is_wild);
-            let harmless = (is_plain_test(&words[last..]) && !globs) || self.is_harmless(cmd);
+            // 有任何展開都要詢問（FR-320-09），包含唯讀判定接受的 `$HOME`
+            let fixed = words[last..].iter().all(|w| w.expansions.is_empty());
+            let harmless = fixed && ((is_plain_test(&words[last..]) && !globs) || self.is_harmless(cmd));
             if harmless && cmd.written.redirects.is_empty() {
                 return Ok(());
             }

@@ -177,7 +177,7 @@ fn extended(writer: &mut Writer) -> String {
     }
 }
 
-/// `$x mm`、`${x}mm`、`mm$x` 在 `x` 是空的時候會執行 `mm`，`${x:-mm}` 也是；deny 不解析變數，由 D-220 處理。
+/// `$x mm`、`${x}mm`、`mm$x` 在 `x` 是空的時候會執行 `mm`，`${x:-mm}`、`<()mm` 也是；沒有擋下的是已知限制（Claude Code 也不擋，見 `docs/usage.md`）。
 /// 把這些 `mm` 換成別的名稱；剩下的 `mm` 若仍執行，就是真的漏擋。
 ///
 /// 其餘在字詞結尾的 `mm` 改成 `mm&&ww`：`${x:-⏎mm⏎}` 的值不會再切成兩個命令，所以不會執行。
@@ -257,13 +257,13 @@ fn compare(shell: &[&str], kinds: &[ShellKind], seed: u64, rounds: usize, write:
     wrong.retain(|(_, _, command)| {
         let real = batch.run(shell, &[without_values(command), without_values(command)]).contains(&true);
         if misses_only && !real {
-            println!("D-220 {command:?}");
+            println!("已知限制 {command:?}");
         }
         real
     });
     let later = found - wrong.len();
     let mut wrong: Vec<String> = wrong.into_iter().map(|(kind, what, command)| format!("{kind:?} {what} {command:?}")).collect();
-    println!("{shell:?} {seed}: {rounds} 個命令，執行後擋下 {ran}、看不懂 {unclear}、D-220 {later}、沒有執行也擋下 {excess}、放行 {allowed}、漏擋 {}", wrong.len());
+    println!("{shell:?} {seed}: {rounds} 個命令，執行後擋下 {ran}、看不懂 {unclear}、已知限制 {later}、沒有執行也擋下 {excess}、放行 {allowed}、漏擋 {}", wrong.len());
     wrong.sort_by_key(String::len);
     assert!(wrong.is_empty(), "{} 個漏擋，最短的幾個：\n{}", wrong.len(), wrong[..wrong.len().min(40)].join("\n"));
     assert!(misses_only || ran + unclear > rounds / 100, "執行的命令太少：{ran} {unclear}");

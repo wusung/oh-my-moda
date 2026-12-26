@@ -268,11 +268,6 @@ fn random_combinations_stay_within_limits() {
     let mut count = 0;
     while count < 300 && cpu_time() - start < Duration::from_secs(10) {
         let command = random.script(3);
-        if let Ok(only) = std::env::var("ONLY") {
-            if count.to_string() == only { for _ in 0..12 { judge(&format!("random {count}"), &command, SECOND * 9); } return; }
-            count += 1;
-            continue;
-        }
         judge(&format!("random {count}"), &command, SECOND);
         count += 1;
     }

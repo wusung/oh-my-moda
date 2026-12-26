@@ -102,11 +102,16 @@ impl Texts {
     fn within_limit(&mut self, text: &str) -> bool {
         const MAX_CHARS: usize = 50_000;
         self.later.chars += text.len() * index_readings(text);
-        let within = self.later.chars <= MAX_CHARS;
+        let within = self.later.chars <= self.budget(MAX_CHARS);
         if !within {
             self.give_up();
         }
         within
+    }
+
+    /// 受保護路徑的判定對同一個命令看兩次（寫入、檔案規則）。已經知道看不完、會從嚴處理時，不再花同樣的時間。
+    fn budget(&self, most: usize) -> usize {
+        if self.walked && self.later.hidden.gave_up { most / 4 } else { most }
     }
 
     fn give_up(&mut self) {
@@ -182,8 +187,7 @@ impl Texts {
     /// 找到的命令可能含有新的計算點與文字，所以重複到沒有新的內容為止。
     pub(super) fn search_later(&mut self, whole: &[String]) {
         const MAX_WORK: usize = 200_000;
-        // 受保護路徑的判定對同一個命令看兩次（寫入、檔案規則）
-        let mut work = if self.walked { MAX_WORK / 2 } else { MAX_WORK };
+        let mut work = self.budget(if self.walked { MAX_WORK / 2 } else { MAX_WORK });
         if self.later.hidden.posix {
             self.shell = ShellKind::Sh; // 兩種解讀都要算
         }
