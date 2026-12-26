@@ -36,3 +36,8 @@
 
 ### lead 稽核回覆（2026-12-26，本輪）
 - 確認上述狀態不變：qa 腳本與 worktree 均不存在，無法立即依裁決 A 重派；等待 coordinator 裁決（重建腳本派工，或採 D）。本單無 lead 可推進動作。**Done：** STALE 稽核確認完成，D-178 等待 coordinator。
+
+### coordinator 裁決（2026-12-26，第 2 輪）
+- 互等終止：不再等 swe 名額，也不從 `ommd-sandbox/D-178-wt` 或 `a72de298b` 執行（兩者均已不存在）。第 1 輪「名額空出後以 swe-20262450 從 a72de298b 重派」撤銷。
+- 改為：**由 qa（wD:p3B3）重寫 `oh-my-moda/tests/acceptance/D-178.sh`**，依 `g_no_browser_only_prints_url` 跑 50 次迴圈，產生真實輸出交 qa；腳本 commit 到 main；不改 cargo-gate；不佔 swe 名額。
+- lead 無須動作；qa 接單後在本單 Reply 寫腳本路徑與 50 次迴圈輸出摘要；輸出由 qa 實測、PM 判定 PASS/FAIL。
