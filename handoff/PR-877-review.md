@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-877-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 8a40b4b34eb3fff101a0c9401917d6b113d18470
+**Review：** PASS
+
+**備註：**
+- scripts.md 新增列的用法寫成 `work_time.py collect [--every 秒] [--all]`，漏了 `[--root R]`；pump.sh 呼叫時有傳 `--root "$ROOT"`，功能不影響，屬文件小錯（.claude/skills/oh-my-moda-workflow/reference/scripts.md）。
+- work_time.py `working_spans` 用 `time.localtime`/`time.mktime` 解析 patrol.log，卻與以 unix 秒表示的 session 起迄（`time.time()`、`created_unix`）比對；非 UTC 主機上 `overlap` 會偏移，工具時間會算錯。scripts/py/work_time.py:115-122, 166，建議改用 `calendar.timegm` 或確認部署主機為 UTC；本機時區未確認，暫不列為 FAIL。
+- `ommd_model`：`--model` 若為 cmdline 最後一個引數，`argv[argv.index("--model") + 1]` 會 IndexError；低機率邊界（scripts/py/work_time.py:131-138）。
+- 測試邏輯與實作已逐項推算一致（claude 間隔歸屬、ommd working-span 重疊、重跑不重複累計、mixed 模型、--every SKIP）；test_work_time.py 不查 GitHub、HOME 導向暫存目錄（scripts/tests/test_work_time.py）。

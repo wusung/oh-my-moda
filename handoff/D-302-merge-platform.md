@@ -23,3 +23,5 @@
 - AC-302-2：以第一種（content 必填）對齊 Claude Code。
 - AC-302-3：缺 content 時回明確錯誤，不重複失敗卡住。
 - AC-302-4：cargo check --workspace --tests、cargo test --workspace --no-fail-fast、module_lint.py 皆通過（已本機驗證）。
+
+**已合入：** PR #875 90fea7bb42ff0786dff758c0e8f393d4ed98d726（pr_merge.py）
