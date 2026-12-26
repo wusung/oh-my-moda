@@ -15,6 +15,7 @@ use std::io;
 use std::process::Stdio;
 use std::sync::atomic::AtomicU64;
 use std::time::Duration;
+use tokio::io::AsyncRead;
 use tokio::process::{Child, Command};
 
 /// SIGTERM 之後等待行程群組自行結束的寬限時間。
@@ -22,6 +23,9 @@ const GRACE: Duration = Duration::from_secs(2);
 /// 寬限期間的輪詢間隔。
 #[cfg(unix)]
 const POLL: Duration = Duration::from_millis(50);
+
+/// 逾時時，從各管線最多讀回這麼多 bytes 並附在錯誤訊息後（各自截斷）。
+const TIMEOUT_ECHO_BYTES: usize = 16 * 1024;
 
 /// 執行 `cmd`（擷取 stdout／stderr、stdin 為 null），超過 `limit` 即終止整個
 /// 行程樹並回傳逾時錯誤（訊息與先前 `tokio::time::timeout` 相同）。
@@ -49,8 +53,6 @@ pub(super) async fn run_limited(mut cmd: Command, limit: Duration, limits: Limit
         Ok::<_, io::Error>(Finished { status: status.code(), stdout: out, stderr: err, stored: limits.stored, group })
     };
     let res = tokio::time::timeout(limit, run).await;
-    // 逾時後不再等待讀取管線：脫離群組的程序可能仍持有管線。
-    drop((stdout, stderr));
     match res {
         Ok(Ok(output)) => {
             guard.disarm();
@@ -60,11 +62,47 @@ pub(super) async fn run_limited(mut cmd: Command, limit: Duration, limits: Limit
             guard.terminate(&mut child).await;
             Err(e.into())
         }
-        Err(elapsed) => {
+        Err(_elapsed) => {
+            // 逾時：先終止整個行程樹（孫程序一併結束），再把尚未讀出的
+            // stdout/stderr 讀出（子程序已終止，管線會 EOF），各自截斷後
+            // 附在錯誤訊息後，供模型判斷逾時前的進度。
             guard.terminate(&mut child).await;
-            Err(elapsed.into())
+            let out = read_remaining(&mut stdout, TIMEOUT_ECHO_BYTES).await;
+            let err = read_remaining(&mut stderr, TIMEOUT_ECHO_BYTES).await;
+            drop((stdout, stderr));
+            Err(anyhow::anyhow!(
+                "Command timed out after {}s (limit set by OMMD_BASH_TIMEOUT_SECS)\
+                \n\n--- stdout (truncated) ---\n{}\
+                \n--- stderr (truncated) ---\n{}",
+                limit.as_secs(),
+                out,
+                err,
+            ))
         }
     }
+}
+
+/// 讀取 `pipe` 中尚未取出的內容，最多 `max` bytes。子程序已終止，管線會
+/// EOF；讀到 EOF 或達到上限即停止。用於逾時時把先前產生的 stdout/stderr
+/// 附在錯誤訊息後。
+async fn read_remaining(pipe: &mut Option<impl AsyncRead + Unpin>, max: usize) -> String {
+    let Some(pipe) = pipe else { return String::new() };
+    let mut out = Vec::with_capacity(max.min(4096));
+    let mut chunk = vec![0u8; 64 * 1024];
+    while out.len() < max {
+        match tokio::io::AsyncReadExt::read(pipe, &mut chunk).await {
+            Ok(0) => break,
+            Ok(n) => {
+                let take = n.min(max - out.len());
+                out.extend_from_slice(&chunk[..take]);
+                if take < n {
+                    break;
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// 持有行程群組 ID（＝`sh` 的 pid）；未解除前被 drop 就終止整個行程樹。
@@ -160,3 +198,5 @@ fn taskkill(pid: u32) -> std::process::Command {
         .stderr(Stdio::null());
     c
 }
+#[cfg(test)]
+mod tests;
