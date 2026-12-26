@@ -8,8 +8,37 @@ use super::Word;
 pub(super) enum Cwd {
     /// 未切換目錄：相對路徑在外層 cwd（worktree 內）。
     Original,
+    /// 切換到外層 cwd 下的靜態相對路徑（`cd sub`）；其下的相對路徑解析為 `sub/<路徑>`。
+    Relative(String),
     /// 已切換到該字詞；`None` 表示無法靜態確定（`cd` 無參數、`cd -`、`pushd`、`popd`）。
     Changed(Option<Word>),
+}
+
+/// 切換到 `dir` 後的狀態。外層未切換或已是相對切換時，靜態相對路徑（不含 `..`）保留為相對路徑；其餘情況為 `Changed`。
+pub(super) fn enter(cur: &Cwd, dir: Option<Word>) -> Cwd {
+    let base = match cur {
+        Cwd::Original => Some(""),
+        Cwd::Relative(base) => Some(base.as_str()),
+        Cwd::Changed(_) => None,
+    };
+    match (base, dir) {
+        (Some(base), Some(d)) if !d.dynamic && plain_relative(&d.text) => Cwd::Relative(join(base, &d.text)),
+        (_, dir) => Cwd::Changed(dir),
+    }
+}
+
+/// 非空、非絕對、非 `~`／`-` 開頭、不含 `..` 的相對路徑。
+pub(super) fn plain_relative(t: &str) -> bool {
+    !t.is_empty() && !t.starts_with(['/', '~', '-']) && !t.split('/').any(|c| c == "..")
+}
+
+/// 串接相對路徑；`base` 為空時即為 `rel`。
+pub(super) fn join(base: &str, rel: &str) -> String {
+    if base.is_empty() {
+        rel.to_string()
+    } else {
+        format!("{base}/{rel}")
+    }
 }
 
 /// 包裝命令的目錄選項值：`Attached` 為同一參數內的值（`-C/dir`、`--chdir=dir`），`Next` 為下一個參數。

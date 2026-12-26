@@ -187,6 +187,20 @@ fn wrapper_option_values_are_skipped() {
 }
 
 #[test]
+fn relative_cd_resolves_relative_targets_under_original_cwd() {
+    assert_eq!(write_targets("cd oh-my-moda && cargo test"), vec![p("oh-my-moda")]);
+    assert_eq!(write_targets("cd oh-my-moda && git commit -am x"), vec![p("oh-my-moda")]);
+    assert_eq!(write_targets("cd oh-my-moda && echo x > f"), vec![p("oh-my-moda/f")]);
+    assert_eq!(write_targets("cd a; cd b; rm f"), vec![p("a/b/f")]);
+    assert_eq!(write_targets("cd a; cd b; touch f"), vec![p("a/b/f")]);
+    assert_eq!(write_targets("cd a; pushd b; touch f"), vec![d("f")]);
+    assert_eq!(write_targets("cd sub && rm ../f"), vec![d("../f")]);
+    assert_eq!(write_targets("cd ../x && echo x > f"), vec![d("f")]);
+    assert_eq!(write_targets("cd sub && echo x > /w2/f"), vec![p("/w2/f")]);
+    assert_eq!(write_targets("env -C sub rm f"), vec![p("sub/f")]);
+}
+
+#[test]
 fn wrapper_chdir_makes_relative_targets_dynamic() {
     assert_eq!(write_targets("env -C /w2 rm f"), vec![d("f")]);
     assert_eq!(write_targets("sudo -D /w2 rm f"), vec![d("f")]);
@@ -228,7 +242,9 @@ fn cwd_switch_makes_pathless_write_subcommands_targets() {
     assert_eq!(write_targets("cd /w2 && git status"), Vec::<Target>::new());
     assert_eq!(write_targets("cd /w2 && git -C /w1 reset --hard"), vec![p("/w1"), p("/w2")]);
     assert_eq!(write_targets("cd /w2; cd /w1; git reset --hard"), vec![p("/w1")]);
-    assert_eq!(write_targets("cd sub && git reset --hard"), vec![d("sub")]);
+    assert_eq!(write_targets("cd sub && git reset --hard"), vec![p("sub")]);
+    assert_eq!(write_targets("cd ../x && git reset --hard"), vec![d("../x")]);
+    assert_eq!(write_targets("cd sub && cd /w2 && git reset --hard"), vec![p("/w2")]);
     assert_eq!(write_targets("cd; git reset --hard"), vec![d("reset --hard")]);
     assert_eq!(write_targets("env -C /w2 git clean -fdx"), vec![p("/w2")]);
     assert_eq!(write_targets("sudo -D /w2 git reset --hard"), vec![p("/w2")]);

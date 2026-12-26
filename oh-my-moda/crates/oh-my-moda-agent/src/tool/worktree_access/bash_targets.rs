@@ -11,7 +11,7 @@ mod cwd;
 
 use std::env;
 
-use cwd::{chdir_option, writes_cwd, ChdirArg, Cwd};
+use cwd::{chdir_option, enter, join, plain_relative, writes_cwd, ChdirArg, Cwd};
 
 /// 巢狀深度上限（`sh -c` 內再 `sh -c`…）；超過即視為無法判定。
 const MAX_DEPTH: usize = 8;
@@ -139,7 +139,7 @@ impl State {
         // 重定向由外層 shell 先套用，不受包裝命令的目錄切換影響；之後的命令才比照 `cd` 處理。
         let (command, chdir) = command_start(words);
         if let Some(dir) = chdir {
-            self.cwd = Cwd::Changed(Some(dir));
+            self.cwd = enter(&self.cwd, Some(dir));
         }
         let Some((name, args)) = command.split_first() else {
             return;
@@ -149,7 +149,7 @@ impl State {
             return;
         }
         match name.text.as_str() {
-            "cd" => self.cwd = Cwd::Changed(operands(args).first().map(|w| (*w).clone())),
+            "cd" => self.cwd = enter(&self.cwd, operands(args).first().map(|w| (*w).clone())),
             "pushd" | "popd" => self.cwd = Cwd::Changed(None),
             n if ALL_ARGS.contains(&n) => self.push_operands(args, out),
             n if DESTINATION.contains(&n) => self.push_destination(MOVES.contains(&n), args, out),
@@ -182,8 +182,12 @@ impl State {
                 _ => Some(Target::Dynamic(w.text.clone())),
             };
         }
-        if matches!(self.cwd, Cwd::Changed(_)) && !w.text.starts_with('/') {
-            return Some(Target::Dynamic(w.text.clone()));
+        if !w.text.starts_with('/') {
+            return match &self.cwd {
+                Cwd::Original => Some(Target::Path(w.text.clone())),
+                Cwd::Relative(base) if plain_relative(&w.text) => Some(Target::Path(join(base, &w.text))),
+                _ => Some(Target::Dynamic(w.text.clone())),
+            };
         }
         Some(Target::Path(w.text.clone()))
     }
@@ -281,18 +285,20 @@ impl State {
 
     /// 切換目錄後，不帶路徑的寫入子命令（`cd /w2 && git reset --hard`）以切換後的目錄為寫入位置；目錄不可靠即 fail-closed。
     fn push_cwd_write(&self, cmd: &str, args: &[Word], out: &mut Vec<Target>) {
-        let Cwd::Changed(dir) = &self.cwd else {
+        if matches!(self.cwd, Cwd::Original) {
             return;
-        };
+        }
         let Some(i) = subcommand_index(args) else {
             return;
         };
         if !writes_cwd(cmd, &args[i]) {
             return;
         }
-        match dir {
-            Some(dir) => out.extend(self.classify(dir)),
-            None => out.push(Target::Dynamic(joined(args))),
+        match &self.cwd {
+            Cwd::Original => {}
+            Cwd::Relative(dir) => out.push(Target::Path(dir.clone())),
+            Cwd::Changed(Some(dir)) => out.extend(self.classify(dir)),
+            Cwd::Changed(None) => out.push(Target::Dynamic(joined(args))),
         }
     }
 
