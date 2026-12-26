@@ -106,3 +106,30 @@ async fn unknown_operation_errors() {
         .unwrap_err();
     assert!(err.to_string().contains("不支援的 operation"));
 }
+
+#[tokio::test]
+async fn create_schema_requires_content() {
+    let h = Harness::new();
+    let tool = &h.tool;
+    let schema = tool.input_schema();
+    let required = schema["required"].as_array().expect("required 應為陣列");
+    let has_content = required.iter().any(|v| v.as_str() == Some("content"));
+    assert!(
+        has_content,
+        "create 的 content 應列在 input_schema required 中（與 Claude Code TodoWrite 對齊）"
+    );
+}
+
+#[tokio::test]
+async fn create_without_content_returns_error() {
+    let h = Harness::new();
+    let tool = &h.tool;
+    let err = tool
+        .invoke(json!({ "operation": "create" }))
+        .await
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("create 需要 content 參數"),
+        "缺 content 時應回明確錯誤，不重複失敗卡住"
+    );
+}
