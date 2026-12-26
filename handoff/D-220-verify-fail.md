@@ -20,3 +20,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-220` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #844 review agent FAIL（head b3cd5e8361bf7f29341145bbaa9c2b52b6b54bf7）
+**來源：** 任務分支 `D-220-swe-20262457` 的 PR #844 review agent FAIL（head b3cd5e8361bf7f29341145bbaa9c2b52b6b54bf7），PR https://github.com/wusung/oh-my-moda/pull/844
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-220｜實作缺陷｜`find` 條件在括號內用 `-o` 時，起點被誤判為已排除，刪除家目錄的寫法不判為關鍵路徑。輸入:`find ~ \( -name x -o -type d \) -exec sh -c 'rm -rf "$1"' _ {} \;`，allow `Bash` 或 bypassPermissions。`oh-my-moda/crates/oh-my-moda-config/src/permission/protected/found.rs:90` 只在 `depth == 0` 時把 `-o`／`-or`／`,` 標為 `unsure`，第 92 行仍讓括號內的 `-name x` 設定 `excluded`，第 45 行因此得到 `includes_start = false`。剩下的候選只有「未知」與 `~/…`，兩者搭配 `rm -rf "$1"` 都不算關鍵路徑；但 `~` 本身符合 `-type d`，實際會執行 `rm -rf` 家目錄。違反 `docs/usage.md` 本 PR 新增的敘述「起點是家目錄、`/` 等關鍵路徑時，`rm -rf "
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-220` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

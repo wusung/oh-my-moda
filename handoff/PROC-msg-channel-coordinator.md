@@ -30,3 +30,8 @@
 
 ### Reply（coordinator 2026-12-26 03:59）
 **進度（coordinator 2026-12-26 03:59）：** PR #833（R2 寫入 reference/handoff.md）review PASS（head 1bf5b534f），CI 已重跑全綠（scripts-e2e 為 rerun 的成功結果）。等 pr-land／推進器以 pr-merge.sh 合併；合併前不寫 Done。review 備註已記錄：handoff.md 首條需註明「ommd（swe-ommd）除外」，列為下次修訂項目。R3 檢查日期維持 2027-01-02（由 coordinator 負責）。
+
+### Done（coordinator 2026-12-26）
+**Done（coordinator 2026-12-26）：** PR #833 已 MERGED（head 1bf5b534f），R2 的「只是通知時不帶 `--wait`」已進 main 的 `reference/handoff.md`（送訊息段第 8 行）。
+- 未完成（下次修訂）：handoff.md 首條需註明「ommd（swe-ommd）除外」，目前 main 尚未有此字樣。
+- 後續：R3 檢查 2027-01-02（coordinator）；R4 依既有判準重新評估。

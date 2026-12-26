@@ -19,3 +19,25 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-289` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #846 review agent FAIL（head 75c82ab065d0bc839c496e477c681b4a06aded8e）
+**來源：** 任務分支 `D-289-swe-20262462` 的 PR #846 review agent FAIL（head 75c82ab065d0bc839c496e477c681b4a06aded8e），PR https://github.com/wusung/oh-my-moda/pull/846
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-289｜實作缺陷｜靜態追程式碼所得（未執行）；前提:cwd 為 linked worktree w1，w2 為另一個 linked worktree。以下命令修正前拒絕（`is_write_command` 命中且第一個絕對 token 在 w2），修正後放行，違反 FR-189-24「檢查命令中的每一個寫入目標」與 D-028。(1) `env -C /abs/w2 rm f`（`sudo -D /abs/w2 rm f` 同類）:`bash_targets.rs:336-367`、`:376-377` 把目錄當選項值略過且不記錄目錄切換，`f` 以 w1 解析而放行，實際刪除 w2/f；應比照 `cd` 處理。(2) `cp -rt /abs/w2/dir a b`（`cp -t/abs/w2/dir a`、`ln -sft /abs/w2 a` 同類）:`:197-208` 只認獨立的 `-t`／`--target-directory`，合併或黏值寫法被當一般旗標略過，只判定最後一個參數，檔案寫進 w2。(3) `cargo fmt -- /abs/w2/src/lib.rs
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-289` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #846 review agent FAIL（head f327666228573c89a176e7b71c8f64ff6b344c85）
+**來源：** 任務分支 `D-289-swe-20262462` 的 PR #846 review agent FAIL（head f327666228573c89a176e7b71c8f64ff6b344c85），PR https://github.com/wusung/oh-my-moda/pull/846
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-289｜實作缺陷｜以下為靜態追程式碼所得（未執行），前提:cwd 為 linked worktree w1，w2 為另一個 linked worktree。(1) 刪掉既有保護且有資料遺失:`cd /abs/w2 && git reset --hard`（`git clean -fdx`、`git checkout -f` 同類；`env -C /abs/w2 git clean -fdx` 同理）修正前拒絕（`is_write_command` 命中 ` git `，第一個絕對 token 為 w2；env 寫法的第一個絕對 token 亦為 w2），修正後放行，w2 未提交內容遺失。原因:`worktree_access/bash_targets.rs:147`、`:138` 的 `cd`／`env -C` 只設 `cwd_changed`，`:151-154` 的 git／cargo 只在有路徑選項值或位置參數時產生目標；上述命令沒有目標，`write_targets` 為空。`cd /abs/w2 && git commit -am x`、`git stash`、`carg
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-289` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
