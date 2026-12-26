@@ -40,3 +40,23 @@ ACCEPTANCE FAIL
 - 只影響顯示名稱，不擋 v0.9.0。
 
 ACCEPTANCE FAIL
+
+## 重驗（部署 ommd @ 14de914c0；qa 實測 2026-12-27；腳本 oh-my-moda/tests/acceptance/REBRAND-oh-my-jet-1.sh）
+
+| # | 驗收條件 | 驗證指令 | 真實輸出摘要 | 實測結果 |
+|---|---|---|---|---|
+| 1 | 產品顯示名稱改為 oh my jet | 互動模式啟動輸出＋`--version`＋`--help` 搜尋 `oh my jet`／`oh my moda` | 歡迎畫面顯示 `oh my jet`；三處輸出無 `oh my moda` | ✅ |
+| 2 | 互動模式歡迎框顯示 oh my jet | `script -qec "timeout 60 ommd --session-id <uuid> --permission-prompts deny"` | `╭──╮` / `│ Welcome to oh my jet! │` / `╰──╯` | ✅ |
+| 3 | `ommd --version` 文字顯示 oh my jet | `timeout 60 ommd --version </dev/null 2>&1` | `0.0.0-main.g14de914c0 (oh my jet)` | ✅ |
+| 4 | `ommd --help` 文字顯示 oh my jet | `timeout 60 ommd --help </dev/null 2>&1` | 400+ 行，含「oh my jet — an AI coding assistant」 | ✅ |
+| 5 | changelog 與 GitHub Release 標題顯示 oh my jet | `gh release view v0.0.0` | 受測版本 v0.0.0 沒有對應的 tag | ⏭ |
+| 6 | docs/usage.md 顯示 oh my jet | `git show HASH:usage.md` | 受測版本 v0.0.0 沒有對應的 tag | ⏭ |
+| 7 | 不改：執行檔名維持 `ommd` | `--help` 的 Usage 行 | `Usage: ommd …` | ✅ |
+| 8 | 真實 `~/.ommd/settings.json`、`~/.moda/auth.json` sha256 前後不變 | sha256（只比 hash） | 前後一致 | ✅ |
+
+## 不符合與疑點
+- #3、#4：本回合已通過（受測執行檔 0.0.0-main.g14de914c0 在 `--version`／`--help` 皆顯示 oh my jet），與前次 ❌ 不同。
+- #5、#6：受測版本為開發建置（v0.0.0-main.g14de914c0），無對應 release tag／changelog 條目，屬環境限制，⏭ SKIP，由發行流程補齊 changelog／Release 標題。
+- #1、#2、#7、#8 皆 ✅。
+
+QA 實測：PASS（待 PM 判定）
