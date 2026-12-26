@@ -19,3 +19,21 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-858-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** b3888f12b95c80c67d155e43fb2673f9fb4d195c
+**Review：** PASS
+
+判定摘要：D-081（PR #858）全部改動圍繞 FR-081-11「以端點回報為準」與 X1／X1-dur 兩項缺陷修正，未引入與任務無關的改動，未刪除既有行為。
+
+- usage.rs `stats_from_history`：助手回覆有端點 usage 時輸入只採 `u.input_tokens`，pending 估算歸零；無 usage 時才退估算並標示 `estimated`；會話結尾殘留輸入亦估算並標示（符合 AC-081-13/14/15）。
+- payload.rs `count_history`：同一邏輯並累加 `total_api_duration_ms`，使 statusLine `cost.total_cost_usd` 與 `/usage` 花費採同一套 token 數（AC-081-17、X1 通過）。
+- interrupted.rs `generate_once`：以 `Instant` 計時並寫入 `generation.usage.api_duration_ms`；endpoint 未回報 usage 時建立僅含 duration 的紀錄（X1-dur 通過）。
+- traits.rs：`Usage` 新增 `api_duration_ms`（`#[serde(default)]`）並寫入 `to_api_json` / transcript。
+- response.rs / sse.rs：解析與合併 `api_duration_ms`。
+- 新增單元測試：usage/tests.rs endpoint-input 優先、中斷請求標示 estimated；statusline/tests.rs `count_history` 累加 `api_duration_ms`。
+- docs/notes/swe/D-081.md 補 2026-12-26 Redo 筆記，純文件。
+
+未見可重現的正確性缺陷、憑證、衝突標記、scripts／hooks／AGENTS.md 變動、巢狀重複目錄或備份暫存檔；兩核心函式皆 <100 行、檔案皆 <800 行，未超 module_lint 約束（依 diff 規模判斷；build/test/lint 由腳本另判）。
+
+備註：
+- interrupted.rs 的 elapsed 同時涵蓋 event-sink 觀察開銷，非純 API 網路耗時，屬計量粒度取捨，非缺陷。
+- 若同會話先出現無-usage 再出現有-usage 的助手回覆，session-level `estimated` 旗標會保持 true；此為既有語義，本 PR 未改變，且不影響 per-request token 數。
