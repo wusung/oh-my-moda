@@ -39,6 +39,7 @@ impl Agent {
         let inherited = skill.is_some().then(|| self.loaded_plugins.clone());
         if let Some(agent_tool) = tools.get("Agent").and_then(|t| t.as_any().downcast_ref::<AgentTool>()) {
             agent_tool.set_parent_plugins(inherited);
+            agent_tool.set_parent_mcp(self.mcp.clone()); // D-292
         }
         tools
     }
