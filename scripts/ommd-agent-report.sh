@@ -17,7 +17,7 @@ SOCK=${HERDR_SOCKET_PATH:-$HOME/.config/herdr/herdr.sock}
 SRC=oh-my-moda:ommd
 IDLE_RE='(?m)^(\[[^\]]*\] )?(>|❯) ?(⏵⏵ [^(\n]*\(shift\+tab to cycle\) esc to interrupt [0-9]+ agents)?$'   # 只用於舊版畫面（固定底部區不訂閱）；與 lib-roles.sh ommd_status 的 re 同步（v0.10.0-rc.1 提示改 ❯）
 BLOCK_TXT='Allow this action? [y/n]'
-IDLE_AFTER=${OMMD_TRIAL_IDLE:-600}
+IDLE_AFTER=${OMMD_TRIAL_IDLE:-120}
 
 ommd_pane() {   # 第一個有標記的 ommd tab 的第一個 pane
   local tabs panes m l t

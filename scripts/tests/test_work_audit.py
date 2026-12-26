@@ -812,6 +812,19 @@ class Pr(Base):
         self.ticket("Z-1-swe-8.md", body="**Task ID:** Z-1\n**分支：** Z-1-swe-8", age_min=20)
         self.assertEqual(self.status(f"{br}-swe-5")[0], "ORPHAN", "活著的 swe 做別的分支：仍 ORPHAN")
 
+    def test_swe_ommd_live_task_is_not_orphan(self):
+        self.ticket("D-61-swe-7.md", body="**Task ID:** D-61", age_min=20)
+        sess = self.root / "docs/coordination/.swe-ommd-session"
+        sess.parent.mkdir(parents=True, exist_ok=True)
+        sess.write_text("session=x\ntask=D-61-swe-7\n", encoding="utf-8")
+        self.set_tabs({**RESIDENT, "swe-ommd": "wD:o"})
+        self.assertEqual(self.status("D-61-swe-7")[0], "OK")
+        self.set_tabs({k: v for k, v in RESIDENT.items() if k != "swe-ommd"})
+        self.assertEqual(self.status("D-61-swe-7")[0], "ORPHAN", "swe-ommd tab 不在")
+        self.set_tabs({**RESIDENT, "swe-ommd": "wD:o"})
+        sess.write_text("session=x\ntask=D-62-swe-8\n", encoding="utf-8")
+        self.assertEqual(self.status("D-61-swe-7")[0], "ORPHAN", "ommd 在做別的任務")
+
     def test_closed_swe_label_not_matched_by_rel_ticket(self):
         # swe-7 tab 的最新派工單只取 *-swe-7.md，不含 *-rel-swe-7.md（label 撞號時誤把 rel-swe 單當成 swe-7 在做）
         self.ticket("R-1-backport-v0.8.0-rel-swe-7.md", body="**Task ID:** R-1-backport-v0.8.0", age_min=20)

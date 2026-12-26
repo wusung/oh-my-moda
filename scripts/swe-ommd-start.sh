@@ -3,7 +3,7 @@
 # 使用者 2026-12-05：「第1個 swe 用 ommd 跑」→「改為固定一個 swe-ommd，其他2個還是保持」——swe-ommd 常駐、不佔 swe 名額（moda 的 swe-N 上限見 lib-roles.sh CAP，2026-12-12 改 1、同日改 2、改回 1，2026-12-13 再改 2（使用者：「把 swe 改為2個。以免遇到類似問題」：單一 swe 卡住占滿名額））。
 # 用法（lead 執行；worktree 須已依 skill reference/roles.md swe-ommd 節從 main 建好）：
 #   bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-ommd-start.sh <worktree 絕對路徑> <user|auto>
-#   tab 名稱固定為 swe-ommd（使用者 2026-12-05：「把這個tab 取名為 swe-ommd」）；交接單命名 <TaskID>-swe-ommd.md，worktree／分支 <TaskID>-swe-ommd。
+#   tab 名稱固定為 swe-ommd（使用者 2026-12-05：「把這個tab 取名為 swe-ommd」）；正式任務（使用者 2026-12-27）交接單 <TaskID>-swe-<n>.md、worktree／分支 <TaskID>-swe-<n>（可開 task PR）；試跑一律 <TaskID>-swe-ommd。
 #   第二個參數＝ommd 權限模式，由 lead 決定（auto＝全部自動核准，ommd 無路徑隔離；user＝每次工具呼叫要人按 y，無人值守會卡住）。
 # 之後派工照常寫交接單；送訊息給這個 tab 時 herdr 認不得 ommd，lead 要用：
 #   herdr pane send-text <pane> "請執行 <交接單絕對路徑>" && herdr pane send-keys <pane> enter
@@ -16,7 +16,7 @@ L=swe-ommd; WT=${1:-}; PERM=${2:-}
   || { echo "SWE-OMMD SKIP 用法：$0 <worktree 絕對路徑> <user|auto>"; exit 2; }
 # 必須是從 main 開的任務 worktree（2026-12-07 前為 develop）（使用者 2026-12-05：「swe-ommd 要開新的 WT 工作，而不是在 main 直接開工」）
 WT=$(realpath "$WT")
-case "$WT" in "$ROOT-wt/"*-swe-ommd) ;; *) echo "SWE-OMMD SKIP worktree 必須是 $ROOT-wt/<TaskID>-swe-ommd（先 git -C $ROOT worktree add -b <TaskID>-swe-ommd $ROOT-wt/<TaskID>-swe-ommd main）"; exit 2 ;; esac
+[[ "$WT" =~ ^"$ROOT-wt/"[^/]+-swe-(ommd|[0-9]+)$ ]] || { echo "SWE-OMMD SKIP worktree 必須是 $ROOT-wt/<TaskID>-swe-<n>（正式任務）或 <TaskID>-swe-ommd（試跑）（先 git -C $ROOT worktree add -b <TaskID>-swe-ommd $ROOT-wt/<TaskID>-swe-ommd main）"; exit 2; }
 br=$(git -C "$WT" branch --show-current 2>/dev/null)
 [ "$br" = "$(basename "$WT")" ] || { echo "SWE-OMMD SKIP $WT 的分支是「${br:-非 git worktree}」，應為 $(basename "$WT")"; exit 2; }
 cwd=$WT; [ -d "$WT/oh-my-moda" ] && cwd=$WT/oh-my-moda
@@ -39,7 +39,7 @@ touch "$COORD/.ommd-tab-$L"
 SID=$(cat /proc/sys/kernel/random/uuid)
 printf 'session=%s\ncwd=%s\nperm=%s\nbin=%s\ntask=%s\n' "$SID" "$cwd" "$PERM" "$(jq -r '.hash // ""' "$HOME/.local/state/oh-my-moda/deployed.json")" "$task" > "$COORD/.swe-ommd-session"   # bash-ok: 讀取 deployed.json 部署 hash 寫入 session bin 欄（swe-ommd 常駐腳本既有慣例；與 scripts/release-status.sh 第 12 行同樣模式）
 case "$(timeout 10 ommd-moda --help </dev/null 2>&1 | head -200)" in *' --task '*) TA=" --task \"$task\"" ;; *) TA= ;; esac   # D-031：部署中的 ommd 支援 --task（D-030，v0.9.0 起）才傳，否則 ommd 啟動即報 unexpected argument
-command herdr pane run "$pane" "cd $cwd && OMD_MAX_ITERATIONS=${OMD_MAX_ITERATIONS:-100} OMMD_TRUST_WORKSPACE=1 ommd-moda --session-id $SID $(ommd_perm_flags "$PERM") --name \"$task\"$TA" >/dev/null
+command herdr pane run "$pane" "cd $cwd && $OMMD_LIVE_ENV ommd-moda --session-id $SID $(ommd_perm_flags "$PERM") --name \"$task\"$TA" >/dev/null
 for _ in $(seq 1 20); do [ "$(ommd_status "$pane")" = idle ] && break; sleep 2; done
 log swe-ommd "start $L $pane cwd=$cwd perm=$PERM（$(ommd_status "$pane")）"
 echo "SWE-OMMD STARTED $pane（$L，cwd $cwd，session $SID，$(ommd_perm_flags "$PERM")，狀態 $(ommd_status "$pane")）"

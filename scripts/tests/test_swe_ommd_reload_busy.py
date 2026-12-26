@@ -248,6 +248,29 @@ class TaskChoice(ReloadBusy):
         self.assertIn("SWE-OMMD-RELOAD DONE", r.stdout)
         self.assertIn("已提示繼續 SA-329-5", r.stdout)
 
+    def test_live_task_prompts_its_own_ticket_with_long_bash_limit(self):
+        """正式任務（<TaskID>-swe-<n>）：提示自己的單，不拿較新的別單；啟動帶放寬的 Bash 逾時。"""
+        self.session("SA-329-5-swe-20269001")
+        self.ticket("SA-329-5-swe-20269001.md", "SA-329-5", ago=7200)
+        self.ticket("SA-329-4-swe-ommd.md", "SA-329-4", ago=60)
+        r, log = self.reload("idle")
+        self.assertIn("DONE", self.last_line(r))
+        sent = " ".join(self.texts(log))
+        self.assertIn("SA-329-5-swe-20269001.md", sent)
+        self.assertNotIn("SA-329-4", sent)
+        runs = [e for e in log if e[0] == "run"]
+        self.assertTrue(runs and "OMMD_BASH_TIMEOUT_SECS=1800 " in runs[-1][-1], runs)
+
+    def test_live_task_with_open_pr_is_not_mismatch(self):
+        """正式任務已開 PR（有 <分支>-merge-platform.md）→ 仍認得是同一任務（PR #870 review）。"""
+        self.session("SA-329-5-swe-20269001")
+        self.ticket("SA-329-5-swe-20269001.md", "SA-329-5", ago=7200)
+        (self.h / "SA-329-5-swe-20269001-merge-platform.md").write_text(
+            f"**分支：** SA-329-5-swe-20269001\n**Worktree:** {self.root}-wt/SA-329-5-swe-20269001\n", encoding="utf-8")
+        r, _ = self.reload("idle")
+        self.assertIn("DONE", self.last_line(r))
+        self.assertNotIn("找不到交接單", r.stdout)
+
     def test_session_task_finished_no_continue_prompt(self):
         """session 任務已合入（PR 紀錄有「已合入」且晚於派工單）→ 不提示繼續。"""
         self.session("SA-329-5-swe-ommd")
