@@ -364,6 +364,7 @@
 |沙箱違規報告抑制、受管讀取路徑與檢視模式鍵|`sandbox.ignoreViolations`、`sandbox.filesystem.allowManagedReadPathsOnly`、`viewMode`【來源: https://code.claude.com/docs/en/settings-reference.md（2026-12-26 重新擷取）；REQ-073 第 87 行已延後 ignoreViolations；ommd 原始碼與 REQ 無命中】|未實作（SA-406 Blocked，PM 2026-12-26 採用：違規報告延後；viewMode 不實作、只接受；skipWebFetchPreflight 核准不適用；FR-343-02 待 SA-340）|REQ-343-sandbox-violation-report-view-mode.md|
 |既有功能的設定鍵缺口（IDE、agent view、語音、跨機器）|`autoConnectIde`、`autoInstallIdeExtension`（REQ-041）、`disableAgentView`、`leftArrowOpensAgents`（REQ-084）、`voiceEnabled`（REQ-089）、`isolatePeerMachines`（REQ-148）【來源: https://code.claude.com/docs/en/settings-reference.md（2026-12-26 擷取）；ommd 原始碼與 REQ 完整鍵名無命中】|未實作（PM 裁決，SA-407：OQ-1 `/config` 不顯示未實作的鍵；OQ-2 voiceEnabled 延後，只讀取不生效）|REQ-344-feature-key-gaps-cc-2.1.358.md|
 |受管供應商允許清單|managed `allowedProviders`（官方 v2.1.285+）：啟動、登入與會話中切換供應商時拒絕未列出者；拒絕訊息含來源與下一步【來源: https://code.claude.com/docs/en/settings-reference.md（2026-12-26 擷取）；ommd 原始碼與 REQ 完整鍵名無命中】|未實作（PM 裁決，SA-408：OQ-1 值域採 ommd 內部名稱至少 moda，對照表待 lead 填附錄 A；OQ-2 空清單全部拒絕；OQ-3 登入檢查適用 moda 登入，無登入流程者於呼叫前檢查）|REQ-345-managed-allowed-providers.md|
+|受管政策輔助程式|managed `policyHelper`（`path`、`timeoutMs`、`refreshIntervalMs`）：啟動前執行管理員部署的程式，stdout 的 `managedSettings` 作為 managed 來源；失敗即拒絕啟動【來源: https://code.claude.com/docs/en/settings-reference.md（2026-12-26 擷取）；ommd 原始碼與 REQ 無命中】|未實作（待 PM 裁決是否採用，安全面；OQ-1 採用與否；OQ-2 path 規則待補；OQ-3 managed 來源僅檔案）|REQ-346-managed-policy-helper.md|
 
 ## Changelog 比對紀錄
 
@@ -658,4 +659,4 @@
   - 已有條文提及（名稱命中）：`sandbox.credentials.*`、`sandbox.network.allowUnixSockets`、`strictAllowlist`、`enableWeakerNetworkIsolation`、`allowLocalBinding`（REQ-073）；`allowAppleEvents`、`allowMachLookup`（macOS，REQ-341／343 延後）；`strictPluginOnlyCustomization.*`（REQ-165）；`sandbox.network.allowLocalPorts`（REQ-269）。
   - 缺口 REQ-345：`allowedProviders`（managed 供應商允許清單，官方 v2.1.285+；ommd 供應商對應表與空清單語意列 OQ）。
   - 不適用：`agentPushNotifEnabled`（Remote Control 行動推播，ommd 無 Remote Control）；`gatewayInternalNetworks`（gateway 登入相關，gateway 不採用，見 REQ-101／REQ-284 SA-302）；`forceRemoteSettingsRefresh`（server-managed settings 由 claude.ai 組織後台下發，ommd 無此來源；同 2026-12-24 `server-managed-settings` 判定）。
-  - 需 PM 另案裁決：`policyHelper.path`／`refreshIntervalMs`／`timeoutMs`。官方語意為 managed 設定由外部執行檔產生，屬於執行外部程式取得政策的安全面，ommd 未實作，不在本輪判定為缺口或不適用。
+  - 缺口 REQ-346：`policyHelper`（managed 外部輔助程式產生政策；`path`／`timeoutMs`／`refreshIntervalMs`）。屬執行外部程式的安全面，採用與否待 PM 另案裁決（OQ-1）；未裁決前不列為不適用。
