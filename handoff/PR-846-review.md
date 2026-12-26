@@ -19,3 +19,17 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-846-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** a099a9c9dadb3aabfef9d7cf1706133697a681c6
+**Review：** FAIL
+
+- D-289｜實作缺陷｜靜態追程式碼所得（未執行）；前提：cwd 為 linked worktree w1，w2 為另一個 linked worktree。(1) 本 head 新增的相對 cd 解析造成繞過：`(cd sub); echo x > l_rel`（l_rel 是 w1 內指向 `../wtB/new.txt` 的連結）。`bash_targets.rs` 的 `script`／`State::command` 把括號只當分隔，`Cwd::Relative("sub")` 不隨子殼層結束而還原，目標被判為 `sub/l_rel`（不存在）而放行，實際寫入 w2/new.txt；前一 head 判為 Dynamic 會拒絕。違反 FR-189-19、FR-189-24（子殼層中的每一段）。(2) 刪掉既有保護：`git archive -o /abs/w2/f HEAD`（`cargo vendor /abs/w2/vendor` 同類）修正前拒絕（命中 `git `／`cargo `，第一個絕對 token 在 w2），現在放行並寫入或覆寫 w2 的檔案；`archive`、`vendor` 不在 `PATH_SUBCOMMANDS`，`-o` 不在 `PATH_OPTIONS`。(3) 靜態絕對路徑 `cd` 後的寫入仍被誤拒：`cd /abs/w1 && echo x > f`（`cd /tmp && echo x > f`、`cd <主工作樹> && echo x > f` 同類）得到 `cannot determine the write target of 'f'`，預期放行，修正前放行。`cwd.rs` 的 `enter` 對絕對路徑只給 `Changed`，`classify` 把其下相對路徑一律列為 `Dynamic`。違反 FR-189-24「路徑須處理……相對路徑，以及前面的 `cd`」與「寫入主工作樹：不擋」，也超出 D-289-lead.md 裁決的 fail-closed 範圍（變數、命令替換、解析失敗）。(4) 本 worktree 內的常用 git 寫法被誤拒：`git reset --hard @{u}`（`git reset HEAD@{1}`、`git checkout @{-1}` 同類）。`Lexer::word` 遇 `{` 一律設 `dynamic`，`reset`／`checkout` 的位置參數因此成為 `Dynamic`；bash 對不含逗號或 `..` 的大括號不展開，修正前放行。
+
+建議修法：`(`／`)` 進出時保存並還原 `Cwd`；靜態絕對路徑與 `~` 的 `cd` 目標沿用路徑串接判定；補 `git`／`cargo` 的輸出路徑子命令與選項；大括號只有含 `,` 或 `..` 時才視為展開。每項同時加「應拒絕」與「應放行」測試。
+
+**備註：**
+- `flock /tmp/l rm /abs/w2/f`、`taskset 1 rm /abs/w2/f`、`doas rm /abs/w2/f` 修正前拒絕、現在放行，原因是 `WRAPPERS` 未列這些命令；修正時建議一併處理。
+- `/bin/rm /abs/w2/f`、`/usr/bin/git -C /abs/w2 clean -fdx` 不被判定（命令名未取 basename）；修正前同樣放行，屬既存缺口。
+- `install -t/abs/w2/dir a` 的黏值 `-t` 未辨識；`install /abs/w2/a mine` 只讀 w2 卻被拒絕。
+- FR-189-24 要求處理 `$HOME`／`${HOME}`，目前一律視為 Dynamic，所以 `echo x > "$HOME/notes"` 在 worktree 內被拒絕；lead 裁決變數展開 fail-closed，是否由 D-250 第 2 批處理請 lead 確認。
+- FR-189-24 指定沿用 `permission/bash_files.rs` 的 `files()`，本 PR 另寫解析器；D-289-lead.md 未要求沿用。
