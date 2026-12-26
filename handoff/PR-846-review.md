@@ -19,3 +19,17 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-846-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 39eb06276e50ae17a67855a2364aa5d5f719799d
+**Review：** FAIL
+- D-289｜實作缺陷｜靜態追程式碼所得（未執行），前提 cwd 為 linked worktree w1，w2 為另一個 linked worktree。(1) `mv /abs/w2/f mine`：修正前拒絕（`is_write_command` 命中 `mv `，`tool_main_path` 取到 /abs/w2/f），修正後放行，w2 的檔案被搬走（含未提交內容，`mv /abs/w2 /tmp/x` 可搬走整個 w2）。原因：`worktree_access/bash_targets.rs:239` 與 `:279-309` 對 `mv` 只檢查目的地，來源未列為寫入目標；`mv` 會刪除來源，違反 FR-189-24「檢查命令中的每一個寫入目標」與 D-028。`-t` 寫法同樣漏掉來源。(2) 同屬刪掉既有保護：`setsid rm /abs/w2/f`、`ionice -c 3 rm /abs/w2/f` 修正前拒絕（命中 ` rm `），修正後放行，因 `bash_targets.rs:116` 的包裝命令清單不含它們，`:249` 直接忽略。`git archive -o /abs/w2/x.tar HEAD`、`git format-patch -o /abs/w2 HEAD~1` 也是修正前拒絕、修正後放行（`:123` 的 `PATH_OPTIONS` 與 `:125` 的子命令清單都未涵蓋）。
+
+建議修正方向：`mv` 的全部位置參數（含 `-t` 寫法的來源）都列為寫入目標；`cp`、`ln` 維持只看目的地。包裝命令與 git 輸出選項補齊，或對無法辨認的命令保留修正前「第一個絕對路徑」的檢查作為後備，避免比修正前寬鬆。補上對應測試。
+
+**備註：**
+- `bash_targets.rs:625-633` 把算術式 `((y = 1 << 2))` 的 `<<` 當成 here-doc，下一行起的命令不再解析，例如換行後的 `echo x > /abs/w2/f` 會放行。
+- `bash_targets.rs:765-791` 的 `until_paren` 不認 here-doc；`"$(cat <<'EOF' … EOF)"` 內文有單一撇號時，其後同一命令串的寫入可能漏判。
+- `cd <w1 子目錄> && touch f`、`rm target/*`、`git add src/*.rs` 這類只寫本 worktree 的命令會被拒絕。屬 fail-closed 取捨，但 FR-189-24 要求處理前面的 `cd`，建議對字面值的 `cd` 做靜態解析。
+- `install /abs/w2/a mine`、`git clone /abs/w2 /tmp/x` 只讀取 w2 卻會被拒絕。
+- `/bin/rm /abs/w2/f` 這類以完整路徑呼叫的命令不判定，修正前也不擋，建議以檔名比對命令。
+- FR-189-24 寫明沿用 `permission/bash_files.rs` 的 `files()`、不另寫解析；本 PR 另寫解析器，lead 裁決檔未提及此點，請 lead 或 SA 確認。

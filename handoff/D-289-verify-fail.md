@@ -8,3 +8,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-289` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #846 review agent FAIL（head 39eb06276e50ae17a67855a2364aa5d5f719799d）
+**來源：** 任務分支 `D-289-swe-20262462` 的 PR #846 review agent FAIL（head 39eb06276e50ae17a67855a2364aa5d5f719799d），PR https://github.com/wusung/oh-my-moda/pull/846
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-289｜實作缺陷｜靜態追程式碼所得（未執行），前提 cwd 為 linked worktree w1，w2 為另一個 linked worktree。(1) `mv /abs/w2/f mine`:修正前拒絕（`is_write_command` 命中 `mv `，`tool_main_path` 取到 /abs/w2/f），修正後放行，w2 的檔案被搬走（含未提交內容，`mv /abs/w2 /tmp/x` 可搬走整個 w2）。原因:`worktree_access/bash_targets.rs:239` 與 `:279-309` 對 `mv` 只檢查目的地，來源未列為寫入目標；`mv` 會刪除來源，違反 FR-189-24「檢查命令中的每一個寫入目標」與 D-028。`-t` 寫法同樣漏掉來源。(2) 同屬刪掉既有保護:`setsid rm /abs/w2/f`、`ionice -c 3 rm /abs/w2/f` 修正前拒絕（命中 ` rm `），修正後放行，因 `bash_targets.rs:116` 的包裝命令清單不含它們，`:249` 直接忽略。`git archi
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-289` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
