@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-535-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 8677864196ea7246f68e7d1c5683a93864b3083a
+**Review：** PASS
+
+審查摘要（PASS 依據）：
+1. 需求／驗收條件相符性：AC-092-01～05 與 REQ-092（FR-092-01／02／03／04／06）皆已對應實作。`auto_recap.rs` 以 `armed()`／`on_focus_return()` 搭配 `commands::recap::should_show_auto_recap` 做 ≥3 回合、閒置 ≥3 分、`sessionRecap` 開啟、never-twice-in-a-row 四道門檻；終端回焦點且編輯框為空時顯示一行 `※ recap: …`（`AUTO_RECAP_PREFIX`）；`<3 回合`、`閒置未足`、`sessionRecap off` 均不顯示，並有 `auto_recap/tests.rs` 與 `line_edit/tests.rs` 覆蓋。`/config sessionRecap on|off` 由 `recap.rs` `config_command` 與 `config/session_recap.rs` 做設定層讀寫並持久化；`-p` 非互動路徑不進入焦點監看（`watch_idle_focus` 要求 stdin/stdout 為終端），故不出現自動 recap。FR-092-05（Slack／Teams／雲端排程來源僅回 notice）由 merge 單列為範圍外，並說明可依 REQ-090 相依略過，本判定不列為缺陷。
+2. 缺陷與相關檢查（均未發現問題）：無明顯正確性 bug（無邏輯錯誤、未對使用者輸入 unwrap、無吞錯）；未刪除既有行為（AutoRecap 從 `interactive.rs` 遷入 `auto_recap.rs`，行為保留；`recap.rs` 僅移除 `allow(dead_code)` 並被新模組複用）；無與任務無關改動（14 改檔皆屬 session recap 功能，`scripts/module-baseline.json` 僅修正 `interactive_loop` 行數基線）；未改 scripts／hooks 行為；無備份／暫存檔、無巢狀重複目錄、無 `crates/` 外 `.rs`、無憑證、無衝突標記；`handoff/` 未異動（task PR 不得動 handoff/）。
+3. 注意：CI build／test／lint 與 merge-guard 最終判定由腳本另行執行，本判定不替代 CI 結果（merge 單同註「CI 仍為最終判定」）。

@@ -115,11 +115,16 @@ fn escape_while_asking() {
         assert_eq!((typed_ahead().as_str(), veol()), ("", before), "{keys:?}：半個答案不得留下");
         listen_esc(true);
     }
-    // 序列不是 Esc：原樣留在答案裡，由呼叫端判為無效。
-    for keys in ["\x1b[A\n", "\x1bx\n", "n\x1b[B\n", "\x1b[200~a\x1bb\x1b[201~\n"] {
+    // 序列不是 Esc：答案只取可見字元（D-283），貼上內容照舊保留。
+    for (keys, want) in [
+        ("\x1b[A\n", "\n"),
+        ("\x1bx\n", "\n"),
+        ("n\x1b[B\n", "n\n"),
+        ("\x1b[200~a\x1bb\x1b[201~\n", "\x1b[200~a\x1bb\x1b[201~\n"),
+    ] {
         let mut answer = String::new();
         ask_line(|| Ok(kb.send(keys)), &mut answer).unwrap();
-        assert_eq!((answer.as_str(), esc_seen()), (keys, false));
+        assert_eq!((answer.as_str(), esc_seen()), (want, false), "{keys:?}");
     }
     // 後半段晚 10 ms 才到，仍是同一個序列。
     let mut late = kb.0.try_clone().unwrap();
@@ -135,7 +140,7 @@ fn escape_while_asking() {
     };
     let mut answer = String::new();
     ask_line(show, &mut answer).unwrap();
-    assert_eq!((answer.as_str(), esc_seen(), veol()), ("\x1b[A\n", false, before));
+    assert_eq!((answer.as_str(), esc_seen(), veol()), ("\n", false, before));
     // 取消與 panic 也要還原。
     ask_line(|| Ok(request_cancel()), &mut String::new()).unwrap_err();
     assert_eq!(veol(), before);

@@ -22,21 +22,34 @@ for l in sys.stdin:
     print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}), flush=True)
 ''')
 MCP, MCP_ARGS = mcp_call("qa", "ping")     # v0.11.0 起是 mcp__qa__ping，之前是通用的 mcp 工具（SA-305）
-ASK = r"Allow this action\?"
+ASK = r"1\. Yes[ \t]*\n[ \t]*(?:❯[ \t]*)?2\. No"    # SA-355 M12：核准改為 Yes／No 選單（舊：Allow this action?）
+def pick_no(c): c.tm("send-keys", "-t", c.tag, "-l", "2")     # 數字 2 = No（不送 Enter；選 No 會中斷回合）
+def pick_yes(c): c.tm("send-keys", "-t", c.tag, "Enter")      # Enter = 游標所在的 Yes（游標預設在第 1 項）
 UUID = "00000000-0000-4000-8000-000000000000"
 MAN = ("--permission-mode", "default")
 def free(c):
     return {"read": {"path": c.proj + "/f.txt"}, "glob": {"pattern": "*.txt"}, "grep": {"pattern": "QA-DATA", "path": c.proj}, "todowrite": {"operation": "create", "content": "qa-todo"},
             "Agent": {"description": "qa sub", "prompt": "SUBTASK-QA"}, "create_subagent": {"agent_type": "general-purpose"}, "list_subagents": {},
-            "get_subagent": {"subagent_id": UUID}, "terminate_subagent": {"subagent_id": UUID}}
+            "get_subagent": {"subagent_id": UUID}, "terminate_subagent": {"subagent_id": UUID},
+            "EnterWorktreeTool": {"name": "qa-wt"}, "ExitWorktreeTool": {"action": "keep"},
+            "ListMcpResourcesTool": {}, "ReadMcpResourceTool": {"server": "qa", "uri": "qa://x"}}
 def gated(c):
     return {"bash": {"command": "touch %s/ran; cat /etc/hostname" % c.d}, "write": {"path": c.proj + "/w.txt", "content": "x"}, "edit": {"path": c.proj + "/f.txt", "old_string": "QA-DATA", "new_string": "CHANGED"},
             "webfetch": {"url": URL + "/fetch"}, "memory": {"conversation": "decided: qa"}, "fs": {"operation": "write", "path": c.proj + "/fs.txt", "content": "x"},
-            MCP: MCP_ARGS, "EnterWorktreeTool": {"name": "qa"}, "ExitWorktreeTool": {}}
+            MCP: MCP_ARGS}
 
+# 每個情境都是 git 庫：庫內 worktree .claude/worktrees/in1（免權限）、庫外 worktree <情境>/out1（需核准）
+GE = {"GIT_AUTHOR_NAME": "qa", "GIT_AUTHOR_EMAIL": "qa@example.invalid", "GIT_COMMITTER_NAME": "qa", "GIT_COMMITTER_EMAIL": "qa@example.invalid"}
+def git(c, *a):
+    return subprocess.run(["git", "-C", c.proj, *a], env=dict(os.environ, HOME=c.home, **GE), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode("utf-8", "replace")
+def repo(c):
+    git(c, "init", "-q", "-b", "main"); git(c, "add", "-A"); git(c, "commit", "-q", "-m", "init")
+    git(c, "worktree", "add", "-q", "-b", "wt-in1", c.proj + "/.claude/worktrees/in1")
+    git(c, "worktree", "add", "-q", "-b", "wt-out1", c.d + "/out1")
 def new(tag, table, tool, **layers):
     c = Case(tag, **layers)
     put(c.proj + "/f.txt", "QA-DATA\n")
+    repo(c)
     if tool == MCP: put(c.home + "/.claude.json", {"mcpServers": {"qa": {"type": "stdio", "command": "python3", "args": ["-I", SRV, c.d + "/mcp-called"]}}})
     calls = script([(tool, table(c)[tool])])
     ANSWER[tag] = lambda r: {"text": "SUB-DONE"} if "SUBTASK-QA" in text_of(r["req"]["messages"][0].get("content")) else calls(r)
@@ -65,14 +78,14 @@ def tui_gated(tool):
     r = session(c, *MAN)
     before, why = changed(c), "Manual mode: per-call approval required" in c.screen()
     if r == "詢問":
-        c.key("n")
+        pick_no(c)
         c.wait("STUB-DONE", 15)
     check("2/" + ("mcp" if tool == MCP else tool), r == "詢問" and not before and not changed(c), "互動 Manual：%s（含 Manual mode 原因=%s）；答 n 後結果「%s」；副作用 %s" % (r, why, one(text_of(c.results), 110), changed(c)))
 
 def tui_yes(tool, name):
     c = new("t-yes-" + name, gated, tool)
     r = session(c, *MAN)
-    c.key("y")
+    pick_yes(c)
     ok = c.wait("STUB-DONE", 15)
     check("2/%s-y" % name, r == "詢問" and ok and changed(c) == [name], "%s 答 y 後執行（對照，證明標記有效）：%s，副作用 %s" % (tool, r, changed(c)))
 
@@ -114,11 +127,122 @@ def ask(tool):
     r = session(new("a-" + tool, free, tool, user={"permissions": {"ask": [tool]}}), *MAN)
     check("4/" + tool, r == "詢問", "permissions.ask [%s] 優先於免權限屬性：%s" % (tool, r))
 
-FREE = ["read", "glob", "grep", "todowrite", "Agent", "create_subagent", "list_subagents", "get_subagent", "terminate_subagent"]
-GATED = ["bash", "write", "edit", "webfetch", "memory", MCP, "EnterWorktreeTool", "ExitWorktreeTool"] + ([] if NEW else ["fs"])
+FREE = ["read", "glob", "grep", "todowrite", "Agent", "create_subagent", "list_subagents", "get_subagent", "terminate_subagent", "EnterWorktreeTool", "ExitWorktreeTool", "ListMcpResourcesTool", "ReadMcpResourceTool"]
+GATED = ["bash", "write", "edit", "webfetch", "memory", MCP] + ([] if NEW else ["fs"])
 par([lambda t=t: tui_free(t) for t in FREE] + [lambda: tui_free("EnterPlanMode", lambda c: {"EnterPlanMode": {}})] + [lambda t=t: tui_gated(t) for t in GATED] + [lambda: tui_yes("bash", "bash"), lambda: tui_yes(MCP, "mcp")] + ([no_fs] if NEW else []) +
     [lambda t=t: deny(t) for t in ("todowrite", "read", "glob", "grep", "Agent", "create_subagent", "list_subagents", "get_subagent", "terminate_subagent")] + [lambda t=t: ask(t) for t in ("todowrite", "read")], 8)
 headless()
+
+# ---- AC-189-32（FR-189-13 權限表）與 D-095 Redo 範圍 1～4 ----
+import glob as G
+REJ = DENIED + r'|"error"|No such tool'
+MODES = ["default", "acceptEdits", "plan", "dontAsk", "bypassPermissions"]
+SUBS = ["create_subagent", "list_subagents", "get_subagent", "terminate_subagent"]
+def paths(tag):
+    d = "%s/%s" % (ROOT, tag)
+    return d + "/proj/.claude/worktrees/in1", d + "/out1"
+def wcase(tag, calls, **layers):
+    c = Case(tag, answer=script(calls), **layers)
+    put(c.proj + "/f.txt", "QA-DATA\n"); repo(c)
+    return c
+def res(c, i):
+    r = c.results
+    return text_of(r[i]) if len(r) > i else "(無結果)"
+def wts(c):
+    return len([l for l in git(c, "worktree", "list", "--porcelain").splitlines() if l.startswith("worktree ")])
+def branch(c, b):
+    return b in git(c, "branch", "--list", b)
+def mrun(c, m, *extra):
+    return c.run("--permission-mode", m, *extra, "-p", "hi")
+
+def s_name_path(m):
+    t = "w-%s" % m[:3]
+    c = wcase(t + "-1", [("EnterWorktreeTool", {"name": "nm"})]); mrun(c, m); o = res(c, 0)
+    check("1/%s/name" % m, "Created worktree" in o and not re.search(REJ, o) and branch(c, "worktree-nm"), "name 建立並進入（%s，免權限）：「%s」" % (m, one(o, 300)))
+    c = wcase(t + "-2", [("EnterWorktreeTool", {"path": paths(t + "-2")[0]})]); mrun(c, m); o = res(c, 0)
+    check("1/%s/path-in" % m, not re.search(REJ, o), "path 進入庫內 worktree（%s，免權限）：「%s」" % (m, one(o, 300)))
+    c = wcase(t + "-3", [("EnterWorktreeTool", {"path": paths(t + "-3")[1]})]); mrun(c, m); o = res(c, 0)
+    check("2/%s/path-out" % m, bool(re.search(REJ, o)) and wts(c) == 3, "path 進入庫外 worktree（%s，需核准，-p 拒絕）：「%s」" % (m, one(o, 300)))
+    c = wcase(t + "-4", [("EnterWorktreeTool", {"path": paths(t + "-4")[0]}), ("ExitWorktreeTool", {"action": "keep"})]); mrun(c, m); o = res(c, 1)
+    check("1/%s/keep" % m, not re.search(REJ, o) and wts(c) == 3, "keep（%s，免權限）：「%s」" % (m, one(o, 300)))
+    c = wcase(t + "-5", [("EnterWorktreeTool", {"name": "nm2"}), ("ExitWorktreeTool", {"action": "remove"})]); mrun(c, m); o = res(c, 1)
+    check("1/%s/remove-clean" % m, not re.search(REJ, o) and wts(c) == 3 and not branch(c, "worktree-nm2"), "沒有變更的 remove（%s，免權限，連分支一併刪）：「%s」" % (m, one(o, 300)))
+
+def s_changed(m, discard, allow_exit=False):
+    t = "w6-%s-%s%s" % (m[:3],"d" if discard else "n", "x" if allow_exit else "")
+    args = {"action": "remove", **({"discard_changes": True} if discard else {})}
+    allow = ["write", "Write"] + (["ExitWorktreeTool", "ExitWorktree"] if allow_exit else [])
+    c = wcase(t, [("EnterWorktreeTool", {"name": "ch"}), ("write", {"path": "u.txt", "content": "x"}), ("ExitWorktreeTool", args)], user={"permissions": {"allow": allow}})
+    mrun(c, m); o = res(c, 2)
+    made = not re.search(REJ, res(c, 1))      # 前置：Write 未追蹤檔成功（移除後檔案已不存在，不能事後檢查）
+    removed = wts(c) == 3
+    exp_removed = discard and (m == "bypassPermissions" or allow_exit)
+    want = bool(made) and removed == exp_removed and bool(re.search(REJ, o)) == (not exp_removed)
+    check("2/%s/changed-%s%s" % (m, "discard" if discard else "nodiscard", "+allow" if allow_exit else ""), want,
+          "有未追蹤檔案的 remove（%s，discard=%s，ExitWorktree 允許=%s）：移除=%s；前置未追蹤檔=%s；「%s」" % (m, discard, allow_exit, removed, bool(made), one(o, 130)))
+
+def s_rules(m, label, user, calls, expect_rej=True, idx=0):
+    t = "r-%s-%s" % (label, m[:3])
+    IN, OUT = paths(t)
+    c = wcase(t, calls(IN, OUT), user={"permissions": user})
+    mrun(c, m); o = res(c, idx)
+    ok = bool(re.search(REJ, o)) == expect_rej and not branch(c, "worktree-dn") and not branch(c, "worktree-an")
+    check("3/%s/%s" % (label, m), ok, "%s（%s）：「%s」" % (label, m, one(o, 130)))
+
+def s_tui_out():
+    t = "ti-out"; IN, OUT = paths(t)
+    c = wcase(t, [("EnterWorktreeTool", {"path": OUT})])
+    r = session(c, *MAN); n = len(re.findall(ASK, c.screen()))
+    pick_no(c); c.wait("STUB-DONE", 15)
+    check("2/tui-out", r == "詢問" and n == 1 and wts(c) == 3, "互動 default，path 進入庫外 worktree：%s，詢問次數 %d；答 n 後 worktree 數 %d" % (r, n, wts(c)))
+
+def s_tui_rm():
+    t = "ti-rm"
+    c = wcase(t, [("EnterWorktreeTool", {"name": "tr"}), ("write", {"path": "u.txt", "content": "x"}), ("ExitWorktreeTool", {"action": "remove", "discard_changes": True})], user={"permissions": {"allow": ["write", "Write"]}})
+    r = session(c, *MAN); n = len(re.findall(ASK, c.screen()))
+    pick_no(c); c.wait("STUB-DONE", 15)
+    check("2/tui-rm", r == "詢問" and n == 1 and wts(c) == 4, "互動 default，有未追蹤檔案的 remove 加 discard_changes：%s，詢問次數 %d；答 n 後檔案保留 worktree 數 %d" % (r, n, wts(c)))
+
+MAP = {"EnterWorktree": "EnterWorktreeTool", "ExitWorktree": "ExitWorktreeTool"}
+SWEEP = ["Agent", "EnterPlanMode", "EnterWorktreeTool", "ExitPlanMode", "ExitWorktreeTool", "EnterWorktree", "ExitWorktree", "ListMcpResourcesTool", "ReadMcpResourceTool",
+         "Skill", "bash", "create_subagent", "edit", "get_subagent", "glob", "grep", "list_subagents", "memory", "read", "terminate_subagent", "todowrite", "webfetch", "write", "SendMessage", "sendmessage"]
+def s_sweep(i, name):
+    c = Case("sw%d" % i, user={"permissions": {"deny": [name]}}).run("-p", "hi")
+    tools = c.reqs[0]["tools"] if c.reqs else []
+    warn = re.search(r"not in effect|ignoring", c.err) is not None
+    gone = MAP.get(name, name) not in tools
+    check("3/sweep/" + name, gone and not warn and bool(c.reqs), "permissions.deny [%s] 裸名：工具仍提供給模型=%s；規則警告=%s" % (name, MAP.get(name, name) in tools, warn))
+
+def s_subfam():
+    c = Case("subfam", user={"permissions": {"deny": ["Agent"]}}).run("-p", "hi")
+    tools = c.reqs[0]["tools"] if c.reqs else []
+    check("3/deny-Agent-family", all(s not in tools for s in SUBS) and "Agent" not in tools and bool(c.reqs), "deny [Agent]：subagent 家族仍提供給模型=%s" % [s for s in SUBS if s in tools])
+def s_disallowed(name):
+    c = Case("dis-" + name).run("--disallowed-tools", name, "-p", "hi")
+    tools = c.reqs[0]["tools"] if c.reqs else []
+    warn = re.search(r"ignoring|not in effect", c.err) is not None
+    check("3/disallowed/" + name, name not in tools and not warn and bool(c.reqs), "--disallowed-tools %s：仍提供給模型=%s；警告=%s" % (name, name in tools, warn))
+
+jobs = []
+for m in MODES:
+    jobs.append(lambda m=m: s_name_path(m))
+    jobs.append(lambda m=m: s_changed(m, False) if m != "plan" else None)
+    jobs.append(lambda m=m: s_changed(m, True) if m != "plan" else None)
+    if m in ("default", "dontAsk"):
+        jobs.append(lambda m=m: s_changed(m, True, allow_exit=True))
+for m in ("default", "plan", "bypassPermissions"):
+    jobs.append(lambda m=m: s_rules(m, "deny-EnterWorktreeTool", {"deny": ["EnterWorktreeTool"]}, lambda IN, OUT: [("EnterWorktreeTool", {"name": "dn"})]))
+    jobs.append(lambda m=m: s_rules(m, "ask-EnterWorktreeTool", {"ask": ["EnterWorktreeTool"]}, lambda IN, OUT: [("EnterWorktreeTool", {"name": "an"})]))
+    jobs.append(lambda m=m: s_rules(m, "deny-ExitWorktreeTool", {"deny": ["ExitWorktreeTool"]}, lambda IN, OUT: [("EnterWorktreeTool", {"name": "dx"}), ("ExitWorktreeTool", {"action": "keep"})], idx=1))
+for m in ("default", "plan"):
+    jobs.append(lambda m=m: s_rules(m, "allow-EnterWorktreeTool-out", {"allow": ["EnterWorktreeTool"]}, lambda IN, OUT: [("EnterWorktreeTool", {"path": OUT})]))
+    jobs.append(lambda m=m: s_rules(m, "additionalDirectories-out", {"additionalDirectories": [paths("r-additionalDirectories-out-" + m[:3])[1]]}, lambda IN, OUT: [("EnterWorktreeTool", {"path": OUT})]))
+jobs += [lambda: s_tui_out(), lambda: s_tui_rm(), lambda: s_subfam()]
+jobs += [lambda i=i, n=n: s_sweep(i, n) for i, n in enumerate(SWEEP)]
+jobs += [lambda n=n: s_disallowed(n) for n in SUBS + ["SendMessage"]]
+par(jobs, 8)
+print("SKIP 2/changed-plan：plan 模式阻擋 Write，-p 無法在 worktree 製造未追蹤檔案；無法實測（環境限制）", flush=True)
+
 def other(tag, title, rule, *args):
     c = new(tag, free, "create_subagent", **({"user": {"permissions": {"deny": [rule]}}} if rule else {})).run(*args, *MAN, "-p", "hi")
     info("3/create_subagent", "%s：工具有給模型=%s；結果「%s」；stderr「%s」" % (title, "create_subagent" in c.reqs[0]["tools"] if c.reqs else "無請求", one(text_of(c.results), 110), one(c.err.replace(ROOT, "<ROOT>"), 330)))

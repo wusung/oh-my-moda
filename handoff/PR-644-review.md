@@ -19,3 +19,17 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-644-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 8ff4e18c7a111b92a852567623a3dc6009bc0139
+**Review：** PASS
+
+摘要：讀完三份 diff，對照 REQ-292 FR-292-01～09 與 AC-292-01～17、19、20，未發現阻擋合入的缺陷。只讀碼，沒有編譯或執行測試；PR 說明載明此 head 未在本機編譯或測試，編譯與測試以 CI 為準。
+
+金鑰取得：config crate 的金鑰解析函式改為 crate 內部可見，worktree 內帶模型金鑰的請求（messages、chat/completions、models、模型上限查詢、files 下載）都經 `Settings::model_access` 系列；`setup-token` 在讀取憑證前以 `endpoint_for_user_credential` 檢查。設定解析器後不再退回環境變數，拒絕以錯誤傳遞。
+
+來源判定：逐層逐鍵記錄，`providers.moda.apiKey` 優先於 `model.api_key` 的順序與 `config_key` 一致；managed 覆蓋時來源同步更新。另查證 `model` 寫成陣列不能繞過來源記錄（serde 的 untagged struct variant 不接受陣列，該欄位會解析失敗並被移除）。
+
+信任判定：只讀檔、不執行 git；巢狀 repo、偽造或符號連結的 `.git` 檔、家目錄與 `/`、含換行的路徑都有處理與測試。單次信任綁定啟動資料夾，環境變數在建立執行緒前移除；`ultrareview` 以目前目錄判定，旗標仍有效。
+
+自動檢查項目：support.rs 第 12、13 行是測試用假金鑰，不是憑證；`scripts/module-baseline.json` 只調低兩項數值；`Cargo.toml` 新增 `url` 供主機解析使用，與任務相關。
+
+不阻擋的小問題：`oh-my-moda-cli/src/remote_control.rs` 第 11 行的 `DEFAULT_MODEL_ENDPOINT` 匯入已無使用處，會產生編譯警告（CI 的 clippy 不阻擋 warning）；D-113 筆記分散在 `docs/notes/swe/` 與 `oh-my-moda/docs/notes/swe/` 兩處，可於後續整併。

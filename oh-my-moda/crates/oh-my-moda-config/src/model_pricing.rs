@@ -104,7 +104,7 @@ fn parse_rule(v: &Value) -> Option<PriceRule> {
 
 /// 從指定 managed settings 檔讀 `modelPricing`（檔案不存在／無此鍵 → 未設定）。
 pub fn load_from_path(path: &Path) -> (ModelPricing, Vec<String>) {
-    let Ok(text) = std::fs::read_to_string(path) else {
+    let Ok(text) = crate::link_registry::read_to_string(path) else {
         return (ModelPricing::default(), Vec::new());
     };
     let parsed: Value = match serde_json::from_str(&text) {

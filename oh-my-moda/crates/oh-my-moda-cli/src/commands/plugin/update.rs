@@ -1,72 +1,78 @@
-use crate::*;
+//! `plugin update`：是否已安裝、能否更新都以安裝紀錄為準（D-263、REQ-331 FR-331-20）。
+
+use super::state::{find_plugin, load_registry, InstalledPlugin, PluginRegistry};
+use oh_my_moda_config::printable::printable;
 
 mod git;
 
-pub(crate) async fn run(plugin: Option<String>, force: bool, args: &Args, _mcp_config: &McpConfig) {
-    // Actual plugin update logic
-    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
-    settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
-    let settings = Arc::new(settings);
-    let mut agent = Agent::new(Arc::new(model_access::moda(&settings)), settings.clone());
+pub(crate) async fn run(plugin: Option<String>, force: bool) {
+    let reg = load_registry().unwrap_or_else(|e| fail(&format!("PLG_UPDATE_READ 讀取外掛註冊失敗：{e}")));
+    if force {
+        println!("Force update enabled");
+    }
+    match plugin {
+        Some(name) => update_named(&reg, &name).await,
+        None => update_all(&reg).await,
+    }
+}
 
-    // Register basic tools
-    agent.register_tool(BashTool::new());
-    agent.register_tool(ReadTool::new());
-    agent.register_tool(WriteTool::new());
-    agent.register_tool(EditTool::new());
-    agent.register_tool(GlobTool::new());
-    agent.register_tool(GrepTool::new());
-    agent.register_tool(WebFetchTool::new());
+async fn update_named(reg: &PluginRegistry, name: &str) {
+    let Some(entry) = find_plugin(reg, name).map(|i| &reg.plugins[i]) else {
+        fail(&format!("PLG_UPDATE_NOT_INSTALLED 外掛 '{name}' 沒有安裝，請先執行 ommd plugin install {name}"));
+    };
+    let Some(src) = git::source(entry) else {
+        fail(&format!(
+            "PLG_UPDATE_UNSUPPORTED 外掛 '{}' 尚未支援更新（{}），版本沒有改變",
+            entry.name,
+            origin(entry)
+        ));
+    };
+    if let Err(e) = git::reinstall(&entry.name, &src).await {
+        eprintln!("{e}");
+        fail(&format!("PLG_UPDATE_FAILED 外掛 '{}' 更新失敗", entry.name));
+    }
+}
 
-    if let Some(plugin_name) = plugin {
-        println!("Updating plugin: {}", plugin_name);
-        if force {
-            println!("Force update enabled");
-        }
-        if git::update_named(&plugin_name).await {
-            return;
-        }
-
-        // Find the plugin in loaded plugins
-        let mut found = false;
-        for loaded_plugin_set in &agent.loaded_plugins {
-            // Check if any skill in this loaded plugin set matches the plugin name
-            let is_match = loaded_plugin_set.skills.iter().any(|skill| {
-                skill.name == plugin_name ||
-                skill.dir.file_name().map_or(false, |name| name == plugin_name.as_str()) ||
-                skill.dir.display().to_string().contains(&plugin_name)
-            });
-
-            if is_match {
-                found = true;
-                println!("Found plugin '{}' in loaded plugins", plugin_name);
-                println!("In a full implementation, this would:");
-                println!("  1. Check for updates to the plugin from its source");
-                println!("  2. Download the latest version if available");
-                println!("  3. Reinstall/upgrade the plugin");
-                break;
-            }
-        }
-
-        if !found {
-            println!("Warning: Plugin '{}' not found in loaded plugins", plugin_name);
-            println!("Use 'ommd plugin install {}' to install it first", plugin_name);
-        }
-    } else {
-        println!("Updating all plugins");
-        if force {
-            println!("Force update enabled");
-        }
-        git::update_all().await;
-        println!("In a full implementation, this would:");
-        println!("  1. Check all loaded plugins for updates");
-        println!("  2. Download latest versions for those with updates available");
-        println!("  3. Reinstall/upgrade each plugin");
-
-        if agent.loaded_plugins.is_empty() {
-            println!("No plugins loaded to update");
-        } else {
-            println!("Found {} loaded plugin(s) to check for updates", agent.loaded_plugins.len());
+/// 更新所有 git 來源的外掛；單一外掛失敗不影響其他外掛。
+async fn update_all(reg: &PluginRegistry) {
+    if reg.plugins.is_empty() {
+        println!("沒有已安裝的外掛");
+        return;
+    }
+    let (mut skipped, mut failed) = (Vec::new(), Vec::new());
+    for entry in &reg.plugins {
+        let Some(src) = git::source(entry) else {
+            skipped.push(entry);
+            continue;
+        };
+        if let Err(e) = git::reinstall(&entry.name, &src).await {
+            eprintln!("{e}");
+            failed.push(entry.name.as_str());
         }
     }
+    if !skipped.is_empty() {
+        println!("沒有更新的外掛（來源尚未支援更新）：");
+        for entry in skipped {
+            println!("  {}：{}", printable(&entry.name), printable(&origin(entry)));
+        }
+    }
+    if !failed.is_empty() {
+        fail(&format!("PLG_UPDATE_FAILED {} 個外掛更新失敗：{}", failed.len(), failed.join("、")));
+    }
+}
+
+/// 不支援更新的外掛從哪裡安裝。
+fn origin(entry: &InstalledPlugin) -> String {
+    if let Some(from) = entry.source.strip_prefix(git::MANAGED_REDIRECT) {
+        format!("受管理設定從 '{from}' 導向的副本")
+    } else if let Some(path) = &entry.path {
+        format!("從本機路徑 {path} 安裝")
+    } else {
+        format!("來源 '{}'", entry.source)
+    }
+}
+
+fn fail(message: &str) -> ! {
+    eprintln!("Error: {}", printable(message));
+    std::process::exit(1);
 }

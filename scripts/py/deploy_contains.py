@@ -6,6 +6,8 @@
 
 判定（部署＝deployed.json 的 hash；--stamp 可指定並行槽）：
   1. 任務在 main 上的合併＝main_merges.py 分類為 `task <ID>` 的合併（ID 精確相等）。
+     已在 main 上被還原（`This reverts commit <sha>`）且沒有被還原回來者不列入（DEPLOY-CONTAINS-reverted-merge 2026-12-24：
+     D-093 7beca136c 被 d39669712 還原、92e6cd070 重做）；還原又被還原（恢復）者列入；全部被還原、沒有重做者仍全列（→ 不在部署內即 MISSING）。
      沒有任務合併 → 退回 main 上標題帶 ID（邊界精確）、改到 oh-my-moda/ 的非 merge commit（舊流程任務）；
      標題開頭是別的任務 ID（task_ids.py 抽取，例「D-105: …確保 D-017…」）不算本任務（DEPLOY-CONTAINS-title-mismatch 2026-12-22）。
   2. 每個合併（或 commit）只改 scripts/、.claude/、docs/、handoff/、tasks/、oh-my-moda/docs/、oh-my-moda/tests/acceptance/ → 免查
@@ -78,6 +80,23 @@ def load_stamp(path):
     return (d.get("hash") or None), (d.get("semver") or "")
 
 
+class MemoCtx(L.Ctx):
+    """同一程序內相同的 git 唯讀查詢只跑一次（PUMP-perf 2026-12-24：pump.sh 規則 6 以一個程序判定全部 ID；
+    每個 ID 都重跑 main 全歷史的 git log（task_units 退回帶 ID 的 commit）與 merge 的 diff，逐 ID 約 1 秒）。
+    repo 在一次執行中不變，結果與逐次呼叫相同（tests/test_deploy_contains_batch.py）。"""
+
+    def __init__(self, root):
+        super().__init__(root)
+        self.memo = {}
+
+    def git(self, *args, timeout=120, input=None):
+        if input is not None:
+            return super().git(*args, timeout=timeout, input=input)
+        if args not in self.memo:
+            self.memo[args] = super().git(*args, timeout=timeout)
+        return self.memo[args]
+
+
 def rev(ctx, x):
     rc, o, _ = ctx.git("rev-parse", "-q", "--verify", f"{x}^{{commit}}")
     return o.strip() if rc == 0 else None
@@ -123,12 +142,33 @@ def exempt(files):
     return all(f.startswith(EXEMPT) for f in files)
 
 
+REVERT_FULL = re.compile(r"This reverts commit ([0-9a-f]{40})(?![0-9a-f])")
+
+
+def reverters(ctx):
+    """main 上的 revert：被還原的完整 sha → [還原 commit sha…]（訊息 `This reverts commit <40 位>`，git revert 產生）。"""
+    rc, o, _ = ctx.git("log", "main", "-E", "--grep=This reverts commit [0-9a-f]{40}", "--format=%H%x00%B%x01", timeout=300)
+    out = {}
+    for rec in (o.split("\x01") if rc == 0 else []):
+        h, _, body = rec.partition("\x00")
+        for t in REVERT_FULL.findall(body):
+            out.setdefault(t, []).append(h.strip())
+    return out
+
+
+def in_effect(h, rv):
+    """h 在 main 上是否仍生效：沒有還原它的 commit，或還原它的 commit 本身已被還原（還原的還原＝恢復）→ 生效。"""
+    return not any(in_effect(r, rv) for r in rv.get(h, ()))
+
+
 def task_units(ctx, i, merges):
-    """→ [(sha, is_merge, carried)]：任務合併；沒有就退回帶 ID 的程式 commit。"""
+    """→ [(sha, is_merge, carried)]：任務合併（只取 main 上仍生效者）；沒有就退回帶 ID 的程式 commit。"""
     ms = [h for h, c, k in merges if c == "task" and k == i]
     if ms:
+        rv = reverters(ctx)
+        live = [h for h in ms if in_effect(h, rv)] or ms   # 全部被還原且沒重做 → 仍全列要求
         out = []
-        for h in ms:
+        for h in live:
             rc, o, _ = ctx.git("rev-list", "--no-merges", f"{h}^1..{h}")
             out.append((h, True, o.split() if rc == 0 else []))
         return out
@@ -207,7 +247,7 @@ def main(argv):
     args, ids, flags = p
     strict = "--strict" in flags
     state = args["--state"] or os.path.join(os.path.expanduser("~"), ".local", "state", "oh-my-moda")
-    ctx = L.Ctx(args["--root"])
+    ctx = MemoCtx(args["--root"])
     reg = args["--reg"] or os.path.join(state, "release", "backports")
     dep, unk = deploy_of(ctx, args["--stamp"] or os.path.join(state, "deployed.json"), state, reg)
     if not dep and "--any-slot" not in flags:

@@ -5,7 +5,7 @@
 mod d114_support;
 
 use d114_support::pty::Pty;
-use d114_support::{Run, Sandbox, ENTER_NAME, ENTER_PATH, READY, THEN_WRITE};
+use d114_support::{Run, Sandbox, ENTER_NAME, ENTER_PATH, READY, THEN_EXIT, THEN_WRITE};
 use std::os::unix::fs::symlink;
 use std::process::Command;
 
@@ -13,7 +13,8 @@ const REFUSED_ENTER: &str = "Entering worktree outside .claude/worktrees/ not al
 const REFUSED_CREATE: &str = "Refusing to create worktree";
 const ENTERED: &str = "Switched to existing worktree";
 const CREATED: &str = "Created worktree";
-const QUESTION: &str = "是否允許進入？[y/N]";
+/// 核准選單的第一個選項（REQ-316）。
+const MENU: &str = "❯ 1. Yes";
 const STATE: &str = ".enter_worktree_state.json";
 const BYPASS: [&str; 2] = ["--permission-mode", "bypassPermissions"];
 
@@ -61,11 +62,19 @@ fn branches(sb: &Sandbox) -> String {
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
-/// 狀態檔記錄的目前 worktree。
-fn current(sb: &Sandbox, dir: &str) -> Option<String> {
-    let text = std::fs::read_to_string(sb.path(dir).join(STATE)).ok()?;
-    let state: serde_json::Value = serde_json::from_str(&text).unwrap();
-    Some(state["current_worktree"].as_str().unwrap().to_string())
+/// 使用者層的狀態檔記錄了 `worktree`（D-235）；每次 `-p` 是新會話，各有一個檔案。
+fn recorded(sb: &Sandbox, worktree: &str) -> bool {
+    let worktree = sb.path(worktree);
+    states(sb).iter().any(|text| {
+        let state: serde_json::Value = serde_json::from_str(text).unwrap();
+        state["worktree"].as_str() == worktree.to_str()
+    })
+}
+
+/// 所有會話的狀態檔內容。
+fn states(sb: &Sandbox) -> Vec<String> {
+    let Ok(files) = std::fs::read_dir(sb.path("home/.local/state/ommd/worktrees")) else { return Vec::new() };
+    files.map(|file| std::fs::read_to_string(file.unwrap().path()).unwrap()).collect()
 }
 
 /// 進入 `path` 被拒絕：訊息列出實際位置 `real`，沒有寫狀態檔。
@@ -76,7 +85,7 @@ fn assert_enter_refused(sb: &Sandbox, path: &str, real: &str) {
     assert!(run.stdout.contains(REFUSED_ENTER) && !run.stdout.contains(ENTERED), "{path}：{}", run.stdout);
     assert!(run.stdout.contains(sb.path(real).to_str().unwrap()), "{path}：{}", run.stdout);
     assert_eq!(tree(sb, "outside"), before, "{path}");
-    assert_eq!(current(sb, "proj/.claude/worktrees"), None, "{path}");
+    assert_eq!(states(sb), Vec::<String>::new(), "{path}");
 }
 
 /// 執行 `run`，核對專案外的內容與分支都不變。
@@ -107,7 +116,7 @@ fn assert_flag_refused(sb: &Sandbox, name: &str) {
 fn assert_entered(sb: &Sandbox, path: &str, real: &str) {
     let run = call(sb, ENTER_PATH, path);
     assert!(run.stdout.contains(ENTERED), "{path}：{}", run.stdout);
-    assert_eq!(current(sb, "proj/.claude/worktrees").as_deref(), sb.path(real).to_str(), "{path}");
+    assert!(recorded(sb, real), "{path}：{:?}", states(sb));
 }
 
 #[track_caller]
@@ -115,7 +124,15 @@ fn assert_created(sb: &Sandbox, name: &str, real: &str) {
     let run = call(sb, ENTER_NAME, name);
     assert!(run.stdout.contains(CREATED), "{name}：{}", run.stdout);
     assert!(sb.path(real).join("a.txt").exists(), "{name}：{}", run.stdout);
-    assert_eq!(current(sb, "proj/.claude/worktrees").as_deref(), sb.path(real).to_str(), "{name}");
+    assert!(recorded(sb, real), "{name}：{:?}", states(sb));
+}
+
+#[track_caller]
+fn assert_flag_created(sb: &Sandbox, name: &str) {
+    let run = sb.run(&["-p", "hi", "--worktree", name]);
+    assert_eq!(run.code, Some(0), "{}", run.stderr);
+    let worktree = format!("proj/.ommd-worktrees/{name}");
+    assert!(sb.path(&worktree).join("a.txt").exists() && recorded(sb, &worktree), "{}", run.stderr);
 }
 
 // ---- L1（AC-189-13） ----
@@ -184,14 +201,14 @@ fn l3_dangling_link_is_refused() {
     assert_create_refused(&sb, "a/b");
 }
 
-/// 狀態檔本身是指向專案外的連結時，不建立 worktree，也不覆寫連結的目標。
+/// 舊位置的狀態檔是指向專案外的連結：不再使用該位置（FR-189-17），照常建立，也不覆寫連結的目標。
 #[test]
-fn l3_state_file_link_is_refused() {
+fn l3_old_state_file_link_is_not_written() {
     let sb = sandbox();
     sb.write("outside/victim", "keep");
     link(&sb, "outside/victim", &format!("proj/.claude/worktrees/{STATE}"));
-    assert_create_refused(&sb, "new");
-    assert_flag_refused(&sb, "side");
+    assert_created(&sb, "new", "proj/.claude/worktrees/worktree-new");
+    assert_flag_created(&sb, "side");
     assert_eq!(std::fs::read_to_string(sb.path("outside/victim")).unwrap(), "keep");
 }
 
@@ -211,13 +228,15 @@ fn l4_flag_refuses_preset_link_at_the_new_worktree() {
     assert_flag_refused(&sb, "evil");
 }
 
+/// `--worktree` 不使用 `.claude/worktrees`；狀態檔移出 repo 後，它連到專案外也不受影響（FR-189-16 情況 D）。
 #[test]
-fn l4_flag_refuses_outside_state_dir() {
+fn l4_flag_ignores_outside_claude_dir() {
     for at in ["proj/.claude", "proj/.claude/worktrees"] {
         let sb = sandbox();
         link(&sb, "outside", at);
-        assert_flag_refused(&sb, "side");
-        assert!(!sb.path("proj/.ommd-worktrees").exists(), "{at}");
+        let before = tree(&sb, "outside");
+        assert_flag_created(&sb, "side");
+        assert_eq!(tree(&sb, "outside"), before, "{at}");
     }
 }
 
@@ -247,7 +266,7 @@ fn l5_project_opened_through_a_link() {
     assert!(sb.path("proj/.ommd-worktrees/side/a.txt").exists());
 }
 
-/// 在 linked worktree 內執行：新 worktree 建在該 worktree 之下，狀態檔仍在主庫。
+/// 在 linked worktree 內執行：新 worktree 建在該 worktree 之下。
 #[test]
 fn l5_from_a_linked_worktree() {
     let mut sb = sandbox();
@@ -257,7 +276,7 @@ fn l5_from_a_linked_worktree() {
     assert_entered(&sb, ".claude/worktrees/worktree-new", "linked/.claude/worktrees/worktree-new");
     let run = sb.run(&["-p", "hi", "--worktree", "side"]);
     assert_eq!(run.code, Some(0), "{}", run.stderr);
-    assert_eq!(current(&sb, "proj/.claude/worktrees").as_deref(), sb.path("linked/.ommd-worktrees/side").to_str());
+    assert!(recorded(&sb, "linked/.ommd-worktrees/side"), "{:?}", states(&sb));
 }
 
 #[test]
@@ -278,7 +297,8 @@ fn ask(sb: &Sandbox, prompt: &str, answer: &[u8], done: &str) -> String {
     pty.send(prompt.as_bytes());
     std::thread::sleep(std::time::Duration::from_millis(300));
     pty.send(b"\r");
-    pty.wait_text(QUESTION);
+    pty.wait_text(MENU);
+    std::thread::sleep(std::time::Duration::from_millis(300)); // 選單畫出的同時送達的按鍵不算回答
     assert!(!sb.requests().iter().any(|r| r.contains("tool_result")), "回答之前不得進入");
     pty.send(answer);
     d114_support::wait_for(done, || sb.requests().iter().any(|r| r.contains(done)));
@@ -287,29 +307,30 @@ fn ask(sb: &Sandbox, prompt: &str, answer: &[u8], done: &str) -> String {
 
 #[test]
 fn l6_outside_link_asks_first() {
-    for (answer, entered) in [(b"n\r", false), (b"y\r", true)] {
+    for (answer, entered) in [(&b"\x04"[..], false), (b"1", true)] {
         let sb = sandbox();
         add_worktree(&sb, "ext", "outside/wt");
         link(&sb, "outside/wt", "proj/.claude/worktrees/evil");
         let done = if entered { ENTERED } else { REFUSED_ENTER };
         ask(&sb, &format!("{ENTER_PATH}.claude/worktrees/evil;"), answer, done);
-        let expected = entered.then(|| sb.path("outside/wt").to_str().unwrap().to_string());
-        assert_eq!(current(&sb, "proj/.claude/worktrees"), expected);
+        assert_eq!(recorded(&sb, "outside/wt"), entered, "{:?}", states(&sb));
     }
 }
 
-/// 狀態檔目錄在專案外：同意後照常進入，但不寫狀態檔；寫入隔離改由目前目錄判斷，仍然有效。
+/// `.claude/worktrees` 連到專案外：同意後照常進入，寫入隔離有效，`ExitWorktree` 回到原目錄並保留該 worktree；
+/// 專案外沒有出現狀態檔（AC-189-16）。
 #[test]
-fn l6_outside_state_dir_is_not_written_and_isolation_holds() {
+fn l6_outside_worktrees_dir_is_not_written_and_can_be_left() {
     let sb = sandbox();
     add_worktree(&sb, "ext", "outside/wts/evil");
     add_worktree(&sb, "other", "other");
     link(&sb, "outside/wts", "proj/.claude/worktrees");
     let before = tree(&sb, "outside");
     let target = sb.path("other/new.txt");
-    let prompt = format!("{ENTER_PATH}.claude/worktrees/evil; {THEN_WRITE}{};", target.display());
-    let requests = ask(&sb, &prompt, b"y\r", "worktree isolation blocks access");
-    assert!(requests.contains(ENTERED) && requests.contains("ExitWorktree can't return"), "{requests}");
+    let prompt = format!("{ENTER_PATH}.claude/worktrees/evil; {THEN_WRITE}{}; {THEN_EXIT}", target.display());
+    let returned = format!("Returned to original directory: {}", sb.path("proj").display());
+    let requests = ask(&sb, &prompt, b"1", &returned);
+    assert!(requests.contains(ENTERED) && requests.contains("worktree isolation blocks access"), "{requests}");
     assert!(!target.exists());
-    assert_eq!(tree(&sb, "outside"), before);
+    assert_eq!(tree(&sb, "outside"), before, "worktree 保留，也沒有狀態檔");
 }

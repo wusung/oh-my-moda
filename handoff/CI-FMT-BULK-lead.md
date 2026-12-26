@@ -5,7 +5,7 @@
 - `.github/workflows/ci.yml` 新增 `fmt` job（`cargo fmt --all --check`），目前**不阻擋**（步驟 `continue-on-error: true`，job 摘要標「待一次性格式化後改為阻擋」）。
 - 一次性全面格式化屬程式碼改動（`oh-my-moda/crates/**`），必須走 swe → 合併單 → platform 批次，不能由 coordinator 在 `pr/` 分支直接改。
 - 2026-12-09 v0.2.0 FIX-LOOP 修正 cherry-pick 到 release 線時衝突，部分原因是修正分支夾帶 rustfmt 式大量格式變動；merge-guard 已對 `RELEASE-v*`／`*-backport-v*` 分支擋單檔 >300 行的非新增檔變動（`GUARD_FIX_MAX_LINES`），主幹先一次格式化完，之後的修正就不會再帶格式雜訊。
-- 時機：選在沒有待正式線凍結中（`bash /home/ubuntu/Workspace/oh-my-moda/scripts/release.sh --lines` 沒有 `rc1=pending` 的線）且批次佇列空的時候，減少與進行中任務分支的衝突。
+- 時機（2026-12-25 修訂，使用者取消版本控管）：不再以版本線凍結為條件；只在批次佇列空的時候派，減少與進行中任務分支的衝突。
  
 **Steps:**
 1. 派 swe 從 main 開 worktree（分支名用 `<TaskID>-<label>`，TaskID 由 PM 在 backlog 登記，例如 `INFRA-NNN`）：`cd <worktree>/oh-my-moda && cargo fmt --all`，只做格式化，不改任何邏輯；`cargo check --workspace` 通過後 commit（訊息含 TaskID 與「cargo fmt --all，純格式化」）。

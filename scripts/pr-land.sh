@@ -230,7 +230,9 @@ jb=$(jq -r '["scripts-e2e","lint"] as $r | [ $r[] as $n | ([.jobs[]?|select(.nam
   || err_ "解析 run $run 的 jobs 失敗"
 if [ -n "$jb" ]; then
   grep -qE '=(queued|in_progress|waiting|pending|requested)(,|$)' <<<"$jb" && wait_ "CI job 尚未完成（$jb）"
-  cfail "CI job 未成功（$jb）：pr/ PR 的 scripts-e2e 與 lint 須為 success（skipped／cancelled／不存在不算通過）"
+  # 被取消的 job 重跑可能成功：附 run 編號，上面的快取失效判斷才認得（2026-12-26 #833 重跑全綠後仍停兩小時）
+  [[ $jb == *=cancelled* ]] && rn=" run=$run" || rn=""
+  cfail "CI job 未成功（$jb）：pr/ PR 的 scripts-e2e 與 lint 須為 success（skipped／cancelled／不存在不算通過）$rn"
 fi
 ap=$(python3 -I "$ROOT/scripts/py/pr_lib.py" --root "$ROOT" approval "$PR_APPROVED_DIR" "$n" "$HEAD_OID" "$REQU" "${PRLAND_REVIEW:-}" "$mb" "$MODE")   # 核准：只認（PRLAND_REVIEW=1）review PASS＋auto
 [[ $ap == "OK "* ]] || wait_ "${ap#WAIT }"

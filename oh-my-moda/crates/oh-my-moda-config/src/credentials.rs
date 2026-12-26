@@ -2,18 +2,24 @@
 //!
 //! 模型請求路徑（`Settings::model_access`）與 `ommd auth status` 都經
 //! [`resolve_with`] 決定金鑰來源，確保 status 回報的 `source` 就是實際送出的金鑰來源。
+//! 本模組只收集各層的值；哪一把可以送往目前的端點由 `key_policy::decide` 判斷（D-242）。
 //!
-//! 優先順序（FR-221-08）：
+//! 優先順序（FR-221-08、FR-184-06）：
 //! 1. 設定檔：`providers.<id>.apiKey`（相容舊鍵 `model.api_key`）
 //! 2. 憑證庫 `~/.ommd/.credentials.json`（OAuth／裝置碼先於 API key；
 //!    相容讀取舊位置 `~/.moda/auth.json`）
-//! 3. 環境變數：`OMMD_AUTH_TOKEN` → `OMMD_API_KEY` → `MODA_API_KEY`
+//! 3. 環境變數：`OMMD_AUTH_TOKEN` → `OMMD_API_KEY` → `ANTHROPIC_AUTH_TOKEN` → `ANTHROPIC_API_KEY`
+//!    （後兩個只用於 Anthropic 的端點）→ `MODA_API_KEY`
+//! 4. `setup-token` 的長效憑證（只有部分請求路徑使用）
 //!
 //! 本模組只讀憑證庫；寫入（原子化、0600／0700、遷移舊檔）在 `oh_my_moda_agent::auth::store`。
 
+use crate::settings::key_policy::{self, Decision, Endpoint, ModaKeyBlocked};
 use crate::settings::Settings;
+use crate::settings_env;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::iter::once_with;
 use std::path::PathBuf;
 
 /// 第一階段唯一的 provider；所有模型都經 moda 端點（FR-221-06 `activeProvider`）。
@@ -25,8 +31,6 @@ pub const STORE_FILE_NAME: &str = ".credentials.json";
 /// 舊版憑證庫位置（`~/.moda/auth.json`），讀取時相容、寫入時遷移。
 pub const LEGACY_STORE_DIR_NAME: &str = ".moda";
 pub const LEGACY_STORE_FILE_NAME: &str = "auth.json";
-/// 環境變數層（第 3 層）依序檢查的變數；`MODA_API_KEY` 為舊名相容。
-pub const ENV_KEY_VARS: &[&str] = &["OMMD_AUTH_TOKEN", "OMMD_API_KEY", "MODA_API_KEY"];
 
 /// settings 的 `providers.<id>` 區段（FR-221-08 第 1 層）。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,12 +45,16 @@ pub type ProvidersSettings = BTreeMap<String, ProviderSettings>;
 /// 金鑰來源（不含金鑰值）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeySource {
-    /// 設定檔（`providers.<id>.apiKey` 或 `model.api_key`）。
+    /// 設定檔的 `providers.<id>.apiKey`。
+    ProviderConfig,
+    /// 設定檔的 `model.api_key`。
     Config,
     /// 憑證庫；`method` 為存檔中的方法名（`ApiKey`／`OAuth`／`Device`）。
     CredentialStore { method: String },
-    /// 環境變數（變數名）。
+    /// 環境變數（實際提供值的變數名）。
     Env(String),
+    /// `setup-token` 儲存的長效憑證。
+    SetupToken,
 }
 
 /// 解析結果：金鑰值（機密，不得印出）＋來源。
@@ -103,54 +111,66 @@ pub(crate) fn store_key(provider: &str) -> Option<(String, String)> {
 }
 
 /// 設定檔層金鑰：`providers.<id>.apiKey` 優先，相容 `model.api_key`。
-pub(crate) fn config_key(settings: &Settings, provider: &str) -> Option<String> {
+pub(crate) fn config_key(settings: &Settings, provider: &str) -> Option<ResolvedKey> {
+    let key = |value: &String, source| ResolvedKey { value: value.clone(), source };
     settings
         .providers
         .get(provider)
-        .map(|p| p.api_key.clone())
-        .filter(|k| !k.is_empty())
-        .or_else(|| Some(settings.model.api_key.clone()).filter(|k| !k.is_empty()))
+        .map(|p| key(&p.api_key, KeySource::ProviderConfig))
+        .filter(|k| !k.value.is_empty())
+        .or_else(|| Some(key(&settings.model.api_key, KeySource::Config)).filter(|k| !k.value.is_empty()))
 }
 
-/// 環境變數層金鑰（含 `~/.claude/settings.json` `env` 與舊名後備，見 `env_or_claude`）。
-pub(crate) fn env_key() -> Option<(String, String)> {
-    ENV_KEY_VARS.iter().find_map(|var| {
-        let value = if *var == "MODA_API_KEY" {
-            std::env::var(var).ok().filter(|v| !v.is_empty())
-        } else {
-            crate::settings::env_or_claude(var)
-        };
-        value.map(|v| (v, var.to_string()))
-    })
-}
-
-/// FR-221-08 優先順序解析；`store` 由呼叫端提供（請求路徑讀磁碟，status／測試可注入）。
+/// 決定 `endpoint` 可用的金鑰，並印出必要的提示。`store`、`setup_token` 由呼叫端提供
+/// （請求路徑讀磁碟，status／測試可注入）。各來源輪到時才讀取。
 pub(crate) fn resolve_with(
     settings: &Settings,
+    endpoint: &Endpoint,
     provider: &str,
     store: impl FnOnce(&str) -> Option<(String, String)>,
-) -> Option<ResolvedKey> {
-    if let Some(value) = config_key(settings, provider) {
-        return Some(ResolvedKey { value, source: KeySource::Config });
+    setup_token: impl FnOnce() -> Option<String>,
+) -> Result<Decision, ModaKeyBlocked> {
+    let from_env = |var: &str, value: String| ResolvedKey { value, source: KeySource::Env(var.to_string()) };
+    let stored = || {
+        let (value, method) = store(provider)?;
+        Some(ResolvedKey { value, source: KeySource::CredentialStore { method } })
+    };
+    // 行程環境已套用設定檔的 `env`（D-145），所以金鑰變數也可以寫在設定檔。
+    let env = |var: &str| Some(from_env(var, settings_env::non_empty(var)?));
+    let long_lived = || Some(ResolvedKey { value: setup_token()?, source: KeySource::SetupToken });
+    let candidates = config_key(settings, provider)
+        .into_iter()
+        .chain(once_with(stored).flatten())
+        .chain(
+            key_policy::OMMD_KEY_VARS
+                .into_iter()
+                .chain(key_policy::ANTHROPIC_KEY_VARS)
+                .chain([key_policy::MODA_KEY_VAR])
+                .filter_map(env),
+        )
+        .chain(once_with(long_lived).flatten());
+
+    let decision = key_policy::decide(endpoint, candidates)?;
+    if let Some(notice) = decision.ignored_notice(endpoint) {
+        crate::env::warn_ignored_key_once(&notice);
     }
-    if let Some((value, method)) = store(provider) {
-        return Some(ResolvedKey { value, source: KeySource::CredentialStore { method } });
+    if let Some(KeySource::Env(var)) = decision.key.as_ref().map(|k| &k.source) {
+        settings_env::warn_if_fallback(var);
     }
-    env_key().map(|(value, var)| ResolvedKey { value, source: KeySource::Env(var) })
+    Ok(decision)
 }
 
-/// 只查來源、不回傳金鑰值（`auth status` 用）；解析順序同 [`resolve_with`]。
+/// 只查來源、不回傳金鑰值（`auth status` 用）；解析方式同 [`resolve_with`]。
+/// 金鑰不得送往目前的端點時仍回報它的來源（`auth status` 照常，FR-184-09）。
 pub fn key_source_with(
     settings: &Settings,
     provider: &str,
     store: impl FnOnce(&str) -> Option<(String, String)>,
 ) -> Option<KeySource> {
-    resolve_with(settings, provider, store).map(|k| k.source)
-}
-
-/// 模型請求用：預設 provider、讀磁碟憑證庫。只供 `Settings::model_access` 使用（D-113）。
-pub(crate) fn resolve_model_key(settings: &Settings) -> Option<ResolvedKey> {
-    resolve_with(settings, DEFAULT_PROVIDER, store_key)
+    match resolve_with(settings, &settings.endpoint(), provider, store, || None) {
+        Ok(decision) => decision.key.map(|k| k.source),
+        Err(blocked) => Some(blocked.key_source),
+    }
 }
 
 /// `setup-token` 儲存的長效憑證位置：`~/.ommd/token.json`（與憑證庫分離，FR-079-02）。

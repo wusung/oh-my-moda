@@ -1,7 +1,7 @@
 //! `$'…'` 的內容（D-225）：bash 會先換成實際的字元，`$'\x74ouch'` 就是 `touch`。
 
 /// `raw` 是整段 `$'…'`；不是這種寫法時回傳 `None`。
-pub(super) fn decode(raw: &str) -> Option<String> {
+pub(crate) fn ansi(raw: &str) -> Option<String> {
     let body = raw.strip_prefix("$'")?.strip_suffix('\'')?;
     let mut out = String::with_capacity(body.len());
     let mut chars = body.chars().peekable();

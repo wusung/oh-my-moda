@@ -17,6 +17,7 @@
 # 相依：bash、git、jq、coreutils、GNU grep（-P）、sed、awk、flock。不需要 rg、python、herdr、cargo。
 # 契約：最後一行 `E2E PASS <n>` 或 `E2E FAIL <失敗數>/<總數>`；exit 0／1；ABORT exit 2。
 set -u
+export OMMD_RELEASE_ENABLE_TEST=1   # release.sh 已停用（2026-12-25）；本測試在沙盒驗既有邏輯
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=scripts/tests/lib-e2e.sh
 . "$SCRIPT_DIR/lib-e2e.sh"
@@ -36,6 +37,7 @@ log=${E_LOG:?}; d=${FH:?}
 k() { printf '%s' "${1//[^A-Za-z0-9]/_}"; }
 case "${1:-} ${2:-}" in
   "tab list")   [ -f "$d/tabs.json" ]  && { printf '%s\n' "herdr $*" >> "$log/herdr.log"; cat "$d/tabs.json"; exit 0; } ;;
+  "pane process-info") cat "$d/procinfo.json" 2>/dev/null; exit 0 ;;
   "pane list")  [ -f "$d/panes.json" ] && { printf '%s\n' "herdr $*" >> "$log/herdr.log"; cat "$d/panes.json"; exit 0; } ;;
   "agent get")  f=$d/agent/$(k "${3:-}");  [ -f "$f" ] && { printf '%s\n' "herdr $*" >> "$log/herdr.log"; cat "$f"; exit 0; } ;;
   "pane read")  f=$d/screen/$(k "${3:-}"); printf '%s\n' "herdr $*" >> "$log/herdr.log"; [ -f "$f" ] && { cat "$f"; exit 0; }; exit 1 ;;
@@ -187,6 +189,14 @@ chk "S6 role_count rel-swe＝1（rel-triage 不算）；swe 名額不含 rel-swe
 scr() { printf '%b' "$2" > "$FH/screen/$(fk "$1")"; }
 scr wD:p7 'ommd 輸出\n\n> '
 chk "S6 ommd_status 提示「> 」→ idle"                     u '[ "$(ommd_status wD:p7)" = idle ]'
+# 2026-12-26 wD:pDM：ommd 已結束、停在 zsh，畫面判斷認不得提示而回 working，保活與重載都不動作
+scr wD:p7 'xx\nborealis ➜  oh-my-moda git:(SA-181-9R-swe-ommd)'
+echo '{"result":{"process_info":{"shell_pid":7,"foreground_process_group_id":7}}}' > "$FH/procinfo.json"
+chk "S6 前景只剩 shell（zsh ➜ 提示）→ none"             u '[ "$(ommd_status wD:p7)" = none ]'
+echo '{"result":{"process_info":{"shell_pid":7,"foreground_process_group_id":8}}}' > "$FH/procinfo.json"
+scr wD:p7 'ommd 輸出\n\n> '
+chk "S6 前景是其他程式 → 照畫面判斷（idle）"             u '[ "$(ommd_status wD:p7)" = idle ]'
+rm -f "$FH/procinfo.json"
 scr wD:p7 'xx\n[swe-ommd] > '
 chk "S6 ommd_status「[名稱] > 」→ idle"                   u '[ "$(ommd_status wD:p7)" = idle ]'
 scr wD:p7 'Suggestions:\n  2. /exit\n[SA-206-swe-ommd] > ⏵⏵ (shift+tab to cycle) esc to interrupt 0 agents'; chk "S6 ommd 0.6.0 提示同行底部列 → idle（2026-12-14 reload 迴圈）"  u '[ "$(ommd_status wD:p7)" = idle ]'

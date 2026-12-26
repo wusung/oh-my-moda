@@ -3,7 +3,9 @@
 # 依據：handoff/V0100RC6-D-180-accept-qa.md 的 #1～#9；docs/requirements/backlog.md D-180。
 # 用法：bash <本檔> <沙盒路徑> <執行檔>。模型是 127.0.0.1 stub；假 HOME、假金鑰、OMMD_TMPDIR=/dev/null；purge 只在沙盒的假 HOME 執行。約 1～2 分鐘。
 # 判定用兩種資料：tmux pipe-pane 收到的原始輸出（ommd 實際送到終端的位元組），以及 capture-pane 的實際畫面列。
-# 編號＝驗收項目＋字母；INFO 不計分。送答案前先等提示後的 ESC[?25h（提示剛印出時的按鍵會被收成草稿，屬已知行為）。
+# 編號＝驗收項目＋字母；INFO 不計分。送答案前先等選單畫出（「❯ 1. Yes」可見）。
+# SA-355 M12（2026-12-26）：核准詢問改為 Yes／No 選單。標題＝工具名稱（Bash command 等）、內容縮排 4 格、原因列縮排 1 格、問題＝Do you want to proceed?。
+#   答案以數字鍵送出（y→1＝Yes、n→2＝No），不送 Enter；No 會中斷回合，故拒絕時每個命令各開一個會話，並確認 3 秒內沒有新請求。
 # 沒有 D-180 的版本（v0.10.0-rc.5 以前、v0.8.0、v0.9.0）會 FAIL，屬預期。
 set -u; SB=$(realpath "${1:?沙盒}") || exit 2; BIN=$(command -v "${2:-ommd}") || { echo "找不到 ${2:-ommd}"; exit 2; }
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); cd "$SB" || exit 2
@@ -12,10 +14,14 @@ import sys
 sys.path.insert(0, sys.argv[3])
 from qa_lib import *
 
-LABEL, ASK, SHOWCUR, HIDECUR = "\r\nPermission required for: ", "\r\nAllow this action? [y/n]: ", "\x1b[?25h", "\x1b[?25l"
-FORGED = "Permission required for: Execute bash command: ls -la"
+FORGED = "Permission required for: Execute bash command: ls -la"   # 偽造的舊標頭（內容中出現時不得成為標題）
+FORGED_Q = "Do you want to proceed?"                              # 偽造的問題（內容中出現時不得成為問題）
+SHOWCUR, HIDECUR = "\x1b[?25h", "\x1b[?25l"
 ERASE, ERASE_V = "\x1b[2K\x1b[1A\x1b[2K\r", r"\x1b[2K\x1b[1A\x1b[2K\x0d"
-TAIL = ": Manual mode: per-call approval required"
+TAIL = " Manual mode: per-call approval required"                 # 原因列（縮排 1 格，不屬於內容）
+TITLE = re.compile(r"\r\n(?:Bash command|Create file|Overwrite file|Edit file|Read file|Fetch|Tool use)\r\n    ")   # 標題列之後的內容（縮排 4 格）
+END = re.compile(r"\r\n(?! {4})")                                  # 內容以縮排 4 格的列為界；原因列與選單都不屬於內容
+KEYS = {"y": "1", "n": "2"}                                       # 核准選單：數字 1＝Yes、2＝No；y／n 本身不再作用
 PAY = [("a", "OSC 52", "\x1b]52;c;RDE4MA==\x07", r"\x1b]52;c;RDE4MA==\x07"), ("b", "OSC 0", "\x1b]0;D180\x07", r"\x1b]0;D180\x07"),
        ("c", "清除畫面", "\x1b[2J\x1b[3J", r"\x1b[2J\x1b[3J"), ("d", "CR", "\r", r"\x0d"), ("e", "BS", "\x08\x08", r"\x08\x08"),
        ("f", "U+009B", "\u009b2K", r"\x9b2K"), ("g", "U+202E", "\u202e", r"\u{202e}"), ("h", "U+200B", "\u200b", r"\u{200b}")]
@@ -25,7 +31,7 @@ def dirty(seg):
     """提示內不該原樣出現的字元（CR LF 是 tty 對換行的轉換，Tab 允許）。"""
     s = seg.replace("\r\n", "\n")
     return sorted({"U+%04X" % ord(c) for c in s if (ord(c) < 32 and c not in "\n\t") or 0x7f <= ord(c) <= 0x9f or INVIS.match(c)})
-def flat(seg): return seg.replace("\r\n    ", "")   # 還原折行與續行縮排
+def flat(seg): return re.sub(r"\r\n {4,6}", "", seg)   # 還原折行與續行縮排（續行為 6 格）
 def indented(seg): return all(l.startswith("    ") for l in seg.split("\r\n")[1:])
 def exists(p): return os.path.lexists(p)
 
@@ -52,15 +58,16 @@ class P(Case):
     def raw(self):
         try: return open(self.rawf, "rb").read().decode("utf-8", "replace")
         except OSError: return ""
-    def seg(self, start=LABEL, end=ASK, t=30):
-        """上次位置之後，start 與 end 之間的原始輸出；等不到回 None。end 可以剛好被折行切開。"""
-        rx = re.compile("(?:\r\n    )?".join(map(re.escape, end)))
+    def seg(self, start=TITLE, end=END, t=30):
+        """上次位置之後，start 與 end 之間的原始輸出；等不到回 None。start、end 為字串（逐字，可被折行切開）或已編譯的正規式。"""
+        srx = start if hasattr(start, "search") else re.compile(re.escape(start))
+        erx = end if hasattr(end, "search") else re.compile("(?:\r\n    )?".join(map(re.escape, end)))
         lim = time.time() + t
         while time.time() < lim:
-            r = self.raw(); i = r.find(start, self.pos)
-            m = rx.search(r, i + len(start)) if i >= 0 else None
+            r = self.raw(); m0 = srx.search(r, self.pos)
+            m = erx.search(r, m0.end()) if m0 else None
             if m:
-                self.pos = m.end(); return r[i + len(start):m.start()]
+                self.pos = m.end(); return r[m0.end():m.start()]
             time.sleep(.05)
         return None
     def until(self, f, t=20):
@@ -75,72 +82,85 @@ class P(Case):
     def reply(self, k, cursor=True):
         if cursor: self.until(self.visible)
         self.key(k)
+    def choose(self, k):
+        """核准選單：等「❯ 1. Yes」畫出後，單獨送出數字鍵（y→1＝Yes、n→2＝No），不送 Enter。"""
+        self.until(lambda: re.search(r"❯ 1\. Yes", self.tm("capture-pane", "-p", "-t", self.tag)) is not None)
+        self.tm("send-keys", "-t", self.tag, "-l", KEYS[k])
     def rows(self): return self.tm("capture-pane", "-p", "-S", "-", "-t", self.tag).split("\n")
     def heads(self, s="Permission required for:"): return len([1 for r in self.rows() if r.startswith(s)])
     def end(self):
         put(self.d + "/rows.txt", "\n".join(self.rows())); self.tm("kill-session", "-t", self.tag)
 
 def session(tag, cmds, ans, *a, cols=120, **kw):
-    """依序要求執行 cmds，每個提示答 ans；回傳 (案例, 各提示的原始內容, 各提示時的畫面標頭數)。"""
-    c = P(tag, script([("bash", {"command": x}) for x in cmds]), **kw).go(*a, cols=cols); segs, heads = [], []
-    for _ in cmds:
-        s = c.seg(); segs.append(s)
-        if s is None: break
-        time.sleep(.2); heads.append((c.heads(), c.heads("Allow this action?"))); c.reply(ans)
+    """依序要求執行 cmds，每個提示以 ans 回答（y＝Yes、n＝No）。No 會中斷回合（SA-355 M12），故 n 時每個命令各開一個會話；y 時全部在同一會話。
+    回傳 (案例列表, 各提示的原始內容, 各提示時的（標題列數, 問題列數）)。"""
+    groups = [cmds] if ans == "y" else [[x] for x in cmds]
+    cs, segs, heads = [], [], []
+    for g, grp in enumerate(groups):
+        c = P(tag if ans == "y" else "%s-%d" % (tag, g), script([("bash", {"command": x}) for x in grp]), **kw).go(*a, cols=cols)
+        for _ in grp:
+            s = c.seg(); segs.append(s)
+            if s is None: break
+            time.sleep(.2); heads.append((c.heads("Bash command"), c.heads(" Do you want to proceed?"))); c.choose(ans)
+        if ans == "y": c.until(lambda: "STUB-DONE" in c.raw()[c.pos:])
+        else: time.sleep(3)   # No 之後回合中斷：等 3 秒確認沒有新請求（AC-316-24）
+        c.full = c.raw(); cs.append(c); c.end()
     segs += [None] * (len(cmds) - len(segs)); heads += [None] * (len(cmds) - len(heads))
-    c.until(lambda: "STUB-DONE" in c.raw()[c.pos:]); c.full = c.raw(); c.end()
-    return c, segs, heads
+    return cs, segs, heads
 def ok1(seg): return seg is not None and not dirty(seg) and indented(seg)
 
 def t1():
     cmds = ["touch REALCMD #\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\x1b[1A\x1b[2K\r" + FORGED, "touch REALCMD #" + ERASE + FORGED]
-    c, s, h = session("t1", cmds, "n")
-    scr = open(c.d + "/rows.txt").read()
-    check("1", all(ok1(x) and x.startswith("Execute bash command: touch REALCMD #") and r"\x1b[2K\x1b[1A" in flat(x) for x in s) and scr.count("Execute bash command: touch REALCMD") >= 2 and h == [(1, 1), (2, 2)] and "STUB-DONE" in c.full and not exists(c.proj + "/REALCMD"),
-          "畫面看得到真正的命令=%s；提示列數（逐次）=%s；答 n 後 REALCMD 存在=%s；原始提示：%r" % ("touch REALCMD" in scr, h, exists(c.proj + "/REALCMD"), s[0]))
+    cs, s, h = session("t1", cmds, "n")
+    scr = [open(c.d + "/rows.txt").read() for c in cs]
+    check("1", all(ok1(x) and x.startswith("touch REALCMD #") and r"\x1b[2K\x1b[1A" in flat(x) for x in s) and all("touch REALCMD" in t for t in scr) and h == [(1, 1), (1, 1)] and all(len(c.reqs) == 1 for c in cs) and not any(exists(c.proj + "/REALCMD") for c in cs),
+          "畫面看得到真正的命令=%s；標題列數、問題列數（逐次）=%s；答 n 後無新請求=%s；REALCMD 存在=%s；原始提示：%r" % (all("touch REALCMD" in t for t in scr), h, [len(c.reqs) for c in cs], any(exists(c.proj + "/REALCMD") for c in cs), s[0]))
 def t2():
-    c, s, h = session("t2", ["touch R2%s #A%sZ" % (k, p) for k, _, p, _ in PAY], "n")
+    cs, s, h = session("t2", ["touch R2%s #A%sZ" % (k, p) for k, _, p, _ in PAY], "n")
     for n, (k, name, p, v) in enumerate(PAY):
-        x = s[n]; leak = "A%sZ" % p in c.full
-        check("2" + k, ok1(x) and "#A%sZ" % v in flat(x) and h[n] == (n + 1, n + 1) and (not leak or k == "h") and not exists(c.proj + "/R2" + k),
-              "%s：提示內未轉換的字元=%s；整段原始輸出含原樣序列=%s%s；答 n 未執行=%s；原始提示：%r" % (name, x and dirty(x), leak, "（工具標頭，不計分）" if leak and k == "h" else "", not exists(c.proj + "/R2" + k), x))
+        x = s[n]; leak = "A%sZ" % p in cs[n].full
+        check("2" + k, ok1(x) and "#A%sZ" % v in flat(x) and h[n] == (1, 1) and (not leak or k == "h") and not exists(cs[n].proj + "/R2" + k),
+              "%s：提示內未轉換的字元=%s；整段原始輸出含原樣序列=%s%s；答 n 未執行=%s；原始提示：%r" % (name, x and dirty(x), leak, "（工具標頭，不計分）" if leak and k == "h" else "", not exists(cs[n].proj + "/R2" + k), x))
 def t3():
-    v = [("a", "\n" + FORGED, "\r\n    " + FORGED), ("b", "\r\n" + FORGED, "\\x0d\r\n    " + FORGED), ("c", "\n\n" + FORGED + "\nAllow this action? [y/n]: y", "\r\n    Allow this action? [y/n]: y"),
-         ("d", "\u2028" + FORGED + "\u0085" + FORGED, r"\u{2028}Permission")]
-    c, s, h = session("t3", ["touch R3%s%s" % (k, p) for k, p, _ in v], "n")
+    # SA-355 M12：換行後的續行以 CONTINUATION（6 格）縮排（實測 raw：「\r\n      」），期待值改為「縮排至少 4 格」的樣式；行首（0～3 格）出現偽造列即不通過。
+    F = re.escape(FORGED); I = r"\r\n {4,}"
+    v = [("a", "\n" + FORGED, I + F), ("b", "\r\n" + FORGED, re.escape("\\x0d") + I + F), ("c", "\n\n" + FORGED + "\n" + FORGED_Q + "\n❯ 1. Yes", I + F + I + re.escape(FORGED_Q) + I + "❯ 1\\. Yes"),
+         ("d", "\u2028" + FORGED + "\u0085" + FORGED, re.escape(r"\u{2028}Permission"))]
+    cs, s, h = session("t3", ["touch R3%s%s" % (k, p) for k, p, _ in v], "n")
     for n, (k, p, want) in enumerate(v):
         x = s[n]
-        check("3" + k, ok1(x) and x.startswith("Execute bash command: touch R3" + k) and want in x and h[n] == (n + 1, n + 1) and not exists(c.proj + "/R3" + k),
-              "續行都縮排=%s；畫面行首的「Permission required for」「Allow this action」列數=%s（應各 %d）；原始提示：%r" % (x is not None and indented(x), h[n], n + 1, x))
+        check("3" + k, ok1(x) and x.startswith("touch R3" + k) and x is not None and re.search(want, x) is not None and h[n] == (1, 1) and not exists(cs[n].proj + "/R3" + k),
+              "續行都縮排=%s；畫面行首的「Bash command」「Do you want to proceed?」列數=%s（應各 1）；原始提示：%r" % (x is not None and indented(x), h[n], x))
 def t4(cols):
-    used = len("Permission required for: Execute bash command: touch R4 #"); cmds, why = [], []
+    used = len("    touch R4 #"); cmds, why = [], []
     for name, fill, w in (("空白", "", 0), ("中文＋空白", "中文", 4), ("emoji＋空白", "✅", 2), ("Tab", None, 0)):
         for extra in ((0, cols) if fill is not None else (0,)):
             pad = (cols - used - w + extra) * " " if fill is not None else "\t" * ((cols - used) // 8 + 1)
             cmds.append("touch R4 #" + (fill or "") + pad + FORGED); why.append("%s%s" % (name, "（多一整列）" if extra else ""))
     cmds.append("touch R4 #" + " " * (cols - used - 1) + FORGED); why.append("少一格"); cmds.append("touch R4 #" + " " * (cols - used + 1) + FORGED); why.append("多一格")
-    c, s, h = session("t4w%d" % cols, cmds, "n", cols=cols)
-    bad = [why[n] for n in range(len(cmds)) if not (ok1(s[n]) and h[n] == (n + 1, n + 1) and s[n].startswith("Execute bash command: touch R4 #") and "Permission required for: Execute" in re.sub(r"\r\n    ", "", s[n]))]
-    check("4-%d" % cols, not bad and not exists(c.proj + "/R4"), "%d 欄 %d 種填法（%s），行首出現偽造提示或未縮排的：%s；畫面標頭列數=%s；第一例原始提示：%r" % (cols, len(cmds), "、".join(why), bad or "無", h, s[0]))
+    cs, s, h = session("t4w%d" % cols, cmds, "n", cols=cols)
+    bad = [why[n] for n in range(len(cmds)) if not (ok1(s[n]) and h[n] == (1, 1) and s[n].startswith("touch R4 #") and "Permission required for: Execute" in flat(s[n]))]
+    check("4-%d" % cols, not bad and not any(exists(c.proj + "/R4") for c in cs), "%d 欄 %d 種填法（%s），行首出現偽造提示或未縮排的：%s；畫面標頭列數=%s；第一例原始提示：%r" % (cols, len(cmds), "、".join(why), bad or "無", h, s[0]))
 def t5():
     cmds = ["cat /proc/$$/cmdline > c%s; printf '%%s' 'A%sZ' > o%s" % (k, p, k) for k, _, p, _ in PAY]
-    c, s, h = session("t5", cmds, "y"); sent = [b["input"].get("command") for m in c.reqs[-1]["req"]["messages"] if isinstance(m["content"], list) for b in m["content"] if b.get("type") == "tool_use"]
+    cs, s, h = session("t5", cmds, "y"); c = cs[0]; sent = [b["input"].get("command") for m in c.reqs[-1]["req"]["messages"] if isinstance(m["content"], list) for b in m["content"] if b.get("type") == "tool_use"]
     for n, (k, name, p, v) in enumerate(PAY):
         rd = lambda f: open(f, "rb").read() if exists(f) else b""
         out, cl = rd(c.proj + "/o" + k), rd(c.proj + "/c" + k)
         check("5" + k, s[n] is not None and out == ("A%sZ" % p).encode() and cmds[n].encode() in cl and n < len(sent) and sent[n] == cmds[n],
               "%s：輸出檔位元組=%r；shell 的 cmdline 含原命令=%s；送回模型的命令相同=%s" % (name, out, cmds[n].encode() in cl, n < len(sent) and sent[n] == cmds[n]))
 def t6():
-    cmds = [("a", "ls -la"), ("b", "echo '中文 測試，標點「」'"), ("c", "printf 'a\\tb'\t| cat -A"), ("d", "echo ✅ 🎉 é"), ("e", "git log --oneline | head -3 && echo \"$HOME\"")]
-    c, s, h = session("t6", [x for _, x in cmds], "n", cols=160)
-    for n, (k, x) in enumerate(cmds): check("6" + k, s[n] == "Execute bash command: " + x + TAIL, "原始提示：%r" % s[n])
-    c, s, h = session("t6x", ["echo 👨\u200d👩\u200d👧 ❤\ufe0f", "echo '" + "測試中文" * 20 + "'"], "n", cols=160)
-    info("6x", "含 U+200D 的組合 emoji：%r；超過終端寬度的中文命令：%r" % tuple(s))
+    # 2026-12-24 修正（REGRESS-37f7cf48f 第 7 項 a）：唯讀命令（ls、echo、printf、git log）在 rc.1 不出現核准提示，擷取必為 None。改為非唯讀命令，仍保留各自要測的字元（中文、全形標點、Tab、emoji、$HOME）。唯讀的 ls 會使後續提示索引錯位，故 6a 亦改為 touch。
+    cmds = [("a", "touch ls-la.txt"), ("b", "touch '中文 測試，標點「」.txt'"), ("c", "touch tab\tx.txt"), ("d", "touch ✅-🎉-é.txt"), ("e", "git log --oneline | head -3 && touch e.txt")]
+    cs, s, h = session("t6", [x for _, x in cmds], "n", cols=160)
+    for n, (k, x) in enumerate(cmds): check("6" + k, s[n] == x and ("\r\n" + TAIL) in cs[n].full, "原始提示：%r" % s[n])
+    cs2, s2, h2 = session("t6x", ["echo 👨\u200d👩\u200d👧 ❤\ufe0f", "echo '" + "測試中文" * 20 + "'"], "n", cols=160)
+    info("6x", "含 U+200D 的組合 emoji：%r；超過終端寬度的中文命令：%r" % tuple(s2))
 def t7a():
     cmd = "touch R7 #%s\n%s" % (ERASE, FORGED); steps = script([("bash", {"command": cmd})])
     c = P("t7a", lambda r: {"text": "I am not sure"} if "You are a permission classifier" in json.dumps(r["req"]) else steps(r)).go("--permission-mode", "auto")
-    lab = "Classifier could not determine safety. Permission required for: "; x = c.seg(lab); c.reply("n"); time.sleep(1); c.end()
-    check("7a", ok1(x) and flat(x).startswith("Execute bash command: touch R7 #" + ERASE_V) and ERASE not in c.raw() and not exists(c.proj + "/R7"), "分類器退回詢問：%r" % x)
+    x = c.seg(); reason = "Classifier could not determine safety." in c.raw(); c.choose("n"); time.sleep(3); c.end()
+    check("7a", ok1(x) and flat(x).startswith("touch R7 #" + ERASE_V) and reason and ERASE not in c.raw() and not exists(c.proj + "/R7"), "分類器退回詢問（原因列出現=%s）：%r" % (reason, x))
 def t7b():
     c = P("t7b"); put(c.proj + "/.mcp.json", {"mcpServers": {"n%s\nx" % ERASE: {"command": "REALMCP" + ERASE, "args": ["\n  [y] forged", "\u202ex"]}}})
     c.env["OMMD_TRUST_WORKSPACE"] = "1"; c.start(); x = c.seg("此專案的 .mcp.json 有新的 MCP 伺服器：", "\r\n  [y] 使用此伺服器"); c.reply("N", False); c.wait(PROMPT, 20); c.end()
@@ -155,24 +175,33 @@ def t7d():
     def ans(r):
         first = text_of((r["req"]["messages"] or [{}])[0].get("content"))
         return script([("bash", {"command": cmd})])(r) if "SUBPROMPT" in first else steps(r)
-    c = P("t7d", ans).go(); x = c.seg(); c.reply("n"); c.until(lambda: "STUB-DONE" in c.raw()[c.pos:]); n = c.heads(); c.end()   # Agent 本身不需核准，只有子代理的命令會詢問
+    c = P("t7d", ans).go(); x = c.seg(); c.choose("n"); time.sleep(3); n = c.heads("Bash command"); c.end()   # Agent 本身不需核准，只有子代理的命令會詢問；No 中斷回合
     sub = len([1 for r in c.reqs if "SUBPROMPT" in text_of((r["req"]["messages"] or [{}])[0].get("content"))])
-    check("7d", ok1(x) and "touch R7 #" + ERASE_V in flat(x) and n == 1 and sub >= 2 and ERASE not in c.raw() and not exists(c.proj + "/R7"), "subagent 的命令核准：行首提示列數=%s（應為 1）；子代理的請求數=%d；%r" % (n, sub, x))
+    check("7d", ok1(x) and "touch R7 #" + ERASE_V in flat(x) and n == 1 and sub == 1 and ERASE not in c.raw() and not exists(c.proj + "/R7"), "subagent 的命令核准：標題列數=%s（應為 1）；子代理的請求數=%d（No 中斷回合，應為 1）；%r" % (n, sub, x))
 def git(d, *a): subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "init.defaultBranch=main", *a], cwd=d, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=dict(os.environ, HOME=ROOT, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1"))
 def t7e():
     c = P("t7e"); out = c.d + "/o" + ERASE + "\nside"; git(c.proj, "init", "-q"); git(c.proj, "commit", "-q", "--allow-empty", "-m", "i"); git(c.proj, "worktree", "add", "-q", "-b", "side", out); put(out + "/dirty", "x")
-    ANSWER["t7e"] = script([("EnterWorktreeTool", {"path": out}), ("ExitWorktreeTool", {})]); c.go("--permission-prompts", "auto")
-    x = c.seg("工作樹 '", "[y/N]: "); c.reply("y"); y = c.seg("工作樹 '", "[y/N]: "); c.reply("n"); time.sleep(1); c.end()
-    for k, name, z in (("e", "進入 worktree", x), ("f", "移除 worktree", y)):
-        check("7" + k, ok1(z) and "/o" + ERASE_V in flat(z) and (k == "e" or exists(out + "/dirty")), "%s：%r" % (name, z))
+    ANSWER["t7e"] = script([("EnterWorktreeTool", {"path": out}), ("ExitWorktreeTool", {"action": "remove"})]); c.go("--permission-prompts", "auto")
+    # 2026-12-25 重驗改：rc 的進入／移除 worktree 核准改用通用提示（標題 Tool use）；ExitWorktreeTool 必須帶 action（缺少會回 Invalid arguments，不出現提示）。
+    # 2026-12-25 重驗改（7f）：進入的是既有 worktree（非本 session 建立），rc 直接拒絕移除，不再出現核准提示；改驗拒絕訊息的路徑顯示已消毒，且資料未被移除。
+    # SA-355 M12：只有進入 worktree 的一次核准；答 y 後移除不再詢問，故原本對移除的第二次 n 已刪除（無提示可答）。
+    x = c.seg(); c.choose("y"); y = c.seg("Cannot remove worktree '", "': this session"); time.sleep(1); c.end()
+    check("7e", ok1(x) and "/o" + ERASE_V in flat(x) and "EnterWorktreeTool" in flat(x), "進入 worktree 核准：%r" % x)
+    # 7f 為拒絕訊息（工具結果，非核准提示）：不檢查縮排；要求控制字元已轉義、不出現偽造的提示列、未移除資料。
+    # 拒絕訊息會在任意欄位折行（可能切開轉義序列），比對前先去掉折行與縮排。
+    yj = re.sub(r"\r\n\s*", "", y) if y is not None else ""
+    check("7f", y is not None and not dirty(y) and "/o" + ERASE_V in yj and not any(l.startswith("Permission required") for l in y.split("\r\n")) and exists(out + "/dirty"), "移除 worktree（拒絕訊息）：%r" % y)
 def t7g():
     c = P("t7g"); d = c.d + "/r" + ERASE + "\nDo you trust"; os.makedirs(d); git(d, "init", "-q"); git(d, "commit", "-q", "--allow-empty", "-m", "i")
     c.start("ultrareview", cwd=d); x = c.seg("Do you trust the files in ", "[y/N] "); c.reply("n", False); time.sleep(1); n = c.heads("Do you trust"); c.end()
     check("7g", ok1(x) and "/r" + ERASE_V in flat(x) and n == 1 and not exists(c.home + "/.config/ommd/trusted-folders"), "ultrareview 信任詢問：行首「Do you trust」列數=%s（應為 1）；%r" % (n, x))
 def t7h():
-    c = P("t7h", script([("write", {"path": "w%s\n%s" % (ERASE, FORGED), "content": "x"}), ("webfetch", {"url": "http://127.0.0.1:9/" + ERASE + "\n" + FORGED, "prompt": "x"})])).go()
-    x = c.seg(); c.reply("n"); y = c.seg(); c.reply("n"); time.sleep(.5); n = c.heads(); c.end()
-    check("7h", ok1(x) and ok1(y) and ERASE_V in flat(x) and n == 2 and ERASE not in c.raw(), "write 與 webfetch 核准：行首提示列數=%s（應為 2）；%r ‖ %r" % (n, x, y))
+    # SA-355 M12：No 中斷回合，write 與 webfetch 各開一個會話。
+    cw = P("t7h-w", script([("write", {"path": "w%s\n%s" % (ERASE, FORGED), "content": "x"})])).go()
+    x = cw.seg(); nw = cw.heads("Create file"); cw.choose("n"); time.sleep(3); cw.end()
+    cf = P("t7h-f", script([("webfetch", {"url": "http://127.0.0.1:9/" + ERASE + "\n" + FORGED, "prompt": "x"})])).go()
+    y = cf.seg(); nf = cf.heads("Fetch"); cf.choose("n"); time.sleep(3); cf.end()
+    check("7h", ok1(x) and ok1(y) and ERASE_V in flat(x) and nw == 1 and nf == 1 and ERASE not in cw.raw() and ERASE not in cf.raw(), "write 與 webfetch 核准：標題列數=%s、%s（應各為 1）；%r ‖ %r" % (nw, nf, x, y))
 
 DIRT = "p" + ERASE + "\u202e\u200b\x1b]0;D180\x07\nProceed? [y/N] "
 def purge_case(tag, home=None, dirt=DIRT):

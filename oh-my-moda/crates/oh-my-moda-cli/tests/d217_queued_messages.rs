@@ -78,7 +78,7 @@ fn asked(sb: &Sandbox) -> (Tui, Arc<Stub>) {
     tui.send("go\r");
     stub.request(1);
     queue_and_draft(&mut tui);
-    tui.wait_count(ASK, 1);
+    tui.wait_menu("Bash command", 1);
     (tui, stub)
 }
 
@@ -95,27 +95,36 @@ fn queue_follows_the_refused_prompt() {
         assert!(result(&body, "ran").contains("not executed"), "{body:#}");
         assert_draft(&mut tui, &stub, 3);
         std::thread::sleep(Duration::from_millis(300)); // 多出的詢問或請求也要抓到
-        assert_eq!((tui.count(ASK), tui.count("Interrupted · "), stub.received()), (1, 1, 3));
+        assert_eq!((tui.count("Bash command"), tui.count("Interrupted · "), stub.received()), (1, 1, 3));
         assert!(!sb.ran("ran"));
     }
 }
 
-/// 詢問中的 ↑ 不取回佇列；一般的回答不影響佇列與草稿。
+/// 詢問中的 ↑ 在草稿裡不取回佇列；只拒絕這一次的回答不影響佇列與草稿。
 #[test]
 fn answering_a_prompt_leaves_queue_and_draft_alone() {
     let sb = Sandbox::new();
     let (mut tui, stub) = asked(&sb);
-    tui.send("\x1b[A\r"); // 不是有效答案，重新詢問
-    tui.wait_count(ASK, 2);
-    assert!(queued(&tui), "↑ 不得取回佇列：\n{}", tui.screen());
-    tui.send("n\r");
+    assert!(queued(&tui) && drafted(&tui), "\n{}", tui.screen());
+    tui.send("\x7f\x7f"); // 有草稿時按鍵都屬於草稿；清空後才能回答
+    tui.wait("可以回答", || tui.screen().contains(MENU_HINT));
+    std::thread::sleep(Duration::from_millis(600));
+    tui.send("\x04");
+    // D-199：整批工具結束後，排隊訊息與拒絕結果同一請求送出，不再留到回合結束。
     let body = stub.request(2);
     assert!(result(&body, "ran").contains("denied"), "{body:#}");
-    assert_eq!(count_text(&body, "queued"), 0, "{body:#}");
+    assert_eq!(suffix_count(&body, "\nqueued"), 1, "{body:#}");
+    assert_complete(&body);
+    tui.send("draft\r");
     let body = stub.request(3);
     assert_complete(&body);
-    assert_eq!(blocks(&body).last().unwrap().1["text"], "queued", "{body:#}");
-    assert_draft(&mut tui, &stub, 4);
+    assert_eq!(blocks(&body).last().unwrap().1["text"], "draft", "{body:#}");
+    assert_eq!(suffix_count(&body, "\nqueued"), 1, "{body:#}");
     assert_eq!(tui.count("Interrupted · "), 0);
     assert!(!sb.ran("ran"));
+}
+
+/// 文字區塊結尾為 `suffix` 的數量（排隊訊息帶有 ommd 的說明前綴，故比對結尾）。
+fn suffix_count(body: &Value, suffix: &str) -> usize {
+    blocks(body).iter().filter(|(_, b)| b["type"] == "text" && b["text"].as_str().is_some_and(|t| t.ends_with(suffix))).count()
 }

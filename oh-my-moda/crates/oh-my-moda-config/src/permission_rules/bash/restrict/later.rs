@@ -8,8 +8,9 @@ use std::collections::HashSet;
 use super::super::evaluated::{computes, has_substitution, octal_decoded};
 use super::super::prefix::restrict_positions;
 use super::super::segment::{assignment, base_name, join, readings, rough};
+use super::super::variants::Definitions;
 use super::{Hidden, Texts};
-use crate::bash_script::{first_commands, heredoc_bodies, index_readings, scan, substitutions, Item, Token};
+use crate::bash_script::{first_commands, heredoc_bodies, index_readings, scan, substitutions, Item, ShellKind, Token};
 
 #[derive(Default)]
 pub(super) struct Later {
@@ -26,6 +27,10 @@ pub(super) struct Later {
     broken: HashSet<String>,
     /// 解析 `broken` 用掉的字元數。
     broken_work: usize,
+    /// 字面文字中已經找到的命令；`$(pwd)$(pwd)…` 只看一次。
+    embedded: HashSet<Vec<Item>>,
+    /// 每個起點都解析成功的文字；其中的片段不必再掃描。
+    scanned: Vec<String>,
     /// 含命令替換寫法的字面文字。
     literals: Vec<String>,
     /// 有執行點時當成命令的文字。
@@ -41,6 +46,25 @@ const MAX_BROKEN: usize = 100_000;
 impl Later {
     pub fn into_hidden(self) -> Hidden {
         self.hidden
+    }
+
+    /// 記下看過的文字；第一次時回 `true`。
+    pub fn searched(&mut self, text: &str) -> bool {
+        self.hidden.searched.insert(text.to_string())
+    }
+
+    /// 有內容沒有看完。
+    pub fn gave_up(&mut self, gave_up: bool) {
+        self.hidden.gave_up |= gave_up;
+    }
+
+    pub fn not_searched(&mut self, text: &str) {
+        self.hidden.searched.remove(text);
+    }
+
+    /// 文字可能由 `shell` 執行。
+    pub fn posix(&mut self, shell: ShellKind) {
+        self.hidden.posix |= shell == ShellKind::Sh;
     }
 
     /// 記下一個字詞的內容；有計算點或執行點時才比對。
@@ -91,7 +115,10 @@ impl Texts {
     }
 
     fn found(&mut self, items: Vec<Item>) {
+        let defs = Definitions::collect(&items, &self.defs);
+        let outer = std::mem::replace(&mut self.defs, defs);
         self.walk(&items);
+        self.defs = outer;
         self.later.hidden.items.push(items);
     }
 
@@ -107,7 +134,7 @@ impl Texts {
             self.give_up();
         }
         for words in rough(text) {
-            self.words(&words, 0);
+            self.loose_words(&words, &[], self.depth);
             let removes = |at: &usize| words.get(*at).is_some_and(|w| matches!(base_name(&w.plain), "rm" | "rmdir"));
             if restrict_positions(&words).at.iter().any(removes) {
                 self.later.hidden.removal.get_or_insert_with(|| text.to_string());
@@ -139,6 +166,7 @@ impl Texts {
         if !self.later.ran.insert(code.to_string()) || !self.within_limit(code) {
             return true;
         }
+        self.later.searched(code);
         let mut parsed = true;
         for reading in readings(code, self.shell) {
             parsed &= reading.parsed.is_ok();
@@ -154,7 +182,11 @@ impl Texts {
     /// 找到的命令可能含有新的計算點與文字，所以重複到沒有新的內容為止。
     pub(super) fn search_later(&mut self, whole: &[String]) {
         const MAX_WORK: usize = 200_000;
-        let mut work = MAX_WORK;
+        // 受保護路徑的判定對同一個命令看兩次（寫入、檔案規則）
+        let mut work = if self.walked { MAX_WORK / 2 } else { MAX_WORK };
+        if self.later.hidden.posix {
+            self.shell = ShellKind::Sh; // 兩種解讀都要算
+        }
         self.later.computes |= whole.iter().any(|text| computes(text));
         let (mut scanned, mut listed) = (false, false);
         loop {
@@ -193,22 +225,57 @@ impl Texts {
         }
     }
 
+    /// 字面文字中的命令；此時變數與 shell 都相同，內容相同時結果也相同。
+    fn embedded(&mut self, items: Vec<Item>) {
+        if !self.later.embedded.contains(&items) {
+            self.later.embedded.insert(items.clone());
+            self.found(items);
+        }
+    }
+
     /// 字面文字中的命令替換。文字不一定是 shell 語法，解析不了時改用粗略切段，不視為看不懂。
     fn literal(&mut self, text: &str, work: &mut usize) {
+        if is_closed(text) && self.later.scanned.iter().any(|whole| whole.contains(text)) {
+            return;
+        }
         let found = scan(text, work);
+        let complete = !found.gave_up && found.broken.is_empty();
+        if complete {
+            self.later.scanned.push(text.to_string());
+        }
         if found.gave_up {
             self.give_up();
         }
-        found.subs.into_iter().for_each(|sub| self.found(sub));
+        found.subs.into_iter().for_each(|sub| self.embedded(sub));
         found.broken.iter().for_each(|text| self.fragment(text));
-        if !has_substitution(text) {
+        if !has_substitution(text) || (complete && is_covered(text)) {
             return;
         }
         let (subs, done) = substitutions(text);
-        subs.into_iter().for_each(|sub| self.found(sub));
+        subs.into_iter().for_each(|sub| self.embedded(sub));
         let from = ["$(", "`", "${"].iter().filter_map(|start| text.find(start)).min();
         if let Some(from) = from.filter(|_| done.is_err()) {
             self.fragment(&text[from..]);
         }
     }
 }
+
+/// [`scan`] 全部成功時，[`substitutions`] 是否找不到更多命令，也不會失敗。前者不從 `${x`、`$[` 開始，
+/// 去掉反斜線的方式與反引號的結尾也不同。
+fn is_covered(text: &str) -> bool {
+    let ends = |rest: &str| rest.chars().find(|c| "}{'\"$()<>".contains(*c)) == Some('}');
+    !text.contains(['\\', '`']) && !text.contains("$[") && text.split("${").skip(1).all(ends)
+}
+
+/// 其中的命令替換是否都在 `text` 之內結束，與後面接什麼無關。只接受 `$(pwd)` 這類單純的寫法。
+fn is_closed(text: &str) -> bool {
+    let mut depth = 0i64;
+    let nested = text.chars().all(|c| {
+        depth += i64::from(c == '(') - i64::from(c == ')');
+        depth >= 0 && (c.is_ascii_alphanumeric() || " $()/._-:=,".contains(c))
+    });
+    nested && depth == 0 && !text.contains("case")
+}
+
+#[cfg(test)]
+mod tests;

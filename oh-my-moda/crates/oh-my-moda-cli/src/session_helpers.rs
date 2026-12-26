@@ -84,8 +84,19 @@ pub(crate) fn first_user_summary(store: &SessionStore, id: &Uuid) -> String {
 /// `is_teleport` 為 true（--teleport 啟動路徑）時，同時把傳送狀態寫入 `Agent`：
 /// teleport_mode=true，teleport_origin/teleport_current 皆設為載入的會話，
 /// 使裸 `/teleport` 能返回啟動時載入的會話（REQ-053 AC-053-01／AC-053-04）。
-pub(crate) fn attach_history(agent: &mut Agent, session: Option<Uuid>, is_teleport: bool) {
+///
+/// `switch_worktree` 決定 worktree 狀態的來源：`/clear` 用 `state::carry` 沿用目前的，
+/// 其他情況用 `state::bind` 改用該會話自己的（REQ-189 FR-189-17、21）。
+pub(crate) fn attach_history(
+    agent: &mut Agent,
+    session: Option<Uuid>,
+    is_teleport: bool,
+    switch_worktree: fn(Option<Uuid>) -> Option<String>,
+) {
     oh_my_moda_agent::tool::output_limit::cleanup::install(); // SA-314：啟動時安裝一次
+    if let Some(warning) = switch_worktree(session) {
+        eprintln!("Warning: {warning}");
+    }
     let Some(id) = session else { return };
     let store = SessionStore::with_default_dir();
     let path = store.messages_path(&id);

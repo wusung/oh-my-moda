@@ -1,4 +1,4 @@
-use super::decode;
+use super::ansi;
 
 #[test]
 fn escapes_become_characters() {
@@ -17,8 +17,8 @@ fn escapes_become_characters() {
         ("$''", ""),
     ];
     for (raw, text) in rows {
-        assert_eq!(decode(raw).as_deref(), Some(text), "{raw}");
+        assert_eq!(ansi(raw).as_deref(), Some(text), "{raw}");
     }
-    assert_eq!(decode("'a'"), None);
-    assert_eq!(decode("$HOME"), None);
+    assert_eq!(ansi("'a'"), None);
+    assert_eq!(ansi("$HOME"), None);
 }

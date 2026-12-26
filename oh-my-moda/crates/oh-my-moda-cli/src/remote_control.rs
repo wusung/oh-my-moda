@@ -4,6 +4,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::io::Write as IoWrite;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::{TcpListener, TcpStream};
 use anyhow::{bail, Context, Result};
 use log::{error, info};
@@ -15,6 +16,10 @@ use oh_my_moda_model::moda::ModaModel;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tokio::sync::Mutex as TokioMutex;
+
+mod protocol;
+mod slash;
+use protocol::Frame;
 
 /// Load authorized remote-control keys.
 ///
@@ -52,7 +57,7 @@ pub fn load_authorized_keys() -> Vec<String> {
 /// Remote control server. Speaks a minimal line-based protocol:
 //   client -> `AUTH <key>\n`
 //   server -> `OK <session_name>\n` or `UNAUTHORIZED\n` (then closes)
-//   then agent-mediated interaction until either side disconnects.
+//   then each input line gets one reply (format: `protocol`) until either side disconnects.
 pub struct RemoteControlServer {
     listener: TcpListener,
     authorized_keys: Vec<String>,
@@ -97,14 +102,15 @@ impl RemoteControlServer {
     }
 }
 
+type SharedWriter = Arc<TokioMutex<OwnedWriteHalf>>;
+
 /// Handle a single connection: authenticate first, then interact with agent.
 async fn handle_connection(
     socket: TcpStream,
     authorized_keys: Vec<String>,
     session_name: String,
 ) -> Result<()> {
-    let (reader, writer) = socket.into_split();
-    let writer = Arc::new(TokioMutex::new(writer));
+    let (reader, mut writer) = socket.into_split();
     let mut reader = BufReader::new(reader);
 
     // --- Authentication handshake ---
@@ -122,22 +128,26 @@ async fn handle_connection(
         None => false,
     };
     if !authorized {
-        let mut locked_writer = writer.lock().await;
-        locked_writer.write_all(b"UNAUTHORIZED\n").await?;
+        writer.write_all(b"UNAUTHORIZED\n").await?;
         return Ok(());
     }
-    let mut locked_writer = writer.lock().await;
-    locked_writer.write_all(format!("OK {}\n", session_name).as_bytes()).await?;
+    writer.write_all(format!("OK {}\n", session_name).as_bytes()).await?;
     // --- Authenticated: agent interaction loop ---
     // Load settings and create agent for this connection
     let report = oh_my_moda_config::settings::Settings::load_with_report(false);
     for line in [report.warning_lines_once(), project_allow::ignored_lines_once(), startup_warnings()].concat() {
         eprintln!("{line}");
     }
-    let settings = Arc::new(report.settings);
+    serve_session(reader, writer, Arc::new(report.settings)).await
+}
+
+/// 每讀到一行輸入就送回一則回覆，直到用戶端斷線。
+async fn serve_session(mut reader: BufReader<OwnedReadHalf>, writer: OwnedWriteHalf, settings: Arc<Settings>) -> Result<()> {
+    // 串流 callback 與本迴圈共用；鎖只在寫入期間持有。
+    let writer: SharedWriter = Arc::new(TokioMutex::new(writer));
     let model = Arc::new(oh_my_moda_agent::model_access::moda(&settings));
 
-    // Create tools map (empty for now, tools are loaded via Agent)
+    // 遠端會話沒有任何工具（REQ-047 FR-047-05）。
     let tools: HashMap<String, Arc<dyn oh_my_moda_agent::tool::Tool>> = HashMap::new();
     let mut agentic_loop = AgenticLoop::new(model.clone(), tools, settings.clone());
 
@@ -151,76 +161,50 @@ async fn handle_connection(
         None,
     );
 
-    // Interaction loop
     loop {
-        // Read input from client
         let mut input = String::new();
-        match reader.read_line(&mut input).await {
-            Ok(0) => {
-                // Client disconnected
-                info!("Client disconnected");
-                break;
-            }
-            Ok(_) => {
-                // Process input
-                let input = input.trim();
-                if input.is_empty() {
-                    continue;
-                }
-
-                let slash_handler_clone = slash_handler.clone();
-
-                let response = if input.starts_with('/') {
-                    // Handle slash command
-                    match slash_handler_clone.handle_command(input).await {
-                        Ok(output) => output,
-                        Err(e) => format!("Error: {}", e),
-                    }
-                } else {
-                    // Handle regular input with agentic loop with streaming
-                    match agentic_loop.run_streaming(input.to_string(), None, |chunk| {
-                        let writer = writer.clone();
-                        Box::pin(async move {
-                            // Send chunk to client immediately
-                            let mut locked_writer = writer.lock().await;
-                            let _ = locked_writer.write_all(chunk.as_bytes()).await;
-                            let _ = locked_writer.write_all(b"\n").await;
-                            let _ = locked_writer.flush().await;
-                        })
-                    }).await {
-                        Ok(_) => {
-                            // Return empty string since we've already streamed the output
-                            String::new()
-                        }
-                        Err(e) => format!("Error: {}", e),
-                    }
-                };
-
-                // For non-streaming responses (slash commands), send the response
-                if !input.starts_with('/') && !response.is_empty() {
-                    // This shouldn't happen with our streaming implementation, but just in case
-                    let mut locked_writer = writer.lock().await;
-                    if let Err(e) = locked_writer.write_all(response.as_bytes()).await {
-                        error!("Failed to write response: {}", e);
-                        break;
-                    }
-                    if let Err(e) = locked_writer.write_all(b"\n").await {
-                        error!("Failed to write newline: {}", e);
-                        break;
-                    }
-                    if let Err(e) = locked_writer.flush().await {
-                        error!("Failed to flush writer: {}", e);
-                        break;
-                    }
-                }
-            }
-            Err(e) => {
-                error!("Error reading from client: {}", e);
-                break;
-            }
+        if reader.read_line(&mut input).await.context("reading from client")? == 0 {
+            info!("Client disconnected");
+            return Ok(());
         }
+        let input = input.trim();
+        if input.is_empty() {
+            continue;
+        }
+        let result = if input.starts_with('/') {
+            run_slash(&slash_handler, input).await
+        } else {
+            // 回覆文字已由 callback 送出。
+            stream_reply(&mut agentic_loop, input, &writer).await.map(|()| String::new())
+        };
+        let ok = result.is_ok();
+        let text = result.unwrap_or_else(|e| format!("Error: {e}"));
+        let mut writer = writer.lock().await;
+        protocol::write_text(&mut *writer, &text).await.context("writing to client")?;
+        protocol::write_end(&mut *writer, ok).await.context("writing to client")?;
     }
+}
 
+async fn run_slash(handler: &SlashCommandHandler, input: &str) -> Result<String> {
+    if let Some(message) = slash::refusal(input) {
+        bail!(message);
+    }
+    handler.handle_command(input).await.map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+async fn stream_reply(agentic_loop: &mut AgenticLoop, input: &str, writer: &SharedWriter) -> Result<()> {
+    agentic_loop
+        .run_streaming(input.to_string(), None, |chunk| {
+            let writer = writer.clone();
+            Box::pin(async move {
+                // `\0` 開頭的是工具結果的內部格式，不是回覆文字。
+                if !chunk.starts_with('\0') {
+                    // 用戶端已斷線時，回覆結束的寫入或下一次讀取會結束連線。
+                    let _ = protocol::write_text(&mut *writer.lock().await, &chunk).await;
+                }
+            })
+        })
+        .await?;
     Ok(())
 }
 
@@ -245,9 +229,9 @@ impl RemoteControlClient {
     /// it (AC-208-03).
     ///
     /// `initial` (the positional prompt) is sent as the first input. With
-    /// `one_shot` (`--print`) the client sends only `initial`, closes its write
-    /// side, prints everything the server streams back until the server closes
-    /// the connection, and returns without reading stdin.
+    /// `one_shot` (`--print`) the client sends only `initial`, prints the
+    /// complete reply and returns without reading stdin; an error reply or a
+    /// connection lost before the end of the reply is an error.
     pub async fn connect(&self, initial: Option<String>, one_shot: bool) -> Result<()> {
         let key_env = oh_my_moda_config::env::lookup_env("OMMD_REMOTE_KEY");
         let key_missing = key_env.as_deref().map_or(true, str::is_empty);
@@ -274,19 +258,17 @@ impl RemoteControlClient {
         println!("Connected to remote control session: {}", response.trim_start_matches("OK").trim());
         let _ = std::io::stdout().flush();
 
-        if one_shot {
-            if let Some(input) = initial.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-                writer.write_all(format!("{input}\n").as_bytes()).await?;
-                writer.flush().await?;
+        // 協議以行為單位：多行 prompt 逐行送出，每行各有一則回覆。
+        for input in initial.iter().flat_map(|p| p.lines()) {
+            match exchange(&mut writer, &mut reader, input.trim()).await? {
+                Reply::Error if one_shot => bail!("the server replied with an error"),
+                Reply::Disconnected if one_shot => bail!("{} disconnected before the reply was complete", self.server_addr),
+                Reply::Disconnected => return Ok(()),
+                Reply::Done | Reply::Error => {}
             }
-            writer.shutdown().await?;
-            return relay_until_eof(&mut reader).await;
         }
-
-        if let Some(input) = initial {
-            if !exchange(&mut writer, &mut reader, input.trim()).await? {
-                return Ok(());
-            }
+        if one_shot {
+            return Ok(());
         }
         let mut stdin = BufReader::new(tokio::io::stdin());
         let mut line = String::new();
@@ -295,7 +277,7 @@ impl RemoteControlClient {
             if stdin.read_line(&mut line).await? == 0 {
                 break; // stdin EOF
             }
-            if !exchange(&mut writer, &mut reader, line.trim()).await? {
+            if exchange(&mut writer, &mut reader, line.trim()).await? == Reply::Disconnected {
                 break;
             }
         }
@@ -303,37 +285,37 @@ impl RemoteControlClient {
     }
 }
 
-/// Send one input line and print one response line. Returns `false` when the
-/// session ended (server disconnected; NFR-208-04).
-async fn exchange<R, W>(writer: &mut W, reader: &mut R, input: &str) -> Result<bool>
+/// How one exchange with the server ended.
+#[derive(Debug, PartialEq, Eq)]
+enum Reply {
+    Done,
+    Error,
+    Disconnected,
+}
+
+/// Send one input line and print the whole reply. A lost connection is
+/// reported on stderr (NFR-208-04).
+async fn exchange<R, W>(writer: &mut W, reader: &mut R, input: &str) -> Result<Reply>
 where
     R: tokio::io::AsyncBufRead + Unpin,
     W: tokio::io::AsyncWrite + Unpin,
 {
     if input.is_empty() {
-        return Ok(true);
+        return Ok(Reply::Done);
     }
-    writer.write_all(format!("{input}\n").as_bytes()).await?;
-    writer.flush().await?;
-    let mut buf = String::new();
-    if reader.read_line(&mut buf).await? == 0 {
-        eprintln!("Remote control server disconnected");
-        return Ok(false);
-    }
-    println!("{}", buf.trim_end());
-    std::io::stdout().flush()?;
-    Ok(true)
-}
-
-/// Print every line the server sends until it closes the connection.
-async fn relay_until_eof<R: tokio::io::AsyncBufRead + Unpin>(reader: &mut R) -> Result<()> {
-    let mut buf = String::new();
-    loop {
-        buf.clear();
-        if reader.read_line(&mut buf).await? == 0 {
-            return Ok(());
+    let sent = writer.write_all(format!("{input}\n").as_bytes()).await;
+    let mut connected = sent.is_ok() && writer.flush().await.is_ok();
+    while connected {
+        // 連線被重設（例如伺服器行程結束）與正常關閉同樣視為斷線。
+        match protocol::read_frame(reader).await.unwrap_or(Frame::Disconnected) {
+            Frame::Text(line) => {
+                println!("{line}");
+                std::io::stdout().flush()?;
+            }
+            Frame::End { ok } => return Ok(if ok { Reply::Done } else { Reply::Error }),
+            Frame::Disconnected => connected = false,
         }
-        println!("{}", buf.trim_end());
-        std::io::stdout().flush()?;
     }
+    eprintln!("Remote control server disconnected");
+    Ok(Reply::Disconnected)
 }

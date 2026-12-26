@@ -19,6 +19,7 @@ ng() { fail=$((fail + 1)); echo "FAIL $1：$2"; }
 chk() { if eval "$2"; then ok "$1"; else ng "$1" "$2"; fi; }
 
 export HOME=$T/home GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=$T/home/.gitconfig
+unset XDG_STATE_HOME   # 登記路徑規則：${XDG_STATE_HOME:-$HOME/.local/state}/oh-my-moda/active；測試固定用 HOME 下的路徑
 mkdir -p "$HOME" "$T/bin"
 printf '[user]\n\tname = t\n\temail = t@example.invalid\n[init]\n\tdefaultBranch = main\n' > "$GIT_CONFIG_GLOBAL"
 R=$T/repo; W=$T/repo-wt; mkdir -p "$R" "$W"
@@ -93,9 +94,19 @@ mk develop old merged develop-br
 mk release-v1.0.0 old merged release-br
 mkdir -p "$W/junkdir" && echo j > "$W/junkdir/f"
 mk gone1 old merged; rm -rf "${W:?}/gone1"
+# D-187：假 /proc（PROC_GUARD_PROC）。4242＝讀不到 cwd／exe 的 ommd，PWD 在 ommd1 內 → ommd1 ACTIVE；
+# 4243＝讀不到 cwd／exe 的 sshd-session、無證據 → 只印 UNKNOWN，不擋任何候選
+mk ommd1 old merged
+FP=$T/fakeproc; mkdir -p "$FP/4242" "$FP/4243"; U=$(id -u)
+printf 'Name:\tommd\nUid:\t%s\t%s\t%s\t%s\n' "$U" "$U" "$U" "$U" > "$FP/4242/status"; printf '4242 (ommd) S 1 4242\n' > "$FP/4242/stat"
+printf 'ommd\n' > "$FP/4242/comm"; printf 'ommd\0--interactive\0' > "$FP/4242/cmdline"; printf 'PWD=%s\0' "$W/ommd1/oh-my-moda" > "$FP/4242/environ"
+echo x > "$FP/4242/cwd"; echo x > "$FP/4242/exe"
+printf 'Name:\tsshd-session\nUid:\t%s\t%s\t%s\t%s\n' "$U" "$U" "$U" "$U" > "$FP/4243/status"; printf '4243 (sshd-session) S 1 4243\n' > "$FP/4243/stat"
+printf 'sshd-session\n' > "$FP/4243/comm"; printf 'sshd-session\0' > "$FP/4243/cmdline"; : > "$FP/4243/environ"
+echo x > "$FP/4243/cwd"; echo x > "$FP/4243/exe"
 cd "$T" || exit 1
 
-export WT_CLEANUP_ROOT=$R WT_CLEANUP_DIR=$W
+export WT_CLEANUP_ROOT=$R WT_CLEANUP_DIR=$W PROC_GUARD_PROC=$FP
 snap() { (cd "$T" && find repo repo-wt outside -printf '%p %s\n' 2>/dev/null | sort; git -C "$R" branch --list | sort; git -C "$R" worktree list --porcelain) | sha256sum; }
 line() { grep -F "$W/$1 " "$T/out" | grep -E '^[A-Z]+ ' | head -1; }
 cls() { line "$1" | cut -d' ' -f1; }
@@ -108,7 +119,7 @@ chk "dry-run 不改任何檔案／分支／worktree" '[ "$(snap)" = "$s0" ]'
 chk "最後一行 WT-CLEANUP DRY" 'tail -1 "$T/out" | grep -qE "^WT-CLEANUP DRY merged=[0-9]+ stale=[0-9]+ active=[0-9]+ orphan=[0-9]+ freed=[0-9.]+GB$"'
 for c in "merged1 MERGED" "stale1 STALE" "dirty1 ACTIVE" "recent1 ACTIVE" "mid1 KEEP" "cwd1 ACTIVE" "proc1 ACTIVE" "batch1 ACTIVE" "pr1 ACTIVE" \
          "mr1 ACTIVE" "vf1 ACTIVE" "vf2 MERGED" "escape1 ACTIVE" "X-1-swe-ommd SWEOMMD" "SA-905-swe-ommd SWEOMMD" "ign1 ACTIVE" "fresh1 KEEP" \
-         "pr2 ACTIVE" "disp1 ACTIVE" "disp2 MERGED" "victim ACTIVE" "late1 MERGED" "batch-20991231-0002 KEEP" "develop KEEP" "release-v1.0.0 KEEP" \
+         "pr2 ACTIVE" "disp1 ACTIVE" "disp2 MERGED" "victim ACTIVE" "late1 MERGED" "ommd1 ACTIVE" "batch-20991231-0002 KEEP" "develop KEEP" "release-v1.0.0 KEEP" \
          "junkdir ORPHAN" "gone1 ORPHAN"; do
   n=${c% *}; want=${c#* }; got=$(cls "$n"); chk "分類 $n = $want（實得 ${got:-無}）" '[ "$got" = "$want" ]'
 done
@@ -116,11 +127,13 @@ chk "理由：未提交改動" 'line dirty1 | grep -q 未提交'
 chk "理由：開著的 PR／批次" 'line pr1 | grep -q 批次'
 chk "理由：target 不合格" 'line escape1 | grep -q 不合格'
 chk "理由：gitignored 檔列出 .env" 'line ign1 | grep -q "gitignored 檔：oh-my-moda/.env"'
+chk "理由：讀不到 cwd／exe 的 ommd pid 4242（D-187）" 'line ommd1 | grep -q "pid 4242"'
+chk "UNKNOWN 行印出 pid 4243（不靜默略過）" 'grep -q "^UNKNOWN pid=4243 " "$T/out"'
 chk "理由：分支自己的 PR" 'line pr2 | grep -q "分支有開著的 PR"'
 chk "理由：派工單未結" 'line disp1 | grep -q 派工單未結'
 chk "名稱含 | → SKIP（%q 輸出）" 'grep -q "^SKIP .*pipe\\\\|victim .*名稱含不允許" "$T/out"'
 chk "主 tree 不列出" '! grep -qE "^[A-Z]+ $R " "$T/out"'
-chk "計數 merged=4 stale=1 active=13 orphan=2；SWEOMMD keep=2" 'tail -1 "$T/out" | grep -q "merged=4 stale=1 active=13 orphan=2" && grep -q "^SWEOMMD-TOTAL keep=2 exempt=0 backup=0 remove=0 " "$T/out"'
+chk "計數 merged=4 stale=1 active=14 orphan=2；SWEOMMD keep=2" 'tail -1 "$T/out" | grep -q "merged=4 stale=1 active=14 orphan=2" && grep -q "^SWEOMMD-TOTAL keep=2 exempt=0 backup=0 remove=0 " "$T/out"'
 
 # ── herdr 失敗時 --apply 拒絕 ─────────────────────────────────────────
 s1=$(snap)
@@ -155,6 +168,32 @@ chk "動作行 DO worktree remove" 'grep -q "^DO worktree remove $W/merged1" "$T
 # ── 冪等：再跑一次 dry-run 沒有可刪的 ───────────────────────────────
 bash "$S" > "$T/out4" 2>&1
 chk "再跑 dry-run 只剩 late1（merged=1 stale=0）" 'tail -1 "$T/out4" | grep -q "merged=1 stale=0"'
+
+# ── ommd 登記（D-187）：/proc 讀不到 ommd 的 cwd，只能靠登記。假 /proc（OMMD_ACTIVE_PROC）＋假登記，不讀真實行程 ──
+# 存活且 pid_start 相符 → late1 ACTIVE、不刪；pid_start 不符（pid 重用）→ 照舊 MERGED；登記格式錯誤 → --apply 拒絕
+PROC=$T/fakeproc; REG=$HOME/.local/state/oh-my-moda/active
+mkdir -p "$PROC/4242" "$REG"
+printf '4242 (ommd) S %s777\n' "$(printf '0 %.0s' {1..18})" > "$PROC/4242/stat"
+printf '777\t%s\n' "$W/late1/oh-my-moda" > "$REG/4242"
+OMMD_ACTIVE_PROC=$PROC bash "$S" > "$T/out5" 2>&1
+cls_in() { grep -F "$W/$2 " "$1" | grep -E '^[A-Z]+ ' | head -1 | cut -d' ' -f1; }   # 指定輸出檔的類別
+chk "登記存活（pid_start 相符）→ late1 ACTIVE" '[ "$(cls_in "$T/out5" late1)" = ACTIVE ]'
+OMMD_ACTIVE_PROC=$PROC bash "$S" --apply > "$T/out6" 2>&1; rc=$?
+chk "登記存活時 --apply 不刪 late1 目錄" '[ $rc = 0 ] && [ -d "$W/late1" ] && ! grep -q "DO worktree remove $W/late1" "$T/out6"'
+printf '999\t%s\n' "$W/late1/oh-my-moda" > "$REG/4242"
+OMMD_ACTIVE_PROC=$PROC bash "$S" > "$T/out7" 2>&1
+chk "pid_start 不符（pid 重用）→ 不視為使用中（late1 MERGED）" '[ "$(cls_in "$T/out7" late1)" = MERGED ]'
+printf 'garbage\n' > "$REG/4242"
+s8=$(snap)
+OMMD_ACTIVE_PROC=$PROC bash "$S" --apply > "$T/out8" 2>&1; rc=$?
+chk "登記格式錯誤 --apply 拒絕（exit 1、WT-CLEANUP FAIL）且不改東西" '[ $rc = 1 ] && tail -1 "$T/out8" | grep -q "^WT-CLEANUP FAIL.*登記" && [ "$(snap)" = "$s8" ]'
+rm -rf "$REG"; echo x > "$REG"   # 登記目錄不可讀（此處以「非目錄」模擬）→ 拒絕 --apply
+s9=$(snap)
+OMMD_ACTIVE_PROC=$PROC bash "$S" --apply > "$T/out10" 2>&1; rc=$?
+chk "登記目錄不可讀 --apply 拒絕且不改東西" '[ $rc = 1 ] && tail -1 "$T/out10" | grep -q "^WT-CLEANUP FAIL.*登記" && [ "$(snap)" = "$s9" ]'
+rm -f "$REG"
+bash "$S" > "$T/out9" 2>&1
+chk "無登記（刪除後）→ late1 照舊 MERGED" '[ "$(cls_in "$T/out9" late1)" = MERGED ]'
 
 total=$((pass + fail))
 if [ $fail = 0 ]; then echo "WT-CLEANUP-TEST PASS $total"; exit 0; fi

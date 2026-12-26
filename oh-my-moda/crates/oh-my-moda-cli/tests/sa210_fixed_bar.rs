@@ -322,7 +322,7 @@ fn long_input_grows_upwards() {
     screen.wait_bar("縮回一列", 120, "");
 }
 
-/// y/n 權限提示：暫停期間可回答，打到一半的字不會被當成答案，也不遺失。
+/// 核准選單：打到一半的字不會被當成答案；清空草稿後才能回答。
 #[test]
 fn permission_prompt_keeps_draft() {
     let Some(tmux) = tmux_bin() else { return };
@@ -335,13 +335,17 @@ fn permission_prompt_keeps_draft() {
     screen.keys(&["-l", "draft"]);
     screen.wait_bar("草稿", 120, "draft");
     s.hold.store(false, Ordering::SeqCst);
-    screen.wait("權限提示", |r| r.iter().any(|l| l.ends_with("Allow this action? [y/n]:")));
+    screen.wait("權限提示", |r| r.iter().any(|l| l.contains("1. Yes")));
     std::thread::sleep(Duration::from_millis(300)); // 真人看到提示後才按鍵
-    screen.keys(&["y"]);
-    screen.wait("答案可見", |r| r.iter().any(|l| l.ends_with("[y/n]: y")));
-    screen.keys(&["Enter"]);
+    screen.keys(&["1"]); // 有草稿時按鍵屬於草稿
+    screen.wait("草稿", |r| r.iter().any(|l| l.trim_end() == "❯ draft1"));
+    assert!(!screen._home.path().join("work/made_by_tool").exists(), "草稿不是答案");
+    screen.keys(&["C-u"]);
+    screen.wait("可以回答", |r| r.iter().any(|l| l.contains("❯ 1. Yes")));
+    std::thread::sleep(Duration::from_millis(600));
+    screen.keys(&["1"]);
     let rows = screen.wait("回合結束", |r| r.iter().any(|l| l.contains("AFTER_TOOL")) && r[34].is_empty());
-    assert_bar(&rows, 120, "draft");
+    assert_bar(&rows, 120, "");
     assert!(!rows.iter().any(|l| l.contains("Please enter")), "{}", rows.join("\n"));
     assert!(screen._home.path().join("work/made_by_tool").exists(), "允許後工具應已執行");
 }
@@ -359,7 +363,7 @@ fn interrupted_permission_prompt_keeps_bar_working() {
     screen.keys(&["-l", "draft"]);
     screen.wait_bar("草稿", 120, "draft");
     s.hold.store(false, Ordering::SeqCst);
-    screen.wait("權限提示", |r| r.iter().any(|l| l.ends_with("Allow this action? [y/n]:")));
+    screen.wait("權限提示", |r| r.iter().any(|l| l.contains("1. Yes")));
     std::thread::sleep(Duration::from_millis(300));
     s.hold.store(true, Ordering::SeqCst);
     screen.keys(&["C-c"]);

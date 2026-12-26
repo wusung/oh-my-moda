@@ -51,6 +51,7 @@ fi
 cat > "$ROOT/tools/stub.py" <<'PY'
 import json, os, sys, http.server
 PORTF, REQD = sys.argv[1], sys.argv[2]
+CMDF = sys.argv[3] if len(sys.argv) > 3 else ""   # 2026-12-24（REGRESS-37f7cf48f 第 3 項）：可由 run 指定 bash 命令；未設定＝echo hello-from-check
 def last_tool_results(req):
     out = []
     c = (req.get("messages") or [{}])[-1].get("content")
@@ -89,7 +90,7 @@ class H(http.server.BaseHTTPRequestHandler):
                         name = t["name"]; props = list(((t.get("input_schema") or {}).get("properties") or {}).keys())
                         key = "command" if "command" in props else (props[0] if props else "command")
                 if name:
-                    blocks, stop = [{"type": "tool_use", "id": "toolu_d009", "name": name, "input": {key: "echo hello-from-check"}}], "tool_use"
+                    blocks, stop = [{"type": "tool_use", "id": "toolu_d009", "name": name, "input": {key: (open(CMDF).read().strip() if CMDF and os.path.exists(CMDF) else "echo hello-from-check")}}], "tool_use"
                     rec["tool_use"] = name
                 else:
                     blocks, stop = [{"type": "text", "text": "STUB-NO-BASH-TOOL"}], "end_turn"
@@ -111,7 +112,7 @@ class H(http.server.BaseHTTPRequestHandler):
         self.close_connection = True
 s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); open(PORTF, "w").write(str(s.server_address[1])); s.serve_forever()
 PY
-timeout 280 python3 -I "$ROOT/tools/stub.py" "$ROOT/port" "$ROOT/req" & SP=$!
+timeout 280 python3 -I "$ROOT/tools/stub.py" "$ROOT/port" "$ROOT/req" "$ROOT/cmd" & SP=$!
 trap 'kill $SP 2>/dev/null' EXIT
 for _ in $(seq 1 20); do [ -s "$ROOT/port" ] && break; sleep 0.3; done
 export OMMD_BASE_URL="http://127.0.0.1:$(cat "$ROOT/port")"
@@ -135,11 +136,14 @@ MAN='Manual 模式|需逐次核准|Manual mode'
 
 # 4 deny 路徑：拒絕且工具回傳原文不含 Manual 模式說詞
 echo "== 4 --permission-prompts deny"
+# 2026-12-24 修正（REGRESS-37f7cf48f 第 3 項；PM 裁決 Q1：唯讀命令在 deny 模式照常執行，不算拒絕案例）：改用非唯讀 touch，判定以是否建檔為準。
+printf 'touch %s' "$ROOT/deny-check.txt" > "$ROOT/cmd"; rm -f "$ROOT/deny-check.txt"
 run deny --permission-prompts deny
+rm -f "$ROOT/cmd"
 if [ -z "$TU" ] || [ -z "$TR_STUB$TR_SJ" ]; then
   ng 4 "未取得工具回傳原文（tool_use=${TU:-無}）"
-elif grep -q 'hello-from-check' <<<"$TR_STUB$TR_SJ" && ! grep -qiE 'denied|拒絕|blocked' <<<"$TR_STUB$TR_SJ"; then
-  ng 4 "deny 路徑工具竟被執行：「$(tr '\n' ' ' <<<"$TR_STUB" | cut -c1-200)」"
+elif [ -e "$ROOT/deny-check.txt" ]; then
+  ng 4 "deny 路徑工具竟被執行（touch 已建檔）"
 elif grep -qE "$MAN" <<<"$TR_STUB$TR_SJ$ALL"; then
   ng 4 "deny 路徑仍殘留 Manual 模式說詞：「$(grep -ohE ".{0,60}($MAN).{0,40}" <<<"$TR_STUB$TR_SJ$ALL" | head -1)」"
 else

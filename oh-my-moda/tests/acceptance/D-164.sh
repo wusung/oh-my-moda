@@ -14,7 +14,7 @@ sys.path.insert(0, sys.argv[3])
 from qa_lib import *
 os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 
-ASK = r"Allow this action\? \[y/n\]"
+ASK = r"1\. Yes[ \t]*\n[ \t]*(?:❯[ \t]*)?2\. No"    # SA-355 M12：核准改為 Yes／No 選單（舊：Allow this action? [y/n]）
 def read(p):
     try: return open(p).read()
     except OSError: return None
@@ -74,7 +74,7 @@ class Run(Case):
             if not self.until(lambda: len(self.reqs) > i): self.stuck = "第 %d 個呼叫沒有收到請求" % (i + 1); break
             time.sleep(.15); base = self.asks(); self.gates[i].set()
             ev = self.until(lambda: "ask" if self.asks() > base else "next" if len(self.reqs) > i + 1 else None)
-            if ev == "ask": self.asked.add(i); self.key("n")
+            if ev == "ask": self.asked.add(i); self.tm("send-keys", "-t", self.tag, "-l", "2")   # SA-355 M12：數字 2 = No（不送 Enter；選 No 會中斷回合）
             if not self.until(lambda: len(self.reqs) > i + 1): self.stuck = "%s 呼叫後沒有收到結果（%s）" % (self.ts[i].id, ev); break
         for g in self.gates: g.set()
         self.wait("STUB-DONE", 5); self.last = self.screen(); self.tm("kill-session", "-t", self.tag)

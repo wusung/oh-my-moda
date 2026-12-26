@@ -23,6 +23,15 @@ pub enum Dialect {
 }
 
 impl ShellKind {
+    /// 執行 `name -c 腳本` 的 shell；`options` 是腳本之前的選項。`bash --posix`、`bash -o posix` 的語法不同。
+    pub(crate) fn of_script(name: &str, options: &[&str]) -> Self {
+        if name == "bash" && !options.iter().any(|option| option.contains("posix")) {
+            ShellKind::Bash
+        } else {
+            ShellKind::Sh
+        }
+    }
+
     fn dialects(self) -> &'static [Dialect] {
         match self {
             ShellKind::Bash => &[Dialect::Bash],

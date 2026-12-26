@@ -9,10 +9,14 @@
 //! 帶模型金鑰的請求改用 [`model_client_builder`]／[`model_client`]（D-115：不跟隨跨主機重新導向）。
 
 mod policy;
+mod proxy_guard;
 mod redirect;
 mod verifier;
 
 pub use policy::{CertPolicyError, CertRole, Violation};
+pub use proxy_guard::{
+    InvalidProxy, STARTUP_PROXY_VARS, describe_error, invalid_proxy, invalid_startup_proxy, request_error,
+};
 pub use redirect::{RedirectRefused, model_client, model_client_builder, redirect_refused};
 
 use std::sync::{Arc, OnceLock};
@@ -21,8 +25,9 @@ use rustls::ClientConfig;
 use rustls::pki_types::CertificateDer;
 
 /// 套用 CA 憑證政策、信任系統憑證庫的 `reqwest::ClientBuilder`。
+/// 代理網址無法解析時，要經過它的請求會失敗，不會直接連線（D-245）。
 pub fn client_builder() -> reqwest::ClientBuilder {
-    reqwest::Client::builder().use_preconfigured_tls(client_config().as_ref().clone())
+    proxy_guard::apply(reqwest::Client::builder().use_preconfigured_tls(client_config().as_ref().clone()))
 }
 
 /// 同一份 TLS 設定，給不經 `reqwest` 自行建立連線的 HTTP client（HTTP hook，SA-341）。

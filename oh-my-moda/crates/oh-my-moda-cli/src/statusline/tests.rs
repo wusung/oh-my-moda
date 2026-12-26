@@ -70,7 +70,8 @@ fn payload_has_claude_code_fields() {
     // AC-076-02：model.display_name、context_window.used_percentage、
     // workspace.current_dir、session_id、version。
     let mut snap = Snapshot { model_id: "moda".into(), output_style: "default".into(), context_window_size: 1000, ..Default::default() };
-    snap.count_history(&[HistoryEntry::User { text: "x".repeat(400) }]);
+    let reply = HistoryEntry::Assistant { text: "ok".into(), usage: None, tool_calls: Vec::new(), thinking: Vec::new() };
+    snap.count_history(&[HistoryEntry::User { text: "x".repeat(400) }, reply]);
     let v = build_payload(&info(), &snap, &ModelPricing::default());
     assert_eq!(v["model"]["display_name"], "moda");
     assert_eq!(v["session_id"], "sid-1");
@@ -85,7 +86,8 @@ fn payload_has_claude_code_fields() {
 fn payload_empty_session_has_zero_usage_and_null_current() {
     let snap = Snapshot { context_window_size: 1000, ..Default::default() };
     let v = build_payload(&info(), &snap, &ModelPricing::default());
-    assert_eq!(v["context_window"]["used_percentage"], 0);
+    assert_eq!(v["context_window"]["total_input_tokens"], 0);
+    assert!(v["context_window"]["used_percentage"].is_null(), "{v}");
     assert!(v["context_window"]["current_usage"].is_null());
 }
 
@@ -247,4 +249,17 @@ fn default_line_shows_dir_branch_model_and_context() {
     let payload = json!({ "model": { "display_name": "moda" }, "context_window": { "used_percentage": 7 } });
     assert_eq!(format_line("~/a", Some("main"), &payload), "~/a  main  moda  ctx 7%");
     assert_eq!(format_line("~/a\x1b[2J", None, &payload), "~/a  moda  ctx 7%");
+}
+
+/// D-284：statusLine 命令在執行單元目錄執行，不依行程目錄（EnterWorktree 不改行程目錄）。
+#[test]
+fn exec_runs_in_the_execution_unit_directory() {
+    let tmp = tempfile::tempdir().unwrap();
+    let want = std::fs::canonicalize(tmp.path()).unwrap();
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let out = rt.block_on(oh_my_moda_agent::exec_cwd::scope(async {
+        oh_my_moda_agent::exec_cwd::set(&want);
+        run_command("pwd -P", "{}", (80, 24), ExecLimits::default(), &mut never())
+    }));
+    assert_eq!(out, ExecOutcome::Output(format!("{}\n", want.display())));
 }

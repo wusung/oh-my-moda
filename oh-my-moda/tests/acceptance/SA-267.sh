@@ -129,8 +129,8 @@ for st in json.loads(os.environ["STEPS"]):
             if not pump(0.3): break
             seg = clean(bytes(out[pos:]))
             if re.search(st["until"], seg): hit = True; break
-            if "[y/n]" in seg:
-                pump(0.5); send(st["yn"]); pump(0.2); send("\r"); pos = ynpos = len(out); asked += 1
+            if re.search(r"Allow this action\?|Do you want to [^\n]*\?", seg):   # v0.12.0：選單；數字鍵即回答，不送 Enter
+                pump(0.5); send(st["yn"]); pump(0.2); pos = ynpos = len(out); asked += 1
         ynpos = max(ynpos, len(out)) if hit else ynpos
         out.extend(("\n<<YN answered=%d until %s>>\n" % (asked, "HIT" if hit else "MISS")).encode())
 pump(1)
@@ -205,14 +205,14 @@ grep -q 'EVT267-LATE' "$C/stderr" && info 2a "-p 也收到訂閱後 2 秒的延�
 START='{"wait":"[>❯] ","t":20},{"sleep":1.5}'
 MSG='{"send":"read the ev267 resource"},{"sleep":0.4},{"send":"\r"}'
 QUIT='{"sleep":0.5},{"mark":"END"},{"send":"/exit"},{"sleep":0.4},{"send":"\r"},{"sleep":1.5}'
-STEPS="[$START,$MSG,{\"yn\":\"y\",\"until\":\"STUB-DONE\",\"t\":25},{\"mark\":\"IDLE\"},{\"wait\":\"EVT267-LATE\",\"t\":8},$QUIT]"
+STEPS="[$START,$MSG,{\"yn\":\"1\",\"until\":\"STUB-DONE\",\"t\":25},{\"mark\":\"IDLE\"},{\"wait\":\"EVT267-LATE\",\"t\":8},$QUIT]"
 newcase tty-on "{$BYP,\"mcpEventSubscriptions\":true}" ""; runpty "$STEPS"
 S=$C/screen.txt; echo "  [tty-on] $(grep -E 'MCP ev267:|STUB-DONE|<<WAIT|<<YN' "$S" | head -8 | tr -s ' ' | paste -sd'|' | cut -c1-600)"
 if grep -q 'MCP ev267: \[info\] EVT267-PUSHED' "$S" && grep -q 'MCP ev267: resource updated' "$S" && sed -n '/<<MARK IDLE>>/,$p' "$S" | grep -q 'MCP ev267:.*EVT267-LATE'; then
   ok 2b "互動 PTY：握手事件與訂閱後事件可見；閒置中（回覆結束後、未輸入）伺服器 2 秒後推送的 EVT267-LATE 也即時顯示（不需輪詢）"
 else ng 2b "互動 PTY：PUSHED=$(grep -c EVT267-PUSHED "$S") UPD=$(grep -c 'MCP ev267: resource updated' "$S") 閒置後 LATE=$(sed -n '/<<MARK IDLE>>/,$p' "$S" | grep -c EVT267-LATE)"; fi
 
-newcase tty-off "{$BYP}" ""; runpty "[$START,$MSG,{\"yn\":\"y\",\"until\":\"STUB-DONE\",\"t\":25},{\"sleep\":4},$QUIT]"
+newcase tty-off "{$BYP}" ""; runpty "[$START,$MSG,{\"yn\":\"1\",\"until\":\"STUB-DONE\",\"t\":25},{\"sleep\":4},$QUIT]"
 S=$C/screen.txt
 if ! grep -q 'MCP ev267:' "$S" && grep -q 'STUB-DONE' "$S" && [ "$(SUB)" = 0 ]; then ok 2c "互動 PTY 對照（未開啟）：畫面無事件、回覆正常、未訂閱"
 else ng 2c "互動 PTY 未開啟：事件=$(grep -c 'MCP ev267:' "$S") STUB-DONE=$(grep -c STUB-DONE "$S") subscribe=$(SUB)"; fi

@@ -1,242 +1,134 @@
-//! Worktree 存取控制（REQ-189 FR-189-04/08/09/10）。
+//! Worktree 存取控制（REQ-189 FR-189-04/08/09/10/22/23）。
 //!
 //! 在 worktree 內部執行的寫入類工具呼叫，不得寫入同一 repo 的其他 linked worktree
-//! （D-028／D-034）；其他寫入與所有讀取回到一般權限流程（D-032）。「在 worktree 內」＝有 EnterWorktree state 檔，
-//! 或 cwd 位於 linked worktree（一般 repo 的主 working tree 不算）。
-//! 提供：
-//! - 讀取 `.claude/worktrees/.enter_worktree_state.json` 取得當前 worktree 路徑
-//! - 檢查 `permissions.blockWritesOutsideWorkingDirectories` 設定
-//! - 判斷給定路徑是否允許在當前 worktree 內存取
+//! （D-028／D-034）；其他寫入與所有讀取回到一般權限流程（D-032）。「在 worktree 內」＝目前目錄位於
+//! linked worktree，或這個會話進入了 worktree（[`state`]，D-235）；一般 repo 的主工作樹不算。
+//!
+//! 會話進入了 worktree 而且目前目錄就在其中時，Write、Edit 也不得寫入主工作樹與 git 目錄（D-250）。
+//! 自行在 worktree 內啟動的會話沒有狀態，仍可寫入主工作樹（D-034）。
 //!
 //! `.worktreeinclude` 的用途只有建立 worktree 時複製檔案，不影響此處判斷（FR-189-08 (e)，D-171）。
 
+pub mod changes;
 pub mod location;
+pub mod repo;
+pub mod state;
 
-use crate::repo_git;
 use oh_my_moda_config::settings::Settings;
+use location::quoted;
+use repo::{Main, Repo, Worktrees};
 use serde_json::Value;
-use std::env;
-use std::fs;
-use std::path::{Component, Path, PathBuf};
+use state::WorktreeState;
+use crate::exec_cwd;
+use std::path::{Path, PathBuf};
 
-const STATE_FILE: &str = ".enter_worktree_state.json";
 pub(crate) const WORKTREES_DIR: &str = ".claude/worktrees";
 
-/// 詞法正規化路徑（不碰檔案系統）。
-fn lexical_normalize(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for comp in path.components() {
-        match comp {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                out.pop();
+/// 切換 worktree 的工具：是否需要核准依動作決定（FR-189-13），由 `Tool::loss`、`Tool::auto_ask` 回報。
+pub(crate) fn is_switch_tool(tool_name: &str) -> bool {
+    matches!(tool_name, "EnterWorktreeTool" | "ExitWorktreeTool")
+}
+
+/// 寫入隔離的範圍。
+struct Isolation {
+    root: PathBuf,
+    repo: Repo,
+    /// 驗證狀態時已經查過的登記清單。
+    worktrees: Option<Worktrees>,
+    /// 目前目錄就在會話進入的 worktree 內；使用前必須通過 `state::verify`。
+    entered: Option<WorktreeState>,
+}
+
+impl Isolation {
+    /// 目前目錄在 linked worktree 內時一律以它為準；不在其中時才看會話的狀態，
+    /// 所以狀態只能增加限制（FR-189-18）。
+    fn current() -> Option<Self> {
+        let repo = Repo::at(&exec_cwd::current().ok()?)?;
+        if let Some(root) = repo.linked_root.clone() {
+            let entered = state::current().filter(|state| state.worktree == root);
+            return Some(Self { root, repo, worktrees: None, entered });
+        }
+        let state = state::current()?;
+        match state::verify(&state, &repo) {
+            Ok(worktrees) => Some(Self { root: state.worktree, repo, worktrees: Some(worktrees), entered: None }),
+            Err(reason) => {
+                tracing::debug!("ignored the worktree state of this session: {reason}");
+                None
             }
-            Component::Normal(s) => out.push(s),
-            Component::RootDir => out.push(Path::new("/")),
-            Component::Prefix(p) => out.push(p.as_os_str()),
         }
     }
-    out
+
+    /// 寫入 `target`（已解析符號連結）被拒絕的原因。
+    fn denial(mut self, target: &Path) -> Option<Denial> {
+        if target.starts_with(&self.root) {
+            return None;
+        }
+        let listed = match (&self.entered, self.worktrees.take()) {
+            (Some(state), _) => state::verify(state, &self.repo),
+            (None, Some(worktrees)) => Ok(worktrees),
+            (None, None) => self.repo.worktrees(),
+        };
+        let worktrees = match listed {
+            Ok(worktrees) => worktrees,
+            Err(reason) => return Some(Denial::Unlisted(reason)),
+        };
+        if let Some(other) = worktrees.other_linked(target, &self.root) {
+            let instead = self.counterpart(target, other);
+            return Some(Denial::Protected { place: "another linked worktree", root: self.root, instead });
+        }
+        let main = self.repo.main_containing(target, &worktrees, &self.entered.as_ref()?.original_dir)?;
+        let (place, instead) = match &main {
+            Main::GitDir => ("the git directory", None),
+            Main::Tree(tree) => ("the main working tree", self.counterpart(target, tree)),
+        };
+        Some(Denial::Protected { place, root: self.root, instead })
+    }
+
+    /// 工作樹 `tree` 內的 `target` 在目前 worktree 中的同一個檔案。
+    fn counterpart(&self, target: &Path, tree: &Path) -> Option<PathBuf> {
+        target.strip_prefix(tree).ok().filter(|rest| !rest.as_os_str().is_empty()).map(|rest| self.root.join(rest))
+    }
 }
 
-/// 狀態檔所在目錄：`<git 庫根目錄>/.claude/worktrees/`。
-///
-/// 優先以 `git rev-parse --git-common-dir` 定位庫根；在 linked worktree
-/// 內執行仍會回到主庫的 `.git`，因此 EnterWorktreeTool 儲存狀態的位置
-/// 與 ExitWorktreeTool／worktree_access 讀取的位置一致。非 git 目錄則
-/// 退回處理序目前工作目錄（保留舊行為）。
-pub fn state_dir() -> Option<PathBuf> {
-    repo_root().map(|root| root.join(WORKTREES_DIR))
-}
-
-/// git 庫根目錄；可能是相對於目前目錄的路徑（主 working tree 根目錄為空字串）。
-fn repo_root() -> Option<PathBuf> {
-    PathBuf::from(git_rev_parse(Path::new("."), "--git-common-dir")?).parent().map(Path::to_path_buf)
+/// 拒絕寫入的原因。
+#[derive(Debug)]
+enum Denial {
+    /// 其他 worktree、主工作樹或 git 目錄（`place`）。`root` 是目前的 worktree，`instead` 是其中的同一個檔案。
+    Protected { place: &'static str, root: PathBuf, instead: Option<PathBuf> },
+    /// 連結循環、沒有權限等，無法確定會寫到哪裡。
+    Unresolvable,
+    /// 查不到登記的 worktree，無法確定目標是否屬於其中之一。
+    Unlisted(String),
 }
 
 /// 當前是否處於 worktree 內，若是則回傳 worktree 根路徑。
-///
-/// 優先讀取 `.enter_worktree_state.json`（EnterWorktreeTool / setup_worktree 寫入）；
-/// 若無 state 檔，則偵測處理序目前工作目錄所在的 linked git worktree 根，以確保 CLI
-/// 在 linked worktree 內直接啟動時（未經 EnterWorktreeTool 亦能）綁定正確的 worktree 根，
-/// 使 `is_path_allowed` 的 worktree 隔離能正常施加，禁止跨工作樹存取。
 pub fn current_worktree_root() -> Option<PathBuf> {
-    // 優先從 state 檔讀取
-    if let Some(root) = state_worktree_root() {
-        return Some(root);
-    }
-    // Fallback：偵測 cwd 所在的 git worktree 根
-    detect_cwd_worktree_root()
-}
-
-/// 從 `.enter_worktree_state.json` 讀取當前 worktree 根。
-fn state_worktree_root() -> Option<PathBuf> {
-    let state_path = state_dir()
-        .map(|dir| dir.join(STATE_FILE))
-        .or_else(|| env::current_dir().ok().map(|cwd| cwd.join(WORKTREES_DIR).join(STATE_FILE)));
-    let state_path = match state_path {
-        Some(p) => p,
-        None => return None,
-    };
-    let content = fs::read_to_string(&state_path).ok()?;
-    let state: serde_json::Value = serde_json::from_str(&content).ok()?;
-    let worktree = state.get("current_worktree")?.as_str()?;
-    Some(PathBuf::from(worktree))
-}
-
-/// 在 `cwd` 執行 `git rev-parse <arg>`，回傳去除空白的輸出（失敗或空輸出 → None）。
-fn git_rev_parse(cwd: &Path, arg: &str) -> Option<String> {
-    let output = repo_git::command(cwd, &["rev-parse", arg]).ok()?.output().ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let out = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    (!out.is_empty()).then_some(out)
-}
-
-/// 以 cwd 解析 git 回傳的（可能為相對的）目錄並正規化。
-fn resolve_git_path(cwd: &Path, p: &str) -> PathBuf {
-    let joined = cwd.join(p);
-    fs::canonicalize(&joined).unwrap_or_else(|_| lexical_normalize(&joined))
-}
-
-/// 偵測 cwd 所在的 **linked** git worktree 根路徑（D-032）。
-///
-/// 只有 `--git-dir` 與 `--git-common-dir` 正規化後不同（即 cwd 位於
-/// `git worktree add` 建立的 linked worktree）才回傳根目錄；一般 repo 的
-/// 主 working tree、submodule 與非 git 目錄回傳 None，不施加隔離。
-fn detect_cwd_worktree_root() -> Option<PathBuf> {
-    let cwd = env::current_dir().ok()?;
-    let git_dir = resolve_git_path(&cwd, &git_rev_parse(&cwd, "--git-dir")?);
-    let common_dir = resolve_git_path(&cwd, &git_rev_parse(&cwd, "--git-common-dir")?);
-    if git_dir == common_dir {
-        return None;
-    }
-    git_rev_parse(&cwd, "--show-toplevel").map(PathBuf::from)
-}
-
-/// 持久化 worktree 狀態，供 ExitWorktreeTool 與 [`current_worktree_root`] 讀取。
-///
-/// `state_file` 必須來自 [`location::state_file`] 或 [`location::new_worktree`]，
-/// 確保不會經符號連結寫到專案外（D-228）。
-pub fn write_state(state_file: &Path, current_worktree: &Path, original_dir: &Path, name: Option<&str>) -> anyhow::Result<()> {
-    if let Some(dir) = state_file.parent() {
-        fs::create_dir_all(dir)?;
-    }
-    let state = serde_json::json!({
-        "original_dir": original_dir.to_string_lossy(),
-        "current_worktree": current_worktree.to_string_lossy(),
-        "worktree_name": name,
-    });
-    fs::write(state_file, serde_json::to_string_pretty(&state)?)?;
-    Ok(())
-}
-
-/// 將寫入目標解析為實體路徑：存在則 canonicalize；不存在則 canonicalize
-/// 最深的既存祖先目錄，再接回其餘元件（防 `..`／symlink 繞過，D-034）。
-fn canonicalize_target(path: &Path) -> PathBuf {
-    if let Ok(p) = fs::canonicalize(path) {
-        return p;
-    }
-    let normalized = lexical_normalize(path);
-    let mut rest = Vec::new();
-    let mut cur = normalized.as_path();
-    while let Some(parent) = cur.parent() {
-        if let Some(name) = cur.file_name() {
-            rest.push(name.to_os_string());
-        }
-        if let Ok(mut base) = fs::canonicalize(parent) {
-            for name in rest.iter().rev() {
-                base.push(name);
-            }
-            return base;
-        }
-        cur = parent;
-    }
-    normalized
-}
-
-/// 以 `git worktree list --porcelain` 列出 `dir` 所屬 repo 的所有 worktree 根
-/// （第一筆為主 working tree），路徑皆已 canonicalize。git 失敗回傳空清單。
-fn list_worktree_roots(dir: &Path) -> Vec<PathBuf> {
-    let listed = repo_git::command(dir, &["worktree", "list", "--porcelain"]).ok().and_then(|mut c| c.output().ok());
-    let Some(output) = listed else { return Vec::new() };
-    if !output.status.success() {
-        return Vec::new();
-    }
-    String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .filter_map(|l| l.strip_prefix("worktree "))
-        .map(|p| canonicalize_target(Path::new(p)))
-        .collect()
-}
-
-/// 寫入目標是否落在同一 repo 的**另一個 linked worktree**（D-034）。
-///
-/// 取所有 worktree 根中包含 `target` 的最深者：若它不是主 working tree、
-/// 也不是目前 worktree，才算寫入其他 linked worktree（巢狀 worktree 以最深者為準）。
-fn in_other_linked_worktree(target: &Path, current_root: &Path) -> bool {
-    let mut roots = list_worktree_roots(current_root);
-    if roots.is_empty() {
-        if let Ok(cwd) = env::current_dir() {
-            roots = list_worktree_roots(&cwd);
-        }
-    }
-    let Some(main_root) = roots.first().cloned() else {
-        return false;
-    };
-    let owner = roots
-        .iter()
-        .filter(|r| target.starts_with(r))
-        .max_by_key(|r| r.components().count());
-    match owner {
-        Some(r) => r != &main_root && r != current_root,
-        None => false,
-    }
+    Isolation::current().map(|isolation| isolation.root)
 }
 
 /// 判斷給定路徑是否允許在當前 worktree 內存取。
 ///
 /// 規則：
 /// 0. 讀取（`is_write` 為 false）不受 worktree 隔離限制，回到一般權限流程（D-032，對標 Claude Code）。
-/// 1. 若當前不在 worktree 內（無 state，且 cwd 不在 linked worktree），一律允許。
-/// 2. 路徑位於 worktree 根內 → 允許。
-/// 3. 路徑（canonicalize 後）落在同一 repo 的其他 linked worktree → 拒絕（D-028）。
-/// 4. 其他寫入（主 working tree、/tmp 等）→ 允許，回到一般權限流程（D-034）。
+/// 1. 若當前不在 worktree 內，一律允許。
+/// 2. 路徑實際位於 worktree 根內 → 允許。連結以最終指向的位置判斷，該位置不存在也一樣（FR-189-19）。
+/// 3. 路徑實際位於同一 repo 的其他 linked worktree → 拒絕（D-028）；無法確定時也拒絕（D-235）。
+/// 4. 這個會話進入了目前的 worktree，路徑實際位於主工作樹或 git 目錄 → 拒絕（FR-189-23，D-250）。
+/// 5. 其他寫入（/tmp 等；自行在 worktree 內啟動的會話含主 working tree）→ 允許，回到一般權限流程（D-034）。
 ///
 /// `is_write` 表示該呼叫是否為寫入操作（write/edit/fs write/rm 等）。
-pub fn is_path_allowed(
-    path: &Path,
-    _settings: &Settings,
-    is_write: bool,
-) -> bool {
-    if !is_write {
-        return true;
+pub fn is_path_allowed(path: &Path, _settings: &Settings, is_write: bool) -> bool {
+    !is_write || write_denial(path, true).is_none()
+}
+
+/// `file_tool` 為 false（Bash）時可以寫入主工作樹（FR-189-24）。
+fn write_denial(path: &Path, file_tool: bool) -> Option<Denial> {
+    let mut isolation = Isolation::current()?;
+    isolation.entered = isolation.entered.filter(|_| file_tool);
+    match location::destination(path) {
+        Ok(target) => isolation.denial(&target),
+        Err(_) => Some(Denial::Unresolvable),
     }
-    let Some(worktree_root) = current_worktree_root() else {
-        // 不在 worktree 內：不施加 worktree 隔離
-        return true;
-    };
-
-    let abs_path = if path.is_absolute() {
-        path.to_path_buf()
-    } else {
-        env::current_dir()
-            .map(|cwd| cwd.join(path))
-            .unwrap_or_else(|_| path.to_path_buf())
-    };
-    let abs_path = lexical_normalize(&abs_path);
-    let worktree_root = lexical_normalize(&worktree_root);
-    let target = canonicalize_target(&abs_path);
-    let current_root = canonicalize_target(&worktree_root);
-
-    // 規則 2：在 worktree 內（以實體路徑比對，symlink 指向他處不算）
-    if target.starts_with(&current_root) {
-        return true;
-    }
-
-    // 規則 3／4：只拒絕寫入其他 linked worktree（D-028／D-034）
-    !in_other_linked_worktree(&target, &current_root)
 }
 
 /// 從工具呼叫參數中提取主要路徑參數（用於存取檢查）。
@@ -255,13 +147,18 @@ pub fn tool_main_path(tool_name: &str, args: &Value) -> Option<PathBuf> {
             };
             let path = cmd
                 .split_whitespace()
-                .find(|t| t.starts_with('/') || t.starts_with('~'))
                 .map(PathBuf::from)
+                .find(|t| names_a_path(t))
                 .unwrap_or_else(|| PathBuf::from(cmd));
             Some(path)
         }
         _ => return None,
     }
+}
+
+/// Bash 命令中的絕對路徑，或以 `~` 開頭的路徑。
+fn names_a_path(token: &Path) -> bool {
+    token.is_absolute() || token.as_os_str().as_encoded_bytes().starts_with(b"~")
 }
 
 /// Bash 命令是否屬於寫入操作（以命令字串啟發式判斷）。
@@ -301,16 +198,31 @@ pub fn is_write_tool(tool_name: &str, args: &Value) -> bool {
     }
 }
 
-/// worktree 隔離檢查（FR-189-04/09，D-034）：該工具呼叫寫入同一 repo 其他 linked worktree 時回傳拒絕訊息。
-pub fn deny_message(tool_name: &str, args: &Value, settings: &Settings) -> Option<String> {
-    let path = tool_main_path(tool_name, args)?;
-    if is_path_allowed(&path, settings, is_write_tool(tool_name, args)) {
+/// worktree 隔離檢查（FR-189-22/23，D-034、D-250）：該工具呼叫寫入不允許的位置時回傳拒絕訊息。
+pub fn deny_message(tool_name: &str, args: &Value, _settings: &Settings) -> Option<String> {
+    if !is_write_tool(tool_name, args) {
         return None;
     }
-    Some(format!(
-        "permission denied: worktree isolation blocks access to '{}' in another linked worktree of this repository",
-        path.display()
-    ))
+    let path = tool_main_path(tool_name, args)?;
+    let shown = path.display();
+    let file_tool = tool_name != "bash";
+    let reason = match write_denial(&path, file_tool)? {
+        Denial::Protected { place, root, instead } => {
+            let mut text = format!("blocks access to '{shown}' in {place} of this repository");
+            if file_tool {
+                text += &format!(". This session is working in the worktree {}.", quoted(&root));
+                text += &instead.map(|file| format!(" Edit {} instead.", quoted(&file))).unwrap_or_default();
+            }
+            text
+        }
+        // 沒有路徑的 Bash 命令以整個命令代替，解析不了不代表寫入位置有問題。
+        Denial::Unresolvable if tool_name == "bash" && !names_a_path(&path) => return None,
+        Denial::Unresolvable => format!("cannot resolve '{shown}' (symbolic link loop or no permission)"),
+        Denial::Unlisted(reason) => {
+            format!("could not list the worktrees of this repository, so writing to '{shown}' outside the current worktree is blocked ({reason})")
+        }
+    };
+    Some(format!("permission denied: worktree isolation {reason}"))
 }
 
 #[cfg(test)]

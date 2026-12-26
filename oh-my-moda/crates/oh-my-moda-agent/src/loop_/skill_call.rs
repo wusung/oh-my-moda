@@ -59,7 +59,7 @@ impl AgenticLoop {
             Decision::Allow if mode == PermissionMode::Auto && rule == RuleDecision::Unmatched => {
                 self.classifier_permission(prompts, interactive, SKILL_TOOL_NAME, tool_args).await
             }
-            Decision::Allow | Decision::HookAllow => ToolPermission::Allow,
+            Decision::Allow | Decision::HookAllow | Decision::ReadOnlyAllow => ToolPermission::Allow,
             // `-p` 沒有人能回答時直接回報如何允許。
             Decision::Prompt { .. }
                 if permissions.headless && permissions.prompt_tool.is_none() && prompts == PermissionPrompts::User =>
@@ -85,7 +85,7 @@ impl AgenticLoop {
         tool_args: &Value,
     ) -> ToolPermission {
         // FR-180-02：未指定時用本 loop 實際使用的主模型（含 --model），不可只看 settings。
-        let model = crate::classifier::resolve_model(&self.settings, &self.primary_model_name());
+        let model = crate::classifier::resolve_model(&self.primary_model_name());
         let classify = crate::classifier::classifier_gate(
             &self.settings,
             &model,

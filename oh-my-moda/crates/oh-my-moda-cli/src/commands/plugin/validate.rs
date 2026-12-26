@@ -1,66 +1,56 @@
-use crate::*;
+use oh_my_moda_config::printable::printable;
 use std::path::Path;
 
 mod bin_warning;
+mod manifests;
+
+/// 驗證結果；訊息已含檔案與位置，逐行印到 stderr。
+#[derive(Default)]
+struct Report {
+    errors: Vec<String>,
+    warnings: Vec<String>,
+}
 
 pub(crate) fn run(path: String, strict: bool) {
     let p = Path::new(&path);
+    let shown = printable(&path);
+    let mut report = Report::default();
+    let success = if p.is_file() {
+        // 檔案路徑：只驗證該清單（FR-063-06 / AC-063-03、AC-063-15）。
+        manifests::check_file(p, &mut report);
+        format!("✓ '{shown}' is a valid manifest")
+    } else if p.is_dir() {
+        let count = check_dir(p, &path, &mut report);
+        format!("✓ Plugin '{shown}' is valid\n  Found {count} skill(s)")
+    } else {
+        eprintln!("Error: PLG_VALIDATE_NOT_FOUND 路徑不存在：{shown}");
+        std::process::exit(1);
+    };
 
-    // 檔案路徑：驗證單一 manifest（marketplace.json / plugin.json），失敗時回報語法錯誤位置（FR-063-06 / AC-063-03）。
-    if p.is_file() {
-        let content = match std::fs::read_to_string(p) {
-            Ok(c) => c,
-            Err(e) => {
-                eprintln!("Error: PLG_VALIDATE_READ 無法讀取 '{}'：{}", path, e);
-                std::process::exit(1);
-            }
-        };
-        match serde_json::from_str::<serde_json::Value>(&content) {
-            Ok(_) => {
-                println!("✓ '{}' is a valid manifest", path);
-            }
-            Err(e) => {
-                eprintln!(
-                    "Error: PLG_VALIDATE_JSON '{}' 語法錯誤（line {}, column {}）：{}",
-                    path,
-                    e.line(),
-                    e.column(),
-                    e
-                );
-                std::process::exit(1);
-            }
-        }
-        return;
+    report.warnings.iter().chain(&report.errors).for_each(|line| eprintln!("{}", printable(line)));
+    if !report.errors.is_empty() {
+        std::process::exit(1);
     }
-
-    // 目錄路徑：驗證外掛目錄內的 skills（既有行為）。
-    if p.is_dir() {
-        match oh_my_moda_agent::plugin::validate_plugin_dir(&path) {
-            Ok(count) => {
-                println!("✓ Plugin '{}' is valid", path);
-                println!("  Found {} skill(s)", count);
-            }
-            Err(e) => {
-                eprintln!("Error: PLG_VALIDATE {} 驗證失敗：{}", path, e);
-                std::process::exit(1);
-            }
-        }
-        // REQ-133：bin/ 內有檔案時發出 warning；--strict 時任何 warning 使退出碼非零。
-        let warnings: Vec<String> = bin_warning::check(p).into_iter().collect();
-        for w in &warnings {
-            eprintln!("{}", w);
-        }
-        if strict && !warnings.is_empty() {
-            eprintln!(
-                "Error: PLG_VALIDATE_STRICT {} 有 {} 項 warning（--strict）",
-                path,
-                warnings.len()
-            );
-            std::process::exit(1);
-        }
-        return;
+    println!("{success}");
+    // --strict 時任何 warning 使退出碼非零（REQ-133）。
+    if strict && !report.warnings.is_empty() {
+        eprintln!("Error: PLG_VALIDATE_STRICT {shown} 有 {} 項 warning（--strict）", report.warnings.len());
+        std::process::exit(1);
     }
+}
 
-    eprintln!("Error: PLG_VALIDATE_NOT_FOUND 路徑不存在：{}", path);
-    std::process::exit(1);
+/// 目錄路徑：先檢查清單，再檢查技能；兩者的錯誤都列出（D-264）。回傳技能數量。
+fn check_dir(dir: &Path, path: &str, report: &mut Report) -> usize {
+    let has_manifest = manifests::check_dir(dir, report);
+    let skills = if has_manifest {
+        oh_my_moda_agent::plugin::validate_optional_skills(path)
+    } else {
+        oh_my_moda_agent::plugin::validate_plugin_dir(path)
+    };
+    // REQ-133：bin/ 內有檔案時發出 warning。
+    report.warnings.extend(bin_warning::check(dir));
+    skills.unwrap_or_else(|e| {
+        report.errors.push(format!("Error: PLG_VALIDATE {path} 驗證失敗：{e}"));
+        0
+    })
 }

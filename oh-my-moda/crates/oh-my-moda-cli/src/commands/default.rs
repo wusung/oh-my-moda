@@ -127,7 +127,9 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         let started = std::time::Instant::now();
         // REQ-043：--print 預設 host（CC 預設）；無 --permission-prompt-tool 時需要核准的呼叫直接拒絕。D-057：-p 套用 --permission-mode。
         let print_settings = print_prompts::apply(load_cli_settings(&args, args.permission_prompts), args.permission_prompt_tool.as_deref(), &mcp_config);
-        let print_settings = std::sync::Arc::new(crate::tools::with_tool_rules(print_settings, &args.allowed_tools, &args.disallowed_tools));
+        let mut print_settings = crate::tools::with_tool_rules(print_settings, &args.allowed_tools, &args.disallowed_tools);
+        crate::tools::apply_tool_selection(&mut print_settings, &args); // SA-017：工具清單只在此決定一次
+        let print_settings = std::sync::Arc::new(print_settings);
         // BOOT-2: wire the tool loop based on effective tools configuration
         let model_name = crate::setup::model_unset::require_print_model(&print_settings, args.model.as_deref()).await; // D-064
         let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
@@ -138,13 +140,11 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         load_print_plugins(&mut print_agent, &args, &downloaded_plugin);
         crate::session_plugins::load_installed_plugins(&mut print_agent, args.safe_mode, args.bare); // D-092：已安裝並啟用的外掛
         load_print_agent_types(&mut print_agent, &args.agents, args.agents_file); print_agent.system_prompt_append = args.append_system_prompt.clone(); // REQ-202 FR-202-06／AC-202-03：-p 同樣疊加
-        let effective_tools = get_effective_tools_tools(args.tools.as_ref(), &print_settings);
         // MCP allow-list already resolved once in async_main (D-052: no second resolve／notice).
-        let strict_mcp_config = args.strict_mcp_config; let print_plan_mode = print_agent.plan_mode.clone();
-        register_effective_tools(&mut print_agent, &effective_tools, &print_settings, print_plan_mode, &mcp_config, strict_mcp_config, false);
-        crate::tools::register_mcp_tools(&mut print_agent, &*print_settings, &mcp_config, strict_mcp_config, false).await;
+        let strict_mcp_config = args.strict_mcp_config;
+        crate::tools::register_mcp_tools(&mut print_agent, &*print_settings, &mcp_config, strict_mcp_config, args.restricted).await;
         configure_agent_forwarding(&mut print_agent, args.forward_subagent_text); crate::tools::remove_denied_tools(&mut print_agent); crate::tools::apply_skill_flags(&mut print_agent, &args); // REQ-013；REQ-291
-        attach_history(&mut print_agent, active_session, false);
+        attach_history(&mut print_agent, active_session, false, oh_my_moda_agent::tool::worktree_access::state::bind);
         if output_format != "text" {
             let stats_sink = std::sync::Arc::clone(&stats);
             let stream_json = output_format == "stream-json";
@@ -172,7 +172,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
                 "session_id": session_id_out,
                 "model": model_name,
                 "cwd": std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
-                "tools": crate::tools::init_tool_names(&effective_tools, &print_agent),
+                "tools": crate::tools::init_tool_names(&print_agent),
                 "claude_code_version": ommd_version(),
             });
             println!("{}", init);

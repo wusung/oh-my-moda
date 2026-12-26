@@ -77,7 +77,7 @@ pub(crate) fn tool_summary(tool_name: &str, args: &Value) -> Option<String> {
         "webfetch" => str_arg("url"),
         "Skill" => str_arg("skill"),
         "EnterWorktreeTool" => str_arg("name").or_else(|| str_arg("path")),
-        "ExitWorktreeTool" => None,
+        "ExitWorktreeTool" => str_arg("action"),
         _ => ["path", "query", "pattern", "url", "command", "id"].into_iter().find_map(str_arg),
     };
     // 只取第一行（SA-200）。
@@ -86,7 +86,7 @@ pub(crate) fn tool_summary(tool_name: &str, args: &Value) -> Option<String> {
 
 /// 檔案路徑的顯示方式：實際位置在工作目錄內為相對路徑，否則為絕對路徑。
 pub(super) fn shown_path(raw: &str) -> String {
-    let cwd = std::env::current_dir().unwrap_or_default();
+    let cwd = crate::exec_cwd::current().unwrap_or_default();
     let home = std::env::var_os("HOME").map(PathBuf::from);
     path_from(raw, &cwd, home.as_deref())
 }

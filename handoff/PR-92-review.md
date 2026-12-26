@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-92-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** a87708c42fee5495cdac8d52cb78cdafd845d1c4
+**Review：** PASS
+
+判定摘要：SA-206 的兩個腳本改動（scripts/swe-ommd-start.sh、scripts/swe-ommd-reload.sh）已全部讀完。start.sh 將 session task 與 --name 統一改為從 cwd 去掉 /oh-my-moda 後推導（task 變數），reload.sh 的缺少 task fallback 同樣改為 basename("${C%/oh-my-moda}")，消除「cwd=$WT/oh-my-moda 子目錄導致 task=oh-my-moda」的 task-mismatch 缺陷，使 session task 與 cwd/worktree Task ID 一致，符合驗收條件。bash -n 語法無誤；bash_lint 方面，新增 jq 行僅為既有行加 # bash-ok: 且理由非空，兩檔净新增行皆 ≤ 5 行，無新函式定義，無 sed/awk/perl/grep -P 新增；無憑證、無備份暫存檔、無巢狀重複目錄、無衝突標記、無與任務無關改動。本任務未引用 REQ 編號，故無需對照 REQ 驗收。判定 PASS，可合入 main。

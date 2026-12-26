@@ -25,15 +25,27 @@ TABOK=" ${!RESIDENT[*]} platform review qa watchdog swe-ommd rel-triage rel-pm "
 tab_ok() { [[ $1 =~ ^(rel-)?swe-[0-9]+$ || $TABOK == *" $1 "* ]]; }
 TABMSG="tab label 只能是 swe-<數字>（用 lib-roles.sh next_n swe 取號）、rel-swe-<數字>（出版線修正，同樣 next_n swe 取號）、swe-ommd 或常駐／臨時角色（${TABOK# }）——skill reference/roles.md「swe 開 tab」；非規定命名的 tab 不計入名額、推進器也無法核對事實。"
 tab_of_pane() { local t; t=$(command herdr pane list --workspace "${HERDR_WORKSPACE_ID:-wD}" 2>/dev/null | jq -r --arg p "$1" '[.result.panes[]|select(.pane_id==$p)][0].tab_id // empty'); [ -n "$t" ] && command herdr tab list --workspace "${HERDR_WORKSPACE_ID:-wD}" 2>/dev/null | jq -r --arg t "$t" '[.result.tabs[]|select(.tab_id==$t)][0].label // empty'; }
-check_cap() { local n; n=$(role_count swe); [ "$n" -lt "$CAP" ] || deny swe-cap "已攔截：swe 已達上限 $n/$CAP（skill reference/roles.md swe-N），排隊等現有 swe 交合併單後由推進器關 tab 再開。"; }
-check_rel_cap() { local n; [ -n "$REL_ON" ] || deny rel-swe-off "已攔截：rel-swe 臨時 tab 已停用（使用者 2026-12-14「移除 rel-* 相關的 agent」）：出版線修正改開一般 swe-<n>（swe-fix-start.sh 不帶 --rel），佔一般 swe 名額；需要時建 docs/coordination/.pump/rel-tabs-on 恢復。"; n=$(role_count rel-swe); [ "$n" -lt "$REL_CAP" ] || deny rel-swe-cap "已攔截：rel-swe 已達上限 $n/$REL_CAP（skill reference/roles.md rel-swe-N；與功能 swe 名額互不計入），排隊等現有 rel-swe 開出 PR 後由推進器關 tab 再開。"; }
+check_cap() { # <label>：在同一把鎖內檢查並預約名額（swe_slot.py），推進器同時開 tab 也不會超過上限
+  local n r c=$CAP
+  # 有 Redo 等著派、而且沒有 swe 在做 Redo → 最後一個名額留給它（TLA+ ReserveKept；自動修正單 swe-fix-start.sh 不受此限）
+  r=$(redo_next 2>/dev/null) && [ -n "$r" ] && [ -z "$(redo_active 2>/dev/null)" ] && c=$((CAP - 1))
+  n=$(swe_slot "$1" "$c") && return
+  [[ $n == "SWE-SLOT FULL "* ]] || deny swe-slot-fail "已攔截：swe 名額檢查失敗：$n（不是名額已滿）。請回報 coordinator 修正，不要當成名額已滿而等待。"   # 故障不顯示為排隊（PR #835 review）
+  [[ $c -lt $CAP && $n == "SWE-SLOT FULL $c/$c" ]] && deny swe-redo "已攔截：最後一個 swe 名額（使用中 $c/$CAP）保留給待處理的 Redo $r，由推進器自動派工（skill reference/roles.md swe-N）。"
+  [[ $n == "SWE-SLOT FULL "*"/$c" ]] && n=${n%/$c}/$CAP
+  deny swe-cap "已攔截：swe 已達上限 ${n#SWE-SLOT FULL }（skill reference/roles.md swe-N），排隊等現有 swe 交合併單後由推進器關 tab 再開。"
+}
+check_rel_cap() { local n; [ -n "$REL_ON" ] || deny rel-swe-off "已攔截：rel-swe 臨時 tab 已停用（使用者 2026-12-14「移除 rel-* 相關的 agent」）：出版線修正改開一般 swe-<n>（swe-fix-start.sh 不帶 --rel），佔一般 swe 名額；需要時建 docs/coordination/.pump/rel-tabs-on 恢復。"; n=$(swe_slot "$1" "$REL_CAP") || { [[ $n == "SWE-SLOT FULL "* ]] || deny rel-swe-fail "已攔截：rel-swe 名額檢查失敗：$n（不是名額已滿）。請回報 coordinator 修正，不要當成名額已滿而等待。"; deny rel-swe-cap "已攔截：rel-swe 已達上限 ${n#SWE-SLOT FULL }（skill reference/roles.md rel-swe-N；與功能 swe 名額互不計入），排隊等現有 rel-swe 開出 PR 後由推進器關 tab 再開。"; }; }
 check_rel_one() { herdr tab list --workspace $WS 2>/dev/null | jq -e --arg l "$1" '.result.tabs[]|select(.label==$l)' >/dev/null && deny rel-dup "已攔截：$1 tab 已存在（出版專用臨時角色各最多 1 個）；要派工請 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/rel_start.py --root /home/ubuntu/Workspace/oh-my-moda push $1 --msg <訊息>（tab 已存在就推到該 tab）。"; return 0; }
+check_slot() { # <label>：其他檢查都通過後才預約，被擋的呼叫不佔名額
+  [[ $1 =~ ^swe-[0-9]+$ ]] && check_cap "$1"
+  [[ $1 =~ ^rel-swe-[0-9]+$ ]] && check_rel_cap "$1"
+  return 0
+}
 check_label() { # <label> <動作>
   [ -n "$1" ] || deny tab-label "已攔截：herdr $2 沒有指定 --label。$TABMSG"
   [[ $1 == swe-* && $1 != swe-ommd && ! $1 =~ ^swe-[0-9]+$ ]] && deny swe-label "已攔截：swe tab 一律命名 swe-<數字>（用 lib-roles.sh next_n swe 取號），$1 不符。非數字命名也佔 swe 名額且推進器無法核對事實。"
   tab_ok "$1" || deny tab-label "已攔截：herdr $2 的 label「$1」不符規定。$TABMSG"
-  [[ $1 =~ ^swe-[0-9]+$ ]] && check_cap
-  [[ $1 =~ ^rel-swe-[0-9]+$ ]] && check_rel_cap
   [[ $1 == rel-triage || $1 == rel-pm ]] && [ "$2" = "tab create" ] && check_rel_one "$1"
   return 0
 }
@@ -48,9 +60,10 @@ for ((k = 0; k < HCN; k++)); do
       [ "$s1" = workspace ] && deny workspace "已攔截：moda agent 不得另開 herdr workspace（所有角色都在 wD；另開 workspace 不受 swe 名額管控）。$TABMSG"
       check_label "$lb" "tab create"
       # 編號撞號（2026-12-19 triage 手開 swe-20261768 撞 SA-089 → ORPHAN）：開著的 tab 或其他 worktree 的分支已用同號 → 擋；判斷在 swe_tab_label.py（失敗 fail-closed）
-      [[ $lb =~ ^(rel-)?swe-[0-9]+$ ]] && { r=$(herdr tab list --workspace $WS 2>/dev/null | python3 -I "$ROOT/scripts/py/swe_tab_label.py" --root "$ROOT" "$lb" "$cw" 2>&1) || deny swe-dup "${r:-已攔截：swe_tab_label.py 執行失敗，為安全起見擋下；請回報 coordinator 修 hook}"; } ;;
+      [[ $lb =~ ^(rel-)?swe-[0-9]+$ ]] && { r=$(herdr tab list --workspace $WS 2>/dev/null | python3 -I "$ROOT/scripts/py/swe_tab_label.py" --root "$ROOT" "$lb" "$cw" 2>&1) || deny swe-dup "${r:-已攔截：swe_tab_label.py 執行失敗，為安全起見擋下；請回報 coordinator 修 hook}"; }
+      check_slot "$lb" ;;
     tab:rename)
-      lb="${a[*]:3}"; check_label "$lb" "tab rename" ;;
+      lb="${a[*]:3}"; check_label "$lb" "tab rename"; check_slot "$lb" ;;
     pane:run|pane:send-text)
       p=${a[2]:-}; rest=" ${a[*]:3} "
       if [[ $rest =~ (^|[[:space:]\"\'/])(moda|claude|codex|ommd|omd)([[:space:]\"\']|\\n|$) ]]; then
@@ -106,12 +119,16 @@ while read -r tab; do
   #   搶佔對象可在 dev、handoff、fix 階段（lib-roles.sh preempt_pick），三者一律比照（2026-12-09 審查 C4）；backport 的 seal 同 handoff（2026-12-22）
   #   出版準備分支的 prep 同 seal（PR-664 review）
   case "$st" in dev|handoff|fix|seal|prep) backup_fresh "$id" "$(swe_wt "$lbl" "$id")" && continue ;; esac
+  # 等前置 PR 停放（PROC-park-waiting-swe 2026-12-24）：handoff 階段、派工單有「**等前置 PR：** #N」（``` 區塊／引用內不算）、前置 PR 仍 OPEN、
+  #   worktree 無未提交改動（含未追蹤檔）、沒有執行中的程序用到 worktree → 放行關 tab（worktree／分支保留）；判斷在 park_wait.py（失敗 → 照常擋）
+  pk=""; [ "$st" = handoff ] && { pk=$(herdr pane list --workspace "${tab%%:*}" 2>/dev/null | python3 -I "$ROOT/scripts/py/park_wait.py" --root "$ROOT" check "$lbl" "$tab" "$(swe_wt "$lbl" "$id")" 2>&1) && continue; }
   case "$st" in
-    done|decide|wait) ;;   # wait：已開 task PR＝完工（推進器規則 2 同樣關 tab，2026-12-20 SWEFACTS-wait-stage-tabclose）；decide：swe 回報無變更、請 lead 裁決（0 commit、無未提交改動，沒有可遺失的改動）→ lead 結案後可關 tab 釋放名額（2026-12-14）
+    done|decide|wait|held) ;;   # held：lead 派單內 **停放（lead 裁決）：**（2026-12-26 SWE-hold）→ 不催、可關 tab 釋放名額，worktree 保留
+    # wait：已開 task PR＝完工（推進器規則 2 同樣關 tab，2026-12-20 SWEFACTS-wait-stage-tabclose）；decide：swe 回報無變更、請 lead 裁決（0 commit、無未提交改動，沒有可遺失的改動）→ lead 結案後可關 tab 釋放名額（2026-12-14）
     unknown|start) ;;   # 找不到交接單，或尚未開工（沒有 worktree、沒有改動可遺失）：不擋，派工與否由 lead 負責
     seal) deny tabclose "已攔截：$tab（$lbl，$id）backport 分支尚未完工（階段 seal）：$fact agent 狀態 done 只代表閒置。請用 herdr agent prompt 催它完成這一步再關。" ;;   # backport 不開 task PR、不交合併單（2026-12-22 PR-606 review）
     prep) deny tabclose "已攔截：$tab（$lbl，$id）出版準備分支尚未完工（階段 prep）：$fact agent 狀態 done 只代表閒置。完工＝有自有 commit（從出版線基底算）、改動全部 commit 且派工單 ## Reply 在最後一個 commit 之後寫過（不開 task PR）；請用 herdr agent prompt 催它完成這一步再關，或先把半成品備份到 handoff/backup/$id/。" ;;   # PR-664 review
-    *) deny tabclose "已攔截：$tab（$lbl，$id）事實核對尚未完工（階段 $st）：$fact agent 狀態 done 只代表閒置。swe 完工＝已 commit 並交合併單 handoff/<TaskID>-merge-platform.md，或已合入 main。請用 herdr agent prompt 催它完成這一步再關。" ;;
+    *) deny tabclose "已攔截：$tab（$lbl，$id）事實核對尚未完工（階段 $st）：$fact agent 狀態 done 只代表閒置。swe 完工＝已 commit 並交合併單 handoff/<TaskID>-merge-platform.md，或已合入 main。請用 herdr agent prompt 催它完成這一步再關。${pk:+（等前置 PR 停放核對：${pk#PARK * }）}" ;;
   esac
 done < <(grep -oP 'herdr tab close\s+\K[^\s;&|]+' <<<"$cmd" | tr -d "\"'")
 

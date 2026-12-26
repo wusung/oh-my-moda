@@ -39,6 +39,8 @@ def slots(ctx, lines_dir):
             d = json.loads(dj.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
+        if not isinstance(d, dict):   # 非物件 JSON（[]、null、42）：略過該槽，不影響其他槽（PR-805 review）
+            continue
         sv, h, b = str(d.get("semver") or ""), str(d.get("hash") or ""), str(d.get("bin") or "ommd")
         m = RC.match(sv)
         if not (m and HASH.match(h) and BIN.match(b)) or dj.parent.name != f"v{m.group(1)}":

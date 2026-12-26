@@ -8,9 +8,11 @@ use crate::workspace_trust::{decide, Refused};
 use crate::Args;
 use clap::Parser;
 use oh_my_moda_config::settings::layer_merge::project_allow::{self, Scope};
+use oh_my_moda_config::settings_env;
 use oh_my_moda_config::trust::{self, TrustLevel};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::OnceLock;
 
 /// Set on the worker child: the background record id it belongs to.
@@ -19,6 +21,8 @@ pub(super) const WORKER_ENV: &str = "OMMD_BG_WORKER";
 pub(super) const RESPAWN_ENV: &str = "OMMD_BG_RESPAWN";
 /// `ommd attach` 啟動的互動行程：所接回的紀錄。
 pub(super) const ATTACH_ENV: &str = "OMMD_BG_ATTACH";
+/// 與上面三個變數一起設定：紀錄所在的目錄。
+const STORE_ENV: &str = "OMMD_BG_STORE";
 
 pub(super) const FLAG: &str = "--trust-workspace";
 
@@ -38,6 +42,7 @@ pub(super) enum LinkKind {
 }
 
 static LINK: OnceLock<Option<(LinkKind, String)>> = OnceLock::new();
+static STORE: OnceLock<Option<PathBuf>> = OnceLock::new();
 
 /// 讀取並移除上層 ommd 行程傳來的紀錄識別碼。
 ///
@@ -52,7 +57,22 @@ pub(crate) unsafe fn take_link() {
         // SAFETY: 由呼叫端保證此時只有單一執行緒。
         unsafe { std::env::remove_var(var) };
     }
+    let store = std::env::var_os(STORE_ENV).filter(|dir| link.is_some() && !dir.is_empty());
+    // SAFETY: 同上。
+    unsafe { std::env::remove_var(STORE_ENV) };
+    let _ = STORE.set(store.map(PathBuf::from));
     let _ = LINK.set(link);
+}
+
+/// 上層 ommd 使用的紀錄目錄。設定檔的 `env` 可以改變預設目錄，本行程仍要找到同一份紀錄（D-145）。
+pub(super) fn linked_store() -> Option<&'static Path> {
+    STORE.get()?.as_deref()
+}
+
+/// 讓 `cmd` 啟動的 ommd 接上紀錄 `id`（`var` 是上面的其中一個變數），並由它自己重新套用設定檔的 `env`。
+pub(super) fn link_child(cmd: &mut Command, var: &str, id: &str, store: &BackgroundSessionStore) {
+    settings_env::restore_launch_env(cmd);
+    cmd.env(var, id).env(STORE_ENV, store.dir());
 }
 
 /// 本行程以 `kind` 身分所屬的紀錄識別碼。

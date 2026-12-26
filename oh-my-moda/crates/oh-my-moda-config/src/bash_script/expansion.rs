@@ -3,7 +3,7 @@
 use super::{Item, Op, ShellWord, Simple};
 
 /// 一段展開的來源。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Source {
     /// 變數或位置參數；`${!x}`、`${#x}` 的名稱為空。
     Variable { name: String, form: Form },
@@ -11,7 +11,7 @@ pub enum Source {
     Command { prints_dir: bool },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Form {
     /// `$x`、`${x}`。
     Plain,

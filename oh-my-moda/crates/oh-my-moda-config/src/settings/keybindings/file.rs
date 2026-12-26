@@ -19,7 +19,7 @@ pub const TEMPLATE: &str = r#"{
 
 /// 檔案不存在時以 [`TEMPLATE`] 建立（含上層目錄）。回傳是否新建。
 pub fn ensure_keybindings_file(path: &Path) -> io::Result<bool> {
-    if path.exists() {
+    if crate::link_registry::exists(path) {
         return Ok(false);
     }
     if let Some(parent) = path.parent() {

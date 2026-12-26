@@ -102,7 +102,7 @@ echo '{"permissions":{"allow":["Agent"],"denyInsteadOfPrompting":true}}'        
 echo '{"permissions":{"denyInsteadOfPrompting":"yes"}}'                                  > bad.json
 echo '{"permissions":{"deny":["Write(rule_out.txt)"],"denyInsteadOfPrompting":true}}'    > rule_on.json
 echo '{"permissions":{"deny":["Write(rule_out.txt)"],"denyInsteadOfPrompting":false}}'   > rule_off.json
-PROMPT_RE='Allow this action\?|Permission required for'
+PROMPT_RE='Do you want to [^?]*\?|Allow this action\?'   # SA-355 M12：核准選單問題行（取代 Permission required for）；窄終端退回文字詢問仍為 Allow this action?
 reset() { rm -f main_out.txt sub_out.txt rule_out.txt; : > "$LOG"; }
 run_i() { timeout 60 python3 -I ptydrv.py 25 "$3" -- "$BIN" --settings "$1" --session-id "$4" "$2" | tr -s ' \n'; }   # run_i <cfg> <prompt> <until> <sid>
 run_p() { timeout 60 "$BIN" -p --settings "$1" --permission-mode bypassPermissions --session-id "$3" "$2" </dev/null 2>&1; }   # run_p <cfg> <prompt> <sid>
@@ -130,11 +130,11 @@ if [ ! -e sub_out.txt ] && grep -q denyInsteadOfPrompting <<<"$r" && grep -q SUB
 else ng 2 "subagent 寫檔未收到拒絕結果／subagent 回合未續行（sub_out.txt 存在=$([ -e sub_out.txt ] && echo 是 || echo 否)）"; echo "$out" | tail -8; fi
 
 # 3 AC-128-03：未設定或 false 時同一腳本進入既有提示路徑
-reset; o1=$(run_i off.json "MAIN_WRITE go" "Allow this action?" $S3a); f1=$([ -e main_out.txt ] && echo 1 || echo 0)
-reset; o2=$(run_i unset.json "MAIN_WRITE go" "Allow this action?" $S3b); f2=$([ -e main_out.txt ] && echo 1 || echo 0)
-echo "  [3] false：$(grep -Eo 'Permission required for[^\n]*|Allow this action\? \[y/n\]' <<<"$o1" | head -2 | tr '\n' ' ')／未設定：$(grep -Eo 'Allow this action\? \[y/n\]' <<<"$o2" | head -1)"
-if grep -q 'Allow this action?' <<<"$o1" && grep -q 'Allow this action?' <<<"$o2" && ! grep -q denyInsteadOfPrompting <<<"$o1$o2" && [ "$f1$f2" = 00 ]; then
-  ok 3 "false 與未設定皆出現 'Allow this action? [y/n]' 提示，未自動拒絕"
+reset; o1=$(run_i off.json "MAIN_WRITE go" "Do you want to" $S3a); f1=$([ -e main_out.txt ] && echo 1 || echo 0)
+reset; o2=$(run_i unset.json "MAIN_WRITE go" "Do you want to" $S3b); f2=$([ -e main_out.txt ] && echo 1 || echo 0)
+echo "  [3] false：$(grep -Eo 'Do you want to [^?]*\?' <<<"$o1" | head -2 | tr '\n' ' ')／未設定：$(grep -Eo 'Do you want to [^?]*\?' <<<"$o2" | head -1)"
+if grep -Eq 'Do you want to [^?]*\?' <<<"$o1" && grep -Eq 'Do you want to [^?]*\?' <<<"$o2" && ! grep -q denyInsteadOfPrompting <<<"$o1$o2" && [ "$f1$f2" = 00 ]; then
+  ok 3 "false 與未設定皆出現核准選單（Do you want to …?），未自動拒絕"
 else ng 3 "false／未設定未進入提示路徑"; echo "$o1" | tail -6; echo "$o2" | tail -6; fi
 
 # 4 AC-128-04：transcript 中有該次拒絕記錄（工具名＋原因）——取 #1 的 session transcript

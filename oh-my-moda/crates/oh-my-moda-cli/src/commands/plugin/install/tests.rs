@@ -135,10 +135,3 @@ fn run_install_commands_aggregates_any_printed() {
     assert!(printed, "任一命令寫入 stderr 即 commandPrinted 為 true");
     assert!(!failed);
 }
-
-/// D-093：marketplace 客戶端尚未落地，純名稱查找應視為「未找到」。
-#[test]
-fn is_plugin_in_marketplace_stubbed_returns_false() {
-    assert!(!is_plugin_in_marketplace("any-plugin"));
-    assert!(!is_plugin_in_marketplace(""));
-}

@@ -9,7 +9,7 @@ mod d217_support;
 use d214_support::stub::{Random, Reply, Step, Stub};
 use d214_support::*;
 use d217_support::stub::bash;
-use d217_support::{Sandbox, ASK, CTRL_C, ESC};
+use d217_support::{Sandbox, CTRL_C, ESC, MENU_HINT};
 use std::time::{Duration, Instant};
 
 const SIZE: (u16, u16) = (100, 40);
@@ -168,8 +168,11 @@ fn resizing_keeps_the_draft_and_leaves_no_residue() {
             assert_eq!(lines.iter().filter(|l| is_mode_row(l)).count(), 1, "{case}\n{shown}");
             assert!(!lines.iter().any(|l| l.contains('↓')), "進度列殘影 {case}\n{shown}");
             assert_eq!(count(&term, "dr草稿"), 1, "{case}\n{shown}");
+            // AC-315-17 的例外：縮窄時，沒有換行的長段落可以在捲動紀錄重複幾列，但不得遺失。
+            let may_repeat = !newline && sizes.windows(2).any(|w| w[1].0 < w[0].0);
             for i in 0..pieces.len() {
-                assert_eq!(count(&term, &format!("第{i:02}段")), 1, "{case} 第{i:02}段\n{shown}");
+                let n = count(&term, &format!("第{i:02}段"));
+                assert!(n == 1 || (may_repeat && n > 1), "{case} 第{i:02}段 出現 {n} 次\n{shown}");
             }
         }
     }
@@ -187,7 +190,7 @@ fn text_around_tools_and_prompts_is_printed_once() {
     ]);
     let mut term = Term::start(&sb, port, SIZE, &[]);
     term.send("go\r");
-    term.wait("核准詢問", |s| s.lines().iter().any(|l| l == ASK.trim_end()));
+    term.wait("核准詢問", |s| s.lines().iter().any(|l| l == MENU_HINT));
     std::thread::sleep(Duration::from_millis(300)); // 詢問期間不得再有輸出
     let lines = term.screen().all();
     let at = |lines: &[String], row: &str| {
@@ -195,11 +198,11 @@ fn text_around_tools_and_prompts_is_printed_once() {
         assert_eq!(found.len(), 1, "{row:?}\n{}", lines.join("\n"));
         found[0]
     };
-    let order = ["❯ go", "● 先看 一下", "● Bash(echo hi)", "● 再建立", "  檔案", "● Bash(touch made)", ASK.trim_end()].map(|r| at(&lines, r));
+    let order = ["❯ go", "● 先看 一下", "● Bash(echo hi)", "● 再建立", "  檔案", "● Bash(touch made)", MENU_HINT].map(|r| at(&lines, r));
     assert!(order.is_sorted(), "{order:?}\n{}", lines.join("\n"));
     let asked = lines[order[5]..order[6]].concat();
-    assert!(asked.contains("Permission required for: Execute bash command: touch made"), "{asked}");
-    term.send("y\r");
+    assert!(asked.contains("Bash command    touch made"), "{asked}");
+    term.send("1");
     term.wait_done(1);
     let lines = term.screen().all();
     assert!(at(&lines, "● 全部完成") > at(&lines, "  檔案"));

@@ -3,18 +3,20 @@
 //! 一次工具呼叫只呼叫一次 [`AgenticLoop::prepare_call`]；之後的判定、詢問與執行都用 [`Prepared`]。
 use super::prompt_answer::PromptAnswer;
 use super::{updated_input, AgenticLoop, ToolPermission};
-use crate::tool::worktree_access;
+use crate::tool::{worktree_access, Loss};
 use oh_my_moda_config::permission::HookVote;
 use oh_my_moda_config::settings::{PermissionPrompts, Settings};
 use oh_my_moda_hooks::{claude_tool_name, PreToolUseDecision};
 use oh_my_moda_model::traits::ToolCall;
 use serde_json::Value;
 
-/// 影響權限判定的 hook 決策。
+/// 影響權限判定的 hook 決策，以及 hook 執行後檢查的損失。
 #[derive(Debug, Clone, Default)]
 pub(super) struct HookGate {
     pub vote: HookVote,
     ask: HookAsk,
+    /// 以生效參數執行會造成的損失（D-249）；判定、詢問與執行都用這一份。
+    pub loss: Option<Loss>,
 }
 
 /// hook 要求的詢問。
@@ -48,9 +50,9 @@ impl Prepared {
 
 impl HookGate {
     /// hook 的 `allow`、`ask` 不能略過 worktree 隔離（FR-004-07 第 4 步）。
-    /// 沒有決策時由執行前的檢查處理，詢問順序與加入 hook 決策之前相同。
+    /// Write、Edit 一律在詢問之前拒絕（FR-189-23）；Bash 沒有 hook 決策時由執行前的檢查處理。
     pub(super) fn worktree_denial(&self, tool_name: &str, args: &Value, settings: &Settings) -> Option<String> {
-        if self.vote == HookVote::None {
+        if self.vote == HookVote::None && tool_name == "bash" {
             return None;
         }
         worktree_access::deny_message(tool_name, args, settings)
@@ -67,12 +69,27 @@ impl HookGate {
     }
 }
 
+impl ToolPermission {
+    /// 詢問的原因附上這次呼叫會造成的損失。
+    pub(super) fn with_loss(self, loss: Option<&Loss>) -> Self {
+        let Some(loss) = loss else { return self };
+        let add = |reason: String| format!("{reason}. {}", loss.text);
+        match self {
+            Self::NeedsPrompt(reason) => Self::NeedsPrompt(add(reason)),
+            Self::ClassifierFailed(reason) => Self::ClassifierFailed(add(reason)),
+            Self::HookAsk(ask) => Self::HookAsk(HookAsk { reason: add(ask.reason), ..ask }),
+            // AutoAsk 的說明已含損失內容（Tool::auto_ask），不再附加。
+            decided @ (Self::Allow | Self::Deny(_) | Self::AutoAsk(_)) => decided,
+        }
+    }
+}
+
 impl AgenticLoop {
     /// 執行符合的 hook。不在工具清單的工具不執行 hook（FR-004-07 第 1 步），由執行端回報找不到工具。
     pub(super) async fn prepare_call(&self, call: &ToolCall) -> Prepared {
         let mut prepared = Prepared { call: call.clone(), hook: HookGate::default(), denied: None, notices: Vec::new() };
         let Some(tool) = self.tools.get(&call.name) else { return prepared };
-        let cwd = std::env::current_dir().unwrap_or_default();
+        let cwd = crate::exec_cwd::current().unwrap_or_default();
         let sent = self.file_target(&call.name, &call.args).map_or_else(|| call.args.clone(), |t| t.gate_args(&call.args));
         let outcome = self
             .hooks
@@ -89,7 +106,8 @@ impl AgenticLoop {
             }
             PreToolUseDecision::Allow => prepared.hook.vote = HookVote::Allow,
             PreToolUseDecision::Ask(reason) => {
-                prepared.hook = HookGate { vote: HookVote::Ask, ask: HookAsk { reason, source: outcome.source.to_string() } };
+                prepared.hook.vote = HookVote::Ask;
+                prepared.hook.ask = HookAsk { reason, source: outcome.source.to_string() };
             }
             // `defer` 尚未支援（REQ-169），照沒有決策處理。
             PreToolUseDecision::Unset | PreToolUseDecision::Defer => {}
@@ -100,6 +118,7 @@ impl AgenticLoop {
                 Err(message) => prepared.denied = Some(message),
             }
         }
+        prepared.hook.loss = tool.loss(&prepared.call.args);
         prepared
     }
 
@@ -109,7 +128,7 @@ impl AgenticLoop {
             return ToolPermission::Deny(message.clone());
         }
         let ToolCall { name, args, .. } = &prepared.call;
-        self.registered_target_gate(name, args, self.file_target(name, args).as_ref(), &prepared.hook).await
+        self.registered_target_gate(name, args, self.file_target(name, args).as_ref(), &prepared.hook).await.with_loss(prepared.hook.loss.as_ref())
     }
 
     /// 回答 hook 的 `ask`：`--permission-prompt-tool` 或終端詢問，沒有「不再詢問」。

@@ -15,6 +15,8 @@ pub(in crate::permission) struct Spec {
 #[derive(Default)]
 pub(in crate::permission) struct Parsed {
     pub operands: Vec<ShellWord>,
+    /// `leading` 時從第一個引數起還有幾個字詞；不複製到 `operands`，包裝指令層層相接時才不會成平方。
+    pub rest: usize,
     /// 取值的選項：短選項以單一字元、長選項以完整名稱表示。
     pub values: Vec<(String, ShellWord)>,
     /// 不取值的選項，內容為命令列上的名稱。
@@ -36,22 +38,26 @@ impl Parsed {
     }
 }
 
-/// 解析 `words`（不含指令名稱）。`leading` 時遇到第一個引數就停止，其餘原樣放進 `operands`。
+/// 解析 `words`（不含指令名稱）。`leading` 時遇到第一個引數就停止，只記下 `rest`。
 pub(in crate::permission) fn parse(words: &[ShellWord], spec: &Spec, leading: bool) -> Parsed {
     let mut p = Parsed::default();
     let mut it = words.iter();
     while let Some(word) = it.next() {
         let text = word.text();
         if text == "--" {
-            p.operands.extend(it.cloned());
+            if leading {
+                p.rest = it.len();
+            } else {
+                p.operands.extend(it.cloned());
+            }
             break;
         }
         if !text.starts_with('-') || text == "-" {
-            p.operands.push(word.clone());
             if leading {
-                p.operands.extend(it.cloned());
+                p.rest = it.len() + 1;
                 break;
             }
+            p.operands.push(word.clone());
             continue;
         }
         if let Some(long) = text.strip_prefix("--") {

@@ -7,13 +7,18 @@
 mod ansi;
 mod condition;
 mod expansion;
+mod invocation;
 mod leading;
+mod marks;
 mod reading;
 mod scan;
 mod word;
 mod written;
 
+pub(crate) use ansi::ansi;
 pub use expansion::{Form, Source};
+pub use invocation::{invocation, is_shell, Invocation};
+pub(crate) use marks::{is_mark, FIRST_MARK, LAST_MARK};
 pub use reading::{readings, Dialect, Reading, ShellKind};
 pub use scan::{first_commands, heredoc_bodies, scan, Scan};
 pub use word::{Ch, ShellWord, UNKNOWN};
@@ -24,7 +29,7 @@ use reading::Syntax;
 use word::Mode;
 
 /// 命令之間的連接方式。`;`、換行、`;;` 都是 `Seq`。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Op {
     Seq,
     Background,
@@ -34,7 +39,7 @@ pub enum Op {
 }
 
 /// 一個簡單命令；開頭的保留字（`if`、`then`、`{`…）已去掉。
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct Simple {
     pub words: Vec<ShellWord>,
     /// 會讀取的重新導向目標（`<`、`<>`）。
@@ -47,7 +52,7 @@ pub struct Simple {
     pub written: Written,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Item {
     Command(Simple),
     /// `( … )`，或 `coproc` 之後的簡單命令：目錄與變數的變更不影響後面。

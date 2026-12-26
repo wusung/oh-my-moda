@@ -48,6 +48,7 @@ class MemGate(unittest.TestCase):
     def env(self, **kw):
         e = {k: v for k, v in os.environ.items() if not k.startswith("MEM_GATE_")}
         e["MEM_GATE_MEMINFO"] = str(self.mi)
+        e["TMP_WARN_PCT"] = "0"   # /tmp 警告預設關（不受測試機實際 /tmp 用量影響）；test_tmp_warn 另開
         e.update(kw)
         return e
 
@@ -79,6 +80,23 @@ class MemGate(unittest.TestCase):
     def test_unreadable_meminfo_passes(self):
         self.assertEqual(self.gate("check", "x", MEM_GATE_MEMINFO=str(self.root / "nope")), (0, "MEM OK avail=?MB"))
 
+    def test_tmp_warn_stderr_only(self):
+        """/tmp 用量 ≥ TMP_WARN_PCT：stderr 加 WARN 行＋patrol.log [mem]；stdout 與 exit code 不變（2026-12-23 TMP-tmpfs-memory）。"""
+        def run(pct, mb=16000):
+            self.setmem(mb)
+            r = subprocess.run([sys.executable, "-I", str(MG), "--root", str(self.root), "check", "swe-fix"], capture_output=True, text=True,
+                               env=self.env(TMP_WARN_PCT=pct, MEM_GATE_TMP=str(self.root)), timeout=30)
+            return r.returncode, r.stdout, r.stderr
+        rc, out, err = run("1")   # 暫存目錄所在檔案系統用量必 ≥ 1%
+        self.assertEqual((rc, out), (0, "MEM OK avail=16000MB\n"), "stdout 契約不變")
+        self.assertRegex(err, rf"^WARN {re.escape(str(self.root))} \d+% ≥ 1%（tmpfs 占記憶體")
+        self.assertEqual(len([x for x in self.patrol() if "[mem] WARN" in x]), 1)
+        rc, out, err = run("1", mb=100)
+        self.assertEqual((rc, out.strip()), (1, "MEM LOW avail=100MB < 4096MB，暫緩 swe-fix"), "判定不受警告影響")
+        self.assertIn("WARN", err)
+        self.assertEqual(run("101")[2], "", "低於門檻不警告")
+        self.assertEqual(run("0")[2], "", "0＝停用")
+
     def test_bad_usage(self):
         self.assertEqual(self.gate("check")[0], 2)
         self.assertEqual(self.gate("check", "../evil")[0], 2, "tag 進檔名，限英數")
@@ -97,11 +115,10 @@ class MemGate(unittest.TestCase):
         self.gate("--root", str(self.root), "check", "regress")
         self.assertEqual(len(self.patrol()), 3, "過了 MEM_GATE_LOG_EVERY 再記一行")
 
-    # ── release.sh：出版鎖被持有 → 立即返回（2026-12-20 懷疑的阻塞點；推進器規則 1 也是 flock -n）──
+    # ── release.sh：出版鎖被持有 → 立即返回（2026-12-20 懷疑的阻塞點）──
     def test_release_lock_held_returns_promptly(self):
         lock = script_line("release.sh", 'flock -n 9 || { echo "RELEASE SKIP 已有出版在跑"')
         promote = script_line("release.sh", 'flock -n 9 || { echo "PROMOTE SKIP 出版進行中"')
-        pump = script_line("pump.sh", 'if flock -n "$COORD/.release.lock" true; then')
         holder = subprocess.Popen(["flock", str(self.coord / ".release.lock"), "sleep", "30"])
         self.addCleanup(holder.wait)
         self.addCleanup(holder.kill)
@@ -114,9 +131,6 @@ class MemGate(unittest.TestCase):
         self.assertLess(sec, 5)
         rc, last, sec = self.sh(f'{promote.strip()}\necho PROMOTE-BODY')
         self.assertEqual((rc, last), (0, "PROMOTE SKIP 出版進行中"))
-        self.assertLess(sec, 5)
-        rc, last, sec = self.sh(pump[:pump.index("; then") + 6] + ' echo RULE1; else echo RULE1-SKIP; fi')
-        self.assertEqual(last, "RULE1-SKIP")
         self.assertLess(sec, 5)
 
     def test_swe_fix_mem_low_is_queued(self):

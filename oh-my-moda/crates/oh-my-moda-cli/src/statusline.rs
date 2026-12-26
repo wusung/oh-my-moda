@@ -77,13 +77,16 @@ pub fn snapshot_payload(agent: &Agent, info: &SessionInfo) -> serde_json::Value 
         .and_then(|endpoint| oh_my_moda_model::model_limits::cached_limits(endpoint, &model_id).context_window)
         .map(|c| c as u64)
         .unwrap_or(oh_my_moda_config::autocompact_window::ASSUMED_CONTEXT_WINDOW);
+    let autocompact = oh_my_moda_agent::autocompact::parse_autocompact(&agent.settings.context.autocompact);
     let mut snap = payload::Snapshot {
+        compact_window: autocompact.threshold(context_window_size),
         model_id,
         output_style: agent.output_styles.selected.clone().unwrap_or_else(|| "default".to_string()),
         context_window_size,
         ..Default::default()
     };
     if let Some(rec) = &agent.history_recorder {
+        snap.compacted_at = rec.compacted_at();
         snap.count_history(&rec.snapshot());
     }
     payload::build_payload(info, &snap, &pricing)
@@ -132,6 +135,11 @@ pub fn leave_prompt() {
     if let Some(rt) = RUNTIME.get() {
         rt.display.leave_prompt();
     }
+}
+
+/// 逐行輸出時，提示框上方保留給狀態列的列數。
+pub(crate) fn rows_above_prompt() -> usize {
+    RUNTIME.get().map_or(0, |rt| rt.display.reserved())
 }
 
 /// drop 時呼叫 [`leave_prompt`]；放在讀取輸入的函式開頭，所有返回路徑都會離開提示框。

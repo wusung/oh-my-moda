@@ -6,7 +6,7 @@ use super::{ansi, is_brace_substitution, Broken, Dialect, End, Item, Parser, Sou
 pub const UNKNOWN: char = '\0';
 
 /// 字詞中的一個字元；`bare` 表示未加引號也未跳脫，仍有特殊意義。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Ch {
     pub c: char,
     pub bare: bool,
@@ -21,7 +21,7 @@ impl Ch {
 }
 
 /// 去掉引號後的字詞；展開的部分是 [`UNKNOWN`]。
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct ShellWord(pub Vec<Ch>);
 
 impl ShellWord {
@@ -214,7 +214,7 @@ impl Parser {
         for (from, to) in marks {
             let part = text(from, to);
             decoded += &text(at, from);
-            decoded += &ansi::decode(&part).unwrap_or(part);
+            decoded += &ansi::ansi(&part).unwrap_or(part);
             at = to;
         }
         decoded += &text(at, self.pos - 1);

@@ -13,7 +13,7 @@ active(moving 結果, now)：動靜在 REVIEW_MAX_AGE（預設 2700 秒，同 re
 ci_done(p)：gh pr list 的 statusCheckRollup（work_audit 既有的同一次 gh 呼叫多取此欄，不逐 PR 查）非空且全部跑完
   （CheckRun status=COMPLETED；StatusContext state 不是 PENDING／EXPECTED）；欄位不存在（舊快取）→ False。
 position(ctx, rows, n)：(第幾位, 共幾張)：prq-scan 中純 `PR WAIT`（pr_pump.RE_WAIT）且目前 head 無判定、未被 review_stuck.gated 擋下的 PR，
-  依 review_prio.order 排序（擋出版先審，同級依 .pump/review-wait-<n>-<head12> 的 mtime 等最久者先審；同 pr_pump worker）；n 不在其中 → None。
+  依 review_prio.order 排序（擋出版先審，其次 lead 優先清單，同級依 .pump/review-wait-<n>-<head12> 的 mtime 等最久者先審；同 pr_pump worker）；n 不在其中 → None。
 """
 import os
 import re
@@ -22,6 +22,7 @@ import time
 import pr_lib as L
 import pr_pump as P
 import review_prio
+import review_state as S
 import review_stuck
 
 TAIL_BYTES = 256 * 1024
@@ -47,15 +48,15 @@ def _log_tail(ctx):
 
 def moving(ctx, now, pane_ok):
     best = (0, "")
-    rec = L.read_rec(ctx)
-    if rec:
-        try:
-            t = int(rec[3])
-        except ValueError:
-            t = 0
-        if rec[2] == "-" and now - t < 300 or rec[2] != "-" and pane_ok(rec[2]):
-            return now, f"review tab 正在審 PR #{rec[0]}"
-        best = max(best, (t, f"PR #{rec[0]} review 開工"))
+    try:
+        recs = L.read_recs(ctx)
+    except S.StateError:
+        return now, "審查分頁狀態不可讀（視為仍在動）"   # 不明 → 不判逾時（work_audit 不升級）
+    for rec in recs:
+        t = rec.epoch
+        if rec.pane == "-" and now - t < 300 or rec.pane != "-" and pane_ok(rec.pane):
+            return now, f"review tab 正在審 PR #{rec.n}"
+        best = max(best, (t, f"PR #{rec.n} review 開工"))
     for p in ctx.pump_dir.glob("review-verdict-*"):
         try:
             best = max(best, (int(p.stat().st_mtime), f"PR #{p.name.split('-')[2]} 判定"))
@@ -92,13 +93,17 @@ def ci_done(p):
 
 
 def waiting(ctx, rows, now):
+    try:
+        held = {(r.n, r.head) for r in L.read_recs(ctx)}
+    except S.StateError:
+        held = set()
     out = []
     for r in rows:
         m = P.RE_WAIT.match(r[3])
         if not m or m.group(1) != r[0]:
             continue
         n, h = r[0], m.group(2)
-        if L.review_verdict(ctx, n, h) or review_stuck.gated(ctx, n, h):
+        if (n, h) in held or L.review_verdict(ctx, n, h) or review_stuck.gated(ctx, n, h):
             continue
         w = ctx.pump_dir / f"review-wait-{n}-{h[:12]}"
         try:

@@ -12,6 +12,9 @@ import tempfile
 import time
 import unittest
 
+sys.path.append(str(pathlib.Path(__file__).resolve().parent))
+import fake_proc as FP  # noqa: E402
+
 SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "py" / "sandbox_gc.py"
 FAKE_HERDR = """#!/bin/sh
 [ -f "$FAKE_DIR/herdr-fail" ] && exit 1
@@ -63,6 +66,7 @@ class SandboxGc(unittest.TestCase):
         e = {"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": str(self.t), "FAKE_DIR": str(self.t), "DISK_CLEAN_PCT": pct, **env}
         r = subprocess.run([sys.executable, "-I", str(SCRIPT), "--root", str(self.root), "--base", str(self.base),
                             "--now", str(self.now), *a], capture_output=True, text=True, env=e, cwd=self.t, timeout=120)
+        self.err = r.stderr
         return r.returncode, r.stdout.strip().splitlines()
 
     @staticmethod
@@ -100,6 +104,46 @@ class SandboxGc(unittest.TestCase):
             self.assertTrue((d / "f").exists(), d)
         self.assertTrue((self.base / "link-out").is_symlink() and (self.base / "link-in").is_symlink(), "符號連結本身也不刪")
         self.assertTrue((self.base / "typescript").exists())
+
+    def test_unreadable_ommd_protects_only_its_sandbox(self):
+        """D-187：讀不到 cwd／exe 的同使用者 ommd，PWD 在 held 內 → held KEEP（列 pid）；無關 free 照常 DEL。"""
+        held, free = self.sandbox("qa-held", 40), self.sandbox("qa-free", 40)
+        proc = self.t / "proc"
+        proc.mkdir()
+        FP.add(proc, 301, environ={"PWD": str(held)})
+        rc, out = self.run_gc(WT_SWEOMMD_PROC=str(proc))
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.classes(out), {"qa-held": "KEEP", "qa-free": "DEL"}, out)
+        self.assertTrue(any("pid 301" in x for x in out), out)
+        self.assertTrue(held.exists() and free.exists())
+
+    def test_registered_ommd_protects_its_sandbox(self):
+        """PR-834 review：cwd／exe／environ 都讀不到、以絕對路徑啟動的 ommd，依登記保護；登記讀不到時全部不刪並印原因。"""
+        held, free = self.sandbox("qa-held", 40), self.sandbox("qa-free", 40)
+        proc = self.t / "proc"
+        FP.add(proc, 303, cmdline=("/home/u/.cargo/bin/ommd",), unreadable=("cwd", "exe", "environ"), start=77)
+        reg = FP.register(self.t, 303, 77, held, "/home/u/.cargo/bin/ommd")
+        rc, out = self.run_gc(WT_SWEOMMD_PROC=str(proc))
+        self.assertEqual(self.classes(out), {"qa-held": "KEEP", "qa-free": "DEL"}, out)
+        (reg / "303").write_text("broken\n")
+        rc, out = self.run_gc("--apply", WT_SWEOMMD_PROC=str(proc))
+        self.assertEqual(self.classes(out), {"qa-held": "KEEP", "qa-free": "KEEP"}, out)
+        self.assertIn("格式錯誤", self.err)
+        self.assertTrue(held.exists() and free.exists())
+
+    def test_pane_evidence_kept_at_apply_recheck(self):
+        """PR-796 review：刪除前重查也以 herdr pane cwd 作為證據（HERDR_PANE_ID→pane cwd）；規劃與重查結果一致。"""
+        held = self.sandbox("qa-pane", 40)
+        proc = self.t / "proc"
+        proc.mkdir()
+        FP.add(proc, 302, environ={"HERDR_PANE_ID": "wp1"})
+        (self.t / "panes.json").write_text(json.dumps({"result": {"panes": [
+            {"pane_id": "wp1", "tab_id": "t1", "cwd": str(held)}]}}), encoding="utf-8")
+        rc, out = self.run_gc(WT_SWEOMMD_PROC=str(proc))
+        self.assertEqual(self.classes(out), {"qa-pane": "KEEP"}, out)
+        rc, out = self.run_gc("--apply", WT_SWEOMMD_PROC=str(proc))
+        self.assertEqual(self.classes(out), {"qa-pane": "KEEP"}, out)
+        self.assertTrue(held.exists())
 
     def test_newest_mtime_one_level_down(self):
         d = self.sandbox("20261219-000000", 30)

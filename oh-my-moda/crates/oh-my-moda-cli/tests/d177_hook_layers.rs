@@ -86,7 +86,7 @@ impl Case {
 
     /// 互動模式讓模型呼叫 Bash，先按 Enter（不會放行，會再問一次）再回答 n，回傳所有輸出。
     fn decline(&self) -> String {
-        let turns = [("go", ASK), ("", ASK), ("n", "reply-2")];
+        let turns = [("go", ASK), ("", ASK), ("n", "Interrupted")];
         self.env.interactive_with(self.command(), &self.args(&[]), &turns)
     }
 }

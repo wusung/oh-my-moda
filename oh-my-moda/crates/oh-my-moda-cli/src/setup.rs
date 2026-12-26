@@ -1,7 +1,7 @@
 use crate::*;
 use crate::args::Args;
 use oh_my_moda_agent::repo_git;
-use oh_my_moda_agent::tool::worktree_access::{self, location::{self, NewWorktree}};
+use oh_my_moda_agent::tool::worktree_access::{location, state};
 use oh_my_moda_config::settings::layer_merge::project_allow;
 use serde_json::Value;
 use std::path::Path;
@@ -10,8 +10,10 @@ pub(crate) mod auto_mode_notice;
 pub(crate) mod endpoint_trust; // D-113：未信任專案指定的 endpoint，在送出任何請求前結束
 pub(crate) mod gate_notice;
 pub(crate) mod model_unset; // D-064：未設定模型時列出可用模型並報錯
+pub(crate) mod proxy_check; // D-245：代理網址無法解析時，在送出任何請求前結束
 pub(crate) mod safe_mode_notice;
 pub(crate) mod sandbox_notice;
+pub(crate) mod settings_env; // D-145：套用設定檔的 env
 
 /// Copy a directory recursively from `src` to `dst`.
 pub(crate) fn copy_dir<P: AsRef<std::path::Path>, Q: AsRef<std::path::Path>>(src: P, dst: Q) -> std::io::Result<()> {
@@ -69,7 +71,7 @@ pub(crate) fn setup_worktree(requested: Option<String>) -> Result<std::path::Pat
     };
 
     // 建立前確認解析符號連結後的位置（REQ-189 FR-189-16，D-228）；之後只用解析後的路徑。
-    let NewWorktree { path: wt_path, state_file } =
+    let wt_path =
         location::new_worktree(&repo_root, ".ommd-worktrees", &name).map_err(|e| e.to_string())?;
     // 擷取輸出：git 接觸不到終端機，就不會啟動 pager（D-114）。
     let added = repo_git::command(&repo_root, &["worktree", "add", "-b", &name])
@@ -87,24 +89,15 @@ pub(crate) fn setup_worktree(requested: Option<String>) -> Result<std::path::Pat
     }
     std::env::set_current_dir(&wt_path)
         .map_err(|e| format!("failed to enter worktree {}: {}", wt_path.display(), e))?;
+    if let Ok(dir) = std::env::current_dir() { oh_my_moda_agent::cwd_observer::entered(&dir); } // D-187
     oh_my_moda_config::trust::rebind(); // 同一個 repo，沿用啟動時的信任判定（D-114）
     oh_my_moda_config::path_rules::set_session_root();
-    // 寫入 worktree 狀態，使 worktree_access::current_worktree_root() 能綁定
-    // 當前 worktree，進而讓 is_path_allowed 的 worktree 隔離正常施加，
-    // 禁止跨工作樹存取（REQ-189 FR-189-04/09）。
-    if let Err(e) = worktree_access::write_state(&state_file, &wt_path, &original_dir, None) {
-        return Err(format!("failed to write worktree state: {}", e));
+    // 此時還沒有會話；`attach_history` 綁定會話時才寫入狀態檔（REQ-189 FR-189-17）。
+    if let Some(warning) = state::enter(&wt_path, &original_dir, state::Entry::Created) {
+        eprintln!("Warning: {warning}");
     }
     eprintln!("Created worktree '{}' at {}", name, wt_path.display());
     Ok(wt_path)
-}
-
-/// Check for --restricted and --dry-run mutual exclusion.
-pub(crate) fn check_restricted_dry_run(args: &Args) {
-    if args.restricted && args.dry_run {
-        eprintln!("Error: Cannot use --restricted with --dry-run");
-        std::process::exit(1);
-    }
 }
 
 /// Resolve the MCP allow-list for this invocation.
@@ -117,7 +110,6 @@ pub(crate) fn check_restricted_dry_run(args: &Args) {
 /// D-179: a broken settings file may hide deny rules, so the list is then empty
 /// and no `.mcp.json` approval is asked or recorded.
 pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
-    check_restricted_dry_run(args);
     // REQ-115：deniedMcpServers 隱藏的 server 不進入工具允許清單（形狀錯誤為致命錯誤）。
     let denied = match oh_my_moda_config::denied_mcp::DeniedMcpServers::load() {
         Ok(denied) => denied,
@@ -191,7 +183,8 @@ pub(crate) fn auto_permission_prompts_warning() -> Option<String> {
         "ommd: warning: auto permission prompts are in effect (--permission-prompts auto): \
          all tool calls are auto-approved; Bash has NO sandbox unless sandbox.enabled is true. Path isolation only blocks writes \
          into other linked worktrees of the same repository, and only when the cwd is a linked git \
-         worktree or an EnterWorktree session is active; reads are never isolated — readable paths outside the cwd \
+         worktree or an EnterWorktree session is active; after entering a worktree (--worktree or EnterWorktree), \
+         Write and Edit also cannot write into the main working tree, but Bash can; reads are never isolated — readable paths outside the cwd \
          (including ~/.config/ credential paths) are NOT protected."
             .to_string(),
     )
@@ -418,6 +411,9 @@ pub(crate) fn apply_config_overrides(args: &mut Args, config: &Value) {
 /// REQ-022: 載入 `--config` 設定檔並套用覆寫；設定檔缺失或格式錯誤時
 /// 印出 `Error: invalid config file` 並以非零退出碼結束。
 pub(crate) fn apply_config(args: &mut Args) {
+    oh_my_moda_config::rm_guard::clean_up(); // D-256
+    // SA-017／REQ-050 FR-050-01：受限模式的環境變數在設定檔載入之前讀一次；設定檔的 env 不能啟用或關閉。
+    args.restricted |= env_enables("OMMD_RESTRICTED") || env_enables("CLAUDE_CODE_RESTRICTED");
     if let Some(path) = args.config.as_deref() {
         match load_config_file(path) {
             Ok(config) => apply_config_overrides(args, &config),
@@ -428,6 +424,7 @@ pub(crate) fn apply_config(args: &mut Args) {
         }
     }
     apply_debug(args);
+    oh_my_moda_config::settings_env::log_applied();
     oh_my_moda_config::path_rules::set_session_root(); // D-148：相對規則的起點
     // SA-015：須在 --worktree 切換 cwd 之前註冊，相對路徑才以啟動目錄解析。
     for warning in oh_my_moda_config::add_dir::register(&args.add_dir) {
@@ -436,8 +433,13 @@ pub(crate) fn apply_config(args: &mut Args) {
     register_protected_paths(args);
 }
 
+/// 行程環境變數是否為 `1`（只讀行程環境，不讀設定檔的 env 區塊）。
+fn env_enables(name: &str) -> bool {
+    std::env::var(name).is_ok_and(|v| v == "1")
+}
+
 /// D-135：旗標指定的檔案與目錄也是受保護路徑；同樣須在切換 cwd 之前登記。
-/// `--settings` 直接給 JSON 時，登記的是實際載入的暫存檔（`OMMD_SETTINGS_FILE`）。
+/// `--settings` 直接給 JSON 時，登記的是實際載入的檔案（`OMMD_SETTINGS_FILE`）。
 fn register_protected_paths(args: &Args) {
     let settings = args.settings.as_ref().and_then(|_| std::env::var_os("OMMD_SETTINGS_FILE"));
     let paths = [

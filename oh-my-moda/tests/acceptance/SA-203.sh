@@ -78,7 +78,7 @@ PY
 # PTY 驅動：STEPS JSON，終端 160x40，回應 CPR 查詢；輸出去 ANSI
 cat > "$ROOT/tools/pty.py" <<'PY'
 # 用法：STEPS='[...]' python3 -I pty.py <timeout秒> <bin> [args...]
-# step: {"send":s} {"wait":regex,"t":秒} {"sleep":秒} {"mark":名} {"yn":"y|n","until":regex,"t":秒}（期間每出現新的 [y/n] 提示就回答）
+# step: {"send":s} {"wait":regex,"t":秒} {"sleep":秒} {"mark":名} {"yn":"y|n","until":regex,"t":秒}（期間每出現新的核准選單就以數字鍵回答：y→1、n→2）
 import fcntl, json, os, pty, re, select, struct, subprocess, sys, termios, time
 tmo, argv = sys.argv[1], sys.argv[2:]
 m, s = pty.openpty(); ynpos = 0
@@ -118,8 +118,8 @@ for st in json.loads(os.environ["STEPS"]):
             if not pump(0.3): break
             seg = clean(bytes(out[pos:]))
             if re.search(st["until"], seg): hit = True; break
-            if "[y/n]" in seg:
-                pump(0.5); send(st["yn"]); pump(0.2); send("\r"); pos = ynpos = len(out); asked += 1
+            if re.search(r"Do you want to [^\n]*\?", seg):   # SA-355 M12：核准選單（Bash：proceed；Write：create／overwrite <檔名>）；數字鍵直接作答（y→1 Yes、n→2 No），不送 Enter
+                pump(0.5); send({"y": "1", "n": "2"}[st["yn"]]); pos = ynpos = len(out); asked += 1
         ynpos = max(ynpos, len(out)) if hit else ynpos
         out.extend(("\n<<YN answered=%d until %s>>\n" % (asked, "HIT" if hit else "MISS")).encode())
 pump(1)
@@ -147,7 +147,7 @@ pty() { local st=$1; shift; (cd "$C/proj" && STEPS="$st" timeout 60 python3 -I "
 # trn <n>：第 n 次請求（n＝assistant 數）帶回的 tool_result 文字
 trn() { jq -r --argjson n "$1" 'select(.n==$n) | .last_tool_result[]? | (.content|if type=="string" then . else tostring end)' "$C/stub.log" 2>/dev/null | head -1; }
 trs() { jq -r '.last_tool_result[]? | (.content|tostring)' "$C/stub.log" 2>/dev/null | head -3 | cut -c1-300; }
-perm() { grep -o 'Permission required for: .*' "$C/screen.txt" | sed -n "${1}p" | cut -c1-160; }
+perm() { grep -oE '(Plan|Manual) mode: .*' "$C/screen.txt" | sed -n "${1}p" | cut -c1-160; }   # SA-355 M12：核准選單的原因行（取代 Permission required for: 首行）
 WRITE_SCEN='{"turns":[{"tool":"write","input":{"path":"PROBE.txt","content":"x\n"}},{"text":"STUB-DONE"}]}'
 PLAN_TXT="# Plan
 1. step one $MARK
@@ -188,12 +188,12 @@ want 2 && {
 grep -q '`/plan` slash command' <<<"$HELP" && ok 2a "--help 含 /plan 說明" || ng 2a "--help 無 /plan 說明"
 # 2b～2d：/plan → 寫入探針（提示理由）→ /plan → 寫入探針
 newcase p2-toggle '{}' '{"turns":[{"tool":"write","input":{"path":"P1.txt","content":"x\n"}},{"text":"STUB-DONE-1"},{"tool":"write","input":{"path":"P2.txt","content":"x\n"}},{"text":"STUB-DONE-2"}]}'
-pty "[$START,{\"mark\":\"P1\"},{\"send\":\"/plan\"},{\"sleep\":0.4},{\"send\":\"\r\"},{\"sleep\":2.5},{\"send\":\"probe one\"},{\"sleep\":0.4},{\"send\":\"\r\"},{\"yn\":\"n\",\"until\":\"STUB-DONE-1\",\"t\":20},
- {\"sleep\":1},{\"mark\":\"P2\"},{\"send\":\"/plan\"},{\"sleep\":0.4},{\"send\":\"\r\"},{\"sleep\":2.5},{\"send\":\"probe two\"},{\"sleep\":0.4},{\"send\":\"\r\"},{\"yn\":\"n\",\"until\":\"STUB-DONE-2\",\"t\":20},$QUIT]"
+pty "[$START,{\"mark\":\"P1\"},{\"send\":\"/plan\"},{\"sleep\":0.4},{\"send\":\"\r\"},{\"sleep\":2.5},{\"send\":\"probe one\"},{\"sleep\":0.4},{\"send\":\"\r\"},{\"yn\":\"y\",\"until\":\"STUB-DONE-1\",\"t\":20},
+ {\"sleep\":1},{\"mark\":\"P2\"},{\"send\":\"/plan\"},{\"sleep\":0.4},{\"send\":\"\r\"},{\"sleep\":2.5},{\"send\":\"probe two\"},{\"sleep\":0.4},{\"send\":\"\r\"},{\"yn\":\"y\",\"until\":\"STUB-DONE-2\",\"t\":20},$QUIT]"
 R1=$(sed -n '/<<MARK P1>>/,/<<MARK P2>>/p' "$C/screen.txt"); R2=$(sed -n '/<<MARK P2>>/,/<<MARK END>>/p' "$C/screen.txt")
 M1=$(grep -m1 -io '[A-Za-z]* plan mode[^.]*\.' <<<"$R1"); M2=$(grep -m1 -io '[A-Za-z]* plan mode[^.]*\.[^.]*\.' <<<"$R2")
 S1=$(grep -oE "$MODE_ROW" <<<"$R1" | tail -1); S2=$(grep -oE "$MODE_ROW" <<<"$R2" | tail -1)
-T1=$(grep -m1 -o 'Permission required for: .*' <<<"$R1" | cut -c1-150); T2=$(grep -m1 -o 'Permission required for: .*' <<<"$R2" | cut -c1-150)
+T1=$(grep -m1 -oE '(Plan|Manual) mode: .*' <<<"$R1" | cut -c1-150); T2=$(grep -m1 -oE '(Plan|Manual) mode: .*' <<<"$R2" | cut -c1-150)
 echo "  第1次 /plan：回應「$M1」；狀態行「$S1」；寫入提示「$T1」"; echo "  第2次 /plan：回應「$M2」；狀態行「$S2」；寫入提示「$T2」"
 if grep -qi 'enabled plan mode' <<<"$M1" && grep -q 'plan mode on' <<<"$S1"; then ok 2b "/plan 進入 plan mode、狀態行「$S1」"; else ng 2b "/plan 進入後回應／狀態行不符"; fi
 if grep -qi 'exited plan mode' <<<"$M2" && [ -n "$S2" ] && ! grep -q 'plan mode on' <<<"$S2"; then ok 2c "再 /plan 退出：「$M2」、狀態行「$S2」"; else ng 2c "再 /plan 未退出或狀態行仍顯示 plan"; fi
@@ -217,7 +217,7 @@ newcase p3-manual '{"permissions":{"mode":"plan"}}' "$(exit_scen '[{"tool":"writ
 pty "[$START,$SEND_MSG,$MENU,$DOWN,{\"send\":\"\r\"},{\"sleep\":1},{\"mark\":\"AFTER\"},{\"yn\":\"n\",\"until\":\"STUB-DONE\",\"t\":20},$QUIT]"
 PRE=$(sed -n '1,/<<MARK MENU>>/p' "$C/screen.txt"); POST=$(sed -n '/<<MARK MENU>>/,$p' "$C/screen.txt")
 SHOW=$(grep -c "$MARK" <<<"$PRE"); OPTS=$(grep -o '[0-9]\. \(accept-auto\|accept-manual\|keep-planning\)' <<<"$PRE" | sort -u | paste -sd,)
-YN0=$(grep -c '\[y/n\]' <<<"$PRE"); AP=$(grep -m1 -o 'Plan approved.*mode\.' <<<"$POST"); T=$(grep -m1 -o 'Permission required for: .*' <<<"$POST" | cut -c1-150)
+YN0=$(grep -cF 'Do you want to proceed?' <<<"$PRE"); AP=$(grep -m1 -o 'Plan approved.*mode\.' <<<"$POST"); T=$(grep -m1 -oE '(Plan|Manual) mode: .*' <<<"$POST" | cut -c1-150)
 TR0=$(trn 1); SL=$(grep -oE "$MODE_ROW" <<<"$POST" | tail -1)
 echo "  選單前 plan 全文標記出現 $SHOW 次；選項：$OPTS；選單前 y/n 提示 $YN0 次；選後：「$AP」；狀態行「$SL」；後續寫入提示「$T」"
 echo "  ExitPlanMode tool_result：$(jq -c '{status,permission_mode,plan_file}' <<<"$TR0" 2>/dev/null)"
@@ -228,7 +228,7 @@ else ng 3b "accept-manual 後模式不符（$AP；$T）"; fi
 FB="FEEDBACK-$(head -c3 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 newcase p3-keep '{"permissions":{"mode":"plan"}}' "$(exit_scen '[{"tool":"write","input":{"path":"AFTER.txt","content":"x\n"}}]')"
 pty "[$START,$SEND_MSG,$MENU,$DOWN,$DOWN,{\"send\":\"\r\"},{\"wait\":\"Tell the model\",\"t\":8},{\"send\":\"$FB\"},{\"sleep\":0.3},{\"send\":\"\r\"},{\"sleep\":1},{\"mark\":\"AFTER\"},{\"yn\":\"n\",\"until\":\"STUB-DONE\",\"t\":20},$QUIT]"
-TR0=$(trn 1); T=$(sed -n '/<<MARK MENU>>/,$p' "$C/screen.txt" | grep -m1 -o 'Permission required for: .*' | cut -c1-150)
+TR0=$(trn 1); T=$(sed -n '/<<MARK MENU>>/,$p' "$C/screen.txt" | grep -m1 -oE '(Plan|Manual) mode: .*' | cut -c1-150)
 echo "  keep-planning tool_result：$(jq -c '{status,message,permission_mode}' <<<"$TR0" 2>/dev/null | cut -c1-260)；後續寫入提示「$T」"
 if [ "$(jq -r .status <<<"$TR0" 2>/dev/null)" = keep_planning ] && grep -q "keep planning: $FB" <<<"$TR0" && grep -q 'Plan mode' <<<"$T"; then ok 3c "keep-planning → 模型收到「keep planning: $FB」、模式維持 plan"
 else ng 3c "keep-planning 回饋／模式不符"; fi
@@ -256,7 +256,7 @@ RO_SCEN=$(exit_scen '[{"tool":"write","input":{"path":"AFTER.txt","content":"x\n
 STEPS_RO="[$START,$SEND_MSG,{\"yn\":\"n\",\"until\":\"STUB-DONE|Would you like\",\"t\":20},$QUIT]"
 newcase p4-ro "$(jq -nc --arg d "$ROOT/p4-ro/plans" '{permissions:{mode:"plan",plansDirectory:$d}}')" "$RO_SCEN"; mkdir -p "$C/plans"; chmod 0500 "$C/plans"; pty "$STEPS_RO"
 TR=$(jq -c 'select(.n==1) | .last_tool_result[]? | {is_error, c:(.content|tostring)}' "$C/stub.log" | head -1); DM=$(stat -c %a "$C/plans"); NF=$(ls -A "$C/plans" | wc -l)
-T=$(grep -m1 -o 'Permission required for: .*' "$C/screen.txt" | cut -c1-150); MENU_SHOWN=$(grep -c 'Would you like to proceed' "$C/screen.txt")
+T=$(grep -m1 -oE '(Plan|Manual) mode: .*' "$C/screen.txt" | cut -c1-150); MENU_SHOWN=$(grep -c 'Would you like to proceed' "$C/screen.txt")
 echo "  唯讀目錄：tool_result=$(cut -c1-160 <<<"$TR")；目錄權限 $DM；檔數 $NF；選單出現 $MENU_SHOWN 次；後續寫入提示「$T」"; chmod 0700 "$C/plans"
 if grep -q '"is_error":true' <<<"$TR" && [ "$DM" = 500 ] && [ "$NF" = 0 ] && grep -q 'Plan mode' <<<"$T"; then ok 4e "既有唯讀 plansDirectory → is_error、目錄仍 0500、無檔、mode 維持 plan"
 else ng 4e "唯讀 plansDirectory：is_error/目錄權限/mode 不符"; fi
@@ -273,7 +273,7 @@ NEWMARK="SA203-REWRITE-$(head -c3 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 newcase p5-exempt "$(jq -nc --arg d "$ROOT/p5-exempt/plans" '{permissions:{mode:"plan",plansDirectory:$d}}')" \
   "$(exit_scen "$(jq -nc --arg m "$NEWMARK" '[{tool:"write",input:{path:"@PLAN_FILE@",content:("# Plan v2 "+$m+"\n")}},{tool:"write",input:{path:"@PLAN_DIR@/other.md",content:"x\n"}}]')")"
 pty "[$START,$SEND_MSG,$MENU,$DOWN,$DOWN,{\"send\":\"\r\"},{\"wait\":\"Tell the model\",\"t\":8},{\"send\":\"\r\"},{\"sleep\":0.5},{\"mark\":\"W\"},{\"yn\":\"y\",\"until\":\"STUB-DONE\",\"t\":25},$QUIT]"
-PFILE=$(trn 1 | jq -r '.plan_file // empty' 2>/dev/null); W1=$(trn 2); W2=$(trn 3); NYN=$(sed -n '/<<MARK W>>/,$p' "$C/screen.txt" | grep -c '<<SEND .y.>>')
+PFILE=$(trn 1 | jq -r '.plan_file // empty' 2>/dev/null); W1=$(trn 2); W2=$(trn 3); NYN=$(sed -n '/<<MARK W>>/,$p' "$C/screen.txt" | grep -c "<<SEND '1'>>")
 echo "  plan 檔 ${PFILE#$ROOT/}；寫 plan 檔 → $(cut -c1-140 <<<"$W1")；寫 other.md → $(cut -c1-140 <<<"$W2")；y/n 提示 $NYN 次"
 if [ -n "$PFILE" ] && grep -q "$NEWMARK" "$PFILE" 2>/dev/null && [ ! -e "$C/plans/other.md" ] && grep -qi 'plan mode' <<<"$W2"; then ok 5 "plan 檔路徑寫入成功、同目錄 other.md 被 plan mode 擋下"
 else ng 5 "plan 檔豁免不成立：plan 檔內容$(grep -q "$NEWMARK" "$PFILE" 2>/dev/null && echo 已更新 || echo 未更新)、other.md $([ -e "$C/plans/other.md" ] && echo 已建立 || echo 未建立)"; fi

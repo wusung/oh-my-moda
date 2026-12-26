@@ -1,8 +1,10 @@
 //! 由設定得出各路徑的存取限制（FR-073-02）。路徑都已解析符號連結。
 
-use oh_my_moda_config::permission::normalize_path;
+use super::mount_check::lookup;
 use super::session::Session;
-use oh_my_moda_config::permission::resolve::follow_links;
+use oh_my_moda_config::block::FixedDir;
+use oh_my_moda_config::link_registry::Expected;
+use oh_my_moda_config::permission::normalize_path;
 use oh_my_moda_config::settings::sandbox::SandboxFilesystem;
 use std::path::{Path, PathBuf};
 
@@ -49,13 +51,17 @@ pub(super) struct Context<'a> {
     pub home: Option<&'a Path>,
     /// 每使用者暫存目錄。
     pub tmp: Option<&'a Path>,
-    /// 工作目錄與附加目錄；附加目錄未解析符號連結。
-    pub working_dirs: &'a [PathBuf],
+    /// 附加目錄。
+    pub additional: &'a [FixedDir],
     /// 專案與使用者目錄以外的設定檔（`--settings`、managed）。
     pub other_settings: &'a [PathBuf],
     /// 執行命令的 bash：在沙箱內要能執行，但不能改寫（FR-320-07）。
     pub shell: Option<&'a Path>,
     pub session: &'a Session,
+    /// 執行中的沙箱命令登記的連結（FR-073-23）。
+    pub links: &'a Expected,
+    /// 登記目錄；沙箱內看不到。
+    pub registry: Option<&'a Path>,
     /// 正在載入設定，還沒有執行命令。
     pub loading: bool,
 }
@@ -67,8 +73,12 @@ pub(super) struct Policy {
     pub visible: Vec<PathBuf>,
     pub read_only: Vec<PathBuf>,
     pub hidden: Vec<PathBuf>,
-    /// 通往 `read_only` 與 `hidden` 途中的每個符號連結。
-    pub links: Vec<PathBuf>,
+    /// 通往 `read_only`、`hidden` 與可寫範圍途中的每個符號連結，與它的目標。
+    pub links: Vec<(PathBuf, PathBuf)>,
+    /// 可寫範圍解析後的位置，不存在或不開放的也列出：命令不得在途中放上連結（D-227）。
+    pub roots: Vec<PathBuf>,
+    /// 可寫範圍途中，其他執行中的命令已登記的位置。
+    pub shared: Vec<PathBuf>,
 }
 
 impl Policy {
@@ -79,16 +89,22 @@ impl Policy {
         };
         // 先固定可寫範圍：下面的錯誤不得讓它延後到命令執行之後才解析。
         let allowed = entries(&fs.allow_write).into_iter().map(|(_, path)| path);
-        let candidates: Vec<PathBuf> = ctx.working_dirs.iter().cloned().chain(allowed).chain(ctx.tmp.map(Path::to_path_buf)).collect();
-        let candidates = ctx.session.writable(&candidates, ctx.cwd, ctx.loading);
+        ctx.additional.iter().for_each(|dir| ctx.session.fix(&dir.path, &dir.real));
+        let additional = ctx.additional.iter().map(|dir| dir.path.clone());
+        let configured: Vec<PathBuf> =
+            std::iter::once(ctx.cwd.to_path_buf()).chain(additional).chain(allowed).chain(ctx.tmp.map(Path::to_path_buf)).collect();
+        let candidates = ctx.session.writable(&configured, ctx.links, ctx.cwd, ctx.loading);
 
         let mut links = Vec::new();
         let mut resolved = |path: &Path| {
-            let (path, passed) = follow_links(path, ctx.cwd)
-                .ok_or_else(|| anyhow::anyhow!("沙箱無法解析路徑 {}（符號連結迴圈或無法讀取），命令未執行", path.display()))?;
-            links.extend(passed);
-            anyhow::Ok(path)
+            let walk = ctx.links.walk(path, ctx.cwd);
+            let walk = walk.map_err(|e| anyhow::anyhow!("沙箱無法解析路徑 {}（{e}），命令未執行", path.display()))?;
+            links.extend(walk.links);
+            anyhow::Ok(walk.path)
         };
+        // 略過無法解析的路徑等於不登記，命令就能在該處留下連結（D-227a）。
+        let roots = configured.iter().map(|path| resolved(path)).collect::<anyhow::Result<Vec<_>>>()?;
+        let shared = roots.iter().flat_map(|root| root.ancestors()).filter(|p| ctx.links.contains(p)).map(Path::to_path_buf).collect();
         let cwd = resolved(ctx.cwd)?;
         // 連同會話中曾經指向的位置：連結被換掉後，原本的位置仍受限制。
         let mut denied = |list: &[String]| -> anyhow::Result<Vec<PathBuf>> {
@@ -102,7 +118,11 @@ impl Policy {
             out.dedup();
             Ok(out)
         };
-        let hidden = denied(&fs.deny_read)?;
+        let mut hidden = denied(&fs.deny_read)?;
+        if let Some(registry) = ctx.registry {
+            anyhow::ensure!(!cwd.starts_with(registry), "工作目錄位於沙箱的登記目錄 {} 內，命令未執行", registry.display());
+            hidden.push(registry.to_path_buf());
+        }
         let deny_write = denied(&fs.deny_write)?;
         let covers = |list: &[PathBuf], path: &Path| list.iter().any(|d| path.starts_with(d));
 
@@ -126,17 +146,44 @@ impl Policy {
             read_only.push(shell.clone()); // 上層目錄也不能搬走
         }
         let hidden = hidden.into_iter().filter(|p| !needed(p) && shell.as_ref() != Some(p)).collect();
-        Ok(Self { writable, visible, read_only, hidden, links })
+        Ok(Self { writable, visible, read_only, hidden, links, roots, shared })
     }
+
+    /// `rm` 的攔截程式所在的目錄：不論設定，一律看得到而不可寫（REQ-328 FR-328-14）。
+    pub fn with_rm_guard(mut self, dir: Option<&Path>) -> Self {
+        if let Some(dir) = dir {
+            self.writable.retain(|path| !path.starts_with(dir));
+            self.hidden.retain(|path| !path.starts_with(dir));
+            self.visible.push(dir.to_path_buf());
+            self.read_only.push(dir.to_path_buf());
+        }
+        self
+    }
+}
+
+/// `path` 存在（懸空的連結也算）。途中與它本身若是已登記的連結，以登記為準：另一個命令可能正好移除了它。
+/// 無法確定時當成存在，由呼叫端解析時回報錯誤。
+fn is_present(path: &Path, ctx: &Context) -> bool {
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else { return true };
+    let Ok(parent) = ctx.links.walk(parent, ctx.cwd) else { return true };
+    let real = parent.path.join(name);
+    ctx.links.is_link(&real) || !matches!(lookup(&real), Ok(None))
+}
+
+/// `path` 是目錄，或無法確定。連結同樣以登記為準。
+fn may_be_dir(path: &Path, ctx: &Context) -> bool {
+    ctx.links.walk(path, ctx.cwd).map_or(true, |walk| lookup(&walk.path).map_or(true, |node| node.is_some_and(|node| node.is_dir)))
 }
 
 /// 沙箱內一律不可寫的檔案。
 fn protected(writable: &[PathBuf], ctx: &Context) -> Vec<PathBuf> {
     let mut out = ctx.other_settings.to_vec();
-    for root in writable.iter().filter(|r| r.is_dir() && Some(r.as_path()) != ctx.tmp) {
+    // 另一個會話可能正好把目錄移走或換成連結，所以只有確定是檔案時才略過。
+    let is_file = |path: &Path| matches!(lookup(path), Ok(Some(node)) if !node.is_dir);
+    for root in writable.iter().filter(|r| !is_file(r) && Some(r.as_path()) != ctx.tmp) {
         out.extend(SETTINGS.iter().map(|f| root.join(f)));
-        out.extend(EXISTING.iter().map(|f| root.join(f)).filter(|p| p.symlink_metadata().is_ok()));
-        if root.join(".git").is_dir() {
+        out.extend(EXISTING.iter().map(|f| root.join(f)).filter(|p| is_present(p, ctx)));
+        if may_be_dir(&root.join(".git"), ctx) {
             out.extend(GIT.iter().map(|f| root.join(f)));
         }
         // 可寫的是設定目錄本身（例如 allowWrite 列出 `~/.claude`）。
@@ -149,6 +196,10 @@ fn protected(writable: &[PathBuf], ctx: &Context) -> Vec<PathBuf> {
     }
     // 資料夾信任清單，以及 MCP 伺服器與其核准紀錄：改寫後，專案的 hooks 或伺服器會在沙箱外執行。
     out.extend(ctx.home.iter().flat_map(|h| [oh_my_moda_config::trust::list_path(h), h.join(".ommd.json")]));
+    // worktree 狀態決定離開時切換到哪裡、移除哪個目錄（REQ-189 FR-189-17）。
+    out.extend(ctx.home.iter().map(|h| crate::tool::worktree_access::state::dir_in(h)));
+    // `--settings` 的行內 JSON：會話中會重新讀取（D-268）。
+    out.extend(ctx.home.iter().map(|h| oh_my_moda_config::inline_settings::dir_in(h)));
     out
 }
 

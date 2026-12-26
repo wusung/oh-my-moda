@@ -1,6 +1,11 @@
 #!/usr/bin/env -S python3 -I
 """驗收檔是否過期（lib-roles.sh acc_stale／accepted、qa_gate.py accepted 共用；推進器規則 6）。
 
+判定對應版本（D-125-pump-verdict 2026-12-25；verdict_applies）：推進器只把 PASS 當成有效判定，前提是判定段說明它對應的部署（主執行檔 deployed.json，或並行槽 lines/v*/deployed.json 經 deploy_slots.slots 驗證者，任一對應即有效）：
+  新格式：判定段（含最後判定行的 `##` 段）有一行 `**判定版本：** <X.Y.Z-rc.N 或 vX.Y.Z>`，值須等於部署 semver（rc）或與部署 semver 同一版本線（vX.Y.Z）。
+  舊格式（沒有該行，既有驗收檔不改）：段標題列的部署 hash 須與 deployed.json hash 前綴相符。
+  值無法解析、部署紀錄缺、判斷不出 → 未判定（不推 PM 標 Done）。只改推進器的 PASS；FAIL、done_verdict.py（done-audit）不受影響。
+
 過期＝該任務在驗收之後有新的程式改動，舊的 PASS／FAIL 不能再拿來標 Done／Redo，要 qa 重驗。任一成立即過期：
   a) 舊條件：main 上有非 merge commit 改 oh-my-moda/crates、標題帶該 Task ID（邊界精確），且比驗收檔最後一次 commit 新。
   b) 2026-12-18 起：main 上有該任務 swe 分支的 PR 合併（merge 標題 `Merge pull request #N from <owner>/<ID>-swe-…`，
@@ -42,17 +47,25 @@
 用法：
   acc_stale.py --root R [--deployed H] <ID>        exit 0＝過期、1＝未過期或沒有驗收檔；印一行 `ACC-STALE <ID> <原因>`／`ACC-FRESH <ID>`／`ACC-NONE <ID>`
   acc_stale.py --root R [--deployed H] plan <ID…>  乾跑：每個 ID 印一行（同上），最後一行 `ACC-PLAN <過期數>/<總數>`；exit 0
+                                                   （推進器規則 6 以此一次查全部 ID；同一程序內相同的 git 查詢只跑一次，MemoCtx）
   acc_stale.py --root R pending <ID…>              每個待 PM 判定的 ID 印一行（只印 ID）；有任一 exit 0，沒有 exit 1
-  acc_stale.py verdict < 驗收檔                     最新一輪最後一個判定行：印 PASS／FAIL；沒有判定或是 WITHDRAWN → 不印；exit 0
+  acc_stale.py verdict [--stamp <deployed.json>] [--root R] < 驗收檔
+                                                   推進器規則 6 的 acc_verdict：最新一輪最後一個判定行：印 PASS／FAIL；沒有判定、WITHDRAWN，
+                                                   或 PASS 不對應目前部署（主 deployed.json，或 --root 時另加 <stamp 目錄>/lines/v*/deployed.json
+                                                   經 deploy_slots.slots 驗證者；任一對應即採用）→ 不印；exit 0
 """
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
 import backlog  # noqa: E402
+import deploy_contains  # noqa: E402
 import deploy_picks  # noqa: E402
+import deploy_slots  # noqa: E402
+import path_log_cache  # noqa: E402
 import pr_lib as L  # noqa: E402
 
 ID_RE = re.compile(r"^[A-Za-z]+-[0-9A-Za-z-]+$")
@@ -61,6 +74,74 @@ VERDICT_RE = re.compile(r"(?m)^\s*ACCEPTANCE (PASS|FAIL|WITHDRAWN)")
 QA_RESULT_RE = re.compile(r"(?m)^\s*\**QA (?:實測|重驗)\**\s*[:：]\s*\**(?:PASS|FAIL)")
 DEPLOY_RE = re.compile(r"部署\s*`?ommd`?\s*@\s*`?([0-9a-f]{7,40})\b")
 STAMP = Path.home() / ".local" / "state" / "oh-my-moda" / "deployed.json"
+
+
+class MemoCtx(L.Ctx):
+    """plan（推進器規則 6 一次查全部 ID）：同一程序內相同的 git 唯讀查詢只跑一次；`show <rev>:<路徑>`／`cat-file -e <rev>:<路徑>`
+    改由一支常駐 `git cat-file --batch` 回答（blob 內容與 git show 相同，換行同 text 模式正規化；非 blob 退回原指令）。
+    PUMP-perf 2026-12-24：check 每個 ID 都跑兩次 main 全歷史 git log（code_commit_after／task_merge_after／task_commits）
+    與逐 commit 的 git show，逐 ID 呼叫一輪 153 項 180～250 秒；結果與逐 ID 呼叫相同（tests/test_acc_stale_plan.py）。"""
+
+    SPEC = re.compile(r"^[^\s:]+:[^\s]+$")
+
+    def __init__(self, root, cache=None):
+        super().__init__(root)
+        self.memo, self.cat, self.statuses = {}, None, None
+        self.paths = path_log_cache.PathLogCache(super().git, cache) if cache else None   # accept_facts.py：驗收檔 git log 增量快取
+
+    def __del__(self):
+        """結束常駐的 cat-file（stdin 關閉即自行結束）。"""
+        cat, self.cat = getattr(self, "cat", None), False
+        if cat:
+            try:
+                cat.stdin.close()
+                cat.wait(timeout=10)
+                cat.stdout.close()
+            except (OSError, ValueError, subprocess.TimeoutExpired):
+                cat.kill()
+
+    def lookup(self, spec):
+        """→ (物件型別, 內容)：不存在 → ("missing", None)；常駐程序失敗 → (None, None)（呼叫端退回原指令）。"""
+        try:
+            if self.cat is None:
+                self.cat = subprocess.Popen(["git", "-C", str(self.root), "cat-file", "--batch"], stdin=subprocess.PIPE,
+                                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            self.cat.stdin.write(spec.encode() + b"\n")
+            self.cat.stdin.flush()
+            head = self.cat.stdout.readline().decode("utf-8", "replace").split()
+            if len(head) == 2 and head[1] == "missing":
+                return "missing", None
+            if len(head) != 3 or not head[2].isdigit():
+                raise ValueError(head)
+            data = self.cat.stdout.read(int(head[2]) + 1)[:-1]
+        except (OSError, ValueError):
+            self.cat = False
+            return None, None
+        return head[1], data.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n")
+
+    def fast(self, args):
+        """show <rev>:<路徑>（blob）／cat-file -e <rev>:<路徑> → (rc, stdout, stderr)；其他或無法判定 → None。"""
+        if self.cat is False or not self.SPEC.match(args[-1]) or args[:-1] not in (("show",), ("cat-file", "-e")):
+            return None
+        kind, data = self.lookup(args[-1])
+        if kind is None:
+            return None
+        if args[0] == "cat-file":
+            return (1, "", "") if kind == "missing" else (0, "", "")
+        if kind == "missing":
+            return 128, "", ""
+        return (0, data, "") if kind == "blob" else None
+
+    def git(self, *args, timeout=120, input=None):
+        if input is not None:
+            return super().git(*args, timeout=timeout, input=input)
+        if args not in self.memo:
+            if self.paths and len(args) >= 5 and args[0] == "log" and not args[1].startswith("-") \
+                    and args[2].startswith("--format=") and args[3] == "--":
+                self.memo[args] = self.paths.log(args[1], args[2][len("--format="):], args[4:])
+            else:
+                self.memo[args] = self.fast(args) or super().git(*args, timeout=timeout)
+        return self.memo[args]
 
 
 def latest_round(text):
@@ -84,6 +165,79 @@ def verdict(text):
     """同 lib-roles.sh acc_verdict：PASS／FAIL；沒有判定或 PM 已撤回（WITHDRAWN）→ None（待重驗）。"""
     v = last_verdict(text)
     return None if v == "WITHDRAWN" else v
+
+
+VER_LINE_RE = re.compile(r"^判定版本\s*[:：]\s*(.*)$")
+VER_VAL_RE = re.compile(r"^v?(\d+\.\d+\.\d+)(-rc\.\d+)?$")
+SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+")
+HEX_RE = re.compile(r"(?<![0-9A-Za-z])(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}(?![0-9A-Za-z])")
+
+
+def verdict_section(text):
+    """最新一輪中含最後判定行的段（行首「## 」起、到下一個「## 」前）；沒有判定 → ""。"""
+    rnd = latest_round(text)
+    ms = list(VERDICT_RE.finditer(rnd))
+    if not ms:
+        return ""
+    end = ms[-1].start()
+    i = rnd.rfind("\n## ", 0, end)
+    nxt = rnd.find("\n## ", end)
+    return rnd[i + 1 if i >= 0 else 0: nxt if nxt >= 0 else len(rnd)]
+
+
+def verdict_applies(text, dep):
+    """PASS 是否對應目前部署（D-125-pump-verdict 2026-12-25；只給推進器規則 6 的 acc_verdict 用）。
+    dep＝deployed.json 的 {"hash", "semver"}。判定段＝含最後判定行的 `##` 段：
+      有「判定版本：」行（取最後一行，去掉 * 與反引號後比對）→ 新格式：值 `X.Y.Z-rc.N` 或 `vX.Y.Z-rc.N` 須等於部署 semver；
+        值 `vX.Y.Z`（或 `X.Y.Z`）須與部署 semver 的 X.Y.Z 相同（版本線）。值無法解析 → False。
+      沒有此行 → 舊格式（D-125 既有驗收檔）：段標題列內第一個部署 hash（7～40 位、含 a-f）須與部署 hash 前綴相符。
+    其餘（段不存在、部署資料缺、標題無 hash）→ False＝未判定，不得預設有效。"""
+    sec = verdict_section(text)
+    if not sec:
+        return False
+    sem, cur = dep.get("semver") or "", dep.get("hash") or ""
+    if "-main." in sem:   # main 部署逐次累積（2026-12-25 版本控管停用）：先前部署上的 PASS 仍有效；任務程式改動造成的過期由 a)～c) 判
+        return True
+    vals = [m.group(1).strip() for ln in sec.splitlines()
+            for m in [VER_LINE_RE.match(ln.replace("*", "").replace("`", "").strip())] if m]
+    if vals:
+        m = VER_VAL_RE.match(vals[-1])
+        if not m or not SEMVER_RE.match(sem):
+            return False
+        base, rc = m.groups()
+        return sem == base + rc if rc else sem == base   # 版本線 vX.Y.Z 只對應正式版 X.Y.Z（PR-805 review：rc 不得套用正式版線）
+    h = HEX_RE.search(sec.split("\n", 1)[0])
+    return bool(h and len(cur) >= 7 and (cur.startswith(h.group(0)) or h.group(0).startswith(cur)))
+
+
+def pump_verdict(text, deps):
+    """推進器規則 6 的 acc_verdict：verdict() 加上 PASS 須對應目前部署（verdict_applies）；不對應 → None（未判定，不推 PM 標 Done）。
+    deps：目前部署 {"hash", "semver"}，或其清單（主執行檔＋並行槽，D-125 2026-12-25 槽規則）；任一對應即有效。"""
+    v = verdict(text)
+    if v != "PASS":
+        return v
+    ds = [deps] if isinstance(deps, dict) else deps
+    return v if any(verdict_applies(text, d) for d in ds) else None
+
+
+def slot_deps(root, lines_dir):
+    """並行槽 <lines_dir>/v*/deployed.json → [{"hash", "semver"}]，驗證同 deploy_contains（deploy_slots.slots）：
+    不通過（讀不到、格式錯、tag／hash 不符）的槽略過，不計為相符。沒有 root → []（不判槽，主執行檔規則不變）。"""
+    if not root:
+        return []
+    try:
+        return [{"hash": c, "semver": sv} for sv, c, _exe, _d in deploy_slots.slots(L.Ctx(root), lines_dir)]
+    except Exception:   # 非物件 JSON（[]、null）等 AttributeError／TypeError 也一律不計（fail closed；PR-805 review）
+        return []
+
+
+def read_stamp(path):
+    """部署紀錄 deployed.json → {"hash", "semver"}（讀法同 deploy_contains.load_stamp）；讀不到 → 空值。"""
+    try:
+        h, sem = deploy_contains.load_stamp(path)
+    except Exception:   # 非物件 JSON 等：讀不到 → 空值（不判定，不崩潰）
+        h, sem = "", ""
+    return {"hash": h, "semver": sem}
 
 
 def awaiting_verdict(text):
@@ -214,6 +368,13 @@ def touches_code(ctx, c):
 
 
 def task_status(ctx, i):
+    if isinstance(ctx, MemoCtx):   # plan：backlog 只讀、只解析一次（backlog.statuses 與逐 ID status 取同一列）
+        if ctx.statuses is None:
+            try:
+                ctx.statuses = backlog.statuses((ctx.root / backlog.PATH).read_text(encoding="utf-8", errors="replace"))
+            except OSError:
+                ctx.statuses = {}
+        return ctx.statuses.get(i)
     try:
         return backlog.status((ctx.root / backlog.PATH).read_text(encoding="utf-8", errors="replace"), i)
     except OSError:
@@ -267,15 +428,18 @@ def line(i, st, why):
 
 
 def main(argv):
-    if argv == ["verdict"]:
-        v = verdict(sys.stdin.read())
+    if argv[:1] == ["verdict"] and len(argv) % 2 == 1 and set(argv[1::2]) <= {"--stamp", "--root"}:
+        opt = dict(zip(argv[1::2], argv[2::2]))
+        stamp = opt.get("--stamp", str(STAMP))   # 推進器：lib-roles.sh acc_verdict 傳 $STAMP、$ROOT
+        deps = [read_stamp(stamp)] + slot_deps(opt.get("--root"), Path(stamp).parent / "lines")
+        v = pump_verdict(sys.stdin.read(), deps)
         if v:
             print(v)
         return 0
     if len(argv) < 3 or argv[0] != "--root":
         print("ACC-ERROR 用法：acc_stale.py --root R [--deployed H] <ID> | plan <ID…> | pending <ID…>；acc_stale.py verdict < 驗收檔")
         return 2
-    ctx = L.Ctx(argv[1])
+    ctx = (MemoCtx if "plan" in argv[2:5] else L.Ctx)(argv[1])   # plan：git 查詢記憶化（PUMP-perf）
     dep = None
     if argv[2] == "--deployed" and len(argv) >= 5:
         dep, argv = argv[3], argv[:2] + argv[4:]

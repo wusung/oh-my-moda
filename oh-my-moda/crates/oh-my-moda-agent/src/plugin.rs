@@ -30,6 +30,8 @@ use std::path::{Component, Path, PathBuf};
 mod hooks;
 mod layout;
 mod loading;
+pub mod manifest;
+pub use layout::version;
 pub use loading::{check_loadable, discover_loadable};
 
 /// Result of discovering the plugins inside a plugin root.
@@ -177,7 +179,7 @@ pub async fn download_plugin_url(url: &str) -> anyhow::Result<tempfile::NamedTem
         .get(parsed)
         .send()
         .await
-        .map_err(|e| anyhow::anyhow!("failed to download plugin from '{url}': {e}"))?;
+        .map_err(|e| anyhow::anyhow!("failed to download plugin from '{url}': {}", oh_my_moda_model::tls::describe_error(&e)))?;
     let status = response.status();
     if !status.is_success() {
         anyhow::bail!("failed to download plugin from '{url}': HTTP {status}");
@@ -226,16 +228,26 @@ fn find_plugin_dirs(root: &Path) -> anyhow::Result<Vec<PathBuf>> {
 /// long as the skills are used.
 // Verified: discover function is public (pub) to ensure plugin command builds correctly
 pub fn discover(path: &Path) -> anyhow::Result<(Vec<SkillDefinition>, Option<tempfile::TempDir>)> {
-    let (scan_root, tempdir) = resolve_root(path)?;
-    let plugin_dirs = find_plugin_dirs(&scan_root)?;
-    if plugin_dirs.is_empty() {
+    let (skills, tempdir) = discover_any(path)?;
+    if skills.is_empty() {
         return Err(layout::not_found(path));
     }
-    let mut skills = Vec::with_capacity(plugin_dirs.len());
-    for dir in &plugin_dirs {
-        skills.push(skills::load_skill_from_dir(dir)?);
+    Ok((skills, tempdir))
+}
+
+/// 同 [`discover`]，但沒有任何技能時回傳空清單。
+fn discover_any(path: &Path) -> anyhow::Result<(Vec<SkillDefinition>, Option<tempfile::TempDir>)> {
+    let (scan_root, tempdir) = resolve_root(path)?;
+    let mut skills = Vec::new();
+    for dir in find_plugin_dirs(&scan_root)? {
+        skills.push(skills::load_skill_from_dir(&dir)?);
     }
     Ok((skills, tempdir))
+}
+
+/// 驗證有清單檔的外掛目錄中的技能，回傳數量；有清單就不要求有技能（D-264）。
+pub fn validate_optional_skills(path: &str) -> anyhow::Result<usize> {
+    discover_any(Path::new(path)).map(|(skills, _tempdir)| skills.len())
 }
 
 /// Validate a plugin path without loading anything (used for fail-fast checks).

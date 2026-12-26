@@ -13,7 +13,7 @@ import sys
 sys.path.insert(0, sys.argv[3])
 from qa_lib import *
 os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
-ASK = r"Allow this action\?"; OPT = r"[k\d]\. keep-planning"; GATE = "permission-mode-gate"
+ASK = r"Allow this action\?|Do you want to [^\n]*\?"; OPT =r"[k\d]\. keep-planning"; GATE = "permission-mode-gate"
 GETS, OUT, INFO, SKIPS = {}, {}, [], []
 _get = Handler.do_GET
 def do_GET(self):
@@ -62,7 +62,7 @@ class T:
         cnt = lambda rx: len(re.findall(rx, s.c.screen())); a0, o0, d0, k0, c0 = cnt(ASK), cnt(OPT), cnt("STUB-DONE"), len(s.c.results), s.ncls()
         s.arm(tool); s.c.key("QA-%d go" % s.n); r = R(); r.asked = r.early = r.opted = False; again = 0; end = time.time() + 20
         while time.time() < end:
-            if not r.asked and cnt(ASK) > a0: r.asked = True; time.sleep(.5); r.early = os.path.exists(s.mark); s.c.key(reply); end = time.time() + 8
+            if not r.asked and cnt(ASK) > a0: r.asked = True; time.sleep(.5); r.early = os.path.exists(s.mark); s.c.tm("send-keys", "-t", s.c.tag, "-l", {"y": "1", "n": "2"}.get(reply, reply)); end = time.time() + 8   # v0.12.0：y→數字鍵 1（Yes）、n→數字鍵 2（No），不送 Enter
             if option and not r.opted and cnt(OPT) > o0: r.opted = True; time.sleep(.5); s.c.key(option); end = time.time() + 8; again = time.time() + 3
             if cnt("STUB-DONE") > d0: break
             if again and time.time() > again: again = 0; s.c.tm("send-keys", "-t", s.c.tag, "Enter")   # 意見欄略過
@@ -70,7 +70,7 @@ class T:
         time.sleep(.5); r.ran, r.called, r.cls = os.path.exists(s.mark), not s.todo, s.ncls() - c0; new = [text_of(x) for x in s.c.results[k0:]]; r.res = new[0] if new else ""
         r.manual = s.ok and r.called and r.asked and not r.early and not r.ran and not r.cls; r.free = s.ok and r.called and r.ran and not r.asked and not r.cls; r.auto = s.ok and r.called and r.ran and not r.asked and r.cls >= 1
         r.gate = [l for l in s.c.screen().splitlines() if GATE in l]
-        r.s = "互動：詢問=%s、答 n 後已執行=%s、分類器 %d 次、閘門警告 %d 行" % (r.asked, r.ran, r.cls, len(r.gate)); return r
+        r.s = "互動：詢問=%s、答 %s 後已執行=%s、分類器 %d 次、閘門警告 %d 行" % (r.asked, reply, r.ran, r.cls, len(r.gate)); return r
 def gate_ok(r, key, req, src=None):
     """FR-173-09：恰一行，欄位齊全；src 給定時來源須指向該檔（相對路徑的問題另由 1d 判定）。"""
     m = re.fullmatch(r"warning: permission-mode-gate key=(\S+) source=(\S+) requested=(\S+) fallback=Manual", r.gate[0].strip()) if len(r.gate) == 1 else None

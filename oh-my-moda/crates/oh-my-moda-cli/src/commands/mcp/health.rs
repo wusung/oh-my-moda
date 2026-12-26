@@ -96,7 +96,7 @@ async fn check_http(server: &ExpandedServer) -> HealthStatus {
         .send();
     match tokio::time::timeout(Duration::from_secs(HEALTH_TIMEOUT_SECS), send).await {
         Err(_) => HealthStatus::Unreachable(format!("逾時（{HEALTH_TIMEOUT_SECS} 秒）")),
-        Ok(Err(e)) => HealthStatus::Unreachable(format!("連線錯誤：{}", e.without_url())),
+        Ok(Err(e)) => HealthStatus::Unreachable(format!("連線錯誤：{}", oh_my_moda_model::tls::describe_error(&e.without_url()))),
         Ok(Ok(resp)) => {
             let status = resp.status();
             let body = match resp.bytes().await {

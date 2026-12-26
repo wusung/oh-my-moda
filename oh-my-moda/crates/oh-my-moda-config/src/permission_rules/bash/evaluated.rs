@@ -8,7 +8,8 @@
 //! 逐項實測見 `tests/reevaluated.rs`。
 
 use super::segment::{base_name, join};
-use crate::bash_script::{is_brace_substitution, Token};
+use super::variants::{is_known, Definitions};
+use crate::bash_script::{invocation, is_brace_substitution, is_shell, Invocation, Token};
 
 const COMPARISONS: [&str; 6] = ["-eq", "-ne", "-lt", "-le", "-gt", "-ge"];
 /// 把引數當成變數名稱、指定或算式的內建命令。
@@ -101,12 +102,13 @@ pub(super) struct Code {
     pub anything: bool,
 }
 
-/// `eval`、`bash -c`、`bash <<E`、`source <(…)`。`sh -c` 等由 D-220 處理。
-pub(super) fn code(words: &[Token]) -> Code {
+/// `eval`、`bash -c`、`bash <<E`、`source <(…)`；`sh` 等其他 shell 也一樣。
+/// 同一個命令以固定文字指定的變數（`defs`）由 `inner` 代換，不算無法得知。
+pub(super) fn code(words: &[Token], defs: &Definitions) -> Code {
     let Some((name, args)) = words.split_first() else { return Code::default() };
     let given = |args: &[Token]| Code {
         text: (!args.is_empty()).then(|| join(args.iter().map(|a| a.plain.as_str()))),
-        anything: args.iter().any(|a| !a.expansions.is_empty()),
+        anything: !args.iter().all(|a| is_known(a, defs)),
     };
     // `<(…)`、`/dev/stdin`、`/dev/fd/N`
     let streamed = |a: &Token| a.raw.starts_with("<(") || a.plain.starts_with("/dev/");
@@ -114,28 +116,13 @@ pub(super) fn code(words: &[Token]) -> Code {
     match base_name(&name.plain) {
         "eval" => given(&args[usize::from(args.first().is_some_and(|a| a.plain == "--"))..]),
         "source" | "." => stream(args.iter().find(|a| a.plain != "--").is_some_and(streamed)),
-        "bash" => {
-            let (mut rest, mut inline) = (args, false);
-            while let Some((option, after)) = rest.split_first().filter(|(a, _)| a.plain.starts_with(['-', '+'])) {
-                rest = after;
-                match option.plain.as_str() {
-                    "-" | "--" => break,
-                    "--help" | "--version" => return Code::default(),
-                    "--rcfile" | "--init-file" => rest = after.get(1..).unwrap_or_default(),
-                    long if long.starts_with("--") => {}
-                    short if short.contains('s') && !short.contains('c') => return stream(true),
-                    short => {
-                        inline |= short.starts_with('-') && short.contains('c');
-                        // `-o 選項`、`-O 選項`
-                        let valued = short.chars().filter(|c| matches!(c, 'o' | 'O')).count();
-                        rest = after.get(valued..).unwrap_or_default();
-                    }
-                }
-            }
-            match rest.first() {
-                Some(_) if inline => given(&rest[..1]),
-                Some(script) => stream(streamed(script)),
-                None => stream(true),
+        shell if is_shell(shell) => {
+            let plain: Vec<&str> = args.iter().map(|a| a.plain.as_str()).collect();
+            match invocation(shell, &plain) {
+                Invocation::Script(at) => given(&args[at..=at]),
+                Invocation::File(at) => stream(streamed(&args[at])),
+                Invocation::Stdin => stream(true),
+                Invocation::Nothing => Code::default(),
             }
         }
         _ => Code::default(),
@@ -193,7 +180,10 @@ pub(super) fn has_substitution(text: &str) -> bool {
 /// 測試式是否沒有副作用，不需要規則（C22）：沒有展開，算式兩邊都是整數，`-v`、`-R` 後面是單純的名稱。
 pub(super) fn is_plain_test(words: &[Token]) -> bool {
     let args = &words[1..];
-    words.iter().all(|w| w.expansions.is_empty()) && (0..args.len()).all(|i| is_inert(args, i))
+    let closed = words[0].plain != "[" || args.last().is_some_and(|w| w.plain == "]");
+    // 看不見的字元須由使用者看過
+    let shown = args.iter().all(|w| super::visible(&w.raw) == w.raw);
+    closed && shown && words.iter().all(|w| w.expansions.is_empty()) && (0..args.len()).all(|i| is_inert(args, i))
 }
 
 /// 測試式的第 `i` 個引數若是運算子，兩邊是否都不需要計算。

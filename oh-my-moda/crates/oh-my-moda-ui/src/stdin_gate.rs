@@ -11,12 +11,15 @@ use std::sync::{Mutex, OnceLock};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+mod answer;
 #[cfg(unix)]
 mod esc_key;
+pub mod menu;
 mod prompt;
 
 pub use prompt::ask_line;
-pub(crate) use prompt::Prompt;
+use prompt::cancelled;
+pub(crate) use prompt::{Kind, Prompt};
 
 const ESC: u8 = 0x1b;
 
@@ -27,7 +30,8 @@ static TYPED: Mutex<Typed> = Mutex::new(Typed { held: Vec::new(), pending: Vec::
 /// 有 turn 正在監看 Esc（見 [`listen_esc`]）。
 static ESC_LISTENING: AtomicBool = AtomicBool::new(false);
 static ESC_SEEN: AtomicBool = AtomicBool::new(false);
-static PROMPT_HOOK: OnceLock<fn(bool)> = OnceLock::new();
+static PROMPT_HOOK: OnceLock<fn(PromptPhase)> = OnceLock::new();
+static PROMPT_IDLE: OnceLock<fn()> = OnceLock::new();
 
 /// 使用者已輸入、尚未取用的位元組。`held` 早於 `pending`。
 struct Typed {
@@ -36,10 +40,26 @@ struct Typed {
     pending: Vec<u8>,
 }
 
-/// 登記提示開始（`true`）／結束（`false`）時的回呼（SA-210：暫停／恢復固定底部區）。
+/// 提示的進行階段，傳給 [`set_prompt_hook`] 登記的回呼。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PromptPhase {
+    /// 提示自己讀終端：整行答案，或 `select_menu`。
+    Line,
+    /// 由固定底部區畫出選單，不回顯按鍵（[`menu`]）。
+    Menu,
+    Ended,
+}
+
+/// 登記提示開始／結束時的回呼（SA-210：暫停／恢復固定底部區）。
 /// 巢狀 guard 只在最外層呼叫；只能登記一次。
-pub fn set_prompt_hook(hook: fn(bool)) {
+pub fn set_prompt_hook(hook: fn(PromptPhase)) {
     let _ = PROMPT_HOOK.set(hook);
+}
+
+/// 登記詢問等待按鍵期間每 20 ms 呼叫一次的函式（D-252：處理終端縮放）。監看器可能正卡在詢問持有的
+/// stdin 鎖，所以由詢問自己呼叫；函式不得讀 stdin。只能登記一次。
+pub fn set_prompt_idle(idle: fn()) {
+    let _ = PROMPT_IDLE.set(idle);
 }
 
 /// 是否已登記提示回呼：登記者負責在提示期間開啟終端 ECHO，提示端不必自己回顯答案。
@@ -51,11 +71,11 @@ pub fn prompt_hook_installed() -> bool {
 struct PromptGuard(());
 
 impl PromptGuard {
-    fn new() -> Self {
+    fn new(phase: PromptPhase) -> Self {
         // 宣告等待的同時清掉轉圈動畫；之後動畫不再輸出（D-163）。
         if crate::progress_line::prompt_begins(|| PROMPT_WAITING.fetch_add(1, Ordering::SeqCst)) == 0 {
             if let Some(hook) = PROMPT_HOOK.get() {
-                hook(true);
+                hook(phase);
             }
         }
         PromptGuard(())
@@ -66,7 +86,7 @@ impl Drop for PromptGuard {
     fn drop(&mut self) {
         if PROMPT_WAITING.load(Ordering::SeqCst) == 1 {
             if let Some(hook) = PROMPT_HOOK.get() {
-                hook(false);
+                hook(PromptPhase::Ended);
             }
         }
         crate::progress_line::prompt_ends(|| PROMPT_WAITING.fetch_sub(1, Ordering::SeqCst));
@@ -109,9 +129,8 @@ pub fn esc_seen() -> bool {
     ESC_SEEN.load(Ordering::SeqCst)
 }
 
-/// 記下詢問讀到的 Esc；沒有 turn 在監看時回傳 `false`。
-#[cfg(unix)]
-fn report_esc() -> bool {
+/// 記下詢問讀到的 Esc，或效果相同的拒絕（FR-316-23）：turn 隨後被中斷。沒有 turn 在監看時回傳 `false`。
+pub fn report_esc() -> bool {
     let listening = ESC_LISTENING.load(Ordering::SeqCst);
     if listening {
         ESC_SEEN.store(true, Ordering::SeqCst);

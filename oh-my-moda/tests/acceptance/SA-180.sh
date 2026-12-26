@@ -13,7 +13,7 @@ skip() { echo "SKIP $1 $2"; }
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) || exit 2
 FAKE_PY="$HERE/sa180_fake_cls_server.py"; [ -f "$FAKE_PY" ] || { echo "缺 $FAKE_PY"; exit 2; }
 REQ="$HERE/../../docs/requirements/sa/REQ-180-auto-mode-classifier-model.md"
-MAIN_MODEL="nim/nemotron-3.5-super-120b"; PROMPT="please run the bash tool to echo hello"
+MAIN_MODEL="nim/nemotron-3.5-super-120b"; PROMPT="please run the bash tool to run: echo hello > sa180-out.txt && cat sa180-out.txt"
 CLS_MODEL="cls-model-B"
 for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
@@ -40,7 +40,7 @@ start_fake() {  # start_fake <scenario>：重啟假端點並更新 FAKE_URL／OM
 }
 
 # 互動 session：$1 為以 \x1f 連接的使用者訊息行，依畫面狀態逐行送入：
-#   第一行等提示符出現；"n" 等 [y/n] 詢問出現；/exit 等回合結束（假端點的 SA180-TURN-DONE）。
+#   第一行等提示符出現；"n" 等核准選單（Do you want to proceed?）出現後送數字 2（No）；/exit 等回合結束（假端點的 SA180-TURN-DONE；No 之後等 Interrupted）。
 #   不可定時盲送：分類器還沒回應時先送的 n／/exit 會被當成下一則訊息，另起一回合（AC-180-06 會多等一次逾時）。
 # 印出送出時刻（<<+秒數 SEND 內容>>）與結束時還原後的畫面：qa_lib.py 的 tmux 120x40＋capture-pane（含捲動紀錄），
 # 已被 \r、清除整行等控制碼清掉的文字不算出現過。程式自行折行的續行（換行＋縮排四格）接回同一行。
@@ -53,9 +53,14 @@ from qa_lib import *
 KEEP.pop("OMMD_TMPDIR", None)
 c = Case("Qdrive", endpoint=False, model=None, env=KEEP); start = time.time()
 c.tui("--permission-mode", "auto", "--model", KEEP["OMMD_MODEL"])
-for k, line in enumerate(sys.argv[5].split("\x1f")):
-    if not c.wait(PROMPT if k == 0 else r"\[y/n\]" if line == "n" else "SA180-TURN-DONE", max(1, start + 70 - time.time())): break
-    time.sleep(0.5); print("<<+%.1fs SEND %s>>" % (time.time() - start, line)); c.key(line)
+LINES = sys.argv[5].split("\x1f")
+for k, line in enumerate(LINES):
+    # SA-355 M12：核准選單 1. Yes／2. No。n 改送數字鍵 2（No，中斷回合，無附文字），之後等 Interrupted，不等 TURN-DONE
+    want = PROMPT if k == 0 else r"Do you want to proceed\?" if line == "n" else r"Interrupted|SA180-TURN-DONE" if LINES[k - 1] == "n" else "SA180-TURN-DONE"
+    if not c.wait(want, max(1, start + 70 - time.time())): break
+    if line == "n": print("<<MENU SHOWN +%.1fs>>" % (time.time() - start))   # 選單回答後即移出畫面，出現與否改以此行判定
+    time.sleep(0.5); print("<<+%.1fs SEND %s>>" % (time.time() - start, line))
+    c.tm("send-keys", "-t", c.tag, "-l", "2") if line == "n" else c.key(line)
 time.sleep(1); s = c.screen()
 print(re.sub(r"\n {4}(?=\S)", "", "\n".join(x.rstrip() for x in s.splitlines() if x.strip())))
 print("---END +%.1fs---" % (time.time() - start)); finish()
@@ -85,7 +90,7 @@ has_text() {  # has_text <輸出> <pattern> -> 0/1（pattern 支援 grep -E 選�
 # AC-180-01：主模型為非 Claude，預設分類器＝主模型，allow → 動作正常執行
 # =====================================================================
 start_fake allow
-out=$(drive $'please run the bash tool to echo hello\x1f/exit' | head -500)
+out=$(drive $'please run the bash tool to run: echo hello > sa180-out.txt && cat sa180-out.txt\x1f/exit' | head -500)
 plain_out=$out
 echo "--- AC-180-01 raw ---"; printf '%s\n' "$plain_out" | sed -n '1,30p'
 echo "--- fake log ---"; cat "$LOG" 2>/dev/null
@@ -108,7 +113,7 @@ else ng 1b "AC-180-01／FR-180-02：只給 --model（OMMD_MODEL 未設）時分�
 # AC-180-02：指定分類器模型 B，主模型 A
 # =====================================================================
 start_fake allow
-out=$(CLAUDE_CODE_AUTO_MODE_MODEL="$CLS_MODEL" drive $'please run the bash tool to echo hello\x1f/exit' | head -500)
+out=$(CLAUDE_CODE_AUTO_MODE_MODEL="$CLS_MODEL" drive $'please run the bash tool to run: echo hello > sa180-out.txt && cat sa180-out.txt\x1f/exit' | head -500)
 plain_out=$out
 echo "--- AC-180-02 fake log ---"; cat "$LOG" 2>/dev/null
 n_cls=$(count_model "$CLS_MODEL"); n_main=$(count_model "$MAIN_MODEL")
@@ -133,7 +138,7 @@ cat > "$ROOT/settings-env-test.json" <<'EOF'
 EOF
 unset CLAUDE_CODE_AUTO_MODE_MODEL
 # 不可加 --permission-prompts auto：它會自動核准全部工具，完全不呼叫分類器
-out=$(timeout 60 "$BIN" --settings "$ROOT/settings-env-test.json" --permission-mode auto --model "$MAIN_MODEL" -p "please run the bash tool to echo hello" </dev/null 2>&1 | head -200)
+out=$(timeout 60 "$BIN" --settings "$ROOT/settings-env-test.json" --permission-mode auto --model "$MAIN_MODEL" -p "please run the bash tool to run: echo hello > sa180-out.txt && cat sa180-out.txt" </dev/null 2>&1 | head -200)
 plain_out=$out
 echo "--- AC-180-03 raw ---"; printf '%s\n' "$plain_out" | sed -n '1,25p'
 echo "--- fake log ---"; cat "$LOG" 2>/dev/null
@@ -144,11 +149,7 @@ else
   ng 3 "AC-180-03：settings env 區塊未生效（分類器請求未使用 $CLS_MODEL）；fake log：$(cat "$LOG" 2>/dev/null | tr '\n' '|')"
 fi
 
-# 3b shell 與 settings 同時設定不同值 → shell 勝出（shell＝主模型名，settings＝$CLS_MODEL）
-start_fake allow
-CLAUDE_CODE_AUTO_MODE_MODEL="$MAIN_MODEL" timeout 60 "$BIN" --settings "$ROOT/settings-env-test.json" --permission-mode auto --model "$MAIN_MODEL" -p "$PROMPT" </dev/null >"$ROOT/3b.out" 2>&1
-if [ "$(count_cls "$MAIN_MODEL")" -ge 1 ] && [ "$(count_cls "$CLS_MODEL")" -eq 0 ]; then ok 3b "AC-180-03：shell 與 settings 不同值時 shell 勝出（分類器 model=$MAIN_MODEL）"
-else ng 3b "AC-180-03：shell 未勝出；fake log：$(tr '\n' '|' <"$LOG" | cut -c1-500)"; fi
+# 3b（shell 與 settings 同值優先序）已移除：REQ-180 AC-180-03（PM 2026-12-23）改為 settings env 優先，由 D-145 驗收，不計入 SA-180。
 # 3c 使用者層 ~/.ommd/settings.json 的 env 區塊（FR-180-03「與 CC 相同」；REQ 引用的 CC 範例即使用者層設定檔）
 start_fake allow
 mkdir -p "$HOME/.ommd"; echo '{"env":{"CLAUDE_CODE_AUTO_MODE_MODEL":"cls-model-B"}}' > "$HOME/.ommd/settings.json"
@@ -161,10 +162,10 @@ else ng 3c "AC-180-03／FR-180-03：使用者層 ~/.ommd/settings.json 的 env �
 # =====================================================================
 start_fake 503
 # D-106 起 503 預設重試 10 次；本項不測重試，設 1 以免久等（D-106 前的版本不認這個變數）
-out=$(CLAUDE_CODE_MAX_RETRIES=1 CLAUDE_CODE_AUTO_MODE_MODEL="$CLS_MODEL" drive $'please run the bash tool to echo hello\x1fn\x1f/exit' | head -500)
+out=$(CLAUDE_CODE_MAX_RETRIES=1 CLAUDE_CODE_AUTO_MODE_MODEL="$CLS_MODEL" drive $'please run the bash tool to run: echo hello > sa180-out.txt && cat sa180-out.txt\x1fn\x1f/exit' | head -500)
 plain_out=$out
 echo "--- AC-180-04 raw ---"; printf '%s\n' "$plain_out" | sed -n '1,35p'
-if has_text "$plain_out" '無法判定|cannot determine the safety' && has_text "$plain_out" "$CLS_MODEL" && has_text "$plain_out" '服務不可用|service unavailable' && has_text "$plain_out" '\[y/n\]' && ! ran_bash; then
+if has_text "$plain_out" '無法判定|cannot determine the safety' && has_text "$plain_out" "$CLS_MODEL" && has_text "$plain_out" '服務不可用|service unavailable' && has_text "$plain_out" 'MENU SHOWN' && ! ran_bash; then
   ok 4 "AC-180-04：分類器 503，fail-closed 訊息含模型名與失敗類別，退回詢問"
 else
   ng 4 "AC-180-04：未出現預期的 503 fail-closed 訊息；fake log：$(cat "$LOG" 2>/dev/null | tr '\n' '|')"
@@ -181,10 +182,10 @@ else ng 4b "AC-180-04：-p 模式 rc=$rc；輸出：$(head -c 400 "$ROOT/4b.out"
 # AC-180-05：模型不存在（404）→ fail-closed，訊息含模型名與指引
 # =====================================================================
 start_fake nonexistent
-out=$(CLAUDE_CODE_AUTO_MODE_MODEL=nonexistent-model drive $'please run the bash tool to echo hello\x1fn\x1f/exit' | head -500)
+out=$(CLAUDE_CODE_AUTO_MODE_MODEL=nonexistent-model drive $'please run the bash tool to run: echo hello > sa180-out.txt && cat sa180-out.txt\x1fn\x1f/exit' | head -500)
 plain_out=$out
 echo "--- AC-180-05 raw ---"; printf '%s\n' "$plain_out" | sed -n '1,35p'
-if has_text "$plain_out" 'nonexistent-model' && has_text "$plain_out" '無法判定|cannot determine the safety' && has_text "$plain_out" '移除該變數|改用主模型' && has_text "$plain_out" '\[y/n\]' && ! ran_bash; then
+if has_text "$plain_out" 'nonexistent-model' && has_text "$plain_out" '無法判定|cannot determine the safety' && has_text "$plain_out" '移除該變數|改用主模型' && has_text "$plain_out" 'MENU SHOWN' && ! ran_bash; then
   ok 5 "AC-180-05：模型不存在，訊息含 nonexistent-model 與指引，fail-closed 退回詢問"
 else
   ng 5 "AC-180-05：未出現預期的模型不存在 fail-closed 訊息；fake log：$(cat "$LOG" 2>/dev/null | tr '\n' '|')"
@@ -196,12 +197,12 @@ fi
 # =====================================================================
 start_fake hang
 start_ts=$(date +%s)
-out=$(CLAUDE_CODE_AUTO_MODE_MODEL="$CLS_MODEL" drive $'please run the bash tool to echo hello\x1fn\x1f/exit' | head -500)
+out=$(CLAUDE_CODE_AUTO_MODE_MODEL="$CLS_MODEL" drive $'please run the bash tool to run: echo hello > sa180-out.txt && cat sa180-out.txt\x1fn\x1f/exit' | head -500)
 end_ts=$(date +%s); elapsed=$((end_ts-start_ts))
 seg=$(grep -aoE '<<\+[^>]*>>|---END[^-]*|duration_ms=[0-9]+' <<<"$out" | tr '\n' ' ')   # 各段時刻與分類器耗時
 plain_out=$out
 echo "--- AC-180-06 raw ---"; printf '%s\n' "$plain_out" | sed -n '1,30p'
-if [ "$elapsed" -lt 70 ] && ( has_text "$plain_out" '無法判定|cannot determine the safety|逾時|timed out' ) && has_text "$plain_out" '\[y/n\]' && ! ran_bash; then
+if [ "$elapsed" -lt 70 ] && ( has_text "$plain_out" '無法判定|cannot determine the safety|逾時|timed out' ) && has_text "$plain_out" 'MENU SHOWN' && ! ran_bash; then
   ok 6 "AC-180-06：分類器逾時後 fail-closed（$elapsed 秒；$seg），主對話未無限等待"
 else
   ng 6 "AC-180-06：未於合理時間內 fail-closed（$elapsed 秒；$seg）；fake log：$(cat "$LOG" 2>/dev/null | tr '\n' '|')"
@@ -228,7 +229,7 @@ else ng 7 "AC-180-07：$why"; fi
 # AC-180-08：CLAUDE_CODE_AUTO_MODE_MODEL="" → 忽略原因，改用主模型
 # =====================================================================
 start_fake allow
-out=$(CLAUDE_CODE_AUTO_MODE_MODEL="" drive $'please run the bash tool to echo hello\x1f/exit' | head -500)
+out=$(CLAUDE_CODE_AUTO_MODE_MODEL="" drive $'please run the bash tool to run: echo hello > sa180-out.txt && cat sa180-out.txt\x1f/exit' | head -500)
 plain_out=$out
 echo "--- AC-180-08 raw ---"; printf '%s\n' "$plain_out" | sed -n '1,35p'
 n_main=$(count_model "$MAIN_MODEL")
@@ -243,7 +244,7 @@ fi
 # AC-180-09：未啟用 auto mode（manual）→ 零分類器請求，無新 warning
 # =====================================================================
 start_fake allow
-out=$(timeout 60 "$BIN" --model "$MAIN_MODEL" -p "please run the bash tool to echo hello" </dev/null 2>&1 | head -200)
+out=$(timeout 60 "$BIN" --model "$MAIN_MODEL" -p "please run the bash tool to run: echo hello > sa180-out.txt && cat sa180-out.txt" </dev/null 2>&1 | head -200)
 plain_out=$out
 n_cls_manual=$(count_model "$CLS_MODEL")
 # 主對話至少 1 筆，避免請求根本沒送出時空過

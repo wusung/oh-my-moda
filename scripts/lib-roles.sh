@@ -18,7 +18,7 @@ mkdir -p "$COORD"
 # 常駐角色 label → pane（由事件層 watch-idle 負責）
 COORD_PANE=wD:p12   # coordinator（只收【回覆 coordinator】／【上報使用者】；herdr-prompt-guard 規則 4）
 PLAT_PANE=wD:pZ     # platform（批次、pr-land.sh）
-declare -A RESIDENT=( [lead]=wD:pT [pm]=wD:pW [sa]=wD:p18 [triage]=wD:pF8 )   # triage：擋部署的缺陷分診（使用者 2026-12-06），決策權同 lead
+declare -A RESIDENT=( [lead]=wD:pT [pm]=wD:pW [sa]=wD:p18 [triage]=wD:pF8 [architect]=wD:p3BK )   # triage：擋部署的缺陷分診（使用者 2026-12-06），決策權同 lead
 REL_ON=$([ -f "$COORD/.pump/rel-tabs-on" ] && echo 1)   # 使用者 2026-12-14「移除 rel-* 相關的 agent」：預設停用；出版修正改用一般 swe 名額，rel-triage／rel-pm 由 rel_start.py 轉常駐 triage／pm
 REL_CAP=2; REL_FIX_RE='RELEASE-fail-|RELEASE-v[0-9]|REGRESS-|-backport-v[0-9]|rel-triage|rel-swe-'   # 出版專用臨時角色（使用者 2026-12-10：獨立資源、用完即關）：rel-swe-<n> 上限（不計入 CAP）；出版線修正單辨識（規則 3e）
 # 出版專用臨時 tab：rel-triage、rel-pm（各最多 1 個，scripts/py/rel_start.py 依 label 找／開，推進器收尾關閉）、rel-swe-<n>（編號同 next_n swe 全域遞增）；不佔 swe 名額
@@ -109,6 +109,8 @@ is_ommd_pane() {   # 標記 tab 內、且 herdr 認不出 agent 的 pane（同 t
   local a; a=$(command herdr agent get "$1" 2>/dev/null | jq -r '.result.agent.agent // empty')
   case "$a" in ""|null|ommd) return 0 ;; *) return 1 ;; esac; }
 ommd_status() {
+  # 前景只剩 shell 本身＝ommd 已結束。畫面判斷認不得 zsh 的 `➜` 提示，曾誤判 working，保活與重載都不動作（2026-12-26 wD:pDM 停擺）；查不到就照舊看畫面
+  [ "$(command herdr pane process-info --pane "$1" 2>/dev/null | jq -r '.result.process_info|select(.shell_pid!=null)|.foreground_process_group_id==.shell_pid' 2>/dev/null)" = true ] && { echo none; return; }   # bash-ok: 單一查詢，沒有解析邏輯；放在 ommd_status 的第一步才能讓所有呼叫端生效
   local scr last re='^(\[[^]]*\] )?(>|❯) ?(⏵⏵ [^(]*\(shift\+tab to cycle\) esc to interrupt [0-9]+ agents)?$'; scr=$(command herdr pane read "$1" --source recent --lines 40 2>/dev/null) || { echo none; return; }   # 讀 recent（底部）不讀 visible：visible 隨 pane 捲動位置而變，捲上去就看不到提示列（2026-12-14 wD:pDM）
   local st; st=$(python3 -I "$ROOT/scripts/py/ommd_screen.py" status <<<"$scr"); case $st in idle|working|blocked) echo "$st"; return ;; esac   # 固定底部區或核准詢問；legacy 或 python 失敗 → 舊版判斷
   last=$(sed 's/[[:space:]]*$//' <<<"$scr" | grep -v '^$' | tail -1)
@@ -127,6 +129,9 @@ is_idle() { local s; s=$(status_of "$1"); [ "$s" = idle ] || [ "$s" = "done" ]; 
 role_count() { # role -> 目前 tab 數；swe 計所有 swe-* tab（非數字命名也佔名額，使用者 2026-12-08），swe-ommd 除外
   local re="^$1-[0-9]+\$"; [ "$1" = swe ] && re='^swe-.+$'
   herdr tab list --workspace $WS | jq -r '.result.tabs[].label' | rg -v '^swe-ommd$' | rg -c "$re" || echo 0
+}
+swe_slot() { # <label> <上限> → 原子檢查並預約名額（swe_slot.py，TLA+ CapRespected）；印 SWE-SLOT …，rc 0＝可以開   # bash-ok: 只轉送 herdr 清單，判斷全在 swe_slot.py；hook 與兩支開 tab 腳本共用同一行呼叫
+  herdr tab list --workspace $WS | python3 -I "$ROOT/scripts/py/swe_slot.py" --root "$ROOT" take "$1" --cap "$2" 2>&1
 }
 next_n() { # role -> 下一個未用過的編號（掃 tab、分支、handoff、docs）
   local m
@@ -153,8 +158,8 @@ redo_handled() {   # id → 0＝已有人處理（合併單在佇列／驗證失
 acc_file() { local d; for d in "" "$RS/"; do [ -f "$ROOT/${d}docs/acceptance/$1.md" ] && { echo "$ROOT/${d}docs/acceptance/$1.md"; return; }; done; }
 # 驗收檔可有多輪：Redo 修好重新部署後，qa 在原檔末尾追加「## 重驗（部署 <hash>）」；判定、分類、釐清只看最新一輪（使用者 2026-12-06 同意）。
 acc_latest() { awk '/^## 重驗/{buf=""} {buf=buf $0 "\n"} END{printf "%s", buf}'; }   # stdin：驗收檔或退回檔；輸出最後一個「## 重驗」起的內容（沒有就全文）
-needs_clarify() { [ -f "$1" ] && acc_latest <"$1" | grep -qP '^\s*\*\*分類：\*\*\s*需求待釐清' && ! acc_latest <"$1" | grep -qP '^\s*\*\*釐清完成：\*\*'; }
-clarify_note() { [ -f "$1" ] && acc_latest <"$1" | grep -oP '^\s*\*\*釐清完成：\*\*\s*\K.*' | tail -1; }
+needs_clarify() { [ -f "$1" ] && acc_latest <"$1" | grep -qP '^\s*(- )?\*\*分類[：:]\*{0,2}\s*需求待釐清' && ! acc_latest <"$1" | grep -qP '^\s*(- )?\*\*釐清完成[：:]'; }   # bash-ok: 既有函式修正比對格式（2026-12-25 SA-119「- **分類：需求待釐清**」漏判 → 派了 swe，PR #814）
+clarify_note() { [ -f "$1" ] && acc_latest <"$1" | grep -oP '^\s*(- )?\*\*釐清完成[：:]\*{0,2}\s*\K.*' | tail -1; }   # bash-ok: 既有函式修正比對格式（與 needs_clarify 同式，review FAIL 2026-12-25）
 no_redispatch() { clarify_note "$1" | grep -q '不需重派'; }
 # ── 批次 PR／pr/* PR（pr-merge.sh、review-start.sh、batch-abandon.sh、pump.sh 規則 10b／10c 共用；邏輯在 scripts/py/pr_lib.py，這裡只留一行呼叫）──
 TASK_RE='[A-Z]+-[0-9]+[a-z]?'   # Task ID；批次內以「Merge branch '<TaskID>-…'」辨識
@@ -164,13 +169,14 @@ pr_pick() { # <gh pr list 的 JSON> <本機批次 commit> → 有效 PR（head �
 pr_state_cleanup() { # <PR 編號> <批次分支>：PR 合入或撤下後清除狀態檔
   python3 -I "$ROOT/scripts/py/pr_lib.py" --root "$ROOT" cleanup "$1" "$2"; }
 reply_section() { awk '/^## Reply/{buf=""; next} {buf=buf $0 "\n"} END{printf "%s", buf}' "$1" 2>/dev/null; }   # 最後一個「## Reply」標題之後的原文
-# review 單 handoff/PR-<n>-review.md：review agent（review tab）寫判定；review-start.sh 產生並寫開工紀錄 REVIEW_REC（<n> <head> <pane|-> <epoch> <batch id|pr/<slug>>）
+# review 單 handoff/PR-<n>-review.md：review agent（review tab）寫判定；review-start.sh 產生並預留分頁紀錄 REVIEW_REC（多分頁，一行一個：<n> <head> <pane|-> <epoch> <batch id|pr/<slug>>；2026-12-24）
 REVIEW_REC=$COORD/.review-started
-REVIEW_FMT='「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）'
+REVIEW_FMT='「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）；判定標準：只有可重現的缺陷（寫出輸入／狀態→錯誤結果與 file:line）、未達成的驗收條件（引用條文）、安全或資料遺失問題、違反產品原則或 CI 必要規範、會讓流程腳本讀錯的文件內容（例：合併衝突標記）才 FAIL；其餘（文件小錯、設計取捨、既存問題、推測性風險）寫在 Reply 最後的「**備註：**」區（每條一行「- …」，不用 ｜ 格式）並判 PASS。宣稱「缺少／未列」前須 Grep 查證（含交接單與同號的多個 REQ 檔）。'
 pr_review_lines() { # 比對用：Reply 區去掉 ``` 區塊與 > 引用行，全形「｜：」正規化為半形
   python3 -I "$ROOT/scripts/py/pr_lib.py" --root "$ROOT" lines "$1"; }
 pr_review_verdict() { # <PR 編號> <PR head 40 位> → PASS|FAIL；不成立（無開工紀錄、早於開工、Head 不符、重複或矛盾）→ 空
   python3 -I "$ROOT/scripts/py/pr_lib.py" --root "$ROOT" verdict "$1" "$2"; }
+# 2026-12-24 多分頁：review_running＝沒有空位（分頁數 ≥ REVIEW_CAP，預設 3；紀錄或 herdr 狀態不明 → 視為沒有空位，fail closed）
 review_running() { # review tab 是否在跑：開工紀錄的 pane 還在（建立中 pane 為 -，300 秒內視為在跑）
   python3 -I "$ROOT/scripts/py/pr_lib.py" --root "$ROOT" review-running; }
 redo_clarify_ids() { local i a; for i in $(redo_ids); do a=$(acc_file "$i"); needs_clarify "$a" && echo "$i"; done | tr '\n' ' '; }
@@ -211,7 +217,8 @@ release_received() {
 # §4.2 C/D：驗收與抽審的事實
 STAMP=$HOME/.local/state/oh-my-moda/deployed.json
 swe_task_ids() { # 新流程（2026-12-03 起）有 swe 交接單的 Task ID
-  fdfind -t f --newer 2026-12-03 -e md . "$HANDOFF_DIR" --max-depth 1 -x basename {} .md \
+  # fdfind --format '{/.}' 取檔名主幹（同 basename {} .md），不再逐檔 fork basename（handoff/ 約 4000 檔一次 10～20 秒，PUMP-perf 2026-12-24）
+  fdfind -t f --newer 2026-12-03 -e md . "$HANDOFF_DIR" --max-depth 1 --format '{/.}' \
     | grep -oP '^[A-Z]+-[0-9]+[a-z]?(?=-.*swe-(?:[0-9]+|ommd)$)' | sort -u; }
 backlog_status() { rg -oP "^\|\s*$1\s*\|(?:[^|]*\|){1,2}?\s*\K(Pending-Impact|Pending|In Progress|Deployed|Done|Redo|Verified)(?=\s*\|)" "$BACKLOG" | head -1; }
 last_code_commit() { git -C $ROOT log main -1 --format=%h --grep "$1" -- oh-my-moda/crates oh-my-moda/crates; }
@@ -233,7 +240,7 @@ acc_stale() { python3 -I "$ROOT/scripts/py/acc_stale.py" --root "$ROOT" "$1" >/d
 accepted()   { on_main "docs/acceptance/$1.md" && ! acc_stale "$1"; }
 # 驗收判定（使用者 2026-12-06：「調整為 qa 做執行驗收測試。pm 做判定」）：qa 寫的實測檔沒有判定行，PM 判定後才補最後一行 ACCEPTANCE PASS|FAIL（撤回：ACCEPTANCE WITHDRAWN，2026-12-20 SA-110）
 acc_verdict() { local d; for d in "" oh-my-moda/; do git -C $ROOT show "main:${d}docs/acceptance/$1.md" 2>/dev/null && break; done \
-  | python3 -I "$ROOT/scripts/py/acc_stale.py" verdict; }   # 最新一輪（acc_latest）最後一個判定行，可帶附註如「ACCEPTANCE PASS（AC-10 除外…）」；ACCEPTANCE WITHDRAWN（PM 撤回）→ 空＝待重驗
+  | python3 -I "$ROOT/scripts/py/acc_stale.py" verdict --stamp "$STAMP" --root "$ROOT"; }   # 最新一輪（acc_latest）最後一個判定行，可帶附註如「ACCEPTANCE PASS（AC-10 除外…）」；ACCEPTANCE WITHDRAWN（PM 撤回）→ 空＝待重驗；PASS 須對應目前部署（主執行檔或並行槽 deployed.json，判定版本行，見 acc_stale.py 檔頭；D-125-pump-verdict）→ 不對應空
 qa_audited() { on_main "docs/qa/audit/$1.md"; }
 swe_facts() {   # 2026-12-05 起：dev-N 改 code＋cargo check → 交合併單 → 等 platform 批次結果（wait）→ FAIL 退回本人修（fix）／PASS（done）後由 lead 派下一個任務或關 tab
   # 實作與階段（start／dev／decide／handoff／seal／prep／wait／fix／conflict／done／unknown）：scripts/py/swe_facts.py 檔頭（2026-12-10 由 bash 搬入，新增 conflict 階段）
@@ -329,7 +336,7 @@ batch_timeout_write() {   # <bid> <已過秒數> <上限秒數> <檔案>：批�
 #    規則正本：skill reference/roles.md lead 一節「出版阻斷單搶佔 swe 名額」、reference/automation.md 規則 3e。
 #    辨識（出版阻斷修正單＝派給 swe 的單）：handoff/ 頂層 *.md、**To:**／**Assignee:** 指向 swe（swe-N、swe-<數字>；swe-ommd 試跑單除外），且符合其一：
 #      ① 列在出版阻斷單（BLOCKER_ROOT_GLOBS）Reply 區的派工單路徑；
-#      ② 單內引用上述單名或含 BLOCKER_REF_RE 字樣（triage 派出的單未必回填 Reply，FIX-LOOP… 只寫「publication is blocked」）。
+#      ② 單內引用上述單名或出版阻斷字樣（triage 派出的單未必回填 Reply，FIX-LOOP… 只寫「publication is blocked」）；字樣與否定寫法（「不擋出版」等）正本 scripts/py/blocker_ref.py。
 #    建立時間＝git 首次加入 main 的 commit 時間與 mtime 較早者（mtime 會因改單而變新）；只看建立 BLOCKER_WINDOW_S 秒內的單。
 # 出版阻斷單的時間視窗與檔名（規則 3d、3e 共用）。範圍以 roles.md 為準：3e 涵蓋全部部署失敗單（lead 一節「部署失敗」）；
 #   3d 中斷 triage 只對 INTEGRATE-*-deploy-fail（triage 一節：<TaskID>-deploy-fail 走規則 3／3c 一般推送），其餘三種只取最新一張。
@@ -338,11 +345,11 @@ BLOCKER_WINDOW_S=${BLOCKER_WINDOW_S:-604800}   # 7 天
 BLOCKER_LATEST_GLOBS=('RELEASE-fail-*-triage.md' 'INTEGRATE-fail-*.md' 'DEVELOP-TEST-fail-*-triage.md')
 BLOCKER_WINDOW_GLOBS=('BATCH-*-test-fail-triage.md' '*-deploy-fail.md')
 BLOCKER_ROOT_GLOBS=("${BLOCKER_LATEST_GLOBS[@]}" "${BLOCKER_WINDOW_GLOBS[@]}")
-BLOCKER_REF_RE='RELEASE-fail-|INTEGRATE-fail-|DEVELOP-TEST-fail-|-test-fail-triage|-deploy-fail|出版阻斷|卡出版|擋出版|阻斷出版|(?i:(publication|release) (is )?blocked|blocks? (the )?(publication|release))'
 # develop 流程退役時間（2026-12-07 06:50，同推進器規則 7b）：此前建立的修正單屬舊 develop／INTEGRATE 流程（修在 develop、commit 多以原任務 ID 記），不列入
 #   （7 天視窗真系統試算：INTEGRATE-fix-c83474a-swe-1055 已以「fix(SA-056)」合入，但自己的 ID 查不到而被誤判閒置）
 DEVELOP_RETIRED_EPOCH=1796597400   # 2026-12-07 06:50 +0800（常數：source 時不 fork date；推進器規則 7b 同用）
 BLOCKER_SINCE=${BLOCKER_SINCE:-$DEVELOP_RETIRED_EPOCH}
+declare -gA BFW=() BFG=() BFB=() BFT=() BFM=()   # 規則 3e 批次結果（blocker_idle_scan 以 local 遮蔽填入；其他呼叫端為空 → blk_closed 照舊逐張查）
 BLK_TO_SWE_RE='^\*\*(To|Assignee)(:|：)\*\*.*\bswe-(?!ommd\b)'   # 派給 swe（swe-ommd 除外）；接 \K[0-9]+ 取指定的 swe 編號
 blk_safe() { safe_text "$1" 120; }   # 進訊息／log 前：去控制字元、截 120 字
 blk_key() { printf '%s' "${1//[^A-Za-z0-9._-]/_}"; }   # 狀態檔名用
@@ -377,11 +384,13 @@ blocker_fix_tickets() {   # → 每行：<自己的 ID>\t<Task ID>\t<交接單>\
   [ ${#cand[@]} -gt 0 ] || return 0
   # 一次 grep 多檔（逐檔呼叫在真 handoff/ 數百張單時要十幾秒）
   while IFS= read -r f; do mark[$f]=1; done < <(printf '%s\0' "${!cand[@]}" | xargs -0 -r grep -lP -- "$BLK_TO_SWE_RE" 2>/dev/null)
-  while IFS= read -r f; do ref[$f]=1; done < <(printf '%s\0' "${!mark[@]}" | xargs -0 -r grep -lP -- "$BLOCKER_REF_RE" 2>/dev/null)
+  while IFS= read -r f; do ref[$f]=1; done < <(printf '%s\0' "${!mark[@]}" | xargs -0 -r python3 -I "$ROOT/scripts/py/blocker_ref.py" match 2>/dev/null)
+  local need=(); for f in "${!mark[@]}"; do [ -f "$f" ] && { [ "${cand[$f]}" = R ] || [ -n "${ref[$f]:-}" ]; } && need+=("$f"); done   # 下一行只查會用到 blk_created 的單（同下方迴圈的前兩個條件）
+  local -A BC=(); while IFS=$'\t' read -r _bf _bc; do BC[$_bf]=$_bc; done < <(python3 -I "$(dirname "${BASH_SOURCE[0]}")/py/blocker_facts.py" --root "$ROOT" created "$lim" "${need[@]}")   # blk_created 批次（同一 git 指令並行；PUMP-perf 第二階段）
   for f in "${!mark[@]}"; do
     src=${cand[$f]}; [ -f "$f" ] || continue
     [ "$src" = R ] || [ -n "${ref[$f]:-}" ] || continue
-    c=$(blk_created "$f" "$lim"); [ "$c" -ge "$lim" ] && [ "$c" -ge "$BLOCKER_SINCE" ] || continue
+    c=${BC[$f]-$(blk_created "$f" "$lim")}; [ "$c" -ge "$lim" ] && [ "$c" -ge "$BLOCKER_SINCE" ] || continue   # bash-ok: 既有行改先查 blocker_facts.py 的結果，沒有才逐張 blk_created
     tri=0; grep -qiP '^\*\*(From|To|Assignee)(:|：)\*\*.*triage' "$f" && tri=1
     grep -qE -- "$REL_FIX_RE" "$f" && tri=2   # 2＝出版線修正：同時催 rel-triage（不是 triage）
     tid=$(blk_tid "$f")
@@ -393,11 +402,11 @@ blk_closed() {   # <自己的 ID> <交接單> <建立 epoch>：已結＝已交�
   if blk_id_ok "$id"; then
     [ -f "$HANDOFF_DIR/$id-merge-platform.md" ] && return 0
     re=${id//./\\.}   # 整詞：前後不得接 [A-Za-z0-9_-]（SA-20 不命中 SA-203、SA-20-swe-1）
-    git -C $ROOT log main -1 -E --since="@$(( c - 3600 ))" --grep "(^|[^A-Za-z0-9_-])$re([^A-Za-z0-9_-]|\$)" --format=%h -- "$RS/crates" 2>/dev/null | grep -q . && return 0
+    [ "${BFG["$id|$f|$c"]-$(git -C $ROOT log main -1 -E --since="@$(( c - 3600 ))" --grep "(^|[^A-Za-z0-9_-])$re([^A-Za-z0-9_-]|\$)" --format=%h -- "$RS/crates" 2>/dev/null | grep -q . && echo 1)}" = 1 ] && return 0   # bash-ok: 既有行改先查 blocker_facts.py scan 的結果（BFG），沒有才逐張 git log
     case "$(backlog_status "$re" 2>/dev/null)" in Done|Deployed|Verified) return 0 ;; esac
   fi
   reply_section "$f" | grep -qP '^\s*\*\*(Done|結案|作廢|取消|不需修)[^*]*\*\*' && return 0
-  reply_section "$f" | python3 -I "$ROOT/scripts/py/close_marker.py" base && return 0   # 結案標記單一定義（上一行既有判定依 bash_lint 保留不改；本行補 **完成：**，2026-12-20）
+  [ "${BFM["$id|$f|$c"]-$(reply_section "$f" | python3 -I "$ROOT/scripts/py/close_marker.py" base && echo 1)}" = 1 ] && return 0   # 結案標記單一定義（上一行既有判定依 bash_lint 保留不改；本行補 **完成：**，2026-12-20）
   # 已被後續事實取代：單（ID 與內文）提到的候選版全都已出版（tag 存在）；或提到的出版阻斷單全都在 Reply 判「**不需修：**」
   #   （2026-12-08 真系統試算：RELEASE-fail-v0.1.4-rc.3-swe-fix 在 rc.3 出版後、INTEGRATE-fail-8cb5941-fix 在原單判不需修後仍會被誤判閒置）
   local txt v r n=0 ok=0 rf; txt="$id $(cat "$f" 2>/dev/null)"
@@ -411,8 +420,8 @@ blk_closed() {   # <自己的 ID> <交接單> <建立 epoch>：已結＝已交�
     n=$((n+1)); reply_section "$rf" | grep -qP '^\s*\*\*不需修(：|:)\*\*' && ok=$((ok+1))
   done < <(grep -oP '\b(RELEASE-fail-v\d+\.\d+\.\d+-rc\.\d+|INTEGRATE-fail-[0-9a-f]{7,40}|DEVELOP-TEST-fail-[0-9a-f]{7,40}|BATCH-\d{8}-\d{4})\b' <<<"$txt" | sort -u)
   [ "$n" -gt 0 ] && [ "$ok" -eq "$n" ] && return 0
-  python3 -I "$ROOT/scripts/py/blocker_backport.py" --root "$ROOT" done "$f" "$c" >/dev/null 2>&1 && return 0   # backport 分支已封存（head＝tip）或同分支有較新派工單（2026-12-18 SA-070）
-  python3 -I "$ROOT/scripts/py/blocker_taskpr.py" --root "$ROOT" done "$f" "$c" >/dev/null 2>&1 && return 0   # Task ID 的 PR 紀錄（<TaskID>-merge-platform*.md）屬本單分支／worktree（2026-12-20 D-056）
+  [ "${BFB["$id|$f|$c"]-$(python3 -I "$ROOT/scripts/py/blocker_backport.py" --root "$ROOT" done "$f" "$c" >/dev/null 2>&1 && echo 1)}" = 1 ] && return 0   # backport 分支已封存（head＝tip）或同分支有較新派工單（2026-12-18 SA-070）
+  [ "${BFT["$id|$f|$c"]-$(python3 -I "$ROOT/scripts/py/blocker_taskpr.py" --root "$ROOT" done "$f" "$c" >/dev/null 2>&1 && echo 1)}" = 1 ] && return 0   # Task ID 的 PR 紀錄（<TaskID>-merge-platform*.md）屬本單分支／worktree（2026-12-20 D-056）
   return 1; }
 blk_tabs() {   # → herdr tab list JSON（BLK_TABS_JSON 有值時沿用推進器規則 2 已取得的）；失敗或格式不對 → return 1（呼叫端整輪略過，不得當成沒有 swe）
   local j; j=${BLK_TABS_JSON:-$(herdr tab list --workspace $WS 2>/dev/null)}
@@ -431,7 +440,7 @@ backlog_prio() {   # <Task ID> → backlog Priority 欄（依表頭找欄位；�
     END{if(!f && p!="") print p}' "$BACKLOG" 2>/dev/null; }
 prio_rank() { case "$1" in P0|Critical|Highest|Urgent) echo 4 ;; High|P1) echo 3 ;; Low|P3) echo 1 ;; *) echo 2 ;; esac; }   # 未知視為 Medium（不當最低優先被搶佔）
 swe_slots() {   # <出版阻斷 ID 清單（空白分隔）> [tab list JSON] → 每個 swe-* tab（swe-ommd 除外）一行：
-  #   <label>\t<stage>\t<Task ID>\t<Priority|?>\t<rank>\t<commits>\t<blocker 0|1>\t<最新派工單>
+  #   <label>\t<stage>\t<Task ID>\t<Priority|?>\t<rank>\t<commits>\t<blocker 0|1|2（2＝開放線正式版條件）>\t<最新派工單>
   #   推進器規則 2 已算過的 swe_facts 由陣列 SWE_FACTS[label] 沿用。tab list 取不到 → return 1。
   local blk=" $1 " tabs l st id rest p wt n h b
   tabs=${2:-$(blk_tabs)} || return 1; [ -n "$tabs" ] || return 1
@@ -441,7 +450,7 @@ swe_slots() {   # <出版阻斷 ID 清單（空白分隔）> [tab list JSON] →
     p=$(backlog_prio "$id"); wt=$(swe_wt "$l" "$id"); n=0
     [ -n "$wt" ] && n=$(git -C "$wt" rev-list --count main..HEAD 2>/dev/null || echo 0)
     h=$(ls -t "$HANDOFF_DIR"/*-"$l".md 2>/dev/null | rg -v -- "-rel-$l\.md\$" | head -1); b=0
-    { [[ "$blk" == *" $id "* ]] || { [ -n "$h" ] && grep -qP -- "$BLOCKER_REF_RE" "$h"; }; } && b=1
+    b=$(python3 -I "$ROOT/scripts/py/blocker_ref.py" --backlog "$BACKLOG" --root "$ROOT" slot "$id" "${h:--}" "$blk")   # 1＝出版阻斷（否定寫法不算）、2＝開放線正式版條件（backlog Notes；不被搶佔）
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$l" "$st" "$id" "${p:-?}" "$(prio_rank "$p")" "$n" "$b" "${h:--}"
   done; }
 preempt_pick() {   # stdin：swe_slots 輸出 → 建議搶佔的一行（非出版阻斷、還在開發〔start／dev／handoff／fix〕、優先序最低、同優先序 commit 最少；再同取編號小者）
@@ -456,13 +465,14 @@ blocker_idle_scan() {   # [<blocker_fix_tickets 輸出> <swe_slots 輸出>] → 
   if [ $# -ge 2 ]; then tk=$1; slots=$2
   else tk=$(blocker_fix_tickets); slots=$(swe_slots "$(cut -f1,2 <<<"$tk" | tr '\t\n' '  ')") || return 1; fi
   busy=$(swe_busy_ids <<<"$slots"); now=$(date +%s)
+  local -A BFW=() BFG=() BFB=() BFT=() BFM=(); while IFS=$'\t' read -r _i _f _c _w _g _b _t _m; do BFW["$_i|$_f|$_c"]=$_w; BFG["$_i|$_f|$_c"]=$_g; BFB["$_i|$_f|$_c"]=$_b; BFT["$_i|$_f|$_c"]=$_t; BFM["$_i|$_f|$_c"]=$_m; done < <(BLK_TABS_JSON="${tabs-}" BLK_PANES_JSON="${panes-}" python3 -I "$(dirname "${BASH_SOURCE[0]}")/py/blocker_facts.py" --root "$ROOT" --rs "$RS" scan "$tk" <<<"$slots")   # 各張 worked／blk_closed 的 git 與 Python 檢查一次算完（PUMP-perf 第二階段）
   while IFS=$'\t' read -r id tid f c tri; do
     [ -n "$id" ] || continue
     [ $(( now - c )) -ge $(( ${BLOCKER_IDLE_MIN:-10} * 60 )) ] || continue
     [[ "$busy" == *" $id "* || "$busy" == *" $tid "* ]] && continue
     # 單的 To 已指定某個 swe-<數字>，且該 tab 還在 → 有 swe 在做
     to=$(grep -m1 -E '^\*\*(To|Assignee)(:|：)\*\*' "$f" | grep -oE '(rel-)?swe-[0-9]+' | head -1); [ -n "$to" ] && [[ "$busy" == *" $to "* ]] && continue
-    BLK_TABS_JSON="${tabs-}" BLK_PANES_JSON="${panes-}" python3 -I "$ROOT/scripts/py/blocker_worked.py" --root "$ROOT" worked "$f" <<<"$slots" >/dev/null 2>&1 && continue   # swe 派工單分支／worktree 欄＝本單分支、Task ID 相同或 pane cwd 在本單 worktree 內（2026-12-21 D-060-backport）
+    [ "${BFW["$id|$f|$c"]-$(BLK_TABS_JSON="${tabs-}" BLK_PANES_JSON="${panes-}" python3 -I "$ROOT/scripts/py/blocker_worked.py" --root "$ROOT" worked "$f" <<<"$slots" >/dev/null 2>&1 && echo 1)}" = 1 ] && continue   # swe 派工單分支／worktree 欄＝本單分支、Task ID 相同或 pane cwd 在本單 worktree 內（2026-12-21 D-060-backport）
     blk_closed "$id" "$f" "$c" && continue
     REL_ON="$REL_ON" python3 -I "$ROOT/scripts/py/blocker_worked.py" --root "$ROOT" relq "$f" <<<"$slots" >/dev/null 2>&1 && tri=3   # 3＝出版線修正、rel-swe 名額已滿：rel-triage 排隊（只提醒 rel-triage、不計閒置、不上報；2026-12-21 SA-111）
     printf '%s\t%s\t%s\t%s\n' "$id" "$f" $(( now - c )) "$tri"
@@ -471,7 +481,7 @@ blocker_idle_msg() {   # <ID> <交接單> <建立後秒數> <swe_slots 輸出> �
   local id f s=$3 slots=$4 n list pick pl pid pp pn c=$CAP pre=""; [ -n "$REL_ON" ] && grep -qE -- "$REL_FIX_RE" "$2" 2>/dev/null && { pre=rel-; c=$REL_CAP; }   # 出版線修正 → rel-swe 名額
   id=$(blk_safe "$1"); f=$(blk_safe "$2")
   n=$(grep -c "^${pre}swe-" <<<"$slots")
-  list=$(awk -F'\t' 'NF{printf "%s %s（%s，優先序 %s，%s commits%s）；", $1, $3, $2, ($4=="?"?"?（視為 Medium）":$4), $6, ($7==1?"，出版阻斷":"")}' <<<"$slots")
+  list=$(awk -F'\t' 'NF{printf "%s %s（%s，優先序 %s，%s commits%s）；", $1, $3, $2, ($4=="?"?"?（視為 Medium）":$4), $6, ($7==1?"，出版阻斷":$7==2?"，開放線正式版條件（backlog 註記，不搶佔）":"")}' <<<"$slots")   # bash-ok: 既有 awk 行只加第 7 欄 2＝正式版條件的標註
   printf '推進器【出版阻斷單閒置】（事實核對）：%s（Task ID %s）建立已 %s 分鐘，沒有 swe 在做、尚未交合併單。%sswe 名額 %s/%s：%s' "$f" "$id" $((s/60)) "$pre" "$n" "$c" "${list:-無}"
   if [ "$n" -lt "$c" ]; then
     printf '名額有空，請立即派工：以 next_n swe 取號開新 %sswe（tab label %sswe-<n>）派 %s（出版阻斷優先，不得等待）。' "$pre" "$pre" "$f"
@@ -479,10 +489,10 @@ blocker_idle_msg() {   # <ID> <交接單> <建立後秒數> <swe_slots 輸出> �
     pick=$([ -z "$pre" ] && grep -v '^rel-' <<<"$slots" | preempt_pick)   # 只搶佔功能 swe；rel-swe 名額不搶佔（資源獨立）
     if [ -n "$pick" ]; then
       IFS=$'\t' read -r pl _ pid pp _ pn _ <<<"$pick"
-      printf '名額已滿。依 skill reference/roles.md lead 一節「出版阻斷單搶佔 swe 名額」，建立 15 分鐘內搶佔；建議對象（腳本依「非出版阻斷、優先序最低、同優先序 commit 數最少」算出）：%s（%s，優先序 %s，%s commits）。步驟：1. 半成品 diff 存到 %s/backup/%s/ 2. 關 %s tab 3. backlog 的 %s 退回 Pending，Notes 記「被出版阻斷 %s 搶佔」 4. 以 next_n swe 開新 swe 派 %s 5. Reply 寫被搶佔的 swe／任務與理由。推進器不自動搶佔。' \
+      printf '名額已滿。依 skill reference/roles.md lead 一節「出版阻斷單搶佔 swe 名額」，建立 15 分鐘內搶佔；建議對象（腳本依「非出版阻斷、非開放線正式版條件、優先序最低、同優先序 commit 數最少」算出）：%s（%s，優先序 %s，%s commits）。步驟：1. 半成品 diff 存到 %s/backup/%s/ 2. 關 %s tab 3. backlog 的 %s 退回 Pending，Notes 記「被出版阻斷 %s 搶佔」 4. 以 next_n swe 開新 swe 派 %s 5. Reply 寫被搶佔的 swe／任務與理由。推進器不自動搶佔。' \
         "$pl" "$pid" "$pp" "$pn" "$HANDOFF_DIR" "$pid" "$pl" "$pid" "$id" "$f"
     else
-      printf '名額已滿，但沒有可搶佔的一般任務 swe（皆為出版阻斷或已交合併單；後者閒置時由規則 2 關 tab）。名額一釋出立即派 %s。' "$f"
+      printf '名額已滿，但沒有可搶佔的一般任務 swe（皆為出版阻斷、開放線正式版條件或已交合併單；後者閒置時由規則 2 關 tab）。名額一釋出立即派 %s；此單比正式版條件任務更急時，lead 可依 roles.md lead 一節「出版阻斷單搶佔 swe 名額」裁決搶佔其中一個正式版條件任務。' "$f"
     fi
   fi
   printf '%s' "$NS"; }

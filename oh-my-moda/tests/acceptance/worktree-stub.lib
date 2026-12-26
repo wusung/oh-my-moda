@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+# 腳本化模型端點（僅供 QA 探針與驗收腳本；於 bwrap 私有網路內綁定 127.0.0.1:4000）。
+# 用法：tstub.py <port_file> <scen_file> <req_dir>
+# 情境檔 JSON：{"calls":[{"tool":"<工具名子字串，小寫比對>","input":{...}}, ...], "text":"<全部呼叫完後的文字>"}
+# 第 N 次請求（N = 對話中 tool_result 的數量）：N < len(calls) 時發出 calls[N]，否則回 text。
+# 每個請求寫入 req_dir/NNN.json（method、path、body），供腳本判讀工具結果與請求數。
+import http.server, json, os, sys
+
+PORTF, SCEN, REQD = sys.argv[1], sys.argv[2], sys.argv[3]
+
+
+def count_results(req):
+    n = 0
+    for m in req.get("messages", []):
+        c = m.get("content")
+        if isinstance(c, list):
+            n += sum(1 for b in c if isinstance(b, dict) and b.get("type") == "tool_result")
+    return n
+
+
+def find_tool(req, key):
+    names = [t.get("name") or "" for t in (req.get("tools", []) or [])]
+    for name in names:
+        if name.lower() == key.lower():
+            return name
+    for name in names:
+        if key.lower() in name.lower():
+            return name
+    return None
+
+
+class H(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass
+
+    def _rec(self, raw):
+        n = len([x for x in os.listdir(REQD) if x.endswith(".json")]) + 1
+        try:
+            b = json.loads(raw or b"{}")
+        except Exception:
+            b = {"_raw": raw.decode("utf-8", "replace")[:300]}
+        with open(os.path.join(REQD, "%03d.json" % n), "w") as f:
+            json.dump({"n": n, "method": self.command, "path": self.path, "body": b}, f, ensure_ascii=False)
+        return b
+
+    def _json(self, obj):
+        data = json.dumps(obj).encode()
+        self.send_response(200)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        self._rec(b"")
+        if self.path.rstrip("/").endswith("/models"):
+            return self._json({"data": [{"id": "moda", "type": "model"}], "has_more": False})
+        self._json({"error": "not found"})
+
+    def do_POST(self):
+        raw = self.rfile.read(int(self.headers.get("content-length") or 0))
+        req = self._rec(raw)
+        if not self.path.rstrip("/").endswith("/messages"):
+            return self._json({"id": "c", "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "x"}}]})
+        sc = json.load(open(SCEN))
+        step = count_results(req)
+        calls = sc.get("calls", [])
+        blocks, stop = None, "end_turn"
+        if step < len(calls):
+            c = calls[step]
+            name = find_tool(req, c["tool"])
+            if name is None:
+                blocks = [{"type": "text", "text": "SCN-NOTOOL:" + c["tool"]}]
+            else:
+                blocks = [{"type": "tool_use", "id": "toolu_%03d" % step, "name": name, "input": c.get("input", {})}]
+                stop = "tool_use"
+        else:
+            blocks = [{"type": "text", "text": sc.get("text", "SCN-DONE")}]
+        if not req.get("stream"):
+            content = [b if b["type"] == "text" else {"type": "tool_use", "id": b["id"], "name": b["name"], "input": b["input"]} for b in blocks]
+            return self._json({"id": "msg_s", "type": "message", "role": "assistant", "model": "moda", "content": content,
+                               "stop_reason": stop, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}})
+        self.send_response(200)
+        self.send_header("content-type", "text/event-stream")
+        self.send_header("connection", "close")
+        self.end_headers()
+        self.close_connection = True
+
+        def ev(e, d):
+            self.wfile.write(("event: %s\ndata: %s\n\n" % (e, json.dumps(d, ensure_ascii=False))).encode())
+            self.wfile.flush()
+        ev("message_start", {"type": "message_start", "message": {"id": "msg_s", "type": "message", "role": "assistant", "model": "moda", "content": [], "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 0}}})
+        for i, b in enumerate(blocks):
+            if b["type"] == "tool_use":
+                ev("content_block_start", {"type": "content_block_start", "index": i, "content_block": {"type": "tool_use", "id": b["id"], "name": b["name"], "input": {}}})
+                ev("content_block_delta", {"type": "content_block_delta", "index": i, "delta": {"type": "input_json_delta", "partial_json": json.dumps(b["input"], ensure_ascii=False)}})
+            else:
+                ev("content_block_start", {"type": "content_block_start", "index": i, "content_block": {"type": "text", "text": ""}})
+                ev("content_block_delta", {"type": "content_block_delta", "index": i, "delta": {"type": "text_delta", "text": b["text"]}})
+            ev("content_block_stop", {"type": "content_block_stop", "index": i})
+        ev("message_delta", {"type": "message_delta", "delta": {"stop_reason": stop, "stop_sequence": None}, "usage": {"output_tokens": 1}})
+        ev("message_stop", {"type": "message_stop"})
+
+
+srv = http.server.ThreadingHTTPServer(("127.0.0.1", 4000), H)
+open(PORTF, "w").write("4000")
+srv.serve_forever()

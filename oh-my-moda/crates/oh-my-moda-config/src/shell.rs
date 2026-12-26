@@ -1,13 +1,15 @@
-//! Bash 工具使用的 shell（D-225，REQ-320 FR-320-01～06）。
+//! Bash 工具（含沙箱）與技能腳本使用的 shell（D-225，REQ-320 FR-320-01～06、REQ-328 FR-328-09）。
 //!
 //! - [`current`] 是唯一的來源：執行、權限判定、工具說明與 `ommd doctor` 都用同一個結果。
 //!   第一次需要時才選，之後在整個行程內不變。
 //! - `search`：選用順序；`probe`：確認候選程式是 bash；`project_env`：不採用的專案層變數。
 //! - 只用 bash，沒有時退回 `sh`。不用 zsh：權限解析不支援它的語法。
-//! - hook、`statusLine` 與外掛安裝命令不經過這裡，維持 `sh`（比照 Claude Code）。
+//! - 環境只在 `clean_env` 處理。hook、`statusLine`、stdio MCP 與外掛安裝命令不經過這裡，維持 `sh`（比照 Claude Code）。
 
 use crate::bash_script::ShellKind;
 use crate::env::subprocess::remove_inherited_credentials;
+use crate::rm_guard;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
@@ -115,7 +117,7 @@ impl Shell {
         cmd
     }
 
-    /// 移除金鑰與 [`REMOVED`]；使用者匯出的函式保留。
+    /// 移除金鑰（D-116）與 [`REMOVED`]；使用者匯出的函式保留。`PATH` 最前面加上 `rm` 的攔截程式（D-256）。
     fn clean_env(&self, cmd: &mut Command) {
         remove_inherited_credentials(cmd);
         for name in REMOVED {
@@ -124,12 +126,21 @@ impl Shell {
         if self.kind() == ShellKind::Bash {
             cmd.env("SHELL", &self.path);
         }
+        if let Some(path) = rm_guard::path(std::env::var_os("PATH")) {
+            cmd.env("PATH", path);
+        }
         // 有 `SSH_CLIENT` 而 `SHLVL` 太小時，命令中再執行的 `bash -c` 會載入 `~/.bashrc`，把金鑰帶回來
         let level = std::env::var("SHLVL").ok().and_then(|v| v.parse::<i64>().ok());
         if level.is_none_or(|n| n < 1) {
             cmd.env("SHLVL", "1");
         }
     }
+}
+
+/// 給自行清空環境的呼叫端（技能腳本）：命令使用的 `PATH`，沒有設定時以 `default` 代替。
+pub fn path_or(default: &str) -> OsString {
+    let path = std::env::var_os("PATH").unwrap_or_else(|| default.into());
+    rm_guard::path(Some(path.clone())).unwrap_or(path)
 }
 
 /// 第一行是否為 `#!/bin/sh`、`#!/usr/bin/env sh` 等。

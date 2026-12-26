@@ -24,6 +24,7 @@
            存在且不是 main 祖先 → 未結；分支已合入或不存在 → 過期（只列可清理清單，不刪）；swe-ommd 試跑分支 → 過期（成果不進系統）。
            有對應 task PR（PR-PER-TASK：task_pr.py 寫的 PR 紀錄沿用本檔名；本 repo 帳號、非 fork、base main 的 OPEN PR，head＝該分支）
            → 不論分支是否還在本機，一律歸該 PR 的負責方（同 pr 項：review／推進器／使用者／swe 解衝突…），狀態 QUEUED（由 pr 項追蹤與推送，不重複推）。
+           task_pr.py 的 PR 紀錄（含 BODY_MARK）但本輪沒有 gh PR 資料（帳號查不到／gh pr list 失敗且無快取）→ QUEUED、本輪不稽核（不進 hold／platform 分支，PR-706）。
            沒有 task PR：verify-fail 比合併單新 → triage（推進器規則 10 以 swe-fix-start.sh 開 swe）；
            docs/coordination/.pump/hold-batch 存在（批次停用、task PR 流程上線）→ ORPHAN（應以 migrate_merge_tickets.py 轉 task PR 或交 lead）；
            否則平常 platform（規則 10 批次，回退用）。
@@ -76,7 +77,10 @@ import redo_hold  # noqa: E402  backlog 列含 [no-redo-dispatch] → Redo 不�
 import redo_stale  # noqa: E402
 import swe_cap as SC  # noqa: E402
 import pr_pump as P  # noqa: E402
+import park_wait as PW  # noqa: E402  等前置 PR 停放的 swe 單（2026-12-24 PROC-park-waiting-swe）
+import swe_facts as SF  # noqa: E402  lead 裁決停放（held，2026-12-26 SWE-hold）：tab 已關不算 ORPHAN
 import review_queue as RQ  # noqa: E402  等 review 的 PR：佇列在動 → QUEUED（2026-12-20 #426～#428）
+import review_state as RS  # noqa: E402  審查分頁紀錄（多分頁：每個 PR 各自判斷，2026-12-24）
 
 STALE_MIN = {"handoff": 60, "swe": 60, "merge": 60, "pr": 60, "backlog": 60, "batch": 60, "blocker": 30, "pr-user": 1440}
 ESCALATE_X = 2
@@ -91,13 +95,13 @@ CAP = 2                           # 同 lib-roles.sh CAP 預設；main() 依 swe
 REL_CAP = L.REL_CAP               # 同 lib-roles.sh REL_CAP（rel-swe-<n>，不計入 CAP）
 
 # 常駐角色 → pane（正本 reference/roles.md「Pane ID」表；lib-roles.sh RESIDENT／COORD_PANE／PLAT_PANE；測試交叉比對）
-ROLE_PANES = {"coordinator": L.COORD_PANE, "lead": "wD:pT", "pm": L.PM_PANE, "sa": L.SA_PANE, "platform": "wD:pZ", "triage": L.TRIAGE_PANE}
+ROLE_PANES = {"coordinator": L.COORD_PANE, "lead": "wD:pT", "pm": L.PM_PANE, "sa": L.SA_PANE, "platform": "wD:pZ", "triage": L.TRIAGE_PANE, "architect": "wD:p3BK"}
 # 臨時角色：以 tab label 辨識（qa：tab qa；review：開工紀錄的 pane；swe-N：tab swe-<N>；出版專用 rel-triage／rel-pm／rel-swe-N，2026-12-10）
 #   rel-triage／rel-pm 用完即關：pane 欄填 label（推進器 push 遇 rel-* 改由 rel_start.py 找 tab 或開 tab），tab 不在不算 ORPHAN
 EPHEMERAL_ROLES = ("qa", "review", "swe-N", "rel-triage", "rel-pm", "rel-swe-N")
 REL_ROLES = (L.REL_TRIAGE, L.REL_PM)
 # 尾碼比對取最左邊的「-」：X-rel-pm.md → rel-pm（不是 pm）、X-rel-swe-3.md → rel-swe-3（不是 swe-3）
-SUFFIX_RE = re.compile(r"-(rel-triage|rel-pm|rel-swe-[0-9]+|lead|pm|sa|triage|platform|coordinator|qa|swe-[0-9]+)\.md$")
+SUFFIX_RE = re.compile(r"-(rel-triage|rel-pm|rel-swe-[0-9]+|lead|architect|pm|sa|triage|platform|coordinator|qa|swe-[0-9]+)\.md$")
 REL_BLOCKER_RE = re.compile(r"^(RELEASE-fail-|REGRESS-)")   # 出版線阻斷單 → rel-triage
 SKIP_RE = re.compile(r"(-merge-platform|-swe-ommd|-verify-fail|-deploy-fail)\.md$|^PR-[0-9]+-review\.md$|procedure|template", re.I)
 NOFIX_RE = re.compile(r"\*\*不需修[：:](\*\*|[^*\n]+\*\*)")   # **不需修：** 理由，或粗體包整句 **不需修：理由**（2026-12-19 triage 寫法）
@@ -358,8 +362,13 @@ class Facts:
         if mode == "live" or (mode == "cache-refresh" and not fresh):
             prs = L.run_json(["gh", "pr", "list", "--state", "open", "--limit", "100", "--json",
                               "number,title,headRefName,headRefOid,author,isCrossRepository,baseRefName,updatedAt,statusCheckRollup"], timeout=60, cwd=str(self.root))
-            if isinstance(prs, list):
-                data = {"login": L.gh_login(), "prs": prs}
+            login = L.gh_login() if isinstance(prs, list) else ""
+            if isinstance(prs, list) and not login:
+                # AUDIT-empty-login：帳號查不到 → own_pr 全 False、task PR 全空，會把開著的 PR 誤判已關閉；不寫快取
+                self.notes.append("gh 帳號（gh api user）查不到：本輪不稽核 PR")
+                data = None
+            elif isinstance(prs, list):
+                data = {"login": login, "prs": prs}
                 if mode == "cache-refresh":
                     try:
                         cache.parent.mkdir(parents=True, exist_ok=True)
@@ -370,7 +379,7 @@ class Facts:
                         pass
             elif data is not None:
                 self.notes.append("gh pr list 失敗：沿用上一輪快取")
-        if not isinstance(data, dict) or not isinstance(data.get("prs"), list):
+        if not isinstance(data, dict) or not isinstance(data.get("prs"), list) or not data.get("login"):
             self.prs, self.login = None, ""
             self.notes.append("沒有 gh PR 資料：本輪不稽核 PR")
         else:
@@ -473,7 +482,13 @@ def audit_merges(f, items, expired):
             it.status, it.note = "QUEUED", f"由 task PR #{n} 負責（見 PR #{n} 項）"
             items.append(it)
             continue
-        if L.BODY_MARK in read(path) and f.prs is not None:   # task PR 紀錄、沒有 OPEN PR：已合併未同步／已關閉（不叫人跑 migrate）
+        if L.BODY_MARK in read(path) and f.prs is None:   # task PR 紀錄、本輪沒有 gh PR 資料：不得落入 hold／platform 分支誤判 ORPHAN（PR-706 review）
+            it = Item("merge", id_, "task PR（gh 資料不可用）", None, mtime(path), mtime(path),
+                      f"task PR 紀錄（head {b or '?'}）", STALE_MIN["merge"], NEXT["merge-pr"], path=str(path))
+            it.status, it.note = "QUEUED", "沒有 gh PR 資料：本輪不稽核此 task PR 紀錄"
+            items.append(it)
+            continue
+        if L.BODY_MARK in read(path):   # task PR 紀錄、沒有 OPEN PR：已合併未同步／已關閉（不叫人跑 migrate）
             it = task_record_item(f, path, id_, prq)
             if it is None:
                 expired.append((path, f"task PR 已合入並收尾（{b or '分支已刪'}）"))
@@ -674,6 +689,16 @@ def orphan_or_worked(f, it, role, path):
     """swe／rel-swe 單的 tab 已關：另有活著的 swe 在做（blocker_worked：分支／worktree 欄、Task ID、pane cwd）→ 歸該 swe（督導同其角色），
     否則 ORPHAN（2026-12-21 D-060-backport-v0.8.0-swe-20262062：swe-20262091 依 D-060-swe-20262091.md 在同一分支做，仍被報 ORPHAN）。"""
     w = f.worked_by(path)
+    n = PW.marker(read(path)) if not w and f.prs is not None else None   # 等前置 PR 停放（PROC-park-waiting-swe）：tab 已關、worktree 保留
+    if n is not None and any(p.get("number") == n for p in f.prs):
+        it.status, it.note = "QUEUED", f"等前置 PR #{n}（OPEN）：{role} tab 已關、worktree 保留；合入後推進器通知 lead 派工接續"
+        return
+    if n is not None:
+        it.pane, it.owner, it.note = ROLE_PANES["lead"], f"lead（{role} 等的前置 PR #{n} 已不是 OPEN）", f"{role} tab 已關；前置 PR #{n} 已合入或關閉，推進器 2b 已通知 lead 派工接續或裁決"
+        return
+    if not w and SF.held_by_lead(path):
+        it.status, it.note = "QUEUED", f"{role} 已由 lead 裁決停放（派工單 **停放（lead 裁決）：**）：tab 已關、worktree 保留；lead 派新單後接續"
+        return
     if not w:
         it.status, it.note = "ORPHAN", f"{role} tab 不存在"
         return
@@ -709,9 +734,9 @@ def pr_owner(f, kind_state, n, head):
     if s.startswith("PR WAIT") or not s:
         if head and L.review_verdict(f.ctx, n, head):
             return "推進器", None, "pr-pump", "pr"
-        rec = L.read_rec(f.ctx)
-        if rec and rec[0] == str(n) and rec[2] != "-" and f.pane_exists(rec[2]):
-            return "review", rec[2], "pr-review", "pr"
+        mine = [r for r in review_recs(f) if r.n == str(n) and r.pane != "-" and f.pane_exists(r.pane)]   # 這個 PR 的分頁還在
+        if mine:
+            return "review", mine[0].pane, "pr-review", "pr"
         return "推進器（開 review tab）", None, "pr-review", "pr"
     if s.startswith("PR REJECTED"):
         if "（輪數上限：交 lead" in s:   # pr_merge.py：退回達 ROUND_MAX 輪 → handoff/<ID>-round-limit-lead.md（使用者 2026-12-13：關 PR 交 lead）
@@ -763,20 +788,27 @@ def audit_prs(f, items):
             ev += f"；已被 PR #{sup} 取代"
         it = Item("pr", f"PR #{n}", who, pane, f.pr_time(p), prog, ev, STALE_MIN[tk], nxt, note=L.safe_text(p.get("title"), 60))
         q = pr_slot_wait(f, nx, ref, st if who == "推進器" else "")
-        if not q and who == "推進器（開 review tab）":   # 只有一個 review tab、依序審：正在審別的 PR → 排隊（2026-12-14 #112 排在 #108／#111／#109 後）
-            rec = L.read_rec(f.ctx)
-            if rec and rec[0] != n and rec[2] != "-" and f.pane_exists(rec[2]):
-                q = f"排隊：review tab（{rec[2]}）正在審 PR #{rec[0]}，依序審查"
+        if not q and who == "推進器（開 review tab）":   # 審查分頁已達上限（REVIEW_CAP）→ 排隊（2026-12-14 #112；2026-12-24 多分頁）
+            busy = [r for r in review_recs(f) if r.pane != "-" and f.pane_exists(r.pane)]
+            if len(busy) >= RS.cap():
+                q = f"排隊：review 分頁已滿（{len(busy)}／{RS.cap()}，正在審 " + "、".join(f"PR #{r.n}" for r in busy) + "）"
         if not q and who == "推進器（開 review tab）" and P.RE_WAIT.match(st or ""):
             q = review_queued(f, p, n)
-        if who == "review" and pane:   # 正在審它：開工時間算進展（卡住由 review_stuck 在 REVIEW_MAX_AGE 回收）
-            rec = L.read_rec(f.ctx)
-            it.progress = max(it.progress, int(rec[3]) if rec and rec[3].isdigit() else 0)
+        if who == "review" and pane:   # 正在審它：開工時間算進展（卡住由 review_stuck 在 REVIEW_MAX_AGE 回收；逐分頁）
+            it.progress = max(it.progress, max((r.epoch for r in review_recs(f) if r.n == str(n) and r.pane == pane), default=0))
         if not q and nx == "pr-hold":
             q = f"暫緩合併中：{L.safe_text(st.split(' 暫緩合併（', 1)[-1], 160)}"
         if q:   # 已裁決續做／待解衝突、但 swe 名額已滿 → 排隊，不算逾時（2026-12-13 #66／#37 每輪被升級）
             it.status, it.note = "QUEUED", q
         items.append(it)
+
+
+def review_recs(f):
+    """審查分頁紀錄；讀不到 → []（不判定占用，視同沒有分頁；開新分頁由 review_slots fail closed 擋）。"""
+    try:
+        return L.read_recs(f.ctx)
+    except RS.StateError:
+        return []
 
 
 def review_queued(f, p, n):
@@ -924,6 +956,15 @@ def collect(root, now, gh_mode):
     audit_backlog(f, items)
     judge(f, items)
     return f, items, expired
+
+
+def open_handoffs(root, now, role):
+    """交給 role 的未結交接單 → [Item]（同 audit_handoffs 的範圍與結案判定；gh 只讀快取、不寫檔）。
+    qa_busy.py import：qa 有未結單、最後進展未超過門檻×ESCALATE_X → qa_gate.py 不關 qa tab（2026-12-23 QA-GATE-background-close）。"""
+    f = Facts(root, now, "cache")
+    items = []
+    audit_handoffs(f, items, [], blocker_set(f))
+    return [i for i in items if role_of(Path(i.path).name) == role]
 
 
 def summary(items, expired):

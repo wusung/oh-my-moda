@@ -1,5 +1,7 @@
 # ommd 使用指南
 
+> v0.11.0 目前只有候選版 v0.11.0-rc.1，尚未完成驗收。文中「v0.11.0 起」的內容都包含這個候選版。
+
 ## 計畫模式（Plan Mode）
 
 計畫模式讓模型在修改程式碼前先研究、製定計畫，經使用者核准後才開始編輯。這對應 Claude Code 的 plan mode 語義，完整規格見 [REQ-203-plan-mode](../docs/requirements/sa/REQ-203-plan-mode.md)。
@@ -48,14 +50,23 @@
 
 ## Bash 沙箱
 
-v0.11.0 起（尚未出版），`sandbox.enabled: true` 時，Linux 與 WSL2 上的 Bash 命令在 bubblewrap 內執行，只能寫入工作目錄、附加目錄、`$TMPDIR` 與 `sandbox.filesystem.allowWrite` 的路徑。需要 `bubblewrap` 與 `socat`。
+v0.11.0 起，`sandbox.enabled: true` 時，Linux 與 WSL2 上的 Bash 命令在 bubblewrap 內執行，只能寫入工作目錄、附加目錄、`$TMPDIR` 與 `sandbox.filesystem.allowWrite` 的路徑。需要 `bubblewrap` 與 `socat`。
 
 - **不要當成安全邊界**，仍有已知限制。需要隔離時，請在容器或虛擬機內執行 ommd。
 - **網路與 Unix socket 尚未隔離**：網路只檢查命令文字。
 - **沙箱內預設仍讀得到家目錄下的憑證檔**，請自行加入 `denyRead`。
 - **`/tmp` 不能直接寫**，請改用 `$TMPDIR`。
+- 命令換掉與設定檔或可寫目錄有關的符號連結時，結束後會還原；執行期間，同時執行的其他程式仍可能看到被換掉的連結。
 
 完整說明見 [主文件的 `ommd sandbox` 一節](../../docs/usage.md)。
+
+### 多層設定與 managed（v0.11.0 起，尚未出版）
+
+- **managed 逐鍵合併**：managed 的 `sandbox` 只覆寫它寫出的鍵，其他鍵沿用使用者層與專案層的值。`enabled`、`failIfUnavailable`、`allowUnsandboxedCommands`、`network.proxy` 以 managed 為準；`excludedCommands`、`filesystem.*`、`network.allowedDomains`、`certificateMasking.paths` 各層聯集去重，managed 寫空陣列不會清除下層。
+- **「寫出」以原始設定為準**：managed 明寫 `failIfUnavailable: false` 會覆寫使用者的 `true`；蛇形鍵名（如 `allow_unsandboxed_commands`）與 camelCase 結果相同。
+- **專案層放寬的鎖定**：專案層（`.claude/settings.json`、`.claude/settings.local.json`、`ommd.*`）預設可以放寬。當有效的 `sandbox.enabled` 為 `true`，且 managed 或 `--settings` 明確寫出 `allowUnsandboxedCommands: false` 時，專案層的下列內容會被忽略：`enabled`、`failIfUnavailable: false`、`excludedCommands`、`filesystem.allowWrite`、`network.allowedDomains`、`network.proxy`、`allowAllUnixSockets: true`，以及 `permissions.allow` 中的 `SandboxNetworkAccess(…)` 與 `WebFetch(domain:…)`。專案層的 `denyRead`、`denyWrite` 照常生效。只寫在使用者設定檔的 `allowUnsandboxedCommands: false` 不會鎖定。
+- **`disallowedTools` 各層聯集**：任一層禁用，該工具就禁用；managed 寫 `[]` 不會解除使用者或專案的禁用。
+- 以上不是安全邊界：沙箱只涵蓋 Bash 命令，本節所述的合併規則只決定設定如何疊加。
 
 ## 專案 `.mcp.json` 伺服器的核准
 
@@ -111,9 +122,18 @@ v0.11.0 起（尚未出版），`sandbox.enabled: true` 時，Linux 與 WSL2 上
 
 搜尋上層目錄時，結果會略過被 `deny` 的檔案，不另外提示。
 
+### 工具清單與受限模式（v0.12.0 起，尚未出版）
+
+- **`--tools <工具…>`**：決定模型可用的內建工具，`-p`、互動模式、子代理與子命令都用同一份清單。`--tools ""` 表示沒有內建工具；`--tools default` 與未指定相同。未知名稱靜默忽略。名稱不分大小寫（`Read`、`read` 相同）。MCP 工具不受 `--tools` 影響，要關閉請用 `--disallowed-tools "mcp__*"`。
+- **設定檔 `tools`（已棄用）**：仍與 `--tools` 同效，互動模式與 `-p` 都生效，`--tools` 出現時覆寫設定檔；每個含此鍵的設定層在 stderr 印一行棄用警告。保留一版，下一個 minor 版本移除。請改用 `--tools`，或改用 `permissions.deny` 限制工具。
+- **`--disallowed-tools <工具>`**（裸名）：移除該工具，模型看不到。`--allowed-tools` 只影響是否要求核准，不會新增工具。
+- **`--restricted`**（部分實作）：移除內建的 `bash` 與 `webfetch`；只有 `--tools` 逐一指名才恢復。也可以用環境變數 `OMMD_RESTRICTED=1` 或 `CLAUDE_CODE_RESTRICTED=1` 啟用；設定檔的 `env` 不能啟用或關閉。
+  - **尚未限制**：設定來源（使用者、專案、local 設定檔仍會讀取）、檔案工具的範圍（仍可讀寫工作目錄以外的檔案）、以旗標帶入的 hooks、外掛與 MCP 伺服器（仍可執行命令）。
+  - **不要當成安全限制使用。** 需要隔離時，請在容器或虛擬機內執行 ommd。
+
 ### `fs` 工具已移除（D-182）
 
-v0.11.0 起（尚未出版），ommd 專有的 `fs` 工具已移除，主會話與子代理都不再提供。它的讀取、寫入、列出分別改用 Read、Write、Glob。
+v0.11.0 起，ommd 專有的 `fs` 工具已移除，主會話與子代理都不再提供。它的讀取、寫入、列出分別改用 Read、Write、Glob。
 
 | 原本寫 `fs` 的地方 | v0.11.0 起的行為 | 請改成 |
 |---|---|---|
@@ -157,12 +177,12 @@ v0.11.0 起（尚未出版），ommd 專有的 `fs` 工具已移除，主會話�
 
 `deny` 的檔案仍可能經由下列方式讀到或改到：
 
-- **符號連結**：v0.11.0 起（尚未出版）同時比對連結路徑與實際位置；v0.10.0 以前（含）只比對連結的名稱。
-- **Bash 指令**：v0.11.0 起（尚未出版），`deny` 與 `ask` 也適用常用的檔案指令與重新導向，但不是隔離機制；v0.10.0 以前（含）完全不檢查。請另外限制 Bash 工具，或使用作業系統的檔案權限。詳見 [主文件的「檔案路徑的權限規則」](../../docs/usage.md)。
+- **符號連結**：v0.11.0 起同時比對連結路徑與實際位置；v0.10.0 以前（含）只比對連結的名稱。
+- **Bash 指令**：v0.11.0 起，`deny` 與 `ask` 也適用常用的檔案指令與重新導向，但不是隔離機制；v0.10.0 以前（含）完全不檢查。請另外限制 Bash 工具，或使用作業系統的檔案權限。詳見 [主文件的「檔案路徑的權限規則」](../../docs/usage.md)。
 
 ## 互動模式的 markdown 顯示
 
-> v0.11.0 起，尚未出版。
+> v0.11.0 起。
 
 互動模式把助手回覆的 markdown 轉成終端樣式：
 
@@ -193,7 +213,7 @@ v0.11.0 起（尚未出版），ommd 專有的 `fs` 工具已移除，主會話�
 
 ## 互動模式的工具呼叫顯示
 
-> v0.11.0 起，尚未出版。
+> v0.11.0 起。
 
 每次工具呼叫顯示一列標頭與結果摘要，相鄰的呼叫之間空一列：
 
@@ -225,7 +245,7 @@ v0.11.0 起（尚未出版），ommd 專有的 `fs` 工具已移除，主會話�
 
 ## 互動模式的訊息與底部區
 
-> v0.11.0 起，尚未出版。
+> v0.11.0 起。
 
 - **你送出的訊息**：以 `❯ ` 開頭，整列灰底。折行與多行訊息的後續列縮排兩格，訊息與回覆之間空一列。改變視窗大小後，新印出的訊息使用新寬度，舊的不重畫。
 - **排隊中的訊息**：樣式相同，文字為灰色。

@@ -172,10 +172,10 @@ impl Collector<'_> {
         }
     }
 
-    /// 字詞展開後的文字；含未知內容或萬用字元的略過。
+    /// 字詞展開後的文字；含未知內容、萬用字元，或長到不可能是路徑的略過。
     fn texts(&self, word: &ShellWord, state: &State) -> Vec<String> {
         let pwd: Vec<_> = state.dirs.iter().map(|d| d.as_ref().map(|d| d.logical.as_path())).collect();
-        let words = braces(word).into_iter().flat_map(|w| state.vars.values(&w, self.home, &pwd));
+        let words = braces(word).into_iter().flat_map(|w| state.vars.values(&w, self.home, &pwd, &state.budgets.targets).0);
         let words = words.map(|w| tilde(&w, state.home.as_deref()));
         words.filter(|w| !w.0.is_empty() && !w.is_unknown() && !w.is_wild()).map(|w| w.text()).collect()
     }

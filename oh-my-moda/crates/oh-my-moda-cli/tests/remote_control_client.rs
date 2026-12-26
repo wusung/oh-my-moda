@@ -16,7 +16,8 @@ use assert_cmd::Command;
 const KEY: &str = "sa212-test-key";
 
 /// Start a fake server accepting one connection. It answers the handshake,
-/// echoes `echo: <line>` for each received line, and reports what it read.
+/// echoes `echo: <line>` plus the end-of-reply line (`\x04`) for each received
+/// line, and reports what it read.
 fn fake_server() -> (u16, mpsc::Receiver<Vec<String>>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let port = listener.local_addr().unwrap().port();
@@ -49,7 +50,7 @@ fn serve(stream: TcpStream) -> Vec<String> {
             Ok(0) | Err(_) => return seen,
             Ok(_) => {
                 let input = line.trim_end().to_string();
-                writer.write_all(format!("echo: {input}\n").as_bytes()).unwrap();
+                writer.write_all(format!("echo: {input}\n\u{4}\n").as_bytes()).unwrap();
                 seen.push(input);
             }
         }

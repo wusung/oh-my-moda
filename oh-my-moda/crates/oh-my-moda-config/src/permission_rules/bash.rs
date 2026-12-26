@@ -5,6 +5,9 @@
 //! - `allow`：白名單，每一段都要有規則，寫入的檔案另需核准。
 //! - `evaluated`：bash 會再計算一次的引數，以及不需要規則的測試式。
 //! - `segment`：切段、粗略切段與語法是否完整；`prefix`：`timeout`、`env` 等前綴，兩種判定各一份清單。
+//! - `inner`：`bash -c`、`eval`、`find -exec` 等執行的命令；`variants`：開頭的字詞可能為空或由變數指定時，實際執行的命令。
+//! - `external`：段落是否確定由外部程式執行；之後的唯讀段落才能免規則（D-172）。
+//! - `targets`：`tee`、`<` 存取的檔案與 acceptEdits 的檔案命令。
 //! - `writes`：重新導向的寫入目標；`advice`：啟動警告。
 //!
 //! 以實際執行的 shell 解讀（REQ-320 FR-320-08）：選用 bash 時只用 bash；退回 `sh` 時可能是 dash 或 bash，
@@ -13,19 +16,24 @@
 mod advice;
 mod allow;
 mod evaluated;
+mod external;
+mod inner;
 mod prefix;
 mod restrict;
 mod segment;
+mod targets;
+pub(crate) mod variants;
 mod writes;
 
 pub use advice::compound_allow_note;
-pub(crate) use restrict::{hidden, runs_text};
+pub(crate) use restrict::{hidden, runs_text, Hidden};
 pub use writes::Place;
 
 use std::cell::OnceCell;
 
-use super::{check_rule, parse_rule_parts, pattern_matches, RuleDecision};
+use super::{check_rule, is_open_allow, parse_rule_parts, pattern_matches, RuleDecision, RuleList};
 use crate::bash_script::ShellKind;
+use crate::tool_names;
 
 /// 一條 Bash 規則。
 struct Pattern<'r> {
@@ -41,9 +49,9 @@ impl Pattern<'_> {
 }
 
 /// 清單中的 Bash 規則；無法解析的規則不生效。
-fn patterns(rules: &[String]) -> Vec<Pattern<'_>> {
-    let parsed = rules.iter().filter_map(|rule| {
-        let (_, text) = parse_rule_parts(rule).filter(|(tool, _)| tool.eq_ignore_ascii_case("bash"))?;
+fn patterns(rules: &[String], list: RuleList) -> Vec<Pattern<'_>> {
+    let parsed = rules.iter().filter(|rule| !is_open_allow(rule, list)).filter_map(|rule| {
+        let (_, text) = parse_rule_parts(rule).filter(|(tool, _)| tool_names::matches(tool, "bash"))?;
         check_rule(rule).ok()?;
         let text = text.filter(|p| p != "*" && p != "**");
         // 先換成 ` *`，逐段比對時不必每次轉換
@@ -70,7 +78,7 @@ pub fn judge(
     command: &str,
     place: Option<&Place>,
 ) -> Judgement {
-    let (deny, ask) = (patterns(deny), patterns(ask));
+    let (deny, ask) = (patterns(deny, RuleList::Deny), patterns(ask, RuleList::Ask));
     let scoped = deny.iter().chain(&ask).find(|p| p.text.is_some());
     // 只解析一次；沒有帶範圍的規則時不需要解析
     let parsed = OnceCell::new();
@@ -87,11 +95,12 @@ pub fn judge(
         let note = "無法解析這個命令，不能確認是否命中這條規則；請檢查引號、括號是否成對";
         return done(RuleDecision::Ask(rule.rule.to_string()), Some(note.to_string()));
     }
-    let allow = patterns(allow);
+    let allow = patterns(allow, RuleList::Allow);
     if let Some(all) = allow.iter().find(|p| p.text.is_none()) {
         return done(RuleDecision::Allow(all.rule.to_string()), None);
     }
-    if allow.is_empty() {
+    // acceptEdits 的檔案命令相接時，沒有規則也可能放行（FR-153-36）
+    if allow.is_empty() && !place.is_some_and(|p| p.accept_edits) {
         return done(RuleDecision::Unmatched, None);
     }
     match allow::permits(command, shell, readings(), &allow, place) {

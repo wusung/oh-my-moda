@@ -4,6 +4,11 @@
 
 ## 交接機制（原 §4）
 - **送訊息**：`herdr agent prompt <pane_id> "<訊息>"` 送到目標角色的 pane。ommd（swe-ommd）不被 herdr 辨識為 agent：`herdr pane send-text <pane> "<訊息>" && herdr pane send-keys <pane> enter`。
+  - **通道定案（PROC-msg-channel 2026-12-26）**：角色間不用 SendMessage，不另建 inbox；內容寫交接單，通知一律 `herdr agent prompt`。
+  - 只是通知時**不帶 `--wait`**；回傳成功只代表已送出，不代表對方已讀。
+  - 回 `timeout`／`agent_prompt_stalled`：狀態未確認，不記 FAILED。先 `herdr agent get`、`herdr agent read` 查看；確認對方沒收到才由寄件者重送一次。
+  - 回 `agent_blocked`：沒有送出。不得代按對方的對話框；本輪結束前重送一次。
+  - 重送後仍無法確認：在該單 Reply 寫一行 `**通知狀態未確認：** <pane> <時間> <回傳碼>`（只在異常時寫，正常通知不寫，避免干擾 work_audit 的進展判斷）。
 - **交接單（Rule 5）**：內容一律寫成檔案 `handoff/<TaskID>-<slug>.md`，派工只送 `herdr agent prompt <pane> "請執行 <交接單絕對路徑>"`。
   - 一律用**絕對路徑**（接收方 cwd 與 worktree 不同，相對路徑會找錯檔）；送出前先 `ls` 確認存在；禁止 prompt 自己的 pane。違規 prompt 由 PreToolUse hook `scripts/hooks/herdr-prompt-guard.sh` 擋下。
   - 一律寫在專案根目錄 `/home/ubuntu/Workspace/oh-my-moda/handoff/`；寫到 `oh-my-moda/handoff/`、`oh-my-moda/docs/coordination/` 會被 `path-typo-guard.sh` 擋下。
@@ -28,7 +33,7 @@
 ```
 - **產出物位置**：設計／架構 `docs/architecture/`；提案／需求 `docs/requirements/`；SA 需求 `oh-my-moda/docs/requirements/sa/`；程式碼 各 crate 的 `src/`；測試 `tests/` 與 `docs/test-reports/`；平台／CI `ci/`、`infra/`；QA／稽核 `docs/qa/`；coordinator 紀錄 `docs/coordination/`；交接單 `handoff/`。
 - **確認收到**：接收方以同樣的 herdr 機制回一則短訊，含 Task ID 與狀態（`Received`／`Needs Clarification`／`Accepted`）。
-- **Done 稽核**：coordinator 巡邏每 24 小時執行 `scripts/done-audit.sh`，對 backlog 標 Done 的 swe 任務逐項核對事實：main 上的程式碼 commit、測試報告、QA 報告、無殘留分支、已經合入（task PR 紀錄 `handoff/<ID>-merge-platform*.md`／archive 已合入或 release tag 含該任務；舊流程看 `docs/integration/`）、已實際部署、驗收判定 PASS（qa 實測、PM 判定）；並隨機抽 1 項交 lead 獨立抽審（§4.2 D）。結果寫 `docs/coordination/done-audit.md`；不一致項目由 lead 決定改回 In Progress 或附理由維持。swe 宣稱完工不等於完工。
+- **Done 稽核**：coordinator 巡邏每 24 小時執行 `scripts/done-audit.sh`，對 backlog 標 Done 的 swe 任務逐項核對事實：main 上的程式碼 commit、測試報告、QA 報告、無殘留分支、已經合入（task PR 紀錄 `handoff/<ID>-merge-platform*.md`／archive 已合入或 release tag 含該任務；舊流程看 `docs/integration/`）、已實際部署、驗收判定 PASS（qa 實測、PM 判定）；並隨機抽 1 項交 lead 獨立抽審（§4.2 D）。結果寫 `docs/coordination/done-audit.md`；不一致項目由 lead 決定改回 In Progress 或附理由維持（裁決寫 `docs/coordination/done-audit-decisions-<日期>.md`，表格含「ID」欄、檔內寫「對象：…done-audit.md（<報告時間>…）」；之後同一 ID 的 ❌ 沒有新增欄位就不再計入、不再通知，2026-12-23）。swe 宣稱完工不等於完工。
 
 ## 派工與 Tool 使用寫法（原 §4.1）
 所有角色互相派工皆適用。
@@ -68,6 +73,8 @@
 |---|---|---|---|
 | PM → Lead | 提案可做技術審查 | 提案、範圍、驗收條件 | Lead 核准或退回釐清 |
 | Lead → swe-N | 設計核准；任務指派給特定 swe-N，檔案／crate 歸屬明確 | 設計規格、工具／框架決策、架構圖 | swe-N 回 Received 並開工 |
+| Lead → Architect | 跨模組設計題目、同一處反覆失敗、需要比較方案 | 題目、限制、已試過的做法 | architect 回 Received，結論寫在 Reply |
+| Architect → Lead | 設計或審查完成 | 建議、理由、被排除的方案、驗證方式 | Lead 採用或退回並寫理由 |
 | Lead → SA | 指派分析批次 | 分析批次 | SA 回 Received 並開始分析 |
 | Lead → PM | 設計決策影響範圍 | 設計決策紀錄、更新的架構 | PM 視需要更新提案 |
 | Platform → swe-N | 環境就緒／部署結果 | 環境資訊、build／deploy／install 結果 | swe-N 確認 build |

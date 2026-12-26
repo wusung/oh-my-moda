@@ -105,7 +105,7 @@ fn split_frontmatter(content: &str) -> anyhow::Result<(&str, &str)> {
 }
 
 /// A skill name must be a single safe path segment.
-fn validate_name(name: &str) -> anyhow::Result<()> {
+pub fn validate_name(name: &str) -> anyhow::Result<()> {
     if name.is_empty() {
         anyhow::bail!("skill name must not be empty");
     }
@@ -289,8 +289,8 @@ pub async fn execute_skill(skill: &SkillDefinition, args: &[String]) -> anyhow::
             .stderr(Stdio::piped())
             // Sanitised environment: only a minimal allowlist is passed through.
             .env_clear()
-            .env("PATH", std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".to_string()))
-            .env("HOME", std::env::var("HOME").unwrap_or_else(|_| skill.dir.display().to_string()))
+            .env("PATH", oh_my_moda_config::shell::path_or("/usr/bin:/bin"))
+            .env("HOME", oh_my_moda_config::settings_env::command_home().unwrap_or_else(|| skill.dir.clone()))
             .env("LANG", std::env::var("LANG").unwrap_or_else(|_| "C.UTF-8".to_string()))
             .env("OMMD_SKILL_NAME", &skill.name)
             .env("OMMD_SKILL_DIR", &skill.dir);

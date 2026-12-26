@@ -513,15 +513,37 @@ esac""")
         self.assertFalse(L.round_waiting(None))
 
     def test_approved_pushes_platform_merge(self):
-        """2026-12-12：PR APPROVED（task／fix／pr/*）→ 推 platform 執行 pr-merge.sh <分支>（worker 不合併）；有動作結果的列不推。"""
+        """2026-12-12：PR APPROVED（task／fix／pr/*）→ 推 platform 執行 pr-merge.sh <分支>（worker 不合併）；有動作結果的列不推。
+        2026-12-24：一輪一則列出全部 APPROVED（pump.sh 每 pane 每輪一則，逐 PR 推一輪只合一張）；擋出版的先、同級依編號。"""
         self.herdr("[]", "[]")
-        out = self.scan([("30", "SA-30-swe-1", H1, "PR APPROVED #30", ""), ("31", "pr/x", H2, "PR APPROVED #31", ""),
-                         ("32", "SA-32-swe-2", H1, "PR APPROVED #32", f"PR MERGED #32 {H2}")])
-        self.assertEqual([(x[0], x[1], x[2]) for x in out],
-                         [(f"pr-merge-30-{H1[:12]}", "600", L.PLAT_PANE), (f"pr-merge-31-{H2[:12]}", "600", L.PLAT_PANE)])
-        self.assertIn(f"bash {self.ctx.root}/scripts/pr-merge.sh SA-30-swe-1 2>&1 | tail -3", out[0][3])
-        self.assertIn("不要直接 gh pr merge", out[0][3])
-        self.assertIn("scripts/pr-merge.sh pr/x ", out[1][3])
+        rows = [("31", "pr/x", H2, "PR APPROVED #31", ""), ("30", "SA-30-swe-1", H1, "PR APPROVED #30", ""),
+                ("32", "SA-32-swe-2", H1, "PR APPROVED #32", f"PR MERGED #32 {H2}"), ("33", "FIX-v0110-y", H1, "PR APPROVED #33", "")]
+        out = self.scan(rows)
+        self.assertEqual(len(out), 1, out)
+        k, c, p, m = out[0]
+        self.assertTrue(k.startswith("pr-merge-batch-") and len(k) == len("pr-merge-batch-") + 12, k)
+        self.assertEqual((c, p), ("600", L.PLAT_PANE))
+        r = self.root
+        self.assertIn(f"1. PR #33（head {H1[:12]}）：`bash {r}/scripts/pr-merge.sh FIX-v0110-y 2>&1 | tail -3`", m, "出版線修正分支先")
+        self.assertIn(f"2. PR #30（head {H1[:12]}）：`bash {r}/scripts/pr-merge.sh SA-30-swe-1 2>&1 | tail -3`", m)
+        self.assertIn(f"3. PR #31（head {H2[:12]}）：`bash {r}/scripts/pr-merge.sh pr/x 2>&1 | tail -3`", m)
+        self.assertNotIn("PR #32", m)
+        self.assertIn("不要直接 gh pr merge", m)
+        self.assertIn("繼續下一張", m)
+        self.assertEqual(self.scan(list(reversed(rows)))[0][0], k, "同一組 (n, head) → 同一 key（與列順序無關）")
+        self.assertNotEqual(self.scan(rows[:2])[0][0], k, "清單變了 → 新 key（不等 600 秒冷卻）")
+        self.assertNotEqual(self.scan([(n, b, H2 if n == "30" else h, c_, a) for n, b, h, c_, a in rows])[0][0], k, "head 變了 → 新 key")
+
+    def test_approved_skips_merged_head(self):
+        """2026-12-24 #711：結果檔比合併舊（列仍是 APPROVED）→ head 已在 origin/main／main 的祖先就不列，不占其他 PR 的合併。"""
+        self.herdr("[]", "[]")
+        _, h = self.branch("SA-50-a", {"docs/a.md": "a\n"})
+        self.git("merge", "-q", "--no-ff", "-m", "Merge pull request #50", "SA-50-a")
+        out = self.scan([("50", "SA-50-a", h, "PR APPROVED #50", ""), ("51", "pr/y", H2, "PR APPROVED #51", "")])
+        self.assertEqual(len(out), 1, out)
+        self.assertNotIn("PR #50", out[0][3])
+        self.assertIn("1. PR #51", out[0][3])
+        self.assertEqual(self.scan([("50", "SA-50-a", h, "PR APPROVED #50", "")]), [], "只剩已合入的 → 不推")
 
     def test_worker_approved_not_merged(self):
         """worker 對 PR APPROVED 只跑 --check、不跑一般模式 pr-merge.sh（合併交 platform）。"""
@@ -1049,6 +1071,50 @@ class PumpTaskPR(Repo):
         r = subprocess.run([sys.executable, "-I", str(SCRIPTS / "py" / "pr_pump.py"), "--root", str(self.root), "main-direct", "--since-epoch", str(since)],
                            capture_output=True, text=True)
         self.assertIn(direct[:7], r.stdout)
+
+    def _changelog_merge(self, main_direct_code=False, changelog_code=False):
+        """changelog-x 從 main 開出 → main 經 PR 合入程式碼（可再加直接提交）→ main 併入 changelog-x → 主 tree 快轉 main；沒有 origin/main（尚未推送）。
+        → (since, 直接提交的 hash 或 None, 合併 commit 的 hash)"""
+        since = int(time.time()) + 5
+        os.environ["GIT_COMMITTER_DATE"] = f"@{since + 5} +0000"
+        self.addCleanup(os.environ.pop, "GIT_COMMITTER_DATE", None)
+        files = {"docs/changelog.md": "v\n"}
+        if changelog_code:
+            files["oh-my-moda/crates/x/src/z.rs"] = "\n"
+        w, _ = self.branch("changelog-x", files)
+        _, h = self.branch("SA-80-swe-1", {"oh-my-moda/crates/x/src/a.rs": "\n"})
+        self.git("merge", "-q", "--no-ff", "-m", "Merge pull request #8 from me/SA-80-swe-1", "SA-80-swe-1")
+        (self.ctx.handoff / "SA-80-merge-platform.md").write_text(f"**分支：** SA-80-swe-1\n**Head：** {h}\n{L.BODY_MARK}\nb\n")
+        direct = None
+        if main_direct_code:
+            self.write("oh-my-moda/crates/x/src/d.rs", "\n")
+            direct = self.commit("direct on main")
+        self.git("merge", "-q", "--no-edit", "main", cwd=w)
+        merge = self.git("rev-parse", "HEAD", cwd=w)
+        self.git("merge", "-q", "--ff-only", "changelog-x")
+        self.assertEqual(self.git("rev-parse", "main"), merge)
+        return since, direct, merge
+
+    def test_main_direct_changelog_merge(self):
+        """⑤ main 經 PR 合入程式碼後併入 changelog-x、快轉 main、尚未推送 → 合併 commit 與第二親代程式碼無差異，不報（d0654a3、9ff875d）。"""
+        since, _, merge = self._changelog_merge()
+        self.assertEqual(pr_pump.main_direct(self.ctx, since), "")
+
+    def test_main_direct_changelog_merge_direct_on_main_side(self):
+        """⑤ 不可只跳過：第二親代那側直接提交的程式碼照報；合併 commit 本身不報。"""
+        since, direct, merge = self._changelog_merge(main_direct_code=True)
+        out = pr_pump.main_direct(self.ctx, since)
+        self.assertIn(direct[:7], out)
+        self.assertNotIn(merge[:7], out)
+        self.assertNotIn("#8", out)
+        self.assertEqual(out.count("；"), 1, out)
+
+    def test_main_direct_changelog_branch_code(self):
+        """changelog 分支自己改了 crates → 合併 commit 與第二親代有差異 → 報出合併 commit。"""
+        since, _, merge = self._changelog_merge(changelog_code=True)
+        out = pr_pump.main_direct(self.ctx, since)
+        self.assertIn(merge[:7], out)
+        self.assertNotIn("#8", out)
 
     def test_main_ci_triage(self):
         """C4：合入後 main CI 轉紅（相對合併前基準是新失敗）→ MAIN-CI-fail-<sha>-triage.md；不 revert。PASS → 只記錄。"""

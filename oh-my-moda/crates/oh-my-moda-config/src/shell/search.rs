@@ -42,7 +42,7 @@ impl Search {
             login: std::env::var_os("SHELL").map(PathBuf::from),
             known: KNOWN.map(PathBuf::from).to_vec(),
             path: std::env::var_os("PATH").unwrap_or_default(),
-            working_dirs: crate::block::unresolved_working_directories(&cwd),
+            working_dirs: crate::block::working_directories(&cwd),
         }
     }
 

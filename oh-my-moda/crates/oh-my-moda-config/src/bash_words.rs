@@ -2,7 +2,7 @@
 //!
 //! ommd 以 bash 執行命令，沒有 bash 時用 `sh`（D-225）；只接受 dash 與 bash 結果相同的語法，
 //! 其餘一律回 `Err(Unsupported)`，呼叫端必須視為無法分類、不得放行。
-//! [`split_words`] 只認單一簡單命令；重導向、展開等語法由 D-172 在此擴充。
+//! [`split_words`] 只認單一簡單命令；[`home_word`] 另認 `$HOME`，供唯讀判定複核單一字詞（D-172）。
 //! [`last_command`] 另認管線與 `&&`、`||`、`;`、`&`、換行，只取最後一個命令，不可用於放行判斷。
 
 /// 一段文字的引號種類。
@@ -68,12 +68,13 @@ fn single_quoted(chars: &mut Chars) -> Result<String, Unsupported> {
 }
 
 /// 雙引號內反斜線只跳脫 `$`、反引號、`"`、`\`；其他字元前的反斜線保留。
-fn double_quoted(chars: &mut Chars) -> Result<String, Unsupported> {
+fn double_quoted(chars: &mut Chars, home: Option<&str>) -> Result<String, Unsupported> {
     let mut text = String::new();
     loop {
         match chars.next() {
             None => return Err(Unsupported("unclosed quote")),
             Some('"') => return Ok(text),
+            Some('$') if home.is_some() => text.push_str(home_value(chars, home)?),
             Some('$' | '`') => return Err(Unsupported("expansion")),
             Some('\\') => match chars.next() {
                 None => return Err(Unsupported("unclosed quote")),
@@ -88,18 +89,36 @@ fn double_quoted(chars: &mut Chars) -> Result<String, Unsupported> {
     }
 }
 
+/// `$` 之後恰為 `HOME` 時回傳它的值。
+fn home_value<'h>(chars: &mut Chars, home: Option<&'h str>) -> Result<&'h str, Unsupported> {
+    let rest = chars.as_str().strip_prefix("HOME").filter(|r| !r.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_'));
+    let (Some(rest), Some(home)) = (rest, home) else { return Err(Unsupported("expansion")) };
+    *chars = rest.chars();
+    Ok(home)
+}
+
+/// 單一字詞；`$HOME` 換成 `home`，視為一般文字（未加引號時記為 [`Quote::Escaped`]）。
+/// 呼叫端須確認 `home` 不含空白與萬用字元，否則 shell 會再切開。
+pub fn home_word(text: &str, home: &str) -> Result<Word, Unsupported> {
+    let mut words = scan(text, false, Some(home))?;
+    match (words.pop(), words.is_empty()) {
+        (Some(word), true) => Ok(word),
+        _ => Err(Unsupported("not a single word")),
+    }
+}
+
 /// 將單一簡單命令斷詞。字詞只以空格與 Tab 分隔（其他 Unicode 空白是一般字元）。
 pub fn split_words(command: &str) -> Result<Vec<Word>, Unsupported> {
-    scan(command, false)
+    scan(command, false, None)
 }
 
 /// 管線或複合命令中最後一個命令的字詞（SA-314）；結尾的分隔符號不算。
 pub fn last_command(command: &str) -> Result<Vec<Word>, Unsupported> {
-    scan(command, true)
+    scan(command, true, None)
 }
 
 /// `last_only`：遇到命令分隔符號時改為重新收集下一個命令，而不是回報不支援。
-fn scan(command: &str, last_only: bool) -> Result<Vec<Word>, Unsupported> {
+fn scan(command: &str, last_only: bool, home: Option<&str>) -> Result<Vec<Word>, Unsupported> {
     let mut words = Vec::new();
     let mut current: Option<Word> = None;
     let mut separated = false;
@@ -121,10 +140,11 @@ fn scan(command: &str, last_only: bool) -> Result<Vec<Word>, Unsupported> {
             }
             '#' if current.is_none() => return Err(Unsupported("comment")),
             '|' | '&' | ';' | '<' | '>' | '(' | ')' | '{' | '}' | '\n' => return Err(Unsupported("operator")),
+            '$' if home.is_some() => Segment { text: home_value(&mut chars, home)?.to_string(), quote: Quote::Escaped },
             '$' | '`' => return Err(Unsupported("expansion")),
             c if is_control(c) => return Err(Unsupported("control character")),
             '\'' => Segment { text: single_quoted(&mut chars)?, quote: Quote::Single },
-            '"' => Segment { text: double_quoted(&mut chars)?, quote: Quote::Double },
+            '"' => Segment { text: double_quoted(&mut chars, home)?, quote: Quote::Double },
             '\\' => match chars.next() {
                 None => return Err(Unsupported("trailing backslash")),
                 Some('\n') => return Err(Unsupported("line continuation")),

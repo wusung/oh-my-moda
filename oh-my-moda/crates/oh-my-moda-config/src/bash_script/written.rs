@@ -1,9 +1,9 @@
 //! 命令中的寫法（D-219）：權限規則依文字比對，需要引號、展開與重新導向的原文。
 
-use super::{ansi, ShellWord, Simple, UNKNOWN};
+use super::{ansi, is_mark, Ch, ShellWord, Simple, UNKNOWN};
 
 /// 一個簡單命令的寫法；開頭的保留字已去掉，與 [`Simple::words`] 同步。
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct Written {
     /// 與 [`Simple::words`] 一一對應。
     pub words: Vec<Token>,
@@ -13,7 +13,7 @@ pub struct Written {
 }
 
 /// 沒有命令名稱、但須與一般命令分辨的部分。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Heading {
     /// `for` 之後的字詞：變數名稱、`in` 與各個值。
     For(Vec<Token>),
@@ -37,7 +37,7 @@ impl Heading {
 }
 
 /// 一個字詞的寫法。
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct Token {
     /// 原文，含引號與反斜線。
     pub raw: String,
@@ -51,7 +51,11 @@ impl Token {
     /// 展開的部分全部是 `$'…'` 時，換成實際字元的內容。
     pub fn decoded(&self) -> Option<ShellWord> {
         let known = !self.expansions.is_empty() && self.expansions.iter().all(|e| e.starts_with("$'"));
-        known.then(|| ShellWord::literal(&self.plain))
+        known.then(|| {
+            // 內嵌腳本中，外層看不出內容的部分是代號
+            let chars = self.plain.chars().map(|c| Ch::new(if is_mark(c) { UNKNOWN } else { c }, false));
+            ShellWord(chars.collect())
+        })
     }
 
     pub(super) fn new(raw: String, word: &ShellWord, expansions: Vec<String>) -> Self {
@@ -61,7 +65,7 @@ impl Token {
             match ch.c {
                 UNKNOWN => {
                     let part = parts.next().map_or("", String::as_str);
-                    plain.push_str(ansi::decode(part).as_deref().unwrap_or(part));
+                    plain.push_str(ansi::ansi(part).as_deref().unwrap_or(part));
                 }
                 c => plain.push(c),
             }
@@ -85,7 +89,7 @@ pub fn assignment(raw: &str) -> Option<(&str, &str)> {
     raw[equals..].strip_prefix('=').map(|value| (&raw[..equals], value))
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Redirect {
     /// 前面有幾個字詞。
     pub at: usize,

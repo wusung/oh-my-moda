@@ -2,6 +2,14 @@
 
 本檔為出版規則正本（原 AGENTS.md Git Worktree §6）。
 
+## 版本控管停用（使用者 2026-12-25「tag release 卡住流程」；優先於本檔其餘各節與其他 reference 中的出版敘述）
+
+- 沒有版號線、release 分支、rc／正式版、tag、GitHub Release、出版計畫、凍結／排除／cherry-pick、rc 同意檔、cadence。git、PR、review、CI 照舊。既有 tag、release、分支保留不刪。
+- `release.sh` 任何模式只印 `RELEASE SKIP 版本控管已停用`；推進器、batch-done.sh、pr_merge.py 不再呼叫它；`release.yml`、`release-notes-sync.yml` 已移除。下方各節只是舊流程紀錄，腳本清理另案。
+- **部署跟隨 main**：push main（程式或 scripts／workflow 有變動）→ ci.yml `release-bin` 建置（版本欄位為固定佔位 `0.0.0-main.g<commit 9 碼>`，流程只用 commit hash 識別、不管理版號；attestation）→ 推進器規則 1 每 300 秒執行 `deploy-ommd.sh --main`（只部署 `crates`／`Cargo.*`／toolchain 有變動的較新 commit；`--rollback` 掉的版本不自動裝回；結果記 `docs/coordination/deploy-main.log`，FAIL → 推 triage）。
+- **Deployed 判定**：含該任務程式 commit 的 main commit 已部署到本機（`deploy_contains.py`／`is_deployed` 以祖先判定）。測試以 `ommd --version` 的 commit hash 辨識。
+- main 部署上的驗收 PASS 不因後續部署失效；任務本身程式改動造成的過期仍由 `acc_stale.py` a)～c) 判定。
+
 ## 觸發
 - `scripts/release.sh` 正常由 task／fix PR 合入 main 後觸發（`pr_merge.py` 合入後 `release.sh --dry-check`，WOULD-RUN 就背景執行；回退用批次則由 `batch-done.sh` 觸發）；推進器規則 1 在 main 有未出版程式碼且沒有進行中批次時補啟動（細節見「候選版」）。
 
@@ -117,7 +125,7 @@ bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh --clear
     - **報告**：本 rc 採用的 backport 分支中，鍵是 Task ID（不是 sha12）、且不在「任務」「含前版任務」的任務，另列一行 `- 回移任務：<ID…>（…）`。**不併入「- 任務：」**：release.sh `own`／`OWNER` 以各 rc 的「任務」歸線，併入會讓該任務歸本線、main 那份（例 D-180 的 PR #675，歸 v0.11.0）在新線變成「含前版任務」而不受新線門檻檢查。
     - **門檻 `--ids`**：`scripts/py/backport_ids.py gate <rc>`＝本 rc「任務」＋本線 rc.1～本 rc 報告中只由回移帶入的任務（「- 回移任務：」與舊報告的「- cherry-pick：<分支>（backport）」，分支名 `<TaskID>-backport-v<X.Y.Z>`；sha12 鍵不列），扣除本 rc「任務」「含前版任務」；累積整條線（下一個 rc 不再挑同一個 backport）。
     - **本線 PM 判定 PASS**（`scripts/py/line_verdict.py`，主線限定）：驗收檔 `oh-my-moda/docs/acceptance/<ID>.md`（main 上已 commit）中，標題寫到本線 rc（`v<X.Y.Z>-rc.N`）的最後一段是「## PM 判定」、段內最後判定行 `ACCEPTANCE PASS`、該 rc 與受檢 rc 的 tree 相同（標題另寫 commit 時須相符）→ 視同已判定，不看 backlog 狀態與判定時間（例 D-180：backlog In Progress 等 v0.11.0，「## PM 判定（2026-12-23，v0.10.0-rc.6 c840e208b）」PASS）。之後本線重驗未判、撤回、改判 FAIL，或沒有本線 PM 判定 → 照 backlog（未判定仍 WAIT）。PM 對某條線判定時，標題須寫明該 rc。
-  - **v0.8.0／v0.9.0 限定規則**（`scripts/py/promote_carry.py` `CARRY_LINES`；第一個 PR 只開 v0.8.0。v0.9.0 於 2026-12-23 開放：coordinator 依 rel-triage 11:00 第 3 點核對（`handoff/RELEASE-backport-ids-coordinator.md`），rc.9 報告漏列的 D-164、D-165、D-123、D-128、D-122、D-075 均已有 PM 判定、回歸 PASS 或只改測試，以人工核對代替先補門檻。v0.10.0 等「缺陷＠版號」標記上線後才開放，在那之前輸出與修改前完全相同）：
+  - **v0.8.0／v0.9.0／v0.10.0 限定規則**（`scripts/py/promote_carry.py` `CARRY_LINES`；第一個 PR 只開 v0.8.0。v0.9.0 於 2026-12-23 開放：coordinator 依 rel-triage 11:00 第 3 點核對（`handoff/RELEASE-backport-ids-coordinator.md`），rc.9 報告漏列的 D-164、D-165、D-123、D-128、D-122、D-075 均已有 PM 判定、回歸 PASS 或只改測試，以人工核對代替先補門檻。v0.10.0 於 2026-12-24 開放：PM 同意 #705 合入後即開，「缺陷＠版號」標記已上線，rel-triage 試算 OK 0.10.0-rc.6 c840e208b）：
     - **只含文件的合併不算交付**：本 rc 合併清單中屬於該任務的 main 合併（分支名解析出的 Task ID）全部沒動到產品程式碼（`oh-my-moda/` 下 `docs/`、`handoff/`、`tests/acceptance/`、頂層 `*.md` 以外），而且清單中動到產品程式碼的合併與本 rc 內不在任何正式版的程式提交（非 revert）訊息都沒提到它 → 門檻不列它（例：SA-070 只有 PR #161 文件合併）。出版報告「- 任務：」不改（release.sh `own`／`OWNER` 用它歸線），只在門檻過濾；沒有合併清單時不套用。
     - **沿用原判定**：tree 與前一個 rc 相同的 rc 併到前一個（有效 rc；例 v0.8.0-rc.18＝rc.17，PM 2026-12-23 `handoff/V080RC18-carryover-pm.md`），判定只需晚於有效 rc。判定早於有效 rc 時，取判定當時的本線 rc（tag 時間 ≤ 判定時間的最新 rc）；它是有效 rc 的祖先、且兩者之間沒有任何提交訊息提到該任務（cherry-pick 帶入、revert 撤回、backport 都帶 Task ID）→ 沿用（Done 與 Redo 都沿用），其他任務改動造成的退步由回歸條件把關。**判定早於本線 rc.1（當時部署的是他線 rc 或舊正式版）不沿用**（coordinator 裁決：保守），訊息 `WAIT <任務> 判定早於 rc（…；不沿用：<原因>）`。人工核對：`promote_gate.py … --explain` 把略過／沿用的任務印到 stderr。
 - 打完：main 上的計畫複製為 `docs/releases/vX.Y.Z-plan.md`（版號用完刪除該行，排除／納入／略過／Hotfix 保留）、背景 push、通知 lead 與 PM。
@@ -161,7 +169,7 @@ bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh --clear
 - **tag 推上 GitHub 就自動建立 Release**：`.github/workflows/release.yml`（`push` `v*` tag 觸發）在代管 runner 以該 tag 原始碼建置 `ommd`（`OMMD_VERSION`＝tag 版號，所以 Release 附的執行檔 `--version` 是正式版號；建置後驗 `--version` 完全等於 `oh-my-moda-cli <版號>` 或 `<版號> (oh my jet)`（PR #573 起，REBRAND-version-check 2026-12-22），否則 `RELEASE FAIL`；正式版的 asset 由推進器規則 1g 驗證後裝成本機主執行檔，見「正式版」節）、附 build provenance、上傳 `ommd-<tag>-x86_64-unknown-linux-gnu.tar.gz`＋`.sha256`。
 - 標題＝`oh my jet <tag>`（`release_notes.py title`；2026-12-20 前為 `ommd <tag>`）；既有 Release 重跑 workflow 時一併改標題。
 - rc → `--prerelease`；正式版 → 只有最大的正式版標 latest（補建舊版不搶）。
-- 內文＝main 上 `docs/changelog.md` 的 `## [oh my jet ]<tag>` 段落（`scripts/py/release_notes.py notes`）；changelog 晚於 tag 時先放預設說明，PM 寫入 main 後 `.github/workflows/release-notes-sync.yml` 自動更新所有 Release 內文。**改 Release 內文＝改 changelog**，不得在 GitHub 上手改。
+- 內文＝main 上 `docs/changelog.md` 的 `## [oh my jet ]<tag>` 段落（`scripts/py/release_notes.py notes`）；changelog 晚於 tag 時先放預設說明，PM 寫入 main 後 `.github/workflows/release-notes-sync.yml` 自動更新所有 Release 內文。`release.yml` 建立頁面後另有 `notes` job 重新 checkout main、以當下最新段落校正本版內文（與 release-notes-sync 同一 concurrency group 依序執行），所以 changelog 在 tag 之後、頁面建立之前合入（此時 release-notes-sync 找不到頁面）也會補上（v0.8.0 事件，handoff/RELEASE-notes-sync-race-coordinator.md）。**改 Release 內文＝改 changelog**，不得在 GitHub 上手改。
 - 補建或重建：`gh workflow run release.yml -f tag=<tag>`（既有 Release 會覆蓋附件並更新內文）。
 - agent 不得 `gh release create／edit／delete`（git-guard 擋）；Release 只由上述 workflow 建立與更新。
 - 過去（2026-12-09 前）本節寫「由 release.sh 以 gh release create 建立」，但 release.sh 從未實作，v0.1.x～v0.3.0 都沒有 Release 頁；v0.2.0、v0.3.0 已由 workflow 補建。

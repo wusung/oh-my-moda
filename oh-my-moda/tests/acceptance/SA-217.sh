@@ -3,6 +3,7 @@
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>。`ommd agent-prompt <代理> <提示詞>` 送到指定代理並顯示回應，不影響主工作階段。約 5 秒。
 # 2026-12-23 改寫：原腳本沒有載入 reviewer（REQ 的前提是「代理已載入」）也沒有 stub，AC-217-03 以讀原始碼帶過，且使用已不存在的 --label 旗標；
 #   改為 --agents 載入自訂代理＋127.0.0.1 stub（/chat/completions），逐條看實際送出的請求。
+# 2026-12-25 條件變更（REQ-217 FR-217-03 名稱部分比對、AC-217-04 多符合）：新增 5a／5b（載入 code-auditor 後 `audit` 結束碼 1、列出名稱、不送請求）；4c 改為檢核 label 欄位不參與比對。
 set -u; SB=${1:?沙盒}; BIN=$(command -v "${2:-ommd}") || { echo "找不到 ${2:-ommd}"; exit 2; }
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); cd "$SB" || exit 2
 SHELL=/bin/bash exec python3 -I - "$SB" "$BIN" "$HERE" SA-217 <<'PY'
@@ -48,7 +49,14 @@ check("3b", len(r) == 1 and mem0 == mem1 and mem0[0] == 0 and not left and grep(
 c = Case("a4"); r = ask(c, "sec-auditor", "QA-N"); r2ok = hit(c, r, "AUDITOR", "QA-N"); s1 = show(c, r); r = ask(c, "AUDIT", "QA-L"); s2 = show(c, r)
 check("4a", r2ok, "以名稱 `agent-prompt sec-auditor` → " + s1)
 check("4b", hit(c, r, "AUDITOR", "QA-L"), "以標籤 `agent-prompt AUDIT`（--help 的定義：不分大小寫比對代理名稱的一部分）→ " + s2)
-r = ask(c, "vault", "QA-F"); info("4c", "代理定義另給 \"label\":\"vault\" 時，`agent-prompt vault` → " + show(c, r))
+r = ask(c, "vault", "QA-F")
+check("4c", c.rc != 0 and not r and "vault" in c.err, "代理定義另給 \"label\":\"vault\"（FR-217-03：label 欄位不參與比對）時，`agent-prompt vault` → " + show(c, r))
+# 5：另載入 code-auditor。`audit` 同時符合兩個名稱（部分比對、不分大小寫、非精確）→ 結束碼 1、列出兩個名稱、不送請求；精確名稱 sec-auditor 仍成功
+AG5 = json.dumps(json.loads(AG) + [{"name": "code-auditor", "description": "程式安全", "prompt": "You are QA-SYS-CODEAUD."}], ensure_ascii=False)
+c = Case("a5"); r = ask(c, "audit", "QA-M", pre=("--agents", AG5))
+check("5a", c.rc == 1 and not r and "code-auditor" in c.err and "sec-auditor" in c.err, "已載入 code-auditor 與 sec-auditor，`agent-prompt audit` → " + show(c, r))
+r = ask(c, "sec-auditor", "QA-N2", pre=("--agents", AG5))
+check("5b", hit(c, r, "AUDITOR", "QA-N2"), "同時載入 code-auditor 時，`agent-prompt sec-auditor` → " + show(c, r))
 print("SKIP 5 cargo test --workspace：由 CI 判定，不在本腳本執行", flush=True)
 finish()
 PY

@@ -1,6 +1,6 @@
 # Claude Code 功能清單總表
 
-**已比對到 Claude Code：** v2.1.357
+**已比對到 Claude Code：** v2.1.358
 
 （上游 changelog 比對進度：`scripts/cc-changelog.sh` 列出比此版本新的版本；SA 逐版寫 REQ 或在「## Changelog 比對紀錄」記不適用，全部處理完才更新此行。）
 
@@ -346,6 +346,23 @@
 |內建供應商型錄|選擇供應商、輸入 API key 就能使用；型錄隨執行檔附帶、不連外；輸入金鑰前顯示主機，未查證者標示並排在最後；金鑰綁定登入時的主機【來源: 使用者 2026-12-24 指示；https://models.dev （MIT）；CC 無對應功能】|未實作|SA-369（前置 REQ-323 1b）|REQ-325-provider-catalog.md|
 |自訂供應商的 Anthropic Messages 協定|供應商層或模型層指定協定；認證標頭、thinking 形式、effort、快取與分頁清單【來源: https://platform.claude.com/docs/en/api/overview.md ；CC 無對應功能】|未實作|SA-370（前置 REQ-323 第 2 批）|REQ-326-anthropic-messages-providers.md|
 |企業網路設定（代理、自訂 CA、mTLS）|`NODE_EXTRA_CA_CERTS`、`CLAUDE_CODE_CERT_STORE`、`CLAUDE_CODE_CLIENT_CERT`／`KEY`、代理變數的優先順序與格式錯誤、`/status` 診斷【來源: https://code.claude.com/docs/en/network-config ；CC 2.1.357 實測】|部分（系統憑證庫、`HTTPS_PROXY`）；不讀 `NODE_EXTRA_CA_CERTS`、不支援 mTLS、代理網址錯誤時改為直接連線|待 PM 登錄|REQ-327-network-config.md|
+|執行 `rm` 時攔截家目錄與系統目錄|`eval`、管線接 `sh`、變數、`find -exec`、`xargs`、腳本檔等間接執行的 `rm`，在執行當下檢查展開後的路徑；家目錄、其上層、家目錄全部內容、根目錄與系統目錄一律拒絕，所有權限模式有效【來源: Claude Code changelog；CC 2.1.357 實測】|未實作（只有執行前判定）|D-256，目標 v0.12.0|REQ-328-rm-runtime-guard.md|
+|以企業啟動器執行背景行程|`CLAUDE_CODE_PROCESS_WRAPPER`、`processWrapper`：ommd 自行啟動的背景行程經由指定的啟動器執行；設定無效時拒絕啟動；專案層不得設定【來源: https://code.claude.com/docs/en/corporate-launcher ；CC 2.1.357 實測】|未實作（設定沒有作用也沒有提示）|SA-378|REQ-329-process-wrapper.md|
+|依工作內容建議外掛|marketplace 條目的 `relevance`：依目錄、命令、主機、檔案與套件相依顯示安裝建議，須由 managed 設定允許；`plugin validate` 檢查欄位【來源: https://code.claude.com/docs/en/plugins/relevance ；CC 2.1.357 實測】|未實作|SA-379（前置 SA-083、SA-164、SA-304）|REQ-330-plugin-relevance.md|
+|以測試案例評估外掛|`plugin eval`：案例與評分條件、沒有外掛的對照組、隔離執行、JSON 結果與 CI 結束碼【來源: https://code.claude.com/docs/en/plugin-evals ；CC 2.1.357 實測】|未實作；`plugin eval`、`plugin test` 只印出說明卻 exit 0|D-263（第 0 批）、SA-380|REQ-331-plugin-eval.md|
+|代理定義檔|`.claude/agents/*.md`、`~/.claude/agents/*.md`：位置與優先序、欄位、委派清單、`Agent(<名稱>)` 規則、`permissionMode` 與未受信任資料夾的限制【來源: https://code.claude.com/docs/en/sub-agents ；CC 2.1.358 實測】|未實作（代理檔不載入，也沒有提示）|SA-381、SA-382（前置 SA-035）；第 3、4 批待 PM 登錄|REQ-332-agent-definition-files.md|
+|外掛附的 MCP 伺服器、代理與命令|`.mcp.json`、`agents/`、`commands/` 與 manifest 對應欄位的載入、命名、變數、去重、政策與驗證；未支援的元件要提示【來源: https://code.claude.com/docs/en/plugins/components ；CC 2.1.358 實測】|未實作（只載入技能，其他元件無聲忽略；沒有技能的外掛無法載入）|SA-383～386|REQ-333-plugin-components.md|
+|外掛的設定值|`userConfig` 宣告、`plugin install --config`、`plugin configure`、`pluginConfigs` 與憑證庫、`${user_config.*}`、`CLAUDE_PLUGIN_OPTION_*`【來源: https://code.claude.com/docs/en/plugins/manifest-reference ；CC 2.1.358 實測】|未實作|SA-387～389（前置 REQ-333 第 1 批、REQ-221）|REQ-334-plugin-user-config.md|
+|輸入列游標移動與行內編輯|左右鍵、Home、End、Delete、`Ctrl+A/E/K/U/W/Y`、`Alt+B/F/D/Y`、`Ctrl+_`；字元與單字邊界、折行、捲動、貼上佔位符【來源: https://code.claude.com/docs/en/interactive-mode ；CC 2.1.358 實測】|未實作（只能在行尾輸入與刪除）|SA-396（前置 SA-303）|REQ-335-input-cursor-editing.md|
+|輸入歷史|↑↓、`Ctrl+P/N`、`Ctrl+R`；`~/.moda/history.jsonl` 的範圍、權限、停用與 purge【來源: https://code.claude.com/docs/en/interactive-mode ；CC 2.1.358 實測】|未實作|SA-397（前置 SA-396）|REQ-336-input-history.md|
+|安全分類器標記時的自動模型切換|請求被分類器標記時，依類別查表改用備援模型；`switchModelsOnFlag`；每次詢問或停用【來源: https://code.claude.com/docs/en/model-config.md ；CC 2.1.358 實測（設定鍵）；標記格式未實測】|未實作|SA-400（Blocked：標記格式未實測，付費驗收待使用者核准）|REQ-337-classifier-flag-fallback.md|
+|顯示、複製與通知偏好設定鍵|`autoScrollEnabled`、`syntaxHighlightingDisabled`、`copyOnSelect`、`copyFullResponse`、`diffTool`、`spellcheck`、`awaySummaryEnabled` 等 17 個鍵：讀取與驗證；無對應功能者接受不報錯並列不適用【來源: https://code.claude.com/docs/en/settings-reference.md（2026-12-25 擷取）；ommd 原始碼與 REQ 無命中】|未實作（PM 8d7f9e987 採用：只讀取與驗證；copy／scroll 路徑已查，見 REQ-338 OQ-1）|REQ-338-display-interaction-settings.md|
+|提交與 PR 歸屬、檢查點與 Bash 變更紀錄設定鍵|`attribution`（commit／pr／sessionUrl）、`includeCoAuthoredBy`（棄用）、`prUrlTemplate`、`fileCheckpointingEnabled`、`bashEditDiffEnabled`【來源: https://code.claude.com/docs/en/settings-reference.md（2026-12-25 擷取）；ommd 原始碼無命中】|未實作（PM 8d7f9e987 採用：OQ-1 延後 attribution 文字；OQ-3 讀 includeCoAuthoredBy）|REQ-339-attribution-checkpoint-settings.md|
+|組織託管 CLAUDE.md、公告與版本閘|managed `claudeMd`、`companyAnnouncements`、`requiredMinimumVersion`／`requiredMaximumVersion`（啟動時版本閘）【來源: https://code.claude.com/docs/en/settings-reference.md（2026-12-25 擷取）；ommd 原始碼無命中】|未實作（PM 8d7f9e987 採用：版本閘比較 ommd 版本）|REQ-340-managed-announcements-version-gate.md|
+|沙箱代理埠、外部工具路徑與巢狀沙箱鍵|`sandbox.network.httpProxyPort`、`socksProxyPort`（使用者自備 proxy 時停用 ommd 網域清單）、`sandbox.socatPath`（managed）、`sandbox.enableWeakerNestedSandbox`【來源: https://code.claude.com/docs/en/settings-reference.md（2026-12-25 擷取）；ommd 原始碼與 REQ 無命中】|未實作（SA-404，PM 2026-12-25 採用；OQ-2：SA 已依 sandbox-admin-config 修訂為 CC 的 managed 條件規則，待 PM 確認）|REQ-341-sandbox-proxy-tool-path-settings.md|
+|功能開關與外掛清單鍵|`enableWorkflows`、`disableBundledSkills`、`prependPlugins`／`appendPlugins`；`showThinkingSummaries` 不適用（無 Ctrl+O 展開與折疊 stub，PM 查核）【來源: https://code.claude.com/docs/en/settings-reference.md（2026-12-25 擷取）；ommd 原始碼與 REQ 無命中】|未實作|待 PM 分派（OQ-1 enableWorkflows 預設；OQ-2 思考顯示歸屬；OQ-3 使用者層條件）|REQ-342-feature-switch-plugin-list-settings.md|
+|沙箱違規報告抑制、受管讀取路徑與檢視模式鍵|`sandbox.ignoreViolations`、`sandbox.filesystem.allowManagedReadPathsOnly`、`viewMode`【來源: https://code.claude.com/docs/en/settings-reference.md（2026-12-26 重新擷取）；REQ-073 第 87 行已延後 ignoreViolations；ommd 原始碼與 REQ 無命中】|未實作（SA-406 Blocked，PM 2026-12-26 採用：違規報告延後；viewMode 不實作、只接受；skipWebFetchPreflight 核准不適用；FR-343-02 待 SA-340）|REQ-343-sandbox-violation-report-view-mode.md|
+|既有功能的設定鍵缺口（IDE、agent view、語音、跨機器）|`autoConnectIde`、`autoInstallIdeExtension`（REQ-041）、`disableAgentView`、`leftArrowOpensAgents`（REQ-084）、`voiceEnabled`（REQ-089）、`isolatePeerMachines`（REQ-148）【來源: https://code.claude.com/docs/en/settings-reference.md（2026-12-26 擷取）；ommd 原始碼與 REQ 完整鍵名無命中】|未實作（待 PM 分派；OQ-1 `/config` 顯示；OQ-2 voiceEnabled 是否實作）|REQ-344-feature-key-gaps-cc-2.1.358.md|
 
 ## Changelog 比對紀錄
 
@@ -450,6 +467,7 @@
 - v2.1.355 項目 1（Bug fixes and reliability improvements）：不適用：錯誤修復與可靠性改進，不涉新 ommd 能力
 - v2.1.356 項目 1（Bug fixes and reliability improvements）：不適用：錯誤修復與可靠性改進，不涉新 ommd 能力
 - v2.1.357 項目 1（Bug fixes and reliability improvements）：不適用：錯誤修復與可靠性改進，不涉新 ommd 能力
+- v2.1.358 Windows: Improved auto mode to check an `rm` in Git Bash whose target isn't written out：不適用：Windows 平台專屬，不在 ommd 實作範圍；其他平台上目標無法判斷的 `rm` 在 `auto` 模式送分類器，已由 REQ-289 FR-289-05 f 涵蓋
 - 官方文件巡檢 2026-12-20（commands 頁，cc-changelog UPTODATE v2.1.353）：`/export`、`/branch`、`/subtask`、`/security-review`、`/reload-plugins`＋`/reload-skills`、`/team-onboarding`：已建 REQ-277～REQ-282
 - 官方文件巡檢 2026-12-20 `/list-agents`：不適用：與 REQ-148 ListAgents 同一資料來源，建議 PM 吸收時併入 REQ-148 為斜線命令入口
 - 官方文件巡檢 2026-12-20 bundled skills（`/batch`、`/verify`、`/run-skill-generator`、`/update-config`、`/fewer-permission-prompts`、`/dataviz`、`/plugin-authoring`、`/artifact-capabilities`、`/artifact-diagramming`、`/motion`、`/slides`、`/whiteboard`、`/claude-approvals`、`/claude-in-chrome`）：不適用：skill 機制已由 REQ-006／REQ-007 涵蓋；個別內建 skill 內容屬 CC 產品內容（多數綁 claude.ai artifact／Chrome／Approvals），不在 ommd 指令範圍
@@ -625,5 +643,16 @@
 - 官方文件巡檢 2026-12-24 `network-config`：已建 REQ-327
 - 官方文件巡檢 2026-12-24 `server-managed-settings`：不適用：由 claude.ai 組織後台下發
 - 官方文件巡檢 2026-12-24 `plugins/cli-hints`：不適用：只適用 Anthropic 官方 marketplace 的外掛
-- 官方文件巡檢 2026-12-24 `corporate-launcher`（`CLAUDE_CODE_PROCESS_WRAPPER`）、`plugins/relevance`、`plugin-evals`：只讀了開頭，尚未判定，留待下一輪
+- 官方文件巡檢 2026-12-24 第二輪（cc-changelog UPTODATE v2.1.357）`corporate-launcher`、`plugins/relevance`、`plugin-evals`：全文讀完並實測，已建 REQ-329～REQ-331
+- 官方文件巡檢 2026-12-24 第二輪 等待時的內建提示、`spinnerTipsEnabled`、`spinnerTipsOverride`：ommd 沒有提示列；REQ-330 只涵蓋外掛建議與 `spinnerTipsEnabled` 對它的影響，其餘留待下一輪判定
 - 官方文件巡檢 2026-12-24 其餘未對到 REQ 的頁面：只以頁名比對，未逐頁閱讀；清單見 `sa-tmp/patrol-1224/pages-unreferenced.txt`
+- 官方文件巡檢 2026-12-24 第三輪（cc-changelog UPTODATE v2.1.358）`sub-agents`、`plugins/components`、`plugins/manifest-reference` 的代理檔、外掛元件與 `userConfig`：已建 REQ-332～REQ-334
+- 官方文件巡檢 2026-12-24 第三輪 `settings-reference`：以完整鍵名比對 REQ 全文，沒有出現的鍵列在 `sa-tmp/patrol-1224c/missing-keys.txt`。只處理了 `pluginConfigs`，其餘未判定；下一輪優先看 `requiredMinimumVersion`／`requiredMaximumVersion`、`claudeMd`、`companyAnnouncements`、`bashEditDiffEnabled`、`autoMode.classifyAllShell`、`sandbox.allowNestedUserNamespaces`、`sandbox.bwrapPath`、`spinnerTipsOverride`
+- 官方文件巡檢 2026-12-26（cc-changelog UPTODATE v2.1.358）設定鍵缺口：以完整鍵名比對 REQ 全文與 `crates/`，未命中者逐一判定。
+  - 新增 REQ-344：`autoConnectIde`、`autoInstallIdeExtension`（REQ-041）、`disableAgentView`、`leftArrowOpensAgents`（REQ-084）、`voiceEnabled`（REQ-089）、`isolatePeerMachines`（REQ-148）。
+  - 不適用：Chrome 與瀏覽器外部頁面（`claudeInChromeDefaultEnabled`、`allowClaudeInChromeWithManagedMcp`、`browserExternalPageTools`、`disableBrowserExternalNavigation`）：ommd 無 Chrome 整合。
+  - 不適用：Desktop、行動模擬器、Remote Control（`disableDesktopLocalSessions`、`desktopMcpServersListScope`、`disableMobileSimulatorTools`、`allowMobileSimulatorToolsOutsideSandbox`、`remoteControlAtStartup`、`disableRemoteControl`、`disableRemotePreviewScripts`）：ommd 無對應產品面。
+  - 不適用：Claude.ai 連接器與 Anthropic 登入（`allowAllClaudeAiMcps`、`disableClaudeAiConnectors`、`syncClaudeAiSkills`、`disableDirectMcpSkills`、`enforceAnthropicSignIn`、`forceLoginGatewayUrl`、`allowedAdminConsoleOrgUUIDs`、`allowNestedModelAccessUnderForceLogin`）：ommd 認證走 moda 端點（AGENTS 例外條款）。
+  - 不適用：SSH（`sshConfigs`、`sshHostAllowlist`、`sshHostCommands`）：ommd 無 CC SSH 會話；Windows（`wslInheritsWindowsSettings`、`disableWindowsBashCommandSplit`）：一期僅 Linux（deep links PM 裁決 2026-12-05）；`feedbackSurveyRate`：Anthropic 產品問卷，ommd 不發送。
+  - 已有條文提及（名稱命中）：`sandbox.credentials.*`、`sandbox.network.allowUnixSockets`、`strictAllowlist`、`enableWeakerNetworkIsolation`、`allowLocalBinding`（REQ-073）；`allowAppleEvents`、`allowMachLookup`（macOS，REQ-341／343 延後）；`strictPluginOnlyCustomization.*`（REQ-165）；`sandbox.network.allowLocalPorts`（REQ-269）。
+  - 需 PM 判定：`allowedProviders`、`gatewayInternalNetworks`（managed 供應商與閘道限制）、`agentPushNotifEnabled`、`forceRemoteSettingsRefresh`、`policyHelper.path`／`refreshIntervalMs`／`timeoutMs`（語意未讀官方頁面，未判定）。

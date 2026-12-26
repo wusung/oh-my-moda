@@ -29,8 +29,16 @@ pub(crate) struct SseAccumulator {
     saw_stop: bool,
 }
 
-fn usage_field(u: &Value, name: &str, prev: u64) -> u64 {
-    u.get(name).and_then(Value::as_u64).unwrap_or(prev)
+/// 以事件的 `usage` 更新 `prev`；事件沒有的欄位維持原值。
+fn merge_usage(prev: Usage, u: &Value) -> Usage {
+    let field = |name: &str, prev: u64| u.get(name).and_then(Value::as_u64).unwrap_or(prev);
+    Usage {
+        input_tokens: field("input_tokens", prev.input_tokens),
+        cache_creation_input_tokens: field("cache_creation_input_tokens", prev.cache_creation_input_tokens),
+        cache_read_input_tokens: field("cache_read_input_tokens", prev.cache_read_input_tokens),
+        output_tokens: field("output_tokens", prev.output_tokens),
+        stop_reason: prev.stop_reason,
+    }
 }
 
 impl SseAccumulator {
@@ -70,11 +78,7 @@ impl SseAccumulator {
         match event.get("type").and_then(Value::as_str) {
             Some("message_start") => {
                 if let Some(u) = event.pointer("/message/usage") {
-                    self.usage = Some(Usage {
-                        input_tokens: usage_field(u, "input_tokens", 0),
-                        output_tokens: usage_field(u, "output_tokens", 0),
-                        stop_reason: None,
-                    });
+                    self.usage = Some(merge_usage(Usage::default(), u));
                 }
             }
             Some("content_block_start") => {
@@ -93,12 +97,7 @@ impl SseAccumulator {
                     self.stop_reason = Some(r.to_string());
                 }
                 if let Some(u) = event.get("usage") {
-                    let prev = self.usage.unwrap_or_default();
-                    self.usage = Some(Usage {
-                        input_tokens: usage_field(u, "input_tokens", prev.input_tokens),
-                        output_tokens: usage_field(u, "output_tokens", prev.output_tokens),
-                        stop_reason: prev.stop_reason,
-                    });
+                    self.usage = Some(merge_usage(self.usage.unwrap_or_default(), u));
                 }
             }
             Some("message_stop") => self.saw_stop = true,
@@ -172,6 +171,13 @@ impl SseAccumulator {
     }
 }
 
+/// 還沒有換行的 `line` 是否已是完整的 `message_stop` 事件；端點可能省略最後的換行（D-244）。
+fn is_message_stop(line: &[u8]) -> bool {
+    let data = line.strip_prefix(b"data:").filter(|data| data.ends_with(b"}"));
+    let event = data.and_then(|data| serde_json::from_slice::<Value>(data).ok());
+    event.is_some_and(|event| event["type"] == "message_stop")
+}
+
 /// 一次 `/v1/messages` 串流請求。
 pub(super) struct StreamAttempt<'a, 's> {
     pub model: &'a AnthropicModel,
@@ -208,7 +214,7 @@ impl AnthropicModel {
             .map_err(|error| AttemptError { error, output })
     }
 
-    /// 讀完 SSE 本體並累積到 `acc`。
+    /// 讀取 SSE 本體並累積到 `acc`；收到 `message_stop` 就結束，不等連線關閉（D-244）。
     async fn read_sse(
         &self,
         response: reqwest::Response,
@@ -224,6 +230,12 @@ impl AnthropicModel {
             while let Some(pos) = buf.iter().position(|b| *b == b'\n') {
                 let line: Vec<u8> = buf.drain(..=pos).collect();
                 acc.feed_line(&String::from_utf8_lossy(&line), sink)?;
+                if acc.saw_stop {
+                    return Ok(());
+                }
+            }
+            if is_message_stop(&buf) {
+                break;
             }
         }
         if !buf.is_empty() {

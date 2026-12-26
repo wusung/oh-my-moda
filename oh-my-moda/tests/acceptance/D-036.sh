@@ -27,7 +27,9 @@ for line in sys.stdin:
         if mode == "hang-init": continue
         send({"jsonrpc": "2.0", "id": i, "result": {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}, "resources": {}}, "serverInfo": {"name": "d036", "version": "1"}}})
     elif meth == "tools/list":
-        send({"jsonrpc": "2.0", "id": i, "result": {"tools": [{"name": n, "inputSchema": {"type": "object"}} for n in ("echo", "boom", "slow")]}})
+        # echo 需宣告 text 參數，否則模型會以為不能傳參數（check 5 的模型呼叫依賴此欄位）
+        _sch = {"type": "object", "properties": {"text": {"type": "string"}}}
+        send({"jsonrpc": "2.0", "id": i, "result": {"tools": [{"name": n, "inputSchema": _sch if n == "echo" else {"type": "object"}} for n in ("echo", "boom", "slow")]}})
     elif meth == "tools/call":
         n = m["params"]["name"]; a = m["params"].get("arguments") or {}
         if n == "echo": send({"jsonrpc": "2.0", "id": i, "result": {"content": [{"type": "text", "text": "ECHO-D036:" + str(a.get("text", ""))}], "isError": False}})

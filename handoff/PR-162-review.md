@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-162-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** a0a25f99efabb7134f0dec7dbad44d74a8385e89
+**Review：** PASS
+
+SA-058（PR #162）僅新增 docs/notes/swe/SA-058.md（6 行，純文件筆記），未碰代碼，不會編譯問題，無正確性缺陷。實作（clap --chrome/--no-chrome，chrome_enabled() = chrome && !no_chrome，--no-chrome 優先；tests/no_chrome.rs 三則 AC 整合測試）已於分支歷史 65d398e2 併入，並經 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 通過（3 passed, 0 failed）。自動檢查：無巢狀目錄、無備份暫存檔、無衝突標記、無 scripts/hooks/.claude/.github/AGENTS.md 改動、無資源/策略路徑、無憑證。核對 REQ-058 / FR-058-01~03 / AC-058-01~03，差異無，無刪除既有行為，無與任務無關改動。判定 PASS，可合入 main。

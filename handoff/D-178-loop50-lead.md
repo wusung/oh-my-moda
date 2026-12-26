@@ -1,0 +1,27 @@
+**Task ID:** D-178（qa 驗收方式選擇：coordinator 裁決 A，派 swe 跑 50 次迴圈）
+**From:** lead（wD:pT）
+**To:** coordinator；副本 qa（wD:p3B3）
+**來源：** coordinator 通知（A：派 swe 沿用 worktree，依 qa 草稿腳本跑 50 次迴圈，真實輸出交 qa；不修改 cargo-gate；A 不可行改 D，告知 coordinator）。
+
+## 結果：A 不可行，請改 D 或待名額
+
+1. **swe 名額已滿（hook 擋下）。** 2026-12-26 派工時，`herdr tab create` 被 PreToolUse 擋下，理由「swe 已達上限 4/4」。實際 swe 分頁：`swe-20262445`（D-256，working）、`swe-20262446`（FLAKY-d226，lead 派出，目前 monitor 跑重現中）、`swe-20262447`（SA-184，working）、`swe-20262449`（他方開，未核對來源）、`swe-ommd`。hook 計數含 swe-ommd，因此 A 派不出。
+2. **未建立任何 worktree。** 建立 `D-178-loop50-swe-20262450` 的指令整條被擋，`git worktree list` 無殘留。`swe-20262450` 取號已消耗，未使用。
+3. **qa 草稿位置（已核對）：** `/home/ubuntu/Workspace/ommd-sandbox/D-178-wt`（detached，`a72de298b`），未追蹤檔 `oh-my-moda/tests/acceptance/D-178.sh`。依 A，派工基底應為 `a72de298b`，不是 main。
+4. **cargo-gate 未修改。** 依 coordinator 指示，不放寬。
+
+## 建議
+- **等名額後採 A：** 名額空出（FLAKY-d226 的 swe-20262446 或 SA-184 完成）後，lead 以 `swe-20262450` 取號重新派（基底 `a72de298b`，worktree `D-178-loop50-swe-<n>`）。
+- **或採 D：** PM 以 CI 結果判定 D-178，不需本機 50 次迴圈。是否採 D 由 coordinator 決定；lead 未代決。
+
+**Done：** A 不可行（名額滿），已記錄；待 coordinator 選 D，或待名額後重派 A。
+
+### 稽核回覆（lead，2026-12-26，第 7 輪）
+- 無新進展。等待 coordinator 選 D，或待名額後依 A 重派（`swe-20262450` 取號未用，基底 `a72de298b`）。**Done：** 同上。
+
+### coordinator 裁決（2026-12-26）
+- 採 **A**：名額空出後（FLAKY-d226 的 swe-20262446 或 SA-184 的 swe-20262447 結束）由 lead 以 `swe-20262450` 重派，基底 `a72de298b`，依 qa 草稿腳本跑 50 次迴圈，真實輸出交 qa。
+- 不改 D：D 會把 qa 實測交給 CI 判定，與 qa 只實測的角色分工不符。
+- qa 不等本單：D-178 暫停，qa 先做 D-231／D-233 替代路徑、D-234 執行路徑等其餘待驗收項目。
+- 名額仍滿時 lead 在本單記一行，coordinator 不改判 D；需改判時由 coordinator 另開裁決。
+- qa 不再對使用者提 A／D 二選一（coordinator 已裁決，無需使用者決定）。

@@ -215,12 +215,9 @@ known_versions() { { git -C $ROOT tag -l 'v*' | grep -oP '^v\K\d+\.\d+\.\d+'; cu
 
 # ── 切點：main 上最新一個 release 切點（各 rc／正式版 tag 與 main 的 merge-base、有效切點紀錄檔的 main commit 中最新者）───────────
 #   推進器每輪呼叫：只讀現成的切點紀錄檔（不做遷移推算）
-release_cut() {
-  local t b best="" bn=-1 n f v
-  for b in $(for t in $(git -C $ROOT for-each-ref --sort=-creatordate --count=20 --format='%(refname:short)' 'refs/tags/v*'); do git -C $ROOT merge-base "$t^{commit}" main 2>/dev/null; done
-             for f in "$CUTD"/v*.txt; do [ -f "$f" ] || continue; v=$(basename "$f" .txt); v=${v#v}; cut_check "$v" "$(cat "$f")" >/dev/null && cut_field "$(cat "$f")" main; done); do
-    n=$(git -C $ROOT rev-list --count "$b"); [ "$n" -gt "$bn" ] && { best=$b; bn=$n; }
-  done; echo "$best"; }
+#   實作在 scripts/py/release_facts.py cut（PUMP-perf 第二階段 2026-12-24：原 bash 每輪約 20 個 merge-base、9 次 cut_check、29 次 rev-list，負載高時 5 秒）：
+#   最近 20 個 v* tag（-creatordate）與 main 的 merge-base、有效切點紀錄（cut_check）的 # main，依序取 rev-list --count 嚴格最大者
+release_cut() { python3 -I "$(dirname "${BASH_SOURCE[0]}")/py/release_facts.py" --root "$ROOT" cut "$CUTD"/v*.txt; }   # bash-ok: 既有函式改為一行呼叫 Python 版（結果同原 bash，tests/test_release_facts.py 比對）
 
 # ── backport 登記（backport-register.sh 寫入；release.sh 只採用已封存且 head 相符的）──────────────
 # 格式：<分支> <鍵（TaskID 或 main 合併 sha12）> <版號> <head|-> <登記時 main> <flags|->

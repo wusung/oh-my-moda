@@ -9,6 +9,7 @@ use oh_my_moda_config::permission::bash_files::{self, Restriction};
 use oh_my_moda_config::permission_rules::bash::{judge, Judgement, Place};
 use oh_my_moda_config::permission_rules::RuleDecision;
 use oh_my_moda_config::settings::{PermissionMode, Settings};
+use oh_my_moda_config::settings_env::command_home;
 use oh_my_moda_config::shell;
 use serde_json::Value;
 use std::sync::Arc;
@@ -65,7 +66,8 @@ pub(super) fn noted(
 
 /// Bash 命令中命中 `Read(路徑)`、`Edit(路徑)` 的檔案（SA-323）。
 fn restricted_file(settings: &Settings, command: &str) -> Option<Restriction> {
-    let (cwd, home) = file_gate::cwd_and_home();
+    let (cwd, _) = file_gate::cwd_and_home();
+    let home = command_home(); // 命令的 `HOME` 可能由設定檔指定；規則的 `~` 仍是 ommd 的（D-145）
     bash_files::restriction(&settings.permissions, shell::current().kind(), command, &cwd, home.as_deref(), file_gate::roots)
 }
 

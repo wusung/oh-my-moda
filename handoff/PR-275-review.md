@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-275-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** f85f2e5c4b45566f43b447019b2e83c38fadfcb7
+**Review：** PASS
+
+摘要：SA-096 單一任務，符合 PR #275 驗收範圍與 PM 裁決（MVP 僅 FR-076-01 設定寫入/刪除，FR-076-02/04/06/07、NFR-076-03 延後）。新增 `/statusline` 子命令（寫入／刪除 `statusLine`，JSON round-trip 保留其他鍵、錯誤以 eprintln 回報）、`StatusLineSettings` 設定結構（refreshInterval 小於 1 視為 1，符合 NFR-076-04）、cli 命令分支與模組登記、`args.rs` 註解重排與檔尾換行修復、swe 筆記。未動 crates/ 外 .rs、無備份／暫存檔、無凭證、未碰 scripts／hooks／.claude／.github／AGENTS.md、無巢狀重複目錄、無衝突標記。cargo check/test/lint 與 main 可合併之結果以 CI／recover 判定為準；代碼層面未發現明顯正確性缺陷。

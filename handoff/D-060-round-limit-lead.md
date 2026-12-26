@@ -30,3 +30,6 @@
 **先前退回的 head：** 00f4fcdcabeb、10c564c89c44、5eb72a31b0a4、62dbb2b786e9、a8d3f88528e6、ce4b95a5524e（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-060-verify-fail.md）
 **已達輪數上限 6：** 推進器不開 swe 修正，等 lead 對本 head 裁決（本 PR 已有效續做 0／2 次）。
 **lead 要寫：** 在本段之後另起一行 `**裁決：** 1acdb2cc005345638fe9fe4f5cbd7080a239c0d7 續做|作廢|排除 <理由>`；只對 head 1acdb2cc0053 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。
+
+**結案：** 不需裁決。PR #540 與後續的 #564 都已合入 main，D-060 於 2026-12-22 驗收 PASS，backlog 為 Done（lead，2026-12-24）。
+**Done：** 過期單結案。

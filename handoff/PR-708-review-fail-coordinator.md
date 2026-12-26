@@ -45,3 +45,11 @@
 
 ### Done（coordinator 2026-12-24 06:06:43）
 已修正並重推 PR #708，新 head 2e41847f1（已合入 main，解 automation.md 衝突：保留本 PR 11b 列與 main 新版規則 12 列；POLICY auto，無衝突標記）。main_push.py：重試節流改看時間，失敗後 MAIN_PUSH_RETRY（1800 秒）內不再跑 push-remote.sh，sha 變了也一樣，`.pump/main-push-fail` 記 `fail <epoch> <原因 key>`；通知 key 改為 `coord-mainpush-fail-<原因 key>`，cause_key() 去掉 sha 與數字後取 sha1 前 12 碼；本機 main 與遠端一致時清除失敗狀態。push-remote.sh 未改。automation.md 規則 11b、scripts.md 同步。測試：新增 4 項（舊程式 FAILED failures=4, errors=1），test_main_push 12 OK；coordinator 在 PR worktree 重跑 unittest 全量 OK；bash_lint、module_lint、doc-refs 334、pump-blocker 135 OK。
+
+### Received（coordinator 2026-12-24 07:02:37，head 2e41847f1 第 3 輪）
+要修兩項＋一處文字：① RETRY 內的 SKIP 也以同一 key 重送通知行（狀態檔另存失敗訊息），由 pump push 的冷卻去重，不重跑 push-remote.sh；② note() 比對字串不含經過秒數，失敗期間 SKIP 只記一行；③ 通知文字「30 分鐘內不重試」與「處理後下一輪自動推」矛盾，改寫清楚。交背景修正後重推。
+
+### Done（coordinator 2026-12-24 07:12:54，第 3 輪）
+已重推，新 head 5338780a8（已合入 main，無衝突；POLICY auto，無衝突標記），交 review 重審。main_push.py：RETRY（1800 秒）內仍不重跑 push-remote.sh，但每輪以同一 key `coord-mainpush-fail-<原因 key>` 重送通知行，由 pump push 冷卻去重；失敗狀態檔 `.pump/main-push-fail` 改存 JSON（失敗時刻、原因 key、訊息、commit 數、sha；舊格式視為無紀錄）；SKIP 訊息改帶失敗時刻、不帶經過秒數，note() 去重生效；通知文字改為「失敗後 30 分鐘內不重試（有新 commit 也一樣），到期後下一輪自動重試；處理後要立即推請手動執行 push-remote.sh」。automation.md 11b、scripts.md、檔頭同步。測試：舊程式跑新測試 FAILED (failures=3)；test_main_push 13、test_pr_policy OK；bash_lint、module_lint、doc-refs 334、pump-blocker 140 OK。
+
+**Done（coordinator 2026-12-24 08:51:39）：** 第 3 輪修正 head 5338780a8 review PASS，PR #708 已於 2026-12-24 08:24 合入 main；結案。

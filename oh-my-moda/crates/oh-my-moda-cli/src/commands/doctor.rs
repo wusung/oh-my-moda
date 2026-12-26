@@ -10,9 +10,10 @@ mod checks;
 
 use crate::*;
 
+pub(crate) use checks::truthy;
 use checks::TRAFFIC_ENV;
 use oh_my_moda_config::managed_path::{managed_settings_path, SYSTEM_MANAGED_SETTINGS};
-use oh_my_moda_config::settings::{Settings, SettingsReport};
+use oh_my_moda_config::settings::{AccessDenied, Settings, SettingsReport};
 use std::env;
 use std::fmt::Write;
 use std::net::{TcpStream, ToSocketAddrs};
@@ -48,7 +49,8 @@ pub(crate) async fn run() {
     writeln!(out, "Search: {search}").unwrap();
     let paths: Vec<PathBuf> = report.sources.iter().map(|s| s.path.clone()).collect();
     let settings_json = checks::settings_json(&paths);
-    let auto = checks::auto_updates_status(&|k| env::var(k).ok(), &settings_json);
+    let settings_json = checks::applied_env(settings_json);
+    let auto = checks::auto_updates_status(&checks::shell_env, &settings_json);
     writeln!(out, "Auto-updates: {auto}").unwrap();
     writeln!(out, "Auto-update channel: {}", checks::auto_update_channel(&settings_json)).unwrap();
     writeln!(out, "Last update attempt: not recorded — ommd update does not keep an attempt log").unwrap();
@@ -74,6 +76,9 @@ pub(crate) async fn run() {
 
     writeln!(out, "\nThis machine").unwrap();
     writeln!(out, "{}", checks::shell_lines()).unwrap();
+    let rm_guard = checks::rm_guard_line();
+    issues += usize::from(rm_guard.contains(": failed"));
+    writeln!(out, "{rm_guard}").unwrap();
 
     writeln!(out, "\n{}", summary_line(issues)).unwrap();
     writeln!(out, "\nTo re-check after changing settings or environment, run ommd doctor again.").unwrap();
@@ -151,17 +156,21 @@ fn api_connectivity_line(settings: &Settings) -> String {
         return format!("- Not tested: {TRAFFIC_ENV} is set");
     }
     let endpoint = settings.model_endpoint_or_default();
-    // D-113：連線測試不帶金鑰，照常執行；另外標示模型請求會被拒絕。
-    let untrusted = match settings.untrusted_endpoint() {
-        Some(b) => format!(" (not trusted: set by {}; your API key will not be sent)", b.settings_file.display()),
+    // D-113、D-242：連線測試不帶金鑰，照常執行；另外標示模型請求會被拒絕。
+    let blocked = match settings.endpoint_problem() {
+        Some(AccessDenied::ModaKey(b)) => format!(
+            " (blocked: the endpoint comes from ANTHROPIC_BASE_URL, but the key comes from {}; set OMMD_BASE_URL to use it)",
+            b.key_label()
+        ),
+        Some(AccessDenied::UntrustedEndpoint(b)) => format!(" (not trusted: set by {}; your API key will not be sent)", b.settings_file.display()),
         None => String::new(),
     };
     let Some(addr) = endpoint_socket_addr(&endpoint) else {
-        return format!("- {endpoint}: failed (invalid endpoint){untrusted}");
+        return format!("- {endpoint}: failed (invalid endpoint){blocked}");
     };
     match TcpStream::connect_timeout(&addr, Duration::from_secs(API_PROBE_TIMEOUT_SECS)) {
-        Ok(_) => format!("- {endpoint}: OK{untrusted}"),
-        Err(e) => format!("- {endpoint}: failed ({e}){untrusted}"),
+        Ok(_) => format!("- {endpoint}: OK{blocked}"),
+        Err(e) => format!("- {endpoint}: failed ({e}){blocked}"),
     }
 }
 

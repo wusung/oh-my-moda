@@ -301,3 +301,18 @@ fn subagent_system_prompt_contains_subagent_suffix() {
     );
     assert!(parts.contains("You are running as agent type 'code-review'"));
 }
+
+/// 名稱對照曾誤寫成 `exitreeworktree`，指定工具清單時得不到 `ExitWorktreeTool`（D-249）。
+#[test]
+fn worktree_tools_are_found_by_name() {
+    let settings = Arc::new(Settings::default());
+    let find = |name: &str| {
+        let manager = Arc::new(crate::subagent::SubagentManager::new(Settings::default()));
+        let plan_mode = crate::plan_mode::PlanModeState::new(settings.permissions.mode);
+        get_tools_by_names(&[name.to_string()], manager, Arc::clone(&settings), &plan_mode).iter().map(|t| t.name()).collect::<Vec<_>>()
+    };
+    assert_eq!(find("EnterWorktree"), ["EnterWorktreeTool"]);
+    assert_eq!(find("ExitWorktree"), ["ExitWorktreeTool"]);
+    assert_eq!(find("ExitWorktreeTool"), ["ExitWorktreeTool"]);
+    assert!(find("exitreeworktree").is_empty());
+}

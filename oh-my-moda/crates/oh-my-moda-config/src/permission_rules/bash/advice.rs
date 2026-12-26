@@ -3,6 +3,7 @@
 use super::segment::text_from;
 use crate::bash_script::{parse, Item};
 use crate::permission_rules::{parse_rule_parts, RuleList};
+use crate::tool_names;
 
 /// 不需要規則的內建命令，建議寫法中略過。
 const NO_RULE: [&str; 6] = ["cd", "echo", "false", "printf", "pwd", "true"];
@@ -10,7 +11,7 @@ const NO_RULE: [&str; 6] = ["cd", "echo", "false", "printf", "pwd", "true"];
 /// allow 規則含 `*` 與未加引號的分隔符號時的提醒；其他規則回 `None`。
 pub fn compound_allow_note(rule: &str, list: RuleList) -> Option<String> {
     let (tool, pattern) = parse_rule_parts(rule).filter(|_| list == RuleList::Allow)?;
-    let pattern = pattern.filter(|p| tool.eq_ignore_ascii_case("bash") && p.contains('*'))?;
+    let pattern = pattern.filter(|p| tool_names::matches(&tool, "bash") && p.contains('*'))?;
     let pattern = pattern.strip_suffix(":*").map(|base| format!("{base} *")).unwrap_or(pattern);
     let (items, _) = parse(&pattern);
     if !items.iter().any(|i| matches!(i, Item::Op(_))) {

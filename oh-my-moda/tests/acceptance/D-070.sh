@@ -106,13 +106,14 @@ ent() { tm send-keys -t "$1" Enter; }
 wt()  { local i; for i in $(seq 1 $(( $3 * 5 ))); do hist "$1" | grep -E -- "$2" >/dev/null && return 0; sleep 0.2; done; return 1; }
 echo "  ROOT=$ROOT；stub=$URL；$(timeout 30 "$BIN" --version </dev/null 2>&1 | head -1)"
 
-A='{"permissions":{"defaultMode":"auto"}}'; B='{"turns":[{"tool":"bash","input":{"command":"echo hello"}},{"text":"STUB-DONE"}],"classifier":"deny"}'
+A='{"permissions":{"defaultMode":"auto"}}'; # 2026-12-24 修正（REGRESS-37f7cf48f 第 4 項；PM Q1）：echo 為唯讀，rc.1 依 D-172 不送分類器；改用非唯讀 touch，執行與否以 hello.txt 是否建檔判定。
+B='{"turns":[{"tool":"bash","input":{"command":"touch hello.txt"}},{"text":"STUB-DONE"}],"classifier":"deny"}'
 mk pa "$A" "$B"; mk no "$A" "$B"; mk nojson "$A" "$B"; mk nosj "$A" "$B"; mk cli '{}' "$B"; mk down "$A" "${B/\"deny\"/\"500\"}"; mk allow "$A" "${B/\"deny\"/\"allow\"}"
-mk deny '{"permissions":{"defaultMode":"auto","deny":["Bash(echo hello)"]}}' "$B"; mk tpa "$A" "$B"; mk tno "$A" "$B"
+mk deny '{"permissions":{"defaultMode":"auto","deny":["Bash(touch hello.txt)"]}}' "$B"; mk tpa "$A" "$B"; mk tno "$A" "$B"
 ( run pa --permission-prompts auto -p "run echo hello" & run no -p "run echo hello" & run nojson --output-format json -p "run echo hello" & run nosj --output-format stream-json -p "run echo hello" & wait )
 ( run cli --permission-mode auto -p "run echo hello" & run deny --permission-prompts auto -p "run echo hello" & run down -p "run echo hello" & run allow -p "run echo hello" & wait )
 for t in pa no nojson nosj cli deny down allow; do echo "  [$t] rc=$(rc $t) 分類器請求=$(ncls $t) tool_result=「$(tr1 $t)」"; done
-hello() { req "$1" 'select(.kind=="main")|.results[]|select(.is_error!=true)|.text' | grep -q hello; }
+hello() { [ -e "$ROOT/$1/proj/hello.txt" ]; }   # 2026-12-24：以 touch 建檔判定「已執行」（非唯讀命令）
 OV='--permission-mode bypassPermissions.*acceptEdits'
 # 1 明示 --permission-prompts auto：不走分類器、直接核准；啟動警告與行為一致
 W=$(grep -m1 'auto-approved' "$ROOT/out/pa.err" | cut -c1-160); echo "  [pa] 警告：$W"

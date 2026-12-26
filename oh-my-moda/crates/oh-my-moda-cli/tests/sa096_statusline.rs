@@ -101,7 +101,7 @@ fn ac076_01_02_shows_output_and_passes_session_json() {
     assert!(text.contains("[test]"), "status line output missing:\n{text}");
     let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&dump).unwrap()).unwrap();
     assert!(v["model"]["display_name"].is_string(), "{v}");
-    assert!(v["context_window"]["used_percentage"].is_number(), "{v}");
+    assert_eq!(v["context_window"].get("used_percentage"), Some(&serde_json::Value::Null), "第一次回應前沒有百分比：{v}");
     assert!(v["workspace"]["current_dir"].is_string(), "{v}");
     assert!(v["session_id"].is_string(), "{v}");
     assert!(v["version"].is_string(), "{v}");

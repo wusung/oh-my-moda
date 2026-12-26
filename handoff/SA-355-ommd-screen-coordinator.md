@@ -59,3 +59,37 @@
 - 待辦：合入後重新載入常駐 ommd-agent-report.sh；B1 合入後以該建置沙盒實擷核對（要求 4），之後寫 Done。
 
 **進度（coordinator 2026-12-24 01:32:22）：** PR #738 已合入 main（195bfbdf6，head 8a9052110）。常駐 ommd-agent-report.sh 重新載入：舊 PID 882926（12-23 23:28:59 啟動，內容與 main 不同）送 TERM，coordinator-watch.sh（PID 882919）keep 迴圈重啟為 PID 827856（2026-12-24 01:32:07），/proc/827856/fd/255 與 main 版逐位元相同、`grep -c ommd_screen.py` = 3；patrol.log 01:32:07 `[ommd-report] wD:pDM → idle`。剩要求 4：B1 建置實擷核對後寫 Done。
+
+**進度（coordinator 2026-12-24 08:51:39）：** 剩要求 4（B1 合入後以該建置沙盒實擷核對）。B1 尚未合入／部署，合入後由 coordinator 實擷核對再寫 Done。
+
+**進度（coordinator 2026-12-24 10:32:52）：** 仍待要求 4（B1 合入並部署後以該建置沙盒實擷核對）；B1 尚未出現在部署版，下一次部署後由 coordinator 核對再寫 Done。
+
+**進度（coordinator 2026-12-24 13:51:32）：** 仍待要求 4（B1 合入並部署後以該建置沙盒實擷核對）；相關判讀修正 #738、#745 皆已合入並生效。下一次含 B1 的部署後核對再寫 Done。
+
+**進度（coordinator 2026-12-24 14:58:09）：** 要求 4 仍待 B1：backlog SA-355 為 Pending（2026-12-24「B1 可派」，尚未派 swe、無 B1 PR）。判讀腳本 #738、#745 已合入生效。B1 PR 完成後以該建置沙盒實擷核對再寫 Done；在此之前本單無 coordinator 可執行的步驟。
+
+**Done（coordinator 2026-12-24 17:00:23）：** 要求 1～3、5 完成（#738 195bfbdf6、#745 a5d51860b 合入並生效，常駐 ommd-agent-report.sh 已核對）。要求 4（B1 建置實擷核對）因 SA-355 仍 Pending、B1 未派工無法在本單推進，已交 lead 在 B1 派工單加「PR 開出後通知 coordinator 實擷核對」一步：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-355-B1-screen-verify-lead.md 。屆時核對結果另寫回本單。
+
+**進度（coordinator 2026-12-24 19:07:06）：** B1 已派工（/home/ubuntu/Workspace/oh-my-moda/handoff/SA-355-swe-20262389.md，第 66 行已含「PR 開出後由 lead 通知 coordinator 實擷核對」），尚無 PR。要求 4 等 lead 通知後以該建置執行；在此之前本單無可推進項目。
+
+**進度（coordinator 2026-12-24 20:10:30）：** B1 派工單（SA-355-swe-20262389.md）仍在進行、尚無 PR；要求 4 等 lead 通知後實擷核對。本單本輪無可推進項目。
+
+**進度（coordinator 2026-12-24 21:33:16）：** B1 派工單仍在進行，尚無 PR；要求 4 仍等 lead 通知。本輪無可推進項目。
+
+**進度（coordinator 2026-12-24 22:37:04）：** B1 派工單（SA-355-swe-20262389.md）仍無 PR；要求 4 等 lead 通知實擷核對。本輪無可推進項目。
+
+**進度（coordinator 2026-12-25 00:31:49）：** B1 派工單仍無 PR；要求 4 等 lead 通知實擷核對。本輪無可推進項目。
+
+**進度（coordinator 2026-12-25 05:29）：** B1 派工單仍無 PR；要求 4 仍等 lead 通知實擷核對。本輪無可推進項目。
+
+**進度（coordinator 2026-12-25 06:35）：** B1 派工單（SA-355-swe-20262389.md）仍無 PR；要求 4 等 lead 通知實擷核對。本輪無可推進項目。
+
+**進度（coordinator 2026-12-25 07:40）：** B1 派工單（SA-355-swe-20262389.md）仍無 PR；要求 4 等 lead 通知實擷核對。本輪無可推進項目。
+
+**進度（coordinator 2026-12-25 09:56）：** 本輪無新證據，無可推進項目；待辦與前次一致（見上方進度行）。
+
+**進度（coordinator 2026-12-25 17:20）：本單 SA-355 B1 的 swe 單（SA-355-swe-20262389.md）尚無 Reply；coordinator 未見其 PR 紀錄。PR #729 已合併（前置）。待 swe 交件後再 review；未寫 Done。**
+
+**進度（coordinator 2026-12-25 20:10）：** 本輪無新進展：swe 單 SA-355-swe-20262389.md 仍無 Reply，coordinator 看不到對應 PR；未寫 Done。
+
+**進度（coordinator 2026-12-25 20:50）：** 本單 SA-355 B1 的 swe 單仍無 Reply，無 PR 紀錄；未寫 Done。

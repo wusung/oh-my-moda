@@ -62,6 +62,16 @@ impl FileChange {
         Some(Self { action, path: path.to_string(), links_to: links_to(Path::new(path)), unknown, content })
     }
 
+    /// 工具實際開啟的位置。
+    pub(super) fn path(&self) -> &str {
+        &self.path
+    }
+
+    /// `Create file`、`Overwrite file` 或 `Edit file`。
+    pub(super) fn action(&self) -> &'static str {
+        self.action
+    }
+
     pub fn summary(&self) -> String {
         format!("{}: {}", self.action, self.path)
     }
@@ -150,7 +160,7 @@ pub(crate) fn read_regular(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
 }
 
 fn links_to(path: &Path) -> Option<String> {
-    let cwd = std::env::current_dir().unwrap_or_default();
+    let cwd = crate::exec_cwd::current().unwrap_or_default();
     match resolve_path(path, &cwd) {
         Some(real) if real == cwd.join(path) => None,
         Some(real) => Some(real.to_string_lossy().into_owned()),

@@ -5,7 +5,8 @@
 #   第 1 輪 tool_use read(檔案) → 第 2 輪 tool_use edit，old_string＝Read 所見三行（command/args/timeout）以 LF 串接
 #   （即模型依 Read 輸出逐字複製、不含 \r 的典型行為，原缺陷觸發點）→ 若 tool_result 為錯誤，stub 以相同參數重試（最多 3 次，
 #   模擬原症狀「卡在重試」）→ 成功後回 SA209-DONE。
-# 在沙盒內產生 CRLF／BOM+CRLF／LF 三份 .mcp.json；檢查 a 無 "String not found"、b Edit 只呼叫 1 次且 rc=0、c 檔案正確修改且換行／BOM 保留。
+# 2026-12-24 修正（REGRESS-37f7cf48f 第 5 項）：.mcp.json 在受保護清單（permission/protected/names.rs，D-135），-p 寫入會被拒；改用 notes.txt，CRLF／BOM 行為判定不變。
+# 在沙盒內產生 CRLF／BOM+CRLF／LF 三份 notes.txt；檢查 a 無 "String not found"、b Edit 只呼叫 1 次且 rc=0、c 檔案正確修改且換行／BOM 保留。
 . "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 REAL_HOME=$HOME
@@ -123,11 +124,11 @@ mk_cfg() { # $1=檔案 $2=crlf|lf $3=bom|nobom
 }
 
 # case <編號> <名稱> <crlf|lf> <bom|nobom> [old_string 換行 lf|crlf，預設 lf]
-case_run() { local id=$1 c=$2 eol=$3 bom=$4 oe=${5:-lf} f="$ROOT/proj/$2/.mcp.json"
+case_run() { local id=$1 c=$2 eol=$3 bom=$4 oe=${5:-lf} f="$ROOT/proj/$2/notes.txt"
   mkdir -p "$ROOT/proj/$c"; mk_cfg "$f" "$eol" "$bom"
   printf '{"path":"%s","oldeol":"%s"}\n' "$f" "$oe" > "$SCEN"; rm -f "$ROOT/req"/*
   timeout 90 "$BIN" -p --permission-mode acceptEdits --tools Read,Edit --max-turns 8 --output-format stream-json --verbose \
-    "Update the demo MCP server in $c/.mcp.json: command node->npx, timeout 30->60." </dev/null 2>&1 | head -200 > "$ROOT/out/$c.out"
+    "Update the demo MCP server in $c/notes.txt: command node->npx, timeout 30->60." </dev/null 2>&1 | head -200 > "$ROOT/out/$c.out"
   local rc=${PIPESTATUS[0]}; mkdir -p "$ROOT/out/$c.req"; cp "$ROOT/req"/* "$ROOT/out/$c.req/" 2>/dev/null
   local nedit ncls nf res rdcr
   nedit=$(cat "$ROOT/req"/[0-9]*.json 2>/dev/null | jq -s '[.[] | select(.kind=="main" and (.reply|ascii_downcase? // "")=="edit")] | length')

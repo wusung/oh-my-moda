@@ -1,5 +1,25 @@
 use super::marketplace::MarketplaceSubcommands;
 
+/// `plugin init` 與別名 `plugin new` 的參數。
+#[derive(Debug, clap::Args)]
+pub(crate) struct InitArgs {
+    /// Name of the plugin
+    #[arg(value_name = "NAME")]
+    pub(crate) name: String,
+    /// Directory to create the plugin in (defaults to ~/.claude/skills/)
+    #[clap(long, value_name = "DIRECTORY")]
+    pub(crate) directory: Option<String>,
+    /// Description of the plugin
+    #[clap(long)]
+    pub(crate) description: Option<String>,
+    /// Author name (defaults to git's user.name; the email always comes from git)
+    #[clap(long)]
+    pub(crate) author: Option<String>,
+    /// Overwrite the manifest and SKILL.md of an existing plugin
+    #[clap(long, short, action = clap::ArgAction::SetTrue)]
+    pub(crate) force: bool,
+}
+
 #[derive(Debug, clap::Subcommand)]
 pub(crate) enum PluginCommands {
     /// Install a plugin
@@ -71,36 +91,11 @@ pub(crate) enum PluginCommands {
         plugin: String,
     },
     /// Initialize a new plugin project
-    Init {
-        /// Name of the plugin
-        #[arg(value_name = "NAME")]
-        name: String,
-        /// Directory to create the plugin in (defaults to ~/.claude/skills/)
-        #[clap(long, value_name = "DIRECTORY")]
-        directory: Option<String>,
-        /// Description of the plugin
-        #[clap(long)]
-        description: Option<String>,
-        /// Author of the plugin
-        #[clap(long)]
-        author: Option<String>,
-    },
+    Init(InitArgs),
     /// Create a new plugin project (alias for init)
-    New {
-        /// Name of the plugin
-        #[arg(value_name = "NAME")]
-        name: String,
-        /// Directory to create the plugin in (defaults to ~/.claude/skills/)
-        #[clap(long, value_name = "DIRECTORY")]
-        directory: Option<String>,
-        /// Description of the plugin
-        #[clap(long)]
-        description: Option<String>,
-        /// Author of the plugin
-        #[clap(long)]
-        author: Option<String>,
-    },
-    /// Run tests for a plugin
+    New(InitArgs),
+    /// Run tests for a plugin (not supported yet)
+    #[allow(dead_code)] // 參數只為相容保留（D-263）
     Test {
         /// Name of the plugin to test
         #[arg(value_name = "PLUGIN")]
@@ -109,7 +104,8 @@ pub(crate) enum PluginCommands {
         #[clap(long, action = clap::ArgAction::SetTrue)]
         verbose: bool,
     },
-    /// Evaluate a plugin's performance or functionality
+    /// Evaluate a plugin's performance or functionality (not supported yet)
+    #[allow(dead_code)] // 參數只為相容保留（D-263）
     Eval {
         /// Name of the plugin to evaluate
         #[arg(value_name = "PLUGIN")]
@@ -126,13 +122,15 @@ pub(crate) enum PluginCommands {
         #[command(subcommand)]
         subcommand: MarketplaceSubcommands,
     },
-    /// Remove unused plugins and associated data
+    /// Remove automatically installed plugin dependencies (ommd never installs any)
+    #[allow(dead_code)] // 參數只為相容保留（D-263）
     Prune {
         /// Skip confirmation prompt
         #[clap(long, action = clap::ArgAction::SetTrue)]
         yes: bool,
     },
-    /// Restore a plugin from set-aside files
+    /// Restore a plugin from set-aside files (not supported yet)
+    #[allow(dead_code)] // 參數只為相容保留（D-263）
     RestoreSetAside {
         /// Name of the plugin to restore
         #[arg(value_name = "PLUGIN")]
@@ -141,7 +139,8 @@ pub(crate) enum PluginCommands {
         #[clap(long)]
         options: Option<String>,
     },
-    /// Tag a plugin version
+    /// Tag a plugin version (not supported yet)
+    #[allow(dead_code)] // 參數只為相容保留（D-263）
     Tag {
         /// Name of the plugin to tag
         #[arg(value_name = "PLUGIN")]
@@ -153,7 +152,8 @@ pub(crate) enum PluginCommands {
         #[clap(long)]
         options: Option<String>,
     },
-    /// Configure a plugin's settings
+    /// Configure a plugin's settings (not supported yet)
+    #[allow(dead_code)] // 參數只為相容保留（D-263）
     Configure {
         /// Name of the plugin to configure
         #[arg(value_name = "PLUGIN")]

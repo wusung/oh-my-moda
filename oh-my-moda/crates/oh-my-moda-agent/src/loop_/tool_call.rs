@@ -1,0 +1,151 @@
+//! 單一工具呼叫的執行流程：hook、權限、執行與結果。
+
+use super::loop_guard::LoopGuard;
+use super::tool_permission::ToolPermission;
+use super::{auto_gate, merge_args, pre_tool_hook, prompt_answer, tool_error, AgenticLoop};
+use oh_my_moda_config::settings::PermissionPrompts;
+use oh_my_moda_model::traits::ToolCall;
+use serde_json::{json, Value};
+
+impl AgenticLoop {
+    /// Process a single tool call, handling permissions, hooks, and execution.
+    /// Updates guard and tool_results as side effects.
+    /// `prepared` 是呼叫端已執行 hook 的結果；`None` 時在這裡執行。同一次呼叫不得執行兩次 hook（D-196）。
+    /// Returns (result, is_error)：權限／hook 拒絕、找不到工具、執行失敗一律 is_error=true（D-035）；
+    /// Bash 非 0 結束碼由 tool_error 判定（D-038）。呼叫端直接採用，不再以字串猜測。
+    /// Returns Err if the tool call should abort the loop due to no-progress detection.
+    pub(super) async fn process_tool_call(
+        &mut self,
+        tool_call: &ToolCall,
+        prepared: Option<pre_tool_hook::Prepared>,
+        arguments: Option<&Value>,
+        guard: &mut LoopGuard,
+        tool_results: &mut Vec<String>,
+        render_tool_events: bool,
+    ) -> Result<(String, bool), anyhow::Error> {
+        // D-005: no-progress detection — abort before executing a
+        // tool call identical (name + args) to the previous N-1 calls.
+        if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
+            return Err(guard.no_progress_abort(&tool_call.name, count));
+        }
+        let prepared = match prepared {
+            Some(prepared) => prepared,
+            None => self.prepare_call(tool_call).await,
+        };
+        let call = &prepared.call;
+        // FR-200-01: one header line per tool call, before any
+        // permission prompt or execution. 顯示生效參數。
+        if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_call(&call.name, &call.args); }
+        prepared.show_notices(render_tool_events);
+        if let Some(msg) = &prepared.denied {
+            return Ok(self.refuse(tool_call, &format!("denied by hook: {msg}"), msg.clone(), guard, tool_results, render_tool_events));
+        }
+        let show_denial = render_tool_events && self.settings.permissions.prompts != PermissionPrompts::Auto;
+        // hook 可能改變檔案系統，所以在 hook 之後才解析。
+        let target = self.file_target(&call.name, &call.args);
+        let mut approved = prepared.hook.loss.clone();
+        // SA-153：settings deny 優先序已併入 gate_target（deny > ask > allow）。
+        let answer = match self.registered_target_gate(&call.name, &call.args, target.as_ref(), &prepared.hook).await.with_loss(approved.as_ref()) {
+            ToolPermission::Deny(msg) => {
+                return Ok(self.refuse(tool_call, &format!("denied: {msg}"), msg, guard, tool_results, show_denial));
+            }
+            ToolPermission::NeedsPrompt(reason) if approved.as_ref().is_some_and(|l| l.always_ask) => self.answer_always_ask(call, arguments, &reason).await?,
+            ToolPermission::AutoAsk(asked) => {
+                let answer = self.answer_always_ask(call, arguments, &asked.text).await?;
+                approved = Some(asked);
+                answer
+            }
+            ToolPermission::NeedsPrompt(reason) => self.answer_prompt(call, arguments, &reason).await?,
+            ToolPermission::HookAsk(ask) => self.answer_hook_ask(call, arguments, &ask).await?,
+            ToolPermission::Allow => prompt_answer::PromptAnswer::Allow(None),
+            ToolPermission::ClassifierFailed(msg) => {
+                if let Some(denied_msg) =
+                    self.classifier_failed_denied(call, arguments, &msg, guard, tool_results, render_tool_events).await?
+                {
+                    return Ok((denied_msg, true));
+                }
+                prompt_answer::PromptAnswer::Allow(None)
+            }
+        };
+        // REQ-043：`updated` 是 prompt tool 的 updatedInput；不重跑 hook。
+        let updated = match answer {
+            prompt_answer::PromptAnswer::Allow(updated) => updated,
+            prompt_answer::PromptAnswer::Deny(msg) => {
+                return Ok(self.refuse(tool_call, &msg.clone(), msg, guard, tool_results, show_denial));
+            }
+        };
+        let merged_args = merge_args::merge_global_args(updated.as_ref().unwrap_or(&call.args), arguments);
+
+        // 核准後、執行前的檢查：檔案工具重驗 deny（D-148）、worktree 隔離（REQ-189）。
+        let target = match self.check_before_run(&call.name, &call.args, &merged_args, target) {
+            Ok(target) => target,
+            Err(msg) => return Ok(self.refuse(tool_call, &format!("denied: {msg}"), msg, guard, tool_results, render_tool_events)),
+        };
+        if let Some(tool) = self.tools.get(&tool_call.name) {
+            self.tag_agent_tool_call(tool, &tool_call.name, &tool_call.id);
+            // 執行前讀取原內容，供成功後顯示差異（REQ-315 FR-315-09）
+            let file = crate::tool_render::FilePreview::read(render_tool_events, &tool_call.name, &merged_args, target.as_ref());
+            // D-285：子代理不畫動畫列，避免與主 session 的 Agent 動畫列互相覆寫。
+            let tool_spinner = crate::tool_render::Spinner::start(
+                render_tool_events && !self.suppress_spinner,
+                &crate::tool_render::display_name(&tool_call.name),
+            );
+            let (result, is_error) = match self.run_tool(tool, &tool_call.name, merged_args, target.as_ref(), approved.as_ref()).await {
+                Ok(res) => { let failed = tool_error::invoke_result_failed(&res); (res, failed) }
+                Err(e) => (json!({"error": format!("{:#}", e)}), true),
+            };
+            if let Some(spinner) = tool_spinner {
+                spinner.stop().await;
+            }
+            // Add tool result as a tool message
+            let result_string = self.tool_result_text(&tool_call.name, result);
+            if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_result(&result_string, is_error, file); }
+            guard.record(&tool_call.name, &tool_call.args, &if is_error { format!("error: {result_string}") } else { result_string.clone() });
+            tool_results.push(format!("Tool {} executed", tool_call.name));
+            Ok((result_string, is_error))
+        } else {
+            // Add error as a tool message
+            let error_msg = tool_error::missing_tool_message(&tool_call.name);
+            guard.record(&tool_call.name, &tool_call.args, "tool not found");
+            if render_tool_events {
+                crate::tool_render::render_refusal(&error_msg, true);
+            }
+            tool_results.push(error_msg.clone());
+            Ok((error_msg, true))
+        }
+    }
+
+    /// D-285：子代理的工具列印在主 session 的 Agent 動畫列之後時，先清掉那一列，避免結果接在動畫列後面。
+    /// 主 session 自己的工具動畫在列印前已停止，這裡不作用。
+    fn erase_parent_spinner(&self) {
+        if self.suppress_spinner {
+            oh_my_moda_ui::progress_line::erase();
+        }
+    }
+
+    /// REQ-180 FR-180-05(c)：分類器失敗不可自動核准，不得放寬為放行。
+    /// 互動時強制詢問使用者；使用者拒絕、非 TTY 或 stdin 關閉時回傳拒絕訊息（Some），供呼叫端
+    /// 作為 tool_result 回傳給模型；使用者核准時回傳 None，呼叫端繼續執行該工具。
+    pub(super) async fn classifier_failed_denied(
+        &self,
+        tool_call: &ToolCall,
+        arguments: Option<&Value>,
+        msg: &str,
+        guard: &mut LoopGuard,
+        tool_results: &mut Vec<String>,
+        render_tool_events: bool,
+    ) -> Result<Option<String>, anyhow::Error> {
+        let ToolCall { name: tool_name, args: tool_args, .. } = tool_call;
+        let description = format!("{}: {msg}", crate::classifier::tool_description(tool_name, tool_args));
+        if self.ask_after_classifier_failure(tool_call, arguments, msg, &description).await? {
+            return Ok(None);
+        }
+        let denied_msg = format!("Permission denied (deny) for tool {tool_name}: {}", auto_gate::classifier_unavailable_msg(&description));
+        guard.record(tool_name, tool_args, &denied_msg);
+        if render_tool_events {
+            crate::tool_render::render_refusal(&denied_msg, true);
+        }
+        tool_results.push(denied_msg.clone());
+        Ok(Some(denied_msg))
+    }
+}

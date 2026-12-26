@@ -20,7 +20,7 @@ impl Dirs {
 
     fn policy_with(&self, fs: &SandboxFilesystem, shell: Option<&Path>) -> Policy {
         let (cwd, home, tmp) = (self.at("home/w"), self.at("home"), self.at("tmp"));
-        let context = Context { cwd: &cwd, home: Some(&home), tmp: Some(&tmp), working_dirs: &[cwd.clone()], other_settings: &[], shell, session: &self.1, loading: false };
+        let context = Context { cwd: &cwd, home: Some(&home), tmp: Some(&tmp), additional: &[], other_settings: &[], shell, session: &self.1, links: &Expected::default(), registry: None, loading: false };
         Policy::new(fs, &context).unwrap()
     }
 }
@@ -36,7 +36,7 @@ fn the_shell_is_visible_and_read_only() {
     let nothing = SandboxFilesystem::default();
     let inside = d.policy_with(&nothing, Some(&d.at("home/w/link")));
     assert_eq!(inside.visible, [d.at("home/w/bin/bash")]);
-    assert!(inside.read_only.contains(&d.at("home/w/bin/bash")) && inside.links.contains(&d.at("home/w/link")));
+    assert!(inside.read_only.contains(&d.at("home/w/bin/bash")) && inside.links.iter().any(|(link, _)| *link == d.at("home/w/link")));
     let outside = d.policy_with(&nothing, Some(&d.at("home/tools/bash")));
     assert!(outside.visible.is_empty() && !outside.read_only.contains(&d.at("home/tools/bash")));
     for (denied, hidden) in [("~/tools", vec![d.at("home/tools")]), ("~/tools/bash", vec![])] {
@@ -89,6 +89,8 @@ fn settings_are_protected_in_every_writable_root() {
     }
     assert!(has("home/.claude/settings.json") && has("home/.claude/settings.local.json") && has("home/.ommd/settings.json"));
     assert!(has("home/.config/ommd/trusted-folders") && has("home/.ommd.json"), "信任清單與 MCP 核准紀錄");
+    assert!(has("home/.local/state/ommd/worktrees"), "worktree 狀態（D-235）");
+    assert!(has("home/.local/state/ommd/settings"), "行內設定（D-268）");
     assert!(!has("home/w/.idea"), "不存在的不擺佔位檔");
 }
 
@@ -102,7 +104,7 @@ fn denied_targets_stay_denied_after_a_link_changes() {
     let fs = SandboxFilesystem { deny_read: list(&["s"]), deny_write: list(&["mid"]), ..Default::default() };
     let policy = d.policy(&fs);
     assert_eq!(policy.hidden, [d.at("home/one")]);
-    assert!(policy.links.contains(&d.at("home/w/s")) && policy.links.contains(&d.at("home/w/mid")), "{:?}", policy.links);
+    assert!(["home/w/s", "home/w/mid"].iter().all(|p| policy.links.iter().any(|(link, _)| *link == d.at(p))), "{:?}", policy.links);
 
     std::fs::remove_file(d.at("home/w/mid")).unwrap();
     link("../two", "home/w/mid");
@@ -117,7 +119,7 @@ fn symlink_loops_are_errors() {
     let d = Dirs::new(&["home/w", "tmp"]);
     std::os::unix::fs::symlink("loop", d.at("home/w/loop")).unwrap();
     let cwd = d.at("home/w");
-    let context = Context { cwd: &cwd, home: None, tmp: None, working_dirs: &[cwd.clone()], other_settings: &[], shell: None, session: &d.1, loading: false };
+    let context = Context { cwd: &cwd, home: None, tmp: None, additional: &[], other_settings: &[], shell: None, session: &d.1, links: &Expected::default(), registry: None, loading: false };
     let deny = |fs| Policy::new(&fs, &context).unwrap_err().to_string();
     assert!(deny(SandboxFilesystem { deny_write: list(&["loop"]), ..Default::default() }).contains("命令未執行"));
     assert!(deny(SandboxFilesystem { deny_read: list(&["loop"]), ..Default::default() }).contains("命令未執行"));

@@ -244,46 +244,48 @@ fn git(dir: &Path, args: &[&str]) {
     assert!(out.status.success(), "git {args:?}：{}", String::from_utf8_lossy(&out.stderr));
 }
 
-/// AC 3：進入外部 worktree、移除有變更的 worktree。
+/// 文字詢問的問題行。
+const ASK: &str = "Allow this action? [y/n]:";
+
+/// 詢問持續可見，然後核准：固定底部區為選單，逐行輸出為文字詢問。
+fn approve(screen: &Screen, view: View, content: &[&str]) {
+    if view == View::Bar {
+        screen.wait("選單", |s| s.contains("❯ 1. Yes"));
+        screen.stays_visible(&[content, &["❯ 1. Yes", "2. No", "esc to cancel"]].concat());
+        screen.keys(&["-l", "1"]);
+        return;
+    }
+    screen.wait("詢問", |s| s.contains(ASK));
+    screen.stays_visible(&[content, &[ASK]].concat());
+    screen.keys(&["-l", "y"]);
+    screen.stays_visible(&[&format!("{ASK} y")]);
+    screen.keys(&["Enter"]);
+}
+
+/// AC 3：進入外部 worktree。移除有變更的 worktree 改走一般核准（REQ-189 FR-189-26），由其他測試涵蓋。
 #[test]
-fn worktree_prompts_stay_visible() {
-    const ENTER: &str = "是否允許進入？[y/N]:";
-    const REMOVE: &str = "是否仍要移除？[y/N]:";
+fn worktree_prompt_stays_visible() {
     let Some(tmux) = tmux_bin() else { return };
     for view in VIEWS {
         // 路徑在啟動後才知道：以相對工作目錄的 `../outside` 指定。
-        let replies = vec![
-            tool("t1", "EnterWorktreeTool", json!({"path": "../outside"})),
-            tool("t2", "ExitWorktreeTool", json!({})),
-        ];
-        let screen = Screen::turn(&tmux, view, "--permission-prompts auto", replies, |root| {
+        let replies = vec![tool("t1", "EnterWorktreeTool", json!({"path": "../outside"}))];
+        let args = "--permission-prompts auto";
+        let screen = Screen::turn(&tmux, view, args, replies, |root| {
             let work = root.join("work");
             git(&work, &["init", "-q"]);
             git(&work, &["commit", "-q", "--allow-empty", "-m", "init"]);
             git(&work, &["worktree", "add", "-q", "../outside"]);
-            std::fs::write(root.join("outside/dirty"), "x").unwrap();
         });
         screen.request(1);
-        screen.stays_visible(&[ENTER]);
-        screen.keys(&["-l", "y"]);
-        screen.stays_visible(&[&format!("{ENTER} y")]);
-        screen.keys(&["Enter"]);
+        approve(&screen, view, &[]);
         let result = screen.request(2);
         assert!(result.contains("Switched to existing worktree"), "{view:?}：{result}");
-        screen.stays_visible(&[REMOVE]);
-        screen.keys(&["-l", "n"]);
-        screen.stays_visible(&[&format!("{REMOVE} n")]);
-        screen.keys(&["Enter"]);
-        let result = screen.request(3);
-        assert!(result.contains("cancelled by user"), "{view:?}：{result}");
-        assert!(screen.home.path().join("outside/dirty").exists(), "{view:?}：worktree 不得移除");
     }
 }
 
 /// AC 3、4：子代理的權限詢問出現在外層 `Agent` 動畫期間；回答後工具仍在執行，動畫恢復並更新秒數。
 #[test]
 fn subagent_permission_prompt_pauses_then_resumes_spinner() {
-    const ASK: &str = "Allow this action? [y/n]:";
     let Some(tmux) = tmux_bin() else { return };
     for view in VIEWS {
         let replies = vec![
@@ -292,19 +294,18 @@ fn subagent_permission_prompt_pauses_then_resumes_spinner() {
         ];
         let screen = Screen::turn(&tmux, view, "", replies, |_| {});
         screen.request(2);
-        screen.wait("詢問", |s| s.contains("Permission required for: "));
-        screen.stays_visible(&["sleep 4; touch ran", ASK]);
-        screen.keys(&["-l", "y"]);
-        screen.stays_visible(&[&format!("{ASK} y")]);
-        screen.keys(&["Enter"]);
+        let asked = Instant::now();
+        approve(&screen, view, &["sleep 4; touch ran"]);
+        let waited = asked.elapsed().as_secs();
         let secs = |s: &str| {
             let row = regex::Regex::new(r"(?m)^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Agent \((\d+)s\)").unwrap();
             row.captures(s).map(|c| c[1].parse::<u64>().unwrap())
         };
         let first = secs(&screen.wait("動畫恢復", |s| secs(s).is_some())).unwrap();
-        assert!(first >= 6, "{view:?}：秒數包含等待時間：{first}");
+        assert!(first >= waited, "{view:?}：秒數包含等待時間 {waited}：{first}");
         let text = screen.wait("秒數更新", |s| secs(s).is_some_and(|n| n > first));
-        assert!(text.contains(&format!("{ASK} y")), "{view:?}：恢復後不得清掉提示行，畫面：\n{text}");
+        let kept = if view == View::Bar { "Bash command".to_string() } else { format!("{ASK} y") };
+        assert!(text.contains(&kept), "{view:?}：恢復後不得清掉詢問內容，畫面：\n{text}");
         let text = screen.wait("回合結束", |s| s.contains("END-3"));
         assert!(screen.home.path().join("work/ran").exists(), "{view:?}");
         assert_eq!(spinner_rows(&text), Vec::<&str>::new(), "{view:?}：殘留動畫列，畫面：\n{text}");
@@ -368,10 +369,11 @@ fn interrupt_in_permission_prompt_leaves_no_spinner() {
             tool("t2", "bash", json!({"command": "touch ran"})),
         ];
         let screen = Screen::turn(&tmux, view, "", replies, |_| {});
-        screen.wait("詢問", |s| s.contains("[y/n]:"));
+        let (asked, kept) = if view == View::Bar { ("❯ 1. Yes", "Bash command") } else { ("[y/n]:", "[y/n]:") };
+        screen.wait("詢問", |s| s.contains(asked));
         std::thread::sleep(Duration::from_millis(500));
         screen.keys(&["C-c"]);
-        assert_interrupted(&screen, "[y/n]:", 3);
+        assert_interrupted(&screen, kept, 3);
         assert!(!screen.home.path().join("work/ran").exists(), "{view:?}：不得執行");
     }
 }

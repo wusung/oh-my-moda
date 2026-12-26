@@ -26,14 +26,15 @@ pub(crate) fn start(args: &Args) {
 
 /// Record for this launch: the respawned one or a new one.
 fn prepare_record(store: &BackgroundSessionStore, args: &Args) -> Result<BackgroundSessionRecord, String> {
-    if let Some(id) = link(LinkKind::Respawn) {
-        return store.find_or_err(id);
+    if let Some(record) = super::worktree::own_record() {
+        return Ok(record);
     }
     let cwd = std::env::current_dir().ok().map(|p| p.to_string_lossy().into_owned());
     let mut argv: Vec<String> = std::env::args().skip(1).collect();
     super::trust::forget(&mut argv); // 信任記在紀錄的 trust 欄位（D-114）
     let mut record = store.create_record(args.name.clone(), cwd, args.agent.as_deref().unwrap_or("default"), argv)?;
     record.trust = super::trust::for_new_record();
+    record.worktree = oh_my_moda_agent::tool::worktree_access::state::current(); // 此時只可能來自 `--worktree`
     store.save(&record)?; // worker 啟動時讀這份紀錄
     Ok(record)
 }
@@ -75,6 +76,9 @@ mod unix {
             eprintln!("Failed to daemonize: {}", e);
             std::process::exit(1);
         }
+        // The surviving process has a new pid, and the parents removed their entry on exit (D-187).
+        #[cfg(target_os = "linux")]
+        oh_my_moda_cli::active_registry::enroll();
         supervise(&store, record, log);
     }
 
@@ -96,9 +100,10 @@ mod unix {
         let _ = store.save(&record);
         let log = Arc::new(Mutex::new(log));
         let exe = std::env::current_exe().unwrap_or_else(|_| "ommd".into());
-        let spawned = Command::new(exe)
+        let mut cmd = Command::new(exe);
+        super::super::trust::link_child(&mut cmd, super::super::trust::WORKER_ENV, &record.id, store);
+        let spawned = cmd
             .args(std::env::args().skip(1))
-            .env(super::super::trust::WORKER_ENV, &record.id)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

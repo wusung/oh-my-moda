@@ -44,3 +44,25 @@ fn leftovers_are_adopted() {
     Placeholder::join(&path).unwrap().unwrap().release();
     assert!(!path.exists());
 }
+
+/// 上層目錄被換成連結：不在連結的目標建立，之後也不刪除別處的檔案。
+#[test]
+fn a_replaced_parent_is_never_followed() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path().canonicalize().unwrap();
+    for name in ["w", "outside"] {
+        std::fs::create_dir(base.join(name)).unwrap();
+    }
+    let placeholders = [("s.json", false), ("d", true)].map(|(name, dir)| Placeholder::create(&base.join("w").join(name), dir).unwrap());
+    std::fs::rename(base.join("w"), base.join("old")).unwrap();
+    std::os::unix::fs::symlink("outside", base.join("w")).unwrap();
+    for (name, dir) in [("s.json", false), ("d", true)] {
+        assert_eq!(Placeholder::create(&base.join("w").join(name), dir).err().unwrap().kind(), ErrorKind::Interrupted);
+    }
+    assert_eq!(Placeholder::join(&base.join("w/s.json")).err().unwrap().kind(), ErrorKind::Interrupted);
+    assert_eq!(std::fs::read_dir(base.join("outside")).unwrap().count(), 0);
+    std::fs::create_dir(base.join("outside/d")).unwrap();
+    placeholders.into_iter().for_each(Placeholder::release);
+    assert_eq!(std::fs::read_dir(base.join("old")).unwrap().count(), 0);
+    assert!(base.join("outside/d").exists());
+}

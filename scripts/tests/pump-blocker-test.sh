@@ -73,12 +73,12 @@ chk "B0 規則 3d 與 3e 共用 BLOCKER_WINDOW_S、BLOCKER_LATEST_GLOBS／BLOCKE
 chk "B0 規則 2：pane 的 cwd／foreground_cwd 傳給 swe_facts（label 推不出任務時的退路，2026-12-12 swe-1352）"  bash -c 'grep -qF ".cwd // \"\", .foreground_cwd // \"\"" "$1" && grep -qF "swe_facts \"\$label\" \"\$pcwd\" \"\$pfcwd\"" "$1"' _ "$P0"
 chk "B0 規則 2：swe unknown 改推 coordinator（【上報使用者】資源問題），不推 triage"  bash -c 'l=$(grep -F "push \"swe-\$label-unknown\"" "$1"); grep -qF "\"\$COORD_PANE\" \"【上報使用者】" <<<"$l" && ! grep -qF "\$TRIAGE" <<<"$l"' _ "$P0"
 chk "B0 規則 10c：review 判定已成立且 PR-<n>-review.md 寫入滿 REVIEW_CLOSE_GRACE（預設 300 秒）→ 不等閒置也關 tab（2026-12-14 wD:p0G）"  bash -c 'l=$(grep -F "log pump \"review PR #\$rvn 已判定" "$1"); grep -qF "is_idle \"\$rvp\" ||" <<<"$l" && grep -qF "\${REVIEW_CLOSE_GRACE:-300}" <<<"$l" && grep -qF "PR-\$rvn-review.md" <<<"$l"' _ "$P0"
-chk "N1 swe 看結果時自己寫筆記（2026-12-13）：修正單／Redo 單步驟 2b 讀寫 docs/notes/swe/<TaskID>.md 並一起 commit；lead 派工範本要 swe 先讀"  bash -c 'for f in swe-fix-start.sh swe-redo-start.sh; do grep -qF "2b. 寫筆記" "$1/scripts/$f" && grep -qF -- "-- <檔案…> docs/notes/swe/\$id.md" "$1/scripts/$f" || exit 1; done; grep -qF "docs/notes/swe/<TaskID>.md" "$1/scripts/lib-roles.sh"' _ "$SRC"
+chk "N1 swe 看結果時自己寫筆記（2026-12-13）：修正單／Redo 單步驟 2b 讀寫 docs/notes/swe/<TaskID>.md 並一起 commit；lead 派工範本要 swe 先讀"  bash -c 'for f in swe-fix-start.sh swe-redo-start.sh; do grep -qF "2b. 寫筆記" "$1/scripts/$f" && grep -qE -- "-- <檔案…> \\\$(wt|WT)/docs/notes/swe/\\\$id\.md" "$1/scripts/$f" || exit 1; done; grep -qF "docs/notes/swe/<TaskID>.md" "$1/scripts/lib-roles.sh"' _ "$SRC"
 chk "B0 規則 2：swe unknown 先觀察 SWE_UNKNOWN_GRACE（預設 900 秒）再上報，離開 unknown 清觀察檔（2026-12-13 swe-20261289）"  bash -c 'l=$(grep -F "push \"swe-\$label-unknown\"" "$1"); grep -qF "\${SWE_UNKNOWN_GRACE:-900}" <<<"$l" && grep -qF "[ \"\$stage\" = unknown ] || rm -f \"\$CD/swe-unk-\$label\"" "$1"' _ "$P0"
 OUT=$(jq -r --arg p wD:x9 "$(grep -oP "jq -r --arg p \"\\\$pane\" '\\K[^']*cwd[^']*" "$P0")" <<<'{"result":{"panes":[{"pane_id":"wD:x9","cwd":"/a b","foreground_cwd":"/c"}]}}' 2>&1)
 chk "B0 規則 2 的 jq 取出 cwd<TAB>foreground_cwd"  eq "$OUT" "/a b	/c"
 chk "B0 規則 2：decide 推 lead（lead_nudge.py，SWE_DECIDE_EVERY）不推 swe；逾 SWE_DECIDE_ESC 升級 coordinator；離開 decide 清計時檔（2026-12-14）"  bash -c 'l=$(grep -F "decide) d=" "$1"); grep -qF "push \"lead-swedecide-\$label\"" <<<"$l" && grep -qF "\"\$LEAD\" \"\$(python3 -I \"\$ROOT/scripts/py/lead_nudge.py\"" <<<"$l" && grep -qF "push \"swe-\$label-decide-esc\" 3600 \"\$COORD_PANE\" \"【回覆 coordinator】" "$1" && grep -qF "\${SWE_DECIDE_ESC:-7200}" "$1" && grep -qF "[ \"\$stage\" = decide ] || rm -f \"\$CD/swe-dec-\$label\"" "$1"' _ "$P0"
-chk "B0b 規則 2：decide 逾 SWE_DECIDE_ESC → 自動 tab close 釋放名額再通知 coordinator（2026-12-16 名額被佔 16 小時）"  bash -c 'l=$(grep -F "SWE_DECIDE_ESC:-7200}\" ] && herdr tab close \"\$tab\"" "$1"); [ -n "$l" ] && grep -qF "TABS_CHANGED=1" <<<"$l" && grep -qF "push \"swe-\$label-decide-esc\"" <<<"$l"' _ "$P0"
+chk "B0b 規則 2：decide 逾 SWE_DECIDE_ESC → 經 swe_close.py（背景 shell／改派核對）關 tab 釋放名額再通知 coordinator（2026-12-16 名額被佔 16 小時；2026-12-24 TLA+ 缺陷 4）"  bash -c 'l=$(grep -F "SWE_DECIDE_ESC:-7200}\" ] && python3 -I \"\$ROOT/scripts/py/swe_close.py\" --root \"\$ROOT\" \"\$label\" \"\$tab\" \"\$pane\" decide " "$1"); [ -n "$l" ] && grep -qF "TABS_CHANGED=1" <<<"$l" && grep -qF "push \"swe-\$label-decide-esc\"" <<<"$l" && ! grep -qF "herdr tab close" <<<"$l"' _ "$P0"
 chk "Q9 lib-roles.sh source 時不 fork date -d；pump.sh 規則 7b 用同一常數"  bash -c '! grep -qF "date -d" "$1/scripts/lib-roles.sh" && grep -qF "\$DEVELOP_RETIRED_EPOCH" "$1/scripts/pump.sh" && ! grep -qF "2026-12-07 06:50\x27" "$1/scripts/pump.sh"' _ "$SRC"
 L3C=$(grep -F 't=$RTRIAGE ;;' "$P0"); for x in X-rel-triage.md:rel-triage X-triage.md:wD:pF8 RELEASE-fail-v0.9.0-rc.1-triage.md:rel-triage REGRESS-v0.9.0-triage.md:rel-triage; do   # 規則 3c 分派（2026-12-23 PUMP-rel-triage-misroute）
   OUT=$(f=/h/${x%%:*} RTRIAGE=rel-triage TRIAGE=wD:pF8 bash -c "$L3C"$'\n''echo "$t"' 2>&1); chk "B0 規則 3c：${x%%:*} → ${x#*:}" eq "$OUT" "${x#*:}"; done
@@ -230,6 +230,31 @@ u 'blocker_idle_msg FIX-ZT-A x 1200 "$(swe_slots "")"'
 chk "B2 名額 1/2（未達 CAP 2）→ 「名額有空，請立即派工」、不給建議對象"  bash -c 'grep -qF "swe 名額 1/2" <<<"$1" && grep -qF "名額有空，請立即派工" <<<"$1" && ! grep -qF "建議對象" <<<"$1"' _ "$OUT"
 
 ########################################################################
+echo "== B2n 否定寫法不算出版阻斷、開放線正式版條件不被搶佔（2026-12-23 PUMP-3e-negated-blocker：D-193「不擋出版」被當成阻斷單、建議搶佔 D-151）"
+base b2n
+nt() { printf '**Task ID:** %s\n**From:** lead\n**To:** swe-N\n**Background:** %s\n' "$1" "$2" > "$R/handoff/$1.md"; touch -d "-20 minutes" "$R/handoff/$1.md"; }
+nt FIX-NEG-A "D-193 修輸入列（不擋出版）"; nt FIX-NEG-B "非出版阻斷；不阻擋出版、不卡出版、不阻斷出版、非擋出版"; nt FIX-NEG-C "This is not blocking; non-blocking. It does not block the release."
+nt FIX-POS-A "修測試，擋出版"; nt FIX-POS-B "本單不擋出版，但 rc.2 仍擋出版"; nt FIX-POS-C "Publication is blocked by this."
+scan
+chk "B2n 「不擋出版」等否定寫法不觸發 3e；「擋出版」、肯定否定並存、英文肯定仍觸發"  eq "$OUT" "$(printf 'FIX-POS-A\t0 FIX-POS-B\t0 FIX-POS-C\t0')"
+rm -f "$R"/handoff/FIX-NEG-*.md "$R"/handoff/FIX-POS-*.md
+{ echo '| ZT-906 | defect | t906 | In Progress | Low | lead | 已合入 main，v0.11.0 正式版條件，等 rc.1 部署後驗收 |'
+  echo '| ZT-907 | defect | t907 | In Progress | Low | lead | 不列入 v0.11.0 正式版條件 |'
+  echo '| ZT-908 | defect | t908 | In Progress | Low | lead | v0.9.0 正式版條件（已出版） |'; } >> "$R/oh-my-moda/docs/requirements/backlog.md"
+g tag v0.9.0 main
+swe swe-21 ZT-906 0; swe swe-22 ZT-907 2; swe swe-23 ZT-908 3; tabs swe-21 swe-22 swe-23
+u 'swe_slots "" | cut -f1,7 | paste -sd" "'
+chk "B2n swe_slots 第 7 欄：正式版條件 2、否定寫法 0、已出正式版的條件 0"  eq "$OUT" "$(printf 'swe-21\t2 swe-22\t0 swe-23\t0')"
+u 'swe_slots "" | preempt_pick | cut -f1'
+chk "B2n commit 最少的 swe-21 是開放線正式版條件 → 不選，改選 swe-22"  eq "$OUT" swe-22
+ticket FIX-ZT-A 20
+u 'blocker_idle_msg FIX-ZT-A x 1200 "$(swe_slots "")"'
+chk "B2n 訊息在 swe 清單附註記、建議對象不是 swe-21"  bash -c 'grep -qF "swe-21 ZT-906（dev，優先序 Low，0 commits，開放線正式版條件（backlog 註記，不搶佔））" <<<"$1" && grep -qF "：swe-22（ZT-907" <<<"$1"' _ "$OUT"
+printf '**Task ID:** ZT-907\n**To:** swe-22\n不擋出版\n' > "$R/handoff/ZT-907-swe-22.md"
+u 'swe_slots "" | preempt_pick | cut -f1'
+chk "B2n 派工單寫「不擋出版」不算出版阻斷 → 仍可選 swe-22"  eq "$OUT" swe-22
+
+########################################################################
 echo "== B3 節流、忙碌、herdr 失敗、上報、計時、清除"
 base b3
 ticket FIX-ZT-A 20
@@ -249,7 +274,8 @@ chk "B3 參數列出的 pane（同輪已推）略過"                  eq "$(pro
 S0=$(cat "$(STF FIX-ZT-A)"); mv "$FH/tabs.json" "$FH/tabs.json.off"; h0=$(hlog_n); u 'blocker_idle_nudge; echo "rc=$?"'
 chk "B3 herdr tab list 失敗 → rc≠0、不送、狀態不變"        bash -c '[ "$1" = "rc=1" ] && [ -z "$2" ] && [ "$3" = "$4" ]' _ "$OUT" "$(prompts_since "$h0")" "$S0" "$(cat "$(STF FIX-ZT-A)")"
 mv "$FH/tabs.json.off" "$FH/tabs.json"
-# 連續 3 次後 → 上報 coordinator（只一次）
+# 連續 3 次後 → 上報 coordinator（只一次）；重設建立時間為 20 分鐘前（機器負載高時 B3 前段可能已跑超過 1 分鐘，訊息會變「建立已 21 分鐘」）
+touch -d '-20 minutes' "$R/handoff/FIX-ZT-A.md"
 state FIX-ZT-A "$(NOW) 3 $(( $(NOW) - 1860 )) 0 0 0"; h0=$(hlog_n); nudge; P=$(prompts_since "$h0"); OUT=$P
 chk "B3 已催 3 次仍閒置 → 【上報使用者】送 coordinator（wD:p12），附閒置時間與次數"  bash -c 'grep -qP "^herdr agent prompt wD:p12 【上報使用者】.*FIX-ZT-A.*自判定閒置起已 0 分鐘（建立已 20 分鐘），已催 lead／triage 3 次" <<<"$1"' _ "$P"
 state FIX-ZT-A "$(sfield FIX-ZT-A 1) 4 $(( $(NOW) - 1860 )) 1 0 0"; h0=$(hlog_n); nudge
@@ -345,7 +371,6 @@ chk "B5-off rel-* 臨時 tab 停用（預設，使用者 2026-12-14）：出版�
 ########################################################################
 echo "== F 規則 1f 凍結上限（lib-release.sh freeze_limit_pump；使用者 2026-12-09）：rc.1 凍結 >24h 或 backport ≥3 → 每線每條件推 PM 一次"
 P1=$SRC/scripts/pump.sh
-chk "F0 pump.sh 在 --lines（rl=）之後呼叫 freeze_limit_pump \"\$rl\" \"\$RPM\"（出版專用 rel-pm，2026-12-10）"  bash -c 'a=$(grep -n "^rl=\$(bash \"\$ROOT/scripts/release.sh\" --lines" "$1" | cut -d: -f1); b=$(grep -nx "freeze_limit_pump \"\$rl\" \"\$RPM\"" "$1" | cut -d: -f1); [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]' _ "$P1"
 base f1; agent_st wD:pW idle
 CUTF=$HOME/.local/state/oh-my-moda/release/cut; BPF=$HOME/.local/state/oh-my-moda/release/backports; mkdir -p "$CUTF"
 cutrec() { printf '# cut v%s\n# main %s\n# time %s\n# source release.sh\n# tasks ZT-901\n' "$1" "$(g rev-parse main)" "$(date -d "-$2 hours" -Iseconds)" > "$CUTF/v$1.txt"; }   # <X.Y.Z> <幾小時前>
@@ -395,35 +420,9 @@ u "swe_facts swe-77 '$R-wt/ZT-901-swe-11'"; chk "G3 PR 紀錄指向該 worktree�
 swe swe-12 ZT-902 0 $'\n## Reply\n### 結論（請 Lead 裁決）\n已在 main 完整實作，本分支無額外變更。'
 u 'swe_facts swe-12'; chk "G4 派工單 Reply 寫請 Lead 裁決、分支 0 commit → decide（不再以 dev 催 swe，2026-12-14 SA-216）"  bash -c 'grep -q "^decide	ZT-902	" <<<"$1"' _ "$OUT"
 u "python3 -I scripts/py/lead_nudge.py --root \"\$ROOT\" decide swe-12 ZT-902 3"; chk "G5 decide 給 lead 的訊息：結案或重派、關 swe-12 tab、依 backlog 自行派工不請示"  bash -c 'grep -qF "swe-12 回報 ZT-902 無變更" <<<"$1" && grep -qF "herdr tab close 關 swe-12" <<<"$1" && grep -qF "不要請示" <<<"$1" && grep -qF "backlog Pending=3" <<<"$1"' _ "$OUT"
-echo "== L 規則 1／1b 出版鎖競爭（PUMP-release-lock-race 2026-12-22）：規則 1 本輪背景啟動出版 → 1b 本輪不跑 --promote"
-# pump.sh 沒有 dry 模式：抽出「# 1 出版」到「# 1e」之間的規則本體，以假 release.sh（記呼叫、--promote 時試搶鎖）與函式替身執行
-LD=$E/lk; mkdir -p "$LD/scripts/py" "$LD/coord/.pump"
-awk '/^# 1 出版/{f=1} /^# 1e /{f=0} f' "$SRC/scripts/pump.sh" > "$LD/rule1.sh"
-cat > "$LD/scripts/release.sh" <<'EOF'
-#!/usr/bin/env bash
-c=$(dirname "$0")/../calls; lk=$(dirname "$0")/../coord/.release.lock
-case "${1:-}" in
-  --dry-check) echo "RELEASE ${LK_DRY:-WOULD-RUN v0.9.0-rc.1 main abc1234}" ;;
-  --promote) exec 9>"$lk"; flock -n 9 || { echo promote-skip >> "$c"; echo "PROMOTE SKIP 出版進行中"; exit 0; }
-             echo promote >> "$c"; sleep 1; echo "PROMOTE WAIT v0.8.0 尚未驗收判定：ZT-901" ;;
-  "") exec 9>"$lk"; flock -n 9 || { echo publish-skip >> "$c"; exit 0; }; echo publish >> "$c" ;;
-esac
-EOF
-lrun() { rm -f "$LD/calls" "$LD/plog"; LK_DRY=$1 bash -c '
-  ROOT=$1; COORD=$1/coord; RS=oh-my-moda; FINISHING=""
-  log() { echo "[$1] ${*:2}" >> "$ROOT/plog"; }; release_cut() { echo abc1234; }; plan_all() { :; }; batch_open() { :; }
-  git() { case "$*" in *"diff --quiet"*) return 1 ;; esac; }
-  . "$ROOT/rule1.sh"; wait' _ "$LD"; sleep 2; }
-OUT=$(cat "$LD/rule1.sh"); chk "L0 抽出規則 1／1b 本體（含 --promote 與背景出版）"  bash -c 'grep -qF -- "--promote" <<<"$1" && grep -qF "setsid nohup bash" <<<"$1"' _ "$OUT"
-echo "keep" > "$LD/coord/.pump/promote-wait-ids"
-lrun "WOULD-RUN v0.9.0-rc.1 main abc1234"; OUT=$(cat "$LD/calls" "$LD/plog" 2>/dev/null)
-chk "L1 規則 1 本輪已啟動出版 → 出版取得鎖並執行（不是 publish-skip）"  bash -c 'grep -qx publish "$1" && ! grep -qx publish-skip "$1"' _ "$LD/calls"
-chk "L1 1b 本輪不呼叫 --promote"                                       bash -c '! grep -q "^promote" "$1"' _ "$LD/calls"
-chk "L1 patrol.log 記 release 啟動且註明本輪略過 1b"                     grep -qF "本輪略過 1b" "$LD/plog"
-chk "L1 略過 1b 時不動 promote-wait-ids（規則 6 正式版阻斷項排序不中斷）"  bash -c '[ "$(cat "$1")" = keep ]' _ "$LD/coord/.pump/promote-wait-ids"
-lrun "SKIP 沒有新的相關變動"; OUT=$(cat "$LD/calls" "$LD/plog" 2>/dev/null)
-chk "L2 規則 1 本輪沒有啟動出版 → 1b 照常 --promote、不啟動出版"      bash -c 'grep -qx promote "$1" && ! grep -q "^publish" "$1"' _ "$LD/calls"
-chk "L2 1b 的 PROMOTE WAIT 照常寫 promote-wait-ids"                    bash -c '[ "$(cat "$1")" = ZT-901 ]' _ "$LD/coord/.pump/promote-wait-ids"
+echo "== L 版本控管停用（2026-12-25）：推進器不呼叫 release.sh、只跑 deploy-ommd.sh --main"
+chk "L 規則 1 只部署 main：有 deploy-ommd.sh --main、沒有 release.sh／install_release"  bash -c 'c=$(grep -v "^[[:space:]]*#" "$1"); grep -qF "deploy-ommd.sh\" --main" <<<"$c" && ! grep -qE "/release\.sh\"|install_release\.py|freeze_limit_pump|rc_consent" <<<"$c"' _ "$SRC/scripts/pump.sh"
+
 ########################################################################
 e2e_safe_end
 e2e_finish

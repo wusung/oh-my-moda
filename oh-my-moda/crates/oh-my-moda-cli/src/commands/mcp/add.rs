@@ -170,7 +170,10 @@ async fn register_claude_ai_connector(
         .json(&payload)
         .send()
         .await
-        .context("claude.ai connector API 連線失敗")?;
+        .map_err(|e| match oh_my_moda_model::tls::invalid_proxy(&e) {
+            Some(invalid) => anyhow::anyhow!("claude.ai connector API 連線失敗：{invalid}"),
+            None => anyhow::Error::new(e).context("claude.ai connector API 連線失敗"),
+        })?;
     let status = resp.status();
     if status.is_client_error() && (status == reqwest::StatusCode::UNAUTHORIZED
         || status == reqwest::StatusCode::FORBIDDEN)

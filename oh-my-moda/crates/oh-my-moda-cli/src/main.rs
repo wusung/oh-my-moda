@@ -24,8 +24,6 @@ use crossterm::{
     ExecutableCommand,
 };
 use std::io::{self, stdout, Write, Read, IsTerminal};
-use std::path::PathBuf;
-use tracing_subscriber;
 use std::env;
 
 mod app;
@@ -104,6 +102,8 @@ fn preprocess_print_argv(argv: Vec<String>) -> (Vec<String>, bool) {
 }
 
 fn main() {
+    oh_my_moda_config::rm_guard::enter(ommd_version()); // 以 `rm` 執行時不會返回（D-256），因此先於登記
+    oh_my_moda_cli::proc_privacy::start(); // 必須緊接在上一行之後（D-187）
     // D-018: the terminal line discipline keeps ECHO for the whole session;
     // typed characters echo per keystroke and erase/backspace works. No
     // session-wide echo guard anymore.
@@ -116,12 +116,9 @@ fn main() {
         std::process::exit(0);
     }
     // Set environment variables from command line arguments
-    args::apply_settings_arg(&args.settings); setup::apply_config(&mut args);
-    if let Some(sources) = &args.setting_sources {
-        unsafe {
-            std::env::set_var("OMMD_SETTING_SOURCES", sources);
-        }
-    }
+    args::launch_paths::apply(&mut args);
+    setup::settings_env::apply(&mut args);
+    setup::apply_config(&mut args);
     apply_max_turns(args.print, args.max_turns); max_tokens::apply_max_tokens(args.print, &args.max_tokens); retry_setup::apply();
     if deprecated_print {
         eprintln!("warning: --print with a value is deprecated; use 'ommd -p \"<prompt>\"' instead (removal planned for 0.3.0)");
@@ -149,10 +146,10 @@ fn main() {
     // REQ-055 / FR-055-02..04: create the session worktree before any other
     // work so every subsequent path (background daemon, --print, interactive)
     // runs with cwd inside the new worktree. 信任判定更早（D-114）。
-    workspace_trust::at_startup(&args);
-    if args.worktree.is_some() {
-        if let Err(e) = setup_worktree(args.worktree.clone().flatten()) {
-            eprintln!("Error: {}", e);
+    setup::proxy_check::exit_if_invalid(&args); workspace_trust::at_startup(&args);
+    if let Some(requested) = args.worktree.clone() {
+        if let Err(e) = commands::background::worktree::enter(requested) {
+            eprintln!("Error: {e}");
             std::process::exit(1);
         }
     }

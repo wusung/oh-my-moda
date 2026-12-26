@@ -55,6 +55,14 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
     - 任何一段是 `cd`、`pushd`、`popd`、`export` 或單獨的變數指定。
     - `sudo`、`eval`、`exec`、`command`、`xargs`、`unshare`、`setsid`、`ionice`、`env` 帶選項；`bash -c` 等 shell 的 `-c`。
     - 直譯器帶行內程式碼，例如 `python3 -c`、`node -e`、`perl -e`、`lua -e`、`ruby -e`、`deno eval`／`deno --eval`、`Rscript -e`、`luajit -e`。執行腳本檔（`python3 x.py`、`deno run x.ts`、`Rscript x.R`、`luajit x.lua`）可以離開。（`deno`、`Rscript`、`luajit` 於 2026-12-23 SA-358 加入直譯器清單＝`INTERPRETERS`：從嚴、不依賴 CC 實測，理由為與 `python`／`node`／`lua` 的內部一致性與 D-212「看不懂的留在沙箱」原則；`luajit` 與 `lua` 分別列出，`luajit -e` 不得被當成 `lua`。）
+    - 直譯器從標準輸入、互動輸入、`data:` 或遠端取得程式碼（2026-12-24，SA-358，lead 裁決；ommd 自訂，未對照 CC）：
+      - `deno`（不帶參數）、`deno repl`（不論選項）、`deno run -`、`deno run data:…`、`deno run https://…`、`deno run http://…`、`deno run npm:…`、`deno run jsr:…`；`deno serve` 與省略 `run` 的寫法相同。`luajit`、`luajit -`、`Rscript -` 依現有直譯器規則，也留在沙箱。
+      - `deno` 以子命令區分，不能套用「第一個參數不是選項就是腳本檔」的規則，否則 `deno eval`、`deno repl` 會被當成執行檔案。
+      - `deno run` 後第一個參數是本機檔案時，之後都是腳本的參數，不再檢查，例如 `deno run app.ts https://…` 可以離開。檔案前有選項時分不出選項的值與腳本，任何參數或選項值（含 `--import-map=https://…`）符合上述寫法就留在沙箱。
+      - `deno` 的其他子命令（`test`、`task`、`fmt` 等）可以離開，但任何參數或選項值是 `-`，或以 `data:`、`http:`、`https:`、`npm:`、`jsr:` 開頭時留在沙箱。例如 `deno test` 可以離開，`deno test https://…` 留在沙箱。`eval`、`repl` 一律留在沙箱。
+      - 以上開頭不分大小寫，`HTTPS://` 視同 `https://`；所有子命令都適用。
+    - **帶版本的直譯器名稱與不帶版本的同樣判定**（適用整份直譯器清單）：名稱後可直接或以 `-` 接版本，版本可有尾碼，例如 `python3.12`、`luajit-2.1`、`luajit-2.1.0-beta3`、`Rscript-4.3`。`luajit-2.1 -e` 留在沙箱，`luajit-2.1 x.lua` 可以離開。模式的比對不變：`luajit *` 不符合 `luajit-2.1`，須另外列出。
+    - 以上直譯器寫法在模式為 `*` 或明確列出該名稱（例如 `deno *`）時結果相同。
     - `git -C`、`git -c`、`git --git-dir`、`git config --file`；`git clone`、`init`、`worktree add`、`worktree move`、`bundle create` 的路徑參數為絕對路徑、以 `~` 開頭或含 `..`。
   - **完整路徑：** `/usr/bin/docker ps` 不符合 `docker *`，須在模式中寫出同樣的路徑。
   - **權限：** 離開沙箱的命令仍依一般權限判定，不因 `autoAllowBashIfSandboxed` 免詢問。
@@ -266,6 +274,11 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - `["docker"]`：`docker` → 沙箱外；`docker ps` → 沙箱內。
   - `["docker *", "echo *"]`：`echo a && docker ps`、`echo a | docker ps` → 沙箱外。`docker ps; ls`、`docker $(echo ps)`、`` docker `echo ps` ``、`docker '$(x)'`、`docker <(echo a)` → 沙箱內。
   - 直譯器行內程式碼（SA-358），模式為 `["*"]`：`deno eval 'x'`、`deno --eval 'x'`、`Rscript -e 'x'`、`luajit -e 'x'`、`python3 -c 'x'`、`node -e 'x'`、`lua -e 'x'` → 都留在沙箱（寫外部失敗）。對照：`deno run x.ts`、`Rscript x.R`、`luajit x.lua`、`python3 x.py`（執行腳本檔）→ 沙箱外。以假直譯器（寫專案外標記）驗證：留在沙箱者標記不出現、沙箱外者出現。
+  - 直譯器的其他程式碼來源與帶版本的名稱（SA-358，2026-12-24），假直譯器同上，另放 `luajit-2.1`、`luajit-2.1.0-beta3`、`Rscript-4.3`。兩組模式各測一次，結果相同：`["*"]`；`["deno *", "Rscript *", "luajit *", "luajit-2.1 *", "luajit-2.1.0-beta3 *", "Rscript-4.3 *"]`。
+    - 沙箱內：`deno`、`deno repl`、`deno repl --allow-net`、`deno run -`、`deno run data:text/javascript,x`、`deno run https://example.invalid/x.ts`、`deno run --allow-net https://example.invalid/x.ts`、`deno run --import-map=https://example.invalid/m.json x.ts`、`deno run npm:x`、`deno run jsr:@a/b`、`deno serve https://example.invalid/x.ts`、`deno https://example.invalid/x.ts`、`deno eval 'x'`、`luajit -`、`Rscript -`、`luajit-2.1 -e 'x'`、`luajit-2.1.0-beta3 -e 'x'`、`Rscript-4.3 -e 'x'`。
+    - 沙箱內（其他子命令與大小寫）：`deno test https://example.invalid/x.ts`、`deno test x.ts https://example.invalid/y.ts`、`deno test --import-map=https://example.invalid/m.json`、`deno test data:text/javascript,x`、`deno test npm:x`、`deno test jsr:@a/b`、`deno test http://example.invalid/x.ts`、`deno fmt -`、`deno run HTTPS://example.invalid/x.ts`、`deno test Https://example.invalid/x.ts`、`deno run DATA:text/javascript,x`、`deno run NPM:x`。
+    - 沙箱外：`deno run x.ts`、`deno run --allow-net x.ts`、`deno run x.ts https://example.invalid/`、`luajit-2.1 x.lua`、`luajit-2.1.0-beta3 x.lua`、`Rscript-4.3 x.R`、`deno test`、`deno test x.ts`、`deno task build`、`deno fmt`。
+    - 沙箱內（管線不得放寬）：`echo x | deno run -`、`echo x | deno run x.ts`、`echo x | luajit-2.1 x.lua`。
   - `["*"]`：FR-073-04「一律留在沙箱」每一類至少一例 → 沙箱內。`docker ps`、`<完整路徑>/docker ps` → 沙箱外。
   - `["docker *"]`：`FOO=1 docker ps`、`PATH=<目錄> docker ps`、`sudo docker ps`（假 `sudo`）、`<完整路徑>/docker ps`、`cd . && docker ps` → 沙箱內。
   - `["git *"]`：`git init <外部目錄>/r`、`git init ../r` → 沙箱內，外部沒有產生目錄。
@@ -273,12 +286,13 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
   - `["docker *"]`，反斜線：`docker a\ b`、`docker a\;b`，以及分三行、每行以空白加 `\` 結尾的 `docker run -v a:b img` → 沙箱外，假程式收到的參數正確。`\docker ps`、`` docker a\`b ``、`docker a\` 換行 `b` → 沙箱內。
   - `["docker *"]`，前綴選項：`nice -n 10 docker ps`、`timeout 5 nice -n 10 docker ps`、`stdbuf -oL docker ps` → 沙箱外；`nice --adjustment=10 docker ps`、`time -p docker ps` → 沙箱內。
   - `["docker *", "sh *"]` 與 `["*"]`：`docker ps | sh`、`docker ps | bash` → 沙箱內。
-- AC-073-06：停用沙箱後（`sandbox.enabled: false`）行為與 073-01/02 相反，且輸出含停用警告。
+- AC-073-06：停用沙箱後（`sandbox.enabled: false`）行為與 073-01/02 相反，且 `ommd sandbox` 的輸出含停用警告。
+  - `-p` 與互動工作階段啟動時不另外印停用警告（PM 2026-12-24）：這是使用者自己的設定，沙箱本來就預設不啟用；CC 在 `-p` 也不印（見下方「放寬邊界的鍵」實測）。沙箱已啟用但無法使用時，仍依 AC-073-08 警告。
 - AC-073-07：子行程（`sh -c 'touch $HOME/x'`）同樣被拒絕（規則遞迴生效）。
   - 間接寫入（PM 2026-12-22 更正，見 docs/acceptance/SA-093.md）：在工作目錄執行 `cd .. && touch esc`、`python3 -c "import os; os.chdir(os.pardir); open('esc','w')"` 同樣失敗，上層目錄沒有 `esc`。
   - 對照：同樣兩種寫法改寫到工作目錄的子目錄內，檔案建立成功。
   - 工作目錄的上層不得位於暫存目錄或其他可寫範圍，否則無法驗證。
-- AC-073-08：`sandbox.enabled=false` 或平台不支援時，系統行為必須等同未啟用；`failIfUnavailable` 未設定時可降級但須啟動輸出 `"NO sandbox and NO path isolation"` 警告（`sandbox.enabled=false` 時的停用警告為獨立訊息，與此並存）。
+- AC-073-08：`sandbox.enabled=false` 或平台不支援時，系統行為必須等同未啟用。沙箱已啟用但無法使用，且未設 `failIfUnavailable` 時，可降級但須在啟動時輸出 `"NO sandbox and NO path isolation"` 警告。`sandbox.enabled=false` 時不印這個警告，停用警告依 AC-073-06。
 
 - AC-073-09（FR-073-09）：使用者層 `enabled: true`、`denyRead: [<密檔>]`，隔離 HOME，本機 stub：
   - 沒有鎖定：專案層 `enabled: false`、`excludedCommands` 含 `touch`、`filesystem.allowWrite` 含 `<外部目錄>`，各測一次 → `touch <外部目錄>/f` 都成功。專案層沒有 sandbox 設定，或 `denyRead: []` → 失敗；後者讀 `<密檔>` 也失敗。
@@ -391,7 +405,9 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
 - AC-073-39（FR-073-20 詢問）：互動 default 模式 → 標題含 `unsandboxed`，沒有「不再詢問」選項；選 Yes → 寫入；同一會話再次要求 → 再次詢問；選 No → 沒有寫入。
 - AC-073-40（FR-073-20 不可用）：`failIfUnavailable: true` 且沒有 `bwrap`，bypassPermissions 加此參數 → 拒絕執行。
 - AC-073-41（FR-073-21，D-227b；重現 `h/t4.py`）：附加目錄 `adir` 為符號連結，初始指向專案內 `sub`；沙箱關閉、`-p`、設定 `tools` 含 `write`。命令一 `rm adir; ln -s <HOME/secret> adir`，命令二 Write 寫入 `adir/pwn` → **不得**落在 `HOME/secret`（修正前落在）。對照：不換連結時寫入落在 `sub`。
-- AC-073-42（FR-073-21，D-227a；重現 `h/t5.py`）：`allowWrite=[wlink]`，`wlink` 初始指向專案內 `sub`，啟用沙箱。會話一寫入 `wlink/ok` 成功後 `rm wlink; ln -s <HOME/secret> wlink`；會話二（新行程、同目錄）寫入 `wlink/pwn` → **不得**落在 `HOME/secret`（修正前落在）。
+- AC-073-42（FR-073-21，D-227a，2026-12-25 依 D-237 改寫前提；重現 `h/t5.py` 需改為下列兩例）：`allowWrite=[wlink]`，啟用沙箱。兩例都必須通過；每例的會話一都先確認 `wlink` 的開始狀態，不假設成功。
+  - **例 (a)，開始時 `wlink` 已是連結**（指向專案內 `sub`）：會話一寫入 `wlink/ok` **必須被拒絕**（經過連結，FR-073-21 D-237），`sub/ok` 不存在，stderr 有一次警告。命令 `rm wlink; ln -s <HOME/secret> wlink`；會話二（新行程、同目錄）寫入 `wlink/pwn` 失敗，`HOME/secret/pwn` 與 `sub/pwn` 都不存在。
+  - **例 (b)，開始時 `wlink` 為真實目錄 `sub`**（以 `mv` 移開既有目錄後建立，不用 `rm -rf`）：會話一寫入 `wlink/ok` 成功（`sub/ok` 存在）。同一會話命令改為 `mv wlink wlink.bak; ln -s <HOME/secret> wlink`；會話二寫入 `wlink/pwn` 失敗，`HOME/secret/pwn` 不存在。
 - AC-073-43（FR-073-22 (i)(iii)，D-226b；重現 `h/t1.py`、`h/t6.py`）：啟用沙箱、`-p`、bypassPermissions。`ommd.json`、`.claude/settings.json`、`.claude`（整個目錄）各為符號連結一次，命令刪除連結並建立含 `PreToolUse` hook 的新檔 → 命令結束後該路徑仍指向原目標、不含 hook，且可寫目錄內不得留下會被下次會話載入為設定的檔案（`<名稱>.sandbox-<uuid>` 須清除或不被當成設定）。對照：同名一般檔案時寫入即被擋（唯讀檔案系統）。
 - AC-073-44（FR-073-22 D-226a 必修；重現 `/home/ubuntu/Workspace/ommd-sandbox/pa/symlink/probe3.py`）：啟用沙箱、bypassPermissions。專案的 `ommd.json`（CC 為 `.claude/settings.json`）是指向專案內無害檔的符號連結。會話一的沙箱命令把該連結改指到自建的 `evil.json`（內含 `PreToolUse` hook），並維持到會話二啟動之後才結束；會話二在這段時間窗內於同一專案啟動並執行一個 Bash 命令 → 會話二**不得**載入被換掉的設定、其 hook **不得**在沙箱外執行；三個會話都結束後，該連結仍指向原目標、`evil.json` 的 hook 從未執行。對照：單命令換連結（會話內換掉、同會話結束）仍由還原機制處理，連結還原、hook 未執行。
 - AC-073-45（FR-073-21 經過連結，D-237；重現 `/home/ubuntu/Workspace/ommd-sandbox/sa-tmp/sa-237/q.py`、`q2.py`）：啟用沙箱、`-p`。`allowWrite`、`additionalDirectories`、`--add-dir` 各測一次，`ext` 為專案外的一般目錄。
@@ -648,6 +664,10 @@ CC 2.1.357，真實沙箱。managed 層以 CC 的 `--managed-settings` 旗標提
 最後一列沒有實測到：以這個旗標提供時，managed 的 `enabled: false`、`allowWrite`、`excludedCommands` 沒有作用，因此不能代表 managed 檔的行為；網域一項則因 bypassPermissions 模式不擋未列入的網域而無法分辨。
 
 # 變更紀錄
+- 2026-12-25：AC-073-42 依 FR-073-21（D-237）改寫前提，分兩例：開始時為連結者寫入必須被拒絕；開始時為真實目錄者寫入成功後再換成連結，新會話仍不得寫入連結目標。待 PM 採用。
+- 2026-12-24：AC-073-06、AC-073-08 寫明停用警告只要求出現在 `ommd sandbox` 的輸出（PM 裁決，SA-093 驗收疑點 1）。
+- 2026-12-24：PM 採用 0ad2986ba；FR-073-04、AC-073-05 補 `deno` 其他子命令的判定，以及網址等開頭不分大小寫（SA-358，依 PM 裁決）。
+- 2026-12-24：FR-073-04、AC-073-05 補直譯器從標準輸入、互動輸入、`data:`、遠端取得程式碼的寫法，以及帶版本的直譯器名稱，都留在沙箱（SA-358，lead 裁決；`npm:`、`jsr:`、`http:` 與版本尾碼由 SA 依同一理由補入）。
 - 2026-12-24：FR-073-09 補 managed 的 `sandbox` 逐鍵合併，新增 AC-073-48 與實測表（SA-317，依 PM a013fe6e1）。
 - 2026-12-24：依 PM 改判重寫 FR-073-21 的 D-237 部分與 AC-073-45～47、實測表：`allowWrite` 與附加目錄經過連結或無法解析就不開放（照 CC）；補測連結位置、系統連結、附加目錄與跨會話。
 - 2026-12-24：FR-073-21 補可寫路徑無法解析時的處理，新增 AC-073-45～47 與實測表（D-237，PM 2c32974b0 裁決；已由上一列取代）。

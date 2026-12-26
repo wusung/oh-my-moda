@@ -8,15 +8,18 @@
 use crate::bottom_bar;
 use crate::markdown::MarkdownStream;
 use oh_my_moda_agent::live_reply::ReplyEvent;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 /// 暫時區重新排版的最短間隔。
 const REFRESH: Duration = Duration::from_millis(100);
-/// 未確定的原文超過這個長度時，暫時區只轉換最後一段。最大的暫時區也放得下。
+/// 未確定的原文超過這個長度時，暫時區只轉換最後一段。顯示幾列由底部區決定。
 const PREVIEW_BYTES: usize = 16 * 1024;
 
 static LIVE: Mutex<Option<Live>> = Mutex::new(None);
+/// 這一則的開頭收到時不能即時顯示：之後終端放大也不從中間開始，整則在收完後印出。
+static SKIPPED: AtomicBool = AtomicBool::new(false);
 
 struct Live {
     stream: MarkdownStream,
@@ -63,7 +66,8 @@ pub(crate) fn settle() {
 
 fn push(text: &str) {
     let mut state = live();
-    if state.is_none() && !bottom_bar::can_show_live() {
+    if state.is_none() && (SKIPPED.load(Ordering::SeqCst) || !bottom_bar::can_show_live()) {
+        SKIPPED.store(true, Ordering::SeqCst);
         return;
     }
     state.get_or_insert_with(Live::new).push(text);
@@ -71,6 +75,7 @@ fn push(text: &str) {
 
 /// 結束目前的回覆；回傳整份 `reply` 是否已顯示。
 fn finish(reply: Option<&str>) -> bool {
+    SKIPPED.store(false, Ordering::SeqCst);
     if live().is_none() {
         return false;
     }
@@ -83,12 +88,12 @@ fn finish(reply: Option<&str>) -> bool {
     complete
 }
 
-/// 目前要顯示的內容；`rows` 是暫時區的列數上限。
-pub(crate) fn frame(width: usize, rows: usize) -> Frame {
+/// 目前要顯示的內容。
+pub(crate) fn frame(width: usize) -> Frame {
     let mut state = live();
     let Some(live) = state.as_mut() else { return Frame::default() };
     live.resize(width);
-    live.refresh(rows, Instant::now());
+    live.refresh(Instant::now());
     Frame { rows: live.take_rows(), preview: live.preview.clone() }
 }
 
@@ -130,7 +135,7 @@ impl Live {
     }
 
     /// 內容有變，而且距離上次夠久時，重新排版暫時區。
-    fn refresh(&mut self, rows: usize, now: Instant) {
+    fn refresh(&mut self, now: Instant) {
         if !self.changed || self.refreshed.is_some_and(|at| now < at + REFRESH) {
             return;
         }
@@ -140,7 +145,7 @@ impl Live {
             preview[0].insert_str(0, &bullet());
             preview.insert(0, String::new());
         }
-        self.preview = preview.split_off(preview.len().saturating_sub(rows));
+        self.preview = preview;
     }
 
     /// 取出已確定的列；第一列之前空一列並加上 `● `。

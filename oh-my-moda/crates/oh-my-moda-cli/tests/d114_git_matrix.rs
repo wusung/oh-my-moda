@@ -31,6 +31,9 @@ const COMMANDS: &[(&str, &str, &[&str])] = &[
     ("symbolic-ref", "proj", &["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"]),
     ("rev-parse <rev>^{commit}", "proj", &["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]),
     ("rev-parse --absolute-git-dir", "proj", &["rev-parse", "--absolute-git-dir"]),
+    // `ExitWorktree` 刪除分支（D-249）；以建立代替刪除，兩者都會觸發 reference-transaction hook
+    ("for-each-ref", "proj", &["for-each-ref", "--format=%(worktreepath)", "refs/heads/main"]),
+    ("update-ref", "proj", &["update-ref", "--no-deref", "refs/heads/{n}", "HEAD"]),
 ];
 
 const FIX: &str = "--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-six\n+ten\n";
@@ -74,7 +77,10 @@ fn settings(sb: &Sandbox) -> Vec<(&'static str, Vec<(&'static str, String)>)> {
 fn marks_of(sb: &Sandbox, mut cmd: Command) -> (Option<i32>, String) {
     sb.clear_marks();
     make_dirty(sb, &["proj", "proj/sub", "linked", "linked-sub/sub"]);
-    cmd.env("HOME", sb.path("home")).env_remove("GIT_PAGER").env_remove("PAGER");
+    cmd.env("HOME", sb.path("home")).env_remove("GIT_PAGER");
+    // 預設分頁器改為 `cat`，git 就不啟動分頁器；繼承的 `LESS`（例：`-R`）會讓 `less` 停在短輸出（D-286）。
+    // `core.pager` 優先於 `PAGER`，「pager」一列的設定仍然有效。
+    cmd.env("PAGER", "cat");
     let code = Pty::spawn(cmd, 40, 200, b"").exit_code();
     (code, sb.marks().join(","))
 }

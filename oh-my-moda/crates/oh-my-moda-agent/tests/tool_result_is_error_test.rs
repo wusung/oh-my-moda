@@ -24,7 +24,7 @@ struct OneToolCallModel {
 impl Model for OneToolCallModel {
     async fn generate(&self, _prompt: &str, _tools: Option<Vec<Value>>) -> anyhow::Result<Generation> {
         let tool_calls = if self.calls.fetch_add(1, Ordering::SeqCst) == 0 {
-            vec![ToolCall { id: "call_1".to_string(), name: self.tool_name.clone(), args: json!({"command": "echo hi"}) }]
+            vec![ToolCall { id: "call_1".to_string(), name: self.tool_name.clone(), args: json!({"command": "touch x"}) }]
         } else {
             Vec::new()
         };

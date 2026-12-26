@@ -6,6 +6,9 @@
 //! - Linux: the kernel start time (`/proc/<pid>/stat` field 22, `starttime`)
 //!   must equal the recorded `pid_start`; records without `pid_start` (older
 //!   records) fall back to `/proc/<pid>/exe` being this same ommd binary.
+//!   That link is unreadable for an ommd that hides itself (D-187), which then
+//!   counts as another process: every such version also records `pid_start`,
+//!   so a record without it can only belong to an older, readable ommd.
 //! - Other platforms: no portable start time is read, so only liveness is
 //!   checked (limitation: pid reuse cannot be detected there).
 

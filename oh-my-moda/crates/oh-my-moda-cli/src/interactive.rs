@@ -72,7 +72,9 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     println!("Type /help for available commands.");
     io::stdout().flush().unwrap();
     let current_dir = current_dir_display();
-    let settings = Arc::new(crate::tools::with_tool_rules(settings, &args.allowed_tools, &args.disallowed_tools)); // REQ-013
+    let mut settings = crate::tools::with_tool_rules(settings, &args.allowed_tools, &args.disallowed_tools); // REQ-013
+    crate::tools::apply_tool_selection(&mut settings, &args); // SA-017：工具清單只在此決定一次
+    let settings = Arc::new(settings);
     // BOOT-2: non-slash input goes through the agent tool loop, backed by the
     // Anthropic Messages API model. --model selects the session's initial model.
     // D-056：與 -p 共用 settings.model_name()；ANTHROPIC_MODEL 只當舊名，見 settings.rs。
@@ -80,19 +82,12 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
 
     let mut current_model = model_name.clone();
     let initial_model = std::sync::Arc::new(build_model(&settings, Some(&model_name)));
-    let mut agent = Agent::new(initial_model, settings.clone()).with_bare(args.bare);
+    let mut paste_state = PasteState::new(
+        args.paste_cache_dir.clone().unwrap_or_else(default_cache_dir),
+    );
+    let mut agent = Agent::new(initial_model, settings.clone()).with_bare(args.bare).with_mid_turn_inbox(oh_my_moda_cli::input_queue::mid_turn_inbox(&paste_state));
     // REQ-197-01：session 啟動時建立 scratchpad（session-id 與 ~/.moda/sessions/<id> 一致）。
     if let Some(id) = active_session { agent.init_scratchpad(&id); }
-    // Register basic tools unless in restricted mode
-    if !args.restricted {
-        agent.register_tool(ReadTool::new());
-        agent.register_tool(WriteTool::new());
-        agent.register_tool(EditTool::new());
-        agent.register_tool(BashTool::new());
-        agent.register_tool(GlobTool::new());
-        agent.register_tool(GrepTool::new());
-        agent.register_tool(WebFetchTool::new());
-    }
     crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, strict_mcp_config, args.restricted).await;
     agent.prompt_suggestions = args.prompt_suggestions;
     display_welcome_screen(&current_dir, &model_name);
@@ -119,7 +114,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         }
     }
     oh_my_moda_cli::statusline::init(oh_my_moda_cli::statusline::SessionInfo::new(active_session, ommd_version(), args.name.clone()), settings.statusline.clone(), !args.safe_mode); // REQ-076（SA-096）
-    agent.register_tool(oh_my_moda_agent::tool::BashTool::new());
     // FR-045-02/03/04: load the plugin archive downloaded from --plugin-url.
     if !args.safe_mode {
         if let Some(zip) = plugin_zip {
@@ -140,7 +134,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     // interactive session only. --print / --output-format never enable this,
     // keeping their output byte-identical (FR-200-07).
     agent.render_tool_events = true;
-    attach_history(&mut agent, active_session, is_teleport); crate::tools::apply_skill_flags(&mut agent, &args); // REQ-291
+    attach_history(&mut agent, active_session, is_teleport, oh_my_moda_agent::tool::worktree_access::state::bind); crate::tools::apply_skill_flags(&mut agent, &args); // REQ-291
     let agent = Arc::new(std::sync::Mutex::new(crate::tools::drop_denied_tools(agent))); // REQ-013：裸名 deny 的工具自模型移除
 
     // Initialize SlashCommandHandler
@@ -163,9 +157,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         print!("\x1b[?2004h");
         let _ = io::stdout().flush();
     }
-    let mut paste_state = PasteState::new(
-        args.paste_cache_dir.clone().unwrap_or_else(default_cache_dir),
-    );
     // REQ-201：預先輸入（首個 prompt 前 stdin 已有資料）各行各自提交；貼上爆發才合併為單一單元（FR-201-02，AC-201-01/05）。
     let stdin_pre_typed = stdin_pre_typed();
     /// bracketed paste 進行中的待合併狀態：(ESC[200~ 之前的一般文字，貼上內容累積)。
@@ -292,7 +283,7 @@ fn read_stdin_units(
         WatchOutcome::Eof => return None,
     }
     // D-088：背景審查完成時不必等使用者輸入，回到迴圈開頭注入 task notification。
-    if background_review::wait_for_input(reviews, is_interactive) == Wake::Review {
+    if background_review::wait_for_input(reviews, is_interactive) != Wake::Input {
         return Some(vec![]);
     }
     let next = oh_my_moda_cli::line_input::next_stdin_line(is_interactive);
@@ -392,7 +383,10 @@ async fn handle_input_line(
     }
 
     if usage_view::command(input, slash_handler, agent).await { return true; } // REQ-081
-    if input.starts_with('/') {
+    // D-102：頂層 /<技能> 取得技能內文後與一般訊息相同，送進模型（與 /skill <名稱> 同一查找路徑）。
+    let skill_prompt = if input.starts_with('/') { slash_handler.top_level_skill_prompt(input).await } else { None };
+    let input = skill_prompt.as_deref().unwrap_or(input);
+    if skill_prompt.is_none() && input.starts_with('/') {
         match slash_handler.handle_command(input).await {
             Ok(output) => println!("{}", output),
             Err(e) => eprintln!("Error: {}", e),

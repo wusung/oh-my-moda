@@ -6,7 +6,7 @@ CLI（lib-roles.sh 用）：
   pr_lib.py --root R lines <n>              → 比對用的 Reply 區行
   pr_lib.py --root R pick <gh json> <sha>   → 有效批次 PR 的 JSON（沒有→空）
   pr_lib.py --root R cleanup <n> <分支>     → 清狀態檔
-  pr_lib.py --root R review-running         → exit 0（在跑）／1
+  pr_lib.py --root R review-running         → exit 0（沒有空位：分頁數 ≥ REVIEW_CAP，或狀態不明）／1（還有空位）
   pr_lib.py --root R approval <登記目錄> <n> <head> <REQUIRES-USER 路徑（空白分隔，可空）> <PRLAND_REVIEW（1 或空）> <merge-base> [<pr-land 模式 run|check>]
                                             → pr-land.sh 的核准判定（見 approval）：`OK review` | `WAIT <原因>`；模式 run 才寫舊登記的 log 標記
   pr_lib.py --root R land-fail-msg <n> <head> <原因>   → pr-land.sh 的 FAIL 通知文字
@@ -30,7 +30,8 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.append(str(Path(__file__).resolve().parent))   # -I 不含腳本目錄：同目錄的 pr_policy
+sys.path.append(str(Path(__file__).resolve().parent))   # -I 不含腳本目錄：同目錄的 pr_policy、review_state
+import review_state  # noqa: E402  審查分頁狀態檔（.review-started 多筆格式）
 
 WS = "wD"
 COORD_PANE = "wD:p12"
@@ -62,11 +63,16 @@ _FMT_FAIL = {
     "pr": ("FAIL 時每個問題一行「- <檔案>｜實作缺陷｜<理由>」或「- <檔案>｜需求待釐清｜<理由>」"
            "（沒問題的不列，摘要寫成一般段落、不用清單符號）"),
 }
+# 判定標準（2026-12-25 PROC-review-bar-model）：只有下列才 FAIL；其餘寫進「**備註：**」區並判 PASS。
+_FMT_NOTE = ("判定標準：只有可重現的缺陷（寫出輸入／狀態→錯誤結果與 file:line）、未達成的驗收條件（引用條文）、安全或資料遺失問題、"
+             "違反產品原則或 CI 必要規範、會讓流程腳本讀錯的文件內容（例：合併衝突標記）才 FAIL；其餘（文件小錯、設計取捨、既存問題、"
+             "推測性風險）寫在 Reply 最後的「**備註：**」區（每條一行「- …」，不用 ｜ 格式）並判 PASS。宣稱「缺少／未列」前須 Grep 查證"
+             "（含交接單與同號的多個 REQ 檔）。")
 
 
 def review_fmt(kind="batch"):
     """review 單的判定格式說明（batch／task：清單以 Task ID 開頭；pr：以檔案開頭）。"""
-    return _FMT_HEAD + _FMT_FAIL["batch" if kind == "task" else kind]
+    return _FMT_HEAD + _FMT_FAIL["batch" if kind == "task" else kind] + "；" + _FMT_NOTE
 
 
 def is_task_branch(b):
@@ -600,9 +606,28 @@ def review_raw(ctx, n):
     return reply_section(ctx.review_file(n))
 
 
-def review_lines(ctx, n):
-    """比對用：Reply 區去掉 ``` / ~~~ 區塊與 > 引用行，全形「｜：」正規化為半形。"""
+NOTE_LINE_RE = re.compile(r"^\s*\*\*備註")
+
+
+def review_body(ctx, n):
+    """Reply 區去掉「**備註**」起（至 Reply 結尾）的原文；備註不判定、不算附帶條件（review_lines、review_reuse 共用）。
+    備註須寫在 Head／Review 行之後（寫在前面 → 其後的判定行一併不計，fail closed）。fence 內的「**備註」不算。無 Reply → None。"""
     raw = review_raw(ctx, n)
+    if raw is None:
+        return None
+    out, fence = [], False
+    for line in raw.split("\n"):
+        if re.match(r"^\s*(```|~~~)", line):
+            fence = not fence
+        elif not fence and NOTE_LINE_RE.match(line):
+            break
+        out.append(line)
+    return "\n".join(out)
+
+
+def review_lines(ctx, n):
+    """比對用：Reply 區（不含備註）去掉 ``` / ~~~ 區塊與 > 引用行，全形「｜：」正規化為半形。"""
+    raw = review_body(ctx, n)
     if raw is None:
         return []
     out, fence = [], False
@@ -615,14 +640,16 @@ def review_lines(ctx, n):
     return out
 
 
-def read_rec(ctx):
-    """開工紀錄 <n> <head> <pane|-> <epoch> <batch id|pr/slug> → list（讀不到 → None）。"""
-    try:
-        first = ctx.review_rec.read_text(encoding="utf-8", errors="replace").split("\n", 1)[0]
-    except OSError:
-        return None
-    f = first.split()
-    return f if len(f) >= 4 else None
+def read_recs(ctx):
+    """審查分頁紀錄 .review-started（review_state.Rec 列表）；讀不到或格式不符 → review_state.StateError（fail closed）。"""
+    return review_state.read(ctx.review_rec)
+
+
+def herdr_panes():
+    """herdr 的 pane 列表（list of dict）；查不到 → None。"""
+    j = run_json(["herdr", "pane", "list", "--workspace", WS], timeout=30)
+    ps = ((j or {}).get("result") or {}).get("panes") if isinstance(j, dict) else None
+    return ps if isinstance(ps, list) else None
 
 
 def verdict_file(ctx, n, head):
@@ -665,15 +692,17 @@ def review_verdict(ctx, n, head):
 
 
 def ticket_verdict(ctx, n, head):
-    """review 單的判定：PASS｜FAIL｜""（無開工紀錄、早於開工、開工紀錄不是這個 PR／head、Head 不符、重複或矛盾 → ""）。"""
-    f = ctx.review_file(n)
+    """review 單的判定：PASS｜FAIL｜""（無對應的分頁紀錄、單早於開工、同 PR／head 的紀錄不是恰好一筆、Head 不符、重複或矛盾 → ""）。"""
     try:
-        if f.stat().st_mtime_ns <= ctx.review_rec.stat().st_mtime_ns:
+        mine = [r for r in read_recs(ctx) if r.n == str(n) and r.head == head]
+    except review_state.StateError:
+        return ""
+    if len(mine) != 1:
+        return ""
+    try:
+        if ctx.review_file(n).stat().st_mtime < mine[0].epoch:   # 單寫於開工之前（舊判定）→ 不成立
             return ""
     except OSError:
-        return ""
-    rec = read_rec(ctx)
-    if not rec or rec[0] != str(n) or rec[1] != head:
         return ""
     h, v = ticket_head_verdict(ctx, n)
     return v if h == head else ""
@@ -696,23 +725,21 @@ def has_review_line(ctx, n):
 
 
 def review_running(ctx, now=None):
-    """review tab 是否在跑：開工紀錄的 pane 還在（建立中 pane 為 -，300 秒內視為在跑）。"""
-    rec = read_rec(ctx)
-    if not rec:
-        return False
-    pane, t = rec[2], rec[3]
-    if pane == "-":
-        try:
-            return (now or time.time()) - int(t) < 300
-        except ValueError:
-            return False
-    rc, out, _ = run(["herdr", "pane", "list", "--workspace", WS], timeout=30)
-    if rc:
-        return False
+    """「沒有空位」：審查分頁數 ≥ REVIEW_CAP（review_state.cap），或紀錄讀不到、herdr 查不到（fail closed → True）。
+    舊呼叫點（pump.sh 規則 10b 批次、pr_pump 的 PR 等審）的 `! review_running` 因此只在有空位時開下一個分頁。"""
     try:
-        return any(p.get("pane_id") == pane for p in json.loads(out)["result"]["panes"])
-    except (ValueError, KeyError, TypeError):
-        return False
+        recs = read_recs(ctx)
+    except review_state.StateError:
+        return True
+    panes = pane_ids()
+    if panes is None:   # herdr 查不到分頁 → 不開（fail closed）
+        return True
+    return len(review_state.running(recs, panes, now or time.time())) >= review_state.cap()
+
+
+def pane_ids():
+    ps = herdr_panes()
+    return None if ps is None else {p.get("pane_id") for p in ps if isinstance(p, dict)}
 
 
 _CACHE = {}
@@ -921,13 +948,17 @@ def handoff_filter(ctx, paths):
     """推進器規則 11 自動 commit 的過濾：handoff/PR-<n>-review.md 只在開工紀錄是這個 PR、且單內含紀錄的 head 時保留，
     或單內 Head 與判定都和已保存的判定（record_verdict 的 review-verdict-<n>-<head12>）相符時保留（審查收尾快速路徑關 tab 後
     立即開下一張、開工紀錄已被覆寫，PR #657 review 2026-12-23）；其他路徑原樣保留。"""
-    rec = read_rec(ctx)
+    try:
+        recs = read_recs(ctx)
+    except review_state.StateError:
+        recs = []
     out = []
     for p in paths:
         m = re.fullmatch(r"handoff/PR-([0-9]+)-review\.md", p)
         if m:
             try:
-                ok = bool(rec) and rec[0] == m.group(1) and len(rec[1]) == 40 and rec[1] in (ctx.root / p).read_text(encoding="utf-8", errors="replace")
+                text = (ctx.root / p).read_text(encoding="utf-8", errors="replace")
+                ok = any(r.n == m.group(1) and r.head in text for r in recs)
             except OSError:
                 ok = False
             if not ok:
@@ -999,7 +1030,7 @@ def main(argv):
         for p in handoff_filter(ctx, a):
             print(p)
         return 0
-    if cmd == "review-running" and not a:
+    if cmd == "review-running" and not a:   # exit 0＝沒有空位（或狀態不明）；exit 1＝還有空位
         return 0 if review_running(ctx) else 1
     print(f"pr_lib.py：未知子命令或參數數目不符：{cmd}", file=sys.stderr)
     return 2

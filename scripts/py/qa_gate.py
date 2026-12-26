@@ -15,9 +15,11 @@
      寬限期：有待驗收的 ID → QA_IDLE_GRACE_PENDING（預設 300 秒）；沒有 → QA_IDLE_GRACE（預設 900 秒）。
      閒置起點記在 .pump/qa-idle-since（「<pane> <epoch>」），qa 變成 working 即刪。
      有未完成批次時不關（規則 9 會推 qa 繼續）。
+  b) a 成立時再查 qa_busy.py（任一成立就不關）：qa pane 行程樹仍有背景行程；交給 qa 的未結單最後進展未超過稽核門檻 2 倍（work_audit 共用判斷）。
+     背景行程 ≥ QA_BG_MAX_SEC（預設 7200 秒）→ 不關、推 lead 一次。關 tab 的 log 寫明背景行程數、未結單數（2026-12-23 QA-GATE-background-close）。
   c) 有待驗收的 ID、qa tab 存在，且距最後進展（.qa-started、main 上 docs/acceptance／docs/bootstrap 最後 commit 取最新）
      ≥ QA_STALE_SEC（預設 7200 秒）→ 【回覆 coordinator】一次（key：.pump/qa-stale-<tab>-<ID 雜湊>；coordinator 忙碌時下一輪再送）。
-最後一行：QA-GATE NOTAB | QA-GATE CLOSE <tab> <pane> | QA-GATE WAIT <原因> | QA-GATE STALE-SENT <tab> | （plan 模式前綴 PLAN）
+最後一行：QA-GATE NOTAB | QA-GATE CLOSE <tab> <pane> | QA-GATE WAIT <原因> | QA-GATE STALE-SENT <tab> | QA-GATE BG-OVERDUE-SENT <tab> | （plan 模式前綴 PLAN）
 """
 import hashlib
 import os
@@ -29,6 +31,7 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parent))
 import acc_stale  # noqa: E402
 import pr_lib as L  # noqa: E402
+import qa_busy as QB  # noqa: E402  關 tab 前：背景行程／未結 qa 單（2026-12-23 QA-GATE-background-close）
 
 ID_RE = re.compile(r"^[A-Za-z]+-[0-9A-Za-z-]+$")
 
@@ -162,7 +165,10 @@ def gate(ctx, pending, write=True, now=None):
     idle_s = now - since
     if idle_s < grace:
         return out + [f"QA-GATE WAIT qa 閒置 {int(idle_s)}s < {grace}s"]
-    why = f"qa 閒置 {int(idle_s // 60)} 分且無未完成驗收批次" + (f"（規則 6 待驗收：{' '.join(pending)}）" if pending else "")
+    busy, basis = QB.hold(ctx, tab, pane, now, write)
+    if busy:
+        return out + busy
+    why = f"qa 閒置 {int(idle_s // 60)} 分且無未完成驗收批次、{basis}" + (f"（規則 6 待驗收：{' '.join(pending)}）" if pending else "")
     if not write:
         return out + [f"QA-GATE PLAN CLOSE {tab} {pane}：{why}"]
     return out + [close(ctx, tab, pane, why)]

@@ -22,6 +22,11 @@ pub(crate) fn is_executable(_: &Path) -> bool {
     true
 }
 
+/// 目前使用者能否進入這個目錄。
+pub(crate) fn is_searchable(dir: &Path) -> bool {
+    is_executable(dir)
+}
+
 /// `name` 依 `path`（PATH 的值）找到的第一個執行檔。空的或相對的元件以 `cwd` 計算。
 pub fn find_command(name: &str, path: &OsStr, cwd: &Path) -> Option<PathBuf> {
     std::env::split_paths(path)

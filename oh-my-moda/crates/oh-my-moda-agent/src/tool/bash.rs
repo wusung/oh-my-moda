@@ -6,12 +6,14 @@ use std::time::Duration;
 use oh_my_moda_config::shell;
 
 mod about;
+mod background;
 mod capture;
 mod exit_meaning;
 mod limits;
 mod output;
 mod proc_group;
 
+pub(crate) use background::{running_in, Task};
 pub(crate) use output::Finished;
 
 /// 執行 Bash 命令的工具；給模型的說明見 `about`。
@@ -104,7 +106,12 @@ impl Tool for BashTool {
         // Default is 30 seconds per NFL-001.01; OMMD_BASH_TIMEOUT_SECS may
         // override it (e.g. for cold `cargo build --workspace` runs).
         // REQ-073：沙箱啟用時改在 bwrap 內執行；`sandbox` 須活到命令結束。
-        let (cmd, sandbox) = sandbox::shell_command(command)?;
+        // D-284：命令在呼叫者執行單元的目錄執行，不依賴行程目錄。
+        let cwd = crate::exec_cwd::current().ok();
+        let (mut cmd, sandbox) = sandbox::shell_command(command)?;
+        if let Some(dir) = &cwd {
+            cmd.current_dir(dir);
+        }
         // 金鑰與會改變 shell 行為的變數已由 `config::shell` 移除（D-116、FR-320-04）。
         let mut cmd = tokio::process::Command::from(cmd);
         // REQ-197-06(b)：子程序 env 注入 OMMD_SCRATCHPAD_DIR。
@@ -117,6 +124,7 @@ impl Tool for BashTool {
         }
         let output =
             proc_group::output_with_timeout(cmd, Duration::from_secs(bash_timeout_secs())).await?;
+        background::note(output.group, cwd, command);
         let note = sandbox.and_then(|s| s.finish(&output));
         let mut result = output.into_result(command)?;
         if let Some(note) = note {

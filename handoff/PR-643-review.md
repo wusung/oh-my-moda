@@ -19,3 +19,18 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-643-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 8cb0435bb8291fb3aa7b3a868dc47e0f34abad60
+**Review：** PASS
+
+摘要：diff 全部讀完，對照 backlog D-141、D-142 兩列、lead 裁決 1～7 與 REQ-073。本審查只讀碼，沒有執行測試；測試結果以 CI 為準。
+
+D-141：`sandbox::parse()` 在三個內層區段不是物件時記入 `sandbox：…`，符合 `from_obj` 的 fail-closed 前綴判斷，`strip_failed` 也會移除該層整個 `sandbox`，低層限制保留。managed 解析失敗時 `LayerKeys` 不含 `sandbox`，不會蓋掉檔案層。測試涵蓋三個區段、兩種陣列、五種設定層。
+
+D-142：檔案層在合併前逐層正規化鍵名，managed 由 `from_obj` 正規化；同層並存以 camelCase 為準，棄用警告在正規化前產生。`--enable`／`--disable` 在讀設定前就報錯並以結束碼 1 結束，不寫檔。
+
+單外改動：`enabled: false` 時不套用 `failIfUnavailable`，符合 FR-073-08，且有單元測試。刪除的兩個舊測試只驗證不 panic，新行為會結束行程，已由端到端測試取代。
+
+自動檢查項目：疑似憑證為既有測試中的 AWS 文件範例金鑰（`AKIAIOSFODNN7EXAMPLE`），非本 PR 新增；crates/ 外兩檔是任務要求的筆記與使用說明。
+
+不擋合併的已知事項：專案層的 `excludedCommands` 開始生效，可放寬使用者的 sandbox；lead 已裁決屬 SA-317，PR 說明與 docs/usage.md 都有寫明。

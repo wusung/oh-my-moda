@@ -17,11 +17,14 @@ pub const ENTER_NAME: &str = "D228-ENTER-NAME=";
 pub const ENTER_PATH: &str = "D228-ENTER-PATH=";
 /// 提示另含「此字串＋路徑＋`;`」時，第一個工具結果送回後，stub 再要求寫入該檔案。
 pub const THEN_WRITE: &str = "D228-THEN-WRITE=";
+/// 提示另含此字串時，第二個工具結果送回後，stub 再要求 `ExitWorktreeTool`（`keep`）。
+pub const THEN_EXIT: &str = "D235-THEN-EXIT";
 /// 提示含此字串時，stub 等到 `release` 才回應。
 pub const SLOW: &str = "D114-SLOW";
 
 const FIRST_ID: &str = "toolu_d114";
 const SECOND_ID: &str = "toolu_d228";
+const THIRD_ID: &str = "toolu_d235";
 
 pub struct Stub {
     pub port: u16,
@@ -80,8 +83,10 @@ fn serve(mut stream: TcpStream, hits: &AtomicUsize, released: &AtomicBool, reque
         }
     }
     // 對話中已有這個呼叫的識別碼，表示工具結果已送回。
-    let call = if request.contains(SECOND_ID) {
+    let call = if request.contains(THIRD_ID) {
         None
+    } else if request.contains(SECOND_ID) {
+        request.contains(THEN_EXIT).then(|| ("ExitWorktreeTool", serde_json::json!({"action": "keep"})))
     } else if request.contains(FIRST_ID) {
         field(&request, THEN_WRITE).map(|path| ("write", serde_json::json!({"path": path, "content": "x"})))
     } else if request.contains(RUN_MKDIR) {
@@ -93,7 +98,13 @@ fn serve(mut stream: TcpStream, hits: &AtomicUsize, released: &AtomicBool, reque
     } else {
         field(&request, ENTER_PATH).map(|path| ("EnterWorktreeTool", serde_json::json!({"path": path})))
     };
-    let id = if request.contains(FIRST_ID) { SECOND_ID } else { FIRST_ID };
+    let id = if request.contains(SECOND_ID) {
+        THIRD_ID
+    } else if request.contains(FIRST_ID) {
+        SECOND_ID
+    } else {
+        FIRST_ID
+    };
     let openai = request.lines().next().is_some_and(|l| l.contains("/chat/completions"));
     let body = if openai { openai_body(id, call) } else { anthropic_body(id, call) }.to_string();
     let _ = write!(

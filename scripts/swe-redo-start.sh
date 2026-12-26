@@ -12,7 +12,8 @@ id=$(redo_next) || true
 [ -n "$id" ] || { echo "SWE-REDO SKIP 沒有待處理的 Redo"; exit 0; }
 [ "${1:-}" = --dry-run ] && { echo "SWE-REDO NEXT $id"; exit 0; }
 s=$(role_count swe); [ "$s" -lt "$CAP" ] || { echo "SWE-REDO SKIP swe 已達上限 $s/$CAP（等名額；lead 派 Pending 只到 CAP-1）"; exit 0; }
-L=$(next_n swe); WT=$ROOT-wt/$id-$L; H=$HANDOFF_DIR/$id-$L.md
+L=$(next_n swe); sl=$(swe_slot "$L" "$CAP") || { case $sl in "SWE-SLOT FULL "*) echo "SWE-REDO SKIP swe 已達上限 ${sl#SWE-SLOT FULL }（等名額）" ;; *) echo "SWE-REDO SKIP 名額檢查失敗：$sl" ;; esac; exit 0; }   # 原子預約（TLA+ CapRespected）
+WT=$ROOT-wt/$id-$L; H=$HANDOFF_DIR/$id-$L.md
 git -C $ROOT worktree add -b "$id-$L" "$WT" main >/dev/null 2>&1 || { echo "SWE-REDO SKIP 建 worktree 失敗（$WT）"; exit 1; }
 row=$(rg -m1 "^\|\s*$id\s*\|" "$BACKLOG" | cut -c1-1500)
 req=$(grep -oP 'REQ-[0-9]+' <<<"$row" | head -1)
@@ -36,8 +37,8 @@ cat > "$H" <<EOF
 **Steps:**
 1. Read /home/ubuntu/Workspace/oh-my-moda/AGENTS.md，回覆 hash 與行數。
 2. 讀上方退回原因，列出每一條不符合的驗收條件（附原文）；Read REQ 對應段落。
-2b. 寫筆記（使用者 2026-12-13：學生看結果時自己寫）：Read $WT/docs/notes/swe/$id.md（有就讀，之前各輪的筆記），在檔尾加一節 \`## $(date +%F) $L Redo\`：**結果**（QA／驗收退回項目，引用原文一兩行）、**根因**、**教訓**，各 1～3 行、只寫事實。
-3. 在 $WT 修正（用 Edit／Write 工具改 $WT 底下的絕對路徑，先 Read 再 Edit）；改完在 $WT/oh-my-moda 跑 \`cargo check --workspace --tests\` 與 \`cargo test --workspace --no-fail-fast\`（貼最後的 test result 行；有失敗先修到通過；CI 仍為最終判定，使用者 2026-12-14），再 \`git -C $WT commit -m "$id: Redo <修正說明>" -- <檔案…> docs/notes/swe/$id.md\`（筆記與修正同一個 commit）。
+2b. 寫筆記（使用者 2026-12-13：學生看結果時自己寫）：Read $WT/docs/notes/swe/$id.md（worktree 根目錄的外層 docs/，不是 $WT/oh-my-moda/docs/；有就讀，之前各輪的筆記），在同一個檔（$WT/docs/notes/swe/$id.md）檔尾加一節 \`## $(date +%F) $L Redo\`：**結果**（QA／驗收退回項目，引用原文一兩行）、**根因**、**教訓**，各 1～3 行、只寫事實。
+3. 在 $WT 修正（用 Edit／Write 工具改 $WT 底下的絕對路徑，先 Read 再 Edit）；改完在 $WT/oh-my-moda 跑 \`cargo check --workspace --tests\` 與 \`cargo test --workspace --no-fail-fast\`（貼最後的 test result 行；有失敗先修到通過；CI 仍為最終判定，使用者 2026-12-14），再 \`git -C $WT commit -m "$id: Redo <修正說明>" -- <檔案…> $WT/docs/notes/swe/$id.md\`（筆記與修正同一個 commit）。
 4. 開 task PR：\`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open $id --title "Redo <一句摘要>" --body-file - <<'EOF'\` …PR 說明… \`EOF\`（Task ID、分支 $id-$L、**Worktree:** $WT、本交接單路徑、\`git -C $WT log --oneline main..HEAD\`、逐條對應退回原因的修正、驗收條件），看最後一行 TASKPR OPEN（腳本推分支、開 PR、寫 PR 紀錄 $HANDOFF_DIR/$id-merge-platform.md）。
 5. TASKPR OPEN 後本輪結束：不合併、不移除 worktree、不直接執行 gh、不 prompt platform；推進器之後會關本 tab。
 **Notes:** 不要載入其他 skill（例外：專案 skill oh-my-moda-workflow，流程規則正本：/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/lifecycle.md §1、handoff.md §4.1）；不送 coordinator；不改 backlog（狀態由 lead／PM 改）。

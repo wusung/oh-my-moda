@@ -3,7 +3,8 @@
 MAIN-CI-fail 修正單 swe-fix-start.sh 找不到 worktree 而 SKIP，swe 名額又滿，main 壞了約 1 小時沒人修）。
 
 A. PR 不背鍋（pr-land.sh 的 pr/*、pr_merge.py 的 task／fix PR）：PR 的 CI FAIL 與 main 自己的失敗相同 → PR WAIT，不寫 verify-fail、不通知作者修。
-   main 狀態＝origin/main 最新一個已完成（conclusion success／failure／timed_out；cancelled 等略過）、**有跑 cargo test** 的 push run（main_state，快取 MAIN_TTL 秒）：
+   main 狀態＝origin/main 最新一個已完成（conclusion success／failure／timed_out；cancelled 等略過）、**有跑 cargo test** 的 push／workflow_dispatch run
+     （main_state，快取 MAIN_TTL 秒；2026-12-24 起納入手動 run：它一律實跑，修正的 push run 被取消時靠它解除紅燈）：
      略過 cargo test 的 run（ci.yml changes job「略過：只改文件」；ci-result.sh 的 jq .skip，印 SKIPPED 行，且擋的 job 沒失敗）不算綠也不算紅，往更舊找
      （success run 以 run_skipped：ci-result.sh --sha <commit> --branch main --timeout 0 --require '' 判，記 .pump/run-verdict-<run>＝skip／pass，永久；
      最近的 run 都略過 → unknown）。2026-12-20：815599e00／be80dd119 只改文件、cargo test skipped 被當「上次綠」，同一 d060 失敗連開 3 張 triage 單
@@ -35,6 +36,9 @@ B. MAIN-CI-fail 修正單自動開 worktree、優先派：
      ① handoff/archive/<ID>-merge-platform*.md 存在 ② 單的 mtime 之後 main 有分支 <ID>-* 的 merge commit ③ ID 帶的 commit 之後 main 有綠的 push run；
      2026-12-17：41b923d90cb2 已修且 PR 紀錄已歸檔，main 為別的原因變紅後仍連派 3 個 swe、只產出筆記 PR）；第一張未修的單沒有 PR 紀錄
      （<ID>-merge-platform.md；有了由規則 10 的一般路徑處理）、main 仍是紅的 → swe-fix-start.sh <ID>（同一 ID 每 FIX_RETRY 秒最多一次）。
+     偶發（2026-12-24 PUMP-flaky-mainci-dispatch：37b292303660 的偶發測試，triage 裁決要修，下一個 main run 剛好綠 → 沒派 swe 也沒 log）：
+     單有「**偶發：** <理由>」行 → ③ 不算已修（只認 ①②）、main 不是紅的也派：swe-fix-start.sh <ID> --no-overflow（一般 swe 上限，不超額；main 紅 → 照舊 CAP+1）。
+     沒有此行的單照舊（2026-12-17 重複派工）；因 main 已綠（main 不是紅的且為 pass，或 ③）而不派 → patrol.log 一行（同一單一次，.pump/main-fix-green-<ID>）。
 C. main 紅了卻沒有單（red_triage；fix-dispatch 沒有派 swe 時接著做，每 FIX_RETRY 秒最多一次）：main 最新已完成的 push run 失敗（commit S）、
    沒有未修的 MAIN-CI-fail-*-verify-fail／-triage 單（7 天內、resolved 判定同上）、S 不是等 pr_pump.main_ci 判定的 task PR merge commit
    → 寫 handoff/MAIN-CI-fail-<S 前 12 碼>-triage.md（格式與 pr_pump 共用 triage_ticket；內容：ci-result.sh 的失敗 job／測試行、上次綠的 run
@@ -96,20 +100,28 @@ def parse_ci(out):
     return {"jobs": sorted(jobs), "tests": sorted(tests), "aborts": sorted(aborts), "build": bool(re.match(r"^CI FAIL \S+ build ", last)), "last": last}
 
 
+MAIN_EVENTS = ("push", "workflow_dispatch")
+DISPATCH_RUNS = set()   # main_runs 看到的 workflow_dispatch run id：run_skipped 直接判 False（手動 run 的 ci-diff-base 為空 → code=true，一律實跑）
+
+
 def main_runs(ctx, repo):
-    """origin/main 最近 30 個 push run 中已完成且有結論（success／failure／timed_out）者 → [(run id, head sha, conclusion)]（新到舊）| None。"""
+    """origin/main 最近 30 個 push／workflow_dispatch run 中已完成且有結論（success／failure／timed_out）者 → [(run id, head sha, conclusion)]（新到舊）| None。
+    workflow_dispatch（2026-12-24 triage：修正的 push run 被取消、後續 push run 略過測試，手動 run 51553158228 通過也解不了紅燈）：
+    手動 run 一律實跑 cargo build／test（ci-diff-base.sh 對 workflow_dispatch 為空 → 全跑），id 記進 DISPATCH_RUNS 供 run_skipped 判定。"""
     wf = os.environ.get("CI_WORKFLOW") or "ci.yml"
-    j = L.run_json(["gh", "api", f"repos/{repo}/actions/workflows/{wf}/runs?branch=main&event=push&per_page=30"], cwd=str(ctx.root))
+    j = L.run_json(["gh", "api", f"repos/{repo}/actions/workflows/{wf}/runs?branch=main&per_page=30"], cwd=str(ctx.root))
     runs = j.get("workflow_runs") if isinstance(j, dict) else None
     if not isinstance(runs, list):
         return None
     out = []
     for r in sorted((r for r in runs if isinstance(r, dict)), key=lambda r: str(r.get("created_at") or ""), reverse=True):
-        if (r.get("head_repository") or {}).get("full_name") != repo or r.get("status") != "completed":
+        if (r.get("head_repository") or {}).get("full_name") != repo or r.get("status") != "completed" or (r.get("event") or "push") not in MAIN_EVENTS:
             continue
         c, sha = r.get("conclusion") or "", str(r.get("head_sha") or "")
         if c in ("success",) + FAILED_CONCL and re.fullmatch(r"[0-9a-f]{40}", sha):
             out.append((str(r.get("id")), sha, c))
+            if r.get("event") == "workflow_dispatch":
+                DISPATCH_RUNS.add(str(r.get("id")))
     return out
 
 
@@ -122,6 +134,8 @@ def run_skipped(ctx, run, sha, write=True):
     v = _verdict(ctx, run)
     if v:
         return v == "skip"
+    if str(run) in DISPATCH_RUNS:   # 手動 run 不會略過（且 ci-result.sh --branch 只認 push run，查不到它）
+        return False
     repo = _repo(ctx)
     if not repo or not re.fullmatch(r"[0-9a-f]{40}", sha or ""):
         return None
@@ -446,33 +460,74 @@ def resolved(ctx, tid, mt, runs=None):
     return green_after(ctx, tid, runs) if runs is not None else ""
 
 
+def flaky_reason(ctx, tid):
+    """verify-fail 單的「**偶發：** <理由>」行（triage 判定偶發測試、仍要修；2026-12-24 PUMP-flaky-mainci-dispatch）→ 理由；沒有此行 → None。"""
+    try:
+        text = (ctx.handoff / f"{tid}-verify-fail.md").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    m = re.search(r"(?m)^\*\*偶發：\*\*[ \t]*(.*)$", text)
+    return (L.safe_text(m.group(1).strip(), 120) or "（未寫理由）") if m else None
+
+
+def green_note(ctx, tid, why):
+    """有 verify-fail 單卻因 main 已綠而不派 → patrol.log 一行（同一單一次：.pump/main-fix-green-<ID>）。"""
+    mk = ctx.pump_dir / f"main-fix-green-{tid}"
+    if mk.exists():
+        return
+    ctx.pump_dir.mkdir(parents=True, exist_ok=True)
+    mk.write_text(f"{why}\n", encoding="utf-8")
+    ctx.log("pump", f"{tid}-verify-fail.md 不派 swe：{why}（偶發失敗仍要修 → 單上加一行「**偶發：** <理由>」）")
+
+
 def fix_dispatch(ctx, now=None):
-    """推進器規則 10：最新一張未修的 MAIN-CI-fail-*-verify-fail.md → swe-fix-start.sh；全部已修／沒有單而 main 紅 → red_triage。"""
+    """推進器規則 10：最新一張未修的 MAIN-CI-fail-*-verify-fail.md → swe-fix-start.sh；全部已修／沒有單而 main 紅 → red_triage。
+    單有「**偶發：**」行（flaky_reason）：main 已綠／green_after 不算已修（只認 resolved 的 ① 歸檔 ② 修正分支合入）；main 不是紅的 → 照一般 swe 上限
+    （swe-fix-start.sh --no-overflow，不超額）；main 紅 → 與一般單相同（CAP+1）。"""
     now = now or time.time()
-    st, runs, skip = None, None, ""
+    st, runs, skip, hold = None, None, "", ""
     for mt, tid in _tickets(ctx, now, "verify-fail"):
         why = resolved(ctx, tid, mt)
         if not why:
+            fl = flaky_reason(ctx, tid)
+            if hold and fl is None:
+                continue   # 較新的單已擋住（舊碼在此返回）；main 不是紅的時只再往下找偶發單（PR #770 review）
             if (ctx.handoff / f"{tid}-merge-platform.md").exists():
-                return f"MAINFIX SKIP {tid} 已有 PR 紀錄（規則 10 一般路徑處理）"
+                hold = hold or f"MAINFIX SKIP {tid} 已有 PR 紀錄（規則 10 一般路徑處理）"
+                continue
             tr = ctx.pump_dir / f"main-fix-try-{tid}"
             if not older_than(tr, FIX_RETRY, now):
-                return f"MAINFIX SKIP {tid} {FIX_RETRY} 秒內已試過"
+                hold = hold or f"MAINFIX SKIP {tid} {FIX_RETRY} 秒內已試過"
+                continue
             ctx.pump_dir.mkdir(parents=True, exist_ok=True)
             tr.touch()   # main 已綠／gh 失敗也節流（每輪不重查 GitHub）
             st = st or main_state(ctx, now=now)
-            if st.get("status") != "fail":
-                return f"MAINFIX SKIP {tid} main 不是紅的（{st.get('status')}：{L.safe_text(st.get('why') or st.get('sha', '')[:12], 120)}）"
-            if runs is None:
+            red = st.get("status") == "fail"
+            if hold and red:
+                break   # main 紅：維持「只處理最新一張未修的單」
+            if not red and fl is None:
+                w = f"main 不是紅的（{st.get('status')}：{L.safe_text(st.get('why') or st.get('sha', '')[:12], 120)}）"
+                if st.get("status") == "pass":
+                    green_note(ctx, tid, w)
+                hold = hold or f"MAINFIX SKIP {tid} {w}"
+                continue   # 不返回：較舊的偶發單仍要派（PR #770 review）
+            if fl is None and runs is None:
                 repo = _repo(ctx)
                 runs = main_runs(ctx, repo) if repo else None
-            why = green_after(ctx, tid, runs)
+            why = "" if fl is not None else green_after(ctx, tid, runs)
             if not why:
-                rc, o, e = L.run(["bash", str(ctx.root / "scripts" / "swe-fix-start.sh"), tid], timeout=300)
+                cmd = ["bash", str(ctx.root / "scripts" / "swe-fix-start.sh"), tid, *([] if red else ["--no-overflow"])]
+                rc, o, e = L.run(cmd, timeout=300)
                 r = L.safe_text(L.last_line(o or e), 300)
-                ctx.log("pump", f"main CI 壞了（{st.get('sha', '?')[:12]}）→ {tid} 修正單：{r}")
+                if red:
+                    ctx.log("pump", f"main CI 壞了（{st.get('sha', '?')[:12]}）→ {tid} 修正單：{r}")
+                else:
+                    ctx.log("pump", f"偶發 main CI 失敗（{fl}；main 目前 {st.get('status')}，一般 swe 上限）→ {tid} 修正單：{r}")
                 return f"MAINFIX {r}"
+            green_note(ctx, tid, why)
         skip = skip or f"MAINFIX SKIP {tid} 已修（{why}）"
+    if hold:
+        return hold   # 有未修的單擋住：不另開 triage 單（同舊碼提前返回）
     return red_triage(ctx, now, st, runs) or skip or "MAINFIX NONE"
 
 

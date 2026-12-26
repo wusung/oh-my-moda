@@ -18,8 +18,12 @@ mod characters;
 #[cfg(target_os = "linux")]
 mod differential;
 mod random;
+#[cfg(unix)]
+mod readonly;
 #[cfg(target_os = "linux")]
 mod reevaluated;
+#[cfg(unix)]
+mod targets;
 
 fn rules(list: &[&str]) -> Vec<String> {
     list.iter().map(|r| r.to_string()).collect()

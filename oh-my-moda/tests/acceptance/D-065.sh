@@ -137,7 +137,8 @@ W=$(req plan 'select(.n==2)|.results[0].text' | head -1 | cut -c1-200); echo "  
 if [ "$(rc plan)" = 0 ] && grep -q PLAN-TEXT-D065 "$ROOT/out/plan.out" && grep -qi 'plan mode' <<<"$W" && [ ! -e "$ROOT/plan/proj/PROBE.txt" ]; then ok 3 "呼叫 ExitPlanMode 後寫入仍被 plan mode 擋下、檔案不存在、rc=0、stdout 為計畫文字"; else ng 3 "plan 未維持或未正常結束"; fi
 # 4 subagent（-p）也不提供
 n=$(req sub 'select(.kind=="sub")|.tools|length' | head -1); p=$(req sub 'select(.kind=="sub")|.tools[]|select(test("plan_?mode";"i"))' | sort -u | paste -sd,); echo "  [sub] subagent 工具數=${n:-無請求} PlanMode 工具=[$p]；硬呼叫：$(tr1 sub sub)；主迴圈：$(tr1 sub)"
-[ "${n:-0}" -gt 0 ] && [ -z "$p" ] && ok 4 "subagent 工具清單不含兩工具" || ng 4 "subagent 工具數=${n:-無請求} PlanMode=[$p]"
+SR=$(req sub 'select(.kind=="sub" and .n==1)|.results[0]|"\(.is_error)|\(.text)"' | head -1); echo "  [sub hard ExitPlanMode] $SR"
+[ "${n:-0}" -gt 0 ] && [ -z "$p" ] && [ "$SR" = "true|No such tool available: ExitPlanMode. ExitPlanMode is disabled for this session, in subagents as well as here." ] && ok 4 "subagent 工具清單不含兩工具；硬呼叫 is_error=true、訊息與主代理相同" || ng 4 "subagent 工具數=${n:-無請求} PlanMode=[$p]；硬呼叫「$SR」"
 # 5 互動模式不變：清單含兩工具，ExitPlanMode 顯示審批選單
 tui tuil; wt tuil '❯' 20; sleep 1; key tuil "make a plan"; ent tuil; wt tuil 'Would you like to proceed' 20; M=$?; p=$(req tuil '.tools[]|select(test("PlanMode"))' | sort -u | paste -sd,)
 echo "  [tui] PlanMode 工具=[$p]"; cap tuil | grep -E 'MARK-D065|proceed|accept-|keep-planning' | head -6 | sed 's/^/    | /'

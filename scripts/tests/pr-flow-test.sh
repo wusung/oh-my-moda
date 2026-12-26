@@ -250,6 +250,10 @@ land --check 3; ok "lint job 不存在 → FAIL" last '^PR FAIL #3 CI job 未成
 mkpr pr/jobs scripts/jobs.sh j3; open_ pr/jobs "jobs" "$BODY"; HJ3=$(g rev-parse pr/jobs); approve 3 "ok" >/dev/null
 cires "$HJ3" 0 "$OKCI" 503; echo '{"jobs":[{"name":"scripts-e2e","status":"completed","conclusion":"cancelled"},{"name":"lint","status":"completed","conclusion":"success"}]}' > "$L/jobs-503.json"
 land --check 3; ok "scripts-e2e cancelled → FAIL" last '^PR FAIL #3 CI job 未成功（scripts-e2e=cancelled）'
+land --check 3; ok "同一 head 未重跑 → 走快取" last '未重跑 CI 查詢'
+echo success > "$L/run-503"; echo '{"jobs":[{"name":"scripts-e2e","status":"completed","conclusion":"success"},{"name":"lint","status":"completed","conclusion":"success"}]}' > "$L/jobs-503.json"
+land --check 3; ok "被取消的 run 重跑成功 → 快取失效、READY（#833）" last "^PR READY #3 $HJ3"
+rm -f "$L/run-503"
 
 echo "== 7 head 變動：CI 判定期間、合併當下；run commit≠head"
 printf 'cd %q && echo v4 > scripts/foo.sh && git commit -qam v4 && OMMD_PR_PUSH=1 bash %q --branch pr/fix-a --quiet >/dev/null\n' "$T/wt-pr_fix-a" "$R/scripts/push-remote.sh" > "$L/ci.advance"
@@ -672,8 +676,8 @@ ok "I herdr：以審查目錄為 cwd 開 review tab、無 Bash、dontAsk＋revie
 OUT=$(bash "$R/scripts/review-start.sh" pr/um-b "$NB" "$HB" 2>&1)
 ok "R4 review-start：head 已有保存的判定 → REVIEW SKIP（不重審）" last "^REVIEW SKIP PR #$NB head ${HB:0:7} 已有判定"
 rm -f "$R"/docs/coordination/.pump/review-verdict-*   # 以下驗 review-start 本身：清掉前面各段保存的判定
-touch "$L/panes-on"; OUT=$(bash "$R/scripts/review-start.sh" pr/um-b "$NB" "$HB" 2>&1)
-ok "I review tab 在跑 → REVIEW SKIP（單一實例）" last "^REVIEW SKIP review tab 已存在"
+touch "$L/panes-on"; OUT=$(REVIEW_CAP=1 bash "$R/scripts/review-start.sh" pr/um-b "$NB" "$HB" 2>&1)
+ok "I 分頁已達上限（REVIEW_CAP=1，進行中 1）→ REVIEW SKIP（多分頁、依排隊數開，PROC-review-parallel3）" last "^REVIEW SKIP 審查分頁已達上限 1"
 rm -f "$L/panes-on" "$REC"; OUT=$(bash "$R/scripts/review-start.sh" pr/um-b "$NB" "$HB" 2>&1)
 ok "I checks.md 列出資源類／策略面路徑（PASS 後改由使用者合併）" bash -c 'grep -q "資源類／策略面路徑" "$1" && grep -q "AGENTS.md（規則文件）" "$1"' _ "$R/docs/coordination/.review/PR-$NB/checks.md"
 rm -f "$REC"; OUT=$(bash "$R/scripts/review-start.sh" 20261209-1400 93 "$HB3" 2>&1)
@@ -689,15 +693,21 @@ worker() { OUT=$(cd "$R" && python3 -I "$R/scripts/py/pr_pump.py" --root "$R" wo
 tabs() { grep -c '^herdr tab create' "$L/herdr.log" 2>/dev/null || true; }
 T0=$(tabs); worker 1; sleep 1
 ok "J 批次 PR 待審（--batch-pending 1）→ 不開 review tab；結果只含本帳號的 pr/*" bash -c '[ "$3" = "$1" ] && cut -f2 "$2" | grep -qx pr/q1 && cut -f2 "$2" | grep -qx pr/q2 && ! cut -f2 "$2" | grep -qx pr/q3' _ "$T0" "$R/docs/coordination/.pump/prq-scan" "$(tabs)"
-worker 0; for _ in $(seq 1 20); do [ "$(tabs)" -gt "$T0" ] && grep -q "PR #$N1 " "$L/herdr.log" && break; sleep 0.5; done; sleep 1
-ok "J 沒有批次待審 → 只開一個 review tab（編號小的 pr/q1 先），開工紀錄第 5 欄 pr/q1" bash -c '[ "$3" = $(( $1 + 1 )) ] && [ "$(cut -d" " -f1,5 "$2")" = "'"$N1"' pr/q1" ]' _ "$T0" "$REC" "$(tabs)"
-touch "$L/panes-on"; worker 0; sleep 1
-ok "J review tab 在跑 → 下一輪也不開第二個（排隊）" [ "$(tabs)" = $(( T0 + 1 )) ]
+worker 0; for _ in $(seq 1 40); do [ "$(tabs)" -ge $(( T0 + 2 )) ] && break; sleep 0.5; done; sleep 1
+# 2026-12-24 PROC-review-parallel3：上限 3、依排隊數開（取代舊「只開一個」）：兩筆排隊、無分頁在跑 → 開 min(3, 2)=2 個，每張 PR 各一次，開工紀錄兩筆（pr/q1、pr/q2）
+ok "J 沒有批次待審、排隊 pr/q1＋pr/q2、無分頁在跑 → 開 2 個 review tab（上限 3、依排隊數開）；每張 PR 一次；開工紀錄含 pr/q1、pr/q2" bash -c '[ "$3" = $(( $1 + 2 )) ] && [ "$(cut -d" " -f5 "$2" | sort | paste -sd, -)" = "pr/q1,pr/q2" ] && [ "$(grep -c "/PR-'"$N1"' --no-focus" "$4")" = 1 ] && [ "$(grep -c "/PR-'"$N2"' --no-focus" "$4")" = 1 ]' _ "$T0" "$REC" "$(tabs)" "$L/herdr.log"
+# 分頁在跑（pr/q1 的 tab 仍在，pane 存活）：REVIEW_CAP=1 → 不開第二個；預設上限 3 → 只為排隊中的 pr/q2 開，pr/q1 不重開（同 PR 同 head 不重複）
+printf '%s\n' "$N1 $H1Q wD:pR9 $(date +%s) pr/q1" > "$REC"; touch "$L/panes-on"; rm -f "$R"/docs/coordination/.pump/review-try-*
+T1=$(tabs); C1=$(grep -c "/PR-$N1 --no-focus" "$L/herdr.log")
+export REVIEW_CAP=1; worker 0; sleep 1; unset REVIEW_CAP
+ok "J 分頁在跑（REVIEW_CAP=1，進行中 1）→ 不開第二個 review tab（上限）" [ "$(tabs)" = "$T1" ]
+worker 0; for _ in $(seq 1 40); do [ "$(tabs)" -gt "$T1" ] && break; sleep 0.5; done; sleep 1
+ok "J 分頁在跑（預設上限 3）→ 只為排隊中的 pr/q2 開一個；pr/q1 的 tab 不重開" bash -c '[ "$3" = $(( $1 + 1 )) ] && [ "$(grep -c "/PR-'"$N1"' --no-focus" "$2")" = "$4" ] && [ "$(cut -d" " -f5 "$5" | sort | paste -sd, -)" = "pr/q1,pr/q2" ]' _ "$T1" "$L/herdr.log" "$(tabs)" "$C1" "$REC"
 rm -f "$L/panes-on"; verdict "$N1" "$H1Q" PASS; ci_ok "$H1Q"; worker 0
 ok "J q1 PASS＋auto＋CI → worker 只記 PR APPROVED、不合併（2026-12-12 改由 platform 合併）" bash -c 'grep -qP "^'"$N1"'\tpr/q1\t[0-9a-f]{40}\tPR APPROVED #'"$N1"'\t$" "$1" && [ "$2" = 0 ]' _ "$R/docs/coordination/.pump/prq-scan" "$(merges "$N1")"
 touch "$R/docs/coordination/.pump/prq-scan.started"
 OUT=$(cd "$R" && PR_POLL=99999 python3 -I "$R/scripts/py/pr_pump.py" --root "$R" scan --batch-state "" 2>&1)
-ok "J scan 對 PR APPROVED 推 platform 執行 pr-merge.sh pr/q1（key pr-merge-<n>-<head12>、600 秒）" bash -c 'grep -qP "^pr-merge-'"$N1"'-'"${H1Q:0:12}"'\t600\twD:pZ\t.*scripts/pr-merge\.sh pr/q1 " <<<"$1"' _ "$OUT"
+ok "J scan 對 PR APPROVED 推 platform 執行 pr-merge.sh pr/q1（一輪一則 key pr-merge-batch-<sha12>、600 秒）" bash -c 'grep -qP "^pr-merge-batch-[0-9a-f]{12}\t600\twD:pZ\t.*PR #'"$N1"'（head '"${H1Q:0:12}"'）：.*scripts/pr-merge\.sh pr/q1 " <<<"$1"' _ "$OUT"
 echo '{"result":{"tabs":[{"tab_id":"tP","label":"platform"},{"tab_id":"tL","label":"lead"}]}}' > "$L/tabs.json"
 echo '{"result":{"panes":[{"pane_id":"wD:pZ","tab_id":"tP"},{"pane_id":"wD:pT","tab_id":"tL"}]}}' > "$L/panes.json"
 OUT=$(HERDR_PANE_ID=wD:pT HERDR_TAB_ID=tL ANTHROPIC_BASE_URL=http://127.0.0.1:4000 bash "$R/scripts/pr-merge.sh" pr/q1 2>&1)
@@ -714,7 +724,7 @@ OUT=$(cd "$R" && HERDR_PANE_ID=wD:p12 HERDR_TAB_ID=wD:t1 HERDR_ENV=1 python3 -I 
 for _ in $(seq 1 120); do grep -qP "^$N4\t" "$R/docs/coordination/.pump/prq-scan" 2>/dev/null && ! pgrep -f "pr_pump.py --root $R worker" >/dev/null && break; sleep 0.5; done
 ok "J2 推進器帶 HERDR_PANE_ID 執行 scan → worker 去掉 pane 變數 → --check 仍判 PR APPROVED（PRLAND_REVIEW 放行）、worker 不合併" bash -c 'grep -qP "^'"$N4"'\tpr/q4\t[0-9a-f]{40}\tPR APPROVED #'"$N4"'\t$" "$1" && [ "$2" = 0 ]' _ "$R/docs/coordination/.pump/prq-scan" "$(merges "$N4")"
 prset "$N4" '.state="CLOSED"'
-ok "J pump.sh 接線：規則 10b-pr 以 scan 輸出推送、10c 以 review-tab 判斷" bash -c 'grep -qF "done < <(python3 -I \"\$ROOT/scripts/py/pr_pump.py\" --root \"\$ROOT\" scan --batch-state \"\${prs:-}\")" "$1" && grep -qF "pr_pump.py\" --root \"\$ROOT\" review-tab --batch-file \"\${bf:-}\")" "$1"' _ "$SRC/scripts/pump.sh"
+ok "J pump.sh 接線（PROC-review-parallel3 改名 review-tab→review-tabs 逐分頁）：規則 10b-pr 以 scan 輸出推送、10c 以 review-tabs --panes-stdin 判斷" bash -c 'grep -qF "done < <(python3 -I \"\$ROOT/scripts/py/pr_pump.py\" --root \"\$ROOT\" scan --batch-state \"\${prs:-}\")" "$1" && grep -qF "pr_pump.py\" --root \"\$ROOT\" review-tabs --batch-file \"\${bf:-}\" --panes-stdin)" "$1" && ! grep -qF "review-tab --batch-file" "$1"' _ "$SRC/scripts/pump.sh"
 
 echo "== 23 task PR（PR-PER-TASK：swe 以 task_pr.py 開 PR → merge-guard → review → gh pr merge → 本機 main 同步；衝突退回 swe；敏感路徑 user-merge；大量刪除無理由 FAIL）"
 for f in "$L"/gh/pr-*.json; do n=${f##*/pr-}; n=${n%.json}; [ "$(jq -r .state "$f")" = OPEN ] && prset "$n" '.state="CLOSED"'; done

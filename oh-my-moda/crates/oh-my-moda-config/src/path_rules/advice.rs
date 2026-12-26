@@ -6,13 +6,14 @@ use std::sync::OnceLock;
 use super::normalize;
 use super::parse::{has_parent_dir, is_single_slash, parse, Form, TEXT_ONLY_TOOLS};
 use crate::permission_rules::{bash::compound_allow_note, parse_rule_parts, RuleDecision, RuleList};
+use crate::tool_names::canonical;
 
 /// CC 不會比對的寫法 → 建議的寫法；CC 有定義的寫法回 `None`。
 pub fn suggestion(rule: &str) -> Option<String> {
     let (tool, pattern) = parse_rule_parts(rule)?;
     let pattern = pattern.filter(|p| p != "*")?;
     let path = comparable(&pattern);
-    match tool.to_ascii_lowercase().as_str() {
+    match canonical(&tool).as_str() {
         "write" | "notebookedit" => Some(format!("Edit({path})")),
         "grep" | "glob" => Some(format!("Read({path})")),
         "fs" => Some(format!("Read({path})（讀取、列出）或 Edit({path})（寫入）")),
@@ -40,7 +41,7 @@ fn comparable(pattern: &str) -> String {
 pub(crate) fn inert_reason(rule: &str, list: RuleList) -> Option<String> {
     let (tool, pattern) = parse_rule_parts(rule)?;
     let pattern = pattern.filter(|p| p != "*")?;
-    let tool = tool.to_ascii_lowercase();
+    let tool = canonical(&tool);
     let is_path_rule = matches!(tool.as_str(), "read" | "edit");
     if is_path_rule && pattern.starts_with('!') {
         return Some(format!("permissions.{list} 尚不支援 '!' 例外"));
@@ -60,7 +61,7 @@ pub fn text_only_note(rule: &str, list: RuleList) -> Option<String> {
     if list == RuleList::Allow || inert_reason(rule, list).is_some() {
         return None;
     }
-    let tool = parse_rule_parts(rule)?.0.to_ascii_lowercase();
+    let tool = canonical(&parse_rule_parts(rule)?.0);
     match parse(rule, list) {
         Form::OwnText if TEXT_ONLY_TOOLS.contains(&tool.as_str()) => {}
         Form::Path { text: Some(_), .. } => {}
@@ -98,6 +99,18 @@ pub fn startup_warnings() -> Vec<String> {
     lines
 }
 
+/// 規則寫在哪個設定檔；啟動時沒有記錄規則時為 `None`。
+fn origin(list: RuleList, rule: &str) -> Option<String> {
+    let source = SOURCES.get()?.iter().find(|(l, r, _)| *l == list && r == rule).map(|(_, _, s)| s.as_str());
+    Some(format!("來源：{}", source.unwrap_or("--disallowed-tools／disallowedTools")))
+}
+
+/// 附在詢問原因後：命中的 ask 規則寫在哪裡（FR-316-11）。
+pub fn ask_origin(decision: &RuleDecision) -> String {
+    let RuleDecision::Ask(rule) = decision else { return String::new() };
+    origin(RuleList::Ask, rule).map_or_else(String::new, |origin| format!("（{origin}）"))
+}
+
 /// 附在拒絕訊息後：命中規則的設定檔，以及只靠字串比對時的建議寫法（NFR-298-05）。
 pub fn explain(decision: &RuleDecision) -> String {
     let (list, rule) = match decision {
@@ -109,10 +122,7 @@ pub fn explain(decision: &RuleDecision) -> String {
     if list == RuleList::Ask {
         parts.push("此操作需要核准（needs approval）".to_string());
     }
-    if let Some(sources) = SOURCES.get() {
-        let source = sources.iter().find(|(l, r, _)| *l == list && r == rule).map(|(_, _, s)| s.as_str());
-        parts.push(format!("來源：{}", source.unwrap_or("--disallowed-tools／disallowedTools")));
-    }
+    parts.extend(origin(list, rule));
     if text_only_note(rule, list).is_some() {
         parts.extend(suggestion(rule).map(|s| format!("這條規則只比對文字，請改用 {s}")));
     }

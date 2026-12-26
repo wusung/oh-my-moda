@@ -38,18 +38,24 @@ env:
 jobs:
   # 變動判定（scripts/ci-changes.sh）：code＝不是只改文件；scripts＝scripts／workflow／skill 有變動（pr/ PR 一律 true）；deps＝Cargo.toml／Cargo.lock 有變動。
   #   出版分支、workflow_dispatch、schedule、沒有比較基準 → 全 true。
+  #   push main 的比較基準＝最近一個 cargo build／test 實跑且通過的祖先（scripts/py/ci_tested_base.py 以 gh api 查 run，需要 actions: read）；
+  #   不用 event.before（被 concurrency 取代的程式碼 push 會漏測，2026-12-24 #775／#779）。base 輸出給 lint 的 gitleaks 共用（不重查）。
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
     outputs:
       code: ${{ steps.chg.outputs.code }}
       scripts: ${{ steps.chg.outputs.scripts }}
       deps: ${{ steps.chg.outputs.deps }}
+      base: ${{ steps.chg.outputs.base }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
         with:
           persist-credentials: false
-          fetch-depth: 0   # ci-diff-base.sh 需要 origin/main 與 event.before
+          fetch-depth: 0   # ci-diff-base.sh 需要 origin/main 與 main 的祖先 commit
       - name: changed paths
         id: chg
         env:
@@ -57,6 +63,7 @@ jobs:
           REF: ${{ github.ref }}
           BEFORE: ${{ github.event.before }}
           HEAD_REF: ${{ github.head_ref }}
+          GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci-changes.sh
 
   # job 名 build-test 與步驟名「cargo build」「cargo test」「略過：只改文件」是 scripts/ci-result.sh 的判讀依據，改名要一起改。
@@ -100,15 +107,50 @@ jobs:
         if: needs.changes.outputs.code == 'true'
         with:
           tool: cargo-nextest@0.9.152
+      # 隔離／畫面測試的外部程式（handoff/CI-bubblewrap-coordinator.md，2026-12-23）：缺少時 sa093_sandbox_fs（bwrap、socat）、
+      #   sa210_fixed_bar／d195_name_on_divider（tmux）只印 SKIP 仍算通過。只裝映像沒有的（映像已有時不跑 apt，省時間）。
+      #   自我檢查 `bwrap --ro-bind / / --unshare-all true` 成功才設 OMMD_TEST_REQUIRE_BWRAP=1（之後的步驟缺 bwrap 改為失敗，不再略過）。
+      #   Ubuntu 的 AppArmor 擋非特權使用者命名空間（kernel.apparmor_restrict_unprivileged_userns=1）時：只在本 job 的一次性 runner
+      #   以 sysctl 設 0 後重試；仍失敗 → ::warning、不設變數（測試照舊 SKIP，由「skipped tests」步驟列出）。
+      - name: sandbox tools
+        if: needs.changes.outputs.code == 'true'
+        working-directory: .
+        run: |
+          need=(); for p in bwrap:bubblewrap socat:socat tmux:tmux; do command -v "${p%%:*}" >/dev/null || need+=("${p#*:}"); done
+          if [ ${#need[@]} -gt 0 ]; then
+            echo "apt install：${need[*]}"
+            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends "${need[@]}" >/dev/null || echo "::warning::apt 安裝 ${need[*]} 失敗"
+          fi
+          echo "bwrap: $(bwrap --version 2>&1 | head -1)"
+          echo "socat: $(socat -V 2>&1 | grep -m1 -i 'socat version' || echo 無)"
+          echo "tmux: $(tmux -V 2>&1 | head -1)"
+          selfcheck() { bwrap --ro-bind / / --unshare-all true 2>&1; }
+          if out=$(selfcheck); then res=ok
+          elif [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ]; then
+            echo "AppArmor 限制非特權使用者命名空間（$out）：本 job 內設 kernel.apparmor_restrict_unprivileged_userns=0 後重試"
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 >/dev/null || true
+            if out=$(selfcheck); then res=ok-apparmor; else res=fail; fi
+          else res=fail; fi
+          if [ "$res" = fail ]; then
+            echo "::warning::bwrap 自我檢查失敗：$out（不設 OMMD_TEST_REQUIRE_BWRAP；沙箱測試會 SKIP）"
+          else
+            echo "bwrap self-check: PASS ($res)"
+            echo "OMMD_TEST_REQUIRE_BWRAP=1" >> "$GITHUB_ENV"
+          fi
       - name: cargo build
         id: build
         if: needs.changes.outputs.code == 'true'
         run: cargo build --workspace
+      # nextest 以 tool config 開 JUnit 報告並保存通過測試的輸出（target/nextest/default/junit.xml），供「skipped tests」步驟列出略過行；
+      #   主控台輸出不變（ci-result.sh 照舊解析）。
       - name: cargo test
         if: needs.changes.outputs.code == 'true'
         run: |
+          cfg=$RUNNER_TEMP/nextest-ommd-ci.toml
+          printf '[profile.default.junit]\npath = "junit.xml"\nstore-success-output = true\n' > "$cfg"
+          rm -f target/nextest/default/junit.xml
           echo "ommd-ci: nextest" | tee "$RUNNER_TEMP/test.log"
-          cargo nextest run --workspace --no-fail-fast --color never 2>&1 | tee -a "$RUNNER_TEMP/test.log"; rn=${PIPESTATUS[0]}
+          cargo nextest run --tool-config-file "ommd-ci:$cfg" --workspace --no-fail-fast --color never 2>&1 | tee -a "$RUNNER_TEMP/test.log"; rn=${PIPESTATUS[0]}
           echo "ommd-ci: doctest" | tee -a "$RUNNER_TEMP/test.log"
           cargo test --workspace --doc --no-fail-fast 2>&1 | tee -a "$RUNNER_TEMP/test.log"; rd=${PIPESTATUS[0]}
           echo "ommd-ci: end nextest=$rn doctest=$rd"
@@ -125,6 +167,12 @@ jobs:
             echo "- nextest：\`$(grep -E '^ *Summary \[' "$RUNNER_TEMP/test.log" 2>/dev/null | tail -1 | sed -E 's/^ +//' | tr -d '`')\`"
             echo "- doctest：$(sed -n "/^ommd-ci: doctest$/,\$p" "$RUNNER_TEMP/test.log" | grep -cE "^test result: ok\." || true) 個 crate ok、$(sed -n "/^ommd-ci: doctest$/,\$p" "$RUNNER_TEMP/test.log" | grep -cE "^test result: FAILED\." || true) 個 FAILED"
           } >> "$GITHUB_STEP_SUMMARY"
+      # 列出測試輸出中的「略過／SKIPPED」行數與測試名（scripts/py/ci_test_skips.py；exit 一律 0，不擋 CI）
+      - name: skipped tests
+        if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
+        run: |
+          python3 -I ../scripts/py/ci_test_skips.py --junit target/nextest/default/junit.xml --log "$RUNNER_TEMP/test.log" | tee "$RUNNER_TEMP/skips.txt"
+          echo "- 略過行：$(tail -1 "$RUNNER_TEMP/skips.txt" | tr -d '`')" >> "$GITHUB_STEP_SUMMARY"
       # 批次逐項驗收用的執行檔（ci-result.sh --download-bin；build 成功就上傳，測試失敗也上傳）
       - name: upload ommd
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -135,18 +183,79 @@ jobs:
           retention-days: 3
           if-no-files-found: error
 
+  # D-197 條件 2 證據（handoff/D-197-repeat-ci-coordinator.md）：7 個測試檔各一個獨立行程並行，每個行程連跑 20 輪；每輪等 7 個全部結束，
+  #   任一次失敗即整個 job 失敗，逐輪印出結果與失敗輸出。只認 workflow_dispatch（其他事件 skipped）；不在 ci-result.sh 的判定內。
+  #   測試名＝oh-my-moda/tests/acceptance/D-197.sh 的 TESTS（改名要一起改）。建置、快取、toolchain 步驟與 build-test 相同（shared-key build-test）；
+  #   本 job 不寫快取（save-if: false），避免手動連跑覆寫 build-test 的快取。
+  repeat-d197:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      REPEAT_TESTS: sa201_paste_collapse sa154_interactive_rendering d023_interactive_tool_rendering d064_default_model sa096_statusline sa202_interactive_tools sa074_run_loop
+    defaults:
+      run:
+        working-directory: oh-my-moda
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        with:
+          persist-credentials: false
+      - name: toolchain
+        run: bash ../scripts/ci-rust-toolchain.sh
+      - uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038   # v1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0   # v2.9.3
+        if: ${{ !startsWith(github.ref, 'refs/heads/release/') && !startsWith(github.ref, 'refs/heads/hotfix/') }}
+        with:
+          workspaces: oh-my-moda -> target
+          shared-key: build-test
+          save-if: false
+      - name: 建置 D-197 測試執行檔
+        run: |
+          args=(); for t in $REPEAT_TESTS; do args+=(--test "$t"); done
+          cargo test --manifest-path crates/oh-my-moda-cli/Cargo.toml --no-run "${args[@]}"
+      - name: 並行連跑 D-197 測試（7 行程 × 20 輪）
+        run: |
+          rounds=20; bad=0; logs="$RUNNER_TEMP/repeat-logs"; mkdir -p "$logs"
+          read -ra tests <<<"$REPEAT_TESTS"
+          for r in $(seq 1 $rounds); do
+            pids=()
+            for t in "${tests[@]}"; do
+              timeout 900 cargo test --manifest-path crates/oh-my-moda-cli/Cargo.toml --test "$t" >"$logs/r$r-$t.log" 2>&1 &
+              pids+=("$!")
+            done
+            line="第 $r 輪："
+            for i in "${!tests[@]}"; do
+              t=${tests[$i]}
+              if wait "${pids[$i]}"; then
+                line+=" $t=PASS"
+              else
+                rc=$?; bad=$((bad+1)); line+=" $t=FAIL(rc=$rc)"
+                echo "::group::第 $r 輪 $t 失敗輸出（rc=$rc）"
+                grep -E 'panicked|FAILED|failures:|test result: FAILED|^error' "$logs/r$r-$t.log" | head -30 || true
+                echo "--- 末 60 行 ---"; tail -60 "$logs/r$r-$t.log" || true
+                echo "::endgroup::"
+              fi
+            done
+            echo "$line"
+          done
+          echo "合計失敗次數：$bad／$((rounds * ${#tests[@]}))"
+          echo "- D-197 並行連跑：失敗 $bad 次（$rounds 輪 × ${#tests[@]} 行程）" >> "$GITHUB_STEP_SUMMARY"
+          [ "$bad" -eq 0 ] || { echo "::error::D-197 並行連跑 FAIL：$bad 次失敗"; exit 1; }
+
   # 部署用 release 執行檔（使用者 2026-12-08：「部署改用 CI 執行檔」）：scripts/deploy-ommd.sh 以 attestation 驗證來源後優先採用，失敗退回本機 cargo install。
   # coordinator 審查 A1：在 GitHub 代管的一次性 runner（ubuntu-latest）建置（全 workflow 已改代管 runner；部署端 attestation verify 仍拒絕非代管 runner 的簽章）；
   #   以 actions/attest-build-provenance 簽 build provenance（deploy 端 gh attestation verify，參數見 scripts/deploy-ommd.sh）。
   #   本 job 的 actions 一律釘 commit SHA（tag 在註解）；只開 contents: read、id-token: write、attestations: write。
-  # 只在推 release/v*、hotfix/v*（release.sh 出 rc）時跑，needs build-test 與 lint（審查 A3），不在 ci-result.sh 的判定內。
+  # 推 main（程式或 scripts／workflow 有變動；部署來源）與 release/v*、hotfix/v*（出版已停用，不再產生）時跑，needs build-test 與 lint（審查 A3），不在 ci-result.sh 的判定內。
   # OMMD_VERSION＝scripts/next-rc.sh（與 release.sh 共用：GitHub 上 v<X.Y.Z>-rc.* 最大序號＋1）；與 release.sh 實際的 rc 不符時 deploy 退回本機。
   # Cargo.lock 不在 repo（oh-my-moda/.gitignore）：job 內 cargo generate-lockfile 後 --locked 建置，lockfile 的 sha256 記進 BUILDINFO。
   # toolchain：與 build-test 同一支 scripts/ci-rust-toolchain.sh（依 oh-my-moda/rust-toolchain.toml）。
   # artifact 名、檔名（ommd、BUILDINFO、SHA256SUMS）與 BUILDINFO 鍵是 deploy-ommd.sh 的驗證依據，改名要一起改
   release-bin:
-    needs: [build-test, lint]
-    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/heads/release/v') || startsWith(github.ref, 'refs/heads/hotfix/v'))
+    needs: [changes, build-test, lint]
+    if: >-
+      github.event_name == 'push' && (startsWith(github.ref, 'refs/heads/release/v') || startsWith(github.ref, 'refs/heads/hotfix/v')
+      || (github.ref == 'refs/heads/main' && (needs.changes.outputs.code == 'true' || needs.changes.outputs.scripts == 'true')))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -166,6 +275,12 @@ jobs:
         env:
           REF_NAME: ${{ github.ref_name }}
         run: |
+          # main（2026-12-25 不再管理版本）：固定佔位＋commit hash；scripts/deploy-ommd.sh --main 只依 hash 後綴與 BUILDINFO commit 驗證
+          if [ "$REF_NAME" = main ]; then
+            echo "OMMD_VERSION=0.0.0-main.g${GITHUB_SHA:0:9}" | tee -a "$GITHUB_ENV"
+            echo "CARGO_TARGET_DIR=$RUNNER_TEMP/target-release-bin" >> "$GITHUB_ENV"
+            exit 0
+          fi
           [[ $REF_NAME =~ ^(release|hotfix)/v((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$ ]] || { echo "::error::分支名不是 release|hotfix/vX.Y.Z：$REF_NAME"; exit 1; }
           ov=$(bash scripts/next-rc.sh "${BASH_REMATCH[2]}") || { echo "::error::next-rc.sh 失敗"; exit 1; }
           echo "OMMD_VERSION=$ov" | tee -a "$GITHUB_ENV"
@@ -308,7 +423,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
         with:
           persist-credentials: false
-          fetch-depth: 0   # gitleaks 增量／全歷史、ci-diff-base.sh 需要
+          fetch-depth: 0   # gitleaks 增量／全歷史
       - name: tools
         run: |
           for t in jq shellcheck; do command -v "$t" >/dev/null || bash scripts/ci-install-tools.sh "$t"; done   # 代管機內建就不裝
@@ -375,15 +490,14 @@ jobs:
       - name: 文件交叉引用（阻擋）
         if: ${{ !cancelled() }}
         run: bash scripts/tests/doc-refs-test.sh 2>&1 | tail -40; exit "${PIPESTATUS[0]}"
+      # 範圍起點＝changes job 的 base（scripts/ci-diff-base.sh；空＝全歷史）
       - name: gitleaks（阻擋；push／PR 掃增量，排程與手動掃全歷史）
         if: ${{ !cancelled() }}
         env:
-          EVENT: ${{ github.event_name }}
-          REF: ${{ github.ref }}
-          BEFORE: ${{ github.event.before }}
+          BASE: ${{ needs.changes.outputs.base }}
         run: |
           gitleaks version
-          base=$(bash scripts/ci-diff-base.sh)
+          base=$BASE
           opts=(); scope=全歷史
           if [ -n "$base" ]; then opts=(--log-opts="$base..HEAD"); scope="${base:0:7}..HEAD"; fi
           rc=0

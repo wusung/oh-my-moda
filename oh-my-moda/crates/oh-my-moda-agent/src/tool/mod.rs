@@ -6,6 +6,7 @@ pub mod write;
 pub mod edit;
 pub mod glob;
 pub mod grep;
+pub mod loss;
 pub mod webfetch;
 pub mod mcp;
 pub mod mcp_events;
@@ -32,6 +33,7 @@ pub use write::WriteTool;
 pub use edit::EditTool;
 pub use glob::GlobTool;
 pub use grep::GrepTool;
+pub use loss::Loss;
 pub use webfetch::WebFetchTool;
 pub use mcp::McpSession;
 pub use sendmessage::SendMessageTool;
@@ -116,6 +118,21 @@ pub trait Tool: Send + Sync {
     ///
     /// The result of the tool execution, as a JSON value.
     async fn invoke(&self, args: Value) -> anyhow::Result<Value>;
+    /// 這次呼叫會讓使用者失去什麼（D-249），或會放寬什麼（D-095）；都沒有時為 `None`。只讀取，不改變任何內容。
+    /// 有損失的呼叫需要權限，核准畫面會附上說明。參數無效時回 `None`，由 `invoke` 拒絕。
+    fn loss(&self, _args: &Value) -> Option<Loss> {
+        None
+    }
+    /// `auto` 模式下必須由本機使用者核准的內容（REQ-189 FR-189-13 `auto` 欄，REGRESS-37f7cf48f Q3）；`None` 照一般流程。
+    /// 回傳時不送權限分類器，`-p` 拒絕。核准後改以這一份作為 [`Tool::invoke_approved`] 的 `approved`，不使用 [`Tool::loss`]。
+    fn auto_ask(&self, _args: &Value) -> Option<Loss> {
+        None
+    }
+    /// 同 `invoke`；`approved` 是權限判定之前 `loss`（或 `auto_ask`）的結果，也就是使用者核准的內容。
+    /// 覆寫 `loss` 的工具執行前必須重新檢查，與 `approved` 不同就拒絕。
+    async fn invoke_approved(&self, args: Value, _approved: Option<&Loss>) -> anyhow::Result<Value> {
+        self.invoke(args).await
+    }
     /// 這次呼叫存取哪個路徑（D-148）。會碰檔案的工具必須覆寫，權限規則才比對得到。
     fn file_use(&self, _args: &Value) -> FileUse {
         FileUse::Undeclared
@@ -137,6 +154,8 @@ pub trait Tool: Send + Sync {
     }
 
     /// 是否需要使用者權限確認（Manual 模式的逐次 y/n 等）。
+    ///
+    /// 回傳 `false` 時，造成損失的呼叫（[`Tool::loss`]）仍需要確認。
     ///
     /// 預設 `true`（fail-safe，保守）：未明確覆寫的工具一律走完整權限流程。
     /// 對標 Claude Code 工具表，唯讀或副作用極低的工具（read／glob／grep、

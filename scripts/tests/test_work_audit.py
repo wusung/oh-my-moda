@@ -19,7 +19,7 @@ import work_audit as W  # noqa: E402
 
 GENV = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
         "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
-RESIDENT = {"1": "wD:p12", "lead": "wD:pT", "pm": "wD:pW", "sa": "wD:p18", "platform": "wD:pZ", "triage": "wD:pF8"}
+RESIDENT = {"1": "wD:p12", "lead": "wD:pT", "pm": "wD:pW", "sa": "wD:p18", "platform": "wD:pZ", "triage": "wD:pF8", "architect": "wD:p3BK"}
 BACKLOG_HEAD = "# Backlog\n\n| ID | Source | Item | Status | Priority | Work Stream | Notes |\n|----|----|----|----|----|----|----|\n"
 FAKE_HERDR = """#!/bin/sh
 case "$1 $2" in
@@ -31,8 +31,8 @@ esac
 FAKE_GH = """#!/bin/sh
 echo "gh $*" >> "$FAKE_LOG"
 case "$1 $2" in
-  "pr list") cat "$FAKE_GH_PRS" ;;
-  "api user") echo "${FAKE_GH_LOGIN:-me}" ;;
+  "pr list") [ -n "$FAKE_GH_PRS_FAIL" ] && exit 1; cat "$FAKE_GH_PRS" ;;
+  "api user") [ -n "$FAKE_GH_LOGIN_FAIL" ] && exit 1; echo "${FAKE_GH_LOGIN:-me}" ;;
   *) exit 1 ;;
 esac
 """
@@ -277,6 +277,22 @@ class Swe(Base):
         (self.h / "archive" / "SA-3-merge-platform-pr9.md").write_text("**Branch:** SA-3-swe-3\n")
         self.assertIsNone(self.status("SA-3-swe-3", self.run_wa()))
 
+    def test_parked_waiting_prereq_pr(self):
+        """PROC-park-waiting-swe（2026-12-24 D-194 等 #736）：tab 已關的 swe 派工單有 **等前置 PR：** #N →
+        前置 PR 仍 OPEN 判 QUEUED；已不是 OPEN 歸 lead（推進器 2b 已通知）；標記在 ``` 區塊內不算 → 仍 ORPHAN。"""
+        self.set_prs([{"number": 736, "title": "D-225", "headRefName": "D-225-swe-1", "headRefOid": "a" * 40, "author": {"login": "me"},
+                       "isCrossRepository": False, "baseRefName": "main", "updatedAt": "2026-12-24T00:00:00Z", "statusCheckRollup": []}])
+        self.ticket("SA-7-swe-3.md", body="**Task ID:** SA-7\n**等前置 PR：** #736", age_min=90)
+        self.ticket("SA-8-swe-4.md", body="**Task ID:** SA-8\n**等前置 PR：** #735", age_min=90)
+        self.ticket("SA-9-swe-5.md", body="**Task ID:** SA-9\n```\n**等前置 PR：** #736\n```", age_min=90)
+        out = self.run_wa()
+        self.assertEqual(self.status("SA-7-swe-3", out)[0], "QUEUED")
+        self.assertIn("等前置 PR #736", out)
+        st = self.status("SA-8-swe-4", out)
+        self.assertNotEqual(st[0], "ORPHAN")
+        self.assertIn("lead", st[2])
+        self.assertEqual(self.status("SA-9-swe-5", out)[0], "ORPHAN")
+
     def test_superseded_and_backlog_closed(self):
         self.backlog([("SA-5", "Pending"), ("SA-6", "In Progress")])
         self.ticket("SA-5-swe-1.md", body="**Task ID:** SA-5", age_min=90)
@@ -478,6 +494,53 @@ class Merge(Base):
         (self.pump / "task-landed-21").write_text("x\n")
         self.assertEqual(self.status("SA-9-merge-platform.md")[0], "EXPIRED")
 
+    def test_empty_login_skips_pr_audit(self):
+        """AUDIT-empty-login：PR 清單有資料但 gh 帳號查不到 → 本輪不稽核 PR（不誤報「沒有 OPEN PR」）、不寫空帳號快取；帳號正常照舊。"""
+        self.branch("SA-9-swe-9")
+        rec = "**Task ID:** SA-9\n**PR:** #21 u\n**分支：** SA-9-swe-9\n<!-- task_pr.py：以下為 PR 說明 -->\nbody"
+        self.ticket("SA-9-merge-platform.md", body=rec, age_min=5)
+        self.set_prs([pr(21, "SA-9-swe-9", now=self.now)])
+        out = self.run_wa(FAKE_GH_LOGIN_FAIL="1")
+        self.assertNotIn("沒有 OPEN PR", out)
+        self.assertIn("gh 帳號（gh api user）查不到：本輪不稽核 PR", out)
+        self.run_wa("pump", FAKE_GH_LOGIN_FAIL="1")
+        self.assertFalse((self.pump / "workaudit-gh.json").exists(), "空帳號不寫快取")
+        (self.pump / "workaudit-gh.json").write_text(json.dumps({"login": "", "prs": [pr(21, "SA-9-swe-9", now=self.now)]}))
+        out = self.run_wa("jsonl")
+        self.assertNotIn("沒有 OPEN PR", out, "快取 login 為空 → 視同無資料")
+        out = self.run_wa()
+        self.assertNotIn("沒有 OPEN PR", out)
+        self.assertEqual(self.status("SA-9", out), ("QUEUED", "merge", "推進器（開 review tab）（task PR #21）"))
+
+    def assert_record_not_judged(self, out, ctx):
+        self.assertNotIn("migrate_merge_tickets.py", out, ctx)
+        self.assertNotIn("沒有 OPEN PR", out, ctx)
+        for ln in out.splitlines():
+            if "SA-9" in ln:
+                self.assertNotIn("ORPHAN", ln, ctx)
+                self.assertNotIn("STALE", ln, ctx)
+
+    def test_no_pr_data_record_skips_hold_branch(self):
+        """PR-706 review：沒有 gh PR 資料（帳號查不到／gh pr list 失敗且無快取）時，task PR 紀錄不得落入 hold-batch 分支判 ORPHAN（migrate_merge_tickets.py）。"""
+        self.branch("SA-9-swe-9")
+        rec = "**Task ID:** SA-9\n**PR:** #21 u\n**分支：** SA-9-swe-9\n<!-- task_pr.py：以下為 PR 說明 -->\nbody"
+        self.ticket("SA-9-merge-platform.md", body=rec, age_min=300)
+        self.age_branch_tip("SA-9-swe-9", 300)
+        self.set_prs([pr(21, "SA-9-swe-9", now=self.now)])
+        (self.pump / "hold-batch").write_text("")
+        for env in ({"FAKE_GH_LOGIN_FAIL": "1"}, {"FAKE_GH_PRS_FAIL": "1"}):
+            for p in self.pump.iterdir():   # 每組情境從乾淨狀態開始（pump 推送有去重），保留 hold-batch
+                if p.name != "hold-batch" and p.is_file():
+                    p.unlink()
+            for cmd in ("report", "pump", "jsonl"):
+                with self.subTest(env=env, cmd=cmd):
+                    out = self.run_wa(cmd, **env)
+                    self.assert_record_not_judged(out, f"{env} {cmd}")
+                    if cmd == "report":
+                        self.assertEqual(self.status("SA-9", out)[:2], ("QUEUED", "merge"))
+                        self.assertIn("本輪不稽核 PR", out)
+            self.assertFalse((self.pump / "workaudit-gh.json").exists(), "沒有可用資料不寫快取")
+
     def test_worktree_field(self):
         self.branch("SA-7-swe-7")
         wt = pathlib.Path(self.tmp.name) / "wt" / "SA-7-swe-7"
@@ -606,16 +669,18 @@ class Pr(Base):
         self.assertIn("由 swe-4 修正中", out)
 
     def test_pr_waiting_review_queue(self):
-        """唯一的 review tab 正在審別的 PR → 等 review 的 PR 判 QUEUED（2026-12-14 #112）；審的就是它或 tab 不在 → 照常。"""
+        """審查分頁已滿（REVIEW_CAP=1，正在審別的 PR）→ 等 review 的 PR 判 QUEUED（2026-12-14 #112）；有空位（上限 3）→ 不排隊、照常逾時（應已開）；tab 不在 → 照常。"""
         self.set_prs([pr(12, "pr/x", upd_min=90, now=self.now)])
         self.set_tabs({**RESIDENT, "review": "wD:rv"})
         self.assertEqual(self.status("PR #12", self.run_wa())[0], "STALE", "沒有開工紀錄 → 照常逾時")
         (self.root / "docs" / "coordination" / ".review-started").write_text(f"9 {'b' * 40} wD:rv 0 pr/y\n")
-        out = self.run_wa()
+        out = self.run_wa(REVIEW_CAP="1")
         self.assertEqual(self.status("PR #12", out)[0], "QUEUED")
         self.assertIn("正在審 PR #9", out)
         self.set_tabs(dict(RESIDENT))
-        self.assertEqual(self.status("PR #12", self.run_wa())[0], "STALE", "review tab 不在 → 照常逾時")
+        self.assertEqual(self.status("PR #12", self.run_wa(REVIEW_CAP="1"))[0], "STALE", "review tab 不在 → 照常逾時")
+        self.set_tabs({**RESIDENT, "review": "wD:rv"})
+        self.assertEqual(self.status("PR #12", self.run_wa())[0], "STALE", "上限 3 仍有空位 → 不排隊（應已開）")
 
     def review_queue_setup(self, rollup=True):
         done = [{"__typename": "CheckRun", "name": "lint", "status": "COMPLETED", "conclusion": "SUCCESS"},

@@ -19,3 +19,7 @@
 - 延後上限：背景工作 3600 秒、改派 7200 秒，到上限照常關並記「達上限」；換任務或兩次延後相隔超過 1800 秒重新計時；改派判定出錯不擋關閉。
 - 測試：test_swe_close 14 項（合入且無背景 → 關；背景 shell／snapshot 行程 → 不關；改派未完成 → 不關、改派已開 PR → 關；達上限 → 關；重新計時等），python unittest 全套 1020 OK、smoke-test 197 PASS、pump-blocker 135 PASS（既有關閉規則不退步）、bash_lint OK、module_lint OK、doc-refs E2E PASS 334。
 - 註：D-217 事件中 lead 只以 prompt 改派、D-217 派工單較舊，靠 prompt 判定；當時畫面的 `2 shells still running` 也會擋下。
+
+**進度（coordinator 2026-12-24 08:51:39）：** PR #743 head f6b767f71 review PASS（PR APPROVED #743），排在 platform 合併佇列。合入後重新載入常駐推進器、核對 /proc fd 與 patrol.log，寫 Done。
+
+**Done（coordinator 2026-12-24 10:32:52）：** PR #743 已合入 main（16c232597）。不需重新載入：推進器每輪以 `timeout -k 30 1200 scripts/pump.sh` 新開（目前 PID 1365563 啟動於合入之後），swe_close.py 每次新開行程，已是 main 版。結案。

@@ -442,7 +442,8 @@ fn interrupted_and_failed_turns_print_no_done_line() {
     assert_eq!(s.done_secs(mark), [0u64; 0], "{:?}", s.text(mark));
     assert_eq!(s.progress(mark).last().map(String::as_str), Some(""), "中斷後進度列消失");
     let (mark, _) = s.turn("two");
-    assert!(s.text(mark).contains("stub-failure"), "{:?}", s.text(mark));
+    s.wait("錯誤列", |s| s.text(mark).contains("stub-failure")); // 機器忙碌時比進度列清掉晚
+    s.settle(400);
     assert_eq!(s.done_secs(mark), [0u64; 0], "{:?}", s.text(mark));
     let (mark, took) = s.turn("three");
     s.assert_done(mark, took);

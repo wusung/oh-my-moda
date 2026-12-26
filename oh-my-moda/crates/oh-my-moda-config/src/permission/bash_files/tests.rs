@@ -269,3 +269,22 @@ fn measure_one_decision() {
         println!("{name}：中位數 {:?}，p95 {:?}", times[250], times[475]);
     }
 }
+
+/// D-194：`-c` 腳本內的檔案也適用 `Read`、`Edit` 規則。
+#[test]
+fn files_inside_inline_scripts() {
+    let fx = Fx::new();
+    fx.expect(&[
+        ("sh -c 'cat secret.txt'", &["R:secret.txt"]),
+        ("bash -c 'cd sub && cat ../secret.txt > out'", &["W:sub/out", "R:secret.txt"]),
+        ("sh -c 'cat \"$1\"' _ secret.txt", &["R:secret.txt"]),
+        ("find . -exec sh -c 'rm secret.txt' \\;", &["W:secret.txt"]),
+    ]);
+    let denied = |r: Option<Restriction>| matches!(r, Some(Restriction { decision: RuleDecision::Deny(_), .. }));
+    let asked = |r: Option<Restriction>| matches!(r, Some(Restriction { decision: RuleDecision::Ask(_), .. }));
+    assert!(denied(fx.judge(&["Read(secret.txt)"], &[], "sh -c 'cat secret.txt'")));
+    assert!(denied(fx.judge(&["Edit(secret.txt)"], &[], "bash -c 'echo x > secret.txt'")));
+    assert!(asked(fx.judge(&[], &["Read(secret.txt)"], "sh -c 'cat secret.txt'")));
+    assert!(asked(fx.judge(&[], &["Edit(secret.txt)"], "sh -c \"sh -c 'rm secret.txt'\"")));
+    assert_eq!(fx.judge(&["Read(secret.txt)", "Edit(secret.txt)"], &[], "sh -c 'cat ok.txt'"), None);
+}
