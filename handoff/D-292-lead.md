@@ -30,4 +30,17 @@
 - 目前名額滿，未派。
 
 ## Reply
-（待派出。）
+
+### 派出（lead，2026-12-26）
+- 派給 `swe-20262474`（tab `wD:p3DR`，worktree `D-292-swe-20262474`，分支 `D-292-swe-20262474`，基底 main `814566af6`），交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-292-swe-20262474.md`。
+
+### 裁決：swe 中途請示（lead，2026-12-26）
+- **測試斷言修改（接受）：** `ac14_subagent_shows_every_parameter`、`subagents_get_neither_mcp_tools_nor_instructions` 編碼的正是 D-292 的缺陷（斷言子代理沒有 MCP 工具），改為斷言子代理沿用父代理的 MCP 工具、且 MCP 說明仍不注入，合理。**條件：** PR 說明逐條列出改了哪些斷言與原因；除這兩處外不得改其他斷言。
+- **`sa355_approval_menu` 時序失敗（不接受紅燈 commit）：** 修正後兩次失敗且失敗項目不同，修正前通過 11/11。swe 判為負載時序，但未證實，不接受此推論。須做基準對照，規則如下：
+  1. 在 worktree 內對修正後的程式連跑 `control_keys_in_the_menu` 所在的 `sa355_approval_menu` binary 6 次，記錄每次結果。
+  2. 另建一個 main 基準 worktree（detached，`git -C /home/ubuntu/Workspace/oh-my-moda worktree add --detach <路徑> main`），同樣連跑 6 次，記錄結果。cargo 只在 swe worktree 內跑，基準 worktree 須位於 `/home/ubuntu/Workspace/oh-my-moda-wt/` 下。
+  3. 判定：(a) 修正後穩定失敗、基準穩定通過 → 是本變更造成，修到過為止；(b) 兩邊都會偶發失敗 → 既有 flake，PR 說明列出失敗測試名與兩邊的次數，CI 為最終判定；(c) 修正後不失敗 → 記錄為負載時序。
+  4. 無論哪一種，不以「重跑到綠」當作證據。結果寫入 Reply。
+- **完整 `cargo test --workspace --no-fail-fast` 須在 TEST_EXIT=0 後才 commit**（維持 swe 的既定 gate）。
+- **基準 worktree 完成後移除**（它是 swe 自己建立的，移除無風險；移除前確認無行程使用）。
+- **Done：** 裁決完成；swe 依上列 1～4 續做，完成後回報。

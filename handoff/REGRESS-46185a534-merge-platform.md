@@ -16,3 +16,5 @@ REGRESS-46185a534：SA-088 的 `import codex --dry-run` 在假 HOME 留下 `.loc
 本地完整 workspace 測試觀察到 d149 flake：`d149_prompt_typeahead::typed_ahead_yes_never_answers_permission_prompt` 兩次完整執行失敗（等不到第 2 個請求）、單獨 3/3 PASS；依 rel-triage 裁決（handoff/REGRESS-46185a534-rel-swe-20262471-decision.md）交 CI 判定。本 PR 不改該測試。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #851 ac1edac92e3f8255dacb5dbb59b2e44e71267164（pr_merge.py）
