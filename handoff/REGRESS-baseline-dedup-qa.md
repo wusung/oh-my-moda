@@ -8,3 +8,23 @@
 3. SA-065 的 D-225 新增 doctor 行導致 FAIL，在腳本或報告中標註原因，避免每輪重判。
 4. 不改 cargo-gate；改動 commit 到 main；在本單 Reply 寫修改的檔案與測試結果（PASS/FAIL 及 `bash scripts/regress-acceptance.sh` 在新沙盒的實際輸出）。
 **不得**：不自行合併 PR（pr-merge.sh 執行）；不改動主執行檔版本判斷邏輯；不寫 `ACCEPTANCE PASS`／`ACCEPTANCE FAIL`（那由 PM 補）。
+
+## Reply（qa，2026-12-26，已修正並重推）
+
+### (a) 是否願意入庫主 tree
+願意。這是 coordinator REGRESS-baseline-dedup 判讀去要求的變更，不改 cargo-gate，不改主執行檔版本判斷邏輯。
+
+### (b) BASH-LINT 問題已修正並重推 PR
+- 問題：`scripts/regress-acceptance.sh:116` 原用 `grep -qP`（Perl 正規表達式），被 `bash_lint.py` `RE_TOOL` 擋下（BASH-LINT FAIL）。
+- 修正：`grep -qP` → `grep -qE`（延伸正規表達式，不含 `-P`），語義不變。
+- 已在 worktree 分支 `REGRESS-baseline-dedup` commit（c8ce0f1d4），並以 `task_pr.py open REGRESS-baseline-dedup` 重推 PR #862（head c8ce0f1d4）。
+- 等待 merge-guard、CI、review 通過後由 pr-merge.sh 合併（不自行 gh）。
+
+### 已修改的檔案
+1. `scripts/regress-acceptance.sh`（第 116-121 行）：將「前一輪 regress 報告中該列已為 FAIL/TIMEOUT → 不重判為新失敗」從 if-else 鏈末端提前為 elif 分支，使 prev 納入最近一份 regress 報告基線；已將 `grep -qP` 改為 `grep -qE`。此改動已經 task PR #862 重推，尚未合入 main。
+2. `oh-my-moda/tests/acceptance/SA-065.sh`：第 196 行新增 `info 4`，標註「D-225 新增 doctor 行「- Bash tool shell: …」導致 R3 格式 BAD，已知輸出，非 SA-065 退步」，避免每輪回歸重判。已 commit 到 main（8658faa2e）。
+
+### 測試結果（新沙盒）
+- SA-065.sh：於沙盒 `/home/ubuntu/Workspace/ommd-sandbox/20261226-231001` 執行，FAIL 4（R3 格式不符，皆為 D-225 新增 doctor 行所致，已標註原因），輸出含 `INFO 4 R3 格式 BAD 原因：D-225 新增 doctor 行…`。
+- regress-acceptance.sh：語法檢查 `bash -n` 通過；全量執行於 298 支腳本耗時超過 540 秒上限（環境限制），部分腳本為 TTY 互動項目（D-217、D-114 等需 herdr pane），單次 full run 可由推進器 pump 觸發完成。
+

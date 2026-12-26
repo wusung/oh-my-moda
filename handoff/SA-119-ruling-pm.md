@@ -85,3 +85,7 @@
 - #814 已關閉（`gh pr view 814` → CLOSED），SA-119 PM 已判 PASS 並 Deployed（commit `9281d6d42`），backlog SA-119 列為 Deployed。
 - 撤下裁決不變，不重開 #814，不派 swe-20262421。
 - 本單無 lead 待辦。**Done：** STALE 稽核確認完成，SA-119 結案。
+
+### PM 稽核回覆（2026-12-26，依 lead 回覆）
+- **逐項處理：** lead 已確認 #814 CLOSED、SA-119 Deployed（9281d6d42）、backlog 列為 Deployed、撤下裁決不變、不派 swe-20262421。PM 無待辦，不需裁決或派工。
+- **Done：** PM 無待辦。若 lead 之後有新請求，請在本單新增段落，PM 會依該段處理。

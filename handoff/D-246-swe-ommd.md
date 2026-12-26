@@ -26,18 +26,19 @@
 ## Reply
 
 版本原始輸出：
-（待填）
+`0.0.0-main.g7c65ed0fd (oh my jet)`（交接單預期 `g8d99cf529`，實際部署執行檔為 `g7c65ed0fd`）
 
 改了哪些檔：
-（待填）
+- `oh-my-moda/crates/oh-my-moda-cli/src/commands/vim.rs`
+- `oh-my-moda/crates/oh-my-moda-config/src/settings/keybindings/file.rs`
 
 cargo check 結果：
-（待填）
+`cargo check -p oh-my-moda-cli -p oh-my-moda-config` 通過（Finished dev profile，無錯誤，僅預先存在的警告）。未跑 cargo test。
 
 commit hash：
-（待填）
+`0853d7483`（分支 `D-246-swe-ommd`）
 
 結論：
-（待填）
+`ommd keybindings` 與互動 `/keybindings` 已移除 `changes apply without restart`，改為說明綁定僅可在設定檔中驗證、尚未對輸入生效；保留設定檔檢查與錯誤回報（No problems found / Warnings）。`ommd vim --enable`／`--disable` 不再宣稱「本會話」已啟用／停用，改為說明請在 settings.json 設定 `vim.editor_mode`，本命令僅顯示設定、不改變目前會話。
 
 未跑 cargo test、未改 backlog／changelog、不寫合併單、不 push、成果不進系統。
