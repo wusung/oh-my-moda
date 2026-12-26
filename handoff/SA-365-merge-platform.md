@@ -34,3 +34,5 @@ d88897f02 SA-365: 供應商定義、名稱解析與金鑰隔離（第 1a 批）
 - cargo test --workspace --no-fail-fast：先前全通過（CI 仍為最終判定）
 
 TASKPR OPEN
+
+**已合入：** PR #878 2287fbde6f39269d2a0305c6843b83510a0a03cc（pr_merge.py）
