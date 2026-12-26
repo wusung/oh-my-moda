@@ -228,3 +228,11 @@
 - PR #868 合入 main，commit `653d9003b2d1`；報告 `docs/test-reports/D-177.md` 已產出。
 - D-177 Redo（doctor 警告缺口，AC-167-07b）已從排程移除；剩餘排序：FLAKY-d226 → D-287 → D-289 → D-290 → D-293 → D-292（待 D-293 合入）→ SA-383 → D-288 → D-291 → D-286 → SA-384 → D-243。
 - **Done：** D-177 結案；排程已更新，D-177 Redo 不再佔名額。
+
+### lead 稽核回覆（2026-12-27，已合入項目清帳）
+- 已合入並自排程移除：D-286（PR #830，cf294370a）、D-114 Redo（PR #865，2ca127834c38）、D-177（PR #868，653d9003b2d1）、SA-383（PR #843，e343367283d3）、D-293（PR #849，357ebd82991a）。D-289（PR #846 OPEN）、D-290（PR #848 OPEN）待推進器審查合入。
+- D-292 前置（D-293 合入）已滿足，可派。
+- SA-384 前置（SA-383 合入）已滿足，待 PM 將 backlog 改 Pending 後派。
+- swe 名額仍 4/4，釋放哪一格需使用者決定，lead 不自行關閉他人分頁。
+- 最終排序（名額空出後）：FLAKY-d226（main 紅燈）→ D-287（High）→ D-289（High，PR #846 OPEN）→ D-290（High，PR #848 OPEN）→ D-292（High）→ D-300（High）→ D-288（Medium）→ D-291（Medium）→ D-298（Medium）→ SA-384（Blocked，待 PM 改 Pending）→ SA-407（Low）→ SA-408（Low）→ D-299（Low）→ D-243。
+- 本單無 lead 待辦。**Done：** STALE 稽核確認完成，排程已清帳已合入項目。
