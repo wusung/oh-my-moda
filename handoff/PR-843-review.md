@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-843-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 7668a8c3fae962af3607b71685bcae8cb37ee24d
+**Review：** FAIL
+
+- SA-383｜實作缺陷｜未達 FR-333-01（輸出風格須在載入與安裝時警告並列數量）與 FR-333-02：manifest 以 `outputStyles` 宣告的輸出風格完全未讀取。`oh-my-moda/crates/oh-my-moda-agent/src/plugin/unsupported.rs:21` 只執行 `count_md(root/output-styles)`，而 `plugin/manifest.rs:52` 已將 `outputStyles`（路徑或路徑陣列）列為合法欄位。輸入 A：技能＋`plugin.json` 的 `"outputStyles":"./styles/"`＋`styles/terse.md`，執行 `plugin install` 或 `--plugin-dir` → 沒有任何元件警告，風格也未載入。輸入 B：同上但沒有技能 → `present()`（unsupported.rs:29-30）為 false，回報 `no plugins found`，exit 1。
+
+上一輪的兩項（預設目錄 `output-styles/` 列入警告、`commands` 物件格式計鍵數）已修正。建議修法：`counts()` 的輸出風格比照 `listed()` 讀 manifest 的 `outputStyles`，有宣告時以宣告為準（宣告為目錄時遞迴計其下 `.md`，路徑不得離開外掛）；補「僅以 manifest 宣告輸出風格」的單元測試。
+
+**備註：**
+- `plugin/unsupported.rs:58-65`：`agents`／`commands` 宣告為目錄字串或陣列內含目錄時，每項只計 1，數量偏低。
+- `plugin/unsupported.rs:75-99`：`mcpServers` 指向 `.mcpb`／`.dxt` 時解析不出 JSON，不計入也不警告（FR-333-03 指定依 FR-333-01 警告）；可於本次一併處理或併入 SA-384。
+- `themes`、`workflows`、`experimental` 內宣告的元件未納入 `counts()`／`present()`；FR-333-01 未逐一點名，建議 SA 確認是否屬「CC 支援的元件」。
+- 整合測試未涵蓋 AC-333-02 的 `--plugin-dir` 路徑；程式路徑（`loading.rs:35`）靜態檢視可通過。

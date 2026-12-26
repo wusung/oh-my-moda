@@ -8,3 +8,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-383` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #843 review agent FAIL（head 7668a8c3fae962af3607b71685bcae8cb37ee24d）
+**來源：** 任務分支 `SA-383-swe-20262454` 的 PR #843 review agent FAIL（head 7668a8c3fae962af3607b71685bcae8cb37ee24d），PR https://github.com/wusung/oh-my-moda/pull/843
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-383｜實作缺陷｜未達 FR-333-01（輸出風格須在載入與安裝時警告並列數量）與 FR-333-02:manifest 以 `outputStyles` 宣告的輸出風格完全未讀取。`oh-my-moda/crates/oh-my-moda-agent/src/plugin/unsupported.rs:21` 只執行 `count_md(root/output-styles)`，而 `plugin/manifest.rs:52` 已將 `outputStyles`（路徑或路徑陣列）列為合法欄位。輸入 A:技能＋`plugin.json` 的 `"outputStyles":"./styles/"`＋`styles/terse.md`，執行 `plugin install` 或 `--plugin-dir` → 沒有任何元件警告，風格也未載入。輸入 B:同上但沒有技能 → `present()`（unsupported.rs:29-30）為 false，回報 `no plugins found`，exit 1。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-383` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

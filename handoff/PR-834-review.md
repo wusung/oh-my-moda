@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-834-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 4ece45efe1be7312e5995d2a2ab072d908e2da97
+**Review：** PASS
+
+D-187 的兩份 diff 已讀完，對照 backlog D-187 列的驗收條件，未發現可重現的缺陷。`-p`、互動、hook、背景命令讀 ommd 的 `environ`／`mem` 有對應測試；`agents`、`stop`、`logs`、Ctrl+C 有對應測試；副作用已寫入 `docs/usage.md`。工作目錄切換經 `exec_cwd::set` 與 `setup_worktree` 登記。測試未在本 review 執行，以 CI 判定為準。checks.md 所列 `hooks-test.sh:813-814` 不在本 PR 改動行內。
+
+**備註：**
+- `docs/changelog.md` 只有舊段落的「目標 v0.12.0 修正（D-187）」，本 PR 未新增修正條目；發版時需補上，並註明「只擋 `/proc` 這一種讀法」。
+- 沒有登記且不在 `target/` 下的受保護 ommd（例：以隔離 HOME 執行的探針執行檔副本）存活期間，`proc_guard` 會涵蓋全部路徑，清理暫停。屬失敗關閉的設計取捨，需留意磁碟用量。
+- `target/` 下的開發版若沒有可讀的登記，只用 cmdline 證據，其工作目錄不受保護（PR 說明已列為例外）。
+- 登記路徑依 `XDG_STATE_HOME`／`HOME` 而定，`docs/usage.md` 只寫 `~/.local/state`，未提 `XDG_STATE_HOME`。
+- `settings_env/tests.rs` 新增的受限模式測試屬 REQ-050，與 D-187 無直接關係；僅為測試，不影響行為。
