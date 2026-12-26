@@ -1,8 +1,8 @@
 //! D-245（REQ-327 FR-327-09）：代理網址無法解析時，要經過它的請求失敗，不改為直接連線。
 //!
-//! `reqwest` 會略過它讀不懂的代理變數而直接連線。變數都讀得懂時，這裡不更動任何設定；
-//! 否則由 [`choose`] 選擇代理。要經過無效代理的請求改送到不存在的代理主機，由 [`Resolver`]
-//! 直接回報 [`InvalidProxy`]，不查詢 DNS。`NO_PROXY` 涵蓋的主機照常直接連線。
+//! `reqwest` 會略過它讀不懂的代理變數而直接連線。變數都讀得懂時，代理設定仍由 `reqwest` 讀取，這裡只替換名稱解析
+//! （代理主機無法解析時回報變數名，見 [`Resolver`]）；否則由 [`choose`] 選擇代理。要經過無效代理的請求改送到
+//! 不存在的代理主機，由 [`Resolver`] 直接回報 [`InvalidProxy`]，不查詢 DNS。`NO_PROXY` 涵蓋的主機照常直接連線。
 
 use http::Uri;
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
@@ -101,19 +101,26 @@ enum Choice {
     Blocked(InvalidProxy),
 }
 
-/// 變數都讀得懂，而且大小寫沒有不同的值時原樣返回，由 `reqwest` 自己讀取。
+/// 變數都讀得懂，而且大小寫沒有不同的值時，代理設定由 `reqwest` 自己讀取；這裡只安裝 [`Resolver`]。
 pub(super) fn apply(builder: ClientBuilder) -> ClientBuilder {
-    let env = |name: &str| std::env::var_os(name);
+    apply_with(builder, &|name: &str| std::env::var_os(name))
+}
+
+fn apply_with(builder: ClientBuilder, env: &impl Fn(&str) -> Option<OsString>) -> ClientBuilder {
     // `reqwest` 在 CGI 環境完全不使用代理變數，因為 `HTTP_PROXY` 可能來自請求標頭。
-    if env("REQUEST_METHOD").is_some() || reqwest_reads_all(&env) {
+    if env("REQUEST_METHOD").is_some() {
         return builder;
     }
-    let http = choose(["http_proxy", "HTTP_PROXY"], &env);
-    let https = choose(["https_proxy", "HTTPS_PROXY"], &env);
-    let blocked = [&http, &https].iter().any(|c| matches!(c, Choice::Blocked(_)));
-    let builder = if blocked { builder.dns_resolver(Arc::new(Resolver)) } else { builder };
+    // 代理主機無法解析時回報變數名（`InvalidProxy`），不進入重試（D-290）。
+    let proxy_hosts = proxy_hosts(env);
+    if reqwest_reads_all(env) {
+        return if proxy_hosts.is_empty() { builder } else { builder.dns_resolver(Arc::new(Resolver { proxy_hosts })) };
+    }
+    let http = choose(["http_proxy", "HTTP_PROXY"], env);
+    let https = choose(["https_proxy", "HTTPS_PROXY"], env);
+    let builder = builder.dns_resolver(Arc::new(Resolver { proxy_hosts }));
     let proxies = [http.proxy(Proxy::http), https.proxy(Proxy::https)];
-    let no_proxy = no_proxy(&env).unwrap_or_default();
+    let no_proxy = no_proxy(env).unwrap_or_default();
     proxies.into_iter().flatten().fold(builder, |b, proxy| b.proxy(proxy.no_proxy(NoProxy::from_string(&no_proxy))))
 }
 
@@ -188,19 +195,42 @@ impl InvalidProxy {
     }
 }
 
-/// 代表無效變數的主機回報錯誤，其他主機照常由系統解析。
-struct Resolver;
+/// 代理變數的主機名稱與變數名，依 `ALL_VARS`、`STARTUP_PROXY_VARS` 順序（同一主機時取先出現的）。
+fn proxy_hosts(env: &impl Fn(&str) -> Option<OsString>) -> Vec<(String, &'static str)> {
+    ALL_VARS
+        .into_iter()
+        .chain(STARTUP_PROXY_VARS)
+        .filter_map(|name| match parse(env(name).as_deref()) {
+            Value::Usable(url) => url.host_str().map(|host| (host.to_string(), name)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// 代表無效變數的主機回報錯誤；代理變數的主機無法解析時回報該變數的 [`InvalidProxy`]（不重試）。
+/// 其他主機照常由系統解析。
+#[derive(Default)]
+struct Resolver {
+    proxy_hosts: Vec<(String, &'static str)>,
+}
 
 impl Resolve for Resolver {
     fn resolve(&self, name: Name) -> Resolving {
-        let host = name.as_str().to_string();
+        // `proxy_hosts` 經 `Url` 正規化為小寫，reqwest 傳入的主機名稱保留原大小寫；比對前統一小寫（D-290）。
+        let host = name.as_str().to_ascii_lowercase();
+        let proxy = self.proxy_hosts.iter().find(|(h, _)| *h == host).map(|(_, var)| *var);
         Box::pin(async move {
             let mut names = STARTUP_PROXY_VARS.into_iter().chain(ALL_VARS).map(InvalidProxy);
             if let Some(invalid) = names.find(|v| v.host() == host) {
                 return Err(invalid.into());
             }
-            let found: Vec<_> = tokio::net::lookup_host((host, 0)).await?.collect();
-            Ok(Box::new(found.into_iter()) as Addrs)
+            match tokio::net::lookup_host((host, 0)).await {
+                Ok(found) => Ok(Box::new(found.collect::<Vec<_>>().into_iter()) as Addrs),
+                Err(error) => match proxy {
+                    Some(var) => Err(InvalidProxy(var).into()),
+                    None => Err(error.into()),
+                },
+            }
         })
     }
 }
