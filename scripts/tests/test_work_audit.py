@@ -293,6 +293,15 @@ class Swe(Base):
         self.assertIn("lead", st[2])
         self.assertEqual(self.status("SA-9-swe-5", out)[0], "ORPHAN")
 
+    def test_ruled_queued_not_orphan(self):
+        """2026-12-26 REGRESS-e2786c91f-rel-swe-20262455：tab 已關、結案段裁決排隊 → QUEUED；``` 區塊內的同樣標題不算 → 仍 ORPHAN。"""
+        self.ticket("SA-10-swe-1.md", body="**Task ID:** SA-10\n### 結案：根因未定，第 2 輪排入 REL 佇列（lead）", age_min=90)
+        self.ticket("SA-11-swe-2.md", body="**Task ID:** SA-11\n```\n### 結案：排隊\n```", age_min=90)
+        out = self.run_wa()
+        self.assertEqual(self.status("SA-10-swe-1", out)[0], "QUEUED")
+        self.assertIn("已結案並裁決排隊", out)
+        self.assertEqual(self.status("SA-11-swe-2", out)[0], "ORPHAN")
+
     def test_superseded_and_backlog_closed(self):
         self.backlog([("SA-5", "Pending"), ("SA-6", "In Progress")])
         self.ticket("SA-5-swe-1.md", body="**Task ID:** SA-5", age_min=90)

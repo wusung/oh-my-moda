@@ -685,6 +685,13 @@ def rel_queued(f, it):
         it.status, it.note = "QUEUED", f"排隊：rel-swe 名額已滿（{n}/{REL_CAP}）；{it.note}"
 
 
+def ruled_queued(text):
+    """交接單結案段（`### 結案…`）已裁決排隊（例：第 2 輪排入 REL 佇列）→ True。``` 區塊內的標題不算。
+    2026-12-26 REGRESS-e2786c91f-rel-swe-20262455：lead 已結案排隊、rel-swe tab 依設計關閉，仍被報 ORPHAN。"""
+    outside = "\n".join(text.split("```")[::2])
+    return re.search(r"(?m)^### 結案[^\n]*排[隊入]", outside) is not None
+
+
 def orphan_or_worked(f, it, role, path):
     """swe／rel-swe 單的 tab 已關：另有活著的 swe 在做（blocker_worked：分支／worktree 欄、Task ID、pane cwd）→ 歸該 swe（督導同其角色），
     否則 ORPHAN（2026-12-21 D-060-backport-v0.8.0-swe-20262062：swe-20262091 依 D-060-swe-20262091.md 在同一分支做，仍被報 ORPHAN）。"""
@@ -698,6 +705,9 @@ def orphan_or_worked(f, it, role, path):
         return
     if not w and SF.held_by_lead(path):
         it.status, it.note = "QUEUED", f"{role} 已由 lead 裁決停放（派工單 **停放（lead 裁決）：**）：tab 已關、worktree 保留；lead 派新單後接續"
+        return
+    if not w and ruled_queued(read(path)):
+        it.status, it.note = "QUEUED", f"{role} 已結案並裁決排隊（結案段「排隊／排入」）：tab 已關、worktree 保留；待 lead 依裁決重派"
         return
     if not w:
         it.status, it.note = "ORPHAN", f"{role} tab 不存在"
