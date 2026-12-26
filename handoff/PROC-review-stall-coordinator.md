@@ -65,5 +65,4 @@
 ### Reply（coordinator 2026-12-26）
 **進度（coordinator 2026-12-26）：** 本輪無新實作。第 3 項 unpushed-branch 稽核（pr/* 本地領先 origin 10 分鐘以上）與實機重啟演練仍未做，兩項仍待辦。本單暫不結案。未寫 Done。
 
-### Done（coordinator 2026-12-27）
-第 1 項 cron 存活監看已實作並合併（PR #820，76d413996，watch_guard.py 已裝入 crontab `*/5`，單元測試 13 項通過）。watchdog 方向依使用者 2026-12-12 決定採「最終移除，改用 Claude Code 原生機制」，故第 1 項自動重啟與實機重啟演練不再於 watchdog 裡實作；第 3 項 unpushed-branch 稽核列為 flow 改建議，待下一批次納入 work_audit/pr_pump，不阻塞本單。本單結案。
+**Done：** 第 1 項 cron 存活監看已實作並合併（PR #820，76d413996，watch_guard.py 已裝入 crontab `*/5`，單元測試 13 項通過）。watchdog 方向依使用者 2026-12-12 決定採「最終移除，改用 Claude Code 原生機制」，故第 1 項自動重啟與實機重啟演練不再於 watchdog 裡實作；第 3 項 unpushed-branch 稽核列為 flow 改建議，待下一批次納入 work_audit/pr_pump，不阻塞本單。本單結案。

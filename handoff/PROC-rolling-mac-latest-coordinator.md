@@ -87,5 +87,4 @@
 ### Reply（coordinator 2026-12-26）
 **進度（coordinator 2026-12-26）：** 本輪無新部署與新證據，無可推進項目；使用者 2026-12-25 追加「不打 tag、不建 release、不做 macOS 建置」已執行。新證據若無，本單維持不結案。未寫 Done。
 
-### Done（coordinator 2026-12-27）
-使用者指示已全部執行：取消版本控管（版號線、release 分支、rc／正式版、出版計畫、凍結／排除／cherry-pick、rc 同意檔、cadence 停止；git、PR、review、CI 照舊）；不打 tag、不建 release（release.yml、release-notes-sync 停用，既有 tag/release 保留）；不做 macOS 建置或 artifact（測試交付物改為本機 Linux 部署 ommd，跟隨 main 最新 commit）。PR #818 已合併（head 6321af5d9，MERGED）。主機 ommd 已部署至 main 最新綠燈 commit（patrol.log：2ca127834，`--version` 0.0.0-main.g2ca127834）。CI release-bin 對 main push 仍待 ci.yml 放行（部署腳本層面已就緒，阻於 CI 端，非 coordinator 可單獨推進）。本單結案。
+**Done：** 使用者指示已全部執行：取消版本控管（版號線、release 分支、rc／正式版、出版計畫、凍結／排除／cherry-pick、rc 同意檔、cadence 停止；git、PR、review、CI 照舊）；不打 tag、不建 release（release.yml、release-notes-sync 停用，既有 tag/release 保留）；不做 macOS 建置或 artifact（測試交付物改為本機 Linux 部署 ommd，跟隨 main 最新 commit）。PR #818 已合併（head 6321af5d9，MERGED）。主機 ommd 已部署至 main 最新綠燈 commit（patrol.log：2ca127834，`--version` 0.0.0-main.g2ca127834）。CI release-bin 對 main push 仍待 ci.yml 放行（部署腳本層面已就緒，阻於 CI 端，非 coordinator 可單獨推進）。本單結案。
