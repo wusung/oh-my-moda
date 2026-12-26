@@ -53,3 +53,5 @@
 - 本 PR 未改 backlog、REQ、`docs/acceptance/`。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #852 a3e947849600a50e1197649c579497a19a5a4624（pr_merge.py）
