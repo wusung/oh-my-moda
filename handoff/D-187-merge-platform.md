@@ -2,9 +2,9 @@
 **PR:** #834 https://github.com/wusung/oh-my-moda/pull/834
 **分支：** D-187-swe-20262441
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-187-swe-20262441
-**Head：** 5496480fe7b49bddf6699efc00f4bca77154295d
-**標題：** [D-187] [D-187] 其他行程不能從 /proc 讀到 ommd 的金鑰
-**開立：** task_pr.py 2026-12-26 06:57:57（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** 4ece45efe1be7312e5995d2a2ab072d908e2da97
+**標題：** [D-187] [D-187] [D-187] 其他行程不能從 /proc 讀到 ommd 的金鑰
+**開立：** task_pr.py 2026-12-26 08:20:36（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-187
@@ -46,3 +46,9 @@
 **第 4 次推送（背景 daemon 沒有登記）：**
 - `--background` 以 `daemonize` 分岔後，由存活的 daemon 重新登記自己的 pid，結束時刪除自己的登記。這是目前唯一會換 pid 而繼續執行的地方；worker 重新 `exec`，會自己登記。
 - 新增 `the_supervisor_registers_its_working_directory`：執行中有 daemon pid 的登記且內含工作目錄，結束後登記目錄為空。未修正時此測試失敗。
+
+## 合併 main（2026-12-26）
+
+- 與 D-256 在 `main.rs` 的啟動順序衝突：先判斷是否以 `rm` 執行（會換成真正的 `rm`，不返回），再隱藏行程並登記，避免留下殘檔。
+- `d256_targets.rs` 的 `ac02_everything_in_home`：登記檔使家目錄多了 `.local`，「全部隱藏項目」的案例因此補上 `.local`，並新增沒有列出 `.local` 時不攔截的案例。攔截的判斷沒有改動。
+- 完整 workspace 測試有 2 項失敗：上述案例（已修正，重跑通過）；`consecutive_inputs_each_get_their_whole_reply` 在完整測試中失敗 1 次，單獨重跑 4 次都通過，根因未查。
