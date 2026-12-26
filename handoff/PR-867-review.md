@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-867-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 0a595b4ee74b2d0a5ac9cb536ca8a9bc02dee013
+**Review：** PASS
+
+busy_procs（scripts/py/park_wait.py）原為讀不到 cwd／exe 的同使用者行程（D-187 Unknown）一經 PG.covering 涵蓋 worktree 即算忙佔、HOLD tab；proc_guard.py Unknown.covers 在「證據為空且為 ommd」時會涵蓋所有路徑（fail-closed，wt-cleanup 的「不確定就不刪」），致證據為空的 ommd 永遠佔用 swe 名額、tab 無法停放。本改為僅在 `PG.covering([u], wt) 且 u.evidence` 時才算忙佔；證據為空者落到後續 cwd／exe 讀取（均失敗，_under 回 False），不再計入，符合 commit 訊息「D-187 證據為空的 ommd 不再導致停放 tab HOLD」。
+
+核對：僅 scripts/py/park_wait.py 一檔（7+/4-），無備份／暫存檔、無衝突標記、無憑證外洩，checks.md 未自動旗標任何問題；u.evidence 永為 tuple（不為 None），短路運算不會拋例外，_link 失敗回 ""、_under("", roots) 回 False，無崩潰風險；行為僅在「ommd 且證據為空且覆蓋該 worktree」從 HOLD 改為不計入，有證據的 ommd 與非 ommd 行程行為不變，與 proc_guard.py PR-796 裁決（證據未排除不得涵蓋全部，否則 swe-ommd 常駐會讓所有 worktree 永久 KEEP）語義一致。未發現可重現缺陷、未達成驗收條件、安全或資料遺失問題，亦無流程腳本讀錯的文件內容。
+
+備註：無。
