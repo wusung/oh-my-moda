@@ -30,6 +30,11 @@ const REMOTE_CONTROL_DEFAULT_ADDR: &str = "127.0.0.1:15001";
 const BUILD_COMMIT: &str = env!("OMMD_BUILD_COMMIT");
 
 pub(crate) async fn run() {
+    print!("{}", doctor_report().await);
+}
+
+/// `ommd doctor` 報告文字（與 `run` 同一份邏輯；可被單元測試呼叫而不偵測 stdout）。
+pub(crate) async fn doctor_report() -> String {
     let report = Settings::load_with_report(false);
     let mut issues = 0usize;
     let mut out = String::new();
@@ -61,6 +66,12 @@ pub(crate) async fn run() {
     issues += usize::from(policy.starts_with("failed"));
     writeln!(out, "Organization policy: {policy}").unwrap();
 
+    // D-177 Redo：doctor 也輸出設定載入警告（managed 非布林鍵等），但不中止，且警告不計入
+    // issues（rc 維持 0，REQ-167 AC-167-07）。
+    for w in &report.warnings {
+        writeln!(out, "- warning: {w}").unwrap();
+    }
+
     // FR-065-03 / FR-065-06: API connectivity (not tested when traffic is disabled).
     writeln!(out, "\nAPI connectivity").unwrap();
     writeln!(out, "{}", api_connectivity_line(&report.settings)).unwrap();
@@ -82,7 +93,7 @@ pub(crate) async fn run() {
 
     writeln!(out, "\n{}", summary_line(issues)).unwrap();
     writeln!(out, "\nTo re-check after changing settings or environment, run ommd doctor again.").unwrap();
-    print!("{out}");
+    out
 }
 
 fn summary_line(issues: usize) -> String {
@@ -205,9 +216,19 @@ fn authorized_keys_configured() -> bool {
 }
 
 /// Managed settings loaded → `OK`; present but not loadable → `failed`; else `not configured`.
+/// Managed layer 有 `startup_error`（例如 `allowManagedHooksOnly` 不是布林）時不顯示純粹的 `OK`；
+/// 警告由 `doctor_report` 同一份 `report.warnings` 輸出，doctor 仍以 0 結束（REQ-167 AC-167-07）。
 fn organization_policy(report: &SettingsReport) -> String {
+    let managed_error = report.settings.hook_policy.startup_error();
     if let Some(src) = report.sources.iter().find(|s| s.layer == "managed") {
-        return format!("OK (managed settings: {})", src.path.display());
+        return match managed_error {
+            Some(err) => format!(
+                "managed 設定有誤（已視為 true，doctor 不中止）：{}（managed settings: {}）",
+                err,
+                src.path.display()
+            ),
+            None => format!("OK (managed settings: {})", src.path.display()),
+        };
     }
     match managed_settings_path() {
         Some(f) => format!("failed (managed settings could not be loaded: {})", f.display()),
