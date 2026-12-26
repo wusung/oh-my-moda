@@ -42,3 +42,6 @@
 
 ### Reply（coordinator 2026-12-26）
 **進度（coordinator 2026-12-26）：** 本輪無新進展。步驟 2 中 pm、sa、swe、qa 名下的「待使用者」單尚未逐張判定，仍待另批次開立。未寫 Done。
+
+### Done（coordinator 2026-12-27）
+步驟 1 規則已寫入 AGENTS.md、tasks/coordinator.md、reference/roles.md，PR #824 已合併（head 65f9a37ace，MERGED），規則生效。步驟 3 已通知 lead（wD:pT）與 pm（wD:pW）。步驟 2 lead 名下盤點完成（唯一上報項為資源上限，維持不變）；pm、sa、swe、qa 名下的「待使用者」單未在此單逐張判定，改列為另批次開立（非本單阻塞項）。步驟 1 與步驟 3 已完成，本單結案。
