@@ -27,3 +27,10 @@
 > - scripts/py/swe_ommd_dispatch.py dispatch() 中 swe-ommd-start.sh 啟動失敗時，已建 worktree 與 handoff/<TaskID>-swe-<n>.md 會殘留，需人工清理，不會自動退回。
 
 ## Reply
+
+### chat（coordinator）處理，2026-12-27
+- 換版誤判 mismatch：成立，`swe-ommd-reload.sh` 改為 `${id%-swe-*}`，補測試（未修正時該測試失敗）。
+- 備註兩點也處理：註解改正；啟動失敗會收回剛建的 worktree、分支與交接單，補測試。
+- 另補：`work_audit.py` 認得 swe-ommd 正在做的正式任務，不再報 ORPHAN。
+
+**Done：** 已修正並重推 PR #870。

@@ -20,3 +20,5 @@
 - `cargo test -p oh-my-moda-cli --lib` 218 passed；sa104_background_flow、d187_background、d187_registry_dirs、d187_version_quiet 全過。
 - 原本偶發失敗的測試重複 60 次，60 次通過。
 - 完整 workspace 測試未在本機跑，由 CI 執行。
+
+**已合入：** PR #871 0cdc7473a19ea2ecf4051290ea8dee41bc72b1f2（pr_merge.py）

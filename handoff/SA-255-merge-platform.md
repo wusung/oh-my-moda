@@ -39,3 +39,5 @@ Commit：759d53195
 - `cargo test --workspace --no-fail-fast --offline`：除 3 個先前既有失敗（copies_of_the_state、ac24_tls_certificate_failure_is_not_retried、model_lists_do_not_follow_cross_host_redirect，均在未修改的 crate，與本改動無關）外全綠
 
 不合併、不移除 worktree、不直接執行 gh、不 prompt platform。
+
+**已合入：** PR #872 ca92442472534446ecfbfd13a61f7ffdd576e154（pr_merge.py）
