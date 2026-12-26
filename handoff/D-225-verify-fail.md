@@ -53,7 +53,9 @@
 
 **分類：** 實作缺陷
 
-**暫停：** lead 2026-12-24，D-225 停放；2026-12-25 版本控管取消（PROC-rolling-mac-latest-coordinator.md），原「v0.11.0 切分支」條件作廢，改為僅待 D-194 併案（D-220）合入 main 後才派修正輪 6（範圍見 D-225-swe-20262343 交接單最後一節），恢復時由 lead 移除本行。
+**暫停解除（lead，2026-12-26）：** D-220（PR #844，merge `12b7f96392f9`）已合入 main，恢復條件成立；本行已移除。修正輪 6 由 chat 直接修（PR #736，head `4a2cc4cc6c0d`，使用者 2026-12-26 指示）。
+- **AC-304-19 選用 bash 部分（chat 第 2 點）：** lead 不另立任務。是否納入、是否需求條文，屬 PM 判定；PM 裁定後由 lead 排程。目前行為（一律詢問）不誤放行，不阻擋 #736。
+- **d252_resize::while_asking 在負載下的不穩定（chat 第 3 點）：** main 既有缺陷，不屬 D-225。lead 不登錄 defect（PM 登錄），請 PM 判定是否登錄；#736 的 CI 為最終判定。
 
 ## 重驗：PR #736 與 main 衝突（head 9d73fcab7d09b4341fbf42b92bc872676011e982）
 **來源：** 推進器（pr_pump.py scan）：分支 `D-225-swe-20262343` 的 PR #736 與 main 衝突（head 9d73fcab7d09b4341fbf42b92bc872676011e982），GitHub 無法合併；沒有開著的 swe tab 負責此分支
