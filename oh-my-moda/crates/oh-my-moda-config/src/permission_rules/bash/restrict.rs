@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use super::prefix::restrict_positions;
 use super::segment::{base_name, is_complete, join, readings, rough, text_from, unquoted, Reading};
-use super::variants::{variants, Definitions};
+use super::variants::{variants, Definitions, Scripts};
 use super::Pattern;
 use crate::bash_script::{Item, Redirect, Simple, Token};
 
@@ -107,7 +107,7 @@ impl Texts {
         let words = &cmd.written.words;
         let redirects = &cmd.written.redirects;
         let positions = self.words(words, redirects, self.depth);
-        let others = variants(cmd, &self.defs);
+        let others = variants(cmd, &self.defs, Scripts::Written);
         self.unclear |= others.gave_up;
         for list in others.lists {
             let words: Vec<Token> = list.into_iter().map(|(_, token)| token).collect();

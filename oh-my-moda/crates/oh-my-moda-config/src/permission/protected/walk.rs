@@ -13,7 +13,7 @@ use super::wrapper::{unwrap, Unwrapped};
 use crate::bash_script::{Ch, Item, Op, ShellWord, Simple, Written};
 use crate::permission::lexical_normalize;
 use crate::permission::resolve::resolve_path;
-use crate::permission_rules::bash::variants::{variants, Definitions};
+use crate::permission_rules::bash::variants::{variants, Definitions, Scripts};
 
 /// 對每段命令的判定；`state` 是該段執行前的狀態。
 pub(in crate::permission) trait Visitor {
@@ -283,7 +283,7 @@ fn simple(visitor: &mut dyn Visitor, cmd: &Simple, state: &mut State, before: Op
         }
     }
     perform(visitor, cmd, state, before, after);
-    let others = variants(cmd, &state.defs);
+    let others = variants(cmd, &state.defs, Scripts::Expanded);
     if others.gave_up {
         inline::skip(visitor, &[Item::Command(cmd.clone())], state);
     }

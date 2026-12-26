@@ -13,6 +13,7 @@ mod pieces;
 pub(crate) use definitions::Definitions;
 pub(super) use definitions::rename;
 pub(super) use heads::exec_commands;
+pub(crate) use heads::Scripts;
 pub(super) use pieces::contents;
 pub(crate) use pieces::is_name;
 
@@ -44,12 +45,12 @@ pub(crate) struct Variants {
 }
 
 /// `cmd` 可能執行的其他命令。
-pub(crate) fn variants(cmd: &Simple, defs: &Definitions) -> Variants {
+pub(crate) fn variants(cmd: &Simple, defs: &Definitions, scripts: Scripts) -> Variants {
     let mut found = Variants::default();
     let tokens = &cmd.written.words;
     let size = |words: &mut dyn Iterator<Item = &Token>| words.map(|w| w.raw.len() + 8).sum::<usize>();
     let odd = |w: &Token| !w.expansions.is_empty() || w.raw.starts_with('{') || w.raw.contains(crate::bash_script::is_mark);
-    if tokens.len() != cmd.words.len() || (defs.is_empty() && !tokens.iter().any(odd)) || next_open(tokens, 0, defs).is_none() {
+    if tokens.len() != cmd.words.len() || (defs.is_empty() && !tokens.iter().any(odd)) || next_open(tokens, 0, defs, scripts).is_none() {
         return found;
     }
     let (mut rounds, mut copied) = (0, size(&mut tokens.iter()));
@@ -67,7 +68,7 @@ pub(crate) fn variants(cmd: &Simple, defs: &Definitions) -> Variants {
             break;
         }
         let tokens: Vec<Token> = words.iter().map(|w| w.1.clone()).collect();
-        let Some((at, role)) = next_open(&tokens, from, defs) else {
+        let Some((at, role)) = next_open(&tokens, from, defs, scripts) else {
             if changed && !found.lists.contains(&words) {
                 found.lists.push(words);
             }

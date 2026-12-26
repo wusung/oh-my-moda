@@ -16,13 +16,22 @@ pub(super) enum Role {
     Option,
 }
 
+/// 呼叫端如何取得 `sh -c` 的腳本內容。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Scripts {
+    /// 只看原文；腳本中的變數要在這裡代換。
+    Written,
+    /// 自己會展開腳本。這裡不能再代換：層層相接時，工作量會成倍增加。
+    Expanded,
+}
+
 /// 相接的 `find -exec find -exec …` 最多看幾層；更深的由判定端從嚴處理。
 const MAX_FIND: usize = 8;
 const MAX_LAYERS: usize = 16;
 
 /// 從 `from` 開始，第一個可能消失，或內容已知的字詞。
-pub(super) fn next_open(words: &[Token], from: usize, defs: &Definitions) -> Option<(usize, Role)> {
-    next(words, from, defs, 0)
+pub(super) fn next_open(words: &[Token], from: usize, defs: &Definitions, scripts: Scripts) -> Option<(usize, Role)> {
+    next(words, from, (defs, scripts), 0)
 }
 
 fn is_open(word: &Token, defs: &Definitions) -> bool {
@@ -36,7 +45,7 @@ fn is_setting(word: &Token) -> bool {
     word.plain.contains('=') && !has_braces(word) && pieces(word).first().is_some_and(is_name) && pieces(word).iter().all(fixed)
 }
 
-fn next(words: &[Token], from: usize, defs: &Definitions, depth: usize) -> Option<(usize, Role)> {
+fn next(words: &[Token], from: usize, (defs, scripts): (&Definitions, Scripts), depth: usize) -> Option<(usize, Role)> {
     let among = |start: usize, end: usize| {
         (start.max(from)..end.min(words.len())).find(|i| (is_open(&words[*i], defs) || has_braces(&words[*i])) && !is_setting(&words[*i])).map(|i| (i, Role::Option))
     };
@@ -60,6 +69,7 @@ fn next(words: &[Token], from: usize, defs: &Definitions, depth: usize) -> Optio
         if is_shell(name) {
             let texts: Vec<&str> = args.iter().map(|w| w.plain.as_str()).collect();
             let end = match invocation(name, &texts) {
+                Invocation::Script(k) if scripts == Scripts::Expanded && !may_vanish(&args[k]) => k,
                 Invocation::Script(k) | Invocation::File(k) => k + 1,
                 Invocation::Stdin | Invocation::Nothing => args.len(),
             };
@@ -70,7 +80,7 @@ fn next(words: &[Token], from: usize, defs: &Definitions, depth: usize) -> Optio
         }
         return exec_commands(args).into_iter().find_map(|(start, end)| {
             let (start, end) = (at + 1 + start, at + 1 + end);
-            next(&words[start..end], from.saturating_sub(start), defs, depth + 1).map(|(i, role)| (start + i, role))
+            next(&words[start..end], from.saturating_sub(start), (defs, scripts), depth + 1).map(|(i, role)| (start + i, role))
         });
     }
     None

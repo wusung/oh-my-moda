@@ -14,7 +14,7 @@ fn first(command: &str) -> (Vec<Item>, Simple) {
 /// 最後一個命令的其他寫法。
 fn listed(command: &str) -> Vec<String> {
     let (items, cmd) = first(command);
-    let found = variants(&cmd, &Definitions::collect(&items, &Rc::default()));
+    let found = variants(&cmd, &Definitions::collect(&items, &Rc::default()), Scripts::Written);
     assert!(!found.gave_up, "{command}");
     let text = |list: &Vec<Word>| list.iter().map(|w| w.1.raw.as_str()).collect::<Vec<_>>().join(" ");
     let mut out: Vec<_> = found.lists.iter().map(text).collect();

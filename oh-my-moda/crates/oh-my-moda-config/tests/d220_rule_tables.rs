@@ -203,3 +203,22 @@ fn programs_that_run_other_commands_need_an_exact_rule() {
         assert!(allowed(&format!("Bash({command})"), command), "{command:?}");
     }
 }
+
+/// 印出判定時間；上限取寬，實際數值以 `cargo test --release` 量測。
+#[test]
+fn judging_time() {
+    let sixteen: String = (0..4).map(|i| format!("a{i}=x; a{i}=y; ")).collect();
+    let cases = [
+        ("一般", "cargo test --workspace".to_string()),
+        ("變數指定", "x=env; $x cargo test".to_string()),
+        ("16 種組合", format!("{sixteen}$a0$a1$a2$a3 f")),
+        ("巢狀", "bash -c 'eval \"find . -exec sh -c true \\;\"'".to_string()),
+    ];
+    for (name, command) in cases {
+        let start = std::time::Instant::now();
+        (0..20).for_each(|_| drop(decide("Bash(touch *)", &command)));
+        let each = start.elapsed() / 20;
+        println!("{name}：{each:?}");
+        assert!(each < std::time::Duration::from_secs(1), "{name}：{each:?}");
+    }
+}
