@@ -76,11 +76,21 @@ fn summary_line_counts_issues() {
 }
 
 /// D-177 Redo：`ommd doctor` 會把 `report.warnings` 全部輸出（`- warning: …`），不中止，
-/// rc 維持 0，警告不計入 issues（REQ-167 AC-167-07b）。不依賴 `n` 環境變數；本機
-/// ~/.claude/settings.json / ~/.ommd/settings.json 的 hooks 載入警告即可驗證。
+/// rc 維持 0，警告不計入 issues（REQ-167 AC-167-07b）。不依賴 ~/* 環境檔案（CI 無
+/// 這些檔），改用 `OMMD_SETTINGS_FILE` 指向一個會產生載入警告的臨時檔
+///（`disableAllHooks` 非布林＋PreToolUse hook，由 `drop_invalid` 回報）。
 #[tokio::test]
 async fn doctor_emits_report_warnings() {
-    unsafe { std::env::set_var("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1") }
+    let dir = tempfile::tempdir().unwrap();
+    let settings_path = dir.path().join("settings.json");
+    std::fs::write(
+        &settings_path,
+        r#"{"disableAllHooks": "yes", "hooks": {"PreToolUse": [{"hooks": [{"command": "x"}]}}]}
+    "#,
+    )
+    .unwrap();
+    unsafe { std::env::set_var("OMMD_SETTINGS_FILE", settings_path.to_str().unwrap()) };
+    unsafe { std::env::set_var("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1") };
     let out = doctor_report().await;
     assert!(
         out.contains("- warning:"),
