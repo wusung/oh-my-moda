@@ -29,3 +29,5 @@ da5e5d567 D-102: Redo 驗收失敗修正（頂層 /<外掛技能> 三種來源�
 **純文件：** 是（本分支相對 main 僅新增 Redo 筆記文件；頂層 /<外掛技能> 的程式碼修正已完整入主線 main，經 slash_commands.rs 與 interactive.rs 比對相同，d102 測試 7/7 與完整 cargo test 皆通過。）
 
 依 handoff 步驟 5：TASKPR OPEN 後不合併、不移除 worktree、不直接執行 gh、不 prompt platform。
+
+**已合入：** PR #861 a687d64f06fb81447bce8514997df148e48df07c（pr_merge.py）
