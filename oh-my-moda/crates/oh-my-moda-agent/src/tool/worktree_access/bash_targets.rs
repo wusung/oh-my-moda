@@ -145,11 +145,17 @@ struct State {
 impl State {
     fn command(&mut self, words: &[Word], redirs: &[Word], out: &mut Vec<Target>) {
         out.extend(redirs.iter().filter_map(|w| self.classify(w)));
-        // 重定向由外層 shell 先套用，不受包裝命令的目錄切換影響；之後的命令才比照 `cd` 處理。
+        // 重定向由外層 shell 先套用；包裝命令的目錄只作用於被執行的命令本身（`env -C sub true; echo x > f` 的 `f` 在外層）。
         let (command, chdir) = command_start(words);
-        if let Some(dir) = chdir {
-            self.cwd = enter(&self.cwd, Some(dir));
+        let outer = chdir.map(|dir| enter(&self.cwd, Some(dir))).map(|next| std::mem::replace(&mut self.cwd, next));
+        self.simple(command, out);
+        if let Some(cwd) = outer {
+            self.cwd = cwd;
         }
+    }
+
+    /// 單一簡單命令（已略過包裝命令與其目錄選項）。
+    fn simple(&mut self, command: &[Word], out: &mut Vec<Target>) {
         let Some((name, args)) = command.split_first() else {
             return;
         };

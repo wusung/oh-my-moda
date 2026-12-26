@@ -283,3 +283,22 @@ fn git_archive_output_and_cargo_vendor_path() {
     assert_eq!(write_targets("cd /w2 && git archive HEAD"), vec![p("/w2")]);
     assert_eq!(write_targets("cargo vendor /w2/vendor"), vec![p("/w2/vendor")]);
 }
+
+#[test]
+fn wrapper_directory_applies_only_to_wrapped_command() {
+    assert_eq!(write_targets("env -C sub true; echo x > l_rel"), vec![p("l_rel")]);
+    assert_eq!(write_targets("sudo -D sub true; echo x > l_rel"), vec![p("l_rel")]);
+    assert_eq!(write_targets("env -C /w2 ls; echo x > f"), vec![p("f")]);
+    assert_eq!(write_targets("env -C sub true && rm f"), vec![p("f")]);
+    assert_eq!(write_targets("env -C sub rm f; rm g"), vec![p("sub/f"), p("g")]);
+}
+
+#[test]
+fn cargo_install_root_and_path_are_targets() {
+    assert_eq!(write_targets("cargo install --root /w2 foo"), vec![p("/w2")]);
+    assert_eq!(write_targets("cargo install --root=/w2 foo"), vec![p("/w2")]);
+    assert_eq!(write_targets("cargo install --path /w2/x"), vec![p("/w2/x")]);
+    assert_eq!(write_targets("cargo install --path=sub"), vec![p("sub")]);
+    assert_eq!(write_targets("cargo install --root /w2 --path sub"), vec![p("/w2"), p("sub")]);
+    assert_eq!(write_targets("cargo install foo"), Vec::<Target>::new());
+}

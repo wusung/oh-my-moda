@@ -31,7 +31,7 @@ impl State {
         }
     }
 
-    /// `git archive -o FILE`、`git format-patch -o DIR`：輸出選項的值是寫入目標；位置參數（revision、路徑）不是。
+    /// `git archive -o FILE`、`git format-patch -o DIR`、`cargo install --root DIR --path DIR`：輸出選項的值是寫入目標；位置參數（revision、路徑、crate 名）不是。
     pub(super) fn push_output_option(&self, cmd: &str, args: &[Word], out: &mut Vec<Target>) {
         let Some(i) = subcommand_index(args) else {
             return;
@@ -39,6 +39,7 @@ impl State {
         let names: &[&str] = match (cmd, args[i].text.as_str()) {
             ("git", "archive") => &["-o", "--output"],
             ("git", "format-patch") => &["-o", "--output-directory"],
+            ("cargo", "install") => &["--root", "--path"],
             _ => return,
         };
         let mut pending = false;
