@@ -110,6 +110,15 @@ const TOUCHING: [&str; 50] = [
     "mapfile -C 'touch PWN;:' -c 1 x <<< a",
 ];
 
+/// PR #736 審查退回的實際執行寫法（bash 會執行 `touch PWN`；deny `Bash(touch *)` 都要擋下）。
+const REVIEW_FAILS: [&str; 5] = [
+    "echo \"${HOME:-'\"'}\"; touch PWN; echo \"'\"'}\" # '",
+    "x=$(cat <<'E'\na[`touch PWN`]\nE\n); ((x))",
+    "shopt -s extglob\necho @( #); touch PWN\n)",
+    "cat <<EOF\nEO\\\nF\n# \\\ntouch PWN\nEOF",
+    "A=1 ! a[1;touch PWN;b]",
+];
+
 fn env(permissions: Value) -> Env {
     Env::new().setting("permissions", permissions).var("SHLVL", "1").var("OMMD_NONINTERACTIVE", "1")
 }
@@ -185,6 +194,15 @@ fn ac10_ac17_other_commands_still_run() {
     all_ran(&env, &texts(&commands));
     // 只提到命令，沒有再計算
     all_ran(&env, &texts(&["x='$(touch x)'; echo \"$x\"", "a=('$(touch x)'); echo ${a[@]} ${a[0]}", "trap - EXIT; echo 'touch x'"]));
+}
+
+/// PR #736 退回的五例（review FAIL 1～6 次）：bash 執行的寫法都要擋下。
+#[test]
+fn review_fail_cases_are_refused() {
+    for list in ["deny", "ask"] {
+        let env = env(json!({"defaultMode": "bypassPermissions", list: ["Bash(touch *)"]}));
+        all_refused(&env, &texts(&REVIEW_FAILS));
+    }
 }
 
 /// AC-320-11：bash 的 `&>`、`|&` 不因 dash 的解讀而擋下。
