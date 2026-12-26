@@ -180,7 +180,7 @@ fn find(visitor: &mut dyn Visitor, args: &[ShellWord], texts: &[&str], env: &Env
         let command = &args[at..end];
         tests.add(texts.get(seen..at - 1).unwrap_or_default());
         seen = end;
-        let found = Found::new(&args[first..first + starts], &tests);
+        let found = Found::new(&args[first..first + starts], &tests, outer.home.as_deref());
         match found.commands(command, &|len| outer.budgets.scripts.take(len)) {
             None => unread(visitor, command, outer),
             Some(commands) if commands.is_empty() => scripts(visitor, command, env, (outer, state), depth + 1),
