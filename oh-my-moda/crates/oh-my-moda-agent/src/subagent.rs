@@ -174,7 +174,16 @@ impl SubagentManager {
 
         let raw_items: Vec<serde_json::Value> = match parsed {
             serde_json::Value::Array(arr) => arr,
-            obj @ serde_json::Value::Object(_) => vec![obj],
+            obj @ serde_json::Value::Object(_) => {
+                // 接受兩種寫法：單一代理定義（具備 "name" 欄位），或以代理名稱為 key 的物件
+                //（`{"demo": {"name":"demo", ...}}`，即 `--agents` 的範例寫法）。
+                let map = obj.as_object().expect("already matched Object");
+                if map.contains_key("name") {
+                    vec![obj]
+                } else {
+                    map.values().cloned().collect()
+                }
+            }
             _ => return Err(Error::msg("Invalid --agents payload: expected a JSON object or an array of objects")),
         };
 

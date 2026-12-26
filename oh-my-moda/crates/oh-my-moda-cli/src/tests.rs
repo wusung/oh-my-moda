@@ -210,3 +210,22 @@ where
     }
     Guard(f)
 }
+
+/// SA-035：`--agent` / `--agents` 參數解析。
+#[test]
+fn agent_flags_parse() {
+    let agents_json = r#"{"demo":{"name":"demo","description":"d","prompt":"p","tools":[]}}"#;
+    let args = Args::parse_from(["ommd", "--agent", "demo", "--agents", agents_json]);
+    assert_eq!(args.agent.as_deref(), Some("demo"));
+    assert_eq!(args.agents.as_deref(), Some(agents_json));
+    assert!(!args.agents_file);
+
+    let args = Args::parse_from(["ommd", "--agents-file", "--agents", "/path/to/agents.json"]);
+    assert!(args.agent.is_none());
+    assert_eq!(args.agents.as_deref(), Some("/path/to/agents.json"));
+    assert!(args.agents_file);
+
+    let args = Args::parse_from(["ommd"]);
+    assert!(args.agent.is_none());
+    assert!(args.agents.is_none());
+}

@@ -139,7 +139,9 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         // D-101：`-p`/`--print`（含 stream-json）亦載入 `--plugin-dir`/`--plugin-url`（CC parity）
         load_print_plugins(&mut print_agent, &args, &downloaded_plugin);
         crate::session_plugins::load_installed_plugins(&mut print_agent, args.safe_mode, args.bare); // D-092：已安裝並啟用的外掛
-        load_print_agent_types(&mut print_agent, &args.agents, args.agents_file); print_agent.system_prompt_append = args.append_system_prompt.clone(); // REQ-202 FR-202-06／AC-202-03：-p 同樣疊加
+        load_print_agent_types(&mut print_agent, &args.agents, args.agents_file);
+        print_agent.set_default_agent_type(args.agent.clone()); // SA-035：--agent 選定預設代理類型（load 之後再驗證名稱）
+        print_agent.system_prompt_append = args.append_system_prompt.clone(); // REQ-202 FR-202-06／AC-202-03：-p 同樣疊加
         // MCP allow-list already resolved once in async_main (D-052: no second resolve／notice).
         let strict_mcp_config = args.strict_mcp_config;
         crate::tools::register_mcp_tools(&mut print_agent, &*print_settings, &mcp_config, strict_mcp_config, args.restricted).await;
@@ -237,7 +239,6 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         if args.disable_slash_commands {
             crate::workspace_trust::arg_errors::slash_commands_disabled();
         }
-
         // Handle VS Code Insiders built-in editor mode
         if args.vscode_insiders {
             // Use first positional argument as file path if provided
@@ -249,7 +250,6 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         let mut _stdin_consumed = false;
         // If we have a prompt from args, we don't need to read stdin for the prompt text
         let has_prompt_from_args = !args.prompt.join(" ").trim().is_empty();
-
         if args.replay_user_messages && !has_prompt_from_args {
             // We need to read stdin for both replay and prompt text
             if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
@@ -372,7 +372,7 @@ async fn handle_file_specs_cli(args: &Args) -> Result<(), String> {
 fn load_print_agent_types(agent: &mut Agent, agents: &Option<String>, agents_file: bool) {
     if let Some(agents_input) = agents {
         if let Err(e) = agent.subagent_manager.load_agent_types_from_json(agents_input, agents_file) {
-            eprintln!("Error: failed to load agent types: {}", e);
+            eprintln!("Error loading agent definitions: {e}");
             std::process::exit(1);
         }
     }

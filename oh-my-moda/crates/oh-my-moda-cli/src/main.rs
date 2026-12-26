@@ -120,6 +120,7 @@ fn main() {
     args::launch_paths::apply(&mut args);
     setup::settings_env::apply(&mut args);
     setup::apply_config(&mut args);
+    setup::apply_agent_cli(&args); // SA-035：--agent / --agents 占位處理（--agents 壞 JSON 則此處退出）
     apply_max_turns(args.print, args.max_turns); max_tokens::apply_max_tokens(args.print, &args.max_tokens); retry_setup::apply();
     if deprecated_print {
         eprintln!("warning: --print with a value is deprecated; use 'ommd -p \"<prompt>\"' instead (removal planned for 0.3.0)");

@@ -6,6 +6,8 @@ use oh_my_moda_config::settings::layer_merge::project_allow;
 use serde_json::Value;
 use std::path::Path;
 
+pub(crate) mod agent_types; // SA-035：--agent / --agents 占位處理
+pub(crate) use agent_types::apply_agent_cli;
 pub(crate) mod auto_mode_notice;
 pub(crate) mod endpoint_trust; // D-113：未信任專案指定的 endpoint，在送出任何請求前結束
 pub(crate) mod gate_notice;
