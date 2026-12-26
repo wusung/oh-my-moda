@@ -44,3 +44,5 @@
 - K5b（NO_PROXY）、K5c（其他有效代理）行為不變。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #848 eee948cdaa4d6721d0755a0ab6b56cdcfc6761d1（pr_merge.py）
