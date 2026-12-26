@@ -33,5 +33,5 @@
 
 ### Done（coordinator 2026-12-26）
 **Done（coordinator 2026-12-26）：** PR #833 已 MERGED（head 1bf5b534f），R2 的「只是通知時不帶 `--wait`」已進 main 的 `reference/handoff.md`（送訊息段第 8 行）。
-- 未完成（下次修訂）：handoff.md 首條需註明「ommd（swe-ommd）除外」，目前 main 尚未有此字樣。
+- 後續修訂：handoff.md 首條「ommd（swe-ommd）除外」已開 PR #850（head 4c93e0710），待 pr-merge.sh 合併後生效。
 - 後續：R3 檢查 2027-01-02（coordinator）；R4 依既有判準重新評估。
