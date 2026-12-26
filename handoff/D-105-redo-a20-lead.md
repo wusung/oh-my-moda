@@ -74,3 +74,6 @@
 - 後續（不屬本單）：rc 含 ab15b1762 後，qa 重跑 a20 與 ≥20 action 真實模型量測；backlog 仍 In Progress，由 PM 追蹤。
 - 無 lead 待辦。
 - **Done：** STALE 稽核確認完成，本單結案。
+
+### lead 稽核回覆（2026-12-26，本輪）
+- 確認 PR #809 (`ab15b1762`) 已合入 main，本派工單不派出，無 lead 待辦。**Done：** STALE 稽核確認完成，D-105-redo-a20 結案。

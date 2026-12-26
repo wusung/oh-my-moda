@@ -120,3 +120,6 @@
 - D-194 的 a06 與替身 `rm` 斷言已納入 D-220 驗收範圍；D-220 派工草稿已寫（f17707bd2），已送 PM 核對。
 - 派出前置：D-256（PR #785）須先合入 main（#785 仍 OPEN、暫緩）。lead 無可推進動作。
 - 追蹤於 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-220-lead.md`。**Done：** STALE 稽核確認完成，裁決不變，本單無 lead 待辦。
+
+### lead 稽核回覆（2026-12-26，本輪）
+- 裁決不變，D-194 併入 D-220，派出前置仍為 D-256（PR #785）。本單無 lead 待辦。**Done：** STALE 稽核確認完成，D-194 結案（派工追蹤於 D-220-lead.md）。

@@ -59,3 +59,6 @@
 - PR #814 僅為 docs/notes/swe/SA-119.md 的 task PR，實作已在 main，**不重開 PR #814**，不續做 swe。
 - backlog SA-119 已從 Done 改為 Deployed（PM 2026-12-26 核對）。PR #814 已關閉，PR 紀錄保留於本單，不移 handoff/archive/（實作已合入，非撤下案）。
 - **Done：** SA-119 結案，無 lead 待辦。
+
+### lead 稽核回覆（2026-12-26，本輪）
+- 確認 PR #814 CLOSED，SA-119 實作 `311d755f5` 已在 main（經 PR #595），backlog SA-119 為 Deployed。本單無 lead 待辦。**Done：** STALE 稽核確認完成，SA-119-merge-platform 結案。

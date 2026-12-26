@@ -82,6 +82,9 @@
 - 證據檔保留於 `/home/ubuntu/Workspace/ommd-sandbox/d296/`。
 - **Done：** STALE 稽核確認完成，本單已結案，無 lead 待辦。
 
+### lead 稽核回覆（2026-12-26，本輪）
+- 確認上述裁決不變，D-296 作廢，本單無 lead 待辦。**Done：** STALE 稽核確認完成，D-296 結案。
+
 ### 證據檔
 - 重現：`/home/ubuntu/Workspace/ommd-sandbox/d296/repro-before.log`
 - 跨行解析重跑：`/home/ubuntu/Workspace/ommd-sandbox/d296/repro-stateful-before.log`

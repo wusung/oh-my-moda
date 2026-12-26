@@ -33,3 +33,6 @@
 - 派工阻塞：`/home/ubuntu/Workspace/ommd-sandbox/D-178-wt` 目錄不存在，qa 草稿腳本 `oh-my-moda/tests/acceptance/D-178.sh` 找不到（可能隨 ommd-sandbox 清理刪）。基底 `a72de298b` 的 worktree 也不存在。無法依原裁決 A（以 swe-20262450 重派、跑 50 次迴圈）立即執行。
 - 需 coordinator 裁決：重新建立 qa 腳本並派工，或改採 D（PM 以 CI 結果判定 D-178）。
 - **Done：** STALE 稽核確認完成，記錄完畢，等待 coordinator 指示。
+
+### lead 稽核回覆（2026-12-26，本輪）
+- 確認上述狀態不變：qa 腳本與 worktree 均不存在，無法立即依裁決 A 重派；等待 coordinator 裁決（重建腳本派工，或採 D）。本單無 lead 可推進動作。**Done：** STALE 稽核確認完成，D-178 等待 coordinator。

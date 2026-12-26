@@ -56,3 +56,6 @@
 - qa 以結束碼 0 重跑 #10 完成（驗收檔 `## #10 重跑（結束碼 0）` 段）；PM 已驗收 PASS（`369dff8ab`），backlog 改 Done。
 - 本單無後續動作，無 lead 待辦。
 - **Done：** STALE 稽核確認完成，本單結案。
+
+### lead 稽核回覆（2026-12-26，本輪）
+- 確認 PM PASS `369dff8ab` 已存在，backlog SA-314 #10 為 Done，本單無 lead 待辦。**Done：** STALE 稽核確認完成，SA-314 #10 結案。

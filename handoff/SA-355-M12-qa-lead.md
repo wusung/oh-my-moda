@@ -65,3 +65,6 @@
 - `SA-355-swe-20262389` worktree 內 ommd 行程已結束（pgrep 無輸出），可交 platform 移除。
 - D-155 2 FAIL 待 PM 判定，lead 不代判。PR-797-review.md 暫存非本單內容，lead 不處置。
 - **本單 lead 待辦已結束，無新動作。** Done：STALE 稽核確認完成，單已結案。
+
+### lead 稽核回覆（2026-12-26，本輪）
+- 確認上述結案不變，本單無 lead 待辦。**Done：** STALE 稽核確認完成，SA-355-M12 結案。
