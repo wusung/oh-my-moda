@@ -1,0 +1,10 @@
+**Task ID:** D-289
+**來源：** 任務分支 `D-289-swe-20262462` 的 PR #846 review agent FAIL（head 1a0716ed1b293396fc21dc4e801e09fb5b30372e），PR https://github.com/wusung/oh-my-moda/pull/846
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-289｜實作缺陷｜以下皆為靜態追程式碼所得（未執行），前提 cwd=linked worktree w1、w2 為另一個 linked worktree。(1) 刪掉既有保護:`git worktree remove --force /abs/w2` 修正前拒絕（`is_write_command` 命中 `git `，第一個絕對 token＝w2），修正後放行，可刪掉整個 w2 與其未提交檔案；原因是 `worktree_access/bash_targets.rs:196` 的 git／cargo 只取 `push_path_options`（`:272-286`）列出的選項值，位置參數不判定（`git rm`、`git mv`、`cargo new /abs/w2/x` 同類）。(2) 刪掉既有保護且違反 FR-189-24「檢查命令中的每一個寫入目標」:`nice -n 5 rm /abs/w2/f`、`timeout 5 rm /abs/w2/f` 修正前拒絕、修正後放行；`bash_targets.rs:352-371` 只略過以 `-` 開頭的包裝選項，`5` 被當成
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-289` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

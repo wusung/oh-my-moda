@@ -147,3 +147,17 @@
 - platform 通知 PR #843 合入：merge `e343367283d3`；報告 `dce403e3a`（`docs/test-reports/SA-383.md`、`docs/qa/SA-383.md`）。lead 核對：兩者皆在 main 內；`gh pr view 843` → MERGED；worktree 與分支 `SA-383-swe-20262454` 已不存在。
 - **SA-384 前置滿足**：SA-383 已合入，依 PM 規定由 PM 將 backlog SA-384 改 Pending，lead 再派。排程中 SA-384 項目待 PM 確認。
 - **Done：** SA-383 結案；SA-384 待 PM 改 Pending。
+
+### D-289 完工（lead，2026-12-26）
+- PR #846 OPEN，commit `1a0716ed1`（swe-20262462 完工，已核對 `gh pr view 846`）。修正前 QA #22 的 RC=0 原因已確認：第一個絕對 token 為 `l_abs;`（分號黏路徑），判為允許。
+- **裁決（已知漏判）：** swe 揭露 `env -u X tee a` 類帶參數包裝選項的漏判，屬本 PR 範圍外。**不擋 #846**（本 PR 的 fail-closed 範圍已覆蓋列出的寫法），另立 follow-up 單 D-289b 交 PM 登錄。
+- **後續：** #846 由推進器審查合入；合入後 qa 重跑 `tests/acceptance/D-235.sh` 的 #22 與 AC-189-22。
+- **名額：** `swe-20262464` 出現於分頁清單，來源非 lead 派出（未核對）。`swe-20262462` 已完工，待推進器收分頁。
+- **Done：** D-289 完工，#846 待審查；D-289b 待 PM 登錄。
+
+### 結案：D-187-deploy-stderr（D-187-fix-version-stderr）已合入（lead，2026-12-26）
+- platform 通知 PR #845 合入：merge `46185a5349033`；報告 `207ff7ee4`（`docs/test-reports/D-187-fix-version-stderr.md`、`docs/qa/D-187-fix-version-stderr.md`）。lead 核對：兩者皆在 main 內；`gh pr view 845` → MERGED。
+- worktree 與分支 `D-187-fix-version-stderr-swe-20262463` 已移除；`swe-20262463` 分頁已不在。
+- **Highest 擋部署項目解除。** D-187 列維持 In Progress（PM 指示），不由 lead 改。
+- **名額：** swe 3/4（`swe-20262447`、`swe-20262449`、`swe-20262464`），`swe-20262464` 來源未查。
+- **Done：** D-187-deploy-stderr 結案。

@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-844-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** e7a618caef3c023ef72b8bc7eb873ca8a4532a85
+**Review：** PASS
+
+靜態審查（未執行任何命令或測試）。三段 diff 全部讀完，對照 REQ-153 FR-153-33～38、AC-153-20～27；未發現未達成的驗收條件或本 PR 新增的退化。既有測試預期的改動（a06 的 find／xargs 案例、d140 的串接命令）與 D-194 a06、FR-153-36 一致。改動均與任務相關，crates/ 外僅兩份文件。
+
+**備註：**
+- oh-my-moda/crates/oh-my-moda-config/src/permission_rules/bash/variants.rs 的 `variants()` 提早返回只把「有展開」或「`{` 開頭」視為需代換：命令內沒有任何變數指定時，deny `Bash(touch *)` 對 `tou{ch,} f`（bash 實際執行 `touch tou f`）不會代換，與同檔開頭註解「含大括號時也列出展開後的命令」不一致。依程式碼推得，未實跑。FR-153-37／38 與 AC 未要求此寫法，修改前同樣不擋，建議後續把條件改為含 `has_braces` 並補測試。
+- permission_rules/bash/allow.rs 的 `may_link()` 只去除 allow 前綴清單（不含 `env`、`sudo`、`setsid`）：以 `Bash(env *)` 之類規則放行 `env ln -s …` 後，同一串後面的檔案命令在 acceptEdits 下不會因「剛建立的連結」而詢問。需使用者先設定很寬的 allow 規則。
+- docs/usage.md「`tee` 寫入的檔案，與 `>` 相同」不精確：`>` 在工作目錄內仍需 `Edit` 規則或 acceptEdits，`tee` 在工作目錄內（未受保護）由 `Bash(tee *)` 即放行（符合 FR-153-35 與 AC-153-21）。

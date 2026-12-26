@@ -13,3 +13,22 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+```
+RUN 51880022751 commit=33e833c50f8c7df80a8db33bb974e52108281432 branch=D-187-fix-version-stderr-swe-20262463
+JOB changes success
+JOB repeat-d197 skipped
+JOB scripts-e2e success
+JOB lint success
+JOB fmt success
+JOB windows-build success
+JOB deps success
+JOB build-test success
+JOB release-bin skipped
+BASE 51872412562 failed=0
+CI NOREGRESS run=51880022751 base=51872412562 known=0
+```
+報告 commit 207ff7ee4（docs/test-reports/D-187-fix-version-stderr.md、docs/qa/D-187-fix-version-stderr.md）。worktree 與分支已移除。
+
+**Done：** PR #845 收尾
+**收尾完成：** 2026-12-26 10:14:08

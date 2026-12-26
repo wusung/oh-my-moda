@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-846-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 1a0716ed1b293396fc21dc4e801e09fb5b30372e
+**Review：** FAIL
+
+- D-289｜實作缺陷｜以下皆為靜態追程式碼所得（未執行），前提 cwd=linked worktree w1、w2 為另一個 linked worktree。(1) 刪掉既有保護：`git worktree remove --force /abs/w2` 修正前拒絕（`is_write_command` 命中 `git `，第一個絕對 token＝w2），修正後放行，可刪掉整個 w2 與其未提交檔案；原因是 `worktree_access/bash_targets.rs:196` 的 git／cargo 只取 `push_path_options`（`:272-286`）列出的選項值，位置參數不判定（`git rm`、`git mv`、`cargo new /abs/w2/x` 同類）。(2) 刪掉既有保護且違反 FR-189-24「檢查命令中的每一個寫入目標」：`nice -n 5 rm /abs/w2/f`、`timeout 5 rm /abs/w2/f` 修正前拒絕、修正後放行；`bash_targets.rs:352-371` 只略過以 `-` 開頭的包裝選項，`5` 被當成命令名，`timeout` 不在 `WRAPPERS`（`:101`），落到 `:201` 的 `_ => {}`。(3) 本 worktree 的合法寫入被誤擋：`cd /abs/w1 && echo x > f`、`cd sub && touch f` 修正前允許、修正後拒絕；`bash_targets.rs:192`、`:220-221` 對任何 `cd` 之後的相對路徑一律回 Dynamic，字面目錄可靜態解析，不屬 lead 裁決（D-289-lead.md：變數展開、命令替換、解析失敗）的 fail-closed 範圍，FR-189-24 亦要求處理「前面的 `cd`」。修正時請為 (1)～(3) 各補單元測試。
+
+**備註：**
+- 變數、命令替換一律拒絕與 FR-189-24「執行時才知道的路徑照常執行」、「`bash -c` 的字串不檢查」不一致；依 D-289-lead.md 的 lead 裁決不列缺陷，REQ-189 需由 SA 對齊。
+- 萬用字元與大括號一律拒絕：w1 內的 `rm *.tmp`、`mkdir -p {a,b}` 也被擋；裁決未明列萬用字元，建議改為判定其字面父目錄。
+- FR-189-24 要求沿用 `oh-my-moda-config/src/permission/bash_files.rs` 的 `files()`、不另寫解析；本 PR 自製詞法器。該條屬 D-250 第 2 批，是否併用由 lead／SA 決定。
+- `env -u X tee a` 漏判（swe 於 D-289-lead.md Reply 已自述），可與 (2) 一併修。
+- 未加引號的 here-doc 內容整段跳過（`bash_targets.rs:673-692`），其中的 `$(…)` 仍會被 shell 執行但不判定。
+- `tool_main_path` 的 bash 分支（`worktree_access.rs`）在正式路徑已無呼叫者，只剩測試使用。
