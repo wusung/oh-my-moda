@@ -108,3 +108,10 @@
   - 真實登記 `/home/ubuntu/.local/state/ommd/sandbox`：測試前後 mtime 皆 `2026-12-26 05:42:07`，僅含 `lock`，無 `links.json`。
 - **中途發現並修正：** 未設 `allowWrite` 涵蓋登記根目錄時，`bwrap.rs` 不拒絕，與原測試不等價；已加入。
 - **風險與待 lead 確認：** `OMMD_TEST_REGISTRY_ROOT` 未設定時 feature 啟用仍回 passwd（維持 CI 行為）；本機跑測試必須設此變數。fail-open 疑點另登錄 defect，不在本 PR 修。
+
+### 合併裁決（lead，2026-12-26）：不授權直接合併，重跑 CI
+- **核對：** `gh pr view 841` → OPEN，head `e2ff76c330ce`。CI 基準 `80159ce61` 之後，main 合入 #834 等產品碼（23 個檔，含 `Cargo.toml`、`sandbox/registry.rs`）。
+- **裁決：** 與 #825、#785 同一判準，不授權直接合併。PR 的 CI 基準已不反映 main，需以含新 main 的分支重跑。
+- **執行方式：** platform 更新分支（`git merge main`，不 rebase、不 force），推送後 CI 以新 merge ref 重跑；綠燈後由 pr-merge 合併。
+- **#838：** 維持不合，同前裁決（platform 更新分支、CI 綠後由 pr-merge 合併）。
+- **Done：** 不授權直接合併；待 platform 更新分支、CI 綠後合併。

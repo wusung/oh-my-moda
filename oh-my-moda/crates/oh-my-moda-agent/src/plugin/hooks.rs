@@ -18,7 +18,7 @@ pub(super) fn warning(root: &Path, name: &str) -> Option<String> {
     })
 }
 
-fn count(root: &Path) -> usize {
+pub(super) fn count(root: &Path) -> usize {
     let mut files = Vec::new();
     add_file(root, DEFAULT_FILE, &mut files);
     let mut total = 0;
