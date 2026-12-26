@@ -101,6 +101,23 @@ fn preprocess_print_argv(argv: Vec<String>) -> (Vec<String>, bool) {
     (out, deprecated)
 }
 
+/// 將命令列參數收集為 UTF-8 String。`std::env::args()` 會在遇到非 UTF-8
+/// 參數時 panic（exit 101），此處改用 `args_os()` 並於編碼錯誤時印出說明
+/// 並以非零結束碼退出，不崩潰、不送請求。
+fn collect_args_utf8() -> Vec<String> {
+    std::env::args_os()
+        .map(|arg| {
+            arg.into_string().unwrap_or_else(|os_string| {
+                eprintln!(
+                    "ommd: error: command-line argument is not valid UTF-8: {}",
+                    os_string.to_string_lossy()
+                );
+                std::process::exit(1);
+            })
+        })
+        .collect()
+}
+
 fn main() {
     oh_my_moda_config::rm_guard::enter(ommd_version()); // 以 `rm` 執行時不會返回（D-256），因此先於登記
     oh_my_moda_cli::proc_privacy::start(); // 必須緊接在上一行之後（D-187）
@@ -108,7 +125,7 @@ fn main() {
     // typed characters echo per keystroke and erase/backspace works. No
     // session-wide echo guard anymore.
     unsafe { oh_my_moda_config::trust::take_env_request() }; // SAFETY: 尚未建立其他執行緒（D-113）
-    let (argv, deprecated_print) = preprocess_print_argv(std::env::args().collect());
+    let (argv, deprecated_print) = preprocess_print_argv(collect_args_utf8());
     let mut args = Args::parse_from(argv);
     // REBRAND-oh-my-jet-1: --version 印 `<版號> (oh my jet)`（對標 CC `<版號> (Claude Code)`），crate 名與執行檔名 ommd 不動。
     if args.version == Some(true) {

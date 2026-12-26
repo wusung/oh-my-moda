@@ -102,9 +102,15 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         let mut stdin_consumed = false;
         if args.replay_user_messages {
             // Replay the stdin user message back to stdout (--replay-user-messages, REQ-049).
-            if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
-                print!("{}", stdin_input);
-                stdin_consumed = true;
+            match io::stdin().read_to_string(&mut stdin_input) {
+                Ok(_) => {
+                    print!("{}", stdin_input);
+                    stdin_consumed = true;
+                }
+                Err(e) => {
+                    eprintln!("ommd: error: failed to read stdin as UTF-8: {e}");
+                    std::process::exit(1);
+                }
             }
         }
         // 將重播的使用者訊息刷新到 stdout：管線下 stdout 是全緩衝，而後續
@@ -112,7 +118,13 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         //（REQ-049 FR-049-02 / AC-049-01）；讀端提前關閉的斷管靜默忽略
         //（NFR-049-02，不因此中斷作業）。
         let _ = io::stdout().flush();
-        let prompt_text = print_prompt_text(&args, stdin_consumed, &stdin_input);
+        let prompt_text = match print_prompt_text(&args, stdin_consumed, &stdin_input) {
+            Ok(text) => text,
+            Err(e) => {
+                eprintln!("ommd: error: failed to read stdin as UTF-8: {e}");
+                std::process::exit(1);
+            }
+        };
         if prompt_text.is_empty() {
             eprintln!("ommd: --print requires a prompt (positional argument, or stdin when it is not a terminal)");
             std::process::exit(2);
@@ -252,15 +264,27 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
 
         if args.replay_user_messages && !has_prompt_from_args {
             // We need to read stdin for both replay and prompt text
-            if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
-                print!("{}", stdin_input);
-                _stdin_consumed = true;
+            match io::stdin().read_to_string(&mut stdin_input) {
+                Ok(_) => {
+                    print!("{}", stdin_input);
+                    _stdin_consumed = true;
+                }
+                Err(e) => {
+                    eprintln!("ommd: error: failed to read stdin as UTF-8: {e}");
+                    std::process::exit(1);
+                }
             }
         } else if args.replay_user_messages {
             // We only need to read stdin for replay (prompt comes from args)
-            if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
-                print!("{}", stdin_input);
-                _stdin_consumed = true;
+            match io::stdin().read_to_string(&mut stdin_input) {
+                Ok(_) => {
+                    print!("{}", stdin_input);
+                    _stdin_consumed = true;
+                }
+                Err(e) => {
+                    eprintln!("ommd: error: failed to read stdin as UTF-8: {e}");
+                    std::process::exit(1);
+                }
             }
         }
         let initial_prompt: Option<String> = {
@@ -321,20 +345,22 @@ fn load_print_plugins(
 
 /// `--print` 時的提示詞文字：位置參數優先；無參數且 stdin 非終端時從 stdin 讀取。
 /// 已透過 `--replay-user-messages` 讀過的 stdin 直接複用，避免重複讀取（REQ-049）。
-fn print_prompt_text(args: &Args, stdin_consumed: bool, stdin_input: &str) -> String {
+/// stdin 非 UTF-8 時回傳錯誤，由 caller 印出編碼錯誤並以非零結束碼退出，
+/// 不誤報「沒有提供 prompt」。
+fn print_prompt_text(args: &Args, stdin_consumed: bool, stdin_input: &str) -> Result<String, io::Error> {
     let joined = args.prompt.join(" ").trim().to_string();
     if !joined.is_empty() {
-        return joined;
+        return Ok(joined);
     }
     if !io::stdin().is_terminal() {
         if stdin_consumed {
-            return stdin_input.trim().to_string();
+            return Ok(stdin_input.trim().to_string());
         }
         let mut buf = String::new();
-        let _ = io::stdin().read_to_string(&mut buf);
-        return buf.trim().to_string();
+        io::stdin().read_to_string(&mut buf)?;
+        return Ok(buf.trim().to_string());
     }
-    String::new()
+    Ok(String::new())
 }
 
 /// 非互動 `-p` 下的 `/usage`／`/cost`／`/stats`／`/usage-credits` 在本機攔截，
@@ -392,7 +418,13 @@ fn resume_without_prompt(args: &mut Args, resolved_session: Option<Uuid>) {
         return;
     }
     let mut buf = String::new();
-    let _ = io::stdin().read_to_string(&mut buf);
+    match io::stdin().read_to_string(&mut buf) {
+        Ok(_) => {}
+        Err(e) => {
+            eprintln!("ommd: error: failed to read stdin as UTF-8: {e}");
+            std::process::exit(1);
+        }
+    }
     let piped = buf.trim();
     if !piped.is_empty() {
         args.prompt = vec![piped.to_string()];
