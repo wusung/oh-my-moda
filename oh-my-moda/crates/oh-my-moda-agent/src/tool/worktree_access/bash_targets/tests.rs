@@ -1,0 +1,156 @@
+use super::*;
+
+fn p(s: &str) -> Target {
+    Target::Path(s.to_string())
+}
+
+fn d(s: &str) -> Target {
+    Target::Dynamic(s.to_string())
+}
+
+#[test]
+fn redirections_are_targets() {
+    assert_eq!(write_targets("echo x > a"), vec![p("a")]);
+    assert_eq!(write_targets("echo x >a"), vec![p("a")]);
+    assert_eq!(write_targets("echo x >> a"), vec![p("a")]);
+    assert_eq!(write_targets("echo x >| a"), vec![p("a")]);
+    assert_eq!(write_targets("echo x 2>a"), vec![p("a")]);
+    assert_eq!(write_targets("echo x &>a"), vec![p("a")]);
+    assert_eq!(write_targets("echo x <> a"), vec![p("a")]);
+    assert_eq!(write_targets("echo x > a; echo RC=$?"), vec![p("a")]);
+}
+
+#[test]
+fn fd_duplication_and_input_are_not_targets() {
+    assert_eq!(write_targets("cargo test 2>&1 | tail -5"), Vec::<Target>::new());
+    assert_eq!(write_targets("echo x 2>&-"), Vec::<Target>::new());
+    assert_eq!(write_targets("cat < in.txt"), Vec::<Target>::new());
+    assert_eq!(write_targets("cat <<< text"), Vec::<Target>::new());
+}
+
+#[test]
+fn quoting_escapes_and_comments() {
+    assert_eq!(write_targets("echo '> a'"), Vec::<Target>::new());
+    assert_eq!(write_targets("echo \"a > b\""), Vec::<Target>::new());
+    assert_eq!(write_targets("echo x \\> a"), Vec::<Target>::new());
+    assert_eq!(write_targets("echo x # > a"), Vec::<Target>::new());
+    assert_eq!(write_targets("echo a#b > c"), vec![p("c")]);
+    assert_eq!(write_targets("echo x > 'a b'"), vec![p("a b")]);
+    assert_eq!(write_targets("echo x > \"a b\""), vec![p("a b")]);
+}
+
+#[test]
+fn heredoc_body_is_not_parsed() {
+    assert_eq!(write_targets("cat <<EOF > a\n> b\nEOF\necho x > c"), vec![p("a"), p("c")]);
+    assert_eq!(write_targets("cat <<'EOF'\nrm x\nEOF"), Vec::<Target>::new());
+}
+
+#[test]
+fn write_commands_targets() {
+    assert_eq!(write_targets("echo x | tee a b"), vec![p("a"), p("b")]);
+    assert_eq!(write_targets("echo x |tee a"), vec![p("a")]);
+    assert_eq!(write_targets("cp x a"), vec![p("a")]);
+    assert_eq!(write_targets("cp -r src dst/"), vec![p("dst/")]);
+    assert_eq!(write_targets("cp -t d x y"), vec![p("d")]);
+    assert_eq!(write_targets("cp -t d x y > z"), vec![p("z"), p("d")]);
+    assert_eq!(write_targets("mv x a"), vec![p("a")]);
+    assert_eq!(write_targets("ln -s /w2/x l"), vec![p("l")]);
+    assert_eq!(write_targets("rm -rf a b"), vec![p("a"), p("b")]);
+    assert_eq!(write_targets("rm -- -x"), vec![p("-x")]);
+    assert_eq!(write_targets("touch a"), vec![p("a")]);
+    assert_eq!(write_targets("mkdir -p a/b"), vec![p("a/b")]);
+    assert_eq!(write_targets("dd if=x of=a"), vec![p("a")]);
+    assert_eq!(write_targets("cp a /w2/b"), vec![p("/w2/b")]);
+}
+
+#[test]
+fn vcs_and_build_path_options() {
+    assert_eq!(write_targets("git -C /w2 status"), vec![p("/w2")]);
+    assert_eq!(write_targets("git --git-dir=/w2/.git log"), vec![p("/w2/.git")]);
+    assert_eq!(write_targets("cargo build --manifest-path /w2/Cargo.toml"), vec![p("/w2/Cargo.toml")]);
+    assert_eq!(write_targets("git status"), Vec::<Target>::new());
+    assert_eq!(write_targets("cargo build"), Vec::<Target>::new());
+}
+
+#[test]
+fn find_write_options() {
+    assert_eq!(write_targets("find /w2 -name x"), Vec::<Target>::new());
+    assert_eq!(write_targets("find /w2 -delete"), vec![p("/w2")]);
+    assert_eq!(write_targets("find . -fprint out.txt"), vec![p("."), p("out.txt")]);
+    assert_eq!(write_targets("find . -exec rm {} \\;"), vec![p("."), d("{}")]);
+    assert_eq!(
+        write_targets("find /w2 -exec sh -c 'echo x > a' \\;"),
+        vec![p("/w2"), p("a")]
+    );
+}
+
+#[test]
+fn wrappers_and_reserved_words_are_skipped() {
+    assert_eq!(write_targets("if true; then echo x > a; fi"), vec![p("a")]);
+    assert_eq!(write_targets("{ echo x > a; }"), vec![p("a")]);
+    assert_eq!(write_targets("FOO=1 echo x > a"), vec![p("a")]);
+    assert_eq!(write_targets("command rm a"), vec![p("a")]);
+    assert_eq!(write_targets("nohup tee a"), vec![p("a")]);
+}
+
+#[test]
+fn nested_shells_and_eval() {
+    assert_eq!(write_targets("sh -c 'echo x > a'"), vec![p("a")]);
+    assert_eq!(write_targets("bash -lc \"echo x > a\""), vec![p("a")]);
+    assert_eq!(write_targets("bash -o pipefail -c 'rm a'"), vec![p("a")]);
+    assert_eq!(write_targets("eval 'echo x > a'"), vec![p("a")]);
+    assert_eq!(write_targets("sh -c \"echo x > \\$T\""), vec![d("$T")]);
+    assert_eq!(write_targets("sh -c \"echo x > $T\""), vec![d("echo x > $T")]);
+    assert_eq!(write_targets("sh script.sh"), Vec::<Target>::new());
+}
+
+#[test]
+fn xargs_with_writers_is_dynamic() {
+    assert_eq!(write_targets("ls | xargs rm"), vec![d("rm")]);
+    assert_eq!(write_targets("ls | xargs grep x"), Vec::<Target>::new());
+}
+
+#[test]
+fn expansions_are_dynamic() {
+    assert_eq!(write_targets("echo x > $T"), vec![d("$T")]);
+    assert_eq!(write_targets("T=a; echo x > $T"), vec![d("$T")]);
+    assert_eq!(write_targets("echo x > \"$T\""), vec![d("$T")]);
+    assert_eq!(write_targets("echo x > ${T}"), vec![d("${T}")]);
+    assert_eq!(write_targets("echo x > $(echo a)"), vec![d("$(echo a)")]);
+    assert_eq!(write_targets("echo x > `echo a`"), vec![d("`echo a`")]);
+    assert_eq!(write_targets("echo x > a*"), vec![d("a*")]);
+    assert_eq!(write_targets("echo x > '$T'"), vec![p("$T")]);
+    assert_eq!(write_targets("$CMD x > a"), vec![p("a"), d("$CMD")]);
+    assert_eq!(write_targets("echo x > ~other/n"), vec![d("~other/n")]);
+    assert_eq!(write_targets("echo x > >(cat)"), vec![d("(process substitution)")]);
+}
+
+#[test]
+fn home_expansion() {
+    let home = env::var("HOME").unwrap_or_default();
+    if home.is_empty() {
+        return;
+    }
+    assert_eq!(write_targets("echo x > ~/n"), vec![p(&format!("{home}/n"))]);
+}
+
+#[test]
+fn cd_makes_relative_targets_dynamic() {
+    assert_eq!(write_targets("cd /w2 && echo x > f"), vec![d("f")]);
+    assert_eq!(write_targets("cd /w2 && echo x > /w1/f"), vec![p("/w1/f")]);
+    assert_eq!(write_targets("pushd sub; touch f"), vec![d("f")]);
+    assert_eq!(write_targets("echo $(cd /w2; echo x > f)"), vec![d("f")]);
+}
+
+#[test]
+fn read_only_commands_have_no_targets() {
+    assert_eq!(write_targets("ls -la"), Vec::<Target>::new());
+    assert_eq!(write_targets("cat /etc/passwd"), Vec::<Target>::new());
+    assert_eq!(write_targets("[ -f x ] && echo ok"), Vec::<Target>::new());
+    assert_eq!(write_targets("echo x > /dev/null"), vec![p("/dev/null")]);
+}
+
+#[test]
+fn depth_limit_is_fail_closed() {
+    assert_eq!(script("echo x > a", MAX_DEPTH + 1, false), vec![d("echo x > a")]);
+}

@@ -1,0 +1,610 @@
+//! Bash 命令的寫入目標（REQ-189 FR-189-19，D-289）。
+//!
+//! 以 shell 語法切出命令中所有可能寫入的位置：重定向（`>`、`>>`、`>|`、`N>`、`&>`、`<>`、`>&word`）、
+//! 會寫檔的命令參數（`tee`、`cp`、`mv`、`rm`… 等）、`sh -c`／`eval` 的內層字串、`$(…)`、反引號與 `find -exec`。
+//! 無法靜態確定的位置（變數、命令替換、萬用字元、`cd` 之後的相對路徑）回傳 [`Target::Dynamic`]，由呼叫端 fail-closed。
+//! 不涵蓋直譯器（python、node…）內部的檔案寫入，那些回到一般權限流程（D-032）。
+
+#[cfg(test)]
+mod tests;
+
+use std::env;
+
+/// 巢狀深度上限（`sh -c` 內再 `sh -c`…）；超過即視為無法判定。
+const MAX_DEPTH: usize = 8;
+/// 只在命令位置前略過的保留字。
+const RESERVED: &[&str] = &["{", "}", "!", "if", "then", "else", "elif", "fi", "do", "done", "while", "until"];
+/// 會以後面的參數執行另一個命令的前綴；略過其選項與環境變數指定。
+const WRAPPERS: &[&str] = &["command", "builtin", "exec", "env", "nohup", "time", "nice", "stdbuf", "sudo"];
+const SHELLS: &[&str] = &["sh", "bash", "zsh", "dash", "ksh"];
+/// 寫入每個非選項參數的命令。
+const ALL_ARGS: &[&str] = &["tee", "rm", "rmdir", "unlink", "touch", "mkdir", "truncate", "shred", "install"];
+/// 寫入位於最後一個參數（或 `-t` 指定）的命令。
+const DESTINATION: &[&str] = &["cp", "mv", "ln"];
+/// 後面接路徑的選項。
+const PATH_OPTIONS: &[&str] = &["-C", "--git-dir", "--work-tree", "--manifest-path", "--target-dir"];
+/// `find` 中會寫入或執行命令的選項。
+const FIND_WRITE: &[&str] = &["-delete", "-exec", "-execdir", "-ok", "-okdir", "-fls", "-fprint", "-fprint0", "-fprintf"];
+const FIND_EXEC: &[&str] = &["-exec", "-execdir", "-ok", "-okdir"];
+const FIND_OUTPUT: &[&str] = &["-fls", "-fprint", "-fprint0", "-fprintf"];
+/// 可能由 stdin 取得參數而寫入任意位置的命令；出現在 `xargs` 參數中即無法判定。
+const WRITERS: &[&str] = &[
+    "tee", "rm", "rmdir", "unlink", "touch", "mkdir", "truncate", "shred", "install", "cp", "mv", "ln", "dd", "git",
+    "cargo", "find", "eval", "sh", "bash", "zsh", "dash", "ksh",
+];
+
+/// 命令字串中的一個寫入目標。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Target {
+    /// 可靜態確定的路徑；相對路徑以執行目錄為準，`~/` 已展開。
+    Path(String),
+    /// 無法靜態確定；附原始文字供訊息使用。
+    Dynamic(String),
+}
+
+/// 命令字串中所有寫入目標。
+pub(super) fn write_targets(command: &str) -> Vec<Target> {
+    script(command, 0, false)
+}
+
+/// `cwd_changed`：外層已經執行過 `cd`，相對路徑的實際目錄不可靠。
+fn script(text: &str, depth: usize, cwd_changed: bool) -> Vec<Target> {
+    if depth > MAX_DEPTH {
+        return vec![Target::Dynamic(text.to_string())];
+    }
+    let mut lexer = Lexer::new(text);
+    let mut state = State { cwd_changed, depth };
+    let mut out = Vec::new();
+    let (mut words, mut redirs) = (Vec::new(), Vec::new());
+    while let Some(tok) = lexer.token() {
+        match tok {
+            Tok::Word(w) => words.push(w),
+            Tok::Target(w) => redirs.push(w),
+            Tok::Sep => {
+                state.command(&words, &redirs, &mut out);
+                words.clear();
+                redirs.clear();
+            }
+        }
+    }
+    state.command(&words, &redirs, &mut out);
+    // 命令替換在外層目錄狀態下執行，保守地沿用最終的 cd 狀態。
+    for sub in lexer.subs {
+        out.extend(script(&sub, depth + 1, state.cwd_changed));
+    }
+    out
+}
+
+/// 一個已切好的字詞。`dynamic` 表示含未展開的變數、命令替換、萬用字元或大括號展開。
+#[derive(Debug, Clone, Default)]
+struct Word {
+    text: String,
+    dynamic: bool,
+}
+
+enum Tok {
+    Word(Word),
+    /// 寫入重定向的目標。
+    Target(Word),
+    /// 命令分隔（`;`、`&`、`|`、換行、括號…）。
+    Sep,
+}
+
+struct State {
+    cwd_changed: bool,
+    depth: usize,
+}
+
+impl State {
+    fn command(&mut self, words: &[Word], redirs: &[Word], out: &mut Vec<Target>) {
+        out.extend(redirs.iter().filter_map(|w| self.classify(w)));
+        let Some((name, args)) = command_start(words).split_first() else {
+            return;
+        };
+        if name.dynamic && (name.text.contains('$') || name.text.contains('`')) {
+            out.push(Target::Dynamic(name.text.clone()));
+            return;
+        }
+        match name.text.as_str() {
+            "cd" | "pushd" | "popd" => self.cwd_changed = true,
+            n if ALL_ARGS.contains(&n) => self.push_operands(args, out),
+            n if DESTINATION.contains(&n) => self.push_destination(args, out),
+            "dd" => self.push_dd(args, out),
+            "git" | "cargo" => self.push_path_options(args, out),
+            "eval" => self.eval(args, out),
+            "xargs" => self.xargs(args, out),
+            "find" => self.find(args, out),
+            n if SHELLS.contains(&n) => self.shell(args, out),
+            _ => {}
+        }
+    }
+
+    fn classify(&self, w: &Word) -> Option<Target> {
+        if w.dynamic {
+            return Some(Target::Dynamic(w.text.clone()));
+        }
+        if w.text.is_empty() {
+            return None;
+        }
+        if let Some(rest) = w.text.strip_prefix('~') {
+            return match env::var("HOME") {
+                Ok(home) if !home.is_empty() && (rest.is_empty() || rest.starts_with('/')) => {
+                    Some(Target::Path(format!("{home}{rest}")))
+                }
+                _ => Some(Target::Dynamic(w.text.clone())),
+            };
+        }
+        if self.cwd_changed && !w.text.starts_with('/') {
+            return Some(Target::Dynamic(w.text.clone()));
+        }
+        Some(Target::Path(w.text.clone()))
+    }
+
+    fn push_operands(&self, args: &[Word], out: &mut Vec<Target>) {
+        out.extend(operands(args).into_iter().filter_map(|w| self.classify(w)));
+    }
+
+    /// `cp`、`mv`、`ln`：寫入位置為 `-t` 指定的目錄，否則為最後一個參數。
+    fn push_destination(&self, args: &[Word], out: &mut Vec<Target>) {
+        let mut explicit: Option<Word> = None;
+        let mut positional: Vec<&Word> = Vec::new();
+        let mut options = true;
+        let mut iter = args.iter();
+        while let Some(w) = iter.next() {
+            let t = w.text.as_str();
+            if options && !w.dynamic {
+                if t == "--" {
+                    options = false;
+                    continue;
+                }
+                if t == "-t" || t == "--target-directory" {
+                    explicit = iter.next().cloned();
+                    continue;
+                }
+                if let Some(dir) = t.strip_prefix("--target-directory=") {
+                    explicit = Some(Word { text: dir.to_string(), dynamic: false });
+                    continue;
+                }
+                if t.starts_with('-') && t.len() > 1 {
+                    continue;
+                }
+            }
+            positional.push(w);
+        }
+        match explicit {
+            Some(dir) => out.extend(self.classify(&dir)),
+            None => out.extend(positional.last().copied().and_then(|w| self.classify(w))),
+        }
+    }
+
+    fn push_dd(&self, args: &[Word], out: &mut Vec<Target>) {
+        for w in args {
+            if let Some(dst) = w.text.strip_prefix("of=") {
+                out.extend(self.classify(&Word { text: dst.to_string(), dynamic: w.dynamic }));
+            }
+        }
+    }
+
+    /// `git -C dir`、`cargo --manifest-path=…` 等會改變寫入位置的選項。
+    fn push_path_options(&self, args: &[Word], out: &mut Vec<Target>) {
+        let mut iter = args.iter();
+        while let Some(w) = iter.next() {
+            let t = w.text.as_str();
+            if PATH_OPTIONS.contains(&t) {
+                if let Some(v) = iter.next() {
+                    out.extend(self.classify(v));
+                }
+            } else if let Some((opt, val)) = t.split_once('=') {
+                if PATH_OPTIONS.contains(&opt) {
+                    out.extend(self.classify(&Word { text: val.to_string(), dynamic: w.dynamic }));
+                }
+            }
+        }
+    }
+
+    fn eval(&self, args: &[Word], out: &mut Vec<Target>) {
+        let text = joined(args);
+        if args.iter().any(|w| w.dynamic) {
+            out.push(Target::Dynamic(text));
+        } else {
+            out.extend(script(&text, self.depth + 1, self.cwd_changed));
+        }
+    }
+
+    /// `xargs` 的實際命令由 stdin 決定；參數中出現會寫檔的命令即無法判定。
+    fn xargs(&self, args: &[Word], out: &mut Vec<Target>) {
+        if args.iter().any(|w| w.dynamic || WRITERS.contains(&w.text.as_str())) {
+            out.push(Target::Dynamic(joined(args)));
+        }
+    }
+
+    /// `sh -c '…'`：解析內層字串。無 `-c` 的腳本檔案不在此範圍（D-032）。
+    fn shell(&self, args: &[Word], out: &mut Vec<Target>) {
+        let mut iter = args.iter();
+        while let Some(w) = iter.next() {
+            let t = w.text.as_str();
+            if t == "-o" || t == "+o" {
+                iter.next();
+            } else if t.starts_with("--") {
+                continue;
+            } else if t.starts_with('-') {
+                if t.contains('c') {
+                    if let Some(cmd) = iter.next() {
+                        if cmd.dynamic {
+                            out.push(Target::Dynamic(cmd.text.clone()));
+                        } else {
+                            out.extend(script(&cmd.text, self.depth + 1, self.cwd_changed));
+                        }
+                    }
+                    return;
+                }
+            } else {
+                return;
+            }
+        }
+    }
+
+    /// `find` 的 `-delete`、`-exec`、`-fprint` 等會寫入：搜尋根目錄、輸出檔與執行的命令都要判定。
+    fn find(&mut self, args: &[Word], out: &mut Vec<Target>) {
+        if !args.iter().any(|w| FIND_WRITE.contains(&w.text.as_str())) {
+            return;
+        }
+        out.extend(args.iter().take_while(|w| !w.text.starts_with(['-', '(', '!'])).filter_map(|w| self.classify(w)));
+        for pair in args.windows(2) {
+            if FIND_OUTPUT.contains(&pair[0].text.as_str()) {
+                out.extend(self.classify(&pair[1]));
+            }
+        }
+        let mut rest = args;
+        while let Some(i) = rest.iter().position(|w| FIND_EXEC.contains(&w.text.as_str())) {
+            let tail = &rest[i + 1..];
+            let end = tail.iter().position(|w| matches!(w.text.as_str(), ";" | "+")).unwrap_or(tail.len());
+            self.command(&tail[..end], &[], out);
+            rest = &tail[end..];
+        }
+    }
+}
+
+/// 略過保留字、變數指定，以及包裝命令與其選項，回傳真正的命令與參數。
+fn command_start(words: &[Word]) -> &[Word] {
+    let mut i = 0;
+    let mut wrapped = false;
+    while let Some(w) = words.get(i) {
+        let t = w.text.as_str();
+        let skip = if RESERVED.contains(&t) || (!w.dynamic && is_assignment(t)) {
+            true
+        } else if WRAPPERS.contains(&t) {
+            wrapped = true;
+            true
+        } else {
+            wrapped && t.starts_with('-')
+        };
+        if !skip {
+            break;
+        }
+        i += 1;
+    }
+    &words[i..]
+}
+
+fn is_assignment(t: &str) -> bool {
+    t.split_once('=').is_some_and(|(name, _)| {
+        !name.is_empty()
+            && !name.starts_with(|c: char| c.is_ascii_digit())
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    })
+}
+
+/// 去掉選項（`--` 之後全部是參數）後的位置參數。
+fn operands(args: &[Word]) -> Vec<&Word> {
+    let mut options = true;
+    let mut out = Vec::new();
+    for w in args {
+        let t = w.text.as_str();
+        if options && !w.dynamic {
+            if t == "--" {
+                options = false;
+                continue;
+            }
+            if t.starts_with('-') && t.len() > 1 {
+                continue;
+            }
+        }
+        out.push(w);
+    }
+    out
+}
+
+fn joined(args: &[Word]) -> String {
+    args.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" ")
+}
+
+/// 把命令字串切成字詞、分隔與重定向目標。命令替換的內容另存於 `subs`。
+struct Lexer {
+    chars: Vec<char>,
+    pos: usize,
+    /// 等待本行結束後跳過的 here-doc 結束標記。
+    heredocs: Vec<String>,
+    subs: Vec<String>,
+}
+
+impl Lexer {
+    fn new(text: &str) -> Self {
+        Self { chars: text.chars().collect(), pos: 0, heredocs: Vec::new(), subs: Vec::new() }
+    }
+
+    fn peek(&self) -> Option<char> {
+        self.chars.get(self.pos).copied()
+    }
+
+    fn peek_at(&self, n: usize) -> Option<char> {
+        self.chars.get(self.pos + n).copied()
+    }
+
+    fn bump(&mut self) -> Option<char> {
+        let c = self.peek()?;
+        self.pos += 1;
+        Some(c)
+    }
+
+    fn token(&mut self) -> Option<Tok> {
+        loop {
+            while matches!(self.peek(), Some(' ' | '\t' | '\r')) {
+                self.pos += 1;
+            }
+            match self.peek()? {
+                '\\' if self.peek_at(1) == Some('\n') => self.pos += 2,
+                '\n' => {
+                    self.pos += 1;
+                    self.skip_heredocs();
+                    return Some(Tok::Sep);
+                }
+                '#' => self.skip_comment(),
+                '0'..='9' if self.fd_redirect() => self.skip_digits(),
+                '<' | '>' | '&' | '|' | ';' | '(' | ')' => {
+                    if let Some(tok) = self.operator() {
+                        return Some(tok);
+                    }
+                }
+                _ => return self.word().map(Tok::Word),
+            }
+        }
+    }
+
+    fn skip_comment(&mut self) {
+        while self.peek().is_some_and(|c| c != '\n') {
+            self.pos += 1;
+        }
+    }
+
+    /// `2>` 之類的檔案描述子前綴。
+    fn fd_redirect(&self) -> bool {
+        let digits = self.chars[self.pos..].iter().take_while(|c| c.is_ascii_digit()).count();
+        matches!(self.chars.get(self.pos + digits).copied(), Some('>' | '<'))
+    }
+
+    fn skip_digits(&mut self) {
+        while self.peek().is_some_and(|c| c.is_ascii_digit()) {
+            self.pos += 1;
+        }
+    }
+
+    fn operator(&mut self) -> Option<Tok> {
+        let s: String = self.chars[self.pos..].iter().take(3).collect();
+        if s.starts_with("&>") {
+            self.pos += if s.starts_with("&>>") { 3 } else { 2 };
+            return self.write_target();
+        }
+        if s.starts_with(">>") || s.starts_with(">|") || s.starts_with("<>") {
+            self.pos += 2;
+            return self.write_target();
+        }
+        if s.starts_with(">&") {
+            self.pos += 2;
+            let w = self.redirect_word()?;
+            let fd_or_close = w.text == "-" || (!w.dynamic && !w.text.is_empty() && w.text.chars().all(|c| c.is_ascii_digit()));
+            return (!fd_or_close).then_some(Tok::Target(w));
+        }
+        if s.starts_with(">(") || s.starts_with("<(") {
+            let write = s.starts_with('>');
+            self.pos += 2;
+            let inner = self.until_paren();
+            self.subs.push(inner);
+            // 程序替換的寫入端無法靜態確定。
+            return write.then(|| Tok::Target(Word { text: "(process substitution)".into(), dynamic: true }));
+        }
+        if s.starts_with("<<<") {
+            self.pos += 3;
+            self.redirect_word();
+            return None;
+        }
+        if s.starts_with("<<") {
+            self.pos += 2;
+            if self.peek() == Some('-') {
+                self.pos += 1;
+            }
+            if let Some(delim) = self.redirect_word() {
+                self.heredocs.push(delim.text);
+            }
+            return None;
+        }
+        if s.starts_with('<') {
+            self.pos += 1;
+            self.redirect_word();
+            return None;
+        }
+        if s.starts_with('>') {
+            self.pos += 1;
+            return self.write_target();
+        }
+        self.pos += if s.starts_with("&&") || s.starts_with("||") || s.starts_with("|&") { 2 } else { 1 };
+        Some(Tok::Sep)
+    }
+
+    fn write_target(&mut self) -> Option<Tok> {
+        self.redirect_word().map(Tok::Target)
+    }
+
+    fn redirect_word(&mut self) -> Option<Word> {
+        while matches!(self.peek(), Some(' ' | '\t' | '\r')) {
+            self.pos += 1;
+        }
+        self.word()
+    }
+
+    /// 讀一個字詞，處理引號、跳脫與展開。沒有可讀字元時回傳 `None`。
+    fn word(&mut self) -> Option<Word> {
+        let mut w = Word::default();
+        let start = self.pos;
+        while let Some(c) = self.peek() {
+            match c {
+                ' ' | '\t' | '\r' | '\n' | ';' | '&' | '|' | '(' | ')' | '<' | '>' => break,
+                '\\' => {
+                    self.pos += 1;
+                    if let Some(n) = self.bump() {
+                        if n != '\n' {
+                            w.text.push(n);
+                        }
+                    }
+                }
+                '\'' => {
+                    self.pos += 1;
+                    let inner = self.until('\'');
+                    w.text.push_str(&inner);
+                }
+                '"' => {
+                    self.pos += 1;
+                    self.double_quoted(&mut w);
+                }
+                '$' => {
+                    self.pos += 1;
+                    self.dollar(&mut w);
+                }
+                '`' => {
+                    self.pos += 1;
+                    let inner = self.until('`');
+                    w.text.push_str(&format!("`{inner}`"));
+                    self.subs.push(inner);
+                    w.dynamic = true;
+                }
+                '*' | '?' | '[' | '{' => {
+                    self.pos += 1;
+                    w.text.push(c);
+                    w.dynamic = true;
+                }
+                _ => {
+                    self.pos += 1;
+                    w.text.push(c);
+                }
+            }
+        }
+        (self.pos > start).then_some(w)
+    }
+
+    fn double_quoted(&mut self, w: &mut Word) {
+        while let Some(c) = self.bump() {
+            match c {
+                '"' => return,
+                '\\' => match self.peek() {
+                    Some(n @ ('"' | '\\' | '$' | '`')) => {
+                        self.pos += 1;
+                        w.text.push(n);
+                    }
+                    Some('\n') => self.pos += 1,
+                    _ => w.text.push('\\'),
+                },
+                '$' => self.dollar(w),
+                '`' => {
+                    let inner = self.until('`');
+                    w.text.push_str(&format!("`{inner}`"));
+                    self.subs.push(inner);
+                    w.dynamic = true;
+                }
+                _ => w.text.push(c),
+            }
+        }
+    }
+
+    /// `$` 之後：`$(…)` 的內容另存於 `subs`；其餘展開無法靜態確定。
+    fn dollar(&mut self, w: &mut Word) {
+        w.dynamic = true;
+        w.text.push('$');
+        match self.peek() {
+            Some('(') => {
+                self.pos += 1;
+                let inner = self.until_paren();
+                w.text.push_str(&format!("({inner})"));
+                self.subs.push(inner);
+            }
+            Some('{') => {
+                self.pos += 1;
+                let inner = self.until('}');
+                w.text.push_str(&format!("{{{inner}}}"));
+            }
+            _ => {}
+        }
+    }
+
+    /// 讀到 `close`（含）為止，回傳不含 `close` 的內容。
+    fn until(&mut self, close: char) -> String {
+        let mut s = String::new();
+        while let Some(c) = self.bump() {
+            if c == close {
+                break;
+            }
+            s.push(c);
+        }
+        s
+    }
+
+    /// 讀到與開頭 `(` 配對的 `)`（含），回傳不含該 `)` 的內容；引號內的括號不計。
+    fn until_paren(&mut self) -> String {
+        let mut s = String::new();
+        let mut depth = 1usize;
+        while let Some(c) = self.bump() {
+            match c {
+                '\'' | '"' => {
+                    let inner = self.until(c);
+                    s.push(c);
+                    s.push_str(&inner);
+                    s.push(c);
+                }
+                '(' => {
+                    depth += 1;
+                    s.push(c);
+                }
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                    s.push(c);
+                }
+                _ => s.push(c),
+            }
+        }
+        s
+    }
+
+    /// 換行後跳過所有等待中的 here-doc 內容（到結束標記為止）。
+    fn skip_heredocs(&mut self) {
+        for delim in std::mem::take(&mut self.heredocs) {
+            loop {
+                if self.pos >= self.chars.len() {
+                    return;
+                }
+                let start = self.pos;
+                while self.peek().is_some_and(|c| c != '\n') {
+                    self.pos += 1;
+                }
+                let line: String = self.chars[start..self.pos].iter().collect();
+                if self.peek() == Some('\n') {
+                    self.pos += 1;
+                }
+                if line.trim_start_matches('\t') == delim {
+                    break;
+                }
+            }
+        }
+    }
+}
