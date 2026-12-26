@@ -15,12 +15,16 @@ const MAX_DEPTH: usize = 8;
 /// 只在命令位置前略過的保留字。
 const RESERVED: &[&str] = &["{", "}", "!", "if", "then", "else", "elif", "fi", "do", "done", "while", "until"];
 /// 會以後面的參數執行另一個命令的前綴；略過其選項與環境變數指定。
-const WRAPPERS: &[&str] = &["command", "builtin", "exec", "env", "nohup", "time", "nice", "stdbuf", "sudo", "timeout"];
+const WRAPPERS: &[&str] = &[
+    "command", "builtin", "exec", "env", "nohup", "time", "nice", "stdbuf", "sudo", "timeout", "setsid", "ionice",
+];
 const SHELLS: &[&str] = &["sh", "bash", "zsh", "dash", "ksh"];
 /// 寫入每個非選項參數的命令。
 const ALL_ARGS: &[&str] = &["tee", "rm", "rmdir", "unlink", "touch", "mkdir", "truncate", "shred", "install"];
 /// 寫入位於最後一個參數（或 `-t` 指定）的命令。
 const DESTINATION: &[&str] = &["cp", "mv", "ln"];
+/// 會刪除來源的命令：來源與目的地都是寫入目標（`mv /w2/f mine` 會搬走 `/w2/f`）。
+const MOVES: &[&str] = &["mv"];
 /// 後面接路徑的選項。
 const PATH_OPTIONS: &[&str] = &["-C", "--git-dir", "--work-tree", "--manifest-path", "--target-dir"];
 /// 子命令的位置參數即寫入路徑（`git rm /w2/f`、`git worktree remove /w2`、`cargo new /w2/x`）。
@@ -138,7 +142,7 @@ impl State {
         match name.text.as_str() {
             "cd" | "pushd" | "popd" => self.cwd_changed = true,
             n if ALL_ARGS.contains(&n) => self.push_operands(args, out),
-            n if DESTINATION.contains(&n) => self.push_destination(args, out),
+            n if DESTINATION.contains(&n) => self.push_destination(MOVES.contains(&n), args, out),
             "dd" => self.push_dd(args, out),
             g @ ("git" | "cargo") => {
                 self.push_path_options(args, out);
@@ -177,8 +181,8 @@ impl State {
         out.extend(operands(args).into_iter().filter_map(|w| self.classify(w)));
     }
 
-    /// `cp`、`mv`、`ln`：寫入位置為 `-t` 指定的目錄，否則為最後一個參數。
-    fn push_destination(&self, args: &[Word], out: &mut Vec<Target>) {
+    /// `cp`、`mv`、`ln`：寫入位置為 `-t` 指定的目錄，否則為最後一個參數；`mv` 另把所有位置參數（來源）列為寫入目標。
+    fn push_destination(&self, all_operands: bool, args: &[Word], out: &mut Vec<Target>) {
         let mut explicit: Option<Word> = None;
         let mut positional: Vec<&Word> = Vec::new();
         let mut options = true;
@@ -204,9 +208,13 @@ impl State {
             }
             positional.push(w);
         }
+        if all_operands {
+            out.extend(positional.iter().copied().filter_map(|w| self.classify(w)));
+        }
         match explicit {
             Some(dir) => out.extend(self.classify(&dir)),
-            None => out.extend(positional.last().copied().and_then(|w| self.classify(w))),
+            None if !all_operands => out.extend(positional.last().copied().and_then(|w| self.classify(w))),
+            None => {}
         }
     }
 
@@ -362,6 +370,7 @@ fn command_start(words: &[Word]) -> &[Word] {
 fn wrapper_value_options(wrapper: Option<&str>) -> &'static [&'static str] {
     match wrapper {
         Some("nice") => &["-n", "--adjustment"],
+        Some("ionice") => &["-c", "--class", "-n", "--classdata"],
         Some("timeout") => &["-s", "--signal", "-k", "--kill-after"],
         Some("stdbuf") => &["-i", "-o", "-e", "--input", "--output", "--error"],
         Some("sudo") => &["-u", "-g", "-C", "-D", "-r", "-t", "-T", "-U", "--user", "--group", "--chdir", "--role", "--type"],

@@ -53,7 +53,10 @@ fn write_commands_targets() {
     assert_eq!(write_targets("cp -r src dst/"), vec![p("dst/")]);
     assert_eq!(write_targets("cp -t d x y"), vec![p("d")]);
     assert_eq!(write_targets("cp -t d x y > z"), vec![p("z"), p("d")]);
-    assert_eq!(write_targets("mv x a"), vec![p("a")]);
+    assert_eq!(write_targets("mv x a"), vec![p("x"), p("a")]);
+    assert_eq!(write_targets("mv /w2/f mine"), vec![p("/w2/f"), p("mine")]);
+    assert_eq!(write_targets("mv -t d /w2/f"), vec![p("/w2/f"), p("d")]);
+    assert_eq!(write_targets("mv /w2 /tmp/x"), vec![p("/w2"), p("/tmp/x")]);
     assert_eq!(write_targets("ln -s /w2/x l"), vec![p("l")]);
     assert_eq!(write_targets("rm -rf a b"), vec![p("a"), p("b")]);
     assert_eq!(write_targets("rm -- -x"), vec![p("-x")]);
@@ -177,4 +180,8 @@ fn wrapper_option_values_are_skipped() {
     assert_eq!(write_targets("nice --adjustment=5 rm a"), vec![p("a")]);
     assert_eq!(write_targets("sudo -u root tee a"), vec![p("a")]);
     assert_eq!(write_targets("nice rm a"), vec![p("a")]);
+    assert_eq!(write_targets("setsid rm /w2/f"), vec![p("/w2/f")]);
+    assert_eq!(write_targets("ionice -c 3 rm /w2/f"), vec![p("/w2/f")]);
+    assert_eq!(write_targets("ionice -c3 rm /w2/f"), vec![p("/w2/f")]);
+    assert_eq!(write_targets("setsid -f nice -n 5 rm /w2/f"), vec![p("/w2/f")]);
 }
