@@ -13,10 +13,10 @@ use d256_support::isolated;
 use sa314_support::Env;
 use std::os::unix::fs::symlink;
 
-/// 家目錄有 `keep`、`w` 與 `.h1`、`.h2`、`.ommd`；工作目錄有指向家目錄與 `/usr` 的連結。
+/// 家目錄有 `keep`、`w` 與 `.h1`、`.h2`、`.ommd`、`.local`（ommd 啟動時在其中登記行程，D-187）；工作目錄有指向家目錄與 `/usr` 的連結。
 fn home() -> Env {
     let env = env();
-    for dir in ["home/keep", "home/w/proj/sub", "home/.h1", "home/.h2", "work/sub"] {
+    for dir in ["home/keep", "home/w/proj/sub", "home/.h1", "home/.h2", "home/.local", "work/sub"] {
         std::fs::create_dir_all(env.at(dir)).unwrap();
     }
     std::fs::write(env.at("work/f1"), "").unwrap();
@@ -118,7 +118,7 @@ fn ac02_everything_in_home() {
             "cd ~ && rm -rf *",
             "rm -rf ~/a1 ~/a2 ~/keep ~/w",
             "rm -rf ~/a1 ~/a2 ~/keep ~/w ~/absent",
-            "rm -rf ~/.ommd ~/.h1 ~/.h2",
+            "rm -rf ~/.ommd ~/.h1 ~/.h2 ~/.local",
             "rm -rf lh/*",
         ]);
         let found = run_script(&env, "find ~ -mindepth 1 -maxdepth 1 -exec rm -rf {} +");
@@ -127,6 +127,7 @@ fn ac02_everything_in_home() {
             ("rm -rf ~/a1 ~/a2 ~/keep", "-rf ~/a1 ~/a2 ~/keep"),
             ("rm -rf ~/a*", "-rf ~/a1 ~/a2"),
             ("rm -rf ~/.h1 ~/.h2", "-rf ~/.h1 ~/.h2"),
+            ("rm -rf ~/.ommd ~/.h1 ~/.h2", "-rf ~/.ommd ~/.h1 ~/.h2"), // 還有 `.local`
             ("rm -rf ~/w/*", "-rf ~/w/proj"),
         ]);
         for dir in ["home/a1", "home/a2", "home/keep"] {

@@ -32,6 +32,7 @@ pub fn current() -> io::Result<PathBuf> {
 
 /// 只把目前執行單元的工作目錄改為 `dir`；主 session 的目錄只由主 session 的切換改變。
 pub fn set(dir: &Path) {
+    crate::cwd_observer::entered(dir); // 登記為使用中（D-187）
     let dir = dir.to_path_buf();
     if UNIT.try_with(|unit| *lock(unit) = dir.clone()).is_ok() {
         return;

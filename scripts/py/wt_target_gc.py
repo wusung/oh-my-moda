@@ -230,6 +230,11 @@ def finished(root, path, branch, facts, prs, tag=""):
     return (True, done) if done else (False, "未合入且沒有已關閉的 PR（工作可能未完成）")
 
 
+def runs_from(target, unknown):
+    """登記的執行檔為 <target>/<一層>/ommd。"""
+    return any(Path(e).name == "ommd" and Path(e).parent.parent == target for e in unknown.evidence)
+
+
 def busy_procs(path, facts):
     """→ (使用中的行程 cwd 數, 被忽略的孤兒 ommd pid)；pane cwd 在其中時由 judge 先 KEEP，不會走到這裡。"""
     ps = getattr(facts, "procs", None) or [Proc(0, c, "", 0) for c in facts.pcwds]   # 只有 cwd 時一律算使用中
@@ -255,7 +260,8 @@ def judge(root, wtd, path, branch, facts, prs, now, pressure=False, idle=None):
     hit = PG.covering(facts.unk, path)
     # 磁碟壓力（PR-796 review／GC-backport-target）：孤兒 ommd（ppid=1、無 pane）只剩 target/ 的建置產物，不因讀不到 exe 永久擋住回收；
     # 刪除不毀原始碼，行程仍可由已開啟的 inode 執行。非孤兒或 normal 模式照舊 fail closed。
-    if hit and pressure and all(u.ommd and u.ppid == 1 and not u.pane for u in hit):
+    # 有登記的孤兒，只有執行檔是這個 worktree 自己編出的才忽略；在此工作的部署版背景 ommd（`--background`）照舊 KEEP。
+    if hit and pressure and all(u.ommd and u.ppid == 1 and not u.pane and (not u.registered or runs_from(t, u)) for u in hit):
         hit = []
     if hit:
         return "KEEP", f"讀不到 cwd／exe 的同使用者行程 pid {','.join(str(u.pid) for u in hit)}（D-187，不確定就不刪）", t

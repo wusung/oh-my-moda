@@ -76,6 +76,9 @@ mod unix {
             eprintln!("Failed to daemonize: {}", e);
             std::process::exit(1);
         }
+        // The surviving process has a new pid, and the parents removed their entry on exit (D-187).
+        #[cfg(target_os = "linux")]
+        oh_my_moda_cli::active_registry::enroll();
         supervise(&store, record, log);
     }
 

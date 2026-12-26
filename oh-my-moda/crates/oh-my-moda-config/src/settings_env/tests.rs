@@ -98,6 +98,16 @@ fn blocked_variables_are_recorded_without_values() {
     assert!(merged.warnings.is_empty() && !merged.blocked.iter().any(|line| line.contains("FAKE-1")));
 }
 
+/// REQ-050 FR-050-01：設定檔的 env 不能啟用受限模式（`OMMD_RESTRICTED`、`CLAUDE_CODE_RESTRICTED`）。
+#[test]
+fn restricted_variables_are_blocked_from_settings_env() {
+    let dir = tempfile::tempdir().unwrap();
+    let env = json!({"OMMD_RESTRICTED": "1", "CLAUDE_CODE_RESTRICTED": "1"});
+    let merged = Merged::from_files([layer(&dir, "user", env)]);
+    assert!(merged.entries.is_empty());
+    assert_eq!(merged.blocked.len(), 2);
+}
+
 #[test]
 fn managed_can_only_turn_code_mode_off() {
     let dir = tempfile::tempdir().unwrap();
