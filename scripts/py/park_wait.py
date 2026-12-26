@@ -295,10 +295,13 @@ def busy_procs(wt, tab_panes, proc_root="/proc", skip=()):
     for d in ds:
         if not d.name.isdigit() or int(d.name) in skip:
             continue
-        u = PG.probe(d)   # 讀不到 cwd／exe 的同使用者行程（D-187）：涵蓋 wt 就算忙碌，不確定就不停放
-        if u is not None and PG.covering([u], wt):
-            out.append(f"{d.name}（{u.comm}，讀不到 cwd／exe，D-187）")
-            continue
+        u = PG.probe(d)   # 讀不到 cwd／exe 的同使用者行程（D-187）
+        if u is not None:
+            # 證據為空＝位置不明（ommd 登記失敗、另一個 HOME）：涵蓋全部路徑，但「不確定」不應永遠佔用所有 swe 名額；
+            # 只有確實證據指向此 worktree 才算忙碌，否則不計入（D-187 原意在 wt-cleanup 不刪，不宜擴展為不關 tab）。
+            if PG.covering([u], wt) and u.evidence:
+                out.append(f"{d.name}（{u.comm}，讀不到 cwd／exe，D-187）")
+                continue
         cwd, exe = _link(d / "cwd"), _link(d / "exe")
         if not (_under(cwd, roots) or _under(exe, roots)):
             continue
