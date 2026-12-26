@@ -31,19 +31,25 @@ pub(crate) fn effective(
     }
 }
 
-/// 依 `--label` 過濾所有類別中的規則：規則字串包含該字串（不分大小寫）即保留。
+/// 依 `--label` 過濾所有類別中的規則：規則字串去掉 markdown `**` 後，以不分大小寫的前綴比對保留。
 ///
-/// D-044 起規則是 Claude Code 格式的自然語言字串，沒有獨立 label 欄位，改對規則字串做子字串比對
+/// D-044 起規則是 Claude Code 格式的自然語言字串，沒有獨立 label 欄位，改對規則字串做前綴比對
 /// （舊格式規則的字串以 label 開頭，原本的前綴比對結果仍包含在內）。
+///
+/// 比對前，規則字串與 needle 中的 markdown `**` 皆去除；比對不分大小寫，前綴可跨過冒號。
+/// 輸出保留四個類別鍵，沒命中的類別為 `[]`；命中的規則字串原樣輸出（不去 `**`）。
 pub(crate) fn filter_by_label(
     settings: &oh_my_moda_config::settings::AutoModeSettings,
     needle: &str,
 ) -> oh_my_moda_config::settings::AutoModeSettings {
-    let n = needle.to_lowercase();
+    let n = needle.replace("**", "").to_lowercase();
     settings.map_categories(|rules| {
         rules
             .iter()
-            .filter(|r| r.as_text().to_lowercase().contains(&n))
+            .filter(|r| {
+                let text = r.as_text().replace("**", "").to_lowercase();
+                text.starts_with(&n)
+            })
             .cloned()
             .collect()
     })
