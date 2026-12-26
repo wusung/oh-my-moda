@@ -46,7 +46,7 @@ for _ in $(seq 1 30); do [ "$(ommd_status "$P")" = idle ] && break; sleep 2; don
 [ "$(ommd_status "$P")" = idle ] || log swe-ommd "reload：$P 重啟後未就緒（$(ommd_status "$P")），已以新版啟動仍記 bin（2026-12-14：原本 exit 不記 bin → 每輪重啟、閒置計時永遠歸零）"
 sed -i "s/^bin=.*/bin=$new/" "$ST"
 IFS=$'\t' read -r stage id _ <<<"$(swe_facts swe-ommd)"   # swe_facts 已優先取 session 任務的交接單（swe_facts.py session_task）
-SESS_ID=${SESS_TASK%-swe-*}   # 正式任務 <TaskID>-swe-<n>／試跑 <TaskID>-swe-ommd：去掉最後一段 -swe-…
+SESS_ID=${SESS_TASK%-swe-*}   # 正式任務 <TaskID>-swe-<n>／試跑 <TaskID>-swe-ommd：去掉最後一段 -swe-…，與 ${id%-swe-*} 對稱（修正 review 指出的 mismatch：正式任務換版不得誤判為 mismatch）
 if [ -n "$SESS_TASK" ] && [ "${id%-swe-*}" != "$SESS_ID" ]; then
   stage=mismatch; id=$SESS_ID   # 選到別的任務（session 任務沒有交接單）：其階段不沿用，不提示
 elif [ -n "$SESS_TASK" ]; then id=$SESS_ID
