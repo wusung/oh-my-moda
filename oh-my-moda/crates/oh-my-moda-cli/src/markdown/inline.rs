@@ -74,12 +74,17 @@ pub(super) fn parse(text: &str, base: Style) -> Row {
     parser.render(base)
 }
 
-/// 每種長度的反引號串出現的位置。
+/// 每種長度的反引號串出現的位置。被奇數個反斜線跳脫的反引號不是定界符（與 `escape()` 一致），
+/// 跳脫後剩下的反引號從下一個字元起重新登記。
 fn backtick_runs(text: &str) -> HashMap<usize, Vec<usize>> {
     let mut runs: HashMap<usize, Vec<usize>> = HashMap::new();
     let mut at = 0;
     while let Some(found) = text[at..].find('`') {
         let start = at + found;
+        if escaped(&text[..start]) {
+            at = start + 1;
+            continue;
+        }
         let len = run_len(&text[start..], '`');
         runs.entry(len).or_default().push(start);
         at = start + len;
@@ -89,6 +94,11 @@ fn backtick_runs(text: &str) -> HashMap<usize, Vec<usize>> {
 
 fn run_len(text: &str, marker: char) -> usize {
     text.len() - text.trim_start_matches(marker).len()
+}
+
+/// `before` 之後的字元是否被跳脫：結尾的反斜線數為奇數。
+fn escaped(before: &str) -> bool {
+    before.bytes().rev().take_while(|b| *b == b'\\').count() % 2 == 1
 }
 
 struct Parser<'a> {
