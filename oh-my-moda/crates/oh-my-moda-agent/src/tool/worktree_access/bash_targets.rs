@@ -8,6 +8,7 @@
 #[cfg(test)]
 mod tests;
 mod cwd;
+mod scope;
 
 use std::env;
 
@@ -35,6 +36,7 @@ const PATH_SUBCOMMANDS: &[(&str, &str)] = &[
     ("cargo", "fmt"),
     ("cargo", "init"),
     ("cargo", "new"),
+    ("cargo", "vendor"),
     ("git", "add"),
     ("git", "apply"),
     ("git", "checkout"),
@@ -91,17 +93,20 @@ fn script(text: &str, depth: usize, cwd: Cwd) -> Vec<Target> {
         return vec![Target::Dynamic(text.to_string())];
     }
     let mut lexer = Lexer::new(text);
-    let mut state = State { cwd, depth };
+    let mut state = State { cwd, depth, subshells: Vec::new() };
     let mut out = Vec::new();
     let (mut words, mut redirs) = (Vec::new(), Vec::new());
     while let Some(tok) = lexer.token() {
         match tok {
             Tok::Word(w) => words.push(w),
             Tok::Target(w) => redirs.push(w),
-            Tok::Sep => {
+            tok => {
                 state.command(&words, &redirs, &mut out);
                 words.clear();
                 redirs.clear();
+                if let Tok::Paren(open) = tok {
+                    state.paren(open);
+                }
             }
         }
     }
@@ -124,13 +129,17 @@ enum Tok {
     Word(Word),
     /// 寫入重定向的目標。
     Target(Word),
-    /// 命令分隔（`;`、`&`、`|`、換行、括號…）。
+    /// 命令分隔（`;`、`&`、`|`、換行）。
     Sep,
+    /// 子殼層括號：`true` 為 `(`，`false` 為 `)`。
+    Paren(bool),
 }
 
 struct State {
     cwd: Cwd,
     depth: usize,
+    /// 進入子殼層 `(` 時保存的目錄，`)` 時還原。
+    subshells: Vec<Cwd>,
 }
 
 impl State {
@@ -156,6 +165,7 @@ impl State {
             "dd" => self.push_dd(args, out),
             g @ ("git" | "cargo") => {
                 self.push_path_options(args, out);
+                self.push_output_option(g, args, out);
                 self.push_subcommand_operands(g, args, out);
                 self.push_cwd_write(g, args, out);
             }
@@ -236,23 +246,6 @@ impl State {
         for w in args {
             if let Some(dst) = w.text.strip_prefix("of=") {
                 out.extend(self.classify(&Word { text: dst.to_string(), dynamic: w.dynamic }));
-            }
-        }
-    }
-
-    /// `git -C dir`、`cargo --manifest-path=…` 等會改變寫入位置的選項。
-    fn push_path_options(&self, args: &[Word], out: &mut Vec<Target>) {
-        let mut iter = args.iter();
-        while let Some(w) = iter.next() {
-            let t = w.text.as_str();
-            if PATH_OPTIONS.contains(&t) {
-                if let Some(v) = iter.next() {
-                    out.extend(self.classify(v));
-                }
-            } else if let Some((opt, val)) = t.split_once('=') {
-                if PATH_OPTIONS.contains(&opt) {
-                    out.extend(self.classify(&Word { text: val.to_string(), dynamic: w.dynamic }));
-                }
             }
         }
     }
@@ -627,8 +620,9 @@ impl Lexer {
             self.pos += 1;
             return self.write_target();
         }
+        let paren = s.starts_with(['(', ')']).then(|| s.starts_with('('));
         self.pos += if s.starts_with("&&") || s.starts_with("||") || s.starts_with("|&") { 2 } else { 1 };
-        Some(Tok::Sep)
+        Some(paren.map_or(Tok::Sep, Tok::Paren))
     }
 
     fn write_target(&mut self) -> Option<Tok> {

@@ -251,3 +251,26 @@ fn cwd_switch_makes_pathless_write_subcommands_targets() {
     assert_eq!(write_targets("env -iC /w2 cargo clean"), vec![p("/w2")]);
     assert_eq!(write_targets("env -C /w2 cargo metadata"), Vec::<Target>::new());
 }
+
+#[test]
+fn subshell_restores_cwd_after_close_paren() {
+    assert_eq!(write_targets("(cd sub); echo x > l_rel"), vec![p("l_rel")]);
+    assert_eq!(write_targets("(cd sub) && rm f"), vec![p("f")]);
+    assert_eq!(write_targets("(cd sub; touch f); touch g"), vec![p("sub/f"), p("g")]);
+    assert_eq!(write_targets("(cd /w2; git reset --hard); git status"), vec![p("/w2")]);
+    assert_eq!(write_targets("(cd sub; cd ../x); touch f"), vec![p("f")]);
+    assert_eq!(write_targets("touch a) ; touch f"), vec![p("a"), d("f")]);
+}
+
+#[test]
+fn git_archive_output_and_cargo_vendor_path() {
+    assert_eq!(write_targets("git archive -o /w2/f HEAD"), vec![p("/w2/f")]);
+    assert_eq!(write_targets("git archive --output=/w2/f HEAD"), vec![p("/w2/f")]);
+    assert_eq!(write_targets("git archive --output /w2/f HEAD"), vec![p("/w2/f")]);
+    assert_eq!(write_targets("git archive -o/w2/f HEAD"), vec![p("/w2/f")]);
+    assert_eq!(write_targets("git archive HEAD /w2/f"), Vec::<Target>::new());
+    assert_eq!(write_targets("git format-patch -o /w2/d HEAD~1"), vec![p("/w2/d")]);
+    assert_eq!(write_targets("git -C /w2 archive -o f HEAD"), vec![p("/w2"), p("f")]);
+    assert_eq!(write_targets("cd /w2 && git archive HEAD"), vec![p("/w2")]);
+    assert_eq!(write_targets("cargo vendor /w2/vendor"), vec![p("/w2/vendor")]);
+}
