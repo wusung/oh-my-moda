@@ -47,3 +47,5 @@ git log --oneline main..HEAD:
 - `cargo test --workspace --no-fail-fast`：`d084_subagent_tools` 11/11 通過；其餘 5 個 target 失敗（d089_thinking、d235_worktree_state、sa355_approval_menu、d106_default_retry、d115_redirect_key_guard）與 D-084 改動檔集無交集，屬預先存在環境問題，不回歸。
 
 不合併、不移除 worktree、不直接執行 gh；推進器之後開 review tab 與合併。
+
+**已合入：** PR #860 11d025f7d819e08537a690ac82fa3dea49dfb7a3（pr_merge.py）
