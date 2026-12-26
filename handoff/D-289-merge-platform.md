@@ -2,45 +2,46 @@
 **PR:** #846 https://github.com/wusung/oh-my-moda/pull/846
 **分支：** D-289-swe-20262462
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-289-swe-20262462
-**Head：** 31ddce765c2e7dc944af86fffa9fa30c8e42cc4f
+**Head：** b03da7d51625fde2cd376547a387f0f7b8aaa225
 **標題：** D-289: Bash 重定向不得寫入其他 worktree
-**開立：** task_pr.py 2026-12-26 13:09:22（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-26 15:03:43（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-289
 **分支：** D-289-swe-20262462
 **Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/D-289-swe-20262462
-**修正輪：** swe-20262470（退回檔 handoff/D-289-verify-fail.md 第四段，head f327666）
+**修正輪：** swe-20262475（退回檔 handoff/D-289-verify-fail.md 最後一段，head a099a9c9d）
 
 ## 退回項目與修正
 
-1. `cd /abs/w2 && git reset --hard`、`git clean -fdx`、`git checkout -f`、`env -C /abs/w2 git clean -fdx` 放行（不帶路徑的寫入子命令無目標）→ 修正：`cd`、`pushd`、`popd`、`env -C`、`sudo -D` 之後，寫入子命令（git 非唯讀子命令、cargo 非 metadata 類）以切換後的目錄為寫入目標；目錄不可靠（`cd` 無參數、`pushd`、`popd`）fail-closed。
-2. `cd /abs/w2 && git commit -am x`、`git stash`、cargo 同類命令 → 同上，由同一規則涵蓋。
-3. 退回檔第四段原文在 `carg` 處截斷，本輪依可見前綴與同類命令推定處理範圍（cargo 寫入子命令以目前目錄為目標）。
+1. `(cd sub); echo x > l_rel` 放行（實際寫入 w2）→ 修正：`(`、`)` 改為獨立 token；進入 `(` 保存執行目錄，離開 `)` 還原。不成對的 `)` 視為目錄不可靠（fail-closed）。
+2. `git archive -o /abs/w2/f HEAD`、`git archive --output=…`、`-o/abs`、`git format-patch -o DIR`、`cargo vendor /abs/w2/vendor` 放行 → 修正：`git archive` 的 `-o`／`--output` 值與 `git format-patch` 的 `-o`／`--output-directory` 值判定為寫入目標（位置參數 revision／路徑不判定）；`cargo vendor` 的位置參數列為寫入路徑。`cd /w2 && git archive HEAD` 依切換後目錄判定。
 
 ## 未做項目
 
-無。退回檔未列「屬其他任務／阻塞於其他 REQ」條件。
-
-## 已知殘留（未在本任務處理）
-
-- 切換目錄後 `git diff --output=…` 等寫檔選項不解讀（唯讀清單內的子命令仍放行）。
-- `cd` 後的狀態為整條命令沿用（sticky）：`env -C /w2 cmd; git reset --hard` 的第二個 git 也判定為 /w2，屬保守誤判。
-- 直譯器內部寫檔仍回到一般權限流程（D-032）。
+無。退回檔最後一段未列「屬其他任務／阻塞於其他 REQ」條件。
 
 ## 本地驗證
 
 - `cargo check --workspace --tests`：Finished（exit 0）。
-- `cargo test --workspace --no-fail-fast`：各 test result 加總 4803 passed，0 failed，11 ignored（exit 0）。
-- 新增測試：`bash_targets/tests.rs::cwd_switch_makes_pathless_write_subcommands_targets`；既有測試改為 `Cwd::Original` 參數。
-- `bash_targets.rs` 行數 794（≤ 800）；新增 `bash_targets/cwd.rs`。
-- `module_lint.py`（worktree）：`MODULE-LINT OK 1061`。
+- `cargo test --workspace --no-fail-fast`：4806 passed, 0 failed, 11 ignored（exit 0）。
+- 新增測試：`bash_targets/tests.rs::subshell_restores_cwd_after_close_paren`、`git_archive_output_and_cargo_vendor_path`；`worktree_access` 相關 55 項全數通過。
+- `scripts/py/module_lint.py`：`MODULE-LINT OK 1074`；`bash_targets.rs` 794 行（≤ 800），新邏輯放 `bash_targets/scope.rs`（66 行）。
+
+## 已知未涵蓋
+
+- `git bundle create <file>` 的輸出檔未判定（退回檔未列，本輪未做）。
 
 ## 提交
 
 ```
-git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-289-swe-20262462 log --oneline main..HEAD
+b03da7d51 D-289: 子殼層 ( … ) 結束時還原執行目錄；git archive -o、git format-patch -o 與 cargo vendor 路徑納入寫入判定
+a099a9c9d D-289: cd 相對路徑後的寫入解析為外層 cwd 下的路徑，不再誤拒
+31ddce765 D-289: cd／env -C 之後不帶路徑的 git／cargo 寫入子命令以切換目錄為目標
+f32766622 D-289: 包裝命令 env -C／sudo -D 視為切換目錄；cp／ln 的 -t 黏值與叢集寫法；cargo fmt 與 rustfmt 路徑判定
+75c82ab06 D-289: mv 來源與 setsid／ionice 包裝命令納入寫入判定
+39eb06276 D-289: 寫入判定補 git／cargo 子命令路徑與包裝命令選項值
+1a0716ed1 D-289: Bash 重定向不得寫入其他 worktree
 ```
-見 PR 分支最新提交（31ddce765 修正＋筆記；前幾輪 f32766622、75c82ab06、39eb06276、1a0716ed1）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

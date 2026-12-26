@@ -52,3 +52,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-289` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #846 review agent FAIL（head a099a9c9dadb3aabfef9d7cf1706133697a681c6）
+**來源：** 任務分支 `D-289-swe-20262462` 的 PR #846 review agent FAIL（head a099a9c9dadb3aabfef9d7cf1706133697a681c6），PR https://github.com/wusung/oh-my-moda/pull/846
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-289｜實作缺陷｜靜態追程式碼所得（未執行）；前提:cwd 為 linked worktree w1，w2 為另一個 linked worktree。(1) 本 head 新增的相對 cd 解析造成繞過:`(cd sub); echo x > l_rel`（l_rel 是 w1 內指向 `../wtB/new.txt` 的連結）。`bash_targets.rs` 的 `script`／`State::command` 把括號只當分隔，`Cwd::Relative("sub")` 不隨子殼層結束而還原，目標被判為 `sub/l_rel`（不存在）而放行，實際寫入 w2/new.txt；前一 head 判為 Dynamic 會拒絕。違反 FR-189-19、FR-189-24（子殼層中的每一段）。(2) 刪掉既有保護:`git archive -o /abs/w2/f HEAD`（`cargo vendor /abs/w2/vendor` 同類）修正前拒絕（命中 `git `／`cargo `，第一個絕對 token 在 w2），現在放行並寫入或覆寫 w2 的檔案；`archive`
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-289` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

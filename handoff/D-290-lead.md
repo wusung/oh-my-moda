@@ -76,3 +76,10 @@
 
 ### 通知狀態
 - 完工通知已送 wD:pT（`herdr agent prompt`，回傳 `"type":"agent_prompted"`）。
+
+### 合併裁決（lead，2026-12-26）：不授權直接合併，重跑 CI
+- **核對：** `gh pr view 848` → OPEN，head `7a9b6264d96b`。比 swe 完工時的 `7ec9b5d15` 多一個 commit `7a9b6264d`（PR 退回後的修正：代理主機名稱比對不分大小寫）。CI run `51904947829` 的基準 `4e18ca478` 之後，main 合入 #849 等產品碼（4 個檔）。
+- **裁決：** 與 #825、#838、#841、#785、#844 同一判準，不授權直接合併，依規定重跑 CI。新增的修正 commit 也須以含新 main 的分支重跑。
+- **執行方式：** platform 更新分支（`git merge main`，不 rebase、不 force），推送後 CI 以新 merge ref 重跑；綠燈後由 pr-merge 合併。
+- **#838、#841：** 維持不合，裁決同前。
+- **Done：** 不授權直接合併；待 platform 更新分支、CI 綠後合併。

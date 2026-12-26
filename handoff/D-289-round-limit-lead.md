@@ -19,3 +19,14 @@
 **來源：** 推進器：分支 `D-289-swe-20262462` 的 PR #846 第 5 次退回：review agent FAIL
 **先前退回的 head：** 1a0716ed1b29、39eb06276e50、75c82ab065d0、f32766622857（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-289-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 6 次（head a099a9c9dadb3aabfef9d7cf1706133697a681c6）
+**來源：** 推進器：分支 `D-289-swe-20262462` 的 PR #846 第 6 次退回：review agent FAIL
+**先前退回的 head：** 1a0716ed1b29、31ddce765c2e、39eb06276e50、75c82ab065d0、f32766622857（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-289-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 7 次（head b03da7d51625fde2cd376547a387f0f7b8aaa225）
+**來源：** 推進器：分支 `D-289-swe-20262462` 的 PR #846 第 7 次退回：review agent FAIL
+**先前退回的 head：** 1a0716ed1b29、31ddce765c2e、39eb06276e50、75c82ab065d0、a099a9c9dadb、f32766622857（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-289-verify-fail.md）
+**已達輪數上限 6：** 推進器不開 swe 修正，等 lead 對本 head 裁決（本 PR 已有效續做 0／2 次）。
+**lead 要寫：** 在本段之後另起一行 `**裁決：** b03da7d51625fde2cd376547a387f0f7b8aaa225 續做|作廢|排除 <理由>`；只對 head b03da7d51625 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。
