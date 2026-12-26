@@ -12,3 +12,5 @@ D-295 互動模式 `/compact` 為未知命令（Highest，backlog line 600）。
 Scope: 修正 `crates/oh-my-moda-agent/src/tool/skill/cli_commands.rs`，讓互動模式 `/compact` 接到既有壓縮實作（`history/compaction.rs`）；回合中排入的 `/compact` 於回合結束後執行（AC-308-12）。只改本任務的問題，不改其他行為。
 
 Acceptance Criteria: 測試排入 m1、`/compact`、m3 → m1、m3 隨工具結果送出、`/compact` 於回合結束後執行；`cargo test --workspace --no-fail-fast` 通過；qa 重跑 D-198 #12、#14。
+
+**已合入：** PR #859 edca6d1bda794522329567811d57e59ae1915c84（pr_merge.py）
