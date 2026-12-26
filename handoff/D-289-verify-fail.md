@@ -85,3 +85,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-289` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #846 review agent FAIL（head 3718f2253e98ed7f28c6e75878ad84d8190d7a8c）
+**來源：** 任務分支 `D-289-swe-20262462` 的 PR #846 review agent FAIL（head 3718f2253e98ed7f28c6e75878ad84d8190d7a8c），PR https://github.com/wusung/oh-my-moda/pull/846
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-289｜實作缺陷｜靜態追碼（未執行），cwd=w1。(1) `git bundle create /abs/w2/f HEAD`、`git diff --output /abs/w2/f` 修改前拒絕、現在放行並寫入 w2（FR-189-24、D-028）:`bash_targets/scope.rs:39-44` 與 `bash_targets.rs:189-206` 未涵蓋。(2) `cd ~/<w1路徑> && git add src/a.rs`（或 `echo x > f`）被誤拒，應放行:`bash_targets/cwd.rs:25-27` 不展開 `~`，之後相對路徑一律 Dynamic。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-289` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
