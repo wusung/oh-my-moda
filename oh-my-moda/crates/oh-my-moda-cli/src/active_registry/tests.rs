@@ -88,3 +88,30 @@ fn failed_update_is_reported() {
     let mut r = Registration { file: base.path().to_path_buf(), pid_start: 8, paths: paths(&["/a"]) };
     assert!(r.add(Path::new("/b")).is_err());
 }
+
+/// 背景會話啟動時，父行程正在刪除它建立的空登記目錄（由深到淺），背景行程同時登記：每次都要登記成功。
+/// 刪除可能落在 `create_dir_all` 的中間，讓「建目錄」本身回報 `AlreadyExists`（先看到目錄存在，確認時已被刪）或 `NotFound`。
+#[test]
+fn registering_survives_concurrent_removal_of_the_directories() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("home/.local/state/oh-my-moda/active");
+    let created = missing_dirs(&dir);
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            while !stop.load(Ordering::Relaxed) {
+                remove_created_dirs(&created);
+                std::thread::sleep(std::time::Duration::from_micros(50));
+            }
+        });
+        let failed: Vec<_> = (0..3000)
+            .filter_map(|_| {
+                let result = register_in(&dir, 1, 1, &[PathBuf::from("/x")]);
+                let _ = fs::remove_file(dir.join("1"));
+                result.err()
+            })
+            .collect();
+        stop.store(true, Ordering::Relaxed);
+        assert!(failed.is_empty(), "{} of 3000 failed, first: {:?}", failed.len(), failed.first());
+    });
+}
