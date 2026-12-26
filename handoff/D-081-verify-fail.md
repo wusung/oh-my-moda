@@ -40,3 +40,14 @@
 **分類：** 需要待釐清
 
 **釐清完成：** 2026-12-22 PM —— dev 要做：(1) statusLine payload `context_window.context_window_size`（statusline.rs:62、`snapshot_payload`）改用 model_limits 快取值（`crates/oh-my-moda-model/src/model_limits.rs` 的 `ModelLimits.context_window`）；快取未有該模型時退回 `ASSUMED_CONTEXT_WINDOW`（128000）；(2) 不在 `snapshot_payload`／statusLine 同步路徑發阻塞 HTTP 請求抓 models（model_limits 是非同步抓取，保持非阻塞）；(3) 連同 D-081 主要範圍（usage／cost／stats 以 transcript API usage 加總，statusLine `cost.total_cost_usd`、`total_api_duration_ms`、stream-json `total_cost_usd` 填實）一起實作；補 stub 測試。dev 不做：不要在 `snapshot_payload` 內加同步 `GET /v1/models`；不要改 `ASSUMED_CONTEXT_WINDOW` 的定義值（只在沒有 model_limits 快取時作為 fallback）。REQ：無修訂（backlog D-081 Notes 已寫入 context_window 改用 API usage 與模型實際上限，無須改 REQ）。
+
+## 重驗：PR #858 CI FAIL（run 51949593472）（head b3888f12b95c80c67d155e43fb2673f9fb4d195c）
+**來源：** 任務分支 `D-081-swe-20262485` 的 PR #858 CI FAIL（run 51949593472）（head b3888f12b95c80c67d155e43fb2673f9fb4d195c），PR https://github.com/wusung/oh-my-moda/pull/858
+**失敗項目**：CI FAIL（run 51949593472）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 6 d243_statusline_context::c1_last_tool_round_trip_json,d243_statusline_context::c1_last_tool_round_trip_streaming,d243_statusline_context::c1_two_rounds_json,d243_statusline_context::c1_two_rounds_streaming,d243_statusline_context::c4_resume_transcript_without_cache_fields,d243_statuslin
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-081` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
