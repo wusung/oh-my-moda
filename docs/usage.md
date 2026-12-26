@@ -847,7 +847,7 @@ ommd 依下表決定伺服器的類型，`type` 不分大小寫：
     "local-tool": {
       "command": "${PYTHON:-python3}",
       "args": ["server.py"],
-      "env": { "ANTHROPIC_API_KEY": "${ANTHROPIC_API_KEY}" }
+      "env": { "OMMD_API_KEY": "${OMMD_API_KEY}" }
     },
     "remote": {
       "type": "http",
@@ -869,10 +869,10 @@ ommd 依下表決定伺服器的類型，`type` 不分大小寫：
 
 **遠端伺服器拿不到憑證類變數。** `url`、`headers` 引用下列變數時一律得到空值，預設值也不採用，不顯示警告（`--debug` 會寫出名稱）：
 
-- ommd、Claude 的金鑰，例如 `MODA_API_KEY`、`OMMD_API_KEY`、`OMMD_AUTH_TOKEN`、`ANTHROPIC_API_KEY`、`MCP_CLIENT_SECRET`
+- ommd 的金鑰，例如 `MODA_API_KEY`、`OMMD_API_KEY`、`OMMD_AUTH_TOKEN`、`MCP_CLIENT_SECRET`（舊名 `ANTHROPIC_*` 同樣列入）
 - 雲端、套件庫與 CI 的憑證，例如 `AWS_SECRET_ACCESS_KEY`、`NPM_TOKEN`、`VAULT_TOKEN`
 - `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 與 `OTEL_*`
-- 值內含帳號密碼的 `OMMD_BASE_URL`、`MODA_ENDPOINT`、`ANTHROPIC_BASE_URL`
+- 值內含帳號密碼的 `OMMD_BASE_URL`、`MODA_ENDPOINT`（舊名 `ANTHROPIC_BASE_URL` 同樣列入）
 
 要交給遠端伺服器的憑證，請存成自訂名稱的變數，例如上例的 `MY_MCP_TOKEN`。完整清單見 `crates/oh-my-moda-config/src/mcp_expand/credential_names.rs`。
 
@@ -4464,7 +4464,7 @@ ommd 主程序仍可從環境變數讀取 API 金鑰，但以下子程序不會�
 
 不會繼承的變數：
 
-`OMMD_AUTH_TOKEN`、`ANTHROPIC_AUTH_TOKEN`、`OMMD_API_KEY`、`ANTHROPIC_API_KEY`、`MODA_API_KEY`、`OMMD_REMOTE_KEY`、`OMMD_REMOTE_KEYS`、`OMD_REMOTE_KEY`、`OMD_REMOTE_KEYS`、`MCP_CLIENT_SECRET`
+`OMMD_AUTH_TOKEN`、`OMMD_API_KEY`、`MODA_API_KEY`、`OMMD_REMOTE_KEY`、`OMMD_REMOTE_KEYS`、`MCP_CLIENT_SECRET`（舊名 `ANTHROPIC_AUTH_TOKEN`、`ANTHROPIC_API_KEY`、`OMD_REMOTE_KEY`、`OMD_REMOTE_KEYS` 同樣不繼承）
 
 其他變數（`PATH`、`HOME`、`HTTPS_PROXY`、自訂變數等）照常傳入。v0.12.0 起（尚未出版），設定檔 `env` 的自訂變數也會傳入，所以不要在 `env` 放機密。
 
@@ -4481,7 +4481,7 @@ stdio MCP 伺服器需要金鑰時，在該伺服器的 `env` 引用環境變數
   "mcpServers": {
     "my-server": {
       "command": "my-mcp-server",
-      "env": { "ANTHROPIC_API_KEY": "${ANTHROPIC_API_KEY}" }
+      "env": { "OMMD_API_KEY": "${OMMD_API_KEY}" }
     }
   }
 }
