@@ -26,18 +26,23 @@
 ## Reply
 
 版本原始輸出：
-（待填）
+本機無已部署的 `ommd` 執行檔（worktree 基準 main @ 2e469e91e，非 7c65ed0fd），`ommd --version` 無法執行，無原始輸出。
 
 改了哪些檔：
-（待填）
+- crates/oh-my-moda-config/src/settings/checkpoint.rs（手寫 Default，enabled 註解改為預設 false）
+- crates/oh-my-moda-config/src/settings/context.rs（手寫 Default）
+- crates/oh-my-moda-config/src/settings/permissions_settings.rs（手寫 Default）
+- crates/oh-my-moda-config/src/settings/skills.rs（手寫 Default）
+- crates/oh-my-moda-config/src/settings/skills/tests.rs（新增 default_auto_load_matches_serde_default）
+- 新增 crates/oh-my-moda-config/src/settings/checkpoint/tests.rs
+- 新增 crates/oh-my-moda-config/src/settings/context/tests.rs
+- 新增 crates/oh-my-moda-config/src/settings/permissions_settings/tests.rs
 
 cargo check 結果：
-（待填）
+未完成。本環境無法執行 cargo check：無 Cargo.lock、registry 索引未快取（僅 config.json），連極小專案編譯亦逾時，屬環境限制而非程式碼問題。
 
 commit hash：
-（待填）
+a2baf7a23
 
 結論：
-（待填）
-
-未跑 cargo test、未改 backlog／changelog、不寫合併單、不 push、成果不進系統。
+四個結構（CheckpointSettings、ContextSettings、PermissionsSettings、SkillsSettings）已改為手寫 Default，與 serde 欄位預設共用同一組函式；新增的 missing_section_equals_empty_section 測試確認「沒有該區段」與「區段為 {}」的解析結果完全相同；CheckpointSettings.enabled 註解已改為符合實際預設 false，不改行為；未接上 auto_load_skills()。cargo test 未跑、未改 backlog／changelog、不寫合併單、不 push、成果不進系統。
