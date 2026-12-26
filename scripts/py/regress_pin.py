@@ -21,8 +21,11 @@
       `**執行檔中途更換：** …；本輪全程使用開始時固定的副本。`，並在 --log 加 `<時間> [regress] 執行檔中途更換 …`。
     報告讀寫一律 errors="surrogateescape"：失敗明細含無效 UTF-8 位元組（被切斷的中文字元）時原樣保留（2026-12-23 rc.18 報告曾因此 FAIL）。
     無輸出，exit 0；目錄或報告讀不到 → stderr `REGRESS-PIN FAIL <原因>`，exit 1。
-  regress_pin.py clean <目錄>
-    只刪名稱為 regress-pin-* 且含 .pin.json 的目錄（regress-acceptance.sh 以 trap EXIT 呼叫）；其餘不動。exit 0。
+  regress_pin.py clean <目錄> [--sandbox <本輪沙盒>]
+    先結束本輪殘留的行程：argv[0] 在 <目錄> 內者、`-S` 路徑在 <本輪沙盒> 內的 tmux 伺服器，與兩者的子孫行程
+      （先 SIGTERM，2 秒後仍在者 SIGKILL）。驗收腳本常不關 tmux，每輪留下 9 個 ommd；它們的 /proc 讀不到 cwd，
+      清理工具因此把全部 worktree 當成使用中、釋出 0（2026-12-27 磁碟 98%）。只看 cmdline，不需讀 cwd／exe。
+    再刪目錄：只刪名稱為 regress-pin-* 且含 .pin.json 的目錄（regress-acceptance.sh 以 trap EXIT 呼叫）；其餘不動。exit 0。
 """
 import argparse
 import hashlib
@@ -30,6 +33,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -174,9 +178,65 @@ def finish(a):
     return 0
 
 
+def processes():
+    """本使用者的行程：{pid: (ppid, argv)}；殭屍與核心執行緒的 argv 為空，不列。"""
+    out = {}
+    for p in Path("/proc").iterdir():
+        try:
+            if not p.name.isdigit() or p.stat().st_uid not in (os.getuid(), 0):   # 不可傾印的 ommd 其 /proc/<pid> 屬 root
+                continue
+            argv = [x.decode(errors="surrogateescape") for x in (p / "cmdline").read_bytes().split(b"\0")[:-1]]
+            ppid = int((p / "stat").read_text(errors="replace").rsplit(")", 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            continue
+        if argv:
+            out[int(p.name)] = (ppid, argv)
+    return out
+
+
+def leftovers(procs, pin, sandbox):
+    """本輪留下的行程：固定副本、沙盒內的 tmux 伺服器，與它們的子孫；不含自己與自己的上層行程。"""
+    def mine(argv):
+        if argv[0].startswith(f"{pin}/"):
+            return True
+        sock = argv[argv.index("-S") + 1] if "-S" in argv[:-1] else ""
+        return bool(sandbox) and os.path.basename(argv[0]).startswith("tmux") and sock.startswith(f"{sandbox}/")
+
+    hit = {p for p, (_, argv) in procs.items() if mine(argv)}
+    while True:
+        more = {p for p, (pp, _) in procs.items() if pp in hit and p not in hit}
+        if not more:
+            break
+        hit |= more
+    me = os.getpid()
+    while me in procs:
+        hit.discard(me)
+        me = procs[me][0]
+    return hit
+
+
+def reap(pin, sandbox):
+    first = leftovers(processes(), pin, sandbox)
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        for pid in first:
+            try:
+                os.kill(pid, sig)
+            except OSError:
+                pass
+        end = time.time() + 2
+        while first and time.time() < end:
+            alive = processes()
+            first = {p for p in first if p in alive} | leftovers(alive, pin, sandbox)
+            time.sleep(0.1)
+        if not first:
+            return
+
+
 def clean(a):
     d = Path(a.dir)
     if d.name.startswith(PREFIX) and d.is_dir() and not d.is_symlink() and (d / STATE).is_file():
+        sb = os.path.abspath(a.sandbox) if a.sandbox else ""
+        reap(os.path.abspath(d), sb if sb.count("/") >= 3 else "")
         shutil.rmtree(d, ignore_errors=True)
     return 0
 
@@ -196,6 +256,7 @@ def main(argv=None):
     f.add_argument("--log", default="")
     c = sub.add_parser("clean")
     c.add_argument("dir")
+    c.add_argument("--sandbox", default="")
     a = ap.parse_args(argv)
     if a.cmd == "pin":
         err = pin(a)

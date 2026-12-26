@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -131,6 +132,36 @@ class Pin(unittest.TestCase):
         rc, out = self.pin("--into", str(self.into), "--name", "ommd", str(self.src))   # 不給預期版號：只要有輸出
         self.assertEqual(rc, 0, out)
         self.assertTrue(out.split(" ", 2)[1].endswith("/ommd"))
+
+    def test_clean_reaps_only_this_runs_processes(self):
+        """殘留的固定副本（忽略 SIGTERM 者也算）與沙盒內 tmux 伺服器及其子行程結束；別輪的不動（2026-12-27）。"""
+        sb, other = self.t / "a/b/sandbox", self.t / "a/b/sandbox2"
+        d, d2 = self.t / "regress-pin-aa", self.t / "regress-pin-aa2"
+        for x in (sb, other, d, d2):
+            x.mkdir(parents=True)
+        (d / ".pin.json").write_text("{}", encoding="utf-8")
+        run = lambda argv0, *rest: subprocess.Popen([argv0, *rest], executable="/bin/bash", start_new_session=True)
+        body = "trap '' TERM; echo; while :; do sleep 0.1; done"
+        gone = [run(f"{d}/ommd", "-c", body), run("tmux", "-c", "sleep 60 & wait", "-S", f"{sb}/t.sock")]
+        keep = [run(f"{d2}/ommd", "-c", body), run("tmux", "-c", "sleep 60 & wait", "-S", f"{other}/t.sock"),
+                run("cat", "-c", "sleep 60 & wait", "-S", f"{sb}/t.sock")]
+        try:
+            time.sleep(0.5)
+            kids = [p for p, (pp, _) in P.processes().items() if pp == gone[1].pid]
+            self.assertTrue(kids)
+            P.main(["clean", str(d), "--sandbox", str(sb)])
+            for p in gone:
+                self.assertIsNotNone(p.wait(timeout=3))
+            self.assertFalse(set(kids) & set(P.processes()))
+            self.assertEqual([p.poll() for p in keep], [None] * 3)
+            self.assertFalse(d.exists())
+        finally:
+            for p in gone + keep:
+                try:
+                    os.killpg(p.pid, 9)
+                except OSError:
+                    pass
+                p.wait()
 
     def test_clean_only_own_dirs(self):
         rc, out = self.pin("--into", str(self.into), str(self.src))
