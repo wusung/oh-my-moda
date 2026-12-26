@@ -19,3 +19,18 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-879-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** fdf8684066c2c2a5ed0292af8f3ae33970c8b50b
+**Review：** PASS
+
+判定摘要：D-175（PR #879）僅改動 crates/oh-my-moda-config 與 docs/notes/swe/D-175.md，未觸及 scripts／hooks／.claude／.github／AGENTS.md、無 crates/ 外 .rs、無備份暫存檔、無巢狀重複目錄、無衝突標記、無憑證，符合 checks.md 所有預檢項；REQ-173（mode/bypass 閘門）確實存在，註解引用正確。
+
+核對驗收條件：
+- any-true-wins 已擴展至 project/local/user/custom，managed 不受影響：eval_gate 先評估 managed，再由高到低反轉迭代 file_layers（LOW→HIGH 儲存，rev 後 HIGH→LOW），任一 On/Ambiguous 即啟用，source 鎖定於第一個命中層（managed > custom > local > project > user），Off/Absent 不解除已啟用的閘門（permission_gate.rs:92-131）。
+- 全未設/全 false 時行為不變、無閘門警告（Off | Absent 不動作，permission_gate.rs:116）。
+- eval_gates 在 merge_and_validate 之前呼叫，於 merge 取走各層前用各層原始設定評估（settings.rs:281；layer_merge.rs:327-334, 362-366）。
+- 簽名改動（load_file_layers/merge_paths 回傳三元組）所有呼叫端已同步更新，共 10 處；http_hook/tests.rs 的 `.2` 為 FileLayer 四元組欄位，不受影響。
+- 新增 12 個 D-175 測試（tests/permission_gate.rs:339-664），與筆記「23 passed」相符（本 tab 僅可讀，未自行執行 cargo test，以 CI 腳本判定為準）；module_lint baseline 未調高同樣以 CI 為準。
+
+備註：
+- docs/notes/swe/D-175.md 寫來源優先次序為「ommd.json > .claude/settings.json > .claude/settings.local.json > --settings」，與程式碼／candidate_settings_paths（custom `--settings` 最高優先序）相反；AC 只要求「source 指向最高優先序實際啟用的檔案」，未釐定次序，故不列為缺陷，建議順帶修正筆記。
+- 本 tab 權限僅限 Read／Grep／Glob，cargo test 與 module_lint 未在本 tab 實測。

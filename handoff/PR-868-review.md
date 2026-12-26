@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-868-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** bb3bfd22fa436bba4cf1568536b904e7ebf3bd1d
+**Review：** PASS
+
+**摘要：** D-177 只改 3 個檔（docs/notes/swe/D-177.md 筆記、doctor.rs 實作、doctor/tests.rs 測試），皆與任務相關；無 crates/ 外的 .rs、無備份／暫存檔、無巢狀重複目錄、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無憑證（與 checks.md 自動檢查一致）。doctor 遇 managed 非布林鍵（startup_error 存在）不顯示純粹 `OK`，輸出含鍵名與 managed 設定路徑，並以 `- warning:` 列出 report.warnings，rc 維持 0，符合 REQ-167 AC-167-07；未碰 AC-167-07a／AC-167-14e 的 managed 啟動失敗邏輯，不退步。新增測試 `doctor_emits_report_warnings` 自行建立臨時設定檔並以 `OMMD_SETTINGS_FILE` 指向，不再依賴 `~/*` 家目錄檔，修正 CI fail 根因（測試原依賴家目錄現有 hooks 載入警告，CI 無這些檔則 report.warnings 為空，斷言失敗）。
+
+**備註：**
+- managed 非布林時，`organization_policy` 輸出與 `report.warnings` 彙集的相同 startup_error（`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/crates/oh-my-moda-config/src/settings/hook_policy.rs:154` `warnings.extend(startup_error.clone())`）會在 doctor 輸出兩次近似訊息（Organization policy 行與 `- warning:` 行），屬重複；AC-167-07 僅要求輸出含鍵名與 managed 路徑、不顯示純粹 OK、不中止，故不列為 FAIL。
+- 測試以 `unsafe { std::env::set_var("OMMD_SETTINGS_FILE", ...) }` 全域設環境變數且不恢復；同 crate 測試共享程序，其他測試不讀該變數，屬可接受取捨。
+- `disableAllHooks: "yes"`（非 managed 層）配合 PreToolUse `command: "x"` 是否確實產出 `report.warnings` 視設定解析層而定；測試斷言寬鬆，CI 未產出警告則測試失敗，屬推測性風險，由 CI 腳本另行判定，不列為審查 FAIL。
