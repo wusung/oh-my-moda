@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-866-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 61d1eb3ca86d7cddbcb707a3100f78a7752dc799
+**Review：** PASS
+
+**備註：**
+- commit 宣稱「review 分頁改用 NIM，並固定走 litellm-moda」：review_start.py `REVIEW_MODEL_DEFAULT` 改為 `nim/nemotron-3.5-super-120b`，`launch_cmd` 於非 claude-* 模型前置 `CLAUDE_MODA_MODEL=<model>`（claude-* 不設，由 agent-model 決定），三份 reference 文件（lifecycle.md／roles.md／scripts.md）與兩支測試（test_review_note.py／test_review_stuck.py）預期值皆已同步更新，讀檔核對一致；`nim/nemotron-3.5-super-120b` 符合 `MODEL_RE`。
+- checks.md 列出的「疑似憑證 scripts/py/review_start.py:47（moda-master-key）」為 `SECRET_RULES` 規則定義本身，非憑證外洩，且該行未由本 PR 異動；無巢狀重複目錄、備份／暫存檔、衝突標記；未觸及 scripts/py/pr_policy.py，非資源類／策略面，PASS 後可由 platform 以 merge commit 合併。
