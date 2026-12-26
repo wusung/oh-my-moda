@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-886-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** bb001e2a94f34fb75e1391cb3988ee3bb24f2663
+**Review：** PASS
+
+D-099 做法與測試已依合併單實施：`filter_by_label` 改為去掉 markdown `**` 後以不分大小寫前綴比對（`starts_with`，可跨冒號）、輸出保留 environment/allow/soft_deny/hard_deny 四類鍵、沒命中為 `[]`、命中字串原樣輸出；tests.rs 新增 6 組 `filter_by_label` 測試（未命中類別皆為 `[]`、`organization`/`organization: none`/`ORGANIZATION` 命中並保留 `**`、`security discussion: read` 跨冒號命中、舊格式 `label` 前綴仍命中）。無與任務無關改動、無腳本/hooks/.claude/.github/AGENTS.md 變動、無備份暫存檔、無巢狀重複目錄、無衝突標記、無憑證；未發現可重現的正確性 bug，驗收條件均達成。
+
+**備註：**
+- 舊 `--label` 子字串比對行為已按 D-099 目的改為不分大小寫前綴比對，舊測試 `filter_by_label_keeps_case_insensitive_substring_only` 被替換，屬預期行為變更，非缺陷。
+- cargo check / cargo test（12 passed, 0 failed）/ module_lint OK 1104 結果為任務自述，未在本單執行，平台 CI 腳本仍另行判定。
+- 未更新 docs/usage.md（該檔未記錄 `--label` 行為），未動 backlog/changelog，與合併單聲明相符。
