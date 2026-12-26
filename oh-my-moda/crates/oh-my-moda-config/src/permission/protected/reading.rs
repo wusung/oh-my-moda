@@ -20,6 +20,8 @@ pub(super) fn visit(visitor: &mut dyn Visitor, text: &str, only_bash: bool, star
     }
     for mut items in readings {
         restore(&mut items);
+        let mut start = start.clone();
+        start.define(&items);
         run(visitor, &items, &mut start.clone());
         if let Some(split) = ampersand::split(&items).filter(|_| !only_bash) {
             run(visitor, &split, &mut start.clone());

@@ -20,7 +20,7 @@ fn unknown() -> Vec<ShellWord> {
 }
 
 /// 同 [`braces`]；項目太多或總長度太長時回 `None`。
-pub(super) fn listed(word: &ShellWord) -> Option<Vec<ShellWord>> {
+pub(crate) fn listed(word: &ShellWord) -> Option<Vec<ShellWord>> {
     let limit = MAX_ADDED + word.0.len();
     let (mut todo, mut out, mut held) = (vec![word.clone()], Vec::new(), word.0.len());
     while let Some(word) = todo.pop() {

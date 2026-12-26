@@ -85,8 +85,8 @@ fn ordinary_scripts_are_not_critical() {
         none_critical(&commands.iter().map(String::as_str).collect::<Vec<_>>());
     }
     none_critical(&[
-        "find . -exec sh -c 'rm -rf \"$1\"/*' _ {} \\;", "find . -execdir sh -c 'rm -rf \"$1\"' _ {} \\;",
-        "ls | xargs -I{} sh -c 'rm -rf \"$1\"/*' _ {}", "sh <<E\nrm -rf ~\nE", "echo 'rm -rf ~' | sh", "python3 -c 'rm -rf ~'", "fish -c 'rm -rf ~'",
+        "find . -execdir sh -c 'rm -rf \"$1\"' _ {} \\;",
+        "sh <<E\nrm -rf ~\nE", "echo 'rm -rf ~' | sh", "python3 -c 'rm -rf ~'", "fish -c 'rm -rf ~'",
         "bash script.sh", "bash script.sh -c 'rm -rf ~'", "sh -e x.sh 'rm -rf ~'", "bash --version -c 'rm -rf ~'", "command -v sh -c 'rm -rf ~'",
         "find . -exec rm -rf {} +", "xargs rm -rf", "echo sh -c 'rm -rf ~'", "sh -c", "sh", "sh -c ''", "find", "find . -exec", "xargs",
         "sh -c \"rm -rf \\\"${1:?}\\\"/*\"",

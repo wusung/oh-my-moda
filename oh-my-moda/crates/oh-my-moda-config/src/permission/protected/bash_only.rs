@@ -5,16 +5,15 @@
 use std::borrow::Cow;
 
 use super::expand::{listed, MAX_ADDED};
-use super::inline::is_mark;
 use super::walk::MAX_DEPTH;
 use super::wrapper::{unwrap, Unwrapped};
-use crate::bash_script::{parse, Ch, Heading, Item, ShellWord, Simple, Token, UNKNOWN};
+use crate::bash_script::{ansi, is_mark, parse, Ch, Heading, Item, ShellWord, Simple, Token, UNKNOWN};
 
 /// 一個命令中 `${ 命令; }` 內容的總長度上限；巢狀時同樣的內容會解析多次。
 const MAX_CHARS: usize = 50_000;
 
 /// 把 `${ 命令; }`、`${| 命令; }`（bash 5.3）的內容列入命令替換；回傳是否全部看得懂。
-pub(super) fn substitute(items: &mut [Item]) -> bool {
+pub(crate) fn substitute(items: &mut [Item]) -> bool {
     let mut left = MAX_CHARS;
     substitute_within(items, &mut left, 0)
 }
@@ -126,44 +125,4 @@ fn decoded(word: &ShellWord, token: &Token) -> ShellWord {
         }
     });
     ShellWord(chars.collect())
-}
-
-/// `$'…'` 的內容。
-fn ansi(raw: &str) -> Option<String> {
-    let mut chars = raw.strip_prefix("$'")?.strip_suffix('\'')?.chars().peekable();
-    let mut out = String::new();
-    while let Some(c) = chars.next() {
-        if c != '\\' {
-            out.push(c);
-            continue;
-        }
-        let escape = chars.next()?;
-        let mut number = |first: Option<u32>, radix: u32, max: usize| {
-            let mut value = first;
-            for _ in 0..max {
-                let Some(digit) = chars.peek().and_then(|c| c.to_digit(radix)) else { break };
-                value = Some(value.unwrap_or(0) * radix + digit);
-                chars.next();
-            }
-            value
-        };
-        let code = match escape {
-            'n' => Some(10),
-            't' => Some(9),
-            'r' => Some(13),
-            'a' | 'b' | 'e' | 'E' | 'f' | 'v' => Some(7), // 只要是控制字元，不影響找出命令
-            '\\' | '\'' | '"' | '?' => Some(u32::from(escape)),
-            'x' => number(None, 16, 2),
-            'u' => number(None, 16, 4),
-            'U' => number(None, 16, 7),
-            '0'..='7' => number(escape.to_digit(8), 8, 2),
-            _ => None,
-        };
-        match code {
-            Some(0) => break, // bash 到 NUL 為止
-            Some(code) => out.push(char::from_u32(code).unwrap_or('?')),
-            None => out.extend(['\\', escape]), // 不認得的跳脫照原樣保留
-        }
-    }
-    Some(out)
 }

@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use super::{is_assignment, Vars};
 use crate::bash_script::{ShellWord, UNKNOWN};
+use crate::permission_rules::bash::variants::is_name;
 
 /// 啟動內層 shell 的命令對環境變數的影響。
 #[derive(Default, Clone)]
@@ -86,7 +87,8 @@ impl Vars {
     fn set_environment(&mut self, words: &[ShellWord]) {
         for word in words {
             let name = word.text().split(['=', '+', '[']).next().unwrap_or_default().to_string();
-            if is_assignment(word) {
+            // `env`、`sudo` 的 `NAME=value` 可以整個加引號
+            if is_assignment(word) || is_name(&name) && word.0.get(name.len()).is_some_and(|c| c.c == '=') {
                 self.assign_word(word, true, false);
             } else {
                 self.assign(name.clone(), false, true);
@@ -107,9 +109,12 @@ impl Vars {
         let fixed = args.iter().take_while(certain).count();
         let mut args = args.into_iter().map(Rc::new);
         let mut fixed = args.by_ref().take(fixed);
-        self.zero = fixed.next();
+        let zero = fixed.next();
         self.args = fixed.map(Some).collect();
         self.extra.clear();
+        // `xargs sh -c '…'`：`$0` 也可能是看不出內容的引數
+        let mut args = args.peekable();
+        self.zero = zero.or_else(|| args.peek().cloned());
         self.add_extra(args);
     }
 

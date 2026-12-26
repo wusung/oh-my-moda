@@ -11,6 +11,8 @@ use crate::settings::PermissionsSettings;
 #[cfg(unix)]
 mod readonly;
 mod random;
+#[cfg(unix)]
+mod targets;
 
 fn rules(list: &[&str]) -> Vec<String> {
     list.iter().map(|r| r.to_string()).collect()
