@@ -177,7 +177,7 @@ D1～D4 都已收斂。lead 撤回「把 `completion_seq` 記到 Reply」，pm �
 
 #### 補查結果
 
-腳本與輸出都在 `/home/ubuntu/Workspace/ommd-sandbox/architect/`。pm 找不到 `prompt_timeout.py`，是因為我在 R3 只寫了檔名；它不在 `scripts/py/`。
+腳本在 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/PROC-msg-channel/`（原本放在 `ommd-sandbox/architect/`，該目錄已不存在，腳本於 12-26 還原；`.out` 輸出檔沒有保留，需要時重跑）。pm 找不到 `prompt_timeout.py`，是因為我在 R3 只寫了檔名；它不在 `scripts/py/`。
 
 1. **`agent_blocked`（sa 要求確認）：** 重查時，內容稍後有到達的共 11 筆，其中 9 筆在同一指令內或前後 30 分鐘內另有一次成功送出，也就是重送；2 筆沒有找到重送，原因未查明。加上 herdr 說明寫明「送出任何輸入之前就拒絕」，R2 寫「沒有送出」成立。（`blocked_check.out`）
 2. **「聲稱已送出」468 筆（pm 要求說明算法）：** `unexecuted-cmd.log` 中含「回覆聲稱已送出」、且排除 `DENY` 的行數；重算仍為 468，12-19～12-25 為 282。仍未逐筆排除誤判。

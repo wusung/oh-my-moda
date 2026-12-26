@@ -32,4 +32,22 @@
 - 目前名額滿，未派。
 
 ## Reply
-（待派出。）
+
+### swe-20262469 完工
+
+- **PR：** #849（https://github.com/wusung/oh-my-moda/pull/849），task PR，`TASKPR OPEN #849`。
+- **Commit：** `cb2bbb163`（分支 `D-293-swe-20262469`，基於 main `6f07c8634`），4 檔 +230 −1。
+- **修正：** `tool/agent/depth.rs` task-local 深度（`scope_child`，錯誤與取消時自動還原）；`invoke()` 達上限回工具錯誤、不 spawn；子代理 future `Box::pin`。
+- **修正前重現：** `tests/d293_agent_depth_limit.rs` 無上限時 `thread ... has overflowed its stack`，exit 134（SIGABRT）。
+- **上限實測**（debug build、stub 遞迴 `Agent`）：
+  - 上限 4：2 MB overflow。
+  - 上限 3：2 MB 通過；1.5 MB overflow。
+  - 上限 2：2 MB、1.5 MB 通過；1 MB overflow。
+  - **採用 2**（2 MB 下留約 25% 以上餘量）。若 lead 要上限 3，餘量只剩約 0.5 MB，請裁決。
+  - 量測為 debug build；release 未量測。
+- **cargo 真實輸出：**
+  - `cargo check --workspace --tests`：`Finished \`dev\` profile [unoptimized + debuginfo] target(s) in 2m 17s`，EXIT 0。
+  - `cargo test --workspace --no-fail-fast`：日誌 `/home/ubuntu/Workspace/ommd-sandbox/d293-fulltest.log` 末行 `EXIT=0`；無 `... FAILED`；`d293_agent_depth_limit` 與 `agent` 單元測試含 `tool::agent::depth` 4 項通過。
+  - 測試日誌行交錯，`test result` 行計數 353 行（351 行 `ok`，其餘為交錯輸出的同一 ok 行）。
+- **未處理：** 既有 `Agent` 以外的子代理路徑（如有 `tokio::spawn` 的背景子代理）未經過深度計數；本次 grep 未見 spawn，但未全面審計。
+- **未做：** 未以 `gh` 操作；未合併；未動 backlog、REQ、`docs/acceptance/`。
