@@ -30,3 +30,5 @@ D-061：Bash 逾時的 tool_result 現在寫明上限秒數（`Command timed out
 Commit: 37d1afd3bc8e0200726e98b710e7e6c8318d61b9
 
 TASKPR OPEN
+
+**已合入：** PR #876 2c9a7cafeb4d2d21862b703206ffafc2234a2d10（pr_merge.py）
