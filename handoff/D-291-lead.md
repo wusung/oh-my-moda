@@ -28,4 +28,24 @@
 - 目前名額滿，未派。
 
 ## Reply
-（待派出。）
+
+### 結果（swe-20262480）
+- **PR：** #854 https://github.com/wusung/oh-my-moda/pull/854（`TASKPR OPEN`，task_pr.py open D-291）
+- **commit：** `d2a4f4f4d`（只含 `crates/oh-my-moda-cli/src/commands/plugin/details.rs` 與 `crates/oh-my-moda-cli/tests/d291_plugin_details_path.rs`）
+- **根因確認：** `details.rs` 依名稱查註冊表時取 `p.source`（`default`）作路徑；已改為 `InstalledPlugin.path`。無 `path` 的條目（`managed-redirect:*`）輸出說明、退出碼 1，不把標籤當路徑（triage 方向）。
+
+### 重現（修正前）
+- `cargo build` 被 cargo-gate 擋下，改以整合測試重現（測試經 `CARGO_BIN_EXE_ommd` 直接執行，非管線）。
+- `cargo test -p oh-my-moda-cli --test d291_plugin_details_path` 修正前：3/3 FAILED。本機安裝情境輸出：`  Path: default` ／ `✗ Plugin path 'default' does not exist`，`exit code = 1`（測試 `.code(0)` 斷言失敗，harness 取自 `out.status.code()`）。
+
+### 修正後
+- 同測試 3/3 ok：`details_reads_registry_path_not_source_label`、`details_after_local_install_shows_install_dir`（安裝後 `Path:` 為註冊表 `path` 絕對路徑，列出 `Components: 1 skill(s)`）、`details_without_registry_path_explains_instead_of_label`（`exit 1`，輸出 `No install path recorded`）。
+
+### cargo 實跑
+- `cargo check --workspace --tests`：exit 0，`Finished \`dev\` profile`。
+- `cargo test --workspace --no-fail-fast`：exit 101，358 個 `test result: ok`；唯一失敗 `d297_resume_name::resume_name_match_is_exact`（`left: Null`，PTY 時序）。同檔單獨重跑 `4 passed; 0 failed`，判定為不穩定、與本變更無關（未在 main 上另行比對）。
+- `module_lint.py`：`MODULE-LINT OK 1074`；`details.rs` 69 行。
+
+### 未做
+- 未經 `ommd` 執行檔實跑 `$?`（本機無法 build）；退出碼以測試直接執行取得。已部署版實測屬 qa 範圍。
+- 未改 list、註冊表格式、install 寫入；未改 backlog、REQ、`docs/acceptance/`。

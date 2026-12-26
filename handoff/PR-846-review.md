@@ -19,3 +19,20 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-846-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 3718f2253e98ed7f28c6e75878ad84d8190d7a8c
+**Review：** FAIL
+- D-289｜實作缺陷｜靜態追碼（未執行），cwd=w1。(1) `git bundle create /abs/w2/f HEAD`、`git diff --output /abs/w2/f` 修改前拒絕、現在放行並寫入 w2（FR-189-24、D-028）：`bash_targets/scope.rs:39-44` 與 `bash_targets.rs:189-206` 未涵蓋。(2) `cd ~/<w1路徑> && git add src/a.rs`（或 `echo x > f`）被誤拒，應放行：`bash_targets/cwd.rs:25-27` 不展開 `~`，之後相對路徑一律 Dynamic。
+
+摘要：上一輪退回的兩項（包裝命令目錄還原、`cargo install --root／--path`）在程式與測試中已修正。兩項缺陷都在 `oh-my-moda/crates/oh-my-moda-agent/src/tool/worktree_access/` 下。
+
+修正方向：(1) 補 `git bundle create <file>` 的輸出檔，以及 git `diff`／`log`／`show` 的 `--output`（獨立與 `=` 兩種寫法）。(2) `cd` 目標的 `~/` 先依 `classify` 的規則展開，再走絕對路徑分支。兩項各補拒絕與放行的測試。
+
+**備註：**
+- `git bundle create` 在 PR 說明的「已知未涵蓋」列出；它是本 PR 造成的放行退步，所以仍列缺陷。
+- lead 在 `handoff/D-289-round-limit-lead.md` 對 head b03da7d5 的裁決要求「子殼層／`cd` 之後的相對路徑一律拒絕」；目前實作改為解析絕對與相對 `cd`，與該裁決不一致。上列第 (2) 項若依該裁決屬預期拒絕，需 lead 明示取捨；第 (1) 項不受影響。
+- FR-189-24 寫明沿用 `permission/bash_files.rs` 的 `files()`、不另寫解析；本 PR 自寫解析器（lead 於 `handoff/D-289-lead.md` 裁決以 shell 語法解析）。建議 SA 修訂條文，或 lead 重評做法：多輪退回都出在自寫解析器的漏列。
+- `/bin/rm /abs/w2/f`、`/usr/bin/tee /abs/w2/f` 以完整路徑呼叫時不判定（命令名只比對字面值）；修改前也放行，屬既存缺口。
+- 推測性風險：`git commit -m "$(cat <<'EOF' … EOF)"` 的 heredoc 內容含單一撇號時，`until_paren` 會把它當引號起點，吞掉後續的 `&& rm …`；建議補測試。
+- `cd sub | true; echo x > f` 的 `cd` 實際在管線子行程，解析器仍沿用到後段。
+- `$HOME/…` 一律視為 Dynamic 而拒絕（含寫到自己 worktree），符合 lead 的 fail-closed 裁決，但與 FR-189-24「須處理 `$HOME`」有落差。
+- `cd .. && git commit`、`rm *.log` 這類寫法會被 fail-closed 拒絕，屬設計取捨。
