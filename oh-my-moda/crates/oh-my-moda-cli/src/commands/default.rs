@@ -32,6 +32,21 @@ struct PrintStats {
     output_tokens: u64,
 }
 
+/// 讀取 stdin 並原樣印回 stdout（--replay-user-messages，REQ-049）。
+/// 讀取非 UTF-8 時印編碼錯誤並以非零結束碼退出，不誤報「沒有提供 prompt」。
+fn read_stdin_replay(buf: &mut String) -> bool {
+    match io::stdin().read_to_string(buf) {
+        Ok(_) => {
+            print!("{}", buf);
+            true
+        }
+        Err(e) => {
+            eprintln!("ommd: error: failed to read stdin as UTF-8: {e}");
+            std::process::exit(1);
+        }
+    }
+}
+
 pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session: Option<Uuid>) {
     resume_without_prompt(&mut args, resolved_session); endpoint_trust::check_session_start(&args); // D-113； D-008: 無 prompt 的非互動續接
     let active_session = ensure_active_session(resolved_session, args.no_session_persistence); // REQ-010: resolve the session to persist this run's history to (created when none requested and persistence is on).
@@ -102,16 +117,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         let mut stdin_consumed = false;
         if args.replay_user_messages {
             // Replay the stdin user message back to stdout (--replay-user-messages, REQ-049).
-            match io::stdin().read_to_string(&mut stdin_input) {
-                Ok(_) => {
-                    print!("{}", stdin_input);
-                    stdin_consumed = true;
-                }
-                Err(e) => {
-                    eprintln!("ommd: error: failed to read stdin as UTF-8: {e}");
-                    std::process::exit(1);
-                }
-            }
+            stdin_consumed = read_stdin_replay(&mut stdin_input);
         }
         // 將重播的使用者訊息刷新到 stdout：管線下 stdout 是全緩衝，而後續
         // std::process::exit 不會刷新緩衝區，不刷新會導致重播內容遺失
@@ -262,30 +268,9 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         // If we have a prompt from args, we don't need to read stdin for the prompt text
         let has_prompt_from_args = !args.prompt.join(" ").trim().is_empty();
 
-        if args.replay_user_messages && !has_prompt_from_args {
-            // We need to read stdin for both replay and prompt text
-            match io::stdin().read_to_string(&mut stdin_input) {
-                Ok(_) => {
-                    print!("{}", stdin_input);
-                    _stdin_consumed = true;
-                }
-                Err(e) => {
-                    eprintln!("ommd: error: failed to read stdin as UTF-8: {e}");
-                    std::process::exit(1);
-                }
-            }
-        } else if args.replay_user_messages {
-            // We only need to read stdin for replay (prompt comes from args)
-            match io::stdin().read_to_string(&mut stdin_input) {
-                Ok(_) => {
-                    print!("{}", stdin_input);
-                    _stdin_consumed = true;
-                }
-                Err(e) => {
-                    eprintln!("ommd: error: failed to read stdin as UTF-8: {e}");
-                    std::process::exit(1);
-                }
-            }
+        if args.replay_user_messages {
+            // Replay the stdin user message back to stdout (--replay-user-messages, REQ-049).
+            _stdin_consumed = read_stdin_replay(&mut stdin_input);
         }
         let initial_prompt: Option<String> = {
             let joined = args.prompt.join(" ");
