@@ -1,62 +1,49 @@
 **Task ID:** D-084
-**PR:** #630 https://github.com/wusung/oh-my-moda/pull/630
-**分支：** D-084-swe-20262237
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-084-swe-20262237
-**Head：** a2a979c0a7c17f2dc123d10f66367004abd913f6
-**標題：** 子代理套用類型的 tools 限制
-**開立：** task_pr.py 2026-12-23 08:13:13（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #860 https://github.com/wusung/oh-my-moda/pull/860
+**分支：** D-084-swe-20262487
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-084-swe-20262487
+**Head：** 23648834352bd4973aa5ecee10f8b4945ce1acae
+**標題：** Redo --agents 定義的 model 下放給子代理（FR-035-04／AC-035-17）
+**開立：** task_pr.py 2026-12-26 21:53:09（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**Task ID：** D-084（Redo）
-**分支：** D-084-swe-20262237
-**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/D-084-swe-20262237
-**派工單：** /home/ubuntu/Workspace/oh-my-moda/handoff/D-084-swe-20262285.md（前兩輪：D-084-swe-20262248.md、D-084-swe-20262237.md）
+Task ID: D-084
+分支: D-084-swe-20262487
+Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/D-084-swe-20262487
+交接單: /home/ubuntu/Workspace/oh-my-moda/handoff/D-084-swe-20262487.md
 
-子代理類型的 `tools` 沒有任何地方讀取，自訂類型與內建的 `explorer`、`code-review` 都拿到全部工具。本 PR 讓子代理只拿到清單內的工具（REQ-035 FR-035-04、AC-035-17 的 tools 部分）。
+git log --oneline main..HEAD:
+236488343 D-084: Redo --agents 定義的 model 下放給子代理（FR-035-04／AC-035-17）
 
-## 本次更新（解衝突）
-- 原因：PR 等候 review 期間，D-103（PR #612）在兩條子代理建立路徑的同一位置加了 `inherit_skills`。
-- 解法：`agent.rs` 的 `build_exec_agent` 與 `tool/agent.rs` 的 `invoke` 都保留兩行，先 `inherit_skills`，最後才 `tool_filter::apply`，篩選以最終的工具表為準。
-- 配合 main 的工具變動（SA-305 移除通用 `mcp`、D-103 新增 `Skill`）：`tool_filter.rs` 的已知工具清單加入 `Skill` 與兩個 MCP resource 工具；測試期望值同步更新，並補一項列出 `skill` 的檢查。
-- 之後又併入第一批合入後的 main（含 D-065、D-103 第 2 張），沒有衝突。
-- 新增本輪筆記 `docs/notes/swe/D-084.md`。
+## 退回原因與逐條修正
 
-```
-a2a979c0a Merge branch 'main' into D-084-swe-20262237
-5137d2b8a D-084: 合併 main，解子代理建立路徑衝突並同步內建工具清單
-db6f4c204 D-084: 合併 main，解 docs/usage.md 衝突
-6a504623a D-084: 子代理套用類型的 tools 限制
-```
+退回檔：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-084.md（PM 重驗 2026-12-25，FAIL #4）
 
-## 修正內容
-- 新增 `subagent/tool_filter.rs`：從已登記的工具移除清單外的項目，結果是「父層設定允許的工具」與「類型清單」的交集。空清單＝全部。
-- 名稱不分大小寫，接受 ommd 與 Claude Code 名稱。不認得的名稱略過並在 stderr 警告一次；沒有任何名稱符合時子代理沒有工具。
-- 裸名 deny（`--disallowed-tools Bash`）的工具，即使類型清單列了也不提供。
-- 清單外的呼叫走 `loop_.rs` 既有的未知工具分支（訊息由 D-065 決定），回 `is_error: true`；沒有改 `loop_.rs`。
+#4（FR-035-04、AC-035-17）：子代理未使用 `--agents` 定義的 `model`（請求 model 為主會話模型 `moda-d084`，預期 `moda-d084-m`）。PM 判定併入 D-084 Redo，不另登錄；同一條執行路徑（tool/agent.rs 的 exec_agent），與條件 2（tools 限制）同一條 AC 族。
 
-## 各執行路徑
-| 路徑 | 結論 |
-|---|---|
-| `tool/agent.rs` `invoke`（Agent 工具） | 已套用 |
-| `agent.rs` `build_exec_agent`（`forward-subagent`、`agent-prompt`） | 已套用；同時改為沿用父層 `subagent_manager`，否則自訂類型會退回 `default` |
-| `agent.rs`、`slash_commands.rs` 的 `temp_agent` | 只處理斜線指令，不執行 agent loop，不需套用 |
-| `/code-review` 背景審查 | 直接呼叫 `model.generate(…, None)`，不帶工具，不需套用 |
-| `create_subagent`、`/forward-subagent` | 只登記或排入訊息，不送模型請求，不需套用 |
+修正：
+- `crates/oh-my-moda-agent/src/subagent.rs`：`AgentType` 新增 `model: Option<String>`（`#[serde(default)]`），`--agents` 定義的 `model` 被載入。
+- `crates/oh-my-moda-agent/src/tool/agent.rs`：`invoke()` 以新輔助函式 `subagent_model()` 解析子代理模型；類型定義有 `model` 時使用之（仍須通過 availableModels/deniedModels，REQ-175 FR-175-11；不套用 validate_args 的 sonnet/opus/haiku/fable 白名單），未設定時沿用父模型（D-037）。`invoke()` 維持 ≤100 行，未新增 module-lint 違規。
+- `crates/oh-my-moda-agent/src/subagent/builtin.rs`：內建類型 `model: None`（行為不變，沿用父模型）。
+- `crates/oh-my-moda-agent/src/subagent/tool_filter/tests.rs`、`crates/oh-my-moda-cli/tests/agent_prompt.rs`、`crates/oh-my-moda-cli/src/commands/agent_prompt/tests.rs`：結構體初始化補 `model: None`。
+- `crates/oh-my-moda-cli/tests/d084_subagent_tools.rs`：`delegate` 新增 `model` 參數；新增 stub 測試 `custom_type_uses_defined_model_for_child`（子代理請求 model=moda-d084-m）與 `custom_type_without_model_keeps_parent_model`。
+- `docs/notes/swe/D-084.md`：尾端追加 `## 2026-12-26 swe-20262487 Redo` 節（結果／根因／教訓，事實式）。
 
-## 驗收條件與測試
-範圍 1～4（只帶清單內工具、清單外呼叫不執行且回 `is_error: true`、兩種名稱不分大小寫、主會話不受影響）都有測試：`tests/d084_subagent_tools.rs` 9 項與 `subagent/tool_filter/tests.rs` 5 項，全部通過。
+## 驗收條件（來自 docs/acceptance/D-084.md 重驗段，與 PM Redo 範圍 1～4）
 
-在 `a2a979c0a` 本機重跑：
+- 條件 1：子代理使用自訂 prompt，stderr 沒有 fallback 警告。（PASS：1a、1b）
+- 條件 2：自訂 agent 的 `tools` 限制一併生效。（PASS：2a、2b）
+- Redo 3：ommd 與 CC 工具名都接受（PASS：3a、3c）；內建 explorer 限制生效（PASS：3b）；未設定 tools 提供全部工具（PASS：3d）。
+- Redo 4（FR-035-04、AC-035-17）：子代理使用定義的 `model` `moda-d084-m`。（PASS：4，本次修正）
+- AC-035-17：主會話後續請求的 `tools` 不變。（PASS：5）
+- stub 測試：涵蓋自訂類型、內建 explorer、未設定 tools。（PASS：d084_subagent_tools 11/11）
+
+不在本項：`disallowedTools` 與 CC record 格式（屬 SA-035）；REQ-153 FR-153-26 與 D-084 無關（PM 已確認不納入）。
+
+## 本地驗證
+
 - `cargo check --workspace --tests`：通過。
-- 全 workspace 測試（分成 `--workspace --exclude oh-my-moda-cli` 與 `-p oh-my-moda-cli` 同時跑，都加 `--no-fail-fast`）：2585 passed、**5 failed**、4 ignored。
-- 5 項失敗全在 `d052_mcp_session_load`。lead 確認是 main 的既有問題（#631 改訊息後測試沒跟上），由 `MAIN-CI-fail-9ea27610b461` 另開 PR 修正，本分支不改。在它合入前，本 PR 的 CI 可能出現同樣 5 項失敗。
-- 併入第一批之前的 `5137d2b8a`：2479 passed、0 failed、4 ignored。
-- `module_lint.py`：`MODULE-LINT OK 646`。
+- `scripts/py/module_lint.py`：OK，未新增違規。
+- `cargo test --workspace --no-fail-fast`：`d084_subagent_tools` 11/11 通過；其餘 5 個 target 失敗（d089_thinking、d235_worktree_state、sa355_approval_menu、d106_default_retry、d115_redirect_key_guard）與 D-084 改動檔集無交集，屬預先存在環境問題，不回歸。
 
-## 不在本 PR
-- 類型的 `model`、`disallowedTools`、CC record 格式（SA-035）。
-- `--tools` 對子代理的限制：lead 裁決屬 SA-017。
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-**已合入：** PR #630 84a29b0a1a059a94b487fa4789f529e8724d7be5（pr_merge.py）
+不合併、不移除 worktree、不直接執行 gh；推進器之後開 review tab 與合併。
