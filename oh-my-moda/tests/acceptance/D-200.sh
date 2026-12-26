@@ -46,6 +46,15 @@ def tm(sock, *a): return subprocess.run(["tmux", "-L", sock, *a], capture_output
 ESC = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 def plain(l): return ESC.sub("", l)
 def width(s): return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in s)
+def sgr_carry(lines):
+    """capture-pane -e 只在 SGR 變化處輸出，後續列沿用前一列的底色等狀態。把目前生效的 SGR 串接到每一列開頭，
+    讓逐列判定（cells）與終端實際渲染一致（D-200 PM 判定 2026-12-26：#01b、#01c 驗收腳本判定錯誤）。"""
+    state, out = "", []
+    for l in lines:
+        out.append(state + l)
+        for m in re.finditer(r"\x1b\[([0-9;]*)m", l):
+            state = "" if m.group(1) in ("", "0") else state + m.group(0)
+    return out
 
 class Sess:
     def __init__(self, tag, cols, rows, args=(), mode=None, env_extra=None, home_dir=None, base_tag=None, colorterm=True):
@@ -65,7 +74,7 @@ class Sess:
         t0 = time.time()
         while time.time() - t0 < 25 and not any(plain(l).startswith("❯") for l in self.raw()): time.sleep(0.5)
         time.sleep(3)
-    def raw(self, hist=False): return tm(self.sock, "capture-pane", "-p", "-e", "-N", *(["-S", "-3000"] if hist else []), "-t", "s").stdout.split("\n")
+    def raw(self, hist=False): return sgr_carry(tm(self.sock, "capture-pane", "-p", "-e", "-N", *(["-S", "-3000"] if hist else []), "-t", "s").stdout.split("\n"))
     def text(self, hist=False): return [plain(l).rstrip() for l in self.raw(hist)]
     def send(self, s, enter=True, wait=0.8):
         if s: tm(self.sock, "send-keys", "-t", "s", "-l", s); time.sleep(0.6)

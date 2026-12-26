@@ -107,6 +107,29 @@ pub fn recovers(term: &Term, size: (u16, u16), want: &Want) {
     within(term, size, |s| check(s, size, want));
 }
 
+/// 1 秒內恢復有草稿時的核准選單（REQ-316 FR-316-26）：選項與提示緊貼上分隔線，草稿仍在輸入列，且只有一份。
+pub fn menu_recovers(term: &Term, (cols, rows): (u16, u16), draft: &str) {
+    const NOTE: &str = " Send or clear your message to answer";
+    within(term, (cols, rows), |s| {
+        let lines = s.lines();
+        let Some(note) = lines.iter().position(|l| l == NOTE) else { return Err("沒有選單") };
+        let divider = "─".repeat(cols as usize);
+        if lines.len() != rows as usize || note < 3 || lines.get(note + 1) != Some(&divider) || lines.get(note + 3) != Some(&divider) {
+            return Err("選單不在輸入列上方");
+        }
+        if lines[note + 2] != format!("❯ {draft}") {
+            return Err("草稿不符");
+        }
+        if !lines[..note].iter().any(|l| l.starts_with("   1. Yes")) || !lines[note - 1].trim_start().contains(". No") {
+            return Err("選項不完整");
+        }
+        if s.all().iter().filter(|l| *l == NOTE).count() != 1 {
+            return Err("選單有殘影");
+        }
+        Ok(())
+    });
+}
+
 impl Term {
     /// 1 秒內底部區完整；上方可以有逐行模式期間送出的舊提示框。
     pub fn wait_bar_only(&self, size: (u16, u16), want: &Want) {

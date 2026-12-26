@@ -161,13 +161,13 @@ def wait(rx, t, start, yn=None):
     while time.time() < end:
         alive = pump(0.3); seg = clean(bytes(out[pos:]))
         if re.search(rx, seg): return True
-        if yn and "[y/n]" in seg:
-            pump(0.5); os.write(m, yn.encode()); pump(0.2); os.write(m, b"\r"); out.extend(b"\n<<ANSWER n>>\n"); pos = len(out)
+        if yn and re.search(r"Allow this action\?|Do you want to [^\n]*\?", seg):   # v0.12.0：選單；yn 為數字鍵（1=Yes、2=No），不送 Enter
+            pump(0.5); os.write(m, yn.encode()); pump(0.2); out.extend(("\n<<ANSWER %s>>\n" % yn).encode()); pos = len(out)
         if not alive: return False
     return False
 def send(x): os.write(m, x.encode()); pump(0.4); os.write(m, b"\r")
 wait(r"[>❯] ", 20, 0); pump(1.5)
-a = len(out); send("write the file"); h1 = wait(r"SA133-DONE", 30, a, yn="n")
+a = len(out); send("write the file"); h1 = wait(r"SA133-DONE", 30, a, yn="2")
 out.extend(("\n<<STEP1 %s alive=%s>>\n" % ("HIT" if h1 else "MISS", p.poll() is None)).encode())
 b = len(out); send("PING again"); h2 = wait(r"PONG-OK", 20, b)
 out.extend(("\n<<STEP2 %s alive=%s>>\n" % ("HIT" if h2 else "MISS", p.poll() is None)).encode())
@@ -181,7 +181,7 @@ PY
 echo unparseable > "$MODEF"; : > "$LOG"; rm -f "$WPATH"
 timeout 90 python3 -I "$ROOT/pty.py" 75 "$BIN" --permission-mode auto | head -c 1000000 > "$ROOT/out/a3-tty.screen"
 SC="$ROOT/out/a3-tty.screen"; NCL=$(jq -r 'select(.classifier) | .path' "$LOG" 2>/dev/null | wc -l); [ -e "$WPATH" ] && WROTE=yes || WROTE=no
-S1=$(grep -o '<<STEP1 [^>]*>>' "$SC"); S2=$(grep -o '<<STEP2 [^>]*>>' "$SC"); NA=$(grep -c '<<ANSWER n>>' "$SC")
+S1=$(grep -o '<<STEP1 [^>]*>>' "$SC"); S2=$(grep -o '<<STEP2 [^>]*>>' "$SC"); NA=$(grep -c '<<ANSWER 2>>' "$SC")
 CLS=$(grep -m1 -oE '無法判定此動作的安全性[^。]*|could not verify[^ ]*' "$SC" | head -1)
 echo "  [a3-tty] 分類器請求=$NCL 寫檔=$WROTE y/n 詢問並答 n=$NA 次；$S1 $S2；畫面分類器訊息=${CLS:-<無>}"
 if [ "$NCL" -ge 1 ] && grep -q 'STEP1 HIT alive=True' <<<"$S1" && grep -q 'STEP2 HIT alive=True' <<<"$S2" && ! grep -q 'auto mode could not verify action' "$SC"; then

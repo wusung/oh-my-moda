@@ -2,7 +2,7 @@
 # 驗收腳本 SA-251（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-241-task-management.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # rc.2 重驗版：模型請求只打 127.0.0.1 stub（隨機假金鑰；依「最後一則使用者提示」所含關鍵字選劇本；記錄 system、tools、tool_result）。
 # 黑箱觀察 ommd 端：todowrite 工具是否提供、工具執行結果、會話檔 $HOME/.moda/sessions/<id>.json 的 .todos 狀態、送給模型的 system prompt 與歷史。
-# 互動會話（PTY 160x40，預設權限模式，[y/n] 一律答 y）連續三輪：AC-241-01 → 02 → 03。約 60 秒。
+# 互動會話（PTY 160x40，預設權限模式，核准選單一律選 1（Yes））連續三輪：AC-241-01 → 02 → 03。約 60 秒。
 . "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
@@ -78,7 +78,7 @@ s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); open(PORTF, "w").write
 PY
 cat > "$ROOT/tools/pty.py" <<'PY'
 # 用法：STEPS='[...]' python3 -I pty.py <timeout秒> <bin> [args...]
-# step: {"snap":名}（SA-251 新增） {"send":s} {"wait":regex,"t":秒} {"sleep":秒} {"mark":名} {"yn":"y|n","until":regex,"t":秒}（期間每出現新的 [y/n] 提示就回答）
+# step: {"snap":名}（SA-251 新增） {"send":s} {"wait":regex,"t":秒} {"sleep":秒} {"mark":名} {"yn":"y|n","until":regex,"t":秒}（期間每出現新的核准選單就以數字鍵回答：y→1、n→2）
 import fcntl, json, os, pty, re, select, struct, subprocess, sys, termios, time
 tmo, argv = sys.argv[1], sys.argv[2:]
 m, s = pty.openpty(); ynpos = 0
@@ -119,8 +119,8 @@ for st in json.loads(os.environ["STEPS"]):
             if not pump(0.3): break
             seg = clean(bytes(out[pos:]))
             if re.search(st["until"], seg): hit = True; break
-            if "[y/n]" in seg:
-                pump(0.5); send(st["yn"]); pump(0.2); send("\r"); pos = ynpos = len(out); asked += 1
+            if re.search(r"Do you want to [^\n]*\?", seg):   # SA-355 M12：核准選單（Bash proceed／Write create、overwrite）；數字鍵直接作答（y→1、n→2），不送 Enter
+                pump(0.5); send({"y": "1", "n": "2"}[st["yn"]]); pos = ynpos = len(out); asked += 1
         ynpos = max(ynpos, len(out)) if hit else ynpos
         out.extend(("\n<<YN answered=%d until %s>>\n" % (asked, "HIT" if hit else "MISS")).encode())
 pump(1)
@@ -199,5 +199,5 @@ info OQ2 "互動 /todos：$(SEG TODOS END | grep -v '<<' | grep -m2 -iE 'unknown
 info OQ2 "ommd todo list --session-id 會話：$(timeout 30 "$BIN" todo list --session-id "$SID" </dev/null 2>&1 | head -200 | tr '\n' ' ' | cut -c1-200)"
 # 疑點觀察：第 2 輪首個請求的最後一則 user 訊息區塊型別（前輪 assistant 文字是否被併入 user，D-077 類）
 info D077 "第 2 輪首請求末則 user 區塊：$(jq -r 'select(.key=="SA251-K2" and .k==0) | .history' "$LOG" | jq -c '.[-1] | [.role, (.content|if type=="string" then "str" else map(.type + (if .type=="text" then ":" + (.text[:20]) else "" end)) end)]' 2>/dev/null)"
-info 9 "互動畫面 [y/n] 提示次數=$(grep -c '\[y/n\]' "$ROOT/out/i.txt")"
+info 9 "互動畫面核准選單次數=$(grep -cE 'Do you want to [^?]*\?' "$ROOT/out/i.txt")"
 exit $fail

@@ -91,7 +91,17 @@ def wait_for(tag, pred, t=15):
         if pred(s): return True, s
         if time.time() >= end: return False, s
         time.sleep(0.1)
-def pcount(s): return s.count("Allow this action? [y/n]")
+def pcount(s): return s.count("Do you want to proceed?") + s.count("Allow this action?")   # SA-355 M12：核准選單問題行；窄終端退回文字詢問（Allow this action?）
+def watch(tag):
+    """詢問出現次數：每 50 ms 取一次畫面，由無到有計一次。SA-355 M12：回答或中斷後選單移出畫面，畫面上的計數不能再代表「問過幾次」。"""
+    st = {"n": 0, "on": False, "stop": False}
+    def run():
+        while not st["stop"]:
+            on = pcount(screen(tag)) >= 1
+            if on and not st["on"]: st["n"] += 1
+            st["on"] = on; time.sleep(0.05)
+    threading.Thread(target=run, daemon=True).start()
+    return st
 def marks(proj): return {i: os.path.exists(proj + "/m%d" % i) for i in (1, 2, 3)}
 def nreq(tag): return len(REQS[tag])
 
@@ -147,18 +157,22 @@ def case_ac1(tag="a1", cols=120, rows=40, i="1"):
 def case_ac2(tag="a2"):
     d, proj, ok, up = interrupt_case(tag, cmds=("touch m1", "touch m2", "touch m3"))
     if not (ok and up): check("2a", False, "起始失敗"); return
+    st = watch(tag)
     tm("send-keys", "-t", tag, "Escape"); time.sleep(3)
+    st["stop"] = True; time.sleep(0.2)
     s = screen(tag); mk = marks(proj); finish(tag, d)
-    check("2a", pcount(s) == 1 and not any(mk.values()), "三個呼叫、第一個按 Esc：詢問次數=%d（應 1）；標記檔=%s" % (pcount(s), mk))
+    check("2a", st["n"] == 1 and not any(mk.values()), "三個呼叫、第一個按 Esc：詢問出現次數=%d（應 1）；標記檔=%s" % (st["n"], mk))
 def case_ac2b(tag="a2b"):
     d, proj, ok, up = interrupt_case(tag, cmds=("touch m1", "touch m2", "touch m3"))
     if not (ok and up): check("2b", False, "起始失敗"); return
-    keysend(tag, "L:y", "Enter")
-    up2, _ = wait_for(tag, lambda s: pcount(s) >= 2, 15)
+    st = watch(tag)
+    keysend(tag, "L:1")   # SA-355 M12：1＝Yes（數字鍵直接作答）
+    up2, _ = wait_for(tag, lambda s: st["n"] >= 2, 15)
     tm("send-keys", "-t", tag, "Escape"); time.sleep(3)
+    st["stop"] = True; time.sleep(0.2)
     s = screen(tag); mk = marks(proj); finish(tag, d)
-    check("2b", up2 and pcount(s) == 2 and mk[1] and not mk[2] and not mk[3],
-          "核准第一個、第二個按 Esc：第二次詢問出現=%s；詢問次數=%d（應 2）；標記檔=%s（應僅 m1）" % (up2, pcount(s), mk))
+    check("2b", up2 and st["n"] == 2 and mk[1] and not mk[2] and not mk[3],
+          "核准第一個、第二個按 Esc：第二次詢問出現=%s；詢問出現次數=%d（應 2）；標記檔=%s（應僅 m1）" % (up2, st["n"], mk))
 def case_ac3(tag="a3"):
     d, proj, ok, up = interrupt_case(tag)
     if not (ok and up): check("3", False, "起始失敗"); return
@@ -183,13 +197,13 @@ def case_ac4(tag="a4"):
     time.sleep(1.5)
     s = screen(tag); still = pcount(s) == 1 and "Interrupted" not in s
     mk = marks(proj)
-    keysend(tag, "L:n", "Enter")
-    done, s2 = wait_for(tag, lambda s: "D218-DONE" in s, 15)
-    mk2 = marks(proj); finish(tag, d)
-    info("4ev", "方向鍵後畫面：" + repr(s[-200:]) + "；n 後：" + repr(s2[s2.find("Allow"):][:160]))
-    check("4", still and not mk[1] and done and not mk2[1] and nreq(tag) == n0 + 1,
-          "↑ ↓ Alt+x、ESC 與 [A 相隔 10ms：詢問仍在=%s（詢問次數 %d）；Interrupted 未出現=%s；標記=%s；之後 n 可拒絕=%s，回合續行=%s，標記=%s" % (
-              still, pcount(s), "Interrupted" not in s, mk[1], "n", done, mk2[1]))
+    keysend(tag, "L:2")   # SA-355 M12：2＝No；FR-316-23，無附文字的 No 與 Esc 相同，中斷回合
+    intr, s2 = wait_for(tag, lambda s: "Interrupted" in s, 15)
+    time.sleep(3); mk2 = marks(proj); n2 = nreq(tag); finish(tag, d)
+    info("4ev", "方向鍵後畫面：" + repr(s[-200:]) + "；2 後：" + repr(s2[s2.find("Do you want"):][:160]))
+    check("4", still and not mk[1] and intr and not mk2[1] and n2 == n0,
+          "↑ ↓ Alt+x、ESC 與 [A 相隔 10ms：詢問仍在=%s（詢問次數 %d）；Interrupted 未出現=%s；標記=%s；之後 2（No）中斷回合=%s，請求數 %d→%d（應不增），標記=%s" % (
+              still, pcount(s), "Interrupted" not in s, mk[1], intr, n0, n2, mk2[1]))
 def case_ac5(tag="a5"):
     d, proj, ok = new(tag, delay=3)
     keysend(tag, "L:go", "Enter", 1.0, "L:y")
@@ -201,7 +215,9 @@ def case_ac5(tag="a5"):
           "詢問前打 y、出現後 Esc：詢問出現=%s；標記 m1=%s（應無）；輸入列仍有 y=%s；請求數=%d" % (up1, mk[1], re.search(r"❯\s*y", s) is not None, n))
 def case_ac6(binp, label, ans):
     tag = "b-%s-%s" % (label, ans)
-    keys = {"y": ["L:y", "Enter"], "n": ["L:n", "Enter"], "bs": ["L:y", "L:n", "BSpace", "Enter"], "bad": ["L:maybe", "Enter"], "ctrlc": ["C-c"], "ctrld": ["C-d"]}[ans]
+    OLD = {"y": ["L:y", "Enter"], "n": ["L:n", "Enter"], "bs": ["L:y", "L:n", "BSpace", "Enter"], "bad": ["L:maybe", "Enter"], "ctrlc": ["C-c"], "ctrld": ["C-d"]}
+    NEW = {"y": ["L:1"], "n": ["L:2"], "bs": ["L:y", "L:n", "BSpace", "L:1"], "bad": ["L:maybe", "Enter"], "ctrlc": ["C-c"], "ctrld": ["C-d"]}   # SA-355 M12：新執行檔用 1(Yes)／2(No)；y、n 不再作用。基準（修改前）維持原按鍵
+    keys = (NEW if label == "n" else OLD)[ans]
     d, proj, ok, up = interrupt_case(tag, binp=binp)
     if not (ok and up): return (tag, "起始失敗")
     keysend(tag, *keys); time.sleep(4)
@@ -209,7 +225,7 @@ def case_ac6(binp, label, ans):
     rec = finish(tag, d)
     sig = {"m1": mk[1], "int": "Interrupted" in s, "prompts": pcount(s), "done": "D218-DONE" in s, "req": nreq(tag)}
     if ans == "bad":
-        keysend(tag, "L:n", "Enter"); wait_for(tag, lambda s: "D218-DONE" in s, 15); rec = finish(tag, d)
+        keysend(tag, *(["L:2"] if label == "n" else ["L:n", "Enter"])); wait_for(tag, lambda s: "Interrupted" in s or "D218-DONE" in s, 15); rec = finish(tag, d)
         return (tag, sig, rec)
     return (tag, sig, rec)
 
@@ -250,7 +266,7 @@ def main():
                 b_fut[(lbl, a)] = ex.submit(case_ac6, bp, lbl, a)
         for f in futs: f.result()
         res = {k: f.result() for k, f in b_fut.items()}
-    names = {"y": "y 核准", "n": "n 拒絕", "bs": "yn＋退格後 y", "bad": "無效答案", "ctrlc": "Ctrl+C", "ctrld": "Ctrl+D"}
+    names = {"y": "1 核准（Yes）", "n": "2 拒絕（No）", "bs": "yn＋退格後 1", "bad": "無效答案", "ctrlc": "Ctrl+C", "ctrld": "Ctrl+D"}
     for a in ("y", "n", "bs", "bad", "ctrlc", "ctrld"):
         nv = res.get(("n", a)); pv = res.get(("p", a))
         if nv is None or len(nv) < 3: check("6-" + a, False, "%s 執行失敗" % names[a]); continue

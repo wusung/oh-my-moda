@@ -12,7 +12,8 @@ const NOTE: &str = "（以下是使用者在工作中送來的新訊息，請在
 use std::time::Duration;
 
 const SIZE: (u16, u16) = (100, 30);
-const ASK: &str = "Allow this action? [y/n]:";
+/// 選單的第一個選項；有草稿時沒有游標。
+const ASK: &str = " 1. Yes";
 
 fn asking(rows: &[String]) -> bool {
     rows.iter().any(|l| l.contains(ASK))
@@ -35,20 +36,21 @@ fn ac07_queued_yes_never_answers() {
     let rows = screen.wait("詢問", asking);
     std::thread::sleep(Duration::from_millis(300));
     assert!(!ran(&screen) && asking(&screen.rows()), "仍在等待");
-    let bar = Bar::parse(&rows).expect("底部區");
-    assert_eq!(bar.queue, ["❯ y"]);
-    assert!(bar.above.iter().any(|l| l.contains(ASK)), "詢問在排隊區之上：\n{}", rows.join("\n"));
+    let at = |row: &str| rows.iter().rposition(|l| l.trim_end() == row).unwrap_or_else(|| panic!("{row}\n{}", rows.join("\n")));
+    assert!(at("❯ y") < at(" Do you want to proceed?"), "排隊區在選單之上：\n{}", rows.join("\n"));
     println!("--- 等待核准時有排隊 ---\n{}", screen.rows().join("\n"));
-    screen.key("y");
-    screen.key("Enter");
+    // 有草稿時按鍵屬於草稿；清空後才回答。
+    screen.key("C-u");
+    screen.wait("可以回答", |r| r.iter().any(|l| l.contains("❯ 1. Yes")));
+    std::thread::sleep(Duration::from_millis(600));
+    screen.key("1");
     // D-199：排隊的 y 在工具結束後隨結果送出（同一回合），不回答詢問。
     let second = stub.request(2, &screen);
-    assert!(ran(&screen), "詢問後的 y 才核准");
+    assert!(ran(&screen), "詢問後的 1 才核准");
     assert_eq!(last_user(&second), [format!("{NOTE}\ny")]);
     screen.wait_queue(&[]);
-    screen.wait_input("dr");
     stub.release(2);
-    screen.wait_idle("dr");
+    screen.wait_idle("");
 }
 
 /// FR-308-07：小終端上排隊很多則時，詢問仍看得到。
@@ -65,9 +67,8 @@ fn prompt_is_visible_on_a_small_screen() {
     }
     stub.release(1);
     screen.wait("詢問", asking);
-    screen.key("n");
-    screen.wait("答案可見", |r| r.iter().any(|l| l.ends_with("[y/n]: n")));
-    screen.key("Enter");
+    std::thread::sleep(Duration::from_millis(300));
+    screen.key("C-d"); // 只拒絕這一次
     // D-199：六則排隊訊息隨拒絕結果送出，各為獨立文字區塊。
     let sent = last_user(&stub.request(2, &screen));
     assert_eq!(sent, (0..6).map(|i| format!("{NOTE}\nitem{i}")).collect::<Vec<_>>());
@@ -321,11 +322,11 @@ fn enter_racing_a_prompt() {
         screen.wait("詢問", asking);
         std::thread::sleep(Duration::from_millis(200));
         assert!(!ran(&screen));
-        screen.key("n");
-        screen.key("Enter");
+        // 詢問先出現時，Enter 把草稿排入佇列；兩種順序輸入列都已清空，隔半秒後才接受回答。
+        std::thread::sleep(Duration::from_millis(500));
+        screen.key("C-d");
         stub.request(2, &screen);
         stub.release(9);
-        // 詢問先出現時，草稿已移到保留區，單獨的 Enter 是空的答案；草稿仍留在輸入列。
         let rows = screen.wait("回合結束", |r| Bar::parse(r).is_some_and(|b| !b.busy() && b.queue.is_empty()));
         if Bar::parse(&rows).unwrap().input == ["racing"] {
             screen.key("Enter");

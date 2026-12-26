@@ -33,3 +33,5 @@
 **處理第 2 次 review 退回：** 換會話或離開的命令（`/clear`、`/reset`、`/new`、`/resume`、`/teleport`、`/exit`、`/quit`）之後排入的訊息不再提前送進目前的會話，等命令執行後才送（AC-308-06）；`/compact` 維持可越過（AC-308-12）。新增單元測試與 `message_after_clear_waits_for_the_new_session`。
 
 **上次 CI 的 `l11_parallel_sessions_do_not_interfere` 失敗**：錯誤為 `failed to read …/commondir`，是已登錄的 D-261（git 同時進出 worktree 的競態），與本 PR 無關。
+
+**已合入：** PR #825 8aa38458acfd209e3e5d5800bd7f4411f09bda12（pr_merge.py）

@@ -1,4 +1,6 @@
-//! 核准提示的文字：使用者按 `y` 之前，看得到這次呼叫真正會做的事（REQ-307／D-184）。
+//! 核准提示的文字：使用者核准之前，看得到這次呼叫真正會做的事（REQ-307／D-184）。
+//!
+//! 有固定底部區時以選單詢問（`dialog`）；其他情況在這裡組成文字詢問（REQ-316 FR-316-27）。
 //!
 //! 縮排代表文字的來源，值因此無法冒充另一個參數、提示行或問題行：
 //! - 行首：標題、提示行、問題行；
@@ -11,6 +13,7 @@
 //! 只送到終端。拒絕訊息、stderr 與 log 使用 `classifier::tool_description`，不含參數值（FR-307-12）。
 
 mod body;
+pub(crate) mod dialog;
 pub(crate) mod file_change;
 
 use crate::classifier::tool_description;
@@ -75,7 +78,7 @@ pub(crate) fn question(label: &str, request: &Request, screen: Screen) -> String
         }
     }
     let scroll_to = if request.tool == "bash" { "Execute bash command" } else { &summary };
-    finish(body, scroll_to, screen)
+    finish(body, scroll_to, Some(QUESTION), screen)
 }
 
 fn summary(tool: &str, args: &Value) -> String {
@@ -89,8 +92,8 @@ fn summary(tool: &str, args: &Value) -> String {
     }
 }
 
-/// 在內容之後加上需要的提示行與問題行（FR-307-08、09、15）。
-fn finish(body: Body, scroll_to: &str, screen: Screen) -> String {
+/// 在內容之後加上需要的提示行與問題行（FR-307-08、09、15）；選單的問題另外畫出，`question` 為 `None`。
+fn finish(body: Body, scroll_to: &str, question: Option<&'static str>, screen: Screen) -> String {
     let mut notes = Vec::new();
     if body.lines.len() > SCROLLBACK_LINES {
         notes.push(START_MAY_BE_GONE);
@@ -98,7 +101,7 @@ fn finish(body: Body, scroll_to: &str, screen: Screen) -> String {
     if body.omitted {
         notes.push(NOT_ALL_SHOWN);
     }
-    notes.push(QUESTION);
+    notes.extend(question);
     let total = body.lines.len() + notes.iter().map(|note| screen.rows(note)).sum::<usize>();
     let mut lines = body.lines;
     if total > screen.height {

@@ -16,6 +16,7 @@ FILES = ("user", "project", "local")
 P = lambda **k: {"permissions": k}
 def one_sh(name="ran"): return script([("bash", {"command": "touch " + name})])
 def ran(c, name="ran"): return os.path.exists(c.proj + "/" + name)
+ASK = r"1\. Yes[ \t]*\n[ \t]*(?:❯[ \t]*)?2\. No"    # SA-355 M12：核准改為 Yes／No 選單（舊：Allow this action?）
 
 # 1/2 權限鍵：file 層想放寬，managed 收緊。回傳 (bash 是否執行, 工具結果)
 def headless(tag, file_layer, fperm, mperm, answer=None):
@@ -34,9 +35,9 @@ def tui(tag, file_layer, fperm, mperm):
     c = Case(tag, one_sh(), **{file_layer: P(**fperm)}, **({"managed": P(**mperm)} if mperm is not None else {}))
     c.tui()
     if not c.wait(PROMPT): return "未就緒「%s」" % one(c.screen(), 150)
-    time.sleep(0.5); c.key("hi"); c.wait(r"Allow this action\?|STUB-DONE", 20)
+    time.sleep(0.5); c.key("hi"); c.wait(ASK + "|STUB-DONE", 20)
     s = c.screen()
-    return ("詢問（Plan mode）" if "Plan mode: write operations require approval" in s else "詢問") if "Allow this action?" in s and not ran(c) else "執行" if ran(c) else "不詢問直接拒絕" if c.results else "無結果"
+    return ("詢問（Plan mode）" if "Plan mode: write operations require approval" in s else "詢問") if re.search(ASK, s) and not ran(c) else "執行" if ran(c) else "不詢問直接拒絕" if c.results else "無結果"
 
 def tui_check(i, title, fperm, mperm, want_ctl, want):
     r = par([lambda l=l, m=m: tui("%s-%s-%s" % (i.replace("互動", "tui"), l, "m" if m is not None else "ctl"), l, fperm, m) for l in FILES for m in (None, mperm)], 6)

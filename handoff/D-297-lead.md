@@ -28,4 +28,42 @@
 - 目前名額滿，未派。
 
 ## Reply
-（待派出。）
+
+### 結果
+- **狀態：** 完工，task PR 已開。
+- **PR：** #840 `https://github.com/wusung/oh-my-moda/pull/840`（`TASKPR OPEN #840 … 24230fa31b16245d5dfe381adbae361b64cae88c`）
+- **commit：** `24230fa31`（分支 `D-297-swe-20262452`，從 main `5b1afd418` 開）。只含 `crates/oh-my-moda-cli/src/interactive/session_switch.rs` 與 `crates/oh-my-moda-cli/tests/d297_resume_name.rs`。
+- **Received：** repo 版本 `964035cd4`，AGENTS.md 46 行。
+
+### 修正前重現（deployed ommd `0.0.0-main.g4cf5c9b37`，tmux PTY）
+存在名稱（`--name work` → `/clear done` → `/resume done`）：
+```
+❯ /resume done
+Unknown command: /resume
+────────────────────────────────────────────────────────────────────────────────────────────────────
+```
+不存在名稱（`/resume nope`）：`Unknown command: /resume`，上分隔線 `… work ─` 不變。
+無參數 `/resume`：`Resume which session?` 選單，行為正常（對照組）。
+
+### 修正前測試
+`cargo test -p oh-my-moda-cli --test d297_resume_name`：(a) FAILED、(b) FAILED、(c) ok、(d) FAILED。(c) 原本即通過，符合「既有行為不變」。
+
+### 修正內容
+- `("/resume", name) => ctx.resume(name)`。無參數走選單，行為不變。
+- 名稱路徑：`SessionStore::find_by_name` 精確比對。1 筆切換（上分隔線更新為該名稱）；0 筆輸出 `Error: 找不到會話: <名稱>` 並維持原會話；多筆說明並維持原會話。
+- 抽出 `Switch::load(id)` 供選單與名稱路徑共用。
+
+### 修正後測試
+`cargo test -p oh-my-moda-cli --test d297_resume_name`：`running 4 tests` → `test result: ok. 4 passed; 0 failed`。涵蓋 (a)～(d)。
+
+### 工作區驗證（worktree `oh-my-moda/`）
+- `cargo check --workspace --tests`：`Finished \`dev\` profile [unoptimized + debuginfo] target(s) in 1m 57s`
+- `cargo test --workspace --no-fail-fast`：所有 test binary 加總 `passed=4678 failed=0`；`d114_git_matrix` 通過（本次無既有失敗需列）。完整輸出：`/home/ubuntu/Workspace/ommd-sandbox/swe-20262452/cargo-test-workspace.log`。
+
+### 疑點（請 PM 裁決）
+- REQ-207 本文未規定「找不到」的文字。採用 `/teleport` 既有字樣 `找不到會話: <名稱>`。
+- 名稱比對採區分大小寫的精確比對（對應 (d)）。
+
+### 未做、待後續
+- 修正後的 deployed 執行檔尚未重建（build 只能由 CI artifact 產生，本機 cargo build 被 gate 擋）。D-195 #3 需等部署後由 qa 重跑 `tests/acceptance/D-195.sh`，確認 #1～2、4～7 不退步。
+- 本機 ommd 試跑用的沙盒檔放在 `/home/ubuntu/Workspace/ommd-sandbox/swe-20262452/`（ommd 執行檔、repro 腳本、acceptance 輸出）。

@@ -1,0 +1,74 @@
+//! 在終端詢問使用者是否核准：固定底部區的選單，放不下時改用文字（REQ-316 FR-316-08、27）。
+
+use crate::approval_prompt::dialog::{Answer, Dialog};
+use crate::approval_prompt::{question, Request, Screen};
+use oh_my_moda_ui::stdin_gate::{self, menu};
+use std::io::Write;
+
+/// 回傳是否核准。Esc 與拒絕會中斷回合；EOF 或讀取錯誤視為拒絕。
+pub(super) async fn ask(label: &str, request: &Request<'_>) -> Result<bool, anyhow::Error> {
+    let dialog = Dialog::new(request);
+    if let Some(height) = menu::menu_rows_above(&dialog.menu) {
+        let content = dialog.content(label, request, Screen { height, ..Screen::current() });
+        let menu = dialog.menu.clone();
+        let show = move || crate::loop_helpers::show_question(&content);
+        match tokio::task::spawn_blocking(move || menu::ask_menu(&menu, show)).await? {
+            Ok(Some(chosen)) => {
+                return Ok(match dialog.answer(chosen) {
+                    Answer::Yes => true,
+                    Answer::No => refuse().await,
+                });
+            }
+            Ok(None) => {} // 放不下選單：重新以文字詢問，先前的按鍵不沿用
+            Err(_) => {
+                crate::loop_helpers::wait_if_escaped().await;
+                return Ok(false);
+            }
+        }
+    }
+    ask_line(|| question(label, request, Screen::current())).await
+}
+
+/// 沒有附說明的拒絕與 Esc 相同：中斷回合（FR-316-23）。不在回合中時只拒絕這一次。
+async fn refuse() -> bool {
+    stdin_gate::report_esc();
+    crate::loop_helpers::wait_if_escaped().await;
+    false
+}
+
+/// 終端 y/n 詢問；EOF 或讀取錯誤視為拒絕。
+async fn ask_line(question: impl Fn() -> String) -> Result<bool, anyhow::Error> {
+    loop {
+        let question = question();
+        let read_result = tokio::task::spawn_blocking(move || -> std::io::Result<(usize, String)> {
+            let mut input = String::new();
+            let n = oh_my_moda_ui::stdin_gate::ask_line(|| crate::loop_helpers::show_question(&question), &mut input)?;
+            Ok((n, input))
+        })
+        .await?;
+        let input = match read_result {
+            // EOF on stdin (non-interactive environments) defaults to deny.
+            Ok((0, _)) => {
+                eprintln!("stdin closed; denying permission by default");
+                return Ok(false);
+            }
+            Ok((_, input)) => {
+                // When kernel ECHO is off (not the default since D-018), echo the answer line ourselves.
+                if crate::loop_helpers::stdin_echo_suspended() {
+                    print!("{input}");
+                    let _ = std::io::stdout().flush();
+                }
+                input.trim().to_lowercase()
+            }
+            Err(_) => {
+                crate::loop_helpers::wait_if_escaped().await;
+                return Ok(false);
+            }
+        };
+        match input.as_str() {
+            "y" | "yes" => return Ok(true),
+            "n" | "no" => return Ok(refuse().await),
+            _ => println!("Please enter 'y' for yes or 'n' for no."),
+        }
+    }
+}

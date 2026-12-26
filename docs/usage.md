@@ -34,11 +34,32 @@ ommd 的權限系統已加強，支援更精細的工具允許與拒絕清單，
 {"permissions": {"deny": ["fs"]}}
 ```
 
+**核准詢問是輸入列上方的選單（SA-355）。** 模型要執行需要核准的操作時，對話區顯示標題、內容與原因，輸入列上方顯示選單：
+
+```
+Bash command
+    touch made
+ Manual mode: per-call approval required
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. No
+ esc to cancel
+────────────────────────────────
+❯
+```
+
+- **回答**：`↑`、`↓`（或 Ctrl+P、Ctrl+N）移動，Enter 選取；按 `1`、`2` 直接選取。`y`、`n` 沒有作用。
+- **`No` 與 Esc**：拒絕並中斷回合，其餘工具呼叫不執行。只想拒絕這一次、讓模型繼續時按 Ctrl+D。
+- **輸入列有文字時**：按鍵都屬於輸入列，提示改為 `Send or clear your message to answer`。送出或清空後，隔半秒才能回答。貼上的內容不會被當成回答。
+- **命中 `ask` 規則時**：原因列出規則與所在的設定檔。
+- **沒有固定底部區時**（視窗小於 20 欄或 10 列、`TERM=dumb`、大小未知）：改用文字詢問 `Allow this action? [y/n]:`。`n` 同樣會中斷回合。
+
 **核准詢問只採用詢問顯示之後輸入的內容（D-149）。** 回合進行中先輸入的文字（含還沒按 Enter 的）不會回答詢問，會留到回合結束後：
 
 - 已按 Enter 的整行：回合結束後當成下一則訊息送出。
 - 還沒按 Enter 的字：留在輸入列，可繼續編輯。
-- 一次多打的答案（例如連按兩次 `y`、Enter）：第一行回答目前的詢問，其餘不會回答下一個詢問，同樣留給下一則訊息。
+- 一次多打的答案：第一個回答目前的詢問，其餘不會回答下一個詢問，留在輸入列或成為下一則訊息。
 - 詢問出現前按的 Esc：中斷回合，不顯示詢問。
 
 **詢問中按 Esc 會中斷回合（D-218，v0.11.0 起）。** 目前的呼叫不執行，同一則回覆中其餘的呼叫不再詢問也不執行，打到一半的答案捨棄。方向鍵等以 ESC 開頭的按鍵不算 Esc。更早的版本在詢問中按 Esc 沒有作用，請按 Ctrl+C。限制：詢問中按 Ctrl+Z 暫停再恢復後，該次詢問的 Esc 不會立即生效，請改按 Ctrl+C。
@@ -57,12 +78,13 @@ ommd 的權限系統已加強，支援更精細的工具允許與拒絕清單，
 | 其他工具 | 工具名稱與全部參數 |
 
 ```
-Permission required for: MCP tool: mcp__chat__send: Manual mode: per-call approval required
+Tool use
+    tool: mcp__chat__send
     channel: ops
     text: 第一行
       第二行
     About: Send a message to a channel
-Allow this action? [y/n]:
+ Manual mode: per-call approval required
 ```
 
 參數值的第二行起縮排較深，因此 `鍵: 值` 那一欄的文字一定是真正的參數。`About:` 是伺服器自己寫的，不代表 ommd 驗證過。
@@ -70,12 +92,13 @@ Allow this action? [y/n]:
 Write 與 Edit 的內容附行號，`-` 是刪除的行，`+` 是新增的行：
 
 ```
-Permission required for: Edit file: /home/me/proj/app.toml: Manual mode: per-call approval required
+Edit file
+    /home/me/proj/app.toml
     1   [server]
     2 - port = 8080
     2 + port = 9090
     3   host = "127.0.0.1"
-Allow this action? [y/n]:
+ Manual mode: per-call approval required
 ```
 
 - 路徑是實際開啟的絕對路徑。經過符號連結時，另以 `links to:` 顯示實際寫入的檔案。
@@ -83,6 +106,8 @@ Allow this action? [y/n]:
 - 既有檔案不是 UTF-8、讀不到、不是一般檔案或超過 10 MB 時，Write 顯示 `existing file cannot be shown` 與全部新內容。
 - Edit 無法套用時（例如找不到 `old_string`），顯示 `change cannot be shown as a diff` 與 `old_string`、`new_string` 全文。
 - 差異以提示出現當時的檔案計算。核准之前檔案若被其他程式修改，Edit 會套用在修改後的內容上。
+
+文字詢問時，首行為 `Permission required for:` 加上操作與原因，其餘內容相同。
 
 提示過長時，問題前會多出以下說明，可能同時出現：
 
@@ -1648,6 +1673,7 @@ ommd doctor
 - `Search:`：在 `$TMPDIR` 建探測檔，以內建搜尋引擎實測，結果為 `OK (bundled)` 或 `failed (<原因>)`。失敗會計入結尾的問題數。
 - `Auto-updates:`：依序看 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`、`DISABLE_AUTOUPDATER`、settings（managed 優先）的 `env.DISABLE_AUTOUPDATER` 與 `autoUpdates: false`，停用時標出是哪個來源停用的。`Auto-update channel` 取 settings 的 `autoUpdatesChannel`，預設為 `latest`。
 - 設了 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` 時，API connectivity 顯示 `Not tested: …`。
+- `This machine` 的 `Check that stops rm from deleting…`（v0.12.0 起，尚未出版）：執行 `rm` 時的檢查是否可用，結果為 `active (<目錄>)` 或 `failed, commands run without it (<原因>)`。失敗會計入結尾的問題數（D-256）。
 - 狀態詞為 `OK`／`disabled`／`not fetched`／`not configured`／`failed (…)`。ommd 沒有的機制（Config install method、Last update attempt、Managed settings (remote)）會照實顯示 `not configured — …` 等狀態。
 - 結尾：沒有問題時為 `No installation issues found.`，有問題時為 `N installation issue(s) found.`，再接一行提示：改過設定或環境後重新執行 `ommd doctor`。
 
@@ -4358,9 +4384,48 @@ Bash 會檢查 `mkdir`、`touch`、`rm`、`rmdir`、`cp`、`mv`、`ln`、`sed -i
 
 需要確實擋下時，請另外限制 Bash 工具，或使用作業系統的檔案權限。
 
-**間接執行的刪除家目錄命令也不會被攔下（D-256，目標 v0.12.0 修正）。** 經由 `eval`、管線接 `sh`、變數、`find -exec`、`xargs` 等方式執行的 `rm`，在 `bypassPermissions` 模式或有 `allow` 規則放行時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要允許整個 `Bash`、`Bash(sh *)` 或 `Bash(bash *)`，v0.11.0 起檢查 `-c` 腳本後仍是如此；需要這樣使用時，請在容器或虛擬機內執行。v0.8.0～v0.10.0 也是如此，`sh -c` 也一樣；v0.8.0 連直接下達的 `rm -rf ~` 都不會攔下。沒有 `allow` 規則的 Manual（`default`）模式會先詢問，`-p` 直接拒絕。
+**v0.11.0 以前（含），間接執行的刪除家目錄命令也不會被攔下（D-256）。** v0.12.0 起（尚未出版）在執行 `rm` 時檢查，見下一節。經由 `eval`、管線接 `sh`、變數、`find -exec`、`xargs` 等方式執行的 `rm`，在 `bypassPermissions` 模式或有 `allow` 規則放行時會直接執行；Claude Code 會在執行 `rm` 時拒絕。請不要使用 `bypassPermissions`，也不要允許整個 `Bash`、`Bash(sh *)` 或 `Bash(bash *)`，v0.11.0 起檢查 `-c` 腳本後仍是如此；需要這樣使用時，請在容器或虛擬機內執行。v0.8.0～v0.10.0 也是如此，`sh -c` 也一樣；v0.8.0 連直接下達的 `rm -rf ~` 都不會攔下。沒有 `allow` 規則的 Manual（`default`）模式會先詢問，`-p` 直接拒絕。
 
 （對應 D-135、D-193、D-194、D-256）
+
+### 執行 `rm` 時攔截家目錄與系統目錄（D-256 / REQ-328）
+
+v0.12.0 起（尚未出版），ommd 執行的命令以名稱執行 `rm` 時，會先檢查展開後的實際路徑。目標是家目錄或系統目錄時，整個 `rm` 都不執行；其他情況交給真正的 `rm`，引數、輸入輸出與結束碼不變。`eval`、`echo … | sh`、變數、`find -exec`、`xargs`、`make`、腳本檔中的 `rm` 都會檢查。支援 Linux、WSL 與 macOS；macOS 尚未實機驗證。
+
+**這項檢查用來避免誤刪，不是安全邊界。** 需要限制命令能寫入的位置時，請使用沙箱（見「ommd sandbox 子命令」）、容器或虛擬機。
+
+| 攔截 | 說明 |
+|---|---|
+| 根目錄 | `/`、`/*` |
+| 家目錄與它的每一層上層 | 以啟動 ommd 時的 `HOME` 為準，命令中改變 `HOME` 不影響。家目錄之下的單一項目不攔截 |
+| 家目錄的全部內容 | 一次列出全部可見項目（`~/*`），或全部隱藏項目；該類只有一項時不攔截 |
+| 系統目錄 | 根目錄下的 `bin`、`boot`、`dev`、`etc`、`home`、`lib`、`lib32`、`lib64`、`libx32`、`media`、`mnt`、`nix`、`opt`、`root`、`run`、`sbin`、`snap`、`srv`、`sys`、`tmp`、`usr`、`var`、`Applications`、`Library`、`private`、`System`、`Users`、`Volumes`，以及 `/System/Volumes`；macOS 另有 `/private/etc`、`/private/tmp`、`/private/var` |
+
+- 不看選項：沒有 `-r` 也攔截。多個目標中有一個命中，其他目標也不刪除。
+- 指向這些目錄的連結，結尾沒有 `/` 時只會刪除連結，不攔截。
+- 攔截時結束碼是 1，stderr 指出是哪個目標。同一行後面的命令照常執行。
+- 任何權限模式、`allow` 規則與 hook 都不能略過，也沒有停用的設定。確實要刪除時，請自行在終端機執行。
+- 適用於 Bash 工具（含子代理、沙箱內外）與技能腳本。hook、`statusLine`、MCP 伺服器與外掛安裝命令不適用。
+- 執行前的檢查（見上一節）不變，仍先執行。
+
+**對環境的影響**
+
+- 命令的 `PATH` 最前面會多一個目錄 `~/.ommd/rm-guard/<版本>/`，`command -v rm` 會顯示其中的程式。
+- 該程式是 `ommd` 的複本，每個版本約占 26 MB；沒有會話使用且超過 30 天的舊版本，會在啟動時刪除。
+- 檔案工具不能寫入 `~/.ommd/rm-guard/`，沙箱內也是唯讀。命令改掉其中的程式時，下一個命令執行前會重新建立。
+- ommd 更新後 `PATH` 會改變一次。使用 Bazel 而因此重新編譯時，請固定 `--action_env=PATH=…`。
+- 無法建立或執行時（例如該目錄是連結，或檔案系統不允許執行），命令照常執行而**沒有這項檢查**。每個會話會在 stderr 警告一次，`ommd doctor` 會顯示原因。
+
+**已知限制：下列情況不會攔截**
+
+- 命令自行更改 `PATH`，例如 `export PATH=/usr/bin:/bin`、`env PATH=…`、`env -i`；或 shell 啟動檔把其他目錄放到 `PATH` 最前面。
+- 間接執行的完整路徑 `/usr/bin/rm`，以及 `rm` 的副本、連結或其他名稱。
+- 不經過 `rm` 的刪除或搬移：`rmdir`（只能刪除空目錄）、`find -delete`、`unlink`、`busybox rm`、`mv`、`git clean`、Python 的 `shutil.rmtree` 等。
+- 分次刪除家目錄的每一項，例如迴圈或 `find … -exec rm -rf {} \;`。
+- 系統目錄之下的目錄，例如 `/usr/bin`、`/etc/ssh`、`/mnt/c`；`/data`、`/work` 等自訂目錄；工作目錄本身。
+- 命令在同一次執行中先改掉攔截程式，或以 `LD_PRELOAD` 等變數改變它的行為。
+
+（對應 D-256）
 
 ### system prompt 注入執行環境（SA-249）
 

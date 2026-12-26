@@ -13,7 +13,9 @@ sys.path.insert(0, sys.argv[3])
 from qa_lib import *
 os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾
 
-ASK = r"Allow this action\?"
+ASK = r"1\. Yes[ \t]*\n[ \t]*(?:❯[ \t]*)?2\. No"    # SA-355 M12：核准改為 Yes／No 選單（舊：Allow this action?）
+def pick_no(c): c.tm("send-keys", "-t", c.tag, "-l", "2")     # 數字 2 = No（不送 Enter；選 No 會中斷回合）
+def pick_yes(c): c.tm("send-keys", "-t", c.tag, "Enter")      # Enter = 游標所在的 Yes（游標預設在第 1 項）
 MAN = ("--permission-mode", "default")
 PLAN = ("--permission-mode", "plan")
 DENIED = r"(?i)permission|denied|approval|not allowed|blocked"
@@ -95,7 +97,7 @@ def s8(label, mode, discard, interactive, answer, expect_remove, expect_prompts)
         s = wait_for(c, done2)
         prompts = len(re.findall(ASK, s))
         if prompts and answer:
-            c.key(answer)
+            (pick_no if answer == "n" else pick_yes)(c)
             wait_for(c, lambda s: s.count("T-DONE") >= 2)
     elif not interactive:
         c.run(*mode, "--resume", SID8(label), "-p", "go")
@@ -105,7 +107,7 @@ def s8(label, mode, discard, interactive, answer, expect_remove, expect_prompts)
     removed = not os.path.exists(wt)
     kept = os.path.exists(wt + "/untracked-s8.txt")
     ok = ready and entered and rc == 0 and st.startswith("??") and removed == expect_remove and kept == (not expect_remove) and prompts == expect_prompts \
-        and not re.search(REJ, enter) and (expect_remove or re.search(r"(?i)uncommitted|discard|permission|denied|approval", exitr) is not None)
+        and not re.search(REJ, enter) and (expect_remove or (answer == "n" and exitr == "(無結果)") or re.search(r"(?i)uncommitted|discard|permission|denied|approval", exitr) is not None)   # SA-355 M12：選 No 中斷回合，無 tool_result（舊：要有拒絕訊息）
     check("8/" + label, ok,
           "plan 模式 remove（%s，discard_changes=%s，互動答=%s）：進入=%s；shell touch rc=%s；前置 status「%s」；詢問次數=%s；ExitWorktree「%s」；移除=%s；未追蹤檔保留=%s；worktree 數 3→%d"
           % ("互動" if interactive else "-p", discard, answer, entered, rc, st, prompts, one(exitr, 220), removed, kept, wt_count(c)))

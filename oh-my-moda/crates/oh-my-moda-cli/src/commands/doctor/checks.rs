@@ -125,6 +125,16 @@ pub(super) fn auto_update_channel(settings: &[(PathBuf, Value)]) -> String {
         .to_string()
 }
 
+/// 執行 `rm` 時的檢查（REQ-328 FR-328-15）；無法使用時含原因。
+pub(super) fn rm_guard_line() -> String {
+    let status = match oh_my_moda_config::rm_guard::status() {
+        Some(Ok(dir)) => format!("active ({})", dir.display()),
+        Some(Err(reason)) => format!("failed, commands run without it ({reason})"),
+        None => "not supported on this platform".to_string(),
+    };
+    format!("- Check that stops rm from deleting your home directory or a system directory: {status}")
+}
+
 /// Fastest of 3 runs of `<shell> --version` (no startup files read).
 pub(super) fn shell_start_line() -> String {
     let shell = std::env::var("SHELL")

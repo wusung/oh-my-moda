@@ -51,7 +51,7 @@ BASE = "http://127.0.0.1:%d" % srv.server_address[1]
 clean = lambda b: re.sub(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[()][A-Z0-9]|\x1b[=>78]", "", b.decode("utf-8", "replace"))
 
 def tty(argv, env, cwd, answers):
-    """互動：送一則訊息；每次出現 [y/n] 依序回答。回傳 (畫面, 提示次數)"""
+    """互動：送一則訊息；每次出現核准選單（Do you want to proceed?）依序回答 answers（y→1 Yes、n→2 No）。回傳 (畫面, 提示次數)"""
     m, s = pty.openpty(); fcntl.ioctl(s, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 160, 0, 0))
     p = subprocess.Popen(argv, stdin=s, stdout=s, stderr=s, env=env, cwd=cwd, start_new_session=True, preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0))
     os.close(s); buf = b""; pos = 0; n = 0; sent = False; t0 = time.time(); quiet = t0
@@ -66,8 +66,8 @@ def tty(argv, env, cwd, answers):
             seg = clean(buf[pos:])
             if not sent:
                 if re.search(r"[>❯] ", seg) and time.time() - quiet > 1: os.write(m, b"go"); time.sleep(0.4); os.write(m, b"\r"); sent = True; pos = len(buf)
-            elif "[y/n]" in seg and time.time() - quiet > 0.4:
-                a = answers[min(n, len(answers) - 1)]; n += 1; pos = len(buf); os.write(m, a.encode()); time.sleep(0.2); os.write(m, b"\r")
+            elif "Do you want to proceed?" in seg and time.time() - quiet > 0.4:
+                a = answers[min(n, len(answers) - 1)]; n += 1; pos = len(buf); os.write(m, {"y": b"1", "n": b"2"}[a])   # SA-355 M12：核准選單數字鍵直接作答（1＝Yes、2＝No）；y、n 文字不作用，不送 Enter
             elif "SA153-DONE" in seg: break
     finally:
         try: os.killpg(p.pid, signal.SIGKILL)

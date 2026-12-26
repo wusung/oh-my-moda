@@ -1,0 +1,139 @@
+//! 核准選單（REQ-316 FR-316-08、26）：畫在底部區，取代進度列，最後一列的按鍵提示緊貼上分隔線。
+//!
+//! 按鍵由 `stdin_gate::menu` 處理，這裡只負責畫面。
+
+use super::{active, bar, layout, resize, term, BUSY};
+use crate::dialogue::paint;
+use crate::input_queue;
+use console::{measure_text_width, truncate_str};
+use oh_my_moda_ui::stdin_gate::menu::{Host, Menu};
+use oh_my_moda_ui::theme::{Color, ColorDepth};
+use std::sync::atomic::Ordering;
+
+/// 問題、選項與按鍵提示。
+#[derive(Debug, Default, Clone)]
+pub(super) struct View {
+    pub menu: Menu,
+    /// `None`：輸入列有草稿，選項沒有游標。
+    pub cursor: Option<usize>,
+}
+
+const HINT: &str = " esc to cancel";
+const HINT_DRAFTING: &str = " Send or clear your message to answer";
+/// 問題的續列；縮排比問題深，看得出是同一句。
+const QUESTION_INDENT: &str = "   ";
+
+impl View {
+    /// 最多 `max` 列（至少 3）。放不下時先縮短問題，再以 `↑ N more lines` 代替看不到的選項；
+    /// 問題、游標所在的選項與按鍵提示一定保留。
+    pub fn rows(&self, width: usize, max: usize, depth: ColorDepth) -> Vec<String> {
+        let options = &self.menu.options;
+        let room = max.saturating_sub(1).max(2); // 按鍵提示一列
+        let mut out = question(&self.menu.question, width, room.saturating_sub(options.len()).max(1));
+        out.extend(self.options(width, room - out.len(), depth));
+        out.push(paint(Color::Muted, &fit(if self.cursor.is_some() { HINT } else { HINT_DRAFTING }, width), depth));
+        out
+    }
+
+    fn options(&self, width: usize, room: usize, depth: ColorDepth) -> Vec<String> {
+        let options = &self.menu.options;
+        let current = self.cursor.unwrap_or(0);
+        // 看不到的選項各佔一列說明；只剩一列時只有游標所在的選項。
+        let (mut first, mut last) = (0, options.len());
+        while last - first + usize::from(first > 0) + usize::from(last < options.len()) > room && last - first > 1 {
+            if last - 1 > current { last -= 1 } else { first += 1 }
+        }
+        let more = |arrow, hidden| paint(Color::Muted, &fit(&format!("   {arrow} {hidden} more lines"), width), depth);
+        let mut out = Vec::new();
+        if first > 0 && room > 1 {
+            out.push(more('↑', first));
+        }
+        for (i, label) in options.iter().enumerate().take(last).skip(first) {
+            let selected = self.cursor == Some(i);
+            let row = fit(&format!(" {} {}. {label}", if selected { "❯" } else { " " }, i + 1), width);
+            out.push(if selected { paint(Color::Accent, &row, depth) } else { row });
+        }
+        if last < options.len() && out.len() < room {
+            out.push(more('↓', options.len() - last));
+        }
+        out
+    }
+
+    /// 完整顯示需要的列數。
+    pub fn height(&self, width: usize) -> usize {
+        question(&self.menu.question, width, usize::MAX).len() + self.menu.options.len() + 1
+    }
+}
+
+/// 問題在空白處折行，最多 `max` 列；放不下時縮短，仍以 `?` 結尾。
+fn question(text: &str, width: usize, max: usize) -> Vec<String> {
+    let mut rows = vec![" ".to_string()];
+    for word in text.split_inclusive(' ') {
+        let used = measure_text_width(rows.last().map_or("", String::as_str));
+        if used + measure_text_width(word.trim_end()) >= width && !rows.last().is_some_and(|row| row.trim().is_empty()) {
+            rows.push(QUESTION_INDENT.to_string());
+        }
+        for ch in word.chars() {
+            let used = measure_text_width(rows.last().map_or("", String::as_str));
+            if used + measure_text_width(ch.encode_utf8(&mut [0; 4])) >= width {
+                if ch == ' ' {
+                    continue; // 折行處放不下的空白不顯示
+                }
+                rows.push(QUESTION_INDENT.to_string());
+            }
+            if let Some(row) = rows.last_mut() {
+                row.push(ch);
+            }
+        }
+    }
+    if rows.len() > max {
+        rows.truncate(max.max(1));
+        if let Some(row) = rows.last_mut() {
+            *row = format!("{}…?", truncate_str(row.trim_end(), width.saturating_sub(3), ""));
+        }
+    }
+    rows.into_iter().map(|row| row.trim_end().to_string()).collect()
+}
+
+fn fit(text: &str, width: usize) -> String {
+    truncate_str(text, width.saturating_sub(1), "…").into_owned()
+}
+
+/// 由 `stdin_gate::menu` 呼叫的函式。
+pub(super) fn host() -> Host {
+    Host { rows_above, draw, idle, absorb: || input_queue::absorb(true) }
+}
+
+/// 只有回合進行中、底部區在使用時才顯示選單。
+fn usable() -> bool {
+    BUSY.load(Ordering::SeqCst) && active()
+}
+
+fn rows_above(menu: &Menu) -> Option<usize> {
+    let size = term::size().filter(|size| usable() && layout::fits(*size))?;
+    let mut content = bar().content.clone();
+    content.menu = Some(View { menu: menu.clone(), cursor: Some(0) });
+    Some(usize::from(size.1).saturating_sub(layout::compose(&content, size).rows.len()))
+}
+
+fn draw(menu: &Menu, cursor: Option<usize>) -> bool {
+    if !usable() {
+        return false;
+    }
+    let mut b = bar();
+    b.content.menu = Some(View { menu: menu.clone(), cursor });
+    b.load_input();
+    if !b.hide_while_resizing() {
+        b.paint();
+    }
+    drop(b);
+    active()
+}
+
+fn idle() -> bool {
+    resize::tick_prompt();
+    usable()
+}
+
+#[cfg(test)]
+mod tests;

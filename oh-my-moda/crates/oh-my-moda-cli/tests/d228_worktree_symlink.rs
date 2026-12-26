@@ -13,7 +13,8 @@ const REFUSED_ENTER: &str = "Entering worktree outside .claude/worktrees/ not al
 const REFUSED_CREATE: &str = "Refusing to create worktree";
 const ENTERED: &str = "Switched to existing worktree";
 const CREATED: &str = "Created worktree";
-const QUESTION: &str = "Allow this action? [y/n]: ";
+/// 核准選單的第一個選項（REQ-316）。
+const MENU: &str = "❯ 1. Yes";
 const STATE: &str = ".enter_worktree_state.json";
 const BYPASS: [&str; 2] = ["--permission-mode", "bypassPermissions"];
 
@@ -296,7 +297,8 @@ fn ask(sb: &Sandbox, prompt: &str, answer: &[u8], done: &str) -> String {
     pty.send(prompt.as_bytes());
     std::thread::sleep(std::time::Duration::from_millis(300));
     pty.send(b"\r");
-    pty.wait_text(QUESTION);
+    pty.wait_text(MENU);
+    std::thread::sleep(std::time::Duration::from_millis(300)); // 選單畫出的同時送達的按鍵不算回答
     assert!(!sb.requests().iter().any(|r| r.contains("tool_result")), "回答之前不得進入");
     pty.send(answer);
     d114_support::wait_for(done, || sb.requests().iter().any(|r| r.contains(done)));
@@ -305,7 +307,7 @@ fn ask(sb: &Sandbox, prompt: &str, answer: &[u8], done: &str) -> String {
 
 #[test]
 fn l6_outside_link_asks_first() {
-    for (answer, entered) in [(b"n\r", false), (b"y\r", true)] {
+    for (answer, entered) in [(&b"\x04"[..], false), (b"1", true)] {
         let sb = sandbox();
         add_worktree(&sb, "ext", "outside/wt");
         link(&sb, "outside/wt", "proj/.claude/worktrees/evil");
@@ -327,7 +329,7 @@ fn l6_outside_worktrees_dir_is_not_written_and_can_be_left() {
     let target = sb.path("other/new.txt");
     let prompt = format!("{ENTER_PATH}.claude/worktrees/evil; {THEN_WRITE}{}; {THEN_EXIT}", target.display());
     let returned = format!("Returned to original directory: {}", sb.path("proj").display());
-    let requests = ask(&sb, &prompt, b"y\r", &returned);
+    let requests = ask(&sb, &prompt, b"1", &returned);
     assert!(requests.contains(ENTERED) && requests.contains("worktree isolation blocks access"), "{requests}");
     assert!(!target.exists());
     assert_eq!(tree(&sb, "outside"), before, "worktree 保留，也沒有狀態檔");

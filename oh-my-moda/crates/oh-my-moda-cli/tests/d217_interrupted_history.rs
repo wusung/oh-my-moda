@@ -64,7 +64,7 @@ fn prompt_interrupted_by_ctrl_c_keeps_a_result() {
         let (stub, port) = Stub::start(vec![wire(vec![bash("t1", "touch ran")])]);
         let mut tui = Tui::start(&sb, port, BAR, &[]);
         tui.send("go\r");
-        tui.wait_count(ASK, 1);
+        tui.wait_menu("Bash command", 1);
         tui.send(CTRL_C);
         let body = next_request(&mut tui, &stub, 2);
         assert!(result(&body, "t1").contains("not executed"), "{body:#}");

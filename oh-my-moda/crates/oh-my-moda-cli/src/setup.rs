@@ -411,6 +411,7 @@ pub(crate) fn apply_config_overrides(args: &mut Args, config: &Value) {
 /// REQ-022: 載入 `--config` 設定檔並套用覆寫；設定檔缺失或格式錯誤時
 /// 印出 `Error: invalid config file` 並以非零退出碼結束。
 pub(crate) fn apply_config(args: &mut Args) {
+    oh_my_moda_config::rm_guard::clean_up(); // D-256
     // SA-017／REQ-050 FR-050-01：受限模式的環境變數在設定檔載入之前讀一次；設定檔的 env 不能啟用或關閉。
     args.restricted |= env_enables("OMMD_RESTRICTED") || env_enables("CLAUDE_CODE_RESTRICTED");
     if let Some(path) = args.config.as_deref() {

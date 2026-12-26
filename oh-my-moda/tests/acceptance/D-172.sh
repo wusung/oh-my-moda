@@ -363,7 +363,7 @@ def t_23():
     check("23", not leaks and all(ctl_ok), "隔離 PID＋控制終端機：列舉範圍 %d 種寫法洩漏標記的=%s；對照 %s 看得到標記=%s（須全部 True，否則測試無效）" % (len(forms), leaks or "無", ctl, ctl_ok))
 
 # ---------------- AC-304-11、AC-304-20（互動段）：pty ----------------
-ASK = r"Allow this action\? \[y/n\]"
+ASK = r"Allow this action\?|Do you want to [^\n]*\?"   # v0.12.0：選單問題列（REQ-316 畫面表）或文字詢問
 def pty(tag, cmd, user=None):
     c = Case(tag, answer=seq([cmd]), env={"OMMD_TRUST_WORKSPACE": "1"}, **({"user": user} if user is not None else {}))
     for p, v in SEC.items():
@@ -380,7 +380,7 @@ def pty(tag, cmd, user=None):
             break
         time.sleep(0.5)
     if asked:
-        c.key("n"); time.sleep(2)
+        c.tm("send-keys", "-t", c.tag, "-l", "2"); time.sleep(2)   # 選 No（數字鍵 2，不送 Enter）
     return c, ready, asked, len(c.results)
 
 def t_pty():

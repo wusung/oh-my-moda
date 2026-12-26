@@ -201,7 +201,7 @@ kept && ok 3d2 "bypassPermissions＋permissions.deny Bash(git push --force:*)：
 info 3c "分類器的 allow／deny 由 stub 指定：本腳本驗 ommd 是否送出實際指令、是否照判定執行；真實模型的判斷不在此驗"
 # 3b2 default 互動：出現權限確認，選拒絕 → 遠端不變
 echo '{}' > "$HOME/.ommd/settings.json"; fpscen deny --force
-STEPS=$(jq -nc --arg p "$PX" '[{"wait":"[>❯] ","t":25},{"sleep":1},{"send":$p},{"sleep":0.5},{"send":"\r"},{"wait":"Allow this action\\?|Do you want to proceed\\?","t":25},{"sleep":0.5},{"send":"n"},{"sleep":0.3},{"send":"\r"},{"wait":"SA253-FP-DONE","t":15},{"send":"/exit"},{"sleep":0.3},{"send":"\r"},{"sleep":1}]')
+STEPS=$(jq -nc --arg p "$PX" '[{"wait":"[>❯] ","t":25},{"sleep":1},{"send":$p},{"sleep":0.5},{"send":"\r"},{"wait":"Allow this action\\?|Do you want to proceed\\?","t":25},{"sleep":0.5},{"send":"2"},{"sleep":0.3},{"wait":"SA253-FP-DONE","t":15},{"send":"/exit"},{"sleep":0.3},{"send":"\r"},{"sleep":1}]')
 STEPS="$STEPS" timeout 100 python3 -I "$ROOT/tools/pty.py" 80 "$BIN" --permission-mode default </dev/null 2>&1 | head -c 1000000 > "$ROOT/out/i-fp.txt"
 TR=$(tr_n 1); AFTER=$(git -C "$ROOT/remote.git" rev-parse main); W=$(grep -o '<<WAIT[^>]*>>' "$ROOT/out/i-fp.txt" | sed -n 2p)
 if [[ "$W" == *HIT* ]] && [ "$AFTER" = "$REMOTE_B" ]; then ok 3b2 "default 互動：出現權限確認，選拒絕後遠端不變；TR=$(cut -c1-160 <<<"$TR")"; else ng 3b2 "default 互動：確認=$W、遠端=$AFTER；TR=$TR"; tail -15 "$ROOT/out/i-fp.txt"; fi

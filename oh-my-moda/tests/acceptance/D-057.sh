@@ -204,20 +204,20 @@ run c '{}' "{\"tool\":\"write\",\"path\":\"$F\"}" --permission-mode acceptEdits 
 echo "== e 互動模式（PTY）--permission-mode plan：狀態行"
 F="$ROOT/proj/d057-e.txt"; rm -f "$F"
 pty() { local tag=$1 st=$2; shift 2; printf '%s\n' "$st" > "$SETTINGS"; printf '%s\n' "{\"tool\":\"write\",\"path\":\"$F\"}" > "$SCEN"; rm -f "$ROOT/req"/*
-  STEPS='[{"wait":"[>❯] ","t":25},{"sleep":2},{"mark":"START"},{"send":"write d057-e.txt"},{"sleep":0.5},{"send":"\r"},{"wait":"Allow this action|D057-DONE","t":20},{"sleep":1},{"mark":"ASK"},{"send":"n"},{"sleep":0.3},{"send":"\r"},{"wait":"D057-DONE","t":20},{"sleep":2},{"mark":"TURN"},{"send":"/status"},{"sleep":0.5},{"send":"\r"},{"sleep":3},{"mark":"END"},{"send":"/exit"},{"sleep":0.5},{"send":"\r"},{"sleep":3}]' \
+  STEPS='[{"wait":"[>❯] ","t":25},{"sleep":2},{"mark":"START"},{"send":"write d057-e.txt"},{"sleep":0.5},{"send":"\r"},{"wait":"Allow this action|Do you want to [^\\n]*\\?|D057-DONE","t":20},{"sleep":1},{"mark":"ASK"},{"send":"2"},{"sleep":2},{"mark":"TURN"},{"send":"/status"},{"sleep":0.5},{"send":"\r"},{"sleep":3},{"mark":"END"},{"send":"/exit"},{"sleep":0.5},{"send":"\r"},{"sleep":3}]' \
     timeout 150 python3 -I "$ROOT/tools/pty.py" 120 "$BIN" "$@" </dev/null 2>&1 | head -c 1000000 > "$OUT/$tag.screen"
   summarize; mkdir -p "$OUT/$tag.req"; cp "$ROOT/req"/* "$OUT/$tag.req/" 2>/dev/null
   # 狀態行要取整行：先去掉分隔線再取，不能只截畫面前 200 字元（SA-210 版面的分隔線就佔滿了）
   BAR=$(sed 's/─\+//g' "$OUT/$tag.screen" | grep -E '⏵|⏸|esc to interrupt|Shift\+Tab' | tr -s ' ' | sort -u | paste -sd'|')
   STS=$(sed -n '/<<MARK TURN>>/,/<<MARK END>>/p' "$OUT/$tag.screen" | grep -iE 'mode|permission' | tr -s ' ' | head -4 | paste -sd'|' | cut -c1-240)
   ASK=$(sed -n '/<<MARK START>>/,/<<MARK ASK>>/p' "$OUT/$tag.screen" | grep -oE '(Plan|Manual|AcceptEdits) mode[^\n]{0,60}' | head -1)
-  echo "    [$tag] 審批提示：「${ASK:-無}」（回 n）"
+  echo "    [$tag] 審批提示：「${ASK:-無}」（選 No＝數字鍵 2）"
   echo "    [$tag] 狀態行：「$BAR」；/status 模式列：「${STS:-無}」；檔案寫出=$([ -e "$F" ] && echo 是 || echo 否)；tool_result=「$(tr '\n' ' ' <<<"$TR" | cut -c1-160)」"; }
 pty e '{}' --permission-mode plan
 E_BAR=$BAR; E_STS=$STS; E_ASK=$ASK; E_TR=$TR; E_FILE=$([ -e "$F" ] && echo 是 || echo 否); rm -f "$F"
 pty ec '{}'
 { grep -q 'plan mode on' <<<"$E_BAR" && ! grep -q 'plan mode on' <<<"$BAR"; } && ok e1 "互動狀態行顯示 plan：「$E_BAR」（對照不帶旗標：「$BAR」）" || ng e1 "互動狀態行未顯示 plan：「$E_BAR」（對照不帶旗標：「$BAR」）"
-{ [ "$E_FILE" = 否 ] && grep -q '^Plan mode' <<<"$E_ASK" && ! grep -q '^Plan mode' <<<"$ASK"; } && ok e2 "互動 --permission-mode plan 實際生效：Write 審批理由「$E_ASK」（不帶旗標為「$ASK」），回 n 後未寫檔；與 -p b1 同為 Plan mode 理由（-p 無法詢問、直接拒絕）｜tool_result=「$(tr '\n' ' ' <<<"$E_TR" | cut -c1-120)」" \
+{ [ "$E_FILE" = 否 ] && grep -q '^Plan mode' <<<"$E_ASK" && ! grep -q '^Plan mode' <<<"$ASK"; } && ok e2 "互動 --permission-mode plan 實際生效：Write 審批理由「$E_ASK」（不帶旗標為「$ASK」），選 No 後未寫檔；與 -p b1 同為 Plan mode 理由（-p 無法詢問、直接拒絕）｜tool_result=「$(tr '\n' ' ' <<<"$E_TR" | cut -c1-120)」" \
   || ng e2 "互動 plan：審批理由「${E_ASK:-無}」對照「${ASK:-無}」、檔案寫出=$E_FILE"
 info e3 "/status 模式列：plan 旗標「${E_STS:-無}」；不帶旗標「${STS:-無}」"
 

@@ -173,7 +173,7 @@ impl Sandbox {
             .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
             .env("OMMD_AUTH_TOKEN", "test-fake-token")
             .env("NO_PROXY", "127.0.0.1")
-            .env("TERM", "xterm-256color")
+            .env("TERM", "dumb") // 文字詢問；選單由 sa355_approval_menu 涵蓋
             .env("LC_ALL", "C.UTF-8");
         if self.managed {
             cmd.env("OMMD_MANAGED_SETTINGS_FILE", self.root.join("managed.json"));

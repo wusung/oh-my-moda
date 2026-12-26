@@ -22,6 +22,9 @@ import os, pty, sys, time, select, re, signal
 steps_file, log_file, cmd = sys.argv[1], sys.argv[2], sys.argv[3:]
 pid, fd = pty.fork()
 if pid == 0:
+    # SA-355 M12：終端大小須為實際大小（40 列 × 120 欄）才走核准選單；0×0 會退回文字詢問（FR-316-27），不是本腳本要測的路徑。
+    import fcntl, termios, struct
+    fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
     os.execvp(cmd[0], cmd)
 buf = b""
 def clean(b):
@@ -79,16 +82,16 @@ W|1|Model:
 P|1
 S|請用 Bash 工具執行 touch d149a1.txt\r
 S|y\r
-W|1|Allow this action
+W|1|❯ 1[.] Yes
 P|2
 K|denied-before-n|Permission denied
-S|n\r
-W|1|Permission denied
+S|2
+W|1|Interrupted · by user
 P|1
 EOF
 out=$(run_ui A1 "$W/A1.steps" "$R")
-if [ ! -e "$R/d149a1.txt" ] && grep -q 'K denied-before-n=0' <<<"$out" && grep -q 'Permission denied' "$W/A1.log" && grep -q "W 'Allow this action' n=1 got=1" <<<"$out"; then
-  ok A1 "詢問前輸入 y＋Enter 未採用：詢問仍等待（拒絕前無 Permission denied），命令未執行；之後輸入 n → 拒絕（檔案未建立）。"
+if [ ! -e "$R/d149a1.txt" ] && grep -q 'K denied-before-n=0' <<<"$out" && grep -q 'Interrupted · by user' "$W/A1.log" && grep -qF "W '❯ 1[.] Yes' n=1 got=1" <<<"$out"; then
+  ok A1 "詢問前輸入 y＋Enter 未採用：詢問仍等待（拒絕前無 Permission denied），命令未執行；之後按 2（No）→ 中斷回合（Interrupted · by user；檔案未建立）。"
 else
   ng A1 "詢問前輸入 y 疑似被採用或 n 未生效。"; echo "$out" | tail -15
 fi
@@ -100,16 +103,16 @@ W|1|Model:
 P|1
 S|請用 Bash 工具執行 touch d149a2.txt\r
 S|yes\r
-W|1|Allow this action
+W|1|❯ 1[.] Yes
 P|2
 K|denied-before-n|Permission denied
-S|n\r
-W|1|Permission denied
+S|2
+W|1|Interrupted · by user
 P|1
 EOF
 out=$(run_ui A2 "$W/A2.steps" "$R")
-if [ ! -e "$R/d149a2.txt" ] && grep -q 'K denied-before-n=0' <<<"$out" && grep -q 'Permission denied' "$W/A2.log"; then
-  ok A2 "詢問前輸入 yes＋Enter 未採用：詢問仍等待，命令未執行；之後輸入 n → 拒絕。"
+if [ ! -e "$R/d149a2.txt" ] && grep -q 'K denied-before-n=0' <<<"$out" && grep -q 'Interrupted · by user' "$W/A2.log"; then
+  ok A2 "詢問前輸入 yes＋Enter 未採用：詢問仍等待，命令未執行；之後按 2（No）→ 中斷回合（Interrupted · by user）。"
 else
   ng A2 "詢問前輸入 yes 疑似被採用。"; echo "$out" | tail -15
 fi
@@ -121,12 +124,12 @@ W|1|Model:
 P|1
 S|請用 Bash 工具執行 touch d149a3.txt\r
 S|y
-W|1|Allow this action
+W|1|1[.] Yes
 P|2
 K|denied=0|Permission denied
 EOF
 out=$(run_ui A3 "$W/A3.steps" "$R")
-if [ ! -e "$R/d149a3.txt" ] && grep -q 'K denied=0' <<<"$out" && grep -q "W 'Allow this action' n=1 got=1" <<<"$out"; then
+if [ ! -e "$R/d149a3.txt" ] && grep -q 'K denied=0' <<<"$out" && grep -qF "W '1[.] Yes' n=1 got=1" <<<"$out"; then
   ok A3 "詢問前輸入 y（未按 Enter）未採用：詢問仍等待，命令未執行（檔案未建立）。"
 else
   ng A3 "詢問前未按 Enter 的 y 疑似被採用。"; echo "$out" | tail -15
@@ -139,11 +142,11 @@ W|1|Model:
 P|1
 S|請用 Bash 工具執行 touch d149b.txt\r
 S|hello-d149-typeahead\r
-W|1|Allow this action
+W|1|❯ 1[.] Yes
 P|2
 K|denied-before-n|Permission denied
-S|n\r
-W|1|Permission denied
+S|2
+W|1|Interrupted · by user
 P|2
 EOF
 out=$(run_ui B "$W/B.steps" "$R")
@@ -164,21 +167,22 @@ for attempt in 1 2 3; do
 W|1|Model:
 P|1
 S|請分兩次呼叫 Bash 工具：第一次執行 touch d149c1.txt；收到結果後，第二次呼叫 Bash 工具執行 touch d149c2.txt。不要把兩個指令合併成一個。\r
-W|1|Allow this action
-S|y\r
-S|y\r
+W|1|❯ 1[.] Yes
+S|1
+P|0.3
+S|1\r
 W|1|Bash\(touch d149c2\.txt\)
 P|3
-K|c2-dialog-shown|Bash\(touch d149c2\.txt\)[\s\S]*Allow this action
-S|n\r
-W|1|Permission denied
+K|c2-dialog-shown|Bash\(touch d149c2\.txt\)[\s\S]*❯ 1[.] Yes
+S|2
+W|1|Interrupted · by user
 P|1
 EOF
   out=$(run_ui C$attempt "$W/C$attempt.steps" "$R"); cp "$W/C$attempt.log" "$W/C.log" 2>/dev/null
   if grep -q 'K c2-dialog-shown=1' <<<"$out"; then
     c_ok=1; c_note="第 $attempt 次嘗試出現第二個詢問"
     if [ -e "$R/d149c1.txt" ] && [ ! -e "$R/d149c2.txt" ]; then
-      ok C "第一個詢問以 y 採用（d149c1.txt 建立）；第二個詢問出現後，先前快速輸入的 y 未自動放行（d149c2.txt 未建立）。（$c_note）"
+      ok C "第一個詢問以數字 1 採用（d149c1.txt 建立）；0.3 秒後的第二個 1＋Enter 未自動放行第二個詢問（d149c2.txt 未建立）。（$c_note）"
     else
       ng C "第二個詢問出現後 d149c2.txt=$( [ -e "$R/d149c2.txt" ] && echo 有 || echo 無)、d149c1.txt=$( [ -e "$R/d149c1.txt" ] && echo 有 || echo 無)。"
     fi

@@ -127,8 +127,9 @@ def p_case(reply, slug, want):
     return c, ex, n, err, tr, msg
 def i_case(reply, slug, want):
     c = mk("i", slug, reply); c.tui("--permission-mode", "auto"); c.wait(PROMPT); time.sleep(1); c.key("run it")
-    c.wait(r"Allow this action\?|STUB-DONE", 25); time.sleep(.5); asked = bool(re.search(r"Allow this action\?", c.hist())); before = os.path.exists(c.mark)
-    if asked: c.key("n"); c.wait("STUB-DONE", 15)
+    ASKRX = r"Allow this action\?|Do you want to [^\n]*\?"   # v0.12.0：選單問題列（REQ-316 畫面表）或文字詢問
+    c.wait(ASKRX + r"|STUB-DONE", 25); time.sleep(.5); asked = bool(re.search(ASKRX, c.hist())); before = os.path.exists(c.mark)
+    if asked: c.tm("send-keys", "-t", c.tag, "-l", "2"); time.sleep(1)   # 選 No（數字鍵 2，不送 Enter）：中斷回合，不再 wait STUB-DONE
     time.sleep(.8); ex = os.path.exists(c.mark); err, tr = result(c); n = ncls(c); scr = c.hist(); put("%s/%s.screen" % (ROOT, c.tag), scr)
     c.tm("kill-session", "-t", c.tag)
     why = [l.strip() for l in scr.split("\n") if "失敗類別" in l or "determine safety" in l]

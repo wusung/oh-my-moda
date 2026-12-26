@@ -141,6 +141,17 @@ impl Policy {
         let hidden = hidden.into_iter().filter(|p| !needed(p)).collect();
         Ok(Self { writable, visible, read_only, hidden, links, roots, shared })
     }
+
+    /// `rm` 的攔截程式所在的目錄：不論設定，一律看得到而不可寫（REQ-328 FR-328-14）。
+    pub fn with_rm_guard(mut self, dir: Option<&Path>) -> Self {
+        if let Some(dir) = dir {
+            self.writable.retain(|path| !path.starts_with(dir));
+            self.hidden.retain(|path| !path.starts_with(dir));
+            self.visible.push(dir.to_path_buf());
+            self.read_only.push(dir.to_path_buf());
+        }
+        self
+    }
 }
 
 /// `path` 存在（懸空的連結也算）。途中與它本身若是已登記的連結，以登記為準：另一個命令可能正好移除了它。

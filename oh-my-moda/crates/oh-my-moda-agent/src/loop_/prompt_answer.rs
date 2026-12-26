@@ -4,18 +4,18 @@
 //! - `host`（`User`）：
 //!   - `--print`（`headless`）且有 `prompt_tool`：呼叫該 MCP 工具，依回傳 `behavior` 放行／拒絕；
 //!   - `--print` 無 handler：直接拒絕，tool_result 含「needs approval」（對標 CC P1）；
-//!   - 互動模式：終端 y/n 詢問（非 TTY 時 fail-fast 拒絕，FR-153-02）。
+//!   - 互動模式：在終端詢問，見 `terminal_prompt`（非 TTY 時 fail-fast 拒絕，FR-153-02）。
 //! - 舊值 `auto`：自動核准。
 
 use super::merge_args::merge_global_args;
-use super::AgenticLoop;
-use crate::approval_prompt::{self, FileChange, Request, Screen};
+use super::{terminal_prompt, AgenticLoop};
+use crate::approval_prompt::{FileChange, Request};
 use oh_my_moda_config::permission_prompts::NONE_DENIED_MESSAGE;
 use oh_my_moda_config::settings::{PermissionPrompts, Settings};
 use oh_my_moda_hooks::hook::tool_input::{from_claude_input, to_claude_input};
 use oh_my_moda_model::traits::ToolCall;
 use serde_json::{json, Value};
-use std::io::{IsTerminal, Write};
+use std::io::IsTerminal;
 
 /// 權限提示的回答。
 pub(super) enum PromptAnswer {
@@ -158,7 +158,7 @@ impl AgenticLoop {
         let change = FileChange::read(&call.name, &args);
         let about = self.tools.get(&call.name).map(|t| t.description()).unwrap_or_default();
         let request = Request { tool: &call.name, args: &args, about: &about, reason, change: change.as_ref() };
-        terminal_prompt(|| approval_prompt::question(label, &request, Screen::current())).await
+        terminal_prompt::ask(label, &request).await
     }
 
     /// 呼叫 `--permission-prompt-tool`（經本 session 的 MCP 連線，沿用 `--mcp-config` allow-list）。
@@ -181,43 +181,6 @@ impl AgenticLoop {
                 answer => answer,
             },
             Err(e) => fail(format!("{e:#}")),
-        }
-    }
-}
-
-/// 終端 y/n 詢問；EOF 或讀取錯誤視為拒絕。
-async fn terminal_prompt(question: impl Fn() -> String) -> Result<bool, anyhow::Error> {
-    loop {
-        let question = question();
-        let read_result = tokio::task::spawn_blocking(move || -> std::io::Result<(usize, String)> {
-            let mut input = String::new();
-            let n = oh_my_moda_ui::stdin_gate::ask_line(|| crate::loop_helpers::show_question(&question), &mut input)?;
-            Ok((n, input))
-        })
-        .await?;
-        let input = match read_result {
-            // EOF on stdin (non-interactive environments) defaults to deny.
-            Ok((0, _)) => {
-                eprintln!("stdin closed; denying permission by default");
-                return Ok(false);
-            }
-            Ok((_, input)) => {
-                // When kernel ECHO is off (not the default since D-018), echo the answer line ourselves.
-                if crate::loop_helpers::stdin_echo_suspended() {
-                    print!("{input}");
-                    let _ = std::io::stdout().flush();
-                }
-                input.trim().to_lowercase()
-            }
-            Err(_) => {
-                crate::loop_helpers::wait_if_escaped().await;
-                return Ok(false);
-            }
-        };
-        match input.as_str() {
-            "y" | "yes" => return Ok(true),
-            "n" | "no" => return Ok(false),
-            _ => println!("Please enter 'y' for yes or 'n' for no."),
         }
     }
 }

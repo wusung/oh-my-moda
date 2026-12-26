@@ -20,6 +20,16 @@ pub(crate) const FILES: [&str; 41] = [
     "lefthook.yml", "maven-wrapper.properties", "ommd.json", "ommd.yaml", "ommd.yml", "pyrightconfig.json",
 ];
 
+/// 執行 `rm` 時攔截的系統目錄：`/` 下第一層的名稱（REQ-328 FR-328-02 b），存在時才算。
+///
+/// 執行前的判定另有兩份：路徑已知時是 `/` 下的任何一層（[`is_top_level`]），含變數時是
+/// `unknown.rs` 的名稱清單（REQ-289 f-1）。與後者相比，這裡沒有 `proc`、`cores`、`lost+found`，
+/// 另有 `libx32`，照 Claude Code 的實測結果。
+pub(crate) const SYSTEM_DIRS: [&str; 28] = [
+    "Applications", "Library", "System", "Users", "Volumes", "bin", "boot", "dev", "etc", "home", "lib", "lib32", "lib64", "libx32", "media",
+    "mnt", "nix", "opt", "private", "root", "run", "sbin", "snap", "srv", "sys", "tmp", "usr", "var",
+];
+
 /// `.claude/worktrees/<名稱>` 內的檔案是否不因 `.claude` 這一層而受保護。
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Worktrees<'a> {

@@ -118,3 +118,18 @@
 - platform 通知 PR #806 合入：merge `a036d9e78`；報告 `e2786c91f`（`docs/test-reports/REGRESS-37f7cf48f.md`、`docs/qa/REGRESS-37f7cf48f.md` 的「## PR #806」一節）。lead 核對：兩者皆在 main 內；`gh pr view 806` → MERGED。
 - 分支 `REGRESS-37f7cf48f-rel-swe-20262407` 的 worktree 已移除。`git worktree list` 另有 `REGRESS-37f7cf48f-rel-swe-20262395`（分支同名前綴，不同 TaskID 派工），不屬本次，lead 不動，待 platform 確認。
 - 排程中 REGRESS-37f7cf48f 項目撤銷。**Done：** REGRESS-37f7cf48f 結案。
+
+### 排程追加：SA-407（Low，lead，2026-12-26）
+- PM 採用 REQ-344（`06b35efa8`），backlog 新增 SA-407（Pending、Low，commit `40d8ff885`，已核對）。範圍：六個既有鍵只讀取與驗證，不依賴歸屬 REQ 實作；OQ-1 `/config` 不顯示未實作的鍵；OQ-2 `voiceEnabled` 只讀取、不生效、不報錯。
+- **不立即派**：swe 3/4（`swe-20262447`、`swe-20262449`、`swe-20262453`），扣除 Redo 保留後 Pending 無空位。Low 優先度，排在所有 High／Highest 之後。
+- **排序（不含已結案）：** D-287（執行中）→ D-177 Redo → D-114 Redo → SA-383 → D-288 → D-291 → D-289 → D-290 → D-293 → D-292 → SA-384（待改 Pending）→ D-243 → **SA-407（Low）**。
+- 另五鍵（allowedProviders 等）待 PM 另案，尚未入 backlog，不排程。
+- **Done：** SA-407 排程完成，待名額。
+
+### 結案：D-256（#785）已合入；D-220 前置解除（lead，2026-12-26）
+- platform 通知 PR #785 合入：merge `3bd073407`。lead 核對：`git merge-base --is-ancestor` 在 main 內；`gh pr view 785` → MERGED。
+- **D-220 前置已滿足**（派出條件為 #785 合入）。派工單 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-220-lead.md`（草稿 `f17707bd2`，含 a06 斷言）。
+- **名額：** swe 3/4（`swe-20262447`、`swe-20262449`、`swe-20262454`），其中 SA-383 占一格 Pending，剩餘一格保留給 Redo，D-220 **暫不派**。
+- **排序插入：** SA-383 之後、D-288 之前 → D-220（High，v0.12.0）。
+- **#736（D-225）：** 歸屬 chat（使用者 2026-12-26 指示，在原 worktree 修，不派 swe），不在 swe 排程。
+- **Done：** D-256 結案；D-220 排程插入，待名額。

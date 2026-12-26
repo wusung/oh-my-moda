@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-838-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** f62b1251aba7a9474bd86cd0a08a91f557a10be1
+**Review：** PASS
+
+改動僅限 `oh-my-moda/crates/oh-my-moda-cli/tests/d226_sandbox_links.rs`。`hold` 產生的腳本字串與修改前相同，其他呼叫者行為不變。`repeated_swaps_never_reach_another_session` 的背景迴圈在 4 次會話期間持續執行，`finish()` 寫入 `work/done` 後停止（腳本的相對路徑 `done` 即該檔），`wait` 確保迴圈結束後命令才返回。原有斷言全部保留。本次為只讀靜態審查，未執行測試。
+
+**備註：**
+- 根因（收尾時迴圈與還原競爭）是推論，PR 說明未附直接證據。修前失敗率為 1/50；以同一失敗率估算，未修正時連跑 50 次全過的機率約 36%，因此「50/50 通過」不足以單獨證明已修復。若同一斷言再失敗，需重查根因，含產品端還原邏輯。
+- PR 說明記載 `d114_git_matrix` 兩項單獨重跑仍失敗，且未在 base 上對照。本 PR 未改該檔；由 CI 判定，必要時另開任務查證。

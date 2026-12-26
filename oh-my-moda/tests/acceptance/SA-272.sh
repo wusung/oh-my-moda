@@ -101,10 +101,10 @@ script -qec "timeout 60 $BIN --model moda --mcp-config mcp.json 'CALL-REPO:acme-
 SPID=$!; exec 3>"$FIFO"
 clean() { sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' "$RAW" | tr '\r' '\n'; }
 flat() { tr -d '[:space:]'; }   # D-180 起核准提示會折行並縮排：去掉所有空白後比對，規則全文一字都不能少
-asked=0; for _ in $(seq 1 80); do clean | grep -q 'Allow this action' && { asked=1; break; }; sleep 0.5; done
+asked=0; for _ in $(seq 1 80); do clean | grep -qE 'Allow this action|Do you want to .*\?' && { asked=1; break; }; sleep 0.5; done
 early=$(cat calls.log)   # 回答前 server 不得收到呼叫
 press() { ( printf "$1" >&3 ) 2>/dev/null; }   # 子 shell：session 已結束時的 SIGPIPE 不中斷本腳本
-[ $asked = 1 ] && { sleep 1; press 'y\r'; }
+[ $asked = 1 ] && { sleep 1; if clean | grep -q '\[y/n\]'; then press 'y\r'; else press '1'; fi; }   # v0.12.0：文字詢問（小終端，script 視窗 0×0）答 y；選單答 Yes（數字鍵 1，不送 Enter）
 went=0; for _ in $(seq 1 40); do grep -qx 'CALL create_pull_request acme-web' calls.log && { went=1; break; }; sleep 0.5; done
 press '\x03'; sleep 1; press '\x03'; exec 3>&-; sleep 1; kill "$SPID" 2>/dev/null; wait "$SPID" 2>/dev/null
 txt=$(clean | grep -v '^\s*$')

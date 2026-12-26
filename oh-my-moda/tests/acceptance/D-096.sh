@@ -14,6 +14,8 @@ os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料
 LAYERS = ["claude_user", "user", "project", "ommd_json", "local", "custom", "managed"]  # 低 → 高
 MODELS[:] = ["moda"] + ["m-" + k for k in LAYERS]
 KEEP = {"mcpEventSubscriptions": True}
+ASK = r"1\. Yes[ \t]*\n[ \t]*(?:❯[ \t]*)?2\. No"    # SA-355 M12：核准改為 Yes／No 選單（舊：Allow this action?）
+def pick_no(c): c.tm("send-keys", "-t", c.tag, "-l", "2")     # 數字 2 = No（不送 Enter；選 No 會中斷回合）
 def sh(cmd): return [("bash", {"command": cmd})]
 def models(c): return sorted({r["model"] for r in c.reqs})
 def hook(c, name): return {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": "touch %s/hook-%s" % (c.d, name)}]}]}
@@ -38,9 +40,9 @@ def t1():
 def t1_tui():
     c = Case("1-tui", script([("write", {"path": "w.txt", "content": "x"})]), model=None, user={"model": "m-user", "permissions": {"defaultMode": "acceptEdits"}}, project=KEEP)
     c.tui(); ok = c.wait(PROMPT); time.sleep(0.5); c.key("hi")
-    c.wait(r"STUB-DONE|Allow this action", 20)
+    c.wait(r"STUB-DONE|" + ASK, 20)
     s = c.screen()
-    check("1-互動", ok and models(c) == ["m-user"] and os.path.exists(c.proj + "/w.txt") and "Allow this action" not in s, "互動模式：model=%s、使用者層 acceptEdits 保留（寫檔不詢問）=%s" % (models(c), os.path.exists(c.proj + "/w.txt")))
+    check("1-互動", ok and models(c) == ["m-user"] and os.path.exists(c.proj + "/w.txt") and not re.search(ASK, s), "互動模式：model=%s、使用者層 acceptEdits 保留（寫檔不詢問）=%s" % (models(c), os.path.exists(c.proj + "/w.txt")))
 
 # 2 陣列跨層聯集：各層各放行一個指令，全部要能執行；deny 也聯集；無此規則時被擋（對照）
 def t2():
@@ -102,7 +104,7 @@ def t5():
         if tui:     # 互動：出現詢問就答 n，全部呼叫結束後看哪些指令執行了；rc 欄改放詢問次數
             c.tui(*a); c.wait(PROMPT); time.sleep(0.5); c.key("hi"); c.rc = 0; end = time.time() + 40
             while time.time() < end and "STUB-DONE" not in c.screen():
-                if len(re.findall(r"Allow this action\?", c.screen())) > c.rc: c.rc += 1; c.key("n")
+                if len(re.findall(ASK, c.screen())) > c.rc: c.rc += 1; pick_no(c)
                 time.sleep(0.3)
         else: go(c, *a)
         c.ign = [n for n in ("settings.json", "settings.local.json") if re.search(r"Ignoring .*permissions\.allow .*\.claude/" + re.escape(n), getattr(c, "err", ""))]

@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
 const DEADLINE: Duration = Duration::from_secs(60);
+const CLASSIFIER: &str = "You are a permission classifier";
 pub const OTHER_SESSION: &str = "11111111-2222-4333-8444-555555555555";
 
 pub type Call = (String, Value);
@@ -100,6 +101,11 @@ fn start_stub(script: impl Fn(usize, &[ToolResult]) -> Option<Call> + Send + 'st
         for mut stream in listener.incoming().flatten() {
             let (status, reply) = match read_request(&stream) {
                 None => ("404 Not Found", json!({})),
+                // auto 模式的分類器：一律允許，不計入對話
+                Some(request) if request.to_string().contains(CLASSIFIER) => {
+                    ("200 OK", json!({"id":"m","type":"message","role":"assistant","model":"moda","content":[{"type":"text","text":"allow"}],
+                        "stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}))
+                }
                 Some(request) => {
                     let done = results(&request);
                     let turn = done.len();

@@ -89,3 +89,9 @@
 
 **狀態：** Done
 
+### 工作歸屬稽核回覆（pm，2026-12-26 05:05）
+- **逐項處理：** 催辦來自衍生單 `/home/ubuntu/Workspace/oh-my-moda/handoff/PROC-msg-channel-sa.md`。sa 第二輪明文「本輪不需 PM 裁決」；該單的「若 PM 仍要試」僅為選項說明，PM 不試（見第二輪 D3）。
+- **派出：** 無。PM 未派出新的交接單。
+- **待 architect：** 結論尚未寫入主單；PM 等待結論，不需 PM 動作。
+- **Done：** PM 無待辦。
+

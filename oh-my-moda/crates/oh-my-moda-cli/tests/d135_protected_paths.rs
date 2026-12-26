@@ -141,7 +141,7 @@ impl Sandbox {
             .env("OMMD_TRUST_WORKSPACE", "1")
             .env("OMMD_MODEL", "moda")
             .env("NO_PROXY", "127.0.0.1")
-            .env("TERM", "xterm-256color")
+            .env("TERM", "dumb") // 文字詢問；選單由 sa355_approval_menu 涵蓋
             .env("LC_ALL", "C.UTF-8")
             .env("TEST_DIR", self.path("proj/vars"))
             .env("OMMD_TRUST_WORKSPACE", "1")
@@ -339,7 +339,7 @@ fn interactive_modes_ask_once_and_no_means_not_run() {
             tui.wait("提示列", |s| s.contains("❯ "));
             tui.send("go\r");
             tui.wait("詢問", |s| s.contains(ASK));
-            tui.send("n\r");
+            tui.send("\x04"); // 只拒絕這一次
             tui.wait("回合結束", |s| s.contains("FINAL"));
             let results = tool_results(&requests);
             assert!(results[0].1, "{mode}：{results:?}");
@@ -443,7 +443,7 @@ fn unpredictable_removals_ask_in_interactive_modes() {
                     tui.wait("提示列", |s| s.contains("❯ "));
                     tui.send("go\r");
                     tui.wait("詢問", |s| s.contains(ASK));
-                    tui.send("n\r");
+                    tui.send("\x04"); // 只拒絕這一次
                     tui.wait("回合結束", |s| s.contains("FINAL"));
                     assert!(tool_results(&requests)[0].1, "{mode} {command}");
                     assert_eq!(tui.screen().matches(ASK).count(), 1, "{mode} {command}");
@@ -468,7 +468,7 @@ fn interactive_modes_ask_for_links_into_protected_paths() {
             tui.wait("提示列", |s| s.contains("❯ "));
             tui.send("go\r");
             tui.wait("詢問", |s| s.contains(ASK));
-            tui.send("n\r");
+            tui.send("\x04"); // 只拒絕這一次
             tui.wait("回合結束", |s| s.contains("FINAL"));
             assert!(tool_results(&requests)[0].1, "{mode} {target}");
             assert_eq!(tui.screen().matches(ASK).count(), 1, "{mode} {target}");

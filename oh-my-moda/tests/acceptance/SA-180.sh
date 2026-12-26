@@ -40,7 +40,7 @@ start_fake() {  # start_fake <scenario>：重啟假端點並更新 FAKE_URL／OM
 }
 
 # 互動 session：$1 為以 \x1f 連接的使用者訊息行，依畫面狀態逐行送入：
-#   第一行等提示符出現；"n" 等 [y/n] 詢問出現；/exit 等回合結束（假端點的 SA180-TURN-DONE）。
+#   第一行等提示符出現；"n" 等核准選單（Do you want to proceed?）出現後送數字 2（No）；/exit 等回合結束（假端點的 SA180-TURN-DONE；No 之後等 Interrupted）。
 #   不可定時盲送：分類器還沒回應時先送的 n／/exit 會被當成下一則訊息，另起一回合（AC-180-06 會多等一次逾時）。
 # 印出送出時刻（<<+秒數 SEND 內容>>）與結束時還原後的畫面：qa_lib.py 的 tmux 120x40＋capture-pane（含捲動紀錄），
 # 已被 \r、清除整行等控制碼清掉的文字不算出現過。程式自行折行的續行（換行＋縮排四格）接回同一行。
@@ -53,9 +53,14 @@ from qa_lib import *
 KEEP.pop("OMMD_TMPDIR", None)
 c = Case("Qdrive", endpoint=False, model=None, env=KEEP); start = time.time()
 c.tui("--permission-mode", "auto", "--model", KEEP["OMMD_MODEL"])
-for k, line in enumerate(sys.argv[5].split("\x1f")):
-    if not c.wait(PROMPT if k == 0 else r"\[y/n\]" if line == "n" else "SA180-TURN-DONE", max(1, start + 70 - time.time())): break
-    time.sleep(0.5); print("<<+%.1fs SEND %s>>" % (time.time() - start, line)); c.key(line)
+LINES = sys.argv[5].split("\x1f")
+for k, line in enumerate(LINES):
+    # SA-355 M12：核准選單 1. Yes／2. No。n 改送數字鍵 2（No，中斷回合，無附文字），之後等 Interrupted，不等 TURN-DONE
+    want = PROMPT if k == 0 else r"Do you want to proceed\?" if line == "n" else r"Interrupted|SA180-TURN-DONE" if LINES[k - 1] == "n" else "SA180-TURN-DONE"
+    if not c.wait(want, max(1, start + 70 - time.time())): break
+    if line == "n": print("<<MENU SHOWN +%.1fs>>" % (time.time() - start))   # 選單回答後即移出畫面，出現與否改以此行判定
+    time.sleep(0.5); print("<<+%.1fs SEND %s>>" % (time.time() - start, line))
+    c.tm("send-keys", "-t", c.tag, "-l", "2") if line == "n" else c.key(line)
 time.sleep(1); s = c.screen()
 print(re.sub(r"\n {4}(?=\S)", "", "\n".join(x.rstrip() for x in s.splitlines() if x.strip())))
 print("---END +%.1fs---" % (time.time() - start)); finish()
@@ -160,7 +165,7 @@ start_fake 503
 out=$(CLAUDE_CODE_MAX_RETRIES=1 CLAUDE_CODE_AUTO_MODE_MODEL="$CLS_MODEL" drive $'please run the bash tool to run: echo hello > sa180-out.txt && cat sa180-out.txt\x1fn\x1f/exit' | head -500)
 plain_out=$out
 echo "--- AC-180-04 raw ---"; printf '%s\n' "$plain_out" | sed -n '1,35p'
-if has_text "$plain_out" '無法判定|cannot determine the safety' && has_text "$plain_out" "$CLS_MODEL" && has_text "$plain_out" '服務不可用|service unavailable' && has_text "$plain_out" '\[y/n\]' && ! ran_bash; then
+if has_text "$plain_out" '無法判定|cannot determine the safety' && has_text "$plain_out" "$CLS_MODEL" && has_text "$plain_out" '服務不可用|service unavailable' && has_text "$plain_out" 'MENU SHOWN' && ! ran_bash; then
   ok 4 "AC-180-04：分類器 503，fail-closed 訊息含模型名與失敗類別，退回詢問"
 else
   ng 4 "AC-180-04：未出現預期的 503 fail-closed 訊息；fake log：$(cat "$LOG" 2>/dev/null | tr '\n' '|')"
@@ -180,7 +185,7 @@ start_fake nonexistent
 out=$(CLAUDE_CODE_AUTO_MODE_MODEL=nonexistent-model drive $'please run the bash tool to run: echo hello > sa180-out.txt && cat sa180-out.txt\x1fn\x1f/exit' | head -500)
 plain_out=$out
 echo "--- AC-180-05 raw ---"; printf '%s\n' "$plain_out" | sed -n '1,35p'
-if has_text "$plain_out" 'nonexistent-model' && has_text "$plain_out" '無法判定|cannot determine the safety' && has_text "$plain_out" '移除該變數|改用主模型' && has_text "$plain_out" '\[y/n\]' && ! ran_bash; then
+if has_text "$plain_out" 'nonexistent-model' && has_text "$plain_out" '無法判定|cannot determine the safety' && has_text "$plain_out" '移除該變數|改用主模型' && has_text "$plain_out" 'MENU SHOWN' && ! ran_bash; then
   ok 5 "AC-180-05：模型不存在，訊息含 nonexistent-model 與指引，fail-closed 退回詢問"
 else
   ng 5 "AC-180-05：未出現預期的模型不存在 fail-closed 訊息；fake log：$(cat "$LOG" 2>/dev/null | tr '\n' '|')"
@@ -197,7 +202,7 @@ end_ts=$(date +%s); elapsed=$((end_ts-start_ts))
 seg=$(grep -aoE '<<\+[^>]*>>|---END[^-]*|duration_ms=[0-9]+' <<<"$out" | tr '\n' ' ')   # 各段時刻與分類器耗時
 plain_out=$out
 echo "--- AC-180-06 raw ---"; printf '%s\n' "$plain_out" | sed -n '1,30p'
-if [ "$elapsed" -lt 70 ] && ( has_text "$plain_out" '無法判定|cannot determine the safety|逾時|timed out' ) && has_text "$plain_out" '\[y/n\]' && ! ran_bash; then
+if [ "$elapsed" -lt 70 ] && ( has_text "$plain_out" '無法判定|cannot determine the safety|逾時|timed out' ) && has_text "$plain_out" 'MENU SHOWN' && ! ran_bash; then
   ok 6 "AC-180-06：分類器逾時後 fail-closed（$elapsed 秒；$seg），主對話未無限等待"
 else
   ng 6 "AC-180-06：未於合理時間內 fail-closed（$elapsed 秒；$seg）；fake log：$(cat "$LOG" 2>/dev/null | tr '\n' '|')"
