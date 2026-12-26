@@ -25,18 +25,28 @@
 ## Reply
 
 版本原始輸出：
-（待填）
+本地 cargo-gate 僅放行 cargo check／test，阻擋 build/run，未取得 `ommd --version`；基準 main @ cfafa7242，本任務 commit f96f6b818（分支 D-175-swe-ommd）。
 
 改了哪些檔：
-（待填）
+crates/oh-my-moda-config/src/permission_gate.rs
+crates/oh-my-moda-config/src/settings.rs
+crates/oh-my-moda-config/src/settings/layer_merge.rs
+crates/oh-my-moda-config/src/settings/layer_merge/tests.rs
+crates/oh-my-moda-config/src/settings/layer_merge/model_origins/tests.rs
+crates/oh-my-moda-config/src/settings/layer_merge/sandbox/tests.rs
+crates/oh-my-moda-config/src/settings/hook_on_failure/tests.rs
+crates/oh-my-moda-config/src/settings/hook_policy/tests.rs
+crates/oh-my-moda-config/src/settings/hook_types/tests.rs
+crates/oh-my-moda-config/src/settings/sandbox/tests.rs
 
 cargo check 結果：
-（待填）
+cargo check -p oh-my-moda-config：通過（已修正 layer/path 移動後重複使用的編譯錯誤）。
+cargo test -p oh-my-moda-config：11 passed, 0 failed（額外驗證，非任務必須）。
 
 commit hash：
-（待填）
+f96f6b818
 
 結論：
-（待填）
+兩個閘門（disableBypassPermissionsMode、disableAutoMode）在非 managed 層改為任一層啟用即生效（any-true-wins）；較高層的 false 不解除較低層已設下的 disable；全部未設或全為 false 時行為不變；managed 層設的限制不受影響；source 指向實際啟用閘門的檔案：managed 優先，多檔同時啟用時只列一個，其次取優先序最高者。層別涵蓋 omod.json、.claude/settings.local.json、--settings（皆為 non-managed 候選層）。eval_gates 對兩個閘門共用同一邏輯，互動與 -p 行為相同。
 
 未跑 cargo test、未改 backlog／changelog、不寫合併單、不 push、成果不進系統。
