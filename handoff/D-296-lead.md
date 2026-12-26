@@ -85,6 +85,11 @@
 ### lead 稽核回覆（2026-12-26，本輪）
 - 確認上述裁決不變，D-296 作廢，本單無 lead 待辦。**Done：** STALE 稽核確認完成，D-296 結案。
 
+### lead 稽核回覆（本輪，2026-12-26 稽核）
+- 確認 PM 判定 D-296 作廢（commit `964035cd4`）：D-200 #01b、#01c 改判 PASS，產品渲染正確，驗收腳本判定錯誤。
+- D-296 不派修，本單無待辦。腳本修正（`raw()` 跨行延續 SGR、`cells()` 以該狀態起算）由 qa 於 PM 判定後執行。
+- 證據檔保留於 `/home/ubuntu/Workspace/ommd-sandbox/d296/`。**Done：** STALE 稽核確認完成，D-296 結案。
+
 ### 證據檔
 - 重現：`/home/ubuntu/Workspace/ommd-sandbox/d296/repro-before.log`
 - 跨行解析重跑：`/home/ubuntu/Workspace/ommd-sandbox/d296/repro-stateful-before.log`

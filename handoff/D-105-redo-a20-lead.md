@@ -77,3 +77,7 @@
 
 ### lead 稽核回覆（2026-12-26，本輪）
 - 確認 PR #809 (`ab15b1762`) 已合入 main，本派工單不派出，無 lead 待辦。**Done：** STALE 稽核確認完成，D-105-redo-a20 結案。
+
+### lead 稽核回覆（本輪，2026-12-26 稽核）
+- 確認 pump 已派 swe-20262415 處理同一 a20 問題（PR #809），PR #809 已合入 main（`ab15b1762`，`git merge-base --is-ancestor ab15b1762 main` PASS）。派出本單會重複作業，lead 不派。
+- 本單無 lead 待辦。**Done：** STALE 稽核確認完成，D-105-redo-a20 結案。

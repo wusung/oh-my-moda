@@ -72,3 +72,7 @@
 
 ### lead 稽核回覆（2026-12-26，本輪）
 - 確認 PM PASS `29ff740f9` 已存在，本單僅補測不判定，無 lead 待辦。**Done：** STALE 稽核確認完成，D-077 結案。
+
+### lead 稽核回覆（本輪，2026-12-26 稽核）
+- 確認 qa 補測完成（commit `bdc3a5277`）；PM 已判 ACCEPTANCE PASS（`29ff740f9`）。
+- 本單僅補測、不判定；PM 已判 PASS，結案。無 lead 待辦。**Done：** STALE 稽核確認完成，D-077 結案。
