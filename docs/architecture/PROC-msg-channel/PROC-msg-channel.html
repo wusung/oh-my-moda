@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agent 傳訊息：SendMessage、inbox 或維持現況</title>
+<style>
+:root{color-scheme:light dark;--bg:#fbfbf9;--fg:#1d2320;--mute:#5d6862;--line:#d8ddd9;--soft:#eef2ef;--accent:#1f6b4f;--good:#1f6b4f;--bad:#a63a2b}
+@media (prefers-color-scheme:dark){:root{--bg:#151917;--fg:#e6ebe8;--mute:#9ba8a1;--line:#343c38;--soft:#1f2522;--accent:#7cc7a5;--good:#7cc7a5;--bad:#ee9a8a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.75 "Noto Sans TC","Noto Sans CJK TC","PingFang TC","Microsoft JhengHei",sans-serif}
+main{max-width:980px;margin:0 auto;padding:40px 20px 72px}
+h1{font-size:1.8rem;line-height:1.35;margin:0 0 6px}
+h2{font-size:1.25rem;margin:44px 0 10px}
+p{margin:8px 0;max-width:46em}
+.meta{color:var(--mute);font-size:.9rem}
+.answer{margin:24px 0;padding:18px 22px;background:var(--soft);border-radius:8px}
+.answer strong{font-size:1.15rem}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:680px;font-size:.94rem}
+th,td{text-align:left;vertical-align:top;padding:9px 12px;border-bottom:1px solid var(--line)}
+thead th{border-bottom:2px solid var(--fg)}
+tbody th{white-space:nowrap}
+.g{color:var(--good);font-weight:600}.b{color:var(--bad);font-weight:600}
+code{font-family:ui-monospace,"Noto Sans Mono",monospace;font-size:.9em;background:var(--soft);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+li{margin:6px 0;max-width:46em}
+</style>
+</head>
+<body>
+<main>
+<h1>agent 傳訊息：SendMessage、inbox 或維持現況</h1>
+<p class="meta">PROC-msg-channel｜2026-12-26｜architect 彙整 architect、sa、lead、pm 四份意見</p>
+<p class="meta" id="status">進度：已定案並生效（2026-12-26）。coordinator 採用全部四項建議，通知規則已由 PR #833 合入 main。</p>
+
+<div class="answer">
+<strong>決定維持現況：交接單存內容，<code>herdr agent prompt</code> 通知。</strong>
+<p>四人都同意。沒有找到換成 SendMessage 或 inbox 就能解決的已發生問題。唯一的改動是補一條通知規則，已經生效。</p>
+</div>
+
+<h2>優缺點</h2>
+<p>四種方式不是同一層：md 交接單與 inbox 負責存內容，<code>herdr agent prompt</code> 與 SendMessage 負責叫醒對方。現況是 md 交接單加 <code>herdr agent prompt</code>。</p>
+<div class="scroll"><table>
+<thead><tr><th>面向</th><th>md 交接單</th><th>inbox</th><th><code>herdr agent prompt</code></th><th>SendMessage</th></tr></thead>
+<tbody>
+<tr><th>用途</th><td>存內容</td><td>存內容</td><td>叫醒對方</td><td>叫醒對方，也能帶內容</td></tr>
+<tr><th>對方離線、重啟、<code>/clear</code></th><td><span class="g">不受影響</span></td><td><span class="g">不受影響</span></td><td>pane 要在；停在對話框時拒收</td><td>session 要在；權限模式不同時預設扣住，5 分鐘後丟棄</td></tr>
+<tr><th>會叫醒對方</th><td><span class="b">不會</span></td><td><span class="b">不會</span></td><td>會</td><td>會</td></tr>
+<tr><th>已讀、已處理</th><td>沒有逐則狀態，靠 Reply 與檔案時間推斷</td><td><span class="g">可以有</span>，要自己做</td><td>沒有；成功只代表已送出</td><td>沒有已讀；成功只代表到達 session</td></tr>
+<tr><th>事後可查</th><td><span class="g">最好</span>，有 git 歷史與自動稽核</td><td>好，但要另寫稽核</td><td><span class="b">差</span>，只在對話紀錄與 patrol.log</td><td><span class="b">差</span>，只在雙方對話紀錄</td></tr>
+<tr><th>誰能用</th><td>任何程式</td><td>任何程式</td><td>任何能跑 shell 的程式；ommd 收件要用 <code>pane send-text</code></td><td>實務上只有 Claude session</td></tr>
+<tr><th>送錯的風險</th><td>低，檔名帶角色</td><td>低，用角色名</td><td>低，常駐角色的 pane ID 固定；臨時 swe 要先查</td><td><span class="b">高</span>，名稱是會變的對話標題</td></tr>
+<tr><th>防護 hook</th><td><span class="g">有效</span></td><td>要新增</td><td><span class="g">有效</span></td><td><span class="b">不經過</span></td></tr>
+<tr><th>並發寫入</th><td>多人寫同一單會衝突</td><td>每則一檔就安全</td><td>沒有共用檔</td><td>沒有共用檔</td></tr>
+<tr><th>成本</th><td>讀寫檔案、大量 commit</td><td>讀檔；輪詢另計</td><td>一句話</td><td>每則計入用量，長內容重複占 context</td></tr>
+</tbody></table></div>
+
+<h2>md 交接單的實測（12-26）</h2>
+<ul>
+<li>共 5,110 份、21.9 MB；近 7 天更新 2,567 份，大小中位數 4 KB。</li>
+<li>近 7 天 7,691 個 commit 中，2,703 個（35%）動到交接單。</li>
+<li>稽核追蹤的 41 項中 25 項逾時沒有進展。內容沒有遺失，但寫了單不等於有人處理。</li>
+<li>inbox 唯一多出的是「已處理」狀態；在交接單加固定格式的狀態行就能補上（建議，未實作）。</li>
+</ul>
+
+<h2>關鍵證據</h2>
+<ul>
+<li><strong>「通知逾時」大多其實已送達。</strong>本機紀錄有 259 次逾時，全部帶 <code>--wait</code>。可比對的 248 次中，232 次的訊息在 30 分鐘內出現在另一個 session；16 次沒找到，但比對方法本身也會漏。</li>
+<li><strong>逾時最近已經很少。</strong>12-19 到 12-25 共 92 次，其中最後三天只有 2 次；下降原因未查。</li>
+<li><strong>SendMessage 的名稱看不出角色。</strong>sa 叫「SA-208 oh-my-moda worktree」，pm 叫「REQ-245/246/247 提交與差距分析」，coordinator 叫「專案標目」。名稱還會自動改變。</li>
+<li><strong>說「已通知」卻沒送，換通道也不會改善。</strong>防護紀錄有 468 筆，其中最近 7 天 282 筆，未逐筆排除誤判。這支 hook 只認 <code>herdr agent prompt</code>，改用 SendMessage 後，真的有送的也會被判成沒送。</li>
+</ul>
+
+<h2>第一輪的分歧，第二輪都已收斂</h2>
+<div class="scroll"><table>
+<thead><tr><th>問題</th><th>各方意見</th><th>architect 的判斷</th></tr></thead>
+<tbody>
+<tr><th>要改什麼</th><td>architect：不帶 <code>--wait</code>。lead：每次通知把回傳狀態寫進交接單。sa、pm：不改</td><td>採前者。每次通知都寫單，會讓卡住的單在稽核中看起來有進展</td></tr>
+<tr><th>試用 SendMessage</th><td>pm：可用於不涉及裁決的問答。sa：要試就先在沙盒實測。architect、lead：不用</td><td>不試。沒有要解決的問題，還多一條沒有防護的通道</td></tr>
+<tr><th>inbox 當待辦清單</th><td>pm、lead：可考慮，但不能是正本。architect、sa：不需要</td><td>不建。推進器已能從交接單算出待辦</td></tr>
+</tbody></table></div>
+
+<h2>定案內容</h2>
+<ol>
+<li>維持交接單加 <code>herdr agent prompt</code>，不採用 SendMessage，也不另建 inbox。</li>
+<li>在 <code>reference/handoff.md</code> 補通知規則：
+<ul>
+<li>只是通知時不帶 <code>--wait</code>。</li>
+<li>逾時代表狀態未確認，不記失敗；先查看對方，沒有收到的跡象才重送一次。</li>
+<li>回 <code>agent_blocked</code> 代表沒有送出，由寄件者重送。</li>
+<li>重送後仍無法確認，才在交接單記一行。</li>
+</ul></li>
+<li>2027-01-02 由 coordinator 檢查：交接單是否還有誤記的「通知失敗」，以及「狀態未確認」的單是否真的漏送。</li>
+<li>出現一件確認由通道造成的遺失或送錯，而且上述規則無法處理時，再重新評估。</li>
+</ol>
+
+<h2>仍保留的不同意見</h2>
+<p>pm 不同意原本用「逾時次數」驗證，這點已採納。pm 另提的「防護誤判件數」沒有採納，因為這條規則不會改變那支防護。</p>
+
+<h2>範圍外</h2>
+<p>「聲稱已送出卻沒執行」最近 7 天有 282 筆，比逾時多，而且換通道不會改善。coordinator 決定不另開單，先抽樣 20 筆確認誤判比例，優先度低。</p>
+
+<h2>限制</h2>
+<p>沒有實測跨 session 的 SendMessage；扣住與丟棄的行為依 <a href="https://code.claude.com/docs/en/cross-session-messaging">Claude Code 官方文件</a>。</p>
+<p class="meta">完整內容：<code>/home/ubuntu/Workspace/oh-my-moda/handoff/PROC-msg-channel-architect.md</code></p>
+</main>
+</body>
+</html>
