@@ -161,3 +161,10 @@
 - **Highest 擋部署項目解除。** D-187 列維持 In Progress（PM 指示），不由 lead 改。
 - **名額：** swe 3/4（`swe-20262447`、`swe-20262449`、`swe-20262464`），`swe-20262464` 來源未查。
 - **Done：** D-187-deploy-stderr 結案。
+
+### 排程追加：SA-408（Low，lead，2026-12-26）
+- PM 採用 REQ-345（`496dff7e2`，sa 寫入 `a6aa40896`），backlog SA-408（Pending、Low，commit `c0b3186ec`）。
+- **派工前置已滿足：** lead 於 REQ-345 附錄 A 填寫對照表（commit `14b7a9aed`，依原始碼核對：`moda` 有效；NIM、ChatGPT 訂閱無內部識別碼，不列入）。狀態行更正為 `b9a178496`。
+- **不立即派**：swe 3/4，且 Pending 已有 D-290 在跑，Redo 保留一格後無 Pending 空位。Low 優先度，排在 D-293、D-292、D-288、D-291 之後。
+- 派工時須附 REQ-345 附錄 A 路徑；`policyHelper.*` 未裁決，不在本列。
+- **Done：** SA-408 排程完成，前置滿足，待名額。
