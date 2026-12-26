@@ -13,7 +13,7 @@
      超過 REVIEW_SPLIT（預設 1500）行切成 <名稱>.part-NN.diff；重產 review 單 handoff/PR-<n>-review.md（格式兩者相同；pr/* 的任務欄為「—」）
      pr/* 的 head 不在本機 → 先 git fetch origin refs/heads/<分支>（作者自己推的分支）。
   ③ 以中立目錄為 cwd 開 tab（不載入 PR 分支的 .claude／CLAUDE.md），啟動
-     `env OMMD_AGENT_ROLE=review moda --setting-sources user --permission-mode dontAsk --settings <審查目錄>/review-settings.json --disallowedTools …`：
+     `env OMMD_AGENT_ROLE=review CLAUDE_MODA_MODEL=<審查模型> moda --setting-sources user --permission-mode dontAsk --settings <審查目錄>/review-settings.json --disallowedTools …`：
      沒有 Bash；hooks 在使用者設定，照常生效；
      dontAsk（2026-12-18 #312 review tab blocked 2 小時 40 分）：不跳任何權限詢問，未列入 allow 的工具呼叫直接拒絕；moda 包裝見到 --permission-mode
      就不加 --dangerously-skip-permissions。review-settings.json（每次重產）只允許 Read／Grep／Glob 與 Edit 本 PR 的 review 單（絕對路徑），
@@ -59,7 +59,7 @@ def review_settings(review_file):
                             "deny": ["Write", "NotebookEdit", *CRED_DENY]}}
 
 
-REVIEW_MODEL_DEFAULT = "claude-sonnet-5-6"   # 只影響 review 分頁（2026-12-25 PROC-review-bar-model）；覆寫：環境變數 OMMD_REVIEW_MODEL
+REVIEW_MODEL_DEFAULT = "nim/nemotron-3.5-super-120b"   # 只影響 review 分頁（使用者 2026-12-27：review 改用 NIM；之前 claude-sonnet-5-6）；覆寫：環境變數 OMMD_REVIEW_MODEL
 MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]*$")   # 會進 shell 指令（pane run），只允許安全字元
 
 
@@ -73,8 +73,11 @@ def review_model():
 
 def launch_cmd(settings_file, model=None):
     # --model 在 moda 包裝的 "$@" 內，排在包裝自己的 --model 之後；重複旗標以最後一個為準，所以 agent-model（包裝的預設）蓋不掉本參數
-    return (f"env OMMD_AGENT_ROLE=review moda --setting-sources user --permission-mode dontAsk "
-            f"--settings '{settings_file}' --model {model or review_model()} --disallowedTools '{DISALLOWED}'")
+    # 非 Claude 模型另設 CLAUDE_MODA_MODEL：moda 才會固定走 litellm-moda，不因 agent-model／opus-until 改走 Claude 登入（那邊沒有 NIM 模型）
+    model = model or review_model()
+    route = "" if model.startswith("claude-") else f"CLAUDE_MODA_MODEL={model} "
+    return (f"env OMMD_AGENT_ROLE=review {route}moda --setting-sources user --permission-mode dontAsk "
+            f"--settings '{settings_file}' --model {model} --disallowedTools '{DISALLOWED}'")
 
 
 class Skip(Exception):

@@ -1,6 +1,6 @@
 """review 判定的「備註」解析（PROC-review-bar-model 第 1 節）與 review 分頁模型（第 2 節）的 unittest。
 備註：Reply 內「**備註**」起至 Reply 結尾，不參與判定（Head／Review）、不列 FAIL 清單、不算附帶條件（review_reuse）。
-模型：review_start.review_model／launch_cmd；預設 claude-sonnet-5-6，環境變數 OMMD_REVIEW_MODEL 覆寫。
+模型：review_start.review_model／launch_cmd；預設 nim/nemotron-3.5-super-120b，環境變數 OMMD_REVIEW_MODEL 覆寫。
 執行：python3 -I -m unittest discover -s scripts/tests -p 'test_review_note.py'
 """
 import os
@@ -82,10 +82,10 @@ class NoteParse(unittest.TestCase):
 
 
 class ReviewModel(unittest.TestCase):
-    def test_default_is_sonnet(self):
+    def test_default_is_nim(self):
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("OMMD_REVIEW_MODEL", None)
-            self.assertEqual(RS.review_model(), "claude-sonnet-5-6")
+            self.assertEqual(RS.review_model(), "nim/nemotron-3.5-super-120b")
 
     def test_env_override_and_blank_falls_back(self):
         with mock.patch.dict(os.environ, {"OMMD_REVIEW_MODEL": "claude-opus-4-1"}):
@@ -102,10 +102,12 @@ class ReviewModel(unittest.TestCase):
         with mock.patch.dict(os.environ, {}):
             os.environ.pop("OMMD_REVIEW_MODEL", None)
             cmd = RS.launch_cmd("/r/x/review-settings.json")
-        self.assertIn("--settings '/r/x/review-settings.json' --model claude-sonnet-5-6 --disallowedTools '", cmd)
-        self.assertNotIn("haiku", cmd)
+        self.assertIn("--settings '/r/x/review-settings.json' --model nim/nemotron-3.5-super-120b --disallowedTools '", cmd)
+        self.assertTrue(cmd.startswith("env OMMD_AGENT_ROLE=review CLAUDE_MODA_MODEL=nim/nemotron-3.5-super-120b moda "), cmd)
         with mock.patch.dict(os.environ, {"OMMD_REVIEW_MODEL": "claude-haiku-5-5"}):
-            self.assertIn("--model claude-haiku-5-5 ", RS.launch_cmd("/r/x/s.json"))
+            cmd = RS.launch_cmd("/r/x/s.json")
+        self.assertIn("--model claude-haiku-5-5 ", cmd)
+        self.assertNotIn("CLAUDE_MODA_MODEL", cmd)
 
 
 if __name__ == "__main__":
