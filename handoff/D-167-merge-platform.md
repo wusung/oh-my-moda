@@ -68,3 +68,5 @@ python3 -I scripts/py/module_lint.py：MODULE-LINT OK 1105（baseline 僅下修�
 ```
 
 PR 內不含 handoff/；未改 backlog／changelog；未合併 PR；未使用 --amend、rebase、force push。
+
+**已合入：** PR #884 5fc0aab67557cb8a7db9bba19554f038ad1eb07e（pr_merge.py）

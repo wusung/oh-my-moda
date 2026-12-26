@@ -19,3 +19,24 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-885-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 8d15f433dd63e7e89ae658c905bbf0fe7273d946
+**Review：** PASS
+
+核對結果（SA-021，單一任務）：24 個檔案，298 增／41 刪，與 files.txt 一致。逐條核對 AC-021-01～14 與 REQ-021（REQ-021-bare.md）：
+- AC-021-01／04／05：setup.rs collect_startup_warnings 以 `--bare` 或 launch_var(OMMD_SIMPLE / CLAUDE_CODE_SIMPLE == "1") 決定 bare；專案／local 層 settings `env` 區段不啟用 bare，僅啟動環境與 CLI 旗標；load_with_report_bare 記錄 settings.bare；agent.rs with_bare 在此程序與子程序環境將兩變數皆設為 1（unsafe set_var）。✓
+- AC-021-02／03／10：hook_policy::evaluate 新增 bare 參數，bare=true 強制 ManagedOnly(AllowManagedHooksOnly)；managed disableAllHooks=true 仍優先 → Disabled；HookLayers::apply 傳入 bare，非 managed 層 hooks 不執行。✓
+- AC-021-06：with_bare retain 僅 bash/read/edit；測試 bare_keeps_only_bash_edit_read。✓
+- AC-021-07：bash.rs invoke 於 bare 且 args 含 run_in_background 時回 "An unexpected parameter `run_in_background` was provided"；測試 bare_bash_rejects_run_in_background。✓
+- AC-021-08／14：system_prompt_parts bare 分支僅身分句＋CWD＋Date（再疊加 --append-system-prompt），無 scratchpad／輸出風格／工具使用指引／環境區塊；測試 bare_system_prompt_parts。✓
+- AC-021-09：with_bare 清空 claude_md_content（自動探索的 CLAUDE.md／AGENTS.md），僅保留 --add-dir 指令檔；測試 bare_clears_claude_md。✓
+- AC-021-11：settings `env` 區段不得啟用 bare，僅 launch_var／CLI 旗標可。✓
+- AC-021-12：args.rs `--bare` doc 已改寫為 REQ-021 範圍（--help 輸出）。✓
+- AC-021-13／14：cargo check / module_lint / 測試件數（config 912、cli 218、agent 759）以 merge-guard 與 CI 最終判定為準；本 review 所見 diff 中 evaluate/apply/load_settings/collect_startup_warnings 所有呼叫端皆已補 bare 參數，無遺漏站。✓
+- 其餘 FR-021-05（skills／命令／子代理不載入）、FR-021-06（MCP 僅 --mcp-config）、FR-021-09（auto memory／背景工作關閉）屬既有機制或非本 diff 變更範圍，未在此單列為缺陷。
+
+備註：
+- PR.diff 尾端在 settings/tests.rs hunk 結於 `match value {`，未補上下文行；不影響已變更行內容，但若平台腳本需完整 diff，建議重新產出。
+- args.rs `--bare` doc 列舉 "Explicitly provide context via --system-prompt..."，但 args.rs 僅有 --append-system-prompt（args.rs:136），無 `--system-prompt` 旗標；屬文件小誤，不影響功能，建議補齊或刪除該項。
+- 筆記說明本機無法產出二進位做黑箱驗收（cargo-gate 擋 cargo build），AC-021-01～14 的 end-to-end 以 Rust 單元測試 + tests/acceptance CI 驗收腳本為證；merge-guard 最終以 CI 結果為準。
+- 其餘（文件小錯、設計取捨、既存問題、推測性風險）均列於本備註，不列 FAIL，判定維持 PASS。
