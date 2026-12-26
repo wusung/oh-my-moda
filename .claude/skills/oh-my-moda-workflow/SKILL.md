@@ -21,7 +21,7 @@ description: oh-my-moda 多 agent 開發工作流（herdr 多 tab：coordinator�
 | swe-N | 臨時 | 在自己的 worktree 改 code、本機 cargo check／test 通過後 commit（CI 最終判定），在該 worktree 內以 `task_pr.py open <ID>` 開 task PR 即關 tab | [lifecycle](reference/lifecycle.md) |
 | qa | 臨時 | 用已部署的 ommd 在沙盒逐條實測 REQ 驗收條件 | [lifecycle](reference/lifecycle.md) |
 | review | 臨時 | 只讀審查 task／fix PR（回退用批次 PR、coordinator 的 pr/* 同）（沒有 Bash），判定寫回 `handoff/PR-<n>-review.md`（PASS 合併；FAIL 逐任務退回） | [roles](reference/roles.md)・[automation](reference/automation.md) |
-| swe-ommd | 常駐 | ommd 試跑，成果不進系統 | [roles](reference/roles.md) |
+| swe-ommd | 常駐 | 以 ommd 執行正式任務（開 task PR）；`-swe-ommd` 分支為試跑，成果不進系統 | [roles](reference/roles.md) |
 
 ## 整體流程
 
