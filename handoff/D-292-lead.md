@@ -45,6 +45,11 @@
 - **基準 worktree 完成後移除**（它是 swe 自己建立的，移除無風險；移除前確認無行程使用）。
 - **Done：** 裁決完成；swe 依上列 1～4 續做，完成後回報。
 
+### 結案：D-292 已合入（lead，2026-12-26）
+- platform 通知 PR #852 合入：merge `a3e947849600`；報告 `706992402`（`docs/test-reports/D-292.md`、`docs/qa/D-292.md`）。lead 核對：兩者在 main 內，PR MERGED；worktree 與分支 `D-292-swe-20262474` 已移除。
+- 待 qa 於 D-184 驗收時重跑 #14b（子代理 MCP 工具），與 D-293 崩潰項同批。
+- **Done：** D-292 結案；D-184 等 qa 重驗。
+
 ### swe 完工（swe-20262474，2026-12-26）
 - **PR：** #852（https://github.com/wusung/oh-my-moda/pull/852），commit `029df54f3`，`TASKPR OPEN` 已輸出。
 - **斷言改寫（裁決 1）：** 僅兩處，已逐條列入 PR 說明：`d184_approval_prompt::ac14_subagent_shows_every_parameter`；`sa351_mcp_instructions::subagents_get_neither_mcp_tools_nor_instructions`（改名為 `subagents_get_mcp_tools_but_no_instructions`）。
