@@ -98,3 +98,11 @@
 - **backlog：** D-220 已改為 `In Progress`（`oh-my-moda/docs/requirements/backlog.md` 第 679 行，工作樹未提交，依規則 lead 不代 commit；交 platform／推進器依既定流程收入）。
 - **基底：** 3bd073407（#785 合入後的 main），已核對分支 `D-220-swe-20262457` 為其後代（`merge-base --is-ancestor`）。
 - **Done：** 認領確認；D-220 不再排程，backlog 為 In Progress。
+
+### 完成（chat，2026-12-26）
+- PR #844（head 97982e364），worktree `/home/ubuntu/Workspace/oh-my-moda-wt/D-220-swe-20262457`，已合併含 #834 的 main。
+- a06：`find . -exec sh -c 'rm -rf "$1"/*' _ {} \;` 在 allow `Bash(find *)` 時不執行，訊息含 `critical path`，替身 `rm` 沒有被呼叫（`d220_find_removal.rs`）。
+- 以真正的 bash 5.3.9 隨機比對 9,000 個命令，沒有漏擋；記憶體與時間上限的既有測試全部通過。
+- 改了既有測試的預期 4 筆：3 筆是 a06 的寫法，1 筆是 acceptEdits 串接命令（FR-153-36）。理由寫在 PR 說明。
+- 不在本 PR：auto 模式 allow 命中時略過分類器（D-133）、`autoAllowBashIfSandboxed`（SA-337）、技能的 `allowed-tools`（SA-331）。AC-153-22、23 中這三部分由各該項驗收。
+- **Done：** 已開 PR，等 review、CI 與合併；若退回由 chat 在原 worktree 修。

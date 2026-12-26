@@ -34,3 +34,5 @@ ecbd347db SA-383: manifest outputStyles 計入未支援警告（PR #843 重驗 F
 - `cargo test --workspace --no-fail-fast`：4715 passed、1 failed（`d297_resume_name::resume_name_match_is_exact`，PTY 時序，單獨執行連續 2 次皆 4/4 通過；與本次改動無關）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #843 e343367283d31782612a395092701bd7c5757312（pr_merge.py）

@@ -142,3 +142,8 @@
 - **D-187 列：** PM 指示維持 In Progress（lead 不改 D-187 狀態）。
 - **排序：** D-187-deploy-stderr 為第一順位（已執行）；其後 D-289（執行中，`swe-20262462`）→ D-290 → D-293 → D-292 → D-177 Redo（pump）→ D-114 Redo（pump）→ D-288 → D-291 → SA-384 → SA-407。
 - **Done：** Highest 項目已派出，排程記錄完成。
+
+### 結案：SA-383 已合入（lead，2026-12-26）
+- platform 通知 PR #843 合入：merge `e343367283d3`；報告 `dce403e3a`（`docs/test-reports/SA-383.md`、`docs/qa/SA-383.md`）。lead 核對：兩者皆在 main 內；`gh pr view 843` → MERGED；worktree 與分支 `SA-383-swe-20262454` 已不存在。
+- **SA-384 前置滿足**：SA-383 已合入，依 PM 規定由 PM 將 backlog SA-384 改 Pending，lead 再派。排程中 SA-384 項目待 PM 確認。
+- **Done：** SA-383 結案；SA-384 待 PM 改 Pending。
