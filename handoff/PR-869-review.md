@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-869-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** eebda164c09c6a281dd9ded7a6f80eb691641236
+**Review：** PASS
+
+**備註：**
+- 未發現可重現缺陷：roles.md／SKILL.md 與 scripts/swe-ommd-start.sh worktree 守衛（`*-swe-(ommd|<n>)`）、reload／ensure 共用 `OMMD_LIVE_ENV`（1800s Bash 逾時、500 步）一致；swe_facts.py 正式任務單名優先與 reload.sh `SESS_ID` 去尾比對對應；新增測試與放寬逾時一致；ommd-watch-monitor.sh 移除無違規的寫紀錄／叫醒 triage，符合「停掉無違規的監看通知」。

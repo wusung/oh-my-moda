@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-868-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 6337d210a91cf5f05403b7ceb37a7b2befd6d12f
+**Review：** PASS
+
+D-177 符合合併單驗收條件：`run()` 拆出可由單元測試呼叫的 `doctor_report()`，`Organization policy` 行之後輸出 `report.warnings` 全部（`- warning: …`），警告不計入 issues、rc 維持 0，doctor 不中止；`organization_policy()` 遇 managed `startup_error`（如 `allowManagedHooksOnly: "yes"`、`disableAllHooks: "yes"`）時輸出錯誤與 managed 設定檔路徑，不顯示純粹 `OK`；未動 `evaluate()`，無 AC-167-07a／AC-167-14e 退步。新增 `doctor_emits_report_warnings` 測試（oh-my-moda/crates/oh-my-moda-cli/src/commands/doctor/tests.rs）。Grep 已確認 REQ-167 需求檔唯一存在（oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-167-allow-managed-hooks-only.md），無其他 REQ 編號涉及；三檔改動皆屬 D-177 範圍，無與任務無關的改動、無衝突標記、無備份／暫存檔。
+
+**備註：**
+- `doctor_emits_report_warnings` 斷言輸出含 `- warning:`，依賴執行環境有設定載入警告；CI 若碰到無警告的乾淨環境，該測試可能失敗，屬可疑 flaky，建議以 platform CI 實測確認（oh-my-moda/crates/oh-my-moda-cli/src/commands/doctor/tests.rs）。
+- `organization_policy` 錯誤訊息是否實際包含 `allowManagedHooksOnly` 鍵名，取決於 `startup_error()` 回傳內容（oh-my-moda-config，此 PR 未改）；AC-167-07「輸出含 allowManagedHooksOnly 與 managed 路徑」仍須以 `ommd doctor` 實際執行確認。
+- `docs/notes/swe/D-177.md` 的「本機驗證」係 swe 自行聲稱，CI 仍為最終判定。
