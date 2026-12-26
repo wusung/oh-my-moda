@@ -24,4 +24,4 @@
 - 排程：Medium 優先度，依 backlog 排程（FLAKY-d226 main 紅燈之後，High/Highest 之前，Low 之後）。swe 名額有空位，可立即取號派工，不需另開 triage。
 - 修正方向（供 swe 參考，非強制）：將 `content` 加入 `required`（create 時必填），與 Claude Code 對齊；或允許 content 為空並給予明確提示。優先採前者（必要參數應在 schema 聲明）。
 
-**Done：** 歸屬裁決完成，屬 ommd 程式缺陷，需修。修正 commit `2f000561b`（D-302：將 `content` 加入 `todowrite` `input_schema.required`，與 Claude Code TodoWrite 對齊，新增 `create_schema_requires_content` 與 `create_without_content_returns_error` 測試）已合入 main，缺陷已修復。
+**Done：** 歸屬裁決完成，屬 ommd 程式缺陷，需修。修正 commit `2f000561b`（D-302：將 `content` 加入 `todowrite` `input_schema.required`，與 Claude Code TodoWrite 對齊，新增 `create_schema_requires_content` 與 `create_without_content_returns_error` 測試）已合入 main，缺陷已修復。派出的 swe 交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/D-302-swe-20262499.md（swe-20262499，PR #875 已合入）。
