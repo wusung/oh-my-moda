@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-847-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** a5625e10016eab8022357fbcf97968fd188d24bc
+**Review：** FAIL
+- scripts/py/work_audit.py｜實作缺陷｜`ruled_queued`（PR.diff 中 `+    return re.search(r"(?m)^### 結案[^\n]*排[隊入]", outside)`）只比對標題行，對本 PR 要修的案例無效。輸入 `handoff/REGRESS-e2786c91f-rel-swe-20262455.md`：第 78 行標題為「### 結案：根因未定，需第 2 輪定位（lead，2026-12-26）」，不含「排隊／排入」；這兩個詞在內文第 81 行（「由 lead 排入 REL 佇列」）與第 86 行（「第 2 輪排隊」）。結果：`ruled_queued` 回 False，該單仍判 ORPHAN，commit 宣稱的目的未達成。應比對整個結案段（到下一個同級或更高級標題為止，``` 區塊除外），與本 PR 寫入 automation.md 的「結案段…寫明『排隊／排入』」一致。
+- scripts/tests/test_work_audit.py｜實作缺陷｜`test_ruled_queued_not_orphan` 的樣本把「排入」放在標題行，與實際交接單格式不同，所以測試通過但實例仍失敗。應改用實例格式（標題不含關鍵字、內文含「排入／排隊」）。
+
+**備註：**
+- 改為比對整段時，需排除否定句（例：「不排入」「不需排隊」「cargo 名額排隊中」），否則真正的孤兒單會被歸為 QUEUED。建議只認裁決行或固定標記。
+- `ruled_queued` 判出的 QUEUED 沒有期限。lead 若未依裁決重派，本稽核不會再升級；建議逾門檻後回到 STALE。
+
