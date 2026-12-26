@@ -44,3 +44,5 @@ c37c582ad D-289: git bundle create、git diff/log/show --output 的輸出檔納�
 ```
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #857 ed6ad751d2f5986e1f9f06733ad22f7f94dcdf21（pr_merge.py）
