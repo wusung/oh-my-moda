@@ -1,6 +1,6 @@
 # REQ-346：受管政策輔助程式（managed `policyHelper`）
 
-**狀態：** 未實作（待 PM 裁決是否採用；backlog 編號未指定）。**安全面需 PM 另案裁決，本 REQ 不預設採用。**
+**狀態：** Blocked（PM 裁決 2026-12-26，backlog SA-409，commit 155caa54a）。OQ-1 本輪不採用、延後；解除條件見 OQ-1。
 **來源：** Claude Code 官方 settings-reference（2026-12-26 擷取，`ommd-sandbox/sa-tmp/sa-patrol-20261225/settings-reference.md`，`policyHelper` 與 `Helper failures` 節）；changelog 比對已到 v2.1.358（`cc-changelog.sh` UPTODATE）。
 **相關：** REQ-164／REQ-165（managed 設定）、REQ-167（managed hooks）、REQ-011（設定層級與驗證）、REQ-340（managed 其他鍵）、REQ-345（managed `allowedProviders`）。
 
@@ -48,9 +48,11 @@ managed 鍵 `policyHelper` 指定一個由管理員部署的可執行檔。Claud
 - AC-346-05：背景重跑失敗 → 保留上一次成功政策，`/status` 顯示原因。
 
 # 未決問題（OQ）
-- **OQ-1（安全，需 PM 另案裁決）：** 採用與否。執行外部程式取得政策，會把信任邊界擴大到管理員部署的可執行檔。PM 裁決：採用，或不採用（不採用時本 REQ 歸為不適用）。
-- **OQ-2：** `path` 的路徑規則（官方規定於 `policyHelper.path` 節，本 REQ 尚未逐條摘錄）。採用前須先補齊。
-- **OQ-3：** ommd 的 managed 來源只有 managed settings 檔（無 plist、HKLM）。是否僅實作檔案來源，由 PM 裁決。
+- **OQ-1（PM 裁決，2026-12-26）：** 本輪不採用，延後。執行外部程式取得政策會把信任邊界擴大到管理員部署的可執行檔，須先完成獨立安全審查。
+  - **解除條件（三項須全部成立）：** (a) OQ-2 的 `path` 規則已摘錄並寫入本 REQ；(b) OQ-3 已裁決；(c) 獨立安全審查通過。
+  - 在解除前，本 REQ 的 FR、AC 不排程、不實作。
+- **OQ-2（待補，解除條件 a）：** `path` 的路徑規則（官方規定於 `policyHelper.path` 節）。本 REQ 尚未逐條摘錄，須由 SA 補齊。
+- **OQ-3（待 PM 裁決，解除條件 b）：** ommd 的 managed 來源只有 managed settings 檔（無 plist、HKLM）。是否僅實作檔案來源，由 PM 裁決。
 
 # 變更紀錄
 - 2026-12-26：新增（官方 settings-reference 缺口，依 cc-changelog UPTODATE v2.1.358 巡檢）。
