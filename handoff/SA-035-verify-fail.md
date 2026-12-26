@@ -1,0 +1,10 @@
+**Task ID:** SA-035
+**來源：** 任務分支 `SA-035-swe-20262504` 的 PR #882 CI FAIL（run 52016352739）（head 3cb896b718c6e866900ae75cb0cce275f6adc6d8），PR https://github.com/wusung/oh-my-moda/pull/882
+**失敗項目**：CI FAIL（run 52016352739）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 62 boot1b_model::list_models_prints_endpoint_models,d105_classifier_retry::ac11_blank_then_allow_runs_in_print_mode,d105_classifier_retry::ac13_blank_twice_is_refused_in_print_mode,d105_classifier_retry::ac14_ac21_thinking_only_is_refused_in_print_mode,d105_classifier_retry::ac15_ac16_den
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-035` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

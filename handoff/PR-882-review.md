@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-882-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 3cb896b718c6e866900ae75cb0cce275f6adc6d8
+**Review：** PASS
+
+**備註：**
+- SA-035 任務紀錄未關聯 REQ 編號；驗收條件為任務自訂三條（未提供 --agent/--agents 時顯示 "Agent type: default"；有效 --agents 顯示 "Agent type: demo" 且不因解析錯誤退出；壞 JSON 於 stderr 回報 "Error loading agent definitions: …" 並以非零退出碼結束），diff 與新增測試（tests.rs agent_flags_parse、tests/sa035_agent.rs 三案）皆對應覆蓋；diff 中僅見的 REQ-202 為既有註解隨程式行一起搬移（-p 同樣疊加系統提示），非本任務驗收條件，語義未變。
+- 自動檢查（checks.md）無例外：無衝突標記、無巢狀目錄、無備份/暫存檔、未改 scripts／hooks／.claude／.github／AGENTS.md、無憑證、無 crates/ 外 .rs；default.rs 僅移除兩處空行，module_lint 行數已回收至基準，屬設計取捨／清理，不列為缺陷。
+- 驗證結果依 merge platform 註記：cargo check -p oh-my-moda-config --tests 通過；cargo test -p oh-my-moda-cli --lib 及 bin 218＋1 通過、--test sa035_agent 3/3 通過、--test agents 迴歸 8/8 通過；cargo test -p oh-my-moda-agent --lib subagent 15/15 通過；cargo test --workspace --no-fail-fast exit code 0；module_lint MODULE-LINT OK 1100。審查層以上列文件內容為依據，未見可重現缺陷，故判 PASS。
