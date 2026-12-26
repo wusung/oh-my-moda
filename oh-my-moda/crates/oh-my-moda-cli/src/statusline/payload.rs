@@ -165,7 +165,12 @@ pub fn build_payload(info: &SessionInfo, snap: &Snapshot, pricing: &ModelPricing
             "context_window_size": snap.context_window_size,
             "used_percentage": used_pct,
             "remaining_percentage": used_pct.map(|used| 100 - used),
-            "current_usage": snap.last_reply.map(|usage| usage.to_api_json()),
+            "current_usage": snap.last_reply.map(|usage| json!({
+                "input_tokens": usage.input_tokens,
+                "cache_creation_input_tokens": usage.cache_creation_input_tokens,
+                "cache_read_input_tokens": usage.cache_read_input_tokens,
+                "output_tokens": usage.output_tokens,
+            })),
         },
         "exceeds_200k_tokens": total_input + reply.output_tokens > 200_000,
     })
