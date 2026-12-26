@@ -31,6 +31,14 @@ class CloseMarker(unittest.TestCase):
             self.assertTrue(C.CLOSE_RE.match(ln), ln)
             self.assertFalse(C.BASE_RE.match(ln), "輪數上限單／blk_closed 不認程序標記：" + ln)
 
+    def test_bullet_and_after_sentence(self):
+        """2026-12-27：lead 寫在清單項目裡的結案不被認得，已結案的單每輪被判 STALE。"""
+        for ln in ("- **Done：** D-293 結案", "  - **作廢：** x", "- 本單無 lead 待辦。**Done：** STALE 稽核確認完成"):
+            self.assertTrue(C.BASE_RE.match(ln) and C.CLOSE_RE.match(ln), ln)
+        for ln in ("- **完成：** 第 1 項", "- 已改。**完成：** 第 2 項", "> - **Done：** 引用", "> 前文。**Done：** 引用",
+                   "- 完成後寫 **Done：** 摘要", "請寫 `**Done：**`"):
+            self.assertFalse(C.BASE_RE.match(ln) or C.CLOSE_RE.match(ln), ln)
+
     def test_users_share_definition(self):
         self.assertIs(W.CLOSE_RE, C.CLOSE_RE)
         self.assertIs(rel_start.CLOSE_RE, C.CLOSE_RE)
