@@ -52,6 +52,8 @@ fn provider_id_validation() {
     assert!(!is_valid_provider_id(""));       // 空不允許
     assert!(is_valid_provider_id("wafer.ai")); // `.` 允許在非首字元（FR-323-02，AC-41）
     assert!(!is_valid_provider_id(".acme"));   // `.` 開頭不允許
+    assert!(is_valid_provider_id("wafer.ai")); // `.` 允許在非首字元（FR-323-02，AC-41）
+    assert!(!is_valid_provider_id(".acme"));   // `.` 開頭不允許
     let long = "a".repeat(65);
     assert!(!is_valid_provider_id(&long));    // 超過 64 字元
     let max = "a".repeat(64);
