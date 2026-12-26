@@ -1,7 +1,7 @@
 use serde::Deserialize;
 
 /// Context management configuration
-#[derive(Debug, Deserialize, Clone, Default, PartialEq)]
+#[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct ContextSettings {
     /// Enable automatic context compaction. Can be "auto", "tokens:<threshold>", or "disabled"
     #[serde(default)]
@@ -30,3 +30,17 @@ impl ContextSettings {
         true
     }
 }
+
+impl Default for ContextSettings {
+    fn default() -> Self {
+        Self {
+            autocompact: String::default(),
+            auto_compact_window: None,
+            summary_length: Self::default_summary_length(),
+            preserve_remember: Self::default_preserve_remember(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

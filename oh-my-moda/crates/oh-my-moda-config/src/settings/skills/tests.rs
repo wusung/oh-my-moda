@@ -25,3 +25,17 @@ fn managed_overrides_win_per_skill() {
     assert_eq!(merged.skill_overrides["a"], SkillOverride::Off);
     assert_eq!(merged.skill_overrides["b"], SkillOverride::NameOnly);
 }
+
+#[test]
+fn default_auto_load_matches_serde_default() {
+    assert_eq!(SkillsSettings::default().auto_load, true);
+    assert_eq!(SkillsSettings::default().paths, Vec::<String>::new());
+    // 整個 `skills` 區段缺少 vs 區段為 `{}`
+    // 兩者解析結果必須完全相同（D-157 驗收）。
+    let no_section: SkillsSettings =
+        serde_json::from_str::<Settings>("{}").expect("parse").skills;
+    let empty_section: SkillsSettings =
+        serde_json::from_str::<Settings>(r#"{"skills": {}}"#).expect("parse").skills;
+    assert_eq!(no_section, SkillsSettings::default());
+    assert_eq!(empty_section, SkillsSettings::default());
+}
