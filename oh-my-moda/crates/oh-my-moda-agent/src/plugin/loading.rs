@@ -1,7 +1,7 @@
 //! 把外掛載入會話。與 [`super::discover`]（安裝、驗證用，任一技能損壞即失敗）不同，
 //! 載入時只略過損壞的技能與不合法的 `skills` 路徑（REQ-291 FR-291-02、D-131）；沒有任何技能可用才算失敗。
 
-use super::{hooks, layout, resolve_root, LoadedPluginSet};
+use super::{hooks, layout, resolve_root, unsupported, LoadedPluginSet};
 use crate::agent::Agent;
 use crate::skills::{self, SkillDefinition};
 use oh_my_moda_config::printable::printable;
@@ -31,7 +31,8 @@ pub fn discover_loadable(path: &Path) -> anyhow::Result<LoadablePlugin> {
             Err(e) => skipped.push(e.to_string()),
         }
     }
-    if skills.is_empty() {
+    // FR-333-02：沒有技能但含有其他元件時，載入結果為零個技能（不是錯誤）。
+    if skills.is_empty() && !unsupported::present(&root) {
         return Err(if skipped.is_empty() { layout::not_found(path) } else { anyhow::anyhow!(skipped.join("; ")) });
     }
     Ok(LoadablePlugin { skills, skipped, root: root.canonicalize().unwrap_or(root), tempdir })
@@ -79,6 +80,9 @@ impl Agent {
         let name = plugin_name(&root, source);
         if let Some(warning) = hooks::warning(&root, &name) {
             eprintln!("Warning: {warning}"); // D-201
+        }
+        if let Some(warning) = unsupported::warning(&root, &name) {
+            eprintln!("Warning: {warning}"); // REQ-333 FR-333-01
         }
         self.loaded_plugins.push(LoadedPluginSet { skills, name, root, _tempdir: tempdir });
         Ok(count)
