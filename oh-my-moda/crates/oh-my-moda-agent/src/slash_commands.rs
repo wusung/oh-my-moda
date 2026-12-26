@@ -188,6 +188,13 @@ impl SkillManager {
                 // Just show the config
                 Ok(Some(format!("{:#?}", agent.settings)))
             }
+            "/compact" => match &agent.history_recorder {
+                Some(rec) => {
+                    rec.compact_history();
+                    Ok(Some("對話歷史已壓縮（/compact）。".to_string()))
+                }
+                None => Ok(Some("尚無會話紀錄可壓縮。".to_string())),
+            },
             "/context" => match &agent.history_recorder {
                 Some(rec) => Ok(Some(crate::context_command::context_output(rec.snapshot(), parts.get(1) == Some(&"all")))),
                 None => crate::context_command::handle_context_command(parts.get(1) == Some(&"all")).await,
