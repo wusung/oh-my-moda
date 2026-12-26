@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-863-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 32dda8aaf311f6570b3e6df856caf5bdd97ff9c3
+**Review：** PASS
+
+**備註：**
+- D-294 測試以 BypassPermissions 執行 TestTool，斷言從 "permission denied" 改為檢查真實工具結果 "Processed: hello"，正確驗證 FR-308-10（原 DontAsk 模式下工具被拒絕，斷言碰巧成立，未實際驗證訊息合併）。
+- `push_mid_turn_messages` 將多則排隊訊息以 "\n" 合併為單一 user 訊息、單一 MID_TURN_NOTE，與 REQ-308 FR-308-10「隨工具結果放進下一個請求、屬同一個回合、不得改變權限判定」一致。
+- 單元測試仍須以 `cargo test -p oh-my-moda-agent --lib test_mid_turn_messages_merged_with_tool_result` 實際通過；CI build/test/lint 與 merge-guard 由腳本另判，不在此單判定。
+- CI 最終判定中 d089_thinking/d149_prompt_typeahead/d106_default_retry/d115_redirect_key_guard 為與本改動無關的預先存在失敗，不影響本 PR。

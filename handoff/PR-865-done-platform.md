@@ -13,3 +13,5 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-27。CI run=51974576598 全過（base=51937662910，failed=0，known=0）；docs/test-reports/D-114.md 與 docs/qa/D-114.md 已建立；commit 73ab23a07；worktree D-114-swe-20262492 已移除、分支已刪除；lead wD:pT 已通知（`agent_prompted`）。
