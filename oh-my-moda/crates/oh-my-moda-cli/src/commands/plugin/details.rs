@@ -1,24 +1,39 @@
 use crate::*;
-use super::state::load_registry;
+use super::state::{load_registry, InstalledPlugin};
 use oh_my_moda_config::printable::printable;
+
+/// 決定 `details` 要讀取的路徑：本地存在的路徑優先；否則取註冊表條目的 `path`（安裝目錄，D-092）。
+/// 條目沒有 `path`（例：`managed-redirect:*`）時回傳說明，不把安裝來源標籤（`source`）當路徑。
+/// 註冊表查無此名稱時沿用輸入字串，由後續存在檢查回報。
+fn resolve_show_path(plugin: &str, exists: bool, entry: Option<&InstalledPlugin>) -> Result<String, String> {
+    if exists {
+        return Ok(plugin.to_string());
+    }
+    match entry {
+        None => Ok(plugin.to_string()),
+        Some(p) => p.path.clone().ok_or_else(|| {
+            format!("No install path recorded for plugin '{}' in registry", printable(plugin))
+        }),
+    }
+}
 
 pub(crate) fn run(plugin: String) {
     let plugin_path = std::path::Path::new(&plugin);
-
-    // 決定要檢視的外掛來源：本地路徑優先，否則從註冊表中依名稱查找。
-    let path_to_show = if plugin_path.exists() {
-        plugin.to_string()
+    let exists = plugin_path.exists();
+    let entry = if exists {
+        None
     } else {
-        match load_registry() {
-            Ok(reg) => reg.plugins.iter()
-                .find(|p| p.name == plugin)
-                .map(|p| p.source.clone())
-                .unwrap_or_else(|| plugin.clone()),
-            Err(_) => plugin.clone(),
-        }
+        load_registry().ok().and_then(|reg| reg.plugins.into_iter().find(|p| p.name == plugin))
     };
 
     println!("Showing details for plugin: {}", printable(&plugin));
+    let path_to_show = match resolve_show_path(&plugin, exists, entry.as_ref()) {
+        Ok(path) => path,
+        Err(msg) => {
+            println!("✗ {msg}");
+            std::process::exit(1);
+        }
+    };
     println!("  Path: {}", printable(&path_to_show));
 
     let plugin_path = std::path::Path::new(&path_to_show);
