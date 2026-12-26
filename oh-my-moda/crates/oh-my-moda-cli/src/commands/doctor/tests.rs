@@ -74,3 +74,17 @@ fn summary_line_counts_issues() {
     assert_eq!(summary_line(1), "1 installation issue found.");
     assert_eq!(summary_line(3), "3 installation issues found.");
 }
+
+/// D-177 Redo：`ommd doctor` 會把 `report.warnings` 全部輸出（`- warning: …`），不中止，
+/// rc 維持 0，警告不計入 issues（REQ-167 AC-167-07b）。不依賴 `n` 環境變數；本機
+/// ~/.claude/settings.json / ~/.ommd/settings.json 的 hooks 載入警告即可驗證。
+#[tokio::test]
+async fn doctor_emits_report_warnings() {
+    unsafe { std::env::set_var("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1") }
+    let out = doctor_report().await;
+    assert!(
+        out.contains("- warning:"),
+        "doctor 應輸出 report.warnings（- warning: …）：\n{out}"
+    );
+}
+
