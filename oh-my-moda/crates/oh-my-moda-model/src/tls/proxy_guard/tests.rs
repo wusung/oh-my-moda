@@ -105,7 +105,7 @@ async fn blocked_requests_report_the_variable() {
         for (scheme, build) in [("http", Proxy::http as fn(String) -> _), ("https", Proxy::https)] {
             let client = reqwest::Client::builder()
                 .use_preconfigured_tls(crate::tls::client_config().as_ref().clone())
-                .dns_resolver(Arc::new(Resolver))
+                .dns_resolver(Arc::new(Resolver::default()))
                 .proxy(blocked(name).proxy(build).unwrap())
                 .build()
                 .unwrap();
@@ -113,5 +113,37 @@ async fn blocked_requests_report_the_variable() {
             assert_eq!(invalid_proxy(&error), Some(InvalidProxy(name)), "{scheme} {error:?}");
             assert!(describe_error(&error).starts_with(name));
         }
+    }
+}
+
+/// D-290：格式正確、但代理主機無法解析（DNS 失敗）時，錯誤要含變數名與格式、不含主機與帳號密碼，
+/// 並且不是 `TransportError`，因此不進入重試。這裡走「明確設定代理」的分支；`reqwest` 自行讀取環境變數的
+/// 分支（ALL_PROXY 格式正確時）由 CLI 測試 `d245_invalid_all_proxy` 端到端驗證。
+#[tokio::test]
+async fn unresolvable_proxy_host_is_reported_without_retry() {
+    const PROXY: &str = "http://fakeuser:fakepass@nohost-d290.invalid:3128";
+    // `HTTP_PROXY` 無效使 `reqwest` 讀不懂，改由這裡選擇代理；https 端點只會用到第一個變數。
+    for (name, vars) in [
+        ("ALL_PROXY", [("ALL_PROXY", PROXY), ("HTTP_PROXY", "http://")]),
+        ("HTTPS_PROXY", [("HTTPS_PROXY", PROXY), ("HTTP_PROXY", "http://")]),
+    ] {
+        let endpoint = "https://127.0.0.1:9/";
+        let client = apply_with(
+            reqwest::Client::builder().use_preconfigured_tls(crate::tls::client_config().as_ref().clone()),
+            &env(&vars),
+        )
+        .build()
+        .unwrap();
+        let error = client.get(endpoint).send().await.unwrap_err();
+        let what = format!("{name} {endpoint}");
+        assert_eq!(invalid_proxy(&error), Some(InvalidProxy(name)), "{what}");
+        let message = describe_error(&error);
+        assert!(message.contains(name) && message.contains("http://proxy.example.com:8080"), "{what}：{message}");
+        for secret in ["nohost-d290", "fakeuser", "fakepass"] {
+            assert!(!message.contains(secret), "{what}：{message}");
+        }
+        let wrapped = crate::client_timeouts::ClientTimeouts::from_env().describe("request to", "127.0.0.1", &error);
+        assert!(wrapped.downcast_ref::<crate::error::TransportError>().is_none(), "{what}");
+        assert!(wrapped.downcast_ref::<InvalidProxy>().is_some(), "{what}");
     }
 }
