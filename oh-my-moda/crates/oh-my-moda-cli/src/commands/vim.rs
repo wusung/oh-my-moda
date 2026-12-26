@@ -50,16 +50,26 @@ pub(crate) fn vim_status(settings: &VimSettings) -> VimStatus {
     }
 }
 
+/// `ommd vim --enable` 的輸出訊息：不宣稱改變會話，僅說明持久化設定方式（FR-077-11）。
+pub(crate) fn vim_enable_message() -> String {
+    "Vim 編輯模式：請在 settings.json 設定 vim.editor_mode = \\\"vim\\\" 以啟用；本命令僅顯示設定，不改變目前會話。".to_string()
+}
+
+/// `ommd vim --disable` 的輸出訊息。
+pub(crate) fn vim_disable_message() -> String {
+    "Vim 編輯模式：請在 settings.json 設定 vim.editor_mode = \\\"default\\\" 以停用；本命令僅顯示設定，不改變目前會話。".to_string()
+}
+
 /// 執行 `ommd vim` 子命令。
 pub(crate) fn run(args: VimArgs) {
     let settings = load_vim_settings();
     let mut status = vim_status(&settings);
     if args.enable {
         status.editor_mode = EditorMode::Vim;
-        println!("Vim 編輯模式：請在 settings.json 設定 vim.editor_mode = \"vim\" 以啟用；本命令僅顯示設定，不改變目前會話。");
+        println!("{}", vim_enable_message());
     } else if args.disable {
         status.editor_mode = EditorMode::Default;
-        println!("Vim 編輯模式：請在 settings.json 設定 vim.editor_mode = \"default\" 以停用；本命令僅顯示設定，不改變目前會話。");
+        println!("{}", vim_disable_message());
     } else {
         match status.editor_mode {
             EditorMode::Vim => println!("Vim 編輯模式：已啟用"),
