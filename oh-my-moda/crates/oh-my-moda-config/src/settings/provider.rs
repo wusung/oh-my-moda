@@ -55,16 +55,16 @@ pub fn resolve_provider(settings: &Settings, model: &str) -> ProviderRef {
     }
 }
 
-/// 驗證供應商 id 格式（FR-323-02）：小寫英數、`-`、`_`，以英數開頭，最長 64 字元。
+/// 驗證供應商 id 格式（FR-323-02）：小寫英數、`-`、`_`、`.`，以英數開頭，最長 64 字元。
 pub fn is_valid_provider_id(id: &str) -> bool {
     let mut chars = id.chars();
     let Some(first) = chars.next() else { return false };
-    // 首字元必須是小寫英數（a-z、0-9），不允許大寫與符號開頭。
+    // 首字元必須是小寫英數（a-z、0-9），不允許大寫與符號開頭（如 `.acme`、`Acme` 停用）。
     if !first.is_ascii_lowercase() && !first.is_ascii_digit() {
         return false;
     }
     id.len() <= MAX_PROVIDER_ID_LEN
-        && id.chars().skip(1).all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
+        && id.chars().skip(1).all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_' || c == '.')
 }
 
 #[cfg(test)]
