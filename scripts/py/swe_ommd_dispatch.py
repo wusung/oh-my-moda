@@ -214,7 +214,7 @@ def auto(root, dry):
     ver = session_value(root, "bin")
     if st.get("bin") != ver:   # 換版後重新計算放棄次數
         st.update(bin=ver, given=0, told=False)
-    if re.search(r"-swe-\d+$", task):   # 試跑或沒有任務 → 直接派下一張
+    if re.search(r"-swe-\d+$", task):   # 正式任務才看階段；試跑或沒有任務 → 直接派下一張
         stage, why = facts(root)
         if stage in NEXT_STAGES:
             st.update(given=0, told=False)
@@ -267,7 +267,13 @@ def dispatch(root, tid, dry):
     rc, o, e = run("bash", root / "scripts/swe-ommd-start.sh", wt, "auto", timeout=180)
     m = re.search(r"SWE-OMMD STARTED (\S+?)（", o)
     if not m:
-        raise Stop("FAIL", f"啟動失敗（worktree 與交接單 {ticket} 已建立）：{(o or e).strip()[-200:]}", 2)
+        left = f"保留 {wt}"
+        # ommd 沒換到這張：收回剛建的單、worktree、分支，否則該任務從此被當成有人在做（試跑 commit 仍在原試跑分支）
+        if session_value(root, "task") != br and run("git", "-C", root, "worktree", "remove", wt)[0] == 0:
+            run("git", "-C", root, "branch", "-D", br)
+            ticket.unlink(missing_ok=True)
+            left = "已收回 worktree、分支與交接單"
+        raise Stop("FAIL", f"啟動失敗（{br}：{left}）：{(o or e).strip()[-200:]}", 2)
     pane = m.group(1)
     if not send(pane, f"請執行 {ticket}") or session_value(root, "task") != br:
         raise Stop("FAIL", f"訊息未送達或 session 任務不符（{pane}，{ticket}）", 2)

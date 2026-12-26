@@ -139,6 +139,17 @@ class Dispatch(unittest.TestCase):
         self.session("D-5-swe-8", "v2")
         self.assertTrue(D.auto(self.root, False).startswith("OK"))
 
+    def test_failed_start_leaves_nothing_behind(self):
+        """啟動失敗 → 收回 worktree、分支、交接單；否則自動派工每次失敗都多卡住一個任務。"""
+        (self.root / "scripts/py").mkdir(parents=True, exist_ok=True)
+        (self.root / "scripts/py/swe_seq.py").write_text("print('swe-9')\n", encoding="utf-8")
+        (self.root / "scripts/swe-ommd-start.sh").write_text("echo 'SWE-OMMD FAIL x'; exit 1\n", encoding="utf-8")
+        with self.assertRaises(D.Stop) as c:
+            D.dispatch(self.root, "D-1", False)
+        self.assertIn("已收回", str(c.exception.args))
+        self.assertNotIn("D-1-swe-9", D.local_branches(self.root))
+        self.assertFalse((self.root / "handoff/D-1-swe-9.md").exists())
+
     def test_auto_trial_session(self):
         self.session("D-4-swe-ommd")
         self.assertTrue(D.auto(self.root, True).startswith("OK D-1"))

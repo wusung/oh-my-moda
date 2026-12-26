@@ -47,7 +47,7 @@ for _ in $(seq 1 30); do [ "$(ommd_status "$P")" = idle ] && break; sleep 2; don
 sed -i "s/^bin=.*/bin=$new/" "$ST"
 IFS=$'\t' read -r stage id _ <<<"$(swe_facts swe-ommd)"   # swe_facts 已優先取 session 任務的交接單（swe_facts.py session_task）
 SESS_ID=${SESS_TASK%-swe-*}   # 正式任務 <TaskID>-swe-<n>／試跑 <TaskID>-swe-ommd：去掉最後一段 -swe-…
-if [ -n "$SESS_TASK" ] && [ "${id%-swe-ommd}" != "$SESS_ID" ]; then
+if [ -n "$SESS_TASK" ] && [ "${id%-swe-*}" != "$SESS_ID" ]; then
   stage=mismatch; id=$SESS_ID   # 選到別的任務（session 任務沒有交接單）：其階段不沿用，不提示
 elif [ -n "$SESS_TASK" ]; then id=$SESS_ID
 fi
