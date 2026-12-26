@@ -49,7 +49,7 @@ pub(crate) fn variants(cmd: &Simple, defs: &Definitions, scripts: Scripts) -> Va
     let mut found = Variants::default();
     let tokens = &cmd.written.words;
     let size = |words: &mut dyn Iterator<Item = &Token>| words.map(|w| w.raw.len() + 8).sum::<usize>();
-    let odd = |w: &Token| !w.expansions.is_empty() || w.raw.starts_with('{') || w.raw.contains(crate::bash_script::is_mark);
+    let odd = |w: &Token| !w.expansions.is_empty() || has_braces(w) || w.raw.contains(crate::bash_script::is_mark);
     if tokens.len() != cmd.words.len() || (defs.is_empty() && !tokens.iter().any(odd)) || next_open(tokens, 0, defs, scripts).is_none() {
         return found;
     }

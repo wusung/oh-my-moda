@@ -48,7 +48,8 @@ impl<'a> Found<'a> {
     /// `words` 是 `-exec` 執行的命令；回傳 `{}` 換成各種內容之後的命令。沒有 `{}` 時是空的。
     /// `take` 在複製之前扣除長度，回 `false` 時停止，結果是 `None`。
     pub fn commands(&self, words: &[ShellWord], take: &dyn Fn(usize) -> bool) -> Option<Vec<Vec<ShellWord>>> {
-        let marks = words.iter().filter(|w| w.0.windows(2).any(|pair| pair[0].c == '{' && pair[1].c == '}')).count();
+        // 每一處都會換成整段內容，一個字詞可以有很多處
+        let marks: usize = words.iter().map(|w| w.0.windows(2).filter(|pair| pair[0].c == '{' && pair[1].c == '}').count()).sum();
         if marks == 0 {
             return Some(Vec::new());
         }

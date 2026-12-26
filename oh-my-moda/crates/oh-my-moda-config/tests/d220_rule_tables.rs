@@ -85,7 +85,7 @@ fn sourced_output_and_renamed_commands() {
 fn leading_words_that_may_be_empty() {
     all_denied(&[
         "$x touch f", "${x} touch f", "$x $y touch f", "$x$y touch f", "x=; $x touch f", "$(true) touch f", "`true` touch f", "${ :; } touch f", "${| :; } touch f",
-        "{,} touch f", "\"$@\" touch f", "\"${a[@]}\" touch f", "\"$@$x\" touch f", "A=1 $x touch f", "$x >o touch f", "! $x touch f", "true && $x touch f",
+        "{,} touch f", "t{ouc,}h f", "touc{h,} f", "timeout 5 t{ouc,}h f", "\"$@\" touch f", "\"${a[@]}\" touch f", "\"$@$x\" touch f", "A=1 $x touch f", "$x >o touch f", "! $x touch f", "true && $x touch f",
         "($x touch f)", "timeout 5 $x touch f", "env $x touch f", "$x env touch f", "bash -c '$x touch f'",
         "$* touch f", "${x:+a} touch f", "\"${@:1}\" touch f", "\"${!p@}\" touch f", "{,,} touch f", "{,}$x touch f", "{$x,} touch f", "timeout $x 5 touch f",
         "timeout -k $x 1 5 touch f", "timeout $x $y 5 $z touch f", "env $x -i touch f", "$x timeout 5 $y env $z touch f", "bash $x -c 'touch f'", "bash -c $x 'touch f'",
