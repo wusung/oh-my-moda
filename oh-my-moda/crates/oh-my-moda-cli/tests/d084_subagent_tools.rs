@@ -121,10 +121,19 @@ fn ommd(args: &[&str], settings: Value, script: Vec<Value>) -> Run {
 
 /// 主會話委派給 `agent_type`，子代理呼叫 bash 建立標記檔。
 /// bash 一律先列入允許清單，標記檔沒出現就只可能是工具沒有提供。
-fn delegate(agent_type: &str, tools: Option<Value>, extra: &[&str], settings: Value) -> Run {
+fn delegate(
+    agent_type: &str,
+    tools: Option<Value>,
+    model: Option<&str>,
+    extra: &[&str],
+    settings: Value,
+) -> Run {
     let mut custom = json!({"name":"reviewer","description":"d","prompt":"SENTINEL-R"});
     if let Some(tools) = tools {
         custom["tools"] = tools;
+    }
+    if let Some(model) = model {
+        custom["model"] = json!(model);
     }
     let agents = custom.to_string();
     let mut args = vec!["-p", "go", "--agents", agents.as_str(), "--allowed-tools", "Bash"];
@@ -167,7 +176,7 @@ fn assert_bash_blocked(run: &Run) {
 
 #[test]
 fn custom_type_only_gets_listed_tools_with_claude_code_names() {
-    let run = delegate("reviewer", Some(json!(["Read", "Grep"])), &[], json!({}));
+    let run = delegate("reviewer", Some(json!(["Read", "Grep"])), None, &[], json!({}));
     assert_eq!(tool_names(&run.requests[1]), ["grep", "read"]);
     assert!(run.requests[1]["system"].to_string().contains("SENTINEL-R"));
     assert_bash_blocked(&run);
@@ -175,21 +184,21 @@ fn custom_type_only_gets_listed_tools_with_claude_code_names() {
 
 #[test]
 fn custom_type_only_gets_listed_tools_with_lowercase_names() {
-    let run = delegate("reviewer", Some(json!(["read", "grep"])), &[], json!({}));
+    let run = delegate("reviewer", Some(json!(["read", "grep"])), None, &[], json!({}));
     assert_eq!(tool_names(&run.requests[1]), ["grep", "read"]);
     assert_bash_blocked(&run);
 }
 
 #[test]
 fn listed_bash_runs() {
-    let run = delegate("reviewer", Some(json!(["Bash"])), &[], json!({}));
+    let run = delegate("reviewer", Some(json!(["Bash"])), None, &[], json!({}));
     assert_eq!(tool_names(&run.requests[1]), ["bash"]);
     assert!(run.work.path().join("marker").exists(), "stderr: {}", run.stderr);
 }
 
 #[test]
 fn builtin_explorer_only_gets_its_listed_tools() {
-    let run = delegate("explorer", None, &[], json!({}));
+    let run = delegate("explorer", None, None, &[], json!({}));
     assert_eq!(tool_names(&run.requests[1]), ["glob", "grep", "read"]);
     assert_bash_blocked(&run);
 }
@@ -197,15 +206,29 @@ fn builtin_explorer_only_gets_its_listed_tools() {
 #[test]
 fn unset_or_empty_tools_keep_every_tool() {
     for tools in [None, Some(json!([]))] {
-        let run = delegate("reviewer", tools, &[], json!({}));
+        let run = delegate("reviewer", tools, None, &[], json!({}));
         assert_eq!(tool_names(&run.requests[1]), ALL_TOOLS);
         assert!(run.work.path().join("marker").exists(), "stderr: {}", run.stderr);
     }
 }
 
 #[test]
+fn custom_type_uses_defined_model_for_child() {
+    let run = delegate("reviewer", Some(json!(["Read", "Grep"])), Some("moda-d084-m"), &[], json!({}));
+    assert_eq!(run.requests[1]["model"], json!("moda-d084-m"));
+    assert_bash_blocked(&run);
+}
+
+#[test]
+fn custom_type_without_model_keeps_parent_model() {
+    let run = delegate("reviewer", None, None, &[], json!({}));
+    assert_eq!(run.requests[1]["model"], json!("moda"));
+    assert!(run.work.path().join("marker").exists());
+}
+
+#[test]
 fn tool_excluded_by_parent_settings_stays_unavailable() {
-    let run = delegate("reviewer", Some(json!(["Read", "Bash"])), &[], json!({"tools": ["read", "agent"]}));
+    let run = delegate("reviewer", Some(json!(["Read", "Bash"])), None, &[], json!({"tools": ["read", "agent"]}));
     assert_eq!(tool_names(&run.requests[1]), ["read"]);
     assert_bash_blocked(&run);
     assert!(!run.stderr.contains("unknown tool"), "已知但被排除的工具不警告：{}", run.stderr);
@@ -213,14 +236,14 @@ fn tool_excluded_by_parent_settings_stays_unavailable() {
 
 #[test]
 fn tool_denied_in_parent_session_stays_unavailable() {
-    let run = delegate("reviewer", Some(json!(["Read", "Bash"])), &["--disallowed-tools", "Bash"], json!({}));
+    let run = delegate("reviewer", Some(json!(["Read", "Bash"])), None, &["--disallowed-tools", "Bash"], json!({}));
     assert_eq!(tool_names(&run.requests[1]), ["read"]);
     assert_bash_blocked(&run);
 }
 
 #[test]
 fn only_unknown_names_leaves_no_tools_and_warns() {
-    let run = delegate("reviewer", Some(json!(["NoSuchTool"])), &[], json!({}));
+    let run = delegate("reviewer", Some(json!(["NoSuchTool"])), None, &[], json!({}));
     assert!(tool_names(&run.requests[1]).is_empty(), "不得退回全部工具");
     assert_bash_blocked(&run);
     let warnings = run.stderr.lines().filter(|l| l.contains("reviewer") && l.contains("NoSuchTool")).count();
