@@ -21,3 +21,5 @@
 4. 裁決與派出的單寫在本單 Reply。
 
 ## Reply
+
+**需根因調查（不以偶發結案）：** d198_queue_edges::shrinking_below_the_threshold_keeps_everything 於 run 52006853878（commit af129325f87a）失敗。先前於 run 51454815863（MAIN-CI-fail-d876679b6673）已失敗過並結案為偶發，D-252（471e97869）已合入 main 修正縮放重繪。471e97869 同時是 last green 40409796c318 與 failing af129325f87a 的 ancestor，兩者之間無 crates/ 程式碼變動。這是同一測試第 2 次出現，依新政策不得以偶發結案，需查根因。D-252 的縮放重繪修正可能未涵蓋所有路徑，或測試本身仍有時序殘餘。寫 handoff/MAIN-CI-fail-af129325f87a-verify-fail.md，推進器規則 10 以 swe-fix-start.sh 從 origin/main 開 swe（main_broken.py fix-dispatch 自動開）。
