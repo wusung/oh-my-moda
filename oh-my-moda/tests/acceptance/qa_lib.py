@@ -213,7 +213,7 @@ def finish():
 
 
 VERSION = one(subprocess.run(["timeout", "30", BIN, "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, env=dict(os.environ, HOME=ROOT)).stdout.decode())
-NEW = (lambda m: m is not None and (m[1] == "0" and (m[2] == "1" or int(m[2]) >= 11) or int(m[1]) > 0))(re.search(r"(\d+)\.(\d+)\.\d+", VERSION))   # v0.11.0 起的行為；main 的產物版號是 0.1.0，也算新版
+NEW = (lambda m: m is not None and (m[1] == "0" and (m[2] == "1" or int(m[2]) >= 11 or (m[2] == "0" and "-main" in VERSION)) or int(m[1]) > 0))(re.search(r"(\d+)\.(\d+)\.\d+", VERSION))   # v0.11.0 起的行為；0.0.0-main.* 主線建置亦為新版行為
 print("  ROOT=%s；%s" % (ROOT, VERSION), flush=True)
 
 
