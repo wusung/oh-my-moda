@@ -28,3 +28,5 @@ b6daf6736 MAIN-CI-fail-12a727893512: 修正 d235 l11 兩平行會話共用登記
 驗收條件：cargo check --workspace --tests 通過；完整 d235_worktree_state 二進位 21/21 通過（含 l11）；active_registry 單元測試 10/10 通過；cargo clippy 無錯誤；CI build-test 以 cargo nextest --workspace --no-fail-fast 實際判定為最終標準（本機無法穩定重現 CI 頻訊，CI 為最終判定）。
 
 本輪結束：不合併、不移除 worktree、不直接執行 gh，推進器之後會關本 tab。
+
+**已合入：** PR #880 118b4e8820b1a9c84351314b0ff7cfda49fbfe1e（pr_merge.py）

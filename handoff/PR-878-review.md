@@ -19,3 +19,24 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-878-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 5d4bf372bd6a1f580d9caa5eb058815349f461ee
+**Review：** PASS
+
+已完成 Steps 1～3 全部資料：PR-878-review.md 自身、checks.md、files.txt、SA-365-merge-platform.md、PR.diff（全讀）、REQ-323-multi-provider.md（FR-323-01／02／07／12；backlog SA-365 1a 驗收 AC-323-39～41）。
+
+判定：PASS。三項 AC-323-39～41 均有實作與測試覆蓋，無可重現缺陷、無資料遺失、無手續文件問題：
+
+供應商定義與名稱解析（FR-323-01／02／07）：`settings/provider.rs` `resolve_provider` 以第一個 `/` 切開 `provider/model`，前段與已定義供應商 id 完全相同時視為該供應商（後段斜線模型名保留，並帶入 base_url 作 endpoint），否則整字串回落 `moda` 當作其模型名稱；`is_valid_provider_id` 允許小寫英數、`-`、`_`、`.`、以英數開頭、最長 64 字元，`wafer.ai` 通過，`.acme`、`Acme`、`-acme`、空字串、65 字元拒絕（AC-41）。
+
+金鑰隔離（FR-323-12；AC-323-41）：`credentials.rs` `config_key` 只對 `DEFAULT_PROVIDER`（moda）回退 `model.api_key`；`resolve_with` 非預設供應商僅讀 `providers.<id>.env`，不退回 `model.api_key`、`OMMD_*`、`ANTHROPIC_*`、`MODA_API_KEY`、`setup-token`；`OPENAI_API_KEY` 永遠不是 moda 金鑰來源。`openai/x` 在未定義 openai 時回落 moda，請求不含該金鑰。
+
+檔案與相容：新增 `settings/provider.rs`、`settings/provider/tests.rs`；`settings.rs` 公開 `ProviderRef`、`resolve_provider`；`ProviderSettings` 新增 `base_url`/`name`/`env`；4 個既有測試僅補 `..Default::default()` 適應新欄位。未動 `handoff/`、scripts／hooks，無合併衝突標記、無備份暫存檔、無 crates/ 外 .rs。
+
+CI build／test／lint 與 merge-guard 由腳本另判，以其結果為最終合併依據。
+
+**備註：**
+- `settings/provider/tests.rs` `provider_id_validation` 中 `wafer.ai` 與 `.acme` 的斷言各重複出現一次，屬測試小錯，不影響結果，建議下一輪清理。
+- `provider.rs` 與 `credentials.rs` 各自保留 `DEFAULT_PROVIDER = "moda"` 常數（註解標註相同），未共用，屬設計取捨，非缺陷。
+- FR-323-05 供應商網址格式檢查與 FR-323-06 無效供應商停用尚未於 1a 實作；交接單註明 1a 單獨合入時選用自訂供應商須回「尚未支援」、不送 moda，與本 PR 範圍一致，非本 PR 缺陷。
+- merge platform 將 AC-323-40 條文寫為「未知供應商名稱報錯並說明」，但 REQ-323 FR-323-07 權威條文規定 1a 回落 `moda` 並當作其模型名稱；實作與測試依 FR-323-07 回落，與條文一致，非缺陷。

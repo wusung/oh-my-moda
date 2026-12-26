@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-881-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 6fa120f57a994b0be106debb5df0bad8755b501e
+**Review：** PASS
+
+摘要：D-157（PR #881）將 CheckpointSettings、ContextSettings、PermissionsSettings、SkillsSettings 四個結構從 `#[derive(Default)]` 改為手寫 `Default`，並使其與 serde 欄位預設（`default = …` / `#[serde(default)]`）共用同一組函式，達到「整個區段缺少 vs 區段為 `{}` 解析結果完全相同」。逐欄核對：checkpoint（enabled false、max_checkpoints 100、cleanup_period_days 30）、context（summary_length 30、preserve_remember true）、permissions（plans_directory ~/.moda/plans，其餘欄位零值）、skills（auto_load true、paths 空），與合併單及 D-152 Reply 裁決 7 清單一致；`worktree` 區段確實未觸碰。每個結構皆新增 `default_matches_serde_default` 與 `missing_section_equals_empty_section` 測試；managed_file_tests.rs 的 safe mode 斷言已由 `!s.skills.auto_load` 改為 `s.skills.auto_load`，符合合併單所述既有行為影響。未發現正確性缺陷、行為刪除、無關改動、scripts/hooks/.claude/.github/AGENTS.md 變動、巢狀重複目錄、備份暫存檔、衝突標記或憑證；docs/notes/swe/D-157.md 為與任務相關的 swe 筆記，不算問題。
+
+**備註：**
+- `CheckpointSettings.enabled` 僅註解由「預設 true」改為「預設 false」，derive 的 bool 零值本即 false，無行為差異。
+- 四結構手寫 `Default` 已與來源檔的 serde 預設函式逐欄比對，欄位無遺漏。
+- 唯一行為外溢為 safe mode 下 `auto_load` false→true，合併單已明文列為既有行為影響並同步修改既有測試，非缺陷。
+- 合併單自陳的本機測試（cargo test 917 passed / 0 failed / 2 ignored；module_lint OK 1102）僅供參考，合併前之 build／test／lint 與 merge-guard 最終判定仍以平台腳本為準。
