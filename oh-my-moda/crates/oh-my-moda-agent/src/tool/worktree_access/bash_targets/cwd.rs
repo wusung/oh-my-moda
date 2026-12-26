@@ -1,6 +1,8 @@
 //! 執行目錄的追蹤（D-289）：`cd`、`pushd`、`popd` 與包裝命令的目錄選項（`env -C`、`sudo -D`）之後，
 //! 不帶路徑的寫入子命令（`git reset --hard`、`cargo clean`）以切換後的目錄為寫入位置。
 
+use std::env;
+
 use super::Word;
 
 /// 執行目錄相對於外層 shell 的狀態。
@@ -16,6 +18,7 @@ pub(super) enum Cwd {
 
 /// 切換到 `dir` 後的狀態。絕對靜態路徑與外層未切換或已是靜態切換時的相對靜態路徑保留為 `Static`；其餘情況為 `Changed`。
 pub(super) fn enter(cur: &Cwd, dir: Option<Word>) -> Cwd {
+    let dir = dir.map(expand_home);
     let base = match cur {
         Cwd::Original => Some(""),
         Cwd::Static(base) => Some(base.as_str()),
@@ -25,6 +28,20 @@ pub(super) fn enter(cur: &Cwd, dir: Option<Word>) -> Cwd {
         (_, Some(d)) if !d.dynamic && absolute_static(&d.text) => Cwd::Static(d.text.trim_end_matches('/').to_string()),
         (Some(base), Some(d)) if !d.dynamic && plain_relative(&d.text) => Cwd::Static(join(base, &d.text)),
         (_, dir) => Cwd::Changed(dir),
+    }
+}
+
+/// `~`、`~/…` 展開為 `$HOME`，使 `cd ~/w1` 與絕對路徑 `cd /w1` 同樣為靜態目錄；`$HOME` 不可用或動態字詞則保留原字詞（之後 fail-closed）。
+fn expand_home(w: Word) -> Word {
+    let expanded = match w.text.strip_prefix('~') {
+        Some(rest) if !w.dynamic && (rest.is_empty() || rest.starts_with('/')) => {
+            env::var("HOME").ok().filter(|home| !home.is_empty()).map(|home| format!("{home}{rest}"))
+        }
+        _ => None,
+    };
+    match expanded {
+        Some(text) => Word { text, dynamic: false },
+        None => w,
     }
 }
 

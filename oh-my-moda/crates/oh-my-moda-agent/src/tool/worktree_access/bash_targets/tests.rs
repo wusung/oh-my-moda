@@ -302,3 +302,30 @@ fn cargo_install_root_and_path_are_targets() {
     assert_eq!(write_targets("cargo install --root /w2 --path sub"), vec![p("/w2"), p("sub")]);
     assert_eq!(write_targets("cargo install foo"), Vec::<Target>::new());
 }
+
+#[test]
+fn git_bundle_and_diff_output_are_targets() {
+    assert_eq!(write_targets("git bundle create /w2/f HEAD"), vec![p("/w2/f")]);
+    assert_eq!(write_targets("git bundle verify /w2/f"), Vec::<Target>::new());
+    assert_eq!(write_targets("git diff --output=/w2/f"), vec![p("/w2/f")]);
+    assert_eq!(write_targets("git diff --output /w2/f HEAD"), vec![p("/w2/f")]);
+    assert_eq!(write_targets("git diff HEAD /w2/f"), Vec::<Target>::new());
+    assert_eq!(write_targets("git log --output=/w2/f"), vec![p("/w2/f")]);
+    assert_eq!(write_targets("git -C /w1 diff --output f"), vec![p("/w1"), p("f")]);
+}
+
+#[test]
+fn cd_home_relative_resolves_like_absolute() {
+    let home = env::var("HOME").unwrap_or_default();
+    if home.is_empty() {
+        return;
+    }
+    assert_eq!(write_targets("cd ~/w1 && echo x > f"), vec![p(&format!("{home}/w1/f"))]);
+    assert_eq!(
+        write_targets("cd ~/w1 && git add src/a.rs"),
+        vec![p(&format!("{home}/w1/src/a.rs")), p(&format!("{home}/w1"))]
+    );
+    assert_eq!(write_targets("cd ~ && rm f"), vec![p(&format!("{home}/f"))]);
+    assert_eq!(write_targets("cd ~/w1 && cd ../w2 && rm f"), vec![d("f")]);
+    assert_eq!(write_targets("cd ~other/w1 && rm f"), vec![d("f")]);
+}

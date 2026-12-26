@@ -1,7 +1,7 @@
 //! 子殼層範圍與命令的路徑選項（D-289）：`( … )` 結束時還原目錄；`git -C`、`git archive -o` 等選項值為寫入目標。
 
 use super::cwd::Cwd;
-use super::{subcommand_index, Target, Word, PATH_OPTIONS, State};
+use super::{operands, subcommand_index, Target, Word, PATH_OPTIONS, State};
 
 impl State {
     /// `( … )` 子殼層：進入時保存目錄，結束時還原（`(cd sub); echo x > f` 的 `f` 在外層目錄）。
@@ -31,7 +31,7 @@ impl State {
         }
     }
 
-    /// `git archive -o FILE`、`git format-patch -o DIR`、`cargo install --root DIR --path DIR`：輸出選項的值是寫入目標；位置參數（revision、路徑、crate 名）不是。
+    /// `git archive -o FILE`、`git format-patch -o DIR`、`git diff --output FILE`、`cargo install --root DIR --path DIR`：輸出選項的值是寫入目標；位置參數（revision、路徑、crate 名）不是。
     pub(super) fn push_output_option(&self, cmd: &str, args: &[Word], out: &mut Vec<Target>) {
         let Some(i) = subcommand_index(args) else {
             return;
@@ -39,6 +39,8 @@ impl State {
         let names: &[&str] = match (cmd, args[i].text.as_str()) {
             ("git", "archive") => &["-o", "--output"],
             ("git", "format-patch") => &["-o", "--output-directory"],
+            ("git", "diff" | "log" | "show") => &["--output"],
+            ("git", "bundle") => return self.push_bundle(args, i, out),
             ("cargo", "install") => &["--root", "--path"],
             _ => return,
         };
@@ -52,6 +54,17 @@ impl State {
             } else if let Some(v) = names.iter().find_map(|n| attached_value(t, n)) {
                 out.extend(self.classify(&Word { text: v.to_string(), dynamic: w.dynamic }));
             }
+        }
+    }
+}
+
+impl State {
+    /// `git bundle create FILE REV…`：FILE 為寫入目標；`verify`、`list-heads` 等只讀動作不判定。動作為動態字詞時 fail-closed。
+    fn push_bundle(&self, args: &[Word], i: usize, out: &mut Vec<Target>) {
+        match operands(&args[i + 1..]).split_first() {
+            Some((action, _)) if action.dynamic => out.push(Target::Dynamic(action.text.clone())),
+            Some((action, rest)) if action.text == "create" => out.extend(rest.first().and_then(|w| self.classify(w))),
+            _ => {}
         }
     }
 }
