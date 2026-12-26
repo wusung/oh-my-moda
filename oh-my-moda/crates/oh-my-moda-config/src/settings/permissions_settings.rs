@@ -7,7 +7,7 @@ use crate::permission_gate;
 fn default_plans_directory() -> String {
     "~/.moda/plans".to_string()
 }
-#[derive(Debug, Deserialize, Clone, Default, PartialEq)]
+#[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct PermissionsSettings {
     /// Permission mode for the agent.
     #[serde(default)]
@@ -49,3 +49,26 @@ pub struct PermissionsSettings {
     #[serde(skip)]
     pub unclear_read_rule: bool,
 }
+
+impl Default for PermissionsSettings {
+    fn default() -> Self {
+        Self {
+            mode: Default::default(),
+            prompts: Default::default(),
+            allow: Vec::new(),
+            deny: Vec::new(),
+            ask: Vec::new(),
+            deny_instead_of_prompting: false,
+            disable_bypass_permissions_mode: Default::default(),
+            disable_auto_mode: Default::default(),
+            plans_directory: default_plans_directory(),
+            block_writes_outside_working_directories: false,
+            headless: false,
+            prompt_tool: None,
+            unclear_read_rule: false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -8,7 +8,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 /// Skills configuration
-#[derive(Debug, Deserialize, Clone, Default, PartialEq)]
+#[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct SkillsSettings {
     /// List of directories to search for skills. Empty means use built-in skills only.
     #[serde(default)]
@@ -20,6 +20,15 @@ pub struct SkillsSettings {
 impl SkillsSettings {
     fn default_auto_load() -> bool {
         true
+    }
+}
+
+impl Default for SkillsSettings {
+    fn default() -> Self {
+        Self {
+            paths: Vec::new(),
+            auto_load: Self::default_auto_load(),
+        }
     }
 }
 
