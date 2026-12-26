@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-846-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** b03da7d51625fde2cd376547a387f0f7b8aaa225
+**Review：** FAIL
+
+- D-289｜實作缺陷｜靜態追程式碼所得（未執行）；前提：cwd 為 linked worktree w1（/abs/w1），w2 為另一個 linked worktree。(1) 本 worktree 的正常寫入被誤拒：`cd /abs/w1 && git add src/a.rs`（`cd /abs/w1 && echo x > f`、`cd /abs/w1 && git checkout -b feat`、`cd /abs/w1 && mkdir docs` 同類）回傳 `cannot determine the write target of 'src/a.rs'`，預期放行，修改前放行。原因：`worktree_access/bash_targets/cwd.rs` 的 `enter` 把靜態絕對路徑記為 `Cwd::Changed`，`bash_targets.rs` 的 `State::classify` 對 Changed 下的相對路徑一律回傳 `Target::Dynamic`，沒有與該絕對路徑串接。違反 FR-189-24「路徑須處理…前面的 `cd`」與 D-289-lead 驗證第 2 點「寫入 w1 內檔案時允許」；lead 裁決的 fail-closed 只限變數、命令替換、解析失敗。修正方向：靜態絕對 `cd` 後的相對路徑串接後判定（`cd /abs/w2 && echo x > f` 仍會被拒絕）。(2) 漏判：命令 `git commit -m "$(cat <<'EOF'`／換行 `don't`／換行 `EOF`／換行 `)" && git -C /abs/w2 reset --hard` 放行（後段改 `echo x > /abs/w2/f` 同樣放行），修改前拒絕。原因：`bash_targets.rs` 的 `Lexer::until_paren` 不認得 heredoc，把內文的撇號當引號起點，吞掉 `)` 與其後全部命令；遞迴解析該段時，後段又落在雙引號字詞內，`write_targets` 為空。違反 FR-189-24「檢查命令中的每一個寫入目標」，可造成 w2 未提交內容遺失。修正方向：`until_paren` 略過 heredoc 內文，並補「內文含撇號、`)`，其後接寫入命令」的測試。
+
+**備註：**
+- `|`、`&` 與 `;` 同樣處理，`cd sub | true; echo x > l_rel` 的 `cd` 狀態不會還原，`l_rel` 被解析為 `sub/l_rel`。
+- `$(…)` 與反引號的內容以整串命令最終的 cwd 判定，不是替換發生當下的 cwd。
+- `sudo -Eu root rm /abs/w2/f` 這類叢集選項帶值的寫法，`root` 會被當成命令名。
+- `case` 樣式的 `)` 被當成不成對括號，之後的相對寫入一律被拒絕。
+- FR-189-24 寫明執行時才知道的路徑與 `bash -c` 字串不檢查、沿用 `bash_files.rs` 的 `files()`；本 PR 依 D-289-lead 裁決採 fail-closed 與自製解析器，需 SA／lead 對齊 REQ 條文。
