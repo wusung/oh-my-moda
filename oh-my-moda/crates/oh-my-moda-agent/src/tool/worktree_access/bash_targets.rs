@@ -15,7 +15,7 @@ const MAX_DEPTH: usize = 8;
 /// 只在命令位置前略過的保留字。
 const RESERVED: &[&str] = &["{", "}", "!", "if", "then", "else", "elif", "fi", "do", "done", "while", "until"];
 /// 會以後面的參數執行另一個命令的前綴；略過其選項與環境變數指定。
-const WRAPPERS: &[&str] = &["command", "builtin", "exec", "env", "nohup", "time", "nice", "stdbuf", "sudo"];
+const WRAPPERS: &[&str] = &["command", "builtin", "exec", "env", "nohup", "time", "nice", "stdbuf", "sudo", "timeout"];
 const SHELLS: &[&str] = &["sh", "bash", "zsh", "dash", "ksh"];
 /// 寫入每個非選項參數的命令。
 const ALL_ARGS: &[&str] = &["tee", "rm", "rmdir", "unlink", "touch", "mkdir", "truncate", "shred", "install"];
@@ -23,6 +23,36 @@ const ALL_ARGS: &[&str] = &["tee", "rm", "rmdir", "unlink", "touch", "mkdir", "t
 const DESTINATION: &[&str] = &["cp", "mv", "ln"];
 /// 後面接路徑的選項。
 const PATH_OPTIONS: &[&str] = &["-C", "--git-dir", "--work-tree", "--manifest-path", "--target-dir"];
+/// 子命令的位置參數即寫入路徑（`git rm /w2/f`、`git worktree remove /w2`、`cargo new /w2/x`）。
+const PATH_SUBCOMMANDS: &[(&str, &str)] = &[
+    ("cargo", "init"),
+    ("cargo", "new"),
+    ("git", "add"),
+    ("git", "apply"),
+    ("git", "checkout"),
+    ("git", "clean"),
+    ("git", "clone"),
+    ("git", "init"),
+    ("git", "mv"),
+    ("git", "reset"),
+    ("git", "restore"),
+    ("git", "rm"),
+    ("git", "update-index"),
+    ("git", "worktree"),
+];
+/// 位於子命令之前、後接值的全域選項（`git -C dir`、`cargo --manifest-path f`）。
+const GLOBAL_VALUE_OPTIONS: &[&str] = &[
+    "-C",
+    "-c",
+    "-Z",
+    "--color",
+    "--config",
+    "--git-dir",
+    "--manifest-path",
+    "--namespace",
+    "--target-dir",
+    "--work-tree",
+];
 /// `find` 中會寫入或執行命令的選項。
 const FIND_WRITE: &[&str] = &["-delete", "-exec", "-execdir", "-ok", "-okdir", "-fls", "-fprint", "-fprint0", "-fprintf"];
 const FIND_EXEC: &[&str] = &["-exec", "-execdir", "-ok", "-okdir"];
@@ -110,7 +140,10 @@ impl State {
             n if ALL_ARGS.contains(&n) => self.push_operands(args, out),
             n if DESTINATION.contains(&n) => self.push_destination(args, out),
             "dd" => self.push_dd(args, out),
-            "git" | "cargo" => self.push_path_options(args, out),
+            g @ ("git" | "cargo") => {
+                self.push_path_options(args, out);
+                self.push_subcommand_operands(g, args, out);
+            }
             "eval" => self.eval(args, out),
             "xargs" => self.xargs(args, out),
             "find" => self.find(args, out),
@@ -202,6 +235,32 @@ impl State {
         }
     }
 
+    /// 子命令的位置參數為寫入路徑；子命令為動態字詞時整體 fail-closed 判定。
+    fn push_subcommand_operands(&self, cmd: &str, args: &[Word], out: &mut Vec<Target>) {
+        let Some(i) = subcommand_index(args) else {
+            return;
+        };
+        let sub = &args[i];
+        if !sub.dynamic && !PATH_SUBCOMMANDS.contains(&(cmd, sub.text.as_str())) {
+            return;
+        }
+        let mut ops = operands(&args[i + 1..]);
+        if !sub.dynamic && sub.text == "worktree" {
+            // `git worktree <動作> …`：第一個位置參數是動作名稱。只有 add／remove／move 會建立、刪除或搬移目錄；
+            // lock、unlock、list、prune 只改 metadata，不判定路徑。
+            let Some(action) = ops.first().copied() else {
+                return;
+            };
+            if action.dynamic {
+                out.push(Target::Dynamic(action.text.clone()));
+            } else if !matches!(action.text.as_str(), "add" | "move" | "remove") {
+                return;
+            }
+            ops.remove(0);
+        }
+        out.extend(ops.into_iter().filter_map(|w| self.classify(w)));
+    }
+
     fn eval(&self, args: &[Word], out: &mut Vec<Target>) {
         let text = joined(args);
         if args.iter().any(|w| w.dynamic) {
@@ -268,16 +327,28 @@ impl State {
 /// 略過保留字、變數指定，以及包裝命令與其選項，回傳真正的命令與參數。
 fn command_start(words: &[Word]) -> &[Word] {
     let mut i = 0;
-    let mut wrapped = false;
+    let mut wrapper: Option<&str> = None;
+    let mut positionals = 0;
+    let mut value_pending = false;
     while let Some(w) = words.get(i) {
         let t = w.text.as_str();
-        let skip = if RESERVED.contains(&t) || (!w.dynamic && is_assignment(t)) {
+        let skip = if value_pending {
+            value_pending = false;
+            true
+        } else if RESERVED.contains(&t) || (!w.dynamic && is_assignment(t)) {
             true
         } else if WRAPPERS.contains(&t) {
-            wrapped = true;
+            wrapper = Some(t);
+            positionals += wrapper_positionals(t);
+            true
+        } else if wrapper.is_some() && t.starts_with('-') {
+            value_pending = wrapper_value_options(wrapper).contains(&t);
+            true
+        } else if wrapper.is_some() && positionals > 0 {
+            positionals -= 1;
             true
         } else {
-            wrapped && t.starts_with('-')
+            false
         };
         if !skip {
             break;
@@ -285,6 +356,41 @@ fn command_start(words: &[Word]) -> &[Word] {
         i += 1;
     }
     &words[i..]
+}
+
+/// 包裝命令中後接值的選項；該值不是被執行的命令（`nice -n 5 rm`）。
+fn wrapper_value_options(wrapper: Option<&str>) -> &'static [&'static str] {
+    match wrapper {
+        Some("nice") => &["-n", "--adjustment"],
+        Some("timeout") => &["-s", "--signal", "-k", "--kill-after"],
+        Some("stdbuf") => &["-i", "-o", "-e", "--input", "--output", "--error"],
+        Some("sudo") => &["-u", "-g", "-C", "-D", "-r", "-t", "-T", "-U", "--user", "--group", "--chdir", "--role", "--type"],
+        Some("env") => &["-u", "--unset", "-C", "--chdir"],
+        Some("exec") => &["-a"],
+        Some("time") => &["-f", "--format", "-o", "--output"],
+        _ => &[],
+    }
+}
+
+/// 包裝命令在被執行命令之前的位置參數數量（`timeout DURATION`）。
+fn wrapper_positionals(wrapper: &str) -> usize {
+    usize::from(wrapper == "timeout")
+}
+
+/// 跳過子命令之前的全域選項（含其後的值），回傳子命令的索引。
+fn subcommand_index(args: &[Word]) -> Option<usize> {
+    let mut i = 0;
+    while let Some(w) = args.get(i) {
+        let t = w.text.as_str();
+        if GLOBAL_VALUE_OPTIONS.contains(&t) {
+            i += 2;
+        } else if t.starts_with('-') && !w.dynamic {
+            i += 1;
+        } else {
+            return Some(i);
+        }
+    }
+    None
 }
 
 fn is_assignment(t: &str) -> bool {

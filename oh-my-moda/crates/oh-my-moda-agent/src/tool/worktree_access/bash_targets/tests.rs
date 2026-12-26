@@ -154,3 +154,27 @@ fn read_only_commands_have_no_targets() {
 fn depth_limit_is_fail_closed() {
     assert_eq!(script("echo x > a", MAX_DEPTH + 1, false), vec![d("echo x > a")]);
 }
+
+#[test]
+fn git_and_cargo_path_subcommands() {
+    assert_eq!(write_targets("git worktree remove --force /w2"), vec![p("/w2")]);
+    assert_eq!(write_targets("git rm /w2/f"), vec![p("/w2/f")]);
+    assert_eq!(write_targets("git mv a /w2/b"), vec![p("a"), p("/w2/b")]);
+    assert_eq!(write_targets("git -C /w1 rm /w2/f"), vec![p("/w1"), p("/w2/f")]);
+    assert_eq!(write_targets("cargo new /w2/x"), vec![p("/w2/x")]);
+    assert_eq!(write_targets("git status /w2"), Vec::<Target>::new());
+    assert_eq!(write_targets("git worktree lock /w2"), Vec::<Target>::new());
+    assert_eq!(write_targets("git worktree unlock \"$PWD\""), Vec::<Target>::new());
+    assert_eq!(write_targets("git worktree $A /w2"), vec![d("$A"), p("/w2")]);
+    assert_eq!(write_targets("git $SUB /w2/f"), vec![p("/w2/f")]);
+}
+
+#[test]
+fn wrapper_option_values_are_skipped() {
+    assert_eq!(write_targets("nice -n 5 rm /w2/f"), vec![p("/w2/f")]);
+    assert_eq!(write_targets("timeout 5 rm /w2/f"), vec![p("/w2/f")]);
+    assert_eq!(write_targets("timeout -s KILL 5 rm /w2/f"), vec![p("/w2/f")]);
+    assert_eq!(write_targets("nice --adjustment=5 rm a"), vec![p("a")]);
+    assert_eq!(write_targets("sudo -u root tee a"), vec![p("a")]);
+    assert_eq!(write_targets("nice rm a"), vec![p("a")]);
+}
