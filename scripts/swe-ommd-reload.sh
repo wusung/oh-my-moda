@@ -40,17 +40,19 @@ if [ -z "$TASK" ]; then
     TASK=$(basename "${C%/oh-my-moda}")
 fi
 case "$(timeout 10 ommd-moda --help </dev/null 2>&1 | head -200)" in *' --task '*) TA=" --task '$TASK'" ;; *) TA= ;; esac   # D-031：與 start.sh 同；部署中的 ommd 支援 --task 才傳
-command herdr pane run "$P" "cd $C && OMD_MAX_ITERATIONS=${OMD_MAX_ITERATIONS:-100} OMMD_TRUST_WORKSPACE=1 ommd-moda --session-id $S $(ommd_perm_flags "$M") --name '$TASK'$TA" >/dev/null
+command herdr pane run "$P" "cd $C && $OMMD_LIVE_ENV ommd-moda --session-id $S $(ommd_perm_flags "$M") --name '$TASK'$TA" >/dev/null
 rm -f "$FF"
 for _ in $(seq 1 30); do [ "$(ommd_status "$P")" = idle ] && break; sleep 2; done
 [ "$(ommd_status "$P")" = idle ] || log swe-ommd "reload：$P 重啟後未就緒（$(ommd_status "$P")），已以新版啟動仍記 bin（2026-12-14：原本 exit 不記 bin → 每輪重啟、閒置計時永遠歸零）"
 sed -i "s/^bin=.*/bin=$new/" "$ST"
 IFS=$'\t' read -r stage id _ <<<"$(swe_facts swe-ommd)"   # swe_facts 已優先取 session 任務的交接單（swe_facts.py session_task）
-if [ -n "$SESS_TASK" ] && [ "${id%-swe-ommd}" != "${SESS_TASK%-swe-ommd}" ]; then
-  stage=mismatch; id=${SESS_TASK%-swe-ommd}   # 選到別的任務（session 任務沒有交接單）：其階段不沿用，不提示
-elif [ -n "$SESS_TASK" ]; then id=${SESS_TASK%-swe-ommd}
+SESS_ID=$(sed -E 's/-swe-(ommd|[0-9]+)$//' <<<"$SESS_TASK")   # 正式任務 <TaskID>-swe-<n>／試跑 <TaskID>-swe-ommd
+if [ -n "$SESS_TASK" ] && [ "${id%-swe-ommd}" != "$SESS_ID" ]; then
+  stage=mismatch; id=$SESS_ID   # 選到別的任務（session 任務沒有交接單）：其階段不沿用，不提示
+elif [ -n "$SESS_TASK" ]; then id=$SESS_ID
 fi
 hf=$HANDOFF_DIR/${id%-swe-ommd}-swe-ommd.md; [ -f "$hf" ] || [ ! -f "$HANDOFF_DIR/$id.md" ] || hf=$HANDOFF_DIR/$id.md   # 任務名可能已含 -swe-ommd（SA-079-swe-ommd）：不重複加後綴；優先用實際存在的檔（2026-12-16 提示成 SA-079-swe-ommd-swe-ommd.md）
+[[ "$SESS_TASK" =~ -swe-[0-9]+$ ]] && hf=$HANDOFF_DIR/$SESS_TASK.md   # 正式任務的單
 case "$stage" in
   dev|fix|handoff|start) command herdr pane send-text "$P" "已換上新版 ommd（部署 $new），session 已還原${was_busy:+；換版時你正在工作，被中斷的最後一個工具呼叫可能沒有完成，請先用 git status 等確認}。請從中斷前的步驟繼續原任務 $id（交接單 $hf）。" >/dev/null
                          command herdr pane send-keys "$P" enter >/dev/null; note="，已提示繼續 $id（$stage）" ;;

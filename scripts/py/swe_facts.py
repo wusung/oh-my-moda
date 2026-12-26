@@ -297,6 +297,8 @@ def session_task(ctx):
 def latest_ticket(hd, lbl, prefer=""):
     """派工單：prefer（任務名，可含 -<lbl> 後綴）的檔存在 → 它；否則修改時間最新者。"""
     if prefer:
+        if lbl == "swe-ommd" and re.search(r"-swe-\d+$", prefer) and (hd / f"{prefer}.md").is_file():
+            return hd / f"{prefer}.md"   # ommd 的正式任務（使用者 2026-12-27）：單名即 <TaskID>-swe-<n>.md
         base = prefer[:-len(f"-{lbl}")] if prefer.endswith(f"-{lbl}") else prefer
         cand = hd / f"{base}-{lbl}.md"   # 只認 <任務>-<lbl>.md，不認裸的 <任務>.md（可能是別的角色的單）
         if cand.is_file():
