@@ -37,6 +37,7 @@ fn merge_usage(prev: Usage, u: &Value) -> Usage {
         cache_creation_input_tokens: field("cache_creation_input_tokens", prev.cache_creation_input_tokens),
         cache_read_input_tokens: field("cache_read_input_tokens", prev.cache_read_input_tokens),
         output_tokens: field("output_tokens", prev.output_tokens),
+        api_duration_ms: field("api_duration_ms", prev.api_duration_ms),
         stop_reason: prev.stop_reason,
     }
 }

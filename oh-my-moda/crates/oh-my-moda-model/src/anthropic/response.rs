@@ -73,6 +73,7 @@ pub(crate) fn parse_message(response_json: &Value, max_tokens: u64) -> Result<Ge
         cache_creation_input_tokens: u.get("cache_creation_input_tokens").and_then(Value::as_u64).unwrap_or(0),
         cache_read_input_tokens: u.get("cache_read_input_tokens").and_then(Value::as_u64).unwrap_or(0),
         output_tokens: u.get("output_tokens").and_then(Value::as_u64).unwrap_or(0),
+        api_duration_ms: u.get("api_duration_ms").and_then(Value::as_u64).unwrap_or(0),
         stop_reason,
     });
     // 沒有 usage 但有 stop_reason 時仍保留 stop_reason（token 記為 0）。
