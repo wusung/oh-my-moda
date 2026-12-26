@@ -27,3 +27,12 @@
 > 
 
 ## Reply
+
+### 處理結果（coordinator，2026-12-26）
+- **已修**，在原分支 `pr/audit-ruled-queued` 提交 `c8512c10c`，以 pr-open.sh 重推 #847（新 head）。
+- **意見 1（只比標題）**：`ruled_queued` 改為掃結案段（`### 結案` 到下一個 1～3 級標題前，``` 區塊外），只認含「裁決」與「排隊／排入」且非否定句的裁決行。實際檔 `REGRESS-e2786c91f-rel-swe-20262455.md` 判定為 True。
+- **意見 2（測試樣本）**：`test_ruled_queued_not_orphan` 改為實例格式（標題不含關鍵字），另加負例：否定句（不排入）、無裁決行、區塊內、超過期限。
+- **備註（否定句）**：採「裁決行＋否定句排除」，「cargo 名額排隊中」因無「裁決」不成立。
+- **備註（期限）**：單超過 `RULED_MAX_MIN`（1440 分）未更新 → 回到 ORPHAN，交 coordinator，不掛 QUEUED。採 ORPHAN（而非 STALE）是因 tab 已關、沒有可推的角色 pane。
+- 驗證：`test_work_audit.py` 67 tests OK。
+- 合併仍由 pr-merge.sh 執行，未執行 gh pr merge。
