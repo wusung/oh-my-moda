@@ -14,4 +14,4 @@
 
 ## Reply
 
-**Done：** 2026-12-26。CI run=51940234573 全過（base=51872412562，failed=0，known=0）；docs/test-reports/D-289.md 與 docs/qa/D-289.md 已建立；commit df51bd8a1；worktree D-289-swe-20262462 已移除、分支已刪除；lead wD:pT 已通知（`agent_prompted`）。
+**收尾完成：** 2026-12-26。CI run=51940234573 全過（base=51872412562，failed=0，known=0）；docs/test-reports/D-289.md 與 docs/qa/D-289.md 已建立；commit df51bd8a1；worktree D-289-swe-20262462 已移除、分支已刪除；lead wD:pT 已通知（`agent_prompted`）。

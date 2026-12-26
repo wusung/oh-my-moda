@@ -1,46 +1,47 @@
-# D-099 → swe-ommd（試跑）
+# D-099 試用：`ommd auto-mode defaults --label` 用子字串比對，CC 用前綴比對 → swe-ommd（試跑）
 
-**From:** OMMD-WATCH **To:** swe-ommd（wD:pDM） **Date:** 2026-12-22
-**Task:** D-099（defect，Low，v0.10.0）：`ommd auto-mode defaults --label` 用子字串比對，Claude Code 用前綴比對。
-**性質：試跑。** 做到哪算哪；成果不進系統：不寫合併單、不開 PR、不改 backlog／changelog、不 push、不通知 lead／platform。
-**Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/D-099-swe-ommd`（分支 `D-099-swe-ommd`，從 main 4b10c289e 開，已建好）。
+**From:** OMMD-WATCH **To:** swe-ommd（wD:pDM） **Date:** 2026-12-26  
+**Task:** D-099（defect，Pending，Low，lead）：`ommd auto-mode defaults --label` 用子字串比對，CC 用前綴比對：`crates/oh-my-moda-cli/src/commands/auto_mode/mod.rs:34-38` `filter_by_label` 只要規則字串「包含」該字串就保留。實測 v0.9.0-rc.2：`--label git` 會命中「唯讀的 shell 命令（例如 ls、cat、rg、git status、git log）」與「禁止遞迴強制刪除（rm -rf），以及推送或改寫遠端 git 歷史」，兩條都不是以 git 開頭。  
+**性質：試用。** 只跑已部署的執行檔（cef2049df），不改 backlog／changelog，不寫合併單、不開 PR、不 push、不通知 platform。成果不進系統。  
+**Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/D-099-swe-ommd`（分支 `D-099-swe-ommd`，基準 main @ 2b9f1f85f，已建好）。  
+**試跑規則：** 做到哪算哪；只改本 worktree；`cargo check` 驗證；commit 到自己的分支；不寫合併單、不改 backlog／changelog、不通知 platform。
 
-## 背景（OMMD-WATCH 以 main 4b10c289e 核對）
-三個檔都在 `/home/ubuntu/Workspace/oh-my-moda-wt/D-099-swe-ommd/oh-my-moda/crates/oh-my-moda-cli/src/commands/auto_mode/`：
-- `mod.rs:34-50` `filter_by_label`：`r.as_text().to_lowercase().contains(&n)`，規則字串包含即保留。
-- `defaults.rs:7`、`:14`：說明文字寫「包含該字串」。
-- `tests.rs:39-50` `filter_by_label_keeps_case_insensitive_substring_only`：驗證的是舊的子字串行為，改成前綴後會失敗，必須改寫。
+## 欲修正的內容（依 backlog D-099 條目）
 
-## 修正範圍（只改上面三個檔）
-1. `mod.rs`：改為不分大小寫的**前綴**比對。比對前，規則字串與輸入的 label 都去掉所有 `**`。只在比對時去掉，輸出的規則保持原樣。更新函式註解。
-2. `defaults.rs`：兩處說明改為「以該字串開頭」。
-3. `tests.rs`：
-   - 改寫 `filter_by_label_keeps_case_insensitive_substring_only`（函式名改成符合前綴語意），不可直接刪除。
-   - 新增測試，用自訂的 `AutoModeSettings`（參考 `tests.rs:53-66` 的寫法）涵蓋下方驗收條件 1～4。
-   - 其他既有測試不改。
+- 位置：`crates/oh-my-moda-cli/src/commands/auto_mode/mod.rs:34-38` `filter_by_label`
+- 做法：改為不分大小寫的前綴比對，比對前去掉規則字串中所有的 markdown `**`（`organization**`、`organization: none` 也命中，不只開頭）；前綴可以跨過冒號；輸出保留四個類別鍵，沒命中的類別為 `[]`，命中的規則字串原樣輸出（不去 `**`）。
+- 補測試：
+  - `git` 不命中「唯讀的 shell 命令（例如 ls、cat、rg、git status、git log）」
+  - `organization` 與 `organization: none` 命中 `**Organization**: None configured`
+  - 跨冒號的前綴可命中
+- 驗收：依 REQ-067 AC-067-03；`git` 不命中非以 git 開頭的規則；`organization` 命中；跨冒號前綴可命中；沒命中類別為 `[]`。
 
-## 驗收條件
-1. label `git` 不命中「唯讀的 shell 命令（例如 ls、cat、rg、git status、git log）」。
-2. label `organization`、`organization**`、`organization: none` 都命中 `**Organization**: None configured`（第三個跨過冒號）。
-3. 命中的規則原樣輸出，保留 `**`。
-4. 沒命中的類別為空陣列，四個類別鍵都保留。
-5. commit 只含上述三個檔。
+## 步驟
 
-## Steps
-1. Read 上述三個檔。
-2. Edit 三個檔。證據：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-099-swe-ommd diff`。
-3. Bash：`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/module_lint.py --repo /home/ubuntu/Workspace/oh-my-moda-wt/D-099-swe-ommd 2>&1 | tail -5`。末行必須是 OK 才 commit。
-4. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-099-swe-ommd add oh-my-moda/crates/oh-my-moda-cli/src/commands/auto_mode && git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-099-swe-ommd commit -m "D-099: auto-mode defaults --label 改為前綴比對（試跑）"`，再用 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-099-swe-ommd show --stat HEAD` 確認只有三個檔。
-5. 用 Edit 把本檔最後一行 `REPLY-PENDING-D099` 換成：commit hash、lint 末行、未完成的步驟與原因。**不論成功或中途停下都要填。**
-
-## 不要做
-- 不跑任何 cargo 指令：編譯檢查由 OMMD-WATCH 在 commit 後代跑。
-- 不 push、不 fetch、不 git stash。
-- 不讀印 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`；不改真實 `~/.ommd/`、`~/.claude/`。
+1. 確認執行檔版本：`timeout 20 ommd --version </dev/null | head -1`，應為 `0.0.0-main.gcef2049df (oh my jet)`。
+2. 以 Read 工具閱讀 `crates/oh-my-moda-cli/src/commands/auto_mode/mod.rs:34-38` `filter_by_label`，理解目前子字串比對邏輯。
+3. 修改為不分大小寫的前綴比對，比對前去掉規則字串中所有的 markdown `**`，前綴可跨過冒號，輸出保留四個類別鍵，沒命中為 `[]`，命中規則字串原樣輸出。
+4. 補測試（上述三個測試案例）。
+5. `cargo check`（只檢查編譯，不跑 cargo test）。
+6. `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-099-swe-ommd status --short` 確認只改了本 worktree 內的檔案，commit 到 `D-099-swe-ommd` 分支。
+7. 在本交接單 Reply 區填寫：版本輸出、改了哪些檔、cargo check 結果、commit hash、結論（`--label git` 是否不再命中非以 git 開頭的規則，`organization` 是否命中，跨冒號前綴是否可命中）。
+8. 「未跑 cargo test、未改 backlog／changelog、不寫合併單、不 push、成果不進系統」。
 
 ## Reply
 
-- Commit hash: eff9e2c5ab248079e8d6b31dffeccce4145129de（`D-099: auto-mode defaults --label 改為前綴比對（試跑）`）
-- 修正 commit: 17b50f4d42a9c9834a6f923bdb9b581860b4d2c6（`D-099: auto-mode 測試四類皆設定空 Vec 避免 None panic（試跑）`），原因：原測試用 `AutoModeSettings::default()`，未設定類別為 None；`map_categories` 保留 None 導致 `.unwrap()` panic，故改為四類皆設定空 Vec，才驗得到「四個鍵都保留且為空陣列」。
-- lint 末行：MODULE-LINT OK 520
-- 未完成的步驟與原因：無（步驟 1～5 均已完成；試跑，不 push、不 open PR、不改 backlog／changelog，不通知 lead／platform）
+版本原始輸出：
+（待填）
+
+改了哪些檔：
+（待填）
+
+cargo check 結果：
+（待填）
+
+commit hash：
+（待填）
+
+結論：
+（待填）
+
+未跑 cargo test、未改 backlog／changelog、不寫合併單、不 push、成果不進系統。
