@@ -2,39 +2,42 @@
 **PR:** #846 https://github.com/wusung/oh-my-moda/pull/846
 **分支：** D-289-swe-20262462
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-289-swe-20262462
-**Head：** 1a0716ed1b293396fc21dc4e801e09fb5b30372e
+**Head：** 39eb06276e50ae17a67855a2364aa5d5f719799d
 **標題：** D-289: Bash 重定向不得寫入其他 worktree
-**開立：** task_pr.py 2026-12-26 10:11:48（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-26 11:12:54（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-## 問題
+**Task ID:** D-289
+**分支：** D-289-swe-20262462
+**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/D-289-swe-20262462
+**修正輪：** swe-20262465（退回檔 handoff/D-289-verify-fail.md 的兩項實作缺陷）
 
-Bash 寫入隔離只取命令中第一個絕對路徑 token；沒有時以整串命令判定。結果：
+## 退回項目與修正
 
-- `echo x > l_rel`（相對路徑經連結指向 w2）→ 允許（相對路徑沒有絕對 token）
-- `echo x > /w1/l_abs; echo RC=$?`（QA #22 原命令）→ 允許：分號黏在第一個絕對 token 上，變成不存在的路徑 `/w1/l_abs;`，判為非連結
-- `echo x >l`、`echo x 2>l`、`sh -c 'echo x > l'`、`eval`、`T=l; echo x > $T` 等 → 允許
+1. `git worktree remove --force /abs/w2` 放行 → 修正：git／cargo 子命令的位置參數判定為寫入路徑（`git rm`、`git mv`、`git add`、`git restore`、`git checkout`、`git clean`、`git apply`、`git init`、`git clone`、`git reset`、`git update-index`、`git worktree add|remove|move`、`cargo new|init`）。`git worktree lock|unlock|list|prune` 不判定路徑（只改 metadata）。子命令為動態字詞時 fail-closed。
+2. `nice -n 5 rm /abs/w2/f`、`timeout 5 rm /abs/w2/f` 放行 → 修正：包裝命令略過帶值選項（nice `-n`、timeout `-s`／`-k`、stdbuf、sudo、env、exec、time）與 `timeout` 的 DURATION 位置參數。
 
-修正前實跑（同一組連結，cwd=w1）：QA 原命令、相對重定向、無空白重定向、`2>`、`sh -c`、變數等 9 種寫法 `denied=false`；只有無分號的絕對重定向與部分絕對路徑 `tee`／`cp`／`mv`／`rm`／`touch` 因第一個 token 碰巧正確而 `denied=true`。
+## 未做項目
 
-## 修正
+無。退回檔未列「屬其他任務／阻塞於其他 REQ」條件。
 
-- 新增 `worktree_access/bash_targets.rs`：以 shell 語法切出所有寫入目標（重定向各形式、tee、cp、mv、ln、rm、touch、mkdir、install、dd of=、git／cargo 路徑選項、find -delete／-exec／-fprint、sh -c、eval、xargs、`$(…)`、反引號）。引號、跳脫、註解、here-doc 內容不視為命令。
-- 每個目標經既有 `location::destination()` 解析後判定；拒絕訊息沿用既有格式。
-- fail-closed：目標含變數、命令替換、萬用字元、無法解析的 `~user`、`cd` 之後的相對路徑，且會話在 linked worktree 內 → 拒絕。
-- 不變：Write、Edit 判定；D-034；D-250。
-- 不涵蓋：直譯器內部寫檔（python、node…）仍回到一般權限流程（D-032），與修正前相同。
+## 已知殘留（未在本任務處理）
 
-## 測試
+- `env -S '…'`（字串內含命令）未解析，維持與修正前相同。
+- 直譯器內部寫檔仍回到一般權限流程（D-032）。
 
-- `bash_targets/tests.rs`（新增 16 個測試）：各寫法的目標解析、引號與跳脫、here-doc、wrapper、巢狀 shell、展開、cd、深度上限。
-- `worktree_access/tests.rs::test_bash_write_through_link_to_other_worktree_denied`：絕對、相對、兩層連結 × 寫法 15 種 + 變數／命令替換 2 種，全部拒絕；寫入本 worktree 的 `own.txt`／`./own.txt` 15 種寫法全部允許。修正前此測試失敗於 `echo x > l_rel`。
+## 本地驗證
+
 - `cargo check --workspace --tests`：exit 0。
-- `cargo test --workspace --no-fail-fast`：4796 passed；1 failed（`sa355_approval_menu::keys_that_approve`，全量負載下逾時「等不到第 2 個請求」）。該測試單獨重跑 3 次皆 11/11 通過，判定為計時波動，與本變更無關（本變更只在 linked worktree 內生效；該測試不在 worktree 內）。
+- `cargo test --workspace --no-fail-fast`：4799 passed，0 failed，exit 0（第一輪 2 項 l5 失敗已定位為 `git worktree lock "$PWD"` 被誤判，修正後重跑全綠）。
+- 新增測試：`bash_targets/tests.rs::git_and_cargo_path_subcommands`、`wrapper_option_values_are_skipped`。
 - `scripts/py/module_lint.py`：`MODULE-LINT OK 1060`。
 
-## 未覆蓋
+## 提交
 
-- 未以已部署執行檔實跑 QA 的 `tests/acceptance/D-235.sh`（交 qa 重跑 #22 與 AC-189-22）。
+```
+git log --oneline main..HEAD
+```
+見 PR 分支最新提交（39eb06276 修正＋筆記；前一輪 1a0716ed1）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
