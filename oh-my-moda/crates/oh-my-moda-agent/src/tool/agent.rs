@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 use anyhow::{Error, Result};
 
+mod depth;
 mod parent_model;
 
 /// Tool for launching a new agent to handle complex, multi-step tasks.
@@ -235,6 +236,13 @@ impl Tool for AgentTool {
         if let Err(e) = self.validate_args(&args) {
             return Err(anyhow::anyhow!(e));
         }
+        // D-293：巢狀深度達上限時拒絕 spawn，回工具錯誤（is_error），不建立子代理。
+        if depth::at_limit() {
+            return Err(anyhow::anyhow!(
+                "子代理巢狀深度超過上限（{}），已拒絕 spawn。",
+                depth::MAX_NESTED_DEPTH
+            ));
+        }
 
         let prompt = args
             .get("prompt")
@@ -303,7 +311,10 @@ impl Tool for AgentTool {
             }
 
             // Execute the prompt to get the subagent's output. D-284：子代理在自己的執行單元內，EnterWorktree 只改寫它自己的目錄與狀態。
-            let agent_output = crate::tool::worktree_access::state::scope_unit(exec_agent.run(queued_prompt.to_string(), None)).await?;
+            // D-293：深度 +1 的範圍包住整個子代理執行（錯誤與取消時自動還原）。
+            // 子代理 future 放堆上（Box::pin），避免每層巢狀 future 把狀態內嵌進 invoke() 的堆疊框。
+            let run = Box::pin(exec_agent.run(queued_prompt.to_string(), None));
+            let agent_output = depth::scope_child(crate::tool::worktree_access::state::scope_unit(run)).await?;
 
             Ok(serde_json::json!({
                 "output": agent_output,
