@@ -27,3 +27,5 @@
 - `cargo test --workspace --no-fail-fast`：`EXIT 0`，0 個 FAILED，359 個 `test result: ok`；`stdin_gate::tests::terminal::child` 的 panic 為測試刻意產生。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #855 b85010d49a69611075f7428ca04d4a9ba51eace4（pr_merge.py）

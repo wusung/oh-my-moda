@@ -46,3 +46,5 @@ dc9e0c064 Merge remote-tracking branch 'origin/main' into D-225-swe-20262343
 ```
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #736 574605fa58810bc5cbd5341e9a8aa424ad14b090（pr_merge.py）
