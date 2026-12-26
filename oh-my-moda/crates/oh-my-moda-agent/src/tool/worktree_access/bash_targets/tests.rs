@@ -138,11 +138,19 @@ fn home_expansion() {
 }
 
 #[test]
-fn cd_makes_relative_targets_dynamic() {
-    assert_eq!(write_targets("cd /w2 && echo x > f"), vec![d("f")]);
+fn cd_to_absolute_dir_resolves_relative_targets() {
+    assert_eq!(write_targets("cd /w2 && echo x > f"), vec![p("/w2/f")]);
     assert_eq!(write_targets("cd /w2 && echo x > /w1/f"), vec![p("/w1/f")]);
+    assert_eq!(write_targets("cd /w1 && git add src/a.rs"), vec![p("/w1/src/a.rs"), p("/w1")]);
+    assert_eq!(write_targets("cd /w1 && echo x > f"), vec![p("/w1/f")]);
+    assert_eq!(write_targets("cd /w1 && mkdir docs"), vec![p("/w1/docs")]);
+    assert_eq!(write_targets("cd /w1/ && rm f"), vec![p("/w1/f")]);
+    assert_eq!(write_targets("cd /w1 && cd sub && rm f"), vec![p("/w1/sub/f")]);
+    assert_eq!(write_targets("cd /w1 && cd ../w2 && rm f"), vec![d("f")]);
+    assert_eq!(write_targets("cd /w1/../w2 && rm f"), vec![d("f")]);
+    assert_eq!(write_targets("cd / && rm f"), vec![d("f")]);
     assert_eq!(write_targets("pushd sub; touch f"), vec![d("f")]);
-    assert_eq!(write_targets("echo $(cd /w2; echo x > f)"), vec![d("f")]);
+    assert_eq!(write_targets("echo $(cd /w2; echo x > f)"), vec![p("/w2/f")]);
 }
 
 #[test]
@@ -201,14 +209,15 @@ fn relative_cd_resolves_relative_targets_under_original_cwd() {
 }
 
 #[test]
-fn wrapper_chdir_makes_relative_targets_dynamic() {
-    assert_eq!(write_targets("env -C /w2 rm f"), vec![d("f")]);
-    assert_eq!(write_targets("sudo -D /w2 rm f"), vec![d("f")]);
-    assert_eq!(write_targets("env --chdir=/w2 rm f"), vec![d("f")]);
-    assert_eq!(write_targets("env -C/w2 rm f"), vec![d("f")]);
-    assert_eq!(write_targets("env -iC/w2 rm f"), vec![d("f")]);
+fn wrapper_chdir_resolves_relative_targets() {
+    assert_eq!(write_targets("env -C /w2 rm f"), vec![p("/w2/f")]);
+    assert_eq!(write_targets("sudo -D /w2 rm f"), vec![p("/w2/f")]);
+    assert_eq!(write_targets("env --chdir=/w2 rm f"), vec![p("/w2/f")]);
+    assert_eq!(write_targets("env -C/w2 rm f"), vec![p("/w2/f")]);
+    assert_eq!(write_targets("env -iC/w2 rm f"), vec![p("/w2/f")]);
     assert_eq!(write_targets("env -C /w2 rm /w1/f"), vec![p("/w1/f")]);
-    assert_eq!(write_targets("env -C /w2 rm f > g"), vec![p("g"), d("f")]);
+    assert_eq!(write_targets("env -C /w2 rm f > g"), vec![p("g"), p("/w2/f")]);
+    assert_eq!(write_targets("env -C /w2/.. rm f"), vec![d("f")]);
     assert_eq!(write_targets("env FOO=1 nice -n 5 rm /w2/f"), vec![p("/w2/f")]);
 }
 

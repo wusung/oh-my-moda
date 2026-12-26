@@ -8,21 +8,22 @@ use super::Word;
 pub(super) enum Cwd {
     /// 未切換目錄：相對路徑在外層 cwd（worktree 內）。
     Original,
-    /// 切換到外層 cwd 下的靜態相對路徑（`cd sub`）；其下的相對路徑解析為 `sub/<路徑>`。
-    Relative(String),
-    /// 已切換到該字詞；`None` 表示無法靜態確定（`cd` 無參數、`cd -`、`pushd`、`popd`）。
+    /// 切換到靜態路徑（外層 cwd 下的相對路徑 `cd sub`，或絕對路徑 `cd /w1`）；其下的相對路徑解析為 `<路徑>/<相對路徑>`。
+    Static(String),
+    /// 已切換到該字詞；`None` 表示無法靜態確定（`cd` 無參數、`cd -`、`pushd`、`popd`、含 `..` 的路徑）。
     Changed(Option<Word>),
 }
 
-/// 切換到 `dir` 後的狀態。外層未切換或已是相對切換時，靜態相對路徑（不含 `..`）保留為相對路徑；其餘情況為 `Changed`。
+/// 切換到 `dir` 後的狀態。絕對靜態路徑與外層未切換或已是靜態切換時的相對靜態路徑保留為 `Static`；其餘情況為 `Changed`。
 pub(super) fn enter(cur: &Cwd, dir: Option<Word>) -> Cwd {
     let base = match cur {
         Cwd::Original => Some(""),
-        Cwd::Relative(base) => Some(base.as_str()),
+        Cwd::Static(base) => Some(base.as_str()),
         Cwd::Changed(_) => None,
     };
     match (base, dir) {
-        (Some(base), Some(d)) if !d.dynamic && plain_relative(&d.text) => Cwd::Relative(join(base, &d.text)),
+        (_, Some(d)) if !d.dynamic && absolute_static(&d.text) => Cwd::Static(d.text.trim_end_matches('/').to_string()),
+        (Some(base), Some(d)) if !d.dynamic && plain_relative(&d.text) => Cwd::Static(join(base, &d.text)),
         (_, dir) => Cwd::Changed(dir),
     }
 }
@@ -30,6 +31,11 @@ pub(super) fn enter(cur: &Cwd, dir: Option<Word>) -> Cwd {
 /// 非空、非絕對、非 `~`／`-` 開頭、不含 `..` 的相對路徑。
 pub(super) fn plain_relative(t: &str) -> bool {
     !t.is_empty() && !t.starts_with(['/', '~', '-']) && !t.split('/').any(|c| c == "..")
+}
+
+/// 絕對路徑（非根目錄）且不含 `.`、`..` 分量；其餘情況無法靜態串接，交由 `Changed` fail-closed。
+fn absolute_static(t: &str) -> bool {
+    t.starts_with('/') && !t.trim_end_matches('/').is_empty() && !t.split('/').any(|c| c == ".." || c == ".")
 }
 
 /// 串接相對路徑；`base` 為空時即為 `rel`。

@@ -2,7 +2,7 @@
 //!
 //! 以 shell 語法切出命令中所有可能寫入的位置：重定向（`>`、`>>`、`>|`、`N>`、`&>`、`<>`、`>&word`）、
 //! 會寫檔的命令參數（`tee`、`cp`、`mv`、`rm`… 等）、`sh -c`／`eval` 的內層字串、`$(…)`、反引號與 `find -exec`。
-//! 無法靜態確定的位置（變數、命令替換、萬用字元、`cd` 之後的相對路徑）回傳 [`Target::Dynamic`]，由呼叫端 fail-closed。
+//! 無法靜態確定的位置（變數、命令替換、萬用字元、`cd` 無法靜態確定時之後的相對路徑）回傳 [`Target::Dynamic`]，由呼叫端 fail-closed。
 //! 不涵蓋直譯器（python、node…）內部的檔案寫入，那些回到一般權限流程（D-032）。
 
 #[cfg(test)]
@@ -195,7 +195,7 @@ impl State {
         if !w.text.starts_with('/') {
             return match &self.cwd {
                 Cwd::Original => Some(Target::Path(w.text.clone())),
-                Cwd::Relative(base) if plain_relative(&w.text) => Some(Target::Path(join(base, &w.text))),
+                Cwd::Static(base) if plain_relative(&w.text) => Some(Target::Path(join(base, &w.text))),
                 _ => Some(Target::Dynamic(w.text.clone())),
             };
         }
@@ -289,7 +289,7 @@ impl State {
         }
         match &self.cwd {
             Cwd::Original => {}
-            Cwd::Relative(dir) => out.push(Target::Path(dir.clone())),
+            Cwd::Static(dir) => out.push(Target::Path(dir.clone())),
             Cwd::Changed(Some(dir)) => out.extend(self.classify(dir)),
             Cwd::Changed(None) => out.push(Target::Dynamic(joined(args))),
         }
