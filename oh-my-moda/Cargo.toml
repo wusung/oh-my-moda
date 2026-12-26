@@ -1,4 +1,6 @@
 [workspace]
+# D-287：resolver 2 起 dev-dependency 的 feature 不併入非測試建置（release ommd 不編入 test-registry-root）。
+resolver = "2"
 members = [
     "crates/oh-my-moda-cli",
     "crates/oh-my-moda-config",
