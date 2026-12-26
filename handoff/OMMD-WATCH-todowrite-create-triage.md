@@ -15,3 +15,13 @@
 ## Reply
 
 **缺陷已登錄為 D-302（commit a5c1230a5）：** docs/bootstrap/ommd-watch.md 第 12207 行（2026-12-27 03:01:00）回報 todowrite create 缺 content 參數重複失敗（≥3 次，卡在同一工具呼叫）。PM 已登錄 defect（Source=defect），取得 backlog ID D-302。triage 不自行定需求、不自行改程式碼、不派 swe；是否為 ommd 程式缺陷還是使用者端模型行為，由 lead/swe-ommd 依 D-302 排程裁決。
+
+### lead 歸屬裁決（2026-12-27，依 OMMD-WATCH-todowrite-create-triage.md Step 4）
+**裁決：屬 ommd 程式缺陷，需修。**
+- 證據：`crates/oh-my-moda-agent/src/tool/todo.rs:80-105`，`input_schema` 的 `required` 只有 `["operation"]`（行 103），`content` 未列入 required；但 `invoke()` 的 `create` 分支（行 118-121）要求 `content`，缺失時回「todowrite: create 需要 content 參數」。schema 與實作不一致，模型呼叫 create 不帶 content 時會重複失敗卡住。
+- 與 Claude Code TodoWrite 對齊：content 為 create 必填。
+- 歸屬：schema/implementation 不一致屬 ommd 程式缺陷，非模型行為/使用者端問題。不記錄為使用問題，不改用「不改程式碼」結案。
+- 排程：Medium 優先度，依 backlog 排程（FLAKY-d226 main 紅燈之後，High/Highest 之前，Low 之後）。swe 名額有空位，可立即取號派工，不需另開 triage。
+- 修正方向（供 swe 參考，非強制）：將 `content` 加入 `required`（create 時必填），與 Claude Code 對齊；或允許 content 為空並給予明確提示。優先採前者（必要參數應在 schema 聲明）。
+
+**Done：** 歸屬裁決完成，屬 ommd 程式缺陷，需修，依 backlog 排程派工。
