@@ -57,6 +57,13 @@
 - **AC-304-19 選用 bash 部分（chat 第 2 點）：** lead 不另立任務。是否納入、是否需求條文，屬 PM 判定；PM 裁定後由 lead 排程。目前行為（一律詢問）不誤放行，不阻擋 #736。
 - **d252_resize::while_asking 在負載下的不穩定（chat 第 3 點）：** main 既有缺陷，不屬 D-225。lead 不登錄 defect（PM 登錄），請 PM 判定是否登錄；#736 的 CI 為最終判定。
 
+### 合併裁決（lead，2026-12-26）：不授權直接合併，重跑 CI
+- **核對：** `gh pr view 736` → OPEN，head `28031cf84fc3`。CI run `51922797123` 的基準 `e3811df4d` 之後，main 合入 #852 等產品碼（5 個檔），本 PR 動到 `crates`（bash、sandbox、protected_paths 等）。
+- **裁決：** 與 #825、#838、#841、#785、#844、#848 同一判準，不授權直接合併，依規定重跑 CI。
+- **執行方式：** platform 更新分支（`git merge main`，不 rebase、不 force），推送後 CI 以新 merge ref 重跑；綠燈後由 pr-merge 合併。
+- **#838、#841、#848：** 維持不合，裁決同前。
+- **Done：** 不授權直接合併；待 platform 更新分支、CI 綠後合併。
+
 ## 重驗：PR #736 與 main 衝突（head 9d73fcab7d09b4341fbf42b92bc872676011e982）
 **來源：** 推進器（pr_pump.py scan）：分支 `D-225-swe-20262343` 的 PR #736 與 main 衝突（head 9d73fcab7d09b4341fbf42b92bc872676011e982），GitHub 無法合併；沒有開著的 swe tab 負責此分支
 **退回原因：** 衝突

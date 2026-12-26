@@ -63,3 +63,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-289` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #846 review agent FAIL（head b03da7d51625fde2cd376547a387f0f7b8aaa225）
+**來源：** 任務分支 `D-289-swe-20262462` 的 PR #846 review agent FAIL（head b03da7d51625fde2cd376547a387f0f7b8aaa225），PR https://github.com/wusung/oh-my-moda/pull/846
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-289｜實作缺陷｜靜態追程式碼所得（未執行）；前提:cwd 為 linked worktree w1（/abs/w1），w2 為另一個 linked worktree。(1) 本 worktree 的正常寫入被誤拒:`cd /abs/w1 && git add src/a.rs`（`cd /abs/w1 && echo x > f`、`cd /abs/w1 && git checkout -b feat`、`cd /abs/w1 && mkdir docs` 同類）回傳 `cannot determine the write target of 'src/a.rs'`，預期放行，修改前放行。原因:`worktree_access/bash_targets/cwd.rs` 的 `enter` 把靜態絕對路徑記為 `Cwd::Changed`，`bash_targets.rs` 的 `State::classify` 對 Changed 下的相對路徑一律回傳 `Target::Dynamic`，沒有與該絕對路徑串接。違反 FR-189-24「路徑須處理…前面的 `cd`」與 D-289
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-289` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
