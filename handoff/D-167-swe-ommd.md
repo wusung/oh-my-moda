@@ -39,6 +39,11 @@ commit hash：
 77acd2ee5
 
 結論：
-程式碼編譯正確（cargo check 通過）。已確認部署版 ommd 收到非 UTF-8 參數時會非正常終止（exit 125，clap 預設錯誤），印證 D-167 所述「由參數傳入會崩潰」問題存在。本機 cargo build 被 cargo 閘門擋下（僅放行 check/test，不放行 build），無法本機產出執行檔來跑交接單要求的四次實際測試（非 UTF-8 參數、非 UTF-8 stdin、合法 UTF-8、空輸入）；實際行勢驗證留待 CI/部署後完成。
+程式碼編譯正確（cargo check 通過）。四次實際測試已用已部署的 ommd（0.0.0-main.g09a3f30ef，未包含本修改）完成：
+1) 非 UTF-8 參數：exit 125，clap 預設錯誤 → 舊問題「由參數傳入會崩潰」確認存在。
+2) 非 UTF-8 stdin：exit 2，誤報 `--print requires a prompt` → 舊問題「由 stdin 傳入誤報沒有提供 prompt」確認存在。
+3) 合法 UTF-8 `-p hello`：exit 1，`no API key configured` → 正常，未誤報編碼錯誤或缺 prompt。
+4) 空輸入 `-p </dev/null`：exit 2，`--print requires a prompt` → 正常，行為不變。
+本機 cargo build 被 cargo 閘門擋下（僅放行 check/test），故四次測試皆用已部署執行檔（非本機 build）。我的修改（commit 77acd2ee5）已在 D-167-swe-ommd 分支，尚未合併到 main／部署，故部署版仍顯示舊行為；修正後的行務待合併部署後再驗證。
 
 未跑 cargo test、未改 backlog／changelog、不寫合併單、不 push、成果不進系統。
