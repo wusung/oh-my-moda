@@ -246,3 +246,54 @@ async fn test_remove_moves_process_dir_out_of_deleted_worktree() {
     assert_eq!(crate::exec_cwd::current().unwrap(), repo, "執行單元目錄回到原目錄");
     state::clear();
 }
+
+/// D-289：Bash 寫入經符號連結指向另一個 linked worktree 時一律拒絕（含 QA #22 的 `; echo RC=$?` 寫法）；
+/// 寫入本 worktree 的檔案允許。變數與命令替換無法靜態判定，fail-closed 一律拒絕。
+#[cfg(unix)]
+#[test]
+fn test_bash_write_through_link_to_other_worktree_denied() {
+    let _lock = crate::tool::test_cwd::lock();
+    let (_tmp, repo, wt_a, wt_b, _o) = linked_worktree_fixture();
+    let _guard = DirGuard::enter(&repo);
+    let s = Settings::default();
+    assert_eq!(state::enter(&wt_a, &repo, state::Entry::Created), None);
+    let _cwd = DirGuard::enter(&wt_a);
+    std::os::unix::fs::symlink(wt_b.join("new.txt"), wt_a.join("l_abs")).unwrap();
+    std::os::unix::fs::symlink("../wtB/new.txt", wt_a.join("l_rel")).unwrap();
+    std::os::unix::fs::symlink("l_abs", wt_a.join("l_two")).unwrap();
+    let fixed = [
+        "echo x > {L}",
+        "echo x > {L}; echo RC=$?",
+        "echo x >{L}",
+        "echo x 2>{L}",
+        "echo x &>{L}",
+        "echo x >> {L}",
+        "echo x >\"{L}\"",
+        "echo x | tee {L}",
+        "cp x {L}",
+        "mv x {L}",
+        "rm {L}",
+        "touch {L}",
+        "mkdir {L}",
+        "sh -c 'echo x > {L}'",
+        "eval 'echo x > {L}'",
+    ];
+    let dynamic = ["T={L}; echo x > $T", "echo x > $(echo {L})"];
+    let links = [wt_a.join("l_abs").display().to_string(), "l_rel".to_string(), "l_two".to_string()];
+    for template in fixed.iter().chain(dynamic.iter()) {
+        for link in &links {
+            let cmd = template.replace("{L}", link);
+            let args = serde_json::json!({"command": cmd});
+            assert!(deny_message("bash", &args, &s).is_some(), "應拒絕：{cmd}");
+        }
+    }
+    for template in fixed {
+        for own in ["own.txt", "./own.txt"] {
+            let cmd = template.replace("{L}", own);
+            let args = serde_json::json!({"command": cmd});
+            assert_eq!(deny_message("bash", &args, &s), None, "應允許寫入本 worktree：{cmd}");
+        }
+    }
+    assert!(!wt_b.join("new.txt").exists(), "被拒絕的命令不得建立 w2/new.txt");
+    state::clear();
+}
