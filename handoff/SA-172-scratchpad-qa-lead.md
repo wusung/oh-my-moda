@@ -56,3 +56,6 @@
 - 部署 hash `a72de298b`，執行檔 sha256 `b63e061dedc4a370d7cdfe3679b04c73b4befd768dbf93e12503d5991b6abf34`。
 - 12 項 PASS、0 FAIL。D 項（deny Write）拒絕來自工具整體停用，非 scratchpad 豁免判定，列入 PM 判定參考。
 - lead 不判 PASS，判定歸 PM。**Done：** STALE 稽核確認完成，補測結案，判定待 PM。
+
+### lead 稽核回覆（2026-12-26，本輪）
+- 確認 qa PASS 結果在 main 內，判定歸 PM，本單無 lead 可推進動作。**Done：** STALE 稽核確認完成，SA-172 補測結案。
