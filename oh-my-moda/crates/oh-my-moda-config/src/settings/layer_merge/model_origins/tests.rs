@@ -13,7 +13,7 @@ fn origins(files: &[(&str, &str, Value)]) -> (tempfile::TempDir, ModelOrigins) {
             (layer.to_string(), path)
         })
         .collect();
-    let (layer, _) = merge_paths(candidates, &mut Vec::new(), &mut Vec::new());
+    let (layer, _, _) = merge_paths(candidates, &mut Vec::new(), &mut Vec::new());
     (dir, layer.expect("至少一層").2.model_origins)
 }
 
@@ -78,7 +78,7 @@ fn user_and_custom_files_are_not_project() {
         if layer == "custom" {
             candidates.reverse();
         }
-        let (merged, _) = merge_paths(candidates, &mut Vec::new(), &mut Vec::new());
+        let (merged, _, _) = merge_paths(candidates, &mut Vec::new(), &mut Vec::new());
         let origins = merged.unwrap().2.model_origins;
         assert!(!origins.endpoint.unwrap().project, "{layer}");
     }

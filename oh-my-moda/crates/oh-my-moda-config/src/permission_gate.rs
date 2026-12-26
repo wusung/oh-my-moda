@@ -74,11 +74,13 @@ pub fn pick_auto(s: &Settings) -> (GateValue, Option<&str>) {
     (GateValue::Off, None)
 }
 
-/// 評估單一閘門鍵在 managed ∪ file 層的 any-true-wins 結果。
+/// 評估單一閘門鍵在 managed ∪ 各非 managed 檔案層的 any-true-wins 結果。
 /// 任何一層為 On/Ambiguous 即啟用；Off/Absent 不解除其他層已設下的 "disable"。
+/// 來源須指向實際啟用閘門的檔案：managed 優先，其次取優先序最高者（file_layers
+/// 為低→高順序，故反轉迭代；先命中者即為最高優先序）。
 pub fn eval_gate(
     managed: &Option<(String, PathBuf, Settings, FallbackParse)>,
-    file_layer: &Option<(String, PathBuf, Settings, FallbackParse)>,
+    file_layers: &[(String, PathBuf, Settings, FallbackParse)],
     pick: fn(&Settings) -> (GateValue, Option<&str>),
     warnings: &mut Vec<String>,
 ) -> GateState {
@@ -87,7 +89,7 @@ pub fn eval_gate(
     let mut key: Option<String> = None;
     let mut ambiguous_warned = false;
 
-    for (_, path, s, _) in managed.iter().chain(file_layer.iter()) {
+    let mut consider = |path: &Path, s: &Settings| {
         let (v, k) = pick(s);
         match v {
             GateValue::On => {
@@ -113,6 +115,16 @@ pub fn eval_gate(
             }
             GateValue::Off | GateValue::Absent => {}
         }
+    };
+
+    // managed 層最高優先：先評估，若已啟用則鎖定來源（managed 的 false 不解除 file 層 disable）。
+    if let Some((_, path, s, _)) = managed {
+        consider(path, s);
+    }
+    // 非 managed 層由高優先序到低優先序評估；任一層設 disable 即啟用，source 鎖定為
+    // 實際啟用閘門的最高優先序檔案（多檔同時啟用時只列一個）。
+    for (_, path, s, _) in file_layers.iter().rev() {
+        consider(path, s);
     }
 
     GateState { enabled, source, key }
@@ -152,14 +164,14 @@ pub fn render_gate_lines(bypass_gate: &GateState, auto_gate: &GateState) -> Stri
     line("disableBypassPermissionsMode", bypass_gate) + &line("disableAutoMode", auto_gate)
 }
 
-/// 評估 bypass／auto 兩個閘門（managed ∪ file 層，any-true-wins）；須在 merge 取走各層之前呼叫。
+/// 評估 bypass／auto 兩個閘門（managed ∪ 各非 managed 檔案層，any-true-wins）；須在 merge 取走各層之前呼叫。
 pub fn eval_gates(
     managed: &Option<(String, PathBuf, Settings, FallbackParse)>,
-    file_layer: &Option<(String, PathBuf, Settings, FallbackParse)>,
+    file_layers: &[(String, PathBuf, Settings, FallbackParse)],
     warnings: &mut Vec<String>,
 ) -> (GateState, GateState) {
-    let bypass_gate = eval_gate(managed, file_layer, pick_bypass, warnings);
-    let auto_gate = eval_gate(managed, file_layer, pick_auto, warnings);
+    let bypass_gate = eval_gate(managed, file_layers, pick_bypass, warnings);
+    let auto_gate = eval_gate(managed, file_layers, pick_auto, warnings);
     (bypass_gate, auto_gate)
 }
 
