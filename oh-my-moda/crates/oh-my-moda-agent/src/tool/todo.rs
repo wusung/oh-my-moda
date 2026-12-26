@@ -100,7 +100,7 @@ impl Tool for TodoWrite {
                     "description": "create 時的初始狀態（預設 pending）"
                 }
             },
-            "required": ["operation"],
+            "required": ["content", "operation"],
             "additionalProperties": false
         })
     }
