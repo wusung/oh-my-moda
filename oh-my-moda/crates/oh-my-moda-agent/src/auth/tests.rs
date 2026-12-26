@@ -68,7 +68,7 @@ fn resolve_auth_source_providers_api_key_beats_store_and_env() {
     let mut s = test_settings();
     s.providers.insert(
         "moda".to_string(),
-        oh_my_moda_config::credentials::ProviderSettings { api_key: "sk-cfg".to_string() },
+        oh_my_moda_config::credentials::ProviderSettings { api_key: "sk-cfg".to_string(), ..Default::default() },
     );
     let source = with_envs(&[("OMMD_API_KEY", "sk-env")], || {
         resolve_auth_source(

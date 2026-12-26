@@ -32,11 +32,20 @@ pub const STORE_FILE_NAME: &str = ".credentials.json";
 pub const LEGACY_STORE_DIR_NAME: &str = ".moda";
 pub const LEGACY_STORE_FILE_NAME: &str = "auth.json";
 
-/// settings 的 `providers.<id>` 區段（FR-221-08 第 1 層）。
+/// settings 的 `providers.<id>` 區段（FR-221-08 第 1 層；REQ-323 FR-323-01 供應商定義）。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProviderSettings {
     #[serde(default, rename = "apiKey", skip_serializing_if = "String::is_empty")]
     pub api_key: String,
+    /// 自訂供應商端點（含版本路徑），請求送到 `{baseURL}/chat/completions`（FR-323-01）。
+    #[serde(default, rename = "baseURL", skip_serializing_if = "String::is_empty")]
+    pub base_url: String,
+    /// 顯示名稱，預設為 id（FR-323-01）。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// 金鑰的環境變數名稱，依序取第一個非空值（FR-323-01、FR-323-12）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub env: Vec<String>,
 }
 
 /// settings 頂層 `providers`：provider id → 設定。
@@ -111,6 +120,7 @@ pub(crate) fn store_key(provider: &str) -> Option<(String, String)> {
 }
 
 /// 設定檔層金鑰：`providers.<id>.apiKey` 優先，相容 `model.api_key`。
+/// `model.api_key` 僅供預設供應商（`moda`）使用，避免跨供應商洩漏金鑰（FR-323-12）。
 pub(crate) fn config_key(settings: &Settings, provider: &str) -> Option<ResolvedKey> {
     let key = |value: &String, source| ResolvedKey { value: value.clone(), source };
     settings
@@ -118,7 +128,10 @@ pub(crate) fn config_key(settings: &Settings, provider: &str) -> Option<Resolved
         .get(provider)
         .map(|p| key(&p.api_key, KeySource::ProviderConfig))
         .filter(|k| !k.value.is_empty())
-        .or_else(|| Some(key(&settings.model.api_key, KeySource::Config)).filter(|k| !k.value.is_empty()))
+        .or_else(|| {
+            (provider == DEFAULT_PROVIDER).then_some(key(&settings.model.api_key, KeySource::Config))
+                .filter(|k| !k.value.is_empty())
+        })
 }
 
 /// 決定 `endpoint` 可用的金鑰，並印出必要的提示。`store`、`setup_token` 由呼叫端提供
@@ -138,17 +151,27 @@ pub(crate) fn resolve_with(
     // 行程環境已套用設定檔的 `env`（D-145），所以金鑰變數也可以寫在設定檔。
     let env = |var: &str| Some(from_env(var, settings_env::non_empty(var)?));
     let long_lived = || Some(ResolvedKey { value: setup_token()?, source: KeySource::SetupToken });
+    // 金鑰來源依供應商隔離（FR-323-12）：非預設供應商不退回 model.api_key、
+    // OMMD_*、ANTHROPIC_*、MODA_API_KEY 或 setup-token；這些只供預設供應商使用。
+    let env_vars = if provider == DEFAULT_PROVIDER {
+        key_policy::OMMD_KEY_VARS
+            .into_iter()
+            .chain(key_policy::ANTHROPIC_KEY_VARS)
+            .chain([key_policy::MODA_KEY_VAR])
+            .collect::<Vec<&str>>()
+    } else {
+        settings
+            .providers
+            .get(provider)
+            .map(|p| p.env.iter().map(String::as_str).collect::<Vec<&str>>())
+            .unwrap_or_default()
+    };
+    let setup: Option<ResolvedKey> = (provider == DEFAULT_PROVIDER).then(|| long_lived()).flatten();
     let candidates = config_key(settings, provider)
         .into_iter()
         .chain(once_with(stored).flatten())
-        .chain(
-            key_policy::OMMD_KEY_VARS
-                .into_iter()
-                .chain(key_policy::ANTHROPIC_KEY_VARS)
-                .chain([key_policy::MODA_KEY_VAR])
-                .filter_map(env),
-        )
-        .chain(once_with(long_lived).flatten());
+        .chain(env_vars.into_iter().filter_map(env))
+        .chain(setup.into_iter());
 
     let decision = key_policy::decide(endpoint, candidates)?;
     if let Some(notice) = decision.ignored_notice(endpoint) {
