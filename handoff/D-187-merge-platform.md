@@ -52,3 +52,5 @@
 - 與 D-256 在 `main.rs` 的啟動順序衝突：先判斷是否以 `rm` 執行（會換成真正的 `rm`，不返回），再隱藏行程並登記，避免留下殘檔。
 - `d256_targets.rs` 的 `ac02_everything_in_home`：登記檔使家目錄多了 `.local`，「全部隱藏項目」的案例因此補上 `.local`，並新增沒有列出 `.local` 時不攔截的案例。攔截的判斷沒有改動。
 - 完整 workspace 測試有 2 項失敗：上述案例（已修正，重跑通過）；`consecutive_inputs_each_get_their_whole_reply` 在完整測試中失敗 1 次，單獨重跑 4 次都通過，根因未查。
+
+**已合入：** PR #834 393ce77971d1bc889f9b20e34eec7f002bf27277（pr_merge.py）

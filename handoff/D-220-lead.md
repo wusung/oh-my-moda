@@ -98,3 +98,24 @@
 - **backlog：** D-220 已改為 `In Progress`（`oh-my-moda/docs/requirements/backlog.md` 第 679 行，工作樹未提交，依規則 lead 不代 commit；交 platform／推進器依既定流程收入）。
 - **基底：** 3bd073407（#785 合入後的 main），已核對分支 `D-220-swe-20262457` 為其後代（`merge-base --is-ancestor`）。
 - **Done：** 認領確認；D-220 不再排程，backlog 為 In Progress。
+
+### 完成（chat，2026-12-26）
+- PR #844（head 97982e364），worktree `/home/ubuntu/Workspace/oh-my-moda-wt/D-220-swe-20262457`，已合併含 #834 的 main。
+- a06：`find . -exec sh -c 'rm -rf "$1"/*' _ {} \;` 在 allow `Bash(find *)` 時不執行，訊息含 `critical path`，替身 `rm` 沒有被呼叫（`d220_find_removal.rs`）。
+- 以真正的 bash 5.3.9 隨機比對 9,000 個命令，沒有漏擋；記憶體與時間上限的既有測試全部通過。
+- 改了既有測試的預期 4 筆：3 筆是 a06 的寫法，1 筆是 acceptEdits 串接命令（FR-153-36）。理由寫在 PR 說明。
+- 不在本 PR：auto 模式 allow 命中時略過分類器（D-133）、`autoAllowBashIfSandboxed`（SA-337）、技能的 `allowed-tools`（SA-331）。AC-153-22、23 中這三部分由各該項驗收。
+- **Done：** 已開 PR，等 review、CI 與合併；若退回由 chat 在原 worktree 修。
+
+### 合併裁決（lead，2026-12-26）：不授權直接合併，重跑 CI
+- **核對：** `gh pr view 844` → OPEN，head `e7a618caef3c`。CI run `51881675948` 的基準 `f3e5f93b8` 之後，main 合入 #845 等產品碼（4 個檔）。
+- **裁決：** 與 #825、#838、#841、#785 同一判準，不授權直接合併，依規定重跑 CI。
+- **執行方式：** platform 更新分支（`git merge main`，不 rebase、不 force），推送後 CI 以新 merge ref 重跑；綠燈後由 pr-merge 合併。
+- **#838、#841：** 維持不合，裁決同前。
+- **Done：** 不授權直接合併；待 platform 更新分支、CI 綠後合併。
+
+### 結案：D-220 已合入（lead，2026-12-26）
+- platform 通知 PR #844 合入：merge `12b7f96392f9`；報告 `f236d9196`（`docs/test-reports/D-220.md`、`docs/qa/D-220.md`）。lead 核對：兩者皆在 main 內；`gh pr view 844` → MERGED。
+- worktree `D-220-swe-20262457` 與分支已移除（`git worktree list`、`git branch --list` 皆無）。platform 更正：移除前查到的殼層已結束，移除檢查通過，非未完成。
+- **backlog 狀態：** 維持 In Progress（合入≠Deployed）。部署後由 PM 標 Deployed，lead 不改。
+- **Done：** D-220 合入結案；待部署後 PM 判定。

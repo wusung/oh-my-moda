@@ -125,8 +125,9 @@ fn remove_on_exit(path: CString) {
 /// 登記本行程的工作目錄，結束時刪除。失敗只印一行警告，不中止。
 /// 分岔後繼續執行的行程（`--background` 的 daemon）pid 不同，原登記也已隨父行程結束而刪除，必須再呼叫一次。
 pub fn enroll() {
+    // 沒有 HOME（也沒有絕對路徑的 XDG_STATE_HOME）即沒有登記目錄；清理工具也找不到，屬預期環境，不印警告（D-187）。
+    let Some(root) = dir() else { return };
     let result = (|| -> io::Result<PathBuf> {
-        let root = dir().ok_or_else(|| io::Error::other("沒有 HOME"))?;
         let start = std::fs::read_to_string("/proc/self/stat")
             .ok()
             .and_then(|s| parse_stat_start(&s))

@@ -27,6 +27,41 @@ fn none_critical(commands: &[&str]) {
     assert!(wrong.is_empty(), "不應命中：{wrong:#?}");
 }
 
+/// `find` 的條件是否排除起點。
+#[test]
+fn conditions_that_exclude_the_start() {
+    let each = |conditions: &[&str], start: &str| -> Vec<String> {
+        conditions.iter().map(|c| format!("find {start} {c} -exec sh -c 'rm -rf \"$1\"' _ {{}} \\;")).collect()
+    };
+    let kept = [
+        "\\( -name x -o -type d \\)", "\\( -name x -or -type d \\)", "\\( -name x , -type d \\)", "\\( \\( -name x -o -type d \\) -type d \\)", "\\( ! -name x \\)", "\\( -not -type f \\)",
+        "-path -type f", "-newer -name x", "-newermt -name x", "-samefile -mindepth 1", "-fprintf -name -name x", "-mindepth 0", "-mindepth 1 -mindepth 0",
+        "-name '*'", "-name '?*'", "-name '[a-z]*'", "-type d,f", "-size +1 -perm -u+w", "",
+    ];
+    let excluded = [
+        "\\( -name x -type d \\)", "-name x", "-iname X", "-type f", "-mindepth 1", "\\( -name x -o -type d \\) -mindepth 1", "-mindepth 2 -o -name x", "-path '*' -name x", "-name '*.tmp'",
+    ];
+    for start in ["~", "~/"] {
+        all_critical(&each(&kept, start).iter().map(String::as_str).collect::<Vec<_>>());
+        none_critical(&each(&excluded, start).iter().map(String::as_str).collect::<Vec<_>>());
+    }
+    all_critical(&each(&kept, "/").iter().map(String::as_str).collect::<Vec<_>>());
+    // 與起點的名稱比對；測試的家目錄名稱是 `home`
+    all_critical(&each(&["-name home", "-name 'h*e'", "-name 'ho?e'", "-iname HOME", "-name 'hom*' -type d"], "~").iter().map(String::as_str).collect::<Vec<_>>());
+    none_critical(&each(&["-name Home", "-name 'h*x'", "-name 'hom'", "-name 'homes'", "-name home -type f"], "~").iter().map(String::as_str).collect::<Vec<_>>());
+}
+
+/// 起點之前可以有全域選項。
+#[test]
+fn options_before_the_start() {
+    let options = ["-O3", "-O", "-D tree", "-D exec,opt -L", "--", "-H -L -P", "-O2 -- ", "-x", "-Ex", "-s -f"];
+    let with = |start: &str| -> Vec<String> { options.iter().map(|o| format!("find {o} {start} -exec sh -c 'rm -rf \"$1\"' _ {{}} \\;")).collect() };
+    for start in ["~", "/", "sub ~", "'(x)' ~", "- ~", "'!x' /"] {
+        all_critical(&with(start).iter().map(String::as_str).collect::<Vec<_>>());
+    }
+    none_critical(&with("sub").iter().map(String::as_str).collect::<Vec<_>>());
+}
+
 /// D-194 a06：`{}` 的內容執行時才知道。
 #[test]
 fn paths_from_find_are_unknown() {

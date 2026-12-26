@@ -71,4 +71,35 @@ fn moved_links_are_not_followed_silently() {
     for command in ["mv d e && touch e/link/f", "cp -r d e && touch e/link/f", "cp -r d e && x a > e/link/f", "mv d e && x a | tee e/link/f", "ln -s d e; touch e/link/f"] {
         assert!(!allows(cwd, true, &["Bash(x *)", "Bash(tee *)"], command), "{command}");
     }
+    let all = ["Bash(x *)", "Bash(cat *)", "Bash(tee *)", "Bash(mv *)", "Bash(ln *)", "Bash(timeout *)"];
+    // `<` 讀取；由規則放行的 `mv` 也一樣
+    for command in ["mv d e && cat < e/link/f", "ln -s d e; cat < e/link/f", "timeout 5 mv d e && cat < e/link/f"] {
+        assert!(!allows(cwd, true, &["Bash(cat *)"], command), "{command}");
+        assert!(!allows(cwd, true, &all, command), "{command}");
+        assert!(!allows(cwd, false, &all, command), "{command}");
+    }
+    for command in ["mv d e && touch e/link/f", "mv d e && x a > e/link/f", "mv d e && x a | tee e/link/f", "A=1 mv d e && touch e/link/f"] {
+        assert!(!allows(cwd, true, &all, command), "{command}");
+    }
+    // 迴圈、背景與管線：寫在後面的 `mv` 可能先執行
+    let after = [
+        "for i in 1 2; do touch e/link/f; mv d e; done", "for i in 1 2; do x a > e/link/f; mv d e; done", "for i in 1 2; do cat < e/link/f; mv d e; done",
+        "while x a; do touch e/link/f; ln -s d e; done", "touch e/link/f & mv d e", "cat < e/link/f | mv d e", "for i in 1 2; do x a | tee e/link/f; mv d e; done",
+        "for i in 1 2; do touch e/link/f; timeout 5 mv d e; done", "cat e/link/f | mv d e",
+    ];
+    for command in after {
+        assert!(!allows(cwd, true, &["Bash(x *)"], command), "{command}");
+        if !command.starts_with("cat e") {
+            assert!(!allows(cwd, true, &all, command), "{command}");
+        }
+    }
+    // 不受影響的寫法
+    for command in ["mv d e", "touch a && mv a b", "mv a b > log", "touch a && mv a b && x a", "for i in 1 2; do touch a; done"] {
+        assert!(allows(cwd, true, &["Bash(x *)"], command), "{command}");
+    }
+    for command in ["mv a b && x a", "cat < a && mv a b", "for i in 1 2; do mv a b; x a; done"] {
+        assert!(allows(cwd, false, &all, command), "{command}");
+    }
+    let edits = ["Bash(x *)", "Bash(mv *)", "Bash(cat *)", "Edit(out)", "Read(in)"];
+    assert!(allows(cwd, false, &edits, "mv a b && x a > out && cat < in"), "有規則核准的路徑");
 }

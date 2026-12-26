@@ -1,6 +1,6 @@
 # REQ-344：既有功能的設定鍵缺口（autoConnectIde、autoInstallIdeExtension、disableAgentView、leftArrowOpensAgents、voiceEnabled、isolatePeerMachines）
 
-**狀態：** 未實作（待 PM 分派；backlog 編號未指定）。
+**狀態：** 未實作（PM 已裁決，backlog SA-407，commit 40d8ff885）。
 **來源：** Claude Code 官方 settings-reference（2026-12-26 擷取，`ommd-sandbox/sa-tmp/sa-patrol-20261225/settings-reference.md`）；changelog 比對已到 v2.1.358（`cc-changelog.sh` UPTODATE）。
 **相關：** REQ-041（IDE 連線）、REQ-084（agent view）、REQ-089（語音聽寫）、REQ-140／REQ-148（跨會話訊息）、REQ-011（設定層級與驗證）。
 
@@ -38,8 +38,8 @@
 - AC-344-03：歸屬 REQ 尚未實作時，六個鍵不產生效果，也不輸出警告。
 
 # 未決問題（OQ）
-- **OQ-1：** 六個鍵的讀取是否需在 `/config` 顯示？（建議：不顯示，依 REQ-338、REQ-339 同樣的處理方式，留待 PM 裁決。）
-- **OQ-2：** `voiceEnabled` 是否實作？ommd 不以 Claude.ai 登入，與 REQ-089「限 Claude.ai 帳號」衝突。PM 裁決：實作、不適用，或延後。
+- **OQ-1（PM 裁決）：** `/config` 不顯示未實作的鍵。六個鍵中，歸屬 REQ 未實作者不出現在 `/config`。
+- **OQ-2（PM 裁決）：** `voiceEnabled` 延後、不實作。只讀取、不生效、不報錯（與 FR-344-01、FR-344-04、AC-344-03 一致）。
 
 # 變更紀錄
 - 2026-12-26：新增（官方 settings-reference 缺口，依 cc-changelog UPTODATE v2.1.358 巡檢）。

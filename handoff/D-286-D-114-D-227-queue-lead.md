@@ -133,3 +133,52 @@
 - **排序插入：** SA-383 之後、D-288 之前 → D-220（High，v0.12.0）。
 - **#736（D-225）：** 歸屬 chat（使用者 2026-12-26 指示，在原 worktree 修，不派 swe），不在 swe 排程。
 - **Done：** D-256 結案；D-220 排程插入，待名額。
+
+### 最高優先：D-187-deploy-stderr（Highest，擋部署，lead，2026-12-26）
+- PM 登錄（backlog `5c3f0d890`，Pending，Highest）：`ommd --version` 在無 HOME 時 stderr 印警告，部署腳本以 `2>&1` 合併後比對版號，main `393ce77` 部署 FAIL。
+- 依據：triage `/home/ubuntu/Workspace/oh-my-moda/handoff/DEPLOY-393ce77-fail-triage.md`（判定：需修，ommd 實作）。
+- **已派：** triage 派出 `swe-20262463`（tab `wD:t3AN`，worktree `/home/ubuntu/Workspace/oh-my-moda-wt/D-187-fix-version-stderr-swe-20262463`），交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-187-fix-version-stderr-swe-20262463.md`。範圍：只修 `--version` stderr 與版號比對，不動 D-187 其他保護邏輯、不改 deploy 腳本。
+- **名額：** swe 4/4（`swe-20262447`、`swe-20262449`、`swe-20262462`、`swe-20262463`）。本項占用一格，屬 Highest 且擋部署，不因名額調整排序。
+- **D-187 列：** PM 指示維持 In Progress（lead 不改 D-187 狀態）。
+- **排序：** D-187-deploy-stderr 為第一順位（已執行）；其後 D-289（執行中，`swe-20262462`）→ D-290 → D-293 → D-292 → D-177 Redo（pump）→ D-114 Redo（pump）→ D-288 → D-291 → SA-384 → SA-407。
+- **Done：** Highest 項目已派出，排程記錄完成。
+
+### 結案：SA-383 已合入（lead，2026-12-26）
+- platform 通知 PR #843 合入：merge `e343367283d3`；報告 `dce403e3a`（`docs/test-reports/SA-383.md`、`docs/qa/SA-383.md`）。lead 核對：兩者皆在 main 內；`gh pr view 843` → MERGED；worktree 與分支 `SA-383-swe-20262454` 已不存在。
+- **SA-384 前置滿足**：SA-383 已合入，依 PM 規定由 PM 將 backlog SA-384 改 Pending，lead 再派。排程中 SA-384 項目待 PM 確認。
+- **Done：** SA-383 結案；SA-384 待 PM 改 Pending。
+
+### D-289 完工（lead，2026-12-26）
+- PR #846 OPEN，commit `1a0716ed1`（swe-20262462 完工，已核對 `gh pr view 846`）。修正前 QA #22 的 RC=0 原因已確認：第一個絕對 token 為 `l_abs;`（分號黏路徑），判為允許。
+- **裁決（已知漏判）：** swe 揭露 `env -u X tee a` 類帶參數包裝選項的漏判，屬本 PR 範圍外。**不擋 #846**（本 PR 的 fail-closed 範圍已覆蓋列出的寫法），另立 follow-up 單 D-289b 交 PM 登錄。
+- **後續：** #846 由推進器審查合入；合入後 qa 重跑 `tests/acceptance/D-235.sh` 的 #22 與 AC-189-22。
+- **名額：** `swe-20262464` 出現於分頁清單，來源非 lead 派出（未核對）。`swe-20262462` 已完工，待推進器收分頁。
+- **Done：** D-289 完工，#846 待審查；D-289b 待 PM 登錄。
+
+### 結案：D-187-deploy-stderr（D-187-fix-version-stderr）已合入（lead，2026-12-26）
+- platform 通知 PR #845 合入：merge `46185a5349033`；報告 `207ff7ee4`（`docs/test-reports/D-187-fix-version-stderr.md`、`docs/qa/D-187-fix-version-stderr.md`）。lead 核對：兩者皆在 main 內；`gh pr view 845` → MERGED。
+- worktree 與分支 `D-187-fix-version-stderr-swe-20262463` 已移除；`swe-20262463` 分頁已不在。
+- **Highest 擋部署項目解除。** D-187 列維持 In Progress（PM 指示），不由 lead 改。
+- **名額：** swe 3/4（`swe-20262447`、`swe-20262449`、`swe-20262464`），`swe-20262464` 來源未查。
+- **Done：** D-187-deploy-stderr 結案。
+
+### 排程追加：SA-408（Low，lead，2026-12-26）
+- PM 採用 REQ-345（`496dff7e2`，sa 寫入 `a6aa40896`），backlog SA-408（Pending、Low，commit `c0b3186ec`）。
+- **派工前置已滿足：** lead 於 REQ-345 附錄 A 填寫對照表（commit `14b7a9aed`，依原始碼核對：`moda` 有效；NIM、ChatGPT 訂閱無內部識別碼，不列入）。狀態行更正為 `b9a178496`。
+- **不立即派**：swe 3/4，且 Pending 已有 D-290 在跑，Redo 保留一格後無 Pending 空位。Low 優先度，排在 D-293、D-292、D-288、D-291 之後。
+- 派工時須附 REQ-345 附錄 A 路徑；`policyHelper.*` 未裁決，不在本列。
+- **Done：** SA-408 排程完成，前置滿足，待名額。
+
+### D-290 完工（lead，2026-12-26）
+- PR #848 OPEN，commit `7ec9b5d15`（swe-20262466 完工；已核對 `gh pr view 848` 與 commit 內容：3 個檔）。
+- **裁決（訊息措辭）：** swe 保留既有字串 `is not a valid proxy URL`，因 D-245 驗收與既有測試釘住此字串。D-245 的驗收條件要求「訊息含 `ALL_PROXY` 與正確格式」，已滿足，不改字串。
+- **殘留邊界**（代理主機與端點主機同名、NO_PROXY 涵蓋端點、DNS 失敗時誤標）與 `HTTPS_PROXY` 搭配 http 端點（既有行為）：不在本 PR，lead 不另登錄，列為已知限制。
+- **後續：** #848 由推進器審查合入；合入後 qa 重跑 `tests/acceptance/D-245.sh` 的 K5 與相關項目。
+- **名額：** swe-20262466 完工，待推進器收分頁。
+- **Done：** D-290 完工，#848 待審查；D-245 K5 待 qa 重驗。
+
+### 結案：D-293 已合入（lead，2026-12-26）
+- platform 通知 PR #849 合入：merge `357ebd82991a`；報告 `96e8bc0c1`。lead 核對：兩者在 main 內，PR MERGED，worktree 與分支已移除。
+- 裁決：子代理深度上限維持 `MAX_NESTED_DEPTH = 2`（`depth.rs:16`）。release 堆疊未量測，交 qa 於 D-184 驗收時執行。
+- **D-292 前置滿足**（D-293 已合入）：D-292 可派，排在 D-177 Redo 之前（依上方排序）。
+- **Done：** D-293 結案；D-292 前置解除，待名額。

@@ -7,7 +7,7 @@
 use super::budget::Budget;
 use super::command::base_name;
 use super::expand::tilde;
-use super::found::{Found, Tests, from_xargs};
+use super::found::{starts, Found, Tests, from_xargs};
 use super::options::{parse, Spec};
 use super::vars::{Choice, Environment};
 use super::walk::{State, Visitor, MAX_DEPTH};
@@ -154,8 +154,7 @@ fn scripts(visitor: &mut dyn Visitor, words: &[ShellWord], env: &Environment, (o
 
 /// `find … -exec 命令 ;`；`-execdir` 在找到的項目所在的目錄執行，至少可能是起點。
 fn find(visitor: &mut dyn Visitor, args: &[ShellWord], texts: &[&str], env: &Environment, (outer, state): (&State, &State), depth: usize) {
-    let first = texts.iter().take_while(|t| matches!(**t, "-H" | "-L" | "-P")).count();
-    let starts = texts[first..].iter().take_while(|t| !t.starts_with(['-', '(', '!'])).count();
+    let (first, starts) = starts(texts);
     let mut below = None;
     let mut tests = Tests::default();
     let (mut at, mut seen) = (0, first + starts);
@@ -179,7 +178,7 @@ fn find(visitor: &mut dyn Visitor, args: &[ShellWord], texts: &[&str], env: &Env
         let command = &args[at..end];
         tests.add(texts.get(seen..at - 1).unwrap_or_default());
         seen = end;
-        let found = Found::new(&args[first..first + starts], &tests);
+        let found = Found::new(&args[first..first + starts], &tests, outer.home.as_deref());
         match found.commands(command, &|len| outer.budgets.scripts.take(len)) {
             None => unread(visitor, command, outer),
             Some(commands) if commands.is_empty() => scripts(visitor, command, env, (outer, state), depth + 1),
