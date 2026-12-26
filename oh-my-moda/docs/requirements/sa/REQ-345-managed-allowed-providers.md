@@ -49,7 +49,17 @@ ommd 目前有多個模型供應商路徑（moda 端點、NVIDIA NIM、ChatGPT �
 - **OQ-3（PM 裁決）：** 登入檢查（FR-345-02）適用於 moda 登入。無登入流程的供應商，於每次呼叫 API 前檢查，不在啟動與登入時檢查。
 
 # 附錄 A：供應商識別碼對照表
-待 lead 列出（ommd 內部名稱 ↔ `allowedProviders` 值）。至少包含 `moda`。
+由 lead 列出（2026-12-26），依 ommd 原始碼核對：
+
+| ommd 內部名稱（`providers.<id>`／憑證庫 `provider` 欄位） | `allowedProviders` 值 | 來源（原始碼） | 狀態 |
+|---|---|---|---|
+| `moda` | `moda` | `crates/oh-my-moda-config/src/credentials.rs:26` `DEFAULT_PROVIDER = "moda"`；註解「第一階段唯一的 provider」 | 有效 |
+| 無（NVIDIA NIM） | — | 原始碼無對應的內部 provider 識別碼（`rg 'nim\|nvidia'` 於 `oh-my-moda-model/src` 無 provider 定義） | 無對應，不列入；`allowedProviders` 寫入此值視為無效項目（FR-345-06 忽略並記錄） |
+| 無（ChatGPT 訂閱） | — | 原始碼無對應的內部 provider 識別碼（`rg 'chatgpt\|codex'` 於 `oh-my-moda-model/src` 無 provider 定義） | 無對應，不列入；同上 |
+
+- **核對依據：** `allowedProviders` 的值域以本表為準；表外名稱依 FR-345-06 忽略並記錄。
+- **後續：** 若日後新增供應商（REQ-013、REQ-324 的路徑），由 lead 於該功能派工前補列本表，並經 PM 確認。
+- **派工前置：** 本附錄完成後，SA-408 方可派工（PM 2026-12-26 指示）。
 
 # 變更紀錄
 - 2026-12-26：新增（官方 settings-reference 缺口，依 cc-changelog UPTODATE v2.1.358 巡檢；前次 README 巡檢紀錄列為「需 PM 判定」，本輪判定為缺口並建立本 REQ）。
