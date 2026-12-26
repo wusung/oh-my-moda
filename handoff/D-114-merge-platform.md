@@ -31,3 +31,5 @@ e7c7a3431 D-114: Redo 修正 --dangerously-skip-permissions 未實作與 attach 
 - `cargo test --workspace --no-fail-fast` 全區：6 個 target 失敗（d089_thinking、d248_background_worktree、d194_expansion_limits、d106_default_retry、d115_redirect_key_guard、oh-my-moda-cli --lib），均與本任務 args.rs / attach.rs 修改無關；d248_background_worktree 與 oh-my-moda-cli --lib 重跑後皆全綠。
 
 不合併、不直接執行 gh，由推進器開 review tab 審查、pr-merge.sh 合併。
+
+**已合入：** PR #865 2ca127834c386ff0256ebcc13e1b9881f6cacd0d（pr_merge.py）
