@@ -2,9 +2,9 @@
 **PR:** #844 https://github.com/wusung/oh-my-moda/pull/844
 **分支：** D-220-swe-20262457
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-220-swe-20262457
-**Head：** b3cd5e8361bf7f29341145bbaa9c2b52b6b54bf7
-**標題：** [D-220] [D-220] D-220: 權限規則第二階段，含 find -exec 位置參數判定
-**開立：** task_pr.py 2026-12-26 11:30:20（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** b864fec74dbf3b462e126597fd494f4b34eb464b
+**標題：** [D-220] [D-220] [D-220] D-220: 權限規則第二階段，含 find -exec 位置參數判定
+**開立：** task_pr.py 2026-12-26 12:54:19（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-220
@@ -21,6 +21,8 @@ Bash 權限規則第二階段（REQ-153 FR-153-33～38、AC-153-20～27），含
 
 **第 2 次退回的修正：** `find -exec` 的 `{}` 改依出現次數計算長度，單一字詞含 8,000 個 `{}` 時由數 GB 降為 5 MB；另補字中大括號 `t{ouc,}h f` 的比對。
 
+**第 3 次退回的修正：** `find ~ \( -name x -o -type d \) -exec sh -c 'rm -rf "$1"' _ {} \;` 未判為關鍵路徑。改為完整判讀 `find` 的條件：任何一層括號內的 `-o`、`,`、`!` 都視為沒有排除起點；`-name` 與起點的名稱比對（備註所列的 `find ~ -name <家目錄名稱>` 也一併修正）；條件的引數（`-path -type`）不再當成條件；`-mindepth` 以最後一個為準。`indirect.rs` 新增約 30 種條件，`~`、`~/`、`/` 各跑一次。
+
 ## 測試
 
 - `d220_real_bash.rs`：隨機產生命令，由真正的 bash 5.3.9 執行替身 `touch`；只要執行了，規則就必須擋下。CI 每組種子 400 個，本機另以每組 3,000 個（共 9,000 個）跑過，沒有漏擋。
@@ -32,7 +34,7 @@ Bash 權限規則第二階段（REQ-153 FR-153-33～38、AC-153-20～27），含
 
 `d140_accept_edits_exec.rs` 的 `touch 'q*' && true` 原本預期拒絕，FR-153-36 逐段判定後改為執行；另補 `touch m2 && python3 -c pass` 仍拒絕。
 
-**完整測試：** `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 全部通過；之後只再合併 main 的 #845（`--version` 不印警告），未重跑全部。
+**完整測試：** 本版程式的 `oh-my-moda-config` 測試全部通過；`cargo test --workspace --no-fail-fast` 只有 `d149_prompt_typeahead` 的 `typed_ahead_yes_never_discards_a_worktree` 等待逾時（當時機器負載高），同一版單獨連跑 3 次皆 9 項通過。測試之後又合併 main，合併後只跑 `cargo check --tests`。
 
 **判定時間（`--release`，20 次平均）：** 一般命令 0.11 ms、變數指定 0.05 ms、16 種組合 0.73 ms、巢狀 0.02 ms；參考值 5 ms。
 

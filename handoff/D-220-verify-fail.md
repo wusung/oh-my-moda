@@ -1,5 +1,4 @@
 **Task ID:** D-220
-**暫停：** 使用者 2026-12-26 指示由 chat 在原 worktree 直接修，推出新 head 後移除本行；不要派 swe。
 **來源：** 任務分支 `D-220-swe-20262457` 的 PR #844 review agent FAIL（head 97982e364af708afee44f6c24b9b21e46c85bdd2），PR https://github.com/wusung/oh-my-moda/pull/844
 **失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
 
