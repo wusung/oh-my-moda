@@ -2,7 +2,7 @@
 //! 現有使用者腳本可直接沿用。ommd 沒有資料來源的欄位以 0／`null` 表示。
 
 use crate::pricing::{model_cost, ModelUsage};
-use oh_my_moda_agent::history::{entry_tokens, HistoryEntry};
+use oh_my_moda_agent::history::{estimate_tokens, entry_tokens, HistoryEntry};
 use oh_my_moda_config::model_pricing::ModelPricing;
 use oh_my_moda_model::traits::Usage;
 use serde_json::{json, Value};
@@ -59,22 +59,42 @@ pub struct Snapshot {
 
 impl Snapshot {
     /// 以對話紀錄統計 token：助手訊息有 API usage 則以 API 值為準，否則退回本地估算。
+    ///
+    /// FR-081-11：有 API usage 時輸入只採端點數字，不重疊使用者／工具結果估算；僅
+    /// 會話結尾未被吸收的輸入退估算並標示 `estimated`。累加 `api_duration_ms` 供
+    /// `total_api_duration_ms` 使用。
     pub fn count_history(&mut self, entries: &[HistoryEntry]) {
         self.last_reply = last_reply(entries, self.compacted_at);
+        /// 尚未被助手端點 usage 吸收的輸入估算（使用者／注入／工具結果）。
+        let mut pending_input_estimate: u64 = 0;
         for e in entries {
             match e {
+                HistoryEntry::User { text } | HistoryEntry::Injected { text } => {
+                    pending_input_estimate += estimate_tokens(text);
+                }
+                HistoryEntry::ToolResult { content, .. } => {
+                    pending_input_estimate += estimate_tokens(content);
+                }
                 HistoryEntry::Assistant { usage, .. } => match usage {
                     Some(u) => {
                         self.input_tokens += u.input_tokens;
                         self.output_tokens += u.output_tokens;
+                        self.total_api_duration_ms += u.api_duration_ms;
+                        pending_input_estimate = 0;
                     }
                     None => {
                         self.estimated = true;
+                        self.input_tokens += pending_input_estimate;
                         self.output_tokens += entry_tokens(e);
+                        pending_input_estimate = 0;
                     }
                 },
-                _ => self.input_tokens += entry_tokens(e),
             }
+        }
+        // 會話結尾沒有後續助手回覆的內容（請求中斷）：用估算並標示。
+        if pending_input_estimate > 0 {
+            self.estimated = true;
+            self.input_tokens += pending_input_estimate;
         }
     }
 }
@@ -145,7 +165,12 @@ pub fn build_payload(info: &SessionInfo, snap: &Snapshot, pricing: &ModelPricing
             "context_window_size": snap.context_window_size,
             "used_percentage": used_pct,
             "remaining_percentage": used_pct.map(|used| 100 - used),
-            "current_usage": snap.last_reply.map(|usage| usage.to_api_json()),
+            "current_usage": snap.last_reply.map(|usage| json!({
+                "input_tokens": usage.input_tokens,
+                "cache_creation_input_tokens": usage.cache_creation_input_tokens,
+                "cache_read_input_tokens": usage.cache_read_input_tokens,
+                "output_tokens": usage.output_tokens,
+            })),
         },
         "exceeds_200k_tokens": total_input + reply.output_tokens > 200_000,
     })
