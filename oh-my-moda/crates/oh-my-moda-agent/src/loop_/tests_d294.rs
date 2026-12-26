@@ -1,7 +1,14 @@
 use super::*;
 use super::tests::TestTool;
+use async_trait::async_trait;
 use futures::Stream;
+use oh_my_moda_model::traits::{Generation, Model, ToolCall};
+use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::any::Any;
 use oh_my_moda_model::traits::GenerationChunk;
 
 /// D-294：工具執行期間排入的一般訊息，應與工具結果併入同一則 user 請求（FR-308-10）。
