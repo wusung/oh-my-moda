@@ -685,11 +685,29 @@ def rel_queued(f, it):
         it.status, it.note = "QUEUED", f"排隊：rel-swe 名額已滿（{n}/{REL_CAP}）；{it.note}"
 
 
-def ruled_queued(text):
-    """交接單結案段（`### 結案…`）已裁決排隊（例：第 2 輪排入 REL 佇列）→ True。``` 區塊內的標題不算。
-    2026-12-26 REGRESS-e2786c91f-rel-swe-20262455：lead 已結案排隊、rel-swe tab 依設計關閉，仍被報 ORPHAN。"""
-    outside = "\n".join(text.split("```")[::2])
-    return re.search(r"(?m)^### 結案[^\n]*排[隊入]", outside) is not None
+RULED_MAX_MIN = 1440   # 裁決排隊的單超過此分鐘未更新 → 不再視為排隊（回到 ORPHAN，交 coordinator；2026-12-26 PR #847 review）
+
+
+def ruled_queued(text, age_min):
+    """交接單結案段（`### 結案…` 到下一個 1～3 級標題前，``` 區塊外）的裁決行含「裁決」與「排隊／排入」，且不是否定句（不排入、未排隊…）→ True。
+    單超過 RULED_MAX_MIN 未更新 → False。2026-12-26 REGRESS-e2786c91f-rel-swe-20262455：lead 已結案排隊、rel-swe tab 依設計關閉，仍被報 ORPHAN。"""
+    if age_min > RULED_MAX_MIN:
+        return False
+    fence, in_sec = False, False
+    for ln in text.splitlines():
+        if ln.startswith("```"):
+            fence = not fence
+            continue
+        if fence:
+            continue
+        if re.match(r"#{1,3} ", ln):
+            if in_sec:
+                break
+            in_sec = ln.startswith("### 結案")
+            continue
+        if in_sec and "裁決" in ln and re.search(r"排[隊入]", ln) and not re.search(r"(不|未|無|沒有|不需)[^。\n]{0,6}排[隊入]", ln):
+            return True
+    return False
 
 
 def orphan_or_worked(f, it, role, path):
@@ -706,7 +724,7 @@ def orphan_or_worked(f, it, role, path):
     if not w and SF.held_by_lead(path):
         it.status, it.note = "QUEUED", f"{role} 已由 lead 裁決停放（派工單 **停放（lead 裁決）：**）：tab 已關、worktree 保留；lead 派新單後接續"
         return
-    if not w and ruled_queued(read(path)):
+    if not w and ruled_queued(read(path), (time.time() - os.path.getmtime(path)) / 60):
         it.status, it.note = "QUEUED", f"{role} 已結案並裁決排隊（結案段「排隊／排入」）：tab 已關、worktree 保留；待 lead 依裁決重派"
         return
     if not w:

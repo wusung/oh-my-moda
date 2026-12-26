@@ -294,13 +294,23 @@ class Swe(Base):
         self.assertEqual(self.status("SA-9-swe-5", out)[0], "ORPHAN")
 
     def test_ruled_queued_not_orphan(self):
-        """2026-12-26 REGRESS-e2786c91f-rel-swe-20262455：tab 已關、結案段裁決排隊 → QUEUED；``` 區塊內的同樣標題不算 → 仍 ORPHAN。"""
-        self.ticket("SA-10-swe-1.md", body="**Task ID:** SA-10\n### 結案：根因未定，第 2 輪排入 REL 佇列（lead）", age_min=90)
-        self.ticket("SA-11-swe-2.md", body="**Task ID:** SA-11\n```\n### 結案：排隊\n```", age_min=90)
+        """2026-12-26 REGRESS-e2786c91f-rel-swe-20262455：tab 已關、結案段裁決行排隊 → QUEUED。
+        標題不含關鍵字（實例格式）；區塊內、否定句、無「裁決」行、超過 RULED_MAX_MIN 未更新 → 仍 ORPHAN（PR #847 review）。"""
+        real = ("### 結案：根因未定，需第 2 輪定位（lead）\n"
+                "- **裁決：不結案為「已修」。** 重派第 2 輪，由 lead 排入 REL 佇列。\n\n"
+                "### 稽核回覆（lead）\n- 無新進展。\n")
+        self.ticket("SA-10-swe-1.md", body="**Task ID:** SA-10\n" + real, age_min=90)
+        self.ticket("SA-11-swe-2.md", body="**Task ID:** SA-11\n```\n### 結案：排隊\n- **裁決：排入**\n```", age_min=90)
+        self.ticket("SA-12-swe-3.md", body="**Task ID:** SA-12\n### 結案：不排隊\n- **裁決：不排入 REL 佇列**", age_min=90)
+        self.ticket("SA-13-swe-4.md", body="**Task ID:** SA-13\n### 結案：x\n- 目前 cargo 名額排隊中", age_min=90)
+        self.ticket("SA-14-swe-5.md", body="**Task ID:** SA-14\n" + real, age_min=2000)
         out = self.run_wa()
         self.assertEqual(self.status("SA-10-swe-1", out)[0], "QUEUED")
         self.assertIn("已結案並裁決排隊", out)
         self.assertEqual(self.status("SA-11-swe-2", out)[0], "ORPHAN")
+        self.assertEqual(self.status("SA-12-swe-3", out)[0], "ORPHAN")
+        self.assertEqual(self.status("SA-13-swe-4", out)[0], "ORPHAN")
+        self.assertEqual(self.status("SA-14-swe-5", out)[0], "ORPHAN", "超過 RULED_MAX_MIN 未更新 → 不再排隊")
 
     def test_superseded_and_backlog_closed(self):
         self.backlog([("SA-5", "Pending"), ("SA-6", "In Progress")])
