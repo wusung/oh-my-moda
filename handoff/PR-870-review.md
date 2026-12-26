@@ -19,3 +19,22 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-870-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** f517f122541755eca913cba1b8e4bc7e31308973
+**Review：** PASS
+
+已讀完 checks.md、files.txt 與完整 diff，並核對六筆 commit 訊息與實作：
+- swe-ommd 由試跑轉正式接任務：swe_ommd_dispatch.py 新增（派正式任務、取號、從 main 建 worktree／分支、cherry-pick 試跑成果、寫交接單、呼叫 start.sh 並送「請執行 <交接單>」、核對 .swe-ommd-session）；pump.sh 閒置 2 分鐘改為背景呼叫 dispatch auto；ommd-watch-monitor.sh 移除無違規時的寫紀錄／叫醒 triage；ommd-agent-report.sh 預設閒置 600→120 秒。
+- 執行環境：lib-roles.sh 新增 OMMD_LIVE_ENV（Bash 逾時 1800 秒、500 步、OMMD_TRUST_WORKSPACE=1），start／reload／ensure 統一使用，取代各自硬編碼。
+- worktree 驗證放寬接受 <TaskID>-swe-<n>（正式任務，可開 task PR）與 <TaskID>-swe-ommd（試跑）；start.sh 對應檢驗。
+- swe-ommd-reload.sh 以 ${id%-swe-*} 與 ${SESS_TASK%-swe-*} 對稱，修正正式任務換版被誤判為 mismatch；swe_facts.py 認正式任務單 <TaskID>-swe-<n>.md；work_audit.py 不將 ommd 在做的正式任務誤報為 ORPHAN。
+- 測試：新增 test_swe_ommd_dispatch.py（169 行），並補充 test_ommd_idle、test_swe_ommd_reload_busy、test_work_audit 配套。
+- SKILL.md／roles.md／scripts.md 已同步更新常駐與正式接任務說明。
+
+自動檢查：無衝突標記、無備份／暫存檔、無憑證外洩、未碰 crates/，亦未碰 scripts/py/pr_policy.py（非資源類／策略面，PASS 後可由 platform 以腳本 merge commit 合併）。
+
+判定：全部 commit 宣稱達成；無可重現的缺陷（無輸入／狀態→錯誤結果的 file:line）、無錯誤被吞、無刪除既行必要行為、無繞過防護（hooks／git-guard／merge-guard／權限設定）、無憑證外洩、無流程改動未同步更新 reference 檔。判 PASS。
+
+**備註：**
+- swe_ommd_dispatch.py pr_heads 硬編碼 GitHub repo `wusung/oh-my-moda`；換 repo 時需同步修改（設計取捨，非缺陷）。
+- pump.sh 在 PUSH 時 touch 計時檔，行為依賴 ommd_idle.py 的計時刪除（兩者未同步於本 PR 變更），可觀察但不構成缺陷。
+- dispatch() 固定以 "auto" 權限模式啟動 ommd，符合推進器自動派工設計；人工派工由 lead 直接呼叫 start.sh 並自行選擇權限模式。

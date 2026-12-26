@@ -19,3 +19,21 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-874-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** c5e9724837185e5d96fab9a4ee23dd022b4fe1d6
+**Review：** PASS
+
+審查範圍：.claude/skills/oh-my-moda-workflow/reference/scripts.md、scripts/py/regress_pin.py、scripts/regress-acceptance.sh、scripts/tests/test_regress_pin.py（4 檔，+96/−4，與 files.txt 一致）。唯一 commit c5e972483「回歸測試結束時收掉本輪殘留的 ommd 與 tmux」；head 與 files.txt 一致。自動檢查項目（checks.md）無例外：無 crates/ 改動、無重複巢狀目錄、無備份／暫存檔、無衝突標記、無可疑憑證，未觸碰 scripts/py/pr_policy.py 或其他資源／策略路徑。
+
+改動核對：
+1. regress_pin.py：clean 新增 `--sandbox`；在刪除 regress-pin-* 且含 .pin.json 的目錄前，先以 SIGTERM（2 秒寬限）→SIGKILL 收掉 argv[0] 在本 pin 目錄下的行程，以及 -S socket 在本沙盒內的 tmux 伺服器與子孫；本身與祖先行程自除，不會殺回呼叫的 regress-acceptance.sh；只讀 /proc cmdline，不讀 cwd/exe。sandbox 路徑門檻 count("/") >= 3，boot-sandbox.sh 輸出 /home/ubuntu/Workspace/ommd-sandbox/YYYYMMDD-HHMMSS（5 斜線），符合；SB 未給時降級為只刪目錄，不會誤刪。
+2. regress-acceptance.sh：EXIT trap 已改為 clean "$PD" --sandbox "${SB:-}"；SB 已由 boot-sandbox.sh 取得，達到 commit 所說「結束時收掉本輪殘留的 ommd 與 tmux，再刪目錄」。
+3. scripts.md：reference 與 clean 新簽名同步更新，無流程改動未同步到 reference 檔。
+4. test_regress_pin.py：新增 test_clean_reaps_only_this_runs_processes，驗證只收本輪 pin 目錄行程與本沙盒 tmux，別輪 regress-pin-* 與他沙盒 tmux 保留，目錄隨之刪除。
+
+呼叫路徑核對：regress-acceptance.sh 以 pin 第二欄 PBIN（regress-pin-*/ommd 完整路徑）作為 $PBIN 傳給驗收腳本，驗收腳本以 "$BIN" 執行 ommd，故殘留 ommd 的 argv[0] 會以本 pin 目錄開頭，reap 能命中；設計自洽。
+
+判定：無可重現缺陷、無未達成驗收條件、無安全或資料遺失問題、無會讓流程腳本讀錯的文件內容 → PASS。
+
+**備註：**
+- 新測試以 `tmux -c <指令> -S <socket>` 模擬沙盒 tmux 伺服器；repo 既有 tmux 用例皆為 `tmux new -d …`（scripts/tests/hooks-test.sh:601），未見 `-c` 用例，且 scripts/tests/test_ci_test_skips.py 顯示環境可能沒有 tmux（缺 tmux 時 Popen 會拋 FileNotFoundError，測試會錯誤結束）。未於本輪執行測試（無執行 shell 權限），建議 platform 在 CI 上確認該測試穩定，必要時補 skip guard（shutil.which("tmux")）。屬推測性風險，不列為 FAIL。
+- clean 的 sandbox 門檻 count("/") >= 3：若未來 boot-sandbox.sh 輸出淺於三層的路徑，tmux 收割會靜默不發生；目前路徑為絕對五斜線路徑，不影響。
