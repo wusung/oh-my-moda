@@ -16,8 +16,7 @@ const CHECK: &str = r#"[ -n "$BASH_VERSION" ] && ! shopt -qo posix && printf 'ba
 pub(super) fn version(path: &Path) -> Result<String, &'static str> {
     const NOT_BASH: &str = "not a usable bash";
     let deadline = Instant::now() + LIMIT;
-    // 環境與實際執行命令時相同
-    let mut cmd = Shell::bash(path.to_path_buf(), String::new()).command(CHECK);
+    let mut cmd = Shell::bash(path.to_path_buf(), String::new()).check_command(CHECK);
     cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut cmd, 0);

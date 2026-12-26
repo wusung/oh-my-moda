@@ -96,13 +96,25 @@ impl Shell {
         self.add_args(wrapper, command);
     }
 
+    /// 確認候選程式用；不加攔截程式，因為第一次使用時要先安裝，機器忙碌時可能超過確認的時限。
+    fn check_command(&self, command: &str) -> Command {
+        let mut cmd = Command::new(&self.path);
+        self.add_command(&mut cmd, command);
+        self.clean_vars(&mut cmd);
+        cmd
+    }
+
     fn add_args(&self, cmd: &mut Command, command: &str) {
+        self.add_command(cmd, command);
+        self.clean_env(cmd);
+    }
+
+    fn add_command(&self, cmd: &mut Command, command: &str) {
         if self.kind() == ShellKind::Bash {
             // `--norc`：有 `SSH_CLIENT` 而沒有 `SHLVL` 時，`bash -c` 也會載入 `~/.bashrc`
             cmd.args(["--noprofile", "--norc"]);
         }
         cmd.arg("-c").arg(command);
-        self.clean_env(cmd);
     }
 
     /// 執行沒有執行權限的腳本：shebang 指定 `sh` 時用 `sh`，其餘用選用的 shell。
@@ -117,17 +129,22 @@ impl Shell {
         cmd
     }
 
-    /// 移除金鑰（D-116）與 [`REMOVED`]；使用者匯出的函式保留。`PATH` 最前面加上 `rm` 的攔截程式（D-256）。
+    /// 命令的環境：[`Shell::clean_vars`]，再於 `PATH` 最前面加上 `rm` 的攔截程式（D-256）。
     fn clean_env(&self, cmd: &mut Command) {
+        self.clean_vars(cmd);
+        if let Some(path) = rm_guard::path(std::env::var_os("PATH")) {
+            cmd.env("PATH", path);
+        }
+    }
+
+    /// 移除金鑰（D-116）與 [`REMOVED`]；使用者匯出的函式保留。
+    fn clean_vars(&self, cmd: &mut Command) {
         remove_inherited_credentials(cmd);
         for name in REMOVED {
             cmd.env_remove(name);
         }
         if self.kind() == ShellKind::Bash {
             cmd.env("SHELL", &self.path);
-        }
-        if let Some(path) = rm_guard::path(std::env::var_os("PATH")) {
-            cmd.env("PATH", path);
         }
         // 有 `SSH_CLIENT` 而 `SHLVL` 太小時，命令中再執行的 `bash -c` 會載入 `~/.bashrc`，把金鑰帶回來
         let level = std::env::var("SHLVL").ok().and_then(|v| v.parse::<i64>().ok());

@@ -84,6 +84,19 @@ fn ac02_configured_shell_is_used() {
     }
 }
 
+/// 確認候選程式有 1 秒的時限，不能包含安裝 `rm` 攔截程式的時間；執行命令時才帶上它（D-256）。
+#[test]
+fn checking_the_shell_does_not_install_the_rm_guard() {
+    let env = env();
+    let log = env.at("paths");
+    let shell = program(&env, "mybash", &format!("#!/bin/sh\necho \"$PATH\" >> '{}'\nexec {BASH} \"$@\"\n", log.display()));
+    let env = env.var("OMMD_SHELL", shell.to_str().unwrap());
+    assert_eq!(stdout(&run(&env, &["echo hi"]), 0), "hi");
+    let paths = std::fs::read_to_string(&log).unwrap();
+    let guarded: Vec<bool> = paths.lines().map(|path| path.contains("/.ommd/rm-guard/")).collect();
+    assert_eq!(guarded, [false, true], "{paths}");
+}
+
 #[test]
 fn ac02_unusable_shell_is_reported_once() {
     let probe = env();
