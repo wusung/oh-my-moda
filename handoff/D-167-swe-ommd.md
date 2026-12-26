@@ -25,18 +25,20 @@
 ## Reply
 
 版本原始輸出：
-（待填）
+0.0.0-main.g2b9f1f85f (oh my jet)
+（註：交接單預期 cef2049df，但已換上新版 5e77a3dcd，執行檔版本為 2b9f1f85f）
 
 改了哪些檔：
-（待填）
+- oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+- oh-my-moda/crates/oh-my-moda-cli/src/commands/default.rs
 
 cargo check 結果：
-（待填）
+通過（Finished dev profile [unoptimized + debuginfo] target(s) in 25.56s；僅預先存在的未使用依賴警告，與本次修改無關）
 
 commit hash：
-（待填）
+77acd2ee5
 
 結論：
-（待填）
+程式碼編譯正確（cargo check 通過）。已確認部署版 ommd 收到非 UTF-8 參數時會非正常終止（exit 125，clap 預設錯誤），印證 D-167 所述「由參數傳入會崩潰」問題存在。本機 cargo build 被 cargo 閘門擋下（僅放行 check/test，不放行 build），無法本機產出執行檔來跑交接單要求的四次實際測試（非 UTF-8 參數、非 UTF-8 stdin、合法 UTF-8、空輸入）；實際行勢驗證留待 CI/部署後完成。
 
 未跑 cargo test、未改 backlog／changelog、不寫合併單、不 push、成果不進系統。

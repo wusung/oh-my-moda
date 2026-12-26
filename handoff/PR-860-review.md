@@ -19,3 +19,23 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-860-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 23648834352bd4973aa5ecee10f8b4945ce1acae
+**Review：** PASS
+
+D-084（PR #860，head 23648834352bd4973aa5ecee10f8b4945ce1acae）：8 個檔案，新增 100／刪除 14，與 files.txt 一致；commit 訊息與標題一致。
+
+逐項核對：
+- `AgentType.model: Option<String>`（`#[serde(default)]`）已新增於 subagent.rs，`--agents` 定義的 `model` 被載入，並經 `settings.model_allowed()` 放行（REQ-175 FR-175-11），不套用 `validate_args` 的 sonnet/opus/haiku/fable 白名單。
+- `tool/agent.rs` `invoke()` 以新輔助函式 `subagent_model()` 解析子代理模型；類型定義有 `model` 時使用之，未設定時沿用父模型（D-037）；`invoke()` 仍 100 行，未新增 module-lint 違規（module_lint.py OK）。
+- 內建類型 `builtin.rs` 與測試用初始化（tool_filter/tests.rs、agent_prompt/tests.rs、agent_prompt.rs）均補 `model: None`；repo 內其餘 `AgentType` 完整初始化已掃描無遺漏（d050_subagent_types.rs 與 agent.rs 僅有 `ForwardTarget::AgentType` 列舉變體，不受影響）。
+- `delegate()` 新增 `model` 參數，舊呼叫皆傳 `None`，行為不變；新增 stub 測試 `custom_type_uses_defined_model_for_child`（子代理請求 `model=moda-d084-m`）與 `custom_type_without_model_keeps_parent_model`（沿用 `moda`）。
+- AC-035-17（FR-035-04）：子代理使用定義的 `model` `moda-d084-m`；主會話後續請求的 `tools` 不變（`invoke()` 未動父會話 tools）。
+- 無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 變更、無備份暫存檔、無巢狀重複目錄、crates/ 外僅 `docs/notes/swe/D-084.md` 與任務相關、無憑證。
+
+全部驗收條件（條件 1／2、Redo 3／4、AC-035-17、stub 測試 11/11）由本 PR 覆蓋，或先前 PASS 且未動；代碼層級無可重現缺陷。PASS，交付 platform 以 merge commit 合併 main。
+
+**備註：**
+- REQ-175 OQ-8（PM 裁決 2026-12-23，AC-175-11／17，由 D-166 實作）：定義 `model` 不在允許清單時「不拒絕、改用上層會話模型＋stderr 單行警告，並指出原模型與替代模型」；D-084 的 `subagent_model()` 在此情況回傳 `Err`。此跨 PR 設計點歸 D-166 對齊，不列為 D-084 FAIL；若 platform 視 FR-175-11(a) 為現行約束，請 D-166 合入後補回。
+- `docs/notes/swe/D-084.md` 新節筆誤：寫「tool/agent.rs 的 `exec_agent` 現在使用類型定義的 `model`」，實際函式為 `invoke()`；文件小錯，不影響判定。
+- 該節寫 `cargo test --workspace --no-fail-fast`「執行中（結果待貼）」，測試證據尚未張貼；合併 gate（build／test／lint、merge-guard）由腳本另判，本判定不代替 CI 結果。
