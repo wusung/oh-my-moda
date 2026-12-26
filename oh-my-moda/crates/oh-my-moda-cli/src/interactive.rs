@@ -55,7 +55,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     }
 
     if !args.file.is_empty() {
-        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
+        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(), args.bare);
         if let Err(e) = startup::process_file_specs(args.file.clone(), &settings).await {
             eprintln!("{}", e);
             std::process::exit(1);
@@ -64,7 +64,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     // FR-249-01 / AC-249-01：歡迎框前只有 Session（app.rs 已印）、各啟動警告（每條一行、不合併）、
     // 版本號與「Type /help for available commands.」，警告可介於固定三行之間。
     let (mut settings, mut warnings) = collect_startup_warnings(
-        args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(),
+        args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(), args.bare,
     );
     crate::setup::auto_mode_notice::apply_mode_with_notice(&mut settings, args.permission_mode, &mut warnings); // D-057 閘門套用後才決定 D-070 說明
     for w in &warnings { eprintln!("{w}"); }
@@ -141,7 +141,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let subagent_manager = agent.lock().unwrap().subagent_manager.clone();
     let mut slash_handler = SlashCommandHandler::new(
         agent.lock().unwrap().model.as_ref(),
-        load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref()),
+        load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(), args.bare),
         subagent_manager.clone(),
         agent.clone(),
         active_session,

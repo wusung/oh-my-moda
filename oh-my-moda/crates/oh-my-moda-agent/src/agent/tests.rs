@@ -316,3 +316,54 @@ fn worktree_tools_are_found_by_name() {
     assert_eq!(find("ExitWorktreeTool"), ["ExitWorktreeTool"]);
     assert!(find("exitreeworktree").is_empty());
 }
+
+/// FR-021-07：裸模式內建工具上限為 Bash、Edit、Read（AC-021-05）。
+#[test]
+fn bare_keeps_only_bash_edit_read() {
+    let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _home = isolated_home();
+    set_home(_home.path());
+    let model = Arc::new(CapturingModel { prompts: Arc::new(std::sync::Mutex::new(Vec::new())) });
+    let mut agent = Agent::new(model, Arc::new(Settings::default())).with_bare(true);
+    let names: std::collections::BTreeSet<String> = agent.tools.keys().cloned().collect();
+    assert_eq!(names, ["bash".to_string(), "edit".to_string(), "read".to_string()].into(), "裸模式僅保留 Bash/Edit/Read，實際: {names:?}");
+}
+
+/// FR-021-04：裸模式不載入自動探索的 CLAUDE.md／AGENTS.md（AC-021-04 部分）。
+#[test]
+fn bare_clears_claude_md() {
+    let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _home = isolated_home();
+    set_home(_home.path());
+    let model = Arc::new(CapturingModel { prompts: Arc::new(std::sync::Mutex::new(Vec::new())) });
+    let mut agent = Agent::new(model, Arc::new(Settings::default()));
+    agent.claude_md_content = Some("MARK-CLAUDEMD".to_string());
+    let agent = agent.with_bare(true);
+    assert!(agent.claude_md_content.is_none(), "裸模式應清空自動探索的 CLAUDE.md");
+}
+
+/// FR-021-10／AC-021-10：裸模式 Bash 拒絕 run_in_background。
+#[test]
+fn bare_bash_rejects_run_in_background() {
+    let tool = crate::tool::bash::BashTool::new().with_bare();
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let err = rt.block_on(tool.invoke(serde_json::json!({"run_in_background": true, "command": "true"})));
+    assert!(err.is_err(), "裸模式 Bash 傳 run_in_background 應錯誤，實際: {err:?}");
+    assert!(err.unwrap_err().to_string().contains("run_in_background"));
+}
+
+/// FR-021-08／AC-021-14：裸模式系統提示只含身分句、CWD、Date（AC-021-14）。
+#[test]
+fn bare_system_prompt_parts() {
+    let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _home = isolated_home();
+    set_home(_home.path());
+    let model = Arc::new(CapturingModel { prompts: Arc::new(std::sync::Mutex::new(Vec::new())) });
+    let agent = Agent::new(model, Arc::new(Settings::default())).with_bare(true);
+    let parts = agent.system_prompt_parts(&Scratchpad::default(), None).unwrap();
+    assert!(parts.contains("You are ommd, an AI assistant running in the terminal."));
+    assert!(parts.contains("CWD:"));
+    assert!(parts.contains("Date:"));
+    assert!(!parts.contains("scratchpad"), "裸模式不注入 scratchpad 說明段");
+    assert!(!parts.contains("Output style"), "裸模式不注入輸出風格");
+}

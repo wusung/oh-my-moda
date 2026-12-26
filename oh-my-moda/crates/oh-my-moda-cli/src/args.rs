@@ -134,10 +134,15 @@ pub struct Args {
     /// Append custom text to the system prompt
     #[arg(long)]
     pub(crate) append_system_prompt: Option<String>,
-    /// REQ-197-03: bare mode—minimal system prompt with zero extra injection.
-    /// The scratchpad mechanism (directory creation, permission exemption,
-    /// `OMMD_SCRATCHPAD_DIR` env, hook `scratchpad_dir` field) still operates;
-    /// only the system prompt notice is omitted.
+    /// REQ-021: bare mode—minimal environment for scripted calls.
+    /// Skip auto-discovery of hooks (except managed hooks, which keep running),
+    /// skills, custom commands, subagents, MCP servers (except `--mcp-config`),
+    /// auto memory and CLAUDE.md/AGENTS.md. Tools are limited to Bash, Edit and
+    /// Read (`--tools` can only narrow further). System prompt is reduced to the
+    /// identity line plus `CWD:`/`Date:`. Sets OMMD_SIMPLE=1 and
+    /// CLAUDE_CODE_SIMPLE=1 in this process and child processes. Explicitly
+    /// provide context via --system-prompt, --append-system-prompt, --add-dir,
+    /// --mcp-config, --settings, --agents, --plugin-dir.
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) bare: bool,
 
