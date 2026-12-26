@@ -16,7 +16,7 @@ fn layers(files: &[(&str, &str, serde_json::Value)]) -> (tempfile::TempDir, Vec<
 fn merge(files: &[(&str, &str, serde_json::Value)]) -> (FileLayer, Vec<String>, Vec<SettingsSource>) {
     let (_dir, cands) = layers(files);
     let (mut w, mut s) = (Vec::new(), Vec::new());
-    let (layer, _) = merge_paths(cands, &mut w, &mut s);
+    let (layer, _, _) = merge_paths(cands, &mut w, &mut s);
     (layer.expect("至少一層"), w, s)
 }
 
@@ -105,7 +105,7 @@ fn unreadable_layer_fail_closed_others_still_merged() {
     std::fs::write(&good, json!({"model": "u"}).to_string()).unwrap();
     let (mut w, mut s) = (Vec::new(), Vec::new());
     let cands = vec![("project".to_string(), bad.clone()), ("user".to_string(), good)];
-    let (l, fail) = merge_paths(cands, &mut w, &mut s);
+    let (l, fail, _) = merge_paths(cands, &mut w, &mut s);
     assert_eq!(l.unwrap().2.model.name, "u");
     assert_eq!(fail, Some(bad.display().to_string()));
 }
@@ -117,7 +117,7 @@ fn safe_mode_merges_every_layer_without_customizations() {
         ("user", "u.json", json!({"model": "u", "permissions": {"allow": ["Edit"], "deny": ["Bash"]}, "skills": {"paths": ["/s"]}})),
     ]);
     let (mut w, mut sources) = (Vec::new(), Vec::new());
-    let (layer, fail) = merge_candidates(cands, None, true, true, &mut w, &mut sources, &mut HookLayers::default());
+    let (layer, fail, _) = merge_candidates(cands, None, true, true, &mut w, &mut sources, &mut HookLayers::default());
     let s = layer.unwrap().2;
     assert_eq!((sources.len(), fail), (2, None));
     assert_eq!(s.model.name, "u");
@@ -134,7 +134,7 @@ fn project_allow_requires_trust() {
     ]);
     for safe_mode in [false, true] {
         for (trusted, allow) in [(false, vec!["Edit"]), (true, vec!["Edit", "Read"])] {
-            let (layer, _) = merge_candidates(cands.clone(), None, safe_mode, trusted, &mut Vec::new(), &mut Vec::new(), &mut HookLayers::default());
+            let (layer, _, _) = merge_candidates(cands.clone(), None, safe_mode, trusted, &mut Vec::new(), &mut Vec::new(), &mut HookLayers::default());
             let s = layer.unwrap().2;
             assert_eq!(s.permissions.allow, allow, "safe={safe_mode} trusted={trusted}");
             assert_eq!(s.permissions.deny, ["WebFetch"]);
@@ -148,7 +148,7 @@ fn merge_bad_project(section: &str, bad: &serde_json::Value, low: serde_json::Va
     let (_dir, cands) = layers(&[("project", "p.json", json!({ section: bad })), ("user", "u.json", low)]);
     let project = cands[0].1.display().to_string();
     let (mut w, mut s) = (Vec::new(), Vec::new());
-    let (layer, fail) = merge_paths(cands, &mut w, &mut s);
+    let (layer, fail, _) = merge_paths(cands, &mut w, &mut s);
     assert_eq!(fail, Some(project), "{section}={bad} 應 fail-closed");
     assert!(w.iter().any(|x| x.contains(&format!("{section}："))), "{section}={bad} 應有警告：{w:?}");
     layer.expect("至少一層").2
@@ -200,7 +200,7 @@ fn non_object_sections_fail_closed_in_every_layer() {
         }
         for layer in ["user", "local", "custom"] {
             let (mut w, mut s) = (Vec::new(), Vec::new());
-            let (_, fail) = merge_paths(vec![(layer.to_string(), path.clone())], &mut w, &mut s);
+            let (_, fail, _) = merge_paths(vec![(layer.to_string(), path.clone())], &mut w, &mut s);
             assert!(fail.is_some(), "{layer} {section}");
         }
     }

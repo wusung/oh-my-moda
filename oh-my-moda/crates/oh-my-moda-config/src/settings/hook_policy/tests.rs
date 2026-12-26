@@ -70,7 +70,7 @@ fn load_user(body: &Value) -> (Settings, Option<String>, Vec<String>) {
     let path = dir.path().join("user.json");
     std::fs::write(&path, body.to_string()).unwrap();
     let mut warnings = Vec::new();
-    let (layer, fail) = merge_paths(vec![("user".into(), path)], &mut warnings, &mut Vec::new());
+    let (layer, fail, _) = merge_paths(vec![("user".into(), path)], &mut warnings, &mut Vec::new());
     (layer.unwrap().2, fail, warnings)
 }
 
