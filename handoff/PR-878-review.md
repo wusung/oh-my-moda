@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-878-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** d88897f028e949beedeae55177dab1942eb53843
+**Review：** FAIL
+- SA-365｜實作缺陷｜`is_valid_provider_id` 拒絕供應商 id 包含 `.`（如 `wafer.ai` 會回 `false`），違反 REQ-323 FR-323-02（小寫英數、`-`、`_`、`.`、以英數開頭、最長 64 字元）與 AC-41（`wafer.ai` 須可用；僅首字元不符如 `.acme`、`Acme` 才停用）。file: `oh-my-moda/crates/oh-my-moda-config/src/settings/provider.rs:349-357`（第 356 行 `skip(1).all()` 未放行 `.`）。可重現：輸入 `is_valid_provider_id("wafer.ai")`，期待 `true`，實際 `false`；合法供應商會被誤停用，`wafer.ai/...` 無法解析。
+
+**備註：**
+- 金鑰隔離（AC-323-41 / FR-323-12）已符合：`config_key` 僅對 `provider == DEFAULT_PROVIDER`（`moda`）回退 `model.api_key`；`resolve_with` 對非預設供應商不再退回 `model.api_key`、`OMMD_*`、`ANTHROPIC_*`、`MODA_API_KEY`、`setup-token`，改用該供應商 `providers.<id>.env`；未定義供應商的 env 不會進入預設供應商請求。`credentials/tests.rs` 新增 4 測試涵蓋。
+- 名稱解析（FR-323-07 / AC-323-39、40）已符合：`resolve_provider` 以第一個 `/` 切開，前段為已定義供應商 id 時視為供應商且後段整段為模型名稱（可再含 `/`），否則整字串回退為 `moda` 模型名稱、`endpoint: None`；`provider/tests.rs` 8 測試涵蓋解析、斜線模型名、未定義供應商回退、無斜線與 id 驗證。
+- 測試相容補丁（`..Default::default()`）已加在 `auth/tests.rs`、`model_access/tests.rs`、`credentials/tests.rs`、`settings/model_access/tests.rs`；swe 筆記記錄 `cargo test -p oh-my-moda-config --lib` 920 passed、`-p oh-my-moda-agent --lib` 752 passed、`cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 通過，module_lint 唯一違規 `tool_render.rs::inline 124` 為 pre-existing（非本批檔）。
+- 合併單摘要「未知供應商名稱報錯並說明」與 FR-323-07／AC-02 的回退行為略有出入，但以 REQ-323 為準，未定義供應商回退為 `moda` 即規格行為，非缺陷。
+- FR-323-05 URL 檢查、FR-323-06 逐一解析／無效供應商停用、`#` 模型名檢查等屬設定層驗證，未在本 1a 批程式碼中；SA-365.md 已註明範圍限於供應商定義與名稱解析，非本 PR 缺陷。
+- `provider.rs` 自行定義 `DEFAULT_PROVIDER = "moda"` 與 `credentials::DEFAULT_PROVIDER` 值相同但未共用，屬重複常數，可改善但不影響判定。
