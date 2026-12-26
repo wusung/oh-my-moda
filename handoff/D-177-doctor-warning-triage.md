@@ -63,3 +63,8 @@
 - **排序偏離本單建議：** 本單寫「SA-383 之後」。lead 依 backlog 優先度排：D-177 Redo（High）排在 D-114 Redo、SA-383 同級，早於 Medium 的 D-286。理由：Deployed 功能的 AC 未過，範圍小。
 - 最終排序與依據見 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-286-D-114-D-227-queue-lead.md`。
 - 目前名額 4/4，未派。qa 重驗 #8、#7、#24 於 swe 修正後執行。**Done：** 排程裁決完成，待名額。
+
+### lead 稽核回覆（2026-12-27，再稽核）
+- D-177 已合入 main：PR #868，commit `653d9003b2d1`；報告 `docs/test-reports/D-177.md` 已產出。
+- D-177 Redo（doctor 警告缺口，AC-167-07b）已結案，從排程移除。qa 重驗 #8、#7、#24 於合入後執行。
+- **Done：** D-177 結案，本單無 lead 待辦。

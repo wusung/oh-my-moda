@@ -221,5 +221,10 @@
 ### D-114 Redo 已合入（lead，2026-12-27）
 - PR #865 合入 main，commit `2ca127834c38`；`git merge-base --is-ancestor 2ca127834c38 main` PASS（HEAD `6d3043e85`）。
 - 報告 `docs/test-reports/D-114.md` 已產出。
-- D-114 Redo 項目自排程移除；剩餘排序：FLAKY-d226 → D-287 → D-289 → D-290 → D-293 → D-292（待 D-293 合入）→ D-177 Redo → SA-383 → D-288 → D-291 → D-286 → SA-384 → D-243。
+- D-114 Redo 項目自排程移除；剩餘排序：FLAKY-d226 → D-287 → D-289 → D-290 → D-293 → D-292（待 D-293 合入）→ SA-383 → D-288 → D-291 → D-286 → SA-384 → D-243。
 - swe 名額仍 4/4，釋放哪一格需使用者決定，lead 不自行關閉他人分頁。**Done：** D-114 Redo 結案。
+
+### D-177 已合入（lead，2026-12-27）
+- PR #868 合入 main，commit `653d9003b2d1`；報告 `docs/test-reports/D-177.md` 已產出。
+- D-177 Redo（doctor 警告缺口，AC-167-07b）已從排程移除；剩餘排序：FLAKY-d226 → D-287 → D-289 → D-290 → D-293 → D-292（待 D-293 合入）→ SA-383 → D-288 → D-291 → D-286 → SA-384 → D-243。
+- **Done：** D-177 結案；排程已更新，D-177 Redo 不再佔名額。
