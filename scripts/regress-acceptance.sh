@@ -112,9 +112,10 @@ for s in "${S[@]}"; do
     detail+="### $id（$r，exit $rc）"$'\n''```'$'\n'"$(tail -20 <<<"$out")"$'\n''```'$'\n'
     # 單一任務驗收沒通過 → 只標 Redo、不算整版新失敗（skill reference/release.md「正式版」，原 Git Worktree §6；審查 P0-2）。看適用本線的最新判定（regress_line.py verdict；第 10 點：SA-173、SA-221 早先 PASS、PM 對 v0.8.0 最新判 FAIL）
     if ! av=$(python3 -I "$ROOT/scripts/py/regress_line.py" --root "$ROOT" verdict "$id" --line "$SVL"); then detail+="（$av，不擋正式版）"$'\n'
+    # 前一輪 regress 報告中該列已為 FAIL/TIMEOUT → 已判讀過的既有失敗，不重判為新失敗（coordinator REGRESS-baseline-dedup：prev 納入最近一份 regress 報告基線）
+    elif grep -qE "^\| $id \| (FAIL|TIMEOUT) " <<<"$prevtxt"; then :
     # 基準 FAIL 但同線先前同一版腳本曾 PASS → 仍算新失敗（rel-triage 09:10：較低正式版報告當基準、同線 rc.N 的新失敗到 rc.N+1 被洗白）
     elif rf=$(python3 -I "$ROOT/scripts/py/regress_line.py" --root "$ROOT" regressed "$id" --base "$prev" --exclude "$H" --line "$SVL" --stamp "$DJ" --script "$s"); then newfail+="$id "; detail+="（$rf）"$'\n'
-    elif grep -qP "^\| $id \| (FAIL|TIMEOUT) " <<<"$prevtxt"; then :
     # 不穩定（rel-triage 2026-12-23 08:28 第 1 點）：只看同線、同一版腳本最近 REGRESS_FLAKY_N（預設 5）份報告，PASS／FAIL 至少交替兩次 → 不算新失敗、報告另列「## 不穩定」；不足 2 份照舊
     elif fk=$(python3 -I "$ROOT/scripts/py/regress_line.py" --root "$ROOT" flaky "$id" --exclude "$H" --line "$SVL" --script "$s" --stamp "$DJ"); then flaky+="$id "; detail+="（$fk，不算新失敗）"$'\n'
     elif ! grep -qP "^\| $id \| " <<<"$prevtxt" && base_fails "$s"; then detail+="（$id 基準報告未列；上一個正式版 $lf 的執行檔同樣 FAIL → 既有缺口，不算新失敗）"$'\n'
