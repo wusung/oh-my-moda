@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-871-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 0ecdada108a7984efebbfd63cc607f7259b270be
+**Review：** PASS
+
+D-301 三項驗收皆在 diff 中落實：`register_in` 將 `create_dir_all` 與 `fs::write` 合併為單一可重試序列，`NotFound` 與 `AlreadyExists` 都重試，最多 200 次、每次 1ms，其餘錯誤立即回報；新增 `registering_survives_concurrent_removal_of_the_directories` 單元測試（3000 次登記與並行刪除目錄競逐，要求全成功）；SWE 註記量測自洽（修正前 3×20000 失敗 1204，全為 File exists；修正後 60000 次失敗 0）。自動檢查無 crates/ 外 .rs、無巢狀重複目錄、無備份暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 變更、無憑證。本任務未引用 REQ 編號，無需對照需求文件。
+
+**備註：**
+- 作者未在本機跑完整 workspace 測試，註明由 CI 執行；合併前請以 CI 結論為準。
+- 極端競爭下單次登記最多約 200ms（200 次 × 1ms），為有上限的有限重試，非阻塞式無限等待。

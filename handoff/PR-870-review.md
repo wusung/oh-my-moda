@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-870-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 6179af3ead45f3e2045b3e383ff7fb220398ec93
+**Review：** FAIL
+- scripts/swe-ommd-reload.sh｜實作缺陷｜正式任務已開 task PR 時換版誤判為 mismatch、不提示繼續原任務：session task 為 <TaskID>-swe-<n>，且存在 handoff/<TaskID>-swe-<n>-merge-platform.md（已開 task PR）時，swe_facts 輸出 id=<TaskID>-swe-<n>；第 479 行 `${id%-swe-ommd}` 不去掉 -swe-<n> 尾綴，與 $SESS_ID（<TaskID>）永遠不等，故 stage=mismatch，不發「從中斷處繼續原任務」提示，違反 roles.md「換版以同一 session id 重啟並提示從中斷處繼續」。應改為 `${id%-swe-*}`，與 $SESS_ID=${SESS_TASK%-swe-*} 對稱。
+
+其餘審查：三則 commit 訊息宣稱的目的皆達成（閒置 2 分鐘由 pump.sh 背景呼叫 swe_ommd_dispatch.py auto；監控 pane 只監控與回饋、不派工／換版；OMMD_LIVE_ENV 放寬 Bash 逾時 1800 秒與 500 步；start/reload/ensure 啟動命令已更新；start.sh worktree 驗收放寬至 <TaskID>-swe-<n> 正式任務；swe_facts.py 認正式任務單名 <TaskID>-swe-<n>.md；測試已配套新增/更新）。未繞過防護、無憑證外洩、無衝突標記、reference 檔（SKILL.md／roles.md／scripts.md）已同步更新。
+
+**備註：**
+- scripts/py/swe_ommd_dispatch.py 第 181 行註解「試跑或沒有任務 → 直接派下一張」與代碼 `re.search(r"-swe-\d+$", task)` 語義相反（正式任務才進階段判定，試跑與無任務才直接 next），僅為註解文字問題，不影響執行。
+- scripts/py/swe_ommd_dispatch.py dispatch() 中 swe-ommd-start.sh 啟動失敗時，已建 worktree 與 handoff/<TaskID>-swe-<n>.md 會殘留，需人工清理，不會自動退回。
