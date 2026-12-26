@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-844-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 97982e364af708afee44f6c24b9b21e46c85bdd2
+**Review：** FAIL
+
+- D-220｜實作缺陷｜acceptEdits 逐段判定的連結防護有兩個缺口，會不經詢問存取工作目錄外的檔案（前置狀態：工作目錄有 `d/link` 指向目錄外、`e` 不存在）。(1) `<` 讀取未套用 `linked`：allow `Bash(cat *)`、acceptEdits，執行 `mv d e && cat < e/link/f`。`mv` 由 acceptEdits 放行並設 `linked`，但 `oh-my-moda/crates/oh-my-moda-config/src/permission_rules/bash/allow.rs:150` 的 `approve_read` 只傳 `self.moved`；判定時 `e` 不存在，路徑被視為在工作目錄內，結果 Allow，執行時讀到目錄外檔案且沒有 `Read` 規則（違反 FR-153-35；同檔 173 行的 `tee` 有用 `self.moved || self.linked`）。(2) 迴圈未回頭套用 `linked`：acceptEdits、沒有任何規則，執行 `for i in 1 2; do touch e/link/f; mv d e; done`。`allow.rs:52` 只為迴圈預先設定 `moved`（`cd`），`linked` 依文字順序設定（`allow.rs:192-193`），兩段都判為 Allow；第一輪 `touch` 失敗、`mv` 改名，第二輪 `touch` 經連結寫到工作目錄外（違反 `docs/usage.md` 本次新增的「先執行 `mv`、`ln`、帶選項的 `cp` 時，後面的檔案命令仍會詢問」；串接命令在本 PR 之前不會由 acceptEdits 放行）。
+
+以上由靜態追蹤原始碼得出，本輪只讀、未實際執行。修正時建議在 `tests/targets.rs` 的 `moved_links_are_not_followed_silently` 補這兩種寫法。
+
+**備註：**
+- `mv`、`ln` 由 allow 規則（例如 `Bash(mv *)`）放行時不會設 `linked`（`allow.rs:181-187` 提前返回），acceptEdits 下後面的檔案命令仍免詢問；修正上述缺陷時一併評估。
