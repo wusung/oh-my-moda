@@ -106,3 +106,10 @@
 - 改了既有測試的預期 4 筆：3 筆是 a06 的寫法，1 筆是 acceptEdits 串接命令（FR-153-36）。理由寫在 PR 說明。
 - 不在本 PR：auto 模式 allow 命中時略過分類器（D-133）、`autoAllowBashIfSandboxed`（SA-337）、技能的 `allowed-tools`（SA-331）。AC-153-22、23 中這三部分由各該項驗收。
 - **Done：** 已開 PR，等 review、CI 與合併；若退回由 chat 在原 worktree 修。
+
+### 合併裁決（lead，2026-12-26）：不授權直接合併，重跑 CI
+- **核對：** `gh pr view 844` → OPEN，head `e7a618caef3c`。CI run `51881675948` 的基準 `f3e5f93b8` 之後，main 合入 #845 等產品碼（4 個檔）。
+- **裁決：** 與 #825、#838、#841、#785 同一判準，不授權直接合併，依規定重跑 CI。
+- **執行方式：** platform 更新分支（`git merge main`，不 rebase、不 force），推送後 CI 以新 merge ref 重跑；綠燈後由 pr-merge 合併。
+- **#838、#841：** 維持不合，裁決同前。
+- **Done：** 不授權直接合併；待 platform 更新分支、CI 綠後合併。
