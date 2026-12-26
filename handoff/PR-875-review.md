@@ -19,3 +19,20 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-875-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 2f000561be2b7a2ca9817d49fdd627d40f2d9761
+**Review：** PASS
+
+D-302 判定為 PASS。diff 只動兩檔（todo.rs 將 input_schema required 從 ["operation"] 改為 ["content", "operation"]；tests.rs 新增兩測試），與合併單所述一致；未碰 scripts／hooks／.claude／.github／AGENTS.md，無衝突標記、無備份暫存檔、無 crates/ 外的 .rs、無憑證，與 checks.md 自動檢查相符。
+
+逐條核對：
+- AC-302-1：create 的 content 列入 schema required（todo.rs:103），符合。
+- AC-302-2：採 content 必填（第一種），與 Claude Code TodoWrite 對齊，符合。
+- AC-302-3：invoke() 缺 content 回 Err("todowrite: create 需要 content 參數")（todo.rs:118-121）；新增測試 create_without_content_returns_error 斷錯誤訊息包含該字串（tests.rs:37-48），符合。
+- AC-302-4：cargo check／cargo test／module_lint.py 由 CI 腳本另判，本審查不執行編譯；swe 註明已本機驗證。
+
+與 REQ-241（FR-241-02 新增待辦需 content）無衝突；既有測試 create_then_list_returns_pending_item 均傳 content，不受影響。
+
+無可重現缺陷、未達成驗收條件，亦無安全／資料遺失問題，故不列 FAIL 清單。
+
+備註：
+- AC-302-4 的最終通過與否以 CI 建置／測試／lint 與 merge-guard 實際結果為準；本單僅判定程式碼與驗收條件的對齊。
