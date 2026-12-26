@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-845-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 33e833c50f8c7df80a8db33bb974e52108281432
+**Review：** PASS
+
+D-187-fix-version-stderr：改動與任務一致，未發現可重現缺陷。`--help`（由 clap 結束）與 `--version`（`main.rs:114-117`）皆在 `register_cwd()`（`main.rs:118`）之前結束。無 HOME 且無絕對路徑 `XDG_STATE_HOME` 時，`enroll()` 靜默返回；寫入失敗的警告保留。`--background` daemon 的重新登記呼叫（`commands/background/daemon.rs:81`）未受影響。登記後移所跨過的 `take_env_request()` 只移除信任環境變數，不影響登記路徑。本單無 REQ 編號。審查方式為靜態閱讀，未執行測試。
+
+**備註：**
+- `tests/d187_version_quiet.rs` 只斷言 stdout／stderr／exit code，未斷言有 HOME 時 `--version`／`--help` 不建立 `.local/state/oh-my-moda/active`；「不登記」這項行為沒有回歸測試。
