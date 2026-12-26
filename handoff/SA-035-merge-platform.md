@@ -2,9 +2,9 @@
 **PR:** #882 https://github.com/wusung/oh-my-moda/pull/882
 **分支：** SA-035-swe-20262504
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-035-swe-20262504
-**Head：** 3cb896b718c6e866900ae75cb0cce275f6adc6d8
+**Head：** 7d5d0099ac1b6d72cd4e7e49b7f65043d74ca16f
 **標題：** SA-035: 實作 --agent / --agents 占位處理
-**開立：** task_pr.py 2026-12-27 06:12:29（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-27 07:18:32（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-035
@@ -14,6 +14,7 @@ Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-035-swe-20262504/oh-my-moda
 
 git log --oneline main..HEAD:
 3cb896b71 SA-035: 實作 --agent / --agents 占位處理
+b5397ed47 SA-035: 交接單回覆區（commit 3cb896b71、PR #882、測試結果）
 
 改了哪些檔與原因：
 - crates/oh-my-moda-cli/src/main.rs：在 run 前呼叫 setup::apply_agent_cli，作為 --agent / --agents 占位處理入口（先於 tokio 執行階段與模型守門）。
