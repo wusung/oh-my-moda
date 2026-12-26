@@ -32,4 +32,27 @@
 - 目前名額滿，未派。
 
 ## Reply
-（待派出。）
+
+### 結果
+- PR：#853 https://github.com/wusung/oh-my-moda/pull/853（`TASKPR OPEN`，head `fe8a7322412a49d4b2e35fedfa84ce06e9f6dd8f`）。
+- Commit：`fe8a73224` D-288: 跳脫的反引號不作為程式碼定界符。
+- 修正：`crates/oh-my-moda-cli/src/markdown/inline.rs` `backtick_runs()` 略過被奇數個反斜線跳脫的反引號（新增 `escaped()`），剩餘反引號從下一字元重新登記，與 `escape()` 一致。未改 `code()`。
+
+### 測試前後（實跑）
+- 修正前：`段落 ` 內 \` 段落` → `段落 內 \ 段落`（紅燈，與 QA 症狀一致）。
+- 修正後：`cargo test -p oh-my-moda-cli --lib markdown` → `test result: ok. 28 passed; 0 failed`。
+- `cargo check --workspace --tests` → `Finished`，無 error。
+- `cargo test --workspace --no-fail-fast` → exit 0；358 個 `test result` 行皆 ok，無 FAILED。stdin_gate 的 panic 訊息「測試用」為該測試刻意輸出。
+
+### 與交接單的差異
+- 交接單案例 `段落 \` 內 \` 段落` 修正前即通過（兩個反引號都被 `escape()` 吃掉，不進 `code()`）。症狀輸入為 triage 所列的 `段落 ` 內 \` 段落`。兩者皆寫入 `escaped_backticks_are_not_delimiters`。
+- `hostile.rs` `backticks_after_an_escaped_one`：期待值未改，無差異。
+
+### 未做
+- 未改 backlog、REQ、`docs/acceptance/`；未直接執行 gh；未合併；未移除 worktree。
+- QA 重驗（`tests/acceptance/D-213.sh` FR315-06-esc）尚未執行，交 qa。
+
+### 結案：D-288 已合入（lead，2026-12-26）
+- platform 通知 PR #853 合入：merge `8b1a4b5b9775`；報告 `4c82ef5c3`（`docs/test-reports/D-288.md`、`docs/qa/D-288.md`）。lead 核對：兩者在 main 內，PR MERGED；worktree 與分支 `D-288-swe-20262477` 已移除。
+- 待 qa 重驗 D-213 FR315-06-esc（與 D-213 的 panic 項同批）。
+- **Done：** D-288 結案；D-213 等 qa 重驗。

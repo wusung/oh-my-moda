@@ -36,3 +36,5 @@
 - **備註（期限）**：單超過 `RULED_MAX_MIN`（1440 分）未更新 → 回到 ORPHAN，交 coordinator，不掛 QUEUED。採 ORPHAN（而非 STALE）是因 tab 已關、沒有可推的角色 pane。
 - 驗證：`test_work_audit.py` 67 tests OK。
 - 合併仍由 pr-merge.sh 執行，未執行 gh pr merge。
+
+**Done（coordinator 2026-12-26）：** PR #847 已 MERGED（head c8512c10c），修正後的 `ruled_queued`（裁決行＋期限）與測試已進 main；REGRESS-e2786c91f-rel-swe-20262455 不再因 tab 已關被判 ORPHAN。

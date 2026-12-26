@@ -2,70 +2,44 @@
 **PR:** #736 https://github.com/wusung/oh-my-moda/pull/736
 **分支：** D-225-swe-20262343
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-225-swe-20262343
-**Head：** 9d73fcab7d09b4341fbf42b92bc872676011e982
+**Head：** 57a6022444dbc59a265cde513a7b545b055ed3f8
 **標題：** D-225: Bash 工具改用 bash 執行，權限判定採相同解讀
-**開立：** task_pr.py 2026-12-24 08:59:36（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-26 17:29:50（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-Bash 工具改用 bash 執行，權限判定同時改為 bash 的解讀（REQ-320 第一批，FR-320-01～10）。兩者放在同一個 PR，只改一邊會漏擋或誤擋。
+Task ID：D-225
+分支：`D-225-swe-20262343`
+Worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/D-225-swe-20262343`
 
-- Task ID：D-225
-- 分支：`D-225-swe-20262343`
-- worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/D-225-swe-20262343`
+## 本次修正（swe-20262479）
 
-## 本次修正（審查退回 7a1af2533）
-審查指出雙引號內 `${名稱:-…}` 的單引號讓解析器與 bash 的字詞結尾不同，後面的命令被當成文字。以 bash、`bash --posix`、dash 確認成立。
+- 退回檔（`handoff/D-225-verify-fail.md`）所列 FAIL 寫法在 HEAD 上皆 deny `Bash(touch *)` 擋下：`${HOME:-'"'}`、索引內反引號 here-doc、啟用 extglob 的 `@( #)`、here-doc 反斜線接續分隔字、`A=1 ! a[1;touch PWN;b]`。回歸測試 `review_fail_cases_are_refused` 通過。
+- `-p a[…]`、`-- a[…]`：以真正的 `bash -c` 實測不執行 `touch`，不屬於漏擋，未新增程式變更。
+- 本輪無程式變更；僅新增筆記 commit（`docs/notes/swe/D-225.md`）。
+- 退回檔最後一段「與 main 衝突（head 9d73fcab7）」已於 HEAD 解決（`git merge-base --is-ancestor main HEAD` 成立），未再 merge。
 
-1. **分不清楚結尾就視為看不懂**：雙引號或 here-doc 內 `${…'…'…}` 的單引號之間若有引號、`$`、反引號、`{`、`}`，不再選一種讀法，deny、ask 會詢問，allow 不放行。`"${X:-it's}"`、`"${X//$'\n'/ }"` 等一般寫法不受影響。
-2. **看不懂的命令仍指得出後面的命令**：從每一個分隔符號之後各解析一個命令（`bash_script/scan.rs` 的 `first_commands`），deny、受保護路徑與危險刪除都用。以前解析失敗時不檢查受保護路徑的寫入。
-3. **以字元為單位的隨機測試**（`tests/characters.rs`）：標準答案只有真正的 shell。另外找到並修正：`$[…]` 與 `$((…))` 內未結尾的 `${`、`$((…)<<'E')` 其實是命令替換、`${` 內的 `<(…}`、POSIX 模式的 `"${…$'…"`、dash 把 `${X:'` 的引號當成運算子、dash 沒有 `${ 命令; }`。
-4. **`$'…'` 寫成的名稱與路徑**：`$'rm' -rf /`、`> $'.git/x'` 改用 bash 後會真的執行，受保護路徑與危險刪除原本看不到。
+## 驗證
 
-## 審查重點
-- `restrict/later.rs` 的 `search_later`：找到的命令可能含有新的計算點，會重複到沒有新內容為止；解析總量有上限，超過視為看不懂。
-- `evaluated.rs` 的 `code`：哪些命令會執行文字。
-- `protected/later.rs`：之後才執行的命令，以命令中曾經所在的每個目錄判定。
-- 已知會多擋：
-  - `git commit -m "rm x"; eval "$y"` 在 deny `Bash(rm *)` 時會擋下。
-  - `a[1;touch x;b]` 不會執行 `touch`，deny `Bash(touch *)` 時仍會擋下。
+- `cargo check --workspace --tests`：通過。
+- `cargo test --workspace --no-fail-fast`：4930 passed、0 failed、11 ignored（361 個 result 行，全部 `0 failed`，EXIT 0）。
+- `cargo test -p oh-my-moda-cli --test d225_bash_permissions`：6 passed。
 
-## 原有改動
-- **選用 shell**：`oh-my-moda-config/src/shell.rs`。執行、判定、工具說明與 `ommd doctor` 都讀 `shell::current()`。找不到 bash 時退回 `sh`，兩種解讀都算。
-- **環境清理**：移除金鑰與 `BASH_ENV` 等六個變數，沙箱內外相同。
-- **會再計算的文字**：索引、算式、`declare -i/-n`、`${x@P}`、`PS4`、`trap`、`mapfile -C` 等位置的命令替換，單引號內也比對（`permission_rules/bash/evaluated.rs`）。
-- hook、`statusLine`、外掛安裝命令維持 `sh`。
-- `d219_bash_rules.rs` 有兩個命令移出 deny 清單：只有 dash 會執行其中的 `touch`，另有測試確認 bash 下檔案沒有建立。
+## 本分支 commit（`git log --oneline main..HEAD`）
 
-## 測試
-- 隨機字元測試：在修正前的程式上，1,500 個命令內就找到本次退回的缺陷。修正後 8 組種子共 480,000 個命令，漏擋 0；bash、`bash --posix`、dash 各三分之一。這一輪只執行判定沒有擋下的命令，因為漏擋只可能在其中；另外 36,000 個全部執行，漏擋也是 0。
-- 一般命令 32,365 個比對修正前後：選用 bash 時 deny、ask、allow 都沒有改變；退回 `sh` 時多 1 個詢問（`${${V1}}`）；受保護路徑多 2 個，都是含 `> .git/…` 範例的整段 Markdown。
-- `cargo check --workspace --tests` 通過。`cargo test --workspace --no-fail-fast`：276 個目標通過，`d184_file_change_prompt`、`d214_live_reply` 失敗，以預設暫存目錄重跑都通過（`d184` 是我指定的 `TMPDIR` 路徑太長，畫面折行）。`MODULE-LINT OK 937`。
-- 判定時間（最佳化建置）：一般短命令 0.06 ms；1 萬字元最慢的是 5,000 個未成對反引號，0.27 秒。
-
-## 尚未涵蓋
-- `touch$x f`、`${X:-touch} f`、`touch<() f` 與下一項同類（名稱含展開），隨機測試排除這一類。
-- `$x touch f` 在 `x` 未設定時會執行 `touch`，deny 不解析變數；由 D-220 處理。
-- 執行時才組出的文字（例如 `x=$(printf '\044(cmd)')`）無法靜態判定，deny 擋不下；allow 不放行。
-- `sh -c`（含 AC-320-11 前半）、`find -exec`、`hash -p` 由 D-220 處理。
-- 從其他檔案或環境變數讀入再執行的內容無法判定。
-- AC-320-07 中尚未實作的位置（技能內嵌命令、`!` 模式、Monitor、背景執行）由各自的任務補測。
-
-## Commits
 ```
-9d73fcab7 D-225: 分不清楚 ${…} 結尾的寫法視為看不懂，以真實 shell 做隨機字元測試
-d6c4a1a77 Merge branch 'main' into D-225-swe-20262343
-7a1af2533 D-225: 補 Read、Edit 規則對之後才執行的命令的測試
-976cff1c5 Merge branch 'main' into D-225-swe-20262343
-540f41422 D-225: 不看位置掃描之後才計算或執行的文字，受保護路徑一併檢查
-7e156877a Merge branch 'main' into D-225-swe-20262343
-1677aa830 D-225: 陣列索引的各種讀法都比對，命令開頭依 bash 的規則判斷
-489e95731 D-225: deny、ask 比對會再計算一次的文字，命令開頭的陣列索引視為一個字詞
-cadfbdebb Merge branch 'main' into D-225-swe-20262343
-39c3f0472 D-225: 差異測試增加樣本，讓放行數達到門檻
-d3b849ad6 D-225: 合併 main
-ee7a767b8 D-225: Bash 工具改用 bash 執行，權限判定採相同解讀
+57a602244 D-225: 筆記：swe-20262479 核對 PR #736 退回五例（HEAD 已擋下，無程式變更）
+28031cf84 D-225: 補 PR #736 退回五例的回歸測試（bash 會執行的寫法 deny 必擋）
+4a2cc4cc6 Merge remote-tracking branch 'origin/main' into D-225-swe-20262343
+84fb8c27d D-225: 確認 bash 時不安裝 rm 攔截程式，避免忙碌時誤判沒有 bash
+...（其餘見分支歷史）
 ```
 
-驗收條件：AC-320-01～14、17。
+## 驗收條件
+
+AC-320-01～14、17（同原 PR 說明）。AC-320-07 中尚未實作的位置由各自任務補測。
+
+## 未做
+
+- AC-304-19 選用 bash 的部分（沒有任何規則時 `[[ -f a.txt && 1 -lt 2 ]] && ls` 免詢問）：屬需求範圍，PM 裁定後另排；目前一律詢問，不誤放行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

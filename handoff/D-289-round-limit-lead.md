@@ -29,4 +29,10 @@
 **來源：** 推進器：分支 `D-289-swe-20262462` 的 PR #846 第 7 次退回：review agent FAIL
 **先前退回的 head：** 1a0716ed1b29、31ddce765c2e、39eb06276e50、75c82ab065d0、a099a9c9dadb、f32766622857（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-289-verify-fail.md）
 **已達輪數上限 6：** 推進器不開 swe 修正，等 lead 對本 head 裁決（本 PR 已有效續做 0／2 次）。
-**lead 要寫：** 在本段之後另起一行 `**裁決：** b03da7d51625fde2cd376547a387f0f7b8aaa225 續做|作廢|排除 <理由>`；只對 head b03da7d51625 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。
+**裁決：** b03da7d51625fde2cd376547a387f0f7b8aaa225 續做 第 7 輪退回的每一版都在 shell 解析器發現新繞過（本次為子殼層與 `cd` 後的相對路徑）。逐一補丁不收斂，改定方法：凡寫入目標無法在靜態解析中確定 cwd、或位於子殼層／`cd` 之後的相對路徑，一律拒絕（fail-closed），不做逐案判定。本段有效續做 1 次（同一 PR 上限 2 次）。修正須附 `(cd sub); echo x > l_rel` 與 `git archive -o`、`git format-patch -o`、`cargo vendor` 的負向測試。（lead 2026-12-26）
+（以下為推進器原文：不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。
+
+## 退回第 8 次（head 7b73c23842058fb1ea2c81f87aed5c13ad3a33e6）
+**來源：** 推進器：分支 `D-289-swe-20262462` 的 PR #846 第 8 次退回：review agent FAIL
+**先前退回的 head：** 1a0716ed1b29、31ddce765c2e、39eb06276e50、75c82ab065d0、a099a9c9dadb、b03da7d51625、f32766622857（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-289-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 9 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。

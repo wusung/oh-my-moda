@@ -1,4 +1,5 @@
 **Task ID:** D-225
+**暫停：** 使用者 2026-12-26 指示由 chat 在原 worktree 直接修，推出新 head 後移除本行；不要派 swe。
 **來源：** 任務分支 `D-225-swe-20262343` 的 PR #736 review agent FAIL（head 39c3f0472ec912ed8ef73c7bbc990e11ac2226f4），PR https://github.com/wusung/oh-my-moda/pull/736
 **失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
 
@@ -53,12 +54,32 @@
 
 **分類：** 實作缺陷
 
-**暫停：** lead 2026-12-24，D-225 停放；2026-12-25 版本控管取消（PROC-rolling-mac-latest-coordinator.md），原「v0.11.0 切分支」條件作廢，改為僅待 D-194 併案（D-220）合入 main 後才派修正輪 6（範圍見 D-225-swe-20262343 交接單最後一節），恢復時由 lead 移除本行。
+**暫停解除（lead，2026-12-26）：** D-220（PR #844，merge `12b7f96392f9`）已合入 main，恢復條件成立；本行已移除。修正輪 6 由 chat 直接修（PR #736，head `4a2cc4cc6c0d`，使用者 2026-12-26 指示）。
+- **AC-304-19 選用 bash 部分（chat 第 2 點）：** lead 不另立任務。是否納入、是否需求條文，屬 PM 判定；PM 裁定後由 lead 排程。目前行為（一律詢問）不誤放行，不阻擋 #736。
+- **d252_resize::while_asking 在負載下的不穩定（chat 第 3 點）：** main 既有缺陷，不屬 D-225。lead 不登錄 defect（PM 登錄），請 PM 判定是否登錄；#736 的 CI 為最終判定。
+
+### 合併裁決（lead，2026-12-26）：不授權直接合併，重跑 CI
+- **核對：** `gh pr view 736` → OPEN，head `28031cf84fc3`。CI run `51922797123` 的基準 `e3811df4d` 之後，main 合入 #852 等產品碼（5 個檔），本 PR 動到 `crates`（bash、sandbox、protected_paths 等）。
+- **裁決：** 與 #825、#838、#841、#785、#844、#848 同一判準，不授權直接合併，依規定重跑 CI。
+- **執行方式：** platform 更新分支（`git merge main`，不 rebase、不 force），推送後 CI 以新 merge ref 重跑；綠燈後由 pr-merge 合併。
+- **#838、#841、#848：** 維持不合，裁決同前。
+- **Done：** 不授權直接合併；待 platform 更新分支、CI 綠後合併。
 
 ## 重驗：PR #736 與 main 衝突（head 9d73fcab7d09b4341fbf42b92bc872676011e982）
 **來源：** 推進器（pr_pump.py scan）：分支 `D-225-swe-20262343` 的 PR #736 與 main 衝突（head 9d73fcab7d09b4341fbf42b92bc872676011e982），GitHub 無法合併；沒有開著的 swe tab 負責此分支
 **退回原因：** 衝突
 
 **建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/D-225-swe-20262343 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-225-swe-20262343 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-225-swe-20262343 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-225` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #736 review agent FAIL（head 57a6022444dbc59a265cde513a7b545b055ed3f8）
+**來源：** 任務分支 `D-225-swe-20262343` 的 PR #736 review agent FAIL（head 57a6022444dbc59a265cde513a7b545b055ed3f8），PR https://github.com/wusung/oh-my-moda/pull/736
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-225｜實作缺陷｜`$'…'` 寫在 `${…}` 內時不解碼，deny、ask、受保護路徑與危險刪除看不到其中的命令（違反 FR-320-08、09）。重現:選用 bash，deny `Bash(touch *)`、bypassPermissions，執行 `echo ${HOME:$'a[\x24(touch x)]'}`。bash 解析時把 `$'…'` 換成 `'a[$(touch x)]'`，再當成位移算式計算而執行 `touch x`；判定結果卻是未命中。原因:`oh-my-moda/crates/oh-my-moda-config/src/bash_script/word.rs:365` 只跳過 `$'…'`，`word.rs:463` 與 `word.rs:439` 的 `math()` 拿未解碼的原文找命令替換，`\x24(` 不會被認成 `$(`；`written.rs` 只在整段展開是 `$'…'` 時解碼，`octal_decoded` 只認三位八進位。同一路徑也涉及 `${a[$'\x24(cmd)']}`、雙引號內的 `"${HOME:$'a[\x24(
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-225` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷

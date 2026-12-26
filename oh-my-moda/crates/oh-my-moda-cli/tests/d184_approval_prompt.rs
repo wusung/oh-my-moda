@@ -115,7 +115,7 @@ fn ac13_content_cannot_forge_a_prompt() {
     }
 }
 
-/// 子代理目前沒有 MCP 工具，以 webfetch 檢查它使用同一套顯示。
+/// 子代理沿用父代理的 MCP 工具（D-292）；以 webfetch 檢查它的參數顯示與主代理相同。
 #[test]
 fn ac14_subagent_shows_every_parameter() {
     let agent = tool("Agent", json!({"description": "d", "prompt": "SUB-TASK", "subagent_type": "general-purpose"}));
@@ -123,7 +123,7 @@ fn ac14_subagent_shows_every_parameter() {
     let (tui, stub) = Sandbox::new().turn(&[], vec![agent, call]);
     let request = stub.request(2);
     assert!(request["system"].to_string().contains("You are running as agent type 'general-purpose'"));
-    assert!(!request["tools"].to_string().contains("mcp__srv__send"), "子代理有 MCP 工具了：改用它測試");
+    assert!(request["tools"].to_string().contains("mcp__srv__send"), "子代理應沿用父代理的 MCP 工具（D-292）");
     let prompt = tui.prompt();
     assert_eq!(prompt.0[1..], ["    url: http://127.0.0.1:9/x", "    prompt: find", "    depth: 1"]);
 }
