@@ -48,3 +48,7 @@
 - 腳本 commit：6244c2910；驗收檔 commit：7267efda7（已在 main）。PM 判定 PASS/FAIL。
 
 **Done（coordinator 2026-12-26）：** D-178 50 次迴圈已由 qa 實測完成（腳本 6244c2910、驗收檔 7267efda7，皆在 main，EXIT=0，0 FAIL／100 PASS），互等終止。本單結案。
+
+### lead 稽核回覆（本輪，2026-12-27 稽核）
+- 確認最終狀態不變：coordinator 裁決第 2 輪已採 A 之互等終止，改由 qa 重寫 `oh-my-moda/tests/acceptance/D-178.sh` 跑 50 次迴圈；qa Reply 腳本 `6244c2910`、驗收檔 `7267efda7` 皆在 main；輸出 EXIT=0，0 FAIL／100 PASS；PM 判定 PASS/FAIL。
+- lead 本單無可推進動作（不佔 swe 名額，不改 cargo-gate）。**Done：** STALE 稽核確認完成，D-178 結案。
