@@ -173,15 +173,15 @@ fn interactive_turns_send_the_same_instructions() {
     }
 }
 
-/// Subagents have no MCP tools, so they get no instructions either.
+/// D-292：子代理沿用父代理的 MCP 工具；MCP 說明（instructions）仍不注入子代理。
 #[test]
-fn subagents_get_neither_mcp_tools_nor_instructions() {
+fn subagents_get_mcp_tools_but_no_instructions() {
     let input = json!({"description": "d", "prompt": "SUBAGENT-PROMPT", "subagent_type": "general-purpose"});
     let sb = Sandbox::new(&[("a", server("Use A."))], &[("Agent", input)]);
     sb.print(&BYPASS);
     let requests = sb.requests();
     let sub = requests.iter().find(|r| r["messages"][0].to_string().contains("SUBAGENT-PROMPT")).expect("a subagent request");
-    assert!(!sub["tools"].to_string().contains("mcp__a__"));
+    assert!(sub["tools"].to_string().contains("mcp__a__"), "子代理應沿用父代理的 MCP 工具（D-292）");
     assert!(!sub["system"].to_string().contains(TITLE));
     assert!(section(&sb.systems()[0]).ends_with("Use A."));
 }
