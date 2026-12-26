@@ -80,6 +80,20 @@ fn ac01_install_warns_once_with_component_counts() {
 }
 
 #[test]
+fn ac01_output_style_plugin_install_warns_and_installs() {
+    let plugin = tempfile::tempdir().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    skill(plugin.path());
+    write(plugin.path(), "output-styles/terse.md", "---\nname: terse\n---\nbody\n");
+
+    let out = install_output(home.path(), plugin.path());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "install failed: {stderr}");
+    assert_eq!(stderr.matches(WARN_PREFIX).count(), 1, "stderr: {stderr}");
+    assert!(stderr.contains("output styles 1"), "stderr: {stderr}");
+}
+
+#[test]
 fn ac01_skill_only_plugin_install_has_no_component_warning() {
     let plugin = tempfile::tempdir().unwrap();
     let home = tempfile::tempdir().unwrap();

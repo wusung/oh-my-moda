@@ -1,6 +1,6 @@
 //! 外掛附的元件中，ommd 尚未載入的種類（REQ-333 FR-333-01、02）。
 //!
-//! 每批完成後，從 [`counts`] 移除對應種類即移除警告。輸出風格已由 `oh_my_moda_config::output_style` 載入，不列入。
+//! 每批完成後，從 [`counts`] 移除對應種類即移除警告。輸出風格目前未由外掛載入（`load_output_styles` 未接收外掛目錄），故列入。
 //! [`present`] 是 FR-333-02 的判定：含任一種 CC 支援的元件即可安裝、載入與驗證；與 REQ-311 FR-311-02 共用。
 
 use super::hooks;
@@ -18,15 +18,16 @@ pub(super) fn counts(root: &Path) -> Vec<(&'static str, usize)> {
         ("agents", listed(root, "agents", "agents")),
         ("commands", listed(root, "commands", "commands")),
         ("monitors", monitors(root)),
+        ("output styles", count_md(&root.join("output-styles"))),
     ]
     .into_iter()
     .filter(|(_, n)| *n > 0)
     .collect()
 }
 
-/// 外掛含有任一種 CC 支援的元件（技能以外的 hook、未支援的元件、輸出風格）。
+/// 外掛含有任一種 CC 支援的元件（技能以外的 hook，或任一未支援的元件，含輸出風格）。
 pub(super) fn present(root: &Path) -> bool {
-    hooks::count(root) > 0 || !counts(root).is_empty() || count_md(&root.join("output-styles")) > 0
+    hooks::count(root) > 0 || !counts(root).is_empty()
 }
 
 /// 未支援元件的警告（單行）；沒有未支援元件時回傳 `None`。`name` 為外掛名稱。
@@ -57,6 +58,7 @@ fn keyed(root: &Path, file: &str, key: &str) -> usize {
 fn listed(root: &Path, dir: &str, key: &str) -> usize {
     match manifests(root).find_map(|m| m.get(key).filter(|v| !v.is_null()).cloned()) {
         Some(Value::Array(entries)) => entries.len(),
+        Some(Value::Object(map)) => map.len(),
         Some(_) => 1,
         None => count_md(&root.join(dir)),
     }

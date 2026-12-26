@@ -49,11 +49,22 @@ fn manifest_declared_agents_replace_directory_scan() {
 }
 
 #[test]
-fn output_styles_are_loaded_not_listed_but_count_as_present() {
+fn output_styles_are_listed_and_count_as_present() {
     let dir = tempfile::tempdir().unwrap();
     write(dir.path(), "output-styles/terse.md", "x");
-    assert!(counts(dir.path()).is_empty());
+    assert_eq!(counts(dir.path()), vec![("output styles", 1)]);
     assert!(present(dir.path()));
+}
+
+#[test]
+fn manifest_declared_commands_object_counts_each_key() {
+    let dir = tempfile::tempdir().unwrap();
+    write(
+        dir.path(),
+        ".claude-plugin/plugin.json",
+        r#"{"name":"p","commands":{"about":{"content":"a"},"status":{"content":"b"}}}"#,
+    );
+    assert_eq!(counts(dir.path()), vec![("commands", 2)]);
 }
 
 #[test]
