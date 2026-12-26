@@ -1,4 +1,4 @@
-**Task ID:** OMMD-WATCH-todowrite-create（待 PM 登錄 defect 後確認 backlog ID）
+**Task ID:** D-302（已登錄 backlog，commit a5c1230a5）
 **From:** triage（wD:pF8）
 **To:** pm（wD:pW）
 **Background:** OMMD-WATCH（herdr pane wD:pDQ）在 docs/bootstrap/ommd-watch.md 第 12207 行回報（2026-12-27 03:01:00）：todowrite create 缺 content 參數重複失敗，每次呼叫都回「todowrite: create 需要 content 參數」，≥3 次重複，卡在同一工具呼叫。這是 ommd 使用問題（todowrite 為 Claude Code 內建工具，ommd 不直接實作其參數驗證；故障可能在 ommd 向模型宣告的工具 schema、或模型行為），需釐清是 ommd 程式缺陷還是使用者端模型行為。
@@ -14,4 +14,4 @@
 
 ## Reply
 
-**需請 PM 登錄 defect：** docs/bootstrap/ommd-watch.md 第 12207 行（2026-12-27 03:01:00）回報 todowrite create 缺 content 參數重複失敗（≥3 次，卡在同一工具呼叫），backlog 中無直接對應項目，屬新缺陷，建議歸屬 triage。缺陷登錄由 PM 執行（Source=defect），登錄後由 lead/swe-ommd 依 backlog ID 排程；triage 不自行定需求、不自行改程式碼、不派 swe。已通知 PM（見 Steps 第 3 步）。
+**缺陷已登錄為 D-302（commit a5c1230a5）：** docs/bootstrap/ommd-watch.md 第 12207 行（2026-12-27 03:01:00）回報 todowrite create 缺 content 參數重複失敗（≥3 次，卡在同一工具呼叫）。PM 已登錄 defect（Source=defect），取得 backlog ID D-302。triage 不自行定需求、不自行改程式碼、不派 swe；是否為 ommd 程式缺陷還是使用者端模型行為，由 lead/swe-ommd 依 D-302 排程裁決。
