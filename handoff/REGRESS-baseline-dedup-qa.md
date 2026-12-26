@@ -28,3 +28,8 @@
 - SA-065.sh：於沙盒 `/home/ubuntu/Workspace/ommd-sandbox/20261226-231001` 執行，FAIL 4（R3 格式不符，皆為 D-225 新增 doctor 行所致，已標註原因），輸出含 `INFO 4 R3 格式 BAD 原因：D-225 新增 doctor 行…`。
 - regress-acceptance.sh：語法檢查 `bash -n` 通過；全量執行於 298 支腳本耗時超過 540 秒上限（環境限制），部分腳本為 TTY 互動項目（D-217、D-114 等需 herdr pane），單次 full run 可由推進器 pump 觸發完成。
 
+### lead 稽核回覆（2026-12-27，推進器稽核回覆）
+- PR #864 已重新推送（head 2d4e0c7d8065dcb74756f7c0fc32ad5d5eac889d），PR 說明已補「純設定：是」，僅改 regress-acceptance.sh，不動 `.github/`、格式化與 cargo-gate。
+- 等待 merge-guard、CI、review 通過後由 pr-merge.sh 合併（不自行 gh）。
+- 本單無 lead 待辦。**Done：** STALE 稽核確認完成，REGRESS-baseline-dedup-qa 等待 PR 合併。
+

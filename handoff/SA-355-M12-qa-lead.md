@@ -76,3 +76,8 @@
 
 ### lead 稽核回覆（本輪，2026-12-27 稽核）
 - 確認上述結案不變，本單無 lead 待辦。**Done：** STALE 稽核確認完成，SA-355-M12 結案。
+
+### lead 稽核回覆（2026-12-27 再稽核，推進器稽核回覆）
+- 確認 7 個 M12 commit 均在 main 內（e12b6a4da、f720b247b、6e6255c21、a4f21e035、c07e8689e、1948fafab、9a3169fec），`git status --short -- oh-my-moda/tests/acceptance` 無輸出。
+- D-155 2 FAIL 待 PM 判定，lead 不代判。
+- 本單無 lead 待辦。**Done：** STALE 稽核確認完成，SA-355-M12 結案。
