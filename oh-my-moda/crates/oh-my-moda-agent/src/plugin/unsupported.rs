@@ -8,7 +8,7 @@ use super::layout::manifests;
 use oh_my_moda_config::printable::is_unprintable;
 use serde_json::Value;
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// 未支援的元件種類與數量，順序固定；數量為 0 的種類不列出。
 pub(super) fn counts(root: &Path) -> Vec<(&'static str, usize)> {
@@ -18,7 +18,7 @@ pub(super) fn counts(root: &Path) -> Vec<(&'static str, usize)> {
         ("agents", listed(root, "agents", "agents")),
         ("commands", listed(root, "commands", "commands")),
         ("monitors", monitors(root)),
-        ("output styles", count_md(&root.join("output-styles"))),
+        ("output styles", output_styles(root)),
     ]
     .into_iter()
     .filter(|(_, n)| *n > 0)
@@ -64,6 +64,22 @@ fn listed(root: &Path, dir: &str, key: &str) -> usize {
     }
 }
 
+/// 輸出風格：預設 `output-styles/` 與 manifest `outputStyles`（路徑或路徑陣列）的 `.md` 檔取聯集，同一檔只計一次。
+fn output_styles(root: &Path) -> usize {
+    let mut files = BTreeSet::new();
+    collect_md(root, &root.join("output-styles"), &mut files);
+    let declared = manifests(root).find_map(|m| m.get("outputStyles").filter(|v| !v.is_null()).cloned());
+    let paths: Vec<String> = match declared {
+        Some(Value::String(path)) => vec![path],
+        Some(Value::Array(items)) => items.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect(),
+        _ => Vec::new(),
+    };
+    for rel in paths {
+        collect_md(root, &root.join(rel), &mut files);
+    }
+    files.len()
+}
+
 fn monitors(root: &Path) -> usize {
     json_sources(root, "monitors/monitors.json", "monitors")
         .iter()
@@ -96,6 +112,22 @@ fn read_inside(root: &Path, rel: &str) -> Option<Value> {
         return None;
     }
     serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()
+}
+
+/// 收集 `path` 下的 `.md` 檔（遞迴，不跟隨符號連結，須在外掛 `root` 內）；`path` 為檔案時只收它。
+fn collect_md(root: &Path, path: &Path, out: &mut BTreeSet<PathBuf>) {
+    let (Ok(root), Ok(path)) = (root.canonicalize(), path.canonicalize()) else { return };
+    if !path.starts_with(&root) {
+        return;
+    }
+    if path.is_dir() {
+        let Ok(read) = std::fs::read_dir(&path) else { return };
+        for entry in read.filter_map(Result::ok).map(|e| e.path()).filter(|p| !p.is_symlink()) {
+            collect_md(&root, &entry, out);
+        }
+    } else if path.is_file() && path.extension().is_some_and(|e| e == "md") {
+        out.insert(path);
+    }
 }
 
 /// `dir` 下的 `.md` 檔數（遞迴，不跟隨符號連結）。

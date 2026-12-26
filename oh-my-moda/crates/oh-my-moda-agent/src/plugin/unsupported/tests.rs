@@ -57,6 +57,30 @@ fn output_styles_are_listed_and_count_as_present() {
 }
 
 #[test]
+fn manifest_declared_output_styles_alone_count_as_present() {
+    let dir = tempfile::tempdir().unwrap();
+    write(dir.path(), "styles/terse.md", "x");
+    write(dir.path(), "styles/nested/verbose.md", "x");
+    write(dir.path(), ".claude-plugin/plugin.json", r#"{"name":"p","outputStyles":"./styles/"}"#);
+    assert_eq!(counts(dir.path()), vec![("output styles", 2)]);
+    assert!(present(dir.path()));
+}
+
+#[test]
+fn manifest_declared_output_style_array_and_default_dir_are_unioned() {
+    let dir = tempfile::tempdir().unwrap();
+    write(dir.path(), "output-styles/terse.md", "x");
+    write(dir.path(), "styles/verbose.md", "x");
+    write(dir.path(), "styles/notes.txt", "x");
+    write(
+        dir.path(),
+        ".claude-plugin/plugin.json",
+        r#"{"name":"p","outputStyles":["./styles/verbose.md","./output-styles","./styles"]}"#,
+    );
+    assert_eq!(counts(dir.path()), vec![("output styles", 2)]);
+}
+
+#[test]
 fn manifest_declared_commands_object_counts_each_key() {
     let dir = tempfile::tempdir().unwrap();
     write(

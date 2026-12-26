@@ -94,6 +94,20 @@ fn ac01_output_style_plugin_install_warns_and_installs() {
 }
 
 #[test]
+fn ac01_manifest_output_style_only_plugin_installs_with_warning() {
+    let plugin = tempfile::tempdir().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    write(plugin.path(), "styles/terse.md", "---\nname: terse\n---\nbody\n");
+    write(plugin.path(), ".claude-plugin/plugin.json", r#"{"name":"demo","outputStyles":"./styles/"}"#);
+
+    let out = install_output(home.path(), plugin.path());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "install failed: {stderr}");
+    assert_eq!(stderr.matches(WARN_PREFIX).count(), 1, "stderr: {stderr}");
+    assert!(stderr.contains("output styles 1"), "stderr: {stderr}");
+}
+
+#[test]
 fn ac01_skill_only_plugin_install_has_no_component_warning() {
     let plugin = tempfile::tempdir().unwrap();
     let home = tempfile::tempdir().unwrap();
