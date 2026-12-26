@@ -229,12 +229,14 @@ fn plain_file_commands_still_run() {
     let results = env.run(
         &[],
         "",
-        &["touch m1", "touch '$x'", "sed -i 's/[0-9]*/x/' a.txt", "sed -i.bak -e 's/$/!/' a.txt", "mkdir -p \"d e\"", "touch 'q*' && true", "touch 'q*'"],
+        &["touch m1", "touch '$x'", "sed -i 's/[0-9]*/x/' a.txt", "sed -i.bak -e 's/$/!/' a.txt", "mkdir -p \"d e\"", "touch 'q*' && true", "touch m2 && python3 -c pass"],
     );
+    // 串接的命令逐段判定（D-220，FR-153-36）
     let errors: Vec<_> = results.iter().map(|r| r.1).collect();
-    assert_eq!(errors, [false, false, false, false, false, true, false], "{results:?}");
+    assert_eq!(errors, [false, false, false, false, false, false, true], "{results:?}");
     for name in ["m1", "$x", "a.txt.bak", "d e", "q*"] {
         assert!(env.path("proj").join(name).exists(), "{name}");
     }
+    assert!(!env.path("proj/m2").exists());
     assert_eq!(std::fs::read_to_string(env.path("proj/a.txt")).unwrap(), "xa1!\n");
 }

@@ -184,6 +184,11 @@ fn copies_of_the_state() {
     judge("find -exec × names", &format!("{names} find . {}", "-exec sh -c x \\; ".repeat(2_500)), SECOND);
     judge("find -exec × value", &format!("A={long} find . {}", "-exec sh -c x \\; ".repeat(2_500)), SECOND);
     judge("find -execdir × starts", &format!("find {} {}", "a ".repeat(5_000), "-execdir sh -c x \\; ".repeat(2_000)), SECOND);
+    let start = format!("/{}", "a".repeat(15_000));
+    for command in ["echo", "sh -c x", "rm -rf"] {
+        judge("many {} in a word", &format!("find {start} -exec {command} {} \\;", "{}".repeat(8_000)), SECOND);
+        judge("many {} in quotes", &format!("find {start} -exec {command} '{}' \\;", "{} ".repeat(8_000)), SECOND);
+    }
     judge("long directory", &format!("cd {}; find . {}", "a/".repeat(2_000), "-exec sh -c x \\; ".repeat(2_500)), SECOND);
 }
 

@@ -63,7 +63,9 @@ pub fn files(command: &str, cwd: &Path, home: Option<&Path>) -> Vec<CommandFile>
     // 語法看不懂時仍判定已解析的部分
     let (items, _) = bash_script::parse(command);
     let mut found = Collector { home, files: Vec::new() };
-    walk::run(&mut found, &items, &mut State::new(cwd, home));
+    let mut state = State::new(cwd, home);
+    state.define(&items);
+    walk::run(&mut found, &items, &mut state);
     found.files
 }
 

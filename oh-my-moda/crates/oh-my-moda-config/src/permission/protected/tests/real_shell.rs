@@ -60,7 +60,7 @@ impl Visitor for Prints<'_> {
     fn redirects(&mut self, _: &Simple, _: &State) {}
     fn command(&mut self, name: &str, args: &[ShellWord], state: &State, _: Option<&ShellWord>) {
         if name == "printf" {
-            self.found.push(args[1..].iter().map(|w| self.claim(w, state)).collect());
+            self.found.push(args.iter().skip(1).map(|w| self.claim(w, state)).collect());
         }
     }
     fn opaque(&mut self, _: &Simple) {}

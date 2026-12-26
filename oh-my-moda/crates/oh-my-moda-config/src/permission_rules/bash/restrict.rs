@@ -1,9 +1,15 @@
 //! deny、ask 的比對（FR-153-29、32）：任一段符合就生效，盡量多比對。
 
+use std::rc::Rc;
+
 use super::prefix::restrict_positions;
-use super::segment::{base_name, is_complete, join, rough, text_from, unquoted, Reading};
+use super::segment::{base_name, is_complete, join, readings, rough, text_from, unquoted, Reading};
+use super::variants::{variants, Definitions, Scripts};
 use super::Pattern;
-use crate::bash_script::{Item, Simple, Token};
+use crate::bash_script::{Item, Redirect, Simple, Token};
+
+/// 內層命令（`bash -c`、`find -exec`、`env -S`）最多看幾層；更深時視為看不懂。
+pub(super) const MAX_DEPTH: usize = 8;
 
 /// 一個命令要比對的所有文字；deny 與 ask 共用同一份。
 #[derive(Default)]
@@ -14,24 +20,22 @@ pub(super) struct Texts {
     parts: Vec<String>,
     /// 無法完整解析：沒有命中時不能確定命令不受限制。
     pub unclear: bool,
+    /// 目前這一層已知的變數。
+    pub(super) defs: Rc<Definitions>,
+    /// 內層腳本還可以解析的總長度；每一層都可能重複解析同樣的內容。
+    left: usize,
+    /// 目前在第幾層腳本。
+    depth: usize,
 }
 
 /// 整串命令與每一段的文字。整串一定要比對：以前擋得住的命令不得因為改成逐段而放行。
 pub(super) fn texts(command: &str, readings: &[Reading]) -> Texts {
-    let mut texts = Texts::default();
+    let mut texts = Texts { left: 8 * command.len() + 10_000, ..Texts::default() };
     texts.whole.push(command.to_string());
     if command.trim() != command {
         texts.whole.push(command.trim().to_string());
     }
-    for reading in readings {
-        texts.walk(&reading.items);
-        texts.unclear |= reading.parsed.is_err() || !is_complete(&reading.items);
-    }
-    if texts.unclear {
-        for words in rough(command) {
-            texts.words(&words, 0);
-        }
-    }
+    texts.read(command, readings);
     texts
 }
 
@@ -49,6 +53,43 @@ impl Texts {
         })
     }
 
+    /// 比對 `text` 的每一種解讀。
+    fn read(&mut self, text: &str, readings: &[Reading]) {
+        let mut broken = false;
+        let outer = self.defs.clone();
+        for reading in readings {
+            self.defs = Definitions::collect(&reading.items, &outer);
+            self.walk(&reading.items);
+            broken |= reading.parsed.is_err() || !is_complete(&reading.items);
+        }
+        if broken {
+            self.unclear = true;
+            for words in rough(text) {
+                self.words(&words, &[], self.depth);
+            }
+        }
+        self.defs = outer;
+    }
+
+    /// 內層腳本；`unknown` 表示內容含變數等展開，保留原文比對，但不能確定不受限制。
+    pub(super) fn script(&mut self, text: &str, unknown: bool, defs: Rc<Definitions>, depth: usize) {
+        self.unclear |= unknown;
+        let left = self.left.checked_sub(text.len());
+        let Some(left) = left.filter(|_| depth < MAX_DEPTH) else {
+            self.unclear = true;
+            return;
+        };
+        self.left = left;
+        let outer = (std::mem::replace(&mut self.defs, defs), std::mem::replace(&mut self.depth, depth + 1));
+        self.read(text, &readings(text));
+        (self.defs, self.depth) = outer;
+    }
+
+    /// 只有名稱的命令。
+    pub(super) fn path(&mut self, path: &str) {
+        self.spellings(&[Token { raw: path.to_string(), plain: path.to_string(), expansions: Vec::new() }]);
+    }
+
     fn walk(&mut self, items: &[Item]) {
         for item in items {
             match item {
@@ -64,7 +105,14 @@ impl Texts {
 
     fn command(&mut self, cmd: &Simple) {
         let words = &cmd.written.words;
-        let positions = self.words(words, 0);
+        let redirects = &cmd.written.redirects;
+        let positions = self.words(words, redirects, self.depth);
+        let others = variants(cmd, &self.defs, Scripts::Written);
+        self.unclear |= others.gave_up;
+        for list in others.lists {
+            let words: Vec<Token> = list.into_iter().map(|(_, token)| token).collect();
+            self.words(&words, redirects, self.depth);
+        }
         if cmd.written.redirects.is_empty() {
             return;
         }
@@ -75,25 +123,27 @@ impl Texts {
         // dash 沒有 `&>`：`a &>f b` 是在背景執行 `a`，再執行 `>f b`
         let mut from = 0;
         for redirect in cmd.written.redirects.iter().filter(|r| r.op.starts_with("&>")) {
-            self.words(&words[from..redirect.at], 0);
+            self.words(&words[from..redirect.at], &[], self.depth);
             from = redirect.at;
         }
         if from > 0 {
-            self.words(&words[from..], 0);
+            self.words(&words[from..], &[], self.depth);
         }
     }
 
-    /// 去除各層前綴前後的文字；回傳命令位置。`depth` 是 `env -S` 的層數。
-    fn words(&mut self, words: &[Token], depth: usize) -> Vec<usize> {
-        const MAX_SPLITS: usize = 8;
+    /// 去除各層前綴前後的文字，以及其中執行的命令；回傳命令位置。`depth` 是內層命令的層數。
+    pub(super) fn words(&mut self, words: &[Token], redirects: &[Redirect], depth: usize) -> Vec<usize> {
         let found = restrict_positions(words);
         self.unclear |= found.gave_up;
         for at in &found.at {
             self.spellings(&words[*at..]);
         }
+        if let Some(last) = found.at.last() {
+            self.inner(words, *last, redirects, depth);
+        }
         if let Some(command) = found.split {
-            if depth < MAX_SPLITS {
-                self.words(&command, depth + 1);
+            if depth < MAX_DEPTH {
+                self.words(&command, redirects, depth + 1);
             } else {
                 self.unclear = true;
             }
