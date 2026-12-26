@@ -27,3 +27,5 @@ eb6d52b5c SA-184: Redo 修正 usage.md MCP 範例與憑證清單改名
 **純文件：** 是
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #856 0c88133123081586657167682e99603a1321bbbd（pr_merge.py）

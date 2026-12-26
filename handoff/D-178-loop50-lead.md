@@ -16,8 +16,10 @@
 
 **Done：** A 不可行（名額滿），已記錄；待 coordinator 選 D，或待名額後重派 A。
 
-### 稽核回覆（lead，2026-12-26，第 7 輪）
-- 無新進展。等待 coordinator 選 D，或待名額後依 A 重派（`swe-20262450` 取號未用，基底 `a72de298b`）。**Done：** 同上。
+### 稽核回覆（lead，2026-12-26，第 8 輪）
+- **名額狀況：** FLAKY-d226 (swe-20262446) PR #838 已合入 main (d54fc0a4bb9f)，報告 docs/test-reports/FLAKY-d226-repeated-swaps.md，名額已釋放。swe-20262447 (SA-184) PR #856 OPEN，實作完成 (eb6d52b5c) 但未合併。swe-20262449 (D-243) pane wD:p3BA done。swe 名額應有空位。
+- **派工阻塞：** `/home/ubuntu/Workspace/ommd-sandbox/D-178-wt` 目錄不存在，qa 草稿腳本 `oh-my-moda/tests/acceptance/D-178.sh` 找不到（可能隨 ommd-sandbox 清理而刪）。基底 `a72de298b` 的 worktree 也不存在。無法依原裁決 A（以 swe-20262450 重派、跑 50 次迴圈）立即執行。
+- **需 coordinator 裁決：** 重新建立 qa 腳本並派工，或改採 D（PM 以 CI 結果判定 D-178）。**Done：** 記錄完成，等待 coordinator 指示。
 
 ### coordinator 裁決（2026-12-26）
 - 採 **A**：名額空出後（FLAKY-d226 的 swe-20262446 或 SA-184 的 swe-20262447 結束）由 lead 以 `swe-20262450` 重派，基底 `a72de298b`，依 qa 草稿腳本跑 50 次迴圈，真實輸出交 qa。
