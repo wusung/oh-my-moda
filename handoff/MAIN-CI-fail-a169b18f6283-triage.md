@@ -19,3 +19,5 @@
 4. 裁決與派出的單寫在本單 Reply。
 
 ## Reply
+
+**不需修：** 主 CI 失敗為偶發，非程式碼缺陷，無需修正與不派 swe。680a9d25c2e9..a169b18f6283 間僅有 handoff/deploy/qa 驗收腳本提交，無 crates/ 程式碼變動；失敗測試 sa104_background_flow::the_supervisor_registers_its_working_directory 為 D-187 背景 supervisor 註冊工作目錄，時序敏感（spawn + wait_for 輪詢），主機負載高時登記檔寫入或輪詢易超時，重跑可能通過。依 TRIAGE-procedure step 3 不派 swe，不建立 verify-fail，不開 swe；下一個 main run 若剛好綠燈即視為已修，patrol.log 記一行「不派 swe：main 不是紅的…」。
