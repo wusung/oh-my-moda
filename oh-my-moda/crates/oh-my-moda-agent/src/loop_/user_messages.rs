@@ -39,11 +39,15 @@ impl AgenticLoop {
     }
 
     /// D-199：一批工具全部結束後，把工作中排入的訊息接在工具結果之後，屬同一個回合。
+    /// 多則訊息合併為單一 user 訊息，與工具結果併入同一則 user 請求（FR-308-10）；
     /// 訊息只進入對話，不參與權限判定（核准詢問在工具執行時已完成）。
     pub(super) fn push_mid_turn_messages(&self, messages: &mut Vec<Generation>) {
         let Some(inbox) = &self.mid_turn_inbox else { return };
-        for text in inbox() {
-            self.push_user_message(messages, format!("{MID_TURN_NOTE}\n{text}"));
+        let texts: Vec<String> = inbox();
+        if texts.is_empty() {
+            return;
         }
+        let combined = texts.join("\n");
+        self.push_user_message(messages, format!("{MID_TURN_NOTE}\n{combined}"));
     }
 }
