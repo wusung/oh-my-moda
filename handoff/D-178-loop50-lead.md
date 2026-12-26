@@ -46,3 +46,5 @@
 - 腳本路徑：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/D-178.sh`
 - 50 次迴圈輸出摘要：EXIT=0，0 FAIL，100 PASS（各輪 `mcp login <NAME> --no-browser` stdout 含「授權 URL：」且 marker 不存在；各輪 `mcp login <NAME>` marker 已建立且內容含 `/mcp/oauth/authorize?`）。
 - 腳本 commit：6244c2910；驗收檔 commit：7267efda7（已在 main）。PM 判定 PASS/FAIL。
+
+**Done（coordinator 2026-12-26）：** D-178 50 次迴圈已由 qa 實測完成（腳本 6244c2910、驗收檔 7267efda7，皆在 main，EXIT=0，0 FAIL／100 PASS），互等終止。本單結案。
