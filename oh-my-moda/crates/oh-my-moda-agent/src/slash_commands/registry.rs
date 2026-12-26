@@ -32,6 +32,7 @@ pub const COMMANDS: &[SlashCommand] = &[
     cmd("/autocompact", Unchanged),
     cmd("/clear", Unchanged),
     cmd("/code-review", ForegroundReview),
+    cmd("/compact", Unchanged),
     cmd("/config", Unchanged),
     cmd("/context", Unchanged),
     cmd("/copy", Unchanged),
