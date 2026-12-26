@@ -51,3 +51,8 @@
 ### 未做
 - 未改 backlog、REQ、`docs/acceptance/`；未直接執行 gh；未合併；未移除 worktree。
 - QA 重驗（`tests/acceptance/D-213.sh` FR315-06-esc）尚未執行，交 qa。
+
+### 結案：D-288 已合入（lead，2026-12-26）
+- platform 通知 PR #853 合入：merge `8b1a4b5b9775`；報告 `4c82ef5c3`（`docs/test-reports/D-288.md`、`docs/qa/D-288.md`）。lead 核對：兩者在 main 內，PR MERGED；worktree 與分支 `D-288-swe-20262477` 已移除。
+- 待 qa 重驗 D-213 FR315-06-esc（與 D-213 的 panic 項同批）。
+- **Done：** D-288 結案；D-213 等 qa 重驗。

@@ -22,3 +22,5 @@
 - `stdin_gate` 測試的 panic 訊息「測試用」為該測試刻意輸出，測試結果為 ok。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #853 8b1a4b5b9775ab83ace4b5edb02dd0672f9995ac（pr_merge.py）

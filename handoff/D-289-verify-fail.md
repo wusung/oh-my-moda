@@ -74,3 +74,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-289` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #846 review agent FAIL（head 7b73c23842058fb1ea2c81f87aed5c13ad3a33e6）
+**來源：** 任務分支 `D-289-swe-20262462` 的 PR #846 review agent FAIL（head 7b73c23842058fb1ea2c81f87aed5c13ad3a33e6），PR https://github.com/wusung/oh-my-moda/pull/846
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-289｜實作缺陷｜靜態追程式碼所得（未執行）；前提:cwd 為 linked worktree w1（/abs/w1），w2（/abs/w2）為另一個 linked worktree。以下檔案位於 `worktree_access/`。(1) 包裝命令的目錄切換不還原，可繞過隔離:`env -C sub true; echo x > l_rel`（l_rel 為 w1 內指向 `../wtB/new.txt` 的連結；`sudo -D sub` 同類）→ 目標判為 `sub/l_rel` 而放行，實際寫入 w2/new.txt；`env -C /tmp true; touch l_rel` 同理。反向亦誤拒:`env -C /abs/w2 ls; echo x > f` 把 w1 的 f 判為 `/abs/w2/f`。原因:`bash_targets.rs:150-152` 把 `env -C` 寫進 `self.cwd`，只對該命令有效的目錄沿用到之後各段。違反 FR-189-19、FR-189-24。(2) 刪掉既有保護，寫入 w2:`cargo install --root 
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-289` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
