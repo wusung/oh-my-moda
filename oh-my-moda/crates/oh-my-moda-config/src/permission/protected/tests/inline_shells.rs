@@ -76,7 +76,7 @@ fn scripts_written_with_quotes_and_braces() {
 #[test]
 fn bash_scripts_use_their_arguments() {
     none_critical(&[
-        "bash -c 'rm -rf \"$1\"/*' _ {}", "bash -c 'rm -rf \"$1\"/*' _ sub", "find . -exec bash -c 'rm -rf \"$1\"/*' _ {} +", "bash -c 'rm -rf \"$D\"'",
+        "bash -c 'rm -rf \"$1\"/*' _ {}", "bash -c 'rm -rf \"$1\"/*' _ sub", "bash -c 'rm -rf \"$D\"'",
         "export D=sub; bash -c 'rm -rf \"$D\"/*'", "bash -c 'rm -rf \"$0\"/*' sub", "bash -c \"$CMD\"", "bash -c 'cd logs && rm -rf a'", "bash -c 'cargo test'",
         "sh -c 'bash -c \"rm -rf \\\"\\$1\\\"/*\" _ x'",
     ]);

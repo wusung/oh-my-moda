@@ -7,12 +7,14 @@
 use super::budget::Budget;
 use super::command::base_name;
 use super::expand::tilde;
+use super::found::{Found, Tests, from_xargs};
 use super::options::{parse, Spec};
 use super::vars::{Choice, Environment};
 use super::walk::{State, Visitor, MAX_DEPTH};
 use super::wrapper::{unwrap, Unwrapped};
 use super::{bash_only, reading};
-use crate::bash_script::{invocation, is_shell, Ch, Invocation, Item, ShellWord, Simple, Source, UNKNOWN};
+use crate::bash_script::{invocation, is_mark, is_shell, Ch, Invocation, Item, ShellWord, Simple, Source, FIRST_MARK, LAST_MARK, UNKNOWN};
+use crate::permission_rules::bash::variants::Definitions;
 
 /// 後面接著另一個命令的指令。只用來找出 shell；`xargs rm` 這類直接執行的刪除不判定（f-3）。
 const CARRIERS: [(&str, Spec); 4] = [
@@ -123,7 +125,21 @@ fn scripts(visitor: &mut dyn Visitor, words: &[ShellWord], env: &Environment, (o
             slotted.clear();
             slotted
         });
-        return scripts(visitor, &args[args.len() - p.rest..], slotted.as_ref().unwrap_or(env), (outer, state), depth + 1);
+        let (rest, env) = (&args[args.len() - p.rest..], slotted.as_ref().unwrap_or(env));
+        if name != "xargs" {
+            return scripts(visitor, rest, env, (outer, state), depth + 1);
+        }
+        let default = p.has("i") || p.flags.iter().any(|f| f.starts_with("replace"));
+        let mark = p.value(&["I"]).map(ShellWord::text).or_else(|| default.then(|| "{}".to_string()));
+        // 接在最後的引數只影響直接執行的腳本；`xargs xargs …` 由內層的處理
+        let inner = matches!(unwrap(rest), Unwrapped::Command { name, .. } if name == "xargs");
+        if mark.is_none() && inner {
+            return scripts(visitor, rest, env, (outer, state), depth + 1);
+        }
+        if !outer.budgets.scripts.take(rest.iter().map(|w| w.0.len() + 1).sum()) {
+            return unread(visitor, rest, outer);
+        }
+        return scripts(visitor, &from_xargs(rest, mark.as_deref()), env, (outer, state), depth + 1);
     }
     let texts: Vec<String> = args.iter().map(ShellWord::text).collect();
     let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
@@ -142,7 +158,8 @@ fn find(visitor: &mut dyn Visitor, args: &[ShellWord], texts: &[&str], env: &Env
     let first = texts.iter().take_while(|t| matches!(**t, "-H" | "-L" | "-P")).count();
     let starts = texts[first..].iter().take_while(|t| !t.starts_with(['-', '(', '!'])).count();
     let mut below = None;
-    let mut at = 0;
+    let mut tests = Tests::default();
+    let (mut at, mut seen) = (0, first + starts);
     while at < args.len() {
         let action = texts[at];
         at += 1;
@@ -160,7 +177,15 @@ fn find(visitor: &mut dyn Visitor, args: &[ShellWord], texts: &[&str], env: &Env
         } else {
             state
         };
-        scripts(visitor, &args[at..end], env, (outer, state), depth + 1);
+        let command = &args[at..end];
+        tests.add(texts.get(seen..at - 1).unwrap_or_default());
+        seen = end;
+        let found = Found::new(&args[first..first + starts], &tests);
+        match found.commands(command, &|len| outer.budgets.scripts.take(len)) {
+            None => unread(visitor, command, outer),
+            Some(commands) if commands.is_empty() => scripts(visitor, command, env, (outer, state), depth + 1),
+            Some(commands) => commands.iter().for_each(|words| scripts(visitor, words, env, (outer, state), depth + 1)),
+        }
         at = end;
     }
 }
@@ -192,7 +217,8 @@ impl Script<'_> {
             let args: Vec<ShellWord> = expanded.collect();
             let contents = || plain(std::iter::once(&script).chain(&args));
             let text = Text::new(&script);
-            let state = self.start.inner_shell(outer.vars.inherited(self.env, args.clone()), self.depth + 1);
+            let defs = Definitions::for_expanded(&self.env.assigned, &args, &outer.defs);
+            let state = self.start.inner_shell(outer.vars.inherited(self.env, args.clone()), defs, self.depth + 1);
             if !reading::visit(visitor, &text.text, self.bash, &state, &|items| text.restore(items)) {
                 visitor.unread(&plain([&script]), Some(&contents()));
             }
@@ -228,15 +254,6 @@ fn outside(word: ShellWord) -> ShellWord {
         ch
     };
     ShellWord(word.0.into_iter().map(rename).collect())
-}
-
-/// 私人使用區（第 15 平面）的第一個與最後一個字元。
-const FIRST_MARK: u32 = 0xF_0000;
-const LAST_MARK: u32 = 0xF_FFFD;
-
-/// 是否為代表看不出內容的代號。
-pub(super) fn is_mark(c: char) -> bool {
-    (FIRST_MARK..=LAST_MARK).contains(&u32::from(c))
 }
 
 impl Text {

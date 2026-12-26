@@ -5,6 +5,7 @@ use std::path::{Component, Path};
 use super::external::is_external;
 use super::prefix::allow_positions;
 use super::segment::{assignment, base_name, is_complete, join, text_from, Reading};
+use super::targets::{approve_read, approve_tee, find_action, is_file_command, may_add_links};
 use super::writes::{approve, edit_rules, Place};
 use super::{short, Pattern};
 use crate::bash_script::{Heading, Item, Op, Simple, Token};
@@ -14,8 +15,8 @@ use crate::permission::scope::within_working_directories;
 /// 帶範圍的規則不放行更長的命令。
 const MAX_CHARS: usize = 10_000;
 
-/// 不論有沒有規則都不放行：會執行引數中的命令，或取代目前的 shell。
-const NEVER: [&str; 3] = ["eval", "exec", "setsid"];
+/// 不論有沒有規則都不放行：會執行引數中的命令，或取代目前的 shell（FR-153-34）。
+const NEVER: [&str; 7] = ["eval", "exec", "flock", "ionice", "setsid", "trap", "watch"];
 
 /// 命令可以放行時回傳其中一條規則，否則回傳原因。
 pub(super) fn permits<'r>(command: &str, readings: &[Reading], patterns: &[Pattern<'r>], place: Option<&Place>) -> Result<&'r str, String> {
@@ -42,7 +43,7 @@ pub(super) fn permits<'r>(command: &str, readings: &[Reading], patterns: &[Patte
     if command.contains("$\\\n") || command.contains('\0') {
         return Err("命令在 `$` 之後換行，allow 規則不放行".to_string());
     }
-    let mut walker = Walker { patterns, place, asked, moved: false, simple: false, changed: false, rule: None };
+    let mut walker = Walker { patterns, place, asked, moved: false, simple: false, changed: false, linked: false, edited: false, rule: None };
     for reading in readings {
         if !is_complete(&reading.items) {
             return Err("命令的語法不完整，allow 規則不放行".to_string());
@@ -50,11 +51,15 @@ pub(super) fn permits<'r>(command: &str, readings: &[Reading], patterns: &[Patte
         // 迴圈中後面的 `cd` 也會影響前面的寫入
         walker.moved = reading.items.contains(&Item::Open) && reading.items.iter().any(|i| matches!(i, Item::Command(c) if changes_directory(c)));
         walker.simple = reading.items.iter().all(|i| matches!(i, Item::Command(_) | Item::Op(Op::Seq | Op::And | Op::Or | Op::Pipe)));
-        walker.changed = false;
+        (walker.changed, walker.linked) = (false, false);
         walker.run(&reading.items)?;
     }
-    walker.rule.ok_or_else(|| no_rule(command))
+    // acceptEdits 的檔案命令不需要規則
+    walker.rule.or(walker.edited.then_some(ACCEPT_EDITS)).ok_or_else(|| no_rule(command))
 }
+
+/// 全部由 acceptEdits 放行、沒有用到規則時，判定結果顯示的名稱。
+const ACCEPT_EDITS: &str = "acceptEdits";
 
 fn no_rule(segment: &str) -> String {
     format!("沒有 allow 規則符合「{}」", short(segment))
@@ -91,6 +96,10 @@ struct Walker<'p, 'r> {
     simple: bool,
     /// 前面有靠規則放行或寫入檔案的段落，可能已改動檔案。
     changed: bool,
+    /// 前面有搬移、建立連結或複製目錄的檔案命令；之後的路徑可能經由連結指到工作目錄外。
+    linked: bool,
+    /// 有 acceptEdits 放行的檔案命令。
+    edited: bool,
     /// 第一條用到的規則。
     rule: Option<&'r str>,
 }
@@ -136,7 +145,9 @@ impl Walker<'_, '_> {
         if !written.words.is_empty() {
             self.words(cmd)?;
         }
-        cmd.writes.iter().try_for_each(|w| approve(w, self.moved, self.place))?;
+        let place = self.place.map(|p| Place { accept_edits: p.accept_edits && !self.linked, ..*p });
+        cmd.writes.iter().try_for_each(|w| approve(w, self.moved, place.as_ref()))?;
+        cmd.reads.iter().try_for_each(|w| approve_read(w, self.moved, self.asked))?;
         self.changed |= cmd.writes.iter().any(|w| w.text() != "/dev/null");
         self.moved |= changes_directory(cmd);
         Ok(())
@@ -157,18 +168,36 @@ impl Walker<'_, '_> {
         if NEVER.contains(&base_name(&name.raw)) {
             return Err(format!("帶範圍的 allow 規則不放行 `{}`", base_name(&name.raw)));
         }
+        check_indirect(base_name(&name.raw), &words[last..], cmd)?;
+        if base_name(&name.raw) == "tee" && cmd.words.len() == words.len() {
+            approve_tee(&words[last..], &cmd.words[last..], self.moved || self.linked, self.place)?;
+        }
+        let action = if base_name(&name.raw) == "find" { find_action(&words[last..]) } else { None };
         let mut texts: Vec<String> = positions.iter().map(|at| join(words[*at..].iter().map(|w| w.raw.as_str()))).collect();
         if !cmd.written.redirects.is_empty() {
             texts.extend(positions.iter().map(|at| text_from(cmd, *at)));
         }
-        if let Some(found) = self.patterns.iter().find(|p| texts.iter().any(|t| p.matches(t))) {
+        let fits = |p: &&Pattern| action.is_none() || p.text.as_ref().is_some_and(|text| !text.contains('*'));
+        if let Some(found) = self.patterns.iter().filter(fits).find(|p| texts.iter().any(|t| p.matches(t))) {
             self.rule.get_or_insert(found.rule);
             self.changed = true;
             // 其他命令可能改變 shell 狀態（PATH、別名…），之後的命令名稱不一定是原本的程式
             self.simple &= is_external(words);
             return Ok(());
         }
-        if self.is_harmless(cmd) || self.is_read_only(&shown()) { Ok(()) } else { Err(no_rule(&shown())) }
+        if self.is_harmless(cmd) || self.is_read_only(&shown()) {
+            return Ok(());
+        }
+        let segment = join(words.iter().map(|w| w.raw.as_str()));
+        if !self.moved && !self.linked && is_file_command(&segment, self.place) {
+            self.linked = may_add_links(words);
+            (self.edited, self.changed) = (true, true);
+            return Ok(());
+        }
+        match action {
+            Some(action) => Err(format!("`find` 含 `{}`，帶 `*` 的 allow 規則不放行", short(action))),
+            None => Err(no_rule(&shown())),
+        }
     }
 
     /// 無副作用的內建命令，不需要規則；判定與唯讀命令共用。
@@ -196,6 +225,18 @@ impl Walker<'_, '_> {
             && (path.is_absolute() || !self.moved)
             && self.place.is_some_and(|p| within_working_directories(path, p.cwd))
     }
+}
+
+/// 改名執行，或執行看不到內容的腳本（FR-153-33）。`words` 從命令名稱開始。
+fn check_indirect(name: &str, words: &[Token], cmd: &Simple) -> Result<(), String> {
+    let renames = |w: &Token| w.plain.starts_with('-') && w.plain.contains('p');
+    if name == "hash" && words[1..].iter().any(renames) {
+        return Err("命令含 `hash -p`，之後的命令名稱不一定是原本的程式，allow 規則不放行".to_string());
+    }
+    if matches!(name, "." | "source") && cmd.written.redirects.iter().any(|r| r.op.starts_with("<<")) {
+        return Err(format!("帶範圍的 allow 規則不放行從標準輸入執行腳本的 `{name}`"));
+    }
+    Ok(())
 }
 
 /// 迴圈變數不得是會影響後面命令的環境變數。

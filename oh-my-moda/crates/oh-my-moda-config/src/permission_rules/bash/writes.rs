@@ -1,6 +1,6 @@
 //! 重新導向的寫入目標（FR-153-31）。Bash 的 allow 規則不核准寫入的檔案，另依檔案編輯判定。
 
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
 use super::short;
 use crate::bash_script::ShellWord;
@@ -39,14 +39,28 @@ fn is_editable(path: &Path, cwd: &Path) -> bool {
     within_working_directories(path, cwd) && open(path) && resolve_path(path, cwd).is_some_and(|actual| open(&actual))
 }
 
+/// 路徑含變數、萬用字元、大括號或 `~`，或是空的。
+pub(super) fn is_uncertain(target: &ShellWord) -> bool {
+    let special = |c: char| target.0.iter().any(|t| t.bare && t.c == c);
+    let text = target.text();
+    target.is_unknown() || target.is_wild() || special('{') || (text.starts_with('~') && special('~')) || text.is_empty()
+}
+
+/// 絕對路徑；連結之後的 `..` 使 shell 與字面處理的結果不同時回 `None`。
+pub(super) fn resolved(text: &str, place: &Place) -> Option<PathBuf> {
+    let path = path_rules::normalize::absolute(&place.cwd.join(text).to_string_lossy(), place.cwd, None);
+    let climbs = Path::new(text).components().any(|c| c == Component::ParentDir);
+    let differs = climbs && resolve_path(Path::new(text), place.cwd) != resolve_path(&path, place.cwd);
+    (!differs).then_some(path)
+}
+
 /// 寫入 `target` 是否已核准；`moved` 表示同一個命令先執行過 `cd`。
 pub(super) fn approve(target: &ShellWord, moved: bool, place: Option<&Place>) -> Result<(), String> {
     let text = target.text();
     if text == "/dev/null" {
         return Ok(());
     }
-    let special = |c: char| target.0.iter().any(|t| t.bare && t.c == c);
-    if target.is_unknown() || target.is_wild() || special('{') || (text.starts_with('~') && special('~')) || text.is_empty() {
+    if is_uncertain(target) {
         return Err("寫入的檔案含變數、萬用字元或 `~`，無法事先判定，allow 規則不放行".to_string());
     }
     if moved {
@@ -54,12 +68,7 @@ pub(super) fn approve(target: &ShellWord, moved: bool, place: Option<&Place>) ->
     }
     let needed = || format!("寫入「{}」另需核准；可加上 Edit 的 allow 規則", short(&text));
     let place = place.ok_or_else(needed)?;
-    // 連結之後的 `..`，shell 與字面處理的結果不同
-    let path = path_rules::normalize::absolute(&place.cwd.join(&text).to_string_lossy(), place.cwd, None);
-    let climbs = Path::new(&text).components().any(|c| c == Component::ParentDir);
-    if climbs && resolve_path(Path::new(&text), place.cwd) != resolve_path(&path, place.cwd) {
-        return Err(needed());
-    }
+    let path = resolved(&text, place).ok_or_else(needed)?;
     let access = FileAccess { kind: AccessKind::Write, raw: &text, path: &path };
     match path_rules::evaluate(place.permissions, "Edit", &access, place.roots) {
         RuleDecision::Allow(_) => Ok(()),

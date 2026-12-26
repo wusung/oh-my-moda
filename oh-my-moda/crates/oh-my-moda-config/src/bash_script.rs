@@ -4,13 +4,17 @@
 //! 從嚴處理。單一簡單命令能否自動放行仍以 `bash_words::split_words` 判斷。
 //! `accepted_programs::command_programs` 不理會引號、子 shell 與 heredoc，不能用在這裡。
 
+mod ansi;
 mod expansion;
 mod invocation;
+mod marks;
 mod word;
 mod written;
 
+pub(crate) use ansi::ansi;
 pub use expansion::{Form, Source};
 pub use invocation::{invocation, is_shell, Invocation};
+pub(crate) use marks::{is_mark, FIRST_MARK, LAST_MARK};
 pub use word::{Ch, ShellWord, UNKNOWN};
 pub use written::{Heading, Redirect, Token, Written};
 

@@ -10,9 +10,10 @@ use super::expand::tilde;
 use super::{bash_only, inline};
 use super::vars::{Choice, Vars};
 use super::wrapper::{unwrap, Unwrapped};
-use crate::bash_script::{Ch, Item, Op, ShellWord, Simple};
+use crate::bash_script::{Ch, Item, Op, ShellWord, Simple, Written};
 use crate::permission::lexical_normalize;
 use crate::permission::resolve::resolve_path;
+use crate::permission_rules::bash::variants::{variants, Definitions};
 
 /// 對每段命令的判定；`state` 是該段執行前的狀態。
 pub(in crate::permission) trait Visitor {
@@ -86,6 +87,8 @@ pub(in crate::permission) struct State {
     pub nest: usize,
     /// 展開後內容的總量；同一個命令共用。
     pub budgets: Budgets,
+    /// 以固定文字指定的變數，不追蹤順序；只用來找出命令名稱（FR-153-38）。
+    pub defs: Rc<Definitions>,
 }
 
 impl State {
@@ -108,7 +111,13 @@ impl State {
             vars: Rc::default(),
             nest: 0,
             budgets: Budgets::new(),
+            defs: Rc::default(),
         }
+    }
+
+    /// 走訪 `items` 之前，先記下其中所有以固定文字指定的變數。
+    pub fn define(&mut self, items: &[Item]) {
+        self.defs = Definitions::collect(items, &self.defs);
     }
 
     /// 命令可能的執行目錄；`chdir` 是 `env -C`、`sudo -D` 指定的目錄。
@@ -123,7 +132,7 @@ impl State {
     }
 
     /// 內層 shell 的起始狀態；`vars` 是它看得到的變數，`nest` 是它的總深度。
-    pub fn inner_shell(&self, vars: Vars, nest: usize) -> State {
+    pub fn inner_shell(&self, vars: Vars, defs: Rc<Definitions>, nest: usize) -> State {
         let vars = Rc::new(vars);
         State {
             if_failed: Vec::new(),
@@ -134,6 +143,7 @@ impl State {
             depth: 0,
             in_function: false,
             nest,
+            defs,
             ..self.clone()
         }
     }
@@ -272,6 +282,28 @@ fn simple(visitor: &mut dyn Visitor, cmd: &Simple, state: &mut State, before: Op
             _ => {}
         }
     }
+    perform(visitor, cmd, state, before, after);
+    let others = variants(cmd, &state.defs);
+    if others.gave_up {
+        inline::skip(visitor, &[Item::Command(cmd.clone())], state);
+    }
+    for list in others.lists {
+        let (words, tokens) = list.into_iter().unzip();
+        let other = Simple { words, written: Written { words: tokens, ..Written::default() }, ..Simple::default() };
+        let mut then = state.clone();
+        perform(visitor, &other, &mut then, before, after);
+        if then.moved && then.dirs != state.dirs {
+            state.absorb(&then);
+        }
+    }
+    let certain = before == Op::Seq && !matches!(after, Op::Pipe | Op::Background) && state.depth == 0 && !state.in_function;
+    if !Vars::unaffected_by(cmd) {
+        Rc::make_mut(&mut state.vars).observe(cmd, certain);
+    }
+}
+
+/// 判定命令本身與它執行的內嵌腳本。
+fn perform(visitor: &mut dyn Visitor, cmd: &Simple, state: &mut State, before: Op, after: Op) {
     let words = bash_only::command_words(cmd);
     match words.as_deref().map_or(Unwrapped::Opaque, unwrap) {
         Unwrapped::Command { name, args, chdir, in_shell, .. } => match name.as_str() {
@@ -282,10 +314,6 @@ fn simple(visitor: &mut dyn Visitor, cmd: &Simple, state: &mut State, before: Op
         Unwrapped::Nothing => {}
     }
     inline::run(visitor, cmd, state);
-    let certain = before == Op::Seq && !matches!(after, Op::Pipe | Op::Background) && state.depth == 0 && !state.in_function;
-    if !Vars::unaffected_by(cmd) {
-        Rc::make_mut(&mut state.vars).observe(cmd, certain);
-    }
 }
 
 fn change_dir(name: &str, args: &[ShellWord], state: &mut State, before: Op, after: Op) {

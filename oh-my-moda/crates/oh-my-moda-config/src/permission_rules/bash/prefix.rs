@@ -97,7 +97,7 @@ fn is_buffer_mode(text: &str) -> bool {
 // ---------- deny、ask ----------
 
 /// 包裝指令與它需要取值的選項。
-struct Wrapper {
+pub(super) struct Wrapper {
     name: &'static str,
     /// 取值的短選項。
     short: &'static str,
@@ -111,7 +111,7 @@ const fn wrapper(name: &'static str, short: &'static str, long: &'static [&'stat
     Wrapper { name, short, long, fixed }
 }
 
-const WRAPPERS: [Wrapper; 12] = [
+static WRAPPERS: [Wrapper; 12] = [
     wrapper("builtin", "", &[], 0),
     wrapper("command", "", &[], 0),
     wrapper("env", "uCSa", &["unset", "chdir", "split-string", "argv0"], 0),
@@ -130,6 +130,11 @@ const WRAPPERS: [Wrapper; 12] = [
     wrapper("timeout", "ks", &["kill-after", "signal"], 1),
     wrapper("xargs", "adEILnPs", &["arg-file", "delimiter", "max-args", "max-chars", "max-procs", "process-slot-var"], 0),
 ];
+
+/// `name` 為去掉目錄的名稱。
+pub(super) fn find_wrapper(name: &str) -> Option<&'static Wrapper> {
+    WRAPPERS.iter().find(|w| w.name == name)
+}
 
 #[derive(Default)]
 pub(super) struct Positions {
@@ -153,7 +158,7 @@ pub(super) fn restrict_positions(words: &[Token]) -> Positions {
             found.at.push(at);
         }
         let Some(first) = words.get(at) else { break };
-        let Some(wrapper) = WRAPPERS.iter().find(|w| w.name == base_name(&first.plain)) else { break };
+        let Some(wrapper) = find_wrapper(base_name(&first.plain)) else { break };
         if found.at.len() > MAX_LAYERS {
             found.gave_up = true;
             break;
@@ -176,7 +181,7 @@ pub(super) fn restrict_positions(words: &[Token]) -> Positions {
     found
 }
 
-enum Skipped {
+pub(super) enum Skipped {
     Words(usize),
     /// `command -v`：只查詢，不執行。
     Query,
@@ -184,7 +189,7 @@ enum Skipped {
 }
 
 /// 略過包裝指令自己的選項、固定引數與變數指定。
-fn skip_options(wrapper: &Wrapper, args: &[Token]) -> Skipped {
+pub(super) fn skip_options(wrapper: &Wrapper, args: &[Token]) -> Skipped {
     let mut n = 0;
     while let Some(arg) = args.get(n).map(|w| w.plain.as_str()) {
         if arg == "--" {

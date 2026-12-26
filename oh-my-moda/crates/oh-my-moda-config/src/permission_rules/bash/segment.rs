@@ -1,5 +1,6 @@
 //! 切段：各種 shell 解讀、每一段的文字、語法是否完整，以及無法解析時的粗略切段。
 
+use crate::permission::protected::bash_only::substitute;
 use crate::bash_script::{parse_as, Broken, Dialect, Heading, Item, Op, Simple, Token};
 
 /// 命令的一種解讀。
@@ -18,7 +19,9 @@ pub(super) fn readings(command: &str) -> Vec<Reading> {
     for text in std::iter::once(command).chain(joined.as_deref()) {
         let dialects = [Dialect::Bash, Dialect::Dash];
         for dialect in dialects.into_iter().filter(|d| *d == Dialect::Bash || text.contains("$'")) {
-            let (items, parsed) = parse_as(text, dialect);
+            let (mut items, parsed) = parse_as(text, dialect);
+            // bash 5.3 的 `${ 命令; }`、`${| 命令; }`
+            let parsed = if substitute(&mut items) { parsed } else { Err(Broken) };
             out.push(Reading { items, parsed });
         }
     }

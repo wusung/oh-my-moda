@@ -13,6 +13,7 @@ use crate::settings::PermissionPrompts;
 mod commands;
 mod environment;
 mod groups;
+mod indirect;
 mod inline;
 mod inline_shells;
 mod patterns;

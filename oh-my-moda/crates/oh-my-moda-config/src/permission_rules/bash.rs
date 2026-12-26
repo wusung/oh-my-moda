@@ -4,7 +4,9 @@
 //! - `restrict`（deny、ask）：任一段符合就生效，盡量多比對。
 //! - `allow`：白名單，每一段都要有規則，寫入的檔案另需核准。
 //! - `segment`：切段、粗略切段與語法是否完整；`prefix`：`timeout`、`env` 等前綴，兩種判定各一份清單。
+//! - `inner`：`bash -c`、`eval`、`find -exec` 等執行的命令；`variants`：開頭的字詞可能為空或由變數指定時，實際執行的命令。
 //! - `external`：段落是否確定由外部程式執行；之後的唯讀段落才能免規則（D-172）。
+//! - `targets`：`tee`、`<` 存取的檔案與 acceptEdits 的檔案命令。
 //! - `writes`：重新導向的寫入目標；`advice`：啟動警告。
 //!
 //! Bash 工具以 `sh -c` 執行，`sh` 可能是 dash 或 bash；兩者解讀不同的寫法兩種都算。
@@ -12,9 +14,12 @@
 mod advice;
 mod allow;
 mod external;
+mod inner;
 mod prefix;
 mod restrict;
 mod segment;
+mod targets;
+pub(crate) mod variants;
 mod writes;
 
 pub use advice::compound_allow_note;
@@ -82,7 +87,8 @@ pub fn judge(allow: &[String], ask: &[String], deny: &[String], command: &str, p
     if let Some(all) = allow.iter().find(|p| p.text.is_none()) {
         return done(RuleDecision::Allow(all.rule.to_string()), None);
     }
-    if allow.is_empty() {
+    // acceptEdits 的檔案命令相接時，沒有規則也可能放行（FR-153-36）
+    if allow.is_empty() && !place.is_some_and(|p| p.accept_edits) {
         return done(RuleDecision::Unmatched, None);
     }
     match allow::permits(command, readings(), &allow, place) {
