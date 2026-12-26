@@ -545,7 +545,7 @@ fn format_messages_with_system_prompt() {
 async fn test_mid_turn_messages_merged_with_tool_result() {
     let tools = HashMap::from([("test_tool".to_string(), Arc::new(TestTool) as Arc<dyn Tool>)]);
     let mut settings = Settings::default();
-    settings.permissions.mode = PermissionMode::DontAsk;
+    settings.permissions.mode = PermissionMode::BypassPermissions; // 本測試關注 FR-308-10 訊息合併，非權限，移除 DontAsk 對非唯讀工具的預設拒絕
     let settings = Arc::new(settings);
     let prompts = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
     let prompts_clone = prompts.clone();
@@ -566,7 +566,7 @@ async fn test_mid_turn_messages_merged_with_tool_result() {
     // translate_prompt 會將它們合併成單一 user 訊息）。
     assert!(second.contains("m1"), "第二個請求應含 m1: {second}");
     assert!(second.contains("m2"), "第二個請求應含 m2: {second}");
-    assert!(second.contains("permission denied"), "第二個請求應含工具結果: {second}");
+    assert!(second.contains("Processed: hello"), "第二個請求應含工具結果: {second}");
     // m1、m2 合併為單一 user 訊息（不應出現兩個獨立的 {"role":"user",...m1} 與 {...m2}）。
     let user_count = second.matches(r#"{"content":"（以下是使用者在工作中送來的新訊息"#).count();
     assert_eq!(user_count, 1, "mid-turn 訊息應合併為單一 user 訊息，實際: {second}");
