@@ -7,7 +7,7 @@ use super::differential::Sandbox;
 use super::{judge, rules, RuleDecision, ShellKind};
 
 /// 文字直接寫在會計算的位置。
-const DIRECT: [&str; 32] = [
+const DIRECT: [&str; 51] = [
     "a['$(bb)']=1",
     "a['b[$(bb)]']=1",
     "a['b[$(bb)]']+=1",
@@ -40,6 +40,25 @@ const DIRECT: [&str; 32] = [
     "HISTCMD='a[$(bb)]'",
     "declare -i n='a[$(bb)]'",
     "compgen -W '$(bb)' x",
+    "echo ${HOME:$'a[\\x24(bb)]'}",
+    "echo \"${HOME:$'a[\\x24(bb)]'}\"",
+    "echo ${HOME:0:$'a[\\44(bb)]'}",
+    "echo ${HOME:$'a[\\u24(bb)]'}",
+    "echo ${HOME:$'a[\\x60bb\\x60]'}",
+    "echo ${HOME:1+$'a[\\x24(b'b)]}",
+    "echo ${a[$'\\x24(bb)']}",
+    "echo \"${a[$'\\x24(bb)']}\"",
+    "echo $[$'a[\\x24(bb)]']",
+    "echo $(($'a[\\x24(bb)]'))",
+    "echo \"$(($'a[\\x24(bb)]'))\"",
+    "(($'a[\\x24(bb)]'))",
+    "let $'a[\\x24(bb)]'",
+    "for ((;$'a[\\x24(bb)]';)); do break; done",
+    "cat <<E\n${HOME:$'a[\\x24(bb)]'}\nE",
+    "echo \"${Y:-$'\\x24(bb)'}\"",
+    "echo \"${Y:=$'\\x24(bb)'}\"",
+    "echo \"${HOME:+$'\\x60bb\\x60'}\"",
+    "cat <<E\n${Y-$'\\x24(bb)'}\nE",
 ];
 
 /// 文字先存進變數，由後面的命令計算。

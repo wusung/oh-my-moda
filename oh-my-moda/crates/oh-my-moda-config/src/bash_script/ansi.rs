@@ -62,5 +62,25 @@ pub(crate) fn ansi(raw: &str) -> Option<String> {
     Some(out)
 }
 
+/// 把文字中的每一段 `$'…'` 換成實際字元，不看外層的引號；沒有這種寫法時回傳 `None`。
+pub(super) fn decoded(text: &str) -> Option<String> {
+    let mut out = String::with_capacity(text.len());
+    let (mut rest, mut found) = (text, false);
+    while let Some(at) = rest.find("$'") {
+        let mut escaped = false;
+        let end = rest[at + 2..].find(|c| {
+            let closes = c == '\'' && !escaped;
+            escaped = c == '\\' && !escaped;
+            closes
+        });
+        let Some(end) = end.map(|n| at + 2 + n + 1) else { break };
+        out.push_str(&rest[..at]);
+        out.push_str(&ansi(&rest[at..end])?);
+        (rest, found) = (&rest[end..], true);
+    }
+    out.push_str(rest);
+    found.then_some(out)
+}
+
 #[cfg(test)]
 mod tests;

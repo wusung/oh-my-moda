@@ -444,7 +444,12 @@ impl Parser {
         if self.nest > 3 {
             return Err(Broken);
         }
-        evaluated(text, self.nest + 1, self.syntax(), subs)
+        let done = evaluated(text, self.nest + 1, self.syntax(), subs);
+        // bash 先把 `$'…'` 換成實際字元再計算：`$'\x24(cmd)'` 是 `$(cmd)`，在雙引號內也一樣
+        match ansi::decoded(text).filter(|_| self.dialect == Dialect::Bash) {
+            Some(decoded) => done.and(evaluated(&decoded, self.nest + 1, self.syntax(), subs)),
+            None => done,
+        }
     }
 
     /// `${…}` 或 `$[…]`，開頭已讀過。`bare`：不在雙引號內，單引號有作用。

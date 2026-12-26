@@ -111,12 +111,17 @@ const TOUCHING: [&str; 50] = [
 ];
 
 /// PR #736 審查退回的實際執行寫法（bash 會執行 `touch PWN`；deny `Bash(touch *)` 都要擋下）。
-const REVIEW_FAILS: [&str; 5] = [
+const REVIEW_FAILS: [&str; 10] = [
     "echo \"${HOME:-'\"'}\"; touch PWN; echo \"'\"'}\" # '",
     "x=$(cat <<'E'\na[`touch PWN`]\nE\n); ((x))",
     "shopt -s extglob\necho @( #); touch PWN\n)",
     "cat <<EOF\nEO\\\nF\n# \\\ntouch PWN\nEOF",
     "A=1 ! a[1;touch PWN;b]",
+    "echo ${HOME:$'a[\\x24(touch PWN)]'}",
+    "echo \"${HOME:$'a[\\x24(touch PWN)]'}\"",
+    "echo ${a[$'\\x24(touch PWN)']}",
+    "echo $[$'a[\\x24(touch PWN)]']",
+    "(($'a[\\x24(touch PWN)]'))",
 ];
 
 fn env(permissions: Value) -> Env {
@@ -196,7 +201,7 @@ fn ac10_ac17_other_commands_still_run() {
     all_ran(&env, &texts(&["x='$(touch x)'; echo \"$x\"", "a=('$(touch x)'); echo ${a[@]} ${a[0]}", "trap - EXIT; echo 'touch x'"]));
 }
 
-/// PR #736 退回的五例（review FAIL 1～6 次）：bash 執行的寫法都要擋下。
+/// PR #736 退回的寫法（review FAIL 1～7 次）：bash 執行的寫法都要擋下。
 #[test]
 fn review_fail_cases_are_refused() {
     for list in ["deny", "ask"] {

@@ -89,6 +89,19 @@ fn commands_after_unclear_patterns_and_delimiters() {
     }
 }
 
+/// 第 7 次退回：算式與索引中的 `$'…'` 會先換成實際字元，再計算其中的命令替換。
+#[test]
+fn commands_in_encoded_arithmetic() {
+    let fx = fixture();
+    let around = |inner: &str| ["echo ${HOME:$'a[#]'}", "echo \"${a[$'#']}\"", "echo $[$'a[#]']", "(($'a[#]'))"].map(|c| c.replace('#', &format!("\\x24({inner})")));
+    for command in around("touch .git/x") {
+        fx.protected(&[&command, &wrapped(&command)]);
+    }
+    for command in around("rm -rf ~").iter().chain(&around("rm -rf /")) {
+        assert!(is_critical(&fx, command) && is_critical(&fx, &wrapped(command)), "{command:?}");
+    }
+}
+
 #[test]
 fn scripts_written_with_quotes_and_braces() {
     for shell in SHELLS {

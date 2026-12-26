@@ -10,7 +10,7 @@ use crate::bash_script::ShellKind;
 use crate::permission::protected::visited;
 
 /// 片段、對應的結尾，以及出現的比重。
-const PIECES: [(&str, &str, usize); 44] = [
+const PIECES: [(&str, &str, usize); 46] = [
     ("'", "'", 6),
     ("\"", "\"", 6),
     ("`", "`", 2),
@@ -55,6 +55,8 @@ const PIECES: [(&str, &str, usize); 44] = [
     ("$[", "]", 1),
     ("${X", "}", 1),
     ("; mm\n", "", 2),
+    ("$'\\x24(mm)'", "", 1),
+    ("$'a[\\x24(mm)]'", "", 1),
 ];
 
 struct Writer(Dice);
@@ -131,8 +133,9 @@ impl Writer {
     fn braced(&mut self) -> String {
         const OPERATORS: [&str; 24] =
             [":-", "-", ":=", "=", ":+", "+", ":?", "?", "#", "##", "%", "%%", "/", "//", "/#", "/%", "^", "^^", ",", ",,", ":", "@", "[", "!"];
-        const INSIDE: [&str; 21] = [
-            "'", "'", "'", "\"", "\"", "\"", "}", "}", "\\'", "\\\"", "\\}", "\\", "a", " ", "$(mm)", "`mm`", "/", "{", "${X:-", "$'", "#",
+        const INSIDE: [&str; 23] = [
+            "'", "'", "'", "\"", "\"", "\"", "}", "}", "\\'", "\\\"", "\\}", "\\", "a", " ", "$(mm)", "`mm`", "/", "{", "${X:-", "$'", "#", "$'\\x24(mm)'",
+            "$'a[\\x24(mm)]'",
         ];
         let name = self.0.pick(&["X", "X", "X", "Y", "1", "@"]);
         let operator = self.0.pick(&OPERATORS);
