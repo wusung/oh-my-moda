@@ -113,3 +113,9 @@
 - **執行方式：** platform 更新分支（`git merge main`，不 rebase、不 force），推送後 CI 以新 merge ref 重跑；綠燈後由 pr-merge 合併。
 - **#838、#841：** 維持不合，裁決同前。
 - **Done：** 不授權直接合併；待 platform 更新分支、CI 綠後合併。
+
+### 結案：D-220 已合入（lead，2026-12-26）
+- platform 通知 PR #844 合入：merge `12b7f96392f9`；報告 `f236d9196`（`docs/test-reports/D-220.md`、`docs/qa/D-220.md`）。lead 核對：兩者皆在 main 內；`gh pr view 844` → MERGED。
+- worktree `D-220-swe-20262457` 與分支已移除（`git worktree list`、`git branch --list` 皆無）。platform 更正：移除前查到的殼層已結束，移除檢查通過，非未完成。
+- **backlog 狀態：** 維持 In Progress（合入≠Deployed）。部署後由 PM 標 Deployed，lead 不改。
+- **Done：** D-220 合入結案；待部署後 PM 判定。

@@ -41,3 +41,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-289` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #846 review agent FAIL（head 31ddce765c2e7dc944af86fffa9fa30c8e42cc4f）
+**來源：** 任務分支 `D-289-swe-20262462` 的 PR #846 review agent FAIL（head 31ddce765c2e7dc944af86fffa9fa30c8e42cc4f），PR https://github.com/wusung/oh-my-moda/pull/846
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-289｜實作缺陷｜相對路徑 `cd` 到本 worktree 子目錄後的寫入一律被誤拒（靜態追程式碼，未執行）。輸入:cwd 為 linked worktree w1 根目錄，執行 `cd oh-my-moda && cargo test`（`cd oh-my-moda && git commit -am x`、`cd oh-my-moda && echo x > f` 同類）。結果:`permission denied: worktree isolation cannot determine the write target of 'oh-my-moda'`；預期放行，目標在 w1 內，修改前也放行。原因:`worktree_access/bash_targets.rs:152` 將 `cd` 目標存入 `Cwd::Changed`，`:294` 再以 `classify` 判定該目標，`:185` 把 Changed 狀態下的所有相對路徑（含 `cd` 的目標本身）列為 `Target::Dynamic`；`bash_targets/tests.rs:231` 的斷言固定了此行
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-289` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

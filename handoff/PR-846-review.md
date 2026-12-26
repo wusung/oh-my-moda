@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-846-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 31ddce765c2e7dc944af86fffa9fa30c8e42cc4f
+**Review：** FAIL
+
+- D-289｜實作缺陷｜相對路徑 `cd` 到本 worktree 子目錄後的寫入一律被誤拒（靜態追程式碼，未執行）。輸入：cwd 為 linked worktree w1 根目錄，執行 `cd oh-my-moda && cargo test`（`cd oh-my-moda && git commit -am x`、`cd oh-my-moda && echo x > f` 同類）。結果：`permission denied: worktree isolation cannot determine the write target of 'oh-my-moda'`；預期放行，目標在 w1 內，修改前也放行。原因：`worktree_access/bash_targets.rs:152` 將 `cd` 目標存入 `Cwd::Changed`，`:294` 再以 `classify` 判定該目標，`:185` 把 Changed 狀態下的所有相對路徑（含 `cd` 的目標本身）列為 `Target::Dynamic`；`bash_targets/tests.rs:231` 的斷言固定了此行為。此為刪掉既有行為，且違反 FR-189-24「路徑須處理……相對路徑，以及前面的 `cd`」與 FR-189-22（手動進入的會話只禁止寫入其他 linked worktree），影響所有在 linked worktree 內工作的會話。修正方向：可靜態確定的相對 `cd` 依序接在外層 cwd 後解析，再交 `write_denial` 判定；`cd sub && git reset --hard`、`cd sub && echo x > f` 放行，`cd ../w2 && git reset --hard` 拒絕，各補一測。
+
+**備註：**
+- `find . -name '*.orig' -exec rm {} \;` 在本 worktree 內會因 `{}` 判為動態而拒絕（`bash_targets/tests.rs:83` 固定此行為）；搜尋根目錄已另行判定，可考慮略過 `{}`。
+- 未列入 `WRAPPERS` 的前綴（`doas`、`flock <相對鎖檔>`、`busybox`）與 `function f { rm <w2>/f; }` 寫法，修改前會拒絕、修改後放行（靜態推斷，屬少見寫法）。
+- FR-189-24 要求沿用 `permission/bash_files.rs` 的 `files()`，本 PR 依 `handoff/D-289-lead.md` 裁決另寫解析器；REQ-189 條文宜同步（含無法解析目標改為 fail-closed）。
