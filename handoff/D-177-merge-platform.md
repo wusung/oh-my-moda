@@ -28,3 +28,5 @@ CI FAIL（run 51986744794），單一項目 `ommd::commands::doctor::tests::doct
 - 本機：`cargo check --workspace --tests` 通過；`doctor_emits_report_warnings` 測試通過。
 
 只修本任務的問題；未碰 REQ-167／REQ-004 條文、未碰去重與 `/goal` 既有正確行為。
+
+**已合入：** PR #868 653d9003b2d1adcc29f5663e4bbb4977a547102e（pr_merge.py）

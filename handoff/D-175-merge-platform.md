@@ -25,3 +25,5 @@ fdf868406 D-175: 閘門 any-true-wins 擴展至所有非 managed 層並補齊驗
 - 全部未設或全為 false 時行為不變，無閘門警告。
 - cargo test -p oh-my-moda-config --test permission_gate：23 passed。
 - python3 -I scripts/py/module_lint.py：MODULE-LINT OK 1099，baseline 未調高。
+
+**已合入：** PR #879 5d7ffb685f95d6880e0151509a5c06c4fbfc0b73（pr_merge.py）
