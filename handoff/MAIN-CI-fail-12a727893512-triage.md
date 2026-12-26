@@ -25,3 +25,5 @@
 4. 裁決與派出的單寫在本單 Reply。
 
 ## Reply
+
+**需根因調查（不以偶發結案）：** D-301（`0ecdada10`，`create_dir_all` 重試，避免背景會話與父行程刪空目錄競爭）已合入 main 且在失敗 commit 12a727893512 的 ancestry 中（`14de914c0903..12a727893512` 範圍內，第 18 列），但 `d235_worktree_state::l11_parallel_sessions_do_not_interfere` 仍在 run 51998517693 失敗。此為新測試（非 the_supervisor_registers_its_working_directory），但 D-301 觸及同一區塊（`crates/oh-my-moda-cli/src/active_registry.rs` 並行 `register_in`／`remove_created_dirs`），且測試兩平行會話共用同一 Repos 與登記目錄。D-301 重試可能不足以涵蓋所有競態路徑，非偶發，需修正。寫 `handoff/MAIN-CI-fail-12a727893512-verify-fail.md`，推進器規則 10 以 `swe-fix-start.sh` 從 origin/main 開 swe（或 `main_broken.py fix-dispatch` 自動開）。
