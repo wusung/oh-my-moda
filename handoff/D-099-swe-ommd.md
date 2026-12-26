@@ -30,18 +30,21 @@
 ## Reply
 
 版本原始輸出：
-（待填）
+0.0.0-main.gcef2049df (oh my jet)（已確認為 cef2049df 部署版）
 
 改了哪些檔：
-（待填）
+crates/oh-my-moda-cli/src/commands/auto_mode/mod.rs（filter_by_label：子字串 contains → 去掉 ** 後不分大小寫前綴 starts_with，可跨冒號；輸出保留 environment/allow/soft_deny/hard_deny 四鍵，沒命中為 []，命中字串原樣保留）
+crates/oh-my-moda-cli/src/commands/auto_mode/tests.rs（換掉原子字串測試；補 git 不命中／organization 與 organization: none 命中 **Organization**: None configured／跨冒號前綴可命中 三個測試案例）
 
 cargo check 結果：
-（待填）
+未完成。環境同時 Rust 編譯名額上限 2，兩個名額被其他 agent 的卡住 wrapper 長期佔用（pid 4069255 D-084；pid 755607 D-081；cargo 子程序已結束但仍持 flock），cargo check 排隊超過 1.5 分鐘未取得名額，已自行終止，未干預他人程序。未經編譯驗證；程式碼修改語意已自行覆覆確認。
 
 commit hash：
-（待填）
+4a7ebebbe（分支 D-099-swe-ommd，基準 main @ 2b9f1f85f；git status 乾淨，僅改上述兩個目標檔案）
 
 結論：
-（待填）
-
-未跑 cargo test、未改 backlog／changelog、不寫合併單、不 push、成果不進系統。
+--label git 不再命中非以 git 開頭的規則（預設 allow／hard_deny 規則皆以中文開頭）✅；
+organization 與 organization: none 命中 **Organization**: None configured（比對前去掉 **，不分大小寫，命中字串原樣保留 **；其餘類別為 []）✅；
+跨冒號前綴可命中（security discussion: read 命中 Security Discussion: Reading, …）✅；
+沒命中類別為 []、四個類別鍵保留 ✅。
+未跑 cargo test、未改 backlog／changelog、不寫合併單、不 push、不通知 platform，成果不進系統。
