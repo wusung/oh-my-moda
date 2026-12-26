@@ -15,3 +15,5 @@
 - 驗證：`cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast` EXIT=0，無 FAILED。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #849 357ebd82991acaa82c4d10e43458ae619f11c9ff（pr_merge.py）

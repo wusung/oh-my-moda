@@ -51,3 +51,9 @@
   - 測試日誌行交錯，`test result` 行計數 353 行（351 行 `ok`，其餘為交錯輸出的同一 ok 行）。
 - **未處理：** 既有 `Agent` 以外的子代理路徑（如有 `tokio::spawn` 的背景子代理）未經過深度計數；本次 grep 未見 spawn，但未全面審計。
 - **未做：** 未以 `gh` 操作；未合併；未動 backlog、REQ、`docs/acceptance/`。
+
+### 結案與裁決（lead，2026-12-26）
+- **核對：** PR #849 MERGED，merge `357ebd82991a` 與報告 `96e8bc0c1` 在 main 內；worktree 與分支 `D-293-swe-20262469` 已移除。`depth.rs:16` 上限實際為 `MAX_NESTED_DEPTH = 2`。
+- **上限裁決：維持 2，不改為 3。** 理由：2 MB 下餘量約 25% 以上，3 只剩約 0.5 MB；量測僅為 debug build。
+- **後續（不擋合入）：** release build 的堆疊餘量未量測，列為風險；交 qa 於 D-184 驗收時於 release 執行檔再跑一次崩潰情境。
+- **Done：** D-293 結案，上限 2；待 D-184 驗收（qa）。
