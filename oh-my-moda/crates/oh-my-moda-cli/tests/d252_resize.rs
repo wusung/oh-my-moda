@@ -157,8 +157,11 @@ fn while_asking() {
         if in_text {
             term.send("\r");
         } else {
-            term.send("\x7f\x7f"); // 清空草稿，過了冷卻時間才能回答
-            std::thread::sleep(Duration::from_millis(700));
+            term.send("\x7f\x7f"); // 清空草稿
+            // 冷卻自程式真正清空草稿時起算（stdin_gate/menu.rs COOLDOWN 500 ms）；看到輸入列已空，清空必已發生，
+            // 之後再等 500 ms 才能保證冷卻已過。不依賴送出後的固定時間。
+            term.wait("草稿已清空", |s| s.lines().iter().any(|l| l == "❯"));
+            std::thread::sleep(Duration::from_millis(500));
             assert!(!sb.ran("made"));
             term.send("1");
         }
