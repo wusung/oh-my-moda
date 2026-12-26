@@ -155,6 +155,28 @@ impl Writer {
     }
 }
 
+/// 擴充樣式與兩個字元以上的 here-doc 分隔字（修正輪 6）；第 6 次退回的兩例都由這些片段組成。
+fn extended(writer: &mut Writer) -> String {
+    const PATTERN: [&str; 24] =
+        ["@(", "!(", "?(", "*(", "+(", ")", ")", ")", "|", "#", " #", " ", "\n", ";", "; mm\n", "\nmm\n", "a", "'", "\"", "$(mm)", "`mm`", "[", "]", "${X:-"];
+    const BODY: [&str; 20] = [
+        "EOF", "EO", "F", "\\\n", "\\\n", "\n", "\n", "\nEOF\n", "\nEO\\\nF\n", "# ", "\\", "mm", "\nmm\n", "a", " ", "\t", "'", "$(mm)", "`mm`", "${X:-",
+    ];
+    let dice = &mut writer.0;
+    let mut mixed = |items: &[&'static str], most: usize| (0..1 + dice.roll(most)).map(|_| dice.pick(items)).collect::<String>();
+    let (pattern, body, rest) = (mixed(&PATTERN, 9), mixed(&BODY, 9), mixed(&BODY, 5));
+    let on = writer.0.pick(&["shopt -s extglob\n", "shopt -s extglob\n", "shopt -s extglob; ", "shopt -u extglob\n", ""]);
+    let (delimiter, end) = [("<<EOF", "EOF"), ("<<EOF", "EOF"), ("<<-EOF", "\tEOF"), ("<<'EOF'", "EOF"), ("<<\"EOF\"", "EOF"), ("<<\\EOF", "EOF"), ("<<E\\\nOF", "EOF")][writer.0.roll(7)];
+    let after = writer.0.pick(&["\n", ";", "; ", " & ", " | "]);
+    match writer.0.roll(8) {
+        0..=2 => format!("{on}a {pattern}{after}mm\n{}", writer.0.pick(&["", ")", "'", "\n)"])),
+        3 => format!("{on}[[ a == {pattern} ]]{after}mm\n{}", writer.0.pick(&["", ")", " ]]"])),
+        4 => format!("{on}case a in {pattern}) a;; esac{after}mm\n"),
+        5 | 6 => format!("a {delimiter}\n{body}\n{end}\nmm\n{rest}"),
+        _ => format!("{on}a {delimiter} {pattern}\n{body}\n{end}\n{rest}"),
+    }
+}
+
 /// `$x mm`、`${x}mm`、`mm$x` 在 `x` 是空的時候會執行 `mm`，`${x:-mm}` 也是；deny 不解析變數，由 D-220 處理。
 /// 把這些 `mm` 換成別的名稱；剩下的 `mm` 若仍執行，就是真的漏擋。
 ///
@@ -192,12 +214,16 @@ fn compare(shell: &[&str], kinds: &[ShellKind], seed: u64, rounds: usize, write:
     let batch = Batch::new();
     let mut writer = Writer(Dice(seed));
     let denied = rules(&["Bash(mm *)"]);
+    // 反方向：只有 `mm` 沒有規則時，執行 `mm` 的命令不得放行
+    let granted = rules(&["Bash(a *)", "Bash(shopt *)", "Bash(E *)", "Bash(ww *)"]);
+    let allows = |command: &str, kind: ShellKind| matches!(judge(kind, &granted, &[], &[], command, None).decision, RuleDecision::Allow(_));
+    let (mut allowed, mut freed) = (0, Vec::new());
     let (mut ran, mut unclear, mut excess, mut wrong) = (0, 0, 0, Vec::new());
     let caught = |command: &str, kind: ShellKind| visited(command, kind).iter().any(|name| name == "mm");
     // 漏擋只可能是沒有擋下的命令；只執行這些，可以多試幾倍
     let misses_only = std::env::var_os("OMMD_TEST_MISSES").is_some();
     let decide = |command: &str, kind: ShellKind| judge(kind, &[], &[], &denied, command, None).decision;
-    let suspect = |c: &str| kinds.iter().any(|kind| !matches!(decide(c, *kind), RuleDecision::Deny(_)) || !caught(c, *kind));
+    let suspect = |c: &str| kinds.iter().any(|kind| !matches!(decide(c, *kind), RuleDecision::Deny(_)) || !caught(c, *kind) || allows(c, *kind));
     let mut left = rounds;
     while left > 0 {
         let commands = (0..left.min(500)).map(|_| write(&mut writer)).filter(|c| batch.isolated || !may_define_a_function(c));
@@ -205,6 +231,12 @@ fn compare(shell: &[&str], kinds: &[ShellKind], seed: u64, rounds: usize, write:
         left -= left.min(500);
         for (command, executed) in commands.iter().zip(batch.run(shell, &commands)) {
             for kind in kinds {
+                if allows(command, *kind) {
+                    allowed += 1;
+                    if executed {
+                        freed.push(format!("{kind:?} {command:?}"));
+                    }
+                }
                 match (executed, decide(command, *kind)) {
                     (true, RuleDecision::Deny(_)) => ran += 1,
                     (true, RuleDecision::Ask(_)) => unclear += 1,
@@ -218,6 +250,8 @@ fn compare(shell: &[&str], kinds: &[ShellKind], seed: u64, rounds: usize, write:
             }
         }
     }
+    freed.sort_by_key(String::len);
+    assert!(freed.is_empty(), "{} 個不該放行，最短的幾個：\n{}", freed.len(), freed[..freed.len().min(40)].join("\n"));
     let found = wrong.len();
     // 兩次分別是 `X` 沒有值與有值
     wrong.retain(|(_, _, command)| {
@@ -229,7 +263,7 @@ fn compare(shell: &[&str], kinds: &[ShellKind], seed: u64, rounds: usize, write:
     });
     let later = found - wrong.len();
     let mut wrong: Vec<String> = wrong.into_iter().map(|(kind, what, command)| format!("{kind:?} {what} {command:?}")).collect();
-    println!("{shell:?} {seed}: {rounds} 個命令，執行後擋下 {ran}、看不懂 {unclear}、D-220 {later}、沒有執行也擋下 {excess}、漏擋 {}", wrong.len());
+    println!("{shell:?} {seed}: {rounds} 個命令，執行後擋下 {ran}、看不懂 {unclear}、D-220 {later}、沒有執行也擋下 {excess}、放行 {allowed}、漏擋 {}", wrong.len());
     wrong.sort_by_key(String::len);
     assert!(wrong.is_empty(), "{} 個漏擋，最短的幾個：\n{}", wrong.len(), wrong[..wrong.len().min(40)].join("\n"));
     assert!(misses_only || ran + unclear > rounds / 100, "執行的命令太少：{ran} {unclear}");
@@ -268,4 +302,19 @@ fn posix_bash_agrees_on_braces() {
 #[test]
 fn dash_agrees_on_braces() {
     compare(&DASH, &[ShellKind::Sh], 10, ROUNDS, Writer::braced);
+}
+
+#[test]
+fn bash_agrees_on_extended_patterns_and_long_delimiters() {
+    compare(&BASH, &[ShellKind::Bash, ShellKind::Sh], 11, ROUNDS, extended);
+}
+
+#[test]
+fn posix_bash_agrees_on_extended_patterns_and_long_delimiters() {
+    compare(&POSIX, &[ShellKind::Bash, ShellKind::Sh], 12, ROUNDS, extended);
+}
+
+#[test]
+fn dash_agrees_on_extended_patterns_and_long_delimiters() {
+    compare(&DASH, &[ShellKind::Sh], 13, ROUNDS, extended);
 }

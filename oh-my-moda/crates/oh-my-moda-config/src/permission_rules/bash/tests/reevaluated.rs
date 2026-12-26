@@ -389,3 +389,30 @@ fn mentions_are_not_commands() {
         assert_eq!(sandbox.check(command, &["aa"]), Ok((false, 0)), "{command:?}");
     }
 }
+
+/// 第 6 次退回：括號內的 `#`、換行不是註解與分隔；here-doc 的分隔字由接續的兩行組成，或只是接續前一行。
+#[test]
+fn extended_patterns_and_continued_delimiters_are_unclear() {
+    const COMMANDS: [&str; 7] = [
+        "shopt -s extglob\naa @( #); bb\n)",
+        "shopt -s extglob; aa +(  #);bb\n\n)",
+        "cat <<EOF\nEO\\\nF\n# \\\nbb\nEOF",
+        "cat <<EOF\nx\\\nEOF\n'\nEOF\nbb\naa '",
+        "cat <<-EOF\n\tEO\\\nF\n# \\\nbb\n\tEOF",
+        "cat <<EOF\nE\\\nO\\\nF\n# \\\nbb\nEOF",
+        "cat <<EOF\n\\\nEOF\n# \\\nbb\nEOF",
+    ];
+    for shell in [ShellKind::Bash, ShellKind::Sh] {
+        let sandbox = Sandbox::new(shell);
+        for command in COMMANDS {
+            let (allowed, _) = sandbox.check(command, &["aa", "cat"]).unwrap_or_else(|e| panic!("{shell:?}：{e}"));
+            assert!(!allowed, "{shell:?} {command:?}");
+            let denied = judge(shell, &[], &[], &rules(&["Bash(bb *)"]), command, None).decision;
+            assert!(matches!(denied, RuleDecision::Deny(_) | RuleDecision::Ask(_)), "{shell:?} {command:?}");
+        }
+    }
+    // 一般寫法仍解析得出來
+    for command in ["aa <<EOF\nx \\\ny\nEOF", "aa <<'EOF'\nEO\\\nF\nEOF", "aa <<EOF\nx\\\\\nEOF", "aa <<EOF\nx \\\nEOF y\nEOF", "shopt -s extglob; aa p", "aa @(p)"] {
+        assert!(crate::bash_script::readings(command, ShellKind::Bash)[0].parsed.is_ok(), "{command:?}");
+    }
+}

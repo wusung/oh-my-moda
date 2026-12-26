@@ -90,7 +90,12 @@ pub fn parse(command: &str) -> (Vec<Item>, Result<(), Broken>) {
 fn parse_as(command: &str, syntax: Syntax) -> (Vec<Item>, Result<(), Broken>) {
     let mut items = Vec::new();
     let result = Parser::new(command, 0, syntax).script(&mut items, End::Text);
-    (items, result)
+    (items, if has_extended_patterns(command) { Err(Broken) } else { result })
+}
+
+/// 啟用 `extglob` 後，`@( #)` 括號內的 `#`、換行與 `;` 不再是註解與分隔；這裡不解析，視為看不懂。
+fn has_extended_patterns(command: &str) -> bool {
+    command.contains("extglob") && ["@(", "!(", "?(", "*(", "+("].iter().any(|start| command.contains(start))
 }
 
 /// 只找出 `text` 中會執行的命令，不理會引號：bash 把文字當成算式計算時，單引號內的命令替換也會執行。
@@ -372,6 +377,8 @@ impl Parser {
     fn heredoc_bodies(&mut self, out: &mut Vec<Item>) -> Result<(), Broken> {
         for doc in std::mem::take(&mut self.heredocs) {
             let mut body = String::new();
+            // 前面各行以反斜線接續到這一行的內容
+            let mut joined: Option<String> = None;
             loop {
                 if self.at(0).is_none() {
                     return Err(Broken);
@@ -384,8 +391,21 @@ impl Parser {
                     return Err(Broken);
                 }
                 self.pos += (len + 1).min(rest.len());
-                let shown = if doc.strip_tabs { line.trim_start_matches('\t') } else { &line };
-                if shown == doc.end {
+                let ends = |line: &str| if doc.strip_tabs { line.trim_start_matches('\t') == doc.end } else { line == doc.end };
+                if !doc.quoted {
+                    // bash 先接續再比對分隔字，dash 相反；結尾的位置不同時視為看不懂
+                    let whole = joined.as_deref().map(|before| format!("{before}{line}"));
+                    if whole.as_deref().is_some_and(|whole| ends(whole) || ends(&line)) {
+                        return Err(Broken);
+                    }
+                    let continues = line.chars().rev().take_while(|c| *c == '\\').count() % 2 == 1;
+                    self.heredoc_work += whole.as_ref().map_or(0, String::len);
+                    joined = continues.then(|| whole.unwrap_or_else(|| line.clone())).map(|mut whole| {
+                        whole.pop();
+                        whole
+                    });
+                }
+                if ends(&line) {
                     break;
                 }
                 body.push_str(&line);

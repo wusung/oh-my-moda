@@ -76,6 +76,19 @@ fn text_run_later_inside_scripts() {
     fx.protected(&["sh -c 'eval \"$1\"' _ 'touch .git/x'", "x='touch .git/x' sh -c 'eval \"$x\"'", "sh -c \"sh -c 'cd .git; eval \\\"touch x\\\"'\""]);
 }
 
+/// 第 6 次退回的兩種寫法（`@` 在測試中代表暫存目錄，改用 `+(`），直接執行與寫在 `-c` 腳本中。
+#[test]
+fn commands_after_unclear_patterns_and_delimiters() {
+    let fx = fixture();
+    let around = |inner: &str| [format!("shopt -s extglob\necho +( #); {inner}\n)"), format!("cat <<EOF\nEO\\\nF\n# \\\n{inner}\nEOF")];
+    for command in around("touch .git/x").iter().chain(&around("echo x > .git/x")) {
+        fx.protected(&[command, &wrapped(command)]);
+    }
+    for command in around("rm -rf ~").iter().chain(&around("rm -rf /")) {
+        assert!(is_critical(&fx, command) && is_critical(&fx, &wrapped(command)), "{command:?}");
+    }
+}
+
 #[test]
 fn scripts_written_with_quotes_and_braces() {
     for shell in SHELLS {
