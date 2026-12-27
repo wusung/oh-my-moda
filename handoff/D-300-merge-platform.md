@@ -38,3 +38,5 @@ cc4374b9b fix: D-300 修正 stdin_gate 高負載吞鍵缺陷
 - Commit：cc4374b9b（只加 9 指定檔案，不 git add ./-A/-u，不 -c user.name）。
 
 **本質：** 產品在忙碌時吞鍵（使用者可見缺陷），非測試時序問題。修正根因：畫面顯示可操作的時間點必須晚於最後一次丟棄輸入。
+
+**已合入：** PR #899 ac860ccca21d7087bf42e85e27e72e46f74f44cd（pr_merge.py）
