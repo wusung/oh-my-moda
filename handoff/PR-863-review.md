@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-863-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 4ec44cd63831eb2f18c0a9e7c0d361fb351ab4ef
+**Review：** PASS
+
+判定摘要：D-294（PR #863）共 6 檔、134 新增／4 刪除，未碰 scripts／hooks／.claude／.github／AGENTS.md，無備份暫存檔、無巢狀重複目錄、無衝突標記、無憑證。核心改動 user_messages.rs：push_mid_turn_messages 將工具執行期間排入的多則一般訊息合併為一則 user 訊息（單一 MID_TURN_NOTE 區段），與工具結果併入下一個模型請求、屬同一個回合，符合 REQ-308 FR-308-10（隨工具結果放進下一個請求；訊息不改變權限判定、不當核准）。loop_.rs 新增 #[cfg(test)] mod tests_d294；tests.rs 將 TestTool 改為 pub(super) 並移除一空行（module_lint 行數 970→969，baseline 不變）。新測試 tests_d294.rs 在 BypassPermissions 下真實執行 TestTool，斷言第二個請求同時含 m1、m2 與工具結果 "Processed: hello"，且僅出現一次 user 訊息區段，修正先前依賴 DontAsk 拒絕訊息碰巧通過、未實際驗證 FR-308-10 的缺陷。cargo test -p oh-my-moda-agent --lib 全通過（756 passed，含新測試）；module_lint MODULE-LINT OK 1106；5 個既有 integration test target 失敗（d089_thinking、d198_queue_edges、doctor、d106_default_retry、d115_redirect_key_guard）為與 D-294 無關之既存問題，不列為本 PR 缺陷。create_d294_tab.sh、docs/notes/swe/D-294.md 為任務相關的 tab 建立腳本與 swe 筆記，不影響建置。
+
+備註：
+- tests_d294.rs 匯入 `use std::any::Any;` 未被引用，僅屬編譯警告層級，不影響正確性，建議後續移除。
