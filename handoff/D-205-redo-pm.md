@@ -27,3 +27,11 @@ PR 只有 `-p` 恢復截斷的整合測試。以下沒有測試：互動模式�
 3. 在本單 Reply 寫 `**Done：** <commit>`。
 
 ## Reply
+
+pm 已執行 Steps 1、3（2026-12-27，commit 99b0e55a9，僅改 `oh-my-moda/docs/requirements/backlog.md`）：
+
+1. **D-205**：`In Progress → Redo`，備註引用本單絕對路徑（`/home/ubuntu/Workspace/oh-my-moda/handoff/D-205-redo-pm.md`），並寫入 lead 技術裁決的 Redo 範圍（壓縮函式回傳實際移除則數與 token 數、補 autocompact_history 單元測試、補互動 PTY 與 `-p` 整合測試、PTY 畫面確認、不改移除行為）；swe-ommd 的 In Progress 註記（D-205-swe-20262525）已作廢。
+2. **Redo 派工**：由推進器自動派工，不必通知 lead（pm 未另行派工）。
+3. **Commit**：`99b0e55a9`，指定 `docs/requirements/backlog.md`，未碰其他檔，帶 `Co-Authored-By` trailer。
+
+**Done：** 99b0e55a9

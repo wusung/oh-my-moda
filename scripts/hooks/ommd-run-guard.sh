@@ -22,7 +22,7 @@ jq -e 'type=="object"' >/dev/null 2>&1 <<<"$in" || { echo "ommd-run-guard：jq �
 c=$(jq -r '.tool_input.command // empty' <<<"$in")
 bg=$(jq -r '.tool_input.run_in_background // false' <<<"$in")
 # 快速放行：原字串沒有 m、\、glob 字元就不可能拼出或展開成 ommd/omd（$'\x6d' 這類跳脫含 \，一律詳查）
-[[ $c == *[mM\\*?[]* ]] || exit 0
+[[ $c == *[mM\\*?[]* || $c == *kill* ]] || exit 0
 deny() { hook_deny ommd-run "" "$c" "已攔截：$1 規定：執行 ommd/omd 一律 \`timeout 60 <ommd 指令> </dev/null 2>&1 | head -200\`（互動模式用 printf 餵輸入時同樣要 timeout＋head；每個 ommd 呼叫各自緊接 timeout），只在沙盒、前景執行，不得 run_in_background、\`&\`、nohup／setsid。原因：ommd 互動模式讀到 EOF 不結束會無限輸出（缺陷 D-002），2026-12-04 曾寫出 5.4G 檔案造成主機 OOM。"
 }
 # is_ommd <字>：basename 是 ommd/omd，或 brace／glob 展開後可能是（只對安全字元集合做 brace 展開，不執行任何東西）
@@ -35,6 +35,8 @@ is_ommd() {
     [[ ommd == $x || omd == $x ]] && return 0; done
   return 1
 }
+# pkill／killall 的樣式比對得到下列常駐行程或別人的 cargo test 就擋（起因 2026-12-27：qa 執行 pkill -f "ommd"，10 次停掉工作中的 ommd、狀態回報與回歸）
+LIVE=$'/home/u/.cargo/bin/ommd --model\nommd\nbash /w/oh-my-moda/scripts/ommd-agent-report.sh\npython3 -I /w/oh-my-moda/scripts/py/regress_home_guard.py run\nclaude\ncargo test --workspace --no-fail-fast'
 hook_lex "$c"
 BG=' nohup setsid coproc systemd-run '
 found=0; mention=0; detach=0
@@ -47,6 +49,9 @@ for ((k = 0; k < HCN; k++)); do
   cmd=${HW[HH]:-}
   case ${cmd##*/} in disown|tmux|screen|at|batch|script|daemonize|nohup|setsid|systemd-run) detach=1 ;; esac
   for b in $HCHAIN; do [[ $BG == *" $b "* ]] && detach=1; done
+  if [[ ${cmd##*/} =~ ^(pkill|killall)$ && " ${HW[*]} " != *" -P"* ]]; then
+    for w in "${HW[@]:HH+1}"; do [[ $w != -* ]] && grep -qE -- "$w" <<<"$LIVE" 2>/dev/null && hook_deny ommd-run "" "$c" "已攔截：\`${cmd##*/} $w\` 的樣式太寬，會停掉其他分頁正在用的 ommd、claude、回歸或 cargo test。只停自己啟動的程式：啟動時記下 PID（\`P=\$!\`）再 \`kill \"\$P\"\`，或用含自己沙盒完整路徑的樣式。"; done   # 每個參數都查：選項值（-u ubuntu、-s KILL）後面才是樣式
+  fi
   is_ommd "$cmd" || continue
   found=1
   seg="${HW[*]}"; seg=${seg:0:80}

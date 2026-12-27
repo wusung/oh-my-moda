@@ -1,40 +1,47 @@
 **Task ID:** D-205
-**PR:** #900 https://github.com/wusung/oh-my-moda/pull/900
-**分支：** D-205-swe-20262525
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-205-swe-20262525
-**Head：** 0ed3886f0a87b0cbafba41e11e5fe8147a691e2c
-**標題：** 對話內容被移除時顯示提示（預算截斷與自動壓縮）
-**開立：** task_pr.py 2026-12-27 14:03:36（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #903 https://github.com/wusung/oh-my-moda/pull/903
+**分支：** D-205-swe-20262530
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-205-swe-20262530
+**Head：** 801fcc835db69dffa4c766eb491dffaf1f167757
+**標題：** Redo autocompact notice uses actual removed counts
+**開立：** task_pr.py 2026-12-27 17:06:39（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-D-205：對話內容被移除時顯示提示（預算截斷與自動壓縮）
+**Task ID:** D-205（Redo：驗收失敗退回）
 
-範圍（僅補提示，不改移除行為；根本修正歸 SA-347/v0.12.0）：
-(1) 恢復時因預算移除訊息，說明移除幾則、約多少 token，並提示可用 OMMD_HISTORY_BUDGET 調高；
-(2) 自動壓縮移除訊息時，說明移除幾則且沒有保留摘要。
-互動模式顯示在對話區（stdout），`-p` 寫到 stderr，stdout 與結束碼不變；不印出對話內容。
-(3) docs/usage.md 說明兩個門檻與調整方式。
+**分支:** D-205-swe-20262530
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-205-swe-20262530
+**派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/D-205-swe-20262530.md
 
-變更檔案：
-- oh-my-moda/crates/oh-my-moda-agent/src/agent.rs：新增 history_budget_notice_shown AtomicBool 欄位（每次恢復只顯示一次）
-- oh-my-moda/crates/oh-my-moda-agent/src/agent/history_injection.rs：預算截斷時印 stderr/stdout 提示
-- oh-my-moda/crates/oh-my-moda-agent/src/autocompact.rs：自動壓縮時印 stderr/stdout 提示
-- oh-my-moda/crates/oh-my-moda-agent/src/agent/history_injection/tests.rs：新單元測試
-- oh-my-moda/crates/oh-my-moda-agent/src/autocompact/tests.rs：新單元測試 autocompact_removed_count_and_tokens
-- oh-my-moda/crates/oh-my-moda-cli/tests/resume.rs：新增 D-205 stderr 斷言
-- oh-my-moda/docs/usage.md：新增「對話內容移除提示（D-205）」一節
-- docs/notes/swe/D-205.md：做法與測試結果
+**退回原因（lead 讀碼，PR #900 已合入）：**
+`autocompact_history` 以「壓縮前長度 − 壓縮後長度」計算移除則數。`compress_history` 把較舊的 N 則換成 1 條 `[context compressed]`，故：
+1. 移除 N 則時提示寫 N−1 則，與同一次壓縮的標記不一致。
+2. 只移除 1 則時差值為 0，完全沒有提示（驗收「都有提示且則數正確」不符）。
+3. token 數同樣少算摘要標記本身的量。
+既有單元測試 `autocompact_removed_count_and_tokens` 只斷言 `removed > 0`，且在測試內自行重算同一錯誤公式，未呼叫 `autocompact_history`，故漏檢。
 
-測試結果：
-- cargo test -p oh-my-moda-agent --lib history_injection：3 passed
-- cargo test -p oh-my-moda-agent --lib autocompact：20 passed
-- cargo test -p oh-my-moda-cli --test resume：17 passed
-- cargo check --workspace --tests：通過
-- python3 -I scripts/py/module_lint.py：MODULE-LINT OK 1107（baseline 未變）
+**`git log --oneline main..HEAD`:**
+801fcc835 D-205: Redo autocompact notice uses actual removed counts
 
-驗收：
-- 互動與 -p 各測恢復截斷與自動壓縮，都有提示且則數正確；沒有移除時不提示；恢復截斷每次恢復只提示一次（以 AtomicBool 保證）。
+**改了哪些檔與原因：**
+- `oh-my-moda/crates/oh-my-moda-agent/src/autocompact.rs`：`compress_history` 回傳 `(Vec<Generation>, removed_count, removed_tokens)` 的實際移除則數與 token 總和；`apply_autocompact`/`apply_with_window` 同樣回傳 `(changed, removed, removed_tokens)`；`autocompact_history` 用實際數字印提示，不再用 before/after 長度差。移除行為本身未變。
+- `oh-my-moda/crates/oh-my-moda-agent/src/autocompact/tests.rs`：將 `autocompact_removed_count_and_tokens` 改為呼叫 `apply_autocompact` 並斷言確切值；新增 `autocompact_removed_exact_multi`（移除 6 則、36 tokens）、`autocompact_removed_exact_one`（只壓縮 1 則時回傳 1 則、6 tokens）、`autocompact_removed_none_below_threshold`（無移除則數與 token 皆為 0）。
+- `oh-my-moda/crates/oh-my-moda-cli/tests/resume.rs`：新增 D-205 整合測試 5 項：`--print` 恢復截斷確切則數/token、自動壓縮確切則數/token（12 則、96 tokens）、無移除時無提示且結束碼 0、互動 PTY 恢復截斷提示只出現一次且輸入列未破壞、互動 PTY 自動壓縮確切則數/token（6 則、48 tokens）。
+- `docs/notes/swe/D-205.md`：追加 `## 2026-12-27 swe-20262530 Redo` 節（結果、根因、教訓）。
 
-TASKPR OPEN
+**驗收條件（對應退回原因）：**
+1. 由壓縮函式回傳實際移除則數與 token 數，提示與標記用同一份數字，不用長度差。✓
+2. 補 `autocompact_history` 測試：移除 1 則、多則、無移除；則數為確切值。✓（22 passed）
+3. 補整合測試：互動（PTY）與 `-p` 各測恢復截斷與自動壓縮，則數為確切值；無移除時不提示；`-p` stdout 與結束碼不變。✓（22 passed）
+4. 互動模式 PTY 畫面確認提示不破壞底部輸入列（`Goodbye!` 乾淨結束、兩回合皆得到回答）。✓
+5. 不改移除行為；恢復截斷的文字與次數限制維持現狀。✓
 
-**已合入：** PR #900 27463ccc0584797740218ad392f0b057c2307d0e（pr_merge.py）
+**本機驗證：**
+- `cargo check --workspace --tests`：通過
+- `cargo test -p oh-my-moda-agent --lib`：769 passed（autocompact 22 passed、history_injection 3 passed）
+- `cargo test -p oh-my-moda-cli --test resume`：22 passed
+- `cargo test --workspace --no-fail-fast`：受 D-205 影響的 crates 全綠；唯有 `oh-my-moda-model` 的 `d106_default_retry`、`d115_redirect_key_guard` 兩個既有網路/TLS 環境測試失敗，與本任務無關（未動該 crate）。
+
+不改移除行為；根本修正歸 SA-347（v0.12.0）。
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

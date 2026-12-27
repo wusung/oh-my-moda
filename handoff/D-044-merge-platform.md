@@ -1,38 +1,31 @@
 **Task ID:** D-044
-**PR:** #449 https://github.com/wusung/oh-my-moda/pull/449
-**分支：** D-044-swe-20261911
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-044-swe-20261911
-**Head：** 103cd7a437898460f6c6ca194c18cfb5b4b373e4
-**標題：** D-044: autoMode 規則改字串陣列（CC 格式），舊格式相容
-**開立：** task_pr.py 2026-12-20 06:43:55（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #902 https://github.com/wusung/oh-my-moda/pull/902
+**分支：** D-044-swe-20262532
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-044-swe-20262532
+**Head：** acffe0ca08c92c628e770006c8c0cae867350886
+**標題：** D-044: 撤回分類器接入 autoMode 規則（專案檔可放寬自動核准）
+**開立：** task_pr.py 2026-12-27 16:08:24（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-## D-044：settings `autoMode` 規則改為 Claude Code 格式（自然語言字串陣列）
+D-044 撤回 PR #901（merge f15533a7，分類器 prompt 接入 autoMode 字串規則），原因：
 
-- Task ID：D-044（defect，Medium，v0.9.0 線）
-- 分支：`D-044-swe-20261911`
-- worktree：/home/ubuntu/Workspace/oh-my-moda-wt/D-044-swe-20261911
-- 交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/D-044-swe-20261911.md
+1. 不可信 repo 的專案 autoMode.allow 會併入生效設定，放寬自動核准。
+2. 規則攤平成一串，失去 environment/allow/soft_deny/hard_deny 類別。
+3. allow 排在 soft_deny/hard_deny 前面，順序錯誤。
+4. $defaults 原樣送出。
 
-### git log --oneline main..HEAD
-```
-103cd7a43 D-044: autoMode 規則改字串陣列（對標 Claude Code），舊 struct 相容讀入
-```
+接線之後須在 D-191、D-192 合入後完成；逐類別標示；deny 優先於 allow；不送出未展開的 $defaults。
 
-### 改動檔與原因
-- `crates/oh-my-moda-config/src/auto_mode.rs`：分類改為 `Vec<AutoModeEntry>`；新增 `parse_section` 逐元素寬鬆解析（壞元素只略過並警告 `autoMode.<分類>[<索引>]`，其餘規則照常生效）；內建預設改成字串規則。
-- `crates/oh-my-moda-config/src/auto_mode/entry.rs`（新）：`#[serde(untagged)] AutoModeEntry { Text(String), Legacy(AutoModeRule) }`、`as_text()`；序列化一律輸出字串（Legacy 只讀不寫）。
-- `crates/oh-my-moda-config/src/settings.rs`：`section!("autoMode")` 換成同一行的 `parse_section` 呼叫（行數維持基準 1520）；re-export `AutoModeEntry`。
-- `crates/oh-my-moda-cli/src/commands/auto_mode/{mod.rs,defaults.rs}`：`--label` 改成不分大小寫的子字串比對規則字串（舊格式字串以 label 開頭，原本前綴比對的結果仍命中）。
-- 測試：`crates/oh-my-moda-config/tests/auto_mode_settings.rs`（新，(a) 字串無警告、(b) 舊格式轉字串、(c) 壞元素只略過、(d) 預設為字串陣列）、`config/src/auto_mode/tests.rs`（新）、`cli/src/commands/auto_mode/tests.rs`（改成字串規則）。
+Commit：
+- 676e06f0d Revert "Merge pull request #901 ..."（保留 "This reverts commit ..." 內文）
+- acffe0ca0 D-044: 撤回 autoMode 接線（PR #901）並補防護測試（docs/notes/swe/D-044.md、tests/d044_project_rules.rs）
 
-### 測試與實測證據
-- 修改前：`cargo test -p oh-my-moda-config --test auto_mode_settings` → `0 passed; 4 failed`；修改後 4/4 ok。
-- `cargo check --workspace --tests` → Finished（無 error）。
-- `cargo test --workspace --no-fail-fast`：只有 `oh-my-moda-agent --lib` 的 `tool::todo::tests::mark_complete_unknown_id_errors` 失敗。這是既有的並行競態：agent crate 本分支沒有改動，`--test-threads=1` 連跑 2 次都是 6/6 ok。其餘全部 ok。
-- `module_lint.py` → `MODULE-LINT OK 355`。
-- 實測（HOME 隔離）：settings `{"autoMode":{"environment":["Trusted repo: github.com/acme"],"soft_deny":["Never push to main"]}}` → `ommd auto-mode config` 列出兩條字串規則，沒有 `invalid type` 警告；舊格式＋壞元素 `42` → `["bash:ls（tool=bash, pattern=ls *）","Read files"]`。
+新增防護測試 crates/oh-my-moda-cli/tests/d044_project_rules.rs（user/project/custom settings x trusted/untrusted）：驗證分類器請求不攜帶任何 autoMode 規則標記；撤回前 4 失敗、撤回後 4 通過。
 
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+module_lint：MODULE-LINT OK 1108，baseline 未調高。
 
-**已合入：** PR #449 368586855bd181b3359d9b7d0483f8bdb01c30c0（pr_merge.py）
+開 PR 時本機整套測試（cargo test --workspace --no-fail-fast）尚未跑完（背景任務 bu10ebehs 進行中），未中止；CI 會跑同一套，結果待補進交接單 Reply。不合併，不直接執行 gh。
+
+TASKPR OPEN
+
+**已合入：** PR #902 ca853f31bd50d7454e6d0af437bd9d5577c24ac1（pr_merge.py）
