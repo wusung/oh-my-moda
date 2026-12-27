@@ -42,3 +42,5 @@ git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-051-swe-20262521 log --oneline ma
 - AC-051-02、AC-051-11：已記錄已知缺口，歸 SA-334（Pending，未派工）；本 redo 先行修正，PR 合併後 SA-334 可標記重複。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #892 211e46aa27358f9d296b7625fe4ce6b3d3438e8a（pr_merge.py）
