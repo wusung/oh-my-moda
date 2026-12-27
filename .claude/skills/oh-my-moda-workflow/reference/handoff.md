@@ -27,7 +27,7 @@
 1. Read <絕對路徑> offset N limit M
 2. Edit 同檔：old_string 從步驟 1 的 Read 輸出逐字複製 1～3 行
 3. Bash：git -C <worktree> commit -m "<TaskID>: <說明>" -- <檔案…>，貼真實輸出（commit 前先在 worktree 的 oh-my-moda/ 跑 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 都通過；CI 仍為最終判定）
-**Notes:** 不要載入任何 skill（本 skill oh-my-moda-workflow 例外）
+**Notes:** 不要載入任何 skill（本 skill oh-my-moda-workflow、rust-build-hygiene 例外）
 
 ## Reply
 ```
@@ -117,7 +117,7 @@
 - b. **中斷**：`herdr agent send-keys <pane> esc`，再 `herdr agent wait <pane> --timeout 60000`。
 - c. **檢查損害**：與備份 diff；被截斷就從備份還原刪掉的段落。
 - d. **空 pane**：`herdr pane run <pane> moda`，等 `herdr agent get` 顯示 idle 再派工。
-- e. **重派**：交接單寫成 `handoff/<TaskID>-<slug>.md`，prompt 只指向該檔，並附要逐字執行的完整 herdr 指令；明寫「不要載入任何 skill（例外：專案 skill oh-my-moda-workflow）」，對 Lead 另寫「不要自己編輯檔案」。
+- e. **重派**：交接單寫成 `handoff/<TaskID>-<slug>.md`，prompt 只指向該檔，並附要逐字執行的完整 herdr 指令；明寫「不要載入任何 skill（例外：專案 skill oh-my-moda-workflow、rust-build-hygiene）」，對 Lead 另寫「不要自己編輯檔案」。
 - f. **blocked**：先 `herdr agent read` 看對話框內容，不盲目回答；涉及權限或破壞性操作 → 問使用者。
 
 **責任與升級**
