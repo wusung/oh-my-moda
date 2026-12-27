@@ -330,3 +330,24 @@ fn test_report_creates_file_then_reports_reserved() {
     assert!(!out.contains("(created)"));
     assert!(out.contains("reserved"), "{out}");
 }
+
+// ---------------------------------------------------------------------------
+// D-246：綁定僅可在設定檔中驗證，尚未對輸入生效
+// ---------------------------------------------------------------------------
+
+#[test]
+fn test_report_states_bindings_not_yet_applied_to_input() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("keybindings.json");
+    let out = keybindings_report(&path).unwrap();
+    assert!(out.contains("(created)"), "{out}");
+    assert!(
+        out.contains("verifiable but not yet applied to input"),
+        "{out}"
+    );
+    assert!(
+        !out.contains("changes apply without restart"),
+        "{out}"
+    );
+    assert!(out.contains("No problems found."), "{out}");
+}
