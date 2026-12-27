@@ -6,7 +6,7 @@
 
 ## 總覽與執行方式（原 Status、Overview）
 - herdr workspace `wD`。各角色 tab 以 **moda CLI** 執行（coordinator 為 Claude Code；swe-ommd 例外，用 ommd）。`ommd` 已可自舉（BOOT-1～4 Done），在 swe-ommd tab 正式接任務（2026-12-27）。
-- 單一實例：coordinator、lead、pm、sa、platform、triage；臨時單一：qa、rel-triage、rel-pm（review 為臨時多分頁，上限 `REVIEW_CAP`，見 review 節）；多實例：swe-N（上限預設 2，`CAP`，使用者以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/swe_cap.py set <n>` 動態調整〔2026-12-13〕，agent 不得改；使用者 2026-12-12 由 3 改 1：共用 NVIDIA NIM 金鑰限流 10 RPM；同日改 2：「調整 swe 為2 試試」）、rel-swe-N（出版專用，上限 2，與 swe 名額互不計入）；常駐：swe-ommd（以 ommd 執行）。
+- 單一實例：coordinator、lead、pm、sa、platform、triage；臨時單一：qa、rel-triage、rel-pm（review 為臨時多分頁，上限 `REVIEW_CAP`，見 review 節）；多實例：swe-N（上限預設 2，`CAP`，使用者以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/swe_cap.py set <n>` 動態調整〔2026-12-13〕，`auto 2-4` 改由推進器依 NIM 限流自動增減〔2026-12-27，automation.md 規則 17〕，agent 不得改；使用者 2026-12-12 由 3 改 1：共用 NVIDIA NIM 金鑰限流 10 RPM；同日改 2：「調整 swe 為2 試試」）、rel-swe-N（出版專用，上限 2，與 swe 名額互不計入）；常駐：swe-ommd（以 ommd 執行）。
 - **出版資源獨立**（使用者 2026-12-10：「把 release 的資源用獨立的資源處理 swe, pm, triage 等。都獨立的。不與原本功能開發資源排擠」「release 專用的 用完即關 不要開著」）：出版線工作（RELEASE-fail、REGRESS、backport、凍結線修正、出版計畫、changelog、正式版標記、rc 驗收判定）交臨時 tab `rel-triage`／`rel-pm`／`rel-swe-N`，用完即關；triage／pm／swe-N 只做功能開發與 main 的問題。
 - **不使用** test-N、qa-N 多實例與 `test` tab（單一的 `qa` tab 不在此限）。
 - 決策與實作分離：lead 只做決策（技術設計、標準、tool 框架、架構方向）並確保實作符合；實作由專職角色做（swe 寫 code、platform 測試／部署／維運、qa 實測、pm 判定）。
