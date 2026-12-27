@@ -18,7 +18,7 @@ export CARGO_HOME=${CARGO_HOME:-/home/ubuntu/.cargo} RUSTUP_HOME=${RUSTUP_HOME:-
 skip 1 "原始碼證據，未黑箱：rg 'libc::ptsname\(' $REPO/crates（結果寫於驗收檔）"
 
 # 2 7 檔並行連跑 20 次無失敗
-pre=$(timeout 300 cargo test --manifest-path "$MANIFEST" --test sa201_paste_collapse --no-run 2>&1); prc=$?
+pre=$(timeout 300 cargo test --manifest-path "$MANIFEST" --test it --no-run 2>&1); prc=$?
 if [ $prc -ne 0 ] && { grep -q 'CARGO-GATE BLOCK' <<<"$pre" || [ $prc -eq 3 ]; }; then
   skip 2 "環境限制：cargo_gate 擋本機編譯（主 tree／沙盒），無法本機執行 cargo test；需 CI build-test 或 worktree 內 cargo test 紀錄"
   echo "$pre" | tail -3
@@ -33,7 +33,7 @@ bad=0
 for i in $(seq 1 20); do
   pids=()
   for t in $TESTS; do
-    timeout 900 cargo test --manifest-path "$MANIFEST" --test "$t" >"$LOGS/r$i-$t.log" 2>&1 &
+    timeout 900 cargo test --manifest-path "$MANIFEST" --test it "$t::" >"$LOGS/r$i-$t.log" 2>&1 &
     pids+=($!)
   done
   for p in "${pids[@]}"; do wait "$p" || bad=$((bad+1)); done

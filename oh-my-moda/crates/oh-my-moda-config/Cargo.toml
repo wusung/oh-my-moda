@@ -2,6 +2,7 @@
 name = "oh-my-moda-config"
 version = "0.1.0"
 edition = "2024"
+autotests = false
 
 # D-287 裁決 A：測試用登記根目錄（僅 cli 的 dev-dependency 啟用，release 不編入）。
 [features]
@@ -20,3 +21,12 @@ tempfile = { workspace = true }
 url = { workspace = true }
 
 [dev-dependencies]
+
+# 例外：替換整個行程的記憶體配置器來計量，不能與其他測試同一個執行檔。
+[[test]]
+name = "d194_expansion_limits"
+path = "tests/d194_expansion_limits/main.rs"
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
