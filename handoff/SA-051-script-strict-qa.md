@@ -20,6 +20,13 @@
 
 ## Reply
 
+### lead 結案（2026-12-27 17:10）
+- 部署版已是 `ca853f31b`，含 `211e46aa2`，等待條件已滿足。
+- 查核 `d7d1f8790`：腳本沒有實際執行過，有參數錯位、變數名稱不符、呼叫未定義函式、旗標重複等錯誤，不能直接用來重驗。
+- 修正與重驗改由 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-051-rerun-qa.md` 執行；下方 qa 的結果只代表「已提交腳本」，不代表腳本可用。
+
+**Done：** 本單結案，後續由 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-051-rerun-qa.md` 承接。
+
 ## 執行結果（2026-12-27）
 
 ### 步驟 1：部署版本確認
