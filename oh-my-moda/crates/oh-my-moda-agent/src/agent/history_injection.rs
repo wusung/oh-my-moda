@@ -18,6 +18,24 @@ impl Agent {
                     outcome.dropped_messages,
                     outcome.dropped_tokens,
                 ));
+                // D-205：預算截斷提示，每次恢復只顯示一次。
+                // 互動模式印在對話區（stdout），`-p` 印到 stderr；stdout 與結束碼不變，不印對話內容。
+                if self
+                    .history_budget_notice_shown
+                    .fetch_or(true, std::sync::atomic::Ordering::SeqCst)
+                {
+                    // 已顯示過，不重複
+                } else {
+                    let notice = format!(
+                        "ommd: history: {} earlier message(s) (~{} tokens) omitted to fit the history budget; set OMMD_HISTORY_BUDGET to raise the limit",
+                        outcome.dropped_messages, outcome.dropped_tokens
+                    );
+                    if self.render_tool_events {
+                        println!("{notice}");
+                    } else {
+                        eprintln!("{notice}");
+                    }
+                }
             }
             injected.extend(outcome.kept.iter().map(|e| e.to_generation()));
             if oh_my_moda_config::env::lookup_env("OMMD_DEBUG").as_deref() == Some("1") {
@@ -50,3 +68,6 @@ impl Agent {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
