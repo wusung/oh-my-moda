@@ -448,8 +448,9 @@ fn managed_denied_mcp_servers_apply() {
                 let s = s.put("mcp.json", server);
                 let config = s.root.join("mcp.json").display().to_string();
                 let r = s.run(ui, safe, &["--mcp-config", &config]);
-                // safe mode 停用 MCP 伺服器屬 SA-334；此處只驗證限制在兩種模式都有效。
-                assert_eq!(s.exists("server-ran"), !denied, "{ui:?} safe={safe} denied={denied}\n{}", r.text);
+                // safe mode 停用全部 MCP 伺服器（REQ-051 FR-051-02，AC-051-02；SA-334 歸屬，此處由 SA-051 redo 先行修正）；
+                // 一般模式下依 deniedMcpServers 判定（AC-051-07）。
+                assert_eq!(s.exists("server-ran"), !denied && !safe, "{ui:?} safe={safe} denied={denied}\n{}", r.text);
             }
         }
     }
