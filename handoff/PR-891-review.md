@@ -23,10 +23,9 @@
 **Head：** 455ed829069e9cf6e6f223122fef44203bf84666
 **Review：** PASS
 
-MAIN-CI-fail-e1156f622b60（PR #891，head 455ed8290）：鎖定專案設定檔符號連結目標，避免啟動競態（D-226 殘餘競態）。
-- sandbox.rs：新增 `register_startup_settings()` / `release_startup_settings()`，於 ommd 啟動載入專案設定（ommd.json/ommd.yaml/ommd.yml/.claude/settings.*）之前，把存在的符號連結目標鎖定進沙箱登記，避免 `link_registry::stable()` 跟隨被背景行程同時交換的連結。以 `atexit` 釋放（不依賴 Drop，`std::process::exit` 亦會觸發）。
-- sandbox/registry.rs：新增 `Registry::forget_run()`，僅移除指定行程的登記記錄，不還原連結。
-- launch_paths.rs：`apply()` 現在回傳啟動登記 id；在 `recover_links()` 之後、載入設定之前呼叫 `register_startup_settings()`。
-- docs/notes/swe/MAIN-CI-fail-e1156f622b60.md：記錄結果、根因與教訓。
-- checks.md：無 crates/外 .rs、無巢狀目錄、無備份／暫存檔、無衝突標記、無 scripts/hooks/.claude/.github/AGENTS.md 改動、無資源／策略路徑、無憑證。
-- merge-platform AC：d226_sandbox_links 22/22 通過（含 repeated_swaps_never_reach_another_session），單一測試重複 15 次皆通過，cargo check --workspace--tests 無錯誤，workspace 全測試通過。
+所有改動僅針對 D-226 殘餘競態：ommd 啟動載入專案設定（ommd.json/ommd.yaml/ommd.yml/.claude/settings.*）之前，先把存在的符號連結設定檔登記進沙箱登記並鎖定目標，行程結束以 atexit 釋放（含 std::process::exit，不依賴 Drop）；新增 `Registry::forget_run()` 僅移除行程記錄、不還原連結；`launch_paths::apply()` 回傳登記 id，並在 `recover_links()` 之後、載入設定之前呼叫 `register_startup_settings()`。逐項核計：無 REQ 編號（故無需另查需求文件）；無 scripts/hooks/.claude/.github/AGENTS.md 改動；無備份暫存檔、巢狀重複目錄、衝突標記、憑證；無 crates/ 外的 .rs；未刪除既有行為，也無與任務無關的改動。未發現可重現的缺陷、未達成的驗收條件、安全或資料遺失問題，亦無會讓流程腳本讀錯的文件內容，判定 PASS，可合入 main。
+
+**備註：**
+- registry.rs `forget_run()` 文件註解第二行以 `//` 開頭而非 `///`，doc comment 提前中斷，不影響編譯，僅為文件呈現問題。
+- `launch_paths::apply()` 回傳的 `startup_id` 在 main.rs 呼叫端未被使用；登記清理由 `register_startup_settings` 內的 atexit 處理，行為上無問題。
+- PR 未提及 REQ 編號，故未另行檢索需求文件；swe 筆記與測試結果（22/22、重複 15 次、cargo check、workspace 全測試）之正確性以 CI 建置／測試腳本判定為準，本審查未自行執行。
