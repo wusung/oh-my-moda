@@ -39,7 +39,7 @@ class H(http.server.BaseHTTPRequestHandler):
                     "stop_reason": stop, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}})
 s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); open(PORTF, "w").write(str(s.server_address[1])); s.serve_forever()
 PY
-timeout 300 python3 -I "$ROOT/stub.py" "$ROOT/stub-port" "$ROOT/stub.log" "$ROOT/hook-mark" & SSP=$!
+timeout 300 python3 -I "$ROOT/stub.py" "$ROOT/stub-port" "$ROOT/stub.log" "$ROOT/stub-mark" & SSP=$!
 trap 'kill $SSP 2>/dev/null' EXIT
 for _ in $(seq 1 20); do [ -s "$ROOT/stub-port" ] && break; sleep 0.3; done
 export OMMD_BASE_URL="http://127.0.0.1:$(cat "$ROOT/stub-port")"
@@ -73,29 +73,29 @@ cat > "$ROOT/usr-settings.json" <<JSON
 {"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"touch $ROOT/hook-mark"}]}]}}
 JSON
 
-# go <tag> [ENV=VAL] <extra-flags>：在獨立 cwd 與 HOME 下執行 ommd -p hi，不帶 stdin；rc 寫 $ROOT/$tag.rc
+# go <tag> [ENV=VAL] <extra-flags...>：在獨立 cwd 與 HOME 下執行 ommd -p hi，不帶 stdin；rc 寫 $ROOT/$tag.rc
 go() {
   local tag=$1; shift
   local envargs=()
-  if [[ "$1" == *=* ]]; then envargs+=("$1"); shift; fi
+  while [[ $# -gt 0 && "$1" == *=* ]]; do envargs+=("$1"); shift; done
   local d="$ROOT/$tag"; mkdir -p "$d/home" "$d/proj" "$d/sessions"
-  rm -f "$ROOT/hook-mark" "$ROOT/mcp-mark"
+  rm -f "$ROOT/hook-mark" "$ROOT/stub-mark" "$ROOT/mcp-mark"
   mkdir -p "$d/home/.ommd"; cp "$ROOT/usr-settings.json" "$d/home/.ommd/settings.json"
   env "${envargs[@]}" HOME="$d/home" OMMD_BASE_URL="$OMMD_BASE_URL" OMMD_AUTH_TOKEN="$OMMD_AUTH_TOKEN" OMMD_MODEL="$OMMD_MODEL" \
     NO_PROXY=127.0.0.1 OMMD_SESSIONS_DIR="$d/sessions" \
-    timeout 30 "$BIN" "$@" -p "hi" </dev/null >"$ROOT/$tag.out" 2>"$ROOT/$tag.err"; local ommd_rc=$?
+    timeout 30 "$BIN" --settings "$d/home/.ommd/settings.json" "$@" -p "hi" </dev/null >"$ROOT/$tag.out" 2>"$ROOT/$tag.err"; local ommd_rc=$?
   echo "$ommd_rc" > "$ROOT/$tag.rc"
   echo "  [$tag] rc=$ommd_rc stdout='$(head -c 80 "$ROOT/$tag.out" | tr '\n' ' ')' stderr='$(head -c 120 "$ROOT/$tag.err" | tr '\n' ' ')'"
 }
 
 # ===== AC-051-01（停用）：一般模式使用者層 hook 執行（hook-mark 建立）；safe mode 不執行 =====
-# 一般模式需 --permission-mode bypassPermissions 才會執行 bash 工具；safe mode 下即便 bypassPermissions 也不執行 hook
-go n1 "" "--permission-mode bypassPermissions"
-go s1 "--safe-mode" "--permission-mode bypassPermissions"
-AG_RC=$(cat "$ROOT/n1.rc"); SG_RC=$(cat "$ROOT/s1.rc")
+# ===== AC-051-01（停用）：一般模式使用者層 hook 執行（hook-mark 建立）；safe mode 不執行 =====
+# stub-mark：ommd 調用了 bash 工具（stub 總是寫）。hook-mark：ommd 的 PreToolUse hook 執行（settings.json）。
+go n1 --permission-mode bypassPermissions          # 一般模式：hook 應執行 → hook-mark 存在
+go s1 --safe-mode --permission-mode bypassPermissions  # safe mode：hook 不應執行 → hook-mark 不存在
 if [ -e "$ROOT/hook-mark" ]; then NG=yes; else NG=no; fi
 rm -f "$ROOT/hook-mark"
-go s2 "--safe-mode" "--permission-mode bypassPermissions"
+go s2 --safe-mode --permission-mode bypassPermissions  # 第二次確認 safe mode 不執行
 if [ -e "$ROOT/hook-mark" ]; then SG=yes; else SG=no; fi
 rm -f "$ROOT/hook-mark"
 if [ "$NG" = yes ] && [ "$SG" = no ]; then
@@ -105,11 +105,11 @@ else
 fi
 
 # ===== AC-051-02（MCP）：使用者層/專案 .mcp.json 在 safe mode 不啟動（mcp-mark）=====
-go mcp-n "" "--mcp-config $ROOT/mcp-cfg.json"                      # 一般模式：qs 伺服器應啟動
-go mcp-s "--safe-mode" "--mcp-config $ROOT/mcp-cfg.json"         # safe mode：不應啟動（D5 缺口：實際仍可能載入）
+go mcp-n --mcp-config "$ROOT/mcp-cfg.json"                      # 一般模式：qs 伺服器應啟動
+go mcp-s --safe-mode --mcp-config "$ROOT/mcp-cfg.json"         # safe mode：不應啟動（D5 缺口：實際仍可能載入）
 if [ -e "$ROOT/mcp-mark" ]; then MN=yes; else MN=no; fi
 rm -f "$ROOT/mcp-mark"
-go mcp-s2 "--safe-mode" "--mcp-config $ROOT/mcp-cfg.json"
+go mcp-s2 --safe-mode --mcp-config "$ROOT/mcp-cfg.json"
 if [ -e "$ROOT/mcp-mark" ]; then MS=yes; else MS=no; fi
 rm -f "$ROOT/mcp-mark"
 if [ "$MN" = yes ] && [ "$MS" = no ]; then
@@ -128,9 +128,9 @@ description: skill in plugin dir
 body
 MD
 echo '{bad' > "$ROOT/agents-bad.json"
-go ag "--safe-mode" "--agents '$ROOT/agents-bad.json'"; AG_RC=$(cat "$ROOT/ag.rc")
-go pd "--safe-mode" "--plugin-dir $PLUGDIR"; PD_RC=$(cat "$ROOT/pd.rc")
-go pdn "" "--plugin-dir $ROOT/notexist"; PDN_RC=$(cat "$ROOT/pdn.rc")
+go ag --safe-mode --agents "$ROOT/agents-bad.json"; AG_RC=$(cat "$ROOT/ag.rc")
+go pd --safe-mode --plugin-dir "$PLUGDIR"; PD_RC=$(cat "$ROOT/pd.rc")
+go pdn --plugin-dir "$ROOT/notexist"; PDN_RC=$(cat "$ROOT/pdn.rc")
 # 實際行為：bdb058347 safe mode 下 --agents 仍驗證（JSON 無效）→ exit 1（D6 缺口）；--plugin-dir 被忽略→exit 0；一般無效 plugin-dir→exit 1
 if [ "$AG_RC" = 1 ] && [ "$PD_RC" = 0 ] && [ "$PDN_RC" = 1 ]; then
   ok AC-051-03 "旗標：safe mode --agents '{bad' rc=1（D6 缺口：仍驗證、內容無效結束碼 1）、safe mode --plugin-dir rc=0（被忽略）、一般模式無效 --plugin-dir rc=1"
@@ -139,15 +139,15 @@ else
 fi
 
 # ===== AC-051-11（環境變數）：CLAUDE_CODE_SAFE_MODE 各值（ommd 現況：不支援，FR-051-01 缺口）=====
-go env1 "CLAUDE_CODE_SAFE_MODE=1" ""                               # ommd 不支援 → 一般模式，hook 執行（需 bypass）
-go env0 "CLAUDE_CODE_SAFE_MODE=0" "--permission-mode bypassPermissions"   # 一般模式，hook 執行
-go envsb "" "--safe-mode" "--permission-mode bypassPermissions"    # safe mode，hook 不執行
+go env1 CLAUDE_CODE_SAFE_MODE=1 --permission-mode bypassPermissions   # ommd 不支援 → 一般模式，hook 執行 → hook-mark 存在
+go env0 CLAUDE_CODE_SAFE_MODE=0 --permission-mode bypassPermissions   # 一般模式，hook 執行 → hook-mark 存在
+go envsb --safe-mode --permission-mode bypassPermissions              # safe mode，hook 不執行 → hook-mark 不存在
 if [ -e "$ROOT/hook-mark" ]; then E1=yes; else E1=no; fi
 rm -f "$ROOT/hook-mark"
-go env0b "CLAUDE_CODE_SAFE_MODE=0" "--permission-mode bypassPermissions"
+go env0b CLAUDE_CODE_SAFE_MODE=0 --permission-mode bypassPermissions
 if [ -e "$ROOT/hook-mark" ]; then E0=yes; else E0=no; fi
 rm -f "$ROOT/hook-mark"
-go envsb2 "" "--safe-mode" "--permission-mode bypassPermissions"
+go envsb2 --safe-mode --permission-mode bypassPermissions
 if [ -e "$ROOT/hook-mark" ]; then ES=yes; else ES=no; fi
 rm -f "$ROOT/hook-mark"
 if [ "$E1" = yes ] && [ "$E0" = yes ] && [ "$ES" = no ]; then
