@@ -32,3 +32,5 @@ b51dd8a09 D-204: 將不存在的 /compact 提示改為 /autocompact 或 /clear
 - 純文件任務：不涉及 Rust 程式碼變更。
 
 **純文件：** 是
+
+**已合入：** PR #888 9cc28185d426beb96468ed01e3b55f268571d4a1（pr_merge.py）
