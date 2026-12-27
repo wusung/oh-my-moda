@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-898-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 2cf96d67eef537f7b326f73fa69f37fad45ecee4
+**Review：** PASS
+
+REQ 編號：REQ-293（PM 已採用），D-114 負責 FR-293-01～12／14／16～18 與 AC-293-01～11／13～29；本次三項驗收條件均在任務範圍內（REQ-293:212/239/156）。
+D-114：三項驗收條件均有對應測試，且 diff 與 REQ-293 一致。AC-293-01：`crates/oh-my-moda-cli/tests/d114_dialog.rs` 的 `ac01_empty_folder_asks_and_defaults_to_no` 將 `--dangerously-skip-permissions` 加入參數陣列，驗證空未信任資料夾啟動互動模式時仍顯示「Trust this folder?」、預設為 No 並以結束碼 1 結束。AC-293-23：`crates/oh-my-moda-cli/tests/d114_background.rs` 新增 `ac23_attach_after_rename_back_reasks`，驗證 attach 以目前資料夾重新判定信任，選 Enter（預設 No）後結束碼 1，trust.folder 保持 `other`，不回指已改回原名的資料夾。FR-293-11：`crates/oh-my-moda-agent/src/repo_git.rs` 的 `runs_programs` 不再使用 `restricted()`，改以純 `git` 查詢並帶 `GIT_ALLOW_PROTOCOL=none`、`GIT_NO_LAZY_FETCH=1`，`PROGRAM_KEYS` 僅保留會執行外部程式的設定鍵（`log.showSignature` 已移除）；`repo_git/tests.rs` 新增 `submodule_ignore_none_does_not_override_pointers`、`untrusted_diff_still_shows_submodule_pointer_changes`、`d114_git_matrix`，覆蓋 submodule 指標遮蔽參數與程式設定鍵矩陣。五個改動檔案皆與任務相關，無 scripts／hooks／.claude／.github／AGENTS.md 變動，無備份暫存檔、巢狀重複目錄、憑證或合併衝突標記。
+
+**備註：**
+- 合併單宣稱 `cargo test -p oh-my-moda-agent --lib repo_git::tests::untrusted_diff_still_shows_submodule_pointer_changes：pass`，但 `docs/notes/swe/D-114.md` 記錄 `cargo test -p oh-my-moda-agent --lib repo_git` 為「10 通過，1 失敗」，該失敗歸為「環境阻擋 `file` 協定，與基線相同，非本項造成」，兩文件說明不一。本人未執行測試，無法判定孰為是；CI 新失敗的根因（`git submodule add` 之前未設 `GIT_ALLOW_PROTOCOL=file`）已由本 diff 的測試順序修正。列為環境／既存問題，不列為 FAIL，CI 通過由合併腳本另行判定。

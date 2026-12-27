@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-900-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 0ed3886f0a87b0cbafba41e11e5fe8147a691e2c
+**Review：** PASS
+
+判定：D-205 符合合併單驗收條件。預算截斷與自動壓縮均只在確實移除訊息時印出提示（移除則數與約略 token 數），互動模式印 stdout（對話區）、`-p` 模式印 stderr，未移除時不提示；恢復時的提示以 `history_budget_notice_shown`（AtomicBool）保證每次恢復只顯示一次，且置於 `inject_history` 的 `if outcome.truncated` 內；不印出對話內容，stdout 與結束碼不變；移除行為本身未動。`history_injection/tests.rs`、`autocompact/tests.rs`、`cli/tests/resume.rs` 新增測試與斷言涵蓋截斷/未截斷與 stderr 內容；docs/usage.md「對話內容移除提示（D-205）」所寫預算預設（min(視窗×50%, 32_000)、0＝不限、非法值回退並印 stderr 警告）與 crates/oh-my-moda-agent/src/history.rs 模組說明一致。diff 无 scripts／hooks／.claude／.github／AGENTS.md 變更、無備份／暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無憑證、無衝突標記。無關聯 REQ 編號（需求目錄無 REQ-205；代碼中 REQ-010／REQ-046 為既有註解，與本次改動無關）。
+
+備註：
+- `history_budget_notice_shown` 綁在 Agent 實例上，經 `Agent::new` 建構的子代理（build_exec_agent）會重設為「未顯示」，屬「每次恢復／每個 Agent 實例只顯示一次」的合理解讀，非缺陷。
+- resume.rs 新增斷言依賴 CLI 恢復路徑以 stderr 印提示（render_tool_events 為 false），由 CI 的 cargo test 判定；本審查未重複執行建置與測試（build／test／lint 與 merge-guard 由腳本另行判定）。
