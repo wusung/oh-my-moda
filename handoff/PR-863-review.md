@@ -27,3 +27,5 @@
 
 備註：
 - tests_d294.rs 匯入 `use std::any::Any;` 未被引用，僅屬編譯警告層級，不影響正確性，建議後續移除。
+
+**沿用判定：** 舊 head 4ec44cd63831eb2f18c0a9e7c0d361fb351ab4ef 的 PASS 沿用於新 head f47ff0531abf4fe56097889e8edc3524bdf72854（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。
