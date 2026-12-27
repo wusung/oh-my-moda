@@ -14,6 +14,7 @@ use tokio::time::timeout;
 mod json_body;
 mod response;
 mod sse;
+mod sse_end;
 pub mod sse_error;
 
 /// Translate the `prompt` argument (a JSON array of OpenAI-style chat

@@ -6,6 +6,7 @@
 //! （`message_delta.delta.stop_reason`）也回 Err（[`super::sse_error::MaxTokensError`]）。
 
 use super::AnthropicModel;
+use super::sse_end::is_interruption;
 use super::sse_error::{StreamApiError, check_stop_reason, truncated_stream_error};
 use crate::retry::{Attempt, AttemptError, Output};
 use crate::stop_reason::StopReason;
@@ -137,10 +138,10 @@ impl SseAccumulator {
         }
     }
 
-    /// 串流結束：沒收到 `message_stop` 或 `stop_reason=max_tokens`（上限 `max_tokens`）→ Err；
+    /// 串流結束：`stop_reason` 與 `message_stop` 都沒收到，或 `stop_reason=max_tokens`（上限 `max_tokens`）→ Err；
     /// 否則組成 [`Generation`]。
     pub(crate) fn finish(self, max_tokens: u64) -> Result<Generation, anyhow::Error> {
-        if !self.saw_stop {
+        if !self.saw_stop && self.stop_reason.is_none() {
             return Err(truncated_stream_error());
         }
         check_stop_reason(self.stop_reason.as_deref(), max_tokens)?;
@@ -211,6 +212,11 @@ impl AnthropicModel {
         let mut acc = SseAccumulator::default();
         let read = self.read_sse(response, &mut acc, sink).await;
         let output = acc.output();
+        // D-109：已收到 `stop_reason` 才中斷，回應已完整，不算失敗。
+        let read = match read {
+            Err(e) if acc.stop_reason.is_some() && is_interruption(&e) => Ok(()),
+            other => other,
+        };
         read.and_then(|()| acc.finish(payload["max_tokens"].as_u64().unwrap_or(0)))
             .map_err(|error| AttemptError { error, output })
     }

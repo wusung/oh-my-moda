@@ -8,6 +8,7 @@ mod d060_max_tokens;
 mod d089_thinking;
 mod d106_default_retry;
 mod d106_support;
+mod d109_completed_response;
 mod d115_redirect_key_guard;
 mod d244_message_stop;
 #[path = "../../../oh-my-moda-config/tests/it/isolated.rs"]
