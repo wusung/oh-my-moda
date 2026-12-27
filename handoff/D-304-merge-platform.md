@@ -26,7 +26,7 @@ worktree：/home/ubuntu/Workspace/oh-my-moda-wt/independent-dev-20261227/oh-my-m
 - 先 du -sh 與 ls -lt 記錄現況；動刪前先列出將刪除的目錄清單，不誤刪正在跑的目錄
 
 純文件：否
-純設定：是
+**純設定：** 是
 大量刪除：否
 
 git log --oneline main..HEAD：
