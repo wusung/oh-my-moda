@@ -25,3 +25,5 @@
 - lead 沒有修改腳本或狀態檔。
 
 ## Reply
+
+**Done：** PR #908（head 2507f2e51，https://github.com/wusung/oh-my-moda/pull/908）已合併此修法：pump.sh 每輪重讀 .pump/swe-cap（避免常駐程序 watch-files.sh 吃舊上限），並寫入規則 3。限流下限（NIM 限流中，CAP＝自動模式下限）時不推新的 Pending 派工（僅處理已派單／退回 PR／Redo），與使用者「限流期間不要派新 swe 單」的決定一致；上限調回後 lead 接續停放的單（依 **停放（lead 裁決）：**），再派新單。watch-files.sh／lead_msg 每次執行重讀 CAP。shell -n 與 py_compile 通過。推進器規則 10b-pr 自動審查 PR #908。
