@@ -600,7 +600,7 @@ ommd 於 system prompt 中加入 `git_pr_flow()` Git PR flow 引導區塊（與 
 
 `--debug` 啟用命令列除錯輸出；`--debug-file <路徑>` 將除錯記錄寫入指定檔案，供 troubleshooting 使用。
 
-- `-d, --debug [filter]`：除錯訊息寫到 stderr，格式為 `<時間> [DEBUG] [<類別>] <訊息>`。目前的類別有 `startup`、`hooks`、`mcp`。
+- `-d, --debug [filter]`：除錯訊息寫到 stderr，格式為 `<時間> [DEBUG] [<類別>] <訊息>`。目前的類別有 `startup`、`hooks`、`mcp`、`settings`。
 - 只看指定類別：`--debug=hooks,mcp`。排除指定類別：`--debug='!hooks,!mcp'`。同時混用包含與排除時，會顯示警告並列出全部類別。
 - `--debug-file <路徑>`：除錯訊息改為附加寫入檔案、不寫 stderr，並自動啟用除錯模式；上層目錄會自動建立。檔案無法開啟時以 exit 1 結束。auto mode 分類器的除錯紀錄也會寫入同一檔案。
 - `/debug`（互動模式）或 `ommd -p "/debug"`：顯示目前是否啟用、過濾條件與輸出位置，不送出模型請求。
@@ -1889,8 +1889,9 @@ settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`ha
 - 單一壞元素（例如數字 `42`）只略過該條，並警告 `autoMode.<分類>[<索引>]`，其餘規則照常讀入；某分類整個不是陣列時只略過該分類。警告不含設定內容。
 - `ommd auto-mode config` 列出合併後的字串規則。
 - 內建預設規則同樣是字串，可用 `ommd auto-mode defaults` 查看；`ommd auto-mode defaults --label <文字>` 以不分大小寫的子字串比對規則字串（舊格式字串以 label 開頭，原本前綴比對命中的規則仍會命中）。
+- `autoMode` 只採用使用者設定（`~/.claude/settings.*`、`~/.ommd/settings.*`）、`--settings`（`OMMD_SETTINGS_FILE`）與 managed；專案的 `.claude/settings.json`、`.claude/settings.local.json`、`ommd.json` 一律忽略，資料夾已信任也一樣，忽略時只寫入除錯紀錄（D-191）。
 
-（對應 D-044）
+（對應 D-044、D-191）
 
 ### ommd purge 子命令（對應 SA-089）
 
