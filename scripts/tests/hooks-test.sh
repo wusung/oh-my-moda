@@ -398,7 +398,9 @@ expect deny "agent start 到非規定命名的 tab" $HP "$(bj 'herdr agent start
 expect deny "pane run moda 到查不到的 pane" $HP "$(bj 'herdr pane run wD:p404 moda')" $ME
 expect allow "pane run 非 agent 指令（ls）在非規定命名的 tab" $HP "$(bj 'herdr pane run wD:p77 "ls -la"')" $ME
 expect allow "pane run moda 在 swe-5" $HP "$(bj 'herdr pane run wD:p50 moda')" $ME
-expect allow "agent start 到 swe-5" $HP "$(bj 'herdr agent start swe-5 --kind claude --pane wD:p50')" $ME
+expect deny "agent start 到 swe-5（swe 只能用 NIM）" $HP "$(bj 'herdr agent start swe-5 --kind claude --pane wD:p50')" $ME; why "理由指向 moda" "只能用 NIM"
+for k in claude moda-opus "cd /x && claude --resume abc"; do expect deny "swe-5 以「$k」啟動" $HP "$(bj "herdr pane run wD:p50 \"$k\"")" $ME; why "理由指向 moda" "只能用 NIM"; done
+expect allow "swe-5 以 moda --resume 啟動" $HP "$(bj 'herdr pane run wD:p50 "cd /home/x/.claude/y && moda --resume abc"')" $ME
 set_tabs "${DEFTABS[@]}"
 set_tabs wD:t1=lead wD:t5=swe-5 wD:t7=swe-x wD:t9=swe-ommd
 echo 'not json' > "$T/herdr/tabs.json"   # PR #835 review：名額檢查故障（tab list 非 JSON）→ 擋下但不得說成排隊

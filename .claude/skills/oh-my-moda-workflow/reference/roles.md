@@ -20,7 +20,7 @@
 | 角色 | pane | tab | 啟動指令 |
 |------|------|-----|---------|
 | coordinator（user-facing，tab label `1`） | `wD:p12` | `wD:tX` | Claude Code |
-| lead | `wD:pT` | `wD:tQ` | `moda` |
+| lead | `wD:pT` | `wD:tQ` | `moda-opus`（使用者 2026-12-27：lead 用 Opus，不隨 `agent-model` 切換） |
 | pm | `wD:pW` | `wD:tS` | `moda` |
 | sa | `wD:p18` | `wD:t12` | `moda` |
 | platform | `wD:pZ` | `wD:tV` | `moda` |
@@ -29,7 +29,7 @@
 | chat（唯讀入口，tab label `chat`） | 每次不同（`herdr agent get chat`） | 每次不同 | `python3 -I scripts/py/chat_tab.py`（Claude Code，dontAsk） |
 | watchdog（`scripts/coordinator-watch.sh` 常駐） | `wD:p2H` | `wD:t2A` | — |
 | 既有預設 Claude Code agent | `wD:pN` | `wD:tK` | （既有） |
-| swe-N／qa／review／swe-ommd | 每次不同 | 每次不同 | 見各節 |
+| swe-N／qa／review／swe-ommd | 每次不同 | 每次不同 | 見各節；swe-N、rel-swe-N 只能用 NIM，一律 `moda` 啟動（使用者 2026-12-27，herdr-prompt-guard 強制） |
 | rel-triage／rel-pm／rel-swe-N（出版專用臨時 tab） | 每次不同（依 label 查 `herdr tab list`） | 每次不同 | `python3 -I scripts/py/rel_start.py`（rel-triage／rel-pm）、`swe-fix-start.sh`（rel-swe） |
 
 - watchdog：事件觸發——herdr `events.subscribe`（agent idle／done／blocked、tab 增減）與 inotify（release／任務分支／批次分支 refs、handoff；不看 main）觸發推進器，600 秒定時備援；另含檔案路由、巡邏、額度監看；輸出 `docs/coordination/patrol.log`。
