@@ -9,6 +9,7 @@ use crate::subagent::ForwardTarget;
 use crate::slash_commands::SkillManager;
 use crate::plugin::LoadedPluginSet;
 use crate::plan_mode::{PlanModeState, PlanSeq};
+use chrono::Local;
 use uuid::Uuid;
 use anyhow::Error;
 use std::collections::HashMap;
@@ -120,7 +121,8 @@ pub(crate) fn get_ommd_default_tools(
     )));
     tools.push(Arc::new(MemoryTool::from_env()));
     // Bash tool (core)
-    tools.push(Arc::new(BashTool::new()));
+    let bash_tool = if settings.bare { BashTool::new().with_bare() } else { BashTool::new() };
+    tools.push(Arc::new(bash_tool));
     // File system tools
     tools.push(Arc::new(ReadTool::new()));
     tools.push(Arc::new(WriteTool::new()));
@@ -165,7 +167,7 @@ fn get_tools_by_names(
                 Uuid::new_v4().to_string(),
                 PlanSeq::default(),
             ))),
-            "bash" => Some(Arc::new(BashTool::new())),
+            "bash" => Some(Arc::new(if settings.bare { BashTool::new().with_bare() } else { BashTool::new() })),
             "read" => Some(Arc::new(ReadTool::new())),
             "write" => Some(Arc::new(WriteTool::new())),
             "edit" => Some(Arc::new(EditTool::new())),
@@ -200,13 +202,25 @@ fn get_tools_by_names(
 impl Agent {
     /// REQ-197-03：設定 bare 模式（不注入 scratchpad 說明段）。
     /// REQ-015 FR-015-04：bare 模式另載入 `--add-dir` 目錄的 CLAUDE.md／AGENTS.md。
+    /// REQ-021 FR-021-04：裸模式不載入自動探索的 CLAUDE.md／AGENTS.md（專案／使用者層）。
     pub fn with_bare(mut self, bare: bool) -> Self {
         self.bare = bare;
         if bare {
+            // 裸模式不載入自動探索的 CLAUDE.md／AGENTS.md（專案／使用者層），
+            // 只保留 --add-dir 明確指定的指令檔（REQ-015）。
+            self.claude_md_content = None;
             let extra = crate::claude_md::load_add_dirs(oh_my_moda_config::add_dir::cli_dirs());
             extra.warnings.iter().for_each(|w| eprintln!("{w}"));
-            let blocks: Vec<String> = self.claude_md_content.take().into_iter().chain(extra.block).collect();
-            self.claude_md_content = (!blocks.is_empty()).then(|| blocks.join("\n\n"));
+            if let Some(block) = extra.block {
+                self.claude_md_content = Some(block);
+            }
+            // FR-021-07：裸模式內建工具上限為 Bash、Edit、Read；--tools 只能再縮小。
+            self.tools.retain(|name, _| matches!(name.as_str(), "bash" | "read" | "edit"));
+            // FR-021-01：兩個變數皆設為 1，讓子程序與 hook 環境可觀察（AC-021-08／09）。
+            unsafe {
+                let _ = std::env::set_var("OMMD_SIMPLE", "1");
+                let _ = std::env::set_var("CLAUDE_CODE_SIMPLE", "1");
+            }
         }
         self
     }
@@ -525,6 +539,28 @@ impl Agent {
     /// 包含核心提示、工具使用政策、代理類型區塊、AGENTS.md、環境內容、
     /// scratchpad 說明段與選中的輸出風格。
     fn system_prompt_parts(&self, scratchpad: &Scratchpad, skill_listing: Option<String>) -> Option<String> {
+        // FR-021-08：裸模式系統提示只含身分句、CWD、Date，再疊加 --append-system-prompt；
+        // 不加 scratchpad、輸出風格、工具使用指引、環境區塊等其他段落。
+        if self.bare {
+            let cwd = std::env::current_dir()
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_else(|_| ".".to_string());
+            let date = Local::now().format("%Y-%m-%d").to_string();
+            let mut parts: Vec<String> = Vec::new();
+            parts.push("You are ommd, an AI assistant running in the terminal.".to_string());
+            parts.push(format!("CWD: {}", cwd));
+            parts.push(format!("Date: {}", date));
+            // FR-021-04／REQ-015：自動探索的 CLAUDE.md／AGENTS.md 已由 with_bare 清除；
+            // 這裡只疊加 --add-dir 明確指定的指令檔內容。
+            if let Some(claude_md) = &self.claude_md_content {
+                parts.push(claude_md.clone());
+            }
+            if let Some(append_text) = &self.system_prompt_append {
+                parts.push(append_text.clone());
+            }
+            let joined = parts.join("\n\n");
+            return Some(joined);
+        }
         let agent_type_name = self.default_agent_type.as_deref().unwrap_or("default");
         let agent_type_block = self.subagent_manager.get_agent_type(agent_type_name).map(|at| {
             // REQ-239：子代理身份執行時才附加 SUBAGENT_SUFFIX，主代理不加。

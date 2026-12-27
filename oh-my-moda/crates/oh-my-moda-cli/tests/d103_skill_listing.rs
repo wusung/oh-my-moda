@@ -395,9 +395,10 @@ fn ac_291_18_subagent_request_has_listing() {
 fn no_skills_means_no_listing() {
     let env = Env::new();
     let run = env.print(&["--bare"], vec![]);
-    assert!(run.has_skill_tool(0));
+    // REQ-021 FR-021-07：裸模式不提供 Skill 工具，也不列入技能清單。
+    assert!(!run.has_skill_tool(0));
     assert!(run.listing(0).is_none());
-    // 只有不可列出的技能時，請求與沒有技能時逐位元相同（`--bare` 不含每次不同的 scratchpad 路徑）。
+    // 只有不可列出的技能時，請求與沒有技能時逐位元相同（`--bare` 不含每次不同的 scratchpad 路徑，亦不列入技能清單）。
     env.skill("manual", "---\ndescription: d\ndisable-model-invocation: true\n---\nB");
     assert_eq!(env.print(&["--bare"], vec![]).requests[0], run.requests[0]);
 }

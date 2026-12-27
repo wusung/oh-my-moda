@@ -26,7 +26,7 @@ fn load(system: Option<&str>, var: &str, env_file: &str, safe_mode: bool) -> Set
         env::set_var(var, &env_path);
     }
     let managed = choose(&system_path, from_env()).path.map(|p| ("managed".to_string(), p));
-    let report = Settings::load_layers(managed, safe_mode);
+    let report = Settings::load_layers(managed, safe_mode, false);
     unsafe {
         for (k, v) in saved {
             match v {

@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-857-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** c37c582ad07190b8ac7588580224801418482356
+**Review：** PASS
+
+判定摘要：PR #857（D-289-swe-20262462，head c37c582ad）實作 Bash 命令的寫入目標靜態判定，對應 REQ-189 的 FR-189-24（Bash 寫入檔案，檢查命令中的每一個寫入目標）與 FR-189-25（Bash 中的 git），以及 cd ~/ 展開為 HOME 的靜態目錄。所有退回項目（git bundle create / git diff--output 輸出檔、cd ~/<w1> 展開、mv 來源、setsid/ionice 包裝、env -C/sudo -D 目錄切換、cp -rt 叢集/黏值、cargo fmt 路徑、子殼層目錄還原、git 靠目前目錄的寫入子命令、相對 cd 後的正常寫入、git archive/cargo vendor 輸出路徑、包裝命令目錄僅對被包裝命令生效、cargo install --root/--path）均在合併單「退回項目與修正」中列出，並已透過新增測試（bash_targets/tests.rs 與 worktree_access/tests.rs）覆蓋正反兩面。
+
+`cargo check --workspace--tests` 及 `cargo test --workspace --no-fail-fast`（4808 passed, 0 failed）已在合併單本地驗證列出。本 review 以 Read/Grep/Glob 讀完 checks.md、files.txt、合併單、全部兩段 diff 與 REQ-189 規格，未發現可重現的正確性缺陷、未刪除既有行為、未碰到 scripts/hooks/.claude/.github/AGENTS.md、無備份暫存檔、無合併衝突標記、無憑證，所有 .rs 均在 crates/ 內。
+
+備註：
+- bash_targets::write_targets 對變數、命令替換、萬用字元、cd 後無法靜態確定的相對路徑等回傳 Target::Dynamic，由呼叫端 fail-closed 拒絕（write_targets_reason）。這與 FR-189-24「執行時才知道的路徑、腳本內容與 bash -c 的字串不檢查，照常執行」有設計張力，但屬故意的寧過不放安全取捨（模組註解與新增測試皆明示，CI 綠燈），故不列為 FAIL，僅記於此。
+- `module_lint.py --base main` 唯一 VIOLATION 為 crates/oh-my-moda-agent/src/tool_render.rs:124（124 > 30），本 PR 未改該檔，非本 PR 問題。

@@ -13,10 +13,12 @@ use std::path::{Path, PathBuf};
 const SETTINGS_VARS: [&str; 2] = ["OMMD_SETTINGS_FILE", "OMD_SETTINGS_FILE"];
 
 /// `main` 在讀取任何設定、建立 worktree 與其他執行緒之前呼叫。指定的檔案無法使用時結束。
-pub(crate) fn apply(args: &mut Args) {
+/// 回傳啟動時登記的專案設定檔連結 id，供呼叫端在行程結束時釋放。
+pub(crate) fn apply(args: &mut Args) -> Option<String> {
     // SAFETY: 由呼叫端保證此時只有單一執行緒。
     unsafe { trust::take_link() };
     oh_my_moda_agent::tool::sandbox::recover_links(); // D-226：載入任何設定之前
+    let startup_id = oh_my_moda_agent::tool::sandbox::register_startup_settings(); // D-226：鎖定專案設定檔的連結目標
     let here = std::env::current_dir().unwrap_or_default();
     let base = worktree::launch_dir().unwrap_or_else(|| here.clone());
     let settings = check(args, &base).and_then(|()| settings_file(args, &base)).unwrap_or_else(|e| {
@@ -37,6 +39,7 @@ pub(crate) fn apply(args: &mut Args) {
     }
     let moves = args.worktree.is_some() || base != here;
     resolve(args, &base, moves);
+    startup_id
 }
 
 /// `respawn` 在終止舊行程之前呼叫：紀錄的命令所需的檔案都還能使用。

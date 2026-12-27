@@ -178,12 +178,12 @@ fn d021_fallback_model_all_excluded_is_unset_single_warning() {
     );
     let _guard = scoped_guard(|| d021_restore_env(&saved));
 
-    let (settings, warnings) = crate::setup::collect_startup_warnings(None, false, Some("fail-a,fail-b"), None);
+    let (settings, warnings) = crate::setup::collect_startup_warnings(None, false, Some("fail-a,fail-b"), None, false);
     assert!(settings.fallback_model.is_none(), "全部被剔除應視為未設，實際: {:?}", settings.fallback_model);
     let hits = d021_policy_warnings(&warnings);
     assert_eq!(hits.len(), 1, "應僅單一政策警告，實際: {warnings:?}");
 
-    let (settings2, warnings2) = crate::setup::collect_startup_warnings(None, false, Some(",, ,"), None);
+    let (settings2, warnings2) = crate::setup::collect_startup_warnings(None, false, Some(",, ,"), None, false);
     assert_eq!(
         settings2.fallback_model.as_deref(),
         Some(&["ok-b".to_string()][..]),

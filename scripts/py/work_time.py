@@ -11,7 +11,7 @@
 用法：work_time.py collect [--root R] [--every 秒] [--all]   更新 ~/.local/state/oh-my-moda/work-time.jsonl（同任務同 agent 覆寫；預設只看 2 天內動過的 session）
       work_time.py report [--days N] [--list]                 比較表；--list 逐任務列出
   只比同一個模型：同一任務換過模型者記為 mixed，不列入。每邊不到 MIN_N 張時註明樣本不足。
-輸出最後一行：`WORK-TIME OK <筆數>`｜`WORK-TIME SKIP <原因>`；exit 0。推進器每小時背景執行 collect。
+輸出最後一行：`WORK-TIME OK <筆數>`｜`WORK-TIME SKIP <原因>`；exit 0。推進器每 15 分鐘背景執行 collect（ommd 的模型名稱只能從執行中的命令列取得，每小時一次會漏掉 25 分鐘的短任務）。
 """
 import argparse
 import json

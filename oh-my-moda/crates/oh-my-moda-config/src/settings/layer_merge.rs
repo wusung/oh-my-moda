@@ -340,7 +340,7 @@ pub(super) fn merge_paths(
 ) -> (Option<FileLayer>, Option<String>, Vec<FileLayer>) {
     let mut hook_layers = HookLayers::default();
     let (mut layer, fail, file_layers) = merge_candidates(candidates, None, false, true, warnings, sources, &mut hook_layers);
-    hook_layers.apply(&mut None, &mut layer, warnings);
+    hook_layers.apply(&mut None, &mut layer, warnings, false);
     (layer, fail, file_layers)
 }
 

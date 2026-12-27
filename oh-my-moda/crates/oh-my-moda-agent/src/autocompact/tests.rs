@@ -192,3 +192,12 @@ fn tool_call_tokens_counted() {
     // tool call: id "call_1" = 6/4=2, name "bash" = 4/4=1, args json ~25 chars/4=7, +8 overhead
     assert!(t > 5);
 }
+
+#[test]
+fn off_full_notice_mentions_available_commands() {
+    // D-204：自動壓縮關閉且窗口滿時的提示須指向 /autocompact 或 /clear，不可提示不存在的 /compact。
+    assert!(OFF_FULL_NOTICE.contains("/autocompact"));
+    assert!(OFF_FULL_NOTICE.contains("/clear"));
+    assert!(!OFF_FULL_NOTICE.contains("/compact"));
+    assert!(OFF_FULL_NOTICE.contains("不保留對話內容"));
+}

@@ -17,7 +17,7 @@
 
 **Done：** 切分裁決完成；SA-303 續做單待名額。
 
-**停放（lead 裁決）：** 2026-12-26 分次交付，原分頁已關閉；範圍 4、5 續做待名額。worktree `SA-303-swe-20262391` 與本地 commit `df559346a` 保留。
+**停放（lead 裁決）：** 2026-12-26 分次交付，原分頁已關閉；續做條件：範圍 4、5 的測試與驗證（範圍 4：AC-285-11 / -03 / -09 / -13(a)~(e) / -14 panic / -16 / V5 J1~J5 / V1 / V2 20 回合，OMMD_TEST_PANIC 由 cargo test harness 觸發，不在 tmux 內執行 ommd；範圍 5：A.6、A.7、A.8 完整按鍵 enum）。worktree `SA-303-swe-20262391` 與本地 commit `df559346a` 保留，不刪。開 PR 條件（不變，另加）：範圍 1 以外全數完成；cargo test 全綠；module_lint 通過；AC-201-01 綠燈。
 
 ### 稽核回覆（lead，2026-12-26，第 7 輪）
 - 停放狀態不變；續做單待名額，排程見 `handoff/D-286-D-114-D-227-queue-lead.md`。**Done：** 同上。

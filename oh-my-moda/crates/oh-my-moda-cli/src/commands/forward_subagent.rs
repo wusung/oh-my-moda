@@ -7,7 +7,7 @@ pub(crate) async fn run(subagent_type: String, prompt: String, task_id: Option<S
     let fallback_model = args.fallback_model.as_deref();
     let autocompact = args.autocompact.as_deref();
 
-    let mut settings = load_settings(permission_prompts, safe_mode, fallback_model, autocompact);
+    let mut settings = load_settings(permission_prompts, safe_mode, fallback_model, autocompact, false);
     // Set permission mode to DontAsk to avoid prompts for forward-subagent
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
     let mut settings = crate::tools::with_tool_rules(settings, &args.allowed_tools, &args.disallowed_tools); // REQ-013：--allowed-tools／--disallowed-tools

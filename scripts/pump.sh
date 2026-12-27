@@ -48,7 +48,7 @@ python3 -I "$ROOT/scripts/py/main_sync.py" --root "$ROOT" --every "${MAIN_SYNC_E
 #   commit-graph（含 changed-path Bloom filter）每 COMMIT_GRAPH_EVERY（3600）秒在背景重寫一次（PUMP-perf 2026-12-24）：各規則的「git log main … -- <路徑>」
 #   不必逐 commit 比對 tree（handoff 單檔 1.5～4.8 秒 → 0.2 秒），查詢結果不變。見 scripts/py/commit_graph.py 檔頭
 setsid python3 -I "$ROOT/scripts/py/commit_graph.py" --root "$ROOT" --every "${COMMIT_GRAPH_EVERY:-3600}" >/dev/null 2>&1 < /dev/null &
-setsid python3 -I "$ROOT/scripts/py/work_time.py" collect --root "$ROOT" --every "${WORK_TIME_EVERY:-3600}" >/dev/null 2>&1 < /dev/null &   # ommd 與 Claude Code 平常工作的耗時（使用者 2026-12-27）
+setsid python3 -I "$ROOT/scripts/py/work_time.py" collect --root "$ROOT" --every "${WORK_TIME_EVERY:-900}" >/dev/null 2>&1 < /dev/null &   # ommd 與 Claude Code 平常工作的耗時（使用者 2026-12-27）
 
 # 2 swe-N（dev-N）：dev/handoff/fix 推本人；交出合併單（wait）或已完成（done）→ 立即關 tab（2026-12-06 起不等批次結果）
 tabs=$(herdr tab list --workspace $WS); panes=$(herdr pane list --workspace $WS); FINISHING=""; ACTIVE_IDS=" "; WORKING=""

@@ -20,6 +20,9 @@ pub(crate) use output::Finished;
 pub struct BashTool {
     /// D-063：目前會話 id；設定時以 `Command::env` 匯出 `OMMD_SESSION_ID` 給子程序。
     session_id: Option<String>,
+    /// FR-021-07／AC-021-10：裸模式時 Bash 只接受 command／dangerouslyDisableSandbox／description／timeout，
+    /// 傳 `run_in_background` 會回 InputValidationError。
+    bare: bool,
 }
 
 /// D-063：子程序可讀到目前會話 id 的環境變數名稱（與 `ommd usage`、todowrite 一致）。
@@ -52,12 +55,18 @@ fn bash_timeout_secs() -> u64 {
 
 impl BashTool {
     pub fn new() -> Self {
-        Self { session_id: None }
+        Self { session_id: None, bare: false }
     }
 
     /// D-063：綁定目前會話；子程序環境帶 `OMMD_SESSION_ID=<session_id>`。
     pub fn with_session_id(session_id: impl Into<String>) -> Self {
-        Self { session_id: Some(session_id.into()) }
+        Self { session_id: Some(session_id.into()), bare: false }
+    }
+
+    /// FR-021-07／AC-021-10：標記為裸模式，拒絕 `run_in_background`。
+    pub fn with_bare(mut self) -> Self {
+        self.bare = true;
+        self
     }
 }
 
@@ -85,6 +94,10 @@ impl Tool for BashTool {
     }
 
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
+        // FR-021-10／AC-021-10：裸模式下 Bash 不接受 run_in_background。
+        if self.bare && args.get("run_in_background").is_some() {
+            return Err(anyhow::anyhow!("An unexpected parameter `run_in_background` was provided"));
+        }
         let command = args.get("command")
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'command' for bash tool"))?;

@@ -260,14 +260,14 @@ fn render_grid(report: &ContextReport, all: bool) -> String {
     );
     let status = if over {
         format!(
-            "{}⚠ 已超過上線 {} tokens，建議執行 /compact 釋放空間{}",
+            "{}⚠ 已超過上線 {} tokens，建議以 /autocompact 重新開啟自動壓縮，或 /clear 開啟新對話（不保留內容）{}",
             status_color,
             report.used.saturating_sub(report.window),
             C_RESET
         )
     } else if warn {
         format!(
-            "{}⚠ 接近上限（≥ {}%），建議執行 /compact 或清理記憶{}",
+            "{}⚠ 接近上限（≥ {}%），建議以 /autocompact 重新開啟自動壓縮，或 /clear 開啟新對話（不保留內容）{}",
             status_color, WARN_THRESHOLD, C_RESET
         )
     } else {
@@ -333,13 +333,13 @@ fn render_list(report: &ContextReport, all: bool, width: usize) -> String {
     if over {
         let _ = writeln!(
             out,
-            "  ⚠ 已超過上線 {} tokens，建議執行 /compact 釋放空間",
+            "  ⚠ 已超過上線 {} tokens，建議以 /autocompact 重新開啟自動壓縮，或 /clear 開啟新對話（不保留內容）",
             report.used.saturating_sub(report.window)
         );
     } else if warn {
         let _ = writeln!(
             out,
-            "  ⚠ 接近上限（≥ {}%），建議執行 /compact 或清理記憶",
+            "  ⚠ 接近上限（≥ {}%），建議以 /autocompact 重新開啟自動壓縮，或 /clear 開啟新對話（不保留內容）",
             WARN_THRESHOLD
         );
     } else {
@@ -409,8 +409,8 @@ fn usage_bar(pct: u64) -> String {
 fn suggestion_for(key: &str) -> &'static str {
     match key {
         "system" => "縮短系統提示詞或停用未使用的工具（REQ-013 tool-allowlist）",
-        "memory" => "執行 /compact 或清理記憶檔案（REQ-008 memory）",
-        "history" => "執行 /compact 將對話壓縮為摘要（REQ-009 context-compaction）",
+        "memory" => "以 /autocompact 重新開啟自動壓縮，或 /clear 開啟新對話（不保留內容；REQ-008 memory）",
+        "history" => "以 /autocompact 重新開啟自動壓縮，或 /clear 開啟新對話（不保留內容；REQ-009 context-compaction）",
         "other" => "檢查是否有大型工具輸出佔用空間",
         _ => "檢視各類佔用並釋放空間",
     }
