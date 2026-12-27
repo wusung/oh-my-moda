@@ -16,6 +16,7 @@
 """
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -192,6 +193,17 @@ def send(pane, text):
     return ok and run("herdr", "pane", "send-keys", pane, "enter")[0] == 0
 
 
+def nim_limited(root):
+    """NIM 限流中（rate < base）→ True；讀不到或不合法 → False。"""
+    p = os.environ.get("NIM_RATE_STATE") or os.path.expanduser("~/.local/state/oh-my-moda/nim-rate.json")
+    try:
+        d = json.loads(Path(p).read_text(encoding="utf-8"))
+        rate, base = float(d["rate"]), float(d["base"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return base > 0 and 0 <= rate < base
+
+
 def load_state(root):
     try:
         return json.loads((root / STATE).read_text(encoding="utf-8"))
@@ -216,19 +228,31 @@ def auto(root, dry):
         st.update(bin=ver, given=0, told=False)
     if re.search(r"-swe-\d+$", task):   # 正式任務才看階段；試跑或沒有任務 → 直接派下一張
         stage, why = facts(root)
-        if stage in NEXT_STAGES:
+        if stage in ("wait", "done"):
+            # 真正完成（已開 PR 或已合入）：歸零放棄計數，可派下一張
             st.update(given=0, told=False)
-        elif st.get("gave") != task:
-            n = st.get("n", 0) + 1 if st.get("task") == task else 1
-            if n <= NUDGE_MAX:
+        elif stage in NEXT_STAGES:
+            # decide/held/fix/conflict/unknown：已放棄的任務（gave==task）不得讓 given 歸零，暫停持續至換版或真正完成
+            if st.get("gave") != task:
+                st.update(told=False)
+        else:
+            # start/dev/handoff：還沒做完
+            if nim_limited(root):
+                return f"CONTINUE {task}（NIM 限流中，不提示、不計次、不換下一張）"
+            if st.get("gave") == task:
+                # 已放棄的任務：不提示、不計次，保留暫停
+                pass
+            else:
+                n = st.get("n", 0) + 1 if st.get("task") == task else 1
+                if n <= NUDGE_MAX:
+                    if not dry:
+                        if not send(ommd_pane(root), f"任務 {task} 還沒完成，請繼續（交接單 {root}/handoff/{task}.md）。{why}"):
+                            raise Stop("FAIL", "提示未送達", 2)
+                        save_state(root, {**st, "task": task, "n": n})
+                    return f"CONTINUE {task}（第 {n} 次）"
+                st.update(gave=task, given=st.get("given", 0) + 1)
                 if not dry:
-                    if not send(ommd_pane(root), f"任務 {task} 還沒完成，請繼續（交接單 {root}/handoff/{task}.md）。{why}"):
-                        raise Stop("FAIL", "提示未送達", 2)
-                    save_state(root, {**st, "task": task, "n": n})
-                return f"CONTINUE {task}（第 {n} 次）"
-            st.update(gave=task, given=st.get("given", 0) + 1)
-            if not dry:
-                tell(LEAD_PANE, f"swe-ommd：{task} 提示 {NUDGE_MAX} 次仍未完成（階段 {stage}）。分支與 worktree 保留，請裁決改派或結案。")
+                    tell(LEAD_PANE, f"swe-ommd：{task} 提示 {NUDGE_MAX} 次仍未完成（階段 {stage}）。分支與 worktree 保留，請裁決改派或結案。")
     if st.get("given", 0) >= GIVEUP_MAX:
         if not dry:
             if not st.get("told"):
