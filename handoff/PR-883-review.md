@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-883-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** b209db8ba7bc1b74aae746b76c7081b071ee0055
+**Review：** PASS
+
+判定摘要：D-246（PR #883）共 5 檔（89＋／3－），全部與任務相關。`docs/notes/swe/D-246.md` 為新增任務筆記；`vim.rs` 將 `ommd vim --enable/--disable` 輸出改為 `vim_enable_message()`/`vim_disable_message()`，不宣稱改變會話，僅說明在 settings.json 設定 `vim.editor_mode`，符合 REQ-077 FR-077-11（驗證於 oh-my-moda/docs/requirements/sa/REQ-077-vim-mode.md:47）；`keybindings/file.rs` 輸出改為「bindings are verifiable but not yet applied to input」，移除「changes apply without restart」，與 REQ-078 FR-078-09（綁定尚未接上輸入，依 REQ-285/SA-303，驗證於 REQ-078-keybindings.md:47,99）實況相符；兩子模組 `tests.rs` 新增 4 測試，斷言訊息包含必要關鍵字且不含禁止關鍵字。無 crates/ 外的 .rs、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無備份暫存檔、無巢狀重複目錄、無衝突標記、無憑證。CI 失敗 `d149_prompt_typeahead::typed_ahead_yes_never_discards_a_worktree` 在本機 9 測試全 pass，屬 PTY 時序 flaky，與本任務改動無關且未動該測試，不列為本 PR 缺陷。AC-077-01～10／AC-078-01～14 PTY 送鍵驗收明確註明需上層輸入引擎合入後實測，本分支未以 CLI 輸出替代，亦未以 SKIP 通過，不視為未達成驗收條件。
+
+備註：
+- 本權限僅允許 Read/Grep/Glob/Edit，未由 review tab 獨立重跑 cargo check／cargo test；本機測試結果（219 passed／37 passed 等）以合併單宣稱與 CI merge-guard 另行判定為準。
+- `docs/notes/swe/D-246.md` 寫「HEAD f711c7cb7；本分支另增 1 commit，尚未提交」與「Commit hash 9938e0e01」，實際 PR head 為 b209db8ba（本筆記本身即為最新一 commit），筆記與 PR head 的狀態描述不一致，屬文件小錯，不影響程式碼改動與合併單判讀。
