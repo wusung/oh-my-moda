@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 mod disallowed;
 mod model_origins;
 pub mod project_allow;
+mod project_auto_mode;
 mod project_mode_guard;
 mod sandbox;
 pub(crate) use disallowed::merge_disallowed;
@@ -375,6 +376,7 @@ fn merge_candidates(
             LayerFile::Absent => continue,
             LayerFile::Object(mut obj) => {
                 warnings.extend(guard.strip(&layer, &path, &mut obj)); // D-117
+                project_auto_mode::strip(&guard, &layer, &path, &mut obj); // D-191
                 if safe_mode {
                     super::safe_mode::strip_disabled(&layer, &mut obj); // D-174
                 }
