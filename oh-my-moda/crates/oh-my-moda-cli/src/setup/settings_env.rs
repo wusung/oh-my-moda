@@ -23,6 +23,8 @@ pub(crate) fn apply(args: &mut Args) {
     if settings_env::source(SAFE_MODE).is_some() && std::env::var(SAFE_MODE).is_ok_and(|v| truthy(&v)) {
         args.safe_mode = true;
     }
+    // REQ-051 FR-051-01：行程環境變數 CLAUDE_CODE_SAFE_MODE 亦啟用 safe mode，並寫入子程序繼承。
+    apply_safe_mode_env(args);
 }
 
 /// REQ-051 FR-051-01：行程環境變數 `CLAUDE_CODE_SAFE_MODE`（`1`/`true`/`yes`/`on`，

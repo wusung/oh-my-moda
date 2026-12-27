@@ -121,8 +121,6 @@ fn main() {
     // Set environment variables from command line arguments
     args::launch_paths::apply(&mut args);
     setup::settings_env::apply(&mut args);
-    // REQ-051 FR-051-01：行程環境變數 CLAUDE_CODE_SAFE_MODE 亦啟用 safe mode。
-    setup::settings_env::apply_safe_mode_env(&mut args);
     setup::apply_config(&mut args);
     apply_max_turns(args.print, args.max_turns); max_tokens::apply_max_tokens(args.print, &args.max_tokens); retry_setup::apply();
     if deprecated_print {

@@ -32,6 +32,11 @@ fn resolve_cloud_or_exit(cloud_arg: &str) -> Uuid {
     }
 }
 
+/// REQ-051 FR-051-02：safe mode 下不讀取 --mcp-config 與各層 `.mcp.json`，回傳空允許清單。
+fn resolve_mcp_config_or_empty(args: &Args) -> McpConfig {
+    if args.safe_mode { McpConfig::empty() } else { resolve_mcp_config(&args) }
+}
+
 /// REQ-061 (FR-061-03): persist the original session's transcript into the
 /// forked session's history file and return the entries.
 /// `attach_history` reads the persisted JSONL file when the agent starts, so
@@ -347,12 +352,7 @@ pub(crate) async fn async_main(mut args: Args) {
     }
     // REQ-052 / FR-052-01..04: resolve the MCP allow-list once per invocation.
     // Fatal on an unreadable/invalid --mcp-config (explicit error, non-zero exit).
-    // REQ-051 FR-051-02：safe mode 不載入 MCP 伺服器（被停用的項目不讀取、不驗證，內容錯誤亦不結束）。
-    let mcp_config = if args.safe_mode {
-        McpConfig::empty()
-    } else {
-        resolve_mcp_config(&args)
-    };
+    let mcp_config = resolve_mcp_config_or_empty(&args);
 
     // Validate --fork-session usage (FR-061-01, FR-061-04)
     if args.fork_session && !args.resume.is_some() && !args.continue_session {
