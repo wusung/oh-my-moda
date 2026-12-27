@@ -146,11 +146,14 @@ fn untrusted_diff_still_shows_submodule_pointer_changes() {
     git(sub.path(), &["add", "s.txt"]);
     git(sub.path(), &["commit", "-q", "-m", "sub init"]);
 
-    git(dir.path(), &["submodule", "add", sub.path().to_str().unwrap(), "sub"]);
-    git(dir.path(), &["commit", "-q", "-m", "add submodule"]);
-
-    // 測試環境可能限制 file 協定，顯式允許以完成 submodule add。
+    // Git 預設不允許 file 協定，須先顯式允許才能以本機路徑建立 submodule。
     unsafe { std::env::set_var("GIT_ALLOW_PROTOCOL", "file") };
+
+    git(dir.path(), &["submodule", "add", sub.path().to_str().unwrap(), "sub"]);
+    // 父 repo commit 需身分識別，CI 執行環境未必設定全域 identity。
+    git(dir.path(), &["config", "user.name", "t"]);
+    git(dir.path(), &["config", "user.email", "t@example.invalid"]);
+    git(dir.path(), &["commit", "-q", "-m", "add submodule"]);
 
     // 指標變更：在 submodule 內新增 commit，再更新父 repo 的指標
     std::fs::write(sub.path().join("s2.txt"), "s2\n").unwrap();
