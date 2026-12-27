@@ -25,7 +25,7 @@ while IFS=$'\t' read -r tab label; do
   if [ "$agent" = null ]; then
     [ -f "$em" ] || { date +%s > "$em"; continue; }
     [ $(( $(date +%s) - $(cat "$em") )) -ge 90 ] || continue
-    cmd=moda; [[ "$label" == @(architect|lead) ]] && cmd=moda-opus   # 固定用 Opus（使用者 2026-12-26 architect、2026-12-27 lead）
+    cmd=moda; [[ $label =~ ^(architect|lead)$ ]] && cmd=moda-opus   # 固定用 Opus（使用者 2026-12-26 architect、2026-12-27 lead）
     rm -f "$em"; log patrol "$label $pane 空殼 → pane run $cmd"; herdr pane run "$pane" "$cmd" >/dev/null 2>&1; continue
   fi
   rm -f "$em"
