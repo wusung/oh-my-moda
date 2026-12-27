@@ -41,7 +41,7 @@ fn make_report(history: u64) -> ContextReport {
             name: "對話歷史".to_string(),
             tokens: history,
             category: "history",
-            suggestion: "執行 /compact 將對話壓縮為摘要（REQ-009 context-compaction）",
+            suggestion: "以 /autocompact 重新開啟自動壓縮，或 /clear 開啟新對話（不保留內容；REQ-009 context-compaction）",
         }],
         all_items: vec![
             AllItem {
@@ -98,7 +98,9 @@ fn render_grid_at_80_warns_with_compact() {
     assert!(out.contains("102400 / 128000"));
     assert!(out.contains("(80%)"));
     assert!(out.contains("接近上限"));
-    assert!(out.contains("/compact"));
+    assert!(out.contains("/autocompact"));
+    assert!(out.contains("/clear"));
+    assert!(!out.contains("/compact"));
 }
 
 #[test]
@@ -110,7 +112,9 @@ fn render_grid_over_100_shows_over_and_release() {
     assert!(out.contains("(103%)"));
     assert!(out.contains("已超過上線"));
     assert!(out.contains("5000 tokens"));
-    assert!(out.contains("/compact"));
+    assert!(out.contains("/autocompact"));
+    assert!(out.contains("/clear"));
+    assert!(!out.contains("/compact"));
     assert!(out.contains("剩餘 0"));
 }
 
@@ -157,7 +161,9 @@ fn list_lines_fit_sixty_cols() {
     for line in out.lines() {
         assert!(console::measure_text_width(line) <= 60, "too wide: {line}");
     }
-    assert!(out.contains("/compact"));
+    assert!(out.contains("/autocompact"));
+    assert!(out.contains("/clear"));
+    assert!(!out.contains("/compact"));
     // 斷行在空白處，不切斷英文單字。
     let mut wrapped = String::new();
     push_wrapped(&mut wrapped, "→ 縮短系統提示詞或停用未使用的工具（REQ-013 tool-allowlist）", "    ", 60);
@@ -202,11 +208,11 @@ fn top_items_sorted_descending_with_suggestions() {
 fn suggestion_for_known_keys() {
     assert_eq!(
         suggestion_for("history"),
-        "執行 /compact 將對話壓縮為摘要（REQ-009 context-compaction）"
+        "以 /autocompact 重新開啟自動壓縮，或 /clear 開啟新對話（不保留內容；REQ-009 context-compaction）"
     );
     assert_eq!(
         suggestion_for("memory"),
-        "執行 /compact 或清理記憶檔案（REQ-008 memory）"
+        "以 /autocompact 重新開啟自動壓縮，或 /clear 開啟新對話（不保留內容；REQ-008 memory）"
     );
     assert_eq!(
         suggestion_for("system"),

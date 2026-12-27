@@ -4,7 +4,7 @@
 //! `<value>`：驗證後寫入 settings `autoCompactWindow`，於下一次 compaction 生效。
 //!
 //! 值格式：token 數（`100000`、`500k`）或百分比（`50%`，百分號必填）；
-//! `0` 關閉自動壓縮（之後僅能手動 `/compact`）；`auto` 還原預設 50%。
+//! `0` 關閉自動壓縮（之後可用 `/autocompact` 重新開啟）；`auto` 還原預設 50%。
 //!
 //! 生效順序：即時指令＞啟動 flag＞環境變數 `CLAUDE_CODE_AUTOCOMPACT_WINDOW` ＞
 //! settings `autoCompactWindow` ＞ 預設 50%。本子命令即為「即時指令」層。
@@ -93,7 +93,7 @@ fn show_window(path: &Path) -> Result<(), String> {
     Ok(match window {
         Window::Disabled => {
             println!(
-                "自動壓縮視窗：0（已關閉；上下文塞滿後不會自動壓縮，請手動執行 /compact）。"
+                "自動壓縮視窗：0（已關閉；上下文塞滿後不會自動壓縮，請以 /autocompact 重新開啟，或以 /clear 開啟新對話；/clear 不保留對話內容）。"
             );
         }
         Window::Default => {
@@ -162,7 +162,7 @@ fn set_window(path: &Path, value: &str) -> Result<(), String> {
             root
                 .insert("autoCompactWindow".to_string(), Value::String("0".to_string()));
             println!(
-                "自動壓縮視窗：0（已關閉；上下文塞滿後不會自動壓縮，請手動執行 /compact）。"
+                "自動壓縮視窗：0（已關閉；上下文塞滿後不會自動壓縮，請以 /autocompact 重新開啟，或以 /clear 開啟新對話；/clear 不保留對話內容）。"
             );
         }
         Window::Percent(p) => {

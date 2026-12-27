@@ -2270,9 +2270,8 @@ OMMD_DEBUG=1 ommd -p "列出檔案" 2>&1 >/dev/null | head
 - 預設模式：壓縮顯示，維持可讀性。
 - 窄終端降級：網格需 62 欄；寬度不足 62 欄時改輸出列表，每行不超過終端寬度，建議文字依顯示寬度（中日韓字元算 2 欄）在空白處換行。寬度來源依序為 `COLUMNS` 環境變數、TTY 實際寬度、預設 80（輸出導向檔案時用 `COLUMNS` 指定寬度）。
 - `/context all`：展開逐項明細，列出每個工具／檔案／訊息類別的 token 佔用。
-- 容量警示：使用率超過可設定閾值（建議 80%）時明確警告；超過 100% 時顯示超出量與釋放空間的指令建議（如 `/compact`）。
+- 容量警示：使用率超過可設定閾值（建議 80%）時明確警告；超過 100% 時顯示超出量與釋放空間的指令建議（如 `/autocompact` 或 `/clear`）。
 - 輸出包含目前模型的 context window 大小與剩餘 token 數。
-- 互補指令：`/compact [instructions]` 以摘要釋放 context，可帶 focus 指示。輸入後會將較老的對話紀錄摘要為一條 `Injected` 紀錄，並保留最近四分之一（至少一條）；回合中排入的 `/compact` 於回合結束後執行（D-295）。可用 `/autocompact` 調整自動壓縮的時機，但壓縮不會保留內容摘要，見「較長對話的內容保留」（D-204）。
 - token 計數僅以本地 tokenizer 估算，不發起 API 請求，執行時間 < 200ms；與 API 回報的 usage 誤差 < 5%（同一 tokenizer）。
 - 輸出渲染不破壞既有對話渲染（grid 以 ANSI/字元繪製）。
 
@@ -2281,7 +2280,6 @@ OMMD_DEBUG=1 ommd -p "列出檔案" 2>&1 >/dev/null | head
 ommd /context
 ommd /context all
 COLUMNS=60 ommd context all > context.txt   # 以 60 欄寬輸出列表形式
-ommd /compact "保留與當前任務相關的關鍵資訊"
 ```
 
 （對應 SA-099 / REQ-080）
@@ -2394,7 +2392,7 @@ jq -r '"[\(.model.display_name)] \(.context_window.used_percentage // "--")%"'
 - Session 區塊：預估花費（USD）、API/牆鐘時長、行數增刪、分模型用量（含 cache 讀寫）。
 - Prompt cache 行：請求數、cache 命中率、misses 次數與最近 miss 時間、預期 rebuild 次數、warm/cold 狀態（含 TTL）。
 - Plan usage breakdown：按 skill/subagent/plugin/MCP server 歸因近期用量（各 ≥10% 才列出，含 share）；`d`/`w` 切換 24h/7d 視窗；數字為本機近似，不含其他裝置/claude.ai。
-- 容量警示：使用率超過可設定閾值（建議 80%）時明確警告；超過 100% 時顯示超出量與釋放空間的指令建議（如 `/compact`）。
+- 容量警示：使用率超過可設定閾值（建議 80%）時明確警告；超過 100% 時顯示超出量與釋放空間的指令建議（如 `/autocompact` 或 `/clear`）。
 - 用量端點失敗（rate limit）時顯示最近 60 分鐘內的最後已知數據並標註 `Showing last-known usage`，按 `r` 重試；無歷史快照則明確報錯。
 - `/clear` 後 Session 區塊歸零重算（v0.11.0 起）；statusline 的 `cost.*` 欄位與本指令一致。
 - 花費數字以 list price 本地估算，均明確標註「（估算，非帳單依據）」（NFR-081-02），非帳單依據；managed settings 含 `modelPricing` 時改用其費率並標註 `configured rates`。
@@ -2424,7 +2422,6 @@ CLI 設定（`ommd usage`／`ommd cost`／`ommd stats`）：
 ommd usage --detail
 ommd usage --window w
 ommd -p "/usage"
-ommd /compact "保留與當前任務相關的關鍵資訊"
 ```
 
 （對應 SA-100 / REQ-081）
