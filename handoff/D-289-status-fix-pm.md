@@ -21,3 +21,12 @@
 4. 在本單 Reply 寫結果，標題用 `###`，最後一行 `**Done：** <commit>`。
 
 ## Reply
+
+### 執行結果（2026-12-27，pm，commit 371b20017，僅改 backlog 與 D-289-judge-pm）
+
+1. **D-289 狀態欄**：`In Progress → Deployed`（說明已寫「標 Deployed」，這次把狀態欄對齊）。
+2. **19e0 裁決**：採納 lead 看法——`19e0`（無先前會話時 `--continue` 結束碼 1）非產品缺陷，**不登記新編號**，由 sa 修訂 REQ-189（FR-010-10／AC-010-05 與 REQ-189 第 193 行字面不一致）。D-308 只追蹤 `19e`（同一秒多個會話選錯會話）。
+3. **D-289-judge-pm.md**：Reply 已更正，移除了「19e0 已登記為 D-308 追蹤」的錯誤說明。
+4. **Commit**：`371b20017`，指定 `docs/requirements/backlog.md` 與 `handoff/D-289-judge-pm.md`，帶 `Co-Authored-By` trailer。
+
+**Done：** 371b20017
