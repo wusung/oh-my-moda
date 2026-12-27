@@ -20,6 +20,12 @@
 - **建議：** `lead_msg` 每次執行時重讀設定檔，並加測試：載入後改設定檔，訊息要用新值。修好前可先重啟 watch-files.sh。
 - 同一則推送收到 2 次，patrol.log 在 20:27:14 也有兩筆相同紀錄。請一併確認上述兩個程序是否為重複執行。
 
+## 補充（2026-12-28 01:50）：PR #908 CI 失敗，需修正後重推
+head `2507f2e51`，run 52144703781：
+- **scripts-e2e／unittest（2 個 error）：** `scripts/py/swe_ommd_dispatch.py:197` 的 `nim_limited` 使用 `os.environ`，出現 `NameError: name 'os' is not defined`，需補 `import os`。失敗的是 `test_auto_moves_on_only_when_finished` 與 `test_auto_pauses_after_repeated_giveups_until_new_version`。`py_compile` 查不出這類錯誤，重推前請實跑 `python3 -I -m unittest discover -s scripts/tests -p 'test_*.py'`。
+- **scripts-e2e／流程腳本煙霧測試：** `E2E FAIL 3/205`，lead 未逐項查出是哪 3 項。
+- **lint：** `BASH-LINT FAIL 2`（禁止新增 bash 邏輯），新邏輯需移到 Python。
+
 ## lead 目前的處理
 - 不派新單。上限恢復後的順序：D-192、SA-191、SA-035、D-097。
 - lead 沒有修改腳本或狀態檔。
