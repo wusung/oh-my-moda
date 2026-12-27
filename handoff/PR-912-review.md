@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-912-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** fb724b4520eaadd2e2ed8d0cdb0bb9944ad4fd9a
+**Review：** PASS
+
+**備註：**
+- reference/automation.md 規則 1（watch-files.sh 行為：backlog 更新→推 lead，僅 Pending 可派數 0 時不推）未同步寫入「NIM 限流中（swe_cap.py auto 模式於下限）時亦只記 log、不推 lead」；建議下一版同步更新，不影響本 PR 正確性。
+- 常駐執行中的 watch-files.sh 需重啟才載入新版（WATCH-FILES-restart 第 1 點，屬操作動作，非 PR 缺陷）。
+- 未以 `swe_cap.py auto <下限>-<上限>` 開啟自動模式時，throttle-check 永遠回 1，限流分支不觸發；依使用者 2026-12-27 決定由使用者啟用，屬設計取捨。
+- WATCH-FILES-restart 建議補測試（限流中＋名額有空位→QUEUED；未限流→仍為 STALE），未於本 PR 補測試，列為建議而非阻斷條件。
