@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-908-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 2507f2e51efdec5c891ab8c341c3b8d170ab4750
+**Review：** FAIL
+- scripts/tests/test_sandbox_gc.py｜實作缺陷｜test_classify_and_apply（diff @ -85,7 +86,7 @）：在 self.t/"proc" 建立假 /proc 行程（pid 301，cwd=str(qa-v09acc)），卻沒把 WT_SWEOMMD_PROC=str(self.t / "proc") 傳給 self.run_gc()；sandbox_gc.py 故讀真實 /proc，沒有任何行程 cwd 證據落在該暫存目錄，qa-v09acc（閒置 40 小時 ≥ normal 保留 24 小時）會被判 DEL，與斷言的 KEEP 衝突 → CI 測試不可通過。與同檔其餘四個測試（皆傳 WT_SWEOMMD_PROC）不一致。
+
+**備註：**
+- herdr-prompt-guard.sh check_cap：優先讀 $COORD/.pump/redo-next.ts 快取，過期或無快取才呼叫 redo_next（避免 16.9 s > hook 10s 上限）；pump.sh 同一輪寫入同一檔（$CD=$COORD/.pump，路徑一致）。設計取捨，非缺陷。
+- pump.sh CAP 每輪從 $COORD/.pump/swe-cap 重讀（lib-roles.sh lead_msg 同）；NIM 自動下限時不推新 Pending 派工，swe_cap.py 讀不到則 fail-open 仍派送。設計取捨。
+- swe_ommd_dispatch.py auto()：("wait","done") 歸零 given；decide/held/fix/conflict/unknown 不再對 ommd 送催訊息、也不歸零（gave==task 保持暫停至換版或完成）；start/dev/handoff 在 NIM 限流中不提示、不計次。行為變更，非缺陷。
+- 建議併修（非阻塞）：herdr-prompt-guard.sh 在 set -u 下讀取快取，若 $COORD/.pump/redo-next.ts 為空/損毀使 ts 未設定，$((now - ts)) 會中止 shell；建議 ts=${ts:-0}、rn=${rn:-}。
