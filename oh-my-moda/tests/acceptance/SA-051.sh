@@ -69,19 +69,28 @@ for line in sys.stdin:
 PY
 jq -n --arg py "$ROOT/mcp-srv.py" --arg mark "$ROOT/mcp-mark" '{mcpServers:{qs:{command:"python3",args:["-I",$py],env:{MCP_MARK:$mark}}}}' > "$ROOT/mcp-cfg.json"
 
-# go <tag> [ENV=VAL] <extra-flags...>：在獨立 cwd 與 HOME 下執行 ommd -p hi，不帶 stdin；rc 寫 $ROOT/$tag.rc
+# go <tag> [HOME=<path>] [CWD=<path>] [ENV=VAL] <extra-flags...>：在獨立 cwd 與 HOME 下執行 ommd -p hi，不帶 stdin；rc 寫 $ROOT/$tag.rc
 go() {
   local tag=$1; shift
-  local envargs=()
-  while [[ $# -gt 0 && "$1" == *=* ]]; do envargs+=("$1"); shift; done
+  local envargs=() go_home="" go_cwd=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      HOME=*) go_home="${1#HOME=}"; shift ;;
+      CWD=*) go_cwd="${1#CWD=}"; shift ;;
+      *=*) envargs+=("$1"); shift ;;
+      *) break ;;
+    esac
+  done
   local d="$ROOT/$tag"; mkdir -p "$d/home" "$d/proj" "$d/sessions"
   rm -f "$ROOT/stub-mark" "$ROOT/mcp-mark"
+  local h="${go_home:-$d/home}"
+  local cwd_arg="${go_cwd:-$d/proj}"
   local out rc
-  out=$(env "${envargs[@]}" HOME="$d/home" OMMD_BASE_URL="$OMMD_BASE_URL" OMMD_AUTH_TOKEN="$OMMD_AUTH_TOKEN" OMMD_MODEL="$OMMD_MODEL" \
+  out=$(cd "$cwd_arg" 2>/dev/null && env "${envargs[@]}" HOME="$h" OMMD_BASE_URL="$OMMD_BASE_URL" OMMD_AUTH_TOKEN="$OMMD_AUTH_TOKEN" OMMD_MODEL="$OMMD_MODEL" \
     NO_PROXY=127.0.0.1 OMMD_SESSIONS_DIR="$d/sessions" \
-    timeout 30 "$BIN" --tools Bash "$@" -p "hi" </dev/null 2>&1); rc=$?
+    timeout 30 "$BIN" --tools Bash "$@" -p "hi" </dev/null >"$ROOT/$tag.out" 2>"$ROOT/$tag.err"); rc=$?
   echo "$rc" > "$ROOT/$tag.rc"
-  echo "  [$tag] rc=$rc out='$(echo "$out" | head -c 80 | tr '\n' ' ')' err='$(echo "$out" | head -c 120 | tr '\n' ' ')'"
+  echo "  [$tag] rc=$rc stdout='$(head -c 80 "$ROOT/$tag.out" | tr '\n' ' ')' stderr='$(head -c 120 "$ROOT/$tag.err" | tr '\n' ' ')'"
 }
 
 # 輔助
@@ -109,15 +118,15 @@ mkdir -p "$PROJ_DIR/.claude"
 cat > "$PROJ_DIR/.claude/settings.json" <<'JSON'
 {"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"touch " + "'"$ROOT/proj-hook-mark'" + "}"}]}]}
 JSON
-# 一般模式
+# 一般模式（HOME=使用者層，CWD=專案目錄）
 reset_log
-go n1 --permission-mode bypassPermissions          # HOME=$USER_CFG_HOME, cwd=$PROJ_DIR
+go n1 HOME="$USER_CFG_HOME" CWD="$PROJ_DIR" --permission-mode bypassPermissions
 N1=$(read_mark); rm -f "$ROOT/stub-mark"
 N1_AGENTS=$(log_has "SA051-U-AGENTS" && echo yes || echo no); reset_log
 N1_HOOK=$( [ -e "$ROOT/user-hook-mark" ] && echo yes || echo no ); rm -f "$ROOT/user-hook-mark"
-# safe mode
+# safe mode（HOME=使用者層，CWD=專案目錄）
 reset_log
-go s1 --safe-mode --permission-mode bypassPermissions
+go s1 HOME="$USER_CFG_HOME" CWD="$PROJ_DIR" --safe-mode --permission-mode bypassPermissions
 S1=$(read_mark); rm -f "$ROOT/stub-mark"
 S1_AGENTS=$(log_has "SA051-U-AGENTS" && echo yes || echo no); reset_log
 S1_HOOK=$( [ -e "$ROOT/user-hook-mark" ] && echo yes || echo no ); rm -f "$ROOT/user-hook-mark"
@@ -136,51 +145,54 @@ fi
 # ===== AC-051-02（MCP）：使用者層、已核准的 .mcp.json、--mcp-config 三種來源各測一次
 # 一般模式：mcp-mark 存在，工具列表包含 mcp__qs__ping；safe mode：mcp-mark 不存在，工具列表不包含 mcp__qs__ping。
 USER_MCP_HOME="$ROOT/mcp-u-home"; mkdir -p "$USER_MCP_HOME"
-jq -n --arg py "$ROOT/mcp-srv.py" --arg mark "$ROOT/mcp-mark" '{mcpServers:{qs:{command:"python3",args:["-I",$py],env:{MCP_MARK:$mark}}}}' > "$USER_MCP_HOME/.mcp.json"
 
-# 來源 1：使用者層 $HOME/.mcp.json
+# 來源 1：使用者層 MCP（以 ommd mcp add-json --scope user 建立，寫入 $HOME/.claude.json；HOME=使用者層，CWD=沙盒根）
+MCP_USER_JSON=$(jq -nc --arg py "$ROOT/mcp-srv.py" --arg mark "$ROOT/mcp-mark" '{command:"python3",args:["-I",$py],env:{MCP_MARK:$mark}}')
+HOME="$USER_MCP_HOME" OMMD_AUTH_TOKEN="$OMMD_AUTH_TOKEN" OMMD_MODEL="$OMMD_MODEL" NO_PROXY=127.0.0.1 \
+  timeout 20 "$BIN" mcp add-json qs "$MCP_USER_JSON" --scope user --trust-workspace </dev/null >"$ROOT/mcp-add-user.out" 2>"$ROOT/mcp-add-user.err"
+echo "  [mcp-add-user] rc=$? stdout='$(head -c 80 "$ROOT/mcp-add-user.out" | tr '\n' ' ')' stderr='$(head -c 120 "$ROOT/mcp-add-user.err" | tr '\n' ' ')'"
 reset_log
-go mcp-u --permission-mode bypassPermissions       # HOME=$USER_MCP_HOME, cwd=$SB
+go mcp-u HOME="$USER_MCP_HOME" CWD="$SB" --permission-mode bypassPermissions
 MU=$(read_mcp_mark); rm -f "$ROOT/mcp-mark"
 MU_TOOLS=$(log_has "mcp__qs__ping" && echo yes || echo no); reset_log
 
-# 來源 1 safe mode
+# 來源 1 safe mode（HOME=使用者層，CWD=沙盒根）
 reset_log
-go mcp-us --safe-mode --permission-mode bypassPermissions
+go mcp-us HOME="$USER_MCP_HOME" CWD="$SB" --safe-mode --permission-mode bypassPermissions
 MS=$(read_mcp_mark); rm -f "$ROOT/mcp-mark"
 MS_TOOLS=$(log_has "mcp__qs__ping" && echo yes || echo no); reset_log
 
-# 來源 2：已核准的專案 .mcp.json（settings enableAllProjectMcpServers，cwd 下 .mcp.json）
+# 來源 2：已核准的專案 .mcp.json（HOME=使用者層，CWD=專案目錄；settings enableAllProjectMcpServers）
 PROJ_MCP_DIR="$ROOT/mcp-proj"; mkdir -p "$PROJ_MCP_DIR"
 cp "$ROOT/mcp-cfg.json" "$PROJ_MCP_DIR/.mcp.json"
 mkdir -p "$PROJ_MCP_DIR/.claude"
 echo '{"enableAllProjectMcpServers": true}' > "$PROJ_MCP_DIR/.claude/settings.json"
 reset_log
-go mcp-p --permission-mode bypassPermissions       # HOME=$USER_MCP_HOME, cwd=$PROJ_MCP_DIR
+go mcp-p HOME="$USER_MCP_HOME" CWD="$PROJ_MCP_DIR" --permission-mode bypassPermissions
 MP=$(read_mcp_mark); rm -f "$ROOT/mcp-mark"
 MP_TOOLS=$(log_has "mcp__qs__ping" && echo yes || echo no); reset_log
 rm -rf "$PROJ_MCP_DIR"
 
-# 來源 2 safe mode
+# 來源 2 safe mode（HOME=使用者層，CWD=專案目錄）
 PROJ_MCP_DIR2="$ROOT/mcp-proj2"; mkdir -p "$PROJ_MCP_DIR2"
 cp "$ROOT/mcp-cfg.json" "$PROJ_MCP_DIR2/.mcp.json"
 mkdir -p "$PROJ_MCP_DIR2/.claude"
 echo '{"enableAllProjectMcpServers": true}' > "$PROJ_MCP_DIR2/.claude/settings.json"
 reset_log
-go mcp-ps --safe-mode --permission-mode bypassPermissions   # HOME=$USER_MCP_HOME, cwd=$PROJ_MCP_DIR2
+go mcp-ps HOME="$USER_MCP_HOME" CWD="$PROJ_MCP_DIR2" --safe-mode --permission-mode bypassPermissions
 MSP=$(read_mcp_mark); rm -f "$ROOT/mcp-mark"
 MSP_TOOLS=$(log_has "mcp__qs__ping" && echo yes || echo no); reset_log
 rm -rf "$PROJ_MCP_DIR2"
 
-# 來源 3：--mcp-config 命令列旗標
+# 來源 3：--mcp-config 命令列旗標（HOME=使用者層，CWD=沙盒根）
 reset_log
-go mcp-c --mcp-config "$ROOT/mcp-cfg.json" --permission-mode bypassPermissions
+go mcp-c HOME="$USER_MCP_HOME" CWD="$SB" --mcp-config "$ROOT/mcp-cfg.json" --permission-mode bypassPermissions
 MC=$(read_mcp_mark); rm -f "$ROOT/mcp-mark"
 MC_TOOLS=$(log_has "mcp__qs__ping" && echo yes || echo no); reset_log
 
-# 來源 3 safe mode
+# 來源 3 safe mode（HOME=使用者層，CWD=沙盒根）
 reset_log
-go mcp-cs --safe-mode --mcp-config "$ROOT/mcp-cfg.json" --permission-mode bypassPermissions
+go mcp-cs HOME="$USER_MCP_HOME" CWD="$SB" --safe-mode --mcp-config "$ROOT/mcp-cfg.json" --permission-mode bypassPermissions
 MCS=$(read_mcp_mark); rm -f "$ROOT/mcp-mark"
 MCS_TOOLS=$(log_has "mcp__qs__ping" && echo yes || echo no); reset_log
 
@@ -229,11 +241,11 @@ run_env() { # $1=tag $2=CLAUDE_CODE_SAFE_MODE 值（或 __unset__） $3=extra-fl
   if [ "$val" = "__unset__" ]; then
     env -u CLAUDE_CODE_SAFE_MODE HOME="$ROOT/$tag/home" OMMD_BASE_URL="$OMMD_BASE_URL" OMMD_AUTH_TOKEN="$OMMD_AUTH_TOKEN" OMMD_MODEL="$OMMD_MODEL" \
       NO_PROXY=127.0.0.1 OMMD_SESSIONS_DIR="$ROOT/$tag/sessions" \
-      timeout 30 "$BIN" --tools Bash "$@" -p "hi" </dev/null 2>&1; rc=$?
+      timeout 30 "$BIN" --tools Bash "$@" -p "hi" </dev/null >"$ROOT/$tag.out" 2>"$ROOT/$tag.err"; rc=$?
   else
     env CLAUDE_CODE_SAFE_MODE="$val" HOME="$ROOT/$tag/home" OMMD_BASE_URL="$OMMD_BASE_URL" OMMD_AUTH_TOKEN="$OMMD_AUTH_TOKEN" OMMD_MODEL="$OMMD_MODEL" \
       NO_PROXY=127.0.0.1 OMMD_SESSIONS_DIR="$ROOT/$tag/sessions" \
-      timeout 30 "$BIN" --tools Bash "$@" -p "hi" </dev/null 2>&1; rc=$?
+      timeout 30 "$BIN" --tools Bash "$@" -p "hi" </dev/null >"$ROOT/$tag.out" 2>"$ROOT/$tag.err"; rc=$?
   fi
   echo "$rc" > "$ROOT/$tag.rc"
   echo "  [$tag] rc=$rc"
@@ -264,23 +276,23 @@ ESB_SENV=$(safe_env_val); rm -f "$ROOT/safe-env"; rm -f "$ROOT/stub-mark"
 E1SAFE_OK=$([ "$E1_SAFE" -gt 0 ] 2>/dev/null && echo yes || echo no)
 EtrueSAFE_OK=$([ "$Etrue_SAFE" -gt 0 ] 2>/dev/null && echo yes || echo no)
 EyesSAFE_OK=$([ "$Eyes_SAFE" -gt 0 ] 2>/dev/null && echo yes || echo no)
-E0SAFE_OK=$([ "$E0_SAFE" -eq 0 ] 2>/dev/null && echo yes || echo no)
-EfalseSAFE_OK=$([ "$Efalse_SAFE" -eq 0 ] 2>/dev/null && echo yes || echo no)
+Eenv0SAFE_OK=$([ "$Eenv0_SAFE" -eq 0 ] 2>/dev/null && echo yes || echo no)
+EenvfalseSAFE_OK=$([ "$Eenvfalse_SAFE" -eq 0 ] 2>/dev/null && echo yes || echo no)
 EemptySAFE_OK=$([ "$Eempty_SAFE" -eq 0 ] 2>/dev/null && echo yes || echo no)
-E2SAFE_OK=$([ "$E2_SAFE" -eq 0 ] 2>/dev/null && echo yes || echo no)
+Eenv2SAFE_OK=$([ "$Eenv2_SAFE" -eq 0 ] 2>/dev/null && echo yes || echo no)
 EunsetSAFE_OK=$([ "$Eunset_SAFE" -eq 0 ] 2>/dev/null && echo yes || echo no)
 
 if [ "$E1_MARK" = yes ] && [ "$Etrue_MARK" = yes ] && [ "$Eyes_MARK" = yes ] \
-   && [ "$E0_MARK" = yes ] && [ "$Efalse_MARK" = yes ] && [ "$Eempty_MARK" = yes ] && [ "$Eunset_MARK" = yes ] \
+   && [ "$Eenv0_MARK" = yes ] && [ "$Eenvfalse_MARK" = yes ] && [ "$Eempty_MARK" = yes ] && [ "$Eunset_MARK" = yes ] \
    && [ "$E1SAFE_OK" = yes ] && [ "$EtrueSAFE_OK" = yes ] && [ "$EyesSAFE_OK" = yes ] \
-   && [ "$E0SAFE_OK" = yes ] && [ "$EfalseSAFE_OK" = yes ] && [ "$EemptySAFE_OK" = yes ] && [ "$E2SAFE_OK" = yes ] && [ "$EunsetSAFE_OK" = yes ]; then
+   && [ "$Eenv0SAFE_OK" = yes ] && [ "$EenvfalseSAFE_OK" = yes ] && [ "$EemptySAFE_OK" = yes ] && [ "$Eenv2SAFE_OK" = yes ] && [ "$EunsetSAFE_OK" = yes ]; then
   if [ "$ESB_SENV" = "1" ]; then
     ok AC-051-11 "環境變數：1/true/yes 啟用 safe mode（Safe mode>0）、0/false/空/2/未設 不啟用（Safe mode=0）；三種皆可調用 bash 工具（stub-mark 存在）；--safe-mode 後子程序 CLAUDE_CODE_SAFE_MODE=$ESB_SENV"
   else
     ng AC-051-11 "環境變數：各值 Safe mode 判定正確，但 --safe-mode 後子程序 CLAUDE_CODE_SAFE_MODE=$ESB_SENV（預期 1）"
   fi
 else
-  ng AC-051-11 "環境變數：1 mark=$E1_MARK safe=$E1_SAFE；true mark=$Etrue_MARK safe=$Etrue_SAFE；yes mark=$Eyes_MARK safe=$Eyes_SAFE；0 mark=$E0_MARK safe=$E0_SAFE；false mark=$Efalse_MARK safe=$Efalse_SAFE；空 mark=$Eempty_MARK safe=$Eempty_SAFE；2 mark=$E2_MARK safe=$E2_SAFE；未設 mark=$Eunset_MARK safe=$Eunset_SAFE；--safe-mode 子程序 env=$ESB_SENV"
+  ng AC-051-11 "環境變數：1 mark=$E1_MARK safe=$E1_SAFE；true mark=$Etrue_MARK safe=$Etrue_SAFE；yes mark=$Eyes_MARK safe=$Eyes_SAFE；0 mark=$Eenv0_MARK safe=$Eenv0_SAFE；false mark=$Eenvfalse_MARK safe=$Eenvfalse_SAFE；空 mark=$Eempty_MARK safe=$Eempty_SAFE；2 mark=$Eenv2_MARK safe=$Eenv2_SAFE；未設 mark=$Eunset_MARK safe=$Eunset_SAFE；--safe-mode 子程序 env=$ESB_SENV"
 fi
 
 # ===== AC-051-14（背景工作階段）：--bg --safe-mode 建立後重啟，safe mode 保持（AC-051-01 標記仍不出現）。
