@@ -19,6 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-863-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 3467502abeb32ea07ae22cdf006cb74053bae466
+**Review：** PASS
+
+D-294（PR #863）：三項驗收條件於 diff 層皆達成。tests_d294.rs 以 BypassPermissions 讓 TestTool 真實執行，並斷言第二個模型請求同時含 m1、m2 與工具結果 "Processed: hello"，且僅出現一次 MID_TURN_NOTE，符合 REQ-308 FR-308-10 與 AC-308-11（工具全部結束後隨工具結果併入下一請求，屬同一個回合）；user_messages.rs push_mid_turn_messages 改為將多則 mid-turn 訊息合併為單一 user 訊息後接在工具結果之後，與測試預期一致；tests.rs 僅將 TestTool 視域調為 pub(super) 並移除一行空白，無行為變更。create_d294_tab.sh 與 docs/notes/swe/D-294.md 為任務操作腳本與 swe 筆記，不進入編譯，與自動檢查清單範圍相符。未見巢狀重複目錄、備份暫存檔、衝突標記、scripts/hook/.claude/.github/AGENTS.md 變更、憑證或資源類策略路徑。cargo test/module_lint 結果由 CI 腳本另行判定。
+
+**備註：**
+- tests_d294.rs 包含未使用的匯入 `use std::any::Any;`，僅會產生編譯警告，不影響行為與測試結果，建議併同移除。
 
 **Head：** 3467502abeb32ea07ae22cdf006cb74053bae466
 **Review：** PASS
