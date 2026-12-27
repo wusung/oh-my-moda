@@ -6,3 +6,26 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow、rust-build-hygiene，查流程規則時可讀）；重現：`cd <新沙盒> && bash /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/<TaskID>.sh <沙盒> ommd`。
 
 ## Reply
+
+### 已重跑確認（非逾時，產品真失敗）
+
+**D-122** → 產品缺陷，派 rel-swe
+- 重跑輸出：全部 12 小項 FAIL，stub 依序收到 `['line1', "歷史不符：['line2']", ..., "歷史不符：['line6']"]`，第 2 行起 session history 紀錄不對；`/config` 行也不送給 stub。與 regress 報告一致（`history not match`）。
+- 根因：sessionRecap / session history 記錄邏輯，第 2 訊息起歷史與 stub 送出內容不符（只保留第 1 行）。產品缺陷。
+
+**D-086** → 產品缺陷，派 rel-swe
+- 重跑輸出：FAIL 2a `~/.ommd.json projects.<cwd> enabledMcpjsonServers → 載入：已執行=True tool_result=['No such tool available: mcp. mcp is disabled for this session...']`；FAIL 3c `回答 y 後該會話載入（[]），下一個 -p 會話不再詢問即載入（[]）`。與 regress 報告一致。
+- 根因：`enabledMcpjsonServers` 設定未生效導致 MCP 伺服器不載入；回答 y 後下一個 -p 會話仍重新詢問。產品 MCP 核准載入缺陷。
+
+**D-100** → 產品缺陷，派 rel-swe
+- 重跑輸出：FAIL f1a/f1b/f1c/f1d `managed {name, api_key}...：連線目標 user 層=無連線：ommd: connection error · retrying in 1s · attempt 1/10 ...`，對照（managed 只給 name）同樣 connection error，不應連 file 端點但卻嘗試連線。與 regress 報告一致。
+- 根因：managed 層只給 api_key/沒有 endpoint 時，未正確阻止連線到 file 端點，仍重試連線。產品 managed 端點路由缺陷。
+
+### 接下來待查（依使用者指定順序）
+
+**D-036**（TIMEOUT，exit 124）：需重跑確認是 NIM 變慢還是 MCP 啟動逾時產品缺陷。
+**D-079**（FAIL）：腳本/環境問題（mcp list 顯示 Pending approval 但 session 裡 mcp 被 disable），傾向不需修。
+**D-123**（FAIL）：版本號格式問題（`0.0.0-main.g2398ecd5e` 不是 X.Y.Z），版本流程已停用，腳本問題，交 qa 改腳本。
+**SA-013**（FAIL）：`--allowed-tools` / `--disallowed-tools` 權限規則，與 regress-20cdad62f 同一缺陷，已派 rel-swe-SA-013（`/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-20cdad62f-rel-swe-SA-013.md`），不重複派工。
+
+後續每查完一項再續寫本 Reply。
