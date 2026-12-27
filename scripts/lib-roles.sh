@@ -12,7 +12,7 @@ HANDOFF_DIR=$ROOT/handoff
 COORD=$ROOT/docs/coordination
 DEV=$ROOT-wt/develop   # 2026-12-07 起 develop 退役凍結（main 主幹＋release 分支）；保留變數僅供唯讀查詢
 LOG=$COORD/patrol.log
-NS="不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）。所有指令必須用 Bash tool 實際執行並貼真實輸出；只寫在回覆裡不算執行。交接單一律用絕對路徑。寫 <bash>/<read>/<edit> 標籤＝沒執行；改 repo 內任何檔案（含交接單、報告）用 Claude Code 的 Edit／Write 工具（新檔 Write、改既有檔先 Read 再 Edit，old_string 從 Read 輸出逐字複製；交接單在主 tree /home/ubuntu/Workspace/oh-my-moda/handoff/，程式碼一律用自己 worktree 的絕對路徑）。swe 完工開 PR 一律 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open <TaskID>（推分支、開 task PR、寫 PR 紀錄；不再手寫合併單、不直接執行 gh）。派工與執行寫法依 skill reference/handoff.md §4.1。"
+NS="不要載入任何 skill（例外：專案 skill oh-my-moda-workflow、rust-build-hygiene，查流程規則時可讀）。所有指令必須用 Bash tool 實際執行並貼真實輸出；只寫在回覆裡不算執行。交接單一律用絕對路徑。寫 <bash>/<read>/<edit> 標籤＝沒執行；改 repo 內任何檔案（含交接單、報告）用 Claude Code 的 Edit／Write 工具（新檔 Write、改既有檔先 Read 再 Edit，old_string 從 Read 輸出逐字複製；交接單在主 tree /home/ubuntu/Workspace/oh-my-moda/handoff/，程式碼一律用自己 worktree 的絕對路徑）。swe 完工開 PR 一律 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open <TaskID>（推分支、開 task PR、寫 PR 紀錄；不再手寫合併單、不直接執行 gh）。派工與執行寫法依 skill reference/handoff.md §4.1。"
 mkdir -p "$COORD"
 
 # 常駐角色 label → pane（由事件層 watch-idle 負責）
@@ -315,7 +315,7 @@ batch_write() {   # 依待驗證的合併單寫批次交接單，印出路徑。
     echo "9. 有通過的任務且有使用者入口的功能時（全批 FAIL 或純內部修正略過）：在 $ROOT/docs/usage.md 寫使用方式教學（步驟 1、2、3…：要輸入什麼、會看到什麼），範例用已部署 ommd 在沙盒（\`bash $ROOT/scripts/boot-sandbox.sh\`）跑過。**不要改 changelog**（只由 PM 寫）；批次報告每個通過的任務附一句「使用者看得到的變化」。"
     echo "10. commit 並通知：\`git -C $ROOT add docs/batches/$id.md docs/usage.md && git -C $ROOT commit -m \"BATCH-$id: <通過數>/<總數> PASS\" -- docs/batches/$id.md docs/usage.md\`（只提交這兩個檔）。一行通知 lead（wD:pT）：\`請看 $ROOT/docs/batches/$id.md\`。platform 不送 coordinator。"
     echo
-    echo "**Notes:** build／test 以 GitHub CI 為準（scripts/ci-result.sh，只讀），本機 cargo 只在 CI 不可用時當退路；PR 開出後 GitHub 對 PR head 再跑一次 CI，可用 \`bash $ROOT/scripts/ci-result.sh --pr <n> --baseline main --timeout 0\` 查（資訊用，不擋合併、不必等）。platform 不修改程式碼（測試報告、QA、批次報告除外），不自己 git merge、不解衝突（一律 batch-merge.sh）；批次自開始超過 $(( ${BATCH_MAX:-10800}/3600 )) 小時仍未開 PR（批次 worktree 有 cargo 或 ci-result.sh 在等 CI 時最多再延 1 小時），推進器會中斷並交 triage；main 只由 batch-done.sh 合入；不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；不通知 coordinator。報告 commit 後本輪結束，推進器之後會開下一輪。部署由步驟 7 的 batch-done.sh 執行。"
+    echo "**Notes:** build／test 以 GitHub CI 為準（scripts/ci-result.sh，只讀），本機 cargo 只在 CI 不可用時當退路；PR 開出後 GitHub 對 PR head 再跑一次 CI，可用 \`bash $ROOT/scripts/ci-result.sh --pr <n> --baseline main --timeout 0\` 查（資訊用，不擋合併、不必等）。platform 不修改程式碼（測試報告、QA、批次報告除外），不自己 git merge、不解衝突（一律 batch-merge.sh）；批次自開始超過 $(( ${BATCH_MAX:-10800}/3600 )) 小時仍未開 PR（批次 worktree 有 cargo 或 ci-result.sh 在等 CI 時最多再延 1 小時），推進器會中斷並交 triage；main 只由 batch-done.sh 合入；不要載入任何 skill（例外：專案 skill oh-my-moda-workflow、rust-build-hygiene，查流程規則時可讀）；不通知 coordinator。報告 commit 後本輪結束，推進器之後會開下一輪。部署由步驟 7 的 batch-done.sh 執行。"
   } > "$f"
   log pump "batch $id 開立：$ids"
   echo "$f"

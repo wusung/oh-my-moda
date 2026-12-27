@@ -156,6 +156,7 @@ fn recording_classifier() -> (Classifier, Arc<RecordingModel>, std::path::PathBu
         model_name: "stub-classifier".to_string(),
         debug: Some(Arc::new(DebugSink::File(Arc::new(std::sync::Mutex::new(file))))),
         timeout: Duration::from_secs(30),
+        auto_mode_rules: vec![],
     };
     (classifier, model, log_path, dir)
 }
@@ -225,6 +226,7 @@ async fn classify_timeout_returns_classifier_error() {
         model_name: "hang-model".to_string(),
         debug: None,
         timeout: Duration::from_millis(50),
+        auto_mode_rules: vec![],
     };
     let outcome = classifier.classify("bash", &json!({"command": "echo x"}), "s1").await;
     assert_eq!(outcome.verdict, None);
@@ -273,6 +275,7 @@ async fn classify_fixed(text: &'static str, thinking: Vec<oh_my_moda_model::thin
         model_name: "fixed".to_string(),
         debug: None,
         timeout: Duration::from_secs(30),
+        auto_mode_rules: vec![],
     };
     classifier.classify("write", &json!({"path": "/tmp/x"}), "s1").await
 }

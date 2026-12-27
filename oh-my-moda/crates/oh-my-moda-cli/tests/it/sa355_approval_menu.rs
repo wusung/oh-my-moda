@@ -46,6 +46,16 @@ fn asked(sb: &Sandbox, size: (u16, u16), calls: Vec<Value>) -> (Term, Arc<Stub>)
     (term, stub)
 }
 
+/// 按一個鍵；上下鍵等游標移動後才返回，下一個鍵不會同時送達（同時送達算草稿，FR-316-19）。
+fn press(term: &mut Term, key: &str) {
+    let cursor = |s: &Screen| above_divider(s, 4).iter().position(|l| l.starts_with(" ❯ "));
+    let before = cursor(&term.screen());
+    term.send(key);
+    if ["\x1b[A", "\x1b[B", "\x0e", "\x10"].contains(&key) {
+        term.wait("游標移動", |s| cursor(s).is_some_and(|at| Some(at) != before));
+    }
+}
+
 /// 選單仍在、命令沒有執行、沒有新的請求。
 fn still_asking(term: &Term, sb: &Sandbox, stub: &Stub, case: &str) {
     std::thread::sleep(Duration::from_millis(300));
@@ -77,8 +87,7 @@ fn keys_that_approve() {
         let (mut term, stub) = asked(&sb, SIZE, vec![touch("ran")]);
         // 每個按鍵分開送達。
         for key in split_keys(keys) {
-            term.send(key);
-            std::thread::sleep(Duration::from_millis(60));
+            press(&mut term, key);
         }
         stub.request(2);
         assert!(sb.ran("ran"), "{keys:?}");
@@ -103,8 +112,7 @@ fn no_and_escape_interrupt_the_turn() {
         let sb = Sandbox::new();
         let (mut term, stub) = asked(&sb, SIZE, vec![touch("ran"), touch("other")]);
         for key in keys {
-            term.send(key);
-            std::thread::sleep(Duration::from_millis(60));
+            press(&mut term, key);
         }
         term.wait("中斷", |s| s.all().iter().any(|l| l.contains("Interrupted")));
         std::thread::sleep(Duration::from_millis(500));
@@ -218,6 +226,7 @@ fn file_changes_name_the_file() {
     let mut term = Term::start(&sb, port, SIZE, &[]);
     term.send("go\r");
     wait_row(&term, " Do you want to create n.txt?");
+    wait_row(&term, " ❯ 1. Yes"); // 游標出現才接受回答（D-300）
     assert!(term.screen().lines().iter().any(|l| l == "Create file"));
     assert!(!path.exists());
     term.send("1");

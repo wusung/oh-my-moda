@@ -1,7 +1,7 @@
 //! 核准選單的按鍵（REQ-316 B 階段，SA-355）。畫面由 [`Host`]（CLI 的固定底部區）負責。
 //!
 //! 哪些輸入算回答（FR-316-19、20）：
-//! - 只有選單顯示之後、輸入列為空時，單獨送達的按鍵才算；
+//! - 只有選單顯示之後、輸入列為空時，單獨送達的按鍵才算；游標出現後的按鍵一定採用（D-300）；
 //! - 貼上、一次送達的多個字、輸入列有草稿時的所有按鍵，都交給 [`Host::absorb`] 編輯草稿；
 //! - 草稿剛清空的 [`COOLDOWN`] 內，按鍵仍算草稿：使用者可能還在打字。
 //!
@@ -20,12 +20,24 @@ pub struct Menu {
     pub options: Vec<String>,
 }
 
+/// 選單顯示的狀態。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Shown {
+    /// 剛畫出，還沒清掉更早的按鍵：不接受選擇，沒有游標與按鍵提示。
+    #[default]
+    Opening,
+    /// 輸入列有草稿：按鍵都屬於草稿，沒有游標。
+    Drafting,
+    /// 游標在第幾項；可以回答。
+    Cursor(usize),
+}
+
 /// 畫出選單的一方。各函式由詢問的執行緒呼叫，此時持有 stdin。
 pub struct Host {
     /// 選單上方還有幾列可以顯示內容；放不下選單，或沒有固定底部區時為 `None`。
     pub rows_above: fn(&Menu) -> Option<usize>,
-    /// 畫出選單；`cursor` 為 `None` 時輸入列有草稿，選項沒有游標。放不下時回傳 `false`。
-    pub draw: fn(&Menu, Option<usize>) -> bool,
+    /// 畫出選單。放不下時回傳 `false`。
+    pub draw: fn(&Menu, Shown) -> bool,
     /// 處理縮放；底部區已停用時回傳 `false`。
     pub idle: fn() -> bool,
     /// `stdin_gate` 有新的草稿位元組：按過 Enter 的行排入佇列，其餘留在輸入列。
@@ -52,7 +64,8 @@ pub fn ask_menu(menu: &Menu, show: impl FnOnce() -> io::Result<()>) -> io::Resul
     (host.absorb)();
     show()?;
     let mut asking = Asking { cursor: 0, drafting: has_pending(), cleared: None };
-    if !(host.draw)(menu, asking.shown_cursor()) {
+    // 先畫沒有游標的選單，清掉更早的按鍵後才顯示游標：畫面已可回答卻丟棄按鍵的話，回答會遺失（D-300）。
+    if !(host.draw)(menu, if asking.drafting { Shown::Drafting } else { Shown::Opening }) {
         return Ok(None);
     }
     // 內容印到一半時按的鍵，使用者還沒看到選單。
@@ -63,7 +76,7 @@ pub fn ask_menu(menu: &Menu, show: impl FnOnce() -> io::Result<()>) -> io::Resul
         return Err(cancelled());
     }
     loop {
-        if !(host.draw)(menu, asking.shown_cursor()) {
+        if !(host.draw)(menu, asking.shown()) {
             return Ok(None);
         }
         let Some(bytes) = prompt.read_ready(host.idle)? else { return Ok(None) };
@@ -85,8 +98,8 @@ struct Asking {
 }
 
 impl Asking {
-    fn shown_cursor(&self) -> Option<usize> {
-        (!self.drafting).then_some(self.cursor)
+    fn shown(&self) -> Shown {
+        if self.drafting { Shown::Drafting } else { Shown::Cursor(self.cursor) }
     }
 
     /// 處理一次送達的位元組；選定時回傳項目。

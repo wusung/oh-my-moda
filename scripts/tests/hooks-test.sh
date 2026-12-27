@@ -553,6 +553,13 @@ expect allow "非 ommd 指令" $OR "$(bj 'cargo check')"
 expect deny "timeout 套在別的指令、ommd 本身沒有 timeout" $OR "$(bj 'timeout 5 true; ommd -p hi | head -5')"
 expect deny "shell & 背景執行 ommd" $OR "$(bj 'timeout 60 ommd -p hi 2>&1 | head -50 &')"
 why "理由指出背景執行" "背景"
+# 過寬的 pkill／killall（2026-12-27：qa 的 pkill -f "ommd" 停掉工作中的 ommd 與回歸）；只把字串餵給 hook，不執行
+for k in 'pkill -f "ommd" 2>/dev/null; sleep 1' 'pkill -9 ommd' 'killall ommd' 'sleep 1 && pkill -f "cargo test"' 'pkill claude' 'timeout 5 pkill -f python3' 'pkill -u ubuntu -f ommd' 'pkill -s KILL ommd' 'pkill -f "SA-051.sh"; pkill -f "omm."'; do
+  expect deny "過寬：$k" $OR "$(bj "$k")"; why "理由要求只停自己啟動的程式" "只停自己啟動的程式"
+done
+for k in 'pkill -f "/w/ommd-sandbox/20261227-1/stub.py"' 'pkill -f "SA-051.sh"' 'pkill -P 1234 ommd' 'pkill -TERM -f "sleep 30117"' 'kill "$P"' 'rg "pkill -f ommd" src' 'pkill -f "cargo test -p oh-my-moda-cli --test d226"'; do
+  expect allow "不過寬：$k" $OR "$(bj "$k")"
+done
 # 繞過嘗試（2026-12-08 修正：每個 ommd 呼叫各自要被 timeout 直接包住；背景一律擋）
 expect deny "繞過：timeout 包住管線另一段（timeout 5 cat）" $OR "$(bj 'printf "a\n" | ommd --interactive | timeout 5 cat | head -5')"
 why "理由指出 timeout 沒直接包住" "直接包住"

@@ -175,6 +175,29 @@ fn apply_autocompact_reduces_token_count() {
     assert!(after < before);
 }
 
+/// D-205：自動壓縮時應可得知移除的則數與約略 token 數。
+#[test]
+fn autocompact_removed_count_and_tokens() {
+    let mut settings = Settings::default();
+    settings.context.autocompact = "tokens:10".to_string();
+    let mut h: Vec<Generation> = (0..8).map(|i| mk_gen(&format!("msg {}", i))).collect();
+    let before_len = h.len();
+    let before_tokens = history_tokens(&h);
+    let changed = apply_autocompact(&settings, &mut h);
+    assert!(changed);
+    let after_len = h.len();
+    let after_tokens = history_tokens(&h);
+    let removed = before_len.saturating_sub(after_len);
+    let removed_tokens = before_tokens.saturating_sub(after_tokens);
+    assert!(removed > 0, "應移除至少一則舊訊息，before={before_len} after={after_len}");
+    assert!(
+        removed_tokens > 0,
+        "應釋出約略 token，before={before_tokens} after={after_tokens}"
+    );
+    // 摘要項目本身佔一行，則數減少應小於等於原始則數。
+    assert!(removed < before_len, "移除則數不應等於或超過原始則數");
+}
+
 #[test]
 fn tool_call_tokens_counted() {
     let g = Generation {

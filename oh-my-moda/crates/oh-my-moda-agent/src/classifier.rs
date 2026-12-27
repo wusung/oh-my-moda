@@ -15,7 +15,7 @@
 //! 子模組：[`attempt`] 送出請求並在空白時重問一次（D-105）；[`failure`] 為失敗類別、
 //! 訊息與指引；[`prompt`] 組裝 prompt。
 
-use oh_my_moda_config::settings::Settings;
+use oh_my_moda_config::settings::{AutoModeEntry, Settings};
 use oh_my_moda_model::traits::Model;
 use serde_json::Value;
 use std::io::Write;
@@ -101,6 +101,9 @@ pub struct Classifier {
     /// 每次分類器請求的逾時上限（NFR-180-03：不得無限等待；預設 30s，避免 hold-open
     /// 連線阻塞主對話，見 AC-180-06；空白重問時重新計時，合計最多 60s。不新增 CLI 旋鈕）。
     timeout: Duration,
+    /// 合併後的 settings 中 autoMode 四分類的字串規則（D-044，Claude Code 格式）；
+    /// 於 `new` 時從 settings 取出，random 後固定。
+    auto_mode_rules: Vec<String>,
 }
 
 /// 組裝分類器失敗訊息（FR-180-06）：含模型名稱、失敗類別與指引。
@@ -153,6 +156,7 @@ impl Classifier {
             model_name,
             debug: global_debug_sink(),
             timeout: Self::default_timeout(),
+            auto_mode_rules: auto_mode_rules(settings),
         })
     }
 
@@ -174,7 +178,7 @@ impl Classifier {
         session_id: &str,
     ) -> ClassifierOutcome {
         let started = Instant::now();
-        let prompt = prompt::build_classifier_prompt(tool_name, tool_args);
+        let prompt = prompt::build_classifier_prompt(tool_name, tool_args, &self.auto_mode_rules);
         let action = attempt::Action { session_id, tool_name, args_summary: &summarize_args(tool_args) };
         let (verdict, error) = match self.ask(&prompt, &action).await {
             Ok(allow) => (Some(allow), None),
@@ -200,6 +204,21 @@ impl Classifier {
             oh_my_moda_config::terminal_output::print(|| eprint!("{line}"));
         }
     }
+}
+
+/// 從合併後的 settings 取出 autoMode 四分類的字串規則（Claude Code 格式，D-044）。
+/// 舊版 struct 元素已由 `AutoModeEntry::as_text` 轉成自然語言字串；順序為
+/// environment、allow、soft_deny、hard_deny。
+fn auto_mode_rules(settings: &Settings) -> Vec<String> {
+    let am = &settings.auto_mode;
+    am.environment
+        .iter()
+        .flatten()
+        .chain(am.allow.iter().flatten())
+        .chain(am.soft_deny.iter().flatten())
+        .chain(am.hard_deny.iter().flatten())
+        .map(AutoModeEntry::as_text)
+        .collect()
 }
 
 /// 執行一次分類器閘門判定，回傳 ClassifierDecision（loop_.rs 再映射到 ToolPermission）。

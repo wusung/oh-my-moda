@@ -10,6 +10,8 @@ use std::io::{Read, Write};
 use std::os::fd::FromRawFd;
 use std::process::{Command, Stdio};
 
+mod approval_menu;
+
 const CHILD: &str = "stdin_gate::tests::terminal::child";
 const SCENARIO: &str = "D149_SCENARIO";
 
@@ -234,6 +236,7 @@ fn child() {
             assert_eq!(kb.ask("n\n"), "n\n", "選單後多打的字不得成為下一個答案");
             assert_eq!(typed_ahead(), "11\nrest");
         }
+        Ok("approval-menu") => approval_menu::answers_only_after_the_cursor(),
         Ok("pipe") => {
             push_pending(b"a");
             let mut answer = String::new();
@@ -293,6 +296,12 @@ fn cancelled_prompt_returns_an_error() {
 #[test]
 fn keys_typed_before_the_menu_do_not_choose() {
     run_child("menu", Stdio::null());
+}
+
+/// D-300：核准選單的游標出現後立刻按的鍵一定採用；更早的按鍵一定不是回答。
+#[test]
+fn approval_menu_answers_only_after_the_cursor() {
+    run_child("approval-menu", Stdio::null());
 }
 
 /// stdin 不是終端：行為不變，先取 pending 再讀，一次一行。

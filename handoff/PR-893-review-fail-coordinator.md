@@ -46,3 +46,5 @@
 > - 建議修正：將 `! grep -qE -- "$w"` 改為 `grep -qE -- "$w"`（匹配到常駐行程樣式才攔截），並只檢查 `-f` 後的樣式參數／跳過選項字，使 `pkill -f "ommd"` 被攔、`pkill -f "/w/…/stub.py"` 被放行。
 
 ## Reply
+
+**Done：** PR #893（pr/pkill-guard）已由 chat 接手修正並重推（head dadfa77399f1），與 main 的衝突解決、重推與重新 review 由 chat 自行處理；coordinator 不再改動或重推該分支。本單結案。

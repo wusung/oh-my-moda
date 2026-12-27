@@ -789,6 +789,24 @@ fn budget_truncates_oldest_turns_and_keeps_tool_pairs() {
         system.contains("Earlier conversation truncated"),
         "marker must be a system message; system was: {system:?}"
     );
+
+    // D-205：預算截斷時，stderr 須有提示（則數與 token 皆正確，並提示 OMMD_HISTORY_BUDGET）。
+    assert!(
+        stderr.contains("ommd: history:"),
+        "stderr 應包含預算截斷提示，stderr was: {stderr}"
+    );
+    assert!(
+        stderr.contains("earlier message(s)"),
+        "stderr 應說明移除則數，stderr was: {stderr}"
+    );
+    assert!(
+        stderr.contains("omitted to fit the history budget"),
+        "stderr 應說明預算原因，stderr was: {stderr}"
+    );
+    assert!(
+        stderr.contains("OMMD_HISTORY_BUDGET"),
+        "stderr 應提示可用 OMMD_HISTORY_BUDGET 調高，stderr was: {stderr}"
+    );
 }
 
 /// FR-010-08/09 with budget=1: only the newest turn survives and the marker is emitted.
@@ -880,6 +898,12 @@ fn budget_zero_means_unlimited() {
     assert!(
         !system.contains("Earlier conversation truncated"),
         "no marker expected with unlimited budget"
+    );
+    // D-205：無截斷時 stderr 不應有預算截斷提示。
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !stderr.contains("ommd: history:"),
+        "no history notice expected when nothing truncated; stderr was: {stderr}"
     );
 }
 

@@ -158,6 +158,32 @@ fn ac23_attach_from_another_folder_rebinds_the_record() {
     assert_eq!((record["cwd"].as_str(), record["trust"]["level"].as_str()), (Some(other.as_str()), Some("exact")));
 }
 
+/// AC-293-23: 把資料夾改回原名後，從原資料夾執行 attach，必須再次詢問
+/// （紀錄的 trust.folder 與目前資料夾不同，不以紀錄路徑優先）。
+#[test]
+fn ac23_attach_after_rename_back_reasks() {
+    let mut sb2 = Sandbox::new();
+    let id2 = finished(&sb2);
+    std::fs::rename(sb2.path("proj"), sb2.path("moved")).unwrap();
+    sb2.cwd("other");
+    let mut pty = Pty::start(&sb2, &["attach", &id2]);
+    pty.wait_dialog(DIALOG);
+    pty.choose_yes();
+    wait_for("更新紀錄", || sb2.record(&id2)["trust"]["folder"] == sb2.path("other").display().to_string());
+    drop(pty);
+    // 把 moved 改回 proj（原名），從 proj 執行 attach：trust.folder 是 other，folder 是 proj
+    std::fs::rename(sb2.path("moved"), sb2.path("proj")).unwrap();
+    sb2.cwd("proj");
+    let mut pty2 = Pty::start(&sb2, &["attach", &id2]);
+    pty2.wait_dialog(DIALOG);
+    let proj = sb2.path("proj").display().to_string();
+    assert!(pty2.text().contains(&proj), "{}", pty2.text());
+    pty2.send(ENTER);
+    assert_eq!(pty2.exit_code(), Some(1), "{}", pty2.text());
+    let record = sb2.record(&id2);
+    assert_eq!(record["trust"]["folder"].as_str(), Some(sb2.path("other").display().to_string().as_str()));
+}
+
 /// 紀錄為「只信任上層」且路徑相同：不詢問。
 #[test]
 fn attach_parent_only_does_not_ask() {

@@ -3,8 +3,8 @@
 
 use std::path::Path;
 
-const NOTICE: &str = "Safe mode: custom configuration is disabled (hooks, plugins, skills, keybindings in settings files, custom output styles, status line). \
-Still in effect: permission rules and permission mode, model and other general settings, AGENTS.md, MCP servers, --agents. \
+const NOTICE: &str = "Safe mode: custom configuration is disabled (hooks, plugins, skills, keybindings in settings files, custom output styles, status line, MCP servers, --agents). \
+Still in effect: permission rules and permission mode, model and other general settings, AGENTS.md. \
 Allow rules from project settings are not applied. Restart without --safe-mode to turn it off.";
 
 /// 啟用 safe mode 時印到 stderr；stdout 不受影響。
