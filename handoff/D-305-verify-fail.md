@@ -18,3 +18,5 @@
 **建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/independent-dev-20261227 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/independent-dev-20261227 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/independent-dev-20261227 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-305` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
 
 **分類：** 實作缺陷
+
+**lead 處理（2026-12-27 14:52，PR #897 逾時稽核）：** 不另開 swe，上方暫停行維持有效。swe-20262524（wD:t3F1）仍在本分支修正：14:46 前後的本機測試有 agent、cli、config、mcp 四個 `--test it` 失敗，原因是合併後測試名稱多了模組前綴，以及共用同一程序時環境變數互相干擾，chat 已給修法。修完後由它 merge main 解衝突，本機測試通過再以 task_pr.py 重推。測試未過前先不處理衝突。
