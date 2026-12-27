@@ -157,7 +157,11 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         // D-101：`-p`/`--print`（含 stream-json）亦載入 `--plugin-dir`/`--plugin-url`（CC parity）
         load_print_plugins(&mut print_agent, &args, &downloaded_plugin);
         crate::session_plugins::load_installed_plugins(&mut print_agent, args.safe_mode, args.bare); // D-092：已安裝並啟用的外掛
-        load_print_agent_types(&mut print_agent, &args.agents, args.agents_file); print_agent.system_prompt_append = args.append_system_prompt.clone(); // REQ-202 FR-202-06／AC-202-03：-p 同樣疊加
+        // REQ-051 FR-051-02：safe mode 下 --agents 忽略，不讀取、不驗證，內容錯誤亦不結束（D6）。
+        if !args.safe_mode {
+            load_print_agent_types(&mut print_agent, &args.agents, args.agents_file);
+        }
+        print_agent.system_prompt_append = args.append_system_prompt.clone(); // REQ-202 FR-202-06／AC-202-03：-p 同樣疊加
         // MCP allow-list already resolved once in async_main (D-052: no second resolve／notice).
         let strict_mcp_config = args.strict_mcp_config;
         crate::tools::register_mcp_tools(&mut print_agent, &*print_settings, &mcp_config, strict_mcp_config, args.restricted).await;

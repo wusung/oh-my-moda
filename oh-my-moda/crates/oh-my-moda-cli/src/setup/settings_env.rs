@@ -24,3 +24,16 @@ pub(crate) fn apply(args: &mut Args) {
         args.safe_mode = true;
     }
 }
+
+/// REQ-051 FR-051-01：行程環境變數 `CLAUDE_CODE_SAFE_MODE`（`1`/`true`/`yes`/`on`，
+/// 不分大小寫；`on` 為 ommd 自訂）亦啟用 safe mode。只能啟用，不可關閉旗標。
+/// 安全模式啟用後，將 `CLAUDE_CODE_SAFE_MODE=1` 寫入行程環境，讓子程序繼承。
+/// 於 `apply`（設定檔 env 已寫入行程環境）之後呼叫。
+pub(crate) fn apply_safe_mode_env(args: &mut Args) {
+    let env_on = std::env::var(SAFE_MODE).is_ok_and(|v| truthy(&v));
+    if args.safe_mode || env_on {
+        args.safe_mode = true;
+        // SAFETY：main 在建立其他執行緒之前呼叫。
+        let _ = unsafe { std::env::set_var(SAFE_MODE, "1") };
+    }
+}

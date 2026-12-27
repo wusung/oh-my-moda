@@ -129,29 +129,34 @@ echo '{bad' > "$ROOT/agents-bad.json"
 go ag --safe-mode --agents "$ROOT/agents-bad.json"; AG_RC=$(cat "$ROOT/ag.rc")
 go pd --safe-mode --plugin-dir "$PLUGDIR"; PD_RC=$(cat "$ROOT/pd.rc")
 go pdn --plugin-dir "$ROOT/notexist"; PDN_RC=$(cat "$ROOT/pdn.rc")
-# 實際行為：bdb058347 safe mode 下 --agents 仍驗證（JSON 無效）→ exit 1（D6 缺口）；--plugin-dir 被忽略→exit 0；一般無效 plugin-dir→exit 1
-if [ "$AG_RC" = 1 ] && [ "$PD_RC" = 0 ] && [ "$PDN_RC" = 1 ]; then
-  ok AC-051-03 "旗標：safe mode --agents '{bad' rc=1（D6 缺口：仍驗證、內容無效結束碼 1）、safe mode --plugin-dir rc=0（被忽略）、一般模式無效 --plugin-dir rc=1"
+# safe mode 下 --agents 忽略不驗證（內容無效亦不結束）→ rc=0；--plugin-dir 被忽略→exit 0；一般無效 plugin-dir→exit 1
+if [ "$AG_RC" = 0 ] && [ "$PD_RC" = 0 ] && [ "$PDN_RC" = 1 ]; then
+  ok AC-051-03 "旗標：safe mode --agents '{bad' 忽略不驗證（rc=0）、safe mode --plugin-dir rc=0（被忽略）、一般模式無效 --plugin-dir rc=1"
 else
-  ng AC-051-03 "旗標：safe agents rc=$AG_RC（預期 1，D6 缺口）、safe plugin-dir rc=$PD_RC（預期 0）、一般 plugin-dir 無效 rc=$PDN_RC（預期 1）"
+  ng AC-051-03 "旗標：safe agents rc=$AG_RC（預期 0）、safe plugin-dir rc=$PD_RC（預期 0）、一般 plugin-dir 無效 rc=$PDN_RC（預期 1）"
 fi
 
-# ===== AC-051-11（環境變數）：CLAUDE_CODE_SAFE_MODE 各值（ommd 現況：不支援，FR-051-01 缺口）=====
-go env1 CLAUDE_CODE_SAFE_MODE=1 --permission-mode bypassPermissions   # ommd 不支援 → 一般模式，hook 執行 → stub-mark 存在
-go env0 CLAUDE_CODE_SAFE_MODE=0 --permission-mode bypassPermissions   # 一般模式，stub-mark 存在
-go envsb --safe-mode --permission-mode bypassPermissions              # safe mode，stub-mark 存在
+# ===== AC-051-11（環境變數）：CLAUDE_CODE_SAFE_MODE 各值 =====
+# 1/true/yes/on 啟用 safe mode：stub-mark 存在、stderr 印「Safe mode」；0/false/空/2 不啟用。
+go env1 CLAUDE_CODE_SAFE_MODE=1 --permission-mode bypassPermissions
+go env0 CLAUDE_CODE_SAFE_MODE=0 --permission-mode bypassPermissions
+go envsb --safe-mode --permission-mode bypassPermissions
 if [ -e "$ROOT/stub-mark" ]; then E1=yes; else E1=no; fi
+E1_SAFE=$(grep -c 'Safe mode' "$ROOT/env1.err")
 rm -f "$ROOT/stub-mark"
 go env0b CLAUDE_CODE_SAFE_MODE=0 --permission-mode bypassPermissions
 if [ -e "$ROOT/stub-mark" ]; then E0=yes; else E0=no; fi
+E0_SAFE=$(grep -c 'Safe mode' "$ROOT/env0.err")
 rm -f "$ROOT/stub-mark"
 go envsb2 --safe-mode --permission-mode bypassPermissions
 if [ -e "$ROOT/stub-mark" ]; then ES=yes; else ES=no; fi
+ES_SAFE=$(grep -c 'Safe mode' "$ROOT/envsb.err")
 rm -f "$ROOT/stub-mark"
-if [ "$E1" = yes ] && [ "$E0" = yes ] && [ "$ES" = yes ]; then
-  ok AC-051-11 "環境變數：CLAUDE_CODE_SAFE_MODE=1/0 與 --safe-mode 均可調用 bash 工具（stub-mark 存在）；ommd 不支援 CLAUDE_CODE_SAFE_MODE（FR-051-01 缺口），僅 --safe-mode 生效"
+if [ "$E1" = yes ] && [ "$E0" = yes ] && [ "$ES" = yes ] \
+   && [ "$E1_SAFE" -gt 0 ] && [ "$E0_SAFE" -eq 0 ] && [ "$ES_SAFE" -gt 0 ]; then
+  ok AC-051-11 "環境變數：CLAUDE_CODE_SAFE_MODE=1 啟用 safe mode（stderr 印『Safe mode』）、0 不啟用、--safe-mode 生效（三種皆可調用 bash 工具，stub-mark 存在）"
 else
-  ng AC-051-11 "環境變數：1 mark=$E1（預期 yes）、0 mark=$E0（預期 yes）、--safe-mode mark=$ES（預期 yes）"
+  ng AC-051-11 "環境變數：1 mark=$E1 safe=$E1_SAFE；0 mark=$E0 safe=$E0_SAFE；--safe-mode mark=$ES safe=$ES_SAFE"
 fi
 
 # ===== AC-051-14（背景工作階段）：skip，需 tmux 互動，改以原始碼證據記錄 =====

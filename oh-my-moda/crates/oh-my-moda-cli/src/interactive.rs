@@ -94,9 +94,12 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     display_welcome_screen(&current_dir, &model_name);
     // Load custom agent types from --agents/--agents-file (REQ-006 / FR-002)
     // before `set_default_agent_type` validates --agent against registered types.
-    if let Some(agents_input) = &args.agents {
-        if let Err(e) = agent.subagent_manager.load_agent_types_from_json(agents_input, args.agents_file) {
-            eprintln!("Warning: failed to load agent types: {}", e);
+    // REQ-051 FR-051-02：safe mode 下 --agents 忽略，不讀取、不驗證，內容錯誤亦不結束（D6）。
+    if !args.safe_mode {
+        if let Some(agents_input) = &args.agents {
+            if let Err(e) = agent.subagent_manager.load_agent_types_from_json(agents_input, args.agents_file) {
+                eprintln!("Warning: failed to load agent types: {}", e);
+            }
         }
     }
     agent.set_default_agent_type(args.agent.clone());
