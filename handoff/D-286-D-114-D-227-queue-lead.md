@@ -234,6 +234,8 @@
 - D-292 前置（D-293 合入）已滿足，可派。
 - SA-384 前置（SA-383 合入）已滿足，待 PM 將 backlog 改 Pending 後派。
 - swe 名額仍 4/4，釋放哪一格需使用者決定，lead 不自行關閉他人分頁。
-- 最終排序（名額空出後）：FLAKY-d226（main 紅燈）→ D-287（High）→ D-289（High，PR #846 OPEN）→ D-290（High，PR #848 OPEN）→ **SA-191（High，Bash run_in_background，派 swe-N，待 lead 指派具體 swe）→** D-292（High）→ D-300（High）→ D-288（Medium）→ D-291（Medium）→ D-298（Medium）→ SA-384（Blocked，待 PM 改 Pending）→ SA-407（Low）→ SA-408（Low）→ D-299（Low）→ D-243。
+- 最終排序（名額空出後）：FLAKY-d226（main 紅燈）→ D-287（High）→ D-289（High，PR #846 OPEN）→ D-290（High，PR #848 OPEN）→ **SA-303 續做（High，範圍 4、5 測試與驗證；worktree SA-303-swe-20262391 與 commit df559346a 保留）→ SA-191（High，Bash run_in_background，派 swe-N，待 lead 指派具體 swe）→** D-292（High）→ D-300（High）→ D-288（Medium）→ D-291（Medium）→ D-298（Medium）→ SA-384（Blocked，待 PM 改 Pending）→ SA-407（Low）→ SA-408（Low）→ D-299（Low）→ D-243。
+- SA-303 續做條件：見 `handoff/SA-303-scope-split-lead.md`「停放」段（範圍 4：AC-285-11 / -03 / -09 / -13(a)~(e) / -14 panic / -16 / V5 J1~J5 / V1 / V2 20 回合，OMMD_TEST_PANIC 由 cargo test harness 觸發，不在 tmux 內執行 ommd；範圍 5：A.6、A.7、A.8 完整按鍵 enum）。開 PR 條件：範圍 1 以外全數完成；cargo test 全綠；module_lint 通過；AC-201-01 綠燈。
 - SA-191 交接單：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-191-lead.md`（Pending，High，未派；swe 名額 4/4 滿）。
-- 本單無 lead 待辦。**Done：** STALE 稽核確認完成，SA-191 已納入排程。
+- SA-346（Blocked，待 D-196、D-202 前置）：D-196 已合入 main（PR #718，854ef126c）；D-202 為試跑，成果不進系統、不 push，未合入 main，前置未滿足，保持 Blocked，不排入本單。
+- 本單無 lead 待辦。**Done：** STALE 稽核確認完成，SA-303 續做排在 SA-191 之前，SA-346 維持 Blocked。
