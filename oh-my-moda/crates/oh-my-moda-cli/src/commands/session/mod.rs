@@ -17,7 +17,7 @@ pub(crate) async fn run(session_cmd: SessionCommands, args: Args, _mcp_config: M
     let fallback_model = args.fallback_model.as_deref();
     let autocompact = args.autocompact.as_deref();
 
-    let mut settings = load_settings(permission_prompts, safe_mode, fallback_model, autocompact);
+    let mut settings = load_settings(permission_prompts, safe_mode, fallback_model, autocompact, false);
     // Set permission mode to DontAsk to avoid prompts for session
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
     let mut settings = crate::tools::with_tool_rules(settings, &args.allowed_tools, &args.disallowed_tools); // REQ-013：--allowed-tools／--disallowed-tools

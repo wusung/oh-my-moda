@@ -73,6 +73,11 @@ pub struct HookPolicy {
 }
 
 impl HookPolicy {
+    /// 回傳 hook 執行範圍（供測試與外部檢查使用）。
+    pub fn scope(&self) -> HookScope {
+        self.scope
+    }
+
     /// session 綁定的 hook 型功能（`/goal`）不可用時回傳原因。
     pub fn session_hooks_blocked(&self) -> Option<&'static str> {
         match self.scope {
@@ -96,7 +101,15 @@ impl HookPolicy {
 /// `others` 為（層, 值），低→高；取最高層有設定的值。專案層由 repo 控制，它的 `false` 視為未設定，
 /// 不能重新開啟使用者關掉的 hook。managed 的值不合法時不能啟動；供不檢查的指令（如 `doctor`）使用的結果為：
 /// `allowManagedHooksOnly` 視為 `true`，`disableAllHooks` 視為未設定（managed 的 hook 保留）。
-fn evaluate(managed: &HookSwitches, others: &[(&str, Option<bool>)]) -> HookScope {
+/// `bare` 為 true 時（`--bare` 或 `OMMD_SIMPLE`/`CLAUDE_CODE_SIMPLE`），強制僅執行 managed hooks
+///（FR-021-02），managed 的 `disableAllHooks` 仍優先。
+fn evaluate(managed: &HookSwitches, others: &[(&str, Option<bool>)], bare: bool) -> HookScope {
+    if bare {
+        if managed.disable_all == Some(Ok(true)) {
+            return HookScope::Disabled;
+        }
+        return HookScope::ManagedOnly(RestrictedBy::AllowManagedHooksOnly);
+    }
     let mut set = others.iter().rev().filter_map(|(layer, value)| value.filter(|on| *on || *layer != "project"));
     if managed.disable_all == Some(Ok(true)) {
         HookScope::Disabled
@@ -137,6 +150,7 @@ impl HookLayers {
         managed: &mut Option<FileLayer>,
         file: &mut Option<FileLayer>,
         warnings: &mut Vec<String>,
+        bare: bool,
     ) -> HookPolicy {
         let managed_file = self.0.iter().find(|f| f.layer == "managed");
         let switches = managed_file.map(|f| f.switches.clone()).unwrap_or_default();
@@ -146,7 +160,7 @@ impl HookLayers {
             .filter(|f| f.layer != "managed")
             .map(|f| (f.layer.as_str(), f.switches.disable_all.and_then(Result::ok)))
             .collect();
-        let scope = evaluate(&switches, &others);
+        let scope = evaluate(&switches, &others, bare);
         let startup_error = managed_file.and_then(|f| {
             let (key, got) = f.switches.invalid()?;
             Some(format!("managed settings 無效：{}：{key} {NOT_BOOLEAN}（得到 {got}）", f.path.display()))

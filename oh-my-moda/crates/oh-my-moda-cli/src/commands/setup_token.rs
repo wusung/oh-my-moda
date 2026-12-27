@@ -17,7 +17,7 @@ pub(crate) const REVOKED_MESSAGE: &str =
 pub(crate) async fn run() {
     // D-113、D-242：使用者即將輸入的憑證不得送往未信任專案指定的 endpoint 或 `ANTHROPIC_BASE_URL`；
     // 在提示與讀取 stdin 之前檢查。
-    let settings = load_settings(None, false, None, None);
+    let settings = load_settings(None, false, None, None, false);
     let endpoint = settings.endpoint_for_user_credential().unwrap_or_else(|e| {
         eprintln!("{e}");
         process::exit(1);

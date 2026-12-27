@@ -22,7 +22,7 @@ fn nine_combinations() {
             if let Some(v) = managed_only {
                 managed[MANAGED_ONLY] = json!(v);
             }
-            assert_eq!(evaluate(&switches(managed.clone()), &[("user", other)]), want, "{managed} {other:?}");
+            assert_eq!(evaluate(&switches(managed.clone()), &[("user", other)], false), want, "{managed} {other:?}");
         }
     }
 }
@@ -31,7 +31,7 @@ fn nine_combinations() {
 #[test]
 fn invalid_managed_only_is_restrictive() {
     for value in [json!("false"), json!(null), json!(0)] {
-        let scope = evaluate(&switches(json!({"allowManagedHooksOnly": value})), &[]);
+        let scope = evaluate(&switches(json!({"allowManagedHooksOnly": value})), &[], false);
         assert_eq!(scope, HookScope::ManagedOnly(RestrictedBy::AllowManagedHooksOnly));
     }
 }
@@ -39,7 +39,7 @@ fn invalid_managed_only_is_restrictive() {
 /// 同一層有多個檔時，專案層的 `false` 不擋住另一個專案檔的 `true`。
 #[test]
 fn project_false_counts_as_unset() {
-    let scope = |others: &[(&str, Option<bool>)]| evaluate(&HookSwitches::default(), others);
+    let scope = |others: &[(&str, Option<bool>)]| evaluate(&HookSwitches::default(), others, false);
     let disabled = HookScope::ManagedOnly(RestrictedBy::DisableAllHooks);
     assert_eq!(scope(&[("project", Some(true)), ("project", Some(false))]), disabled);
     assert_eq!(scope(&[("user", Some(true)), ("user", Some(false))]), HookScope::All);
@@ -60,7 +60,7 @@ fn merge_keeps_every_event_with_managed_first() {
 #[test]
 fn invalid_managed_disable_all_keeps_managed_hooks() {
     for value in [json!("yes"), json!(null), json!(1)] {
-        assert_eq!(evaluate(&switches(json!({"disableAllHooks": value})), &[]), HookScope::All);
+        assert_eq!(evaluate(&switches(json!({"disableAllHooks": value})), &[], false), HookScope::All);
     }
 }
 
@@ -116,10 +116,37 @@ fn invalid_managed_switch_is_a_startup_error() {
         let mut layers = HookLayers::default();
         layers.add("managed", &path, &parsed.settings);
         let mut managed = Some(("managed".to_string(), path.clone(), parsed.settings, parsed.fallback));
-        let policy = layers.apply(&mut managed, &mut None, &mut warnings);
+        let policy = layers.apply(&mut managed, &mut None, &mut warnings, false);
         assert!(managed.unwrap().2.hooks.hooks.contains_key("PreToolUse"), "{key}");
         let error = policy.startup_error().unwrap();
         assert!(error.contains("managed.json") && error.contains(key) && !error.contains("MARK"), "{error}");
         assert_eq!(warnings, [error], "{key}");
+    }
+
+    /// FR-021-02／AC-021-01／AC-021-12：bare 模式下強制僅執行 managed hooks。
+    #[test]
+    fn bare_keeps_only_managed_hooks() {
+        use HookScope::*;
+        // 無 managed，bare → ManagedOnly（沒有 managed hook 可執行，等價全停）
+        assert_eq!(evaluate(&HookSwitches::default(), &[], true), ManagedOnly(RestrictedBy::AllowManagedHooksOnly));
+        // managed disableAllHooks=true，bare → Disabled（managed 也停）
+        assert_eq!(
+            evaluate(&switches(json!({"disableAllHooks": true})), &[], true),
+            Disabled
+        );
+        // bare 優先：即使 user 設 disableAllHooks=true，bare 下非 managed 仍不執行
+        assert_eq!(
+            evaluate(&HookSwitches::default(), &[("user", Some(true))], true),
+            ManagedOnly(RestrictedBy::AllowManagedHooksOnly)
+        );
+    }
+
+    /// bare=true 時，managed disableAllHooks 仍優先（兩者皆停 → Disabled）。
+    #[test]
+    fn bare_managed_disable_all_wins() {
+        assert_eq!(
+            evaluate(&switches(json!({"disableAllHooks": true})), &[("user", Some(false))], true),
+            HookScope::Disabled
+        );
     }
 }

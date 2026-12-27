@@ -108,7 +108,7 @@ fn managed_file_counts_only_loaded_hooks() {
     assert_eq!(parsed.failures.len(), 1, "{:?}", parsed.failures);
     let mut layers = HookLayers::default();
     layers.add("managed", &path, &parsed.settings);
-    layers.apply(&mut None, &mut None, &mut warnings);
+    layers.apply(&mut None, &mut None, &mut warnings, false);
     assert_eq!(warnings.len(), 1, "{warnings:?}");
     assert!(warnings[0].contains("managed.json: hooks.Stop: \"agent\"") && warnings[0].contains("(1 hook(s))"), "{warnings:?}");
 }

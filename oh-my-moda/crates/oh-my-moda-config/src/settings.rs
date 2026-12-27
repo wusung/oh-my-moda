@@ -78,6 +78,9 @@ pub struct Settings {
     #[serde(default, rename = "skillOverrides")]
     pub skill_overrides: SkillOverrides,
     #[serde(skip)] pub hook_switches: hook_policy::HookSwitches, #[serde(skip)] pub hook_policy: hook_policy::HookPolicy, // D-177：單層的兩個鍵；合併後的結果
+    /// `--bare` 或 `OMMD_SIMPLE`/`CLAUDE_CODE_SIMPLE` 啟用的最小模式：不載入 CLAUDE.md／skills／命令／子代理、
+    /// 不跑非 managed hooks、工具上限 Bash/Edit/Read、system prompt 精簡（REQ-021 / SA-021）。
+    #[serde(skip)] pub bare: bool,
     #[serde(skip)] pub skill_listing: SkillListingSettings, #[serde(skip)] pub http_hooks: HttpHookLimits, // REQ-291：技能清單的長度上限；REQ-305：HTTP hook 白名單
     /// `pluginRedirects` 受管理設定：外掛 ID 到受管理市集副本的導向對應（REQ-267）。
     #[serde(default, rename = "pluginRedirects")]
@@ -167,7 +170,7 @@ impl Default for Settings {
             model: ModelSettings::default(),
             permissions: PermissionsSettings::default(),
             keybindings: KeybindingsSettings::default(),
-            hooks: HooksSettings::default(), hook_switches: Default::default(), hook_policy: Default::default(),
+            hooks: HooksSettings::default(), hook_switches: Default::default(), hook_policy: Default::default(), bare: false,
             skills: SkillsSettings::default(),
             skill_overrides: SkillOverrides::new(),
             skill_listing: SkillListingSettings::default(), http_hooks: HttpHookLimits::default(),
@@ -227,11 +230,17 @@ impl Settings {
     /// → ./.claude/settings.local.json → $OMMD_SETTINGS_FILE（見 [`layer_merge`]）；managed 最高。
     /// Invalid rules are dropped from `permissions.allow`/`deny` and reported via [`SettingsReport::issues`] (FR-116-04/05/06).
     pub fn load_with_report(safe_mode: bool) -> SettingsReport {
-        Self::load_layers(resolve_managed_settings(), safe_mode)
+        Self::load_layers(resolve_managed_settings(), safe_mode, false)
+    }
+
+    /// 如 `load_with_report`，但 `bare` 為 true 時非 managed 層的 hooks 全部不執行（FR-021-02）。
+    pub fn load_with_report_bare(safe_mode: bool, bare: bool) -> SettingsReport {
+        Self::load_layers(resolve_managed_settings(), safe_mode, bare)
     }
 
     /// 載入流程本體；managed 檔由參數傳入，測試可注入系統檔路徑。
-    fn load_layers(managed_file: Option<(String, PathBuf)>, safe_mode: bool) -> SettingsReport {
+    /// `bare` 為 true 時（`--bare` 或 `OMMD_SIMPLE`/`CLAUDE_CODE_SIMPLE`），非 managed 層的 hooks 全部不執行（FR-021-02）。
+    fn load_layers(managed_file: Option<(String, PathBuf)>, safe_mode: bool, bare: bool) -> SettingsReport {
         let mut warnings = Vec::new();
         let (mut sources, mut hook_layers) = (Vec::<SettingsSource>::new(), hook_policy::HookLayers::default());
         let mut fail_closed = false;
@@ -281,10 +290,11 @@ impl Settings {
             fail_closed_source.get_or_insert(src);
         }
         let (bypass_gate, auto_gate) = permission_gate::eval_gates(&managed, &file_layers, &mut warnings); // REQ-173：merge 取走各層前評估
-        let hook_policy = hook_layers.apply(&mut managed, &mut file_layer, &mut warnings); // D-177：合併前套用
+        let hook_policy = hook_layers.apply(&mut managed, &mut file_layer, &mut warnings, bare); // D-177：合併前套用
         let (mut settings, issues, policy_warnings) = merge_and_validate(managed, file_layer); // 彙總 fallback（前）與 policy（後）警告
         (settings.permissions_fail_closed, settings.hook_policy) = (fail_closed, hook_policy);
         settings.fail_closed_source = fail_closed_source;
+        settings.bare = bare;
         permission_gate::apply_gates_to_settings(&mut settings, bypass_gate, auto_gate, &mut warnings);
         // FR-175-07：Default 被 enforce 改道時發一條警告（stderr／warning_lines）。
         if settings.model.name.is_empty() {
@@ -305,3 +315,5 @@ pub(crate) use crate::managed_path::resolve_managed_settings;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod bare_tests;

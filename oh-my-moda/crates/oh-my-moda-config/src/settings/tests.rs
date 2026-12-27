@@ -37,7 +37,7 @@ fn parses_claude_code_hooks_and_missing_permissions_deny() {
     assert_eq!(stop[0].hooks[0].command, "echo stop");
 }
 
-fn set_env_var(key: &str, value: Option<&str>) -> Option<String> {
+pub(super) fn set_env_var(key: &str, value: Option<&str>) -> Option<String> {
     let saved = env::var(key).ok();
     unsafe {
         match value {

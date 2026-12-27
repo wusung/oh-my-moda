@@ -199,8 +199,14 @@ pub(crate) fn collect_startup_warnings(
     safe_mode: bool,
     fallback_model: Option<&str>,
     autocompact: Option<&str>,
+    bare: bool,
 ) -> (Settings, Vec<String>) {
-    let report = oh_my_moda_config::settings::Settings::load_with_report(safe_mode);
+    // --bare 或環境變數 OMMD_SIMPLE=1 / CLAUDE_CODE_SIMPLE=1 啟用裸模式（FR-021-01）。
+    // settings 的 `env` 區段由 launch_var 讀取的值即為啟動環境（非設定檔寫入），可啟用 bare。
+    let bare = bare
+        || oh_my_moda_config::settings_env::launch_var("OMMD_SIMPLE").as_deref() == Some("1")
+        || oh_my_moda_config::settings_env::launch_var("CLAUDE_CODE_SIMPLE").as_deref() == Some("1");
+    let report = oh_my_moda_config::settings::Settings::load_with_report_bare(safe_mode, bare);
     let mut warnings: Vec<String> = report.warning_lines_once();
     warnings.extend(project_allow::ignored_lines_once()); // D-114
     warnings.extend(oh_my_moda_config::path_rules::advice::startup_warnings()); // D-148；safe mode 也套用權限規則（D-174）
@@ -285,9 +291,10 @@ pub(crate) fn load_settings(
     safe_mode: bool,
     fallback_model: Option<&str>,
     autocompact: Option<&str>,
+    bare: bool,
 ) -> Settings {
     let (settings, mut warnings) =
-        collect_startup_warnings(permission_prompts, safe_mode, fallback_model, autocompact);
+        collect_startup_warnings(permission_prompts, safe_mode, fallback_model, autocompact, bare);
     // D-070：auto 模式且未明示 --permission-prompts auto → 如實說明由分類器判定。
     warnings.extend(auto_mode_notice::auto_mode_classifier_notice(&settings));
     for line in &warnings {
@@ -315,7 +322,7 @@ pub(crate) fn apply_permission_mode(settings: &mut Settings, mode: Option<Permis
 /// 讓 `--print` 傳入其 deny 預設）。
 pub(crate) fn load_cli_settings(args: &Args, prompts: Option<PermissionPrompts>) -> Settings {
     let (mut settings, mut warnings) =
-        collect_startup_warnings(prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
+        collect_startup_warnings(prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(), args.bare);
     // D-070：旗標套用後才決定 auto 模式說明（--permission-mode 可覆寫 settings defaultMode）。
     auto_mode_notice::apply_mode_with_notice(&mut settings, args.permission_mode, &mut warnings);
     for line in &warnings {

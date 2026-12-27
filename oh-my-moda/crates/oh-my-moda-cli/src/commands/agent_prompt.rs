@@ -14,7 +14,7 @@ pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, _mcp_con
     let safe_mode = args.safe_mode;
     let fallback_model = args.fallback_model.as_deref();
 
-    let mut settings = load_settings(permission_prompts, safe_mode, fallback_model, args.autocompact.as_deref());
+    let mut settings = load_settings(permission_prompts, safe_mode, fallback_model, args.autocompact.as_deref(), false);
     // Set permission mode to DontAsk to avoid prompts for agent-prompt
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
     let mut settings = crate::tools::with_tool_rules(settings, &args.allowed_tools, &args.disallowed_tools); // REQ-013：--allowed-tools／--disallowed-tools
