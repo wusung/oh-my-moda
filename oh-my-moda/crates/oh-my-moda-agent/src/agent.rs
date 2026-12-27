@@ -550,6 +550,11 @@ impl Agent {
             parts.push("You are ommd, an AI assistant running in the terminal.".to_string());
             parts.push(format!("CWD: {}", cwd));
             parts.push(format!("Date: {}", date));
+            // FR-021-04／REQ-015：自動探索的 CLAUDE.md／AGENTS.md 已由 with_bare 清除；
+            // 這裡只疊加 --add-dir 明確指定的指令檔內容。
+            if let Some(claude_md) = &self.claude_md_content {
+                parts.push(claude_md.clone());
+            }
             if let Some(append_text) = &self.system_prompt_append {
                 parts.push(append_text.clone());
             }
