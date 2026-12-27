@@ -7,7 +7,7 @@
 //! - 環境只在 `clean_env` 處理。hook、`statusLine`、stdio MCP 與外掛安裝命令不經過這裡，維持 `sh`（比照 Claude Code）。
 
 use crate::bash_script::ShellKind;
-use crate::env::subprocess::remove_inherited_credentials;
+use crate::env::subprocess::{remove_inherited_credentials, sensitive_command};
 use crate::rm_guard;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -85,7 +85,7 @@ impl Shell {
 
     /// 直接執行 `command` 的行程。
     pub fn command(&self, command: &str) -> Command {
-        let mut cmd = Command::new(&self.path);
+        let mut cmd = sensitive_command(&self.path);
         self.add_args(&mut cmd, command);
         cmd
     }
@@ -98,7 +98,7 @@ impl Shell {
 
     /// 確認候選程式用；不加攔截程式，因為第一次使用時要先安裝，機器忙碌時可能超過確認的時限。
     fn check_command(&self, command: &str) -> Command {
-        let mut cmd = Command::new(&self.path);
+        let mut cmd = sensitive_command(&self.path);
         self.add_command(&mut cmd, command);
         self.clean_vars(&mut cmd);
         cmd
@@ -120,7 +120,7 @@ impl Shell {
     /// 執行沒有執行權限的腳本：shebang 指定 `sh` 時用 `sh`，其餘用選用的 shell。
     pub fn script(&self, script: &Path) -> Command {
         let bash = self.kind() == ShellKind::Bash && !asks_for_sh(script);
-        let mut cmd = Command::new(if bash { self.path.as_path() } else { Path::new("sh") });
+        let mut cmd = sensitive_command(if bash { self.path.as_path() } else { Path::new("sh") });
         if bash {
             cmd.args(["--noprofile", "--norc"]);
         }
@@ -138,6 +138,7 @@ impl Shell {
     }
 
     /// 移除金鑰（D-116）與 [`REMOVED`]；使用者匯出的函式保留。
+    /// `check_command` 直接以 `Command::new` 建立，需在此移除金鑰。
     fn clean_vars(&self, cmd: &mut Command) {
         remove_inherited_credentials(cmd);
         for name in REMOVED {

@@ -1,10 +1,8 @@
-use oh_my_moda_config::env::subprocess::remove_inherited_credentials;
 use oh_my_moda_config::mcp_expand::ExpandedServer;
 use oh_my_moda_config::mcp_transport::McpTransport;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, ACCEPT};
 use serde_json::Value;
 use std::time::Duration;
-use tokio::process::Command;
 
 /// `list`/`get` 健康檢查的逾時上限（NFR-066-03 建議 5 秒）。
 const HEALTH_TIMEOUT_SECS: u64 = 5;
@@ -151,9 +149,7 @@ async fn check_stdio(server: &ExpandedServer) -> HealthStatus {
     let Some(cmd) = server.command() else {
         return HealthStatus::Unreachable("stdio 伺服器缺少 command".to_string());
     };
-    let mut command = Command::new(cmd);
-    // D-116：與實際連線（oh-my-moda-mcp `StdioConnection::spawn`）相同，先移除繼承的金鑰再套用展開後的 `env`。
-    remove_inherited_credentials(command.as_std_mut());
+    let mut command = oh_my_moda_config::env::subprocess::sensitive_tokio_command(cmd);
     command
         .args(server.args())
         .envs(server.env())

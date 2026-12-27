@@ -2,6 +2,7 @@
 
 use super::*;
 use std::os::unix::fs::symlink;
+use std::process::Command;
 
 const PROGRAM: &str = "#!/bin/sh\n[ \"$*\" = --ommd-rm-guard-check ] && echo ommd-rm-guard\n";
 

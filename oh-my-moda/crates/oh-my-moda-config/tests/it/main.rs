@@ -16,5 +16,6 @@ mod d194_nesting_stack;
 mod d219_rule_tables;
 mod d220_real_bash;
 mod d220_rule_tables;
+mod d280_command_guard;
 mod isolated;
 mod permission_gate;
