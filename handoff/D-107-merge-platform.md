@@ -28,3 +28,5 @@ sa012 測試已於 main 修好，本分支只跑一次確認，不再改動。
 - 行為無變更，不需更新 docs/usage.md
 
 TASKPR OPEN
+
+**已合入：** PR #907 a73fbd9ac8dbec20e5044afdf745b52b1a9b8f24（pr_merge.py）
