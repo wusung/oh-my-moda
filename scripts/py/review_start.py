@@ -304,7 +304,7 @@ def start(ctx, who, n, H, reserved=False, tok=""):
             time.sleep(3)
         what = {"batch": f"批次 {B} 的 PR #{n} review", "pr": f"coordinator 的 PR #{n}（{B}）review"}.get(kind, f"任務 PR #{n}（{B}）review")
         rc, _, _ = L.run(["herdr", "agent", "prompt", pane,
-                          f"請執行 {F}（{what}；只讀，判定寫在該單 Reply 區）。不要載入任何 skill；交接單用絕對路徑；Edit 前先 Read，old_string 從 Read 輸出逐字複製。"], timeout=60)
+                          f"請執行 {F}（{what}；只讀，判定寫在該單 Reply 區）。不要載入任何 skill（例外：專案 skill oh-my-moda-workflow、rust-build-hygiene）；交接單用絕對路徑；Edit 前先 Read，old_string 從 Read 輸出逐字複製。"], timeout=60)
         if rc:
             raise Skip(f"派工失敗（pane {pane}）", 1)
         ctx.log("review", f"start {pane} PR #{n}（{B}，head {H[:7]}，model {model}）")

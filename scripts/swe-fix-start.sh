@@ -51,7 +51,7 @@ cat > "$H" <<EOF
 3. 在 $wt 修正（用 Edit／Write 工具改 $wt 底下的絕對路徑，先 Read 再 Edit）；改完在 $wt/oh-my-moda 跑 \`cargo check --workspace --tests\` 與 \`cargo test --workspace --no-fail-fast\`（貼最後的 test result 行；有失敗先修到通過；CI 仍為最終判定，使用者 2026-12-14），再 \`git -C $wt commit -m "$id: <修正說明>" -- <檔案…> $wt/docs/notes/swe/$id.md\`（筆記與修正同一個 commit）。
 4. 重推：\`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open $id --body-file - <<'EOF'\` …PR 說明… \`EOF\`（Task ID、分支 $br、worktree $wt、本次修正與原因、\`git -C $wt log --oneline main..HEAD\`、驗收條件；不帶 --body-file 則沿用原說明），看最後一行 TASKPR OPEN（腳本推分支、更新同一張 PR、改寫 PR 紀錄 $mr）。與 main 衝突：先 \`git -C $wt merge main\` 解衝突（不要 rebase）。
 5. TASKPR OPEN 後本輪結束：不合併、不移除 worktree、不直接執行 gh、不 prompt platform；推進器之後會關本 tab。
-**Notes:** 不要載入其他 skill（例外：專案 skill oh-my-moda-workflow，流程規則正本：/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/lifecycle.md §1、handoff.md §4.1）；不送 coordinator。
+**Notes:** 不要載入其他 skill（例外：專案 skill oh-my-moda-workflow、rust-build-hygiene，流程規則正本：/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/lifecycle.md §1、handoff.md §4.1）；不送 coordinator。
 EOF
 python3 -I "$ROOT/scripts/py/dispatch_check.py" --root "$ROOT" check --warn-only "$H" >&2   # 派工單 Task ID／REQ 核對（只警告：ID 沿用已派過的 PR，REQ 只可能出現在 PM 釐清結論；2026-12-20）
 pane=$(herdr tab create --workspace $WS --label "$L" --cwd "$cwd" --no-focus | jq -r .result.root_pane.pane_id)
