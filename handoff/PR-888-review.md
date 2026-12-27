@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-888-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** f0de17373bf24135877e01302618ffb27bdf6e7f
+**Review：** PASS
+
+D-204：PR #888（7 檔，59＋/21−）將畫面與文件中提示執行不存在之 `/compact` 的處統一改為 `/autocompact` 或 `/clear`，並移除 docs/usage.md 的 `ommd /compact` 範例。docs/usage.md 原 5 處 `/compact`（:2273、:2275、:2284、:2397、:2427）與 diff 五處 hunk 完全對應，套用後該檔不再出現 /compact。Rust 端 autocompact.rs / context_command.rs 與 CLI autocompact.rs 的提示字串，與 autocompact/tests.rs、context_command/tests.rs 的新增／修訂斷言彼此一致（含「不保留對話內容」與不含 /compact）。未見可重現缺陷、安全或資料遺失問題、無關改動、備份／暫存檔、巢狀重複目錄、crates/ 外的 .rs、憑證或衝突標記；所引用 REQ-008/009/013/080/081、NFR-094-03 均為既有交叉參考，本任務未引入新 REQ。驗收條件（docs/usage.md 無 /compact；cargo check / cargo test 通過）由 PR 說明與測試已陳明，CI build/test/lint 與 merge-guard 由腳本另行判定。
+
+**備註：**
+- merge platform 單標註「純文件：是、不涉及 Rust 程式碼變更」，但實際 diff 含 4 個 Rust 檔（autocompact.rs、autocompact/tests.rs、context_command.rs、context_command/tests.rs 以及 CLI autocompact.rs）的原始碼／測試變更；此為合併單描述與實際內容不符，不影響本任務內容正確性，不列為 FAIL。

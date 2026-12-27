@@ -14,3 +14,8 @@
 **來源：** 推進器：分支 `D-294-swe-20262490` 的 PR #863 第 4 次退回：CI FAIL（run 52042252191）
 **先前退回的 head：** 32dda8aaf311、39a33706658f、78a2c92f76e5（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-294-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 5 次（head fc4952cc86cfadf0ed851094c38f68efb51d01b3）
+**來源：** 推進器：分支 `D-294-swe-20262490` 的 PR #863 第 5 次退回：CI FAIL（run 52044797309）
+**先前退回的 head：** 32dda8aaf311、3467502abeb3、39a33706658f、78a2c92f76e5（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-294-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。

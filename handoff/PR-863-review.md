@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-863-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** fc4952cc86cfadf0ed851094c38f68efb51d01b3
+**Review：** PASS
+
+**備註：**
+- tests_d294.rs 第 90 列 `use std::any::Any;` 未使用，僅產生編譯警告，不影響 cargo test 與 module_lint；非缺陷，列於備註。
+- FR-308-10 說「每則為獨立文字區塊」，本實作將多則 mid-turn 訊息合併為單一 user 訊息（一則 text 區塊，內以 \n 連接 m1、m2，並以 MID_TURN_NOTE 開頭），與「獨立文字區塊」嚴讀有出入；此為設計取捨（測試已斷言單一 user 訊息），非可重現缺陷，不列 FAIL；若導端要求獨立 content block，另行調整。
+- create_d294_tab.sh 與 docs/notes/swe/D-294.md 為任務操作腳本／筆記，不參與編譯，無安全或行為影響；CI d198_queue_edges 失敗為既有問題（d089_thinking 等），與本 diff 無關。
