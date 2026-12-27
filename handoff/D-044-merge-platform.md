@@ -27,3 +27,5 @@ module_lint：MODULE-LINT OK 1108，baseline 未調高。
 開 PR 時本機整套測試（cargo test --workspace --no-fail-fast）尚未跑完（背景任務 bu10ebehs 進行中），未中止；CI 會跑同一套，結果待補進交接單 Reply。不合併，不直接執行 gh。
 
 TASKPR OPEN
+
+**已合入：** PR #902 ca853f31bd50d7454e6d0af437bd9d5577c24ac1（pr_merge.py）
