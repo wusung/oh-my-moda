@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-890-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 0a09340bf29774734067cdf766775a33526a683a
+**Review：** PASS
+
+PR #890（pr/readme-jet）僅變動 README.md 與 README.en.md，完成以「oh my jet」命名、聚焦 Claude Code 平替與執行效率的 commit 宣稱。自動檢查無衝突標記、備份／暫存檔、憑證外洩，亦未觸及 scripts／hooks／.claude／.github／AGENTS.md 與資源／策略路徑；README 中的 docs/development.md、docs/changelog.md、docs/usage.md 連結目標皆存在。未發現可重現的缺陷、未達成的驗收條件、安全或資料遺失問題，亦無繞過防護或會讓流程腳本讀錯的內容。
+
+**備註：**
+- 效率比較表（0.23 s / 2.18 s / 48 MB / 13 KB 與 Claude Code 對照）為 2026-12-27 單一 Linux 機器、7 次中位數，並以即時回應的本地測試伺服器置換模型；屬文件宣稱，本審查無法複驗，不列為缺陷。
+- 商標與免責聲明移除了「數位發展部／數位產業署」與 GitLab 提及；設定檔優先順序、API 金鑰來源與 session 保留期細節被簡化（移除 v0.10.0/v0.11.0、OMMD_AUTH_TOKEN、MODA_API_KEY、清掃路徑），屬文件內容取捨，非可重現缺陷。
+- 「CLAUDE.md 不會讀取；請把內容放到 AGENTS.md」與 claude_md.rs 的預設 AGENTS.md 層級（CLAUDE.md 僅透過 --add-dir 讀入）相符，非問題。

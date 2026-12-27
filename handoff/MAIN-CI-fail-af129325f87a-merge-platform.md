@@ -28,3 +28,5 @@ Acceptance criteria:
 - CI 為最終判定。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #889 05c9cc61d8cf503f9c8025a840c00936c06b80a7（pr_merge.py）
