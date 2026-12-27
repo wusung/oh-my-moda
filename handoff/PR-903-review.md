@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-903-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 801fcc835db69dffa4c766eb491dffaf1f167757
+**Review：** PASS
+
+**摘要：** D-205（PR #903）實作與驗收條件一致。`compress_history`、`apply_with_window`、`apply_autocompact` 均回傳實際移除則數與 token 總和，`autocompact_history` 以此同一份數字印出提示，不再以 before/after 長度差計算。修正了三個原缺陷：移除 N 則時提示寫 N−1 則；只移除 1 則時差值為 0 而完全靜默；token 數少算摘要標記本身。單元測試（autocompact_removed_exact_multi / _exact_one / _none_below_threshold）與整合測試（--print 與互動 PTY，5 項）皆已補足並斷言確切值；本機驗證 cargo check 與 cargo test 已通過，唯 oh-my-moda-model 有兩個與本任務無關的既有網路/TLS 測試失敗。未見可重現缺陷、未達成驗收條件、安全或資料遺失問題，亦無與任務無關的改動、scripts/hooks/.claude/.github/AGENTS.md 變更、憑證或衝突標記。
+
+**備註：**
+- PR 說明與 merge 平台單所載本機測試結果（769 passed、22 passed），review tab 僅讀取 diff 與任務單，未自行執行 cargo test，此判定依任務單所載結果。
