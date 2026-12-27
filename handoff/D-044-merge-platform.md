@@ -25,3 +25,5 @@ D-044 分類器 prompt 接入 autoMode 字串規則
 
 commit e8d4a323a
 TASKPR OPEN
+
+**已合入：** PR #901 f15533a7ab04271e257b92aeda474a02201f8e38（pr_merge.py）
