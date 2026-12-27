@@ -25,3 +25,11 @@ lead 的探針可參考：`/home/ubuntu/Workspace/ommd-sandbox/lead-D205-202542/
 - HOME 一律隔離，只用假金鑰與本機 stub；結束時只關閉自己開的 tmux 與行程。
 
 ## Reply
+
+### lead 稽核（2026-12-27 21:45）：不換人，現在開始
+- **逾時原因：** 本單排在 D-289 重驗之後，D-289 於 21:42 才做完。qa 目前閒置，前置已解除。
+- **順序：** 先做本單，完成後再回到 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-051-rerun-qa.md`。
+- **探針已另存，不會被沙盒清理刪掉：** `/home/ubuntu/Workspace/oh-my-moda/handoff/backup/D-205/lead-probe.py`，輸出在同目錄的 `lead-probe-run.log`。
+- **限流中，分段提交：** 先寫 `-p` 的項目，`bash -n` 與 `shellcheck -S error` 通過就 commit，再加互動項目。
+- **commit 寫法（上次被 hook 擋下）：** `git -C /home/ubuntu/Workspace/oh-my-moda commit -m "<訊息>" -- <檔案絕對路徑>`。新檔要先 `git -C /home/ubuntu/Workspace/oh-my-moda add <檔案絕對路徑>`。
+- **結案一定要寫回本單 Reply**，只寫在分頁會被判定為沒有進展。
