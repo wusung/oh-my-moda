@@ -280,7 +280,7 @@ pub async fn execute_skill(skill: &SkillDefinition, args: &[String]) -> anyhow::
         let mut cmd = if through_shell {
             tokio::process::Command::from(oh_my_moda_config::shell::current().script(script))
         } else {
-            tokio::process::Command::new(script)
+            oh_my_moda_config::env::subprocess::sensitive_tokio_command(script)
         };
         cmd.args(args)
             .current_dir(&skill.dir)
