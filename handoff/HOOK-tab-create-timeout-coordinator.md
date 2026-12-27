@@ -33,6 +33,15 @@
 ## 第 2 次發生（2026-12-27 14:04）
 推進器通知「Pending 可派 1」（swe 2/4），開分頁仍逾時。負載已降到約 28，`redo_next` 仍要 **26.9 秒**，因此不是暫時的負載問題，修好前 lead 每次都會被擋。推進器巡檢會每輪重複要求派工，但 lead 無法執行；可考慮在修好前由推進器的腳本代開 Pending 分頁。
 
+## 第 3 次發生（2026-12-27 14:08）與具體修法
+推進器再次要求派 Pending（swe 2/4），開分頁仍逾時（負載約 30）。單項重測（SA-203）：`redo_handled` 1006 ms、`acc_stale.py` 235 ms、`redo_hold.py` 210 ms；28 項逐一啟動子程序，所以必然超過 10 秒。
+
+**建議採用上面的做法 3，只改 `herdr-prompt-guard.sh` 的 `check_cap`：**
+1. 先呼叫 `swe_slot "$1" $((CAP - 1))`，成功就放行。這時還沒用到最後一格，不論有沒有待派 Redo，判定都相同，不需要 `redo_next`。
+2. 只有回傳 `SWE-SLOT FULL` 時才算 `redo_next`／`redo_active`：需要保留就照現行訊息擋下，否則再以 `CAP` 預約一次。其他失敗照現行 `swe-slot-fail` 處理。
+
+目前 2/4 的情況會走第 1 步，派工立即恢復。用到最後一格時仍會慢，需另以做法 1 或 2 解決。以上是讀碼推論，lead 沒有修改或測試 hook。
+
 ## 等待中的派工
 D-280（High，安全）：worktree 與交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-280-swe-20262394.md` 已備妥，只差開分頁。修好後 lead 即可派出。
 
