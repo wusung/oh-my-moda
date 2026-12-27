@@ -176,11 +176,10 @@ impl Tui {
         }
     }
 
-    /// 等標題為 `title` 的第 `n` 個核准選單顯示完成。
+    /// 等標題為 `title` 的第 `n` 個核准選單可以操作：有游標，或有草稿提示（D-300）。
     pub fn wait_menu(&self, title: &str, n: usize) {
-        self.wait(&format!("第 {n} 個選單"), || {
-            self.raw().split(title).nth(n).is_some_and(|rest| rest.contains("1. Yes")) && self.screen().contains("1. Yes")
-        });
+        let ready = |text: &str| text.contains("❯ 1. Yes") || text.contains("Send or clear your message");
+        self.wait(&format!("第 {n} 個選單"), || self.raw().split(title).nth(n).is_some_and(ready) && ready(&self.screen()));
     }
 
     pub fn send(&mut self, keys: &str) {

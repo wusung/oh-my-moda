@@ -6,7 +6,7 @@ use super::{active, bar, layout, resize, term, BUSY};
 use crate::dialogue::paint;
 use crate::input_queue;
 use console::{measure_text_width, truncate_str};
-use oh_my_moda_ui::stdin_gate::menu::{Host, Menu};
+use oh_my_moda_ui::stdin_gate::menu::{Host, Menu, Shown};
 use oh_my_moda_ui::theme::{Color, ColorDepth};
 use std::sync::atomic::Ordering;
 
@@ -14,8 +14,7 @@ use std::sync::atomic::Ordering;
 #[derive(Debug, Default, Clone)]
 pub(super) struct View {
     pub menu: Menu,
-    /// `None`：輸入列有草稿，選項沒有游標。
-    pub cursor: Option<usize>,
+    pub shown: Shown,
 }
 
 const HINT: &str = " esc to cancel";
@@ -31,13 +30,21 @@ impl View {
         let room = max.saturating_sub(1).max(2); // 按鍵提示一列
         let mut out = question(&self.menu.question, width, room.saturating_sub(options.len()).max(1));
         out.extend(self.options(width, room - out.len(), depth));
-        out.push(paint(Color::Muted, &fit(if self.cursor.is_some() { HINT } else { HINT_DRAFTING }, width), depth));
+        out.push(match self.shown {
+            Shown::Opening => String::new(), // 還不能回答；保留一列，版面不跳動
+            Shown::Drafting => paint(Color::Muted, &fit(HINT_DRAFTING, width), depth),
+            Shown::Cursor(_) => paint(Color::Muted, &fit(HINT, width), depth),
+        });
         out
+    }
+
+    fn cursor(&self) -> Option<usize> {
+        if let Shown::Cursor(at) = self.shown { Some(at) } else { None }
     }
 
     fn options(&self, width: usize, room: usize, depth: ColorDepth) -> Vec<String> {
         let options = &self.menu.options;
-        let current = self.cursor.unwrap_or(0);
+        let current = self.cursor().unwrap_or(0);
         // 看不到的選項各佔一列說明；只剩一列時只有游標所在的選項。
         let (mut first, mut last) = (0, options.len());
         while last - first + usize::from(first > 0) + usize::from(last < options.len()) > room && last - first > 1 {
@@ -49,7 +56,7 @@ impl View {
             out.push(more('↑', first));
         }
         for (i, label) in options.iter().enumerate().take(last).skip(first) {
-            let selected = self.cursor == Some(i);
+            let selected = self.cursor() == Some(i);
             let row = fit(&format!(" {} {}. {label}", if selected { "❯" } else { " " }, i + 1), width);
             out.push(if selected { paint(Color::Accent, &row, depth) } else { row });
         }
@@ -112,16 +119,16 @@ fn usable() -> bool {
 fn rows_above(menu: &Menu) -> Option<usize> {
     let size = term::size().filter(|size| usable() && layout::fits(*size))?;
     let mut content = bar().content.clone();
-    content.menu = Some(View { menu: menu.clone(), cursor: Some(0) });
+    content.menu = Some(View { menu: menu.clone(), shown: Shown::Cursor(0) });
     Some(usize::from(size.1).saturating_sub(layout::compose(&content, size).rows.len()))
 }
 
-fn draw(menu: &Menu, cursor: Option<usize>) -> bool {
+fn draw(menu: &Menu, shown: Shown) -> bool {
     if !usable() {
         return false;
     }
     let mut b = bar();
-    b.content.menu = Some(View { menu: menu.clone(), cursor });
+    b.content.menu = Some(View { menu: menu.clone(), shown });
     b.load_input();
     if !b.hide_while_resizing() {
         b.paint();
