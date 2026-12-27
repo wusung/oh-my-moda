@@ -19,7 +19,7 @@ fn merged(managed: Option<Value>, layers: &[(&str, Value)]) -> Settings {
         .collect();
     let managed = managed.map(|v| Settings::from_obj(v.as_object().unwrap().clone(), Path::new("managed.json")).settings);
     let (mut warnings, mut sources, mut hooks) = (Vec::new(), Vec::new(), HookLayers::default());
-    let (file, _) = merge_candidates(candidates, managed.as_ref(), false, true, &mut warnings, &mut sources, &mut hooks);
+    let (file, _, _) = merge_candidates(candidates, managed.as_ref(), false, true, &mut warnings, &mut sources, &mut hooks);
     let file = file.expect("至少一層").2;
     match managed {
         Some(m) => overlay_managed(&file, &m),

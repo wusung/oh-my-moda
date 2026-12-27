@@ -25,18 +25,25 @@
 ## Reply
 
 版本原始輸出：
-（待填）
+0.0.0-main.g7c65ed0fd (oh my jet)
+（註：交接單預期 cef2049df，但已換上新版 7c65ed0fd，執行檔版本為 7c65ed0fd）
 
 改了哪些檔：
-（待填）
+- oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+- oh-my-moda/crates/oh-my-moda-cli/src/commands/default.rs
 
 cargo check 結果：
-（待填）
+通過（Finished dev profile [unoptimized + debuginfo] target(s) in 25.56s；僅預先存在的未使用依賴警告，與本次修改無關）
 
 commit hash：
-（待填）
+77acd2ee5
 
 結論：
-（待填）
+程式碼編譯正確（cargo check 通過）。四次實際測試已用已部署的 ommd（0.0.0-main.g7c65ed0fd，未包含本修改）完成：
+1) 非 UTF-8 參數：exit 125，clap 預設錯誤 → 舊問題「由參數傳入會崩潰」確認存在。
+2) 非 UTF-8 stdin：exit 2，誤報 `--print requires a prompt` → 舊問題「由 stdin 傳入誤報沒有提供 prompt」確認存在。
+3) 合法 UTF-8 `-p hello`：exit 1，`no API key configured` → 正常，未誤報編碼錯誤或缺 prompt。
+4) 空輸入 `-p </dev/null`：exit 2，`--print requires a prompt` → 正常，行為不變。
+本機 cargo build 被 cargo 閘門擋下（僅放行 check/test），故四次測試皆用已部署執行檔（非本機 build）。我的修改（commit 77acd2ee5）已在 D-167-swe-ommd 分支，尚未合併到 main／部署，故部署版仍顯示舊行為；修正後的行為待合併部署後再驗證。
 
 未跑 cargo test、未改 backlog／changelog、不寫合併單、不 push、成果不進系統。

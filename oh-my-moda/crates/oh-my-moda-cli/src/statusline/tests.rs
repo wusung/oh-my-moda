@@ -12,7 +12,7 @@ use oh_my_moda_agent::history::HistoryEntry;
 use oh_my_moda_config::model_pricing::ModelPricing;
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_config::settings::statusline::StatusLineSettings;
-use oh_my_moda_model::traits::{Generation, GenerationChunk, Model};
+use oh_my_moda_model::traits::{Generation, GenerationChunk, Model, Usage};
 use oh_my_moda_config::autocompact_window::ASSUMED_CONTEXT_WINDOW;
 use serde_json::{json, Value};
 use std::pin::Pin;
@@ -89,6 +89,26 @@ fn payload_empty_session_has_zero_usage_and_null_current() {
     assert_eq!(v["context_window"]["total_input_tokens"], 0);
     assert!(v["context_window"]["used_percentage"].is_null(), "{v}");
     assert!(v["context_window"]["current_usage"].is_null());
+}
+
+/// D-081：有 API usage 時 `count_history` 累加 `total_api_duration_ms`，且輸入只採端點
+/// 數字（不重疊使用者輸入估算）。
+#[test]
+fn count_history_accumulates_api_duration_ms() {
+    let mut snap = Snapshot { ..Default::default() };
+    let entries = vec![
+        HistoryEntry::User { text: "hello".into() },
+        HistoryEntry::Assistant {
+            thinking: Vec::new(), text: "ok".into(),
+            usage: Some(Usage { input_tokens: 100, output_tokens: 50, api_duration_ms: 1234, ..Default::default() }),
+            tool_calls: Vec::new(),
+        },
+    ];
+    snap.count_history(&entries);
+    assert_eq!(snap.total_api_duration_ms, 1234);
+    assert_eq!(snap.input_tokens, 100); // 只採端點，不加 "hello" estimate
+    assert_eq!(snap.output_tokens, 50);
+    assert!(!snap.estimated);
 }
 
 #[test]

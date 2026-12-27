@@ -36,3 +36,28 @@
 - task PR #789 已關閉，PR 紀錄保留於本單，不移 handoff/archive/（實作已合入，非撤下案）。
 - **Done：** D-243 merge 單結案，無 lead 待辦。
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+### 稽核回覆（lead，2026-12-26，本輪）
+- PR #789 已關閉（未合併），但 D-243 實作 commit `9fa0a81bc` 已併入 main（透過 PR #784，commit `24642ac13`），`git merge-base --is-ancestor 9fa0a81bc main` PASS。
+- D-243 backlog 維持 In Progress（合入≠Deployed），等 rc 部署 PASS＋task_in_tag 核對後才標 Deployed。
+- 本單無 lead 待辦。**Done：** STALE 稽核確認完成，D-243 merge 單結案。
+
+### lead 稽核回覆（本輪，2026-12-26 稽核）
+- 確認裁決不變：PR #789 CLOSED（未合併），但 D-243 實作 commit `9fa0a81bc` 已併入 main（透過 PR #784，commit `24642ac13`，`git merge-base --is-ancestor 9fa0a81bc main` PASS）。
+- 不需重開 PR #789，不續做 swe。backlog 維持 In Progress（合入≠Deployed），等 rc 部署 PASS＋task_in_tag 核對。
+- 本單無 lead 待辦。**Done：** STALE 稽核確認完成，D-243 merge 單結案。
+
+### lead 稽核回覆（本輪，2026-12-27 稽核）
+- 確認裁決不變：PR #789 CLOSED（未合併），D-243 實作 commit `9fa0a81bc` 已併入 main（透過 PR #784，commit `24642ac13`，`git merge-base --is-ancestor 9fa0a81bc main` PASS）。
+- Worktree 已 commit docs/notes/swe/D-243.md（e186ea4c0），tab wD:t393 已關閉。
+- 不需重開 PR #789，不續做 swe。backlog 維持 In Progress（合入≠Deployed），等 rc 部署 PASS＋task_in_tag 核對。
+- 本單無 lead 待辦。**Done：** STALE 稽核確認完成，D-243 merge 單結案。
+
+### lead 稽核回覆（2026-12-27 再稽核，推進器稽核回覆）
+- 確認裁決不變：PR #789 CLOSED（未合併），D-243 實作已併入 main（PR #784，commit `24642ac13`），tab wD:t393 已關閉，swe 名額已釋放。
+- 本單無 lead 待辦。**Done：** STALE 稽核確認完成，D-243 merge 單結案。
+
+### work_audit 稽核回覆（lead，2026-12-27）
+- audit 以 `task PR #789 沒有 OPEN PR` 判 STALE，但此為 stale 證據：D-243 實作 commit `9fa0a81bc` 已透過 `git merge-base --is-ancestor 9fa0a81bc main` 核實在 main 內（PR #784，merge `24642ac13`）。
+- 裁決維持：不需重開 PR #789，不續做 swe。backlog 維持 In Progress（合入≠Deployed），等 rc 部署 PASS＋task_in_tag 核對後才標 Deployed。
+- 本單無 lead 待辦。**Done：** work_audit 稽核確認完成，D-243 merge 單結案。

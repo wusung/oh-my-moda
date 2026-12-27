@@ -11,6 +11,8 @@ pub mod layer_merge;
 mod model_access; // D-113：endpoint 與金鑰的單一取得函式
 pub(crate) use model_access::key_policy;
 pub use model_access::{AccessDenied, Endpoint, EndpointBlocked, EndpointSource, ModaKeyBlocked, ModelAccess};
+mod provider; // REQ-323 第 1a 批：供應商定義與 `provider/model` 名稱解析
+pub use provider::{ProviderRef, resolve_provider};
 #[cfg(test)] mod managed_file_tests;
 mod safe_mode;
 pub mod keybindings;
@@ -273,12 +275,12 @@ impl Settings {
         }
 
         // 2-5. 非 managed 層逐鍵深合併（D-096）。
-        let (mut file_layer, file_fail) = layer_merge::load_file_layers(safe_mode, managed.as_ref().map(|m| &m.2), &mut warnings, &mut sources, &mut hook_layers);
+        let (mut file_layer, file_fail, file_layers) = layer_merge::load_file_layers(safe_mode, managed.as_ref().map(|m| &m.2), &mut warnings, &mut sources, &mut hook_layers);
         if let Some(src) = file_fail {
             fail_closed = true;
             fail_closed_source.get_or_insert(src);
         }
-        let (bypass_gate, auto_gate) = permission_gate::eval_gates(&managed, &file_layer, &mut warnings); // REQ-173：merge 取走各層前評估
+        let (bypass_gate, auto_gate) = permission_gate::eval_gates(&managed, &file_layers, &mut warnings); // REQ-173：merge 取走各層前評估
         let hook_policy = hook_layers.apply(&mut managed, &mut file_layer, &mut warnings); // D-177：合併前套用
         let (mut settings, issues, policy_warnings) = merge_and_validate(managed, file_layer); // 彙總 fallback（前）與 policy（後）警告
         (settings.permissions_fail_closed, settings.hook_policy) = (fail_closed, hook_policy);

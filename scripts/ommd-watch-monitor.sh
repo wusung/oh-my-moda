@@ -42,10 +42,4 @@ if [ -n "$CHANGED" ]; then
 **Notes:** ommd agent 在 $TASK_ID worktree 但寫入 handoff 檔案到 worktree-internal handoff/ 目錄而非 repository root handoff/ 目錄，違反 skill reference/handoff.md §4.1 B.7。發現檔案包括：$VIOLATION_FILES
 "
     fi
-else
-    # No violation found
-    echo "$CURRENT_TIME|$TASK_ID|ommd 使用問題|ommd agent 在 $TASK_ID worktree 檢查 handoff 檔案放置位置；未發現違規。| Evidence: 工作樹內無 handoff/ 目錄；repository root handoff/ 目錄存在正確的 handoff 檔案；git status 顯示 working tree clean；cargo check 通過。|triage" >> /home/ubuntu/Workspace/oh-my-moda/docs/bootstrap/ommd-watch.md
-
-    # Report to triage
-    herdr agent prompt wD:pF8 "$CURRENT_TIME|$TASK_ID|ommd 使用問題|ommd agent 在 $TASK_ID worktree 檢查 handoff 檔案放置位置；未發現違規。| Evidence: 工作樹內無 handoff/ 目錄；repository root handoff/ 目錄存在正確的 handoff 檔案；git status 顯示 working tree clean；cargo check 通過。|triage"
-fi
+fi   # 沒有違規就不寫紀錄、不通知（2026-12-27：原本每 3 分鐘寫一筆寫死的「cargo check 通過」並叫醒 triage，實際沒有執行 cargo check）

@@ -34,7 +34,7 @@ mapfile -t S < <(find "$TD" -maxdepth 1 -type f \( -name "*.sh" -o -name "*.py" 
 # 固定執行檔（REGRESS-ecabb7cb9，2026-12-20：回歸途中部署換掉執行檔，後半段腳本測到別版）：開始時複製到私有暫存目錄、驗 --version（＝部署紀錄 semver）與 sha256，
 #   整輪只用副本 $PBIN；副本目錄放 PATH 最前面（腳本以名稱呼叫 ommd／ommd-moda 也拿到副本）。結束時 finish 把固定版本寫進報告首行，來源中途被換則註明。
 PIN=$(python3 -I "$ROOT/scripts/py/regress_pin.py" pin --stamp "$DJ" "$BIN") && read -r PD PBIN _ <<<"$PIN" || { echo "REGRESS SKIP ${PIN:-固定執行檔失敗}"; exit 1; }
-trap 'python3 -I "$ROOT/scripts/py/regress_pin.py" clean "$PD"' EXIT
+trap 'python3 -I "$ROOT/scripts/py/regress_pin.py" clean "$PD" --sandbox "${SB:-}"' EXIT
 # 停止（regress_ctl.py stop／supersede 對本行程群組送 SIGTERM；PR-670 review）：bash 等前景指令結束才跑 trap → 正在跑的驗收腳本由 regress_home_guard.py
 #   轉送訊號給 timeout 群組並完成比對／還原／清理後才回來；之後 stopped 不開下一支、不做失敗歸因（不以基準執行檔重跑）、不寫報告與 triage 單，經 EXIT 清理結束（鎖隨行程釋放）
 #   guard 以 exec 取代命令替換子 shell（子 shell 會把 TERM trap 重設為預設、被群組 SIGTERM 結束而只回 143；PR-670 review 第 2 輪），並以輸出的

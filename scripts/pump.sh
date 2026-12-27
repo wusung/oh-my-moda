@@ -48,25 +48,19 @@ python3 -I "$ROOT/scripts/py/main_sync.py" --root "$ROOT" --every "${MAIN_SYNC_E
 #   commit-graph（含 changed-path Bloom filter）每 COMMIT_GRAPH_EVERY（3600）秒在背景重寫一次（PUMP-perf 2026-12-24）：各規則的「git log main … -- <路徑>」
 #   不必逐 commit 比對 tree（handoff 單檔 1.5～4.8 秒 → 0.2 秒），查詢結果不變。見 scripts/py/commit_graph.py 檔頭
 setsid python3 -I "$ROOT/scripts/py/commit_graph.py" --root "$ROOT" --every "${COMMIT_GRAPH_EVERY:-3600}" >/dev/null 2>&1 < /dev/null &
+setsid python3 -I "$ROOT/scripts/py/work_time.py" collect --root "$ROOT" --every "${WORK_TIME_EVERY:-3600}" >/dev/null 2>&1 < /dev/null &   # ommd 與 Claude Code 平常工作的耗時（使用者 2026-12-27）
 
 # 2 swe-N（dev-N）：dev/handoff/fix 推本人；交出合併單（wait）或已完成（done）→ 立即關 tab（2026-12-06 起不等批次結果）
 tabs=$(herdr tab list --workspace $WS); panes=$(herdr pane list --workspace $WS); FINISHING=""; ACTIVE_IDS=" "; WORKING=""
 declare -A SWE_FACTS=(); TABS_CHANGED=""   # 規則 3e 沿用：各 swe 的 swe_facts、本輪是否關過 tab
 while IFS=$'\t' read -r tab label; do
   pane=$(jq -r --arg t "$tab" '[.result.panes[]|select(.tab_id==$t)][0].pane_id' <<<"$panes")
-  # swe-ommd 只是試跑（使用者 2026-12-06：「ommd 做的事不算在進度，他有可能做不完這個事。所以單純就是拿工作來試跑。但成果不進系統」）：不算進度、不交合併單、不影響批次時機
+  # swe-ommd 正式接任務（使用者 2026-12-27：左邊「完工後，一直用 ommd 去實際工作」、右邊只監控回饋）：閒置 2 分鐘 → 背景派下一張或提示續做；判斷全在 swe_ommd_dispatch.py auto
   if [ "$label" = swe-ommd ]; then
     f=$CD/swe-ommd-idle; st=$(status_of "$pane")
     # 非 idle 刪計時檔；閒置起點＝計時檔與 .swe-ommd-session 較晚者（換任務／重啟即重新計時，PUMP-ommd-idle-timer 2026-12-23）
-    read -r _ act idle_s <<<"$(python3 -I "$ROOT/scripts/py/ommd_idle.py" --timer "$f" --session "$COORD/.swe-ommd-session" --status "$st" --min "${OMMD_TRIAL_IDLE:-600}")"
-    [ "$act" = PUSH ] || continue
-    task=$(sed -n 's/^task=//p' "$COORD/.swe-ommd-session" 2>/dev/null)
-    mon=$(jq -r --arg t "$tab" '[.result.panes[]|select(.tab_id==$t)][1].pane_id // empty' <<<"$panes")
-    if [ -n "$mon" ]; then
-      push "ommd-trial-idle-$task" 1800 "$mon" "推進器：swe-ommd 的 ommd 已閒置 $((idle_s/60)) 分鐘（試跑 ${task:-?}）。請依 $HANDOFF_DIR/OMMD-WATCH-monitor.md「閒置處理」：記錄本次結果 → 有新版就換版後同一任務再跑一次 → 沒有新版就派下一個試跑任務（成果不進系統）。$NS"
-    else
-      [ "$(pending_count)" -gt 0 ] && push "swe-ommd-next" 1800 "$LEAD" "推進器：swe-ommd 試跑 ${task:-?} 已停（閒置 $((idle_s/60)) 分鐘），swe-ommd tab 沒有監控 pane。請派下一個試跑任務（成果不進系統）：步驟見 $HANDOFF_DIR/OMMD-WATCH-monitor.md「閒置處理」3。$NS"
-    fi
+    read -r _ act _ <<<"$(python3 -I "$ROOT/scripts/py/ommd_idle.py" --timer "$f" --session "$COORD/.swe-ommd-session" --status "$st" --min "${OMMD_TRIAL_IDLE:-120}")"
+    [ "$act" = PUSH ] && touch "$f" && setsid flock -n "$CD/swe-ommd-auto.lock" python3 -I "$ROOT/scripts/py/swe_ommd_dispatch.py" --root "$ROOT" auto >> "$COORD/swe-ommd-auto.log" 2>&1 < /dev/null &
     continue
   fi
   # label 推不出任務（無 *-<label>.md 派工單／worktree／合併單）時以 pane cwd 所在 worktree 退路（2026-12-12 swe-1352 在 SA-016-swe-1092 閒置三天）

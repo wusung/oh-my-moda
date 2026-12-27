@@ -37,6 +37,12 @@ pub struct AgentType {
     /// List of tool names available to this agent type. Empty means all tools.
     #[serde(default)]
     pub tools: Vec<String>,
+    /// 由 `--agents` 定義的 `model`。子代理以此類型執行時使用此模型；
+    /// `None` 時沿用父 agent 模型（D-037）。仍須通過
+    /// availableModels／deniedModels（REQ-175 FR-175-11），不套用
+    /// validate_args 的 sonnet／opus／haiku／fable 白名單。
+    #[serde(default)]
+    pub model: Option<String>,
     /// Default isolation mode for this agent type.
     #[serde(default)]
     pub default_isolation: Option<IsolationMode>,

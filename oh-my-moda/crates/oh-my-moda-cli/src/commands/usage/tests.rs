@@ -2,6 +2,7 @@
 
 use super::*;
 use oh_my_moda_agent::history::HistoryEntry;
+use oh_my_moda_model::traits::Usage;
 
 fn user_entry(text: &str) -> HistoryEntry {
     HistoryEntry::User {
@@ -31,6 +32,32 @@ fn stats_from_history_empty() {
     assert_eq!(stats.total_input_tokens, 0);
     assert_eq!(stats.total_output_tokens, 0);
     assert!(stats.models.is_empty());
+}
+
+/// FR-081-11：助手回覆有端點 usage 時，輸入只採端點數字，不重疊使用者輸入估算。
+#[test]
+fn stats_from_history_uses_endpoint_input_when_usage_present() {
+    let entries = vec![
+        user_entry("Hello world"), // estimate 3，pending，但會被 endpoint usage 吸收
+        HistoryEntry::Assistant {
+            thinking: Vec::new(), text: "Hi".to_string(),
+            usage: Some(Usage { input_tokens: 1500, output_tokens: 300, ..Default::default() }),
+            tool_calls: Vec::new(),
+        },
+    ];
+    let stats = stats_from_history(&entries, "claude-sonnet-4.5");
+    assert_eq!(stats.total_input_tokens, 1500);
+    assert_eq!(stats.total_output_tokens, 300);
+    assert!(!stats.estimated);
+}
+
+/// 會話結尾無後續助手回覆（請求中斷）：退回估算並標示 estimated。
+#[test]
+fn stats_from_history_interrupted_request_is_estimated() {
+    let entries = vec![user_entry("Hello world")];
+    let stats = stats_from_history(&entries, "claude-sonnet-4.5");
+    assert_eq!(stats.total_input_tokens, estimate_tokens("Hello world"));
+    assert!(stats.estimated);
 }
 
 #[test]

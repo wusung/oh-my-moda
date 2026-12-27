@@ -122,6 +122,9 @@ pub struct Usage {
     #[serde(default)]
     pub cache_read_input_tokens: u64,
     pub output_tokens: u64,
+    /// D-081：本次模型呼叫的 API 耗時（ms）；endpoint 未回報時為 0。隨 usage 寫入 session transcript。
+    #[serde(default)]
+    pub api_duration_ms: u64,
     /// D-048：回應的 `stop_reason`（endpoint 有回報時）；隨 usage 一起寫入 session transcript。
     pub stop_reason: Option<crate::stop_reason::StopReason>,
 }
@@ -144,6 +147,7 @@ impl Usage {
             "cache_creation_input_tokens": self.cache_creation_input_tokens,
             "cache_read_input_tokens": self.cache_read_input_tokens,
             "output_tokens": self.output_tokens,
+            "api_duration_ms": self.api_duration_ms,
         })
     }
 }

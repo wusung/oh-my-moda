@@ -14,9 +14,14 @@ pub(crate) fn run(id: String, store: &BackgroundSessionStore) {
         std::process::exit(1);
     });
     // 信任判定早於顯示輸出（FR-293-16）；只更新紀錄，執行中的背景行程不受影響。
-    let folder = trust::session_folder(&session);
-    let (level, confirmed) = trust::resolve(&session, &folder).unwrap_or_else(|refused| refused.exit());
-    if confirmed && let Err(e) = trust::save(store, &session.id, level, &folder) {
+    // attach 對「即將使用的資料夾」重新判定，即目前資料夾：紀錄的 cwd 若與目前資料夾不同
+    //（原資料夾已改名），必須對目前資料夾詢問，不能優先以紀錄路徑（否則原資料夾改回
+    // 原名後，attach 就不再詢問目前資料夾，違反 FR-293-16 / AC-293-23）。
+    // resume 的工作目錄仍使用紀錄的 cwd（session_folder），讓 session 在原 worktree 內繼續。
+    let trust_folder = std::env::current_dir().and_then(|d| d.canonicalize()).unwrap_or_default();
+    let session_folder = trust::session_folder(&session);
+    let (level, confirmed) = trust::resolve(&session, &trust_folder).unwrap_or_else(|refused| refused.exit());
+    if confirmed && let Err(e) = trust::save(store, &session.id, level, &trust_folder) {
         eprintln!("Warning: could not update the background session record: {e}");
     }
     if let Some(path) = session.log_path.as_deref() {
@@ -33,7 +38,7 @@ pub(crate) fn run(id: String, store: &BackgroundSessionStore) {
     let exe = std::env::current_exe().unwrap_or_else(|_| "ommd".into());
     let mut cmd = std::process::Command::new(exe);
     trust::link_child(&mut cmd, trust::ATTACH_ENV, &latest.id, store);
-    cmd.arg("--resume").arg(&conversation).current_dir(&folder);
+    cmd.arg("--resume").arg(&conversation).current_dir(&session_folder);
     if oh_my_moda_config::trust::run_requested() {
         cmd.arg(trust::FLAG);
     }

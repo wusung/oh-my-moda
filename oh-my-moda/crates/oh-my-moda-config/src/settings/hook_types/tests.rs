@@ -83,7 +83,7 @@ fn unknown_type_fails_closed_for_its_file_only() {
         "hooks": {"PreToolUse": [{"hooks": [{"type": "agent"}]}]}
     }));
     let mut warnings = Vec::new();
-    let (layer, fail_closed) = merge_paths(vec![project, user], &mut warnings, &mut Vec::new());
+    let (layer, fail_closed, _) = merge_paths(vec![project, user], &mut warnings, &mut Vec::new());
     let settings = layer.unwrap().2;
     assert!(fail_closed.unwrap().ends_with("project.json"));
     assert!(settings.permissions.allow.is_empty());

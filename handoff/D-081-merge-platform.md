@@ -38,3 +38,5 @@ b3888f12b D-081: Redo 以 API usage 為準計費、填實 statusLine api duratio
 
 純文件：否。
 大量刪除：否。
+
+**已合入：** PR #858 24455b9017860dc2b8bc302602a96289f0c8ff07（pr_merge.py）

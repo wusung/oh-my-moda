@@ -44,3 +44,5 @@
 
 ### Reply（coordinator 2026-12-26）
 **進度（coordinator 2026-12-26）：** 本輪無新部署或新證據，live 驗證（分頁模型名、NIM 路徑）仍待，無可推進項目。未寫 Done。
+
+**Done：** PR #812 已合入 main（head 679d1fac2，POLICY auto，無敏感路徑），內容：review 分頁模型預設 claude-sonnet-5-6（review_start.py REVIEW_MODEL_DEFAULT，環境變數 OMMD_REVIEW_MODEL 覆寫）、判定標準「不確定 → 備註判 PASS」、備註區不進 FAIL 清單、#793 沅用判定不讀備註並補解析測試。測試：review 97 OK、全量 1518 OK、doc-refs 339 OK、bash_lint OK。Live 驗證：patrol.log 記錄 `[review] start ... model claude-sonnet-5-6`（PR #867、PR #866 等多張），確認宕啟模型為 claude-sonnet-5-6。NIM 路徑風險（CLAUDE_MODA_MODEL 被設定時 moda 改走 NIM，sonnet-5-6 可能不可用）為條件性風險，未在此 PR 處理，依實際分頁狀態列再確認。本單結案。

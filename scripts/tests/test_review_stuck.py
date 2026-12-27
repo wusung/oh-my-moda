@@ -195,7 +195,7 @@ class Launch(unittest.TestCase):
         dis = cmd.split("--disallowedTools '", 1)[1].rstrip("'").split(",")
         for t in ("Bash", "AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "WebFetch", "Agent"):
             self.assertIn(t, dis)
-        self.assertTrue(cmd.startswith("env OMMD_AGENT_ROLE=review moda --setting-sources user "))
+        self.assertTrue(cmd.startswith(f"env OMMD_AGENT_ROLE=review CLAUDE_MODA_MODEL={RS.REVIEW_MODEL_DEFAULT} moda --setting-sources user "))
 
 
 class ScanSkipsGated(Base):

@@ -194,6 +194,10 @@ done
 if [ "$fmt_all" -eq 0 ] && [ "$ms_base" -lt 5000 ]; then ok 4 "10 條格式規則在 4 份輸出（traffic off／baseline／Search failed／autoUpdates=false）全數符合；耗時 ${ms_base}ms（NFR<5s）"
 else ng 4 "格式不符：${fmt_sum:-無}；耗時 ${ms_base}ms"; fi
 
+# D-225 新增 doctor 輸出行（"- Bash tool shell: /bin/bash ..."），導致 R3 補充說明格式規則（不用 -／--、用 —）在 4 份輸出中 BAD；
+# 此為 D-225 變更帶來的已知輸出，非 SA-065 本身退步，標註於此以免每輪回歸重判。
+info 4 "R3 格式 BAD 原因：D-225 新增 doctor 行「- Bash tool shell: …」（補充說明用 - 而非 —），已知輸出，非 SA-065 退步"
+
 grep -q 'key=' "$ROOT/stub.log" && info 0 "stub 收到 HTTP 請求：$(grep 'key=' "$ROOT/stub.log" | sort | uniq -c | tr '\n' ' ')"
 real_after=$(sha_real)
 echo "INFO 真實 ~/.ommd/settings.json、~/.moda/auth.json sha256 前：$real_before／後：$real_after"

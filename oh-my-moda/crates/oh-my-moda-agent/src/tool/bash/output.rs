@@ -13,6 +13,7 @@ use std::io::{self, Write};
 const STDERR_SEPARATOR: &[u8] = b"\n--- stderr ---\n";
 
 /// 已結束的命令。
+#[derive(Debug)]
 pub(crate) struct Finished {
     pub status: Option<i32>,
     pub stdout: Stream,

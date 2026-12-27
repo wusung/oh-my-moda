@@ -247,6 +247,12 @@ pub struct Args {
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) safe_mode: bool,
 
+    /// REQ-293 AC-293-01：此旗標必須被接受（不可回報 unexpected argument），但不得略過
+    /// 資料夾信任對話框；與 `--safe-mode` 同樣，對話框仍照常顯示、預設為 No。
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    #[allow(dead_code)]
+    pub(crate) dangerously_skip_permissions: bool,
+
     /// Auto-compact window for this session (REQ-094): tokens (`100000`, `500k`), `N%`, `0` (off), `auto`.
     #[arg(long, value_name = "WINDOW")]
     pub(crate) autocompact: Option<String>,

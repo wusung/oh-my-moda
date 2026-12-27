@@ -5,6 +5,7 @@ use crate::live_reply;
 use oh_my_moda_model::traits::{Generation, Model};
 use serde_json::{json, Value};
 use std::sync::Arc;
+use std::time::Instant;
 
 impl AgenticLoop {
     /// 呼叫單一模型一次，並記下已收到的內容；SA-012 事件 sink 註冊時由它接收事件，
@@ -27,7 +28,8 @@ impl AgenticLoop {
         };
         let tools = tool_definitions.to_vec();
         let include_partial = self.include_partial_messages;
-        let result = if let Some(sink) = self.event_sink.as_mut() {
+        let started = Instant::now();
+        let mut result = if let Some(sink) = self.event_sink.as_mut() {
             model
                 .generate_with_events(formatted_prompt, Some(tools), &mut |raw| {
                     observe(&raw);
@@ -39,6 +41,19 @@ impl AgenticLoop {
         } else {
             crate::stream_status::generate(model, formatted_prompt, tools, live, &observe).await
         };
+        // D-081：將本次模型呼叫的 API 耗時寫入 usage，供 statusLine `total_api_duration_ms`
+        // 與 transcript 使用；endpoint 未回報 usage 時亦建立一筆僅含 duration 的紀錄。
+        if let Ok(ref mut generation) = result {
+            let elapsed = started.elapsed().as_millis() as u64;
+            if let Some(ref mut u) = generation.usage {
+                u.api_duration_ms = elapsed;
+            } else {
+                generation.usage = Some(oh_my_moda_model::traits::Usage {
+                    api_duration_ms: elapsed,
+                    ..Default::default()
+                });
+            }
+        }
         if let Some(recorder) = &recorder {
             recorder.reply_finished(result.as_ref().ok());
         }

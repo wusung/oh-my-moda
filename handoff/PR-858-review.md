@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-858-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 8d6ed0bb6b870c819877c590d566a80d7b3661f4
+**Review：** PASS
+
+D-081 判定摘要：PR #858（head 8d6ed0bb6，兩 commits）僅動與任務相關的檔，未觸碰 scripts／hooks／.claude/.github/AGENTS.md，無備份暫存檔、無巢狀重複目錄、無衝突標記、無憑證。實作落實 FR-081-11：`usage.rs::stats_from_history` 與 `payload.rs::count_history` 對有端點 usage 的助手回覆僅採端點輸入，pending 估算清零且不重疊，僅會話結尾未被吸收的輸入退回估算並標示 `estimated`；`total_api_duration_ms` 由 `interrupted.rs` 即時量測並由 `count_history` 累加，payload cost 區塊不再恆為 0；`current_usage` 僅輸出四個 token 欄位，移除非決定性 `api_duration_ms`，d243 的 6 個 flaky exact-match 改為分欄位斷言，transcript usage 保留 `api_duration_ms` 並僅斷言 `is_u64`；c5 費用期待值 1005→1000 已同步調整。`api_duration_ms` 欄位加入 `Usage`、response/sse 解析皆用 `unwrap_or(0)`，舊 transcript 相容；全 crate `Usage` 結構 literal 均以展開式結尾，編譯層無欄位缺漏；受修改函數與檔案長度皆在 module_lint 上限內；commit 訊息皆含 D-081。d243 13/13 與新增單元測試邏輯自洽，判 PASS。
+
+備註：
+- 本單規定 build/test/lint 由腳本另外判定，review 僅限唯讀，未自行執行 cargo；上述編譯／測試判斷以程式碼逐讀為依據。
+- `generate_once` 量測為牆上時鐘（含 observe 回調與串流開銷），非純 API 網路耗時，屬既知取捨，不列為缺陷。
+- `stats_from_history` 與 `count_history` pending-估算邏輯近似重複為既存設計，本 PR 未引入新重複，不列為缺陷。

@@ -24,7 +24,6 @@ use crossterm::{
     ExecutableCommand,
 };
 use std::io::{self, stdout, Write, Read, IsTerminal};
-use std::env;
 
 mod app;
 mod args;
@@ -53,6 +52,9 @@ mod ide;
 use ide::handle_ide_mode;
 
 mod instance;
+mod argv_utf8;
+use argv_utf8::collect_args_utf8;
+
 pub(crate) mod remote_control;
 mod workspace_trust;
 use remote_control::{load_authorized_keys, RemoteControlClient, RemoteControlServer};
@@ -108,7 +110,7 @@ fn main() {
     // typed characters echo per keystroke and erase/backspace works. No
     // session-wide echo guard anymore.
     unsafe { oh_my_moda_config::trust::take_env_request() }; // SAFETY: 尚未建立其他執行緒（D-113）
-    let (argv, deprecated_print) = preprocess_print_argv(std::env::args().collect());
+    let (argv, deprecated_print) = preprocess_print_argv(collect_args_utf8());
     let mut args = Args::parse_from(argv);
     // REBRAND-oh-my-jet-1: --version 印 `<版號> (oh my jet)`（對標 CC `<版號> (Claude Code)`），crate 名與執行檔名 ommd 不動。
     if args.version == Some(true) {

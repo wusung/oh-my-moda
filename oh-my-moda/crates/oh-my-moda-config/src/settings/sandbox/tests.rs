@@ -16,7 +16,7 @@ fn merge(user: Value, project: Value) -> (SandboxSettings, bool, Vec<String>) {
         })
         .collect();
     let (mut warnings, mut sources) = (Vec::new(), Vec::new());
-    let (layer, fail) = merge_paths(candidates, &mut warnings, &mut sources);
+    let (layer, fail, _) = merge_paths(candidates, &mut warnings, &mut sources);
     (layer.expect("至少一層").2.sandbox, fail.is_some(), warnings)
 }
 

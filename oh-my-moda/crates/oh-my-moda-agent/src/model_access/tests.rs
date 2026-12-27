@@ -46,7 +46,7 @@ async fn subagent_and_classifier_are_checked() {
 fn resolver_blocks_moda_keys_for_anthropic_base_url() {
     let mut s = Settings::default();
     s.model.endpoint = "http://other.test".into();
-    let provider = ProviderSettings { api_key: "fake-moda-key".into() };
+    let provider = ProviderSettings { api_key: "fake-moda-key".into(), ..Default::default() };
     s.providers.insert("moda".into(), provider);
     let endpoint = |source| Endpoint { url: "http://gateway.test".into(), source };
     for with_setup_token in [false, true] {

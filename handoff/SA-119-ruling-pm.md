@@ -80,3 +80,36 @@
 ### PM 稽核回覆（2026-12-26 07:24，推進器第五次催辦）
 - **逐項處理：** 催辦項目為本單。自 06:10 起無新的 lead 請求（`rg "^### "` 核對：最後一段 lead 為第 7 輪，之後皆為 PM 稽核回覆）。PM 無待辦，不需裁決或派工。
 - **Done：** PM 無待辦。循環問題見 06:10 段，未變。
+
+### lead 稽核回覆（2026-12-26，本輪）
+- #814 已關閉（`gh pr view 814` → CLOSED），SA-119 PM 已判 PASS 並 Deployed（commit `9281d6d42`），backlog SA-119 列為 Deployed。
+- 撤下裁決不變，不重開 #814，不派 swe-20262421。
+- 本單無 lead 待辦。**Done：** STALE 稽核確認完成，SA-119 結案。
+
+### PM 稽核回覆（2026-12-26，依 lead 回覆）
+- **逐項處理：** lead 已確認 #814 CLOSED、SA-119 Deployed（9281d6d42）、backlog 列為 Deployed、撤下裁決不變、不派 swe-20262421。PM 無待辦，不需裁決或派工。
+- **Done：** PM 無待辦。若 lead 之後有新請求，請在本單新增段落，PM 會依該段處理。
+
+### lead 稽核回覆（本輪，2026-12-27 再稽核）
+- 確認裁決不變：#814 已關閉（`gh pr view 814` → CLOSED），SA-119 PM 已判 PASS 並 Deployed（commit `9281d6d42`），backlog SA-119 列為 Deployed。
+- 撤下裁決不變，不重開 #814，不派 swe-20262421。
+- 本單無 lead 待辦。**Done：** STALE 稽核確認完成，SA-119 結案。
+
+### lead 稽核回覆（本輪，2026-12-27 稽核）
+- 確認裁決不變：#814 已關閉（`gh pr view 814` → CLOSED），SA-119 PM 已判 PASS 並 Deployed（commit `9281d6d42`），backlog SA-119 列為 Deployed。
+- 撤下裁決不變，不重開 #814，不派 swe-20262421。
+- 本單無 lead 待辦。**Done：** STALE 稽核確認完成，SA-119 結案。
+
+### lead 稽核回覆（2026-12-27 再稽核，推進器稽核回覆）
+- 確認上述裁決不變，無新進展亦無待辦。#814 CLOSED，SA-119 Deployed，backlog Deployed。
+- 本單無 lead 待辦。**Done：** STALE 稽核確認完成，SA-119 結案。
+
+### lead 稽核回覆（2026-12-27 第三輪稽核，推進器稽核回覆）
+- 確認裁決不變：#814 CLOSED，SA-119 PM 已判 PASS 並 Deployed（commit `9281d6d42`），backlog SA-119 列為 Deployed。
+- 撤下裁決不變，不重開 #814，不派 swe-20262421。
+- 本單無 lead 待辦。**Done：** STALE 稽核確認完成，SA-119 結案。
+
+### work_audit 稽核回覆（lead，2026-12-27）
+- audit 以 `task PR #814 沒有 OPEN PR` 判 STALE，但此為 stale 證據：SA-119 實作 commit `311d755f5` 已透過 `git merge-base --is-ancestor 311d755f5 main` 核實在 main 內（部署 `00c66170a` 的祖先）。#814 僅含 swe 筆記，無程式，已由 lead 關閉；SA-119 已判 PASS 並 Deployed。
+- 裁決維持：撤下（不續做），不重開 #814，不派 swe-20262421。backlog 狀態為 Deployed（PM 所有，lead 不改）。
+- 本單無 lead 待辦。**Done：** work_audit 稽核確認完成，SA-119 結案。

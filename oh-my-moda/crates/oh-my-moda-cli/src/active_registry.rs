@@ -43,16 +43,20 @@ pub fn format_entry(pid_start: u64, paths: &[PathBuf]) -> Vec<u8> {
 }
 
 /// 寫入 `<dir>/<pid>`；目錄不存在時建立。回傳登記檔路徑。
-/// 另一個行程結束時會刪除它建立的空目錄（`remove_created_dirs`），所以建立後寫入遇到目錄不存在時重試。
+/// 另一個行程結束時會由深到淺刪除它建立的空目錄（`remove_created_dirs`）；背景會話的父行程正好在此時結束。
+/// 目錄可能在任一步之間消失：寫檔或建上層目錄回 `NotFound`；`create_dir_all` 建立時目錄還在、回頭確認時已被刪，回 `AlreadyExists`。
+/// 兩者都重試，每次讓出 1 毫秒，等對方刪完。
 pub fn register_in(dir: &Path, pid: u32, pid_start: u64, paths: &[PathBuf]) -> io::Result<PathBuf> {
+    const ATTEMPTS: u32 = 200;
     let path = dir.join(pid.to_string());
     let body = format_entry(pid_start, paths);
-    let mut attempts = 0;
+    let mut attempt = 1;
     loop {
-        fs::create_dir_all(dir)?;
-        attempts += 1;
-        match fs::write(&path, &body) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound && attempts < 3 => continue,
+        match fs::create_dir_all(dir).and_then(|()| fs::write(&path, &body)) {
+            Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::AlreadyExists) && attempt < ATTEMPTS => {
+                attempt += 1;
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
             result => return result.map(|()| path),
         }
     }

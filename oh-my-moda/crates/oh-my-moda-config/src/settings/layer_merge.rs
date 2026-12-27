@@ -312,10 +312,12 @@ pub(super) fn read_managed(path: &Path, safe_mode: bool, warnings: &mut Vec<Stri
     Ok(parsed)
 }
 
-/// 載入並深合併所有非 managed 層。回傳 (合併層, fail-closed 來源)。
+/// 載入並深合併所有非 managed 層。回傳 (合併層, fail-closed 來源, 各層原始設定)。
 /// 層級低→高：user → project → local → custom（`OMMD_SETTINGS_FILE`／`--settings`）；
 /// `custom` 層已含於 `candidate_settings_paths`，經 `merge_paths` 低→高反轉後合併，
 /// 故壓在檔案層頂端（managed 層不在此合併，由 `merge_and_validate` 依現行規則處理）。
+/// 各層原始設定（第三個回傳值）供閘門 any-true-wins 逐層評估：
+/// 較高層的 `false` 不得解除較低層已設下的 `disable`。
 /// 整檔無法解析的層：標記 fail-closed、略過該層，其餘層照常合併（權限呼叫因 fail-closed 一律拒絕）。
 pub(super) fn load_file_layers(
     safe_mode: bool,
@@ -323,9 +325,10 @@ pub(super) fn load_file_layers(
     warnings: &mut Vec<String>,
     sources: &mut Vec<SettingsSource>,
     hook_layers: &mut HookLayers,
-) -> (Option<FileLayer>, Option<String>) {
+) -> (Option<FileLayer>, Option<String>, Vec<FileLayer>) {
     let project_allow = crate::trust::project_allow_applies();
-    merge_candidates(super::candidate_settings_paths(), managed, safe_mode, project_allow, warnings, sources, hook_layers)
+    let (layer, fail, file_layers) = merge_candidates(super::candidate_settings_paths(), managed, safe_mode, project_allow, warnings, sources, hook_layers);
+    (layer, fail, file_layers)
 }
 
 /// 一般模式、資料夾確切受信任、沒有 managed 時的 [`merge_candidates`]，並套用 hook 政策。
@@ -334,11 +337,11 @@ pub(super) fn merge_paths(
     candidates: Vec<(String, PathBuf)>,
     warnings: &mut Vec<String>,
     sources: &mut Vec<SettingsSource>,
-) -> (Option<FileLayer>, Option<String>) {
+) -> (Option<FileLayer>, Option<String>, Vec<FileLayer>) {
     let mut hook_layers = HookLayers::default();
-    let (mut layer, fail) = merge_candidates(candidates, None, false, true, warnings, sources, &mut hook_layers);
+    let (mut layer, fail, file_layers) = merge_candidates(candidates, None, false, true, warnings, sources, &mut hook_layers);
     hook_layers.apply(&mut None, &mut layer, warnings);
-    (layer, fail)
+    (layer, fail, file_layers)
 }
 
 /// 依候選清單（高→低，同 `candidate_settings_paths`）載入並深合併；不存在的路徑略過。
@@ -351,11 +354,12 @@ fn merge_candidates(
     warnings: &mut Vec<String>,
     sources: &mut Vec<SettingsSource>,
     hook_layers: &mut HookLayers,
-) -> (Option<FileLayer>, Option<String>) {
+) -> (Option<FileLayer>, Option<String>, Vec<FileLayer>) {
     let mut merged = Map::new();
     let mut top: Option<(String, PathBuf)> = None;
     let mut fail_src: Option<String> = None;
     let mut origins = ModelOrigins::for_current_dir();
+    let mut file_layers: Vec<FileLayer> = Vec::new(); // 低→高順序
     let guard = project_mode_guard::ProjectModeGuard::new(&candidates);
     let sandbox_locked = sandbox::lock_active(managed, &candidates); // FR-073-09：鎖定時專案層放寬無效
     // candidate_settings_paths 為高→低（其他模組依此取第一個命中層）；合併需低→高。
@@ -420,6 +424,7 @@ fn merge_candidates(
         merge_layer(&mut merged, obj);
         origins.retain_present(&merged);
         sources.push(SettingsSource { layer: layer.clone(), path: path.clone() });
+        file_layers.push((layer.clone(), path.clone(), parsed.settings, parsed.fallback));
         top = Some((layer, path));
     }
     let layer = top.map(|(layer, path)| {
@@ -427,7 +432,7 @@ fn merge_candidates(
         parsed.settings.model_origins = origins;
         (layer, path, parsed.settings, parsed.fallback)
     });
-    (layer, fail_src)
+    (layer, fail_src, file_layers)
 }
 
 #[cfg(test)]

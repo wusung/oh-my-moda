@@ -248,7 +248,14 @@ fn two_rounds(stream: bool) {
     let transcript = std::fs::read_to_string(env.transcript()).unwrap();
     let saved: Vec<Value> = transcript.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
     let replies: Vec<&Value> = saved.iter().filter(|l| l["type"] == "assistant").map(|l| &l["usage"]).collect();
-    assert_eq!(replies, [&usage(1000, 200, 500, 20); 2]);
+    assert_eq!(replies.len(), 2);
+    for got in &replies {
+        assert_eq!(got["input_tokens"], 1000);
+        assert_eq!(got["cache_creation_input_tokens"], 200);
+        assert_eq!(got["cache_read_input_tokens"], 500);
+        assert_eq!(got["output_tokens"], 20);
+        assert!(got["api_duration_ms"].is_u64(), "transcript usage 應含 api_duration_ms");
+    }
 }
 
 #[test]
@@ -394,11 +401,11 @@ fn c4_estimates_when_the_endpoint_reports_nothing() {
 fn c5_cost_stays_cumulative() {
     let env = Env::new(true, vec![say(usage(1000, 200, 500, 20)), say(usage(1000, 200, 500, 20))]);
     let (mut session, _) = env.start(&[]);
-    // 每輪：輸入 1000 ＋ 使用者訊息估算 5，單價 3；輸出 20，單價 15（USD／百萬 token）；
+    // 每輪：輸入 1000（以端點回報為準，不重疊使用者訊息估算；FR-081-11），輸出 20，單價 3/15（USD／百萬 token）；
     // 1.1 是 `pricing` 既有的 `DATA_RESIDENCY_FACTOR`。
     for (prompt, rounds) in [("one", 1.0), ("two", 2.0)] {
         let cost = session.turn(prompt)["cost"]["total_cost_usd"].as_f64().unwrap();
-        let expected = rounds * (1005.0 * 3.0 + 20.0 * 15.0) * 1.1 / 1e6;
+        let expected = rounds * (1000.0 * 3.0 + 20.0 * 15.0) * 1.1 / 1e6;
         assert!((cost - expected).abs() < 1e-9, "{cost} != {expected}");
     }
 }

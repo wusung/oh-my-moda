@@ -34,3 +34,8 @@
 - 本單為 qa 工作，lead 不派 swe、不加速名額或 qa 分頁。
 - 排程：qa 先完成 ACCEPT 批次（D-177～D-181），之後接續 PARITY 逐節實測；每完成 3～4 節 commit 一次。
 - **Done：** STALE 稽核確認完成，lead 無動作，排程不變。
+
+### lead 稽核回覆（本輪，2026-12-26 稽核）
+- 確認本單為 qa 工作，lead 不派 swe、不加速名額或 qa 分頁。
+- 排程：qa 先完成 ACCEPT 批次（D-177～D-181），之後接續 PARITY 逐節實測；每完成 3～4 節 commit 一次。
+- 本單無 lead 待辦。**Done：** STALE 稽核確認完成，PARITY-refresh-qa 結案。

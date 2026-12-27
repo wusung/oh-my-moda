@@ -60,3 +60,26 @@
 - 理由：內建預設是 `http://127.0.0.1:4000`，自動改送等於把金鑰與對話送往使用者沒有指定的位置。把 `ANTHROPIC_BASE_URL` 設成 moda 的使用者會看到明確的改法。
 - 兩個端點值相同（`OMMD_BASE_URL` 已設）時，以 `OMMD_BASE_URL` 為來源，不報錯。
 - 行為變更，寫入 changelog 與 `docs/usage.md`。
+
+### lead 裁決：SA-365 派工（2026-12-27）
+
+**前置條件核對（以 `git merge-base --is-ancestor` 驗證）：**
+- REFAC-003 #753 (eba9116a6)：已合入 main，Done ✅
+- SA-317 #798 (9293c6206)：已合入 main，In Progress（未 Deployed）⚠️
+- D-194 #759 (87ac0cc38)：已合入 main，Redo（修正併入 D-220）✅
+- SA-017 #797：In Progress，swe-20262361，**未合入 main** ❌
+- D-220 #844：In Progress，chat 實作，分支 `D-220-swe-20262457`，**未合入 main** ❌
+
+**裁決：**
+- **SA-365 第 1a 批（REQ-323；供應商定義、名稱解析、金鑰隔離）：派工。** 1a 的前置條件僅為「排在 REFAC-003、SA-317 之後」，兩者皆已合入 main，滿足條件。1a 會改 `settings.rs`，驗收 AC-323-39～41。**優先於 Low 任務派工。**
+- SA-017 與 D-220 尚未合入 main，但不阻擋 1a（backlog 對 1a 的前置僅寫 REFAC-003、SA-317；一般排序列 D-194、SA-317、SA-017、D-220，其中 D-194、SA-317 已合入，SA-017 與 D-220 採同步推進，不等其合入後再派 1a）。
+- **1b（Chat Completions，驗收 AC-323-42～44，含固定 User-Agent）與第 2 批（Responses API）：須同一版出，待 1a 合入後依序排程。**
+
+**派工：**
+- 取號：`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/swe_seq.py alloc --note SA-365`
+- 分支：`SA-365-swe-<n>`，從 main 開
+- worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/SA-365-swe-<n>`
+- 交接單：`handoff/SA-365-swe-<n>.md`，寫入 Steps：(1) 在 worktree 執行 `cargo check -p oh-my-moda-agent --tests` 並修正錯誤；(2) 執行 `cargo test -p oh-my-moda-agent --lib bash` 與 `cargo test -p oh-my-moda-agent --test d051_bash_timeout_kills_tree`（cargo 名額不足時排隊，不中止他人程序）；(3) `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 通過；(4) 執行 `python3 -I scripts/py/module_lint.py` 為 OK，baseline 不得調高；(5) 新增 `docs/notes/swe/SA-365.md` 記錄做法與測試結果，`git add` 指定檔案後 commit，訊息以「SA-365:」開頭；(6) `python3 -I scripts/py/task_pr.py open SA-365 --title "..." --body-file -`，PR 說明最後一行為 `TASKPR OPEN`；(7) 在交接單 ## Reply 貼 commit hash、測試真實輸出、PR 編號。
+- 註：不改 handoff/ 以外的主 tree 檔案；PR 內不得含 handoff/；不改 backlog／changelog；不合併 PR；不用 `git commit --amend`、不 rebase、不 force push。
+
+**Done：** 裁決完成，準備派工（取號、建 worktree、寫交接單）。

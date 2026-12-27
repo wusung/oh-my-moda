@@ -25,7 +25,7 @@ fn merge(files: &[(&str, Value)]) -> (Settings, Vec<String>, Option<String>) {
         })
         .collect();
     let mut warnings = Vec::new();
-    let (layer, fail_closed) = merge_paths(paths, &mut warnings, &mut Vec::new());
+    let (layer, fail_closed, _) = merge_paths(paths, &mut warnings, &mut Vec::new());
     (layer.unwrap().2, warnings, fail_closed)
 }
 

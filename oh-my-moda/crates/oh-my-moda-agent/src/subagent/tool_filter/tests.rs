@@ -40,6 +40,7 @@ fn agent_with_type(tools: &[&str], settings: Settings) -> (Agent, Arc<RecordingM
         description: "d".into(),
         prompt: "p".into(),
         tools: tools.iter().map(|t| t.to_string()).collect(),
+        model: None,
         default_isolation: None,
     });
     agent.set_default_agent_type(Some("custom".into()));

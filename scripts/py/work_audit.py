@@ -713,6 +713,9 @@ def ruled_queued(text, age_min):
 def orphan_or_worked(f, it, role, path):
     """swe／rel-swe 單的 tab 已關：另有活著的 swe 在做（blocker_worked：分支／worktree 欄、Task ID、pane cwd）→ 歸該 swe（督導同其角色），
     否則 ORPHAN（2026-12-21 D-060-backport-v0.8.0-swe-20262062：swe-20262091 依 D-060-swe-20262091.md 在同一分支做，仍被報 ORPHAN）。"""
+    if SF.session_task(f.ctx) == Path(path).stem and f.tab_exists("swe-ommd"):   # swe-ommd 的正式任務（2026-12-27）：號碼沒有自己的 tab
+        it.owner = "swe-ommd（lead 督導）"
+        return
     w = f.worked_by(path)
     n = PW.marker(read(path)) if not w and f.prs is not None else None   # 等前置 PR 停放（PROC-park-waiting-swe）：tab 已關、worktree 保留
     if n is not None and any(p.get("number") == n for p in f.prs):

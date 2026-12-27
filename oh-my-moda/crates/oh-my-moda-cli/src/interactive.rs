@@ -6,6 +6,7 @@ use oh_my_moda_agent::cli_session_store::SessionStore;
 use oh_my_moda_cli::bottom_bar;
 use oh_my_moda_cli::line_input::{NextLine, stdin_pre_typed};
 use std::io::{self, BufRead};
+use std::env;
 use oh_my_moda_cli::welcome;
 // REQ-091：`/goal` 指令處理已拆到 goal_command.rs（interactive.rs 單檔行數上限）。
 mod auto_recap;
@@ -61,13 +62,13 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             std::process::exit(1);
         }
     }
-    // FR-249-01 / AC-249-01：前四行 = Session（app.rs 已印）、單行啟動警告（多條合併）、版本號、
-    // 然後才是「Type /help for available commands.」。
+    // FR-249-01 / AC-249-01：歡迎框前只有 Session（app.rs 已印）、各啟動警告（每條一行、不合併）、
+    // 版本號與「Type /help for available commands.」，警告可介於固定三行之間。
     let (mut settings, mut warnings) = collect_startup_warnings(
         args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(),
     );
     crate::setup::auto_mode_notice::apply_mode_with_notice(&mut settings, args.permission_mode, &mut warnings); // D-057 閘門套用後才決定 D-070 說明
-    if !warnings.is_empty() { eprintln!("{}", warnings.join(" ; ")); }
+    for w in &warnings { eprintln!("{w}"); }
     println!("{}", ommd_version());
     println!("Type /help for available commands.");
     io::stdout().flush().unwrap();

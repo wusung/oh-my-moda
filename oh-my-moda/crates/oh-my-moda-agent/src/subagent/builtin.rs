@@ -21,6 +21,7 @@ fn builtin(name: &str, description: &str, prompt: &str, tools: &[&str]) -> Agent
         description: description.to_string(),
         prompt: prompt.to_string(),
         tools: tools.iter().map(|t| t.to_string()).collect(),
+        model: None,
         default_isolation: Some(IsolationMode::None),
     }
 }

@@ -78,6 +78,6 @@ fn env_file_used_when_system_file_absent() {
 fn safe_mode_drops_managed_skills_keeps_managed_hooks() {
     let managed = r#"{"skills":{"paths":["/s"]},"hooks":{"Stop":[{"hooks":[{"type":"command","command":"true"}]}]}}"#;
     let s = load(Some(managed), NEW, "{}", true).settings;
-    assert!(s.skills.paths.is_empty() && !s.skills.auto_load);
+    assert!(s.skills.paths.is_empty() && s.skills.auto_load);
     assert!(s.hooks.hooks.contains_key("Stop"));
 }

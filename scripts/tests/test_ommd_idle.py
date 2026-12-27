@@ -74,7 +74,7 @@ class OmmdIdle(unittest.TestCase):
     def test_pump_wiring(self):
         src = (REPO / "scripts" / "pump.sh").read_text(encoding="utf-8")
         self.assertIn('scripts/py/ommd_idle.py" --timer "$f" --session "$COORD/.swe-ommd-session" --status "$st"', src)
-        self.assertIn('[ "$act" = PUSH ] || continue', src)
+        self.assertRegex(src, r'\[ "\$act" = PUSH \] && touch "\$f" && setsid flock -n \S+ python3 -I "\$ROOT/scripts/py/swe_ommd_dispatch.py" --root "\$ROOT" auto ')
         self.assertNotIn('idle_s=$(( $(date +%s) - $(stat -c %Y "$f") ))', src)
 
 

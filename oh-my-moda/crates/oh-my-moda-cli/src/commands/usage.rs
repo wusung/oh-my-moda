@@ -31,33 +31,49 @@ struct SessionStats {
 }
 
 /// 從 history entries 統計用量（純函式；全部歸入目前模型 `model`）。
-/// tool result 會回送給模型，計為 input tokens。
+///
+/// FR-081-11：助手回覆有端點 `usage` 時，該次請求的輸入 token 只採端點數字，不再
+/// 加上使用者輸入、注入內容或工具結果的估算；僅會話結尾未被任何助手回覆吸收的
+/// 輸入（請求中斷）才退回估算並標示 `estimated`。
 fn stats_from_history(entries: &[HistoryEntry], model: &str) -> SessionStats {
     let mut stats = SessionStats::default();
+    /// 尚未被助手端點 usage 吸收的輸入估算（使用者／注入／工具結果）。
+    let mut pending_input_estimate: u64 = 0;
     for entry in entries {
         match entry {
             HistoryEntry::User { text } | HistoryEntry::Injected { text } => {
-                stats.total_input_tokens += estimate_tokens(text);
+                pending_input_estimate += estimate_tokens(text);
+            }
+            HistoryEntry::ToolResult { content, .. } => {
+                pending_input_estimate += estimate_tokens(content);
             }
             HistoryEntry::Assistant { usage, text, tool_calls, .. } => {
                 match usage {
                     Some(u) => {
                         stats.total_input_tokens += u.input_tokens;
                         stats.total_output_tokens += u.output_tokens;
+                        stats.total_cache_read_tokens += u.cache_read_input_tokens;
+                        stats.total_cache_write_tokens += u.cache_creation_input_tokens;
+                        // 端點已回報該請求的全部輸入，pending 估算不重複計入。
+                        pending_input_estimate = 0;
                     }
                     None => {
                         stats.estimated = true;
+                        stats.total_input_tokens += pending_input_estimate;
                         stats.total_output_tokens += estimate_tokens(text);
                         for call in tool_calls {
                             stats.total_output_tokens += estimate_tokens(&call.arguments.to_string());
                         }
+                        pending_input_estimate = 0;
                     }
                 }
             }
-            HistoryEntry::ToolResult { content, .. } => {
-                stats.total_input_tokens += estimate_tokens(content);
-            }
         }
+    }
+    // 會話結尾沒有後續助手回覆的內容（請求中斷）：用估算並標示。
+    if pending_input_estimate > 0 {
+        stats.estimated = true;
+        stats.total_input_tokens += pending_input_estimate;
     }
     if stats.total_input_tokens > 0 || stats.total_output_tokens > 0 {
         stats.models.insert(

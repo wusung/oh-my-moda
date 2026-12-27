@@ -81,10 +81,87 @@ fn created_dirs_are_removed_only_when_empty() {
     assert!(!active.exists() && !outer.exists());
 }
 
+/// 兩「行程」共用同一登記根目錄（模擬 l11 兩平行會話）：一邊以不同 pid 重複註冊並刪除自己的 pid 檔，
+/// 另一邊重複刪除兩行程可能共同建立的空登記目錄。所有 register_in 必須成功，且結束時不得殘留任何 pid 檔。
+/// 這涵蓋 D-301 重試未明確防護的路徑：另一行程在 `missing_dirs` 計算與 `remove_created_dirs` 執行之間，
+/// 並行建立或刪除共用的登記目錄。
+#[test]
+fn concurrent_enroll_and_exit_cleanup_share_root_without_stale_files() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("home/.local/state/oh-my-moda/active");
+    let created = missing_dirs(&root);
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|s| {
+        let failed = s.spawn(|| {
+            let mut failed = Vec::new();
+            for i in 0..2000 {
+                let pid = 1000 + i as u32;
+                if let Err(e) =
+                    register_in(&root, pid, i as u64 + 1, &[PathBuf::from("/x")])
+                {
+                    failed.push((pid, e));
+                }
+                // 模擬行程結束：unlink_entry 刪自己的登記檔。
+                let _ = fs::remove_file(root.join(format!("{pid}")));
+            }
+            failed
+        });
+        let cleaner = s.spawn(|| {
+            while !stop.load(Ordering::Relaxed) {
+                remove_created_dirs(&created);
+                std::thread::sleep(std::time::Duration::from_micros(20));
+            }
+        });
+        let failed = failed.join().unwrap();
+        stop.store(true, Ordering::Relaxed);
+        cleaner.join().unwrap();
+        assert!(
+            failed.is_empty(),
+            "{} register_in 失敗於並行目錄清理，第一個：{:?}",
+            failed.len(),
+            failed.first()
+        );
+    });
+    // 各行程已刪除自己的 pid 檔；另一行程刪除目錄會連同檔案一起移除：不得殘留登記檔。
+    let remaining: Vec<_> = fs::read_dir(&root)
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e.ok())
+        .collect();
+    assert!(remaining.is_empty(), "殘留登記檔：{remaining:?}");
+}
+
 #[test]
 fn failed_update_is_reported() {
     let base = tempfile::tempdir().unwrap();
     // 登記檔的位置被目錄佔住：寫入失敗。
     let mut r = Registration { file: base.path().to_path_buf(), pid_start: 8, paths: paths(&["/a"]) };
     assert!(r.add(Path::new("/b")).is_err());
+}
+
+/// 背景會話啟動時，父行程正在刪除它建立的空登記目錄（由深到淺），背景行程同時登記：每次都要登記成功。
+/// 刪除可能落在 `create_dir_all` 的中間，讓「建目錄」本身回報 `AlreadyExists`（先看到目錄存在，確認時已被刪）或 `NotFound`。
+#[test]
+fn registering_survives_concurrent_removal_of_the_directories() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("home/.local/state/oh-my-moda/active");
+    let created = missing_dirs(&dir);
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            while !stop.load(Ordering::Relaxed) {
+                remove_created_dirs(&created);
+                std::thread::sleep(std::time::Duration::from_micros(50));
+            }
+        });
+        let failed: Vec<_> = (0..3000)
+            .filter_map(|_| {
+                let result = register_in(&dir, 1, 1, &[PathBuf::from("/x")]);
+                let _ = fs::remove_file(dir.join("1"));
+                result.err()
+            })
+            .collect();
+        stop.store(true, Ordering::Relaxed);
+        assert!(failed.is_empty(), "{} of 3000 failed, first: {:?}", failed.len(), failed.first());
+    });
 }

@@ -15,7 +15,7 @@ fn resolve(s: &Settings, store: impl FnOnce(&str) -> Option<(String, String)>) -
 #[test]
 fn providers_api_key_beats_store() {
     let mut s = Settings::default();
-    s.providers.insert("moda".into(), ProviderSettings { api_key: "cfg-key".into() });
+    s.providers.insert("moda".into(), ProviderSettings { api_key: "cfg-key".into(), ..Default::default() });
     let r = resolve(&s, |_| panic!("前面已有金鑰時不讀憑證庫"));
     assert_eq!(r.value, "cfg-key");
     assert_eq!(r.source, KeySource::ProviderConfig);
@@ -39,7 +39,7 @@ fn store_used_when_no_config_key() {
 #[test]
 fn other_provider_config_is_ignored() {
     let mut s = Settings::default();
-    s.providers.insert("other".into(), ProviderSettings { api_key: "x".into() });
+    s.providers.insert("other".into(), ProviderSettings { api_key: "x".into(), ..Default::default() });
     let r = resolve(&s, store_with("store-key"));
     assert_eq!(r.value, "store-key");
 }
@@ -70,4 +70,59 @@ fn setup_token_is_read_from_its_file_format() {
     for bad in [r#"{"version":1,"token":""}"#, r#"{"version":1}"#, "not json"] {
         assert_eq!(token(bad), None, "{bad}");
     }
+}
+
+/// FR-323-12：非預設供應商不退回 `model.api_key`，避免跨供應商洩漏金鑰。
+#[test]
+fn non_moda_provider_does_not_fall_back_to_model_api_key() {
+    let mut s = Settings::default();
+    s.model.api_key = "model-key".into();
+    s.providers.insert(
+        "openai".into(),
+        ProviderSettings { api_key: "openai-key".into(), ..Default::default() },
+    );
+    let endpoint = Endpoint { url: "https://api.openai.com/v1".into(), source: EndpointSource::Settings };
+    let r = resolve_with(&s, &endpoint, "openai", |_| None, || None).unwrap().key.unwrap();
+    assert_eq!(r.value, "openai-key");
+    assert_eq!(r.source, KeySource::ProviderConfig);
+}
+
+/// 預設供應商（moda）保留 `model.api_key` 相容行為。
+#[test]
+fn moda_provider_uses_model_api_key_fallback() {
+    let mut s = Settings::default();
+    s.model.api_key = "model-key".into();
+    let endpoint = Endpoint { url: "https://llm.example.com/v1".into(), source: EndpointSource::OmmdBaseUrl };
+    let r = resolve_with(&s, &endpoint, "moda", |_| None, || None).unwrap().key.unwrap();
+    assert_eq!(r.value, "model-key");
+}
+
+/// `OPENAI_API_KEY` 永遠不是 `moda` 的金鑰來源：`moda` 的候選清單只包含
+/// `OMMD_*`、`ANTHROPIC_*`、`MODA_API_KEY`，絕不含 `OPENAI_API_KEY`（PM 裁決第 7 處，
+/// AC-323-41）。未定義 `openai` 供應商時，`openai/x` 照現行方式送 `moda`，且請求
+/// 不含該金鑰。此處以結構斷言驗證，不依賴行程環境變數。
+#[test]
+fn openai_api_key_is_not_used_for_moda() {
+    let s = Settings::default();
+    let endpoint = Endpoint { url: "https://llm.example.com/v1".into(), source: EndpointSource::OmmdBaseUrl };
+    let decision: Decision = resolve_with(&s, &endpoint, "moda", |_| None, || None).unwrap();
+    // OPENAI_API_KEY 永遠不會被選為 `moda` 的金鑰來源。
+    assert!(!matches!(
+        decision.key.as_ref().map(|k| &k.source),
+        Some(KeySource::Env(v)) if v == "OPENAI_API_KEY"
+    ));
+}
+
+/// 未定義的供應商名稱不會把該供應商的金鑰（env）帶進預設供應商的請求。
+#[test]
+fn undefined_provider_env_keys_are_not_used() {
+    let mut s = Settings::default();
+    s.providers.insert(
+        "openai".into(),
+        ProviderSettings { env: vec!["OPENAI_API_KEY".into()], ..Default::default() },
+    );
+    // `openai` 雖寫了 env，但 provider 參數是 `moda`（未定義時回退），不會讀 openai 的 env。
+    let endpoint = Endpoint { url: "https://llm.example.com/v1".into(), source: EndpointSource::OmmdBaseUrl };
+    let decision = resolve_with(&s, &endpoint, "moda", |_| None, || None).unwrap();
+    assert_eq!(decision.key, None);
 }
