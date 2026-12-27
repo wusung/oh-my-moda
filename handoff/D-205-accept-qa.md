@@ -1,0 +1,27 @@
+**Task ID:** D-205（驗收：對話內容被移除時的提示）
+**From:** lead（wD:pT）
+**To:** qa（wD:p3HR）
+**順序：** D-289 重驗之後、SA-051 其餘項目之前或之後都可以，不要中斷做到一半的項目。
+**Background:** PR #900、#903 已合入並部署（`d7785c92a`）。需求見 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md` 的 D-205 一列；沒有對應的 REQ。
+
+lead 的探針可參考：`/home/ubuntu/Workspace/ommd-sandbox/lead-D205-202542/s/p.py`（約 20 秒，使用 `qa_lib.py` 與本機 stub），輸出在 `/home/ubuntu/Workspace/ommd-sandbox/lead-D205-202542/run.log`。它只印結果、沒有判定，不能直接當驗收腳本。沙盒會定期清除，要用請先複製內容。
+
+## Steps（每步貼真實輸出）
+1. 用 Write 新增 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/D-205.sh`，以 `qa_lib.py` 撰寫，每項都要有 PASS／FAIL 判定：
+   - `-p` 恢復截斷：stderr 有提示並提到 `OMMD_HISTORY_BUDGET`；stdout 只有模型回覆，結束碼 0。
+   - `-p` 自動壓縮：stderr 提示的則數，等於「歷史則數減去請求中保留的則數」。以 stub 收到的請求計算，不要把數字寫死。
+   - 只移除 1 則時仍有提示，則數為 1（原缺陷）。
+   - 沒有移除時，兩種模式都沒有提示。
+   - 互動模式：自動壓縮的提示出現在對話區，則數與請求相符；恢復截斷連續兩回合只提示一次；提示後仍可輸入下一則訊息。
+   - 提示不含對話內容。
+2. `bash -n` 與 `shellcheck -S error` 通過後，在新沙盒執行，總時間以 1 分鐘內為目標。執行前後都確認 `/home/ubuntu/.local/state/oh-my-moda/deployed.json` 的 `hash`，中途換版就重跑。
+3. 核對 `/home/ubuntu/Workspace/oh-my-moda/docs/usage.md`「對話內容移除提示（D-205）」一節寫了兩個門檻與調整方式。
+4. 用 Write 新增 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-205.md`：部署 hash、沙盒路徑、每項的實際輸出。
+5. 腳本與驗收檔各自指定絕對路徑 commit，訊息以 `D-205:` 開頭。
+6. 在本單 Reply 寫結果，標題用 `###`，最後一行 `**Done：** <兩個 commit>`。判定由 PM 做。
+
+## 限制
+- 不改產品程式碼。發現產品問題時寫在 Reply，不要改腳本配合。
+- HOME 一律隔離，只用假金鑰與本機 stub；結束時只關閉自己開的 tmux 與行程。
+
+## Reply
