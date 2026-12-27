@@ -22,3 +22,34 @@
 **Notes:** 不改產品程式碼與 backlog。查詢外部網站時不得帶入使用者姓名、email、專案名稱等資訊。不讀不印 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*`、`~/.config/nvidia/*`。所有指令以 Bash 實際執行並貼真實輸出。
 
 ## Reply
+
+### 結論（sa，2026-12-27）
+
+D-098 已完成：補齊 REQ-261 的 MCP 事件協定格式，僅改 `docs/requirements/sa/REQ-261-mcp-event-subscription.md`，未碰產品程式碼與 backlog。commit `696f3331a`。
+
+### 查證與來源（D-098 步驟 ①～②）
+
+- MCP 官方規格（https://spec.modelcontextprotocol.io/，2026-12-26 讀取）：當前公開版本 `2025-06-18`，**不公開記錄** `events/*` 請求、`notifications/events/*` 通知，也不記錄 protocolVersion `2026-07-28`。
+- Claude Code 文件「Subscribe to events from an MCP server」（https://code.claude.com/docs/en/mcp，2026-12-26 讀取）：確認 MCP 事件要求 protocol revision `2026-07-28`，但只有高階行為，無欄位細節。
+- 方法名稱來自 Claude Code 2.1.358 執行檔字串（lead，2026-12-26，/home/ubuntu/.local/share/claude/versions/2.1.358）：只有名稱、沒有欄位。
+  - 請求：`events/list`、`events/stream`、`events/poll`
+  - 通知：`notifications/events/active`、`notifications/events/event`、`notifications/events/error`、`notifications/events/terminated`、`notifications/events/list_changed`
+  - 相關：協定版本 2026-07-28 的 `subscriptions/listen`、`server/discover`；`events/stream` heartbeat；`MCP event cursors`
+- JSON-RPC 2.0 封裝慣例來自 ommd 既有 MCP stub 測試（tests/acceptance/D-036.sh、D-184.sh，`protocolVersion` `2025-06-18`）。
+
+### 寫入內容（REQ-261，D-098 步驟 ③～④）
+
+- 新增 FR-261-07：協定格式（請求／回應／通知各一個 JSON 範例，params/result 欄位細節標 `未查_to`，不推測）。
+- 新增 FR-261-08：server 不支援事件時的行為（不提供訂閱、不報錯；訂閱後斷線/停用以通知告知）。
+- 新增 FR-261-09：協定版本。ommd 目前送 `protocolVersion: "2025-06-18"`，**不足** MCP 事件要求的 `2026-07-28`，列為前置項目（需先升版並確認 D-036 stdio transport 可承載 events/* 與 notifications/events/*）。
+- AC-261-02／03／04：將「subscribe 請求」改為實際方法名稱（`events/stream`、`notifications/events/event`、`notifications/events/terminated`），並標註 method 名自 CC binary 字串，對應與 params 欄位細節未查_to。
+
+### 仍未查到的項目（不推測成事實）
+
+- 各方法的 `params` / `result` 欄位細節（輸入事件類型、訂閱參數、payloadSchema、cursor、heartbeat 間隔等）。
+- `events/list`／`events/stream`／`events/poll` 與「列出／訂閱／輪詢」操作的精確對應。
+- `subscriptions/listen`、`server/discover` 的欄位與用途。
+
+建議 D-098 分三張 PR：列出（events/list）、訂閱與核准（events/stream＋權限提示）、通知與停止（notifications/events/*），各段對應 AC-261-03／04／02。
+
+**Done：** 696f3331a
