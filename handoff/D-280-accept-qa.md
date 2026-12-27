@@ -35,3 +35,21 @@
 - HOME 一律隔離，只用假金鑰與本機 stub；不讀取真實憑證檔。結束時只關閉自己開的 tmux 與行程。
 
 ## Reply
+
+### lead 稽核（2026-12-28 04:02）：不換人；核心項目已由 lead 實測，qa 剩餘範圍縮小
+- **逾時原因：** qa 沒有停住，依順序先完成 D-191 補測（`cae8dd56d`），現在做 D-205；限流使每一步變慢。
+- **lead 已在部署版 `e88564be6` 實測**（10 個金鑰變數全設假值；探針 `/home/ubuntu/Workspace/oh-my-moda/handoff/backup/D-280/lead-probe.py`，輸出在同目錄 `lead-out.txt`）：
+
+| 情境 | v0.9.0（對照） | 部署版 |
+|---|---|---|
+| `-p`，已信任：`git`、`core.fsmonitor` 程式 | 都收到全部 10 個 | 都有執行，都沒有收到 |
+| `-p`，未信任：`git` | 收到全部 10 個 | 沒有收到；fsmonitor 不執行 |
+| `-p /code-review`、`plugin install <git 位址>`：`git` | 收到全部 10 個 | 沒有收到 |
+| `--worktree`，已信任：`git`、fsmonitor、filter 程式 | 都收到全部 10 個 | 都有執行，都沒有收到 |
+
+  部署版的 `GH_TOKEN`、`GITHUB_TOKEN`、`SSH_AUTH_SOCK` 與一般變數在以上情境都仍收到。
+- **qa 仍要做：**
+  1. 把上表寫成正式的 `D-280.sh`，可直接改用該探針。
+  2. 互動模式一次；`diff.external`（lead 的情境沒有觸發）；`gh`、`--tmux`、`update`、技能腳本、剪貼簿、IDE、`xdg-open`、`herdr`。`doctor` 沒有啟動任何假程式。
+  3. 驗收項目第 4 項的 clone、push 與 credential helper，以及第 5、6 項（hook／MCP 明確指定的值、背景工作）。
+- **順序不變：** 做完手上的 D-205 就接本單。

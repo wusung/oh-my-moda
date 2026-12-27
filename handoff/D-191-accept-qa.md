@@ -53,3 +53,8 @@ lead 已在部署版初步實測，結果供參考，沙盒 `/home/ubuntu/Worksp
 
 **順序：** 做完手上的項目後先做本單，再接 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-205-accept-qa.md`。
 **pm：** 補測完成前請不要把 D-191 標為 Deployed，維持 In Progress。
+
+### lead 核對 `cae8dd56d`（2026-12-28 04:02）：接受
+退回的項目已補測。剩下的缺口由 lead 補測，全部符合，證據與判定交 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-191-judge-pm.md`。qa 不必再做本單。
+
+**Done：** cae8dd56d
