@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-897-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 412d98ddbe47f417ab17fc5626fc855014b20932
+**Review：** PASS
+
+PR #897（D-305，head 412d98ddbe47f417ab17fc5626fc855014b20932）將各 crate（agent、cli、config、mcp、model）的整合測試搬移到 tests/it/，合併為單一 `it` 執行檔（autotests = false），d194_expansion_limits 保留獨立執行檔（#[global_allocator]）。全部 5 份 diff、checks.md、files.txt 與合併單驗收條件已讀完。
+
+判定：通過所有驗收條件。Cargo.toml 設定正確（autotests=false、[[test]] name="it" path="tests/it/main.rs」）；每個 tests/it/*.rs 均已在對應的 tests/it/main.rs 登記 `mod <名>;`（含 code_review_common、tool/、d106_support、d172_support 等子模組），未登記的檔不會靜默漏跑；isolated.rs 以 #[path] 交叉參考（agent/cli/model 指向 oh-my-moda-config），路徑正確。所有會改變環境變數／目前目錄／全域狀態的測試均在開頭加 isolated!()，測試名稱已改為含模組前綴的完整名稱（如 d220_find_removal::a06_removal_is_refused_before_it_runs），供 --exact 子行程重跑。CI（ci.yml、D-197.sh）與 ci-result.sh 解析器已同步改用 --test it，失敗測試鍵與合併前相同。module_lint.py 新增 unlisted_tests 檢查（tests/ 最上層不得有 .rs、tests/it/*.rs 須登記於 main.rs）並補上單元測試；AGENTS.md 已同步規範。搬移為純 rename，斷言與測試內容未變更，合併前後測試數量一致（2483 vs 2487，差額為 #[ignore] 與 tool:: 前綴重命名）。無明顯正確性 bug、無行為刪除、無與任務無關的改動、無憑證誤植（checks.md 列出的憑證為既存測試檔，非本 PR 新增）、無巢狀重複目錄、無備份暫存檔、無衝突標記。CI 判定由平台腳本另行執行，本審查不覆蓋 CI 結果。
+
+**備註：**
+- 本機 cargo test 的 3 個失敗（doctor_output_follows_format_rules、copies_of_the_state、fr_315_01_color_depth_follows_the_environment）與搬移無關，屬既知 flaky / 環境相關，PR 說明已註記。
+- docs/notes/swe/D-305.md 記錄前一輪 CI FAIL 與根因教訓，屬文件，不影響程式碼判定。
