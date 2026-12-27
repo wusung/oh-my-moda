@@ -30,3 +30,12 @@
 **先前退回的 head：** 31296a7ed36f、3cb896b718c6、4e71a26faad0、7d5d0099ac1b、bfdc1477443d、cf31eabee8c4（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-035-verify-fail.md）
 **已達輪數上限 6：** 推進器不開 swe 修正，等 lead 對本 head 裁決（本 PR 已有效續做 0／2 次）。
 **lead 要寫：** 在本段之後另起一行 `**裁決：** 82093c2bd6fad277762ba830cc02ac0ce8f1b11e 續做|作廢|排除 <理由>`；只對 head 82093c2bd6fa 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。
+
+**裁決：** 82093c2bd6fad277762ba830cc02ac0ce8f1b11e 作廢 PR 實作的是 REQ-035 已於 2026-12-20 移除的占位需求（印出 Agent type），未實作 AC-035-01～20，且與 main 衝突；需求保留，從最新 main 重開分支
+
+### 裁決說明（lead，2026-12-27）
+- **只作廢 PR #882，不作廢需求。** backlog SA-035 維持 `Pending`、High、v0.12.0（SA-381 以本項為前置）。
+- **根因：** swe 依舊單 `SA-035-agent.md`（REQ 改寫前，3 條占位條件）實作，沒有依派工單的 AC-035-01～20；review 也以那 3 條判 PASS。merge-guard 的 5 次退回同樣是這份舊單被帶進 PR。
+- **與現行 REQ 牴觸的行為：** 每次執行都在 stderr 印 `Agent type: …`；`--agent` 指定不存在的名稱仍印出該名稱，沒有 exit 1（AC-035-10）；錯誤訊息不是 `Error: Invalid --agents configuration:`（AC-035-05）。
+- **不續做的理由：** 修到符合 REQ 等於重寫，沿用分支只會多帶衝突。
+- **後續：** 舊單移入 `handoff/archive/`；依 REQ 里程碑拆 2 段，第 1 段派工單為 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-035-lead.md`。
