@@ -27,3 +27,5 @@
 
 **備註：**
 - PR 說明與 merge 平台單所載本機測試結果（769 passed、22 passed），review tab 僅讀取 diff 與任務單，未自行執行 cargo test，此判定依任務單所載結果。
+
+**沿用判定：** 舊 head 801fcc835db69dffa4c766eb491dffaf1f167757 的 PASS 沿用於新 head 032b954f08fe6a27a7a61702961a628e89783174（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。
