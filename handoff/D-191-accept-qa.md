@@ -25,3 +25,10 @@ lead 已在部署版初步實測，結果供參考，沙盒 `/home/ubuntu/Worksp
 - HOME 一律隔離，只用假金鑰與本機 stub；結束時只關閉自己開的 tmux 與行程。
 
 ## Reply
+
+### lead 稽核（2026-12-28 00:25）：不換人，順序提前
+- **逾時原因：** qa 沒有停住，00:07 完成 D-204、00:16 完成 D-302；本單排在推進器派的批次後面，又遇到限流。
+- **新順序（取代先前的順序）：** 做完手上的 SA-021 → **本單** → `/home/ubuntu/Workspace/oh-my-moda/handoff/D-205-accept-qa.md` → D-199、D-284 → `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-051-rerun-qa.md`。
+- **原因：** 推進器規則 9 會在批次的驗收檔全部 commit 後關閉 qa 分頁。本單與 D-205 必須在批次最後一項之前完成，否則會和上次一樣遺失。
+- **可直接執行的探針：** `/home/ubuntu/Workspace/oh-my-moda/handoff/backup/D-191/lead-probe.sh <新沙盒目錄>`，已通過 shellcheck，並在目前部署版執行過。它只印結果，請複製內容後加上 PASS／FAIL 判定，再補 lead 沒測的項目。
+- **部署版要當場讀取：** D-204、D-302 的驗收檔都寫 `ea5fd6e96`，但 2026-12-27 22:20 之後已換過版，00:07 起是 `a73fbd9ac`。執行前後都讀 `/home/ubuntu/.local/state/oh-my-moda/deployed.json`，不要沿用派工時的 hash。D-204、D-302 請重跑腳本後更正 hash 與時間。
