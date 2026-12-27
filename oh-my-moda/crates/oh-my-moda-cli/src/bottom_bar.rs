@@ -39,7 +39,7 @@ use term::{AT_INPUT, INSTALLED};
 /// 本輪使用底部區（否則逐行輸出）。
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 /// turn 進行中：Esc 監看器代讀鍵盤，ECHO 關閉。
-static BUSY: AtomicBool = AtomicBool::new(false);
+pub static BUSY: AtomicBool = AtomicBool::new(false);
 static BAR: Mutex<Bar> = Mutex::new(Bar::new());
 
 struct Bar {
@@ -408,6 +408,18 @@ pub(crate) fn queues_input() -> bool {
 pub(crate) fn input_width() -> usize {
     let b = bar();
     layout::input_width(&b.content.label, b.size.0)
+}
+
+/// 取出並清空輸入列草稿。縮小到放不下底部區時，未送出的草稿須留在輸入管道，
+/// 讓後續輸入能與它合併（例如「dr」+「aft」=「draft」）。
+pub fn take_input_draft() -> Vec<u8> {
+    let mut b = bar();
+    if b.content.input.is_empty() {
+        return Vec::new();
+    }
+    let draft = b.content.input.as_bytes().to_vec();
+    b.content.input.clear();
+    draft
 }
 
 pub(crate) fn fits_one_row(text: &str, width: usize) -> bool {
