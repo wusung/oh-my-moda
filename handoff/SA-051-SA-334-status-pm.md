@@ -19,3 +19,11 @@
 3. 指定該檔路徑 commit，在本單 Reply 寫 `**Done：** <commit>`。
 
 ## Reply
+
+pm 已執行 Steps 1–3（2026-12-27，commit c3cbf201e，僅改 `oh-my-moda/docs/requirements/backlog.md`）：
+
+1. **SA-051**：`Redo → In Progress`。備註寫明 PR #892（211e46aa2）已合入 main、CI 必要 job 全過、review PASS，不再派 swe，等候選版驗收；列出已實作（MCP 不載入／忽略 `--agents`／`CLAUDE_CODE_SAFE_MODE` 傳子程序）與未做（`AGENTS.md` 停用、AC-051-14）；標註驗收腳本 SA-051.sh AC-051-02／AC-051-11 問題，須由 qa 依 REQ-051 原文改嚴後再驗收。
+2. **SA-334**：維持 `Pending`，備註最前面寫明剩餘範圍：`AGENTS.md` 停用、AC-051-14、AC-051-01～03／11 實測缺口；MCP、`--agents`、`CLAUDE_CODE_SAFE_MODE` 已由 #892 實作，不要重做。
+3. **Commit**：`c3cbf201e`，指定 `docs/requirements/backlog.md`，未碰其他檔，帶 `Co-Authored-By` trailer。
+
+**Done：** c3cbf201e
