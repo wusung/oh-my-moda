@@ -116,3 +116,108 @@ fn unknown_subcommands_are_refused() {
     assert!(command_at(TrustLevel::Untrusted, dir.path(), &["submodule", "update"]).is_err());
     assert!(command_at(TrustLevel::Exact, dir.path(), &["submodule", "update"]).is_ok());
 }
+
+/// `submodule.<name>.ignore=none` 不能蓋過 `--ignore-submodules`：未信任時 diff
+/// 仍須帶指標遮蔽參數，呼叫端的 `--` 之後的參數不受影響。
+#[test]
+fn submodule_ignore_none_does_not_override_pointers() {
+    let dir = repo();
+    git(dir.path(), &["config", "submodule.x.ignore", "none"]);
+    let cmd = command_at(TrustLevel::Untrusted, dir.path(), &["diff", "HEAD", "--", "p"]).unwrap();
+    let all: Vec<_> = cmd.get_args().map(|a| a.to_str().unwrap()).collect();
+    assert!(
+        all.windows(2).any(|w| w == ["--ignore-submodules=dirty", "--submodule=short"]),
+        "{all:?}"
+    );
+    assert!(all.contains(&"--"), "{all:?}");
+    assert!(all.contains(&"p"), "{all:?}");
+}
+
+/// 未信任時的 diff 仍保留 submodule 指標變更（不進入 submodule 內部）。
+#[test]
+fn untrusted_diff_still_shows_submodule_pointer_changes() {
+    let dir = repo();
+    // 建立一個 submodule：先 init 一個子 repo，再加入
+    let sub = tempfile::tempdir().unwrap();
+    git(sub.path(), &["init", "-q", "-b", "main"]);
+    git(sub.path(), &["config", "user.name", "t"]);
+    git(sub.path(), &["config", "user.email", "t@example.invalid"]);
+    std::fs::write(sub.path().join("s.txt"), "s\n").unwrap();
+    git(sub.path(), &["add", "s.txt"]);
+    git(sub.path(), &["commit", "-q", "-m", "sub init"]);
+
+    git(dir.path(), &["submodule", "add", sub.path().to_str().unwrap(), "sub"]);
+    git(dir.path(), &["commit", "-q", "-m", "add submodule"]);
+
+    // 測試環境可能限制 file 協定，顯式允許以完成 submodule add。
+    unsafe { std::env::set_var("GIT_ALLOW_PROTOCOL", "file") };
+
+    // 指標變更：在 submodule 內新增 commit，再更新父 repo 的指標
+    std::fs::write(sub.path().join("s2.txt"), "s2\n").unwrap();
+    git(sub.path(), &["add", "s2.txt"]);
+    git(sub.path(), &["commit", "-q", "-m", "sub change"]);
+    git(dir.path(), &["add", "sub"]);
+    // 不 commit，保留 staged 的指標變更
+
+    let cmd = command_at(TrustLevel::Untrusted, dir.path(), &["diff", "--cached"]).unwrap();
+    let all: Vec<_> = cmd.get_args().map(|a| a.to_str().unwrap()).collect();
+    let joined = all.join(" ");
+    // 必須帶 --ignore-submodules=dirty --submodule=short
+    assert!(
+        joined.contains("--ignore-submodules=dirty") && joined.contains("--submodule=short"),
+        "{all:?}"
+    );
+}
+
+/// 矩陣測試：每個 git 命令 × 各種 repo 設定，未信任時都不執行會跑程式的設定。
+#[test]
+fn d114_git_matrix() {
+    let commands_and_keys: [(&[&str], &str, &str); 8] = [
+        // (子命令參數, 設定鍵, 設定值)
+        (&["diff"], "filter.x.clean", "cat"),
+        (&["diff"], "filter.x.smudge", "cat"),
+        (&["diff"], "filter.x.process", "cat"),
+        (&["diff"], "diff.external", "cat"),
+        (&["diff"], "diff.x.textconv", "cat"),
+        (&["diff"], "diff.x.command", "cat"),
+        (&["show"], "gpg.program", "cat"),
+        (&["show"], "gpg.ssh.program", "cat"),
+    ];
+
+    for (cmd_args, key, value) in commands_and_keys {
+        let dir = repo();
+        git(dir.path(), &["config", key, value]);
+        assert!(
+            command_at(TrustLevel::Untrusted, dir.path(), cmd_args).is_err(),
+            "{key} {cmd_args:?} 應被拒絕"
+        );
+        // 已信任時照常執行
+        assert!(
+            command_at(TrustLevel::Exact, dir.path(), cmd_args).is_ok(),
+            "{key} {cmd_args:?} 已信任時應執行"
+        );
+        // 只信任上層時也不受影響（非 git repo 內的設定不會被檢查）
+        assert!(
+            command_at(TrustLevel::Parent, dir.path(), cmd_args).is_ok(),
+            "{key} {cmd_args:?} Parent 層應執行"
+        );
+    }
+
+    // pager：未信任時 `git diff` 不應啟動 pager（呼叫端的 `restrict` 已加 --no-pager）。
+    let dir = repo();
+    git(dir.path(), &["config", "pager.worktree", "cat"]);
+    let cmd = command_at(TrustLevel::Untrusted, dir.path(), &["diff"]).unwrap();
+    let all: Vec<_> = cmd.get_args().map(|a| a.to_str().unwrap()).collect();
+    assert!(all.contains(&"--no-pager"), "{all:?}");
+
+    // submodule 指標變更仍出現在 diff 中（不進入 submodule 內部）。
+    let dir2 = repo();
+    git(dir2.path(), &["config", "diff.submodule", "diff"]);
+    let cmd2 = command_at(TrustLevel::Untrusted, dir2.path(), &["diff"]).unwrap();
+    let all2: Vec<_> = cmd2.get_args().map(|a| a.to_str().unwrap()).collect();
+    assert!(
+        all2.contains(&"--ignore-submodules=dirty")
+            && all2.contains(&"--submodule=short"),
+        "{all2:?}"
+    );
+}

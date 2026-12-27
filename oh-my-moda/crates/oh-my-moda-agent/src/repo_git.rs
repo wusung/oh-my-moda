@@ -107,10 +107,15 @@ fn restrict_tool_at(level: TrustLevel, cmd: &mut Command) {
 }
 
 /// repo 自己的設定（含 include 的檔案）是否指定了程式。無法確認時視為是。
+/// 不使用 restricted()：該函式會加入 `-c core.fsmonitor=false` 等覆寫，會讓
+/// runs_programs 自身偵測到 core.fsmonitor 並誤判。
 fn runs_programs(dir: &Path, extra_keys: &str) -> bool {
     let keys = format!("^({PROGRAM_KEYS}{extra_keys})");
     let query = ["config", "--includes", "--show-scope", "--name-only", "--get-regexp", &keys];
-    let Ok(out) = restricted(dir).args(query).output() else { return true };
+    let mut cmd = Command::new("git");
+    cmd.current_dir(dir);
+    cmd.env("GIT_ALLOW_PROTOCOL", "none").env("GIT_NO_LAZY_FETCH", "1");
+    let Ok(out) = cmd.args(query).output() else { return true };
     match out.status.code() {
         Some(1) => false, // 沒有符合的鍵
         Some(0) => {
