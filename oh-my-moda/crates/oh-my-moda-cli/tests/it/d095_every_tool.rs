@@ -79,7 +79,7 @@ async fn call(set: Option<&str>, tool: &str, list: RuleList) -> String {
     requests[1].clone()
 }
 
-/// 環境變數與目前目錄屬於整個行程，因此只有一個測試。
+/// 環境變數與目前目錄屬於整個行程，因此在子行程執行。
 #[test]
 fn every_builtin_tool_obeys_bare_deny_and_ask() {
     crate::isolated::isolated!();
@@ -88,7 +88,7 @@ fn every_builtin_tool_obeys_bare_deny_and_ask() {
     std::fs::create_dir_all(&skill).unwrap();
     std::fs::write(skill.join("SKILL.md"), "---\nname: probe\ndescription: probe\n---\nbody\n").unwrap();
     std::env::set_current_dir(tmp.path()).unwrap();
-    // SAFETY: 這個測試檔只有一個測試，尚未啟動其他執行緒讀取環境變數。
+    // SAFETY: 子行程只執行這一個測試，尚未啟動其他執行緒讀取環境變數。
     unsafe {
         std::env::set_var("HOME", tmp.path());
         std::env::set_var("OMMD_TMPDIR", tmp.path());

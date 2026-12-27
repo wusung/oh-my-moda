@@ -61,7 +61,7 @@ async fn discard(mode: PermissionMode, streaming: bool) {
     }
 }
 
-/// 目前目錄與會話狀態屬於整個行程，因此只有一個測試。
+/// 目前目錄與會話狀態屬於整個行程，因此在子行程執行。
 #[tokio::test]
 async fn changes_are_kept_without_approval() {
     crate::isolated::isolated!();

@@ -31,7 +31,7 @@ impl Model for Capture {
 async fn each_message_is_recorded_and_sent_separately() {
     crate::isolated::isolated!();
     let dir = tempfile::tempdir().unwrap();
-    // SAFETY: 本測試檔只有一個測試，沒有其他執行緒讀寫環境變數。
+    // SAFETY: 子行程只執行這一個測試，沒有其他執行緒讀寫環境變數。
     unsafe {
         std::env::set_var("HOME", dir.path());
         std::env::set_var("OMMD_MEMORY_DIR", dir.path().join("memory"));

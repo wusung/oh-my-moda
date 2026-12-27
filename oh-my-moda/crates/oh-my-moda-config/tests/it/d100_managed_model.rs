@@ -10,7 +10,7 @@ fn managed_model_object_merges_without_leaking_key() {
     let (managed, custom) = (dir.path().join("managed.json"), dir.path().join("custom.json"));
     let user = dir.path().join(".ommd/settings.json");
     std::fs::create_dir_all(user.parent().unwrap()).unwrap();
-    // SAFETY：本行程只有這一個測試，設定時沒有其他執行緒讀寫環境變數。
+    // SAFETY：子行程只執行這一個測試，設定時沒有其他執行緒讀寫環境變數。
     unsafe {
         std::env::set_var("HOME", dir.path());
         std::env::set_var("OMMD_MANAGED_SETTINGS_FILE", &managed);

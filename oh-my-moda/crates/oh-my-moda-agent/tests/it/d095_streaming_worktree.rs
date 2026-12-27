@@ -71,7 +71,7 @@ impl Case {
     }
 }
 
-/// 目前目錄與會話狀態屬於整個行程，因此只有一個測試。
+/// 目前目錄與會話狀態屬於整個行程，因此在子行程執行。
 #[tokio::test]
 async fn both_loops_follow_the_table() {
     crate::isolated::isolated!();

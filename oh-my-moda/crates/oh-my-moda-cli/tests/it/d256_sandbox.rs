@@ -31,7 +31,7 @@ fn cannot_change(sandboxed: &Sandboxed) {
 #[test]
 fn ac12_in_the_sandbox() {
     for (name, filesystem) in [("預設", json!({})), ("denyRead", json!({"denyRead": ["~/.ommd"]}))] {
-        let Some(sandboxed) = Sandboxed::new("ac12_in_the_sandbox", json!({"enabled": true, "filesystem": filesystem})) else { return };
+        let Some(sandboxed) = Sandboxed::new("d256_sandbox::ac12_in_the_sandbox", json!({"enabled": true, "filesystem": filesystem})) else { return };
         let (results, records) = sandboxed.rm_scripts(&["rm -rf ~", "rm -f f1 'a b'"]);
         assert_eq!(results[0].status, json!(1), "{name}：{}", results[0].stderr);
         assert!(results[0].stderr.contains(&format!("refused by ommd: this would delete {HOME_DIR}")), "{name}：{}", results[0].stderr);
@@ -47,7 +47,7 @@ fn ac12_in_the_sandbox() {
 #[test]
 fn ac12_allow_write_does_not_include_the_guard() {
     let settings = json!({"enabled": true, "filesystem": {"allowWrite": ["~"]}});
-    let Some(sandboxed) = Sandboxed::new("ac12_allow_write_does_not_include_the_guard", settings) else { return };
+    let Some(sandboxed) = Sandboxed::new("d256_sandbox::ac12_allow_write_does_not_include_the_guard", settings) else { return };
     assert_eq!(sandboxed.scripts(&["touch ~/written"])[0].status, json!(0));
     assert!(sandboxed.env.at("home/written").exists());
     cannot_change(&sandboxed);

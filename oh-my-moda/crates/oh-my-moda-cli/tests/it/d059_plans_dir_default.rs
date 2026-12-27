@@ -34,7 +34,7 @@ async fn d059_plans_dir_default_expands_home_and_matches_retention() {
     crate::isolated::isolated!();
     let home = tempfile::tempdir().unwrap();
     let cwd = tempfile::tempdir().unwrap();
-    // SAFETY: 本測試檔只有這一個測試，env／cwd 不會被同行程其他測試並行讀寫。
+    // SAFETY: 子行程只執行這一個測試，env／cwd 不會被同行程其他測試並行讀寫。
     unsafe { std::env::set_var("HOME", home.path()) };
     std::env::set_current_dir(cwd.path()).unwrap();
 

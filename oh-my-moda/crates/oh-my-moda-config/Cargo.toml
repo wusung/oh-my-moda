@@ -22,6 +22,11 @@ url = { workspace = true }
 
 [dev-dependencies]
 
+# 例外：替換整個行程的記憶體配置器來計量，不能與其他測試同一個執行檔。
+[[test]]
+name = "d194_expansion_limits"
+path = "tests/d194_expansion_limits/main.rs"
+
 [[test]]
 name = "it"
 path = "tests/it/main.rs"
