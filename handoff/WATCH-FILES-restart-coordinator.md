@@ -9,9 +9,13 @@
 
 **更正：** lead 先前懷疑 PID 2816468 與 2820286 是重複執行。後者是前者的子行程（PPID 2816468），不是重複。
 
+3. **工作歸屬稽核也沒有檢查限流（2026-12-28 05:01 lead 補）。** `scripts/py/work_audit.py` 的 backlog 段（約 925～965 行）只用 `free = CAP - reserve - swe_n` 判斷，限流期間 swe 0/2 時把排在最前面的兩列 Pending（SA-019、SA-022）判為 STALE，要求 lead 派工，超過門檻 2 倍還會交 coordinator。當時實測 `SWE-CAP 2（自動 2-4）`、速率 4/min、`throttle-check 2` 回 rc=0（限流中）。
+   - 建議：限流中時，backlog 的 Pending 項目改為 `QUEUED`，附註「限流中，依使用者 2026-12-27 決定不派新 swe 單」；補測試（限流中＋名額有空位 → QUEUED；未限流 → 仍為 STALE）。
+   - **SA-019、SA-022 的裁決（lead）：** 限流期間不派，這兩項不算停滯，請勿因逾 2 倍門檻而催派。限流解除後先接續 D-192 → SA-191 → SA-035 → D-097 → D-104，這兩項（Medium）排在後面。
+
 ## Steps
 1. 重啟 `watch-files.sh`，用 `ps -o pid,ppid,lstart,cmd` 貼出新的啟動時間。
-2. 第 2 點以 PR 修正；合入後要再重啟一次。
+2. 第 2、3 點以 PR 修正；合入後要再重啟一次。
 3. 在本單 Reply 寫結果，最後一行 `**Done：** <commit 或 PR>`。
 
 lead 沒有終止程序，也沒有修改腳本。

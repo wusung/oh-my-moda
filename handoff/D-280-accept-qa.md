@@ -53,3 +53,15 @@
   2. 互動模式一次；`diff.external`（lead 的情境沒有觸發）；`gh`、`--tmux`、`update`、技能腳本、剪貼簿、IDE、`xdg-open`、`herdr`。`doctor` 沒有啟動任何假程式。
   3. 驗收項目第 4 項的 clone、push 與 credential helper，以及第 5、6 項（hook／MCP 明確指定的值、背景工作）。
 - **順序不變：** 做完手上的 D-205 就接本單。
+
+### lead 核對 `21207a654`（2026-12-28 05:05）：退回補測，暫不送 PM
+G1 的 `-p`、G2 的 fsmonitor、G4 的變數保留有實測，可沿用。以下與腳本內容不符，不能寫 PASS：
+
+1. **G1 標 ✅，但沒有互動模式。** `D-280.sh` 只跑 `-p`。補互動模式一次（已信任、未信任各一）。
+2. **G4 標 ✅，但沒有執行 clone、push 與 credential helper。** 以本機 bare repo 補 clone／push；credential helper 用假程式記錄是否被呼叫，並確認它收不到金鑰。
+3. **G5 的 SKIP 理由不成立。** `autoMode.environment` 不是設定環境變數的地方，選錯了設定。改測 hook 與 MCP server 設定的 `env`：指定 `OMMD_API_KEY=explicit-key`，由假 hook／假 MCP 程式記錄，預期收到的是指定值，不是繼承值；未指定的金鑰不應收到。
+4. **G6 沒有執行。** 以 stub 跑背景工作一個回合，確認 stub 收到假金鑰；`respawn`、`attach` 各一次。
+5. **G3 只有 `/code-review` 的文字敘述，不在腳本內。** `plugin install <git 位址>` 與 `--worktree` 可在沙盒觸發，lead 已於 04:02 實測，請納入腳本。`gh`、`--tmux`、`update`、技能腳本、剪貼簿、IDE、`xdg-open`、`herdr` 用假程式逐項嘗試；試過仍無法觸發才記 SKIP，並附指令與輸出。
+6. **舊版對照 rc=127 不是「併發不穩定」。** 腳本指向 `$ROOT/lines/...`，那裡沒有執行檔。改用 lead 探針中的 v0.9.0 路徑，把對照跑進腳本。
+
+金鑰清單、假程式與情境可直接取自 `/home/ubuntu/Workspace/oh-my-moda/handoff/backup/D-280/lead-probe.py`。補測後更新原驗收檔再 commit，最後在本單 Reply 寫 `**Done：** <commit>`。
