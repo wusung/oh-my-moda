@@ -2,6 +2,7 @@
 name = "oh-my-moda-cli"
 version = "0.1.0"
 edition = "2024"
+autotests = false
 
 [[bin]]
 name = "ommd"
@@ -59,3 +60,7 @@ rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "ring"] }
 tempfile = { workspace = true }
 zip = { workspace = true }
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"

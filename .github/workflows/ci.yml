@@ -211,8 +211,8 @@ jobs:
           save-if: false
       - name: 建置 D-197 測試執行檔
         run: |
-          args=(); for t in $REPEAT_TESTS; do args+=(--test "$t"); done
-          cargo test --manifest-path crates/oh-my-moda-cli/Cargo.toml --no-run "${args[@]}"
+          cargo test --manifest-path crates/oh-my-moda-cli/Cargo.toml --test it -- --list > "$RUNNER_TEMP/list.txt"
+          for t in $REPEAT_TESTS; do grep -q "^$t::.*: test$" "$RUNNER_TEMP/list.txt" || { echo "::error::找不到測試檔 $t"; exit 1; }; done
       - name: 並行連跑 D-197 測試（7 行程 × 20 輪）
         run: |
           rounds=20; bad=0; logs="$RUNNER_TEMP/repeat-logs"; mkdir -p "$logs"
@@ -220,7 +220,7 @@ jobs:
           for r in $(seq 1 $rounds); do
             pids=()
             for t in "${tests[@]}"; do
-              timeout 900 cargo test --manifest-path crates/oh-my-moda-cli/Cargo.toml --test "$t" >"$logs/r$r-$t.log" 2>&1 &
+              timeout 900 cargo test --manifest-path crates/oh-my-moda-cli/Cargo.toml --test it "$t::" >"$logs/r$r-$t.log" 2>&1 &
               pids+=("$!")
             done
             line="第 $r 輪："

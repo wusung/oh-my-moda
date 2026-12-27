@@ -6,6 +6,8 @@
     file   單檔行數上限：main.rs／lib.rs ≤ ENTRY_MAX，其他 ≤ FILE_MAX（測試檔 tests.rs、*/tests/*.rs 同樣適用）
     fn     單一函式行數 ≤ FN_MAX（以 rustfmt 縮排判定：`fn` 起始行到同縮排的 `}`；trait 宣告不計）
     inline src 內新增檔內測試區塊 `#[cfg(test)] mod tests { … }` 超過 INLINE_MAX 行（應改 `mod tests;` 子模組檔）
+  整合測試登記（2026-12-27：每個 crate 只編一個測試執行檔 it）：tests/ 最上層不得有 .rs，tests/it/*.rs 都要在 tests/it/main.rs
+    有一行 `mod <檔名>;`——沒登記的檔不會編譯、測試靜默漏跑 → FAIL（不進基準）
   基準（棘輪）：基準檔列出既有違規與其目前數值。
     - 不在基準內的新違規 → FAIL
     - 基準內項目超過基準值（變大）→ FAIL
@@ -38,6 +40,18 @@ RE_TESTS = re.compile(r"^(\s*)(?:pub(?:\([^)]*\))?\s+)?mod\s+tests\s*\{")
 def rs_files(repo):
     base = repo / "oh-my-moda" / "crates"
     return sorted(p for p in base.glob("*/src/**/*.rs") if p.is_file())
+
+
+def unlisted_tests(repo):
+    """→ 違規行：整合測試檔放在 tests/ 最上層，或 tests/it/ 的檔沒有登記在 main.rs。"""
+    bad = []
+    for tests in sorted((repo / "oh-my-moda" / "crates").glob("*/tests")):
+        rel, root = tests.relative_to(repo).as_posix(), tests / "it" / "main.rs"
+        bad += [f"VIOLATION tests {rel}/{p.name} 放在最上層會多編一個執行檔（移到 {rel}/it/ 並登記在 main.rs）" for p in sorted(tests.glob("*.rs"))]
+        listed = set(re.findall(r"^mod (\w+);", root.read_text(encoding="utf-8"), re.M)) if root.is_file() else set()
+        bad += [f"VIOLATION tests {rel}/it/{n}.rs 沒有登記在 {rel}/it/main.rs（加一行 `mod {n};`）"
+                for n in sorted({p.stem for p in tests.glob("it/*.rs")} - {"main"} - listed)]
+    return bad
 
 
 def crate_of(rel):
@@ -215,6 +229,7 @@ def main(argv=None):
         print(f"MODULE-LINT ERROR 基準檔無法讀取：{e}")
         return 2
     bad, shrink = compare(cur, base)
+    bad += unlisted_tests(repo)
     if a.base:
         r = subprocess.run(["git", "-C", str(repo), "show", f"{a.base}:{BASELINE}"], capture_output=True, text=True)
         if r.returncode == 0:

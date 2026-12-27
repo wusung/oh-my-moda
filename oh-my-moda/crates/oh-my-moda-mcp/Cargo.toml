@@ -2,6 +2,7 @@
 name = "oh-my-moda-mcp"
 version = "0.1.0"
 edition = "2024"
+autotests = false
 
 [dependencies]
 oh-my-moda-config = { path = "../oh-my-moda-config" }
@@ -13,3 +14,7 @@ libc = { workspace = true }
 [dev-dependencies]
 tokio = { workspace = true, features = ["full"] }
 tempfile = { workspace = true }
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"

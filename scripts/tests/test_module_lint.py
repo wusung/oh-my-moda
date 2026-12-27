@@ -62,6 +62,26 @@ class Measure(unittest.TestCase):
         self.assertEqual(M.inline_tests(["#[cfg(test)]", "mod tests;"]), 0)
 
 
+class TestList(unittest.TestCase):
+    def test_every_integration_test_is_listed(self):
+        r = Repo()
+        self.addCleanup(r.td.cleanup)
+        crate = "oh-my-moda/crates/oh-my-moda-agent/"
+        r.write(SRC + "small.rs", fn("ok", 5))
+        for n in ("a", "b", "a_support/mod"):
+            r.write(f"{crate}tests/it/{n}.rs", "")
+        r.write(crate + "tests/it/main.rs", "mod a;\n// mod b;\n")
+        rc, out = r.run()
+        self.assertEqual((rc, out.count("VIOLATION")), (1, 1), out)
+        self.assertIn("tests/it/b.rs 沒有登記", out)
+        r.write(crate + "tests/it/main.rs", "mod a;\nmod b;\n")
+        self.assertEqual(r.run()[0], 0)
+        r.write(crate + "tests/c.rs", "")
+        rc, out = r.run()
+        self.assertEqual((rc, out.count("VIOLATION")), (1, 1), out)
+        self.assertIn("tests/c.rs 放在最上層", out)
+
+
 class Ratchet(unittest.TestCase):
     def setUp(self):
         self.r = Repo()
