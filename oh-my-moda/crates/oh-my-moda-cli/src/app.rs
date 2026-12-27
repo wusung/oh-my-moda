@@ -633,7 +633,7 @@ pub(crate) async fn async_main(mut args: Args) {
     // Handle --tmux argument (SA-054)
     if args.tmux {
         // Check if tmux is available
-        let tmux_status = std::process::Command::new("which")
+        let tmux_status = oh_my_moda_config::env::subprocess::sensitive_command("which")
             .arg("tmux")
             .status()
             .map_err(|e| format!("Failed to check for tmux: {}", e));
@@ -643,7 +643,7 @@ pub(crate) async fn async_main(mut args: Args) {
                 if status.success() {
                     // tmux is available, create or connect to a session
                     let session_name = "ommd-session";
-                    let tmux_cmd = std::process::Command::new("tmux")
+                    let tmux_cmd = oh_my_moda_config::env::subprocess::sensitive_command("tmux")
                         .args(["new-session", "-A", "-s", session_name])
                         .status()
                         .map_err(|e| format!("Failed to create/connect to tmux session: {}", e));

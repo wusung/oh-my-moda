@@ -152,7 +152,7 @@ fn detect_install_method() -> InstallMethod {
     let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("ommd"));
 
     // Homebrew：exe 位於 `brew --prefix` 下。
-    if let Ok(output) = process::Command::new("brew").arg("--prefix").output() {
+    if let Ok(output) = oh_my_moda_config::env::subprocess::sensitive_command("brew").arg("--prefix").output() {
         if output.status.success() {
             let prefix = String::from_utf8_lossy(&output.stdout).trim().to_string();
             if !prefix.is_empty() && exe.starts_with(&prefix) {

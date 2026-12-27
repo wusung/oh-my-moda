@@ -81,7 +81,7 @@ fn probe() -> Availability {
 }
 
 fn try_run(bwrap: &Path, extra: &[&str]) -> Result<(), String> {
-    let out = std::process::Command::new(bwrap)
+    let out = oh_my_moda_config::env::subprocess::sensitive_command(bwrap)
         .args(["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"])
         .args(NAMESPACES)
         .args(extra)
