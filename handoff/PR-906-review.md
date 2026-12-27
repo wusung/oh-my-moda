@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-906-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 0155db42566da9c5f96203c18f32ca1bf095a6b5
+**Review：** PASS
+
+判定摘要：D-191（PR #906）將專案層與 local 層的 autoMode 在設定合併時整個剔除，僅採用使用者層、managed、--settings/OMMD_SETTINGS_FILE，符合 REQ-067 的 FR-067-07／FR-067-08 與 AC-067-06～10。crates/oh-my-moda-config/src/settings/layer_merge.rs:388 在 `merge_candidates` 的 D-117 guard 之後呼叫 `project_auto_mode::strip`，於合併時排除，故對 `auto-mode config`、`auto-mode critique` 與分類器請求一律生效，非由各讀取處自行判斷（FR-067-07）。project_auto_mode.rs 僅於 `guard.is_project_file` 為 true（專案層／local，且非與使用者層／--settings 同一個檔）時移除整個 `autoMode`，其他鍵不動；每檔於 `settings` 類別 debug log 寫一行（絕對路徑＋可用來源，不含規則內容），debug 未啟用時不進入去重集；`absolute` 失敗回落原路徑，鎖中毒以 `into_inner` 取回（FR-067-08）。同一檔視為使用者層：HOME＝工作目錄時 `./.claude/settings.json` 採用；`--settings ./ommd.json` 同樣採用（AC-067-08）。新增測試覆蓋：project_auto_mode.rs 2 支（專案層移除、使用者層不碰）、layer_merge/tests.rs 3 支（user 值勝出、custom(--settings) 照常採用、warnings 不含 autoMode：且 permissions.deny 與 disable_auto_mode 於專案檔並存仍生效）、d191_project_auto_mode.rs 整合測試 4 支（config 與 defaults 相同且 critique 顯示「無需評估」、使用者層/managed/--settings/OMMD_SETTINGS_FILE 採用、同一檔視為使用者層、debug log 剛好 3 行含路徑且無規則內容／無 stdout/stderr 提示／無 autoMode 時 0 行）。AC-067-06／07／09／10 皆對應。docs/usage.md 增加 `settings` 除錯類別與 autoMode 忽略說明，並標註 D-191。自動檢查項目皆無異常：無 crates/ 外非關聯 .rs、無巢狀重複目錄、無備份／暫存檔、無衝突標記、未改 scripts／hooks／.claude／.github／AGENTS.md、無資源／策略路徑、無憑證。合併單所述本地驗證（cargo check --workspace --tests、d191 單元測試全過、d191 d044 auto_mode 20 通過、module_lint 基準未調高；d089_thinking 與 doctor 失敗與 D-191 無關）未在此 tab 獨立重執，僅以靜態簽名對照確認（受本單只讀範圍限制）。
+
+**備註：**
+- `static LOGGED` 去重於進程內持續；單一 CLI 呼叫中每檔仍僅寫一行，符合「每個檔一行」，同一測試二進位體內不同測試函數因各用獨立 tempdir 路徑不致誤判。
+- `std::path::absolute` 穩定於 Rust 1.79，project 採 stable 工具鏈，編譯層面無顧慮。
