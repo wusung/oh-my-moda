@@ -4,9 +4,9 @@
 //! 不改動行程環境變數。
 
 use crate::repo_git;
+use oh_my_moda_config::env::subprocess::sensitive_command;
 use std::ffi::OsString;
 use std::path::PathBuf;
-use std::process::Command;
 
 /// 指令輸出。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,7 +39,7 @@ impl ReviewEnv {
         let mut cmd = if program == "git" {
             repo_git::command(&self.repo, args).map_err(|e| e.to_string())?
         } else {
-            let mut cmd = Command::new(program);
+            let mut cmd = sensitive_command(program);
             cmd.current_dir(&self.repo).args(args);
             repo_git::restrict_tool(&mut cmd);
             cmd

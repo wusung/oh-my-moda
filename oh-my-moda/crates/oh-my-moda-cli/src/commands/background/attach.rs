@@ -36,7 +36,7 @@ pub(crate) fn run(id: String, store: &BackgroundSessionStore) {
         std::process::exit(1);
     };
     let exe = std::env::current_exe().unwrap_or_else(|_| "ommd".into());
-    let mut cmd = std::process::Command::new(exe);
+    let mut cmd = oh_my_moda_config::env::subprocess::ommd_self_command(exe);
     trust::link_child(&mut cmd, trust::ATTACH_ENV, &latest.id, store);
     cmd.arg("--resume").arg(&conversation).current_dir(&session_folder);
     if oh_my_moda_config::trust::run_requested() {

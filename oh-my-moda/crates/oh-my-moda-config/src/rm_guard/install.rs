@@ -10,7 +10,7 @@ use std::os::fd::AsRawFd;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -205,7 +205,7 @@ impl Install {
     fn try_run(&self) -> Outcome {
         let program = self.program();
         for attempt in 0.. {
-            let out = Command::new(&program).arg(CHECK).stdin(Stdio::null()).output();
+            let out = crate::env::subprocess::sensitive_command(&program).arg(CHECK).stdin(Stdio::null()).output();
             match out {
                 Ok(out) if out.stdout.trim_ascii_end() == CHECK_OK.as_bytes() => return Ok(()),
                 Ok(out) => return Err(format!("{}: unexpected result when run ({})", program.display(), out.status)),
