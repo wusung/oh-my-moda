@@ -487,4 +487,6 @@ fi
 #    觸發事件：同推進器（handoff 寫入、refs、agent 狀態）；備援：600 秒定時；work_audit.py 自帶 300 秒節流、gh 結果快取 600 秒。放最後：其他規則同一輪先推。
 # 16 退回 PR 逾時重新裁決＋殘留遠端分支回收（使用者 2026-12-14：「要有自動機制去觸發處理。不是人工查」）：判定、門檻、刪除條件見 scripts/py/pr_gc.py 檔頭；去掉 herdr pane 變數同 pr_pump.worker_env（2026-12-20：pane 內執行被 review_merge_denied 拒，分支回收與磁碟清理從未執行）
 while IFS=$'\t' read -r gk gq gp gm; do push "$gk" "$gq" "$gp" "$gm"; done < <(env -u HERDR_PANE_ID -u HERDR_TAB_ID -u HERDR_ENV OMMD_PUMP_WORKER=1 python3 -I "$ROOT/scripts/py/pr_gc.py" --root "$ROOT" pump)
+# 17 swe 上限自動調整（使用者 2026-12-27：限流開始降到 2、恢復後加到 4）：只在使用者以 swe_cap.py auto 開啟時動作；新上限下一輪生效。判定見 scripts/py/swe_cap.py 檔頭
+while IFS=$'\t' read -r wk wq wp wm; do push "$wk" "$wq" "$wp" "$wm"; done < <(python3 -I "$ROOT/scripts/py/swe_cap.py" tick "${RESIDENT[lead]}")
 while IFS=$'\t' read -r wk wq wp wm; do push "$wk" "$wq" "$wp" "$wm"; done < <(python3 -I "$ROOT/scripts/py/work_audit.py" --root "$ROOT" pump)

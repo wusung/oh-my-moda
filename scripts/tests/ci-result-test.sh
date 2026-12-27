@@ -234,6 +234,15 @@ for k in boot2_tool_loop::loop::runs oh_my_moda_agent-doc::src/lib.rs::foo 'oh_m
 lacks "STDOUT 內的 libtest 行不產生空執行檔鍵" '^FAILED ::'
 lacks "FLAKY／LEAK／PASS 不算失敗" 'tests::(ok|flaky|leak)'
 lacks "nextest 段不算中止" '^ABORT '
+echo "== 14a 合併的整合測試執行檔 it：鍵與合併前（各檔一個執行檔）相同"
+reset; runs "runs_$C4.json" "$(run 131 "$C4" completed push batch-x)"; jobs 131 success failure
+logf 131 'ommd-ci: nextest' '        FAIL [   1.000s] (4/40) oh-my-moda-cli::it boot2_tool_loop::loop::runs' 'ommd-ci: doctest' 'ommd-ci: end nextest=100 doctest=0'
+runs runs_main.json "$(run 120 "$C2" completed push main "$M2")"; jobs 120 success failure
+logf 120 'ommd-ci: nextest' '        FAIL [   1.000s] (4/40) oh-my-moda-cli::boot2_tool_loop loop::runs' 'ommd-ci: doctest' 'ommd-ci: end nextest=100 doctest=0'
+ci --sha "$C4" --timeout 0 --baseline "$C3"; chk "nextest 新舊鍵相同 → NOREGRESS" '^CI NOREGRESS run=131 base=120 known=1$' 0
+logf 131 '     Running tests/it/main.rs (target/debug/deps/it-0123456789abcdef)' 'test boot2_tool_loop::loop::runs ... FAILED' 'test result: FAILED.' 'error: test failed, to rerun pass `-p oh-my-moda-cli --test it`'
+ci --sha "$C4" --timeout 0 --baseline "$C3"; chk "libtest 格式同樣 → NOREGRESS" '^CI NOREGRESS run=131 base=120 known=1$' 0
+reset; runs "runs_$C4.json" "$(run 130 "$C4" completed push batch-x)"; jobs 130 success failure
 echo "== 14b 沒有標記的舊 log 照 libtest 解析（基準 run 可能是改版前的）"
 logf 130 '     Running unittests src/lib.rs (target/debug/deps/a-0123456789abcdef)' '        FAIL [   0.004s] a t::y' 'test t::x ... FAILED' 'test result: FAILED.' 'error: test failed, to rerun pass `-p a --lib`'
 ci --sha "$C4" --timeout 0; chk "無標記：只認 libtest 行" '^CI FAIL 130 tests=1 a::t::x$' 1

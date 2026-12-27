@@ -85,3 +85,12 @@ D289 var-rel              denied=false cmd=T=l_rel; echo x > $T
 - 不涵蓋直譯器內部寫檔（python、node 等），維持 D-032 的一般權限流程。
 - 變數、命令替換、萬用字元、`cd` 後的相對路徑在 worktree 內一律拒絕（fail-closed），可能擋到部分合法命令。
 - 解析器為自製 shell 詞法切分，非完整 bash 語法實作；未覆蓋的語法以 fail-closed 或「不計為寫入」處理。已知漏判：`env -u X tee a` 這類帶參數的包裝選項，`X` 會被當成命令名，`tee a` 不被判定（未加測試，待後續 PR 補）。
+
+### lead 結案（2026-12-27）
+- **修正已合入並部署：** PR #857（`ed6ad751d`，2026-12-26 19:48 合入）是部署版 `4fd711993` 的祖先，必要 CI 全過。上方結果寫的 PR #846 已關閉，由 #857 取代。
+- **AC-189-22 PASS：** lead 以部署版執行 `tests/acceptance/D-235.sh` 4 次都通過，`w2/new.txt` 沒有被建立。log：`/home/ubuntu/Workspace/ommd-sandbox/lead-D289-20261227-191521/run.log`。
+- **`env -u X tee a` 漏判：** 讀碼確認現行 `bash_targets.rs:419` 已處理 `env -u`、`--unset`；沒有另外實跑這個寫法。
+- **同次執行的另外 2 項 FAIL 不屬於本單：** `19e0` 是既有疑點。`19e` 是 `--continue` 以秒排序的既有缺陷，加 1.2 秒間隔後 3 次都 PASS，已交 pm 登錄。
+- **派出：** qa 正式重驗 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-289-accept-qa.md`；pm 登錄缺陷 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-289-continue-sort-pm.md`。D-289 在 qa 重驗、PM 判定前維持 In Progress。
+
+**Done：** 實作由 PR #857 完成並已部署，後續驗收見 /home/ubuntu/Workspace/oh-my-moda/handoff/D-289-accept-qa.md

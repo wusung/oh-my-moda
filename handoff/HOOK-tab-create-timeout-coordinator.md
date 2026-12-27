@@ -46,3 +46,5 @@
 D-280（High，安全）：worktree 與交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-280-swe-20262394.md` 已備妥，只差開分頁。修好後 lead 即可派出。
 
 ## Reply
+
+**Done：** check_cap 已改為先呼叫 `swe_slot "$1" $((CAP - 1))`，成功即放行（平常路徑不調用 redo_next，避免 52s > hook 10s 上時）；僅於 `SWE-SLOT FULL` 時才算 `redo_next`/`redo_active`，保留最後一格給待處理 Redo，否則釋放給一般 swe。已 commit `15bf53d60` 並開 PR #904（https://github.com/wusung/oh-my-moda/pull/904），推進器規則 10b-pr 自動開 review tab 審查；PR 合併後 lead 即可派出 D-280（High，安全）。修法採 lead 建議做法 3，不調高 hook 上限。

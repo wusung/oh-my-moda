@@ -1,40 +1,32 @@
 **Task ID:** D-205
-**PR:** #900 https://github.com/wusung/oh-my-moda/pull/900
-**分支：** D-205-swe-20262525
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-205-swe-20262525
-**Head：** 0ed3886f0a87b0cbafba41e11e5fe8147a691e2c
-**標題：** 對話內容被移除時顯示提示（預算截斷與自動壓縮）
-**開立：** task_pr.py 2026-12-27 14:03:36（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #903 https://github.com/wusung/oh-my-moda/pull/903
+**分支：** D-205-swe-20262530
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-205-swe-20262530
+**Head：** 032b954f08fe6a27a7a61702961a628e89783174
+**標題：** 併入 main 解決 PR #903 衝突，重推 task PR
+**開立：** task_pr.py 2026-12-27 19:43:00（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-D-205：對話內容被移除時顯示提示（預算截斷與自動壓縮）
+Task ID：D-205
+分支：D-205-swe-20262530
+Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/D-205-swe-20262530
+交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/D-205-swe-20262535.md；失敗退回：/home/ubuntu/Workspace/oh-my-moda/handoff/D-205-verify-fail.md
 
-範圍（僅補提示，不改移除行為；根本修正歸 SA-347/v0.12.0）：
-(1) 恢復時因預算移除訊息，說明移除幾則、約多少 token，並提示可用 OMMD_HISTORY_BUDGET 調高；
-(2) 自動壓縮移除訊息時，說明移除幾則且沒有保留摘要。
-互動模式顯示在對話區（stdout），`-p` 寫到 stderr，stdout 與結束碼不變；不印出對話內容。
-(3) docs/usage.md 說明兩個門檻與調整方式。
+## 本次修正
+本分支 PR #903（head 801fcc835）與 main 衝突，GitHub 無法合併。本輪在 worktree 內執行 `git merge main`（不 rebase／force），自動合併無衝突，產生 merge commit 032b954f0（訊息含 D-205），工作樹乾淨。未改動任何程式碼，僅將 main 併入分支使 PR 能合併；PR #903 以同一張 PR 更新，重新 review。
 
-變更檔案：
-- oh-my-moda/crates/oh-my-moda-agent/src/agent.rs：新增 history_budget_notice_shown AtomicBool 欄位（每次恢復只顯示一次）
-- oh-my-moda/crates/oh-my-moda-agent/src/agent/history_injection.rs：預算截斷時印 stderr/stdout 提示
-- oh-my-moda/crates/oh-my-moda-agent/src/autocompact.rs：自動壓縮時印 stderr/stdout 提示
-- oh-my-moda/crates/oh-my-moda-agent/src/agent/history_injection/tests.rs：新單元測試
-- oh-my-moda/crates/oh-my-moda-agent/src/autocompact/tests.rs：新單元測試 autocompact_removed_count_and_tokens
-- oh-my-moda/crates/oh-my-moda-cli/tests/resume.rs：新增 D-205 stderr 斷言
-- oh-my-moda/docs/usage.md：新增「對話內容移除提示（D-205）」一節
-- docs/notes/swe/D-205.md：做法與測試結果
+## git log --oneline main..HEAD
+032b954f0 Merge branch 'main' into D-205-swe-20262530
+801fcc835 D-205: Redo autocompact notice uses actual removed counts
 
-測試結果：
-- cargo test -p oh-my-moda-agent --lib history_injection：3 passed
-- cargo test -p oh-my-moda-agent --lib autocompact：20 passed
-- cargo test -p oh-my-moda-cli --test resume：17 passed
-- cargo check --workspace --tests：通過
-- python3 -I scripts/py/module_lint.py：MODULE-LINT OK 1107（baseline 未變）
+## 改了哪些檔與原因
+D-205 本任務程式碼改動（已在 801fcc835：crates/oh-my-moda-agent/src/autocompact.rs、autocompact/tests.rs、oh-my-moda/crates/oh-my-moda-cli/tests/it/resume.rs、docs/notes/swe/D-205.md）：以實際移除則數與 token 數印出自動壓縮提示，N＝1 時不靜默；token 與移除則數共用同一實際值；恢復後連續兩回合只提示一次。
+本輪合併 main 引入的額外檔（不屬 D-205 程式碼）：各 handoff、docs/notes、docs/qa、docs/test-reports、.github/workflows/ci.yml、AGENTS.md、DEPLOYMENTS.md 等，均為 main 既有內容，僅為讓分支與 main 對齊。
 
-驗收：
-- 互動與 -p 各測恢復截斷與自動壓縮，都有提示且則數正確；沒有移除時不提示；恢復截斷每次恢復只提示一次（以 AtomicBool 保證）。
+## 驗收條件
+- cargo check --workspace --tests：通過（僅 warnings，無錯誤）
+- cargo test --workspace --no-fail-fast：D-205 相關測試（autocompact、history_injection、resume）皆通過；全 workspace 4 個失敗皆為與 D-205 無關的環境問題（d089_thinking 模型預算、doctor 讀 ~/.claude/settings.json、d106/d115 網路到 Anthropic TLS/重定向），與 D-205 改動無關，且在 main 上同樣存在。
 
-TASKPR OPEN
+不合併、不直接執行 gh，由推進器開 review tab 審查。
 
-**已合入：** PR #900 27463ccc0584797740218ad392f0b057c2307d0e（pr_merge.py）
+**已合入：** PR #903 d7785c92ad0c7c7fa348d3cc006b2cb2cea3f3cc（pr_merge.py）

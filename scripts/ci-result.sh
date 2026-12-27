@@ -31,6 +31,7 @@
 #     → 改讀 jobs/<id>/logs API（job 已完成即有完整 log），兩者都失敗才 CI ERROR。
 #   - 失敗測試鍵＝<測試執行檔名>::<測試名>（libtest：執行檔名取自 cargo 的「Running … (…/<bin>-<hash>)」，去 hash；
 #     nextest：binary-id <crate> → crate 名（- 換 _）、<crate>::bin/<名> → <名>、<crate>::<整合測試> → <整合測試>（- 換 _），與 libtest 的鍵相同；
+#     整合測試合併成單一執行檔 it（tests/it/main.rs，2026-12-27）後，測試名本身即 <檔名>::<測試名>，不加執行檔名，與合併前的鍵相同；
 #     doctest 為 <crate>-doc::<名稱>，去「(line N)」）。名稱不符白名單 → 計為 <invalid>。
 #   - 執行檔被訊號／exit 中止（libtest：區塊沒有「test result:」就出現「error: test failed, to rerun pass …」，或「N targets failed」多於可歸因的目標）
 #     → CI FAIL <run> abort=<目標>，不比對基準（失敗會被遮蔽）。
@@ -152,13 +153,14 @@ parse_log() { # stdin：gh run view --log-failed；輸出 F <鍵>｜A <目標>�
   awk -F'\t' -v st="$ST" '$2==st{print $3}' | sed -E 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z //; s/\r$//' | awk '
     function nxbin(b) { if (b ~ /::bin\//) sub(/^.*::bin\//, "", b); else if (b ~ /::/) { sub(/^[^:]*::/, "", b); sub(/^(test|example|bench)\//, "", b) }
                         gsub(/-/, "_", b); return (b ~ /^[A-Za-z0-9_]+$/) ? b : "<invalid>" }
+    function pre(b) { return b == "it" ? "" : b "::" }   # bash-ok: 既有 awk 解析器內的一行前綴規則；合併的整合測試執行檔 it，測試名開頭已是檔名
     /^ommd-ci: nextest$/ { nx=1; next }
     /^ommd-ci: (doctest|end)/ { nx=0; cur=""; res=0; doc=0; next }
     nx && /^ *(FAIL|FAIL \+ LEAK|LEAK-FAIL|SIG[A-Z0-9]+|ABORT|ABORT SIG [0-9]+|TIMEOUT) \[[^]]*\] / {
                                l=$0; sub(/^ *(FAIL \+ LEAK|LEAK-FAIL|ABORT SIG [0-9]+|FAIL|SIG[A-Z0-9]+|ABORT|TIMEOUT) \[[^]]*\] /, "", l)
                                sub(/^\[[^]]*\] /, "", l); sub(/^\([^)]*\) /, "", l)
                                n=split(l, a, " "); if (n != 2) { print "F <invalid>::<invalid>"; next }
-                               print "F " nxbin(a[1]) "::" ((a[2] ~ /^[A-Za-z0-9_:]+$/) ? a[2] : "<invalid>"); next }
+                               print "F " pre(nxbin(a[1])) ((a[2] ~ /^[A-Za-z0-9_:]+$/) ? a[2] : "<invalid>"); next }
     nx { next }   # nextest 段的其他行（含失敗測試的 STDOUT／STDERR，其中有 libtest 的「test … FAILED」）不解析
     function tgt(s) { gsub(/`/,"",s); sub(/^-p /,"",s); gsub(/ --?/,":",s); gsub(/ /,":",s); if (s !~ /^[A-Za-z0-9_.:-]+$/) s="<invalid>"; return s }
     /^ *Running .* \(.*\)$/ { p=$0; sub(/.*\(/,"",p); sub(/\)$/,"",p); n=split(p,a,"/"); b=a[n]; sub(/-[0-9a-f]+$/,"",b)
@@ -168,7 +170,7 @@ parse_log() { # stdin：gh run view --log-failed；輸出 F <鍵>｜A <目標>�
     /^test .* \.\.\. FAILED$/ { t=$0; sub(/^test /,"",t); sub(/ \.\.\. FAILED$/,"",t)
                                if (doc) { sub(/ \(line [0-9]+\)$/,"",t); gsub(/ - /,"::",t); ok = (t ~ /^[A-Za-z0-9_.\/:-]+$/) }
                                else ok = (t ~ /^[A-Za-z0-9_:]+$/)
-                               print "F " cur "::" (ok ? t : "<invalid>"); hadf[cur]=1; next }
+                               print "F " pre(cur) (ok ? t : "<invalid>"); hadf[cur]=1; next }
     /^error: (doc)?test failed, to rerun pass `/ { x=$0; sub(/^error: (doc)?test failed, to rerun pass /,"",x)
                                if (!res) { print "A " tgt(x); na++ } else nf++; res=1; next }
     /^error: [0-9]+ targets? failed:?$/ { n=$0; gsub(/[^0-9]/,"",n); print "T " n; next }
