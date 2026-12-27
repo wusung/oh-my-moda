@@ -270,12 +270,20 @@ def g_10():
     s.kill()
 
 # ---- AC-308-11 / 14 ----
+def m1m2_blocks_ok(r):
+    # m1、m2 必須落在不同文字區塊、且順序為 m1 先 m2 後（FR-308-10）；
+    # 前綴不影響判定，兩者合併於同一區塊時回 False（FAIL）。
+    blocks = r["texts"]
+    i1 = next((i for i, t in enumerate(blocks) if "m1" in t), None)
+    i2 = next((i for i, t in enumerate(blocks) if "m2" in t), None)
+    return i1 is not None and i2 is not None and i1 != i2 and i1 < i2
+
 def g_11_14():
     tag = "q11"; s = Sess(tag, 100, 30, mode="bypassPermissions")
     s.send("TOOL8 go", wait=2.0)
     s.send("m1", wait=0.6); s.send("m2", wait=0.6)
-    got = wait_for(lambda: len(req_with(tag, lambda r: "m1" in r["texts"] and "m2" in r["texts"] and r["trs"])) >= 1, 60)
-    rq = req_with(tag, lambda r: "m1" in r["texts"] and "m2" in r["texts"] and r["trs"])
+    got = wait_for(lambda: len(req_with(tag, lambda r: r["trs"] and m1m2_blocks_ok(r))) >= 1, 60)
+    rq = req_with(tag, lambda r: r["trs"] and m1m2_blocks_ok(r))
     prev_tool = any(r.get("trs") for r in REQS[tag][REQS[tag].index(rq[0]) - 1:REQS[tag].index(rq[0])]) if rq else False
     wait_for(lambda: done_count(s) >= 1, 40)
     summ = [l for l in s.lines(True) if re.search(r"^✻ .* for \d", l)]
