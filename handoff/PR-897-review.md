@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-897-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 8159043c0ada4db4f0a1ab5f6ee8c6e7f3e9e5f3
+**Review：** PASS
+
+判定摘要：D-305 PR #897 將各 crate 的整合測試從 tests/* 搬移至 tests/it/，每個 crate 僅編一個測試執行檔（tests/it/main.rs + autotests=false），並同步 CI、腳本與驗收腳本的 --test 篩選為 --test it <檔名>::；新增 module_lint unlisted_tests() 擋下 tests/ 最上層 .rs 與 tests/it/ 未登記檔。所有搬移為 100% similarity 純 rename，未改測試行為；ci-result.sh 鍵正規化已於 ci-result-test.sh 14a 驗證合併前後鍵相符。未發現正確性 bug、與任務無關改動、憑證或衝突標記。符合全部驗收條件。
