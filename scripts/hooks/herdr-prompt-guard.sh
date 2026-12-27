@@ -34,6 +34,7 @@ check_cap() { # <label>：在同一把鎖內檢查並預約名額（swe_slot.py�
   #   快取沒有或過期時才呼叫 redo_next（HOOK-tab-create-last-slot）。
   r=""; if [ -f "$COORD/.pump/redo-next.ts" ]; then
     read -r ts rn < "$COORD/.pump/redo-next.ts" 2>/dev/null || true
+    ts=${ts:-0}; rn=${rn:-}
     now=$(date +%s); [ $((now - ts)) -le 300 ] 2>/dev/null && r=$rn
   fi
   [ -z "$r" ] && r=$(redo_next 2>/dev/null)
