@@ -164,6 +164,40 @@ class SandboxGc(unittest.TestCase):
         self.assertEqual(self.classes(out)["20261220-100000"], "KEEP", "SANDBOX_GC_KEEP_RE 可調")
         self.assertTrue(d.exists())
 
+    def test_cap_on_stamped_sandboxes(self):
+        """時間戳沙盒最新 3 個以外：閒置 ≥ 2 小時就刪（normal 模式也是）；使用中、剛動過、其他名稱不受上限影響。"""
+        names = [f"20261227-0{i}0000" for i in range(1, 8)]
+        for n in names:
+            self.sandbox(n, 3)
+        fresh, busy = names[0], self.base / names[1]
+        os.utime(self.base / fresh / "f", (self.now - H,) * 2)
+        proc = self.t / "proc"   # 假 /proc：不受本機執行中的 ommd 影響
+        FP.add(proc, 306, comm="sleep", cmdline=("sleep", "300"), cwd=busy, exe="/usr/bin/sleep", unreadable=())
+        env = {"WT_SWEOMMD_PROC": str(proc)}
+        other = self.sandbox("qa-other", 3)
+        (self.base / "20261227-990000").symlink_to(other)
+        want = {n: "KEEP" for n in names[4:] + names[:2]} | {names[2]: "DEL", names[3]: "DEL"}
+        rc, out = self.run_gc(**env)
+        self.assertEqual(self.classes(out), want | {"qa-other": "KEEP", "20261227-990000": "KEEP"}, out)
+        rc, out = self.run_gc("--stamps-only", SANDBOX_KEEP_MAX="0", SANDBOX_CAP_IDLE_H="0", **env)
+        self.assertEqual({n for n, c in self.classes(out).items() if c == "KEEP"}, {names[1], "20261227-990000"}, "--stamps-only 不列其他名稱")
+        rc, out = self.run_gc("--apply", **env)
+        self.assertRegex(out[-1], r"^SANDBOX-GC DONE removed=2 ")
+        self.assertEqual({n for n in names if (self.base / n).exists()}, {n for n, c in want.items() if c == "KEEP"})
+        self.assertTrue(other.exists())
+
+    def test_regress_pinned_ommd_does_not_block_all(self):
+        """回歸固定執行檔（沒有登記、環境讀不到）不涵蓋所有沙盒；一般 ommd 沒有登記時照舊全部不刪。"""
+        free = self.sandbox("qa-free", 40)
+        proc = self.t / "proc"
+        FP.add(proc, 304, cmdline=("/tmp/regress-pin-ab12/ommd", "x"), unreadable=("cwd", "exe", "environ"), start=1)
+        rc, out = self.run_gc(WT_SWEOMMD_PROC=str(proc))
+        self.assertEqual(self.classes(out), {"qa-free": "DEL"}, out)
+        FP.add(proc, 305, cmdline=("/home/u/.cargo/bin/ommd",), unreadable=("cwd", "exe", "environ"), start=1)
+        rc, out = self.run_gc("--apply", WT_SWEOMMD_PROC=str(proc))
+        self.assertEqual(self.classes(out), {"qa-free": "KEEP"}, out)
+        self.assertTrue(free.exists())
+
     def test_apply_refused_when_herdr_fails(self):
         d = self.sandbox("20261219-210724", 30)
         (self.t / "herdr-fail").write_text("")
