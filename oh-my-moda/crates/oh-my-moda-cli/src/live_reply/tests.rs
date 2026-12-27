@@ -82,3 +82,23 @@ fn confirmed_rows_leave_the_preview_at_once() {
     assert!(!live.preview.concat().contains("第一段"), "{:?}", live.preview);
     assert!(live.take_rows().contains("第一段"));
 }
+
+/// AC-168-35：started 為 false 時，暫時區內的文字應被丟棄，不應進入 rows。
+#[test]
+fn unstarted_text_is_not_in_rows() {
+    let mut live = Live::new();
+    live.push("部分文字");
+    assert!(live.take_rows().is_empty());
+}
+
+/// AC-168-35：第一次 take_rows 之後，started 為 true。
+#[test]
+fn take_rows_sets_started() {
+    let mut live = Live::new();
+    live.push("第一列\n\n");
+    let _first = live.take_rows();
+    // 第二次 push 後的 take_rows 應不再以 \n 開頭（started 已為 true）
+    live.push("第二列\n\n");
+    let second = live.take_rows();
+    assert!(!second.starts_with("\n●"), "started 已為 true，不應再加 bullet：{second:?}");
+}

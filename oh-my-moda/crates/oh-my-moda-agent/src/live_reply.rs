@@ -14,6 +14,8 @@ pub enum ReplyEvent<'a> {
     Text(&'a str),
     /// 回覆結束。`Some` 是完整的文字；失敗或重新開始時為 `None`，已收到的文字要留在畫面。
     End(Option<&'a str>),
+    /// 連線中斷且即將重送：已顯示的部分文字要清掉，並標示重新開始（AC-168-35）。
+    Restarted,
 }
 
 /// 處理一個事件；`End` 時回傳整份回覆是否已顯示。
@@ -52,6 +54,9 @@ pub(crate) fn observe(enabled: bool, event: &Value) {
         // 重新請求會再開始一則訊息：先前的文字留下，新的回覆另起一則。
         Some("message_start") => {
             ui(ReplyEvent::End(None));
+        }
+        Some("_internal_retrying") => {
+            ui(ReplyEvent::Restarted);
         }
         Some("content_block_delta") if event["delta"]["type"] == "text_delta" => {
             if let Some(text) = event["delta"]["text"].as_str() {

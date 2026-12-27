@@ -124,6 +124,8 @@ NON-INTERACTIVE (-p / --print, REQ-012)
   --include-partial-messages
       Also emit raw SSE stream_event events. Only valid with
       --output-format stream-json; otherwise exits with code 2.
+      已送出的 stream_event 無法收回；重送的串流以新的 message_start
+      開始，前一個沒有 message_stop 的訊息即為作廢，消費端須丟棄。
 
   NOTE (--print default & answer trustworthiness):
   With the default `--permission-prompts host` and no --permission-prompt-tool,

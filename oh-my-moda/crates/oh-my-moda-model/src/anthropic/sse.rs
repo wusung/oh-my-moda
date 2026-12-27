@@ -199,6 +199,8 @@ pub(super) struct StreamAttempt<'a, 's> {
     pub api_key: &'a str,
     pub payload: &'a Value,
     pub sink: &'a mut (dyn FnMut(Value) + Send + 's),
+    /// 上一次嘗試已收到的內容（決定可否重試、以及是否要送內部重送事件）。
+    pub(crate) last_output: Output,
 }
 
 #[async_trait]
@@ -206,34 +208,35 @@ impl Attempt for StreamAttempt<'_, '_> {
     type Response = Generation;
 
     async fn send(&mut self) -> Result<Generation, AttemptError> {
-        self.model.stream_once(self.api_key, self.payload, self.sink).await
-    }
-}
-
-impl AnthropicModel {
-    /// 送出一次串流請求並讀完整個 SSE 回應（不含重試）。
-    async fn stream_once(
-        &self,
-        api_key: &str,
-        payload: &Value,
-        sink: &mut (dyn FnMut(Value) + Send + '_),
-    ) -> Result<Generation, AttemptError> {
-        let response = self.send(api_key, payload, true).await?;
+        let response = self.model.send(self.api_key, self.payload, true).await?;
         if super::json_body::is_json_response(&response) {
-            return Ok(self.read_json_body(response, payload).await?);
+            return Ok(self.model.read_json_body(response, self.payload).await?);
         }
         let mut acc = SseAccumulator::default();
-        let read = self.read_sse(response, &mut acc, sink).await;
+        let read = self.model.read_sse(response, &mut acc, self.sink).await;
         let output = acc.output();
+        self.last_output = output;
         // D-109：已收到 `stop_reason` 才中斷，回應已完整，不算失敗。
         let read = match read {
             Err(e) if acc.stop_reason.is_some() && is_interruption(&e) => Ok(()),
             other => other,
         };
-        read.and_then(|()| acc.finish(payload["max_tokens"].as_u64().unwrap_or(0)))
+        read.and_then(|()| acc.finish(self.payload["max_tokens"].as_u64().unwrap_or(0)))
             .map_err(|error| AttemptError { error, output })
     }
 
+    /// FR-168-27：部分文字但無區塊完成時，確定重送後經 sink 送出內部事件，
+    // 讓上層清掉已顯示的部分文字並標示重新開始（AC-168-35）。
+    fn on_retry(&mut self) {
+        if self.last_output == Output::PartialText {
+            let _ = serde_json::to_value(json!({ "type": "_internal_retrying" }))
+                .ok()
+                .map(|event| (self.sink)(event));
+        }
+    }
+}
+
+impl AnthropicModel {
     /// 讀取 SSE 本體並累積到 `acc`；收到 `message_stop` 就結束，不等連線關閉（D-244）。
     async fn read_sse(
         &self,

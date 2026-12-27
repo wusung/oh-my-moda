@@ -55,6 +55,8 @@ impl From<anyhow::Error> for AttemptError {
 pub(crate) trait Attempt: Send {
     type Response: Send;
     async fn send(&mut self) -> Result<Self::Response, AttemptError>;
+    /// 確定要重試時、送出重試提示之前呼叫。預設不做事；串流路徑可在此經 sink 送出內部事件（D-109）。
+    fn on_retry(&mut self) {}
 }
 
 /// 重試後放棄時附加在原錯誤外層的說明；原錯誤型別仍可 `downcast_ref`。
@@ -126,6 +128,7 @@ impl Retrier {
             let Some(step) = budget.take(kind, output) else {
                 return Err(give_up(error, budget.used(), None));
             };
+            attempt.on_retry();
             let delay = self.policy.delay(step.attempt, retry_after, self.timer.jitter());
             notice::send(&RetryNotice {
                 reason: reason(kind, &error),

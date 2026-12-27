@@ -56,12 +56,34 @@ pub(crate) fn on_event(event: ReplyEvent) -> bool {
             false
         }
         ReplyEvent::End(reply) => finish(reply),
+        /// 連線中斷且即將重送：清掉未寫出的暫時區；若列已寫出，其後印一行
+        /// `(connection lost; response restarted)`（AC-168-35）。
+        ReplyEvent::Restarted => {
+            restart();
+            false
+        }
     }
 }
 
 /// 回合被中斷：已收到的文字轉成正式的列。
 pub(crate) fn settle() {
     finish(None);
+}
+
+/// 連線中斷即將重送：清掉暫時區與未寫出的列；若已寫出列，其後印一行
+/// `(connection lost; response restarted)`（AC-168-35）。
+pub(crate) fn restart() {
+    bottom_bar::finish_live(|| {
+        let Some(mut live) = live().take() else { return String::new() };
+        if live.started && !live.rows.is_empty() {
+            let rows = std::mem::take(&mut live.rows);
+            format!("{}\n(connection lost; response restarted)\n", rows.join("\n"))
+        } else {
+            String::new()
+        }
+    });
+    // 重設為新的 Live 狀態，準備接收新回覆；暫時區已由 finish_live 的 take() 丟棄。
+    *live() = Some(Live::new());
 }
 
 fn push(text: &str) {

@@ -54,6 +54,8 @@ impl LiveTurn {
         let index = event["index"].as_u64().unwrap_or(0);
         match event["type"].as_str() {
             Some("message_start") => self.clear_reply(), // 重試會重新開始一則訊息
+            // 連線中斷即將重送：放棄已收到的部分文字，不得進入歷史（D-109）。
+            Some("_internal_retrying") => self.clear_reply(),
             Some("content_block_start") => {
                 if let Some(block) = ThinkingBlock::from_content_block(&event["content_block"]) {
                     self.thinking.insert(index, (block, false));
