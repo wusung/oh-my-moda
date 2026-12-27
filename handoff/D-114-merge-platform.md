@@ -37,3 +37,5 @@ e3c9e2881 D-114: 完成資料夾信任機制三項缺陷修復
 - attach 以目前資料夾重新判定信任，不以紀錄路徑優先。
 
 PR 內不含 handoff/；未改 backlog／changelog；未合併 PR；未 amend、rebase、force push。
+
+**已合入：** PR #898 9cbba3b7f9d8ab0bc60e1be0b32b680241d42c62（pr_merge.py）
