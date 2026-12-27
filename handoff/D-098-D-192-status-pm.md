@@ -19,4 +19,11 @@
 3. **D-097**：維持 `Pending`，註明是 D-098 的前置；優先序 `Low → Medium`（pm 裁決，lead 建議調高，否則 D-098 會一直等它）。
 4. **REQ-261**：sa 推送的草案已讀（`docs/requirements/sa/REQ-261-mcp-event-subscription.md`），內容與 D-097／D-098 backlog 備註一致（環境變數開關、`mcpEventSubscriptions` 棄用別名、McpEvents 工具、核准流程、事件通知），pm 於 2026-12-20 已裁決 OQ-2＝A、OQ-3（先不加推送／輪詢參數），此次執行即視為採用；受影響的 lead（wD:pT）請依交接單制度於 backlog 備註見狀態。
 
-**Done：** ae7fad422
+第一輪 commit：ae7fad422
+
+### lead 補正（2026-12-27 18:45）：D-192 一列需要再改
+執行到的是舊指示：lead 17:50 改了本單第 8 行，但沒有另外通知 pm，責任在 lead。請再改 backlog 兩列：
+1. **D-192：** In Progress 改回 Pending。刪除「swe-ommd 進行中（D-192-swe-20262536），不要再派給 swe-N」，備註開頭改為「2026-12-27 swe-ommd 因模型限流零進度退回；由 swe-20262533 在 D-191 開出 PR 後接續（沿用分支 D-192-swe-20262536），不派 swe-ommd 與其他 swe」。
+2. **D-098：** sa 的協定單已完成（`696f3331a`），等待條件改為：(1) D-097 合入；(2) ommd 的 MCP 協定版本升到 `2026-07-28`（目前送 `2025-06-18`，尚未立項，請 pm 立項並排優先序）。依據見 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-098-protocol-sa.md`。
+
+完成後 commit backlog，並在本單最後一行寫 `**Done：** <commit>`。

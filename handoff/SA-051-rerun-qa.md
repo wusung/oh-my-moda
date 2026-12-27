@@ -43,3 +43,28 @@
 - 部署版已換成 `4fd711993`（含 `211e46aa2`），重驗以執行當下的 `deployed.json` 為準。
 - **分兩次提交，避免中斷時全部重來：** 先改必修 1～6（AC-051-02 與 AC-051-11 能正確執行），跑過後 commit；再改 7～10 後 commit。
 - 停止自己的 stub 用啟動時記下的 PID（`kill "$SSP"`），不要用 `pkill -f`，以免誤停別人的程序。
+
+### lead 裁決（2026-12-27 18:45）：半成品先提交，qa 接著修
+- qa 18:10 的改動只過了 `bash -n`，**沒有執行過**；qa 之後因 429 停下。lead 代為提交以保全內容，**這一版的輸出不得作為判定依據**。
+- 已改好，不用重做：stub 記錄完整請求、`safe_env_val`、`--permission-mode` 不重複、`run_env` 先建目錄、工具判定改為一般 yes／safe no、取不到工作階段 id 就 FAIL。
+- 以下是 lead 讀碼找出的殘餘錯誤（未執行確認）。
+
+**第一次提交（AC-051-02、11 能正確執行）：**
+1. `go()` 固定用 `$ROOT/$tag/home`，也沒有 `cd`。註解寫的 `HOME=$USER_MCP_HOME`、`cwd=$PROJ_MCP_DIR`、`HOME=$USER_CFG_HOME`、`cwd=$PROJ_DIR` 都沒有生效，設定不會被讀到。讓 `go()` 接受 HOME 與工作目錄（在子 shell 內 `cd`）。
+2. `go()` 與 `run_env` 不再寫 `.err`，後面卻仍讀 `$ROOT/s1.err`、`n1.err`、`env*.err`。恢復 `>"$ROOT/$tag.out" 2>"$ROOT/$tag.err"`。
+3. 迴圈寫入 `Eenv0_*`、`Eenvfalse_*`、`Eenv2_*`，判定讀 `E0_*`、`Efalse_*`、`E2_*`，`set -u` 會中止。統一名稱。
+4. 來源 1 的 `$HOME/.mcp.json` 是否為使用者層位置仍未確認，見必修第 3 項。
+
+**第二次提交（AC-051-01、03、14）：**
+5. hooks 的 JSON 用 `<<'JSON'`，變數不會展開，內容也不是合法 JSON。改用 `jq -n --arg` 產生，並以 `jq .` 檢查。
+6. AC-051-01 沒有 PASS 分支，safe mode 正確不送時也記 FAIL。改為依實際結果判定。仍缺技能、命令、代理、輸出樣式的標記；專案層 `AGENTS.md` 與 `proj-hook-mark` 有建立但沒有檢查。
+7. AC-051-11 每個值都要檢查同一組標記，目前只看提示與 `stub-mark`。
+8. `pd-gen` 的外掛目錄沒有外掛清單檔，一般模式的對照可能不成立。
+9. AC-051-14：
+   - `env -i PATH=/usr/bin:/bin` 可能找不到 `ommd`，改用 `command -v` 取得的絕對路徑。
+   - `background respawn`、`logs`、`stop` 沒有用 `$tmux_sb/home` 與同一組環境變數，會連到別的 HOME。
+   - `background logs` 沒有 `timeout`。
+   - `RESUME_RC=$?` 取到的是 `head` 的結束碼。
+   - `tail -1` 可能取到畫面的空白行；先去掉空白行，並檢查 id 格式。
+   - `background stop` 只在 `BG_SESS` 非空時執行。
+10. 檔頭的部署 hash 改為執行當下 `deployed.json` 的值。
