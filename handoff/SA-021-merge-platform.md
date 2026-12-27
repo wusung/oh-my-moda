@@ -28,3 +28,5 @@ Commits:
 - d103_skill_listing：14/14 通過（含 no_skills_means_no_listing）
 - agent bare_* 單元測試：4/4 通過
 - cargo test --workspace --no-fail-fast：其餘失敗為環境相關既有失敗（proxy/TLS/redirect/sandbox/resume/doctor/思考設定/權限規則時序），與本任務裸模式無關；本任務相關測試全綠
+
+**已合入：** PR #885 9612ff01f64d8348c270b94636b9c049666dd0e2（pr_merge.py）

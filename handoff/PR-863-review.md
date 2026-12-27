@@ -26,15 +26,3 @@ D-294（PR #863）：三項驗收條件於 diff 層皆達成。tests_d294.rs 以
 
 **備註：**
 - tests_d294.rs 包含未使用的匯入 `use std::any::Any;`，僅會產生編譯警告，不影響行為與測試結果，建議併同移除。
-
-**Head：** 3467502abeb32ea07ae22cdf006cb74053bae466
-**Review：** PASS
-
-D-294（PR #863，head 3467502ab）：工具執行期間排入的一般訊息與工具結果併入同一則 user 請求（FR-308-10）。
-- `push_mid_turn_messages`（user_messages.rs）將多則 mid-turn 訊息以 "\n" 合併為單一 user 訊息，與工具結果併入同一則請求，不再逐條 push。
-- 新增 `tests_d294.rs`：`test_mid_turn_messages_merged_with_tool_result` 使用 BypassPermissions 讓 TestTool 真實執行，斷言第二個模型請求同時含 m1、m2 與 "Processed: hello" 工具結果，且僅出現單一 user 訊息（不再依賴 DontAsk 權限拒絕訊息碰巧通過）。
-- `tests.rs`：TestTool 改為 `pub(super)` 供新測試模組引用；刪除多餘空行。
-- `loop_.rs`：註冊 `mod tests_d294;`。
-- checks.md：無 crates/外 .rs、無巢狀目錄、無備份／暫存檔、無衝突標記、無 scripts/hooks/.claude/.github/AGENTS.md 改動、無資源／策略路徑、無憑證。
-- merge-platform AC：cargo test -p oh-my-moda-agent --lib 通過（含新測試），module_lint OK（baseline 不變），與 main 已 git merge 解決衝結。
-- 備註：d089_thinking/d198_queue_edges/doctor/d106_default_retry/d115_redirect_key_guard 5 個既有 integration test 失敗與 D-294 無關，屬其他任務，不列為 FAIL。
