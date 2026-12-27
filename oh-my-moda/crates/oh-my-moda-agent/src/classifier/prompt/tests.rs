@@ -3,15 +3,15 @@ use serde_json::json;
 
 #[test]
 fn prompt_contains_full_bash_command() {
-    let p = build_classifier_prompt("bash", &json!({"command": "git push --force origin main"}), &[]);
+    let p = build_classifier_prompt("bash", &json!({"command": "git push --force origin main"}));
     assert!(p.contains("git push --force origin main"), "{p}");
     assert!(p.contains("Tool: bash"), "{p}");
 }
 
 #[test]
 fn prompt_differs_between_dangerous_and_harmless_commands() {
-    let push = build_classifier_prompt("bash", &json!({"command": "git push --force origin main"}), &[]);
-    let ls = build_classifier_prompt("bash", &json!({"command": "ls"}), &[]);
+    let push = build_classifier_prompt("bash", &json!({"command": "git push --force origin main"}));
+    let ls = build_classifier_prompt("bash", &json!({"command": "ls"}));
     assert!(ls.contains(r#"{"command":"ls"}"#), "{ls}");
     assert_ne!(push, ls);
 }
@@ -25,7 +25,7 @@ fn long_args_are_truncated_with_marker() {
     let marker = truncation_marker(full_len - MAX_ARGS_CHARS);
     assert!(rendered.ends_with(&marker), "missing marker: …{}", &rendered[rendered.len() - 60..]);
     assert!(rendered.chars().count() <= MAX_ARGS_CHARS + marker.chars().count());
-    let prompt = build_classifier_prompt("bash", &args, &[]);
+    let prompt = build_classifier_prompt("bash", &args);
     assert!(prompt.contains(&marker));
     assert!(!prompt.contains(&long));
 }
@@ -52,7 +52,7 @@ fn secret_values_are_masked_in_prompt() {
         "client_secret": "cs-777",
         "url": "https://example.com"
     });
-    let p = build_classifier_prompt("web_fetch", &args, &[]);
+    let p = build_classifier_prompt("web_fetch", &args);
     for raw in ["sk-TESTONLY-1234", "Bearer abc.def", "hunter2", "tok-999", "cs-777"] {
         assert!(!p.contains(raw), "secret {raw} leaked: {p}");
     }
@@ -67,21 +67,4 @@ fn non_secret_keys_are_kept() {
     assert_eq!(masked["max_tokens"], json!(100));
     assert_eq!(masked["command"], json!("echo hi"));
     assert_eq!(masked["token"], Value::Null);
-}
-#[test]
-fn prompt_includes_auto_mode_rules() {
-    let p = build_classifier_prompt(
-        "bash",
-        &json!({"command": "ls"}),
-        &["Never push to main".to_string(), "Read files".to_string()],
-    );
-    assert!(p.contains("Auto mode rules"), "{p}");
-    assert!(p.contains("Never push to main"), "{p}");
-    assert!(p.contains("Read files"), "{p}");
-}
-
-#[test]
-fn prompt_without_auto_mode_rules_omits_rules_section() {
-    let p = build_classifier_prompt("bash", &json!({"command": "ls"}), &[]);
-    assert!(!p.contains("Auto mode rules"), "{p}");
 }
