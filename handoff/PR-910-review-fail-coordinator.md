@@ -25,3 +25,5 @@
 > - 修上述縮排時，順帶檢查 `tell(LEAD_PANE, …)` 是否應補回舊 code 的 `if not dry:` 守衛，否則 dry-run 會嘗試 herdr agent prompt（非 FAIL，建議併修）。
 
 ## Reply
+
+**Done：** PR #910（head c87be8159）review agent FAIL 的內容已在 PR #911（head 2b106aa32，https://github.com/wusung/oh-my-moda/pull/911）修正後重新審查：① `import os` 補齊（nim_limited NameError）；② `test_classify_and_apply` 傳入 `WT_SWEOMMD_PROC` 指向假 /proc（不讀真實行程）；③ throttle 邏輯移至 `swe_cap.py throttle-check`（bash-lint tool/net 違規消除）；④ `ts=${ts:-0}`/`rn=${rn:-}` 防禦空快取（set -u 中止）；⑤ `watch-files.sh` backlog 路徑重讀 `.pump/swe-cap`（常駐程序不吃舊上限）；⑥ `swe_ommd_dispatch.py auto()` 已確認編譯正常、`py_compile OK`，`tell(LEAD_PANE, ...)` 已有 `if not dry:` 守衛。測試：scripts/tests/test_sandbox_gc.py 10/10、smoke-test 205/0、hooks-test 783/0、pr-flow 296/0、pump-blocker 138/0、bash-lint OK。建議在 GitHub 關閉舊 PR #910，以 #911 繼續審查與合併；合併僅由 pr-merge.sh 執行。
