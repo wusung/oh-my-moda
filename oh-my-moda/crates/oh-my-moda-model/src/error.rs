@@ -145,6 +145,13 @@ pub fn fallback_status_of(err: &anyhow::Error) -> Option<u16> {
     })
 }
 
+/// FR-168-28：從錯誤中取出斷線前已累積、可保留以繼續回合的內容。
+/// 僅在 `output == Output::Started`（已有區塊完成）且失敗為連線中斷時回傳 `Some`。
+pub fn preserved_output_of(err: &anyhow::Error) -> Option<crate::traits::Generation> {
+    err.downcast_ref::<crate::retry::GaveUp>()
+        .and_then(|g| g.preserved.clone())
+}
+
 /// 沒有取得完整 HTTP 回應的失敗類別。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TransportKind {

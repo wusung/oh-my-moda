@@ -350,6 +350,8 @@ async fn partial_text_then_overloaded_error_no_retry_no_fallback() {
     let r = run(Path::Anthropic, vec![Act::Sse(with(text("partial"), &[error_event("overloaded_error")]))]).await;
     assert!(r.result.is_err());
     assert_eq!(r.requests, 1);
+    let err = r.result.as_ref().expect_err("不得重送");
+    assert_eq!(oh_my_moda_model::error::fallback_status_of(err), None, "不得切換 fallback");
 }
 
 #[tokio::test]
@@ -366,6 +368,28 @@ async fn ac23_thinking_only_is_retried_at_most_twice() {
     let r = run(Path::Anthropic, vec![Act::SseThenDrop(thinking())]).await;
     assert!(r.result.is_err());
     assert_eq!(r.requests, 3);
+}
+
+/// FR-168-28 / AC-168-37：thinking 完成後只收到部分文字就斷線 → 該文字保留，不重送原請求。
+#[tokio::test]
+async fn ac37_partial_text_after_thinking_preserved_no_retry() {
+    let r = run(Path::Anthropic, vec![Act::SseThenDrop(vec![
+        start(),
+        json!({"type": "content_block_start", "index": 0, "content_block": {"type": "thinking", "thinking": ""}}),
+        json!({"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "hmm"}}),
+        json!({"type": "content_block_stop", "index": 0}),
+        json!({"type": "content_block_start", "index": 1, "content_block": {"type": "text", "text": ""}}),
+        json!({"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": "partial text"}}),
+    ])]).await;
+
+    assert!(r.result.is_err());
+    assert_eq!(r.requests, 1, "不應重送");
+    let err = r.result.as_ref().expect_err("應失敗");
+    let preserved = oh_my_moda_model::error::preserved_output_of(err);
+    assert!(preserved.is_some(), "應攜帶 preserved 內容：{err}");
+    let p = preserved.unwrap();
+    assert_eq!(p.thinking.len(), 1, "thinking 應保留");
+    assert_eq!(p.text, "partial text", "部分文字應保留");
 }
 
 /// FR-168-17：輸出前的 `overloaded_error`／`api_error` 事件與提早結束的串流可重試，其他事件不重試。

@@ -184,6 +184,37 @@ impl SseAccumulator {
             usage,
         })
     }
+
+    /// 建立可保留的部分 Generation（不取用 self）：用於 FR-168-28 斷線後保留已完成區塊。
+    /// 僅保留 `completed_blocks` 內索引的 tool_use 與 thinking；文字全部保留。
+    pub(crate) fn partial(&self) -> Generation {
+        let tool_calls = self
+            .tool_blocks
+            .iter()
+            .filter(|(index, _)| self.completed_blocks.contains(index))
+            .map(|(_, (id, name, partial_json))| {
+                let args = if partial_json.trim().is_empty() {
+                    Value::Object(serde_json::Map::new())
+                } else {
+                    serde_json::from_str(partial_json)
+                        .unwrap_or_else(|_| json!({ "_raw_arguments": partial_json }))
+                };
+                ToolCall { id: id.clone(), name: name.clone(), args }
+            })
+            .collect();
+        Generation {
+            thinking: self
+                .thinking_blocks
+                .iter()
+                .filter(|(index, _)| self.completed_blocks.contains(index))
+                .filter(|(_, b)| !b.is_blank())
+                .map(|(_, b)| b.clone())
+                .collect(),
+            text: self.text.clone(),
+            tool_calls,
+            usage: self.usage.clone(),
+        }
+    }
 }
 
 /// 還沒有換行的 `line` 是否已是完整的 `message_stop` 事件；端點可能省略最後的換行（D-244）。
@@ -208,6 +239,7 @@ impl Attempt for StreamAttempt<'_, '_> {
     type Response = Generation;
 
     async fn send(&mut self) -> Result<Generation, AttemptError> {
+        self.last_output = Output::None;
         let response = self.model.send(self.api_key, self.payload, true).await?;
         if super::json_body::is_json_response(&response) {
             return Ok(self.model.read_json_body(response, self.payload).await?);
@@ -221,17 +253,22 @@ impl Attempt for StreamAttempt<'_, '_> {
             Err(e) if acc.stop_reason.is_some() && is_interruption(&e) => Ok(()),
             other => other,
         };
+        // FR-168-28：只有連線中斷（非 4xx/其他錯誤）且 output == Started 才保留內容。
+        let is_interrupted = matches!(&read, Err(e) if is_interruption(e));
+        let preserved = if output == Output::Started && is_interrupted {
+            Some(acc.partial())
+        } else {
+            None
+        };
         read.and_then(|()| acc.finish(self.payload["max_tokens"].as_u64().unwrap_or(0)))
-            .map_err(|error| AttemptError { error, output })
+            .map_err(|error| AttemptError { error, output, preserved })
     }
 
     /// FR-168-27：部分文字但無區塊完成時，確定重送後經 sink 送出內部事件，
     // 讓上層清掉已顯示的部分文字並標示重新開始（AC-168-35）。
     fn on_retry(&mut self) {
         if self.last_output == Output::PartialText {
-            let _ = serde_json::to_value(json!({ "type": "_internal_retrying" }))
-                .ok()
-                .map(|event| (self.sink)(event));
+            (self.sink)(json!({ "type": "_internal_retrying" }));
         }
     }
 }

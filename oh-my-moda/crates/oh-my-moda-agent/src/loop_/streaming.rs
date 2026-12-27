@@ -69,11 +69,18 @@ impl AgenticLoop {
             if let Some(spinner) = model_spinner {
                 spinner.stop().await;
             }
-            let generation = empty_response::reject_empty(gen_result?)?;
+            // FR-168-28：連線中斷但已有區塊完成時，不重送、不切換 fallback，改為保留內容並繼續回合。
+            let (raw_generation, is_preserved) = self.handle_preserved_or_error(gen_result)?;
+            let generation = empty_response::reject_empty(raw_generation)?;
 
             // Send the model's text response to the callback
             if !generation.text.is_empty() {
                 callback(generation.text.clone()).await;
+            }
+
+            // FR-168-28 / A1.5：互動模式文字-only 保留內容，顯示通知並正常結束回合。
+            if is_preserved && generation.tool_calls.is_empty() && !generation.text.trim().is_empty() {
+                return Ok(generation.text);
             }
             if self.tool_events_visible()
                 && !generation.text.is_empty()

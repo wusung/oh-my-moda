@@ -21,6 +21,7 @@ use async_trait::async_trait;
 use budget::Budget;
 use classify::{classify, reason, retry_after_secs};
 use std::sync::Arc;
+use crate::traits::Generation;
 
 /// `Retry-After` 超過這個秒數就停止重試（官方值，FR-168-22）。
 const RETRY_AFTER_LIMIT_SECS: u64 = 60;
@@ -42,11 +43,13 @@ pub(crate) enum Output {
 pub(crate) struct AttemptError {
     pub error: anyhow::Error,
     pub output: Output,
+    /// 斷線前已累積、可保留以繼續回合的內容（FR-168-28）。None 時不保留。
+    pub preserved: Option<Generation>,
 }
 
 impl From<anyhow::Error> for AttemptError {
     fn from(error: anyhow::Error) -> Self {
-        Self { error, output: Output::None }
+        Self { error, output: Output::None, preserved: None }
     }
 }
 
@@ -61,11 +64,13 @@ pub(crate) trait Attempt: Send {
 
 /// 重試後放棄時附加在原錯誤外層的說明；原錯誤型別仍可 `downcast_ref`。
 #[derive(Debug)]
-struct GaveUp {
+pub(crate) struct GaveUp {
     original: String,
     retries: u32,
     /// 因 `Retry-After` 過長而停止時的秒數。
     retry_after: Option<u64>,
+    /// FR-168-28：斷線前已累積、可保留以繼續回合的內容。
+    pub(crate) preserved: Option<Generation>,
 }
 
 impl std::fmt::Display for GaveUp {
@@ -114,19 +119,19 @@ impl Retrier {
     pub async fn run<A: Attempt>(&self, mut attempt: A) -> Result<A::Response, anyhow::Error> {
         let mut budget = Budget::new(self.policy.max_retries, self.fallback_next);
         loop {
-            let AttemptError { error, output } = match attempt.send().await {
+            let AttemptError { error, output, preserved } = match attempt.send().await {
                 Ok(value) => return Ok(value),
                 Err(failed) => failed,
             };
             let Some(kind) = classify(&error) else {
-                return Err(give_up(error, budget.used(), None));
+                return Err(give_up(error, budget.used(), None, preserved));
             };
             let retry_after = retry_after_secs(&error);
             if let Some(secs) = retry_after.filter(|&s| s > RETRY_AFTER_LIMIT_SECS) {
-                return Err(give_up(error, budget.used(), Some(secs)));
+                return Err(give_up(error, budget.used(), Some(secs), preserved));
             }
             let Some(step) = budget.take(kind, output) else {
-                return Err(give_up(error, budget.used(), None));
+                return Err(give_up(error, budget.used(), None, preserved));
             };
             attempt.on_retry();
             let delay = self.policy.delay(step.attempt, retry_after, self.timer.jitter());
@@ -141,10 +146,10 @@ impl Retrier {
     }
 }
 
-fn give_up(error: anyhow::Error, retries: u32, retry_after: Option<u64>) -> anyhow::Error {
-    if retries == 0 && retry_after.is_none() {
+fn give_up(error: anyhow::Error, retries: u32, retry_after: Option<u64>, preserved: Option<Generation>) -> anyhow::Error {
+    if retries == 0 && retry_after.is_none() && preserved.is_none() {
         return error;
     }
     let original = error.to_string();
-    error.context(GaveUp { original, retries, retry_after })
+    error.context(GaveUp { original, retries, retry_after, preserved })
 }

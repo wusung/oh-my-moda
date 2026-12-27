@@ -95,6 +95,8 @@ pub struct AgenticLoop {
     skill_launches: Vec<crate::tool::skill::SkillLaunch>,
     /// 工具執行期間排入的使用者訊息來源（D-199）；`None` 時不送。
     pub mid_turn_inbox: Option<MidTurnInbox>,
+    /// FR-168-28：文字-only 續寫已經過的次數（-p 主對話與 subagent，每回合最多 3 次）。
+    text_continue_count: u32,
 }
 impl AgenticLoop {
     /// Create a new AgenticLoop with the given model, tools, and settings.
@@ -138,6 +140,7 @@ impl AgenticLoop {
             parent_tool_use_id: None,
             skill_launches: Vec::new(),
             mid_turn_inbox: None,
+            text_continue_count: 0,
         }
     }
     /// REQ-197-06：設定 session scratchpad 絕對路徑。
@@ -208,8 +211,28 @@ impl AgenticLoop {
             if let Some(spinner) = model_spinner {
                 spinner.stop().await;
             }
-            let generation = empty_response::reject_empty(gen_result?)?;
+            // FR-168-28：連線中斷但已有區塊完成時，不重送、不切換 fallback，改為保留內容並繼續回合。
+            let (raw_generation, is_preserved) = self.handle_preserved_or_error(gen_result)?;
+            let generation = empty_response::reject_empty(raw_generation)?;
             self.emit_assistant_event(&generation);
+
+            // FR-168-28 / A1.5：文字-only 保留內容，-p 續寫最多 3 次；互動模式正常結束回合。
+            if is_preserved && generation.tool_calls.is_empty() && !generation.text.trim().is_empty() {
+                self.text_continue_count += 1;
+                if self.text_continue_count > 3 {
+                    return Err(anyhow::anyhow!(
+                        "FR-168-28: text-only continuation exceeded 3 attempts"
+                    ));
+                }
+                // 加一則請模型接續的使用者訊息，繼續回合
+                messages.push(Generation {
+                    thinking: Vec::new(),
+                    usage: None,
+                    text: "continue".to_string(),
+                    tool_calls: Vec::new(),
+                });
+                continue;
+            }
 
             // FR-200-03: intermediate model text in a tool-calling turn is
             // shown in place (REQ-154 block format), in time order.
@@ -267,6 +290,26 @@ impl AgenticLoop {
                         self.record_assistant(&generation);
                         return Ok(generation.text);
                     }
+                }
+            }
+        }
+    }
+
+    /// FR-168-28：處理 `generate_with_fallback` 的結果。
+    /// 回傳 `Ok((g, is_preserved))`；`is_preserved` 為 true 表示內容來自斷線保留，
+    /// 呼叫端可據此決定是否繼續回合（文字-only 時）或走正常工具流程。
+    /// `Err(e)` 表示錯誤應向上拋。
+    fn handle_preserved_or_error(
+        &mut self,
+        gen_result: Result<Generation, anyhow::Error>,
+    ) -> Result<(Generation, bool), anyhow::Error> {
+        match gen_result {
+            Ok(g) => Ok((g, false)),
+            Err(err) => {
+                if let Some(preserved) = oh_my_moda_model::error::preserved_output_of(&err) {
+                    Ok((preserved, true))
+                } else {
+                    Err(err)
                 }
             }
         }
