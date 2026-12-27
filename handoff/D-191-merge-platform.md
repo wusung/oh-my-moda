@@ -39,3 +39,5 @@ c2ca02bb1 D-191: 專案設定檔的 autoMode 規則一律不採用
 - 完整 cargo test --workspace --no-fail-fast：已執行；d089_thinking 與 doctor 兩個失敗與 D-191 無關（分別為 thinking 預算與輸出格式規則）。
 
 不做：$defaults 與各層串接（D-192）、auto-mode reset、分類器接線（D-119）。D-192 由 swe-ommd 並行，D-191 僅負責專案層與 local 層 autoMode 不採用。
+
+**已合入：** PR #906 f0a9b0f787760ee65e0dfb4adc04d2b4f53e08d8（pr_merge.py）

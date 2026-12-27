@@ -17,6 +17,9 @@
 
 ## Reply
 
-pm 判定：**D-289 標 Deployed**。PR #857（ed6ad751d2f5）已合入 main，部署版 d7785c92a 已包含；qa 重驗 AC-189-22 PASS（33 PASS，唯一 FAIL 19e0 與 D-289 無關，已登記為 D-308 追蹤）。
+pm 判定：**D-289 標 Deployed**。PR #857（ed6ad751d2f5）已合入 main，部署版 d7785c92a 已包含；qa 重驗 AC-189-22 PASS（33 PASS，唯一 FAIL 19e0 與 D-289 無關）。
 
-**Done：** cf040ce0d
+19e0 裁決：採納 lead 看法——`19e0`（無先前會話時 `--continue` 結束碼 1）較像 REQ-189 用語與 D-235 腳本預期的不一致，非產品缺陷，**不登記新編號**，由 sa 修訂 REQ-189（FR-010-10／AC-010-05 與 REQ-189 第 193 行的字面不一致）。D-308 只追蹤 `19e`（同一秒多個會話選錯會話）。
+
+**Done：** 待 commit（見下一輪）
+

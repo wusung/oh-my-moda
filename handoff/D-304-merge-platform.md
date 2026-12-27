@@ -42,3 +42,5 @@ git log --oneline main..HEAD：
 629fbffe0 D-304: ommd-sandbox 保留上限（sandbox_gc 回歸沙盒自動刪）
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #896 cc602ad51dde510df809de54e7b8777058f299f1（pr_merge.py）
