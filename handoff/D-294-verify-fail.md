@@ -49,3 +49,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-294` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #863 CI FAIL（run 52049629950）（head 4ec44cd63831eb2f18c0a9e7c0d361fb351ab4ef）
+**來源：** 任務分支 `D-294-swe-20262490` 的 PR #863 CI FAIL（run 52049629950）（head 4ec44cd63831eb2f18c0a9e7c0d361fb351ab4ef），PR https://github.com/wusung/oh-my-moda/pull/863
+**失敗項目**：CI FAIL（run 52049629950）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 1 d198_queue_edges::prompt_is_visible_on_a_small_screen run=52049629950 base=52000055040
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-294` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

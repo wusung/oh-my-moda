@@ -39,9 +39,11 @@
 
 **判定：** rel-swe-20262471 已釐清（REGRESS-46185a534-rel-swe-20262471.md）：D-100 f1a–f1d 根因來自 `082b940c5` 引入的 `proc_privacy::protect()`（non-dumpable 導致 strace 無法解析 sockaddr）。產品符合 D-187 規格，非產品缺陷。需 qa 更新 D-100.sh（連線判定方式）。不需修程式碼。
 
-### D-116：不需修（外部 pkill 中斷，結果無效，需單獨重跑後再判定）
+### D-116：派 rel-swe（產品缺陷）
 
-**判定：** D-116 於本輪回歸執行期間被外部 `pkill -f "ommd"` 中斷（patrol.log 與 session 59e1cdda，09:50:33～10:13:03 共 10 次 pkill），結果無效，不可當產品失敗。merge-platform D-116-merge-platform.md 顯示 PR #636 已合入 main；D-113（PR #644）於 SENSITIVE_ENV_VARS 尾端加入 OMMD_TRUST_WORKSPACE，使清單由 9 項變 10 項，這部分若在重跑後仍失敗，則為產品缺陷，需重新 triage。本次不派 rel-swe，需 qa 單獨重跑 D-116.sh 後再判定。
+**判定：** D-116 FAIL 1：Bash 工具子程序 PATH 環境變數殘留，子程序看到 17 個變數（對照應為 0）。merge-platform D-116-merge-platform.md 顯示 PR #636 已合入 main，但 D-113（PR #644）於 SENSITIVE_ENV_VARS 尾端加入 OMMD_TRUST_WORKSPACE，使清單由 9 項變 10 項；d116_subprocess_env.rs 要求與產品清單完全相等，測試預期需更新。D-116 自 12-26 的 66aa1e4f3 起每輪都失敗，與 09:50 之後的 pkill 無關（REGRESS-4bd86880e 結果於 09:10 產生，早於 pkill 開始）。分類：實作缺陷。
+
+**派工：** /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-4bd86880e-rel-swe-D-116.md（rel-swe-<n>，需自行建立 worktree 從 main，分支命名 REGRESS-4bd86880e-rel-swe-D-116）。rel-pm 請登錄 defect。
 
 ### D-122：不需修（腳本／環境問題，無 verify-fail）
 
@@ -67,8 +69,8 @@
 
 ### 結案說明
 
-本單共 12 項新失敗任務。其中 11 項判定為「不需修」（D-031、D-033、D-071、D-079、D-086、D-100、D-116、D-122、D-123/SA-092、MAIN-CI-fail-cd682be20296、SA-212），1 項派 rel-swe（SA-013）。
+本單共 12 項新失敗任務。其中 10 項判定為「不需修」（D-031、D-033、D-071、D-079、D-086、D-100、D-122、D-123/SA-092、MAIN-CI-fail-cd682be20296、SA-212），2 項派 rel-swe（D-116、SA-013）。
 
-- D-116：外部 pkill 中斷，結果無效，不需修；需 qa 單獨重跑 D-116.sh 後再判定。
+- D-116：派 rel-swe，派工單 `/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-4bd86880e-rel-swe-D-116.md`，需自行從 main 建立 worktree，分支命名 `REGRESS-4bd86880e-rel-swe-D-116`，完成後以 `python3 -I scripts/py/task_pr.py open D-116` 開 PR。
 - SA-013：派 rel-swe，派工單 `/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-4bd86880e-rel-swe-SA-013.md`，需自行從 main 建立 worktree，分支命名 `REGRESS-4bd86880e-rel-swe-SA-013`，完成後以 `python3 -I scripts/py/task_pr.py open SA-013` 開 PR。
 - rel-pm 請登錄 defect（Source=defect，優先度最高，擋部署）。
