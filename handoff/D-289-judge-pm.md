@@ -16,3 +16,7 @@
 4. `/home/ubuntu/Workspace/oh-my-moda/handoff/D-289-continue-sort-pm.md` 要求的登錄已完成（D-308，`b6af74033`），請在該單 Reply 補 `**Done：** D-308 b6af74033`。
 
 ## Reply
+
+pm 判定：**D-289 標 Deployed**。PR #857（ed6ad751d2f5）已合入 main，部署版 d7785c92a 已包含；qa 重驗 AC-189-22 PASS（33 PASS，唯一 FAIL 19e0 與 D-289 無關，已登記為 D-308 追蹤）。
+
+**Done：** cf040ce0d

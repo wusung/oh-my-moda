@@ -18,6 +18,10 @@
 
 ## Reply
 
+pm 已依該單 Step 1 登錄新缺陷 D-308（`ommd --continue` 同一秒內多個會話可能載入錯的會話），狀態 Pending / Low，致見 backlog，已與 D-046 一起可派工。D-289 本單維持 In Progress，等 qa 完成 D-289-accept-qa.md 後再判定。
+
+**Done：** D-308，b6af74033
+
 ### lead 稽核（2026-12-27 20:25）：不換人
 - pm 正在處理 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-097-status-pm.md`，backlog 有未提交的改動，因模型限流進度慢。
 - 完成並 commit 該單後接著做本單，兩次改動分開 commit。
