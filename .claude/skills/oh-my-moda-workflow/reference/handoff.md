@@ -57,7 +57,7 @@
 3. 宣稱「已完成／已送出／已通知／已 merge」時，同一回覆必須附對應 tool 的真實輸出（`git log -1`、`git diff --stat`、`herdr agent prompt` 回傳的 JSON、`ls`）。無輸出＝未完成。
 4. 數字、檔案行數、hash、測試結果一律從 tool 輸出複製，不得估計或補寫。
 5. 交接單不清楚：回 `Needs Clarification` 並列出缺什麼，不猜任務內容（例：不得把 SA-037 解讀成別的 REQ）。
-6. 不載入任何 skill（例外：專案 skill `.claude/skills/oh-my-moda-workflow`，查角色、流程、出版、防護、腳本時可讀；產品原則以 AGENTS.md 為準，流程細節以本 skill 的 reference 檔為準）；不 prompt 自己；回覆派工方同樣遵守 A.1、A.5。
+6. 不載入任何 skill（例外：專案 skill `.claude/skills/oh-my-moda-workflow`，查角色、流程、出版、防護、腳本時可讀；`rust-build-hygiene`，寫或改 Rust 測試、建置設定時可讀；產品原則以 AGENTS.md 為準，流程細節以本 skill 的 reference 檔為準）；不 prompt 自己；回覆派工方同樣遵守 A.1、A.5。
 7. **主 working tree（`/home/ubuntu/Workspace/oh-my-moda`）commit 只提交自己改的檔案**：`git -C /home/ubuntu/Workspace/oh-my-moda commit -m "<msg>" -- <自己的檔案…>`（新檔先 `git add <該檔>`）。**禁止 `git add -A`、`git add .`、`git commit -a`**（主 tree 同時有其他角色未完成的改動，整批提交會帶走別人的半成品）。看到不屬於自己的改動：不提交、不 revert，交給 coordinator。
 8. **coordinator（wD:p12）只收三種訊息**：
    - ① 回答 coordinator 本人的問題，開頭 `【回覆 coordinator】`；
