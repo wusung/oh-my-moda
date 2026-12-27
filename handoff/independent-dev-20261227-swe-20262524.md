@@ -1,4 +1,4 @@
-**Task ID:** independent-dev-20261227（獨立 dev，非 backlog；使用者 2026-12-27 授權開 1 個 dev 做這 2 件，自己開 PR、自己合併，**只限這 2 件**）
+**Task ID:** D-304（件 1）、D-305（件 2）（獨立 dev；使用者 2026-12-27 授權開 1 個 dev 做這 2 件，自己開 PR、自己合併，**只限這 2 件**）
 **From:** lead（wD:pT）
 **To:** swe（swe-20262524，tab `swe-20262524`，worktree `/home/ubuntu/Workspace/oh-my-moda-wt/independent-dev-20261227`）
 **分支：** `independent-dev-20261227`（從 main `33561efdb` 開）
@@ -21,6 +21,11 @@
 - **合併前後測試數量要相同**：以 `cargo test -- --list` 比對（測試名與總數不得減少）。
 - CI 照規則在 GitHub Actions 跑（本機不編譯主 tree，cargo-gate 擋 exit 3；只在 swe worktree 跑 `cargo check`/`cargo test`）。
 - 不改測試行為（只改組織方式）。
+
+## 補充（lead 2026-12-27，使用者補充授權；與推進訊息衝突時以本節為準）
+- **Task ID：** 件 1＝D-304，件 2＝D-305（PM 已登入 backlog）。兩件分開 commit、分開 PR，commit 訊息與 `task_pr.py open` 用各自的 Task ID。
+- **順序：** 先做件 1（D-304），再做件 2（D-305）。
+- **合併：** 使用者授權本 dev 在 CI 通過後自己合併這 2 件的 PR；推進訊息的「不合併、不直接執行 gh」對這 2 件不適用。CI 未通過不得合併。被 hook 擋下時不要繞過，把被擋的指令與訊息原文寫進 Reply，由 lead 處理。
 
 ## 限制
 - 只做這 2 件；不改 backlog、REQ、`docs/acceptance/`；不動其他 swe 的 worktree/tab。

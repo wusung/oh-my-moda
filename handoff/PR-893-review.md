@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-893-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** ffe50c6a6e73fc612dd926124b2626b84a6280bf
+**Review：** PASS
+
+**備註：**
+- 實作面：已逐條追蹤 hooks-test.sh 新增的 14 個案例（7 拒絕／7 允許），與 ommd-run-guard.sh 新增的 pkill／killall 檢查（line 53-61、LIVE 清單 line 44-45）及快速放行條件（line 36）互相一致；guards.md ommd-run-guard 欄位亦同步補上「擋過寬的 pkill／killall」說明，文件與實作一致。
+- 未發現可重現缺陷：無新增憑證或憑證路徑外洩（自動檢查列出的 moda-master-key 命中皆為既存的受保護路徑文件引用，非本 PR 引入）、無衝突標記、無備份／暫存檔、未刪除既有行為、亦無無關改動；三則 commit 訊息與 diff 內容對應。
+- 設計邊界（不列為 FAIL，PASS 後可依需要改）：1）`grep -qE -- "$pat"` 對無效 ERE（如 `pkill -f "*"`）被 `2>/dev/null` 靜默失敗，會 fail-open 放行；2）`-P` 例外僅以空白切分偵測（`" ${HW[*]} " != *" -P"*`），`-P1234`、`--parent` 與 glued `-fpattern` 不會例外，會照樣比對；3）`LIVE` 常駐行程清單為硬編碼（含 `/w/oh-my-moda`、`/home/u` 路徑，來源於 2026-12-27 qa 現場），非動態偵測本機行程，本機常駐行程變更時需同步更新此清單；4）commit 52b5b5f2b 說「不依賴 extglob 寫法」，但 scripts/hooks/ 內並無 extglob/shopt，該說明與本批改動無行為影響。
