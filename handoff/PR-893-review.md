@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-893-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 4367025d972e2b3326cb7efa8541b72c9cb9c1eb
+**Review：** PASS
+
+**備註：**
+- scripts/hooks/ommd-run-guard.sh:53 的 `-P` 例外僅比對 ` -P "`（空格分隔），`pkill -P1234 ommd` 這類選項與值連寫不會被例外放行，會被誤攔；與 guards.md 新增描述的「`-P <父 PID>` 除外」略有出入，屬極端情況，建議後續修正，不阻本次合入。
+- scripts/hooks/lib-hook.sh:101 把 pkill/killall 加入 `$DET` 與 ommd-run-guard.sh:53 的 `^(pkill|killall)$` 作用重疊（HCF=1 後仍由 is_ommd 過濾，無行為差異），視為防禦性寫法，與 guards.md 說明一致。
+- scripts/tests/hooks-test.sh 新增的 deny/allow 條目逐條已核對，無互斥矛盾；grep -qE 以 ERE 比對 LIVE 清單，符合「樣式比對」設計。
