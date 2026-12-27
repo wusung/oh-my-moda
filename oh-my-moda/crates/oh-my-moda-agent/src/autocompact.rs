@@ -119,9 +119,28 @@ pub(crate) fn apply_autocompact(settings: &Settings, history: &mut Vec<Generatio
 impl crate::loop_::AgenticLoop {
     /// 回合開始時視需要壓縮歷史，並在會話紀錄標記位置（D-243）。
     pub(crate) fn autocompact_history(&mut self) {
+        let before_len = self.history.len();
+        let before_tokens = history_tokens(&self.history);
         if apply_autocompact(&self.settings, &mut self.history) {
             if let Some(recorder) = &self.history_recorder {
                 recorder.mark_compacted();
+            }
+            // D-205：自動壓縮移除訊息時，說明移除幾則且沒有保留摘要。
+            // 互動模式印在對話區（stdout），`-p` 印到 stderr；stdout 與結束碼不變，不印對話內容。
+            let after_len = self.history.len();
+            let after_tokens = history_tokens(&self.history);
+            let removed = before_len.saturating_sub(after_len);
+            let removed_tokens = before_tokens.saturating_sub(after_tokens);
+            if removed > 0 {
+                let notice = format!(
+                    "ommd: autocompact: {} older message(s) removed (~{} tokens); no summary kept",
+                    removed, removed_tokens
+                );
+                if self.render_tool_events {
+                    println!("{notice}");
+                } else {
+                    eprintln!("{notice}");
+                }
             }
         }
     }

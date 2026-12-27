@@ -53,6 +53,8 @@ pub struct Agent {
     pub prompt_suggestions: bool,
     /// Session history recorder/injector (REQ-010). Set by the CLI before running.
     pub history_recorder: Option<crate::history::HistoryRecorder>,
+    /// D-205: history budget truncation notice shown at most once per session.
+    pub history_budget_notice_shown: std::sync::atomic::AtomicBool,
     /// SA-012: optional sink for stream-json events. Taken at the start of
     /// `run()` and moved into the agentic loop; receives `assistant`/`user`
     /// events (and `stream_event` wrappers when partial messages are enabled).
@@ -293,6 +295,7 @@ impl Agent {
             loaded_plugins: Vec::new(),
             prompt_suggestions: true, // Default to enabled per REQ-046
             history_recorder: None,
+            history_budget_notice_shown: std::sync::atomic::AtomicBool::new(false),
             event_sink: std::sync::Mutex::new(None),
             mid_turn_inbox: None,
             event_include_partial_messages: false,
