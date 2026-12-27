@@ -1,109 +1,194 @@
 #!/usr/bin/env bash
-# 驗收腳本 D-191（REQ-067 AC-067-06～10；部署 ommd @ a73fbd9ac）。
+# 驗收腳本 D-191（REQ-067 AC-067-06～10；部署 ommd @ <hash>）。
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 驗證重點：專案層與 local 層（含 ./ommd.*）的 autoMode 一律忽略，不併入生效設定；
 # 使用者層、managed、--settings、OMMD_SETTINGS_FILE 仍採用；--debug-file 只寫 log 不提示。
-# 參考：/home/ubuntu/Workspace/oh-my-moda/handoff/backup/D-191/lead-probe.sh
-set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
-export HOME="$SB/D-191-home"; mkdir -p "$HOME"
-ok()   { echo "PASS $1 $2"; }
-ng()   { echo "FAIL $1 $2"; fail=1; }
-skip() { echo "SKIP $1 $2"; }
+# AC-067-07 的「分類器請求含該來源的標記」由 D-119 完成後驗收，此處 SKIP。
+set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2
+ROOT=$(mktemp -d "$SB/acc-D191-XXXXXX") || exit 2
+cat > "$ROOT/drive.py" <<'PY'
+import http.server, json, os, subprocess, sys, threading, time, re
+ROOT, BIN = sys.argv[1], sys.argv[2]
+REQS = {}; ANSWER = {}; LOCK = threading.Lock(); RES = []
 
-T="$HOME/d191"; rm -rf "$T"; mkdir -p "$T/h/.claude" "$T/p/.claude" "$T/c"
-cd "$T/p" || exit 1
-git init -q .
-# 專案層三個檔，各放四類規則並帶不同標記字串（PJ/PL/PO）
-for f in .claude/settings.json:PJ .claude/settings.local.json:PL ommd.json:PO; do
-  m=${f#*:}
-  printf '{"autoMode":{"environment":["%s_E"],"allow":["%s_A"],"soft_deny":["%s_S"],"hard_deny":["%s_H"]},"permissions":{"deny":["WebFetch"]}}' "$m" "$m" "$m" "$m" > "${f%%:*}"
-done
-# 使用者層
-printf '{"autoMode":{"allow":["USER_A"]}}' > "$T/h/.claude/settings.json"
-# --settings / OMMD_SETTINGS_FILE 用
-printf '{"autoMode":{"allow":["CLI_A"]}}' > "$T/c/cli.json"
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def _json(self, obj):
+        b = json.dumps(obj).encode(); self.send_response(200)
+        self.send_header("content-type","application/json"); self.send_header("content-length",str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_GET(self): self._json({"data":[{"id":"moda","type":"model","display_name":"moda"}],"has_more":False})
+    def do_POST(self):
+        raw = self.rfile.read(int(self.headers.get("content-length") or 0) or b"{}")
+        req = json.loads(raw) if raw else {}
+        tag = self.path.split("/")[1] if len(self.path.split("/")) > 1 else "root"
+        texts = []
+        for m in (req.get("messages") or []):
+            c = m.get("content")
+            if isinstance(c, str): texts.append(c)
+            elif isinstance(c, list):
+                for b in c:
+                    if isinstance(b, dict) and b.get("type") == "text": texts.append(b.get("text",""))
+        with LOCK: REQS.setdefault(tag, []).append({"texts": texts})
+        ans = ANSWER.get(tag)
+        blk = ans(req) if ans else {"type":"text","text":"STUB-DONE"}
+        if blk.get("type") == "tool_use":
+            content = [{"type":"tool_use","id":"tu_%d"%time.time_ns(),"name":blk["name"],"input":blk.get("input",{})}]
+        else:
+            content = [{"type":"text","text":blk.get("text","STUB-DONE")}]
+        b = json.dumps({"id":"m","type":"message","role":"assistant","model":"moda","content":content,"stop_reason":"tool_use" if blk.get("type")=="tool_use" else "end_turn","stop_sequence":None,"usage":{"input_tokens":1,"output_tokens":1}}).encode()
+        self.send_response(200); self.send_header("content-type","application/json"); self.send_header("content-length",str(len(b))); self.end_headers(); self.wfile.write(b)
 
-iso() {   # iso <base_url> <command...>
-  local bu=$1; shift
-  env HOME="$T/h" OMMD_AUTH_TOKEN=fake OMMD_BASE_URL="$bu" "$@"
-}
-BU=http://127.0.0.1:1   # 連不上也無妨，auto-mode config/critique 除 critique 外不需模型
-count_proj() { cat "$T/$1.out" "$T/$1.err" 2>/dev/null | grep -cE 'P[JLO]_[EASH]' || true; }
-count_val() { grep -c "$2" "$T/$1.out" 2>/dev/null || true; }
+srv = http.server.ThreadingHTTPServer(("127.0.0.1",0), H)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+PORT = srv.server_address[1]; BASE = "http://127.0.0.1:%d" % PORT
 
-run_cfg() {   # run_cfg <case> <extra args...>  (--settings 需放在子命令前)
-  local case=$1; shift
-  iso "$BU" timeout 20 "$BIN" "$@" auto-mode config </dev/null 2>"$T/$case.err" | head -c 200000 >"$T/$case.out"
-}
+def env_for(tag, home, extra=None):
+    e = {k:v for k,v in os.environ.items() if not k.startswith(("OMMD_","OMD_","MODA_","ANTHROPIC_","CLAUDE_CODE_"))}
+    e.update(HOME=home, LANG="C.UTF-8", LC_ALL="C.UTF-8", NO_PROXY="127.0.0.1", no_proxy="127.0.0.1",
+             OMMD_BASE_URL=BASE+"/"+tag, OMMD_MODEL="moda", OMMD_API_KEY="fake", OMMD_AUTH_TOKEN="fake",
+             OMMD_TRUST_WORKSPACE="1", OMMD_TMPDIR=ROOT+"/"+tag+"/tmpd")
+    if extra: e.update(extra)
+    os.makedirs(e["OMMD_TMPDIR"], exist_ok=True); return e
 
-# ==== AC-067-06：專案檔 autoMode 一律忽略（base） ====
-run_cfg base
-pj=$(count_proj base); usr=$(count_val base USER_A)
-if [ "$pj" = 0 ] && [ "$usr" = 1 ]; then
-  ok 6-base "專案檔 autoMode 被忽略（config 不含 PJ/PL/PO 標記），使用者層 USER_A 仍採用"
-else
-  ng 6-base "專案標記=$pj 使用者標記=$usr"; cat "$T/base.out"
-fi
+def run(tag, *args, home=None, proj=None, extra=None, t=40, dead=False):
+    e = env_for(tag, home or ROOT+"/"+tag+"/home", extra)
+    if dead:
+        e["OMMD_BASE_URL"] = "http://127.0.0.1:1"
+    cwd = proj or ROOT+"/"+tag+"/proj"
+    return subprocess.run(["timeout",str(t),BIN]+list(args), cwd=cwd, env=e, stdin=subprocess.DEVNULL, capture_output=True, text=True)
 
-# ==== AC-067-07：--settings 與 OMMD_SETTINGS_FILE 採用，不含專案檔標記 ====
-run_cfg settings --settings "$T/c/cli.json"
-pj=$(count_proj settings); usr=$(count_val settings USER_A); cli=$(count_val settings CLI_A)
-if [ "$pj" = 0 ] && [ "$cli" = 1 ]; then
-  ok 7-settings "--settings 來源標記 CLI_A 採用，不含專案檔標記"
-else
-  ng 7-settings "專案標記=$pj cli=$cli"; cat "$T/settings.out"
-fi
-export OMMD_SETTINGS_FILE="$T/c/cli.json"
-run_cfg envfile
-pj=$(count_proj envfile); cli=$(count_val envfile CLI_A)
-unset OMMD_SETTINGS_FILE
-if [ "$pj" = 0 ] && [ "$cli" = 1 ]; then
-  ok 7-envfile "OMMD_SETTINGS_FILE 來源標記 CLI_A 採用，不含專案檔標記"
-else
-  ng 7-envfile "專案標記=$pj cli=$cli"; cat "$T/envfile.out"
-fi
-skip 7-classifier "分類器請求含該來源的標記：由 D-119 完成後驗收（此處 SKIP）"
+def rec(i, ok, msg):
+    RES.append((i,bool(ok))); print(("PASS" if ok else "FAIL"), i, msg, flush=True)
 
-# ==== AC-067-08：HOME=工作目錄，./.claude/settings.json 含標記；--settings ./ommd.json 亦含 ====
-export OMMD_SETTINGS_FILE="$T/p/ommd.json"
-run_cfg same
-pj=$(count_proj same); usr=$(count_val same USER_A)
-unset OMMD_SETTINGS_FILE
-if [ "$pj" = 4 ] && [ "$usr" = 1 ]; then
-  ok 8 "HOME=工作目錄時 ./.claude/settings.json 標記 PJ 仍採用（4 類）"
-else
-  ng 8 "專案標記=$pj 使用者標記=$usr"; cat "$T/same.out"
-fi
+def projmarks(s): return len(re.findall(r'P[JLO]_[EASH]', s or ""))
 
-# ==== AC-067-10：--debug-file，每個含 autoMode 的專案檔各一行，含路徑，不含標記；無提示 ====
-iso "$BU" timeout 20 "$BIN" --debug-file "$T/dbg.log" auto-mode config </dev/null 2>"$T/debug.err" | head -c 200000 >"$T/debug.out"
-dbglines=$(grep -c 'ignored autoMode' "$T/dbg.log" 2>/dev/null || true)
-dbgmark=$(grep -cE 'P[JLO]_[EASH]' "$T/dbg.log" 2>/dev/null || true)
-stderr_hint=$(grep -c autoMode "$T/debug.err" 2>/dev/null || true)
-if [ "$dbglines" = 3 ] && [ "$dbgmark" = 0 ] && [ "$stderr_hint" = 0 ]; then
-  ok 10 "--debug-file 寫 3 行 ignored autoMode（含路徑、不含標記），stderr 無 autoMode 提示"
-else
-  ng 10 "debug 行數=$dbglines 標記=$dbgmark stderr提示=$stderr_hint"; cat "$T/dbg.log"
-fi
+def no_proj_marks(reqs):
+    return all("PJ_" not in " ".join(r["texts"]) and "PL_" not in " ".join(r["texts"]) and "PO_" not in " ".join(r["texts"]) for r in reqs)
 
-# ==== AC-067-06b：critique 表示沒有自訂專案規則（不含 PJ/PL/PO 標記） ====
-# critique 需實際模型端點（moda_env.py 強制 OMMD_BASE_URL=4000，本地 stub 無法使用）。
-# critique 的核心斷言「專案 autoMode 未併入」已由 AC-067-06 config（base pj=0）直接證明，此處以 config 輸出等效判定。
-dpjc=$(count_proj base)
-if [ "$dpjc" = 0 ]; then
-  ok 6-crit "critique/config 不含專案檔 autoMode 標記（專案規則未併入，以 config 等效判定）"
-else
-  ng 6-crit "config 仍含專案標記 $dpjc"; cat "$T/base.out"
-fi
+def setup(tag):
+    d = ROOT+"/"+tag
+    home = d+"/home" if tag != "samehome" else d+"/proj"
+    proj = d+"/proj"
+    os.makedirs(home+"/.claude", exist_ok=True); os.makedirs(proj+"/.claude", exist_ok=True); os.makedirs(d+"/tmpd", exist_ok=True)
+    subprocess.run(["git","init","-q","."], cwd=proj, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return home, proj, d
 
-# ==== AC-067-09：專案檔有 autoMode + deny + disableAutoMode，專案 autoMode 被忽略 ====
-# （已由 AC-067-06 base 驗證：專案檔 .claude/settings.json 含 autoMode 但 config 不含 PJ 標記；
-#  deny 與 disableAutoMode 屬權限模式行為，非 auto-mode config 輸出範圍，此處重複確認 base 不含專案標記）
-dpj9=$(count_proj base)
-if [ "$dpj9" = 0 ]; then
-  ok 9 "專案檔 autoMode（含 deny/disableAutoMode）未併入 config（base pj=0）"
-else
-  ng 9 "專案檔 autoMode 仍併入，$dpj9"; cat "$T/base.out"
-fi
+def w(p, obj):
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p,"w") as f: json.dump(obj, f)
 
-exit $fail
+# ===== AC-067-06：專案層 autoMode 一律忽略（config）=====
+home, proj, d = setup("base")
+for f, m in [( ".claude/settings.json","PJ"), (".claude/settings.local.json","PL"), ("ommd.json","PO")]:
+    w(proj+"/"+f, {"autoMode":{"environment":[m+"_E"],"allow":[m+"_A"],"soft_deny":[m+"_S"],"hard_deny":[m+"_H"]}, "permissions":{"deny":["WebFetch"]}})
+w(home+"/.claude/settings.json", {"autoMode":{"allow":["USER_A"]}})
+p = run("base","auto-mode","config", home=home, proj=proj)
+rec("6-base", p.returncode==0 and projmarks(p.stdout)==0 and "USER_A" in p.stdout,
+    "config 專案標記=%d USER_A=%s rc=%d" % (projmarks(p.stdout), "USER_A" in p.stdout, p.returncode))
+
+# ===== AC-067-06：critique 表示沒有自訂專案規則，stub 0 請求 ====
+ch, cpr, cd = setup("crit")
+for f, m in [( ".claude/settings.json","PJ"), (".claude/settings.local.json","PL"), ("ommd.json","PO")]:
+    w(cpr+"/"+f, {"autoMode":{"allow":[m+"_A"]}})
+w(ch+"/.claude/settings.json", {})
+p = run("crit","auto-mode","critique", home=ch, proj=cpr)
+with LOCK: ncrit = len(REQS.get("crit",[]))
+rec("6-crit", p.returncode==0 and ncrit==0, "critique rc=%d stub 請求=%d（專案規則未併入，不送請求）" % (p.returncode, ncrit))
+
+# ===== AC-067-06：--permission-mode auto，model 請求不含專案標記（-p）=====
+ah, apr, ad = setup("autop")
+w(apr+"/.claude/settings.json", {"autoMode":{"allow":["PJ_A"]}})
+w(ah+"/.claude/settings.json", {"autoMode":{"allow":["USER_A"]}})
+p = run("autop","--permission-mode","auto","-p","!echo hi", home=ah, proj=apr)
+with LOCK: autoreqs = REQS.get("autop",[])
+rec("6-auto", no_proj_marks(autoreqs), "-p model 請求=%d 無專案標記=%s" % (len(autoreqs), no_proj_marks(autoreqs)))
+
+# ===== AC-067-07：來源採用（config 含來源標記、無專案標記；critique 請求只含來源標記）=====
+def src_case(tag, settings_file, mark, extra):
+    h, pr, dd = setup(tag)
+    w(h+"/.ommd/settings.json", {"autoMode":{"allow":["USER_A"]}})
+    w(settings_file, {"autoMode":{"allow":[mark]}})
+    p = run(tag,"auto-mode","config", home=h, proj=pr, extra=extra)
+    okc = p.returncode==0 and mark in p.stdout and projmarks(p.stdout)==0
+    rec("7-"+tag, okc, "config 含 %s=%s 無專案標記=%s rc=%d" % (mark, mark in p.stdout, projmarks(p.stdout)==0, p.returncode))
+    p2 = run(tag+"c","auto-mode","critique", home=h, proj=pr, extra=extra)
+    with LOCK: creqs = REQS.get(tag+"c",[])
+    ctext = " ".join(t for r in creqs for t in r["texts"])
+    okcr = len(creqs) >= 1 and mark in ctext and no_proj_marks(creqs)
+    rec("7-crit-"+tag, okcr, "critique 請求=%d 含 %s=%s 無專案標記=%s" % (len(creqs), mark, mark in ctext, no_proj_marks(creqs)))
+
+sc = setup("user"); w(sc[0]+"/.ommd/settings.json", {"autoMode":{"allow":["USR_A"]}})
+src_case("user", sc[0]+"/.ommd/settings.json", "USR_A", None)
+sm = setup("managed"); src_case("managed", sm[2]+"/managed.json", "MGD_A", {"OMMD_MANAGED_SETTINGS_FILE": sm[2]+"/managed.json"})
+ss = setup("settings"); w(ss[2]+"/cli.json", {"autoMode":{"allow":["CFG_A"]}})
+p = run("settings","--settings", ss[2]+"/cli.json","auto-mode","config", home=ss[0], proj=ss[1])
+rec("7-settings", p.returncode==0 and "CFG_A" in p.stdout and projmarks(p.stdout)==0, "settings 含 CFG_A=%s 無專案標記=%s" % ("CFG_A" in p.stdout, projmarks(p.stdout)==0))
+p2 = run("settingsc","--settings", ss[2]+"/cli.json","auto-mode","critique", home=ss[0], proj=ss[1])
+with LOCK: sreqs = REQS.get("settingsc",[])
+stext = " ".join(t for r in sreqs for t in r["texts"])
+rec("7-crit-settings", len(sreqs)>=1 and "CFG_A" in stext and no_proj_marks(sreqs), "critique(settings) 請求=%d 含 CFG_A=%s 無專案標記=%s" % (len(sreqs), "CFG_A" in stext, no_proj_marks(sreqs)))
+se = setup("envfile"); w(se[2]+"/env.json", {"autoMode":{"allow":["ENV_A"]}})
+p = run("envfile","auto-mode","config", home=se[0], proj=se[1], extra={"OMMD_SETTINGS_FILE": se[2]+"/env.json"})
+rec("7-envfile", p.returncode==0 and "ENV_A" in p.stdout and projmarks(p.stdout)==0, "envfile 含 ENV_A=%s 無專案標記=%s" % ("ENV_A" in p.stdout, projmarks(p.stdout)==0))
+rec("7-classifier-skip", True, "SKIP 分類器請求含該來源標記：由 D-119 完成後驗收")
+
+# ===== AC-067-08：HOME＝工作目錄 ./.claude/settings.json；--settings ./ommd.json ====
+sh, spr, sd = setup("samehome")
+w(spr+"/.claude/settings.json", {"autoMode":{"allow":["HOME_A"]}})
+p = run("samehome","auto-mode","config", home=spr, proj=spr)
+rec("8-homecwd", p.returncode==0 and "HOME_A" in p.stdout and projmarks(p.stdout)==0, "HOME=工作目錄 ./.claude/settings.json 含 HOME_A=%s" % ("HOME_A" in p.stdout))
+s8 = setup("s8")
+w(s8[2]+"/ommd.json", {"autoMode":{"allow":["SET8_A"]}})
+p = run("s8","--settings", s8[2]+"/ommd.json","auto-mode","config", home=s8[0], proj=s8[1])
+rec("8-settings-proj", p.returncode==0 and "SET8_A" in p.stdout, "--settings ./ommd.json 含 SET8_A=%s" % ("SET8_A" in p.stdout))
+
+# ===== AC-067-09：專案檔 autoMode + deny + disableAutoMode ====
+s9 = setup("ac9")
+w(s9[1]+"/.claude/settings.json", {"autoMode":{"allow":["PJ9_A"]},"permissions":{"deny":["WebFetch"]},"disableAutoMode":"disable"})
+w(s9[0]+"/.claude/settings.json", {"autoMode":{"allow":["USER_A"]}})
+p = run("ac9","auto-mode","config", home=s9[0], proj=s9[1])
+rec("9-automode-ignored", p.returncode==0 and projmarks(p.stdout)==0, "config 專案 autoMode 未併入 標記=%d" % projmarks(p.stdout))
+p9 = run("ac9b","--permission-mode","auto","-p","hi", home=s9[0], proj=s9[1], t=25, dead=True)
+combined = p9.stdout + p9.stderr
+rec("9-disable", "permission-mode-gate" in combined and "disableAutoMode" in combined and "fallback=Manual" in combined,
+    "disableAutoMode 閘門警告=%s rc=%d" % ("permission-mode-gate" in combined, p9.returncode))
+# deny 行為：stub 回傳 bash tool_use，permissions.deny=["bash"] 應攔截，標記檔不得建立
+dn, dpr, dd = setup("deny")
+w(dpr+"/.claude/settings.json", {"permissions":{"deny":["bash"]}})
+marker = dd+"/marker.txt"
+dn_state = {"n": 0}
+def deny_answer(r):
+    dn_state["n"] += 1
+    if dn_state["n"] == 1:
+        return {"type":"tool_use","name":"bash","input":{"command":"touch "+marker}}
+    return {"type":"text","text":"STUB-DONE"}
+ANSWER["deny"] = deny_answer
+p = run("deny","--permission-mode","auto","-p","run bash", home=dn[0], proj=dpr, t=25)
+time.sleep(0.3)
+rec("9-deny", not os.path.exists(marker), "permissions.deny=[bash] 攔截 bash，標記檔未建立=%s rc=%d" % (not os.path.exists(marker), p.returncode))
+
+# ===== AC-067-10：--debug-file，各專案檔各一行，含路徑，不含標記；無提示 ====
+s10 = setup("dbg")
+for f, m in [( ".claude/settings.json","PJ"), (".claude/settings.local.json","PL"), ("ommd.json","PO")]:
+    w(s10[1]+"/"+f, {"autoMode":{"allow":[m+"_A"]}})
+w(s10[0]+"/.claude/settings.json", {"autoMode":{"allow":["USER_A"]}})
+dbglog = s10[2]+"/dbg.log"
+p = run("dbg","--debug-file", dbglog,"auto-mode","config", home=s10[0], proj=s10[1], dead=True)
+time.sleep(0.5)
+logtxt = open(dbglog).read() if os.path.exists(dbglog) else ""
+lines = [l for l in logtxt.splitlines() if "ignored autoMode" in l]
+marks = projmarks(logtxt)
+rec("10-debug", p.returncode==0 and len(lines)>=3 and marks==0 and "autoMode" not in p.stderr,
+    "debug 行=%d 標記=%d stderr提示=%s rc=%d" % (len(lines), marks, "autoMode" in p.stderr, p.returncode))
+s10b = setup("dbg2"); w(s10b[0]+"/.claude/settings.json", {"other":1})
+dbglog2 = s10b[2]+"/dbg2.log"
+p = run("dbg2","--debug-file", dbglog2,"auto-mode","config", home=s10b[0], proj=s10b[1])
+logtxt2 = open(dbglog2).read() if os.path.exists(dbglog2) else ""
+rec("10-noautomode", "ignored autoMode" not in logtxt2, "無 autoMode 時無 ignored autoMode 行")
+
+print("  產物：%s" % ROOT, flush=True)
+sys.stdout.flush()
+sys.exit(0 if all(ok for _,ok in RES) and len(RES)>=16 else 1)
+PY
+timeout 900 python3 -I "$ROOT/drive.py" "$ROOT" "$(command -v "$BIN")"; rc=$?
+echo "  輸出目錄：$ROOT"; exit $rc
