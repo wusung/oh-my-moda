@@ -27,3 +27,5 @@
 > - 建議併修（非阻塞）：herdr-prompt-guard.sh 在 set -u 下讀取快取，若 $COORD/.pump/redo-next.ts 為空/損毀使 ts 未設定，$((now - ts)) 會中止 shell；建議 ts=${ts:-0}、rn=${rn:-}。
 
 ## Reply
+
+**Done：** PR #908（head 2507f2e51）review agent FAIL 的所有失敗已在 PR #911（head 2b106aa32，https://github.com/wusung/oh-my-moda/pull/911）修正後重新審查：① `import os` 補齊（nim_limited NameError）；② `test_classify_and_apply` 傳入 `WT_SWEOMMD_PROC` 指向假 /proc（不讀真實行程）；③ throttle 邏輯移至 `swe_cap.py throttle-check`（bash-lint tool/net 違規消除）；④ `ts=${ts:-0}`/`rn=${rn:-}` 防禦空快取（set -u 中止）；⑤ `watch-files.sh` backlog 路徑重讀 `.pump/swe-cap`（常駐程序不吃舊上限）。測試：scripts/tests/test_sandbox_gc.py 10/10、smoke-test 205/0、hooks-test 783/0、pr-flow 296/0、pump-blocker 138/0、bash-lint OK、py_compile OK。建議在 GitHub 關閉舊 PR #908，以 #911 繼續審查與合併；合併僅由 pr-merge.sh 執行。
