@@ -28,3 +28,5 @@ D-205 本任務程式碼改動（已在 801fcc835：crates/oh-my-moda-agent/src/
 - cargo test --workspace --no-fail-fast：D-205 相關測試（autocompact、history_injection、resume）皆通過；全 workspace 4 個失敗皆為與 D-205 無關的環境問題（d089_thinking 模型預算、doctor 讀 ~/.claude/settings.json、d106/d115 網路到 Anthropic TLS/重定向），與 D-205 改動無關，且在 main 上同樣存在。
 
 不合併、不直接執行 gh，由推進器開 review tab 審查。
+
+**已合入：** PR #903 d7785c92ad0c7c7fa348d3cc006b2cb2cea3f3cc（pr_merge.py）
