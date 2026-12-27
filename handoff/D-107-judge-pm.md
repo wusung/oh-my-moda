@@ -15,3 +15,11 @@
 3. 在本單 Reply 寫結果，標題用 `###`，最後一行 `**Done：** <commit>`。
 
 ## Reply
+
+### 執行結果（2026-12-28，pm，commit cff87caf，僅改 `oh-my-moda/docs/requirements/backlog.md`）
+
+證據核對通過（lead 2026-12-28 核對）：PR #907 已於 2026-12-27 23:53 合入 main（a73fbd9ac），CI 通過（含 sa012 全檔測試），僅改測試不改產品程式，不需 qa。保留 1 處 `d242_key_endpoint/request_paths.rs:132`（需啟動真實伺服器，非需求點名測試，無失敗紀錄，lead 建議不登錄，真的發生偶發失敗再處理）。
+
+**D-107**：`In Progress → Deployed`，備註已更新為 PR #907 已合入 CI 通過、僅改測試不改產品程式、不需 qa，Deployed。
+
+**Done：** cff87cafa03ca755f87c2eceb917dc6e714979dd
