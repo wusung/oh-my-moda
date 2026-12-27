@@ -11,3 +11,11 @@
 3. 在本單 Reply 寫結果，標題用 `###`，最後一行 `**Done：** <commit>`。
 
 ## Reply
+
+### 執行結果（2026-12-27，pm，commit 0fa838a5，僅改 `oh-my-moda/docs/requirements/backlog.md`）
+
+**D-109**：`Pending → In Progress`，備註開頭寫「2026-12-27 swe-ommd 進行中（D-109-swe-20262541），不要再派給 swe-N」。
+
+**D-107**：維持 `In Progress`，備註改為「PR #907 已開（23:19），等審查與合入，不再派工」。
+
+**Done：** 0fa838a5254bb7117d5892c0d7c2468d63b5c0ae
