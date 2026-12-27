@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-905-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 890ab15c34fd8aea01c52c60fe1bdcda2cb73f45
+**Review：** PASS
+
+本 PR 只改動流程/推進器與 reference 檔（6 檔，174 加／10 刪），無 crates/ 程式碼、無資源類／策略面路徑（pr_policy.py 未動），無合併衝突標記、無備份／暫存檔、無憑證外洩。commit 訊息「推進器：swe 上限依 NIM 限流自動調整（限流降到下限、恢復滿 30 分鐘升到上限）」與實作一致：swe_cap.py 新增 auto/tick，NIM 速率 ≤ 基準一半時降到使用者設定下限，速率回到基準並持續 30 分鐘（UP_AFTER=1800s）後升到上限；set/reset 會關閉自動模式，agent 工作階段不可 set/auto（資源上限屬使用者決策）；pump.sh 規則 17 每輪以 lead pane 執行 tick，輸出經 push 節流（同一 key 30 天只送一次），不會轟炸 lead。roles.md、automation.md 規則 17、scripts.md 已同步更新說明；test_swe_cap.py 補充自動模式降、升、等待時間、通知、手動關閉與 agent 不得開啟的測試。未發現可重現的缺陷、未達成的驗收條件、安全或資料遺失問題，或會讓流程腳本讀錯的文件內容，故判 PASS。
+
+**備註：**
+- `auto` 參數用 `([1-9])-([1-9])` 全比對並以字串比較下限≤上限；因為只允許單位數字 1～9，字串比較結果與數值相同，不誤判。
+- `tick` 在上限不變且先前變更尚在 NOTICE_KEEP（6 小時）內時會重複印出同一通知行，但 pump.sh 的 push 以 `swe-cap-<at>` 為 key 並設 30 天冷卻，同一調整不會重複推送。
+- 自動模式開啟後，`show` 不再顯示「（預設）」，因為上限已由自動調整寫入 `swe-cap`，屬預期行非「預設」。
