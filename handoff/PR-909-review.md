@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-909-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 328c197ca057a2605181c6936480f492c5922e21
+**Review：** PASS
+
+本單僅含 D-280 一個任務（PR #909，head 328c197ca057a2605181c6936480f492c5922e21），31 個檔案，+337/−59。逐一讀完 PR.diff 與合併單：新增 `oh-my-moda/crates/oh-my-moda-config/src/env/subprocess.rs` 三個單一入口（sensitive_command、sensitive_tokio_command、ommd_self_command），建立命令時即移除 SENSITIVE_ENV_VARS；HOME 依設定檔設定（D-145 行為保留）；ommd_self_command 不移除金鑰，僅供 daemon/respawn/attach 再啟動 ommd 自己。diff 中所有啟動外部程式的產品程式碼（code_review/git、clipboard、repo_git、skills.rs:283、proc_group taskkill、sandbox/availability、sandbox/bwrap、app 的 which/tmux、attach/daemon/respawn、browser、health、plugin install 的 sh、git_install、update 的 brew、ide、instance 的 herdr、statusline/exec 的 sh、shell 的 command/check_command/script、rm_guard/install、hooks spawn、mcp stdio connection）皆已改用上述單一入口；GH_TOKEN、GITHUB_TOKEN、SSH_AUTH_SOCK、GIT_* 與 credential helper 不變；--tmux 行為變更已寫進 docs/usage.md。無 scripts／hooks／.claude／.github／AGENTS.md 變動，無備份或暫存檔，無巢狀重複目錄，無合併衝突標記，無憑證，與 checks.md 自動檢查結果一致。doctor/checks.rs 雖被合併單提及但未在 diff 中變動，因該檔僅透過 `shell.command()`（已於本單轉為 sensitive_command）啟動 shell，不直接呼叫 `Command::new`，不構成未轉換的啟動點。
+
+CI 防護方面，新增 `config/tests/it/d280_command_guard.rs` 掃描 `crates/*/src`（排除 build.rs 與 tests/），偵測直接呼叫 `Command::new`／`tokio::process::Command::new`，例外僅列 `subprocess.rs` 定義處；另斷言 `ommd_self_command(` 僅出現在 daemon.rs、respawn.rs、attach.rs 與 subprocess.rs，並已註冊進 `tests/it/main.rs`。`subprocess/tests.rs` 補充三項單元測試；`Cargo.toml` 追加 `tokio` 相依以支援 `sensitive_tokio_command`。文件方面，docs/usage.md 記載 v0.12.0 起外部程式不再繼承金鑰、--tmux 行為變更與例外；新增 docs/notes/swe/D-280.md 開發筆記。該單未引用任何 REQ 編號（經 Grep 交接單與 PR.diff 確認皆無 `REQ-\d+`），故無 REQ 驗收條件需另核；D-280 以任務 ID 自身追蹤。判定依據僅含可重現缺陷、未達成驗收條件、安全或資料遺失、產品原則或 CI 必要規範、會讓流程腳本讀錯的文件內容五項，本單無上列情況，故為 PASS。
+
+**備註：**
+- git_install.rs 現有 `use std::process::Command;` 與 rm_guard/install/tests.rs 新增同一 import，轉換後可能未用到，僅屬編譯警告等級，不影響正確性。
+- shell.rs check_command 會執行兩次 remove_inherited_credentials（sensitive_command 建立時再經 clean_vars），屬重複但無害。
+- cargo test 4 項既有失敗（d089_thinking、doctor、d106_default_retry、d115_redirect_key_guard）為 D-191 / model crate 舊問題，與本單無關，與合併單說明一致。
