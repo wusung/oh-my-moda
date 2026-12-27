@@ -12,3 +12,6 @@
 **Notes:** 只實測、不改程式碼。#11 FAIL 時在本單 Reply 寫明是哪個條件。
 
 ## Reply
+
+### 結果（lead 代填，qa 已完成）
+**完成：** 2026-12-27 qa 重驗 #11 三項條件成立、#14 PASS（部署版 20cdad62f）。結果在 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-198.md 「D-294 重驗」段；lead 以 reqs-all.json 核對 #11 相符。待 PM 判定 D-294、D-199。
