@@ -29,6 +29,7 @@ impl Model for Capture {
 
 #[tokio::test]
 async fn each_message_is_recorded_and_sent_separately() {
+    crate::isolated::isolated!();
     let dir = tempfile::tempdir().unwrap();
     // SAFETY: 本測試檔只有一個測試，沒有其他執行緒讀寫環境變數。
     unsafe {

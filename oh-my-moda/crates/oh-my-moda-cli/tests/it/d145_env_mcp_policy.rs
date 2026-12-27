@@ -2,10 +2,9 @@
 //! `deniedMcpServers` 的變數讀啟動環境，伺服器的設定值讀套用後的環境。
 #![cfg(unix)]
 
-mod d151_support;
-
-use d151_support::{http, stdio, Remote, Sandbox};
+use crate::d151_support::{http, stdio, Remote, Sandbox};
 use serde_json::{json, Value};
+use crate::d151_support;
 
 /// 使用者層 `env` 設 `T=file`，並列出三個伺服器：字面 `/shell`、`/file`，以及 `/${T}`。
 fn list(sb: &Sandbox, remote: &Remote, rule: &str) -> Vec<&'static str> {

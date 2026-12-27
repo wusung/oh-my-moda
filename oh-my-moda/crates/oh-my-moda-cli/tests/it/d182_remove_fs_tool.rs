@@ -3,9 +3,9 @@
 //! 一律使用 127.0.0.1 stub、假 token、隔離的 HOME 與工作目錄；bypassPermissions 只在其中使用。
 #![cfg(unix)]
 
-mod d182_support;
-use d182_support::*;
+use crate::d182_support::*;
 use serde_json::{json, Value};
+use crate::d182_support;
 
 const SECRET: &str = "TOPSECRET-VALUE";
 const FS_LIST: [&str; 3] = ["glob", "read", "write"];

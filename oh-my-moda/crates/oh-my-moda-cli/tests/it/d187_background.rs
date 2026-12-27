@@ -1,14 +1,14 @@
 //! D-187：背景工作階段的 daemon、worker 與 `respawn` 後的行程同樣讀不到，管理命令照常。
 #![cfg(target_os = "linux")]
 
-mod d187_support;
-
-use d187_support::d114_support::pty::Pty;
-use d187_support::d114_support::{READY, SLOW};
-use d187_support::{alive, hook, wait_for, Lab, Sandbox};
+use crate::d187_support::d114_support::pty::Pty;
+use crate::d187_support::d114_support::{READY, SLOW};
+use crate::d187_support::{alive, hook, wait_for, Lab, Sandbox};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
+use crate::d187_support;
+use crate::d114_support;
 
 /// P2：讀取者是 worker 執行的 hook，上層依序為 worker 與 daemon。
 #[test]

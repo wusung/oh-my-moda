@@ -1,10 +1,9 @@
 //! SA-323：子代理的 Bash 同樣受 `Read(路徑)` 的 deny 限制。
 #![cfg(unix)]
 
-#[allow(dead_code)]
-mod d182_support;
-use d182_support::*;
+use crate::d182_support::*;
 use serde_json::json;
+use crate::d182_support;
 
 #[test]
 fn subagent_bash_obeys_read_deny() {

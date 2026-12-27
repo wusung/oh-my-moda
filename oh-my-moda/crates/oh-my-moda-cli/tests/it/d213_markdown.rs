@@ -3,14 +3,13 @@
 //! 在 PTY 上執行真正的 ommd，把輸出還原成畫面後判定；模型是 127.0.0.1 stub，HOME、cwd 皆隔離。
 #![cfg(target_os = "linux")]
 
-mod d213_support;
-
-use d213_support::screen::Attr;
-use d213_support::{stub, text, Sandbox};
+use crate::d213_support::screen::Attr;
+use crate::d213_support::{stub, text, Sandbox};
 use serde_json::{json, Value};
+use crate::d213_support;
 
 /// PM 並排實測用的內容（`stub.py` 的 `RUNALL`）。
-const RUNALL: &str = include_str!("fixtures/d213_runall.md");
+const RUNALL: &str = include_str!("../fixtures/d213_runall.md");
 const TRUECOLOR: (&str, &str) = ("COLORTERM", "truecolor");
 const CODE: &str = "38;2;177;185;249";
 

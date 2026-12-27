@@ -2,10 +2,9 @@
 //! model endpoint.
 #![cfg(unix)]
 
-mod sa351_support;
-
-use sa351_support::{mcp_servers, section, server, server_env, Sandbox, DONE, TITLE};
+use crate::sa351_support::{mcp_servers, section, server, server_env, Sandbox, DONE, TITLE};
 use serde_json::json;
+use crate::sa351_support;
 
 const BYPASS: [&str; 2] = ["--permission-mode", "bypassPermissions"];
 const INTRO: &str = "The following MCP servers have provided instructions for how to use their tools and resources:";

@@ -1,10 +1,9 @@
 //! D-114（FR-293-14、16）：背景工作階段與 `attach` 的信任判定。
 #![cfg(unix)]
 
-mod d114_support;
-
-use d114_support::pty::{Pty, ENTER};
-use d114_support::*;
+use crate::d114_support::pty::{Pty, ENTER};
+use crate::d114_support::*;
+use crate::d114_support;
 
 #[test]
 fn ac15_background_without_terminal_is_refused() {

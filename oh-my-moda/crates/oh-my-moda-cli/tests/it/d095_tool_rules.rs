@@ -3,11 +3,9 @@
 //! 逐一檢查全部內建工具的測試在 `d095_every_tool.rs`。
 #![cfg(unix)]
 
-mod d114_support;
-mod d235_support;
-
-use d235_support::*;
+use crate::d235_support::*;
 use serde_json::json;
+use crate::d235_support;
 
 const SUBAGENT_TOOLS: [&str; 4] = ["create_subagent", "list_subagents", "get_subagent", "terminate_subagent"];
 const MODES: [&str; 2] = ["default", "bypassPermissions"];

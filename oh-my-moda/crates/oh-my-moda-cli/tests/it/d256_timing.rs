@@ -2,15 +2,11 @@
 //! `cargo test --release -p oh-my-moda-cli --test d256_timing -- --ignored --nocapture`
 #![cfg(target_os = "linux")]
 
-#[allow(dead_code)]
-mod d256_support;
-#[allow(dead_code)]
-mod sa314_support;
-
-use d256_support::cases::{env, run_script};
-use d256_support::{isolated, take_records};
+use crate::d256_support::cases::{env, run_script};
+use crate::d256_support::{isolated, take_records};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+use crate::d256_support;
 
 fn median(mut times: Vec<Duration>) -> f64 {
     times.sort();
@@ -21,7 +17,7 @@ fn median(mut times: Vec<Duration>) -> f64 {
 #[test]
 #[ignore = "量測，不是驗證"]
 fn l6_time_added_to_each_rm() {
-    isolated("l6_time_added_to_each_rm", || {
+    isolated("d256_timing::l6_time_added_to_each_rm", || {
         let env = env();
         let guard = run_script(&env, "command -v rm").stdout.trim().to_string();
         assert!(guard.contains("/.ommd/rm-guard/"), "{guard}");

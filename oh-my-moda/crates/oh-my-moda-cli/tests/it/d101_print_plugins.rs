@@ -3,8 +3,6 @@
 //! 每個測試用自己的暫存 HOME 與 echo mock；不碰真實 `~/.ommd` 與憑證。
 //! `--plugin-dir` 載入訊息印到 stderr：`Loaded {n} plugin(s) from {dir}`。
 
-mod common;
-
 use assert_cmd::Command;
 use std::fs;
 use std::io::{Read, Write};
@@ -14,6 +12,7 @@ use std::thread;
 use std::time::Duration;
 use tempfile::TempDir;
 use zip::write::ZipWriter;
+use crate::common;
 
 const LOADED_DIR: &str = "Loaded 1 plugin(s) from";
 

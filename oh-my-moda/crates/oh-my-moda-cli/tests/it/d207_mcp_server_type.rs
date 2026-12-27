@@ -2,13 +2,11 @@
 //! 用同一個判定：有 `type` 依 `type`，沒有時有 `command` 為 stdio，否則為遠端。
 #![cfg(unix)]
 
-mod d151_support;
-#[allow(dead_code)]
-mod d184_support;
-
-use d151_support::{http, stdio, Model, Remote, Run, Sandbox};
-use d184_support::Tui;
+use crate::d151_support::{http, stdio, Model, Remote, Run, Sandbox};
+use crate::d184_support::Tui;
 use serde_json::{json, Value};
+use crate::d151_support;
+use crate::d184_support;
 
 /// (伺服器名稱兼標記檔名稱, `type`, 實際類型)
 const KINDS: [(&str, Option<&str>, &str); 3] =

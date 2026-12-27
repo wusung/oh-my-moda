@@ -1,10 +1,9 @@
 //! D-224（REQ-315 AC-315-16）：編號清單、程式碼折行、引用、窄表格、`www.` 與 `&nbsp;` 的呈現與 Claude Code 相同。
 #![cfg(target_os = "linux")]
 
-mod d213_support;
-
-use d213_support::{stub, text, Sandbox, Tui};
+use crate::d213_support::{stub, text, Sandbox, Tui};
 use std::time::{Duration, Instant};
+use crate::d213_support;
 
 /// 200 字元、沒有空白的一行程式碼。
 fn long_code() -> String {

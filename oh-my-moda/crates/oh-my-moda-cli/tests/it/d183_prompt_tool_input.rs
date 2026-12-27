@@ -2,10 +2,9 @@
 //! rewrite it (or ommd's `path`) through `updatedInput`.
 #![cfg(unix)]
 
-mod d183_support;
-
-use d183_support::Project;
+use crate::d183_support::Project;
 use serde_json::{Value, json};
+use crate::d183_support;
 
 const APPROVER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/d183_approver.py");
 

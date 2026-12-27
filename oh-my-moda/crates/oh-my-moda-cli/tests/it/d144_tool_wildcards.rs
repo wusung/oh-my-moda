@@ -1,16 +1,13 @@
 //! D-144：deny、ask 規則的工具名稱可用 `*`，比對完整名稱，`*` 涵蓋 MCP 工具；allow 只接受 `mcp__<server>__` 之後的 `*`。
 #![cfg(unix)]
 
-mod d114_support;
-mod d235_support;
-mod d251_support;
-#[allow(dead_code)]
-mod sa305_support;
-
-use d235_support::{bash, enter, pwd, Repos};
-use d251_support::{Chat, QUESTION};
-use sa305_support::{run_with, stub, Run};
+use crate::d235_support::{bash, enter, pwd, Repos};
+use crate::d251_support::{Chat, QUESTION};
+use crate::sa305_support::{run_with, stub, Run};
 use serde_json::{json, Value};
+use crate::sa305_support;
+use crate::d235_support;
+use crate::d251_support;
 
 const USER: &str = "home/.ommd/settings.json";
 const MODES: [&str; 2] = ["default", "bypassPermissions"];

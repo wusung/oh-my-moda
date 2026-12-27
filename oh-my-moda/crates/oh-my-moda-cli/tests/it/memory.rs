@@ -2,6 +2,7 @@ use assert_cmd::Command;
 use predicates::prelude::*;
 use std::fs;
 use tempfile::tempdir;
+use crate::memory;
 
 fn home_fixture() -> tempfile::TempDir {
     tempdir().unwrap()

@@ -2,12 +2,10 @@
 //! 寫入主工作樹；自行在 worktree 內啟動的會話維持 D-034。核准與路徑寫法在 `d250_worktree_file_paths.rs`。
 #![cfg(unix)]
 
-mod d114_support;
-mod d235_support;
-
-use d235_support::*;
+use crate::d235_support::*;
 use serde_json::json;
 use std::path::Path;
+use crate::d235_support;
 
 const X: &str = "d2500000-0000-4000-8000-000000000001";
 const SIDE: &str = "proj/.ommd-worktrees/side";

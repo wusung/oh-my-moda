@@ -3,10 +3,9 @@
 //! 在 pty 上執行 `ommd`，模型為 127.0.0.1 的 stub；HOME 與會話目錄都在 tempdir。
 #![cfg(unix)]
 
-#[path = "d124_support/mod.rs"]
-mod support;
 
-use support::*;
+use crate::d124_support::*;
+use crate::d124_support;
 
 /// AC 1、3：清除後的請求不含舊對話；兩段對話在不同檔，舊檔內容不變。
 fn clears_context(command: &str) {

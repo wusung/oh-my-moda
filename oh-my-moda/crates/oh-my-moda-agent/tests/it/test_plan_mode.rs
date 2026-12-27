@@ -10,6 +10,7 @@ use std::pin::Pin;
 use futures::Stream;
 use tokio;
 use async_trait::async_trait;
+use crate::tool;
 
 #[tokio::test]
 async fn test_enter_plan_mode_tool() {

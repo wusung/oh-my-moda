@@ -2,19 +2,16 @@
 //! 行內 JSON 的存放在 `d268_inline_settings.rs`。
 #![cfg(unix)]
 
-mod d114_support;
-mod d235_support;
-#[allow(dead_code)]
-mod d248_support;
-#[allow(dead_code)]
-mod d251_support;
-
-use d114_support::{alive, Run, SLOW};
-use d235_support::*;
-use d248_support::*;
-use d251_support::Chat;
+use crate::d114_support::{alive, Run, SLOW};
+use crate::d235_support::*;
+use crate::d248_support::*;
+use crate::d251_support::Chat;
 use serde_json::json;
 use std::os::unix::fs::PermissionsExt;
+use crate::d248_support;
+use crate::d114_support;
+use crate::d235_support;
+use crate::d251_support;
 
 const DENY: &str = r#"{"permissions":{"deny":["Bash"]}}"#;
 

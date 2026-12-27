@@ -132,32 +132,38 @@ async fn moda_sent(ommd: Option<&str>, claude: Option<&str>) -> Value {
 
 #[tokio::test]
 async fn a_default_is_32000() {
+    crate::isolated::isolated!();
     assert_eq!(anthropic_sent(None, None).await, 32000);
 }
 
 #[tokio::test]
 async fn b_claude_code_max_output_tokens_used() {
+    crate::isolated::isolated!();
     assert_eq!(anthropic_sent(None, Some("12345")).await, 12345);
 }
 
 #[tokio::test]
 async fn c_ommd_max_tokens_wins_over_claude_code() {
+    crate::isolated::isolated!();
     assert_eq!(anthropic_sent(Some("777"), Some("12345")).await, 777);
 }
 
 #[tokio::test]
 async fn e_invalid_claude_code_value_ignored() {
+    crate::isolated::isolated!();
     assert_eq!(anthropic_sent(None, Some("abc")).await, 32000);
     assert_eq!(anthropic_sent(None, Some("0")).await, 32000);
 }
 
 #[tokio::test]
 async fn e_invalid_ommd_falls_through_to_claude_code() {
+    crate::isolated::isolated!();
     assert_eq!(anthropic_sent(Some("0"), Some("12345")).await, 12345);
 }
 
 #[tokio::test]
 async fn critique_style_default_still_overridable() {
+    crate::isolated::isolated!();
     let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     set_env(None, None);
     let (base, handle) = one_shot(ANTHROPIC_REPLY).await;
@@ -169,11 +175,13 @@ async fn critique_style_default_still_overridable() {
 
 #[tokio::test]
 async fn f_moda_default_is_32000() {
+    crate::isolated::isolated!();
     assert_eq!(moda_sent(None, None).await, 32000);
 }
 
 #[tokio::test]
 async fn f_moda_claude_code_max_output_tokens_used() {
+    crate::isolated::isolated!();
     assert_eq!(moda_sent(None, Some("12345")).await, 12345);
     assert_eq!(moda_sent(Some("777"), Some("12345")).await, 777);
 }
@@ -215,47 +223,56 @@ async fn critique_sent(ommd: Option<&str>, claude: Option<&str>) -> Value {
 
 #[tokio::test]
 async fn g_1b_list_output_limit_8192_used() {
+    crate::isolated::isolated!();
     assert_eq!(anthropic_with_list(LIST_CAP, None).await, 8192);
 }
 
 #[tokio::test]
 async fn g_1c_context_8000_caps_at_half() {
+    crate::isolated::isolated!();
     let sent = anthropic_with_list(LIST_CTX, None).await;
     assert_eq!(sent, 4000);
 }
 
 #[tokio::test]
 async fn g_list_without_limits_is_32000() {
+    crate::isolated::isolated!();
     assert_eq!(anthropic_with_list(LIST_PLAIN, None).await, 32000);
 }
 
 #[tokio::test]
 async fn g_explicit_setting_not_clamped_by_list() {
+    crate::isolated::isolated!();
     assert_eq!(anthropic_with_list(LIST_CAP, Some("12345")).await, 12345);
 }
 
 #[tokio::test]
 async fn h_moda_1b_list_output_limit_8192_used() {
+    crate::isolated::isolated!();
     assert_eq!(moda_with_list(LIST_CAP).await, 8192);
 }
 
 #[tokio::test]
 async fn h_moda_1c_context_8000_caps_at_half() {
+    crate::isolated::isolated!();
     assert_eq!(moda_with_list(LIST_CTX).await, 4000);
 }
 
 #[tokio::test]
 async fn h_moda_list_without_limits_is_32000() {
+    crate::isolated::isolated!();
     assert_eq!(moda_with_list(LIST_PLAIN).await, 32000);
 }
 
 #[tokio::test]
 async fn i_5c_critique_ignores_claude_code_and_list() {
+    crate::isolated::isolated!();
     assert_eq!(critique_sent(None, Some("1234")).await, 16384);
     assert_eq!(critique_sent(None, None).await, 16384);
 }
 
 #[tokio::test]
 async fn i_critique_still_honors_ommd_max_tokens() {
+    crate::isolated::isolated!();
     assert_eq!(critique_sent(Some("2345"), Some("1234")).await, 2345);
 }

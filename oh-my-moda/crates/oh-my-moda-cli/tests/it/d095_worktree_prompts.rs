@@ -3,13 +3,11 @@
 //! `Chat::turn` 遇到詢問會逾時，因此成功就表示沒有詢問。
 #![cfg(unix)]
 
-mod d114_support;
-mod d235_support;
-mod d251_support;
-
-use d235_support::*;
-use d251_support::*;
+use crate::d235_support::*;
+use crate::d251_support::*;
 use serde_json::json;
+use crate::d235_support;
+use crate::d251_support;
 
 const MODES: [&str; 3] = ["default", "plan", "bypassPermissions"];
 const USER: &str = "home/.ommd/settings.json";

@@ -3,19 +3,16 @@
 //! **全部在 [`isolated`] 內執行**，`rm` 是只記錄引數的替身；使用真正 `rm` 的案例只刪除工作目錄內的一般檔案。
 #![cfg(target_os = "linux")]
 
-#[allow(dead_code)]
-mod d256_support;
-#[allow(dead_code)]
-mod sa314_support;
-
-use d256_support::cases::*;
-use d256_support::{isolated, take_records, REAL_RM_DIR};
-use sa314_support::{bash, Env};
+use crate::d256_support::cases::*;
+use crate::d256_support::{isolated, take_records, REAL_RM_DIR};
+use crate::sa314_support::{bash, Env};
 use serde_json::json;
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
 use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::Path;
+use crate::d256_support;
+use crate::sa314_support;
 
 const WARNING: &str = "ommd: warning: commands run without the check";
 
@@ -38,7 +35,7 @@ fn doctor(env: &Env) -> String {
 /// `PATH` 最前面是專案自己的 `rm`：仍先檢查，再由它執行，輸入、輸出與結束碼不變。
 #[test]
 fn ac09_the_next_rm_in_path_runs() {
-    isolated("ac09_the_next_rm_in_path_runs", || {
+    isolated("d256_program::ac09_the_next_rm_in_path_runs", || {
         let env = env();
         let bin = env.at("work/bin");
         program(&bin.join("rm"), "#!/bin/sh\necho \"own:$*\"; cat; echo warn >&2; exit 7\n");
@@ -58,7 +55,7 @@ fn ac09_the_next_rm_in_path_runs() {
 /// 引數、環境變數與特殊檔名。
 #[test]
 fn ac15_arguments_are_unchanged() {
-    isolated("ac15_arguments_are_unchanged", || {
+    isolated("d256_program::ac15_arguments_are_unchanged", || {
         let env = env();
         let raw = |bytes: &[u8]| OsString::from_vec(bytes.to_vec());
         let names = "rm -f -- 'a b' \"$(printf 'x\\ny')\" -dash '' \"$(printf '\\377z')\" '*' 'q\"' '\\'";
@@ -80,7 +77,7 @@ fn ac15_arguments_are_unchanged() {
 /// 以真正的 `rm` 刪除一般檔案：與直接執行的結果相同，包含互動詢問與錯誤；建置工具的清除命令照常。
 #[test]
 fn l4_l5_real_rm_on_ordinary_files() {
-    isolated("l4_l5_real_rm_on_ordinary_files", || {
+    isolated("d256_program::l4_l5_real_rm_on_ordinary_files", || {
         let env = path_first(env(), Path::new(REAL_RM_DIR));
         let direct = format!("PATH={REAL_RM_DIR}:/usr/bin:/bin ");
         let case = |prefix: &str| {
@@ -103,7 +100,7 @@ fn l4_l5_real_rm_on_ordinary_files() {
 /// 命令改掉攔截程式：下一個命令已恢復，路徑不變。
 #[test]
 fn ac10_restored_before_the_next_command() {
-    isolated("ac10_restored_before_the_next_command", || {
+    isolated("d256_program::ac10_restored_before_the_next_command", || {
         let env = env();
         let changes = [
             "echo x > \"$(command -v rm)\"",
@@ -127,7 +124,7 @@ fn ac10_restored_before_the_next_command() {
 /// 同一個 HOME 的會話使用同一個路徑，包含同時第一次啟動。
 #[test]
 fn ac10_sessions_share_one_path() {
-    isolated("ac10_sessions_share_one_path", || {
+    isolated("d256_program::ac10_sessions_share_one_path", || {
         let first = env();
         let home = first.at("home");
         std::fs::write(home.join(".ommd/settings.json"), json!({"permissions": {"allow": ["Bash"]}}).to_string()).unwrap();
@@ -150,7 +147,7 @@ fn ac10_sessions_share_one_path() {
 /// 無法使用：命令照常執行，每個會話警告一次，`ommd doctor` 顯示原因。
 #[test]
 fn ac13_unusable_places() {
-    isolated("ac13_unusable_places", || {
+    isolated("d256_program::ac13_unusable_places", || {
         let cases: [(&str, &str, fn(&Env)); 3] = [
             ("是一般檔案", "is not a directory", without_guard),
             ("是連結", "is a symbolic link", |env| {
@@ -185,7 +182,7 @@ fn ac13_unusable_places() {
 /// 設定目錄位於 `/tmp` 時照常攔截。
 #[test]
 fn ac13_home_in_tmp() {
-    isolated("ac13_home_in_tmp", || {
+    isolated("d256_program::ac13_home_in_tmp", || {
         let settings = "/tmp/h/.ommd/settings.json";
         std::fs::create_dir_all("/tmp/h/.ommd").unwrap();
         std::fs::write(settings, json!({"permissions": {"allow": ["Bash"]}}).to_string()).unwrap();

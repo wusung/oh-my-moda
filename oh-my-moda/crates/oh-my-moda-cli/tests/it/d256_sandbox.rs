@@ -1,15 +1,11 @@
 //! D-256：沙箱內也攔截，而且無法改寫攔截程式（REQ-328 FR-328-14，AC-328-12）。
 #![cfg(target_os = "linux")]
 
-#[allow(dead_code)]
-mod d256_support;
-#[allow(dead_code)]
-mod sa314_support;
-
-use d256_support::cases::{env, run_script, HOME_DIR};
-use d256_support::in_sandbox::Sandboxed;
-use d256_support::isolated;
+use crate::d256_support::cases::{env, run_script, HOME_DIR};
+use crate::d256_support::in_sandbox::Sandboxed;
+use crate::d256_support::isolated;
 use serde_json::json;
+use crate::d256_support;
 
 /// 都不含 `rm` 的執行，只嘗試改寫。
 const CHANGES: &[&str] = &[
@@ -60,7 +56,7 @@ fn ac12_allow_write_does_not_include_the_guard() {
 /// `excludedCommands` 的命令在沙箱外執行，也攔截。
 #[test]
 fn ac12_excluded_commands() {
-    isolated("ac12_excluded_commands", || {
+    isolated("d256_sandbox::ac12_excluded_commands", || {
         let env = env().setting("sandbox", json!({"enabled": true, "excludedCommands": ["*"]}));
         run_script(&env, "rm -rf ~").refused(HOME_DIR);
         run_script(&env, "rm -f f1 'a b'").ran(&["-f", "f1", "a b"]);

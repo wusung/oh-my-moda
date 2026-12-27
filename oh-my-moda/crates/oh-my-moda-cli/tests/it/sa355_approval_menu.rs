@@ -3,16 +3,15 @@
 //! 在 PTY 上執行真正的 ommd；以標記檔判斷命令有沒有執行，以模擬終端判定畫面。
 #![cfg(target_os = "linux")]
 
-mod d214_support;
-mod d217_support;
-
-use d214_support::screen::Screen;
-use d214_support::{flat, is_divider, Term};
-use d217_support::stub::*;
-use d217_support::{Sandbox, ESC};
+use crate::d214_support::screen::Screen;
+use crate::d214_support::{flat, is_divider, Term};
+use crate::d217_support::stub::*;
+use crate::d217_support::{Sandbox, ESC};
 use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::Duration;
+use crate::d217_support;
+use crate::d214_support;
 
 const SIZE: (u16, u16) = (100, 30);
 const PROCEED: &str = " Do you want to proceed?";

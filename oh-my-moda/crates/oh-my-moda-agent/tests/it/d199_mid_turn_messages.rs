@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
+use crate::tool;
 
 const MID_TURN_NOTE: &str = "（以下是使用者在工作中送來的新訊息，請在繼續時處理）";
 

@@ -7,8 +7,7 @@
 
 use assert_cmd::Command;
 use predicates::prelude::*;
-mod common;
-
+use crate::common;
 #[test]
 fn ac202_01_debug_prints_registered_tools_to_stderr_in_print_mode() {
     let mut cmd = Command::cargo_bin("ommd").unwrap();

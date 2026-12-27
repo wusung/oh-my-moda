@@ -3,7 +3,7 @@
 //! 每條路徑跑兩次：只有 `ANTHROPIC_*` 時不送出任何帶金鑰的請求；另設 `MODA_API_KEY` 時確實送出請求、
 //! 而且只帶 `<M>`。第二次同時證明該路徑真的會送請求，第一次的 0 個請求才有意義。
 
-use crate::support::{count, Output, Sandbox, A, A_TOKEN, CALL_AGENT, CALL_BASH, FAIL_MAIN, IGNORED, M, SUB_PROMPT};
+use super::support::{count, Output, Sandbox, A, A_TOKEN, CALL_AGENT, CALL_BASH, FAIL_MAIN, IGNORED, M, SUB_PROMPT};
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::process::{Command, Stdio};

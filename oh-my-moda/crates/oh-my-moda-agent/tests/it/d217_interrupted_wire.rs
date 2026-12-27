@@ -16,6 +16,7 @@ use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::Notify;
+use crate::tool;
 
 /// 第一個 POST 回 `first`，其餘回 `rest`；GET（模型清單）回 404。
 fn stub(first: Value, rest: Value) -> (String, Arc<Mutex<Vec<Value>>>) {

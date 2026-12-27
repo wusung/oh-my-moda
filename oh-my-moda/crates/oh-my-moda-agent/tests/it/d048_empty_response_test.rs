@@ -15,6 +15,7 @@ use std::collections::HashMap;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use crate::tool;
 
 /// 依序回 `responses`。
 struct ScriptModel {

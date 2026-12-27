@@ -3,16 +3,16 @@
 //! 背景工作階段在 `d187_background.rs`。
 #![cfg(target_os = "linux")]
 
-mod d187_support;
-
-use d187_support::d114_support::pty::Pty;
-use d187_support::d114_support::{READY, RUN_MKDIR, SLOW};
-use d187_support::{allow_mkdir, hook, Lab, KEYS, MARKER};
+use crate::d187_support::d114_support::pty::Pty;
+use crate::d187_support::d114_support::{READY, RUN_MKDIR, SLOW};
+use crate::d187_support::{allow_mkdir, hook, Lab, KEYS, MARKER};
 use serde_json::json;
 use std::io::{Error, ErrorKind, Write};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
+use crate::d187_support;
+use crate::d114_support;
 
 const FAKE_MCP: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../oh-my-moda-mcp/tests/fixtures/fake_mcp_server.py");
 

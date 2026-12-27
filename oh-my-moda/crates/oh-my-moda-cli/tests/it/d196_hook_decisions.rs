@@ -1,10 +1,9 @@
 //! D-196：PreToolUse hook 的決策在 `-p` 的效果。測試名稱開頭對應 REQ-004 AC-004-06 的編號。
 #![cfg(unix)]
 
-mod d196_support;
-
-use d196_support::{Case, MODES, decide, each, rewrite, run_marker, tool};
+use crate::d196_support::{Case, MODES, decide, each, rewrite, run_marker, tool};
 use serde_json::{Value, json};
+use crate::d196_support;
 
 const BYPASS: &str = "bypassPermissions";
 

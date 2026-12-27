@@ -1,9 +1,8 @@
 //! D-114（REQ-293 C 節）：`-p` 與子命令在未信任資料夾的行為。
 #![cfg(unix)]
 
-mod d114_support;
-
-use d114_support::*;
+use crate::d114_support::*;
+use crate::d114_support;
 
 #[track_caller]
 fn assert_ignored(sb: &Sandbox, r: &Run, file: &str) {

@@ -1,7 +1,7 @@
 //! 在 PTY 上執行 `ommd`，並由測試端檢查終端設定、送出輸入、暫停輸出。
 
-use crate::pty::{self, PtyChild};
-use crate::support::{Sandbox, Stub, O};
+use super::pty::{self, PtyChild};
+use super::support::{Sandbox, Stub, O};
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{Read, Write};

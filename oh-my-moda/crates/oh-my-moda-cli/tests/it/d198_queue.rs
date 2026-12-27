@@ -3,10 +3,9 @@
 //! 以 tmux 的畫面內容與 127.0.0.1 stub 收到的請求判定；沒有 tmux 時印出略過原因。
 #![cfg(unix)]
 
-mod d198_support;
-
-use d198_support::*;
+use crate::d198_support::*;
 use std::time::{Duration, Instant};
+use crate::d198_support;
 
 const SIZE: (u16, u16) = (100, 30);
 

@@ -3,11 +3,9 @@
 //! 互動模式的核准與 `/clear` 在 `d249_exit_approval.rs`。
 #![cfg(unix)]
 
-mod d114_support;
-mod d235_support;
-
-use d235_support::*;
+use crate::d235_support::*;
 use serde_json::{json, Value};
+use crate::d235_support;
 
 const X: &str = "d2490000-0000-4000-8000-000000000001";
 const N1: &str = "proj/.claude/worktrees/worktree-n1";

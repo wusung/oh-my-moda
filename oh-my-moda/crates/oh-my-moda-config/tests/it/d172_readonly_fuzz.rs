@@ -6,8 +6,7 @@
 //! 環境變數：`D172_SEEDS`＝種子（逗號分隔），`D172_COMMANDS`＝每個種子要執行的唯讀命令數。
 #![cfg(target_os = "linux")]
 
-mod d172_support;
-
+#[path = "d172_support/mod.rs"] mod d172_support;
 use std::collections::BTreeSet;
 
 use d172_support::rules::RuleLab;
@@ -164,12 +163,12 @@ fn after_rules(test: &str, path: &str, least: usize) {
 
 #[test]
 fn after_rules_with_path_inside_the_project() {
-    after_rules("after_rules_with_path_inside_the_project", "<W>/.venv/bin:<W>/late:/usr/bin:/bin", 100);
+    after_rules("d172_readonly_fuzz::after_rules_with_path_inside_the_project", "<W>/.venv/bin:<W>/late:/usr/bin:/bin", 100);
 }
 
 #[test]
 fn after_rules_with_an_ordinary_path() {
-    after_rules("after_rules_with_an_ordinary_path", "/usr/bin:/bin", 300);
+    after_rules("d172_readonly_fuzz::after_rules_with_an_ordinary_path", "/usr/bin:/bin", 300);
 }
 
 /// 沙箱與比對本身要抓得到：直接執行會寫檔、執行清單外程式、讀出外部檔案的命令。

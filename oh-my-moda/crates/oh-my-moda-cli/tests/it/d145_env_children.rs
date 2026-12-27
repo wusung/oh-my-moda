@@ -4,13 +4,12 @@
 #[path = "common/pty.rs"]
 mod pty;
 
-mod d145_support;
-
-use d145_support::{print, read_env, sandbox, set, Env, Layer, Sandbox, CALL_BASH, LAYERS};
+use crate::d145_support::{print, read_env, sandbox, set, Env, Layer, Sandbox, CALL_BASH, LAYERS};
 use oh_my_moda_config::env::SENSITIVE_ENV_VARS;
 use serde_json::{json, Map, Value};
 use std::io::Read;
 use std::time::{Duration, Instant};
+use crate::d145_support;
 
 const FAKE_MCP: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../oh-my-moda-mcp/tests/fixtures/fake_mcp_server.py");
 const MARK: &str = "FAKE-D145-CHILD";

@@ -1,11 +1,10 @@
 //! D-114（FR-293-11）：未信任時，repo 設定的 pager 與條件式 include 不得讓 git 執行程式。
 #![cfg(unix)]
 
-mod d114_support;
-
-use d114_support::pty::Pty;
-use d114_support::*;
+use crate::d114_support::pty::Pty;
+use crate::d114_support::*;
 use std::process::Command;
+use crate::d114_support;
 
 const WORKTREE_GITDIR: &str = "gitdir:**/worktrees/**";
 

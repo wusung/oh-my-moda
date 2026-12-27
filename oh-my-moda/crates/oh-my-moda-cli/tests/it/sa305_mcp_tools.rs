@@ -1,11 +1,10 @@
 //! SA-305 / REQ-287: MCP `tools/list` wiring as seen by the model endpoint.
 #![cfg(unix)]
 
-mod sa305_support;
-
-use sa305_support::{run, run_timeout, run_with, stub};
+use crate::sa305_support::{run, run_timeout, run_with, stub};
 use serde_json::json;
 use std::time::Duration;
+use crate::sa305_support;
 
 const RESOURCE_TOOLS: [&str; 2] = ["ListMcpResourcesTool", "ReadMcpResourceTool"];
 const BYPASS: [&str; 2] = ["--permission-mode", "bypassPermissions"];

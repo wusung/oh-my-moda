@@ -1,6 +1,6 @@
 //! AC-292-05、15：三種信任方式、單次信任的範圍，以及子程序環境。
 
-use crate::support::{model_json, Sandbox, CALL_BASH, ENDPOINT, KEY};
+use super::support::{model_json, Sandbox, CALL_BASH, ENDPOINT, KEY};
 
 const VAR: &str = "OMMD_TRUST_WORKSPACE";
 

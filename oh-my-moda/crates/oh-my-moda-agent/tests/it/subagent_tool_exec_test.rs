@@ -109,6 +109,7 @@ async fn run_case(out_file: &str, settings: Settings) -> (String, Vec<String>) {
 
 #[tokio::test]
 async fn subagent_write_executes_and_turn_continues() {
+    crate::isolated::isolated!();
     let (dir, lock) = sandbox();
     let _g = lock.lock().unwrap_or_else(|e| e.into_inner());
     let mut settings = Settings::default();
@@ -123,6 +124,7 @@ async fn subagent_write_executes_and_turn_continues() {
 
 #[tokio::test]
 async fn subagent_write_denied_by_deny_instead_of_prompting_and_turn_continues() {
+    crate::isolated::isolated!();
     // REQ-128 AC-128-02：subagent 發出的寫檔同樣被 denyInsteadOfPrompting 拒絕、回合繼續。
     let (dir, lock) = sandbox();
     let _g = lock.lock().unwrap_or_else(|e| e.into_inner());
@@ -190,6 +192,7 @@ impl Model for D084Model {
 
 #[tokio::test]
 async fn d084_custom_agent_type_gets_custom_system_prompt() {
+    crate::isolated::isolated!();
     let mut settings = Settings::default();
     settings.permissions.prompts = PermissionPrompts::Auto;
     let model = Arc::new(D084Model {
@@ -220,6 +223,7 @@ async fn d084_custom_agent_type_gets_custom_system_prompt() {
 
 #[test]
 fn d084_set_default_agent_type_keeps_custom_type_without_fallback() {
+    crate::isolated::isolated!();
     let mut agent = Agent::new(
         Arc::new(ModaModel::new("mock_endpoint".to_string(), None)),
         Arc::new(Settings::default()),

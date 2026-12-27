@@ -5,20 +5,17 @@
 
 #[path = "common/pty.rs"]
 mod pty;
-#[allow(dead_code)]
-mod d256_support;
-#[allow(dead_code)]
-mod sa314_support;
-
-use d256_support::cases::*;
-use d256_support::{isolated, take_records};
-use sa314_support::{bash, call, wait_for, Env};
+use crate::d256_support::cases::*;
+use crate::d256_support::{isolated, take_records};
+use crate::sa314_support::{bash, call, wait_for, Env};
 use serde_json::json;
 use std::io::{Read, Write};
 use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use crate::d256_support;
+use crate::sa314_support;
 
 /// 印出找到的 `rm` 到 `log/<name>`。
 fn report(env: &Env, name: &str) -> String {
@@ -37,7 +34,7 @@ fn guard_dir(env: &Env) -> PathBuf {
 /// 子代理的命令也攔截。
 #[test]
 fn ac07_subagents() {
-    isolated("ac07_subagents", || {
+    isolated("d256_positions::ac07_subagents", || {
         let env = env();
         std::fs::write(env.at("case.sh"), "rm -rf ~\n").unwrap();
         let command = format!("sh {}", env.at("case.sh").display());
@@ -62,7 +59,7 @@ fn ac07_subagents() {
 /// hook 與 stdio MCP 的 `PATH` 不變；同一個會話的 Bash 命令有攔截。
 #[test]
 fn ac07_hooks_and_mcp_are_unchanged() {
-    isolated("ac07_hooks_and_mcp_are_unchanged", || {
+    isolated("d256_positions::ac07_hooks_and_mcp_are_unchanged", || {
         let env = env();
         let hook = report(&env, "hook");
         let servers = json!({"mcpServers": {"t": {"type": "stdio", "command": "sh", "args": ["-c", report(&env, "mcp")]}}});
@@ -79,7 +76,7 @@ fn ac07_hooks_and_mcp_are_unchanged() {
 /// 互動模式：`statusLine` 不變；`/skill` 執行的技能腳本有攔截。
 #[test]
 fn ac07_status_line_and_skill_scripts() {
-    isolated("ac07_status_line_and_skill_scripts", || {
+    isolated("d256_positions::ac07_status_line_and_skill_scripts", || {
         let env = env();
         let status = format!("{}; echo READY", report(&env, "status"));
         let skill = env.at("home/.claude/skills/probe");
@@ -123,7 +120,7 @@ fn ac07_status_line_and_skill_scripts() {
 /// 檔案工具一律不得寫入，包含經過連結；allow 規則與 bypassPermissions 都不能放行。
 #[test]
 fn ac11_file_tools_cannot_write() {
-    isolated("ac11_file_tools_cannot_write", || {
+    isolated("d256_positions::ac11_file_tools_cannot_write", || {
         let env = env().setting("permissions", json!({"allow": ["Bash", "Write", "Edit", "Read"]}));
         run_script(&env, "rm -rf ~").refused(HOME_DIR);
         let dir = guard_dir(&env);

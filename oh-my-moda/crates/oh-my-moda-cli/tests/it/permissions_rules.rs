@@ -9,8 +9,7 @@ use predicates::prelude::*;
 use std::fs;
 use std::path::PathBuf;
 use tempfile::TempDir;
-
-mod common;
+use crate::common;
 
 fn temp_settings(tag: &str, body: &str) -> (TempDir, PathBuf) {
     let dir = tempfile::Builder::new()

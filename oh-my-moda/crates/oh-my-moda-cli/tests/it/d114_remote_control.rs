@@ -1,11 +1,10 @@
 //! D-114（FR-293-18）：`--remote-control` 伺服器在監聽之前判定信任。
 #![cfg(unix)]
 
-mod d114_support;
-
-use d114_support::pty::Pty;
-use d114_support::*;
+use crate::d114_support::pty::Pty;
+use crate::d114_support::*;
 use std::net::{TcpListener, TcpStream};
+use crate::d114_support;
 
 fn sandbox() -> (Sandbox, String) {
     let mut sb = Sandbox::new();

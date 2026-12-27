@@ -3,11 +3,10 @@
 //! 在 PTY 上執行真正的 ommd，把輸出還原成畫面後判定；模型是 127.0.0.1 stub，HOME、cwd 皆隔離。
 #![cfg(target_os = "linux")]
 
-mod d213_support;
-
-use d213_support::screen::{Attr, Screen};
-use d213_support::{stub, text, Sandbox, Tui};
+use crate::d213_support::screen::{Attr, Screen};
+use crate::d213_support::{stub, text, Sandbox, Tui};
 use serde_json::{json, Value};
+use crate::d213_support;
 
 const TRUECOLOR: (&str, &str) = ("COLORTERM", "truecolor");
 const MUTED: &str = "38;2;168;168;168";

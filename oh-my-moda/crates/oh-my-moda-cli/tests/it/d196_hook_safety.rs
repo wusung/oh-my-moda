@@ -1,11 +1,10 @@
 //! D-196：hook 的 `allow` 與 `updatedInput` 不能略過既有的拒絕，且同一次呼叫只執行一次 hook。
 #![cfg(unix)]
 
-mod d196_support;
-
-use d196_support::{Case, decide, each, rewrite, run_marker, tool};
+use crate::d196_support::{Case, decide, each, rewrite, run_marker, tool};
 use serde_json::{Value, json};
 use std::process::Command;
+use crate::d196_support;
 
 const BYPASS: &str = "bypassPermissions";
 

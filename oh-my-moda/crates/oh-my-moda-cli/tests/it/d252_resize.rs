@@ -4,16 +4,15 @@
 //! 在 PTY 上執行真正的 ommd，以模擬終端判定畫面，不依賴 tmux。
 #![cfg(target_os = "linux")]
 
-mod d214_support;
-mod d217_support;
-mod d252_support;
-
-use d214_support::stub::{Reply, Step, Stub};
-use d214_support::Term;
-use d217_support::stub::bash;
-use d217_support::{Sandbox, ASK};
-use d252_support::*;
+use crate::d214_support::stub::{Reply, Step, Stub};
+use crate::d214_support::Term;
+use crate::d217_support::stub::bash;
+use crate::d217_support::{Sandbox, ASK};
+use crate::d252_support::*;
 use std::time::Duration;
+use crate::d217_support;
+use crate::d252_support;
+use crate::d214_support;
 
 /// 縮到放不下（欄或列）再放大，以及一直放得下、只改大小。最後都比開始時大或一樣大。
 const PATHS: [&[(u16, u16)]; 5] = [

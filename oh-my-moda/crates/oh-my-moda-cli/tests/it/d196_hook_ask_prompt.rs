@@ -1,11 +1,9 @@
 //! D-196／AC-004-07：互動模式中 hook 的 `ask`。在 PTY 上執行真正的 ommd。
 #![cfg(target_os = "linux")]
 
-#[allow(dead_code)]
-mod d184_support;
-
-use d184_support::{Sandbox, Tui, tool, tool_result};
+use crate::d184_support::{Sandbox, Tui, tool, tool_result};
 use serde_json::{Value, json};
+use crate::d184_support;
 
 const TITLE: &str = "Hook PreToolUse:Bash requires confirmation for this command: ";
 const ASK: &str = "Allow this action? [y/n]: ";

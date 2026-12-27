@@ -4,8 +4,6 @@
 //! purge 會刪除使用者資料：一律經 [`Sandbox::command`] 執行，環境清空，HOME 與會話目錄都在暫存目錄。
 #![cfg(unix)]
 
-mod common;
-
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fs;
@@ -14,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
+use crate::common;
 
 const REMINDER: &str = "still running";
 

@@ -1,11 +1,10 @@
 //! D-151（REQ-299 AC-299-13）：核准 `.mcp.json` 伺服器前顯示未展開的原文；`/mcp` 列出缺少的變數。
 #![cfg(unix)]
 
-mod d151_support;
 #[path = "common/pty.rs"]
 mod pty;
 
-use d151_support::{http, stdio, Model, Sandbox};
+use crate::d151_support::{http, stdio, Model, Sandbox};
 use serde_json::json;
 use std::fs::File;
 use std::io::{Read, Write};
@@ -13,6 +12,7 @@ use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use crate::d151_support;
 
 const ASK: &str = "選擇 [y/a/N]: ";
 const LABEL: &str = "此專案的 .mcp.json 有新的 MCP 伺服器：";

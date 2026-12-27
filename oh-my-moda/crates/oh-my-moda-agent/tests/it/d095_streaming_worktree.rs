@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
+use crate::tool;
 
 /// 依序要求 `0` 的呼叫，之後只回文字。
 struct Script(Mutex<std::vec::IntoIter<(&'static str, Value)>>);
@@ -73,6 +74,7 @@ impl Case {
 /// 目前目錄與會話狀態屬於整個行程，因此只有一個測試。
 #[tokio::test]
 async fn both_loops_follow_the_table() {
+    crate::isolated::isolated!();
     use PermissionMode::{AcceptEdits, BypassPermissions, DontAsk, Manual, Plan};
     const ENTER: &str = "EnterWorktreeTool";
     const EXIT: &str = "ExitWorktreeTool";

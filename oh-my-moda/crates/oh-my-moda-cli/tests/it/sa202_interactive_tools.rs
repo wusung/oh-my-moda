@@ -8,7 +8,7 @@
 use std::os::fd::AsRawFd;
 use std::process::Command;
 use std::time::{Duration, Instant};
-mod common;
+use crate::common;
 #[path = "common/pty.rs"]
 mod pty;
 

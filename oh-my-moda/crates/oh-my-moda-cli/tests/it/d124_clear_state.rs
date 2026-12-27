@@ -1,10 +1,9 @@
 //! D-124：`/clear` 時每會話狀態的處理（名稱、用量、goal、狀態列、背景審查）與失敗路徑。
 #![cfg(unix)]
 
-#[path = "d124_support/mod.rs"]
-mod support;
 
-use support::*;
+use crate::d124_support::*;
+use crate::d124_support;
 
 fn name_of(env: &Env, id: &str) -> Option<String> {
     let record: serde_json::Value = serde_json::from_str(&env.read(&format!("{id}.json"))).unwrap();

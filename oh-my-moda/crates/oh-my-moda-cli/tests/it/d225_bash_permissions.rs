@@ -4,11 +4,9 @@
 //! 判定與真正的 bash 的隨機比對見 `oh-my-moda-config` 的 `permission_rules/bash/tests/differential.rs`。
 #![cfg(target_os = "linux")]
 
-#[allow(dead_code)]
-mod sa314_support;
-
-use sa314_support::{bash, Env, Run};
+use crate::sa314_support::{bash, Env, Run};
 use serde_json::{json, Value};
+use crate::sa314_support;
 
 /// `Bash(touch ok*)` 之下不需要規則的測試式（C22）。
 const FREE: [&str; 13] = [

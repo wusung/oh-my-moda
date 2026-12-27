@@ -74,6 +74,7 @@ fn assert_one_warning(r: &SettingsReport, file: &str, parts: &[&str]) {
 
 #[test]
 fn project_mode_ignored_and_falls_back_to_default() {
+    crate::isolated::isolated!();
     for file in PROJECT_FILES {
         for key in ["defaultMode", "mode"] {
             for value in ["bypassPermissions", "BypassPermissions", "auto", "Auto"] {
@@ -88,6 +89,7 @@ fn project_mode_ignored_and_falls_back_to_default() {
 
 #[test]
 fn yaml_project_files_are_guarded() {
+    crate::isolated::isolated!();
     for file in ["proj/ommd.yaml", "proj/ommd.yml", "proj/.claude/settings.yaml", "proj/.claude/settings.yml"] {
         let r = Sandbox::new(&[(file, "permissions:\n  defaultMode: auto\n")]).load();
         assert_eq!(r.settings.permissions.mode, PermissionMode::Manual, "{file}");
@@ -97,6 +99,7 @@ fn yaml_project_files_are_guarded() {
 
 #[test]
 fn project_mode_ignored_keeps_lower_layer_value() {
+    crate::isolated::isolated!();
     for file in PROJECT_FILES {
         for value in ["bypassPermissions", "auto"] {
             let r = Sandbox::new(&[(file, &perm("defaultMode", value)), (USER, &perm("defaultMode", "acceptEdits"))]).load();
@@ -115,6 +118,7 @@ fn project_mode_ignored_keeps_lower_layer_value() {
 
 #[test]
 fn project_prompts_auto_ignored() {
+    crate::isolated::isolated!();
     for file in PROJECT_FILES {
         for value in ["auto", "Auto"] {
             let r = Sandbox::new(&[(file, &perm("prompts", value))]).load();
@@ -129,6 +133,7 @@ fn project_prompts_auto_ignored() {
 
 #[test]
 fn multiple_ignored_keys_share_one_line_and_other_keys_survive() {
+    crate::isolated::isolated!();
     let body = r#"{"permissions":{"mode":"plan","defaultMode":"bypassPermissions","prompts":"auto","deny":["WebFetch"]}}"#;
     let r = Sandbox::new(&[("proj/ommd.json", body)]).load();
     let p = &r.settings.permissions;
@@ -139,6 +144,7 @@ fn multiple_ignored_keys_share_one_line_and_other_keys_survive() {
 
 #[test]
 fn user_layer_values_take_effect() {
+    crate::isolated::isolated!();
     for (value, want) in [("bypassPermissions", PermissionMode::BypassPermissions), ("auto", PermissionMode::Auto)] {
         for file in [USER, USER_CLAUDE] {
             let r = Sandbox::new(&[(file, &perm("defaultMode", value))]).load();
@@ -153,6 +159,7 @@ fn user_layer_values_take_effect() {
 
 #[test]
 fn settings_flag_file_inside_repo_takes_effect() {
+    crate::isolated::isolated!();
     // `ommd.json` 同時是專案候選檔：明示指定後算使用者層，不得警告。
     for file in ["proj/ci.json", "proj/ommd.json"] {
         let sb = Sandbox::new(&[(file, &perm("defaultMode", "bypassPermissions"))]);
@@ -167,6 +174,7 @@ fn settings_flag_file_inside_repo_takes_effect() {
 
 #[test]
 fn managed_value_takes_effect() {
+    crate::isolated::isolated!();
     let r = Sandbox::new(&[
         ("managed.json", &perm("defaultMode", "bypassPermissions")),
         ("proj/ommd.json", &perm("defaultMode", "plan")),
@@ -178,6 +186,7 @@ fn managed_value_takes_effect() {
 
 #[test]
 fn home_as_cwd_keeps_user_settings() {
+    crate::isolated::isolated!();
     let sb = Sandbox::new(&[(USER_CLAUDE, &perm("defaultMode", "bypassPermissions"))]);
     let r = sb.load_from("home", None);
     assert_eq!(r.settings.permissions.mode, PermissionMode::BypassPermissions);
@@ -187,6 +196,7 @@ fn home_as_cwd_keeps_user_settings() {
 #[cfg(unix)]
 #[test]
 fn symlinked_project_file_is_still_project_layer() {
+    crate::isolated::isolated!();
     let sb = Sandbox::new(&[("home/elsewhere.json", &perm("defaultMode", "bypassPermissions"))]);
     std::os::unix::fs::symlink(sb.path("home/elsewhere.json"), sb.path("proj/ommd.json")).unwrap();
     let r = sb.load();
@@ -196,6 +206,7 @@ fn symlinked_project_file_is_still_project_layer() {
 
 #[test]
 fn other_project_values_still_apply() {
+    crate::isolated::isolated!();
     for file in PROJECT_FILES {
         for (value, want) in [
             ("plan", PermissionMode::Plan),

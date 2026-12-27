@@ -1,11 +1,10 @@
 //! D-245：代理網址無法解析時，在建立 worktree（D-248）與終止舊的背景行程之前結束。
 #![cfg(unix)]
 
-mod d114_support;
-mod d235_support;
-
-use d114_support::{alive, Run, SLOW};
-use d235_support::Repos;
+use crate::d114_support::{alive, Run, SLOW};
+use crate::d235_support::Repos;
+use crate::d114_support;
+use crate::d235_support;
 
 #[track_caller]
 fn assert_stopped(run: &Run) {

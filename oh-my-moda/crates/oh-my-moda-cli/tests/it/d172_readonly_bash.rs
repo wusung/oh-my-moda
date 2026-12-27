@@ -4,9 +4,9 @@
 //! 這裡確認接線：命令真的執行了，不該執行的沒有留下檔案。
 #![cfg(unix)]
 
-mod d148_support;
-use d148_support::*;
+use crate::d148_support::*;
 use serde_json::{json, Value};
+use crate::d148_support;
 
 fn bash(command: &str) -> (&'static str, Value) {
     ("bash", json!({ "command": command }))

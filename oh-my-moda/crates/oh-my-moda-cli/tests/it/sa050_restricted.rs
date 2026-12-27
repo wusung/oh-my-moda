@@ -3,10 +3,10 @@
 //! 以送往 127.0.0.1 stub 的請求與 stream-json 的 `system/init` 為準；隔離 HOME、假 token。
 #![cfg(unix)]
 
-mod d182_support;
-use d182_support::*;
+use crate::d182_support::*;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
+use crate::d182_support;
 
 /// 小寫集合；`Task` 與 `Agent` 視為同一工具（REQ-016 OQ-4）。
 fn set(names: &[String]) -> BTreeSet<String> {

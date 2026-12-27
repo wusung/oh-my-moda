@@ -1,10 +1,9 @@
 //! SA-323 × D-196：PreToolUse hook 的 `allow` 與 `updatedInput` 不能略過 Bash 的檔案規則（REQ-004 FR-004-07）。
 #![cfg(unix)]
 
-mod d196_support;
-
-use d196_support::{Case, decide, rewrite};
+use crate::d196_support::{Case, decide, rewrite};
 use serde_json::{Value, json};
+use crate::d196_support;
 
 const SECRET: &str = "TOPSECRET-VALUE";
 const RULE: &str = "Edit(secret.txt)";

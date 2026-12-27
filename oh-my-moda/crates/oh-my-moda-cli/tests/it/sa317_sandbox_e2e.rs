@@ -7,14 +7,12 @@
 //! 設 `OMMD_TEST_REQUIRE_BWRAP=1` 時改為失敗。
 #![cfg(target_os = "linux")]
 
-#[allow(dead_code)]
-mod sa314_support;
-
-use sa314_support::{bash, Env, Run};
+use crate::sa314_support::{bash, Env, Run};
 use serde_json::{json, Value};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use crate::sa314_support;
 
 const SECRET: &str = "TOPSECRET-SA317";
 const KINDS: [&str; 3] = ["enabled", "excluded", "allowWrite"];

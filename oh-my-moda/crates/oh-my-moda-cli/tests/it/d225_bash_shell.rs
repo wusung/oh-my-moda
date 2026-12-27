@@ -4,14 +4,12 @@
 //! 沒有 bash 時的行為見 `oh-my-moda-agent/tests/d225_without_bash.rs`；沙箱見 `sa093_sandbox_fs.rs`。
 #![cfg(target_os = "linux")]
 
-#[allow(dead_code)]
-mod sa314_support;
-
-use sa314_support::{bash, Env, Run};
+use crate::sa314_support::{bash, Env, Run};
 use serde_json::{json, Value};
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::Command;
+use crate::sa314_support;
 
 const BASH: &str = "/bin/bash";
 const ARRAY: &str = "[[ a == a ]] && arr=(1 2) && echo ${#arr[@]}";

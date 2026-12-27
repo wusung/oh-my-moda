@@ -12,8 +12,7 @@ use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
-mod common;
-
+use crate::common;
 struct Env {
     dir: TempDir,
     base_url: String,

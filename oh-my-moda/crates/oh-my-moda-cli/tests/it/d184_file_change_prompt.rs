@@ -2,12 +2,10 @@
 //! 差異演算法、寬度與各種讀不到的情況由 `oh-my-moda-agent` 的 `approval_prompt/file_change/tests.rs` 檢查。
 #![cfg(target_os = "linux")]
 
-#[allow(dead_code)]
-mod d184_support;
-
-use d184_support::*;
+use crate::d184_support::*;
 use serde_json::{json, Value};
 use std::os::unix::fs::symlink;
+use crate::d184_support;
 
 const PARTIAL: &str = "Not all content is shown — deny unless expected.";
 const REASON: &str = "Manual mode: per-call approval required";

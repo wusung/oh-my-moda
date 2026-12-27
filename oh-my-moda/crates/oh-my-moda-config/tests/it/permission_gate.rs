@@ -4,6 +4,7 @@
 use oh_my_moda_config::permission_gate::{render_gate_lines, GateState};
 use oh_my_moda_config::{PermissionMode, Settings, SettingsReport};
 use std::sync::Mutex;
+use crate::permission_gate;
 
 static ENV_LOCK: Mutex<()> = Mutex::new(());
 
@@ -34,6 +35,7 @@ fn load(file: &str, managed: Option<&str>) -> SettingsReport {
 
 #[test]
 fn bypass_gate_from_camel_case_key_ac173_01() {
+    crate::isolated::isolated!();
     let r = load(r#"{"permissions":{"mode":"BypassPermissions","disableBypassPermissionsMode":"disable"}}"#, None);
     assert!(r.settings.disable_bypass_gate.enabled);
     assert_eq!(r.settings.disable_bypass_gate.key.as_deref(), Some("permissions.disableBypassPermissionsMode"));
@@ -43,6 +45,7 @@ fn bypass_gate_from_camel_case_key_ac173_01() {
 
 #[test]
 fn auto_gate_from_top_level_key_ac173_03() {
+    crate::isolated::isolated!();
     let r = load(r#"{"disableAutoMode":"disable","permissions":{"mode":"Auto"}}"#, None);
     assert!(r.settings.disable_auto_gate.enabled);
     assert_eq!(r.settings.disable_auto_gate.key.as_deref(), Some("disableAutoMode"));
@@ -52,6 +55,7 @@ fn auto_gate_from_top_level_key_ac173_03() {
 
 #[test]
 fn auto_gate_from_permissions_alias_ac173_03() {
+    crate::isolated::isolated!();
     let r = load(r#"{"permissions":{"disableAutoMode":"disable"}}"#, None);
     assert!(r.settings.disable_auto_gate.enabled);
     assert_eq!(r.settings.disable_auto_gate.key.as_deref(), Some("permissions.disableAutoMode"));
@@ -59,6 +63,7 @@ fn auto_gate_from_permissions_alias_ac173_03() {
 
 #[test]
 fn managed_layer_any_true_wins_ac173_02() {
+    crate::isolated::isolated!();
     let r = load(r#"{"permissions":{"disableBypassPermissionsMode":false}}"#, Some(r#"{"permissions":{"disableBypassPermissionsMode":"disable"}}"#));
     assert!(r.settings.disable_bypass_gate.enabled, "file 層 false 不得解除 managed 層 disable");
     assert!(r.settings.disable_bypass_gate.source.as_deref().unwrap().ends_with("managed.json"));
@@ -66,6 +71,7 @@ fn managed_layer_any_true_wins_ac173_02() {
 
 #[test]
 fn ambiguous_value_fail_closed_with_value_in_warning_ac173_05() {
+    crate::isolated::isolated!();
     let r = load(r#"{"disableAutoMode":true}"#, None);
     assert!(r.settings.disable_auto_gate.enabled);
     assert!(r.warnings.iter().any(|w| w.contains("閘門鍵值 true") && w.contains("fail-closed")), "{:?}", r.warnings);
@@ -73,6 +79,7 @@ fn ambiguous_value_fail_closed_with_value_in_warning_ac173_05() {
 
 #[test]
 fn absent_or_false_keeps_gates_off_ac173_08() {
+    crate::isolated::isolated!();
     let r = load(r#"{"permissions":{"disableAutoMode":false}}"#, None);
     assert!(!r.settings.disable_bypass_gate.enabled);
     assert!(!r.settings.disable_auto_gate.enabled);
@@ -81,6 +88,7 @@ fn absent_or_false_keeps_gates_off_ac173_08() {
 
 #[test]
 fn render_gate_lines_ac173_10() {
+    crate::isolated::isolated!();
     let on = GateState { enabled: true, source: Some("/etc/m.json".into()), key: Some("disableAutoMode".into()) };
     let out = render_gate_lines(&GateState::default(), &on);
     assert_eq!(out, "閘門 disableBypassPermissionsMode：未啟用\n閘門 disableAutoMode：啟用（來源：/etc/m.json）\n");
@@ -93,6 +101,7 @@ fn gate_lines(r: &SettingsReport) -> Vec<&String> {
 /// AC-173-13：設定檔 `prompts: auto` 被 bypass 閘門擋下時有一行警告；同時要求 BypassPermissions 仍只有一行。
 #[test]
 fn prompts_auto_warns_once_ac173_13() {
+    crate::isolated::isolated!();
     let r = load(r#"{"permissions":{"prompts":"auto","disableBypassPermissionsMode":"disable"}}"#, None);
     let g = gate_lines(&r);
     assert_eq!(g.len(), 1, "{:?}", r.warnings);
@@ -108,6 +117,7 @@ fn prompts_auto_warns_once_ac173_13() {
 /// REQ-128 `permissions.denyInsteadOfPrompting`：設定載入層面。
 #[test]
 fn permissions_deny_instead_of_prompting_true_is_parsed() {
+    crate::isolated::isolated!();
     let r = load(
         r#"{"permissions":{"mode":"Manual","denyInsteadOfPrompting":true}}"#,
         Some(r#"{}"#),
@@ -133,6 +143,7 @@ fn permissions_deny_instead_of_prompting_true_is_parsed() {
 
 #[test]
 fn permissions_deny_instead_of_prompting_absent_defaults_false() {
+    crate::isolated::isolated!();
     let r = load(r#"{"permissions":{"mode":"Manual"}}"#, Some(r#"{}"#));
     assert!(!r.settings.permissions.deny_instead_of_prompting);
     assert!(!r.settings.permissions_fail_closed);
@@ -140,6 +151,7 @@ fn permissions_deny_instead_of_prompting_absent_defaults_false() {
 
 #[test]
 fn permissions_deny_instead_of_prompting_invalid_type_fail_closed() {
+    crate::isolated::isolated!();
     // AC-128-05：非布林 denyInsteadOfPrompting 必須在載入階段明確報錯，不得靜默接受。
     let r = load(r#"{"permissions":{"denyInsteadOfPrompting":"yes"}}"#, None);
     assert!(
@@ -213,6 +225,7 @@ fn auto_body(value: &str) -> String {
 /// AC：專案層 ommd.json disable 與使用者層 false 並存 → 閘門啟用，source 為 ommd.json。
 #[test]
 fn bypass_project_disable_user_false_d175() {
+    crate::isolated::isolated!();
     let r = load_sandbox(
         &[("ommd.json", &bypass_body("\"disable\""))],
         &[(".ommd/settings.json", &bypass_body("false"))],
@@ -234,6 +247,7 @@ fn bypass_project_disable_user_false_d175() {
 /// AC：使用者層 disable 與專案層 false 並存 → 閘門啟用（project false 不得解除 user disable），source 為使用者檔。
 #[test]
 fn bypass_user_disable_project_false_d175() {
+    crate::isolated::isolated!();
     let r = load_sandbox(
         &[("ommd.json", &bypass_body("false"))],
         &[(".ommd/settings.json", &bypass_body("\"disable\""))],
@@ -258,6 +272,7 @@ fn bypass_user_disable_project_false_d175() {
 /// AC：兩層皆 disable → 閘門啟用，source 為較高優先序的 project 層（ommd.json）。
 #[test]
 fn bypass_both_disable_source_higher_priority_d175() {
+    crate::isolated::isolated!();
     let r = load_sandbox(
         &[("ommd.json", &bypass_body("\"disable\""))],
         &[(".ommd/settings.json", &bypass_body("\"disable\""))],
@@ -279,6 +294,7 @@ fn bypass_both_disable_source_higher_priority_d175() {
 /// AC：兩層皆 false → 閘門不啟用，無閘門警告。
 #[test]
 fn bypass_both_false_off_d175() {
+    crate::isolated::isolated!();
     let r = load_sandbox(
         &[("ommd.json", &bypass_body("false"))],
         &[(".ommd/settings.json", &bypass_body("false"))],
@@ -297,6 +313,7 @@ fn bypass_both_false_off_d175() {
 /// AC：managed disable 與 project false 並存 → 閘門啟用，source 為 managed。
 #[test]
 fn bypass_managed_disable_project_false_d175() {
+    crate::isolated::isolated!();
     let r = load_sandbox(
         &[("ommd.json", &bypass_body("false"))],
         &[],
@@ -321,6 +338,7 @@ fn bypass_managed_disable_project_false_d175() {
 /// AC：managed false 與 project disable 並存 → 閘門啟用，source 為 project（managed false 不得解除）。
 #[test]
 fn bypass_managed_false_project_disable_d175() {
+    crate::isolated::isolated!();
     let r = load_sandbox(
         &[("ommd.json", &bypass_body("\"disable\""))],
         &[],
@@ -346,6 +364,7 @@ fn bypass_managed_false_project_disable_d175() {
 /// 需核准的 Bash 不會靜默執行）。以使用者層設 mode（project 層 mode 會被 D-117 移除）。
 #[test]
 fn bypass_gate_warns_on_bypass_permissions_request_d175() {
+    crate::isolated::isolated!();
     let r = load_sandbox(
         &[("ommd.json", r#"{"permissions":{"disableBypassPermissionsMode":"disable"}}"#)],
         &[(".ommd/settings.json", r#"{"permissions":{"mode":"BypassPermissions"}}"#)],
@@ -369,6 +388,7 @@ fn bypass_gate_warns_on_bypass_permissions_request_d175() {
 /// AC：auto 閘門（disableAutoMode）跨 project 與 local 層 any-true-wins。
 #[test]
 fn auto_project_disable_local_false_d175() {
+    crate::isolated::isolated!();
     let r = load_sandbox(
         &[("ommd.json", r#"{"disableAutoMode":"disable","permissions":{"mode":"Auto"}}"#)],
         &[(".claude/settings.local.json", r#"{"disableAutoMode":false}"#)],
@@ -398,6 +418,7 @@ fn auto_project_disable_local_false_d175() {
 /// AC：auto 閘門使用者層 disable 與專案層 false → 啟用，source 為使用者層。
 #[test]
 fn auto_user_disable_project_false_d175() {
+    crate::isolated::isolated!();
     let r = load_sandbox(
         &[("ommd.json", r#"{"disableAutoMode":false,"permissions":{"mode":"Auto"}}"#)],
         &[(".claude/settings.json", r#"{"disableAutoMode":"disable"}"#)],
@@ -422,6 +443,7 @@ fn auto_user_disable_project_false_d175() {
 /// AC：auto 閘門從 permissions.disableAutoMode 別名鍵（project 層）啟用。
 #[test]
 fn auto_permissions_alias_project_layer_d175() {
+    crate::isolated::isolated!();
     let r = load_sandbox(
         &[("ommd.json", r#"{"permissions":{"disableAutoMode":"disable","mode":"Auto"}}"#)],
         &[],
@@ -441,6 +463,7 @@ fn auto_permissions_alias_project_layer_d175() {
 /// AC：全部未設或全為 false 時行為不變（閘門關閉、無警告、mode 保持預設）。
 #[test]
 fn all_false_or_absent_behavior_unchanged_d175() {
+    crate::isolated::isolated!();
     let r = load_sandbox(
         &[("ommd.json", r#"{"permissions":{"disableBypassPermissionsMode":false,"disableAutoMode":false}}"#)],
         &[(".ommd/settings.json", r#"{"permissions":{"disableBypassPermissionsMode":false}}"#)],
@@ -461,6 +484,7 @@ fn all_false_or_absent_behavior_unchanged_d175() {
 /// AC：--settings（custom 層）source 指向該檔；managed 優先於 custom。
 #[test]
 fn bypass_custom_layer_source_and_managed_priority_d175() {
+    crate::isolated::isolated!();
     // custom（--settings）alone → source 為該檔
     let r = load(r#"{"permissions":{"disableBypassPermissionsMode":"disable"}}"#, None);
     assert!(r.settings.disable_bypass_gate.enabled);

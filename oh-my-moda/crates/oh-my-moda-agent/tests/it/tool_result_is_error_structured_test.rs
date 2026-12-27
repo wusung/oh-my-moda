@@ -14,6 +14,7 @@ use std::collections::HashMap;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use crate::tool;
 
 /// 第一輪回一個 bash 工具呼叫，第二輪回最終答案。
 struct OneToolCallModel {

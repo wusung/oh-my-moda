@@ -1,9 +1,9 @@
 //! D-148／REQ-298 AC-298-07～15：路徑寫法、起點、工具對應與警告。
 #![cfg(unix)]
 
-mod d148_support;
-use d148_support::*;
+use crate::d148_support::*;
 use serde_json::json;
+use crate::d148_support;
 
 fn denied(run: &Run) -> Vec<bool> {
     (0..run.results.len()).map(|i| run.denied(i)).collect()

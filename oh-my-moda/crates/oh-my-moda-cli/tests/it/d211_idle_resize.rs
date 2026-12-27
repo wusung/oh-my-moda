@@ -4,14 +4,13 @@
 //! D-252 的 CI 失敗也是這個順序：提示框以逐行樣式印出之後，終端才放大。
 #![cfg(target_os = "linux")]
 
-mod d214_support;
-mod d217_support;
-mod d252_support;
-
-use d214_support::stub::Stub;
-use d214_support::Term;
-use d217_support::Sandbox;
-use d252_support::*;
+use crate::d214_support::stub::Stub;
+use crate::d214_support::Term;
+use crate::d217_support::Sandbox;
+use crate::d252_support::*;
+use crate::d217_support;
+use crate::d252_support;
+use crate::d214_support;
 
 const SMALL: (u16, u16) = (80, 9);
 

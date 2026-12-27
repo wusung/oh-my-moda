@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use futures::Stream;
 use std::pin::Pin;
 use std::any::Any;
+use crate::tool;
 
 // Mock model for testing
 struct MockModel;

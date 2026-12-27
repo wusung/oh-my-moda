@@ -1,11 +1,10 @@
 //! D-151（REQ-299）：憑證類變數、顯示與錯誤訊息不外洩、缺少變數的警告。
 #![cfg(unix)]
 
-mod d151_support;
-
-use d151_support::{closed_port, http, stdio, Remote, Sandbox};
+use crate::d151_support::{closed_port, http, stdio, Remote, Sandbox};
 use oh_my_moda_config::env::SENSITIVE_ENV_VARS;
 use serde_json::{json, Map, Value};
+use crate::d151_support;
 
 const MISSING: &str = "Missing environment variables";
 

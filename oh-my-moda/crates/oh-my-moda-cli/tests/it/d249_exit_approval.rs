@@ -1,12 +1,10 @@
 //! D-249（REQ-189 FR-189-26，AC-189-24、25、31）：互動模式的核准，以及 `/clear` 後的 `keep`、`remove`。
 #![cfg(unix)]
 
-mod d114_support;
-mod d235_support;
-mod d251_support;
-
-use d235_support::*;
-use d251_support::*;
+use crate::d235_support::*;
+use crate::d251_support::*;
+use crate::d235_support;
+use crate::d251_support;
 
 const X: &str = "d2490000-0000-4000-8000-000000000002";
 const N1: &str = "proj/.claude/worktrees/worktree-n1";

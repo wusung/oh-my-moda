@@ -2,14 +2,13 @@
 //! 畫面與輸出也沒有展開後的值；信任並核准後，同一份設定會啟動、連線並代入值。
 #![cfg(unix)]
 
-mod d114_support;
-mod d151_support;
-
-use d114_support::pty::Pty;
-use d114_support::*;
-use d151_support::Remote;
+use crate::d114_support::pty::Pty;
+use crate::d114_support::*;
+use crate::d151_support::Remote;
 use serde_json::json;
 use std::time::Duration;
+use crate::d151_support;
+use crate::d114_support;
 
 const VALUE: &str = "FAKE-D114-VALUE";
 const ASK: &str = "選擇 [y/a/N]: ";

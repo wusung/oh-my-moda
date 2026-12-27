@@ -3,14 +3,13 @@
 //! worker 的環境由 stdio MCP 伺服器寫出（在模型請求之前啟動）；stub 收到 `SLOW` 時不回應，讓行程維持執行中。
 #![cfg(unix)]
 
-mod d114_support;
-mod d235_support;
-
-use d114_support::pty::Pty;
-use d114_support::{alive, wait_for, SLOW};
-use d235_support::Repos;
+use crate::d114_support::pty::Pty;
+use crate::d114_support::{alive, wait_for, SLOW};
+use crate::d235_support::Repos;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use crate::d114_support;
+use crate::d235_support;
 
 const USER: &str = "home/.ommd/settings.json";
 const PROXY_FORMAT: &str = "http://proxy.example.com:8080";

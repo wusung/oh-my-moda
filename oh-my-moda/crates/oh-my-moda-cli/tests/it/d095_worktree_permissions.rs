@@ -3,11 +3,9 @@
 //! 互動模式在 `d095_worktree_prompts.rs`；`run_streaming` 在 agent 的 `d095_streaming_worktree.rs`。
 #![cfg(unix)]
 
-mod d114_support;
-mod d235_support;
-
-use d235_support::*;
+use crate::d235_support::*;
 use serde_json::json;
+use crate::d235_support;
 
 const MODES: [&str; 5] = ["default", "acceptEdits", "plan", "dontAsk", "bypassPermissions"];
 const FORMATS: [&str; 2] = ["text", "stream-json"];

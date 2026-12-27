@@ -1,5 +1,5 @@
 //! D-201 測試的 `ommd -p` 執行：有逾時，並保留結束碼。
-use crate::harness::Env;
+use super::harness::Env;
 use std::fs::File;
 use std::process::Stdio;
 use std::time::{Duration, Instant};

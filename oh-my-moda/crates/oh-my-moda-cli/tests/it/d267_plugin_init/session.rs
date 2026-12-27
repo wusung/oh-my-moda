@@ -1,7 +1,7 @@
 //! AC-063-04、18：`init` 的產物在下一個會話可用，也能以 `plugin install` 安裝。
 
 use super::{init, DEMO};
-use crate::harness::Sandbox;
+use super::harness::Sandbox;
 #[path = "stub.rs"]
 mod stub;
 

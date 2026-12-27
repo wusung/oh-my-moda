@@ -1,9 +1,9 @@
 //! D-148／REQ-298 AC-298-01～06：PM 實測兩張表的每一格。
 #![cfg(unix)]
 
-mod d148_support;
-use d148_support::*;
+use crate::d148_support::*;
 use serde_json::json;
+use crate::d148_support;
 
 /// AC-298-01（表一）：每格單獨執行；全部跑完才一次列出沒擋下的格子。
 #[test]

@@ -4,6 +4,7 @@
 // argument-splitting logic in the tool.
 use oh_my_moda_agent::tool::{BashTool, Tool};
 use serde_json::json;
+use crate::tool;
 
 async fn run_bash(command: &str) -> serde_json::Value {
     let tool = BashTool::new();

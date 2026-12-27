@@ -1,6 +1,5 @@
 //! `/code-review` 指令整合測試（REQ-276 AC-276-01～03、05～07、09～12；SA-294）。
-mod code_review_common;
-
+#[path = "code_review_common/mod.rs"] mod code_review_common;
 use code_review_common::*;
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::code_review::args::{parse, MaxFindings};

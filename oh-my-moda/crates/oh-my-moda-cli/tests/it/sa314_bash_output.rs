@@ -3,12 +3,11 @@
 //! 以 127.0.0.1 stub 收到的請求判定模型實際看到的內容；HOME、工作目錄、sessions 與 TMPDIR 都是暫存目錄。
 #![cfg(unix)]
 
-mod sa314_support;
-
-use sa314_support::{bash, call, id_of, saved_path, Env, Run, OTHER_SESSION};
+use crate::sa314_support::{bash, call, id_of, saved_path, Env, Run, OTHER_SESSION};
 use serde_json::{json, Value};
 use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::Path;
+use crate::sa314_support;
 
 /// 輸出 `n` 個 `a`。
 fn repeat(n: usize) -> String {

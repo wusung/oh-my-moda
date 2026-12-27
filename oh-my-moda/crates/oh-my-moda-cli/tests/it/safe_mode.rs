@@ -2,8 +2,7 @@
 
 use assert_cmd::Command;
 use predicates::prelude::*;
-mod common;
-
+use crate::common;
 /// AC-051-01: `ommd --safe-mode --version` prints normal version info.
 #[test]
 fn safe_mode_version_shows_version() {

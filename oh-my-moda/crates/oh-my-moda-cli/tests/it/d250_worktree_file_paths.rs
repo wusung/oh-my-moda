@@ -2,16 +2,13 @@
 //! 以及互動模式中與核准的先後順序。
 #![cfg(unix)]
 
-mod d114_support;
-mod d235_support;
-#[allow(dead_code)]
-mod d248_support;
-mod d251_support;
-
-use d235_support::*;
-use d248_support::Bg;
-use d251_support::*;
+use crate::d235_support::*;
+use crate::d248_support::Bg;
+use crate::d251_support::*;
 use serde_json::json;
+use crate::d248_support;
+use crate::d235_support;
+use crate::d251_support;
 
 const SIDE: &str = "proj/.ommd-worktrees/side";
 

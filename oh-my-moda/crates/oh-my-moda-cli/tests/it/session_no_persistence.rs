@@ -1,8 +1,8 @@
 use assert_cmd::Command;
 use predicates::prelude::*;
-mod common;
 use std::fs;
 use std::path::Path;
+use crate::common;
 
 fn ommd(sessions_dir: &Path) -> Command {
     let mut cmd = Command::cargo_bin("ommd").unwrap();

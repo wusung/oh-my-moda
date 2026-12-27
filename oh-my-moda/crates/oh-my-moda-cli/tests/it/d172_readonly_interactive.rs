@@ -2,10 +2,9 @@
 #![cfg(target_os = "linux")]
 #![allow(dead_code)]
 
-mod d184_support;
-
-use d184_support::*;
+use crate::d184_support::*;
 use serde_json::json;
+use crate::d184_support;
 
 fn bash(command: &str) -> serde_json::Value {
     tool("bash", json!({ "command": command }))

@@ -1,10 +1,9 @@
 //! D-145（REQ-297 FR-297-06、AC-297-07）：任何設定檔都不能設的變數，以及會改變 ommd 讀檔位置的變數。
 #![cfg(unix)]
 
-mod d145_support;
-
-use d145_support::{bash_env, print, read_debug_log, sandbox, set, Layer, LAYERS, RUN};
+use crate::d145_support::{bash_env, print, read_debug_log, sandbox, set, Layer, LAYERS, RUN};
 use serde_json::{json, Map, Value};
+use crate::d145_support;
 
 /// 與產品清單分開寫，少了任何一個都會失敗。
 const BLOCKED: &[&str] = &[

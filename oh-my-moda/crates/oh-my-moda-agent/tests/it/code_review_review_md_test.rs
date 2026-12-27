@@ -1,6 +1,5 @@
 //! `/code-review` 載入並套用 REVIEW.md（REQ-110；SA-119）。
-mod code_review_common;
-
+#[path = "code_review_common/mod.rs"] mod code_review_common;
 use anyhow::Error;
 use code_review_common::{base_repo, commit, feature_repo, git, write};
 use futures::stream::{self, Stream};

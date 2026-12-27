@@ -2,12 +2,10 @@
 //! `EnterWorktreeTool` 的 `path` 必須是本庫登記的 linked worktree。
 #![cfg(unix)]
 
-mod d114_support;
-mod d235_support;
-
-use d235_support::*;
+use crate::d235_support::*;
 use serde_json::json;
 use std::process::Command;
+use crate::d235_support;
 
 const UNREGISTERED: &str = "is not a linked worktree of this repository";
 

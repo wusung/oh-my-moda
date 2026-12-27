@@ -1,11 +1,10 @@
 //! D-245（REQ-327 AC-327-09 的 P5、P6）：代理網址無法解析時結束，不改為直接連線。
 #![cfg(target_os = "linux")]
 
-mod network_support;
-
-use network_support::{Output, Sandbox, Session, Stub, REPLY};
+use crate::network_support::{Output, Sandbox, Session, Stub, REPLY};
 use serde_json::json;
 use std::os::unix::ffi::OsStrExt;
+use crate::network_support;
 
 const NAMES: [&str; 4] = ["https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY"];
 const FORMAT: &str = "http://proxy.example.com:8080";

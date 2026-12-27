@@ -3,13 +3,12 @@
 //! 在 PTY 上執行真正的 ommd；以標記檔判斷命令有沒有執行，以畫面模擬判斷有沒有殘留 `^[`。
 #![cfg(target_os = "linux")]
 
-mod d217_support;
-
-use d217_support::stub::*;
-use d217_support::*;
+use crate::d217_support::stub::*;
+use crate::d217_support::*;
 use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use crate::d217_support;
 
 /// 文字詢問：大小未知，以及終端放不下固定底部區。選單由 `sa355_approval_menu` 涵蓋。
 const SIZES: [Size; 2] = [None, Some((18, 8))];

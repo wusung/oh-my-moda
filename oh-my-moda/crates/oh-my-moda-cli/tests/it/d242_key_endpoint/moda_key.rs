@@ -1,6 +1,6 @@
 //! FR-184-09：moda 專用金鑰不得送往 `ANTHROPIC_BASE_URL`。
 
-use crate::support::{Output, Sandbox, A, IGNORED, M, O};
+use super::support::{Output, Sandbox, A, IGNORED, M, O};
 use serde_json::{json, Value};
 
 /// moda 專用金鑰的四種來源，與訊息中顯示的名稱。

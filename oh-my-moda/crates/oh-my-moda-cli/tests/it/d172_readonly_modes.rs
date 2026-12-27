@@ -1,12 +1,11 @@
 //! D-172：唯讀的 Bash 命令與 hook、`auto` 模式、PATH 中的同名檔、managed 規則（AC-304-09、12、15、20）。
 #![cfg(unix)]
 
-mod d196_support;
-
 use std::os::unix::fs::PermissionsExt;
 
-use d196_support::{rewrite, tool, Case};
+use crate::d196_support::{rewrite, tool, Case};
 use serde_json::{json, Value};
+use crate::d196_support;
 
 fn bash(command: &str) -> Value {
     json!({ "command": command })

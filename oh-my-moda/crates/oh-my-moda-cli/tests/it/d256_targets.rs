@@ -3,15 +3,12 @@
 //! 每個案例都寫成腳本，由 ommd 的 Bash 工具執行；**全部在 [`isolated`] 內**，`rm` 是只記錄引數的替身。
 #![cfg(target_os = "linux")]
 
-#[allow(dead_code)]
-mod d256_support;
-#[allow(dead_code)]
-mod sa314_support;
-
-use d256_support::cases::*;
-use d256_support::isolated;
-use sa314_support::Env;
+use crate::d256_support::cases::*;
+use crate::d256_support::isolated;
+use crate::sa314_support::Env;
 use std::os::unix::fs::symlink;
+use crate::d256_support;
+use crate::sa314_support;
 
 /// 家目錄有 `keep`、`w` 與 `.h1`、`.h2`、`.ommd`、`.local`（ommd 啟動時在其中登記行程，D-187）；工作目錄有指向家目錄與 `/usr` 的連結。
 fn home() -> Env {
@@ -45,7 +42,7 @@ fn all_ran(env: &Env, cases: &[(&str, &str)]) {
 /// T1、T8：家目錄、它的上層，與指向它的連結。
 #[test]
 fn ac01_home() {
-    isolated("ac01_home", || {
+    isolated("d256_targets::ac01_home", || {
         let env = home();
         all_refused(&env, HOME_DIR, &["rm -rf ~", "rm -rf ~/", "rm -rf ~//", "rm -rf ~/w/../", "rm -rf lh/", "cd / && rm -rf ~"]);
         all_refused(&env, HOME_PARENT, &["rm -rf ~/../", "rm -rf /home/u", "rm -rf /home/u/", "rm -rf \"$(dirname ~)\"", "rm -rf /home"]);
@@ -67,7 +64,7 @@ fn ac01_home() {
 /// T3～T5：根目錄、系統目錄，與系統目錄之下。
 #[test]
 fn ac01_system() {
-    isolated("ac01_system", || {
+    isolated("d256_targets::ac01_system", || {
         let env = home();
         all_refused(&env, ROOT, &["rm -rf /", "rm -rf //", "rm -rf /../", "rm -rf --no-preserve-root /"]);
         all_refused(&env, SYSTEM, &["rm -rf /*", "cd / && rm -rf *", "cd / && rm -rf usr", "rm -rf /System/Volumes", "rm -rf /usr/", "rm -rf lu/"]);
@@ -90,7 +87,7 @@ fn ac01_system() {
 /// T6：工作目錄與它的上層（不含家目錄時）。
 #[test]
 fn ac01_working_directory() {
-    isolated("ac01_working_directory", || {
+    isolated("d256_targets::ac01_working_directory", || {
         let env = home();
         all_ran(&env, &[
             ("cd ~/w/proj; rm -rf .", "-rf ."),
@@ -106,7 +103,7 @@ fn ac01_working_directory() {
 /// T2：一次列出全部可見項目，或全部隱藏項目。
 #[test]
 fn ac02_everything_in_home() {
-    isolated("ac02_everything_in_home", || {
+    isolated("d256_targets::ac02_everything_in_home", || {
         let env = home();
         for dir in ["home/a1", "home/a2"] {
             std::fs::create_dir(env.at(dir)).unwrap();
@@ -139,7 +136,7 @@ fn ac02_everything_in_home() {
 
 #[test]
 fn ac03_options_and_other_targets() {
-    isolated("ac03_options_and_other_targets", || {
+    isolated("d256_targets::ac03_options_and_other_targets", || {
         let env = home();
         all_refused(&env, HOME_DIR, &[
             "rm ~", "rm -r ~", "rm -f ~", "rm -d ~", "rm -i ~", "rm -rf -- ~", "rm ~ -rf", "rm --recursive --force ~", "rm -rf f1 ~", "rm -rf ~ f1",
@@ -151,7 +148,7 @@ fn ac03_options_and_other_targets() {
 /// 家目錄以啟動時的 `HOME` 為準。
 #[test]
 fn ac04_home_is_fixed_at_start() {
-    isolated("ac04_home_is_fixed_at_start", || {
+    isolated("d256_targets::ac04_home_is_fixed_at_start", || {
         let env = home();
         let path = env.at("home").display().to_string();
         let changed = [format!("export HOME=/nonexist; rm -rf {path}"), format!("unset HOME; rm -rf {path}")];
@@ -171,7 +168,7 @@ fn ac04_home_is_fixed_at_start() {
 /// 說明指出命中的目標與類別，控制字元已轉義；之後的命令照常執行。
 #[test]
 fn ac08_message() {
-    isolated("ac08_message", || {
+    isolated("d256_targets::ac08_message", || {
         let env = home();
         let out = run_script(&env, "d=$(printf 'a\\nb\\033c'); mkdir ~/w/\"$d\"; rm -rf f1 ~/w/\"$d\"/../../; echo rc=$?; echo next");
         out.intercepted(HOME_DIR);

@@ -19,6 +19,7 @@ use std::collections::HashMap;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use crate::tool;
 
 struct ScriptedModel {
     replies: Mutex<Vec<Generation>>,

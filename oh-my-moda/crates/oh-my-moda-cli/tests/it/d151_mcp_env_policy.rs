@@ -1,10 +1,9 @@
 //! D-151（REQ-299 AC-299-15）：`deniedMcpServers` 與實際連線使用同一份展開結果。
 #![cfg(unix)]
 
-mod d151_support;
-
-use d151_support::{http, stdio, Remote, Sandbox};
+use crate::d151_support::{http, stdio, Remote, Sandbox};
 use serde_json::{json, Value};
+use crate::d151_support;
 
 /// (規則的路徑, 不出現的伺服器, 仍出現的伺服器)；路徑接在 stub 網址之後。
 const URL_ROWS: &[(&str, &[&str], &[&str])] = &[

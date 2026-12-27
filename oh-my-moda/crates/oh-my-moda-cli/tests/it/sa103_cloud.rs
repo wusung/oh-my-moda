@@ -3,8 +3,8 @@
 
 use assert_cmd::Command;
 use predicates::prelude::*;
-mod common;
 use std::path::Path;
+use crate::common;
 
 const ID: &str = "75c1cee2-0ee3-4adc-86a9-e4e84c3d66b7";
 

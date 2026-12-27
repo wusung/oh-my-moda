@@ -3,10 +3,8 @@
 //! 互動模式在 `d249_exit_approval.rs`；`run_streaming` 在 agent 的 `d249_discard_needs_approval.rs`。
 #![cfg(unix)]
 
-mod d114_support;
-mod d235_support;
-
-use d235_support::*;
+use crate::d235_support::*;
+use crate::d235_support;
 
 const X: &str = "d2490000-0000-4000-8000-000000000003";
 const N1: &str = "proj/.claude/worktrees/worktree-n1";

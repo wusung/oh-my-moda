@@ -6,6 +6,7 @@
 use oh_my_moda_agent::tool::{BashTool, Tool};
 use serde_json::json;
 use std::time::{Duration, Instant};
+use crate::tool;
 
 /// Both tests set the same value, so the shared env var never races.
 fn set_one_second_timeout() {
@@ -35,6 +36,7 @@ impl Drop for Cleanup {
 
 #[tokio::test]
 async fn timeout_kills_grandchild() {
+    crate::isolated::isolated!();
     set_one_second_timeout();
     let tmp = tempfile::tempdir().unwrap();
     let pid_file = tmp.path().join("pid");
@@ -66,6 +68,7 @@ async fn timeout_kills_grandchild() {
 
 #[tokio::test]
 async fn normal_command_output_and_status_unchanged() {
+    crate::isolated::isolated!();
     set_one_second_timeout();
     let out = BashTool::new()
         .invoke(json!({ "command": "echo out; echo err >&2; exit 3" }))

@@ -4,14 +4,11 @@
 //! `PWN` 會換成每個呼叫各自的檔名，檔案存在就代表那一段執行了。
 #![cfg(target_os = "linux")]
 
-mod d148_support;
-#[allow(dead_code)]
-mod d182_support;
-#[allow(dead_code)]
-mod d184_support;
-
-use d148_support::{Env, Run};
+use crate::d148_support::{Env, Run};
 use serde_json::{json, Value};
+use crate::d184_support;
+use crate::d182_support;
+use crate::d148_support;
 
 /// `echo x a` 後面接其他命令的寫法（AC-153-14 未執行）。
 const CHAINED: [&str; 22] = [
@@ -194,7 +191,7 @@ fn ac15_unparsable_commands_are_refused_only_with_scoped_rules() {
 
 #[test]
 fn ac15_ask_prompts_once_when_interactive() {
-    use d184_support::{tool, tool_result, Sandbox, ASK};
+    use crate::d184_support::{tool, tool_result, Sandbox, ASK};
     for command in ["true && touch pwn", "echo $(touch pwn)", "echo 'a"] {
         let sb = Sandbox::new();
         let settings = sb.path("s.json");
@@ -319,7 +316,7 @@ fn refusals_say_which_segment_and_rule() {
 
 #[test]
 fn subagents_use_the_same_rules() {
-    use d182_support::{call, Env};
+    use crate::d182_support::{call, Env};
     let env = Env::new();
     let delegate = call("Agent", json!({"description": "d", "prompt": "probe", "subagent_type": "general-purpose"}));
     let bash = |c: &str| call("bash", json!({"command": c}));
@@ -335,7 +332,7 @@ fn subagents_use_the_same_rules() {
 /// auto 模式：deny 先判定，不送分類器。
 #[test]
 fn auto_mode_checks_deny_before_the_classifier() {
-    use d182_support::{call, Env};
+    use crate::d182_support::{call, Env};
     let env = Env::new();
     let settings = json!({"permissions": {"deny": ["Bash(touch *)"]}});
     let run = env.print(&["--permission-mode", "auto"], settings, vec![vec![call("bash", json!({"command": "echo x a && touch pwn"}))]]);

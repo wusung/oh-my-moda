@@ -2,8 +2,8 @@
 //! 因此以 bubblewrap 建立獨立的網路命名空間，在裡面重新執行本測試檔的 `inside_namespace`。
 //! 沒有 bubblewrap，或環境不允許建立命名空間時，印出原因後略過。
 
-use crate::moda_key::{assert_blocked, with_moda_key, SOURCES};
-use crate::support::{count, Sandbox, Stub, A, IGNORED, M};
+use super::moda_key::{assert_blocked, with_moda_key, SOURCES};
+use super::support::{count, Sandbox, Stub, A, IGNORED, M};
 use serde_json::json;
 use std::io::Write;
 use std::process::Command;
@@ -32,7 +32,7 @@ fn ac19_built_in_default_endpoint_gets_no_request() {
     let out = assert_cmd::Command::new("bwrap")
         .args(NAMESPACE)
         .arg(std::env::current_exe().unwrap())
-        .args(["--exact", "netns::inside_namespace", "--ignored", "--nocapture"])
+        .args(["--exact", "d242_key_endpoint::netns::inside_namespace", "--ignored", "--nocapture"])
         .env(MARK, "1")
         .timeout(Duration::from_secs(300))
         .output()

@@ -16,6 +16,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
+use crate::tool;
 
 /// 依序執行各命令，並記下每次請求的內容。
 struct Script {
@@ -43,6 +44,7 @@ impl Model for Script {
 
 #[tokio::test]
 async fn everything_follows_the_fallback() {
+    crate::isolated::isolated!();
     let choice = Search::default().choose();
     assert_eq!(choice.warnings, [NOT_FOUND]);
     shell::fix(choice.shell).unwrap();

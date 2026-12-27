@@ -1,10 +1,9 @@
 //! D-145（REQ-297 AC-297-01～04、08、09、11；REQ-051 AC-051-15、18）：設定檔 `env` 的層級、值與 safe mode。
 #![cfg(unix)]
 
-mod d145_support;
-
-use d145_support::{bash_env, models, print, read_debug_log, sandbox, set, t_x, Layer, Stub, LAYERS};
+use crate::d145_support::{bash_env, models, print, read_debug_log, sandbox, set, t_x, Layer, Stub, LAYERS};
 use serde_json::json;
+use crate::d145_support;
 
 const NOTICE: &str = "Safe mode: custom configuration is disabled";
 

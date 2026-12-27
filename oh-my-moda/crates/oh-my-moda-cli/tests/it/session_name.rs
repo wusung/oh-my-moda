@@ -24,8 +24,7 @@ use tempfile::TempDir;
 
 use assert_cmd::Command as AssertCommand;
 use predicates::prelude::*;
-
-mod common;
+use crate::common;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 

@@ -3,6 +3,7 @@
 use oh_my_moda_agent::tool::mcp_events::sink_if;
 use oh_my_moda_mcp::McpEvent;
 use serde_json::json;
+use crate::tool;
 
 #[test]
 fn sink_is_absent_when_subscriptions_are_off() {

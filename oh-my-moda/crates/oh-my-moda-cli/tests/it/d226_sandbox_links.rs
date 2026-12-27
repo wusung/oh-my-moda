@@ -4,15 +4,13 @@
 //! 沒有可用的沙箱時印出 `SKIPPED`，設 `OMMD_TEST_REQUIRE_BWRAP=1` 時改為失敗。
 #![cfg(target_os = "linux")]
 
-#[allow(dead_code)]
-mod sa314_support;
-
-use sa314_support::{bash, call, wait_for, Env, Run, Running};
+use crate::sa314_support::{bash, call, wait_for, Env, Run, Running};
 use serde_json::{json, Value};
 use std::io::Write;
 use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use crate::sa314_support;
 
 fn sandbox_problem() -> Option<String> {
     const PROBE: [&str; 11] =

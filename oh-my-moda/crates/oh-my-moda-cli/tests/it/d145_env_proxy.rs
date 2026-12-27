@@ -3,10 +3,9 @@
 //! 端點與代理都是本機 stub；代理收到請求而端點沒有直接收到，才算經過代理。
 #![cfg(target_os = "linux")]
 
-mod network_support;
-
-use network_support::{Output, Sandbox, Stub, REPLY};
+use crate::network_support::{Output, Sandbox, Stub, REPLY};
 use serde_json::{json, Value};
+use crate::network_support;
 
 /// 階段 A 生效的層與設定檔。
 const LAYERS: [(&str, &str); 4] = [

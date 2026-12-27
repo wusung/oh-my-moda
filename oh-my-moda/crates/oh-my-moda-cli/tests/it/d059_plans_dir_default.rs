@@ -10,6 +10,7 @@ use oh_my_moda_config::settings::{PermissionMode, Settings};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use crate::session;
 
 async fn write_plan(plans_directory: &str, session: &str) -> PathBuf {
     let mut settings = Settings::default();
@@ -30,6 +31,7 @@ fn canon(p: &Path) -> PathBuf {
 
 #[tokio::test]
 async fn d059_plans_dir_default_expands_home_and_matches_retention() {
+    crate::isolated::isolated!();
     let home = tempfile::tempdir().unwrap();
     let cwd = tempfile::tempdir().unwrap();
     // SAFETY: 本測試檔只有這一個測試，env／cwd 不會被同行程其他測試並行讀寫。

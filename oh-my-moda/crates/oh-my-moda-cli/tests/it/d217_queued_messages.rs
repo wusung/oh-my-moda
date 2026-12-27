@@ -4,13 +4,12 @@
 //! 在 PTY 上執行真正的 ommd，以 stub 收到的請求判定。不依賴 tmux。
 #![cfg(target_os = "linux")]
 
-mod d217_support;
-
-use d217_support::stub::*;
-use d217_support::*;
+use crate::d217_support::stub::*;
+use crate::d217_support::*;
 use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::Duration;
+use crate::d217_support;
 
 /// 排入一則 `queued`，並在輸入列留下草稿 `dr`。
 fn queue_and_draft(tui: &mut Tui) {

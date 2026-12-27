@@ -1,6 +1,6 @@
 //! AC-292-17 與 statusLine：需要終端機的情境，以真實 PTY 驗證。
 
-use crate::support::{model_json, Sandbox, ENDPOINT};
+use super::support::{model_json, Sandbox, ENDPOINT};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};

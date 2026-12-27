@@ -4,14 +4,13 @@
 //! `cargo test --test d114_git_matrix -- --nocapture` 會印出結果表。
 #![cfg(unix)]
 
-mod d114_support;
-
-use d114_support::pty::Pty;
-use d114_support::submodule::*;
-use d114_support::*;
+use crate::d114_support::pty::Pty;
+use crate::d114_support::submodule::*;
+use crate::d114_support::*;
 use oh_my_moda_agent::repo_git;
 use oh_my_moda_config::trust::{self, TrustLevel};
 use std::process::Command;
+use crate::d114_support;
 
 /// (名稱, 執行的資料夾, 參數)；`{n}` 換成不重複的名稱。參數與各呼叫點相同。
 const COMMANDS: &[(&str, &str, &[&str])] = &[

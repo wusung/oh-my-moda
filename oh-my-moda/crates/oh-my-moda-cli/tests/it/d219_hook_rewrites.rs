@@ -1,10 +1,9 @@
 //! D-219：串接命令經 hook 改寫後，依改寫後的命令逐段判定；核准工具的改寫不重驗（D-222）。
 #![cfg(target_os = "linux")]
 
-mod d196_support;
-
-use d196_support::{decide, rewrite, Case};
+use crate::d196_support::{decide, rewrite, Case};
 use serde_json::{json, Value};
+use crate::d196_support;
 
 const CHAINED: &str = "echo x a && touch m1";
 

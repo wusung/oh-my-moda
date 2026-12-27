@@ -1,9 +1,10 @@
-// Auto-generated — single integration test binary per crate (AGENTS.md 模組化規範, 2026-12-27).
-// 每個 mod 宣告對應 tests/it/ 下的一個測試檔，依字母序排列。
+//! 本 crate 的整合測試只編成這一個執行檔。會改變環境變數、目前目錄或全域狀態的測試用 `isolated!()`。
+//! 每個 mod 宣告對應 tests/it/ 下的一個測試檔，依字母序排列。
 
 mod bash_shell_test;
 mod builtin_tools_test;
 mod code_review_command_test;
+mod code_review_common;
 mod code_review_gh_test;
 mod code_review_review_md_test;
 mod copy_command_test;
@@ -27,6 +28,8 @@ mod d249_discard_needs_approval;
 mod d292_subagent_mcp_test;
 mod d293_agent_depth_limit;
 mod forward_subagent_test;
+#[path = "../../../oh-my-moda-config/tests/it/isolated.rs"]
+mod isolated;
 mod mcp_events_sink_test;
 mod mcp_session_test;
 mod memory_tool_test;

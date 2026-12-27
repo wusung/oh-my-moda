@@ -1,10 +1,9 @@
 //! D-114（FR-293-11）：未信任時，`/code-review` 的 git 不得執行 submodule 設定的程式。
 #![cfg(unix)]
 
-mod d114_support;
-
-use d114_support::submodule::superproject;
-use d114_support::*;
+use crate::d114_support::submodule::superproject;
+use crate::d114_support::*;
+use crate::d114_support;
 
 /// 未信任時不執行 `mark`，仍審查到 submodule 指標變更；已信任時會執行。
 #[track_caller]

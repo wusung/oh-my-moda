@@ -1,12 +1,11 @@
 //! D-187：ommd 執行期間登記使用過的目錄，供清理腳本判斷使用中（`/proc/<pid>/cwd` 已不可讀）。
 #![cfg(target_os = "linux")]
 
-mod d114_support;
-mod d235_support;
-
-use d114_support::pty::Pty;
-use d114_support::{alive, wait_for, Sandbox, READY};
-use d235_support::*;
+use crate::d114_support::pty::Pty;
+use crate::d114_support::{alive, wait_for, Sandbox, READY};
+use crate::d235_support::*;
+use crate::d114_support;
+use crate::d235_support;
 
 const X: &str = "d1870000-0000-4000-8000-000000000001";
 const N1: &str = "proj/.claude/worktrees/worktree-n1";

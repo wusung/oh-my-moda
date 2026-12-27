@@ -5,8 +5,7 @@
 
 use assert_cmd::Command;
 use predicates::prelude::*;
-mod common;
-
+use crate::common;
 const NIL_UUID: &str = "00000000-0000-0000-000000000000";
 
 fn ommd() -> Command {

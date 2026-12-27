@@ -87,6 +87,7 @@ fn install_fake_herdr() {
 
 #[test]
 fn test_list_instances_fake_herdr() {
+    crate::isolated::isolated!();
     let _guard = FAKE_HERDR_LOCK.lock().unwrap();
     install_fake_herdr();
     let instances = instance::list_instances();
@@ -106,6 +107,7 @@ fn test_list_instances_fake_herdr() {
 
 #[test]
 fn test_start_instance_fixed_label_fake_herdr() {
+    crate::isolated::isolated!();
     let _guard = FAKE_HERDR_LOCK.lock().unwrap();
     install_fake_herdr();
     let result = instance::start_instance("lead");
@@ -119,6 +121,7 @@ fn test_start_instance_fixed_label_fake_herdr() {
 
 #[test]
 fn test_start_instance_swe_label_fake_herdr() {
+    crate::isolated::isolated!();
     let _guard = FAKE_HERDR_LOCK.lock().unwrap();
     install_fake_herdr();
     let result = instance::start_instance("swe-123");
@@ -132,6 +135,7 @@ fn test_start_instance_swe_label_fake_herdr() {
 
 #[test]
 fn test_start_instance_invalid_label_no_herdr() {
+    crate::isolated::isolated!();
     let _guard = FAKE_HERDR_LOCK.lock().unwrap();
     install_fake_herdr();
     let result = instance::start_instance("invalid-label");
@@ -147,6 +151,7 @@ fn test_start_instance_invalid_label_no_herdr() {
 
 #[test]
 fn test_stop_instance_fake_herdr() {
+    crate::isolated::isolated!();
     let _guard = FAKE_HERDR_LOCK.lock().unwrap();
     install_fake_herdr();
     let result = instance::stop_instance("wD:pFAKE");
@@ -156,12 +161,14 @@ fn test_stop_instance_fake_herdr() {
 
 #[test]
 fn test_stop_instance_invalid_pane() {
+    crate::isolated::isolated!();
     let result = instance::stop_instance("invalid-pane");
     assert!(result.get("error").is_some());
 }
 
 #[test]
 fn test_restart_instance_fake_herdr() {
+    crate::isolated::isolated!();
     let _guard = FAKE_HERDR_LOCK.lock().unwrap();
     install_fake_herdr();
     let result = instance::restart_instance("wD:pFAKE");
@@ -174,6 +181,7 @@ fn test_restart_instance_fake_herdr() {
 
 #[test]
 fn test_logs_instance_fake_herdr() {
+    crate::isolated::isolated!();
     let _guard = FAKE_HERDR_LOCK.lock().unwrap();
     install_fake_herdr();
     let result = instance::logs_instance("wD:pFAKE");
@@ -189,6 +197,7 @@ fn test_logs_instance_fake_herdr() {
 
 #[test]
 fn test_logs_instance_invalid_pane() {
+    crate::isolated::isolated!();
     let result = instance::logs_instance("invalid-pane");
     assert!(result.get("error").is_some());
 }

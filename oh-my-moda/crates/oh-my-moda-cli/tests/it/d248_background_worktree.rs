@@ -2,17 +2,14 @@
 //! worktree，背景行程與 `respawn` 都在其中執行。
 #![cfg(unix)]
 
-mod d114_support;
-mod d235_support;
-#[allow(dead_code)]
-mod d251_support;
-#[allow(dead_code)]
-mod d248_support;
-
-use d114_support::{alive, SLOW};
-use d235_support::*;
-use d248_support::*;
-use d251_support::Chat;
+use crate::d114_support::{alive, SLOW};
+use crate::d235_support::*;
+use crate::d248_support::*;
+use crate::d251_support::Chat;
+use crate::d248_support;
+use crate::d114_support;
+use crate::d235_support;
+use crate::d251_support;
 
 const FOO: &str = "proj/.ommd-worktrees/foo";
 

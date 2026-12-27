@@ -1,6 +1,6 @@
 //! AC-292-10、11：各個入口都經同一個檢查；不需要模型的命令照常。
 
-use crate::support::{model_json, Sandbox, ENDPOINT, KEY};
+use super::support::{model_json, Sandbox, ENDPOINT, KEY};
 
 fn untrusted() -> Sandbox {
     let sb = Sandbox::new();

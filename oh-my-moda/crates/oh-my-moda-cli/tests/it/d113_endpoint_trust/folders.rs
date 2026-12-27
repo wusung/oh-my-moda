@@ -1,6 +1,6 @@
 //! AC-292-12、14、16：以真實 git repo 驗證信任清單的判定。
 
-use crate::support::{model_json, Sandbox, ENDPOINT, KEY};
+use super::support::{model_json, Sandbox, ENDPOINT, KEY};
 use std::path::Path;
 use std::process::Command;
 
@@ -17,7 +17,7 @@ fn git(dir: &Path, args: &[&str]) {
 }
 
 /// 在 `rel` 寫入專案設定並從該處執行。
-fn run_in(sb: &mut Sandbox, rel: &str) -> crate::support::Output {
+fn run_in(sb: &mut Sandbox, rel: &str) -> super::support::Output {
     sb.write(&format!("{rel}/ommd.json"), &model_json(ENDPOINT, ""));
     sb.cwd(rel);
     sb.run(&["-p", "hi"])

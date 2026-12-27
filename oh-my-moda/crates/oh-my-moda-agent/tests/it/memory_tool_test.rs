@@ -1,5 +1,6 @@
 use oh_my_moda_agent::tool::{MemoryTool, Tool};
 use serde_json::json;
+use crate::tool;
 
 #[tokio::test]
 async fn writes_memory_file_and_index() {

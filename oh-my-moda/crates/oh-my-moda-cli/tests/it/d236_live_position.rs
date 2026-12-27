@@ -3,15 +3,14 @@
 //! 在 PTY 上執行真正的 ommd，以模擬終端判定每次重繪後的畫面與捲動紀錄。
 #![cfg(target_os = "linux")]
 
-mod d214_support;
-mod d217_support;
-
-use d214_support::screen::Screen;
-use d214_support::stub::{Reply, Step, Stub};
-use d214_support::*;
-use d217_support::stub::bash;
-use d217_support::{Sandbox, CTRL_C, ESC, MENU_HINT};
+use crate::d214_support::screen::Screen;
+use crate::d214_support::stub::{Reply, Step, Stub};
+use crate::d214_support::*;
+use crate::d217_support::stub::bash;
+use crate::d217_support::{Sandbox, CTRL_C, ESC, MENU_HINT};
 use std::time::Duration;
+use crate::d217_support;
+use crate::d214_support;
 
 fn text(t: &str) -> Step {
     Step::Text(t.to_string())

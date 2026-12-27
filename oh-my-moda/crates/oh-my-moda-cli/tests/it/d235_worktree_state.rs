@@ -2,13 +2,11 @@
 //! 使用前驗證；不採信 repo 內的狀態檔。寫入目標與 `path` 的檢查在 `d235_worktree_paths.rs`。
 #![cfg(unix)]
 
-mod d114_support;
-mod d235_support;
-
-use d235_support::*;
+use crate::d235_support::*;
 use serde_json::{json, Value};
 use std::os::unix::fs::{symlink, PermissionsExt};
 use std::process::Command;
+use crate::d235_support;
 
 const X: &str = "11111111-2222-4333-8444-555555555555";
 const N1: &str = "proj/.claude/worktrees/worktree-n1";

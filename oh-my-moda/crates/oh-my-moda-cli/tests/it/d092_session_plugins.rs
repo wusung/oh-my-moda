@@ -5,11 +5,10 @@
 //! 印 `[debug] plugins: 已自動載入 '<name>'`，作為載入與否的觀察點
 //! （ommd 目前不把技能清單送進請求，見 docs/notes/swe/D-092.md）。
 
-mod common;
-
 use assert_cmd::Command;
 use std::path::Path;
 use tempfile::TempDir;
+use crate::common;
 
 const LOADED: &str = "[debug] plugins: 已自動載入 'd092-plugin'";
 

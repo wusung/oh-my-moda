@@ -3,10 +3,9 @@
 //! 以本機 stub 收到的請求判定主機與金鑰標頭。
 #![cfg(unix)]
 
-mod d145_support;
-
-use d145_support::{count, hosts, print, set, without_endpoint, Layer, Output, Sandbox, Stub, LAYERS, LEGACY_WARNING};
+use crate::d145_support::{count, hosts, print, set, without_endpoint, Layer, Output, Sandbox, Stub, LAYERS, LEGACY_WARNING};
 use serde_json::{json, Value};
+use crate::d145_support;
 
 const SHELL: &str = "FAKE-D145-SHELL";
 const FILE: &str = "FAKE-D145-FILE";

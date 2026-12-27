@@ -1,9 +1,9 @@
 //! D-148／REQ-298 AC-298-16～21：allow 不得因新比對而放寬。default 模式、`-p`。
 #![cfg(unix)]
 
-mod d148_support;
-use d148_support::*;
+use crate::d148_support::*;
 use serde_json::{json, Value};
+use crate::d148_support;
 
 /// 各檔案是否有寫入。
 fn written(env: &Env, permissions: Value, extra: &[&str], paths: &[&str]) -> Vec<bool> {

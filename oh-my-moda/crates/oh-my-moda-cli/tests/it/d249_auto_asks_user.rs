@@ -1,12 +1,10 @@
 //! AC-189-33（REQ-189 FR-189-13 `auto` 欄）：互動模式的 `auto` 由使用者核准，不經分類器。
 #![cfg(unix)]
 
-mod d114_support;
-mod d235_support;
-mod d251_support;
-
-use d235_support::*;
-use d251_support::*;
+use crate::d235_support::*;
+use crate::d251_support::*;
+use crate::d235_support;
+use crate::d251_support;
 
 const SIDE: &str = "proj/.ommd-worktrees/side";
 

@@ -2,12 +2,11 @@
 //! 不經 repo 內的連結進入專案外，也不在專案外建立任何內容。
 #![cfg(unix)]
 
-mod d114_support;
-
-use d114_support::pty::Pty;
-use d114_support::{Run, Sandbox, ENTER_NAME, ENTER_PATH, READY, THEN_EXIT, THEN_WRITE};
+use crate::d114_support::pty::Pty;
+use crate::d114_support::{Run, Sandbox, ENTER_NAME, ENTER_PATH, READY, THEN_EXIT, THEN_WRITE};
 use std::os::unix::fs::symlink;
 use std::process::Command;
+use crate::d114_support;
 
 const REFUSED_ENTER: &str = "Entering worktree outside .claude/worktrees/ not allowed";
 const REFUSED_CREATE: &str = "Refusing to create worktree";

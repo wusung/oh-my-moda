@@ -1,6 +1,6 @@
 //! FR-184-08：`ANTHROPIC_API_KEY`、`ANTHROPIC_AUTH_TOKEN` 只送往 Anthropic 的端點或 `ANTHROPIC_BASE_URL`。
 
-use crate::support::{count, Sandbox, Stub, A, A_TOKEN, CALL_BASH, IGNORED, LEGACY_WARNING, M, O};
+use super::support::{count, Sandbox, Stub, A, A_TOKEN, CALL_BASH, IGNORED, LEGACY_WARNING, M, O};
 use serde_json::{json, Value};
 
 const KEY: (&str, &str) = ("ANTHROPIC_API_KEY", A);

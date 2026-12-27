@@ -12,6 +12,7 @@ use oh_my_moda_config::settings::Settings;
 use oh_my_moda_model::moda::ModaModel;
 use serde_json::json;
 use std::sync::Arc;
+use crate::tool;
 
 fn test_agent() -> Agent {
     let settings = Settings::default();

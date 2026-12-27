@@ -1,6 +1,6 @@
 //! 獨立子命令：`ommd auth login`、`ommd setup-token`。
 
-use crate::term::{Term, KEY, KEY_PROMPT, LIST};
+use super::term::{Term, KEY, KEY_PROMPT, LIST};
 
 const SETUP_PROMPT: &str = "長效憑證（輸入不";
 

@@ -1,10 +1,9 @@
 //! D-114（FR-293-17）與 D-127（FR-062-06）：`respawn` 的信任判定與 `--all`。
 #![cfg(unix)]
 
-mod d114_support;
-
-use d114_support::pty::{Pty, ENTER};
-use d114_support::*;
+use crate::d114_support::pty::{Pty, ENTER};
+use crate::d114_support::*;
+use crate::d114_support;
 
 /// 紀錄為未信任、不含 `-p`、仍在執行。
 fn untrusted_running(sb: &Sandbox) -> String {

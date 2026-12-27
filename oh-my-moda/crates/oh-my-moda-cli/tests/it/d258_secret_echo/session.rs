@@ -1,6 +1,6 @@
 //! 互動會話的 `/login`。逐行輸出（終端大小未知）與固定底部區各測一次。
 
-use crate::term::{Term, KEY, KEY_PROMPT, LIST};
+use super::term::{Term, KEY, KEY_PROMPT, LIST};
 
 const SIZES: [Option<(u16, u16)>; 2] = [None, Some((100, 30))];
 

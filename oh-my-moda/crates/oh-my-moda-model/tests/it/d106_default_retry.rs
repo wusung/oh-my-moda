@@ -3,8 +3,7 @@
 //! AC-168-31：標示「兩條路徑」的案例以 [`PATHS`] 對 anthropic 與 moda 各跑一次。
 //! 等待與亂數由 [`FakeClock`] 注入，不真的等待；read timeout 案例的逾時設為 200 ms。
 
-mod d106_support;
-
+#[path = "d106_support/mod.rs"] mod d106_support;
 use d106_support::*;
 use oh_my_moda_model::error::{HttpStatusError, http_status_of};
 use oh_my_moda_model::retry::{original_message, parse_max_retries};

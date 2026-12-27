@@ -40,6 +40,7 @@ const CAMEL: [(&str, PermissionMode); 6] = [
 
 #[test]
 fn a_camel_case_values_parse() {
+    crate::isolated::isolated!();
     for (v, want) in CAMEL {
         let r = mode_of("mode", v);
         assert!(r.warnings.is_empty(), "{v}: warnings={:?}", r.warnings);
@@ -49,6 +50,7 @@ fn a_camel_case_values_parse() {
 
 #[test]
 fn b_legacy_pascal_case_values_still_parse() {
+    crate::isolated::isolated!();
     let legacy = [
         ("Manual", PermissionMode::Manual),
         ("Plan", PermissionMode::Plan),
@@ -67,6 +69,7 @@ fn b_legacy_pascal_case_values_still_parse() {
 
 #[test]
 fn c_default_mode_and_mode_keys_both_accepted() {
+    crate::isolated::isolated!();
     let r = mode_of("defaultMode", "acceptEdits");
     assert!(r.warnings.is_empty(), "warnings={:?}", r.warnings);
     assert_eq!(r.settings.permissions.mode, PermissionMode::AcceptEdits);
@@ -80,6 +83,7 @@ fn c_default_mode_and_mode_keys_both_accepted() {
 
 #[test]
 fn d_invalid_value_errors_with_valid_values() {
+    crate::isolated::isolated!();
     let err = PermissionMode::from_str_value("yolo").unwrap_err();
     for v in ["default", "acceptEdits", "plan", "bypassPermissions", "dontAsk", "auto"] {
         assert!(err.contains(&format!("'{v}'")), "missing {v}: {err}");
@@ -92,6 +96,7 @@ fn d_invalid_value_errors_with_valid_values() {
 
 #[test]
 fn e_cli_value_parser_accepts_bypass_permissions() {
+    crate::isolated::isolated!();
     // ommd `--permission-mode` 的 value_parser（args.rs parse_permission_mode）直接委派 from_str_value。
     assert_eq!(PermissionMode::from_str_value("bypassPermissions"), Ok(PermissionMode::BypassPermissions));
     assert_eq!(PermissionMode::from_str_value("manual"), Ok(PermissionMode::Manual));
@@ -100,6 +105,7 @@ fn e_cli_value_parser_accepts_bypass_permissions() {
 
 #[test]
 fn serialize_outputs_camel_case() {
+    crate::isolated::isolated!();
     for (v, mode) in CAMEL {
         assert_eq!(serde_json::to_value(mode).unwrap(), serde_json::json!(v));
     }

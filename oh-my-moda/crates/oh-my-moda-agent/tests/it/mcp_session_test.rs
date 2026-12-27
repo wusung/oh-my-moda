@@ -7,6 +7,7 @@ use oh_my_moda_mcp::McpTimeouts;
 use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::Duration;
+use crate::tool;
 
 const FAKE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../oh-my-moda-mcp/tests/fixtures/fake_mcp_server.py");
 

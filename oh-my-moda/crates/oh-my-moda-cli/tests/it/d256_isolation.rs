@@ -1,21 +1,18 @@
 //! D-256：確認測試的隔離環境有效，而且少一項保護就會中止（REQ-328「測試安全」）。
 #![cfg(target_os = "linux")]
 
-#[allow(dead_code)]
-mod d256_support;
-#[allow(dead_code)]
-mod sa314_support;
-
-use d256_support::{isolated, launch, skipped, take_records, Weaken, HOME};
-use sa314_support::{bash, Env};
+use crate::d256_support::{isolated, launch, skipped, take_records, Weaken, HOME};
+use crate::sa314_support::{bash, Env};
 use std::path::Path;
+use crate::d256_support;
+use crate::sa314_support;
 
 const BODY: &str = "D256-BODY-RAN";
 
 /// 隔離內看不到真實的家目錄；替身收到的引數完全相同；ommd 可以在裡面執行命令。
 #[test]
 fn programs_run_inside() {
-    isolated("programs_run_inside", || {
+    isolated("d256_isolation::programs_run_inside", || {
         println!("{BODY}");
         assert_eq!(std::fs::read_dir(HOME).unwrap().count(), 0);
         let homes: Vec<_> = std::fs::read_dir("/home").unwrap().map(|e| e.unwrap().path()).collect();
@@ -35,7 +32,7 @@ fn programs_run_inside() {
 /// 檔案系統可寫，或替身沒有生效時，在測試內容執行之前中止。
 #[test]
 fn a_missing_protection_aborts() {
-    if skipped("a_missing_protection_aborts") {
+    if skipped("d256_isolation::a_missing_protection_aborts") {
         return;
     }
     for (weaken, reason) in [
@@ -44,7 +41,7 @@ fn a_missing_protection_aborts() {
         (Weaken::RealRm, "替身沒有生效：/usr/bin/rm"),
         (Weaken::RealRmdir, "替身沒有生效：/usr/bin/rmdir"),
     ] {
-        let out = launch("programs_run_inside", weaken);
+        let out = launch("d256_isolation::programs_run_inside", weaken);
         let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
         assert!(!out.status.success(), "{weaken:?} 沒有中止：{text}");
         assert!(text.contains(&format!("中止，沒有執行測試內容：{reason}")), "{weaken:?}：{text}");

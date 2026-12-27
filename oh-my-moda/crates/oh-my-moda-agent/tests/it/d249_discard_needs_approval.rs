@@ -17,6 +17,7 @@ use std::path::Path;
 use std::pin::Pin;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
+use crate::tool;
 
 /// 第一輪要求捨棄變更，之後只回文字。
 struct Discard(Mutex<bool>);
@@ -63,6 +64,7 @@ async fn discard(mode: PermissionMode, streaming: bool) {
 /// 目前目錄與會話狀態屬於整個行程，因此只有一個測試。
 #[tokio::test]
 async fn changes_are_kept_without_approval() {
+    crate::isolated::isolated!();
     use PermissionMode::{AcceptEdits, Auto, BypassPermissions, DontAsk, Manual, Plan};
     state::bind(None);
     for mode in [Plan, DontAsk, Auto, Manual, AcceptEdits, BypassPermissions] {

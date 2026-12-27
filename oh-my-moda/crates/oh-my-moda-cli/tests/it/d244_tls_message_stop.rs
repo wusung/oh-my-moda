@@ -1,9 +1,7 @@
 //! D-244（REQ-327 AC-327-13）：端點送完 `message_stop` 後直接關閉 TCP，沒有送 TLS `close_notify`。
 #![cfg(target_os = "linux")]
 
-mod network_support;
-
-use network_support::{read_head, Sandbox, Session};
+use crate::network_support::{read_head, Sandbox, Session};
 use rcgen::{BasicConstraints, CertificateParams, IsCa, Issuer, KeyPair, KeyUsagePurpose};
 use rustls::pki_types::PrivatePkcs8KeyDer;
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
@@ -11,6 +9,7 @@ use std::io::Write;
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use crate::network_support;
 
 const EVENTS: &str = r#"data: {"type":"message_start","message":{"usage":{"input_tokens":1,"output_tokens":1}}}
 

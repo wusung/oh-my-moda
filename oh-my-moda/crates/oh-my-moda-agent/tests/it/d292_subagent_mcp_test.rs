@@ -16,6 +16,7 @@ use serde_json::{json, Value};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
+use crate::tool;
 
 const FAKE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../oh-my-moda-mcp/tests/fixtures/fake_mcp_server.py");
 const MAIN_MARK: &str = "D292_MAIN";
@@ -135,12 +136,14 @@ async fn subagent_tool_names(subagent_type: Option<&'static str>, custom_type_to
 
 #[tokio::test]
 async fn subagent_offers_parent_mcp_tools() {
+    crate::isolated::isolated!();
     let names = subagent_tool_names(None, None).await;
     assert!(names.iter().any(|n| n == "mcp__t__echo"), "子代理工具清單缺少父代理的 MCP 工具：{names:?}");
 }
 
 #[tokio::test]
 async fn subagent_type_whitelist_still_blocks_mcp_tools() {
+    crate::isolated::isolated!();
     // D-084：類型 tools 白名單外的 MCP 工具不得因接上父代理 MCP 而放寬。
     let names = subagent_tool_names(Some("d292-limited"), Some(r#"["read"]"#)).await;
     assert!(

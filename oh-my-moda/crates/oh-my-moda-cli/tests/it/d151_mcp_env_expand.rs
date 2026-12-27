@@ -1,10 +1,9 @@
 //! D-151（REQ-299）：MCP 設定的 `${VAR}`、`${VAR:-default}` 展開、變數來源與寫入。
 #![cfg(unix)]
 
-mod d151_support;
-
-use d151_support::{http, stdio, Remote, Sandbox};
+use crate::d151_support::{http, stdio, Remote, Sandbox};
 use serde_json::{json, Map, Value};
+use crate::d151_support;
 
 /// REQ-299 C1～C9、C11：(寫法, 結果)。
 const SYNTAX: &[(&str, &str)] = &[

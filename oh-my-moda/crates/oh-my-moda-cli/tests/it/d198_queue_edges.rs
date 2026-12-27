@@ -3,13 +3,12 @@
 //! 主要流程在 `d198_queue.rs`。
 #![cfg(unix)]
 
-mod d198_support;
-
-use d198_support::*;
+use crate::d198_support::*;
 
 /// D-199：排隊訊息在工作中送出時的說明前綴（FR-308-10）。
 const NOTE: &str = "（以下是使用者在工作中送來的新訊息，請在繼續時處理）";
 use std::time::Duration;
+use crate::d198_support;
 
 const SIZE: (u16, u16) = (100, 30);
 /// 選單的第一個選項；有草稿時沒有游標。

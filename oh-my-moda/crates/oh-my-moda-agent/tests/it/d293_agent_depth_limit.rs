@@ -107,6 +107,7 @@ fn sandbox() -> &'static (PathBuf, Mutex<()>) {
 
 #[tokio::test]
 async fn recursive_agent_calls_stop_at_depth_limit() {
+    crate::isolated::isolated!();
     let (_dir, lock) = sandbox();
     let _g = lock.lock().unwrap_or_else(|e| e.into_inner());
     let mut settings = Settings::default();

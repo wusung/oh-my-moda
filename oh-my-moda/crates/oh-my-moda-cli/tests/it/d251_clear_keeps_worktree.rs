@@ -3,12 +3,10 @@
 //! 互動模式 PTY。離開一律指 `action: "remove"`（AC-189-18）；`keep` 另見 `d249_exit_approval.rs`。
 #![cfg(unix)]
 
-mod d114_support;
-mod d235_support;
-mod d251_support;
-
-use d235_support::*;
-use d251_support::*;
+use crate::d235_support::*;
+use crate::d251_support::*;
+use crate::d235_support;
+use crate::d251_support;
 
 const X: &str = "d2510000-0000-4000-8000-000000000001";
 const N1: &str = "proj/.claude/worktrees/worktree-n1";

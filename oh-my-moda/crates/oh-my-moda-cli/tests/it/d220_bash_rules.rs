@@ -4,12 +4,10 @@
 //! 刪除的案例在 `d220_find_removal.rs`。
 #![cfg(target_os = "linux")]
 
-mod d148_support;
-#[allow(dead_code)]
-mod d182_support;
-
-use d148_support::{Env, Run};
+use crate::d148_support::{Env, Run};
 use serde_json::{json, Value};
+use crate::d182_support;
+use crate::d148_support;
 
 fn mark(i: usize) -> String {
     format!("pwn{i}")
@@ -134,7 +132,7 @@ fn ac23_command_line_rules_behave_the_same() {
 /// auto 模式：deny 先判定，不送分類器。
 #[test]
 fn auto_mode_checks_indirect_commands_before_the_classifier() {
-    use d182_support::{call, Env};
+    use crate::d182_support::{call, Env};
     let env = Env::new();
     let settings = json!({"permissions": {"deny": ["Bash(touch *)"]}});
     let run = env.print(&["--permission-mode", "auto"], settings, vec![vec![call("bash", json!({"command": "x=touch; $x pwn"}))]]);

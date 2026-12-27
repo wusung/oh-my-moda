@@ -82,6 +82,7 @@ async fn call(set: Option<&str>, tool: &str, list: RuleList) -> String {
 /// 環境變數與目前目錄屬於整個行程，因此只有一個測試。
 #[test]
 fn every_builtin_tool_obeys_bare_deny_and_ask() {
+    crate::isolated::isolated!();
     let tmp = tempfile::tempdir().unwrap();
     let skill = tmp.path().join(".claude/skills/probe");
     std::fs::create_dir_all(&skill).unwrap();

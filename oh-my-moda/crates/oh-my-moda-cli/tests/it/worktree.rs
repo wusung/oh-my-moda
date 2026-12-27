@@ -1,8 +1,8 @@
 use assert_cmd::Command;
 use predicates::prelude::*;
-mod common;
 use std::path::Path;
 use std::process::Command as StdCommand;
+use crate::common;
 
 fn init_repo() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();

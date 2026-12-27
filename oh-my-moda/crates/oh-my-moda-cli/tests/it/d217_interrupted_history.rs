@@ -3,13 +3,12 @@
 //! 一律以 stub 收到的「下一個請求」判定，不看內部狀態。
 #![cfg(target_os = "linux")]
 
-mod d217_support;
-
-use d217_support::stub::*;
-use d217_support::*;
+use crate::d217_support::stub::*;
+use crate::d217_support::*;
 use serde_json::{json, Value};
 use std::process::Stdio;
 use std::time::Duration;
+use crate::d217_support;
 
 const AUTO: &[&str] = &["--permission-prompts", "auto"];
 const KEYS: [&str; 2] = [ESC, CTRL_C];

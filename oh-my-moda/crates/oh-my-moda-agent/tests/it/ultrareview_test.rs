@@ -1,7 +1,6 @@
 //! `ommd ultrareview` 本機多代理審查（REQ-060 AC-060-03～09、12、13；SA-060）。
 //! 假模型依 prompt 的專責焦點辨識審查代理；假 `gh` 以 PATH 注入。
-mod code_review_common;
-
+#[path = "code_review_common/mod.rs"] mod code_review_common;
 use code_review_common::{commit, feature_repo, findings_from_diff, git};
 use futures::Stream;
 use oh_my_moda_agent::code_review::git::ReviewEnv;

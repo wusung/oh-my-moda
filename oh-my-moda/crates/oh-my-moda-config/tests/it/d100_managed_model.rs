@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 
 #[test]
 fn managed_model_object_merges_without_leaking_key() {
+    crate::isolated::isolated!();
     let dir = tempfile::tempdir().unwrap();
     let (managed, custom) = (dir.path().join("managed.json"), dir.path().join("custom.json"));
     let user = dir.path().join(".ommd/settings.json");

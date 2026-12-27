@@ -1,10 +1,9 @@
 //! D-245（REQ-327 AC-327-09 的 K5、K5b、K5c）：`ALL_PROXY` 無法解析時，只有要經過它的請求失敗。
 #![cfg(target_os = "linux")]
 
-mod network_support;
-
-use network_support::{Sandbox, Session, Stub, REPLY};
+use crate::network_support::{Sandbox, Session, Stub, REPLY};
 use serde_json::json;
+use crate::network_support;
 
 const NAMES: [&str; 2] = ["ALL_PROXY", "all_proxy"];
 const FORMAT: &str = "http://proxy.example.com:8080";

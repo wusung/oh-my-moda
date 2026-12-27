@@ -3,10 +3,9 @@
 //! (c) `/resume` 無參數維持選單；(d) 名稱精確比對（大小寫、前綴都不算）。
 #![cfg(unix)]
 
-#[path = "d124_support/mod.rs"]
-mod support;
 
-use support::*;
+use crate::d124_support::*;
+use crate::d124_support;
 
 /// (a) `/resume done` 切到名為 `done` 的會話，上分隔線結尾為 ` done ─`，之後的請求帶舊會話歷史。
 #[test]

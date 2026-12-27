@@ -2,10 +2,9 @@
 //! ommd's Write, Edit and Read; scripts reading `.tool_input.path` keep working.
 #![cfg(unix)]
 
-mod d183_support;
-
-use d183_support::Project;
+use crate::d183_support::Project;
 use serde_json::{Value, json};
+use crate::d183_support;
 
 const ALLOW: [&str; 2] = ["--allowedTools", "Write,Edit,Read"];
 

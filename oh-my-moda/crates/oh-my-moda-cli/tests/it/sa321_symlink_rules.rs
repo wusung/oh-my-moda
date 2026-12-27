@@ -1,9 +1,9 @@
 //! SA-321／REQ-298 階段 B（FR-298-07）：路徑規則同時比對要求的路徑與連結指向的實際檔案。
 #![cfg(unix)]
 
-mod d148_support;
-use d148_support::*;
+use crate::d148_support::*;
 use serde_json::{json, Value};
+use crate::d148_support;
 
 const APPROVER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/d183_approver.py");
 

@@ -13,6 +13,7 @@ fn new_tool() -> AgentTool {
 
 #[test]
 fn test_validate_args_missing_required_fields() {
+    crate::isolated::isolated!();
     let tool = new_tool();
 
     // Missing description
@@ -36,6 +37,7 @@ fn test_validate_args_missing_required_fields() {
 
 #[test]
 fn test_validate_args_invalid_subagent_type() {
+    crate::isolated::isolated!();
     let tool = new_tool();
 
     let args = json!({
@@ -51,6 +53,7 @@ fn test_validate_args_invalid_subagent_type() {
 
 #[test]
 fn test_validate_args_invalid_model() {
+    crate::isolated::isolated!();
     let tool = new_tool();
 
     let args = json!({
@@ -66,6 +69,7 @@ fn test_validate_args_invalid_model() {
 
 #[test]
 fn test_validate_args_invalid_effort() {
+    crate::isolated::isolated!();
     let tool = new_tool();
 
     let args = json!({
@@ -81,6 +85,7 @@ fn test_validate_args_invalid_effort() {
 
 #[test]
 fn test_validate_args_invalid_isolation() {
+    crate::isolated::isolated!();
     let tool = new_tool();
 
     let args = json!({
@@ -96,6 +101,7 @@ fn test_validate_args_invalid_isolation() {
 
 #[test]
 fn test_validate_args_valid() {
+    crate::isolated::isolated!();
     let tool = new_tool();
 
     let args = json!({
@@ -113,6 +119,7 @@ fn test_validate_args_valid() {
 // 違規 → 拒絕 spawn，錯誤含允許清單；未注入 settings 時維持既有行為。
 #[test]
 fn test_validate_args_subagent_model_rejected_by_policy() {
+    crate::isolated::isolated!();
     use oh_my_moda_config::model_policy::{MatchMode, ModelPolicy};
 
     // 固定別名解析結果（= 字面值），避免外部 OMMD_DEFAULT_*_MODEL 影響判定；

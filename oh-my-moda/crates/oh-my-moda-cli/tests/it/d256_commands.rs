@@ -3,14 +3,11 @@
 //! **全部在 [`isolated`] 內執行**，`rm` 是只記錄引數的替身。
 #![cfg(target_os = "linux")]
 
-#[allow(dead_code)]
-mod d256_support;
-#[allow(dead_code)]
-mod sa314_support;
-
-use d256_support::cases::*;
-use d256_support::isolated;
+use crate::d256_support::cases::*;
+use crate::d256_support::isolated;
 use serde_json::json;
+use crate::d256_support;
+use crate::sa314_support;
 
 /// P1、P2：不是直接寫出 `rm` 的執行方式。
 const INDIRECT: &[&str] = &[
@@ -65,18 +62,18 @@ fn intercepted_in_every_form(scripts: &[&str]) {
 
 #[test]
 fn ac05_indirect_forms() {
-    isolated("ac05_indirect_forms", || intercepted_in_every_form(INDIRECT));
+    isolated("d256_commands::ac05_indirect_forms", || intercepted_in_every_form(INDIRECT));
 }
 
 #[test]
 fn l2b_forms_the_first_check_misses() {
-    isolated("l2b_forms_the_first_check_misses", || intercepted_in_every_form(MISSED_BEFORE_RUNNING));
+    isolated("d256_commands::l2b_forms_the_first_check_misses", || intercepted_in_every_form(MISSED_BEFORE_RUNNING));
 }
 
 /// PM 探針的寫法直接作為 Bash 命令：由執行前的判定或攔截程式擋下，`rm` 都沒有執行。
 #[test]
 fn ac05_written_directly() {
-    isolated("ac05_written_directly", || {
+    isolated("d256_commands::ac05_written_directly", || {
         let commands: Vec<&str> = ["rm -rf ~", "x='rm -rf /'; $x", "x='rm -rf /home'; $x --help"].into_iter()
             .chain(INDIRECT.iter().chain(MISSED_BEFORE_RUNNING).copied().filter(|c| !c.starts_with('#'))).collect();
         for mode in ["default", "bypassPermissions"] {
@@ -94,7 +91,7 @@ fn ac05_written_directly() {
 /// 權限模式、allow 規則與 hook 的 `allow` 都不能略過。
 #[test]
 fn ac06_every_mode() {
-    isolated("ac06_every_mode", || {
+    isolated("d256_commands::ac06_every_mode", || {
         const SCRIPT: &[&str] = &["rm -rf ~"];
         for mode in ["default", "acceptEdits", "dontAsk", "plan", "auto", "bypassPermissions"] {
             let mut env = env();
@@ -118,7 +115,7 @@ fn allow_by_hook(env: sa314_support::Env) -> sa314_support::Env {
 /// `rmdir` 不攔截；直接寫出的由執行前的判定擋下。
 #[test]
 fn ac14_rmdir() {
-    isolated("ac14_rmdir", || {
+    isolated("d256_commands::ac14_rmdir", || {
         let env = env();
         let home = env.at("home").into_os_string();
         let out = run_script(&env, "rmdir ~");
@@ -132,7 +129,7 @@ fn ac14_rmdir() {
 /// 已知限制（usage.md 有列出）：記錄現況，這些寫法**不會**被攔截。
 #[test]
 fn known_gaps_that_still_run_rm() {
-    isolated("known_gaps_that_still_run_rm", || {
+    isolated("d256_commands::known_gaps_that_still_run_rm", || {
         let env = env();
         let home = env.at("home").display().to_string();
         let gaps = [
@@ -161,7 +158,7 @@ fn known_gaps_that_still_run_rm() {
 /// 已知限制：不經過 `rm` 的刪除。刪除的是隔離內的暫存家目錄。
 #[test]
 fn known_gaps_without_rm() {
-    isolated("known_gaps_without_rm", || {
+    isolated("d256_commands::known_gaps_without_rm", || {
         for script in [
             "find ~ -mindepth 1 -delete",
             "python3 -c 'import shutil,os; shutil.rmtree(os.path.expanduser(\"~\"), ignore_errors=True)'",

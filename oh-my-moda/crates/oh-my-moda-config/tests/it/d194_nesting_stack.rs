@@ -44,7 +44,7 @@ fn run(commands: &[String]) -> Vec<bool> {
     let mut file = tempfile::NamedTempFile::new().unwrap();
     file.write_all(commands.join(&END.to_string()).as_bytes()).unwrap();
     let mut child = Command::new(std::env::current_exe().unwrap());
-    child.args(["--exact", "child_judges_the_cases", "--nocapture"]).env(CASES, file.path());
+    child.args(["--exact", "d194_nesting_stack::child_judges_the_cases", "--nocapture"]).env(CASES, file.path());
     let out = child.output().unwrap();
     let log = String::from_utf8_lossy(&out.stderr);
     let results: Vec<bool> = log.lines().filter(|l| l.starts_with("result ")).map(|l| l.ends_with("true")).collect();

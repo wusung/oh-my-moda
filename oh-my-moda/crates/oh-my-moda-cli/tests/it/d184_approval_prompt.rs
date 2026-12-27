@@ -2,10 +2,9 @@
 //! `oh-my-moda-agent` 的 `approval_prompt/tests.rs` 檢查。
 #![cfg(target_os = "linux")]
 
-mod d184_support;
-
-use d184_support::*;
+use crate::d184_support::*;
 use serde_json::{json, Value};
+use crate::d184_support;
 
 const GONE: &str = "The start of this prompt may have scrolled out of reach — deny if you cannot see it.";
 const PARTIAL: &str = "Not all content is shown — deny unless expected.";
@@ -278,7 +277,7 @@ fn child(sb: &Sandbox, prompt_tool: bool) -> std::process::Command {
         config["mcpServers"]["ap"] = json!({"command": "python3", "args": ["-I", approver], "env": env});
     }
     let mut cmd = sb.command(std::env::current_exe().unwrap().to_str().unwrap());
-    cmd.args(["--exact", "global_arguments_child", "--ignored", "--nocapture"])
+    cmd.args(["--exact", "d184_approval_prompt::global_arguments_child", "--ignored", "--nocapture"])
         .env("D184_MCP", config.to_string())
         .env("D184_PORT", sb.port().to_string());
     if prompt_tool {

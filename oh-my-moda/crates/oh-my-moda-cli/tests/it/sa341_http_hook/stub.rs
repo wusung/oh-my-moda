@@ -1,5 +1,5 @@
 //! SA-341 HTTP hook 測試用的本機 stub（hook 服務與 proxy）與有逾時的 ommd 執行。
-use crate::harness::Env;
+use super::harness::Env;
 use serde_json::{Value, json};
 use std::fs::File;
 use std::io::{Read, Write};

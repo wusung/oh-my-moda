@@ -3,9 +3,9 @@
 //! 一律使用 127.0.0.1 stub、假 token 與暫存目錄；會改檔的命令只碰該目錄內的檔案。
 #![cfg(unix)]
 
-mod d148_support;
-use d148_support::*;
+use crate::d148_support::*;
 use serde_json::{json, Value};
+use crate::d148_support;
 
 const READ_RULES: [&str; 2] = ["Read(secret.txt)", "Read(secrets/**)"];
 

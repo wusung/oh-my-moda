@@ -33,6 +33,7 @@ fn auto_mode_warnings(r: &SettingsReport) -> Vec<&String> {
 /// (a) Claude Code 格式（字串陣列）解析成功、無警告、規則字串可取得。
 #[test]
 fn d044_string_rules_parse_without_warning() {
+    crate::isolated::isolated!();
     let r = load(r#"{"autoMode":{"environment":["Trusted repo: github.com/acme"],"soft_deny":["Never push to main"]}}"#);
     assert!(auto_mode_warnings(&r).is_empty(), "{:?}", r.warnings);
     let v = serde_json::to_value(&r.settings.auto_mode).unwrap();
@@ -43,6 +44,7 @@ fn d044_string_rules_parse_without_warning() {
 /// (b) 舊 struct 格式（label／tool／pattern）仍可讀，輸出轉成字串規則。
 #[test]
 fn d044_legacy_struct_rules_still_read_as_text() {
+    crate::isolated::isolated!();
     let r = load(r#"{"autoMode":{"allow":[{"label":"bash:ls","description":"唯讀 ls","tool":"bash","pattern":"ls *"}]}}"#);
     assert!(auto_mode_warnings(&r).is_empty(), "{:?}", r.warnings);
     let v = serde_json::to_value(&r.settings.auto_mode).unwrap();
@@ -56,6 +58,7 @@ fn d044_legacy_struct_rules_still_read_as_text() {
 /// (c) 混合陣列中一個壞元素只略過該元素並警告（指出分類與索引），其他規則照常生效。
 #[test]
 fn d044_bad_element_skipped_others_kept() {
+    crate::isolated::isolated!();
     let r = load(r#"{"autoMode":{"soft_deny":["Never push to main",42,"Never force push"],"allow":["Read files"]}}"#);
     let warns = auto_mode_warnings(&r);
     assert_eq!(warns.len(), 1, "{:?}", r.warnings);
@@ -68,6 +71,7 @@ fn d044_bad_element_skipped_others_kept() {
 /// (d) 內建預設（`auto-mode defaults` 的資料來源）序列化為字串陣列。
 #[test]
 fn d044_defaults_serialize_as_string_arrays() {
+    crate::isolated::isolated!();
     let v = serde_json::to_value(default_auto_mode_settings()).unwrap();
     for key in ["environment", "allow", "soft_deny", "hard_deny"] {
         let arr = v[key].as_array().unwrap_or_else(|| panic!("{key} 應為陣列"));

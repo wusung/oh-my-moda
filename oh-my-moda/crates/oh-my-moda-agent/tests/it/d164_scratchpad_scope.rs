@@ -18,6 +18,7 @@ use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
+use crate::tool;
 
 /// 第一輪呼叫一次指定工具，之後只回文字。
 struct ScriptedModel {

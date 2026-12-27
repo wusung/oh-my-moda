@@ -1,7 +1,7 @@
 //! AC-063-18「名稱與覆寫」：已有 `.claude-plugin/` 時不改動任何檔案；失敗時原內容完整。
 
 use super::{files, init, manifest, snapshot, DEMO};
-use crate::harness::Sandbox;
+use super::harness::Sandbox;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::{symlink, PermissionsExt};
 

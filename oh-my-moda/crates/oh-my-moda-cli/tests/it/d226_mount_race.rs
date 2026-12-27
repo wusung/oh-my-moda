@@ -4,14 +4,12 @@
 //! 另一個會話的可寫範圍可能涵蓋本會話的目錄。跳過條件同 `d226_sandbox_links`。
 #![cfg(target_os = "linux")]
 
-#[allow(dead_code)]
-mod sa314_support;
-
-use sa314_support::{bash, Env, Run};
+use crate::sa314_support::{bash, Env, Run};
 use serde_json::{json, Value};
 use std::io::Write;
 use std::os::unix::fs::{symlink, PermissionsExt};
 use std::process::Command;
+use crate::sa314_support;
 
 fn has_sandbox(test: &str) -> bool {
     const PROBE: [&str; 11] =

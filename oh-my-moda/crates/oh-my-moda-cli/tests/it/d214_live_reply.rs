@@ -3,14 +3,13 @@
 //! 在 PTY 上執行真正的 ommd；「一次送完」的基準是同一份文字以非串流 JSON 回覆的畫面。
 #![cfg(target_os = "linux")]
 
-mod d214_support;
-mod d217_support;
-
-use d214_support::stub::{Random, Reply, Step, Stub};
-use d214_support::*;
-use d217_support::stub::bash;
-use d217_support::{Sandbox, CTRL_C, ESC, MENU_HINT};
+use crate::d214_support::stub::{Random, Reply, Step, Stub};
+use crate::d214_support::*;
+use crate::d217_support::stub::bash;
+use crate::d217_support::{Sandbox, CTRL_C, ESC, MENU_HINT};
 use std::time::{Duration, Instant};
+use crate::d217_support;
+use crate::d214_support;
 
 const SIZE: (u16, u16) = (100, 40);
 /// REQ-315 探針 `stub.py` 的 RUNALL 內容。

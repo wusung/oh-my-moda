@@ -199,7 +199,7 @@ fn process_exit_kills_lingering_server() {
     if run_as_child() {
         return;
     }
-    exit_scenario("process_exit_kills_lingering_server", "exit-linger");
+    exit_scenario("shutdown_test::process_exit_kills_lingering_server", "exit-linger");
 }
 
 #[test]
@@ -208,7 +208,7 @@ fn process_exit_kills_server_that_ignores_sigterm() {
         return;
     }
     exit_scenario(
-        "process_exit_kills_server_that_ignores_sigterm",
+        "shutdown_test::process_exit_kills_server_that_ignores_sigterm",
         "exit-stubborn",
     );
 }
@@ -220,7 +220,7 @@ fn sigterm_kills_lingering_server() {
     }
     let dir = tempfile::tempdir().unwrap();
     let mut child = spawn_child(
-        "sigterm_kills_lingering_server",
+        "shutdown_test::sigterm_kills_lingering_server",
         "signal-linger",
         dir.path(),
     );

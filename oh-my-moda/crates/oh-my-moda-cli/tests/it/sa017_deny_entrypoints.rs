@@ -6,9 +6,9 @@
 //! agent-prompt 走 OpenAI 相容格式（`function.name`），forward-subagent 走 Anthropic 格式（`name`），兩種都要讀。
 #![cfg(unix)]
 
-mod d182_support;
-use d182_support::*;
+use crate::d182_support::*;
 use serde_json::{json, Value};
+use crate::d182_support;
 
 /// 第 0 次請求送出的工具名稱（兩種請求格式）；必須至少有一個工具，否則對照組無意義。
 fn offered(run: &Run) -> Vec<String> {

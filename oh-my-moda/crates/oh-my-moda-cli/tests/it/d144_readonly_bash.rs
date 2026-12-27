@@ -1,10 +1,9 @@
 //! D-144 與 D-172：唯讀的 Bash 命令免詢問，但先受工具名稱含 `*` 的規則與 `Read` 規則的各種寫法限制。
 #![cfg(unix)]
 
-mod d196_support;
-
-use d196_support::{each, Case, Run};
+use crate::d196_support::{each, Case, Run};
 use serde_json::{json, Value};
+use crate::d196_support;
 
 const MODES: [&str; 5] = ["default", "acceptEdits", "plan", "dontAsk", "bypassPermissions"];
 

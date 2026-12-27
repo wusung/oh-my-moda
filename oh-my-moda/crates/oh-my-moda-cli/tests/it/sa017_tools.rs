@@ -4,11 +4,11 @@
 //! 不寫主機路徑。預期在未修正的程式上多數失敗（L2～L5 必須先失敗）。
 #![cfg(unix)]
 
-mod d182_support;
-use d182_support::*;
+use crate::d182_support::*;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::path::Path;
+use crate::d182_support;
 
 /// 送往模型的工具名稱（小寫，`Task` 與 `Agent` 視為同一個，依 REQ-016 OQ-4）。
 fn set(names: &[String]) -> BTreeSet<String> {

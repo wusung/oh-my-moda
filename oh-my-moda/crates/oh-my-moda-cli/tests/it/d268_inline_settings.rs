@@ -1,15 +1,13 @@
 //! D-268（安全）：`--settings` 的行內 JSON 存成會話專用的檔案，不共用固定的路徑。
 #![cfg(unix)]
 
-mod d114_support;
-mod d235_support;
-#[allow(dead_code)]
-mod d248_support;
-
-use d114_support::{alive, wait_for, SLOW};
-use d235_support::*;
-use d248_support::*;
+use crate::d114_support::{alive, wait_for, SLOW};
+use crate::d235_support::*;
+use crate::d248_support::*;
 use serde_json::Value;
+use crate::d248_support;
+use crate::d114_support;
+use crate::d235_support;
 
 const DENY_BASH: &str = r#"{"permissions":{"deny":["Bash"]}}"#;
 const DENY_WRITE: &str = r#"{"permissions":{"deny":["Write"]}}"#;

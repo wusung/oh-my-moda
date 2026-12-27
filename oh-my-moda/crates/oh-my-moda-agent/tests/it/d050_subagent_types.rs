@@ -18,6 +18,7 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use crate::tool;
 
 struct StubModel;
 
@@ -107,6 +108,7 @@ async fn invoke(tool: &AgentTool, subagent_type: Option<&str>) -> anyhow::Result
 /// (a) schema enum 的每個值都能建立 subagent（不回 Unknown agent type）。
 #[tokio::test]
 async fn every_schema_enum_value_creates_subagent() {
+    crate::isolated::isolated!();
     let sb = sandbox();
     let _g = sb.lock.lock().unwrap_or_else(|e| e.into_inner());
     let (manager, tool) = new_tool(sb);
@@ -129,6 +131,7 @@ async fn every_schema_enum_value_creates_subagent() {
 /// (b) 未指定 subagent_type → general-purpose。
 #[tokio::test]
 async fn missing_subagent_type_defaults_to_general_purpose() {
+    crate::isolated::isolated!();
     let sb = sandbox();
     let _g = sb.lock.lock().unwrap_or_else(|e| e.into_inner());
     let (_m, tool) = new_tool(sb);
@@ -140,6 +143,7 @@ async fn missing_subagent_type_defaults_to_general_purpose() {
 /// (c) 不存在的類型 → 明確錯誤且列出可用類型（工具檢查與 manager 兩條路徑）。
 #[tokio::test]
 async fn unknown_subagent_type_lists_available_types() {
+    crate::isolated::isolated!();
     let sb = sandbox();
     let _g = sb.lock.lock().unwrap_or_else(|e| e.into_inner());
     let (manager, tool) = new_tool(sb);
@@ -165,6 +169,7 @@ async fn unknown_subagent_type_lists_available_types() {
 /// (d) 使用者自訂 agent 載入後出現在 schema enum 並可建立。
 #[tokio::test]
 async fn custom_agent_type_appears_in_schema_and_creates() {
+    crate::isolated::isolated!();
     let sb = sandbox();
     let _g = sb.lock.lock().unwrap_or_else(|e| e.into_inner());
     let (manager, tool) = new_tool(sb);

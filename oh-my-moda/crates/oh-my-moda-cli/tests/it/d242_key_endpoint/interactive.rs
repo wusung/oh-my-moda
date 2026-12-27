@@ -1,8 +1,8 @@
 //! 互動模式（真實 PTY）：AC-184-10、24、25。
 
-use crate::moda_key::{blocked_message, with_moda_key, SOURCES};
-use crate::pty::{self, PtyChild};
-use crate::support::{count, Output, Sandbox, A, IGNORED, M};
+use super::moda_key::{blocked_message, with_moda_key, SOURCES};
+use super::pty::{self, PtyChild};
+use super::support::{count, Output, Sandbox, A, IGNORED, M};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::time::{Duration, Instant};

@@ -3,14 +3,11 @@
 //! 全部在 `isolated` 內執行，`rm` 是只記錄引數的替身。
 #![cfg(target_os = "linux")]
 
-#[allow(dead_code)]
-mod d256_support;
-#[allow(dead_code)]
-mod sa314_support;
-
-use d256_support::cases::env;
-use d256_support::{isolated, take_records};
-use sa314_support::{bash, Env};
+use crate::d256_support::cases::env;
+use crate::d256_support::{isolated, take_records};
+use crate::sa314_support::{bash, Env};
+use crate::d256_support;
+use crate::sa314_support;
 
 fn allowed(rule: &str) -> Env {
     let env = env().permission("allow", rule);
@@ -20,7 +17,7 @@ fn allowed(rule: &str) -> Env {
 
 #[test]
 fn a06_removal_is_refused_before_it_runs() {
-    isolated("a06_removal_is_refused_before_it_runs", || {
+    isolated("d220_find_removal::a06_removal_is_refused_before_it_runs", || {
         for (rule, command) in [
             ("Bash(find *)", "find . -exec sh -c 'rm -rf \"$1\"/*' _ {} \\;"),
             ("Bash(find *)", "find . -execdir sh -c 'rm -rf \"$1\"/*' _ {} \\;"),

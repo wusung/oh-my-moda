@@ -7,10 +7,7 @@
 
 #[path = "common/pty.rs"]
 mod pty;
-#[allow(dead_code)]
-mod sa314_support;
-
-use sa314_support::{bash, call, wait_for, Call, Env, Run};
+use crate::sa314_support::{bash, call, wait_for, Call, Env, Run};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::os::unix::fs::{symlink, PermissionsExt};
@@ -18,6 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use crate::sa314_support;
 
 const NOTICE: &str = "NO sandbox and NO path isolation";
 const NOTE_KEY: &str = "sandbox.filesystem.allowWrite";

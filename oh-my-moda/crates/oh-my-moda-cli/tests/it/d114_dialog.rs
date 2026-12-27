@@ -1,11 +1,10 @@
 //! D-114（REQ-293 A、B 節）：互動模式的資料夾信任對話框。
 #![cfg(unix)]
 
-mod d114_support;
-
-use d114_support::pty::{Pty, DOWN, ENTER, ESC, UP};
-use d114_support::*;
+use crate::d114_support::pty::{Pty, DOWN, ENTER, ESC, UP};
+use crate::d114_support::*;
 use std::time::{Duration, Instant};
+use crate::d114_support;
 
 /// 專案與使用者都有 hook、statusLine，repo 另設 `core.fsmonitor`。
 fn loaded_repo() -> Sandbox {
