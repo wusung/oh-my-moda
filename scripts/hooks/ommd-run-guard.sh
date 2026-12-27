@@ -50,13 +50,7 @@ for ((k = 0; k < HCN; k++)); do
   case ${cmd##*/} in disown|tmux|screen|at|batch|script|daemonize|nohup|setsid|systemd-run) detach=1 ;; esac
   for b in $HCHAIN; do [[ $BG == *" $b "* ]] && detach=1; done
   if [[ ${cmd##*/} =~ ^(pkill|killall)$ && " ${HW[*]} " != *" -P"* ]]; then
-    pat=""
-    for w in "${HW[@]:HH+1}"; do
-      [[ $w == -* ]] && continue
-      pat=$w
-      break
-    done
-    [ -n "$pat" ] && grep -qE -- "$pat" <<<"$LIVE" 2>/dev/null && hook_deny ommd-run "" "$c" "已攔截：\`${cmd##*/} $pat\` 的樣式太寬，會停掉其他分頁正在用的 ommd、claude、回歸或 cargo test。只停自己啟動的程式：啟動時記下 PID（\`P=\$!\`）再 \`kill \"\$P\"\`，或用含自己沙盒完整路徑的樣式。"
+    for w in "${HW[@]:HH+1}"; do [[ $w != -* ]] && grep -qE -- "$w" <<<"$LIVE" 2>/dev/null && hook_deny ommd-run "" "$c" "已攔截：\`${cmd##*/} $w\` 的樣式太寬，會停掉其他分頁正在用的 ommd、claude、回歸或 cargo test。只停自己啟動的程式：啟動時記下 PID（\`P=\$!\`）再 \`kill \"\$P\"\`，或用含自己沙盒完整路徑的樣式。"; done   # 每個參數都查：選項值（-u ubuntu、-s KILL）後面才是樣式
   fi
   is_ommd "$cmd" || continue
   found=1
