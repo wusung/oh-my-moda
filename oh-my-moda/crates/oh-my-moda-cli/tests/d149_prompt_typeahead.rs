@@ -207,7 +207,8 @@ impl Tui {
         match self.view {
             View::Bar => wait_until(
                 &format!("第 {n} 個選單"),
-                || self.screen().split(title).nth(n).is_some_and(|rest| rest.contains("1. Yes")),
+                // 游標出現才接受回答（D-300）。
+                || self.screen().split(title).nth(n).is_some_and(|rest| rest.contains("❯ 1. Yes")),
                 || self.screen(),
             ),
             View::Plain => self.wait_count(ASK, n),

@@ -1,7 +1,8 @@
 use super::*;
 
 fn view(question: &str, options: &[&str], cursor: Option<usize>) -> View {
-    View { menu: Menu { question: question.into(), options: options.iter().map(|o| o.to_string()).collect() }, cursor }
+    let shown = cursor.map_or(Shown::Drafting, Shown::Cursor);
+    View { menu: Menu { question: question.into(), options: options.iter().map(|o| o.to_string()).collect() }, shown }
 }
 
 fn rows(view: &View, width: usize, max: usize) -> Vec<String> {
@@ -22,6 +23,9 @@ fn layout_matches_claude_code() {
         rows(&v, 120, 10),
         [" Do you want to proceed?", "   1. Yes", "   2. No", " Send or clear your message to answer"]
     );
+    // D-300：還不能回答時沒有游標與提示，列數不變。
+    let v = View { shown: Shown::Opening, ..v };
+    assert_eq!(rows(&v, 120, 10), [" Do you want to proceed?", "   1. Yes", "   2. No", ""]);
 }
 
 #[test]
