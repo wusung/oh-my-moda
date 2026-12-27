@@ -62,6 +62,40 @@ FR-261-06（D-098）：事件到達時以通知送回主對話。
 - 模型收到通知後才讀取事件，不得輪詢等待。
 - 通知機制沿用 REQ-276 FR-276-11 的 task notification。
 
+FR-261-07（D-098）：McpEvents 與 MCP server 之間的請求、回應與通知採 JSON-RPC 2.0 封裝，由 MCP transport 承載。
+
+- 方法名稱（CC 2.1.358 binary 字串，lead 2026-12-26 讀取；params 與 result 欄位細節未查_to，不推測）：
+  - 請求：`events/list`（列出 server 提供的事件類型）、`events/stream`（訂閱事件）、`events/poll`（輪詢事件）。
+  - 通知：`notifications/events/active`、`notifications/events/event`、`notifications/events/error`、`notifications/events/terminated`、`notifications/events/list_changed`。
+  - 相關字串：協定版本 2026-07-28 的 `subscriptions/listen`、`server/discover`；`events/stream` 協定含 heartbeat；`MCP event cursors`。
+- 封裝（ommd 既有 MCP stub 測試使用 `{"jsonrpc":"2.0","id":...,"method":...}` 請求與 `{"jsonrpc":"2.0","id":...,"result":...}` 回應；通知無 `id`）：
+  - 請求範例（來源：CC binary 方法名 + ommd JSON-RPC 2.0 封裝慣例；params 欄位未查_to）：
+    ```json
+    {"jsonrpc":"2.0","id":1,"method":"events/list","params":{}}
+    ```
+  - 回應範例（result 欄位細節未查_to）：
+    ```json
+    {"jsonrpc":"2.0","id":1,"result":{}}
+    ```
+  - 通知範例（server 主動推送；params 欄位細節未查_to）：
+    ```json
+    {"jsonrpc":"2.0","method":"notifications/events/event","params":{}}
+    ```
+- 來源：
+  - 方法名稱：Claude Code 2.1.358 執行檔字串（lead，2026-12-26，/home/ubuntu/.local/share/claude/versions/2.1.358，只有名稱、沒有欄位）。
+  - 協定版本需求：https://code.claude.com/docs/en/mcp（2026-12-26 讀取，「Subscribe to events from an MCP server」，要求 protocol revision 2026-07-28）。
+  - JSON-RPC 2.0 封裝：ommd 既有 MCP stub 測試（tests/acceptance/D-036.sh、D-184.sh，`protocolVersion` `2025-06-18`）。
+  - MCP 官方規格（https://spec.modelcontextprotocol.io/）：不公開記錄 events/* 與 protocolVersion 2026-07-28（2026-12-26 讀取；2025-06-18 為當前公開版本）。
+  - CC 文件「Subscribe to events from an MCP server」：https://code.claude.com/docs/en/mcp（2026-12-26 讀取；只有高階行為，無欄位細節）。
+
+FR-261-08（D-098）：server 不支援事件時的行為。
+- server initialize 回應的 capabilities 未宣告 events，或 `events/list` 拒絕／不回應：ommd 不提供訂閱，不報錯，與未開啟事件訂閱時行為相同。
+- 訂閱後 server 斷線或停用：以通知告知模型，訊息比照 CC：`[Subscription stopped: ...]`。
+
+FR-261-09（D-098）：協定版本。
+- ommd 目前 MCP initialize 送出 `protocolVersion: "2025-06-18"`（ommd 既有 MCP stub 測試，tests/acceptance/D-036.sh、SA-305.sh）。
+- MCP 事件要求 protocol revision `2026-07-28`（CC 文件）。`2025-06-18` 不足，列為前置項目：實作前須將 ommd 的 initialize protocolVersion 升至 `2026-07-28`，並確認 D-036 stdio transport 可承載 events/* 與 notifications/events/*。
+
 ## 非功能需求 (NFR)
 NFR-261-01：事件訂閱不得影響現有 MCP 工具呼叫的正常運作。
 NFR-261-02：現有測試（`cargo test --workspace`）必須全綠。
@@ -76,18 +110,18 @@ AC-261-01（FR-261-02，D-097）：開關。
 AC-261-03（FR-261-04，D-098）：列出與訂閱。
 - stub server 提供事件類型 `build.finished`，含 `inputSchema` 與 `payloadSchema`。
 - 模型呼叫 `McpEvents({})`：tool_result 列出該 server、`build.finished`、說明，以及兩個 schema。
-- 模型呼叫 `McpEvents({server, event:"build.finished", arguments:{branch:"main"}, description:"builds of main"})` 並經使用者核准：stub server 收到帶 `{branch:"main"}` 的 subscribe 請求。
+- 模型呼叫 `McpEvents({server, event:"build.finished", arguments:{branch:"main"}, description:"builds of main"})` 並經使用者核准：stub server 收到帶 `{branch:"main"}` 的訂閱請求（method `events/stream`；method 名自 CC 2.1.358 binary 字串，與操作的對應及 params 欄位細節未查_to）。
 - 缺 `description` 時：tool_result 為錯誤，含 `needs server and description`，stub 沒收到請求。
 AC-261-04（FR-261-05，D-098）：核准流程。
 - 互動模式下，訂閱呼叫跳出含 `Claude wants to subscribe to` 的提示，畫面顯示 server、event、arguments 與 description。
   - 選拒絕：stub 沒收到 subscribe 請求，tool_result 為拒絕。
 - `bypassPermissions` 下呼叫訂閱：直接拒絕，tool_result 含 `cannot subscribe to MCP events in bypassPermissions mode`，stub 沒收到請求。
 - subagent 呼叫訂閱：拒絕，訊息含 `Only the main session can subscribe`；subagent 呼叫列出則成功。
-- 已核准的訂閱在 `/tasks` 中可見，按 `x` 後 stub 收到 unsubscribe（或連線不再收到事件）。
+- 已核准的訂閱在 `/tasks` 中可見，按 `x` 後 stub 收到停止通知（method `notifications/events/terminated`；method 名自 CC 2.1.358 binary 字串，或連線不再收到事件）。
 - 已核准的訂閱在會話切換到 `bypassPermissions` 後被停止，模型收到 `[Subscription stopped: the session has switched to a mode that bypasses permissions, and it was approved under one that asks.]`。
 AC-261-02：訂閱後，MCP 伺服器推送的事件能在 Claude Code 會話中可見。
 - D-098 後的驗法：stub server 在訂閱核准後推送一個 `build.finished` 事件。
-- 下一筆主對話請求含事件通知，內容包含 server、事件類型與資料。
+- 下一筆主對話請求含事件通知（method `notifications/events/event`；method 名自 CC 2.1.358 binary 字串，通知 params 欄位細節未查_to），內容包含 server、事件類型與資料。
 - 主模型自動再回應一次。
 - 推送之前，主模型沒有為了等事件而反覆呼叫 `McpEvents`。
 
