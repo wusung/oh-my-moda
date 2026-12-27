@@ -7,8 +7,9 @@ use super::auto_recap::{self, AutoRecap, FocusEvent};
 use super::usage_view;
 use crate::commands::usage::Window;
 use oh_my_moda_agent::code_review::background::BackgroundReviews;
-use oh_my_moda_cli::bottom_bar::{self, edit::{Editor, Fed}};
+use oh_my_moda_cli::bottom_bar::{self, edit::{Editor, Fed}, BUSY};
 use oh_my_moda_ui::stdin_gate;
+use std::sync::atomic::Ordering;
 use uuid::Uuid;
 
 /// 一次閒置等待的結果。
@@ -124,7 +125,18 @@ struct Waiter<'a> {
 impl Waiter<'_> {
     fn run(&mut self, keys: &bottom_bar::KeyMode) -> Read {
         // 提示框出現前打的字：完整的行依序各自提交，打到一半的留在輸入列。
-        let typed = stdin_gate::take_pending_bytes();
+        let mut typed = stdin_gate::take_pending_bytes();
+        // 終端縮到放不下底部區時（turn 期間），輸入列草稿（content.input）可能未進入 stdin_gate pending；
+        // 這裡把它取出並清空，讓後續輸入能與它合併（例如「dr」+「aft」=「draft」）。
+        // 僅在 turn 期間取用：idle 時 content.input 與編輯器可能不同步（如 ↑ 取回），不得覆蓋。
+        let draft = if BUSY.load(Ordering::SeqCst) {
+            oh_my_moda_cli::bottom_bar::take_input_draft()
+        } else {
+            Vec::new()
+        };
+        if !draft.is_empty() && !typed.starts_with(&draft) {
+            typed = [draft, typed].concat();
+        }
         if !typed.is_empty() {
             self.usage = None;
         }
