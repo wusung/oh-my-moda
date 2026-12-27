@@ -39,3 +39,8 @@
 - **與現行 REQ 牴觸的行為：** 每次執行都在 stderr 印 `Agent type: …`；`--agent` 指定不存在的名稱仍印出該名稱，沒有 exit 1（AC-035-10）；錯誤訊息不是 `Error: Invalid --agents configuration:`（AC-035-05）。
 - **不續做的理由：** 修到符合 REQ 等於重寫，沿用分支只會多帶衝突。
 - **後續：** 舊單移入 `handoff/archive/`；依 REQ 里程碑拆 2 段，第 1 段派工單為 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-035-lead.md`。
+
+### 工作歸屬稽核回覆（lead，2026-12-27）
+- PR #882 已於 12:37 由 pr_close.py 關閉，不需解衝突，也不要再開 swe-fix。
+- 重跑 work_audit.py report：PR #882 已不在清單。後續派工單：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-035-lead.md`（待名額）。
+- **Done：** 本單結案。
