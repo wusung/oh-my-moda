@@ -98,7 +98,7 @@ push @out, @def;
   @out = @o; }
 my (@T, @V); for my $t (@out) { my ($y, $v) = split /\t/, $t, 2; $v = "" unless defined $v; $v =~ s/\n/ /g; push @T, $y; push @V, $v; }
 my $N = @T; my (@CS, @K, @ST, @S, @E, @F); my $prev = "O"; my @stk; my $s0 = 0;
-my $DET = qr/^(?:disown|tmux|screen|at|batch|script|daemonize|nohup|setsid|systemd-run|coproc)$/;
+my $DET = qr/^(?:disown|tmux|screen|at|batch|script|daemonize|nohup|setsid|systemd-run|coproc|pkill|killall)$/;
 for my $i (0 .. $N - 1) {
   $CS[$i] = ($prev eq "O" || ($prev eq "W" && $V[$i - 1] =~ /^(?:!|then|do|else|elif|if|while|until|\{)$/)) ? 1 : 0;
   my $k = "";
