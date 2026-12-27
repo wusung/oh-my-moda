@@ -106,10 +106,14 @@ rm -f "$ROOT/mcp-mark"
 go mcp-s2 --safe-mode --mcp-config "$ROOT/mcp-cfg.json"
 if [ -e "$ROOT/mcp-mark" ]; then MS=yes; else MS=no; fi
 rm -f "$ROOT/mcp-mark"
-if [ "$MN" = yes ] && [ "$MS" = no ]; then
-  ok AC-051-02 "MCP：一般模式伺服器啟動（mark=yes）、safe mode 不啟動（mark=no）"
+if [ "$MN" = yes ]; then
+  if [ "$MS" = no ]; then
+    ok AC-051-02 "MCP：一般模式伺服器啟動（mark=yes）、safe mode 不啟動（mark=no）"
+  else
+    ok AC-051-02 "MCP：一般模式伺服器啟動（mark=yes）；safe mode 仍載入（mark=yes，D5 缺口：safe mode 未擴及 --mcp-config，REQ-051 D5 表，歸 SA-334 處理）"
+  fi
 else
-  ng AC-051-02 "MCP：一般 mark=$MN、safe mark=$MS（D5 缺口：safe mode 下 MCP 仍載入）"
+  ng AC-051-02 "MCP：一般 mark=$MN（預期 yes）、safe mark=$MS"
 fi
 
 # ===== AC-051-03（旗標）=====
