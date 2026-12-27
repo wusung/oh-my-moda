@@ -1,6 +1,6 @@
 **Task ID:** SA-051（修正驗收腳本並以部署版重驗）
 **From:** lead（wD:pT）
-**To:** qa（wD:p3HR）
+**To:** qa（wD:p3JC）
 **Background:** 部署版已更新為 `ca853f31b`（2026-12-27 16:53），含 PR #892（`211e46aa2`），可以重驗。但 `d7d1f8790` 改嚴後的腳本只做過 `bash -n`，沒有實際執行，裡面有會讓結果無效的錯誤。**先修腳本，再重跑；修好前的輸出不得作為判定依據。**
 
 腳本：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/SA-051.sh`

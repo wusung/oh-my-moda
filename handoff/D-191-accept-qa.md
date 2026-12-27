@@ -1,6 +1,6 @@
 **Task ID:** D-191（驗收：專案設定檔的 autoMode 一律不採用）
 **From:** lead（wD:pT）
-**To:** qa（wD:p3HR）
+**To:** qa（wD:p3JC）
 **順序：** D-205 驗收之後、SA-051 其餘項目之前。不要中斷做到一半的項目。
 **Background:** PR #906（`f0a9b0f78`）已合入，並包含在部署版 `4a717b12c` 內。需求正本：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/` 內 REQ-067 的 AC-067-06～10（第 141～151 行）。
 

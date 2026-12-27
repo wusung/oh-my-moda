@@ -1,6 +1,6 @@
 **Task ID:** D-205（驗收：對話內容被移除時的提示）
 **From:** lead（wD:pT）
-**To:** qa（wD:p3HR）
+**To:** qa（wD:p3JC）
 **順序：** D-289 重驗之後、SA-051 其餘項目之前或之後都可以，不要中斷做到一半的項目。
 **Background:** PR #900、#903 已合入並部署（`d7785c92a`）。需求見 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md` 的 D-205 一列；沒有對應的 REQ。
 
@@ -33,3 +33,7 @@ lead 的探針可參考：`/home/ubuntu/Workspace/ommd-sandbox/lead-D205-202542/
 - **限流中，分段提交：** 先寫 `-p` 的項目，`bash -n` 與 `shellcheck -S error` 通過就 commit，再加互動項目。
 - **commit 寫法（上次被 hook 擋下）：** `git -C /home/ubuntu/Workspace/oh-my-moda commit -m "<訊息>" -- <檔案絕對路徑>`。新檔要先 `git -C /home/ubuntu/Workspace/oh-my-moda add <檔案絕對路徑>`。
 - **結案一定要寫回本單 Reply**，只寫在分頁會被判定為沒有進展。
+
+### lead 更新（2026-12-27 22:47）：改由重開後的 qa 執行
+- 舊 qa 分頁（wD:p3HR）在 22:05 被推進器關閉，本單沒有任何成品，從 Steps 1 開始。
+- 新 qa（wD:p3JC）先做完目前的驗收批次，再做本單。
