@@ -15,3 +15,11 @@
 3. 在本單 Reply 寫結果，標題用 `###`，最後一行 `**Done：** <commit>`。
 
 ## Reply
+
+### 執行結果（2026-12-27，pm，commit ce3c8f6c，僅改 `oh-my-moda/docs/requirements/backlog.md`）
+
+證據核對通過（lead 2026-12-27 22:45 實測）：7 個舊目錄已清、保留最近 3 份＋新建 1 份、回歸沙盒 20261227-195438 仍在、非時間戳記沙盒未誤刪、根目錄 73%／剩 494 GB。先前缺的最後一項驗收條件已符合。
+
+**D-304**：`In Progress → Deployed`，備註已更新為核對通過並標 Deployed。流程腳本，合入 main 即生效。
+
+**Done：** ce3c8f6ca179b6ba34639e50b44cb142ab392500
