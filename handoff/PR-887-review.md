@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-887-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 5880c9e27a8130857db6d0e39d89b714e667358b
+**Review：** PASS
+
+三檔改動（3 增 3 刪）內容一致：work_time collect 背景間隔由每小時 3600 秒改為每 15 分鐘 900 秒，與 commit 訊息「work_time：改為每 15 分鐘記錄，短任務才記得到模型名稱」相符。
+- .claude/skills/oh-my-moda-workflow/reference/scripts.md：work_time 列角色由「推進器（每小時 collect）」改為「推進器（每 15 分鐘 collect）」。
+- scripts/pump.sh：WORK_TIME_EVERY 預設由 3600 改為 900，傳入 work_time.py collect --every。
+- scripts/py/work_time.py：模組 docstring 同步改為「每 15 分鐘背景執行 collect」，並補充理由（ommd 模型名只能從執行中命令列取得，每小時會漏掉 25 分鐘短任務）。
+
+查證：scripts/py/work_time.py:170 確實以 a.every 作「未到間隔則 SKIP」節流，故 900 秒會生效；自動檢查無衝突標記、無備份／暫存檔、無可疑憑證、無資源／策略路徑；未刪除既有行為，亦無無關改動。不存在可重現缺陷、未達成驗收條件或安全／資料遺失問題。
+
+備註：
+- 收集頻率變高會略増 work-time.jsonl 寫入次數與 patrol.log 掃描次數，屬設計取捨，非缺陷。
