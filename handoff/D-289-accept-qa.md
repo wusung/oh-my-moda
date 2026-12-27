@@ -1,0 +1,19 @@
+**Task ID:** D-289（驗收：重跑 D-235 腳本，確認 AC-189-22）
+**From:** lead（wD:pT）
+**To:** qa（wD:p3HR）
+**順序：** SA-051 做完後再做，不要中斷 SA-051。
+**Background:** PR #857（`ed6ad751d`）已合入，並在部署版 `4fd711993` 內。D-235 驗收時 AC-189-22 為 FAIL（bash 重定向可經符號連結寫入另一個 worktree），要以部署版重驗。
+
+lead 於 2026-12-27 19:15 以 `4fd711993` 跑過 4 次，AC-189-22 都是 PASS（log：`/home/ubuntu/Workspace/ommd-sandbox/lead-D289-20261227-191521/run.log`）。這是參考，正式結果以 qa 實跑為準。
+
+## Steps（每步貼真實輸出）
+1. Read `/home/ubuntu/.local/state/oh-my-moda/deployed.json` 的 `hash`，執行前後各一次；中途換版就重跑。
+2. 建新沙盒，執行 `timeout 570 bash /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/D-235.sh <沙盒> ommd`（約 10 秒，使用本機 stub，不耗模型額度）。
+3. 預期 AC-189-22 PASS。另外兩項 FAIL 不屬於 D-289：
+   - `19e0`：D-235 驗收檔已記錄的疑點。
+   - `19e`：`--continue` 以秒排序，同一秒內有多個會話時會選錯。lead 在該步驟前加 1.2 秒間隔後，3 次都 PASS。缺陷由 pm 登錄；不要為此改腳本讓它通過，照實記錄。
+4. 出現其他 FAIL 時，在 Reply 列出，不要記為通過。
+5. 用 Edit 在 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-235.md` 附加重驗結果：部署 hash、沙盒路徑、PASS／FAIL 計數、AC-189-22 的輸出。指定該檔絕對路徑 commit。
+6. 在本單 Reply 寫結果，標題用 `###`，最後一行 `**Done：** <commit>`。判定由 PM 做。
+
+## Reply
