@@ -224,3 +224,72 @@ fn file_without_tools_key_has_no_deprecation_warning() {
     let (_, w, _) = merge(&[("user", "u.json", json!({"model": "m"}))]);
     assert!(!w.iter().any(|x| x.contains("tools 鍵已棄用")), "{w:?}");
 }
+
+/// D-191：專案層的 `autoMode` 一律不採用，使用者層／managed／`--settings` 照常採用。
+#[test]
+fn d191_project_auto_mode_ignored_user_value_wins() {
+    // 清單順序：高層在前，user 放最後。
+    let (l, w, _) = merge(&[
+        (
+            "project",
+            "project.json",
+            json!({"autoMode": {"allow": ["P"], "hard_deny": ["P"]}}),
+        ),
+        (
+            "local",
+            "local.json",
+            json!({"autoMode": {"allow": ["L"], "hard_deny": ["L"]}}),
+        ),
+        (
+            "user",
+            "user.json",
+            json!({"autoMode": {"allow": ["USER"]}}),
+        ),
+    ]);
+    let value = serde_json::to_value(&l.2.auto_mode).unwrap();
+    assert_eq!(
+        value.get("allow").and_then(|v| v.as_array()).and_then(|a| a.first()).and_then(|v| v.as_str()),
+        Some("USER"),
+        "使用者層 autoMode 應勝出：{value}"
+    );
+    let text = serde_json::to_string(&value).unwrap();
+    assert!(!text.contains("\"P\""), "不得含專案層的 P：{text}");
+    assert!(!w.iter().any(|x| x.contains("autoMode")), "不得有 autoMode 警告：{w:?}");
+}
+
+/// D-191：`custom`（`--settings`）層的 `autoMode` 照常採用（custom 優先於 project）。
+#[test]
+fn d191_custom_auto_mode_applied() {
+    let (l, _, _) = merge(&[
+        ("custom", "cli.json", json!({"autoMode": {"allow": ["CUSTOM"]}})),
+        ("project", "p.json", json!({"autoMode": {"allow": ["P"]}})),
+    ]);
+    let value = serde_json::to_value(&l.2.auto_mode).unwrap();
+    assert_eq!(
+        value.get("allow").and_then(|v| v.as_array()).and_then(|a| a.first()).and_then(|v| v.as_str()),
+        Some("CUSTOM"),
+        "custom 層 autoMode 應勝出：{value}"
+    );
+}
+
+/// D-191：project 有 autoMode 時，warnings 不得含 `autoMode：`；permissions.deny 含 WebFetch；
+/// disable_auto_mode 是 GateValue::On。
+#[test]
+fn d191_project_auto_mode_warnings_permissions_disable_auto_mode() {
+    let (l, w, _) = merge(&[(
+        "project",
+        "p.json",
+        json!({
+            "autoMode": 42,
+            "permissions": {"deny": ["WebFetch"]},
+            "disableAutoMode": "disable"
+        }),
+    )]);
+    assert!(
+        !w.iter().any(|x| x.contains("autoMode：")),
+        "不得含 autoMode： 警告：{w:?}"
+    );
+    assert_eq!(l.2.permissions.deny, vec!["WebFetch"]);
+    assert_eq!(l.2.disable_auto_mode, crate::permission_gate::GateValue::On);
+}
+
