@@ -19,3 +19,9 @@
 3. 指定 backlog 絕對路徑 commit，在本單 Reply 寫結果，標題用 `###`，最後一行 `**Done：** <commit>`。
 
 ## Reply
+
+### 執行結果（2026-12-27，pm，commit f5b13e3b6，僅改 `oh-my-moda/docs/requirements/backlog.md`）
+
+**D-205**：`Redo → In Progress`，備註開頭寫「2026-12-27 Redo 修正 PR #903（d7785c92a）已合入並部署，等 qa 驗收，不再派工」。PR #903 已合入 main，必要 CI 全過；部署版 d7785c92a。qa 完成 D-205-accept-qa.md 後再判定 Deployed。
+
+**Done：** f5b13e3b6
