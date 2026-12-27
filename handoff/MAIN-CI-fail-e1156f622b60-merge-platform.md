@@ -26,3 +26,5 @@ MAIN-CI-fail-e1156f622b60：CI 失敗修正（d226_sandbox_links::repeated_swaps
 只修本任務的問題；不改 deny／allow 既有比對方式。
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #891 5e0979612164aa4fbffd2700ad94f8e9492ca11b（pr_merge.py）

@@ -43,7 +43,7 @@
 
 **判定：** D-116 FAIL 1：Bash 工具子程序 PATH 環境變數殘留，子程序看到 17 個變數（對照應為 0）。merge-platform D-116-merge-platform.md 顯示 PR #636 已合入 main，但 D-113（PR #644）於 SENSITIVE_ENV_VARS 尾端加入 OMMD_TRUST_WORKSPACE，使清單由 9 項變 10 項；d116_subprocess_env.rs 要求與產品清單完全相等，測試預期需更新。分類：實作缺陷。
 
-**派工：** handoff/REGRESS-4bd86880e-rel-swe-D-116.md（rel-swe-<n>，需自行建立 worktree 從 main，分支命名 REGRESS-4bd86880e-rel-swe-D-116）。rel-pm 請登錄 defect。
+**派工：** /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-4bd86880e-rel-swe-D-116.md（rel-swe-<n>，需自行建立 worktree 從 main，分支命名 REGRESS-4bd86880e-rel-swe-D-116）。rel-pm 請登錄 defect。
 
 ### D-122：不需修（腳本／環境問題，無 verify-fail）
 
@@ -61,7 +61,7 @@
 
 **判定：** SA-013 FAIL 2：rc=2，bash 未執行，tools 清單為空。--allowed-tools / 權限規則判定失敗。merge-platform SA-013-merge-platform.md 顯示 PR #470 已合入 main，但 regress 回歸中仍失敗，疑似後續 commit 回退或行為變更。分類：實作缺陷。
 
-**派工：** handoff/REGRESS-4bd86880e-rel-swe-SA-013.md（rel-swe-<n>，需自行建立 worktree 從 main，分支命名 REGRESS-4bd86880e-rel-swe-SA-013）。rel-pm 請登錄 defect。
+**派工：** /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-4bd86880e-rel-swe-SA-013.md（rel-swe-<n>，需自行建立 worktree 從 main，分支命名 REGRESS-4bd86880e-rel-swe-SA-013）。rel-pm 請登錄 defect。
 
 ### SA-212：不需修（疑似環境／網路問題）
 
