@@ -193,6 +193,7 @@ redo_active() {   # 目前在做 Redo 的 swe tab（其最新交接單的 Task I
     id=$(basename "$h" .md); id=${id%-"$l"}; [[ "$r" == *" $id "* ]] && echo "$l:$id"
   done; }
 lead_msg() {
+  # CAP 由腳本載入時從 .pump/swe-cap 讀取；pump.sh 每輪重讀（避免常駐程序吃舊上限）。這裡不覆蓋已設定的 CAP，以免將測試/呼叫端傳入的 CAP（如 smoke-test S5 的 CAP=4）誤蓋為檔案內容。
   local s p r n
   s=$(role_count swe); p=$(pending_count)
   read -r r n < <(python3 -I "$ROOT/scripts/py/lead_slots.py" "$s" "$CAP" "$(redo_active)" "$(redo_next || true)")   # Redo 保留名額與 Pending 可派數（與 pump.sh 規則 3 同一判定；2026-12-22 LEAD-MSG-redo-reserve）

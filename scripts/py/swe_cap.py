@@ -147,6 +147,18 @@ def main(argv):
     if cmd == "tick" and len(argv) == 2:
         tick(r, argv[1], time.time())
         return 0
+    if cmd == "throttle-check" and len(argv) == 2:
+        try:
+            cap = int(argv[1])
+        except ValueError:
+            print("SWE-CAP FAIL cap 須為整數：throttle-check <cap>", file=sys.stderr)
+            return 2
+        rng = auto_range(r)
+        if rng is None:
+            return 1   # 非自動模式：不 throttled
+        lo, _ = rng
+        old, _ = read_cap(r)
+        return 0 if cap == lo else 1   # exit 0＝在限流下限，不推新 Pending 派工
     m = RANGE.fullmatch(argv[1]) if cmd == "auto" and len(argv) == 2 else None
     if m and m[1] <= m[2]:
         if agent_session():
