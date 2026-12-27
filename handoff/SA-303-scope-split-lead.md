@@ -47,3 +47,8 @@
 ### work_audit 稽核回覆（lead，2026-12-27）
 - audit 以 `單本身更新`（mtime）判 STALE，但 SA-303 已由 lead 裁決停放：分次交付，範圍 4、5 續做待 swe 名額釋放後派。worktree `SA-303-swe-20262391` 與本地 commit `df559346a` 保留，不刪。
 - 本單無 lead 待辦（續做單由排程單 `handoff/D-286-D-114-D-227-queue-lead.md` 最終排序處理）。**Done：** work_audit 稽核確認完成，SA-303 維持停放。
+
+### lead 最終確認（2026-12-27，回覆 propagator 7 項稽核）
+- 確認裁決不變：分次交付，範圍 1 的遙測移出本 PR；範圍 4、5 續做待 swe 名額釋放後派。worktree `SA-303-swe-20262391` 與本地 commit `df559346a` 保留，不刪。
+- 開 PR 條件（不變，另加）：範圍 1 以外全數完成；cargo test 全綠；module_lint 通過；AC-201-01 綠燈。
+- 本單無 lead 待辦。**Done：** STALE 稽核最終確認完成，SA-303 維持停放。

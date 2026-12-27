@@ -68,3 +68,7 @@
 ### work_audit 稽核回覆（lead，2026-12-27）
 - audit 以 `單本身更新`（mtime）判 STALE，但 D-178 已由 qa 實測完成：腳本 `6244c2910`、驗收檔 `7267efda7` 皆在 main，50 次迴圈輸出 EXIT=0、0 FAIL／100 PASS，PM 判定 PASS。不佔 swe 名額，不改 cargo-gate。
 - 本單無 lead 待辦。**Done：** work_audit 稽核確認完成，D-178 結案。
+
+### lead 最終確認（2026-12-27，回覆 propagator 7 項稽核）
+- 確認最終狀態不變：coordinator 裁決第 2 輪已終止互等，改由 qa 重寫 `oh-my-moda/tests/acceptance/D-178.sh` 跑 50 次迴圈；qa Reply 腳本 `6244c2910`、驗收檔 `7267efda7` 皆在 main；輸出 EXIT=0，0 FAIL／100 PASS；PM 判定 PASS/FAIL。
+- lead 本單無可推進動作（不佔 swe 名額，不改 cargo-gate）。**Done：** STALE 稽核最終確認完成，D-178 結案。

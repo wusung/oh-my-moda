@@ -40,3 +40,8 @@
 
 ## Reply
 - （待 swe 取號、實作、開 PR 後填寫）
+
+### lead 最終確認（2026-12-27，回覆 propagator 7 項稽核）
+- swe 名額維持 4/4：swe-20262520、swe-20262521、swe-20262524 均為 working；swe-20262523（D-300）標示 done，但其 worktree 尚有未 commit 修改（menu.rs 與測試檔）、Reply 區無 PR 與結案紀錄，名額未確認釋放，D-300 未完工。
+- SA-191 維持 Pending、High，未派（不派 ommd；不改 backlog）。待 D-300 結案釋放名額後，取號 `python3 -I scripts/py/swe_seq.py alloc --note SA-191`、建 worktree、派 swe-N；pm 將 backlog 改 In Progress。
+- 本單無其他 lead 待辦。**Done：** 回覆 propagator 7 項稽核，SA-191 維持阻塞（swe 名額 4/4，D-300 未完工），未結案。

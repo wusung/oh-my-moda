@@ -61,3 +61,8 @@
 - audit 以 `task PR #789 沒有 OPEN PR` 判 STALE，但此為 stale 證據：D-243 實作 commit `9fa0a81bc` 已透過 `git merge-base --is-ancestor 9fa0a81bc main` 核實在 main 內（PR #784，merge `24642ac13`）。
 - 裁決維持：不需重開 PR #789，不續做 swe。backlog 維持 In Progress（合入≠Deployed），等 rc 部署 PASS＋task_in_tag 核對後才標 Deployed。
 - 本單無 lead 待辦。**Done：** work_audit 稽核確認完成，D-243 merge 單結案。
+
+### lead 最終確認（2026-12-27，回覆 propagator 7 項稽核）
+- 確認裁決不變：PR #789 CLOSED（未合併），head `d570131d0` 不在 main；但 D-243 實作 commit `9fa0a81bc` 已併入 main（透過 PR #784，merge `24642ac13`，`git merge-base --is-ancestor 9fa0a81bc main` PASS）。不需重開 PR #789，不續做 swe。
+- backlog D-243 維持 In Progress（合入≠Deployed），等 rc 部署 PASS＋task_in_tag 核對後才標 Deployed。
+- 本單無 lead 待辦。**Done：** STALE 稽核最終確認完成，D-243 merge 單結案。
