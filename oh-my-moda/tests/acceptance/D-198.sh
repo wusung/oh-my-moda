@@ -207,14 +207,14 @@ def g_06():
 def g_07():
     tag = "q07"; s = Sess(tag, 100, 30)
     s.send("SLOW ASK go", wait=1.0); time.sleep(1.0); s.send("y", wait=1.0)
-    shown = wait_for(lambda: "Allow this action" in s.text() or "[y/n]" in s.text(), 30)
+    shown = wait_for(lambda: "Do you want to proceed?" in s.text(), 30)
     time.sleep(2.0)
     print("   DBG07 screen:", [l for l in s.lines() if l.strip()][-12:], flush=True)
-    marker_before = os.path.exists(s.proj + "/ask1"); still = "Allow this action" in s.text() or "[y/n]" in s.text()
+    marker_before = os.path.exists(s.proj + "/ask1"); still = "Do you want to proceed?" in s.text()
     queued_y = s.count("Queued", hist=False) >= 1
-    s.send("y", wait=2.0)
+    s.send("1", wait=2.0)   # SA-355：選單選項 1＝Yes（數字鍵直接作答；y 不再作用）
     ran = wait_for(lambda: os.path.exists(s.proj + "/ask1"), 15)
-    rec("07", shown and not marker_before and still and queued_y and ran, "工作中排入 y；核准詢問顯示=%s；詢問期間未執行=%s；詢問仍在=%s；排隊區仍有 y=%s；答 y 後執行=%s" % (shown, not marker_before, still, queued_y, ran))
+    rec("07", shown and not marker_before and still and queued_y and ran, "工作中排入 y；核准詢問顯示=%s；詢問期間未執行=%s；詢問仍在=%s；排隊區仍有 y=%s；答 1 後執行=%s" % (shown, not marker_before, still, queued_y, ran))
     s.kill()
 
 # ---- AC-308-08 ----
@@ -270,20 +270,24 @@ def g_10():
     s.kill()
 
 # ---- AC-308-11 / 14 ----
-def m1m2_blocks_ok(r):
-    # m1、m2 必須落在不同文字區塊、且順序為 m1 先 m2 後（FR-308-10）；
+def blocks_in_order(r, names):
+    # 各名稱必須落在不同文字區塊，且出現順序與 names 相同（FR-308-10）；
     # 前綴不影響判定，兩者合併於同一區塊時回 False（FAIL）。
     blocks = r["texts"]
-    i1 = next((i for i, t in enumerate(blocks) if "m1" in t), None)
-    i2 = next((i for i, t in enumerate(blocks) if "m2" in t), None)
-    return i1 is not None and i2 is not None and i1 != i2 and i1 < i2
+    indices = []
+    for name in names:
+        i = next((i for i, t in enumerate(blocks) if name in t), None)
+        if i is None:
+            return False
+        indices.append(i)
+    return len(set(indices)) == len(indices) and indices == sorted(indices)
 
 def g_11_14():
     tag = "q11"; s = Sess(tag, 100, 30, mode="bypassPermissions")
     s.send("TOOL8 go", wait=2.0)
     s.send("m1", wait=0.6); s.send("m2", wait=0.6)
-    got = wait_for(lambda: len(req_with(tag, lambda r: r["trs"] and m1m2_blocks_ok(r))) >= 1, 60)
-    rq = req_with(tag, lambda r: r["trs"] and m1m2_blocks_ok(r))
+    got = wait_for(lambda: len(req_with(tag, lambda r: r["trs"] and blocks_in_order(r, ["m1", "m2"]))) >= 1, 60)
+    rq = req_with(tag, lambda r: r["trs"] and blocks_in_order(r, ["m1", "m2"]))
     prev_tool = any(r.get("trs") for r in REQS[tag][REQS[tag].index(rq[0]) - 1:REQS[tag].index(rq[0])]) if rq else False
     wait_for(lambda: done_count(s) >= 1, 40)
     summ = [l for l in s.lines(True) if re.search(r"^✻ .* for \d", l)]
@@ -307,8 +311,8 @@ def g_11_14():
 def g_12():
     tag = "q12"; s = Sess(tag, 100, 30, mode="bypassPermissions")
     s.send("TOOL8 go", wait=2.0); s.send("m1", wait=0.6); s.send("/compact", wait=0.6); s.send("m3", wait=0.6)
-    got = wait_for(lambda: len(req_with(tag, lambda r: "m1" in r["texts"] and "m3" in r["texts"] and r["trs"])) >= 1, 60)
-    rq = req_with(tag, lambda r: "m1" in r["texts"] and "m3" in r["texts"] and r["trs"])
+    got = wait_for(lambda: len(req_with(tag, lambda r: r["trs"] and blocks_in_order(r, ["m1", "m3"]))) >= 1, 60)
+    rq = req_with(tag, lambda r: r["trs"] and blocks_in_order(r, ["m1", "m3"]))
     no_compact_in = bool(rq) and not any("/compact" in t for t in rq[0]["texts"])
     wait_for(lambda: done_count(s) >= 1, 40); time.sleep(3)
     compact_seen = s.count("compact", hist=True) > 0 or s.count("Compact", hist=True) > 0
