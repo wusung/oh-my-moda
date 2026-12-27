@@ -65,3 +65,18 @@ G1 的 `-p`、G2 的 fsmonitor、G4 的變數保留有實測，可沿用。以�
 6. **舊版對照 rc=127 不是「併發不穩定」。** 腳本指向 `$ROOT/lines/...`，那裡沒有執行檔。改用 lead 探針中的 v0.9.0 路徑，把對照跑進腳本。
 
 金鑰清單、假程式與情境可直接取自 `/home/ubuntu/Workspace/oh-my-moda/handoff/backup/D-280/lead-probe.py`。補測後更新原驗收檔再 commit，最後在本單 Reply 寫 `**Done：** <commit>`。
+
+### lead 看過未提交的 `D-280.sh`（2026-12-28 07:05）：方向正確，仍有 5 處沒觸發也會 PASS
+這份改動是 qa 進行中的補測，由 qa 繼續改並提交；備份在 `/home/ubuntu/Workspace/oh-my-moda/handoff/backup/D-280/D-280.sh.wip-0631`。
+
+**不用再查 MCP 為什麼沒啟動：** `mcpServers` 不能放在 `settings.json`，要另存 JSON 檔，以 `--mcp-config <檔>` 傳入。lead 已在 `e88564be6` 實測以下觸發方式，可直接取用：`/home/ubuntu/Workspace/oh-my-moda/handoff/backup/D-280/lead-trigger-probe.py`（不到 1 秒，輸出在同目錄 `lead-trigger-out.txt`）。
+
+**原則：每項先確認目標程式真的有執行，再判斷有沒有收到金鑰。沒有執行就記 SKIP 或 FAIL，不得記 PASS。**
+
+1. **B（互動）：** 判定只看 `not leaked`。加上「有 git 記錄」與「畫面出現輸入列」；`OMMD_BASE_URL` 改用本機 stub。
+2. **C（clone／push）：** 送出文字 `clone test` 不會執行 clone 或 push。改由 stub 回傳 `bash` 工具呼叫，執行 clone、commit、push，再檢查 bare repo 有新的 commit。credential helper 只在 HTTP 端點回 401 時才會被呼叫，做法見探針；必須有它的記錄。`plain_ok` 的 `(not git_ran) or` 要刪除。
+3. **D（MCP）：** 改用 `--mcp-config`。預期收到 `OMMD_API_KEY=explicit-key`，沒有其他金鑰。
+4. **E（背景工作）：** `fake_key_seen2` 看的是累積記錄，前一回合成功就一定成立。`respawn` 與第二次 `attach` 前記下請求數，之後必須增加，且新請求帶假金鑰。
+5. **F（其他程式）：** 目標程式沒有執行時改記 SKIP，並附指令與輸出；每次嘗試前先清空記錄檔，否則會讀到前一項的結果。`old_ok` 也要確認舊版確實有記錄。
+
+**提交：** 改完 `bash -n` 與 `shellcheck -S error` 通過就先 commit 腳本，不必等驗收檔。
