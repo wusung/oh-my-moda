@@ -49,7 +49,7 @@ for ((k = 0; k < HCN; k++)); do
   cmd=${HW[HH]:-}
   case ${cmd##*/} in disown|tmux|screen|at|batch|script|daemonize|nohup|setsid|systemd-run) detach=1 ;; esac
   for b in $HCHAIN; do [[ $BG == *" $b "* ]] && detach=1; done
-  if [[ ${cmd##*/} == @(pkill|killall) && " ${HW[*]} " != *" -P"* ]]; then for w in "${HW[@]:HH+1}"; do [[ $w == -* ]] || ! grep -qE -- "$w" <<<"$LIVE" 2>/dev/null || hook_deny ommd-run "" "$c" "已攔截：\`${cmd##*/} $w\` 的樣式太寬，會停掉其他分頁正在用的 ommd、claude、回歸或 cargo test。只停自己啟動的程式：啟動時記下 PID（\`P=\$!\`）再 \`kill \"\$P\"\`，或用含自己沙盒完整路徑的樣式。"; done; fi
+  if [[ ${cmd##*/} =~ ^(pkill|killall)$ && " ${HW[*]} " != *" -P"* ]]; then for w in "${HW[@]:HH+1}"; do [[ $w == -* ]] || ! grep -qE -- "$w" <<<"$LIVE" 2>/dev/null || hook_deny ommd-run "" "$c" "已攔截：\`${cmd##*/} $w\` 的樣式太寬，會停掉其他分頁正在用的 ommd、claude、回歸或 cargo test。只停自己啟動的程式：啟動時記下 PID（\`P=\$!\`）再 \`kill \"\$P\"\`，或用含自己沙盒完整路徑的樣式。"; done; fi
   is_ommd "$cmd" || continue
   found=1
   seg="${HW[*]}"; seg=${seg:0:80}
