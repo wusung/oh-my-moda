@@ -2,9 +2,9 @@
 **PR:** #897 https://github.com/wusung/oh-my-moda/pull/897
 **分支：** D-305-swe-20262524
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-305-swe-20262524
-**Head：** 412d98ddbe47f417ab17fc5626fc855014b20932
+**Head：** b040f04f30cfabeda1c11bd540bcce5fd44d142b
 **標題：** D-305: 整合測試合併為單一執行檔（tests/it + autotests=false）
-**開立：** task_pr.py 2026-12-27 15:51:57（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-27 16:41:44（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: D-305
@@ -19,7 +19,7 @@ worktree：/home/ubuntu/Workspace/oh-my-moda-wt/D-305-swe-20262524
 - 以 --exact 重新執行自己的測試仍用舊名稱，子行程會執行 0 個測試；改用含檔名前綴的完整名稱。
 - 改變環境變數、目前目錄或只能設定一次的全域狀態的 19 個測試檔，開頭加 isolated!()（tests/it/isolated.rs），在子行程執行，並確認子行程輸出含 1 passed。CI 的 nextest 本來就每個測試一個行程；這是讓本機 cargo test 也正確。
 - d194_expansion_limits 以 #[global_allocator] 計量整個行程，不能與其他測試共用，保留獨立執行檔（tests/d194_expansion_limits/main.rs，Cargo.toml 註明原因）。因此 config 有 2 個整合測試執行檔，agent、cli、mcp、model 各 1 個。
-- 合併 main，main 對 8 個測試檔的修改都套用到 tests/it/ 的對應檔。
+- 合併 main，main 對既有測試檔的修改都套用到 tests/it/ 的對應檔；main 新增的 d044_project_rules.rs 也移入 tests/it/（留在最上層不會被編譯）。
 
 驗收條件：
 - 每個 crate 1 個測試執行檔：達成，config 有上述 1 個例外。
@@ -39,3 +39,5 @@ git log --oneline main..HEAD：
 992083778 D-305: 修正合併後的測試名稱與行程隔離
 422113fcf WIP: D-305 temporary set-aside
 8159043c0 D-305: 整合測試合併為單一執行檔（tests/it + autotests=false）
+
+**已合入：** PR #897 5fcaff0ebe164ae5352e3f5f10eb71df282698c1（pr_merge.py）
