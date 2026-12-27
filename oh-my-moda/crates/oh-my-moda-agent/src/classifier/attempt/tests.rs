@@ -52,7 +52,7 @@ impl Model for Script {
 
 fn scripted(timeout: Duration, steps: Vec<Step>) -> (Classifier, Arc<Script>) {
     let model = Arc::new(Script { steps: Mutex::new(steps.into()), prompts: Mutex::default() });
-    let classifier = Classifier { model: model.clone(), model_name: "stub".into(), debug: None, timeout, auto_mode_rules: vec![] };
+    let classifier = Classifier { model: model.clone(), model_name: "stub".into(), debug: None, timeout };
     (classifier, model)
 }
 
