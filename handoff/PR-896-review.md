@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-896-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 629fbffe077627cd0eb2989080ac3c63501ff235
+**Review：** PASS
+
+**審查摘要：** D-304（PR #896）4 個改動檔全部讀完，與合併單驗收條件一致：
+- `scripts/py/sandbox_gc.py`：新增 `SANDBOX_KEEP_MAX`（預設 3）份數上限與 `SANDBOX_CAP_IDLE_H`（預設 2 小時）；超過上限的 `YYYYMMDD-HHMMSS` 沙盒依名稱新到舊，第 3 個以後改用短閒置門檻，使用中者（pane／行程 cwd、proc_guard）仍不刪；新增 `--stamps-only`（boot-sandbox.sh 建立前呼叫，只處理時間戳名稱）與 `relevant()`（排除 regress-pin 固定執行檔，不再阻塞全部沙盒刪除）。
+- `scripts/py/proc_guard.py`：`Unknown` 新增 `argv0` 欄位（有預設值，不影響其他呼叫），`probe` 填入 cmdline 第一欄，供 `sandbox_gc.py` 識別 regress-pin。
+- `scripts/boot-sandbox.sh`：`clean()` 改為呼叫 `sandbox_gc.py --stamps-only --apply`，移除舊 `KEEP_H`/`TGT_H`/`KEEP_N` bash 邏輯；GC 失敗不影響建立。
+- `scripts/tests/test_sandbox_gc.py`：新增 cap 測試與 regress-pin 測試，期望值與上述實作已逐條核對一致。
+未發現可重現的正確性缺陷、合併衝突標記、備份／暫存檔、`crates/` 外 `.rs`、憑證或與任務無關的改動；未觸碰 `scripts/py/pr_policy.py`（資源／策略路徑無變更），PASS 後由 platform 以腳本 `merge commit` 合併。
+
+**備註：**
+- `boot-sandbox.sh --clean` 現在會把 `sandbox_gc` 的結束代碼（PARTIAL 時 `exit 1`）直接往外拋，舊版 `clean()` 一律 `exit 0` 並印「清理失敗（不影響建立）」；--clean 的呼叫者需留意此行為差異。
+- 「其餘自動刪除」實為「超過 3 份的時間戳記沙盒，閒置 ≥ `SANDBOX_CAP_IDLE_H`（預設 2 小時）才刪除」，非立即刪除，與 `sandbox_gc.py` 檔頭說明一致，非缺陷。
