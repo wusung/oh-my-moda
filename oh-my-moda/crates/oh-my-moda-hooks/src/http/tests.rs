@@ -133,7 +133,8 @@ async fn proxy_failure_never_falls_back_to_direct() {
     let server = Server::start(|_| ok("")).await;
     let deny = Server::start(|_| Reply::Close(b"HTTP/1.1 403 Forbidden\r\n\r\n".to_vec())).await;
     let garbage = Server::start(|_| Reply::Close(b"hello\r\n\r\n".to_vec())).await;
-    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    // Port 1 永遠不會被 `:0` 配發，故不會與平行測試的伺服器撞埠。
+    let closed: u16 = 1;
     let at = |port: u16| format!("http://MARK-user:MARK-pass@127.0.0.1:{port}");
     for (proxy, want) in [
         (at(deny.port), "proxy refused the connection (HTTP 403)"),
