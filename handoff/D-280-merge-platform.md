@@ -39,3 +39,5 @@ D-280：ommd 執行的外部程式不再收到金鑰
 - 例外：再啟動 ommd 自己（daemon/respawn/attach）仍需金鑰，以 `ommd_self_command` 建立。
 - 行為變更：`--tmux` 開啟的 shell 不再收到金鑰。
 - 不變：GH_TOKEN、GITHUB_TOKEN、SSH_AUTH_SOCK、GIT_*、credential helper；D-114 未信任 repo 限制不放寬。
+
+**已合入：** PR #909 e88564be6a726e6c3322bb5f1d9bf1311994b984（pr_merge.py）
