@@ -32,3 +32,24 @@ lead 已在部署版初步實測，結果供參考，沙盒 `/home/ubuntu/Worksp
 - **原因：** 推進器規則 9 會在批次的驗收檔全部 commit 後關閉 qa 分頁。本單與 D-205 必須在批次最後一項之前完成，否則會和上次一樣遺失。
 - **可直接執行的探針：** `/home/ubuntu/Workspace/oh-my-moda/handoff/backup/D-191/lead-probe.sh <新沙盒目錄>`，已通過 shellcheck，並在目前部署版執行過。它只印結果，請複製內容後加上 PASS／FAIL 判定，再補 lead 沒測的項目。
 - **部署版要當場讀取：** D-204、D-302 的驗收檔都寫 `ea5fd6e96`，但 2026-12-27 22:20 之後已換過版，00:07 起是 `a73fbd9ac`。執行前後都讀 `/home/ubuntu/.local/state/oh-my-moda/deployed.json`，不要沿用派工時的 hash。D-204、D-302 請重跑腳本後更正 hash 與時間。
+
+### lead 核對驗收成品（2026-12-28 02:15，commit `02f0617a2`）：退回補測，尚不能判定 PASS
+**已成立，不必重寫：** 6-base（未信任資料夾）、7-settings、7-envfile、10 的 debug log 與 stderr。
+
+**標為 PASS 但沒有測到（腳本須改）：**
+1. **6-crit：** 沒有執行 `auto-mode critique`，只是重讀 `base` 的輸出。需以本機 stub 執行，確認表示沒有自訂規則，且 stub 收到 0 次請求（此例使用者層不放 `autoMode`）。腳本的 `iso` 已用 `env OMMD_BASE_URL=…` 自行指定端點，會蓋過 `moda_env.py` 的值，請先試本機 stub，不要直接認定無法使用。
+2. **8：** 訊息寫「HOME=工作目錄」，實際 HOME 是 `$T/h`、工作目錄是 `$T/p`，測的是 `OMMD_SETTINGS_FILE=./ommd.json`。需改為兩例：HOME 就是工作目錄且規則在 `./.claude/settings.json`；`--settings ./ommd.json`。
+3. **9：** 專案檔沒有寫 `disableAutoMode`，也沒有驗證 deny 生效，只重讀 `base` 的輸出。需實際確認 `permissions.deny` 擋下該工具，且 `disableAutoMode: "disable"` 使 auto 模式不能啟用。
+
+**沒有測，也沒有在驗收檔列出：**
+4. AC-067-06 的已信任資料夾；`config` 與 `defaults` 輸出相同（使用者層不放規則時比對）；`--permission-mode auto` 執行一次 Bash 時分類器請求不含任何標記（互動、`-p` 各一次）。這一點不屬於 D-119 延後的範圍；延後的只有 AC-067-07「分類器請求含該來源的標記」。
+5. AC-067-07 的 managed：以 `OMMD_MANAGED_SETTINGS_FILE` 指定沙盒內的檔案，不必改系統檔；以及 `critique` 的請求只含該來源的標記。
+6. AC-067-10 的 stdout、互動畫面沒有提示；沒有 `autoMode` 時沒有這一行 log。
+
+**Steps：**
+1. 用 Edit 修改 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/D-191.sh`，每個 PASS 都必須來自該項自己的執行結果。確實無法測的記 SKIP，寫明嘗試的指令與錯誤輸出，不得以其他項目的結果代替。
+2. 在新沙盒重跑，用 Edit 更新 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-191.md`。部署版已在 02:11 換成 `f61cf6073`，執行前後都要當場讀 `deployed.json`。
+3. 依上方 Steps 4 的寫法 commit，再於本單最後寫結果與 `**Done：** <commit>`。
+
+**順序：** 做完手上的項目後先做本單，再接 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-205-accept-qa.md`。
+**pm：** 補測完成前請不要把 D-191 標為 Deployed，維持 In Progress。
