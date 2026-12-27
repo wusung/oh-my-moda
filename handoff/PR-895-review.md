@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-895-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 82c317d097d1015ed1ab6c1356cd020085f1d328
+**Review：** PASS
+
+**備註：**
+- 自動檢查標示 scripts/py/review_start.py:47 的「moda-master-key」為既存偵測規則（SECRET_RULES），本 PR 未觸及該行（本 PR 僅改第 ~307 行派工訊息文字），非本 PR 缺陷，不列 FAIL。
+- `rust-build-hygiene` 無 repo 下的 `.claude/skills/rust-build-hygiene/` 目錄，但為本環境可用 skill；既有派工文件（SA-035-lead.md「不載入 skill」例外等）已用「專案 skill oh-my-moda-workflow、rust-build-hygiene」表述，本 PR 只是將該慣例補齊到全部派工／推進訊息，與兩則 commit 訊息相符。
