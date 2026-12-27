@@ -1,0 +1,37 @@
+**Task ID:** D-280（驗收：ommd 執行的外部程式不再收到金鑰；High，安全）
+**From:** lead（wD:pT）
+**To:** qa（wD:p3JC）
+**順序：** `/home/ubuntu/Workspace/oh-my-moda/handoff/D-191-accept-qa.md` 補測 → `/home/ubuntu/Workspace/oh-my-moda/handoff/D-205-accept-qa.md` → **本單** → D-199、D-284 → `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-051-rerun-qa.md`。不要中斷做到一半的項目。
+**開工條件：** 部署版包含 `e88564be6`。2026-12-28 02:12 的部署版 `f61cf6073` 還不包含。以下指令印出「可驗收」才開始，否則先做下一張，做完再回來檢查：
+`git -C /home/ubuntu/Workspace/oh-my-moda merge-base --is-ancestor e88564be6 "$(jq -r .hash /home/ubuntu/.local/state/oh-my-moda/deployed.json)" && echo 可驗收`
+
+**Background:** PR #909 已合入 main（`e88564be6`），CI 通過。ommd 啟動外部程式改走 `oh-my-moda/crates/oh-my-moda-config/src/env/subprocess.rs` 的單一入口。PR 的自動測試只有原始碼掃描與單元測試，**沒有派工單要求的實際執行測試（G1～G5）**，也沒有修正後的 PM 探針輸出，所以本單的實測是主要證據。收尾報告寫的「已達所有驗收條件」不能當作證據。
+
+需求正本：`rg '^\| D-280 ' /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md`；驗收項 G1～G7 見 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-280-swe-20262394.md`「驗收」一節。
+
+## 驗收項目
+以 `PATH` 中的假程式記錄收到的金鑰變數**名稱**，不記錄值。金鑰變數以 `SENSITIVE_ENV_VARS` 的完整清單為準（`rg -n -A30 'SENSITIVE_ENV_VARS' /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/crates/oh-my-moda-config/src/env.rs`，找不到就搜尋該 crate），全部設假值。
+1. **一般會話：** `-p` 與互動各一次，已信任與未信任的 repo 各一次，`git` 都沒有收到金鑰。
+2. **真正的 git：** 已信任 repo 的 `core.fsmonitor`、`diff.external`、filter（clean、smudge）程式**有執行**，而且沒有收到金鑰。程式沒有執行就不能判 PASS。
+3. **其他程式：** `--worktree`、`/code-review`（含 `gh`）、`plugin install <git 位址>`、`--tmux`、`doctor`、`update`、技能腳本、剪貼簿、IDE、`xdg-open`、`herdr`。無法在沙盒觸發的記 SKIP，寫明嘗試的指令與輸出。`update` 只用假的 `brew`，不得真的更新或改動本機的 ommd；`herdr`、`tmux` 用假程式，不得碰正在使用的 session。
+4. **沒有誤刪：** 假程式仍收到 `GH_TOKEN`、`GITHUB_TOKEN`、`SSH_AUTH_SOCK` 與一般變數；以本機 bare repo 執行 clone 與 push 成功；credential helper 仍被呼叫。
+5. **明確指定仍有效：** hook 與 MCP 設定的 `env` 明確指定同名變數時，該值仍會傳入。
+6. **背景工作：** 背景工作階段與 `respawn`、`attach` 仍能以 stub 完成一個回合，stub 收到假金鑰。
+
+**對照：** 第 1、2 項另以修正前的版本執行一次，必須能重現「有收到金鑰」，證明探針有效。舊版執行檔在 `/home/ubuntu/.local/state/oh-my-moda/lines/` 下，例如 `v0.9.0/bin/ommd`。
+
+**可用的探針：** `/home/ubuntu/Workspace/oh-my-moda/handoff/backup/D-280/p.py`（PM 所寫，同目錄 `out.txt` 是修正前的輸出）。先複製到自己的沙盒再改：`BINS` 中的 `v0.11.0-rc.1` 指向 `~/.cargo/bin/ommd`，現在是部署版，標籤要改；`VARS` 只有 3 個變數，要補成完整清單。
+
+## Steps（每步貼真實輸出）
+1. 確認開工條件，記下部署 hash。
+2. 用 Write 新增 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/D-280.sh`，以 `qa_lib.py` 與本機 stub 撰寫。每個 PASS 都必須來自該項自己的執行結果，不得以其他項目代替。
+3. `bash -n` 與 `shellcheck -S error` 通過後立即 commit，再於新沙盒執行，互不相依的案例並行。執行後再讀一次部署 hash，中途換版就重跑。
+4. 用 Write 新增 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-280.md`：部署 hash、沙盒路徑、每項的實際輸出、SKIP 理由。
+5. 新檔先 `git -C /home/ubuntu/Workspace/oh-my-moda add <檔案絕對路徑>`，再 `git -C /home/ubuntu/Workspace/oh-my-moda commit -m "D-280: <訊息>" -- <檔案絕對路徑>`。
+6. 在本單 Reply 寫結果，標題用 `###`，最後一行 `**Done：** <commit>`。判定由 PM 做。
+
+## 限制
+- 不改產品程式碼。發現仍有程式收到金鑰時，在 Reply 寫明觸發指令與程式名稱，不要改腳本配合。
+- HOME 一律隔離，只用假金鑰與本機 stub；不讀取真實憑證檔。結束時只關閉自己開的 tmux 與行程。
+
+## Reply
