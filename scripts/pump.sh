@@ -249,8 +249,10 @@ if [ $(( $(date +%s) - $(stat -c %Y "$CD/blocker-poll" 2>/dev/null || echo 0) ))
 fi
 
 # 3 lead／Redo：有 Redo 時保留一個 swe 名額給 Redo 專用 dev（使用者 2026-12-06：「有 redo 要獨佔一個 dev，要保證 redo 要有人處理」）
+CAP=$(cat "$COORD/.pump/swe-cap" 2>/dev/null); [[ $CAP =~ ^[1-9]$ ]] || CAP=2   # 每輪重讀上限，避免常駐程序吃舊值（PUMP-no-dispatch-while-throttled）
 s=$(role_count swe); p=$(pending_count); ra=$(redo_active); rn=$(redo_next || true)
 read -r reserve _ < <(python3 -I "$ROOT/scripts/py/lead_slots.py" "$s" "$CAP" "$ra" "$rn"); reserve=${reserve:-0}   # Redo 保留名額：與 lib-roles.sh lead_msg 同一判定（lead_slots.py）
+printf '%s %s\n' "$(date +%s)" "$rn" > "$CD/redo-next.ts"   # 供 hook check_cap 讀取，避免每次 tab create 都呼叫 redo_next（HOOK-tab-create-last-slot）
 for i in $(python3 -I "$ROOT/scripts/py/redo_hold.py" --backlog "$BACKLOG" filter $(redo_clarify_ids)); do   # Redo 分類為需求待釐清：先推 PM 釐清（[no-redo-dispatch] 列略過，redo_hold.py）
   push "pm-clarify-$i" 1800 "$PM" "請執行 $HANDOFF_DIR/CLARIFY-procedure-pm.md，Task ID: $i，退回檔：$(acc_file "$i")（PM 判定分類為需求待釐清；釐清前不會派 Redo dev）。$NS"; break; done
 for i in $(python3 -I "$ROOT/scripts/py/acc_stale.py" --root "$ROOT" pending $(python3 -I "$ROOT/scripts/py/redo_hold.py" --backlog "$BACKLOG" filter $(redo_ids))); do   # Redo 但 qa 已追加「## 重驗」段、最新一輪尚無判定行或已判 PASS：推 PM，判定前不派 Redo dev（acc_stale.py pending；2026-12-20 SA-113）
@@ -258,7 +260,15 @@ for i in $(python3 -I "$ROOT/scripts/py/acc_stale.py" --root "$ROOT" pending $(p
 if [ -n "$rn" ] && [ -z "$ra" ] && [ "$s" -lt "$CAP" ]; then
   r=$(bash "$(dirname "$0")/swe-redo-start.sh" 2>&1 | tail -1); log pump "Redo：$r"; s=$(role_count swe)
 fi
-[ "$s" -lt $((CAP - reserve)) ] && [ "$p" -gt 0 ] && push "lead-spawn" 600 "$LEAD" "推進器：$(lead_msg)"
+# NIM 限流下限（自動模式且 CAP 等於自動下限）：不推新的 Pending 派工，僅處理已派單／退回 PR／Redo（PUMP-no-dispatch-while-throttled）
+cap_auto=$(python3 -I "$ROOT/scripts/py/swe_cap.py" show 2>/dev/null) || cap_auto=""
+auto_lo=""
+[ -n "$cap_auto" ] && auto_lo=$(sed -n 's/.*自動 \([0-9]\)-[0-9].*/\1/p' <<<"$cap_auto")
+if [ -n "$auto_lo" ] && [ "$CAP" = "$auto_lo" ]; then
+  log pump "lead-spawn：NIM 限流下限（CAP=$CAP=$auto_lo），不推新 Pending 派工"
+else
+  [ "$s" -lt $((CAP - reserve)) ] && [ "$p" -gt 0 ] && push "lead-spawn" 600 "$LEAD" "推進器：$(lead_msg)"
+fi
 for f in $(find "$HANDOFF_DIR" -maxdepth 1 -name '*-deploy-fail.md' -newermt "$(date -d '-48 hours' +%FT%T)"); do
   push "lead-$(basename "$f" .md)" 1800 "$TRIAGE" "推進器：platform 部署失敗，請執行 $f（決定修正方式並指派新 swe-N）。$NS"
 done
