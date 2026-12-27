@@ -82,6 +82,17 @@ impl Registry {
         self.save()
     }
 
+    /// 僅移除 `id` 的行程記錄，不還原任何連結。適用於啟動時登記的靜態設定檔連結：
+    //  行程結束時連結本身已正確，只需要把登記清乾淨。
+    pub fn forget_run(&mut self, id: &str) -> io::Result<()> {
+        self.record.runs.remove(id);
+        for link in self.record.links.values_mut() {
+            link.runs.remove(id);
+        }
+        self.record.links.retain(|_, link| !link.runs.is_empty());
+        self.save()
+    }
+
     fn disown(&mut self, id: &str) {
         if let Some(run) = self.record.runs.get_mut(id) {
             run.pid = 0;

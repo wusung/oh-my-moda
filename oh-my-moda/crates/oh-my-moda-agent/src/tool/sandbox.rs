@@ -8,10 +8,11 @@
 //! - 網路在 SA-336 完成前只檢查命令文字（[`bash_deny_reason`]），可以繞過。
 
 use std::future::Future;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, Once};
 
 use oh_my_moda_config::settings::sandbox::{is_command_excluded, SandboxNetwork, SandboxSettings};
 use oh_my_moda_config::settings::Settings;
+use std::path::PathBuf;
 
 pub mod availability;
 #[cfg(target_os = "linux")]
@@ -63,6 +64,95 @@ pub fn fix_paths(settings: &SandboxSettings) {
 pub fn recover_links() {
     #[cfg(target_os = "linux")]
     registry::recover_at_startup();
+}
+
+/// 專案設定檔候選（相對於啟動目錄）。與 `oh_my_moda_config::settings` 的 project 層相符。
+const STARTUP_SETTINGS: [&str; 7] = [
+    "ommd.json", "ommd.yaml", "ommd.yml",
+    ".claude/settings.json", ".claude/settings.yaml", ".claude/settings.yml",
+    ".claude/settings.local.json",
+];
+
+/// ommd 啟動、載入任何設定之前呼叫：把目前存在的專案設定檔符號連結登記進
+/// 沙箱登記，鎖定各自的目標。之後 `link_registry::stable` 讀取設定檔時，會以
+/// 登記的目標為準，不會跟隨被另一個行程同時換掉的符號連結（D-226 殘餘競態）。
+///
+/// 已有登記的路徑保留最早的目標，不重複登記。回傳登記 id。登記在行程結束時
+/// 以 `atexit` 自動釋放（`std::process::exit` 亦會觸發，不依賴 `Drop`）。
+pub fn register_startup_settings() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        let dir = match registry::dir() {
+            Ok(d) => d,
+            Err(_) => return None,
+        };
+        let mut registry = match registry::Registry::open(&dir) {
+            Ok(r) => r,
+            Err(_) => return None,
+        };
+        let owner = match owner::this_process() {
+            Some(o) => o,
+            None => return None,
+        };
+        let here = match std::env::current_dir() {
+            Ok(h) => h,
+            Err(_) => return None,
+        };
+        let mut links: Vec<(PathBuf, Option<PathBuf>)> = Vec::new();
+        for name in STARTUP_SETTINGS {
+            let path = here.join(name);
+            // 每個行程都獨立登記：register 是冪等的（把本行程 id 加入 runs），
+            // 不會覆蓋其他行程的目標。行程結束後各自的 id 被移除，最後一個
+            // 行程結束前連結不會從登記中消失。
+            if let Ok(target) = std::fs::read_link(&path) {
+                links.push((path, Some(target)));
+            }
+        }
+        if !links.is_empty() {
+            let id = format!("startup-{}", owner.pid);
+            if registry.register(&id, &links).is_ok() {
+                register_atexit(id.clone());
+                return Some(id);
+            }
+        }
+    }
+    None
+}
+
+/// 釋放 [`register_startup_settings`] 建立的登記：僅移除行程記錄，不還原連結。
+/// 啟動時登記的設定檔連結在行程結束時已指向正確的目標，無需還原。
+pub fn release_startup_settings(id: &str) {
+    #[cfg(target_os = "linux")]
+    {
+        let Ok(dir) = registry::dir() else { return };
+        let Ok(mut registry) = registry::Registry::open(&dir) else { return };
+        let _ = registry.forget_run(id);
+    }
+}
+
+/// `atexit` 處理常：釋放啟動時登記的連結。`std::process::exit` 會略過 `Drop`，
+/// 所以用 `atexit` 確保登記總是清乾淨（參見 `active_registry.rs`）。
+static STARTUP_ID: Mutex<Option<String>> = Mutex::new(None);
+static STARTUP_AT_EXIT: Once = Once::new();
+
+extern "C" fn cleanup_startup_settings() {
+    if let Some(id) = STARTUP_ID.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        release_startup_settings(&id);
+    }
+}
+
+/// 登記 `atexit` 處理常，確保 `id` 在行程結束時（包括 `std::process::exit`）被釋放。
+fn register_atexit(id: String) {
+    let mut guard = STARTUP_ID.lock().unwrap_or_else(|e| e.into_inner());
+    if guard.is_none() {
+        *guard = Some(id);
+        drop(guard);
+        STARTUP_AT_EXIT.call_once(|| unsafe {
+            libc::atexit(cleanup_startup_settings);
+        });
+    } else {
+        drop(guard);
+    }
 }
 
 /// 執行 `command` 的行程；進沙箱時另回傳 [`SandboxRun`]，命令結束後以它收尾。
