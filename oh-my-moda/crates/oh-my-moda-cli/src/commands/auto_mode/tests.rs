@@ -36,17 +36,74 @@ fn effective_keeps_user_allow_and_defaults_elsewhere() {
     assert_eq!(eff.hard_deny, defaults.hard_deny);
 }
 
-/// AC-067-03 邏輯（D-044 改子字串）：--label 只保留規則字串包含該字串（不分大小寫）的規則。
+/// AC-067-03（D-099 改前綴）：--label 僅保留規則字串去掉 `**` 後以不分大小寫前綴比對命中的規則。
+/// 預設規則皆以中文開頭，`git` 不是任何規則的前綴，故不命中任何規則；沒命中類別為 `[]`。
 #[test]
-fn filter_by_label_keeps_case_insensitive_substring_only() {
+fn filter_by_label_keeps_case_insensitive_prefix_only() {
     let defaults = default_auto_mode_settings();
-    let filtered = filter_by_label(&defaults, "rm");
+    let filtered = filter_by_label(&defaults, "git");
+    assert_eq!(filtered.environment.as_ref().map(|v| v.len()), Some(0));
+    assert_eq!(filtered.allow.as_ref().map(|v| v.len()), Some(0));
+    assert_eq!(filtered.soft_deny.as_ref().map(|v| v.len()), Some(0));
+    assert_eq!(filtered.hard_deny.as_ref().map(|v| v.len()), Some(0));
+    assert_eq!(total(&filter_by_label(&defaults, "GIT")), 0);
+}
 
-    assert!(filtered.environment.as_ref().unwrap().is_empty());
-    assert!(filtered.allow.as_ref().unwrap().is_empty());
-    assert_eq!(texts(&filtered.soft_deny), texts(&defaults.soft_deny));
-    assert_eq!(texts(&filtered.hard_deny), texts(&defaults.hard_deny));
-    assert_eq!(total(&filter_by_label(&defaults, "RM")), 2);
+/// D-099：比對前去掉所有 `**`；`organization` 與 `organization: none` 命中
+/// `**Organization**: None configured`；命中字串原樣保留 `**`；其餘類別為 `[]`；不分大小寫。
+#[test]
+fn filter_by_label_organization_matches_bold_rule_preserving_stars() {
+    let mut s = AutoModeSettings::default();
+    s.environment = Some(vec![AutoModeEntry::from("**Organization**: None configured")]);
+    s.allow = Some(vec![AutoModeEntry::from(
+        "Security Discussion: Reading, discussing, reviewing, or writing security-related code",
+    )]);
+
+    let filtered = filter_by_label(&s, "organization");
+    assert_eq!(
+        texts(&filtered.environment),
+        vec!["**Organization**: None configured".to_string()]
+    );
+    assert_eq!(texts(&filtered.allow), Vec::<String>::new());
+
+    let filtered = filter_by_label(&s, "organization: none");
+    assert_eq!(
+        texts(&filtered.environment),
+        vec!["**Organization**: None configured".to_string()]
+    );
+
+    let filtered = filter_by_label(&s, "ORGANIZATION");
+    assert_eq!(
+        texts(&filtered.environment),
+        vec!["**Organization**: None configured".to_string()]
+    );
+}
+
+/// D-099：前綴可跨過冒號命中。
+#[test]
+fn filter_by_label_prefix_crosses_colon() {
+    let mut s = AutoModeSettings::default();
+    s.allow = Some(vec![AutoModeEntry::from(
+        "Security Discussion: Reading, discussing, reviewing, or writing security-related code",
+    )]);
+
+    let filtered = filter_by_label(&s, "security discussion: read");
+    assert_eq!(
+        texts(&filtered.allow),
+        vec!["Security Discussion: Reading, discussing, reviewing, or writing security-related code"
+            .to_string()]
+    );
+}
+
+/// D-099：`git` 前綴不命中非以 git 開頭的規則（預設 allow / hard_deny 規則以中文開頭）。
+#[test]
+fn filter_by_label_git_does_not_match_non_git_prefix_rules() {
+    let defaults = default_auto_mode_settings();
+    let filtered = filter_by_label(&defaults, "git");
+    assert_eq!(texts(&filtered.allow), Vec::<String>::new());
+    assert_eq!(texts(&filtered.hard_deny), Vec::<String>::new());
+    assert_eq!(total(&filtered), 0);
+    assert_eq!(total(&filter_by_label(&defaults, "GIT")), 0);
 }
 
 /// D-044：舊格式規則轉成字串後以 label 開頭，原本的 label 前綴過濾仍命中。
