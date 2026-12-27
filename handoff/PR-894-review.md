@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-894-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** eb75f8d979f208ceec8734c8d5b625b4baf162f0
+**Review：** PASS
+
+備註：
+- checks.md 列「疑似憑證」的 guards.md:10、:14 與 hooks-test.sh:815、816，皆為本 PR 改動區塊外的既有內容（憑證路徑說明，非實際金鑰），非本 PR 引入，不列為 FAIL。
+- herdr-prompt-guard.sh 於 swe-(rel-)swe-<n> tab 僅擋 claude／moda-opus／codex 的 pane run／send-text 與任意 agent start，`moda`（含 `moda --resume`）仍放行，與「swe 只能用 NIM、一律以 moda 啟動」一致；hooks-test.sh 的 allow/deny 期望已同步。
