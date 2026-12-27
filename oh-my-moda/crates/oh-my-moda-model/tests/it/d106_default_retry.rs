@@ -305,7 +305,6 @@ async fn ac22_no_retry_after_text_or_tool_use() {
     let tool = json!({"type": "content_block_start", "index": 0,
         "content_block": {"type": "tool_use", "id": "t1", "name": "bash", "input": {}}});
     for act in [
-        Act::SseThenDrop(text("partial")),
         Act::Sse(vec![start(), tool, error_event("overloaded_error")]),
     ] {
         let what = format!("{act:?}");
@@ -313,6 +312,44 @@ async fn ac22_no_retry_after_text_or_tool_use() {
         assert!(r.result.is_err(), "{what}");
         assert_eq!(r.requests, 1, "{what}");
     }
+}
+
+/// FR-168-27 / AC-168-34：部分文字後斷線，無區塊完成 → 可重送；第二次成功後歷史只保留第二次。
+#[tokio::test]
+async fn ac34_partial_text_then_disconnect_retries_once() {
+    let r = run(Path::Anthropic, vec![
+        Act::SseThenDrop(text("partial")),
+        Act::Sse(with(text("pong"), &[json!({"type": "message_stop"})])),
+    ]).await;
+    r.assert_pong(2, "部分文字後斷線應重送");
+}
+
+/// FR-168-18：thinking 已完成（有 content_block_stop）後斷線 → 仍可重送，最多 2 次。
+#[tokio::test]
+async fn thinking_completed_then_disconnect_retries_at_most_twice() {
+    let thinking_done = with(thinking(), &[json!({"type": "content_block_stop", "index": 0})]);
+    // 第一次斷線（thinking 完成）→ 重送；第二次成功。
+    let done = with(thinking_done.clone(), &[
+        json!({"type": "content_block_start", "index": 1, "content_block": {"type": "text", "text": ""}}),
+        json!({"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": "pong"}}),
+        json!({"type": "message_stop"}),
+    ]);
+    let r = run(Path::Anthropic, vec![Act::SseThenDrop(thinking_done.clone()), Act::Sse(done)]).await;
+    r.assert_pong(2, "thinking 完成後斷線應重送");
+    assert_eq!(r.result.as_ref().unwrap().thinking.len(), 1, "不得重複 thinking");
+
+    // 持續斷線：thinking only 最多重試 2 次，共 3 個請求。
+    let r = run(Path::Anthropic, vec![Act::SseThenDrop(thinking_done)]).await;
+    assert!(r.result.is_err());
+    assert_eq!(r.requests, 3);
+}
+
+/// FR-168-27：部分文字後收到 overloaded_error → 不重送，不切換 fallback（fallback_status None）。
+#[tokio::test]
+async fn partial_text_then_overloaded_error_no_retry_no_fallback() {
+    let r = run(Path::Anthropic, vec![Act::Sse(with(text("partial"), &[error_event("overloaded_error")]))]).await;
+    assert!(r.result.is_err());
+    assert_eq!(r.requests, 1);
 }
 
 #[tokio::test]

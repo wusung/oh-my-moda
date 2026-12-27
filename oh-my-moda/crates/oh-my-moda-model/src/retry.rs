@@ -32,7 +32,9 @@ pub(crate) enum Output {
     None,
     /// 只收到 thinking。
     Thinking,
-    /// 已收到文字或 tool_use：不得重送。
+    /// 已收到部分文字或部分 tool_use，但尚無任何區塊完成：連線中斷可重送（FR-168-27）。
+    PartialText,
+    /// 已有區塊完成（文字、thinking、tool_use）：不得重送。
     Started,
 }
 

@@ -42,3 +42,17 @@ fn server_errors_stop_after_two_only_with_fallback() {
     assert_eq!(b.take(FailureKind::Server, Output::None), step(3, 3));
     assert_eq!(b.take(FailureKind::Server, Output::None), None);
 }
+
+/// FR-168-27：部分文字但尚無區塊完成時，只有連線中斷可重送。
+#[test]
+fn partial_text_only_connection_is_retryable() {
+    let mut b = Budget::new(10, false);
+    assert_eq!(b.take(FailureKind::Connection, Output::PartialText), step(1, 10));
+    // 伺服器錯誤與 read timeout 不重送。
+    assert_eq!(b.take(FailureKind::Server, Output::PartialText), None);
+    assert_eq!(b.take(FailureKind::ReadTimeout, Output::PartialText), None);
+    assert_eq!(b.take(FailureKind::RateLimit, Output::PartialText), None);
+    assert_eq!(b.take(FailureKind::RequestTimeout, Output::PartialText), None);
+    // 連線中斷仍可繼續重送（受總次數上限）。
+    assert_eq!(b.take(FailureKind::Connection, Output::PartialText), step(2, 10));
+}

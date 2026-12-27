@@ -43,6 +43,11 @@ impl Budget {
         if output == Output::Started {
             return None;
         }
+        // FR-168-27：部分文字但尚無區塊完成時，只有連線中斷可重送；
+        // 伺服器錯誤與 read timeout 仍依 FR-168-18（不重送）。
+        if output == Output::PartialText && kind != FailureKind::Connection {
+            return None;
+        }
         let read_timeout = kind == FailureKind::ReadTimeout;
         let server = kind == FailureKind::Server && self.fallback_next;
         let thinking = output == Output::Thinking;

@@ -15,7 +15,7 @@ use crate::traits::{Generation, ToolCall, Usage};
 use async_trait::async_trait;
 use futures::StreamExt as _;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// 串流累積狀態。
 #[derive(Default)]
@@ -28,6 +28,8 @@ pub(crate) struct SseAccumulator {
     usage: Option<Usage>,
     stop_reason: Option<String>,
     saw_stop: bool,
+    /// 已完成的區塊索引（收到 `content_block_stop`）。任一區塊完成即視為「已輸出」，不重送。
+    completed_blocks: BTreeSet<i64>,
 }
 
 /// 以事件的 `usage` 更新 `prev`；事件沒有的欄位維持原值。
@@ -45,13 +47,19 @@ fn merge_usage(prev: Usage, u: &Value) -> Usage {
 
 impl SseAccumulator {
     /// 目前收到的內容（決定可否重試，FR-168-18）：thinking 與文字／tool_use 分開判斷。
+    /// 沒有文字也沒有 tool_use → 有 thinking 回 `Thinking`（可重送，最多 2 次），否則 `None`；
+    /// 有文字或 tool_use → 有任一區塊完成回 `Started`（不得重送），否則 `PartialText`（連線中斷可重送，FR-168-27）。
     fn output(&self) -> Output {
-        if !self.text.is_empty() || !self.tool_blocks.is_empty() {
+        if self.text.is_empty() && self.tool_blocks.is_empty() {
+            if !self.thinking_blocks.is_empty() {
+                return Output::Thinking;
+            }
+            return Output::None;
+        }
+        if !self.completed_blocks.is_empty() {
             Output::Started
-        } else if !self.thinking_blocks.is_empty() {
-            Output::Thinking
         } else {
-            Output::None
+            Output::PartialText
         }
     }
 
@@ -93,6 +101,11 @@ impl SseAccumulator {
                     self.thinking_blocks.insert(index, thinking);
                 }
             }
+            Some("content_block_stop") => {
+                if let Some(index) = event.get("index").and_then(Value::as_i64) {
+                    self.completed_blocks.insert(index);
+                }
+            }
             Some("content_block_delta") => self.apply_delta(event),
             Some("message_delta") => {
                 if let Some(r) = event.pointer("/delta/stop_reason").and_then(Value::as_str) {
@@ -104,7 +117,7 @@ impl SseAccumulator {
             }
             Some("message_stop") => self.saw_stop = true,
             Some("error") => {
-                let err = StreamApiError::from_event(event, self.output() == Output::Started)
+                let err = StreamApiError::from_event(event, matches!(self.output(), Output::Started | Output::PartialText))
                     .expect("type is error");
                 return Err(anyhow::Error::new(err));
             }
