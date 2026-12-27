@@ -20,3 +20,5 @@
 **分類：** 實作缺陷
 
 **lead 處理（2026-12-27 14:52，PR #897 逾時稽核）：** 不另開 swe，上方暫停行維持有效。swe-20262524（wD:t3F1）仍在本分支修正：14:46 前後的本機測試有 agent、cli、config、mcp 四個 `--test it` 失敗，原因是合併後測試名稱多了模組前綴，以及共用同一程序時環境變數互相干擾，chat 已給修法。修完後由它 merge main 解衝突，本機測試通過再以 task_pr.py 重推。測試未過前先不處理衝突。
+
+**Done：** 2026-12-27 lead 結案。PR #897 已合入 main（`5fcaff0eb`），CI 全過，上述失敗與衝突都已處理；後續見 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-305-merged-pm.md`。
