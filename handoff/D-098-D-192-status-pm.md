@@ -27,3 +27,5 @@
 2. **D-098：** sa 的協定單已完成（`696f3331a`），等待條件改為：(1) D-097 合入；(2) ommd 的 MCP 協定版本升到 `2026-07-28`（目前送 `2025-06-18`，尚未立項，請 pm 立項並排優先序）。依據見 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-098-protocol-sa.md`。
 
 完成後 commit backlog，並在本單最後一行寫 `**Done：** <commit>`。
+
+**Done：** 7d4858866
