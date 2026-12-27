@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-893-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** dadfa77399f1fcc2ff1f8a3a48607a2f13dab8d4
+**Review：** PASS
+
+判定摘要：PR #893（pr/pkill-guard，4 個 commit，head 與交接單一致）擋下過寬的 pkill／killall：`scripts/hooks/ommd-run-guard.sh` 在 pkill／killall 且不含 `-P` 時，以 ERE 逐詞比對常駐行程清單（ommd、claude、狀態回報、回歸、cargo test --workspace），相符即 `hook_deny`；`-P <父 PID>` 例外、不涵蓋 `kill $(pgrep …)` 與腳本檔內的 pkill 與 guards.md 說詞一致。`lib-hook.sh` 僅把 pkill／killall 加入 $DET 以啟動 F 旗標詳查，不改 detach 行為。快速放行條件加 `*kill*` 僅影響效能。diff 與各 commit 訊息一致（HEAD 為「恢復檢查每個參數」，實作確為逐詞比對，不限於第一個非選項參數）。hooks-test.sh 新增 17 條斷言（9 deny／8 allow）與實作對應，無誤判。checks.md 各項（無備份暫存檔、無衝突標記、無巢狀目錄、無 pr_policy.py 資源類路徑）皆通過；guards.md 中的 `moda-master-key` 命中為既有受保護路徑文件，非本 PR 新增憑證。
+
+**備註：**
+- `grep -qE -- "$w"` 依 ERE 解析；若樣式為無效正規式，被 `2>/dev/null &&` 短路而放行（fail-open），但 pkill 本身同樣會失敗，不會誤殺其他行程，屬設計邊界而非可重現缺陷。

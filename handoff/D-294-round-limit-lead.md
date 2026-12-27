@@ -24,3 +24,9 @@
 **來源：** 推進器：分支 `D-294-swe-20262490` 的 PR #863 第 6 次退回：CI FAIL（run 52049629950）
 **先前退回的 head：** 32dda8aaf311、3467502abeb3、39a33706658f、78a2c92f76e5、fc4952cc86cf（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-294-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 7 次（head f47ff0531abf4fe56097889e8edc3524bdf72854）
+**來源：** 推進器：分支 `D-294-swe-20262490` 的 PR #863 第 7 次退回：CI FAIL（run 52057147816）
+**先前退回的 head：** 32dda8aaf311、3467502abeb3、39a33706658f、4ec44cd63831、78a2c92f76e5、fc4952cc86cf（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-294-verify-fail.md）
+**已達輪數上限 6：** 推進器不開 swe 修正，等 lead 對本 head 裁決（本 PR 已有效續做 0／2 次）。
+**lead 要寫：** 在本段之後另起一行 `**裁決：** f47ff0531abf4fe56097889e8edc3524bdf72854 續做|作廢|排除 <理由>`；只對 head f47ff0531abf 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。
