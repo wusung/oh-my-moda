@@ -37,3 +37,5 @@ f711c7cb7 D-246: 修正 ommd keybindings 與 vim 誤導輸出
 - module_lint.py：此 worktree 未提供，跳過（與先前相同）。
 
 TASKPR OPEN
+
+**已合入：** PR #883 c0a75619d79972c3cc69a8af623edaf920ec368f（pr_merge.py）
