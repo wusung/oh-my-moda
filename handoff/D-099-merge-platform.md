@@ -23,3 +23,5 @@ D-099：`ommd auto-mode defaults --label` 從子字串比對改為不分大小�
 未動 backlog／changelog；未改 docs/usage.md（未記錄 `--label` 行為）；PR 內不含 handoff/；不合併 PR；不用 amend/rebase/force push。
 
 TASKPR OPEN
+
+**已合入：** PR #886 0e9eb48b4986e4b09269fa0e07fe748238c309d0（pr_merge.py）
