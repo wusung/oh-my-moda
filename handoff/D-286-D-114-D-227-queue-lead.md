@@ -234,5 +234,6 @@
 - D-292 前置（D-293 合入）已滿足，可派。
 - SA-384 前置（SA-383 合入）已滿足，待 PM 將 backlog 改 Pending 後派。
 - swe 名額仍 4/4，釋放哪一格需使用者決定，lead 不自行關閉他人分頁。
-- 最終排序（名額空出後）：FLAKY-d226（main 紅燈）→ D-287（High）→ D-289（High，PR #846 OPEN）→ D-290（High，PR #848 OPEN）→ D-292（High）→ D-300（High）→ D-288（Medium）→ D-291（Medium）→ D-298（Medium）→ SA-384（Blocked，待 PM 改 Pending）→ SA-407（Low）→ SA-408（Low）→ D-299（Low）→ D-243。
-- 本單無 lead 待辦。**Done：** STALE 稽核確認完成，排程已清帳已合入項目。
+- 最終排序（名額空出後）：FLAKY-d226（main 紅燈）→ D-287（High）→ D-289（High，PR #846 OPEN）→ D-290（High，PR #848 OPEN）→ **SA-191（High，Bash run_in_background，派 swe-N，待 lead 指派具體 swe）→** D-292（High）→ D-300（High）→ D-288（Medium）→ D-291（Medium）→ D-298（Medium）→ SA-384（Blocked，待 PM 改 Pending）→ SA-407（Low）→ SA-408（Low）→ D-299（Low）→ D-243。
+- SA-191 交接單：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-191-lead.md`（Pending，High，未派；swe 名額 4/4 滿）。
+- 本單無 lead 待辦。**Done：** STALE 稽核確認完成，SA-191 已納入排程。
