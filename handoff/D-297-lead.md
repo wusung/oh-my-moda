@@ -29,6 +29,8 @@
 
 ## Reply
 
+**Done：** PR #840 已合入 main，等部署後 qa 重跑 D-195 #3。
+
 ### 結果
 - **狀態：** 完工，task PR 已開。
 - **PR：** #840 `https://github.com/wusung/oh-my-moda/pull/840`（`TASKPR OPEN #840 … 24230fa31b16245d5dfe381adbae361b64cae88c`）

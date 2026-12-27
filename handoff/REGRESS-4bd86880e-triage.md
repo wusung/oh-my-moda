@@ -41,7 +41,7 @@
 
 ### D-116：派 rel-swe（產品缺陷）
 
-**判定：** D-116 FAIL 1：Bash 工具子程序 PATH 環境變數殘留，子程序看到 17 個變數（對照應為 0）。merge-platform D-116-merge-platform.md 顯示 PR #636 已合入 main，但 D-113（PR #644）於 SENSITIVE_ENV_VARS 尾端加入 OMMD_TRUST_WORKSPACE，使清單由 9 項變 10 項；d116_subprocess_env.rs 要求與產品清單完全相等，測試預期需更新。分類：實作缺陷。
+**判定：** D-116 FAIL 1：Bash 工具子程序 PATH 環境變數殘留，子程序看到 17 個變數（對照應為 0）。merge-platform D-116-merge-platform.md 顯示 PR #636 已合入 main，但 D-113（PR #644）於 SENSITIVE_ENV_VARS 尾端加入 OMMD_TRUST_WORKSPACE，使清單由 9 項變 10 項；d116_subprocess_env.rs 要求與產品清單完全相等，測試預期需更新。D-116 自 12-26 的 66aa1e4f3 起每輪都失敗，與 09:50 之後的 pkill 無關（REGRESS-4bd86880e 結果於 09:10 產生，早於 pkill 開始）。分類：實作缺陷。
 
 **派工：** /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-4bd86880e-rel-swe-D-116.md（rel-swe-<n>，需自行建立 worktree 從 main，分支命名 REGRESS-4bd86880e-rel-swe-D-116）。rel-pm 請登錄 defect。
 
@@ -69,4 +69,8 @@
 
 ### 結案說明
 
-本單共 12 項新失敗任務。其中 10 項判定為「不需修」（D-031、D-033、D-071、D-079、D-086、D-100、D-122、D-123/SA-092、MAIN-CI-fail-cd682be20296、SA-212），2 項派 rel-swe（D-116、SA-013）。D-116 與 SA-013 的 rel-swe 需自行從 main 建立 worktree，分支命名 `REGRESS-4bd86880e-rel-swe-D-116` / `REGRESS-4bd86880e-rel-swe-SA-013`，完成後以 `python3 -I scripts/py/task_pr.py open <TaskID>` 開 PR。rel-pm 請登錄 defect（Source=defect，優先度最高，擋部署）。
+本單共 12 項新失敗任務。其中 10 項判定為「不需修」（D-031、D-033、D-071、D-079、D-086、D-100、D-122、D-123/SA-092、MAIN-CI-fail-cd682be20296、SA-212），2 項派 rel-swe（D-116、SA-013）。
+
+- D-116：派 rel-swe，派工單 `/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-4bd86880e-rel-swe-D-116.md`，需自行從 main 建立 worktree，分支命名 `REGRESS-4bd86880e-rel-swe-D-116`，完成後以 `python3 -I scripts/py/task_pr.py open D-116` 開 PR。
+- SA-013：派 rel-swe，派工單 `/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-4bd86880e-rel-swe-SA-013.md`，需自行從 main 建立 worktree，分支命名 `REGRESS-4bd86880e-rel-swe-SA-013`，完成後以 `python3 -I scripts/py/task_pr.py open SA-013` 開 PR。
+- rel-pm 請登錄 defect（Source=defect，優先度最高，擋部署）。

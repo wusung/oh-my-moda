@@ -49,6 +49,8 @@ check_label() { # <label> <動作>
   [[ $1 == rel-triage || $1 == rel-pm ]] && [ "$2" = "tab create" ] && check_rel_one "$1"
   return 0
 }
+# swe 只能用 NIM（使用者 2026-12-27）：一律以 moda 啟動。起因：lead 以 agent start --kind claude 開 swe，跳過 moda，用了 Opus 且防護 hook 不生效
+swe_nim() { [[ $1 =~ ^(rel-)?swe-[0-9]+$ ]] && deny swe-model "已攔截：$1 只能用 NIM，不得以 $2 啟動。請改用 herdr pane run <pane> moda（cwd 先在 worktree）。"; return 0; }
 hook_lex "$cmd"
 for ((k = 0; k < HCN; k++)); do
   hook_words "$k"; [ ${#HW[@]} -gt 0 ] || continue
@@ -68,10 +70,11 @@ for ((k = 0; k < HCN; k++)); do
       p=${a[2]:-}; rest=" ${a[*]:3} "
       if [[ $rest =~ (^|[[:space:]\"\'/])(moda|claude|codex|ommd|omd)([[:space:]\"\']|\\n|$) ]]; then
         lb=$(tab_of_pane "$p"); tab_ok "$lb" || deny tab-label "已攔截：在 pane $p（tab「${lb:-查不到}」）啟動 agent，該 tab 的 label 不符規定。$TABMSG"
-      fi ;;
+      fi
+      [[ $rest =~ (^|[[:space:]\"\'/])(claude|moda-opus|codex)([[:space:]\"\']|\\n|$) ]] && swe_nim "$(tab_of_pane "$p")" "${BASH_REMATCH[2]}" ;;
     agent:start)
       p=""; for ((j = 2; j < ${#a[@]}; j++)); do case ${a[j]} in --pane) p=${a[j+1]:-} ;; --pane=*) p=${a[j]#--pane=} ;; esac; done
-      lb=$(tab_of_pane "$p"); tab_ok "$lb" || deny tab-label "已攔截：agent start 到 pane ${p:-（未指定）}（tab「${lb:-查不到}」），該 tab 的 label 不符規定。$TABMSG" ;;
+      lb=$(tab_of_pane "$p"); tab_ok "$lb" || deny tab-label "已攔截：agent start 到 pane ${p:-（未指定）}（tab「${lb:-查不到}」），該 tab 的 label 不符規定。$TABMSG"; swe_nim "$lb" "agent start" ;;
   esac
 done
 if [[ "$cmd" == *"herdr tab create"* ]]; then exit 0; fi

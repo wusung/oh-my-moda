@@ -41,7 +41,7 @@ cat > "$H" <<EOF
 3. 在 $WT 修正（用 Edit／Write 工具改 $WT 底下的絕對路徑，先 Read 再 Edit）；改完在 $WT/oh-my-moda 跑 \`cargo check --workspace --tests\` 與 \`cargo test --workspace --no-fail-fast\`（貼最後的 test result 行；有失敗先修到通過；CI 仍為最終判定，使用者 2026-12-14），再 \`git -C $WT commit -m "$id: Redo <修正說明>" -- <檔案…> $WT/docs/notes/swe/$id.md\`（筆記與修正同一個 commit）。
 4. 開 task PR：\`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open $id --title "Redo <一句摘要>" --body-file - <<'EOF'\` …PR 說明… \`EOF\`（Task ID、分支 $id-$L、**Worktree:** $WT、本交接單路徑、\`git -C $WT log --oneline main..HEAD\`、逐條對應退回原因的修正、驗收條件），看最後一行 TASKPR OPEN（腳本推分支、開 PR、寫 PR 紀錄 $HANDOFF_DIR/$id-merge-platform.md）。
 5. TASKPR OPEN 後本輪結束：不合併、不移除 worktree、不直接執行 gh、不 prompt platform；推進器之後會關本 tab。
-**Notes:** 不要載入其他 skill（例外：專案 skill oh-my-moda-workflow，流程規則正本：/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/lifecycle.md §1、handoff.md §4.1）；不送 coordinator；不改 backlog（狀態由 lead／PM 改）。
+**Notes:** 不要載入其他 skill（例外：專案 skill oh-my-moda-workflow、rust-build-hygiene，流程規則正本：/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/lifecycle.md §1、handoff.md §4.1）；不送 coordinator；不改 backlog（狀態由 lead／PM 改）。
 EOF
 python3 -I "$ROOT/scripts/py/dispatch_check.py" --root "$ROOT" check "$H" >&2 || { date +%s > "$COORD/.redo-$id"; log pump "Redo $id 派工單 Task ID／REQ 與 backlog 不符，未派（$H；更正後刪 .redo-$id）"; echo "SWE-REDO SKIP $id 派工單 Task ID／REQ 與 backlog 不符（$H）"; exit 1; }
 pane=$(herdr tab create --workspace $WS --label "$L" --cwd "$WT/$RS" --no-focus | jq -r .result.root_pane.pane_id)

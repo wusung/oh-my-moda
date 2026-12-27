@@ -239,3 +239,12 @@
 - SA-191 交接單：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-191-lead.md`（Pending，High，未派；swe 名額 4/4 滿）。
 - SA-346（Blocked，待 D-196、D-202 前置）：D-196 已合入 main（PR #718，854ef126c）；D-202 為試跑，成果不進系統、不 push，未合入 main，前置未滿足，保持 Blocked，不排入本單。
 - 本單無 lead 待辦。**Done：** STALE 稽核確認完成，SA-303 續做排在 SA-191 之前，SA-346 維持 Blocked。
+
+### lead 最終確認（2026-12-27，回覆 propagator 7 項稽核）
+- 本單為派工排程單，尚未派出任何 swe。已合入並自排程移除：D-286（PR #830 cf294370a）、D-114 Redo（PR #865 2ca127834c38）、D-177（PR #868 653d9003b2d1）、SA-383（PR #843 e343367283d3）、D-293（PR #849 357ebd82991a）。D-289（PR #846 OPEN）、D-290（PR #848 OPEN）待推進器審查合入。
+- 剩餘排序（名額空出後）：FLAKY-d226（main 紅燈）→ D-287 → D-289 → D-290 → SA-303 續做 → SA-191 → D-292 → D-300 → D-288 → D-291 → D-298 → SA-384 → SA-407 → SA-408 → D-299 → D-243。
+- swe 名額 4/4，釋放哪一格需使用者決定，lead 不自行關閉他人分頁。**Done：** STALE 稽核最終確認完成，排程單維持排程，待名額。
+
+## Reply
+
+**Done：** 排程單結案。所列項目多已合入，之後的派工順序以 backlog 優先序為準，不再維護本單。目前已備妥派工單：D-280、SA-191、SA-035 第 1 段。

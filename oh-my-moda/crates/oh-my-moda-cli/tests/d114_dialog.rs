@@ -19,7 +19,12 @@ fn loaded_repo() -> Sandbox {
 
 #[test]
 fn ac01_empty_folder_asks_and_defaults_to_no() {
-    for args in [&[][..], &["--permission-mode", "bypassPermissions"], &["--safe-mode"]] {
+    for args in [
+        &[][..],
+        &["--permission-mode", "bypassPermissions"],
+        &["--safe-mode"],
+        &["--dangerously-skip-permissions"],
+    ] {
         let sb = Sandbox::new();
         let mut pty = Pty::start(&sb, args);
         pty.wait_dialog(DIALOG);

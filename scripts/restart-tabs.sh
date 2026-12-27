@@ -11,7 +11,7 @@ labels=${*:-$(jq -r '.result.tabs[]|.label|select(test("^(lead|architect|pm|sa|t
 
 restart_one() {
   local L=$1 T P A S cwd new i st cmd=moda
-  [ "$L" = architect ] && cmd=moda-opus   # 固定用 Opus（使用者 2026-12-26）
+  [[ $L =~ ^(architect|lead)$ ]] && cmd=moda-opus   # 固定用 Opus（使用者 2026-12-26 architect、2026-12-27 lead）；swe 只用 moda（NIM）
   T=$(jq -r --arg l "$L" '.result.tabs[]|select(.label==$l)|.tab_id' <<<"$tabs")
   P=$(jq -r --arg t "$T" '[.result.panes[]|select(.tab_id==$t)][0].pane_id' <<<"$panes")
   A=$(herdr agent get "$P" 2>/dev/null | jq -c '.result.agent // empty')
