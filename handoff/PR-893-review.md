@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-893-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 52b5b5f2b23ee661b59346bd83041441fb8382a2
+**Review：** FAIL
+- scripts/hooks/ommd-run-guard.sh:53｜實作缺陷｜`[[ ${cmd##*/} =~ ^(pkill|killall)$ && ... ]]` 迴圈內用 `! grep -qE -- "$w" <<<"$LIVE"`：樣式匹配到常駐行程（ommd、claude、cargo test…）時放行，不匹配時才攔截，條件反了。輸入 `pkill -f "ommd"` 會匹配 LIVE 中的 `ommd` → 實際放行，過寬 pkill／killall 攔截完全不生效；與 commit 87977d353「擋下過寬的 pkill／killall」及 scripts/tests/hooks-test.sh 新增的 expect deny 測試相反，AC 未達成。
+- scripts/hooks/ommd-run-guard.sh:53｜實作缺陷｜`${HW[@]:HH+1}` 會把選項後的非樣式字（如 `pkill -TERM -f "sleep 30117"` 的 `sleep`、`30117`）也當樣式檢查，導致本該放行的非過寬 pkill 被誤攔；與 hooks-test.sh 新增的 expect allow 測試（`pkill -f "/w/ommd-sandbox/…/stub.py"`、`pkill -f "SA-051.sh"`、`pkill -TERM -f "sleep 30117"`）相反。
+
+**備註：**
+- checks.md 列出的「疑似憑證」（guards.md:10/14、lib-hook.sh:177、hooks-test.sh:820/821）皆為既有文件／測試中的憑證路徑名（master_key、echo cred），非本 PR 新增，也非實際金鑰外洩，不列為 FAIL。
+- lib-hook.sh:22-23 將 pkill/killall 加入 Perl $DET 僅為旗標標記，無害；真正攔截邏輯在 ommd-run-guard.sh:53，待修正後方生效。
+- 建議修正：將 `! grep -qE -- "$w"` 改為 `grep -qE -- "$w"`（匹配到常駐行程樣式才攔截），並只檢查 `-f` 後的樣式參數／跳過選項字，使 `pkill -f "ommd"` 被攔、`pkill -f "/w/…/stub.py"` 被放行。

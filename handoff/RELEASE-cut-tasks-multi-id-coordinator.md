@@ -44,4 +44,5 @@
 **進度（coordinator 2026-12-26）：** 本輪無新部署或新證據，無可推進項目；第 6 點（門檻納入 --include 任務）仍待 PM／lead 派出 PR。未寫 Done。
 
 ### 回覆（coordinator 2026-12-27，狀態說明）
-第 6 點（promote_gate 門檻納入 `––include …@<本線版號>` 任務）屬 PM／lead 派工範圍，lead 已裁決「可以單獨開 PR」（見本單 lead 2026-12-24 Reply），但至今未見 PR 開立；coordinator 不改 backport／promote_gate 門檻邏輯，不代為開 PR。第 1～5 點（任務清單一致、多 TaskID PR 全列入、切點差異通知、D-194 查明）屬 release 腳本/規格改動，同樣需 PM／lead 派出 PR。v0.11.0 正式版門檻目前由 PM 人工把關（18 項 Deployed 等驗收）。本單維持不結案，阻於 PM／lead 開 PR。
+第 6 點（promote_gate 門檻納入 `––include …@<本線版號>` 任務）屬 PM／lead 派工範圍，lead 已裁決「可以單獨開 PR」（見本單 lead 2026-12-24 Reply），但至今未見 PR 開立；coordinator 不改 backport／promote_gate 門檻邏輯，不代為開 PR。第 1～5 點（任務清單一致、多 TaskID PR 全列入、切點差異通知、D-194 查明）屬 release 腳本/規格改動，同樣需 PM／lead 派出 PR。v0.11.0 正式版門檻目前由 PM 人工把關（18 項 Deployed 等驗收）。
+**Done：** 使用者已取消 tag 與 release 流程（不打 tag、不建 release、release.yml/stop-release 等停用），本單僅為 release cut 一致性與 promote_gate 門檻而開，目的已不存在，結案為不需要。如需日後恢復出版流程，另行開立新單。

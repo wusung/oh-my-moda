@@ -24,4 +24,25 @@
 > - 建議修正：在 ommd-run-guard.sh 載入 lib-hook.sh 後、逐簡單指令迴圈前加入 `shopt -s extglob`，或將 `@(pkill|killall)` 改為 `[[ ${cmd##*/} == pkill || ${cmd##*/} == killall ]]` 避免相依 extglob。
 > - 殘留風險（非必須）：`pkill -f "[o"` 此類非合法 ERE 的樣式會因 grep 錯誤碼被 `!` 翻轉而放行（失敗開啟），可在修正 extglob 後一併評估。
 
+## 退回（head 52b5b5f2b23ee661b59346bd83041441fb8382a2）：review agent FAIL
+
+### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）
+> [comment wusung] **Review agent：FAIL**（head `87977d35378acb52108faa0b1ec53a3d79653619`；handoff/PR-893-review.md，1 項意見）
+> 
+> 已交 coordinator（handoff/PR-893-review-fail-coordinator.md）修正後重推；不合併。
+> [comment wusung] **Review agent：FAIL**（head `52b5b5f2b23ee661b59346bd83041441fb8382a2`；handoff/PR-893-review.md，2 項意見）
+> 
+> 已交 coordinator（handoff/PR-893-review-fail-coordinator.md）修正後重推；不合併。
+> [review agent 判定（handoff/PR-893-review.md）]
+> 
+> **Head：** 52b5b5f2b23ee661b59346bd83041441fb8382a2
+> **Review：** FAIL
+> - scripts/hooks/ommd-run-guard.sh:53｜實作缺陷｜`[[ ${cmd##*/} =~ ^(pkill|killall)$ && ... ]]` 迴圈內用 `! grep -qE -- "$w" <<<"$LIVE"`：樣式匹配到常駐行程（ommd、claude、cargo test…）時放行，不匹配時才攔截，條件反了。輸入 `pkill -f "ommd"` 會匹配 LIVE 中的 `ommd` → 實際放行，過寬 pkill／killall 攔截完全不生效；與 commit 87977d353「擋下過寬的 pkill／killall」及 scripts/tests/hooks-test.sh 新增的 expect deny 測試相反，AC 未達成。
+> - scripts/hooks/ommd-run-guard.sh:53｜實作缺陷｜`${HW[@]:HH+1}` 會把選項後的非樣式字（如 `pkill -TERM -f "sleep 30117"` 的 `sleep`、`30117`）也當樣式檢查，導致本該放行的非過寬 pkill 被誤攔；與 hooks-test.sh 新增的 expect allow 測試（`pkill -f "/w/ommd-sandbox/…/stub.py"`、`pkill -f "SA-051.sh"`、`pkill -TERM -f "sleep 30117"`）相反。
+> 
+> **備註：**
+> - checks.md 列出的「疑似憑證」（guards.md:10/14、lib-hook.sh:177、hooks-test.sh:820/821）皆為既有文件／測試中的憑證路徑名（master_key、echo cred），非本 PR 新增，也非實際金鑰外洩，不列為 FAIL。
+> - lib-hook.sh:22-23 將 pkill/killall 加入 Perl $DET 僅為旗標標記，無害；真正攔截邏輯在 ommd-run-guard.sh:53，待修正後方生效。
+> - 建議修正：將 `! grep -qE -- "$w"` 改為 `grep -qE -- "$w"`（匹配到常駐行程樣式才攔截），並只檢查 `-f` 後的樣式參數／跳過選項字，使 `pkill -f "ommd"` 被攔、`pkill -f "/w/…/stub.py"` 被放行。
+
 ## Reply
