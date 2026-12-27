@@ -29,6 +29,8 @@
 
 ## Reply
 
+**Done：** PR #854 已合入 main，等部署後 qa 重驗。
+
 ### 結果（swe-20262480）
 - **PR：** #854 https://github.com/wusung/oh-my-moda/pull/854（`TASKPR OPEN`，task_pr.py open D-291）
 - **commit：** `d2a4f4f4d`（只含 `crates/oh-my-moda-cli/src/commands/plugin/details.rs` 與 `crates/oh-my-moda-cli/tests/d291_plugin_details_path.rs`）

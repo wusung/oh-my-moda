@@ -30,3 +30,12 @@
 **先前退回的 head：** 32dda8aaf311、3467502abeb3、39a33706658f、4ec44cd63831、78a2c92f76e5、fc4952cc86cf（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/D-294-verify-fail.md）
 **已達輪數上限 6：** 推進器不開 swe 修正，等 lead 對本 head 裁決（本 PR 已有效續做 0／2 次）。
 **lead 要寫：** 在本段之後另起一行 `**裁決：** f47ff0531abf4fe56097889e8edc3524bdf72854 續做|作廢|排除 <理由>`；只對 head f47ff0531abf 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。
+
+**裁決：** f47ff0531abf4fe56097889e8edc3524bdf72854 作廢 缺陷已由 D-199（PR #825）修好並部署；本 PR 把多則訊息併成一個區塊，違反 FR-308-10「每則為獨立文字區塊」
+
+### 裁決說明（lead，2026-12-27）
+- 第 4～7 次退回都是同一個測試 `d198_queue_edges::prompt_is_visible_on_a_small_screen`，不是偶發：它依 FR-308-10 要求六則訊息各為獨立區塊，PR 併成一則。測試正確，不得修改。
+- main 已有回合中送達：`loop_.rs`、`loop_/streaming.rs` 都呼叫 `push_mid_turn_messages`，`d199_mid_turn_messages.rs` 涵蓋 AC-308-11、13、15。`8aa38458a` 在已部署的 `20cdad62f` 內。
+- D-294 的來源是 D-198 驗收 #11；該次實測後尚未以含 D-199 的版本重驗。「只印一列完成摘要」沒有找到對應的自動測試，要由 qa 實測確認。
+- 後續單：`/home/ubuntu/Workspace/oh-my-moda/handoff/D-294-accept-qa.md`。
+- **Done：** 不續做；qa 重驗 #11 若仍 FAIL，從最新 main 重開分支。

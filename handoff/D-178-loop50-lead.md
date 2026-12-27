@@ -72,3 +72,7 @@
 ### lead 最終確認（2026-12-27，回覆 propagator 7 項稽核）
 - 確認最終狀態不變：coordinator 裁決第 2 輪已終止互等，改由 qa 重寫 `oh-my-moda/tests/acceptance/D-178.sh` 跑 50 次迴圈；qa Reply 腳本 `6244c2910`、驗收檔 `7267efda7` 皆在 main；輸出 EXIT=0，0 FAIL／100 PASS；PM 判定 PASS/FAIL。
 - lead 本單無可推進動作（不佔 swe 名額，不改 cargo-gate）。**Done：** STALE 稽核最終確認完成，D-178 結案。
+
+## Reply
+
+**Done：** qa 已完成 50 次迴圈（腳本 `6244c2910`、驗收檔 `7267efda7`，EXIT=0），backlog D-178 為 Deployed。
