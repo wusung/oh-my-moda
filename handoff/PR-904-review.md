@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-904-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 15bf53d6045dd77cd419f1af4fe11b74d6ef6b68
+**Review：** PASS
+
+**備註：**
+- check_cap 內部重構：把 redo_next 從平常路徑移出，先以 CAP-1 預約名額，只有在 CAP-1 已滿時才調用 redo_next 決定是否保留最後一格給待處理 Redo，達到避免 herdr tab create 超過 hook 10s 上限的目的；deny swe-redo / swe-slot-fail / swe-cap 路徑皆保留，邏輯與舊版等價，未刪除既有防護，也未新增函數引用（redo_next、redo_active、swe_slot 均為既有呼叫，diff 前已使用）。
+- 未發現可重現缺陷、未達成驗收條件、安全或資料遺失問題，或會讓流程腳本讀錯的文件內容；files.txt 僅列 scripts/hooks/herdr-prompt-guard.sh 一檔，無無關改動、無備份暫存檔、無衝突標記；無需同步更新 skill reference/roles.md（行為對外等價，非流程介面改動）。
