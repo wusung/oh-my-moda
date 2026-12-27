@@ -53,3 +53,25 @@ fn run_enable_disable_does_not_panic() {
         disable: true,
     });
 }
+
+// ---------------------------------------------------------------------------
+// D-246：--enable / --disable 不得宣稱改變任何會話（FR-077-11）
+// ---------------------------------------------------------------------------
+
+#[test]
+fn vim_enable_message_does_not_claim_session_change() {
+    let msg = vim_enable_message();
+    assert!(msg.contains("不改變目前會話"), "{msg}");
+    assert!(!msg.contains("本會話"), "{msg}");
+    assert!(!msg.contains("生效"), "{msg}");
+    assert!(msg.contains("vim.editor_mode ="), "{msg}");
+}
+
+#[test]
+fn vim_disable_message_does_not_claim_session_change() {
+    let msg = vim_disable_message();
+    assert!(msg.contains("不改變目前會話"), "{msg}");
+    assert!(!msg.contains("本會話"), "{msg}");
+    assert!(!msg.contains("生效"), "{msg}");
+    assert!(msg.contains("vim.editor_mode ="), "{msg}");
+}

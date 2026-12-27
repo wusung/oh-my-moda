@@ -40,7 +40,8 @@ pub fn keybindings_report(path: &Path) -> Result<String, String> {
         if created { " (created)" } else { "" }
     );
     out.push_str(&format!(
-        "{} custom binding(s), {} unbound, {} effective binding(s); changes apply without restart\n",
+        "{} custom binding(s), {} unbound, {} binding(s) defined in config file; \
+        bindings are verifiable but not yet applied to input\n",
         report.index.len(),
         report.unbound.len(),
         effective.len()
