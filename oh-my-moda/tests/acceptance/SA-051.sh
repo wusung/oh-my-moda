@@ -83,7 +83,7 @@ go() {
   mkdir -p "$d/home/.ommd"; cp "$ROOT/usr-settings.json" "$d/home/.ommd/settings.json"
   env "${envargs[@]}" HOME="$d/home" OMMD_BASE_URL="$OMMD_BASE_URL" OMMD_AUTH_TOKEN="$OMMD_AUTH_TOKEN" OMMD_MODEL="$OMMD_MODEL" \
     NO_PROXY=127.0.0.1 OMMD_SESSIONS_DIR="$d/sessions" \
-    timeout 30 "$BIN" --settings "$d/home/.ommd/settings.json" "$@" -p "hi" </dev/null >"$ROOT/$tag.out" 2>"$ROOT/$tag.err"; local ommd_rc=$?
+    timeout 30 "$BIN" --settings "$d/home/.ommd/settings.json" --tools Bash "$@" -p "hi" </dev/null >"$ROOT/$tag.out" 2>"$ROOT/$tag.err"; local ommd_rc=$?
   echo "$ommd_rc" > "$ROOT/$tag.rc"
   echo "  [$tag] rc=$ommd_rc stdout='$(head -c 80 "$ROOT/$tag.out" | tr '\n' ' ')' stderr='$(head -c 120 "$ROOT/$tag.err" | tr '\n' ' ')'"
 }
