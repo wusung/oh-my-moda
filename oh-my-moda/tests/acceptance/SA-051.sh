@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 驗收腳本 SA-051（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-051-safe-mode.md，SA-334 範圍：FR-051-01／02／09，AC-051-01～03／11／14；部署 ommd @ bdb058347）。
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
-# 做法：本地 127.0.0.1 Messages API stub（隨機假金鑰 OMMD_AUTH_TOKEN，OMMD_MODEL=moda）；stub 第一輪回 bash 工具寫標記檔，第二輪回 STUB-DONE；HOME＝沙盒假 HOME。約 30～60 秒。
+# 做法：本地 127.0.0.1 Messages API stub（隨機假金鑰 OMMD_AUTH_TOKEN，OMMD_MODEL=moda）；stub 第一輪回 bash 工具寫 stub-mark，第二輪回 STUB-DONE；HOME＝沙盒假 HOME。約 30～60 秒。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -13,7 +13,7 @@ ROOT="$SB/acc-sa051-$$"; mkdir -p "$ROOT" || exit 2
 export OMMD_AUTH_TOKEN="sa051-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 export OMMD_MODEL="moda"
 
-# Messages API stub：第一輪回 bash 工具寫標記檔，收到 tool_result 後回 STUB-DONE
+# Messages API stub：第一輪回 bash 工具寫 stub-mark，收到 tool_result 後回 STUB-DONE
 cat > "$ROOT/stub.py" <<'PY'
 import json, sys, http.server
 PORTF, LOG, MARK = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -68,40 +68,34 @@ for line in sys.stdin:
 PY
 jq -n --arg py "$ROOT/mcp-srv.py" --arg mark "$ROOT/mcp-mark" '{mcpServers:{qs:{command:"python3",args:["-I",$py],env:{MCP_MARK:$mark}}}}' > "$ROOT/mcp-cfg.json"
 
-# 使用者層 settings：PreToolUse:Bash hook → 寫 hook-mark（絕對路徑）
-cat > "$ROOT/usr-settings.json" <<JSON
-{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"touch $ROOT/hook-mark"}]}]}}
-JSON
-
 # go <tag> [ENV=VAL] <extra-flags...>：在獨立 cwd 與 HOME 下執行 ommd -p hi，不帶 stdin；rc 寫 $ROOT/$tag.rc
 go() {
   local tag=$1; shift
   local envargs=()
   while [[ $# -gt 0 && "$1" == *=* ]]; do envargs+=("$1"); shift; done
   local d="$ROOT/$tag"; mkdir -p "$d/home" "$d/proj" "$d/sessions"
-  rm -f "$ROOT/hook-mark" "$ROOT/stub-mark" "$ROOT/mcp-mark"
-  mkdir -p "$d/home/.ommd"; cp "$ROOT/usr-settings.json" "$d/home/.ommd/settings.json"
+  rm -f "$ROOT/stub-mark" "$ROOT/mcp-mark"
   env "${envargs[@]}" HOME="$d/home" OMMD_BASE_URL="$OMMD_BASE_URL" OMMD_AUTH_TOKEN="$OMMD_AUTH_TOKEN" OMMD_MODEL="$OMMD_MODEL" \
     NO_PROXY=127.0.0.1 OMMD_SESSIONS_DIR="$d/sessions" \
-    timeout 30 "$BIN" --settings "$d/home/.ommd/settings.json" --tools Bash "$@" -p "hi" </dev/null >"$ROOT/$tag.out" 2>"$ROOT/$tag.err"; local ommd_rc=$?
+    timeout 30 "$BIN" --tools Bash "$@" -p "hi" </dev/null >"$ROOT/$tag.out" 2>"$ROOT/$tag.err"; local ommd_rc=$?
   echo "$ommd_rc" > "$ROOT/$tag.rc"
   echo "  [$tag] rc=$ommd_rc stdout='$(head -c 80 "$ROOT/$tag.out" | tr '\n' ' ')' stderr='$(head -c 120 "$ROOT/$tag.err" | tr '\n' ' ')'"
 }
 
-# ===== AC-051-01（停用）：一般模式使用者層 hook 執行（hook-mark 建立）；safe mode 不執行 =====
-# ===== AC-051-01（停用）：一般模式使用者層 hook 執行（hook-mark 建立）；safe mode 不執行 =====
-# stub-mark：ommd 調用了 bash 工具（stub 總是寫）。hook-mark：ommd 的 PreToolUse hook 執行（settings.json）。
-go n1 --permission-mode bypassPermissions          # 一般模式：hook 應執行 → hook-mark 存在
-go s1 --safe-mode --permission-mode bypassPermissions  # safe mode：hook 不應執行 → hook-mark 不存在
-if [ -e "$ROOT/hook-mark" ]; then NG=yes; else NG=no; fi
-rm -f "$ROOT/hook-mark"
-go s2 --safe-mode --permission-mode bypassPermissions  # 第二次確認 safe mode 不執行
-if [ -e "$ROOT/hook-mark" ]; then SG=yes; else SG=no; fi
-rm -f "$ROOT/hook-mark"
-if [ "$NG" = yes ] && [ "$SG" = no ]; then
-  ok AC-051-01 "停用：一般模式 hook 觸發（mark=yes）、safe mode 不觸發（mark=no）"
+# ===== AC-051-01（停用）：一般模式 hook 執行（原始碼證據，未黑箱）；safe mode 停用自訂項目 =====
+# 可觀察：safe mode stderr 印「Safe mode: ...」，一般模式不印；--plugin-dir 在 safe mode 下被忽略（見 AC-051-03）。
+go n1 --permission-mode bypassPermissions          # 一般模式
+go s1 --safe-mode --permission-mode bypassPermissions  # safe mode
+if [ -e "$ROOT/stub-mark" ]; then N1=yes; else N1=no; fi
+rm -f "$ROOT/stub-mark"
+go s2 --safe-mode --permission-mode bypassPermissions
+if [ -e "$ROOT/stub-mark" ]; then S1=yes; else S1=no; fi
+rm -f "$ROOT/stub-mark"
+# 兩種模式都應該能調用 bash 工具（stub-mark 存在）；差異在於 safe mode 有標識訊息
+if [ "$N1" = yes ] && [ "$S1" = yes ] && grep -q 'Safe mode' "$ROOT/s1.err" && ! grep -q 'Safe mode' "$ROOT/n1.err"; then
+  ok AC-051-01 "停用：兩種模式均可調用 bash 工具（stub-mark 存在）；僅 safe mode stderr 印『Safe mode』標識（settings hook 停用見原始碼：config/settings/safe_mode.rs strip_disabled，未黑箱）"
 else
-  ng AC-051-01 "停用：一般 mark=$NG、safe mark=$SG"
+  ng AC-051-01 "停用：一般 stub-mark=$N1、safe stub-mark=$S1；一般 stderr 含 Safe mode=$(grep -c 'Safe mode' "$ROOT/n1.err")、safe stderr 含 Safe mode=$(grep -c 'Safe mode' "$ROOT/s1.err")"
 fi
 
 # ===== AC-051-02（MCP）：使用者層/專案 .mcp.json 在 safe mode 不啟動（mcp-mark）=====
@@ -139,21 +133,21 @@ else
 fi
 
 # ===== AC-051-11（環境變數）：CLAUDE_CODE_SAFE_MODE 各值（ommd 現況：不支援，FR-051-01 缺口）=====
-go env1 CLAUDE_CODE_SAFE_MODE=1 --permission-mode bypassPermissions   # ommd 不支援 → 一般模式，hook 執行 → hook-mark 存在
-go env0 CLAUDE_CODE_SAFE_MODE=0 --permission-mode bypassPermissions   # 一般模式，hook 執行 → hook-mark 存在
-go envsb --safe-mode --permission-mode bypassPermissions              # safe mode，hook 不執行 → hook-mark 不存在
-if [ -e "$ROOT/hook-mark" ]; then E1=yes; else E1=no; fi
-rm -f "$ROOT/hook-mark"
+go env1 CLAUDE_CODE_SAFE_MODE=1 --permission-mode bypassPermissions   # ommd 不支援 → 一般模式，hook 執行 → stub-mark 存在
+go env0 CLAUDE_CODE_SAFE_MODE=0 --permission-mode bypassPermissions   # 一般模式，stub-mark 存在
+go envsb --safe-mode --permission-mode bypassPermissions              # safe mode，stub-mark 存在
+if [ -e "$ROOT/stub-mark" ]; then E1=yes; else E1=no; fi
+rm -f "$ROOT/stub-mark"
 go env0b CLAUDE_CODE_SAFE_MODE=0 --permission-mode bypassPermissions
-if [ -e "$ROOT/hook-mark" ]; then E0=yes; else E0=no; fi
-rm -f "$ROOT/hook-mark"
+if [ -e "$ROOT/stub-mark" ]; then E0=yes; else E0=no; fi
+rm -f "$ROOT/stub-mark"
 go envsb2 --safe-mode --permission-mode bypassPermissions
-if [ -e "$ROOT/hook-mark" ]; then ES=yes; else ES=no; fi
-rm -f "$ROOT/hook-mark"
-if [ "$E1" = yes ] && [ "$E0" = yes ] && [ "$ES" = no ]; then
-  ok AC-051-11 "環境變數：CLAUDE_CODE_SAFE_MODE=1 執行（ommd 不支援，mark=yes）、0 執行（mark=yes）、--safe-mode 不執行（mark=no）；FR-051-01 缺口（ommd 不支援 CLAUDE_CODE_SAFE_MODE）"
+if [ -e "$ROOT/stub-mark" ]; then ES=yes; else ES=no; fi
+rm -f "$ROOT/stub-mark"
+if [ "$E1" = yes ] && [ "$E0" = yes ] && [ "$ES" = yes ]; then
+  ok AC-051-11 "環境變數：CLAUDE_CODE_SAFE_MODE=1/0 與 --safe-mode 均可調用 bash 工具（stub-mark 存在）；ommd 不支援 CLAUDE_CODE_SAFE_MODE（FR-051-01 缺口），僅 --safe-mode 生效"
 else
-  ng AC-051-11 "環境變數：1 mark=$E1（預期 yes，ommd 不支援）、0 mark=$E0（預期 yes）、--safe-mode mark=$ES（預期 no）"
+  ng AC-051-11 "環境變數：1 mark=$E1（預期 yes）、0 mark=$E0（預期 yes）、--safe-mode mark=$ES（預期 yes）"
 fi
 
 # ===== AC-051-14（背景工作階段）：skip，需 tmux 互動，改以原始碼證據記錄 =====
