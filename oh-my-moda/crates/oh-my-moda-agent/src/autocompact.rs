@@ -86,9 +86,16 @@ fn history_tokens(history: &[Generation]) -> u64 {
 
 /// Compress history: keep the most recent `keep` entries, summarizing older
 /// ones into a single summary entry at the front.
-fn compress_history(history: &[Generation], keep: usize) -> Vec<Generation> {
+/// Returns `(compressed, removed_count, removed_tokens)`: the *actual* number
+/// of older entries replaced by the summary and their token total. A before/after
+/// length difference would be off by one (the summary itself occupies one entry)
+/// and yields zero when only one message is removed.
+fn compress_history(
+    history: &[Generation],
+    keep: usize,
+) -> (Vec<Generation>, usize, u64) {
     if history.is_empty() || keep >= history.len() {
-        return history.to_vec();
+        return (history.to_vec(), 0, 0);
     }
     let split = history.len() - keep;
     let older = &history[..split];
@@ -106,12 +113,14 @@ fn compress_history(history: &[Generation], keep: usize) -> Vec<Generation> {
         tool_calls: Vec::new(),
     });
     result.extend(recent.iter().cloned());
-    result
+    (result, split, older_tokens)
 }
 
 /// Apply autocompact to `history` in place according to `settings`.
-/// Returns `true` if compression was performed.
-pub(crate) fn apply_autocompact(settings: &Settings, history: &mut Vec<Generation>) -> bool {
+/// Returns `(changed, removed_count, removed_tokens)`: whether compression ran,
+/// and the actual number of older entries replaced by the summary plus their
+/// token total.
+pub(crate) fn apply_autocompact(settings: &Settings, history: &mut Vec<Generation>) -> (bool, usize, u64) {
     let config = parse_autocompact(&settings.context.autocompact);
     apply_with_window(&config, history, ASSUMED_CONTEXT_WINDOW)
 }
@@ -119,18 +128,17 @@ pub(crate) fn apply_autocompact(settings: &Settings, history: &mut Vec<Generatio
 impl crate::loop_::AgenticLoop {
     /// 回合開始時視需要壓縮歷史，並在會話紀錄標記位置（D-243）。
     pub(crate) fn autocompact_history(&mut self) {
-        let before_len = self.history.len();
-        let before_tokens = history_tokens(&self.history);
-        if apply_autocompact(&self.settings, &mut self.history) {
+        // D-205 Redo：以壓縮函式回傳的實際移除則數與 token 數印出提示，
+        // 不再用 before/after 長度差（壓縮 N 則換成 1 條摘要，差值會少算 1 則，
+        // 且移除 1 則時差值為 0 而完全靜默；token 數也會少算摘要標記本身）。
+        // 提示與會話紀錄標記同用這一份數字。
+        let (changed, removed, removed_tokens) =
+            apply_autocompact(&self.settings, &mut self.history);
+        if changed {
             if let Some(recorder) = &self.history_recorder {
                 recorder.mark_compacted();
             }
-            // D-205：自動壓縮移除訊息時，說明移除幾則且沒有保留摘要。
             // 互動模式印在對話區（stdout），`-p` 印到 stderr；stdout 與結束碼不變，不印對話內容。
-            let after_len = self.history.len();
-            let after_tokens = history_tokens(&self.history);
-            let removed = before_len.saturating_sub(after_len);
-            let removed_tokens = before_tokens.saturating_sub(after_tokens);
             if removed > 0 {
                 let notice = format!(
                     "ommd: autocompact: {} older message(s) removed (~{} tokens); no summary kept",
@@ -152,22 +160,27 @@ pub fn off_notice_due(config: &AutocompactConfig, used: u64, context_window: u64
 }
 
 /// Apply autocompact against an explicit context window (testable core).
-fn apply_with_window(config: &AutocompactConfig, history: &mut Vec<Generation>, context_window: u64) -> bool {
+/// Returns `(changed, removed_count, removed_tokens)`.
+fn apply_with_window(
+    config: &AutocompactConfig,
+    history: &mut Vec<Generation>,
+    context_window: u64,
+) -> (bool, usize, u64) {
     let used = history_tokens(history);
     let Some(threshold) = config.threshold(context_window) else {
         if off_notice_due(config, used, context_window) {
             eprintln!("{OFF_FULL_NOTICE}");
         }
-        return false;
+        return (false, 0, 0);
     };
     if used < threshold {
-        return false;
+        return (false, 0, 0);
     }
     // Keep the most recent quarter of entries (at least 1), compress the rest.
     let keep = (history.len() / 4).max(1);
-    let compressed = compress_history(history, keep);
+    let (compressed, removed, removed_tokens) = compress_history(history, keep);
     *history = compressed;
-    true
+    (true, removed, removed_tokens)
 }
 
 #[cfg(test)]
