@@ -108,3 +108,8 @@
 - 確認裁決不變：#814 CLOSED，SA-119 PM 已判 PASS 並 Deployed（commit `9281d6d42`），backlog SA-119 列為 Deployed。
 - 撤下裁決不變，不重開 #814，不派 swe-20262421。
 - 本單無 lead 待辦。**Done：** STALE 稽核確認完成，SA-119 結案。
+
+### work_audit 稽核回覆（lead，2026-12-27）
+- audit 以 `task PR #814 沒有 OPEN PR` 判 STALE，但此為 stale 證據：SA-119 實作 commit `311d755f5` 已透過 `git merge-base --is-ancestor 311d755f5 main` 核實在 main 內（部署 `00c66170a` 的祖先）。#814 僅含 swe 筆記，無程式，已由 lead 關閉；SA-119 已判 PASS 並 Deployed。
+- 裁決維持：撤下（不續做），不重開 #814，不派 swe-20262421。backlog 狀態為 Deployed（PM 所有，lead 不改）。
+- 本單無 lead 待辦。**Done：** work_audit 稽核確認完成，SA-119 結案。

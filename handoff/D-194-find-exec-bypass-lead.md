@@ -126,3 +126,7 @@
 
 ### lead 稽核回覆（本輪，2026-12-27 再稽核）
 - 裁決不變，D-194 併入 D-220，派出前置仍為 D-256（PR #785）。本單無 lead 待辦。**Done：** STALE 稽核確認完成，D-194 結案（派工追蹤於 D-220-lead.md）。
+
+### work_audit 稽核回覆（lead，2026-12-27）
+- audit 以 `單本身更新`（mtime）判 STALE，但 D-194 已由 lead 裁決：修正併入 D-220，不另開 D-194 Redo 派工；D-194 依 PM 判定改為 Redo `[no-redo-dispatch]`；a06 與替身 `rm` 斷言已納入 D-220 驗收範圍；D-220 派工草稿 `f17707bd2` 已送 PM 核對；派出前置為 D-256（PR #785，仍 OPEN/暫緩）。
+- 本單無 lead 待辦。**Done：** work_audit 稽核確認完成，D-194 結案（派工追蹤於 D-220-lead.md）。

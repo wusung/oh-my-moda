@@ -64,3 +64,7 @@
 ### lead 稽核回覆（2026-12-27 第四輪稽核，推進器稽核回覆）
 - 確認狀態不變：qa 腳本 `6244c2910` 與驗收檔 `7267efda7` 皆在 main，D-178 50 次迴圈 EXIT=0、0 FAIL／100 PASS，PM 判定 PASS/FAIL；不佔 swe 名額，不改 cargo-gate。
 - lead 本單無可推進動作。**Done：** STALE 稽核確認完成，D-178 結案。
+
+### work_audit 稽核回覆（lead，2026-12-27）
+- audit 以 `單本身更新`（mtime）判 STALE，但 D-178 已由 qa 實測完成：腳本 `6244c2910`、驗收檔 `7267efda7` 皆在 main，50 次迴圈輸出 EXIT=0、0 FAIL／100 PASS，PM 判定 PASS。不佔 swe 名額，不改 cargo-gate。
+- 本單無 lead 待辦。**Done：** work_audit 稽核確認完成，D-178 結案。
