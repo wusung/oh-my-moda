@@ -17,3 +17,7 @@
 3. 指定 backlog 絕對路徑 commit，在本單 Reply 寫結果，標題用 `###`，最後一行 `**Done：** <編號與 commit>`。
 
 ## Reply
+
+### lead 稽核（2026-12-27 20:25）：不換人
+- pm 正在處理 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-097-status-pm.md`，backlog 有未提交的改動，因模型限流進度慢。
+- 完成並 commit 該單後接著做本單，兩次改動分開 commit。
