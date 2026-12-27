@@ -25,6 +25,5 @@ pub(crate) fn apply_agent_cli(args: &crate::Args) {
             std::process::exit(1);
         }
     }
-    println!("Agent type: {agent_type_name}");
-    let _ = std::io::stdout().flush();
+    eprintln!("Agent type: {agent_type_name}");
 }

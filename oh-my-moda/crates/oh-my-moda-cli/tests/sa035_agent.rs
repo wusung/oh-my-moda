@@ -19,7 +19,10 @@ fn ommd() -> Command {
 /// AC：未提供 --agent/--agents 時顯示 `Agent type: default`。
 #[test]
 fn agent_type_default_when_no_flags() {
-    ommd().args(["--print", "test"]).assert().stdout(predicate::str::contains("Agent type: default"));
+    ommd()
+        .args(["--print", "test"])
+        .assert()
+        .stderr(predicate::str::contains("Agent type: default"));
 }
 
 /// AC：`--agent demo --agents <正確 JSON> --print "test"` 顯示 `Agent type: demo`，
@@ -36,7 +39,7 @@ fn agent_type_demo_with_valid_agents_json() {
             "test",
         ])
         .assert()
-        .stdout(predicate::str::contains("Agent type: demo"));
+        .stderr(predicate::str::contains("Agent type: demo"));
 }
 
 /// AC：`--agents` 壞 JSON 時回報 `Error loading agent definitions: …` 並退出。
