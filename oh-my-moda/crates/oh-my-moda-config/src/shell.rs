@@ -7,7 +7,7 @@
 //! - 環境只在 `clean_env` 處理。hook、`statusLine`、stdio MCP 與外掛安裝命令不經過這裡，維持 `sh`（比照 Claude Code）。
 
 use crate::bash_script::ShellKind;
-use crate::env::subprocess::sensitive_command;
+use crate::env::subprocess::{remove_inherited_credentials, sensitive_command};
 use crate::rm_guard;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -137,9 +137,10 @@ impl Shell {
         }
     }
 
-    /// 移除 [`REMOVED`]；使用者匯出的函式保留。
-    /// 金鑰已在 `sensitive_command` 建立命令時移除，此處不重複。
+    /// 移除金鑰（D-116）與 [`REMOVED`]；使用者匯出的函式保留。
+    /// `check_command` 直接以 `Command::new` 建立，需在此移除金鑰。
     fn clean_vars(&self, cmd: &mut Command) {
+        remove_inherited_credentials(cmd);
         for name in REMOVED {
             cmd.env_remove(name);
         }
