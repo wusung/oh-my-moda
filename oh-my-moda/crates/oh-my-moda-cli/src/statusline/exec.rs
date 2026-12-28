@@ -4,9 +4,9 @@
 //! 每次執行注入。逾時（預設 5 秒）或被新事件取消時，整個 process group
 //! 一併終止；stdout 超過上限的部分丟棄；stderr 不顯示，只寫 debug log。
 
-use oh_my_moda_config::env::subprocess::remove_inherited_credentials;
+use oh_my_moda_config::env::subprocess::sensitive_command;
 use std::io::{Read, Write};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -47,8 +47,7 @@ pub fn run_command(
     limits: ExecLimits,
     cancel: &mut dyn FnMut() -> bool,
 ) -> ExecOutcome {
-    let mut cmd = Command::new("sh");
-    remove_inherited_credentials(&mut cmd);
+    let mut cmd = sensitive_command("sh");
     // 在執行單元目錄執行（D-284）；行程目錄不再隨 EnterWorktree 改變。
     if let Ok(dir) = oh_my_moda_agent::exec_cwd::current() {
         cmd.current_dir(dir);

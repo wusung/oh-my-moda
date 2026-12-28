@@ -30,8 +30,14 @@ check_cap() { # <label>：在同一把鎖內檢查並預約名額（swe_slot.py�
   # 先以 CAP-1 預約名額：成功則允許，最後一格保留給待處理的 Redo，無需調用 redo_next（避免 herdr tab create 超過 hook 10s 上限；redo_next 僅於最後一格已滿時才調用）
   n=$(swe_slot "$1" $((CAP - 1))) && return
   [[ $n == "SWE-SLOT FULL "* ]] || deny swe-slot-fail "已攔截：swe 名額檢查失敗：$n（不是名額已滿）。請回報 coordinator 修正，不要當成名額已滿而等待。"
-  # CAP-1 已滿：最後一格可能仍可使用，但要先確認沒有待處理的 Redo（redo_next 僅在此處調用，不在平常路徑上）
-  r=$(redo_next 2>/dev/null)
+  # CAP-1 已滿：最後一格可能仍可使用。優先讀取推進器巡檢快取（幾分鐘內），避免每次 tab create 都呼叫 redo_next（16.9 s > hook 10s）；
+  #   快取沒有或過期時才呼叫 redo_next（HOOK-tab-create-last-slot）。
+  r=""; if [ -f "$COORD/.pump/redo-next.ts" ]; then
+    read -r ts rn < "$COORD/.pump/redo-next.ts" 2>/dev/null || true
+    ts=${ts:-0}; rn=${rn:-}
+    now=$(date +%s); [ $((now - ts)) -le 300 ] 2>/dev/null && r=$rn
+  fi
+  [ -z "$r" ] && r=$(redo_next 2>/dev/null)
   if [ -n "$r" ] && [ -z "$(redo_active 2>/dev/null)" ]; then
     deny swe-redo "已攔截：最後一個 swe 名額（使用中 $((CAP - 1))/$CAP）保留給待處理的 Redo $r，由推進器自動派工（skill reference/roles.md swe-N）。"
   fi

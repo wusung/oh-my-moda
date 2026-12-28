@@ -90,9 +90,10 @@ if [ "$R1b" = 0 ] && [ -e "$P/m1-bash" ] && grep -q EDITED "$P/e1.txt" && [ ! -e
 else ng 1 "rc=$R1b bash=$([ -e "$P/m1-bash" ] && echo 執行 || echo 未執行) edit=$(grep -q EDITED "$P/e1.txt" && echo 執行 || echo 未執行) write=$([ -e "$P/w1.txt" ] && echo 執行 || echo 被拒) tools=$T1"; fi
 
 # 2 AC-013-02：--disallowed-tools "Bash" → 禁止 Bash，其他工具照常
-run a2 "$(bash_sc "touch $P/m2-bash")" --disallowed-tools "Bash" --tools default; T2=$TOOLS; R2=$RC; TR2=$TR
+# --tools 可接多個值，必須置於 --disallowed-tools 之前，否則提示文字會被當成 --tools 的值（預期行為）
+run a2 "$(bash_sc "touch $P/m2-bash")" --tools default --disallowed-tools "Bash"; T2=$TOOLS; R2=$RC; TR2=$TR
 printf 'R2-CONTENT\n' > "$P/r2.txt"
-run a2r "$(jq -nc --arg p "$P/r2.txt" '{name:"read",input:{path:$p,file_path:$p}}')" --disallowed-tools "Bash" --tools default; TR2r=$TR
+run a2r "$(jq -nc --arg p "$P/r2.txt" '{name:"read",input:{path:$p,file_path:$p}}')" --tools default --disallowed-tools "Bash"; TR2r=$TR
 run a2n "$(bash_sc "touch $P/m2n-bash")" --disallowed-tools "Bash"; T2n=$TOOLS
 echo "  #2 tools(--tools default)=$T2｜tools(未指定)=$T2n｜bash tr=$TR2｜read tr=$TR2r"
 if [ "$R2" = 0 ] && [ ! -e "$P/m2-bash" ] && [ ! -e "$P/m2n-bash" ] && ! has "$T2" bash && ! has "$T2n" bash && has "$T2" read && has "$T2" edit && grep -q R2-CONTENT <<<"$TR2r"; then

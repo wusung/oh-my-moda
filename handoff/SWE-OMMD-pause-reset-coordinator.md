@@ -20,3 +20,5 @@
 - lead 沒有修改腳本或狀態檔。流程工具由 coordinator 決定是否採用。
 
 ## Reply
+
+**Done：** PR #908（head 2507f2e51，https://github.com/wusung/oh-my-moda/pull/908）已合併此修法：swe_ommd_dispatch.py auto() 在 decide/held/fix/conflict/unknown 階段不再讓已放棄任務（gave）的 given 歸零，暫停持續至換版或真正完成（wait/done）；NIM 限流中（nim-rate.json rate < base）不提示、不計次、不換下一張。兩個問題分別修正：① 放棄單不會自行恢復；② 限流不被算成做不完。shell -n 與 py_compile 通過。推進器規則 10b-pr 自動審查 PR #908。

@@ -13,14 +13,15 @@ mod notice;
 mod policy;
 mod timer;
 
-pub use notice::{RetryNotice, set_notifier};
+pub use notice::{NoResponse, RetryNotice, set_notifier};
 pub use policy::{DEFAULT_MAX_RETRIES, MAX_RETRIES_CAP, MAX_RETRIES_ENV, RetryPolicy, max_retries_from_env, parse_max_retries};
 pub use timer::{RetryTimer, SystemTimer};
 
 use async_trait::async_trait;
 use budget::Budget;
-use classify::{classify, reason, retry_after_secs};
+use classify::{category, classify, header_timeout, reason, retry_after_secs};
 use std::sync::Arc;
+use std::time::Instant;
 use crate::traits::Generation;
 
 /// `Retry-After` 超過這個秒數就停止重試（官方值，FR-168-22）。
@@ -119,10 +120,12 @@ impl Retrier {
     pub async fn run<A: Attempt>(&self, mut attempt: A) -> Result<A::Response, anyhow::Error> {
         let mut budget = Budget::new(self.policy.max_retries, self.fallback_next);
         loop {
+            let sent_at = Instant::now();
             let AttemptError { error, output, preserved } = match attempt.send().await {
                 Ok(value) => return Ok(value),
                 Err(failed) => failed,
             };
+            let waited = sent_at.elapsed();
             let Some(kind) = classify(&error) else {
                 return Err(give_up(error, budget.used(), None, preserved));
             };
@@ -135,11 +138,15 @@ impl Retrier {
             };
             attempt.on_retry();
             let delay = self.policy.delay(step.attempt, retry_after, self.timer.jitter());
+            let (error_category, error_status) = category(kind, &error);
             notice::send(&RetryNotice {
                 reason: reason(kind, &error),
                 delay,
                 attempt: step.attempt,
                 max_attempts: step.max_attempts,
+                error: error_category,
+                error_status,
+                no_response: header_timeout(&error).map(|retry_wait| NoResponse { waited, retry_wait }),
             });
             self.timer.sleep(delay).await;
         }

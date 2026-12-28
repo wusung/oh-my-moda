@@ -53,6 +53,26 @@ pub(super) fn retry_after_secs(err: &anyhow::Error) -> Option<u64> {
     err.downcast_ref::<HttpStatusError>()?.hints.retry_after_secs
 }
 
+/// `system/api_retry` 事件的 `error` 與 `error_status`（FR-168-29 對應表）。
+pub(super) fn category(kind: FailureKind, err: &anyhow::Error) -> (&'static str, Option<u16>) {
+    let status = match err.downcast_ref::<HttpStatusError>() {
+        Some(e) => Some(e.status),
+        None => err.downcast_ref::<StreamApiError>().and_then(StreamApiError::http_status),
+    };
+    let error = match kind {
+        FailureKind::RateLimit => "rate_limit",
+        FailureKind::Server if status == Some(529) => "overloaded",
+        FailureKind::Server => "server_error",
+        FailureKind::RequestTimeout | FailureKind::Connection | FailureKind::ReadTimeout => "unknown",
+    };
+    (error, status)
+}
+
+/// 未收到回應標頭就讀取逾時時，讀取逾時的設定值。
+pub(super) fn header_timeout(err: &anyhow::Error) -> Option<std::time::Duration> {
+    err.downcast_ref::<TransportError>()?.header_timeout
+}
+
 /// 提示中顯示的原因；不含端點回應本文。
 pub(super) fn reason(kind: FailureKind, err: &anyhow::Error) -> String {
     if let Some(e) = err.downcast_ref::<HttpStatusError>() {

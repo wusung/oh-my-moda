@@ -2,7 +2,7 @@
 //!
 //! 兩種寫法只差在程式與參數，stdin、金鑰移除、程序群組在這裡一次設定；心跳與逾時由呼叫端處理。
 use super::process_tree;
-use oh_my_moda_config::env::subprocess::remove_inherited_credentials;
+use oh_my_moda_config::env::subprocess::sensitive_tokio_command;
 use oh_my_moda_config::path_rules::Roots;
 use oh_my_moda_config::settings::{HookArgs, HookCommand};
 use serde_json::Value;
@@ -22,14 +22,14 @@ pub(super) fn command(hook: &HookCommand, context: &Value) -> Result<Option<Comm
         HookArgs::Invalid(got) => return Err(format!("hook \"args\" must be an array of strings (got {got})")),
         HookArgs::Unset if shell.is_empty() => return Ok(None),
         HookArgs::Unset => {
-            let mut cmd = Command::new("sh");
+            let mut cmd = sensitive_tokio_command("sh");
             cmd.arg("-c").arg(shell);
             cmd
         }
         HookArgs::List(_) if shell.is_empty() => return Err("hook has \"args\" but no \"command\"".to_string()),
         HookArgs::List(args) => {
             let dir = project_dir(context);
-            let mut cmd = Command::new(substitute(&hook.command, &dir));
+            let mut cmd = sensitive_tokio_command(substitute(&hook.command, &dir));
             cmd.args(args.iter().map(|arg| substitute(arg, &dir)));
             cmd
         }
@@ -40,9 +40,6 @@ pub(super) fn command(hook: &HookCommand, context: &Value) -> Result<Option<Comm
     }
     cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     process_tree::isolate(&mut cmd);
-    // 移除敏感憑證變數，避免 hook 子行程繼承完整環境並將
-    // API 金鑰外洩給模型或任務程式碼。
-    remove_inherited_credentials(cmd.as_std_mut());
     Ok(Some(cmd))
 }
 

@@ -3,7 +3,7 @@ use crate::events::McpEventSink;
 use crate::reader::{self, Pending, Reply};
 use crate::stderr_tail::StderrTail;
 use anyhow::{anyhow, bail, Result};
-use oh_my_moda_config::env::subprocess::remove_inherited_credentials;
+use oh_my_moda_config::env::subprocess::sensitive_tokio_command;
 use oh_my_moda_config::mcp::McpServer;
 use oh_my_moda_config::mcp_expand::{without_defaults, Redactor};
 use serde_json::{json, Value};
@@ -64,9 +64,9 @@ impl StdioConnection {
         let command = expanded
             .command()
             .ok_or_else(|| anyhow!("MCP server '{}' has no 'command' to spawn", server))?;
-        let mut cmd = Command::new(command);
-        // D-116: before `.envs`, so a key set explicitly in the server's `env` still reaches it.
-        remove_inherited_credentials(cmd.as_std_mut());
+        let mut cmd = sensitive_tokio_command(command);
+        // D-116 / D-280: sensitive_tokio_command 已在建立時移除 SENSITIVE_ENV_VARS。
+        // 設定明確給的 env 在此之後套用，不會被移除。
         let mut child = cmd
             .args(expanded.args())
             .envs(expanded.env())

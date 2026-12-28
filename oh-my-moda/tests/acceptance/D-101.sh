@@ -2,14 +2,14 @@
 # 驗收腳本 D-101（條件來源：handoff/D-101-swe-20262181.md Acceptance Criteria 1～3；backlog D-101 Notes）。
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # 判定：以 stderr 的載入訊息（Loaded N plugin(s) from …）與 safe mode 忽略訊息判定；exit code 另行記錄比對。
-#   -p 會呼叫模型，模型端失敗（例：額度不足）不影響載入訊息是否出現，因此載入判定不以 exit code 為準。
+#   -p 會呼叫模型，以本地 127.0.0.1 stub 回應，避免連真端點；載入判定不以 exit code 為準。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 export HOME="$SB/D-101-home-$$"; mkdir -p "$HOME" || exit 2
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 
-ROOT="$SB/D-101-work-$$"; mkdir -p "$ROOT/plug/d101-plugin/d101-skill" "$ROOT/serve" || exit 2
+ROOT="$SB/D-101-work-$$"; mkdir -p "$ROOT/plug/d101-plugin/d101-skill" "$ROOT/serve" "$ROOT/stub" || exit 2
 printf '%s\n' '---' 'name: d101-skill' 'description: d101 test skill' '---' 'D101 body' > "$ROOT/plug/d101-plugin/d101-skill/SKILL.md"
 PD="$ROOT/plug/d101-plugin"
 python3 -I -c 'import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],"w"); z.writestr("d101-skill/SKILL.md", open(sys.argv[2]).read()); z.close()' \
@@ -17,6 +17,30 @@ python3 -I -c 'import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],"w"); z.writest
 PORT=$((20000 + RANDOM % 20000)); URL="http://127.0.0.1:$PORT/plugin.zip"
 python3 -I -m http.server "$PORT" --bind 127.0.0.1 --directory "$ROOT/serve" >/dev/null 2>&1 &
 SRV=$!; sleep 1
+
+# stub 模型伺服器：-p hello 需要模型回應，避免連真端點
+cat > "$ROOT/stub/model.py" <<'PY'
+import json, http.server
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def _json(self, obj):
+        b = json.dumps(obj).encode()
+        self.send_response(200); self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_GET(self): self._json({"data": [{"id": "stub", "type": "model", "display_name": "stub"}], "has_more": False})
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("content-length") or 0))
+        self._json({"id": "msg_stub", "type": "message", "role": "assistant", "model": "stub",
+                    "content": [{"type": "text", "text": "STUB-DONE"}],
+                    "stop_reason": "end_turn", "stop_sequence": None,
+                    "usage": {"input_tokens": 1, "output_tokens": 1}})
+PORTF, = __import__("sys").argv[1:2]
+s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); open(PORTF, "w").write(str(s.server_address[1])); s.serve_forever()
+PY
+MODELPORT="$ROOT/stub/port"; : > "$MODELPORT"
+python3 -I "$ROOT/stub/model.py" "$MODELPORT" >/dev/null 2>&1 & MODELSRV=$!
+for _ in $(seq 1 50); do [ -s "$MODELPORT" ] && break; sleep 0.2; done
+export OMMD_BASE_URL="http://127.0.0.1:$(cat "$MODELPORT")" OMMD_API_KEY="fake" OMMD_TRUST_WORKSPACE=1
 
 # 基準：不帶外掛旗標的 exit code（判定 safe mode 的 exit 行為不變）
 timeout 60 "$BIN" -p hello </dev/null >"$ROOT/base.out" 2>&1; rc_base=$?
@@ -47,4 +71,5 @@ out5=$(timeout 60 "$BIN" --plugin-dir "$PD" --output-format stream-json -p hello
 grep -qF "Loaded 1 plugin(s) from $PD" <<<"$out5" && ok 5 "stream-json --plugin-dir 載入（rc=$rc5）" || { ng 5 "stream-json 未見載入訊息（rc=$rc5）"; echo "$out5" | head -20; }
 
 kill "$SRV" 2>/dev/null; wait "$SRV" 2>/dev/null
+kill "$MODELSRV" 2>/dev/null; wait "$MODELSRV" 2>/dev/null
 exit $fail

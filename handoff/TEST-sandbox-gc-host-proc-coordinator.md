@@ -13,3 +13,5 @@
 測試改用假的行程清單，不讀本機行程。
 
 ## Reply
+
+**Done：** PR #908（head 2507f2e51，https://github.com/wusung/oh-my-moda/pull/908）已合併此修法：test_sandbox_gc.py 改用 WT_SWEOMMD_PROC 指向假 /proc，setUp 建立 t/proc 並移除重複 mkdir；run_gc 傳入 WT_SWEOMMD_PROC，避免讀取本機行程（失敗方向是少刪，不會誤刪）。10/10 測試通過（python3 -I -m unittest discover -s scripts/tests -p 'test_sandbox_gc.py'）。shell -n 與 py_compile 通過。推進器規則 10b-pr 自動審查 PR #908。

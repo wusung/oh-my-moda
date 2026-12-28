@@ -3102,6 +3102,7 @@ OMMD_MODEL_READ_TIMEOUT_SECS=300 ommd -p "分析這個大型檔案"   # 慢速�
 | 回應帶 `Retry-After` | 至少等這麼久；超過 60 秒就不等，直接回報錯誤 |
 
 - 等待時顯示原因、秒數與次數，例：`HTTP 429 · retrying in 8s · attempt 5/10`。互動模式顯示在工作中的進度列，`-p` 寫到 stderr，stdout 不受影響。
+- `--output-format stream-json`（v0.11.0 起，D-110）：主對話每次重試前另送一行 `{"type":"system","subtype":"api_retry",…}`，含 `attempt`、`max_retries`、`retry_delay_ms`、`error_status`（沒有 HTTP 回應時為 null）、`error`（`rate_limit`、`overloaded`、`server_error`、`unknown`）、`uuid`、`session_id`。還沒收到回應標頭就讀取逾時時，多一個 `no_response`（`waited_ms`、`retry_wait_ms`）。子代理的重試不送；`text` 與 `json` 輸出不變。
 - 等待中可隨時中斷：互動模式按 Ctrl+C 或 Esc 回到輸入列；`-p` 收到 SIGINT／SIGTERM 時以非零碼結束。
 - 重試用盡後回報最後一次的錯誤與重試次數，`-p` 結束碼非零。
 - 設有 fallback 模型時，5xx／overloaded 重試 2 次後就切換；429 與連線錯誤不切換。
@@ -4566,15 +4567,19 @@ ommd -p --fallback-model fail-a,fail-b "hi"   # 本次沒有 fallback，不會�
 > - v0.11.0：只發生在已信任的 repo。以 `--trust-workspace` 或 `OMMD_TRUST_WORKSPACE=1` 執行也算已信任。
 > - v0.8.0～v0.10.0：不會先詢問是否信任，任何 repo 都受影響，請在執行前就檢查。
 >
-> 目標 v0.12.0 修正。
+> v0.12.0 起（尚未出版）已修正：ommd 執行的外部程式不再繼承金鑰變數。
 
-ommd 主程序仍可從環境變數讀取 API 金鑰，但以下子程序不會繼承金鑰變數（適用於 v0.11.0 起；較早的版本見本節的已知限制）。ommd 自己執行的 `git` 等外部程式不在其中，見上面的提醒：
+ommd 主程序仍可從環境變數讀取 API 金鑰，但以下子程序不會繼承金鑰變數（適用於 v0.11.0 起；較早的版本見本節的已知限制）。v0.12.0 起（尚未出版）也包含 ommd 自己執行的外部程式：
 
 - Bash 工具執行的命令
 - hook 命令
 - `statusLine` 命令
 - stdio MCP 伺服器，以及 `ommd mcp list`、`ommd mcp get` 的健康檢查
 - 外掛的安裝命令（SKILL.md 的 `install`）
+- ommd 自己執行的外部程式，例如 git、gh、tmux、IDE、瀏覽器、剪貼簿工具與 brew（v0.12.0 起，D-280）
+- 以 --tmux 開啟的 shell（v0.12.0 起，D-280）。需要在其中使用金鑰時，請自行設定
+
+背景工作階段是 ommd 自己的行程，仍會收到金鑰，否則無法呼叫模型。GH_TOKEN、GITHUB_TOKEN、SSH_AUTH_SOCK 與 GIT_* 不受影響，git 與 gh 的登入照常使用。
 
 不會繼承的變數：
 
@@ -4617,7 +4622,7 @@ stdio MCP 伺服器需要金鑰時，在該伺服器的 `env` 引用環境變數
 |---|---|
 | 啟動 ommd 的 shell | 在 shell `export` 的金鑰也在那個 shell 的 `/proc/<PID>/environ`，ommd 無法改變。啟用 Bash 沙箱時，沙箱內的命令看不到 ommd 與這個 shell |
 | 設定檔與憑證庫 | 同一使用者的命令可以讀取 `~/.ommd/settings.json`、`~/.claude/settings.json`、`~/.ommd/.credentials.json` 等檔案 |
-| ommd 自己執行的 `git` 等工具 | `git`、`gh`、`tmux`、IDE 與瀏覽器仍會繼承金鑰變數；已信任的 repo 以 `core.fsmonitor` 等設定指定的程式也會收到 |
+| ommd 自己執行的 `git` 等工具 | v0.11.0 以前（含）：`git`、`gh`、`tmux`、IDE 與瀏覽器仍會繼承金鑰變數；已信任的 repo 以 `core.fsmonitor` 等設定指定的程式也會收到。v0.12.0 起（尚未出版）不再繼承（D-280） |
 | 命令列參數 | `/proc/<PID>/cmdline` 與 `ps` 仍看得到參數。不要把金鑰寫在 `--settings` 的 JSON 字串或其他參數 |
 | root 或有 `CAP_SYS_PTRACE` 的行程 | 不受限制 |
 | ommd 剛啟動的瞬間 | 設定在程式開始執行後才生效，之前約有數毫秒仍讀得到 |

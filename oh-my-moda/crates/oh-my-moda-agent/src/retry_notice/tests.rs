@@ -9,6 +9,7 @@ fn suffix_counts_down_and_is_cleared_with_the_line() {
         delay: Duration::from_millis(ms),
         attempt: 3,
         max_attempts: 10,
+        ..Default::default()
     };
     let line = ProgressLine::show();
     assert_eq!(progress_suffix(), "");

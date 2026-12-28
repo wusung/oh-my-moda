@@ -114,18 +114,18 @@ fn ac_208_02_invalid_host_reports_connection_failure() {
 }
 
 /// AC-208-02: refused port (nothing listening) → connection-failure error.
+/// Port 1 is never handed out by `:0`, so no parallel test can be listening on it.
 #[test]
 fn ac_208_02_refused_port_reports_connection_failure() {
-    let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let home = tempfile::tempdir().unwrap();
     let out = ommd(home.path())
-        .args(["--remote-control-client", &format!("127.0.0.1:{port}"), "--print", "test"])
+        .args(["--remote-control-client", "127.0.0.1:1", "--print", "test"])
         .write_stdin("")
         .output()
         .unwrap();
     let stderr = text(&out.stderr);
     assert!(!out.status.success());
-    assert!(stderr.contains(&format!("Failed to connect to 127.0.0.1:{port}")), "{stderr}");
+    assert!(stderr.contains("Failed to connect to 127.0.0.1:1"), "{stderr}");
 }
 
 /// AC-208-03: without $OMMD_REMOTE_KEY the client still attempts the

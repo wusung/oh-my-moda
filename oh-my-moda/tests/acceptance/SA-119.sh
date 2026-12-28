@@ -226,8 +226,9 @@ put "$H" src/x.go 'package src\nfunc X() {}\n'
 commit "$H" "feat: plain change"
 runrev "$H" "$ROOT/outH.txt" ""; OH="$ROOT/outH.txt"
 chk 22 "無 REVIEW.md 的 repo 輸出不含 REVIEW.md 字樣（大小寫敏感；'Code review' 標題不算），exit 0（NFR-110-04）" bash -c "! grep -qF 'REVIEW' '$OH' && [ \"\$(cat '$OH.rc')\" = 0 ]"
-# FR-110-08 字面：無適用 REVIEW.md 時應「明確回報」，不得「沉默成功」；與 NFR-110-04（無 REVIEW.md 的 repo 行為不變）互相牽制，見驗收檔疑點
-chk 23 "無 target 且 repo 無任何 REVIEW.md 時明確回報無適用規則檔（FR-110-08 字面；與 NFR-110-04 衝突，見疑點）" grep -qF "No applicable REVIEW.md" "$OH"
+# PM 裁決（2026-12-25）：情境 H（倉庫完全無任何 REVIEW.md）以 NFR-110-04 為準，輸出保持沉默，不印「無適用規則檔」。
+# FR-110-08 範圍限縮為「存在 REVIEW.md 但本次變更均不適用」時的回報（由 FR-110-06／AC-110-05 規定）。
+chk 23 "無 target 且 repo 無任何 REVIEW.md 時保持沉默，不印「無適用規則檔」，exit 0、有審查結果（NFR-110-04，PM 裁決）" bash -c "! grep -qiE 'No applicable REVIEW.md|無適用規則檔' '$OH' && [ \"\$(cat '$OH.rc')\" = 0 ] && grep -qF 'Code review found no issues' '$OH'"
 
 # ============ 網路：NFR-110-01（情境 A、B 期間未呼叫 gh／curl／wget）
 chk 24 "REVIEW.md 探索期間（全部情境）未呼叫 gh／curl／wget（NFR-110-01）" bash -c "[ ! -s '$NETLOG' ]"

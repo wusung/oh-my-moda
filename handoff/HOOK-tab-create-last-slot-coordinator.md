@@ -17,3 +17,5 @@
 負載降到約 19 時，第 3 次重試成功，SA-035 已派 swe-20262539。問題仍在：能否開第 4 格取決於當下負載。lead 沒有繞過 hook，也沒有修改腳本。
 
 ## Reply
+
+**Done：** PR #908（head 2507f2e51，https://github.com/wusung/oh-my-moda/pull/908）已合併此修法：check_cap 在 CAP-1 FULL 時讀取 pump.sh 每輪寫入的 $COORD/.pump/redo-next.ts 快取（預設 300 秒內有效），過期才呼叫 redo_next（hook 上限 10s，redo_next 單獨量測 16.9s），不會再導致第 4 個 swe tab create 逾時。pump.sh 每輪重讀 .pump/swe-cap、寫 redo-next.ts，並寫入規則 3。shell -n 與 py_compile 通過。推進器規則 10b-pr 自動審查 PR #908；合併後 lead 即可正常開第 4 個 swe tab。

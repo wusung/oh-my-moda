@@ -39,6 +39,10 @@ route() { # path
   fi
   case "$f" in
     "$BACKLOG")
+      CAP=$(cat "$COORD/.pump/swe-cap" 2>/dev/null); [[ $CAP =~ ^[1-9]$ ]] || CAP=2   # 常駐程序：每次 backlog 變更前重讀最新上限（PUMP-no-dispatch-while-throttled）
+      if python3 -I "$ROOT/scripts/py/swe_cap.py" throttle-check "$CAP" >/dev/null 2>&1; then
+        log files "backlog 更新：NIM 限流中（CAP=$CAP），不推 lead，只記 log"; return
+      fi
       m=$(lead_msg); [[ "$m" == *"swe 有空位"* ]] || { log files "backlog 更新，Pending 可派 0（${m%%，backlog*}），不推 lead"; return; }   # 可派數 0（滿或只剩 Redo 保留名額，lead_slots.py）不送（2026-12-22 LEAD-MSG-redo-reserve）
       herdr agent prompt "${RESIDENT[lead]}" "推送：pm 已更新 $BACKLOG。$m" >/dev/null 2>&1
       log files "backlog 更新 → lead" ;;

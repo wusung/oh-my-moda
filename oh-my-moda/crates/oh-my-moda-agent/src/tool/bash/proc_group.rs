@@ -191,7 +191,7 @@ fn kill_tree_now(pid: u32) {
 
 #[cfg(windows)]
 fn taskkill(pid: u32) -> std::process::Command {
-    let mut c = std::process::Command::new("taskkill");
+    let mut c = oh_my_moda_config::env::subprocess::sensitive_command("taskkill");
     c.args(["/T", "/F", "/PID", &pid.to_string()])
         .stdin(Stdio::null())
         .stdout(Stdio::null())

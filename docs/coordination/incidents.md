@@ -181,3 +181,5 @@ Format for each entry:
 
 - 2026-12-15 16:45 lead wD:pT｜訊號：工作無進展＋角色錯亂（自認 coordinator，連續以「派 swe 非 coordinator 職責」拒絕派工；一般 swe 0/2 全空，#147 #168 #150 #111 #108 #141 卡 2～5 小時）｜處理：esc＋/clear 重置 context，派 handoff/LEAD-dispatch-20261215-lead.md 重新交代角色與待派清單｜結果：lead 重新開始執行（追蹤中）
 - 2026-12-16 09:11:42 QA 抽審 D-004｜訊號：AC3 漏測（instance.rs 未從 `.result.root_pane.pane_id` 取 pane_id，無 fake 輸出單元測試；AC2/AC4 cargo-gate 擋本機編譯，證據不足）｜內容：QA 抽審判定 AUDIT FAIL，見 docs/qa/audit/D-004.md（commit 1b47d4ac）｜處置：backlog D-004 改 Redo（請 PM，見 handoff/D-004-redo-pm.md），派新 swe-N 實作永久修復｜結果：AUDIT FAIL，待 PM 改 Redo 並重新派工
+
+- 2026-12-28 10:40 QA 抽審 SA-040｜訊號：`--from-pr` 只印會話 ID 並回印 `--print` 參數就結束，模型請求 0 個（對照 `--resume` 為 1 個）；測試斷言的就是回印內容，所以 8 項全過｜內容：AUDIT FAIL（漏測，不是造假：原報告已寫明不恢復對話），見 docs/qa/audit/SA-040.md｜處置：請 PM 改 Redo（handoff/SA-040-redo-pm.md），依使用者 2026-12-27 決定限流期間不派 swe｜結果：待上限調回後派工
