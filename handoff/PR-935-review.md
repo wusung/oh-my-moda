@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-935-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** d1f12d8af01e33dff024361320aed1395ea6051a
+**Review：** PASS
+
+SA-315 符合 REQ-294 FR-294-04、05、07～10 與 NFR-294-01、03，AC-294-07、10、11 各有對應測試（swe 回報：`oh-my-moda-agent` 單元測試 3 passed、`sa315_` 整合測試 10 passed、`sa314_`/`sa305_`/`mcp` 迴歸綠燈、`oh-my-moda-mcp` 三個模組綠燈、`module_lint` OK）。行為核對：成功結果超過 50,000 字元或 `MAX_MCP_OUTPUT_TOKENS` 估算上限時存檔，模型收到大小、路徑與 2,000 字元預覽；`_meta.anthropic/maxResultSizeChars` 封頂 500,000 字元且不再看 token；`isError` 結果超過 11,000 字元保留頭尾各 5,000 並標示移除字數，不存檔；存檔失敗仍為成功並回傳「could not be saved」頭尾摘錄；未超過上限時結果與現行版本完全相同；截斷以 Unicode 字元計算、不切斷多位元組字元；`structuredContent` 與 `resource` 計入上限、與文字區塊重複時只計一次、圖片不計入 token 上限且存檔後保留。未改動 scripts／hooks／.claude／.github／AGENTS.md、無 handoff/ 異動、無憑證、無衝突標記。
+
+**備註：**
+- docs/usage.md 新增「MCP 工具的輸出上限」段落，已標「v0.12.0 起」；該檔此節原本不存在，無既存「v0.11.0 起」可改，與步驟 4 意圖相符。
+- 宣告上限時預覽長度上限為 min(2,000, 宣告值)，且只在超過上限時觸發，屬設計取捨，非缺陷。
+- 錯誤結果若不含文字區塊，`content_text` 會退化為整份 JSON 序列化；屬極端邊界且本單未覆蓋，列為已知限制，非缺陷。
