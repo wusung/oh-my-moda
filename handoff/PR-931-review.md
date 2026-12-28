@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-931-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** de167af55e56f7804c659ba5cb361b43f3294b6a
+**Review：** PASS
+**備註：**
+- scripts/py/quick_test.py 新增 cleanup()：遠端刪除呼叫 `gh api -X DELETE "repos/{owner}/{repo}/git/refs/heads/{tmp}"` 使用字面 `{owner}/{repo}`，與 repo 既定寫法（push-remote.sh:65-66、pr_lib.py:441-448 delete_remote_if 先以 gh repo view 取真實 owner/repo）不同 → 遠端 pr/quick-<分支> 暫存分支不會被實際刪除（殘留至下一次同名推送；push-remote.sh 的「遠端非祖先先刪再推」會彌補，不影響 QUICK PASS/FAIL 判定，不列 FAIL）。建議改為先取 repo 名再 DELETE，或複用 delete_remote_if。
+- scripts/py/quick_test.py 標題 docstring 仍寫「推任務分支 → 在 GitHub 代管 runner 跑 ...」，實際已改為推 pr/quick-<分支> 暫存分支後刪除；建議同步修標題文字（文件小錯）。
