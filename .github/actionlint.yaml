@@ -1,4 +1,0 @@
-# actionlint：自架 runner 的自訂標籤（quick-test.yml）
-self-hosted-runner:
-  labels:
-    - mxl

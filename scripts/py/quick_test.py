@@ -1,5 +1,5 @@
 #!/usr/bin/env -S python3 -I
-"""開 PR 前的快速檢查：推任務分支 → 在 mxl runner 跑 .github/workflows/quick-test.yml → 印結果（使用者 2026-12-28「應該用 github action 處理」）。
+"""開 PR 前的快速檢查：推任務分支 → 在 GitHub 代管 runner 跑 .github/workflows/quick-test.yml → 印結果（使用者 2026-12-28「應該用 github action 處理」）。
 
 swe 在任務 worktree 內執行（只操作目前 worktree 的分支；改動須先 commit）：
   python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py check <crate>
