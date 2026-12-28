@@ -25,3 +25,21 @@
 **優先序：** 排在手上正在做的工作之後。不改產品程式碼。不要載入任何 skill（例外：專案 skill oh-my-moda-workflow）。
 
 ## Reply
+
+在新沙盒 `/home/ubuntu/Workspace/ommd-sandbox/20261228-111317`（main @ e39152f5b，部署版 0.0.0-main.g0bffea841）逐支重跑：
+
+| ID | 結果 | 說明 |
+|---|---|---|
+| D-086 | 16/16 PASS | 版號正則接受 0.0.x |
+| D-122 | 12/12 PASS | 同上 |
+| D-079 | 全部 PASS (20/20) | 版號正則接受 0.0.0-main.* |
+| D-071 | 全部 PASS (11/11) | nodump.so LD_PRELOAD，4b 通過 |
+| D-100 | 全部 PASS (22/22) | nodump.so LD_PRELOAD，f1a–f1d 通過 |
+| D-123 | 30 PASS / 2 FAIL | ac07a／ac07b 版號 0.0.0-main.* 非 X.Y.Z/X.Y.Z-rc.N，記為 FAIL（不略過）；其餘 PASS |
+| SA-013 | 6/6 PASS | `--disallowed-tools` 與 `--tools` 參數順序修正 |
+| SA-142 | 8/8 PASS | nodump.so LD_PRELOAD 給 strace connect，無 inet connect |
+| D-096 | 13 PASS / 0 FAIL | 設定層疊加、safe mode、互動模式皆通過 |
+
+commit：ed9d32968（只 commit 這八支腳本；D-096 未改動，不 commit）
+
+**Done：** 所有回歸腳本已重跑並 commit，D-123 ac07a/ac07b 因受測版號非 X.Y.Z/X.Y.Z-rc.N 記為 FAIL，其餘全部 PASS。
