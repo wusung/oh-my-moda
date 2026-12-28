@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-942-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 25003b4e8515fce8fe070366429365cbe39bae63
+**Review：** PASS
+
+SA-348（PR #942，head 25003b4e8515fce8fe070366429365cbe39bae63）：批次 1a 僅載入與保存外掛 hook，不執行。逐條核對 REQ-311 批次 1a 適用條款，未發現可重現缺陷，未達成驗收條件亦無。FR-311-01 來源：plugin/hooks/load.rs:392 先讀 hooks/hooks.json，再讀 manifest 第一個含 `hooks` 鍵的清單；支援物件、./ 路徑、兩者混成陣列；同一檔只讀一次（load.rs:460）；同事件／同 matcher／內容完全相同者僅留第一個（load.rs:556）。FR-311-02 只有 hook 的外掛：plugin.rs discover 以 hooks::present 判定「有內容」，無技能但有 hook 仍可載入、安裝、驗證；技能與 hook 皆空才回「找不到內容」。FR-311-03 技能同名：plugin/loading.rs:972 逐技能略過衝突者、保留其餘；cli session_plugins.rs 已移除整包略過，已安裝外掛的非衝突技能照常載入。FR-311-05 .zip：plugin.rs:99 apply_entry_mode `(mode & 0o777) | 0o600`，setuid/setgid/sticky 去除、擁有者可讀寫、符號連結不套用；extract_tests.rs 驗證 0755/04755→0755、0444→0644。FR-311-22／23 載入失敗：PreToolUse／PermissionRequest 格式或類型錯誤、事件寫在 hooks 鍵之外、manifest 路徑非 ./ 開頭、hooks 型別錯誤 → 整個外掛不載入（--plugin-dir／plugin install 失敗、exit 1、不寫入登錄檔）；其餘錯誤僅略過該筆並以「檔案、原因、它的 hook 沒有執行」警告 stderr，不回顯 command／url／args／headers（sa348_load_hooks.rs 以 SA348-SECRET-COMMAND 與 sk-fake-secret 驗證）。FR-311-24 路徑：hooks/load.rs manifest_file 要求 ./ 開頭並 canonicalize 後在外掛目錄內；hooks/hooks.json 不做越界檢查、符號連結照常載入。D-201：loading.rs:990 warning(hook_count, name) 保留；print_once:942 使同一外掛相同原因只印一次。plugin validate 與載入共用 hooks::manifest_file（plugin.rs:137、hooks/load.rs:350）；check.rs 訊息不含 hook 內容（NFR-153-06）。
+
+CI：`test --lib oh-my-moda-agent plugin` PASS（run 52386777822）；`sa348_` PASS（run 52387033509）；`d201_` PASS（run 52387370675）。`plugin` 119 passed／4 failed，4 失敗為 quick runner 無 socat（d263／d267 系列），lead 已核對，與本 PR 無關。
+
+**備註：**
+- FR-311-13（不支援事件／類型／if／async 逐項警告）、執行端、安裝與升級告知、信任與政策留給批次 1b；本批 hook 不生效，D-201 警告保留，文件已說明（docs/notes/swe/SA-348.md 1b 交給事項 1～5）。
+- `discover`／`check_loadable` 將 hook 致命錯誤視為整個外掛載入失敗（exit 1），與 `plugin validate` 的 per-item `hooks::check` 分工已在文件說明，非回歸。
+- 既知非本批問題：tool_render.rs inline 測試超標（124 > 30）；main CI 僅改文件的 run 可能不跑 cargo test，均不影響本判定。
