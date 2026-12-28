@@ -4,7 +4,7 @@
 //! 不含 `command`、`url`、`args`、`headers` 的內容（可能含金鑰）。
 //! 事件與類型清單取自 `oh_my_moda_config`，不在這裡複製。
 
-use super::DEFAULT_FILE;
+use super::{manifest_file, DEFAULT_FILE};
 use crate::plugin::{layout, manifest::ManifestProblems};
 use oh_my_moda_config::settings::hook_on_failure;
 use oh_my_moda_config::settings::{HookArgs, HookTimeout, hook_events, hook_types};
@@ -88,18 +88,19 @@ impl Checker {
 
     /// manifest 路徑：須以 `./` 開頭，解析符號連結後仍在外掛目錄內（FR-311-24）。
     fn path(&mut self, shown: &str, path: &str) {
-        if !path.starts_with("./") {
-            return self.error(format!("{shown}：hooks 路徑必須以 ./ 開頭：{path}"));
-        }
-        let Some(root) = self.root.clone() else { return };
-        let Ok(file) = root.join(path).canonicalize() else {
-            return self.error(format!("{shown}：hooks 路徑不存在：{path}"));
+        let Some(root) = self.root.clone() else {
+            if !path.starts_with("./") {
+                self.error(format!("{shown}：hooks 路徑必須以 ./ 開頭：{path}"));
+            }
+            return;
         };
-        if !file.starts_with(&root) {
-            return self.error(format!("{shown}：hooks 路徑解析後在外掛目錄外：{path}"));
-        }
-        if let Some(value) = self.load(path, &file) {
-            self.wrapped(path, &value);
+        match manifest_file(&root, path) {
+            Ok(file) => {
+                if let Some(value) = self.load(path, &file) {
+                    self.wrapped(path, &value);
+                }
+            }
+            Err(reason) => self.error(format!("{shown}：hooks {reason}：{path}")),
         }
     }
 

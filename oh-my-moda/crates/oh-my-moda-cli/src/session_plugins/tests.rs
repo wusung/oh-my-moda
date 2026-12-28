@@ -1,5 +1,6 @@
 use super::*;
 use crate::commands::plugin::state::InstalledPlugin;
+use std::path::Path;
 use std::sync::Arc;
 
 fn agent() -> Agent {
@@ -65,9 +66,10 @@ fn already_loaded_skill_wins_over_registry() {
     let mut a = agent();
     a.load_plugin_dir(&explicit).unwrap();
     let warnings = load_from_registry(&mut a, &registry(vec![entry("installed", true, Some(installed))]));
-    assert_eq!(warnings.len(), 1, "{warnings:?}");
-    assert!(warnings[0].contains("d092-dup"), "{warnings:?}");
-    assert_eq!(a.loaded_plugins.len(), 1, "registry copy must be skipped entirely");
+    assert!(warnings.is_empty(), "skip warning is printed by load_plugin_from: {warnings:?}");
+    assert_eq!(a.loaded_plugins.len(), 2, "registry plugin still loads its non-conflicting parts");
+    assert!(a.loaded_plugins[1].skills.is_empty(), "only the conflicting skill is skipped");
+    assert_eq!(a.skill_manager.list_loaded_skills(), vec!["d092-dup".to_string()], "explicit copy wins");
 }
 
 #[test]
