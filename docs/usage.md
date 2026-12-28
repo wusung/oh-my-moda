@@ -512,7 +512,7 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
   - 合併順序：先 `hooks/hooks.json`，後清單中第一個有 `hooks` 鍵的清單。同一檔只讀一次；同事件、同 matcher、內容完全相同的 hook 只留第一個。
   - 整個外掛不載入：`PreToolUse`／`PermissionRequest` 的格式或類型錯誤、這兩個事件寫在 `hooks` 鍵之外、清單的 `hooks` 型別錯誤、清單路徑沒有 `./` 開頭。`--plugin-dir`、`--plugin-url` 結束碼 1；`plugin install` 失敗且不寫入登錄檔；已安裝的外掛印警告後略過，會話繼續。
   - 只略過該筆並警告：JSON 語法錯誤的檔、路徑不存在或在外掛目錄外、不明事件、其他事件的格式或類型錯誤、`args` 不合法（不會改為只執行 `command`）。
-  - 警告印到 stderr，含外掛名稱、檔案、原因與「它的 hook 沒有執行」，不含 `command`、`url`、`args`、`headers` 的內容。外掛附有 hook 時另有一則 D-201 警告。
+  - 警告印到 stderr，含外掛名稱、檔案、原因與「它的 hook 沒有執行」，不含 `command`、`url`、`args`、`headers` 的內容。外掛附有 hook 時另有一則警告說明 ommd 不執行外掛 hook。
   - 技能同名：只略過衝突的那一個技能（已載入者優先），其他技能與 hook 照常載入，每個被略過的技能警告一次。
   - `.zip` 解壓縮後保留執行權限，去除 setuid、setgid，擁有者可讀寫。
   - 尚未支援的事件、類型與 `if`、`async` 欄位目前照常載入、不執行；逐項警告將於後續批次補上。
