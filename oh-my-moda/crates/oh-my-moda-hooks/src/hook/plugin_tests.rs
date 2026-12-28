@@ -109,6 +109,9 @@ fn precheck_refuses_without_home_and_creates_a_private_data_dir() {
     let err = plugin::precheck(&cmd(json!({"command": "x"})), &p).unwrap_err();
     assert!(err.contains("home directory unknown"), "{err}");
 
+    let http: HookCommand = cmd(json!({"type": "http", "url": "http://127.0.0.1/"}));
+    plugin::precheck(&http, &p).expect("http hook 不需要資料目錄");
+
     p.data_dir = Some(dir.path().join("data/p"));
     plugin::precheck(&cmd(json!({"command": "x"})), &p).unwrap();
     #[cfg(unix)]

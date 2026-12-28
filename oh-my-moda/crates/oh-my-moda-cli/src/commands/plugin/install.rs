@@ -1,5 +1,6 @@
 use crate::*;
 use super::state::{save_registry, load_registry, InstalledPlugin, PluginRegistry};
+use super::hook_notice;
 use oh_my_moda_agent::skills::SkillDefinition;
 use oh_my_moda_config::printable::{printable, printable_json};
 use serde::Serialize;
@@ -20,6 +21,8 @@ struct InstallJsonReport {
     command_printed: bool,
     #[serde(rename = "commandFailed")]
     command_failed: bool,
+    /// 事件 → hook 數（SA-348 裁決 10）。
+    hooks: serde_json::Value,
 }
 
 /// 已取得並驗證的外掛，以及 install 命令的結果。
@@ -119,6 +122,7 @@ pub(crate) async fn run(
     );
     persist_plugin_entry(&mut reg, entry, force, json, &name);
 
+    let hooks = installed_from.as_deref().map(hook_notice::counts_at).unwrap_or_default();
     if let Some(path) = installed_from {
         match agent.load_plugin_dir(&path) {
             Ok(loaded) => {
@@ -130,6 +134,9 @@ pub(crate) async fn run(
         }
     }
 
+    if !json {
+        hook_notice::announce(&display_name, &hooks);
+    }
     emit_install_report(
         json,
         &display_name,
@@ -137,6 +144,7 @@ pub(crate) async fn run(
         &version,
         command_printed,
         command_failed,
+        &hooks,
     );
 }
 
@@ -191,6 +199,7 @@ fn build_plugin_entry(
         options: Default::default(),
         redirected_to: None,
         path: persistent_path(is_git, plugin, installed_from),
+        hooks_notified: Some(true), // 安裝時已告知（SA-348 裁決 11）
     }
 }
 
@@ -203,6 +212,7 @@ fn emit_install_report(
     version: &str,
     command_printed: bool,
     command_failed: bool,
+    hooks: &hook_notice::Counts,
 ) {
     if !json {
         println!("外掛 '{}' 已安裝並啟用", printable(display_name));
@@ -214,6 +224,7 @@ fn emit_install_report(
         version: version.to_string(),
         command_printed,
         command_failed,
+        hooks: hook_notice::json_value(hooks),
     };
     match printable_json(&report) {
         Ok(report_str) => println!("{report_str}"),

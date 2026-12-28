@@ -47,10 +47,11 @@ pub(crate) fn precheck(hook: &HookCommand, plugin: &PluginHooks) -> Result<(), S
             "hook uses ${user_config.*}, which ommd does not support for plugins yet; the hook was not run".to_string(),
         );
     }
-    let Some(data_dir) = plugin.data_dir.as_deref() else {
-        return Err("home directory unknown, so the plugin data directory is unavailable; the hook was not run".to_string());
-    };
+    // HTTP hook 不使用資料目錄，不因沒有家目錄而失敗。
     if hook.kind == "command" {
+        let Some(data_dir) = plugin.data_dir.as_deref() else {
+            return Err("home directory unknown, so the plugin data directory is unavailable; the hook was not run".to_string());
+        };
         create_data_dir(data_dir).map_err(|e| {
             format!("cannot create plugin data directory {}: {e}", printable(&data_dir.display().to_string()))
         })?;

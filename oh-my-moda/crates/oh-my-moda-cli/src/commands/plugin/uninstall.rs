@@ -1,4 +1,5 @@
 use crate::*;
+use super::hook_notice;
 use super::state::{find_plugin, load_registry, save_registry};
 use oh_my_moda_config::printable::printable;
 use std::path::PathBuf;
@@ -48,6 +49,7 @@ pub(crate) fn run(plugin: String, purge: bool) {
     }
     let kept_ids: Vec<String> = reg.plugins.iter().map(|p| oh_my_moda_agent::plugin::data_id(&p.name, true)).collect();
     remove_data_dir(&removed.name, &kept_ids);
+    hook_notice::in_flight_note(removed.path.as_deref());
 
     // FR-063-05：完整移除外掛及其註冊資訊；連同 ~/.claude/skills/<name> 技能目錄一併清理，
     // 使其不再被載入（AC-063-05）。purge 旗標保留以相容既有介面，實際行為同為完整清除。
