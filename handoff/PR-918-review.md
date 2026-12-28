@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-918-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 8a57b63e63edebbaad7455d08fd83bf39b513fd3
+**Review：** PASS
+
+**備註：**
+- nim_rate() 已不再讀 base 欄位；舊版 nim-rate.json 若只有 base 沒有 slow 會因 KeyError 傳回 None，自動模式不動作（失敗安全，可接受）。
+- swe_ommd_dispatch.py.nim_limited() 目前在本檔內未被呼叫，屬既存狀態；PR 只將其內部判定改為委派 swe_cap.congested()，未引入新問題。
+- 測試 helper age_full 名稱與實際寫入 calm_since 不符，屬命名殘留，不影響正確性，建議下次修訂順帶重名。
+- automation.md 與 scripts.md 已同步更新為以排隊壅塞（而非 rate <= base/2）作為調整依據。
