@@ -293,7 +293,7 @@ CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS=50000 ommd -p "摘要 docs/spec.md"
 適用於 v0.12.0 起。**預設不限制**：沒有設定 `CLAUDE_CODE_TOOL_MEMORY_LIMIT` 時，命令的啟動方式與以前完全相同。
 
 - `CLAUDE_CODE_TOOL_MEMORY_LIMIT`：位元組數，或接 `K`／`M`／`G`／`T`（1024 進位，大小寫皆可）。`0`、`off`、`false`、`no`、`none` 關閉；無法解析的值忽略並寫 debug log。第一次使用 Bash 時決定，之後不變。
-- 上限是**同一個會話共用**：所有 Bash 命令（前景與背景）合計不得超過此值，超過時核心會終止其中的行程。
+- 上限是**同一個會話共用**：所有 Bash 命令（前景與背景）合計不得超過此值，超過時核心只終止超量的行程（結束碼 137）。shell 本身與後續命令會繼續執行。
 - 只限 Linux，且需要 `systemd-run --user` 可用。不可用、探測失敗或逾時（2 秒）時，整個會話停用上限、命令照常執行，並寫一次 debug log（`OMMD_DEBUG`）。
 - 沙箱啟用時，`systemd-run` 在外、bwrap 在內；輸出、結束碼、工作目錄與環境變數與不限制時相同。
 - `CLAUDE_CODE_TOOL_MEMORY_CGROUP_EXCLUDE`：逗號分隔的種類 `mcp`、`lsp`、`hooks`、`plugin`、`helper`、`agent`；`none` 不排除任何種類；`all-new` 排除全部；未設定時採內建預設（全部排除）；未知名稱忽略。權限閘門 hook 與其 MCP 伺服器永遠排除。

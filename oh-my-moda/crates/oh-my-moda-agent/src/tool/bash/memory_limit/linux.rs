@@ -174,10 +174,10 @@ fn stop_and_revert(systemctl: &Path, slice: &str, deadline: Instant) {
     }
 }
 
-/// `systemd-run --user --scope` 的參數（不含程式與 `--`）。
+/// `systemd-run --user --scope` 的參數（不含程式與 `--`）。`OOMPolicy=continue`：只終止超量的行程，scope 內其他行程（shell、後續命令）照常執行；預設 `stop` 會整個 scope 被停止。
 /// `--expand-environment=no`：不展開 `$$`、`${VAR}`；`--description`：不把整條命令寫進 unit 說明（可能含金鑰）。
 pub fn scope_args(slice: &str) -> Vec<String> {
-    let fixed = ["--user", "--scope", "--quiet", "--collect", "--expand-environment=no", "--description=ommd-tool"];
+    let fixed = ["--user", "--scope", "--quiet", "--collect", "--expand-environment=no", "--description=ommd-tool", "--property=OOMPolicy=continue"];
     fixed.into_iter().map(String::from).chain([format!("--slice={slice}")]).collect()
 }
 

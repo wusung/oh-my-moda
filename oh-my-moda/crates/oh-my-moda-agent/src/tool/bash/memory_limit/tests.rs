@@ -16,6 +16,7 @@ fn scope_args_never_expand_environment_and_always_describe() {
     let args = scope_args("ommd_tool_1_abcd1234.slice");
     assert!(args.iter().any(|a| a == "--expand-environment=no"), "{args:?}");
     assert!(args.iter().any(|a| a == "--description=ommd-tool"), "{args:?}");
+    assert!(args.iter().any(|a| a == "--property=OOMPolicy=continue"), "{args:?}");
     assert!(args.iter().any(|a| a == "--slice=ommd_tool_1_abcd1234.slice"), "{args:?}");
     assert!(args.iter().any(|a| a == "--scope") && args.iter().any(|a| a == "--user"), "{args:?}");
 }

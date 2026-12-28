@@ -62,6 +62,9 @@ fn prepend_path(dir: &Path) {
 /// 配置 128M 後輸出 "alive"。"alive" 不出現在命令文字中，避免誤判。
 const ALLOC_128M: &str = r#"perl -e '$x = "a" x (128*1024*1024); print "ali" . "ve\n";'"#;
 
+/// 命令結束碼須為 137（SIGKILL）；`perl` 不存在時是 127，不會通過。
+const KILLED: &str = "code=137";
+
 /// V1（AC-191-09）：上限 64M，前景與背景命令各配置約 128M → 被終止；ommd 本身正常。
 #[tokio::test]
 async fn v1_foreground_and_background_over_limit_are_killed() {
@@ -73,12 +76,13 @@ async fn v1_foreground_and_background_over_limit_are_killed() {
     let dir = tempfile::tempdir().unwrap();
     let tool = tool_in(dir.path());
 
-    let fg = tool.invoke(json!({ "command": ALLOC_128M })).await;
+    let fg = tool.invoke(json!({ "command": format!("{ALLOC_128M}; echo \"code=$?\"; echo END") })).await;
     let text = format!("{fg:?}");
     assert!(!text.contains("alive"), "前景命令未被終止：{text}");
+    assert!(text.contains(KILLED) && text.contains("END"), "前景命令應以 137 結束：{text}");
 
     let bg = tool
-        .invoke(json!({ "command": format!("{ALLOC_128M}; echo END"), "run_in_background": true }))
+        .invoke(json!({ "command": format!("{ALLOC_128M}; echo \"code=$?\"; echo END"), "run_in_background": true }))
         .await
         .expect("背景命令應啟動");
     let output = std::path::PathBuf::from(bg["output_file"].as_str().unwrap());
@@ -86,7 +90,7 @@ async fn v1_foreground_and_background_over_limit_are_killed() {
     loop {
         let text = std::fs::read_to_string(&output).unwrap_or_default();
         if text.contains("END") {
-            assert!(!text.contains("alive"), "背景命令未被終止：{text}");
+            assert!(!text.contains("alive") && text.contains(KILLED), "背景命令應以 137 結束：{text}");
             break;
         }
         assert!(Instant::now() < deadline, "背景命令逾時未結束：{text}");
