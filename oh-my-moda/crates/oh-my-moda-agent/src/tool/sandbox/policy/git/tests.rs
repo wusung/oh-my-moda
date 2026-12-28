@@ -102,7 +102,9 @@ fn the_pointer_must_be_under_worktrees() {
 fn a_gitdir_protects_registry_hooks_and_config_even_when_missing() {
     let f = Fixture::new();
     let g = f.root().join("main/.git");
-    let p = protected_in_gitdir(&g);
+    let marked = protected_in_gitdir(&g);
+    assert!(marked.contains(&(g.join("hooks"), Mark::GitDir)) && marked.contains(&(g.join("commondir"), Mark::GitCommonDir)));
+    let p: Vec<PathBuf> = marked.into_iter().map(|(path, _)| path).collect();
     for file in ["config", "config.worktree", "commondir", "hooks", "worktrees", "modules"] {
         assert!(p.contains(&g.join(file)), "{file}");
     }

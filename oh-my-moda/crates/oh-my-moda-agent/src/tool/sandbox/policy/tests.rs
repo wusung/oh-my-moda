@@ -278,3 +278,28 @@ fn a_denied_worktree_registry_stays_read_only() {
     assert!(!policy.writable.contains(&d.at("home/main/.git/worktrees/w")));
     assert!(policy.read_only.contains(&d.at("home/main/.git/worktrees")));
 }
+
+/// SA-353 點 1：工作目錄偽造出 git 目錄的條件（HEAD、objects、refs）時，設定檔保護仍在，git 保護是額外加上的。
+#[test]
+fn a_forged_git_directory_keeps_the_settings_protection() {
+    let d = Dirs::new(&["home/w/objects", "home/w/refs", "tmp"]);
+    std::fs::write(d.at("home/w/HEAD"), "ref: refs/heads/main\n").unwrap();
+    let policy = d.policy(&SandboxFilesystem::default());
+    for file in [".claude/settings.json", ".mcp.json", "ommd.json"] {
+        assert!(policy.read_only.contains(&d.at(&format!("home/w/{file}"))), "{file}");
+    }
+    assert!(policy.read_only.contains(&d.at("home/w/config")) && policy.read_only.contains(&d.at("home/w/hooks")));
+}
+
+/// SA-353 點 2：同一會話中判定過的 git 目錄，之後移走 `refs` 也不解除保護。
+#[test]
+fn a_git_directory_seen_once_stays_protected_after_refs_are_moved() {
+    let d = Dirs::new(&["home/main/.git/objects", "home/main/.git/refs", "home/w", "tmp"]);
+    std::fs::write(d.at("home/main/.git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    let fs = SandboxFilesystem { allow_write: list(&["~/main/.git"]), ..Default::default() };
+    assert!(d.policy(&fs).read_only.contains(&d.at("home/main/.git/config")));
+    std::fs::rename(d.at("home/main/.git/refs"), d.at("home/main/.git/r")).unwrap();
+    let policy = d.policy(&fs);
+    assert!(policy.read_only.contains(&d.at("home/main/.git/config")) && policy.read_only.contains(&d.at("home/main/.git/hooks")));
+    assert!(policy.marks.contains(&(d.at("home/main/.git/hooks"), Mark::GitDir)));
+}

@@ -4,6 +4,7 @@
 //! 可寫的根目錄只要本身是 git 目錄（[`is_gitdir`]）就套用，與它怎麼被加入可寫無關（連結、相對路徑、allowWrite 皆然）。
 //! linked worktree 由 [`linked_worktree`] 辨識，其主 git 目錄才開放寫入。
 
+use super::super::placeholder::Mark;
 use std::path::{Path, PathBuf};
 
 /// 本身是 git 目錄：有 `HEAD`、`objects`、`refs`。
@@ -11,21 +12,29 @@ pub(super) fn is_gitdir(path: &Path) -> bool {
     ["HEAD", "objects", "refs"].iter().all(|f| path.join(f).exists())
 }
 
-/// 一個 git 目錄內必須唯讀的位置。
+/// 一個 git 目錄內必須唯讀的位置，附佔位種類（不存在時使用）。
 ///
-/// `config`、`config.worktree`、`commondir`、`hooks`、`worktrees`、`modules` 不存在時也列出，由掛載層以佔位擋住（見 `mounts.rs`）。
+/// `config`、`config.worktree`、`commondir`、`hooks`、`worktrees`、`modules` 不存在時也列出，由掛載層以佔位擋住。
 /// `objects/info/alternates` 只有 `objects/info` 存在時才列出：整個目錄唯讀會讓 `git gc` 失敗。
-pub(super) fn protected_in_gitdir(gitdir: &Path) -> Vec<PathBuf> {
-    let mut out: Vec<PathBuf> = ["config", "config.worktree", "commondir", "hooks", "worktrees", "modules"].iter().map(|f| gitdir.join(f)).collect();
+pub(super) fn protected_in_gitdir(gitdir: &Path) -> Vec<(PathBuf, Mark)> {
+    let at = |f: &str| gitdir.join(f);
+    let mut out = vec![
+        (at("config"), Mark::GitComment),
+        (at("config.worktree"), Mark::GitComment),
+        (at("commondir"), Mark::GitCommonDir),
+        (at("hooks"), Mark::GitDir),
+        (at("worktrees"), Mark::GitDir),
+        (at("modules"), Mark::GitDir),
+    ];
     if gitdir.join("objects/info").is_dir() {
-        out.push(gitdir.join("objects/info/alternates"));
+        out.push((at("objects/info/alternates"), Mark::GitComment));
     }
     out
 }
 
 /// linked worktree 自己的 git 目錄（`<主>/worktrees/<名稱>`）內唯讀的檔案。目錄本身可寫。
-pub(super) fn protected_in_worktree(own: &Path) -> Vec<PathBuf> {
-    ["commondir", "gitdir", "config.worktree"].iter().map(|f| own.join(f)).collect()
+pub(super) fn protected_in_worktree(own: &Path) -> Vec<(PathBuf, Mark)> {
+    vec![(own.join("commondir"), Mark::GitCommonDir), (own.join("gitdir"), Mark::GitComment), (own.join("config.worktree"), Mark::GitComment)]
 }
 
 /// `workdir` 是 linked worktree 時回傳 `(主 git 目錄, worktree 自己的 git 目錄)`，兩者都是解析後的實際路徑。

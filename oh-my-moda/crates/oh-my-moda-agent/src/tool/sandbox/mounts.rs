@@ -4,7 +4,7 @@
 //! 途中每一層目錄也要各自掛載：掛載點不能改名，命令才無法搬走上層目錄再建一個新的。
 
 use super::mount_check::{lookup, Expected, View};
-use super::placeholder::{Placeholder, MARK_GIT_COMMENT, MARK_GIT_COMMONDIR, MARK_JSON};
+use super::placeholder::{Mark, Placeholder};
 use super::policy::Policy;
 use std::ffi::OsString;
 use std::io::{self, ErrorKind};
@@ -34,11 +34,13 @@ pub(super) struct Mounts {
     pub checks: Vec<Expected>,
     applied: Vec<(PathBuf, Kind)>,
     hidden_dirs: Vec<PathBuf>,
+    /// 不存在時使用的佔位種類（見 `Policy::marks`）。
+    marks: Vec<(PathBuf, Mark)>,
 }
 
 impl Mounts {
     pub fn build(policy: &Policy) -> io::Result<Self> {
-        let mut mounts = Self::default();
+        let mut mounts = Self { marks: policy.marks.clone(), ..Self::default() };
         mounts.push(&["--ro-bind", "/", "/"], &[]);
         let mut entries = vec![(PathBuf::from("/dev"), Kind::System), (PathBuf::from("/proc"), Kind::System)];
         let mut add = |paths: &[PathBuf], kind| entries.extend(paths.iter().map(|p| (p.clone(), kind)));
@@ -150,18 +152,13 @@ impl Mounts {
             first = parent;
         }
         let first = first.to_path_buf();
-        // git 位置（SA-353）：內容依名稱而定；`worktrees`、`modules`、`hooks` 不存在時是空目錄。
-        let name = if first == path { path.file_name().and_then(|n| n.to_str()) } else { None };
-        let git_mark = match name {
-            Some("commondir") => Some(MARK_GIT_COMMONDIR),
-            Some("config" | "config.worktree" | "alternates") => Some(MARK_GIT_COMMENT),
-            _ => None,
-        };
-        let dir = first != path || matches!(name, Some("worktrees" | "modules" | "hooks"));
+        // 佔位種類由 `Policy` 指定（不由檔名判斷）；上層的不存在目錄一律是目錄。
+        let mark = if first == path { self.marks.iter().find(|(p, _)| *p == path).map_or(Mark::Json, |(_, mark)| *mark) } else { Mark::Dir };
         let placeholder = match first.symlink_metadata() {
             Ok(meta) if meta.is_file() => Placeholder::join(&first)?,
+            Ok(meta) if meta.is_dir() => Placeholder::join_dir(&first, mark == Mark::GitDir)?,
             Ok(_) => None,
-            Err(e) if e.kind() == ErrorKind::NotFound => match Placeholder::create_with(&first, dir, git_mark.unwrap_or(MARK_JSON)) {
+            Err(e) if e.kind() == ErrorKind::NotFound => match Placeholder::create(&first, mark) {
                 Ok(placeholder) => Some(placeholder),
                 // 使用者自己也不能在這裡建立檔案，沙箱內同樣不能。
                 Err(e) if matches!(e.kind(), ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem) => return Ok(()),
@@ -172,8 +169,8 @@ impl Mounts {
         };
         let is_file = placeholder.as_ref().is_some_and(|p| !p.is_dir());
         self.placeholders.extend(placeholder); // 先交給 `self`，之後失敗時才會清除
-        // JSON 佔位以 `/dev/null` 蓋住；git 讀得到的佔位（註解、commondir）與既有檔案一律自身唯讀。
-        if is_file && git_mark.is_none() {
+        // JSON 佔位以 `/dev/null` 蓋住；git 的佔位與既有檔案一律自身唯讀。
+        if is_file && mark == Mark::Json {
             self.expect(&first, View::Placeholder)?;
             self.push(&["--ro-bind", "/dev/null"], &[&first]);
         } else {

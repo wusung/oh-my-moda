@@ -2,6 +2,7 @@
 
 use super::credentials::{self, Credentials};
 use super::mount_check::lookup;
+use super::placeholder::Mark;
 use super::session::Session;
 use oh_my_moda_config::block::FixedDir;
 use oh_my_moda_config::link_registry::Expected;
@@ -72,6 +73,8 @@ pub(super) struct Policy {
     /// 即使上層被隱藏仍要看得到：列入 `denyWrite` 的工作目錄，以及執行命令的 bash。
     pub visible: Vec<PathBuf>,
     pub read_only: Vec<PathBuf>,
+    /// `read_only` 中需要特定佔位種類的 git 位置（不存在時）；其餘位置為既有的 JSON 佔位。
+    pub marks: Vec<(PathBuf, Mark)>,
     pub hidden: Vec<PathBuf>,
     /// 通往 `read_only`、`hidden` 與可寫範圍途中的每個符號連結，與它的目標。
     pub links: Vec<(PathBuf, PathBuf)>,
@@ -166,8 +169,15 @@ impl Policy {
             visible.push(path.clone());
         }
         let mut read_only = deny_write;
-        for path in protected(&writable, worktree.as_ref(), ctx) {
+        let (protected_paths, protected_marks) = protected(&writable, worktree.as_ref(), ctx);
+        for path in protected_paths {
             read_only.push(resolved(&path)?);
+        }
+        let mut marks = Vec::new();
+        for (path, mark) in protected_marks {
+            let path = resolved(&path)?;
+            read_only.push(path.clone());
+            marks.push((path, mark));
         }
         let shell = ctx.shell.map(&mut resolved).transpose()?;
         if let Some(shell) = shell.iter().find(|s| covers(&hidden, s) || covers(&writable, s)) {
@@ -175,7 +185,7 @@ impl Policy {
             read_only.push(shell.clone()); // 上層目錄也不能搬走
         }
         let hidden = hidden.into_iter().filter(|p| !needed(p) && shell.as_ref() != Some(p)).collect();
-        Ok(Self { writable, visible, read_only, hidden, links, roots, shared })
+        Ok(Self { writable, visible, read_only, marks, hidden, links, roots, shared })
     }
 
     /// `rm` 的攔截程式所在的目錄：不論設定，一律看得到而不可寫（REQ-328 FR-328-14）。
@@ -204,24 +214,28 @@ fn may_be_dir(path: &Path, ctx: &Context) -> bool {
     ctx.links.walk(path, ctx.cwd).map_or(true, |walk| lookup(&walk.path).map_or(true, |node| node.is_some_and(|node| node.is_dir)))
 }
 
-/// 沙箱內一律不可寫的檔案。
-fn protected(writable: &[PathBuf], worktree: Option<&(PathBuf, PathBuf)>, ctx: &Context) -> Vec<PathBuf> {
+/// 沙箱內一律不可寫的位置：路徑，與需要特定佔位種類的 git 位置（後者另回傳）。
+fn protected(writable: &[PathBuf], worktree: Option<&(PathBuf, PathBuf)>, ctx: &Context) -> (Vec<PathBuf>, Vec<(PathBuf, Mark)>) {
     let mut out = ctx.other_settings.to_vec();
+    let mut git_marks = Vec::new();
     // 另一個會話可能正好把目錄移走或換成連結，所以只有確定是檔案時才略過。
     let is_file = |path: &Path| matches!(lookup(path), Ok(Some(node)) if !node.is_dir);
-    // linked worktree 自己的 git 目錄不是工作目錄，不套用工作目錄的設定檔保護（它是 git 目錄，見下）。
-    let own = worktree.as_ref().map(|(_, own)| own.as_path());
-    for root in writable.iter().filter(|r| !is_file(r) && Some(r.as_path()) != ctx.tmp && Some(r.as_path()) != own) {
-        // 可寫的根目錄本身是 git 目錄（主 git 目錄、allowWrite 直接列出的 `.git`）：保護其內容，不套用工作目錄的設定檔保護。
-        if git::is_gitdir(root) {
-            out.extend(git::protected_in_gitdir(root));
+    // linked worktree 的主 git 目錄與 worktree 自己的目錄：不是工作目錄，不套用工作目錄的設定檔保護。
+    let git_home: Vec<&Path> = worktree.map(|(main, own)| vec![main.as_path(), own.as_path()]).unwrap_or_default();
+    for root in writable.iter().filter(|r| !is_file(r) && Some(r.as_path()) != ctx.tmp) {
+        // 可寫的根目錄本身是 git 目錄（主 git 目錄、allowWrite 直接列出的 `.git`）：額外保護其內容。
+        // 一旦判定為 git 目錄即記在會話中，之後移走 `refs` 等也不解除（SA-353）。
+        if ctx.session.gitdir(root, git::is_gitdir(root)) {
+            git_marks.extend(git::protected_in_gitdir(root));
+        }
+        if git_home.contains(&root.as_path()) {
             continue;
         }
         out.extend(SETTINGS.iter().map(|f| root.join(f)));
         out.extend(EXISTING.iter().map(|f| root.join(f)).filter(|p| is_present(p, ctx)));
         let dotgit = root.join(".git");
         if may_be_dir(&dotgit, ctx) {
-            out.extend(git::protected_in_gitdir(&dotgit));
+            git_marks.extend(git::protected_in_gitdir(&dotgit));
         } else if matches!(lookup(&dotgit), Ok(Some(node)) if !node.is_dir) {
             out.push(dotgit); // linked worktree 的 `.git` 檔
         }
@@ -231,7 +245,7 @@ fn protected(writable: &[PathBuf], worktree: Option<&(PathBuf, PathBuf)>, ctx: &
         }
     }
     if let Some((_, own)) = worktree.filter(|(_, own)| writable.contains(own)) {
-        out.extend(git::protected_in_worktree(own));
+        git_marks.extend(git::protected_in_worktree(own));
     }
     for dir in ctx.home.iter().flat_map(|h| [h.join(".ommd"), h.join(".claude")]) {
         out.extend(USER_SETTINGS.iter().map(|f| dir.join(f)));
@@ -242,7 +256,7 @@ fn protected(writable: &[PathBuf], worktree: Option<&(PathBuf, PathBuf)>, ctx: &
     out.extend(ctx.home.iter().map(|h| crate::tool::worktree_access::state::dir_in(h)));
     // `--settings` 的行內 JSON：會話中會重新讀取（D-268）。
     out.extend(ctx.home.iter().map(|h| oh_my_moda_config::inline_settings::dir_in(h)));
-    out
+    (out, git_marks)
 }
 
 #[cfg(test)]
