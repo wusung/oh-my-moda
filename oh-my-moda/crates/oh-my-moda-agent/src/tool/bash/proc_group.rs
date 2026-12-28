@@ -134,10 +134,16 @@ impl Drop for TreeGuard {
     }
 }
 
+/// 這個行程群組編號是否可送訊號：0 是自己的群組、1 是 killpg(1)＝kill(-1)（會送給所有行程），
+/// 兩者都不送。純純量判斷，不實際發訊號（G7）。
+pub(crate) fn can_signal_group(pgid: u32) -> bool {
+    pgid > 1
+}
+
 #[cfg(unix)]
 fn signal_group(pgid: u32, sig: libc::c_int) -> bool {
     // killpg(1) 等於 kill(-1)：會送給使用者的所有行程；0 是自己的群組。兩者都不送。
-    if pgid <= 1 {
+    if !can_signal_group(pgid) {
         return false;
     }
     // SAFETY: killpg 只送訊號，不涉及記憶體；pgid 來自本程序剛 spawn 的子程序。

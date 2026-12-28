@@ -333,7 +333,7 @@ pub(crate) fn stop_subagent_tasks_sync(agent_id: Uuid) {
         #[cfg(unix)]
         {
             for &pgid in &pgs {
-                if pgid > 1 {
+                if proc_group::can_signal_group(pgid) {
                     unsafe { libc::killpg(pgid as libc::pid_t, libc::SIGKILL) };
                 }
             }

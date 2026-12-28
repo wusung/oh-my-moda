@@ -13,7 +13,7 @@ mod capture;
 mod exit_meaning;
 mod limits;
 mod output;
-mod proc_group;
+pub(crate) mod proc_group;
 mod spawn_background;
 pub mod tasks;
 mod time_limit;
