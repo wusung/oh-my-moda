@@ -10,7 +10,6 @@ use futures::Stream;
 use oh_my_moda_agent::agent::AgenticLoop;
 use oh_my_moda_agent::tool::bash::tasks;
 use oh_my_moda_agent::tool::{BashTool, ReadTool, Tool};
-use oh_my_moda_agent::tool::sandbox::availability::Availability;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use oh_my_moda_model::traits::{Generation, GenerationChunk, Model, ToolCall};
 use libc;
@@ -158,7 +157,7 @@ async fn background_denied_not_executed() {
     }
 
     let mut tools: HashMap<String, Arc<dyn Tool>> = HashMap::new();
-    tools.insert("bash".to_string(), Arc::new(BashTool::new().with_tasks_dir(dir.path())));
+    tools.insert("bash".to_string(), Arc::new(BashTool::new().with_tasks_dir(dir.path().to_path_buf())));
     let model = Arc::new(DenyModel { mark: mark_s, calls: calls2 });
     let mut settings = Settings::default();
     settings.permissions.mode = PermissionMode::BypassPermissions;
@@ -230,15 +229,14 @@ async fn tools_read_excludes_bash() {
 #[tokio::test]
 async fn background_sandbox_blocks_write_outside() {
     crate::isolated::isolated!();
-    let availability = Availability::get();
-    let bwrap = match availability.bwrap() {
-        Some(b) => b,
+    let availability = oh_my_moda_agent::tool::sandbox::availability::get();
+    match availability.bwrap() {
+        Some(_) => {}
         None => {
             eprintln!("G2 skip：沙箱不可用（{:?}）", availability);
             return;
         }
-    };
-    let _ = bwrap;
+    }
 
     let dir = tempfile::tempdir().unwrap();
     let outside = dir.path().join("outside_mark");
@@ -289,7 +287,7 @@ async fn background_sandbox_blocks_write_outside() {
     }
 
     let mut tools: HashMap<String, Arc<dyn Tool>> = HashMap::new();
-    tools.insert("bash".to_string(), Arc::new(BashTool::new().with_tasks_dir(dir.path())));
+    tools.insert("bash".to_string(), Arc::new(BashTool::new().with_tasks_dir(dir.path().to_path_buf())));
     let model = Arc::new(OutsideModel { mark: outside_s, calls: calls2 });
     let mut settings = Settings::default();
     settings.permissions.mode = PermissionMode::BypassPermissions;
@@ -310,7 +308,7 @@ async fn background_text_prompt_returns_immediately() {
     crate::isolated::isolated!();
     let tmp = tempfile::tempdir().unwrap();
     let tool = BashTool::new()
-        .with_tasks_dir(tmp.path())
+        .with_tasks_dir(tmp.to_path_buf())
         .with_unattended(true)
         .with_text_prompt(true);
 
