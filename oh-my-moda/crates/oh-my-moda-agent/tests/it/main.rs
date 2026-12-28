@@ -40,6 +40,8 @@ mod sa191_seg2_foreground;
 mod sa191_seg2_tasks;
 mod sa203_redo_plan_toggle;
 mod sa313_read_paging;
+mod sa329_total_limit;
+mod sa329_typed_only;
 mod session_manager;
 mod skills_test;
 mod subagent_tool_exec_test;

@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-936-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 2205b1fc3b011e78eac21905198b120a3bb9392c
+**Review：** PASS
+
+SA-329 所有驗收條件（AC-301-01～10、13～15；11、12 選單項屬 SA-330）與 FR-301-01～10、13 在 `-p` 路徑上均有對應 e2e/單元測試（swe 回報：agent lib 27 passed、agent sa329_ 2 passed、cli sa329_ 17 passed、module_lint OK）。diff 範圍限於 @路徑 功能：新增 mentions 模組（解析、權限、內容、記憶檔、行範圍）、loop_/mention_files.rs 與 loop 接線（expand_mentions、start_user_turn 改 async、read_fence 公開）、CLI typed 旗標傳遞（default.rs、goal_loop.rs、turn_interrupt.rs），以及 docs/usage.md、docs/notes/swe/SA-329.md。無與任務無關改動、無 crates/ 外非 .rs 檔、無備份/暫存檔、無巢狀重複目錄、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無資源類／策略類路徑（故 PASS 後由 platform 腳本 merge commit 合併，不須使用者在 GitHub 合併）、無憑證。
+
+正確性核對：deny/ask 與 blockReadsOutsideWorkingDirectories 皆經 Access 嚴格過濾，拒絕原因固定為 BLOCKED，不透露檔案是否存在；目錄清單僅列可見名稱；符號連結、256 KB、非 UTF-8 記憶檔皆有防禦；超過模型上下文上限時在寫入會話前即 bail（Prompt is too long，-p 結束碼 1，--continue 可正常對話）；總量讀取累計、超過即停止，不先讀全進記憶體；去重以 (path, lines) 為鍵，子目錄記憶檔以實際路徑去重且會話恢復不重複載入（render_layer marker 與 in_conversation 匹配）。
+
+未做項目（swe 已在 PR 說明與「未做項目與原因」列為未做、由 lead 裁決，非缺陷，不影響 PASS）：AC-301-09 中技能本文／技能參數／工具結果含 @a.txt 的 e2e 測試（管線輸入已測）；stream-json 輸入（ommd 無 --input-format，lead 裁決 4）；互動模式「超過上限時保留輸入文字」（rg 無預填功能，未自行實作，待 lead 決定）。FR-301-11、FR-301-12（選單、respectGitignore）屬 SA-330，SA-329 只做 A 階段（FR-301-01～10、13）。
+
+備註：
+- 「模型產生的文字不展開（FR-301-09）」由 CLI 的 typed 旗標控制：-p 與互動輸入為 true，goal 評估後續為 false，agent.run 的低階 API 預設為 false。呼叫端需自行正確傳 typed，建議 PM 在文件註記此預設，避免新進入點誤設為 true 導致模型產生的提示被展開讀檔。
