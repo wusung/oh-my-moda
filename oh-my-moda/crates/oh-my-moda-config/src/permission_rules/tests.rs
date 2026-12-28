@@ -703,3 +703,16 @@ fn webfetch_rule_host_is_normalized_like_the_url() {
     let v6 = vec!["WebFetch(domain:[0:0:0:0:0:0:0:1])".to_string()];
     assert_eq!(evaluate_rules(&v6, &[], &[], "WebFetch", Some("http://[::1]:8080/")), RuleDecision::Allow("WebFetch(domain:[0:0:0:0:0:0:0:1])".into()));
 }
+
+/// SA-355 c-2a 審查：網域規則含路徑、連接埠或使用者資訊時無效，allow 不命中；對照組有效。
+#[test]
+fn webfetch_domain_rule_with_extra_parts_is_invalid_and_never_matches() {
+    for bad in ["WebFetch(domain:x.com/docs)", "WebFetch(domain:x.com:8443)", "WebFetch(domain:me@x.com)"] {
+        assert!(check_rule(bad).is_err(), "{bad}");
+        let allow = vec![bad.to_string()];
+        assert_eq!(evaluate_rules(&allow, &[], &[], "WebFetch", Some("https://x.com/docs")), RuleDecision::Unmatched, "{bad}");
+    }
+    for good in ["WebFetch(domain:x.com)", "WebFetch(domain:[::1])"] {
+        assert!(check_rule(good).is_ok(), "{good}");
+    }
+}

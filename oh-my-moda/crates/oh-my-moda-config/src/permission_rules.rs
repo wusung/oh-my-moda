@@ -254,6 +254,12 @@ pub fn check_rule(rule: &str) -> Result<(), String> {
             "工具名稱 '{tool}' 無法解析（僅允許字母、數字、'_'、'-'、'*'，須以字母或 '*' 開頭）"
         ));
     }
+    // WebFetch(domain:…) 只能是主機本身（SA-355 c-2a 審查）：路徑、連接埠、使用者資訊都會讓 allow 比字面更寬。
+    if let Some(pattern) = parsed.pattern.as_deref().filter(|_| tool_names::matches(&tool, "WebFetch")) {
+        if let Some(reason) = web_fetch::invalid_domain_text(pattern) {
+            return Err(format!("WebFetch 網域規則{reason}；請只寫主機，例如 'WebFetch(domain:example.com)'"));
+        }
+    }
     if tool_names::is_open_glob(&tool) {
         // 可以指還沒提供的工具，不檢查是否已知
         return match parsed.pattern {

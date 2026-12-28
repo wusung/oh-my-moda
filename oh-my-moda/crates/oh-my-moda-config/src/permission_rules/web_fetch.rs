@@ -19,6 +19,20 @@ pub fn host_of(url: &str) -> Option<String> {
     normalize_host(url)
 }
 
+/// `domain:` 之後的文字含主機以外的內容時的原因（路徑、連接埠、使用者資訊、查詢、空白）；有效或不是網域規則時為 `None`。
+/// IPv6 的方括號寫法允許；方括號之後不得有內容（例如連接埠）。
+pub fn invalid_domain_text(pattern: &str) -> Option<&'static str> {
+    let domain = pattern.strip_prefix("domain:")?;
+    if domain.chars().any(|c| matches!(c, '/' | '\\' | '?' | '#' | '@') || c.is_whitespace()) {
+        return Some("含路徑、查詢、使用者資訊或空白");
+    }
+    if let Some(rest) = domain.strip_prefix('[') {
+        return (!rest.contains(']') || rest.split_once(']').is_some_and(|(_, after)| !after.is_empty()))
+            .then_some("的 IPv6 位址格式不正確（連接埠不可寫在方括號之後）");
+    }
+    domain.contains(':').then_some("含連接埠")
+}
+
 /// 規則的主機樣式（`domain:` 之後的文字）。`*` 為任何主機；`*.` 開頭為子網域樣式（其餘部分同樣正規化）。
 /// 解析失敗時保留小寫文字，不會因此符合任何主機。不是網域規則時為 `None`。
 pub fn domain_pattern(pattern: &str) -> Option<String> {

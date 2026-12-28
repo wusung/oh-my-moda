@@ -45,3 +45,13 @@ fn rule_host_uses_the_same_normalization_as_the_url() {
     assert_eq!(domain_pattern("domain:*.例子.tw").as_deref(), Some("*.xn--fsqu00a.tw"));
     assert_eq!(host_of("https://[::1]/").as_deref(), domain_pattern("domain:[0:0:0:0:0:0:0:1]").as_deref());
 }
+
+#[test]
+fn domain_text_with_more_than_a_host_is_invalid() {
+    for bad in ["domain:x.com/docs", "domain:x.com:8443", "domain:me@x.com", "domain:x.com?a=1", "domain:x .com", "domain:[::1]:8080", "domain:x.com\\y"] {
+        assert!(invalid_domain_text(bad).is_some(), "{bad}");
+    }
+    for good in ["domain:x.com", "domain:*.x.com", "domain:*", "domain:[::1]", "domain:例子.tw"] {
+        assert_eq!(invalid_domain_text(good), None, "{good}");
+    }
+}
