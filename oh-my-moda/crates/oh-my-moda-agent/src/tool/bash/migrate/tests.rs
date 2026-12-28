@@ -1,10 +1,15 @@
 use super::*;
+#[cfg(unix)]
 use crate::tool::bash::capture::Limits;
+#[cfg(unix)]
 use crate::tool::bash::proc_group::{is_running, run_foreground, Foreground};
+#[cfg(unix)]
 use crate::tool::bash::tasks::StopReason;
+#[cfg(unix)]
 use std::time::Duration;
 
-async fn wait_until(mut cond: impl FnMut() -> bool, wait: Duration) -> bool {
+#[cfg(unix)]
+async fn wait_until(mut cond: impl FnMut() -> bool, wait: std::time::Duration) -> bool {
     let start = std::time::Instant::now();
     while start.elapsed() < wait {
         if cond() {
@@ -16,6 +21,7 @@ async fn wait_until(mut cond: impl FnMut() -> bool, wait: Duration) -> bool {
 }
 
 /// 移入後到期（裁決 4）：狀態為已停止、停止原因為時限到期、行程群組不存在。
+#[cfg(unix)]
 #[tokio::test]
 async fn moved_command_expires_with_timeout_reason_and_group_is_gone() {
     let tmp = tempfile::tempdir().unwrap();
