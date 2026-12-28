@@ -255,6 +255,8 @@ CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS=50000 ommd -p "摘要 docs/spec.md"
 
 ### Bash 逾時移入背景與 `/tasks`（SA-191）
 
+適用於 v0.12.0 起。更早的版本逾時會直接終止命令。
+
 **前景命令逾時不再被終止。** 前景命令超過 `OMMD_BASH_TIMEOUT_SECS`（預設 30 秒）仍未結束時，ommd 不送訊號，改把它移入背景：
 
 - 已擷取的輸出寫入輸出檔，之後的輸出接著寫，命令繼續執行。
@@ -4804,7 +4806,7 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 | 參數 | 類型 | 說明 |
 |---|---|---|
 | `run_in_background` | boolean | 為 `true` 時以背景執行，立即回傳 task_id 與輸出檔；不設或為 `false` 維持前景等待。裸模式（`--bare`）不提供此參數，傳入會回錯誤。 |
-| `timeout` | number（毫秒） | 背景時限，僅在 `run_in_background` 時有效。上限 2 小時（7_200_000 ms），超過時截到上限並寫 debug log。前景時限維持 `OMMD_BASH_TIMEOUT_SECS`，行為不變。 |
+| `timeout` | number（毫秒） | 背景時限，僅在 `run_in_background` 時有效。上限 2 小時（7_200_000 ms），超過時截到上限並寫 debug log。前景時限由 `OMMD_BASH_TIMEOUT_SECS` 決定；v0.12.0 起逾時會移入背景，見「Bash 逾時移入背景與 `/tasks`」。 |
 
 ### 時限語義（只針對背景命令）
 
