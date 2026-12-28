@@ -13,6 +13,7 @@ mod background;
 mod capture;
 mod exit_meaning;
 mod limits;
+pub mod memory_limit;
 mod migrate;
 mod output;
 mod pipes;
