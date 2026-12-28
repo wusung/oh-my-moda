@@ -298,7 +298,7 @@ impl Interactive {
             .env_remove("OMMD_API_KEY")
             .env_remove("MODA_API_KEY")
             .env_remove("OMMD_SETTINGS_FILE")
-            .args(["--interactive", "hi"]);
+            .args(["--interactive"]); // 不帶位置引數：第一個回合由測試用 pty 輸入送出，避免多送一次請求
         let (master, slave) = pty::open(None);
         let child = pty::spawn(cmd, &slave);
         let out = Arc::new(Mutex::new(Vec::new()));
