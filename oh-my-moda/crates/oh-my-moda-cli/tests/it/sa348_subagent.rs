@@ -9,7 +9,6 @@ mod harness;
 #[path = "d201_hook_events/run.rs"]
 mod run;
 
-use crate::d214_support::stub::{Reply, Stub};
 use harness::Env;
 use run::{Out, print};
 use serde_json::{Value, json};
@@ -35,10 +34,11 @@ fn say(text: &str) -> Value {
 }
 
 fn scripted(env: &Env, args: &[&str], replies: Vec<Value>) -> (Out, Vec<Value>) {
-    let (stub, port) = Stub::start(replies.into_iter().map(|r| Reply::Whole(r.to_string())).collect());
+    let (requests, port) = crate::sa348_model::start(replies);
     let url = format!("http://127.0.0.1:{port}");
     let out = print(env, &[("OMMD_BASE_URL", url.as_str())], args);
-    (out, stub.requests())
+    let seen = requests.lock().unwrap().clone();
+    (out, seen)
 }
 
 /// 外掛目錄：PreToolUse 的 hooks 檔與 manifest 名稱。

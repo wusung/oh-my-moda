@@ -58,6 +58,10 @@ fn notice_shows_once_and_write_back_keeps_other_fields() {
     let plain_dir = env.path("n-plain-dir");
     std::fs::create_dir_all(plain_dir.join(".claude-plugin")).unwrap();
     std::fs::write(plain_dir.join(".claude-plugin/plugin.json"), json!({"name": "n-plain"}).to_string()).unwrap();
+    // 沒有技能的外掛會載入失敗（"not found"）；這裡補一個技能，讓它是正常載入、不含 hook 的外掛。
+    let skill = plain_dir.join("skills/s");
+    std::fs::create_dir_all(&skill).unwrap();
+    std::fs::write(skill.join("SKILL.md"), "---\nname: n-plain-skill\ndescription: plain\n---\nbody\n").unwrap();
     legacy_registry(&env, &hook_dir, &plain_dir);
 
     let first = print(&env, &[], &[]);
@@ -149,7 +153,9 @@ fn e6_notice_and_write_back_happen_before_the_hook_and_stdout_is_unchanged() {
     let second = print(&env, &[], &[]);
     assert_eq!(second.code, Some(0), "{}", second.stderr);
     assert_eq!(second.stderr.matches(NOTICE).count(), 0, "{}", second.stderr);
-    assert_eq!(first.stdout, second.stdout, "告知不可改變 stdout");
+    // 第二次 run 與第一次共用同一個 stub（sa341 計數延續），回覆文字的數字不同；比較時去掉數字，其餘必須相同。
+    let digits_removed = |s: &str| s.chars().filter(|c| !c.is_ascii_digit()).collect::<String>();
+    assert_eq!(digits_removed(&first.stdout), digits_removed(&second.stdout), "告知不可改變 stdout");
 }
 
 /// E6（裁決 11）：登錄檔與其目錄唯讀時，會話照常完成（結束碼 0），hook 仍執行；告知無法寫回，下次會再顯示。
@@ -161,6 +167,8 @@ fn e6_read_only_registry_does_not_fail_the_session() {
     let snapshot = env.path("e6-ro-snapshot.json");
     let reg = legacy_with_snapshot(&env, &snapshot);
     let dir = reg.parent().unwrap().to_path_buf();
+    // 資料目錄先建好：唯讀時 precheck 無法建立資料目錄（會讓 hook 失敗，不是告知的問題）。
+    std::fs::create_dir_all(env.path("home/.ommd/plugins/data/e6")).unwrap();
     std::fs::set_permissions(&reg, std::fs::Permissions::from_mode(0o444)).unwrap();
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
     let locked = std::fs::OpenOptions::new().append(true).open(&reg).is_err();

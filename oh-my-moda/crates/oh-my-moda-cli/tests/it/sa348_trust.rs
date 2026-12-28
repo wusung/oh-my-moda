@@ -11,7 +11,6 @@ mod run;
 
 use crate::d114_support::pty::Pty;
 use crate::d114_support::{DIALOG, Sandbox};
-use crate::d214_support::stub::{Reply, Stub};
 use harness::Env;
 use run::print;
 use serde_json::{Value, json};
@@ -62,7 +61,7 @@ fn message(content: Value, stop: &str) -> Value {
 }
 
 fn scripted(env: &Env, args: &[&str], replies: Vec<Value>) -> run::Out {
-    let (_stub, port) = Stub::start(replies.into_iter().map(|r| Reply::Whole(r.to_string())).collect());
+    let (_requests, port) = crate::sa348_model::start(replies);
     let url = format!("http://127.0.0.1:{port}");
     print(env, &[("OMMD_BASE_URL", url.as_str())], args)
 }

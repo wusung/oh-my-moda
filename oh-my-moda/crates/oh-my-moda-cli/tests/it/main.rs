@@ -302,6 +302,7 @@ mod sa348_ask;
 mod sa348_install;
 mod sa348_interrupt;
 mod sa348_load_hooks;
+mod sa348_model;
 mod sa348_notice;
 mod sa348_run_hooks;
 mod sa348_subagent;

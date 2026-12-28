@@ -9,7 +9,6 @@ mod harness;
 #[path = "d201_hook_events/run.rs"]
 mod run;
 
-use crate::d214_support::stub::{Reply, Stub};
 use harness::Env;
 use run::print;
 use serde_json::{Value, json};
@@ -56,41 +55,39 @@ fn message(content: Value, stop: &str) -> Value {
 
 /// 依序回覆 `replies` 的模型；回傳 `-p` 輸出與收到的請求。
 fn scripted(env: &Env, args: &[&str], replies: Vec<Value>) -> (run::Out, Vec<Value>) {
-    let (stub, port) = Stub::start(replies.into_iter().map(|r| Reply::Whole(r.to_string())).collect());
+    let (requests, port) = crate::sa348_model::start(replies);
     let url = format!("http://127.0.0.1:{port}");
     let out = print(env, &[("OMMD_BASE_URL", url.as_str())], args);
-    (out, stub.requests())
+    let seen = requests.lock().unwrap().clone();
+    (out, seen)
 }
 
 /// E1（AC-311-01、02）：hooks 檔、manifest 行內物件、manifest 路徑、路徑與行內陣列，各自的 PreToolUse 都執行並擋下 Bash。
+/// 每個形式用獨立的 Env：sa341 stub 的回覆計數跟著 Env 走，同一個 Env 第二次執行不會再呼叫 Bash。
 #[test]
 fn e1_pretooluse_runs_for_each_declaration_form() {
-    let env = Env::new();
-    let forms: Vec<(&str, Option<Value>, Value)> = vec![
-        ("file", Some(block_with_flag(&env.path("f-file"))), json!({})),
-        (
-            "inline",
-            None,
-            json!({"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": format!("touch {}; exit 2", env.path("f-inline").display())}]}]}}),
-        ),
-        ("path", Some(block_with_flag(&env.path("f-path"))), json!({"hooks": "./hooks/hooks.json"})),
-        (
-            "array",
-            Some(block_with_flag(&env.path("f-array"))),
-            json!({"hooks": ["./hooks/hooks.json", {"PreToolUse": [{"hooks": [{"type": "command", "command": format!("touch {}; exit 0", env.path("f-array-inline").display())}]}]}]}),
-        ),
-    ];
-    for (form, hooks, manifest) in forms {
+    for form in ["file", "inline", "path", "array"] {
+        let env = Env::new();
+        let (hooks, manifest): (Option<Value>, Value) = match form {
+            "file" => (Some(block_with_flag(&env.path("f-file"))), json!({})),
+            "inline" => (
+                None,
+                json!({"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": format!("touch {}; exit 2", env.path("f-inline").display())}]}]}}),
+            ),
+            "path" => (Some(block_with_flag(&env.path("f-path"))), json!({"hooks": "./hooks/hooks.json"})),
+            _ => (
+                Some(block_with_flag(&env.path("f-array"))),
+                json!({"hooks": ["./hooks/hooks.json", {"PreToolUse": [{"hooks": [{"type": "command", "command": format!("touch {}; exit 0", env.path("f-array-inline").display())}]}]}]}),
+            ),
+        };
         let dir = plugin(&env, &format!("e1-{form}"), &format!("e1-{form}"), hooks, manifest);
         let got = print(&env, &[], &["--plugin-dir", dir.to_str().unwrap()]);
         assert_eq!(got.code, Some(0), "{form}: {}", got.stderr);
         assert!(env.path(&format!("f-{form}")).exists(), "{form}：外掛 hook 應執行：{}", got.stderr);
         assert!(!got.ran, "{form}：exit 2 應擋下 Bash：{}", got.stderr);
-        std::fs::remove_file(env.path(&format!("f-{form}"))).ok();
         if form == "array" {
             // 陣列中的行內項目也要實際載入並執行（自己的標記檔）。
             assert!(env.path("f-array-inline").exists(), "陣列中的行內項目應執行：{}", got.stderr);
-            std::fs::remove_file(env.path("f-array-inline")).ok();
         }
     }
 }

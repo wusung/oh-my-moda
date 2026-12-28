@@ -10,7 +10,6 @@ mod harness;
 #[path = "d201_hook_events/run.rs"]
 mod run;
 
-use crate::d214_support::stub::{Reply, Stub};
 use harness::Env;
 use run::{Out, print};
 use serde_json::{Value, json};
@@ -56,12 +55,13 @@ fn message(content: Value, stop: &str) -> Value {
 
 /// 依序回覆 `replies` 的模型；回傳 `-p` 輸出與收到的請求。
 fn scripted(env: &Env, vars: &[(&str, &str)], args: &[&str], replies: Vec<Value>) -> (Out, Vec<Value>) {
-    let (stub, port) = Stub::start(replies.into_iter().map(|r| Reply::Whole(r.to_string())).collect());
+    let (requests, port) = crate::sa348_model::start(replies);
     let url = format!("http://127.0.0.1:{port}");
     let mut all: Vec<(&str, &str)> = vars.to_vec();
     all.push(("OMMD_BASE_URL", url.as_str()));
     let out = print(env, &all, args);
-    (out, stub.requests())
+    let seen = requests.lock().unwrap().clone();
+    (out, seen)
 }
 
 fn read(path: &Path) -> String {
@@ -363,8 +363,9 @@ fn e7_http_hook_respects_the_allowlist() {
     let url = format!("http://127.0.0.1:{port}/hook");
     let hooks = json!({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "http", "url": url}]}]}});
 
-    // 不在允許清單：不送出。
+    // 不在允許清單：不送出（清單非空但不含此網址；未設定＝不限制）。
     let env = Env::new();
+    env.user(&json!({"allowedHttpHookUrls": ["http://127.0.0.1:1/not-this-one"]}));
     let root = plugin(&env, "e7-http-deny", "e7hd", Some(hooks.clone()));
     let before = hits.load(Ordering::SeqCst);
     let got = print(&env, &[], &["--plugin-dir", root.to_str().unwrap()]);
