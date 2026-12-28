@@ -1,0 +1,67 @@
+//! FR-073-18 專案層限制與文字檢查（AC-073-29、AC-073-30）。沙箱停用時也要成立。
+
+use super::*;
+use oh_my_moda_config::permission::deny_read_hit_allowing;
+use oh_my_moda_config::settings::sandbox::{SandboxFilesystem, SandboxTrusted};
+
+const HOME: &str = "/home/tester";
+
+fn list(items: &[&str]) -> Vec<String> {
+    items.iter().map(|s| s.to_string()).collect()
+}
+
+/// `deny`、`project_allow` 為專案層（非信任）；`trusted_allow` 為使用者層（信任）。
+fn settings(deny: &[&str], project_allow: &[&str], trusted_allow: &[&str]) -> SandboxSettings {
+    let mut allow_read = list(project_allow);
+    allow_read.extend(list(trusted_allow));
+    SandboxSettings {
+        enabled: false,
+        filesystem: SandboxFilesystem { deny_read: list(deny), allow_read, ..Default::default() },
+        trusted: SandboxTrusted { allow_read: list(trusted_allow), ..Default::default() },
+        ..Default::default()
+    }
+}
+
+fn text_hit(cmd: &str, s: &SandboxSettings) -> bool {
+    let cwd = Path::new("/work/proj");
+    let home = Some(Path::new(HOME));
+    let allow = effective_allow_read(s, cwd, home);
+    deny_read_hit_allowing(cmd, &s.filesystem.deny_read, &allow, cwd, home).is_some()
+}
+
+#[test]
+fn project_allow_read_cannot_reopen_credential_location() {
+    // 使用者 denyRead ~/.aws，專案 allowRead ~/.aws/credentials：文字檢查仍擋下。
+    let s = settings(&["~/.aws"], &["~/.aws/credentials"], &[]);
+    assert!(text_hit("cat ~/.aws/credentials", &s));
+}
+
+#[test]
+fn project_allow_read_above_credential_location_is_ignored() {
+    // 專案 allowRead 指到憑證位置的上層（~/）也不生效。
+    let s = settings(&["~/.aws"], &["~/"], &[]);
+    assert!(text_hit("cat ~/.aws/credentials", &s));
+}
+
+#[test]
+fn trusted_allow_read_reopens_credential_location() {
+    // 同一項目寫在使用者層（信任來源）時放行。
+    let s = settings(&["~/.aws"], &[], &["~/.aws/credentials"]);
+    assert!(!text_hit("cat ~/.aws/credentials", &s));
+    assert!(text_hit("cat ~/.aws/config", &s));
+}
+
+#[test]
+fn project_allow_read_outside_credentials_still_applies() {
+    // 一般目錄的專案層 allowRead 照常放行（AC-073-30）。
+    let s = settings(&["/work/proj"], &["/work/proj/a"], &[]);
+    assert!(!text_hit("cat /work/proj/a", &s));
+    assert!(text_hit("cat /work/proj/b", &s));
+}
+
+#[test]
+fn effective_list_keeps_non_overlapping_project_items() {
+    let s = settings(&["~/.aws"], &["/work/proj/a", "~/.aws/credentials"], &[]);
+    let eff = effective_allow_read(&s, Path::new("/work/proj"), Some(Path::new(HOME)));
+    assert_eq!(eff, list(&["/work/proj/a"]));
+}

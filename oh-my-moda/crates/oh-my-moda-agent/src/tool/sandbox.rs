@@ -15,6 +15,7 @@ use oh_my_moda_config::settings::Settings;
 use std::path::PathBuf;
 
 pub mod availability;
+pub mod credentials;
 #[cfg(target_os = "linux")]
 mod bwrap;
 #[cfg(target_os = "linux")]

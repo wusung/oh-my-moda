@@ -4,6 +4,7 @@
 
 use crate::loop_::ToolPermission;
 use crate::tool::sandbox::bash_deny_reason;
+use crate::tool::sandbox::credentials::effective_allow_read;
 use oh_my_moda_config::permission::deny_read_hit_allowing;
 use oh_my_moda_config::safety_refusal;
 use oh_my_moda_config::settings::Settings;
@@ -30,8 +31,12 @@ pub(super) fn bash_pre_deny_checks(
     // denyRead 軟檢查（FR-153-18 Phase 1）：僅 Bash；fail-closed 由 decide() 鉗制。
     if !settings.permissions_fail_closed {
         // SA-340 裁決 8：文字檢查認得 allowRead，否則 `cat <目錄>/a` 會先被擋下（AC-073-30）。
+        // FR-073-18：專案層的 allowRead 若指到憑證位置或其上層，不生效（effective_allow_read）。
         let fs = &settings.sandbox.filesystem;
-        let hit = |home: Option<&Path>| deny_read_hit_allowing(cmd, &fs.deny_read, &fs.allow_read, cwd, home);
+        let hit = |home: Option<&Path>| {
+            let allow = effective_allow_read(&settings.sandbox, cwd, home);
+            deny_read_hit_allowing(cmd, &fs.deny_read, &allow, cwd, home)
+        };
         // 命令的 `HOME` 可能由設定檔指定，兩個都要檢查（D-145）。
         if let Some(hit) = hit(home).or_else(|| hit(command_home().as_deref())) {
             return Some(ToolPermission::Deny(format!(
