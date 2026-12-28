@@ -1,4 +1,4 @@
-use super::{effective, filter_by_label};
+use super::filter_by_label;
 use oh_my_moda_config::settings::{
     default_auto_mode_settings, AutoModeEntry, AutoModeRule, AutoModeSettings,
 };
@@ -19,7 +19,7 @@ fn total(filtered: &AutoModeSettings) -> usize {
 fn effective_uses_defaults_when_user_has_no_auto_mode() {
     let user = AutoModeSettings::default();
     let defaults = default_auto_mode_settings();
-    assert_eq!(effective(&user, &defaults), defaults);
+    assert_eq!(user.effective(), defaults);
 }
 
 /// AC-067-02 邏輯：使用者自訂的 allow 規則以使用者值為準，其餘類別仍以預設填充。
@@ -28,7 +28,7 @@ fn effective_keeps_user_allow_and_defaults_elsewhere() {
     let mut user = AutoModeSettings::default();
     user.allow = Some(vec![AutoModeEntry::from("Read-only ls in the repo")]);
     let defaults = default_auto_mode_settings();
-    let eff = effective(&user, &defaults);
+    let eff = user.effective();
 
     assert_eq!(eff.environment, defaults.environment);
     assert_eq!(eff.allow, user.allow);
@@ -131,7 +131,7 @@ fn effective_all_user_overrides_use_user_values() {
     user.soft_deny = Some(vec![AutoModeEntry::from("Never push to main")]);
     user.hard_deny = Some(vec![AutoModeEntry::from("Never rm -rf /")]);
     let defaults = default_auto_mode_settings();
-    let eff = effective(&user, &defaults);
+    let eff = user.effective();
     assert_eq!(eff, user);
     assert_ne!(eff, defaults);
 }
@@ -147,58 +147,78 @@ fn filter_by_label_unmatched_yields_empty_categories() {
     assert_eq!(filtered.hard_deny.as_ref().map(|v| v.len()), Some(0));
 }
 
-/// reset 環境變數互斥鎖：OMMD_SETTINGS_FILE 為程序全域，與同 binary 其他測試並行時需串列化。
+/// reset 環境變數互斥鎖：HOME 為程序全域，與同 binary 其他測試並行時需串列化。
 static RESET_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-/// AC-067-05：設定檔不存在時，reset -y 為無害 no-op，不建立檔案，退出碼 0。
-#[test]
-fn reset_noop_when_settings_file_missing() {
+/// 以暫存目錄當 HOME，使 `dirs::home_dir()` 指向測試專用的使用者設定檔位置。
+fn fake_home() -> tempfile::TempDir {
     let _guard = RESET_ENV_LOCK.lock().unwrap();
-    let temp = std::env::temp_dir().join(format!(
-        "ommd-test-reset-missing-{}.json",
-        std::process::id()
-    ));
-    unsafe { std::env::set_var("OMMD_SETTINGS_FILE", &temp) };
-    assert!(!temp.exists());
-    let result = super::reset::run(super::reset::ResetArgs { yes: true });
-    assert!(result.is_ok());
-    assert!(!temp.exists());
-    unsafe { std::env::remove_var("OMMD_SETTINGS_FILE") };
+    let home = tempfile::tempdir().unwrap();
+    unsafe { std::env::set_var("HOME", home.path()) };
+    home
 }
 
-/// AC-067-05：設定檔無 autoMode 區段時，reset -y 不修改檔案內容，退出碼 0。
+/// AC-067-05：沒有使用者設定檔時，reset -y 為無害 no-op，不建立檔案，退出碼 0。
 #[test]
-fn reset_noop_when_no_automode_section() {
-    let _guard = RESET_ENV_LOCK.lock().unwrap();
-    let temp = std::env::temp_dir().join(format!(
-        "ommd-test-reset-noautomode-{}.json",
-        std::process::id()
-    ));
-    unsafe { std::env::set_var("OMMD_SETTINGS_FILE", &temp) };
-    std::fs::write(&temp, r#"{ "otherKey": 1 }"#).unwrap();
-    let before = std::fs::read_to_string(&temp).unwrap();
+fn reset_noop_when_no_user_settings() {
+    let _home = fake_home();
     let result = super::reset::run(super::reset::ResetArgs { yes: true });
     assert!(result.is_ok());
-    let after = std::fs::read_to_string(&temp).unwrap();
-    assert_eq!(before, after);
-    unsafe { std::env::remove_var("OMMD_SETTINGS_FILE") };
-    let _ = std::fs::remove_file(&temp);
+    assert_eq!(std::fs::read_dir(_home.path()).unwrap().count(), 0);
+}
+
+/// AC-067-05：使用者設定檔無 autoMode 區段時，reset -y 不修改檔案內容，退出碼 0。
+#[test]
+fn reset_noop_when_no_automode_section() {
+    let _home = fake_home();
+    let sf = _home.path().join(".ommd/settings.json");
+    std::fs::create_dir_all(sf.parent().unwrap()).unwrap();
+    std::fs::write(&sf, r#"{ "otherKey": 1 }"#).unwrap();
+    let before = std::fs::read_to_string(&sf).unwrap();
+    let result = super::reset::run(super::reset::ResetArgs { yes: true });
+    assert!(result.is_ok());
+    assert_eq!(before, std::fs::read_to_string(&sf).unwrap());
 }
 
 /// AC-067-04：有 autoMode 區段且未給 -y，非互動環境必須拒絕執行，不得靜默刪除設定。
 #[test]
 fn reset_require_yes_in_non_interactive() {
-    let _guard = RESET_ENV_LOCK.lock().unwrap();
-    let temp = std::env::temp_dir().join(format!(
-        "ommd-test-reset-require-yes-{}.json",
-        std::process::id()
-    ));
-    unsafe { std::env::set_var("OMMD_SETTINGS_FILE", &temp) };
-    std::fs::write(&temp, r#"{ "autoMode": {} }"#).unwrap();
+    let _home = fake_home();
+    let sf = _home.path().join(".ommd/settings.json");
+    std::fs::create_dir_all(sf.parent().unwrap()).unwrap();
+    std::fs::write(&sf, r#"{ "autoMode": {} }"#).unwrap();
     let result = super::reset::run(super::reset::ResetArgs { yes: false });
     assert!(result.is_err());
-    let after = std::fs::read_to_string(&temp).unwrap();
-    assert_eq!(r#"{ "autoMode": {} }"#, after);
-    unsafe { std::env::remove_var("OMMD_SETTINGS_FILE") };
-    let _ = std::fs::remove_file(&temp);
+    assert_eq!(r#"{ "autoMode": {} }"#, std::fs::read_to_string(&sf).unwrap());
+}
+
+/// 兩個使用者檔並存時，兩者的 autoMode 區段皆被移除，退出碼 0。
+#[test]
+fn reset_removes_from_both_user_files() {
+    let _home = fake_home();
+    for base in [".claude/settings.json", ".ommd/settings.json"] {
+        let sf = _home.path().join(base);
+        std::fs::create_dir_all(sf.parent().unwrap()).unwrap();
+        std::fs::write(&sf, r#"{ "autoMode": { "allow": ["R1"] } }"#).unwrap();
+    }
+    let result = super::reset::run(super::reset::ResetArgs { yes: true });
+    assert!(result.is_ok());
+    for base in [".claude/settings.json", ".ommd/settings.json"] {
+        let sf = _home.path().join(base);
+        let after = std::fs::read_to_string(&sf).unwrap();
+        assert!(!after.contains("autoMode"), "{base}: {after}");
+    }
+}
+
+/// YAML 使用者設定檔的 autoMode 區段也被移除，檔以 YAML 寫回。
+#[test]
+fn reset_removes_auto_mode_from_yaml_user_file() {
+    let _home = fake_home();
+    let sf = _home.path().join(".ommd/settings.yaml");
+    std::fs::create_dir_all(sf.parent().unwrap()).unwrap();
+    std::fs::write(&sf, "autoMode:\n  allow:\n    - R1\n").unwrap();
+    let result = super::reset::run(super::reset::ResetArgs { yes: true });
+    assert!(result.is_ok());
+    let after = std::fs::read_to_string(&sf).unwrap();
+    assert!(!after.contains("autoMode"), "{after}");
 }

@@ -15,3 +15,9 @@
 5. 本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過。
 6. `git commit -m "D-100: <修正說明>"`，`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-100` 開 PR。
 **Notes:** 不要載入其他 skill（例外：專案 skill oh-my-moda-workflow）；不送 coordinator。
+
+## Reply
+
+**不需修：** lead 2026-12-28 重現後判定非產品缺陷，不派 swe。D-187 起 strace 讀不到連線位址，腳本誤判為無連線。略過該設定後 22/22 PASS，沒有連到 file 端點。
+
+**Done：** 腳本修正交 qa，見 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-e88564be6-scripts-qa.md。

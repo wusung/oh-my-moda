@@ -20,26 +20,20 @@ client_timeout 邏輯損壞：read_timeout=5s 未生效，critique 耗時 0s 立
 
 ### D-036 — **不需修（待重跑）：** NIM 端點 HTTP 429 重試後被系統中斷，rc=124（FAIL 1c MCP server 交握逾時、Interrupted by system）。需設 OMMD_MODEL=moda 後重跑，才能判定 MCP 逾時是否為產品缺陷。暫不派工。
 
-### D-071 — 產品缺陷（REL_CAP 排隊中）
-舊格式且 exe 相符的會話未被終止（FAIL 4b：old format session 與 sleep 程序皆未收到終止訊號）。產品缺陷，本輪 REL_CAP=2 已由 D-086、D-122 佔滿，交接單 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-e88564be6-rel-swe-D-071.md，待名額釋出後派工。
+### D-071 — **不需修：** lead 2026-12-28 重現後更正，非產品缺陷。D-187 起 ommd 為 non-dumpable，腳本用新版行程模擬舊紀錄，讀不到 exe；這個情境實際不存在（見 `commands/background/identity.rs` 開頭說明）。略過該設定後 11/11 PASS。腳本修正單 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-e88564be6-scripts-qa.md。
 
-### D-079 — 產品缺陷（REL_CAP 排隊中）
-MCP 伺服器核准狀態未正確追蹤：list 顯示「Pending approval」但 session 標記 proj=無、user=有不符；tool_result 回傳 mcp 工具不可用（FAIL 7g）。產品缺陷，本輪 REL_CAP=2 已由 D-086、D-122 佔滿，交接單 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-e88564be6-rel-swe-D-079.md，待名額釋出後派工。
+### D-079 — **不需修：** lead 2026-12-28 重現後更正，非產品缺陷。與 D-086 同一原因。只修版號判斷後 20/20 PASS。腳本修正單 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-e88564be6-scripts-qa.md。
 
-### D-086 — 產品缺陷（已派 rel-swe-D-086）
-enabledMcpjsonServers 設定未生效：~/.ommd.json projects.<cwd> enabledMcpjsonServers 設定後，該會話與下一個 -p 會話皆不載入 MCP 伺服器（FAIL 2a 已執行=True 但實際未載入；FAIL 3c 回答 y 後載入為 []，下一個 -p 會話亦為 []）。交接單 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-e88564be6-rel-swe-D-086.md。
+### D-086 — **不需修：** lead 2026-12-28 重現後更正，非產品缺陷。main 版號改為 `0.0.0-main.g<hash>`，腳本誤判為舊版而呼叫已不存在的 `mcp` 工具。只修版號判斷後 16/16 PASS，`.mcp.json` 核准正常。腳本修正單 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-e88564be6-scripts-qa.md。
 
-### D-100 — 產品缺陷（REL_CAP 排隊中）
-managed 層僅給 api_key 未給 endpoint 時，仍嘗試連線而不退回 file 端點（FAIL f1a–f1d：連線目標皆為「無連線：connection error · retrying」，不得連 file 端點＝stub）。產品缺陷，本輪 REL_CAP=2 已由 D-086、D-122 佔滿，交接單 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-e88564be6-rel-swe-D-100.md，待名額釋出後派工。
+### D-100 — **不需修：** lead 2026-12-28 重現後更正，非產品缺陷。D-187 起 strace 讀不到連線位址，腳本誤判為無連線。略過該設定後 22/22 PASS，沒有連到 file 端點。腳本修正單 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-e88564be6-scripts-qa.md。
 
-### D-101 — 產品缺陷（REL_CAP 排隊中）
-safe mode 與 --plugin-dir 併用時 exit=124（超時），與基準 exit=0 不符（FAIL 4）。產品缺陷，本輪 REL_CAP=2 已由 D-086、D-122 佔滿，交接單 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-e88564be6-rel-swe-D-101.md，待名額釋出後派工。
+### D-101 — **不需修：** lead 2026-12-28 重現後更正，非產品缺陷。真實模型端點逾時（rc=124）。改用本機 stub 後 5/5 PASS。腳本修正單 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-e88564be6-scripts-qa.md。
 
 ### D-116 — 產品缺陷（已派，參考既有 handoff）
 D-113（PR #644）加入 OMMD_TRUST_WORKSPACE 到 SENSITIVE_ENV_VARS（9→10 項），但 cli/tests/d116_subprocess_env.rs KEYS 清單仍為 9 項，要求與產品清單完全相等，合併後測試必失敗。已派 rel-swe-D-116（參考 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-20cdad62f-rel-swe-D-116.md），不在本輪 REL_CAP 內重複派工。
 
-### D-122 — 產品缺陷（已派 rel-swe-D-122）
-sessionRecap/session history 從第 2 訊息起記錄不符：stub 依序收到 ['line1', "歷史不符：['line2']", "歷史不符：['line3']", …]，預設/on/off 及 split/chunk/chars/slow 全部組合失敗（FAIL 1-*）；第 4 行 /config 輸出被歷史記錄遺漏（FAIL 2-*）。交接單 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-e88564be6-rel-swe-D-122.md。
+### D-122 — **不需修：** lead 2026-12-28 重現後更正，非產品缺陷。main 版號改為 `0.0.0-main.g<hash>`，腳本誤用舊的歷史格式比對。6 行輸入 stub 全部收到，沒有遺失；只修版號判斷後 12/12 PASS。腳本修正單 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-e88564be6-scripts-qa.md。
 
 ### D-123 — **不需修：** 版本號 0.0.0-main.ge88564be6 不是 X.Y.Z 或 X.Y.Z-rc.N 格式，腳本拋出 ValueError 無法推算 AC-072-07 情境（FAIL 例外-ac07a/ac07b）。版本流程已取消（2026-12-28），非產品缺陷。
 

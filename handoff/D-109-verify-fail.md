@@ -65,3 +65,42 @@ CLI（`C/oh-my-moda-cli/tests/it/`，新檔並登記 `main.rs`）：
    確認 `attempt.on_retry()` 仍在 `notice::send` 之前，`let waited = sent_at.elapsed();` 也還在。
 
 合併後跑 `d106_default_retry`、`d110_api_retry_event`、`d109_fr168_28_preserve`，三組都要通過。stream-json 重試時現在會多一行 `system/api_retry`，AC-168-36 的測試要把它算進去。
+
+## 重驗：PR #913 lead 讀碼與實測退回（head 73adad4b50782cc172a03301f862cb3b23aadf0a）
+**失敗項目**：AC-168-39 續寫請求錯誤；AC-168-37、38 的通知在遠端控制遺失；module_lint FAIL；AC-168-35～37 測試不足（合入 main 前擋下，PR 未合併）
+
+**分類：** 實作缺陷
+
+**已通過，不要重寫：** 重送後 text 與 stream-json 都不含被放棄的文字；持續中斷共 4 個請求、結束碼 1、json 的 `result` 含通知；伺服器錯誤中斷時也會保留內容；互動模式會顯示通知。
+**重現腳本：** `/home/ubuntu/Workspace/oh-my-moda/handoff/backup/D-109/lead-probe.py <ommd 執行檔> <空沙盒>`（本機假端點）。
+
+### 程式要改
+1. **續寫時，助理的文字被當成使用者說的話送出（嚴重）。** 實測第二個請求為：
+   `[{"role":"user","content":["hi","DONEBLOCK","continue"]}]`，其中 `DONEBLOCK` 是斷線前模型的輸出。正確應為 `user: hi` → `assistant: DONEBLOCK` → `user: continue`。
+   原因：`loop_.rs` 的 `handle_preserved_text` 以 `record_assistant_tool_calls` 把沒有工具的回應放進 `messages`，而 `loop_/generate.rs` 對這種訊息以 `plain_role` 判斷角色，沒有標記就是 `user`。放進 `messages` 的文字要先用 `history/assistant_text.rs` 的 `mark()` 標記；寫入歷史檔的文字維持不加標記。
+2. **遠端控制看不到通知。** `loop_/streaming.rs` 送出 `\x00NOTICE:…`，但唯一的接收端 `cli/src/remote_control.rs` 的 `stream_reply` 會丟棄所有 `\0` 開頭的內容。改為送出一般文字（回應之後換行接通知），刪除 `\x00NOTICE:`。
+3. **`-p` text 持續中斷時，最後一段文字只出現在 stderr，stdout 是空的。** lead 裁決：最後一段文字印到 stdout，通知沿用現有錯誤輸出印到 stderr，結束碼維持非零。json、stream-json 不變。
+4. **module_lint：** `loop_.rs::run` 128 行（基準 115）、`loop_/streaming.rs::run_streaming` 189 行（基準 186）。把斷線保留的處理移到新的子模組（例：`loop_/preserved.rs`），`run()` 只留呼叫；基準不得調高。
+
+### 測試要補（前一輪 B 節要求過，仍未做到）
+5. `ac39_p_disconnect_then_success` 只檢查請求「包含」文字，所以沒抓到第 1 點。改為解析第二個請求的 JSON，逐則斷言角色與內容。
+6. `ac37_completed_tool_executed_once`：兩個工具仍共用 index 0。改用不同 index，並以參數區分執行的是哪一個；斷言未完成的執行 0 次、第二個請求含完成工具的結果。
+7. `ac36_print_stream_json_partial_messages` 只檢查結束碼與請求數。補：沒加旗標時 stdout 不含 `partial text`；加上時，第二個 `message_start` 之前沒有 `message_stop`。假端點也要送 `message_start`，目前沒有。text 測試改為比對整個 stdout，不要 `trim()`。
+8. AC-168-35：補長文字（超過畫面高度）的 pty 測試；現有測試在找不到 `partial text` 時會直接略過順序檢查，改為明確分成「已移除」與「提示在兩段之間」兩種情況斷言。並斷言新回應只出現一次。
+9. AC-168-38：補 pty 測試：完成一個文字區塊後斷線 → 文字與通知各出現一次、回到輸入列；再送出 `continue`，該請求的歷史中助理文字的角色為 `assistant`。
+10. 紅線：重送後，被放棄的文字不在下一個請求與 session 檔中。
+11. 遠端控制：斷線保留時，用戶端收到文字與通知。
+
+### 完成條件
+`cargo check --workspace --tests`、`cargo test --workspace --no-fail-fast` 通過（main 既有 4 項失敗除外）；在 worktree 執行 `python3 -I scripts/py/module_lint.py` 為 OK；第 5～11 點逐項在 Reply 列出測試名稱與輸出。commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-109` 重推同一張 PR。不要刪除 PR 紀錄的「暫緩合併」行。
+
+## 重驗：PR #913 CI FAIL（run 52227194042）（head 73adad4b50782cc172a03301f862cb3b23aadf0a）
+**來源：** 任務分支 `D-109-swe-20262541` 的 PR #913 CI FAIL（run 52227194042）（head 73adad4b50782cc172a03301f862cb3b23aadf0a），PR https://github.com/wusung/oh-my-moda/pull/913
+**失敗項目**：CI FAIL（run 52227194042）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI FAIL 52227194042 job=lint
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-109` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

@@ -4,11 +4,20 @@
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2
 export HOME="$SB/D-100-home"; mkdir -p "$HOME"
 HERE=$(cd "$(dirname "$0")" && pwd)
-python3 -I - "$SB" "$BIN" "$HERE" D-100 <<'PY'
+# D-187 non-dumpable：f1a～f1d 的 strace connect 需 nodump.so LD_PRELOAD 才能讀 connect 位址
+NODUMP_SO=""
+if command -v cc >/dev/null 2>&1; then
+  cc -shared -fPIC "$HERE/nodump.c" -o "$HOME/nodump.so" 2>"$HOME/nodump-compile.err" && NODUMP_SO="$HOME/nodump.so"
+elif command -v gcc >/dev/null 2>&1; then
+  gcc -shared -fPIC "$HERE/nodump.c" -o "$HOME/nodump.so" 2>"$HOME/nodump-compile.err" && NODUMP_SO="$HOME/nodump.so"
+fi
+[ -n "$NODUMP_SO" ] && echo "  nodump.so=$NODUMP_SO" || echo "  nodump.so=<編譯失敗：$(cat "$HOME/nodump-compile.err" 2>/dev/null | head -1)，f1 將 SKIP>"
+python3 -I - "$SB" "$BIN" "$HERE" D-100 "$NODUMP_SO" <<'PY'
 import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, sys.argv[3])
 from qa_lib import *
+NODUMP_SO = sys.argv[5] if len(sys.argv) > 5 else ""
 os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 
 MODELS[:] = ["moda", "m-file", "m-managed"]
@@ -54,7 +63,8 @@ def route(tag, managed, file_model=True, file_layer="user", pre=False, extra_fil
         c.run("-p", "hi", t=30)
         got = [(w, r["model"], r["key"]) for w, t in (("file 端點", "f-"), ("managed 端點", "m-")) for r in REQS[t + tag]]
         return sorted(set(got)) or ["無請求 rc=%s %s" % (c.rc, one(c.err, 150))]
-    c.run("-p", "hi", t=12, pre=["strace", "-f", "-qq", "-e", "trace=connect", "-e", "inject=connect:error=ECONNREFUSED", "-o", c.d + "/strace"])
+    pre_cmd = ["env", "LD_PRELOAD=" + NODUMP_SO, "strace", "-f", "-qq", "-e", "trace=connect", "-e", "inject=connect:error=ECONNREFUSED", "-o", c.d + "/strace"] if NODUMP_SO else ["strace", "-f", "-qq", "-e", "trace=connect", "-e", "inject=connect:error=ECONNREFUSED", "-o", c.d + "/strace"]
+    c.run("-p", "hi", t=12, pre=pre_cmd)
     ports = {int(x) for x in re.findall(r"sin6?_port=htons\((\d+)\)", open(c.d + "/strace").read())} - {53}
     return "stub" if PORT in ports else "其他 port %s" % sorted(ports) if ports else "無連線：" + one(c.err, 150)
 
@@ -75,6 +85,10 @@ def key_leak():
     prov = {"providers": {"moda": {"apiKey": "qa-fake-managed"}}}
     J = [("ctl", {"model": {"name": "m-managed"}}), ("f1a", {"model": {"name": "m-managed", "api_key": "qa-fake-managed"}}), ("f1b", {"model": {"name": "m-managed", "endpoint": "", "api_key": "qa-fake-managed"}}),
          ("f1c", dict(prov, model="m-managed")), ("f1d", prov)]
+    if not NODUMP_SO:
+        for n in ("ctl", "f1a", "f1b", "f1c", "f1d"):
+            skip(n, "無 cc，nodump.so 未編譯，D-187 non-dumpable 環境下 strace connect 讀不到位址，f1 SKIP")
+        return
     r = par([lambda n=n, m=m, l=l: route("s-%s-%s" % (n, l), m, file_layer=l, pre=True) for n, m in J for l in ("user", "project")])
     r = {J[n][0]: r[2 * n:2 * n + 2] for n in range(len(J))}
     ctl = r["ctl"] == ["stub", "stub"]
