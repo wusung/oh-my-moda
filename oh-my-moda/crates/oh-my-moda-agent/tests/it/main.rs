@@ -34,6 +34,7 @@ mod mcp_events_sink_test;
 mod mcp_session_test;
 mod memory_tool_test;
 mod plugin_url_test;
+mod sa191_background;
 mod sa203_redo_plan_toggle;
 mod sa313_read_paging;
 mod session_manager;
