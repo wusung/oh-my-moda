@@ -22,6 +22,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import swe_cap as SC  # noqa: E402
+
 ROOT = "/home/ubuntu/Workspace/oh-my-moda"
 OPEN_STATES = ("Pending", "Redo")
 RANK = {"High": 0, "Medium": 1, "Low": 2}
@@ -194,14 +197,8 @@ def send(pane, text):
 
 
 def nim_limited(root):
-    """NIM 限流中（rate < base）→ True；讀不到或不合法 → False。"""
-    p = os.environ.get("NIM_RATE_STATE") or os.path.expanduser("~/.local/state/oh-my-moda/nim-rate.json")
-    try:
-        d = json.loads(Path(p).read_text(encoding="utf-8"))
-        rate, base = float(d["rate"]), float(d["base"])
-    except (OSError, ValueError, KeyError, TypeError):
-        return False
-    return base > 0 and 0 <= rate < base
+    """NIM 排隊壅塞中 → True（判定同 swe_cap.py；個別金鑰降速但不用排隊不算，2026-12-28）；讀不到或不合法 → False。"""
+    return SC.congested()
 
 
 def load_state(root):
