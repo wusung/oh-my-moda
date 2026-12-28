@@ -8,7 +8,13 @@ use std::io::Write;
 /// 回傳選定的意義。Esc 與 `No` 會中斷回合；EOF 或讀取錯誤視為 `No`。
 /// 文字詢問只有 `y`、`n`，沒有第 2 項（FR-316-27）。
 pub(super) async fn ask(label: &str, request: &Request<'_>, offers: &Offers) -> Result<Answer, anyhow::Error> {
-    let dialog = Dialog::new(request, offers);
+    let mut dialog = Dialog::new(request, offers);
+    if let Some(height) = menu::menu_rows_above(&dialog.menu) {
+        // 內容沒有完整顯示時不提供第 2 項（FR-316-11；lead 審查第 3 點）。
+        if *offers != Offers::default() && dialog.omits(label, request, Screen { height, ..Screen::current() }) {
+            dialog = Dialog::new(request, &Offers::default());
+        }
+    }
     if let Some(height) = menu::menu_rows_above(&dialog.menu) {
         let content = dialog.content(label, request, Screen { height, ..Screen::current() });
         let menu = dialog.menu.clone();

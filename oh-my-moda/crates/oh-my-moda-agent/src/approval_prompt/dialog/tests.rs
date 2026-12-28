@@ -95,3 +95,17 @@ fn second_option_follows_the_offer_and_no_stays_last() {
     assert_eq!(dialog.menu.options, ["Yes", "Yes, and don't ask again for example.com", "No"]);
     assert_eq!(dialog.answer(1), Answer::SaveRule("WebFetch(domain:example.com)".into()));
 }
+
+/// FR-316-11：內容完整顯示時才可能提供第 2 項；有省略時不提供（呼叫端依 `omits` 判定）。
+#[test]
+fn omission_is_reported_only_when_content_is_cut() {
+    let args = json!({"command": "echo ok"});
+    let request = Request { tool: "bash", args: &args, about: "", reason: "why", change: None };
+    let small = Screen { width: 80, height: 40 };
+    let dialog = Dialog::new(&request, &Offers::default());
+    assert!(!dialog.omits(LABEL, &request, small), "完整內容不算省略");
+    let long = json!({"command": (0..200).map(|i| format!("echo {i}")).collect::<Vec<_>>().join("\n")});
+    let request = Request { tool: "bash", args: &long, about: "", reason: "why", change: None };
+    let tiny = Screen { width: 80, height: 8 };
+    assert!(Dialog::new(&request, &Offers::default()).omits(LABEL, &request, tiny), "超過畫面的內容應標示省略");
+}

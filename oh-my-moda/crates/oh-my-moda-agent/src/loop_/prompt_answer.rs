@@ -83,12 +83,13 @@ impl AgenticLoop {
         call: &ToolCall,
         arguments: Option<&Value>,
         reason: &str,
+        offers: Offers,
     ) -> Result<PromptAnswer, anyhow::Error> {
         // FR-200-05: prompts=auto must not print a per-call approval line.
         if self.settings.permissions.prompts == PermissionPrompts::Auto {
             return Ok(PromptAnswer::Allow(None));
         }
-        self.answer_always_ask_with(call, arguments, reason, self.offers_for(call)).await
+        self.answer_always_ask_with(call, arguments, reason, offers).await
     }
 
     /// 同 [`Self::answer_prompt`]，但 `auto` 不能代替使用者核准（[`crate::tool::Loss::always_ask`]）。
@@ -182,7 +183,9 @@ impl AgenticLoop {
         let change = FileChange::read(&call.name, &args);
         let about = self.tools.get(&call.name).map(|t| t.description()).unwrap_or_default();
         let request = Request { tool: &call.name, args: &args, about: &about, reason, change: change.as_ref() };
-        terminal_prompt::ask(label, &request, offers).await
+        // 第 2 項的規則必須與畫面上的參數一致（c-2a 審查第 5 點）。
+        let offers = super::offers::consistent_with(offers.clone(), &call.name, &args);
+        terminal_prompt::ask(label, &request, &offers).await
     }
 
     /// 呼叫 `--permission-prompt-tool`（經本 session 的 MCP 連線，沿用 `--mcp-config` allow-list）。

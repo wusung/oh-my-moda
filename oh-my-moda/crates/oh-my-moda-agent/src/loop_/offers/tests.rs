@@ -1,0 +1,88 @@
+//! SA-355 c-2a：「不再詢問」第 2 項的效果檢查（fail-closed、plan 模式、ask 規則、參數一致）。
+
+use super::*;
+use crate::approval_prompt::dialog::SaveRule;
+use oh_my_moda_config::settings::Settings;
+use oh_my_moda_model::traits::{Generation, GenerationChunk, Model};
+use serde_json::json;
+use std::collections::HashMap;
+use std::pin::Pin;
+use std::sync::Arc;
+
+struct NoModel;
+
+#[async_trait::async_trait]
+impl Model for NoModel {
+    async fn generate(&self, _: &str, _: Option<Vec<Value>>) -> anyhow::Result<Generation> {
+        anyhow::bail!("model is not used by the permission gate")
+    }
+    async fn stream(&self, _: &str, _: Option<Vec<Value>>) -> anyhow::Result<Pin<Box<dyn futures::Stream<Item = anyhow::Result<GenerationChunk>> + Send>>> {
+        anyhow::bail!("model is not used by the permission gate")
+    }
+}
+
+fn loop_with(settings: Settings) -> AgenticLoop {
+    let mut settings = settings;
+    settings.permissions.prompts = PermissionPrompts::User;
+    settings.model.endpoint = "http://127.0.0.1:9".to_string();
+    AgenticLoop::new(Arc::new(NoModel), HashMap::new(), Arc::new(settings))
+}
+
+/// 閘門回傳詢問時取出第 2 項；非詢問時為 `None`（測試條件未觸發詢問，需由呼叫端判斷）。
+async fn offers(loop_: &AgenticLoop, args: Value) -> (ToolPermission, Option<SaveRule>) {
+    let gate = loop_.permission_gate("webfetch", &args).await;
+    let saved = match &gate {
+        ToolPermission::NeedsPrompt(_, offers) => offers.save_rule.clone(),
+        _ => None,
+    };
+    (gate, saved)
+}
+
+fn url() -> Value {
+    json!({"url": "https://x.com/docs"})
+}
+
+#[tokio::test]
+async fn plain_prompt_offers_the_host_rule() {
+    let loop_ = loop_with(Settings::default());
+    let (gate, saved) = offers(&loop_, url()).await;
+    assert!(matches!(gate, ToolPermission::NeedsPrompt(..)), "{gate:?}");
+    assert_eq!(saved.map(|s| s.rule).as_deref(), Some("WebFetch(domain:x.com)"));
+}
+
+#[tokio::test]
+async fn fail_closed_prompt_offers_nothing() {
+    let mut settings = Settings::default();
+    settings.permissions_fail_closed = true;
+    let loop_ = loop_with(settings);
+    let (gate, saved) = offers(&loop_, url()).await;
+    assert!(matches!(gate, ToolPermission::NeedsPrompt(..) | ToolPermission::Deny(_)), "{gate:?}");
+    assert!(saved.is_none(), "fail-closed 時不得提供第 2 項：{saved:?}");
+}
+
+#[tokio::test]
+async fn plan_mode_prompt_offers_nothing() {
+    let loop_ = loop_with(Settings::default());
+    loop_.plan_mode.set(PermissionMode::Plan);
+    let (gate, saved) = offers(&loop_, url()).await;
+    if matches!(gate, ToolPermission::NeedsPrompt(..)) {
+        assert!(saved.is_none(), "plan 模式時不得提供第 2 項：{saved:?}");
+    }
+}
+
+#[tokio::test]
+async fn ask_rule_on_the_same_host_offers_nothing() {
+    let mut settings = Settings::default();
+    settings.permissions.ask = vec!["WebFetch(domain:x.com)".to_string()];
+    let loop_ = loop_with(settings);
+    let (gate, saved) = offers(&loop_, url()).await;
+    assert!(matches!(gate, ToolPermission::NeedsPrompt(..)), "{gate:?}");
+    assert!(saved.is_none(), "ask 規則命中時新增 allow 不會放行：{saved:?}");
+}
+
+#[test]
+fn offered_rule_must_match_the_shown_arguments() {
+    let offered = Offers { save_rule: Some(SaveRule { label: "l".into(), rule: "WebFetch(domain:x.com)".into() }), ..Offers::default() };
+    assert!(consistent_with(offered.clone(), "webfetch", &json!({"url": "https://x.com/a"})).save_rule.is_some());
+    assert!(consistent_with(offered, "webfetch", &json!({"url": "https://evil.example/"})).save_rule.is_none());
+}

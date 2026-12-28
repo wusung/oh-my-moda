@@ -1,56 +1,53 @@
 //! 「不再詢問」類選項的來源與套用（REQ-316 FR-316-10～12、16、25；SA-355 c-2a）。
 //!
-//! 只有一般的權限詢問（`NeedsPrompt`）才可能有第 2 項；其他來源（hook、分類器、`always_ask`）傳 `Offers::default()`。
-//! 效果檢查：加上規則後同一個判定必須放行，才提供；所以 ask、deny、受保護路徑等都自動排除。
+//! 只有一般的權限詢問（`NeedsPrompt`）才可能有第 2 項；其他來源（hook、分類器、`always_ask`、子代理）傳 `Offers::default()`。
+//! 效果檢查：把規則加進設定後，以同一份同步判定（[`AgenticLoop::gate_sync`]）重跑，結果必須是放行才提供；
+//! 所以 ask、deny、受保護路徑、fail-closed、plan 模式等都自動排除（FR-316-11）。
 
-use super::file_gate;
 use super::prompt_answer::PromptAnswer;
-use super::rule_decision;
+use super::tool_permission::{GateCtx, SyncOutcome, ToolPermission};
 use super::AgenticLoop;
 use crate::approval_prompt::dialog::{Answer, Offers, SaveRule};
 use crate::session_rules::with_allow;
 use oh_my_moda_config::local_rules::{self, SaveOutcome};
 use oh_my_moda_config::permission_rules::web_fetch::host_of;
-use oh_my_moda_config::permission_rules::RuleDecision;
-use oh_my_moda_config::settings::Settings;
-use oh_my_moda_model::traits::ToolCall;
+use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
+use serde_json::Value;
 use std::path::Path;
 
+/// 工具的「不再詢問」規則文字（WebFetch 主機、MCP 工具）。與選項文字使用同一個來源，避免畫面與存檔不一致。
+pub(super) fn save_rule_text(tool_name: &str, args: &Value) -> Option<SaveRule> {
+    if tool_name.eq_ignore_ascii_case("webfetch") {
+        let host = host_of(args.get("url")?.as_str()?)?;
+        return Some(SaveRule {
+            label: format!("Yes, and don't ask again for {host}"),
+            rule: format!("WebFetch(domain:{host})"),
+        });
+    }
+    tool_name.starts_with("mcp__").then(|| SaveRule {
+        label: "Yes, and don't ask again for this tool in this project".to_string(),
+        rule: tool_name.to_string(),
+    })
+}
+
+/// `offers` 的「不再詢問」規則必須與實際執行的參數一致；不一致就不提供（SA-355 c-2a 審查第 5 點）。
+pub(super) fn consistent_with(offers: Offers, tool_name: &str, shown_args: &Value) -> Offers {
+    let same = offers.save_rule.as_ref().is_none_or(|offered| save_rule_text(tool_name, shown_args).is_some_and(|now| now.rule == offered.rule));
+    if same { offers } else { Offers { save_rule: None, ..offers } }
+}
+
 impl AgenticLoop {
-    /// 這次一般詢問的第 2 項（只有能存成規則的工具）。
-    pub(super) fn offers_for(&self, call: &ToolCall) -> Offers {
-        let Some(rule) = self.save_rule_for(call) else { return Offers::default() };
-        let base = self.session_rules_applied();
-        let with = with_allow(&base, std::slice::from_ref(&rule.rule));
-        let arg = file_gate::webfetch_url(&call.name, &call.args);
-        let registered = self.tools.get(&call.name);
-        match rule_decision::evaluate(&call.name, &call.args, &with, registered, self.plan_mode.get(), arg.as_deref(), None) {
-            RuleDecision::Allow(_) => Offers { save_rule: Some(rule), ..Offers::default() },
-            _ => Offers::default(),
+    /// 一般詢問的第 2 項。`settings`、`mode`、`prompts` 與閘門判定時相同。
+    pub(super) fn offers_for(&self, ctx: &GateCtx, settings: &Settings, mode: PermissionMode, prompts: PermissionPrompts) -> Offers {
+        if self.is_subagent {
+            return Offers::default();
         }
-    }
-
-    /// WebFetch 的主機規則與 MCP 工具規則。沙箱鎖定時不提供 WebFetch（FR-073-09 會移除這類規則）。
-    fn save_rule_for(&self, call: &ToolCall) -> Option<SaveRule> {
-        if call.name.eq_ignore_ascii_case("webfetch") {
-            if self.settings.sandbox_locked {
-                return None;
-            }
-            let host = host_of(file_gate::webfetch_url(&call.name, &call.args)?.as_str())?;
-            return Some(SaveRule {
-                label: format!("Yes, and don't ask again for {host}"),
-                rule: format!("WebFetch(domain:{host})"),
-            });
-        }
-        call.name.starts_with("mcp__").then(|| SaveRule {
-            label: "Yes, and don't ask again for this tool in this project".to_string(),
-            rule: call.name.clone(),
-        })
-    }
-
-    /// 目前生效的設定（含本次會話的規則）。
-    fn session_rules_applied(&self) -> Settings {
-        self.session_rules.applied_to(&self.settings).unwrap_or_else(|| (*self.settings).clone())
+        let allows = |rules: &[String]| {
+            let with = with_allow(settings, rules);
+            matches!(self.gate_sync(ctx, &with, mode, prompts), SyncOutcome::Ready(ToolPermission::Allow))
+        };
+        let save_rule = save_rule_text(ctx.tool_name, &ctx.tool_args).filter(|rule| allows(std::slice::from_ref(&rule.rule)));
+        Offers { save_rule, ..Offers::default() }
     }
 
     /// 把選定的意義換成回答。第 2 項中尚未由選單提供的類別（accept edits、讀取目錄）在 c-2b 實作。
@@ -83,3 +80,6 @@ impl AgenticLoop {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

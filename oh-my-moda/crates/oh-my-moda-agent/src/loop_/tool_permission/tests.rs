@@ -69,7 +69,7 @@ async fn auto_ask_is_answered_by_user_without_classifier() {
 async fn auto_ask_does_not_apply_outside_auto_mode() {
     let loop_ = loop_with_tool(PermissionMode::Manual, AutoAskTool(Some("worktree change")));
     let gate = loop_.permission_gate("FakeWorktree", &json!({})).await;
-    assert!(matches!(gate, ToolPermission::NeedsPrompt(_)), "{gate:?}");
+    assert!(matches!(gate, ToolPermission::NeedsPrompt(..)), "{gate:?}");
 }
 
 #[tokio::test]

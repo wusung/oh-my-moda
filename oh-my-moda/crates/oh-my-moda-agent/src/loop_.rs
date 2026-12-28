@@ -66,6 +66,8 @@ pub struct AgenticLoop {
     pub plan_mode: PlanModeState,
     /// 本次會話內「不再詢問」產生的規則（SA-355 c-2a）。
     pub session_rules: crate::session_rules::SessionRules,
+    /// 子代理的回合：不提供「不再詢問」的第 2 項（SA-355 c-2a）。
+    pub is_subagent: bool,
     /// Hooks manager
     hooks: Hooks,
     /// Optional system prompt to be sent as the first message with role="system"
@@ -132,6 +134,7 @@ impl AgenticLoop {
             settings,
             plan_mode,
             session_rules: crate::session_rules::SessionRules::default(),
+            is_subagent: false,
             pending_tool_call_ids: Vec::new(),
             hooks,
             system_prompt,

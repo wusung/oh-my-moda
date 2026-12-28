@@ -30,6 +30,8 @@ pub struct Agent {
     /// Mutable plan-mode override shared with EnterPlanMode/ExitPlanMode tools
     /// and observed by AgenticLoop for the plan-mode short-circuit (FR-203-02/03).
     pub plan_mode: PlanModeState,
+    /// 本會話內「不再詢問」產生的規則（SA-355 c-2a）；每回合的 loop 與 temp agent 共用。
+    pub session_rules: crate::session_rules::SessionRules,
     /// Loaded output styles (built-in + custom) and the current selection (REQ-075).
     pub output_styles: OutputStyleSet,
     /// Manager for agent types and subagents.
@@ -284,6 +286,7 @@ impl Agent {
             mcp: None,
             settings,
             plan_mode,
+            session_rules: crate::session_rules::SessionRules::default(),
             output_styles: OutputStyleSet::load_output_styles(&std::env::current_dir().unwrap_or_default(), &[]),
             subagent_manager: subagent_manager.into(),
             skill_manager,
@@ -517,6 +520,7 @@ impl Agent {
         exec_agent.subagent_manager = self.subagent_manager.clone(); // D-084：認得自訂類型
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
         exec_agent.is_subagent = true;
+        exec_agent.session_rules = self.session_rules.clone(); // 子代理與主會話共用「不再詢問」規則（SA-355 c-2a）
         exec_agent.inherit_skills(self.tools.contains_key("Skill").then(|| self.loaded_plugins.clone()));
         crate::subagent::tool_filter::apply(&mut exec_agent);
         exec_agent
@@ -669,7 +673,7 @@ impl Agent {
         let mut loop_ = AgenticLoop::with_system_prompt(model, tools, self.settings.clone(), system_prompt);
         // Share the Agent's PlanModeState so EnterPlanMode/ExitPlanMode writes
         // are observed by the loop's plan-mode short-circuit (FR-203-02/03).
-        loop_.plan_mode = self.plan_mode.clone(); loop_.mcp = self.mcp.clone();
+        loop_.plan_mode = self.plan_mode.clone(); loop_.session_rules = self.session_rules.clone(); loop_.mcp = self.mcp.clone();
         loop_.set_session_id(session_id.clone());
         // REQ-197-08：scratchpad 停用（enabled=false）時不注入空路徑，
         // 使 PreToolUse／Stop hook stdin 不帶 scratchpad_dir 欄位（FR-197-08）。
@@ -680,6 +684,7 @@ impl Agent {
         loop_.render_tool_events = self.render_tool_events;
         loop_.mid_turn_inbox = self.mid_turn_inbox.clone();
         loop_.suppress_spinner = self.is_subagent;
+        loop_.is_subagent = self.is_subagent;
         self.inject_history(&mut loop_);
         // SA-012: hand the event sink (installed by the CLI for --output-format
         // json|stream-json) to the loop, along with the partial-messages flag,
@@ -760,7 +765,7 @@ impl Agent {
                 temp_agent.subagent_manager = agent_subagent_manager;
                 temp_agent.loaded_plugins = agent_loaded_plugins;
                 temp_agent.history_recorder = self.history_recorder.clone(); temp_agent.tool_results = self.tool_results.clone();
-                temp_agent.plan_mode = self.plan_mode.clone(); // FR-203-05：/plan 切換須寫回本 session 的模式
+                temp_agent.plan_mode = self.plan_mode.clone(); temp_agent.session_rules = self.session_rules.clone(); // FR-203-05：/plan 切換須寫回本 session 的模式
                 temp_agent.mcp = self.mcp.clone(); // REQ-299：/mcp 列出缺少的環境變數
 
                 // Now call the skill manager's handle_slash_command with our temporary agent

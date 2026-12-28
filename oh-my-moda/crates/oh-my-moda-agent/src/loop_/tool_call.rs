@@ -53,13 +53,13 @@ impl AgenticLoop {
             ToolPermission::Deny(msg) => {
                 return Ok(self.refuse(tool_call, &format!("denied: {msg}"), msg, guard, tool_results, show_denial));
             }
-            ToolPermission::NeedsPrompt(reason) if approved.as_ref().is_some_and(|l| l.always_ask) => self.answer_always_ask(call, arguments, &reason).await?,
+            ToolPermission::NeedsPrompt(reason, _) if approved.as_ref().is_some_and(|l| l.always_ask) => self.answer_always_ask(call, arguments, &reason).await?,
             ToolPermission::AutoAsk(asked) => {
                 let answer = self.answer_always_ask(call, arguments, &asked.text).await?;
                 approved = Some(asked);
                 answer
             }
-            ToolPermission::NeedsPrompt(reason) => self.answer_prompt(call, arguments, &reason).await?,
+            ToolPermission::NeedsPrompt(reason, offers) => self.answer_prompt(call, arguments, &reason, offers).await?,
             ToolPermission::HookAsk(ask) => self.answer_hook_ask(call, arguments, &ask).await?,
             ToolPermission::Allow => prompt_answer::PromptAnswer::Allow(None),
             ToolPermission::ClassifierFailed(msg) => {

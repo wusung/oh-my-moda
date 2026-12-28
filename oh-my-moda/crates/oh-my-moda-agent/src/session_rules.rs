@@ -33,3 +33,6 @@ pub fn with_allow(settings: &Settings, rules: &[String]) -> Settings {
     copy.permissions.allow.extend(rules.iter().cloned());
     copy
 }
+
+#[cfg(test)]
+mod tests;

@@ -76,8 +76,18 @@ impl Dialog {
         self.answers.get(chosen).cloned().unwrap_or(Answer::No)
     }
 
+    /// 選單上方的內容是否沒有完整顯示（有省略）。省略時不提供「不再詢問」（FR-316-11、D-184）。
+    pub fn omits(&self, label: &str, request: &Request, screen: Screen) -> bool {
+        self.render(label, request, screen).1
+    }
+
     /// 選單上方的內容，以換行結尾。`screen.height` 是選單以外的列數；`label` 為詢問的由來。
     pub fn content(&self, label: &str, request: &Request, screen: Screen) -> String {
+        self.render(label, request, screen).0
+    }
+
+    /// 內容文字與是否有省略。
+    fn render(&self, label: &str, request: &Request, screen: Screen) -> (String, bool) {
         let mut body = Body::new(screen.width);
         body.lines.push(self.title.to_string());
         if let Some(change) = request.change {
@@ -99,7 +109,8 @@ impl Dialog {
         body.push(fold_rows(&format!(" {origin}"), request.reason, CONTINUATION, screen.width));
         // 結尾的換行另佔一列，與選單隔開。
         let screen = Screen { height: screen.height.saturating_sub(1), ..screen };
-        finish(body, self.title, None, screen) + "\n"
+        let omitted = body.omitted;
+        (finish(body, self.title, None, screen) + "\n", omitted)
     }
 }
 
