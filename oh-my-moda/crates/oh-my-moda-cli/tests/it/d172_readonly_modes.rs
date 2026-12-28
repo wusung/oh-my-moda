@@ -71,7 +71,7 @@ fn ac_304_12_git_status_skips_the_classifier() {
     let case = Case::new("auto").call("bash", bash("git status"));
     git_repo(&case);
     let run = case.run();
-    assert!(!failed(&run.result) && run.result.contains("\"status\"") && run.classified == 0, "assertion failed: {} {}", run.classified, run.result.replace('\n', " "));
+    assert!(!failed(&run.result) && run.result.contains("On branch") && run.classified == 0, "assertion failed: {} {}", run.classified, run.result.replace('\n', " "));
     let control = Case::new("auto").call("bash", bash("git commit --allow-empty -m x"));
     git_repo(&control);
     let run = control.run();

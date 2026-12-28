@@ -54,7 +54,7 @@ fn bash_call(command: &str) -> Call {
 /// AC-304-10：`acceptEdits` 下，寫入與編輯 `.git/config`、以 `touch` 與 shell 重新導向寫 `.git/config` 都不自動核准。
 #[test]
 fn ac_304_10_accept_edits_does_not_approve_git_internals() {
-    // 對照：工作目錄內的 read、edit、write、touch 都成功。`echo >` 不在對照內：產品的 acceptEdits 本來就會核准它
+    // 對照：工作目錄內的 read、edit、write、touch 都成功。`echo >` 不在對照內：產品的 acceptEdits 不會自動核准 `echo >`，本來就要詢問
     // （訊息：只自動允許唯讀工具、檔案編輯與檔案系統命令），所以它沒有對照。結果：0 read、1 edit、2 write、3 touch
     let control_actions = |path: &Path| {
         let target = path.display().to_string();
