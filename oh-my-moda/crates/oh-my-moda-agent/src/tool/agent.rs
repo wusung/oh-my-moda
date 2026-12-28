@@ -365,8 +365,6 @@ impl Tool for AgentTool {
             // Execute the prompt to get the subagent's output. D-111：以 subagent_request
             // 標記子代理執行，讓重試時送出 `tool_progress`（含 `subagent_retry`）；
             // 恢復後再送一則不含 `subagent_retry` 的 `tool_progress`（重試用盡時不送）。
-            // SA-191：with_subagent_starter 讓子代理啟動的背景任務登記為 Starter::Subagent；
-            // SubagentRunGuard Drop 時停止其背景任務，主對話的不受影響（lead 督導 B-7、T4）。
             return self.run_subagent(
                 &mut exec_agent,
                 queued_prompt,
@@ -420,6 +418,8 @@ impl AgentTool {
         // D-284：子代理在自己的執行單元內，EnterWorktree 只改寫它自己的目錄與狀態。
         // D-293：深度 +1 的範圍包住整個子代理執行（錯誤與取消時自動還原）。
         // 子代理 future 放堆上（Box::pin），避免每層巢狀 future 把狀態內嵌進 invoke() 的堆疊框。
+        // SA-191：with_subagent_starter 讓子代理啟動的背景任務登記為 Starter::Subagent；
+        // SubagentRunGuard Drop 時停止其背景任務，主對話的不受影響（lead 督導 B-7、T4）。
         let _guard = SubagentRunGuard::new(*subagent_id);
         let run = Box::pin(tasks::with_subagent_starter(*subagent_id, crate::retry_event::subagent_request(
             retry_ctx.clone(),

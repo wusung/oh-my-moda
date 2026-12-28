@@ -194,7 +194,7 @@ pub(super) async fn stop_groups(pgids: &[u32]) {
     }
 }
 
-/// Windows：對多個 PID 共用一次寬限。
+/// Windows：對多個 PID 各送一次 taskkill。
 #[cfg(windows)]
 pub(super) async fn stop_groups(pgids: &[u32]) {
     let pids: Vec<u32> = pgids.iter().filter(|&&p| p != 0).copied().collect();
@@ -204,14 +204,6 @@ pub(super) async fn stop_groups(pgids: &[u32]) {
     for &pid in &pids {
         let _ = taskkill(pid).status();
     }
-    let _ = tokio::time::timeout(GRACE, async {
-        for &pid in &pids {
-            let _ = std::process::Command::new("taskkill")
-                .args(["/T", "/F", "/PID", &pid.to_string()])
-                .status();
-        }
-    })
-    .await;
 }
 
 /// Windows：對單一行程群組（PID）送 taskkill 做一次。
@@ -251,7 +243,7 @@ fn kill_tree_now(pgid: u32) {
 }
 
 #[cfg(windows)]
-async fn terminate_tree(pid: u32, child: &mut Child) {
+pub(super) async fn terminate_tree(pid: u32, child: &mut Child) {
     let _ = taskkill(pid).status();
     let _ = tokio::time::timeout(GRACE, child.wait()).await;
     let _ = child.start_kill();

@@ -23,7 +23,6 @@ use background_review::Wake;
 use queued::Unit;
 use session_switch::{Current, Switch};
 use oh_my_moda_agent::code_review::background::BackgroundReviews;
-use oh_my_moda_agent::tool::bash::tasks;
 
 /// REQ-249: welcome box (FR-249-02/03); no suggestion list (FR-249-04).
 pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str) {
@@ -239,8 +238,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             break 'repl;
         }
     }
-    // SA-191：互動離開時停止全部背景任務（含孫行程；lead 督導 B-7、T5）。
-    tasks::stop_all().await;
 }
 
 /// REQ-051 FR-051-02：safe mode 下 --agents 忽略，不讀取、不驗證，內容錯誤亦不結束（D6）。

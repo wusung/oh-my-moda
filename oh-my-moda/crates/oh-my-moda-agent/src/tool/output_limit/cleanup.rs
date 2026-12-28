@@ -214,7 +214,7 @@ mod imp {
     pub fn register(_path: &std::path::Path) {}
     pub fn install() {}
     pub fn register_pgid(_pgid: u32) {}
-    pub(super) fn unregister_pgid(_pgid: u32) {}
+    pub fn unregister_pgid(_pgid: u32) {}
 }
 
 /// 登記行程結束時要刪除的檔案或目錄；目錄須比其中的內容先登記。
@@ -222,9 +222,6 @@ pub(crate) use imp::register;
 
 /// 登記/移除背景行程群組號碼；供 `bash` 工具 spawn 後填入、群組清空後移除。
 pub(crate) use imp::{register_pgid, unregister_pgid};
-/// 訊號與 atexit 兜底（unix 有實作，非 unix 不匯出）。
-#[cfg(unix)]
-pub(crate) use imp::{signal_stop_all, stop_all_registered};
 
 /// 攔截 SIGINT、SIGTERM、SIGHUP，刪除後照原處置結束。由 CLI 在啟動時、其他訊號處理安裝之前呼叫；
 /// turn 期間的中斷處理會暫時取代它並在結束時還原。

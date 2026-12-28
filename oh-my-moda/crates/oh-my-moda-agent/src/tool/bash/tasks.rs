@@ -10,7 +10,7 @@
 use crate::tool::bash::proc_group;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 use uuid::Uuid;
 
 #[cfg(unix)]
