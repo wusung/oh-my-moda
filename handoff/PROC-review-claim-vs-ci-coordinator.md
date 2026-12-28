@@ -29,8 +29,21 @@ review agent 以「測試會失敗」作為 FAIL 理由時，送提示前先查�
 **3. 本案（PR #937 / SA-348）已由 lead 裁決：**
 `handoff/SA-348-verify-fail.md` 已記載「退回理由是誤判，不要改 `check.rs`，也不要改兩處斷言的意思」，並指示：刪除 `crates/oh-my-moda-cli/tests/it/sa348_validate_hooks.rs` 的 `sa348_plugin_dir_still_warns_d201`（CI 花 60 秒重複檢查，已由 `d201_hook_events.rs` 涵蓋），並在兩個測試輸入旁加註完整清單內容 `{"hooks":{"hooks":{"Stop":[]}}}`。改完 commit、GitHub 跑 `test oh-my-moda-cli sa348_` 與 `test oh-my-moda-agent --lib hooks::check` QUICK PASS 後以 `task_pr.py open SA-348` 重推。coordinator 不自行改 PR #937 的判定，等 lead 依上述重審方式處理。
 
+### 已完成（本輪）
+
+1. **review_start.py 步驟 4 已加 CI 先查規則：** `scripts/py/review_start.py` 三個 kind（batch／task／pr）的 step4 都已加入「以測試會失敗為 FAIL 理由前，先查同一 head 的 CI 結果；CI 已顯示該測試 PASS，則不得以此為 FAIL 理由；CI 尚未跑完則等 CI 結果。」，`bash -n`/Python 語法檢查通過。
+2. **對應測試已補：** 新增 `scripts/tests/test_review_start.py`，4 測試全過（step4 包含 CI 規則 ×3；已判定時 `start()` 回 `REVIEW SKIP`），與既有 `test_pr_lib.py`、`test_review_next.py`、`test_review_reuse.py` 共 15 測試皆過。
+3. **lifecycle.md 已補重審清除狀態：** §3.6 已寫明「由 lead 在 verify-fail 單寫明誤判依據，並刪除 `.pump/review-verdict-<n>-<head12>` 狀態檔（由 lead 或其指派的 coordinator 執行，`rm` 即可），之後再以 `review-start.sh <batch id|pr/<slug>|<TaskID>-…> <PR 編號> <PR head 40 位>` 讓同一個 head 重新 review 一次；lead 不自行改判定。PR #937 不需要，它會以新 head 重審。」
+
 ### 同步更新
-`/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/lifecycle.md` §3.6 已補上「review 誤判與重審」兩條（與本 Reply 同一個 commit）。
+上述 `review_start.py`、`lifecycle.md` 與 `scripts/tests/test_review_start.py` 三個檔與 `PROC-review-claim-vs-ci` 規則，依 lead 裁決放在第二個 PR 一起送（與 `quick-test.yml`、`swe-fix-start.sh` 的第一個 PR 分開）。
+
+### PR 送出阻礙（未解決，等 lead/使用者）
+
+`scripts/pr-open.sh` 被 PreToolUse hook 誤攔為「moda agent 不得執行 pr-open.sh」，屬 false positive（本 session 為 coordinator，非 moda）。詳見 `handoff/SWE-OMMD-redo-hold-hook-false-positive.md`。coordinator 不能 bypass hook，也不能用 wrapper／subagent／其他工具繞過執行 `pr-open.sh`。
+
+因此第二個 PR（`review_start.py`、`lifecycle.md`、`test_review_start.py`）暫時無法由 coordinator 送出。請 lead/使用者修正 hook 根因，或在 main session 手動執行 `pr-open.sh` 推送；推送後由 推進器 10b-pr 開 review tab，PASS+auto 才合入 main。
+
 
 ### lead 核對（2026-12-29）：規則內容同意，還差兩點才會生效
 
