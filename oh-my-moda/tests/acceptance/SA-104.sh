@@ -104,7 +104,7 @@ cd "$ROOT/proj" || exit 2
 echo "  stub=$OMMD_BASE_URL；HOME=$HOME；$(timeout 20 "$BIN" --version </dev/null 2>&1 | head -1)"
 
 # 啟動背景會話：bg <標籤> <名稱> <prompt>；印出 short id（--bg 於 stderr 印 short id）
-bg() { (timeout 30 "$BIN" --bg --name "$2" -p "$3" </dev/null >"$ROOT/$1.out" 2>"$ROOT/$1.err"); grep -o '^[0-9a-f]\{8\}$' "$ROOT/$1.err" | head -1; }
+bg() { (timeout 30 "$BIN" --bg --name "$2" "$3" </dev/null >"$ROOT/$1.out" 2>"$ROOT/$1.err"); grep -o '^[0-9a-f]\{8\}$' "$ROOT/$1.err" | head -1; }
 rec() { ls "$BGDIR"/*.json 2>/dev/null | while read -r f; do [ "$(jq -r .short_id "$f")" = "$1" ] && echo "$f"; done | head -1; }
 field() { local f; f=$(rec "$1"); [ -n "$f" ] && jq -r ".$2 // empty" "$f"; }
 agents() { timeout 20 "$BIN" agents </dev/null 2>&1 | head -200; }

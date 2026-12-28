@@ -301,7 +301,7 @@ tmux_sb="$ROOT/tmux-sb"; mkdir -p "$tmux_sb/home" "$tmux_sb/proj" "$tmux_sb/sess
 echo "SA051-BG-MARK" > "$tmux_sb/proj/AGENTS.md"
 tmux -L sa051 kill-server 2>/dev/null || true
 tmux -L sa051 new-session -d -s s -x 100 -y 30 -c "$tmux_sb/proj" \
-  "env -i PATH=/usr/bin:/bin HOME=$tmux_sb/home OMMD_BASE_URL=$OMMD_BASE_URL OMMD_AUTH_TOKEN=$OMMD_AUTH_TOKEN OMMD_MODEL=moda NO_PROXY=127.0.0.1 OMMD_SESSIONS_DIR=$tmux_sb/sessions timeout 60 $BIN --tools Bash --permission-mode bypassPermissions --bg --safe-mode -p 'hi' </dev/null"
+  "env -i PATH=/usr/bin:/bin HOME=$tmux_sb/home OMMD_BASE_URL=$OMMD_BASE_URL OMMD_AUTH_TOKEN=$OMMD_AUTH_TOKEN OMMD_MODEL=moda NO_PROXY=127.0.0.1 OMMD_SESSIONS_DIR=$tmux_sb/sessions timeout 60 $BIN --tools Bash --permission-mode bypassPermissions --bg --safe-mode 'hi' </dev/null"
 sleep 4
 tmux -L sa051 capture-pane -p -t s > "$ROOT/tmux-bg.out" 2>/dev/null || true
 tmux -L sa051 kill-server 2>/dev/null || true

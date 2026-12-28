@@ -895,7 +895,7 @@ def ac22():
     base, home, p = case("ac22")
     tag = "ac22"; script(tag, [], hang=120)
     t0 = time.time()
-    rc0, out0, err0 = run(["--background", "-p", "hi"], p, env_of(home, tag), timeout=20)
+    rc0, out0, err0 = run(["--background", "hi"], p, env_of(home, tag), timeout=20)
     el0 = time.time() - t0
     sid = bg_id(out0 + err0)
     rec = bg_records(home).get(sid) if sid else None
@@ -947,7 +947,7 @@ def ac23():
     base, home, a = case("ac23")
     trust_add(home, a)
     script("ac23", [], hang=int(os.environ.get("AC23_HANG", "0")))   # 0＝已結束；>0＝執行中（對照）
-    rc, out, err = run(["--background", "-p", "hi"], a, env_of(home, "ac23"), timeout=90)
+    rc, out, err = run(["--background", "hi"], a, env_of(home, "ac23"), timeout=90)
     sid = bg_id(out + err)
     wait_reqs("ac23", 1)   # 子行程通過信任判定後才移除清單項目（避免競態）
     a2 = a + "2"
