@@ -1,29 +1,26 @@
-//! 背景命令的 spawn 與監控（SA-191；lead 督導 1、6）。
+//! 背景命令的 spawn（SA-191；lead 督導 1、6）。
 //!
-//! 以 `tokio::select!` 等「命令結束／到期」，先發生者決定結果；
-//! 命令結束後不再對舊 pgid 送訊號，避免誤殺無關行程。`SandboxRun` 移進
-//! 監控 task，活到命令結束再 drop（裁決 9）。
+//! spawn 後交給 [`super::adopt`] 接手（監控結束或到期）；輸出由 [`super::pipes`]
+//! 寫入輸出檔。`SandboxRun` 由監控 task 持有，活到命令結束再 drop（裁決 9）。
 
-use crate::tool::bash::proc_group;
+use crate::tool::bash::adopt;
+use crate::tool::bash::capture::Limits;
+use crate::tool::bash::pipes::{self, Shared, SharedFile, Sink};
 use crate::tool::bash::tasks::{self, Starter};
 use crate::tool::bash::time_limit::BackgroundTimeLimit;
 use crate::tool::output_limit::cleanup;
 use crate::tool::sandbox::SandboxRun;
 use serde_json::{json, Value};
-use std::io::Write;
 use std::path::PathBuf;
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
 #[cfg(unix)]
 use std::os::unix::fs::DirBuilderExt;
 #[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
-use tokio::io::AsyncRead;
 use tokio::process::Child;
 
-/// 啟動背景命令並啟動監控 task；立即回傳 `{task_id, output_file}`，不等候命令結束。
+/// 啟動背景命令並交給監控 task；立即回傳 `{task_id, output_file}`，不等候命令結束。
 ///
 /// `tasks_dir` 為 `None` 時輸出檔放程序臨時目錄。`SandboxRun` 由監控 task
 /// 持有，活到命令結束（lead 督導 6）。`session_id` 透過 `OMMD_SESSION_ID`
@@ -81,26 +78,8 @@ pub(crate) async fn spawn_background(
             return Err(e);
         }
     };
-    tasks::set_pgid(&task_id, pgid);
-    cleanup::register_pgid(pgid);
-
-    stream_output_to_file(
-        &mut child,
-        Arc::clone(&shared_file),
-        pgid,
-        output_limit_bytes,
-        &task_id,
-    )
-    .await;
-
-    monitor_child(
-        child,
-        sandbox,
-        pgid,
-        limit.limit_ms,
-        &task_id,
-    )
-    .await;
+    start_output(&mut child, shared_file, pgid, output_limit_bytes, &task_id);
+    adopt::adopt(child, sandbox, pgid, limit.limit_ms, &task_id);
 
     Ok(json!({
         "task_id": task_id,
@@ -109,8 +88,16 @@ pub(crate) async fn spawn_background(
     }))
 }
 
+/// 兩個串流都直接寫入輸出檔（背景啟動時沒有前景階段）。
+fn start_output(child: &mut Child, file: SharedFile, pgid: u32, output_limit_bytes: u64, task_id: &str) {
+    let shared = Shared::new(pgid, task_id.to_string(), Limits::default(), output_limit_bytes);
+    let out = pipes::slot(Sink::File(Arc::clone(&file)));
+    let err = pipes::slot(Sink::File(file));
+    let _ = pipes::start_pumps(child, out, err, &shared);
+}
+
 /// 根據是否有 session 目錄決定輸出檔路徑並建立父目錄（目錄 0700；lead 督導 10）。
-fn output_path_for(tasks_dir: &Option<PathBuf>, task_id: &str) -> anyhow::Result<PathBuf> {
+pub(super) fn output_path_for(tasks_dir: &Option<PathBuf>, task_id: &str) -> anyhow::Result<PathBuf> {
     match tasks_dir {
         Some(dir) => {
             let task_dir = tasks::tasks_dir(dir);
@@ -135,7 +122,7 @@ fn output_path_for(tasks_dir: &Option<PathBuf>, task_id: &str) -> anyhow::Result
 }
 
 /// 開啟輸出檔（0600），回傳共享檔案。
-fn open_output_file(output_file: &PathBuf) -> anyhow::Result<Arc<tokio::sync::Mutex<std::fs::File>>> {
+pub(super) fn open_output_file(output_file: &PathBuf) -> anyhow::Result<SharedFile> {
     let mut builder = std::fs::OpenOptions::new();
     builder.create(true).truncate(true).write(true);
     #[cfg(unix)]
@@ -143,7 +130,7 @@ fn open_output_file(output_file: &PathBuf) -> anyhow::Result<Arc<tokio::sync::Mu
     let file = builder
         .open(output_file)
         .map_err(|e| anyhow::anyhow!("無法開啟輸出檔 {output_file:?}: {e}"))?;
-    Ok(Arc::new(tokio::sync::Mutex::new(file)))
+    Ok(Arc::new(std::sync::Mutex::new(file)))
 }
 
 /// spawn 子程序並回傳 (Child, SandboxRun, pgid)。spawn 失敗由呼叫端負責釋放名額。
@@ -155,103 +142,6 @@ fn spawn_child_with_group(
     let (mut child, sandbox) = spawn_child(command, cwd, session_id)?;
     let pgid = child.id().unwrap_or(0);
     Ok((child, sandbox, pgid))
-}
-
-/// 讀 stdout/stderr 寫入共享檔案，累計總 bytes；超過上限則停止行程群組。
-async fn stream_output_to_file(
-    child: &mut Child,
-    shared_file: Arc<tokio::sync::Mutex<std::fs::File>>,
-    pgid: u32,
-    limit_bytes: u64,
-    task_id: &str,
-) {
-    let total = Arc::new(AtomicU64::new(0));
-
-    if let Some(stdout) = child.stdout.take() {
-        read_stream(stdout, Arc::clone(&shared_file), Arc::clone(&total), pgid, limit_bytes, task_id.to_string());
-    }
-    if let Some(stderr) = child.stderr.take() {
-        read_stream(stderr, shared_file, total, pgid, limit_bytes, task_id.to_string());
-    }
-
-    let _ = (pgid, limit_bytes);
-}
-
-/// 讀 stdout/stderr 寫入共享檔案，累計總 bytes；超過上限則停止行程群組。
-fn read_stream<S: AsyncRead + Send + Unpin + 'static>(
-    stream: S,
-    file: Arc<tokio::sync::Mutex<std::fs::File>>,
-    total: Arc<AtomicU64>,
-    pgid: u32,
-    limit_bytes: u64,
-    task_id: String,
-) {
-    tokio::task::spawn(async move {
-        use tokio::io::AsyncReadExt as _;
-        let mut stream = stream;
-        let mut buf = vec![0u8; 64 * 1024];
-        loop {
-            match stream.read(&mut buf).await {
-                Ok(0) => break,
-                Ok(n) => {
-                    let mut f = file.lock().await;
-                    let _ = f.write_all(&buf[..n]);
-                    let _ = f.flush();
-                    drop(f);
-                    let prev = total.fetch_add(n as u64, Ordering::Relaxed);
-                    if prev + n as u64 > limit_bytes {
-                        tasks::mark_stopping(&task_id, tasks::StopReason::OutputLimit);
-                        let _ = proc_group::stop_group(pgid).await;
-                        let _ = tasks::mark_stopped(&task_id, tasks::StopReason::OutputLimit);
-                        break;
-                    }
-                }
-                Err(_) => break,
-            }
-        }
-    });
-}
-
-/// 監控子程序結束或到期，先發生者決定結果（lead 督導 1）。
-async fn monitor_child(
-    mut child: Child,
-    sandbox: Option<SandboxRun>,
-    pgid: u32,
-    limit_ms: Option<u64>,
-    task_id: &str,
-) {
-    let task_id_w = task_id.to_string();
-    let pgid_w = pgid;
-    let sandbox_w = sandbox;
-    tokio::task::spawn(async move {
-        let deadline = limit_ms.map(|ms| tokio::time::Instant::now() + Duration::from_millis(ms));
-        let expired = async {
-            match deadline {
-                Some(at) => tokio::time::sleep_until(at).await,
-                None => std::future::pending().await,
-            }
-        };
-        tokio::select! {
-            status = child.wait() => tasks::mark_exited(&task_id_w, status.ok().and_then(|s| s.code())),
-            _ = expired => {
-                tasks::mark_stopping(&task_id_w, tasks::StopReason::Timeout);
-                proc_group::terminate_tree(pgid_w, &mut child).await;
-                tasks::mark_stopped(&task_id_w, tasks::StopReason::Timeout);
-            }
-        }
-        // shell 已結束，孫行程可能還在同一群組：看到清空或到期為止（T5）。
-        while proc_group::is_running(pgid_w) {
-            if deadline.is_some_and(|at| tokio::time::Instant::now() >= at) {
-                proc_group::stop_group(pgid_w).await;
-                break;
-            }
-            tokio::time::sleep(Duration::from_secs(1)).await;
-        }
-        tasks::set_group_alive(&task_id_w, false);
-        cleanup::unregister_pgid(pgid_w);
-        drop(sandbox_w); // 沙箱活到命令結束再釋放
-        // lead 督導 A-6：暫存輸出檔不在命令結束時刪除，改在會話結束時清理。
-    });
 }
 
 /// spawn 子程序，以行程群組執行；回傳 (Child, SandboxRun)。

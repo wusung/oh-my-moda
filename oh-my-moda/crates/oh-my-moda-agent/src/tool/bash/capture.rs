@@ -51,7 +51,7 @@ pub(crate) struct Stream {
 }
 
 impl Stream {
-    fn push(&mut self, chunk: &[u8], limits: &Limits) {
+    pub(super) fn push(&mut self, chunk: &[u8], limits: &Limits) {
         // UTF-8 的字元數等於非延續位元組數；不是 UTF-8 的輸出為近似值，只用於標示。
         self.chars += chunk.iter().filter(|b| **b & 0xC0 != 0x80).count() as u64;
         let (fits, rest) = chunk.split_at(chunk.len().min(limits.memory - self.head.len()));
