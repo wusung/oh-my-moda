@@ -256,10 +256,13 @@ fn b1_interactive_agent_applies() {
 /// B2：互動模式 `--agent nosuch` → exit 1，不送任何模型請求。
 #[test]
 fn b2_interactive_agent_not_found_exits_one() {
+    let (port, bodies) = start_mock();
+    let url = format!("http://127.0.0.1:{port}");
     let work = tempfile::tempdir().expect("work dir");
     let out = Command::new(BIN)
         .args(&["--interactive", "--agent", "nosuch"])
         .env("HOME", work.path())
+        .env("OMMD_BASE_URL", &url)
         .env("OMMD_MODEL", "moda")
         .env("OMMD_TRUST_WORKSPACE", "1")
         .env_remove("OMMD_API_KEY")
@@ -267,14 +270,17 @@ fn b2_interactive_agent_not_found_exits_one() {
         .stdin(Stdio::null())
         .output()
         .expect("spawn ommd --interactive");
-    assert!(!out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(out.status.code(), Some(1), "stderr: {}", String::from_utf8_lossy(&out.stderr));
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
     assert!(
         stderr.contains("--agent 'nosuch' not found. Available agents:"),
         "stderr: {stderr}"
     );
+    // 互動模式在解析代理前會印版本與提示，stdout 不要求為空；只要求沒有進入會話畫面。
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
-    assert_eq!(stdout.is_empty(), true, "stdout: {stdout:?}");
+    assert_eq!(stdout.contains("Welcome to"), false, "stdout: {stdout:?}");
+    let b = bodies.lock().unwrap();
+    assert_eq!(b.len(), 0, "不應送出任何模型請求: {:?}", b.iter().map(|v| v.to_string()).collect::<Vec<_>>());
 }
 
 /// B3：互動模式設定 `agent`（settings 含 `{"agent":"reviewer"}`）→ 套用代理。
@@ -287,6 +293,9 @@ fn b3_interactive_settings_agent() {
     let settings_file = home.path().join("settings.json");
     std::fs::write(&settings_file, json!({"agent": "reviewer"}).to_string()).unwrap();
     let settings_path = settings_file.to_string_lossy().into_owned();
+    // mock 的 OMMD_BASE_URL 與設定檔路徑都要傳入，否則會連到預設端點。
+    let mut extra = env_refs(&env);
+    extra.push(("OMMD_SETTINGS_FILE", settings_path.as_str()));
     let run = run_under_pty(
         "b3",
         &[
@@ -294,10 +303,9 @@ fn b3_interactive_settings_agent() {
             "--agents",
             A,
         ],
-        &[("OMMD_SETTINGS_FILE", settings_path.as_str())],
+        &extra,
         b"hello\n/exit\n",
     );
-    let _ = env;
     let _ = home;
     assert_eq!(run.exit_code, 0, "output:\n{}", run.text);
     assert!(
@@ -318,7 +326,7 @@ fn b3_interactive_settings_agent() {
     assert!(system.contains("SENTINEL-R"), "system 缺 SENTINEL-R: {system}");
 }
 
-/// B4：互動模式 `initialPrompt` 前置於使用者 prompt，中間空一行。
+/// B4：互動模式 `initialPrompt` 啟動即送出（第 1 次請求），使用者輸入 `hello` 為第 2 次請求。
 #[test]
 fn b4_interactive_initial_prompt() {
     let (port, bodies) = start_mock();
@@ -338,17 +346,43 @@ fn b4_interactive_initial_prompt() {
     );
     assert_eq!(run.exit_code, 0, "output:\n{}", run.text);
     let b = bodies.lock().unwrap();
-    assert_eq!(b.len(), 1, "exactly one model call expected; bodies={:?}", b.iter().map(|v| v.to_string().chars().take(300).collect::<String>()).collect::<Vec<_>>());
-    let req = &b[0];
-    let msgs = req["messages"].as_array().expect("messages 陣列");
-    let last = msgs.last().expect("應有訊息");
-    assert_eq!(last["role"], "user", "最後一則應為 user: {last:#?}");
-    // content 為區塊陣列（正常格式），讀第一個 text 區塊。
-    assert_eq!(
-        last["content"][0]["text"],
-        json!("INITIAL-XYZ\n\nhello"),
-        "initialPrompt 前置內容: {last:#?}"
+    let summary: Vec<String> = b.iter().map(|v| v.to_string().chars().take(300).collect()).collect();
+    assert_eq!(b.len(), 2, "啟動即送 initialPrompt，再送 hello：共 2 次請求; bodies={summary:?}");
+    // 第 1 次：最後一則 user 為 initialPrompt（啟動時送出）。
+    let first_last = b[0]["messages"].as_array().and_then(|m| m.last()).cloned().expect("第 1 次應有訊息");
+    assert_eq!(first_last["role"], "user", "{first_last:#?}");
+    assert_eq!(first_last["content"][0]["text"], json!("INITIAL-XYZ"), "第 1 次最後一則: {first_last:#?}");
+    // 第 2 次：最後一則 user 為 hello。
+    let second_last = b[1]["messages"].as_array().and_then(|m| m.last()).cloned().expect("第 2 次應有訊息");
+    assert_eq!(second_last["role"], "user", "{second_last:#?}");
+    assert_eq!(second_last["content"][0]["text"], json!("hello"), "第 2 次最後一則: {second_last:#?}");
+}
+
+/// B4 對照：命令列帶 prompt `go`、輸入只有 `/exit` → 只有 1 次請求，最後一則為 `INITIAL-XYZ\n\ngo`。
+#[test]
+fn b4_interactive_initial_prompt_with_argv_prompt() {
+    let (port, bodies) = start_mock();
+    let url = format!("http://127.0.0.1:{port}");
+    let env = mock_env(&url);
+    let run = run_under_pty(
+        "b4-argv",
+        &[
+            "--interactive",
+            "--agents",
+            r#"{"i":{"description":"d","prompt":"IP","initialPrompt":"INITIAL-XYZ"}}"#,
+            "--agent",
+            "i",
+            "go",
+        ],
+        &env_refs(&env),
+        b"/exit\n",
     );
+    assert_eq!(run.exit_code, 0, "output:\n{}", run.text);
+    let b = bodies.lock().unwrap();
+    let summary: Vec<String> = b.iter().map(|v| v.to_string().chars().take(300).collect()).collect();
+    assert_eq!(b.len(), 1, "只有命令列 prompt 一次請求; bodies={summary:?}");
+    let last = b[0]["messages"].as_array().and_then(|m| m.last()).cloned().expect("應有訊息");
+    assert_eq!(last["content"][0]["text"], json!("INITIAL-XYZ\n\ngo"), "{last:#?}");
 }
 
 /// B5：互動模式未選代理 → 系統提示不含 `You are running as agent type`。
@@ -424,7 +458,12 @@ fn c_interactive_agent_model_no_default() {
             "--agent",
             "reviewer",
         ],
-        &env_refs(&env),
+        // 空值等於未設定（resolve_model 過濾空白），覆寫 run_under_pty 固定的 moda。
+        &{
+            let mut e = env_refs(&env);
+            e.push(("OMMD_MODEL", ""));
+            e
+        },
         b"hello\n/exit\n",
     );
     assert_eq!(run.exit_code, 0, "output:\n{}", run.text);
@@ -448,7 +487,12 @@ fn c_interactive_no_model_does_not_end() {
     let run = run_under_pty(
         "c-no-model",
         &["--interactive"],
-        &env_refs(&env),
+        // 空值等於未設定，覆寫 run_under_pty 固定的 moda。
+        &{
+            let mut e = env_refs(&env);
+            e.push(("OMMD_MODEL", ""));
+            e
+        },
         b"hello\n/exit\n",
     );
     // 不設 OMMD_MODEL 時，互動模式應仍能啟動，送 /exit 後正常結束。
