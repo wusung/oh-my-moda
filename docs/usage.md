@@ -490,6 +490,11 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
   - 清單檔存在但讀不到（沒有權限、連結目標不存在、是目錄）時是錯誤。
   - 外掛根目錄的 `bin/`（含子目錄）只要有任何檔案（符號連結也算），stderr 會印 `warning: <外掛名稱>: bin/ directory contains files (<bin 路徑>); claude.ai rejects plugins with bin/ contents`；外掛名稱取 `.claude-plugin/plugin.json` 的 `name`，沒有就用目錄名稱。只檢查是否存在，不讀、不執行 bin/ 內的檔案。沒有 `bin/` 或 `bin/` 是空的不警告。
   - `--strict`：有任何 warning 就以結束代碼 1 退出（未加時 warning 不影響結束代碼，仍為 0）。例：`ommd plugin validate ./my-plugin --strict`（對應 SA-142 / REQ-133）。
+  - hook（v0.11.0 起，SA-348 / REQ-311 FR-311-26）：檢查 `hooks/hooks.json` 與清單的 `hooks`。只有 hook、沒有技能也沒有清單的外掛會通過；有 `hooks/hooks.json` 時，hook 的錯誤是唯一報告的錯誤。
+    - 錯誤（結束碼 1）：JSON 語法錯誤（附行與欄）；最外層不是物件、沒有 `hooks` 鍵、`hooks` 不是物件；清單的行內物件寫成 `{"hooks": {...}}`（事件表不包這一層）；不明事件名稱（只有大小寫不同時附正確名稱）；事件的值不是陣列、項目不是物件或沒有 `hooks` 陣列、hook 不是物件；`type` 不是字串或不明；`command` 類型沒有非空白的 `command`；`http` 類型沒有合法的 `url`；`onFailure` 不是 `continue` 或 `block`；`command` 的 `args` 不是字串陣列（含 `null`）；清單路徑不以 `./` 開頭、不存在、不是一般檔案，或解析符號連結後在外掛目錄外。`hooks/hooks.json` 本身指向外部的符號連結時照常檢查內容。
+    - 警告（結束碼不變，`--strict` 時為 1）：Claude Code 有、ommd 不支援的事件或 `type`（這些 hook 不會執行）；`timeout` 不合法（改用預設值）；沒有 `args` 的 `command` 中，`${CLAUDE_PLUGIN_ROOT}` 沒有加引號（路徑含空白時會被切開）。
+    - 訊息只列檔案、事件名稱、第幾項與原因，不印出 `command`、`url`、`args`、`headers` 的內容。
+    - 直接指定 `plugin.json` 檔案時只檢查行內事件表與路徑是否以 `./` 開頭，不開啟其他檔案。
 - `ommd plugin uninstall <name>`：移除外掛註冊，並同步刪除 `~/.claude/skills/<plugin>/` 技能目錄。
 - `ommd plugin install <plugin>[@marketplace] --json`（SA-121 / REQ-121）：以 JSON 輸出單一物件，含 `commandPrinted`、`commandFailed` 兩個布林欄位。無 install 命令時兩欄皆 false；安裝命令向 stderr 寫入至少一個位元組即設 commandPrinted=true（不緩存內容）；非零退出、訊號終止、逾時 kill 設 commandFailed=true；commandFailed=true 時仍輸出合法 JSON，整體 exit code 與既有錯誤處理一致，失敗僅以 JSON 欄位回報。
 - `ommd plugin install <名稱>` 在 marketplace 找不到外掛時會報錯並以結束碼 1 結束，不會登記為已安裝。v0.10.0 以前（含）會誤登記，可用 `ommd plugin uninstall <名稱>` 移除（D-093）。
