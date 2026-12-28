@@ -184,8 +184,7 @@ async fn after_success(agent: &Arc<Mutex<Agent>>, input: &str, answer: &str) -> 
     let (condition, rounds) = (g.condition.clone(), g.rounds);
     let (conversation, tool_calls) = match &guard.history_recorder {
         Some(rec) => {
-            let snap = rec.snapshot();
-            (goal::format_conversation(&snap), Some(stall::count_tool_calls(&snap)))
+            (goal::format_conversation(&rec.snapshot()), Some(stall::count_tool_calls(&rec.full_snapshot())))
         }
         None => (format!("使用者：{input}\n助手：{answer}\n"), None),
     };

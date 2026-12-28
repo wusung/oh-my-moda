@@ -1,0 +1,25 @@
+//! REQ-310 裁決 10：`/compact` 的執行與中斷。
+//! 走 `turn_interrupt::run`（Ctrl+C／SIGTERM 與 `ommd stop` 可中止，行程的 SIGINT 處置於結束時還原），
+//! 並使用沒有任何 hook 的 `Hooks`，因此中斷不觸發 `Interrupt`。
+
+use crate::turn_interrupt::{self, TurnInterruptConfig, TurnOutcome};
+use oh_my_moda_agent::compact::{CompactError, CompactOutcome};
+use oh_my_moda_agent::Agent;
+use oh_my_moda_config::settings::Settings;
+use oh_my_moda_hooks::Hooks;
+
+/// 執行一次手動壓縮。中斷 → `CompactError::Interrupted`；對話與紀錄不變。
+/// `watch_keyboard`：互動模式為 true（終端在 raw 模式，Ctrl+C 是按鍵），`-p` 為 false。
+pub async fn run(
+    agent: &Agent,
+    instructions: Option<&str>,
+    session_id: String,
+    watch_keyboard: bool,
+) -> Result<CompactOutcome, CompactError> {
+    let hooks = Hooks::new(Settings::default());
+    let cfg = TurnInterruptConfig::for_session(session_id, watch_keyboard);
+    match turn_interrupt::run(agent.compact(instructions), &hooks, &cfg).await {
+        TurnOutcome::Completed(result) => result,
+        TurnOutcome::Interrupted(_) => Err(CompactError::Interrupted),
+    }
+}

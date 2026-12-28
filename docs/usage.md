@@ -2587,6 +2587,17 @@ ommd install 2.1.352  # 安裝指定版本號
 
 （對應 SA-102 / REQ-102）
 
+### /compact [指示] 以模型摘要壓縮對話（對應 SA-347 / REQ-310 批次 1，v0.12.0 起）
+
+- 互動模式與 `-p` 都可用：`/compact` 或 `/compact <指示>`。指示會附在摘要請求最後（`Additional Instructions:`）。
+- 摘要請求使用目前會話的模型、相同的 system prompt、工具清單與完整對話，只要求回覆純文字 `<summary>`；回覆中的工具呼叫不會執行。
+- 成功後：會話紀錄追加 `compact_boundary` 與 `compact_summary` 兩行（原訊息不刪除）；之後的請求改送摘要與之後的訊息。`-c`、`--resume`、`--fork-session` 會使用最後一次的摘要。
+- 失敗（請求錯誤、空回覆、只有工具呼叫、超過長度且無法再縮減）時對話與會話紀錄不變。`-p` 的錯誤印在 stdout，結束碼仍為 0。
+- 沒有對話時顯示 `Error: No messages to compact`，不送請求。
+- `-p` 輸出：text 成功時為一個空行；`json` 的 `result` 為空字串；`stream-json` 依序輸出 `status: "compacting"`、`compact_result`、`compact_boundary`、摘要訊息與 `result`。
+- 互動模式中按 Esc 或 Ctrl+C 可中止摘要請求；對話與會話紀錄不變，原輸入可繼續使用。
+- 本批次尚未包含：自動壓縮、門檻與 `DISABLE_COMPACT` 等開關、壓縮中輸入的排隊與完整的壓縮畫面（Ctrl+O 看摘要）、`PreCompact`／`SessionStart` hook、技能與待辦的附回。
+
 ### /autocompact 自動壓縮視窗（對應 SA-107 / REQ-107）
 
 `/autocompact` 在建立訊息前將超過閾值的較舊對話壓縮為單一摘要條目並保留最近區段，避免長會話撞上 context window 上限。
