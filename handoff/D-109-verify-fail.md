@@ -30,3 +30,14 @@ CLI（`C/oh-my-moda-cli/tests/it/`，新檔並登記 `main.rs`）：
 
 ## C. 完成條件
 `cargo check --workspace --tests` 通過；`cargo test` 只跑 model、agent、cli 三個 crate 中相關的檔案並貼真實輸出；module_lint OK。commit 後在該 worktree 執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-109` 重推同一張 PR。**以上項目不得留到後續 PR。** 不要刪除 PR 紀錄的「暫緩合併」行。
+
+## 重驗：PR #913 CI FAIL（run 52200225812）（head 29395ec187758a63d5baffc20347b01a63d64726）
+**來源：** 任務分支 `D-109-swe-20262541` 的 PR #913 CI FAIL（run 52200225812）（head 29395ec187758a63d5baffc20347b01a63d64726），PR https://github.com/wusung/oh-my-moda/pull/913
+**失敗項目**：CI FAIL（run 52200225812）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 4 d214_live_reply::received_text_survives_interrupts_and_errors,d217_interrupted_history::text_from_a_dropped_connection_is_not_kept,d236_live_position::interrupts_keep_the_text_in_place,d244_tls_message_stop::closing_before_message_stop_is_still_an_error run=52200225812 base=52119641053
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-109` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
