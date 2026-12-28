@@ -37,16 +37,18 @@ fn effective_keeps_user_allow_and_defaults_elsewhere() {
 }
 
 /// AC-067-03（D-099 改前綴）：--label 僅保留規則字串去掉 `**` 後以不分大小寫前綴比對命中的規則。
-/// 預設規則皆以中文開頭，`git` 不是任何規則的前綴，故不命中任何規則；沒命中類別為 `[]`。
+/// 預設規則的 label 為 CC 格式；`git` 只命中以 Git 開頭的 allow「Git Push Destination」與 soft_deny「Git Destructive」。
 #[test]
 fn filter_by_label_keeps_case_insensitive_prefix_only() {
     let defaults = default_auto_mode_settings();
     let filtered = filter_by_label(&defaults, "git");
     assert_eq!(filtered.environment.as_ref().map(|v| v.len()), Some(0));
-    assert_eq!(filtered.allow.as_ref().map(|v| v.len()), Some(0));
-    assert_eq!(filtered.soft_deny.as_ref().map(|v| v.len()), Some(0));
+    assert_eq!(filtered.allow.as_ref().map(|v| v.len()), Some(1));
+    assert!(texts(&filtered.allow)[0].starts_with("Git Push Destination: "));
+    assert_eq!(filtered.soft_deny.as_ref().map(|v| v.len()), Some(1));
+    assert!(texts(&filtered.soft_deny)[0].starts_with("Git Destructive: "));
     assert_eq!(filtered.hard_deny.as_ref().map(|v| v.len()), Some(0));
-    assert_eq!(total(&filter_by_label(&defaults, "GIT")), 0);
+    assert_eq!(total(&filter_by_label(&defaults, "GIT")), 2);
 }
 
 /// D-099：比對前去掉所有 `**`；`organization` 與 `organization: none` 命中
@@ -95,15 +97,15 @@ fn filter_by_label_prefix_crosses_colon() {
     );
 }
 
-/// D-099：`git` 前綴不命中非以 git 開頭的規則（預設 allow / hard_deny 規則以中文開頭）。
+/// D-099：`git` 前綴不命中非以 git 開頭的規則（hard_deny 唯一規則為 Data Exfiltration，environment 的 label 以 ** 開頭）。
 #[test]
 fn filter_by_label_git_does_not_match_non_git_prefix_rules() {
     let defaults = default_auto_mode_settings();
     let filtered = filter_by_label(&defaults, "git");
-    assert_eq!(texts(&filtered.allow), Vec::<String>::new());
     assert_eq!(texts(&filtered.hard_deny), Vec::<String>::new());
-    assert_eq!(total(&filtered), 0);
-    assert_eq!(total(&filter_by_label(&defaults, "GIT")), 0);
+    assert_eq!(texts(&filtered.environment), Vec::<String>::new());
+    assert_eq!(total(&filtered), 2);
+    assert_eq!(total(&filter_by_label(&defaults, "GIT")), 2);
 }
 
 /// D-044：舊格式規則轉成字串後以 label 開頭，原本的 label 前綴過濾仍命中。
