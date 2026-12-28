@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-913-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 6253dae53c917d0166d2729a437f562632230c3b
+**Review：** PASS
+
+判定摘要：D-109（PR #913，head 6253dae53c917d0166d2729a437f562632230c3b）實作 REQ-168 FR-168-27／FR-168-28 與 AC-168-34～AC-168-40，且所有改動圍繞該任務：無區塊完成時的部分文字斷線重送並清除已顯示內容（`live_turn.rs` `_internal_retrying` → `clear_reply`；`retry.rs` `Output::PartialText` 僅對連線中斷可重送，`budget.rs` 伺服器錯誤／read timeout 不重送）、有區塊完成時不重送、保留內容並繼續回合（`model/error.rs` `preserved_output_of`／`interruption_notice`，`retry.rs` `GaveUp.preserved`，`loop_/preserved.rs` `handle_preserved` 以 `mark()` 寫入 assistant 角色，互動模式以 `eprintln` 顯示通知且不入歷史，`-p` 自動續寫最多 3 次後以非零結束碼結束、`run_streaming` 經 callback 傳通知且不用 `\x00` 開頭）、收到 `stop_reason` 後中斷視為完整回應（`sse.rs` `stop_reason.is_some()` 且中斷屬 `is_interruption` 時視為成功）。測試分別覆蓋 agent（6：ac34、ac37、ac38、ac39 x2、thinking_only、run_streaming_401）與 CLI（6：ac35、ac36 x2、ac38、ac39、redline），並同步更新 `docs/usage.md` 與 `scripts/module-baseline.json`（`loop_.rs::run` 115→109，與實際 109 行相符）。未見可重現的正確性缺陷、未刪除既有行為、無與任務無關的改動、無憑證、無合併衝突標記、無備份暫存檔、無 crates/ 外不會編譯的 .rs。
+
+備註：
+- 本審查限定只讀，未執行 `cargo test`／`cargo check`；以上以 D-109.md 宣稱的實測結果（agent 6 passed、CLI 6 passed、`cargo check --workspace --tests` 通過）與上述程式碼逐項對照，合併前的 build/test/lint 由平台腳本另行判定。
+- 合併平台單「暫緩合併」條件（互動模式斷線通知、AC-168-35～38 測試）已於 HEAD 的後續提交（c5f08109c、9c34f2cfb、6253dae53）補上測試與通知顯示，建議 lead 讀碼確認後刪除該暫緩行，再由 platform 以腳本 merge commit 合併。
