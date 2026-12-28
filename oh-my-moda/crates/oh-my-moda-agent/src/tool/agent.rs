@@ -1,6 +1,8 @@
 use crate::agent::Agent;
 use crate::plugin::LoadedPluginSet;
 use crate::subagent::{ForwardTarget, SubagentManager, DEFAULT_SUBAGENT_TYPE};
+use crate::tool::bash::tasks;
+use crate::tool::subagent_run::SubagentRunGuard;
 use crate::tool::Tool;
 use async_trait::async_trait;
 use oh_my_moda_model::traits::Model;
@@ -457,11 +459,17 @@ impl AgentTool {
             started_at: Instant::now(),
             retried: Arc::new(AtomicBool::new(false)),
         };
-        // D-284：`Box::pin` 固定子代理 future，避免跨 `.await` 移動導致 task_local（SUBAGENT_RETRY）丟失。
-        let run = Box::pin(crate::retry_event::subagent_request(
+        // D-284：子代理在自己的執行單元內，EnterWorktree 只改寫它自己的目錄與狀態。
+        // D-293：深度 +1 的範圍包住整個子代理執行（錯誤與取消時自動還原）。
+        // 子代理 future 放堆上（Box::pin），避免每層巢狀 future 把狀態內嵌進 invoke() 的堆疊框。
+        // SA-191：with_subagent_starter 讓子代理啟動的背景任務登記為 Starter::Subagent；
+        // SubagentRunGuard Drop 時停止其背景任務，主對話的不受影響（lead 督導 B-7、T4）。
+        let _guard = SubagentRunGuard::new(*subagent_id);
+        let child = Box::pin(exec_agent.run(queued_prompt.to_string(), None));
+        let run = Box::pin(tasks::with_subagent_starter(*subagent_id, crate::retry_event::subagent_request(
             retry_ctx.clone(),
-            exec_agent.run(queued_prompt.to_string(), None),
-        ));
+            child,
+        )));
         let agent_output = depth::scope_child(crate::tool::worktree_access::state::scope_unit(run)).await?;
 
         Ok(serde_json::json!({

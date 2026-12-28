@@ -3,7 +3,6 @@
 **Task ID:** SA-191（High，使用者指定優先；第 2 段，共 3 段）
 **From:** lead（wD:pT）
 **To:** 第 1 段合入後取號指派
-**停放（lead 裁決）：** 等 SA-191 第 1 段合入 main，合入後立即取號派出
 **Worktree／分支：** 派工時從 main 新建 `/home/ubuntu/Workspace/oh-my-moda-wt/SA-191-<swe 名稱>`
 
 **Background：** 第 1 段已提供 `run_in_background`、註冊表、時限與停止。本段補兩件事：前景命令逾時改為移入背景，不再直接停止；使用者可用 `/tasks` 檢視與停止背景命令。第 3 段（記憶體上限）另有派工單，不在本單。
@@ -21,6 +20,16 @@
 8. **登記：** slash 命令登記在 `crates/oh-my-moda-agent/src/slash_commands/registry.rs`，邏輯放新檔。命令文字與描述可能含控制字元，顯示前要清除。
 
 **不做：** FR-191-09（背景子代理 3 分鐘移入）：ommd 目前沒有背景子代理，沒有適用對象，等該功能出現時另立任務。回合進行中執行 `/tasks`、排程與 goal 等其他項目屬 SA-121。cgroup 屬第 3 段。
+
+## 先補第 1 段的測試（第一個 commit，只加測試；測出問題才改程式）
+檔案 `tests/it/sa191_seg1_gaps.rs`（agent 與 cli 各自放在所屬 crate）。每個測試第一行寫 `crate::isolated::isolated!();`：背景任務註冊表屬於整個行程，並行會互相停掉。
+- G1：`run_in_background: true` 的命令遇到 deny 規則、plan 模式、PreToolUse hook 拒絕時都不執行（以命令會建立的標記檔不存在為證），也沒有登記背景任務。
+- G2：沙箱啟用時，背景命令不能寫到沙箱外；環境不支援時照實寫略過。
+- G3：輸出超過上限時停止命令，原因為輸出超限。上限改成測試可傳入的小值，不真的寫 1 GiB。
+- G4：`--tools Read` 時，送出的請求工具清單沒有 Bash。
+- G5：`-p` 啟動背景 `sleep 3` 後，回答先出現在 stdout，行程約 3 秒後才結束，結束碼 0。
+- G6：沒有背景任務時送 SIGTERM，1 秒內離開。
+- G7：`cleanup.rs` 的 `signal_group` 與 `tasks.rs` 的 SIGKILL 分支不對群組編號 0、1 送訊號。測試**不可真的送訊號**：把「編號是否可送」抽成一個共用的純函式，三處都改用它，只測該函式。
 
 ## 驗收（整合測試放 `tests/it/sa191_seg2_*.rs`，依字母序登記）
 - U1（AC-191-06）：逾時設 1 秒，命令持續輸出編號數行 → 結果含移入訊息與 task_id，命令繼續執行；結束後輸出檔的行號連續、不重複。
@@ -47,3 +56,24 @@
 ## Reply
 
 **Done：** 派工單撰寫完成，**尚未派出**（lead，2026-12-28 20:32）。前置是第 1 段 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-191-swe-20262546.md`，仍在修改，未開 PR。第 1 段合入 main 後，由 lead 取號、另開 `SA-191-swe-<n>.md` 派出本段；在那之前由第 1 段的單追蹤。
+
+**Done：** 第 1 段已合入（PR #933，`7eaf8b223`），本段已派出：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-191-swe-20262560.md（lead，2026-12-28 23:38）。
+
+### 補充裁決 9 與第 1 段部署後實測（lead，2026-12-29）
+
+**裁決 9（併入第 2 段）：** `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` 時，Bash 工具的參數不得有 `run_in_background`，說明文字也不提；模型仍傳入時忽略，照前景命令執行。依據：Claude Code 2.1.358 以假端點實測，未設時 Bash 有此參數，設為 1 後沒有。ommd 部署版 `7eb393a5a` 設了之後參數仍在，命令也照樣在背景執行。
+- **U9：** 設為 1 時，送出的 Bash 工具參數沒有 `run_in_background`；模型仍傳入時結果為前景格式（含 `stdout`），沒有登記背景任務。未設時行為不變。
+
+**第 1 段實測（部署版 `7eb393a5a`，獨立 PID 空間、隔離 HOME、假端點、`-p`）：** 腳本 `/home/ubuntu/Workspace/oh-my-moda/handoff/backup/SA-191/lead-probe-bg.py`（不進 git）。
+
+| 情況 | 結果 |
+|---|---|
+| 背景 `sleep 4.11; echo done > x` | 工具立即返回；回答 0.1 秒出現，4.3 秒結束，結束碼 0，檔案有產生 |
+| `timeout: 1500`，命令含孫行程 | 到期停止，無殘留；下一個請求含 `Background command "long job" was stopped after reaching its background time limit` |
+| 背景命令執行中送 SIGTERM | 0.05 秒離開，3 個行程都停止 |
+| 只有前景命令時送 SIGTERM | 0.01 秒離開，無殘留 |
+| deny 規則 `Bash(touch *)` | 未執行 |
+| `--tools Read` | 工具清單沒有 Bash |
+| `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` | **不符**，見裁決 9 |
+
+未實測：互動模式、子代理結束時停止、輸出超過 1 GiB、10 分鐘預設時限。

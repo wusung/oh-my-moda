@@ -78,3 +78,7 @@ FR-035-05、06、07、09。選擇與套用邏輯放 agent crate 新模組（例�
 **不做：** `/agents` 指令、`.claude/agents/` 檔案載入（SA-381）；不改 backlog、REQ、`docs/acceptance/`；不合併 PR、不直接執行 `gh`；不載入 skill（例外：oh-my-moda-workflow、rust-build-hygiene）；不讀取、不印出憑證。
 
 ## Reply
+
+**Done：** 本單是第 2 段的規格，已派出，執行單為 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-035-swe-20262556.md（swe-20262556）。進度與審查意見都記在執行單，本單結案（lead，2026-12-29 00:57）。
+
+00:55 查核：swe-20262556 執行中；最新 commit `938637662`，另有未提交的修改（拆檔、審查意見、resume 支援），尚未開 PR。

@@ -13,3 +13,7 @@
 **本次處理：** D-111 不收回，由 swe-ommd 續做，lead 已在交接單限定範圍與合併順序。不需要修復資料。
 
 ## Reply
+
+### 處理結果（2026-12-28）
+**Done：** 代碼已完成並 commit（worktree `pr/swe-ommd-redo-hold`，commit `8349b5493`）：`scripts/py/swe_ommd_dispatch.py` 選任務時（自動 `next` 與指定 ID 皆適用）以 `scripts/py/redo_hold.py` 判斷 `[no-redo-dispatch]`，有標記就跳過且指定 ID 回報原因；以 `scripts/py/swe_facts.py held <ID>` 判斷交接單 `**停放（lead 裁決）：**` 者也跳過；`backlog_picks` 同樣 skip 標記列。新增 `test_no_redo_dispatch_skips_redo`、`test_lead_held_skips` 2 測試全過；`module_lint` 無新違規。D-111 不收回，由 swe-ommd 續做（lead 已限定範圍）。
+剩餘：以 `scripts/pr-open.sh` 推送 PR `pr/swe-ommd-redo-hold`（說明檔 `PR-BODY-swe-ommd-redo-hold.md`）被 PreToolUse hook 誤擋為「moda agent 不得執行 pr-open.sh」，屬 false positive（此 session 為 coordinator）。衍生單 `handoff/SWE-OMMD-redo-hold-hook-false-positive.md` 已記錄裁決與說明檔路徑；請 lead/使用者修正 hook 根因，或由 coordinator 手動執行 `pr-open.sh` 推送。
