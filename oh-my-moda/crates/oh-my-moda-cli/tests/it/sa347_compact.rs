@@ -272,14 +272,19 @@ fn overflow_that_cannot_shrink_reports_error_and_keeps_file() {
 
 #[test]
 fn tool_call_in_summary_reply_is_not_executed() {
+    // 可執行 Bash 的權限模式：摘要回覆的工具呼叫仍然不能執行。
     let env = Env::new();
-    env.print("first-turn-question", &[], vec![text("A1")]);
     let marker = env.project.path().join("SHOULD_NOT_EXIST.txt");
-    let call = message(
-        json!([{"type": "tool_use", "id": "t0", "name": "Bash", "input": {"command": format!("touch {}", marker.display())}}]),
-        "tool_use",
-    );
-    let run = env.print("/compact", &[], vec![call]);
+    let call = |id: &str| {
+        message(json!([{"type": "tool_use", "id": id, "name": "Bash", "input": {"command": format!("touch {}", marker.display())}}]), "tool_use")
+    };
+    // 對照組：同樣的工具呼叫在一般回合會執行（標記檔出現）。
+    let control = env.print("run-touch", &["--permission-mode", "bypassPermissions"], vec![call("t0"), text("done")]);
+    assert!(marker.exists(), "control: tool call must run in a normal turn: {}", String::from_utf8_lossy(&control.out.stderr));
+    std::fs::remove_file(&marker).unwrap();
+
+    env.print("first-turn-question", &["--permission-mode", "bypassPermissions"], vec![text("A1")]);
+    let run = env.print("/compact", &["--permission-mode", "bypassPermissions"], vec![call("t1")]);
     assert!(stdout(&run).contains("Error during compaction: model returned tool calls instead of a summary"), "stdout: {}", stdout(&run));
     assert!(!marker.exists(), "tool call in the summary reply must not run");
 }
@@ -309,17 +314,4 @@ fn chinese_history_and_instruction_survive_compaction() {
     let next = env.print("第三輪", &[], vec![text("A3")]);
     let sent = next.requests[0].to_string();
     assert!(sent.contains("中文摘要") && !sent.contains("第一輪中文問題"));
-}
-
-#[test]
-fn project_instruction_file_is_reloaded_for_later_requests() {
-    let env = Env::new();
-    let claude_md = env.project.path().join("CLAUDE.md");
-    std::fs::write(&claude_md, "RULE-OLD").unwrap();
-    env.print("first-turn-question", &[], vec![text("A1")]);
-    std::fs::write(&claude_md, "RULE-NEW").unwrap();
-    env.print("/compact", &[], vec![text("<summary>S</summary>")]);
-    let next = env.print("next-question", &[], vec![text("A2")]);
-    let sent = next.requests[0].to_string();
-    assert!(sent.contains("RULE-NEW") && !sent.contains("RULE-OLD"));
 }

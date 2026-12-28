@@ -18,7 +18,7 @@ The summary must contain these nine sections:
 Rules:
 - Quote any safety constraints or prohibitions the user stated, word for word.
 - Record every check that was performed and its result.
-- Follow any compact instructions in the project instruction files (for example CLAUDE.md, section \"Compact instructions\").";
+- Follow any compact instructions in the project instruction files (for example AGENTS.md, section \"Compact instructions\").";
 
 /// 摘要請求文字；`instructions` 非空白時於最後加 `Additional Instructions:` 與原文。
 pub fn summary_request(instructions: Option<&str>) -> String {

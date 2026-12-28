@@ -16,7 +16,8 @@ pub(crate) async fn command(input: &str, agent: &Arc<Mutex<Agent>>, active_sessi
     let result = {
         let guard = agent.lock().unwrap_or_else(|e| e.into_inner());
         println!("· Compacting conversation…");
-        oh_my_moda_cli::compact_run::run(&guard, instructions, oh_my_moda_cli::turn_interrupt::session_key(active_session)).await
+        let session = oh_my_moda_cli::turn_interrupt::session_key(active_session);
+        oh_my_moda_cli::compact_run::run(&guard, instructions, session, oh_my_moda_cli::render::interactive()).await
     };
     match result {
         Ok(_) => {

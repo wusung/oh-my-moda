@@ -35,7 +35,7 @@ pub(super) async fn handle(
     let instructions = prompt.trim()["/compact".len()..].trim();
     let instructions = (!instructions.is_empty()).then_some(instructions);
     event(json!({"type": "system", "subtype": "status", "status": "compacting", "session_id": session_id}));
-    match oh_my_moda_cli::compact_run::run(agent, instructions, session_id.to_string()).await {
+    match oh_my_moda_cli::compact_run::run(agent, instructions, session_id.to_string(), false).await {
         Ok(out) => {
             if let Some(u) = out.usage {
                 let mut s = stats.lock().unwrap_or_else(|e| e.into_inner());

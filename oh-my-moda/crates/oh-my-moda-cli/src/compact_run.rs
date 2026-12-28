@@ -9,9 +9,15 @@ use oh_my_moda_config::settings::Settings;
 use oh_my_moda_hooks::Hooks;
 
 /// 執行一次手動壓縮。中斷 → `CompactError::Interrupted`；對話與紀錄不變。
-pub async fn run(agent: &Agent, instructions: Option<&str>, session_id: String) -> Result<CompactOutcome, CompactError> {
+/// `watch_keyboard`：互動模式為 true（終端在 raw 模式，Ctrl+C 是按鍵），`-p` 為 false。
+pub async fn run(
+    agent: &Agent,
+    instructions: Option<&str>,
+    session_id: String,
+    watch_keyboard: bool,
+) -> Result<CompactOutcome, CompactError> {
     let hooks = Hooks::new(Settings::default());
-    let cfg = TurnInterruptConfig::for_session(session_id, false);
+    let cfg = TurnInterruptConfig::for_session(session_id, watch_keyboard);
     match turn_interrupt::run(agent.compact(instructions), &hooks, &cfg).await {
         TurnOutcome::Completed(result) => result,
         TurnOutcome::Interrupted(_) => Err(CompactError::Interrupted),
