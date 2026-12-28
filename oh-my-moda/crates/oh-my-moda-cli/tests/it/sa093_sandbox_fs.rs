@@ -706,7 +706,7 @@ fn no_process_survives() {
     let gone = |marker: &str| wait_for("行程結束", || processes(marker).is_empty().then_some(()));
 
     let timeout = format!("3{id}.1");
-    let env = enabled().var("OMMD_BASH_TIMEOUT_SECS", "1");
+    let env = enabled().var("OMMD_BASH_TIMEOUT_SECS", "1").var("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1");
     let out = run(&env, &[&format!("setsid sleep {timeout} & sleep {timeout}")]);
     assert_failed(&out, 0);
     gone(&format!("sleep {timeout}"));
@@ -724,6 +724,21 @@ fn no_process_survives() {
     ommd.signal(libc::SIGINT);
     ommd.wait();
     gone(&format!("sleep {interrupted}"));
+}
+
+/// 逾時移入背景的命令：回答印出後仍在執行（證明已移入而非停止）；ommd 收到 SIGTERM 後沒有殘留。
+#[test]
+fn migrated_command_leaves_no_process() {
+    require_bwrap!("migrated_command_leaves_no_process");
+    let marker = format!("4{}.1", std::process::id());
+    let command = format!("setsid sleep {marker} & sleep {marker}");
+    let env = enabled().var("OMMD_BASH_TIMEOUT_SECS", "1");
+    let mut ommd = env.spawn(&["-p", "go"], move |turn, _| (turn == 0).then(|| bash(&command)));
+    wait_for("回答印出", || ommd.stdout().contains("DONE").then_some(()));
+    assert!(!processes(&format!("sleep {marker}")).is_empty(), "命令沒有移入背景");
+    ommd.signal(libc::SIGTERM);
+    ommd.wait();
+    wait_for("行程結束", || processes(&format!("sleep {marker}")).is_empty().then_some(()));
 }
 
 /// 子代理的 Bash 走同一個沙箱。

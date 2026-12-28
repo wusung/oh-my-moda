@@ -310,3 +310,19 @@ v0.11.0 起，ommd 專有的 `fs` 工具已移除，主會話與子代理都不�
 - `0` 關閉自動壓縮；視窗已滿時會出現明確提示而非靜默失敗。
 
 這兩項提示均不印出對話內容本身，只說明移除的則數與約略 token 數。
+
+## git 唯讀命令免詢問（v0.12.0 起，尚未出版）
+
+工作目錄內，以下 `git` 命令不詢問就執行，`-p` 也能執行：
+
+- `status`（`-s`、`-b`、`--porcelain`、`--ignored`）、`log`、`show`、`diff`、`shortlog`、`blame`、`grep`、`cat-file`、`rev-parse`、`rev-list`、`merge-base`、`describe`、`for-each-ref`、`ls-files`、`branch`、`tag`、`remote`、`reflog`、`stash list`、`stash show`、`worktree list`、`config --get <鍵>`。
+- 只列出的寫法才放行。`log -p`、`show`、`diff` 會印出檔案內容，這些形式照下列規則判斷：
+  - 寫明路徑（`--` 之後）時，只看該路徑是否與 `Read(路徑)` 的 deny、ask 規則重疊。
+  - 沒有寫明路徑、或版本與路徑不能確定時，範圍為整個 repo；有任何可能涵蓋 repo 內檔案的 `Read` 規則就詢問。
+  - `--stat`、`--name-only`、`-t`、`-s` 等不印出內容的形式，不受 `Read` 規則影響。
+- 寫入的命令（`commit`、`add`、`push`、`checkout`、`stash push`…）照原流程詢問。
+- `git` 命令執行時，Bash 子程序設定 `GIT_OPTIONAL_LOCKS=0`（行程環境已有此變數時不覆寫），唯讀的 `git status` 不搶索引鎖。
+
+**這不是安全邊界。** 需要隔離時，請使用 Bash 沙箱（見上方「Bash 沙箱」一節）。
+
+**注意：** 在不信任的目錄不要用 `-p`。repo 的 `.git/config` 可以設定 `core.fsmonitor`、`diff.<名稱>.textconv`、`filter.<名稱>.clean` 等外部程式，`git status`、`diff`、`log -p`、`show`、`grep`、`blame` 都可能執行它，而且不會詢問。

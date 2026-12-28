@@ -44,6 +44,40 @@ fn ac_304_12_auto_mode_skips_the_classifier() {
     assert!(run.classified > 0 && !case.exists("z"), "{} {}", run.classified, run.result);
 }
 
+/// `work` 建成 repo（一個空提交）；git 在測試行程內執行，不讀使用者設定。
+fn git_repo(case: &Case) {
+    let work = case.path("work");
+    for args in [&["-c", "init.defaultBranch=main", "init", "-q"][..], &["commit", "-q", "--allow-empty", "-m", "one"][..]] {
+        let out = std::process::Command::new("git")
+            .args(args)
+            .current_dir(&work)
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_AUTHOR_NAME", "t")
+            .env("GIT_AUTHOR_EMAIL", "t@example.invalid")
+            .env("GIT_COMMITTER_NAME", "t")
+            .env("GIT_COMMITTER_EMAIL", "t@example.invalid")
+            .output()
+            .expect("git 可以執行");
+        assert!(out.status.success(), "git {args:?}：{}", String::from_utf8_lossy(&out.stderr));
+    }
+}
+
+/// AC-304-12（git）：`auto` 模式的 `git status` 不送分類器；寫入的 `git commit` 要送（對照）。
+#[test]
+fn ac_304_12_git_status_skips_the_classifier() {
+    let case = Case::new("auto").call("bash", bash("git status"));
+    git_repo(&case);
+    let run = case.run();
+    assert!(!failed(&run.result) && run.result.contains("On branch") && run.classified == 0, "assertion failed: {} {}", run.classified, run.result.replace('\n', " "));
+    let control = Case::new("auto").call("bash", bash("git commit --allow-empty -m x"));
+    git_repo(&control);
+    let run = control.run();
+    assert!(run.classified > 0, "assertion failed: 對照：git commit 應經過分類器；{} {}", run.classified, run.result.replace('\n', " "));
+}
+
 /// AC-304-15：同一個會話中先寫入 `bin/ls`，下一次 `ls` 不自動執行。
 #[test]
 fn ac_304_15_a_program_written_during_the_session() {

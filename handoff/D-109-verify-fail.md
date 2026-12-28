@@ -174,3 +174,14 @@ CLI（`C/oh-my-moda-cli/tests/it/`，新檔並登記 `main.rs`）：
 6. 在派工單 Reply 逐點寫：7 點與修法 1～3 各在哪個 commit、哪個測試驗證，附 run 連結。
 
 **本機不跑 `cargo test`**；其他文件寫的本機測試與「opencode 接手、勿再派 swe」都已作廢。
+
+## 重驗：PR #913 CI FAIL（run 52378719286）（head b3453cd17bf1b6f412c4c5ff74b9386294c68553）
+**來源：** 任務分支 `D-109-swe-20262541` 的 PR #913 CI FAIL（run 52378719286）（head b3453cd17bf1b6f412c4c5ff74b9386294c68553），PR https://github.com/wusung/oh-my-moda/pull/913
+**失敗項目**：CI FAIL（run 52378719286）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 3 d214_live_reply::received_text_survives_interrupts_and_errors,d217_interrupted_history::text_from_a_dropped_connection_is_not_kept,d244_tls_message_stop::closing_before_message_stop_is_still_an_error run=52378719286 base=52275598729
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-109` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

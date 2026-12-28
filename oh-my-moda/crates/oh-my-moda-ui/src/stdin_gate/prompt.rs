@@ -83,6 +83,37 @@ impl Prompt {
         Ok(Some(self.unread.remove(0)))
     }
 
+    /// 讀一個位元組，最多等 `wait`（`None` 為不限）。逾時回 [`Timed::Timeout`]，EOF 回 [`Timed::Eof`]。
+    /// 供單獨 Esc 判定：ESC 後等不到後續位元組即視為單獨的 Esc（SA-191 裁決 A）。
+    /// 非 Unix 沒有 `poll`，無法逾時，會一直等到下一個位元組。
+    pub(crate) fn read_timed(&mut self, wait: Option<std::time::Duration>) -> io::Result<crate::select_menu::Timed> {
+        use crate::select_menu::Timed;
+        if self.unread.is_empty() {
+            #[cfg(unix)]
+            {
+                let deadline = wait.map(|w| std::time::Instant::now() + w);
+                loop {
+                    self.check_cancelled()?;
+                    if poll_stdin(20) != 0 {
+                        break;
+                    }
+                    if deadline.is_some_and(|at| std::time::Instant::now() >= at) {
+                        return Ok(Timed::Timeout);
+                    }
+                    if let Some(idle) = PROMPT_IDLE.get() {
+                        idle();
+                    }
+                }
+            }
+            #[cfg(not(unix))]
+            let _ = wait;
+            if !self.fill()? {
+                return Ok(Timed::Eof);
+            }
+        }
+        Ok(Timed::Byte(self.unread.remove(0)))
+    }
+
     /// 等待並讀入更多位元組；EOF 回傳 `false`。
     fn fill(&mut self) -> io::Result<bool> {
         loop {

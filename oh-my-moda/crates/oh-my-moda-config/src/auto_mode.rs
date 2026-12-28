@@ -1,7 +1,9 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+mod defaults;
 mod entry;
+pub use defaults::default_auto_mode_settings;
 pub use entry::{AutoModeEntry, AutoModeRule};
 
 mod resolve;
@@ -92,20 +94,6 @@ pub fn parse_section(value: Option<&Value>, failures: &mut Vec<String>) -> AutoM
         }
     }
     out
-}
-
-/// 內建預設的 auto mode 規則（供 `auto-mode defaults` 與 `auto-mode config` 缺省填充）。
-pub fn default_auto_mode_settings() -> AutoModeSettings {
-    let rules = |v: &[&str]| Some(v.iter().map(|s| AutoModeEntry::from(*s)).collect());
-    AutoModeSettings {
-        environment: rules(&["目前工作目錄（含子目錄）是受信任的工作區；範圍外的路徑不受信任"]),
-        allow: rules(&[
-            "唯讀的 shell 命令（例如 ls、cat、rg、git status、git log）",
-            "讀取工作目錄內的檔案",
-        ]),
-        soft_deny: rules(&["會刪除或覆寫檔案的破壞性 shell 命令（例如 rm）需先確認"]),
-        hard_deny: rules(&["禁止遞迴強制刪除（rm -rf），以及推送或改寫遠端 git 歷史"]),
-    }
 }
 
 #[cfg(test)]

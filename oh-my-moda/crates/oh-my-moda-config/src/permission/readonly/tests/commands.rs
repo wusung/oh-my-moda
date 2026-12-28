@@ -102,10 +102,16 @@ fn ac_304_01_r10() {
     ]);
 }
 
-/// `git` 屬 SA-333，一律照原流程詢問。
+/// 未列入 git 清單的子命令，以及 `--` 之前的選項，照原流程詢問（見 `git.rs`）。
 #[test]
-fn git_is_not_read_only_yet() {
-    Fx::new().asks(&["git status", "git log", "git diff", "git ls-remote", "cd . && git status", "git -C . status"]);
+fn git_unlisted_subcommands_still_asks() {
+    Fx::new().asks(&["git ls-remote", "git -C . status", "git --no-pager status", "git push", "git commit -m x"]);
+}
+
+/// 共用的選項解析不能因 git 的 `=` 限制而退步：以 `--名稱 值` 取值的既有命令仍放行。
+#[test]
+fn long_value_with_separate_argument_still_read_only() {
+    Fx::new().read_only(&["head --lines 5 a.txt", "grep --max-count 3 L1 a.txt", "cut --fields 1 a.txt"]);
 }
 
 #[test]

@@ -1,71 +1,49 @@
 **Task ID:** SA-191
-**PR:** #933 https://github.com/wusung/oh-my-moda/pull/933
-**分支：** SA-191-swe-20262534
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-191-swe-20262534
-**Head：** fa16489e7f4240f04d8c9f3b0ca7d1111065e8d8
-**標題：** SA-191: Bash 支援 run_in_background（第 1 段）
-**開立：** task_pr.py 2026-12-28 23:14:53（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #943 https://github.com/wusung/oh-my-moda/pull/943
+**分支：** SA-191-swe-20262570
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-191-swe-20262570
+**Head：** a502837865b142be4b521861a6cba3a55358ca0c
+**標題：** SA-191: Bash 工具記憶體上限（第 3 段）
+**開立：** task_pr.py 2026-12-29 05:41:47（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-191 第 1 段（共 3 段）：Bash 工具支援 run_in_background —— PR 檢查沒過，修正後重推
+## 摘要
 
-**Task ID:** SA-191
-**分支:** SA-191-swe-20262534
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-191-swe-20262534
-**派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-191-swe-20262546.md
-**需求:** oh-my-moda/docs/requirements/sa/REQ-191-background-commands.md
+SA-191 第 3 段：以 systemd cgroup 限制 Bash 命令的記憶體，同一會話的所有命令共用一個上限（FR-191-10、FR-191-11、NFR-191-05、AC-191-09、AC-191-10）。預設不限制；設定 `CLAUDE_CODE_TOOL_MEMORY_LIMIT` 才啟用。
 
-## 本輪修正（僅改測試，產品程式碼未動）
+## 實作
 
-本輪只改 `crates/oh-my-moda-agent/tests/it/sa191_background.rs` 與筆記 `docs/notes/swe/SA-191.md`，產品程式碼已由 lead 讀碼通過，不改。
+- `tool/bash/memory_limit.rs`：會話狀態、一次性探測、`launcher(program)`、`end_session()`（只做一次）、`disabled_reason()`。
+- `tool/bash/memory_limit/linux.rs`：每個會話一個 slice（`ommd_tool_<pid>_<rand>.slice`，不含 `-`），上限以 `set-property --runtime` 設在 slice，`MemorySwapMax=0`；scope 以 `--property=OOMPolicy=continue` 啟動；清理舊 slice 與會話結束時 `stop`＋`revert`。
+- `tool/bash/memory_limit/parse.rs`：上限與排除清單的純函式解析。
+- 插入點：`tool/sandbox/bwrap.rs` `prepare` 與 `tool/sandbox.rs` `shell_command` 無沙箱路徑；後者以 `config::shell::add_command_args` 只加參數。
 
-原因：PR #933 head 377aebb59 的 `sa191_background` 6 個整合測試共用全域任務註冊表，`stop_all()` 會一併停掉其他測試正在執行的命令，CI 時好時壞；且 2 個超時/停止測試未驗證行程實際停止。CI 另出 `d293_agent_depth_limit` 堆疊溢位（run 52315399664），為 `run_subagent` 多包一層 `with_subagent_starter` 導致大 future 佔用堆疊。
+## 測試對應
 
-修改：
-1. 每個測試第一行加 `crate::isolated::isolated!()`（6 個都加），避免全域狀態互相干擾。
-2. `background_spawn_returns_task_id_and_output_file`：等待輸出改回 5 秒，刪除「給 GitHub runner 足夠時間」註解。
-3. `background_stopped_after_timeout`：命令改為 `echo $$; sleep 300`，timeout 300 ms；讀出行程編號斷言大於 1；最多等 10 秒，每 100 ms 以 `libc::kill(pid, 0)` 查詢，斷言最後查不到該行程。
-4. `background_grandchild_survives_shell_exit_then_stopped`：命令改為 `sleep 300 & echo $!; exit 0`；讀出孫行程編號斷言大於 1 且 `libc::kill(pid, 0) == 0`；`stop_all()` 後最多等 5 秒斷言 `libc::kill(pid, 0)` 查不到；保留 10 秒時間斷言。
-5. `crates/oh-my-moda-agent/src/tool/agent.rs` `run_subagent`：先以 `Box::pin` 把 `exec_agent.run()` 放堆上，外層只傳指標，避免每層巢狀子代理大 future 佔用堆疊到深度上限前溢位。`run_subagent` 行數不變（≤ 100 行），module_lint OK。
-6. 刪除測試多餘的 `use libc;`（`libc::kill` 以 crate 路徑呼叫）。
-7. 筆記 `docs/notes/swe/SA-191.md` 補 `## 2026-12-28 swe-20262557` 節（結果／根因／教訓）。
+| 驗收 | 測試 | 說明 |
+|---|---|---|
+| V1 | `sa191_seg3_memory::v1_foreground_and_background_over_limit_are_killed` | 需要真的 `systemd-run --user`；不支援時印 `SKIPPED（未驗證）` |
+| V2 | `sa191_seg3_memory::v2_two_commands_share_one_limit` | 同上；各 20M，合計超過上限 |
+| V3 | `sa191_seg3_memory::v3_failing_systemd_run_runs_command_once_and_reports_reason` | stub `systemd-run` |
+| V4、V5 | `tool/bash/memory_limit/parse/tests.rs` | 單元測試 |
+| V6 | `sa191_seg3_memory::v6_output_matches_unlimited_and_nothing_survives_exit` | 同 V1，需要 systemd |
+| V7 | `sa191_seg3_memory::v7_without_limit_systemd_run_is_never_called` | stub |
 
-## 驗收條件（quick_test，GitHub，連續 3 次 QUICK PASS）
+V1、V2、V6 的實際效果由 lead 以 CI 產出的執行檔在本機驗證。
 
-- `quick_test.py test oh-my-moda-agent d293_`：run 52320417501 / 52321327557 / 52322379613（各 1 passed）
-- `quick_test.py test oh-my-moda-agent subagent`：run 52320703554 / 52321624939 / 52322661709（各 52 passed）
-- `quick_test.py test oh-my-moda-agent sa191_`：run 52320969973 / 52322003065 / 52322947044（各 6 passed）
-- `module_lint.py`：MODULE-LINT OK 1120（基準未調高）
-- 不在本機跑 cargo test；`sa191-baseline-check.log` 不提交。
+## 其他
 
-## git log main..HEAD
+- `ff2606a34`：`TEST_LOCK` 移到 `tool/bash/tasks.rs`（`#[cfg(test)] pub(crate)`），讀寫 `BACKGROUND_TASKS` 的測試共用一把鎖。原因：`cargo test` 同行程並行時，`moved_command_expires_…` 會被其他測試清空註冊表而失敗；只改測試與可見度，斷言與產品邏輯未改。
+- 與 `main` 的衝突只在 `docs/notes/swe/SA-191.md`（第 2 段與第 3 段筆記並存，第 2 段在前）。
+- 已知限制見 `docs/usage.md`：被訊號終止的 ommd 不會停止 slice，由下次啟用上限的會話清理；shell 本身與後續命令會繼續執行。
 
-```
-fa16489e7 SA-191: 修正 d293 堆疊溢位與刪除測試多餘匯入
-c2463a819 SA-191: 修正 sa191_background 測試，隔離行程並驗證超時與停止
-377aebb59 SA-191: sa191_background 測試放寬輸出檔等待至 15 秒
-16da84cb5 SA-191: 第 1 段實作記錄文件（docs/notes/swe/SA-191.md）
-7c6e797e1 SA-191: Bash run_in_background 第 1 段測試與事故防護（commit 前未提交的改動）
-0e9d27d2d SA-191: lint 與 Windows 相容（lead 審查 8a992f4f3 1-4）
-8a992f4f3 SA-191: lead 審查 e059164bf A+B（-p 等待、終止守護、atexit 登記、Windows 相容）
-e059164bf SA-191: merge main into seg1 branch
-92524c708 SA-191: 背景任務停止守護與子代理結束停止（lead 審查 1-5 點部分）
-b55626e2e SA-191: default.rs 縮減 run 行數使 module_lint 通過
-9c513f74e SA-191: 背景任務註冊表、時限、spawn 與 -p 接線（lead 督導修正）
-ed6d6b2f0 SA-191: 背景任務註冊表、時限、spawn 與 -p 接線（lead 督導修正）
-71d487fe9 SA-191: 背景任務到期/停止訊息注入與 notified 欄位
-d4091591a SA-191: 依 lead 督導修正（第 1、2、6、10、11、12、13 點）
-94a55d93a SA-191: Bash 背景執行骨架（第 1 段）
-```
+## 測試
 
-## 留到第 2 段（不在本輪）
+- `quick_test check`：agent、config、cli 皆 QUICK PASS；`module_lint.py` OK。
+- GitHub：
+  - `test oh-my-moda-agent --lib memory_limit`：QUICK PASS（16 passed） https://github.com/wusung/oh-my-moda/actions/runs/52389258002
+  - `test oh-my-moda-agent --lib bash`：QUICK PASS（102 passed） https://github.com/wusung/oh-my-moda/actions/runs/52389539100
+  - `test oh-my-moda-agent sa191_`：QUICK PASS（25 passed） https://github.com/wusung/oh-my-moda/actions/runs/52389881016
+  - `test oh-my-moda-cli sa191_`：QUICK PASS（11 passed） https://github.com/wusung/oh-my-moda/actions/runs/52391172391
 
-T6（deny、plan、PreToolUse、沙箱）、T7 輸出超限、`--tools Read`、`-p` 先印回答再結束、沒有背景任務時 SIGTERM 1 秒內離開、`cleanup.rs` 與 `tasks.rs` 對群組編號 0 與 1 的防護測試。
-
-不 rebase、不 force push、不直接執行 gh。
-
-
-### lead 核對（2026-12-28 23:16，head fa16489e7）
-測試互相干擾與 d293 堆疊溢位都已修正，lead 讀碼通過，解除暫緩。合併仍須 CI 與 review 通過。
-
-**已合入：** PR #933 7eaf8b223780b4585ab9b3892b00b7ca9399817a（pr_merge.py）
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
