@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-947-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** c1161e31a27aaf9dd8df5b3ab31cf2e4dbe5bd25
+**Review：** PASS
+
+摘要：SA-359（PR #947，head c1161e31a27aaf9dd8df5b3ab31cf2e4dbe5bd25）實作 REQ-319 第一批（FR-319-01～08、10～12、14）：oh-my-moda-mcp 新增 HTTP/Streamable HTTP 傳輸（http.rs 與 http/{response,sse,headers,session,error}、transport 做 stdio／HTTP 分派）、oh-my-moda-model 新增 MCP 用 client builder（只跟隨同來源 307／308、關閉 referer）、client.rs 改以 Transport 介面存取連線，並補上 CLI 層與傳輸層整合測試。全部 diff 已逐段讀完；驗收對照（AC-319-01／02／03／04／05／06／07／08／10／11／12／14）在 sa359_mcp_http（mcp 與 cli）與 sa359_support 內皆有對應測試，d207、mcp_session_test、stdio_client_test 已改為新行為；usage.md 與 docs/notes/swe/SA-359.md 已同步說明。未涵蓋項目（FR-319-09 逾時／閒置、FR-319-13 健康檢查、allowedMcpServers 允許清單、互動模式未核准、AC-319-11 記憶體量測）於 PR 說明與 SA-359 筆記中照實列為 1b／後續批次，非本單缺陷。未發現可重現的正確性缺陷、吞掉的錯誤、刪除的既有行為、與任務無關的改動、備份／暫存檔、巢狀重複目錄、crates/ 外的 .rs 或憑證；CI 在同一 head 已顯示相關測試組 PASS。
+
+**備註：**
+- `read_capped` 以 chunk 邊界計算 16 MB 上限，極端情況下實際讀取可能略超一個 chunk，不影響本單判定。
+- 一次 `ommd -p` 對 HTTP 伺服器送出兩次 `tools/list` 為觀察到的現有行為，本單未查證亦未修改，已記於 SA-359 筆記。
