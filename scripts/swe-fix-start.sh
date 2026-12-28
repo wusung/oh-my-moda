@@ -20,6 +20,9 @@ pk=$(python3 -I "$(dirname "$0")/py/park_wait.py" --root "$ROOT" parked "$id") &
 python3 -I "$(dirname "$0")/py/swe_facts.py" --root "$ROOT" held "$id" && { echo "SWE-FIX SKIP $id 停放中（lead 裁決，SWE-hold）"; exit 0; }   # lead 寫 **停放（lead 裁決）：** 的任務：退回也不由推進器重開（PR #827 review）
 wt=$(mr_wt "$mr" "$id"); mf=""; [[ $id == MAIN-CI-fail-* ]] && mf=1   # main CI 壞了：沒有 worktree 就從 origin/main 新開、名額可超過 CAP 1 個
 [ -n "$wt$mf" ] || { echo "SWE-FIX SKIP 找不到 $id 的 worktree（交 lead）"; exit 1; }
+# worktree 佔用檢查（swe-ommd 或其他 pane agent 正在用同一 worktree）→ 不重開
+ui=$(python3 -I "$(dirname "$0")/py/wt_in_use.py" --root "$ROOT" "$wt" "$id") || {
+  echo "SWE-FIX SKIP $ui"; [ "${ui#*swe-ommd}" != "$ui" ] && python3 -I "$(dirname "$0")/py/swe_fix_notify_ommd.py" --root "$ROOT" --id "$id" --vf "$vf" >/dev/null 2>&1 || true; exit 0; }
 c=$CAP; [ -n "$rel" ] && c=$REL_CAP; [ -n "$mf" ] && [ "${2:-}" != --no-overflow ] && c=$((CAP+1)); s=$(role_count "${rel}swe"); [ "$s" -lt "$c" ] || { echo "SWE-FIX SKIP ${rel}swe 已達上限 $s/$c，排隊"; exit 0; }
 mg=$(python3 -I "$(dirname "$0")/py/mem_gate.py" --root "$ROOT" check swe-fix) || { echo "SWE-FIX SKIP $mg，排隊"; exit 0; }   # 可用記憶體不足不開新 tab（mem_gate.py）
 # 同一任務已有修正交接單比 verify-fail 新、且該 tab 還在 → 不重開
