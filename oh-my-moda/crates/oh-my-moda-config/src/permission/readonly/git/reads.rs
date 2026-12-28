@@ -179,7 +179,8 @@ fn has_revisions(parsed: &Parsed) -> bool {
 fn read(parsed: &Parsed, scope: &Scope, repo: bool, lenient: bool) -> Checked {
     check_operands(&parsed.operands, scope)?;
     let (revs, paths) = split(parsed);
-    let explicit = parsed.dashes.is_some();
+    // `--` 之後沒有路徑時，`--` 之前的版本仍是整個版本（`git grep x HEAD HEAD:src --` 會搜尋整個 HEAD）
+    let explicit = parsed.dashes.is_some() && !paths.is_empty();
     let mut reaches = Vec::new();
     if repo {
         reaches.push(Reach::Repo);
@@ -219,9 +220,14 @@ fn rev_reaches(text: &str, explicit: bool, lenient: bool, scope: &Scope) -> Vec<
     }
 }
 
-/// 4 個以上的十六進位字元，可能是物件編號。
+/// 可能是物件編號：含 `{`（`1234abcd^{}`、`^{blob}`），或以非英數字元切段後，任一段（可去掉開頭的 `g`）是 4 個以上十六進位字元
+/// （`x-5-g1234abcd`）。版本名稱剛好像十六進位時會多問，可接受。
 fn looks_like_object(text: &str) -> bool {
-    text.len() >= 4 && text.chars().all(|c| c.is_ascii_hexdigit())
+    text.contains('{')
+        || text.split(|c: char| !c.is_ascii_alphanumeric()).any(|segment| {
+            let hex = segment.strip_prefix('g').unwrap_or(segment);
+            hex.len() >= 4 && hex.chars().all(|c| c.is_ascii_hexdigit())
+        })
 }
 
 /// 文字對應的讀取範圍。`rev_form` 表示可能是 `<版本>:<路徑>`。

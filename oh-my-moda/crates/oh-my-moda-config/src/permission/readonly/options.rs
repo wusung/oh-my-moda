@@ -107,7 +107,7 @@ pub(super) fn parse(args: &[ShellWord], spec: &Spec) -> Checked<Parsed> {
         if spec.digits && text[1..].chars().all(|c| c.is_ascii_digit()) {
             continue;
         }
-        // single：`-pn` 這類合併寫法拒絕（lead 實測 `git log -pn --output=z` 會寫檔）；`-n5`、`-Sfoo`、`-20` 仍可
+        // single：git 不接受 `-pn` 這種合併寫法，仍把後面的 `--output=z` 當選項處理（實測會寫檔），因此拒絕；`-n5`、`-Sfoo`、`-20` 仍可
         if spec.single && text.chars().count() > 2 && text.chars().nth(1).is_some_and(|c| spec.flags.contains(c)) {
             return Err(unknown());
         }

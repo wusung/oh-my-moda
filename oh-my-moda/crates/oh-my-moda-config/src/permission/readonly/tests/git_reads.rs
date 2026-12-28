@@ -145,7 +145,7 @@ fn argument_without_dashes_is_also_checked_as_path() {
 fn subdirectory_working_directory_follows_block_reads() {
     let mut fx = repo();
     fx.cwd = Some(fx.at("home/work/src"));
-    fx.read_only(&["git log -p -- a.rs", "git show HEAD:./a.rs"]);
+    fx.read_only(&["git log -p -- a.rs", "git show HEAD:./a.rs", "git diff", "git log -p", "git show"]);
     fx.block_reads = true;
     // 啟用時整個 repo 的範圍詢問；寫明工作目錄內的路徑不受影響
     fx.asks(&["git log -p"]);
@@ -164,6 +164,32 @@ fn subdirectory_rule_covering_root_asks_for_whole_repo() {
 #[test]
 fn content_without_repository_asks() {
     Fx::new().asks(&["git show HEAD", "git log -p"]);
+}
+
+/// 版本:路徑 的路徑超出 repo 或工作目錄，沒有任何規則時也詢問。
+#[test]
+fn rev_form_outside_repository_or_working_directory_asks_without_rules() {
+    repo().asks(&["git show HEAD:/etc/passwd", "git show HEAD:../o.txt", "git show HEAD:../../out/o.txt"]);
+}
+
+/// 版本 + 有 `--` 但沒有路徑：`--` 之前的版本仍是整個版本（lead 點 1）。
+#[test]
+fn revision_before_dashes_without_path_is_whole_revision() {
+    let fx = repo().deny("Read(./secret/k)");
+    fx.asks(&["git grep x HEAD HEAD:src --", "git grep x HEAD --"]);
+    fx.read_only(&["git grep x HEAD -- src"]);
+}
+
+/// 物件編號的各種寫法（lead 點 2）：規則只涵蓋 `secret/k`，所以 `src/a.rs` 本身是放行的；
+/// 若寫法沒被判為物件編號，就會只檢查 `src/a.rs` 而誤放行。
+#[test]
+fn object_spelling_variants_are_whole_repository() {
+    repo().deny("Read(./secret/k)").asks(&[
+        "git diff '1234abcd^{}' -- src/a.rs",
+        "git diff '1234abcd^{blob}' -- src/a.rs",
+        "git diff x-5-g1234abcd -- src/a.rs",
+        "git grep x '1234abcd^{}' -- src",
+    ]);
 }
 
 /// `%(raw)`、`%(*raw)` 印出物件內容，範圍為整個 repo。
