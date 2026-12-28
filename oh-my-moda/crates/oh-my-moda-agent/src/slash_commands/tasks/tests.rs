@@ -22,8 +22,22 @@ fn entry(id: &str, command: &str, status: Status) -> Entry {
 }
 
 #[test]
-fn sanitize_removes_control_characters() {
-    assert_eq!(sanitize("a\u{1b}[2Jb\nc\r"), "a[2Jbc");
+fn sanitize_turns_line_breaks_into_space_and_drops_other_controls() {
+    // ESC 刪除；換行與 CR 各成一個空白，前後兩字不黏在一起。
+    assert_eq!(sanitize("a\u{1b}[2Jb\nc\rd\te"), "a[2Jb c d e");
+}
+
+#[test]
+fn details_keep_newlines_but_drop_other_controls() {
+    assert_eq!(details_text("echo a\necho\u{1b}[0m b"), "echo a\necho[0m b");
+}
+
+#[test]
+fn fit_truncates_by_display_width_with_ellipsis() {
+    assert_eq!(fit("abcdef", 10), "abcdef");
+    assert_eq!(fit("abcdef", 4), "abc…");
+    // 中文每字 2 欄：寬 5 欄時只能放 2 字（4 欄）加省略號（1 欄）。
+    assert_eq!(fit("中文字元", 5), "中文…");
 }
 
 #[test]

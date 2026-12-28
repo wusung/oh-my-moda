@@ -1,22 +1,71 @@
-//! `/tasks`（SA-191 裁決 7、8）：列出本會話的背景命令；在 TTY 可選一筆停止（原因 `User`）。
+//! `/tasks`（SA-191 裁決 7、8）：列出本會話的背景命令；在 TTY 以選單操作。
 //!
 //! - 排序：執行中（含停止中）在前，其餘依登記順序。
-//! - 描述沒有時用命令第一行；命令與描述顯示前清除控制字元（裁決 8）。
-//! - 非 TTY 只印清單（裁決 7）。選單取消（Esc／Ctrl-C）不停止任何命令。
-//! - 停止沿用 `tasks::stop`，原因為 `User`；不另寫一套停止流程。
+//! - 選單：Esc 關閉、`x` 停止目前項（先確認）、Enter 查看完整內容（不停止）。
+//!   選單只列執行中優先的前幾筆，超出畫面高度的以「另有 N 筆未列出」說明。
+//! - 描述沒有時用命令第一行；顯示前清除控制字元（裁決 8）。
+//! - 非 TTY 只印清單（裁決 7）。
+//! - 停止沿用 `tasks::stop`，原因為 `User`；回報以實際狀態為準，不因按了 `x` 就寫「已停止」。
 
 use crate::tool::bash::tasks::{self, Entry, Status, StopReason};
+use oh_my_moda_ui::select_menu::{select_with_key, Pressed};
 use std::io::IsTerminal;
 use std::time::SystemTime;
 
 const EMPTY: &str = "沒有背景命令。";
-const CLOSE: &str = "關閉";
+const TITLE: &str = "背景命令（x 停止，Enter 查看，Esc 關閉）";
+const CLOSED: &str = "已關閉。";
 const STOP: &str = "停止";
 const KEEP: &str = "取消";
+/// 選單保留的畫面列數（標題、說明與提示）。
+const MENU_RESERVE_ROWS: usize = 6;
+/// 選單項目保留的欄數（游標與編號之外的餘量）。
+const MENU_RESERVE_COLS: usize = 8;
+/// 停止確認時的按鍵：不設定任何字母（只用 Enter 或 Esc）。
+const NO_KEY: u8 = 0;
 
-/// 清除控制字元（含換行與 ESC），避免命令文字改寫終端畫面。
+/// 清除控制字元：`\n`、`\r`、`\t` 改為一個空白（避免前後兩字黏在一起），其餘控制字元刪除。
 pub fn sanitize(text: &str) -> String {
-    text.chars().filter(|c| !c.is_control()).collect()
+    text.chars()
+        .filter_map(|c| match c {
+            '\n' | '\r' | '\t' => Some(' '),
+            c if c.is_control() => None,
+            c => Some(c),
+        })
+        .collect()
+}
+
+/// 查看用的命令全文：保留換行（方便閱讀），其餘控制字元與 `sanitize` 相同處理。
+fn details_text(text: &str) -> String {
+    text.chars()
+        .filter_map(|c| match c {
+            '\n' => Some('\n'),
+            '\t' => Some(' '),
+            c if c.is_control() => None,
+            c => Some(c),
+        })
+        .collect()
+}
+
+/// 以顯示寬度截斷到 `cols` 欄內；超出時結尾加 `…`（寬度計算沿用 console）。
+fn fit(text: &str, cols: usize) -> String {
+    let width = |s: &str| console::measure_text_width(s);
+    if width(text) <= cols {
+        return text.to_string();
+    }
+    let budget = cols.saturating_sub(1);
+    let mut out = String::new();
+    let mut used = 0;
+    for c in text.chars() {
+        let w = width(&c.to_string());
+        if used + w > budget {
+            break;
+        }
+        out.push(c);
+        used += w;
+    }
+    out.push('…');
+    out
 }
 
 fn is_active(entry: &Entry) -> bool {
@@ -94,7 +143,52 @@ pub async fn stop_by_user(task_id: &str) -> Result<(), String> {
     tasks::stop(task_id, StopReason::User).await
 }
 
-/// `/tasks` 入口。TTY 時以選單選一筆；非 TTY 只印清單。
+/// 查看單筆的完整內容（不停止）。
+fn details(entry: &Entry) -> String {
+    format!(
+        "命令：\n{}\n描述：{}\n狀態：{}\n輸出：{}",
+        details_text(&entry.command),
+        describe(entry),
+        status_label(&entry.status),
+        sanitize(&entry.output_file.display().to_string()),
+    )
+}
+
+/// 停止流程：先確認，確認後以實際狀態回報（命令可能在確認前已自行結束）。
+async fn stop_flow(entry: &Entry) -> String {
+    if !is_active(entry) {
+        return format!("此命令已不在執行中，未停止：{}", describe(entry));
+    }
+    let question = format!("停止背景命令？{}", describe(entry));
+    let options = vec![STOP.to_string(), KEEP.to_string()];
+    let answer = tokio::task::spawn_blocking(move || {
+        select_with_key(
+            || {
+                println!("{question}");
+                Ok(())
+            },
+            &options,
+            NO_KEY,
+        )
+    })
+    .await;
+    match answer {
+        Ok(Ok(Some((0, Pressed::Enter)))) => {}
+        _ => return "已取消，未停止任何命令。".to_string(),
+    }
+    if let Err(e) = stop_by_user(&entry.task_id).await {
+        return format!("停止失敗：{}", sanitize(&e));
+    }
+    match tasks::entry(&entry.task_id) {
+        Some(after) if after.status == Status::Stopped && after.stop_reason == Some(StopReason::User) => {
+            format!("已停止背景命令：{}", describe(entry))
+        }
+        Some(after) => format!("未停止：命令在確認前已{}。", status_label(&after.status)),
+        None => "找不到該背景命令。".to_string(),
+    }
+}
+
+/// `/tasks` 入口。TTY 時以選單操作；非 TTY 只印清單。
 pub async fn run() -> String {
     if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
         return list_text();
@@ -103,52 +197,38 @@ pub async fn run() -> String {
     if entries.is_empty() {
         return EMPTY.to_string();
     }
-    let intro = render(entries.clone(), SystemTime::now());
-    let mut options: Vec<String> = entries
-        .iter()
-        .enumerate()
-        .map(|(i, entry)| format!("{}. {}", i + 1, describe(entry)))
-        .collect();
-    options.push(CLOSE.to_string());
+    let (rows, cols) = console::Term::stdout().size();
+    let max_rows = (rows as usize).saturating_sub(MENU_RESERVE_ROWS).max(1);
+    let label_cols = (cols as usize).saturating_sub(MENU_RESERVE_COLS).max(10);
+    let shown: Vec<Entry> = entries.iter().take(max_rows).cloned().collect();
+    let more = entries.len() - shown.len();
+    let now = SystemTime::now();
+    let options: Vec<String> = shown.iter().map(|entry| fit(&line(entry, now), label_cols)).collect();
+    let mut title = TITLE.to_string();
+    if more > 0 {
+        title.push_str(&format!("\n另有 {more} 筆未列出"));
+    }
 
     // 選單是阻塞的讀鍵迴圈，放到阻塞執行緒上執行，不佔住 runtime。
     let picked = tokio::task::spawn_blocking(move || {
-        oh_my_moda_ui::select_menu::select(
+        select_with_key(
             || {
-                println!("{intro}");
+                println!("{title}");
                 Ok(())
             },
             &options,
+            b'x',
         )
     })
     .await;
-    let index = match picked {
-        Ok(Ok(Some(index))) if index < entries.len() => index,
-        _ => return "已取消。".to_string(),
+    let (index, pressed) = match picked {
+        Ok(Ok(Some(choice))) => choice,
+        _ => return CLOSED.to_string(),
     };
-    let entry = &entries[index];
-    if !is_active(entry) {
-        return format!("此命令已不在執行中，未停止：{}", describe(entry));
-    }
-
-    let confirm = vec![STOP.to_string(), KEEP.to_string()];
-    let question = format!("停止背景命令？{}", describe(entry));
-    let answer = tokio::task::spawn_blocking(move || {
-        oh_my_moda_ui::select_menu::select(
-            || {
-                println!("{question}");
-                Ok(())
-            },
-            &confirm,
-        )
-    })
-    .await;
-    match answer {
-        Ok(Ok(Some(0))) => match stop_by_user(&entry.task_id).await {
-            Ok(()) => format!("已停止背景命令：{}", describe(entry)),
-            Err(e) => format!("停止失敗：{}", sanitize(&e)),
-        },
-        _ => "已取消，未停止任何命令。".to_string(),
+    let entry = &shown[index];
+    match pressed {
+        Pressed::Enter => details(entry),
+        Pressed::Key => stop_flow(entry).await,
     }
 }
 
