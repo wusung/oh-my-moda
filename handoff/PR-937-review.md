@@ -19,3 +19,6 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-937-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** f972737b79bd4083ffd6724460226dd98db7ae68
+**Review：** FAIL
+- SA-348｜實作缺陷｜PR 自身的測試斷言與實作不符，測試無法通過：`oh-my-moda/crates/oh-my-moda-agent/src/plugin/hooks/check/tests.rs:50-53` 與 `oh-my-moda/crates/oh-my-moda-cli/tests/it/sa348_validate_hooks.rs:124-126` 都以輸入 `{"hooks": {"Stop": []}}`（行內事件表）斷言錯誤須包含 `hooks.hooks`，但 `check.rs` 的 `table()` 對已知事件的空群組陣列不做任何檢查（零迴圈），該輸入不會產生任何錯誤，`plugin validate` 亦會以結束碼 0 通過；只有事件名本身為 `hooks` 才會產出 `hooks.hooks 不是 Claude Code 的事件名稱`（測試名稱「wrapper_inside_inline_table_is_unknown_event」亦指此意）。兩處斷言都會失敗，與合併單聲稱的 CI 全綠相衝；需先修正測試輸入（改用事件名 `hooks`）或調整斷言，再重推。
