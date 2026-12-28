@@ -25,3 +25,5 @@ f8190e063 D-192: reset 只動使用者設定檔，補 AC-067-13／16 測試
 - AC-067-04／05：非互動無 -y 拒絕；無 autoMode 區段 no-op exit 0。
 驗證: cargo test -p oh-my-moda-cli --test it d192 12 passed；cargo test reset lib 7 passed，it 14 passed；module_lint MODULE-LINT OK 1112；cargo check --workspace --tests 通過。
 TASKPR OPEN
+
+**已合入：** PR #923 059ff0114d53023067c288e7d61435bb2be6ba3e（pr_merge.py）
