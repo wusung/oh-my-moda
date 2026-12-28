@@ -15,3 +15,20 @@
 **優先序：** SA-119 之後，其餘驗收之前。不要載入任何 skill（例外：專案 skill oh-my-moda-workflow）。
 
 ## Reply
+
+在新沙盒 `/home/ubuntu/Workspace/ommd-sandbox/20261228-113829`（main @ 3015ac556，部署版 0.0.0-main.g0bffea841）重跑：
+
+| ID | 結果 | 說明 |
+|---|---|---|
+| D-071 | 全部 PASS (11/11) | nodump.c 從 tests/acceptance/nodump.c 編譯，4b 通過 |
+| D-100 | 全部 PASS (22/22) | nodump.c 從 tests/acceptance/nodump.c 編譯，f1a–f1d 通過 |
+| D-101 | 5/5 PASS | 新增本地 stub 模型伺服器，不連真端點 |
+| D-123 | 30 PASS / 2 FAIL | ac07a/ac07b 版號非 X.Y.Z/X.Y.Z-rc.N 記 FAIL；ac06-* PASS（nodump 可用） |
+| SA-013 | 6/6 PASS | --tools 參數順序已補註 |
+| SA-142 | 8/8 PASS | nodump.c 從 tests/acceptance/nodump.c 編譯，NFR-133-01 通過 |
+
+nodump 編不出時的 SKIP 行為：D-123 ac06-* 與 SA-142 check 6 已加入 `if not NODUMP_AVAILABLE` / `if [ -z "$NODUMP_SO" ]` 分支，記 SKIP 而非 PASS。邏輯已以程式碼審查確認（未以移除 cc 實際測試）。
+
+commit：3015ac556（7 支腳本 + nodump.c）
+
+**Done：** 3015ac556cc4a7704c6a6c97126373542cbf08ad
