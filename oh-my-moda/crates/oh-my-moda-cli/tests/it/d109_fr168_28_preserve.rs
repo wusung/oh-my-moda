@@ -609,17 +609,17 @@ fn ac38_interactive_continue_assistant_role() {
     term.wait_done(1);
     let s1 = term.screen().all();
     let partial_1 = rows_with(&s1, "partial text").len();
-    assert_eq!(partial_1, 1, "partial text 應只有 1 列，實際 {partial_1}");
+    assert_eq!(partial_1, 1, "partial text 應只有 1 列，實際 {partial_1}：\n{}", s1.join("\n"));
     let conn_1 = rows_with(&s1, "Connection lost mid-response").len();
-    assert_eq!(conn_1, 1, "通知應只有 1 列，實際 {conn_1}");
+    assert_eq!(conn_1, 1, "通知應只有 1 列，實際 {conn_1}：\n{}", s1.join("\n"));
     // 再送出 continue（第二次請求），回合完成後回到輸入列並顯示 text B。
     term.send("continue\r");
     term.wait_done(2);
     let s2 = term.screen().all();
     let partial = rows_with(&s2, "partial text").len();
-    assert_eq!(partial, 1, "partial text 應只有 1 列，實際 {partial}");
+    assert_eq!(partial, 1, "partial text 應只有 1 列，實際 {partial}：\n{}", s2.join("\n"));
     let conn = rows_with(&s2, "Connection lost mid-response").len();
-    assert_eq!(conn, 1, "通知應只有 1 列，實際 {conn}");
+    assert_eq!(conn, 1, "通知應只有 1 列，實際 {conn}：\n{}", s2.join("\n"));
     assert!(s2.iter().any(|l| l.contains("text B")), "第二次成功後應顯示 text B：\n{}", s2.join("\n"));
     let sent = stub.requests();
     assert_eq!(sent, 2, "應共送 2 個請求（原請求＋continue 續寫），實際 {sent}");
