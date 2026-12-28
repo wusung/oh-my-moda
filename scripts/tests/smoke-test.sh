@@ -359,8 +359,11 @@ for t in pump-blocker-test cargo-limit-test wt-cleanup-test coordinator-watch-te
   chk "C12 ci.yml 直接執行 $t.sh（沒有「不存在就 SKIP」）"  bash -c 'grep -qE "^        run: bash scripts/tests/$2\.sh 2>&1 \| tee" "$1" && ! grep -qE "SKIP.*$2|\[ -f scripts/tests/$2\.sh \]|! -f scripts/tests/$2\.sh" "$1"' _ "$SRC/.github/workflows/ci.yml" "$t"
 done
 CIY=$SRC/.github/workflows/ci.yml
-echo "== S11 ci.yml 代管 runner（使用者 2026-12-09）：沒有自架 runner、所有 uses 釘 SHA、只改文件的略過步驟"
-chk "S11 .github 沒有 self-hosted 字樣（runner 移除的觸發條件）"  bash -c '! grep -rq "self-hosted" "$1/.github"' _ "$SRC"
+echo "== S11 ci.yml 代管 runner（使用者 2026-12-09）：ci.yml 沒有自架 runner、所有 uses 釘 SHA、只改文件的略過步驟"
+QTY=$SRC/.github/workflows/quick-test.yml   # 使用者 2026-12-28：開 PR 前的快速檢查在 mxl 自架 runner 跑，是唯一例外
+chk "S11 .github 只有 quick-test.yml（與 actionlint 標籤設定）可出現 self-hosted"  bash -c '[ -z "$(grep -rl "self-hosted" "$1/.github" | grep -vxF -e "$1/.github/workflows/quick-test.yml" -e "$1/.github/actionlint.yaml")" ]' _ "$SRC"
+chk "S11 quick-test.yml 只收 workflow_dispatch（fork／PR／push 觸發不到自架 runner）、權限只有 contents: read"  python3 -I "$SRC/scripts/tests/quick_test_workflow_check.py" "$QTY"
+chk "S11 quick-test.yml 的 uses 都釘 40 位 commit SHA"  bash -c '[ -z "$(grep -E "^ +(- )?uses:" "$1" | grep -vE "@[0-9a-f]{40} +# v[0-9]")" ]' _ "$QTY"
 chk "S11 runs-on 只有 ubuntu-latest／windows-latest"  bash -c '[ -z "$(grep -E "^ +runs-on:" "$1" | grep -vE "^ +runs-on: (ubuntu-latest|windows-latest)$")" ]' _ "$CIY"
 chk "S11 每個 uses 都釘 40 位 commit SHA 並在註解寫 tag"  bash -c 'n=$(grep -cE "^ +(- )?uses:" "$1"); [ "$n" -ge 10 ] && [ "$(grep -cE "^ +(- )?uses: [A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[0-9a-f]{40} +# v[0-9]" "$1")" = "$n" ]' _ "$CIY"
 chk "S11 build-test 有「略過：只改文件」步驟（ci-result.sh 的判讀依據，名稱一致）"  bash -c 'grep -qF "SK=\"略過：只改文件\"" "$2" && awk "/^  build-test:\$/ {f=1; next} f && /^  [A-Za-z0-9_-]+:\$/ {exit} f" "$1" | grep -qx "      - name: 略過：只改文件"' _ "$CIY" "$SRC/scripts/ci-result.sh"
