@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-922-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** d398f3c24281ef5c8dbe4bc3fc753458a2a657e8
+**Review：** PASS
+
+**備註：**
+- 判定依據：與 handoff/DONE-AUDIT-rename-path（coordinator）第 1 項一致；done-audit.sh ① 與 lib-roles.sh last_code_commit() 皆一併查改名前路徑 `oh-my-omda/crates`，並修正 lib-roles.sh 重複寫兩次 `oh-my-moda/crates` 的拼貼錯誤。
+- 語法：`git log -- <pathspec> <pathspec>` 接多個 pathspec，取並集；舊路徑不存在時僅回空輸出，不會誤判；無刪除既有行為、無無關改動、無憑證外洩。
+- 非本 PR 範圍：scripts/py/deploy_contains.py DEPLOY-EXEMPT 後續檢查；決策文件已註明 SA-048、SA-216 ⑥ 已列於 deployed.json，不阻礙合入，可由後續單另行處理。
