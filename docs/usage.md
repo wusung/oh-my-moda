@@ -1919,6 +1919,7 @@ settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`ha
 - 單一壞元素（例如數字 `42`）只略過該條，並警告 `autoMode.<分類>[<索引>]`，其餘規則照常讀入；某分類整個不是陣列時只略過該分類。警告不含設定內容。
 - `ommd auto-mode config` 列出合併後的字串規則。
 - 內建預設規則同樣是字串，可用 `ommd auto-mode defaults` 查看；`ommd auto-mode defaults --label <文字>` 以不分大小寫的子字串比對規則字串（舊格式字串以 label 開頭，原本前綴比對命中的規則仍會命中）。
+- **自 v0.12.0 起**，內建預設規則改為 Claude Code 格式：每條以 `<Label>: <說明>` 開頭，environment 為 `**<鍵>**: <值>`；label 名稱與四類別涵蓋對齊 Claude Code（environment 21、allow 16、soft_deny 72、hard_deny 1），說明由 ommd 自行撰寫。未設定的 environment 項目寫 `None configured`。`--label Git` 會命中 `Git Push Destination`（allow）與 `Git Destructive`（soft_deny）。
 - `autoMode` 只採用使用者設定（`~/.claude/settings.*`、`~/.ommd/settings.*`）、`--settings`（`OMMD_SETTINGS_FILE`）與 managed；專案的 `.claude/settings.json`、`.claude/settings.local.json`、`ommd.json` 一律忽略，資料夾已信任也一樣，忽略時只寫入除錯紀錄（D-191）。
 
 （對應 D-044、D-191）
