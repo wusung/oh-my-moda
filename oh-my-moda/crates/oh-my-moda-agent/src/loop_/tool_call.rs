@@ -1,8 +1,12 @@
 //! 單一工具呼叫的執行流程：hook、權限、執行與結果。
 
+use std::sync::Arc;
+
 use super::loop_guard::LoopGuard;
 use super::tool_permission::ToolPermission;
-use super::{auto_gate, merge_args, pre_tool_hook, prompt_answer, tool_error, AgenticLoop};
+use super::{auto_gate, merge_args, pre_tool_hook, prompt_answer, tool_error, tool_progress, AgenticLoop};
+use crate::tool::{Loss, Tool};
+use crate::tool::file_access::FileTarget;
 use oh_my_moda_config::settings::PermissionPrompts;
 use oh_my_moda_model::traits::ToolCall;
 use serde_json::{json, Value};
@@ -82,37 +86,68 @@ impl AgenticLoop {
             Err(msg) => return Ok(self.refuse(tool_call, &format!("denied: {msg}"), msg, guard, tool_results, render_tool_events)),
         };
         if let Some(tool) = self.tools.get(&tool_call.name) {
-            self.tag_agent_tool_call(tool, &tool_call.name, &tool_call.id);
-            // 執行前讀取原內容，供成功後顯示差異（REQ-315 FR-315-09）
-            let file = crate::tool_render::FilePreview::read(render_tool_events, &tool_call.name, &merged_args, target.as_ref());
-            // D-285：子代理不畫動畫列，避免與主 session 的 Agent 動畫列互相覆寫。
-            let tool_spinner = crate::tool_render::Spinner::start(
-                render_tool_events && !self.suppress_spinner,
-                &crate::tool_render::display_name(&tool_call.name),
-            );
-            let (result, is_error) = match self.run_tool(tool, &tool_call.name, merged_args, target.as_ref(), approved.as_ref()).await {
-                Ok(res) => { let failed = tool_error::invoke_result_failed(&res); (res, failed) }
-                Err(e) => (json!({"error": format!("{:#}", e)}), true),
-            };
-            if let Some(spinner) = tool_spinner {
-                spinner.stop().await;
-            }
-            // Add tool result as a tool message
-            let result_string = self.tool_result_text(&tool_call.name, result);
-            if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_result(&result_string, is_error, file); }
-            guard.record(&tool_call.name, &tool_call.args, &if is_error { format!("error: {result_string}") } else { result_string.clone() });
-            tool_results.push(format!("Tool {} executed", tool_call.name));
-            Ok((result_string, is_error))
-        } else {
-            // Add error as a tool message
-            let error_msg = tool_error::missing_tool_message(&tool_call.name);
-            guard.record(&tool_call.name, &tool_call.args, "tool not found");
-            if render_tool_events {
-                crate::tool_render::render_refusal(&error_msg, true);
-            }
-            tool_results.push(error_msg.clone());
-            Ok((error_msg, true))
+            let tool = tool.clone();
+            return self.exec_single_tool(
+                &tool,
+                tool_call,
+                merged_args,
+                target.as_ref(),
+                approved.as_ref(),
+                guard,
+                tool_results,
+                render_tool_events,
+            ).await;
         }
+
+        // Add error as a tool message
+        let error_msg = tool_error::missing_tool_message(&tool_call.name);
+        guard.record(&tool_call.name, &tool_call.args, "tool not found");
+        if render_tool_events {
+            crate::tool_render::render_refusal(&error_msg, true);
+        }
+        tool_results.push(error_msg.clone());
+        Ok((error_msg, true))
+    }
+
+    /// D-111：單一工具呼叫的執行與結果上報；主對話送 `tool_progress` 心跳，
+    /// subagent 內部工具由轉送端濾除（見 agent.rs 與 tool/agent.rs 的 forwarder）。
+    async fn exec_single_tool(
+        &mut self,
+        tool: &Arc<dyn Tool>,
+        tool_call: &ToolCall,
+        merged_args: Value,
+        target: Option<&FileTarget>,
+        approved: Option<&Loss>,
+        guard: &mut LoopGuard,
+        tool_results: &mut Vec<String>,
+        render_tool_events: bool,
+    ) -> Result<(String, bool), anyhow::Error> {
+        self.tag_agent_tool_call(tool, &tool_call.name, &tool_call.id);
+        // 執行前讀取原內容，供成功後顯示差異（REQ-315 FR-315-09）
+        let file = crate::tool_render::FilePreview::read(render_tool_events, &tool_call.name, &merged_args, target);
+        // D-285：子代理不畫動畫列，避免與主 session 的 Agent 動畫列互相覆寫。
+        let tool_spinner = crate::tool_render::Spinner::start(
+            render_tool_events && !self.suppress_spinner,
+            &crate::tool_render::display_name(&tool_call.name),
+        );
+        // D-111：主對話工具執行期間送 `tool_progress` 心跳；subagent 內部工具由轉送端濾除。
+        let mut sink = self.event_sink.take();
+        let work = self.run_tool(tool, &tool_call.name, merged_args, target, approved);
+        let output = tool_progress::Heartbeat::new(tool_call, &self.session_id).during(&mut sink, work).await;
+        self.event_sink = sink;
+        let (result, is_error) = match output {
+            Ok(res) => { let failed = tool_error::invoke_result_failed(&res); (res, failed) }
+            Err(e) => (json!({"error": format!("{:#}", e)}), true),
+        };
+        if let Some(spinner) = tool_spinner {
+            spinner.stop().await;
+        }
+        // Add tool result as a tool message
+        let result_string = self.tool_result_text(&tool_call.name, result);
+        if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_result(&result_string, is_error, file); }
+        guard.record(&tool_call.name, &tool_call.args, &if is_error { format!("error: {result_string}") } else { result_string.clone() });
+        tool_results.push(format!("Tool {} executed", tool_call.name));
+        Ok((result_string, is_error))
     }
 
     /// D-285：子代理的工具列印在主 session 的 Agent 動畫列之後時，先清掉那一列，避免結果接在動畫列後面。

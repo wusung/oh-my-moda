@@ -83,7 +83,7 @@ fn plugins_root() -> Result<PathBuf, String> {
 
 /// `git clone --depth 1`；停用互動式認證提示，避免在非互動情境卡住。
 fn clone(url: &str, dest: &Path) -> Result<(), String> {
-    let out = std::process::Command::new("git")
+    let out = oh_my_moda_config::env::subprocess::sensitive_command("git")
         .args(["clone", "--depth", "1", "--quiet", "--", url])
         .arg(dest)
         .env("GIT_TERMINAL_PROMPT", "0")

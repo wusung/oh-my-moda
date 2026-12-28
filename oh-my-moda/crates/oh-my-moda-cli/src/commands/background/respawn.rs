@@ -108,7 +108,7 @@ fn restart(store: &BackgroundSessionStore, session: &BackgroundSessionRecord, fo
         argv.splice(0..0, ["--resume".to_string(), conv.clone()]);
     }
     let exe = std::env::current_exe().map_err(|e| format!("Error: cannot locate ommd: {e}"))?;
-    let mut cmd = std::process::Command::new(exe);
+    let mut cmd = oh_my_moda_config::env::subprocess::ommd_self_command(exe);
     trust::link_child(&mut cmd, trust::RESPAWN_ENV, &session.id, store);
     cmd.args(&argv)
         .current_dir(folder)

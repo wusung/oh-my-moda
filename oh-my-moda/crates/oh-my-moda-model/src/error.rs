@@ -163,6 +163,8 @@ pub enum TransportKind {
 pub struct TransportError {
     pub kind: TransportKind,
     pub message: String,
+    /// D-110：未收到回應標頭就讀取逾時時，讀取逾時的設定值；其他情況為 `None`。
+    pub header_timeout: Option<std::time::Duration>,
 }
 
 impl std::fmt::Display for TransportError {

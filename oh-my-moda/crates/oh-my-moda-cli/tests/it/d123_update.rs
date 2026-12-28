@@ -179,10 +179,9 @@ fn same_version_is_up_to_date() {
 #[test]
 fn unreachable_endpoint_fails_quickly() {
     let sb = Sandbox::new();
-    // 取得一個沒有人監聽的埠。
-    let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    // Port 1 永遠不會被 `:0` 配發，故不會與平行測試的 mock server 撞埠。
     let start = Instant::now();
-    let out = sb.update(&[("OMMD_UPDATE_ENDPOINT", &format!("http://127.0.0.1:{port}/latest"))]);
+    let out = sb.update(&[("OMMD_UPDATE_ENDPOINT", "http://127.0.0.1:1/latest")]);
     assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
     assert!(stderr(&out).contains("網路錯誤"), "{}", stderr(&out));
     assert!(start.elapsed() < Duration::from_secs(10), "{:?}", start.elapsed());

@@ -13,3 +13,5 @@
 4. 重推：`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open REGRESS-baseline-dedup --body-file - <<'EOF'` …PR 說明… `EOF`（Task ID、分支 REGRESS-baseline-dedup、worktree /home/ubuntu/Workspace/oh-my-moda-wt/REGRESS-baseline-dedup、本次修正與原因、`git -C /home/ubuntu/Workspace/oh-my-moda-wt/REGRESS-baseline-dedup log --oneline main..HEAD`、驗收條件；不帶 --body-file 則沿用原說明），看最後一行 TASKPR OPEN（腳本推分支、更新同一張 PR、改寫 PR 紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-baseline-dedup-merge-platform.md）。與 main 衝突：先 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/REGRESS-baseline-dedup merge main` 解衝突（不要 rebase）。
 5. TASKPR OPEN 後本輪結束：不合併、不移除 worktree、不直接執行 gh、不 prompt platform；推進器之後會關本 tab。
 **Notes:** 不要載入其他 skill（例外：專案 skill oh-my-moda-workflow，流程規則正本：/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/lifecycle.md §1、handoff.md §4.1）；不送 coordinator。
+
+**停放（lead 裁決）：** 結案為取消，不重派、不重開 PR（PR #864 已關閉；理由見 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-baseline-dedup-qa.md「lead 裁決」，後續由 coordinator 以 pr/* 處理）。

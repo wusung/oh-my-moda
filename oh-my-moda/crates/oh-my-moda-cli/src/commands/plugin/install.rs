@@ -1,7 +1,6 @@
 use crate::*;
 use super::state::{save_registry, load_registry, InstalledPlugin, PluginRegistry};
 use oh_my_moda_agent::skills::SkillDefinition;
-use oh_my_moda_config::env::subprocess::remove_inherited_credentials;
 use oh_my_moda_config::printable::{printable, printable_json};
 use serde::Serialize;
 use tokio::io::AsyncReadExt;
@@ -306,8 +305,7 @@ async fn run_each_install_command(skills: &[SkillDefinition]) -> (bool, Vec<Stri
 /// stderr 內容（NFR-121-03）；非零退出碼、訊號終止或逾時 kill 均視為
 /// commandFailed（FR-121-03/04）。
 async fn run_install_command(command: &str, timeout: Duration) -> (bool, bool) {
-    let mut cmd = tokio::process::Command::new("sh");
-    remove_inherited_credentials(cmd.as_std_mut());
+    let mut cmd = oh_my_moda_config::env::subprocess::sensitive_tokio_command("sh");
     let mut child = match cmd
         .arg("-c")
         .arg(command)

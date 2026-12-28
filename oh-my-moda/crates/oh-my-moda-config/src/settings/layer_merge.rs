@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 mod disallowed;
 mod model_origins;
 pub mod project_allow;
+mod project_auto_mode;
 mod project_mode_guard;
 mod sandbox;
 pub(crate) use disallowed::merge_disallowed;
@@ -116,7 +117,6 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
         )+};
     }
     overlay! {
-        auto_mode: "autoMode",
         bash_output_max_chars: "bashOutputMaxChars",
         checkpoint: "checkpoint",
         context: "context",
@@ -130,6 +130,7 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
     }
     sandbox::overlay(&mut base.sandbox, &managed.sandbox, &managed.layer_keys); // SA-317：逐鍵，不整段取代
     overlay_gate(&mut base.disable_auto_mode, &managed.disable_auto_mode);
+    base.auto_mode.append(&managed.auto_mode); // D-192：串接，不取代
     if managed.layer_keys.has("providers") || managed.providers != def.providers {
         base.model_origins.provider_key = managed.model_origins.provider_key.clone();
     }
@@ -358,6 +359,7 @@ fn merge_candidates(
     let mut merged = Map::new();
     let mut top: Option<(String, PathBuf)> = None;
     let mut fail_src: Option<String> = None;
+    let mut auto_mode = super::AutoModeSettings::default();
     let mut origins = ModelOrigins::for_current_dir();
     let mut file_layers: Vec<FileLayer> = Vec::new(); // 低→高順序
     let guard = project_mode_guard::ProjectModeGuard::new(&candidates);
@@ -375,6 +377,7 @@ fn merge_candidates(
             LayerFile::Absent => continue,
             LayerFile::Object(mut obj) => {
                 warnings.extend(guard.strip(&layer, &path, &mut obj)); // D-117
+                project_auto_mode::strip(&guard, &layer, &path, &mut obj); // D-191
                 if safe_mode {
                     super::safe_mode::strip_disabled(&layer, &mut obj); // D-174
                 }
@@ -416,6 +419,8 @@ fn merge_candidates(
         super::hook_on_failure::drop_invalid(&mut obj); // 失敗已由 from_obj 回報
         strip_failed(&mut obj, &parsed.failures);
         super::http_hook::drop_null_limits(&mut obj); // D-203
+        obj.remove("autoMode"); // D-192：不經 deep_merge，避免去重
+        auto_mode.append(&parsed.settings.auto_mode);
         origins.record(&obj, &Origin {
             layer: layer.clone(),
             path: origins.workspace.join(&path),
@@ -430,6 +435,7 @@ fn merge_candidates(
     let layer = top.map(|(layer, path)| {
         let mut parsed = Settings::from_obj(merged, &path);
         parsed.settings.model_origins = origins;
+        parsed.settings.auto_mode = auto_mode;
         (layer, path, parsed.settings, parsed.fallback)
     });
     (layer, fail_src, file_layers)

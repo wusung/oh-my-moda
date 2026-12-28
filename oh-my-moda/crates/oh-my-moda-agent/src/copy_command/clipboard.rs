@@ -4,7 +4,7 @@
 //! 全部失敗即回報原因，由呼叫端降級為 `w` 寫檔提示，不得假裝成功。
 
 use std::io::{self, Write};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 /// 剪貼簿工具候選（指令, 參數），依優先順序。
 pub(super) const CLIPBOARD_COMMANDS: &[(&str, &[&str])] = &[
@@ -35,7 +35,7 @@ pub(super) fn write_to_clipboard(text: &str) -> Result<String, String> {
 
 /// 單一剪貼簿工具的寫入：將文字餵入 stdin，結束代碼為 0 才算成功。
 pub(super) fn run_clipboard(cmd: &str, args: &[&str], text: &str) -> io::Result<()> {
-    let mut child = Command::new(cmd)
+    let mut child = oh_my_moda_config::env::subprocess::sensitive_command(cmd)
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())

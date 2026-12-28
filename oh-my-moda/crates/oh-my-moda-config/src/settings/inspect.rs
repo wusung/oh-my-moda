@@ -20,7 +20,7 @@ pub(crate) fn is_user_claude_settings(path: &Path) -> bool {
 
 /// 非 managed 設定檔候選（高→低優先序：custom → local → project → user），附 layer 標籤。
 /// user 層新增 `~/.ommd/settings.json`（優先）；`~/.claude/settings.json` 降為後備。
-pub(crate) fn candidate_settings_paths() -> Vec<(String, PathBuf)> {
+pub fn candidate_settings_paths() -> Vec<(String, PathBuf)> {
     let custom = crate::env::lookup_env("OMMD_SETTINGS_FILE").map(PathBuf::from);
     candidate_paths(custom, crate::env::lookup_env("OMMD_SETTING_SOURCES").as_deref())
 }

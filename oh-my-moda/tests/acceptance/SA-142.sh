@@ -10,6 +10,15 @@ ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 export OMMD_MODEL=moda   # 本項不需模型；值＝stub /v1/models 回的 id
+# D-187 non-dumpable：strace connect 需 nodump.so LD_PRELOAD
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+NODUMP_SO=""
+if command -v cc >/dev/null 2>&1; then
+  cc -shared -fPIC "$HERE/nodump.c" -o "$HOME/nodump-sa142.so" 2>"$HOME/nodump-compile.err" && NODUMP_SO="$HOME/nodump-sa142.so"
+elif command -v gcc >/dev/null 2>&1; then
+  gcc -shared -fPIC "$HERE/nodump.c" -o "$HOME/nodump-sa142.so" 2>"$HOME/nodump-compile.err" && NODUMP_SO="$HOME/nodump-sa142.so"
+fi
+[ -n "$NODUMP_SO" ] && echo "  nodump.so=$NODUMP_SO" || echo "  nodump.so=<編譯失敗：$(cat "$HOME/nodump-compile.err" 2>/dev/null | head -1)，strace connect 將 SKIP>"
 
 ROOT="$SB/acc-sa142-$$"; mkdir -p "$ROOT/out" || exit 2
 export HOME="$SB/SA-142-home"; mkdir -p "$HOME"
@@ -90,15 +99,21 @@ else ng 5 "AC-133-05 副作用檔存在或未出 warning：$(cat "$SFX" 2>/dev/n
 STRACE=""
 if command -v strace >/dev/null; then
   # 同時追 execve：首筆＝ommd 本身（證明 strace 有效），其餘 execve＝子行程（FR-133-05 補強：應為 0）
-  timeout 30 strace -f -qq -e trace=connect,execve -o "$ROOT/out/strace.txt" "$BIN" plugin validate --strict "$P5" </dev/null >/dev/null 2>&1
+  if [ -n "$NODUMP_SO" ]; then LD_PRELOAD="$NODUMP_SO" timeout 30 strace -f -qq -e trace=connect,execve -o "$ROOT/out/strace.txt" "$BIN" plugin validate --strict "$P5" </dev/null >/dev/null 2>&1
+  else timeout 30 strace -f -qq -e trace=connect,execve -o "$ROOT/out/strace.txt" "$BIN" plugin validate --strict "$P5" </dev/null >/dev/null 2>&1; fi
   NEXEC=$(grep -c 'execve(' "$ROOT/out/strace.txt")
   if [ "$NEXEC" -ge 1 ]; then STRACE=$(grep -cE 'AF_INET6?' "$ROOT/out/strace.txt"); else STRACE="<strace 無效>"; fi
   echo "  [strace] execve=$NEXEC（含 ommd 本身 1 筆）子行程 execve=$((NEXEC>0 ? NEXEC-1 : 0))；$(grep 'execve(' "$ROOT/out/strace.txt" | cut -c1-160 | paste -sd'|')"
 fi
 NREQ=$(wc -l < "$ROOT/stub.log")
 echo "  [nfr1] stub_requests=$NREQ strace_inet_connects=${STRACE:-<無 strace>}"
-if [ "$NREQ" = 0 ] && { [ -z "$STRACE" ] || [ "$STRACE" = 0 ]; }; then ok 6 "NFR-133-01 stub 0 請求、strace 無 inet connect"
-else ng 6 "NFR-133-01 stub=$NREQ strace=$STRACE"; fi
+if [ -z "$NODUMP_SO" ]; then
+  skip 6 "nodump.so 未編譯，strace connect 讀不到位址，D-187 non-dumpable 環境下無法驗證無連線，SKIP"
+elif [ "$NREQ" = 0 ] && { [ -z "$STRACE" ] || [ "$STRACE" = 0 ]; }; then
+  ok 6 "NFR-133-01 stub 0 請求、strace 無 inet connect"
+else
+  ng 6 "NFR-133-01 stub=$NREQ strace=$STRACE"
+fi
 
 # 7 NFR-133-02：warning 含外掛名稱與 bin/ 路徑，格式＝lead 裁決 `warning: <name>: bin/ directory contains files (<path>); claude.ai rejects plugins with bin/ contents`
 EXP="warning: acc-sa142: bin/ directory contains files ($P1/bin); claude.ai rejects plugins with bin/ contents"

@@ -18,9 +18,18 @@ export HOME="$SB/D-071-home"; mkdir -p "$HOME"
 ROOT="$SB/acc-d071-$$"; mkdir -p "$ROOT/proj" || exit 2
 export OMMD_API_KEY="d071-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 export OMMD_MODEL=qa-d071
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 BGDIR="$HOME/.moda/background-sessions"
 BINP=$(command -v "$BIN") || { echo "找不到 $BIN"; exit 2; }
 STRACE=$(command -v strace || true)
+# LD_PRELOAD nodump：D-187 讓 ommd 為 non-dumpable，prctl(PR_SET_DUMPABLE) 被攔截後 other process 仍能讀 /proc/<pid>/exe
+NODUMP_SO="$ROOT/nodump.so"; NODUMP_CC=""
+if command -v cc >/dev/null 2>&1; then
+  cc -shared -fPIC "$HERE/nodump.c" -o "$NODUMP_SO" 2>"$ROOT/nodump-compile.err" && NODUMP_CC="$NODUMP_SO"
+elif command -v gcc >/dev/null 2>&1; then
+  gcc -shared -fPIC "$HERE/nodump.c" -o "$NODUMP_SO" 2>"$ROOT/nodump-compile.err" && NODUMP_CC="$NODUMP_SO"
+fi
+if [ -n "$NODUMP_CC" ]; then echo "  nodump.so=$NODUMP_CC"; else echo "  nodump.so=<編譯失敗：$(cat "$ROOT/nodump-compile.err" 2>/dev/null | head -1)，4b 將 SKIP>"; fi
 
 cat > "$ROOT/stub.py" <<'PY'
 import json, sys, time, http.server
@@ -78,7 +87,7 @@ cd "$ROOT/proj" || exit 2
 echo "  stub=$OMMD_BASE_URL；HOME=$HOME；bin=$BINP；$(timeout 20 "$BIN" --version </dev/null 2>&1 | head -1)；strace=${STRACE:-無}"
 
 # ---- 共用函式 ----
-bg() { (timeout 30 "$BIN" --bg --name "$2" -p "$3" </dev/null >"$ROOT/$1.out" 2>"$ROOT/$1.err"); grep -o '^[0-9a-f]\{8\}$' "$ROOT/$1.err" | head -1; }
+bg() { local ldp=""; [ -n "${RUN_LD_PRELOAD:-}" ] && ldp="env LD_PRELOAD=$RUN_LD_PRELOAD"; (timeout 30 $ldp "$BIN" --bg --name "$2" -p "$3" </dev/null >"$ROOT/$1.out" 2>"$ROOT/$1.err"); grep -o '^[0-9a-f]\{8\}$' "$ROOT/$1.err" | head -1; }
 rec() { ls "$BGDIR"/*.json 2>/dev/null | while read -r f; do [ "$(jq -r .short_id "$f")" = "$1" ] && echo "$f"; done | head -1; }
 field() { local f; f=$(rec "$1"); [ -n "$f" ] && jq -r ".$2 // empty" "$f"; }
 agline() { timeout 20 "$BIN" agents </dev/null 2>&1 | head -200 | grep -m1 "ID: $1"; }
@@ -99,10 +108,13 @@ mkrec() {
   echo "$sid"
 }
 # 執行 ommd 子命令；有 strace 時記錄 kill/tgkill 系統呼叫到 $ROOT/<tag>.strace
+# RUN_LD_PRELOAD 設定時以 LD_PRELOAD 執行（D-071 4b 用 nodump 讓 strace 可讀 /proc/pid/exe）
 run() {
   local tag=$1; shift
-  if [ -n "$STRACE" ]; then timeout 40 "$STRACE" -qq -e trace=kill,tgkill -e signal=none -o "$ROOT/$tag.strace" "$BINP" "$@" </dev/null 2>&1 | head -20
-  else timeout 40 "$BIN" "$@" </dev/null 2>&1 | head -20; fi
+  local ldp=""
+  [ -n "${RUN_LD_PRELOAD:-}" ] && ldp="env LD_PRELOAD=$RUN_LD_PRELOAD"
+  if [ -n "$STRACE" ]; then timeout 40 $ldp "$STRACE" -qq -e trace=kill,tgkill -e signal=none -o "$ROOT/$tag.strace" "$BINP" "$@" </dev/null 2>&1 | head -20
+  else timeout 40 $ldp "$BIN" "$@" </dev/null 2>&1 | head -20; fi
 }
 # strace 內實際送出的 SIGTERM/SIGKILL（排除 kill(…,0) 探測）
 sigs() { [ -f "$ROOT/$1.strace" ] && grep -E 'kill\(' "$ROOT/$1.strace" | grep -E 'SIGTERM|SIGKILL' | sed 's/^[0-9]* *//' | sort -u | tr -s ' ' | tr '\n' ';' | grep . || echo "無 SIGTERM/SIGKILL"; } 
@@ -180,14 +192,21 @@ if grep -q "Status: exited" <<<"$A4" && grep -q "^Stopped session $P4 (process w
   ok 4a "無 pid_start、exe（$(readlink /proc/$X/exe)）≠ ommd：agents 顯示 exited、stop 不送訊號，sleep $X 存活"
 else ng 4a "舊格式紀錄 exe 不符仍送訊號或誤判 running"; fi
 # 4b 正向：真實執行中會話刪掉 pid_start（模擬升級前紀錄）→ exe 相符 → stop 能終止
-L=$(bg l1 qa071legacy "D071-SLOW-LEGACY"); wait_status "$L" running 20
-LF=$(rec "$L"); LPID=$(field "$L" pid); LW=$(pgrep -f -- 'D071-SLOW-LEGACY' | grep -vx "$LPID" | tr '\n' ' ')
-LEXE=$(readlink /proc/$LPID/exe); jq 'del(.pid_start)' "$LF" > "$ROOT/l.json" && cat "$ROOT/l.json" > "$LF"
-A4b=$(agline "$L"); O4b=$(run stop4b stop "$L"); sleep 0.5
-LWb=$(pgrep -f -- 'D071-SLOW-LEGACY' | tr '\n' ' ')
-echo "  舊格式真實會話 $L（pid=$LPID exe=$LEXE）agents：$A4b；stop：$O4b；訊號：$(sigs stop4b)；supervisor alive=$(alive "$LPID" && echo yes || echo no)；殘留 worker=[$LWb]"
-if grep -q "Status: running" <<<"$A4b" && grep -q "^Stopped session $L$" <<<"$O4b" && ! alive "$LPID" && [ -z "$LWb" ]; then
-  ok 4b "無 pid_start 但 exe＝ommd：agents 顯示 running、stop 終止 supervisor $LPID 與 worker [$LW]"
-else ng 4b "舊格式且 exe 相符的會話未被終止"; fi
+# D-187 non-dumpable：須以 LD_PRELOAD nodump 讓 strace 與 /proc/pid/exe 可用；無 cc 則 SKIP
+if [ -z "$NODUMP_CC" ]; then
+  skip 4b "無 cc，nodump.so 未編譯，D-187 non-dumpable 環境下 4b 無法重現"
+else
+  RUN_LD_PRELOAD="$NODUMP_CC"
+  L=$(bg l1 qa071legacy "D071-SLOW-LEGACY"); wait_status "$L" running 20
+  LF=$(rec "$L"); LPID=$(field "$L" pid); LW=$(pgrep -f -- 'D071-SLOW-LEGACY' | grep -vx "$LPID" | tr '\n' ' ')
+  LEXE=$(readlink /proc/$LPID/exe); jq 'del(.pid_start)' "$LF" > "$ROOT/l.json" && cat "$ROOT/l.json" > "$LF"
+  A4b=$(agline "$L"); O4b=$(run stop4b stop "$L"); sleep 0.5
+  RUN_LD_PRELOAD=""
+  LWb=$(pgrep -f -- 'D071-SLOW-LEGACY' | tr '\n' ' ')
+  echo "  舊格式真實會話 $L（pid=$LPID exe=$LEXE）agents：$A4b；stop：$O4b；訊號：$(sigs stop4b)；supervisor alive=$(alive "$LPID" && echo yes || echo no)；殘留 worker=[$LWb]"
+  if grep -q "Status: running" <<<"$A4b" && grep -q "^Stopped session $L$" <<<"$O4b" && ! alive "$LPID" && [ -z "$LWb" ]; then
+    ok 4b "無 pid_start 但 exe＝ommd：agents 顯示 running、stop 終止 supervisor $LPID 與 worker [$LW]"
+  else ng 4b "舊格式且 exe 相符的會話未被終止"; fi
+fi
 
 exit $fail

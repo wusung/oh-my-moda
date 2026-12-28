@@ -33,3 +33,10 @@
 - 等待 merge-guard、CI、review 通過後由 pr-merge.sh 合併（不自行 gh）。
 - 本單無 lead 待辦。**Done：** STALE 稽核確認完成，REGRESS-baseline-dedup-qa 等待 PR 合併。
 
+
+### lead 裁決（2026-12-28 18:50，推進器稽核 STALE）：撤下，不續做
+- **事實：** PR #864 於 2026-12-28 18:35 關閉、未合併。關閉理由已對照程式碼，屬實：分支把「前一份已 FAIL 就略過」移到 `regress_line.py regressed` 之前，會漏報真正的退步。另外，此類分支改 `scripts/` 過不了 merge-guard，在原分支重推也不會通過。
+- **backlog：** 沒有這個 ID 的列，不需要改狀態；理由寫在本單。
+- **後續：** 重複開單的問題仍在，改交 coordinator：/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-dedup-ticket-coordinator.md。SA-065 的原因標註已在 main（`8658faa2e`），不受影響。
+- **封存：** PR 紀錄與退回單移到 `handoff/archive/`，不再派修。分支與 worktree 保留。
+- **Done：** 本單結案為**取消**，不重派（使用者 2026-12-28 18:52 確認）。rel-swe-20262491 由推進器依停放標記關閉分頁。

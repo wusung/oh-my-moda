@@ -6,6 +6,9 @@ mod entry;
 pub use defaults::default_auto_mode_settings;
 pub use entry::{AutoModeEntry, AutoModeRule};
 
+mod resolve;
+pub use resolve::CustomRules;
+
 /// Auto mode 設定區段（對應 settings 檔的 `autoMode` 鍵）。
 ///
 /// 各分類為 Claude Code 格式的自然語言字串陣列；舊版 struct 元素相容讀入（D-044）。
@@ -25,6 +28,18 @@ pub struct AutoModeSettings {
 pub const CATEGORIES: [&str; 4] = ["environment", "allow", "soft_deny", "hard_deny"];
 
 impl AutoModeSettings {
+    /// 依鍵名取分類的規則；沒設定時為空。
+    pub fn category(&self, key: &str) -> &[AutoModeEntry] {
+        let slot = match key {
+            "environment" => &self.environment,
+            "allow" => &self.allow,
+            "soft_deny" => &self.soft_deny,
+            "hard_deny" => &self.hard_deny,
+            _ => return &[],
+        };
+        slot.as_deref().unwrap_or_default()
+    }
+
     /// 依鍵名取分類的可變參照。
     fn category_mut(&mut self, key: &str) -> Option<&mut Option<Vec<AutoModeEntry>>> {
         match key {

@@ -26,7 +26,7 @@
 **Steps:** 編號步驟；每步寫「用哪個 tool、對哪個絕對路徑、做什麼、完成的證據」
 1. Read <絕對路徑> offset N limit M
 2. Edit 同檔：old_string 從步驟 1 的 Read 輸出逐字複製 1～3 行
-3. Bash：git -C <worktree> commit -m "<TaskID>: <說明>" -- <檔案…>，貼真實輸出（commit 前先在 worktree 的 oh-my-moda/ 跑 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 都通過；CI 仍為最終判定）
+3. Bash：git -C <worktree> commit -m "<TaskID>: <說明>" -- <檔案…>，貼真實輸出（commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS；本機不跑 cargo，全套由 CI 跑）
 **Notes:** 不要載入任何 skill（本 skill oh-my-moda-workflow、rust-build-hygiene 例外）
 
 ## Reply

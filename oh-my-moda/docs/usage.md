@@ -68,6 +68,16 @@ v0.11.0 起，`sandbox.enabled: true` 時，Linux 與 WSL2 上的 Bash 命令在
 - **`disallowedTools` 各層聯集**：任一層禁用，該工具就禁用；managed 寫 `[]` 不會解除使用者或專案的禁用。
 - 以上不是安全邊界：沙箱只涵蓋 Bash 命令，本節所述的合併規則只決定設定如何疊加。
 
+### `auto-mode reset`：只動使用者層設定檔
+
+`ommd auto-mode reset` 只從使用者層設定檔（`~/.ommd/settings.*` 優先、`~/.claude/settings.*` 後援；json/yaml/yml）移除 `autoMode` 區段，並重設為預設：
+
+- **權限**：重寫後檔案權限與原檔相同。暫存檔在建立時即鎖定與原檔相同的權限，不先寫入再改權限。
+- **符號連結**：寫入連結指向的實際檔案，連結本身保留；暫存檔放在實際檔案的目錄。
+- **YAML**：檔案含 `autoMode` 且有 `#` 註解時，不改任何檔，列出檔案路徑並請使用者手動移除，以非零結束碼結束；字串值裡的 `#` 不視為註解。
+- **先檢查再寫**：所有檔案檢查完才開始寫入；任何一檔不能處理時，全部不改。
+- **`--settings`**：指向使用者層檔案時視為使用者檔（重置並移除其 `autoMode`，不再印「仍然有效」），比對時解析符號連結與相對路徑。managed 與其他 `--settings` 永不作為重置目標，其規則重置後仍然有效。
+
 ## 專案 `.mcp.json` 伺服器的核准
 
 專案的 `.mcp.json` 會指定要執行的命令，因此每個伺服器都要由使用者核准才會載入。
@@ -242,6 +252,8 @@ v0.11.0 起，ommd 專有的 `fs` 工具已移除，主會話與子代理都不�
 顏色依「[顏色](#顏色)」一節的規則。沒有顏色時仍以 `+`、`-` 分辨增刪。終端不是 UTF-8 時，`●`、`⎿`、`…` 改為 `*`、`|`、`...`。
 
 這裡只影響畫面。送給模型的結果、會話紀錄，以及 `-p` 與 `--output-format` 的輸出不變。
+
+> v0.11.0 起。`stream-json` 輸出下，主對話的工具每執行滿 30 秒會多送一則 `tool_progress` 事件（`heartbeat: true`），`tool_use_id` 為 `<工具呼叫 id>-heartbeat-<n>`，`parent_tool_use_id` 為該工具呼叫 id；工具結束後停止，30 秒內結束的不送。subagent 內部的工具不送心跳（D-111）。間隔可用 `OMMD_TOOL_HEARTBEAT_MS` 環境變數覆寫（僅測試用，正式預設 30 秒）。subagent 因 API 錯誤等待重試前會多送一則不含 `heartbeat` 的 `tool_progress`，`tool_name` 為 `Agent`，並含 `subagent_retry`（`agent_id`、`attempt`、`max_retries`、`retry_delay_ms`、`error_status`、`error_category`）；重試恢復後再送一則同 `parent_tool_use_id`、不含 `subagent_retry` 的 `tool_progress`（D-111）。
 
 ## 互動模式的訊息與底部區
 

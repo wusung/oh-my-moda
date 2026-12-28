@@ -269,6 +269,27 @@ def ac14b():
     rec("AC-307-14b", ok and shown, "子代理呼叫 MCP 工具：全部參數可見", "提示出現=%s；子代理的工具結果=%r" % (ok, trs[:160]))
 
 # ===== AC-15：拒絕後的 tool_result／stdout／stderr／log 不含參數值（-p） =====
+# ===== AC-14c（D-293）：子代理連續遞迴呼叫 Agent，須有巢狀深度上限，不得 signal 6 =====
+def resp_agent_deep(r):
+    """stub 每次皆回 Agent；若本則使用者訊息已含 tool_result（上層已回結果或錯誤），則收斂，不再遞迴。"""
+    if any(isinstance(b, dict) and b.get("type") == "tool_result" for b in (r.get("last") or [])):
+        resp_agent_deep.done += 1
+        return {"text": "SUB-DONE-DEEP-%d" % resp_agent_deep.done}
+    resp_agent_deep.calls += 1
+    return {"tool": "Agent", "input": {"description": "deep-%d" % resp_agent_deep.calls, "prompt": "call Agent again immediately", "subagent_type": "general-purpose"}}
+resp_agent_deep.calls = 0
+resp_agent_deep.done = 0
+
+def ac14c():
+    c = Case("a14c", responder=resp_agent_deep, settings=MCP_SET, setup=mcp_setup(), wait=30)
+    c.run("--permission-mode", "bypassPermissions", "-p", "go", t=90)
+    trs = c.results
+    err_trs = [b for b in trs if b.get("is_error")]
+    txt = (c.out + c.err)
+    crashed = ("overflowed its stack" in txt) or ("signal 6" in txt) or ("stack overflow" in txt.lower())
+    ok = (c.rc == 0) and (not crashed) and len(err_trs) >= 1
+    rec("AC-307-14c", ok, "子代理連續遞迴呼叫 Agent：上限處回工具錯誤（is_error=%d 筆）、行程 rc=%s 正常結束、無 signal 6／stack overflow；stderr 尾=%s" % (len(err_trs), c.rc, one(txt[-300:], 200)))
+
 def ac15():
     M = "SECRETMARK15"
     c = Case("a15p", script([(MCP, {"a": M}), ("write", {"path": "w15.txt", "content": M + "\n"})]), env={"OMMD_TRUST_WORKSPACE": "1"}, user=json.dumps(MCP_SET))
@@ -375,7 +396,7 @@ def ac22():
     rec("AC-307-22", ok and omit and kinds == ["UP", "START", "NOT"] and qi == seq[-1] + 1, "1 個 1,200 行與 1 個 900 行：同時有省略行與三行提示，順序 FR-307-09、15、08 後接問題（順序=%s）" % kinds, "")
 
 # ===== 執行（最多 P 個同時） =====
-JOBS = [ac01, ac02, ac03, ac04, ac05, ac06, ac07, ac08, ac09, ac10, ac11, ac12, ac13, ac14, ac14b, ac15, ac16, ac17, ac18, ac19, ac20, ac21, ac22]
+JOBS = [ac01, ac02, ac03, ac04, ac05, ac06, ac07, ac08, ac09, ac10, ac11, ac12, ac13, ac14, ac14b, ac14c, ac15, ac16, ac17, ac18, ac19, ac20, ac21, ac22]
 import concurrent.futures as cf
 with cf.ThreadPoolExecutor(P) as ex:
     futs = {ex.submit(j): j.__name__ for j in JOBS}

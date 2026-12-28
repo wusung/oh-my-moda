@@ -45,7 +45,7 @@ mod unix {
     use std::fs::{File, OpenOptions};
     use std::io::{Read, Write};
     use std::os::unix::fs::OpenOptionsExt;
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
     use std::sync::{Arc, Mutex};
 
     pub(super) fn start(args: &Args) {
@@ -100,7 +100,7 @@ mod unix {
         let _ = store.save(&record);
         let log = Arc::new(Mutex::new(log));
         let exe = std::env::current_exe().unwrap_or_else(|_| "ommd".into());
-        let mut cmd = Command::new(exe);
+        let mut cmd = oh_my_moda_config::env::subprocess::ommd_self_command(exe);
         super::super::trust::link_child(&mut cmd, super::super::trust::WORKER_ENV, &record.id, store);
         let spawned = cmd
             .args(std::env::args().skip(1))

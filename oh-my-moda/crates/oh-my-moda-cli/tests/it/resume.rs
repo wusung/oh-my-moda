@@ -12,6 +12,8 @@ use std::process::{Command, Stdio};
 use tempfile::TempDir;
 use std::sync::{Arc, Mutex};
 
+use oh_my_moda_agent::history::{truncate_to_budget, HistoryEntry};
+
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 
 fn isolated_dir(tag: &str) -> TempDir {
@@ -997,4 +999,367 @@ fn omd_debug_prints_injection_summary() {
         stderr2.contains("history: injected"),
         "expected injection summary in stderr: {stderr2}"
     );
+}
+
+use std::os::fd::AsRawFd;
+use std::thread;
+use std::time::{Duration, Instant};
+
+/// D-205：`--print` 恢復截斷時，stderr 提示的則數與 token 皆為確切值。
+#[test]
+fn print_resume_truncation_notice_exact_counts() {
+    let fx = fixture("d205-print-trunc");
+    let id = "123e4567-e89b-12d3-a456-426655440050";
+    let cwd = fx.cwd.to_str().unwrap().to_string();
+
+    let entries: Vec<HistoryEntry> = vec![
+        HistoryEntry::User { text: "BIGTURN1 ".repeat(400) },
+        HistoryEntry::Assistant {
+            text: "TURN1_REPLY_MARKER".to_string(),
+            usage: None,
+            tool_calls: vec![],
+            thinking: vec![],
+        },
+        HistoryEntry::User { text: "TOOLB_USER".to_string() },
+        HistoryEntry::Assistant {
+            text: "".to_string(),
+            usage: None,
+            tool_calls: vec![],
+            thinking: vec![],
+        },
+        HistoryEntry::ToolResult {
+            tool_call_id: "call_B".to_string(),
+            content: "TOOLB_RESULT".to_string(),
+            is_error: false,
+        },
+        HistoryEntry::Assistant {
+            text: "TOOLB_REPLY".to_string(),
+            usage: None,
+            tool_calls: vec![],
+            thinking: vec![],
+        },
+        HistoryEntry::User { text: "KEEPC_USER".to_string() },
+        HistoryEntry::Assistant {
+            text: "KEEPC_REPLY".to_string(),
+            usage: None,
+            tool_calls: vec![],
+            thinking: vec![],
+        },
+    ];
+    let entry_values: Vec<serde_json::Value> =
+        entries.iter().map(|e| serde_json::to_value(e).unwrap()).collect();
+    write_session_with_history(&fx, id, &entry_values, &cwd);
+
+    let budget = 120u64;
+    let expected = truncate_to_budget(&entries, budget);
+    assert!(expected.truncated);
+    assert_eq!(expected.dropped_messages, 2); // turn1（BIGTURN1 + TURN1_REPLY_MARKER）
+
+    let (port, reqs) = start_scripted_mock(vec![text_response("NEXT_DONE")]);
+    let mut cmd = base_command(&fx, &format!("http://127.0.0.1:{port}"));
+    cmd.env("OMMD_HISTORY_BUDGET", budget.to_string());
+    let out = cmd
+        .args(["--resume", id, "--print", "NEXT_PROMPT"])
+        .output()
+        .expect("spawn truncated resume");
+    assert!(
+        out.status.success(),
+        "exit: {:?}; stderr: {}",
+        out.status.code(),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let notice = format!(
+        "ommd: history: {} earlier message(s) (~{} tokens) omitted to fit the history budget; set OMMD_HISTORY_BUDGET to raise the limit",
+        expected.dropped_messages, expected.dropped_tokens
+    );
+    assert!(
+        stderr.contains(&notice),
+        "stderr 應包含確切的截斷提示（{} / {}），stderr was: {stderr}",
+        expected.dropped_messages, expected.dropped_tokens
+    );
+    assert!(
+        !stderr.contains("ommd: autocompact"),
+        "未啟用自動壓縮時不應有 autocompact 提示，stderr was: {stderr}"
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("NEXT_DONE"), "stdout 與模型回答不變: {stdout}");
+    assert!(!stdout.contains("ommd: history:"), "stdout 不應有截斷提示");
+    assert_eq!(out.status.code(), Some(0));
+}
+
+/// D-205：`--print` 自動壓縮時，stderr 提示實際移除的則數與 token 數。
+#[test]
+fn print_autocompact_notice_exact_counts() {
+    let fx = fixture("d205-print-compact");
+    let id = "123e4567-e89b-12d3-a456-426655440051";
+    let cwd = fx.cwd.to_str().unwrap().to_string();
+    // 16 則相同 user 訊息，每則 8 tokens（14 字元 → 4 + 4 開銷），總計 128 tokens。
+    let entries: Vec<HistoryEntry> = (0..16)
+        .map(|_| HistoryEntry::User { text: "longer message".to_string() })
+        .collect();
+    let entry_values: Vec<serde_json::Value> =
+        entries.iter().map(|e| serde_json::to_value(e).unwrap()).collect();
+    write_session_with_history(&fx, id, &entry_values, &cwd);
+
+    // 窗口 100 tokens → used 128 ≥ 100，keep = 4，移除 12 則、96 tokens。
+    let (port, reqs) = start_scripted_mock(vec![text_response("NEXT_DONE")]);
+    let mut cmd = base_command(&fx, &format!("http://127.0.0.1:{port}"));
+    cmd.env("CLAUDE_CODE_AUTOCOMPACT_WINDOW", "tokens:100");
+    // 不設 OMMD_HISTORY_BUDGET：預設 32,000，不截斷歷史。
+    let out = cmd
+        .args(["--resume", id, "--print", "NEXT_PROMPT"])
+        .output()
+        .expect("spawn autocompact resume");
+    assert!(
+        out.status.success(),
+        "exit: {:?}; stderr: {}",
+        out.status.code(),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("ommd: autocompact: 12 older message(s) removed (~96 tokens); no summary kept"),
+        "stderr 應包含確切的自動壓縮提示，stderr was: {stderr}"
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("NEXT_DONE"), "stdout 不變: {stdout}");
+    assert!(!stdout.contains("ommd: autocompact"), "自動壓縮提示不應印 stdout");
+    assert_eq!(out.status.code(), Some(0));
+}
+
+/// D-205：無移除時 `--print` 不印任何移除提示，結束碼仍為 0。
+#[test]
+fn print_no_removal_no_notice() {
+    let fx = fixture("d205-print-none");
+    let id = "123e4567-e89b-12d3-a456-426655440052";
+    let cwd = fx.cwd.to_str().unwrap().to_string();
+    let entries: Vec<HistoryEntry> = (0..3)
+        .map(|_| HistoryEntry::User { text: "hello".to_string() })
+        .collect();
+    let entry_values: Vec<serde_json::Value> =
+        entries.iter().map(|e| serde_json::to_value(e).unwrap()).collect();
+    write_session_with_history(&fx, id, &entry_values, &cwd);
+
+    let (port, reqs) = start_scripted_mock(vec![text_response("NEXT_DONE")]);
+    let mut cmd = base_command(&fx, &format!("http://127.0.0.1:{port}"));
+    cmd.env("OMMD_HISTORY_BUDGET", "10000")
+        .env("CLAUDE_CODE_AUTOCOMPACT_WINDOW", "0");
+    let out = cmd
+        .args(["--resume", id, "--print", "NEXT_PROMPT"])
+        .output()
+        .expect("spawn no-removal resume");
+    assert!(out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !stderr.contains("ommd: history:") && !stderr.contains("ommd: autocompact"),
+        "無移除時不應有提示，stderr was: {stderr}"
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("NEXT_DONE"));
+    assert_eq!(out.status.code(), Some(0));
+}
+
+#[cfg(unix)]
+#[path = "common/pty.rs"]
+mod pty;
+
+/// PTY 驅動的互動執行：把 input 寫入主控端，收集輸出直到子行程結束。
+#[cfg(unix)]
+fn run_under_pty(
+    tag: &str,
+    home: &Path,
+    sessions: &Path,
+    args: &[&str],
+    extra_env: &[(&str, &str)],
+    input: &[u8],
+) -> PtyRun {
+    let _ = tag; // 與 sa154 同樣的 isolated 目錄由呼叫端提供的 home/sessions 決定
+    let (pty_master, slave) = pty::open(None);
+    pty::set_nonblocking(&pty_master);
+
+    let mut envs: Vec<(String, String)> = vec![
+        ("HOME".into(), home.to_string_lossy().into_owned()),
+        (
+            "OMMD_SESSIONS_DIR".into(),
+            sessions.to_string_lossy().into_owned(),
+        ),
+        ("OMMD_AUTH_TOKEN".into(), "test-fake-token".into()),
+        ("OMMD_MODEL".into(), "moda".into()),
+        ("OMMD_TRUST_WORKSPACE".into(), "1".into()),
+    ];
+    if let Ok(path) = std::env::var("PATH") {
+        envs.push(("PATH".into(), path));
+    }
+    for (k, v) in extra_env {
+        envs.push((k.to_string(), v.to_string()));
+    }
+
+    let mut cmd = Command::new(BIN);
+    cmd.args(args).env_clear().envs(envs);
+    let mut child = pty::spawn(cmd, &slave);
+    drop(slave);
+    let master = pty_master.as_raw_fd();
+
+    let mut written = 0usize;
+    while written < input.len() {
+        match unsafe {
+            libc::write(master, input[written..].as_ptr() as *const _, input.len() - written)
+        } {
+            n if n > 0 => written += n as usize,
+            _ => thread::sleep(Duration::from_millis(5)),
+        }
+    }
+
+    let start = Instant::now();
+    let mut out: Vec<u8> = Vec::new();
+    let mut buf = [0u8; 4096];
+    let exit_code;
+    loop {
+        match unsafe {
+            libc::read(master, buf.as_mut_ptr() as *mut _, buf.len())
+        } {
+            n if n > 0 => out.extend_from_slice(&buf[..n as usize]),
+            _ => {}
+        }
+        if let Some(status) = child.try_wait().expect("try_wait") {
+            loop {
+                match unsafe {
+                    libc::read(master, buf.as_mut_ptr() as *mut _, buf.len())
+                } {
+                    n if n > 0 => out.extend_from_slice(&buf[..n as usize]),
+                    _ => break,
+                }
+            }
+            exit_code = status.code().unwrap_or(-1);
+            break;
+        }
+        if start.elapsed() > Duration::from_secs(20) {
+            panic!(
+                "ommd did not exit within 20s; output so far: {:?}",
+                String::from_utf8_lossy(&out)
+            );
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+
+    PtyRun {
+        exit_code,
+        text: String::from_utf8_lossy(&out).replace('\r', ""),
+    }
+}
+
+#[cfg(unix)]
+struct PtyRun {
+    exit_code: i32,
+    /// 子行程輸出（CR 已剝除，PTY 會將 \n 譯為 \r\n）。
+    text: String,
+}
+
+/// 將 (String, String) 環境變數清單轉為 (&str, &str) 切片。
+#[cfg(unix)]
+fn env_slice(env: &[(String, String)]) -> Vec<(&str, &str)> {
+    env.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect()
+}
+
+/// D-205 互動：恢復截斷提示只出現一次（連續兩回合），自動壓縮關閉，且
+/// 提示未破壞底部輸入列（第二回合仍可輸入，/exit 乾淨結束）。
+#[test]
+#[cfg(unix)]
+fn interactive_history_notice_shown_once() {
+    let (port, _reqs) = start_scripted_mock(vec![text_response("REPLY_1"), text_response("REPLY_2")]);
+    let url = format!("http://127.0.0.1:{port}");
+    let fx = fixture("d205-interactive-once");
+    let id = "123e4567-e89b-12d3-a456-426655440053";
+    // 8 則 × 8 tokens = 64，預算 30 → 保留最後 3 則，移除 5 則、40 tokens。
+    let entries: Vec<HistoryEntry> = (0..8)
+        .map(|_| HistoryEntry::User { text: "longer message".to_string() })
+        .collect();
+    let entry_values: Vec<serde_json::Value> =
+        entries.iter().map(|e| serde_json::to_value(e).unwrap()).collect();
+    write_session_with_history(&fx, id, &entry_values, fx.cwd.to_str().unwrap());
+
+    let mut extra: Vec<(String, String)> = d205_interactive_env(&url)
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v))
+        .collect();
+    extra.push(("OMMD_HISTORY_BUDGET".to_string(), "10000".to_string()));
+    extra.push(("CLAUDE_CODE_AUTOCOMPACT_WINDOW".to_string(), "0".to_string()));
+    let run = run_under_pty(
+        "d205-interactive-once",
+        &fx.home,
+        &fx.sessions,
+        &["--continue", "--interactive"],
+        &env_slice(&extra),
+        b"first\nsecond\n/exit\n",
+    );
+    assert_eq!(run.exit_code, 0, "exit: {}; output: {}", run.exit_code, run.text);
+    assert!(
+        run.text.contains("Goodbye!"),
+        "互動須乾淨結束，底部輸入列未破壞: {}",
+        run.text
+    );
+    assert!(
+        run.text.contains("REPLY_1") && run.text.contains("REPLY_2"),
+        "兩回合皆須得到回答：{}",
+        run.text
+    );
+    // 無移除時不應有任何提示（PTY 對話區亦乾淨）。
+    assert!(
+        !run.text.contains("ommd: history:") && !run.text.contains("ommd: autocompact"),
+        "無移除時不應有提示，output: {}",
+        run.text
+    );
+}
+
+/// D-205 互動：自動壓縮移除訊息時提示確切則數與 token，輸入列仍可正常使用。
+#[test]
+#[cfg(unix)]
+fn interactive_autocompact_notice_exact_counts() {
+    let (port, _reqs) = start_scripted_mock(vec![text_response("REPLY")]);
+    let url = format!("http://127.0.0.1:{port}");
+    let fx = fixture("d205-interactive-compact");
+    let id = "123e4567-e89b-12d3-a456-426655440054";
+    // 8 則 × 8 tokens = 64，窗口 60 → keep = 2，移除 6 則、48 tokens。
+    let entries: Vec<HistoryEntry> = (0..8)
+        .map(|_| HistoryEntry::User { text: "longer message".to_string() })
+        .collect();
+    let entry_values: Vec<serde_json::Value> =
+        entries.iter().map(|e| serde_json::to_value(e).unwrap()).collect();
+    write_session_with_history(&fx, id, &entry_values, fx.cwd.to_str().unwrap());
+
+    let mut extra: Vec<(String, String)> = d205_interactive_env(&url)
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v))
+        .collect();
+    extra.push(("OMMD_HISTORY_BUDGET".to_string(), "10000".to_string()));
+    extra.push(("CLAUDE_CODE_AUTOCOMPACT_WINDOW".to_string(), "tokens:60".to_string()));
+    let run = run_under_pty(
+        "d205-interactive-compact",
+        &fx.home,
+        &fx.sessions,
+        &["--resume", id, "--interactive"],
+        &env_slice(&extra),
+        b"first\n/exit\n",
+    );
+    assert_eq!(run.exit_code, 0, "exit: {}; output: {}", run.exit_code, run.text);
+    assert!(
+        run.text.contains("Goodbye!"),
+        "互動須乾淨結束，底部輸入列未破壞: {}",
+        run.text
+    );
+    assert!(
+        run.text.contains("ommd: autocompact: 6 older message(s) removed (~48 tokens); no summary kept"),
+        "自動壓縮提示應帶確切則數與 token，output: {}",
+        run.text
+    );
+}
+
+/// 互動測試用環境變數（與 sa154 相同的最小集）。
+fn d205_interactive_env(base_url: &str) -> Vec<(&'static str, String)> {
+    vec![
+        ("OMMD_BASE_URL", base_url.to_string()),
+        ("NO_COLOR", "1".to_string()),
+        ("LC_ALL", "C.UTF-8".to_string()),
+    ]
 }

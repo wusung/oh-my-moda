@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 /// Upper bound for the connection attempt (NFR-041-01: ≤ 2 seconds).
@@ -77,7 +77,7 @@ enum LaunchOutcome {
 /// (open this project in the IDE). Waits at most CONNECT_TIMEOUT for the
 /// child to exit; a long-running IDE is reported as launched, not killed.
 fn launch_ide(bin: &str, cwd: &Path) -> std::io::Result<LaunchOutcome> {
-    let mut child = Command::new(bin)
+    let mut child = oh_my_moda_config::env::subprocess::sensitive_command(bin)
         .arg(cwd)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

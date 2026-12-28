@@ -23,6 +23,18 @@ deny() { hook_deny herdr-prompt "$1" "$cmd" "$2"; }   # <類別> <理由>
 . /home/ubuntu/Workspace/oh-my-moda/scripts/lib-roles.sh
 TABOK=" ${!RESIDENT[*]} platform review qa watchdog swe-ommd rel-triage rel-pm "
 tab_ok() { [[ $1 =~ ^(rel-)?swe-[0-9]+$ || $TABOK == *" $1 "* ]]; }
+# worktree 佔用檢查（共用函式，與 scripts/py/wt_in_use.py 同一套判準）：tab create --cwd 指向一個已有 agent 在使用的 worktree 時擋下，避免兩個 agent 同時改同一個 worktree（SWE-FIX-ommd-worktree）
+check_wt_in_use() { # <cwd>：worktree 已有 agent 在用 → 擋 tab create；錯誤時 fail-closed
+  local cw=$1 ui rc
+  [ -n "$cw" ] || return 0
+  case "$cw" in "$ROOT-wt"/*|"$ROOT-wt") ;; *) return 0 ;; esac
+  ui=$(python3 -I "$ROOT/scripts/py/wt_in_use.py" --root "$ROOT" "$cw" "" 2>&1); rc=$?
+  # wt_in_use.py 契約：rc 0＝被佔用（印原因）、rc 1＝可用
+  if [ "$rc" -eq 0 ]; then
+    deny wt-in-use "已攔截：worktree $cw 已有 agent 在使用（原因：${ui:-unknown}），請改用現有 tab 或等待釋放。"
+  fi
+  return 0
+}
 TABMSG="tab label 只能是 swe-<數字>（用 lib-roles.sh next_n swe 取號）、rel-swe-<數字>（出版線修正，同樣 next_n swe 取號）、swe-ommd 或常駐／臨時角色（${TABOK# }）——skill reference/roles.md「swe 開 tab」；非規定命名的 tab 不計入名額、推進器也無法核對事實。"
 tab_of_pane() { local t; t=$(command herdr pane list --workspace "${HERDR_WORKSPACE_ID:-wD}" 2>/dev/null | jq -r --arg p "$1" '[.result.panes[]|select(.pane_id==$p)][0].tab_id // empty'); [ -n "$t" ] && command herdr tab list --workspace "${HERDR_WORKSPACE_ID:-wD}" 2>/dev/null | jq -r --arg t "$t" '[.result.tabs[]|select(.tab_id==$t)][0].label // empty'; }
 check_cap() { # <label>：在同一把鎖內檢查並預約名額（swe_slot.py），推進器同時開 tab 也不會超過上限
@@ -30,8 +42,19 @@ check_cap() { # <label>：在同一把鎖內檢查並預約名額（swe_slot.py�
   # 先以 CAP-1 預約名額：成功則允許，最後一格保留給待處理的 Redo，無需調用 redo_next（避免 herdr tab create 超過 hook 10s 上限；redo_next 僅於最後一格已滿時才調用）
   n=$(swe_slot "$1" $((CAP - 1))) && return
   [[ $n == "SWE-SLOT FULL "* ]] || deny swe-slot-fail "已攔截：swe 名額檢查失敗：$n（不是名額已滿）。請回報 coordinator 修正，不要當成名額已滿而等待。"
-  # CAP-1 已滿：最後一格可能仍可使用，但要先確認沒有待處理的 Redo（redo_next 僅在此處調用，不在平常路徑上）
-  r=$(redo_next 2>/dev/null)
+  # CAP-1 已滿：最後一格可能仍可使用。優先讀取推進器巡檢快取（幾分鐘內），避免每次 tab create 都呼叫 redo_next（16.9 s > hook 10s）；
+  #   快取沒有或過期時才呼叫 redo_next（HOOK-tab-create-last-slot）。
+  r=""; hit=""
+  if [ -f "$COORD/.pump/redo-next.ts" ]; then
+    read -r ts rn < "$COORD/.pump/redo-next.ts" 2>/dev/null || true
+    ts=${ts:-0}; rn=${rn:-}
+    now=$(date +%s)
+    case "$ts" in
+      ''|*[!0-9]*) ;;   # 時間欄不是數字：快取無效，重算
+      *) [ $((now - ts)) -le 300 ] 2>/dev/null && { r=$rn; hit=1; } ;;
+    esac
+  fi
+  [ -z "$hit" ] && r=$(redo_next 2>/dev/null)
   if [ -n "$r" ] && [ -z "$(redo_active 2>/dev/null)" ]; then
     deny swe-redo "已攔截：最後一個 swe 名額（使用中 $((CAP - 1))/$CAP）保留給待處理的 Redo $r，由推進器自動派工（skill reference/roles.md swe-N）。"
   fi
@@ -68,7 +91,8 @@ for ((k = 0; k < HCN; k++)); do
       check_label "$lb" "tab create"
       # 編號撞號（2026-12-19 triage 手開 swe-20261768 撞 SA-089 → ORPHAN）：開著的 tab 或其他 worktree 的分支已用同號 → 擋；判斷在 swe_tab_label.py（失敗 fail-closed）
       [[ $lb =~ ^(rel-)?swe-[0-9]+$ ]] && { r=$(herdr tab list --workspace $WS 2>/dev/null | python3 -I "$ROOT/scripts/py/swe_tab_label.py" --root "$ROOT" "$lb" "$cw" 2>&1) || deny swe-dup "${r:-已攔截：swe_tab_label.py 執行失敗，為安全起見擋下；請回報 coordinator 修 hook}"; }
-      check_slot "$lb" ;;
+      check_slot "$lb"
+      check_wt_in_use "$cw" ;;
     tab:rename)
       lb="${a[*]:3}"; check_label "$lb" "tab rename"; check_slot "$lb" ;;
     pane:run|pane:send-text)

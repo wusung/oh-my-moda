@@ -1,6 +1,7 @@
 use crate::*;
 use crate::commands::background::note_worker_conversation;
-use oh_my_moda_agent::tool::Tool;
+use oh_my_moda_agent::tool::{BashTool, Tool};
+use oh_my_moda_agent::tool::bash::tasks;
 use oh_my_moda_cli::pricing::{model_cost, ModelUsage};
 use oh_my_moda_config::model_pricing::ModelPricing;
 use std::sync::Arc;
@@ -44,6 +45,28 @@ fn read_stdin_replay(buf: &mut String) -> bool {
             eprintln!("ommd: error: failed to read stdin as UTF-8: {e}");
             std::process::exit(1);
         }
+    }
+}
+
+/// SA-191 point 12：`-p` 為無人值守，套用背景時限分級（bind_session
+/// 會從此 bash tool 讀取 unattended/text_prompt）。純文字 prompt 用 10
+/// 分鐘（text_prompt=true），stream-json 等用 30 分鐘（text_prompt=false）。
+/// 只在 Bash 工具已存在時更換設定，不把 Bash 加回被 --tools 限制移除的情境（lead 督導 C-9）。
+fn apply_print_background_tool(
+    print_agent: &mut Agent,
+    bare: bool,
+    active_session: &Option<Uuid>,
+    text_prompt: bool,
+) {
+    if let Some(id) = active_session {
+        print_agent.init_scratchpad(&id); // REQ-197-01：與逐字稿同 id
+    }
+    if print_agent.tools_mut().contains_key("bash") {
+        let mut bt = BashTool::new().with_unattended(true).with_text_prompt(text_prompt);
+        if bare {
+            bt = bt.with_bare();
+        }
+        print_agent.tools_mut().insert("bash".to_string(), Arc::new(bt));
     }
 }
 
@@ -151,7 +174,8 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         // BOOT-2: wire the tool loop based on effective tools configuration
         let model_name = crate::setup::model_unset::require_print_model(&print_settings, args.model.as_deref()).await; // D-064
         let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
-        let mut print_agent = Agent::new(print_model, print_settings.clone()).with_bare(args.bare); if let Some(id) = active_session { print_agent.init_scratchpad(&id); } // REQ-197-01：與逐字稿同 id
+        let mut print_agent = Agent::new(print_model, print_settings.clone()).with_bare(args.bare);
+        apply_print_background_tool(&mut print_agent, args.bare, &active_session, true);
         print_debug::handle(&prompt_text); print_output_style::handle(&prompt_text, &print_agent); print_permissions::handle(&prompt_text, &print_agent); // REQ-016 FR-016-06；REQ-075 FR-075-07；REQ-013 FR-013-05
         print_agent.set_forward_subagent_text(args.forward_subagent_text);
         // D-101：`-p`/`--print`（含 stream-json）亦載入 `--plugin-dir`/`--plugin-url`（CC parity）
@@ -184,16 +208,8 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
             }));
         }
         if output_format == "stream-json" {
-            let init = serde_json::json!({
-                "type": "system",
-                "subtype": "init",
-                "session_id": session_id_out,
-                "model": model_name,
-                "cwd": std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
-                "tools": crate::tools::init_tool_names(&print_agent),
-                "claude_code_version": ommd_version(),
-            });
-            println!("{}", init);
+            let init = stream_json_init(&session_id_out, &model_name, &print_agent);
+            println!("{}", init); oh_my_moda_agent::retry_event::enable(); // D-110
         }
         let make_result = |is_error: bool, subtype: &str, result_text: &str| -> serde_json::Value {
             let duration_ms = started.elapsed().as_millis() as u64;
@@ -226,10 +242,10 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         };
         let review_output = print_code_review::Output { format: output_format, session_id: &session_id_out, schema: schema.as_ref(), make_result: &make_result };
         print_code_review::handle(&prompt_text, args.disable_slash_commands, &print_agent, review_output).await; // D-138
-        match oh_my_moda_cli::turn_interrupt::run_agent_turn(&print_agent, vec![prompt_text], oh_my_moda_cli::turn_interrupt::session_key(active_session), false).await {
+        match oh_my_moda_cli::turn_interrupt::run_agent_turn(&print_agent, vec![prompt_text], true, oh_my_moda_cli::turn_interrupt::session_key(active_session), false).await {
             Ok(answer) => {
                 oh_my_moda_cli::json_schema::validate_output(schema.as_ref(), &answer);
-                unchecked_action::finish(output_format, &answer, &make_result); // REQ-124
+                unchecked_action::finish(output_format, &answer, &make_result).await; // REQ-124（等 Main 背景任務後再 exit）
             }
             Err(e) => {
                 let msg = crate::commands::setup_token::describe_model_error(&e, &print_settings);
@@ -255,7 +271,6 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         if args.disable_slash_commands {
             crate::workspace_trust::arg_errors::slash_commands_disabled();
         }
-
         // Handle VS Code Insiders built-in editor mode
         if args.vscode_insiders {
             // Use first positional argument as file path if provided
@@ -267,7 +282,6 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         let mut _stdin_consumed = false;
         // If we have a prompt from args, we don't need to read stdin for the prompt text
         let has_prompt_from_args = !args.prompt.join(" ").trim().is_empty();
-
         if args.replay_user_messages {
             // Replay the stdin user message back to stdout (--replay-user-messages, REQ-049).
             _stdin_consumed = read_stdin_replay(&mut stdin_input);
@@ -291,8 +305,10 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
                 apply_session_name(active_session, name);
             }
         }
-        let strict_mcp_config = args.strict_mcp_config; let is_teleport = args.teleport.is_some();
+        let strict_mcp_config = args.strict_mcp_config;
+        let is_teleport = args.teleport.is_some();
         interactive_loop(args, downloaded_plugin, mcp_config, strict_mcp_config, initial_prompt, active_session, is_teleport).await;
+        tasks::stop_all().await; // SA-191：互動離開停止背景任務
     }
 }
 
@@ -378,12 +394,30 @@ async fn handle_file_specs_cli(args: &Args) -> Result<(), String> {
     startup::process_file_specs(args.file.clone(), &settings).await.map_err(|e| e.to_string())
 }
 
+// REQ-035：`-p` stream-json `system/init` 列出所有已登記代理（內建＋自訂，AC-035-01）。
+fn stream_json_init(session_id: &str, model_name: &str, agent: &Agent) -> serde_json::Value {
+    serde_json::json!({
+        "type": "system",
+        "subtype": "init",
+        "session_id": session_id,
+        "model": model_name,
+        "cwd": std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
+        "tools": crate::tools::init_tool_names(agent),
+        "agents": agent.subagent_manager.agent_type_names(),
+        "claude_code_version": ommd_version(),
+    })
+}
+
 // REQ-213 / FR-213-01: 在 --print 路徑載入自定義代理類型（--agents/--agents-file）。
 // --agents-file 的讀檔錯誤與 JSON 解析錯誤須在 stderr 顯示明確錯誤，並使 --print 以非零結束碼退出（AC-213-02／AC-213-03）；不再僅警告後繼續啟動。
 fn load_print_agent_types(agent: &mut Agent, agents: &Option<String>, agents_file: bool) {
     if let Some(agents_input) = agents {
-        if let Err(e) = agent.subagent_manager.load_agent_types_from_json(agents_input, agents_file) {
-            eprintln!("Error: failed to load agent types: {}", e);
+        if !oh_my_moda_agent::subagent::definitions::apply_agents_load(
+            agent,
+            agents_input,
+            agents_file,
+            false,
+        ) {
             std::process::exit(1);
         }
     }

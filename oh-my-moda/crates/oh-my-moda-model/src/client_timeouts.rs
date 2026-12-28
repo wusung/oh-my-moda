@@ -93,7 +93,7 @@ impl ClientTimeouts {
         } else {
             format!("{} {} failed: {}", action, host, error_chain(e))
         };
-        anyhow::Error::new(TransportError { kind: TransportKind::of(e), message })
+        anyhow::Error::new(TransportError { kind: TransportKind::of(e), message, header_timeout: None })
     }
 
     /// 讀完非串流回應本體並解析 JSON。讀取失敗（逾時、中斷）沿用 [`Self::describe`]（可重試）；
@@ -101,6 +101,17 @@ impl ClientTimeouts {
     pub(crate) async fn read_json(&self, host: &str, response: reqwest::Response) -> Result<Value, anyhow::Error> {
         let body = response.bytes().await.map_err(|e| self.describe("response read from", host, &e))?;
         serde_json::from_slice(&body).map_err(|e| anyhow::anyhow!("failed to parse response from {}: {}", host, e))
+    }
+
+    /// 送出請求到收到回應標頭之間的失敗：同 [`Self::describe`]，讀取逾時另記下設定值（D-110）。
+    pub(crate) fn describe_request(&self, host: &str, e: &reqwest::Error) -> anyhow::Error {
+        match self.describe("request to", host, e).downcast::<TransportError>() {
+            Ok(mut err) => {
+                err.header_timeout = (err.kind == TransportKind::ReadTimeout).then_some(self.read);
+                anyhow::Error::new(err)
+            }
+            Err(other) => other,
+        }
     }
 }
 

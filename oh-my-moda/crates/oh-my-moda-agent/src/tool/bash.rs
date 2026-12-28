@@ -2,6 +2,8 @@ use crate::tool::{sandbox, Tool};
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::any::Any;
+use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 use oh_my_moda_config::shell;
 
@@ -12,9 +14,18 @@ mod exit_meaning;
 mod limits;
 mod output;
 mod proc_group;
+mod spawn_background;
+pub mod tasks;
+mod time_limit;
 
 pub(crate) use background::{running_in, Task};
 pub(crate) use output::Finished;
+pub(crate) use spawn_background::spawn_background;
+pub(crate) use tasks::{
+    current_starter, make_task_id, output_path, tasks_dir, register, with_subagent_starter,
+    Starter,
+};
+pub(crate) use time_limit::{resolve, BackgroundTimeLimit};
 
 /// 執行 Bash 命令的工具；給模型的說明見 `about`。
 pub struct BashTool {
@@ -23,6 +34,12 @@ pub struct BashTool {
     /// FR-021-07／AC-021-10：裸模式時 Bash 只接受 command／dangerouslyDisableSandbox／description／timeout，
     /// 傳 `run_in_background` 會回 InputValidationError。
     bare: bool,
+    /// SA-191：背景任務輸出檔所在目錄（`None` 表示用程序臨時目錄）。
+    tasks_dir: Option<PathBuf>,
+    /// SA-191：無人值守會話（-p / CI / SDK），套用背景時限分級。
+    unattended: bool,
+    /// SA-191：純文字 prompt（-p 文字輸入），套用 10 分鐘預設時限。
+    text_prompt: bool,
 }
 
 /// D-063：子程序可讀到目前會話 id 的環境變數名稱（與 `ommd usage`、todowrite 一致）。
@@ -55,18 +72,62 @@ fn bash_timeout_secs() -> u64 {
 
 impl BashTool {
     pub fn new() -> Self {
-        Self { session_id: None, bare: false }
+        Self { session_id: None, bare: false, tasks_dir: None, unattended: false, text_prompt: false }
     }
 
     /// D-063：綁定目前會話；子程序環境帶 `OMMD_SESSION_ID=<session_id>`。
     pub fn with_session_id(session_id: impl Into<String>) -> Self {
-        Self { session_id: Some(session_id.into()), bare: false }
+        Self { session_id: Some(session_id.into()), bare: false, tasks_dir: None, unattended: false, text_prompt: false }
     }
 
     /// FR-021-07／AC-021-10：標記為裸模式，拒絕 `run_in_background`。
     pub fn with_bare(mut self) -> Self {
         self.bare = true;
         self
+    }
+
+    /// SA-191：設定背景任務輸出檔所在目錄（`None` 表示用程序臨時目錄，結束後刪除）。
+    pub fn with_tasks_dir(mut self, dir: PathBuf) -> Self {
+        self.tasks_dir = Some(dir);
+        self
+    }
+
+    /// SA-191：標記為無人值守會話（`-p`／CI／SDK），套用背景時限分級（30 分鐘預設）。
+    pub fn with_unattended(mut self, unattended: bool) -> Self {
+        self.unattended = unattended;
+        self
+    }
+
+    /// SA-191：標記為純文字 prompt（`-p` 文字輸入），套用 10 分鐘預設時限。
+    pub fn with_text_prompt(mut self, text_prompt: bool) -> Self {
+        self.text_prompt = text_prompt;
+        self
+    }
+
+    /// 供 `bind_session` 綁定新會話時保留既有設定（lead 督導 12）。
+    pub(crate) fn bare(&self) -> bool {
+        self.bare
+    }
+    /// 供 `bind_session` 綁定新會話時保留既有設定（lead 督導 12）。
+    pub(crate) fn unattended(&self) -> bool {
+        self.unattended
+    }
+    /// 供 `bind_session` 綁定新會話時保留既有設定（lead 督導 12）。
+    pub(crate) fn text_prompt(&self) -> bool {
+        self.text_prompt
+    }
+
+    /// SA-191：背景執行命令（委派至 tool/bash/spawn_background.rs）。
+    pub(crate) async fn spawn_background(&self, command: String, args: Value) -> anyhow::Result<Value> {
+        let timeout_ms = args.get("timeout").and_then(|v| v.as_u64());
+        let limit = time_limit::resolve(self.unattended, self.text_prompt, timeout_ms);
+        let description = args.get("description").and_then(|v| v.as_str()).map(|s| s.to_string());
+
+        let task_id = tasks::make_task_id();
+        let starter = tasks::current_starter();
+        let session_id = self.session_id.as_deref();
+
+        spawn_background(command, self.tasks_dir.clone(), task_id, limit, starter, session_id, description).await
     }
 }
 
@@ -81,29 +142,54 @@ impl Tool for BashTool {
     }
 
     fn input_schema(&self) -> Value {
+        let mut properties = json!({
+            "command": {
+                "type": "string",
+                "description": about::command(shell::current().kind())
+            }
+        });
+        // FR-021-07／AC-021-10：裸模式不提供這兩個參數（lead 督導 14）。
+        if !self.bare {
+            properties.as_object_mut().unwrap().insert(
+                "run_in_background".to_string(),
+                json!({
+                    "type": "boolean",
+                    "description": "When true, run the command in the background and return immediately with a `task_id` and `output_file`; the model can read the output file to check progress."
+                }),
+            );
+            properties.as_object_mut().unwrap().insert(
+                "timeout".to_string(),
+                json!({
+                    "type": "number",
+                    "description": "Background timeout in milliseconds (maximum 2 hours). Only applies when `run_in_background` is true. Foreground timeout is unchanged (OMMD_BASH_TIMEOUT_SECS)."
+                }),
+            );
+        }
         json!({
             "type": "object",
-            "properties": {
-                "command": {
-                    "type": "string",
-                    "description": about::command(shell::current().kind())
-                }
-            },
+            "properties": properties,
             "required": ["command"]
         })
     }
 
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
         // FR-021-10／AC-021-10：裸模式下 Bash 不接受 run_in_background。
+        // `timeout` 在裸模式下不拒絕，維持原行為（lead 督導 14）。
         if self.bare && args.get("run_in_background").is_some() {
             return Err(anyhow::anyhow!("An unexpected parameter `run_in_background` was provided"));
         }
         let command = args.get("command")
             .and_then(|v| v.as_str())
-            .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'command' for bash tool"))?;
+            .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'command' for bash tool"))?
+            .to_string();
 
         if command.trim().is_empty() {
             return Err(anyhow::anyhow!("Empty command"));
+        }
+
+        // SA-191：背景執行立即回傳 task_id 與輸出檔，不等候命令結束。
+        if args.get("run_in_background").and_then(|v| v.as_bool()).unwrap_or(false) {
+            return self.spawn_background(command, args).await;
         }
 
         // Execute the command line through bash (REQ-320; `sh` when there is no
@@ -121,7 +207,7 @@ impl Tool for BashTool {
         // REQ-073：沙箱啟用時改在 bwrap 內執行；`sandbox` 須活到命令結束。
         // D-284：命令在呼叫者執行單元的目錄執行，不依賴行程目錄。
         let cwd = crate::exec_cwd::current().ok();
-        let (mut cmd, sandbox) = sandbox::shell_command(command)?;
+        let (mut cmd, sandbox) = sandbox::shell_command(&command)?;
         if let Some(dir) = &cwd {
             cmd.current_dir(dir);
         }
@@ -137,9 +223,9 @@ impl Tool for BashTool {
         }
         let output =
             proc_group::output_with_timeout(cmd, Duration::from_secs(bash_timeout_secs())).await?;
-        background::note(output.group, cwd, command);
+        background::note(output.group, cwd, &command);
         let note = sandbox.and_then(|s| s.finish(&output));
-        let mut result = output.into_result(command)?;
+        let mut result = output.into_result(&command)?;
         if let Some(note) = note {
             result["note"] = json!(note);
         }

@@ -16,10 +16,14 @@
 """
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parent))
+import swe_cap as SC  # noqa: E402
 
 ROOT = "/home/ubuntu/Workspace/oh-my-moda"
 OPEN_STATES = ("Pending", "Redo")
@@ -49,7 +53,7 @@ TICKET = """# {tid} → swe-ommd（正式任務）
 **Steps:**
 1. 先讀需求引用的 REQ 與程式碼；行號可能已變，以目前內容為準。
 2. 在 {wt}/oh-my-moda 修改並補測試。測試放子模組檔或 crate 的 tests/，不寫在實作檔內。
-3. cargo check --workspace --tests 通過；cargo test 只跑改到的 crate（-p <crate>）與直接相關的整合測試（--test it <檔名>::），失敗的項目單獨重跑，照實寫結果。整個 workspace 的測試由 CI 跑，本機不跑（含排隊會超過 Bash 時限）。cargo 名額不足時會排隊，等待即可，不要中止別人的程序。
+3. 編譯檢查用 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py check <crate>（可未 commit；本機名額有空用本機，滿了改用 GitHub）。commit 後以 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名> 在 GitHub 跑直接相關的測試到 QUICK PASS（約 2 分鐘；用 timeout 600），照實寫結果。本機不跑 cargo；整個 workspace 的測試由 CI 跑。只有 GitHub 連不上時才改用本機 cargo -p <crate>。
 4. python3 -I {wt}/scripts/py/module_lint.py 須為 OK；baseline 不得調高。
 5. 新增或更新 docs/notes/swe/{tid}.md（做法、測試結果）；使用者看得到的行為有變時更新 docs/usage.md。git add 指定檔案後 commit，訊息以「{tid}:」開頭。
 6. 在 {wt} 內執行 python3 -I {root}/scripts/py/task_pr.py open {tid} --title "<一句摘要>" --body-file -，PR 說明從 stdin 餵（heredoc），最後一行須為 TASKPR OPEN。
@@ -192,6 +196,11 @@ def send(pane, text):
     return ok and run("herdr", "pane", "send-keys", pane, "enter")[0] == 0
 
 
+def nim_limited(root):
+    """NIM 排隊壅塞中 → True（判定同 swe_cap.py；個別金鑰降速但不用排隊不算，2026-12-28）；讀不到或不合法 → False。"""
+    return SC.congested()
+
+
 def load_state(root):
     try:
         return json.loads((root / STATE).read_text(encoding="utf-8"))
@@ -216,19 +225,31 @@ def auto(root, dry):
         st.update(bin=ver, given=0, told=False)
     if re.search(r"-swe-\d+$", task):   # 正式任務才看階段；試跑或沒有任務 → 直接派下一張
         stage, why = facts(root)
-        if stage in NEXT_STAGES:
+        if stage in ("wait", "done"):
+            # 真正完成（已開 PR 或已合入）：歸零放棄計數，可派下一張
             st.update(given=0, told=False)
-        elif st.get("gave") != task:
-            n = st.get("n", 0) + 1 if st.get("task") == task else 1
-            if n <= NUDGE_MAX:
+        elif stage in NEXT_STAGES:
+            # decide/held/fix/conflict/unknown：已放棄的任務（gave==task）不得讓 given 歸零，暫停持續至換版或真正完成
+            if st.get("gave") != task:
+                st.update(told=False)
+        else:
+            # start/dev/handoff：還沒做完
+            if nim_limited(root):
+                return f"CONTINUE {task}（NIM 限流中，不提示、不計次、不換下一張）"
+            if st.get("gave") == task:
+                # 已放棄的任務：不提示、不計次，保留暫停
+                pass
+            else:
+                n = st.get("n", 0) + 1 if st.get("task") == task else 1
+                if n <= NUDGE_MAX:
+                    if not dry:
+                        if not send(ommd_pane(root), f"任務 {task} 還沒完成，請繼續（交接單 {root}/handoff/{task}.md）。{why}"):
+                            raise Stop("FAIL", "提示未送達", 2)
+                        save_state(root, {**st, "task": task, "n": n})
+                    return f"CONTINUE {task}（第 {n} 次）"
+                st.update(gave=task, given=st.get("given", 0) + 1)
                 if not dry:
-                    if not send(ommd_pane(root), f"任務 {task} 還沒完成，請繼續（交接單 {root}/handoff/{task}.md）。{why}"):
-                        raise Stop("FAIL", "提示未送達", 2)
-                    save_state(root, {**st, "task": task, "n": n})
-                return f"CONTINUE {task}（第 {n} 次）"
-            st.update(gave=task, given=st.get("given", 0) + 1)
-            if not dry:
-                tell(LEAD_PANE, f"swe-ommd：{task} 提示 {NUDGE_MAX} 次仍未完成（階段 {stage}）。分支與 worktree 保留，請裁決改派或結案。")
+                    tell(LEAD_PANE, f"swe-ommd：{task} 提示 {NUDGE_MAX} 次仍未完成（階段 {stage}）。分支與 worktree 保留，請裁決改派或結案。")
     if st.get("given", 0) >= GIVEUP_MAX:
         if not dry:
             if not st.get("told"):

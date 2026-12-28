@@ -30,14 +30,21 @@ impl AgenticLoop {
         let include_partial = self.include_partial_messages;
         let started = Instant::now();
         let mut result = if let Some(sink) = self.event_sink.as_mut() {
-            model
-                .generate_with_events(formatted_prompt, Some(tools), &mut |raw| {
-                    observe(&raw);
-                    if include_partial {
-                        sink(json!({"type": "stream_event", "event": raw}));
-                    }
-                })
-                .await
+            // D-110：只有主對話會設 MAIN_SESSION；subagent 執行時為 None，避免子代理重試
+            // 產出 system/api_retry（subagent 重試改送 tool_progress，見 D-111）。
+            let session = if self.suppress_spinner {
+                None
+            } else {
+                self.event_model.is_some().then(|| self.session_id.clone())
+            };
+            let mut on_raw = |raw: Value| {
+                observe(&raw);
+                if include_partial {
+                    sink(json!({"type": "stream_event", "event": raw}));
+                }
+            };
+            let request = model.generate_with_events(formatted_prompt, Some(tools), &mut on_raw);
+            crate::retry_event::main_request(session, request).await
         } else {
             crate::stream_status::generate(model, formatted_prompt, tools, live, &observe).await
         };

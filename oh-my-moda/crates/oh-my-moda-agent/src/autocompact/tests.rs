@@ -80,7 +80,7 @@ fn threshold_follows_context_window() {
 fn off_never_compacts_and_flags_full_window() {
     // AC-094-03：0 → 不壓縮；用量達窗口時需提示。
     let mut h: Vec<Generation> = (0..8).map(|i| mk_gen(&format!("msg {}", i))).collect();
-    assert!(!apply_with_window(&AutocompactConfig::Off, &mut h, 10));
+    assert!(!apply_with_window(&AutocompactConfig::Off, &mut h, 10).0);
     assert_eq!(h.len(), 8);
     assert!(off_notice_due(&AutocompactConfig::Off, 10, 10));
     assert!(!off_notice_due(&AutocompactConfig::Off, 9, 10));
@@ -91,8 +91,8 @@ fn off_never_compacts_and_flags_full_window() {
 fn percent_window_compacts_at_threshold() {
     let mut h: Vec<Generation> = (0..8).map(|i| mk_gen(&format!("msg {}", i))).collect();
     let used = history_tokens(&h);
-    assert!(!apply_with_window(&AutocompactConfig::Percent(50), &mut h, used * 2 + 2));
-    assert!(apply_with_window(&AutocompactConfig::Percent(50), &mut h, used * 2));
+    assert!(!apply_with_window(&AutocompactConfig::Percent(50), &mut h, used * 2 + 2).0);
+    assert!(apply_with_window(&AutocompactConfig::Percent(50), &mut h, used * 2).0);
 }
 
 #[test]
@@ -111,7 +111,7 @@ fn history_tokens_sums() {
 #[test]
 fn compress_history_keeps_recent() {
     let h: Vec<Generation> = (0..10).map(|i| mk_gen(&format!("msg {}", i))).collect();
-    let compressed = compress_history(&h, 3);
+    let (compressed, _, _) = compress_history(&h, 3);
     assert_eq!(compressed.len(), 4); // 1 summary + 3 recent
     assert!(compressed[0].text.contains("context compressed"));
     assert_eq!(compressed[1].text, "msg 7");
@@ -121,7 +121,7 @@ fn compress_history_keeps_recent() {
 #[test]
 fn compress_history_no_op_when_small() {
     let h: Vec<Generation> = (0..3).map(|i| mk_gen(&format!("msg {}", i))).collect();
-    let compressed = compress_history(&h, 3);
+    let (compressed, _, _) = compress_history(&h, 3);
     assert_eq!(compressed.len(), 3);
     assert_eq!(compressed[0].text, "msg 0");
 }
@@ -129,7 +129,7 @@ fn compress_history_no_op_when_small() {
 #[test]
 fn compress_history_empty() {
     let h: Vec<Generation> = Vec::new();
-    let compressed = compress_history(&h, 1);
+    let (compressed, _, _) = compress_history(&h, 1);
     assert!(compressed.is_empty());
 }
 
@@ -137,7 +137,7 @@ fn compress_history_empty() {
 fn apply_autocompact_disabled_no_op() {
     let settings = Settings::default(); // context.autocompact == ""
     let mut h: Vec<Generation> = (0..5).map(|i| mk_gen(&format!("msg {}", i))).collect();
-    let changed = apply_autocompact(&settings, &mut h);
+    let (changed, _, _) = apply_autocompact(&settings, &mut h);
     assert!(!changed);
     assert_eq!(h.len(), 5);
 }
@@ -147,7 +147,7 @@ fn apply_autocompact_below_threshold_no_op() {
     let mut settings = Settings::default();
     settings.context.autocompact = "tokens:10000".to_string();
     let mut h: Vec<Generation> = (0..3).map(|i| mk_gen(&format!("msg {}", i))).collect();
-    let changed = apply_autocompact(&settings, &mut h);
+    let (changed, _, _) = apply_autocompact(&settings, &mut h);
     assert!(!changed);
     assert_eq!(h.len(), 3);
 }
@@ -157,7 +157,7 @@ fn apply_autocompact_above_threshold_compresses() {
     let mut settings = Settings::default();
     settings.context.autocompact = "tokens:10".to_string();
     let mut h: Vec<Generation> = (0..8).map(|i| mk_gen(&format!("msg {}", i))).collect();
-    let changed = apply_autocompact(&settings, &mut h);
+    let (changed, _, _) = apply_autocompact(&settings, &mut h);
     assert!(changed);
     assert!(h.len() < 8);
     assert!(h[0].text.contains("context compressed"));
@@ -169,33 +169,48 @@ fn apply_autocompact_reduces_token_count() {
     settings.context.autocompact = "tokens:5".to_string();
     let mut h: Vec<Generation> = (0..8).map(|i| mk_gen(&format!("longer message {}", i))).collect();
     let before = history_tokens(&h);
-    let changed = apply_autocompact(&settings, &mut h);
+    let (changed, _, _) = apply_autocompact(&settings, &mut h);
     assert!(changed);
     let after = history_tokens(&h);
     assert!(after < before);
 }
 
-/// D-205：自動壓縮時應可得知移除的則數與約略 token 數。
+/// D-205 Redo：自動壓縮回傳實際移除則數與 token 數（不用長度差）。
+/// 8 則 × 6 tokens（5 chars → 2 + 4 開銷）= 48；窗口 10 → keep = 2，應移除 6 則、36 tokens。
 #[test]
-fn autocompact_removed_count_and_tokens() {
+fn autocompact_removed_exact_multi() {
     let mut settings = Settings::default();
     settings.context.autocompact = "tokens:10".to_string();
     let mut h: Vec<Generation> = (0..8).map(|i| mk_gen(&format!("msg {}", i))).collect();
-    let before_len = h.len();
-    let before_tokens = history_tokens(&h);
-    let changed = apply_autocompact(&settings, &mut h);
+    let (changed, removed, removed_tokens) = apply_autocompact(&settings, &mut h);
     assert!(changed);
-    let after_len = h.len();
-    let after_tokens = history_tokens(&h);
-    let removed = before_len.saturating_sub(after_len);
-    let removed_tokens = before_tokens.saturating_sub(after_tokens);
-    assert!(removed > 0, "應移除至少一則舊訊息，before={before_len} after={after_len}");
-    assert!(
-        removed_tokens > 0,
-        "應釋出約略 token，before={before_tokens} after={after_tokens}"
-    );
-    // 摘要項目本身佔一行，則數減少應小於等於原始則數。
-    assert!(removed < before_len, "移除則數不應等於或超過原始則數");
+    assert_eq!(removed, 6, "實際移除則數應為 6");
+    assert_eq!(removed_tokens, 36, "移除 token 數應為 6 × 6");
+    assert_eq!(h.len(), 3); // 2 則最近 + 1 摘要
+    assert!(h[0].text.contains("context compressed"));
+}
+
+/// D-205 Redo：只壓縮 1 則時長度差會錯算為 0，這裡必須回傳 1 則。
+#[test]
+fn autocompact_removed_exact_one() {
+    let h: Vec<Generation> = (0..3).map(|i| mk_gen(&format!("msg {}", i))).collect();
+    let (compressed, removed, removed_tokens) = compress_history(&h, 2);
+    assert_eq!(removed, 1, "只壓縮 1 則時則數必須是 1，不可為 0");
+    assert_eq!(removed_tokens, 6, "msg 0 = 5 chars → 2 tokens + 4 overhead");
+    assert_eq!(compressed.len(), 3); // 1 摘要 + 2 則最近
+}
+
+/// D-205 Redo：未觸發壓縮時則數與 token 皆為 0。
+#[test]
+fn autocompact_removed_none_below_threshold() {
+    let mut settings = Settings::default();
+    settings.context.autocompact = "tokens:1000".to_string();
+    let mut h: Vec<Generation> = (0..3).map(|i| mk_gen(&format!("msg {}", i))).collect();
+    let (changed, removed, removed_tokens) = apply_autocompact(&settings, &mut h);
+    assert!(!changed);
+    assert_eq!(removed, 0);
+    assert_eq!(removed_tokens, 0);
+    assert_eq!(h.len(), 3);
 }
 
 #[test]

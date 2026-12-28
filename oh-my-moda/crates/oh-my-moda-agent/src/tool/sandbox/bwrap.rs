@@ -102,7 +102,7 @@ pub(super) fn prepare(availability: &Availability, command: &str, fs: &SandboxFi
     let checks = std::mem::take(&mut mounts.checks);
     let registered = links.register(&mounts)?;
 
-    let mut cmd = Command::new(program);
+    let mut cmd = oh_my_moda_config::env::subprocess::sensitive_command(program);
     cmd.args(&mounts.args).args(NAMESPACES);
     if !nested {
         cmd.arg(DISABLE_USERNS);

@@ -257,9 +257,9 @@ fn l4_stream_retry_and_fallback_errors() {
 /// L4：連線失敗不是 API 錯誤，維持原有文字。
 #[test]
 fn l4_connection_failure_keeps_its_text() {
-    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    // Port 1 永遠不會被 `:0` 配發，故不會與平行測試的 mock server 撞埠。
     let sandbox = Sandbox::new();
-    let mut tui = sandbox.start(port, 100, &[TRUECOLOR, ("CLAUDE_CODE_MAX_RETRIES", "1")], "bypassPermissions");
+    let mut tui = sandbox.start(1, 100, &[TRUECOLOR, ("CLAUDE_CODE_MAX_RETRIES", "1")], "bypassPermissions");
     tui.send("go\r");
     let start = std::time::Instant::now();
     while !rows_below_go(&tui.screen()).iter().any(|r| r.starts_with("ommd: ")) {

@@ -8,8 +8,8 @@ use regex::Regex;
 /// 不靠 PATH 注入，避免呼叫到真實 herdr 開出測試 tab。
 fn herdr_cmd() -> Command {
     match env::var("OMMD_HERDR_CMD") {
-        Ok(cmd) if !cmd.is_empty() => Command::new(cmd),
-        _ => Command::new("herdr"),
+        Ok(cmd) if !cmd.is_empty() => oh_my_moda_config::env::subprocess::sensitive_command(cmd),
+        _ => oh_my_moda_config::env::subprocess::sensitive_command("herdr"),
     }
 }
 

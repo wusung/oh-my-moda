@@ -260,6 +260,7 @@ class TaskChoice(ReloadBusy):
         self.assertNotIn("SA-329-4", sent)
         runs = [e for e in log if e[0] == "run"]
         self.assertTrue(runs and "OMMD_BASH_TIMEOUT_SECS=1800 " in runs[-1][-1], runs)
+        self.assertIn("OMMD_MODEL_READ_TIMEOUT_SECS=600 ", runs[-1][-1], "litellm 排隊最長 480 秒，讀取逾時須更長")
 
     def test_live_task_with_open_pr_is_not_mismatch(self):
         """正式任務已開 PR（有 <分支>-merge-platform.md）→ 仍認得是同一任務（PR #870 review）。"""

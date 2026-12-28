@@ -70,9 +70,10 @@ def _norm(p):
 
 
 class Unknown:
-    def __init__(self, pid, comm, pane, evidence, ommd=False, ppid=None, why="", registered=False):
+    def __init__(self, pid, comm, pane, evidence, ommd=False, ppid=None, why="", registered=False, argv0=""):
         self.pid, self.comm, self.pane, self.evidence, self.ommd = pid, comm, pane, tuple(evidence), ommd
         self.registered = registered   # 證據含 ommd 自己的登記，位置確定
+        self.argv0 = argv0   # cmdline 第一欄全文；呼叫端辨識回歸固定執行檔用（sandbox_gc.py）
         self.why = why     # 涵蓋全部的原因（登記讀取失敗等），印在 UNKNOWN 行
         self.ppid = ppid   # /proc/<pid>/stat 第 4 欄；孤兒判定（ppid＝1）用
 
@@ -137,7 +138,8 @@ def probe(d, uid=None, pane_cwds=None):
                 ev = sorted({*ev, *reg})
             elif environ is None and not DEV_BUILD.search(cmd.split(b"\0", 1)[0]):
                 ev, why = [], "沒有登記"
-    return Unknown(pid, comm, pane, ev, ommd=ommd, ppid=ppid, why=why, registered=reg is not None)
+    return Unknown(pid, comm, pane, ev, ommd=ommd, ppid=ppid, why=why, registered=reg is not None,
+                   argv0=cmd.split(b"\0", 1)[0].decode("utf-8", "replace"))
 
 
 def unknowns(proc="/proc", uid=None, skip=(), pane_cwds=None):

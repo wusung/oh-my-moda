@@ -63,6 +63,7 @@ import glob
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -956,9 +957,15 @@ def audit_backlog(f, items):
         if i >= free_redo:
             it.status, it.note = "QUEUED", "Redo 排隊（保留名額已在使用或 swe 已滿）" if swe_n is not None else "herdr 查不到 tab，不判定名額"
         items.append(it)
+    throttled = subprocess.run(
+        ["python3", "-I", str(Path(__file__).resolve().parent / "swe_cap.py"), "throttle-check", str(CAP)],
+        capture_output=True,
+    ).returncode == 0
     for i, id_ in enumerate(pend):
         it = Item("backlog", id_, "lead", ROLE_PANES["lead"], last, last, ev, STALE_MIN["backlog"], NEXT["backlog"])
-        if i >= free:
+        if throttled:
+            it.status, it.note = "QUEUED", "限流中，依使用者 2026-12-27 決定不派新 swe 單"
+        elif i >= free:
             it.status, it.note = "QUEUED", "排隊：swe 名額已滿或排在後面" if swe_n is not None else "herdr 查不到 tab，不判定名額"
         items.append(it)
 

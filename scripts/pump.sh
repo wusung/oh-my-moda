@@ -249,8 +249,10 @@ if [ $(( $(date +%s) - $(stat -c %Y "$CD/blocker-poll" 2>/dev/null || echo 0) ))
 fi
 
 # 3 lead／Redo：有 Redo 時保留一個 swe 名額給 Redo 專用 dev（使用者 2026-12-06：「有 redo 要獨佔一個 dev，要保證 redo 要有人處理」）
+CAP=$(cat "$COORD/.pump/swe-cap" 2>/dev/null); [[ $CAP =~ ^[1-9]$ ]] || CAP=2   # 每輪重讀上限，避免常駐程序吃舊值（PUMP-no-dispatch-while-throttled）
 s=$(role_count swe); p=$(pending_count); ra=$(redo_active); rn=$(redo_next || true)
 read -r reserve _ < <(python3 -I "$ROOT/scripts/py/lead_slots.py" "$s" "$CAP" "$ra" "$rn"); reserve=${reserve:-0}   # Redo 保留名額：與 lib-roles.sh lead_msg 同一判定（lead_slots.py）
+printf '%s %s\n' "$(date +%s)" "$rn" > "$CD/redo-next.ts"   # 供 hook check_cap 讀取，避免每次 tab create 都呼叫 redo_next（HOOK-tab-create-last-slot）
 for i in $(python3 -I "$ROOT/scripts/py/redo_hold.py" --backlog "$BACKLOG" filter $(redo_clarify_ids)); do   # Redo 分類為需求待釐清：先推 PM 釐清（[no-redo-dispatch] 列略過，redo_hold.py）
   push "pm-clarify-$i" 1800 "$PM" "請執行 $HANDOFF_DIR/CLARIFY-procedure-pm.md，Task ID: $i，退回檔：$(acc_file "$i")（PM 判定分類為需求待釐清；釐清前不會派 Redo dev）。$NS"; break; done
 for i in $(python3 -I "$ROOT/scripts/py/acc_stale.py" --root "$ROOT" pending $(python3 -I "$ROOT/scripts/py/redo_hold.py" --backlog "$BACKLOG" filter $(redo_ids))); do   # Redo 但 qa 已追加「## 重驗」段、最新一輪尚無判定行或已判 PASS：推 PM，判定前不派 Redo dev（acc_stale.py pending；2026-12-20 SA-113）
@@ -258,7 +260,12 @@ for i in $(python3 -I "$ROOT/scripts/py/acc_stale.py" --root "$ROOT" pending $(p
 if [ -n "$rn" ] && [ -z "$ra" ] && [ "$s" -lt "$CAP" ]; then
   r=$(bash "$(dirname "$0")/swe-redo-start.sh" 2>&1 | tail -1); log pump "Redo：$r"; s=$(role_count swe)
 fi
-[ "$s" -lt $((CAP - reserve)) ] && [ "$p" -gt 0 ] && push "lead-spawn" 600 "$LEAD" "推進器：$(lead_msg)"
+# NIM 限流下限（自動模式、CAP 等於自動下限、且正在排隊壅塞）：不推新的 Pending 派工（由 swe_cap.py 判斷，避免 bash 新增邏輯）
+if python3 -I "$ROOT/scripts/py/swe_cap.py" throttle-check "$CAP" >/dev/null 2>&1; then
+  log pump "lead-spawn：NIM 限流下限（CAP=$CAP），不推新 Pending 派工"
+else
+  [ "$s" -lt $((CAP - reserve)) ] && [ "$p" -gt 0 ] && push "lead-spawn" 600 "$LEAD" "推進器：$(lead_msg)"
+fi
 for f in $(find "$HANDOFF_DIR" -maxdepth 1 -name '*-deploy-fail.md' -newermt "$(date -d '-48 hours' +%FT%T)"); do
   push "lead-$(basename "$f" .md)" 1800 "$TRIAGE" "推進器：platform 部署失敗，請執行 $f（決定修正方式並指派新 swe-N）。$NS"
 done
@@ -487,4 +494,6 @@ fi
 #    觸發事件：同推進器（handoff 寫入、refs、agent 狀態）；備援：600 秒定時；work_audit.py 自帶 300 秒節流、gh 結果快取 600 秒。放最後：其他規則同一輪先推。
 # 16 退回 PR 逾時重新裁決＋殘留遠端分支回收（使用者 2026-12-14：「要有自動機制去觸發處理。不是人工查」）：判定、門檻、刪除條件見 scripts/py/pr_gc.py 檔頭；去掉 herdr pane 變數同 pr_pump.worker_env（2026-12-20：pane 內執行被 review_merge_denied 拒，分支回收與磁碟清理從未執行）
 while IFS=$'\t' read -r gk gq gp gm; do push "$gk" "$gq" "$gp" "$gm"; done < <(env -u HERDR_PANE_ID -u HERDR_TAB_ID -u HERDR_ENV OMMD_PUMP_WORKER=1 python3 -I "$ROOT/scripts/py/pr_gc.py" --root "$ROOT" pump)
+# 17 swe 上限自動調整（使用者 2026-12-27：限流開始降到 2、恢復後加到 4）：只在使用者以 swe_cap.py auto 開啟時動作；新上限下一輪生效。判定見 scripts/py/swe_cap.py 檔頭
+while IFS=$'\t' read -r wk wq wp wm; do push "$wk" "$wq" "$wp" "$wm"; done < <(python3 -I "$ROOT/scripts/py/swe_cap.py" tick "${RESIDENT[lead]}")
 while IFS=$'\t' read -r wk wq wp wm; do push "$wk" "$wq" "$wp" "$wm"; done < <(python3 -I "$ROOT/scripts/py/work_audit.py" --root "$ROOT" pump)

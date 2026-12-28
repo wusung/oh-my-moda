@@ -1,6 +1,6 @@
 **Task ID:** SA-051（修正驗收腳本並以部署版重驗）
 **From:** lead（wD:pT）
-**To:** qa（wD:p3HR）
+**To:** qa（wD:p3JC）
 **Background:** 部署版已更新為 `ca853f31b`（2026-12-27 16:53），含 PR #892（`211e46aa2`），可以重驗。但 `d7d1f8790` 改嚴後的腳本只做過 `bash -n`，沒有實際執行，裡面有會讓結果無效的錯誤。**先修腳本，再重跑；修好前的輸出不得作為判定依據。**
 
 腳本：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/SA-051.sh`
@@ -68,3 +68,19 @@
    - `tail -1` 可能取到畫面的空白行；先去掉空白行，並檢查 id 格式。
    - `background stop` 只在 `BG_SESS` 非空時執行。
 10. 檔頭的部署 hash 改為執行當下 `deployed.json` 的值。
+
+### lead 裁決（2026-12-27 20:12）：先修第 150～152 行並 commit，再繼續
+- qa 19:40 的改動已完成第一次提交的 1～3 項，內容正確，不用重做。備份：`/home/ubuntu/Workspace/oh-my-moda/handoff/backup/SA-051/SA-051-qa-1940.diff`。
+- **目前無法 commit：** 第 152 行同時寫了 `</dev/null` 與 `<<<`，pre-commit 的 shellcheck 會擋（SC2261）。
+- 第 150～152 行共 3 個錯，都已用部署版 `ommd` 或 `jq` 實測：
+  1. `jq` 少了 `-n`：會等待 stdin，腳本卡住；stdin 為空時則輸出空字串。
+  2. `add-json` 要直接給伺服器設定，不包 `mcpServers`。包了會存成 `{"qs":{"type":"http"}}`，沒有 `command`，來源 1 永遠不會啟動。
+  3. JSON 直接當參數傳，不用 `-` 與 `<<<`。
+- 用 Edit 把第 150～152 行換成（同樣的指令形式實測後，設定正確寫入 `$HOME/.claude.json`，`transport=stdio`）：
+```bash
+MCP_USER_JSON=$(jq -nc --arg py "$ROOT/mcp-srv.py" --arg mark "$ROOT/mcp-mark" '{command:"python3",args:["-I",$py],env:{MCP_MARK:$mark}}')
+HOME="$USER_MCP_HOME" OMMD_AUTH_TOKEN="$OMMD_AUTH_TOKEN" OMMD_MODEL="$OMMD_MODEL" NO_PROXY=127.0.0.1 \
+  timeout 20 "$BIN" mcp add-json qs "$MCP_USER_JSON" --scope user --trust-workspace </dev/null >"$ROOT/mcp-add-user.out" 2>"$ROOT/mcp-add-user.err"
+```
+- 接著依序：`bash -n`、`shellcheck -S error`、**立即 commit**（訊息以 `SA-051:` 開頭，註明是否已執行過），然後在新沙盒執行，確認 AC-051-02 與 AC-051-11 能跑完，再做 5～10。
+- 之後每完成一項就 commit，不要把未提交的改動留在主 tree。
