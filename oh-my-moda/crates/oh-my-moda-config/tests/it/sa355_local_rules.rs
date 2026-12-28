@@ -242,7 +242,7 @@ fn main_checkout_invalid_rule_is_reported_and_not_listed() {
 }
 
 #[test]
-fn main_checkout_ignores_non_permission_keys_but_cwd_local_applies_them() {
+fn main_checkout_ignores_non_permission_keys() {
     crate::isolated::isolated!();
     let e = setup();
     let (main, sub) = worktree_fixture(&e);
@@ -251,7 +251,17 @@ fn main_checkout_ignores_non_permission_keys_but_cwd_local_applies_them() {
     let s = load_in(&e, &sub);
     assert!(!s.model.name.contains("main-model"), "model: {}", s.model.name);
     assert!(!s.hooks.hooks.contains_key("Stop"));
+    // SAFETY: 測試在獨立的子行程執行，此時只有單一執行緒。
+    unsafe { oh_my_moda_config::settings_env::apply() };
     assert!(oh_my_moda_config::settings_env::effective_var("SA355_MAIN").is_none());
+}
+
+#[test]
+fn cwd_local_non_permission_keys_apply_as_control() {
+    crate::isolated::isolated!();
+    let e = setup();
+    let (_main, sub) = worktree_fixture(&e);
+    let hook = r#""Stop":[{"hooks":[{"type":"command","command":"true"}]}]"#;
     std::fs::create_dir_all(sub.join(".claude")).unwrap();
     std::fs::write(
         sub.join(".claude").join(FILE_NAME),
@@ -261,7 +271,9 @@ fn main_checkout_ignores_non_permission_keys_but_cwd_local_applies_them() {
     let s = load_in(&e, &sub);
     assert!(s.model.name.contains("cwd-model"), "model: {}", s.model.name);
     assert!(s.hooks.hooks.contains_key("Stop"));
-    assert!(oh_my_moda_config::settings_env::effective_var("SA355_CWD").is_some());
+    // SAFETY: 測試在獨立的子行程執行，此時只有單一執行緒。
+    unsafe { oh_my_moda_config::settings_env::apply() };
+    assert_eq!(oh_my_moda_config::settings_env::effective_var("SA355_CWD").as_deref(), Some("1"));
 }
 
 #[test]
