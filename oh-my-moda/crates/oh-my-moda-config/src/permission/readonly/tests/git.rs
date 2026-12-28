@@ -74,3 +74,81 @@ fn git_after_changed_command_asks() {
     fx.changed = true;
     fx.asks(&["git status"]);
 }
+
+/// REQ-304 G5：`cd .` 與目前目錄的絕對路徑併用 git 放行；其他目錄詢問。
+#[test]
+fn git_cd_to_current_directory_is_read_only() {
+    let fx = Fx::new();
+    fx.read_only(&["cd . && git status"]);
+    let here = format!("cd {} && git status", fx.at("home/work").display());
+    fx.read_only(&[here.as_str()]);
+    fx.asks(&["cd sub && git status"]);
+}
+
+#[test]
+fn git_non_content_subcommands_are_read_only() {
+    Fx::new().read_only(&[
+        "git rev-parse --show-toplevel",
+        "git rev-parse --abbrev-ref HEAD",
+        "git rev-parse --verify HEAD~1",
+        "git rev-parse --format=%H HEAD",
+        "git rev-list --count HEAD",
+        "git rev-list --max-count=3 HEAD",
+        "git merge-base main HEAD",
+        "git describe --tags --always",
+        "git for-each-ref --format='%(refname)'",
+        "git ls-files",
+        "git ls-files -o --exclude-standard",
+        "git ls-files -- a.txt",
+        "git shortlog -sn",
+        "git shortlog -s --since=1.week",
+        "git branch",
+        "git branch -a",
+        "git branch -vv",
+        "git branch --show-current",
+        "git branch --list 'f*'",
+        "git tag",
+        "git tag -l 'v*'",
+        "git remote",
+        "git remote -v",
+        "git worktree list",
+        "git worktree list --porcelain",
+        "git reflog",
+        "git reflog show",
+        "git stash list",
+        "git config --get user.name",
+    ]);
+}
+
+#[test]
+fn git_non_content_subcommands_with_other_forms_ask() {
+    Fx::new().asks(&[
+        "git branch new",
+        "git branch -d x",
+        "git branch --list",
+        "git tag v1",
+        "git tag -d v1",
+        "git remote add x y",
+        "git remote show origin",
+        "git remote -v x",
+        "git worktree add x",
+        "git worktree remove x",
+        "git reflog expire",
+        "git reflog show --oneline",
+        "git stash",
+        "git stash pop",
+        "git stash show",
+        "git config user.name",
+        "git config --get",
+        "git config --get a b",
+        "git config --get *",
+        "git rev-parse --output=z",
+        "git rev-list --max-count 3 HEAD",
+        "git shortlog --output=z",
+        "git shortlog --since 1.week",
+        "git ls-files --foo",
+        "git describe --output=z",
+        "git for-each-ref refs/heads/*",
+        "git ls-files ../o.txt",
+    ]);
+}
