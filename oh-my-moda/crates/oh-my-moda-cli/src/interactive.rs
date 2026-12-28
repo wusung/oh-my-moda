@@ -397,7 +397,7 @@ async fn handle_input_line(
         return commands::autocompact::handle(input, agent);
     }
     if input == "/compact" || input.starts_with("/compact ") {
-        return compact_command::command(input, agent).await;
+        return compact_command::command(input, agent, active_session).await;
     }
 
     if usage_view::command(input, slash_handler, agent).await { return true; } // REQ-081

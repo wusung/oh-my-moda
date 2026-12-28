@@ -297,6 +297,7 @@ mod sa333_readonly_git;
 mod sa333_readonly_modes;
 mod sa341_hook_type_warnings;
 mod sa341_http_hook;
+mod sa347_compact;
 mod sa348_load_hooks;
 mod sa348_validate_hooks;
 mod sa351_mcp_instructions;

@@ -29,7 +29,7 @@ fn configure_agent_forwarding(print_agent: &mut Agent, forward: bool) {
 }
 
 #[derive(Default)]
-struct PrintStats {
+pub(super) struct PrintStats {
     num_turns: u64,
     input_tokens: u64,
     output_tokens: u64,
@@ -241,7 +241,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         };
         let review_output = print_code_review::Output { format: output_format, session_id: &session_id_out, schema: schema.as_ref(), make_result: &make_result };
         print_code_review::handle(&prompt_text, args.disable_slash_commands, &print_agent, review_output).await; // D-138
-        print_compact::handle(&prompt_text, args.disable_slash_commands, &print_agent, output_format, &make_result).await; // REQ-310 FR-310-03
+        print_compact::handle(&prompt_text, args.disable_slash_commands, &print_agent, output_format, &session_id_out, &stats, &make_result).await; // REQ-310 FR-310-03
         match oh_my_moda_cli::turn_interrupt::run_agent_turn(&print_agent, vec![prompt_text], true, oh_my_moda_cli::turn_interrupt::session_key(active_session), false).await {
             Ok(answer) => {
                 oh_my_moda_cli::json_schema::validate_output(schema.as_ref(), &answer);

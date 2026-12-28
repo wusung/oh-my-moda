@@ -1,4 +1,13 @@
 use crate::history::{truncate_to_budget, HistoryEntry};
+use super::*;
+use crate::agent::tests::{isolated_home, set_home, HOME_LOCK};
+use crate::history::HistoryRecorder;
+use oh_my_moda_config::settings::Settings;
+use oh_my_moda_model::traits::{Generation, Model};
+use std::collections::HashMap;
+use std::pin::Pin;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
 
 fn user(text: &str) -> HistoryEntry {
     HistoryEntry::User {
@@ -61,16 +70,6 @@ fn truncate_outcome_has_dropped_counts() {
     assert!(outcome.dropped_messages + outcome.kept.len() <= entries.len());
     assert!(outcome.kept.len() > 0, "至少保留最新 turn");
 }
-
-use super::*;
-use crate::agent::tests::{isolated_home, set_home, HOME_LOCK};
-use crate::history::HistoryRecorder;
-use oh_my_moda_config::settings::Settings;
-use oh_my_moda_model::traits::{Generation, Model};
-use std::collections::HashMap;
-use std::pin::Pin;
-use std::sync::atomic::Ordering;
-use std::sync::Arc;
 
 struct NoModel;
 

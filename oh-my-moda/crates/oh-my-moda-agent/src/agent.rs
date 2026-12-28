@@ -774,8 +774,8 @@ impl Agent {
         self.tool_arguments = arguments;
     }
 }
+mod compact_entry;
 mod history_injection;
 mod loop_setup;
-mod compact_entry;
 #[cfg(test)]
 mod tests;
