@@ -74,7 +74,8 @@ fn start_mock() -> (u16, Arc<Mutex<Vec<Value>>>) {
                         ),
                     )
                 } else {
-                    ("404 Not Found", "{}".to_string())
+                    // GET /v1/models：端點可用的模型清單（測試用到的模型都在其中）。
+                    ("200 OK", r#"{"data":[{"id":"moda"},{"id":"claude-sonnet-5"},{"id":"claude-opus-5"}]}"#.to_string())
                 };
                 let resp = format!(
                     "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
@@ -172,9 +173,11 @@ fn run_under_pty(tag: &str, args: &[&str], extra_env: &[(&str, &str)], input: &[
             break;
         }
         if start.elapsed() > DEADLINE {
-            panic!(
-                "ommd did not exit within {DEADLINE:?}; output so far: {:?}",
-                String::from_utf8_lossy(&out)
+            // 逾時：以 assert_eq 讓輸出內容出現在失敗行（panic 的多行訊息在 CI 紀錄中不完整）。
+            assert_eq!(
+                format!("{:?}", String::from_utf8_lossy(&out)),
+                "<still running>",
+                "ommd did not exit within {DEADLINE:?}"
             );
         }
         std::thread::sleep(Duration::from_millis(10));
@@ -271,7 +274,7 @@ fn b2_interactive_agent_not_found_exits_one() {
         "stderr: {stderr}"
     );
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
-    assert!(stdout.is_empty(), "stdout: {stdout}");
+    assert_eq!(stdout.is_empty(), true, "stdout: {stdout:?}");
 }
 
 /// B3：互動模式設定 `agent`（settings 含 `{"agent":"reviewer"}`）→ 套用代理。
@@ -335,7 +338,7 @@ fn b4_interactive_initial_prompt() {
     );
     assert_eq!(run.exit_code, 0, "output:\n{}", run.text);
     let b = bodies.lock().unwrap();
-    assert_eq!(b.len(), 1, "exactly one model call expected");
+    assert_eq!(b.len(), 1, "exactly one model call expected; bodies={:?}", b.iter().map(|v| v.to_string().chars().take(300).collect::<String>()).collect::<Vec<_>>());
     let req = &b[0];
     let msgs = req["messages"].as_array().expect("messages 陣列");
     let last = msgs.last().expect("應有訊息");
@@ -451,10 +454,11 @@ fn c_interactive_no_model_does_not_end() {
     // 不設 OMMD_MODEL 時，互動模式應仍能啟動，送 /exit 後正常結束。
     assert_eq!(run.exit_code, 0, "output:\n{}", run.text);
     // 送出訊息時才提示未設模型（D-064），且不送出模型請求。
-    assert!(run.text.contains("no model configured"), "應顯示未設模型提示:\n{}", run.text);
-    assert!(run.text.contains("Set a model with OMMD_MODEL"), "應顯示設定方式提示:\n{}", run.text);
+    let tail: String = run.text.chars().rev().take(600).collect::<Vec<_>>().into_iter().rev().collect();
+    assert_eq!(run.text.contains("no model configured"), true, "應顯示未設模型提示; tail={tail:?}");
+    assert_eq!(run.text.contains("Set a model with OMMD_MODEL"), true, "應顯示設定方式提示; tail={tail:?}");
     let b = bodies.lock().unwrap();
-    assert_eq!(b.len(), 0, "未設模型不應送出請求: {b:#?}");
+    assert_eq!(b.len(), 0, "未設模型不應送出請求: {:?}", b.iter().map(|v| v.to_string()).collect::<Vec<_>>());
 }
 
 /// FR-035-09：互動模式啟動畫面顯示 `@<name>`。
