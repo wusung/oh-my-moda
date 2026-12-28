@@ -466,6 +466,23 @@ ommd --settings "$PWD/settings.json" --setting-sources user --print "測試"
 
 （對應 D-145 / REQ-297 FR-297-01～06、11）
 
+### --pr 與 --from-pr 以 PR 恢復會話（REQ-040 / SA-040）
+
+- `--session-id <uuid> --pr <PR>`：為該會話標記 PR。`<PR>` 可為數字、`#123` 或 PR URL（如 `https://github.com/<owner>/<repo>/pull/123`），寫入時正規化為數字。`--pr` 必須搭配 `--session-id`。
+- `--from-pr <PR>`：找到標記該 PR 的會話（取最近使用者），行為與 `--resume <該會話 uuid>` 相同。
+  - v0.12.0 起會載入對話：帶 `-p "<prompt>"` 時，模型看得到先前的對話並印出回覆；不帶 prompt 時進入互動模式。
+  - 找到會話時印 `Session: <id> (loaded)`；`Restored session:` 與 `Print output:` 已移除，`-p` 的 stdout 只有模型回覆。
+  - `--fork-session` 可與 `--from-pr` 併用，分叉出新會話，原會話不變。
+- 結束碼：找不到會話 → 1（`No session found for PR identifier`）；PR 格式不對 → 2；與 `--no-session-persistence` 併用 → 2；與 `--resume`、`--continue`、`--session-id`、`--cloud`、`--teleport` 任一併用 → 2（`--from-pr and <旗標> cannot be used together`）。以上錯誤都在模型請求送出前判定。
+- 互動模式的 `--from-pr` 會先詢問資料夾信任，與 `--resume` 相同；`-p` 不詢問。
+- 尚未支援（與 Claude Code 的差異）：`--from-pr` 不帶值時的清單選擇與搜尋，以及自動由目前分支關聯 PR。
+
+```bash
+ommd --session-id 123e4567-e89b-12d3-a456-426655440000 --pr 123 -p "第一輪"
+ommd --from-pr 123 -p "接續第一輪"
+ommd --from-pr https://github.com/foo/bar/pull/123 -p "同一會話"
+```
+
 ### --fork-session 旗標
 
 ommd 新增 `--fork-session` 旗標，搭配 `--resume` 或 `--continue` 使用時，在恢復工作階段（session）的同時建立一個新的 session ID，而不沿用原會話的 ID。原會話維持不變，新會話完整繼承原會話的對話歷史，之後兩個會話各自獨立演進。等同於「從當前對話分叉出一條新分支」。

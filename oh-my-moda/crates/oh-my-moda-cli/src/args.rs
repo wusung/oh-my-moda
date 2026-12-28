@@ -154,7 +154,7 @@ pub struct Args {
     #[arg(long)]
     pub(crate) ide: bool,
 
-    /// Restore the session previously tagged with a PR number or URL (via --pr). Exits 1 if none is tagged.
+    /// Restore the session tagged with a PR number or URL (via --pr), same as --resume. Exits 1 if none is found.
     #[arg(long)]
     pub(crate) from_pr: Option<String>,
 

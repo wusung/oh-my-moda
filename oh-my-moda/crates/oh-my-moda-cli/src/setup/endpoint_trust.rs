@@ -22,7 +22,7 @@ pub(crate) fn is_local_print(input: &str, output_format: &str) -> bool {
 /// 互動模式與 `-p` 啟動時的檢查；不使用模型的模式略過。
 pub(crate) fn check_session_start(args: &Args) {
     let local_command = args.print && is_local_print(args.prompt.join(" ").trim(), &args.output_format);
-    let no_model = args.startup_download || args.from_pr.is_some() || args.ide || args.vscode_insiders;
+    let no_model = args.startup_download || args.ide || args.vscode_insiders;
     if no_model || local_command {
         return;
     }
