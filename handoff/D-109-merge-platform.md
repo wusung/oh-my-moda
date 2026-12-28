@@ -56,3 +56,5 @@ cargo test -p oh-my-moda-agent --test it d109_fr168_28_preserve：4 passed
 module_lint.py：OK
 
 TASKPR OPEN
+
+**暫緩合併：** lead 2026-12-28：互動模式沒有顯示斷線通知，且 AC-168-35～38 的必要測試沒有驗到要求的行為，見 /home/ubuntu/Workspace/oh-my-moda/handoff/D-109-verify-fail.md。解除條件：修正後重推，lead 讀碼確認後由 lead 刪除本行。
