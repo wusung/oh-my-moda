@@ -288,6 +288,18 @@ CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS=50000 ommd -p "摘要 docs/spec.md"
 - 選單只列前幾筆（依終端機高度），其餘以「另有 N 筆未列出」說明。
 - 命令文字與描述顯示前會清除控制字元；換行與 tab 轉為空白。
 
+### Bash 記憶體上限（SA-191 第 3 段）
+
+適用於 v0.12.0 起。**預設不限制**：沒有設定 `CLAUDE_CODE_TOOL_MEMORY_LIMIT` 時，命令的啟動方式與以前完全相同。
+
+- `CLAUDE_CODE_TOOL_MEMORY_LIMIT`：位元組數，或接 `K`／`M`／`G`／`T`（1024 進位，大小寫皆可）。`0`、`off`、`false`、`no`、`none` 關閉；無法解析的值忽略並寫 debug log。第一次使用 Bash 時決定，之後不變。
+- 上限是**同一個會話共用**：所有 Bash 命令（前景與背景）合計不得超過此值，超過時核心會終止其中的行程。
+- 只限 Linux，且需要 `systemd-run --user` 可用。不可用、探測失敗或逾時（2 秒）時，整個會話停用上限、命令照常執行，並寫一次 debug log（`OMMD_DEBUG`）。
+- 沙箱啟用時，`systemd-run` 在外、bwrap 在內；輸出、結束碼、工作目錄與環境變數與不限制時相同。
+- `CLAUDE_CODE_TOOL_MEMORY_CGROUP_EXCLUDE`：逗號分隔的種類 `mcp`、`lsp`、`hooks`、`plugin`、`helper`、`agent`；`none` 不排除任何種類；`all-new` 排除全部；未設定時採內建預設（全部排除）；未知名稱忽略。權限閘門 hook 與其 MCP 伺服器永遠排除。
+- **目前沒有納入上限的種類**：MCP、LSP、hooks、plugin、helper、agent 都尚未納入，因此不論設定為何都不受限。若設定要求納入，會寫一次 debug log，不會被當成已限制。目前只有 Bash 命令受限；Monitor 工具尚未存在。
+- ommd 正常結束時會停止本會話的 slice。ommd 被訊號強制終止時來不及清理，slice 會留到下次啟用上限的會話再清理（只清理名稱為 `ommd_tool_<pid>_*`、所屬 PID 已不存在且沒有行程的 slice）。
+
 ### Bash 輸出上限與存檔（SA-314）
 
 適用於 v0.11.0 起。更早的版本把 Bash 的全部輸出送給模型。
