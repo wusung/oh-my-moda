@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-924-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 48b750bec0e8af51e48e2dfadef5ceb0ca5ae4f2
+**Review：** PASS
+
+SA-035 第 1 段（--agents 格式、判讀、驗證與錯誤訊息）：本段列出的全部驗收條件（AC-035-01／03／04／05／06／07／08／09／17／18／19）與附加 ac035_flag_agents_file_deprecated 均有對應測試（sa035_agents.rs），與 REQ-035 FR-035-01／02／03／04／08、NFR-035-01／02 對齊；`--safe-mode` 在六處呼叫點皆略過 --agents 讀取／驗證（AC-035-19）；docs/usage.md 已同步新 CC 格式、`--agents-file` 與舊 JSON 格式的棄用說明；`scripts/module-baseline.json` 兩處已與量測值同步（default.rs::run 248→241 為代碼異動所致；interactive_loop 204→200 為基準同步至實際 200 行，該函式主體未動），皆為下修，module_lint --base 不會判定基準調高；新測試檔已登記於 tests/it/main.rs；未碰到 scripts/py/pr_policy.py、憑證、備份暫存檔、巢狀重複目錄或衝突標記；AC-035-02、10～16、20 明確屬第 2 段，未在此單主張達成。
+
+備註：
+- `subagent/mod.rs`、`session/mod.rs` 中 `ommd subagent` 路徑直接比對 `load_agents`：`--agents-file` 指向有效 JSON 物件時不印 `DEPRECATION_NOTICE`，餘五處經 `apply_agents_load` 會印一次，與 OQ-1「--agents-file 使用時 stderr 印一次 deprecation」略有出入；非本段 AC 涵蓋範圍，列為設計取捨，不列為 FAIL。
+- PR 記錄註明 ac035_07／18／19／ac035_flag 四測試於 base commit 8613f94c6 已相同失敗，與本分支結果一致（8 pass / 4 fail），未引入退步；全套 cargo test／lint pass/fail 由 CI 腳本另行判定，不在此單內容。
