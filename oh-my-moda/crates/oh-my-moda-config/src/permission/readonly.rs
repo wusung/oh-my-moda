@@ -19,6 +19,7 @@ use crate::terminal_chars::is_hidden;
 pub(crate) mod builtins;
 mod commands;
 mod files;
+mod git;
 mod locate;
 mod options;
 mod ps;
@@ -65,6 +66,11 @@ pub fn judge(command: &str, place: &Place) -> Checked {
     locate::check_shell(place)?;
     let mut scope = Scope::new(place);
     let stages = || pipelines.iter().flat_map(|p| &p.stages);
+    // `git` 與改到其他目錄的 `cd` 併用時不是唯讀，不論先後（FR-304-12）
+    let git_here = stages().any(|s| locate::unwrap(&s.words, &scope).is_ok_and(|(words, _)| git::is_git(words)));
+    if git_here && stages().any(|s| s.name() == "cd" && !git::cd_here(&s.words[1..], place.cwd)) {
+        return Err("cd to another directory together with git".to_string());
+    }
     if stages().any(|s| s.name() == "cd") && stages().any(|s| !s.inputs.is_empty()) {
         return Err("cd together with a redirection".to_string());
     }

@@ -102,10 +102,10 @@ fn ac_304_01_r10() {
     ]);
 }
 
-/// `git` 屬 SA-333，一律照原流程詢問。
+/// 第 2 步只放行 `git status`；其餘子命令（含 `git log`）照原流程詢問，見 `git.rs`。
 #[test]
-fn git_is_not_read_only_yet() {
-    Fx::new().asks(&["git status", "git log", "git diff", "git ls-remote", "cd . && git status", "git -C . status"]);
+fn git_other_subcommands_still_asks() {
+    Fx::new().asks(&["git log", "git diff", "git ls-remote", "git -C . status", "git --no-pager status"]);
 }
 
 #[test]
