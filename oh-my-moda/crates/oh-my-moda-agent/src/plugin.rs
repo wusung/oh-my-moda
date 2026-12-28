@@ -45,6 +45,8 @@ pub struct LoadedPluginSet {
     pub skills: Vec<SkillDefinition>,
     /// 外掛名稱：技能對模型的名稱前綴（`<外掛>:<技能>`）。
     pub name: String,
+    /// 載入的 hook（REQ-311 批次 1a：只保存，不執行；1b 才接到執行端）。
+    hooks: Vec<hooks::load::PluginHook>,
     root: PathBuf,
     _tempdir: Option<tempfile::TempDir>,
 }
@@ -54,6 +56,7 @@ impl Clone for LoadedPluginSet {
         LoadedPluginSet {
             skills: self.skills.clone(),
             name: self.name.clone(),
+            hooks: self.hooks.clone(),
             root: self.root.clone(),
             _tempdir: None, // Don't preserve tempdir for clones used in temporary agents
         }
@@ -61,6 +64,11 @@ impl Clone for LoadedPluginSet {
 }
 
 impl LoadedPluginSet {
+    /// 外掛載入的 hook（依來源順序；未執行）。
+    pub fn hooks(&self) -> &[hooks::load::PluginHook] {
+        &self.hooks
+    }
+
     /// 供技能目錄掃描的位置（REQ-291）。
     pub(crate) fn skill_dirs(&self) -> PluginSkills {
         PluginSkills {
@@ -94,6 +102,13 @@ fn safe_enclosed_name(name: &str) -> Option<PathBuf> {
     if out.as_os_str().is_empty() { None } else { Some(out) }
 }
 
+/// FR-311-05：保留執行權限，去除 setuid、setgid、sticky；擁有者可讀寫（`| 0o600`）。
+#[cfg(unix)]
+fn apply_entry_mode(path: &Path, mode: u32) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode((mode & 0o777) | 0o600))
+}
+
 fn extract_zip(zip_path: &Path) -> anyhow::Result<(tempfile::TempDir, PathBuf)> {
     let file = std::fs::File::open(zip_path)
         .map_err(|e| anyhow::anyhow!("cannot open zip file {}: {e}", zip_path.display()))?;
@@ -123,11 +138,18 @@ fn extract_zip(zip_path: &Path) -> anyhow::Result<(tempfile::TempDir, PathBuf)> 
             std::fs::create_dir_all(&parent)
                 .map_err(|e| anyhow::anyhow!("cannot create {}: {e}", parent.display()))?;
         }
+        #[cfg(unix)]
+        let mode = entry.unix_mode();
         let mut out = std::fs::File::create(&out_path)
             .map_err(|e| anyhow::anyhow!("cannot write {}: {e}", out_path.display()))?;
         let mut reader = entry;
         std::io::copy(&mut reader, &mut out)
             .map_err(|e| anyhow::anyhow!("cannot extract {}: {e}", rel.display()))?;
+        #[cfg(unix)]
+        if let Some(mode) = mode.filter(|m| m & 0o170000 != 0o120000) {
+            apply_entry_mode(&out_path, mode)
+                .map_err(|e| anyhow::anyhow!("cannot set permissions on {}: {e}", rel.display()))?;
+        }
     }
     Ok((tmp, dest))
 }
@@ -228,8 +250,14 @@ fn find_plugin_dirs(root: &Path) -> anyhow::Result<Vec<PathBuf>> {
 /// a zip extraction). The caller owns the guard and must keep it alive as
 /// long as the skills are used.
 // Verified: discover function is public (pub) to ensure plugin command builds correctly
+/// 安裝用：整個外掛不載入（PreToolUse 等的 hook 錯誤）時也失敗，不寫入登錄檔（REQ-311 FR-311-22）。
 pub fn discover(path: &Path) -> anyhow::Result<(Vec<SkillDefinition>, Option<tempfile::TempDir>)> {
-    let (skills, tempdir, present) = discover_any(path)?;
+    discover_with(path, true)
+}
+
+/// `check_hooks` 為假時不檢查 hook：`plugin validate` 的 hook 錯誤已由 `hooks::check` 逐項回報，避免重複。
+fn discover_with(path: &Path, check_hooks: bool) -> anyhow::Result<(Vec<SkillDefinition>, Option<tempfile::TempDir>)> {
+    let (skills, tempdir, present) = discover_any(path, check_hooks)?;
     // FR-333-02：沒有技能但含有其他元件（MCP、代理、命令…）時仍可安裝與驗證。
     if skills.is_empty() && !present {
         return Err(layout::not_found(path));
@@ -237,12 +265,16 @@ pub fn discover(path: &Path) -> anyhow::Result<(Vec<SkillDefinition>, Option<tem
     Ok((skills, tempdir))
 }
 
-/// 同 [`discover`]，但沒有任何技能時回傳空清單；第三個值為外掛是否含有任何元件。
-fn discover_any(path: &Path) -> anyhow::Result<(Vec<SkillDefinition>, Option<tempfile::TempDir>, bool)> {
+/// 同 [`discover_with`]，但沒有任何技能時回傳空清單；第三個值為外掛是否含有任何元件。
+fn discover_any(path: &Path, check_hooks: bool) -> anyhow::Result<(Vec<SkillDefinition>, Option<tempfile::TempDir>, bool)> {
     let (scan_root, tempdir) = resolve_root(path)?;
     let mut skills = Vec::new();
     for dir in find_plugin_dirs(&scan_root)? {
         skills.push(skills::load_skill_from_dir(&dir)?);
+    }
+    if check_hooks {
+        let name = loading::plugin_name(&scan_root, &path.to_string_lossy());
+        hooks::load::load(&scan_root).map_err(|p| anyhow::anyhow!(loading::fatal_hook_message(&name, &p)))?;
     }
     let present = unsupported::present(&scan_root);
     Ok((skills, tempdir, present))
@@ -250,15 +282,18 @@ fn discover_any(path: &Path) -> anyhow::Result<(Vec<SkillDefinition>, Option<tem
 
 /// 驗證有清單檔的外掛目錄中的技能，回傳數量；有清單就不要求有技能（D-264）。
 pub fn validate_optional_skills(path: &str) -> anyhow::Result<usize> {
-    discover_any(Path::new(path)).map(|(skills, _tempdir, _present)| skills.len())
+    discover_any(Path::new(path), false).map(|(skills, _tempdir, _present)| skills.len())
 }
 
 /// Validate a plugin path without loading anything (used for fail-fast checks).
 /// Returns the number of plugins found.
 pub fn validate_plugin_dir(path: &str) -> anyhow::Result<usize> {
-    let (skills, _tempdir) = discover(Path::new(path))?;
+    let (skills, _tempdir) = discover_with(Path::new(path), false)?;
     Ok(skills.len())
 }
+
+#[cfg(test)]
+mod extract_tests;
 
 #[cfg(test)]
 mod tests {

@@ -47,3 +47,5 @@ V1、V2、V6 的實際效果由 lead 以 CI 產出的執行檔在本機驗證。
   - `test oh-my-moda-cli sa191_`：QUICK PASS（11 passed） https://github.com/wusung/oh-my-moda/actions/runs/52391172391
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #943 078123491985ca6c7f5f92443f39756a24386f43（pr_merge.py）

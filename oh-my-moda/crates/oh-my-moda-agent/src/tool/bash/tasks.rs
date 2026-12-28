@@ -431,6 +431,10 @@ pub(crate) fn output_path(session_dir: &Path, task_id: &str) -> PathBuf {
     tasks_dir(session_dir).join(format!("{task_id}.out"))
 }
 
+/// 測試專用鎖：會讀寫 `BACKGROUND_TASKS` 的測試開頭先取，避免並行測試互相清空全域註冊表。
+#[cfg(test)]
+pub(crate) static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[cfg(test)]
 mod tests;
 

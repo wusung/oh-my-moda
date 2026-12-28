@@ -23,3 +23,5 @@
 - `test oh-my-moda-cli plugin`：119 passed、4 failed，run 52387719908。4 個失敗（`d263_…manifest_from_plugin_init_passes`、`d267_…` 三例）的 stderr 多出「找不到 socat」，是 quick runner 沒有 socat 的已知問題，與本 PR 無關；lead 已核對。完整 CI 若仍失敗，回到本 PR 處理。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #942 d928196759da1ae6bc0e05863a89dae26653892c（pr_merge.py）

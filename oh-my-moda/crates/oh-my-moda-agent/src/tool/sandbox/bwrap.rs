@@ -102,7 +102,8 @@ pub(super) fn prepare(availability: &Availability, command: &str, fs: &SandboxFi
     let checks = std::mem::take(&mut mounts.checks);
     let registered = links.register(&mounts)?;
 
-    let mut cmd = oh_my_moda_config::env::subprocess::sensitive_command(program);
+    // SA-191 第 3 段：systemd-run 在外、bwrap 在內。唯一插入點是建立命令時，不可事後包一層（會遺失 pre_exec 的 fd）。
+    let mut cmd = crate::tool::bash::memory_limit::launcher(program);
     cmd.args(&mounts.args).args(NAMESPACES);
     if !nested {
         cmd.arg(DISABLE_USERNS);
