@@ -7,6 +7,7 @@
 //! managed 層不在此合併，由 `merge_and_validate` 依既有規則處理。
 use super::broken_files::{read_layer_file, LayerFile};
 use super::hook_policy::HookLayers;
+use super::sandbox::SandboxTrusted;
 use super::{FallbackParse, ParsedSettings, PermissionsSettings, Settings, SettingsSource};
 use crate::credentials::{config_key, DEFAULT_PROVIDER};
 use crate::permission_gate::GateValue;
@@ -364,6 +365,7 @@ fn merge_candidates(
     let mut file_layers: Vec<FileLayer> = Vec::new(); // 低→高順序
     let guard = project_mode_guard::ProjectModeGuard::new(&candidates);
     let sandbox_locked = sandbox::lock_active(managed, &candidates); // FR-073-09：鎖定時專案層放寬無效
+    let mut trusted = SandboxTrusted::default(); // SA-340：可信任來源的重新開放清單
     // candidate_settings_paths 為高→低（其他模組依此取第一個命中層）；合併需低→高。
     for (layer, path) in candidates.into_iter().rev() {
         let file = read_layer_file(&layer, &path);
@@ -390,6 +392,11 @@ fn merge_candidates(
                 let mut obj = super::worktree::normalize_keys(obj); // D-152
                 if sandbox_locked && guard.is_project_file(&layer, &path) {
                     sandbox::strip_locked_project(&mut obj); // FR-073-09：合併前移除專案層放寬，此時仍知道來源層
+                }
+                if guard.is_project_file(&layer, &path) {
+                    sandbox::strip_project_preset(&mut obj); // SA-340：專案層的 credentials.preset 一律忽略
+                } else {
+                    sandbox::collect_trusted(&mut trusted, &obj); // SA-340：只收使用者層與 --settings
                 }
                 obj
             }
@@ -436,6 +443,7 @@ fn merge_candidates(
         let mut parsed = Settings::from_obj(merged, &path);
         parsed.settings.model_origins = origins;
         parsed.settings.auto_mode = auto_mode;
+        parsed.settings.sandbox.trusted = trusted; // 專案層的 preset 已於合併前移除，與 merged 值一致
         (layer, path, parsed.settings, parsed.fallback)
     });
     (layer, fail_src, file_layers)

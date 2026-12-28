@@ -150,3 +150,42 @@ fn lock_is_not_active_when_sandbox_disabled() {
     let s = sandbox(None, &[("custom", custom), ("project", project)]);
     assert_eq!(s.excluded_commands, vec!["touch *".to_string()]);
 }
+
+#[test]
+fn allow_read_unions_across_layers() {
+    // SA-340：filesystem.allowRead 各層聯集（deep_merge 串接去重）。
+    let user = json!({"sandbox": {"filesystem": {"allowRead": ["~/.aws"]}}});
+    let project = json!({"sandbox": {"filesystem": {"allowRead": ["~/.gnupg"]}}});
+    let s = sandbox(None, &[("project", project), ("user", user)]);
+    assert_eq!(s.filesystem.allow_read, ["~/.aws", "~/.gnupg"]);
+}
+
+#[test]
+fn project_preset_is_ignored_and_user_preset_is_trusted() {
+    // SA-340：專案層的 credentials.preset 一律忽略；使用者層的值進入信任清單。
+    let user = json!({"sandbox": {"credentials": {"preset": "none"}}});
+    let project = json!({"sandbox": {"credentials": {"preset": "standard"}}});
+    let s = sandbox(None, &[("project", project), ("user", user)]);
+    assert_eq!(s.credentials.preset.as_deref(), Some("none"));
+    assert_eq!(s.trusted.preset.as_deref(), Some("none"));
+}
+
+#[test]
+fn project_allow_read_is_not_trusted_but_user_allow_read_is() {
+    // SA-340：信任清單只收使用者層與 --settings；專案層的 allowRead 不進入。
+    let user = json!({"sandbox": {"filesystem": {"allowRead": ["~/.aws"], "allowWrite": ["~/.aws"]}}});
+    let project = json!({"sandbox": {"filesystem": {"allowRead": ["~/.gnupg"], "allowWrite": ["~/.gnupg"]}}});
+    let s = sandbox(None, &[("project", project), ("user", user)]);
+    assert_eq!(s.trusted.allow_read, ["~/.aws"]);
+    assert_eq!(s.trusted.allow_write, ["~/.aws"]);
+}
+
+#[test]
+fn lock_strips_project_allow_read() {
+    // SA-340：FR-073-09 鎖定時專案層的 allowRead 一併移除。
+    let custom = json!({"sandbox": {"enabled": true, "allowUnsandboxedCommands": false}});
+    let project = json!({"sandbox": {"filesystem": {"allowRead": ["~/.aws"]}}});
+    let s = sandbox(None, &[("custom", custom), ("project", project)]);
+    assert!(s.filesystem.allow_read.is_empty());
+    assert!(s.trusted.allow_read.is_empty());
+}

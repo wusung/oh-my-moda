@@ -8,6 +8,7 @@
 //! `pub(super)` 的 `union_into` 亦供 D-241 沿用（見 `disallowed.rs`）。
 use super::super::broken_files::{read_layer_file, LayerFile};
 use super::super::sandbox::normalize_keys;
+use super::super::sandbox::SandboxTrusted;
 use super::super::{Settings, SandboxSettings};
 use super::{disallowed::union_into, LayerKeys};
 use serde_json::{Map, Value};
@@ -33,6 +34,41 @@ pub(super) fn overlay(base: &mut SandboxSettings, managed: &SandboxSettings, key
     union_into(&mut base.filesystem.deny_read, &managed.filesystem.deny_read);
     union_into(&mut base.network.allowed_domains, &managed.network.allowed_domains);
     union_into(&mut base.certificate_masking.paths, &managed.certificate_masking.paths);
+    union_into(&mut base.filesystem.allow_read, &managed.filesystem.allow_read);
+    // SA-340：managed 的信任清單與 preset（managed 寫了才覆寫，與 base 的 preset 同步）。
+    union_into(&mut base.trusted.allow_read, &managed.filesystem.allow_read);
+    union_into(&mut base.trusted.allow_write, &managed.filesystem.allow_write);
+    if keys.has("sandbox.credentials.preset") {
+        base.credentials.preset = managed.credentials.preset.clone();
+        base.trusted.preset = managed.credentials.preset.clone();
+    }
+}
+
+/// 收集可信任來源（使用者層、`--settings`）的 `allowRead`、`allowWrite` 與 `credentials.preset`（SA-340）。
+/// 只在非專案層呼叫；`obj` 須已 [`normalize_keys`]。
+pub(super) fn collect_trusted(trusted: &mut SandboxTrusted, obj: &Map<String, Value>) {
+    let Some(Value::Object(sb)) = obj.get("sandbox") else { return };
+    let strings = |v: Option<&Value>| -> Vec<String> {
+        v.and_then(Value::as_array).into_iter().flatten().filter_map(|s| s.as_str().map(String::from)).collect()
+    };
+    if let Some(Value::Object(fs)) = sb.get("filesystem") {
+        union_into(&mut trusted.allow_read, &strings(fs.get("allowRead")));
+        union_into(&mut trusted.allow_write, &strings(fs.get("allowWrite")));
+    }
+    if let Some(Value::Object(cr)) = sb.get("credentials") {
+        if let Some(Value::String(p)) = cr.get("preset") {
+            trusted.preset = Some(p.clone()); // 高層覆寫低層，與單一值合併一致
+        }
+    }
+}
+
+/// 專案層的 `credentials.preset` 一律忽略（FR-073-18）。`obj` 須已 [`normalize_keys`]。
+pub(super) fn strip_project_preset(obj: &mut Map<String, Value>) {
+    if let Some(Value::Object(sb)) = obj.get_mut("sandbox") {
+        if let Some(Value::Object(cr)) = sb.get_mut("credentials") {
+            cr.remove("preset");
+        }
+    }
 }
 
 /// 鎖定條件（FR-073-09）：有效的 `sandbox.enabled` 為 true，且 managed 或 `--settings`（custom）
@@ -72,6 +108,7 @@ pub(super) fn strip_locked_project(obj: &mut Map<String, Value>) {
         sb.remove("excludedCommands");
         if let Some(Value::Object(fs)) = sb.get_mut("filesystem") {
             fs.remove("allowWrite");
+            fs.remove("allowRead"); // SA-340：鎖定時專案層不得重新開放憑證位置
         }
         if let Some(Value::Object(net)) = sb.get_mut("network") {
             for key in ["allowedDomains", "proxy"] {
