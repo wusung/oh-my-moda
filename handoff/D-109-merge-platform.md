@@ -2,9 +2,9 @@
 **PR:** #913 https://github.com/wusung/oh-my-moda/pull/913
 **分支：** D-109-swe-20262541
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-109-swe-20262541
-**Head：** 285a4c81e806b7f08abb0341eabfb7a65023391e
+**Head：** 73adad4b50782cc172a03301f862cb3b23aadf0a
 **標題：** D-109: 串流中斷重送與斷線保留內容（FR-168-27/28，AC-168-34~40）
-**開立：** task_pr.py 2026-12-28 12:33:52（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-28 12:51:28（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: D-109
@@ -13,6 +13,7 @@ worktree: /home/ubuntu/Workspace/oh-my-moda-wt/D-109-swe-20262541
 交接單: /home/ubuntu/Workspace/oh-my-moda/handoff/D-109-swe-20262541.md
 
 git log --oneline main..HEAD:
+73adad4b5 Merge branch 'main' into D-109-swe-20262541
 285a4c81e D-109: 清理 merge 後殘留的 diff 標記並補 TransportError header_timeout 欄位
 ab6fdc0ab D-109: merge main (resolve D-110 conflicts in interrupted.rs, retry.rs, cli tests/it/main.rs)
 9c34f2cfb D-109: 修正斷線保留通知顯示與 CLI 驗收測試（FR-168-28，AC-168-35~39）
@@ -52,9 +53,8 @@ de16656b7 D-109: 收到 stop_reason 後中斷的回應視為完整（AC-168-40�
 - 被放棄的文字不得進入對話歷史、session 檔、下一次請求或 `-p` text 的 stdout ✅
 
 cargo check --workspace--tests：通過
-cargo test -p oh-my-moda-agent：769 passed；--test it d109_fr168_28_preserve：6 passed
+cargo test -p oh-my-moda-agent：--test it d109_fr168_28_preserve：6 passed
 cargo test -p oh-my-moda-cli：--test it d109_fr168_28_preserve：4 passed；d110_api_retry_event：5 passed；d106_retry_cli：6 passed
-cargo test --workspace --no-fail-fast：exit code 0
 module_lint.py：OK
 
 TASKPR OPEN

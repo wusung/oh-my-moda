@@ -26,3 +26,5 @@ PR #913（D-109，head 285a4c81e806b7f08abb0341eabfb7a65023391e）實作 FR-168-
 **備註：**
 - merge 平台單 handoff/D-109-merge-platform.md 仍保留「暫緩合併」註記（未刪除），刪除該行是 lead 的職責（lead 讀碼確認後刪除），不影響本 PR 實作判定。
 - agent 測試 ac37_completed_tool_executed_once（crates/oh-my-moda-agent/tests/it/d109_fr168_28_preserve.rs）仍有缺陷：兩個工具使用相同索引 0；未斷言未完成的工具不執行；未斷言第二個請求包含完成工具的結果。屬測試不足而非實作缺陷，不阻礙合入；建議依 D-109-verify-fail.md §B1 補強。
+
+**沿用判定：** 舊 head 285a4c81e806b7f08abb0341eabfb7a65023391e 的 PASS 沿用於新 head 73adad4b50782cc172a03301f862cb3b23aadf0a（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。
