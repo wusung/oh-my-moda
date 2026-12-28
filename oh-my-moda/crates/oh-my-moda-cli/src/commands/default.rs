@@ -1,6 +1,6 @@
 use crate::*;
 use crate::commands::background::note_worker_conversation;
-use oh_my_moda_agent::tool::Tool;
+use oh_my_moda_agent::tool::{BashTool, Tool};
 use oh_my_moda_cli::pricing::{model_cost, ModelUsage};
 use oh_my_moda_config::model_pricing::ModelPricing;
 use std::sync::Arc;
@@ -152,6 +152,12 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         let model_name = crate::setup::model_unset::require_print_model(&print_settings, args.model.as_deref()).await; // D-064
         let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
         let mut print_agent = Agent::new(print_model, print_settings.clone()).with_bare(args.bare); if let Some(id) = active_session { print_agent.init_scratchpad(&id); } // REQ-197-01：與逐字稿同 id
+        // SA-191 point 12：-p 為無人值守純文字，套用背景時限分級（bind_session 會從此 bash tool 讀取 unattended/text_prompt）。
+        let mut bt = BashTool::new().with_unattended(true).with_text_prompt(true);
+        if args.bare {
+            bt = bt.with_bare();
+        }
+        print_agent.tools_mut().insert("bash".to_string(), Arc::new(bt));
         print_debug::handle(&prompt_text); print_output_style::handle(&prompt_text, &print_agent); print_permissions::handle(&prompt_text, &print_agent); // REQ-016 FR-016-06；REQ-075 FR-075-07；REQ-013 FR-013-05
         print_agent.set_forward_subagent_text(args.forward_subagent_text);
         // D-101：`-p`/`--print`（含 stream-json）亦載入 `--plugin-dir`/`--plugin-url`（CC parity）

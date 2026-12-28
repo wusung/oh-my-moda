@@ -15,7 +15,7 @@ mod limits;
 mod output;
 mod proc_group;
 mod spawn_background;
-mod tasks;
+pub(crate) mod tasks;
 mod time_limit;
 
 pub(crate) use background::{running_in, Task};
@@ -229,18 +229,6 @@ impl Tool for BashTool {
             result["note"] = json!(note);
         }
         Ok(result)
-    }
-
-    /// SA-191：背景執行命令（委派至 tool/bash/spawn_background.rs）。
-    pub(crate) async fn spawn_background(&self, command: String, args: Value) -> anyhow::Result<Value> {
-        let timeout_ms = args.get("timeout").and_then(|v| v.as_u64());
-        let limit = time_limit::resolve(self.unattended, self.text_prompt, timeout_ms);
-
-        let task_id = tasks::make_task_id();
-        let starter = tasks::current_starter();
-        let session_id = self.session_id.as_deref();
-
-        spawn_background(command, self.tasks_dir.clone(), task_id, limit, starter, session_id).await
     }
 
     fn as_any(&self) -> &dyn Any {

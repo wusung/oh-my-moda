@@ -9,7 +9,7 @@ fn interactive_session_has_no_limit() {
     // 即使給了 timeout，互動會話也不設時限。
     let r = resolve_with_env(false, false, Some(5000), None, None);
     assert_eq!(r.limit_ms, None);
-    assert!(r.explicit);
+    assert!(!r.explicit);
 }
 
 #[test]

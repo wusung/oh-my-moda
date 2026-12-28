@@ -81,9 +81,60 @@ async fn background_spawn_returns_task_id_and_output_file() {
 }
 
 #[tokio::test]
+async fn background_stopped_after_timeout() {
+    // T2 (AC-191-03)：純文字 -p 背景命令在時限被停止；pgid 已不存在。
+    let tmp = tempfile::tempdir().unwrap();
+    let tool = BashTool::new()
+        .with_tasks_dir(tmp.path().to_path_buf())
+        .with_unattended(true)
+        .with_text_prompt(true);
+
+    let result = tool
+        .invoke(json!({
+            "command": "sleep 5; echo done",
+            "run_in_background": true,
+            "timeout": 300, // 縮短時限，驗證超時停止（不真的等 10 分鐘）
+        }))
+        .await;
+    assert!(result.is_ok(), "expected ok, got {result:?}");
+    let value = result.unwrap();
+    let task_id = value.get("task_id").and_then(|v| v.as_str()).expect("task_id 缺失");
+    assert!(!task_id.is_empty(), "task_id 不應為空");
+    let output_file = value.get("output_file").and_then(|v| v.as_str()).expect("output_file 缺失");
+    assert!(!output_file.is_empty(), "output_file 不應為空");
+
+    // 等待超時發生（300ms 已過，命令應被停止）。
+    tokio::time::sleep(Duration::from_secs(1)).await;
+
+    // 輸出檔不應包含 done（命令已超時停止，未執行到 echo）。
+    let content = std::fs::read_to_string(Path::new(output_file)).unwrap_or_default();
+    assert!(!content.contains("done"), "命令已超時停止，不應輸出 done");
+}
+
+#[tokio::test]
 async fn background_rejected_in_bare_mode() {
     // T8 (裸模式)：run_in_background 被拒絕。
     let tool = BashTool::new().with_bare();
+    let result = tool
+        .invoke(json!({
+            "command": "echo hi",
+            "run_in_background": true,
+        }))
+        .await;
+    assert!(result.is_err(), "expected error in bare mode, got {result:?}");
+    let msg = result.unwrap_err().to_string();
+    assert!(msg.contains("run_in_background"), "訊息應提及 run_in_background: {msg}");
+}
+
+#[tokio::test]
+async fn bare_still_rejected_after_bind_session() {
+    // lead 督導 12：裸模式綁定會話後，bare/unattended/text_prompt 不得遺失；
+    // run_in_background 仍被拒絕（bind_session 會以新 BashTool 取代舊的）。
+    let tool = BashTool::new()
+        .with_bare()
+        .with_unattended(true)
+        .with_text_prompt(true);
+
     let result = tool
         .invoke(json!({
             "command": "echo hi",

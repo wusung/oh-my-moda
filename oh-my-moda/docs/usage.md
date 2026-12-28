@@ -298,3 +298,42 @@ v0.11.0 起，ommd 專有的 `fs` 工具已移除，主會話與子代理都不�
 - `0` 關閉自動壓縮；視窗已滿時會出現明確提示而非靜默失敗。
 
 這兩項提示均不印出對話內容本身，只說明移除的則數與約略 token 數。
+
+## Bash 背景執行（run_in_background，v0.12.0 起，第 1 段）
+
+Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{task_id, output_file}`，不等候命令結束；模型可讀取輸出檔查看進度。輸出（stdout 與 stderr）依到達順序寫入輸出檔。
+
+### 參數
+
+| 參數 | 類型 | 說明 |
+|---|---|---|
+| `run_in_background` | boolean | 為 `true` 時以背景執行，立即回傳 task_id 與輸出檔；不設或為 `false` 維持前景等待。裸模式（`--bare`）不提供此參數，傳入會回錯誤。 |
+| `timeout` | number（毫秒） | 背景時限，僅在 `run_in_background` 時有效。上限 2 小時（7_200_000 ms），超過時截到上限並寫 debug log。前景時限維持 `OMMD_BASH_TIMEOUT_SECS`，行為不變。 |
+
+### 時限語義（只針對背景命令）
+
+- **互動會話**：不設時限（命令可長期在背景執行）。
+- **純文字 `-p`**：預設 10 分鐘（600_000 ms）。
+- **其他無人值守（CI、SDK 等）**：預設 30 分鐘（1_800_000 ms）。
+- 到期時停止整個行程群組（SIGTERM → 寬限 2s → SIGKILL），模型下一次請求附上 `Background command "<description>" was stopped after reaching its background time limit`；沒有 description 時用命令第一行。
+
+### 環境變數
+
+| 環境變數 | 作用 |
+|---|---|
+| `BASH_DEFAULT_TIMEOUT_MS` | 背景預設時限，只能調高；低於預設不生效。無法解析時忽略並寫 debug log。 |
+| `BASH_MAX_TIMEOUT_MS` | 背景時限上限，只能調高。無法解析時忽略並寫 debug log。 |
+
+### 輸出檔
+
+- 有 session 時：`<session_dir>/tasks/<task-id>.out`（目錄 0700、檔案 0600）。
+- 無 session 目錄時：放程序臨時目錄，命令結束後刪除。
+- 單一檔案上限 1 GiB，超過時停止該命令並記錄原因，避免寫滿磁碟。
+
+### 離開時會停止
+
+- 主對話回合結束（`-p`）：等待背景命令完成或到期後才離開（Ctrl-C 立即停止全部）。
+- 子代理結束（完成／失敗／中斷）：停止該子代理啟動的背景命令，主對話的不受影響。
+- 互動迴圈正常離開、收到 SIGTERM／SIGHUP：全部停止，不留孤兒行程。
+
+背景命令與前景命令經過相同的 deny／ask／allow、hook、plan 模式與沙箱判定，不得因 `run_in_background` 而放寬。

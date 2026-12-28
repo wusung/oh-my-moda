@@ -4,6 +4,7 @@
 //! 沙箱結束時，其中的行程已全部終止。
 
 use super::proc_group;
+use super::tasks;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -38,11 +39,27 @@ pub(super) fn note(group: Option<u32>, cwd: Option<PathBuf>, command: &str) {
     }
 }
 
-/// 在 `dir` 內啟動、還在執行的任務。
+/// 在 `dir` 內啟動、還在執行的任務。併入 `tasks::running_in`（lead 督導 9），
+/// 成為背景任務的統一查詢入口；兩個註冊表不用途不同，不混用。
 pub(crate) fn running_in(dir: &Path) -> Vec<Task> {
-    let mut tasks = TASKS.lock().unwrap_or_else(|e| e.into_inner());
-    tasks.retain(|task| proc_group::is_running(task.group));
-    tasks.iter().filter(|task| task.cwd.starts_with(dir)).cloned().collect()
+    let mut tasks_list = TASKS.lock().unwrap_or_else(|e| e.into_inner());
+    tasks_list.retain(|task| proc_group::is_running(task.group));
+    let mut result: Vec<Task> = tasks_list
+        .iter()
+        .filter(|task| task.cwd.starts_with(dir))
+        .cloned()
+        .collect();
+    drop(tasks_list);
+
+    // 併入 tasks::BACKGROUND_TASKS（SA-191 背景任務註冊表）。
+    for entry in tasks::running_in(dir) {
+        result.push(Task {
+            group: entry.pgid,
+            cwd: entry.cwd.clone(),
+            command: entry.command.clone(),
+        });
+    }
+    result
 }
 
 #[cfg(all(test, unix))]

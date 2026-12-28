@@ -75,10 +75,16 @@ pub(crate) fn register(entry: Entry) -> Result<(), String> {
     let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
     let running = tasks.iter().filter(|e| matches!(e.status, Status::Running)).count();
     if running >= MAX_ENTRIES {
+        // 100 筆全在執行：嘗試淘汰最舊的已結束項目，否則拒絕。
         if let Some(pos) = tasks.iter().position(|e| !matches!(e.status, Status::Running)) {
             tasks.remove(pos);
         } else {
             return Err(format!("背景任務已達上限 {MAX_ENTRIES} 筆，全部在執行，拒絕新命令"));
+        }
+    } else if tasks.len() >= MAX_ENTRIES {
+        // 總數已達 100 但 running < 100：淘汰最舊的已結束項目。
+        if let Some(pos) = tasks.iter().position(|e| !matches!(e.status, Status::Running)) {
+            tasks.remove(pos);
         }
     }
     tasks.push(entry);
@@ -165,6 +171,25 @@ pub(crate) fn mark_notified(task_id: &str) {
     }
 }
 
+/// 更新 entry 的 pgid（spawn 前以 pgid=0 先佔名額，spawn 後補填；lead 督導 7）。
+pub(crate) fn set_pgid(task_id: &str, pgid: u32) {
+    let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(e) = tasks.iter_mut().find(|e| e.task_id == task_id) {
+        e.pgid = pgid;
+    }
+}
+
+/// 從註冊表移除一筆（spawn 失敗時釋放名額；lead 督導 7）。
+pub(crate) fn remove_entry(task_id: &str) -> bool {
+    let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(pos) = tasks.iter().position(|e| e.task_id == task_id) {
+        tasks.remove(pos);
+        true
+    } else {
+        false
+    }
+}
+
 /// 輸出檔所在目錄：`<session_dir>/tasks`（0700）。
 pub(crate) fn tasks_dir(session_dir: &Path) -> PathBuf {
     session_dir.join("tasks")
@@ -173,5 +198,88 @@ pub(crate) fn tasks_dir(session_dir: &Path) -> PathBuf {
 /// 輸出檔路徑：`<session_dir>/tasks/<task-id>.out`。
 pub(crate) fn output_path(session_dir: &Path, task_id: &str) -> PathBuf {
     tasks_dir(session_dir).join(format!("{task_id}.out"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_entry(task_id: &str, status: Status) -> Entry {
+        Entry {
+            task_id: task_id.to_string(),
+            pgid: 1,
+            command: format!("cmd {task_id}"),
+            description: None,
+            started_at: SystemTime::now(),
+            status,
+            exit_code: None,
+            stop_reason: None,
+            output_file: std::env::temp_dir().join(format!("{task_id}.out")),
+            cwd: std::env::temp_dir(),
+            starter: Starter::Main,
+            notified: false,
+        }
+    }
+
+    #[test]
+    fn register_rejects_when_all_100_running() {
+        // T7：100 筆全在執行時拒絕新命令。
+        BACKGROUND_TASKS.lock().unwrap().clear();
+        for i in 0..MAX_ENTRIES {
+            assert!(register(make_entry(&format!("run-{i}"), Status::Running)).is_ok());
+        }
+        assert!(register(make_entry("extra", Status::Running)).is_err());
+    }
+
+    #[test]
+    fn register_evicts_oldest_finished_when_full() {
+        // T7：達上限時只淘汰最舊的一筆已結束項目。
+        BACKGROUND_TASKS.lock().unwrap().clear();
+        for i in 0..MAX_ENTRIES {
+            if i < MAX_ENTRIES - 1 {
+                assert!(register(make_entry(&format!("run-{i}"), Status::Running)).is_ok());
+            } else {
+                assert!(register(make_entry(&format!("run-{i}"), Status::Exited)).is_ok());
+            }
+        }
+        // 最舊的一筆已結束項目被淘汰，新項目註冊成功。
+        assert!(register(make_entry("new", Status::Running)).is_ok());
+        let tasks = BACKGROUND_TASKS.lock().unwrap();
+        assert_eq!(tasks.len(), MAX_ENTRIES);
+        assert!(!tasks.iter().any(|e| e.task_id == "run-0"));
+        assert!(tasks.iter().any(|e| e.task_id == "new"));
+        drop(tasks);
+    }
+
+    #[test]
+    fn mark_exited_and_stopped_only_from_running_once() {
+        // 裁決 10：只有 Running 可轉換，且只寫一次。
+        BACKGROUND_TASKS.lock().unwrap().clear();
+        register(make_entry("t1", Status::Running));
+        mark_exited("t1", Some(0));
+        assert!(matches!(super::entry("t1").unwrap().status, Status::Exited));
+        mark_exited("t1", Some(1)); // 已非 Running，應忽略
+        assert!(matches!(super::entry("t1").unwrap().status, Status::Exited));
+        assert_eq!(super::entry("t1").unwrap().exit_code, Some(0));
+    }
+
+    #[test]
+    fn set_pgid_updates_entry() {
+        // lead 督導 7：spawn 後補填 pgid。
+        BACKGROUND_TASKS.lock().unwrap().clear();
+        register(make_entry("t1", Status::Running));
+        set_pgid("t1", 42);
+        assert_eq!(super::entry("t1").unwrap().pgid, 42);
+    }
+
+    #[test]
+    fn remove_entry_releases_slot() {
+        // lead 督導 7：spawn 失敗時釋放名額。
+        BACKGROUND_TASKS.lock().unwrap().clear();
+        register(make_entry("t1", Status::Running));
+        assert!(remove_entry("t1"));
+        assert!(!super::entry("t1").is_some());
+        assert!(!remove_entry("t1")); // 已不存在
+    }
 }
 

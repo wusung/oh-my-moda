@@ -52,7 +52,7 @@ pub(super) fn resolve_with_env(
     default_env: Option<String>,
     max_env: Option<String>,
 ) -> BackgroundTimeLimit {
-    // 互動會話：不設時限。
+    // 互動會話：不設時限（explicit 恆為 false）。
     if !unattended {
         return BackgroundTimeLimit { limit_ms: None, explicit: false };
     }
@@ -106,7 +106,7 @@ pub(super) fn resolve_with_env(
 
     BackgroundTimeLimit {
         limit_ms,
-        explicit: timeout_ms.is_some(),
+        explicit: timeout_ms.filter(|t| *t > 0).is_some(),
     }
 }
 
