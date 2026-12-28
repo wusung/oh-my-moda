@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-946-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 6146468c5bd6519fad4efd79987b0450b4d84082
+**Review：** PASS
+
+**備註：**
+- quick runner 於 head 6146468c5 已顯示 config sandbox 35 / agent sandbox 71 / cli sa340_ 29 / sa093_ 25 / d226_ 28 全部 PASS，不以測試失敗為 FAIL 理由。
+- AC-073-27～30 與 REQ-073 FR-073-18、FR-073-09 的全部驗收條件皆有對應端到端測試（sa340_credentials.rs 29 項）與單元測試（credentials/tests.rs、policy/tests.rs、allow_read_tests.rs、layer_merge/sandbox/tests.rs）。
+- checks.md 列出的「疑似憑證」在 `oh-my-moda/crates/oh-my-moda-cli/src/commands/sandbox/tests.rs:110-118` 為現有測試中的假 AWS 金鑰字串，非本 PR 新增，也非真憑證，不列為問題。
+- 本 PR 未改 scripts/、hooks/、.claude/、.github/、AGENTS.md；無巢狀重複目錄、備份暫存檔、合併衝突標記；與 checks.md 結果一致。
+- diff 閱讀未發現可重現的正確性缺陷、刪除既有行為、與任務無關改動、憑證外洩，或會讓流程腳本讀錯的文件內容。
