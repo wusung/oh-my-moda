@@ -1,0 +1,64 @@
+# 開 PR 前的快速檢查（使用者 2026-12-28「應該用 github action 處理」「改為 github runner」）：swe 邊寫邊測改到 GitHub 代管 runner，不占本機編譯名額。
+#   只由 scripts/py/quick_test.py 以 workflow_dispatch 觸發；結果只供開發參考，不列入 ci-result.sh／合併／部署判定（那些仍只看 ci.yml）。
+#   依賴套件用 main 的 build-test 快取（只還原、不寫入），只編譯指定的 crate 與它依賴的 workspace crate。
+name: quick-test
+run-name: quick-test ${{ inputs.nonce }}
+on:
+  workflow_dispatch:
+    inputs:
+      sha: {description: 要檢查的 commit（40 位）, required: true, type: string}
+      branch: {description: 分支名（同分支的新一次取代舊的）, required: true, type: string}
+      mode: {description: check 或 test, required: true, type: choice, options: [check, test]}
+      package: {description: crate 名, required: true, type: string}
+      target: {description: 測試目標（it 或 lib）, required: true, type: choice, options: [it, lib]}
+      filter: {description: 測試名過濾字串, required: false, type: string, default: ''}
+      nonce: {description: 觸發端用來找 run 的識別碼, required: true, type: string}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quick-${{ inputs.branch }}
+  cancel-in-progress: true
+
+jobs:
+  quick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SHA: ${{ inputs.sha }}
+      MODE: ${{ inputs.mode }}
+      PKG: ${{ inputs.package }}
+      TARGET: ${{ inputs.target }}
+      FILTER: ${{ inputs.filter }}
+      GIT_CONFIG_GLOBAL: /dev/null
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - name: 檢查輸入
+        run: |
+          [[ $SHA =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha 格式錯誤"; exit 1; }
+          [[ $PKG =~ ^oh-my-moda-[a-z0-9-]+$ ]] || { echo "::error::package 格式錯誤"; exit 1; }
+          [[ $FILTER =~ ^[A-Za-z0-9_:]*$ ]] || { echo "::error::filter 格式錯誤"; exit 1; }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+      - name: toolchain
+        run: bash scripts/ci-rust-toolchain.sh
+      - uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038   # v1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0   # v2.9.3
+        with:
+          workspaces: oh-my-moda -> target
+          shared-key: build-test
+          save-if: false
+      - name: 執行
+        working-directory: oh-my-moda
+        run: |
+          if [ "$MODE" = check ]; then
+            cargo check -p "$PKG" --tests
+          else
+            sel=(--lib); [ "$TARGET" = it ] && sel=(--test it)
+            cargo test -p "$PKG" "${sel[@]}" ${FILTER:+"$FILTER"}
+          fi

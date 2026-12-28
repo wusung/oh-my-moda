@@ -1,38 +1,29 @@
 **Task ID:** D-192
-**PR:** #919 https://github.com/wusung/oh-my-moda/pull/919
-**分支：** D-192-swe-20262536
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-192-swe-20262536
-**Head：** b7e701f5104e9415012609efd4f3a1ebb31a7ee6
-**標題：** autoMode 串接來源層級、 展開、新增 auto-mode reset 與整合測試
-**開立：** task_pr.py 2026-12-28 12:23:06（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #923 https://github.com/wusung/oh-my-moda/pull/923
+**分支：** D-192-swe-20262547
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-192-swe-20262547
+**Head：** f8190e06304c25b1ce43ff0905fba8c4bb89c5ac
+**標題：** D-192 autoMode reset 僅動使用者設定檔，補 AC-067-13／16 測試
+**開立：** task_pr.py 2026-12-28 14:12:02（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-D-192 autoMode 合併與 reset 完成（swe-20262545，High）。
-
 Task ID: D-192
-分支: D-192-swe-20262536
-worktree: /home/ubuntu/Workspace/oh-my-moda-wt/D-192-swe-20262536
-派工單: /home/ubuntu/Workspace/oh-my-moda/handoff/D-192-swe-20262545.md
-
+分支: D-192-swe-20262547
+worktree: /home/ubuntu/Workspace/oh-my-moda-wt/D-192-swe-20262547
+交接單: /home/ubuntu/Workspace/oh-my-moda/handoff/D-192-merge-platform.md；本單依據 /home/ubuntu/Workspace/oh-my-moda-wt/D-192-swe-20262547/handoff/D-192-swe-20262545.md（lead 核計：reset 三項缺陷、AC-067-13／16 缺測試）
 git log --oneline main..HEAD:
-b7e701f51 D-192: autoMode 各來源依使用者層、--settings、managed 串接；$defaults 第一次出現處展開；新增 auto-mode reset (FR-067-12) 與整合測試
-
+f8190e063 D-192: reset 只動使用者設定檔，補 AC-067-13／16 測試
 改了哪些檔與原因:
-- crates/oh-my-moda-config/src/auto_mode/resolve.rs (新): append() 串接不去重、effective() 展開 $defaults（空類別用內建）、custom_rules() 供 critique 使用
-- crates/oh-my-moda-config/src/auto_mode.rs: 新增 pub fn category()；註冊 mod resolve + pub use CustomRules
-- crates/oh-my-moda-config/src/settings/layer_merge.rs: managed.auto_mode 用 append 串接（不經 deep_merge，避免去重）；移除 overlay! auto_mode；parsed.settings.auto_mode = auto_mode
-- crates/oh-my-moda-cli/src/commands/auto_mode/config.rs: 印出 Settings::load()?.auto_mode.effective() pretty JSON
-- crates/oh-my-moda-cli/src/commands/auto_mode/mod.rs: 刪除舊的 effective() 與上方註解
-- crates/oh-my-moda-cli/src/commands/auto_mode/critique.rs: 改用 CustomRules/custom_rules()；prompt 列 category/relation（加入內建／取代內建）/custom/builtin；無自訂規則則不送請求
-- crates/oh-my-moda-cli/src/commands/auto_mode/tests.rs: effective(&user,&defaults) → user.effective()
-- crates/oh-my-moda-cli/src/commands/auto_mode/reset.rs: 重寫為 FR-067-12 / AC-067-16（列項目數、managed/--settings 規則仍有效僅說明、無 autoMode 時 no-op exit 0、-y/非互動拒絕、原子寫入 tmp+rename）
-- crates/oh-my-moda-cli/tests/it/d192_auto_mode_merge.rs (新): 6 個整合測試（D1 D4、D2 D3 D5 D6 D7、D8-D13c、分類獨立、AC-067-15 兩則），真實執行 ommd auto-mode config/critique
-- crates/oh-my-moda-cli/tests/it/main.rs: 依字母序加 mod d192_auto_mode_merge
-- docs/notes/swe/D-192.md (新): D-192 交接筆記
-- docs/usage.md: auto-mode 區段補充 $defaults 未寫入時內建不採用的說明
-
+- crates/oh-my-moda-cli/src/commands/auto_mode/reset.rs：重寫，重置對象改為所有使用者設定檔（~/.ommd/settings.* 優先、~/.claude/settings.* 後援；json/yaml/yml），不再以 --settings 當兜底重置目標，managed 來源改用 managed_settings_path()（FR-067-12 / AC-067-16，修三項缺陷）。
+- crates/oh-my-moda-cli/src/commands/auto_mode/tests.rs：reset 單元測試改以假 HOME 執行（AC-067-04／05），補兩使用者檔並存與 YAML 使用者檔測試。
+- crates/oh-my-moda-cli/tests/it/d192_auto_mode_reset.rs（新）：6 個整合測試，真實執行 ommd auto-mode reset -y（AC-067-13 一則、AC-067-16 三則）。
+- crates/oh-my-moda-cli/tests/it/main.rs：依字母序註冊 d192_auto_mode_reset。
+- docs/notes/swe/D-192.md：補上本補修段落與測試／AC 對應。
 驗收條件:
-- FR-067-09~12、AC-067-11~13、15、16（AC-067-14 分類器屬 D-119，不在本單）
-- 測試名稱: every_category_expands_in_place_and_ignores_empty_arrays（D1、D4）；single_layer_rules（D2、D3、D5、D6、D7）；layers_are_concatenated_in_order（D8-D13c）；categories_and_user_files_are_independent；critique_says_whether_custom_rules_add_or_replace（AC-067-15）；critique_without_custom_rules_sends_nothing（AC-067-15）
-- cargo test --workspace --no-fail-fast exit code 0（6/6 D-192 測試通過、d191 回歸 4/4、config lib、cli lib 全綠）；module_lint OK
-- 未改動 backlog/changelog/handoff/；PR 內不含 handoff/
+- AC-067-13：reset 移除使用者設定檔的 autoMode 區段，退出碼 0（兩使用者檔並存、YAML 使用者檔皆適用）。
+- AC-067-16：managed 與 --settings 的 autoMode 規則重置後仍有效；--settings 檔從不被修改；無使用者設定檔時 no-op 且不建檔。
+- AC-067-04／05：非互動無 -y 拒絕；無 autoMode 區段 no-op exit 0。
+驗證: cargo test -p oh-my-moda-cli --test it d192 12 passed；cargo test reset lib 7 passed，it 14 passed；module_lint MODULE-LINT OK 1112；cargo check --workspace --tests 通過。
+TASKPR OPEN
+
+**已合入：** PR #923 059ff0114d53023067c288e7d61435bb2be6ba3e（pr_merge.py）

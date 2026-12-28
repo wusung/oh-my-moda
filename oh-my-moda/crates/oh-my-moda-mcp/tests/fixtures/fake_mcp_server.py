@@ -10,7 +10,11 @@ FAKE_MCP_SUBSCRIBE_LOG env: if set, each resources/subscribe uri is appended.
 FAKE_MCP_PID_FILE env: if set, the process id is written there at start.
 FAKE_MCP_SLEEP_LOG env: if set, "sleep" is appended when the sleep tool starts.
 FAKE_MCP_SLEEP_SECS env: duration of the sleep tool (default 5).
-Tools: echo (returns text), fail (isError), sleep (sleeps), die (exits 3).
+FAKE_MCP_MAX_RESULT_CHARS env: if set, echo declares it as anthropic/maxResultSizeChars.
+echo args: "structured" truthy returns empty content plus structuredContent {"data": text};
+"image" truthy appends an image block after the text block; "repeat" N repeats the text N times
+(default 1). Neither set: unchanged.
+Tools: echo (returns text), fail (isError; text, default "boom"), sleep (sleeps), die (exits 3).
 """
 import json
 import os
@@ -48,9 +52,15 @@ def call_tool(params):
     if not state["initialized"]:
         return text("notifications/initialized was not received", True)
     if name == "echo":
-        return text(args.get("text", ""))
+        body = args.get("text", "") * int(args.get("repeat", 1))
+        if args.get("structured"):
+            return {"content": [], "structuredContent": {"data": body}, "isError": False}
+        result = text(body)
+        if args.get("image"):
+            result["content"].append({"type": "image", "data": "aW1n", "mimeType": "image/png"})
+        return result
     if name == "fail":
-        return text("boom", True)
+        return text(args.get("text", "boom"), True)
     if name == "sleep":
         sleep_log = os.environ.get("FAKE_MCP_SLEEP_LOG")
         if sleep_log:
@@ -92,6 +102,9 @@ def handle(msg):
         return
     if method == "tools/list":
         tools = [{"name": n, "inputSchema": {"type": "object"}} for n in ("echo", "fail", "sleep", "die")]
+        max_chars = os.environ.get("FAKE_MCP_MAX_RESULT_CHARS")
+        if max_chars:
+            tools[0]["_meta"] = {"anthropic/maxResultSizeChars": int(max_chars)}
         send({"jsonrpc": "2.0", "id": mid, "result": {"tools": tools}})
         return
     if method == "tools/call":

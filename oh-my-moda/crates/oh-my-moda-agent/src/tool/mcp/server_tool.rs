@@ -1,6 +1,7 @@
 //! One tool of one MCP server, offered as `mcp__<server>__<tool>`.
 
 use super::naming::NamedTool;
+use super::result_limit::{error_text, limit_success};
 use super::McpSession;
 use crate::tool::Tool;
 use anyhow::{anyhow, Result};
@@ -42,7 +43,8 @@ impl Tool for McpServerTool {
     }
 
     async fn invoke(&self, args: Value) -> Result<Value> {
-        self.session.call(&self.tool.server, self.tool.original(), args).await
+        let result = self.session.call(&self.tool.server, self.tool.original(), args).await?;
+        Ok(limit_success(&self.tool.name, &self.tool.definition, result))
     }
 
     fn as_any(&self) -> &(dyn Any + 'static) {
@@ -54,7 +56,8 @@ impl Tool for McpServerTool {
 /// carrying the server's text.
 pub(super) fn into_tool_result(server: &str, tool: &str, mut result: Value) -> Result<Value> {
     if result.get("isError").and_then(Value::as_bool) == Some(true) {
-        return Err(anyhow!("MCP tool '{tool}' on server '{server}' returned an error: {}", content_text(&result)));
+        let text = error_text(content_text(&result));
+        return Err(anyhow!("MCP tool '{tool}' on server '{server}' returned an error: {text}"));
     }
     // Success: drop the (false) `isError` flag so the agent loop's text
     // heuristic (contains "Error") does not flag it.

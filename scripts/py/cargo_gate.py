@@ -5,7 +5,7 @@
 判定：工作目錄或 --manifest-path 落在本 repo 主 tree、<主 tree>-wt/（swe／出版 worktree）、<上層>/ommd-sandbox/ 底下 → 印說明、exit 3（不編譯）；
 其他目錄（別的專案、測試暫存目錄）→ exit 0 放行。主 tree 以本檔位置推得（scripts/py/ 的上兩層）。
 例外（使用者 2026-12-14：「跑 check and test」）：子命令 check／test（c／t）且路徑全在 <主 tree>-wt/ 底下 → 放行
-（swe 開 PR 前本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast；仍受 cargo-limit 名額限制）。
+（2026-12-28 起開 PR 前改用 quick_test.py 在 GitHub 跑相關測試；本機 check／test 只作 GitHub 連不上時的備援，仍受 cargo-limit 名額限制）。
 仍擋：主 tree、ommd-sandbox、以及 build／install／clippy／run 等其他編譯子命令；出版／部署的執行檔一律以 CI（.github/workflows/ci.yml）為準，CI 仍是合併的最終判定。
 不擋非編譯子命令（fmt、metadata、tree、--version…，由 cargo-limit.sh 直接放行，不呼叫本檔）。
 最後一行：被擋時 stderr `CARGO-GATE BLOCK <子命令> <目錄>`。
@@ -113,7 +113,7 @@ def main(argv, cwd=None, err=sys.stderr, env=None):
         return 0
     sub = next((a for a in argv if not a.startswith(("-", "+"))), "?")
     print("cargo-gate：oh-my-moda 的 Rust 編譯由 GitHub Actions 執行（使用者 2026-12-10）；本機只在 swe worktree（" + str(ROOT) + "-wt/）放行 cargo check／test（2026-12-14）。\n"
-          "  swe：在任務 worktree 的 oh-my-moda/ 內跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast，通過後 commit，"
+          "  swe：在任務 worktree 內 commit 後跑 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> <測試名>（GitHub 執行），"
           "以 python3 -I " + str(ROOT / "scripts/py/task_pr.py") + " open <TaskID> 開／更新 PR；CI 仍是最終判定。\n"
           "  出版／部署：用 CI 產出的執行檔（release-bin artifact），沒有可用的 CI 結果就 FAIL，不退回本機編譯。", file=err)
     print(f"CARGO-GATE BLOCK {sub} {d}", file=err)

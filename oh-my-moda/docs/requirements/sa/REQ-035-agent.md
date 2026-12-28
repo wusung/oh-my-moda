@@ -274,16 +274,17 @@ graph LR
   - CC 接受別名（`sonnet`／`opus`／`haiku`／`inherit`）與完整 model id；ommd 模型清單來自 moda 端點。
   - SA 建議：接受 moda 端點清單內的 id 與 ommd 既有別名，`inherit`＝沿用主會話模型；別名對不到時的行為由 Lead 定（建議啟動時 exit 1 並列出可用模型）。此為 moda 平台例外，需 PM 核准。
   - **PM 裁決（2026-12-20）：核准為 moda 平台例外。** 理由：模型清單來自 moda 端點，CC 的 `sonnet`／`opus`／`haiku` 別名在 moda 不一定對得到。值域＝moda 端點清單內的 model id＋ommd 既有別名＋`inherit`（沿用主會話模型）；對不到時的行為由 Lead 定（PM 同意 SA 建議：啟動時 exit 1 並列出可用模型）。
-- **OQ-3（Lead）`--model` 與代理 `model` 同時給時誰優先**
-  - 文件未寫，本次未實測。建議 Lead 派工前以 `claude -p go --agents '{"r":{…,"model":"haiku"}}' --agent r --model sonnet` 實測後照 CC。
-- **OQ-4（Lead）互動模式是否套用代理 `permissionMode`**
-  - `-p` 實測不套用（t20／t25）；互動模式未實測（需 TUI）。建議 Lead 以 tmux 實測 CC 後照做，未實測前互動模式也不套用，與 `-p` 一致。
+- **OQ-3（Lead 裁決，2026-12-28）：`--model` 優先於代理的 `model`。** 同時給時用 `--model`，代理的提示與工具限制照常套用。
+- **OQ-4（Lead 裁決，2026-12-28）：互動模式不套用 `permissionMode`**，與 `-p` 一致。Claude Code 的互動模式尚未實測，PR 說明照實寫「未套用」。
 - **OQ-5（PM）互動模式 header `@<name>` 與「列出可用代理」**
   - CC 以 header `@<name>` 顯示目前代理，列出可用代理靠 `/agents` 指令與 init `agents`；舊 REQ-014 AC-014-04／05 要求的「顯示目前代理、列出可用代理的指令」在 CC 對應 `/agents`。
   - SA 建議：本 REQ 只納入 header `@<name>` 與 init `agents`；`/agents` 指令另立 REQ（或併入 REQ-006），避免範圍擴大。
   - **PM 裁決（2026-12-20）：採 SA 建議。** 本 REQ 只做 header `@<name>` 與 init `agents`；`/agents` 指令另立 REQ，SPRINT-FOCUS 結束（2026-12-22 03:00）後由 SA 提交，不併入本 REQ。
-- **OQ-6（Lead）`--resume`／`--continue` 時的 `--agents` 驗證與代理遺失警告**
-  - CC 文件：resume 時 inline JSON 不驗證、檔案每次驗證；原代理遺失時印警告後以預設工具續接。本次未實測。建議列入第 2 段派工，Lead 實測後補 AC。
+- **OQ-6（Lead 裁決，2026-12-28，`--resume <id>`；`--continue` 未測，照同一規則）：**
+  - 原代理仍可用（這次又給了相同的 `--agents`）：自動沿用該代理的提示、工具與模型，不必再給 `--agent`，無警告。會話紀錄要存代理名稱。
+  - 原代理不在了：exit 0，stderr 一行警告，工具改回預設；模型與系統提示沿用該會話原本的值。警告原文：`This session was running agent '<name>', which is no longer available (no agent by that name in <cwd>). Continuing with the default tools and system prompt — the agent's tool restrictions no longer apply. To restore it, re-create the agent, or resume with an explicit --agent <name>.` 這句寫著 default system prompt，但 Claude Code 實際送出的系統提示仍是原代理的。照實際行為做，文字照抄。
+  - 行內 `--agents` 無效（JSON 壞掉或欄位錯）：不報驗證錯誤，視為沒給，exit 0。
+  - `--agents` 指向的檔案無效：exit 1，不送請求。
 
 ## 變更紀錄
 - （原版，日期未記）初版：`--agent`／`--agents` 基本 FR、AC 以 `Agent type: demo` placeholder 判定。

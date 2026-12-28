@@ -464,6 +464,10 @@ impl Agent {
         }
         let parent = parent_tool_use_id.clone();
         exec_agent.event_sink = std::sync::Mutex::new(Some(Box::new(move |event: serde_json::Value| {
+            // D-111：subagent 內部的工具不送心跳。
+            if event.get("type").and_then(|t| t.as_str()) == Some("tool_progress") {
+                return;
+            }
             let mut event = event;
             if let Some(msg) = event.get_mut("message") {
                 msg["parent_tool_use_id"] = serde_json::json!(parent);

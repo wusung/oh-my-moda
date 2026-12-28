@@ -11,9 +11,14 @@ use std::time::{Duration, Instant};
 #[path = "common/pty.rs"]
 mod pty;
 
-use serde_json::json;
-
 const DEADLINE: Duration = Duration::from_secs(25);
+
+/// 非 POST 請求（例如 GET /v1/models）回空清單，不計入請求數。
+fn answer_get(stream: &mut TcpStream) {
+    let _ = stream.write_all(
+        b"HTTP/1.1 200 X\r\ncontent-type: application/json\r\ncontent-length: 11\r\nconnection: close\r\n\r\n{\"data\":[]}",
+    );
+}
 
 /// SSE stub：第一次連線送部分文字後斷線；之後的連線送 `text B` 並正常結束。
 /// `include_block_stop` 為 true 時第一個文字區塊會收到 `content_block_stop`（已完成，
@@ -49,17 +54,19 @@ impl SseDisconnectThenOk {
                 std::thread::spawn(move || {
                     let mut stream = stream;
                     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-                    let body = read_post(&mut stream);
-                    if let Some(b) = &body {
-                        body_log.lock().unwrap().push(text(b));
-                        let _ = serde_json::from_slice::<serde_json::Value>(b)
-                            .ok()
-                            .and_then(|m| m["model"].as_str().map(|s| {
-                                log.lock().unwrap().push(s.to_string());
-                                ()
-                            }));
+                    let Some(b) = read_post(&mut stream) else {
+                        answer_get(&mut stream);
+                        return;
+                    };
+                    body_log.lock().unwrap().push(text(&b));
+                    // 只有模型請求（含 model 欄位的 POST）計入請求數。
+                    if let Some(model) = serde_json::from_slice::<serde_json::Value>(&b)
+                        .ok()
+                        .and_then(|m| m["model"].as_str().map(str::to_string))
+                    {
+                        log.lock().unwrap().push(model);
                     }
-                    let n = { log.lock().unwrap().len() };
+                    let n = log.lock().unwrap().len();
                     if n == 1 {
                         // 第一次斷線
                         let _ = write_sse(&mut stream, &sse_events(&first), true);
@@ -84,7 +91,7 @@ impl SseDisconnectThenOk {
     }
 }
 
-/// 每次連線都正常回覆（含 message_stop，不中斷），用於驗證正常回應的事件輸出。
+/// 每次連線都正常回覆 `reply`（含 message_stop，不中斷），用於驗證正常回應的事件輸出。
 struct SseNormal {
     port: u16,
     requests: Arc<Mutex<usize>>,
@@ -92,6 +99,11 @@ struct SseNormal {
 
 impl SseNormal {
     fn start() -> Self {
+        Self::start_with("normal response")
+    }
+
+    fn start_with(reply: &str) -> Self {
+        let reply = reply.to_string();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let requests = Arc::new(Mutex::new(0usize));
@@ -99,12 +111,16 @@ impl SseNormal {
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 let log = log.clone();
+                let reply = reply.clone();
                 std::thread::spawn(move || {
                     let mut stream = stream;
                     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-                    let _ = read_post(&mut stream);
+                    if read_post(&mut stream).is_none() {
+                        answer_get(&mut stream);
+                        return;
+                    }
                     *log.lock().unwrap() += 1;
-                    let sse = sse_events(&[message_start_ev(), block_start_text(), text_delta("normal response"), block_stop(), message_stop()]);
+                    let sse = sse_events(&[message_start_ev(), block_start_text(), text_delta(&reply), block_stop(), message_stop()]);
                     let _ = write_sse(&mut stream, &sse, false);
                 });
             }
@@ -131,7 +147,10 @@ impl SseAlwaysDrop {
                 std::thread::spawn(move || {
                     let mut stream = stream;
                     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-                    let _body = read_post(&mut stream);
+                    if read_post(&mut stream).is_none() {
+                        answer_get(&mut stream);
+                        return;
+                    }
                     log.lock().unwrap().push(0usize);
                     let sse = sse_events(&[block_start_text(), text_delta("partial text"), block_stop()]);
                     let _ = write_sse(&mut stream, &sse, true);
@@ -243,15 +262,108 @@ fn json_lines(stdout: &str) -> Vec<serde_json::Value> {
         .collect()
 }
 
-/// AC-168-36（`-p` text）：重送後 stdout 與只收到第二次回應時逐位元相同。
+/// 目錄下任一檔案（遞迴）含 `needle`。
+fn dir_contains(dir: &std::path::Path, needle: &str) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else { return false };
+    entries.flatten().any(|e| {
+        let p = e.path();
+        if p.is_dir() {
+            dir_contains(&p, needle)
+        } else {
+            std::fs::read_to_string(&p).is_ok_and(|s| s.contains(needle))
+        }
+    })
+}
+
+/// 互動模式的 PTY 會話。`out` 累積所有輸出（已去除 CR）。
+struct Interactive {
+    master: std::fs::File,
+    _slave: std::fs::File,
+    child: pty::PtyChild,
+    out: Arc<Mutex<Vec<u8>>>,
+}
+
+impl Interactive {
+    fn start(port: u16, home: &std::path::Path) -> Self {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
+        cmd.current_dir(home)
+            .env("HOME", home)
+            .env("OMMD_SESSIONS_DIR", home.join("sessions"))
+            .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
+            .env("OMMD_AUTH_TOKEN", "test-fake-token")
+            .env("OMMD_MODEL", "main-model")
+            .env("OMMD_TRUST_WORKSPACE", "1")
+            .env("LC_ALL", "C.UTF-8")
+            .env("NO_COLOR", "1")
+            .env_remove("OMMD_API_KEY")
+            .env_remove("MODA_API_KEY")
+            .env_remove("OMMD_SETTINGS_FILE")
+            .args(["--interactive", "hi"]);
+        let (master, slave) = pty::open(None);
+        let child = pty::spawn(cmd, &slave);
+        let out = Arc::new(Mutex::new(Vec::new()));
+        let (mut reader, sink) = (master.try_clone().unwrap(), Arc::clone(&out));
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 4096];
+            while let Ok(n @ 1..) = reader.read(&mut buf) {
+                sink.lock().unwrap().extend_from_slice(&buf[..n]);
+            }
+        });
+        let session = Self { master, _slave: slave, child, out };
+        session.wait_for("❯ ");
+        session
+    }
+
+    fn screen(&self) -> String {
+        String::from_utf8_lossy(&self.out.lock().unwrap()).replace('\r', "")
+    }
+
+    fn wait_for(&self, needle: &str) {
+        let start = Instant::now();
+        loop {
+            if self.screen().contains(needle) {
+                return;
+            }
+            assert!(start.elapsed() < DEADLINE, "等不到 {needle:?}；畫面：\n{}", self.screen());
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn send(&mut self, input: &str) {
+        self.master.write_all(input.as_bytes()).unwrap();
+    }
+
+    fn exit(mut self) {
+        self.send("/exit\n");
+        let _ = self.child.wait();
+    }
+}
+
+/// 重新啟動訊息必須位於「被放棄的文字」與「新回應」之間，且新回應只出現一次。
+fn assert_restart_between(s: &Interactive, abandoned: &str, fresh: &str) {
+    s.wait_for("connection lost; response restarted");
+    s.wait_for(fresh);
+    let screen = s.screen();
+    let a = screen.find(abandoned).unwrap_or_else(|| panic!("被放棄的文字應先顯示：\n{screen}"));
+    let c = screen.find("connection lost; response restarted").unwrap();
+    let b = screen.find(fresh).unwrap();
+    assert!(a < c && c < b, "重新啟動訊息應介於兩段文字之間：\n{screen}");
+    assert_eq!(screen.matches(fresh).count(), 1, "新回應應只出現一次：\n{screen}");
+}
+
+/// AC-168-36（`-p` text）：重送後 stdout 與只收到第二次回應時逐位元相同（不 trim）。
 #[test]
 fn ac36_print_text_stdout_identical_to_second_response() {
-    let stub = SseDisconnectThenOk::start(true);
-    // 重送情境：第一次斷線、第二次成功。
+    // PartialText（連線中斷可重送）：第一次斷線、第二次成功。
+    let stub = SseDisconnectThenOk::start(false);
     let out = print(stub.port, &[]);
     assert!(out.status.success(), "stderr: {}", text(&out.stderr));
-    // stdout 應只為第二次的 "text B"，不得殘留 "partial text"。
-    assert_eq!(text(&out.stdout).trim(), "text B");
+    // 對照組：只收到第二次回應（"text B"）的 stdout。
+    let baseline_stub = SseNormal::start_with("text B");
+    let baseline = print(baseline_stub.port, &[]);
+    assert!(baseline.status.success(), "對照組 stderr: {}", text(&baseline.stderr));
+    assert!(text(&baseline.stdout).contains("text B"), "對照組 stdout 應含 text B：{:?}", text(&baseline.stdout));
+    assert_eq!(out.stdout, baseline.stdout, "重送後 stdout 應與只收到第二次回應時逐位元相同");
     assert!(!text(&out.stdout).contains("partial text"), "stdout 不得含被放棄的文字");
     let sent = stub.requests();
     assert_eq!(sent, 2, "應共送 2 個請求，實際 {sent}");
@@ -439,133 +551,55 @@ fn ac37_preserve_completed_tool_only_stream_json() {
     assert_eq!(tool_results.len(), 1, "第二個請求應含 id1 的 tool_result：{second}");
 }
 
-/// AC-168-35（互動模式）：重送時清掉已顯示的部分文字，並印
-/// `(connection lost; response restarted)`，第二次成功後兩段文字不得看似連續。
+/// AC-168-35（互動模式，短文字）：重送時印 `(connection lost; response restarted)`，
+/// 舊文字與新回應之間有重新啟動訊息，新回應只出現一次。
 #[test]
 fn ac35_interactive_restarted_then_restarted() {
     let stub = SseDisconnectThenOk::start(false);
     let home = tempfile::tempdir().unwrap();
-    // 互動模式：不加 -p，以位置引數當初始 prompt，否則會走 -p 印表路徑
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
-    cmd.current_dir(home.path())
-        .env("HOME", home.path())
-        .env("OMMD_SESSIONS_DIR", home.path().join("sessions"))
-        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{}", stub.port))
-        .env("OMMD_AUTH_TOKEN", "test-fake-token")
-        .env("OMMD_MODEL", "main-model")
-        .env("OMMD_TRUST_WORKSPACE", "1")
-        .env("LC_ALL", "C.UTF-8")
-        .env("NO_COLOR", "1")
-        .env_remove("OMMD_API_KEY")
-        .env_remove("MODA_API_KEY")
-        .env_remove("OMMD_SETTINGS_FILE")
-        .args(["--interactive", "hi"]);
-    let (mut master, slave) = pty::open(None);
-    let mut child = pty::spawn(cmd, &slave);
-    let out = Arc::new(Mutex::new(Vec::new()));
-    let (mut reader, sink) = (master.try_clone().unwrap(), Arc::clone(&out));
-    std::thread::spawn(move || {
-        let mut buf = [0u8; 4096];
-        while let Ok(n @ 1..) = reader.read(&mut buf) {
-            sink.lock().unwrap().extend_from_slice(&buf[..n]);
-        }
-    });
-
-    let screen = || String::from_utf8_lossy(&out.lock().unwrap()).replace('\r', "");
-    let wait_for = |needle: &str| {
-        let start = Instant::now();
-        loop {
-            if screen().contains(needle) {
-                return;
-            }
-            assert!(start.elapsed() < DEADLINE, "等不到 {needle:?}；畫面：\n{}", screen());
-            std::thread::sleep(Duration::from_millis(20));
-        }
-    };
-
-    wait_for("❯ ");
-    master.write_all(b"hi\n").unwrap();
-    // 斷線後應顯示重新啟動訊息，第二次成功後輸出 "text B"。
-    wait_for("connection lost; response restarted");
-    wait_for("text B");
-    let s = screen();
-    assert!(s.contains("connection lost; response restarted"), "畫面應顯示重新啟動：\n{s}");
-    assert!(s.contains("text B"), "畫面應顯示第二次回覆：\n{s}");
-    // 被放棄的「partial text」不得與第二次回覆看似連續（中間有重新啟動訊息）。
-    let idx1 = s.find("partial text");
-    let idx2 = s.find("text B");
-    let idx3 = s.find("connection lost; response restarted");
-    match (idx1, idx2, idx3) {
-        (Some(a), Some(b), Some(c)) => {
-            assert!(a < c && c < b, "重新啟動訊息應介於兩段文字之間：\n{s}");
-        }
-        _ => {}
-    }
+    let mut s = Interactive::start(stub.port, home.path());
+    s.send("hi\n");
+    assert_restart_between(&s, "partial text", "text B");
     let sent = stub.requests();
     assert_eq!(sent, 2, "互動模式應共送 2 個請求，實際 {sent}");
-    master.write_all(b"/exit\n").unwrap();
-    let _ = child.wait();
+    s.exit();
+}
+
+/// AC-168-35（互動模式，長文字）：部分文字超過畫面高度（40 行）後斷線，重送後舊文字的
+/// 開頭不得與新回應連續，中間必須有重新啟動訊息。
+#[test]
+fn ac35_long_partial_restarted_not_continuous() {
+    let long: String = (1..=40).map(|i| format!("L{i:02}")).collect::<Vec<_>>().join("\\n");
+    let stub = SseDisconnectThenOk::with_first_events(vec![message_start_ev(), block_start_text(), text_delta(&long)]);
+    let home = tempfile::tempdir().unwrap();
+    let mut s = Interactive::start(stub.port, home.path());
+    s.send("hi\n");
+    assert_restart_between(&s, "L01", "text B");
+    let sent = stub.requests();
+    assert_eq!(sent, 2, "互動模式應共送 2 個請求，實際 {sent}");
+    s.exit();
 }
 
 /// AC-168-38（互動模式，pty）：完成一個文字區塊後斷線 → 文字與通知各出現一次、
-/// 回到輸入列；再送出 `continue`，第二個請求成功後回到輸入列。
+/// 回到輸入列；再送出 `continue`，該請求的歷史中助理文字的角色為 `assistant`。
 #[test]
 fn ac38_interactive_continue_assistant_role() {
-    let stub = SseDisconnectThenOk::start(true); // 第一次斷線，第二次成功
+    let stub = SseDisconnectThenOk::start(true); // 第一次斷線（區塊已完成），第二次成功
     let home = tempfile::tempdir().unwrap();
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
-    cmd.current_dir(home.path())
-        .env("HOME", home.path())
-        .env("OMMD_SESSIONS_DIR", home.path().join("sessions"))
-        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{}", stub.port))
-        .env("OMMD_AUTH_TOKEN", "test-fake-token")
-        .env("OMMD_MODEL", "main-model")
-        .env("OMMD_TRUST_WORKSPACE", "1")
-        .env("LC_ALL", "C.UTF-8")
-        .env("NO_COLOR", "1")
-        .env_remove("OMMD_API_KEY")
-        .env_remove("MODA_API_KEY")
-        .env_remove("OMMD_SETTINGS_FILE")
-        .args(["--interactive", "hi"]);
-    let (mut master, slave) = pty::open(None);
-    let mut child = pty::spawn(cmd, &slave);
-    let out = Arc::new(Mutex::new(Vec::new()));
-    let (mut reader, sink) = (master.try_clone().unwrap(), Arc::clone(&out));
-    std::thread::spawn(move || {
-        let mut buf = [0u8; 4096];
-        while let Ok(n @ 1..) = reader.read(&mut buf) {
-            sink.lock().unwrap().extend_from_slice(&buf[..n]);
-        }
-    });
-
-    let screen = || String::from_utf8_lossy(&out.lock().unwrap()).replace('\r', "");
-    let wait_for = |needle: &str| {
-        let start = Instant::now();
-        loop {
-            if screen().contains(needle) {
-                return;
-            }
-            assert!(start.elapsed() < DEADLINE, "等不到 {needle:?}；畫面：\n{}", screen());
-            std::thread::sleep(Duration::from_millis(20));
-        }
-    };
-
-    wait_for("❯ ");
-    master.write_all(b"hi\n").unwrap();
-    // 斷線後應顯示部分文字與通知，回到輸入列。
-    wait_for("partial text");
-    wait_for("Connection lost mid-response");
-    let s1 = screen();
+    let mut s = Interactive::start(stub.port, home.path());
+    s.send("hi\n");
+    s.wait_for("partial text");
+    s.wait_for("Connection lost mid-response");
+    let s1 = s.screen();
     let count_partial_1 = s1.matches("partial text").count();
     assert_eq!(count_partial_1, 1, "partial text 應只出現一次，實際 {count_partial_1}");
     let count_conn_1 = s1.matches("Connection lost mid-response").count();
     assert_eq!(count_conn_1, 1, "通知應只出現一次，實際 {count_conn_1}");
     // 再送出 continue（第二次請求），應回到輸入列並顯示 text B。
-    master.write_all(b"continue\n").unwrap();
-    wait_for("text B");
-    wait_for("❯ ");
-    let s2 = screen();
-    // 文字與通知各只出現一次（不重複累積）。
+    s.send("continue\n");
+    s.wait_for("text B");
+    s.wait_for("❯ ");
+    let s2 = s.screen();
     let count_partial = s2.matches("partial text").count();
     assert_eq!(count_partial, 1, "partial text 應只出現一次，實際 {count_partial}");
     let count_conn = s2.matches("Connection lost mid-response").count();
@@ -573,19 +607,35 @@ fn ac38_interactive_continue_assistant_role() {
     assert!(s2.contains("text B"), "第二次成功後應顯示 text B：\n{s2}");
     let sent = stub.requests();
     assert_eq!(sent, 2, "應共送 2 個請求（原請求＋continue 續寫），實際 {sent}");
-    master.write_all(b"/exit\n").unwrap();
-    let _ = child.wait();
+    let bodies = stub.bodies();
+    let second: serde_json::Value = serde_json::from_str(bodies.last().expect("應有第二個請求"))
+        .expect("第二個請求應為 JSON");
+    let messages = second["messages"].as_array().cloned().unwrap_or_default();
+    assert!(
+        messages.iter().any(|m| m["role"] == "assistant" && m.to_string().contains("partial text")),
+        "第二個請求的歷史中，助理文字的角色應為 assistant：{second}"
+    );
+    assert!(
+        messages.iter().any(|m| m["role"] == "user" && m.to_string().contains("continue")),
+        "第二個請求應含使用者的 continue：{second}"
+    );
+    s.exit();
 }
 
-/// 紅線：重送後，被放棄的文字不在下一個請求與 session 檔中。
+/// 紅線：PartialText 重送後，被放棄的文字不在下一個請求與 session 檔中（AC-168-34）。
 #[test]
 fn ac_redline_abandoned_text_not_in_next_request() {
-    // 第一次斷線（partial text），第二次成功（text B）。
-    let stub = SseDisconnectThenOk::start(true);
-    let out = print(stub.port, &[]);
+    let stub = SseDisconnectThenOk::start(false);
+    let home = tempfile::tempdir().unwrap();
+    let out = ommd(home.path(), stub.port).args(["-p", "hi"]).output().unwrap();
     assert!(out.status.success(), "stderr: {}", text(&out.stderr));
-    assert_eq!(text(&out.stdout).trim(), "text B");
+    assert!(text(&out.stdout).contains("text B"), "stdout 應含第二次回應：{:?}", text(&out.stdout));
     assert!(!text(&out.stdout).contains("partial text"), "stdout 不得含被放棄的文字");
     let sent = stub.requests();
     assert_eq!(sent, 2, "應共送 2 個請求，實際 {sent}");
+    let bodies = stub.bodies();
+    assert!(!bodies[1].contains("partial text"), "重送的請求不得含被放棄的文字：{}", bodies[1]);
+    let sessions = home.path().join("sessions");
+    assert!(dir_contains(&sessions, "text B"), "正向對照：session 檔應含第二次回應");
+    assert!(!dir_contains(&sessions, "partial text"), "session 檔不得含被放棄的文字");
 }

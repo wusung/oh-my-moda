@@ -18,19 +18,6 @@ pub(crate) enum AutoModeCommands {
     Reset(reset::ResetArgs),
 }
 
-/// 使用者設定覆寫內建預設，未設定的類別以預設填充。
-pub(crate) fn effective(
-    user: &oh_my_moda_config::settings::AutoModeSettings,
-    defaults: &oh_my_moda_config::settings::AutoModeSettings,
-) -> oh_my_moda_config::settings::AutoModeSettings {
-    oh_my_moda_config::settings::AutoModeSettings {
-        environment: user.environment.clone().or(defaults.environment.clone()),
-        allow: user.allow.clone().or(defaults.allow.clone()),
-        soft_deny: user.soft_deny.clone().or(defaults.soft_deny.clone()),
-        hard_deny: user.hard_deny.clone().or(defaults.hard_deny.clone()),
-    }
-}
-
 /// 依 `--label` 過濾所有類別中的規則：規則字串去掉 markdown `**` 後，以不分大小寫的前綴比對保留。
 ///
 /// D-044 起規則是 Claude Code 格式的自然語言字串，沒有獨立 label 欄位，改對規則字串做前綴比對

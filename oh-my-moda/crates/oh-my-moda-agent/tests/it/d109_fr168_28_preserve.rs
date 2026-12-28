@@ -566,3 +566,32 @@ async fn run_streaming_401_one_request_then_error() {
     let sent = seen.lock().unwrap().len();
     assert_eq!(sent, 1, "run_streaming 遇到 401 應只送 1 個請求，實際 {sent}");
 }
+
+/// 遠端控制（回呼層）：斷線保留時，`run_streaming` 送出的回呼內容含文字與通知，
+/// 且通知不以 `\0` 開頭（遠端控制的 `stream_reply` 會捨棄 `\0` 開頭的內容）。
+#[tokio::test]
+async fn remote_streaming_chunks_carry_text_and_notice() {
+    let (url, _seen) = sse_then_drop(&[
+        message_start(),
+        text_block_start(),
+        text_delta("partial text"),
+        content_block_stop(0),
+    ])
+    .await;
+    let mut loop_ = make_loop(url, true).await;
+    let chunks: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&chunks);
+    let result = loop_
+        .run_streaming("hi".into(), None, move |chunk: String| {
+            let sink = Arc::clone(&sink);
+            Box::pin(async move {
+                sink.lock().unwrap().push(chunk);
+            })
+        })
+        .await;
+    assert!(result.is_ok(), "{result:?}");
+    let got = chunks.lock().unwrap().clone();
+    assert!(got.iter().any(|c| c.contains("partial text")), "應送出保留的文字：{got:?}");
+    assert!(got.iter().any(|c| c.contains("Connection lost mid-response")), "應送出斷線通知：{got:?}");
+    assert!(got.iter().all(|c| !c.starts_with('\0')), "通知不得以 \\0 開頭：{got:?}");
+}

@@ -24,11 +24,7 @@ impl AgenticLoop {
 
         // Insert system prompt as the first message if present
         if let Some(system_prompt) = &self.system_prompt {
-            messages.push(Generation {
-        thinking: Vec::new(), usage: None,
-                text: system_prompt.clone(),
-                tool_calls: Vec::new(),
-            });
+            messages.push(Generation { thinking: Vec::new(), usage: None, text: system_prompt.clone(), tool_calls: Vec::new() });
         }
         self.autocompact_history();
         // REQ-010: inject resumed history between the system prompt and the
@@ -87,6 +83,8 @@ impl AgenticLoop {
 
             // If the model returned tool calls, we execute them and add the results to the messages.
             if !generation.tool_calls.is_empty() {
+                // D-111：重置本 turn 的 agent_group_id，讓平行子代理共用同一個 tool_use_id。
+                self.reset_agent_group_id();
                 // Add the assistant's message with tool calls
                 self.record_assistant_tool_calls(&mut messages, &generation);
                 self.pending_tool_call_ids = generation.tool_calls.iter().map(|tc| tc.id.clone()).collect();
@@ -186,11 +184,7 @@ impl AgenticLoop {
                             return Ok(full_output);
                         }
                         stop_blocks += 1;
-                        messages.push(Generation {
-                            thinking: Vec::new(), usage: None,
-                            text: reason,
-                            tool_calls: Vec::new(),
-                        });
+                        messages.push(Generation { thinking: Vec::new(), usage: None, text: reason, tool_calls: Vec::new() });
                         continue;
                     }
                     StopDecision::Allow => {
