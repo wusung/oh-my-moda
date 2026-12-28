@@ -30,14 +30,14 @@ use std::sync::Arc;
 
 /// 外掛資料目錄的 id（FR-311-07）：已安裝為登記名稱，命令列指定為 `<名稱>-inline`。
 /// 英數、`_`、`-` 以外的字元換成 `-`；名稱為空時用 `plugin`。
-pub(crate) fn data_id(name: &str, installed: bool) -> String {
+pub fn data_id(name: &str, installed: bool) -> String {
     let clean: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '-' }).collect();
     let base = if clean.is_empty() { "plugin".to_string() } else { clean };
     if installed { base } else { format!("{base}-inline") }
 }
 
 /// `~/.ommd/plugins/data/<id>`；沒有家目錄時為 `None`。
-pub(crate) fn data_dir_for(id: &str) -> Option<PathBuf> {
+pub fn data_dir_for(id: &str) -> Option<PathBuf> {
     dirs::home_dir().map(|home| home.join(".ommd").join("plugins").join("data").join(id))
 }
 
