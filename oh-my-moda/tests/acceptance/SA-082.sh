@@ -11,7 +11,7 @@ sys.path.insert(0, sys.argv[3])
 from qa_lib import *
 os.environ["OMMD_TRUST_WORKSPACE"] = "1"   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 if not os.path.realpath(ROOT).startswith(os.path.realpath(SB) + "/"): sys.exit(2)
-WAYS = [["--bg"], ["--background"], ["--background", "-p"]]
+WAYS = [["--bg"], ["--background"]]
 GATE = {}
 def answer(r):
     """prompt 含 HOLD 的請求等到放行才回覆；回覆固定為 REPLY-<標記>。"""

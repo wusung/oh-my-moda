@@ -1,8 +1,5 @@
 use super::*;
 
-/// 測試專用鎖：每個測試開頭先取，避免並行測試互相清空全域註冊表。
-static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
 fn make_entry(task_id: &str, status: Status) -> Entry {
     Entry {
         task_id: task_id.to_string(),

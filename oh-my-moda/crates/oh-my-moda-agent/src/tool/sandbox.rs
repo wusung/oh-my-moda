@@ -15,6 +15,7 @@ use oh_my_moda_config::settings::Settings;
 use std::path::PathBuf;
 
 pub mod availability;
+pub mod credentials;
 #[cfg(target_os = "linux")]
 mod bwrap;
 #[cfg(target_os = "linux")]
@@ -56,7 +57,7 @@ pub fn fix_paths(settings: &SandboxSettings) {
         oh_my_moda_config::block::additional_directories(&cwd);
     }
     if settings.enabled {
-        bwrap::fix_paths(&settings.filesystem);
+        bwrap::fix_paths(settings);
     }
 }
 
@@ -167,12 +168,16 @@ pub fn shell_command(command: &str) -> anyhow::Result<(std::process::Command, Op
                 anyhow::bail!(reason);
             }
             if let Some(bwrap) = availability.bwrap().filter(|_| !is_command_excluded(command, &sandbox.excluded_commands)) {
-                let (cmd, run) = bwrap::prepare(bwrap, command, &sandbox.filesystem)?;
+                let (cmd, run) = bwrap::prepare(bwrap, command, sandbox)?;
                 return Ok((cmd, Some(run)));
             }
         }
     }
-    Ok((oh_my_moda_config::shell::current().command(command), None))
+    // SA-191 第 3 段：有記憶體上限時以 systemd-run 包一層；未設定時與 `shell::current().command(command)` 相同。
+    let shell = oh_my_moda_config::shell::current();
+    let mut cmd = crate::tool::bash::memory_limit::launcher(shell.path());
+    shell.add_command_args(&mut cmd, command);
+    Ok((cmd, None))
 }
 
 /// `failIfUnavailable: true` 而沙箱不完整時，拒絕所有 Bash 命令（FR-073-05、FR-073-11）。

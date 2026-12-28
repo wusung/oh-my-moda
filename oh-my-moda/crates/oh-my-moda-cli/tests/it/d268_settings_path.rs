@@ -61,7 +61,7 @@ fn l1_relative_settings_use_the_launch_directory() {
             assert_denied(&bg, &out, &case);
 
             let call = vec![touch(&bg)];
-            let done = bg.background_in("proj", &[&with(&back)[..], &["-p", "hi"]].concat(), call);
+            let done = bg.background_in("proj", &[&with(&back)[..], &["hi"]].concat(), call);
             assert_denied(&bg, &done.out, &case);
             let call = vec![touch(&bg)];
             let again = bg.respawn(&done.id, call);
@@ -99,7 +99,7 @@ fn l2_unusable_settings_stop_before_anything_starts() {
         (r#""permissions":{"deny":["Bash"]}}"#, "JSON"),
     ];
     for (value, shown) in cases.into_iter().filter(|(value, _)| unreadable || *value != "secret.json") {
-        for mode in [&["-p", "hi"][..], &["--worktree", "foo", "-p", "hi"], &["--background", "--worktree", "foo", "-p", "hi"]] {
+        for mode in [&["-p", "hi"][..], &["--worktree", "foo", "-p", "hi"], &["--background", "--worktree", "foo", "hi"]] {
             let call = vec![touch(&bg)];
             bg.script(call);
             let run = bg.run_in("proj", &[&["--settings", value], mode].concat());
@@ -114,7 +114,7 @@ fn l2_unusable_settings_stop_before_anything_starts() {
 fn l2_proxy_check_reads_relative_settings() {
     let mut bg = new_bg();
     bg.write("x/proxy.json", r#"{"env":{"HTTPS_PROXY":"http://["}}"#);
-    for mode in [&["-p", "hi"][..], &["--background", "-p", "hi"]] {
+    for mode in [&["-p", "hi"][..], &["--background", "hi"]] {
         bg.script(vec![]);
         let run = bg.run_in("proj", &[&["--worktree", "foo", "--settings", "../x/proxy.json"], mode].concat());
         assert_eq!((run.code, bg.model_requests(), bg.added().len(), bg.records().len()), (Some(1), 0, 0, 0), "{}", run.stderr);
@@ -140,7 +140,7 @@ fn l2_failed_respawn_keeps_the_old_process() {
         r.write("proj/s.json", DENY);
         r.write("proj/m.json", r#"{"mcpServers":{}}"#);
         r.write("proj/c.json", r#"{"max_tokens":"1234"}"#);
-        let id = r.background(&["--worktree", "foo", flag, file, "-p", SLOW]);
+        let id = r.background(&["--worktree", "foo", flag, file, SLOW]);
         let old = r.pid(&id);
         std::fs::remove_file(r.path(&format!("proj/{file}"))).unwrap();
         let run = r.run(&["respawn", &id]);
@@ -164,18 +164,18 @@ fn l3_other_flags_use_the_launch_directory() {
     bg.write("proj/plug/skills/demo/SKILL.md", "---\nname: demo\ndescription: d\n---\nhi\n");
     let flags = [
         "--config", "c.json", "--mcp-config", "m.json", "--strict-mcp-config", "--plugin-dir", "plug", "--add-dir", "../lib",
-        "--agents", "a.json", "--agents-file", "--debug-file", "d.log", "--permission-mode", "acceptEdits", "-p", "hi",
+        "--agents", "a.json", "--agents-file", "--debug-file", "d.log", "--permission-mode", "acceptEdits",
     ];
     let loaded = "loaded 1 MCP server(s)";
     // 前景與背景：`--add-dir` 使 acceptEdits 可以寫入，其他旗標的檔案不存在時會結束。
     let call = vec![bg.write_call("lib/fg")];
-    let out = foreground(&mut bg, &[&["--worktree", "fg", "--json-schema", "schema.json"], &flags[..flags.len() - 2]].concat(), call);
+    let out = foreground(&mut bg, &[&["--worktree", "fg", "--json-schema", "schema.json"], &flags[..]].concat(), call);
     out.ok(0);
     assert!(out.stderr.contains(loaded), "{}", out.stderr);
     assert_eq!(bg.max_tokens(), [1234]);
 
     let call = vec![bg.write_call("lib/bg")];
-    let done = bg.background_in("proj", &[&["--worktree", "bg"], &flags[..]].concat(), call);
+    let done = bg.background_in("proj", &[&["--worktree", "bg"], &flags[..], &["hi"]].concat(), call);
     done.out.ok(0);
     assert!(done.out.stderr.contains(loaded), "{}", done.out.stderr);
     assert_eq!(bg.max_tokens(), [1234]);
@@ -197,7 +197,7 @@ fn l3_settings_from_the_environment_use_the_launch_directory() {
         let out = foreground(&mut bg, &["--worktree", "fg"], call);
         assert_denied(&bg, &out, name);
         let call = vec![touch(&bg)];
-        let done = bg.background_in("proj", &["--worktree", "bg", "-p", "hi"], call);
+        let done = bg.background_in("proj", &["--worktree", "bg", "hi"], call);
         assert_denied(&bg, &done.out, name);
     }
 }
@@ -210,15 +210,16 @@ fn l3_missing_files_are_reported_in_the_foreground() {
         ("--mcp-config", "Error: --mcp-config: --mcp-config file does not exist: gone\n"),
         ("--plugin-dir", "Error: --plugin-dir: plugin path does not exist: gone\n"),
     ] {
-        for mode in [&["--background"][..], &["--background", "--worktree", "foo"], &["--worktree", "foo"]] {
+        // 前景保留 -p（無 --background 不衝突）；--background 兩種不帶 -p（與 --bg 衝突）。
+        for mode in [&["--background"][..], &["--background", "--worktree", "foo"], &["--worktree", "foo", "-p"]] {
             bg.script(vec![]);
-            let run = bg.run_in("proj", &[mode, &[flag, "gone", "-p", "hi"]].concat());
+            let run = bg.run_in("proj", &[mode, &[flag, "gone", "hi"]].concat());
             assert_not_started(&bg, &run, &format!("{flag} {mode:?}"));
             assert_eq!(run.stderr, message, "{mode:?}");
         }
     }
     // 對照：`--safe-mode` 不載入外掛，不存在也照常執行。
-    bg.background_in("proj", &["--safe-mode", "--plugin-dir", "gone", "-p", "hi"], vec![]);
+    bg.background_in("proj", &["--safe-mode", "--plugin-dir", "gone", "hi"], vec![]);
 }
 
 // ---- L5 ----

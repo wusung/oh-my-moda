@@ -79,16 +79,42 @@ fn ac25_parent_only_respawn_warns_on_stderr() {
     assert!(r.stderr.lines().any(|l| l == line), "{}", r.stderr);
 }
 
-/// 原命令含 `-p`：不詢問，維持未信任。
+/// FR-036-08：舊紀錄 argv 含 -p/--print → respawn 報錯、結束碼 1、不停舊行程、不改紀錄。
 #[test]
-fn print_session_respawns_without_asking() {
+fn respawn_with_print_in_argv_errors() {
     let sb = Sandbox::new();
     sb.write("proj/.claude/settings.json", ALLOW_MKDIR);
-    let id = sb.background(&["-p", SLOW]);
+    let id = sb.background(&["--trust-workspace", SLOW]);
+    let pid = sb.pid(&id);
+    // 模擬舊紀錄：argv 裡帶了 -p
+    sb.edit_record(&id, |r| {
+        let argv = r["argv"].as_array_mut().unwrap();
+        argv.push("-p".into());
+    });
+    let record_before = sb.record(&id);
+
     let r = sb.run(&["respawn", &id]);
+    assert_eq!(r.code, Some(1), "{}", r.stderr);
+    assert!(
+        r.stderr.contains("was started with --print, which can't be combined with --bg"),
+        "{}",
+        r.stderr
+    );
+    assert!(alive(pid) && sb.pid(&id) == pid, "舊行程不得被停止");
+    assert_eq!(sb.record(&id), record_before, "紀錄不得改變");
+
+    // respawn --all：含 -p 的舊紀錄被略過，另一個正常的工作階段照常重啟
+    let good = sb.background(&["--trust-workspace", SLOW]);
+    let good_pid = sb.pid(&good);
+    let r = sb.run(&["respawn", "--all"]);
+    assert_eq!(r.code, Some(1), "{}", r.stderr);
+    assert!(alive(pid) && sb.pid(&id) == pid, "舊紀錄的 pid 不得變");
+    assert!(!alive(good_pid) && sb.pid(&good) != good_pid, "正常工作階段應被重啟");
+
+    // `--trust-workspace -- "-p"`：prompt 本身含 `-p` 不是旗標，respawn 應成功
+    let id2 = sb.background(&["--trust-workspace", "--", "-p", SLOW]);
+    let r = sb.run(&["respawn", &id2]);
     assert_eq!(r.code, Some(0), "{}", r.stderr);
-    assert!(r.stderr.contains("Ignoring 1 permissions.allow entry"), "{}", r.stderr);
-    assert_eq!(sb.record(&id)["trust"]["level"], "untrusted");
 }
 
 /// D-127／AC-062-05。

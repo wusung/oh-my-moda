@@ -83,7 +83,8 @@ fn ac21_attach_reuses_run_trust() {
     assert!(!pty.text().contains("Trust this folder"), "{}", pty.text());
 }
 
-/// 未信任、執行中的 `-p` 工作階段。
+/// 未信任、執行中的工作階段（D-118：`--bg -p` 衝突，改用 `--bg --trust-workspace` 建立後，
+/// 再把紀錄的信任設為未信任，模擬舊的 `--bg -p` 略過信任判定的行為）。
 fn untrusted_running() -> (Sandbox, String) {
     let sb = Sandbox::new();
     let settings = serde_json::json!({
@@ -91,8 +92,15 @@ fn untrusted_running() -> (Sandbox, String) {
         "statusLine": {"type": "command", "command": sb.touch("project-status")},
     });
     sb.write("proj/.claude/settings.json", &settings.to_string());
-    let id = sb.background(&["-p", &format!("{SLOW} {RUN_MKDIR}")]);
+    let id = sb.background(&["--trust-workspace", &format!("{SLOW} {RUN_MKDIR}")]);
     wait_for("送出請求", || sb.hits() > 0);
+    // 紀錄改為未信任，使 attach 會詢問（D-118：--bg -p 已不再略過信任）。
+    sb.edit_record(&id, |r| {
+        r["trust"] = serde_json::json!({
+            "level": "untrusted",
+            "folder": sb.path("proj").to_string_lossy(),
+        });
+    });
     (sb, id)
 }
 

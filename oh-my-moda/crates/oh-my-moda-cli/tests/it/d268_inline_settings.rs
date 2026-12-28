@@ -98,7 +98,7 @@ fn l4_background_worker_keeps_its_settings() {
     bg.repos.0.env("TMPDIR", &tmp);
     let ran = bg.str("ran");
     let call = || vec![bash(&format!("sleep 1; touch '{ran}'"))];
-    let done = bg.background_in("proj", &["--worktree", "foo", "--settings", DENY_BASH, "-p", "hi"], call());
+    let done = bg.background_in("proj", &["--worktree", "foo", "--settings", DENY_BASH, "--trust-workspace", "hi"], call());
     done.out.err(0);
     bg.respawn(&done.id, call()).out.err(0);
     assert!(!bg.exists("ran") && stored(&bg).is_empty());
@@ -108,7 +108,7 @@ fn l4_background_worker_keeps_its_settings() {
 #[test]
 fn l4_only_abandoned_files_are_swept() {
     let r = repos();
-    let id = r.background(&["--settings", DENY_BASH, "-p", SLOW]);
+    let id = r.background(&["--settings", DENY_BASH, "--trust-workspace", SLOW]);
     r.wait_slow_requests("背景工作送出請求", 0);
     let used = stored(&r);
     assert_eq!(used.len(), 1, "前景的檔案已移除，只剩 worker 的：{used:?}");

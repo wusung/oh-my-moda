@@ -22,7 +22,7 @@ fn no_worktree_is_created() {
     let mut repos = Repos::new();
     break_proxy(&mut repos);
     let before = repos.worktrees("proj");
-    for args in [&["--background", "--worktree", "foo", "-p", "hi"][..], &["--worktree", "foo", "-p", "hi"]] {
+    for args in [&["--background", "--worktree", "foo", "hi"][..], &["--worktree", "foo", "-p", "hi"]] {
         assert_stopped(&repos.run(args));
         assert_eq!(repos.worktrees("proj"), before, "{args:?}");
         assert!(!repos.exists("proj/.ommd-worktrees") && !repos.has_branch("foo"), "{args:?}");
@@ -34,7 +34,7 @@ fn no_worktree_is_created() {
 #[test]
 fn respawn_keeps_the_old_process() {
     let mut repos = Repos::new();
-    let id = repos.background(&["--worktree", "foo", "-p", SLOW]);
+    let id = repos.background(&["--worktree", "foo", SLOW]);
     let pid = repos.pid(&id);
     repos.wait_slow_requests("舊行程送出請求", 0);
     let (record, worktrees, hits) = (repos.record(&id), repos.worktrees("proj"), repos.hits());
