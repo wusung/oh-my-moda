@@ -14,7 +14,7 @@ user-merge（所有類別 batch／pr／task／fix；任何一個路徑命中下�
     （2026-12-16：pr/* 改 `.github/**`、`scripts/hooks/**`、`scripts/git-hooks/**`、本檔 → 流程自動合併〔review PASS＋CI〕；`.claude/settings*.json` 仍 user-merge）
   - 合併策略本身：`scripts/py/pr_policy.py`（本檔）
   - 產品原則／規則文件：任何層級的 `AGENTS.md`、`CLAUDE.md`
-  - 資源上限：`scripts/cargo-limit.sh`（Rust 編譯同時最多 3 個）；建置設定 `oh-my-moda/.cargo/**`、`oh-my-moda/rust-toolchain.toml`
+  - 資源上限：`scripts/cargo-limit.sh`（Rust 編譯同時最多 2 個）；建置設定 `oh-my-moda/.cargo/**`、`oh-my-moda/rust-toolchain.toml`
     （git-guard 同列為受保護的建置設定；原 2026-12-09 USER 清單保留這兩項）
   - 任何層級的 `.gitattributes`、`.gitmodules`
   - 檔名（basename，不分大小寫的子字串）含 secret｜token｜credential｜key（`monkey.sh` 也算：寧可誤判成 user-merge，不漏）；
