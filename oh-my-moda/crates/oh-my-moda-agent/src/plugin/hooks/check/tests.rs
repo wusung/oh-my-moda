@@ -48,6 +48,7 @@ fn valid_events_and_hooks_pass() {
 
 #[test]
 fn wrapper_inside_inline_table_is_unknown_event() {
+    // 完整的清單內容是 {"hooks":{"hooks":{"Stop":[]}}}：外層 hooks 是清單鍵，內層 hooks 被當成事件名稱。
     let p = inline(json!({ "hooks": { "Stop": [] } }));
     assert!(has_error(&p, "hooks.hooks"), "{p:?}");
 }

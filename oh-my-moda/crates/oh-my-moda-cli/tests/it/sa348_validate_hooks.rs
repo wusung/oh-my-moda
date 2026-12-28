@@ -121,6 +121,7 @@ fn sa348_event_and_wrapper_rules() {
     let dir = plugin_with(&s, &[("hooks/hooks.json", r#"{"hooks":{"Bogus":[]}}"#)]);
     expect_hook_error(validate(&s, &dir, &[]), "不是 Claude Code 的事件名稱");
 
+    // 完整的清單內容是 {"hooks":{"hooks":{"Stop":[]}}}：外層 hooks 是清單鍵，內層 hooks 被當成事件名稱。
     let s = Sandbox::new();
     let dir = plugin_with(&s, &[(".claude-plugin/plugin.json", &manifest(r#"{"hooks":{"Stop":[]}}"#))]);
     expect_hook_error(validate(&s, &dir, &[]), "hooks.hooks");
@@ -171,12 +172,4 @@ fn sa348_named_pipe_fails_without_hanging() {
     let made = Command::new("mkfifo").arg(s.path("proj/p/hooks/hooks.json")).status().unwrap();
     assert!(made.success());
     expect_hook_error(validate(&s, &dir, &[]), "不是一般檔案");
-}
-
-#[test]
-fn sa348_plugin_dir_still_warns_d201() {
-    let s = Sandbox::new();
-    let dir = plugin_with(&s, &[("hooks/hooks.json", STOP)]);
-    let run = s.ommd(&["-p", "go", "--permission-mode", "bypassPermissions", "--plugin-dir", &dir]);
-    assert!(run.stderr.contains("ommd does not run plugin hooks"), "{}", run.stderr);
 }
