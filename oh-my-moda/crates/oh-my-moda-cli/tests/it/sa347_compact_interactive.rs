@@ -50,10 +50,12 @@ fn read_body(stream: &mut TcpStream) -> Option<Value> {
     None
 }
 
-fn text_message(t: &str) -> Value {
+/// 一般回覆用量 input 111／output 22；摘要請求用量 input 9001／output 77（可辨識，供 `/cost` 核對）。
+fn text_message(t: &str, summary: bool) -> Value {
+    let (input, output) = if summary { (9001, 77) } else { (111, 22) };
     json!({"id": "msg", "type": "message", "role": "assistant", "model": "stub",
         "content": [{"type": "text", "text": t}], "stop_reason": "end_turn",
-        "usage": {"input_tokens": 1, "output_tokens": 1}})
+        "usage": {"input_tokens": input, "output_tokens": output}})
 }
 
 fn serve(stub: Arc<Stub>) -> u16 {
@@ -77,7 +79,7 @@ fn serve(stub: Arc<Stub>) -> u16 {
                 } else {
                     format!("A{}", stub.main_replies.fetch_add(1, Ordering::SeqCst) + 1)
                 };
-                let body = text_message(&reply).to_string();
+                let body = text_message(&reply, is_summary).to_string();
                 let _ = write!(stream, "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
             });
         }
@@ -113,13 +115,18 @@ impl Env {
         self.root.path().join(name)
     }
 
-    /// 在 PTY 上啟動互動模式；回傳行程與輸出緩衝。
+    /// 在 PTY 上啟動互動模式（新會話 `--session-id`）；回傳行程、輸出緩衝與主控端。
     fn spawn(&self) -> (pty::PtyChild, Arc<Mutex<Vec<u8>>>, File) {
+        self.spawn_with(&["--session-id", SESSION], None, &[])
+    }
+
+    /// `path`：若有，PATH 只含該目錄（用來放假的剪貼簿工具）；`extra`：額外環境變數。
+    fn spawn_with(&self, args: &[&str], path: Option<&Path>, extra: &[(&str, &str)]) -> (pty::PtyChild, Arc<Mutex<Vec<u8>>>, File) {
         let (master, slave) = pty::open(Some((160, 50)));
         let mut cmd = Command::new(BIN);
-        cmd.args(["--session-id", SESSION])
+        cmd.args(args)
             .env_clear()
-            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("PATH", path.map(|p| p.to_path_buf()).map(|p| p.into_os_string()).unwrap_or_else(|| std::env::var_os("PATH").unwrap_or_default()))
             .env("HOME", self.path("home"))
             .env("TERM", "xterm")
             .env("NO_PROXY", "127.0.0.1")
@@ -130,6 +137,7 @@ impl Env {
             .env("OMMD_AUTH_TOKEN", "test-fake-token")
             .env("OMMD_MODEL", "moda")
             .env("OMMD_BASE_URL", format!("http://127.0.0.1:{}", self.port))
+            .envs(extra.iter().copied())
             .current_dir(self.path("proj"));
         let child = pty::spawn(cmd, &slave);
         let out = Arc::new(Mutex::new(Vec::new()));
@@ -238,7 +246,8 @@ fn ctrl_c_during_summary_request_keeps_history_and_skips_interrupt_hook() {
     assert!(last.contains("first-turn-question") && !last.contains("SUMMARY-I"));
     // 「沒有發生」的斷言放在下一回合結束之後。
     assert!(!marker.exists(), "Interrupt hook must not run for /compact");
-    assert_eq!(std::fs::read(env.messages_file().unwrap()).unwrap(), before, "session file must not change after the next turn either");
+    let after = std::fs::read(env.messages_file().unwrap()).unwrap();
+    assert!(after.starts_with(&before) && !String::from_utf8_lossy(&after).contains("compact_"), "only the next turn may be appended");
     let _ = std::fs::remove_file(&marker);
 }
 
@@ -257,18 +266,86 @@ fn ctrl_c_during_normal_turn_runs_interrupt_hook_control() {
     let _ = std::fs::remove_file(&marker);
 }
 
+/// SIGINT 位元（信號 2 → 0x2）是否在遮罩中。
+#[cfg(target_os = "linux")]
+fn sigint_bit(mask: &str) -> bool {
+    u64::from_str_radix(mask, 16).unwrap() & 0x2 != 0
+}
+
+#[cfg(target_os = "linux")]
 #[test]
-fn signal_dispositions_after_compaction_match_those_before_it() {
+fn sigint_disposition_is_unchanged_by_compaction() {
     let env = Env::new(None);
-    let (mut child, out, mut master) = env.spawn();
-    type_line(&mut master, "first-turn-question");
-    wait_screen(&out, "A1");
+    {
+        let (_child, out, mut master) = env.spawn();
+        type_line(&mut master, "first-turn-question");
+        wait_screen(&out, "A1");
+    }
+    // 第二個行程以 --resume 啟動，尚無任何回合時取基準。
+    let (mut child, out, mut master) = env.spawn_with(&["--resume", SESSION], None, &[]);
     let before = signal_masks(child.id());
     type_line(&mut master, "/compact");
     wait_screen(&out, "Compacted");
     let after = signal_masks(child.id());
-    assert_eq!(before, after, "SigIgn/SigCgt after /compact must equal those before it");
     assert!(child.try_wait().unwrap().is_none(), "ommd must still be running");
+    assert_eq!(sigint_bit(&before.0), sigint_bit(&after.0), "SIGINT ignore disposition must not change");
+    assert_eq!(sigint_bit(&before.1), sigint_bit(&after.1), "SIGINT catch disposition must not change");
+}
+
+#[test]
+fn copy_after_compaction_copies_the_last_reply_from_before_it() {
+    let env = Env::new(None);
+    let bin = env.path("clipbin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let xclip = bin.join("xclip");
+    std::fs::write(&xclip, "#!/bin/sh\n/bin/cat > \"$CLIP_FILE\"\n").unwrap();
+    std::fs::set_permissions(&xclip, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let clip = env.path("clip.txt");
+    let (_child, out, mut master) = env.spawn_with(&["--session-id", SESSION], Some(&bin), &[("CLIP_FILE", clip.to_str().unwrap())]);
+    type_line(&mut master, "first-turn-question");
+    wait_screen(&out, "A1");
+    type_line(&mut master, "/compact");
+    wait_screen(&out, "Compacted");
+    type_line(&mut master, "/copy");
+    wait_screen(&out, "剪貼簿");
+    let copied = std::fs::read_to_string(&clip).unwrap();
+    assert!(copied.contains("A1"), "the last reply before compaction must be copied: {copied:?}");
+    assert!(!copied.contains("SUMMARY-I"));
+}
+
+#[test]
+fn cost_after_compaction_includes_the_summary_request_usage() {
+    let env = Env::new(None);
+    let (_child, out, mut master) = env.spawn();
+    type_line(&mut master, "first-turn-question");
+    wait_screen(&out, "A1");
+    type_line(&mut master, "/cost");
+    wait_screen(&out, "總輸入 tokens：111");
+    type_line(&mut master, "/compact");
+    wait_screen(&out, "Compacted");
+    type_line(&mut master, "/cost");
+    // 111（一般回覆）＋ 9001（摘要請求）
+    wait_screen(&out, "總輸入 tokens：9112");
+}
+
+#[test]
+fn resume_after_compaction_sends_summary_and_not_the_first_turn() {
+    let env = Env::new(None);
+    {
+        let (_child, out, mut master) = env.spawn();
+        type_line(&mut master, "first-turn-question");
+        wait_screen(&out, "A1");
+        type_line(&mut master, "/compact");
+        wait_screen(&out, "Compacted");
+    }
+    let (_child, out, mut master) = env.spawn_with(&[], None, &[]);
+    type_line(&mut master, &format!("/resume {SESSION}"));
+    std::thread::sleep(Duration::from_millis(1500));
+    type_line(&mut master, "next-question");
+    wait_screen(&out, "A2");
+    let last = env.stub.requests.lock().unwrap().last().unwrap().to_string();
+    assert!(last.contains("SUMMARY-I"), "resumed request must carry the summary");
+    assert!(!last.contains("first-turn-question"), "resumed request must not carry the first turn");
 }
 
 #[test]
@@ -285,10 +362,12 @@ fn esc_during_summary_request_interrupts_and_keeps_history() {
     master.write_all(b"\x1b").unwrap();
     wait_screen(&out, "Compaction interrupted");
     assert!(child.try_wait().unwrap().is_none());
+    assert_eq!(std::fs::read(env.messages_file().unwrap()).unwrap(), before, "session file must not change after Esc");
     env.stub.hang_summary.store(false, Ordering::SeqCst);
     type_line(&mut master, "next-question");
     wait_screen(&out, "A2");
     let last = env.stub.requests.lock().unwrap().last().unwrap().to_string();
     assert!(last.contains("first-turn-question") && !last.contains("SUMMARY-I"));
-    assert_eq!(std::fs::read(env.messages_file().unwrap()).unwrap(), before);
+    let after = std::fs::read(env.messages_file().unwrap()).unwrap();
+    assert!(after.starts_with(&before) && !String::from_utf8_lossy(&after).contains("compact_"));
 }
