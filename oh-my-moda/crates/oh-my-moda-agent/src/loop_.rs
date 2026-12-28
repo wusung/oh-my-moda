@@ -1,6 +1,7 @@
 use oh_my_moda_model::traits::{Model, Generation, ToolCall};
 use crate::tool::Tool;
 use crate::plan_mode::PlanModeState;
+use crate::tool::bash::tasks::{self, Status};
 mod accepted_program_gate;
 mod auto_gate;
 mod block_gate;
@@ -191,6 +192,24 @@ impl AgenticLoop {
             turn += 1;
             if guard.limit_reached(turn) {
                 return Err(self.stop_at_turn_limit(&mut messages, &mut turn_fallback, &guard, turn).await);
+            }
+            // SA-191：將到期/停止的背景任務訊息以 user 訊息注入下一次模型請求（lead 督導 A）。
+            for entry in tasks::list() {
+                if matches!(entry.status, Status::Stopped) && !entry.notified {
+                    let desc = entry
+                        .description
+                        .as_deref()
+                        .unwrap_or_else(|| entry.command.lines().next().unwrap_or(""));
+                    messages.push(Generation {
+                        thinking: Vec::new(),
+                        usage: None,
+                        text: format!(
+                            "Background command \"{desc}\" was stopped after reaching its background time limit"
+                        ),
+                        tool_calls: Vec::new(),
+                    });
+                    tasks::mark_notified(&entry.task_id);
+                }
             }
             // Format messages for the model API
             let formatted_prompt = self.next_request(&mut messages);

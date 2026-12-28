@@ -63,6 +63,7 @@ pub(crate) async fn spawn_background(
         output_file: output_file.clone(),
         cwd,
         starter,
+        notified: false,
     };
     tasks::register(entry)?;
 

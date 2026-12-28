@@ -48,6 +48,8 @@ pub(crate) struct Entry {
     pub output_file: PathBuf,
     pub cwd: PathBuf,
     pub starter: Starter,
+    /// 是否已將到期/停止訊息注入模型請求（避免重複）。
+    pub notified: bool,
 }
 
 /// 目前行程內的啟動者（預設 `Starter::Main`；子代理 scope 內設為 Subagent）。
@@ -152,6 +154,14 @@ pub(crate) fn mark_stopped(task_id: &str, reason: &str) {
     if let Some(e) = tasks.iter_mut().find(|e| e.task_id == task_id && matches!(e.status, Status::Running)) {
         e.status = Status::Stopped;
         e.stop_reason = Some(reason.to_string());
+    }
+}
+
+/// 標記任務已通知到期/停止訊息（loop_.rs 用，避免重複注入）。
+pub(crate) fn mark_notified(task_id: &str) {
+    let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(e) = tasks.iter_mut().find(|e| e.task_id == task_id) {
+        e.notified = true;
     }
 }
 
