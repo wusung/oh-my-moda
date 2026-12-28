@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-929-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** eca8fbd92b9f571a16a6fb5ada41d06db287cfae
+**Review：** PASS
+
+七檔改動（292＋／－2）與 commit 訊息「開 PR 前的快速檢查改用 GitHub Actions（mxl runner）」一致：新增 `.github/workflows/quick-test.yml`（僅 workflow_dispatch、mxl 自架 runner、30 分鐘逾時、`contents: read`、所有 `uses:` 釘 SHA、`checkout ref` 為輸入的 40 位 sha）、`scripts/py/quick_test.py`（推任務分支、觸發 workflow、輪詢至完成、解析結果、最後一行 `QUICK PASS <url>`／`QUICK FAIL <原因>`、exit 0／1）、`scripts/tests/test_quick_test.py`（六個案例：通過欄位檢查、--lib 目標、workflow 失敗、零測試不通過、拒絕 main／pr/x／未 commit／已有 OPEN PR、輸入非法、push 失敗不觸發 workflow）、`.github/actionlint.yaml`（mxl 自訂標籤），並同步更新三份 skill reference（guards.md／roles.md／scripts.md）記錄 mxl runner 例外與新指令。
+
+正確性核對：quick_test.py 對 package/filter 做白名單驗證後再呼叫 git/gh；`push-remote.sh --branch` 對任務分支（`is_task_branch` → `push_kind`＝PR）需 `OMMD_PR_PUSH=1`（quick_test.py 已傳）並通過 `check-ref-format`；workflow 僅收 `workflow_dispatch`（fork 觸發不到）、結果不列入合併／部署判定，與 guards.md／roles.md 的 2026-12-28 例外說明一致；Cargo 使用持久 target，超過 40 GB 自動清空重編；測試檔與實作對應（`concl != success` 即 FAIL；`ok. [1-9]\d* passed` 判零測試失敗）。無可重現缺陷、無衝突標記、無備份／暫存檔、無資源類／策略面路徑；guards.md:10、:14 的 "moda-master-key" 命中為預先存在、未改動之行，非本 PR 引入。
+
+**備註：**
+- quick_test.py 以 `gh workflow run quick-test.yml --ref main` 觸發：quick-test.yml 須已存在於 main，故本 PR 合入前執行會找不到 workflow，合入後正常；屬使用時機，非 diff 缺陷。
+- quick-test.yml `runs-on` 含 `Linux`/`X64`，而 `.github/actionlint.yaml` 僅列 `mxl`：若 CI 以嚴格模式跑 actionlint，可能對這兩個標籤發警告（推測性，未實測）。
