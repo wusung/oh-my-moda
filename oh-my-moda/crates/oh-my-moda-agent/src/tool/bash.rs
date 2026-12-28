@@ -11,6 +11,7 @@ mod about;
 mod background;
 mod capture;
 mod exit_meaning;
+mod git_locks;
 mod limits;
 mod output;
 mod proc_group;
@@ -213,6 +214,8 @@ impl Tool for BashTool {
         }
         // 金鑰與會改變 shell 行為的變數已由 `config::shell` 移除（D-116、FR-320-04）。
         let mut cmd = tokio::process::Command::from(cmd);
+        // SA-333：唯讀的 git 不搶索引鎖（FR-304-13）
+        git_locks::set(&mut cmd);
         // REQ-197-06(b)：子程序 env 注入 OMMD_SCRATCHPAD_DIR。
         if let Ok(dir) = std::env::var("OMMD_SCRATCHPAD_DIR") {
             cmd.env("OMMD_SCRATCHPAD_DIR", dir);
