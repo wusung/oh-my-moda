@@ -46,4 +46,3 @@ $(git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-111-swe-20262555 log --oneline m
 - `git log main..HEAD` 僅含本任務 commits 與本次合併；未 `git commit --amend`、不 rebase、不 force push。
 - SA-191 PR #933 已合入 main（lead 2026-12-28 補充），此處衝突已依其說明解決；等 lead 讀碼核對後併入 main、CI 重跑。
 
-**暫緩合併：** lead 2026-12-28：等 SA-191 第 1 段（PR #933）合入 main，兩者都改 `tool/agent.rs`。解除條件：#933 合入後本分支併入 main、CI 重跑通過，lead 讀碼核對後由 lead 刪除本行。
