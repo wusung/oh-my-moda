@@ -294,10 +294,10 @@ fn unsaved_session_uses_a_private_directory_that_is_removed() {
     }
 }
 
-/// K5：逾時後沒有殘留的子行程、工作檔與存檔，ommd 繼續執行。
+/// 停用背景任務時，逾時照舊停止，沒有殘留的子行程、工作檔與存檔，ommd 繼續執行。
 #[test]
 fn timeout_leaves_nothing_behind() {
-    let env = Env::new().var("OMMD_BASH_TIMEOUT_SECS", "1");
+    let env = Env::new().var("OMMD_BASH_TIMEOUT_SECS", "1").var("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1");
     let run = env.print(&[], vec![bash("echo $$ > pid; exec yes aaaaaaaa"), bash("echo next")]);
     assert!(run.result(0).1);
     assert_eq!(run.exec(1).stdout, "next\n");

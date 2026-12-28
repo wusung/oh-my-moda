@@ -61,6 +61,7 @@ pub const COMMANDS: &[SlashCommand] = &[
     cmd("/skill-doctor", Unchanged),
     cmd("/stats", Unchanged),
     cmd("/statusline", Unchanged),
+    cmd("/tasks", Unchanged),
     cmd("/teleport", Unchanged),
     cmd("/usage", Unchanged),
     cmd("/usage-credits", Unchanged),

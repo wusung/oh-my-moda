@@ -22,6 +22,7 @@ pub mod logout;
 mod mcp;
 pub mod output_style;
 pub mod registry;
+pub mod tasks;
 
 /// 清除畫面並把游標移到左上角（`/clear`）。
 pub const CLEAR_SCREEN: &str = "\x1b[2J\x1b[1;1H";
@@ -216,6 +217,7 @@ impl SkillManager {
             "/run" => self.handle_run(parts, agent).await,
             "/skill-doctor" => Ok(Some(self.handle_skill_doctor())),
             "/statusline" => self.handle_statusline(parts, agent).await,
+            "/tasks" => Ok(Some(tasks::run().await)),
             "/teleport" => self.handle_teleport_subcommand(parts, agent).await,
             _ => Ok(Some(self.run_top_level_skill_or_unknown(&parts).await)),
         }

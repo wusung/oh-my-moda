@@ -253,6 +253,41 @@ CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS=50000 ommd -p "摘要 docs/spec.md"
 - 數量與總量：一則訊息最多處理 100 個引用，超出的部分不處理，並在 stderr 顯示一行警告。附上的內容合計超過模型的上下文上限時，訊息不送出，並顯示 `Prompt is too long`，會話不受影響，可用 `--continue` 送出下一則訊息。
 - **安全提醒：分析不可信的內容前，先設定 `Read` 的 deny 規則，或開啟 `blockReadsOutsideWorkingDirectories`。** `-p` 的管線輸入中的 `@路徑` 也會展開。模型產生的文字（子代理提示、`/goal` 續行、模型呼叫技能時的參數）不展開。
 
+### Bash 逾時移入背景與 `/tasks`（SA-191）
+
+適用於 v0.12.0 起。更早的版本逾時會直接終止命令。
+
+**前景命令逾時不再被終止。** 前景命令超過 `OMMD_BASH_TIMEOUT_SECS`（預設 30 秒）仍未結束時，ommd 不送訊號，改把它移入背景：
+
+- 已擷取的輸出寫入輸出檔，之後的輸出接著寫，命令繼續執行。
+- 工具結果含 `task_id`、輸出檔路徑，以及 `Command did not complete within its <N>s timeout and was moved to the background`。
+- 命令含 `cd`、`pushd`、`popd`、`chdir` 時，另附 `Session cwd remains <目錄>; …`：背景命令的目錄變更不會套用到之後的命令。
+
+**不移入、照舊停止的情況：**
+
+| 情況 | 說明 |
+|---|---|
+| 命令第一個詞是 `sleep` | 略過開頭的環境變數指派後判斷 |
+| 裸模式 | 與 `run_in_background` 被拒絕相同 |
+| `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` | 同時隱藏 Bash 工具的 `run_in_background` 參數；模型傳入也忽略 |
+| 背景任務已達 100 筆且全在執行 | 登記失敗，照舊停止 |
+
+**移入後的時限** 從移入時重新計算：互動模式不限；`-p` 文字輸入 10 分鐘；其他無人值守會話 30 分鐘（`BASH_DEFAULT_TIMEOUT_MS` 只能調高）。到期、離開 ommd、子代理結束時，沿用背景命令的停止流程。
+
+**輸出上限與省略標示。** 前景輸出只有前 64 MiB 會保留在記憶體與工作檔。移入背景時超過部分不可還原，輸出檔中會出現一行 `[<N> bytes omitted]`。背景輸出的上限仍為 1 GiB。
+
+**`/tasks`** 列出本會話的背景命令：狀態、描述（沒有描述時用命令第一行）、已執行時間或結束碼或停止原因、輸出檔。執行中的排前面。
+
+- 在互動模式的終端機中開啟選單：
+  - `↑`／`↓`、數字鍵：移動或直接選取。
+  - `Enter`：查看該命令的完整內容（不停止）。
+  - `x`：停止目前項，會先確認（`停止`／`取消`）。停止原因記為使用者停止。
+  - `Esc`：關閉選單。
+- 非終端機（管線、`-p`）只印出清單，不開選單。
+- 命令在確認前已結束時，回報「未停止」，不會寫成「已停止」。
+- 選單只列前幾筆（依終端機高度），其餘以「另有 N 筆未列出」說明。
+- 命令文字與描述顯示前會清除控制字元；換行與 tab 轉為空白。
+
 ### Bash 輸出上限與存檔（SA-314）
 
 適用於 v0.11.0 起。更早的版本把 Bash 的全部輸出送給模型。
@@ -4784,7 +4819,7 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 | 參數 | 類型 | 說明 |
 |---|---|---|
 | `run_in_background` | boolean | 為 `true` 時以背景執行，立即回傳 task_id 與輸出檔；不設或為 `false` 維持前景等待。裸模式（`--bare`）不提供此參數，傳入會回錯誤。 |
-| `timeout` | number（毫秒） | 背景時限，僅在 `run_in_background` 時有效。上限 2 小時（7_200_000 ms），超過時截到上限並寫 debug log。前景時限維持 `OMMD_BASH_TIMEOUT_SECS`，行為不變。 |
+| `timeout` | number（毫秒） | 背景時限，僅在 `run_in_background` 時有效。上限 2 小時（7_200_000 ms），超過時截到上限並寫 debug log。前景時限由 `OMMD_BASH_TIMEOUT_SECS` 決定；v0.12.0 起逾時會移入背景，見「Bash 逾時移入背景與 `/tasks`」。 |
 
 ### 時限語義（只針對背景命令）
 
