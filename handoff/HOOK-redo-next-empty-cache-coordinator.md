@@ -31,3 +31,13 @@ r=""; hit=""
 lead 沒有繞過 hook，也沒有改腳本；等負載下降後重試。
 
 ## Reply
+
+1. **根因確認：** `scripts/hooks/herdr-prompt-guard.sh` `check_cap` 中，推進器寫入的快取「時間＋空值」（沒有待處理 Redo 時）被 hook 讀到後 `r` 為空，接著 `[ -z "$r" ] && r=$(redo_next)` 把空值當成「無快取」而重算 `redo_next`（單獨耗時 19.7 s > hook 10 s 上限），造成 `herdr tab create` 連續逾時擋下，擋住 D-192 派工。
+
+2. **修法：** 新增 `hit` 旗標。只在快取不存在、過期或時間欄不是數字時才呼叫 `redo_next`；快取有效（無論 rn 為空值或有 Redo）時直接使用，不重算。
+
+3. **測試：** `scripts/tests/hooks-test.sh` 補 3 組測試（快取有效且為空→不呼叫 redo_next 允許；快取有效且有 Redo SA-77→擋下最後一格；快取過期→重算允許）。herdr-prompt-guard 143／0／0 全部通過；未修改的 `unexecuted-cmd-guard` 效能閾值失敗 2 項與此次修改無關。
+
+4. **PR #917：** https://github.com/wusung/oh-my-moda/pull/917（head afb8d752044473ca02643661703f88674e8271d3），CI 待跑，review 待推進器規則 10b-pr 開 tab。合併後需再重啟 watch-files.sh（若 watch-files.sh 也載入此 hook 邏輯，不過此 hook 是 PreToolUse，每次呼叫都讀最新檔，不需重啟常駐程序）。
+
+**Done：** PR #917 https://github.com/wusung/oh-my-moda/pull/917 afb8d752044473ca02643661703f88674e8271d3（herdr-prompt-guard 快取空值不再重算 redo_next，已提交 PR，CI 與 review 進行中）
