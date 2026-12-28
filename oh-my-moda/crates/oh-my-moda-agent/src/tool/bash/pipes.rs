@@ -1,9 +1,9 @@
 //! SA-191 第 2 段：命令輸出的接收端（前景與背景共用）。
 //!
-//! 每個串流有一個 [`Slot`]。前景時 slot 裝 [`Sink::Memory`]；移入背景時在同一把
-//! slot 鎖內把記憶體內容寫入輸出檔並改為 [`Sink::File`]，之後的讀取寫到檔案。
-//! 讀取 task 寫入與移入改寫都在 slot 鎖內進行，因此內容不遺失、不重複、順序不變。
-//! 鎖順序固定為 slot → 輸出檔。
+//! 每個串流有一個 [`Slot`]。前景時 slot 裝 [`Sink::Memory`]；移入背景時由
+//! [`switch_both`] 在兩把 slot 鎖內把兩個串流的記憶體內容寫入輸出檔，成功後才改為 [`Sink::File`]。
+//! 讀取 task 的寫入與切換都在 slot 鎖內進行，因此內容不遺失、不重複、順序不變。
+//! 鎖順序固定為 slot（stdout → stderr）→ 失敗旗標 → 輸出檔。
 
 use super::capture::{Limits, Stream};
 use super::proc_group;
@@ -29,7 +29,7 @@ pub(crate) enum Sink {
     File(SharedFile),
 }
 
-/// 串流接收端的共用指標；讀取 task 與移入背景都要先取得鎖。
+/// 串流接收端的共用指標；讀取 task 與切換都要先取得鎖。
 pub(crate) type Slot = Arc<Mutex<Sink>>;
 
 pub(crate) fn slot(sink: Sink) -> Slot {
@@ -44,7 +44,7 @@ fn lock(slot: &Slot) -> MutexGuard<'_, Sink> {
 pub(crate) struct Shared {
     /// 兩個串流合計讀取量。
     total: AtomicU64,
-    /// 前景超過記憶體門檻時寫入的錯誤訊息；`run` 結束後檢查。
+    /// 前景失敗訊息（超過門檻或讀取錯誤）；於 slot 鎖內設定，`run` 結束後檢查。
     failed: Mutex<Option<String>>,
     pgid: u32,
     task_id: String,
@@ -63,13 +63,50 @@ impl Shared {
         &self.task_id
     }
 
-    /// 前景超過記憶體門檻時的錯誤訊息。
+    pub(crate) fn pgid(&self) -> u32 {
+        self.pgid
+    }
+
+    /// 前景失敗訊息。
     pub(crate) fn failure(&self) -> Option<String> {
         self.failed.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
+
+    fn set_failed(&self, msg: String) {
+        *self.failed.lock().unwrap_or_else(|e| e.into_inner()) = Some(msg);
+    }
 }
 
-/// 讀取 `pipe` 直到 EOF，寫入 `slot`。超過門檻時停止整個行程群組。
+/// 讀取 task 的守衛：未解除前被 drop 就 abort 全部（前景被取消時不留下讀取 task）。
+pub(crate) struct Readers(Vec<JoinHandle<()>>);
+
+impl Readers {
+    pub(crate) fn new(handles: Vec<JoinHandle<()>>) -> Self {
+        Self(handles)
+    }
+
+    /// 等全部讀取 task 結束（管線 EOF）。
+    pub(crate) async fn join(&mut self) {
+        for handle in &mut self.0 {
+            let _ = handle.await;
+        }
+    }
+
+    /// 解除守衛：讀取 task 繼續執行（移入背景）。
+    pub(crate) fn release(mut self) {
+        self.0.clear();
+    }
+}
+
+impl Drop for Readers {
+    fn drop(&mut self) {
+        for handle in &self.0 {
+            handle.abort();
+        }
+    }
+}
+
+/// 讀取 `pipe` 直到 EOF，寫入 `slot`。超過門檻或前景讀取錯誤時停止整個行程群組。
 pub(crate) fn pump<S>(mut pipe: S, slot: Slot, shared: Arc<Shared>) -> JoinHandle<()>
 where
     S: AsyncRead + Send + Unpin + 'static,
@@ -78,16 +115,19 @@ where
         let mut buf = vec![0u8; 64 * 1024];
         loop {
             let n = match pipe.read(&mut buf).await {
-                Ok(0) | Err(_) => break,
+                Ok(0) => break,
                 Ok(n) => n,
-            };
-            let total = shared.total.fetch_add(n as u64, Ordering::Relaxed) + n as u64;
-            match write_chunk(&slot, &buf[..n], total, &shared) {
-                None => {}
-                Some(over) => {
-                    over_limit(over, &shared).await;
+                Err(e) => {
+                    if read_error(&slot, &shared, &e) {
+                        proc_group::stop_group(shared.pgid).await;
+                    }
                     break;
                 }
+            };
+            let total = shared.total.fetch_add(n as u64, Ordering::Relaxed) + n as u64;
+            if let Some(over) = write_chunk(&slot, &buf[..n], total, &shared) {
+                over_limit(over, &shared).await;
+                break;
             }
         }
     })
@@ -96,7 +136,7 @@ where
 /// 超過門檻的種類。
 #[derive(Clone, Copy)]
 enum Over {
-    /// 前景階段超過 `Limits::total`。
+    /// 前景階段超過 `Limits::total`（失敗訊息已在鎖內設定）。
     Memory,
     /// 背景階段超過 `output_limit`。
     File,
@@ -108,6 +148,7 @@ fn write_chunk(slot: &Slot, chunk: &[u8], total: u64, shared: &Shared) -> Option
     match &mut *sink {
         Sink::Memory(stream) => {
             if total > shared.memory.total {
+                shared.set_failed(format!("command output exceeded {} bytes; the command was terminated", shared.memory.total));
                 return Some(Over::Memory);
             }
             stream.push(chunk, &shared.memory);
@@ -122,15 +163,19 @@ fn write_chunk(slot: &Slot, chunk: &[u8], total: u64, shared: &Shared) -> Option
     }
 }
 
+/// 前景讀取錯誤：在鎖內記為失敗（回傳 true 表示要停止群組）。背景維持現狀（不停止）。
+fn read_error(slot: &Slot, shared: &Shared, e: &io::Error) -> bool {
+    let sink = lock(slot);
+    if matches!(&*sink, Sink::Memory(_)) {
+        shared.set_failed(e.to_string());
+        return true;
+    }
+    false
+}
+
 async fn over_limit(over: Over, shared: &Shared) {
     match over {
-        Over::Memory => {
-            *shared.failed.lock().unwrap_or_else(|e| e.into_inner()) = Some(format!(
-                "command output exceeded {} bytes; the command was terminated",
-                shared.memory.total
-            ));
-            proc_group::stop_group(shared.pgid).await;
-        }
+        Over::Memory => proc_group::stop_group(shared.pgid).await,
         Over::File => {
             tasks::mark_stopping(&shared.task_id, StopReason::OutputLimit);
             proc_group::stop_group(shared.pgid).await;
@@ -139,8 +184,8 @@ async fn over_limit(over: Over, shared: &Shared) {
     }
 }
 
-/// 為子程序的 stdout／stderr 各啟動一個讀取 task；回傳 task 清單（不需等待）。
-pub(crate) fn start_pumps(child: &mut Child, out: Slot, err: Slot, shared: &Arc<Shared>) -> Vec<JoinHandle<()>> {
+/// 為子程序的 stdout／stderr 各啟動一個讀取 task，回傳守衛。
+pub(crate) fn start_pumps(child: &mut Child, out: Slot, err: Slot, shared: &Arc<Shared>) -> Readers {
     let mut handles = Vec::new();
     if let Some(pipe) = child.stdout.take() {
         handles.push(pump(pipe, out, Arc::clone(shared)));
@@ -148,18 +193,37 @@ pub(crate) fn start_pumps(child: &mut Child, out: Slot, err: Slot, shared: &Arc<
     if let Some(pipe) = child.stderr.take() {
         handles.push(pump(pipe, err, Arc::clone(shared)));
     }
-    handles
+    Readers::new(handles)
 }
 
-/// 移入背景：把記憶體內容寫入輸出檔，並在同一把鎖內改為寫檔。寫入失敗時回傳錯誤（呼叫端負責停止命令）。
-pub(crate) fn switch_to_file(slot: &Slot, file: &SharedFile) -> io::Result<()> {
-    let mut sink = lock(slot);
-    if let Sink::Memory(stream) = &mut *sink {
-        let mut f = file.lock().unwrap_or_else(|e| e.into_inner());
-        stream.copy_to(&mut *f, u64::MAX)?;
-        f.flush()?;
+/// 移入背景：兩個串流的記憶體內容依序（stdout、stderr）寫入輸出檔，成功後才同時改為寫檔。
+/// 任一步失敗或已超過門檻時兩個串流都留在記憶體，回傳錯誤（呼叫端負責停止群組）。
+pub(crate) fn switch_both(out: &Slot, err: &Slot, file: &SharedFile, shared: &Shared) -> io::Result<()> {
+    let mut out_sink = lock(out);
+    let mut err_sink = lock(err);
+    if let Some(msg) = shared.failure() {
+        return Err(io::Error::other(msg));
     }
-    *sink = Sink::File(Arc::clone(file));
+    if let (Sink::Memory(stdout), Sink::Memory(stderr)) = (&mut *out_sink, &mut *err_sink) {
+        let mut f = file.lock().unwrap_or_else(|e| e.into_inner());
+        copy_stream(stdout, &mut *f)?;
+        copy_stream(stderr, &mut *f)?;
+        f.flush()?;
+    } else {
+        return Err(io::Error::other("輸出已切換"));
+    }
+    *out_sink = Sink::File(Arc::clone(file));
+    *err_sink = Sink::File(Arc::clone(file));
+    Ok(())
+}
+
+/// 寫出一個串流的保留內容；未寫出的差額（超過 `stored`）以一行 `[N bytes omitted]` 標示。
+fn copy_stream(stream: &mut Stream, out: &mut dyn Write) -> io::Result<()> {
+    let written = stream.copy_to(out, u64::MAX)?;
+    let omitted = stream.bytes().saturating_sub(written);
+    if omitted > 0 {
+        out.write_all(format!("[{omitted} bytes omitted]\n").as_bytes())?;
+    }
     Ok(())
 }
 
@@ -181,3 +245,6 @@ pub(crate) fn head_text(slot: &Slot, max: usize) -> String {
         Sink::File(_) => String::new(),
     }
 }
+
+#[cfg(test)]
+mod tests;

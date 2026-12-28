@@ -7,8 +7,6 @@ use super::limits::MAX_READ_BACK;
 use crate::tool::output_limit::excerpt::EXCERPT_SIDE;
 use std::fs::File;
 use std::io::{self, Read, Seek, Write};
-use std::sync::atomic::{AtomicU64, Ordering};
-use tokio::io::AsyncRead;
 
 /// 一個字元最多 4 bytes。
 const MAX_CHAR_BYTES: usize = 4;
@@ -123,23 +121,6 @@ impl Stream {
             }
             Spill::Failed(e) => Err(io::Error::new(e.kind(), e.to_string())),
         }
-    }
-}
-
-/// 讀到 EOF。`total` 是兩個串流合計的讀取量，超過上限時報錯，由呼叫端終止行程群組。
-pub(super) async fn read_all(pipe: &mut Option<impl AsyncRead + Unpin>, total: &AtomicU64, limits: &Limits) -> io::Result<Stream> {
-    let mut stream = Stream::default();
-    let Some(pipe) = pipe else { return Ok(stream) };
-    let mut buf = vec![0u8; 64 * 1024];
-    loop {
-        let n = tokio::io::AsyncReadExt::read(pipe, &mut buf).await?;
-        if n == 0 {
-            return Ok(stream);
-        }
-        if total.fetch_add(n as u64, Ordering::Relaxed) + n as u64 > limits.total {
-            return Err(io::Error::other(format!("command output exceeded {} bytes; the command was terminated", limits.total)));
-        }
-        stream.push(&buf[..n], limits);
     }
 }
 

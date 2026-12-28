@@ -8,11 +8,12 @@ use std::time::Duration;
 use oh_my_moda_config::shell;
 
 mod about;
+mod adopt;
 mod background;
 mod capture;
 mod exit_meaning;
 mod limits;
-mod adopt;
+mod migrate;
 mod output;
 mod pipes;
 pub(crate) mod proc_group;
@@ -170,7 +171,8 @@ impl Tool for BashTool {
             }
         });
         // FR-021-07／AC-021-10：裸模式不提供這兩個參數（lead 督導 14）。
-        if !self.bare {
+        // 裁決 9：CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 時不提供 run_in_background（與 timeout 一併隱藏，timeout 只對背景有效）。
+        if !self.bare && !migrate::background_disabled() {
             properties.as_object_mut().unwrap().insert(
                 "run_in_background".to_string(),
                 json!({
@@ -209,7 +211,8 @@ impl Tool for BashTool {
         }
 
         // SA-191：背景執行立即回傳 task_id 與輸出檔，不等候命令結束。
-        if args.get("run_in_background").and_then(|v| v.as_bool()).unwrap_or(false) {
+        // 裁決 9：停用背景時忽略模型傳入的 run_in_background，照前景執行。
+        if !migrate::background_disabled() && args.get("run_in_background").and_then(|v| v.as_bool()).unwrap_or(false) {
             return self.spawn_background(command, args).await;
         }
 
@@ -242,15 +245,40 @@ impl Tool for BashTool {
         if let Some(id) = &self.session_id {
             cmd.env(SESSION_ID_ENV, id);
         }
-        let output =
-            proc_group::output_with_timeout(cmd, Duration::from_secs(bash_timeout_secs())).await?;
-        background::note(output.group, cwd, &command);
-        let note = sandbox.and_then(|s| s.finish(&output));
-        let mut result = output.into_result(&command)?;
-        if let Some(note) = note {
-            result["note"] = json!(note);
+        let limit = Duration::from_secs(bash_timeout_secs());
+        let outcome = proc_group::run_foreground(cmd, limit, capture::Limits::default(), make_task_id(), self.output_limit).await?;
+        match outcome {
+            proc_group::Foreground::Done(output) => {
+                background::note(output.group, cwd, &command);
+                let note = sandbox.and_then(|s| s.finish(&output));
+                let mut result = output.into_result(&command)?;
+                if let Some(note) = note {
+                    result["note"] = json!(note);
+                }
+                Ok(result)
+            }
+            // SA-191 第 2 段：逾時移入背景（裁決 1～6）；不移入的情況照舊停止（裁決 2）。
+            proc_group::Foreground::Pending(pending) => {
+                if migrate::blocked(&command, self.bare) {
+                    return Err(pending.stop_on_timeout(limit).await);
+                }
+                let cwd = cwd.unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
+                migrate::migrate(
+                    pending,
+                    sandbox,
+                    migrate::Migrate {
+                        command: &command,
+                        tasks_dir: self.tasks_dir.clone(),
+                        limit: resolve(self.unattended, self.text_prompt, None),
+                        output_limit: self.output_limit,
+                        timeout: limit,
+                        cwd,
+                        starter: tasks::current_starter(),
+                    },
+                )
+                .await
+            }
         }
-        Ok(result)
     }
 
     fn as_any(&self) -> &dyn Any {

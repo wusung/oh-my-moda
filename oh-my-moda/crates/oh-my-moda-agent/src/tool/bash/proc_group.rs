@@ -9,13 +9,12 @@
 //! - 輸出邊讀邊存，見 [`super::capture`]；總量超過上限視同 I/O 錯誤（SA-314）。
 //! - Windows：`taskkill /T /F /PID <pid>` 終止整棵樹。
 
-use super::capture::{read_all, Limits};
+use super::capture::Limits;
 use super::output::Finished;
-use std::io;
+use super::pipes::{self, Readers, Shared, SharedFile, Sink, Slot};
 use std::process::Stdio;
-use std::sync::atomic::AtomicU64;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::io::AsyncRead;
 use tokio::process::{Child, Command};
 
 /// SIGTERM 之後等待行程群組自行結束的寬限時間。
@@ -27,14 +26,47 @@ const POLL: Duration = Duration::from_millis(50);
 /// 逾時時，從各管線最多讀回這麼多 bytes 並附在錯誤訊息後（各自截斷）。
 const TIMEOUT_ECHO_BYTES: usize = 16 * 1024;
 
-/// 執行 `cmd`（擷取 stdout／stderr、stdin 為 null），超過 `limit` 即終止整個
-/// 行程樹並回傳逾時錯誤（訊息與先前 `tokio::time::timeout` 相同）。
+/// 執行 `cmd` 並等待結束；超過 `limit` 即終止整個行程樹並回傳逾時錯誤（測試用）。
+#[cfg(test)]
 pub(crate) async fn output_with_timeout(cmd: Command, limit: Duration) -> anyhow::Result<Finished> {
     run_limited(cmd, limit, Limits::default()).await
 }
 
-/// 同上；輸出的門檻由呼叫端提供（測試用）。
-pub(super) async fn run_limited(mut cmd: Command, limit: Duration, limits: Limits) -> anyhow::Result<Finished> {
+/// 同上；輸出的門檻由呼叫端提供（測試用）。逾時即終止，不移入背景。
+#[cfg(test)]
+pub(super) async fn run_limited(cmd: Command, limit: Duration, limits: Limits) -> anyhow::Result<Finished> {
+    match run_foreground(cmd, limit, limits, String::new(), u64::MAX).await? {
+        Foreground::Done(output) => Ok(output),
+        Foreground::Pending(pending) => Err(pending.stop_on_timeout(limit).await),
+    }
+}
+
+/// 前景命令的結果。
+pub(crate) enum Foreground {
+    /// 命令在時限內結束。
+    Done(Finished),
+    /// 逾時且尚未終止：交給 [`Pending::detach`]（移入背景）或 [`Pending::stop_on_timeout`]（停止）。
+    Pending(Pending),
+}
+
+/// 逾時、尚未終止的前景命令。行程、讀取 task 與行程樹守衛一併保留。
+pub(crate) struct Pending {
+    child: Child,
+    guard: TreeGuard,
+    shared: Arc<Shared>,
+    slots: [Slot; 2],
+    readers: Readers,
+}
+
+/// 在獨立行程群組執行 `cmd`（stdin 為 null）。`limit` 內結束回傳 [`Foreground::Done`]；
+/// 逾時回傳 [`Foreground::Pending`]，不送訊號。`task_id` 與 `output_limit` 供移入背景時使用。
+pub(crate) async fn run_foreground(
+    mut cmd: Command,
+    limit: Duration,
+    limits: Limits,
+    task_id: String,
+    output_limit: u64,
+) -> anyhow::Result<Foreground> {
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -44,69 +76,90 @@ pub(super) async fn run_limited(mut cmd: Command, limit: Duration, limits: Limit
     let mut child = cmd.spawn()?;
     let group = child.id();
     let guard = TreeGuard { pid: group };
-    let mut stdout = child.stdout.take();
-    let mut stderr = child.stderr.take();
-    let total = AtomicU64::new(0);
-    let run = async {
-        let (out, err, status) =
-            tokio::try_join!(read_all(&mut stdout, &total, &limits), read_all(&mut stderr, &total, &limits), child.wait())?;
-        Ok::<_, io::Error>(Finished { status: status.code(), stdout: out, stderr: err, stored: limits.stored, group })
-    };
-    let res = tokio::time::timeout(limit, run).await;
-    match res {
-        Ok(Ok(output)) => {
+    let shared = Shared::new(group.unwrap_or(0), task_id, limits, output_limit);
+    let slots = [pipes::slot(Sink::default()), pipes::slot(Sink::default())];
+    let mut readers = pipes::start_pumps(&mut child, Arc::clone(&slots[0]), Arc::clone(&slots[1]), &shared);
+    let waited = tokio::time::timeout(limit, async {
+        let status = child.wait().await;
+        readers.join().await;
+        status
+    })
+    .await;
+    match waited {
+        Ok(Ok(status)) => {
+            if let Some(msg) = shared.failure() {
+                guard.terminate(&mut child).await;
+                return Err(anyhow::anyhow!(msg));
+            }
             guard.disarm();
-            Ok(output)
+            Ok(Foreground::Done(Finished {
+                status: status.code(),
+                stdout: pipes::take_stream(&slots[0]),
+                stderr: pipes::take_stream(&slots[1]),
+                stored: limits.stored,
+                group,
+            }))
         }
         Ok(Err(e)) => {
             guard.terminate(&mut child).await;
             Err(e.into())
         }
-        Err(_elapsed) => {
-            // 逾時：先終止整個行程樹（孫程序一併結束），再把尚未讀出的
-            // stdout/stderr 讀出（子程序已終止，管線會 EOF），各自截斷後
-            // 附在錯誤訊息後，供模型判斷逾時前的進度。
-            guard.terminate(&mut child).await;
-            let out = read_remaining(&mut stdout, TIMEOUT_ECHO_BYTES).await;
-            let err = read_remaining(&mut stderr, TIMEOUT_ECHO_BYTES).await;
-            drop((stdout, stderr));
-            Err(anyhow::anyhow!(
-                "Command timed out after {}s (limit set by OMMD_BASH_TIMEOUT_SECS)\
-                \n\n--- stdout (truncated) ---\n{}\
-                \n--- stderr (truncated) ---\n{}",
-                limit.as_secs(),
-                out,
-                err,
-            ))
-        }
+        Err(_elapsed) => Ok(Foreground::Pending(Pending { child, guard, shared, slots, readers })),
     }
 }
 
-/// 讀取 `pipe` 中尚未取出的內容，最多 `max` bytes。子程序已終止，管線會
-/// EOF；讀到 EOF 或達到上限即停止。用於逾時時把先前產生的 stdout/stderr
-/// 附在錯誤訊息後。
-async fn read_remaining(pipe: &mut Option<impl AsyncRead + Unpin>, max: usize) -> String {
-    let Some(pipe) = pipe else { return String::new() };
-    let mut out = Vec::with_capacity(max.min(4096));
-    let mut chunk = vec![0u8; 64 * 1024];
-    while out.len() < max {
-        match tokio::io::AsyncReadExt::read(pipe, &mut chunk).await {
-            Ok(0) => break,
-            Ok(n) => {
-                let take = n.min(max - out.len());
-                out.extend_from_slice(&chunk[..take]);
-                if take < n {
-                    break;
-                }
-            }
-            Err(_) => break,
+impl Pending {
+    pub(crate) fn task_id(&self) -> &str {
+        self.shared.task_id()
+    }
+
+    pub(crate) fn pgid(&self) -> u32 {
+        self.shared.pgid()
+    }
+
+    /// 兩個串流改為寫入輸出檔（已擷取的內容先寫入，見 [`pipes::switch_both`]）。
+    /// 失敗時兩個串流都留在記憶體，呼叫端改用 [`Pending::give_up`] 停止命令。
+    pub(crate) fn attach_file(&self, file: &SharedFile) -> std::io::Result<()> {
+        pipes::switch_both(&self.slots[0], &self.slots[1], file, &self.shared)
+    }
+
+    /// 交接成功：解除讀取 task 與行程樹守衛，回傳 `Child` 由監控 task 接手。
+    pub(crate) fn detach(self) -> Child {
+        let Pending { child, guard, readers, .. } = self;
+        readers.release();
+        guard.disarm();
+        child
+    }
+
+    /// 移入失敗：終止命令；若是前景超過門檻則回傳該錯誤，否則回傳原逾時錯誤（裁決 6）。
+    pub(crate) async fn give_up(self, limit: Duration) -> anyhow::Error {
+        let failure = self.shared.failure();
+        let timeout_err = self.stop_on_timeout(limit).await;
+        match failure {
+            Some(msg) => anyhow::anyhow!(msg),
+            None => timeout_err,
         }
     }
-    String::from_utf8_lossy(&out).into_owned()
+
+    /// 不移入背景：終止整個行程樹，回傳逾時錯誤（文字與移入功能前相同）。
+    pub(crate) async fn stop_on_timeout(self, limit: Duration) -> anyhow::Error {
+        let out = Arc::clone(&self.slots[0]);
+        let err = Arc::clone(&self.slots[1]);
+        let Pending { mut child, guard, mut readers, .. } = self;
+        guard.terminate(&mut child).await;
+        // 行程群組已終止，管線會 EOF；寬限內等讀取 task 結束（逾時者由守衛 abort）。
+        let _ = tokio::time::timeout(GRACE, readers.join()).await;
+        anyhow::anyhow!(
+            "Command timed out after {}s (limit set by OMMD_BASH_TIMEOUT_SECS)\n\n--- stdout (truncated) ---\n{}\n--- stderr (truncated) ---\n{}",
+            limit.as_secs(),
+            pipes::head_text(&out, TIMEOUT_ECHO_BYTES),
+            pipes::head_text(&err, TIMEOUT_ECHO_BYTES),
+        )
+    }
 }
 
 /// 持有行程群組 ID（＝`sh` 的 pid）；未解除前被 drop 就終止整個行程樹。
-struct TreeGuard {
+pub(crate) struct TreeGuard {
     pid: Option<u32>,
 }
 
