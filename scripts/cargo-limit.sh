@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# cargo 包裝：同時進行的 Rust 編譯最多 CARGO_LIMIT 個（預設 2；使用者 2026-12-08「限制 rust build 只能 2 個」）。
+# cargo 包裝：同時進行的 Rust 編譯最多 CARGO_LIMIT 個（預設 3；使用者 2026-12-28「編譯名額調整為3個」，原為 2（2026-12-08））。
 # 安裝：ln -sf <repo>/scripts/cargo-limit.sh ~/.local/bin/cargo（~/.local/bin 在 PATH 中排在 ~/.cargo/bin 前）。
 # 名額＝~/.local/state/oh-my-moda/cargo-slots/<n>.lock 的 flock；拿到名額後以子程序執行真正的 cargo（鎖 fd 不傳給 cargo 與其子孫），本程序持鎖到 cargo 結束。
 #   2026-12-08 起因：舊版 exec cargo，fd 9 傳給所有子孫，cargo test 留下的孤兒 `ommd --interactive` 持鎖數小時，兩個名額全被佔住。
@@ -38,7 +38,7 @@ esac
 # 閘門（使用者 2026-12-10「全部改為 github action 跑」）：oh-my-moda 主 tree／-wt／ommd-sandbox 底下不在本機編譯，一律交 GitHub Actions
 python3 -I "$(dirname "$(readlink -f "$0")")/../scripts/py/cargo_gate.py" "$@" || exit 3
 
-N=${CARGO_LIMIT:-2}
+N=${CARGO_LIMIT:-3}
 D=${CARGO_LIMIT_DIR:-$HOME/.local/state/oh-my-moda/cargo-slots}
 mkdir -p "$D"
 # 名額順序：release 類別先試專用名額 release.lock，再排一般名額 0..N-1；一般呼叫只用一般名額（不得用 release.lock）
