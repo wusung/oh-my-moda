@@ -285,6 +285,7 @@ mod sa323_hook_order;
 mod sa323_subagent;
 mod sa329_mentions;
 mod sa329_mentions_limits;
+mod sa329_mentions_pty;
 mod sa341_hook_type_warnings;
 mod sa341_http_hook;
 mod sa351_mcp_instructions;
