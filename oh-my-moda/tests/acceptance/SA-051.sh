@@ -308,8 +308,8 @@ tmux -L sa051 kill-server 2>/dev/null || true
 BG_OUT=$(cat "$ROOT/tmux-bg.out" 2>/dev/null)
 BG_SAFE=$(echo "$BG_OUT" | grep -c 'Safe mode')
 
-# 取得 session id（--bg 輸出的最後一行）
-BG_SESS=$(echo "$BG_OUT" | tail -1 | tr -d '[:space:]')
+# 取得 session id（--bg 輸出：backgrounded · <ID>）
+BG_SESS=$(echo "$BG_OUT" | grep -oE 'backgrounded · [0-9a-f]{8}' | head -1 | grep -oE '[0-9a-f]{8}$')
 if [ -z "$BG_SESS" ]; then
   ng AC-051-14 "背景：--bg --safe-mode 未輸出 session id（BG_OUT='$BG_OUT'）；取不到 id 就 FAIL"
 else
