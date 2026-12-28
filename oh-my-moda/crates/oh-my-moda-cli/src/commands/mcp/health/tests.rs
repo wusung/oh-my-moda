@@ -23,7 +23,7 @@ fn http_cfg(url: String) -> McpServerConfig {
 }
 
 async fn check(cfg: &McpServerConfig) -> HealthStatus {
-    super::check("test", cfg).await
+    super::check("test", cfg, "test").await
 }
 
 /// 啟動一次性 TCP HTTP 伺服器：讀取請求標頭後回傳 canned 回應並關閉連線，回傳監聽連接埠。

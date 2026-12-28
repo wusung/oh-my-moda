@@ -10,6 +10,9 @@ pub enum McpServerError {
     Unauthorized { server: String, status: u16, configured_auth: bool },
     /// JSON-RPC `error` 回應。`code` 缺少時為 None；`message` 已遮蔽、移除控制字元並截斷（與顯示的內容相同）。
     RpcError { server: String, method: String, code: Option<i64>, message: String },
+    /// HTTP 非 2xx（不含 401、403）。本體是 JSON-RPC `error` 時 `code` 與 `message` 有值（同樣已遮蔽、截斷）；
+    /// `text` 是顯示用的完整訊息，與會話中原本的文字相同。
+    HttpStatus { status: u16, code: Option<i64>, message: Option<String>, text: String },
 }
 
 impl fmt::Display for McpServerError {
@@ -23,6 +26,7 @@ impl fmt::Display for McpServerError {
                 f,
                 "MCP server '{server}' needs you to sign in (HTTP {status}): set an Authorization header in 'headers' for this server"
             ),
+            Self::HttpStatus { text, .. } => f.write_str(text),
             Self::RpcError { server, method, code, message } => {
                 let code = code.map_or_else(|| "?".to_string(), |c| c.to_string());
                 write!(f, "MCP server '{server}' returned an error for '{method}' (code {code}): server message: {message}")

@@ -109,3 +109,33 @@ fn resident_stdio_server_is_reachable_and_does_not_linger() {
     let pid = std::fs::read_to_string(&pid_file).expect("假伺服器應記錄 pid");
     assert!(!Path::new(&format!("/proc/{}", pid.trim())).exists(), "健檢後子行程殘留：pid {}", pid.trim());
 }
+
+/// 非 2xx 的 JSON-RPC 錯誤（REQ-122）：`mcp get` 顯示 code 與 Server message。
+#[test]
+fn http_400_json_rpc_error_shows_code_and_server_message() {
+    let stub = Stub::start(|req: &Req| {
+        let body = json!({"jsonrpc": "2.0", "id": req.rpc()["id"], "error": {"code": -32600, "message": "bad request: missing token"}});
+        Resp::new(400, "application/json", body.to_string())
+    });
+    let out = ommd(&["mcp", "get", "w"], user_server(http(&stub.url("/mcp"))));
+    assert!(out.stdout.contains("-32600") && out.stdout.contains("bad request: missing token"), "{}", out.all());
+}
+
+/// 對照組：400 本體是純文字 → 只顯示 HTTP 400，不顯示 Server message。
+#[test]
+fn http_400_plain_text_shows_the_status_only() {
+    let stub = Stub::start(|_: &Req| Resp::new(400, "text/plain", "bad request"));
+    let out = ommd(&["mcp", "get", "w"], user_server(http(&stub.url("/mcp"))));
+    assert!(out.stdout.contains("HTTP 400") && !out.stdout.contains("Server message"), "{}", out.all());
+}
+
+/// 伺服器 stderr 的終端控制序列不得原樣輸出（FR-122-06）；文字內容仍看得到。
+#[test]
+fn stderr_terminal_control_sequences_are_stripped_from_health_output() {
+    let script = r#"printf '\033]0;evil\007\033[31mSTDERR-MARK\033[0m\n' >&2; exit 1"#;
+    let entry = json!({"type": "stdio", "command": "sh", "args": ["-c", script]});
+    let out = ommd(&["mcp", "list"], user_server(entry));
+    assert!(out.ok, "{}", out.all());
+    assert!(!out.stdout.contains('\u{1b}') && !out.stdout.contains('\u{7}'), "{:?}", out.stdout);
+    assert!(out.stdout.contains("STDERR-MARK"), "{}", out.stdout);
+}

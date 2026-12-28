@@ -369,7 +369,12 @@ impl HttpConnection {
                     format!(": {}", self.clean.server_text(&body))
                 };
                 let msg = format!("MCP server '{}' returned HTTP {code} for '{method}'{shown}", self.server);
-                anyhow!(if code >= 500 { with_outcome(msg, method) } else { msg })
+                let text = if code >= 500 { with_outcome(msg, method) } else { msg };
+                let (code_rpc, message) = match self.http_rpc_error(&body) {
+                    Some((c, m)) => (Some(c), Some(m)),
+                    None => (None, None),
+                };
+                anyhow::Error::new(McpServerError::HttpStatus { status: code, code: code_rpc, message, text })
             }
         }
     }
@@ -388,6 +393,18 @@ impl HttpConnection {
 
     fn no_answer(&self, method: &str) -> anyhow::Error {
         anyhow!(with_outcome(format!("MCP server '{}' never answered '{method}'.", self.server), method))
+    }
+
+    /// 非 2xx 本體是 JSON-RPC `error` 時取出 `code` 與遮蔽、截斷後的 `message`。
+    fn http_rpc_error(&self, body: &str) -> Option<(i64, String)> {
+        let value: Value = serde_json::from_str(body.trim()).ok()?;
+        if value.get("jsonrpc")?.as_str()? != "2.0" {
+            return None;
+        }
+        let error = value.get("error")?;
+        let code = error.get("code")?.as_i64()?;
+        let message = error.get("message")?.as_str()?;
+        Some((code, truncate(&self.clean.clean(message), SHOWN_CHARS)))
     }
 
     fn rpc_error(&self, method: &str, err: &Value) -> anyhow::Error {

@@ -40,4 +40,7 @@ fn invalid_timeout_warns_once_and_the_server_still_loads() {
     let out = ommd(&["mcp", "list"], Opts { user: Some(json!({"w": {"type": "http", "url": stub.url("/mcp"), "timeout": 10}})), ..Default::default() });
     assert!(out.ok && out.stdout.contains("健康檢查：可達"), "{}", out.all());
     assert_eq!(out.stderr.matches("ignoring 'timeout'").count(), 1, "{}", out.all());
+    // 警告要指出設定檔位置（使用者層），而不是把伺服器名稱當作位置。
+    assert!(out.stderr.contains("MCP server 'w' in ") && out.stderr.contains(".claude.json"), "{}", out.stderr);
+    assert!(!out.stderr.contains("MCP server 'w' in w"), "{}", out.stderr);
 }

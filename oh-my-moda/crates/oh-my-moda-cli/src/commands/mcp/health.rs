@@ -20,15 +20,15 @@ pub(crate) enum HealthStatus {
     Unreachable(String),
 }
 
-/// 對單一已核准的 MCP 伺服器執行健康檢查（REQ-319 FR-319-13）。
+/// 對單一已核准的 MCP 伺服器執行健康檢查（REQ-319 FR-319-13）。`origin` 是設定檔位置，只用於警告。
 /// 與 `ommd -p` 使用同一個連線程式（[`McpClient::connect`]）：完成 `initialize` 與 `notifications/initialized` 才算可達。
 /// 未核准的伺服器不得呼叫本函式（NFR-066-02 fail-closed，由呼叫者跳過）。
 /// 整體以 5 秒為上限；成功後關閉連線，stdio 子行程不殘留。結果的文字不含展開後的值（REQ-299 FR-299-08）。
-pub(crate) async fn check(name: &str, cfg: &McpServerConfig) -> HealthStatus {
+pub(crate) async fn check(name: &str, cfg: &McpServerConfig, origin: &str) -> HealthStatus {
     let Some(entry) = to_entry(cfg) else {
         return HealthStatus::Unreachable("缺少 command 或 url".to_string());
     };
-    let server = McpServer::new(name, entry, &server_vars(), name);
+    let server = McpServer::new(name, entry, &server_vars(), origin);
     match server.expanded().transport() {
         McpTransport::Sse => return HealthStatus::Unreachable("SSE MCP transport not yet supported".to_string()),
         kind @ McpTransport::Unsupported(_) => {
@@ -58,7 +58,8 @@ fn classify(err: &anyhow::Error) -> HealthStatus {
         Some(McpServerError::Unauthorized { status, configured_auth: true, .. }) => HealthStatus::Unreachable(format!(
             "設定的 Authorization 標頭被拒（HTTP {status}）：請檢查 headers 設定"
         )),
-        Some(McpServerError::RpcError { code: Some(code), message, .. }) => {
+        Some(McpServerError::RpcError { code: Some(code), message, .. })
+        | Some(McpServerError::HttpStatus { code: Some(code), message: Some(message), .. }) => {
             HealthStatus::JsonRpcError { code: *code, message: message.clone() }
         }
         _ => HealthStatus::Unreachable(format!("{err:#}")),
