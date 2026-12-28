@@ -13,6 +13,7 @@ pub mod mcp_events;
 pub mod sendmessage;
 pub mod skill;
 pub mod subagent;
+pub(crate) mod subagent_run;
 pub mod todo;
 pub mod memory;
 pub mod output_limit;

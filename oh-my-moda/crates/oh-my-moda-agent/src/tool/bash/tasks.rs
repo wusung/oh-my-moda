@@ -10,25 +10,33 @@
 use crate::tool::bash::proc_group;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 use uuid::Uuid;
 
 #[cfg(unix)]
 use libc;
 use tokio::runtime::Handle;
 
-/// 登記 `atexit`，於行程結束時停止所有背景行程群組（參考 `tool/output_limit/cleanup.rs`）。
-#[cfg(unix)]
-pub(crate) fn install_atexit() {
-    static INSTALLED: std::sync::Once = std::sync::Once::new();
-    INSTALLED.call_once(|| {
-        // SAFETY: stop_all_registered 沒有參數，也不會 unwind。
-        unsafe { libc::atexit(crate::tool::output_limit::cleanup::stop_all_registered) };
-    });
+/// 等待 `Starter::Main` 的所有背景任務結束或到期（供 CLI `-p` 路徑用，由 `finish` 呼叫）。
+/// 不設上限：每個任務到期由 `monitor_child` 處理，這裡等到沒有 `Main` 的 `Running`／`Stopping`
+/// 為止；等待中 Ctrl-C 由 `cleanup.rs` 的訊號處理停止全部。
+pub async fn wait_main_background_tasks() {
+    loop {
+        let running = BACKGROUND_TASKS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .filter(|e| {
+                matches!(e.status, Status::Running | Status::Stopping)
+                    && e.starter == Starter::Main
+            })
+            .count();
+        if running == 0 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
 }
-
-#[cfg(not(unix))]
-pub(crate) fn install_atexit() {}
 
 /// 註冊表上限（筆）。
 const MAX_ENTRIES: usize = 100;
@@ -284,17 +292,12 @@ pub(crate) async fn stop_subagent_tasks(agent_id: uuid::Uuid) {
 }
 
 /// 同步停止指定子代理的所有背景任務（Drop guard 用，可能沒有 runtime）。
-/// 先標 `Stopping`＋`SubagentEnd`，嘗試開 runtime task 送訊號；無 runtime 時直接 SIGKILL。
+/// 有 runtime 時交給 `stop_subagent_tasks`（非同步 `stop_matching` 處理）；
+/// 無 runtime 時只對 `Running`、`Stopping` 與 `Exited && group_alive` 送 SIGKILL，
+/// 並呼叫 `mark_stopped`（已結束狀態不覆寫，只寫尚未寫入的 stop_reason）。
 pub(crate) fn stop_subagent_tasks_sync(agent_id: Uuid) {
     let target = Starter::Subagent(agent_id);
-    let pgs: Vec<u32> = {
-        let tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
-        tasks
-            .iter()
-            .filter(|e| e.starter == target && matches!(e.status, Status::Running | Status::Stopping | Status::Exited))
-            .map(|e| e.pgid)
-            .collect()
-    };
+    // 先標「停止中＋SubagentEnd」（只標 Running/Stopping，Exited 保持不變）。
     {
         let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
         for e in tasks.iter_mut() {
@@ -306,19 +309,41 @@ pub(crate) fn stop_subagent_tasks_sync(agent_id: Uuid) {
             }
         }
     }
+    // 收集 pgid：Running、Stopping，以及 Exited 但群組仍在的孫行程。
+    let pgs: Vec<u32> = {
+        let tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
+        tasks
+            .iter()
+            .filter(|e| {
+                e.starter == target
+                    && (matches!(e.status, Status::Running | Status::Stopping)
+                        || (e.status == Status::Exited && e.group_alive))
+            })
+            .map(|e| e.pgid)
+            .collect()
+    };
     if pgs.is_empty() {
         return;
     }
     if let Ok(handle) = Handle::try_current() {
-        handle.spawn(async move {
-            proc_group::stop_groups(&pgs).await;
-        });
+        // 有 runtime：交給 stop_matching 統一送訊號、寬限、SIGKILL、標記。
+        handle.spawn(stop_subagent_tasks(agent_id));
     } else {
+        // 無 runtime：直接 SIGKILL，再標記為 Stopped（不覆寫已有的 stop_reason）。
         #[cfg(unix)]
         {
             for &pgid in &pgs {
                 if pgid != 0 {
                     unsafe { libc::killpg(pgid as libc::pid_t, libc::SIGKILL) };
+                }
+            }
+        }
+        let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
+        for e in tasks.iter_mut() {
+            if e.starter == target && matches!(e.status, Status::Running | Status::Stopping) {
+                e.status = Status::Stopped;
+                if e.stop_reason.is_none() {
+                    e.stop_reason = Some(StopReason::SubagentEnd);
                 }
             }
         }
@@ -366,7 +391,7 @@ where
         if pred(e) && matches!(e.status, Status::Running | Status::Stopping) {
             e.status = Status::Stopped;
             if e.stop_reason.is_none() {
-                e.stop_reason = Some(reason);
+                e.stop_reason = Some(reason.clone());
             }
         }
     }

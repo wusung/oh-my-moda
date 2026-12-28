@@ -7,7 +7,7 @@
 use crate::tool::bash::proc_group;
 use crate::tool::bash::tasks::{self, Starter};
 use crate::tool::bash::time_limit::BackgroundTimeLimit;
-use crate::tool::output_limit::cleanup::{register_pgid, unregister_pgid};
+use crate::tool::output_limit::cleanup;
 use crate::tool::sandbox::SandboxRun;
 use serde_json::{json, Value};
 use std::io::Write;
@@ -69,7 +69,10 @@ pub(crate) async fn spawn_background(
         notified: false,
     };
     let entry_cwd = entry.cwd.clone();
-    tasks::register(entry).map_err(|e| anyhow::anyhow!("{e}"))?;
+    if let Err(e) = tasks::register(entry) {
+        let _ = std::fs::remove_file(&output_file);
+        return Err(anyhow::anyhow!("{e}"));
+    }
 
     let (mut child, sandbox, pgid) = match spawn_child_with_group(&command, &entry_cwd, session_id) {
         Ok((child, sandbox, pgid)) => (child, sandbox, pgid),
@@ -80,7 +83,7 @@ pub(crate) async fn spawn_background(
         }
     };
     tasks::set_pgid(&task_id, pgid);
-    register_pgid(pgid);
+    cleanup::register_pgid(pgid);
 
     stream_output_to_file(
         &mut child,
@@ -222,33 +225,31 @@ async fn monitor_child(
     let pgid_w = pgid;
     let sandbox_w = sandbox;
     tokio::task::spawn(async move {
-        match limit_ms {
-            Some(ms) => {
-                tokio::select! {
-                    code = async { child.wait().await.ok().and_then(|s| s.code()) } => {
-                        // 子程序已結束：不再送訊號（避免誤殺重用 pgid 的行程）。
-                        tasks::mark_exited(&task_id_w, code);
-                    }
-                    _ = tokio::time::sleep(Duration::from_millis(ms)) => {
-                        tasks::mark_stopping(&task_id_w, tasks::StopReason::Timeout);
-                        // 回收 child，否則 shell 仍算群組成員，killpg 永遠成功（lead 督導 4）。
-                        proc_group::terminate_tree(pgid_w, &mut child).await;
-                        // 行程結束後依已記下的原因寫成 Stopped。
-                        tasks::mark_stopped(&task_id_w, tasks::StopReason::Timeout);
-                    }
-                }
+        let deadline = limit_ms.map(|ms| tokio::time::Instant::now() + Duration::from_millis(ms));
+        let expired = async {
+            match deadline {
+                Some(at) => tokio::time::sleep_until(at).await,
+                None => std::future::pending().await,
             }
-            None => {
-                let code = child.wait().await.ok().and_then(|s| s.code());
-                tasks::mark_exited(&task_id_w, code);
+        };
+        tokio::select! {
+            status = child.wait() => tasks::mark_exited(&task_id_w, status.ok().and_then(|s| s.code())),
+            _ = expired => {
+                tasks::mark_stopping(&task_id_w, tasks::StopReason::Timeout);
+                proc_group::terminate_tree(pgid_w, &mut child).await;
+                tasks::mark_stopped(&task_id_w, tasks::StopReason::Timeout);
             }
         }
-        // 確認群組是否仍在；清空後設 group_alive=false 並從 exit_guard 移除，避免 stop_all 誤殺重用 pgid 的無關行程（T5）。
-        let alive = proc_group::is_running(pgid_w);
-        tasks::set_group_alive(&task_id_w, alive);
-        if !alive {
-            unregister_pgid(pgid_w);
+        // shell 已結束，孫行程可能還在同一群組：看到清空或到期為止（T5）。
+        while proc_group::is_running(pgid_w) {
+            if deadline.is_some_and(|at| tokio::time::Instant::now() >= at) {
+                proc_group::stop_group(pgid_w).await;
+                break;
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
         }
+        tasks::set_group_alive(&task_id_w, false);
+        cleanup::unregister_pgid(pgid_w);
         drop(sandbox_w); // 沙箱活到命令結束再釋放
         // lead 督導 A-6：暫存輸出檔不在命令結束時刪除，改在會話結束時清理。
     });

@@ -214,6 +214,12 @@ pub(super) async fn stop_groups(pgids: &[u32]) {
     .await;
 }
 
+/// Windows：對單一行程群組（PID）送 taskkill 做一次。
+#[cfg(windows)]
+pub(super) async fn stop_group(pgid: u32) {
+    let _ = taskkill(pgid).status();
+}
+
 /// Windows 沒有行程群組，無從得知。
 #[cfg(not(unix))]
 pub(super) fn is_running(_pgid: u32) -> bool {
@@ -221,7 +227,7 @@ pub(super) fn is_running(_pgid: u32) -> bool {
 }
 
 #[cfg(unix)]
-async fn terminate_tree(pgid: u32, child: &mut Child) {
+pub(super) async fn terminate_tree(pgid: u32, child: &mut Child) {
     signal_group(pgid, libc::SIGTERM);
     let deadline = tokio::time::Instant::now() + GRACE;
     loop {

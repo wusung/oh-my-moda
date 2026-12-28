@@ -14,9 +14,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use uuid::Uuid;
 
-#[cfg(unix)]
-use std::os::unix::fs::PermissionsExt;
-
 impl Agent {
     /// D-124：清掉前一段對話的每會話狀態（對話紀錄、goal、工具綁定、scratchpad），
     /// 之後由呼叫方綁定新會話；不綁定則為不持久化的空對話。
@@ -42,7 +39,6 @@ impl Agent {
         self.session_id = Some(*session_id);
         let id = session_id.to_string();
         self.tool_results = Arc::new(ToolResults::for_session(&sessions_dir, &id));
-        let task_dir = sessions_dir.join(&id).join("tasks");
         let dir = sessions_dir.clone();
         if self.tools.contains_key("todowrite") {
             let todo = TodoWrite::with_context(TodoContext { sessions_dir: dir.clone(), session_id: id.clone() });

@@ -13,7 +13,6 @@ use oh_my_moda_cli::memory::MemoryCommand;
 use oh_my_moda_cli::render;
 use oh_my_moda_agent::cli_session_store::{atomic_write, SessionError, SessionStore};
 use oh_my_moda_agent::subagent::IsolationMode;
-use oh_my_moda_agent::tool::bash::tasks::install_atexit;
 use uuid::Uuid;
 use std::sync::Arc;
 use crossterm::{
@@ -105,8 +104,6 @@ fn preprocess_print_argv(argv: Vec<String>) -> (Vec<String>, bool) {
 }
 
 fn main() {
-    // B-7：離開時停止所有背景任務（atexit 兜底；SIGINT/SIGTERM/SIGHUP 由 cleanup.rs 的 on_signal 呼叫 signal_stop_all()）。
-    exit_guard::install_atexit();
     oh_my_moda_config::rm_guard::enter(ommd_version()); // 以 `rm` 執行時不會返回（D-256），因此先於登記
     oh_my_moda_cli::proc_privacy::start(); // 必須緊接在上一行之後（D-187）
     // D-018: the terminal line discipline keeps ECHO for the whole session;

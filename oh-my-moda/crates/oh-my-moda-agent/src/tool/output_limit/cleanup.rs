@@ -33,7 +33,13 @@ mod imp {
     }
 
     /// 登記一個行程群組號碼；0 代表空位。重複登記忽略。
+    /// 首次登記時以 `Once` 登記 `atexit(stop_all_registered)`，作為離開兜底。
     pub fn register_pgid(pgid: u32) {
+        static AT_EXIT: Once = Once::new();
+        AT_EXIT.call_once(|| {
+            // SAFETY: stop_all_registered 是 extern "C"，沒有參數，也不會 unwind。
+            unsafe { libc::atexit(stop_all_registered) };
+        });
         if pgid == 0 {
             return;
         }
@@ -69,7 +75,7 @@ mod imp {
 
     /// 對所有已登記群組送 SIGTERM，最多等 2 秒，還在的送 SIGKILL。
     /// 供 `atexit` 呼叫（可阻塞，runtime 尚未關閉）。
-    pub fn stop_all_registered() {
+    pub(crate) extern "C" fn stop_all_registered() {
         let mut pids = [0u32; MAX_GROUPS];
         for i in 0..MAX_GROUPS {
             pids[i] = PIDS[i].load(Ordering::Acquire);
@@ -97,21 +103,36 @@ mod imp {
         }
     }
 
-    /// 訊號處理函式可呼叫：對每個群組送 SIGTERM，短暫等待後送 SIGKILL。
-    /// 只能用 `killpg`、`nanosleep` 與 atomic。
+    /// 訊號處理函式可呼叫：對每個群組送 SIGTERM，最多 40 次 50 ms nanosleep 等待，
+    /// 全部結束就返回；最後對還在的送 SIGKILL。只能用 killpg、nanosleep 與 atomic。
     pub fn signal_stop_all() {
         let mut pids = [0u32; MAX_GROUPS];
+        let mut any = false;
         for i in 0..MAX_GROUPS {
             pids[i] = PIDS[i].load(Ordering::Acquire);
+            if pids[i] != 0 {
+                any = true;
+            }
+        }
+        if !any {
+            return;
         }
         for &pid in &pids {
             if pid != 0 {
                 let _ = signal_group(pid, libc::SIGTERM);
             }
         }
-        let req = libc::timespec { tv_sec: 2, tv_nsec: 0 };
-        unsafe {
-            libc::nanosleep(&req, null_mut());
+        let mut remaining = 40;
+        while remaining > 0 {
+            let all_done = pids.iter().all(|&pid| pid == 0 || !signal_group(pid, 0));
+            if all_done {
+                return;
+            }
+            remaining -= 1;
+            let req = libc::timespec { tv_sec: 0, tv_nsec: 50_000_000 };
+            unsafe {
+                libc::nanosleep(&req, null_mut());
+            }
         }
         for &pid in &pids {
             if pid != 0 && signal_group(pid, 0) {
@@ -192,13 +213,18 @@ mod imp {
 mod imp {
     pub fn register(_path: &std::path::Path) {}
     pub fn install() {}
+    pub fn register_pgid(_pgid: u32) {}
+    pub(super) fn unregister_pgid(_pgid: u32) {}
 }
 
 /// 登記行程結束時要刪除的檔案或目錄；目錄須比其中的內容先登記。
 pub(crate) use imp::register;
 
 /// 登記/移除背景行程群組號碼；供 `bash` 工具 spawn 後填入、群組清空後移除。
-pub(crate) use imp::{register_pgid, signal_stop_all, stop_all_registered, unregister_pgid};
+pub(crate) use imp::{register_pgid, unregister_pgid};
+/// 訊號與 atexit 兜底（unix 有實作，非 unix 不匯出）。
+#[cfg(unix)]
+pub(crate) use imp::{signal_stop_all, stop_all_registered};
 
 /// 攔截 SIGINT、SIGTERM、SIGHUP，刪除後照原處置結束。由 CLI 在啟動時、其他訊號處理安裝之前呼叫；
 /// turn 期間的中斷處理會暫時取代它並在結束時還原。
