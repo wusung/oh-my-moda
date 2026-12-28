@@ -24,11 +24,7 @@ impl AgenticLoop {
 
         // Insert system prompt as the first message if present
         if let Some(system_prompt) = &self.system_prompt {
-            messages.push(Generation {
-        thinking: Vec::new(), usage: None,
-                text: system_prompt.clone(),
-                tool_calls: Vec::new(),
-            });
+            messages.push(Generation { thinking: Vec::new(), usage: None, text: system_prompt.clone(), tool_calls: Vec::new() });
         }
         self.autocompact_history();
         // REQ-010: inject resumed history between the system prompt and the
@@ -188,11 +184,7 @@ impl AgenticLoop {
                             return Ok(full_output);
                         }
                         stop_blocks += 1;
-                        messages.push(Generation {
-                            thinking: Vec::new(), usage: None,
-                            text: reason,
-                            tool_calls: Vec::new(),
-                        });
+                        messages.push(Generation { thinking: Vec::new(), usage: None, text: reason, tool_calls: Vec::new() });
                         continue;
                     }
                     StopDecision::Allow => {
