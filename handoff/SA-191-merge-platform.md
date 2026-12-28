@@ -2,9 +2,9 @@
 **PR:** #939 https://github.com/wusung/oh-my-moda/pull/939
 **分支：** SA-191-swe-20262560
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-191-swe-20262560
-**Head：** 63fa8ea51450cc1b6ee3919ed6aa26e497583d38
+**Head：** 242abbb424d55be67d916a0496418c53e753d1c3
 **標題：** SA-191: 前景逾時移入背景與 /tasks（第 2 段）
-**開立：** task_pr.py 2026-12-29 04:24:11（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-29 04:31:01（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 SA-191 第 2 段：前景逾時移入背景，以及 `/tasks` 檢視與停止。
@@ -13,6 +13,11 @@ SA-191 第 2 段：前景逾時移入背景，以及 `/tasks` 檢視與停止。
 - 分支：`SA-191-swe-20262560`
 - worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/SA-191-swe-20262560`
 - 交接單：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-191-swe-20262560.md`、`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-191-seg2-lead.md`
+
+## 本次更新
+
+- 合併 `main`（`34ebfdfd4`）：`docs/usage.md` 衝突，兩節都保留，SA-329（`@路徑`）在前、SA-191 在後。
+- 文件修正（`242abbb42`）：「Bash 逾時移入背景與 `/tasks`」標題下加「適用於 v0.12.0 起」；`timeout` 參數說明改為移入背景。
 
 ## 改動
 
@@ -35,18 +40,15 @@ SA-191 第 2 段：前景逾時移入背景，以及 `/tasks` 檢視與停止。
 | U5 Ctrl-C | `sa191_seg2_foreground::u5_cancel_in_foreground_stops_and_cancel_after_move_does_not_affect` |
 | U6 `/tasks` | `sa191_seg2_tasks::u6_…`；pty：`cli sa191_seg2_tasks_menu`（Esc、x 停止、x 取消、命令已結束回報未停止、空清單） |
 | U7 沙箱不可寫沙箱外 | `cli sa191_seg2_sandbox::u7_sandbox_moved_command_cannot_write_outside`（缺 bwrap／socat 時略過，見下） |
-| U8 既有測試 | `sa191_`、`--lib bash` 全部通過；只改了 `bash_timeout_env_resolution_and_enforcement` 的前提（`sleep` 開頭現在為照舊停止，斷言不變） |
+| U8 既有測試 | `sa191_` 與 `--lib bash` 全部通過。`bash_timeout_env_resolution_and_enforcement` 沒有修改，仍通過，因為它用的 `sleep 2` 屬於照舊停止的情況。 |
 | U9 停用背景 | `sa191_seg2_foreground::u9_disabled_background_hides_param_and_runs_foreground` |
 
 ## 驗證（GitHub；本機未執行 cargo）
 
-- `check --github`：ui、agent、cli 皆 QUICK PASS（`52375396535`、`52378024679`、`52375058649`）。
-- `test oh-my-moda-ui --lib select_menu`：9 passed（`52375606596`）。
-- `test oh-my-moda-agent --lib slash_commands`：20 passed（`52375768676`）。
-- `test oh-my-moda-agent --lib bash`：84 passed（`52377043515`）。
-- `test oh-my-moda-agent sa191_`：20 passed（`52377305163`）。
-- `test oh-my-moda-cli sa191_`：11 passed（`52377629850`）。
+- `check --github`（合併後的 head）：agent `52378849771`、cli `52379103394`、ui `52379348370` 皆 QUICK PASS。
 - `module_lint.py`：OK（基準未調高）。
+- 先前（合併前）各組測試：`test oh-my-moda-ui --lib select_menu` 9 passed（`52375606596`）；`test oh-my-moda-agent --lib slash_commands` 20 passed（`52375768676`）；`test oh-my-moda-agent --lib bash` 84 passed（`52377043515`）；`test oh-my-moda-agent sa191_` 20 passed（`52377305163`）；`test oh-my-moda-cli sa191_` 11 passed（`52377629850`）。
+- 合併後的 `sa191_` 重跑結果見 PR 的 CI。
 
 ## 已知限制
 
@@ -55,6 +57,7 @@ SA-191 第 2 段：前景逾時移入背景，以及 `/tasks` 檢視與停止。
 - pty 測試的終端高度由 harness 固定為 90 列（任務要求 40 列，harness 不在本段範圍）。
 - Windows：`read_timed` 無法逾時，單獨 Esc 需要再按一個鍵才取消；pty 測試只在 Linux 執行。
 - U7 需要 bwrap 與 socat；quick runner 沒有 socat，測試會略過。**完整 CI 須確認 U7 實際執行，沒有被略過**。
+- G2（沙箱背景寫入，cli `sa191_seg1_gaps`）同樣依賴 socat；quick runner 沒有 socat 時會略過。
 
 ## 第 2 段範圍外
 
