@@ -97,9 +97,6 @@ pub(crate) fn extend_shown(text: &str, full: &str) -> bool {
     hit
 }
 
-#[cfg(test)]
-mod tests;
-
 /// 持有期間不即時顯示：收尾摘要會放進錯誤訊息，不能先顯示一次。
 pub(crate) struct Muted(());
 
@@ -113,3 +110,6 @@ impl Drop for Muted {
         MUTED.store(false, Ordering::SeqCst);
     }
 }
+
+#[cfg(test)]
+mod tests;
