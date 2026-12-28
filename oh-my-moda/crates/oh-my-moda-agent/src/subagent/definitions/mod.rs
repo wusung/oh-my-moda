@@ -193,7 +193,14 @@ fn validate_agents_json(content: &str) -> AgentsLoad {
         });
     }
 
-    let defs = convert::convert_items(raw_items, is_deprecated);
+    let defs = match convert::convert_items(raw_items, is_deprecated) {
+        Ok(defs) => defs,
+        Err(problems) => {
+            return AgentsLoad::Failed(AgentsError::Schema {
+                problems: validate::truncate(problems),
+            });
+        }
+    };
 
     if is_deprecated {
         AgentsLoad::Deprecated(defs)

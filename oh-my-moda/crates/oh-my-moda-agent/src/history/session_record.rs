@@ -37,6 +37,8 @@ impl RecordKeeper {
             cwd,
             task,
             agent: None,
+            agent_prompt: None,
+            agent_model: None,
             todos: None,
         };
         Self { path, record }

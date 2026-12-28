@@ -30,6 +30,8 @@ fn stored_record(id: &str, name: Option<&str>, created: u64, last_used: u64) -> 
         cwd: None,
         task: None,
         agent: None,
+        agent_prompt: None,
+        agent_model: None,
         todos: None,
     }
 }

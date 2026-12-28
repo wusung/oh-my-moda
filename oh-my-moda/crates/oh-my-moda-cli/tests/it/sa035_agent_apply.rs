@@ -495,7 +495,7 @@ fn oq2_inherit_uses_session_model() {
 #[test]
 fn oq2_model_not_found_exits_one() {
     let work = TempDir::new().expect("work dir");
-    let (port, _requests) = start_stub_with_models(vec![], vec!["claude-opus-5", "claude-sonnet-5"]);
+    let (port, requests) = start_stub_with_models(vec![], vec!["claude-opus-5", "claude-sonnet-5"]);
     let out = Command::new(BIN)
         .args(&["-p", "go", "--output-format", "stream-json", "--agents",
           r#"{"reviewer":{"description":"d","prompt":"P","tools":["Read"],"model":"nonexistent-model"}}"#,
@@ -510,17 +510,20 @@ fn oq2_model_not_found_exits_one() {
         .output()
         .expect("spawn ommd -p");
     assert!(!out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(out.status.code(), Some(1), "exit code should be 1: {}", String::from_utf8_lossy(&out.stderr));
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
     assert!(stderr.contains("ommd: model 'nonexistent-model' is not available at this endpoint. Available models:"), "stderr: {stderr}");
     assert!(stderr.contains("claude-opus-5"), "stderr: {stderr}");
     assert!(stderr.contains("claude-sonnet-5"), "stderr: {stderr}");
+    let reqs = requests.lock().unwrap().clone();
+    assert_eq!(reqs.len(), 0, "no POST requests should be sent: {reqs:?}");
 }
 
-/// OQ-2：代理 `model` 為別名（opus）時解析為環境變數對應的模型。
+/// OQ-2：代理 `model` 為別名（opus）時解析為環境變數對應的模型，請求 model 為 claude-opus-5。
 #[test]
 fn oq2_model_alias_resolved() {
     let work = TempDir::new().expect("work dir");
-    let (port, _requests) = start_stub_with_models(vec![text("ok")], vec!["claude-opus-5", "claude-sonnet-5"]);
+    let (port, requests) = start_stub_with_models(vec![text("ok")], vec!["claude-opus-5", "claude-sonnet-5"]);
     let out = Command::new(BIN)
         .args(&["-p", "go", "--output-format", "stream-json", "--agents",
           r#"{"reviewer":{"description":"d","prompt":"P","tools":["Read"],"model":"opus"}}"#,
@@ -536,6 +539,74 @@ fn oq2_model_alias_resolved() {
         .output()
         .expect("spawn ommd -p");
     assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    let reqs = requests.lock().unwrap().clone();
+    assert_eq!(reqs.len(), 1, "should send one request: {reqs:?}");
+    assert_eq!(reqs[0]["model"], json!("claude-opus-5"), "request model should be claude-opus-5: {reqs:?}");
+}
+
+/// D.11：內建代理端對端。`--agent plan`（is_builtin=true，tools 空＝不限制）：
+/// 系統提示與未給 `--agent` 時相同（不取代），工具全部可用。
+#[test]
+fn d11_builtin_agent_plan_no_system_prompt_replace() {
+    let work = TempDir::new().expect("work dir");
+    // `--agent plan`：內建代理不取代系統提示，工具不限制。
+    let run_agent = ommd_p(
+        &["-p", "go", "--output-format", "stream-json", "--agent", "plan"],
+        vec![text("ok")],
+        &work,
+    );
+    assert!(run_agent.success, "stderr: {}", run_agent.stderr);
+    let system_agent = run_agent.requests[0]["system"].as_str().unwrap_or("");
+    assert!(
+        !system_agent.contains("You are a software architect"),
+        "內建代理不應取代系統提示: {system_agent}, stderr: {}",
+        run_agent.stderr
+    );
+    let tools_agent = tool_names(&run_agent.requests[0]);
+    assert!(
+        tools_agent.iter().any(|n| n == "read"),
+        "read 應仍在 tools: {tools_agent:?}"
+    );
+    assert!(
+        tools_agent.iter().any(|n| n == "bash"),
+        "bash 應仍在 tools: {tools_agent:?}"
+    );
+
+    // 未給 `--agent`：系統提示應相同，工具亦全部可用。
+    let run_none = ommd_p(
+        &["-p", "go", "--output-format", "stream-json"],
+        vec![text("ok")],
+        &work,
+    );
+    assert!(run_none.success, "stderr: {}", run_none.stderr);
+    let system_none = run_none.requests[0]["system"].as_str().unwrap_or("");
+    assert_eq!(
+        system_agent, system_none,
+        "內建代理的系統提示應與未給 --agent 時相同: {system_agent} vs {system_none}"
+    );
+    let tools_none = tool_names(&run_none.requests[0]);
+    assert_eq!(tools_agent, tools_none, "工具清單應相同: {tools_agent:?} vs {tools_none:?}");
+}
+
+/// D.13：系統提示以代理 `prompt` 開頭（不含前綴），不可只用 `contains`。
+#[test]
+fn d13_system_prompt_starts_with_agent_prompt() {
+    let work = TempDir::new().expect("work dir");
+    let run = ommd_p(
+        &["-p", "go", "--output-format", "stream-json", "--agents",
+          r#"{"s":{"description":"d","prompt":"SYSTEM-PROMPT-START","tools":["Read"]}}"#,
+          "--agent", "s"],
+        vec![text("ok")],
+        &work,
+    );
+    assert!(run.success, "stderr: {}", run.stderr);
+    assert!(!run.requests.is_empty(), "stderr: {}", run.stderr);
+    let system = run.requests[0]["system"].as_str().unwrap_or("");
+    assert!(
+        system.starts_with("SYSTEM-PROMPT-START"),
+        "system 應以代理 prompt 開頭: {system}, stderr: {}",
+        run.stderr
+    );
 }
 
 /// OQ-3：`--model` 與代理 `model` 並存，請求的 `model` 是 `--model` 的值，系統提示仍含代理提示。
@@ -561,4 +632,274 @@ fn oq3_cli_model_wins_over_agent_model() {
         "system 應含代理提示: {system}, stderr: {}",
         run.stderr
     );
+}
+
+/// OQ-6 原代理仍可用：第一次給 `--agents A --agent reviewer` 建立會話並持續代理；
+/// 第二次 `--session-id X --agents A`（不給 `--agent`）自動沿用 reviewer，無警告。
+#[test]
+fn oq6_resume_agent_still_available() {
+    let home = tempfile::tempdir().expect("home dir");
+    let sessions = tempfile::tempdir().expect("sessions dir");
+    let work = TempDir::new().expect("work dir");
+    let session_id = "11111111-1111-1111-1111-111111111111";
+
+    let settings_file = home.path().join("settings.json");
+    std::fs::write(&settings_file, json!({}).to_string()).unwrap();
+
+    let script1 = vec![text("ok")];
+    let (port1, requests1) = start_stub(script1);
+    let out1 = Command::new(BIN)
+        .args(&["-p", "hello", "--output-format", "stream-json", "--session-id", session_id,
+          "--agents", A, "--agent", "reviewer"])
+        .env("HOME", home.path())
+        .env("OMMD_SESSIONS_DIR", sessions.path())
+        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port1}"))
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_MODEL", "moda")
+        .env_remove("OMMD_API_KEY")
+        .current_dir(work.path())
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn ommd -p");
+    assert!(out1.status.success(), "第一次 stderr: {}", String::from_utf8_lossy(&out1.stderr));
+
+    // 第二次：續接同一會話，不給 --agent，應自動沿用 reviewer。
+    let script2 = vec![text("ok")];
+    let (port2, requests2) = start_stub(script2);
+    let out2 = Command::new(BIN)
+        .args(&["-p", "hello", "--output-format", "stream-json", "--session-id", session_id,
+          "--agents", A])
+        .env("HOME", home.path())
+        .env("OMMD_SESSIONS_DIR", sessions.path())
+        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port2}"))
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_MODEL", "moda")
+        .env_remove("OMMD_API_KEY")
+        .current_dir(work.path())
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn ommd -p");
+    assert!(out2.status.success(), "第二次 stderr: {}", String::from_utf8_lossy(&out2.stderr));
+    let stderr2 = String::from_utf8_lossy(&out2.stderr);
+    assert!(!stderr2.contains("no longer available"), "不應印代理不可用警告: {stderr2}");
+
+    let reqs2 = requests2.lock().unwrap().clone();
+    assert!(!reqs2.is_empty(), "應送出模型請求");
+    let req = &reqs2[0];
+    assert_eq!(req["model"], json!("moda"), "請求 model 應為 session model: {req:#?}");
+    assert_eq!(
+        tool_names(req),
+        vec!["grep", "read"],
+        "請求 tools 應為 reviewer 的 Read/Grep: {req:#?}"
+    );
+    let system = req["system"].as_str().unwrap_or("");
+    assert!(
+        system.contains("SENTINEL-R"),
+        "system 應含 reviewer 的提示: {system}"
+    );
+}
+
+/// OQ-6 原代理不在了：第一次建立會話並持續 reviewer；第二次不給 --agents（reviewer 未註冊），
+/// exit 0，stderr 印「This session was running agent...」，工具退回預設，model 與 system prompt 沿用。
+#[test]
+fn oq6_resume_agent_no_longer_available() {
+    let home = tempfile::tempdir().expect("home dir");
+    let sessions = tempfile::tempdir().expect("sessions dir");
+    let work = TempDir::new().expect("work dir");
+    let session_id = "22222222-2222-2222-2222-222222222222";
+
+    let settings_file = home.path().join("settings.json");
+    std::fs::write(&settings_file, json!({}).to_string()).unwrap();
+
+    // 第一次：建立會話，代理 reviewer。
+    let script1 = vec![text("ok")];
+    let (port1, _requests1) = start_stub(script1);
+    let out1 = Command::new(BIN)
+        .args(&["-p", "hello", "--output-format", "stream-json", "--session-id", session_id,
+          "--agents", A, "--agent", "reviewer"])
+        .env("HOME", home.path())
+        .env("OMMD_SESSIONS_DIR", sessions.path())
+        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port1}"))
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_MODEL", "moda")
+        .env_remove("OMMD_API_KEY")
+        .current_dir(work.path())
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn ommd -p");
+    assert!(out1.status.success(), "第一次 stderr: {}", String::from_utf8_lossy(&out1.stderr));
+
+    // 第二次：不給 --agents（reviewer 未註冊），應 exit 0 並印警告。
+    let script2 = vec![text("ok")];
+    let (port2, requests2) = start_stub(script2);
+    let out2 = Command::new(BIN)
+        .args(&["-p", "hello", "--output-format", "stream-json", "--session-id", session_id])
+        .env("HOME", home.path())
+        .env("OMMD_SESSIONS_DIR", sessions.path())
+        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port2}"))
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_MODEL", "moda")
+        .env_remove("OMMD_API_KEY")
+        .current_dir(work.path())
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn ommd -p");
+    assert!(out2.status.success(), "第二次應 exit 0: {}", String::from_utf8_lossy(&out2.stderr));
+    let stderr2 = String::from_utf8_lossy(&out2.stderr);
+    assert!(
+        stderr2.contains("This session was running agent 'reviewer', which is no longer available"),
+        "應印代理不可用警告: {stderr2}"
+    );
+
+    let reqs2 = requests2.lock().unwrap().clone();
+    assert!(!reqs2.is_empty(), "應送出模型請求");
+    let req = &reqs2[0];
+    assert_eq!(req["model"], json!("moda"), "model 應沿用 session 模型: {req:#?}");
+    // 工具退回預設（不含 reviewer 的 Read/Grep 限制）。
+    let names = tool_names(req);
+    assert!(
+        names.iter().any(|n| n == "bash"),
+        "bash 應仍在預設工具: {names:?}"
+    );
+}
+
+/// OQ-6 行內 --agents 無效：續接時行內 `--agents` 壞 JSON 視為沒給、exit 0。
+#[test]
+fn oq6_resume_inline_agents_invalid_exit_zero() {
+    let home = tempfile::tempdir().expect("home dir");
+    let sessions = tempfile::tempdir().expect("sessions dir");
+    let work = TempDir::new().expect("work dir");
+    let session_id = "33333333-3333-3333-3333-333333333333";
+
+    let settings_file = home.path().join("settings.json");
+    std::fs::write(&settings_file, json!({}).to_string()).unwrap();
+
+    // 第一次：建立會話，無代理。
+    let script1 = vec![text("ok")];
+    let (port1, _requests1) = start_stub(script1);
+    let out1 = Command::new(BIN)
+        .args(&["-p", "hello", "--output-format", "stream-json", "--session-id", session_id])
+        .env("HOME", home.path())
+        .env("OMMD_SESSIONS_DIR", sessions.path())
+        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port1}"))
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_MODEL", "moda")
+        .env_remove("OMMD_API_KEY")
+        .current_dir(work.path())
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn ommd -p");
+    assert!(out1.status.success(), "第一次 stderr: {}", String::from_utf8_lossy(&out1.stderr));
+
+    // 第二次：行內 --agents 壞 JSON，續接時視為沒給、exit 0。
+    let script2 = vec![text("ok")];
+    let (port2, _requests2) = start_stub(script2);
+    let out2 = Command::new(BIN)
+        .args(&["-p", "hello", "--output-format", "stream-json", "--session-id", session_id,
+          "--agents", "{bad json}"])
+        .env("HOME", home.path())
+        .env("OMMD_SESSIONS_DIR", sessions.path())
+        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port2}"))
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_MODEL", "moda")
+        .env_remove("OMMD_API_KEY")
+        .current_dir(work.path())
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn ommd -p");
+    assert!(out2.status.success(), "壞 inline --agents 續接應 exit 0: {}", String::from_utf8_lossy(&out2.stderr));
+}
+
+/// OQ-6 --agents 檔案無效：續接時 --agents-file 指向的檔案無效，exit 1，不送請求。
+#[test]
+fn oq6_resume_agents_file_invalid_exit_one() {
+    let home = tempfile::tempdir().expect("home dir");
+    let sessions = tempfile::tempdir().expect("sessions dir");
+    let work = TempDir::new().expect("work dir");
+    let session_id = "44444444-4444-4444-4444-444444444444";
+
+    let settings_file = home.path().join("settings.json");
+    std::fs::write(&settings_file, json!({}).to_string()).unwrap();
+    let agents_file = home.path().join("agents.json");
+    std::fs::write(&agents_file, "{not valid json}").unwrap();
+
+    // 第一次：建立會話，無代理。
+    let script1 = vec![text("ok")];
+    let (port1, _requests1) = start_stub(script1);
+    let out1 = Command::new(BIN)
+        .args(&["-p", "hello", "--output-format", "stream-json", "--session-id", session_id])
+        .env("HOME", home.path())
+        .env("OMMD_SESSIONS_DIR", sessions.path())
+        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port1}"))
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_MODEL", "moda")
+        .env_remove("OMMD_API_KEY")
+        .current_dir(work.path())
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn ommd -p");
+    assert!(out1.status.success(), "第一次 stderr: {}", String::from_utf8_lossy(&out1.stderr));
+
+    // 第二次：--agents-file 指向無效檔案，exit 1，不送請求。
+    let (port2, requests2) = start_stub(vec![]);
+    let out2 = Command::new(BIN)
+        .args(&["-p", "hello", "--output-format", "stream-json", "--session-id", session_id,
+          "--agents-file", agents_file.to_str().unwrap()])
+        .env("HOME", home.path())
+        .env("OMMD_SESSIONS_DIR", sessions.path())
+        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port2}"))
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_MODEL", "moda")
+        .env_remove("OMMD_API_KEY")
+        .current_dir(work.path())
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn ommd -p");
+    assert!(!out2.status.success(), "無效 --agents-file 應 exit 1: {}", String::from_utf8_lossy(&out2.stderr));
+    assert_eq!(out2.status.code(), Some(1), "exit code should be 1: {}", String::from_utf8_lossy(&out2.stderr));
+    let reqs2 = requests2.lock().unwrap().clone();
+    assert_eq!(reqs2.len(), 0, "不應送出請求: {reqs2:?}");
+}
+
+/// managed / user / project / local 的 `agent` 覆蓋順序：專案層 `agent` 覆蓋使用者層。
+#[test]
+fn config_layer_agent_override_order() {
+    // 使用 --settings（custom 層，最高優先）覆蓋 HOME 設定檔的 agent。
+    let home = tempfile::tempdir().expect("home dir");
+    let work = TempDir::new().expect("work dir");
+
+    // HOME 設定：agent = "home-agent"
+    let home_settings = home.path().join("settings.json");
+    std::fs::write(&home_settings, json!({"agent": "home-agent"}).to_string()).unwrap();
+
+    // --settings 設定：agent = "cli-agent"（custom 層，應覆蓋 HOME）
+    let cli_settings = work.path().join("cli-settings.json");
+    std::fs::write(&cli_settings, json!({"agent": "cli-agent"}).to_string()).unwrap();
+
+    let (port, requests) = start_stub_with_models(vec![text("ok")], vec!["claude-opus-5", "claude-sonnet-5"]);
+    let out = Command::new(BIN)
+        .args(&["-p", "hello", "--output-format", "stream-json",
+          "--agents", r#"{"home-agent":{"description":"d","prompt":"HOME-P","tools":["Read"],"model":"claude-opus-5"},
+                          "cli-agent":{"description":"d","prompt":"CLI-P","tools":["Read"],"model":"claude-sonnet-5"}}"#,
+          "--agent", "cli-agent",
+          "--settings", cli_settings.to_str().unwrap()])
+        .env("HOME", home.path())
+        .env("OMMD_SETTINGS_FILE", home_settings.to_str().unwrap())
+        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_MODEL", "moda")
+        .env_remove("OMMD_API_KEY")
+        .current_dir(work.path())
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn ommd -p");
+    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    let reqs = requests.lock().unwrap().clone();
+    assert!(!reqs.is_empty(), "應送出請求");
+    let system = reqs[0]["system"].as_str().unwrap_or("");
+    assert!(
+        system.contains("CLI-P"),
+        "system 應含 CLI agent 的提示 (--settings 覆蓋 HOME): {system}"
+    );
+    assert_eq!(reqs[0]["model"], json!("claude-sonnet-5"), "model 應為 CLI agent 的 model: {reqs:?}");
 }

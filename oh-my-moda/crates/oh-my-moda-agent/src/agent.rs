@@ -557,8 +557,6 @@ impl Agent {
             parts.push("You are ommd, an AI assistant running in the terminal.".to_string());
             parts.push(format!("CWD: {}", cwd));
             parts.push(format!("Date: {}", date));
-            // FR-021-04／REQ-015：自動探索的 CLAUDE.md／AGENTS.md 已由 with_bare 清除；
-            // 這裡只疊加 --add-dir 明確指定的指令檔內容。
             if let Some(claude_md) = &self.claude_md_content {
                 parts.push(claude_md.clone());
             }
@@ -568,38 +566,23 @@ impl Agent {
             let joined = parts.join("\n\n");
             return Some(joined);
         }
-        // `--agent`／設定 `agent` 選定的代理。主會話代理的 prompt 非空時，整段取代
-        // ommd 預設系統提示（與 `--system-prompt` 相同的取代範圍）；prompt 為空或未選
-        // 代理時，不加任何 `You are running as agent type` 區塊（FR-035-06、AC-035-20）。
-        // 子代理身份執行時保留原有行為（預設段＋代理 prompt＋SUBAGENT_SUFFIX，REQ-239）。
         let agent_type_name = self.default_agent_type.as_deref().unwrap_or("default");
-        // 只有使用者明確選了代理（--agent 或設定 `agent`），且代理 prompt 非空且非內建
-        // 代理時，才取代主會話系統提示（與 `--system-prompt` 相同範圍）；未選代理或
-        // 內建代理時不加任何 `You are running as agent type` 區塊（AC-035-20）。
-        let agent_replaces_system = !self.is_subagent
-            && self.default_agent_type.is_some()
-            && self
-                .subagent_manager
-                .get_agent_type(agent_type_name)
-                .map(|at| crate::subagent::session_agent::agent_replaces_system_prompt(&at))
-                .unwrap_or(false);
         let mut system_parts: Vec<String> = Vec::new();
-        if agent_replaces_system {
-            if let Some(at) = self.subagent_manager.get_agent_type(agent_type_name) {
-                system_parts.push(at.prompt.clone());
-            }
+        let use_agent_prompt = self.subagent_manager.get_agent_type(agent_type_name)
+            .and_then(|at| crate::subagent::session_agent::agent_system_prompt(&at));
+        if let Some(prompt) = use_agent_prompt {
+            // 主會話代理 prompt 非空且非內建：整段取代系統提示，不加前綴（FR-035-06、AC-035-20）。
+            system_parts.push(prompt);
         } else {
+            // 未選代理或內建代理：使用預設系統提示。
             // REQ-075 AC-075-06：自訂風格且 keep-coding-instructions 為 false（預設）時，
             // 移除內建 SWE 指令（core system prompt）；true 時保留。內建風格不受影響。
-            let include_builtin_swe_instructions = match self.output_styles.selected() {
+            let include_builtin = match self.output_styles.selected() {
                 Some(style) if style.source != OutputStyleSource::Builtin
-                    && !style.keep_coding_instructions =>
-                {
-                    false
-                }
+                    && !style.keep_coding_instructions => false,
                 _ => true,
             };
-            if include_builtin_swe_instructions {
+            if include_builtin {
                 system_parts.push(crate::core_system_prompt::core_system_prompt());
             }
             system_parts.push(crate::tool_usage_policy::tool_usage_policy());
@@ -627,7 +610,6 @@ impl Agent {
             if let Some(section) = scratchpad.prompt_section() {
                 system_parts.push(section);
             }
-            // REQ-242：將偵測到的專案程式碼慣例寫入系統提示（--bare 時略過）。
             crate::code_conventions::prompt::system_prompt_segment()
                 .map(|s| system_parts.push(s));
         }
@@ -635,15 +617,11 @@ impl Agent {
         if let Some(append_text) = &self.system_prompt_append {
             system_parts.push(append_text.clone());
         }
-        if system_parts.iter().all(|part| part.trim().is_empty()) {
+        let joined = system_parts.join("\n\n");
+        if joined.trim().is_empty() {
             None
         } else {
-            let joined = system_parts.join("\n\n");
-            if joined.trim().is_empty() {
-                None
-            } else {
-                Some(joined)
-            }
+            Some(joined)
         }
     }
 

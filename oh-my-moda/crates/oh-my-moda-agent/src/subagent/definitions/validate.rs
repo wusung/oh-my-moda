@@ -30,6 +30,25 @@ pub fn field_type(
     }
 }
 
+/// 必填字串欄位：缺欄或非字串時回報 `{name}.{key}: Invalid input: expected string, received …`。
+fn required_string(
+    def: &Map<String, Value>,
+    problems: &mut Vec<String>,
+    name: &str,
+    key: &str,
+) {
+    match def.get(key) {
+        None => problems.push(format!(
+            "{name}.{key}: Invalid input: expected string, received undefined"
+        )),
+        Some(v) if !v.is_string() => problems.push(format!(
+            "{name}.{key}: Invalid input: expected string, received {}",
+            type_name(v)
+        )),
+        _ => {}
+    }
+}
+
 /// 列舉欄位：有給且不是字串，或字串不在允許集合內，回報
 /// `{name}.{key}: Invalid option: expected one of "a"|"b"|"c"`。
 /// `expected` 為以 `|` 分隔的允許值（不含引號），輸出時每個值加上雙引號。
@@ -43,18 +62,10 @@ pub fn enum_field(
     let quoted: Vec<String> = allowed.iter().map(|s| format!("\"{s}\"")).collect();
     let listed = quoted.join("|");
     if let Some(v) = def.get(key) {
-        match v {
-            Value::String(s) if allowed.contains(&s.as_str()) => {}
-            Value::String(_) => {
-                problems.push(format!(
-                    "{name}.{key}: Invalid option: expected one of {listed}"
-                ));
-            }
-            _ => {
-                problems.push(format!(
-                    "{name}.{key}: Invalid option: expected one of {listed}"
-                ));
-            }
+        if !matches!(v, Value::String(s) if allowed.contains(&s.as_str())) {
+            problems.push(format!(
+                "{name}.{key}: Invalid option: expected one of {listed}"
+            ));
         }
     }
 }
@@ -125,34 +136,56 @@ pub fn array_of_strings(
 pub fn validate_definition(name: &str, def: &Map<String, Value>) -> Vec<String> {
     let mut problems: Vec<String> = Vec::new();
 
-    match def.get("description") {
-        None => problems.push(format!(
-            "{name}.description: Invalid input: expected string, received undefined"
-        )),
-        Some(v) if !v.is_string() => problems.push(format!(
-            "{name}.description: Invalid input: expected string, received {}",
-            type_name(v)
-        )),
-        _ => {}
-    }
-
-    match def.get("prompt") {
-        None => problems.push(format!(
-            "{name}.prompt: Invalid input: expected string, received undefined"
-        )),
-        Some(v) if !v.is_string() => problems.push(format!(
-            "{name}.prompt: Invalid input: expected string, received {}",
-            type_name(v)
-        )),
-        _ => {}
-    }
+    required_string(def, &mut problems, name, "description");
+    required_string(def, &mut problems, name, "prompt");
 
     // 欄位型別與值域檢查，順序依 REQ-035 A.2 表格（同一代理多個錯誤依此順序回報）。
     // 不認得的欄位（color、experimental…）靜默忽略。
     array_of_strings(def, &mut problems, name, "tools");
     array_of_strings(def, &mut problems, name, "disallowedTools");
+    validate_model(def, &mut problems, name);
+    validate_effort(def, &mut problems, name);
+    enum_field(
+        def,
+        &mut problems,
+        name,
+        "permissionMode",
+        &["acceptEdits", "auto", "bypassPermissions", "default", "dontAsk", "plan"],
+    );
+    validate_mcp_servers(def, &mut problems, name);
+    validate_hooks(def, &mut problems, name);
+    int_field(
+        def, &mut problems, name, "maxTurns", 1, "Too small: expected number to be >0",
+    );
+    int_field(
+        def, &mut problems, name, "autoCompactWindow", 100000, "Too small: expected number to be >=100000",
+    );
+    // skills：陣列，元素必須是字串（放在 autoCompactWindow 與 initialPrompt 之間）。
+    array_of_strings(def, &mut problems, name, "skills");
 
-    // model：非空字串
+    field_type(def, &mut problems, name, "initialPrompt", "string", |v| v.is_string());
+    enum_field(
+        def,
+        &mut problems,
+        name,
+        "memory",
+        &["user", "project", "local"],
+    );
+    field_type(def, &mut problems, name, "background", "boolean", |v| v.is_boolean());
+    field_type(def, &mut problems, name, "omitClaudeMd", "boolean", |v| v.is_boolean());
+    enum_field(
+        def,
+        &mut problems,
+        name,
+        "isolation",
+        &["worktree", "remote"],
+    );
+
+    problems
+}
+
+/// `model`：非空字串，否則 `Model cannot be empty` 或型別錯誤。
+fn validate_model(def: &Map<String, Value>, problems: &mut Vec<String>, name: &str) {
     if let Some(v) = def.get("model") {
         match v {
             Value::String(s) if s.is_empty() => {
@@ -165,9 +198,10 @@ pub fn validate_definition(name: &str, def: &Map<String, Value>) -> Vec<String> 
             )),
         }
     }
+}
 
-    // effort：字串只收 low/medium/high/xhigh/max（區分大小寫）；數字只收整數（0 與負數也可）。
-    // 其他一律 `Invalid input`。
+/// `effort`：字串只收 low/medium/high/xhigh/max；數字只收整數；其他 `Invalid input`。
+fn validate_effort(def: &Map<String, Value>, problems: &mut Vec<String>, name: &str) {
     if let Some(v) = def.get("effort") {
         match v {
             Value::String(s) if matches!(s.as_str(), "low" | "medium" | "high" | "xhigh" | "max") => {}
@@ -175,17 +209,10 @@ pub fn validate_definition(name: &str, def: &Map<String, Value>) -> Vec<String> 
             _ => problems.push(format!("{name}.effort: Invalid input")),
         }
     }
+}
 
-    // permissionMode：列舉 acceptEdits、auto、bypassPermissions、default、dontAsk、plan（依此順序）。
-    enum_field(
-        def,
-        &mut problems,
-        name,
-        "permissionMode",
-        &["acceptEdits", "auto", "bypassPermissions", "default", "dontAsk", "plan"],
-    );
-
-    // mcpServers：陣列；元素是數字時回報 `{key}.<索引>: Invalid input`。
+/// `mcpServers`：陣列；元素是數字時回報 `{key}.<索引>: Invalid input`。
+fn validate_mcp_servers(def: &Map<String, Value>, problems: &mut Vec<String>, name: &str) {
     if let Some(v) = def.get("mcpServers") {
         match v {
             Value::Array(arr) => {
@@ -201,8 +228,10 @@ pub fn validate_definition(name: &str, def: &Map<String, Value>) -> Vec<String> 
             )),
         }
     }
+}
 
-    // hooks：物件（expected record）
+/// `hooks`：物件（expected record）。
+fn validate_hooks(def: &Map<String, Value>, problems: &mut Vec<String>, name: &str) {
     if let Some(v) = def.get("hooks") {
         if !v.is_object() {
             problems.push(format!(
@@ -211,54 +240,6 @@ pub fn validate_definition(name: &str, def: &Map<String, Value>) -> Vec<String> 
             ));
         }
     }
-
-    // maxTurns：整數 > 0；小數回報 `expected int`，非數字回報 `expected number`。
-    int_field(
-        def,
-        &mut problems,
-        name,
-        "maxTurns",
-        1,
-        "Too small: expected number to be >0",
-    );
-
-    // autoCompactWindow：整數 >= 100000；小數回報 `expected int`，非數字回報 `expected number`。
-    int_field(
-        def,
-        &mut problems,
-        name,
-        "autoCompactWindow",
-        100000,
-        "Too small: expected number to be >=100000",
-    );
-
-    // skills：陣列，元素必須是字串（放在 autoCompactWindow 與 initialPrompt 之間）。
-    array_of_strings(def, &mut problems, name, "skills");
-
-    field_type(def, &mut problems, name, "initialPrompt", "string", |v| v.is_string());
-
-    // memory：列舉 user、project、local；非字串也回 `Invalid option: expected one of …`。
-    enum_field(
-        def,
-        &mut problems,
-        name,
-        "memory",
-        &["user", "project", "local"],
-    );
-
-    field_type(def, &mut problems, name, "background", "boolean", |v| v.is_boolean());
-    field_type(def, &mut problems, name, "omitClaudeMd", "boolean", |v| v.is_boolean());
-
-    // isolation：列舉 worktree、remote；非字串也回 `Invalid option: expected one of …`。
-    enum_field(
-        def,
-        &mut problems,
-        name,
-        "isolation",
-        &["worktree", "remote"],
-    );
-
-    problems
 }
 
 pub(crate) fn type_name(v: &Value) -> &'static str {

@@ -40,6 +40,7 @@ fn cli_agent_wins_over_settings() {
         .unwrap();
     assert_eq!(sa.name, "cli-agent");
     assert_eq!(sa.prompt, "CLI-PROMPT");
+    assert!(!sa.is_builtin);
 }
 
 #[test]

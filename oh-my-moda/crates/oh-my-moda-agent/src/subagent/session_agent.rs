@@ -20,6 +20,8 @@ pub struct SessionAgent {
     pub model: Option<String>,
     /// `--agents` 的 `initialPrompt`：作為第一個 user turn，前置於使用者 prompt。
     pub initial_prompt: Option<String>,
+    /// 內建代理標記：內建代理作為主會話時只限制工具，不改系統提示與模型（FR-035-06）。
+    pub is_builtin: bool,
 }
 
 impl SessionAgent {
@@ -31,6 +33,7 @@ impl SessionAgent {
             disallowed_tools: at.disallowed_tools.clone(),
             model: at.model.clone(),
             initial_prompt: at.initial_prompt.clone(),
+            is_builtin: at.is_builtin,
         }
     }
 }
@@ -89,19 +92,6 @@ fn not_found(name: &str, subagent_manager: &SubagentManager) -> String {
 /// 系統提示的取代/保留由 `Agent::system_prompt_parts` 依 `default_agent_type` 與
 /// [`agent_replaces_system_prompt`] 決定。
 pub fn apply_to_agent(agent: &mut Agent, sa: &SessionAgent) {
-    // 將代理定義（含 tools）寫入 subagent_manager，讓 tool_filter::apply 能依 sa.tools 過濾。
-    let at = AgentType {
-        name: sa.name.clone(),
-        description: String::new(),
-        prompt: sa.prompt.clone(),
-        tools: sa.tools.clone().unwrap_or_default(),
-        model: sa.model.clone(),
-        default_isolation: None,
-        initial_prompt: sa.initial_prompt.clone(),
-        disallowed_tools: sa.disallowed_tools.clone(),
-        is_builtin: false,
-    };
-    agent.subagent_manager.register_agent_type(at);
     agent.set_default_agent_type(Some(sa.name.clone()));
     // tools：依代理定義的 tools（canonical 比對、fs 替換、未知工具警告）由 tool_filter 處理。
     crate::subagent::tool_filter::apply(agent);
