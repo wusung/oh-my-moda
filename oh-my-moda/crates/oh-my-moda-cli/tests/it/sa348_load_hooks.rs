@@ -242,3 +242,26 @@ fn plugin_pretooluse_hook_runs_and_blocks() {
     assert!(!got.ran, "exit 2 應擋下 Bash");
     assert!(!got.stderr.contains("ommd does not run"), "{}", got.stderr);
 }
+
+/// E7（FR-311-13、AC-311-18、AC-311-19）：每個不支援項目的警告各出現一次（事件、類型、`if`、`async`）；
+/// 警告與輸出不含 hook 的命令或提示內容。
+#[test]
+fn e7_unsupported_items_each_warn_once_without_content() {
+    let env = Env::new();
+    let hooks = json!({"hooks": {
+        "UserPromptSubmit": [{"hooks": [{"command": "SECRET-E7-EVENT"}]}],
+        "Stop": [{"hooks": [
+            {"type": "prompt", "prompt": "SECRET-E7-PROMPT"},
+            {"command": "true", "if": "SECRET-E7-IF", "async": true}
+        ]}]
+    }})
+    .to_string();
+    let dir = plugin(&env, "sa348-e7", &[], Some(&hooks), json!({}));
+    let got = print(&env, &[], &["--plugin-dir", &dir]);
+    assert_eq!(got.code, Some(0), "{}", got.stderr);
+    for needle in ["hooks.UserPromptSubmit", "類型 prompt", "欄位 if", "欄位 async"] {
+        assert_eq!(got.stderr.matches(needle).count(), 1, "{needle} 應只警告一次：{}", got.stderr);
+    }
+    assert!(!got.stderr.contains("SECRET-E7"), "警告不可含 hook 內容：{}", got.stderr);
+    assert!(!got.stdout.contains("SECRET-E7"), "{}", got.stdout);
+}
