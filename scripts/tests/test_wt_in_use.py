@@ -18,7 +18,7 @@ import unittest
 from unittest import mock
 
 SCRIPTS = pathlib.Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(SCRIPTS / "py"))
+sys.path.append(str(SCRIPTS / "py"))
 import wt_in_use as W  # noqa: E402
 
 
