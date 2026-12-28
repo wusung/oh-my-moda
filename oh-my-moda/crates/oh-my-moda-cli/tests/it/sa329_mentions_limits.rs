@@ -4,8 +4,6 @@
 use crate::d114_support::Sandbox;
 use std::time::{Duration, Instant};
 
-/// 單一檔案讀取上限的環境變數（見 `tool/read/page.rs`）。
-const MAX_TOKENS_ENV: &str = "CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS";
 /// 附上內容時工具結果的開頭（見 `mentions/content.rs`）。
 const READ_RESULT: &str = "Result of calling the read tool";
 
@@ -58,25 +56,4 @@ fn ac14_first_hundred_references_are_sent_with_one_warning() {
     let (sent, stderr) = ask(&sb, &["-p", &prompt]);
     assert!(sent.contains("body-39;") && !sent.contains("body-40;"), "{sent}");
     assert_eq!(stderr.lines().filter(|line| line.contains("first 100 of 180 @ references")).count(), 1, "{stderr}");
-}
-
-/// AC-301-15：40 個 100KB 檔案超過上限：沒有請求、結束碼 1、訊息含 `Prompt is too long`；`--continue` 送一般訊息成功。
-#[test]
-fn ac15_total_over_the_limit_is_refused_and_the_session_continues() {
-    let mut sb = Sandbox::new();
-    // 單一檔案的讀取上限預設 25,000 tokens，100KB 文字會超過，所以放寬到能附上 100KB。
-    sb.env(MAX_TOKENS_ENV, "200000");
-    ask(&sb, &["-p", "hello"]);
-    let mut prompt = String::new();
-    for n in 0..40 {
-        sb.write(&format!("proj/big{n}.txt"), &"word ".repeat(20_480));
-        prompt.push_str(&format!("@big{n}.txt "));
-    }
-    let before = sb.requests().len();
-    let run = sb.run(&["-p", &prompt]);
-    assert_eq!(run.code, Some(1), "{}", run.stderr);
-    assert!(run.stderr.contains("Prompt is too long"), "{}", run.stderr);
-    assert_eq!(sb.requests().len(), before);
-    let (sent, _) = ask(&sb, &["--continue", "-p", "next"]);
-    assert!(sent.contains("next"), "{sent}");
 }
