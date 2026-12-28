@@ -74,7 +74,7 @@ pub(super) fn fatal_hook_message(name: &str, p: &hooks::load::Problem) -> String
 }
 
 /// 外掛名稱：manifest 的 `name`，否則取來源路徑或 URL 的最後一段（去除 `.zip`）。
-fn plugin_name(root: &Path, source: &str) -> String {
+pub(super) fn plugin_name(root: &Path, source: &str) -> String {
     let manifest = layout::manifests(root).find_map(|value| {
         value.get("name")?.as_str().map(str::trim).filter(|n| !n.is_empty()).map(str::to_string)
     });
@@ -122,7 +122,7 @@ impl Agent {
         for skill in skills {
             if taken.contains(&skill.name) {
                 warnings.push(format!(
-                    "plugin \"{}\": skill '{}' is already loaded, skipped; its hooks still load",
+                    "plugin \"{}\": skill '{}' is already loaded, skipped",
                     printable(&name),
                     printable(&skill.name)
                 ));

@@ -102,6 +102,13 @@ fn safe_enclosed_name(name: &str) -> Option<PathBuf> {
     if out.as_os_str().is_empty() { None } else { Some(out) }
 }
 
+/// FR-311-05：保留執行權限，去除 setuid、setgid、sticky；擁有者可讀寫（`| 0o600`）。
+#[cfg(unix)]
+fn apply_entry_mode(path: &Path, mode: u32) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode((mode & 0o777) | 0o600))
+}
+
 fn extract_zip(zip_path: &Path) -> anyhow::Result<(tempfile::TempDir, PathBuf)> {
     let file = std::fs::File::open(zip_path)
         .map_err(|e| anyhow::anyhow!("cannot open zip file {}: {e}", zip_path.display()))?;
@@ -131,11 +138,18 @@ fn extract_zip(zip_path: &Path) -> anyhow::Result<(tempfile::TempDir, PathBuf)> 
             std::fs::create_dir_all(&parent)
                 .map_err(|e| anyhow::anyhow!("cannot create {}: {e}", parent.display()))?;
         }
+        #[cfg(unix)]
+        let mode = entry.unix_mode();
         let mut out = std::fs::File::create(&out_path)
             .map_err(|e| anyhow::anyhow!("cannot write {}: {e}", out_path.display()))?;
         let mut reader = entry;
         std::io::copy(&mut reader, &mut out)
             .map_err(|e| anyhow::anyhow!("cannot extract {}: {e}", rel.display()))?;
+        #[cfg(unix)]
+        if let Some(mode) = mode.filter(|m| m & 0o170000 != 0o120000) {
+            apply_entry_mode(&out_path, mode)
+                .map_err(|e| anyhow::anyhow!("cannot set permissions on {}: {e}", rel.display()))?;
+        }
     }
     Ok((tmp, dest))
 }
@@ -259,8 +273,8 @@ fn discover_any(path: &Path, check_hooks: bool) -> anyhow::Result<(Vec<SkillDefi
         skills.push(skills::load_skill_from_dir(&dir)?);
     }
     if check_hooks {
-        hooks::load::load(&scan_root)
-            .map_err(|p| anyhow::anyhow!(loading::fatal_hook_message(&path.to_string_lossy(), &p)))?;
+        let name = loading::plugin_name(&scan_root, &path.to_string_lossy());
+        hooks::load::load(&scan_root).map_err(|p| anyhow::anyhow!(loading::fatal_hook_message(&name, &p)))?;
     }
     let present = unsupported::present(&scan_root);
     Ok((skills, tempdir, present))
@@ -277,6 +291,9 @@ pub fn validate_plugin_dir(path: &str) -> anyhow::Result<usize> {
     let (skills, _tempdir) = discover_with(Path::new(path), false)?;
     Ok(skills.len())
 }
+
+#[cfg(test)]
+mod extract_tests;
 
 #[cfg(test)]
 mod tests {
