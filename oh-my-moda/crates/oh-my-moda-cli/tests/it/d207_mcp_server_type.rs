@@ -56,6 +56,12 @@ fn assert_only_web_traffic(remote: &Remote, why: &str) {
     assert!(targets.iter().all(|t| t == "/web"), "{why}：{targets:?}");
 }
 
+/// 同 [`assert_only_web_traffic`]，並要求至少有一筆 `/web`（http 型確實連線）。
+fn assert_web_reached(remote: &Remote, why: &str) {
+    let targets: Vec<String> = remote.take().into_iter().map(|r| r.target).collect();
+    assert!(targets.iter().all(|t| t == "/web") && targets.iter().any(|t| t == "/web"), "{why}：{targets:?}");
+}
+
 /// 對三個伺服器各設一條 `serverCommand` 規則。
 fn deny_commands(sb: &Sandbox, all: &Value) {
     deny(sb, KINDS.iter().map(|(name, ..)| command_rule(&all[*name])).collect());
@@ -109,6 +115,7 @@ fn n1_command_rules_apply_when_a_url_is_also_set() {
         assert!(text.contains("'web'") && !text.contains(NO_HTTP), "http 型沒有被規則擋下，照常以 HTTP 連線：{text}");
         assert!(!text.contains("'untyped'") && !text.contains("'typed'"), "{text}");
     }
+    assert_web_reached(&remote, "http 型會話應連線到 /web");
     let sb = sandbox();
     deny_commands(&sb, &all);
     sb.write("flag.json", &json!({ "mcpServers": all }));
@@ -153,7 +160,7 @@ fn n3_only_the_fields_of_the_type_are_used() {
         assert_eq!(ran, ["untyped", "typed", "plain"], "互動={tui}：{text}");
         assert!(text.contains("'web'") && !text.contains(NO_HTTP), "{text}");
     }
-    assert_only_web_traffic(&remote, "stdio 伺服器不得連線到 url");
+    assert_web_reached(&remote, "stdio 伺服器不得連線到 url，http 型應連線到 /web");
 }
 
 #[test]
@@ -184,9 +191,11 @@ fn n4_approval_shows_what_will_run() {
             "MODA_API_KEY（不會使用）、MY_TOKEN"
         };
         assert!(shown.contains(vars), "{name}：{shown}");
+        assert!(remote.take().is_empty(), "{name}：核准前不得連線");
         tui.send("y\n");
         tui.wait_for("❯ ");
         assert_eq!(sb.started(name), actual == "stdio", "{name}");
+        assert_only_web_traffic(&remote, name);
     }
     assert_only_web_traffic(&remote, "只有 http 型 web 可以連線");
 }
