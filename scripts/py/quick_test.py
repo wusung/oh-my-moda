@@ -5,7 +5,7 @@ swe 在任務 worktree 內執行（只操作目前 worktree 的分支；改動�
   python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py check <crate>
   python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] [<測試名過濾>]
 不占本機編譯名額。結果只供開發參考；合併判定仍以 PR 的 CI 為準。
-分支已有 OPEN PR → 不推（會提早觸發 review）：直接用 task_pr.py 重推，由 PR 的 CI 檢查。
+推的是暫存分支 pr/quick-<分支小寫>（不開 PR、不觸發 review／CI），結束後刪除；分支已有 OPEN PR 也能用。
 執行時間可能超過 Bash 工具預設的 2 分鐘：用 run_in_background 或 timeout 600000。
 環境：QUICK_WAIT（等結果的秒數上限，預設 1800）、QUICK_POLL（查詢間隔秒數，預設 10）。
 最後一行：QUICK PASS <url> | QUICK FAIL <原因或 url>（exit 0／1）
@@ -46,17 +46,31 @@ def current(cwd):
     return branch, o.strip()
 
 
-def push(ctx, branch):
-    prs = L.run_json(["gh", "pr", "list", "--head", branch, "--state", "open", "--json", "number"], cwd=str(ctx.root))
-    if not isinstance(prs, list):
-        raise Fail("gh pr list 失敗")
-    if prs:
-        raise Fail(f"分支已有 OPEN PR #{prs[0].get('number')}：推送會提早觸發 review；修完後用 task_pr.py 重推，由 PR 的 CI 檢查")
-    rc, o, e = L.run(["bash", str(ctx.root / "scripts" / "push-remote.sh"), "--branch", branch, "--quiet"], timeout=900,
+def temp_ref(branch):
+    return "pr/quick-" + re.sub(r"[^a-z0-9._-]", "-", branch.lower())[:50]
+
+
+def push(ctx, branch, sha):
+    """推暫存分支 → 分支名。"""
+    tmp = temp_ref(branch)
+    rc, _, e = L.run(["git", "-C", str(ctx.root), "update-ref", f"refs/heads/{tmp}", sha], timeout=30)
+    if rc:
+        raise Fail(f"建立暫存分支失敗：{L.safe_text(e, 200)}")
+    rc, o, e = L.run(["bash", str(ctx.root / "scripts" / "push-remote.sh"), "--branch", tmp, "--quiet"], timeout=900,
                      env={"OMMD_PR_PUSH": "1"})
     line = L.last_line(o or e)
     if rc or not line.startswith("PUSH OK"):
         raise Fail(f"推分支失敗：{line}")
+    return tmp
+
+
+def cleanup(ctx, tmp, sha):
+    """刪暫存分支（遠端、本機）；只刪仍指向本次 commit 的，失敗不影響結果。"""
+    if not tmp.startswith("pr/quick-"):
+        return
+    if L.remote_head(ctx, tmp) == sha:
+        L.run(["gh", "api", "-X", "DELETE", f"repos/{{owner}}/{{repo}}/git/refs/heads/{tmp}"], timeout=60, cwd=str(ctx.root))
+    L.run(["git", "-C", str(ctx.root), "update-ref", "-d", f"refs/heads/{tmp}", sha], timeout=30)
 
 
 def dispatch(ctx, fields):
@@ -93,7 +107,14 @@ def go(ctx, a, cwd):
     if not PKG_RE.match(a.package) or not FILTER_RE.match(a.filter):
         raise Fail("crate 名須為 oh-my-moda-…；測試過濾只能含英數、底線與冒號")
     branch, sha = current(cwd)
-    push(ctx, branch)
+    try:
+        push(ctx, branch, sha)
+        return check(ctx, a, branch, sha)
+    finally:
+        cleanup(ctx, temp_ref(branch), sha)
+
+
+def check(ctx, a, branch, sha):
     nonce = secrets.token_hex(6)
     dispatch(ctx, {"sha": sha, "branch": branch, "mode": a.mode, "package": a.package, "target": "lib" if a.lib else "it",
                    "filter": a.filter, "nonce": nonce})
