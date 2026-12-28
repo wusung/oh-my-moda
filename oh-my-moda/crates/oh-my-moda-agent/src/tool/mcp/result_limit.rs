@@ -62,16 +62,32 @@ pub(super) fn limit_success(name: &str, definition: &Value, result: Value) -> Va
     apply(&context, name, Limits::new(definition, env.as_deref()), result)
 }
 
-fn is_text(block: &Value) -> bool {
-    block["type"] == "text"
+fn is_image(block: &Value) -> bool {
+    block["type"] == "image"
 }
 
-fn apply(context: &OutputContext, name: &str, limits: Limits, mut result: Value) -> Value {
-    let Some(blocks) = result["content"].as_array() else { return result };
-    let texts: Vec<&str> = blocks.iter().filter(|b| is_text(b)).filter_map(|b| b["text"].as_str()).collect();
-    let text = texts.join(BLOCK_SEPARATOR);
+/// 實際送給模型的內容：文字區塊、其他非圖片區塊的 JSON、`structuredContent`。
+/// 文字就是 `structuredContent` 的 JSON 時只算一次。
+fn sent_text(blocks: &[Value], structured: Option<&Value>) -> String {
+    let part = |b: &Value| match b["text"].as_str() {
+        Some(text) if b["type"] == "text" => text.to_string(),
+        _ => b.to_string(),
+    };
+    let mut parts: Vec<String> = blocks.iter().filter(|b| !is_image(b)).map(part).collect();
+    if let Some(structured) = structured {
+        let same = |p: &String| serde_json::from_str::<Value>(p).is_ok_and(|v| v == *structured);
+        if !parts.iter().any(same) {
+            parts.push(structured.to_string());
+        }
+    }
+    parts.join(BLOCK_SEPARATOR)
+}
+
+fn apply(context: &OutputContext, name: &str, limits: Limits, result: Value) -> Value {
+    let blocks = result["content"].as_array().map(Vec::as_slice).unwrap_or_default();
+    let text = sent_text(blocks, result.get("structuredContent").filter(|v| !v.is_null()));
     let chars = text.chars().count();
-    if !limits.exceeded(chars, blocks.iter().any(|b| b["type"] == "image")) {
+    if !limits.exceeded(chars, blocks.iter().any(is_image)) {
         return result;
     }
     let message = match save(&context.results, name, &text) {
@@ -79,13 +95,8 @@ fn apply(context: &OutputContext, name: &str, limits: Limits, mut result: Value)
         Err(e) => unsaved_message(text.len() as u64, chars as u64, &e, &text, &text, limits.excerpt_chars()),
     };
     let mut content = vec![json!({"type": "text", "text": message})];
-    content.extend(blocks.iter().filter(|b| !is_text(b)).cloned());
-    result["content"] = Value::Array(content);
-    // 結構化內容與文字重複；保留會把完整內容送給模型。
-    if let Some(result) = result.as_object_mut() {
-        result.remove("structuredContent");
-    }
-    result
+    content.extend(blocks.iter().filter(|b| is_image(b)).cloned());
+    json!({ "content": content })
 }
 
 fn save(results: &ToolResults, name: &str, text: &str) -> io::Result<Saved> {

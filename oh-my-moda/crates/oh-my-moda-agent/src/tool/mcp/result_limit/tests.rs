@@ -23,3 +23,16 @@ fn images_are_exempt_from_the_token_limit_only() {
     assert!(limits.exceeded(50_001, true));
     assert_eq!(limits.excerpt_chars(), 40);
 }
+
+#[test]
+fn sent_text_covers_everything_but_images() {
+    let text = |s: &str| json!({"type": "text", "text": s});
+    let image = json!({"type": "image", "data": "aW1n", "mimeType": "image/png"});
+    let resource = json!({"type": "resource", "resource": {"uri": "file:///a", "text": "r"}});
+    let data = json!({"data": "x"});
+    assert_eq!(sent_text(&[text("a")], None), "a");
+    assert_eq!(sent_text(&[], Some(&data)), data.to_string());
+    assert_eq!(sent_text(&[text(&data.to_string())], Some(&data)), data.to_string());
+    assert_eq!(sent_text(&[text("a")], Some(&data)), format!("a{BLOCK_SEPARATOR}{data}"));
+    assert_eq!(sent_text(&[resource.clone(), image], None), resource.to_string());
+}
