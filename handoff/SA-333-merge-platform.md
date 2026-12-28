@@ -72,3 +72,5 @@ de2e24a3b SA-333: 長選項值只收 --名稱=值，記錄 -- 位置
 - 反證：暫時 commit 放寬 `shortlog -n` 取值與 `rev_reaches` 後，`sa333_` 抓到 8 個誤放行（run 52375301692）；已 `git revert`（`213562c10`）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #938 c2b0fc2dac31f3a371212c8f616f9792ae772a56（pr_merge.py）

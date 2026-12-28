@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-941-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** e28d2317c736de1efa39caafcfc17e32fc04ed9c
+**Review：** PASS
+
+**備註：**
+- 無可重現缺陷：全數 diff（6 檔，356 新增／22 刪除）已逐行讀完；內建規則為 `Label: 說明`，environment 為 `**鍵**: 值`，未設定環境項寫 `None configured`，與 D-104 合併單驗收條件相符。
+- 四類別數量與順序：environment 21、allow 16（含 `Memory Directory`）、soft_deny 72、hard_deny 1，由 `auto_mode/defaults/tests.rs` 的 `defaults_labels_match_cc_label_lists_in_order` 與 `defaults_labels_are_unique_within_each_category` 強制（順序相同、各類別內無重複）。
+- `--label git` 既有斷言已改為命中 `Git Push Destination`（allow）與 `Git Destructive`（soft_deny），`total("GIT")` 為 2，未刪除既有測試；`filter_by_label` 比對邏輯、`$defaults` 展開與規則合併、分類器皆未變更（D-099／D-192／D-119 不變）。
+- 文件：docs/usage.md 僅增一行說明 v0.12.0 起格式；docs/notes/swe/D-104.md 新增任務筆記，均屬任務相關。
+- 自動檢查無例外：無 crates/ 外 .rs、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無憑證、無巢狀重複目錄、無資源類／策略面路徑。
+- CI：未在本機重跑測試；本審查依合併單宣稱的 quick_test QUICK PASS 與 auto_mode 12／41／21 passed，build／test／lint 由推進器腳本別途判定，故不以「測試會失敗」作為 FAIL 理由。
+- 無 REQ 編號關聯，未對 requirements/sa 交叉核對。

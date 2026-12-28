@@ -2,9 +2,9 @@
 **PR:** #939 https://github.com/wusung/oh-my-moda/pull/939
 **分支：** SA-191-swe-20262560
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-191-swe-20262560
-**Head：** 242abbb424d55be67d916a0496418c53e753d1c3
+**Head：** 985b43a476e110dafa3d30777995c39c0fc45df7
 **標題：** SA-191: 前景逾時移入背景與 /tasks（第 2 段）
-**開立：** task_pr.py 2026-12-29 04:31:01（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-29 04:55:14（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 SA-191 第 2 段：前景逾時移入背景，以及 `/tasks` 檢視與停止。
@@ -12,10 +12,15 @@ SA-191 第 2 段：前景逾時移入背景，以及 `/tasks` 檢視與停止。
 - Task ID：SA-191（第 2 段，共 3 段）
 - 分支：`SA-191-swe-20262560`
 - worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/SA-191-swe-20262560`
-- 交接單：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-191-swe-20262560.md`、`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-191-seg2-lead.md`
+- 交接單：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-191-swe-20262560.md`、`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-191-seg2-lead.md`、`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-191-verify-fail.md`（lead 裁決 2026-12-29）
 
 ## 本次更新
 
+- **CI 修正（只改測試，`985b43a47`）**：PR #939 CI FAIL（run `52379627706`）兩項為測試前提過時，產品程式碼未改。
+  - `sa314_bash_output.rs` `timeout_leaves_nothing_behind`：`Env` 加 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`，斷言保留，註解改為「停用背景任務時，逾時照舊停止，沒有殘留」。
+  - `sa093_sandbox_fs.rs` `no_process_survives` 第一部分：同上加 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`，第二、三部分不動。
+  - 新增 `sa093_sandbox_fs.rs` `migrated_command_leaves_no_process`：`setsid sleep <標記> & sleep <標記>`，`OMMD_BASH_TIMEOUT_SECS=1`；等 `DONE` 後斷言命令仍在執行（確認是移入而非停止），送 SIGTERM 後斷言行程消失。
+- 筆記 `docs/notes/swe/SA-191.md` 補第 2 段 CI 修正的結果、根因、教訓。
 - 合併 `main`（`34ebfdfd4`）：`docs/usage.md` 衝突，兩節都保留，SA-329（`@路徑`）在前、SA-191 在後。
 - 文件修正（`242abbb42`）：「Bash 逾時移入背景與 `/tasks`」標題下加「適用於 v0.12.0 起」；`timeout` 參數說明改為移入背景。
 
@@ -40,15 +45,15 @@ SA-191 第 2 段：前景逾時移入背景，以及 `/tasks` 檢視與停止。
 | U5 Ctrl-C | `sa191_seg2_foreground::u5_cancel_in_foreground_stops_and_cancel_after_move_does_not_affect` |
 | U6 `/tasks` | `sa191_seg2_tasks::u6_…`；pty：`cli sa191_seg2_tasks_menu`（Esc、x 停止、x 取消、命令已結束回報未停止、空清單） |
 | U7 沙箱不可寫沙箱外 | `cli sa191_seg2_sandbox::u7_sandbox_moved_command_cannot_write_outside`（缺 bwrap／socat 時略過，見下） |
-| U8 既有測試 | `sa191_` 與 `--lib bash` 全部通過。`bash_timeout_env_resolution_and_enforcement` 沒有修改，仍通過，因為它用的 `sleep 2` 屬於照舊停止的情況。 |
+| U8 既有測試 | `sa191_` 與 `--lib bash` 全部通過。`bash_timeout_env_resolution_and_enforcement` 沒有修改，仍通過，因為它用的 `sleep 2` 屬於照舊停止的情況。CI 修正：`timeout_leaves_nothing_behind`、`no_process_survives` 改以停用背景任務固定前提；新增 `migrated_command_leaves_no_process` 驗證移入後的命令不殘留。 |
 | U9 停用背景 | `sa191_seg2_foreground::u9_disabled_background_hides_param_and_runs_foreground` |
 
-## 驗證（GitHub；本機未執行 cargo）
+## 驗證（GitHub；本機未執行 cargo test）
 
-- `check --github`（合併後的 head）：agent `52378849771`、cli `52379103394`、ui `52379348370` 皆 QUICK PASS。
+- CI 修正（`985b43a47`）：`test oh-my-moda-cli no_process` 2 passed `52382670327`；`test oh-my-moda-cli timeout_leaves_nothing_behind` 1 passed `52383027072`；`test oh-my-moda-cli sa191_` 11 passed `52383334647`。
+- 先前（合併後 head）：`check --github` agent `52378849771`、cli `52379103394`、ui `52379348370` 皆 QUICK PASS。
 - `module_lint.py`：OK（基準未調高）。
 - 先前（合併前）各組測試：`test oh-my-moda-ui --lib select_menu` 9 passed（`52375606596`）；`test oh-my-moda-agent --lib slash_commands` 20 passed（`52375768676`）；`test oh-my-moda-agent --lib bash` 84 passed（`52377043515`）；`test oh-my-moda-agent sa191_` 20 passed（`52377305163`）；`test oh-my-moda-cli sa191_` 11 passed（`52377629850`）。
-- 合併後的 `sa191_` 重跑結果見 PR 的 CI。
 
 ## 已知限制
 
