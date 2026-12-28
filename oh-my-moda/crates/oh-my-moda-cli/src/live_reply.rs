@@ -74,7 +74,15 @@ pub(crate) fn settle() {
 /// `(connection lost; response restarted)`（AC-168-35）。沒有顯示過任何文字時不印。
 pub(crate) fn restart() {
     SKIPPED.store(false, Ordering::SeqCst);
-    bottom_bar::finish_live(|| "\n(connection lost; response restarted)\n".to_string());
+    bottom_bar::finish_live(|| {
+        let Some(live) = live().take() else { return String::new() };
+        let shown = live.close(false); // 已收到的文字轉成正式的列
+        if shown.is_empty() {
+            shown
+        } else {
+            format!("{shown}(connection lost; response restarted)\n")
+        }
+    });
 }
 
 fn push(text: &str) {
