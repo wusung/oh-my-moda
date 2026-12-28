@@ -44,3 +44,9 @@ CI lint 失敗（run 52315748308，job=lint）：module_lint 報 `VIOLATION fn o
 - **暫緩合併：** 等 SA-191 第 1 段（PR #933）合入 main，兩者都改 `tool/agent.rs`；#933 合入後本分支併入 main、CI 重跑通過，lead 讀碼核對後刪除本行。
 
 **暫緩合併：** lead 2026-12-28：等 SA-191 第 1 段（PR #933）合入 main，兩者都改 `tool/agent.rs`。解除條件：#933 合入後本分支併入 main、CI 重跑通過，lead 讀碼核對後由 lead 刪除本行。
+
+### lead 補充：與 main 的衝突解法（2026-12-28 23:41）
+SA-191 第 1 段（PR #933）已合入，本分支只有 `oh-my-moda/crates/oh-my-moda-agent/src/tool/agent.rs` 的 `run_subagent` 一處衝突：
+- **整段保留 main 那一側**（`_guard`、`let child = Box::pin(exec_agent.run(…))`、`tasks::with_subagent_starter(…)` 與 5 行註解），刪除 D-111 那一側的 2 行。最內層必須先 `Box::pin`，否則 `d293_agent_depth_limit` 會堆疊溢位。
+- D-111 在同函式上方的 `session_id` 改動照常保留。
+- 做法：在 worktree 內 `git merge main`（不 rebase），解完後 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-agent d293_`、`test oh-my-moda-agent sa191_`、`test oh-my-moda-agent --lib retry_event`、`test oh-my-moda-cli d111_` 全部 QUICK PASS，module_lint OK，再重推。
