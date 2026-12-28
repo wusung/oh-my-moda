@@ -1880,7 +1880,7 @@ ommd --background --worktree my-task "整理 CHANGELOG"
 ```bash
 git worktree add -b my-task ../my-task
 cd ../my-task
-ommd --background "整理 CHANGELOG"
+ommd --background -p "整理 CHANGELOG"
 ```
 
 （對應 SA-104）
