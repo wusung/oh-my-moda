@@ -184,7 +184,11 @@ fn wait_until(what: &str, mut ok: impl FnMut() -> bool) {
 }
 
 fn wait_screen(out: &Arc<Mutex<Vec<u8>>>, needle: &str) {
-    wait_until(needle, || screen(out).contains(needle));
+    let started = Instant::now();
+    while !screen(out).contains(needle) {
+        assert!(started.elapsed() < DEADLINE, "timed out waiting for {needle:?}; screen:\n{}", screen(out));
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 /// `/proc/<pid>/status` 的 SigIgn 與 SigCgt（信號處置遮罩）。
