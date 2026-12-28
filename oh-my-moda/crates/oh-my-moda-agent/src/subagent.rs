@@ -10,6 +10,7 @@ use std::io::Write;
 
 mod active;
 pub(crate) mod builtin;
+pub mod definitions;
 pub(crate) mod tool_filter;
 pub use builtin::{builtin_agent_types, DEFAULT_SUBAGENT_TYPE};
 
