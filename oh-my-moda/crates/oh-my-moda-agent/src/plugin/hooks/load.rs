@@ -6,7 +6,7 @@
 
 use super::{manifest_file, DEFAULT_FILE};
 use crate::plugin::layout;
-use oh_my_moda_config::settings::{hook_events, hook_on_failure, HookArgs, HookCommand, HookMatcher, HookTimeout};
+use oh_my_moda_config::settings::{hook_events, hook_on_failure, hook_types, HookArgs, HookCommand, HookMatcher, HookTimeout};
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 
@@ -14,6 +14,8 @@ use std::path::{Path, PathBuf};
 const MANIFEST: &str = "plugin.json";
 /// 失敗時整個外掛不載入的事件（REQ-311「失敗」表）。
 const GUARD_EVENTS: &[&str] = &["PreToolUse", "PermissionRequest"];
+/// 尚未支援、會照常執行的欄位（FR-311-13）：執行時忽略，載入時警告。
+const UNSUPPORTED_FIELDS: &[&str] = &["if", "async"];
 
 /// 一個事件下的一組 matcher 群組，附來源（`hooks/hooks.json`、manifest 中的路徑，或 `plugin.json`）。
 #[derive(Debug, Clone, PartialEq)]
@@ -163,6 +165,11 @@ impl Loader {
                 self.skip(source, format!("hooks.{name} 不是 Claude Code 的事件名稱"));
                 continue;
             }
+            // FR-311-13：不支援的事件只警告，不執行。
+            if !hook_events::is_supported(event) {
+                self.skip(source, format!("hooks.{name} 目前不支援，不執行"));
+                continue;
+            }
             let Some(groups) = groups.as_array() else {
                 self.reject(source, event, format!("hooks.{name} 必須是陣列"))?;
                 continue;
@@ -183,6 +190,11 @@ impl Loader {
         };
         let mut kept = Vec::new();
         for (h, hook) in hooks.iter().enumerate() {
+            // FR-311-13：不支援的類型只略過該筆（不回顯類型名稱，NFR-153-06）。
+            if hook.get("type").and_then(Value::as_str).is_some_and(|kind| !hook_types::is_supported(kind)) {
+                self.skip(source, format!("{loc} 的第 {} 個 hook：類型不支援，不執行", h + 1));
+                continue;
+            }
             let cmd = match parse_hook(hook) {
                 Ok(cmd) => cmd,
                 Err(reason) => {
@@ -190,6 +202,16 @@ impl Loader {
                     continue;
                 }
             };
+            // FR-311-13：尚未支援的欄位只警告，hook 照常執行（欄位名稱不含內容）。
+            for field in UNSUPPORTED_FIELDS {
+                if hook.get(*field).is_some() {
+                    self.out.problems.push(Problem {
+                        file: source.to_string(),
+                        reason: format!("{loc} 的第 {} 個 hook：欄位 {field} 目前不支援，hook 照常執行", h + 1),
+                        skipped: false,
+                    });
+                }
+            }
             // timeout 不合法：hook 仍載入，執行時改用預設值（REQ-004 FR-004-06）。
             if let HookTimeout::Invalid(_) = cmd.timeout {
                 let reason = format!("{loc} 的第 {} 個 hook：timeout 不合法，改用預設值", h + 1);

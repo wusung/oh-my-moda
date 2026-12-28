@@ -142,10 +142,6 @@ impl Agent {
             kept.push(skill);
         }
         let count = kept.len();
-        let hook_count: usize = plugin_hooks.iter().map(|h| h.group.hooks.len()).sum();
-        if let Some(warning) = hooks::warning(hook_count, &name) {
-            warnings.push(warning); // D-201
-        }
         if let Some(warning) = unsupported::warning(&root, &name) {
             warnings.push(warning); // REQ-333 FR-333-01
         }
@@ -163,10 +159,12 @@ impl Agent {
             plugin_hooks
         };
         print_once(&warnings);
-        let data_dir = super::data_dir_for(&super::data_id(&name, installed));
-        if data_dir.is_none() && !plugin_hooks.is_empty() {
-            eprintln!("Warning: plugin \"{}\": home directory unknown, its hooks will not run", printable(&name));
-        }
+        // 資料目錄 id：已安裝用登記名稱（與 uninstall 相同），命令列指定用外掛名稱加 `-inline`（裁決 4）。
+        let data_dir = if installed {
+            super::data_dir_for(&super::data_id(source, true))
+        } else {
+            super::data_dir_for(&super::data_id(&name, false))
+        };
         let tempdir = tempdir.map(Arc::new);
         self.loaded_plugins.push(LoadedPluginSet { skills: kept, name, hooks: plugin_hooks, root, data_dir, _tempdir: tempdir });
         Ok(count)

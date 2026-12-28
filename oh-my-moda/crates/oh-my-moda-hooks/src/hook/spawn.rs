@@ -41,9 +41,10 @@ pub(super) fn command(hook: &HookCommand, context: &Value, plugin: Option<&Plugi
     };
     if let Some(plugin) = plugin {
         // 在 sensitive_tokio_command 移除金鑰之後設定（FR-311-06 與 FR-311 金鑰規則）。
-        cmd.env("CLAUDE_PLUGIN_ROOT", &plugin.root)
-            .env("CLAUDE_PLUGIN_DATA", &plugin.data_dir)
-            .env("CLAUDE_PROJECT_DIR", &project);
+        cmd.env("CLAUDE_PLUGIN_ROOT", &plugin.root).env("CLAUDE_PROJECT_DIR", &project);
+        if let Some(data_dir) = &plugin.data_dir {
+            cmd.env("CLAUDE_PLUGIN_DATA", data_dir);
+        }
     }
     // 工作目錄跟隨事件的 `cwd`（執行單元目錄，與 stdin 的 cwd 一致）；行程目錄不一定是執行單元目錄。
     if let Some(dir) = context.get("cwd").and_then(Value::as_str).map(Path::new).filter(|d| d.is_dir()) {
@@ -65,7 +66,7 @@ fn substitutions(plugin: Option<&PluginHooks>, project: &OsStr) -> Vec<(&'static
     match plugin {
         Some(p) => vec![
             (PLUGIN_ROOT, p.root.clone().into_os_string()),
-            (PLUGIN_DATA, p.data_dir.clone().into_os_string()),
+            (PLUGIN_DATA, p.data_dir.clone().unwrap_or_default().into_os_string()),
             (PROJECT_DIR, project.to_os_string()),
         ],
         None => vec![(PROJECT_DIR, project.to_os_string())],

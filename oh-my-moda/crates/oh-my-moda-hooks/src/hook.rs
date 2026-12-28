@@ -300,12 +300,15 @@ impl Hooks {
         }
         if self.settings.hook_policy.scope() == HookScope::All {
             for plugin in &self.plugins {
+                // 同一外掛內跨 matcher 去重（`Bash` 與 `*` 寫同一個 hook 只執行一次）；外掛之間不去重。
+                let mut hooks = Vec::new();
                 for (group_event, group) in &plugin.groups {
                     if group_event != event || (event == "PreToolUse" && !matcher_matches(&group.matcher, tool_name)) {
                         continue;
                     }
-                    out.extend(group.hooks.iter().cloned().map(|hook| Matched { hook, plugin: Some(plugin.clone()) }));
+                    hooks.extend(group.hooks.iter().cloned());
                 }
+                out.extend(dedup(hooks).into_iter().map(|hook| Matched { hook, plugin: Some(plugin.clone()) }));
             }
         }
         oh_my_moda_config::debug::log_with("hooks", || {
@@ -475,3 +478,5 @@ pub(crate) fn send_heartbeat(command: &str) {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod plugin_tests;

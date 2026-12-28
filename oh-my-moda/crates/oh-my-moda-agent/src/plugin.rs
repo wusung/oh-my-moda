@@ -87,16 +87,15 @@ impl LoadedPluginSet {
         &self.hooks
     }
 
-    /// 執行期用的外掛 hook；沒有 hook 或沒有資料目錄時為 `None`。
+    /// 執行期用的外掛 hook；沒有 hook 時為 `None`。
     pub fn runtime_hooks(&self) -> Option<oh_my_moda_hooks::PluginHooks> {
-        let data_dir = self.data_dir.clone()?;
         if self.hooks.is_empty() {
             return None;
         }
         Some(oh_my_moda_hooks::PluginHooks {
             name: self.name.clone(),
             root: self.root.clone(),
-            data_dir,
+            data_dir: self.data_dir.clone(),
             groups: self.hooks.iter().map(|h| (h.event.clone(), h.group.clone())).collect(),
             keep_alive: Arc::new(self._tempdir.clone()),
         })
@@ -334,6 +333,8 @@ pub fn validate_plugin_dir(path: &str) -> anyhow::Result<usize> {
 
 #[cfg(test)]
 mod extract_tests;
+#[cfg(test)]
+mod runtime_tests;
 
 #[cfg(test)]
 mod tests {

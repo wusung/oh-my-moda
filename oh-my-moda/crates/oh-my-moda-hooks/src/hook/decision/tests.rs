@@ -94,3 +94,14 @@ fn loose_warning_once_per_hook_and_session() {
     assert!(loose_warning("d196-a", &hook("two"), "p").is_some());
     assert!(loose_warning("d196-b", &hook("one"), "p").is_some());
 }
+
+#[test]
+fn plugin_exit2_names_the_hook_and_plugin_and_settings_stay_plain() {
+    let hook: HookCommand = serde_json::from_value(json!({"command": "guard.sh"})).unwrap();
+    let outcome = || HookOutcome::Exit2 { stderr: "no rm\n".to_string() };
+    assert_eq!(
+        judge("Bash", &hook, outcome(), Some("g")).decision,
+        Deny("PreToolUse:Bash hook error: [guard.sh]: no rm\n\nThis hook comes from the g plugin.".into())
+    );
+    assert_eq!(judge("Bash", &hook, outcome(), None).decision, Deny("no rm".into()));
+}
