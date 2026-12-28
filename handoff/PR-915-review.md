@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-915-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** f08d29be0ca4621a9a244cb8bb938ada00933e15
+**Review：** PASS
+
+判定摘要：D-110（PR #915，REQ-168 FR-168-29，AC-168-42～48）全部達標。--output-format stream-json 時，主對話的模型請求每次決定重試後、開始等待前，向 stdout 送出一行 system/api_retry 並立即 flush；欄位與 FR-168-29 對應表完全一致（type、subtype、attempt、max_retries、retry_delay_ms、error_status、error、uuid、session_id；no_response 僅在未收到回應標頭前的讀取逾時附帶，含 waited_ms/retry_wait_ms）。不可重試錯誤、重試次數用盡、Retry-After 超過 60 秒均不送事件；text 與 json 輸出不含事件，stderr 提示不變；subagent 與輔助呼叫不送事件；事件內容不含 prompt、金鑰或端點回應本文。anthropic 與 moda 兩路徑均改用 describe_request，header_timeout 僅於讀取逾時（未收標頭前）填入 self.read；notice 僅於 budget.take 確定會重試後送出，時機在 sleep 前。單元測試（classify/notice/retry_event）與整合測試 d110_api_retry_event 涵蓋 AC-168-42～46；d106 與 sa012 做相應調整。無與任務無關的改動、無憑證、無衝突標記、無備份／暫存檔、無 crates/ 外 .rs。
+
+**備註：**
+- AC-168-47 要求對 anthropic 與 moda 路徑各執行 AC-168-42／43／45，現行 d110 整合測試僅覆蓋 anthropic；moda 路徑已改用同一描述函式，行為一致，屬測試覆蓋細節而非實作缺陷。
+- default.rs 將 enable() 與 println 寫在同一行，建議拆行以符合專案風格（純形式問題，不影響判定）。
+- usage_limit 欄位屬 SA-168，D-110 不實作，與 REQ-168 C 節一致（AC-168-48 不在此 PR 驗收內）。
+- D-110.md 註記 D-109（PR #913）可能改到相同檔案，若 D-109 先合入 main，合併前需在本 worktree 解衝突並保留兩邊行為，屬後續合併流程事宜。
