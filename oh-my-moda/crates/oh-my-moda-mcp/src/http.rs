@@ -3,6 +3,7 @@
 
 mod error;
 mod headers;
+mod response;
 mod session;
 mod sse;
 
@@ -10,12 +11,13 @@ use crate::events::McpEventSink;
 use crate::reader::{Notifications, Reply};
 use crate::timeouts::McpTimeouts;
 use anyhow::{anyhow, bail, Result};
-use error::Sanitizer;
+use error::{truncate, with_outcome, Sanitizer, SHOWN_CHARS};
 use oh_my_moda_config::mcp::McpServer;
 use oh_my_moda_config::mcp_expand::without_defaults;
 use oh_my_moda_model::tls::{describe_error, mcp_client_builder, mcp_redirect_refused};
 use reqwest::header::{HeaderMap, ACCEPT, CONTENT_TYPE};
 use reqwest::Url;
+use response::read_capped;
 use serde_json::{json, Value};
 use session::Session;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -28,7 +30,6 @@ const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 /// 錯誤回應本體最多讀取的位元組數（FR-319-11）。
 const MAX_ERROR_BODY_BYTES: usize = 64 * 1024;
 const ACCEPT_VALUE: &str = "application/json, text/event-stream";
-const NOT_SENT_NOTE: &str = "The outcome is unknown: the tool may have run. Check before calling it again.";
 
 /// 一次 POST 的失敗：HTTP 狀態碼（與本體）或已說明好的錯誤。
 enum Failure {
@@ -67,11 +68,17 @@ impl HttpConnection {
         sink: Option<McpEventSink>,
     ) -> Result<(Self, Value)> {
         let expanded = config.expanded();
-        let display_url = without_defaults(config.entry().url.as_deref().unwrap_or_default());
+        let clean = Sanitizer::new(
+            expanded.redactor().clone(),
+            expanded.headers().iter().map(|(k, v)| (k.as_str(), v.as_str())),
+        );
         let url = expanded.url().unwrap_or_default().to_string();
         match Url::parse(&url) {
             Ok(parsed) if matches!(parsed.scheme(), "http" | "https") => {}
-            _ => bail!("MCP server '{name}' has url '{display_url}', which is not an http or https address; it was not contacted"),
+            _ => {
+                let shown = clean.clean(&without_defaults(config.entry().url.as_deref().unwrap_or_default()));
+                bail!("MCP server '{name}' has url '{shown}', which is not an http or https address; it was not contacted")
+            }
         }
         let headers = headers::build(expanded.headers()).map_err(|e| anyhow!("MCP server '{name}': {e}"))?;
         let client = mcp_client_builder()
@@ -96,7 +103,7 @@ impl HttpConnection {
                 sink,
                 tools_changed: Arc::new(AtomicBool::new(false)),
             },
-            clean: Sanitizer::new(expanded.redactor().clone(), expanded.headers().values().map(String::as_str)),
+            clean,
         };
         let init = match tokio::time::timeout(timeouts.startup, conn.handshake()).await {
             Ok(result) => result?,
@@ -109,7 +116,7 @@ impl HttpConnection {
         Ok((conn, init))
     }
 
-    /// `initialize`（不帶 session）→ 記下 session id 與協商版本 → `notifications/initialized`。
+    /// `initialize`（不帶 session）→ `notifications/initialized`（已帶新 session）→ 才公開新 session 與世代加一。
     /// 首次連線與 404 後的重新初始化共用。
     async fn handshake(&self) -> Result<Value> {
         let params = json!({
@@ -119,20 +126,23 @@ impl HttpConnection {
         });
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let body = json!({"jsonrpc": "2.0", "id": id, "method": "initialize", "params": params});
-        let (reply, new_session) = self
+        let (reply, new_id) = self
             .exchange("initialize", id, &body, &Session::default())
             .await
             .map_err(|f| self.failure("initialize", f))?;
         let result = reply.map_err(|e| self.rpc_error("initialize", &e))?;
-        let version = session::negotiated(result["protocolVersion"].as_str().unwrap_or_default())
-            .map_err(|e| anyhow!("MCP server '{}': {}", self.server, self.clean.clean(&e)))?;
-        {
-            let mut s = self.session.lock().unwrap();
-            s.id = new_session;
-            s.version = Some(version);
-            s.generation += 1;
+        let version = session::negotiated(result["protocolVersion"].as_str().unwrap_or_default()).map_err(|e| {
+            anyhow!("MCP server '{}': {}", self.server, truncate(&self.clean.clean(&e), SHOWN_CHARS))
+        })?;
+        if let Some(sid) = &new_id {
+            self.clean.add_secret(sid);
         }
-        self.notify("notifications/initialized", None).await?;
+        let next = Session { id: new_id, version: Some(version), generation: self.snapshot().generation + 1 };
+        let note = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
+        self.send_plain("notifications/initialized", &note, &next)
+            .await
+            .map_err(|f| self.failure("notifications/initialized", f))?;
+        *self.session.lock().unwrap() = next;
         Ok(result)
     }
 
@@ -144,7 +154,7 @@ impl HttpConnection {
         self.notifications.tools_changed.swap(false, Ordering::SeqCst)
     }
 
-    /// 遮蔽字串中的展開值與標頭值（不含控制字元處理）。
+    /// 遮蔽字串中的展開值、標頭值與 session id（不含控制字元處理）。
     pub(crate) fn redact_value(&self, value: &mut Value) {
         match value {
             Value::String(s) => *s = self.clean.redact(s),
@@ -232,12 +242,8 @@ impl HttpConnection {
 
     /// POST 一則請求，讀取回應（JSON 或 SSE）直到同 `id` 的回應到達。
     async fn exchange(&self, method: &str, id: u64, body: &Value, session: &Session) -> Result<(Reply, Option<String>), Failure> {
-        let mut resp = self.post(body, session).send().await.map_err(|e| Failure::Other(self.send_error(method, e, false)))?;
-        let new_session = resp
-            .headers()
-            .get("mcp-session-id")
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_string);
+        let mut resp = self.post(body, session).send().await.map_err(|e| Failure::Other(self.send_error(method, e)))?;
+        let new_session = resp.headers().get("mcp-session-id").and_then(|v| v.to_str().ok()).map(str::to_string);
         let status = resp.status();
         if !status.is_success() {
             let body = read_capped(&mut resp, MAX_ERROR_BODY_BYTES).await.map(|c| String::from_utf8_lossy(&c.bytes).into_owned());
@@ -245,7 +251,7 @@ impl HttpConnection {
         }
         let content_type = resp.headers().get(CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
         let reply = match headers::media_type(content_type).as_str() {
-            "application/json" => self.read_json(&mut resp, method, id).await?,
+            "application/json" => self.read_json(&mut resp, method, id, session).await?,
             "text/event-stream" => self.read_sse(&mut resp, method, id, session).await?,
             other => {
                 let shown = self.clean.clean(other);
@@ -255,69 +261,9 @@ impl HttpConnection {
         Ok((reply, new_session))
     }
 
-    async fn read_json(&self, resp: &mut reqwest::Response, method: &str, id: u64) -> Result<Reply, Failure> {
-        let captured = read_capped(resp, MAX_RESPONSE_BYTES).await.map_err(|e| Failure::Other(self.send_error(method, e, true)))?;
-        if captured.truncated {
-            return Err(Failure::Other(anyhow!(
-                "MCP server '{}' sent a response to '{}' larger than 16 MB; the call was stopped. {NOT_SENT_NOTE}",
-                self.server,
-                method
-            )));
-        }
-        let frame: Value = serde_json::from_slice(&captured.bytes)
-            .map_err(|_| Failure::Other(anyhow!("MCP server '{}' sent invalid JSON for '{}'", self.server, method)))?;
-        let frames = match frame {
-            Value::Array(items) => items,
-            single => vec![single],
-        };
-        frames
-            .iter()
-            .find(|f| f["id"].as_u64() == Some(id) && (f.get("result").is_some() || f.get("error").is_some()))
-            .map(reply_of)
-            .ok_or_else(|| Failure::Other(self.no_answer(method)))
-    }
-
-    async fn read_sse(&self, resp: &mut reqwest::Response, method: &str, id: u64, session: &Session) -> Result<Reply, Failure> {
-        let mut parser = sse::Parser::default();
-        loop {
-            let chunk = resp.chunk().await.map_err(|e| Failure::Other(self.send_error(method, e, true)))?;
-            let Some(chunk) = chunk else { break };
-            let events = parser
-                .feed(&chunk)
-                .map_err(|e| Failure::Other(anyhow!("MCP server '{}': {e}; the call was stopped. {NOT_SENT_NOTE}", self.server)))?;
-            for event in events {
-                let Ok(frame) = serde_json::from_str::<Value>(&event.data) else { continue };
-                if let Some(frame_method) = frame.get("method") {
-                    match frame.get("id") {
-                        Some(req_id) => self.answer(req_id, frame_method.as_str().unwrap_or_default(), session).await,
-                        None => self.notifications.deliver(frame_method, &frame),
-                    }
-                    continue;
-                }
-                if frame["id"].as_u64() == Some(id) && (frame.get("result").is_some() || frame.get("error").is_some()) {
-                    return Ok(reply_of(&frame));
-                }
-            }
-        }
-        Err(Failure::Other(self.no_answer(method)))
-    }
-
-    /// 回覆伺服器送來的請求（FR-319-04）。失敗只寫 debug log，不影響等待中的呼叫。
-    async fn answer(&self, id: &Value, method: &str, session: &Session) {
-        let reply = match method {
-            "ping" => json!({"jsonrpc": "2.0", "id": id, "result": {}}),
-            "roots/list" => json!({"jsonrpc": "2.0", "id": id, "result": {"roots": [{"uri": self.roots_uri, "name": "workspace"}]}}),
-            _ => json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": "Method not found"}}),
-        };
-        if let Err(failure) = self.send_plain("reply", &reply, session).await {
-            let err = self.failure(method, failure);
-            oh_my_moda_config::debug::log("mcp", format!("MCP server {:?}: reply to '{method}' failed: {err:#}", self.server));
-        }
-    }
-
-    /// 送出不需要回應內容的 POST（通知、伺服器請求的回覆）；任何 2xx 都算成功。
+    /// 送出不需要回應內容的 POST（通知）；任何 2xx 都算成功。
     async fn send_plain(&self, method: &str, body: &Value, session: &Session) -> Result<(), Failure> {
-        let mut resp = self.post(body, session).send().await.map_err(|e| Failure::Other(self.send_error(method, e, false)))?;
+        let mut resp = self.post(body, session).send().await.map_err(|e| Failure::Other(self.send_error(method, e)))?;
         let status = resp.status();
         if status.is_success() {
             return Ok(());
@@ -355,62 +301,34 @@ impl HttpConnection {
                 }
             }
             Failure::Status(code, body) if body.trim().is_empty() => {
-                anyhow!("MCP server '{}' returned HTTP {code} for '{method}'", self.server)
+                anyhow!(with_outcome(format!("MCP server '{}' returned HTTP {code} for '{method}'", self.server), method))
             }
             Failure::Status(code, body) => {
-                anyhow!("MCP server '{}' returned HTTP {code} for '{method}': {}", self.server, self.clean.server_text(&body))
+                let msg = format!("MCP server '{}' returned HTTP {code} for '{method}': {}", self.server, self.clean.server_text(&body));
+                anyhow!(with_outcome(msg, method))
             }
         }
     }
 
-    /// 連線或送出失敗。`sent` 為 true 表示請求已送出、回應中斷，需要說明結果不明。
-    fn send_error(&self, method: &str, err: reqwest::Error, sent: bool) -> anyhow::Error {
+    /// 連線或送出失敗。連線被拒、建構錯誤與重新導向被拒確定沒有送出（不加結果不明說明）；
+    /// 其他錯誤在請求送出後發生，對 `tools/call` 加上說明（[`with_outcome`]）。
+    fn send_error(&self, method: &str, err: reqwest::Error) -> anyhow::Error {
+        let not_sent = err.is_connect() || err.is_builder() || mcp_redirect_refused(&err).is_some();
         let reason = match mcp_redirect_refused(&err) {
             Some(refused) => refused.to_string(),
             None => describe_error(&err.without_url()),
         };
-        let mut msg = format!("MCP server '{}' request '{method}' failed: {}", self.server, self.clean.clean(&reason));
-        if sent {
-            msg.push(' ');
-            msg.push_str(NOT_SENT_NOTE);
-        }
-        anyhow!(msg)
+        let msg = format!("MCP server '{}' request '{method}' failed: {}", self.server, self.clean.clean(&reason));
+        anyhow!(if not_sent { msg } else { with_outcome(msg, method) })
     }
 
     fn no_answer(&self, method: &str) -> anyhow::Error {
-        anyhow!("MCP server '{}' never answered '{method}'. {NOT_SENT_NOTE}", self.server)
+        anyhow!(with_outcome(format!("MCP server '{}' never answered '{method}'.", self.server), method))
     }
 
     fn rpc_error(&self, method: &str, err: &Value) -> anyhow::Error {
         let message = err.get("message").and_then(Value::as_str).unwrap_or("unknown error");
-        let code = err.get("code").map(Value::to_string).unwrap_or_else(|| "?".into());
+        let code = err.get("code").and_then(Value::as_i64).map_or_else(|| "?".to_string(), |c| c.to_string());
         anyhow!("MCP server '{}' returned an error for '{method}' (code {code}): {}", self.server, self.clean.server_text(message))
     }
-}
-
-/// 取出 JSON-RPC 回應的結果或錯誤物件。
-fn reply_of(frame: &Value) -> Reply {
-    match frame.get("error") {
-        Some(err) => Err(err.clone()),
-        None => Ok(frame.get("result").cloned().unwrap_or(Value::Null)),
-    }
-}
-
-/// 最多讀 `cap` 位元組，邊讀邊計算；超過時停止讀取並標記 `truncated`。
-struct Captured {
-    bytes: Vec<u8>,
-    truncated: bool,
-}
-
-async fn read_capped(resp: &mut reqwest::Response, cap: usize) -> Result<Captured, reqwest::Error> {
-    let mut bytes = Vec::new();
-    while let Some(chunk) = resp.chunk().await? {
-        let room = cap - bytes.len();
-        if chunk.len() > room {
-            bytes.extend_from_slice(&chunk[..room]);
-            return Ok(Captured { bytes, truncated: true });
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    Ok(Captured { bytes, truncated: false })
 }

@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Barrier, Mutex};
 use std::time::Duration;
 
 #[derive(Clone, Debug)]
@@ -35,11 +35,16 @@ struct Resp {
     content_type: String,
     body: Vec<u8>,
     extra: Vec<(String, String)>,
+    /// true：不寫任何回應就關閉連線（回應標頭之前斷線）。
+    close: bool,
 }
 
 impl Resp {
     fn new(status: u16, content_type: &str, body: impl Into<Vec<u8>>) -> Self {
-        Self { status, content_type: content_type.to_string(), body: body.into(), extra: Vec::new() }
+        Self { status, content_type: content_type.to_string(), body: body.into(), extra: Vec::new(), close: false }
+    }
+    fn close() -> Self {
+        Self { close: true, ..Self::new(200, "text/plain", "") }
     }
     fn json(v: Value) -> Self {
         Self::new(200, "application/json", v.to_string())
@@ -92,6 +97,9 @@ fn serve(mut stream: TcpStream, sink: &Mutex<Vec<Req>>, handler: &Arc<dyn Fn(&Re
     let Some(req) = read_req(&stream) else { return };
     sink.lock().unwrap().push(req.clone());
     let resp = (**handler)(&req);
+    if resp.close {
+        return;
+    }
     let mut head = format!(
         "HTTP/1.1 {} STUB\r\ncontent-type: {}\r\ncontent-length: {}\r\nconnection: close\r\n",
         resp.status,
@@ -342,4 +350,141 @@ async fn non_http_scheme_is_refused_before_connecting() {
 async fn sse_type_keeps_the_explicit_not_supported_message() {
     let err = connect_to(json!({"type": "sse", "url": "http://127.0.0.1:9/sse"})).await.err().unwrap();
     assert!(format!("{err:#}").contains("SSE MCP transport not yet supported"), "{err:#}");
+}
+
+/// `tools/call` 的回應：先 `ping`（伺服器請求），再結果。
+fn ping_then_result(req: &Req) -> Resp {
+    let id = req.rpc()["id"].clone();
+    let sse = format!(
+        "data: {{\"jsonrpc\":\"2.0\",\"id\":\"p1\",\"method\":\"ping\"}}\r\n\r\n\
+         data: {{\"jsonrpc\":\"2.0\",\"id\":{id},\"result\":{{\"content\":[{{\"type\":\"text\",\"text\":\"sse\"}}]}}}}\r\n\r\n"
+    );
+    Resp::new(200, "text/event-stream", sse)
+}
+
+/// 同一步 `tools/call` 收到後直接關閉連線：只能收到一次，且訊息說明結果不明。
+#[tokio::test]
+async fn tool_call_closed_before_headers_is_sent_once_and_says_outcome_unknown() {
+    let stub = Stub::start(|req: &Req| if req.rpc_method() == "tools/call" { Resp::close() } else { mcp(req) });
+    let client = connect_to(json!({"type": "http", "url": stub.url("/mcp")})).await.unwrap();
+    let msg = format!("{:#}", client.call_tool("echo", json!({})).await.err().unwrap());
+    assert!(msg.contains("The outcome is unknown"), "{msg}");
+    assert_eq!(stub.count("tools/call"), 1);
+}
+
+#[tokio::test]
+async fn closed_initialize_and_refused_connection_have_no_outcome_note() {
+    let stub = Stub::start(|req: &Req| if req.rpc_method() == "initialize" { Resp::close() } else { mcp(req) });
+    let err = connect_to(json!({"type": "http", "url": stub.url("/mcp")})).await.err().unwrap();
+    assert!(!format!("{err:#}").contains("outcome is unknown"), "{err:#}");
+    let err = connect_to(json!({"type": "http", "url": "http://127.0.0.1:9/mcp"})).await.err().unwrap();
+    assert!(!format!("{err:#}").contains("outcome is unknown"), "{err:#}");
+}
+
+/// JSON 陣列：通知（tools/list_changed）、伺服器請求（ping）與回應都要處理。
+#[tokio::test]
+async fn json_batch_delivers_notifications_and_answers_server_requests() {
+    let stub = Stub::start(|req: &Req| {
+        if req.rpc_method() != "tools/call" {
+            return mcp(req);
+        }
+        let id = req.rpc()["id"].clone();
+        Resp::json(json!([
+            {"jsonrpc": "2.0", "method": "notifications/tools/list_changed"},
+            {"jsonrpc": "2.0", "id": "p9", "method": "ping"},
+            {"jsonrpc": "2.0", "id": id, "result": {"content": [{"type": "text", "text": "batch"}]}}
+        ]))
+    });
+    let client = connect_to(json!({"type": "http", "url": stub.url("/mcp")})).await.unwrap();
+    let out = client.call_tool("echo", json!({})).await.unwrap();
+    assert_eq!(out["content"][0]["text"], "batch");
+    assert!(client.take_tools_changed(), "tools/list_changed 應被記下");
+    for _ in 0..100 {
+        if stub.seen().iter().any(|r| r.rpc()["id"] == "p9") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(stub.seen().iter().any(|r| r.rpc()["id"] == "p9" && r.rpc()["result"] == json!({})), "ping 的回覆未送出");
+}
+
+/// 伺服器不回應 ping 的回覆 POST：工具呼叫不能等它。
+#[tokio::test]
+async fn unanswered_server_request_reply_does_not_block_the_tool_call() {
+    let stub = Stub::start(|req: &Req| {
+        if req.rpc_method().is_empty() {
+            std::thread::sleep(Duration::from_secs(5));
+            return Resp::new(202, "text/plain", "");
+        }
+        if req.rpc_method() == "tools/call" {
+            return ping_then_result(req);
+        }
+        mcp(req)
+    });
+    let client = connect_to(json!({"type": "http", "url": stub.url("/mcp")})).await.unwrap();
+    let out = tokio::time::timeout(Duration::from_secs(2), client.call_tool("echo", json!({})))
+        .await
+        .expect("工具呼叫在 2 秒內應完成")
+        .unwrap();
+    assert_eq!(out["content"][0]["text"], "sse");
+}
+
+/// 兩個呼叫同時收到 404：只重新初始化一次。
+#[tokio::test]
+async fn concurrent_404s_reinitialize_once() {
+    let gate = Arc::new(Barrier::new(2));
+    let early = Arc::new(AtomicUsize::new(0));
+    let (g, e) = (gate.clone(), early.clone());
+    let stub = Stub::start(move |req: &Req| {
+        if req.rpc_method() == "tools/call" && e.fetch_add(1, Ordering::SeqCst) < 2 {
+            g.wait();
+            return Resp::new(404, "text/plain", "gone");
+        }
+        mcp(req)
+    });
+    let client = connect_to(json!({"type": "http", "url": stub.url("/mcp")})).await.unwrap();
+    let (a, b) = tokio::join!(client.call_tool("echo", json!({})), client.call_tool("echo", json!({})));
+    assert_eq!(a.unwrap()["content"][0]["text"], "hi");
+    assert_eq!(b.unwrap()["content"][0]["text"], "hi");
+    assert_eq!(stub.count("initialize"), 2);
+}
+
+/// 500 本文含收到的 session id 與標頭中的 token：兩者都不得出現在錯誤文字。
+#[tokio::test]
+async fn session_id_and_configured_token_are_absent_from_error_text() {
+    let stub = Stub::start(|req: &Req| {
+        if req.rpc_method() == "tools/call" {
+            let sid = req.header("Mcp-Session-Id").unwrap_or_default();
+            let token = req.header("Authorization").unwrap_or_default();
+            return Resp::new(500, "text/plain", format!("session {sid} token {token}"));
+        }
+        mcp(req)
+    });
+    let entry = json!({"type": "http", "url": stub.url("/mcp"), "headers": {"Authorization": "Bearer FAKE-SECRET"}});
+    let client = connect_to(entry).await.unwrap();
+    let msg = format!("{:#}", client.call_tool("echo", json!({})).await.err().unwrap());
+    assert!(!msg.contains("sess-1") && !msg.contains("FAKE-SECRET") && msg.contains("<redacted>"), "{msg}");
+}
+
+/// 網址的帳密不得出現在連線前的錯誤。
+#[tokio::test]
+async fn url_credentials_are_masked_in_the_refusal() {
+    let err = connect_to(json!({"type": "http", "url": "ftp://user:FAKE-PASS@127.0.0.1:9/mcp"})).await.err().unwrap();
+    let msg = format!("{err:#}");
+    assert!(!msg.contains("FAKE-PASS") && msg.contains("***@"), "{msg}");
+}
+
+/// JSON-RPC `code` 不是整數時不原樣顯示。
+#[tokio::test]
+async fn non_integer_rpc_code_is_not_shown_verbatim() {
+    let stub = Stub::start(|req: &Req| {
+        if req.rpc_method() == "tools/call" {
+            let id = req.rpc()["id"].clone();
+            return Resp::json(json!({"jsonrpc": "2.0", "id": id, "error": {"code": "<b>evil</b>", "message": "bad"}}));
+        }
+        mcp(req)
+    });
+    let client = connect_to(json!({"type": "http", "url": stub.url("/mcp")})).await.unwrap();
+    let msg = format!("{:#}", client.call_tool("echo", json!({})).await.err().unwrap());
+    assert!(msg.contains("(code ?)") && !msg.contains("evil"), "{msg}");
 }
