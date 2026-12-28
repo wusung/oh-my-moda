@@ -18,7 +18,7 @@ class Quick(unittest.TestCase):
     def setUp(self):
         self.branch, self.dirty, self.concl, self.remote = "SA-1-swe-1", "", "success", SHA
         self.log = "quick\t執行\t2026-12-28T10:00:00.0Z test result: ok. 3 passed; 0 failed"
-        self.calls, self.pushok = [], "PUSH OK x"
+        self.calls, self.pushok, self.local = [], "PUSH OK x", (75, "", "")   # 預設本機名額已滿
 
     def fake(self, cmd, **kw):
         self.calls.append((cmd, kw))
@@ -27,6 +27,10 @@ class Quick(unittest.TestCase):
             return 0, self.branch + "\n", ""
         if "status --porcelain" in s:
             return 0, self.dirty, ""
+        if "cargo-limit.sh" in s:
+            return self.local
+        if "--show-toplevel" in s:
+            return 0, "/wt/SA-1-swe-1\n", ""
         if "rev-parse" in s:
             return 0, SHA + "\n", ""
         if "ls-remote" in s:
@@ -73,6 +77,29 @@ class Quick(unittest.TestCase):
         self.remote = "b" * 40   # 同分支較新的一次已推：不刪它的
         self.go("check", "oh-my-moda-agent")
         self.assertEqual(self.did("DELETE"), [])
+
+    def test_check_uses_free_local_slot(self):
+        self.local, self.dirty = (0, "", "    Finished `dev` profile in 3s"), " M a.rs\n"
+        self.assertEqual(self.go("check", "oh-my-moda-agent"), (0, f"QUICK PASS local {SHA[:9]}＋未 commit 改動"))
+        cmd, kw = next(x for x in self.calls if "cargo-limit.sh" in " ".join(x[0]))
+        self.assertEqual(cmd[2:], ["check", "-p", "oh-my-moda-agent", "--tests"])
+        self.assertEqual((kw["cwd"], kw["env"]["CARGO_LIMIT_NOWAIT"]), ("/wt/SA-1-swe-1/oh-my-moda", "1"))
+        self.assertEqual(self.did("push-remote.sh") + self.did("workflow run"), [])
+
+    def test_local_compile_error_fails_without_github(self):
+        self.local = (101, "", "error[E0425]: cannot find value `x`")
+        rc, line = self.go("check", "oh-my-moda-agent")
+        self.assertEqual((rc, line), (1, f"QUICK FAIL local {SHA[:9]}（exit 101）"))
+        self.assertEqual(self.did("workflow run"), [])
+
+    def test_no_slot_falls_back(self):
+        self.assertEqual(self.go("check", "oh-my-moda-agent"), (0, "QUICK PASS u7"))
+
+    def test_tests_and_github_flag_skip_local(self):
+        self.go("test", "oh-my-moda-agent", "sa1_")
+        self.go("check", "oh-my-moda-agent", "--github")
+        self.assertEqual(self.did("cargo-limit.sh"), [])
+        self.assertEqual(len(self.did("workflow run")), 2)
 
     def test_lib_target(self):
         self.go("test", "oh-my-moda-agent", "--lib", "tasks::")

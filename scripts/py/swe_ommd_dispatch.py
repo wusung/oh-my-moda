@@ -53,7 +53,7 @@ TICKET = """# {tid} → swe-ommd（正式任務）
 **Steps:**
 1. 先讀需求引用的 REQ 與程式碼；行號可能已變，以目前內容為準。
 2. 在 {wt}/oh-my-moda 修改並補測試。測試放子模組檔或 crate 的 tests/，不寫在實作檔內。
-3. commit 後以 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名> 在 GitHub 跑直接相關的測試到 QUICK PASS（約 2 分鐘；用 timeout 600），照實寫結果。本機不跑 cargo；整個 workspace 的測試由 CI 跑。只有 GitHub 連不上時才改用本機 cargo -p <crate>。
+3. 編譯檢查用 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py check <crate>（可未 commit；本機名額有空用本機，滿了改用 GitHub）。commit 後以 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名> 在 GitHub 跑直接相關的測試到 QUICK PASS（約 2 分鐘；用 timeout 600），照實寫結果。本機不跑 cargo；整個 workspace 的測試由 CI 跑。只有 GitHub 連不上時才改用本機 cargo -p <crate>。
 4. python3 -I {wt}/scripts/py/module_lint.py 須為 OK；baseline 不得調高。
 5. 新增或更新 docs/notes/swe/{tid}.md（做法、測試結果）；使用者看得到的行為有變時更新 docs/usage.md。git add 指定檔案後 commit，訊息以「{tid}:」開頭。
 6. 在 {wt} 內執行 python3 -I {root}/scripts/py/task_pr.py open {tid} --title "<一句摘要>" --body-file -，PR 說明從 stdin 餵（heredoc），最後一行須為 TASKPR OPEN。

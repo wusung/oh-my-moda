@@ -9,6 +9,7 @@
 # 出版類別（2026-12-09）：CARGO_LIMIT_CLASS=release（release.sh 本機 build／test、deploy-ommd.sh 本機建置）先試專用名額 release.lock，再排一般名額；
 #   一般呼叫不用 release.lock（一般上限仍是 CARGO_LIMIT）。owner 檔記持鎖程序 pid；排隊訊息遇 owner pid 已不存在而鎖仍被持有時印「owner 已結束但鎖仍被持有：<fuser 結果>」。
 # 閘門（2026-12-10）：編譯子命令先過 scripts/py/cargo_gate.py——工作目錄或 --manifest-path 在 oh-my-moda 主 tree、oh-my-moda-wt/、ommd-sandbox/ 底下一律拒絕（exit 3），Rust 編譯只在 GitHub Actions 跑。
+# CARGO_LIMIT_NOWAIT=1（使用者 2026-12-28，quick_test.py check）：名額都被佔用時不排隊，立即 exit 75（cargo 沒有執行）；上限不變。
 # 觸發事件：無（同步鎖，不是監看）；等待時每 3 秒重試一次名額（flock 無法同時等多個檔）。
 # sccache（使用者 2026-12-08「sccache 也做」）：拿到名額後，RUSTC_WRAPPER 未設、OMMD_NO_SCCACHE 未設且 ${SCCACHE_BIN:-~/.local/bin/sccache} 可執行時：
 #   export RUSTC_WRAPPER＝該檔、SCCACHE_DIR（預設 ~/.cache/sccache）、SCCACHE_CACHE_SIZE（預設 30G）、SCCACHE_SERVER_UDS（預設 $XDG_RUNTIME_DIR/sccache.sock，
@@ -91,6 +92,7 @@ while :; do
     fi
     exec 9>&-
   done
+  [ -n "${CARGO_LIMIT_NOWAIT:-}" ] && exit 75
   if [ $said = 0 ]; then
     echo "cargo-limit：同時 Rust 編譯已達上限 $N${CARGO_LIMIT_CLASS:+（類別 $CARGO_LIMIT_CLASS）}，排隊等待名額（佔用者：$(busy_note)）" >&2
     said=1

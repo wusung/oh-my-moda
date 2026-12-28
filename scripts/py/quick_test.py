@@ -1,14 +1,16 @@
 #!/usr/bin/env -S python3 -I
-"""開 PR 前的快速檢查：推任務分支 → 在 GitHub 代管 runner 跑 .github/workflows/quick-test.yml → 印結果（使用者 2026-12-28「應該用 github action 處理」）。
+"""開 PR 前的快速檢查（使用者 2026-12-28「應該用 github action 處理」「本機名額有空就用本機」）：
+  check：本機編譯名額有空 → 在本 worktree 跑 cargo check -p <crate> --tests（含未 commit 的改動）；名額已滿 → 改用 GitHub，不排隊。
+  test：一律在 GitHub 代管 runner 跑 .github/workflows/quick-test.yml。--github：check 也直接用 GitHub。
 
-swe 在任務 worktree 內執行（只操作目前 worktree 的分支；改動須先 commit）：
+swe 在任務 worktree 內執行（只操作目前 worktree 的分支；用 GitHub 時改動須先 commit）：
   python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py check <crate>
   python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] [<測試名過濾>]
-不占本機編譯名額。結果只供開發參考；合併判定仍以 PR 的 CI 為準。
+結果只供開發參考；合併判定仍以 PR 的 CI 為準。
 推的是暫存分支 pr/quick-<分支小寫>（不開 PR、不觸發 review／CI），結束後刪除；分支已有 OPEN PR 也能用。
 執行時間可能超過 Bash 工具預設的 2 分鐘：用 run_in_background 或 timeout 600000。
 環境：QUICK_WAIT（等結果的秒數上限，預設 1800）、QUICK_POLL（查詢間隔秒數，預設 10）。
-最後一行：QUICK PASS <url> | QUICK FAIL <原因或 url>（exit 0／1）
+最後一行：QUICK PASS <url> | QUICK PASS local <commit>[＋未 commit 改動] | QUICK FAIL <原因、url 或 local …>（exit 0／1）
 """
 import argparse
 import os
@@ -31,19 +33,40 @@ class Fail(Exception):
     pass
 
 
+NO_SLOT = 75   # cargo-limit.sh CARGO_LIMIT_NOWAIT：名額已滿
+
+
 def current(cwd):
-    """→ (分支, head)；分支不可推或有未 commit 改動 → Fail。"""
+    """→ (分支, head, 有無未 commit 改動)；不是任務分支 → Fail。"""
     rc, o, _ = L.run(["git", "-C", cwd, "branch", "--show-current"], timeout=30)
     branch = o.strip() if rc == 0 else ""
     if not L.is_task_branch(branch):
         raise Fail(f"目前分支 {L.safe_text(branch, 100) or '（空）'} 不是任務分支（請在任務 worktree 內執行）")
     rc, o, _ = L.run(["git", "-C", cwd, "status", "--porcelain", "-uno"], timeout=60)
-    if rc or o.strip():
-        raise Fail("有未 commit 的改動（或 git status 失敗）：先 commit 再執行，runner 只看得到已 commit 的內容")
+    if rc:
+        raise Fail("git status 失敗")
+    dirty = bool(o.strip())
     rc, o, _ = L.run(["git", "-C", cwd, "rev-parse", "HEAD"], timeout=30)
     if rc:
         raise Fail("讀不到 HEAD")
-    return branch, o.strip()
+    return branch, o.strip(), dirty
+
+
+def local_check(ctx, a, cwd, sha, dirty):
+    """本機名額有空 → 在本 worktree 檢查編譯，回傳說明；名額已滿 → None。"""
+    rc, top, _ = L.run(["git", "-C", cwd, "rev-parse", "--show-toplevel"], timeout=30)
+    if rc:
+        raise Fail("讀不到 worktree 根目錄")
+    rc, o, e = L.run(["bash", str(ctx.root / "scripts" / "cargo-limit.sh"), "check", "-p", a.package, "--tests"], timeout=1800,
+                     cwd=os.path.join(top.strip(), "oh-my-moda"), env={"CARGO_LIMIT_NOWAIT": "1", "CARGO_TERM_COLOR": "never"})
+    if rc == NO_SLOT:
+        return None
+    rows = [x[:300] for x in (o + "\n" + e).splitlines() if (x.strip().startswith("Finished") if rc == 0 else KEEP_RE.search(x))]
+    print("\n".join(rows[-60:]))
+    what = f"local {sha[:9]}{'＋未 commit 改動' if dirty else ''}"
+    if rc:
+        raise Fail(f"{what}（exit {rc}）{'' if rows else L.safe_text(e, 200)}")
+    return what
 
 
 def temp_ref(branch):
@@ -106,7 +129,14 @@ def summary(ctx, rid, ok):
 def go(ctx, a, cwd):
     if not PKG_RE.match(a.package) or not FILTER_RE.match(a.filter):
         raise Fail("crate 名須為 oh-my-moda-…；測試過濾只能含英數、底線與冒號")
-    branch, sha = current(cwd)
+    branch, sha, dirty = current(cwd)
+    if a.mode == "check" and not a.github:
+        done = local_check(ctx, a, cwd, sha, dirty)
+        if done:
+            return done
+        print("本機編譯名額已滿，改用 GitHub", flush=True)
+    if dirty:
+        raise Fail("有未 commit 的改動：先 commit 再執行，GitHub 只看得到已 commit 的內容")
     try:
         push(ctx, branch, sha)
         return check(ctx, a, branch, sha)
@@ -134,6 +164,7 @@ def main(argv):
     ap.add_argument("package")
     ap.add_argument("filter", nargs="?", default="")
     ap.add_argument("--lib", action="store_true")
+    ap.add_argument("--github", action="store_true", help="check 不用本機，直接用 GitHub")
     a = ap.parse_args(argv)
     try:
         print(f"QUICK PASS {go(L.Ctx(L.main_root(__file__)), a, os.getcwd())}")
