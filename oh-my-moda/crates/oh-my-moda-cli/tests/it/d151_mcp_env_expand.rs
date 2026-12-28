@@ -1,7 +1,7 @@
 //! D-151（REQ-299）：MCP 設定的 `${VAR}`、`${VAR:-default}` 展開、變數來源與寫入。
 #![cfg(unix)]
 
-use crate::d151_support::{http, stdio, Remote, Sandbox};
+use crate::d151_support::{http, initializes, stdio, Remote, Sandbox};
 use serde_json::{json, Map, Value};
 use crate::d151_support;
 
@@ -67,7 +67,7 @@ fn ac299_02_every_field_expands_but_names_do_not() {
     assert_eq!(env["${V1}"], "name", "env 鍵名不展開");
     assert!(!env.contains_key("one"));
     assert!(sb.started("b"));
-    let seen = remote.take();
+    let seen = initializes(remote.take());
     assert_eq!(seen.len(), 1, "標頭名稱不得展開後送出：{seen:?}");
     assert_eq!(seen[0].target, "/one");
     assert_eq!(seen[0].header("x-v"), Some("<one>"));

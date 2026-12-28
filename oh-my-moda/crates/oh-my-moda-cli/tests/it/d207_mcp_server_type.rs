@@ -2,7 +2,7 @@
 //! 用同一個判定：有 `type` 依 `type`，沒有時有 `command` 為 stdio，否則為遠端。
 #![cfg(unix)]
 
-use crate::d151_support::{http, stdio, Model, Remote, Run, Sandbox};
+use crate::d151_support::{http, initializes, stdio, Model, Remote, Run, Sandbox};
 use crate::d184_support::Tui;
 use serde_json::{json, Value};
 use crate::d151_support;
@@ -210,14 +210,14 @@ fn n5_list_get_and_health_match_what_starts() {
         assert_eq!(listed_type(&run, name), actual, "{}", run.stdout);
     }
     assert_eq!(started(&sb), ["untyped", "typed", "plain"], "健康檢查只啟動 stdio 型");
-    let targets: Vec<String> = remote.take().into_iter().map(|r| r.target).collect();
+    let targets: Vec<String> = initializes(remote.take()).into_iter().map(|r| r.target).collect();
     assert_eq!(targets, ["/web"], "健康檢查只連線到 http 型");
     for (name, _, actual) in KINDS {
         let run = sb.run(&["mcp", "get", name]);
         assert!(run.stdout.contains(&format!("  傳輸：{actual}\n")), "{}", run.stdout);
         assert_eq!(run.stdout.contains("  命令：python3"), actual == "stdio", "{}", run.stdout);
         assert_eq!(run.stdout.contains("  URL：http://"), actual == "http", "{}", run.stdout);
-        assert_eq!(remote.take().len(), usize::from(actual == "http"), "{name}");
+        assert_eq!(initializes(remote.take()).len(), usize::from(actual == "http"), "{name}");
     }
 }
 

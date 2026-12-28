@@ -1,7 +1,7 @@
 //! D-151（REQ-299 AC-299-15）：`deniedMcpServers` 與實際連線使用同一份展開結果。
 #![cfg(unix)]
 
-use crate::d151_support::{http, stdio, Remote, Sandbox};
+use crate::d151_support::{http, initializes, stdio, Remote, Sandbox};
 use serde_json::{json, Value};
 use crate::d151_support;
 
@@ -44,7 +44,7 @@ fn ac299_15_url_rules() {
         for (i, path) in shown.iter().enumerate() {
             assert!(run.lists(&format!("shown{i}")), "規則 {rule} 不應擋 {path}：{}", run.stdout);
         }
-        assert_eq!(remote.take().len(), shown.len(), "被擋的伺服器不得收到請求：{rule}");
+        assert_eq!(initializes(remote.take()).len(), shown.len(), "被擋的伺服器不得收到請求：{rule}");
     }
 }
 

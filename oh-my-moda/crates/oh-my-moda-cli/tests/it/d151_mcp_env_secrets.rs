@@ -1,7 +1,7 @@
 //! D-151（REQ-299）：憑證類變數、顯示與錯誤訊息不外洩、缺少變數的警告。
 #![cfg(unix)]
 
-use crate::d151_support::{closed_port, http, stdio, Remote, Sandbox};
+use crate::d151_support::{closed_port, http, initializes, stdio, Remote, Sandbox};
 use oh_my_moda_config::env::SENSITIVE_ENV_VARS;
 use serde_json::{json, Map, Value};
 use crate::d151_support;
@@ -72,7 +72,7 @@ fn ac299_07_remote_credentials_are_always_empty() {
         }
         sb.user(json!({"web": http(&remote.base(), Value::Object(headers.clone()))}));
         let run = sb.list();
-        let seen = remote.take();
+        let seen = initializes(remote.take());
         assert_eq!(seen.len(), 1, "{}", run.all());
         for (i, name) in names.iter().enumerate() {
             for kind in ["X-P", "X-D"] {
