@@ -33,7 +33,8 @@ impl Model for Small {
 #[tokio::test]
 async fn too_many_files_are_refused_before_anything_is_recorded() {
     let dir = tempfile::tempdir().unwrap();
-    // SAFETY: 本測試檔只有一個測試，沒有其他執行緒讀寫環境變數。
+    crate::isolated::isolated!();
+    // SAFETY: 會改環境變數的測試以 `isolated!()` 在子行程執行，行程內沒有其他測試讀寫環境變數。
     unsafe {
         std::env::set_var("HOME", dir.path());
         std::env::set_var("OMMD_MEMORY_DIR", dir.path().join("memory"));

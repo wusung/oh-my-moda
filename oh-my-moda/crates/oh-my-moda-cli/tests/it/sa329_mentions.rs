@@ -1,9 +1,7 @@
 //! SA-329（REQ-301）：`-p` 訊息中的 `@路徑`，檢查送給模型的請求。
 #![cfg(unix)]
 
-mod d114_support;
-
-use d114_support::Sandbox;
+use crate::d114_support::Sandbox;
 
 /// 執行一次 `-p`，回傳這次送出的請求與 stderr。
 #[track_caller]
