@@ -40,7 +40,7 @@ fn git_status_paths_checked() {
 
 #[test]
 fn git_other_subcommands_ask() {
-    Fx::new().asks(&["git log", "git diff", "git show", "git st", "git ls-remote", "git", "git -C . status", "git --no-pager status", "git status -- x; git log"]);
+    Fx::new().asks(&["git st", "git ls-remote", "git", "git -C . status", "git --no-pager status", "git status -- x; git push"]);
 }
 
 #[test]

@@ -1,7 +1,9 @@
 //! `git` 唯讀子命令（REQ-304 B，SA-333）。
 //!
-//! 不同列的子命令各自定義 [`Spec`]，不共用；同一列（如 `rev-parse` 與 `rev-list`）共用 `REFS`。印出檔案內容的子命令（`show`、`diff`、`log -p`、`blame`、`grep`、`cat-file`、
-//! `stash show`）在 `Read` 規則（步驟 3）完成前一律詢問。
+//! 不同列的子命令各自定義 [`Spec`]，不共用；同一列（如 `rev-parse` 與 `rev-list`）共用 `REFS`。
+//! 印出檔案內容的子命令（`show`、`diff`、`log -p`、`blame`、`grep`、`cat-file`、`stash show`）在 `reads` 判定 `Read` 規則。
+
+mod reads;
 
 use super::files::Scope;
 use super::options::{self, Spec};
@@ -74,18 +76,24 @@ pub(super) fn check(args: &[ShellWord], scope: &Scope) -> Checked {
         return Err("unquoted wildcard in a git subcommand".to_string());
     }
     match sub.text().as_str() {
+        "blame" => reads::blame(rest, scope),
         "branch" => branch(rest, scope),
+        "cat-file" => reads::cat_file(rest, scope),
         "config" => config(rest),
         "describe" => operands(rest, scope, &REFS),
+        "diff" => reads::diff(rest, scope),
         "for-each-ref" => for_each_ref(rest, scope),
+        "grep" => reads::grep(rest, scope),
+        "log" => reads::log(rest, scope),
         "ls-files" => operands(rest, scope, &LS_FILES),
         "merge-base" => operands(rest, scope, &REFS),
         "remote" => no_operands(rest, &REMOTE),
         "reflog" => reflog(rest),
         "rev-list" => operands(rest, scope, &REFS),
         "rev-parse" => operands(rest, scope, &REFS),
+        "show" => reads::show(rest, scope),
         "shortlog" => operands(rest, scope, &SHORTLOG),
-        "stash" => stash(rest),
+        "stash" => stash(rest, scope),
         "status" => operands(rest, scope, &STATUS),
         "tag" => tag(rest, scope),
         "worktree" => worktree(rest),
@@ -112,10 +120,10 @@ fn check_operands(words: &[ShellWord], scope: &Scope) -> Checked {
     Ok(())
 }
 
-/// `%(raw)`、`%(*raw)` 會印出 ref 指向的物件內容（標籤可直接指向檔案）。步驟 3 完成前一律詢問。
+/// `%(raw)`、`%(*raw)` 會印出 ref 指向的物件內容（標籤可直接指向檔案），範圍為整個 repo。
 fn for_each_ref(args: &[ShellWord], scope: &Scope) -> Checked {
     if args.iter().any(|w| w.text().contains("raw")) {
-        return Err("for-each-ref --format with raw prints object contents".to_string());
+        return reads::for_each_ref_raw(args, scope);
     }
     operands(args, scope, &REFS)
 }
@@ -178,11 +186,12 @@ fn reflog(args: &[ShellWord]) -> Checked {
     }
 }
 
-/// `git stash list`；`stash show` 會印出內容，留到步驟 3。
-fn stash(args: &[ShellWord]) -> Checked {
+/// `git stash list`，或 `git stash show`（印出內容時依 `Read` 規則）。
+fn stash(args: &[ShellWord], scope: &Scope) -> Checked {
     match args {
         [sub] if sub.text() == "list" => Ok(()),
-        _ => Err("only `git stash list` is read-only so far".to_string()),
+        [sub, rest @ ..] if sub.text() == "show" => reads::stash_show(rest, scope),
+        _ => Err("only `git stash list` and `git stash show` are read-only".to_string()),
     }
 }
 

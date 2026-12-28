@@ -12,6 +12,7 @@ use crate::settings::PermissionsSettings;
 pub(crate) mod builtins;
 mod commands;
 mod git;
+mod git_reads;
 mod hidden;
 mod limits;
 mod location;

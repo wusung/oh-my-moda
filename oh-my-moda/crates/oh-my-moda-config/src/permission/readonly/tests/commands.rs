@@ -102,10 +102,10 @@ fn ac_304_01_r10() {
     ]);
 }
 
-/// 第 2 步只放行 `git status`；其餘子命令（含 `git log`）照原流程詢問，見 `git.rs`。
+/// 未列入 git 清單的子命令，以及 `--` 之前的選項，照原流程詢問（見 `git.rs`）。
 #[test]
-fn git_other_subcommands_still_asks() {
-    Fx::new().asks(&["git log", "git diff", "git ls-remote", "git -C . status", "git --no-pager status"]);
+fn git_unlisted_subcommands_still_asks() {
+    Fx::new().asks(&["git ls-remote", "git -C . status", "git --no-pager status", "git push", "git commit -m x"]);
 }
 
 /// 共用的選項解析不能因 git 的 `=` 限制而退步：以 `--名稱 值` 取值的既有命令仍放行。
