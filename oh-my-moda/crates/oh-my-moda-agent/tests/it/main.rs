@@ -17,6 +17,7 @@ mod d089_thinking_history;
 mod d095_streaming_worktree;
 mod d102_plugin_slash_command_test;
 mod d106_fallback_retry;
+mod d109_fr168_28_preserve;
 mod d131_plugin_layout;
 mod d131_plugin_skill_command;
 mod d164_scratchpad_scope;
