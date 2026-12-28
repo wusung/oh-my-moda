@@ -66,15 +66,22 @@ async fn sse_disconnect_then_ok(
     let state_clone = state.clone();
     tokio::spawn(async move {
         while let Ok((mut sock, _)) = listener.accept().await {
-            let seq = {
-                *state_clone.lock().unwrap() += 1;
-                *state_clone.lock().unwrap()
+            let request_text = read_request(&mut sock).await.unwrap_or_default();
+            // 只對 POST /v1/messages 計數：模型上限解析可能先送 GET /v1/models。
+            let seq = if request_text.to_ascii_uppercase().starts_with("POST") {
+                log.lock().unwrap().push(request_text);
+                let mut state = state_clone.lock().unwrap();
+                *state += 1;
+                *state
+            } else {
+                let body = r#"{"data":[]}"#;
+                let head = format!(
+                    "HTTP/1.1 200 X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = sock.write_all((head + body).as_bytes()).await;
+                continue;
             };
-            if let Some(request_text) = read_request(&mut sock).await {
-                if request_text.to_ascii_uppercase().starts_with("POST") {
-                    log.lock().unwrap().push(request_text);
-                }
-            }
             let mut sse = String::new();
             let events = if seq == 1 { &first_events } else { &then_events };
             for ev in events {
@@ -118,15 +125,22 @@ async fn sse_partial_then_ok(
     let state_clone = state.clone();
     tokio::spawn(async move {
         while let Ok((mut sock, _)) = listener.accept().await {
-            let seq = {
-                *state_clone.lock().unwrap() += 1;
-                *state_clone.lock().unwrap()
+            let request_text = read_request(&mut sock).await.unwrap_or_default();
+            // 只對 POST /v1/messages 計數：模型上限解析可能先送 GET /v1/models。
+            let seq = if request_text.to_ascii_uppercase().starts_with("POST") {
+                log.lock().unwrap().push(request_text);
+                let mut state = state_clone.lock().unwrap();
+                *state += 1;
+                *state
+            } else {
+                let body = r#"{"data":[]}"#;
+                let head = format!(
+                    "HTTP/1.1 200 X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = sock.write_all((head + body).as_bytes()).await;
+                continue;
             };
-            if let Some(request_text) = read_request(&mut sock).await {
-                if request_text.to_ascii_uppercase().starts_with("POST") {
-                    log.lock().unwrap().push(request_text);
-                }
-            }
             let mut sse = String::new();
             let events = if seq == 1 { &first_events } else { &then_events };
             for ev in events {
