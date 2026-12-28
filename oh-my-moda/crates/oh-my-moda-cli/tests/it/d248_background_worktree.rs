@@ -28,9 +28,9 @@ fn only_worktree(bg: &Bg, done: &Finished) -> String {
 #[test]
 fn l1_named_worktree_runs_the_work_once() {
     let mut bg = Bg::new();
-    for (i, print) in [&["-p"][..], &[]].iter().enumerate() {
+    for i in 0..2 {
         let name = format!("foo{i}");
-        let done = bg.background_in("proj", &[&["--worktree", &name], *print, &["hi"]].concat(), vec![]);
+        let done = bg.background_in("proj", &["--worktree", &name, "hi"], vec![]);
         assert_eq!(bg.model_requests(), 1, "{}", done.out.stderr);
         assert_eq!(bg.added().len(), i + 1);
         assert_eq!(done.record["cwd"], bg.str(&format!("proj/.ommd-worktrees/{name}")));
@@ -43,7 +43,7 @@ fn l1_named_worktree_runs_the_work_once() {
 #[test]
 fn l1_work_runs_in_the_named_worktree() {
     let mut bg = Bg::new();
-    let done = bg.background_in("proj", &["--worktree", "foo", "-p", "hi"], vec![pwd()]);
+    let done = bg.background_in("proj", &["--worktree", "foo", "hi"], vec![pwd()]);
     assert_eq!(only_worktree(&bg, &done), FOO);
     done.out.at(0, &bg, FOO);
 }
@@ -52,7 +52,7 @@ fn l1_work_runs_in_the_named_worktree() {
 #[test]
 fn l1_unnamed_worktree_is_shared_by_every_process() {
     let mut bg = Bg::new();
-    let done = bg.background_in("proj", &["-p", "hi", "--worktree"], vec![pwd()]);
+    let done = bg.background_in("proj", &["hi", "--worktree"], vec![pwd()]);
     let worktree = only_worktree(&bg, &done);
     assert!(worktree.starts_with("proj/.ommd-worktrees/ommd-"), "{worktree}");
     done.out.at(0, &bg, &worktree);
@@ -67,7 +67,7 @@ fn l1_unnamed_worktree_is_shared_by_every_process() {
 #[test]
 fn l2_respawn_uses_the_same_worktree() {
     let mut bg = Bg::new();
-    let first = bg.background_in("proj", &["--worktree", "foo", "-p", "hi"], vec![]);
+    let first = bg.background_in("proj", &["--worktree", "foo", "hi"], vec![]);
     for _ in 0..2 {
         let again = bg.respawn(&first.id, vec![pwd()]);
         again.out.at(0, &bg, FOO);
@@ -80,7 +80,7 @@ fn l2_respawn_uses_the_same_worktree() {
 #[test]
 fn l2_running_session_is_replaced_in_place() {
     let r = Repos::new();
-    let id = r.background(&["--worktree", "foo", "-p", SLOW]);
+    let id = r.background(&["--worktree", "foo", SLOW]);
     let old = r.pid(&id);
     let before = r.wait_slow_requests("舊行程送出請求", 0);
     let run = r.run(&["respawn", &id]);
@@ -95,7 +95,7 @@ fn l2_running_session_is_replaced_in_place() {
 #[test]
 fn l2_respawn_reports_a_missing_worktree() {
     let mut bg = Bg::new();
-    let done = bg.background_in("proj", &["--worktree", "foo", "-p", "hi"], vec![]);
+    let done = bg.background_in("proj", &["--worktree", "foo", "hi"], vec![]);
     bg.script(vec![]);
     bg.git("proj", &["worktree", "remove", ".ommd-worktrees/foo"]);
     for case in ["deleted", "ordinary directory"] {
@@ -114,7 +114,7 @@ fn l2_respawn_reports_a_missing_worktree() {
 #[test]
 fn l2_failed_respawn_keeps_the_old_process() {
     let r = Repos::new();
-    let id = r.background(&["--worktree", "foo", "-p", SLOW]);
+    let id = r.background(&["--worktree", "foo", SLOW]);
     let old = r.pid(&id);
     std::fs::remove_dir_all(r.path(FOO)).unwrap();
     for args in [&["respawn", &id][..], &["respawn", "--all"]] {
@@ -129,7 +129,7 @@ fn l2_failed_respawn_keeps_the_old_process() {
 #[test]
 fn l2_records_from_older_versions_are_refused() {
     let mut bg = Bg::new();
-    let done = bg.background_in("proj", &["--worktree", "foo", "-p", "hi"], vec![]);
+    let done = bg.background_in("proj", &["--worktree", "foo", "hi"], vec![]);
     bg.edit_record(&done.id, |r| drop(r.as_object_mut().unwrap().remove("worktree")));
     bg.script(vec![]);
     let run = bg.run_in("proj", &["respawn", &done.id]);
@@ -148,7 +148,7 @@ fn l3_existing_worktree_or_branch_fails_in_the_foreground() {
     let before = bg.worktrees("proj");
     bg.script(vec![]);
     for name in ["taken", "used"] {
-        let run = bg.run_in("proj", &["--background", "--worktree", name, "-p", "hi"]);
+        let run = bg.run_in("proj", &["--background", "--worktree", name, "hi"]);
         assert_eq!(run.code, Some(1), "{name}：{}{}", run.stdout, run.stderr);
         assert!(!run.stdout.contains(STARTED) && !run.stderr.contains(STARTED), "{name}：{}", run.stdout);
         assert!(run.stderr.contains("already exists"), "{name}：{}", run.stderr);
@@ -164,7 +164,7 @@ fn l3_existing_worktree_or_branch_fails_in_the_foreground() {
 fn finished_in_foo(bg: &mut Bg, cwd: &str) -> Finished {
     let calls = vec![bg.write_call(&format!("{WT}/w2/new")), bg.write_call(&format!("{FOO}/new.ignored"))];
     bg.write("proj/.git/info/exclude", "*.ignored\n");
-    let done = bg.background_in(cwd, &["--worktree", "foo", "-p", "hi"], calls);
+    let done = bg.background_in(cwd, &["--worktree", "foo", "hi"], calls);
     done.out.denied(0);
     done.out.ok(1);
     assert!(!bg.exists(&format!("{WT}/w2/new")));
@@ -223,7 +223,7 @@ fn l4_attached_session_can_leave() {
 #[test]
 fn l4_background_session_can_leave_by_itself() {
     let mut bg = Bg::new();
-    let done = bg.background_in("proj", &["--worktree", "foo", "-p", "hi"], vec![exit(), pwd()]);
+    let done = bg.background_in("proj", &["--worktree", "foo", "hi"], vec![exit(), pwd()]);
     done.out.ok(0);
     done.out.at(1, &bg, "proj");
     assert_foo_removed(&bg, "背景離開");
@@ -247,7 +247,7 @@ fn l4_respawned_session_can_leave() {
 fn l4_commits_from_before_a_respawn_are_not_discarded() {
     let mut bg = Bg::new();
     let commit = "git -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m work";
-    let first = bg.background_in("proj", &["--worktree", "foo", "-p", "hi"], vec![bash(commit), keep(), pwd()]);
+    let first = bg.background_in("proj", &["--worktree", "foo", "hi"], vec![bash(commit), keep(), pwd()]);
     first.out.ok(1);
     first.out.at(2, &bg, "proj");
     let work = commit_of(&bg, "foo");
@@ -264,7 +264,7 @@ fn l4_commits_from_before_a_respawn_are_not_discarded() {
 #[test]
 fn l5_tools_do_not_inherit_background_variables() {
     let mut bg = Bg::new();
-    let first = bg.background_in("proj", &["--worktree", "foo", "-p", "hi"], vec![bash("env")]);
+    let first = bg.background_in("proj", &["--worktree", "foo", "hi"], vec![bash("env")]);
     let again = bg.respawn(&first.id, vec![bash("env")]);
     for done in [first, again] {
         let env = done.out.ok(0);
@@ -277,7 +277,7 @@ fn l5_tools_do_not_inherit_background_variables() {
 #[test]
 fn l5_variables_set_by_the_user_do_not_skip_creation() {
     let mut bg = Bg::new();
-    let done = bg.background_in("proj", &["--worktree", "foo", "-p", "hi"], vec![]);
+    let done = bg.background_in("proj", &["--worktree", "foo", "hi"], vec![]);
     let real = done.record["id"].as_str().unwrap().to_string();
     let mut expected = vec![FOO.to_string()];
     for (i, var) in ["OMMD_BG_WORKER", "OMMD_BG_RESPAWN"].iter().enumerate() {
@@ -300,10 +300,10 @@ fn l5_variables_set_by_the_user_do_not_skip_creation() {
 fn l5_background_ignores_a_respawn_variable_set_by_the_user() {
     for own in [true, false] {
         let mut bg = Bg::new();
-        let done = bg.background_in("proj", &["--worktree", "foo", "-p", "hi"], vec![]);
+        let done = bg.background_in("proj", &["--worktree", "foo", "hi"], vec![]);
         let value = if own { done.record["id"].as_str().unwrap() } else { "../../elsewhere" };
         bg.repos.0.env("OMMD_BG_RESPAWN", value);
-        let next = bg.background_in("proj", &["--worktree", "bar", "-p", "hi"], vec![pwd()]);
+        let next = bg.background_in("proj", &["--worktree", "bar", "hi"], vec![pwd()]);
         next.out.at(0, &bg, "proj/.ommd-worktrees/bar");
         assert_eq!(bg.added().len(), 2);
         assert_eq!(bg.record(&done.id), done.record);
@@ -317,7 +317,7 @@ fn l5_background_ignores_a_respawn_variable_set_by_the_user() {
 fn l6_untrusted_folder() {
     let mut bg = Bg::new();
     bg.repos.0.env("OMMD_TRUST_WORKSPACE", "0");
-    let done = bg.background_in("proj", &["--worktree", "foo", "-p", "hi"], vec![pwd()]);
+    let done = bg.background_in("proj", &["--worktree", "foo", "hi"], vec![pwd()]);
     done.out.at(0, &bg, FOO);
     let again = bg.respawn(&done.id, vec![pwd()]);
     again.out.at(0, &bg, FOO);
@@ -327,7 +327,7 @@ fn l6_untrusted_folder() {
 #[test]
 fn l6_each_flag_alone_still_works() {
     let mut bg = Bg::new();
-    let done = bg.background_in("proj", &["-p", "hi"], vec![pwd()]);
+    let done = bg.background_in("proj", &["hi"], vec![pwd()]);
     done.out.at(0, &bg, "proj");
     assert!(bg.added().is_empty() && done.record["worktree"].is_null());
     let again = bg.respawn(&done.id, vec![pwd()]);
@@ -344,7 +344,7 @@ fn l6_each_flag_alone_still_works() {
 fn l6_subdirectory_and_name() {
     let mut bg = Bg::new();
     std::fs::create_dir(bg.path("proj/sub")).unwrap();
-    let args = ["--worktree", "foo", "--name", "nightly", "-p", "hi"];
+    let args = ["--worktree", "foo", "--name", "nightly", "hi"];
     let done = bg.background_in("proj/sub", &args, vec![pwd()]);
     done.out.at(0, &bg, FOO);
     assert_eq!((only_worktree(&bg, &done).as_str(), &done.record["name"]), (FOO, &"nightly".into()));

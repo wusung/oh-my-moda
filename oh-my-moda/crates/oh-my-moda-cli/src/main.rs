@@ -117,6 +117,11 @@ fn main() {
         println!("{} (oh my jet)", ommd_version());
         std::process::exit(0);
     }
+    // REQ-036 FR-036-03：`--bg` 與 `-p`/`--print` 不能併用，結束碼 1。
+    // 必須早於信任判定、建立 worktree、建立工作階段紀錄與任何請求；只看旗標。
+    if commands::background::conflict::has_bg_print_conflict(&args) {
+        commands::background::conflict::check_bg_print_conflict(&args);
+    }
     oh_my_moda_cli::proc_privacy::register_cwd(); // D-187：--help 已由 clap 結束，--version 已於上方結束，兩者都不登記
     // Set environment variables from command line arguments
     args::launch_paths::apply(&mut args);

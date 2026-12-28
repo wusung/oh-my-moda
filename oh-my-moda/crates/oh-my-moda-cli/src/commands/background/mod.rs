@@ -2,6 +2,7 @@ use crate::*;
 
 mod agents;
 mod attach;
+pub(crate) mod conflict;
 pub(crate) mod daemon;
 mod identity;
 mod kill;

@@ -1,6 +1,8 @@
 //! AC-292-05、15：三種信任方式、單次信任的範圍，以及子程序環境。
 
 use super::support::{model_json, Sandbox, CALL_BASH, ENDPOINT, KEY};
+use std::thread;
+use std::time::Duration;
 
 const VAR: &str = "OMMD_TRUST_WORKSPACE";
 
@@ -80,16 +82,26 @@ fn child_processes_do_not_inherit_the_variable() {
 fn background_session_inherits_run_trust() {
     let mut sb = untrusted();
     sb.env(VAR, "1");
-    let o = sb.run(&["--background", "-p", "hi"]);
-    assert!(sb.requests().contains(KEY), "stdout: {}\nstderr: {}", o.stdout, o.stderr);
+    let o = sb.run(&["--background", "hi"]);
+    wait_for_request(&sb, KEY, &o);
 
     let sb = untrusted();
-    let o = sb.run(&["--background", "--trust-workspace", "-p", "hi"]);
-    assert!(sb.requests().contains(KEY), "stdout: {}\nstderr: {}", o.stdout, o.stderr);
+    let o = sb.run(&["--background", "--trust-workspace", "hi"]);
+    wait_for_request(&sb, KEY, &o);
 
     let sb = untrusted();
-    sb.run(&["--background", "-p", "hi"]);
+    sb.run(&["--background", "hi"]);
     assert_eq!(sb.hits(), 0, "{}", sb.requests());
+}
+
+/// 等候背景工作階段送出首個請求（行程會卸離，parent 已退出）。
+fn wait_for_request(sb: &Sandbox, key: &str, o: &super::support::Output) {
+    assert_eq!(o.code, Some(0), "stdout: {}\nstderr: {}", o.stdout, o.stderr);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !sb.requests().contains(key) {
+        assert!(std::time::Instant::now() < deadline, "背景工作階段未送出請求\nstderr: {}", o.stderr);
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
 }
 
 /// `respawn` 重啟同一資料夾的工作階段時沿用信任；沒有單次信任的工作階段不會因此得到信任。
@@ -97,7 +109,8 @@ fn background_session_inherits_run_trust() {
 fn respawn_keeps_the_recorded_trust() {
     let mut sb = untrusted();
     sb.env(VAR, "1");
-    sb.run(&["--background", "-p", "hi"]);
+    let o = sb.run(&["--background", "hi"]);
+    wait_for_request(&sb, KEY, &o);
     let before = sb.hits();
     assert!(before > 0);
     sb.env(VAR, "0"); // 之後的命令本身不表示信任
