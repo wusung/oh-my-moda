@@ -3,7 +3,6 @@ use crate::commands::background::note_worker_conversation;
 use oh_my_moda_agent::tool::Tool;
 use oh_my_moda_cli::pricing::{model_cost, ModelUsage};
 use oh_my_moda_config::model_pricing::ModelPricing;
-use oh_my_moda_agent::subagent::definitions::{AgentsLoad, DEPRECATION_NOTICE};
 use std::sync::Arc;
 use serde_json::Value;
 
@@ -390,17 +389,13 @@ fn stream_json_init(session_id: &str, model_name: &str, agent: &Agent) -> serde_
 // --agents-file 的讀檔錯誤與 JSON 解析錯誤須在 stderr 顯示明確錯誤，並使 --print 以非零結束碼退出（AC-213-02／AC-213-03）；不再僅警告後繼續啟動。
 fn load_print_agent_types(agent: &mut Agent, agents: &Option<String>, agents_file: bool) {
     if let Some(agents_input) = agents {
-        match oh_my_moda_agent::subagent::definitions::load_agents(agents_input, agents_file, false) {
-            AgentsLoad::Loaded(defs) => {
-                for def in defs {
-                    agent.subagent_manager.register_agent_type(def);
-                }
-            }
-            AgentsLoad::Deprecated => eprintln!("{DEPRECATION_NOTICE}"),
-            AgentsLoad::Failed(e) => {
-                eprintln!("{}", e.render());
-                std::process::exit(1);
-            }
+        if !oh_my_moda_agent::subagent::definitions::apply_agents_load(
+            agent,
+            agents_input,
+            agents_file,
+            false,
+        ) {
+            std::process::exit(1);
         }
     }
 }

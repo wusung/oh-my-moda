@@ -30,22 +30,17 @@ pub(crate) async fn run(session_cmd: SessionCommands, args: Args, _mcp_config: M
     agent.system_prompt_append = args.append_system_prompt;
     agent.prompt_suggestions = args.prompt_suggestions;
 
-    // Load custom agent types from --agents（REQ-035：safe mode 忽略；無效時 exit 1）。
+    // Load custom agent types from --agents（REQ-035：safe mode 忽略；`--agents-file` 使用時
+    // 於 stderr 印一次 deprecation；無效時 exit 1）。
     if !args.safe_mode {
         if let Some(agents_input) = &args.agents {
-            match oh_my_moda_agent::subagent::definitions::load_agents(agents_input, args.agents_file, false) {
-                oh_my_moda_agent::subagent::definitions::AgentsLoad::Loaded(defs) => {
-                    for def in defs {
-                        agent.subagent_manager.register_agent_type(def);
-                    }
-                }
-                oh_my_moda_agent::subagent::definitions::AgentsLoad::Deprecated => {
-                    eprintln!("{}", oh_my_moda_agent::subagent::definitions::DEPRECATION_NOTICE);
-                }
-                oh_my_moda_agent::subagent::definitions::AgentsLoad::Failed(e) => {
-                    eprintln!("{}", e.render());
-                    std::process::exit(1);
-                }
+            if !oh_my_moda_agent::subagent::definitions::apply_agents_load(
+                &mut agent,
+                agents_input,
+                args.agents_file,
+                false,
+            ) {
+                std::process::exit(1);
             }
         }
     }

@@ -36,7 +36,7 @@ pub(crate) async fn run(subagent_cmd: SubagentCommands, args: Args, _mcp_config:
 
     match subagent_cmd {
         SubagentCommands::Create { agent: agent_type, isolation, agents, agents_file } => {
-            create::run(agent_type, isolation, agents, agents_file, &agent);
+            create::run(agent_type, isolation, agents, agents_file, args.safe_mode, &agent);
         }
         SubagentCommands::List => {
             list::run(&agent);

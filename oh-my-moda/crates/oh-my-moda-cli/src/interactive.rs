@@ -23,8 +23,6 @@ use background_review::Wake;
 use queued::Unit;
 use session_switch::{Current, Switch};
 use oh_my_moda_agent::code_review::background::BackgroundReviews;
-use oh_my_moda_agent::subagent::definitions::{AgentsLoad, DEPRECATION_NOTICE};
-
 /// REQ-249: welcome box (FR-249-02/03); no suggestion list (FR-249-04).
 pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str) {
     let ascii = oh_my_moda_agent::bullet_glyph() != "●";
@@ -248,17 +246,13 @@ fn load_custom_agent_types(agent: &mut Agent, args: &Args) {
         return;
     }
     if let Some(agents_input) = &args.agents {
-        match oh_my_moda_agent::subagent::definitions::load_agents(agents_input, args.agents_file, true) {
-            AgentsLoad::Loaded(defs) => {
-                for def in defs {
-                    agent.subagent_manager.register_agent_type(def);
-                }
-            }
-            AgentsLoad::Deprecated => eprintln!("{DEPRECATION_NOTICE}"),
-            AgentsLoad::Failed(e) => {
-                eprintln!("{}", e.render());
-                std::process::exit(1);
-            }
+        if !oh_my_moda_agent::subagent::definitions::apply_agents_load(
+            agent,
+            agents_input,
+            args.agents_file,
+            true,
+        ) {
+            std::process::exit(1);
         }
     }
 }

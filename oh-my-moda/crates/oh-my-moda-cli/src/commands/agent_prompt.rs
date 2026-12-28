@@ -2,7 +2,6 @@ use crate::*;
 use crate::commands::args::agent_prompt::AgentPromptArgs;
 
 use oh_my_moda_agent::subagent::AgentType;
-use oh_my_moda_agent::subagent::definitions::{AgentsLoad, DEPRECATION_NOTICE};
 
 /// Prompt an agent by name or label and print its response.
 ///
@@ -28,20 +27,17 @@ pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, _mcp_con
     agent.system_prompt_append = args.append_system_prompt;
     agent.prompt_suggestions = args.prompt_suggestions;
 
-    // Load custom agent types from --agents（REQ-035：safe mode 忽略；無效時 exit 1）。
+    // Load custom agent types from --agents（REQ-035：safe mode 忽略；`--agents-file` 使用時
+    // 於 stderr 印一次 deprecation；無效時 exit 1）。
     if !args.safe_mode {
         if let Some(agents_input) = &args.agents {
-            match oh_my_moda_agent::subagent::definitions::load_agents(agents_input, args.agents_file, false) {
-                AgentsLoad::Loaded(defs) => {
-                    for def in defs {
-                        agent.subagent_manager.register_agent_type(def);
-                    }
-                }
-                AgentsLoad::Deprecated => eprintln!("{DEPRECATION_NOTICE}"),
-                AgentsLoad::Failed(e) => {
-                    eprintln!("{}", e.render());
-                    std::process::exit(1);
-                }
+            if !oh_my_moda_agent::subagent::definitions::apply_agents_load(
+                &mut agent,
+                agents_input,
+                args.agents_file,
+                false,
+            ) {
+                std::process::exit(1);
             }
         }
     }

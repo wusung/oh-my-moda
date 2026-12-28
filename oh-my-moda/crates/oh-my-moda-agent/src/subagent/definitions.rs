@@ -3,6 +3,7 @@
 //! 純本地運算：不發網路請求（NFR-035-01）；錯誤訊息僅寫 stderr（NFR-035-02）。
 //! 對標 Claude Code `--agents` 的 record 格式與 `Invalid --agents configuration` 錯誤契約。
 
+use crate::Agent;
 use serde_json::{Map, Value};
 use std::env;
 use std::path::{Path, PathBuf};
@@ -51,6 +52,38 @@ pub fn load_agents(value: &str, is_file: bool, interactive: bool) -> AgentsLoad 
         Err(e) => return AgentsLoad::Failed(e),
     };
     validate_agents_json(&content)
+}
+
+/// 處理 `--agents`／`--agents-file` 載入結果（REQ-035：safe mode 由呼叫方判斷是否呼叫）。
+/// Loaded：逐一註冊代理；`--agents-file` 為 ommd 過渡期選項，使用時於 stderr 印一次
+/// `DEPRECATION_NOTICE`（OQ-1）；Deprecated：印一次 deprecation；Failed：印 render() 並回傳
+/// false，呼叫方據此以 1 結束（錯誤僅寫 stderr，NFR-035-02）。
+/// `--agents-file` 與舊格式同時出現時僅印一次 deprecation。
+pub fn apply_agents_load(
+    agent: &Agent,
+    value: &str,
+    is_file: bool,
+    interactive: bool,
+) -> bool {
+    match load_agents(value, is_file, interactive) {
+        AgentsLoad::Loaded(defs) => {
+            for def in defs {
+                agent.subagent_manager.register_agent_type(def);
+            }
+            if is_file {
+                eprintln!("{DEPRECATION_NOTICE}");
+            }
+            true
+        }
+        AgentsLoad::Deprecated => {
+            eprintln!("{DEPRECATION_NOTICE}");
+            true
+        }
+        AgentsLoad::Failed(e) => {
+            eprintln!("{}", e.render());
+            false
+        }
+    }
 }
 
 /// 讀取輸入內容；非行內 JSON 的值視為檔案路徑。
