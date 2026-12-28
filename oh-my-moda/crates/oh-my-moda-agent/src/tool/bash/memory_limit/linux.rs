@@ -17,8 +17,8 @@ use std::time::{Duration, Instant};
 const BUDGET: Duration = Duration::from_secs(2);
 /// 會話結束時停止 slice 的時限；超過就放棄等待，不讓 ommd 離開時卡住。
 const STOP_BUDGET: Duration = Duration::from_secs(3);
-/// slice 名稱前綴；清理舊 slice 時只看這個前綴。
-const PREFIX: &str = "ommd-tool-";
+/// slice 名稱前綴；清理舊 slice 時只看這個前綴。名稱不可含 `-`：systemd 會把 `-` 當成階層，多建上層 slice 且 revert 後仍留著。
+const PREFIX: &str = "ommd_tool_";
 
 /// 本會話的 slice 與程式路徑。
 pub struct Session {
@@ -43,7 +43,7 @@ pub fn disabled_reason() -> Option<String> {
 /// 會話結束時停止本會話的 slice（若已建立）。
 pub fn end() {
     if let Some(Some(session)) = SESSION.get() {
-        stop_and_revert(&session.systemctl, &session.slice, STOP_BUDGET);
+        stop_and_revert(&session.systemctl, &session.slice, Instant::now() + STOP_BUDGET);
     }
 }
 
@@ -86,13 +86,14 @@ fn report_exclude_list() {
 fn start(bytes: u64) -> Result<Session, String> {
     let systemd_run = find_program("systemd-run").ok_or("找不到 systemd-run")?;
     let systemctl = find_program("systemctl").ok_or("找不到 systemctl")?;
-    cleanup_stale(&systemctl);
     let id = uuid::Uuid::new_v4().simple().to_string();
-    let session = Session { systemd_run, systemctl, slice: format!("{PREFIX}{}-{}.slice", std::process::id(), &id[..8]) };
+    let session = Session { systemd_run, systemctl, slice: slice_name(std::process::id(), &id[..8]) };
     if let Err(reason) = probe(&session, bytes) {
-        stop_and_revert(&session.systemctl, &session.slice, STOP_BUDGET);
+        stop_and_revert(&session.systemctl, &session.slice, Instant::now() + STOP_BUDGET);
         return Err(reason);
     }
+    // 探測成功後才清理舊 slice；整個清理共用一個期限，不影響第一個命令的時限（NFR-191-05）。
+    cleanup_stale(&session.systemctl, Instant::now() + BUDGET);
     // 必須在任何 `register_pgid` 的 atexit 之前登記：atexit 後登記者先執行，所以先停背景命令、再停 slice。
     AT_EXIT.call_once(|| unsafe {
         libc::atexit(end_at_exit);
@@ -117,44 +118,59 @@ fn probe(session: &Session, bytes: u64) -> Result<(), String> {
 }
 
 /// 清理先前 ommd 異常結束留下的 slice：名稱前綴相符、所屬 PID 已不存在、且沒有行程。其他 unit 不碰。
-fn cleanup_stale(systemctl: &Path) {
+/// `deadline` 是整個清理共用的期限；到期就停止，剩下的留給下次啟用。
+fn cleanup_stale(systemctl: &Path, deadline: Instant) {
     let mut list = sensitive_command(systemctl);
-    list.args(["--user", "list-units", "--all", "--type=slice", "--plain", "--no-legend", "--no-pager", "ommd-tool-*.slice"]);
-    let Ok(text) = run_within(list, Instant::now() + BUDGET) else { return };
+    list.args(["--user", "list-units", "--all", "--type=slice", "--plain", "--no-legend", "--no-pager", "ommd_tool_*.slice"]);
+    let Ok(text) = run_within(list, deadline) else { return };
     for unit in text.lines().filter_map(|line| line.split_whitespace().next()) {
+        if Instant::now() >= deadline {
+            return;
+        }
         let Some(pid) = slice_pid(unit) else { continue };
-        if Path::new(&format!("/proc/{pid}")).exists() || !cgroup_empty(systemctl, unit) {
+        if Path::new(&format!("/proc/{pid}")).exists() || !cgroup_empty(systemctl, unit, deadline) {
             continue;
         }
-        stop_and_revert(systemctl, unit, STOP_BUDGET);
+        stop_and_revert(systemctl, unit, deadline);
     }
 }
 
-/// `ommd-tool-<pid>-<rand>.slice` 的 PID。
-pub(super) fn slice_pid(unit: &str) -> Option<u32> {
-    unit.strip_prefix(PREFIX)?.strip_suffix(".slice")?.split('-').next()?.parse().ok()
+/// slice 名稱 `ommd_tool_<pid>_<rand>.slice`。
+pub(super) fn slice_name(pid: u32, rand: &str) -> String {
+    format!("{PREFIX}{pid}_{rand}.slice")
 }
 
-/// slice 內沒有行程：沒有 cgroup、或 `cgroup.procs` 為空或已不存在。讀取失敗時視為仍有行程。
-fn cgroup_empty(systemctl: &Path, unit: &str) -> bool {
+/// `ommd_tool_<pid>_<rand>.slice` 的 PID。
+pub(super) fn slice_pid(unit: &str) -> Option<u32> {
+    unit.strip_prefix(PREFIX)?.strip_suffix(".slice")?.split('_').next()?.parse().ok()
+}
+
+/// slice 內沒有行程。行程在 slice 底下的 scope 裡，所以看 `cgroup.events` 的 `populated` 行（slice 本身的 `cgroup.procs` 為空）。
+/// 沒有 cgroup 或檔案不存在視為空；其他讀取錯誤視為仍有行程。
+fn cgroup_empty(systemctl: &Path, unit: &str, deadline: Instant) -> bool {
     let mut show = sensitive_command(systemctl);
     show.args(["--user", "show", "-p", "ControlGroup", "--value", unit]);
-    let Ok(text) = run_within(show, Instant::now() + BUDGET) else { return false };
+    let Ok(text) = run_within(show, deadline) else { return false };
     let path = text.trim();
     if path.is_empty() {
         return true;
     }
-    match std::fs::read_to_string(format!("/sys/fs/cgroup{path}/cgroup.procs")) {
-        Ok(procs) => procs.trim().is_empty(),
+    match std::fs::read_to_string(format!("/sys/fs/cgroup{path}/cgroup.events")) {
+        Ok(events) => events_say_empty(&events),
         Err(e) => e.kind() == std::io::ErrorKind::NotFound,
     }
 }
 
-fn stop_and_revert(systemctl: &Path, slice: &str, budget: Duration) {
+/// `cgroup.events` 內容是否有 `populated 0` 一行。沒有這一行（含空字串）不算空。
+pub(super) fn events_say_empty(events: &str) -> bool {
+    events.lines().any(|line| line.trim() == "populated 0")
+}
+
+fn stop_and_revert(systemctl: &Path, slice: &str, deadline: Instant) {
     for action in ["stop", "revert"] {
         let mut cmd = sensitive_command(systemctl);
         cmd.args(["--user", action, slice]);
-        let _ = run_within(cmd, Instant::now() + budget);
+        let _ = run_within(cmd, deadline);
     }
 }
 

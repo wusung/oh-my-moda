@@ -72,3 +72,9 @@ fn end_linux() {
 
 #[cfg(not(target_os = "linux"))]
 fn end_linux() {}
+
+/// 本會話的 slice 名稱；未啟用時為 `None`。
+#[cfg(target_os = "linux")]
+pub fn current_slice() -> Option<String> {
+    linux::session().map(|session| session.slice.clone())
+}
