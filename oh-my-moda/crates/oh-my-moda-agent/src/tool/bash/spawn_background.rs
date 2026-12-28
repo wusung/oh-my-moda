@@ -93,7 +93,8 @@ fn start_output(child: &mut Child, file: SharedFile, pgid: u32, output_limit_byt
     let shared = Shared::new(pgid, task_id.to_string(), Limits::default(), output_limit_bytes);
     let out = pipes::slot(Sink::File(Arc::clone(&file)));
     let err = pipes::slot(Sink::File(file));
-    let _ = pipes::start_pumps(child, out, err, &shared);
+    // 背景的讀取 task 不隨任何 future 結束：解除守衛（若直接 drop 會 abort 讀取 task）。
+    pipes::start_pumps(child, out, err, &shared).release();
 }
 
 /// 根據是否有 session 目錄決定輸出檔路徑並建立父目錄（目錄 0700；lead 督導 10）。

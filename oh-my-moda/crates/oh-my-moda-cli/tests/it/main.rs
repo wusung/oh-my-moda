@@ -262,6 +262,7 @@ mod sa173_gate_warning;
 mod sa180_classifier_model;
 mod sa184_ommd_naming;
 mod sa191_seg1_gaps;
+mod sa191_seg2_sandbox;
 mod sa197_scratchpad_lifecycle;
 mod sa201_paste_collapse;
 mod sa202;
