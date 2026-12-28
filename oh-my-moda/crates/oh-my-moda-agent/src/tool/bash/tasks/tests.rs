@@ -175,6 +175,7 @@ fn group_one_and_zero_are_never_signalled() {
     assert!(!proc_group::is_running(0));
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn stop_of_exited_entry_sends_no_signal() {
     use std::os::unix::process::CommandExt as _;

@@ -64,10 +64,6 @@ fn start_background(tui: &mut Tui, sandbox: &Sandbox) -> i32 {
     pid
 }
 
-fn menu_open(tui: &Tui) -> bool {
-    tui.screen().rows().iter().any(|r| r.contains(MENU_TITLE))
-}
-
 /// Esc 關閉選單：背景命令仍在、之後輸入的文字不少字。
 #[test]
 fn esc_closes_menu_and_keeps_background_and_input() {
@@ -79,7 +75,8 @@ fn esc_closes_menu_and_keeps_background_and_input() {
     tui.send("/tasks\r");
     tui.wait_for(MENU_TITLE);
     tui.send("\x1b");
-    wait_until("選單關閉", || !menu_open(&tui));
+    // 選單的標題列不會被清掉；關閉後 /tasks 的輸出為「已關閉。」。
+    tui.wait_for("已關閉。");
     assert!(alive(pid), "Esc 取消後背景命令不得停止");
 
     tui.send("abc");
@@ -141,6 +138,8 @@ fn stop_after_command_ended_reports_not_stopped() {
     tui.send("x");
     tui.wait_for(STOP_QUESTION);
     wait_until("命令自行結束", || !alive(pid));
+    // pid 消失後 ommd 還要一點時間才把狀態改成已結束；立刻按 Enter 會走到真的停止。
+    std::thread::sleep(Duration::from_millis(500));
     tui.send("\r");
     tui.wait_for("未停止：命令在確認前已結束");
     assert!(
