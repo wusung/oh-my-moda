@@ -43,3 +43,5 @@ D-110: stream-json 在重試前送出 system/api_retry 事件（REQ-168 FR-168-2
 
 未做：`usage_limit`（SA-168）、subagent 重試進度（D-111）。
 TASKPR OPEN
+
+**已合入：** PR #915 0bffea841bbfa0c6e6d938e3ee714f3ec08e444a（pr_merge.py）

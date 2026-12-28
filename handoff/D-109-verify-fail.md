@@ -41,3 +41,27 @@ CLI（`C/oh-my-moda-cli/tests/it/`，新檔並登記 `main.rs`）：
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-109` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+### lead 補充（2026-12-28 10:55）：D-110 已合入，本分支與 main 有 2 個檔衝突
+**重推 PR 前要解衝突：** 先 commit 自己的修改，再於 worktree 執行 `git merge main`（不 rebase）。兩邊的行為都要保留：
+1. `oh-my-moda/crates/oh-my-moda-agent/src/loop_/interrupted.rs`：採用 main 的寫法，並保留 D-109 的過濾條件：
+   ```rust
+   let session = self.event_model.is_some().then(|| self.session_id.clone()); // D-110：只有主對話會設 event_model
+   let mut on_raw = |raw: Value| {
+       observe(&raw);
+       // 內部重送事件不得出現在 stream-json（D-109）。
+       if include_partial && raw["type"].as_str() != Some("_internal_retrying") {
+           sink(json!({"type": "stream_event", "event": raw}));
+       }
+   };
+   let request = model.generate_with_events(formatted_prompt, Some(tools), &mut on_raw);
+   crate::retry_event::main_request(session, request).await
+   ```
+2. `oh-my-moda/crates/oh-my-moda-model/src/retry.rs`：兩個 `use` 都保留；另一處為：
+   ```rust
+   let sent_at = Instant::now();
+   let AttemptError { error, output, preserved } = match attempt.send().await {
+   ```
+   確認 `attempt.on_retry()` 仍在 `notice::send` 之前，`let waited = sent_at.elapsed();` 也還在。
+
+合併後跑 `d106_default_retry`、`d110_api_retry_event`、`d109_fr168_28_preserve`，三組都要通過。stream-json 重試時現在會多一行 `system/api_retry`，AC-168-36 的測試要把它算進去。
