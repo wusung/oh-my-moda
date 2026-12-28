@@ -107,7 +107,8 @@ fn e9_disable_keeps_the_running_session_and_new_sessions_skip_it() {
     let out = env.command().env("OMMD_TRUST_WORKSPACE", "1").args(["plugin", "install", root.to_str().unwrap()]).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
 
-    let disable = format!("{} plugin disable e9d", env!("CARGO_BIN_EXE_ommd"));
+    // 登錄名稱：本機路徑安裝以目錄名稱為 InstalledPlugin.name（manifest 的 name 只用於顯示與 hook 來源）。
+    let disable = format!("{} plugin disable e9-disable-plugin", env!("CARGO_BIN_EXE_ommd"));
     let registry = env.path("home/.ommd/plugins/registry.json");
     let (got, requests) = scripted(&env, &[], vec![bash("t1", &disable), bash("t2", "true"), say("done")]);
     assert_eq!(got.code, Some(0), "{}", got.stderr);
