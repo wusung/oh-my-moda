@@ -76,3 +76,5 @@ d4091591a SA-191: 依 lead 督導修正（第 1、2、6、10、11、12、13 點�
 94a55d93a SA-191: Bash 背景執行骨架（第 1 段）
 
 TASKPR OPEN
+
+**暫緩合併：** lead 2026-12-28：整合測試共用全域註冊表會互相停掉命令，main 的 CI 會時好時壞，見 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-191-verify-fail.md。解除條件：只改測試後重推、CI 通過，由 lead 核對後刪除本行。
