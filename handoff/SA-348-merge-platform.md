@@ -58,3 +58,5 @@
 見上方規格（REQ-311 FR-311-24、FR-311-26、AC-311-03、AC-311-20）。第 1 段只驗證 hook 檢查，不驗證執行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #937 0cb9e1180f5b9601a50123b9ac420cf189130ae4（pr_merge.py）

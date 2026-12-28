@@ -64,3 +64,41 @@ let run = Box::pin(tasks::with_subagent_starter(
 - `run_subagent` 仍須 ≤ 100 行，module_lint 須 OK。
 
 **重推前的測試（全部 QUICK PASS）：** `quick_test.py test oh-my-moda-agent d293_`、`test oh-my-moda-agent subagent`、`test oh-my-moda-agent sa191_`（3 次）。
+
+## 重驗：PR #939 CI FAIL（run 52379627706）（head 242abbb424d55be67d916a0496418c53e753d1c3）
+**來源：** 任務分支 `SA-191-swe-20262560` 的 PR #939 CI FAIL（run 52379627706）（head 242abbb424d55be67d916a0496418c53e753d1c3），PR https://github.com/wusung/oh-my-moda/pull/939
+**失敗項目**：CI FAIL（run 52379627706）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 2 sa093_sandbox_fs::no_process_survives,sa314_bash_output::timeout_leaves_nothing_behind run=52379627706 base=52275598729
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-191` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+### lead 裁決（2026-12-29，針對 PR #939 head `242abbb42` 的 CI FAIL，以本節為準）
+
+**產品程式碼不要改。** 兩個都是測試前提過時：裁決 1 之後，前景逾時會移入背景，不再終止命令。`-p` 印出回答後會等主對話的背景命令結束，最長 10 分鐘（REQ-191 FR-191-03、04）。所以 ommd 等 `sleep` 超過測試的 60 秒是規格行為。
+
+**工作位置：** worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-191-swe-20262560`，分支 `SA-191-swe-20262560`。不要用第 3 段的 worktree `SA-191-swe-20262570`，那裡有另一個 swe 在工作。
+
+**1. `crates/oh-my-moda-cli/tests/it/sa314_bash_output.rs` 的 `timeout_leaves_nothing_behind`**
+- `Env` 多加 `.var("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1")`，斷言全部保留。
+- 註解改為：停用背景任務時，逾時照舊停止，沒有殘留。
+
+**2. `crates/oh-my-moda-cli/tests/it/sa093_sandbox_fs.rs` 的 `no_process_survives`**
+- 第一部分（`3{id}.1`）的 `env` 多加 `.var("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1")`，斷言保留。第二、三部分不動。
+- 新增測試 `migrated_command_leaves_no_process`，驗證沙箱中逾時移入背景的命令，在 ommd 收到訊號後沒有殘留。寫法比照第三部分：
+  - 第一行 `require_bwrap!("migrated_command_leaves_no_process");`。
+  - 標記用 `4{id}.1`，避免和其他測試重複；命令 `setsid sleep <標記> & sleep <標記>`（第一個詞是 `setsid`，才會移入背景）。
+  - `env` 為 `enabled().var("OMMD_BASH_TIMEOUT_SECS", "1")`，以 `env.spawn(&["-p", "go"], …)` 啟動。
+  - 等 `ommd.stdout()` 含 `DONE`（回答已印出，ommd 正在等背景命令），先斷言 `processes(&format!("sleep {標記}"))` **不是空的**，證明命令確實被移入而非停止。
+  - 送 `libc::SIGTERM`、`ommd.wait()`，再斷言行程消失。
+- 檔案不可超過 800 行；若超過，把新測試放到新檔 `tests/it/sa191_seg2_sandbox_exit.rs` 並在 `tests/it/main.rs` 依字母序登記。
+
+**3. 若新測試失敗**（ommd 結束後仍有 `sleep`），那才是產品缺陷：不要改斷言，把輸出貼到 Reply，由 lead 裁決。
+
+**測試（GitHub，都要 QUICK PASS）：** `quick_test.py test oh-my-moda-cli no_process`、`test oh-my-moda-cli timeout_leaves_nothing_behind`、`test oh-my-moda-cli sa191_`。
+沙箱測試在 quick runner 可能因缺 bwrap／socat 而略過：略過就在 Reply 寫「未驗證」，由完整 CI 判定。
+
+**交付：** 筆記 `docs/notes/swe/SA-191.md` 加一節 → `module_lint.py` OK → commit（`SA-191:` 開頭）→ `task_pr.py open SA-191` 重推。PR 說明的 U8 補上這兩個改動的測試與原因。

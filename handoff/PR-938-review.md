@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-938-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 90b7ab60d5a2fc10d7ef12b5587636e3c69de0cc
+**Review：** PASS
+
+SA-333（PR #938）實作符合 AC-304-02/05/10/11/12、FR-304-13 與 AC-304-21（FR-304-19 B）：`git status` 等唯讀子命令免詢問執行；寫入類子命令（commit、push…）仍詢問；`acceptEdits` 下 `.git/config` 的 read/edit/write/touch/echo > 不自動核准；`auto` 模式 `git status` 不送分類器而 `git commit` 送；Bash 子程序（前景與背景）設定 `GIT_OPTIONAL_LOCKS=0` 且不覆寫既有值；`Read` 路徑規則下，會印出內容的 git 形式依路徑範圍判定，整個 repo 範圍可能重疊規則時詢問。測試以單元（readonly/tests）、端對端（sa333_、d172_）與窮舉 fuzz（sa333_git_fuzz，真實 repo）覆蓋，CI：`--lib readonly` 100/0、sa333_ 8/0、d172_ 21/0、`oh-my-moda-agent --lib bash` 76/0，均綠燈。自動檢查無巢狀目錄、備份/暫存檔、衝突標記、scripts/hooks/.claude/.github/AGENTS.md 改動或憑證；crates/ 外無 .rs 檔。
+
+**備註：**
+- AC-304-21 規格原文 `git grep a -- src` 與 FR-304-19 矛盾，lead 於 2026-12-29 裁決：以 FR 為準，`git grep a -- src` 改列詢問、`git grep a -- src/a.rs` 改列放行；程式碼與 `git_reads.rs` 測試一致，僅規格文字由 lead 另行修訂，不列為 FAIL。
+- 設計決策已於 docs/notes/swe/SA-333.md 披露：`--` 之前只有 HEAD/HEAD^/HEAD~N 不算整個 repo（標籤與分支名稱算，可能多問為可接受過度詢問）；`--` 之後的 `-x` 一律拒絕；cat-file 與 stash show 的 `--` 之後也拒絕；GIT_ 環境變數僅放行 GIT_AUTHOR_*/GIT_COMMITTER_* 與 GIT_ASKPASS/GIT_EDITOR/GIT_OPTIONAL_LOCKS/GIT_PAGER/GIT_SEQUENCE_EDITOR/GIT_TERMINAL_PROMPT，其餘拒絕。
+- 反證 commit `46d25031b` 期間的 2 個測試失敗屬預期，已以 `213562c10` 復原，HEAD 與 `49b4482b0` 相同；該失敗不作為 FAIL 理由（CI 於該 head 已顯示綠燈）。
+- `git show --stat HEAD:.env` 等「不印出內容」形式在 deny `Read(./.env)` 下被歸為詢問：因版本引數 `HEAD:.env` 使讀取範圍可能涵蓋 `.env`（可能重疊即不放行），符合 FR-304-19 與 CI 結果，屬設計取捨。
+- docs/usage.md 已標示「這不是安全邊界」並指向 Bash 沙箱，符合 FR-304-19 要求。

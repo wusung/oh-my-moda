@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-913-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** b3453cd17bf1b6f412c4c5ff74b9386294c68553
+**Review：** PASS
+
+任務 D-109（PR #913）實作 REQ-168 C 節（FR-168-27／28，AC-168-34～40）斷線保留與重送。已讀完 checks.md、files.txt、D-109 合併單與全部兩段 diff。核對結果：以 `Output::Started`（任一區塊已完成：文字、thinking、tool_use）為不重送門檻（sse.rs `completed_blocks`、retry.rs `Output::PartialText`、budget.rs 僅連線中斷才重送 PartialText）；`Output::Started` 且連線中斷時以 `preserved_output_of` 保留已完成區塊與部分文字、`interruption_notice` 產生通知，不重送亦不切換 fallback（loop_.rs `generate_with_preserved`／`handle_preserved_or_error`，sse_end.rs `is_interruption`）；部分文字無區塊完成時僅連線中斷重送，被捨棄的部分文字不進入 messages 與 session 檔（loop_/preserved.rs、agent/cli d109 ac34 測試）；收到 `stop_reason` 後才中斷視為完整回應，不重送、不通知（sse.finish、AC-168-40、d109_completed_response）；`-p` 文字-only 自動續寫最多 3 次，用完以 `InterruptedOutput` 將最後一段文字印 stdout、通知印 stderr、非零結束（default.rs `print_failure`；default.rs::run 241→230 並同步 scripts/module-baseline.json）；互動模式以 `_internal_retrying`→`Restarted` 印 `(connection lost; response restarted)`，stream-json 不輸出該內部事件（live_reply observe／interrupted.rs on_raw，AC-168-35）。新增 d109 IT/pty 測試（agent 與 cli 各一支）與 sse_end、budget、live_reply 單元測試；CI 在 head b3453cd17 皆 PASS（含 agent --lib live_reply 重跑 52378360290），反證用 restart() 還原 commit 已互相抵銷。無與任務無關的改動、無備份／暫存檔、無衝突標記、無 crates/ 外非編譯的 .rs、無憑證；docs/notes/swe/D-109.md 為任務筆記，屬任務相關。
+
+備註：
+- `-p`／subagent 路徑在「已完成 tool_use 斷線後續寫」時，`show_preserved_notice` 僅於 `tool_events_visible`（互動模式 eprintln）顯示斷線通知（loop_.rs:303、loop_/preserved.rs:547-553）；`-p` 該時點不印 `Connection lost mid-response`，通知僅在續寫用完（AC-168-39）才出現。AC-168-37「並顯示」的適用模式未明確，視為設計取捨而非缺陷；若 lead 要求 `-p` 亦印，補於 CLI 失敗輸出路徑。
+- `handle_text_only_preserved` 互動分支僅於 `extend_shown` 命中時 `println!` 通知（loop_/preserved.rs:537-539），記錄不命中時通知不印，屬邊界情況。
+- part-01.diff 材料在 scripts/module-baseline.json 結尾處截斷（缺少相同 context 的結尾行），不影響判定；變動行 `default.rs::run` 241→230 已完整看到。
