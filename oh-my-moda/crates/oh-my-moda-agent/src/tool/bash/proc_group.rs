@@ -14,7 +14,7 @@ use super::output::Finished;
 use std::io;
 use std::process::Stdio;
 use std::sync::atomic::AtomicU64;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::io::AsyncRead;
 use tokio::process::{Child, Command};
 
@@ -136,6 +136,10 @@ impl Drop for TreeGuard {
 
 #[cfg(unix)]
 fn signal_group(pgid: u32, sig: libc::c_int) -> bool {
+    // killpg(1) 等於 kill(-1)：會送給使用者的所有行程；0 是自己的群組。兩者都不送。
+    if pgid <= 1 {
+        return false;
+    }
     // SAFETY: killpg 只送訊號，不涉及記憶體；pgid 來自本程序剛 spawn 的子程序。
     unsafe { libc::killpg(pgid as libc::pid_t, sig) == 0 }
 }
@@ -146,6 +150,72 @@ pub(super) fn is_running(pgid: u32) -> bool {
     signal_group(pgid, 0)
 }
 
+/// 以行程群組為單位停止：SIGTERM → 寬限 [`GRACE`] → SIGKILL。只查詢 killpg，不需持有 Child。
+#[cfg(unix)]
+pub(super) async fn stop_group(pgid: u32) {
+    if pgid == 0 {
+        return;
+    }
+    signal_group(pgid, libc::SIGTERM);
+    let deadline = Instant::now() + GRACE;
+    while Instant::now() < deadline {
+        if !signal_group(pgid, 0) {
+            return;
+        }
+        tokio::time::sleep(POLL).await;
+    }
+    if signal_group(pgid, 0) {
+        signal_group(pgid, libc::SIGKILL);
+    }
+}
+
+/// 對多個行程群組共用一次寬限停止：先全部送 SIGTERM，共用 [`GRACE`] 等待，
+/// 還在的送 SIGKILL。避免逐群組等待導致離開時間過長。
+#[cfg(unix)]
+pub(super) async fn stop_groups(pgids: &[u32]) {
+    let pids: Vec<u32> = pgids.iter().filter(|&&p| p != 0).copied().collect();
+    if pids.is_empty() {
+        return;
+    }
+    // 先全部送 SIGTERM
+    for &pid in &pids {
+        let _ = signal_group(pid, libc::SIGTERM);
+    }
+    // 共用一次 GRACE 等待
+    let deadline = Instant::now() + GRACE;
+    while Instant::now() < deadline {
+        let all_done = pids.iter().all(|&pid| !signal_group(pid, 0));
+        if all_done {
+            return;
+        }
+        tokio::time::sleep(POLL).await;
+    }
+    // 還在的送 SIGKILL
+    for &pid in &pids {
+        if signal_group(pid, 0) {
+            let _ = signal_group(pid, libc::SIGKILL);
+        }
+    }
+}
+
+/// Windows：對多個 PID 各送一次 taskkill。
+#[cfg(windows)]
+pub(super) async fn stop_groups(pgids: &[u32]) {
+    let pids: Vec<u32> = pgids.iter().filter(|&&p| p != 0).copied().collect();
+    if pids.is_empty() {
+        return;
+    }
+    for &pid in &pids {
+        let _ = taskkill(pid).status();
+    }
+}
+
+/// Windows：對單一行程群組（PID）送 taskkill 做一次。
+#[cfg(windows)]
+pub(super) async fn stop_group(pgid: u32) {
+    let _ = taskkill(pgid).status();
+}
+
 /// Windows 沒有行程群組，無從得知。
 #[cfg(not(unix))]
 pub(super) fn is_running(_pgid: u32) -> bool {
@@ -153,7 +223,7 @@ pub(super) fn is_running(_pgid: u32) -> bool {
 }
 
 #[cfg(unix)]
-async fn terminate_tree(pgid: u32, child: &mut Child) {
+pub(super) async fn terminate_tree(pgid: u32, child: &mut Child) {
     signal_group(pgid, libc::SIGTERM);
     let deadline = tokio::time::Instant::now() + GRACE;
     loop {
@@ -177,7 +247,7 @@ fn kill_tree_now(pgid: u32) {
 }
 
 #[cfg(windows)]
-async fn terminate_tree(pid: u32, child: &mut Child) {
+pub(super) async fn terminate_tree(pid: u32, child: &mut Child) {
     let _ = taskkill(pid).status();
     let _ = tokio::time::timeout(GRACE, child.wait()).await;
     let _ = child.start_kill();

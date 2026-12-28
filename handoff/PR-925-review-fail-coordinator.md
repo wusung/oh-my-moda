@@ -41,3 +41,5 @@ CI `scripts-e2e` 失敗原因：`scripts/tests/test_wt_in_use.py:21` 用了 `sys
 本地驗證：test_wt_in_use.py 5 OK；test_pr_policy Paths.test_no_sys_path_insert_front OK；bash -n 與 py_compile 皆通過；bash_lint BASH-LINT OK。
 
 已以 pr-open.sh 重推 PR #925（新 head 4d3586ceb），請推進器重開 review tab 審查新 head。
+### 狀態（2026-12-28）
+**Done：** PR #925（`pr/swe-fix-ommd-worktree`，head `4d3586ceb`）已重推，兩項 rc 倒置缺陷與 `sys.path.insert`→`append` 修正均已 commit 並驗證（test_wt_in_use.py 5 OK、bash_lint OK、bash -n OK）。等待 推進器 10b-pr 重開 review tab 審查新 head；PASS+auto 後由 platform `pr-merge.sh` 合入 main。coordinator 無須再作，不自行 gh pr merge。

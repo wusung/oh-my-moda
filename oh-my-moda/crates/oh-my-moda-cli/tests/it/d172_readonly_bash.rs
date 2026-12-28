@@ -86,7 +86,7 @@ fn commands_that_write_or_leave_the_directory_are_refused() {
         "ls && touch z", "ls; rm a.txt", "ls | tee z", "ls $(touch z)", "ls `touch z`", "ls \"$(touch z)\"", "ls &touch z", "ls\ntouch z",
         "find . -name a.txt -delete", "sort a.txt -oz", "sort --outp=z a.txt", "sed -n 's/L/x/w z' a.txt", "ls | sed 's/a/touch z/e'", "date --s=1",
         "ls > z", "echo x >> a.txt", "cat ../secret.txt", "cat ~/secret.txt", "cat link", "cat *", "cat < ../secret.txt", "grep --file=../secret.txt a.txt",
-        "cd sub && cat ../../secret.txt", "strings @opts", "git status", "echo $'a'", "ls \\\n-l", "[[ -f a.txt && 1 -lt 2 ]] && ls",
+        "cd sub && cat ../../secret.txt", "strings @opts", "git commit -m x", "echo $'a'", "ls \\\n-l", "[[ -f a.txt && 1 -lt 2 ]] && ls",
         "[[ -n $(touch pwn) ]]", "[[ 'a[$(touch pwn)]' -eq 0 ]]", "[[ a == a ]] > f", "[ -v 'a[$(touch pwn)]' ]", "PATH=. ls",
     ];
     refused(&run(&env, json!({}), &[], &commands), &commands);

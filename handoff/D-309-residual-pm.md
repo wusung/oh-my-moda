@@ -25,3 +25,6 @@
 - 註：殘項，D-309 PR #930 e37851c44 已合入，主項目核對通過，殘項不值得再 Redo
 
 **Done：** db8b531d8b87aca4c001819249de93e2c2be8a52（新 ID：D-310）
+
+### lead 部署後實測（2026-12-28 23:45，部署版 `2cb49a75a`，已含 PR #930）
+以 `/home/ubuntu/Workspace/oh-my-moda/handoff/backup/D-192/lead-reset-check.sh` 在隔離沙盒執行：只移除使用者檔的 `autoMode`、權限 600 保留、managed 與 `--settings` 檔不變、無區段時不改檔、YAML 有註解時拒絕且不改檔、專案設定 JSON 損壞時拒絕、符號連結保留，全部符合預期。本單所列殘項未在此次測試範圍。

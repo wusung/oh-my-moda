@@ -29,3 +29,7 @@
 - 遇到需求不清楚：寫在 Reply 後停下，不自行擴大範圍。
 
 **Done when:** PR #913 以新 head 重推，QUICK PASS 三行與逐點回覆都在 Reply。
+
+### coordinator 結案（2026-12-28 21:52）
+使用者要求停止 opencode，本單不再執行。進度停在 commit `1a2b32dd1`（20:55），尚未重推 PR #913；後續由 lead 指派。
+**Done：1a2b32dd1（未完成，轉回 lead）**
