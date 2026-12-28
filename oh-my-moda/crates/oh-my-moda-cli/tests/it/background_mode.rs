@@ -174,43 +174,90 @@ fn bg_returns_quickly_with_slow_stub() {
     });
 }
 
-/// AC-036-02：衝突檢查早於信任判定，受信任與未信任資料夾皆先報衝突（結束碼 1）。
+/// AC-036-02：衝突檢查早於信任判定。4 種寫法 × 受信任／未信任，結束碼 1、
+/// stdout 為空、無新紀錄、模型請求 0。
 #[test]
 fn bg_and_print_conflict_before_trust_trusted_and_untrusted() {
-    // OMMD_TRUST_WORKSPACE=1（受信任）與 unset（未信任）皆先檢查衝突。
+    let styles = [
+        vec!["--bg", "-p", "hi"],
+        vec!["-p", "hi", "--bg"],
+        vec!["--background", "--print", "hi"],
+        vec!["--bg", "-p", "--output-format", "json", "hi"],
+    ];
     for env_trust in ["1", ""] {
-        let mut cmd = ommd();
-        if env_trust == "1" {
-            cmd.env("OMMD_TRUST_WORKSPACE", "1");
-        } else {
-            cmd.env_remove("OMMD_TRUST_WORKSPACE");
+        for args in styles.iter() {
+            let mut sb = crate::d114_support::Sandbox::new();
+            if env_trust == "1" {
+                sb.env("OMMD_TRUST_WORKSPACE", "1");
+            }
+            let before = sb.records().len();
+            let output = sb.run(args);
+            assert_eq!(
+                output.code,
+                Some(1),
+                "OMMD_TRUST_WORKSPACE={env_trust} {args:?}: 應失敗"
+            );
+            assert!(
+                output.stdout.is_empty(),
+                "OMMD_TRUST_WORKSPACE={env_trust} {args:?}: stdout 應為空"
+            );
+            let stderr = output.stderr;
+            assert!(
+                stderr.contains("--bg and --print conflict"),
+                "OMMD_TRUST_WORKSPACE={env_trust} {args:?}: stderr 缺少衝突訊息：{stderr}"
+            );
+            assert_eq!(sb.records().len(), before, "衝突時不得建立新紀錄");
+            assert_eq!(sb.hits(), 0, "模型請求應為 0");
         }
-        let output = cmd.args(["--bg", "-p", "hi"]).output().unwrap();
-        assert_eq!(
-            output.status.code(),
-            Some(1),
-            "OMMD_TRUST_WORKSPACE={env_trust}: 應失敗"
-        );
-        assert!(output.stdout.is_empty(), "OMMD_TRUST_WORKSPACE={env_trust}: stdout 應為空");
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(
-            stderr.contains("--bg and --print conflict"),
-            "OMMD_TRUST_WORKSPACE={env_trust}: stderr 缺少衝突訊息：{stderr}"
-        );
     }
 }
 
-/// AC-036-10：`--bg -- "-p"` 以 `"-p"` 為 prompt，正常建立（不與 --print 衝突）。
+/// AC-036-10：`--bg -- "-p"` 以 `"-p"` 為 prompt，正常建立；stub 收到的 prompt 為 `-p`。
 #[test]
 fn bg_double_dash_minus_p_is_prompt() {
-    let output = ommd().args(["--bg", "--", "-p"]).output().unwrap();
-    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
-    let stdout = String::from_utf8_lossy(&output.stdout);
+    let sb = crate::d114_support::Sandbox::new();
+    let output = sb.run(&["--bg", "--", "-p"]);
+    assert!(output.code.is_some_and(|c| c == 0), "stderr: {}", output.stderr);
+    let stdout = output.stdout;
     let re = Regex::new(r"(?m)^backgrounded · [0-9a-f]{8}$").unwrap();
+    assert!(re.is_match(&stdout), "``--bg -- '-p'`` 應正常建立：{stdout}");
+    // 等 stub 收到請求，驗證 prompt 為 `-p`
+    let count = sb.wait_slow_requests("背景工作階段送出請求", 0);
+    assert_eq!(count, 1, "SLOW 請求數：{}", count);
+    let requests = sb.requests();
     assert!(
-        re.is_match(&stdout),
-        "``--bg -- '-p'`` 應正常建立：{stdout}"
+        requests.iter().any(|r| r.contains("\"-p\"")),
+        "stub 請求應含 -p prompt：{requests:?}"
     );
+    sb.release();
+    crate::d114_support::wait_for("工作階段結束", || {
+        sb.records().iter().any(|r| !r["exit_code"].is_null())
+    });
+}
+
+/// FR-036-07：沒有 prompt 的工作階段，attach 後可輸入第一個 prompt。
+#[test]
+fn idle_session_attach_sends_prompt() {
+    use crate::d114_support::pty::{Pty, ENTER};
+    let sb = crate::d114_support::Sandbox::new();
+    let output = sb.run(&["--bg"]);
+    assert!(output.code.is_some_and(|c| c == 0), "stderr: {}", output.stderr);
+    let stdout = output.stdout;
+    let re = Regex::new(r"(?m)^backgrounded · ([0-9a-f]{8}) \\(idle — send a prompt to start\\)$").unwrap();
+    let caps = re.captures(&stdout).expect("idle line：{stdout}");
+    let id = &caps[1];
+    // 驗證會話被列出
+    let agents = sb.run(&["agents"]);
+    assert!(agents.stdout.contains(id), "agents 輸出應含 {id}：{}", agents.stdout);
+    // Attach 並輸入第一個 prompt
+    let mut pty = Pty::start(&sb, &["attach", id]);
+    pty.wait_text("Type /help");
+    pty.send(b"hello from attach\n");
+    pty.wait_text("hello from attach");
+    pty.send(ENTER);
+    // 工作階段應送出請求
+    crate::d114_support::wait_for("attach 後送出請求", || sb.hits() > 0);
+    sb.release();
 }
 
 /// AC-036-03：`--worktree x --bg -p hi` 衝突（與 -p 併用），結束碼 1、
