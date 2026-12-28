@@ -240,6 +240,12 @@ CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS=50000 ommd -p "摘要 docs/spec.md"
 ```
 （對應 REQ-250、REQ-294）
 
+### 在訊息中引用檔案：`@路徑`（SA-329 / REQ-301）
+
+訊息中寫 `@src/main.rs`，檔案內容會隨訊息送給模型；`@src/main.rs#L10-20` 只附第 10 到 20 行，`@src/` 附上該層的名稱清單。`@` 要在開頭或空白之後；路徑含空白時用雙引號包住。一則訊息最多處理 100 個引用。
+
+不存在、二進位、超過 256 KB 或超過 Read 上限的檔案不附，訊息照常送出。附上後超過模型的上下文上限時，訊息不送出，並顯示 `Prompt is too long`。`Read` 的 deny、ask 規則與 `blockReadsOutsideWorkingDirectories` 都適用，其他檔案不會詢問就附上。`-p` 的管線輸入也會展開：分析不可信的內容前，先設定 `Read` 的 deny 規則，或開啟 `blockReadsOutsideWorkingDirectories`。
+
 ### Bash 輸出上限與存檔（SA-314）
 
 適用於 v0.11.0 起。更早的版本把 Bash 的全部輸出送給模型。

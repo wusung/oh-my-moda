@@ -178,9 +178,11 @@ async fn run_interrupt_hooks(
 }
 
 /// 以可中斷方式執行一次 agent turn（`prompts` 為這個回合的使用者訊息）；中斷時回傳 `TurnInterrupted` 錯誤。
+/// `typed` 表示訊息由使用者寫成；只有這種訊息會展開 `@路徑`。
 pub async fn run_agent_turn(
     agent: &Agent,
     prompts: Vec<String>,
+    typed: bool,
     session_id: String,
     watch_keyboard: bool,
 ) -> anyhow::Result<String> {
@@ -195,7 +197,7 @@ pub async fn run_agent_turn(
         crate::live_reply::settle(); // 已收到的文字留在畫面（FR-315-07）
         recorder.into_iter().for_each(|r| r.finish_interrupted());
     };
-    match run_then(agent.run_messages(prompts, None), &hooks, &cfg, settle).await {
+    match run_then(agent.run_prompts(prompts, None, typed), &hooks, &cfg, settle).await {
         TurnOutcome::Completed(result) => result,
         TurnOutcome::Interrupted(source) => Err(TurnInterrupted(source).into()),
     }
