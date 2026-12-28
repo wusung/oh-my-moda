@@ -148,7 +148,7 @@ impl Attempt for ChatAttempt<'_> {
             .body(self.body.to_string())
             .send()
             .await
-            .map_err(|e| timeouts.describe("request to", &host, &e))?;
+            .map_err(|e| timeouts.describe_request(&host, &e))?;
         if !response.status().is_success() {
             return Err(anyhow::Error::new(HttpStatusError::from_response(host, response).await).into());
         }
