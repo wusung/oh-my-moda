@@ -60,6 +60,8 @@ pub(crate) unsafe fn take_link() {
     let store = std::env::var_os(STORE_ENV).filter(|dir| link.is_some() && !dir.is_empty());
     // SAFETY: 同上。
     unsafe { std::env::remove_var(STORE_ENV) };
+    // 正式的呼叫端都經 `link_child`，一定同時帶紀錄目錄；沒有的是使用者自己設的變數，不成立。
+    let link = link.filter(|_| store.is_some());
     let _ = STORE.set(store.map(PathBuf::from));
     let _ = LINK.set(link);
 }

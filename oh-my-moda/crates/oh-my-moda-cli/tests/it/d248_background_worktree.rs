@@ -312,16 +312,27 @@ fn l5_background_ignores_a_respawn_variable_set_by_the_user() {
 
 // ---- L6：其他組合 ----
 
-/// 未信任的資料夾（`-p`）：背景行程與 `respawn` 同樣在 worktree 內執行，並維持未信任。
+/// 未信任的資料夾（`--bg`）：沒有終端機時，`--bg` 在未信任資料夾內直接報錯，
+/// 不建立 worktree、不送模型請求、不寫紀錄。
 #[test]
 fn l6_untrusted_folder() {
     let mut bg = Bg::new();
     bg.repos.0.env("OMMD_TRUST_WORKSPACE", "0");
-    let done = bg.background_in("proj", &["--worktree", "foo", "hi"], vec![pwd()]);
-    done.out.at(0, &bg, FOO);
-    let again = bg.respawn(&done.id, vec![pwd()]);
-    again.out.at(0, &bg, FOO);
-    assert_eq!((only_worktree(&bg, &again).as_str(), &again.record["trust"]["level"]), (FOO, &"untrusted".into()));
+    let before = bg.repos.records().len();
+    let run = bg.run_in("proj", &["--background", "--worktree", "foo", "hi"]);
+    assert_eq!(run.code, Some(1), "{}", run.stderr);
+    assert!(
+        run.stderr.contains("this folder is not trusted"),
+        "stderr 應含信任錯誤：{}",
+        run.stderr
+    );
+    assert!(bg.added().is_empty(), "不應建立新 worktree：{:?}", bg.added());
+    assert_eq!(bg.model_requests(), 0, "不應送模型請求");
+    assert_eq!(
+        bg.repos.records().len(),
+        before,
+        "不應寫入新紀錄"
+    );
 }
 
 #[test]
