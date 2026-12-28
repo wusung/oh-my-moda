@@ -1,0 +1,47 @@
+# SA-191 第 2 段：前景逾時移入背景、`/tasks`（派工單，待派）
+
+**Task ID:** SA-191（High，使用者指定優先；第 2 段，共 3 段）
+**From:** lead（wD:pT）
+**To:** 第 1 段合入後取號指派
+**停放（lead 裁決）：** 等 SA-191 第 1 段合入 main，合入後立即取號派出
+**Worktree／分支：** 派工時從 main 新建 `/home/ubuntu/Workspace/oh-my-moda-wt/SA-191-<swe 名稱>`
+
+**Background：** 第 1 段已提供 `run_in_background`、註冊表、時限與停止。本段補兩件事：前景命令逾時改為移入背景，不再直接停止；使用者可用 `/tasks` 檢視與停止背景命令。第 3 段（記憶體上限）另有派工單，不在本單。
+
+**規格：** `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-191-background-commands.md` 的 FR-191-02（`/tasks`）、07、08，AC-191-02、06、07、08。與下列裁決衝突時以裁決為準。第 1 段的裁決 1～10（`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-191-swe-20262534.md`）仍有效。
+
+## lead 裁決
+1. **逾時移入背景：** 前景命令到達 `OMMD_BASH_TIMEOUT_SECS` 仍未結束時，不送訊號，改登記到第 1 段的註冊表並立即回傳。已擷取的輸出先寫進輸出檔，之後的輸出接著寫，不可遺失、重複或改變順序。
+2. **不移入、照舊停止的情況：** 命令第一個詞是 `sleep`；`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`；裸模式；註冊表 100 筆全在執行。逾時錯誤文字與現在相同。
+3. **回傳內容：** `Command did not complete within its <N>s timeout and was moved to the background`，加上 task_id、輸出檔路徑；`<N>` 是實際生效的秒數。命令含 `cd`／`pushd`／`popd`／`chdir` 時，另附 `Session cwd remains <dir>; directory changes made by the backgrounded command do not apply to subsequent commands.`。
+4. **移入後的時限：** 從移入時重新計算，分級同第 1 段（互動不限、`-p` 10 分鐘、其他無人值守 30 分鐘）。結束、停止、子代理結束與離開 ommd 的處理，全部沿用第 1 段，不另寫一套。
+5. **中斷：** 命令還在前景時按 Ctrl-C，仍是停止命令；移入背景後，Ctrl-C 中斷回合不影響它。
+6. **沙箱與行程群組：** 移入時交接同一個 `Child`、行程群組與 `SandboxRun`，不重新啟動命令。`TreeGuard` 要在交接成功後才解除，交接失敗仍要停止整個群組。
+7. **`/tasks`：** 列出本會話的背景命令：狀態、描述（沒有就用命令第一行）、已執行時間、結束碼或停止原因、輸出檔。執行中的排前面。沒有項目時顯示一行說明。可選一筆按 `x`，確認後停止，原因記為 `User`；Esc 取消。沿用現有的選單元件，不新做一套。非互動環境只印清單。
+8. **登記：** slash 命令登記在 `crates/oh-my-moda-agent/src/slash_commands/registry.rs`，邏輯放新檔。命令文字與描述可能含控制字元，顯示前要清除。
+
+**不做：** FR-191-09（背景子代理 3 分鐘移入）：ommd 目前沒有背景子代理，沒有適用對象，等該功能出現時另立任務。回合進行中執行 `/tasks`、排程與 goal 等其他項目屬 SA-121。cgroup 屬第 3 段。
+
+## 驗收（整合測試放 `tests/it/sa191_seg2_*.rs`，依字母序登記）
+- U1（AC-191-06）：逾時設 1 秒，命令持續輸出編號數行 → 結果含移入訊息與 task_id，命令繼續執行；結束後輸出檔的行號連續、不重複。
+- U2（AC-191-06、07）：裁決 2 的四種情況都直接停止，群組已不存在，錯誤文字與現在相同。
+- U3（AC-191-08）：命令含 `cd /tmp` 並移入背景 → 之後的命令仍在原目錄，結果含 `Session cwd remains`。
+- U4：移入後到期會停止並產生第 1 段的到期訊息；離開 ommd 後沒有殘留行程（含孫行程）。
+- U5：前景 Ctrl-C 停止命令；移入後 Ctrl-C 不影響命令。
+- U6（AC-191-02）：`/tasks` 列出執行中與已結束項目；`x` 並確認後群組不存在，狀態為已停止；Esc 不停止；清單為空時有說明。
+- U7：沙箱啟用時移入背景，命令仍不能寫到沙箱外；環境不支援時照實寫略過。
+- U8：第 1 段與既有前景逾時測試全部通過。只有「逾時即報錯」這類因裁決 1 改變的斷言可以改，逐條在 Reply 說明。
+
+## Steps（每步貼真實輸出）
+1. Read /home/ubuntu/Workspace/oh-my-moda/AGENTS.md、上列規格、worktree 的 `docs/notes/swe/SA-191.md` 與 `oh-my-moda/crates/oh-my-moda-agent/src/tool/bash/`；在 Reply 寫 Received、`git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h`、`wc -l /home/ubuntu/Workspace/oh-my-moda/AGENTS.md`。
+2. 在 Reply 寫設計摘要：交接 `Child` 與輸出管線的做法、新檔清單。寫完直接實作。
+3. 實作與測試。每完成一節就 commit，訊息以 `SA-191:` 開頭，`git add` 指定檔案。一節改完再編譯一次，等編譯時繼續寫，不用 `sleep` 等。
+4. 只跑相關測試（`sa191_`、`tasks::`、`proc_group`、`bash`），前面加 `env -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_API_KEY -u ANTHROPIC_BASE_URL -u ANTHROPIC_MODEL`。不跑 `cargo test --workspace`，全套由 CI 判定。
+5. worktree 內的 `scripts/py/module_lint.py` 以絕對路徑執行，須為 OK，基準不得調高。Windows 也要能編譯：unix 專用程式用 `#[cfg(unix)]` 並提供另一版本。
+6. 更新 worktree 根目錄 `docs/usage.md`（不是 `oh-my-moda/docs/usage.md`）與 `docs/notes/swe/SA-191.md`；commit。
+7. 在 worktree 內執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-191 --title "SA-191: 前景逾時移入背景與 /tasks（第 2 段）" --body-file -`，stdin 餵說明，寫明是第 2 段；最後一行須為 `TASKPR OPEN`。
+8. 在 Reply 寫 commit、U1～U8 對應的測試與真實輸出、PR 編號，最後一行 `**Done：** …`。沒做到的照實寫。
+
+**Notes：** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow、rust-build-hygiene）。不改 backlog、scripts/、docs/requirements/；PR 內不含 handoff/。不 amend、不 rebase、不 force push、不執行 `git fetch`、不合併 PR。HOME 一律隔離，只用假金鑰與本機 stub。只終止自己啟動的行程，不用 `pkill`。啟動外部程式沿用 `sandbox::shell_command` 或 `sensitive_command`。
+
+## Reply

@@ -225,7 +225,7 @@ swe_task_ids() { # 新流程（2026-12-03 起）有 swe 交接單的 Task ID
   fdfind -t f --newer 2026-12-03 -e md . "$HANDOFF_DIR" --max-depth 1 --format '{/.}' \
     | grep -oP '^[A-Z]+-[0-9]+[a-z]?(?=-.*swe-(?:[0-9]+|ommd)$)' | sort -u; }
 backlog_status() { rg -oP "^\|\s*$1\s*\|(?:[^|]*\|){1,2}?\s*\K(Pending-Impact|Pending|In Progress|Deployed|Done|Redo|Verified)(?=\s*\|)" "$BACKLOG" | head -1; }
-last_code_commit() { git -C $ROOT log main -1 --format=%h --grep "$1" -- oh-my-moda/crates oh-my-moda/crates; }
+last_code_commit() { git -C $ROOT log main -1 --format=%h --grep "$1" -- oh-my-moda/crates oh-my-omda/crates; }  # bash-ok: 僅增查舊路徑 oh-my-omda/crates，修正 2026-12-04 改名前重複路徑的拼貼錯誤，非新邏輯
 # 已部署：部署的是 rc（semver 對得上 v<semver> tag）→ 以該 tag 的合併清單判斷（任務在 main 上的批次合併全部在裡面＝最新修正已部署；
 #   release 分支上被 revert 的、計畫排除的、尚未 cherry-pick 的都不算）；
 #   非出版部署（手動、無 rc tag）或 main 上沒有該任務的批次合併 → 退回「最新程式碼 commit 是部署 commit 的祖先」

@@ -68,6 +68,16 @@ v0.11.0 起，`sandbox.enabled: true` 時，Linux 與 WSL2 上的 Bash 命令在
 - **`disallowedTools` 各層聯集**：任一層禁用，該工具就禁用；managed 寫 `[]` 不會解除使用者或專案的禁用。
 - 以上不是安全邊界：沙箱只涵蓋 Bash 命令，本節所述的合併規則只決定設定如何疊加。
 
+### `auto-mode reset`：只動使用者層設定檔
+
+`ommd auto-mode reset` 只從使用者層設定檔（`~/.ommd/settings.*` 優先、`~/.claude/settings.*` 後援；json/yaml/yml）移除 `autoMode` 區段，並重設為預設：
+
+- **權限**：重寫後檔案權限與原檔相同。暫存檔在建立時即鎖定與原檔相同的權限，不先寫入再改權限。
+- **符號連結**：寫入連結指向的實際檔案，連結本身保留；暫存檔放在實際檔案的目錄。
+- **YAML**：檔案含 `autoMode` 且有 `#` 註解時，不改任何檔，列出檔案路徑並請使用者手動移除，以非零結束碼結束；字串值裡的 `#` 不視為註解。
+- **先檢查再寫**：所有檔案檢查完才開始寫入；任何一檔不能處理時，全部不改。
+- **`--settings`**：指向使用者層檔案時視為使用者檔（重置並移除其 `autoMode`，不再印「仍然有效」），比對時解析符號連結與相對路徑。managed 與其他 `--settings` 永不作為重置目標，其規則重置後仍然有效。
+
 ## 專案 `.mcp.json` 伺服器的核准
 
 專案的 `.mcp.json` 會指定要執行的命令，因此每個伺服器都要由使用者核准才會載入。
@@ -243,6 +253,8 @@ v0.11.0 起，ommd 專有的 `fs` 工具已移除，主會話與子代理都不�
 
 這裡只影響畫面。送給模型的結果、會話紀錄，以及 `-p` 與 `--output-format` 的輸出不變。
 
+> v0.11.0 起。`stream-json` 輸出下，主對話的工具每執行滿 30 秒會多送一則 `tool_progress` 事件（`heartbeat: true`），`tool_use_id` 為 `<工具呼叫 id>-heartbeat-<n>`，`parent_tool_use_id` 為該工具呼叫 id；工具結束後停止，30 秒內結束的不送。subagent 內部的工具不送心跳（D-111）。間隔可用 `OMMD_TOOL_HEARTBEAT_MS` 環境變數覆寫（僅測試用，正式預設 30 秒）。subagent 因 API 錯誤等待重試前會多送一則不含 `heartbeat` 的 `tool_progress`，`tool_name` 為 `Agent`，並含 `subagent_retry`（`agent_id`、`attempt`、`max_retries`、`retry_delay_ms`、`error_status`、`error_category`）；重試恢復後再送一則同 `parent_tool_use_id`、不含 `subagent_retry` 的 `tool_progress`（D-111）。
+
 ## 互動模式的訊息與底部區
 
 > v0.11.0 起。
@@ -298,42 +310,3 @@ v0.11.0 起，ommd 專有的 `fs` 工具已移除，主會話與子代理都不�
 - `0` 關閉自動壓縮；視窗已滿時會出現明確提示而非靜默失敗。
 
 這兩項提示均不印出對話內容本身，只說明移除的則數與約略 token 數。
-
-## Bash 背景執行（run_in_background，v0.12.0 起，第 1 段）
-
-Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{task_id, output_file}`，不等候命令結束；模型可讀取輸出檔查看進度。輸出（stdout 與 stderr）依到達順序寫入輸出檔。
-
-### 參數
-
-| 參數 | 類型 | 說明 |
-|---|---|---|
-| `run_in_background` | boolean | 為 `true` 時以背景執行，立即回傳 task_id 與輸出檔；不設或為 `false` 維持前景等待。裸模式（`--bare`）不提供此參數，傳入會回錯誤。 |
-| `timeout` | number（毫秒） | 背景時限，僅在 `run_in_background` 時有效。上限 2 小時（7_200_000 ms），超過時截到上限並寫 debug log。前景時限維持 `OMMD_BASH_TIMEOUT_SECS`，行為不變。 |
-
-### 時限語義（只針對背景命令）
-
-- **互動會話**：不設時限（命令可長期在背景執行）。
-- **純文字 `-p`**：預設 10 分鐘（600_000 ms）。
-- **其他無人值守（CI、SDK 等）**：預設 30 分鐘（1_800_000 ms）。
-- 到期時停止整個行程群組（SIGTERM → 寬限 2s → SIGKILL），模型下一次請求附上 `Background command "<description>" was stopped after reaching its background time limit`；沒有 description 時用命令第一行。
-
-### 環境變數
-
-| 環境變數 | 作用 |
-|---|---|
-| `BASH_DEFAULT_TIMEOUT_MS` | 背景預設時限，只能調高；低於預設不生效。無法解析時忽略並寫 debug log。 |
-| `BASH_MAX_TIMEOUT_MS` | 背景時限上限，只能調高。無法解析時忽略並寫 debug log。 |
-
-### 輸出檔
-
-- 有 session 時：`<session_dir>/tasks/<task-id>.out`（目錄 0700、檔案 0600）。
-- 無 session 目錄時：放程序臨時目錄，命令結束後刪除。
-- 單一檔案上限 1 GiB，超過時停止該命令並記錄原因，避免寫滿磁碟。
-
-### 離開時會停止
-
-- 主對話回合結束（`-p`）：等待背景命令完成或到期後才離開（Ctrl-C 立即停止全部）。
-- 子代理結束（完成／失敗／中斷）：停止該子代理啟動的背景命令，主對話的不受影響。
-- 互動迴圈正常離開、收到 SIGTERM／SIGHUP：全部停止，不留孤兒行程。
-
-背景命令與前景命令經過相同的 deny／ask／allow、hook、plan 模式與沙箱判定，不得因 `run_in_background` 而放寬。
