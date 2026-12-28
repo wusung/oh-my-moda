@@ -39,8 +39,8 @@ pub(super) fn overlay(base: &mut SandboxSettings, managed: &SandboxSettings, key
     union_into(&mut base.trusted.allow_read, &managed.filesystem.allow_read);
     union_into(&mut base.trusted.allow_write, &managed.filesystem.allow_write);
     if keys.has("sandbox.credentials.preset") {
-        base.credentials.preset = managed.credentials.preset.clone();
-        base.trusted.preset = managed.credentials.preset.clone();
+        base.credentials.preset = managed.credentials.preset;
+        base.trusted.preset = managed.credentials.preset;
     }
 }
 

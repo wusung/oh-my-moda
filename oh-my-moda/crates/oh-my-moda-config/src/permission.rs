@@ -283,23 +283,41 @@ pub fn deny_read_hit(
     cwd: &Path,
     home: Option<&Path>,
 ) -> Option<String> {
-    if deny_read.is_empty() {
+    deny_read_hit_allowing(command, deny_read, &[], cwd, home)
+}
+
+/// 同 [`deny_read_hit`]，但 `allow_read` 可重新開放（SA-340 裁決 6、8）。
+/// 路徑命中的 denyRead 取最深者；`allow_read` 只有在比該 denyRead 更深（嚴格）且涵蓋路徑時才放行，
+/// 同層或較淺的 allowRead 不蓋過 denyRead。
+pub fn deny_read_hit_allowing(
+    command: &str,
+    deny_read: &[String],
+    allow_read: &[String],
+    cwd: &Path,
+    home: Option<&Path>,
+) -> Option<String> {
+    let normalized = |list: &[String]| -> Vec<(String, PathBuf)> {
+        list.iter()
+            .filter(|s| !s.trim().is_empty())
+            .map(|s| (s.trim().to_string(), normalize_path(s.trim(), cwd, home)))
+            .collect()
+    };
+    let denies = normalized(deny_read);
+    if denies.is_empty() {
         return None;
     }
-    let prefixes: Vec<PathBuf> = deny_read
-        .iter()
-        .filter(|s| !s.trim().is_empty())
-        .map(|s| normalize_path(s.trim(), cwd, home))
-        .collect();
-    if prefixes.is_empty() {
-        return None;
-    }
+    let allows: Vec<PathBuf> = normalized(allow_read).into_iter().map(|(_, p)| p).collect();
     for cand in path_candidates(command) {
         let p = normalize_path(&cand, cwd, home);
-        for (i, prefix) in prefixes.iter().enumerate() {
-            if path_within(&p, prefix) {
-                return Some(deny_read[i].clone());
-            }
+        let deepest = denies
+            .iter()
+            .filter(|(_, prefix)| path_within(&p, prefix))
+            .max_by_key(|(_, prefix)| prefix.components().count());
+        let Some((text, prefix)) = deepest else { continue };
+        let depth = prefix.components().count();
+        let reopened = allows.iter().any(|a| path_within(&p, a) && a.components().count() > depth);
+        if !reopened {
+            return Some(text.clone());
         }
     }
     None

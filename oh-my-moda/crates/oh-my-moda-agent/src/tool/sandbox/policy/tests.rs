@@ -61,7 +61,7 @@ fn defaults_and_allow_write() {
 #[test]
 fn deny_beats_allow() {
     let d = Dirs::new(&["home/w", "home/a/in", "home/b", "tmp"]);
-    let fs = SandboxFilesystem { allow_write: list(&["~/a/in", "~/b"]), deny_write: list(&["~/a"]), deny_read: list(&["~/b"]) };
+    let fs = SandboxFilesystem { allow_write: list(&["~/a/in", "~/b"]), deny_write: list(&["~/a"]), deny_read: list(&["~/b"]), ..Default::default() };
     let policy = d.policy(&fs);
     assert_eq!(policy.writable, [d.at("home/w"), d.at("tmp")]);
     assert_eq!(policy.hidden, [d.at("home/b")]);
