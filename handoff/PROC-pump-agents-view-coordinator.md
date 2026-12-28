@@ -44,6 +44,8 @@ lead 已將 pane 切回原工作階段並恢復 `working`；查核兩者皆無 c
 **4. PROC-pump-agents-view 補充案例（SA-333，提早催開 PR + cargo test）：**
 推進器對 SA-333 提早催開 PR，且提示寫本機 `cargo test`（SA-333 規格明定須用 `quick_test.py`）。SA-333 尚在步驟 2，未到開 PR 條件（步驟 7～8 尚未 QUICK PASS），不應催開；提示內容亦應改為 `quick_test.py`。決定：不向 SA-333 pane 送催開 PR 提示；回報 lead 修正催開 PR 的腳本條件與提示內容（改用 `quick_test.py`，僅於符合開 PR 條件時送）。
 
+**5. 自動開 swe 的模型（swe-fix-start.sh）：** lead 補充（2026-12-29）指出推進器自動開的 swe-20262566（D-109）仍用 `moda`，與使用者指示「其他角色用 Haiku」不符。已將 `scripts/swe-fix-start.sh` 第 66 行 `herdr pane run "$pane" moda` 改為 `herdr pane run "$pane" moda-haiku`（`bash -n` 已通過）。推進器以 swe-fix-start.sh 自動開的後續 swe tab 將以 `moda-haiku` 啟動。
+
 ### lead 補充（2026-12-29）：SA-333 同樣被提早催開 PR
 
 - 03:17 推進器對 `wD:p3MX` 送出「下一步執行 task_pr.py open SA-333」，但該單共 8 步，只做到步驟 2 的一部分。swe 因此停下來問，直到 lead 回覆才繼續。
