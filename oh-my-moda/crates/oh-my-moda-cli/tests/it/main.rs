@@ -233,6 +233,7 @@ mod sa017_deny_entrypoints;
 mod sa017_tools;
 mod sa035_agents;
 mod sa039_forward_subagent_text;
+mod sa040_from_pr;
 mod sa043_permission_prompts;
 mod sa047_remote_control_reply;
 mod sa049_replay;

@@ -95,7 +95,7 @@ fn needs_trust(args: &Args) -> bool {
     if args.remote_control.is_some() {
         return true;
     }
-    let other_mode = args.remote_control_client.is_some() || args.startup_download || args.from_pr.is_some() || args.ide;
+    let other_mode = args.remote_control_client.is_some() || args.startup_download || args.ide;
     !other_mode && !print
 }
 

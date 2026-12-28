@@ -142,7 +142,7 @@ def person(i, word, keys, channel):
 
 def bg_start(c, word="QA-BASH"):
     with open(c.d + "/bg.out", "wb") as f:  # 接管線會等到背景工作結束才返回
-        subprocess.run(["timeout", "30", BIN, "--bg", "-p", word], cwd=c.proj, env=c.env, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT)
+        subprocess.run(["timeout", "30", BIN, "--bg", word], cwd=c.proj, env=c.env, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT)
     out = open(c.d + "/bg.out").read()
     until(lambda: c.naps() and c.running(), 20)
     time.sleep(0.5)

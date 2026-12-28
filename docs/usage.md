@@ -466,6 +466,23 @@ ommd --settings "$PWD/settings.json" --setting-sources user --print "測試"
 
 （對應 D-145 / REQ-297 FR-297-01～06、11）
 
+### --pr 與 --from-pr 以 PR 恢復會話（REQ-040 / SA-040）
+
+- `--session-id <uuid> --pr <PR>`：為該會話標記 PR。`<PR>` 可為數字、`#123` 或 PR URL（如 `https://github.com/<owner>/<repo>/pull/123`），寫入時正規化為數字。`--pr` 必須搭配 `--session-id`。
+- `--from-pr <PR>`：找到標記該 PR 的會話（取最近使用者），行為與 `--resume <該會話 uuid>` 相同。
+  - v0.12.0 起會載入對話：帶 `-p "<prompt>"` 時，模型看得到先前的對話並印出回覆；不帶 prompt 時進入互動模式。
+  - 找到會話時印 `Session: <id> (loaded)`；`Restored session:` 與 `Print output:` 已移除，`-p` 的 stdout 只有模型回覆。
+  - `--fork-session` 可與 `--from-pr` 併用，分叉出新會話，原會話不變。
+- 結束碼：找不到會話 → 1（`No session found for PR identifier`）；PR 格式不對 → 2；與 `--no-session-persistence` 併用 → 2；與 `--resume`、`--continue`、`--session-id`、`--cloud`、`--teleport` 任一併用 → 2（`--from-pr and <旗標> cannot be used together`）。以上錯誤都在模型請求送出前判定。
+- 互動模式的 `--from-pr` 會先詢問資料夾信任，與 `--resume` 相同；`-p` 不詢問。
+- 尚未支援（與 Claude Code 的差異）：`--from-pr` 不帶值時的清單選擇與搜尋，以及自動由目前分支關聯 PR。
+
+```bash
+ommd --session-id 123e4567-e89b-12d3-a456-426655440000 --pr 123 -p "第一輪"
+ommd --from-pr 123 -p "接續第一輪"
+ommd --from-pr https://github.com/foo/bar/pull/123 -p "同一會話"
+```
+
 ### --fork-session 旗標
 
 ommd 新增 `--fork-session` 旗標，搭配 `--resume` 或 `--continue` 使用時，在恢復工作階段（session）的同時建立一個新的 session ID，而不沿用原會話的 ID。原會話維持不變，新會話完整繼承原會話的對話歷史，之後兩個會話各自獨立演進。等同於「從當前對話分叉出一條新分支」。
@@ -1863,7 +1880,7 @@ ommd -p "..." --json-schema schema.json
 `--bg`（或 `--background`）會在背景啟動真正的 ommd 程序執行該次對話，終端機立即返回：
 
 ```bash
-ommd --bg -p "整理 CHANGELOG"   # 背景執行
+ommd --bg "整理 CHANGELOG"      # 背景執行
 ommd agents                     # 列出 ID、名稱、狀態（running／exited／stopped）與 PID
 ommd logs <id>                  # 印出該會話最近 200 行輸出（stdout＋stderr）
 ommd attach <id>                # 重播並跟隨輸出，結束後以 --resume 在前景接續對話
@@ -1878,12 +1895,13 @@ ommd rm <id>                    # 刪除紀錄與日誌，印 Removed session <i
 - `respawn --all`（v0.11.0 起；更早的版本回報 `unexpected argument`）不能與 `<id>` 並用（結束碼 2）。沒有執行中的會話時印 `No running background sessions to respawn`，結束碼 0。個別會話失敗或未取得資料夾信任時略過並印出原因，其餘照常重啟，結束碼 1（D-127）。
 - `attach`、`respawn` 可能先詢問資料夾信任，見「資料夾信任（D-114）」。
 - 每個會話有自己的日誌檔，存在背景會話目錄中。
+- v0.12.0 起，`--bg` 不能與 `-p`／`--print` 併用（D-118，與 Claude Code 相同）：直接報錯，結束碼 1，不啟動背景工作。提示詞直接寫在後面，例：`ommd --bg "整理 CHANGELOG"`。v0.11.x 以前要加 `-p`。
 - 限制：只支援 Unix。不帶 prompt 的 `--bg`（背景互動會話）會立即結束並記為 `exited`。`attach` 跟隨輸出時按 Ctrl-C 會直接結束 attach，不會進入 resume。
 
 v0.11.0 起，`--background`（`--bg`）可以與 `--worktree` 併用（D-248）：
 
 ```bash
-ommd --background --worktree my-task -p "整理 CHANGELOG"
+ommd --background --worktree my-task "整理 CHANGELOG"
 ```
 
 - 只建立一個 worktree，背景工作在其中執行，位置就是 `ommd agents` 顯示的目錄。沒有指定名稱時自動產生。
@@ -4243,7 +4261,7 @@ enter to confirm · esc to cancel
 
 **背景工作階段與遠端控制：**
 
-- `--bg`（沒有 `-p`）與 `--remote-control` 在啟動前詢問；沒有終端機時報錯，結束碼 1。
+- `--bg` 與 `--remote-control` 在啟動前詢問；沒有終端機時報錯，結束碼 1。
 - 信任結果記在工作階段紀錄中。`attach`、`respawn` 依紀錄判定；紀錄未信任、資料夾已改變，或工作階段是升級前建立的，就會詢問。`respawn` 在終止舊行程之前詢問，選 No 時舊行程繼續執行。
 - `attach` 選 Yes 只影響之後的 `attach` 與 `respawn`，執行中的背景行程不會中途變成已信任。
 

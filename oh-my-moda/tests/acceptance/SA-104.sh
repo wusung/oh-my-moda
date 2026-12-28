@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 驗收腳本 SA-104（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-104-background-session-commands.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
-# 重驗版（Redo PR #481 背景會話改真實程序；v0.9.0-rc.2）：以 `--bg -p` 建立真實背景會話（不需真模型），模型請求只打 127.0.0.1 stub
+# 重驗版（Redo PR #481 背景會話改真實程序；v0.9.0-rc.2）：以 `--bg` 建立真實背景會話（不需真模型），模型請求只打 127.0.0.1 stub
 # （隨機假金鑰；OMMD_MODEL=qa-sa104；最後一則 user 訊息含 SA104-SLOW 時延遲 90 秒，讓背景程序維持執行中），stub 記錄每個請求的 messages。
 # attach 以 python PTY（160x40、回 CPR）實操。HOME＝沙盒隔離 HOME。約 60～90 秒。
 . "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
@@ -104,7 +104,7 @@ cd "$ROOT/proj" || exit 2
 echo "  stub=$OMMD_BASE_URL；HOME=$HOME；$(timeout 20 "$BIN" --version </dev/null 2>&1 | head -1)"
 
 # 啟動背景會話：bg <標籤> <名稱> <prompt>；印出 short id（--bg 於 stderr 印 short id）
-bg() { (timeout 30 "$BIN" --bg --name "$2" -p "$3" </dev/null >"$ROOT/$1.out" 2>"$ROOT/$1.err"); grep -o '^[0-9a-f]\{8\}$' "$ROOT/$1.err" | head -1; }
+bg() { (timeout 30 "$BIN" --bg --name "$2" "$3" </dev/null >"$ROOT/$1.out" 2>"$ROOT/$1.err"); sed -n 's/^backgrounded · \([0-9a-f]\{8\}\).*/\1/p' "$ROOT/$1.out" | head -1; }
 rec() { ls "$BGDIR"/*.json 2>/dev/null | while read -r f; do [ "$(jq -r .short_id "$f")" = "$1" ] && echo "$f"; done | head -1; }
 field() { local f; f=$(rec "$1"); [ -n "$f" ] && jq -r ".$2 // empty" "$f"; }
 agents() { timeout 20 "$BIN" agents </dev/null 2>&1 | head -200; }

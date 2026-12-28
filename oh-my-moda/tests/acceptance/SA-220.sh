@@ -52,9 +52,9 @@ if [ "$RC8" = 0 ] && [ -n "$ID1" ] && [ $L8 = 1 ] && [ "$A8" = 0 ]; then ok 8 "c
 else ng 8 "create rc=$RC8、返回 ID=${ID1:-無}；list 列出=$L8；attach rc=$A8（$(head -1 <<<"$OUT")）"; fi
 
 # 1 AC-219-01：list 返回所有背景會話；包含 --background 建立、正在執行的會話
-( timeout 80 "$BIN" --background --name qa-running -p "long task" </dev/null >"$ROOT/bg.out" 2>&1 ) & BG=$!
+( timeout 80 "$BIN" --background --name qa-running "long task" </dev/null >"$ROOT/bg.out" 2>&1 ) & BG=$!
 for _ in $(seq 1 40); do [ -s "$ROOT/posts" ] && break; sleep 0.25; done
-BGID=$(grep -oE '^[0-9a-f-]{6,36}$' "$ROOT/bg.out" | head -1); P0=$(procs)
+BGID=$(grep -oE 'backgrounded · [0-9a-f]{8}' "$ROOT/bg.out" | grep -oE '[0-9a-f]{8}$' | head -1); P0=$(procs)
 echo "  --background 會話：ID=${BGID:-無}；模型請求 $(wc -l < "$ROOT/posts") 筆（stub 尚未回覆）；行程 ${P0:-無}；輸出：$(tr '\n' '|' < "$ROOT/bg.out" | cut -c1-200)"
 s list; LB=0; { [ -n "$BGID" ] && grep -q "$BGID" <<<"$OUT"; } || grep -q qa-running <<<"$OUT" && LB=1
 if [ "$RCL" = 0 ] && [ $L8 = 1 ] && [ $LB = 1 ]; then ok 1 "list 列出 create 與 --background 建立的會話"
