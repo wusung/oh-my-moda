@@ -107,7 +107,8 @@ async fn v2_two_commands_share_one_limit() {
         return;
     }
     set_env(LIMIT, "64M");
-    let hold = r#"perl -e '$x = "a" x (40*1024*1024); sleep 2; print "ali" . "ve\n";'"#;
+    // 字串 20M；perl 實際用量約為字串的兩倍（約 40M），單獨執行低於上限 64M，兩個合計超過。
+    let hold = r#"perl -e '$x = "a" x (20*1024*1024); sleep 2; print "ali" . "ve\n";'"#;
     let dir = tempfile::tempdir().unwrap();
 
     // 單獨執行低於上限，必須存活。
