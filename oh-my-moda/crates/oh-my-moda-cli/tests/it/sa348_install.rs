@@ -164,3 +164,39 @@ fn e11_uninstall_removes_data_dir_and_only_the_link() {
     assert!(std::fs::symlink_metadata(&link).is_err(), "連結應被移除");
     assert_eq!(std::fs::read_to_string(target.join("keep.txt")).unwrap(), "keep", "目標內容不受影響");
 }
+
+/// AC-311-18（裁決，lead 9c53cc820 退回）：PreToolUse 的 `prompt` hook（ommd 尚未支援）加 `onFailure: "block"` 時，
+/// 執行端擋下 Bash，理由送進模型；對照組不加 onFailure 時，hook 略過、Bash 照常執行、同外掛的技能照常載入。
+#[test]
+fn unsupported_prompt_type_blocks_with_on_failure_and_is_skipped_without() {
+    for (label, on_failure) in [("block", Some("block")), ("control", None)] {
+        let env = Env::new();
+        let mut hook = json!({"type": "prompt", "prompt": "check"});
+        if let Some(v) = on_failure {
+            hook["onFailure"] = json!(v);
+        }
+        let root = plugin(
+            &env,
+            &format!("prompt-{label}"),
+            &format!("prompt-{label}"),
+            Some(json!({"hooks": {"PreToolUse": [{"hooks": [hook]}]}})),
+            json!({}),
+        );
+        let skill = root.join("skills/s");
+        std::fs::create_dir_all(&skill).unwrap();
+        std::fs::write(skill.join("SKILL.md"), format!("---\nname: sk-{label}\ndescription: from prompt-{label}\n---\nbody\n")).unwrap();
+        let flag = env.path(&format!("f-prompt-{label}"));
+        let (got, requests) = scripted(&env, &["--plugin-dir", root.to_str().unwrap()], vec![bash("t1", &format!("touch {}", flag.display())), say("done")]);
+        assert_eq!(got.code, Some(0), "{label}: {}", got.stderr);
+        assert!(requests.len() >= 2, "{label}：應有第二個請求");
+        let system = requests[0]["system"].to_string();
+        assert!(system.contains(&format!("sk-{label}")), "{label}：技能應照常載入");
+        if on_failure.is_some() {
+            assert!(!flag.exists(), "{label}：onFailure block 應擋下 Bash：{}", got.stderr);
+            assert!(requests[1].to_string().contains("hook error"), "{label}：擋下理由應送進模型");
+        } else {
+            assert!(flag.exists(), "{label}：未支援的類型略過，Bash 應執行：{}", got.stderr);
+            assert!(!requests[1].to_string().contains("hook error"), "{label}：略過不應擋下");
+        }
+    }
+}

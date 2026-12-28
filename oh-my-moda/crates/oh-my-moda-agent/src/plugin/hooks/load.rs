@@ -6,7 +6,8 @@
 
 use super::{manifest_file, DEFAULT_FILE};
 use crate::plugin::layout;
-use oh_my_moda_config::settings::{hook_events, hook_on_failure, hook_types, HookArgs, HookCommand, HookMatcher, HookTimeout};
+use oh_my_moda_config::printable::printable;
+use oh_my_moda_config::settings::{hook_events, hook_on_failure, hook_types, HookArgs, HookCommand, HookMatcher, HookOnFailure, HookTimeout};
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 
@@ -196,12 +197,7 @@ impl Loader {
         };
         let mut kept = Vec::new();
         for (h, hook) in hooks.iter().enumerate() {
-            // FR-311-13：不支援的類型只略過該筆（不回顯類型名稱，NFR-153-06）。
-            // 守門事件的類型錯誤整個外掛不載入（reject）；其他事件只略過該筆。訊息不回顯類型名稱（NFR-153-06）。
-            if hook.get("type").and_then(Value::as_str).is_some_and(|kind| !hook_types::is_supported(kind)) {
-                self.reject(source, event, format!("{loc} 的第 {} 個 hook：Unknown hook type，不執行", h + 1))?;
-                continue;
-            }
+            // 不明類型（不在 KNOWN）與格式錯誤由 parse_hook 回報，守門事件整個外掛不載入（reject），其他事件只略過該筆。
             let cmd = match parse_hook(hook) {
                 Ok(cmd) => cmd,
                 Err(reason) => {
@@ -209,6 +205,24 @@ impl Loader {
                     continue;
                 }
             };
+            // 已知但 ommd 尚未支援的類型（prompt、agent、mcp_tool）：FR-311-13、AC-311-18。
+            // PreToolUse 且 onFailure 為 block 時保留：執行端會回報失敗並擋下（不可因此放行）；其他只略過該筆。
+            if !hook_types::is_supported(&cmd.kind) {
+                if event == "PreToolUse" && matches!(cmd.on_failure, HookOnFailure::Block) {
+                    self.out.problems.push(Problem {
+                        file: source.to_string(),
+                        reason: format!(
+                            "{loc} 的第 {} 個 hook：類型 {} 目前不支援，不會執行；onFailure 為 block，符合的動作會被擋下",
+                            h + 1,
+                            printable(&cmd.kind)
+                        ),
+                        skipped: false,
+                    });
+                } else {
+                    self.skip(source, format!("{loc} 的第 {} 個 hook：類型 {} 目前不支援，不執行", h + 1, printable(&cmd.kind)));
+                    continue;
+                }
+            }
             // FR-311-13：尚未支援的欄位只警告，hook 照常執行（欄位名稱不含內容）。
             for field in UNSUPPORTED_FIELDS {
                 if hook.get(*field).is_some() {
