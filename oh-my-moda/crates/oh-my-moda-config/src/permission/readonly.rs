@@ -50,6 +50,8 @@ pub struct Place<'a> {
     pub unclear_rules: bool,
     /// 前面的命令可能已改動檔案：路徑引數無法判定，只接受沒有路徑的命令。
     pub changed: bool,
+    /// `blockReadsOutsideWorkingDirectories` 生效（REQ-172）：repo 根目錄不在工作目錄內時，整個 repo 的範圍不唯讀。
+    pub block_reads: bool,
 }
 
 /// `command` 是否確定只讀取工作目錄內的檔案；不執行任何命令。
@@ -114,6 +116,7 @@ pub fn check(command: &str, permissions: &PermissionsSettings, cwd: &Path, chang
         rules: rules.as_ref(),
         unclear_rules: has_unclear_read_rule(permissions),
         changed,
+        block_reads: crate::block::reads_blocked(),
     };
     judge(command, &place)
 }

@@ -174,7 +174,8 @@ impl Lab {
         let work = self.root.join("box/work");
         let permissions = PermissionsSettings { deny: self.deny.clone(), ..Default::default() };
         let rules = Restrictions::new(&permissions, || Roots { start: work.clone(), ..Default::default() });
-        let place = Place { cwd: &work, dirs: &[work.clone()], vars: &self.vars, rules: rules.as_ref(), unclear_rules: false, changed: false };
+        let place =
+            Place { cwd: &work, dirs: &[work.clone()], vars: &self.vars, rules: rules.as_ref(), unclear_rules: false, changed: false, block_reads: false };
         judge(command, &place).is_ok()
     }
 

@@ -29,6 +29,10 @@ pub(super) struct Spec {
     pub pattern: &'static [&'static str],
     /// 為真時，必須帶值的長選項只接受 `--名稱=值`；`--名稱 值` 的下一個引數會變成值，git 的 `--format --output=z` 因此會寫檔。
     pub joined: bool,
+    /// 為真時，一組短選項（`-pn`）的第一個字母若是旗標，就拒絕：git 會把 `-pn --output=z` 的 `--output=z` 當成值。
+    pub single: bool,
+    /// 緊接在後的值必須存在（`-Sfoo`）；`-S` 單獨出現時 git 會取下一個引數當成值。
+    pub attached_required: &'static str,
 }
 
 impl Spec {
@@ -43,6 +47,8 @@ impl Spec {
         long_files: &[],
         pattern: &[],
         joined: false,
+        single: false,
+        attached_required: "",
     };
 }
 
@@ -101,12 +107,19 @@ pub(super) fn parse(args: &[ShellWord], spec: &Spec) -> Checked<Parsed> {
         if spec.digits && text[1..].chars().all(|c| c.is_ascii_digit()) {
             continue;
         }
+        // single：`-pn` 這類合併寫法拒絕（lead 實測 `git log -pn --output=z` 會寫檔）；`-n5`、`-Sfoo`、`-20` 仍可
+        if spec.single && text.chars().count() > 2 && text.chars().nth(1).is_some_and(|c| spec.flags.contains(c)) {
+            return Err(unknown());
+        }
         for (i, c) in text.chars().enumerate().skip(1) {
             p.names.push(c.to_string());
             if spec.flags.contains(c) {
                 continue;
             }
             if spec.attached.contains(c) {
+                if spec.attached_required.contains(c) && word.from(i + 1).0.is_empty() {
+                    return Err(unknown());
+                }
                 break;
             }
             if !spec.values.contains(c) && !spec.files.contains(c) {
@@ -120,8 +133,11 @@ pub(super) fn parse(args: &[ShellWord], spec: &Spec) -> Checked<Parsed> {
     }
     if !spec.pattern.is_empty() && !p.has(spec.pattern) && !p.operands.is_empty() {
         fixed(&p.operands.remove(0))?;
-        // 樣式不是運算元，之後的 `--` 位置也跟著前移
-        p.dashes = p.dashes.map(|n| n.saturating_sub(1));
+        // 樣式不是運算元，之後的 `--` 位置也跟著前移；`--` 在樣式之前時，它之後的引數不再是明確的路徑（`git grep -- x HEAD` 的 HEAD 仍是版本）
+        p.dashes = match p.dashes {
+            Some(n) if n > 0 => Some(n - 1),
+            _ => None,
+        };
     }
     Ok(p)
 }

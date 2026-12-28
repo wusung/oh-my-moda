@@ -122,7 +122,7 @@ fn check_operands(words: &[ShellWord], scope: &Scope) -> Checked {
 
 /// `%(raw)`、`%(*raw)` 會印出 ref 指向的物件內容（標籤可直接指向檔案），範圍為整個 repo。
 fn for_each_ref(args: &[ShellWord], scope: &Scope) -> Checked {
-    if args.iter().any(|w| w.text().contains("raw")) {
+    if args.iter().any(|w| w.text().strip_prefix("--format=").is_some_and(|format| format.contains("raw"))) {
         return reads::for_each_ref_raw(args, scope);
     }
     operands(args, scope, &REFS)

@@ -19,11 +19,29 @@ fn parsed(command: &str, spec: &Spec) -> Parsed {
 
 #[test]
 fn dashes_follow_pattern_removal() {
-    // 樣式移除後，`--` 之前的運算元數跟著減 1，最小為 0
+    // 樣式移除後，`--` 之前的運算元數跟著減 1
     assert_eq!(parsed("grep foo -- src", &PATTERN).dashes, Some(0));
     assert_eq!(parsed("grep foo HEAD -- src", &PATTERN).dashes, Some(1));
-    assert_eq!(parsed("grep -- foo src", &PATTERN).dashes, Some(0));
     assert_eq!(parsed("grep foo a.txt", &PATTERN).dashes, None);
+    // `--` 在樣式之前：移除樣式後不再有明確的路徑位置（`git grep -- TOP HEAD` 的 HEAD 仍是版本）
+    assert_eq!(parsed("grep -- foo src", &PATTERN).dashes, None);
+}
+
+#[test]
+fn single_rejects_grouped_flags_but_not_attached_values() {
+    let single = Spec { flags: "p", values: "n", single: true, ..Spec::NONE };
+    assert!(parse(&args("log -pn --output=z"), &single).is_err());
+    assert!(parse(&args("log -p -n 3"), &single).is_ok());
+    assert!(parse(&args("log -n5"), &single).is_ok());
+    assert!(parse(&args("log -20"), &Spec { digits: true, ..single }).is_ok());
+}
+
+#[test]
+fn attached_required_rejects_a_bare_value_option() {
+    let search = Spec { flags: "p", attached: "S", attached_required: "S", ..Spec::NONE };
+    // `git show -S --stat` 會把 `--stat` 當成搜尋字串
+    assert!(parse(&args("show -S --stat"), &search).is_err());
+    assert!(parse(&args("show -Sfoo"), &search).is_ok());
 }
 
 #[test]

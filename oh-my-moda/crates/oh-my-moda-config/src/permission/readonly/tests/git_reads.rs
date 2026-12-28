@@ -1,15 +1,37 @@
 //! REQ-304 B（SA-333 步驟 3）：印出內容的 git 子命令與 `Read` 規則（FR-304-19、AC-304-21）。
+//!
+//! 規則用含目錄的路徑（`Read(./secret/k)`、`Read(/<P>/a.txt)`）：只有檔名的規則比對範圍較寬，會掩蓋路徑錯誤。
 
 use super::Fx;
 
-/// 工作目錄是 repo 根目錄（含 `.git`）；內容：`.env`（機密）、`a.txt`、`src/a.rs`。
+/// 工作目錄是 repo 根目錄（含 `.git`）；內容：`.env`（機密）、`a.txt`、`src/a.rs`、`secret/k`。
 fn repo() -> Fx {
     let fx = Fx::new();
     std::fs::create_dir(fx.at("home/work/.git")).unwrap();
     std::fs::create_dir(fx.at("home/work/src")).unwrap();
+    std::fs::create_dir(fx.at("home/work/secret")).unwrap();
     fx.put("home/work/.env");
     fx.put("home/work/src/a.rs");
+    fx.put("home/work/secret/k");
     fx
+}
+
+/// A 組：會寫檔的選項組合，沒有任何 `Read` 規則時也詢問。
+#[test]
+fn a_group_writes_or_prints_without_any_rule_asks() {
+    repo().asks(&[
+        "git log -pn --output=z",
+        "git log -sn --output=z",
+        "git log -en --output=z",
+        "git log -pn5 --output=z",
+        "git show -S --stat",
+        "git show -G --stat HEAD",
+        "git log -S --name-only",
+        "git cat-file blob HEAD:.env",
+        "git cat-file -tp HEAD",
+        "git cat-file -p",
+        "git show -s --output=z",
+    ]);
 }
 
 /// AC-304-21：deny `Read(./.env)` 時，會印出 `.env` 內容的形式一律詢問。
@@ -19,6 +41,7 @@ fn ac_304_21_secret_is_not_printed_under_deny() {
         "git show",
         "git show HEAD:.env",
         "git show HEAD:./.env",
+        "git show --stat HEAD:.env",
         "git diff HEAD~1",
         "git diff -- .env",
         "git diff -- .",
@@ -71,19 +94,79 @@ fn non_printing_forms_ignore_read_rules() {
     ]);
 }
 
-/// 版本:路徑 的路徑超出 repo 或工作目錄，或改了目錄，詢問。
+/// B 組：含目錄的規則 `Read(./secret/k)`，版本:路徑、物件編號、修飾語等寫法都要對到。
 #[test]
-fn rev_form_outside_repository_or_working_directory_asks() {
-    repo().asks(&["git show HEAD:/etc/passwd", "git show HEAD:../o.txt", "git show HEAD:../../out/o.txt", "cd src && git show HEAD:a.rs"]);
+fn b_group_directory_rule_covers_every_spelling() {
+    let fx = repo();
+    fx.put("home/work/secret/k");
+    fx.deny("Read(./secret/k)").asks(&[
+        "git show HEAD:secret/k",
+        "git show HEAD:./secret/k",
+        "git show HEAD:../work/secret/k",
+        "git show --stat HEAD:secret/k",
+        "git cat-file -p HEAD:secret/k",
+        "git log -p -- secret",
+        "git log -p -- .",
+        "git log -p -- 'secre\\t/k'",
+        "git show 'HEAD^{/fix: x}'",
+        "git show 'main@{2026-12-29 03:20:00}'",
+        "git diff 1234abcd -- src/a.rs",
+        "git diff HEAD src/a.rs",
+        "git grep -- TOP HEAD",
+    ]);
 }
 
-/// 工作目錄不在 repo 內（沒有 `.git`）時，印出內容的 git 詢問。
+/// B 組：`--` 之後有路徑時，`--` 之前的版本不算整個 repo（點 10）；規則不涵蓋路徑時放行。
+#[test]
+fn b_group_path_after_dashes_limits_the_range() {
+    repo().deny("Read(./secret/k)").read_only(&[
+        "git diff HEAD~1 -- src/a.rs",
+        "git log -p main -- src/a.rs",
+        "git grep x HEAD -- src",
+        "git show HEAD:./src/a.rs",
+        "git show HEAD:../work/src/a.rs",
+    ]);
+}
+
+/// D 組：`--word-diff` 會印出內容。
+#[test]
+fn word_diff_prints_content() {
+    repo().deny("Read(./secret/k)").asks(&["git diff --word-diff --stat"]);
+}
+
+/// D 組：沒有 `--` 的引數若是路徑，也要檢查該路徑本身（點 13）。
+#[test]
+fn argument_without_dashes_is_also_checked_as_path() {
+    repo().deny("Read(./src/a.rs)").asks(&["git diff HEAD src/a.rs", "git diff HEAD -- src/a.rs"]);
+}
+
+/// C 組：目前目錄是 repo 的子目錄，未啟用 `blockReadsOutsideWorkingDirectories` 時放行，啟用時詢問。
+#[test]
+fn subdirectory_working_directory_follows_block_reads() {
+    let mut fx = repo();
+    fx.cwd = Some(fx.at("home/work/src"));
+    fx.read_only(&["git log -p -- a.rs", "git show HEAD:./a.rs"]);
+    fx.block_reads = true;
+    // 啟用時整個 repo 的範圍詢問；寫明工作目錄內的路徑不受影響
+    fx.asks(&["git log -p"]);
+    fx.read_only(&["git log -p -- a.rs"]);
+}
+
+/// C 組：規則涵蓋 repo 根目錄下的其他檔案時，整個 repo 的範圍詢問（即使目前目錄是子目錄）。
+#[test]
+fn subdirectory_rule_covering_root_asks_for_whole_repo() {
+    let mut fx = repo().deny("Read(/<P>/a.txt)");
+    fx.cwd = Some(fx.at("home/work/src"));
+    fx.asks(&["git log -p"]);
+    fx.read_only(&["git log -p -- a.rs"]);
+}
+
 #[test]
 fn content_without_repository_asks() {
     Fx::new().asks(&["git show HEAD", "git log -p"]);
 }
 
-/// AC-304-21 的 for-each-ref 版：`%(raw)` 印出物件內容，範圍為整個 repo。
+/// `%(raw)`、`%(*raw)` 印出物件內容，範圍為整個 repo。
 #[test]
 fn for_each_ref_raw_follows_repository_rules() {
     let fx = repo();

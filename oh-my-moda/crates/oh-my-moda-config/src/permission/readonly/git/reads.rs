@@ -1,19 +1,22 @@
 //! 印出檔案內容的 `git` 子命令（REQ-304 B 的 `Read` 規則，FR-304-19）。
 //!
 //! 命令會印出內容時，讀取範圍不得與 deny、ask 的 `Read(路徑)` 規則重疊。寫明路徑時只看該路徑；
-//! 不能確定時（無路徑、無 `--` 的版本或路徑、萬用字元、`:` 開頭）範圍為整個 repo。
+//! 不能確定時（無路徑、萬用字元、反斜線、`{`、`:` 開頭、repo 內的物件編號）範圍為整個 repo。
 
 use std::path::{Path, PathBuf};
 
 use super::super::files::Scope;
 use super::super::options::{self, Parsed, Spec};
 use super::super::Checked;
-use super::check_operands;
+use super::{check_operands, ShellWord};
 
-/// `git show`：`-p`、`-s`、`--stat` 等選項的 `Spec`。
+/// `git show`：`-p`、`-s`、`--stat` 等選項；`-n` 取值，`-S`、`-G` 必須緊接值。
 const SHOW: Spec = Spec {
-    flags: "pesn",
+    flags: "ps",
+    values: "n",
     attached: "SG",
+    attached_required: "SG",
+    single: true,
     digits: true,
     long: &[
         "patch", "stat", "shortstat", "numstat", "name-only", "name-status", "oneline", "graph", "all", "decorate", "pretty", "follow",
@@ -26,9 +29,11 @@ const SHOW: Spec = Spec {
 
 /// `git log`：`-n` 取值；只有 `-p` 會印出內容。
 const LOG: Spec = Spec {
-    flags: "pes",
+    flags: "ps",
     values: "n",
     attached: "SG",
+    attached_required: "SG",
+    single: true,
     digits: true,
     long: &[
         "patch", "stat", "shortstat", "numstat", "name-only", "name-status", "oneline", "graph", "all", "decorate", "pretty", "follow",
@@ -41,8 +46,10 @@ const LOG: Spec = Spec {
 
 /// `git diff`；`--no-index` 的兩個路徑依 FR-304-11 檢查，而且必須是一般檔案。
 const DIFF: Spec = Spec {
-    flags: "pesn",
+    flags: "ps",
     attached: "SG",
+    attached_required: "SG",
+    single: true,
     digits: true,
     long: &[
         "patch", "stat", "shortstat", "numstat", "name-only", "name-status", "staged", "cached", "no-index", "word-diff", "color",
@@ -58,13 +65,13 @@ const BLAME: Spec = Spec { flags: "wse", long: &["porcelain"], ..Spec::NONE };
 /// `git grep`：第一個引數是樣式，除非以 `-e` 指定。
 const GREP: Spec = Spec { flags: "nliwcFE", values: "e", pattern: &["e"], ..Spec::NONE };
 
-/// `git cat-file -p`；`-t`、`-s`、`-e` 不印出內容。
+/// `git cat-file`：`-p`、`-t`、`-s`、`-e` 必須剛好一個。
 const CAT_FILE: Spec = Spec { flags: "ptse", ..Spec::NONE };
 
 /// `git stash show`：`-p`、`--stat`。
 const STASH_SHOW: Spec = Spec { flags: "p", long: &["stat"], ..Spec::NONE };
 
-/// 不印出內容的 `show`、`diff`、`log` 形式（REQ-304「git 清單」與 FR-304-19）。
+/// 不印出內容的 `show`、`diff` 形式（REQ-304「git 清單」與 FR-304-19）。
 const NO_PATCH: &[&str] = &["stat", "shortstat", "numstat", "name-only", "name-status", "s"];
 
 /// 讀取範圍：整個 repo，或一個路徑（相對於目前目錄，或以絕對路徑表示）。
@@ -73,27 +80,27 @@ enum Reach {
     Path(String),
 }
 
-/// `git show`。
-pub(super) fn show(args: &[super::ShellWord], scope: &Scope) -> Checked {
+/// `git show`：沒有版本引數時，只有 `--stat` 等選項才不印出內容。
+pub(super) fn show(args: &[ShellWord], scope: &Scope) -> Checked {
     let parsed = options::parse(args, &SHOW)?;
-    let printing = parsed.has(&["p", "patch"]) || !parsed.has(NO_PATCH);
+    let printing = parsed.has(&["p", "patch"]) || !parsed.has(NO_PATCH) || has_revisions(&parsed);
     if !printing {
         return check_operands(&parsed.operands, scope);
     }
-    read(&parsed, scope, false, parsed.has(&["follow"]))
+    read(&parsed, scope, false, false)
 }
 
 /// `git log`：只有 `-p` 會印出內容；`--follow` 會印出改名前的檔案，範圍為整個 repo。
-pub(super) fn log(args: &[super::ShellWord], scope: &Scope) -> Checked {
+pub(super) fn log(args: &[ShellWord], scope: &Scope) -> Checked {
     let parsed = options::parse(args, &LOG)?;
     if !parsed.has(&["p", "patch"]) {
         return check_operands(&parsed.operands, scope);
     }
-    read(&parsed, scope, false, parsed.has(&["follow"]))
+    read(&parsed, scope, parsed.has(&["follow"]), true)
 }
 
-/// `git diff`。
-pub(super) fn diff(args: &[super::ShellWord], scope: &Scope) -> Checked {
+/// `git diff`：`--word-diff` 會印出內容。
+pub(super) fn diff(args: &[ShellWord], scope: &Scope) -> Checked {
     let parsed = options::parse(args, &DIFF)?;
     if parsed.has(&["no-index"]) {
         if parsed.operands.len() != 2 {
@@ -107,28 +114,32 @@ pub(super) fn diff(args: &[super::ShellWord], scope: &Scope) -> Checked {
         }
         return read_files(&parsed, scope);
     }
-    let printing = parsed.has(&["p", "patch"]) || !parsed.has(NO_PATCH);
+    let printing = parsed.has(&["p", "patch", "word-diff"]) || !parsed.has(NO_PATCH);
     if !printing {
         return check_operands(&parsed.operands, scope);
     }
-    read(&parsed, scope, false, false)
+    read(&parsed, scope, false, true)
 }
 
 /// `git blame`：一律印出內容，唯一的引數是檔案。
-pub(super) fn blame(args: &[super::ShellWord], scope: &Scope) -> Checked {
+pub(super) fn blame(args: &[ShellWord], scope: &Scope) -> Checked {
     let parsed = options::parse(args, &BLAME)?;
     read_files(&parsed, scope)
 }
 
 /// `git grep`：一律印出內容。
-pub(super) fn grep(args: &[super::ShellWord], scope: &Scope) -> Checked {
+pub(super) fn grep(args: &[ShellWord], scope: &Scope) -> Checked {
     let parsed = options::parse(args, &GREP)?;
-    read(&parsed, scope, false, false)
+    read(&parsed, scope, false, true)
 }
 
-/// `git cat-file -p`：`-t`、`-s`、`-e` 不印出內容。
-pub(super) fn cat_file(args: &[super::ShellWord], scope: &Scope) -> Checked {
+/// `git cat-file`：`-p` 印出內容；`-t`、`-s`、`-e` 不印出，而且必須剛好一個模式與一個物件。
+pub(super) fn cat_file(args: &[ShellWord], scope: &Scope) -> Checked {
     let parsed = options::parse(args, &CAT_FILE)?;
+    let modes = ["p", "t", "s", "e"].iter().filter(|m| parsed.has(&[**m])).count();
+    if modes != 1 || parsed.operands.len() != 1 {
+        return Err("git cat-file needs exactly one mode and one object".to_string());
+    }
     if !parsed.has(&["p"]) {
         return check_operands(&parsed.operands, scope);
     }
@@ -136,13 +147,13 @@ pub(super) fn cat_file(args: &[super::ShellWord], scope: &Scope) -> Checked {
 }
 
 /// `git for-each-ref --format` 含 `raw`：印出物件內容，範圍為整個 repo。
-pub(super) fn for_each_ref_raw(args: &[super::ShellWord], scope: &Scope) -> Checked {
+pub(super) fn for_each_ref_raw(args: &[ShellWord], scope: &Scope) -> Checked {
     let parsed = options::parse(args, &super::REFS)?;
-    read(&parsed, scope, false, true)
+    read(&parsed, scope, true, false)
 }
 
 /// `git stash show`：沒有 `--stat` 就印出內容（`stash.showPatch` 預設印出）。
-pub(super) fn stash_show(args: &[super::ShellWord], scope: &Scope) -> Checked {
+pub(super) fn stash_show(args: &[ShellWord], scope: &Scope) -> Checked {
     let parsed = options::parse(args, &STASH_SHOW)?;
     if !parsed.has(&["p"]) && parsed.has(&["stat"]) {
         return check_operands(&parsed.operands, scope);
@@ -150,41 +161,73 @@ pub(super) fn stash_show(args: &[super::ShellWord], scope: &Scope) -> Checked {
     read(&parsed, scope, false, false)
 }
 
-/// `files` 為真時，每個運算元都是路徑（`blame`、`diff --no-index`）；否則 `--` 之前是版本，之後是路徑。
-/// `repo` 為真時一律以整個 repo 判斷。
-fn read(parsed: &Parsed, scope: &Scope, files: bool, repo: bool) -> Checked {
-    check_operands(&parsed.operands, scope)?;
-    if files {
-        return read_files(parsed, scope);
+/// `--` 之前是版本（或物件），之後是路徑。沒有 `--` 時所有運算元都是版本。
+fn split(parsed: &Parsed) -> (&[ShellWord], &[ShellWord]) {
+    match parsed.dashes {
+        Some(n) => parsed.operands.split_at(n.min(parsed.operands.len())),
+        None => (&parsed.operands[..], &[]),
     }
-    let (revs, paths) = match parsed.dashes {
-        Some(n) => parsed.operands.split_at(n),
-        None => (&parsed.operands[..], &[][..]),
-    };
+}
+
+/// `--` 之前有版本引數（`show` 的 `--stat HEAD:.env` 會印出內容）。
+fn has_revisions(parsed: &Parsed) -> bool {
+    !split(parsed).0.is_empty()
+}
+
+/// `repo` 為真時一律以整個 repo 判斷。`lenient` 為真（`diff`、`log`、`grep`）時，`--` 之後有路徑，
+/// `--` 之前不含 `:` 的版本不算整個 repo；但像物件編號的字串仍算（它可能是檔案的物件）。
+fn read(parsed: &Parsed, scope: &Scope, repo: bool, lenient: bool) -> Checked {
+    check_operands(&parsed.operands, scope)?;
+    let (revs, paths) = split(parsed);
+    let explicit = parsed.dashes.is_some();
     let mut reaches = Vec::new();
     if repo {
         reaches.push(Reach::Repo);
     }
-    reaches.extend(revs.iter().map(|w| reach_of(&w.text(), true, scope)));
-    reaches.extend(paths.iter().map(|w| reach_of(&w.text(), false, scope)));
+    for word in revs {
+        reaches.extend(rev_reaches(&word.text(), explicit, lenient, scope));
+    }
+    for word in paths {
+        reaches.push(reach_of(&word.text(), false, scope));
+    }
     if reaches.is_empty() {
         reaches.push(Reach::Repo);
     }
     reaches.into_iter().try_for_each(|reach| check_reach(reach, scope))
 }
 
-/// 每個運算元都是路徑。
+/// 每個運算元都是路徑（`blame`、`diff --no-index`）。
 fn read_files(parsed: &Parsed, scope: &Scope) -> Checked {
     check_operands(&parsed.operands, scope)?;
     if parsed.operands.is_empty() {
         return repo_check(scope);
     }
-    parsed.operands.iter().try_for_each(|w| check_reach(reach_of(&w.text(), false, scope), scope))
+    parsed.operands.iter().try_for_each(|word| check_reach(reach_of(&word.text(), false, scope), scope))
 }
 
-/// 文字對應的讀取範圍。`rev_form` 表示可能是 `<版本>:<路徑>`；沒有 `:` 的版本一律視為整個 repo。
+/// `--` 之前的運算元。含 `:` 時是 `<版本>:<路徑>`；沒有 `:` 的版本，或沒有 `--` 而不確定是版本或路徑的，
+/// 範圍為整個 repo，而且另外檢查它作為路徑的範圍（`git diff a b` 在 repo 外會變成 `--no-index`）。
+fn rev_reaches(text: &str, explicit: bool, lenient: bool, scope: &Scope) -> Vec<Reach> {
+    if text.contains(':') {
+        return vec![reach_of(text, true, scope)];
+    }
+    match (explicit, lenient) {
+        // `--` 之後有路徑：版本不影響範圍，除非它像物件編號（可能是檔案）
+        (true, true) if !looks_like_object(text) => Vec::new(),
+        (true, true) => vec![Reach::Repo],
+        _ => vec![Reach::Repo, reach_of(text, false, scope)],
+    }
+}
+
+/// 4 個以上的十六進位字元，可能是物件編號。
+fn looks_like_object(text: &str) -> bool {
+    text.len() >= 4 && text.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// 文字對應的讀取範圍。`rev_form` 表示可能是 `<版本>:<路徑>`。
 fn reach_of(text: &str, rev_form: bool, scope: &Scope) -> Reach {
-    if text.starts_with(':') || text.chars().any(|c| matches!(c, '*' | '?' | '[')) {
+    // 萬用字元、反斜線（git 路徑樣式的跳脫字元）與 `{`（`HEAD^{/x: y}` 之類的修飾語）無法確定範圍
+    if text.starts_with(':') || text.chars().any(|c| matches!(c, '*' | '?' | '[' | '\\' | '{')) {
         return Reach::Repo;
     }
     if !rev_form {
@@ -194,8 +237,8 @@ fn reach_of(text: &str, rev_form: bool, scope: &Scope) -> Reach {
     if rev.is_empty() || rev.starts_with('-') || path.is_empty() {
         return Reach::Repo;
     }
-    // `<版本>:./<路徑>` 從目前目錄起算；`<版本>:<路徑>` 從 repo 根目錄起算
-    if path.starts_with("./") {
+    // `<版本>:./<路徑>` 與 `<版本>:../<路徑>` 都從目前目錄起算；`<版本>:<路徑>` 從 repo 根目錄起算
+    if path.starts_with("./") || path.starts_with("../") {
         return Reach::Path(path.to_string());
     }
     match repo_root(scope) {
@@ -224,14 +267,14 @@ fn repo_root(scope: &Scope) -> Option<PathBuf> {
     scope.dir.path.ancestors().find(|p| p.join(".git").exists()).map(Path::to_path_buf)
 }
 
-/// 整個 repo 的範圍：找不到 repo、repo 根目錄不在工作目錄內、或有可能涵蓋其中檔案的規則時詢問。
+/// 整個 repo 的範圍：找不到 repo、repo 根目錄在工作目錄之外且 `blockReadsOutsideWorkingDirectories` 啟用、
+/// 或有可能涵蓋 repo 內檔案的 `Read` 規則時詢問。
 fn repo_check(scope: &Scope) -> Checked {
     let Some(root) = repo_root(scope) else {
         return Err("no repository above the working directory".to_string());
     };
-    // REQ-172：repo 根目錄不在工作目錄內時，整個 repo 的範圍一律不唯讀（比照 `blockReadsOutsideWorkingDirectories`）
-    if !scope.place.dirs.iter().any(|d| root.starts_with(d)) {
-        return Err("repository root is outside the working directory".to_string());
+    if scope.place.block_reads && !scope.place.dirs.iter().any(|d| root.starts_with(d)) {
+        return Err("repository root is outside the working directory (blockReadsOutsideWorkingDirectories)".to_string());
     }
     if scope.place.unclear_rules {
         return Err("a Read rule cannot be read".to_string());
