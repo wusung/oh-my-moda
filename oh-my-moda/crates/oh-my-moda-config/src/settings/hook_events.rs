@@ -55,8 +55,13 @@ const UNSUPPORTED: &[&str] = &[
 const MAX_NAME: usize = 64;
 
 /// ommd 是否會觸發這個事件；名稱須完全相同（區分大小寫）。
-pub(super) fn is_supported(event: &str) -> bool {
+pub fn is_supported(event: &str) -> bool {
     SUPPORTED.iter().any(|(name, _)| *name == event)
+}
+
+/// Claude Code 的事件名稱（ommd 支援與不支援的都算）；名稱須完全相同。不認得的名稱是不明事件。
+pub fn is_known(event: &str) -> bool {
+    is_supported(event) || UNSUPPORTED.contains(&event)
 }
 
 /// 單一設定檔中不會執行的事件，每個事件一行，依名稱排序。底下沒有 hook 的事件不警告。
@@ -88,7 +93,7 @@ pub(super) fn unsupported_warnings(path: &Path, hooks: &HooksSettings) -> Vec<St
 }
 
 /// 只有大小寫、前後空白或看不見的字元不同的正確名稱。
-fn similar(event: &str) -> Option<&'static str> {
+pub fn similar(event: &str) -> Option<&'static str> {
     let shown = display_name(event);
     let known = SUPPORTED.iter().map(|(name, _)| *name).chain(UNSUPPORTED.iter().copied());
     known.into_iter().find(|name| name.eq_ignore_ascii_case(shown.trim()))
@@ -96,7 +101,7 @@ fn similar(event: &str) -> Option<&'static str> {
 
 /// 可安全顯示的事件名稱：移除控制、雙向與看不見的字元，並限制長度。
 /// 名稱來自設定檔（可能是不受信任的專案），不得改寫終端機畫面。
-pub(super) fn display_name(event: &str) -> String {
+pub fn display_name(event: &str) -> String {
     let hidden = |c: char| {
         c.is_control()
             || matches!(c, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'

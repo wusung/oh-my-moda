@@ -289,6 +289,7 @@ mod sa329_mentions_limits;
 mod sa329_mentions_pty;
 mod sa341_hook_type_warnings;
 mod sa341_http_hook;
+mod sa348_validate_hooks;
 mod sa351_mcp_instructions;
 mod sa351_support;
 mod sa355_approval_menu;

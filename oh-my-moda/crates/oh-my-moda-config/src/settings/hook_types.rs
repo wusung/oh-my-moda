@@ -17,6 +17,16 @@ const SUPPORTED: &[&str] = &["command", "http"];
 /// `onFailure: "block"` 唯一有作用的事件（REQ-145）。
 const BLOCKING_EVENT: &str = "PreToolUse";
 
+/// Claude Code 的 hook 類型（ommd 支援與不支援的都算）；不認得的類型是不明類型。
+pub fn is_known(kind: &str) -> bool {
+    KNOWN.contains(&kind)
+}
+
+/// ommd 會執行的 hook 類型。
+pub fn is_supported(kind: &str) -> bool {
+    SUPPORTED.contains(&kind)
+}
+
 /// `type` 不屬於 Claude Code 的類型時回傳值的描述；不回顯內容（NFR-153-06）。
 /// 省略 `type` 視為 `command`。
 pub(super) fn unknown_type(hook: &Value) -> Option<&'static str> {

@@ -76,7 +76,7 @@ fn read(file: &Path) -> std::io::Result<String> {
 }
 
 /// 依檔名判斷；其他檔名則與 CC 相同，有 `plugins` 就是 marketplace 清單。
-fn is_marketplace(file: &Path, value: &Value) -> bool {
+pub(super) fn is_marketplace(file: &Path, value: &Value) -> bool {
     match file.file_name().and_then(|n| n.to_str()) {
         Some(MARKETPLACE) => true,
         Some(PLUGIN) => false,
