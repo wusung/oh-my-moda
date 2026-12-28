@@ -4950,3 +4950,10 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 - 子代理結束（完成／失敗／中斷）：停止該子代理啟動的背景任務；主對話啟動的不受影響。
 - `-p` 印出結果後：等待主對話啟動的背景任務結束或到期，再離開；等待中 Ctrl-C 立即停止全部。
 - ommd 結束（含 Ctrl-C、SIGTERM、SIGHUP）：兜底對各行程群組送 SIGTERM，最多等 2 秒，還在的送 SIGKILL。
+
+## 主會話代理：`--agent` 與設定 `agent`（SA-035）
+
+- `--agent <名稱>`：以代理定義套用到主會話（`-p` 與互動模式）。代理的 `prompt` 會成為系統提示開頭，`tools` 限制可用工具，`model` 指定模型（`--model` 優先於代理 `model`）。
+- 設定鍵 `agent`：`--agent` 未給時採用；設定層順序為 user → project → local，`--settings`／`OMMD_SETTINGS_FILE` 為最高。`--safe-mode` 不套用設定的代理。
+- 工具條件同時套用到 MCP 工具：代理 `tools` 未列出的 MCP 工具不會出現在 init 與送往模型的請求中；`disallowedTools` 中的工具一律移除。
+- 代理未指定 `model` 且沒有預設模型時，仍會依代理設定執行；沒有任何模型時，送出訊息會提示設定 `OMMD_MODEL`。
