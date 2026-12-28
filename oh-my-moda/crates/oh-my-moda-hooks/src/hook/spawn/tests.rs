@@ -3,7 +3,7 @@ use super::substitute;
 use crate::{Hooks, InterruptDecision, InterruptSource, PreToolUseDecision, PreToolUseOutcome, StopDecision};
 use oh_my_moda_config::settings::Settings;
 use serde_json::{Value, json};
-use std::ffi::OsStr;
+use std::ffi::OsString;
 use std::time::{Duration, Instant};
 
 const LIMIT: Duration = Duration::from_secs(20);
@@ -36,7 +36,8 @@ fn direct(script: &str, args: &[&str]) -> Value {
 
 #[test]
 fn only_the_braced_project_dir_is_substituted_once() {
-    let sub = |text: &str| substitute(text, OsStr::new("/p ${CLAUDE_PROJECT_DIR}"));
+    let vars = [("${CLAUDE_PROJECT_DIR}", OsString::from("/p ${CLAUDE_PROJECT_DIR}"))];
+    let sub = |text: &str| substitute(text, &vars);
     assert_eq!(sub("a=${CLAUDE_PROJECT_DIR}/b"), "a=/p ${CLAUDE_PROJECT_DIR}/b");
     for text in ["", "$CLAUDE_PROJECT_DIR", "${HOME}", "$(id)", "${CLAUDE_PLUGIN_ROOT}"] {
         assert_eq!(sub(text), text);

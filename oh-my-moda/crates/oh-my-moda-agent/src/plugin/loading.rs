@@ -7,6 +7,7 @@ use crate::agent::Agent;
 use crate::skills::{self, SkillDefinition};
 use oh_my_moda_config::printable::printable;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// 可載入的外掛內容。
 pub struct LoadablePlugin {
@@ -109,6 +110,15 @@ impl Agent {
     /// 同 [`Self::load_plugin_dir`]；`source` 為沒有 manifest 時決定外掛名稱的來源
     /// （下載的外掛為 URL、已安裝的外掛為登記名稱）。
     pub fn load_plugin_from(&mut self, path: &str, source: &str) -> anyhow::Result<usize> {
+        self.load_plugin_inner(path, source, false)
+    }
+
+    /// 已安裝的外掛（登記名稱為資料目錄的 id，FR-311-07）；`name` 同時作為來源。
+    pub fn load_installed_plugin(&mut self, path: &str, name: &str) -> anyhow::Result<usize> {
+        self.load_plugin_inner(path, name, true)
+    }
+
+    fn load_plugin_inner(&mut self, path: &str, source: &str, installed: bool) -> anyhow::Result<usize> {
         let LoadablePlugin { skills, skipped, hooks: plugin_hooks, hook_problems, root, tempdir } =
             discover_loadable(Path::new(path))?;
         for reason in skipped {
@@ -141,8 +151,24 @@ impl Agent {
         }
         // 警告來自 hook 的問題與數量無關（hooks.json 損壞時數量為 0，仍須印出）。
         warnings.extend(hook_problems.iter().map(|p| hook_warning(&name, p)));
+        // FR-311-03／裁決 3：同名外掛只執行先載入者的 hook；後者的 hook 略過並警告一次。
+        let hooks_taken = self.loaded_plugins.iter().any(|p| p.name == name);
+        let plugin_hooks = if hooks_taken && !plugin_hooks.is_empty() {
+            warnings.push(format!(
+                "plugin \"{}\": a plugin with the same name is already loaded, its hooks are skipped",
+                printable(&name)
+            ));
+            Vec::new()
+        } else {
+            plugin_hooks
+        };
         print_once(&warnings);
-        self.loaded_plugins.push(LoadedPluginSet { skills: kept, name, hooks: plugin_hooks, root, _tempdir: tempdir });
+        let data_dir = super::data_dir_for(&super::data_id(&name, installed));
+        if data_dir.is_none() && !plugin_hooks.is_empty() {
+            eprintln!("Warning: plugin \"{}\": home directory unknown, its hooks will not run", printable(&name));
+        }
+        let tempdir = tempdir.map(Arc::new);
+        self.loaded_plugins.push(LoadedPluginSet { skills: kept, name, hooks: plugin_hooks, root, data_dir, _tempdir: tempdir });
         Ok(count)
     }
 }

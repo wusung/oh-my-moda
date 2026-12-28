@@ -70,12 +70,12 @@ fn exit_code_and_on_failure() {
     let exited = |code, stdout: &str| HookOutcome::Exited { code, stdout: stdout.to_string(), stderr: "err".to_string() };
     let hook = |on_failure| HookCommand { command: "x".into(), on_failure, ..Default::default() };
     let (go, block) = (hook(HookOnFailure::Continue), hook(HookOnFailure::Block));
-    assert_eq!(judge("Bash", &go, exited(Some(1), &allow)).decision, Allow);
-    let verdict = judge("Bash", &block, exited(Some(1), &allow));
+    assert_eq!(judge("Bash", &go, exited(Some(1), &allow), None).decision, Allow);
+    let verdict = judge("Bash", &block, exited(Some(1), &allow), None);
     assert!(verdict.by_failure && matches!(verdict.decision, Deny(_)));
     // 沒有決策或被訊號終止時仍是失敗。
     for outcome in [exited(Some(1), ""), exited(Some(1), r#"{"decision":"x"}"#), exited(None, &allow)] {
-        let verdict = judge("Bash", &go, outcome);
+        let verdict = judge("Bash", &go, outcome, None);
         assert!(verdict.decision == Unset && verdict.failure.is_some());
     }
 }

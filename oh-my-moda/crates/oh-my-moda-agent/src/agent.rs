@@ -517,7 +517,7 @@ impl Agent {
         exec_agent.subagent_manager = self.subagent_manager.clone(); // D-084：認得自訂類型
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
         exec_agent.is_subagent = true;
-        exec_agent.inherit_skills(self.tools.contains_key("Skill").then(|| self.loaded_plugins.clone()));
+        exec_agent.inherit_skills(self.loaded_plugins.clone(), self.tools.contains_key("Skill"));
         crate::subagent::tool_filter::apply(&mut exec_agent);
         exec_agent
     }
@@ -670,6 +670,7 @@ impl Agent {
         // Share the Agent's PlanModeState so EnterPlanMode/ExitPlanMode writes
         // are observed by the loop's plan-mode short-circuit (FR-203-02/03).
         loop_.plan_mode = self.plan_mode.clone(); loop_.mcp = self.mcp.clone();
+        loop_.set_plugin_hooks(self.plugin_hooks()); // SA-348：外掛 hook 與設定檔 hook 同一執行端
         loop_.set_session_id(session_id.clone());
         // REQ-197-08：scratchpad 停用（enabled=false）時不注入空路徑，
         // 使 PreToolUse／Stop hook stdin 不帶 scratchpad_dir 欄位（FR-197-08）。

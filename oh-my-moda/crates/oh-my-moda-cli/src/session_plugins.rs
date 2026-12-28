@@ -40,7 +40,7 @@ pub(crate) fn load_from_registry(agent: &mut Agent, reg: &PluginRegistry) -> Vec
             continue;
         };
         // 技能同名只略過該技能（已載入者優先），其餘技能與 hook 照常載入（REQ-311 FR-311-03）。
-        match agent.load_plugin_from(path, &plugin.name) {
+        match agent.load_installed_plugin(path, &plugin.name) {
             Ok(n) if debug => {
                 eprintln!("[debug] plugins: 已自動載入 '{}'（{n} 個元件，{}）", printable(&plugin.name), printable(path));
             }
