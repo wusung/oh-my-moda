@@ -104,3 +104,38 @@ CLI（`C/oh-my-moda-cli/tests/it/`，新檔並登記 `main.rs`）：
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-109` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #913 lead 讀碼與實測退回（head 6253dae53c917d0166d2729a437f562632230c3b）
+**失敗項目**：`--include-partial-messages` 失效；`-p` 的 json／stream-json 輸出混入非 JSON 行；保留的回應與工具呼叫沒有 `assistant` 事件（合入 main 前擋下，PR 未合併）
+
+**分類：** 實作缺陷
+
+**已通過，不要再改：** 續寫請求的角色正確（user → assistant → user）；`-p` text 持續中斷時文字在 stdout、通知在 stderr、結束碼 1、共 4 個請求；遠端控制改送一般文字；module_lint OK；`loop_/preserved.rs` 的拆分。
+
+**重現：** `python3 -I /home/ubuntu/Workspace/oh-my-moda/handoff/backup/D-109/lead-probe-events.py <ommd 執行檔> <空沙盒> /home/ubuntu/Workspace/oh-my-moda/handoff/backup/D-109/lead-probe.py`（本機假端點，約 20 秒，列出 stream-json 每行的事件種類）。以下三項在 main 的部署版都沒有，是 `6253dae53` 造成的。
+
+### 程式要改（3 項）
+1. **`loop_/interrupted.rs` 的 `on_raw` 改成只送 `message_start`，而且不看 `include_partial`（嚴重）。** 實測**正常回應**也壞了：
+   - 加 `--include-partial-messages`：只剩 `message_start`，`content_block_delta`、`message_stop` 等全部消失，讀端收不到逐字輸出。
+   - 沒加旗標：反而多出 `stream_event`，main 沒有這一行。
+
+   還原成前一版的條件，並恢復 `let include_partial = self.include_partial_messages;`：
+   ```rust
+   if include_partial && raw["type"].as_str() != Some("_internal_retrying") {
+       sink(json!({"type": "stream_event", "event": raw}));
+   }
+   ```
+   加旗標時，被放棄的文字片段**可以**出現在 stdout。AC-168-36 只要求：沒加旗標時不含被放棄的文字；加旗標時第二個 `message_start` 之前沒有 `message_stop`。
+2. **`loop_/preserved.rs` 用 `println!` 印最後一段文字。** json 與 stream-json 的 stdout 因此多一行 `DONEBLOCK`，不是合法 JSON；子代理也走這段，會直接印到主程式的 stdout。agent crate 不要印 stdout：改回傳帶有最後一段文字的錯誤型別（例：`InterruptedOutput { text, notice }`，`Display` 只顯示通知），由 CLI 的 `-p` text 輸出路徑取出文字印到 stdout。json、stream-json、子代理只用通知。
+3. **`loop_.rs` 的 `emit_event = gen_result.is_ok()`。** 保留的內容不是「被放棄的文字」。實測工具斷線後，stream-json 有工具結果（`user`），卻沒有對應的 `assistant` tool_use。刪除 `emit_event` 參數，一律送出 `assistant` 事件（與前一版相同）。
+
+### 測試要改
+4. `ac36_print_stream_json_partial_messages` 把第 1 項的錯誤行為寫成預期，而且用的是 `start(true)`（文字區塊已完成），測到的是續寫，不是重送。改為 `start(false)`，逐行解析 JSON：
+   - 沒加旗標：沒有任何 `stream_event`，不含 `partial text`，只有一則 `assistant`。
+   - 加旗標：兩個 `message_start`，第二個之前沒有 `message_stop`，且有第二次回應的 `content_block_delta`。
+5. 新增正常回應的測試：加旗標時有 `content_block_delta` 與 `message_stop`；沒加時沒有 `stream_event`。
+6. `ac39_print_p_sustained_interrupt_nonzero_exit_with_notice`：不要把 stdout 與 stderr 合併比對。text 分別斷言（文字在 stdout、通知在 stderr）；json 的 stdout 整段可解析為一個 JSON，`result` 含通知；加測 stream-json 每行都是 JSON。
+7. 新增 CLI 測試：一個完成、一個未完成的 tool_use 後斷線，stream-json 依序有 `assistant`（只含完成的 tool_use）與對應的 `user` 工具結果。
+
+### 執行方式（取代全套測試要求，使用者 2026-12-28）
+第 1～3 項都很小，一次改完再編譯。只跑 `d109_`、`sa012_output_format`、`d110_api_retry_event` 與 `python3 -I scripts/py/module_lint.py`，全套交給 CI。再跑上面的重現腳本，把輸出貼在 Reply：不得有 `NOT-JSON`，`normal_partial` 要有 `content_block_delta`。commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-109` 重推；不要刪除 PR 紀錄的「暫緩合併」行。
