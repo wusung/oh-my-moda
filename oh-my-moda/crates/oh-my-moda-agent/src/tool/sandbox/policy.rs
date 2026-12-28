@@ -92,13 +92,14 @@ impl Policy {
         ctx.additional.iter().for_each(|dir| ctx.session.fix(&dir.path, &dir.real));
         let additional = ctx.additional.iter().map(|dir| dir.path.clone());
         // linked worktree：主 git 目錄可寫（其餘主工作樹檔案仍唯讀）；辨識條件見 `git::linked_worktree`。
+        // 主與 worktree 自己的目錄都走與其他可寫路徑相同的 denyWrite、denyRead 判斷（SA-353 裁決 3）。
         let worktree = git::linked_worktree(ctx.cwd);
-        let main_git = worktree.as_ref().map(|(main, _)| main.clone());
+        let git_dirs: Vec<PathBuf> = worktree.iter().flat_map(|(main, own)| [main.clone(), own.clone()]).collect();
         let configured: Vec<PathBuf> = std::iter::once(ctx.cwd.to_path_buf())
             .chain(additional)
             .chain(allowed)
             .chain(ctx.tmp.map(Path::to_path_buf))
-            .chain(main_git)
+            .chain(git_dirs)
             .collect();
         let candidates = ctx.session.writable(&configured, ctx.links, ctx.cwd, ctx.loading);
 
@@ -168,12 +169,6 @@ impl Policy {
         for path in protected(&writable, worktree.as_ref(), ctx) {
             read_only.push(resolved(&path)?);
         }
-        // linked worktree 自己的 git 目錄：可寫，但其中的 commondir、gitdir、config.worktree 唯讀（已在 `protected`）。
-        if let Some((main, own)) = &worktree {
-            if writable.contains(main) && !writable.contains(own) {
-                writable.push(own.clone());
-            }
-        }
         let shell = ctx.shell.map(&mut resolved).transpose()?;
         if let Some(shell) = shell.iter().find(|s| covers(&hidden, s) || covers(&writable, s)) {
             visible.push(shell.clone());
@@ -214,9 +209,14 @@ fn protected(writable: &[PathBuf], worktree: Option<&(PathBuf, PathBuf)>, ctx: &
     let mut out = ctx.other_settings.to_vec();
     // 另一個會話可能正好把目錄移走或換成連結，所以只有確定是檔案時才略過。
     let is_file = |path: &Path| matches!(lookup(path), Ok(Some(node)) if !node.is_dir);
-    // linked worktree 的主 git 目錄與其 worktree 目錄本身不是工作目錄，不套用工作目錄的設定檔保護。
-    let git_roots: Vec<&Path> = worktree.map(|(main, own)| vec![main.as_path(), own.as_path()]).unwrap_or_default();
-    for root in writable.iter().filter(|r| !is_file(r) && Some(r.as_path()) != ctx.tmp && !git_roots.contains(&r.as_path())) {
+    // linked worktree 自己的 git 目錄不是工作目錄，不套用工作目錄的設定檔保護（它是 git 目錄，見下）。
+    let own = worktree.as_ref().map(|(_, own)| own.as_path());
+    for root in writable.iter().filter(|r| !is_file(r) && Some(r.as_path()) != ctx.tmp && Some(r.as_path()) != own) {
+        // 可寫的根目錄本身是 git 目錄（主 git 目錄、allowWrite 直接列出的 `.git`）：保護其內容，不套用工作目錄的設定檔保護。
+        if git::is_gitdir(root) {
+            out.extend(git::protected_in_gitdir(root));
+            continue;
+        }
         out.extend(SETTINGS.iter().map(|f| root.join(f)));
         out.extend(EXISTING.iter().map(|f| root.join(f)).filter(|p| is_present(p, ctx)));
         let dotgit = root.join(".git");
@@ -230,8 +230,7 @@ fn protected(writable: &[PathBuf], worktree: Option<&(PathBuf, PathBuf)>, ctx: &
             out.extend(USER_SETTINGS.iter().chain(&["settings.local.json"]).map(|f| root.join(f)));
         }
     }
-    if let Some((main, own)) = worktree.filter(|(main, _)| writable.contains(main)) {
-        out.extend(git::protected_in_gitdir(main));
+    if let Some((_, own)) = worktree.filter(|(_, own)| writable.contains(own)) {
         out.extend(git::protected_in_worktree(own));
     }
     for dir in ctx.home.iter().flat_map(|h| [h.join(".ommd"), h.join(".claude")]) {

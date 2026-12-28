@@ -1,5 +1,20 @@
 use super::*;
 
+/// SA-353：git 的佔位內容（註解、commondir）也能被其他沙箱認出，且內容正確。
+#[test]
+fn git_marks_are_written_and_recognized() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, mark) in [("commondir", MARK_GIT_COMMONDIR), ("config.worktree", MARK_GIT_COMMENT)] {
+        let path = dir.path().join(name);
+        let first = Placeholder::create_with(&path, false, mark).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), mark);
+        let second = Placeholder::join(&path).unwrap().expect("認得 git 佔位檔");
+        first.release();
+        second.release();
+        assert!(!path.exists());
+    }
+}
+
 #[test]
 fn the_last_user_removes_the_file() {
     let dir = tempfile::tempdir().unwrap();

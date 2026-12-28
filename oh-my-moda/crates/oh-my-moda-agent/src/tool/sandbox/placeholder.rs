@@ -12,7 +12,15 @@ use std::os::fd::AsRawFd;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
-const MARK: &[u8] = b"{}\n \n  \n";
+/// 既有佔位（JSON 設定）：沙箱內以 `/dev/null` 蓋住。
+pub(super) const MARK_JSON: &[u8] = b"{}\n \n  \n";
+/// git 的註解檔（`config`、`config.worktree`、`alternates`）：沙箱內以自身唯讀掛載，`/dev/null` 會讓 git 回 Permission denied。
+pub(super) const MARK_GIT_COMMENT: &[u8] = b"# sa353 placeholder\n";
+/// git 的 `commondir`：`.` 加換行，git 會去掉結尾換行。
+pub(super) const MARK_GIT_COMMONDIR: &[u8] = b".\n\n";
+const MARKS: [&[u8]; 3] = [MARK_JSON, MARK_GIT_COMMENT, MARK_GIT_COMMONDIR];
+/// 任一種佔位內容的最大長度。
+const MAX_MARK: u64 = 64;
 
 pub(super) struct Placeholder {
     /// 經由 `_parent` 的路徑：上層之後被換成連結，也不會寫到或刪到別處。
@@ -40,10 +48,10 @@ fn is_mark_at(mut file: &File, path: &Path) -> bool {
     let (Ok(open), Ok(now)) = (file.metadata(), path.symlink_metadata()) else { return false };
     let mut content = Vec::new();
     (open.dev(), open.ino()) == (now.dev(), now.ino())
-        && open.len() == MARK.len() as u64
+        && open.len() <= MAX_MARK
         && io::Seek::rewind(&mut file).is_ok()
         && file.read_to_end(&mut content).is_ok()
-        && content == MARK
+        && MARKS.contains(&content.as_slice())
 }
 
 /// 開啟 `path` 的上層目錄，並回傳經由它的路徑。途中有連結時回 `Interrupted`。
@@ -55,9 +63,14 @@ fn anchor(path: &Path) -> io::Result<(File, PathBuf)> {
 }
 
 impl Placeholder {
-    /// 建立佔位檔（`dir` 時為空目錄）。檔案出現時就已有內容並上鎖。
-    /// 已被別人搶先建立時回 `Interrupted`，由呼叫端重新判斷。
+    /// 建立 JSON 佔位檔（`dir` 時為空目錄）。
     pub fn create(path: &Path, dir: bool) -> io::Result<Self> {
+        Self::create_with(path, dir, MARK_JSON)
+    }
+
+    /// 建立佔位檔，內容為 `mark`（`dir` 時忽略）。檔案出現時就已有內容並上鎖。
+    /// 已被別人搶先建立時回 `Interrupted`，由呼叫端重新判斷。
+    pub fn create_with(path: &Path, dir: bool, mark: &[u8]) -> io::Result<Self> {
         let again = |e: io::Error| match e.kind() {
             ErrorKind::AlreadyExists | ErrorKind::NotFound => io::Error::from(ErrorKind::Interrupted),
             _ => e,
@@ -69,7 +82,7 @@ impl Placeholder {
         }
         let parent = path.parent().unwrap_or(Path::new("/"));
         let mut temp = tempfile::Builder::new().prefix(".ommd-sandbox-").tempfile_in(parent).map_err(again)?;
-        temp.write_all(MARK)?;
+        temp.write_all(mark)?;
         flock(temp.as_file(), libc::LOCK_SH)?;
         let file = temp.persist_noclobber(&path).map_err(|e| again(e.error))?;
         Ok(Self { path, _parent: anchored, file: Some(file) })
@@ -79,7 +92,7 @@ impl Placeholder {
     pub fn join(path: &Path) -> io::Result<Option<Self>> {
         let (anchored, path) = anchor(path)?;
         let len = path.symlink_metadata().map(|m| m.len());
-        if !matches!(len, Ok(n) if n == MARK.len() as u64) {
+        if !matches!(len, Ok(n) if n <= MAX_MARK) {
             return Ok(None);
         }
         let Ok(file) = File::open(&path) else { return Ok(None) };

@@ -227,3 +227,54 @@ fn a_linked_worktree_opens_only_its_git_registry_entry() {
     assert!(policy.read_only.contains(&d.at("home/main/.git/config")) && policy.read_only.contains(&d.at("home/main/.git/worktrees/w/commondir")));
     assert!(policy.read_only.contains(&d.at("home/w/.git")));
 }
+
+/// SA-353 點 1：主 git 目錄可寫時，config、hooks 一律唯讀，不論指標是相對路徑、途中有連結，或由 allowWrite 直接列出。
+#[test]
+fn a_writable_git_directory_is_protected_however_it_became_writable() {
+    let fixture = |d: &Dirs, pointer: String| {
+        std::fs::write(d.at("home/w/.git"), format!("gitdir: {pointer}\n")).unwrap();
+    };
+    let registry = ["home/main/.git/objects", "home/main/.git/refs", "home/main/.git/worktrees/w", "home/w", "tmp"];
+    let setup = |d: &Dirs| {
+        std::fs::write(d.at("home/main/.git/HEAD"), "ref: refs/heads/main\n").unwrap();
+        std::fs::write(d.at("home/main/.git/worktrees/w/commondir"), "../..\n").unwrap();
+        std::fs::write(d.at("home/main/.git/worktrees/w/gitdir"), format!("{}\n", d.at("home/w/.git").display())).unwrap();
+    };
+    let assert_protected = |policy: &Policy, d: &Dirs| {
+        for file in ["config", "hooks"] {
+            assert!(policy.read_only.contains(&d.at(&format!("home/main/.git/{file}"))), "{file}");
+        }
+    };
+    // 相對路徑
+    let d = Dirs::new(&registry);
+    setup(&d);
+    fixture(&d, "../main/.git/worktrees/w".into());
+    assert_protected(&d.policy(&SandboxFilesystem::default()), &d);
+    // 途中有連結
+    let d = Dirs::new(&registry);
+    setup(&d);
+    std::os::unix::fs::symlink(d.at("home/main"), d.at("home/link")).unwrap();
+    fixture(&d, d.at("home/link/.git/worktrees/w").display().to_string());
+    assert_protected(&d.policy(&SandboxFilesystem::default()), &d);
+    // allowWrite 直接列出 .git（一般 repo，不是 worktree）
+    let d = Dirs::new(&["home/main/.git/objects", "home/main/.git/refs", "home/w", "tmp"]);
+    std::fs::write(d.at("home/main/.git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    let fs = SandboxFilesystem { allow_write: list(&["~/main/.git"]), ..Default::default() };
+    let policy = d.policy(&fs);
+    assert!(policy.writable.contains(&d.at("home/main/.git")));
+    assert_protected(&policy, &d);
+}
+
+/// SA-353 點 3：`denyWrite` 列出 worktree 的登記目錄時，worktree 自己的目錄不得可寫。
+#[test]
+fn a_denied_worktree_registry_stays_read_only() {
+    let d = Dirs::new(&["home/main/.git/objects", "home/main/.git/refs", "home/main/.git/worktrees/w", "home/w", "tmp"]);
+    std::fs::write(d.at("home/main/.git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    std::fs::write(d.at("home/main/.git/worktrees/w/commondir"), "../..\n").unwrap();
+    std::fs::write(d.at("home/main/.git/worktrees/w/gitdir"), format!("{}\n", d.at("home/w/.git").display())).unwrap();
+    std::fs::write(d.at("home/w/.git"), format!("gitdir: {}\n", d.at("home/main/.git/worktrees/w").display())).unwrap();
+    let fs = SandboxFilesystem { deny_write: list(&["~/main/.git/worktrees"]), ..Default::default() };
+    let policy = d.policy(&fs);
+    assert!(!policy.writable.contains(&d.at("home/main/.git/worktrees/w")));
+    assert!(policy.read_only.contains(&d.at("home/main/.git/worktrees")));
+}

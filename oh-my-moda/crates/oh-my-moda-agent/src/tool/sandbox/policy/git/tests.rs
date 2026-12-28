@@ -99,14 +99,50 @@ fn the_pointer_must_be_under_worktrees() {
 }
 
 #[test]
-fn a_gitdir_protects_config_hooks_and_existing_registry_entries() {
+fn a_gitdir_protects_registry_hooks_and_config_even_when_missing() {
     let f = Fixture::new();
     let g = f.root().join("main/.git");
     let p = protected_in_gitdir(&g);
-    // 不存在的 config 與 hooks 仍列入（既有行為）；worktrees 存在所以列入；config.worktree 不存在所以不列。
-    for file in ["config", "hooks", "worktrees"] {
+    for file in ["config", "config.worktree", "commondir", "hooks", "worktrees", "modules"] {
         assert!(p.contains(&g.join(file)), "{file}");
     }
-    assert!(!p.contains(&g.join("config.worktree")) && !p.contains(&g.join("modules")));
+    // objects/info 不存在：alternates 不列（整個目錄唯讀會讓 git gc 失敗）。
+    assert!(!p.contains(&g.join("objects/info/alternates")));
+    create_dir_all(g.join("objects/info")).unwrap();
+    assert!(protected_in_gitdir(&g).contains(&g.join("objects/info/alternates")));
     assert_eq!(protected_in_worktree(&f.root().join("main/.git/worktrees/wt")).len(), 3);
+}
+
+#[test]
+fn a_relative_pointer_resolves_against_the_worktree_directory() {
+    let f = Fixture::new();
+    f.write("wt/.git", "gitdir: ../main/.git/worktrees/wt\n");
+    assert_eq!(f.detect().map(|(main, _)| main), Some(f.root().join("main/.git")));
+}
+
+#[test]
+fn a_relative_backpointer_resolves_against_the_worktree_registry() {
+    let f = Fixture::new();
+    f.write("main/.git/worktrees/wt/gitdir", "../../../../wt/.git\n");
+    assert!(f.detect().is_some());
+    f.write("main/.git/worktrees/wt/gitdir", "../../../../other/.git\n");
+    assert!(f.detect().is_none());
+}
+
+#[test]
+fn a_pointer_through_a_symlink_resolves_to_the_real_main_directory() {
+    let f = Fixture::new();
+    std::os::unix::fs::symlink(f.root().join("main"), f.root().join("link")).unwrap();
+    f.write("wt/.git", &format!("gitdir: {}\n", f.root().join("link/.git/worktrees/wt").display()));
+    assert_eq!(f.detect().map(|(main, _)| main), Some(f.root().join("main/.git")));
+}
+
+#[test]
+fn gitdir_detection_requires_head_objects_and_refs() {
+    let f = Fixture::new();
+    let g = f.root().join("main/.git");
+    assert!(is_gitdir(&g));
+    std::fs::remove_dir(g.join("refs")).unwrap();
+    assert!(!is_gitdir(&g));
+    assert!(!is_gitdir(&f.root().join("wt")));
 }
