@@ -550,6 +550,11 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
   - 清單檔存在但讀不到（沒有權限、連結目標不存在、是目錄）時是錯誤。
   - 外掛根目錄的 `bin/`（含子目錄）只要有任何檔案（符號連結也算），stderr 會印 `warning: <外掛名稱>: bin/ directory contains files (<bin 路徑>); claude.ai rejects plugins with bin/ contents`；外掛名稱取 `.claude-plugin/plugin.json` 的 `name`，沒有就用目錄名稱。只檢查是否存在，不讀、不執行 bin/ 內的檔案。沒有 `bin/` 或 `bin/` 是空的不警告。
   - `--strict`：有任何 warning 就以結束代碼 1 退出（未加時 warning 不影響結束代碼，仍為 0）。例：`ommd plugin validate ./my-plugin --strict`（對應 SA-142 / REQ-133）。
+  - hook（v0.12.0 起，SA-348 / REQ-311 FR-311-26）：目前只檢查，ommd 還不會執行外掛附的 hook；驗證通過不代表 hook 會生效，不要靠外掛的 hook 把關。檢查 `hooks/hooks.json` 與清單的 `hooks`。只有 hook、沒有技能也沒有清單的外掛會通過；有 `hooks/hooks.json` 時，不會因為沒有技能而報錯。
+    - 錯誤（結束碼 1）：JSON 語法錯誤（附行與欄）；最外層不是物件、沒有 `hooks` 鍵、`hooks` 不是物件；清單的行內物件寫成 `{"hooks": {...}}`（事件表不包這一層）；不明事件名稱（只有大小寫不同時附正確名稱）；事件的值不是陣列、項目不是物件或沒有 `hooks` 陣列、hook 不是物件；`type` 不是字串或不明；`command` 類型沒有非空白的 `command`；`http` 類型沒有合法的 `url`；`onFailure` 不是 `continue` 或 `block`；`command` 的 `args` 不是字串陣列（含 `null`）；清單路徑不以 `./` 開頭、不存在、不是一般檔案，或解析符號連結後在外掛目錄外。`hooks/hooks.json` 本身指向外部的符號連結時照常檢查內容。
+    - 警告（結束碼不變，`--strict` 時為 1）：Claude Code 有、ommd 不支援的事件或 `type`（這些 hook 不會執行）；`timeout` 不合法（改用預設值）；沒有 `args` 的 `command` 中，`${CLAUDE_PLUGIN_ROOT}` 沒有加引號（路徑含空白時會被切開）。
+    - 訊息只列檔案、事件名稱、第幾項與原因，不印出 `command`、`url`、`args`、`headers` 的內容。
+    - 直接指定 `plugin.json` 檔案時只檢查行內事件表與路徑是否以 `./` 開頭，不開啟其他檔案。
 - `ommd plugin uninstall <name>`：移除外掛註冊，並同步刪除 `~/.claude/skills/<plugin>/` 技能目錄。
 - `ommd plugin install <plugin>[@marketplace] --json`（SA-121 / REQ-121）：以 JSON 輸出單一物件，含 `commandPrinted`、`commandFailed` 兩個布林欄位。無 install 命令時兩欄皆 false；安裝命令向 stderr 寫入至少一個位元組即設 commandPrinted=true（不緩存內容）；非零退出、訊號終止、逾時 kill 設 commandFailed=true；commandFailed=true 時仍輸出合法 JSON，整體 exit code 與既有錯誤處理一致，失敗僅以 JSON 欄位回報。
 - `ommd plugin install <名稱>` 在 marketplace 找不到外掛時會報錯並以結束碼 1 結束，不會登記為已安裝。v0.10.0 以前（含）會誤登記，可用 `ommd plugin uninstall <名稱>` 移除（D-093）。
@@ -1961,6 +1966,7 @@ settings 的 `autoMode` 四個分類 `environment`、`allow`、`soft_deny`、`ha
 - 單一壞元素（例如數字 `42`）只略過該條，並警告 `autoMode.<分類>[<索引>]`，其餘規則照常讀入；某分類整個不是陣列時只略過該分類。警告不含設定內容。
 - `ommd auto-mode config` 列出合併後的字串規則。
 - 內建預設規則同樣是字串，可用 `ommd auto-mode defaults` 查看；`ommd auto-mode defaults --label <文字>` 以不分大小寫的子字串比對規則字串（舊格式字串以 label 開頭，原本前綴比對命中的規則仍會命中）。
+- **自 v0.12.0 起**，內建預設規則改為 Claude Code 格式：每條以 `<Label>: <說明>` 開頭，environment 為 `**<鍵>**: <值>`；label 名稱與四類別涵蓋對齊 Claude Code（environment 21、allow 16、soft_deny 72、hard_deny 1），說明由 ommd 自行撰寫。未設定的 environment 項目寫 `None configured`。`--label Git` 會命中 `Git Push Destination`（allow）與 `Git Destructive`（soft_deny）。
 - `autoMode` 只採用使用者設定（`~/.claude/settings.*`、`~/.ommd/settings.*`）、`--settings`（`OMMD_SETTINGS_FILE`）與 managed；專案的 `.claude/settings.json`、`.claude/settings.local.json`、`ommd.json` 一律忽略，資料夾已信任也一樣，忽略時只寫入除錯紀錄（D-191）。
 
 （對應 D-044、D-191）
@@ -3444,13 +3450,18 @@ MCP 伺服器可以在連線時提供一段使用說明（`instructions`），�
 
 ### MCP 事件訂閱（SA-267 / REQ-261，Beta，預設關閉）
 
-開啟後，stdio MCP 伺服器主動推送的事件會即時顯示，不需要再發請求。此功能預設關閉，在 settings.json 頂層加入：
+開啟後，stdio MCP 伺服器主動推送的事件會即時顯示，不需要再發請求。此功能預設關閉，開啟方式如下。環境變數的開法適用於 v0.12.0 起。
 
-```json
-{ "mcpEventSubscriptions": true }
+1. 行程環境變數 `CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`（去除前後空白後等於 `1` 才開啟；空白視為未設定；其他值視為有設定但關閉，不再讀舊鍵）。這是與 Claude Code 相同的開關。專案層與本機層 settings 的 `env` 一律忽略。
+2. 使用者層或 managed 層 settings 的 `env` 區塊設 `"CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS": "1"` 也會開啟（ommd 啟動時已寫進行程環境）。
+3. 舊設定鍵 `mcpEventSubscriptions` 已棄用：環境變數未設時才讀此鍵，設為 `true` 開啟，並在 stderr 印一次棄用警告（整個行程只印一次），之後的版本會移除此鍵；警告會點名舊鍵與 `CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`。同時存在時以環境變數為準。
+
+範例：
+```bash
+CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1 ommd -p "啟用 MCP 事件訂閱"
 ```
 
-- 設定層：一般設定層由第一個含此鍵的層決定；managed 設定優先於使用者與專案設定。非布林值視為未設定（關閉）。
+- 設定層（舊鍵）：一般設定層由第一個含此鍵的層決定；managed 設定優先於使用者與專案設定。非布林值視為未設定（關閉）。
 - 顯示的事件：
   - `notifications/message`：stderr 印一行 `MCP <server>: [<level>] <內容>`。
   - `notifications/resources/updated`：stderr 印一行 `MCP <server>: resource updated <uri>`。
@@ -3535,7 +3546,9 @@ v0.11.0 起（尚未出版），`ls` 的 `--format`、`--indicator-style`、`--q
 修正前，模型回應中途出錯或被截斷時，ommd 可能直接結束、不顯示任何訊息。修正後一律回報錯誤（`-p` 以非 0 結束）：
 
 - 串流中收到 API `error` 事件 → `API error (<type>): <message>`。非串流請求收到 HTTP 200 但本體為 error，也一樣回報。v0.11.0 起，互動模式改為顯示 `API Error: <message>`（D-216），`-p` 不變。
-- 串流沒有收到 `message_stop` 就中斷（截斷）→ 回報錯誤。
+- 串流沒有收到 `message_stop` 就中斷（截斷）→ 回報錯誤。已收到 `stop_reason` 後才中斷，回應已完整，照常結束，不重送也不顯示錯誤（AC-168-40）。
+- **D-109（FR-168-27）：** 串流中斷時若**尚無任何區塊完成**（文字、thinking、tool_use 皆未完成），即使已收到部分文字也會重送；已顯示的部分文字在重送前從畫面移除（`-p` text 的 stdout 不得出現被放棄的文字）。伺服器錯誤與 read timeout 不重送。只收到 thinking 時（完成與否皆算）仍可重試，最多 2 次。
+- **D-109（FR-168-28）：** 已有區塊完成後（已開始的文字或 tool_use 區塊完成）串流中斷，不重送、不切換 fallback 模型，改為保留已完成內容並繼續回合；只有文字時，`-p` 自動請模型從部分輸出繼續，每回合最多 3 次。只完成 thinking 時不在此限，仍會重送。
 - `stop_reason` 為 `max_tokens`（輸出達上限被截斷）→ 回報錯誤。需要較長的輸出時，以 `--max-tokens` 或 `OMMD_MAX_TOKENS` 調高上限。
 - 模型回傳空回應（沒有文字、也沒有工具呼叫）→ `model returned an empty response (...)`，括號內附 stop_reason 與 usage。
 - 自動重試：見「模型請求自動重試（D-106）」。空回應不重試。

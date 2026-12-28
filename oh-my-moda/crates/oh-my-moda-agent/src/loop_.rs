@@ -20,6 +20,7 @@ mod mcp_alias;
 mod mcp_refresh;
 mod mention_files;
 mod merge_args;
+mod preserved;
 mod pre_tool_hook;
 mod prompt_answer;
 mod protected_paths;
@@ -168,24 +169,8 @@ impl AgenticLoop {
     /// This function will continue to call the model and execute tools until the model returns a final answer.
     /// The `arguments` parameter provides default arguments that are merged into every tool call.
     pub async fn run(&mut self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
-        // Initialize messages
         let mut messages = Vec::new();
-
-        // Insert system prompt as the first message if present
-        if let Some(system_prompt) = &self.system_prompt {
-            messages.push(Generation {
-        thinking: Vec::new(), usage: None,
-                text: system_prompt.clone(),
-                tool_calls: Vec::new(),
-            });
-        }
-        self.autocompact_history();
-        // REQ-010: inject resumed history between the system prompt and the
-        // current user input. The marker (if any) rides along as a system-role
-        // generation (see format_messages_for_openai).
-        if !self.history.is_empty() {
-            messages.extend(std::mem::take(&mut self.history));
-        }
+        self.initialize_messages(&mut messages);
 
         self.start_user_turn(&mut messages, prompt).await?;
 
@@ -195,6 +180,8 @@ impl AgenticLoop {
         let mut turn: u32 = 0;
         // Number of times a Stop hook has blocked the session end. Handoff caps this at 2.
         let mut stop_blocks: u32 = 0;
+        // FR-168-28：文字-only 斷線後自動續寫次數（-p、subagent，每回合最多 3 次）。
+        let mut text_continues: u32 = 0;
         // REQ-174：turn 範圍的 fallback 狀態；每次 run/run_streaming 重建（FR-174-08）。
         let mut turn_fallback = TurnFallback::default();
         loop {
@@ -208,21 +195,24 @@ impl AgenticLoop {
             // Format messages for the model API
             let formatted_prompt = self.next_request(&mut messages);
             let tool_definitions = debug_tools::announce(self.refreshed_tool_definitions().await);
-
-            // Generate a response from the model with tool definitions.
-            // An event sink registered via SA-012 streams raw model SSE events
-            // (wrapped as `stream_event` when enabled); REQ-174 wraps the call
-            // in the fallback-model chain (5xx-only switching).
-            let model_spinner =
-                crate::tool_render::Spinner::start(self.render_tool_events && !self.suppress_spinner, crate::tool_render::THINKING_LABEL);
-            let gen_result = self
-                .generate_with_fallback(&formatted_prompt, &tool_definitions, &mut turn_fallback)
-                .await;
-            if let Some(spinner) = model_spinner {
-                spinner.stop().await;
+            let gen_result = self.generate_with_spinner(
+                self.render_tool_events && !self.suppress_spinner,
+                &formatted_prompt,
+                &tool_definitions,
+                &mut turn_fallback,
+            ).await;
+            let (generation, notice) = self.generate_with_preserved(gen_result)?;
+            if generation.tool_calls.is_empty() && !generation.text.trim().is_empty() {
+                if let Some(notice) = notice {
+                    match self.handle_text_only_preserved(&generation, notice, &mut messages, &mut text_continues)? {
+                        Some(text) => return Ok(text),
+                        None => continue,
+                    }
+                }
             }
-            let generation = empty_response::reject_empty(gen_result?)?;
-            self.emit_assistant_event(&generation);
+
+            // 有工具時顯示斷線通知（互動模式 eprintln，不寫進對話歷史、不影響 -p stdout）。
+            self.show_preserved_notice(notice, self.tool_events_visible());
 
             // FR-200-03: intermediate model text in a tool-calling turn is
             // shown in place (REQ-154 block format), in time order.
@@ -234,6 +224,8 @@ impl AgenticLoop {
 
             // If the model returned tool calls, we execute them and add the results to the messages.
             if !generation.tool_calls.is_empty() {
+                // FR-168-28：斷線保留的已完成工具會在此執行（恰好 1 次，未完成的不執行）。
+                // 通知已於上方 show_preserved_notice 統一顯示，不寫進對話歷史、不影響 -p stdout。
                 // Add the assistant's message with tool calls
                 self.record_assistant_tool_calls(&mut messages, &generation);
                 self.pending_tool_call_ids = generation.tool_calls.iter().map(|tc| tc.id.clone()).collect();
@@ -266,6 +258,61 @@ impl AgenticLoop {
         }
     }
 
+    /// 初始化 `run` / `run_streaming` 的訊息陣列：插入系統提示並注入既有歷史（REQ-010）。
+    fn initialize_messages(&mut self, messages: &mut Vec<Generation>) {
+        // Insert system prompt as the first message if present
+        if let Some(system_prompt) = &self.system_prompt {
+            messages.push(Generation {
+        thinking: Vec::new(), usage: None,
+                text: system_prompt.clone(),
+                tool_calls: Vec::new(),
+            });
+        }
+        self.autocompact_history();
+        // REQ-010: inject resumed history between the system prompt and the
+        // current user input. The marker (if any) rides along as a system-role
+        // generation (see format_messages_for_openai).
+        if !self.history.is_empty() {
+            messages.extend(std::mem::take(&mut self.history));
+        }
+    }
+
+    /// FR-168-28：處理 `generate_with_fallback` 的結果，加上 `reject_empty` 與
+    /// `emit_assistant_event`。保留的內容一律送出 `assistant` 事件，讓工具呼叫
+    /// 與工具結果在 stream-json 中成對出現。
+    /// 回傳 `Ok((g, notice))`；`notice` 為 `Some(通知文字)` 表示內容來自斷線保留。
+    /// `Err(e)` 表示錯誤應向上拋。
+    fn generate_with_preserved(
+        &mut self,
+        gen_result: Result<Generation, anyhow::Error>,
+    ) -> Result<(Generation, Option<&'static str>), anyhow::Error> {
+        let (raw_generation, notice) = self.handle_preserved_or_error(gen_result)?;
+        let generation = empty_response::reject_empty(raw_generation)?;
+        self.emit_assistant_event(&generation);
+        Ok((generation, notice))
+    }
+
+    /// FR-168-28：處理 `generate_with_fallback` 的結果。
+    /// 回傳 `Ok((g, notice))`；`notice` 為 `Some(通知文字)` 表示內容來自斷線保留，
+    /// 呼叫端可據此顯示通知；`None` 表示正常生成。
+    /// `Err(e)` 表示錯誤應向上拋。
+    fn handle_preserved_or_error(
+        &mut self,
+        gen_result: Result<Generation, anyhow::Error>,
+    ) -> Result<(Generation, Option<&'static str>), anyhow::Error> {
+        match gen_result {
+            Ok(g) => Ok((g, None)),
+            Err(err) => {
+                if let Some(preserved) = oh_my_moda_model::error::preserved_output_of(&err) {
+                    let notice = oh_my_moda_model::error::interruption_notice(&err);
+                    Ok((preserved, notice))
+                } else {
+                    Err(err)
+                }
+            }
+        }
+    }
+
     /// SA-191：將到期/停止的背景任務以 user 訊息注入下一次模型請求（lead 督導 A）。
     /// 只注入 starter 等於目前啟動者的項目（lead 督導 A-4）。
     fn inject_stopped_background_messages(&mut self, messages: &mut Vec<Generation>) {
@@ -292,6 +339,28 @@ impl AgenticLoop {
                 tasks::mark_notified(&entry.task_id);
             }
         }
+    }
+
+    /// 建立 spinner、呼叫 `generate_with_fallback`，停止 spinner，回傳結果。
+    async fn generate_with_spinner(
+        &mut self,
+        start_spinner: bool,
+        formatted_prompt: &str,
+        tool_definitions: &[serde_json::Value],
+        turn_fallback: &mut TurnFallback,
+    ) -> Result<Generation, anyhow::Error> {
+        let model_spinner = if start_spinner {
+            crate::tool_render::Spinner::start(start_spinner, crate::tool_render::THINKING_LABEL)
+        } else {
+            None
+        };
+        let gen_result = self
+            .generate_with_fallback(formatted_prompt, tool_definitions, turn_fallback)
+            .await;
+        if let Some(spinner) = model_spinner {
+            spinner.stop().await;
+        }
+        gen_result
     }
 
     /// 執行 Stop hook；若阻擋（Block）則將原因寫入 messages 並繼續下一輪，

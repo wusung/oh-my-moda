@@ -14,6 +14,7 @@ use tokio::time::timeout;
 mod json_body;
 mod response;
 mod sse;
+mod sse_end;
 pub mod sse_error;
 
 /// Translate the `prompt` argument (a JSON array of OpenAI-style chat
@@ -431,7 +432,13 @@ impl Model for AnthropicModel {
         }
 
         // D-106：暫時性錯誤在尚未輸出文字／tool_use 前重試（兩條路徑共用 `crate::retry`）。
-        self.retry.run(sse::StreamAttempt { model: self, api_key: &api_key, payload: &payload, sink }).await
+        self.retry.run(sse::StreamAttempt {
+            model: self,
+            api_key: &api_key,
+            payload: &payload,
+            sink,
+            last_output: crate::retry::Output::None,
+        }).await
     }
 
     async fn stream(

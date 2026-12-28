@@ -3,6 +3,7 @@
 //! 選項依 GNU 手冊列出不會寫檔、執行程式，也不會從檔案讀入路徑或選項的；沒列出的一律詢問。
 
 use super::files::Scope;
+use super::git;
 use super::options::{Parsed, Spec};
 use super::{ps, special, Checked};
 use crate::bash_script::ShellWord;
@@ -181,6 +182,7 @@ pub(super) const COMMANDS: &[Row] = &[
     own("find", special::find),
     reads("fold", digits(values(flags("bcs", &["bytes", "characters", "spaces"]), "w", &["width"]))),
     free("free"),
+    own("git", git::check),
     Row { args: Args::Search(pattern(GREP)), env: &["GREP_OPTIONS"], ..reads("grep", GREP) },
     reads("head", digits(values(flags("qvz", &["quiet", "silent", "verbose", "zero-terminated"]), "cn", &["bytes", "lines"]))),
     reads("hexdump", files(values(flags("bcCdovx", &["canonical", "no-squeezing", "one-byte-char", "one-byte-octal", "two-bytes-decimal", "two-bytes-hex", "two-bytes-octal"]), "ens", &["format", "length", "skip"]), "f", &["format-file"])),

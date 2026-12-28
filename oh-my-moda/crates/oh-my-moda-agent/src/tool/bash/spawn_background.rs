@@ -154,6 +154,8 @@ fn spawn_child(
     let (mut cmd, sandbox) = crate::tool::sandbox::shell_command(command)?;
     cmd.current_dir(cwd);
     let mut cmd = tokio::process::Command::from(cmd);
+    // SA-333：唯讀的 git 不搶索引鎖（FR-304-13）
+    super::git_locks::set(&mut cmd);
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

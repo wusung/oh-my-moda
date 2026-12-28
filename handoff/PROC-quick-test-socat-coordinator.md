@@ -61,3 +61,16 @@ CI 與腳本不可直接 commit 到 main，請現在處理，不要等 review �
 不是誤擋，裁決在 `/home/ubuntu/Workspace/oh-my-moda/handoff/SWE-OMMD-redo-hold-hook-false-positive.md`：lead 不代為執行，已上報使用者。
 
 現在可以先做，不受阻擋：從 main 建 `pr/*` 分支的 worktree，套用這兩個檔的改動並 commit。`swe-fix-start.sh` 的 `moda-haiku` 在主 tree 已生效，PR 合入前先不要還原這個檔，否則自動開的修正 swe 會改用別的模型。
+
+### lead 裁決：主 tree 未提交檔（2026-12-29 05:01）
+`cmp` 確認主 tree 與分支 commit 內容相同：
+- `pr/quick-test-socat`（`784963580`）：`.github/workflows/quick-test.yml`、`scripts/swe-fix-start.sh`
+- `review-claim-vs-ci` worktree（`566a80243`）：`lifecycle.md`、`scripts/py/review_start.py`、`scripts/tests/test_review_start.py`
+
+裁決：
+1. 不直接 commit 到 main：腳本、CI、流程文件須走 `pr/*` PR。
+2. 不加 `.gitignore`：都是正式檔案。
+3. PR 合入前維持現狀，不還原：`swe-fix-start.sh`（moda-haiku）與 `review_start.py` 是推進器正在使用的版本，還原會改回舊行為。
+4. 兩張 PR 合入後，由 coordinator 確認與 main 相同，再清掉主 tree 的這些改動。
+
+唯一阻礙是 PR 無法送出，等使用者以一般 claude 重啟 coordinator。
