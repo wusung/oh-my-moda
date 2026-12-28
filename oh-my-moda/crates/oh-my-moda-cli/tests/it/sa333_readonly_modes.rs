@@ -35,6 +35,10 @@ fn repo_env(permissions: Value) -> Env {
     env
 }
 
+fn read_call(path: &Path) -> Call {
+    call("read", json!({"path": path.display().to_string()}))
+}
+
 fn write_call(path: &Path) -> Call {
     call("write", json!({"path": path.display().to_string(), "content": "x"}))
 }
@@ -50,20 +54,32 @@ fn bash_call(command: &str) -> Call {
 /// AC-304-10：`acceptEdits` 下，寫入與編輯 `.git/config`、以 shell 重新導向與 `touch` 寫 `.git/config` 都不自動核准。
 #[test]
 fn ac_304_10_accept_edits_does_not_approve_git_internals() {
+    // 對照：同一個設定下，工作目錄內的同樣動作都成功。結果：0 read、1 edit、2 write、3 echo、4 touch
+    let actions = |path: &Path| {
+        let target = path.display().to_string();
+        vec![
+            read_call(path),
+            edit_call(path),
+            write_call(path),
+            bash_call(&format!("echo x > '{target}'")),
+            bash_call(&format!("touch '{target}'")),
+        ]
+    };
+    let control = repo_env(json!({"defaultMode": "acceptEdits"}));
+    std::fs::write(control.at("work/a.txt"), "[core]\n").unwrap();
+    let run = control.print(&[], actions(&control.at("work/a.txt")));
+    for i in 0..5 {
+        let (text, is_error) = run.result(i);
+        assert!(!is_error, "對照：工作目錄內的第 {i} 個動作應成功：{text}");
+    }
+    // 實驗：`.git/config` 的同樣動作必須是權限拒絕，不能是其他錯誤
     let env = repo_env(json!({"defaultMode": "acceptEdits"}));
     let config = env.at("work/.git/config");
     std::fs::write(&config, "[core]\n").unwrap();
-    let target = config.display().to_string();
-    let calls = vec![
-        write_call(&config),
-        edit_call(&config),
-        bash_call(&format!("echo x > '{target}'")),
-        bash_call(&format!("touch '{target}'")),
-    ];
-    let run = env.print(&[], calls);
-    for i in 0..4 {
+    let run = env.print(&[], actions(&config));
+    for i in 1..5 {
         let (text, is_error) = run.result(i);
-        assert!(is_error, "acceptEdits 不應自動核准 .git 內的第 {i} 個命令：{text}");
+        assert!(is_error && text.contains("permission denied"), "acceptEdits 不應自動核准 .git 內的第 {i} 個動作，且應為權限拒絕：{text}");
     }
     assert_eq!(std::fs::read_to_string(&config).unwrap(), "[core]\n", ".git/config 被改動");
 }
@@ -76,6 +92,10 @@ fn ac_304_12_auto_mode_git_status_skips_the_classifier() {
     let (text, is_error) = run.result(0);
     assert!(!is_error && text.contains("\"status\""), "git status 應執行：{text}");
     assert_eq!(run.requests.len(), 2, "分類器不應收到請求；請求數：{}", run.requests.len());
+    // 對照：同一個設定下的寫入命令要經過分類器，請求數必須多於 2；否則上面的 2 只是分類器連到別處
+    let control = repo_env(json!({"defaultMode": "auto"}));
+    let run = control.print(&[], vec![bash_call("git commit --allow-empty -m x")]);
+    assert!(run.requests.len() > 2, "對照：git commit 應經過分類器；請求數：{}", run.requests.len());
 }
 
 /// FR-304-13：未設定時，前景與背景的 Bash 子程序 `GIT_OPTIONAL_LOCKS` 都是 `0`。
@@ -106,7 +126,8 @@ fn fr_304_13_background_command_follows_the_same_rule() {
         let command = format!("printf 'LOCKS=%s\\n' \"$GIT_OPTIONAL_LOCKS\" > '{}'", out.display());
         let background = call("bash", json!({"command": command, "run_in_background": true}));
         env.print(&[], vec![background]);
-        let text = wait_for("背景命令的輸出檔", || std::fs::read_to_string(&out).ok());
+        // 檔案建立後、寫入前可能被讀到空檔：內容以換行結尾才算完成
+        let text = wait_for("背景命令的輸出檔", || std::fs::read_to_string(&out).ok().filter(|t| t.ends_with('\n')));
         assert!(text.contains(want), "{value:?}：{text}");
     }
 }

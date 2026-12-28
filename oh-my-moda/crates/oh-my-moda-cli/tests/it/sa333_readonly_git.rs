@@ -79,10 +79,13 @@ fn ac_304_21_secret_is_not_printed_under_deny() {
     repo(&env);
     let commands = ["git show HEAD:.env", "git diff -- .env", "git log -p -- .", "git grep TOP", "git cat-file -p HEAD:.env"];
     let calls: Vec<_> = commands.iter().map(|c| bash(c)).collect();
-    let run = env.deny(&["Read(./.env)"], &calls);
-    refused(&run, &commands);
-    for (i, command) in commands.iter().enumerate() {
-        assert!(!run.results[i].0.contains("TOPSECRET"), "{command} 印出了 .env：{}", run.results[i].0);
+    // default 模式（不是 bypassPermissions）：deny 與 ask 各跑一次
+    for rule in ["deny", "ask"] {
+        let run = env.run(json!({ rule: ["Read(./.env)"] }), &[], &calls);
+        refused(&run, &commands);
+        for (i, command) in commands.iter().enumerate() {
+            assert!(!run.results[i].0.contains("TOPSECRET"), "{rule}：{command} 印出了 .env：{}", run.results[i].0);
+        }
     }
 }
 
@@ -93,9 +96,11 @@ fn ac_304_21_other_files_still_run_under_deny() {
     repo(&env);
     let commands = ["git show HEAD:src/a.rs", "git log -p -- src/a.rs", "git status"];
     let calls: Vec<_> = commands.iter().map(|c| bash(c)).collect();
-    let run = env.deny(&["Read(./.env)"], &calls);
-    executed(&run, &commands);
-    assert!(run.results[0].0.contains("fn v2"), "{}", run.results[0].0);
+    for rule in ["deny", "ask"] {
+        let run = env.run(json!({ rule: ["Read(./.env)"] }), &[], &calls);
+        executed(&run, &commands);
+        assert!(run.results[0].0.contains("fn v2"), "{rule}：{}", run.results[0].0);
+    }
 }
 
 /// AC-304-11（非互動部分）：`git status` 不詢問，`git commit -m x` 詢問（寫入不放行）。
@@ -103,17 +108,26 @@ fn ac_304_21_other_files_still_run_under_deny() {
 fn ac_304_11_git_commit_still_asks() {
     let env = Env::new();
     repo(&env);
-    let commands = ["git status", "git commit -m x"];
-    let calls: Vec<_> = commands.iter().map(|c| bash(c)).collect();
-    let run = env.run(json!({}), &[], &calls);
-    executed(&run, &commands[..1]);
-    refused(&run, &commands[1..]);
+    // 分兩次執行，每次的結果都從索引 0 檢查（一次執行會讓 `git commit` 的索引錯成 `git status` 的）
+    let status = env.run(json!({}), &[], &[bash("git status")]);
+    executed(&status, &["git status"]);
+    let commits_before = repo_commits(&env);
+    let commit = env.run(json!({}), &[], &[bash("git commit -m x")]);
+    refused(&commit, &["git commit -m x"]);
+    assert_eq!(repo_commits(&env), commits_before, "git commit -m x 不應改變 repo");
 }
 
-/// FR-304-13：Bash 子程序的 `GIT_OPTIONAL_LOCKS` 為 0（前景）。
-#[test]
-fn git_optional_locks_is_zero_in_the_foreground() {
-    let env = Env::new();
-    let run = env.run(json!({}), &[], &[bash("printf 'LOCKS=%s\\n' \"$GIT_OPTIONAL_LOCKS\"")]);
-    assert!(run.results[0].0.contains("LOCKS=0"), "{}", run.results[0].0);
+/// repo 的提交數（測試行程內執行 git）。
+fn repo_commits(env: &Env) -> String {
+    let out = Command::new("git")
+        .args(["rev-list", "--count", "HEAD"])
+        .current_dir(env.path("<P>"))
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .expect("git 可以執行");
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
+
