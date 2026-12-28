@@ -9,6 +9,8 @@ use oh_my_moda_config::permission::normalize_path;
 use oh_my_moda_config::settings::sandbox::SandboxFilesystem;
 use std::path::{Path, PathBuf};
 
+mod git;
+
 /// 專案目錄下 ommd 會載入的設定檔。尚不存在時也不能建立，否則命令可以自行解除沙箱。
 const SETTINGS: [&str; 8] = [
     ".claude/settings.json",
@@ -40,9 +42,6 @@ const EXISTING: [&str; 15] = [
     ".zprofile",
     ".zshrc",
 ];
-
-/// git 會執行或據以執行程式的內容；repo 存在時一律保護。
-const GIT: [&str; 2] = [".git/config", ".git/hooks"];
 
 const USER_SETTINGS: [&str; 3] = ["settings.json", "settings.yaml", "settings.yml"];
 
@@ -92,8 +91,15 @@ impl Policy {
         let allowed = entries(&fs.allow_write).into_iter().map(|(_, path)| path);
         ctx.additional.iter().for_each(|dir| ctx.session.fix(&dir.path, &dir.real));
         let additional = ctx.additional.iter().map(|dir| dir.path.clone());
-        let configured: Vec<PathBuf> =
-            std::iter::once(ctx.cwd.to_path_buf()).chain(additional).chain(allowed).chain(ctx.tmp.map(Path::to_path_buf)).collect();
+        // linked worktree：主 git 目錄可寫（其餘主工作樹檔案仍唯讀）；辨識條件見 `git::linked_worktree`。
+        let worktree = git::linked_worktree(ctx.cwd);
+        let main_git = worktree.as_ref().map(|(main, _)| main.clone());
+        let configured: Vec<PathBuf> = std::iter::once(ctx.cwd.to_path_buf())
+            .chain(additional)
+            .chain(allowed)
+            .chain(ctx.tmp.map(Path::to_path_buf))
+            .chain(main_git)
+            .collect();
         let candidates = ctx.session.writable(&configured, ctx.links, ctx.cwd, ctx.loading);
 
         let mut links = Vec::new();
@@ -159,8 +165,14 @@ impl Policy {
             visible.push(path.clone());
         }
         let mut read_only = deny_write;
-        for path in protected(&writable, ctx) {
+        for path in protected(&writable, worktree.as_ref(), ctx) {
             read_only.push(resolved(&path)?);
+        }
+        // linked worktree 自己的 git 目錄：可寫，但其中的 commondir、gitdir、config.worktree 唯讀（已在 `protected`）。
+        if let Some((main, own)) = &worktree {
+            if writable.contains(main) && !writable.contains(own) {
+                writable.push(own.clone());
+            }
         }
         let shell = ctx.shell.map(&mut resolved).transpose()?;
         if let Some(shell) = shell.iter().find(|s| covers(&hidden, s) || covers(&writable, s)) {
@@ -198,20 +210,29 @@ fn may_be_dir(path: &Path, ctx: &Context) -> bool {
 }
 
 /// 沙箱內一律不可寫的檔案。
-fn protected(writable: &[PathBuf], ctx: &Context) -> Vec<PathBuf> {
+fn protected(writable: &[PathBuf], worktree: Option<&(PathBuf, PathBuf)>, ctx: &Context) -> Vec<PathBuf> {
     let mut out = ctx.other_settings.to_vec();
     // 另一個會話可能正好把目錄移走或換成連結，所以只有確定是檔案時才略過。
     let is_file = |path: &Path| matches!(lookup(path), Ok(Some(node)) if !node.is_dir);
-    for root in writable.iter().filter(|r| !is_file(r) && Some(r.as_path()) != ctx.tmp) {
+    // linked worktree 的主 git 目錄與其 worktree 目錄本身不是工作目錄，不套用工作目錄的設定檔保護。
+    let git_roots: Vec<&Path> = worktree.map(|(main, own)| vec![main.as_path(), own.as_path()]).unwrap_or_default();
+    for root in writable.iter().filter(|r| !is_file(r) && Some(r.as_path()) != ctx.tmp && !git_roots.contains(&r.as_path())) {
         out.extend(SETTINGS.iter().map(|f| root.join(f)));
         out.extend(EXISTING.iter().map(|f| root.join(f)).filter(|p| is_present(p, ctx)));
-        if may_be_dir(&root.join(".git"), ctx) {
-            out.extend(GIT.iter().map(|f| root.join(f)));
+        let dotgit = root.join(".git");
+        if may_be_dir(&dotgit, ctx) {
+            out.extend(git::protected_in_gitdir(&dotgit));
+        } else if matches!(lookup(&dotgit), Ok(Some(node)) if !node.is_dir) {
+            out.push(dotgit); // linked worktree 的 `.git` 檔
         }
         // 可寫的是設定目錄本身（例如 allowWrite 列出 `~/.claude`）。
         if root.ends_with(".claude") || root.ends_with(".ommd") {
             out.extend(USER_SETTINGS.iter().chain(&["settings.local.json"]).map(|f| root.join(f)));
         }
+    }
+    if let Some((main, own)) = worktree.filter(|(main, _)| writable.contains(main)) {
+        out.extend(git::protected_in_gitdir(main));
+        out.extend(git::protected_in_worktree(own));
     }
     for dir in ctx.home.iter().flat_map(|h| [h.join(".ommd"), h.join(".claude")]) {
         out.extend(USER_SETTINGS.iter().map(|f| dir.join(f)));

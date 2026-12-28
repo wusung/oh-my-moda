@@ -211,3 +211,19 @@ fn general_allow_deeper_than_deny_inside_workdir_is_read_only_visible() {
     assert!(policy.visible.contains(&a));
     assert!(policy.hidden.contains(&d.at("home/w/secret")));
 }
+
+/// SA-353：linked worktree 只開放主 git 目錄與自己的 worktree 目錄；主工作樹其餘檔案與保護檔案唯讀。
+#[test]
+fn a_linked_worktree_opens_only_its_git_registry_entry() {
+    let d = Dirs::new(&["home/main/.git/objects", "home/main/.git/refs", "home/main/.git/worktrees/w", "home/w", "tmp"]);
+    std::fs::write(d.at("home/main/.git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    std::fs::write(d.at("home/main/.git/config"), "").unwrap();
+    std::fs::write(d.at("home/main/.git/worktrees/w/commondir"), "../..\n").unwrap();
+    std::fs::write(d.at("home/main/.git/worktrees/w/gitdir"), format!("{}\n", d.at("home/w/.git").display())).unwrap();
+    std::fs::write(d.at("home/w/.git"), format!("gitdir: {}\n", d.at("home/main/.git/worktrees/w").display())).unwrap();
+    let policy = d.policy(&SandboxFilesystem::default());
+    assert!(policy.writable.contains(&d.at("home/main/.git")) && policy.writable.contains(&d.at("home/main/.git/worktrees/w")));
+    assert!(!policy.writable.contains(&d.at("home/main")));
+    assert!(policy.read_only.contains(&d.at("home/main/.git/config")) && policy.read_only.contains(&d.at("home/main/.git/worktrees/w/commondir")));
+    assert!(policy.read_only.contains(&d.at("home/w/.git")));
+}
