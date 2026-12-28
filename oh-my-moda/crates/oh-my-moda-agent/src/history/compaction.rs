@@ -5,11 +5,11 @@
 //! 會話檔只追加 `compact_boundary` 與 `compact_summary` 兩行，原行不刪不改。
 
 use super::repair::fill_missing_results;
-use super::{HistoryEntry, HistoryRecorder};
+use super::{read_lines_lossy, HistoryEntry, HistoryRecorder};
 use oh_my_moda_model::traits::Usage;
 use serde_json::Value;
 use std::fs::OpenOptions;
-use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::sync::atomic::Ordering;
 
@@ -113,15 +113,10 @@ impl ActiveHistory {
 /// 只採用完整的「`compact_boundary` 行＋緊接的 `compact_summary` 行」；最後一組不完整（寫到一半中斷）
 /// 則忽略，改用前一組。沒有任何完整組 → 與 `read_history` 相同。
 pub fn read_active_history(path: &Path) -> io::Result<ActiveHistory> {
-    if !path.exists() {
-        return Ok(ActiveHistory::default());
-    }
-    let file = std::fs::File::open(path)?;
     let mut out = ActiveHistory::default();
     // 緊接在上一行的 boundary（其用量）；任何其他行都會清掉它。
     let mut pending: Option<Option<Usage>> = None;
-    for line in BufReader::new(file).lines() {
-        let line = line?;
+    for line in read_lines_lossy(path)? {
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;
@@ -155,24 +150,21 @@ pub fn read_active_history(path: &Path) -> io::Result<ActiveHistory> {
 /// （裁決 3；不帶入 goal 等其他行）。來源不變。
 pub fn copy_conversation_lines(src: &Path, dst: &Path) -> io::Result<()> {
     let mut out = String::new();
-    if src.exists() {
-        for line in BufReader::new(std::fs::File::open(src)?).lines() {
-            let line = line?;
-            let trimmed = line.trim();
-            if trimmed.is_empty() {
-                continue;
-            }
-            let keep = serde_json::from_str::<HistoryEntry>(trimmed).is_ok()
-                || serde_json::from_str::<Value>(trimmed)
-                    .map(|v| {
-                        (v["type"] == "system" && v["subtype"] == "compact_boundary")
-                            || (v["type"] == "compact_summary" && v["isCompactSummary"] == true)
-                    })
-                    .unwrap_or(false);
-            if keep {
-                out.push_str(trimmed);
-                out.push('\n');
-            }
+    for line in super::read_lines_lossy(src)? {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let keep = serde_json::from_str::<HistoryEntry>(trimmed).is_ok()
+            || serde_json::from_str::<Value>(trimmed)
+                .map(|v| {
+                    (v["type"] == "system" && v["subtype"] == "compact_boundary")
+                        || (v["type"] == "compact_summary" && v["isCompactSummary"] == true)
+                })
+                .unwrap_or(false);
+        if keep {
+            out.push_str(trimmed);
+            out.push('\n');
         }
     }
     std::fs::write(dst, out)

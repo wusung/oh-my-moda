@@ -23,7 +23,6 @@ impl Agent {
                     outcome.dropped_tokens,
                 ));
                 injected.extend(outcome.kept[pinned..].iter().map(|e| e.to_generation()));
-            }
                 // D-205：預算截斷提示，每次恢復只顯示一次。
                 // 互動模式印在對話區（stdout），`-p` 印到 stderr；stdout 與結束碼不變，不印對話內容。
                 if self
@@ -42,8 +41,7 @@ impl Agent {
                         eprintln!("{notice}");
                     }
                 }
-            }
-            if !outcome.truncated {
+            } else {
                 injected.extend(outcome.kept.iter().map(|e| e.to_generation()));
             }
             if oh_my_moda_config::env::lookup_env("OMMD_DEBUG").as_deref() == Some("1") {

@@ -179,3 +179,32 @@ fn pinned_summary_survives_budget_truncation() {
 fn assistant(t: &str) -> HistoryEntry {
     HistoryEntry::Assistant { text: t.to_string(), usage: None, tool_calls: Vec::new(), thinking: Vec::new() }
 }
+
+#[test]
+fn half_multibyte_char_in_trailing_line_keeps_earlier_history() {
+    let (_dir, path) = temp_path("utf8");
+    let rec = HistoryRecorder::open(path.clone(), Vec::new());
+    rec.record(user("第一則中文"));
+    rec.commit_compaction("S1".into(), boundary_line(1, 1, 1, None)).unwrap();
+    rec.record(user("第二則中文"));
+    // 寫到一半：第二組的 summary 行停在「中」字的第 1 個位元組。
+    let mut bytes = boundary_line(1, 1, 1, None).to_string().into_bytes();
+    bytes.push(b'\n');
+    bytes.extend_from_slice(b"{\"type\":\"compact_summary\",\"isCompactSummary\":true,\"text\":\"");
+    bytes.extend_from_slice(&"中".as_bytes()[..1]);
+    let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+    std::io::Write::write_all(&mut f, &bytes).unwrap();
+    drop(f);
+    let active = read_active_history(&path).unwrap();
+    assert_eq!(active.compaction.summary.as_deref(), Some("S1"));
+    assert!(active.entries.iter().any(|e| matches!(e, HistoryEntry::User { text } if text == "第二則中文")));
+    assert_eq!(crate::history::read_history(&path).unwrap().len(), 2);
+}
+
+#[test]
+fn zero_pinned_matches_plain_truncation() {
+    use crate::history::{entry_tokens, truncate_to_budget, truncate_to_budget_pinned};
+    let entries = vec![user("aaaa"), assistant("bbbb"), user("cccc"), assistant("dddd")];
+    let budget = entry_tokens(&entries[2]) + entry_tokens(&entries[3]);
+    assert_eq!(truncate_to_budget_pinned(&entries, 0, budget), truncate_to_budget(&entries, budget));
+}

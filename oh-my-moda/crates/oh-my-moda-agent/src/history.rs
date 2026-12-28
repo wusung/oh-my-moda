@@ -21,7 +21,7 @@ use oh_my_moda_model::thinking::ThinkingBlock;
 use oh_my_moda_model::traits::{Generation, Usage};
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::io::{self, BufRead, BufReader};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex};
@@ -414,16 +414,21 @@ impl HistoryRecorder {
     }
 }
 
-/// Read a history JSONL file. Missing file → empty history. Corrupt lines
-/// are skipped (best effort).
-pub fn read_history(path: &Path) -> io::Result<Vec<HistoryEntry>> {
+/// 會話檔逐行（位元組切分，不合法的 UTF-8 轉成替代字元，不讓半個中文字害整份紀錄讀不到）。
+/// 檔案不存在 → 空。
+pub(crate) fn read_lines_lossy(path: &Path) -> io::Result<Vec<String>> {
     if !path.exists() {
         return Ok(Vec::new());
     }
-    let f = fs::File::open(path)?;
+    let bytes = fs::read(path)?;
+    Ok(bytes.split(|b| *b == b'\n').map(|l| String::from_utf8_lossy(l).into_owned()).collect())
+}
+
+/// Read a history JSONL file. Missing file → empty history. Corrupt lines
+/// are skipped (best effort).
+pub fn read_history(path: &Path) -> io::Result<Vec<HistoryEntry>> {
     let mut out = Vec::new();
-    for line in BufReader::new(f).lines() {
-        let line = line?;
+    for line in read_lines_lossy(path)? {
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;
