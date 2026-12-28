@@ -27,7 +27,7 @@ use crate::skill_catalog::PluginSkills;
 use crate::skills::{self, SkillDefinition};
 use std::path::{Component, Path, PathBuf};
 
-mod hooks;
+pub mod hooks;
 mod layout;
 mod loading;
 pub mod manifest;

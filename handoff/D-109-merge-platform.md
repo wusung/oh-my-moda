@@ -2,47 +2,60 @@
 **PR:** #913 https://github.com/wusung/oh-my-moda/pull/913
 **分支：** D-109-swe-20262541
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-109-swe-20262541
-**Head：** 6253dae53c917d0166d2729a437f562632230c3b
-**標題：** D-109: 修復斷線保留（FR-168-28）與 module-lint 超標
-**開立：** task_pr.py 2026-12-28 18:54:10（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** b3453cd17bf1b6f412c4c5ff74b9386294c68553
+**標題：** D-109: 斷線保留與重送（FR-168-27/28，AC-168-34~40）修正
+**開立：** task_pr.py 2026-12-29 04:25:39（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-D-109: 修復斷線保留（FR-168-28）與 module-lint 超標
+**Task ID:** D-109（PR 檢查沒過，修正；PR #913 重推）
+**分支:** D-109-swe-20262541
+**worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-109-swe-20262541
+**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/D-109-swe-20262566.md（最後一節：lead 審查與後續步驟）；退回原因 /home/ubuntu/Workspace/oh-my-moda/handoff/D-109-verify-fail.md
 
-Task ID: D-109
-分支: D-109-swe-20262541
-worktree: /home/ubuntu/Workspace/oh-my-moda-wt/D-109-swe-20262541
-派工單: /home/ubuntu/Workspace/oh-my-moda/handoff/D-109-swe-20262549.md
+**Commits（main..HEAD）:**
+```
+b3453cd17 mod tests 移到檔尾（lead 審查）
+514d32a23 Revert 反證用暫時 commit
+6b4905b53 [反證，暫時] restart() 還原為 32af32b7e，驗證測試抓得到錯誤
+248cfaf65 Merge main
+d7f4865b1 底部區已即時顯示的保留文字不再整段重印（只補通知）；extend_shown
+187f65031 / db0c03675 ac38 失敗時附上終端畫面（測試）
+1fc03304a AC-168-35/38 pty 測試改用終端模擬（Term＋120×40，TERM 由 Sandbox 設定）
+ad59dad32 連線中斷重送時結束即時顯示的暫時區（live_reply::restart）
+41a9ab2d5 pty 測試改 120×40 與 \r 輸入；restart 斷言改 rfind；非底部區測試
+32af32b7e pty 測試改用 --interactive（不多送一次請求）
+6f911f879 Merge main（D-110/D-111 衝突解決）
+ad8032f2e ac36 stream-json 的 message_start 斷言移到有旗標分支
+babbf3b9a Merge main 並修正斷線保留（續寫角色、通知、-p stdout、測試斷言）
+…（之前的 FR-168-27/28 實作，見 main..HEAD）
+```
+（註：6b4905b53 與 514d32a23 互相抵銷，最終 tree 與 248cfaf65 比，只有 b3453cd17 的 mod 位置移動與 d7f4865b1 之後的測試修正。）
 
-git log --oneline main..HEAD:
-6253dae53 D-109: 修復斷線保留（FR-168-28）與 module-lint 超標
-73adad4b5 Merge branch 'main' into D-109-swe-20262541
-285a4c81e D-109: 清理 merge 後殘留的 diff 標記並補 TransportError header_timeout 欄位
-ab6fdc0ab D-109: merge main (resolve D-110 conflicts in interrupted.rs, retry.rs, cli tests/it/main.rs)
-9c34f2cfb D-109: 修正斷線保留通知顯示與 CLI 驗收測試（FR-168-28，AC-168-35~39）
-29395ec18 D-109: 補 agent 層測試與 docs/usage.md（FR-168-28，AC-168-37~39）
-5bce34670 D-109: 修正 A（text_continues 區域變數、通知文字、record_assistant、未使用 import）
-c5f08109c D-109: 修正 B1~B5（互動畫面、last_output、on_retry、help、錯誤吞掉）
-d65a05527 D-109: 串流重送時清掉部分文字並顯示重新啟動（FR-168-27，AC-168-35~36）
-231b6ff31 D-109: 部分文字後斷線可重送，僅連線中斷可重試（FR-168-34~36）
-de16656b7 D-109: 收到 stop_reason 後中斷的回應視為完整（AC-168-40）
+**改了哪些檔與原因:**
+- `oh-my-moda-agent/src/loop_/preserved.rs`：文字已即時顯示時只補通知（`extend_shown`），避免底部區與對話區重複印出保留的文字。
+- `oh-my-moda-agent/src/live_reply.rs` + `live_reply/tests.rs`：`extend_shown`；單元測試。
+- `oh-my-moda-cli/src/live_reply.rs`：`restart()` 結束暫時區並印通知，沒有顯示過文字時不印（AC-168-35）。
+- `oh-my-moda-cli/tests/it/d109_fr168_28_preserve.rs`：pty 測試改用 `d214_support::Term`（120×40，Sandbox 設定 TERM）；斷言改以模擬後的列計數；非底部區測試明確移除 TERM；失敗時畫面附在斷言訊息。
+- `oh-my-moda-cli/src/commands/default/print_failure.rs` + `default.rs`：`-p` 失敗輸出拆出，`default::run` 241→230（模組化上限）。
+- `scripts/module-baseline.json`：下修 `default.rs::run` 基準 241→230。
+- 之前各輪：斷線保留（續寫角色 `mark()`、通知、`-p` text stdout、`InterruptedOutput`、假端點依 content-length 讀完本文、只對 POST 計數）。
 
-改動檔與原因:
-- oh-my-moda/crates/oh-my-moda-agent/src/loop_/preserved.rs (新): 從 loop_.rs 拆出斷線保留邏輯，符合單一函式 ≤100 行規範
-- oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs: 調用 preserved 模組，縮短 run() 至 ~109 行
-- oh-my-moda/crates/oh-my-moda-agent/src/loop_/interrupted.rs: on_raw 僅輸出 message_start 里程碑，避免被放棄的 partial text 殘留 stdout
-- oh-my-moda/crates/oh-my-moda-agent/src/loop_/streaming.rs: generate_with_preserved 新增 emit_event 參數，run_streaming 縮短至 186 行
-- oh-my-moda/crates/oh-my-moda-agent/tests/it/d109_fr168_28_preserve.rs: 修復 tool_use 索引（不同 content_block 不互相覆蓋），修復斷言 lock 雙重取得導致的 deadlock
-- oh-my-moda/crates/oh-my-moda-cli/tests/it/d109_fr168_28_preserve.rs: SSE stub 第一次請求加 content_block_stop（Started，不內部重試，走斷線保留）；修復 ac36/ac38
-- scripts/module-baseline.json: 下修 loop_.rs::run 115→109, interactive.rs::interactive_loop 204→200
-- oh-my-moda/docs/notes/swe/D-109.md: 追加 2026-12-28 修正輪結果
+**本機檢查:** `quick_test.py check` 通過（oh-my-moda-agent、oh-my-moda-cli）；`python3 -I scripts/py/module_lint.py` → MODULE-LINT OK 1140。本機不跑 cargo test，測試在 GitHub 跑。
 
-驗收條件:
-- agent d109_fr168_28_preserve: 7 passed (ac34, ac37, ac38, ac39 x2, thinking_only, run_streaming_401)
-- CLI d109_fr168_28_preserve: 6 passed (ac35, ac36 x2, ac38, ac39, redline)
-- module-lint: MODULE-LINT OK
-- 不跑 cargo test --workspace / cargo check --workspace（全套交給 CI，依 Lead 2026-12-28 18:16 指示）
+**驗收條件與 GitHub 測試（HEAD 248cfaf65 全部 QUICK PASS，之後僅 mod 位置調整，另於 b3453cd17 重跑 agent --lib live_reply PASS）:**
+- `oh-my-moda-cli d109_` — run 52375355359（10 passed）
+- `oh-my-moda-agent d109_` — run 52375689844
+- `oh-my-moda-agent --lib live_reply` — run 52376015065；b3453cd17 重跑 run 52378360290
+- `oh-my-moda-cli --lib live_reply` — run 52376316952
+- `oh-my-moda-cli d111_` — run 52376582955
+- `oh-my-moda-cli sa012_output_format` — run 52376991664
+- `oh-my-moda-cli d110_api_retry_event` — run 52377317984
+- `oh-my-moda-model --lib retry` — run 52377670863
 
-Co-Authored-By: Claude Code <noreply@anthropic.com>
+**反證（restart() 還原為 32af32b7e，cli d109_ GitHub run 52377971515）:** `ac35_interactive_restarted_then_restarted` 與 `ac35_long_partial_restarted_not_continuous` FAILED（assert 於 d109_fr168_28_preserve.rs 的 restart 位置斷言）。之後以 `git revert` 還原（514d32a23）。
 
-**暫緩合併：** lead 2026-12-28：互動模式沒有顯示斷線通知，且 AC-168-35～38 的必要測試沒有驗到要求的行為，見 /home/ubuntu/Workspace/oh-my-moda/handoff/D-109-verify-fail.md。解除條件：修正後重推，lead 讀碼確認後由 lead 刪除本行。
+**未做（範圍外）:** 無。
+
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+

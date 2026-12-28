@@ -2,6 +2,7 @@ use oh_my_moda_config::printable::printable;
 use std::path::Path;
 
 mod bin_warning;
+mod hooks;
 mod manifests;
 
 /// 驗證結果；訊息已含檔案與位置，逐行印到 stderr。
@@ -18,6 +19,7 @@ pub(crate) fn run(path: String, strict: bool) {
     let success = if p.is_file() {
         // 檔案路徑：只驗證該清單（FR-063-06 / AC-063-03、AC-063-15）。
         manifests::check_file(p, &mut report);
+        hooks::check_file(p, &mut report);
         format!("✓ '{shown}' is a valid manifest")
     } else if p.is_dir() {
         let count = check_dir(p, &path, &mut report);
@@ -42,7 +44,8 @@ pub(crate) fn run(path: String, strict: bool) {
 /// 目錄路徑：先檢查清單，再檢查技能；兩者的錯誤都列出（D-264）。回傳技能數量。
 fn check_dir(dir: &Path, path: &str, report: &mut Report) -> usize {
     let has_manifest = manifests::check_dir(dir, report);
-    let skills = if has_manifest {
+    let has_hooks = hooks::check_dir(dir, report);
+    let skills = if has_manifest || has_hooks {
         oh_my_moda_agent::plugin::validate_optional_skills(path)
     } else {
         oh_my_moda_agent::plugin::validate_plugin_dir(path)
