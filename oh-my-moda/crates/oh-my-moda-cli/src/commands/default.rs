@@ -184,15 +184,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
             }));
         }
         if output_format == "stream-json" {
-            let init = serde_json::json!({
-                "type": "system",
-                "subtype": "init",
-                "session_id": session_id_out,
-                "model": model_name,
-                "cwd": std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
-                "tools": crate::tools::init_tool_names(&print_agent),
-                "claude_code_version": ommd_version(),
-            });
+            let init = stream_json_init(&session_id_out, &model_name, &print_agent);
             println!("{}", init); oh_my_moda_agent::retry_event::enable(); // D-110
         }
         let make_result = |is_error: bool, subtype: &str, result_text: &str| -> serde_json::Value {
@@ -291,7 +283,8 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
                 apply_session_name(active_session, name);
             }
         }
-        let strict_mcp_config = args.strict_mcp_config; let is_teleport = args.teleport.is_some();
+        let strict_mcp_config = args.strict_mcp_config;
+        let is_teleport = args.teleport.is_some();
         interactive_loop(args, downloaded_plugin, mcp_config, strict_mcp_config, initial_prompt, active_session, is_teleport).await;
     }
 }
@@ -378,12 +371,30 @@ async fn handle_file_specs_cli(args: &Args) -> Result<(), String> {
     startup::process_file_specs(args.file.clone(), &settings).await.map_err(|e| e.to_string())
 }
 
+// REQ-035：`-p` stream-json `system/init` 列出所有已登記代理（內建＋自訂，AC-035-01）。
+fn stream_json_init(session_id: &str, model_name: &str, agent: &Agent) -> serde_json::Value {
+    serde_json::json!({
+        "type": "system",
+        "subtype": "init",
+        "session_id": session_id,
+        "model": model_name,
+        "cwd": std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
+        "tools": crate::tools::init_tool_names(agent),
+        "agents": agent.subagent_manager.agent_type_names(),
+        "claude_code_version": ommd_version(),
+    })
+}
+
 // REQ-213 / FR-213-01: 在 --print 路徑載入自定義代理類型（--agents/--agents-file）。
 // --agents-file 的讀檔錯誤與 JSON 解析錯誤須在 stderr 顯示明確錯誤，並使 --print 以非零結束碼退出（AC-213-02／AC-213-03）；不再僅警告後繼續啟動。
 fn load_print_agent_types(agent: &mut Agent, agents: &Option<String>, agents_file: bool) {
     if let Some(agents_input) = agents {
-        if let Err(e) = agent.subagent_manager.load_agent_types_from_json(agents_input, agents_file) {
-            eprintln!("Error: failed to load agent types: {}", e);
+        if !oh_my_moda_agent::subagent::definitions::apply_agents_load(
+            agent,
+            agents_input,
+            agents_file,
+            false,
+        ) {
             std::process::exit(1);
         }
     }

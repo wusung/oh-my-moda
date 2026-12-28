@@ -170,7 +170,7 @@ fn a4_interactive_settings_warn_once() {
 
 /// 委派給 `tools: ["fs"]` 的類型；回傳子代理看到的工具與整次執行。
 fn delegate(settings: Value) -> (Vec<String>, Run) {
-    let agents = json!({"name": "r", "description": "d", "prompt": "SENTINEL-R", "tools": ["fs"]}).to_string();
+    let agents = json!({"r": {"description": "d", "prompt": "SENTINEL-R", "tools": ["fs"]}}).to_string();
     let go = || vec![call("Agent", json!({"description": "d", "prompt": "probe", "subagent_type": "r"}))];
     // 主會話 → 子代理 → 主會話（再委派一次）→ 子代理 → 主會話
     let run = Env::new().print(&["--agents", &agents], settings, vec![go(), vec![], go()]);
