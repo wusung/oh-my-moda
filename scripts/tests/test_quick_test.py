@@ -1,0 +1,95 @@
+"""quick_test.py：分支／PR／輸入檢查、觸發參數、結果判定（git、gh、push 全以假的 L.run 代替）。"""
+import contextlib
+import io
+import json
+import os
+import pathlib
+import sys
+import unittest
+from unittest import mock
+
+sys.path.append(str(pathlib.Path(__file__).resolve().parents[1] / "py"))
+import quick_test as Q  # noqa: E402
+
+SHA = "a" * 40
+
+
+class Quick(unittest.TestCase):
+    def setUp(self):
+        self.branch, self.dirty, self.prs, self.concl = "SA-1-swe-1", "", [], "success"
+        self.log = "quick\t執行\t2026-12-28T10:00:00.0Z test result: ok. 3 passed; 0 failed"
+        self.calls, self.pushok = [], "PUSH OK x"
+
+    def fake(self, cmd, **kw):
+        self.calls.append((cmd, kw))
+        s = " ".join(cmd)
+        if "--show-current" in s:
+            return 0, self.branch + "\n", ""
+        if "status --porcelain" in s:
+            return 0, self.dirty, ""
+        if "rev-parse" in s:
+            return 0, SHA + "\n", ""
+        if "pr list" in s:
+            return 0, json.dumps(self.prs), ""
+        if "push-remote.sh" in s:
+            return (0 if self.pushok.startswith("PUSH OK") else 1), self.pushok, ""
+        if "run list" in s:
+            n = next(x for c, _ in self.calls for x in c if x.startswith("nonce="))[6:]
+            return 0, json.dumps([{"databaseId": 1, "displayTitle": "quick-test other", "status": "completed", "conclusion": "failure", "url": "u0"},
+                                  {"databaseId": 7, "displayTitle": f"quick-test {n}", "status": "completed", "conclusion": self.concl, "url": "u7"}]), ""
+        if "run view" in s:
+            return 0, self.log, ""
+        return 0, "", ""
+
+    def go(self, *argv):
+        out = io.StringIO()
+        env = {"OMMD_TEST_ROOT": "/nonexistent-root", "QUICK_POLL": "0", "QUICK_WAIT": "5"}
+        with mock.patch.object(Q.L, "run", self.fake), mock.patch.dict(os.environ, env), contextlib.redirect_stdout(out):
+            rc = Q.main(list(argv))
+        return rc, out.getvalue().strip().splitlines()[-1]
+
+    def did(self, word):
+        return [c for c, _ in self.calls if word in " ".join(c)]
+
+    def test_pass_and_fields(self):
+        self.assertEqual(self.go("test", "oh-my-moda-agent", "sa191_"), (0, "QUICK PASS u7"))
+        c = self.did("workflow run")[0]
+        for f in (f"sha={SHA}", "branch=SA-1-swe-1", "mode=test", "package=oh-my-moda-agent", "target=it", "filter=sa191_"):
+            self.assertIn(f, c)
+        self.assertEqual([kw["env"] for x, kw in self.calls if "push-remote.sh" in " ".join(x)], [{"OMMD_PR_PUSH": "1"}])
+
+    def test_lib_target(self):
+        self.go("test", "oh-my-moda-agent", "--lib", "tasks::")
+        self.assertIn("target=lib", self.did("workflow run")[0])
+
+    def test_failure(self):
+        self.concl, self.log = "failure", "q\tx\t2026-12-28T10:00:00Z error[E0425]: cannot find"
+        self.assertEqual(self.go("check", "oh-my-moda-agent"), (1, "QUICK FAIL failure u7"))
+
+    def test_zero_tests_is_not_pass(self):
+        self.log = "q\tx\t2026-12-28T10:00:00Z test result: ok. 0 passed; 0 failed"
+        rc, line = self.go("test", "oh-my-moda-agent", "typo_")
+        self.assertEqual(rc, 1)
+        self.assertIn("沒有執行到任何測試", line)
+
+    def test_refuse_before_push(self):
+        for k, v in (("branch", "main"), ("branch", "pr/x"), ("dirty", " M a.rs\n"), ("prs", [{"number": 9}])):
+            with self.subTest(k=k, v=v):
+                self.setUp()
+                setattr(self, k, v)
+                self.assertEqual(self.go("check", "oh-my-moda-agent")[0], 1)
+                self.assertEqual(self.did("push-remote.sh") + self.did("workflow run"), [])
+
+    def test_bad_input(self):
+        for a in (("check", "serde"), ("test", "oh-my-moda-agent", "a;b"), ("test", "oh-my-moda-agent", "$(x)")):
+            self.assertEqual(self.go(*a)[0], 1)
+        self.assertEqual(self.calls, [])
+
+    def test_push_fail_stops(self):
+        self.pushok = "PUSH FAIL gitleaks"
+        self.assertEqual(self.go("check", "oh-my-moda-agent")[0], 1)
+        self.assertEqual(self.did("workflow run"), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
