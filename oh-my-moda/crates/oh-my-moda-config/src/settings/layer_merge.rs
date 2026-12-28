@@ -453,6 +453,7 @@ fn merge_candidates(
         parsed.settings.model_origins = origins;
         parsed.settings.auto_mode = auto_mode;
         parsed.settings.sandbox.trusted = trusted; // 專案層的 preset 已於合併前移除，與 merged 值一致
+        parsed.settings.sandbox_locked = sandbox_locked;
         (layer, path, parsed.settings, parsed.fallback)
     });
     (layer, fail_src, file_layers)

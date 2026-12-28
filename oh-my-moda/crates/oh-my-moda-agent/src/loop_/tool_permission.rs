@@ -65,7 +65,9 @@ impl AgenticLoop {
     /// `target` 是本次呼叫已正規化的檔案（D-148），放行後工具以同一個路徑執行；`hook` 是 PreToolUse hook 的決策。
     pub(super) async fn gate_target(&self, tool_name: &str, tool_args: &Value, target: Option<&FileTarget>, hook: &pre_tool_hook::HookGate) -> ToolPermission {
         if tool_name == crate::tool::skill::SKILL_TOOL_NAME { return self.skill_permission(tool_args, hook).await; }
-        let settings = &self.settings;
+        // 本次會話的「不再詢問」規則併入 allow（SA-355 c-2a）；每次判定都讀取目前的內容。
+        let applied = self.session_rules.applied_to(&self.settings);
+        let settings: &oh_my_moda_config::settings::Settings = applied.as_ref().unwrap_or(&self.settings);
         let mapped = oh_my_moda_hooks::claude_tool_name(tool_name);
         // WebFetch 的主參數是網址；WebFetch(domain:…) 規則以它的主機比對（SA-355 c-2a）。
         let arg = target.map(|t| t.raw().to_string()).or_else(|| file_gate::bash_command(tool_name, tool_args)).or_else(|| file_gate::webfetch_url(tool_name, tool_args));

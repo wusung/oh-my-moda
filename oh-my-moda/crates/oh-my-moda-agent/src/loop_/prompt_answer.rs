@@ -9,6 +9,7 @@
 
 use super::merge_args::merge_global_args;
 use super::{terminal_prompt, AgenticLoop};
+use crate::approval_prompt::dialog::{Answer, Offers};
 use crate::approval_prompt::{FileChange, Request};
 use oh_my_moda_config::permission_prompts::NONE_DENIED_MESSAGE;
 use oh_my_moda_config::settings::{PermissionPrompts, Settings};
@@ -87,7 +88,7 @@ impl AgenticLoop {
         if self.settings.permissions.prompts == PermissionPrompts::Auto {
             return Ok(PromptAnswer::Allow(None));
         }
-        self.answer_always_ask(call, arguments, reason).await
+        self.answer_always_ask_with(call, arguments, reason, self.offers_for(call)).await
     }
 
     /// 同 [`Self::answer_prompt`]，但 `auto` 不能代替使用者核准（[`crate::tool::Loss::always_ask`]）。
@@ -96,6 +97,17 @@ impl AgenticLoop {
         call: &ToolCall,
         arguments: Option<&Value>,
         reason: &str,
+    ) -> Result<PromptAnswer, anyhow::Error> {
+        self.answer_always_ask_with(call, arguments, reason, Offers::default()).await
+    }
+
+    /// 同 [`Self::answer_always_ask`]，並可提供「不再詢問」類的第 2 項（SA-355 c-2a）。
+    pub(super) async fn answer_always_ask_with(
+        &self,
+        call: &ToolCall,
+        arguments: Option<&Value>,
+        reason: &str,
+        offers: Offers,
     ) -> Result<PromptAnswer, anyhow::Error> {
         let tool_name = &call.name;
         // 拒絕訊息與 stderr 只用這段簡短摘要，不含參數值（FR-307-12）。
@@ -118,8 +130,8 @@ impl AgenticLoop {
             );
             return Ok(denied());
         }
-        let allowed = self.ask_in_terminal("Permission required for: ", call, arguments, reason).await?;
-        Ok(if allowed { PromptAnswer::Allow(None) } else { denied() })
+        let answer = self.ask_in_terminal_with("Permission required for: ", call, arguments, reason, &offers).await?;
+        Ok(self.apply_answer(answer, &denied))
     }
 
     /// REQ-180 FR-180-05(a)：分類器失敗時的強制詢問。不看 `permissions.prompts`（不會因 `auto` 自動
@@ -139,7 +151,7 @@ impl AgenticLoop {
         self.ask_in_terminal(label, call, arguments, reason).await
     }
 
-    /// 顯示實際會執行的內容並詢問（REQ-307）。
+    /// 顯示實際會執行的內容並詢問（REQ-307）；只有核准與拒絕。
     pub(super) async fn ask_in_terminal(
         &self,
         label: &str,
@@ -147,6 +159,18 @@ impl AgenticLoop {
         arguments: Option<&Value>,
         reason: &str,
     ) -> Result<bool, anyhow::Error> {
+        Ok(self.ask_in_terminal_with(label, call, arguments, reason, &Offers::default()).await? == Answer::Yes)
+    }
+
+    /// 同 [`Self::ask_in_terminal`]，回傳選定的意義（SA-355 c-2a）。
+    pub(super) async fn ask_in_terminal_with(
+        &self,
+        label: &str,
+        call: &ToolCall,
+        arguments: Option<&Value>,
+        reason: &str,
+        offers: &Offers,
+    ) -> Result<Answer, anyhow::Error> {
         let merged = merge_global_args(&call.args, arguments);
         // 路徑換成工具會開啟的絕對路徑：write、edit 一律換，其他工具只在寫法不同（`~/`、`..`）時換。
         let args = match self.file_target(&call.name, &merged) {
@@ -158,7 +182,7 @@ impl AgenticLoop {
         let change = FileChange::read(&call.name, &args);
         let about = self.tools.get(&call.name).map(|t| t.description()).unwrap_or_default();
         let request = Request { tool: &call.name, args: &args, about: &about, reason, change: change.as_ref() };
-        terminal_prompt::ask(label, &request).await
+        terminal_prompt::ask(label, &request, offers).await
     }
 
     /// 呼叫 `--permission-prompt-tool`（經本 session 的 MCP 連線，沿用 `--mcp-config` allow-list）。

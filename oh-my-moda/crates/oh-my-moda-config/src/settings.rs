@@ -110,6 +110,9 @@ pub struct Settings {
     /// （互動且 prompts==user 時退回逐次詢問）。不寫回磁碟。
     #[serde(skip)]
     pub permissions_fail_closed: bool,
+    /// FR-073-09 的沙箱鎖定（managed 或 `--settings` 強制不允許未沙箱命令）。鎖定時不提供「不再詢問」中會被移除的選項（SA-355 c-2a）。
+    #[serde(skip)]
+    pub sandbox_locked: bool,
     /// 觸發 fail-closed 的來源檔案（僅路徑，不含內容）。
     #[serde(skip)]
     pub fail_closed_source: Option<String>,
@@ -184,6 +187,7 @@ impl Default for Settings {
             checkpoint: CheckpointSettings::default(),
             statusline: statusline::StatusLineSettings::default(),
             permissions_fail_closed: false,
+            sandbox_locked: false,
                 fail_closed_source: None,
                 disable_auto_mode: permission_gate::GateValue::default(),
                 model_policy_raw: PolicyRaw::default(),
