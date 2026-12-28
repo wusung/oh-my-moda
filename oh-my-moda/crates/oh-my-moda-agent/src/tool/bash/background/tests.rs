@@ -6,6 +6,7 @@ use serde_json::json;
 /// 前景命令不列出；背景命令列出到結束為止，且只算在啟動時的目錄。
 #[tokio::test]
 async fn background_commands_are_listed_until_they_end() {
+    let _lock = crate::tool::bash::tasks::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let dir = tempfile::tempdir().unwrap();
     let stop = dir.path().join("stop");
     let cwd = std::env::current_dir().unwrap();

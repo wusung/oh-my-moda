@@ -24,6 +24,7 @@ async fn wait_until(mut cond: impl FnMut() -> bool, wait: std::time::Duration) -
 #[cfg(unix)]
 #[tokio::test]
 async fn moved_command_expires_with_timeout_reason_and_group_is_gone() {
+    let _lock = crate::tool::bash::tasks::TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let tmp = tempfile::tempdir().unwrap();
     let mut cmd = tokio::process::Command::new("sh");
     cmd.args(["-c", "sleep 100 & wait"]);
