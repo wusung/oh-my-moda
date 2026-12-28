@@ -545,20 +545,6 @@ impl Agent {
         Some(format!("Output style ({}):\n{}", style.name, style.content))
     }
 
-    /// 取得取代系統提示的代理提示：session_prompt 優先，否則主會話代理的 prompt
-    ///（非空且非內建時取代整段；子代理不查）。回傳 None 時使用預設系統提示。
-    fn replacement_prompt(&self) -> Option<String> {
-        // OQ-6：原代理不在時沿用的 session_prompt，取代系統提示（不附加）。
-        if let Some(prompt) = &self.session_prompt {
-            return Some(prompt.clone());
-        }
-        let agent_type_name = self.default_agent_type.as_deref().unwrap_or("default");
-        (!self.is_subagent && self.default_agent_type.is_some())
-            .then(|| self.subagent_manager.get_agent_type(agent_type_name))
-            .flatten()
-            .and_then(|at| crate::subagent::session_agent::agent_system_prompt(&at))
-    }
-
     /// REQ-075: 組裝每個 session 的系統提示片段（不含使用者輸入）。
     /// 包含核心提示、工具使用政策、代理類型區塊、AGENTS.md、環境內容、
     /// scratchpad 說明段與選中的輸出風格。
@@ -574,6 +560,8 @@ impl Agent {
             parts.push("You are ommd, an AI assistant running in the terminal.".to_string());
             parts.push(format!("CWD: {}", cwd));
             parts.push(format!("Date: {}", date));
+            // FR-021-04／REQ-015：自動探索的 CLAUDE.md／AGENTS.md 已由 with_bare 清除；
+            // 這裡只疊加 --add-dir 明確指定的指令檔內容。
             if let Some(claude_md) = &self.claude_md_content {
                 parts.push(claude_md.clone());
             }
@@ -625,6 +613,7 @@ impl Agent {
             if let Some(section) = scratchpad.prompt_section() {
                 system_parts.push(section);
             }
+            // REQ-242：將偵測到的專案程式碼慣例寫入系統提示（--bare 時略過）。
             crate::code_conventions::prompt::system_prompt_segment()
                 .map(|s| system_parts.push(s));
         }
@@ -799,5 +788,6 @@ impl Agent {
     }
 }
 mod history_injection;
+mod session_prompt;
 #[cfg(test)]
 mod tests;

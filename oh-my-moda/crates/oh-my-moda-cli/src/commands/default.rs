@@ -189,13 +189,9 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
             crate::session_agent::apply_cli_session_agent(
                 &mut print_agent,
                 &print_settings,
-                &args.agent,
-                &args.model,
+                &args,
                 &active_session,
-                &args.agents,
-                args.agents_file,
                 false,
-                args.safe_mode,
             )
             .await;
         // initialPrompt 前置於使用者 prompt；--resume 時不再送（OQ-6 point 9）。

@@ -94,13 +94,9 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         crate::session_agent::apply_cli_session_agent(
             &mut agent,
             &settings,
-            &args.agent,
-            &args.model,
+            &args,
             &active_session,
-            &args.agents,
-            args.agents_file,
             true,
-            args.safe_mode,
         )
         .await;
     // initialPrompt 前置於使用者 prompt（`<initialPrompt>\n\n<prompt>`）；--resume 接回時不再送（OQ-6 point 9）。
@@ -167,7 +163,9 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         background_review::deliver(&slash_handler, &agent, current.id, &mut recap).await; // D-088
         goal_loop::resume(&agent).await; // D-198：排隊訊息處理完後才決定是否接續 goal
         // 貼上後模型錯誤時省略逐行提示符（AC-201-05）；固定底部區（REQ-207 FR-207-14）一律顯示。
-        if !std::mem::take(&mut skip_next_prompt) || bottom_bar::active() { goal_command::repl_bottom_prompt(&agent, current.shown_name(), pending_prompt.is_some()); }
+        if !std::mem::take(&mut skip_next_prompt) || bottom_bar::active() {
+            goal_command::repl_bottom_prompt(&agent, current.shown_name(), pending_prompt.is_some());
+        }
         // D-198：先處理排隊的訊息，處理完才顯示提示框等待輸入；命令列的初始 prompt 最先送出。
         let queued = if pending_prompt.is_none() {
             queued::take(&mut paste_state, &mut pretype_gate)
@@ -183,7 +181,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                 stdin_pre_typed,
                 &mut paste_session,
                 &mut paste_state,
-                (&mut recap, current.id, &slash_handler.background_reviews),
+                (&mut recap, current.id, &slash_handler.background_reviews), // REQ-092：監看終端焦點；D-088：背景審查完成
             )
             .map(|raws| raws.into_iter().map(Unit::typed).collect())
         };

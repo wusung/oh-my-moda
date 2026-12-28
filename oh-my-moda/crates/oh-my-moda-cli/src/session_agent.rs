@@ -6,6 +6,7 @@
 //! `apply_cli_session_agent` 依序執行 `is_resumed` → `load_agent_types` → `apply_session_agent`，
 //! 兩個入口各只需一個呼叫。
 
+use crate::Args;
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::cli_session_store::{SessionRecord, SessionStore};
 use oh_my_moda_agent::subagent::definitions;
@@ -148,8 +149,6 @@ pub async fn apply_agent_to_session(
         sa.as_ref().and_then(|s| s.initial_prompt.clone())
     };
     let model_name = final_model
-        .or_else(|| args_model.clone())
-        .or_else(|| stored_agent_model.filter(|m| !m.is_empty()).map(|s| s.to_string()))
         .or_else(|| settings.resolved_model())
         .unwrap_or_default();
     Ok(ApplyResult {
@@ -180,29 +179,35 @@ fn model_unavailable(model: &str, models: &[String], settings: &Settings) {
 pub async fn apply_cli_session_agent(
     agent: &mut Agent,
     settings: &Settings,
-    cli_agent: &Option<String>,
-    args_model: &Option<String>,
+    args: &Args,
     active_session: &Option<Uuid>,
-    agents: &Option<String>,
-    agents_file: bool,
     interactive: bool,
-    safe_mode: bool,
 ) -> ApplyResult {
+    // A1：safe mode 不套用任何代理，提前返回。
+    if args.safe_mode {
+        return ApplyResult {
+            agent: None,
+            model_name: args
+                .model
+                .clone()
+                .or_else(|| settings.resolved_model())
+                .unwrap_or_default(),
+            initial_prompt: None,
+        };
+    }
     let is_resume = is_resumed(*active_session);
-    if !safe_mode {
-        if let Err(e) = load_agent_types(
-            agent,
-            agents,
-            agents_file,
-            interactive,
-            is_resume,
-        ) {
-            eprintln!("{e}");
-            std::process::exit(1);
-        }
+    if let Err(e) = load_agent_types(
+        agent,
+        &args.agents,
+        args.agents_file,
+        interactive,
+        is_resume,
+    ) {
+        eprintln!("{e}");
+        std::process::exit(1);
     }
     // OQ-6：--agent 未給且會話紀錄中有存留代理名稱，則自動沿用。
-    let (stored_agent, stored_agent_prompt, stored_agent_model) = if cli_agent.is_some() {
+    let (stored_agent, stored_agent_prompt, stored_agent_model) = if args.agent.is_some() {
         (None, None, None)
     } else {
         active_session.and_then(|id| {
@@ -220,8 +225,8 @@ pub async fn apply_cli_session_agent(
     match apply_agent_to_session(
         agent,
         settings,
-        cli_agent,
-        args_model,
+        &args.agent,
+        &args.model,
         &stored_agent,
         stored_agent_prompt.as_deref(),
         stored_agent_model.as_deref(),
