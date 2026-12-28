@@ -5,7 +5,7 @@ use super::{parse, Parsed, Spec};
 use crate::bash_script::ShellWord;
 
 /// `grep` 式：第一個引數是樣式，除非以 `-e`／`-f` 指定。
-const PATTERN: Spec = Spec { flags: "n", pattern: &["e", "regexp", "f", "file"], ..Spec::NONE };
+const PATTERN: Spec = Spec { flags: "n", values: "e", pattern: &["e", "regexp", "f", "file"], ..Spec::NONE };
 
 /// 命令 `command` 的第一個簡單命令的引數（去掉命令名稱）。
 fn args(command: &str) -> Vec<ShellWord> {
