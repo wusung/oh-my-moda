@@ -31,7 +31,7 @@ check_wt_in_use() { # <cwd>：worktree 已有 agent 在用 → 擋 tab create；
   ui=$(python3 -I "$ROOT/scripts/py/wt_in_use.py" --root "$ROOT" "$cw" "" 2>&1); rc=$?
   # wt_in_use.py 契約：rc 0＝被佔用（印原因）、rc 1＝可用
   if [ "$rc" -eq 0 ]; then
-    deny wt-in-use "已攔截：worktree $cw 已有 agent 在使用（${ui:-佔用中），請改用現有 tab 或等待釋放。"
+    deny wt-in-use "已攔截：worktree $cw 已有 agent 在使用（原因：${ui:-unknown}），請改用現有 tab 或等待釋放。"
   fi
   return 0
 }
