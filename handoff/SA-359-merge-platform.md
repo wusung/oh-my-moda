@@ -55,3 +55,5 @@
 - GitHub 七組 PASS（HEAD `c1161e31a`，已併 main）：`oh-my-moda-mcp mcp`、`oh-my-moda-model --lib redirect`、`oh-my-moda-cli sa359_`、`oh-my-moda-cli d207_`、`oh-my-moda-cli sa351_`、`oh-my-moda-cli d151_`、`oh-my-moda-agent mcp`。另加 `oh-my-moda-mcp --lib http`。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #947 2d38d712ccb486a39365abdea979f0acf6f2dd6e（pr_merge.py）
