@@ -12,6 +12,8 @@ mod tests {
                 tools: vec![],
                 model: None,
                 default_isolation: None,
+                initial_prompt: None,
+                disallowed_tools: None,
             },
             AgentType {
                 name: "lead".to_string(),
@@ -20,6 +22,8 @@ mod tests {
                 tools: vec![],
                 model: None,
                 default_isolation: None,
+                initial_prompt: None,
+                disallowed_tools: None,
             },
             AgentType {
                 name: "pm".to_string(),
@@ -28,6 +32,8 @@ mod tests {
                 tools: vec![],
                 model: None,
                 default_isolation: None,
+                initial_prompt: None,
+                disallowed_tools: None,
             },
         ]
     }

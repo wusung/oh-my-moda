@@ -119,7 +119,8 @@ fn validate_agents_json(content: &str) -> AgentsLoad {
     };
 
     // 取得 (代理名, 定義值) 列表，並判斷是否為 ommd 舊格式：
-    // 陣列，或單一含 `name` 欄位的物件（CC 會把頂層每個鍵當代理名，此處視舊格式）。
+    // 陣列，或單一且 `name` 欄位為字串的物件（CC 會把頂層每個鍵當代理名，
+    // 此處視舊格式；`{"name":{...}}` 的 `name` 為物件時屬新格式，`name` 即代理名稱）。
     let (raw_items, is_deprecated): (Vec<(String, Value)>, bool) = match parsed {
         Value::Array(arr) => {
             let items: Vec<(String, Value)> = arr
@@ -136,7 +137,7 @@ fn validate_agents_json(content: &str) -> AgentsLoad {
             (items, true)
         }
         Value::Object(map) => {
-            if map.get("name").is_some() {
+            if map.get("name").map(|v| v.is_string()).unwrap_or(false) {
                 let name = map
                     .get("name")
                     .and_then(|v| v.as_str())
@@ -175,11 +176,15 @@ fn validate_agents_json(content: &str) -> AgentsLoad {
     }
 
     // 第一類（JSON）與第二類（schema）皆無誤時，才檢查代理名。
-    let name_problems: Vec<String> = raw_items
-        .iter()
-        .filter(|(name, _)| name.starts_with('-'))
-        .map(|(name, _)| format!("{name}: agent names must not start with '-'"))
-        .collect();
+    let mut name_problems: Vec<String> = Vec::new();
+    for (name, _) in &raw_items {
+        // 舊格式：沒有 name、name 不是字串或只有空白時，報 `missing a non-empty 'name'`。
+        if is_deprecated && name.trim().is_empty() {
+            name_problems.push(format!("{name}: missing a non-empty 'name'"));
+        } else if name.starts_with('-') {
+            name_problems.push(format!("{name}: agent names must not start with '-'"));
+        }
+    }
     if !name_problems.is_empty() {
         return AgentsLoad::Failed(AgentsError::Names {
             problems: truncate(name_problems),
@@ -190,25 +195,54 @@ fn validate_agents_json(content: &str) -> AgentsLoad {
         .into_iter()
         .map(|(name, val)| {
             let def = val.as_object().expect("已檢查為物件");
-            AgentType {
-                name,
-                description: def
-                    .get("description")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string(),
-                prompt: def.get("prompt").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                tools: def
-                    .get("tools")
-                    .and_then(|v| v.as_array())
-                    .map(|arr| {
-                        arr.iter()
-                            .filter_map(|v| v.as_str().map(String::from))
-                            .collect()
-                    })
-                    .unwrap_or_default(),
-                model: def.get("model").and_then(|v| v.as_str()).map(String::from),
-                default_isolation: None,
+            if is_deprecated {
+                // 舊格式：保留 default_isolation 等透過 serde 反序列化，name 以 raw_items 為準。
+                let mut at: AgentType = serde_json::from_value(val.clone()).unwrap_or_else(|_| AgentType {
+                    name: name.clone(),
+                    description: String::new(),
+                    prompt: String::new(),
+                    tools: Vec::new(),
+                    model: None,
+                    default_isolation: None,
+                    initial_prompt: None,
+                    disallowed_tools: None,
+                });
+                at.name = name;
+                at
+            } else {
+                // 新格式：不收 default_isolation 欄位。
+                AgentType {
+                    name,
+                    description: def
+                        .get("description")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    prompt: def.get("prompt").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    tools: def
+                        .get("tools")
+                        .and_then(|v| v.as_array())
+                        .map(|arr| {
+                            arr.iter()
+                                .filter_map(|v| v.as_str().map(String::from))
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                    model: def.get("model").and_then(|v| v.as_str()).map(String::from),
+                    default_isolation: None,
+                    initial_prompt: def
+                        .get("initialPrompt")
+                        .and_then(|v| v.as_str())
+                        .map(String::from),
+                    disallowed_tools: def
+                        .get("disallowedTools")
+                        .and_then(|v| v.as_array())
+                        .map(|arr| {
+                            arr.iter()
+                                .filter_map(|v| v.as_str().map(String::from))
+                                .collect()
+                        }),
+                }
             }
         })
         .collect();
@@ -248,8 +282,9 @@ fn validate_definition(name: &str, def: &Map<String, Value>) -> Vec<String> {
 
     // 欄位型別與值域檢查，順序依 REQ-035 A.2 表格（同一代理多個錯誤依此順序回報）。
     // 不認得的欄位（color、experimental…）靜默忽略。
-    field_type(def, &mut problems, name, "tools", "array", |v| v.is_array());
-    field_type(def, &mut problems, name, "disallowedTools", "array", |v| v.is_array());
+    array_of_strings(def, &mut problems, name, "tools");
+    array_of_strings(def, &mut problems, name, "disallowedTools");
+    array_of_strings(def, &mut problems, name, "skills");
 
     // model：非空字串
     if let Some(v) = def.get("model") {
@@ -265,34 +300,52 @@ fn validate_definition(name: &str, def: &Map<String, Value>) -> Vec<String> {
         }
     }
 
-    // effort：字串或數字
+    // effort：字串只收 low/medium/high/xhigh/max（區分大小寫）；數字只收整數（0 與負數也可）。
+    // 其他一律 `Invalid input`。
     if let Some(v) = def.get("effort") {
-        if !v.is_string() && !v.is_number() {
-            problems.push(format!("{name}.effort: Invalid input"));
+        match v {
+            Value::String(s) if matches!(s.as_str(), "low" | "medium" | "high" | "xhigh" | "max") => {}
+            Value::Number(n) if n.is_i64() || n.is_u64() => {}
+            _ => problems.push(format!("{name}.effort: Invalid input")),
         }
     }
 
-    // permissionMode：列舉 acceptEdits、auto、bypassPermissions、dontAsk、plan（依此順序）
+    // permissionMode：列舉 acceptEdits、auto、bypassPermissions、default、dontAsk、plan（依此順序）。
+    // 非字串或不在列表時，訊息皆為 `Invalid option: expected one of …`。
     if let Some(v) = def.get("permissionMode") {
         match v {
             Value::String(s) => {
                 if !matches!(
                     s.as_str(),
-                    "acceptEdits" | "auto" | "bypassPermissions" | "dontAsk" | "plan"
+                    "acceptEdits" | "auto" | "bypassPermissions" | "default" | "dontAsk" | "plan"
                 ) {
                     problems.push(format!(
-                        "{name}.permissionMode: Invalid option: expected one of \"acceptEdits\"|\"auto\"|\"bypassPermissions\"|\"dontAsk\"|\"plan\""
+                        "{name}.permissionMode: Invalid option: expected one of \"acceptEdits\"|\"auto\"|\"bypassPermissions\"|\"default\"|\"dontAsk\"|\"plan\""
                     ));
                 }
             }
             _ => problems.push(format!(
-                "{name}.permissionMode: Invalid input: expected string, received {}",
-                type_name(v)
+                "{name}.permissionMode: Invalid option: expected one of \"acceptEdits\"|\"auto\"|\"bypassPermissions\"|\"default\"|\"dontAsk\"|\"plan\""
             )),
         }
     }
 
-    field_type(def, &mut problems, name, "mcpServers", "array", |v| v.is_array());
+    // mcpServers：陣列；元素是數字時回報 `{key}.<索引>: Invalid input`。
+    if let Some(v) = def.get("mcpServers") {
+        match v {
+            Value::Array(arr) => {
+                for (i, elem) in arr.iter().enumerate() {
+                    if elem.is_number() {
+                        problems.push(format!("{name}.mcpServers.{i}: Invalid input"));
+                    }
+                }
+            }
+            _ => problems.push(format!(
+                "{name}.mcpServers: Invalid input: expected array, received {}",
+                type_name(v)
+            )),
+        }
+    }
 
     // hooks：物件（expected record）
     if let Some(v) = def.get("hooks") {
@@ -304,13 +357,18 @@ fn validate_definition(name: &str, def: &Map<String, Value>) -> Vec<String> {
         }
     }
 
-    // maxTurns：數字，> 0
+    // maxTurns：整數 > 0；小數回報 `expected int`，非數字回報 `expected number`。
     if let Some(v) = def.get("maxTurns") {
         match v {
-            Value::Number(n) if n.as_i64().map_or(true, |x| x <= 0) => {
-                problems.push(format!("{name}.maxTurns: Too small: expected number to be >0"));
+            Value::Number(n) if n.is_i64() || n.is_u64() => {
+                let x = if let Some(x) = n.as_i64() { x } else { n.as_u64().unwrap() as i64 };
+                if x <= 0 {
+                    problems.push(format!("{name}.maxTurns: Too small: expected number to be >0"));
+                }
             }
-            Value::Number(_) => {}
+            Value::Number(_) => {
+                problems.push(format!("{name}.maxTurns: Invalid input: expected int, received number"));
+            }
             _ => problems.push(format!(
                 "{name}.maxTurns: Invalid input: expected number, received {}",
                 type_name(v)
@@ -318,15 +376,22 @@ fn validate_definition(name: &str, def: &Map<String, Value>) -> Vec<String> {
         }
     }
 
-    // autoCompactWindow：數字，>= 100000
+    // autoCompactWindow：整數 >= 100000；小數回報 `expected int`，非數字回報 `expected number`。
     if let Some(v) = def.get("autoCompactWindow") {
         match v {
-            Value::Number(n) if n.as_i64().map_or(true, |x| x < 100000) => {
+            Value::Number(n) if n.is_i64() || n.is_u64() => {
+                let x = if let Some(x) = n.as_i64() { x } else { n.as_u64().unwrap() as i64 };
+                if x < 100000 {
+                    problems.push(format!(
+                        "{name}.autoCompactWindow: Too small: expected number to be >=100000"
+                    ));
+                }
+            }
+            Value::Number(_) => {
                 problems.push(format!(
-                    "{name}.autoCompactWindow: Too small: expected number to be >=100000"
+                    "{name}.autoCompactWindow: Invalid input: expected int, received number"
                 ));
             }
-            Value::Number(_) => {}
             _ => problems.push(format!(
                 "{name}.autoCompactWindow: Invalid input: expected number, received {}",
                 type_name(v)
@@ -334,10 +399,9 @@ fn validate_definition(name: &str, def: &Map<String, Value>) -> Vec<String> {
         }
     }
 
-    field_type(def, &mut problems, name, "skills", "array", |v| v.is_array());
     field_type(def, &mut problems, name, "initialPrompt", "string", |v| v.is_string());
 
-    // memory：列舉 user、project、local
+    // memory：列舉 user、project、local；非字串也回 `Invalid option: expected one of …`。
     if let Some(v) = def.get("memory") {
         match v {
             Value::String(s) => {
@@ -348,8 +412,7 @@ fn validate_definition(name: &str, def: &Map<String, Value>) -> Vec<String> {
                 }
             }
             _ => problems.push(format!(
-                "{name}.memory: Invalid input: expected string, received {}",
-                type_name(v)
+                "{name}.memory: Invalid option: expected one of \"user\"|\"project\"|\"local\""
             )),
         }
     }
@@ -357,7 +420,7 @@ fn validate_definition(name: &str, def: &Map<String, Value>) -> Vec<String> {
     field_type(def, &mut problems, name, "background", "boolean", |v| v.is_boolean());
     field_type(def, &mut problems, name, "omitClaudeMd", "boolean", |v| v.is_boolean());
 
-    // isolation：列舉 worktree、remote
+    // isolation：列舉 worktree、remote；非字串也回 `Invalid option: expected one of …`。
     if let Some(v) = def.get("isolation") {
         match v {
             Value::String(s) => {
@@ -368,13 +431,37 @@ fn validate_definition(name: &str, def: &Map<String, Value>) -> Vec<String> {
                 }
             }
             _ => problems.push(format!(
-                "{name}.isolation: Invalid input: expected string, received {}",
-                type_name(v)
+                "{name}.isolation: Invalid option: expected one of \"worktree\"|\"remote\""
             )),
         }
     }
 
     problems
+}
+
+/// `tools`、`disallowedTools`、`skills`：陣列，元素必須是字串；非字串元素回報
+/// `{name}.{key}.<索引>: Invalid input: expected string, received <型別>`（索引為數字）。
+fn array_of_strings(
+    def: &Map<String, Value>,
+    problems: &mut Vec<String>,
+    name: &str,
+    key: &str,
+) {
+    if let Some(Value::Array(arr)) = def.get(key) {
+        for (i, v) in arr.iter().enumerate() {
+            if !v.is_string() {
+                problems.push(format!(
+                    "{name}.{key}.{i}: Invalid input: expected string, received {}",
+                    type_name(v)
+                ));
+            }
+        }
+    } else if let Some(v) = def.get(key) {
+        problems.push(format!(
+            "{name}.{key}: Invalid input: expected array, received {}",
+            type_name(v)
+        ));
+    }
 }
 
 /// 單一欄位的型別檢查：有給且不符合型別時回報 `{name}.{key}: Invalid input: expected <期望>, received <實際>`。

@@ -94,7 +94,35 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     // Load custom agent types from --agents/--agents-file (REQ-006 / FR-002)
     // before `set_default_agent_type` validates --agent against registered types.
     load_custom_agent_types(&mut agent, &args);
-    agent.set_default_agent_type(args.agent.clone());
+    // REQ-035：--agent / 設定 `agent` 套用到主會話（-p 與互動模式共用 session_agent）。
+    // --agents 定義須先登記（load_custom_agent_types），--agent 才能找到代理。
+    let sa = if !args.safe_mode {
+        match oh_my_moda_agent::subagent::session_agent::resolve(
+            &args.agent,
+            &settings.agent,
+            &agent.subagent_manager,
+        ) {
+            Ok(sa) => sa,
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
+        }
+    } else {
+        None
+    };
+    if let Some(ref sa) = sa {
+        // OQ-3：--model 優先於代理的 model；未給 --model 時才用代理的 model。
+        if args.model.is_none() {
+            if let Some(model) = &sa.model {
+                agent.model = std::sync::Arc::new(crate::build_model(&settings, Some(model)));
+            }
+        }
+        agent.set_default_agent_type(Some(sa.name.clone()));
+        oh_my_moda_agent::subagent::session_agent::apply_to_agent(&mut agent, sa);
+    } else {
+        agent.set_default_agent_type(args.agent.clone());
+    }
     agent.system_prompt_append = args.append_system_prompt.clone();
     // FR-044-02/03/04: load plugins into the session before entering the loop.
     // REQ-051 / FR-051-02: plugins are disabled in safe mode.

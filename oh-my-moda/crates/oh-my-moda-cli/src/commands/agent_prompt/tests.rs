@@ -18,6 +18,8 @@ fn mock_agent_types() -> Vec<AgentType> {
             tools: vec![],
             model: None,
             default_isolation: None,
+            initial_prompt: None,
+            disallowed_tools: None,
         },
         AgentType {
             name: "lead".to_string(),
@@ -26,6 +28,8 @@ fn mock_agent_types() -> Vec<AgentType> {
             tools: vec![],
             model: None,
             default_isolation: None,
+            initial_prompt: None,
+            disallowed_tools: None,
         },
         AgentType {
             name: "security-reviewer".to_string(),
@@ -34,6 +38,8 @@ fn mock_agent_types() -> Vec<AgentType> {
             tools: vec![],
             model: None,
             default_isolation: None,
+            initial_prompt: None,
+            disallowed_tools: None,
         },
     ]
 }

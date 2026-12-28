@@ -124,7 +124,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         //（REQ-049 FR-049-02 / AC-049-01）；讀端提前關閉的斷管靜默忽略
         //（NFR-049-02，不因此中斷作業）。
         let _ = io::stdout().flush();
-        let prompt_text = match print_prompt_text(&args, stdin_consumed, &stdin_input) {
+        let mut prompt_text = match print_prompt_text(&args, stdin_consumed, &stdin_input) {
             Ok(text) => text,
             Err(e) => {
                 eprintln!("ommd: error: failed to read stdin as UTF-8: {e}");
@@ -157,7 +157,41 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         // D-101：`-p`/`--print`（含 stream-json）亦載入 `--plugin-dir`/`--plugin-url`（CC parity）
         load_print_plugins(&mut print_agent, &args, &downloaded_plugin);
         crate::session_plugins::load_installed_plugins(&mut print_agent, args.safe_mode, args.bare); // D-092：已安裝並啟用的外掛
-        if !args.safe_mode { load_print_agent_types(&mut print_agent, &args.agents, args.agents_file); } print_agent.system_prompt_append = args.append_system_prompt.clone(); // REQ-202 FR-202-06／AC-202-03：-p 同樣疊加
+        if !args.safe_mode { load_print_agent_types(&mut print_agent, &args.agents, args.agents_file); }
+        // REQ-035：--agent / 設定 `agent` 套用到主會話（-p 與互動模式共用 session_agent）。
+        // --agents 定義須先登記（load_print_agent_types），--agent 才能找到代理。
+        let sa = if !args.safe_mode {
+            match oh_my_moda_agent::subagent::session_agent::resolve(
+                &args.agent,
+                &print_settings.agent,
+                &print_agent.subagent_manager,
+            ) {
+                Ok(sa) => sa,
+                Err(e) => {
+                    eprintln!("{e}");
+                    std::process::exit(1);
+                }
+            }
+        } else {
+            None
+        };
+        if let Some(ref sa) = sa {
+            // initialPrompt：作為第一個 user turn，前置於使用者 prompt（`<initialPrompt>\n\n<prompt>`）。
+            if let Some(initial) = &sa.initial_prompt {
+                prompt_text = format!("{initial}\n\n{prompt_text}");
+            }
+            // OQ-3：--model 優先於代理的 model；未給 --model 時才用代理的 model。
+            if args.model.is_none() {
+                if let Some(model) = &sa.model {
+                    print_agent.model = std::sync::Arc::new(crate::setup::build_model(
+                        &print_settings,
+                        Some(model),
+                    ));
+                }
+            }
+            oh_my_moda_agent::subagent::session_agent::apply_to_agent(&mut print_agent, sa);
+        }
+        print_agent.system_prompt_append = args.append_system_prompt.clone(); // REQ-202 FR-202-06／AC-202-03：-p 同樣疊加
         // MCP allow-list already resolved once in async_main (D-052: no second resolve／notice).
         let strict_mcp_config = args.strict_mcp_config;
         crate::tools::register_mcp_tools(&mut print_agent, &*print_settings, &mcp_config, strict_mcp_config, args.restricted).await;

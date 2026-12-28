@@ -11,6 +11,7 @@ use std::io::Write;
 mod active;
 pub(crate) mod builtin;
 pub mod definitions;
+pub mod session_agent;
 pub(crate) mod tool_filter;
 pub use builtin::{builtin_agent_types, DEFAULT_SUBAGENT_TYPE};
 
@@ -39,7 +40,8 @@ pub struct AgentType {
     #[serde(default)]
     pub tools: Vec<String>,
     /// 由 `--agents` 定義的 `model`。子代理以此類型執行時使用此模型；
-    /// `None` 時沿用父 agent 模型（D-037）。仍須通過
+    /// `--agent` 作為主會話代理時，`--model` 優先於此欄位（OQ-3）。
+    /// `None` 時沿用父 agent／主會話模型。仍須通過
     /// availableModels／deniedModels（REQ-175 FR-175-11），不套用
     /// validate_args 的 sonnet／opus／haiku／fable 白名單。
     #[serde(default)]
@@ -47,6 +49,14 @@ pub struct AgentType {
     /// Default isolation mode for this agent type.
     #[serde(default)]
     pub default_isolation: Option<IsolationMode>,
+    /// `--agents` 定義的 `initialPrompt`：`--agent` 作為主會話代理時，
+    /// 作為第一個 user turn，前置於使用者 prompt（`<initialPrompt>\n\n<prompt>`）。
+    #[serde(default)]
+    pub initial_prompt: Option<String>,
+    /// `--agents` 定義的 `disallowedTools`：`--agent` 作為主會話代理時，
+    /// 從預設工具清單移除這些工具。
+    #[serde(default)]
+    pub disallowed_tools: Option<Vec<String>>,
 }
 
 /// Status of a subagent.

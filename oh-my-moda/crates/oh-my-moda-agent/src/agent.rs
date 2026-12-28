@@ -568,34 +568,51 @@ impl Agent {
             let joined = parts.join("\n\n");
             return Some(joined);
         }
+        // `--agent`／設定 `agent` 選定的代理。主會話代理的 prompt 非空時，整段取代
+        // ommd 預設系統提示（與 `--system-prompt` 相同的取代範圍）；prompt 為空或未選
+        // 代理時，不加任何 `You are running as agent type` 區塊（FR-035-06、AC-035-20）。
+        // 子代理身份執行時保留原有行為（預設段＋代理 prompt＋SUBAGENT_SUFFIX，REQ-239）。
         let agent_type_name = self.default_agent_type.as_deref().unwrap_or("default");
-        let agent_type_block = self.subagent_manager.get_agent_type(agent_type_name).map(|at| {
-            // REQ-239：子代理身份執行時才附加 SUBAGENT_SUFFIX，主代理不加。
-            let prompt = if self.is_subagent {
-                format!("{}{}", at.prompt, crate::subagent::builtin::SUBAGENT_SUFFIX)
-            } else {
-                at.prompt.clone()
-            };
-            format!("You are running as agent type '{}'. {}", at.name, prompt)
-        });
+        // 只有使用者明確選了代理（--agent 或設定 `agent`），且代理 prompt 非空時，
+        // 才取代主會話系統提示；未選代理時不加任何 `You are running as agent type` 區塊（AC-035-20）。
+        let agent_replaces_system = !self.is_subagent
+            && self.default_agent_type.is_some()
+            && self
+                .subagent_manager
+                .get_agent_type(agent_type_name)
+                .map(|at| !at.prompt.is_empty())
+                .unwrap_or(false);
         let mut system_parts: Vec<String> = Vec::new();
-        // REQ-075 AC-075-06：自訂風格且 keep-coding-instructions 為 false（預設）時，
-        // 移除內建 SWE 指令（core system prompt）；true 時保留。內建風格不受影響。
-        let include_builtin_swe_instructions = match self.output_styles.selected() {
-            Some(style) if style.source != OutputStyleSource::Builtin
-                && !style.keep_coding_instructions =>
-            {
-                false
+        if agent_replaces_system {
+            if let Some(at) = self.subagent_manager.get_agent_type(agent_type_name) {
+                system_parts.push(format!(
+                    "You are running as agent type '{}'. {}",
+                    at.name, at.prompt
+                ));
             }
-            _ => true,
-        };
-        if include_builtin_swe_instructions {
-            system_parts.push(crate::core_system_prompt::core_system_prompt());
-        }
-        system_parts.push(crate::tool_usage_policy::tool_usage_policy());
-        system_parts.push(crate::git_pr_flow::git_pr_flow());
-        if let Some(block) = agent_type_block {
-            system_parts.push(block);
+        } else {
+            // REQ-075 AC-075-06：自訂風格且 keep-coding-instructions 為 false（預設）時，
+            // 移除內建 SWE 指令（core system prompt）；true 時保留。內建風格不受影響。
+            let include_builtin_swe_instructions = match self.output_styles.selected() {
+                Some(style) if style.source != OutputStyleSource::Builtin
+                    && !style.keep_coding_instructions =>
+                {
+                    false
+                }
+                _ => true,
+            };
+            if include_builtin_swe_instructions {
+                system_parts.push(crate::core_system_prompt::core_system_prompt());
+            }
+            system_parts.push(crate::tool_usage_policy::tool_usage_policy());
+            system_parts.push(crate::git_pr_flow::git_pr_flow());
+            // 子代理：疊加代理 prompt（含 SUBAGENT_SUFFIX）；主代理未選代理時不加代理區塊。
+            if self.is_subagent {
+                if let Some(at) = self.subagent_manager.get_agent_type(agent_type_name) {
+                    let prompt = format!("{}{}", at.prompt, crate::subagent::builtin::SUBAGENT_SUFFIX);
+                    system_parts.push(format!("You are running as agent type '{}'. {}", at.name, prompt));
+                }
+            }
         }
         if let Some(claude_md) = &self.claude_md_content {
             system_parts.push(claude_md.clone());
