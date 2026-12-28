@@ -272,7 +272,7 @@ pub(crate) async fn async_main(mut args: Args) {
         }
         validate_model_override(&settings, requested).await;
     }
-    crate::workspace_trust::arg_errors::check_session_options(&args);
+    prepare_session_options(&mut args);
 
     // Handle device code flow authentication (SA-205)
     if args.device_code_flow {

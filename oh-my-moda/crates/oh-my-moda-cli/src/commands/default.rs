@@ -115,9 +115,6 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
     }
     if args.startup_download {
         startup::run_startup_download().await;
-    } else if args.from_pr.is_some() {
-        // Handle --from-pr
-        handle_from_pr(&args).await;
     } else if args.ide {
         // Handle --ide
         if args.print {
@@ -432,7 +429,7 @@ fn resume_without_prompt(args: &mut Args, resolved_session: Option<Uuid>) {
     let resuming = args.continue_session || matches!(args.resume, Some(Some(_)));
     let Some(id) = resolved_session else { return };
     let other_mode = args.print || args.run || args.interactive || args.ide || args.replay_user_messages
-        || args.from_pr.is_some() || args.startup_download || args.vscode_insiders;
+        || args.startup_download || args.vscode_insiders;
     if !resuming || other_mode || !args.prompt.join(" ").trim().is_empty() || io::stdin().is_terminal() {
         return;
     }
