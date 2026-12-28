@@ -14,6 +14,7 @@ mod capture;
 mod exit_meaning;
 mod git_locks;
 mod limits;
+pub mod memory_limit;
 mod migrate;
 mod output;
 mod pipes;
