@@ -25,12 +25,14 @@ TABOK=" ${!RESIDENT[*]} platform review qa watchdog swe-ommd rel-triage rel-pm "
 tab_ok() { [[ $1 =~ ^(rel-)?swe-[0-9]+$ || $TABOK == *" $1 "* ]]; }
 # worktree 佔用檢查（共用函式，與 scripts/py/wt_in_use.py 同一套判準）：tab create --cwd 指向一個已有 agent 在使用的 worktree 時擋下，避免兩個 agent 同時改同一個 worktree（SWE-FIX-ommd-worktree）
 check_wt_in_use() { # <cwd>：worktree 已有 agent 在用 → 擋 tab create；錯誤時 fail-closed
-  local cw=$1 ui
+  local cw=$1 ui rc
   [ -n "$cw" ] || return 0
   case "$cw" in "$ROOT-wt"/*|"$ROOT-wt") ;; *) return 0 ;; esac
-  ui=$(python3 -I "$ROOT/scripts/py/wt_in_use.py" --root "$ROOT" "$cw" "" 2>&1) || {
+  ui=$(python3 -I "$ROOT/scripts/py/wt_in_use.py" --root "$ROOT" "$cw" "" 2>&1); rc=$?
+  # wt_in_use.py 契約：rc 0＝被佔用（印原因）、rc 1＝可用
+  if [ "$rc" -eq 0 ]; then
     deny wt-in-use "已攔截：worktree $cw 已有 agent 在使用（${ui:-佔用中），請改用現有 tab 或等待釋放。"
-  }
+  fi
   return 0
 }
 TABMSG="tab label 只能是 swe-<數字>（用 lib-roles.sh next_n swe 取號）、rel-swe-<數字>（出版線修正，同樣 next_n swe 取號）、swe-ommd 或常駐／臨時角色（${TABOK# }）——skill reference/roles.md「swe 開 tab」；非規定命名的 tab 不計入名額、推進器也無法核對事實。"

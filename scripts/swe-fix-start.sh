@@ -21,8 +21,12 @@ python3 -I "$(dirname "$0")/py/swe_facts.py" --root "$ROOT" held "$id" && { echo
 wt=$(mr_wt "$mr" "$id"); mf=""; [[ $id == MAIN-CI-fail-* ]] && mf=1   # main CI 壞了：沒有 worktree 就從 origin/main 新開、名額可超過 CAP 1 個
 [ -n "$wt$mf" ] || { echo "SWE-FIX SKIP 找不到 $id 的 worktree（交 lead）"; exit 1; }
 # worktree 佔用檢查（swe-ommd 或其他 pane agent 正在用同一 worktree）→ 不重開
-ui=$(python3 -I "$(dirname "$0")/py/wt_in_use.py" --root "$ROOT" "$wt" "$id") || {
-  echo "SWE-FIX SKIP $ui"; [ "${ui#*swe-ommd}" != "$ui" ] && python3 -I "$(dirname "$0")/py/swe_fix_notify_ommd.py" --root "$ROOT" --id "$id" --vf "$vf" >/dev/null 2>&1 || true; exit 0; }
+# wt_in_use.py 契約：rc 0＝被佔用（印原因）、rc 1＝可用
+ui=$(python3 -I "$(dirname "$0")/py/wt_in_use.py" --root "$ROOT" "$wt" "$id"); rc=$?
+if [ "$rc" -eq 0 ]; then
+  # rc 0＝被佔用 → SKIP，由 swe-ommd 佔用時把退回檔通知到其 pane（一次一份）
+  echo "SWE-FIX SKIP $ui"; [ "${ui#*swe-ommd}" != "$ui" ] && python3 -I "$(dirname "$0")/py/swe_fix_notify_ommd.py" --root "$ROOT" --id "$id" --vf "$vf" >/dev/null 2>&1 || true; exit 0; fi
+# rc 1＝可用，繼續取號
 c=$CAP; [ -n "$rel" ] && c=$REL_CAP; [ -n "$mf" ] && [ "${2:-}" != --no-overflow ] && c=$((CAP+1)); s=$(role_count "${rel}swe"); [ "$s" -lt "$c" ] || { echo "SWE-FIX SKIP ${rel}swe 已達上限 $s/$c，排隊"; exit 0; }
 mg=$(python3 -I "$(dirname "$0")/py/mem_gate.py" --root "$ROOT" check swe-fix) || { echo "SWE-FIX SKIP $mg，排隊"; exit 0; }   # 可用記憶體不足不開新 tab（mem_gate.py）
 # 同一任務已有修正交接單比 verify-fail 新、且該 tab 還在 → 不重開
