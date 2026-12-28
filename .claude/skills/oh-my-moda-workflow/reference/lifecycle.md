@@ -65,7 +65,7 @@ flowchart LR
    - backlog 正本只有 `oh-my-moda/docs/requirements/backlog.md`（根目錄 `docs/requirements/` 被擋）。
 3. **swe-N 的工作**：改程式碼（含單元測試程式碼）→ commit 到自己的分支 → `task_pr.py open <TaskID>` 開 task PR（§3.0）。
    - **CI 為最終判定**（使用者 2026-12-10：「全部改為 github action 跑」）：cargo 閘門（`scripts/py/cargo_gate.py`，經 `cargo-limit.sh`）擋 oh-my-moda 主 tree、`ommd-sandbox/` 底下的編譯，以及 `oh-my-moda-wt/` 底下的 build／install／clippy；build、test、clippy 由 GitHub CI 判定，失敗寫 verify-fail 退回修正。
-   - **swe 開 PR 前先跑快速測試**（使用者 2026-12-28；取代 2026-12-14 的本機 check／test）：commit 後，改到的每個 crate 以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試，貼 QUICK PASS 行，有失敗先修；本機 `cargo check`／`cargo test` 只作 GitHub 連不上時的備援。起因：#113／#119 的 CI 失敗是編譯錯誤（E0063、E0631），本機 check 就能擋下，省掉推送、等 CI、退回的一輪。
+   - **swe 開 PR 前先跑快速測試**（使用者 2026-12-28；取代 2026-12-14 的本機 check／test）：commit 後，改到的每個 crate 以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試，貼 QUICK PASS 行，有失敗先修；邊改邊查時的編譯檢查用 `quick_test.py check <crate>`（可未 commit；本機名額有空用本機，滿了改用 GitHub；使用者 2026-12-28）；本機 `cargo check`／`cargo test` 只作 GitHub 連不上時的備援。起因：#113／#119 的 CI 失敗是編譯錯誤（E0063、E0631），本機 check 就能擋下，省掉推送、等 CI、退回的一輪。
    - PR 說明（`--body-file -` 從 stdin 餵；腳本另寫 PR 紀錄 `handoff/<TaskID>-merge-platform.md`），內容：Task ID、分支名、worktree 路徑、原交接單路徑、`git -C <worktree> log --oneline main..HEAD`、改了哪些檔與原因、驗收條件（從交接單複製）。純文件任務加 `**純文件：** 是`（只改 CI／工具設定且混有其他非 crates 改動時可加 `**純設定：** 是`）；crates/ 淨刪 >150 行加 `**大量刪除：** <理由>`（見 §3.0 merge-guard）。
    - **不 prompt platform、不直接用 gh**：`TASKPR OPEN` 後本輪結束：不改分支、不移除 worktree、不刪分支；推進器隨即關 tab（不等 review 結果）。衝突或退回時推進器另開／推 swe 在原分支處理。
 

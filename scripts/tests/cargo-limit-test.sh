@@ -196,6 +196,14 @@ env CARGO_LIMIT=1 CARGO_LIMIT_REAL="$FAKE" CARGO_LIMIT_DIR="$T/slots" timeout 2 
 eq "owner 仍在 → 列 owner 紀錄、不說已結束" "$(grep -c 'owner 已結束' "$T/e20b")|$(grep -c "pid=$hp cwd=/x" "$T/e20b")" "0|1"
 kill "$hp" 2>/dev/null
 
+# CARGO_LIMIT_NOWAIT：有名額照跑（結束碼透傳）；名額全滿立即 exit 75、cargo 不執行；上限不變
+nw() { env CARGO_LIMIT=1 CARGO_LIMIT_NOWAIT=1 CARGO_LIMIT_REAL="$FAKE" CARGO_LIMIT_DIR="$T/nw" "$@"; }
+eq "NOWAIT 有名額 → 執行並透傳結束碼" "$(nw FAKE_RC=7 bash "$CL" check 2>/dev/null | grep -c 'ARGS=check'; nw FAKE_RC=7 bash "$CL" check >/dev/null 2>&1; echo $?)" "1
+7"
+exec 8>>"$T/nw/0.lock"; flock -n 8
+eq "NOWAIT 名額全滿 → exit 75、不執行" "$(nw timeout 5 bash "$CL" check 2>&1; echo $?)" 75
+exec 8>&-
+
 total=$((pass + fail))
 if [ $fail = 0 ]; then echo "CARGO-LIMIT-TEST PASS $total"; exit 0; fi
 echo "CARGO-LIMIT-TEST FAIL $fail/$total"; exit 1
