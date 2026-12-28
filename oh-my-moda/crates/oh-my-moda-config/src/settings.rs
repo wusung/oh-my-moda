@@ -6,7 +6,7 @@ use std::path::PathBuf;
 mod bash_output; pub(crate) mod broken_files;
 mod context;
 mod hook_command;
-pub mod hook_events; mod hook_on_failure; pub mod hook_policy; mod hook_types; mod http_hook;
+pub mod hook_events; mod hook_on_failure; pub mod hook_policy; pub mod hook_types; mod http_hook;
 pub mod layer_merge;
 mod model_access; // D-113：endpoint 與金鑰的單一取得函式
 pub(crate) use model_access::key_policy;
