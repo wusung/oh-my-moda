@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-916-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** b74e819910d76e68581eacf6f241d64bb08bb952
+**Review：** PASS
+
+檢查摘要：PR #916（pr/swe-cap-queue，4 檔 42+/32-）僅改動 NIM swe 自動上限調整的判斷依據，commit 訊息「推進器：swe 自動加減改看 NIM 實際排隊，不再要求所有金鑰恢復滿速」與實際改動一致。規則 17 的 automation.md 與 scripts.md reference 已改為「10 分鐘內 5 個請求排隊超過 30 秒→降下限；連續 30 分鐘無排隊過久且合計速率 ≥20/min→升上限」，與 scripts/py/swe_cap.py 的 SLOW_WINDOW/SLOW_DOWN/UP_RATE/UP_AFTER 及 tick() 邏輯完全對應；pump.sh 規則 17 僅委託 scripts/py/swe_cap.py 檔頭，無舊邏輯殘留；pump.sh 規則 3 呼叫的 throttle-check 子命令與 CLI 契約未變更。test_swe_cap.py 已改寫為以 slow 陣列建立狀態檔，各測試案例（4 個慢請求不降、5 個降、未滿 30 分鐘不升、中途再排隊重新計時、合計速率不足不升）與新邏輯對應。自動檢查無衝突標記、無備份／暫存檔、無憑證外洩，未觸碰 crates/ 與 scripts/py/pr_policy.py 資源／策略面。
+
+**備註：**
+- nim-rate.json 之 slow 欄位由 repo 外的 ~/.config/litellm-moda/adaptive_rpm.py 寫入；nim_rate() 讀不到 slow 時回 None，自動模式將不調整（scripts/py/swe_cap.py:64-68）。既有文件僅記錄 rate/基準速率（tasks/coordinator.md §3），repo 內無 slow 寫入端，建議確認 adaptive_rpm.py 輸出是否含 slow，不足則補寫入端或降級相容。寫入端在 repo 外，無法在此判定是否為缺陷，故不列為 FAIL。
