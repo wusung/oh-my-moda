@@ -1,7 +1,7 @@
 use super::*;
 
 fn transport(kind: TransportKind) -> anyhow::Error {
-    anyhow::Error::new(TransportError { kind, message: "x".to_string() })
+    anyhow::Error::new(TransportError { kind, message: "x".to_string(), header_timeout: None })
 }
 
 fn api(error_type: &str) -> anyhow::Error {

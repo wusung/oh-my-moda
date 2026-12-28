@@ -30,7 +30,6 @@ impl AgenticLoop {
         let include_partial = self.include_partial_messages;
         let started = Instant::now();
         let mut result = if let Some(sink) = self.event_sink.as_mut() {
-<<<<<<< HEAD
             let session = self.event_model.is_some().then(|| self.session_id.clone()); // D-110：只有主對話會設 event_model
             let mut on_raw = |raw: Value| {
                 observe(&raw);
