@@ -9,8 +9,9 @@
 
 自動模式（使用者 2026-12-27：「swe 加減，用自動的。如果限流開始就降到2，如果可以就加到4」）：
 `auto <下限>-<上限>` 由使用者開啟並給範圍；推進器每輪執行 `tick`，依 NIM 限流器狀態檔（adaptive_rpm.py 寫的
-nim-rate.json）在範圍內調整：速率 ≤ 基準的一半＝限流中 → 立即降到下限；速率回到基準並持續 UP_AFTER 秒 → 升到上限；
-介於中間、狀態檔讀不到或內容不合法 → 不變。使用者 `set`／`reset` 會關閉自動模式（手動值優先）。
+nim-rate.json）在範圍內調整，看實際排隊而非金鑰是否滿速（2026-12-28：舊帳號金鑰持續被限流時，其他金鑰夠用也永遠升不回去）：
+SLOW_WINDOW 秒內有 SLOW_DOWN 個以上請求排隊過久（slow，≥30 秒）→ 降到下限；連續 UP_AFTER 秒沒有任何排隊過久、
+且各把合計速率 ≥ UP_RATE → 升到上限；介於中間、狀態檔讀不到或內容不合法（含舊版沒有 slow 欄位）→ 不變。使用者 `set`／`reset` 會關閉自動模式（手動值優先）。
 降上限不會關掉已開的 tab：tick 輸出通知 lead 停放或接續，由推進器 push 送出（同一次調整只送一次）。
 
 用法：python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/swe_cap.py [show]
@@ -31,7 +32,9 @@ from pathlib import Path
 DEFAULT = 2
 VALID = re.compile(r"[1-9]")
 RANGE = re.compile(r"([1-9])-([1-9])")
-UP_AFTER = 1800        # 速率回到基準後要持續多久才升（避免一恢復就加人、又被限流）
+UP_AFTER = 1800        # 沒有排隊過久要持續多久才升（避免一恢復就加人、又被限流）
+UP_RATE = 20.0         # 升到上限所需的合計速率（每分鐘）；swe 4 個時實測尖峰 19～23 次（2026-12-27 限流前）
+SLOW_WINDOW, SLOW_DOWN = 600, 5   # 10 分鐘內 5 個請求排隊過久＝開始壅塞
 NOTICE_KEEP = 21600    # 調整後多久內持續輸出通知（lead 忙碌時推進器下一輪再送；同一 key 只送一次）
 NOTICE_COOL = 2592000
 
@@ -75,14 +78,14 @@ def auto_range(r):
 
 
 def nim_rate():
-    """(目前速率, 基準)；讀不到或不合法 → None。"""
+    """(合計速率, 排隊過久的 epoch 清單)；讀不到或不合法 → None。"""
     p = os.environ.get("NIM_RATE_STATE") or os.path.expanduser("~/.local/state/oh-my-moda/nim-rate.json")
     try:
         d = json.loads(Path(p).read_text(encoding="utf-8"))
-        rate, base = float(d["rate"]), float(d["base"])
+        rate, slow = float(d["rate"]), [float(t) for t in d["slow"]]
     except (OSError, ValueError, KeyError, TypeError):
         return None
-    return (rate, base) if base > 0 and rate >= 0 else None
+    return (rate, slow) if rate >= 0 else None
 
 
 def read_json(f):
@@ -103,14 +106,14 @@ def tick(r, pane, now):
     old, _ = read_cap(r)
     new, why, nim = old, "", nim_rate()
     if nim:
-        rate, base = nim
-        if rate <= base / 2:
-            st.pop("full_since", None)
-            new, why = lo, f"NIM 限流中（{rate:g}/{base:g} 每分鐘）"
-        elif rate < base:
-            st.pop("full_since", None)
-        elif now - st.setdefault("full_since", now) >= UP_AFTER:
-            new, why = hi, f"NIM 速率恢復滿 {UP_AFTER // 60} 分鐘（{rate:g} 每分鐘）"
+        rate, slow = nim
+        jam = sum(1 for t in slow if now - t < SLOW_WINDOW)
+        if any(now - t < UP_AFTER for t in slow) or rate < UP_RATE:
+            st.pop("calm_since", None)
+        if jam >= SLOW_DOWN:
+            new, why = lo, f"NIM 排隊壅塞（10 分鐘內 {jam} 個請求等超過 30 秒，合計速率每分鐘 {rate:g} 次）"
+        elif rate >= UP_RATE and not any(now - t < UP_AFTER for t in slow) and now - st.setdefault("calm_since", now) >= UP_AFTER:
+            new, why = hi, f"NIM 連續 {UP_AFTER // 60} 分鐘沒有排隊過久（合計速率每分鐘 {rate:g} 次）"
     if new != old:
         write(cap_file(r), f"{new}\n")
         log(r, f"swe 上限 {old} → {new}（自動：{why}）")

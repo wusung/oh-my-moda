@@ -59,53 +59,60 @@ class SweCap(unittest.TestCase):
         self.assertEqual(self.run_sc(), (0, "SWE-CAP 2（預設）"))
 
     # --- 自動模式（使用者 2026-12-27） ---
-    def rate(self, v, base=40.0):
-        (self.root / "nim-rate.json").write_text(json.dumps({"rate": v, "base": base}))
+    def rate(self, v, slow_ages=()):
+        now = time.time()
+        (self.root / "nim-rate.json").write_text(json.dumps({"rate": v, "slow": [now - a for a in slow_ages]}))
 
     def tick(self, agent=False):
         rc, out = self.run_sc("tick", "wD:pT", agent=agent)
         self.assertEqual(rc, 0)
         return out
 
-    def age_full(self, sec):
+    def age_calm(self, sec):
         p = self.root / "docs" / "coordination" / ".pump" / "swe-cap-auto-state"
         st = json.loads(p.read_text())
-        st["full_since"] = time.time() - sec
+        st["calm_since"] = time.time() - sec
         p.write_text(json.dumps(st))
 
     def test_auto_down_then_up_after_hold(self):
         self.run_sc("set", "4")
         self.assertEqual(self.run_sc("auto", "2-4"), (0, "SWE-CAP AUTO 2-4"))
-        self.rate(35)
-        self.assertEqual(self.tick(), "", "單次 429 不降")
-        self.rate(20)
+        self.rate(5, [10, 20, 30, 40, 700])
+        self.assertEqual(self.tick(), "", "10 分鐘內只有 4 個慢請求不降；速率低但沒壅塞也不降")
+        self.rate(35, [10, 20, 30, 40, 50])
         out = self.tick()
         self.assertEqual(self.run_sc(), (0, "SWE-CAP 2（自動 2-4）"))
         self.assertEqual(self.lib_cap(), "2")
         self.assertEqual(out.split("\t")[2], "wD:pT")
         self.assertIn("4 → 2", out)
         self.assertEqual(self.tick().split("\t")[0], out.split("\t")[0], "同一次調整 key 不變，push 只送一次")
-        self.rate(40)
+        self.rate(31)
         self.tick()
-        self.age_full(1700)
+        self.age_calm(1700)
         self.tick()
         self.assertEqual(self.lib_cap(), "2", "未滿 30 分鐘不升")
-        self.rate(35)
+        self.rate(31, [60])
         self.tick()
-        self.rate(40)
+        self.rate(31)
         self.tick()
-        self.assertEqual(self.lib_cap(), "2", "中途再被限流要重新計時")
-        self.age_full(1801)
+        self.assertEqual(self.lib_cap(), "2", "中途又排隊過久要重新計時")
+        self.age_calm(1801)
+        self.rate(19)
+        self.tick()
+        self.assertEqual(self.lib_cap(), "2", "合計速率不足不升")
+        self.rate(20)
+        self.tick()
+        self.age_calm(1801)
         self.assertIn("2 → 4", self.tick())
         self.assertEqual(self.lib_cap(), "4")
 
     def test_auto_off_or_bad_state_keeps_cap(self):
         self.run_sc("set", "4")
-        self.rate(2)
+        self.rate(2, [1, 2, 3, 4, 5])
         self.assertEqual(self.tick(), "")
         self.assertEqual(self.lib_cap(), "4", "沒開自動不動")
         self.run_sc("auto", "2-4")
-        for bad in ("", "{}", "[]", '{"rate": "x", "base": 40}', '{"rate": 2, "base": 0}'):
+        for bad in ("", "{}", "[]", '{"rate": "x", "slow": []}', '{"rate": 2, "base": 40}', '{"rate": 2, "slow": 3}'):
             (self.root / "nim-rate.json").write_text(bad)
             self.assertEqual(self.tick(), "", bad)
         (self.root / "nim-rate.json").unlink()
@@ -117,7 +124,7 @@ class SweCap(unittest.TestCase):
         self.assertEqual(self.run_sc("auto", "4-2")[0], 2)
         self.run_sc("auto", "2-4")
         self.run_sc("set", "3")
-        self.rate(2)
+        self.rate(2, [1, 2, 3, 4, 5])
         self.tick()
         self.assertEqual(self.run_sc(), (0, "SWE-CAP 3"))
 
