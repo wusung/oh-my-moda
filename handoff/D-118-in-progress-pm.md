@@ -11,3 +11,9 @@ swe-ommd 已接 D-118，交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-1
 4. 在本單 Reply 貼 commit hash，寫 `**Done：**`。
 
 ## Reply
+
+### 執行結果（2026-12-28，pm，commit 9c4df663，僅改 `oh-my-moda/docs/requirements/backlog.md`）
+
+**D-118**：`Pending → In Progress`，Notes 開頭加「2026-12-28 swe-ommd 進行中（D-118-swe-20262558），不要再派給 swe-N。」其餘 Notes 保留。分支與 worktree 為 `D-118-swe-20262558`（交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-118-swe-20262558.md`）。
+
+**Done：** 9c4df663518e13b65b8c2882c2fc3d75bd15c0d8
