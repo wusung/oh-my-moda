@@ -6,6 +6,7 @@
 use assert_cmd::Command;
 use predicates::prelude::*;
 use regex::Regex;
+use std::io::{Read, Write};
 use std::time::Instant;
 use crate::common;
 
@@ -143,18 +144,53 @@ fn bg_no_prompt_idle_line() {
     );
 }
 
-/// AC-036-01 / FR-036-04：`$(ommd --bg …)` 與慢 stub 併用時，呼叫端在 2 秒內返回。
+/// AC-036-01 / FR-036-04：`$(ommd --bg …)` 與慢 stub 併用時，呼叫端在 2 秒內返回；
+/// stub 收到 1 個含 `hello` 的請求，stdout 不含回覆。
 #[test]
 fn bg_returns_quickly_with_slow_stub() {
+    // 慢 stub：收到請求後延遲 6 秒再回覆。
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let log = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let (h, l) = (std::sync::Arc::clone(&log), std::sync::Arc::clone(&log));
+    std::thread::spawn(move || {
+        for stream in listener.incoming().take(8) {
+            let Ok(mut stream) = stream else { break };
+            let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(10)));
+            let mut buf = Vec::new();
+            let mut tmp = [0u8; 8192];
+            while let Ok(n) = stream.read(&mut tmp) {
+                if n == 0 { break; }
+                buf.extend_from_slice(&tmp[..n]);
+                if buf.len() >= 4 && buf[buf.len()-4..] == b"\r\n\r\n"[..] { break; }
+            }
+            h.lock().unwrap().push(String::from_utf8_lossy(&buf).into_owned());
+            // 延遲 6 秒再回覆
+            std::thread::sleep(std::time::Duration::from_secs(6));
+            let body = r#"{"choices":[{"message":{"role":"assistant","content":"pong"}}]}"#;
+            let _ = write!(stream,
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                body.len(), body);
+        }
+    });
+
     let start = std::time::Instant::now();
-    let output = ommd().args(["--bg", "hello"]).output().unwrap();
+    let mut cmd = ommd();
+    cmd.env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"));
+    let output = cmd.args(["--bg", "hello"]).output().unwrap();
     let elapsed = start.elapsed();
+
     assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
     assert!(
         elapsed < std::time::Duration::from_secs(2),
         "應在 2 秒內返回，耗時 {:?}",
         elapsed
     );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(!stdout.contains("pong"), "stdout 不得含 stub 回覆：{stdout}");
+    // stub 應收到 1 個含 hello 的請求
+    let requests = l.lock().unwrap();
+    assert_eq!(requests.iter().filter(|r| r.contains("hello")).count(), 1, "stub 請求：{requests:?}");
 }
 
 /// AC-036-02：衝突檢查早於信任判定，受信任與未信任資料夾皆先報衝突（結束碼 1）。
@@ -193,5 +229,18 @@ fn bg_double_dash_minus_p_is_prompt() {
     assert!(
         re.is_match(&stdout),
         "``--bg -- '-p'`` 應正常建立：{stdout}"
+    );
+}
+
+/// AC-036-03：`--worktree x --bg -p hi` 衝突（與 -p 併用），結束碼 1、
+/// stderr 含衝突訊息、不建立 worktree 與分支。
+#[test]
+fn bg_conflict_with_worktree_exits_1() {
+    let output = ommd().args(["--worktree", "x", "--bg", "-p", "hi"]).output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("--bg and --print conflict"),
+        "stderr 缺少衝突訊息：{stderr}"
     );
 }
