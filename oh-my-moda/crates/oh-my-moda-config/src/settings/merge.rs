@@ -21,7 +21,7 @@ pub(super) fn merge_and_validate(
     let mut settings = match (&file_layer, &managed) {
         (Some((_, _, f, _)), Some((_, _, m, _))) => layer_merge::overlay_managed(f, m),
         (Some((_, _, f, _)), None) => f.clone(),
-        (None, Some((_, _, m, _))) => m.clone(),
+        (None, Some((_, _, m, _))) => layer_merge::managed_only(m), // SA-340：信任清單也要由 managed 自己填入
         (None, None) => Settings::default(),
     };
     let mut fallback_warnings = Vec::new();
