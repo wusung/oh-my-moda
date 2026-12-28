@@ -26,12 +26,24 @@ pub struct Summary {
     pub usage: Option<Usage>,
 }
 
+/// 手動壓縮的結果（FR-310-01；壓縮前後 token 與耗時寫入 `compact_boundary`）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct CompactOutcome {
+    pub summary: String,
+    pub pre_tokens: u64,
+    pub post_tokens: u64,
+    pub duration_ms: u64,
+    pub usage: Option<Usage>,
+}
+
 /// 壓縮失敗的訊息（與 REQ-310「失敗」一節一致）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CompactError {
     NoMessages,
     Failed(String),
     CannotReduce,
+    /// 使用者以 Ctrl+C 中止；對話與紀錄不變（FR-310-25）。
+    Interrupted,
 }
 
 impl std::fmt::Display for CompactError {
@@ -42,6 +54,7 @@ impl std::fmt::Display for CompactError {
             CompactError::CannotReduce => {
                 write!(f, "Compaction failed · conversation could not be reduced below the context limit")
             }
+            CompactError::Interrupted => write!(f, "Compaction interrupted"),
         }
     }
 }

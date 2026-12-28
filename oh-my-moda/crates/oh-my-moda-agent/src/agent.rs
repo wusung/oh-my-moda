@@ -776,5 +776,6 @@ impl Agent {
 }
 mod history_injection;
 mod loop_setup;
+mod compact_entry;
 #[cfg(test)]
 mod tests;

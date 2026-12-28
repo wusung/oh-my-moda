@@ -89,6 +89,11 @@ impl HistoryRecorder {
         }
     }
 
+    /// 會話檔的絕對路徑；未保存會話為 `None`（摘要內容會列出此路徑）。
+    pub fn transcript_path(&self) -> Option<std::path::PathBuf> {
+        self.file_ok.then(|| self.path.clone())
+    }
+
     /// 有效壓縮的摘要與用量（統計用）。
     pub fn compaction_state(&self) -> CompactionState {
         self.compaction.lock().map(|g| g.clone()).unwrap_or_default()
