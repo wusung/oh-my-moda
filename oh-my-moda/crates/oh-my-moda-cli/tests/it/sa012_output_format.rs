@@ -423,8 +423,8 @@ fn sa012_stream_json_event_sequence() {
             .map(|s| !s.is_empty())
             .unwrap_or(false)
     );
-    let system_count = lines.iter().filter(|l| l["type"] == "system").count();
-    assert_eq!(system_count, 1, "exactly one system event expected");
+    let init_count = lines.iter().filter(|l| l["type"] == "system" && l["subtype"] == "init").count();
+    assert_eq!(init_count, 1, "exactly one init event expected");
 
     // assistant events present
     let assistant = lines.iter().filter(|l| l["type"] == "assistant").count();

@@ -3102,6 +3102,7 @@ OMMD_MODEL_READ_TIMEOUT_SECS=300 ommd -p "分析這個大型檔案"   # 慢速�
 | 回應帶 `Retry-After` | 至少等這麼久；超過 60 秒就不等，直接回報錯誤 |
 
 - 等待時顯示原因、秒數與次數，例：`HTTP 429 · retrying in 8s · attempt 5/10`。互動模式顯示在工作中的進度列，`-p` 寫到 stderr，stdout 不受影響。
+- `--output-format stream-json`（v0.11.0 起，D-110）：主對話每次重試前另送一行 `{"type":"system","subtype":"api_retry",…}`，含 `attempt`、`max_retries`、`retry_delay_ms`、`error_status`（沒有 HTTP 回應時為 null）、`error`（`rate_limit`、`overloaded`、`server_error`、`unknown`）、`uuid`、`session_id`。還沒收到回應標頭就讀取逾時時，多一個 `no_response`（`waited_ms`、`retry_wait_ms`）。子代理的重試不送；`text` 與 `json` 輸出不變。
 - 等待中可隨時中斷：互動模式按 Ctrl+C 或 Esc 回到輸入列；`-p` 收到 SIGINT／SIGTERM 時以非零碼結束。
 - 重試用盡後回報最後一次的錯誤與重試次數，`-p` 結束碼非零。
 - 設有 fallback 模型時，5xx／overloaded 重試 2 次後就切換；429 與連線錯誤不切換。

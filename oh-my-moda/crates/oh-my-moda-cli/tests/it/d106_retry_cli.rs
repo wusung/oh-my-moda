@@ -161,7 +161,7 @@ fn ac28_print_notice_goes_to_stderr_only() {
                     .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap())
                     .map(|v| format!("{}/{}", v["type"].as_str().unwrap(), v["subtype"].as_str().unwrap_or("")))
                     .collect();
-                assert_eq!(types, ["system/init", "assistant/", "result/success"], "{stdout}");
+                assert_eq!(types, ["system/init", "system/api_retry", "assistant/", "result/success"], "{stdout}");
             }
         }
         assert_eq!(stub.requests(), 2);

@@ -10,7 +10,7 @@ fn event(error_type: &str) -> anyhow::Error {
 }
 
 fn transport(kind: TransportKind) -> anyhow::Error {
-    TransportError { kind, message: "x".into() }.into()
+    TransportError { kind, message: "x".into(), header_timeout: None }.into()
 }
 
 #[test]
@@ -52,4 +52,23 @@ fn stream_events_and_transport() {
     assert_eq!(classify(&transport(TransportKind::ReadTimeout)), Some(FailureKind::ReadTimeout));
     assert_eq!(classify(&transport(TransportKind::Certificate)), None);
     assert_eq!(classify(&anyhow::anyhow!("failed to parse response")), None);
+}
+
+/// AC-168-43：`error` 與 `error_status` 對應表。
+#[test]
+fn categories_match_the_event_table() {
+    let http = |status| http(status, RetryHints::default());
+    for (err, want) in [
+        (http(429), ("rate_limit", Some(429))),
+        (http(529), ("overloaded", Some(529))),
+        (event("overloaded_error"), ("overloaded", Some(529))),
+        (http(502), ("server_error", Some(502))),
+        (event("api_error"), ("server_error", Some(500))),
+        (http(408), ("unknown", Some(408))),
+        (transport(TransportKind::Connection), ("unknown", None)),
+        (transport(TransportKind::ReadTimeout), ("unknown", None)),
+    ] {
+        let kind = classify(&err).expect("可重試");
+        assert_eq!(category(kind, &err), want, "{err}");
+    }
 }
