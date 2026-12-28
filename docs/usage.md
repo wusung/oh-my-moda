@@ -3115,6 +3115,7 @@ OMMD_MODEL_READ_TIMEOUT_SECS=300 ommd -p "分析這個大型檔案"   # 慢速�
 
 - 等待時顯示原因、秒數與次數，例：`HTTP 429 · retrying in 8s · attempt 5/10`。互動模式顯示在工作中的進度列，`-p` 寫到 stderr，stdout 不受影響。
 - `--output-format stream-json`（v0.11.0 起，D-110）：主對話每次重試前另送一行 `{"type":"system","subtype":"api_retry",…}`，含 `attempt`、`max_retries`、`retry_delay_ms`、`error_status`（沒有 HTTP 回應時為 null）、`error`（`rate_limit`、`overloaded`、`server_error`、`unknown`）、`uuid`、`session_id`。還沒收到回應標頭就讀取逾時時，多一個 `no_response`（`waited_ms`、`retry_wait_ms`）。子代理的重試不送；`text` 與 `json` 輸出不變。
+- `--output-format stream-json`（v0.12.0 起，D-111）：主對話工具執行期間每 30 秒送一則 `tool_progress` 心跳（`heartbeat: true`，`tool_name` 為工具名稱，`tool_use_id` 結尾為 `-heartbeat-N`）；subagent 因 API 錯誤等待重試前送一則不含 `heartbeat` 的 `tool_progress`（含 `subagent_retry`：`agent_id`、`attempt`、`max_retries`、`error_status`、`error_category`）；重試成功後送另一則不含 `subagent_retry` 的 `tool_progress`（恢復）。`text` 與 `json` 輸出不變，不含 `tool_progress`。子代理內部工具不送心跳。心跳間隔可由 `OMMD_TOOL_HEARTBEAT_MS` 環境變數縮短（僅測試用，正式預設 30 秒）。
 - 等待中可隨時中斷：互動模式按 Ctrl+C 或 Esc 回到輸入列；`-p` 收到 SIGINT／SIGTERM 時以非零碼結束。
 - 重試用盡後回報最後一次的錯誤與重試次數，`-p` 結束碼非零。
 - 設有 fallback 模型時，5xx／overloaded 重試 2 次後就切換；429 與連線錯誤不切換。
@@ -3305,6 +3306,18 @@ settings 頂層整數鍵 `cleanupPeriodDays`（預設 30，最小 1），啟動�
 **行為變更：** 原本的通用 `mcp` 工具已移除，`--tools mcp` 仍可輸入但沒有作用。`/mcp` 與 `ommd mcp` 不變。
 
 （對應 SA-305）
+
+### MCP 工具的輸出上限（SA-315）
+
+適用於 v0.12.0 起（尚未出版）。更早的版本把 MCP 工具的全部輸出送給模型。
+
+- **成功**：文字超過 50,000 字元，或估計超過 25,000 tokens 時，完整內容存成檔案，模型收到大小、路徑與開頭 2,000 字元。存檔位置、保留期與讀取權限同「Bash 輸出上限與存檔（SA-314）」。
+- **錯誤**：超過 11,000 字元時只留頭尾各 5,000 字元，不存檔。
+- `structuredContent` 與內嵌資源也計入上限；無法存檔時只給頭尾並註明。
+- 環境變數 `MAX_MCP_OUTPUT_TOKENS` 調整 token 上限；含圖片的結果不受它限制。
+- 工具可在 `_meta` 宣告 `anthropic/maxResultSizeChars`，以該字元數取代上述兩個上限，最多 500,000。
+
+（對應 REQ-294）
 
 ### MCP 伺服器的使用說明（SA-351 / REQ-314）
 

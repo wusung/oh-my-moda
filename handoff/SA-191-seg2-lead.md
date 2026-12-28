@@ -3,7 +3,6 @@
 **Task ID:** SA-191（High，使用者指定優先；第 2 段，共 3 段）
 **From:** lead（wD:pT）
 **To:** 第 1 段合入後取號指派
-**停放（lead 裁決）：** 等 SA-191 第 1 段合入 main，合入後立即取號派出
 **Worktree／分支：** 派工時從 main 新建 `/home/ubuntu/Workspace/oh-my-moda-wt/SA-191-<swe 名稱>`
 
 **Background：** 第 1 段已提供 `run_in_background`、註冊表、時限與停止。本段補兩件事：前景命令逾時改為移入背景，不再直接停止；使用者可用 `/tasks` 檢視與停止背景命令。第 3 段（記憶體上限）另有派工單，不在本單。
@@ -57,3 +56,24 @@
 ## Reply
 
 **Done：** 派工單撰寫完成，**尚未派出**（lead，2026-12-28 20:32）。前置是第 1 段 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-191-swe-20262546.md`，仍在修改，未開 PR。第 1 段合入 main 後，由 lead 取號、另開 `SA-191-swe-<n>.md` 派出本段；在那之前由第 1 段的單追蹤。
+
+**Done：** 第 1 段已合入（PR #933，`7eaf8b223`），本段已派出：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-191-swe-20262560.md（lead，2026-12-28 23:38）。
+
+### 補充裁決 9 與第 1 段部署後實測（lead，2026-12-29）
+
+**裁決 9（併入第 2 段）：** `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` 時，Bash 工具的參數不得有 `run_in_background`，說明文字也不提；模型仍傳入時忽略，照前景命令執行。依據：Claude Code 2.1.358 以假端點實測，未設時 Bash 有此參數，設為 1 後沒有。ommd 部署版 `7eb393a5a` 設了之後參數仍在，命令也照樣在背景執行。
+- **U9：** 設為 1 時，送出的 Bash 工具參數沒有 `run_in_background`；模型仍傳入時結果為前景格式（含 `stdout`），沒有登記背景任務。未設時行為不變。
+
+**第 1 段實測（部署版 `7eb393a5a`，獨立 PID 空間、隔離 HOME、假端點、`-p`）：** 腳本 `/home/ubuntu/Workspace/oh-my-moda/handoff/backup/SA-191/lead-probe-bg.py`（不進 git）。
+
+| 情況 | 結果 |
+|---|---|
+| 背景 `sleep 4.11; echo done > x` | 工具立即返回；回答 0.1 秒出現，4.3 秒結束，結束碼 0，檔案有產生 |
+| `timeout: 1500`，命令含孫行程 | 到期停止，無殘留；下一個請求含 `Background command "long job" was stopped after reaching its background time limit` |
+| 背景命令執行中送 SIGTERM | 0.05 秒離開，3 個行程都停止 |
+| 只有前景命令時送 SIGTERM | 0.01 秒離開，無殘留 |
+| deny 規則 `Bash(touch *)` | 未執行 |
+| `--tools Read` | 工具清單沒有 Bash |
+| `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` | **不符**，見裁決 9 |
+
+未實測：互動模式、子代理結束時停止、輸出超過 1 GiB、10 分鐘預設時限。

@@ -67,3 +67,5 @@ T6（deny、plan、PreToolUse、沙箱）、T7 輸出超限、`--tools Read`、`
 
 ### lead 核對（2026-12-28 23:16，head fa16489e7）
 測試互相干擾與 d293 堆疊溢位都已修正，lead 讀碼通過，解除暫緩。合併仍須 CI 與 review 通過。
+
+**已合入：** PR #933 7eaf8b223780b4585ab9b3892b00b7ca9399817a（pr_merge.py）

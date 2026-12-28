@@ -278,6 +278,7 @@ mod sa311_hook_on_failure;
 mod sa313_read_then_edit;
 mod sa314_bash_output;
 mod sa314_support;
+mod sa315_mcp_output_limit;
 mod sa317_managed_sandbox;
 mod sa317_sandbox_e2e;
 mod sa321_symlink_rules;

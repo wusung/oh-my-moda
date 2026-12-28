@@ -13,7 +13,7 @@ mod notice;
 mod policy;
 mod timer;
 
-pub use notice::{NoResponse, RetryNotice, set_notifier};
+pub use notice::{NoResponse, RetryNotice, set_notifier, set_recovery_notifier};
 pub use policy::{DEFAULT_MAX_RETRIES, MAX_RETRIES_CAP, MAX_RETRIES_ENV, RetryPolicy, max_retries_from_env, parse_max_retries};
 pub use timer::{RetryTimer, SystemTimer};
 
@@ -110,10 +110,16 @@ impl Retrier {
     /// 等待就在本 future 內：呼叫端丟棄 future（中斷）後不會再送出請求。
     pub async fn run<A: Attempt>(&self, mut attempt: A) -> Result<A::Response, anyhow::Error> {
         let mut budget = Budget::new(self.policy.max_retries, self.fallback_next);
+        let mut last_notice: Option<RetryNotice> = None;
         loop {
             let sent_at = Instant::now();
             let AttemptError { error, output } = match attempt.send().await {
-                Ok(value) => return Ok(value),
+                Ok(value) => {
+                    if let Some(notice) = last_notice.take() {
+                        notice::send_recovery(&notice);
+                    }
+                    return Ok(value);
+                }
                 Err(failed) => failed,
             };
             let waited = sent_at.elapsed();
@@ -129,7 +135,7 @@ impl Retrier {
             };
             let delay = self.policy.delay(step.attempt, retry_after, self.timer.jitter());
             let (error_category, error_status) = category(kind, &error);
-            notice::send(&RetryNotice {
+            let notice = RetryNotice {
                 reason: reason(kind, &error),
                 delay,
                 attempt: step.attempt,
@@ -137,7 +143,9 @@ impl Retrier {
                 error: error_category,
                 error_status,
                 no_response: header_timeout(&error).map(|retry_wait| NoResponse { waited, retry_wait }),
-            });
+            };
+            last_notice = Some(notice.clone());
+            notice::send(&notice);
             self.timer.sleep(delay).await;
         }
     }
