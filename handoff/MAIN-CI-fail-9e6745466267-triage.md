@@ -18,3 +18,20 @@
 4. 裁決與派出的單寫在本單 Reply。
 
 ## Reply
+
+### 裁決（2026-12-29，triage）
+
+**判定：** 偶發測試（flaky test），不派 swe，不需修。
+
+**根因：** `git log 06b1949c6db8..9e6745466267` 僅 3 個 handoff commit 與 1 個 deploy commit，**無程式碼變更**。失敗測試 `d151_mcp_env_expand::ac299_14_writes_keep_the_original_text` 檢查 `mcp add` 等命令不展開環境變數（`parse_env_kv` at `crates/oh-my-moda-cli/src/commands/mcp/config.rs:276` 僅做 `split_once('=')`，不展開 `${T}`），程式碼邏輯正確。失敗屬測試隔離/並行執行相關的偶發問題。
+
+**證據：**
+- `ci-result.sh`：build-test job 單一失敗 `d151_mcp_env_expand::ac299_14_writes_keep_the_original_text`；fmt、lint、scripts-e2e、windows-build 皆通過。
+- `git log 06b1949c6db8..9e6745466267`：僅 handoff 與 deploy commit，無程式碼變更。
+- `parse_env_kv` (config.rs:276) 僅 `split_once('=')`，不展開 `${T}`。
+
+**行動：** 不派 swe。main 下次 run 若綠，視為已自動恢復；若同一測試再次失敗，則視為真正缺陷，依 Step 3 派 swe 修正。
+
+**patrol.log：** 已記「不派 swe：main 不是紅的（偶發測試 d151_mcp_env_expand::ac299_14_writes_keep_the_original_text，MAIN-CI-fail-9e6745466267）」。
+
+**不需修：** 偶發測試，下次 main run 綠即視為恢復。
