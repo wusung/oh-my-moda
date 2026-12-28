@@ -7,14 +7,10 @@ struct Fixture(tempfile::TempDir);
 impl Fixture {
     fn new() -> Self {
         let f = Self(tempfile::tempdir().unwrap());
-        for d in ["main/.git/HEAD", "main/.git/objects", "main/.git/refs", "wt", "main/.git/worktrees/wt"] {
-            let p = f.root().join(d);
-            if d.ends_with("HEAD") {
-                write(&p, "ref: refs/heads/main\n").unwrap();
-            } else {
-                create_dir_all(&p).unwrap();
-            }
+        for d in ["main/.git/objects", "main/.git/refs", "wt", "main/.git/worktrees/wt"] {
+            create_dir_all(f.root().join(d)).unwrap();
         }
+        write(f.root().join("main/.git/HEAD"), "ref: refs/heads/main\n").unwrap();
         f.write("wt/.git", &format!("gitdir: {}\n", f.root().join("main/.git/worktrees/wt").display()));
         f.write("main/.git/worktrees/wt/gitdir", &format!("{}\n", f.root().join("wt/.git").display()));
         f.write("main/.git/worktrees/wt/commondir", "../..\n");
