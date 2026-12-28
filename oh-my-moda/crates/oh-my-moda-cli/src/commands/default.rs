@@ -174,8 +174,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         let model_name = crate::setup::model_unset::require_print_model(&print_settings, args.model.as_deref()).await; // D-064
         let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
         let mut print_agent = Agent::new(print_model, print_settings.clone()).with_bare(args.bare);
-        // 純文字 prompt 用 10 分鐘，stream-json 等用 30 分鐘（lead 督導 A-6 / C-10）。
-        let text_prompt = args.output_format.as_str() == "text";
+        let text_prompt = args.output_format.as_str() == "text"; // 純文字用 10 分鐘，stream-json 等用 30 分鐘（lead 督導 A-6 / C-10）。
         apply_print_background_tool(&mut print_agent, args.bare, &active_session, text_prompt);
         print_debug::handle(&prompt_text); print_output_style::handle(&prompt_text, &print_agent); print_permissions::handle(&prompt_text, &print_agent); // REQ-016 FR-016-06；REQ-075 FR-075-07；REQ-013 FR-013-05
         print_agent.set_forward_subagent_text(args.forward_subagent_text);
@@ -291,7 +290,6 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         let mut _stdin_consumed = false;
         // If we have a prompt from args, we don't need to read stdin for the prompt text
         let has_prompt_from_args = !args.prompt.join(" ").trim().is_empty();
-
         if args.replay_user_messages {
             // Replay the stdin user message back to stdout (--replay-user-messages, REQ-049).
             _stdin_consumed = read_stdin_replay(&mut stdin_input);
