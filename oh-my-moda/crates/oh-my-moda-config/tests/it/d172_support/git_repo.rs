@@ -69,7 +69,8 @@ impl Lab {
         git(&work, &home, &["stash", "push", "-q", "-m", "s", "--", "secret/k"]);
         write("src/a.rs", "fn dirty\n");
         lab.extra = GIT_ENV.iter().map(|(k, v)| (k.to_string(), OsString::from(*v))).collect();
-        lab.deny = vec![format!("Read({}/secret/k)", work.display())];
+        // 絕對路徑：`work` 本身以 `/` 開頭，規則寫成 `Read(//…)`，與 `wildcards.rs` 的 `with_tree` 相同
+        lab.deny = vec![format!("Read(/{}/secret/k)", work.display())];
         lab
     }
 

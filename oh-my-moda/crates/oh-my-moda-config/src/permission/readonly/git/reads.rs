@@ -80,6 +80,23 @@ enum Reach {
     Path(String),
 }
 
+/// `--` 之後有路徑時，`--` 之前的版本名稱哪些不影響範圍（REQ-304 FR-304-19，lead 審查 6ee6b5344）。
+#[derive(Clone, Copy)]
+enum Before {
+    /// 每個版本都算整個 repo（`show`、`cat-file`、`stash show`）。
+    Nothing,
+    /// 只有像物件編號的字串（含 `{`、4 位以上十六進位）算整個 repo（`log`）。
+    NotObject,
+    /// 只有 `HEAD`、`HEAD~<數字>`、`HEAD^` 不算整個 repo；其他名稱（標籤可能指向檔案）算（`diff`、`grep`）。
+    Head,
+}
+
+/// `HEAD`、`HEAD^`、`HEAD~<數字>`。
+fn is_head_form(text: &str) -> bool {
+    let rest = text.strip_prefix("HEAD").unwrap_or("\0");
+    rest.is_empty() || rest == "^" || rest.strip_prefix('~').is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+}
+
 /// `git show`：沒有版本引數時，只有 `--stat` 等選項才不印出內容。
 pub(super) fn show(args: &[ShellWord], scope: &Scope) -> Checked {
     let parsed = options::parse(args, &SHOW)?;
@@ -87,7 +104,7 @@ pub(super) fn show(args: &[ShellWord], scope: &Scope) -> Checked {
     if !printing {
         return check_operands(&parsed.operands, scope);
     }
-    read(&parsed, scope, false, false)
+    read(&parsed, scope, false, Before::Nothing)
 }
 
 /// `git log`：只有 `-p` 會印出內容；`--follow` 會印出改名前的檔案，範圍為整個 repo。
@@ -96,7 +113,7 @@ pub(super) fn log(args: &[ShellWord], scope: &Scope) -> Checked {
     if !parsed.has(&["p", "patch"]) {
         return check_operands(&parsed.operands, scope);
     }
-    read(&parsed, scope, parsed.has(&["follow"]), true)
+    read(&parsed, scope, parsed.has(&["follow"]), Before::NotObject)
 }
 
 /// `git diff`：`--word-diff` 會印出內容。
@@ -118,7 +135,7 @@ pub(super) fn diff(args: &[ShellWord], scope: &Scope) -> Checked {
     if !printing {
         return check_operands(&parsed.operands, scope);
     }
-    read(&parsed, scope, false, true)
+    read(&parsed, scope, false, Before::Head)
 }
 
 /// `git blame`：一律印出內容，唯一的引數是檔案。
@@ -130,7 +147,7 @@ pub(super) fn blame(args: &[ShellWord], scope: &Scope) -> Checked {
 /// `git grep`：一律印出內容。
 pub(super) fn grep(args: &[ShellWord], scope: &Scope) -> Checked {
     let parsed = options::parse(args, &GREP)?;
-    read(&parsed, scope, false, true)
+    read(&parsed, scope, false, Before::Head)
 }
 
 /// `git cat-file`：`-p` 印出內容；`-t`、`-s`、`-e` 不印出，而且必須剛好一個模式與一個物件。
@@ -143,13 +160,13 @@ pub(super) fn cat_file(args: &[ShellWord], scope: &Scope) -> Checked {
     if !parsed.has(&["p"]) {
         return check_operands(&parsed.operands, scope);
     }
-    read(&parsed, scope, false, false)
+    read(&parsed, scope, false, Before::Nothing)
 }
 
 /// `git for-each-ref --format` 含 `raw`：印出物件內容，範圍為整個 repo。
 pub(super) fn for_each_ref_raw(args: &[ShellWord], scope: &Scope) -> Checked {
     let parsed = options::parse(args, &super::REFS)?;
-    read(&parsed, scope, true, false)
+    read(&parsed, scope, true, Before::Nothing)
 }
 
 /// `git stash show`：沒有 `--stat` 就印出內容（`stash.showPatch` 預設印出）。
@@ -158,7 +175,7 @@ pub(super) fn stash_show(args: &[ShellWord], scope: &Scope) -> Checked {
     if !parsed.has(&["p"]) && parsed.has(&["stat"]) {
         return check_operands(&parsed.operands, scope);
     }
-    read(&parsed, scope, false, false)
+    read(&parsed, scope, false, Before::Nothing)
 }
 
 /// `--` 之前是版本（或物件），之後是路徑。沒有 `--` 時所有運算元都是版本。
@@ -176,7 +193,7 @@ fn has_revisions(parsed: &Parsed) -> bool {
 
 /// `repo` 為真時一律以整個 repo 判斷。`lenient` 為真（`diff`、`log`、`grep`）時，`--` 之後有路徑，
 /// `--` 之前不含 `:` 的版本不算整個 repo；但像物件編號的字串仍算（它可能是檔案的物件）。
-fn read(parsed: &Parsed, scope: &Scope, repo: bool, lenient: bool) -> Checked {
+fn read(parsed: &Parsed, scope: &Scope, repo: bool, before: Before) -> Checked {
     check_operands(&parsed.operands, scope)?;
     let (revs, paths) = split(parsed);
     // `--` 之後沒有路徑時，`--` 之前的版本仍是整個版本（`git grep x HEAD HEAD:src --` 會搜尋整個 HEAD）
@@ -186,7 +203,7 @@ fn read(parsed: &Parsed, scope: &Scope, repo: bool, lenient: bool) -> Checked {
         reaches.push(Reach::Repo);
     }
     for word in revs {
-        reaches.extend(rev_reaches(&word.text(), explicit, lenient, scope));
+        reaches.extend(rev_reaches(&word.text(), explicit, before, scope));
     }
     for word in paths {
         reaches.push(reach_of(&word.text(), false, scope));
@@ -208,14 +225,14 @@ fn read_files(parsed: &Parsed, scope: &Scope) -> Checked {
 
 /// `--` 之前的運算元。含 `:` 時是 `<版本>:<路徑>`；沒有 `:` 的版本，或沒有 `--` 而不確定是版本或路徑的，
 /// 範圍為整個 repo，而且另外檢查它作為路徑的範圍（`git diff a b` 在 repo 外會變成 `--no-index`）。
-fn rev_reaches(text: &str, explicit: bool, lenient: bool, scope: &Scope) -> Vec<Reach> {
+fn rev_reaches(text: &str, explicit: bool, before: Before, scope: &Scope) -> Vec<Reach> {
     if text.contains(':') {
         return vec![reach_of(text, true, scope)];
     }
-    match (explicit, lenient) {
-        // `--` 之後有路徑：版本不影響範圍，除非它像物件編號（可能是檔案）
-        (true, true) if !looks_like_object(text) => Vec::new(),
-        (true, true) => vec![Reach::Repo],
+    match (explicit, before) {
+        (true, Before::NotObject) if !looks_like_object(text) => Vec::new(),
+        (true, Before::Head) if is_head_form(text) => Vec::new(),
+        (true, Before::NotObject | Before::Head) => vec![Reach::Repo],
         _ => vec![Reach::Repo, reach_of(text, false, scope)],
     }
 }

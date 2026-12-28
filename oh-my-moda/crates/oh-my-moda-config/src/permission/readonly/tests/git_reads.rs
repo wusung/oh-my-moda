@@ -141,6 +141,15 @@ fn argument_without_dashes_is_also_checked_as_path() {
     repo().deny("Read(./src/a.rs)").asks(&["git diff HEAD src/a.rs", "git diff HEAD -- src/a.rs"]);
 }
 
+/// lead 6ee6b5344 點 2：`diff`、`grep` 在 `--` 之前只有 `HEAD`、`HEAD^`、`HEAD~N` 不算整個 repo；
+/// 標籤與分支名稱可能指向檔案（`blobtag` 指向 `secret/k` 的物件），一律算整個 repo。`log` 維持現狀。
+#[test]
+fn only_head_forms_before_dashes_keep_the_range_small() {
+    let fx = repo().deny("Read(./secret/k)");
+    fx.asks(&["git diff blobtag -- src/a.rs", "git grep x blobtag -- src", "git diff v1 -- src/a.rs", "git grep x topic -- src"]);
+    fx.read_only(&["git diff HEAD~1 -- src/a.rs", "git diff HEAD -- src/a.rs", "git diff HEAD^ -- src/a.rs", "git grep x HEAD -- src", "git log -p main -- src/a.rs"]);
+}
+
 /// C 組：目前目錄是 repo 的子目錄，未啟用 `blockReadsOutsideWorkingDirectories` 時放行，啟用時詢問。
 #[test]
 fn subdirectory_working_directory_follows_block_reads() {
