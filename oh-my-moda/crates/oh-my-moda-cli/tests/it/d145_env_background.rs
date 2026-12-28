@@ -113,7 +113,7 @@ fn background_store_from_settings() {
         let json = entries.filter(|p| p.extension().is_some_and(|e| e == "json"));
         json.filter_map(|p| serde_json::from_str(&std::fs::read_to_string(p).ok()?).ok()).collect()
     };
-    let started = repos.run(&["--background", "-p", SLOW]);
+    let started = repos.run(&["--background", SLOW]);
     assert_eq!(started.code, Some(0), "{}{}", started.stdout, started.stderr);
     let _guard = KillGroups(&records);
     wait_for("worker 記下對話", || records().iter().any(|r| r["conversation_id"].is_string()));
