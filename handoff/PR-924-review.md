@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-924-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** f5ac8cd561320e4c27a2d6f86f5a5edcd42802e0
+**Review：** PASS
+
+判定摘要：任務 SA-035 第 1 段（PR #924，head f5ac8cd56…802e0）審查範圍為 FR-035-01／02／03／04／08 與 AC-035-01、04～09、17～19，外加 `--agents-file` 過渡期 deprecation（REQ-035 OQ-1 PM 裁決 B），與 SA-035-merge-platform.md 及任務交接單範圍一致，未擴散至第 2 段（FR-035-05／06／07／09，AC-035-02／10～16／20）。16 個檔變更，881 增／50 刪；checks.md 確認無 crates/ 外不可編譯的 .rs、無巢狀重複目錄、無備份／暫存檔、無衝突標記、無憑證；未觸碰 scripts/py/pr_policy.py（資源／策略面不在此 PR，合併後不需由使用者在 GitHub 人工合併）。
+
+實作核對：新模組 `crates/oh-my-moda-agent/src/subagent/definitions.rs` 集中 `--agents` 判讀與驗證（純本地，不發網路請求；錯誤僅寫 stderr，符合 NFR-035-01／02），六處呼叫處（interactive.rs:249、default.rs:385、agent_prompt.rs:32、session/mod.rs:35、subagent/mod.rs:19、subagent/create.rs:6）統一走 `load_agents`/`apply_agents_load`；`--safe-mode` 六處皆略過（AC-035-19）；`-p` stream-json `system/init` 增 `agents` 欄位（AC-035-01）；錯誤訊息對標 CC `Invalid --agents configuration`（逐欄 schema、`<名>: agent names must not start with '-'`、`invalid JSON:`、`file not found` 絕對路徑、互動模式 t27 訊息、超過 20 行印 `…and N more`）。載入失敗於 agent_prompt.rs 不提前 exit 1，交由 `resolve_agent` 回報 `agent not found` 並以 1 結束，不送模型請求，符合既有 sa217 預期與 AC-035-10 風格；`--agents-file` 與 ommd 舊陣列／單一物件格式於 stderr 印一次 deprecation、exit 0、不登記（OQ-1）。
+
+本機測試結果依 PR 說明：`cargo test -p oh-my-moda-cli --test it sa035_` 12 passed／0 failed，`sa217_` 10 passed／0 failed（共 22/22），`cargo check --tests` 與 `module_lint` 均 OK；scripts/module-baseline.json 兩行行數與本次編輯一致。未發現可重現缺陷（無輸入／狀態→錯誤結果的 file:line）、未達成的驗收條件、安全或資料遺失問題，亦無與任務無關的改動；判 PASS。
+
+**備註：**
+- sa035_agents.rs 設 OMMD_SETTINGS_FILE 後隨即 env_remove（diff 約 843～844 列），實際未傳遞該設定檔，測試以預設空設定跑；不影響本段判定，屬測試內部觀察，非缺陷。
+- REQ-035-agent.md AC-035-07 原文寫舊格式陣列 exit 1，但經 OQ-1 PM 裁決 B 改為過渡期 exit 0＋deprecation；本段以 OQ-1 為準（測試 ac035_07 亦同），建議下次 REQ-035 修訂時補寫 AC-035-07（REQ-035 已列為「補寫」，SA-035 筆記同載）。
+- 第 2 段（--agent 主會話套用、設定鍵 agent、permissionMode／initialPrompt 等）留待後續派工，不列為本 PR 缺陷。
