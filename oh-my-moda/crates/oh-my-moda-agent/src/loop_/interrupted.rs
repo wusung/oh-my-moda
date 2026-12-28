@@ -30,7 +30,13 @@ impl AgenticLoop {
         let include_partial = self.include_partial_messages;
         let started = Instant::now();
         let mut result = if let Some(sink) = self.event_sink.as_mut() {
-            let session = self.event_model.is_some().then(|| self.session_id.clone()); // D-110：只有主對話會設 event_model
+            // D-110：只有主對話會設 MAIN_SESSION；subagent 執行時為 None，避免子代理重試
+            // 產出 system/api_retry（subagent 重試改送 tool_progress，見 D-111）。
+            let session = if self.suppress_spinner {
+                None
+            } else {
+                self.event_model.is_some().then(|| self.session_id.clone())
+            };
             let mut on_raw = |raw: Value| {
                 observe(&raw);
                 if include_partial {
