@@ -14,4 +14,4 @@
 5. TASKPR OPEN 後本輪結束：不合併、不移除 worktree、不直接執行 gh、不 prompt platform；推進器之後會關本 tab。
 **Notes:** 不要載入其他 skill（例外：專案 skill oh-my-moda-workflow，流程規則正本：/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/lifecycle.md §1、handoff.md §4.1）；不送 coordinator。
 
-**停放（lead 裁決）：** 已撤下，不續做、不重開 PR（PR #864 已關閉；理由見 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-baseline-dedup-qa.md「lead 裁決」，後續由 coordinator 以 pr/* 處理）。
+**停放（lead 裁決）：** 結案為取消，不重派、不重開 PR（PR #864 已關閉；理由見 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-baseline-dedup-qa.md「lead 裁決」，後續由 coordinator 以 pr/* 處理）。

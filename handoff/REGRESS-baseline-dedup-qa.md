@@ -39,4 +39,4 @@
 - **backlog：** 沒有這個 ID 的列，不需要改狀態；理由寫在本單。
 - **後續：** 重複開單的問題仍在，改交 coordinator：/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-dedup-ticket-coordinator.md。SA-065 的原因標註已在 main（`8658faa2e`），不受影響。
 - **封存：** PR 紀錄與退回單移到 `handoff/archive/`，不再派修。分支與 worktree 保留。
-- **Done：** 本單結案（撤下）。
+- **Done：** 本單結案為**取消**，不重派（使用者 2026-12-28 18:52 確認）。rel-swe-20262491 由推進器依停放標記關閉分頁。
