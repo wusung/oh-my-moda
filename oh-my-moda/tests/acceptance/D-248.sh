@@ -57,13 +57,13 @@ bg_wait() { local id=$1 dir=$2 i; for i in $(seq 1 120); do
     (cd "$dir" && env HOME="$REAL_HOME" MODA_ENV_CHILD_HOME="$FH" timeout 60 python3 -I "$MOE" "$BIN" agents </dev/null 2>/dev/null) > "$ROOT/agents.out"
     grep "ID: $id" "$ROOT/agents.out" | grep -q 'Status: exited' && return 0; sleep 2; done; return 1; }
 bg_cwd() { grep "ID: $1" "$ROOT/agents.out" | grep -o 'CWD: .*' | sed 's/^CWD: //' | head -1; }
-bg_id()  { grep -oE '^[0-9a-f]{8}$' "$1" | head -1; }
+bg_id()  { grep -oE 'backgrounded · [0-9a-f]{8}' "$1" | grep -oE '[0-9a-f]{8}$' | head -1; }
 wt_count() { git -C "$1" worktree list | wc -l | tr -d ' '; }
 nested() { [ -e "$1/.ommd-worktrees/$2/.ommd-worktrees" ] && echo yes || echo no; }
 
 # L1a：有名稱 --background --worktree w1 → 端點收到 1 筆 POST /v1/messages，worktree 只多一筆，無巢狀目錄，agents 的 CWD 即 worktree
 R1="$ROOT/r1"; mkrepo "$R1" || { echo "mkrepo 失敗"; exit 2; }
-cd "$R1" || exit 2; b=$(pxpost); mo L1a --background --worktree w1 -p hi; RC1=$RC; ID1=$(bg_id "$ROOT/L1a.out")
+cd "$R1" || exit 2; b=$(pxpost); mo L1a --background --worktree w1 hi; RC1=$RC; ID1=$(bg_id "$ROOT/L1a.out")
 W1="$R1/.ommd-worktrees/w1"
 if [ -n "$ID1" ] && bg_wait "$ID1" "$R1"; then BG=ok; else BG=no; fi
 A=$(( $(pxpost) - b )); WC=$(wt_count "$R1"); NS=$(nested "$R1" w1); CW=$(bg_cwd "$ID1")
@@ -85,7 +85,7 @@ if [ "$RC3" != 0 ] && [ "$LEFT" = no ]; then ok L2b "worktree 目錄已刪除時
 else ng L2b "rc=$RC3 目錄重建=$LEFT（輸出 $ROOT/L2b.out）"; fi
 
 # L1b：沒有名稱的 --worktree 自動產生名稱；前景與背景使用同一個 worktree
-R2="$ROOT/r2"; mkrepo "$R2" || exit 2; cd "$R2" || exit 2; b=$(pxpost); mo L1b --background --worktree -p hi; RC4=$RC; ID4=$(bg_id "$ROOT/L1b.out")
+R2="$ROOT/r2"; mkrepo "$R2" || exit 2; cd "$R2" || exit 2; b=$(pxpost); mo L1b --background --worktree hi; RC4=$RC; ID4=$(bg_id "$ROOT/L1b.out")
 if [ -n "$ID4" ] && bg_wait "$ID4" "$R2"; then BG4=ok; else BG4=no; fi
 A4=$(( $(pxpost) - b )); WC4=$(wt_count "$R2"); NEWP=$(git -C "$R2" worktree list --porcelain | sed -n 's/^worktree //p' | grep -v "^$R2\$" | head -1)
 NS4=no; [ -n "$NEWP" ] && [ -e "$NEWP/.ommd-worktrees" ] && NS4=yes; CW4=$(bg_cwd "$ID4")
@@ -95,7 +95,7 @@ else ng L1b "rc=$RC4 背景完成=$BG4 POST=$A4 worktree 筆數=$WC4 巢狀=$NS4
 
 # L3：同名 worktree 已存在 → 前景報錯、結束碼非 0、不顯示已啟動、不留背景紀錄、不發出請求
 R3="$ROOT/r3"; mkrepo "$R3" || exit 2; git -C "$R3" worktree add -q "$R3/.ommd-worktrees/w1" -b w1 || exit 2
-cd "$R3" || exit 2; b=$(pxpost); mo L3 --background --worktree w1 -p hi; RC5=$RC
+cd "$R3" || exit 2; b=$(pxpost); mo L3 --background --worktree w1 hi; RC5=$RC
 A5=$(( $(pxpost) - b )); STARTED=$(grep -c -E '已啟動|Background mode started' "$ROOT/L3.out" || true)
 (cd "$R3" && env HOME="$REAL_HOME" MODA_ENV_CHILD_HOME="$FH" timeout 60 python3 -I "$MOE" "$BIN" agents </dev/null 2>/dev/null) > "$ROOT/agents3.out"
 NB5=$(grep -c "CWD: $R3\$" "$ROOT/agents3.out" || true)
@@ -104,7 +104,7 @@ if [ "$RC5" != 0 ] && [ "$STARTED" = 0 ] && [ "$A5" = 0 ] && [ "$NB5" = 0 ]; the
 else ng L3 "rc=$RC5 已啟動訊息=$STARTED POST=$A5 背景紀錄=$NB5（輸出 $ROOT/L3.out）"; fi
 
 # L6a：單獨 --background（無 worktree）→ 正常，不建立 worktree
-R4="$ROOT/r4"; mkrepo "$R4" || exit 2; cd "$R4" || exit 2; b=$(pxpost); mo L6a --background -p hi; RC6=$RC; ID6=$(bg_id "$ROOT/L6a.out")
+R4="$ROOT/r4"; mkrepo "$R4" || exit 2; cd "$R4" || exit 2; b=$(pxpost); mo L6a --background hi; RC6=$RC; ID6=$(bg_id "$ROOT/L6a.out")
 if [ -n "$ID6" ] && bg_wait "$ID6" "$R4"; then BG6=ok; else BG6=no; fi
 A6=$(( $(pxpost) - b )); WC6=$(wt_count "$R4")
 if [ "$RC6" = 0 ] && [ "$BG6" = ok ] && [ "$A6" = 1 ] && [ "$WC6" = 1 ]; then ok L6a "單獨 --background：rc=0、背景完成、POST=$A6、無 worktree 新增"

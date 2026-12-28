@@ -15,8 +15,3 @@ pub(crate) fn exit_on_bg_print_conflict(args: &Args) {
         std::process::exit(1);
     }
 }
-
-/// 若同時給 `--bg` 與 `-p`/`--print`，結束碼 1（供測試斷言）。
-pub(crate) fn has_bg_print_conflict(args: &Args) -> bool {
-    args.background && args.print
-}

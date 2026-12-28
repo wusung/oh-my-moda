@@ -270,8 +270,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
             if trimmed.is_empty() { None } else { Some(trimmed.to_string()) }
         };
         if initial_prompt.is_none() && !args.interactive && !io::stdin().is_terminal() {
-            // `--background` without a prompt: idle session, no model request, no "no prompt given" (FR-036-07).
-            if args.background {
+            if no_prompt_no_terminal(&args) {
                 return;
             }
             eprintln!("ommd: no prompt given and stdin is not a terminal; run ommd in a terminal for interactive mode, or use --print \"<prompt>\" for non-interactive output");
@@ -291,6 +290,11 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         let is_teleport = args.teleport.is_some();
         interactive_loop(args, downloaded_plugin, mcp_config, strict_mcp_config, initial_prompt, active_session, is_teleport).await;
     }
+}
+
+/// `--background` 無 prompt 且 stdin 非終端機：空閒工作階段，不報 "no prompt given"（FR-036-07）。
+fn no_prompt_no_terminal(args: &Args) -> bool {
+    args.background
 }
 
 /// D-101：`-p`/`--print`（含 stream-json）亦載入 `--plugin-dir`/`--plugin-url`

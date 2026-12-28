@@ -60,7 +60,7 @@ mod unix {
         if let Some(name) = &args.name {
             print!(" · {name}");
         }
-        if args.prompt.is_empty() {
+        if args.prompt.is_empty() && args.command.is_none() {
             print!(" (idle — send a prompt to start)");
         }
         println!();
