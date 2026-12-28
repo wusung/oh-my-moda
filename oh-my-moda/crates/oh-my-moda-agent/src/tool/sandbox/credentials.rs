@@ -79,6 +79,8 @@ pub struct Plan {
     pub visible: Vec<PathBuf>,
     /// 沙箱內可寫、且位於隱藏範圍內的位置。
     pub writable: Vec<PathBuf>,
+    /// 一般 allowRead 通過規則的項目。policy 在算出可寫範圍後才決定是否加入（工作目錄本來就可讀寫，不加唯讀）。
+    pub general: Vec<PathBuf>,
 }
 
 fn push_unique<T: PartialEq>(list: &mut Vec<T>, item: T) {
@@ -187,15 +189,17 @@ pub fn plan(
     }
     for general in &cred.general {
         let path = resolve(general.path.as_path())?;
-        // 非信任來源的項目若與憑證位置重疊（位於其內、相等或為其上層），不生效。
-        let overlaps = res_locs.iter().any(|loc| path.starts_with(loc) || loc.starts_with(&path));
+        // 解析後位於任一憑證位置內（含相等）：一律不採用，不論信任來源（重新開放由 reopened 處理）。
+        if res_locs.iter().any(|loc| path.starts_with(loc)) {
+            continue;
+        }
+        // 憑證位置的上層：只有信任來源可以（非信任來源不得打開其內的位置）。
+        let ancestor = res_locs.iter().any(|loc| loc.starts_with(&path));
         let covered = user_denied.iter().any(|d| path.starts_with(d));
-        if (general.trusted || !overlaps) && covered && exists(&path) && reopen_ok(&path) {
-            push_unique(&mut out.visible, path);
+        if (general.trusted || !ancestor) && covered && exists(&path) && reopen_ok(&path) {
+            push_unique(&mut out.general, path);
         }
     }
-    out.visible.retain(|v| !out.writable.contains(v));
-    out.visible.extend(whole);
     out.visible.retain(|v| !out.writable.contains(v));
     Ok(out)
 }

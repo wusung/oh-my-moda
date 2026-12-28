@@ -139,8 +139,8 @@ fn project_link_into_credentials_is_ignored_even_under_general_allow() {
 #[test]
 fn general_allow_reopens_only_strictly_deeper_than_user_deny() {
     let c = Credentials { general: vec![General { trusted: false, path: PathBuf::from("/w/a") }], ..Default::default() };
-    assert_eq!(run(&c, &["/w"], &[], &["/w/a"], &identity).visible, pb(&["/w/a"]));
-    assert!(run(&c, &["/w/a"], &[], &["/w/a"], &identity).visible.is_empty());
+    assert_eq!(run(&c, &["/w"], &[], &["/w/a"], &identity).general, pb(&["/w/a"]));
+    assert!(run(&c, &["/w/a"], &[], &["/w/a"], &identity).general.is_empty());
 }
 
 #[test]
@@ -183,3 +183,39 @@ fn trusted_allow_read_reopens_credential_location_in_text_check() {
     assert!(!text_hit(&format!("cat {AWS}/credentials"), &s));
     assert!(text_hit(&format!("cat {AWS}/config"), &s));
 }
+
+// ---- 一般 allowRead 與連結（lead 退回 1、2）----
+
+#[test]
+fn trusted_general_resolving_into_another_location_is_rejected() {
+    // `~/.aws -> ~/.ssh`：信任的一般 allowRead `~/.aws/config` 解析到 `~/.ssh/config`，不採用，`~/.ssh` 仍隱藏。
+    let c = Credentials { locations: pb(&[AWS, SSH]), general: vec![General { trusted: true, path: PathBuf::from(format!("{AWS}/config")) }], ..Default::default() };
+    let to_ssh = |p: &Path| -> PathBuf {
+        match p.strip_prefix(AWS) {
+            Ok(rel) => PathBuf::from(SSH).join(rel),
+            Err(_) => p.to_path_buf(),
+        }
+    };
+    let p = run(&c, &[HOME_SLASH], &[AWS, SSH], &[&format!("{SSH}/config")], &to_ssh);
+    assert!(p.general.is_empty() && p.visible.is_empty());
+    assert!(p.hidden.contains(&PathBuf::from(SSH)));
+}
+
+#[test]
+fn general_inside_a_location_is_never_adopted_even_if_trusted() {
+    // 位置內的一般項目不採用；重新開放只走 reopened。
+    let c = Credentials { locations: pb(&[AWS]), general: vec![General { trusted: true, path: PathBuf::from(format!("{AWS}/config")) }], ..Default::default() };
+    let p = run(&c, &[AWS], &[AWS], &[&format!("{AWS}/config")], &identity);
+    assert!(p.general.is_empty());
+}
+
+#[test]
+fn general_ancestor_of_a_location_needs_trust() {
+    // `/h` 是 `~/.aws` 的上層：非信任不採用；信任才採用。
+    let untrusted = Credentials { locations: pb(&[AWS]), general: vec![General { trusted: false, path: PathBuf::from(HOME_SLASH) }], ..Default::default() };
+    assert!(run(&untrusted, &["/"], &[AWS], &[HOME_SLASH], &identity).general.is_empty());
+    let trusted = Credentials { locations: pb(&[AWS]), general: vec![General { trusted: true, path: PathBuf::from(HOME_SLASH) }], ..Default::default() };
+    assert_eq!(run(&trusted, &["/"], &[AWS], &[HOME_SLASH], &identity).general, pb(&[HOME_SLASH]));
+}
+
+const HOME_SLASH: &str = "/home/tester";

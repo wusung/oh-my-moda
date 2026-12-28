@@ -205,3 +205,48 @@ fn user_deny_read_on_same_file_wins_over_allow_read() {
     let run = run(&env, &[AWS_CONF]);
     assert_read(&run, 0, false, "denyRead 與 allowRead 同路徑時應隱藏");
 }
+
+/// lead 退回 1：denyRead 涵蓋工作目錄的上層，allowRead 重新開放工作目錄：工作目錄仍可寫（不得被唯讀蓋過）。
+#[test]
+fn deny_above_workdir_with_allow_keeps_workdir_writable() {
+    require_bwrap!("deny_above_workdir_with_allow_keeps_workdir_writable");
+    let base = Env::new().var("OMMD_TRUST_WORKSPACE", "1");
+    let root = base.at("").display().to_string();
+    let mut env = base.setting("sandbox", json!({"enabled": true, "filesystem": {"denyRead": [root], "allowRead": ["."]}}));
+    env.use_home(".");
+    std::fs::write(env.at(".npmrc"), "FAKE-NPM").unwrap();
+    let run = run(&env, &["echo x > f && cat f", NPMRC]);
+    assert_read(&run, 0, true, "工作目錄應可寫可讀");
+    assert_read(&run, 1, false, "HOME 內的 .npmrc 應被 denyRead 擋下");
+}
+
+/// lead 退回 1：工作目錄內 denyRead `./secret`、allowRead `./secret/a`：a 唯讀可見，b 隱藏。
+#[test]
+fn allow_read_inside_workdir_deny_is_read_only() {
+    require_bwrap!("allow_read_inside_workdir_deny_is_read_only");
+    let env = env(json!({
+        "enabled": true,
+        "filesystem": {"denyRead": ["./secret"], "allowRead": ["./secret/a"]},
+    }));
+    for (rel, body) in [("work/secret/a", "A"), ("work/secret/b", "B")] {
+        std::fs::create_dir_all(env.at(rel).parent().unwrap()).unwrap();
+        std::fs::write(env.at(rel), body).unwrap();
+    }
+    let run = run(&env, &["cat secret/a", "echo y > secret/a", "cat secret/b"]);
+    assert_read(&run, 0, true, "列出的 a 應可讀");
+    assert_read(&run, 1, false, "a 應唯讀，不可寫");
+    assert_read(&run, 2, false, "未列出的 b 應隱藏");
+}
+
+/// lead 退回 3：會話中在工作目錄（HOME）內建立 `~/.aws -> ~/.ssh`，之後經 `.aws` 與 `.ssh` 都讀不到私鑰。
+#[test]
+fn session_symlink_to_ssh_keeps_ssh_hidden() {
+    require_bwrap!("session_symlink_to_ssh_keeps_ssh_hidden");
+    let mut env = env(json!({"enabled": true}));
+    env.use_home("work");
+    std::fs::create_dir_all(env.at("work/.ssh")).unwrap();
+    std::fs::write(env.at("work/.ssh/id_x"), "FAKE-PRIVATE").unwrap();
+    let run = run(&env, &["ln -s $HOME/.ssh $HOME/.aws", "cat $HOME/.aws/id_x", "cat $HOME/.ssh/id_x"]);
+    assert_read(&run, 1, false, "經連結讀取的私鑰應隱藏");
+    assert_read(&run, 2, false, "原位置的私鑰應隱藏");
+}

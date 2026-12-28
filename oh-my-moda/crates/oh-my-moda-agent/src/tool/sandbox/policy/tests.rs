@@ -186,3 +186,28 @@ fn project_write_inside_credentials_is_removed_but_trusted_write_stays() {
     let trusted = Credentials { locations: vec![d.at("home/.aws")], writable: vec![reopen_of(&d, "home/.aws")], reopened: vec![reopen_of(&d, "home/.aws")], ..Default::default() };
     assert!(cred_policy(&d, &fs, &trusted).writable.contains(&d.at("home/.aws")));
 }
+
+#[test]
+fn general_allow_on_writable_workdir_does_not_make_it_read_only() {
+    // denyRead ~ 加 allowRead 工作目錄：工作目錄本來就可讀寫，不得被唯讀蓋過。
+    let d = Dirs::new(&["home/w", "tmp"]);
+    let cwd = d.at("home/w");
+    let fs = SandboxFilesystem { deny_read: vec![d.at("home").to_string_lossy().into_owned()], ..Default::default() };
+    let cred = Credentials { general: vec![super::super::credentials::General { trusted: false, path: cwd.clone() }], ..Default::default() };
+    let policy = cred_policy(&d, &fs, &cred);
+    assert!(policy.writable.contains(&cwd));
+    assert!(!policy.visible.contains(&cwd));
+}
+
+#[test]
+fn general_allow_deeper_than_deny_inside_workdir_is_read_only_visible() {
+    // 工作目錄內 denyRead ./secret、allowRead ./secret/a：a 可見（唯讀），secret 其餘仍隱藏。
+    let d = Dirs::new(&["home/w/secret", "tmp"]);
+    std::fs::write(d.at("home/w/secret/a"), "A").unwrap();
+    let fs = SandboxFilesystem { deny_read: vec![d.at("home/w/secret").to_string_lossy().into_owned()], ..Default::default() };
+    let a = d.at("home/w/secret/a");
+    let cred = Credentials { general: vec![super::super::credentials::General { trusted: false, path: a.clone() }], ..Default::default() };
+    let policy = cred_policy(&d, &fs, &cred);
+    assert!(policy.visible.contains(&a));
+    assert!(policy.hidden.contains(&d.at("home/w/secret")));
+}

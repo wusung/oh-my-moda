@@ -148,8 +148,16 @@ impl Policy {
             }
         }
         let mut visible = if writable.contains(&cwd) { Vec::new() } else { vec![cwd.clone()] };
-        // 信任來源重新開放、一般 denyRead 範圍內的 allowRead、`~/.ssh` 公開檔（plan 已過濾）。
+        // 信任來源對憑證位置的重新開放、`~/.ssh` 公開檔（plan 已過濾）。
         visible.extend(plan.visible.iter().cloned());
+        // 一般 allowRead：若最深的可寫上層不比使用者 denyRead 淺，該處本來就可讀寫，不加唯讀蓋過（工作目錄等）。
+        let depth = |list: &[PathBuf], p: &Path| list.iter().filter(|d| p.starts_with(d)).map(|d| d.components().count()).max();
+        for path in &plan.general {
+            if depth(&writable, path).zip(depth(&user_hidden, path)).is_some_and(|(w, d)| w >= d) {
+                continue;
+            }
+            visible.push(path.clone());
+        }
         let mut read_only = deny_write;
         for path in protected(&writable, ctx) {
             read_only.push(resolved(&path)?);

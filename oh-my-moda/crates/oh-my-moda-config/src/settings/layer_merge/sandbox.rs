@@ -45,9 +45,9 @@ pub(super) fn overlay(base: &mut SandboxSettings, managed: &SandboxSettings, key
 }
 
 /// 收集可信任來源（使用者層、`--settings`）的 `allowRead`、`allowWrite` 與 `credentials.preset`（SA-340）。
-/// 只在非專案層呼叫；`obj` 須已 [`normalize_keys`]。
-pub(super) fn collect_trusted(trusted: &mut SandboxTrusted, obj: &Map<String, Value>) {
-    let Some(Value::Object(sb)) = obj.get("sandbox") else { return };
+/// 專案層不收集。`obj` 須已 [`normalize_keys`]。
+pub(super) fn collect_trusted(trusted: &mut SandboxTrusted, is_project: bool, obj: &Map<String, Value>) {
+    let Some(Value::Object(sb)) = obj.get("sandbox").filter(|_| !is_project) else { return };
     let strings = |v: Option<&Value>| -> Vec<String> {
         v.and_then(Value::as_array).into_iter().flatten().filter_map(|s| s.as_str().map(String::from)).collect()
     };
@@ -72,7 +72,10 @@ pub(super) fn managed_trusted(sb: &SandboxSettings, keys: &LayerKeys) -> Sandbox
 }
 
 /// 專案層的 `credentials.preset` 一律忽略（FR-073-18）。`obj` 須已 [`normalize_keys`]。
-pub(super) fn strip_project_preset(obj: &mut Map<String, Value>) {
+pub(super) fn strip_project_preset(obj: &mut Map<String, Value>, is_project: bool) {
+    if !is_project {
+        return;
+    }
     if let Some(Value::Object(sb)) = obj.get_mut("sandbox") {
         if let Some(Value::Object(cr)) = sb.get_mut("credentials") {
             cr.remove("preset");
