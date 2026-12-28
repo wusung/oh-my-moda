@@ -591,7 +591,7 @@ fn applies(rule: &str, list: RuleList, tool_name: &str, main_arg: Option<&str>) 
     let Some(p) = pattern.filter(|p| p != "**" && p != "*") else {
         return tool_names::matches(&tool, tool_name) || (list == RuleList::Deny && tool_names::bare_deny_covers(&tool, tool_name));
     };
-    // WebFetch(domain:…) 以網址的主機比對（FR-316-17），不作為萬用字元樣式。
+    // WebFetch(domain:…) 以網址的主機比對（FR-316-10、12），不作為萬用字元樣式。
     if let Some(domain) = web_fetch::domain_pattern(&p) {
         return tool_names::matches(&tool, tool_name)
             && main_arg.and_then(web_fetch::host_of).is_some_and(|host| web_fetch::matches(&domain, &host));
@@ -659,11 +659,12 @@ pub fn evaluate_rules(
     if let Some(command) = main_arg.filter(|_| tool_name.eq_ignore_ascii_case("bash")) {
         return bash::judge(Default::default(), allow, ask, deny, command, None).decision;
     }
-    if let Some(r) = unresolved_webfetch_rule(deny, ask, tool_name, main_arg) {
-        return RuleDecision::Ask(r);
-    }
     if let Some(r) = first_matching_rule(deny, RuleList::Deny, tool_name, main_arg) {
         return RuleDecision::Deny(r);
+    }
+    // 無法解析的網址不得因此放行，也不得降為詢問而蓋過 deny（SA-355 c-2a 審查）。
+    if let Some(r) = unresolved_webfetch_rule(deny, ask, tool_name, main_arg) {
+        return RuleDecision::Ask(r);
     }
     if let Some(r) = first_matching_rule(ask, RuleList::Ask, tool_name, main_arg) {
         return RuleDecision::Ask(r);

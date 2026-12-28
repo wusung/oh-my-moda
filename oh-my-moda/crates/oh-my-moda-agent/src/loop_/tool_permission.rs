@@ -68,7 +68,7 @@ impl AgenticLoop {
         let settings = &self.settings;
         let mapped = oh_my_moda_hooks::claude_tool_name(tool_name);
         // WebFetch 的主參數是網址；WebFetch(domain:…) 規則以它的主機比對（SA-355 c-2a）。
-        let arg = target.map(|t| t.raw().to_string()).or_else(|| file_gate::bash_command(tool_name, tool_args)).or_else(|| webfetch_url(tool_name, tool_args));
+        let arg = target.map(|t| t.raw().to_string()).or_else(|| file_gate::bash_command(tool_name, tool_args)).or_else(|| file_gate::webfetch_url(tool_name, tool_args));
         let gate_args = target.map_or_else(|| tool_args.clone(), |t| t.gate_args(tool_args)); let tool_args = &gate_args;
         let shown = arg.as_deref().map_or_else(|| mapped.clone(), |a| format!("{mapped}({a})"));
         let cwd = crate::exec_cwd::current().unwrap_or_else(|_| std::path::PathBuf::from(".")); let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
@@ -143,7 +143,3 @@ impl AgenticLoop {
 #[cfg(all(test, unix))]
 mod tests;
 
-/// `webfetch` 的網址（主參數）；其他工具為 `None`。
-fn webfetch_url(tool_name: &str, tool_args: &Value) -> Option<String> {
-    tool_name.eq_ignore_ascii_case("webfetch").then(|| tool_args.get("url")?.as_str().map(str::to_string)).flatten()
-}

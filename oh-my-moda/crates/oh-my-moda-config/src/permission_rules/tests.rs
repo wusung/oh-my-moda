@@ -681,3 +681,25 @@ fn unresolvable_url_asks_when_a_webfetch_domain_rule_exists() {
     assert_eq!(evaluate_rules(&allow, &ask, &[], "WebFetch", Some("not a url")), RuleDecision::Ask("WebFetch(domain:y.com)".into()));
     assert_eq!(evaluate_rules(&allow, &[], &[], "WebFetch", Some("not a url")), RuleDecision::Unmatched);
 }
+
+/// SA-355 c-2a 審查：無效網址時 deny 不得降為 ask；`domain:*` 涵蓋所有主機（三種清單各一次）。
+#[test]
+fn webfetch_unresolved_url_keeps_deny_and_wildcard_covers_all_hosts() {
+    let deny_bare = vec!["WebFetch".to_string()];
+    let ask = vec!["WebFetch(domain:y.com)".to_string()];
+    assert_eq!(evaluate_rules(&[], &ask, &deny_bare, "WebFetch", Some("not a url")), RuleDecision::Deny("WebFetch".into()));
+    let all = vec!["WebFetch(domain:*)".to_string()];
+    assert_eq!(evaluate_rules(&all, &[], &[], "WebFetch", Some("https://any.example/")), RuleDecision::Allow("WebFetch(domain:*)".into()));
+    assert_eq!(evaluate_rules(&[], &all, &[], "WebFetch", Some("https://any.example/")), RuleDecision::Ask("WebFetch(domain:*)".into()));
+    assert_eq!(evaluate_rules(&[], &[], &all, "WebFetch", Some("https://any.example/")), RuleDecision::Deny("WebFetch(domain:*)".into()));
+    assert_eq!(evaluate_rules(&[], &[], &all, "WebFetch", Some("not a url")), RuleDecision::Ask("WebFetch(domain:*)".into()));
+}
+
+/// 規則與網址的主機用同一種正規化：國際化網域與 IPv6。
+#[test]
+fn webfetch_rule_host_is_normalized_like_the_url() {
+    let allow = vec!["WebFetch(domain:例子.tw)".to_string()];
+    assert_eq!(evaluate_rules(&allow, &[], &[], "WebFetch", Some("https://例子.tw/a")), RuleDecision::Allow("WebFetch(domain:例子.tw)".into()));
+    let v6 = vec!["WebFetch(domain:[0:0:0:0:0:0:0:1])".to_string()];
+    assert_eq!(evaluate_rules(&v6, &[], &[], "WebFetch", Some("http://[::1]:8080/")), RuleDecision::Allow("WebFetch(domain:[0:0:0:0:0:0:0:1])".into()));
+}
