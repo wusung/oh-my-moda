@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-924-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 8613f94c6b0bde50fcfa3881226c7588ce118311
+**Review：** FAIL
+- SA-035｜實作缺陷｜`--agents-file` 使用時未印 deprecation（違反 REQ-035 OQ-1 PM 裁決與本單 docs/usage.md「使用時 stderr 印一次 deprecation」，亦導致本單自測 `ac035_flag_agents_file_deprecated` 無法通過）。六處呼叫點（agent_prompt.rs:32、default.rs:385、session/mod.rs:35、subagent/mod.rs:19、subagent/create.rs:6、interactive.rs:249）僅在 `AgentsLoad::Deprecated` 印 `DEPRECATION_NOTICE`；`--agents-file` 指向含有效 JSON 物件的檔案時回 `Loaded`，直接登記，stderr 靜默。重現：`ommd -p go --agents-file --agents ./agents.json`（agents.json 為 `{"reviewer":{"description":"d","prompt":"p"}}`）→ exit 0，stderr 無「已棄用」／「deprecated」。根因在 definitions.rs 的 `AgentsLoad` 設計未區別 `--agents-file` 使用。
+- SA-035｜實作缺陷｜`subagent create` 路徑不略過 `--safe-mode`（違反 FR-035-01／AC-035-19：safe mode 應整個忽略 `--agents`、不驗證、exit 0）。`create::run` 無 `safe_mode` 參數與守衛，subagent/mod.rs:25 呼叫 `create::run(agent_type, isolation, agents, agents_file, &agent)` 未傳入 `args.safe_mode`。重現：`ommd --safe-mode subagent create x --agents '{bad'` → exit 1（`Error: Invalid --agents configuration:\ninvalid JSON: …`），預期 exit 0、不送模型請求。文件：oh-my-moda/crates/oh-my-moda-cli/src/commands/subagent/create.rs，subagent/mod.rs:25。
+
+**備註：**
+- AC-035-02、10～16、20（`--agent` 主會話套用）屬第 2 段，本單不實作亦不測試，符合合併單「本段不做」與第 2 段由 lead 裁決派工的約定；不列為本單缺陷。
+- `ac035_18_interactive_file_rejected` 之所以通過，是因為未給 `-p` 而進入 `interactive_loop`，`load_agents(..., interactive=true)` 才回 `FileInInteractive`；同樣的檔案路徑搭配 `-p` 不會被拒絕，這是設計行為（CC t27 僅規範互動模式），非缺陷。
+- `sa035_agents.rs` 測試 helper 先 `env("OMMD_SETTINGS_FILE", …)` 隨即 `env_remove("OMMD_SETTINGS_FILE")`，無實際效果，屬代碼小瑕，建議第 2 段一併清理。
