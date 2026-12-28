@@ -34,16 +34,32 @@ impl Agent {
     }
 
     /// 將 `session_id`（存放於 `sessions_dir`）綁到 `todowrite`、`bash` 與 hook payload。
+    /// tasks 目錄不在此建立，改在第一次啟動背景命令時由 `spawn_background` 建立（lead 督導 A-8）。
     pub fn bind_session(&mut self, sessions_dir: PathBuf, session_id: &Uuid) {
         self.session_id = Some(*session_id);
         let id = session_id.to_string();
         self.tool_results = Arc::new(ToolResults::for_session(&sessions_dir, &id));
+        let dir = sessions_dir.clone();
         if self.tools.contains_key("todowrite") {
-            let todo = TodoWrite::with_context(TodoContext { sessions_dir, session_id: id.clone() });
+            let todo = TodoWrite::with_context(TodoContext { sessions_dir: dir.clone(), session_id: id.clone() });
             self.replace_tool(Arc::new(todo));
         }
         if self.tools.contains_key("bash") {
-            self.replace_tool(Arc::new(BashTool::with_session_id(id)));
+            // 綁定新會話時不得遺失 bare／unattended／text_prompt（lead 督導 12）。
+            let (unattended, text_prompt, bare) = self
+                .tools
+                .get("bash")
+                .and_then(|t| t.as_any().downcast_ref::<BashTool>())
+                .map(|t| (t.unattended(), t.text_prompt(), t.bare()))
+                .unwrap_or_default();
+            let mut bt = BashTool::with_session_id(id.clone())
+                .with_tasks_dir(sessions_dir.join(&id))
+                .with_unattended(unattended)
+                .with_text_prompt(text_prompt);
+            if bare {
+                bt = bt.with_bare();
+            }
+            self.replace_tool(Arc::new(bt));
         }
     }
 

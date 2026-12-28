@@ -2,7 +2,7 @@
 //!
 //! 一律使用 127.0.0.1 stub、假 token 與隔離 HOME，以 stub 收到的請求內容與請求數判定。
 
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
@@ -140,9 +140,14 @@ impl Sandbox {
 
 /// 每個代理的 prompt 是 `SENTINEL<名稱>.`，可由請求內容辨識用了哪一個。
 fn agents(names: &[&str]) -> String {
-    let list: Vec<Value> =
-        names.iter().map(|n| json!({"name":n,"description":"d","prompt":format!("SENTINEL<{n}>.")})).collect();
-    Value::from(list).to_string()
+    let mut obj = Map::new();
+    for n in names {
+        obj.insert(
+            n.to_string(),
+            json!({"description":"d","prompt":format!("SENTINEL<{n}>.")}),
+        );
+    }
+    Value::Object(obj).to_string()
 }
 
 fn assert_answered_by(run: &Run, name: &str, prompt: &str) {
@@ -312,7 +317,7 @@ fn tool_names(request: &Value) -> Vec<String> {
 #[test]
 fn target_agent_tools_are_enforced() {
     let sb = Sandbox::new();
-    let limited = json!([{"name":"reviewer","description":"d","prompt":"P","tools":["Read","Grep"]}]).to_string();
+    let limited = json!({"reviewer":{"description":"d","prompt":"P","tools":["Read","Grep"]}}).to_string();
     let run = sb.run(&["--agents", &limited, "agent-prompt", "reviewer", "probe"]);
     assert_eq!(run.requests.len(), 1, "stderr: {}", run.stderr);
     assert_eq!(tool_names(&run.requests[0]), ["grep", "read"]);

@@ -33,8 +33,8 @@ static DEFERRED: Mutex<Option<Deferred>> = Mutex::new(None);
 enum Deferred {
     /// 回合已完成，還沒評估目標。
     Evaluate { said: String, answer: String },
-    /// 已決定開下一回合。
-    Run(Vec<String>),
+    /// 已決定開下一回合；`typed` 見 [`turn`]。
+    Run { prompts: Vec<String>, typed: bool },
 }
 
 fn take_deferred() -> Option<Deferred> {
@@ -68,12 +68,13 @@ pub async fn run_turn(agent: &Arc<Mutex<Agent>>, prompts: Vec<String>, active: O
         *SESSION.lock().unwrap_or_else(|e| e.into_inner()) = active;
     }
     turn_status::begin();
-    turn(agent, prompts).await
+    turn(agent, prompts, true).await
 }
 
-async fn turn(agent: &Arc<Mutex<Agent>>, prompts: Vec<String>) -> anyhow::Result<String> {
+/// `typed` 為否表示提示由評估模型產生，不展開其中的 `@路徑`（FR-301-09）。
+async fn turn(agent: &Arc<Mutex<Agent>>, prompts: Vec<String>, typed: bool) -> anyhow::Result<String> {
     let guard = agent.lock().unwrap();
-    turn_interrupt::run_agent_turn(&guard, prompts, session_key(), render::interactive()).await
+    turn_interrupt::run_agent_turn(&guard, prompts, typed, session_key(), render::interactive()).await
 }
 
 fn session_key() -> String {
@@ -84,7 +85,7 @@ fn session_key() -> String {
 pub async fn command(input: &str, agent: &Arc<Mutex<Agent>>) -> bool {
     if let Some(prompt) = super::goal_command::handle_goal_command(input, agent) {
         turn_status::begin();
-        let result = turn(agent, vec![prompt.clone()]).await;
+        let result = turn(agent, vec![prompt.clone()], true).await;
         drive(agent, vec![prompt], result).await;
     }
     true
@@ -96,7 +97,7 @@ pub async fn command(input: &str, agent: &Arc<Mutex<Agent>>) -> bool {
 pub async fn drive(agent: &Arc<Mutex<Agent>>, prompts: Vec<String>, result: anyhow::Result<String>) {
     forget_deferred();
     let next = settle(agent, &prompts, result).await;
-    advance(agent, prompts, next).await;
+    advance(agent, prompts, true, next).await;
 }
 
 /// 排隊訊息都處理完後，接續先前延後的 goal（D-198）；沒有延後的工作時不做任何事。
@@ -106,13 +107,13 @@ pub async fn resume(agent: &Arc<Mutex<Agent>>) {
     }
     let Some(work) = take_deferred().filter(|_| goal::is_active(&agent.lock().unwrap().goal)) else { return };
     turn_status::begin();
-    let (prompts, next) = match work {
-        Deferred::Evaluate { said, answer } => (Vec::new(), after_success(agent, &said, &answer).await),
-        Deferred::Run(prompts) => (prompts, Next::Retry),
+    let (prompts, typed, next) = match work {
+        Deferred::Evaluate { said, answer } => (Vec::new(), false, after_success(agent, &said, &answer).await),
+        Deferred::Run { prompts, typed } => (prompts, typed, Next::Retry),
     };
     // 該回合的完成列已印過；評估後不再接續時沒有新的回合可以摘要。
     if !matches!(next, Next::Done) {
-        advance(agent, prompts, next).await;
+        advance(agent, prompts, typed, next).await;
     }
 }
 
@@ -136,23 +137,23 @@ async fn settle(agent: &Arc<Mutex<Agent>>, prompts: &[String], result: anyhow::R
 }
 
 /// 依 `next` 自動開回合，直到不再接續；有排隊訊息時先延後。
-async fn advance(agent: &Arc<Mutex<Agent>>, mut prompts: Vec<String>, mut next: Next) {
+async fn advance(agent: &Arc<Mutex<Agent>>, mut prompts: Vec<String>, mut typed: bool, mut next: Next) {
     loop {
         let retry = matches!(next, Next::Retry);
         match next {
-            Next::Continue(p) => prompts = vec![p],
+            Next::Continue(p) => (prompts, typed) = (vec![p], false),
             Next::Retry => {}
             Next::Done => return turn_status::complete(),
             Next::Stopped => return,
         }
         if !input_queue::is_empty() {
-            defer(Deferred::Run(prompts));
+            defer(Deferred::Run { prompts, typed });
             if !retry {
                 turn_status::complete();
             }
             return;
         }
-        let result = turn(agent, prompts.clone()).await;
+        let result = turn(agent, prompts.clone(), typed).await;
         next = settle(agent, &prompts, result).await;
     }
 }

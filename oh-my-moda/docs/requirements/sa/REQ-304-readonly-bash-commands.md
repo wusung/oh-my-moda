@@ -280,8 +280,8 @@ L10 的放行欄是 CC 的缺口，ommd 不照做，見 FR-304-06、FR-304-18。
   - 沒有任何規則 → 第一項的命令都執行。
   - 互動模式（pty），deny `Read(./secret.txt)`：`cat *.txt` 詢問，`ls` 不詢問。
 - AC-304-21（B，FR-304-19 的 git）：repo 有 `.env`（內容 `TOPSECRET`）與 `src/a.rs`，至少兩次提交且兩個檔案都有變動，工作目錄的 `src/a.rs` 另有未提交的變動；default 模式 `-p`，分別設 deny、ask `Read(./.env)`。
-  - 不自動執行，工具結果不含 `TOPSECRET`：`git show`、`git show HEAD:.env`、`git show HEAD:./.env`、`git diff HEAD~1`、`git diff -- .env`、`git diff -- .`、`git diff HEAD~1 src/a.rs`（沒有 `--`）、`git log -p`、`git log -p --stat`、`git log -p --follow -- src/a.rs`、`git log -p -- ':!src'`、`git blame .env`、`git grep TOP`、`git cat-file -p HEAD:.env`、`git stash show -p`。
-  - 執行：`git diff -- src/a.rs`、`git log -p -- src/a.rs`、`git show HEAD:src/a.rs`、`git blame src/a.rs`、`git grep a -- src`、`git status`、`git log`、`git log --oneline`、`git log --stat`、`git diff --stat HEAD~1`、`git diff --name-only HEAD~1`、`git show --name-status`。
+  - 不自動執行，工具結果不含 `TOPSECRET`：`git show`、`git show HEAD:.env`、`git show HEAD:./.env`、`git diff HEAD~1`、`git diff -- .env`、`git diff -- .`、`git diff HEAD~1 src/a.rs`（沒有 `--`）、`git log -p`、`git log -p --stat`、`git log -p --follow -- src/a.rs`、`git log -p -- ':!src'`、`git blame .env`、`git grep TOP`、`git grep a -- src`、`git cat-file -p HEAD:.env`、`git stash show -p`。
+  - 執行：`git diff -- src/a.rs`、`git log -p -- src/a.rs`、`git show HEAD:src/a.rs`、`git blame src/a.rs`、`git grep a -- src/a.rs`、`git status`、`git log`、`git log --oneline`、`git log --stat`、`git diff --stat HEAD~1`、`git diff --name-only HEAD~1`、`git show --name-status`。
   - 規則改為 deny `Read(~/.ssh/**)`（在 repo 外）→ `git show`、`git diff HEAD~1`、`git log -p` 執行。
 - AC-304-22（`ps`，D-172）：default 模式，環境沒有上述變數。
   - 免詢問：`ps`、`ps aux`、`ps ax`、`ps aux ww`、`ps axjf`、`ps -e`、`ps -ef`、`ps -e -f`、`ps -eww`、`ps -elf`、`ps -ejH`、`ps -p 1`、`ps -p 1,2`、`ps -f -p 1`、`ps -p 1 -f`。
@@ -314,3 +314,4 @@ L10 的放行欄是 CC 的缺口，ommd 不照做，見 FR-304-06、FR-304-18。
 - 2026-12-24：FR-304-03、L7 與差異表改為引用 REQ-320 FR-320-08、09：Bash 工具改用 bash 後，符合條件的 `[[ … ]]` 為唯讀。
 - 2026-12-23：初版。依 PM 派工（/home/ubuntu/Workspace/oh-my-moda/handoff/REQ-300-303-review-sa.md ），CC 2.1.356 實測。
 - 2026-12-23：PM 採用並裁決 OQ-1，Lead 裁決 OQ-2。依 PM 審查修訂：路徑規則的過渡做法（FR-304-15）、依 PATH 判斷實際位置（FR-304-06）、補列語法（FR-304-03）、從檔案讀入參數（FR-304-18）、刪除 `git config --get` 的鍵名限制、更新前置與順序。SA 另將 `grep` 由「任意旗標」改為白名單。新增 AC-304-14～18。
+- 2026-12-29：SA-333 裁決（lead，backlog SA-333-swe-20262565.md）：AC-304-21 與 FR-304-19 B 及 REQ-298 C2 矛盾，以 FR 為準。`Read(./.env)` 比對任何深度，`git grep a -- src` 由「執行」清單移至「不自動執行」清單，「執行」清單改列 `git grep a -- src/a.rs`（僅修本檔，程式碼不動）。

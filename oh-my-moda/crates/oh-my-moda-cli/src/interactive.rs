@@ -23,7 +23,6 @@ use background_review::Wake;
 use queued::Unit;
 use session_switch::{Current, Switch};
 use oh_my_moda_agent::code_review::background::BackgroundReviews;
-
 /// REQ-249: welcome box (FR-249-02/03); no suggestion list (FR-249-04).
 pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str) {
     let ascii = oh_my_moda_agent::bullet_glyph() != "●";
@@ -240,14 +239,20 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     }
 }
 
-/// REQ-051 FR-051-02：safe mode 下 --agents 忽略，不讀取、不驗證，內容錯誤亦不結束（D6）。
+/// REQ-051 FR-051-02：safe mode 下 --agents 忽略，不讀取、不驗證，內容錯誤亦不結束。
+/// REQ-035：--agents 無效時互動模式亦 exit 1（與 -p 相同），不送任何模型請求。
 fn load_custom_agent_types(agent: &mut Agent, args: &Args) {
     if args.safe_mode {
         return;
     }
     if let Some(agents_input) = &args.agents {
-        if let Err(e) = agent.subagent_manager.load_agent_types_from_json(agents_input, args.agents_file) {
-            eprintln!("Warning: failed to load agent types: {}", e);
+        if !oh_my_moda_agent::subagent::definitions::apply_agents_load(
+            agent,
+            agents_input,
+            args.agents_file,
+            true,
+        ) {
+            std::process::exit(1);
         }
     }
 }

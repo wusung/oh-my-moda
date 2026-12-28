@@ -20,6 +20,13 @@ pk=$(python3 -I "$(dirname "$0")/py/park_wait.py" --root "$ROOT" parked "$id") &
 python3 -I "$(dirname "$0")/py/swe_facts.py" --root "$ROOT" held "$id" && { echo "SWE-FIX SKIP $id 停放中（lead 裁決，SWE-hold）"; exit 0; }   # lead 寫 **停放（lead 裁決）：** 的任務：退回也不由推進器重開（PR #827 review）
 wt=$(mr_wt "$mr" "$id"); mf=""; [[ $id == MAIN-CI-fail-* ]] && mf=1   # main CI 壞了：沒有 worktree 就從 origin/main 新開、名額可超過 CAP 1 個
 [ -n "$wt$mf" ] || { echo "SWE-FIX SKIP 找不到 $id 的 worktree（交 lead）"; exit 1; }
+# worktree 佔用檢查（swe-ommd 或其他 pane agent 正在用同一 worktree）→ 不重開
+# wt_in_use.py 契約：rc 0＝被佔用（印原因）、rc 1＝可用
+ui=$(python3 -I "$(dirname "$0")/py/wt_in_use.py" --root "$ROOT" "$wt" "$id"); rc=$?
+if [ "$rc" -eq 0 ]; then
+  # rc 0＝被佔用 → SKIP，由 swe-ommd 佔用時把退回檔通知到其 pane（一次一份）
+  echo "SWE-FIX SKIP $ui"; [ "${ui#*swe-ommd}" != "$ui" ] && python3 -I "$(dirname "$0")/py/swe_fix_notify_ommd.py" --root "$ROOT" --id "$id" --vf "$vf" >/dev/null 2>&1 || true; exit 0; fi
+# rc 1＝可用，繼續取號
 c=$CAP; [ -n "$rel" ] && c=$REL_CAP; [ -n "$mf" ] && [ "${2:-}" != --no-overflow ] && c=$((CAP+1)); s=$(role_count "${rel}swe"); [ "$s" -lt "$c" ] || { echo "SWE-FIX SKIP ${rel}swe 已達上限 $s/$c，排隊"; exit 0; }
 mg=$(python3 -I "$(dirname "$0")/py/mem_gate.py" --root "$ROOT" check swe-fix) || { echo "SWE-FIX SKIP $mg，排隊"; exit 0; }   # 可用記憶體不足不開新 tab（mem_gate.py）
 # 同一任務已有修正交接單比 verify-fail 新、且該 tab 還在 → 不重開
@@ -48,7 +55,7 @@ cat > "$H" <<EOF
 1. Read /home/ubuntu/Workspace/oh-my-moda/AGENTS.md，回覆 hash 與行數。
 2. Read $vf，找出失敗項目與建議修正點；Read PR 紀錄 $mr 的驗收條件。
 2b. 寫筆記（使用者 2026-12-13：「學生自己寫，在看結果的時候寫筆記」）：Read $wt/docs/notes/swe/$id.md（worktree 根目錄的外層 docs/，不是 $wt/oh-my-moda/docs/；有就讀：之前各輪的筆記，不要重犯），再用 Edit／Write 在同一個檔（$wt/docs/notes/swe/$id.md）檔尾加一節 \`## $(date +%F) $L\`：**結果**（退回項目，引用 $vf 原文一兩行）、**根因**（為什麼前一輪會錯）、**教訓**（下一輪／其他任務該怎麼做）。各寫 1～3 行、只寫事實，不寫「已修正」之類的自評。
-3. 在 $wt 修正（用 Edit／Write 工具改 $wt 底下的絕對路徑，先 Read 再 Edit）；改完在 $wt/oh-my-moda 跑 \`cargo check --workspace --tests\` 與 \`cargo test --workspace --no-fail-fast\`（貼最後的 test result 行；有失敗先修到通過；CI 仍為最終判定，使用者 2026-12-14），再 \`git -C $wt commit -m "$id: <修正說明>" -- <檔案…> $wt/docs/notes/swe/$id.md\`（筆記與修正同一個 commit）。
+3. 在 $wt 修正（用 Edit／Write 工具改 $wt 底下的絕對路徑，先 Read 再 Edit；編譯檢查在 $wt 內跑 \`python3 -I $ROOT/scripts/py/quick_test.py check <crate>\`，可未 commit，本機名額有空用本機、滿了改用 GitHub）；改完先 commit：\`git -C $wt commit -m "$id: <修正說明>" -- <檔案…> $wt/docs/notes/swe/$id.md\`（筆記與修正同一個 commit）；再於 $wt 內跑 \`python3 -I $ROOT/scripts/py/quick_test.py test <crate> [--lib] <測試名>\`（GitHub 執行，約 2 分鐘，Bash timeout 600000；只跑相關測試，全套由 CI 跑，本機不跑 cargo），最後一行 QUICK PASS 才往下，FAIL 就修正後再 commit 重跑。
 4. 重推：\`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open $id --body-file - <<'EOF'\` …PR 說明… \`EOF\`（Task ID、分支 $br、worktree $wt、本次修正與原因、\`git -C $wt log --oneline main..HEAD\`、驗收條件；不帶 --body-file 則沿用原說明），看最後一行 TASKPR OPEN（腳本推分支、更新同一張 PR、改寫 PR 紀錄 $mr）。與 main 衝突：先 \`git -C $wt merge main\` 解衝突（不要 rebase）。
 5. TASKPR OPEN 後本輪結束：不合併、不移除 worktree、不直接執行 gh、不 prompt platform；推進器之後會關本 tab。
 **Notes:** 不要載入其他 skill（例外：專案 skill oh-my-moda-workflow、rust-build-hygiene，流程規則正本：/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/lifecycle.md §1、handoff.md §4.1）；不送 coordinator。

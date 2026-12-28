@@ -14,16 +14,29 @@ pub(crate) async fn run(subagent_cmd: SubagentCommands, args: Args, _mcp_config:
     agent.system_prompt_append = args.append_system_prompt;
     agent.prompt_suggestions = args.prompt_suggestions;
 
-    // Load custom agent types from --agents
-    if let Some(agents_input) = &args.agents {
-        if let Err(e) = agent.subagent_manager.load_agent_types_from_json(agents_input, args.agents_file) {
-            eprintln!("Warning: failed to load agent types: {}", e);
+    // Load custom agent types from --agents（REQ-035：safe mode 忽略；無效時 exit 1）。
+    if !args.safe_mode {
+        if let Some(agents_input) = &args.agents {
+            match oh_my_moda_agent::subagent::definitions::load_agents(agents_input, args.agents_file, false) {
+                oh_my_moda_agent::subagent::definitions::AgentsLoad::Loaded(defs) => {
+                    for def in defs {
+                        agent.subagent_manager.register_agent_type(def);
+                    }
+                }
+                oh_my_moda_agent::subagent::definitions::AgentsLoad::Deprecated => {
+                    eprintln!("{}", oh_my_moda_agent::subagent::definitions::DEPRECATION_NOTICE);
+                }
+                oh_my_moda_agent::subagent::definitions::AgentsLoad::Failed(e) => {
+                    eprintln!("{}", e.render());
+                    std::process::exit(1);
+                }
+            }
         }
     }
 
     match subagent_cmd {
         SubagentCommands::Create { agent: agent_type, isolation, agents, agents_file } => {
-            create::run(agent_type, isolation, agents, agents_file, &agent);
+            create::run(agent_type, isolation, agents, agents_file, args.safe_mode, &agent);
         }
         SubagentCommands::List => {
             list::run(&agent);

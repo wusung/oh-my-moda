@@ -240,6 +240,19 @@ CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS=50000 ommd -p "摘要 docs/spec.md"
 ```
 （對應 REQ-250、REQ-294）
 
+### 在訊息中引用檔案：`@路徑`（SA-329 / REQ-301）
+
+適用於 v0.12.0 起。訊息中的 `@路徑` 會把檔案內容或目錄清單隨訊息送給模型。
+
+- 語法：`@src/main.rs` 附上整個檔案；`@src/main.rs#L10-20` 只附第 10 到 20 行；`@src/` 附上該目錄這一層的名稱清單，不含內容。路徑含空白或全形標點時用雙引號包住，例如 `@"sp ace.txt"`。
+- `@` 要在訊息開頭或空白之後。`x@a.txt`、`` `@a.txt` ``、`(@a.txt)` 不算引用。
+- 結尾標點：`@a.txt，然後` 與 `@a.txt。` 會以 `a.txt` 為路徑。若名為 `a.txt，然後` 的檔案存在，則以完整名稱優先。
+- 不附的情況：不存在、二進位檔、沒有指定行範圍且超過 256 KB 的檔案、超過 `Read` 的 token 上限的檔案（整個不附，不只附第一頁）、FIFO 或裝置檔、被 `Read` 的 deny 或 ask 規則擋下、超出 `blockReadsOutsideWorkingDirectories` 的範圍。不附時訊息照常送出；互動模式在畫面顯示一行說明，`-p` 只寫入除錯紀錄。
+- 其他檔案不會詢問就附上，包括工作目錄外的 `@../out/o.txt`；`Read` 的 deny、ask 規則與 `blockReadsOutsideWorkingDirectories` 都適用。
+- 子目錄記憶檔：附上 `sub/deep/z.txt` 時，從工作目錄的下一層到該檔案所在目錄，由外而內載入各層的 `AGENTS.md`、`CLAUDE.md`（此例為 `sub/` 再到 `sub/deep/`）。同一會話只載入一次，包含 `--continue` 之後。記憶檔的實際路徑（符號連結解析後）必須在工作目錄之下，且不超過 256 KB；不符合時不載入。只引用目錄時不載入。
+- 數量與總量：一則訊息最多處理 100 個引用，超出的部分不處理，並在 stderr 顯示一行警告。附上的內容合計超過模型的上下文上限時，訊息不送出，並顯示 `Prompt is too long`，會話不受影響，可用 `--continue` 送出下一則訊息。
+- **安全提醒：分析不可信的內容前，先設定 `Read` 的 deny 規則，或開啟 `blockReadsOutsideWorkingDirectories`。** `-p` 的管線輸入中的 `@路徑` 也會展開。模型產生的文字（子代理提示、`/goal` 續行、模型呼叫技能時的參數）不展開。
+
 ### Bash 輸出上限與存檔（SA-314）
 
 適用於 v0.11.0 起。更早的版本把 Bash 的全部輸出送給模型。
@@ -1023,15 +1036,26 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 > **已知限制（SA-381）：** `~/.claude/agents/` 與專案 `.claude/agents/` 的代理定義檔不會載入，也沒有提示。請改用 `--agents` 指定代理。目標 v0.12.0 支援。
 
 ```bash
-ommd --agents '[{"name":"doc-reader","description":"只讀文件並摘要","prompt":"你負責閱讀文件並列出重點。"}]' \
+ommd --agents '{"doc-reader":{"description":"只讀文件並摘要","prompt":"你負責閱讀文件並列出重點。"}}' \
   -p "用 doc-reader 代理摘要 docs/ 的內容"
 
-ommd --agents ./agents.json --agents-file -p "用 doc-reader 代理摘要 docs/ 的內容"   # 從檔案載入
+ommd --agents ./agents.json -p "用 doc-reader 代理摘要 docs/ 的內容"   # -p 從檔案載入
 ```
 
-- `--agents` 接受一個 JSON 物件或物件陣列；加上 `--agents-file` 時，`--agents` 的值視為檔案路徑。
-- `name`、`description`、`prompt` 必填。
-- 互動模式與 `-p` 都適用。
+- `--agents` 接受 JSON 物件，鍵為代理名稱、值為定義（與 Claude Code 相同格式）；值不以 `{` 開頭且不可解析為 JSON 時視為檔案路徑（相對路徑以目前目錄解析，錯誤訊息印絕對路徑）。
+- 檔案路徑僅在 `-p` 時接受；互動模式下給檔案路徑會 exit 1，印 `--agents takes a JSON object, or a file path only with --print (-p)...`。
+- `--agents-file` 是 ommd 專屬的非 CC 選項，已棄用：使用時 stderr 印一次 deprecation，下一個 minor 版本移除。
+- 必填欄位：`description`（字串）與 `prompt`（字串，可為空）。其餘欄位依 CC frontmatter 列表（`tools`、`disallowedTools`、`model`、`permissionMode`、`mcpServers`、`hooks`、`maxTurns`、`autoCompactWindow`、`skills`、`initialPrompt`、`memory`、`effort`、`background`、`omitClaudeMd`、`isolation`），型別不符為錯誤。不認得的欄位（`color`、`experimental` 等）靜默忽略。
+- 代理名不得以 `-` 開頭。
+- `--agents` 的定義只存在於本次會話，不寫檔；同名時 `--agents` 優先覆蓋內建代理。
+- 驗證錯誤時 exit 1，stderr 第一行 `Error: Invalid --agents configuration:`，之後每個問題一行 `<名>.<欄位>: Invalid input: expected <型別>, received <型別>`；超過 20 行時印前 20 行並加 `…and N more`。JSON 解析失敗時第二行以 `invalid JSON:` 開頭。
+- `-p` 的 stream-json `system/init` 會以 `agents` 欄位列出所有已登記代理名稱（內建＋自訂）。
+- 舊 ommd 格式（物件陣列，或含 `name` 的單一物件）已棄用：使用時 stderr 印一次 deprecation，exit 0，不登記代理；下一個 minor 版本移除（改為 exit 1）。
+
+- 內建類型：`general-purpose`、`default`、`explorer`、`plan`、`code-review`、`claude-code-guide`。另外，用 `--agents` 載入的自訂類型也會出現在清單中，並且可以建立。
+- 未指定 `subagent_type` 時，預設使用 `general-purpose`（對齊 Claude Code）。
+- 已移除：`fork`、`claude`、`explore`、`statusline-setup`。這些類型原本列在清單上，選了卻會失敗。
+- 指定不存在的類型時，錯誤訊息會列出可用類型，例：`Invalid subagent_type: X. Expected one of [...]`。
 
 #### 用 `tools` 限制子代理可用的工具
 
@@ -1860,7 +1884,7 @@ ommd --background -p "整理 CHANGELOG"
 - `$defaults` 提醒：某類別若未寫入 `"$defaults"`，該類別的內建預設規則不會被採用（只保留該類別自訂規則）。`"$defaults"` 於第一次出現處展開，比對區分大小寫、不去空白。
 - `ommd auto-mode defaults [--label <文字>]`：印出內建預設規則 JSON；`--label` 以不分大小寫的子字串比對過濾規則。
 - `ommd auto-mode critique [--model <模型>]`：請模型評估使用者自訂的規則並給回饋；未指定 `--model` 時用設定的主模型。使用者設定沒有任何 autoMode 規則時只印「無需評估」並結束。這是群組中唯一會呼叫模型 API 的子命令。
-- `ommd auto-mode reset [-y|--yes]`：從可寫入的設定檔（`OMMD_SETTINGS_FILE`，或依序找到的 `ommd.json`／`.claude/settings.json` 等）移除 `autoMode` 區段，恢復內建預設。互動終端機會詢問 `[y/N]`；非互動環境必須加 `-y`，否則拒絕並以非 0 結束。設定檔不存在或沒有 `autoMode` 區段時不做任何變更。寫入採暫存檔＋rename。
+- `ommd auto-mode reset [-y|--yes]`：只從使用者層設定檔（`~/.ommd/settings.*` 優先、`~/.claude/settings.*` 後援；json/yaml/yml）移除 `autoMode` 區段，恢復內建預設。`--settings`（`OMMD_SETTINGS_FILE`）僅在指向使用者層檔案時作為重置目標；managed 與專案層（`ommd.json`、`.claude/settings.json` 等）及非使用者層的 `--settings` 不動。互動終端機會詢問 `[y/N]`；非互動環境必須加 `-y`，否則拒絕並以非 0 結束。設定檔不存在或沒有 `autoMode` 區段時不做任何變更。寫入先全檢查再原子寫入，保留原檔權限與符號連結；YAML 含註解時不改檔，指出路徑並以非 0 結束。
 
 ```bash
 ommd auto-mode config | jq '.allow'
@@ -3104,6 +3128,7 @@ OMMD_MODEL_READ_TIMEOUT_SECS=300 ommd -p "分析這個大型檔案"   # 慢速�
 
 - 等待時顯示原因、秒數與次數，例：`HTTP 429 · retrying in 8s · attempt 5/10`。互動模式顯示在工作中的進度列，`-p` 寫到 stderr，stdout 不受影響。
 - `--output-format stream-json`（v0.11.0 起，D-110）：主對話每次重試前另送一行 `{"type":"system","subtype":"api_retry",…}`，含 `attempt`、`max_retries`、`retry_delay_ms`、`error_status`（沒有 HTTP 回應時為 null）、`error`（`rate_limit`、`overloaded`、`server_error`、`unknown`）、`uuid`、`session_id`。還沒收到回應標頭就讀取逾時時，多一個 `no_response`（`waited_ms`、`retry_wait_ms`）。子代理的重試不送；`text` 與 `json` 輸出不變。
+- `--output-format stream-json`（v0.12.0 起，D-111）：主對話工具執行期間每 30 秒送一則 `tool_progress` 心跳（`heartbeat: true`，`tool_name` 為工具名稱，`tool_use_id` 結尾為 `-heartbeat-N`）；subagent 因 API 錯誤等待重試前送一則不含 `heartbeat` 的 `tool_progress`（含 `subagent_retry`：`agent_id`、`attempt`、`max_retries`、`error_status`、`error_category`）；重試成功後送另一則不含 `subagent_retry` 的 `tool_progress`（恢復）。`text` 與 `json` 輸出不變，不含 `tool_progress`。子代理內部工具不送心跳。心跳間隔可由 `OMMD_TOOL_HEARTBEAT_MS` 環境變數縮短（僅測試用，正式預設 30 秒）。
 - 等待中可隨時中斷：互動模式按 Ctrl+C 或 Esc 回到輸入列；`-p` 收到 SIGINT／SIGTERM 時以非零碼結束。
 - 重試用盡後回報最後一次的錯誤與重試次數，`-p` 結束碼非零。
 - 設有 fallback 模型時，5xx／overloaded 重試 2 次後就切換；429 與連線錯誤不切換。
@@ -3294,6 +3319,18 @@ settings 頂層整數鍵 `cleanupPeriodDays`（預設 30，最小 1），啟動�
 **行為變更：** 原本的通用 `mcp` 工具已移除，`--tools mcp` 仍可輸入但沒有作用。`/mcp` 與 `ommd mcp` 不變。
 
 （對應 SA-305）
+
+### MCP 工具的輸出上限（SA-315）
+
+適用於 v0.12.0 起（尚未出版）。更早的版本把 MCP 工具的全部輸出送給模型。
+
+- **成功**：文字超過 50,000 字元，或估計超過 25,000 tokens 時，完整內容存成檔案，模型收到大小、路徑與開頭 2,000 字元。存檔位置、保留期與讀取權限同「Bash 輸出上限與存檔（SA-314）」。
+- **錯誤**：超過 11,000 字元時只留頭尾各 5,000 字元，不存檔。
+- `structuredContent` 與內嵌資源也計入上限；無法存檔時只給頭尾並註明。
+- 環境變數 `MAX_MCP_OUTPUT_TOKENS` 調整 token 上限；含圖片的結果不受它限制。
+- 工具可在 `_meta` 宣告 `anthropic/maxResultSizeChars`，以該字元數取代上述兩個上限，最多 500,000。
+
+（對應 REQ-294）
 
 ### MCP 伺服器的使用說明（SA-351 / REQ-314）
 
@@ -4729,3 +4766,43 @@ ommd --add-dir ../shared-lib --print "/permissions"       # 列出目前的額�
 - v0.11.0 起，`--background` 與 `--worktree` 併用時也一樣（D-268）。解析後的目錄不存在時會略過並警告。
 
 （對應 SA-015）
+
+## Bash 背景執行（run_in_background，v0.12.0 起，第 1 段）
+
+Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{task_id, output_file}`，不等候命令結束；模型可讀取輸出檔查看進度。輸出（stdout 與 stderr）依到達順序寫入輸出檔。
+
+### 參數
+
+| 參數 | 類型 | 說明 |
+|---|---|---|
+| `run_in_background` | boolean | 為 `true` 時以背景執行，立即回傳 task_id 與輸出檔；不設或為 `false` 維持前景等待。裸模式（`--bare`）不提供此參數，傳入會回錯誤。 |
+| `timeout` | number（毫秒） | 背景時限，僅在 `run_in_background` 時有效。上限 2 小時（7_200_000 ms），超過時截到上限並寫 debug log。前景時限維持 `OMMD_BASH_TIMEOUT_SECS`，行為不變。 |
+
+### 時限語義（只針對背景命令）
+
+- **互動會話**：不設時限（命令可長期在背景執行）。
+- **純文字 `-p`**：預設 10 分鐘（600_000 ms）。
+- **其他無人值守（CI、SDK 等）**：預設 30 分鐘（1_800_000 ms）。
+- 到期時停止整個行程群組（SIGTERM → 寬限 2s → SIGKILL），模型下一次請求附上 `Background command "<description>" was stopped after reaching its background time limit`；沒有 description 時用命令第一行。
+
+### 環境變數
+
+| 環境變數 | 作用 |
+|---|---|
+| `BASH_DEFAULT_TIMEOUT_MS` | 背景預設時限，只能調高；低於預設不生效。無法解析時忽略並寫 debug log。 |
+| `BASH_MAX_TIMEOUT_MS` | 背景時限上限，只能調高。無法解析時忽略並寫 debug log。 |
+
+### 輸出檔
+
+- 有 session 時：`<session_dir>/tasks/<task-id>.out`（目錄 0700、檔案 0600）。
+- 無 session 目錄時：放程序臨時目錄，會話結束時清理。
+- 單一檔案上限 1 GiB，超過時停止該命令並記錄原因，避免寫滿磁碟。
+
+背景命令與前景命令經過相同的 deny／ask／allow、hook、plan 模式與沙箱判定，不得因 `run_in_background` 而放寬。
+
+### 離開時會停止
+
+- 互動迴圈正常離開：停止全部背景任務（含 shell 已結束但同群組仍有孫行程的情況）。
+- 子代理結束（完成／失敗／中斷）：停止該子代理啟動的背景任務；主對話啟動的不受影響。
+- `-p` 印出結果後：等待主對話啟動的背景任務結束或到期，再離開；等待中 Ctrl-C 立即停止全部。
+- ommd 結束（含 Ctrl-C、SIGTERM、SIGHUP）：兜底對各行程群組送 SIGTERM，最多等 2 秒，還在的送 SIGKILL。

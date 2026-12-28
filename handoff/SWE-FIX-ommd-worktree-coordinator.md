@@ -25,3 +25,11 @@
 **Done when:** PR 合入，並貼出上述測試輸出。合入前由 lead 每次派工先手動檢查。
 
 ## Reply
+
+### 處理結果（2026-12-28）
+**Done：** 此單所列 worktree 佔用檢查已透過 PR #925（`pr/swe-fix-ommd-worktree`，head `4d3586ceb`）實作並重推：
+- `scripts/py/wt_in_use.py` 共用 worktree-佔用檢查（rc 0＝佔用、rc 1＝可用），供 `swe-fix-start.sh` 與 `hooks/herdr-prompt-guard.sh` 呼叫；
+- `swe-fix-start.sh` 算出 `wt` 之後、取號之前呼叫 `wt_in_use.py`，rc 0 時印 `SWE-FIX SKIP <原因>` 並 exit 0，swe-ommd 佔用時額外以 `swe_fix_notify_ommd.py` 通知其 pane（ dedup 標記 `$COORD/.pump/.swe-fix-ommd-notified-<id>`，同一份退回檔只通知一次）；
+- `herdr-prompt-guard.sh` `tab:create` 分支在 `check_slot` 之後呼叫 `check_wt_in_use`，wt-in-use 時 `deny`；
+- `scripts/tests/test_wt_in_use.py` 5 OK、bash_lint OK、bash -n OK。
+等待 推進器 10b-pr 審查 PR #925 新 head，PASS+auto 後由 platform `pr-merge.sh` 合入；合入前由 lead 每次派工先手動檢查。coordinator 不自行 gh pr merge。

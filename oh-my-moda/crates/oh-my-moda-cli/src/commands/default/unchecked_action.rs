@@ -7,11 +7,12 @@
 
 use oh_my_moda_agent::terminal_text::for_stdout;
 use oh_my_moda_agent::unchecked_action;
+use oh_my_moda_agent::tool::bash::tasks;
 use serde_json::Value;
 use std::io::{self, Write};
 
 /// 輸出成功回答或無法核實的失敗結果後結束行程。
-pub(super) fn finish(output_format: &str, answer: &str, make_result: &dyn Fn(bool, &str, &str) -> Value) -> ! {
+pub(super) async fn finish(output_format: &str, answer: &str, make_result: &dyn Fn(bool, &str, &str) -> Value) -> ! {
     let failure = unchecked_action::take_failure();
     match (output_format, &failure) {
         ("json" | "stream-json", Some(action)) => {
@@ -27,5 +28,8 @@ pub(super) fn finish(output_format: &str, answer: &str, make_result: &dyn Fn(boo
         (_, None) => println!("{}", for_stdout(answer)),
     }
     let _ = io::stdout().flush();
+    // SA-191：等待 Starter::Main 的背景任務結束或到期，再離開（避免孤兒行程）。
+    // 到期由 monitor_child 處理；等不到失敗路徑維持 exit(1)，由 atexit 兜底停止。
+    tasks::wait_main_background_tasks().await;
     std::process::exit(if failure.is_some() { 1 } else { 0 });
 }

@@ -1,6 +1,7 @@
 use oh_my_moda_model::traits::{Model, Generation, ToolCall};
 use crate::tool::Tool;
 use crate::plan_mode::PlanModeState;
+use crate::tool::bash::tasks::{self, Status};
 mod accepted_program_gate;
 mod auto_gate;
 mod block_gate;
@@ -17,6 +18,7 @@ mod loop_guard;
 mod max_turns;
 mod mcp_alias;
 mod mcp_refresh;
+mod mention_files;
 mod merge_args;
 mod pre_tool_hook;
 mod prompt_answer;
@@ -30,6 +32,7 @@ mod terminal_prompt;
 mod tool_call;
 mod tool_error;
 mod tool_permission;
+mod tool_progress;
 mod updated_input;
 mod user_messages;
 pub use user_messages::MidTurnInbox;
@@ -72,6 +75,8 @@ pub struct AgenticLoop {
     pub history_recorder: Option<crate::history::HistoryRecorder>,
     /// 同一回合中排在 `prompt` 之前的使用者訊息（D-198）；回合開始時取走。
     pub earlier_prompts: Vec<String>,
+    /// 附上訊息以 `@路徑` 引用的檔案。只用於使用者的訊息；子代理的提示由模型產生，不展開。
+    pub expand_mentions: bool,
     /// SA-012: optional sink for stream-json events. When set, the loop emits
     /// `assistant` / `user` events (and `stream_event` wrappers when
     /// `include_partial_messages` is set) as it progresses.
@@ -129,6 +134,7 @@ impl AgenticLoop {
             history: Vec::new(),
             history_recorder: None,
             earlier_prompts: Vec::new(),
+            expand_mentions: false,
             event_sink: None,
             include_partial_messages: false,
             event_model: None,
@@ -147,6 +153,11 @@ impl AgenticLoop {
     /// Override the session id (e.g. CLI-provided id for output events).
     pub fn set_session_id(&mut self, session_id: String) {
         self.session_id = session_id;
+    }
+
+    /// 回傳目前 session id，供子代理工具（AgentTool）寫入 tool_progress 事件。
+    pub(crate) fn session_id(&self) -> &str {
+        &self.session_id
     }
     /// 工具事件與 spinner 是否顯示在終端（互動模式且未被子代理抑制）。
     pub(crate) fn tool_events_visible(&self) -> bool {
@@ -176,7 +187,7 @@ impl AgenticLoop {
             messages.extend(std::mem::take(&mut self.history));
         }
 
-        self.start_user_turn(&mut messages, prompt);
+        self.start_user_turn(&mut messages, prompt).await?;
 
         // REQ-196: turn limit (--max-turns > OMMD_MAX_ITERATIONS > mode default)
         // plus no-progress detection via LoopGuard.
@@ -192,6 +203,8 @@ impl AgenticLoop {
             if guard.limit_reached(turn) {
                 return Err(self.stop_at_turn_limit(&mut messages, &mut turn_fallback, &guard, turn).await);
             }
+            // SA-191：將到期/停止的背景任務訊息以 user 訊息注入下一次模型請求（lead 督導 A）。
+            self.inject_stopped_background_messages(&mut messages);
             // Format messages for the model API
             let formatted_prompt = self.next_request(&mut messages);
             let tool_definitions = debug_tools::announce(self.refreshed_tool_definitions().await);
@@ -244,31 +257,78 @@ impl AgenticLoop {
                 self.push_mid_turn_messages(&mut messages);
             } else {
                 // No tool calls, we assume the model has returned a final answer.
-                let _hook_cwd = crate::exec_cwd::current().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
-                match self.hooks.run_stop(&self.session_id, &_hook_cwd, self.scratchpad_dir.as_deref()).await {
-                    StopDecision::Block(reason) => {
-                        if stop_blocks >= 2 {
-                            eprintln!(
-                                "warning: Stop hook blocked the stop {} times (limit 2); forcing stop",
-                                stop_blocks + 1
-                            );
-                            self.record_assistant(&generation);
-                            return Ok(generation.text);
-                        }
-                        stop_blocks += 1;
-                        messages.push(Generation {
-        thinking: Vec::new(), usage: None,
-                            text: reason,
-                            tool_calls: Vec::new(),
-                        });
-                        continue;
-                    }
-                    StopDecision::Allow => {
-                        self.record_assistant(&generation);
-                        return Ok(generation.text);
-                    }
+                if self.handle_stop_hook(&generation, &mut messages, &mut stop_blocks, turn).await? {
+                    continue;
                 }
+                self.record_assistant(&generation);
+                return Ok(generation.text);
             }
+        }
+    }
+
+    /// SA-191：將到期/停止的背景任務以 user 訊息注入下一次模型請求（lead 督導 A）。
+    /// 只注入 starter 等於目前啟動者的項目（lead 督導 A-4）。
+    fn inject_stopped_background_messages(&mut self, messages: &mut Vec<Generation>) {
+        let current = tasks::current_starter();
+        for entry in tasks::list() {
+            if entry.starter != current {
+                continue;
+            }
+            if matches!(entry.status, Status::Stopped) && !entry.notified {
+                let desc = entry
+                    .description
+                    .as_deref()
+                    .unwrap_or_else(|| entry.command.lines().next().unwrap_or(""));
+                let text = match &entry.stop_reason {
+                    Some(reason) => reason.message(&desc),
+                    None => format!("Background command \"{desc}\" was stopped"),
+                };
+                messages.push(Generation {
+                    thinking: Vec::new(),
+                    usage: None,
+                    text,
+                    tool_calls: Vec::new(),
+                });
+                tasks::mark_notified(&entry.task_id);
+            }
+        }
+    }
+
+    /// 執行 Stop hook；若阻擋（Block）則將原因寫入 messages 並繼續下一輪，
+    /// 最多阻擋 2 次後強制停止（Handoff 上限）。回傳 true 表示應 continue。
+    async fn handle_stop_hook(
+        &mut self,
+        generation: &Generation,
+        messages: &mut Vec<Generation>,
+        stop_blocks: &mut u32,
+        _turn: u32,
+    ) -> Result<bool, anyhow::Error> {
+        let _hook_cwd = crate::exec_cwd::current()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        match self
+            .hooks
+            .run_stop(&self.session_id, &_hook_cwd, self.scratchpad_dir.as_deref())
+            .await
+        {
+            StopDecision::Block(reason) => {
+                if *stop_blocks >= 2 {
+                    eprintln!(
+                        "warning: Stop hook blocked the stop {} times (limit 2); forcing stop",
+                        *stop_blocks + 1
+                    );
+                    return Ok(false);
+                }
+                *stop_blocks += 1;
+                messages.push(Generation {
+                    thinking: Vec::new(),
+                    usage: None,
+                    text: reason,
+                    tool_calls: Vec::new(),
+                });
+                Ok(true)
+            }
+            StopDecision::Allow => Ok(false),
         }
     }
 }

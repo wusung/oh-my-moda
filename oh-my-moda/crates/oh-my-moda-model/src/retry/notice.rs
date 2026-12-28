@@ -42,14 +42,27 @@ impl RetryNotice {
 type Notifier = Box<dyn Fn(&RetryNotice) + Send + Sync>;
 
 static NOTIFIER: OnceLock<Notifier> = OnceLock::new();
+static RECOVERY_NOTIFIER: OnceLock<Notifier> = OnceLock::new();
 
 /// 登記本程序的重試提示回呼（主對話、subagent 與輔助呼叫共用）；只有第一次登記有效。
 pub fn set_notifier(notifier: impl Fn(&RetryNotice) + Send + Sync + 'static) {
     let _ = NOTIFIER.set(Box::new(notifier));
 }
 
+/// 登記重試成功後的恢復回呼；只有第一次登記有效。
+pub fn set_recovery_notifier(notifier: impl Fn(&RetryNotice) + Send + Sync + 'static) {
+    let _ = RECOVERY_NOTIFIER.set(Box::new(notifier));
+}
+
 pub(super) fn send(notice: &RetryNotice) {
     if let Some(notifier) = NOTIFIER.get() {
+        notifier(notice);
+    }
+}
+
+/// 重試成功後送出恢復通知（僅在有登記回呼時呼叫）。
+pub(super) fn send_recovery(notice: &RetryNotice) {
+    if let Some(notifier) = RECOVERY_NOTIFIER.get() {
         notifier(notice);
     }
 }

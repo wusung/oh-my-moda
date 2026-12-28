@@ -464,6 +464,10 @@ impl Agent {
         }
         let parent = parent_tool_use_id.clone();
         exec_agent.event_sink = std::sync::Mutex::new(Some(Box::new(move |event: serde_json::Value| {
+            // D-111：subagent 內部的工具不送心跳。
+            if event.get("type").and_then(|t| t.as_str()) == Some("tool_progress") {
+                return;
+            }
             let mut event = event;
             if let Some(msg) = event.get_mut("message") {
                 msg["parent_tool_use_id"] = serde_json::json!(parent);
@@ -630,12 +634,22 @@ impl Agent {
 
     /// Run the agentic loop until the model returns a final answer.
     pub async fn run(&self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
-        self.run_messages(vec![prompt], arguments).await
+        self.run_prompts(vec![prompt], arguments, false).await
     }
 
     /// 同 [`Self::run`]，一個回合可含多則使用者訊息（D-198）：各自存進會話紀錄，
-    /// 請求中為同一則 user 訊息的獨立文字區塊。
+    /// 請求中為同一則 user 訊息的獨立文字區塊。訊息中的 `@路徑` 會附上檔案（REQ-301）。
     pub async fn run_messages(&self, prompts: Vec<String>, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
+        self.run_prompts(prompts, arguments, true).await
+    }
+
+    /// 同 [`Self::run_messages`]；`expand_mentions` 為否時不展開 `@路徑`，用於模型產生的提示。
+    pub async fn run_prompts(
+        &self,
+        prompts: Vec<String>,
+        arguments: Option<serde_json::Value>,
+        expand_mentions: bool,
+    ) -> Result<String, anyhow::Error> {
         // REQ-197-01：session scratchpad 目錄。
         // 若 session 啟動時已由呼叫方建立（self.scratchpad_dir 已設，session-id 與
         // ~/.moda/sessions/<id> 一致），直接沿用；否則（直接呼叫 Agent::run 的情境）
@@ -682,6 +696,7 @@ impl Agent {
         let mut prompts = prompts;
         let last = prompts.pop().unwrap_or_default();
         loop_.earlier_prompts = prompts;
+        loop_.expand_mentions = expand_mentions;
         let result = self.with_output_context(crate::tool_render::turn(self.render_tool_events, loop_.run(last, arguments))).await;
         // SA-046: auto-capture key decisions from this run into the project memory.
         // Failures here must never fail the run itself.

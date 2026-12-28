@@ -15,10 +15,26 @@ static WAITING: Mutex<Option<(RetryNotice, Instant)>> = Mutex::new(None);
 /// 登記重試提示的顯示；程序啟動時呼叫一次。
 pub fn install() {
     retry::set_notifier(show);
+    retry::set_recovery_notifier(recover);
+}
+
+/// 子代理重試成功後送出恢復事件，並重設 `retried` 旗標，以便後續重試可再發出恢復。
+/// 僅在確實有過重試（`retried == true`）時才送，避免首次就成功時誤送。
+fn recover(_notice: &RetryNotice) {
+    if let Some(ctx) = crate::retry_event::subagent_ctx() {
+        if ctx.retried.load(Ordering::Relaxed) {
+            crate::retry_event::emit_subagent_recovered(&ctx);
+            ctx.retried.store(false, Ordering::Relaxed);
+        }
+    }
 }
 
 fn show(notice: &RetryNotice) {
     crate::retry_event::emit(notice);
+    // D-111：子代理重試時送出 `tool_progress`（含 `subagent_retry`）。
+    if let Some(ctx) = crate::retry_event::subagent_ctx() {
+        crate::retry_event::emit_subagent_retry(notice, &ctx);
+    }
     if PROGRESS_LINES.load(Ordering::SeqCst) == 0 {
         oh_my_moda_config::terminal_output::print(|| eprintln!("ommd: {}", notice.line(notice.delay)));
         return;

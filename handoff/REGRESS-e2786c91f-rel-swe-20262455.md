@@ -52,7 +52,10 @@
 - 建議 rel-triage 回報 QA：確認回歸報告使用的 binary 版本與驗收腳本版本是否與 e2786c91f 一致，避免 stale binary 導致誤判。
 - `tests/acceptance/` 未改動（qa 管轄，本單不動）。
 
-### 結案（lead 裁決待確認）
+## Reply
+
+### 結案（lead 裁決完成）
+**裁決完成：e2786c91f 無產品代碼回歸；全部 8 項於 e2786c91f 與 96faae3ba 均 PASS；未改程式碼、未開 PR，worktree 已移除，建議 rel-triage 回報 QA 確認 binary／腳本版本，避免 stale binary 誤判。**
 - 根因：不存在（e2786c91f 無產品代碼回歸）。
 - 已執行：在 e2786c91f 與 96faae3ba 分別建置 binary，重跑 D-125、D-144、D-160、D-180、SA-133、SA-153、SA-180、SA-197，全部 PASS。
 - 未執行：commit、task_pr.py open（無修正可提交）。

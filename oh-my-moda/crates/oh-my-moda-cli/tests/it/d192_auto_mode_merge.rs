@@ -168,3 +168,17 @@ fn critique_without_custom_rules_sends_nothing() {
         assert_eq!(seen, "");
     }
 }
+
+/// T8（AC-067-13）：使用者層 `[U1]`、專案檔 `["$defaults","P1"]` → `auto-mode config` 的 `allow` 只有 U1。
+/// 專案層的 autoMode 不被採用（project_auto_mode::strip），只保留使用者層。
+#[test]
+fn t8_user_layer_allow_only() {
+    crate::isolated::isolated!();
+    let mut sb = Sandbox::new();
+    sb.write("home/.ommd/settings.json", &layer("allow", json!(["U1"])));
+    sb.write("proj/ommd.json", &layer("allow", json!(["$defaults", "P1"])));
+    let run = sb.run(&["auto-mode", "config"]);
+    assert!(run.ok, "{}", run.all());
+    let value: Value = serde_json::from_str(&run.stdout).unwrap();
+    assert_eq!(value["allow"], json!(["U1"]), "{}", run.all());
+}
