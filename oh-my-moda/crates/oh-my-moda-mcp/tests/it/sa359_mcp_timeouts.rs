@@ -5,6 +5,7 @@ use super::sa359_mcp_http::{mcp, read_req, Req, Resp, Stub};
 use oh_my_moda_config::mcp::McpConfig;
 use oh_my_moda_mcp::{McpClient, McpTimeouts};
 use serde_json::{json, Value};
+use std::future::Future;
 use std::io::Write;
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
@@ -212,4 +213,44 @@ fn idle_limit_is_read_from_the_environment() {
     assert_eq!(idle(Some("4000")), Some(Duration::from_millis(4000)));
     assert_eq!(idle(Some("abc")), Some(Duration::from_secs(300)));
     assert_eq!(McpTimeouts::from_lookup(|_| None).idle, Some(Duration::from_secs(300)));
+}
+
+/// 伺服器 `timeout`（5 秒）比閒置上限（1 秒）長：閒置上限改用 `timeout`，2 秒後才回應仍成功（FR-319-09）。
+#[tokio::test]
+async fn idle_limit_is_raised_to_a_longer_server_timeout() {
+    let stub = Stub::start(slow_call(2));
+    let client = connect_timed(json!({"type": "http", "url": stub.url("/mcp"), "timeout": 5000}), limits(600_000, Some(1000))).await;
+    let out = client.call_tool("echo", json!({})).await.expect("閒置上限應改用 timeout 的 5 秒");
+    assert_eq!(out["content"][0]["text"], "hi");
+}
+
+/// 呼叫已開始、shutdown 之後直接丟棄（不再輪詢）：不送取消（NFR-319-04）。
+#[tokio::test]
+async fn shutdown_then_drop_of_a_started_call_sends_no_cancel() {
+    let stub = Stub::start(slow_call(30));
+    let client = connect_timed(json!({"type": "http", "url": stub.url("/mcp")}), limits(600_000, None)).await;
+    let mut call = Box::pin(client.call_tool("echo", json!({})));
+    // 只輪詢一次：請求已送出並註冊 shutdown 的喚醒。
+    std::future::poll_fn(|cx| {
+        let _ = call.as_mut().poll(cx);
+        std::task::Poll::Ready(())
+    })
+    .await;
+    client.shutdown().await;
+    drop(call);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(stub.count("notifications/cancelled"), 0, "shutdown 後丟棄不得送取消");
+}
+
+/// stdio 的工具逾時也要說明結果不明，並寫出 `timeout` 設定為來源（FR-319-10、裁決 3）。
+#[tokio::test]
+async fn stdio_tool_timeout_names_the_outcome_and_the_server_setting() {
+    const FAKE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/fake_mcp_server.py");
+    let entry = json!({"command": "python3", "args": ["-I", FAKE, "normal"], "timeout": 1000});
+    let client = connect_timed(entry, limits(600_000, None)).await;
+    let started = Instant::now();
+    let err = client.call_tool("sleep", json!({})).await.unwrap_err().to_string();
+    assert!(started.elapsed() < Duration::from_millis(3000), "{:?}", started.elapsed());
+    assert!(err.contains("timed out after 1000 ms") && err.contains("the server's 'timeout' setting"), "{err}");
+    assert!(err.contains("outcome is unknown"), "{err}");
 }

@@ -52,7 +52,7 @@ pub(crate) async fn run(name: String) -> Result<()> {
     if !broken_files.is_empty() {
         println!("  健康檢查：{NOT_CHECKED}");
     } else if cfg.approved {
-        let health = check(&server.expanded).await;
+        let health = check(&name, cfg).await;
         let (mark, server_message) = render_health(&health);
         println!("  健康檢查：{mark}");
         if let Some(msg) = server_message {

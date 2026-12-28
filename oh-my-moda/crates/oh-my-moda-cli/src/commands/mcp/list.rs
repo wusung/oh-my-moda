@@ -49,7 +49,7 @@ pub(crate) async fn run() -> Result<()> {
         }
         // FR-066-06：已核准伺服器必須執行健康檢查；NFR-066-03：逾時上限 5 秒，逾時顯示不可達而不阻塞整個命令。
         // REQ-122：JSON-RPC 錯誤時「Server message」列僅在單一伺服器頁面（get）顯示；list 僅標示健檢結果。
-        let health = check(&server.expanded).await;
+        let health = check(name, cfg).await;
         let (mark, _server_message) = render_health(&health);
         println!("{:<28} 健康檢查：{}", "", mark);
     }

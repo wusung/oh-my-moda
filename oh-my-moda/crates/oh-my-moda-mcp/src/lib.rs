@@ -14,6 +14,7 @@ mod client;
 mod connection;
 mod events;
 mod http;
+mod outcome;
 mod paging;
 mod pool;
 mod reader;

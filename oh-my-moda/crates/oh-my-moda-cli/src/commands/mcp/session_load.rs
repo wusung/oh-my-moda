@@ -124,7 +124,7 @@ pub(crate) fn load_scoped(
         let Some(entry) = to_entry(&cfg) else { continue };
         let origin = if cfg.from_old_file { OLD_FILE_LABEL.to_string() } else { scope_location(scope, cwd) };
         // 政策比對與連線使用同一份展開結果（REQ-299 FR-299-06）。
-        let server = McpServer::new(entry, &vars, origin);
+        let server = McpServer::new(&name, entry, &vars, origin);
         if denied.hide_and_log(&name, server.expanded()) {
             servers.remove(&name);
         } else {
@@ -189,7 +189,7 @@ fn approve_project(
     loaded
 }
 
-fn to_entry(cfg: &McpServerConfig) -> Option<McpServerEntry> {
+pub(crate) fn to_entry(cfg: &McpServerConfig) -> Option<McpServerEntry> {
     if cfg.command.is_none() && cfg.url.is_none() {
         return None;
     }
@@ -202,7 +202,7 @@ fn to_entry(cfg: &McpServerConfig) -> Option<McpServerEntry> {
         url: cfg.url.clone(),
         headers: cfg.headers.clone(),
         allowed_commands: Vec::new(),
-        timeout: None,
+        timeout: cfg.timeout.clone(),
     })
 }
 

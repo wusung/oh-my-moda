@@ -68,8 +68,13 @@ pub struct McpServer {
 }
 
 impl McpServer {
-    /// `origin` names the configuration file in warnings.
-    pub fn new(entry: McpServerEntry, vars: &dyn VarSource, origin: impl Into<String>) -> Self {
+    /// `name` is the server's name and `origin` the configuration file, both used in warnings.
+    /// 無效的 `timeout` 在這裡警告一次（所有載入路徑都經過這裡，FR-319-09）。
+    pub fn new(name: &str, entry: McpServerEntry, vars: &dyn VarSource, origin: impl Into<String>) -> Self {
+        let origin = origin.into();
+        if let Some(Err(reason)) = entry.timeout.as_ref().map(parse_timeout_ms) {
+            warn_timeout_once(name, &origin, reason);
+        }
         let raw = RawServer {
             kind: entry.kind.as_deref().or(entry.legacy_kind.as_deref()).unwrap_or_default(),
             command: entry.command.as_deref(),
@@ -79,7 +84,7 @@ impl McpServer {
             headers: &entry.headers,
         };
         let expanded = raw.expand(vars);
-        Self { entry, expanded, origin: origin.into() }
+        Self { entry, expanded, origin }
     }
 
     /// The configuration as written; the only form that may be displayed.
@@ -162,13 +167,12 @@ impl McpConfig {
                     name
                 );
             }
-            // 無效的 timeout 只忽略並警告，伺服器照常載入（REQ-319 FR-319-09）。
-            if let Some(Err(reason)) = entry.timeout.as_ref().map(parse_timeout_ms) {
-                warn_timeout_once(name, origin, reason);
-            }
         }
         let vars = server_vars();
-        let servers = raw.mcp_servers.into_iter().map(|(name, entry)| (name, McpServer::new(entry, &vars, origin)));
+        let servers = raw.mcp_servers.into_iter().map(|(name, entry)| {
+            let server = McpServer::new(&name, entry, &vars, origin);
+            (name, server)
+        });
         Ok(Self { servers: servers.collect() })
     }
 
