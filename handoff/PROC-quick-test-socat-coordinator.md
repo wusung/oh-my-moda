@@ -17,3 +17,13 @@
 3. 驗證：以 main 執行 `quick_test.py test oh-my-moda-cli d267_`，4 個測試中的 3 個 `d267_` 須通過。
 
 ## Reply
+
+### 處理結果（2026-12-29）
+
+**Done：** 已將 `/home/ubuntu/Workspace/oh-my-moda/.github/workflows/quick-test.yml` 比照 `ci.yml`（第 115～138 行）補齊沙箱工具：
+- 新增 `sandbox tools` 步驟，安裝映像缺少的 `bubblewrap`、`socat`、`tmux`（先以 `command -v` 檢查，缺少才 apt install，省時間）。
+- bwrap 自我檢查通過後設 `OMMD_TEST_REQUIRE_BWRAP=1`；失敗時僅發 `::warning`、不設變數（沙箱測試 SKIP，由「skipped tests」步驟列出），行為與 `ci.yml` 一致。
+
+此修改可消除 SA-348（run 52365603566／52366310053，4 個既有測試因「找不到 socat」失敗）與 SA-191（run 52365145154 G2 沙箱測試印出 `SKIPPED（未驗證）`）的誤判與略過。
+
+**未由 coordinator 執行（驗證）：** 第 3 點「以 main 執行 `quick_test.py test oh-my-moda-cli d267_`，4 個測試中的 3 個 `d267_` 須通過」需由 SA-348／SA-191 等相關任務的 swe 在 GitHub Actions 上執行並回報；coordinator 不直接執行 GitHub Actions 測試。
