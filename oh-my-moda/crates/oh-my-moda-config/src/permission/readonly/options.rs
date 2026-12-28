@@ -27,11 +27,23 @@ pub(super) struct Spec {
     pub long_files: &'static [&'static str],
     /// 不是空的：第一個引數是樣式，除非出現其中一個選項。
     pub pattern: &'static [&'static str],
+    /// 為真時，必須帶值的長選項只接受 `--名稱=值`；`--名稱 值` 的下一個引數會變成值，git 的 `--format --output=z` 因此會寫檔。
+    pub joined: bool,
 }
 
 impl Spec {
-    pub const NONE: Spec =
-        Spec { flags: "", values: "", attached: "", files: "", digits: false, long: &[], long_values: &[], long_files: &[], pattern: &[] };
+    pub const NONE: Spec = Spec {
+        flags: "",
+        values: "",
+        attached: "",
+        files: "",
+        digits: false,
+        long: &[],
+        long_values: &[],
+        long_files: &[],
+        pattern: &[],
+        joined: false,
+    };
 }
 
 #[derive(Debug, Default)]
@@ -73,8 +85,11 @@ pub(super) fn parse(args: &[ShellWord], spec: &Spec) -> Checked<Parsed> {
                 None => (long, None),
             };
             if spec.long_values.contains(&name) || spec.long_files.contains(&name) {
-                // 必須帶值的長選項只接受 `--名稱=值`；`--名稱 值` 會讓下一個引數變成值（`git log --format --output=z` 會寫檔）
-                let value = value.ok_or_else(unknown)?;
+                let value = match value {
+                    Some(value) => value,
+                    None if spec.joined => return Err(unknown()),
+                    None => rest.next().cloned().ok_or_else(unknown)?,
+                };
                 fixed(&value)?;
                 p.paths.extend(spec.long_files.contains(&name).then_some(value));
             } else if !spec.long.contains(&name) {
@@ -105,6 +120,8 @@ pub(super) fn parse(args: &[ShellWord], spec: &Spec) -> Checked<Parsed> {
     }
     if !spec.pattern.is_empty() && !p.has(spec.pattern) && !p.operands.is_empty() {
         fixed(&p.operands.remove(0))?;
+        // 樣式不是運算元，之後的 `--` 位置也跟著前移
+        p.dashes = p.dashes.map(|n| n.saturating_sub(1));
     }
     Ok(p)
 }
@@ -113,3 +130,6 @@ pub(super) fn parse(args: &[ShellWord], spec: &Spec) -> Checked<Parsed> {
 fn fixed(word: &ShellWord) -> Checked {
     if word.is_wild() { Err(format!("unquoted wildcard in {}, which is not a file argument", word.text())) } else { Ok(()) }
 }
+
+#[cfg(test)]
+mod tests;

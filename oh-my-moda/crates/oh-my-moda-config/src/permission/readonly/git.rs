@@ -8,7 +8,7 @@ use super::Checked;
 use crate::bash_script::ShellWord;
 
 /// `git status` 的選項（REQ-304「git 清單」）。
-const STATUS: Spec = Spec { flags: "sb", long: &["short", "porcelain", "ignored"], ..Spec::NONE };
+const STATUS: Spec = Spec { flags: "sb", long: &["short", "porcelain", "ignored"], joined: true, ..Spec::NONE };
 
 /// 行程環境中允許的 `GIT_` 變數；其餘會改變執行的程式或 repo（`GIT_DIR`、`GIT_EXTERNAL_DIFF`…）一律拒絕。
 const GIT_ENV: &[&str] = &["GIT_ASKPASS", "GIT_EDITOR", "GIT_OPTIONAL_LOCKS", "GIT_PAGER", "GIT_SEQUENCE_EDITOR", "GIT_TERMINAL_PROMPT"];

@@ -108,6 +108,12 @@ fn git_other_subcommands_still_asks() {
     Fx::new().asks(&["git log", "git diff", "git ls-remote", "git -C . status", "git --no-pager status"]);
 }
 
+/// 共用的選項解析不能因 git 的 `=` 限制而退步：以 `--名稱 值` 取值的既有命令仍放行。
+#[test]
+fn long_value_with_separate_argument_still_read_only() {
+    Fx::new().read_only(&["head --lines 5 a.txt", "grep --max-count 3 L1 a.txt", "cut --fields 1 a.txt"]);
+}
+
 #[test]
 fn ac_304_18_grep_options() {
     let fx = Fx::new();
