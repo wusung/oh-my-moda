@@ -427,7 +427,22 @@ expect deny "有 Redo 待派時不能開最後一個名額" $HP "$(bj 'herdr tab
 why "理由列出保留的 Redo" "保留給待處理的 Redo SA-77"
 set_tabs wD:t1=lead wD:t9=swe-ommd
 expect allow "有 Redo 待派，但不是最後一個名額" $HP "$(bj 'herdr tab create --workspace wD --label swe-8')" $ME
+# HOOK-redo-next-empty-cache：check_cap 快取行為（swe=1，上限 2，最後一格；backlog 有 SA-77 Redo）
+set_tabs wD:t1=lead wD:t5=swe-5 wD:t9=swe-ommd
+mkdir -p "$R/docs/coordination/.pump"
+# 快取有效且為空（時間＋空值），不呼叫 redo_next → 允許開最後一格
+printf '%s %s\n' "$(date +%s) " > "$R/docs/coordination/.pump/redo-next.ts"
+expect allow "快取有效且為空，不呼叫 redo_next，允許開 tab" $HP "$(bj 'herdr tab create --workspace wD --label swe-8')" $ME
+# 快取有效且有 Redo SA-77 → 擋下最後一格（保留給待處理 Redo）
+printf '%s SA-77\n' "$(date +%s)" > "$R/docs/coordination/.pump/redo-next.ts"
+expect deny "快取有效且有 Redo，擋下最後一個名額" $HP "$(bj 'herdr tab create --workspace wD --label swe-8')" $ME
+why "理由列出保留的 Redo" "保留給待處理的 Redo SA-77"
 cp "$T/backlog.keep" "$R/oh-my-moda/docs/requirements/backlog.md"
+# 快取過期（時間超過 300 秒）→ 重算 redo_next，backlog 無 Redo → 允許
+printf '%d ' "$(( $(date +%s) - 400 ))" > "$R/docs/coordination/.pump/redo-next.ts"
+expect allow "快取過期，重算 redo_next，無 Redo，允許開 tab" $HP "$(bj 'herdr tab create --workspace wD --label swe-8')" $ME
+rm -f "$R/docs/coordination/.pump/redo-next.ts"
+# swe 編號撞號（2026-12-19：triage 手開 swe-20261768 撞 SA-089 的 tab／分支 → ORPHAN；scripts/py/swe_tab_label.py）
 # swe 編號撞號（2026-12-19：triage 手開 swe-20261768 撞 SA-089 的 tab／分支 → ORPHAN；scripts/py/swe_tab_label.py）
 set_tabs wD:t1=lead wD:t6=swe-6 wD:t9=swe-ommd
 expect deny "tab create 編號與開著的 tab 相同（swe-6）" $HP "$(bj 'herdr tab create --workspace wD --label swe-6 --cwd /tmp')" $ME
