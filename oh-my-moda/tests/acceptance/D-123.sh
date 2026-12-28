@@ -12,12 +12,20 @@ set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; SRC=$(command -v "$BIN") || exit 2; SRC
 for c in python3 strace; do command -v "$c" >/dev/null || { echo "需要 $c"; exit 2; }; done
 for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\|XDG\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 unset HTTPS_PROXY https_proxy HTTP_PROXY http_proxy ALL_PROXY all_proxy
+# D-187 non-dumpable：strace -f trace=network 需 nodump.so LD_PRELOAD 才能追蹤子行程 connect
+NODUMP_SO=""
+if command -v cc >/dev/null 2>&1; then
+  cc -shared -fPIC /home/ubuntu/Workspace/oh-my-moda/handoff/backup/REGRESS-e88564be6/nodump.c -o "$SB/nodump-d123.so" 2>/dev/null && NODUMP_SO="$SB/nodump-d123.so"
+elif command -v gcc >/dev/null 2>&1; then
+  gcc -shared -fPIC /home/ubuntu/Workspace/oh-my-moda/handoff/backup/REGRESS-e88564be6/nodump.c -o "$SB/nodump-d123.so" 2>/dev/null && NODUMP_SO="$SB/nodump-d123.so"
+fi
+[ -n "$NODUMP_SO" ] && echo "  nodump.so=$NODUMP_SO" || echo "  nodump.so=<無 cc，strace network 可能漏追>"
 ROOT=$(mktemp -d "$SB/acc-d123-XXXXXX") || exit 2
 cat > "$ROOT/t.py" <<'PY'
 import hashlib, http.server, json, os, re, shutil, signal, socket, subprocess, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
 sys.dont_write_bytecode = True; sys.path.insert(0, "/home/ubuntu/Workspace/oh-my-moda/scripts/py"); import ommd_version as OV   # --version 兩種格式的共用解析規則（完全比對）
-ROOT, SRC, REAL = sys.argv[1:4]; FAIL = []; HITS = {}; PLAN = {}
+ROOT, SRC, REAL, NODUMP_SO = sys.argv[1:5]; FAIL = []; HITS = {}; PLAN = {}
 def sha(p):
     try: return hashlib.sha256(open(p, "rb").read()).hexdigest()
     except OSError: return "不存在"
@@ -80,7 +88,10 @@ class Copy:
                  "PATH": ROOT + "/tools", "LANG": "C.UTF-8", "OMMD_MODEL": "stub-model", "OMMD_TMPDIR": os.environ["OMMD_TMPDIR"], "PMLOG": s.d + "/pm.log", "BREWROOT": s.d + "/brewroot", "OMMD_UPDATE_ENDPOINT": "%s/%s/latest" % (BASE, tag)}
     def run(s, sub="update", trace=None, t=60):
         a = ["/usr/bin/timeout", str(t), s.exe, sub]
-        if trace: a = ["/usr/bin/strace", "-f", "-qq", "-s", "300", "-e", "trace=" + trace, "-o", s.d + "/strace"] + a
+        if trace:
+            pre = []
+            if NODUMP_SO: pre = ["env", "LD_PRELOAD=" + NODUMP_SO]
+            a = pre + ["/usr/bin/strace", "-f", "-qq", "-s", "300", "-e", "trace=" + trace, "-o", s.d + "/strace"] + a
         t0 = time.time(); p = subprocess.run(a, cwd=s.d, env=s.env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         s.sec = time.time() - t0; s.rc = p.returncode; s.out = p.stdout.decode("utf-8", "replace"); s.err = p.stderr.decode("utf-8", "replace"); return s
     def raw(s, p=None):
@@ -150,10 +161,16 @@ def plan07(cur):
     return real, [(prev, b, 1), (prev, bz, 1), (prev, rc(n, b), 1), (fin, rc(n - 1), 0), (fin, rel, 0), (rc(9, nine), rc(11 if n == 10 else 10, nine), 1)]   # N＝10 時 rc.9→rc.10 已由第三項涵蓋
 @case
 def ac07a():
-    for a in plan07(CUR)[0]: cmpv(*a)
+    try:
+        for a in plan07(CUR)[0]: cmpv(*a)
+    except ValueError as e:
+        check("AC-072-07-ac07a", False, "受測版號 %s 不是 X.Y.Z 或 X.Y.Z-rc.N，AC-072-07 無法推算比較情境：%s" % (CUR, e))
 @case
 def ac07b():
-    for a in plan07(CUR)[1]: cmpv(*a)
+    try:
+        for a in plan07(CUR)[1]: cmpv(*a)
+    except ValueError as e:
+        check("AC-072-07-ac07b", False, "受測版號 %s 不是 X.Y.Z 或 X.Y.Z-rc.N，AC-072-07 無法推算比較情境：%s" % (CUR, e))
 def cmpv(cur, v, up):
     n = "%s→%s" % (cur or CUR, v); c = Copy("ac07-%s-%s" % (cur or "real", v), cur, v=v)
     pre, ok0 = c.ver(), c.at(c.cur); c.run(); good = c.updated(v) if up else (c.rc == 0 and "已是最新" in c.out and c.intact() and HITS[c.tag] == ["latest"])
@@ -210,4 +227,4 @@ for n, f in res:
 check("H", sha(SRC) == SRC0 and sha(REAL) == REAL0, "執行後雜湊：來源 %s、~/.cargo/bin/ommd %s（前後相同）" % (sha(SRC)[:16], sha(REAL)[:16]))
 print("  產物：" + ROOT); sys.stdout.flush(); os._exit(1 if FAIL else 0)
 PY
-timeout 200 python3 -I "$ROOT/t.py" "$ROOT" "$SRC" "$(getent passwd "$(id -u)" | cut -d: -f6)/.cargo/bin/ommd" </dev/null
+timeout 200 python3 -I "$ROOT/t.py" "$ROOT" "$SRC" "$(getent passwd "$(id -u)" | cut -d: -f6)/.cargo/bin/ommd" "$NODUMP_SO" </dev/null

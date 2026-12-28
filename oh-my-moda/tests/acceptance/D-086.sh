@@ -102,7 +102,7 @@ def par(fns, n=4):
     with ThreadPoolExecutor(n) as ex: return [f.result() for f in [ex.submit(f) for f in fns]]
 def finish(): print("  產物：" + ROOT); sys.stdout.flush(); os._exit(1 if FAIL else 0)
 VERSION = one(subprocess.run(["timeout", "30", BIN, "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE).stdout.decode())
-NEW = (lambda m: m is not None and (m[1] == "0" and (m[2] == "1" or int(m[2]) >= 11) or int(m[1]) > 0))(re.search(r"(\d+)\.(\d+)\.\d+", VERSION))   # v0.11.0 起；main 的產物版號是 0.1.0
+NEW = (lambda m: m is not None and (int(m[1]) > 0 or int(m[2]) >= 0))(re.search(r"(\d+)\.(\d+)\.\d+", VERSION))   # 0.0.x（含 main 產物 0.0.0-main.g<hash>）亦視為新版；v0.11.0 起用 mcp__server__tool
 print("  ROOT=%s；%s" % (ROOT, VERSION), flush=True)
 SRV = ROOT + "/srv.py"; put(SRV, '''import json, sys
 open(sys.argv[1], "a").write("spawned\\n")

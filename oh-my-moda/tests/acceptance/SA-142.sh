@@ -10,6 +10,14 @@ ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 export OMMD_MODEL=moda   # 本項不需模型；值＝stub /v1/models 回的 id
+# D-187 non-dumpable：strace connect 需 nodump.so LD_PRELOAD
+NODUMP_SO=""
+if command -v cc >/dev/null 2>&1; then
+  cc -shared -fPIC /home/ubuntu/Workspace/oh-my-moda/handoff/backup/REGRESS-e88564be6/nodump.c -o "$HOME/nodump-sa142.so" 2>/dev/null && NODUMP_SO="$HOME/nodump-sa142.so"
+elif command -v gcc >/dev/null 2>&1; then
+  gcc -shared -fPIC /home/ubuntu/Workspace/oh-my-moda/handoff/backup/REGRESS-e88564be6/nodump.c -o "$HOME/nodump-sa142.so" 2>/dev/null && NODUMP_SO="$HOME/nodump-sa142.so"
+fi
+[ -n "$NODUMP_SO" ] && echo "  nodump.so=$NODUMP_SO" || echo "  nodump.so=<無 cc>"
 
 ROOT="$SB/acc-sa142-$$"; mkdir -p "$ROOT/out" || exit 2
 export HOME="$SB/SA-142-home"; mkdir -p "$HOME"
@@ -90,7 +98,8 @@ else ng 5 "AC-133-05 副作用檔存在或未出 warning：$(cat "$SFX" 2>/dev/n
 STRACE=""
 if command -v strace >/dev/null; then
   # 同時追 execve：首筆＝ommd 本身（證明 strace 有效），其餘 execve＝子行程（FR-133-05 補強：應為 0）
-  timeout 30 strace -f -qq -e trace=connect,execve -o "$ROOT/out/strace.txt" "$BIN" plugin validate --strict "$P5" </dev/null >/dev/null 2>&1
+  if [ -n "$NODUMP_SO" ]; then LD_PRELOAD="$NODUMP_SO" timeout 30 strace -f -qq -e trace=connect,execve -o "$ROOT/out/strace.txt" "$BIN" plugin validate --strict "$P5" </dev/null >/dev/null 2>&1
+  else timeout 30 strace -f -qq -e trace=connect,execve -o "$ROOT/out/strace.txt" "$BIN" plugin validate --strict "$P5" </dev/null >/dev/null 2>&1; fi
   NEXEC=$(grep -c 'execve(' "$ROOT/out/strace.txt")
   if [ "$NEXEC" -ge 1 ]; then STRACE=$(grep -cE 'AF_INET6?' "$ROOT/out/strace.txt"); else STRACE="<strace 無效>"; fi
   echo "  [strace] execve=$NEXEC（含 ommd 本身 1 筆）子行程 execve=$((NEXEC>0 ? NEXEC-1 : 0))；$(grep 'execve(' "$ROOT/out/strace.txt" | cut -c1-160 | paste -sd'|')"
