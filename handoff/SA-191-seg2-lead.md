@@ -3,7 +3,6 @@
 **Task ID:** SA-191（High，使用者指定優先；第 2 段，共 3 段）
 **From:** lead（wD:pT）
 **To:** 第 1 段合入後取號指派
-**停放（lead 裁決）：** 等 SA-191 第 1 段合入 main，合入後立即取號派出
 **Worktree／分支：** 派工時從 main 新建 `/home/ubuntu/Workspace/oh-my-moda-wt/SA-191-<swe 名稱>`
 
 **Background：** 第 1 段已提供 `run_in_background`、註冊表、時限與停止。本段補兩件事：前景命令逾時改為移入背景，不再直接停止；使用者可用 `/tasks` 檢視與停止背景命令。第 3 段（記憶體上限）另有派工單，不在本單。
@@ -57,3 +56,5 @@
 ## Reply
 
 **Done：** 派工單撰寫完成，**尚未派出**（lead，2026-12-28 20:32）。前置是第 1 段 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-191-swe-20262546.md`，仍在修改，未開 PR。第 1 段合入 main 後，由 lead 取號、另開 `SA-191-swe-<n>.md` 派出本段；在那之前由第 1 段的單追蹤。
+
+**Done：** 第 1 段已合入（PR #933，`7eaf8b223`），本段已派出：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-191-swe-20262560.md（lead，2026-12-28 23:38）。
