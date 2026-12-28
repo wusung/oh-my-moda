@@ -222,7 +222,7 @@ fn e4_no_exec_permission_is_a_failure() {
     let (got, requests) = scripted(&env, &[], &["--plugin-dir", root.to_str().unwrap()], vec![bash("t1", "touch e4-ran"), say("done")]);
     assert_eq!(got.code, Some(0), "{}", got.stderr);
     assert!(env.path("work/e4-ran").exists(), "Bash 應照常執行：{}", got.stderr);
-    assert!(got.stderr.contains("PreToolUse:Bash hook failed"), "應顯示失敗訊息：{}", got.stderr);
+    // -p 不顯示非阻擋的 hook 失敗（D-075）；畫面上的失敗訊息由 sa348_pty.rs 驗證。
     assert!(requests.len() >= 2 && !requests[1].to_string().contains("hook error"), "非阻擋失敗不應送進模型");
 
     let hooks = json!({"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": r#""${CLAUDE_PLUGIN_ROOT}"/run.sh"#, "onFailure": "block"}]}]}});
@@ -258,7 +258,8 @@ fn e4_plugin_directory_removed_mid_session() {
             assert!(requests.len() >= 3 && requests[2].to_string().contains("Plugin directory does not exist"), "{label}：理由應送進模型");
         } else {
             assert!(second, "{label}：非阻擋失敗時第二個 Bash 應執行：{}", got.stderr);
-            assert!(got.stderr.contains("Plugin directory does not exist"), "{label}：應顯示失敗訊息：{}", got.stderr);
+            // -p 不顯示非阻擋失敗（D-075），也不送進模型；畫面上的訊息由 sa348_pty.rs 驗證。
+            assert!(requests.len() >= 3 && !requests[2].to_string().contains("Plugin directory does not exist"), "{label}：非阻擋失敗不應送進模型");
         }
     }
 }
@@ -382,7 +383,8 @@ fn e7_http_hook_respects_the_allowlist() {
     assert_eq!(hits.load(Ordering::SeqCst) - before, 1, "允許時應送出 1 個請求：{}", got.stderr);
 }
 
-/// E12（FR-311-10、裁決 5）：`${user_config.KEY}` 的 hook 不執行；預設非阻擋，`onFailure: "block"` 時擋下 Bash。
+/// E12（FR-311-10、裁決 5）：`${user_config.KEY}` 的 hook 不執行。預設非阻擋：Bash 照常執行，失敗內容不送進模型；
+/// `onFailure: "block"`：Bash 被擋下，擋下理由（送進模型）含 `user_config`。畫面上的說明由 sa348_pty.rs 驗證。
 #[test]
 fn e12_user_config_placeholder_is_not_run() {
     let env = Env::new();
@@ -393,16 +395,20 @@ fn e12_user_config_placeholder_is_not_run() {
         "e12-soft",
         Some(command_hook("PreToolUse", &format!("touch {}; echo ${{user_config.token}}; exit 2", flag.display()))),
     );
-    let got = print(&env, &[], &["--plugin-dir", soft.to_str().unwrap()]);
+    let (got, requests) = scripted(&env, &[], &["--plugin-dir", soft.to_str().unwrap()], vec![bash("t1", "touch e12-ran"), say("done")]);
+    assert_eq!(got.code, Some(0), "{}", got.stderr);
     assert!(!flag.exists(), "含 ${{user_config.}} 的 hook 不可執行：{}", got.stderr);
-    assert!(got.ran, "失敗預設非阻擋：{}", got.stderr);
-    assert!(got.stderr.contains("user_config") || got.stdout.contains("user_config"), "應說明不支援：{}{}", got.stdout, got.stderr);
+    assert!(env.path("work/e12-ran").exists(), "失敗預設非阻擋，Bash 應執行：{}", got.stderr);
+    assert!(requests.len() >= 2 && !requests[1].to_string().contains("user_config"), "非阻擋失敗不送進模型");
 
+    let env = Env::new();
     let hard_flag = env.path("f-user-config-block");
     let hooks = json!({"hooks": {"PreToolUse": [{"hooks": [{"type": "command",
         "command": format!("touch {}; echo ${{user_config.token}}", hard_flag.display()), "onFailure": "block"}]}]}});
     let hard = plugin(&env, "e12-block", "e12-block", Some(hooks));
-    let got = print(&env, &[], &["--plugin-dir", hard.to_str().unwrap()]);
+    let (got, requests) = scripted(&env, &[], &["--plugin-dir", hard.to_str().unwrap()], vec![bash("t1", "touch e12-blocked"), say("done")]);
+    assert_eq!(got.code, Some(0), "{}", got.stderr);
     assert!(!hard_flag.exists(), "block 也不可執行 hook：{}", got.stderr);
-    assert!(!got.ran, "onFailure block 應擋下 Bash：{}", got.stderr);
+    assert!(!env.path("work/e12-blocked").exists(), "onFailure block 應擋下 Bash");
+    assert!(requests.len() >= 2 && requests[1].to_string().contains("user_config"), "擋下理由應含 user_config 並送進模型：{}", requests[1]);
 }
