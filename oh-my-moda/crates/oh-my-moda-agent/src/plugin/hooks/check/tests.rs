@@ -223,7 +223,7 @@ fn all_hook_sources_are_checked_together() {
     ]);
     let p = check_dir(t.path());
     assert_eq!(p.errors.len(), 1, "{p:?}");
-    assert!(has_error(&p, "不明的 hook 類型"), "{p:?}");
+    assert!(has_error(&p, "Unknown hook type"), "{p:?}");
 }
 
 #[test]
