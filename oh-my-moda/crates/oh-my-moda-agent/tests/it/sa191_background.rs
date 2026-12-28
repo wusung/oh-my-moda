@@ -19,6 +19,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 use tokio::io::AsyncReadExt as _;
+use libc;
 
 fn background_tool(tmp: &std::path::Path) -> BashTool {
     BashTool::new()
@@ -59,6 +60,7 @@ fn file_mode_0o600(path: &Path) -> bool {
 
 #[tokio::test]
 async fn background_spawn_returns_task_id_and_output_file() {
+    crate::isolated::isolated!();
     // T1 (AC-191-01)：背景執行立即回傳 task_id 與輸出檔；輸出檔權限 0600；
     // 之後輸出檔含命令輸出。
     let tmp = tempfile::tempdir().unwrap();
@@ -87,15 +89,16 @@ async fn background_spawn_returns_task_id_and_output_file() {
     // 輸出檔權限 0600。
     assert!(file_mode_0o600(Path::new(output_file)), "輸出檔應為 0600");
 
-    // 之後輸出檔應含 done（給 GitHub runner 足夠時間寫入輸出檔）。
+    // 之後輸出檔應含 done。
     assert!(
-        wait_for_output(Path::new(output_file), "done\n", Duration::from_secs(15)).await,
+        wait_for_output(Path::new(output_file), "done\n", Duration::from_secs(5)).await,
         "輸出檔應包含 done"
     );
 }
 
 #[tokio::test]
 async fn background_full_output_path_under_session() {
+    crate::isolated::isolated!();
     // T1 補：bind_session 後，輸出檔在 <sessions_dir>/<id>/tasks/<task_id>.out（tasks 子目錄，非多一層）。
     let sessions_dir = tempfile::tempdir().unwrap();
     let session_id = Uuid::new_v4();
@@ -126,7 +129,8 @@ async fn background_full_output_path_under_session() {
 
 #[tokio::test]
 async fn background_stopped_after_timeout() {
-    // T2 (AC-191-03)：純文字 -p 背景命令在時限被停止；輸出不應含 done。
+    crate::isolated::isolated!();
+    // T2 (AC-191-03)：純文字 -p 背景命令在時限被停止；輸出不應含 done，且行程確實停止。
     let tmp = tempfile::tempdir().unwrap();
     let tool = BashTool::new()
         .with_tasks_dir(tmp.path().to_path_buf())
@@ -135,9 +139,9 @@ async fn background_stopped_after_timeout() {
 
     let result = tool
         .invoke(json!({
-            "command": "sleep 5; echo done",
+            "command": "echo $$; sleep 300",
             "run_in_background": true,
-            "timeout": 300, // 縮短時限，驗證超時停止（不真的等 10 分鐘）
+            "timeout": 300, // 300 ms 時限，驗證超時停止
         }))
         .await;
     assert!(result.is_ok(), "expected ok, got {result:?}");
@@ -147,8 +151,34 @@ async fn background_stopped_after_timeout() {
     let output_file = value.get("output_file").and_then(|v| v.as_str()).expect("output_file 缺失");
     assert!(!output_file.is_empty(), "output_file 不應為空");
 
-    // 等待超時發生（300ms 已過，命令應被停止）。
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    // 等待輸出檔寫入行程編號（echo $$ 立即輸出），並斷言大於 1。
+    let mut pid_str = String::new();
+    let start = Instant::now();
+    while Instant::now() - start < Duration::from_secs(10) {
+        if let Ok(content) = std::fs::read_to_string(Path::new(output_file)) {
+            if let Some(line) = content.lines().next() {
+                if let Ok(pid) = line.trim().parse::<i32>() {
+                    assert!(pid > 1, "行程編號應大於 1，實際: {pid}");
+                    pid_str = line.trim().to_string();
+                    break;
+                }
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let pid: i32 = pid_str.trim().parse().expect("應能從輸出檔讀出行程編號");
+
+    // 最多等 10 秒，每 100 ms 用 signal 0 查詢行程是否仍在；應在超時後被停止。
+    let mut last_alive = false;
+    let start = Instant::now();
+    while Instant::now() - start < Duration::from_secs(10) {
+        last_alive = unsafe { libc::kill(pid, 0) == 0 };
+        if !last_alive {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(!last_alive, "行程 {pid} 應在時限後被停止");
 
     // 輸出檔不應包含 done（命令已超時停止，未執行到 echo）。
     let content = std::fs::read_to_string(Path::new(output_file)).unwrap_or_default();
@@ -157,13 +187,14 @@ async fn background_stopped_after_timeout() {
 
 #[tokio::test]
 async fn background_grandchild_survives_shell_exit_then_stopped() {
+    crate::isolated::isolated!();
     // shell 結束但孫行程（sleep 300）仍在同群組：stop_all 應能停止它們（T5）。
     let tmp = tempfile::tempdir().unwrap();
     let tool = background_tool(tmp.path());
 
     let result = tool
         .invoke(json!({
-            "command": "sleep 300 & exit 0",
+            "command": "sleep 300 & echo $!; exit 0",
             "run_in_background": true,
             "timeout": 600000,
         }))
@@ -171,9 +202,28 @@ async fn background_grandchild_survives_shell_exit_then_stopped() {
     assert!(result.is_ok(), "expected ok, got {result:?}");
     let value = result.unwrap();
     let _task_id = value.get("task_id").and_then(|v| v.as_str()).expect("task_id 缺失");
-    let _output_file = value.get("output_file").and_then(|v| v.as_str()).expect("output_file 缺失");
+    let output_file = value.get("output_file").and_then(|v| v.as_str()).expect("output_file 缺失");
+    assert!(!output_file.is_empty(), "output_file 不應為空");
 
-    // 離開時停止全部，不應阻塞過久（孫行程會隨 SIGTERM/SIGKILL 結束）。
+    // 從輸出檔讀出 sleep 的行程編號，斷言大於 1，且此時仍在執行。
+    let mut pid_str = String::new();
+    let start = Instant::now();
+    while Instant::now() - start < Duration::from_secs(10) {
+        if let Ok(content) = std::fs::read_to_string(Path::new(output_file)) {
+            if let Some(line) = content.lines().next() {
+                if let Ok(pid) = line.trim().parse::<i32>() {
+                    assert!(pid > 1, "孫行程編號應大於 1，實際: {pid}");
+                    assert_eq!(unsafe { libc::kill(pid, 0) }, 0, "孫行程 {pid} 應尚在執行");
+                    pid_str = line.trim().to_string();
+                    break;
+                }
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let pid: i32 = pid_str.trim().parse().expect("應能從輸出檔讀出孫行程編號");
+
+    // 呼叫 stop_all 後，最多等 5 秒，斷言 signal 0 查不到該行程。保留 10 秒時間斷言。
     let start = Instant::now();
     tasks::stop_all().await;
     let elapsed = start.elapsed();
@@ -181,10 +231,22 @@ async fn background_grandchild_survives_shell_exit_then_stopped() {
         elapsed < Duration::from_secs(10),
         "stop_all 應在 10 秒內完成，實際: {elapsed:?}"
     );
+
+    let mut last_alive = true;
+    let start = Instant::now();
+    while Instant::now() - start < Duration::from_secs(5) {
+        last_alive = unsafe { libc::kill(pid, 0) == 0 };
+        if !last_alive {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(!last_alive, "孫行程 {pid} 應在 stop_all 後停止");
 }
 
 #[tokio::test]
 async fn background_rejected_in_bare_mode() {
+    crate::isolated::isolated!();
     // T8 (裸模式)：run_in_background 被拒絕。
     let tool = BashTool::new().with_bare();
     let result = tool
@@ -200,6 +262,7 @@ async fn background_rejected_in_bare_mode() {
 
 #[tokio::test]
 async fn bare_still_rejected_after_bind_session() {
+    crate::isolated::isolated!();
     // lead 督導 12：真的綁定會話後，裸模式的 bash 仍拒絕 run_in_background；
     // bind_session 會以新 BashTool 取代舊的，bare 不得遺失。
     let sessions_dir = tempfile::tempdir().unwrap();
