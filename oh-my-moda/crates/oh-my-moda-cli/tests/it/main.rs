@@ -301,6 +301,7 @@ mod sa348_interrupt;
 mod sa348_load_hooks;
 mod sa348_notice;
 mod sa348_run_hooks;
+mod sa348_subagent;
 mod sa348_trust;
 mod sa348_validate_hooks;
 mod sa351_mcp_instructions;
