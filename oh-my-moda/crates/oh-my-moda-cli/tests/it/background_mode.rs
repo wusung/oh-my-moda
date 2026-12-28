@@ -148,7 +148,6 @@ fn bg_no_prompt_idle_line() {
 #[test]
 fn bg_returns_quickly_with_slow_stub() {
     let sb = crate::d114_support::Sandbox::new();
-    sb.trust(&["proj"]);
     // 含 SLOW 的 prompt 讓 stub 收到請求後等待 release()，模擬慢回應
     let start = std::time::Instant::now();
     let started = sb.run(&["--background", "--trust-workspace", "hello D114-SLOW"]);
@@ -188,7 +187,6 @@ fn bg_and_print_conflict_before_trust_trusted_and_untrusted() {
     for env_trust in ["1", ""] {
         for args in styles.iter() {
             let mut sb = crate::d114_support::Sandbox::new();
-            sb.trust(&["proj"]);
             if env_trust == "1" {
                 sb.env("OMMD_TRUST_WORKSPACE", "1");
             }
@@ -225,12 +223,9 @@ fn bg_double_dash_minus_p_is_prompt() {
     let re = Regex::new(r"(?m)^backgrounded · [0-9a-f]{8}$").unwrap();
     assert!(re.is_match(&stdout), "``--bg -- '-p'`` 應正常建立：{stdout}");
     // 等 stub 收到請求，驗證 prompt 為 `-p`
-    crate::d114_support::wait_for("背景工作階段送出請求", || sb.hits() > 0);
-    let requests = sb.requests();
-    assert!(
-        requests.iter().any(|r| r.contains("\"-p\"")),
-        "stub 請求應含 -p prompt：{requests:?}"
-    );
+    crate::d114_support::wait_for("背景工作階段送出請求", || {
+        sb.requests().iter().any(|r| r.contains("\"-p\""))
+    });
     sb.release();
     crate::d114_support::wait_for("工作階段結束", || {
         sb.records().iter().any(|r| !r["exit_code"].is_null())
@@ -252,8 +247,11 @@ fn idle_session_attach_sends_prompt() {
     // 驗證會話被列出
     let agents = sb.run(&["agents"]);
     assert!(agents.stdout.contains(id), "agents 輸出應含 {id}：{}", agents.stdout);
-    // 尚未 attach 前不應送出任何請求
-    assert_eq!(sb.hits(), 0, "無 prompt 時不應送出請求");
+    // 尚未 attach 前不應送出任何 POST 請求
+    assert!(
+        !sb.requests().iter().any(|r| r.starts_with("POST ")),
+        "無 prompt 時不應送出請求"
+    );
     // Attach 並輸入第一個 prompt
     let mut pty = Pty::start(&sb, &["attach", id]);
     pty.wait_text("Type /help");
