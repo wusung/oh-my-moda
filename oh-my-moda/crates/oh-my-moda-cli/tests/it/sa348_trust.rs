@@ -116,7 +116,22 @@ fn e9_disable_keeps_the_running_session_and_new_sessions_skip_it() {
     );
     assert_eq!(lines(&counter), 2, "同一會話：停用後第二個 Bash 仍觸發 hook（第一個 Bash 也觸發過）：{}", got.stderr);
 
-    let (got, _) = scripted(&env, &[], vec![say("new")]);
+    // 新會話必須實際呼叫 Bash：Bash 有執行（標記檔）後，計數仍為 2 才證明停用的外掛不觸發。
+    let (got, requests) = scripted(&env, &[], vec![bash("t3", &format!("touch {}", env.path("work/e9-new").display())), say("done")]);
     assert_eq!(got.code, Some(0), "{}", got.stderr);
-    assert_eq!(lines(&counter), 2, "新會話不觸發已停用外掛的 hook；登錄檔：{}；stderr：{}", std::fs::read_to_string(&registry).unwrap_or_default(), got.stderr);
+    assert!(
+        env.path("work/e9-new").exists(),
+        "新會話的 Bash 應執行；工具結果：{}；登錄檔：{}；stderr：{}",
+        tool_results(&requests),
+        std::fs::read_to_string(&registry).unwrap_or_default(),
+        got.stderr
+    );
+    assert_eq!(
+        lines(&counter),
+        2,
+        "新會話不觸發已停用外掛的 hook；工具結果：{}；登錄檔：{}；stderr：{}",
+        tool_results(&requests),
+        std::fs::read_to_string(&registry).unwrap_or_default(),
+        got.stderr
+    );
 }
