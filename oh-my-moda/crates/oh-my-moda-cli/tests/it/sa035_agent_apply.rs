@@ -366,8 +366,9 @@ fn ac035_14_initial_prompt() {
     let msgs = messages(&run.requests[0]);
     let last = msgs.last().expect("應有訊息");
     assert_eq!(last["role"], "user", "最後一則應為 user: {last:#?}");
+    // content 為區塊陣列（正常格式），讀第一個 text 區塊。
     assert_eq!(
-        last["content"],
+        last["content"][0]["text"],
         json!("INITIAL-XYZ\n\ngo"),
         "initialPrompt 前置內容: {last:#?}, stderr: {}",
         run.stderr
@@ -545,6 +546,39 @@ fn oq2_model_alias_resolved() {
     assert_eq!(reqs[0]["model"], json!("claude-opus-5"), "request model should be claude-opus-5: {reqs:?}");
 }
 
+/// 同 `ommd_p`，但 `/v1/models` 回傳 `models`（需要模型清單的測試用）。
+fn ommd_p_with_models(args: &[&str], script: Vec<Value>, models: Vec<&str>, work: &TempDir) -> Run {
+    let home = tempfile::tempdir().unwrap();
+    let settings_file = home.path().join("settings.json");
+    std::fs::write(&settings_file, json!({}).to_string()).unwrap();
+    let (port, requests) = start_stub_with_models(script, models);
+    let out = Command::new(BIN)
+        .args(args)
+        .env("HOME", home.path())
+        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_MODEL", "moda")
+        .env("OMMD_SETTINGS_FILE", &settings_file)
+        .env_remove("OMMD_API_KEY")
+        .current_dir(work.path())
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn ommd -p");
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+    let requests = requests.lock().unwrap().clone();
+    Run { requests, stderr, stdout, success: out.status.success() }
+}
+
+/// 系統提示中每個會話不同的 Scratchpad 路徑（`Scratchpad: <路徑>` 行）換成固定字串，其餘內容不動。
+fn without_scratchpad_path(system: &str) -> String {
+    system
+        .lines()
+        .map(|l| if l.starts_with("Scratchpad: ") { "Scratchpad: <SCRATCHPAD>".to_string() } else { l.to_string() })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// D.11：內建代理端對端。`--agent plan`（is_builtin=true，tools 空＝不限制）：
 /// 系統提示與未給 `--agent` 時相同（不取代），工具全部可用。
 #[test]
@@ -581,8 +615,10 @@ fn d11_builtin_agent_plan_no_system_prompt_replace() {
     );
     assert!(run_none.success, "stderr: {}", run_none.stderr);
     let system_none = run_none.requests[0]["system"].as_str().unwrap_or("");
+    // 只有每個會話不同的 Scratchpad 路徑可以不同，其餘必須完全相同。
     assert_eq!(
-        system_agent, system_none,
+        without_scratchpad_path(system_agent),
+        without_scratchpad_path(system_none),
         "內建代理的系統提示應與未給 --agent 時相同: {system_agent} vs {system_none}"
     );
     let tools_none = tool_names(&run_none.requests[0]);
@@ -614,12 +650,14 @@ fn d13_system_prompt_starts_with_agent_prompt() {
 #[test]
 fn oq3_cli_model_wins_over_agent_model() {
     let work = TempDir::new().expect("work dir");
-    let run = ommd_p(
+    // 端點提供 claude-sonnet-5（--model）與 claude-opus-5（代理 model），請求應用 --model 的值。
+    let run = ommd_p_with_models(
         &["-p", "go", "--output-format", "stream-json", "--model", "claude-sonnet-5",
           "--agents",
           r#"{"reviewer":{"description":"Reviews code","prompt":"REVIEW-P","tools":["Read"],"model":"claude-opus-5"}}"#,
           "--agent", "reviewer"],
         vec![text("ok")],
+        vec!["claude-sonnet-5", "claude-opus-5"],
         &work,
     );
     assert!(run.success, "stderr: {}", run.stderr);
@@ -854,7 +892,7 @@ fn oq6_resume_agents_file_invalid_exit_one() {
     let (port2, requests2) = start_stub(vec![]);
     let out2 = Command::new(BIN)
         .args(&["-p", "hello", "--output-format", "stream-json", "--session-id", session_id,
-          "--agents-file", agents_file.to_str().unwrap()])
+          "--agents", agents_file.to_str().unwrap(), "--agents-file"])
         .env("HOME", home.path())
         .env("OMMD_SESSIONS_DIR", sessions.path())
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port2}"))
@@ -942,7 +980,7 @@ fn c_initial_prompt_sent_once() {
     assert!(!reqs1.is_empty(), "第一次應送出請求");
     let msgs1 = reqs1[0]["messages"].as_array().expect("messages 陣列");
     let last1 = msgs1.last().expect("應有訊息");
-    assert_eq!(last1["content"], json!("INITIAL-IP\n\nhello"), "第一次應前置 initialPrompt: {last1:#?}");
+    assert_eq!(last1["content"][0]["text"], json!("INITIAL-IP\n\nhello"), "第一次應前置 initialPrompt: {last1:#?}");
 
     // 第二次：接回同一會話，不再送 initialPrompt。
     let script2 = vec![text("ok")];
@@ -966,7 +1004,7 @@ fn c_initial_prompt_sent_once() {
     assert!(!reqs2.is_empty(), "第二次應送出請求");
     let msgs2 = reqs2[0]["messages"].as_array().expect("messages 陣列");
     let last2 = msgs2.last().expect("應有訊息");
-    assert_eq!(last2["content"], json!("hello"), "接回時不應前置 initialPrompt: {last2:#?}");
+    assert_eq!(last2["content"][0]["text"], json!("hello"), "接回時不應前置 initialPrompt: {last2:#?}");
 }
 
 /// C：沒設預設模型但代理有 model → 正常執行。

@@ -219,8 +219,13 @@ fn ac035_05_invalid_json() {
     let work = TempDir::new().expect("work dir");
     let run = ommd(&["-p", "go", "--agents", "{bad"], vec![], &work);
     assert!(!run.success, "stderr: {}", run.stderr);
+    // runner 沒有 socat 時 stderr 首行可能是沙箱警告；找到錯誤標題行後再看下一行。
     let mut lines = run.stderr.lines();
-    assert_eq!(lines.next(), Some("Error: Invalid --agents configuration:"), "stderr: {}", run.stderr);
+    assert!(
+        lines.by_ref().any(|l| l == "Error: Invalid --agents configuration:"),
+        "stderr: {}",
+        run.stderr
+    );
     assert!(
         lines.next().map(|l| l.starts_with("invalid JSON:")).unwrap_or(false),
         "stderr: {}",

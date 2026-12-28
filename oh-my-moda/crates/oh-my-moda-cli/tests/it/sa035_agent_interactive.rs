@@ -24,7 +24,8 @@ const ANSWER: &str = "MOCK_ANSWER_SA035";
 /// 共用定義 A（model = "moda"）。
 const A: &str = r#"{"reviewer":{"description":"Reviews code","prompt":"You are a code reviewer SENTINEL-R","tools":["Read","Grep"],"model":"moda"}}"#;
 
-/// Mock Anthropic Messages API；每個 POST /v1/messages 都記錄 body 並回 ANSWER。
+/// Mock Anthropic Messages API；每個 POST 依 content-length 讀完 body 後記錄並回 ANSWER。
+/// GET（如 `/v1/models`）回 404 且不記錄。
 fn start_mock() -> (u16, Arc<Mutex<Vec<Value>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock server");
     let port = listener.local_addr().expect("local addr").port();
@@ -37,28 +38,46 @@ fn start_mock() -> (u16, Arc<Mutex<Vec<Value>>>) {
             let bodies = bodies_clone.clone();
             std::thread::spawn(move || {
                 use std::io::Read;
-                let mut buf = Vec::with_capacity(4096);
+                let mut buf: Vec<u8> = Vec::with_capacity(4096);
                 let mut tmp = [0u8; 4096];
-                loop {
+                // 先讀到標頭結束。
+                let head_end = loop {
                     match stream.read(&mut tmp) {
-                        Ok(0) => break,
+                        Ok(0) | Err(_) => return,
                         Ok(n) => {
                             buf.extend_from_slice(&tmp[..n]);
-                            if buf.windows(4).any(|w| w == b"\r\n\r\n") {
-                                break;
+                            if let Some(p) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                                break p;
                             }
                         }
-                        Err(_) => break,
+                    }
+                };
+                let head = String::from_utf8_lossy(&buf[..head_end]).to_ascii_lowercase();
+                let len: usize = head
+                    .lines()
+                    .find_map(|l| l.strip_prefix("content-length:").and_then(|v| v.trim().parse().ok()))
+                    .unwrap_or(0);
+                // 再讀到 body 完整長度。
+                while buf.len() < head_end + 4 + len {
+                    match stream.read(&mut tmp) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => buf.extend_from_slice(&tmp[..n]),
                     }
                 }
-                if let Ok(v) = serde_json::from_slice::<Value>(buf.as_slice().trim_ascii()) {
+                let (status, body) = if buf.starts_with(b"POST ") {
+                    let v: Value = serde_json::from_slice(&buf[head_end + 4..]).expect("POST body must be JSON");
                     bodies.lock().expect("lock").push(v);
-                }
-                let body = format!(
-                    r#"{{"id":"msg_mock","type":"message","role":"assistant","model":"mock","content":[{{"type":"text","text":"{ANSWER}"}}],"stop_reason":"end_turn","usage":{{"input_tokens":1,"output_tokens":1}}}}"#
-                );
+                    (
+                        "200 OK",
+                        format!(
+                            r#"{{"id":"msg_mock","type":"message","role":"assistant","model":"mock","content":[{{"type":"text","text":"{ANSWER}"}}],"stop_reason":"end_turn","usage":{{"input_tokens":1,"output_tokens":1}}}}"#
+                        ),
+                    )
+                } else {
+                    ("404 Not Found", "{}".to_string())
+                };
                 let resp = format!(
-                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                    "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
                     body.len(),
                     body
                 );
@@ -204,8 +223,6 @@ fn b1_interactive_agent_applies() {
         "b1",
         &[
             "--interactive",
-            "--output-format",
-            "stream-json",
             "--agents",
             A,
             "--agent",
@@ -241,6 +258,7 @@ fn b2_interactive_agent_not_found_exits_one() {
         .args(&["--interactive", "--agent", "nosuch"])
         .env("HOME", work.path())
         .env("OMMD_MODEL", "moda")
+        .env("OMMD_TRUST_WORKSPACE", "1")
         .env_remove("OMMD_API_KEY")
         .current_dir(work.path())
         .stdin(Stdio::null())
@@ -270,8 +288,6 @@ fn b3_interactive_settings_agent() {
         "b3",
         &[
             "--interactive",
-            "--output-format",
-            "stream-json",
             "--agents",
             A,
         ],
@@ -309,8 +325,6 @@ fn b4_interactive_initial_prompt() {
         "b4",
         &[
             "--interactive",
-            "--output-format",
-            "stream-json",
             "--agents",
             r#"{"i":{"description":"d","prompt":"IP","initialPrompt":"INITIAL-XYZ"}}"#,
             "--agent",
@@ -326,8 +340,9 @@ fn b4_interactive_initial_prompt() {
     let msgs = req["messages"].as_array().expect("messages 陣列");
     let last = msgs.last().expect("應有訊息");
     assert_eq!(last["role"], "user", "最後一則應為 user: {last:#?}");
+    // content 為區塊陣列（正常格式），讀第一個 text 區塊。
     assert_eq!(
-        last["content"],
+        last["content"][0]["text"],
         json!("INITIAL-XYZ\n\nhello"),
         "initialPrompt 前置內容: {last:#?}"
     );
@@ -341,7 +356,7 @@ fn b5_interactive_no_agent_no_agent_block() {
     let env = mock_env(&url);
     let run = run_under_pty(
         "b5",
-        &["--interactive", "--output-format", "stream-json"],
+        &["--interactive"],
         &env_refs(&env),
         b"hello\n/exit\n",
     );
@@ -365,8 +380,6 @@ fn b4_interactive_cli_model_wins() {
         "b4-model",
         &[
             "--interactive",
-            "--output-format",
-            "stream-json",
             "--model",
             "claude-sonnet-5",
             "--agents",
@@ -403,8 +416,6 @@ fn c_interactive_agent_model_no_default() {
         "c-agent-model",
         &[
             "--interactive",
-            "--output-format",
-            "stream-json",
             "--agents",
             r#"{"reviewer":{"description":"Reviews code","prompt":"REVIEW-P","tools":["Read"],"model":"claude-opus-5"}}"#,
             "--agent",
@@ -433,7 +444,7 @@ fn c_interactive_no_model_does_not_end() {
     let env = mock_env(&url);
     let run = run_under_pty(
         "c-no-model",
-        &["--interactive", "--output-format", "stream-json"],
+        &["--interactive"],
         &env_refs(&env),
         b"hello\n/exit\n",
     );
@@ -456,8 +467,6 @@ fn b6_interactive_welcome_shows_agent_name() {
         "b6",
         &[
             "--interactive",
-            "--output-format",
-            "stream-json",
             "--agents",
             A,
             "--agent",
