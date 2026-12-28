@@ -1,78 +1,68 @@
-//! FR-073-18 專案層限制與文字檢查（AC-073-29、AC-073-30）。沙箱停用時也要成立。
+//! FR-073-18 的候選與接受規則（AC-073-28～30）。`plan` 的路徑為假路徑，存在與否由 `present` 指定。
 
 use super::*;
 use oh_my_moda_config::permission::deny_read_hit_allowing;
-use oh_my_moda_config::settings::sandbox::{SandboxFilesystem, SandboxTrusted};
+use oh_my_moda_config::settings::sandbox::{CredentialsPreset, SandboxFilesystem, SandboxTrusted};
 
 const HOME: &str = "/home/tester";
+const AWS: &str = "/home/tester/.aws";
+const SSH: &str = "/home/tester/.ssh";
 
 fn list(items: &[&str]) -> Vec<String> {
     items.iter().map(|s| s.to_string()).collect()
 }
 
-/// `deny`、`project_allow` 為專案層（非信任）；`trusted_allow` 為使用者層（信任）。
-fn settings(deny: &[&str], project_allow: &[&str], trusted_allow: &[&str]) -> SandboxSettings {
+fn pb(items: &[&str]) -> Vec<PathBuf> {
+    items.iter().map(PathBuf::from).collect()
+}
+
+fn reopen(location: &str, path: &str) -> Reopen {
+    Reopen { location: PathBuf::from(location), path: PathBuf::from(path) }
+}
+
+fn identity(p: &Path) -> PathBuf {
+    p.to_path_buf()
+}
+
+/// 只有 `AWS` 為憑證位置的候選。
+fn aws_only() -> Credentials {
+    Credentials { locations: pb(&[AWS]), ..Default::default() }
+}
+
+fn run(cred: &Credentials, user: &[&str], hidden: &[&str], present: &[&str], map: &dyn Fn(&Path) -> PathBuf) -> Plan {
+    let mut resolve = |p: &Path| anyhow::Ok(map(p));
+    let exists = |p: &Path| present.iter().any(|x| Path::new(x) == p);
+    plan(cred, &mut resolve, &exists, &pb(user), &pb(hidden)).unwrap()
+}
+
+// ---- 候選（Credentials::new）----
+
+/// `settings` 的 `denyRead` 與一般 allowRead 為專案層（不信任），`trusted` 為使用者層。
+fn settings(project_allow: &[&str], trusted_allow: &[&str]) -> SandboxSettings {
     let mut allow_read = list(project_allow);
     allow_read.extend(list(trusted_allow));
     SandboxSettings {
         enabled: false,
-        filesystem: SandboxFilesystem { deny_read: list(deny), allow_read, ..Default::default() },
+        filesystem: SandboxFilesystem { allow_read, ..Default::default() },
         trusted: SandboxTrusted { allow_read: list(trusted_allow), ..Default::default() },
         ..Default::default()
     }
 }
 
-fn text_hit(cmd: &str, s: &SandboxSettings) -> bool {
-    let cwd = Path::new("/work/proj");
-    let home = Some(Path::new(HOME));
-    let allow = effective_allow_read(s, cwd, home);
-    deny_read_hit_allowing(cmd, &s.filesystem.deny_read, &allow, cwd, home).is_some()
+#[test]
+fn project_allow_read_is_general_and_untrusted() {
+    let s = settings(&[&format!("{AWS}/credentials")], &[]);
+    let c = Credentials::new(&s, Path::new("/work"), &[PathBuf::from(HOME)]);
+    assert!(c.reopened.is_empty());
+    assert_eq!(c.general, vec![General { trusted: false, path: PathBuf::from(format!("{AWS}/credentials")) }]);
 }
 
 #[test]
-fn project_allow_read_cannot_reopen_credential_location() {
-    // 使用者 denyRead ~/.aws，專案 allowRead ~/.aws/credentials：文字檢查仍擋下。
-    let s = settings(&["~/.aws"], &["~/.aws/credentials"], &[]);
-    assert!(text_hit("cat ~/.aws/credentials", &s));
-}
-
-#[test]
-fn project_allow_read_above_credential_location_is_ignored() {
-    // 專案 allowRead 指到憑證位置的上層（~/）也不生效。
-    let s = settings(&["~/.aws"], &["~/"], &[]);
-    assert!(text_hit("cat ~/.aws/credentials", &s));
-}
-
-#[test]
-fn trusted_allow_read_reopens_credential_location() {
-    // 同一項目寫在使用者層（信任來源）時放行。
-    let s = settings(&["~/.aws"], &[], &["~/.aws/credentials"]);
-    assert!(!text_hit("cat ~/.aws/credentials", &s));
-    assert!(text_hit("cat ~/.aws/config", &s));
-}
-
-#[test]
-fn project_allow_read_outside_credentials_still_applies() {
-    // 一般目錄的專案層 allowRead 照常放行（AC-073-30）。
-    let s = settings(&["/work/proj"], &["/work/proj/a"], &[]);
-    assert!(!text_hit("cat /work/proj/a", &s));
-    assert!(text_hit("cat /work/proj/b", &s));
-}
-
-#[test]
-fn effective_list_keeps_non_overlapping_project_items() {
-    let s = settings(&["~/.aws"], &["/work/proj/a", "~/.aws/credentials"], &[]);
-    let eff = effective_allow_read(&s, Path::new("/work/proj"), Some(Path::new(HOME)));
-    assert_eq!(eff, list(&["/work/proj/a"]));
-}
-
-#[test]
-fn preset_none_hides_and_reopens_nothing() {
-    let home = tempfile::tempdir().unwrap();
-    let mut s = SandboxSettings::default();
-    s.credentials.preset = Some(oh_my_moda_config::settings::sandbox::CredentialsPreset::Off);
-    s.trusted.allow_read = vec![home.path().join(".aws").to_string_lossy().into_owned()];
-    assert_eq!(Credentials::new(&s, Path::new("/work"), &[home.path().to_path_buf()]), Credentials::default());
+fn preset_none_yields_no_locations_or_reopens() {
+    let mut s = settings(&[], &[AWS]);
+    s.credentials.preset = Some(CredentialsPreset::Off);
+    let c = Credentials::new(&s, Path::new("/work"), &[PathBuf::from(HOME)]);
+    assert!(c.locations.is_empty() && c.reopened.is_empty() && c.writable.is_empty() && c.ssh_visible.is_empty());
 }
 
 #[test]
@@ -85,28 +75,111 @@ fn ssh_exceptions_are_regular_files_only_and_capped_by_name() {
     }
     // 指向私鑰的 *.pub 連結不開放。
     std::os::unix::fs::symlink(ssh.join("id_x"), ssh.join("leak.pub")).unwrap();
-    let got = Credentials::new(&SandboxSettings::default(), Path::new("/work"), &[home.path().to_path_buf()]).reopened;
+    let got = Credentials::new(&SandboxSettings::default(), Path::new("/work"), &[home.path().to_path_buf()]).ssh_visible;
     assert_eq!(got, vec![ssh.join("known_hosts"), ssh.join("allowed_signers"), ssh.join("a.pub"), ssh.join("b.pub")]);
 }
 
 #[test]
-fn trusted_reopen_applies_only_inside_a_location() {
-    let home = tempfile::tempdir().unwrap();
-    let h = home.path();
-    let mut s = SandboxSettings::default();
-    s.trusted.allow_read = vec![h.join(".aws/config").to_string_lossy().into_owned(), h.to_string_lossy().into_owned()];
-    let got = Credentials::new(&s, Path::new("/work"), &[h.to_path_buf()]);
-    assert!(got.reopened.contains(&h.join(".aws/config")));
-    assert!(!got.reopened.contains(&h.to_path_buf()));
+fn trusted_reopen_is_recorded_only_inside_a_location() {
+    let s = settings(&[], &[&format!("{AWS}/config"), HOME]);
+    let c = Credentials::new(&s, Path::new("/work"), &[PathBuf::from(HOME)]);
+    assert_eq!(c.reopened, vec![reopen(AWS, &format!("{AWS}/config"))]);
+}
+
+// ---- 接受規則（plan）----
+
+#[test]
+fn whole_location_reopen_drops_it_from_hidden() {
+    let c = Credentials { reopened: vec![reopen(AWS, AWS)], ..aws_only() };
+    let p = run(&c, &[], &[AWS], &[AWS], &identity);
+    assert!(p.hidden.is_empty());
+    assert!(p.visible.contains(&PathBuf::from(AWS)));
 }
 
 #[test]
-fn project_allow_read_never_reopens_a_location() {
-    // 專案層項目不進入 Credentials（只有信任來源的清單會被讀取）。
-    let home = tempfile::tempdir().unwrap();
-    let h = home.path();
-    let mut s = SandboxSettings::default();
-    s.filesystem.allow_read = vec![h.join(".aws/config").to_string_lossy().into_owned()];
-    let got = Credentials::new(&s, Path::new("/work"), &[h.to_path_buf()]);
-    assert!(!got.reopened.contains(&h.join(".aws/config")));
+fn missing_reopen_target_is_skipped() {
+    let c = Credentials { reopened: vec![reopen(AWS, &format!("{AWS}/credentials"))], ..aws_only() };
+    let p = run(&c, &[], &[AWS], &[AWS], &identity);
+    assert!(p.visible.is_empty());
+    assert_eq!(p.hidden, pb(&[AWS]));
+}
+
+#[test]
+fn user_deny_equal_or_deeper_wins_over_trusted_reopen() {
+    let c = Credentials { reopened: vec![reopen(AWS, &format!("{AWS}/config"))], ..aws_only() };
+    let same = run(&c, &[&format!("{AWS}/config")], &[AWS], &[&format!("{AWS}/config")], &identity);
+    assert!(same.visible.is_empty());
+    let shallower = run(&c, &[AWS], &[AWS], &[&format!("{AWS}/config")], &identity);
+    assert_eq!(shallower.visible, pb(&[&format!("{AWS}/config")]));
+}
+
+#[test]
+fn reopen_that_resolves_into_another_location_is_rejected() {
+    // `~/.aws` 是連結到 `~/.ssh`：`~/.aws/config` 解析後落在另一個憑證位置，不採用。
+    let c = Credentials { locations: pb(&[AWS, SSH]), reopened: vec![reopen(AWS, &format!("{AWS}/config"))], ..Default::default() };
+    let to_ssh = |p: &Path| -> PathBuf {
+        match p.strip_prefix(AWS) {
+            Ok(rel) => PathBuf::from(SSH).join(rel),
+            Err(_) => p.to_path_buf(),
+        }
+    };
+    let p = run(&c, &[], &[AWS, SSH], &[&format!("{SSH}/config")], &to_ssh);
+    assert!(p.visible.is_empty());
+}
+
+#[test]
+fn project_link_into_credentials_is_ignored_even_under_general_allow() {
+    // 專案 allowRead `/work/link`，解析後為 `~/.aws/credentials`：不生效。
+    let c = Credentials { general: vec![General { trusted: false, path: PathBuf::from("/work/link") }], ..aws_only() };
+    let to_aws = |p: &Path| if p == Path::new("/work/link") { PathBuf::from(format!("{AWS}/credentials")) } else { p.to_path_buf() };
+    let p = run(&c, &[AWS], &[AWS], &[&format!("{AWS}/credentials")], &to_aws);
+    assert!(p.visible.is_empty());
+}
+
+#[test]
+fn general_allow_reopens_only_strictly_deeper_than_user_deny() {
+    let c = Credentials { general: vec![General { trusted: false, path: PathBuf::from("/w/a") }], ..Default::default() };
+    assert_eq!(run(&c, &["/w"], &[], &["/w/a"], &identity).visible, pb(&["/w/a"]));
+    assert!(run(&c, &["/w/a"], &[], &["/w/a"], &identity).visible.is_empty());
+}
+
+#[test]
+fn ssh_public_file_is_visible_only_when_not_user_denied() {
+    let c = Credentials { locations: pb(&[SSH]), ssh_visible: pb(&[&format!("{SSH}/known_hosts")]), ..Default::default() };
+    let file = format!("{SSH}/known_hosts");
+    assert_eq!(run(&c, &[], &[SSH], &[&file], &identity).visible, pb(&[&file]));
+    assert!(run(&c, &[SSH], &[SSH], &[&file], &identity).visible.is_empty());
+}
+
+#[test]
+fn trusted_write_inside_location_stays_writable_and_unhidden() {
+    let c = Credentials { reopened: vec![reopen(AWS, AWS)], writable: vec![reopen(AWS, AWS)], ..aws_only() };
+    let p = run(&c, &[], &[AWS], &[AWS], &identity);
+    assert_eq!(p.writable, pb(&[AWS]));
+    assert!(p.visible.is_empty());
+    assert!(p.hidden.is_empty());
+}
+
+// ---- 文字檢查（effective_allow_read）----
+
+fn text_hit(cmd: &str, s: &SandboxSettings) -> bool {
+    let cwd = Path::new("/work/proj");
+    let home = Some(Path::new(HOME));
+    let allow = effective_allow_read(s, cwd, home);
+    deny_read_hit_allowing(cmd, &s.filesystem.deny_read, &allow, cwd, home).is_some()
+}
+
+#[test]
+fn project_allow_read_cannot_reopen_credential_location_in_text_check() {
+    let mut s = settings(&[&format!("{AWS}/credentials")], &[]);
+    s.filesystem.deny_read = list(&[AWS]);
+    assert!(text_hit(&format!("cat {AWS}/credentials"), &s));
+}
+
+#[test]
+fn trusted_allow_read_reopens_credential_location_in_text_check() {
+    let mut s = settings(&[], &[&format!("{AWS}/credentials")]);
+    s.filesystem.deny_read = list(&[AWS]);
+    assert!(!text_hit(&format!("cat {AWS}/credentials"), &s));
+    assert!(text_hit(&format!("cat {AWS}/config"), &s));
 }

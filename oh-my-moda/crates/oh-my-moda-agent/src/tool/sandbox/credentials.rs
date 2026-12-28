@@ -1,10 +1,11 @@
 //! FR-073-18（SA-340）：預設隱藏的憑證位置。清單一行一筆，一個服務一筆。
 //!
-//! - [`CATEGORIES`]：服務名稱與相對 HOME 的路徑。
-//! - [`Credentials::new`]：依 preset 與**信任來源**（使用者層、`--settings`、managed，以及 `--add-dir`）
-//!   算出隱藏、重新開放與可寫的位置。路徑在這裡不解析連結；解析由 `policy.rs` 經 `resolved` 完成。
-//! - [`effective_allow_read`]：文字檢查用。專案層的 `allowRead` 若與憑證位置重疊，不生效。
+//! 分三段：
+//! 1. [`Credentials::new`]：由設定與 HOME 算出**未解析**的候選（位置、信任來源的重新開放、可寫、`.ssh` 公開檔、一般 allowRead）。
+//! 2. [`plan`]：由 `policy.rs` 提供解析（登記連結）與存在判斷，依規則決定實際的隱藏、可見、可寫路徑。
+//! 3. [`effective_allow_read`]：文字檢查用，專案層 allowRead 指到憑證位置時不生效。
 
+use anyhow::Result;
 use oh_my_moda_config::permission::normalize_path;
 use oh_my_moda_config::settings::sandbox::{CredentialsPreset, SandboxSettings};
 use std::path::{Path, PathBuf};
@@ -32,7 +33,7 @@ pub const CATEGORIES: &[(&str, &[&str])] = &[
     ),
 ];
 
-/// `~/.ssh` 內即使隱藏仍可讀的檔案上限（`*.pub` 依名稱排序取前 100 個）。
+/// `~/.ssh` 內即使隱藏仍可讀的 `*.pub` 上限（依名稱排序）。
 const SSH_PUB_LIMIT: usize = 100;
 
 /// 憑證位置的絕對路徑與其服務名稱。
@@ -40,61 +41,166 @@ pub fn locations(home: &Path) -> Vec<(&'static str, PathBuf)> {
     CATEGORIES.iter().flat_map(|(service, rels)| rels.iter().map(move |rel| (*service, home.join(rel)))).collect()
 }
 
-/// 本次命令的憑證隔離設定（由 [`SandboxSettings`] 與 HOME 算出，路徑未解析連結）。
+/// 信任來源指定的一個路徑，與它所屬的憑證位置（皆未解析連結）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reopen {
+    pub location: PathBuf,
+    pub path: PathBuf,
+}
+
+/// 一般 `filesystem.allowRead` 項目（未解析）。`trusted` 為 true 表示使用者層、`--settings` 或 managed 寫的。
+#[derive(Debug, Clone, PartialEq)]
+pub struct General {
+    pub trusted: bool,
+    pub path: PathBuf,
+}
+
+/// 候選清單（未解析）。
 #[derive(Debug, Default, PartialEq)]
 pub struct Credentials {
-    /// 隱藏的位置（每個 HOME 各一份）。
+    /// 憑證位置（每個 HOME 各一份）。
+    pub locations: Vec<PathBuf>,
+    /// 信任來源要求重新開放的路徑（位於某個憑證位置內或等於它）。
+    pub reopened: Vec<Reopen>,
+    /// 信任來源指定可寫的路徑（同上範圍；`--add-dir` 也算信任來源）。
+    pub writable: Vec<Reopen>,
+    /// `~/.ssh` 內的公開檔例外（只取一般檔案，不跟隨連結）。
+    pub ssh_visible: Vec<PathBuf>,
+    /// 一般 allowRead 項目，供一般 denyRead 範圍內重新開放。
+    pub general: Vec<General>,
+}
+
+/// [`plan`] 的結果：皆已解析連結，且通過接受規則。
+#[derive(Debug, Default, PartialEq)]
+pub struct Plan {
+    /// 沙箱內隱藏的位置（不含已整個重新開放者）。
     pub hidden: Vec<PathBuf>,
-    /// 重新開放的位置：只來自信任來源。`~/.ssh` 內的公開檔也在此列出。
-    pub reopened: Vec<PathBuf>,
-    /// 信任來源指定可寫、位於隱藏位置內的路徑；不因隱藏而移除可寫。
+    /// 沙箱內唯讀可見的位置（不含可寫者）。
+    pub visible: Vec<PathBuf>,
+    /// 沙箱內可寫、且位於隱藏範圍內的位置。
     pub writable: Vec<PathBuf>,
 }
 
-impl Credentials {
-    /// `homes`：真正的 HOME 與命令 `HOME`（不同時兩者都算，D-145）。preset 為 `none` 時為空。
-    pub fn new(settings: &SandboxSettings, cwd: &Path, homes: &[PathBuf]) -> Self {
-        let mut out = Self::default();
-        if settings.credentials.preset == Some(CredentialsPreset::Off) {
-            return out;
-        }
-        let add_dirs: Vec<PathBuf> = oh_my_moda_config::add_dir::cli_dirs().to_vec();
-        for home in homes {
-            let locs: Vec<PathBuf> = locations(home).into_iter().map(|(_, path)| path).collect();
-            let covered = |p: &PathBuf| locs.iter().any(|loc| p.starts_with(loc));
-            out.hidden.extend(locs.iter().cloned());
-            out.reopened.extend(ssh_exceptions(home));
-            for text in &settings.trusted.allow_read {
-                let path = normalize_path(text.trim(), cwd, Some(home));
-                if covered(&path) {
-                    out.reopened.push(path);
-                }
-            }
-            // allowWrite 與 --add-dir 指到憑證位置或其內：可讀，也可寫。
-            let writes = settings.trusted.allow_write.iter().map(|text| normalize_path(text.trim(), cwd, Some(home))).chain(add_dirs.iter().cloned());
-            for path in writes.filter(|p| covered(p)) {
-                out.reopened.push(path.clone());
-                out.writable.push(path);
-            }
-        }
-        out
+fn push_unique<T: PartialEq>(list: &mut Vec<T>, item: T) {
+    if !list.contains(&item) {
+        list.push(item);
     }
 }
 
 impl Credentials {
-    /// 真正的 HOME 與命令的 `HOME`（由設定改掉時）兩者的憑證設定，合成一份（D-145）。
+    /// 真正的 HOME 與命令的 `HOME`（由設定改掉時）兩者的候選，合成一份（D-145）。
+    /// `homes` 由呼叫端給定，由 [`Credentials::for_command`] 組出。
+    pub fn new(settings: &SandboxSettings, cwd: &Path, homes: &[PathBuf]) -> Self {
+        let mut out = Self::default();
+        let off = settings.credentials.preset == Some(CredentialsPreset::Off);
+        let add_dirs: Vec<PathBuf> = oh_my_moda_config::add_dir::cli_dirs().to_vec();
+        for home in homes {
+            if !off {
+                let locs: Vec<PathBuf> = locations(home).into_iter().map(|(_, path)| path).collect();
+                let containing = |p: &Path| locs.iter().find(|loc| p.starts_with(loc)).cloned();
+                for loc in &locs {
+                    push_unique(&mut out.locations, loc.clone());
+                }
+                for ssh in ssh_exceptions(home) {
+                    push_unique(&mut out.ssh_visible, ssh);
+                }
+                for text in &settings.trusted.allow_read {
+                    let path = normalize_path(text.trim(), cwd, Some(home));
+                    if let Some(location) = containing(&path) {
+                        push_unique(&mut out.reopened, Reopen { location, path });
+                    }
+                }
+                // allowWrite 與 --add-dir 指到憑證位置或其內：可讀，也可寫。
+                let writes = settings.trusted.allow_write.iter().map(|text| normalize_path(text.trim(), cwd, Some(home))).chain(add_dirs.iter().cloned());
+                for path in writes {
+                    if let Some(location) = containing(&path) {
+                        push_unique(&mut out.reopened, Reopen { location: location.clone(), path: path.clone() });
+                        push_unique(&mut out.writable, Reopen { location, path });
+                    }
+                }
+            }
+            for text in &settings.filesystem.allow_read {
+                let path = normalize_path(text.trim(), cwd, Some(home));
+                let trusted = settings.trusted.allow_read.iter().any(|t| t == text);
+                push_unique(&mut out.general, General { trusted, path });
+            }
+        }
+        out
+    }
+
+    /// 同 [`Credentials::new`]，HOME 取真正的 HOME 與 `command_home()`。
     pub fn for_command(settings: &SandboxSettings, cwd: &Path, home: Option<&Path>) -> Self {
         let mut homes: Vec<PathBuf> = home.map(Path::to_path_buf).into_iter().collect();
         if let Some(command) = oh_my_moda_config::settings_env::command_home() {
-            if !homes.contains(&command) {
-                homes.push(command);
-            }
+            push_unique(&mut homes, command);
         }
         Self::new(settings, cwd, &homes)
     }
 }
 
-/// `~/.ssh` 隱藏時仍可讀的檔案：`known_hosts`、`allowed_signers`，與最多 100 個 `*.pub`。
+/// 接受一個信任來源的路徑：解析後仍在**同一個**憑證位置內、不落在其他憑證位置（擋下 `~/.aws -> ~/.ssh` 一類的換連結）、
+/// 且存在。回傳 (位置索引, 解析後路徑)。
+fn accepted(r: &Reopen, cred: &Credentials, res_locs: &[PathBuf], resolve: &mut dyn FnMut(&Path) -> Result<PathBuf>, exists: &dyn Fn(&Path) -> bool) -> Result<Option<(usize, PathBuf)>> {
+    let Some(idx) = cred.locations.iter().position(|l| *l == r.location) else { return Ok(None) };
+    let path = resolve(r.path.as_path())?;
+    let inside_own = path.starts_with(&res_locs[idx]);
+    let in_other = res_locs.iter().enumerate().any(|(j, loc)| j != idx && path.starts_with(loc));
+    Ok((inside_own && !in_other && exists(&path)).then_some((idx, path)))
+}
+
+/// 計算沙箱內的隱藏、可見與可寫位置。
+/// - `resolve`：policy 的解析（登記連結）；`exists`：路徑是否存在（不存在的不掛載，否則命令整個失敗）。
+/// - `user_denied`：使用者自己的 denyRead（已解析）。最深的 denyRead 涵蓋路徑時，路徑須嚴格更深才開放（denyRead 優先）。
+/// - `cred_hidden`：憑證位置（已解析，含會話記憶的舊位置）。
+pub fn plan(
+    cred: &Credentials,
+    resolve: &mut dyn FnMut(&Path) -> Result<PathBuf>,
+    exists: &dyn Fn(&Path) -> bool,
+    user_denied: &[PathBuf],
+    cred_hidden: &[PathBuf],
+) -> Result<Plan> {
+    let res_locs: Vec<PathBuf> = cred.locations.iter().map(|l| resolve(l.as_path())).collect::<Result<_>>()?;
+    let reopen_ok = |p: &Path| user_denied.iter().filter(|d| p.starts_with(d)).map(|d| d.components().count()).max().map_or(true, |d| p.components().count() > d);
+    let mut out = Plan::default();
+    let mut whole: Vec<PathBuf> = Vec::new();
+    for r in &cred.reopened {
+        let Some((idx, path)) = accepted(r, cred, &res_locs, resolve, exists)? else { continue };
+        if !reopen_ok(&path) {
+            continue;
+        }
+        if path == res_locs[idx] {
+            push_unique(&mut whole, path.clone()); // 整個位置重新開放：不再隱藏
+        }
+        push_unique(&mut out.visible, path);
+    }
+    out.hidden = cred_hidden.iter().filter(|h| !whole.contains(h)).cloned().collect();
+    for w in &cred.writable {
+        if let Some((_, path)) = accepted(w, cred, &res_locs, resolve, exists)? {
+            push_unique(&mut out.writable, path);
+        }
+    }
+    for file in &cred.ssh_visible {
+        let path = resolve(file.as_path())?;
+        if exists(&path) && !user_denied.iter().any(|d| path.starts_with(d)) && out.hidden.iter().any(|h| path.starts_with(h)) {
+            push_unique(&mut out.visible, path);
+        }
+    }
+    for general in &cred.general {
+        let path = resolve(general.path.as_path())?;
+        // 非信任來源的項目若與憑證位置重疊（位於其內、相等或為其上層），不生效。
+        let overlaps = res_locs.iter().any(|loc| path.starts_with(loc) || loc.starts_with(&path));
+        let covered = user_denied.iter().any(|d| path.starts_with(d));
+        if (general.trusted || !overlaps) && covered && exists(&path) && reopen_ok(&path) {
+            push_unique(&mut out.visible, path);
+        }
+    }
+    out.visible.retain(|v| !out.writable.contains(v));
+    out.visible.extend(whole);
+    out.visible.retain(|v| !out.writable.contains(v));
+    Ok(out)
+}
+
+/// `~/.ssh` 內可讀的檔案：`known_hosts`、`allowed_signers`，與最多 100 個 `*.pub`。
 /// 只取一般檔案，不跟隨符號連結（連結指向私鑰就會外洩）。`~/.ssh` 本身不是一般目錄時不列。
 fn ssh_exceptions(home: &Path) -> Vec<PathBuf> {
     let dir = home.join(".ssh");
@@ -111,7 +217,7 @@ fn ssh_exceptions(home: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// 有效的 `filesystem.allowRead`（文字檢查用）。與任一憑證位置重疊（位於其內、等於它、或為其上層）的項目，
+/// 有效的 `filesystem.allowRead`（文字檢查用）。與任一憑證位置重疊（位於其內、等於它、或是其上層）的項目，
 /// 只有來自信任來源（[`SandboxSettings::trusted`]）時保留；其餘項目照合併結果。
 /// 沙箱是否啟用不影響此判斷：文字檢查在沙箱停用時也會執行。
 pub fn effective_allow_read(settings: &SandboxSettings, cwd: &Path, home: Option<&Path>) -> Vec<String> {

@@ -1,6 +1,6 @@
 //! 由設定得出各路徑的存取限制（FR-073-02）。路徑都已解析符號連結。
 
-use super::credentials::Credentials;
+use super::credentials::{self, Credentials};
 use super::mount_check::lookup;
 use super::session::Session;
 use oh_my_moda_config::block::FixedDir;
@@ -108,10 +108,11 @@ impl Policy {
         let shared = roots.iter().flat_map(|root| root.ancestors()).filter(|p| ctx.links.contains(p)).map(Path::to_path_buf).collect();
         let cwd = resolved(ctx.cwd)?;
         // 連同會話中曾經指向的位置：連結被換掉後，原本的位置仍受限制。
-        let mut denied = |list: &[String]| -> anyhow::Result<Vec<PathBuf>> {
+        // 路徑以 PathBuf 傳入，不經文字（非 UTF-8 路徑不被改寫）；文字只當登記的鍵。
+        let mut denied = |items: &[(String, PathBuf)]| -> anyhow::Result<Vec<PathBuf>> {
             let mut out = Vec::new();
-            for (text, path) in entries(list) {
-                for path in ctx.session.denied(&text, resolved(&path)?) {
+            for (text, path) in items {
+                for path in ctx.session.denied(text, resolved(path)?) {
                     out.push(resolved(&path)?);
                 }
             }
@@ -119,24 +120,20 @@ impl Policy {
             out.dedup();
             Ok(out)
         };
-        // 使用者自己的 denyRead 與憑證位置分開記：後者可被信任來源的 allowWrite 放行，前者不能。
-        let user_hidden = denied(&fs.deny_read)?;
-        let cred_texts: Vec<String> = cred.hidden.iter().map(|p| p.to_string_lossy().into_owned()).collect();
-        let cred_hidden = denied(&cred_texts)?;
+        // 使用者自己的 denyRead 與憑證位置分開記：憑證位置由 plan 依信任來源判斷。
+        let user_hidden = denied(&entries(&fs.deny_read))?;
+        let cred_items: Vec<(String, PathBuf)> = cred.locations.iter().map(|l| (l.display().to_string(), l.clone())).collect();
+        let cred_hidden = denied(&cred_items)?;
         let mut hidden = user_hidden.clone();
-        hidden.extend(cred_hidden.iter().cloned());
         if let Some(registry) = ctx.registry {
             anyhow::ensure!(!cwd.starts_with(registry), "工作目錄位於沙箱的登記目錄 {} 內，命令未執行", registry.display());
             hidden.push(registry.to_path_buf());
         }
-        let deny_write = denied(&fs.deny_write)?;
-        // 以下才用 `resolved`：`denied` 的可變借用到此為止。信任來源的項目才可寫、才可重新開放。
-        let trusted_writes = cred.writable.iter().map(|p| resolved(p)).collect::<anyhow::Result<Vec<_>>>()?;
-        let reopened = cred.reopened.iter().map(|p| resolved(p)).collect::<anyhow::Result<Vec<_>>>()?;
-        let reopened: Vec<PathBuf> = reopened
-            .into_iter()
-            .filter(|r| !user_hidden.iter().any(|d| r.starts_with(d)) && !trusted_writes.contains(r))
-            .collect();
+        let deny_write = denied(&entries(&fs.deny_write))?;
+        // `denied` 的可變借用到此為止，之後才能用 `resolved`。
+        let exists = |p: &Path| matches!(lookup(p), Ok(Some(_)));
+        let plan = credentials::plan(cred, &mut resolved, &exists, &user_hidden, &cred_hidden)?;
+        hidden.extend(plan.hidden.iter().cloned());
         let covers = |list: &[PathBuf], path: &Path| list.iter().any(|d| path.starts_with(d));
 
         // 工作目錄與暫存目錄不受上層的 denyRead 影響，否則沒有命令能執行（比照 Claude Code）。
@@ -144,14 +141,15 @@ impl Policy {
         let mut writable: Vec<PathBuf> = Vec::new();
         for path in candidates {
             // 使用者 denyRead 一律移除可寫；憑證位置只在非信任來源的可寫項目上移除（FR-073-18）。
-            let cred_blocked = covers(&cred_hidden, &path) && !covers(&trusted_writes, &path);
+            let cred_blocked = covers(&plan.hidden, &path) && !covers(&plan.writable, &path);
             let denied = covers(&deny_write, &path) || ((covers(&user_hidden, &path) || cred_blocked) && !needed(&path));
             if !denied && !writable.contains(&path) {
                 writable.push(path);
             }
         }
         let mut visible = if writable.contains(&cwd) { Vec::new() } else { vec![cwd.clone()] };
-        visible.extend(reopened); // 隱藏範圍內重新開放的位置（只含信任來源），讓它在隱藏的上層之下可見
+        // 信任來源重新開放、一般 denyRead 範圍內的 allowRead、`~/.ssh` 公開檔（plan 已過濾）。
+        visible.extend(plan.visible.iter().cloned());
         let mut read_only = deny_write;
         for path in protected(&writable, ctx) {
             read_only.push(resolved(&path)?);
