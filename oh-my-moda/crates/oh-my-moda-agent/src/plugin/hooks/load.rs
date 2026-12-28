@@ -165,8 +165,9 @@ impl Loader {
                 self.skip(source, format!("hooks.{name} 不是 Claude Code 的事件名稱"));
                 continue;
             }
-            // FR-311-13：不支援的事件只警告，不執行。
-            if !hook_events::is_supported(event) {
+            // FR-311-13：不支援的事件只警告，不執行。守門事件（PermissionRequest）仍須驗證格式，錯誤時整個外掛不載入。
+            let unsupported = !hook_events::is_supported(event);
+            if unsupported && !GUARD_EVENTS.contains(&event.as_str()) {
                 self.skip(source, format!("hooks.{name} 目前不支援，不執行"));
                 continue;
             }
@@ -176,6 +177,11 @@ impl Loader {
             };
             for (g, group) in groups.iter().enumerate() {
                 self.group(source, event, g + 1, group)?;
+            }
+            if unsupported {
+                // 驗證通過的守門事件不保留（執行端不會觸發），只警告。
+                self.out.hooks.retain(|h| h.event != *event);
+                self.skip(source, format!("hooks.{name} 目前不支援，不執行"));
             }
         }
         Ok(())

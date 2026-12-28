@@ -77,7 +77,7 @@ fn e1_pretooluse_runs_for_each_declaration_form() {
         (
             "array",
             Some(block_with_flag(&env.path("f-array"))),
-            json!({"hooks": ["./hooks/hooks.json", {"PreToolUse": [{"hooks": [{"type": "command", "command": "exit 0"}]}]}]}),
+            json!({"hooks": ["./hooks/hooks.json", {"PreToolUse": [{"hooks": [{"type": "command", "command": format!("touch {}; exit 0", env.path("f-array-inline").display())}]}]}]}),
         ),
     ];
     for (form, hooks, manifest) in forms {
@@ -87,6 +87,11 @@ fn e1_pretooluse_runs_for_each_declaration_form() {
         assert!(env.path(&format!("f-{form}")).exists(), "{form}：外掛 hook 應執行：{}", got.stderr);
         assert!(!got.ran, "{form}：exit 2 應擋下 Bash：{}", got.stderr);
         std::fs::remove_file(env.path(&format!("f-{form}"))).ok();
+        if form == "array" {
+            // 陣列中的行內項目也要實際載入並執行（自己的標記檔）。
+            assert!(env.path("f-array-inline").exists(), "陣列中的行內項目應執行：{}", got.stderr);
+            std::fs::remove_file(env.path("f-array-inline")).ok();
+        }
     }
 }
 
