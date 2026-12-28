@@ -139,3 +139,14 @@ CLI（`C/oh-my-moda-cli/tests/it/`，新檔並登記 `main.rs`）：
 
 ### 執行方式（取代全套測試要求，使用者 2026-12-28）
 第 1～3 項都很小，一次改完再編譯。只跑 `d109_`、`sa012_output_format`、`d110_api_retry_event` 與 `python3 -I scripts/py/module_lint.py`，全套交給 CI。再跑上面的重現腳本，把輸出貼在 Reply：不得有 `NOT-JSON`，`normal_partial` 要有 `content_block_delta`。commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-109` 重推；不要刪除 PR 紀錄的「暫緩合併」行。
+
+## 重驗：PR #913 CI FAIL（run 52279983337）（head 6253dae53c917d0166d2729a437f562632230c3b）
+**來源：** 任務分支 `D-109-swe-20262541` 的 PR #913 CI FAIL（run 52279983337）（head 6253dae53c917d0166d2729a437f562632230c3b），PR https://github.com/wusung/oh-my-moda/pull/913
+**失敗項目**：CI FAIL（run 52279983337）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 11 d109_fr168_28_preserve::ac34_partial_text_abandoned_not_in_retry,d109_fr168_28_preserve::ac35_interactive_restarted_then_restarted,d109_fr168_28_preserve::ac37_completed_tool_executed_once,d109_fr168_28_preserve::ac38_interactive_continue_assistant_role,d109_fr168_28_preserve::ac39_p_d
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-109` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
