@@ -149,33 +149,26 @@ async fn background_output_limit_ignores_model_param() {
     assert!(ok, "模型參數 output_limit_bytes 不得阻止正常輸出，輸出檔應含 done");
 }
 
-/// G1（deny）：deny 規則下 run_in_background 不執行、不登記背景任務，
-// 且送回模型的 tool_result 為錯誤、不含 task_id。
-#[tokio::test]
-async fn background_denied_not_executed() {
-    crate::isolated::isolated!();
-    let dir = tempfile::tempdir().unwrap();
-    let mark = dir.path().join("should_not_exist");
-    let mark_s = mark.to_string_lossy().to_string();
-
-    let calls = Arc::new(Mutex::new(Vec::<String>::new()));
-    let calls2 = Arc::clone(&calls);
-    struct DenyModel {
-        mark: String,
-        calls: Arc<Mutex<Vec<String>>>,
-    }
-    #[async_trait]
-    impl Model for DenyModel {
-        async fn generate(
-            &self,
-            _p: &str,
-            _t: Option<Vec<Value>>,
-        ) -> anyhow::Result<Generation> {
-            self.calls.lock().unwrap().push("called".into());
+/// 假模型：第一次 generate 回工具呼叫（觸發 run_in_background），之後回純文字，
+// 讓迴圈能自然結束。
+struct OnceToolModel {
+    mark: String,
+    calls: Mutex<usize>,
+}
+#[async_trait]
+impl Model for OnceToolModel {
+    async fn generate(
+        &self,
+        _p: &str,
+        _t: Option<Vec<Value>>,
+    ) -> anyhow::Result<Generation> {
+        let n = self.calls.lock().unwrap().clone();
+        *self.calls.lock().unwrap() = n + 1;
+        if n == 0 {
             Ok(Generation {
                 thinking: Vec::new(),
                 usage: None,
-                text: "done".into(),
+                text: String::new(),
                 tool_calls: vec![ToolCall {
                     id: "c1".into(),
                     name: "bash".into(),
@@ -185,26 +178,43 @@ async fn background_denied_not_executed() {
                     }),
                 }],
             })
-        }
-        async fn stream(
-            &self,
-            p: &str,
-            t: Option<Vec<Value>>,
-        ) -> anyhow::Result<Pin<Box<dyn Stream<Item = anyhow::Result<GenerationChunk>> + Send>>> {
-            let g = self.generate(p, t).await?;
-            Ok(Box::pin(futures::stream::once(async move {
-                Ok(GenerationChunk {
-                    thinking: None,
-                    text: Some(g.text),
-                    tool_calls: Some(g.tool_calls),
-                })
-            })))
+        } else {
+            Ok(Generation {
+                thinking: Vec::new(),
+                usage: None,
+                text: "done".into(),
+                tool_calls: Vec::new(),
+            })
         }
     }
+    async fn stream(
+        &self,
+        p: &str,
+        t: Option<Vec<Value>>,
+    ) -> anyhow::Result<Pin<Box<dyn Stream<Item = anyhow::Result<GenerationChunk>> + Send>>> {
+        let g = self.generate(p, t).await?;
+        Ok(Box::pin(futures::stream::once(async move {
+            Ok(GenerationChunk {
+                thinking: None,
+                text: Some(g.text),
+                tool_calls: Some(g.tool_calls),
+            })
+        })))
+    }
+}
+
+/// G1（deny）：deny 規則下 run_in_background 不執行、不登記背景任務，
+// 且送回模型的 tool_result 為錯誤、不含 task_id。
+#[tokio::test]
+async fn background_denied_not_executed() {
+    crate::isolated::isolated!();
+    let dir = tempfile::tempdir().unwrap();
+    let mark = dir.path().join("should_not_exist");
+    let mark_s = mark.to_string_lossy().to_string();
 
     let mut tools: HashMap<String, Arc<dyn Tool>> = HashMap::new();
     tools.insert("bash".to_string(), Arc::new(make_tool(dir.path())));
-    let model = Arc::new(DenyModel { mark: mark_s, calls: calls2 });
+    let model = Arc::new(OnceToolModel { mark: mark_s, calls: Mutex::new(0) });
     let mut settings = Settings::default();
     settings.permissions.mode = PermissionMode::BypassPermissions;
     settings.permissions.deny = vec!["Bash(*)".to_string()];
@@ -241,7 +251,7 @@ async fn background_denied_not_executed() {
     );
 }
 
-/// G1（plan mode）：plan 模式下 run_in_background 不執行。
+/// G1（plan mode）：plan 模式下 run_in_background 不執行，結果不含 task_id。
 #[tokio::test]
 async fn background_plan_mode_not_executed() {
     crate::isolated::isolated!();
@@ -249,65 +259,41 @@ async fn background_plan_mode_not_executed() {
     let mark = dir.path().join("should_not_exist_plan");
     let mark_s = mark.to_string_lossy().to_string();
 
-    let calls = Arc::new(Mutex::new(0usize));
-    let calls2 = Arc::clone(&calls);
-    struct PlanModel {
-        mark: String,
-        calls: Arc<Mutex<usize>>,
-    }
-    #[async_trait]
-    impl Model for PlanModel {
-        async fn generate(
-            &self,
-            _p: &str,
-            _t: Option<Vec<Value>>,
-        ) -> anyhow::Result<Generation> {
-            *self.calls.lock().unwrap() += 1;
-            Ok(Generation {
-                thinking: Vec::new(),
-                usage: None,
-                text: "done".into(),
-                tool_calls: vec![ToolCall {
-                    id: "c1".into(),
-                    name: "bash".into(),
-                    args: json!({
-                        "command": format!("touch {}", self.mark),
-                        "run_in_background": true,
-                    }),
-                }],
-            })
-        }
-        async fn stream(
-            &self,
-            p: &str,
-            t: Option<Vec<Value>>,
-        ) -> anyhow::Result<Pin<Box<dyn Stream<Item = anyhow::Result<GenerationChunk>> + Send>>> {
-            let g = self.generate(p, t).await?;
-            Ok(Box::pin(futures::stream::once(async move {
-                Ok(GenerationChunk {
-                    thinking: None,
-                    text: Some(g.text),
-                    tool_calls: Some(g.tool_calls),
-                })
-            })))
-        }
-    }
-
     let mut tools: HashMap<String, Arc<dyn Tool>> = HashMap::new();
     tools.insert("bash".to_string(), Arc::new(make_tool(dir.path())));
-    let model = Arc::new(PlanModel { mark: mark_s, calls: calls2 });
+    let model = Arc::new(OnceToolModel { mark: mark_s, calls: Mutex::new(0) });
     let mut settings = Settings::default();
     settings.permissions.mode = PermissionMode::BypassPermissions;
     settings.permissions.prompts = PermissionPrompts::Auto;
-    let mut loop_ = AgenticLoop::new(model.clone(), tools, Arc::new(settings));
+    let mut loop_ = AgenticLoop::new(model, tools, Arc::new(settings));
     loop_.plan_mode = PlanModeState::new(PermissionMode::Plan);
     loop_.render_tool_events = false;
+    let tool_results: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+    let tr2 = Arc::clone(&tool_results);
+    loop_.event_sink = Some(Box::new(move |ev: Value| {
+        if ev["type"] == "user"
+            && ev["message"]["content"][0]["type"] == "tool_result"
+        {
+            tr2.lock().unwrap().push(ev["message"]["content"][0].clone());
+        }
+    }));
     loop_.run("go".into(), None).await.expect("loop must continue after plan denial");
 
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert!(
         !mark.exists(),
         "plan 模式下 run_in_background 不得建立 mark 檔（命令未執行）"
+    );
+    let results = tool_results.lock().unwrap().clone();
+    assert!(
+        !results.is_empty(),
+        "plan 模式應產生一筆 tool_result 事件，實際: {results:?}"
+    );
+    let r = &results[0];
+    assert_eq!(r["is_error"], json!(true), "plan denied tool_result 應標 is_error：{r:?}");
+    assert!(
+        !r["content"].to_string().contains("task_id"),
+        "plan denied tool_result 不得含 task_id：{r:?}"
     );
 }
 
