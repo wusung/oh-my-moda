@@ -46,7 +46,14 @@ fn git_other_subcommands_ask() {
 #[test]
 fn git_with_cd_elsewhere_asks() {
     let fx = Fx::new();
-    fx.asks(&["cd sub && git status", "git status; cd sub", "cd sub && timeout 5 git status", "cd sub; git status", "cd ..; git status"]);
+    fx.asks(&[
+        "cd sub && git status",
+        "command cd sub && git status",
+        "git status; cd sub",
+        "cd sub && timeout 5 git status",
+        "cd sub; git status",
+        "cd ..; git status",
+    ]);
     // 不論先後：git 在前、cd 在後也拒絕
     fx.asks(&["git status && cd sub"]);
 }

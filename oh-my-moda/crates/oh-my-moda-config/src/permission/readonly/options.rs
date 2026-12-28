@@ -38,6 +38,8 @@ impl Spec {
 pub(super) struct Parsed {
     /// 檔案引數；不含 [`Spec::pattern`] 的樣式。
     pub operands: Vec<ShellWord>,
+    /// 出現 `--` 時，它之前的 `operands` 個數；之後的引數一律是運算元，不會被當成選項。
+    pub dashes: Option<usize>,
     /// 選項的值中要讀取的檔案。
     pub paths: Vec<ShellWord>,
     names: Vec<String>,
@@ -55,6 +57,7 @@ pub(super) fn parse(args: &[ShellWord], spec: &Spec) -> Checked<Parsed> {
     while let Some(word) = rest.next() {
         let text = word.text();
         if text == "--" {
+            p.dashes = Some(p.operands.len());
             p.operands.extend(rest.cloned());
             break;
         }
@@ -70,7 +73,8 @@ pub(super) fn parse(args: &[ShellWord], spec: &Spec) -> Checked<Parsed> {
                 None => (long, None),
             };
             if spec.long_values.contains(&name) || spec.long_files.contains(&name) {
-                let value = value.or_else(|| rest.next().cloned()).ok_or_else(unknown)?;
+                // 必須帶值的長選項只接受 `--名稱=值`；`--名稱 值` 會讓下一個引數變成值（`git log --format --output=z` 會寫檔）
+                let value = value.ok_or_else(unknown)?;
                 fixed(&value)?;
                 p.paths.extend(spec.long_files.contains(&name).then_some(value));
             } else if !spec.long.contains(&name) {
