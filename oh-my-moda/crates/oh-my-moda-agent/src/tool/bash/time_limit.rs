@@ -73,8 +73,8 @@ pub(super) fn resolve_with_env(
             max_ms = v;
         }
     } else if let Some(raw) = &default_env {
-        eprintln!(
-            "debug: invalid BASH_DEFAULT_TIMEOUT_MS=\"{raw}\"; ignoring and keeping default {default_ms}ms"
+        tracing::debug!(
+            "invalid BASH_DEFAULT_TIMEOUT_MS=\"{raw}\"; ignoring and keeping default {default_ms}ms"
         );
     }
 
@@ -84,8 +84,8 @@ pub(super) fn resolve_with_env(
             max_ms = v;
         }
     } else if let Some(raw) = &max_env {
-        eprintln!(
-            "debug: invalid BASH_MAX_TIMEOUT_MS=\"{raw}\"; ignoring and keeping max {max_ms}ms"
+        tracing::debug!(
+            "invalid BASH_MAX_TIMEOUT_MS=\"{raw}\"; ignoring and keeping max {max_ms}ms"
         );
     }
 
@@ -94,8 +94,8 @@ pub(super) fn resolve_with_env(
         Some(t) if t > 0 => {
             let limited = t.min(max_ms);
             if t > max_ms {
-                eprintln!(
-                    "debug: background timeout {t}ms exceeds max {max_ms}ms; clamped to {max_ms}ms"
+                tracing::debug!(
+                    "background timeout {t}ms exceeds max {max_ms}ms; clamped to {max_ms}ms"
                 );
             }
             Some(limited)

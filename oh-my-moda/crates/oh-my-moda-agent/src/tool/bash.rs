@@ -2,15 +2,10 @@ use crate::tool::{sandbox, Tool};
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::any::Any;
-use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
-use std::path::{Path, PathBuf};
-use std::process::Stdio;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use oh_my_moda_config::shell;
-use tokio::io::AsyncRead;
 
 mod about;
 mod background;
@@ -19,14 +14,16 @@ mod exit_meaning;
 mod limits;
 mod output;
 mod proc_group;
+mod spawn_background;
 mod tasks;
 mod time_limit;
 
 pub(crate) use background::{running_in, Task};
 pub(crate) use output::Finished;
+pub(crate) use spawn_background::spawn_background;
 pub(crate) use tasks::{
     current_starter, make_task_id, output_path, tasks_dir, register, with_subagent_starter,
-    OUTPUT_LIMIT_BYTES, Starter,
+    Starter,
 };
 pub(crate) use time_limit::{resolve, BackgroundTimeLimit};
 
@@ -107,167 +104,29 @@ impl BashTool {
         self
     }
 
-    /// SA-191：背景執行命令。spawn 行程群組，輸出寫入輸出檔，立即回傳 `{task_id, output_file}`。
-    pub(crate) async fn invoke_background(&self, command: &str, args: Value) -> anyhow::Result<Value> {
+    /// 供 `bind_session` 綁定新會話時保留既有設定（lead 督導 12）。
+    pub(crate) fn bare(&self) -> bool {
+        self.bare
+    }
+    /// 供 `bind_session` 綁定新會話時保留既有設定（lead 督導 12）。
+    pub(crate) fn unattended(&self) -> bool {
+        self.unattended
+    }
+    /// 供 `bind_session` 綁定新會話時保留既有設定（lead 督導 12）。
+    pub(crate) fn text_prompt(&self) -> bool {
+        self.text_prompt
+    }
+
+    /// SA-191：背景執行命令（委派至 tool/bash/spawn_background.rs）。
+    pub(crate) async fn spawn_background(&self, command: String, args: Value) -> anyhow::Result<Value> {
         let timeout_ms = args.get("timeout").and_then(|v| v.as_u64());
         let limit = time_limit::resolve(self.unattended, self.text_prompt, timeout_ms);
 
         let task_id = tasks::make_task_id();
-        let output_file = self.output_file_for(&task_id)?;
-        let (shared_file, total) = self.open_output_file(&output_file)?;
+        let starter = tasks::current_starter();
+        let session_id = self.session_id.as_deref();
 
-        let (mut child, pgid) = self.spawn_background(command)?;
-
-        // 登記任務。
-        let cwd = crate::exec_cwd::current()
-            .ok()
-            .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
-        let entry = tasks::Entry {
-            task_id: task_id.clone(),
-            pgid,
-            command: command.to_string(),
-            description: args.get("description").and_then(|v| v.as_str()).map(|s| s.to_string()),
-            started_at: std::time::SystemTime::now(),
-            status: tasks::Status::Running,
-            exit_code: None,
-            stop_reason: None,
-            output_file: output_file.clone(),
-            cwd,
-            starter: tasks::current_starter(),
-        };
-        register(entry).map_err(|e| anyhow::anyhow!("{e}"))?;
-
-        // 背景監控：讀 stdout/stderr 寫入共享檔案，累計總 bytes，超過 1 GiB 則停止行程群組。
-        let pgid_for_monitor = pgid;
-        let limit_bytes = tasks::OUTPUT_LIMIT_BYTES;
-        let task_id_for_monitor = task_id.clone();
-        self.spawn_reader(
-            child.stdout.take().ok_or_else(|| anyhow::anyhow!("無法取得 stdout 管線"))?,
-            Arc::clone(&shared_file),
-            Arc::clone(&total),
-            pgid_for_monitor,
-            limit_bytes,
-            task_id_for_monitor.clone(),
-        );
-        self.spawn_reader(
-            child.stderr.take().ok_or_else(|| anyhow::anyhow!("無法取得 stderr 管線"))?,
-            Arc::clone(&shared_file),
-            total,
-            pgid_for_monitor,
-            limit_bytes,
-            task_id_for_monitor,
-        );
-
-        // 等候行程退出並標記狀態。
-        let task_id_for_exit = task_id.clone();
-        tokio::task::spawn(async move {
-            let _ = child.wait().await;
-            tasks::mark_exited(&task_id_for_exit, None);
-        });
-
-        // 套用背景時限。
-        if let Some(ms) = limit.limit_ms {
-            let task_id_for_limit = task_id.clone();
-            let pgid_for_limit = pgid;
-            tokio::task::spawn(async move {
-                tokio::time::sleep(Duration::from_millis(ms)).await;
-                let _ = proc_group::stop_group(pgid_for_limit).await;
-                tasks::mark_stopped(&task_id_for_limit, "背景命令達到時限，已停止");
-            });
-        }
-
-        Ok(json!({
-            "task_id": task_id,
-            "output_file": output_file.to_string_lossy(),
-        }))
-    }
-
-    /// 輸出檔路徑；有 tasks_dir 時放其下，否則放程序臨時目錄。
-    fn output_file_for(&self, task_id: &str) -> anyhow::Result<PathBuf> {
-        match &self.tasks_dir {
-            Some(dir) => {
-                let task_dir = tasks::tasks_dir(dir);
-                std::fs::create_dir_all(&task_dir)
-                    .map_err(|e| anyhow::anyhow!("無法建立 tasks 目錄: {e}"))?;
-                Ok(tasks::output_path(dir, task_id))
-            }
-            None => Ok(std::env::temp_dir().join(format!("{task_id}.out"))),
-        }
-    }
-
-    /// 建立輸出檔（0600）與共享累計計數器。
-    fn open_output_file(&self, output_file: &Path) -> anyhow::Result<(Arc<tokio::sync::Mutex<std::fs::File>>, Arc<AtomicU64>)> {
-        let file = std::fs::OpenOptions::new()
-            .create(true)
-            .truncate(true)
-            .write(true)
-            .mode(0o600)
-            .open(output_file)
-            .map_err(|e| anyhow::anyhow!("無法開啟輸出檔 {output_file:?}: {e}"))?;
-        Ok((Arc::new(tokio::sync::Mutex::new(file)), Arc::new(AtomicU64::new(0))))
-    }
-
-    /// spawn 背景命令，以行程群組執行，回傳 (Child, pgid)。
-    fn spawn_background(&self, command: &str) -> anyhow::Result<(tokio::process::Child, u32)> {
-        let cwd = crate::exec_cwd::current().ok();
-        let (mut cmd, _sandbox) = sandbox::shell_command(command)?;
-        if let Some(dir) = &cwd {
-            cmd.current_dir(dir);
-        }
-        let mut cmd = tokio::process::Command::from(cmd);
-        cmd.stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true);
-        #[cfg(unix)]
-        cmd.process_group(0);
-        // REQ-197-06(b)：子程序 env 注入 OMMD_SCRATCHPAD_DIR。
-        if let Ok(dir) = std::env::var("OMMD_SCRATCHPAD_DIR") {
-            cmd.env("OMMD_SCRATCHPAD_DIR", dir);
-        }
-        // D-063：子程序 env 匯出目前會話 id（不改本行程環境）。
-        if let Some(id) = &self.session_id {
-            cmd.env(SESSION_ID_ENV, id);
-        }
-        let mut child = cmd.spawn()
-            .map_err(|e| anyhow::anyhow!("無法啟動背景命令 `{command}`: {e}"))?;
-        let pgid = child.id().unwrap_or(0);
-        Ok((child, pgid))
-    }
-
-    /// 讀一個串流並寫入共享檔案，累計總 bytes；超過上限則停止行程群組。
-    fn spawn_reader<S: AsyncRead + Send + Unpin + 'static>(
-        &self,
-        stream: S,
-        file: Arc<tokio::sync::Mutex<std::fs::File>>,
-        total: Arc<AtomicU64>,
-        pgid_for_monitor: u32,
-        limit_bytes: u64,
-        task_id_for_monitor: String,
-    ) {
-        tokio::task::spawn(async move {
-            use tokio::io::AsyncReadExt as _;
-            let mut buf = vec![0u8; 64 * 1024];
-            let mut stream = stream;
-            loop {
-                match stream.read(&mut buf).await {
-                    Ok(0) => break,
-                    Ok(n) => {
-                        let mut f = file.lock().await;
-                        let _ = f.write_all(&buf[..n]);
-                        let _ = f.flush();
-                        drop(f);
-                        let prev = total.fetch_add(n as u64, Ordering::Relaxed);
-                        if prev + n as u64 > limit_bytes {
-                            let _ = proc_group::stop_group(pgid_for_monitor).await;
-                            let _ = tasks::mark_stopped(&task_id_for_monitor, "輸出超過 1 GiB 上限，已停止命令");
-                            break;
-                        }
-                    }
-                    Err(_) => break,
-                }
-            }
-        });
+        spawn_background(command, self.tasks_dir.clone(), task_id, limit, starter, session_id).await
     }
 }
 
@@ -282,29 +141,40 @@ impl Tool for BashTool {
     }
 
     fn input_schema(&self) -> Value {
-        json!({
-            "type": "object",
-            "properties": {
-                "command": {
-                    "type": "string",
-                    "description": about::command(shell::current().kind())
-                },
-                "run_in_background": {
+        let mut properties = json!({
+            "command": {
+                "type": "string",
+                "description": about::command(shell::current().kind())
+            }
+        });
+        // FR-021-07／AC-021-10：裸模式不提供這兩個參數（lead 督導 14）。
+        if !self.bare {
+            properties.as_object_mut().unwrap().insert(
+                "run_in_background".to_string(),
+                json!({
                     "type": "boolean",
                     "description": "When true, run the command in the background and return immediately with a `task_id` and `output_file`; the model can read the output file to check progress."
-                },
-                "timeout": {
+                }),
+            );
+            properties.as_object_mut().unwrap().insert(
+                "timeout".to_string(),
+                json!({
                     "type": "number",
                     "description": "Background timeout in milliseconds (maximum 2 hours). Only applies when `run_in_background` is true. Foreground timeout is unchanged (OMMD_BASH_TIMEOUT_SECS)."
-                }
-            },
+                }),
+            );
+        }
+        json!({
+            "type": "object",
+            "properties": properties,
             "required": ["command"]
         })
     }
 
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
-        // FR-021-10／AC-021-10：裸模式下 Bash 不接受 run_in_background / timeout。
-        if self.bare && (args.get("run_in_background").is_some() || args.get("timeout").is_some()) {
+        // FR-021-10／AC-021-10：裸模式下 Bash 不接受 run_in_background。
+        // `timeout` 在裸模式下不拒絕，維持原行為（lead 督導 14）。
+        if self.bare && args.get("run_in_background").is_some() {
             return Err(anyhow::anyhow!("An unexpected parameter `run_in_background` was provided"));
         }
         let command = args.get("command")
@@ -318,7 +188,7 @@ impl Tool for BashTool {
 
         // SA-191：背景執行立即回傳 task_id 與輸出檔，不等候命令結束。
         if args.get("run_in_background").and_then(|v| v.as_bool()).unwrap_or(false) {
-            return self.invoke_background(&command, args).await;
+            return self.spawn_background(command, args).await;
         }
 
         // Execute the command line through bash (REQ-320; `sh` when there is no
@@ -359,6 +229,18 @@ impl Tool for BashTool {
             result["note"] = json!(note);
         }
         Ok(result)
+    }
+
+    /// SA-191：背景執行命令（委派至 tool/bash/spawn_background.rs）。
+    pub(crate) async fn spawn_background(&self, command: String, args: Value) -> anyhow::Result<Value> {
+        let timeout_ms = args.get("timeout").and_then(|v| v.as_u64());
+        let limit = time_limit::resolve(self.unattended, self.text_prompt, timeout_ms);
+
+        let task_id = tasks::make_task_id();
+        let starter = tasks::current_starter();
+        let session_id = self.session_id.as_deref();
+
+        spawn_background(command, self.tasks_dir.clone(), task_id, limit, starter, session_id).await
     }
 
     fn as_any(&self) -> &dyn Any {

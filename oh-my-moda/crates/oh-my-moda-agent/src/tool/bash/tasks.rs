@@ -68,18 +68,16 @@ pub(crate) async fn with_subagent_starter<F: std::future::Future>(subagent_id: U
 /// 主會話註冊表。
 static BACKGROUND_TASKS: Mutex<Vec<Entry>> = Mutex::new(Vec::new());
 
-/// 清理已結束的過期項目，只保留最近的。
-fn prune_finished(tasks: &mut Vec<Entry>) {
-    tasks.retain(|e| matches!(e.status, Status::Running));
-}
-
-/// 登記一筆背景任務。100 筆全在執行時拒絕。
+/// 登記一筆背景任務。100 筆全在執行時拒絕；僅在達上限時淘汰最舊的一筆已結束項目（裁決 4）。
 pub(crate) fn register(entry: Entry) -> Result<(), String> {
     let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
-    prune_finished(&mut tasks);
     let running = tasks.iter().filter(|e| matches!(e.status, Status::Running)).count();
     if running >= MAX_ENTRIES {
-        return Err(format!("背景任務已達上限 {MAX_ENTRIES} 筆，全部在執行，拒絕新命令"));
+        if let Some(pos) = tasks.iter().position(|e| !matches!(e.status, Status::Running)) {
+            tasks.remove(pos);
+        } else {
+            return Err(format!("背景任務已達上限 {MAX_ENTRIES} 筆，全部在執行，拒絕新命令"));
+        }
     }
     tasks.push(entry);
     Ok(())
@@ -119,7 +117,8 @@ pub(crate) fn entry(task_id: &str) -> Option<Entry> {
 }
 
 /// 停止指定任務（SIGTERM → 寬限 → SIGKILL，以行程群組為單位）。
-pub(crate) async fn stop(task_id: &str) -> Result<(), String> {
+/// `reason` 由呼叫端傳入（裁決 5；`/tasks` 為第 2 段）。
+pub(crate) async fn stop(task_id: &str, reason: &str) -> Result<(), String> {
     let pgid = {
         let tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
         match tasks.iter().find(|e| e.task_id == task_id) {
@@ -131,26 +130,26 @@ pub(crate) async fn stop(task_id: &str) -> Result<(), String> {
     proc_group::stop_group(pgid).await;
 
     let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(e) = tasks.iter_mut().find(|e| e.task_id == task_id) {
+    if let Some(e) = tasks.iter_mut().find(|e| e.task_id == task_id && matches!(e.status, Status::Running)) {
         e.status = Status::Stopped;
-        e.stop_reason = Some("使用者透過 /tasks 停止".to_string());
+        e.stop_reason = Some(reason.to_string());
     }
     Ok(())
 }
 
-/// 標記任務已正常結束。
+/// 標記任務已正常結束；只有 `Running` 可轉換，且只寫一次（裁決 10）。
 pub(crate) fn mark_exited(task_id: &str, code: Option<i32>) {
     let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(e) = tasks.iter_mut().find(|e| e.task_id == task_id) {
+    if let Some(e) = tasks.iter_mut().find(|e| e.task_id == task_id && matches!(e.status, Status::Running)) {
         e.status = Status::Exited;
         e.exit_code = code;
     }
 }
 
-/// 標記任務被停止。
+/// 標記任務被停止；只有 `Running` 可轉換，且只寫一次（裁決 10）。
 pub(crate) fn mark_stopped(task_id: &str, reason: &str) {
     let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(e) = tasks.iter_mut().find(|e| e.task_id == task_id) {
+    if let Some(e) = tasks.iter_mut().find(|e| e.task_id == task_id && matches!(e.status, Status::Running)) {
         e.status = Status::Stopped;
         e.stop_reason = Some(reason.to_string());
     }

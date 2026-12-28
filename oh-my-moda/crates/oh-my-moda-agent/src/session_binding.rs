@@ -14,6 +14,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use uuid::Uuid;
 
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
+
 impl Agent {
     /// D-124：清掉前一段對話的每會話狀態（對話紀錄、goal、工具綁定、scratchpad），
     /// 之後由呼叫方綁定新會話；不綁定則為不持久化的空對話。
@@ -38,13 +41,40 @@ impl Agent {
         self.session_id = Some(*session_id);
         let id = session_id.to_string();
         self.tool_results = Arc::new(ToolResults::for_session(&sessions_dir, &id));
+        // 輸出檔放在 `<sessions_dir>/<session_id>/tasks`（lead 督導 10），目錄 0700（點 11）。
+        let task_dir = sessions_dir.join(&id).join("tasks");
+        #[cfg(unix)]
+        {
+            let _ = std::fs::create_dir_all(&task_dir).and_then(|()| {
+                std::fs::set_permissions(
+                    &task_dir,
+                    std::fs::Permissions::from_mode(0o700),
+                )
+            });
+        }
+        #[cfg(not(unix))]
+        let _ = std::fs::create_dir_all(&task_dir);
         let dir = sessions_dir.clone();
         if self.tools.contains_key("todowrite") {
             let todo = TodoWrite::with_context(TodoContext { sessions_dir: dir.clone(), session_id: id.clone() });
             self.replace_tool(Arc::new(todo));
         }
         if self.tools.contains_key("bash") {
-            self.replace_tool(Arc::new(BashTool::with_session_id(id).with_tasks_dir(dir)));
+            // 綁定新會話時不得遺失 bare／unattended／text_prompt（lead 督導 12）。
+            let (unattended, text_prompt, bare) = self
+                .tools
+                .get("bash")
+                .and_then(|t| t.as_any().downcast_ref::<BashTool>())
+                .map(|t| (t.unattended(), t.text_prompt(), t.bare()))
+                .unwrap_or_default();
+            let mut bt = BashTool::with_session_id(id.clone())
+                .with_tasks_dir(task_dir)
+                .with_unattended(unattended)
+                .with_text_prompt(text_prompt);
+            if bare {
+                bt = bt.with_bare();
+            }
+            self.replace_tool(Arc::new(bt));
         }
     }
 
