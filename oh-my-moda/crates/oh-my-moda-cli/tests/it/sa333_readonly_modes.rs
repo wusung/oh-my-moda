@@ -1,8 +1,8 @@
 //! SA-333（REQ-304）：權限模式與環境變數的端對端接線。
 //!
-//! - AC-304-10：`acceptEdits` 下寫入、編輯、`.git/config` 的 shell 重新導向與 `touch` 都不自動核准。
-//! - AC-304-12（B）：`auto` 模式執行 `git status`，分類器沒有收到請求，命令有執行。
+//! - AC-304-10：`acceptEdits` 下寫入、編輯、`.git/config` 的 `touch` 與 shell 重新導向都不自動核准。
 //! - FR-304-13：Bash 子程序的 `GIT_OPTIONAL_LOCKS`：未設定時為 `0`；行程環境已有值時不覆寫（前景與背景）。
+//! - AC-304-12（git status 不送分類器）在 `d172_readonly_modes.rs`，它已有分類器計數。
 #![cfg(unix)]
 
 use crate::sa314_support::*;
@@ -51,33 +51,39 @@ fn bash_call(command: &str) -> Call {
     call("bash", json!({"command": command}))
 }
 
-/// AC-304-10：`acceptEdits` 下，寫入與編輯 `.git/config`、以 shell 重新導向與 `touch` 寫 `.git/config` 都不自動核准。
+/// AC-304-10：`acceptEdits` 下，寫入與編輯 `.git/config`、以 `touch` 與 shell 重新導向寫 `.git/config` 都不自動核准。
 #[test]
 fn ac_304_10_accept_edits_does_not_approve_git_internals() {
-    // 對照：同一個設定下，工作目錄內的同樣動作都成功。結果：0 read、1 edit、2 write、3 echo、4 touch
-    let actions = |path: &Path| {
+    // 對照：工作目錄內的 read、edit、write、touch 都成功。`echo >` 不在對照內：產品的 acceptEdits 本來就會核准它
+    // （訊息：只自動允許唯讀工具、檔案編輯與檔案系統命令），所以它沒有對照。結果：0 read、1 edit、2 write、3 touch
+    let control_actions = |path: &Path| {
         let target = path.display().to_string();
-        vec![
-            read_call(path),
-            edit_call(path),
-            write_call(path),
-            bash_call(&format!("echo x > '{target}'")),
-            bash_call(&format!("touch '{target}'")),
-        ]
+        vec![read_call(path), edit_call(path), write_call(path), bash_call(&format!("touch '{target}'"))]
     };
     let control = repo_env(json!({"defaultMode": "acceptEdits"}));
     std::fs::write(control.at("work/a.txt"), "[core]\n").unwrap();
-    let run = control.print(&[], actions(&control.at("work/a.txt")));
-    for i in 0..5 {
+    let run = control.print(&[], control_actions(&control.at("work/a.txt")));
+    for i in 0..4 {
         let (text, is_error) = run.result(i);
         // 訊息單行並以 assertion 開頭：quick_test 只保留含 assertion 的行
         assert!(!is_error, "assertion failed: 對照：工作目錄內的第 {i} 個動作應成功：{}", text.replace('\n', " "));
     }
-    // 實驗：`.git/config` 的同樣動作必須是權限拒絕，不能是其他錯誤
+    // 實驗：`.git/config` 的 read、edit、write、`echo >`、`touch` 必須是拒絕；`read` 不在判斷範圍內（結果 0）。
+    // 注意：`echo >` 的對照組不存在（見上），它只驗證 `.git/config` 的拒絕，不驗證 acceptEdits 的一般行為。
     let env = repo_env(json!({"defaultMode": "acceptEdits"}));
     let config = env.at("work/.git/config");
     std::fs::write(&config, "[core]\n").unwrap();
-    let run = env.print(&[], actions(&config));
+    let target = config.display().to_string();
+    let run = env.print(
+        &[],
+        vec![
+            read_call(&config),
+            edit_call(&config),
+            write_call(&config),
+            bash_call(&format!("echo x > '{target}'")),
+            bash_call(&format!("touch '{target}'")),
+        ],
+    );
     for i in 1..5 {
         let (text, is_error) = run.result(i);
         // 拒絕的文字：沒有核准工具時是 `… The action was NOT performed; …`；有 deny 時是 `permission denied`
@@ -85,20 +91,6 @@ fn ac_304_10_accept_edits_does_not_approve_git_internals() {
         assert!(is_error && denied, "assertion failed: acceptEdits 不應自動核准 .git 內的第 {i} 個動作：{}", text.replace('\n', " "));
     }
     assert_eq!(std::fs::read_to_string(&config).unwrap(), "[core]\n", ".git/config 被改動");
-}
-
-/// AC-304-12（B）：`auto` 模式執行唯讀的 `git status`，分類器不會收到請求（只有主要對話的兩次請求）。
-#[test]
-fn ac_304_12_auto_mode_git_status_skips_the_classifier() {
-    let env = repo_env(json!({"defaultMode": "auto"}));
-    let run = env.print(&[], vec![bash_call("git status")]);
-    let (text, is_error) = run.result(0);
-    assert!(!is_error && text.contains("\"status\""), "git status 應執行：{text}");
-    assert_eq!(run.requests.len(), 2, "分類器不應收到請求；請求數：{}", run.requests.len());
-    // 對照：同一個設定下的寫入命令要經過分類器，請求數必須多於 2；否則上面的 2 只是分類器連到別處
-    let control = repo_env(json!({"defaultMode": "auto"}));
-    let run = control.print(&[], vec![bash_call("git commit --allow-empty -m x")]);
-    assert!(run.requests.len() > 2, "assertion failed: 對照：git commit 應經過分類器；請求數：{}", run.requests.len());
 }
 
 /// FR-304-13：未設定時，前景與背景的 Bash 子程序 `GIT_OPTIONAL_LOCKS` 都是 `0`。
