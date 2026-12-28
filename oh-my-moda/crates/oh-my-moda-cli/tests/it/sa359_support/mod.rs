@@ -211,6 +211,8 @@ pub struct Opts {
     pub mcp_config: Option<Value>,
     /// 專案 `.claude/settings.json`。
     pub settings: Option<Value>,
+    /// 使用者層設定 `home/.ommd/settings.json`（可核准專案 `.mcp.json`，專案層不能核准，見 D-137）。
+    pub user_settings: Option<Value>,
     /// managed 設定檔的原文（預設 `{}`）。
     pub managed: Option<String>,
     /// 額外環境變數（`env_clear` 之後套用）。
@@ -226,7 +228,8 @@ pub struct Out {
     pub stderr: String,
     /// 模型收到的 `/v1/messages` 本文。
     pub requests: Vec<Value>,
-    pub dir: tempfile::TempDir,
+    /// 暫存目錄：必須活到結果用完。
+    pub _dir: tempfile::TempDir,
 }
 
 impl Out {
@@ -258,6 +261,9 @@ pub fn ommd(args: &[&str], opts: Opts) -> Out {
     }
     if let Some(settings) = &opts.settings {
         write(&proj.join(".claude/settings.json"), &settings.to_string());
+    }
+    if let Some(settings) = &opts.user_settings {
+        write(&home.join(".ommd/settings.json"), &settings.to_string());
     }
     let managed = dir.path().join("managed.json");
     write(&managed, opts.managed.as_deref().unwrap_or("{}"));
@@ -293,7 +299,7 @@ pub fn ommd(args: &[&str], opts: Opts) -> Out {
         stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
         stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
         requests,
-        dir,
+        _dir: dir,
     }
 }
 

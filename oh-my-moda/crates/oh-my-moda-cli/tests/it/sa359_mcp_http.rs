@@ -4,7 +4,6 @@
 use crate::sa359_support::{call, mcp, ommd, Opts, Resp, Stub, DONE};
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
-use crate::sa359_support;
 
 /// `-p` 並允許工具執行（deny 規則仍生效）。
 const PRINT: [&str; 4] = ["-p", "go", "--permission-mode", "bypassPermissions"];
@@ -28,7 +27,10 @@ fn ac01_tool_result_reaches_the_model() {
     assert!(out.ok && out.stdout.contains(DONE), "{}", out.all());
     let result = out.requests[1]["messages"].to_string();
     assert!(result.contains("tool_result") && result.contains("hi"), "{result}");
-    assert_eq!(methods(&stub), ["initialize", "notifications/initialized", "tools/call"]);
+    // ommd 會列出工具（可能不止一次）；只檢查協定步驟的順序與是否包含 server/discover。
+    let steps: Vec<String> = methods(&stub).into_iter().filter(|m| m != "tools/list").collect();
+    assert_eq!(steps, ["initialize", "notifications/initialized", "tools/call"]);
+    assert!(!methods(&stub).iter().any(|m| m == "server/discover"));
 }
 
 /// AC-319-03：分頁的工具可呼叫、`ReadMcpResourceTool` 取得內容、deny 規則擋下時沒有 `tools/call`、instructions 進入模型請求。
@@ -115,6 +117,25 @@ fn ac08_refused_servers_are_never_connected() {
     assert!(stub.accepts.load(Ordering::SeqCst) > 0);
 }
 
+/// AC-319-08 對照組：同一份專案 `.mcp.json`，只差使用者層核准（`home/.ommd/settings.json`）。
+/// 若 `.mcp.json` 根本沒被讀到，前一個測試也會通過；這個測試證明它確實被讀到並連線。
+#[test]
+fn ac08_control_user_approval_of_the_same_project_file_connects() {
+    let stub = Stub::start(mcp);
+    let url = stub.url("/mcp");
+    let out = ommd(
+        &PRINT,
+        Opts {
+            project_mcp: Some(json!({"w": http(&url, json!({}))})),
+            user_settings: Some(json!({"enabledMcpjsonServers": ["w"]})),
+            steps: vec![call("mcp__w__echo", json!({}))],
+            ..Default::default()
+        },
+    );
+    assert!(out.model_text().contains("hi"), "核准後工具結果應進入模型請求：{}", out.all());
+    assert!(stub.accepts.load(Ordering::SeqCst) > 0, "核准後應連線");
+}
+
 /// AC-319-12：token 不得出現在 stdout、stderr、模型請求與 debug log；ANSI 序列不得出現。
 #[test]
 fn ac12_token_stays_out_of_output_model_and_debug_log() {
@@ -145,6 +166,9 @@ fn ac12_token_stays_out_of_output_model_and_debug_log() {
         assert!(!text.contains("FAKE-SECRET"), "{place} 含 token：{text}");
         assert!(!text.contains('\u{1b}'), "{place} 含 ESC：{text}");
     }
+    // 對照組：工具呼叫確實送出（否則沒有 token 也會通過），且錯誤已回到模型。
+    assert_eq!(stub.count("tools/call"), 1, "{}", out.all());
+    assert!(out.model_text().contains("HTTP 500"), "模型應收到 HTTP 500 的錯誤：{}", out.model_text());
 }
 
 /// AC-319-14：`HTTP_PROXY` 生效（請求經過 proxy，目標為絕對網址）；`NO_PROXY` 包含 127.0.0.1 時直接連線。

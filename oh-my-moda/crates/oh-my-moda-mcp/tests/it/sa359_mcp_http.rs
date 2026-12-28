@@ -560,6 +560,8 @@ async fn redirects_follow_the_policy_for_initialize_and_tool_calls() {
         };
         assert!(!ok, "{status} 跨來源不得成功");
         assert!(target.seen().is_empty(), "{status}: {:?}", target.seen());
+        // 對照組：原始請求確實送出一次（否則「不成功」可能是其他原因）。
+        assert_eq!(stub.count(method), 1, "{status}");
     }
 
     let stub = Stub::start(|req: &Req| {
