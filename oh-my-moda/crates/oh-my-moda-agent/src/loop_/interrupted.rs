@@ -58,7 +58,16 @@ impl AgenticLoop {
         if let Some(recorder) = &recorder {
             recorder.reply_finished(result.as_ref().ok());
         }
-        live_reply::end(live, result.as_ref().ok().map(|reply| reply.text.as_str()));
+        // A6：有保留內容時，end() 傳入保留的文字，避免畫面重複顯示。
+        let preserved_text = result.as_ref().err().and_then(|e| {
+            oh_my_moda_model::error::preserved_output_of(e).map(|g| g.text)
+        });
+        let end_text = result
+            .as_ref()
+            .ok()
+            .map(|reply| reply.text.as_str())
+            .or(preserved_text.as_deref());
+        live_reply::end(live, end_text);
         result
     }
 

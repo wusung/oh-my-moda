@@ -59,29 +59,21 @@ impl AgenticLoop {
             let _hook_cwd = crate::exec_cwd::current().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
 
             let tool_definitions = debug_tools::announce(self.refreshed_tool_definitions().await);
-
-            // Generate a response from the model with tool definitions (REQ-174 fallback chain).
-            let model_spinner =
-                crate::tool_render::Spinner::start(self.tool_events_visible(), crate::tool_render::THINKING_LABEL);
-            let gen_result = self
-                .generate_with_fallback(&formatted_prompt, &tool_definitions, &mut turn_fallback)
-                .await;
-            if let Some(spinner) = model_spinner {
-                spinner.stop().await;
-            }
-            // FR-168-28：連線中斷但已有區塊完成時，不重送、不切換 fallback，改為保留內容並繼續回合。
-            let (raw_generation, is_preserved) = self.handle_preserved_or_error(gen_result)?;
-            let generation = empty_response::reject_empty(raw_generation)?;
-
-            // Send the model's text response to the callback
+            let gen_result = self.generate_with_spinner(
+                self.tool_events_visible(),
+                &formatted_prompt,
+                &tool_definitions,
+                &mut turn_fallback,
+            ).await;
+            let (generation, notice) = self.generate_with_preserved(gen_result)?;
             if !generation.text.is_empty() {
                 callback(generation.text.clone()).await;
             }
-
-            // FR-168-28 / A1.5：互動模式文字-only 保留內容，顯示通知並正常結束回合。
-            if is_preserved && generation.tool_calls.is_empty() && !generation.text.trim().is_empty() {
-                return Ok(generation.text);
-            }
+            if let Some(_notice) = notice { if generation.tool_calls.is_empty() && !generation.text.trim().is_empty() {
+                    // 互動模式文字-only：寫入歷史，顯示通知並正常結束回合（A1.5）。
+                    self.record_assistant(&generation);
+                    return Ok(generation.text);
+                }}
             if self.tool_events_visible()
                 && !generation.text.is_empty()
                 && !generation.tool_calls.is_empty()

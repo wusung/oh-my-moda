@@ -253,15 +253,14 @@ impl Attempt for StreamAttempt<'_, '_> {
             Err(e) if acc.stop_reason.is_some() && is_interruption(&e) => Ok(()),
             other => other,
         };
-        // FR-168-28：只有連線中斷（非 4xx/其他錯誤）且 output == Started 才保留內容。
-        let is_interrupted = matches!(&read, Err(e) if is_interruption(e));
-        let preserved = if output == Output::Started && is_interrupted {
-            Some(acc.partial())
-        } else {
-            None
-        };
+        // FR-168-28：partial() 必須在 finish() 取走 acc 之前先算好；只有連線中斷（read 或 finish 錯誤皆為 is_interruption）
+        // 且 output == Started 才保留內容。
+        let partial = (output == Output::Started).then(|| acc.partial());
         read.and_then(|()| acc.finish(self.payload["max_tokens"].as_u64().unwrap_or(0)))
-            .map_err(|error| AttemptError { error, output, preserved })
+            .map_err(|error| {
+                let preserved = partial.filter(|_| is_interruption(&error));
+                AttemptError { error, output, preserved }
+            })
     }
 
     /// FR-168-27：部分文字但無區塊完成時，確定重送後經 sink 送出內部事件，

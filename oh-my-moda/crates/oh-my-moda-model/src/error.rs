@@ -152,6 +152,30 @@ pub fn preserved_output_of(err: &anyhow::Error) -> Option<crate::traits::Generat
         .and_then(|g| g.preserved.clone())
 }
 
+/// FR-168-28：依原錯誤回傳中斷通知文字（顯示給使用者）。
+/// - 串流中的伺服器錯誤：`API Error: Server error mid-response. The response above may be incomplete.`
+/// - 連線中斷：`API Error: Connection lost mid-response. The response above may be incomplete.`
+/// - 讀取逾時：`API Error: The response stopped arriving. The response above may be incomplete.`
+pub fn interruption_notice(err: &anyhow::Error) -> Option<&'static str> {
+    if let Some(e) = err.downcast_ref::<crate::anthropic::sse_error::StreamApiError>() {
+        if e.http_status().is_some() {
+            return Some("API Error: Server error mid-response. The response above may be incomplete.");
+        }
+    }
+    if let Some(e) = err.downcast_ref::<TransportError>() {
+        match e.kind {
+            TransportKind::Connection => {
+                return Some("API Error: Connection lost mid-response. The response above may be incomplete.");
+            }
+            TransportKind::ReadTimeout => {
+                return Some("API Error: The response stopped arriving. The response above may be incomplete.");
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 /// 沒有取得完整 HTTP 回應的失敗類別。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TransportKind {

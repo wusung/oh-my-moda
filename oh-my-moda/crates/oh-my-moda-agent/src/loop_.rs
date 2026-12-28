@@ -95,8 +95,6 @@ pub struct AgenticLoop {
     skill_launches: Vec<crate::tool::skill::SkillLaunch>,
     /// 工具執行期間排入的使用者訊息來源（D-199）；`None` 時不送。
     pub mid_turn_inbox: Option<MidTurnInbox>,
-    /// FR-168-28：文字-only 續寫已經過的次數（-p 主對話與 subagent，每回合最多 3 次）。
-    text_continue_count: u32,
 }
 impl AgenticLoop {
     /// Create a new AgenticLoop with the given model, tools, and settings.
@@ -140,7 +138,6 @@ impl AgenticLoop {
             parent_tool_use_id: None,
             skill_launches: Vec::new(),
             mid_turn_inbox: None,
-            text_continue_count: 0,
         }
     }
     /// REQ-197-06：設定 session scratchpad 絕對路徑。
@@ -187,6 +184,8 @@ impl AgenticLoop {
         let mut turn: u32 = 0;
         // Number of times a Stop hook has blocked the session end. Handoff caps this at 2.
         let mut stop_blocks: u32 = 0;
+        // FR-168-28：文字-only 斷線後自動續寫次數（-p、subagent，每回合最多 3 次）。
+        let mut text_continues: u32 = 0;
         // REQ-174：turn 範圍的 fallback 狀態；每次 run/run_streaming 重建（FR-174-08）。
         let mut turn_fallback = TurnFallback::default();
         loop {
@@ -198,40 +197,18 @@ impl AgenticLoop {
             // Format messages for the model API
             let formatted_prompt = self.next_request(&mut messages);
             let tool_definitions = debug_tools::announce(self.refreshed_tool_definitions().await);
-
-            // Generate a response from the model with tool definitions.
-            // An event sink registered via SA-012 streams raw model SSE events
-            // (wrapped as `stream_event` when enabled); REQ-174 wraps the call
-            // in the fallback-model chain (5xx-only switching).
-            let model_spinner =
-                crate::tool_render::Spinner::start(self.render_tool_events && !self.suppress_spinner, crate::tool_render::THINKING_LABEL);
-            let gen_result = self
-                .generate_with_fallback(&formatted_prompt, &tool_definitions, &mut turn_fallback)
-                .await;
-            if let Some(spinner) = model_spinner {
-                spinner.stop().await;
-            }
-            // FR-168-28：連線中斷但已有區塊完成時，不重送、不切換 fallback，改為保留內容並繼續回合。
-            let (raw_generation, is_preserved) = self.handle_preserved_or_error(gen_result)?;
-            let generation = empty_response::reject_empty(raw_generation)?;
-            self.emit_assistant_event(&generation);
-
-            // FR-168-28 / A1.5：文字-only 保留內容，-p 續寫最多 3 次；互動模式正常結束回合。
-            if is_preserved && generation.tool_calls.is_empty() && !generation.text.trim().is_empty() {
-                self.text_continue_count += 1;
-                if self.text_continue_count > 3 {
-                    return Err(anyhow::anyhow!(
-                        "FR-168-28: text-only continuation exceeded 3 attempts"
-                    ));
-                }
-                // 加一則請模型接續的使用者訊息，繼續回合
-                messages.push(Generation {
-                    thinking: Vec::new(),
-                    usage: None,
-                    text: "continue".to_string(),
-                    tool_calls: Vec::new(),
-                });
-                continue;
+            let gen_result = self.generate_with_spinner(
+                self.render_tool_events && !self.suppress_spinner,
+                &formatted_prompt,
+                &tool_definitions,
+                &mut turn_fallback,
+            ).await;
+            let (generation, notice) = self.generate_with_preserved(gen_result)?;
+            if generation.tool_calls.is_empty() && !generation.text.trim().is_empty() {
+                if let Some(notice) = notice { match self.handle_preserved_text(&generation, Some(notice), &mut messages, &mut text_continues)? {
+                        (Some(text), _) => return Ok(text),
+                        (None, _) => continue,
+                    }}
             }
 
             // FR-200-03: intermediate model text in a tool-calling turn is
@@ -295,24 +272,91 @@ impl AgenticLoop {
         }
     }
 
+    /// FR-168-28：處理 `generate_with_fallback` 的結果，加上 `reject_empty` 與 `emit_assistant_event`。
+    /// 回傳 `Ok((g, notice))`；`notice` 為 `Some(通知文字)` 表示內容來自斷線保留。
+    /// `Err(e)` 表示錯誤應向上拋。
+    fn generate_with_preserved(
+        &mut self,
+        gen_result: Result<Generation, anyhow::Error>,
+    ) -> Result<(Generation, Option<&'static str>), anyhow::Error> {
+        let (raw_generation, notice) = self.handle_preserved_or_error(gen_result)?;
+        let generation = empty_response::reject_empty(raw_generation)?;
+        self.emit_assistant_event(&generation);
+        Ok((generation, notice))
+    }
+
     /// FR-168-28：處理 `generate_with_fallback` 的結果。
-    /// 回傳 `Ok((g, is_preserved))`；`is_preserved` 為 true 表示內容來自斷線保留，
-    /// 呼叫端可據此決定是否繼續回合（文字-only 時）或走正常工具流程。
+    /// 回傳 `Ok((g, notice))`；`notice` 為 `Some(通知文字)` 表示內容來自斷線保留，
+    /// 呼叫端可據此顯示通知；`None` 表示正常生成。
     /// `Err(e)` 表示錯誤應向上拋。
     fn handle_preserved_or_error(
         &mut self,
         gen_result: Result<Generation, anyhow::Error>,
-    ) -> Result<(Generation, bool), anyhow::Error> {
+    ) -> Result<(Generation, Option<&'static str>), anyhow::Error> {
         match gen_result {
-            Ok(g) => Ok((g, false)),
+            Ok(g) => Ok((g, None)),
             Err(err) => {
                 if let Some(preserved) = oh_my_moda_model::error::preserved_output_of(&err) {
-                    Ok((preserved, true))
+                    let notice = oh_my_moda_model::error::interruption_notice(&err);
+                    Ok((preserved, notice))
                 } else {
                     Err(err)
                 }
             }
         }
+    }
+
+    /// FR-168-28 / A1：處理文字-only 的斷線保留內容。
+    /// 回傳 `Ok((Some(text), notice))` 表示互動模式正常結束（回傳文字，notice 供顯示）；
+    /// `Ok((None, None))` 表示 -p/subagent 需要繼續回合（caller 執行 continue）；
+    /// `Err(e)` 表示續寫次數用完，錯誤中已含最後一段文字與通知。
+    fn handle_preserved_text(
+        &mut self,
+        generation: &Generation,
+        notice: Option<&'static str>,
+        messages: &mut Vec<Generation>,
+        text_continues: &mut u32,
+    ) -> Result<(Option<String>, Option<&'static str>), anyhow::Error> {
+        if self.tool_events_visible() {
+            // 互動模式：寫入歷史，顯示通知，正常結束回合，使用者可回覆 continue。
+            self.record_assistant(generation);
+            return Ok((Some(generation.text.clone()), notice));
+        }
+        // -p / subagent：自動續寫，最多 3 次（區域變數，每回合歸零）。
+        *text_continues += 1;
+        if *text_continues > 3 {
+            // 用完：印出最後一段文字後接通知，-p 結束碼非零。
+            self.record_assistant_tool_calls(messages, generation);
+            let suffix = notice.unwrap_or("API Error: Connection lost mid-response. The response above may be incomplete.");
+            return Err(anyhow::anyhow!("{}\n{}", generation.text, suffix));
+        }
+        // 先把斷線前的文字寫入歷史與 messages，模型才能接續（A1.2）。
+        self.record_assistant_tool_calls(messages, generation);
+        // 加一則請模型接續的使用者訊息，繼續回合
+        self.push_user_message(messages, "continue".to_string());
+        Ok((None, None))
+    }
+
+    /// 建立 spinner、呼叫 `generate_with_fallback`，停止 spinner，回傳結果。
+    async fn generate_with_spinner(
+        &mut self,
+        start_spinner: bool,
+        formatted_prompt: &str,
+        tool_definitions: &[serde_json::Value],
+        turn_fallback: &mut TurnFallback,
+    ) -> Result<Generation, anyhow::Error> {
+        let model_spinner = if start_spinner {
+            crate::tool_render::Spinner::start(start_spinner, crate::tool_render::THINKING_LABEL)
+        } else {
+            None
+        };
+        let gen_result = self
+            .generate_with_fallback(formatted_prompt, tool_definitions, turn_fallback)
+            .await;
+        if let Some(spinner) = model_spinner {
+            spinner.stop().await;
+        }
+        gen_result
     }
 }
 #[cfg(test)]
