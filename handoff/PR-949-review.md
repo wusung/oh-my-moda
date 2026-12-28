@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-949-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 2e5090fba41948471e0ab1f90c1a00ef1ff533c3
+**Review：** PASS
+
+**審查摘要：** SA-035 第 2 段（--agent 與設定 `agent` 套用到主會話，-p 與互動模式；P1 設定鍵 `agent` 解析；P2 主會話 tools/disallowedTools 套用到 MCP 工具）。四段 diff 全讀，與 REQ-035 FR-035-05～07、09 及 AC-035-02, 10–16, 20 對應；新模組 `subagent/session_agent.rs`、`definitions/convert.rs`、`definitions/validate.rs`、`cli/session_agent.rs` 與互動/外掛拆分為純搬移重組，不夾帶行為改動。工具過濾在 `attach_mcp`、`mcp_refresh`、`init_tool_names` 與 `run_prompts` 內均套用；內建代理只限工具不改提示（FR-035-06）；未選代理不加 `You are running as agent type`（AC-035-20）；`--agent` 不存在 exit 1 且不送請求（AC-035-10）；設定 `agent` 不存在靜默忽略（AC-035-12）；`--safe-mode` 不套用代理（AC-035-19）。CI 各組於 PR head 皆 PASS，無 SKIPPED（sa035_ 54 / agent:: 36 / subagent 52 / mcp 10 / config--lib agent 4 / sa217_ 10）。
+
+**備註：**
+- AC-035-07（ommd 舊格式）：本段採 OQ-1 PM 裁決（2026-12-20，方案 B），過渡期舊格式（陣列／含 `name` 的單一物件）exit 0 並於 stderr 印一次 deprecation，下一個 minor 版本再改為 exit 1；與 REQ-035 文件中 AC-035-07 原寫（exit 1）不同，已於 PR 說明與 QA 紀錄備註說明，建議下次 REQ-035 修訂同步補寫，非本 PR 缺陷。
+- 已列為範圍外／尚未覆蓋（非缺陷，不列為 FAIL）：OQ-5 `/agents` 指令（header `@<name>` 已以 b6 測試）、舊格式與 `--agents-file` 過期移除（下一個 minor）、`--resume` 四種情況完整矩陣（部分以 oq6_* 測試覆蓋，其餘留候選版部署後重驗，見 PR 說明「未覆蓋」）。
+- 未觸碰資源類／策略面路徑（pr_policy.py、.github、hooks、.claude 設定、AGENTS.md 均未改；僅 scripts/module-baseline.json 下修基準）；無 crates/ 外不可編譯 .rs、無巢狀重複目錄、無備份／暫存檔、無衝突標記、無憑證。

@@ -35,3 +35,5 @@
 - 文件：`docs/usage.md` 的 `/compact` 節標註「v0.12.0 起」。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #950 e4fc74bc1d73e4de6556a457a3789130aae70839（pr_merge.py）
