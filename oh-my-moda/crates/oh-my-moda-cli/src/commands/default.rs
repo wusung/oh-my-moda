@@ -270,6 +270,10 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
             if trimmed.is_empty() { None } else { Some(trimmed.to_string()) }
         };
         if initial_prompt.is_none() && !args.interactive && !io::stdin().is_terminal() {
+            // `--background` without a prompt: idle session, no model request, no "no prompt given" (FR-036-07).
+            if args.background {
+                return;
+            }
             eprintln!("ommd: no prompt given and stdin is not a terminal; run ommd in a terminal for interactive mode, or use --print \"<prompt>\" for non-interactive output");
             std::process::exit(2);
         }

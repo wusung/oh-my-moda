@@ -60,6 +60,9 @@ mod unix {
         if let Some(name) = &args.name {
             print!(" · {name}");
         }
+        if args.prompt.is_empty() {
+            print!(" (idle — send a prompt to start)");
+        }
         println!();
         println!("  ommd agents             list sessions");
         println!("  ommd attach {}    open in this terminal", record.short_id);

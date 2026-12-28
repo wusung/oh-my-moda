@@ -73,6 +73,14 @@ fn respawn_one(store: &BackgroundSessionStore, session: &BackgroundSessionRecord
             session.short_id
         )));
     }
+    // FR-036-08：舊紀錄的 argv 含 -p/--print 時，respawn 報錯、結束碼 1、
+    // 不停舊行程、不改紀錄。檢查須在 terminate（停止舊行程）之前。
+    if has_print_flag(&session.argv) {
+        return Err(Failure::Error(format!(
+            "Error: background session \"{}\" was started with -p/--print and cannot be respawned; start a new background session instead",
+            session.short_id
+        )));
+    }
     let unusable = |e| Failure::Error(format!("Error: {e}"));
     worktree::check_folder(session).map_err(unusable)?;
     let folder = trust::session_folder(session);
@@ -126,4 +134,9 @@ fn restart(store: &BackgroundSessionStore, session: &BackgroundSessionRecord, fo
         new_pid.is_some()
     });
     new_pid.ok_or_else(|| format!("Error: respawned session \"{}\" did not start", session.short_id))
+}
+
+/// argv 含 `-p`/`--print`（包括 `--print=<value>`）時回 true。
+fn has_print_flag(argv: &[String]) -> bool {
+    argv.iter().any(|a| a == "-p" || a == "--print" || a.starts_with("--print="))
 }

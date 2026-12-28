@@ -210,7 +210,8 @@ fn l3_missing_files_are_reported_in_the_foreground() {
         ("--mcp-config", "Error: --mcp-config: --mcp-config file does not exist: gone\n"),
         ("--plugin-dir", "Error: --plugin-dir: plugin path does not exist: gone\n"),
     ] {
-        for mode in [&["--background"][..], &["--background", "--worktree", "foo"], &["--worktree", "foo"]] {
+        // 前景保留 -p（無 --background 不衝突）；--background 兩種不帶 -p（與 --bg 衝突）。
+        for mode in [&["--background"][..], &["--background", "--worktree", "foo"], &["--worktree", "foo", "-p"]] {
             bg.script(vec![]);
             let run = bg.run_in("proj", &[mode, &[flag, "gone", "hi"]].concat());
             assert_not_started(&bg, &run, &format!("{flag} {mode:?}"));

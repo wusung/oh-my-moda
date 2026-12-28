@@ -1,8 +1,6 @@
 //! AC-292-05、15：三種信任方式、單次信任的範圍，以及子程序環境。
 
 use super::support::{model_json, Sandbox, CALL_BASH, ENDPOINT, KEY};
-use std::thread;
-use std::time::Duration;
 
 const VAR: &str = "OMMD_TRUST_WORKSPACE";
 
@@ -90,7 +88,8 @@ fn background_session_inherits_run_trust() {
     wait_for_request(&sb, KEY, &o);
 
     let sb = untrusted();
-    sb.run(&["--background", "hi"]);
+    let o = sb.run(&["--background", "hi"]);
+    assert_eq!(o.code, Some(1), "stdout: {}\nstderr: {}", o.stdout, o.stderr);
     assert_eq!(sb.hits(), 0, "{}", sb.requests());
 }
 
