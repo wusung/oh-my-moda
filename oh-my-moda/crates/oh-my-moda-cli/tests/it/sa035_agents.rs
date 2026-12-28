@@ -246,7 +246,14 @@ fn ac035_06_schema_errors() {
 fn ac035_07_old_format_deprecated() {
     let work = TempDir::new().expect("work dir");
     let run = ommd(
-        &["-p", "go", "--agents", r#"[{"name":"demo","description":"d","prompt":"p"}]"#],
+        &[
+            "-p",
+            "go",
+            "--output-format",
+            "stream-json",
+            "--agents",
+            r#"[{"name":"demo","description":"d","prompt":"p"}]"#,
+        ],
         vec![text("ok")],
         &work,
     );
@@ -292,7 +299,15 @@ fn ac035_flag_agents_file_deprecated() {
     let work = TempDir::new().expect("work dir");
     std::fs::write(work.path().join("agents.json"), A).unwrap();
     let run = ommd(
-        &["-p", "go", "--agents-file", "--agents", "./agents.json"],
+        &[
+            "-p",
+            "go",
+            "--output-format",
+            "stream-json",
+            "--agents-file",
+            "--agents",
+            "./agents.json",
+        ],
         vec![text("ok")],
         &work,
     );
@@ -335,7 +350,7 @@ fn ac035_17_subagent_uses_definition() {
 #[test]
 fn ac035_18_interactive_file_rejected() {
     let work = TempDir::new().expect("work dir");
-    let run = ommd(&["--agents", "./agents.json", "go"], vec![], &work);
+    let run = ommd(&["--trust-workspace", "--agents", "./agents.json", "go"], vec![], &work);
     assert!(!run.success, "stderr: {}", run.stderr);
     assert!(
         run.stderr.contains("--agents takes a JSON object, or a file path only with --print (-p)"),
@@ -355,6 +370,7 @@ fn ac035_19_safe_mode_ignores_agents() {
         &work,
     );
     assert!(run.success, "stderr: {}", run.stderr);
-    assert_init_agents(&run, BUILTIN_AGENTS);
+    // safe mode 忽略 --agents：init 只有內建代理，無自訂項。
+    assert_init_agents(&run, &[]);
     assert_eq!(run.requests.len(), 1, "stderr: {}", run.stderr);
 }
