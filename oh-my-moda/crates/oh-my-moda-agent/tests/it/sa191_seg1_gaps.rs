@@ -251,7 +251,8 @@ async fn background_denied_not_executed() {
     );
 }
 
-/// G1（plan mode）：plan 模式下 run_in_background 不執行，結果不含 task_id。
+/// G1（plan mode）：plan 模式下非唯讀工具需互動核准，無人回答時 run_in_background 不執行，
+// 結果不含 task_id。
 #[tokio::test]
 async fn background_plan_mode_not_executed() {
     crate::isolated::isolated!();
@@ -263,7 +264,7 @@ async fn background_plan_mode_not_executed() {
     tools.insert("bash".to_string(), Arc::new(make_tool(dir.path())));
     let model = Arc::new(OnceToolModel { mark: mark_s, calls: Mutex::new(0) });
     let mut settings = Settings::default();
-    settings.permissions.mode = PermissionMode::BypassPermissions;
+    settings.permissions.mode = PermissionMode::Manual;
     settings.permissions.prompts = PermissionPrompts::Auto;
     let mut loop_ = AgenticLoop::new(model, tools, Arc::new(settings));
     loop_.plan_mode = PlanModeState::new(PermissionMode::Plan);
