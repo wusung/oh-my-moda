@@ -30,7 +30,8 @@ is_agent_session() { [ "${ANTHROPIC_BASE_URL:-}" = http://127.0.0.1:4000 ] || [ 
 # ommd_perm_flags <user|auto>：swe-ommd 啟動的權限旗標（PERMISSION-PROMPTS-alias，2026-12-21：部署版已認 Claude Code 六值 --permission-mode，
 #   SA-043 起 --permission-prompts auto 為棄用別名、D-105 期間 auto 分類器擋所有檔案操作）：auto→bypassPermissions、user→default（逐次核准）
 # swe-ommd 啟動環境（start／reload／ensure 共用；使用者 2026-12-27：ommd 正式接任務）：ommd 的 Bash 預設 30 秒就中斷，cargo check／test（含排隊等名額）跑不完
-OMMD_LIVE_ENV="OMMD_BASH_TIMEOUT_SECS=${OMMD_BASH_TIMEOUT_SECS:-1800} OMD_MAX_ITERATIONS=${OMD_MAX_ITERATIONS:-500} OMMD_TRUST_WORKSPACE=1"
+# 模型讀取逾時 600 秒（使用者 2026-12-28：限流時由 litellm 排隊延後送出，最長等 480 秒；ommd 預設 120 秒會先斷線重送）
+OMMD_LIVE_ENV="OMMD_MODEL_READ_TIMEOUT_SECS=${OMMD_MODEL_READ_TIMEOUT_SECS:-600} OMMD_BASH_TIMEOUT_SECS=${OMMD_BASH_TIMEOUT_SECS:-1800} OMD_MAX_ITERATIONS=${OMD_MAX_ITERATIONS:-500} OMMD_TRUST_WORKSPACE=1"
 ommd_perm_flags() { case "$1" in auto) echo "--permission-mode bypassPermissions" ;; *) echo "--permission-mode default" ;; esac; }   # bash-ok: 部署的 ommd 已棄用 --permission-prompts auto（分類器仍擋檔案操作，swe-ommd 閒置 13 小時），改對應 --permission-mode
 # safe_text <文字> [最多字數，預設 400]：進 herdr 訊息／log 前去控制字元（含換行）、以 UTF-8 字元截斷（不切斷多位元組字元；無效位元組去掉）
 safe_text() { local LC_ALL=C.UTF-8 s; s=$(printf '%s' "$1" | tr -d '[:cntrl:]'); s=${s:0:${2:-400}}
