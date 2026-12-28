@@ -96,6 +96,16 @@ def read_json(f):
     return d if isinstance(d, dict) else {}
 
 
+def jam_count(slow, now):
+    return sum(1 for t in slow if now - t < SLOW_WINDOW)
+
+
+def congested(now=None):
+    """NIM 排隊壅塞中（同 tick 的降級條件）；狀態檔不可用 → False。swe_ommd_dispatch.py 與 throttle-check 共用。"""
+    nim = nim_rate()
+    return bool(nim) and jam_count(nim[1], time.time() if now is None else now) >= SLOW_DOWN
+
+
 def tick(r, pane, now):
     rng = auto_range(r)
     if rng is None:
@@ -107,7 +117,7 @@ def tick(r, pane, now):
     new, why, nim = old, "", nim_rate()
     if nim:
         rate, slow = nim
-        jam = sum(1 for t in slow if now - t < SLOW_WINDOW)
+        jam = jam_count(slow, now)
         if any(now - t < UP_AFTER for t in slow) or rate < UP_RATE:
             st.pop("calm_since", None)
         if jam >= SLOW_DOWN:
@@ -159,9 +169,8 @@ def main(argv):
         rng = auto_range(r)
         if rng is None:
             return 1   # 非自動模式：不 throttled
-        lo, _ = rng
-        old, _ = read_cap(r)
-        return 0 if cap == lo else 1   # exit 0＝在限流下限，不推新 Pending 派工
+        # exit 0＝在下限且正在壅塞，不推新 Pending 派工；只是上限為 2 但沒有排隊時照常派（2026-12-28：空名額閒置、回歸修復單 5 小時沒人派）
+        return 0 if cap == rng[0] and congested() else 1
     m = RANGE.fullmatch(argv[1]) if cmd == "auto" and len(argv) == 2 else None
     if m and m[1] <= m[2]:
         if agent_session():

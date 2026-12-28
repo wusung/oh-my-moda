@@ -119,6 +119,15 @@ class SweCap(unittest.TestCase):
         self.tick()
         self.assertEqual(self.lib_cap(), "4", "狀態檔不可用不動")
 
+    def test_throttle_check_only_when_congested(self):
+        self.run_sc("auto", "2-4")
+        jam = [1, 2, 3, 4, 5]
+        for rate, slow, cap, want in ((5, jam, "2", 0), (5, [], "2", 1), (40, jam[:4], "2", 1), (5, jam, "4", 1)):
+            self.rate(rate, slow)
+            self.assertEqual(self.run_sc("throttle-check", cap)[0], want, (rate, slow, cap))
+        (self.root / "nim-rate.json").unlink()
+        self.assertEqual(self.run_sc("throttle-check", "2")[0], 1, "狀態檔不可用照常派工")
+
     def test_manual_set_disables_auto_and_agent_cannot_enable(self):
         self.assertEqual(self.run_sc("auto", "2-9", agent=True)[0], 1)
         self.assertEqual(self.run_sc("auto", "4-2")[0], 2)

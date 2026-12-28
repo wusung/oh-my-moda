@@ -260,7 +260,7 @@ for i in $(python3 -I "$ROOT/scripts/py/acc_stale.py" --root "$ROOT" pending $(p
 if [ -n "$rn" ] && [ -z "$ra" ] && [ "$s" -lt "$CAP" ]; then
   r=$(bash "$(dirname "$0")/swe-redo-start.sh" 2>&1 | tail -1); log pump "Redo：$r"; s=$(role_count swe)
 fi
-# NIM 限流下限（自動模式且 CAP 等於自動下限）：不推新的 Pending 派工（由 swe_cap.py 判斷，避免 bash 新增邏輯）
+# NIM 限流下限（自動模式、CAP 等於自動下限、且正在排隊壅塞）：不推新的 Pending 派工（由 swe_cap.py 判斷，避免 bash 新增邏輯）
 if python3 -I "$ROOT/scripts/py/swe_cap.py" throttle-check "$CAP" >/dev/null 2>&1; then
   log pump "lead-spawn：NIM 限流下限（CAP=$CAP），不推新 Pending 派工"
 else
