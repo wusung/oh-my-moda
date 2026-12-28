@@ -77,11 +77,6 @@ fn listed(text: &str, skill: &str, plugin: &str) -> bool {
     text.lines().any(|l| l.contains(skill) && l.contains(&origin))
 }
 
-/// 與 D-201 相同的外掛 hook 數量警告（完整一行）。
-fn d201_warning(name: &str, n: usize) -> String {
-    format!("Warning: plugin \"{name}\": ommd does not run plugin hooks; its hooks will not run ({n} hook(s)).")
-}
-
 /// L1：只有 `hooks/hooks.json`、沒有技能的外掛，`--plugin-dir` 與 `plugin install` 都成功。
 #[test]
 fn hooks_only_plugin_loads_with_plugin_dir_and_install() {
@@ -90,7 +85,7 @@ fn hooks_only_plugin_loads_with_plugin_dir_and_install() {
     let got = print(&env, &[], &["--plugin-dir", &dir]);
     assert_eq!(got.code, Some(0), "{}", got.stderr);
     assert!(!got.stderr.contains("no plugins found"), "{}", got.stderr);
-    assert!(got.stderr.contains(&d201_warning("sa348-hooks-only", 1)), "{}", got.stderr);
+    assert!(!got.stderr.contains("ommd does not run"), "{}", got.stderr);
 
     let out = env
         .command()
@@ -157,7 +152,7 @@ fn symlinked_hooks_file_outside_the_plugin_loads() {
     std::os::unix::fs::symlink(&target, Path::new(&dir).join("hooks/hooks.json")).unwrap();
     let got = print(&env, &[], &["--plugin-dir", &dir]);
     assert_eq!(got.code, Some(0), "{}", got.stderr);
-    assert!(got.stderr.contains(&d201_warning("sa348-link", 1)), "{}", got.stderr);
+    assert!(!got.stderr.contains("ommd does not run"), "{}", got.stderr);
 }
 
 /// L2 補充：安裝遇到整個外掛不載入的錯誤即失敗，不寫入登錄檔。
@@ -234,18 +229,16 @@ fn installed_plugin_with_broken_pretooluse_is_skipped_and_session_completes() {
     assert!(listed(&text, "fine", "sa348-inst-good"), "其他已安裝外掛應照常載入：{text}");
 }
 
-/// L3 與 L6 的 hook 執行：外掛的 `PreToolUse` hook 沒有被執行（它會建立標記檔），且 D-201 警告只出現一次。
+/// L6（SA-348 裁決 7；1a 的斷言已反轉）：外掛的 `PreToolUse` hook 會執行，exit 2 擋下 Bash；不再有 D-201 警告。
 #[test]
-fn plugin_pretooluse_hook_never_runs_and_warns_once() {
+fn plugin_pretooluse_hook_runs_and_blocks() {
     let env = Env::new();
     let flag = env.path("hook-ran");
     let block = hooks_file("PreToolUse", &format!("touch {}; exit 2", flag.display()));
     let dir = plugin(&env, "sa348-guard", &[], Some(&block), json!({}));
     let got = print(&env, &[], &["--plugin-dir", &dir]);
     assert_eq!(got.code, Some(0), "{}", got.stderr);
-    assert!(got.ran, "Bash 應照常執行（外掛 hook 未執行）：{}", got.stderr);
-    assert!(!flag.exists(), "外掛的 PreToolUse 不可執行");
-    let count = got.stderr.lines().filter(|l| l.contains("ommd does not run plugin hooks")).count();
-    assert_eq!(count, 1, "{}", got.stderr);
-    assert!(got.stderr.contains(&d201_warning("sa348-guard", 1)), "{}", got.stderr);
+    assert!(flag.exists(), "外掛的 PreToolUse 應執行：{}", got.stderr);
+    assert!(!got.ran, "exit 2 應擋下 Bash");
+    assert!(!got.stderr.contains("ommd does not run"), "{}", got.stderr);
 }

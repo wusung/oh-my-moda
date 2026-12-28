@@ -57,13 +57,18 @@ pub(crate) fn print_details(path: &str) {
     }
     println!("  Hooks:");
     for hook in &loaded.hooks {
-        for command in &hook.group.hooks {
-            println!(
-                "    - Event: {}  matcher: {}  command: {}",
-                printable(&hook.event),
-                printable(&hook.group.matcher),
-                printable(&command.command)
-            );
+        for handler in &hook.group.hooks {
+            // http hook 只列網址；headers 可能含金鑰，不印。
+            let what = if handler.kind == "http" {
+                format!("url: {}", printable(&handler.http.url))
+            } else {
+                let args = match &handler.args {
+                    oh_my_moda_config::settings::HookArgs::List(list) => format!("  args: {}", printable(&list.join(" "))),
+                    _ => String::new(),
+                };
+                format!("command: {}{args}", printable(&handler.command))
+            };
+            println!("    - Event: {}  matcher: {}  {what}", printable(&hook.event), printable(&hook.group.matcher));
         }
     }
 }
@@ -91,8 +96,12 @@ pub(crate) fn mark_notified(names: &[String]) -> anyhow::Result<()> {
             }
         }
     }
-    let tmp = path.with_extension("json.tmp");
+    // 暫存檔每個行程不同名（同目錄），避免兩個會話同時寫入同一個暫存檔（SA-348 lead 小點）。
+    let tmp = path.with_extension(format!("json.{}.tmp", std::process::id()));
     std::fs::write(&tmp, serde_json::to_string_pretty(&value)?)?;
-    std::fs::rename(&tmp, &path)?;
+    if let Err(e) = std::fs::rename(&tmp, &path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.into());
+    }
     Ok(())
 }
