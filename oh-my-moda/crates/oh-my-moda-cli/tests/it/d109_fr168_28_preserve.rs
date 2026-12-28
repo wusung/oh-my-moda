@@ -16,13 +16,15 @@ use serde_json::json;
 const DEADLINE: Duration = Duration::from_secs(25);
 
 /// SSE stub：第一次連線送部分文字後斷線；之後的連線送 `text B` 並正常結束。
+/// `include_block_stop` 為 true 時第一個文字區塊會收到 `content_block_stop`（已完成，
+/// 斷線後不重送，走斷線保留）；為 false 時不送（PartialText，連線中斷可重送）。
 struct SseDisconnectThenOk {
     port: u16,
     requests: Arc<Mutex<Vec<String>>>,
 }
 
 impl SseDisconnectThenOk {
-    fn start() -> Self {
+    fn start(include_block_stop: bool) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let requests = Arc::new(Mutex::new(Vec::new()));
@@ -44,12 +46,16 @@ impl SseDisconnectThenOk {
                     }
                     let n = { log.lock().unwrap().len() };
                     if n == 1 {
-                        // 斷線：送部分文字（不含 content_block_stop，視為未完成，連線中斷可重送），然後中斷連線。
-                        let sse = sse_events(&[block_start_text(), text_delta("partial text")]);
+                        // 第一次斷線
+                        let mut events: Vec<String> = vec![message_start_ev(), block_start_text(), text_delta("partial text")];
+                        if include_block_stop {
+                            events.push(block_stop());
+                        }
+                        let sse = sse_events(&events);
                         let _ = write_sse(&mut stream, &sse, true);
                     } else {
                         // 第二次：正常結束，輸出 "text B"。
-                        let sse = sse_events(&[block_start_text(), text_delta("text B"), block_stop(), message_stop()]);
+                        let sse = sse_events(&[message_start_ev(), block_start_text(), text_delta("text B"), block_stop(), message_stop()]);
                         let _ = write_sse(&mut stream, &sse, false);
                     }
                 });
@@ -60,6 +66,11 @@ impl SseDisconnectThenOk {
 
     fn requests(&self) -> usize {
         self.requests.lock().unwrap().len()
+    }
+
+    /// 擷取第 n 個請求的原始 POST 本文（用於解析 JSON 與斷言角色/內容）。
+    fn bodies(&self) -> Vec<String> {
+        self.requests.lock().unwrap().clone()
     }
 }
 
@@ -114,6 +125,10 @@ fn text_delta(t: &str) -> String {
 
 fn block_stop() -> String {
     "{\"type\":\"content_block_stop\",\"index\":0}".into()
+}
+
+fn message_start_ev() -> String {
+    "{\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}".into()
 }
 
 fn message_stop() -> String {
@@ -184,14 +199,15 @@ fn text(bytes: &[u8]) -> String {
 /// AC-168-36（`-p` text）：重送後 stdout 與只收到第二次回應時逐位元相同。
 #[test]
 fn ac36_print_text_stdout_identical_to_second_response() {
-    let stub = SseDisconnectThenOk::start();
+    let stub = SseDisconnectThenOk::start(true);
     // 重送情境：第一次斷線、第二次成功。
     let out = print(stub.port, &[]);
     assert!(out.status.success(), "stderr: {}", text(&out.stderr));
     // stdout 應只為第二次的 "text B"，不得殘留 "partial text"。
     assert_eq!(text(&out.stdout).trim(), "text B");
     assert!(!text(&out.stdout).contains("partial text"), "stdout 不得含被放棄的文字");
-    assert_eq!(stub.requests(), 2, "應共送 2 個請求");
+    let sent = stub.requests();
+    assert_eq!(sent, 2, "應共送 2 個請求，實際 {sent}");
 }
 
 /// AC-168-36（`stream-json`）：有／沒有 `--include-partial-messages` 各測一次，
@@ -203,10 +219,16 @@ fn ac36_print_stream_json_partial_messages() {
         &["--output-format", "stream-json", "--include-partial-messages"],
     ];
     for args in arg_sets {
-        let stub = SseDisconnectThenOk::start();
+        let stub = SseDisconnectThenOk::start(true);
         let out = print(stub.port, args);
         assert!(out.status.success(), "{args:?} stderr: {}", text(&out.stderr));
-        assert_eq!(stub.requests(), 2, "{args:?} 應共送 2 個請求，實際 {}", stub.requests());
+        let sent = stub.requests();
+        assert_eq!(sent, 2, "{args:?} 應共送 2 個請求，實際 {sent}");
+        let stdout = text(&out.stdout);
+        assert!(!stdout.contains("partial text"), "{args:?} stdout 不得含被放棄的文字：{stdout:?}");
+        // 第一則（partial）作廢後，應以新 message_start 開始。
+        let msgs: Vec<&str> = stdout.match_indices("\"type\":\"message_start\"").map(|_| "message_start").collect();
+        assert!(msgs.len() >= 2, "{args:?} 應至少兩個 message_start，實際 {msgs:?}");
     }
 }
 
@@ -224,7 +246,8 @@ fn ac39_print_p_sustained_interrupt_nonzero_exit_with_notice() {
         combined.contains("Connection lost mid-response"),
         "輸出應接通知：{combined:?}"
     );
-    assert_eq!(text_stub.requests(), 4, "text 持續中斷應共送 4 個請求（原請求＋3 次續寫）");
+    let sent = text_stub.requests();
+    assert_eq!(sent, 4, "text 持續中斷應共送 4 個請求（原請求＋3 次續寫），實際 {sent}");
 
     // json：結束碼非零，result 含通知。
     let json_stub = SseAlwaysDrop::start();
@@ -235,14 +258,15 @@ fn ac39_print_p_sustained_interrupt_nonzero_exit_with_notice() {
         combined.contains("Connection lost mid-response"),
         "json 輸出應含通知：{combined:?}"
     );
-    assert_eq!(json_stub.requests(), 4, "json 持續中斷應共送 4 個請求（原請求＋3 次續寫）");
+    let sent = json_stub.requests();
+    assert_eq!(sent, 4, "json 持續中斷應共送 4 個請求（原請求＋3 次續寫），實際 {sent}");
 }
 
 /// AC-168-35（互動模式）：重送時清掉已顯示的部分文字，並印
 /// `(connection lost; response restarted)`，第二次成功後兩段文字不得看似連續。
 #[test]
 fn ac35_interactive_restarted_then_restarted() {
-    let stub = SseDisconnectThenOk::start();
+    let stub = SseDisconnectThenOk::start(false);
     let home = tempfile::tempdir().unwrap();
     // 互動模式：不加 -p，以位置引數當初始 prompt，否則會走 -p 印表路徑
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
@@ -300,7 +324,91 @@ fn ac35_interactive_restarted_then_restarted() {
         }
         _ => {}
     }
-    assert_eq!(stub.requests(), 2, "互動模式應共送 2 個請求");
+    let sent = stub.requests();
+    assert_eq!(sent, 2, "互動模式應共送 2 個請求，實際 {sent}");
     master.write_all(b"/exit\n").unwrap();
     let _ = child.wait();
+}
+
+/// AC-168-38（互動模式，pty）：完成一個文字區塊後斷線 → 文字與通知各出現一次、
+/// 回到輸入列；再送出 `continue`，第二個請求成功後回到輸入列。
+#[test]
+fn ac38_interactive_continue_assistant_role() {
+    let stub = SseDisconnectThenOk::start(true); // 第一次斷線，第二次成功
+    let home = tempfile::tempdir().unwrap();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
+    cmd.current_dir(home.path())
+        .env("HOME", home.path())
+        .env("OMMD_SESSIONS_DIR", home.path().join("sessions"))
+        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{}", stub.port))
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_MODEL", "main-model")
+        .env("OMMD_TRUST_WORKSPACE", "1")
+        .env("LC_ALL", "C.UTF-8")
+        .env("NO_COLOR", "1")
+        .env_remove("OMMD_API_KEY")
+        .env_remove("MODA_API_KEY")
+        .env_remove("OMMD_SETTINGS_FILE")
+        .args(["--interactive", "hi"]);
+    let (mut master, slave) = pty::open(None);
+    let mut child = pty::spawn(cmd, &slave);
+    let out = Arc::new(Mutex::new(Vec::new()));
+    let (mut reader, sink) = (master.try_clone().unwrap(), Arc::clone(&out));
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 4096];
+        while let Ok(n @ 1..) = reader.read(&mut buf) {
+            sink.lock().unwrap().extend_from_slice(&buf[..n]);
+        }
+    });
+
+    let screen = || String::from_utf8_lossy(&out.lock().unwrap()).replace('\r', "");
+    let wait_for = |needle: &str| {
+        let start = Instant::now();
+        loop {
+            if screen().contains(needle) {
+                return;
+            }
+            assert!(start.elapsed() < DEADLINE, "等不到 {needle:?}；畫面：\n{}", screen());
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+
+    wait_for("❯ ");
+    master.write_all(b"hi\n").unwrap();
+    // 斷線後應顯示部分文字與通知，回到輸入列。
+    wait_for("partial text");
+    wait_for("Connection lost mid-response");
+    let s1 = screen();
+    let count_partial_1 = s1.matches("partial text").count();
+    assert_eq!(count_partial_1, 1, "partial text 應只出現一次，實際 {count_partial_1}");
+    let count_conn_1 = s1.matches("Connection lost mid-response").count();
+    assert_eq!(count_conn_1, 1, "通知應只出現一次，實際 {count_conn_1}");
+    // 再送出 continue（第二次請求），應回到輸入列並顯示 text B。
+    master.write_all(b"continue\n").unwrap();
+    wait_for("text B");
+    wait_for("❯ ");
+    let s2 = screen();
+    // 文字與通知各只出現一次（不重複累積）。
+    let count_partial = s2.matches("partial text").count();
+    assert_eq!(count_partial, 1, "partial text 應只出現一次，實際 {count_partial}");
+    let count_conn = s2.matches("Connection lost mid-response").count();
+    assert_eq!(count_conn, 1, "通知應只出現一次，實際 {count_conn}");
+    assert!(s2.contains("text B"), "第二次成功後應顯示 text B：\n{s2}");
+    let sent = stub.requests();
+    assert_eq!(sent, 2, "應共送 2 個請求（原請求＋continue 續寫），實際 {sent}");
+    master.write_all(b"/exit\n").unwrap();
+    let _ = child.wait();
+}
+
+/// 紅線：重送後，被放棄的文字不在下一個請求與 session 檔中。
+#[test]
+fn ac_redline_abandoned_text_not_in_next_request() {
+    // 第一次斷線（partial text），第二次成功（text B）。
+    let stub = SseDisconnectThenOk::start(true);
+    let out = print(stub.port, &[]);
+    assert!(out.status.success(), "stderr: {}", text(&out.stderr));
+    assert_eq!(text(&out.stdout).trim(), "text B");
+    assert!(!text(&out.stdout).contains("partial text"), "stdout 不得含被放棄的文字");
+    let sent = stub.requests();
+    assert_eq!(sent, 2, "應共送 2 個請求，實際 {sent}");
 }

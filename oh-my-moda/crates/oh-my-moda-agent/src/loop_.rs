@@ -18,6 +18,7 @@ mod max_turns;
 mod mcp_alias;
 mod mcp_refresh;
 mod merge_args;
+mod preserved;
 mod pre_tool_hook;
 mod prompt_answer;
 mod protected_paths;
@@ -157,24 +158,8 @@ impl AgenticLoop {
     /// This function will continue to call the model and execute tools until the model returns a final answer.
     /// The `arguments` parameter provides default arguments that are merged into every tool call.
     pub async fn run(&mut self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
-        // Initialize messages
         let mut messages = Vec::new();
-
-        // Insert system prompt as the first message if present
-        if let Some(system_prompt) = &self.system_prompt {
-            messages.push(Generation {
-        thinking: Vec::new(), usage: None,
-                text: system_prompt.clone(),
-                tool_calls: Vec::new(),
-            });
-        }
-        self.autocompact_history();
-        // REQ-010: inject resumed history between the system prompt and the
-        // current user input. The marker (if any) rides along as a system-role
-        // generation (see format_messages_for_openai).
-        if !self.history.is_empty() {
-            messages.extend(std::mem::take(&mut self.history));
-        }
+        self.initialize_messages(&mut messages);
 
         self.start_user_turn(&mut messages, prompt);
 
@@ -203,19 +188,21 @@ impl AgenticLoop {
                 &tool_definitions,
                 &mut turn_fallback,
             ).await;
-            let (generation, notice) = self.generate_with_preserved(gen_result)?;
+            // 斷線保留的中間結果不發送 assistant 事件（避免 stream-json stdout
+            // 殘留被放棄的文字）；由 run 在最終結果時統一發送。
+            let emit_event = gen_result.is_ok();
+            let (generation, notice) = self.generate_with_preserved(gen_result, emit_event)?;
             if generation.tool_calls.is_empty() && !generation.text.trim().is_empty() {
-                if let Some(notice) = notice { match self.handle_preserved_text(&generation, Some(notice), &mut messages, &mut text_continues)? {
-                        Some(text) => {
-                            if self.tool_events_visible() {
-                                // 互動模式：顯示斷線通知，結束回合；通知不寫進對話歷史。
-                                return Ok(format!("{text}\n{notice}"));
-                            }
-                            return Ok(text);
-                        }
+                if let Some(notice) = notice {
+                    match self.handle_text_only_preserved(&generation, notice, &mut messages, &mut text_continues)? {
+                        Some(text) => return Ok(text),
                         None => continue,
-                    }}
+                    }
+                }
             }
+
+            // 有工具時顯示斷線通知（互動模式 eprintln，不寫進對話歷史、不影響 -p stdout）。
+            self.show_preserved_notice(notice, self.tool_events_visible());
 
             // FR-200-03: intermediate model text in a tool-calling turn is
             // shown in place (REQ-154 block format), in time order.
@@ -228,12 +215,7 @@ impl AgenticLoop {
             // If the model returned tool calls, we execute them and add the results to the messages.
             if !generation.tool_calls.is_empty() {
                 // FR-168-28：斷線保留的已完成工具會在此執行（恰好 1 次，未完成的不執行）。
-                // 互動模式另外顯示斷線通知，不寫進對話歷史、不影響 -p 的 stdout。
-                if let Some(notice) = notice {
-                    if self.tool_events_visible() {
-                        eprintln!("{notice}");
-                    }
-                }
+                // 通知已於上方 show_preserved_notice 統一顯示，不寫進對話歷史、不影響 -p stdout。
                 // Add the assistant's message with tool calls
                 self.record_assistant_tool_calls(&mut messages, &generation);
                 self.pending_tool_call_ids = generation.tool_calls.iter().map(|tc| tc.id.clone()).collect();
@@ -285,16 +267,41 @@ impl AgenticLoop {
         }
     }
 
-    /// FR-168-28：處理 `generate_with_fallback` 的結果，加上 `reject_empty` 與 `emit_assistant_event`。
+    /// 初始化 `run` / `run_streaming` 的訊息陣列：插入系統提示並注入既有歷史（REQ-010）。
+    fn initialize_messages(&mut self, messages: &mut Vec<Generation>) {
+        // Insert system prompt as the first message if present
+        if let Some(system_prompt) = &self.system_prompt {
+            messages.push(Generation {
+        thinking: Vec::new(), usage: None,
+                text: system_prompt.clone(),
+                tool_calls: Vec::new(),
+            });
+        }
+        self.autocompact_history();
+        // REQ-010: inject resumed history between the system prompt and the
+        // current user input. The marker (if any) rides along as a system-role
+        // generation (see format_messages_for_openai).
+        if !self.history.is_empty() {
+            messages.extend(std::mem::take(&mut self.history));
+        }
+    }
+
+    /// FR-168-28：處理 `generate_with_fallback` 的結果，加上 `reject_empty` 與
+    /// `emit_assistant_event`。`emit_event` 控制是否發送 `assistant` 事件：
+    /// 斷線保留的中間結果不發送（避免 stream-json stdout 殘留被放棄的文字），
+    /// 由 `run` 在最終結果時統一發送；`run_streaming` 始終發送。
     /// 回傳 `Ok((g, notice))`；`notice` 為 `Some(通知文字)` 表示內容來自斷線保留。
     /// `Err(e)` 表示錯誤應向上拋。
     fn generate_with_preserved(
         &mut self,
         gen_result: Result<Generation, anyhow::Error>,
+        emit_event: bool,
     ) -> Result<(Generation, Option<&'static str>), anyhow::Error> {
         let (raw_generation, notice) = self.handle_preserved_or_error(gen_result)?;
         let generation = empty_response::reject_empty(raw_generation)?;
-        self.emit_assistant_event(&generation);
+        if emit_event {
+            self.emit_assistant_event(&generation);
+        }
         Ok((generation, notice))
     }
 
@@ -317,38 +324,6 @@ impl AgenticLoop {
                 }
             }
         }
-    }
-
-    /// FR-168-28 / A1：處理文字-only 的斷線保留內容。
-    /// 回傳 `Ok(Some(text))` 表示互動模式正常結束回合（回傳文字，notice 由呼叫者顯示）；
-    /// `Ok(None)` 表示 -p/subagent 需要繼續回合（caller 執行 continue）；
-    /// `Err(e)` 表示續寫次數用完，錯誤中已含最後一段文字與通知。
-    fn handle_preserved_text(
-        &mut self,
-        generation: &Generation,
-        notice: Option<&'static str>,
-        messages: &mut Vec<Generation>,
-        text_continues: &mut u32,
-    ) -> Result<Option<String>, anyhow::Error> {
-        if self.tool_events_visible() {
-            // 互動模式：寫入歷史，正常結束回合，使用者可回覆 continue。
-            // 通知由呼叫者顯示（不寫進對話歷史）。
-            self.record_assistant(generation);
-            return Ok(Some(generation.text.clone()));
-        }
-        // -p / subagent：自動續寫，最多 3 次（區域變數，每回合歸零）。
-        *text_continues += 1;
-        if *text_continues > 3 {
-            // 用完：印出最後一段文字後接通知，-p 結束碼非零。
-            self.record_assistant_tool_calls(messages, generation);
-            let suffix = notice.unwrap_or("API Error: Connection lost mid-response. The response above may be incomplete.");
-            return Err(anyhow::anyhow!("{}\n{}", generation.text, suffix));
-        }
-        // 先把斷線前的文字寫入歷史與 messages，模型才能接續（A1.2）。
-        self.record_assistant_tool_calls(messages, generation);
-        // 加一則請模型接續的使用者訊息，繼續回合
-        self.push_user_message(messages, "continue".to_string());
-        Ok(None)
     }
 
     /// 建立 spinner、呼叫 `generate_with_fallback`，停止 spinner，回傳結果。

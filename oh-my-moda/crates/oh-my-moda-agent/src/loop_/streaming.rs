@@ -56,7 +56,6 @@ impl AgenticLoop {
             }
             // Format messages for the model API
             let formatted_prompt = self.next_request(&mut messages);
-            let _hook_cwd = crate::exec_cwd::current().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
 
             let tool_definitions = debug_tools::announce(self.refreshed_tool_definitions().await);
             let gen_result = self.generate_with_spinner(
@@ -65,13 +64,14 @@ impl AgenticLoop {
                 &tool_definitions,
                 &mut turn_fallback,
             ).await;
-            let (generation, notice) = self.generate_with_preserved(gen_result)?;
+            let (generation, notice) = self.generate_with_preserved(gen_result, true)?;
             if !generation.text.is_empty() {
                 callback(generation.text.clone()).await;
             }
             if let Some(notice) = notice {
-                // 與其他錯誤訊息一致：經 callback 送出（`\x00` 開頭為內部訊號，不當作回覆文字）。
-                callback(format!("\x00NOTICE:{notice}\n")).await;
+                // 與其他錯誤訊息一致：經 callback 送出為一般文字（回應之後換行接通知）。
+                // 不得用 `\x00` 開頭，否則遠端控制的 `stream_reply` 會捨棄它（AC-168-38）。
+                callback(format!("{notice}\n")).await;
             }
             if generation.tool_calls.is_empty() && !generation.text.trim().is_empty() && notice.is_some() {
                 // 互動模式文字-only：寫入歷史，顯示通知並正常結束回合（A1.5）。
@@ -174,11 +174,8 @@ impl AgenticLoop {
                 self.push_mid_turn_messages(&mut messages);
             } else {
                 // No tool calls, we assume the model has returned a final answer.
-                let mut full_output = String::with_capacity(prompt.len() + generation.text.len() + 1);
-                full_output.push_str(&prompt);
-                full_output.push('\n');
-                full_output.push_str(&generation.text);
-                match self.hooks.run_stop(&self.session_id, &_hook_cwd, self.scratchpad_dir.as_deref()).await {
+                let full_output = format!("{prompt}\n{}", generation.text);
+                match self.hooks.run_stop(&self.session_id, &crate::exec_cwd::current().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(), self.scratchpad_dir.as_deref()).await {
                     StopDecision::Block(reason) => {
                         if stop_blocks >= 2 {
                             eprintln!(
