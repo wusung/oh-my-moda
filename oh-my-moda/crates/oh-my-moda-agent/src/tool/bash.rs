@@ -40,6 +40,8 @@ pub struct BashTool {
     unattended: bool,
     /// SA-191：純文字 prompt（-p 文字輸入），套用 10 分鐘預設時限。
     text_prompt: bool,
+    /// SA-191：背景輸出上限（預設 1 GiB）。不從模型參數讀，避免模型自行調高繞過上限。
+    output_limit: u64,
 }
 
 /// D-063：子程序可讀到目前會話 id 的環境變數名稱（與 `ommd usage`、todowrite 一致）。
@@ -72,12 +74,12 @@ fn bash_timeout_secs() -> u64 {
 
 impl BashTool {
     pub fn new() -> Self {
-        Self { session_id: None, bare: false, tasks_dir: None, unattended: false, text_prompt: false }
+        Self { session_id: None, bare: false, tasks_dir: None, unattended: false, text_prompt: false, output_limit: tasks::OUTPUT_LIMIT_BYTES }
     }
 
     /// D-063：綁定目前會話；子程序環境帶 `OMMD_SESSION_ID=<session_id>`。
     pub fn with_session_id(session_id: impl Into<String>) -> Self {
-        Self { session_id: Some(session_id.into()), bare: false, tasks_dir: None, unattended: false, text_prompt: false }
+        Self { session_id: Some(session_id.into()), bare: false, tasks_dir: None, unattended: false, text_prompt: false, output_limit: tasks::OUTPUT_LIMIT_BYTES }
     }
 
     /// FR-021-07／AC-021-10：標記為裸模式，拒絕 `run_in_background`。
@@ -104,6 +106,13 @@ impl BashTool {
         self
     }
 
+    /// SA-191：設定背景輸出上限（預設 1 GiB）。不從模型參數讀，避免模型自行調高繞過上限；供測試用。
+    #[doc(hidden)]
+    pub fn with_output_limit(mut self, bytes: u64) -> Self {
+        self.output_limit = bytes;
+        self
+    }
+
     /// 供 `bind_session` 綁定新會話時保留既有設定（lead 督導 12）。
     pub(crate) fn bare(&self) -> bool {
         self.bare
@@ -127,7 +136,17 @@ impl BashTool {
         let starter = tasks::current_starter();
         let session_id = self.session_id.as_deref();
 
-        spawn_background(command, self.tasks_dir.clone(), task_id, limit, starter, session_id, description).await
+        spawn_background(
+            command,
+            self.tasks_dir.clone(),
+            task_id,
+            limit,
+            starter,
+            session_id,
+            description,
+            self.output_limit,
+        )
+        .await
     }
 }
 

@@ -23,14 +23,12 @@ use std::os::unix::fs::OpenOptionsExt;
 use tokio::io::AsyncRead;
 use tokio::process::Child;
 
-/// 單一輸出檔上限：1 GiB（與 tasks::OUTPUT_LIMIT_BYTES 同值）。
-const OUTPUT_LIMIT_BYTES: u64 = tasks::OUTPUT_LIMIT_BYTES;
-
 /// 啟動背景命令並啟動監控 task；立即回傳 `{task_id, output_file}`，不等候命令結束。
 ///
 /// `tasks_dir` 為 `None` 時輸出檔放程序臨時目錄。`SandboxRun` 由監控 task
 /// 持有，活到命令結束（lead 督導 6）。`session_id` 透過 `OMMD_SESSION_ID`
-/// 匯出給子程序（D-063）。
+/// 匯出給子程序（D-063）。`output_limit_bytes` 來自 `BashTool.output_limit` 欄位（預設 1 GiB），
+/// 不從模型參數讀，避免模型自行調高繞過上限。
 pub(crate) async fn spawn_background(
     command: String,
     tasks_dir: Option<PathBuf>,
@@ -39,6 +37,7 @@ pub(crate) async fn spawn_background(
     starter: Starter,
     session_id: Option<&str>,
     description: Option<String>,
+    output_limit_bytes: u64,
 ) -> anyhow::Result<Value> {
     let cwd = crate::exec_cwd::current()
         .ok()
@@ -89,7 +88,7 @@ pub(crate) async fn spawn_background(
         &mut child,
         Arc::clone(&shared_file),
         pgid,
-        OUTPUT_LIMIT_BYTES,
+        output_limit_bytes,
         &task_id,
     )
     .await;
