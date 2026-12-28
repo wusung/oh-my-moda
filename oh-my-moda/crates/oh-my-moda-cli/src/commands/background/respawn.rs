@@ -85,12 +85,8 @@ fn respawn_one(store: &BackgroundSessionStore, session: &BackgroundSessionRecord
     let unusable = |e| Failure::Error(format!("Error: {e}"));
     worktree::check_folder(session).map_err(unusable)?;
     let folder = trust::session_folder(session);
+    let level = trust::resolve(session, &folder).map_err(Failure::Refused)?.0;
     let args = trust::recorded_args(&session.argv);
-    let level = if args.as_ref().is_some_and(|a| a.print && !a.run) {
-        trust::resolve_print(session, &folder)
-    } else {
-        trust::resolve(session, &folder).map_err(Failure::Refused)?.0
-    };
     worktree::verify(session).map_err(unusable)?;
     if let Some(args) = &args {
         let base = worktree::recorded_launch_dir(session).unwrap_or_else(|| folder.clone());

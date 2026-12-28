@@ -275,7 +275,7 @@ BTUB="http://127.0.0.1:%d"%bstub.server_address[1]
 enve["OMMD_BASE_URL"]=BTUB
 # 啟動背景 daemon（跑一個回合）
 rbg = subprocess.run(["timeout","40",BIN,"--background","hi"],cwd=eroot+"/home",env=enve,stdin=subprocess.DEVNULL,capture_output=True,text=True)
-m = re.search(r"\b([0-9a-f]{8,})\b", rbg.stderr)
+m = re.search(r"\b([0-9a-f]{8,})\b", rbg.stdout)
 short_id = m.group(1) if m else ""
 n1 = len(bg_requests)
 key1 = any("fake-OMMD_AUTH_TOKEN" in h.get("x-api-key","") for h in bg_requests)

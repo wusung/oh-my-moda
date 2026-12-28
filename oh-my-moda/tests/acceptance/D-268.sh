@@ -58,7 +58,7 @@ if ! grep -q "QA-ADDDIR-7741" "$SB/D-268-w/ad0.out"; then ok "1.a.adddir.ctl" "�
 
 # ---- (a) 背景與 respawn ----
 (cd "$R" && timeout 60 "$BINP" --bg --trust-workspace --worktree bg1 --allowed-tools Bash --settings deny.json "$PROMPT" </dev/null >"$SB/D-268-w/bg1-start.out" 2>&1); rc=$?
-bgid=$(awk '/Background mode started/{getline; print; exit}' "$SB/D-268-w/bg1-start.out")
+bgid=$(sed -n 's/^backgrounded · \([0-9a-f]\{8\}\).*/\1/p' "$SB/D-268-w/bg1-start.out" | head -1)
 if [ $rc = 0 ] && [ -n "$bgid" ]; then ok "1.a.bg.start" "背景：--bg + 相對路徑 --settings + --worktree 啟動（id=$bgid）"; else ng "1.a.bg.start" "背景啟動失敗 rc=$rc"; head -5 "$SB/D-268-w/bg1-start.out"; fi
 sleep 40
 (cd "$R" && timeout 60 "$BINP" logs "$bgid" </dev/null >"$SB/D-268-w/bg1.log" 2>&1)
