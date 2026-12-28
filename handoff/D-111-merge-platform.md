@@ -2,9 +2,9 @@
 **PR:** #920 https://github.com/wusung/oh-my-moda/pull/920
 **分支：** D-111-swe-20262544
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-111-swe-20262544
-**Head：** a3ae56a7f255ea588cec265ba0e0f7d0e33efb77
+**Head：** df42577c02daaa8c463674bc4f0f990dbf876972
 **標題：** D-111: stream-json tool_progress 心跳與子代理重試事件（AC-012-14～18）
-**開立：** task_pr.py 2026-12-28 17:02:41（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-28 18:10:02（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 D-111: stream-json `tool_progress` 心跳與子代理重試事件（AC-012-14～18）
