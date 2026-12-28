@@ -1,10 +1,8 @@
-use crate::connection::StdioConnection;
 use crate::events::McpEventSink;
 use crate::timeouts::McpTimeouts;
-use anyhow::{bail, Result};
+use crate::transport::Transport;
+use anyhow::Result;
 use oh_my_moda_config::mcp::McpServer;
-use oh_my_moda_config::mcp_expand::without_defaults;
-use oh_my_moda_config::mcp_transport::McpTransport;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::sync::Mutex;
@@ -17,7 +15,7 @@ pub const CLIENT_NAME: &str = "ommd";
 /// A connected (handshaken) MCP server.
 pub struct McpClient {
     name: String,
-    conn: StdioConnection,
+    conn: Transport,
     timeouts: McpTimeouts,
     initialize_result: Value,
     /// Event subscriptions enabled for this session (SA-267).
@@ -27,38 +25,18 @@ pub struct McpClient {
 }
 
 impl McpClient {
-    /// Spawn the server and run the `initialize` → `notifications/initialized`
-    /// handshake, bounded by `timeouts.startup`. With an event `sink`, the
-    /// server's notifications are delivered to it (SA-267); without one they
-    /// are dropped.
+    /// Connect over the server's transport (stdio spawn or HTTP) and run the
+    /// `initialize` → `notifications/initialized` handshake, bounded by
+    /// `timeouts.startup`. With an event `sink`, the server's notifications
+    /// are delivered to it (SA-267); without one they are dropped.
     pub async fn connect(
         name: &str,
         server: &McpServer,
         timeouts: McpTimeouts,
         sink: Option<McpEventSink>,
     ) -> Result<Self> {
-        match server.expanded().transport() {
-            McpTransport::Stdio => {}
-            McpTransport::Http | McpTransport::Sse => bail!(
-                "MCP server '{}' is configured with url '{}': HTTP MCP transport not yet supported (only stdio 'command' servers work in this build)",
-                name,
-                without_defaults(server.entry().url.as_deref().unwrap_or_default())
-            ),
-            kind @ McpTransport::Unsupported(_) => {
-                bail!("MCP server '{name}' has unsupported type '{kind}' (expected stdio, http or sse); it was not started")
-            }
-        }
         let events = sink.is_some();
-        let conn = StdioConnection::spawn(name, server, sink)?;
-        let params = json!({
-            "protocolVersion": PROTOCOL_VERSION,
-            "capabilities": {},
-            "clientInfo": {"name": CLIENT_NAME, "version": env!("CARGO_PKG_VERSION")},
-        });
-        let initialize_result = conn
-            .request("initialize", params, timeouts.startup, "MCP_TIMEOUT")
-            .await?;
-        conn.notify("notifications/initialized", None).await?;
+        let (conn, initialize_result) = Transport::connect(name, server, timeouts, sink).await?;
         Ok(Self { name: name.to_string(), conn, timeouts, initialize_result, events, subscribed: Mutex::default() })
     }
 
