@@ -73,3 +73,28 @@ fn keeps_the_first_hundred() {
     assert_eq!((found.kept.len(), found.total), (MAX_MENTIONS, 120));
     assert_eq!(found.kept[99].path, Path::new("/work/f99"));
 }
+
+#[test]
+fn full_width_punctuation_follows_the_first_existing_spelling() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["a.txt", "中文.txt", "a.txt，然後"] {
+        std::fs::write(dir.path().join(name), "x").unwrap();
+    }
+    std::fs::create_dir(dir.path().join("sub")).unwrap();
+    let kept = |text: &str| find(text, &Places { cwd: dir.path(), home: None }).kept;
+    let names = |text: &str| -> Vec<String> {
+        kept(text).iter().map(|found| found.path.file_name().unwrap().to_string_lossy().into_owned()).collect()
+    };
+    assert_eq!(names("看 @a.txt，然後說明"), ["a.txt"]);
+    assert_eq!(names("看 @a.txt。"), ["a.txt"]);
+    assert_eq!(names("看 @a.txt；謝謝"), ["a.txt"]);
+    assert_eq!(names("看 @a.txt) x"), ["a.txt"]);
+    assert_eq!(names("看 @中文.txt 說明"), ["中文.txt"]);
+    assert_eq!(names("看 @sub/ 說明"), ["sub"]);
+    assert_eq!(names("看 @a.txt，然後 說明"), ["a.txt，然後"]);
+    assert_eq!(names("看 @a.txt、@b.txt"), ["a.txt、@b.txt"]);
+    assert!(names("看@a.txt 說明").is_empty());
+    let with_range = kept("看 @a.txt#L2-3，然後");
+    assert_eq!(with_range[0].lines.map(|Lines { first, last }| (first, last)), Some((2, 3)));
+    assert_eq!(names("看 @a.txt#L2-3，然後"), ["a.txt"]);
+}

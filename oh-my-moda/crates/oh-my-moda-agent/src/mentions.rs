@@ -87,17 +87,36 @@ fn take(after: &str) -> (Option<Written<'_>>, &str) {
     (Some(Written { name, quoted: false }), next)
 }
 
+/// 截到最後一個 ASCII 英數字元或 `_` 為止；沒有時傳回空字串。
+fn ascii_end(name: &str) -> &str {
+    name.char_indices()
+        .rev()
+        .find(|(_, c)| c.is_ascii_alphanumeric() || *c == '_')
+        .map_or("", |(i, c)| &name[..i + c.len_utf8()])
+}
+
 impl Places<'_> {
-    /// 去掉結尾標點前的完整名稱存在時，以完整名稱優先。`look` 為否時不查檔案系統。
+    /// 未加引號時依序試三種寫法，採用第一個存在的：完整名稱、去掉結尾半形標點、截到最後一個 ASCII 英數或 `_`。
+    /// 都不存在時用第二種。`look` 為否時不查檔案系統，直接用第二種。引號內的名稱不改。
     fn mention(&self, written: &Written, look: bool) -> Option<Mention> {
         let name = written.name;
-        let (path, lines) = match range::split(name) {
-            (_, None) if !written.quoted && !(look && self.resolve(name).exists()) => {
-                range::split(name.trim_end_matches(TRAILING))
-            }
-            whole => whole,
+        let trimmed = name.trim_end_matches(TRAILING);
+        let chosen = if written.quoted {
+            name
+        } else {
+            [name, trimmed, ascii_end(name)]
+                .into_iter()
+                .find(|candidate| look && self.exists(candidate))
+                .unwrap_or(trimmed)
         };
+        let (path, lines) = range::split(chosen);
         (!path.is_empty()).then(|| Mention { path: self.resolve(path), lines })
+    }
+
+    /// 候選名稱（去掉 `#L` 行範圍後）指向的路徑存在。
+    fn exists(&self, candidate: &str) -> bool {
+        let (path, _) = range::split(candidate);
+        !path.is_empty() && self.resolve(path).exists()
     }
 
     /// 轉成絕對路徑，並去掉多餘的 `./` 與結尾的 `/`；`..` 保留，因為上一層可能是連結。
