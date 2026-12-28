@@ -13,6 +13,7 @@
    - `matching_hooks` 回傳的每一筆帶來源（設定檔，或某個外掛）。順序：設定檔在前，外掛依載入順序在後。
    - 去重：設定檔維持現行規則；外掛只在同一外掛內去重；設定檔與外掛、外掛與外掛之間都不去重。
    - `PreToolUse`、`Stop`、`Interrupt` 三個事件都要接上。建立 `Hooks` 的兩處（`oh-my-moda-agent/src/loop_.rs`、`oh-my-moda-cli/src/turn_interrupt.rs`）用同一個函式取得外掛 hook，不可只接一處。
+   - **子代理的繼承不可依賴 Skill 工具。** `agent.rs` 與 `tool/skill/binding.rs` 只在父代理有 `Skill` 工具時才傳遞 `loaded_plugins`；`--tools Bash,Agent` 時子代理會沒有外掛 hook，等於繞過把關。hook 要另外無條件傳遞，並加測試。
    - 子代理與背景工作中同樣執行。`LoadedPluginSet` 複製時解壓縮目錄改用 `Arc<TempDir>` 共用。
 2. **政策（FR-311-19）：** 只有 `HookScope::All` 時執行外掛 hook。`disableAllHooks`、`allowManagedHooksOnly`、`--bare`、`--safe-mode` 都不執行，包括 `--plugin-dir` 指定的外掛。判定用既有的 `HookPolicy::scope()`，不可另外讀設定鍵。ommd 尚未支援 managed 強制啟用外掛，這部分不做，在筆記與 PR 說明寫明。
 3. **外掛同名（FR-311-04）：** 只執行先載入者的 hook（命令列指定在已安裝之前）；被略過者警告一次，技能不受影響。

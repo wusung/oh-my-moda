@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-943-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** a502837865b142be4b521861a6cba3a55358ca0c
+**Review：** PASS
+
+**備註：**
+- V1、V2、V6 需要真實 `systemd-run --user`；環境不支援時輸出 `SKIPPED（未驗證）`、不標通過（與 checks.md 預期一致；CI 四組 sa191 測試均 QUICK PASS）。
+- cgroup 清理依賴正常結束的 atexit；ommd 被信號強制終止時 slice 殘留，由下次啟用上限的會話清理（docs/usage.md 已說明，屬已知限制，非缺陷）。
+- REQ-191-10 同時提及 Monitor，但 ommd 尚無 Monitor 工具；本段僅實作 Bash，docs/usage.md 已說明「目前只有 Bash 命令受限；Monitor 工具尚未存在」，屬範圍取捨。
+- 第一次 Bash 啟動時探測最多阻塞約 2 秒（BUDGET）；失敗後整會話停用並寫 debug log，命令照常執行（符合 NFR-191-05）。
