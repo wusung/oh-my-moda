@@ -1,0 +1,96 @@
+//! SA-348（REQ-311 批次 1b，裁決 12、E9）：互動模式未信任時外掛 hook 不執行；信任後執行；停用後同一會話仍執行、新會話不執行。
+//! 信任對話框用 d114_support（真實 pty）；停用用 `-p` 與腳本化模型（模型的 Bash 執行 `ommd plugin disable`）。
+#![cfg(unix)]
+
+#[allow(dead_code)]
+#[path = "sa341_hook_type_warnings/harness.rs"]
+mod harness;
+#[allow(dead_code)]
+#[path = "d201_hook_events/run.rs"]
+mod run;
+
+use crate::d114_support::pty::Pty;
+use crate::d114_support::{DIALOG, Sandbox};
+use crate::d214_support::stub::{Reply, Stub};
+use harness::Env;
+use run::print;
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+/// 外掛目錄：Stop hook 建立 `e9-stop` 標記檔（經 `sb.mark`）。
+fn plugin_in_sandbox(sb: &Sandbox) -> PathBuf {
+    let root = sb.path("plugins/e9");
+    sb.write("plugins/e9/.claude-plugin/plugin.json", &json!({"name": "e9"}).to_string());
+    let hooks = json!({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": sb.touch("e9-stop")}]}]}});
+    sb.write("plugins/e9/hooks/hooks.json", &hooks.to_string());
+    root
+}
+
+/// E9 前半：未信任的互動模式對話框開著時，外掛 hook 不執行；信任後（對照組）執行。
+#[test]
+fn e9_untrusted_folder_runs_no_plugin_hook_until_trusted() {
+    let sb = Sandbox::new();
+    sb.repo("proj");
+    let dir = plugin_in_sandbox(&sb).display().to_string();
+    let mut pty = Pty::start(&sb, &["--plugin-dir", &dir, "hi"]);
+    pty.wait_dialog(DIALOG);
+    std::thread::sleep(Duration::from_secs(5));
+    assert!(pty.running(), "{}", pty.text());
+    assert!(sb.marks().is_empty(), "未信任時外掛 hook 不可執行：{:?}", sb.marks());
+    drop(pty);
+
+    sb.trust(&["proj"]);
+    let mut pty = Pty::start(&sb, &["--plugin-dir", &dir, "hi"]);
+    pty.wait_until("外掛 Stop 的標記檔", |_| sb.mark("e9-stop").exists());
+    assert!(sb.mark("e9-stop").exists(), "信任後外掛 hook 應執行：{}", pty.text());
+    drop(pty);
+}
+
+// ---- 停用：`-p` 與腳本化模型 ----
+
+fn bash(id: &str, command: &str) -> Value {
+    message(json!([{"type": "tool_use", "id": id, "name": "bash", "input": {"command": command}}]), "tool_use")
+}
+fn say(text: &str) -> Value {
+    message(json!([{"type": "text", "text": text}]), "end_turn")
+}
+fn message(content: Value, stop: &str) -> Value {
+    json!({"id": "msg", "type": "message", "role": "assistant", "model": "mock", "content": content,
+        "stop_reason": stop, "usage": {"input_tokens": 1, "output_tokens": 1}})
+}
+
+fn scripted(env: &Env, args: &[&str], replies: Vec<Value>) -> run::Out {
+    let (_stub, port) = Stub::start(replies.into_iter().map(|r| Reply::Whole(r.to_string())).collect());
+    let url = format!("http://127.0.0.1:{port}");
+    print(env, &[("OMMD_BASE_URL", url.as_str())], args)
+}
+
+fn lines(path: &Path) -> usize {
+    std::fs::read_to_string(path).unwrap_or_default().lines().count()
+}
+
+/// E9 後半：會話中停用外掛（模型的第一個 Bash 執行 `ommd plugin disable`），第二個 Bash 仍觸發 PreToolUse hook
+/// （同一會話）；之後的新會話不觸發。
+#[test]
+fn e9_disable_keeps_the_running_session_and_new_sessions_skip_it() {
+    let env = Env::new();
+    let counter = env.path("e9-counter");
+    let root = env.path("e9-disable-plugin");
+    std::fs::create_dir_all(root.join(".claude-plugin")).unwrap();
+    std::fs::create_dir_all(root.join("hooks")).unwrap();
+    std::fs::write(root.join(".claude-plugin/plugin.json"), json!({"name": "e9d"}).to_string()).unwrap();
+    let hooks = json!({"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": format!("echo x >> {}", counter.display())}]}]}});
+    std::fs::write(root.join("hooks/hooks.json"), hooks.to_string()).unwrap();
+    let out = env.command().env("OMMD_TRUST_WORKSPACE", "1").args(["plugin", "install", root.to_str().unwrap()]).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+
+    let disable = format!("{} plugin disable e9d", env!("CARGO_BIN_EXE_ommd"));
+    let got = scripted(&env, &[], vec![bash("t1", &disable), bash("t2", "true"), say("done")]);
+    assert_eq!(got.code, Some(0), "{}", got.stderr);
+    assert_eq!(lines(&counter), 2, "同一會話：停用後第二個 Bash 仍觸發 hook（第一個 Bash 也觸發過）：{}", got.stderr);
+
+    let got = print(&env, &[], &[]);
+    assert_eq!(got.code, Some(0), "{}", got.stderr);
+    assert_eq!(lines(&counter), 2, "新會話不觸發已停用外掛的 hook");
+}
