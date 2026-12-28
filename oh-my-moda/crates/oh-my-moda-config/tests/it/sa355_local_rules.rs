@@ -246,13 +246,22 @@ fn main_checkout_ignores_non_permission_keys_but_cwd_local_applies_them() {
     crate::isolated::isolated!();
     let e = setup();
     let (main, sub) = worktree_fixture(&e);
-    write_main_local(&main, r#"{"model":"main-model"}"#);
+    let hook = r#""Stop":[{"hooks":[{"type":"command","command":"true"}]}]"#;
+    write_main_local(&main, &format!(r#"{{"model":"main-model","env":{{"SA355_MAIN":"1"}},"hooks":{{{hook}}}}}"#));
     let s = load_in(&e, &sub);
     assert!(!s.model.name.contains("main-model"), "model: {}", s.model.name);
+    assert!(!s.hooks.hooks.contains_key("Stop"));
+    assert!(oh_my_moda_config::settings_env::effective_var("SA355_MAIN").is_none());
     std::fs::create_dir_all(sub.join(".claude")).unwrap();
-    std::fs::write(sub.join(".claude").join(FILE_NAME), r#"{"model":"cwd-model"}"#).unwrap();
+    std::fs::write(
+        sub.join(".claude").join(FILE_NAME),
+        format!(r#"{{"model":"cwd-model","env":{{"SA355_CWD":"1"}},"hooks":{{{hook}}}}}"#),
+    )
+    .unwrap();
     let s = load_in(&e, &sub);
     assert!(s.model.name.contains("cwd-model"), "model: {}", s.model.name);
+    assert!(s.hooks.hooks.contains_key("Stop"));
+    assert!(oh_my_moda_config::settings_env::effective_var("SA355_CWD").is_some());
 }
 
 #[test]
