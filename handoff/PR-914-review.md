@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-914-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** fd270c42c18d8a65ec0803a232b39d17ebbc7e9c
+**Review：** PASS
+**備註：**
+- 已核對：`OMMD_MODEL_READ_TIMEOUT_SECS` 確為 ommd 模型 client 讀取的環境變數（`oh-my-moda/crates/oh-my-moda-model/src/client_timeouts.rs:23`，預設 120s，設為正整數即覆寫），600 秒大於 litellm 排隊上限 480 秒，與 commit 目的「模型讀取逾時調為 600 秒，配合 litellm 限流排隊」相符；`OMMD_LIVE_ENV` 已由 `swe-ommd-start.sh`／`swe-ommd-reload.sh`／`swe-ommd-ensure.sh` 傳遞給 ommd 進程；`roles.md` 與 `lib-roles.sh` 註解對齊；`test_swe_ommd_reload_busy.py` 新增斷言格式與既有 `OMMD_BASH_TIMEOUT_SECS=1800 ` 斷言一致。無衝突標記、無備份/暫存檔、無憑證路徑，未觸及 `pr_policy.py` 資源／策略面清單，非 user-merge 範圍。

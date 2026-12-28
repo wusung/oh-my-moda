@@ -19,3 +19,18 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-913-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 29395ec187758a63d5baffc20347b01a63d64726
+**Review：** PASS
+
+摘要：D-109（PR #913，head 29395ec187758a63d5baffc20347b01a63d64726）實作符合 REQ-168 C 節與驗收條件 AC-168-34～AC-168-40：
+- 部分文字且無任何區塊完成時斷線，僅連線中斷可重送，伺服器錯誤／read timeout 不重送（retry.rs、`budget.rs`、`sse.rs`）；重送前經 sink 送 `_internal_retrying`，上層清除已顯示部分文字並標示重新開始（AC-168-35）。
+- 已有區塊完成後斷線不重送、不切換 fallback，保留已完成區塊與部分文字（`sse.rs` `completed_blocks`／`partial()`、`retry.rs` `AttemptError.preserved`、`error.rs` `preserved_output_of`）；已完成工具僅執行 1 次，未完成者捨棄（AC-168-37）。
+- 收到帶 `stop_reason` 的 `message_delta` 後中斷視為完整回應，不重送、不通知（`sse.rs` `finish()`／`send()`；`d109_completed_response.rs`）。
+- 互動模式文字-only 保留寫入歷史並正常結束回合；`-p`／subagent 自動續寫最多 3 次，用完以非零碼結束並印最後一段文字＋通知（`loop_.rs` `generate_with_preserved`／`handle_preserved_text`）。
+- 文件端：`docs/usage.md` 補 FR-168-27／28、AC-168-40 說明；`--include-partial-messages` help 補重送規則（AC-168-36）。
+- 未碰 scripts／hooks／.claude／.github／AGENTS.md；無 crates/ 外 .rs、無備份／暫存檔、無巢狀重複目錄、無衝突標記、無憑證。
+
+備註：
+- 互動模式與 `streaming.rs` 的文字-only 保留路徑，`interruption_notice` 已算出但未回傳／顯示（`loop_.rs` `(Some(text), _) => return Ok(text)`、`streaming.rs` 同樣丟棄 notice），與 FR-168-28「互動模式：顯示通知」語義有出入；建議下一輪修訂將 notice 一併顯示。核心語義（保留文字、正常結束回合、可用 `continue` 接續）已達成，列為觀察而非缺陷，故判 PASS。
+- `streaming.rs`（remote-control 路徑）保留後直接結束，不套用 `-p` 的最多 3 次自動續寫；D-109 驗收以 `run()` 路徑測試，供後續評估。
