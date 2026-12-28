@@ -69,6 +69,12 @@ fn scripted(env: &Env, args: &[&str], replies: Vec<Value>) -> (run::Out, Vec<Val
     (out, seen)
 }
 
+/// 診斷用：壓成一行並截短（CI 摘要只保留含 assertion 的行，每行最多 300 字）。
+fn one_line(text: &str, max: usize) -> String {
+    let flat: String = text.chars().map(|c| if c == '\n' || c == '\r' { ' ' } else { c }).collect();
+    flat.chars().take(max).collect()
+}
+
 /// 工具結果（tool_result）的文字，供診斷：請求中 `tool_result` 區塊的內容。
 fn tool_results(requests: &[Value]) -> String {
     requests
@@ -107,31 +113,18 @@ fn e9_disable_keeps_the_running_session_and_new_sessions_skip_it() {
     assert_eq!(got.code, Some(0), "{}", got.stderr);
     // 診斷：停用指令的工具結果必須含「已停用」，否則下面的斷言失敗原因是指令沒有成功。
     let disable_result = requests.get(1).map(|r| r.to_string()).unwrap_or_default();
-    assert!(
+    assert_eq!(
         disable_result.contains("已停用"),
-        "停用指令的工具結果應含「已停用」；工具結果：{}；登錄檔：{}；stderr：{}",
-        tool_results(&requests),
-        std::fs::read_to_string(&registry).unwrap_or_default(),
-        got.stderr
+        true,
+        "停用結果 {} ／登錄檔 {}",
+        one_line(&tool_results(&requests), 150),
+        one_line(&std::fs::read_to_string(&registry).unwrap_or_default(), 100)
     );
     assert_eq!(lines(&counter), 2, "同一會話：停用後第二個 Bash 仍觸發 hook（第一個 Bash 也觸發過）：{}", got.stderr);
 
     // 新會話必須實際呼叫 Bash：Bash 有執行（標記檔）後，計數仍為 2 才證明停用的外掛不觸發。
     let (got, requests) = scripted(&env, &[], vec![bash("t3", &format!("touch {}", env.path("work/e9-new").display())), say("done")]);
     assert_eq!(got.code, Some(0), "{}", got.stderr);
-    assert!(
-        env.path("work/e9-new").exists(),
-        "新會話的 Bash 應執行；工具結果：{}；登錄檔：{}；stderr：{}",
-        tool_results(&requests),
-        std::fs::read_to_string(&registry).unwrap_or_default(),
-        got.stderr
-    );
-    assert_eq!(
-        lines(&counter),
-        2,
-        "新會話不觸發已停用外掛的 hook；工具結果：{}；登錄檔：{}；stderr：{}",
-        tool_results(&requests),
-        std::fs::read_to_string(&registry).unwrap_or_default(),
-        got.stderr
-    );
+    assert_eq!(env.path("work/e9-new").exists(), true, "新會話 Bash 執行結果 {} ／登錄檔 {}", one_line(&tool_results(&requests), 120), one_line(&std::fs::read_to_string(&registry).unwrap_or_default(), 100));
+    assert_eq!(lines(&counter), 2, "新會話計數 ／登錄檔 {}", one_line(&std::fs::read_to_string(&registry).unwrap_or_default(), 150));
 }
