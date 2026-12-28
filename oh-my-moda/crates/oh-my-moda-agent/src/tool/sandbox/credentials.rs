@@ -60,6 +60,8 @@ pub struct General {
 pub struct Credentials {
     /// 憑證位置（每個 HOME 各一份）。
     pub locations: Vec<PathBuf>,
+    /// 各位置所屬的服務名稱（啟動提示用）。
+    pub services: Vec<(&'static str, PathBuf)>,
     /// 信任來源要求重新開放的路徑（位於某個憑證位置內或等於它）。
     pub reopened: Vec<Reopen>,
     /// 信任來源指定可寫的路徑（同上範圍；`--add-dir` 也算信任來源）。
@@ -98,7 +100,11 @@ impl Credentials {
         let add_dirs: Vec<PathBuf> = oh_my_moda_config::add_dir::cli_dirs().to_vec();
         for home in homes {
             if !off {
-                let locs: Vec<PathBuf> = locations(home).into_iter().map(|(_, path)| path).collect();
+                let located = locations(home);
+                let locs: Vec<PathBuf> = located.iter().map(|(_, path)| path.clone()).collect();
+                for (service, loc) in &located {
+                    push_unique(&mut out.services, (*service, loc.clone()));
+                }
                 let containing = |p: &Path| locs.iter().find(|loc| p.starts_with(loc)).cloned();
                 for loc in &locs {
                     push_unique(&mut out.locations, loc.clone());
@@ -202,6 +208,48 @@ pub fn plan(
     }
     out.visible.retain(|v| !out.writable.contains(v));
     Ok(out)
+}
+
+impl Credentials {
+    /// 被隱藏的位置：沒有整個被信任來源重新開放的部分（近似，實際結果以 [`plan`] 為準）。
+    pub fn hidden_locations(&self) -> Vec<PathBuf> {
+        let whole: Vec<&PathBuf> = self.reopened.iter().filter(|r| r.path == r.location).map(|r| &r.location).collect();
+        self.locations.iter().filter(|loc| !whole.contains(loc)).cloned().collect()
+    }
+
+    /// 啟動提示（FR-073-18）：列出實際存在且被隱藏的服務。沒有時回傳 `None`。
+    pub fn startup_hint(&self, exists: &dyn Fn(&Path) -> bool) -> Option<String> {
+        let hidden = self.hidden_locations();
+        let mut names: Vec<&str> = Vec::new();
+        for (service, loc) in &self.services {
+            if hidden.contains(loc) && exists(loc) && !names.contains(service) {
+                names.push(service);
+            }
+        }
+        (!names.is_empty()).then(|| hint_text(&names))
+    }
+}
+
+/// 啟動提示文字（比照 Claude Code；服務名稱只列實際被隱藏的）。
+pub fn hint_text(services: &[&str]) -> String {
+    format!(
+        "Sandboxed commands can't read your {} credentials by default. To allow one, add its path (such as ~/.aws) \
+         to sandbox.filesystem.allowRead in your user settings. To allow all, set sandbox.credentials.preset to \"none\" there.",
+        services.join(", ")
+    )
+}
+
+/// 寫入附註（FR-073-18，裁決 10）：沙箱內命令失敗，且輸出含某個被隱藏位置的路徑時才附加。
+/// 不回顯輸出的內容，只說明處理方式。
+pub fn failure_note(output: &str, hidden: &[PathBuf]) -> Option<String> {
+    hidden
+        .iter()
+        .any(|p| output.contains(p.to_string_lossy().as_ref()))
+        .then(|| {
+            "看似不存在的檔案可能存在：憑證位置預設隱藏，沙箱內看不到它；在沙箱外寫入可能覆蓋它。\
+             須先告知使用者並等待回答，不要改在沙箱外寫入。"
+                .to_string()
+        })
 }
 
 /// `~/.ssh` 內可讀的檔案：`known_hosts`、`allowed_signers`，與最多 100 個 `*.pub`。

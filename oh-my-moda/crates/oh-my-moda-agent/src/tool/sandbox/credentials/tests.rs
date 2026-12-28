@@ -233,4 +233,46 @@ fn whole_reopen_of_a_location_that_links_elsewhere_keeps_target_hidden() {
     assert!(p.visible.is_empty());
 }
 
+// ---- 啟動提示與寫入附註（裁決 10、11）----
+
+#[test]
+fn startup_hint_lists_only_existing_hidden_services() {
+    let c = Credentials {
+        locations: pb(&[AWS, SSH]),
+        services: vec![("AWS", PathBuf::from(AWS)), ("SSH", PathBuf::from(SSH))],
+        ..Default::default()
+    };
+    let text = c.startup_hint(&|p| p == Path::new(AWS)).unwrap();
+    assert!(text.contains("your AWS credentials"), "{text}");
+    assert!(!text.contains("SSH"), "{text}");
+    assert!(text.contains("sandbox.filesystem.allowRead") && text.contains("sandbox.credentials.preset to \"none\""));
+    assert!(c.startup_hint(&|_| false).is_none());
+}
+
+#[test]
+fn startup_hint_skips_locations_reopened_as_a_whole() {
+    let c = Credentials {
+        locations: pb(&[AWS]),
+        services: vec![("AWS", PathBuf::from(AWS))],
+        reopened: vec![reopen(AWS, AWS)],
+        ..Default::default()
+    };
+    assert!(c.startup_hint(&|_| true).is_none());
+}
+
+#[test]
+fn startup_hint_is_none_when_preset_is_none() {
+    let mut s = settings(&[], &[]);
+    s.credentials.preset = Some(CredentialsPreset::Off);
+    let c = Credentials::new(&s, Path::new("/work"), &[PathBuf::from(HOME_SLASH)]);
+    assert!(c.startup_hint(&|_| true).is_none());
+}
+
+#[test]
+fn failure_note_only_when_output_names_a_hidden_location() {
+    let hidden = pb(&[AWS]);
+    assert!(failure_note(&format!("cat: {AWS}/x: No such file"), &hidden).is_some());
+    assert!(failure_note("cat: nothing: No such file", &hidden).is_none());
+}
+
 const HOME_SLASH: &str = "/home/tester";
