@@ -87,9 +87,9 @@ async fn background_spawn_returns_task_id_and_output_file() {
     // 輸出檔權限 0600。
     assert!(file_mode_0o600(Path::new(output_file)), "輸出檔應為 0600");
 
-    // 之後輸出檔應含 done。
+    // 之後輸出檔應含 done（給 GitHub runner 足夠時間寫入輸出檔）。
     assert!(
-        wait_for_output(Path::new(output_file), "done\n", Duration::from_secs(5)).await,
+        wait_for_output(Path::new(output_file), "done\n", Duration::from_secs(15)).await,
         "輸出檔應包含 done"
     );
 }
