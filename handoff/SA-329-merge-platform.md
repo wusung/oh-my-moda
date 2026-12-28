@@ -49,3 +49,5 @@
 `oh-my-moda-agent --lib mentions` 27 passed；`oh-my-moda-agent sa329_` 2 passed；`oh-my-moda-cli sa329_` 17 passed；`oh-my-moda-agent d198_`、`d217_`，`oh-my-moda-cli d198_`、`goal`、`skill` 全綠。module_lint OK。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #936 9ded1882c9efe43d3848932391cdedb02aae2379（pr_merge.py）

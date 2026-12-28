@@ -38,6 +38,8 @@ mod plugin_url_test;
 mod sa191_background;
 mod sa203_redo_plan_toggle;
 mod sa313_read_paging;
+mod sa329_total_limit;
+mod sa329_typed_only;
 mod session_manager;
 mod skills_test;
 mod subagent_tool_exec_test;

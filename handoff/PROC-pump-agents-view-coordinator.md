@@ -49,3 +49,7 @@ lead 已將 pane 切回原工作階段並恢復 `working`；查核兩者皆無 c
 - 03:17 推進器對 `wD:p3MX` 送出「下一步執行 task_pr.py open SA-333」，但該單共 8 步，只做到步驟 2 的一部分。swe 因此停下來問，直到 lead 回覆才繼續。
 - 訊息仍寫「commit 前本機 cargo check 與 cargo test 都通過」，與使用者指示（測試一律用 GitHub Actions）衝突，請改為 `quick_test.py`。
 - 建議：交接單可寫一行標記（例如 `**開 PR 時機：** 步驟 8`），有這行時推進器只提示「繼續交接單的下一步」，不催開 PR。
+
+### lead 補充（2026-12-29）：推進器自動開的 swe 仍用 `moda`
+
+03:21 推進器開 swe-20262566（D-109）時跑的是 `moda`（nemotron），與使用者指示「其他角色用 Haiku」不符。lead 已在該 pane 改以 `moda-haiku` 重開。請把自動開 swe 的指令（`swe-fix-start.sh` 等）改為 `moda-haiku`。
