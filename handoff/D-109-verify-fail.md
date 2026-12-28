@@ -93,3 +93,14 @@ CLI（`C/oh-my-moda-cli/tests/it/`，新檔並登記 `main.rs`）：
 
 ### 完成條件
 `cargo check --workspace --tests`、`cargo test --workspace --no-fail-fast` 通過（main 既有 4 項失敗除外）；在 worktree 執行 `python3 -I scripts/py/module_lint.py` 為 OK；第 5～11 點逐項在 Reply 列出測試名稱與輸出。commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-109` 重推同一張 PR。不要刪除 PR 紀錄的「暫緩合併」行。
+
+## 重驗：PR #913 CI FAIL（run 52227194042）（head 73adad4b50782cc172a03301f862cb3b23aadf0a）
+**來源：** 任務分支 `D-109-swe-20262541` 的 PR #913 CI FAIL（run 52227194042）（head 73adad4b50782cc172a03301f862cb3b23aadf0a），PR https://github.com/wusung/oh-my-moda/pull/913
+**失敗項目**：CI FAIL（run 52227194042）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI FAIL 52227194042 job=lint
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-109` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
