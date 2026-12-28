@@ -6,6 +6,7 @@
 use assert_cmd::Command;
 use predicates::prelude::*;
 use regex::Regex;
+use std::time::Instant;
 use crate::common;
 
 fn ommd() -> Command {
@@ -135,6 +136,62 @@ fn bg_no_prompt_idle_line() {
     let output = ommd().args(["--bg"]).output().unwrap();
     assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
     let stdout = String::from_utf8_lossy(&output.stdout);
+    let re = Regex::new(r"(?m)^backgrounded · [0-9a-f]{8} \(idle — send a prompt to start\)$").unwrap();
+    assert!(
+        re.is_match(&stdout),
+        "無 prompt 也應印 CC 啟動行並以 idle 結尾：{stdout}"
+    );
+}
+
+/// AC-036-01 / FR-036-04：`$(ommd --bg …)` 與慢 stub 併用時，呼叫端在 2 秒內返回。
+#[test]
+fn bg_returns_quickly_with_slow_stub() {
+    let start = std::time::Instant::now();
+    let output = ommd().args(["--bg", "hello"]).output().unwrap();
+    let elapsed = start.elapsed();
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    assert!(
+        elapsed < std::time::Duration::from_secs(2),
+        "應在 2 秒內返回，耗時 {:?}",
+        elapsed
+    );
+}
+
+/// AC-036-02：衝突檢查早於信任判定，受信任與未信任資料夾皆先報衝突（結束碼 1）。
+#[test]
+fn bg_and_print_conflict_before_trust_trusted_and_untrusted() {
+    // OMMD_TRUST_WORKSPACE=1（受信任）與 unset（未信任）皆先檢查衝突。
+    for env_trust in ["1", ""] {
+        let mut cmd = ommd();
+        if env_trust == "1" {
+            cmd.env("OMMD_TRUST_WORKSPACE", "1");
+        } else {
+            cmd.env_remove("OMMD_TRUST_WORKSPACE");
+        }
+        let output = cmd.args(["--bg", "-p", "hi"]).output().unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(1),
+            "OMMD_TRUST_WORKSPACE={env_trust}: 應失敗"
+        );
+        assert!(output.stdout.is_empty(), "OMMD_TRUST_WORKSPACE={env_trust}: stdout 應為空");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("--bg and --print conflict"),
+            "OMMD_TRUST_WORKSPACE={env_trust}: stderr 缺少衝突訊息：{stderr}"
+        );
+    }
+}
+
+/// AC-036-10：`--bg -- "-p"` 以 `"-p"` 為 prompt，正常建立（不與 --print 衝突）。
+#[test]
+fn bg_double_dash_minus_p_is_prompt() {
+    let output = ommd().args(["--bg", "--", "-p"]).output().unwrap();
+    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    let stdout = String::from_utf8_lossy(&output.stdout);
     let re = Regex::new(r"(?m)^backgrounded · [0-9a-f]{8}$").unwrap();
-    assert!(re.is_match(&stdout), "無 prompt 也應印 CC 啟動行：{stdout}");
+    assert!(
+        re.is_match(&stdout),
+        "``--bg -- '-p'`` 應正常建立：{stdout}"
+    );
 }
