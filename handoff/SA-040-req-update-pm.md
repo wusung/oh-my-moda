@@ -12,3 +12,10 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow、rust-build-hygiene）。
 
 ## Reply
+
+### lead 核對（2026-12-28 10:47）
+- REQ-040「恢復」語義（`d97cf414a`）與修正範圍一致，可供實作使用。
+- backlog SA-040 為 Redo，備註開頭有 `[no-redo-dispatch]`（實際在 `38cd0f329`）；`redo_hold.py held SA-040` 回 rc=0，推進器不會自動派工。
+- 目前 swe 上限仍是 2，不派。上限調回後由 lead 移除標記並派工，排在 D-192、SA-191、SA-035、D-097、D-104 之後。
+
+**Done：** 2026-12-28 lead 核對完成，後續由 lead 追蹤。

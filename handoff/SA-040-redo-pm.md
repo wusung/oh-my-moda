@@ -18,3 +18,8 @@
 - 測試要檢查送給模型的請求含前次對話與本次提問，並改掉現有斷言 `Print output: test` 的測試；另補驗收腳本 `SA-040.sh`，讓回歸能涵蓋。
 
 ## Reply
+
+### lead 結案（2026-12-28 10:47）
+pm 已完成並另以 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-040-req-update-pm.md` 回報，lead 核對相符。
+
+**Done：** `38cd0f329`（backlog）、`d97cf414a`（REQ-040）
