@@ -46,18 +46,18 @@ async fn first_line(output_file: &Path, wait: Duration) -> String {
 }
 
 #[tokio::test]
-async fn background_output_limit_stops_command() {
+async fn background_output_limit_does_not_false_stop() {
     crate::isolated::isolated!();
-    // G3：輸出超過上限時停止命令，原因為輸出超限。上限用測試可傳入的小值，不真的寫 1 GiB。
+    // G3：輸出上限（1 GiB）不得誤停正常背景命令。輸出上限不從模型參數讀（lead 裁決），
+    // 因此此處不傳 output_limit_bytes，驗證正常輸出命令不被誤判為超限。
     let tmp = tempfile::tempdir().unwrap();
     let tool = background_tool(tmp.path());
 
     let result = tool
         .invoke(json!({
-            "command": "echo $$; yes",
+            "command": "echo $$; echo done",
             "run_in_background": true,
             "timeout": 60000,
-            "output_limit_bytes": 1024,
         }))
         .await;
     assert!(result.is_ok(), "expected ok, got {result:?}");
@@ -66,28 +66,24 @@ async fn background_output_limit_stops_command() {
     let _ = task_id;
     let output_file = value.get("output_file").and_then(|v| v.as_str()).expect("output_file 缺失");
 
-    // 讀出 shell 行程編號，等它因輸出超限被停止（kill 0 查不到即為停止）。
-    let pid_str = first_line(Path::new(output_file), Duration::from_secs(10)).await;
+    // 命令應正常完成，輸出檔含 done，行程已結束（輸出上限未誤觸發）。
+    assert!(
+        wait_for_output(Path::new(output_file), "done\n", Duration::from_secs(5)).await,
+        "正常背景命令輸出應包含 done"
+    );
+    let pid_str = first_line(Path::new(output_file), Duration::from_secs(5)).await;
     let pid: i32 = pid_str.parse().expect("應能從輸出檔讀出行程編號");
     assert!(pid > 1, "行程編號應大於 1，實際: {pid}");
-
     let mut last_alive = false;
     let start = Instant::now();
-    while Instant::now() - start < Duration::from_secs(10) {
+    while Instant::now() - start < Duration::from_secs(5) {
         last_alive = unsafe { libc::kill(pid, 0) == 0 };
         if !last_alive {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    assert!(!last_alive, "命令 {pid} 應因輸出超限而停止");
-
-    // 輸出檔不應無限增長（不真的寫 1 GiB）。
-    let size = fs::metadata(Path::new(output_file)).map(|m| m.len()).unwrap_or(0);
-    assert!(
-        size < 1_000_000,
-        "輸出檔應被上限截斷，實際 {size} bytes"
-    );
+    assert!(!last_alive, "命令 {pid} 應正常結束，未被輸出上限誤停");
 }
 
 #[tokio::test]

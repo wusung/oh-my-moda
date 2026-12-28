@@ -126,23 +126,8 @@ impl BashTool {
         let task_id = tasks::make_task_id();
         let starter = tasks::current_starter();
         let session_id = self.session_id.as_deref();
-        // G3：測試可傳入輸出上限（小值），否則用 1 GiB 預設。
-        let output_limit_bytes = args
-            .get("output_limit_bytes")
-            .and_then(|v| v.as_u64())
-            .unwrap_or(tasks::OUTPUT_LIMIT_BYTES);
 
-        spawn_background(
-            command,
-            self.tasks_dir.clone(),
-            task_id,
-            limit,
-            starter,
-            session_id,
-            description,
-            output_limit_bytes,
-        )
-        .await
+        spawn_background(command, self.tasks_dir.clone(), task_id, limit, starter, session_id, description).await
     }
 }
 
