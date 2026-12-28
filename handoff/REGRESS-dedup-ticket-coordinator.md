@@ -19,3 +19,7 @@
 **參考：** `/home/ubuntu/Workspace/oh-my-moda/scripts/regress-acceptance.sh` 第 109～122 行（判斷）與第 138 行起（開單）；分支 `REGRESS-baseline-dedup`（`2d4e0c7d8`）保留供參考。
 
 ## Reply
+
+### 處理結果（2026-12-28）
+**Done：** 代碼已完成並 commit（worktree `pr/regress-dedup-ticket`，commit `4d099edad`）：新增 `scripts/py/regress_dedup.py`（Python，符合 bash_lint「新腳本寫 Python」），`decide` 依 `close_marker.py` 與 `regress_line.py` 判斷同一 ID 是否已有未結判讀單/修正單，有則 `SKIP` 並註明既有單號；腳本改過、失敗原因改變、或既有單已結但仍 FAIL 時 `OPEN`；`batch` 子命令供 bash 做最小切分。`scripts/regress-acceptance.sh` 開單前呼叫 `regress_dedup.py batch`，SKIP 的 id 不重複開單，在報告「## 已存在未結單」註明既有單號；`regressed` 判斷與報告失敗清單維持不變，真實退步一直列到修好為止。新增 `scripts/tests/test_regress_dedup.py` 9 測試全過（涵蓋第 1～3 點）；`bash -n`、`module_lint` OK。
+剩餘：以 `scripts/pr-open.sh` 推送 PR `pr/regress-dedup-ticket`（說明檔 `PR-BODY-regress-dedup-ticket.md`）同被 PreToolUse hook 誤擋為「moda agent 不得執行 pr-open.sh」，屬 false positive。衍生單 `handoff/SWE-OMMD-redo-hold-hook-false-positive.md` 已併記錄此項裁決與說明檔路徑；請 lead/使用者修正 hook 根因，或由 coordinator 手動執行 `pr-open.sh` 推送。

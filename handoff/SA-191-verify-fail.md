@@ -34,3 +34,33 @@
 
 ## 不在本輪（lead 已移到第 2 段派工單的第一步）
 T6（deny、plan、PreToolUse、沙箱）、T7 輸出超限、`--tools Read`、`-p` 先印回答再結束、沒有背景任務時 SIGTERM 1 秒內離開、`cleanup.rs` 與 `tasks.rs` 對群組編號 0 與 1 的防護測試。
+
+## 重驗：PR #933 CI FAIL（run 52315399664）（head 377aebb59545cb234074ce7a85e47a8105a663a6）
+**來源：** 任務分支 `SA-191-swe-20262534` 的 PR #933 CI FAIL（run 52315399664）（head 377aebb59545cb234074ce7a85e47a8105a663a6），PR https://github.com/wusung/oh-my-moda/pull/933
+**失敗項目**：CI FAIL（run 52315399664）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 1 d293_agent_depth_limit::recursive_agent_calls_stop_at_depth_limit run=52315399664 base=52275598729
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-191` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+### lead 補充（2026-12-28 22:55，針對 CI FAIL 與 `c2463a819`）
+**測試檔已通過 lead 讀碼**，3 處都改對了。只有一個小修正：刪除 `use libc;`（多餘的匯入）。
+
+**CI 的 `d293_agent_depth_limit` 是本任務造成的，必須修。** 記錄為 `has overflowed its stack`：`run_subagent` 多包一層 `tasks::with_subagent_starter`，`exec_agent.run()` 的大型 future 以傳值方式經過兩層函式才放進 `Box::pin`，每層巢狀子代理多用堆疊，到深度上限前就溢位。這取代上文「產品程式碼不要改」，但只改這一處：
+
+`/home/ubuntu/Workspace/oh-my-moda-wt/SA-191-swe-20262534/oh-my-moda/crates/oh-my-moda-agent/src/tool/agent.rs` 的 `run_subagent`，先把最內層放到堆上，外層只傳指標：
+```rust
+let child = Box::pin(exec_agent.run(queued_prompt.to_string(), None));
+let run = Box::pin(tasks::with_subagent_starter(
+    *subagent_id,
+    crate::retry_event::subagent_request(retry_ctx.clone(), child),
+));
+```
+- 不可調低 `MAX_NESTED_DEPTH`、不可調大測試的執行緒堆疊、不可改 `d293_agent_depth_limit.rs`。
+- 若仍溢位，再把 `loop_.rs` 內 `self.handle_stop_hook(…)` 的呼叫改為 `Box::pin(self.handle_stop_hook(…)).await`，並在 Reply 寫明哪一步有效。
+- `run_subagent` 仍須 ≤ 100 行，module_lint 須 OK。
+
+**重推前的測試（全部 QUICK PASS）：** `quick_test.py test oh-my-moda-agent d293_`、`test oh-my-moda-agent subagent`、`test oh-my-moda-agent sa191_`（3 次）。

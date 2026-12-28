@@ -240,6 +240,19 @@ CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS=50000 ommd -p "摘要 docs/spec.md"
 ```
 （對應 REQ-250、REQ-294）
 
+### 在訊息中引用檔案：`@路徑`（SA-329 / REQ-301）
+
+適用於 v0.12.0 起。訊息中的 `@路徑` 會把檔案內容或目錄清單隨訊息送給模型。
+
+- 語法：`@src/main.rs` 附上整個檔案；`@src/main.rs#L10-20` 只附第 10 到 20 行；`@src/` 附上該目錄這一層的名稱清單，不含內容。路徑含空白或全形標點時用雙引號包住，例如 `@"sp ace.txt"`。
+- `@` 要在訊息開頭或空白之後。`x@a.txt`、`` `@a.txt` ``、`(@a.txt)` 不算引用。
+- 結尾標點：`@a.txt，然後` 與 `@a.txt。` 會以 `a.txt` 為路徑。若名為 `a.txt，然後` 的檔案存在，則以完整名稱優先。
+- 不附的情況：不存在、二進位檔、沒有指定行範圍且超過 256 KB 的檔案、超過 `Read` 的 token 上限的檔案（整個不附，不只附第一頁）、FIFO 或裝置檔、被 `Read` 的 deny 或 ask 規則擋下、超出 `blockReadsOutsideWorkingDirectories` 的範圍。不附時訊息照常送出；互動模式在畫面顯示一行說明，`-p` 只寫入除錯紀錄。
+- 其他檔案不會詢問就附上，包括工作目錄外的 `@../out/o.txt`；`Read` 的 deny、ask 規則與 `blockReadsOutsideWorkingDirectories` 都適用。
+- 子目錄記憶檔：附上 `sub/deep/z.txt` 時，從工作目錄的下一層到該檔案所在目錄，由外而內載入各層的 `AGENTS.md`、`CLAUDE.md`（此例為 `sub/` 再到 `sub/deep/`）。同一會話只載入一次，包含 `--continue` 之後。記憶檔的實際路徑（符號連結解析後）必須在工作目錄之下，且不超過 256 KB；不符合時不載入。只引用目錄時不載入。
+- 數量與總量：一則訊息最多處理 100 個引用，超出的部分不處理，並在 stderr 顯示一行警告。附上的內容合計超過模型的上下文上限時，訊息不送出，並顯示 `Prompt is too long`，會話不受影響，可用 `--continue` 送出下一則訊息。
+- **安全提醒：分析不可信的內容前，先設定 `Read` 的 deny 規則，或開啟 `blockReadsOutsideWorkingDirectories`。** `-p` 的管線輸入中的 `@路徑` 也會展開。模型產生的文字（子代理提示、`/goal` 續行、模型呼叫技能時的參數）不展開。
+
 ### Bash 輸出上限與存檔（SA-314）
 
 適用於 v0.11.0 起。更早的版本把 Bash 的全部輸出送給模型。
@@ -3115,6 +3128,7 @@ OMMD_MODEL_READ_TIMEOUT_SECS=300 ommd -p "分析這個大型檔案"   # 慢速�
 
 - 等待時顯示原因、秒數與次數，例：`HTTP 429 · retrying in 8s · attempt 5/10`。互動模式顯示在工作中的進度列，`-p` 寫到 stderr，stdout 不受影響。
 - `--output-format stream-json`（v0.11.0 起，D-110）：主對話每次重試前另送一行 `{"type":"system","subtype":"api_retry",…}`，含 `attempt`、`max_retries`、`retry_delay_ms`、`error_status`（沒有 HTTP 回應時為 null）、`error`（`rate_limit`、`overloaded`、`server_error`、`unknown`）、`uuid`、`session_id`。還沒收到回應標頭就讀取逾時時，多一個 `no_response`（`waited_ms`、`retry_wait_ms`）。子代理的重試不送；`text` 與 `json` 輸出不變。
+- `--output-format stream-json`（v0.12.0 起，D-111）：主對話工具執行期間每 30 秒送一則 `tool_progress` 心跳（`heartbeat: true`，`tool_name` 為工具名稱，`tool_use_id` 結尾為 `-heartbeat-N`）；subagent 因 API 錯誤等待重試前送一則不含 `heartbeat` 的 `tool_progress`（含 `subagent_retry`：`agent_id`、`attempt`、`max_retries`、`error_status`、`error_category`）；重試成功後送另一則不含 `subagent_retry` 的 `tool_progress`（恢復）。`text` 與 `json` 輸出不變，不含 `tool_progress`。子代理內部工具不送心跳。心跳間隔可由 `OMMD_TOOL_HEARTBEAT_MS` 環境變數縮短（僅測試用，正式預設 30 秒）。
 - 等待中可隨時中斷：互動模式按 Ctrl+C 或 Esc 回到輸入列；`-p` 收到 SIGINT／SIGTERM 時以非零碼結束。
 - 重試用盡後回報最後一次的錯誤與重試次數，`-p` 結束碼非零。
 - 設有 fallback 模型時，5xx／overloaded 重試 2 次後就切換；429 與連線錯誤不切換。
@@ -3305,6 +3319,18 @@ settings 頂層整數鍵 `cleanupPeriodDays`（預設 30，最小 1），啟動�
 **行為變更：** 原本的通用 `mcp` 工具已移除，`--tools mcp` 仍可輸入但沒有作用。`/mcp` 與 `ommd mcp` 不變。
 
 （對應 SA-305）
+
+### MCP 工具的輸出上限（SA-315）
+
+適用於 v0.12.0 起（尚未出版）。更早的版本把 MCP 工具的全部輸出送給模型。
+
+- **成功**：文字超過 50,000 字元，或估計超過 25,000 tokens 時，完整內容存成檔案，模型收到大小、路徑與開頭 2,000 字元。存檔位置、保留期與讀取權限同「Bash 輸出上限與存檔（SA-314）」。
+- **錯誤**：超過 11,000 字元時只留頭尾各 5,000 字元，不存檔。
+- `structuredContent` 與內嵌資源也計入上限；無法存檔時只給頭尾並註明。
+- 環境變數 `MAX_MCP_OUTPUT_TOKENS` 調整 token 上限；含圖片的結果不受它限制。
+- 工具可在 `_meta` 宣告 `anthropic/maxResultSizeChars`，以該字元數取代上述兩個上限，最多 500,000。
+
+（對應 REQ-294）
 
 ### MCP 伺服器的使用說明（SA-351 / REQ-314）
 
@@ -4735,3 +4761,43 @@ ommd --add-dir ../shared-lib --print "/permissions"       # 列出目前的額�
 - v0.11.0 起，`--background` 與 `--worktree` 併用時也一樣（D-268）。解析後的目錄不存在時會略過並警告。
 
 （對應 SA-015）
+
+## Bash 背景執行（run_in_background，v0.12.0 起，第 1 段）
+
+Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{task_id, output_file}`，不等候命令結束；模型可讀取輸出檔查看進度。輸出（stdout 與 stderr）依到達順序寫入輸出檔。
+
+### 參數
+
+| 參數 | 類型 | 說明 |
+|---|---|---|
+| `run_in_background` | boolean | 為 `true` 時以背景執行，立即回傳 task_id 與輸出檔；不設或為 `false` 維持前景等待。裸模式（`--bare`）不提供此參數，傳入會回錯誤。 |
+| `timeout` | number（毫秒） | 背景時限，僅在 `run_in_background` 時有效。上限 2 小時（7_200_000 ms），超過時截到上限並寫 debug log。前景時限維持 `OMMD_BASH_TIMEOUT_SECS`，行為不變。 |
+
+### 時限語義（只針對背景命令）
+
+- **互動會話**：不設時限（命令可長期在背景執行）。
+- **純文字 `-p`**：預設 10 分鐘（600_000 ms）。
+- **其他無人值守（CI、SDK 等）**：預設 30 分鐘（1_800_000 ms）。
+- 到期時停止整個行程群組（SIGTERM → 寬限 2s → SIGKILL），模型下一次請求附上 `Background command "<description>" was stopped after reaching its background time limit`；沒有 description 時用命令第一行。
+
+### 環境變數
+
+| 環境變數 | 作用 |
+|---|---|
+| `BASH_DEFAULT_TIMEOUT_MS` | 背景預設時限，只能調高；低於預設不生效。無法解析時忽略並寫 debug log。 |
+| `BASH_MAX_TIMEOUT_MS` | 背景時限上限，只能調高。無法解析時忽略並寫 debug log。 |
+
+### 輸出檔
+
+- 有 session 時：`<session_dir>/tasks/<task-id>.out`（目錄 0700、檔案 0600）。
+- 無 session 目錄時：放程序臨時目錄，會話結束時清理。
+- 單一檔案上限 1 GiB，超過時停止該命令並記錄原因，避免寫滿磁碟。
+
+背景命令與前景命令經過相同的 deny／ask／allow、hook、plan 模式與沙箱判定，不得因 `run_in_background` 而放寬。
+
+### 離開時會停止
+
+- 互動迴圈正常離開：停止全部背景任務（含 shell 已結束但同群組仍有孫行程的情況）。
+- 子代理結束（完成／失敗／中斷）：停止該子代理啟動的背景任務；主對話啟動的不受影響。
+- `-p` 印出結果後：等待主對話啟動的背景任務結束或到期，再離開；等待中 Ctrl-C 立即停止全部。
+- ommd 結束（含 Ctrl-C、SIGTERM、SIGHUP）：兜底對各行程群組送 SIGTERM，最多等 2 秒，還在的送 SIGKILL。
