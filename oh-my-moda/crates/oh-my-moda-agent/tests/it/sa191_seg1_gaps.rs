@@ -203,6 +203,34 @@ impl Model for OnceToolModel {
     }
 }
 
+/// 設定 event_sink，收集送回模型的 tool_result 事件；run 後取回。
+fn collect_tool_results(loop_: &mut AgenticLoop) -> Arc<Mutex<Vec<Value>>> {
+    let tool_results: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+    let tr2 = Arc::clone(&tool_results);
+    loop_.event_sink = Some(Box::new(move |ev: Value| {
+        if ev["type"] == "user"
+            && ev["message"]["content"][0]["type"] == "tool_result"
+        {
+            tr2.lock().unwrap().push(ev["message"]["content"][0].clone());
+        }
+    }));
+    tool_results
+}
+
+/// 檢查拒絕結果：一筆 tool_result、is_error 為 true、內容不含 task_id。
+fn assert_denied_tool_result(results: &[Value]) {
+    assert!(
+        !results.is_empty(),
+        "應產生一筆 tool_result 事件，實際: {results:?}"
+    );
+    let r = &results[0];
+    assert_eq!(r["is_error"], json!(true), "denied tool_result 應標 is_error：{r:?}");
+    assert!(
+        !r["content"].to_string().contains("task_id"),
+        "denied tool_result 不得含 task_id：{r:?}"
+    );
+}
+
 /// G1（deny）：deny 規則下 run_in_background 不執行、不登記背景任務，
 // 且送回模型的 tool_result 為錯誤、不含 task_id。
 #[tokio::test]
@@ -221,15 +249,7 @@ async fn background_denied_not_executed() {
     settings.permissions.prompts = PermissionPrompts::Auto;
     let mut loop_ = AgenticLoop::new(model, tools, Arc::new(settings));
     loop_.render_tool_events = false;
-    let tool_results: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
-    let tr2 = Arc::clone(&tool_results);
-    loop_.event_sink = Some(Box::new(move |ev: Value| {
-        if ev["type"] == "user"
-            && ev["message"]["content"][0]["type"] == "tool_result"
-        {
-            tr2.lock().unwrap().push(ev["message"]["content"][0].clone());
-        }
-    }));
+    let tool_results = collect_tool_results(&mut loop_);
     loop_.run("go".into(), None).await.expect("loop must continue after denial");
 
     // 再等 1 秒，確認背景命令沒有延遲建立 mark 檔。
@@ -238,53 +258,46 @@ async fn background_denied_not_executed() {
         !mark.exists(),
         "deny 規則下 run_in_background 不得建立 mark 檔（命令未執行）"
     );
-    let results = tool_results.lock().unwrap().clone();
-    assert!(
-        !results.is_empty(),
-        "deny 應產生一筆 tool_result 事件，實際: {results:?}"
-    );
-    let r = &results[0];
-    assert_eq!(r["is_error"], json!(true), "denied tool_result 應標 is_error：{r:?}");
-    assert!(
-        !r["content"].to_string().contains("task_id"),
-        "denied tool_result 不得含 task_id：{r:?}"
-    );
+    assert_denied_tool_result(&tool_results.lock().unwrap().clone());
 }
 
-/// G1（plan mode）：plan 模式下 run_in_background 的實際行為。
-/// `skipped_in_plan_mode()` 已定義但未接進執行決策，因此 plan 模式並未擋下
-/// run_in_background（這是導師要回報的缺口）。測試照實記錄：命令會執行。
+/// G1（plan mode）：plan 模式下 run_in_background 不執行，結果不含 task_id。
 #[tokio::test]
-async fn background_plan_mode_executes() {
+async fn background_plan_mode_not_executed() {
     crate::isolated::isolated!();
     let dir = tempfile::tempdir().unwrap();
-    let mark = dir.path().join("plan_mark");
+    let mark = dir.path().join("should_not_exist_plan");
     let mark_s = mark.to_string_lossy().to_string();
 
     let mut tools: HashMap<String, Arc<dyn Tool>> = HashMap::new();
     tools.insert("bash".to_string(), Arc::new(make_tool(dir.path())));
     let model = Arc::new(OnceToolModel { mark: mark_s, calls: Mutex::new(0) });
     let mut settings = Settings::default();
-    settings.permissions.mode = PermissionMode::Manual;
-    settings.permissions.prompts = PermissionPrompts::Auto;
+    // bypass 本身不拒絕；被拒只可能來自 plan 模式。prompts=Deny 讓 plan 的詢問被直接拒絕。
+    settings.permissions.mode = PermissionMode::BypassPermissions;
+    settings.permissions.prompts = PermissionPrompts::Deny;
     let mut loop_ = AgenticLoop::new(model, tools, Arc::new(settings));
     loop_.plan_mode = PlanModeState::new(PermissionMode::Plan);
     loop_.render_tool_events = false;
-    loop_.run("go".into(), None).await.expect("loop must continue in plan mode");
+    let tool_results = collect_tool_results(&mut loop_);
+    loop_.run("go".into(), None).await.expect("loop must continue after plan denial");
 
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert!(
-        mark.exists(),
-        "plan 模式下 run_in_background 目前仍會執行（skipped_in_plan_mode 未接決策）"
+        !mark.exists(),
+        "plan 模式下 run_in_background 不得建立 mark 檔（命令未執行）"
     );
+    let results = tool_results.lock().unwrap().clone();
+    assert_denied_tool_result(&results);
 }
 
-/// G1（PreToolUse hook）：PreToolUse hook 拒絕時 run_in_background 不執行。
+/// G1（PreToolUse hook）：PreToolUse hook 拒絕時 run_in_background 不執行，
+// 結果不含 task_id。
 #[tokio::test]
 async fn background_pretooluse_hook_not_executed() {
     crate::isolated::isolated!();
     let dir = tempfile::tempdir().unwrap();
-    let mark = dir.path().join("hook_mark");
+    let mark = dir.path().join("should_not_exist_hook");
     let mark_s = mark.to_string_lossy().to_string();
 
     let mut tools: HashMap<String, Arc<dyn Tool>> = HashMap::new();
@@ -293,17 +306,31 @@ async fn background_pretooluse_hook_not_executed() {
     let mut settings = Settings::default();
     settings.permissions.mode = PermissionMode::BypassPermissions;
     settings.permissions.prompts = PermissionPrompts::Auto;
-    let hooks = vec![oh_my_moda_config::settings::HookCommand { command: "true".into(), ..Default::default() }];
-    settings.hooks.hooks.insert("PreToolUse".to_string(), vec![oh_my_moda_config::settings::HookMatcher { hooks, ..Default::default() }]);
+    let hooks = vec![oh_my_moda_config::settings::HookCommand {
+        kind: "command".to_string(),
+        command: "echo blocked >&2; exit 2".to_string(),
+        ..Default::default()
+    }];
+    settings
+        .hooks
+        .hooks
+        .insert("PreToolUse".to_string(), vec![oh_my_moda_config::settings::HookMatcher { matcher: "*".to_string(), hooks }]);
     let mut loop_ = AgenticLoop::new(model, tools, Arc::new(settings));
     loop_.render_tool_events = false;
+    let tool_results = collect_tool_results(&mut loop_);
     loop_.run("go".into(), None).await.expect("loop must continue after PreToolUse hook");
 
     tokio::time::sleep(Duration::from_secs(1)).await;
-    // PreToolUse 預設 not blocking（on_failure 預設非 block），命令會執行。
     assert!(
-        mark.exists(),
-        "PreToolUse 預設不阻擋（非 onFailure block），命令會執行"
+        !mark.exists(),
+        "PreToolUse hook 拒絕時 run_in_background 不得建立 mark 檔（命令未執行）"
+    );
+    let results = tool_results.lock().unwrap().clone();
+    assert_denied_tool_result(&results);
+    let r = &results[0];
+    assert!(
+        r["content"].as_str().unwrap_or("").starts_with("Hook denied tool bash"),
+        "PreToolUse 拒絕訊息應以 Hook denied tool bash 開頭：{r:?}"
     );
 }
 
