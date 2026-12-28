@@ -208,13 +208,13 @@ fn headers_do_not_follow_cross_origin_redirects() {
     assert_eq!(first.take().len(), 1);
     assert_eq!(other.take().len(), 0, "不得跟隨到另一個來源");
     assert!(run.stdout.contains("不可達"), "{}", run.stdout);
-    // 沒有標頭時照舊跟隨，但不把含代入值的網址放進 `Referer`。
+    // 沒有標頭時也不跟隨跨來源的重新導向（FR-319-07：跨來源一律停止，與會話相同）。
+    // 第一台確實收到含代入值的網址；另一台收到 0 次，輸出不含代入值。
     sb.user(json!({"web": http(&format!("{}/${{MY_TOKEN}}", first.base()), json!({}))}));
-    sb.list();
+    let run = sb.list();
     assert_eq!(first.take()[0].target, "/FAKE-D");
-    let followed = other.take();
-    assert_eq!(followed.len(), 1);
-    assert!(followed[0].headers.iter().all(|(_, v)| !v.contains("FAKE-D")), "{followed:?}");
+    assert_eq!(other.take().len(), 0, "沒有標頭也不得跟隨到另一個來源");
+    assert!(!run.stdout.contains("FAKE-D"), "{}", run.stdout);
 }
 
 #[test]
