@@ -47,6 +47,8 @@ pub struct RetryHints {
     pub error_code: Option<String>,
     /// `error.details.error_code`。
     pub details_error_code: Option<String>,
+    /// REQ-310 FR-310-08：以完整本文判斷是否為上下文超限（截斷前判斷）。
+    pub context_overflow: bool,
 }
 
 impl RetryHints {
@@ -62,6 +64,7 @@ impl RetryHints {
             error_type: field("/error/type"),
             error_code: field("/error/code"),
             details_error_code: field("/error/details/error_code"),
+            context_overflow: crate::context_overflow::is_overflow_text(body),
         }
     }
 
