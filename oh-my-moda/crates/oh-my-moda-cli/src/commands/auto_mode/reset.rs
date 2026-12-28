@@ -257,7 +257,15 @@ fn yaml_has_comment(text: &str) -> bool {
         } else if c == '"' {
             in_double = true;
         } else if c == '\'' {
-            in_single = true;
+            // 單引號只在純量起始位置（行首、空白後、：、-、,、[, { 後，或文字開頭）才
+            // 開啟單引號模式。字內的撇號（don't）不視為分隔符，否則 `don't # 註解`
+            // 會因撇號開啟單引號模式而不閉合，導致後續 `#` 註解被漏判而誤寫檔案。
+            let is_scalar_start = prev.map_or(true, |p| {
+                p.is_whitespace() || matches!(p, ':' | '-' | ',' | '[' | '{')
+            });
+            if is_scalar_start {
+                in_single = true;
+            }
         } else if c == '#' {
             let at_line_start = prev.map_or(true, |p| p == '\n' || p == '\r');
             if at_line_start || prev.map_or(false, |p| p.is_whitespace()) {
@@ -301,13 +309,21 @@ fn write_settings_file(path: &Path, value: &Value, is_yaml: bool) -> Result<()> 
     let tmp_path = atomic_tmp_path(&real)?;
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        // 暫存檔建立時即鎖定與原檔相同權限（不可先寫入再改權限）。
+        use std::fs::OpenOptions;
+        use std::os::unix::fs::{PermissionsExt, OpenOptionsExt};
+        // 暫存檔建立時即鎖定與原檔相同權限（OpenOptions::mode 於 open 時就指定 mode，
+        // 不會先以 umask 預設權限建檔再補改權限，消除權限變寬的空窗）。
         let mode = fs::metadata(&real)?.permissions().mode();
-        let file = fs::File::create(&tmp_path)?;
-        file.set_permissions(fs::Permissions::from_mode(mode))?;
-        fs::write(&tmp_path, &content)
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(mode)
+            .open(&tmp_path)
             .with_context(|| format!("無法建立暫存檔：{}", tmp_path.display()))?;
+        file
+            .write_all(content.as_bytes())
+            .with_context(|| format!("無法寫入暫存檔：{}", tmp_path.display()))?;
     }
     #[cfg(not(unix))]
     {

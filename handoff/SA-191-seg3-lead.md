@@ -39,7 +39,7 @@
 1. Read /home/ubuntu/Workspace/oh-my-moda/AGENTS.md、上列規格、worktree 的 `docs/notes/swe/SA-191.md`、`oh-my-moda/crates/oh-my-moda-agent/src/tool/bash/`、`tool/sandbox.rs`、`oh-my-moda/crates/oh-my-moda-config/src/env/subprocess.rs`；在 Reply 寫 Received、`git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h`、`wc -l /home/ubuntu/Workspace/oh-my-moda/AGENTS.md`。
 2. 在 Reply 寫設計摘要（新檔清單、包裝命令的插入點）。寫完直接實作。
 3. 實作放新檔（例：`tool/bash/memory_limit.rs`、`tool/bash/memory_limit/parse.rs`），`bash.rs` 與 `spawn_background.rs` 各只加一行呼叫，減少與第 2 段的衝突。每完成一節就 commit，訊息以 `SA-191:` 開頭，`git add` 指定檔案。一節改完再編譯一次，等編譯時繼續寫，不用 `sleep` 等。
-4. 只跑相關測試（`sa191_`、`memory_limit`、`bash`），前面加 `env -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_API_KEY -u ANTHROPIC_BASE_URL -u ANTHROPIC_MODEL`。不跑 `cargo test --workspace`，全套由 CI 判定。
+4. 在 worktree 內先 commit，再用 GitHub Actions 編譯與測試，不在本機跑 cargo（使用者 2026-12-28）：`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py check oh-my-moda-agent`；`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py check oh-my-moda-cli`；`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-agent --lib memory_limit`；`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-agent sa191_`；`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-cli sa191_`。最後一行須為 QUICK PASS；Bash 用 `timeout: 600000` 或 `run_in_background`。FAIL 就修正、再 commit、再跑。不跑 `cargo test --workspace`，全套由 PR 的 CI 判定。只有 GitHub 連不上時才改用本機 cargo。 代管 runner 可能沒有 `systemd-run --user`：這類測試在缺少時要明確略過並印出原因，實際效果另以本機已編譯的執行檔驗證並貼輸出。
 5. worktree 內的 `scripts/py/module_lint.py` 以絕對路徑執行，須為 OK，基準不得調高。Linux 專用程式用 `#[cfg(target_os = "linux")]`，其他平台提供不做事的版本。
 6. 更新 worktree 根目錄 `docs/usage.md`（不是 `oh-my-moda/docs/usage.md`）與 `docs/notes/swe/SA-191.md`；commit。
 7. 在 worktree 內執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-191 --title "SA-191: Bash 命令記憶體上限（第 3 段）" --body-file -`，stdin 餵說明，寫明是第 3 段；最後一行須為 `TASKPR OPEN`。若第 2 段的 task PR 還開著、腳本拒絕同一 Task ID，在 Reply 寫明後停下，由 lead 處理。
@@ -48,3 +48,5 @@
 **Notes：** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow、rust-build-hygiene）。不改 backlog、scripts/、docs/requirements/；PR 內不含 handoff/。不 amend、不 rebase、不 force push、不執行 `git fetch`、不合併 PR。HOME 一律隔離，只用假金鑰與本機 stub。只停止自己建立的行程、scope 與 slice，不碰其他 systemd unit。
 
 ## Reply
+
+**Done：** 派工單撰寫完成，**尚未派出**（lead，2026-12-28 20:32）。前置是第 1 段 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-191-swe-20262546.md`，仍在修改，未開 PR。第 1 段合入 main 後，由 lead 取號、另開 `SA-191-swe-<n>.md` 派出本段；只有 1 個名額時先派第 2 段。在那之前由第 1 段的單追蹤。

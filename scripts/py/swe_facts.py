@@ -435,10 +435,10 @@ def facts(ctx, lbl, cwds=()):
             return ("held", tid, f"lead 已裁決停放（{hs} 內有 **停放（lead 裁決）：**）：不催 swe 改 code／commit；{wt}（分支 {br}）的 {n} 個 commit、{dirty} 個未提交改動保留，worktree 不動。推進器關 tab 釋放 swe 名額；恢復時 lead 派新單。")
         if (handed() or opened) and (newer(vf, mr) or rejected) and last_section_conflict(vf):
             return ("conflict", tid, f"task PR 與 main 衝突（衝突退回單 {vf}），GitHub 無法合併。下一步：先在 worktree 併 main：`git -C {wt} merge main`（不要 rebase／force），"
-                    f"解衝突（Edit 工具改檔，保留 main 既有程式碼；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過）→ `git -C {wt} commit`（訊息含 {tid}）→ "
+                    f"解衝突（Edit 工具改檔，保留 main 既有程式碼）→ `git -C {wt} commit`（訊息含 {tid}）→ "
                     f"在 {wt} 內執行 python3 -I {TASKPR} open {tid} 重推（同一張 PR 更新），看最後一行 TASKPR OPEN；PR 更新後重新 review。")
         if (handed() or opened) and newer(vf, mr):
-            return ("fix", tid, f"PR 檢查 FAIL（merge-guard／CI／review）：{vf}。下一步：Read 該檔 → 在 {wt} 修正，本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過 → commit（訊息含 {tid}）→ "
+            return ("fix", tid, f"PR 檢查 FAIL（merge-guard／CI／review）：{vf}。下一步：Read 該檔 → 在 {wt} 修正，commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑）（訊息含 {tid}）→ "
                     f"在 {wt} 內執行 python3 -I {TASKPR} open {tid} 重推（沿用 PR 紀錄 {mr} 的標題與說明；要改說明加 --body-file - 從 stdin 餵），看最後一行 TASKPR OPEN；PR 更新後重新 review。")
         if (handed() or opened) and rejected:
             return ("fix", tid, f"分支 HEAD 與上次被退回的 head 相同（{vf} 最後一段）：沒有修正就重推，會以同一理由再被退回。下一步：Read {vf} 最後一段 → 在 {wt} 修正"
@@ -447,7 +447,7 @@ def facts(ctx, lbl, cwds=()):
             return ("wait", tid, f"已開 task PR 且暫緩合併（紀錄 {mr}：**暫緩合併：** {hold}）；審查與 CI 照常，解除前不合併。"
                     "這段時間不要改分支；tab 可關，解除後由推進器照常合併（退回時另行通知）。")
         if dirty > 0:
-            return ("dev", tid, f"{wt} 有 {dirty} 個未 commit 的改動。下一步：改完後本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過，再 git -C {wt} commit（CI 仍為最終判定）（訊息含 {tid}）。")
+            return ("dev", tid, f"{wt} 有 {dirty} 個未 commit 的改動。下一步：改完後 git -C {wt} commit（訊息含 {tid}），commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑）。")
         if n == 0 and handed():
             return ("wait", tid, f"分支已合入 main（PR 已合併，紀錄 {mr}），等收尾與出版；這段時間不要改分支。")
         lease = int(os.environ.get("SWE_LEASE") or 5400)   # 租約：派工後這麼久仍 0 commit、無未提交改動 → 交 lead（2026-12-16 swe-20261448／49 派到已合入的 D-020／D-022，回「事實不變」不符 DECIDE_RE，佔名額 16 小時）
@@ -457,7 +457,7 @@ def facts(ctx, lbl, cwds=()):
         if n == 0 and asks_lead(h):
             return ("decide", tid, f"swe 回報無變更、請 lead 裁決（{hs} 的 ## Reply），分支 {br} 相對 main 0 個 commit、無未提交改動；停止催 swe，交 lead 結案或重派並關 tab 釋放名額。")
         if n == 0:
-            return ("dev", tid, f"{wt}（分支 {br}）尚無 commit。下一步：依交接單 {hs} 改程式碼，本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定）（訊息含 {tid}）。")
+            return ("dev", tid, f"{wt}（分支 {br}）尚無 commit。下一步：依交接單 {hs} 改程式碼，commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑）（訊息含 {tid}）。")
         if BB.BRANCH_RE.fullmatch(br or ""):   # backport 分支只 commit＋--seal，不開 task PR（2026-12-22 BACKPORT-pump-task-pr）
             return backport_stage(ctx, tid, br, wt, h, hs)
         if handed():
