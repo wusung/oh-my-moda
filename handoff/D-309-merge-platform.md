@@ -25,3 +25,5 @@ Commit: 7f38dd73d
 
 文件：docs/notes/swe/D-309.md 更新測試結果與 Redo 補修說明。
 TASKPR OPEN
+
+**已合入：** PR #930 e37851c443921bbd424009fcae87f59de12bd4b2（pr_merge.py）
