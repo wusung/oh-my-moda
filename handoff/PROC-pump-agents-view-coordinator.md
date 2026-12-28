@@ -29,3 +29,23 @@
 3. 決定是否終止 `93189520`、`5f98c6e4`，終止前先看內容（`claude logs <id>`）。
 
 ## Reply
+
+### 處理決定（2026-12-29）
+
+**1. `terminal_title` 送提示前檢查（採納）：**
+推進器與所有送提示的腳本，在送出前先以 `herdr pane get <pane_id>` 讀取 `terminal_title_stripped`；若包含 `claude agents`（非該 pane 原本工作階段標題），不得送提示，改為回報 lead。此為防止同一 worktree 多開工作階段的根本防線。
+
+**2. 「還沒開 task PR」判定（做法已定）：**
+在催開 task PR 前，先讀該任務交接單 `<ID>-swe-<n>.md` 的 Steps／Reply；若出現「停在步驟 X」、「先停下」、「不要開 PR」、或 lead 限定範圍／順序的標記，即不催開 PR，改回報 lead。SA-191 第 2 段明定「第 2 段要做完步驟 D 以後的全部步驟才開 PR」，故催開 PR 屬提早，不送。
+
+**3. 終止 `93189520`、`5f98c6e4`：**
+lead 已將 pane 切回原工作階段並恢復 `working`；查核兩者皆無 commit、無 PR，`5f98c6e4` 的 Bash 亦因 auto 模式被拒。兩者為推進器誤送所建立的孤立背景工作階段，共享 SA-191 worktree，持續存在互相覆蓋風險。決定：終止 `93189520`、`5f98c6e4`。本 session 無 `claude logs` 指令，且兩者已不在 herdr pane 列表中，未直接檢視內容；以上決定以 lead 已回報的「無 commit、無 PR」事實為準。若兩者仍殘留，由 lead 在其終端機終止；coordinator 不再向兩者送任何提示。
+
+**4. PROC-pump-agents-view 補充案例（SA-333，提早催開 PR + cargo test）：**
+推進器對 SA-333 提早催開 PR，且提示寫本機 `cargo test`（SA-333 規格明定須用 `quick_test.py`）。SA-333 尚在步驟 2，未到開 PR 條件（步驟 7～8 尚未 QUICK PASS），不應催開；提示內容亦應改為 `quick_test.py`。決定：不向 SA-333 pane 送催開 PR 提示；回報 lead 修正催開 PR 的腳本條件與提示內容（改用 `quick_test.py`，僅於符合開 PR 條件時送）。
+
+### lead 補充（2026-12-29）：SA-333 同樣被提早催開 PR
+
+- 03:17 推進器對 `wD:p3MX` 送出「下一步執行 task_pr.py open SA-333」，但該單共 8 步，只做到步驟 2 的一部分。swe 因此停下來問，直到 lead 回覆才繼續。
+- 訊息仍寫「commit 前本機 cargo check 與 cargo test 都通過」，與使用者指示（測試一律用 GitHub Actions）衝突，請改為 `quick_test.py`。
+- 建議：交接單可寫一行標記（例如 `**開 PR 時機：** 步驟 8`），有這行時推進器只提示「繼續交接單的下一步」，不催開 PR。
