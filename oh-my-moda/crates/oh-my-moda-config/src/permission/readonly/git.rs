@@ -1,6 +1,6 @@
 //! `git` 唯讀子命令（REQ-304 B，SA-333）。
 //!
-//! 每個子命令一份 [`Spec`]，不共用。印出檔案內容的子命令（`show`、`diff`、`log -p`、`blame`、`grep`、`cat-file`、
+//! 不同列的子命令各自定義 [`Spec`]，不共用；同一列（如 `rev-parse` 與 `rev-list`）共用 `REFS`。印出檔案內容的子命令（`show`、`diff`、`log -p`、`blame`、`grep`、`cat-file`、
 //! `stash show`）在 `Read` 規則（步驟 3）完成前一律詢問。
 
 use super::files::Scope;
@@ -11,40 +11,9 @@ use crate::bash_script::ShellWord;
 /// `git status`：`-s`、`-b`、`--porcelain`、`--ignored`。
 const STATUS: Spec = Spec { flags: "sb", long: &["short", "porcelain", "ignored"], joined: true, ..Spec::NONE };
 
-/// `git rev-parse`（REQ-304「git 清單」）。
-const REV_PARSE: Spec = Spec {
-    long: &["show-toplevel", "abbrev-ref", "short", "verify", "git-dir", "count", "tags", "always", "is-ancestor"],
-    long_values: &["format", "sort", "max-count"],
-    joined: true,
-    ..Spec::NONE
-};
-
-/// `git rev-list`。
-const REV_LIST: Spec = Spec {
-    long: &["show-toplevel", "abbrev-ref", "short", "verify", "git-dir", "count", "tags", "always", "is-ancestor"],
-    long_values: &["format", "sort", "max-count"],
-    joined: true,
-    ..Spec::NONE
-};
-
-/// `git merge-base`。
-const MERGE_BASE: Spec = Spec {
-    long: &["show-toplevel", "abbrev-ref", "short", "verify", "git-dir", "count", "tags", "always", "is-ancestor"],
-    long_values: &["format", "sort", "max-count"],
-    joined: true,
-    ..Spec::NONE
-};
-
-/// `git describe`。
-const DESCRIBE: Spec = Spec {
-    long: &["show-toplevel", "abbrev-ref", "short", "verify", "git-dir", "count", "tags", "always", "is-ancestor"],
-    long_values: &["format", "sort", "max-count"],
-    joined: true,
-    ..Spec::NONE
-};
-
-/// `git for-each-ref`。
-const FOR_EACH_REF: Spec = Spec {
+/// `git rev-parse`、`rev-list`、`merge-base`、`describe`、`for-each-ref` 共用同一列（REQ-304「git 清單」）。
+/// 各子命令分別取一份：`REFS` 的值不可變，逐一傳入即是各自的 Spec。
+const REFS: Spec = Spec {
     long: &["show-toplevel", "abbrev-ref", "short", "verify", "git-dir", "count", "tags", "always", "is-ancestor"],
     long_values: &["format", "sort", "max-count"],
     joined: true,
@@ -107,14 +76,14 @@ pub(super) fn check(args: &[ShellWord], scope: &Scope) -> Checked {
     match sub.text().as_str() {
         "branch" => branch(rest, scope),
         "config" => config(rest),
-        "describe" => operands(rest, scope, &DESCRIBE),
-        "for-each-ref" => operands(rest, scope, &FOR_EACH_REF),
+        "describe" => operands(rest, scope, &REFS),
+        "for-each-ref" => for_each_ref(rest, scope),
         "ls-files" => operands(rest, scope, &LS_FILES),
-        "merge-base" => operands(rest, scope, &MERGE_BASE),
+        "merge-base" => operands(rest, scope, &REFS),
         "remote" => no_operands(rest, &REMOTE),
         "reflog" => reflog(rest),
-        "rev-list" => operands(rest, scope, &REV_LIST),
-        "rev-parse" => operands(rest, scope, &REV_PARSE),
+        "rev-list" => operands(rest, scope, &REFS),
+        "rev-parse" => operands(rest, scope, &REFS),
         "shortlog" => operands(rest, scope, &SHORTLOG),
         "stash" => stash(rest),
         "status" => operands(rest, scope, &STATUS),
@@ -141,6 +110,14 @@ fn check_operands(words: &[ShellWord], scope: &Scope) -> Checked {
         scope.path(&word.text())?;
     }
     Ok(())
+}
+
+/// `%(raw)`、`%(*raw)` 會印出 ref 指向的物件內容（標籤可直接指向檔案）。步驟 3 完成前一律詢問。
+fn for_each_ref(args: &[ShellWord], scope: &Scope) -> Checked {
+    if args.iter().any(|w| w.text().contains("raw")) {
+        return Err("for-each-ref --format with raw prints object contents".to_string());
+    }
+    operands(args, scope, &REFS)
 }
 
 /// 只接受選項，不接受任何運算元。

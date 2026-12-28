@@ -152,3 +152,9 @@ fn git_non_content_subcommands_with_other_forms_ask() {
         "git ls-files ../o.txt",
     ]);
 }
+
+/// `%(raw)`、`%(*raw)` 會印出物件內容（步驟 3 完成前詢問）。
+#[test]
+fn git_for_each_ref_raw_asks() {
+    Fx::new().asks(&["git for-each-ref --format='%(raw)'", "git for-each-ref --format='%(*raw)'", "git for-each-ref --format=%(raw)"]);
+}
