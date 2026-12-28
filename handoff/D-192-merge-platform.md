@@ -36,3 +36,5 @@ b7e701f51 D-192: autoMode 各來源依使用者層、--settings、managed 串接
 - 測試名稱: every_category_expands_in_place_and_ignores_empty_arrays（D1、D4）；single_layer_rules（D2、D3、D5、D6、D7）；layers_are_concatenated_in_order（D8-D13c）；categories_and_user_files_are_independent；critique_says_whether_custom_rules_add_or_replace（AC-067-15）；critique_without_custom_rules_sends_nothing（AC-067-15）
 - cargo test --workspace --no-fail-fast exit code 0（6/6 D-192 測試通過、d191 回歸 4/4、config lib、cli lib 全綠）；module_lint OK
 - 未改動 backlog/changelog/handoff/；PR 內不含 handoff/
+
+**已合入：** PR #919 6aec2ba8ad4887c1fe5a65fe19499fe8d235d0e1（pr_merge.py）
