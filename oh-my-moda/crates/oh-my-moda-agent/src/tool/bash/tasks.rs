@@ -205,11 +205,14 @@ pub(crate) fn entry(task_id: &str) -> Option<Entry> {
 
 /// 停止指定任務（SIGTERM → 寬限 → SIGKILL，以行程群組為單位）。
 /// `reason` 由呼叫端傳入（裁決 5；`/tasks` 為第 2 段）。
+/// 只對執行中（`Running`／`Stopping`）的項目送訊號：取得 pgid 與檢查狀態在同一把鎖內完成。
+/// 已結束的項目直接回 `Ok(())`，不送訊號（行程群組編號可能已被其他程式沿用）。
 pub(crate) async fn stop(task_id: &str, reason: StopReason) -> Result<(), String> {
     let pgid = {
         let tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
         match tasks.iter().find(|e| e.task_id == task_id) {
-            Some(e) => e.pgid,
+            Some(e) if matches!(e.status, Status::Running | Status::Stopping) => e.pgid,
+            Some(_) => return Ok(()),
             None => return Err(format!("找不到背景任務 {task_id}")),
         }
     };

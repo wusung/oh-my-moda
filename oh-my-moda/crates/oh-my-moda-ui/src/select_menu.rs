@@ -58,16 +58,41 @@ pub fn read_key_within(next: &mut dyn FnMut(Option<std::time::Duration>) -> io::
         0x1b => match next(Some(ESC_WAIT))? {
             Timed::Timeout => Key::Cancel,
             Timed::Eof => return Ok(None),
-            Timed::Byte(b'[') | Timed::Byte(b'O') => match next(Some(ESC_WAIT))? {
+            Timed::Byte(b'O') => match next(Some(ESC_WAIT))? {
                 Timed::Byte(b'A') => Key::Up,
                 Timed::Byte(b'B') => Key::Down,
                 Timed::Eof => return Ok(None),
                 _ => Key::Other,
             },
+            Timed::Byte(b'[') => match csi_key(next)? {
+                Some(key) => key,
+                None => return Ok(None),
+            },
             Timed::Byte(_) => Key::Other,
         },
         _ => Key::Other,
     }))
+}
+
+/// CSI 序列（`ESC [` 之後）讀到結尾位元組（0x40–0x7e）為止：參數（0x20–0x3f）不會漏到下一個鍵。
+/// 只有沒有參數且結尾為 `A`／`B` 才是上下鍵；其餘與中途逾時都是 `Other`。EOF 回 `None`。
+fn csi_key(next: &mut dyn FnMut(Option<std::time::Duration>) -> io::Result<Timed>) -> io::Result<Option<Key>> {
+    let mut params = 0usize;
+    loop {
+        match next(Some(ESC_WAIT))? {
+            Timed::Eof => return Ok(None),
+            Timed::Timeout => return Ok(Some(Key::Other)),
+            Timed::Byte(b @ 0x40..=0x7e) => {
+                return Ok(Some(match (params, b) {
+                    (0, b'A') => Key::Up,
+                    (0, b'B') => Key::Down,
+                    _ => Key::Other,
+                }));
+            }
+            Timed::Byte(0x20..=0x3f) => params += 1,
+            Timed::Byte(_) => return Ok(Some(Key::Other)),
+        }
+    }
 }
 
 /// 同 [`select`]，但另可按 `key`（字母，大小寫不分）選定目前游標項，並以 Esc 單獨取消。
@@ -111,7 +136,6 @@ fn run_with_key(prompt: &mut Prompt, out: &mut io::Stdout, options: &[String], k
         }
     }
 }
-
 
 /// 狀態機一步的結果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

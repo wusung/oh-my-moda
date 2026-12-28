@@ -174,3 +174,27 @@ fn group_one_and_zero_are_never_signalled() {
     assert!(!proc_group::is_running(1));
     assert!(!proc_group::is_running(0));
 }
+
+#[tokio::test]
+async fn stop_of_exited_entry_sends_no_signal() {
+    use std::os::unix::process::CommandExt as _;
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    // 測試自己啟動的另一個行程群組（不使用 0、1）；測試結束前自行清掉。
+    let mut own = std::process::Command::new("sleep").arg("30").process_group(0).spawn().unwrap();
+    let mut item = make_entry("exited-task", Status::Exited);
+    item.pgid = own.id();
+    item.exit_code = Some(7);
+    register(item).unwrap();
+
+    assert!(stop("exited-task", StopReason::User).await.is_ok());
+
+    assert!(own.try_wait().unwrap().is_none(), "已結束的項目不得送訊號");
+    let stored = entry("exited-task").unwrap();
+    assert_eq!(stored.status, Status::Exited);
+    assert_eq!(stored.exit_code, Some(7));
+    assert_eq!(stored.stop_reason, None);
+    let _ = own.kill();
+    let _ = own.wait();
+    BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+}

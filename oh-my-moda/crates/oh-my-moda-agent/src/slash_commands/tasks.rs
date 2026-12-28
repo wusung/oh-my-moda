@@ -154,12 +154,19 @@ fn details(entry: &Entry) -> String {
     )
 }
 
-/// 停止流程：先確認，確認後以實際狀態回報（命令可能在確認前已自行結束）。
+/// 停止流程：以註冊表的現況為準（開選單時的副本可能已過期），確認前後各取一次狀態。
+/// 只有確認時仍為執行中才送停止；`Stopping` 不重複送出；已結束的不送訊號。
 async fn stop_flow(entry: &Entry) -> String {
-    if !is_active(entry) {
-        return format!("此命令已不在執行中，未停止：{}", describe(entry));
+    let Some(fresh) = tasks::entry(&entry.task_id) else {
+        return "找不到該背景命令。".to_string();
+    };
+    match fresh.status {
+        Status::Running => {}
+        Status::Stopping => return format!("正在停止中，未重複送出：{}", describe(&fresh)),
+        _ => return format!("未停止：命令目前為「{}」。", status_label(&fresh.status)),
     }
-    let question = format!("停止背景命令？{}", describe(entry));
+
+    let question = format!("停止背景命令？{}", describe(&fresh));
     let options = vec![STOP.to_string(), KEEP.to_string()];
     let answer = tokio::task::spawn_blocking(move || {
         select_with_key(
@@ -176,14 +183,24 @@ async fn stop_flow(entry: &Entry) -> String {
         Ok(Ok(Some((0, Pressed::Enter)))) => {}
         _ => return "已取消，未停止任何命令。".to_string(),
     }
+
+    // 確認畫面期間命令可能已結束或已被停止：送訊號前再以註冊表為準。
+    let Some(now) = tasks::entry(&entry.task_id) else {
+        return "找不到該背景命令。".to_string();
+    };
+    match now.status {
+        Status::Running => {}
+        Status::Stopping => return format!("正在停止中，未重複送出：{}", describe(&now)),
+        _ => return format!("未停止：命令在確認前{}。", status_label(&now.status)),
+    }
     if let Err(e) = stop_by_user(&entry.task_id).await {
         return format!("停止失敗：{}", sanitize(&e));
     }
     match tasks::entry(&entry.task_id) {
         Some(after) if after.status == Status::Stopped && after.stop_reason == Some(StopReason::User) => {
-            format!("已停止背景命令：{}", describe(entry))
+            format!("已停止背景命令：{}", describe(&after))
         }
-        Some(after) => format!("未停止：命令在確認前已{}。", status_label(&after.status)),
+        Some(after) => format!("未停止：命令在確認前{}。", status_label(&after.status)),
         None => "找不到該背景命令。".to_string(),
     }
 }

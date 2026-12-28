@@ -62,6 +62,37 @@ fn letter_x_is_letter_key() {
 }
 
 #[test]
+fn csi_with_parameters_is_other_and_leaves_next_key() {
+    // Ctrl+↑（ESC [ 1 ; 5 A）：參數 5 不可漏成選第 5 項，之後的 x 仍是 x。
+    let mut next = timed(vec![
+        Timed::Byte(0x1b),
+        Timed::Byte(b'['),
+        Timed::Byte(b'1'),
+        Timed::Byte(b';'),
+        Timed::Byte(b'5'),
+        Timed::Byte(b'A'),
+        Timed::Byte(b'x'),
+    ]);
+    assert_eq!(read_key_within(&mut next).unwrap(), Some(Key::Other));
+    assert_eq!(read_key_within(&mut next).unwrap(), Some(Key::Letter(b'x')));
+}
+
+#[test]
+fn csi_tilde_sequence_is_other_and_leaves_next_key() {
+    // ESC [ 1 1 ~：不可留下 1 在確認畫面當成「停止」，之後的 y 仍是 y。
+    let mut next = timed(vec![
+        Timed::Byte(0x1b),
+        Timed::Byte(b'['),
+        Timed::Byte(b'1'),
+        Timed::Byte(b'1'),
+        Timed::Byte(b'~'),
+        Timed::Byte(b'y'),
+    ]);
+    assert_eq!(read_key_within(&mut next).unwrap(), Some(Key::Other));
+    assert_eq!(read_key_within(&mut next).unwrap(), Some(Key::Letter(b'y')));
+}
+
+#[test]
 fn escape_followed_by_letter_is_consumed_as_other() {
     // ESC 後立即來的字母是 Alt 組合，只吞掉這兩個位元組，不當成 x。
     let mut next = timed(vec![Timed::Byte(0x1b), Timed::Byte(b'x'), Timed::Byte(b'y')]);
