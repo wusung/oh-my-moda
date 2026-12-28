@@ -1857,6 +1857,7 @@ ommd --background -p "整理 CHANGELOG"
 `ommd auto-mode` 不需啟動互動會話即可檢視、評估與重置 auto mode 規則（`environment`、`allow`、`soft_deny`、`hard_deny` 四類）：
 
 - `ommd auto-mode config`：印出合併後的規則 JSON（分類器尚未套用，見 D-044 一節）。使用者設定有覆寫的類別以使用者值為準，未設定的類別以內建預設填充；只輸出 JSON，可接 `| jq`。
+- `$defaults` 提醒：某類別若未寫入 `"$defaults"`，該類別的內建預設規則不會被採用（只保留該類別自訂規則）。`"$defaults"` 於第一次出現處展開，比對區分大小寫、不去空白。
 - `ommd auto-mode defaults [--label <文字>]`：印出內建預設規則 JSON；`--label` 以不分大小寫的子字串比對過濾規則。
 - `ommd auto-mode critique [--model <模型>]`：請模型評估使用者自訂的規則並給回饋；未指定 `--model` 時用設定的主模型。使用者設定沒有任何 autoMode 規則時只印「無需評估」並結束。這是群組中唯一會呼叫模型 API 的子命令。
 - `ommd auto-mode reset [-y|--yes]`：從可寫入的設定檔（`OMMD_SETTINGS_FILE`，或依序找到的 `ommd.json`／`.claude/settings.json` 等）移除 `autoMode` 區段，恢復內建預設。互動終端機會詢問 `[y/N]`；非互動環境必須加 `-y`，否則拒絕並以非 0 結束。設定檔不存在或沒有 `autoMode` 區段時不做任何變更。寫入採暫存檔＋rename。

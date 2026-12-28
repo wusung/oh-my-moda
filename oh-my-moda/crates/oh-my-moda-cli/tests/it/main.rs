@@ -122,6 +122,7 @@ mod d187_registry_dirs;
 mod d187_support;
 mod d187_version_quiet;
 mod d191_project_auto_mode;
+mod d192_auto_mode_merge;
 mod d195_name_on_divider;
 mod d196_hook_ask_prompt;
 mod d196_hook_decisions;
