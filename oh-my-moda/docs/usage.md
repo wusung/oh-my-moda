@@ -243,6 +243,8 @@ v0.11.0 起，ommd 專有的 `fs` 工具已移除，主會話與子代理都不�
 
 這裡只影響畫面。送給模型的結果、會話紀錄，以及 `-p` 與 `--output-format` 的輸出不變。
 
+> v0.11.0 起。`stream-json` 輸出下，主對話的工具每執行滿 30 秒會多送一則 `tool_progress` 事件（`heartbeat: true`），`tool_use_id` 為 `<工具呼叫 id>-heartbeat-<n>`，`parent_tool_use_id` 為該工具呼叫 id；工具結束後停止，30 秒內結束的不送。subagent 內部的工具不送心跳（D-111）。間隔可用 `OMMD_TOOL_HEARTBEAT_MS` 環境變數覆寫（僅測試用，正式預設 30 秒）。
+
 ## 互動模式的訊息與底部區
 
 > v0.11.0 起。

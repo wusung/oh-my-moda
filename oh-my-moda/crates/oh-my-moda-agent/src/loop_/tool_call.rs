@@ -2,7 +2,7 @@
 
 use super::loop_guard::LoopGuard;
 use super::tool_permission::ToolPermission;
-use super::{auto_gate, merge_args, pre_tool_hook, prompt_answer, tool_error, AgenticLoop};
+use super::{auto_gate, merge_args, pre_tool_hook, prompt_answer, tool_error, tool_progress, AgenticLoop};
 use oh_my_moda_config::settings::PermissionPrompts;
 use oh_my_moda_model::traits::ToolCall;
 use serde_json::{json, Value};
@@ -90,7 +90,12 @@ impl AgenticLoop {
                 render_tool_events && !self.suppress_spinner,
                 &crate::tool_render::display_name(&tool_call.name),
             );
-            let (result, is_error) = match self.run_tool(tool, &tool_call.name, merged_args, target.as_ref(), approved.as_ref()).await {
+            // D-111：主對話工具執行期間送 `tool_progress` 心跳；subagent 內部工具由轉送端濾除。
+            let mut sink = self.event_sink.take();
+            let work = self.run_tool(tool, &tool_call.name, merged_args, target.as_ref(), approved.as_ref());
+            let output = tool_progress::Heartbeat::new(tool_call, &self.session_id).during(&mut sink, work).await;
+            self.event_sink = sink;
+            let (result, is_error) = match output {
                 Ok(res) => { let failed = tool_error::invoke_result_failed(&res); (res, failed) }
                 Err(e) => (json!({"error": format!("{:#}", e)}), true),
             };
