@@ -21,7 +21,7 @@ branches=$(git -C $ROOT branch --format='%(refname:short)')
 bad=0; rows=""; done_ids=""
 for id in $ids; do
   [ "$(backlog_status "$id")" = Done ] || continue
-  { git -C $ROOT log main --oneline --grep "$id" -- oh-my-moda/crates | grep -q . || python3 -I "$(dirname "$0")/py/done_facts.py" --root "$ROOT" code "$id" >/dev/null || python3 -I "$(dirname "$0")/py/done_line.py" --root "$ROOT" code "$id" >/dev/null; }; c1=$?
+  { git -C $ROOT log main --oneline --grep "$id" -- oh-my-moda/crates oh-my-omda/crates | grep -q . || python3 -I "$(dirname "$0")/py/done_facts.py" --root "$ROOT" code "$id" >/dev/null || python3 -I "$(dirname "$0")/py/done_line.py" --root "$ROOT" code "$id" >/dev/null; }; c1=$?
   { on_main "docs/test-reports/$id.md" || python3 -I "$(dirname "$0")/py/done_line.py" --root "$ROOT" test "$id" >/dev/null; }; c2=$?
   { on_main "docs/qa/$id.md" || python3 -I "$(dirname "$0")/py/done_line.py" --root "$ROOT" qa "$id" >/dev/null; }; c3=$?
   left=$(grep -E "^$id-" <<<"$branches" | python3 -I "$(dirname "$0")/py/done_branches.py" --root "$ROOT" | tr '\n' ' '); [ -z "$left" ]; c4=$?   # 正式版未發的 <ID>-backport-v<X.Y.Z> 不算殘留
