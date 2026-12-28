@@ -153,6 +153,10 @@ pub(super) fn grep(args: &[ShellWord], scope: &Scope) -> Checked {
 /// `git cat-file`：`-p` 印出內容；`-t`、`-s`、`-e` 不印出，而且必須剛好一個模式與一個物件。
 pub(super) fn cat_file(args: &[ShellWord], scope: &Scope) -> Checked {
     let parsed = options::parse(args, &CAT_FILE)?;
+    // `--` 之後的仍是物件，不是路徑（實測 `git cat-file -p -- <物件>` 會印出內容）
+    if parsed.dashes.is_some() {
+        return Err("git cat-file takes the object before --".to_string());
+    }
     let modes = ["p", "t", "s", "e"].iter().filter(|m| parsed.has(&[**m])).count();
     if modes != 1 || parsed.operands.len() != 1 {
         return Err("git cat-file needs exactly one mode and one object".to_string());
@@ -172,6 +176,9 @@ pub(super) fn for_each_ref_raw(args: &[ShellWord], scope: &Scope) -> Checked {
 /// `git stash show`：沒有 `--stat` 就印出內容（`stash.showPatch` 預設印出）。
 pub(super) fn stash_show(args: &[ShellWord], scope: &Scope) -> Checked {
     let parsed = options::parse(args, &STASH_SHOW)?;
+    if parsed.dashes.is_some() {
+        return Err("git stash show takes no path after --".to_string());
+    }
     if !parsed.has(&["p"]) && parsed.has(&["stat"]) {
         return check_operands(&parsed.operands, scope);
     }
@@ -191,8 +198,7 @@ fn has_revisions(parsed: &Parsed) -> bool {
     !split(parsed).0.is_empty()
 }
 
-/// `repo` 為真時一律以整個 repo 判斷。`lenient` 為真（`diff`、`log`、`grep`）時，`--` 之後有路徑，
-/// `--` 之前不含 `:` 的版本不算整個 repo；但像物件編號的字串仍算（它可能是檔案的物件）。
+/// `repo` 為真時一律以整個 repo 判斷。`before` 決定 `--` 之後有路徑時，`--` 之前的版本名稱哪些不影響範圍（見 [`Before`]）。
 fn read(parsed: &Parsed, scope: &Scope, repo: bool, before: Before) -> Checked {
     check_operands(&parsed.operands, scope)?;
     let (revs, paths) = split(parsed);

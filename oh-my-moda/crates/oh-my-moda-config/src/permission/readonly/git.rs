@@ -109,6 +109,10 @@ fn operands(args: &[ShellWord], scope: &Scope, spec: &Spec) -> Checked {
 
 fn check_operands(words: &[ShellWord], scope: &Scope) -> Checked {
     for word in words {
+        // `--` 之後的 `-x` 仍被 git 當成選項（實測 `git blame -- -sn --output=z` 會寫檔）；檔名以 `-` 開頭時多問，可接受
+        if word.text().starts_with('-') {
+            return Err(format!("{} looks like an option", word.text()));
+        }
         if word.is_wild() {
             return Err(format!("unquoted wildcard in {}", word.text()));
         }
