@@ -22,7 +22,7 @@ pub const MAX_SUMMARY_REQUESTS: usize = 3;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Summary {
     pub text: String,
-    /// 被採用的那次摘要請求的用量。
+    /// 所有成功回應（含格式重試）的用量加總。
     pub usage: Option<Usage>,
 }
 
@@ -110,6 +110,9 @@ pub async fn summarize<R: SummaryRequest>(
                     return Err(CompactError::Failed("model returned an empty response".to_string()));
                 }
                 let text = unclosed_summary_tail(&body).unwrap_or_else(|| body.trim().to_string());
+                if text.trim().is_empty() {
+                    return Err(CompactError::Failed("model returned an empty summary".to_string()));
+                }
                 return Ok(Summary { text, usage });
             }
         }

@@ -7,9 +7,12 @@ use oh_my_moda_model::traits::Generation;
 
 impl AgenticLoop {
     pub(crate) async fn request_compaction(&mut self, prompt: &str) -> Result<Generation, anyhow::Error> {
-        // 摘要不即時顯示（REQ-310 畫面：只顯示 Compacting…／Compacted）；
-        // 歷史紀錄由呼叫端在成功後寫入，這裡的 recorder 為 None 時不觀察回覆。
+        // 摘要不即時顯示（REQ-310 畫面：只顯示 Compacting…／Compacted）。
+        // 清掉 recorder 與 event sink：摘要回覆不得進 live_turn，也不得進 stream-json。
+        // 歷史紀錄由呼叫端在成功寫檔後才寫入。
         self.render_tool_events = false;
+        self.history_recorder = None;
+        self.event_sink = None;
         let mut messages: Vec<Generation> = Vec::with_capacity(self.history.len() + 2);
         if let Some(system_prompt) = &self.system_prompt {
             messages.push(Generation {

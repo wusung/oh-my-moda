@@ -36,7 +36,7 @@ pub fn unclosed_summary_tail(body: &str) -> Option<String> {
     Some(body[start..].trim().to_string())
 }
 
-/// 回覆以未閉合的 `<analysis>` 開頭（且沒有 summary 可取）時，整段都是分析，不可當成摘要。
+/// 回覆以未閉合的 `<analysis>` 開頭時為 `true`。呼叫端在沒有摘要可取時一律視為失敗（保住原歷史）。
 pub fn is_unclosed_analysis(text: &str) -> bool {
     let trimmed = text.trim_start();
     trimmed.starts_with(ANALYSIS_OPEN) && !trimmed.contains(ANALYSIS_CLOSE)

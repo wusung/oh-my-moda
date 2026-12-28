@@ -87,7 +87,10 @@ pub fn snapshot_payload(agent: &Agent, info: &SessionInfo) -> serde_json::Value 
     };
     if let Some(rec) = &agent.history_recorder {
         snap.compacted_at = rec.compacted_at();
-        snap.count_history(&rec.snapshot());
+        // 累計用全部原文；最近一次回應只看壓縮後的有效歷史（REQ-310 裁決 6）。
+        snap.count_history(&rec.full_snapshot());
+        snap.last_reply = payload::last_reply(&rec.snapshot(), snap.compacted_at);
+        snap.add_compaction_usage(&rec.compaction_state().usages);
     }
     payload::build_payload(info, &snap, &pricing)
 }

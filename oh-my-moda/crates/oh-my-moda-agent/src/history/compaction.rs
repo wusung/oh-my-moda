@@ -1,54 +1,158 @@
-//! 對話壓縮的位置（D-243）：壓縮後到下一次回應前，先前回報的用量已不代表目前的上下文。
+//! 對話壓縮的紀錄（REQ-310 裁決 6～8）。
 //!
-//! 只存在記憶體；恢復的會話以紀錄中最後一次回應計算。
+//! 記憶體保留全部原文（`full_snapshot`），另存「目前有效的壓縮」：摘要文字、有效起點、
+//! 各次摘要請求的用量。送給模型的 `snapshot()` 為 `[摘要] + entries[起點..]`。
+//! 會話檔只追加 `compact_boundary` 與 `compact_summary` 兩行，原行不刪不改。
 
-use super::{HistoryEntry, HistoryRecorder, entry_tokens};
+use super::{HistoryEntry, HistoryRecorder};
+use oh_my_moda_model::traits::Usage;
+use serde_json::Value;
+use std::fs::OpenOptions;
+use std::io::{self, BufRead, BufReader, Write};
+use std::path::Path;
 use std::sync::atomic::Ordering;
 
+/// 目前有效的壓縮狀態；`summary` 為 `None` 表示沒有壓縮。
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CompactionState {
+    /// 有效摘要（對應 `compact_summary` 行的 `text`）。
+    pub summary: Option<String>,
+    /// 有效的原文起點（`entries` 的索引）。
+    pub start: usize,
+    /// 各次成功壓縮的摘要請求用量（計入會話成本）。
+    pub usages: Vec<Usage>,
+}
+
+/// 會話檔的讀取結果（REQ-310 FR-310-28）。
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ActiveHistory {
+    /// 全部原文（不含 compact 兩行）。
+    pub entries: Vec<HistoryEntry>,
+    pub compaction: CompactionState,
+}
+
 impl HistoryRecorder {
-    /// 對話已壓縮（自動壓縮，以及之後的 `/compact`）時呼叫。
+    /// 壓縮成功：先寫入 `boundary` 與摘要兩行（一次 `write_all`），成功後才換掉有效狀態（FR-310-23）。
+    /// 寫檔失敗回傳錯誤，記憶體狀態不變。未保存會話時略過寫檔。
+    pub fn commit_compaction(&self, summary: String, boundary: Value) -> io::Result<()> {
+        if self.file_ok {
+            if let Some(keeper) = &self.record_keeper {
+                keeper.ensure();
+            }
+            let summary_line = serde_json::json!({"type": "compact_summary", "isCompactSummary": true, "text": summary});
+            let payload = format!("{boundary}\n{summary_line}\n");
+            let mut file = OpenOptions::new().create(true).append(true).open(&self.path)?;
+            file.write_all(payload.as_bytes())?;
+        }
+        let usage = boundary.get("usage").and_then(|u| serde_json::from_value::<Usage>(u.clone()).ok());
+        let start = self.entries.lock().map(|g| g.len()).unwrap_or(0);
+        if let Ok(mut state) = self.compaction.lock() {
+            state.summary = Some(summary);
+            state.start = start;
+            state.usages.extend(usage);
+        }
+        self.compacted_at.store(1, Ordering::SeqCst);
+        Ok(())
+    }
+
+    /// 開啟時帶入會話檔的有效壓縮狀態（恢復）。
+    pub fn restore_compaction(&self, state: CompactionState) {
+        let compacted = state.summary.is_some();
+        if let Ok(mut current) = self.compaction.lock() {
+            *current = state;
+        }
+        if compacted {
+            self.compacted_at.store(1, Ordering::SeqCst);
+        }
+    }
+
+    /// 有效壓縮的摘要與用量（統計用）。
+    pub fn compaction_state(&self) -> CompactionState {
+        self.compaction.lock().map(|g| g.clone()).unwrap_or_default()
+    }
+}
+
+impl ActiveHistory {
+    /// 送給模型的歷史（與 `HistoryRecorder::snapshot` 相同的規則）。
+    pub fn sent(&self) -> Vec<HistoryEntry> {
+        match &self.compaction.summary {
+            Some(text) => {
+                let mut out = vec![HistoryEntry::Injected { text: text.clone() }];
+                out.extend(self.entries.iter().skip(self.compaction.start).cloned());
+                out
+            }
+            None => self.entries.clone(),
+        }
+    }
+}
+
+/// 讀會話檔並解析出有效歷史（REQ-310 FR-310-28）。
+/// 只採用完整的「`compact_boundary` 行＋緊接的 `compact_summary` 行」；最後一組不完整（寫到一半中斷）
+/// 則忽略，改用前一組。沒有任何完整組 → 與 `read_history` 相同。
+pub fn read_active_history(path: &Path) -> io::Result<ActiveHistory> {
+    if !path.exists() {
+        return Ok(ActiveHistory::default());
+    }
+    let file = std::fs::File::open(path)?;
+    let mut out = ActiveHistory::default();
+    // 緊接在上一行的 boundary（其用量）；任何其他行都會清掉它。
+    let mut pending: Option<Option<Usage>> = None;
+    for line in BufReader::new(file).lines() {
+        let line = line?;
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let value: Option<Value> = serde_json::from_str(trimmed).ok();
+        if let Some(v) = &value {
+            if v["type"] == "system" && v["subtype"] == "compact_boundary" {
+                pending = Some(v.get("usage").and_then(|u| serde_json::from_value::<Usage>(u.clone()).ok()));
+                continue;
+            }
+            if v["type"] == "compact_summary" && v["isCompactSummary"] == true {
+                if let (Some(usage), Some(text)) = (pending.take(), v["text"].as_str()) {
+                    out.compaction.summary = Some(text.to_string());
+                    out.compaction.start = out.entries.len();
+                    out.compaction.usages.extend(usage);
+                }
+                continue;
+            }
+        }
+        pending = None;
+        if let Ok(entry) = serde_json::from_str::<HistoryEntry>(trimmed) {
+            out.entries.push(entry);
+        }
+    }
+    Ok(out)
+}
+
+/// `compact_boundary` 行（FR-310-27）：觸發方式、壓縮前後 token、耗時與摘要用量。
+pub fn boundary_line(pre_tokens: u64, post_tokens: u64, duration_ms: u64, usage: Option<Usage>) -> Value {
+    let mut v = serde_json::json!({
+        "type": "system",
+        "subtype": "compact_boundary",
+        "trigger": "manual",
+        "pre_tokens": pre_tokens,
+        "post_tokens": post_tokens,
+        "duration_ms": duration_ms,
+    });
+    if let Some(u) = usage {
+        v["usage"] = serde_json::to_value(u).unwrap_or(Value::Null);
+    }
+    v
+}
+
+impl HistoryRecorder {
+    /// 記憶體中的 mark：舊的自動壓縮（批次 2 之前）仍使用。
     pub fn mark_compacted(&self) {
         self.compacted_at.store(self.snapshot().len(), Ordering::SeqCst);
     }
 
-    /// 最近一次壓縮時的紀錄筆數；沒有壓縮過為 0。
+    /// 最近一次壓縮時的紀錄筆數（以 `snapshot()` 的索引計）；沒有壓縮過為 0。
     pub fn compacted_at(&self) -> usize {
         self.compacted_at.load(Ordering::SeqCst)
     }
-
-    /// 手動壓縮對話歷史（`/compact`）：將較老的紀錄摘要為一條，
-    /// 保留最近的四分之一（至少一條），然後標記壓縮位置。
-    pub fn compact_history(&self) {
-        let entries = self.snapshot();
-        let compressed = compress_entries(&entries);
-        if let Ok(mut guard) = self.entries.lock() {
-            *guard = compressed;
-        }
-        self.mark_compacted();
-    }
 }
 
-/// 將較老的紀錄摘要為一條，保留最近的四分之一（至少一條）。
-fn compress_entries(entries: &[HistoryEntry]) -> Vec<HistoryEntry> {
-    if entries.is_empty() {
-        return Vec::new();
-    }
-    let keep = (entries.len() / 4).max(1);
-    if keep >= entries.len() {
-        return entries.to_vec();
-    }
-    let split = entries.len() - keep;
-    let older = &entries[..split];
-    let recent = &entries[split..];
-    let older_tokens: u64 = older.iter().map(entry_tokens).sum();
-    let summary = format!(
-        "[context compressed: {} older message(s) (~{} tokens) summarized]",
-        older.len(),
-        older_tokens
-    );
-    let mut result = Vec::with_capacity(recent.len() + 1);
-    // Injected：系統代為送出的文字，不算使用者輸入，也不開新回合。
-    result.push(HistoryEntry::Injected { text: summary });
-    result.extend(recent.iter().cloned());
-    result
-}
+#[cfg(test)]
+mod tests;

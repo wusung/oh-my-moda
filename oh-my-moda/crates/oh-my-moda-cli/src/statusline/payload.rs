@@ -63,6 +63,15 @@ impl Snapshot {
     /// FR-081-11：有 API usage 時輸入只採端點數字，不重疊使用者／工具結果估算；僅
     /// 會話結尾未被吸收的輸入退估算並標示 `estimated`。累加 `api_duration_ms` 供
     /// `total_api_duration_ms` 使用。
+    /// REQ-310：壓縮時摘要請求的用量計入會話累計（花費與 token）。
+    pub fn add_compaction_usage(&mut self, usages: &[oh_my_moda_model::traits::Usage]) {
+        for u in usages {
+            self.input_tokens += u.input_tokens;
+            self.output_tokens += u.output_tokens;
+            self.total_api_duration_ms += u.api_duration_ms;
+        }
+    }
+
     pub fn count_history(&mut self, entries: &[HistoryEntry]) {
         self.last_reply = last_reply(entries, self.compacted_at);
         /// 尚未被助手端點 usage 吸收的輸入估算（使用者／注入／工具結果）。
@@ -101,7 +110,7 @@ impl Snapshot {
 
 /// `compacted_at` 之後最近一次回應的用量。端點沒有回報時（含被中斷的回覆）以估算代替：
 /// 前一次回報的用量，加上之後的內容；沒有前一次時為整段對話。
-fn last_reply(entries: &[HistoryEntry], compacted_at: usize) -> Option<Usage> {
+pub(crate) fn last_reply(entries: &[HistoryEntry], compacted_at: usize) -> Option<Usage> {
     let mut last = None;
     let mut context = 0; // 到目前為止的上下文大小
     for e in entries.get(compacted_at..).unwrap_or_default() {

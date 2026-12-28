@@ -66,8 +66,8 @@ fn drop_keeps_leading_summary_on_second_compaction() {
     assert_eq!(drop_oldest_turn(&[HistoryEntry::Injected { text: "S".into() }, user("u1")]), None);
 }
 
-#[test]
-fn usage_sums_across_format_retry() {
+#[tokio::test]
+async fn usage_sums_across_format_retry() {
     let u = |n| Usage { input_tokens: n, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 1, api_duration_ms: 0, stop_reason: None };
     let mut first = reply("no tags here");
     first.usage = Some(u(10));
@@ -168,4 +168,11 @@ async fn no_messages_sends_no_request() {
     let mut req = Scripted { replies: Vec::new(), seen: Vec::new() };
     assert_eq!(summarize(Vec::new(), None, &mut req).await.unwrap_err().to_string(), "Error: No messages to compact");
     assert!(req.seen.is_empty());
+}
+
+#[tokio::test]
+async fn whitespace_only_summary_tail_fails_instead_of_succeeding() {
+    let mut req = Scripted { replies: vec![Ok(reply("<summary>   ")), Ok(reply("<summary>\n  "))], seen: Vec::new() };
+    let err = summarize(vec![user("u1")], None, &mut req).await.unwrap_err();
+    assert_eq!(err.to_string(), "Error during compaction: model returned an empty summary");
 }

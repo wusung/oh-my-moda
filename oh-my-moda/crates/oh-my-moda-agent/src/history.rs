@@ -30,6 +30,8 @@ pub mod assistant_text;
 pub mod live_turn;
 mod compaction;
 mod repair;
+
+pub use compaction::{ActiveHistory, CompactionState, boundary_line, read_active_history};
 pub mod session_record;
 
 /// Prefix used to tag the truncation marker message so
@@ -284,6 +286,8 @@ pub struct HistoryRecorder {
     live: Arc<Mutex<live_turn::LiveTurn>>,
     /// 最近一次壓縮時的紀錄筆數（D-243）。
     compacted_at: Arc<AtomicUsize>,
+    /// 目前有效的壓縮（摘要、起點、用量）；沒有壓縮時為預設值（REQ-310 裁決 6）。
+    compaction: Arc<Mutex<CompactionState>>,
     file_ok: bool,
     record_keeper: Option<session_record::RecordKeeper>,
 }
@@ -302,6 +306,7 @@ impl HistoryRecorder {
             entries: Arc::new(Mutex::new(repair::fill_missing_results(initial))),
             live: Arc::default(),
             compacted_at: Arc::default(),
+            compaction: Arc::default(),
             file_ok,
             record_keeper: None,
         }
@@ -326,8 +331,23 @@ impl HistoryRecorder {
         }
     }
 
-    /// Snapshot of all recorded entries (original + appended).
+    /// 送給模型的歷史：有壓縮時為 `[摘要] + 有效起點之後的原文`，否則與 `full_snapshot` 相同。
     pub fn snapshot(&self) -> Vec<HistoryEntry> {
+        let entries = self.full_snapshot();
+        let state = self.compaction.lock().map(|g| g.clone()).unwrap_or_default();
+        match state.summary {
+            Some(text) => {
+                let mut out = Vec::with_capacity(entries.len().saturating_sub(state.start) + 1);
+                out.push(HistoryEntry::Injected { text });
+                out.extend(entries.into_iter().skip(state.start));
+                out
+            }
+            None => entries,
+        }
+    }
+
+    /// 全部原文（壓縮後仍保留；統計、累計花費、`/copy` 使用）。
+    pub fn full_snapshot(&self) -> Vec<HistoryEntry> {
         self.entries.lock().map(|g| g.clone()).unwrap_or_default()
     }
 
