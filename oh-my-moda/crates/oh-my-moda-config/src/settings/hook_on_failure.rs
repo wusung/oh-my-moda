@@ -36,26 +36,15 @@ pub(super) fn drop_invalid(obj: &mut Map<String, Value>) -> Vec<String> {
                 let mut index = 0..;
                 hooks.retain(|hook| {
                     let h: usize = index.next().unwrap_or_default();
-                    let mut reject = |field: &str, reason: String| {
+                    let errors = hook_errors(hook);
+                    for (field, reason) in &errors {
                         let path = format!("hooks.{}.{g}.hooks.{h}.{field}", hook_events::display_name(event));
                         failures.push(format!("{path}：{reason}，此 hook 不載入"));
                         if event == GUARD_EVENT {
                             guard.get_or_insert(path);
                         }
-                    };
-                    let kind = hook_types::unknown_type(hook);
-                    if let Some(got) = kind {
-                        reject("type", format!("Unknown hook type（{got}）"));
                     }
-                    let on_failure = hook.get("onFailure").and_then(invalid_kind);
-                    if let Some(got) = on_failure {
-                        reject("onFailure", format!("必須是 \"continue\"|\"block\"（得到 {got}）"));
-                    }
-                    let http = http_hook::invalid_fields(hook);
-                    for (field, reason) in &http {
-                        reject(field, reason.to_string());
-                    }
-                    kind.is_none() && on_failure.is_none() && http.is_empty()
+                    errors.is_empty()
                 });
             }
         }
@@ -67,6 +56,20 @@ pub(super) fn drop_invalid(obj: &mut Map<String, Value>) -> Vec<String> {
         failures.push(format!("permissions：{path} 不合法，同檔的 permissions 不套用"));
     }
     failures
+}
+
+/// 單一 hook 的 `type`、`onFailure` 與 HTTP 欄位錯誤，依此順序：`(欄位, 原因)`。空清單表示合法。
+/// 原因只描述型別或欄位，不回顯設定值（NFR-153-06）；`drop_invalid` 與外掛檢查共用。
+pub fn hook_errors(hook: &Value) -> Vec<(&'static str, String)> {
+    let mut out = Vec::new();
+    if let Some(got) = hook_types::unknown_type(hook) {
+        out.push(("type", format!("Unknown hook type（{got}）")));
+    }
+    if let Some(got) = hook.get("onFailure").and_then(invalid_kind) {
+        out.push(("onFailure", format!("必須是 \"continue\"|\"block\"（得到 {got}）")));
+    }
+    out.extend(http_hook::invalid_fields(hook).into_iter().map(|(field, reason)| (field, reason.to_string())));
+    out
 }
 
 fn has_content(permissions: &Value) -> bool {

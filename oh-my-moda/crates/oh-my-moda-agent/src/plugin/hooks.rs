@@ -2,6 +2,8 @@
 //!
 //! Claude Code 的來源有兩處：`hooks/hooks.json`，以及 manifest 的 `hooks`（路徑、行內物件，或兩者的陣列）。
 
+pub mod check;
+
 use super::layout;
 use oh_my_moda_config::printable::is_unprintable;
 use serde_json::Value;
