@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-920-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** df42577c02daaa8c463674bc4f0f990dbf876972
+**Review：** PASS
+
+D-111：實作已覆蓋 AC-012-14～18 與 FR-012-11，四項端對端測試（d111_heartbeat_e2e、d111_subagent_retry_e2e、d111_parallel_subagent_e2e、d111_subagent_retry_event）與 `loop_/tool_progress`、`retry_event` 單元測試皆已同步加入，且 `tests/it/main.rs` 已依字母序登記四個 `d111_*` 模組；未發現可重現缺陷。心跳：`Heartbeat::during` 包裝 `run_tool`，預設 30 秒、可由 `OMMD_TOOL_HEARTBEAT_MS` 覆寫，編號從 0 起、`parent_tool_use_id` 指回工具呼叫 id、工作結束即停止、事件不含工具參數；子代理內部工具由轉送端濾除（agent.rs 與 tool/agent.rs 的 forwarder），text／json 不會產生 `tool_progress`（text 不裝 sink；json 的 sink 僅在 stream-json 時 `println`；`retry_event::enable()` 僅於 stream-json 開啟）。子代理重試：經 `subagent_request` 註記，`show()` 送 `subagent_retry`（attempt、error_status、error_category；429／529／500／斷線對應 rate_limit／overloaded／server_error／unknown），恢復後僅於 `retried == true` 時送不含 `subagent_retry` 的 `tool_progress`；`emit` 對子代理不送 `system/api_retry`（`subagent_ctx` 守衛，且子代理 `generate_once` 不設 MAIN_SESSION）。docs/usage.md 已同步記錄行為。未見憑證、衝突標記、巢狀重複目錄、備份暫存檔；handoff/ 未改動，符合 merge-guard 要求。
+
+**備註：**
+- scripts/module-baseline.json：`interactive_loop` 基準由 204 下修為 200，該函式 lint 量測實際為 200 行，與 D-111 程式碼無關，且不改變 lint 通過／失敗狀態（仍由基準吸收），不列為缺陷。
+- docs/notes/swe/D-111.md「測試」節寫「註冊三個新模組」，實際 `tests/it/main.rs` 註冊四個 d111_ 模組（含 d111_subagent_retry_event），與檔案清單及 AC-012-14～18 四條一致；屬說文與 diff 微小出入，不影響判定。
