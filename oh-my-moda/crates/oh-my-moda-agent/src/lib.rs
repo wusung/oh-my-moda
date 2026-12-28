@@ -27,6 +27,7 @@ mod loop_helpers;
 pub mod plugin;
 pub mod prompt_text;
 pub mod repo_git;
+pub mod retry_event;
 pub mod retry_notice;
 pub mod scratchpad;
 pub mod session_task;

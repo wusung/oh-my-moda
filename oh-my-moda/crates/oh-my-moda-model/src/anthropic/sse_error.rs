@@ -93,5 +93,6 @@ pub(crate) fn truncated_stream_error() -> anyhow::Error {
     anyhow::Error::new(TransportError {
         kind: TransportKind::Connection,
         message: "stream ended before message_stop".to_string(),
+        header_timeout: None,
     })
 }
