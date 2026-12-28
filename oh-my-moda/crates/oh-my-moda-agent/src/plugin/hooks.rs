@@ -3,6 +3,7 @@
 //! Claude Code 的來源有兩處：`hooks/hooks.json`，以及 manifest 的 `hooks`（路徑、行內物件，或兩者的陣列）。
 
 pub mod check;
+pub mod load;
 
 use super::layout;
 use oh_my_moda_config::printable::is_unprintable;
@@ -10,6 +11,19 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 
 const DEFAULT_FILE: &str = "hooks/hooks.json";
+
+/// manifest 的 hook 路徑：須以 `./` 開頭，解析符號連結後仍在外掛目錄內（FR-311-24）。`root` 須已解析符號連結。
+/// 失敗時只回傳原因（不含路徑）；整個外掛或該筆如何處理由呼叫端決定。
+pub(super) fn manifest_file(root: &Path, path: &str) -> Result<PathBuf, &'static str> {
+    if !path.starts_with("./") {
+        return Err("路徑必須以 ./ 開頭");
+    }
+    let file = root.join(path).canonicalize().map_err(|_| "路徑不存在")?;
+    if !file.starts_with(root) {
+        return Err("路徑解析後在外掛目錄外");
+    }
+    Ok(file)
+}
 
 /// 外掛附有 hook 時的警告；不含 hook 內容。
 pub(super) fn warning(root: &Path, name: &str) -> Option<String> {
