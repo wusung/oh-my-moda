@@ -218,4 +218,19 @@ fn general_ancestor_of_a_location_needs_trust() {
     assert_eq!(run(&trusted, &["/"], &[AWS], &[HOME_SLASH], &identity).general, pb(&[HOME_SLASH]));
 }
 
+#[test]
+fn whole_reopen_of_a_location_that_links_elsewhere_keeps_target_hidden() {
+    // `~/.aws -> ~/.ssh`，信任的 reopened 為 `~/.aws` 本身：解析後落在另一個憑證位置，不採用，`~/.ssh` 仍隱藏。
+    let c = Credentials { locations: pb(&[AWS, SSH]), reopened: vec![reopen(AWS, AWS)], ..Default::default() };
+    let to_ssh = |p: &Path| -> PathBuf {
+        match p.strip_prefix(AWS) {
+            Ok(rel) => PathBuf::from(SSH).join(rel),
+            Err(_) => p.to_path_buf(),
+        }
+    };
+    let p = run(&c, &[], &[AWS, SSH], &[SSH], &to_ssh);
+    assert!(p.hidden.contains(&PathBuf::from(SSH)));
+    assert!(p.visible.is_empty());
+}
+
 const HOME_SLASH: &str = "/home/tester";

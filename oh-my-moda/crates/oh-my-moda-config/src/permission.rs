@@ -486,4 +486,6 @@ fn decide_unmatched(mode: PermissionMode, class: ToolClass) -> Decision {
 #[cfg(all(test, unix))]
 mod symlink_tests;
 #[cfg(test)]
+mod allow_read_tests;
+#[cfg(test)]
 mod tests;

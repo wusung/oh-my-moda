@@ -896,5 +896,3 @@ fn normalize_path_expands_home_and_dotdot() {
         PathBuf::from("/abs/path")
     );
 }
-
-mod allow_read;

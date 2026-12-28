@@ -2,6 +2,13 @@
 
 use super::*;
 
+fn cwd() -> PathBuf {
+    PathBuf::from("/work/proj")
+}
+fn home() -> PathBuf {
+    PathBuf::from("/home/tester")
+}
+
 #[test]
 fn allow_read_reopens_only_strictly_deeper_paths() {
     let deny = vec!["/home/tester/.aws".to_string()];
