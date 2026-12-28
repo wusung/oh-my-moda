@@ -242,9 +242,16 @@ CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS=50000 ommd -p "摘要 docs/spec.md"
 
 ### 在訊息中引用檔案：`@路徑`（SA-329 / REQ-301）
 
-訊息中寫 `@src/main.rs`，檔案內容會隨訊息送給模型；`@src/main.rs#L10-20` 只附第 10 到 20 行，`@src/` 附上該層的名稱清單。`@` 要在開頭或空白之後；路徑含空白時用雙引號包住。一則訊息最多處理 100 個引用。
+適用於 v0.12.0 起。訊息中的 `@路徑` 會把檔案內容或目錄清單隨訊息送給模型。
 
-不存在、二進位、超過 256 KB 或超過 Read 上限的檔案不附，訊息照常送出。附上後超過模型的上下文上限時，訊息不送出，並顯示 `Prompt is too long`。`Read` 的 deny、ask 規則與 `blockReadsOutsideWorkingDirectories` 都適用，其他檔案不會詢問就附上。`-p` 的管線輸入也會展開：分析不可信的內容前，先設定 `Read` 的 deny 規則，或開啟 `blockReadsOutsideWorkingDirectories`。
+- 語法：`@src/main.rs` 附上整個檔案；`@src/main.rs#L10-20` 只附第 10 到 20 行；`@src/` 附上該目錄這一層的名稱清單，不含內容。路徑含空白或全形標點時用雙引號包住，例如 `@"sp ace.txt"`。
+- `@` 要在訊息開頭或空白之後。`x@a.txt`、`` `@a.txt` ``、`(@a.txt)` 不算引用。
+- 結尾標點：`@a.txt，然後` 與 `@a.txt。` 會以 `a.txt` 為路徑。若名為 `a.txt，然後` 的檔案存在，則以完整名稱優先。
+- 不附的情況：不存在、二進位檔、單一檔案超過 Read 的上限、FIFO 或裝置檔、被 `Read` deny 規則擋下、超出 `blockReadsOutsideWorkingDirectories` 的範圍。不附時訊息照常送出；互動模式在畫面顯示一行說明，`-p` 只寫入除錯紀錄。
+- 其他檔案不會詢問就附上，包括工作目錄外的 `@../out/o.txt`；`Read` 的 deny 規則與 `blockReadsOutsideWorkingDirectories` 都適用。
+- 子目錄記憶檔：附上 `sub/z.txt` 時，會依序載入 `sub/` 與其下各層的 `AGENTS.md`、`CLAUDE.md`。同一會話只載入一次，包含 `--continue` 之後。記憶檔的實際路徑（符號連結解析後）必須在工作目錄之下，且不超過 256 KB；不符合時不載入。只引用目錄時不載入。
+- 數量與總量：一則訊息最多處理 100 個引用，超出的部分不處理，並在 stderr 顯示一行警告。附上的內容合計超過模型的上下文上限時，訊息不送出，並顯示 `Prompt is too long`，會話不受影響，可用 `--continue` 送出下一則訊息。
+- **安全提醒：分析不可信的內容前，先設定 `Read` 的 deny 規則，或開啟 `blockReadsOutsideWorkingDirectories`。** `-p` 的管線輸入中的 `@路徑` 也會展開。模型產生的文字（子代理提示、`/goal` 續行、模型呼叫技能時的參數）不展開。
 
 ### Bash 輸出上限與存檔（SA-314）
 
