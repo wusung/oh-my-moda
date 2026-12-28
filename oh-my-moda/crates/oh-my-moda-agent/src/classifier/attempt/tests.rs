@@ -1,6 +1,7 @@
 //! D-105：重問次數、計時與中斷（FR-180-14、NFR-180-03）。
 
 use super::*;
+use oh_my_moda_config::settings::AutoModeSettings;
 use oh_my_moda_model::anthropic::sse_error::MaxTokensError;
 use oh_my_moda_model::traits::{GenerationChunk, Model};
 use serde_json::{json, Value};
@@ -59,7 +60,7 @@ fn scripted(timeout: Duration, steps: Vec<Step>) -> (Classifier, Arc<Script>) {
 /// 回傳 (verdict, 錯誤, 請求數)。
 async fn outcome(steps: Vec<Step>) -> (Option<bool>, Option<ClassifierError>, usize) {
     let (classifier, model) = scripted(Duration::from_secs(30), steps);
-    let o = classifier.classify("bash", &json!({"command": "ls"}), "s1").await;
+    let o = classifier.classify("bash", &json!({"command": "ls"}), "s1", "", &AutoModeSettings::default()).await;
     let requests = model.prompts.lock().unwrap().len();
     (o.verdict, o.error, requests)
 }
@@ -90,7 +91,7 @@ async fn other_results_are_not_asked_again() {
 #[tokio::test]
 async fn first_timeout_is_not_asked_again() {
     let (classifier, model) = scripted(Duration::from_millis(50), vec![Step::Hang]);
-    let o = classifier.classify("bash", &json!({}), "s1").await;
+    let o = classifier.classify("bash", &json!({}), "s1", "", &AutoModeSettings::default()).await;
     assert_eq!((o.verdict, o.error), (None, Some(ClassifierError::Timeout)));
     assert_eq!(model.prompts.lock().unwrap().len(), 1);
 }
@@ -101,7 +102,7 @@ async fn second_request_gets_its_own_timeout() {
     let (limit, first) = (Duration::from_secs(1), Duration::from_millis(300));
     let (classifier, model) = scripted(limit, vec![Step::BlankAfter(first), Step::Hang]);
     let started = Instant::now();
-    let o = classifier.classify("bash", &json!({}), "s1").await;
+    let o = classifier.classify("bash", &json!({}), "s1", "", &AutoModeSettings::default()).await;
     let elapsed = started.elapsed();
     assert_eq!(o.verdict, None);
     assert_eq!(o.error.as_ref().map(ClassifierError::category), Some("逾時"));
@@ -122,7 +123,7 @@ async fn interrupt_stops_before_the_second_request() {
     let step = Step::BlankAfter(Duration::from_millis(200));
     let (classifier, model) = scripted(Duration::from_secs(30), vec![step]);
     let args = json!({});
-    let interrupted = timeout(Duration::from_millis(20), classifier.classify("bash", &args, "s1")).await;
+    let interrupted = timeout(Duration::from_millis(20), classifier.classify("bash", &args, "s1", "", &AutoModeSettings::default())).await;
     assert!(interrupted.is_err());
     tokio::time::sleep(Duration::from_millis(400)).await;
     assert_eq!(model.prompts.lock().unwrap().len(), 1);

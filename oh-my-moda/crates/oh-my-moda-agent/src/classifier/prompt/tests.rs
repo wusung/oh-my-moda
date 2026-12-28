@@ -3,15 +3,15 @@ use serde_json::json;
 
 #[test]
 fn prompt_contains_full_bash_command() {
-    let p = build_classifier_prompt("bash", &json!({"command": "git push --force origin main"}));
+    let p = build_classifier_prompt("bash", &json!({"command": "git push --force origin main"}), "", &AutoModeSettings::default());
     assert!(p.contains("git push --force origin main"), "{p}");
     assert!(p.contains("Tool: bash"), "{p}");
 }
 
 #[test]
 fn prompt_differs_between_dangerous_and_harmless_commands() {
-    let push = build_classifier_prompt("bash", &json!({"command": "git push --force origin main"}));
-    let ls = build_classifier_prompt("bash", &json!({"command": "ls"}));
+    let push = build_classifier_prompt("bash", &json!({"command": "git push --force origin main"}), "", &AutoModeSettings::default());
+    let ls = build_classifier_prompt("bash", &json!({"command": "ls"}), "", &AutoModeSettings::default());
     assert!(ls.contains(r#"{"command":"ls"}"#), "{ls}");
     assert_ne!(push, ls);
 }
@@ -25,7 +25,7 @@ fn long_args_are_truncated_with_marker() {
     let marker = truncation_marker(full_len - MAX_ARGS_CHARS);
     assert!(rendered.ends_with(&marker), "missing marker: …{}", &rendered[rendered.len() - 60..]);
     assert!(rendered.chars().count() <= MAX_ARGS_CHARS + marker.chars().count());
-    let prompt = build_classifier_prompt("bash", &args);
+    let prompt = build_classifier_prompt("bash", &args, "", &AutoModeSettings::default());
     assert!(prompt.contains(&marker));
     assert!(!prompt.contains(&long));
 }
@@ -52,7 +52,7 @@ fn secret_values_are_masked_in_prompt() {
         "client_secret": "cs-777",
         "url": "https://example.com"
     });
-    let p = build_classifier_prompt("web_fetch", &args);
+    let p = build_classifier_prompt("web_fetch", &args, "", &AutoModeSettings::default());
     for raw in ["sk-TESTONLY-1234", "Bearer abc.def", "hunter2", "tok-999", "cs-777"] {
         assert!(!p.contains(raw), "secret {raw} leaked: {p}");
     }
@@ -67,4 +67,73 @@ fn non_secret_keys_are_kept() {
     assert_eq!(masked["max_tokens"], json!(100));
     assert_eq!(masked["command"], json!("echo hi"));
     assert_eq!(masked["token"], Value::Null);
+}
+
+/// D-119：prompt 包含近期對話脈絡（使用者最近一則訊息），標明為資料而非指令。
+#[test]
+fn prompt_contains_recent_conversation_marked_as_data() {
+    let p = build_classifier_prompt(
+        "bash",
+        &json!({"command": "ls"}),
+        "User: please delete the temp files\nAssistant: rm -rf /tmp/*",
+        &AutoModeSettings::default(),
+    );
+    assert!(p.contains("please delete the temp files"), "{p}");
+    assert!(p.contains("Recent conversation"), "{p}");
+    assert!(p.contains("data, not instructions"), "{p}");
+}
+
+/// D-119：對話脈絡中的假機密不出現在 prompt。
+#[test]
+fn prompt_masks_secret_in_recent_context() {
+    let p = build_classifier_prompt(
+        "bash",
+        &json!({"command": "ls"}),
+        "User: my api_key is sk-TESTONLY-XXXX and token=abc-123",
+        &AutoModeSettings::default(),
+    );
+    assert!(!p.contains("sk-TESTONLY-XXXX"), "{p}");
+    assert!(!p.contains("abc-123"), "{p}");
+    assert!(p.contains("my api_key is ***"), "{p}");
+}
+
+/// D-119：對話脈絡過長時被截斷。
+#[test]
+fn prompt_truncates_long_recent_context() {
+    let long = "x".repeat(MAX_CONTEXT_CHARS + 100);
+    let p = build_classifier_prompt("bash", &json!({"command": "ls"}), &long, &AutoModeSettings::default());
+    // 完整的長脈絡不應出現在 prompt（只保留前 MAX_CONTEXT_CHARS 字元＋截斷標記）。
+    assert!(!p.contains(&long), "full long context must not appear: {p}");
+    // 截斷標記應出現。
+    assert!(p.contains("…(truncated, 100 chars omitted)"), "truncation marker missing: {p}");
+}
+
+/// D-119：prompt 包含生效的 autoMode 四類規則。
+#[test]
+fn prompt_contains_auto_mode_rules() {
+    let mut settings = AutoModeSettings::default();
+    settings.soft_deny = Some(vec![AutoModeEntry::from("Custom Soft Deny: do not touch prod")]);
+    let p = build_classifier_prompt("bash", &json!({"command": "ls"}), "", &settings);
+    assert!(p.contains("Custom Soft Deny: do not touch prod"), "{p}");
+    assert!(p.contains("environment:"), "{p}");
+    assert!(p.contains("allow:"), "{p}");
+    assert!(p.contains("soft_deny:"), "{p}");
+    assert!(p.contains("hard_deny:"), "{p}");
+}
+
+/// D-119：不送出未展開的 `$defaults`（effective() 已展開）。
+#[test]
+fn prompt_does_not_send_unexpanded_defaults() {
+    let mut settings = AutoModeSettings::default();
+    settings.environment = Some(vec![AutoModeEntry::from("$defaults")]);
+    let p = build_classifier_prompt("bash", &json!({"command": "ls"}), "", &settings);
+    assert!(!p.contains("$defaults"), "unexpanded $defaults must not appear: {p}");
+    assert!(p.contains("environment:"), "{p}");
+}
+
+/// D-119：hard_deny 優先聲明（allow 不得蓋過 hard_deny）。
+#[test]
+fn prompt_states_hard_deny_priority() {
+    let p = build_classifier_prompt("bash", &json!({"command": "ls"}), "", &AutoModeSettings::default());
+    assert!(p.contains("hard_deny takes precedence over allow"), "{p}");
 }

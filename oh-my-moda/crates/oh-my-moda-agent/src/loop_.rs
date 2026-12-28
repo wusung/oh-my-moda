@@ -38,6 +38,7 @@ mod updated_input;
 mod user_messages;
 pub use user_messages::MidTurnInbox;
 use oh_my_moda_config::settings::Settings;
+use crate::history::HistoryEntry;
 #[cfg(test)] use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts}; // 供測試模組的 `use super::*`
 use oh_my_moda_config::env;
 use std::collections::HashMap;
@@ -159,6 +160,21 @@ impl AgenticLoop {
     /// 回傳目前 session id，供子代理工具（AgentTool）寫入 tool_progress 事件。
     pub(crate) fn session_id(&self) -> &str {
         &self.session_id
+    }
+
+    /// 使用者最近一則訊息的文字（資料，非指令），供分類器 prompt 使用。
+    /// 從 history_recorder 的快照中找最新的 `HistoryEntry::User`；無記錄時回傳空字串。
+    pub(crate) fn recent_user_context(&self) -> String {
+        let Some(recorder) = &self.history_recorder else { return String::new() };
+        recorder
+            .snapshot()
+            .into_iter()
+            .rev()
+            .find_map(|e| match e {
+                HistoryEntry::User { text } => Some(text),
+                _ => None,
+            })
+            .unwrap_or_default()
     }
     /// 工具事件與 spinner 是否顯示在終端（互動模式且未被子代理抑制）。
     pub(crate) fn tool_events_visible(&self) -> bool {
