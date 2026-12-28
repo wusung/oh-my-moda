@@ -42,6 +42,8 @@ pub struct Agent {
     pub tool_arguments: serde_json::Value,
     /// Custom text to append to the system prompt
     pub system_prompt_append: Option<String>,
+    /// OQ-6：原代理不在時沿用的代理提示，取代系統提示（不附加）。
+    pub session_prompt: Option<String>,
     /// Agent type selected via --agent (None means unset).
     default_agent_type: Option<String>,
     /// 以子代理身份執行時為 true；system prompt 才疊加 SUBAGENT_SUFFIX（REQ-239）。
@@ -290,6 +292,7 @@ impl Agent {
             claude_md_content: None,
             tool_arguments: serde_json::Value::Null,
             system_prompt_append: None,
+            session_prompt: None,
             default_agent_type: None,
             is_subagent: false,
             loaded_plugins: Vec::new(),
@@ -568,12 +571,18 @@ impl Agent {
         }
         let agent_type_name = self.default_agent_type.as_deref().unwrap_or("default");
         let mut system_parts: Vec<String> = Vec::new();
-        let use_agent_prompt = self.subagent_manager.get_agent_type(agent_type_name)
-            .and_then(|at| crate::subagent::session_agent::agent_system_prompt(&at));
-        if let Some(prompt) = use_agent_prompt {
-            // 主會話代理 prompt 非空且非內建：整段取代系統提示，不加前綴（FR-035-06、AC-035-20）。
-            system_parts.push(prompt);
+        // OQ-6：原代理不在時沿用的 session_prompt，取代系統提示（不附加）。
+        if let Some(prompt) = &self.session_prompt {
+            system_parts.push(prompt.clone());
         } else {
+            let agent_prompt = (!self.is_subagent && self.default_agent_type.is_some())
+                .then(|| self.subagent_manager.get_agent_type(agent_type_name))
+                .flatten()
+                .and_then(|at| crate::subagent::session_agent::agent_system_prompt(&at));
+            if let Some(prompt) = agent_prompt {
+                // 主會話代理 prompt 非空且非內建：整段取代系統提示，不加前綴（FR-035-06、AC-035-20）。
+                system_parts.push(prompt);
+            } else {
             // 未選代理或內建代理：使用預設系統提示。
             // REQ-075 AC-075-06：自訂風格且 keep-coding-instructions 為 false（預設）時，
             // 移除內建 SWE 指令（core system prompt）；true 時保留。內建風格不受影響。
@@ -594,10 +603,11 @@ impl Agent {
                     system_parts.push(format!("You are running as agent type '{}'. {}", at.name, prompt));
                 }
             }
-        }
-        if let Some(claude_md) = &self.claude_md_content {
-            system_parts.push(claude_md.clone());
-        }
+        }   // close use_agent_prompt else
+    }   // close session_prompt else
+    if let Some(claude_md) = &self.claude_md_content {
+        system_parts.push(claude_md.clone());
+    }
         system_parts.extend(skill_listing); // REQ-291：放在會變動的環境資訊之前
         system_parts.extend(self.mcp_instructions()); // REQ-314
         let env_block = crate::environment_injection::render(

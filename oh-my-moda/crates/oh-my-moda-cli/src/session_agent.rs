@@ -1,13 +1,79 @@
 //! `--agent` / 設定 `agent` 套用到主會話（`-p` 與互動模式共用，NFR-035-04）。
 //! 提供 `apply_agent_to_session`：解析代理、套用模型與代理名，回傳
-//! `(Option<SessionAgent>, 最終模型名稱，initialPrompt)`。
+//! `(Option<SessionAgent>, 最終模型名稱, initialPrompt)`。
 //! 工具過濾（`apply_to_agent`）由呼叫方在 MCP 與外掛工具全部登記後呼叫（A.2）。
+//! `--agents` 載入（`load_agent_types`）合併 `-p` 與互動模式的重複邏輯。
 
 use oh_my_moda_agent::agent::Agent;
-use oh_my_moda_agent::cli_session_store::SessionStore;
+use oh_my_moda_agent::cli_session_store::{SessionRecord, SessionStore};
+use oh_my_moda_agent::subagent::definitions;
 use oh_my_moda_agent::subagent::session_agent;
 use oh_my_moda_config::settings::Settings;
+use serde_json::Value;
 use uuid::Uuid;
+
+/// 將 `--agent` / 設定 `agent` 套用到主會話的結果。
+pub struct ApplyResult {
+    pub agent: Option<session_agent::SessionAgent>,
+    pub model_name: String,
+    pub initial_prompt: Option<String>,
+}
+
+/// 判斷 `active_session` 是否為接回既有會話：歷史檔存在且不是空的。
+pub fn is_resumed(active_session: Option<Uuid>) -> bool {
+    let Some(id) = active_session else { return false };
+    let store = SessionStore::default_dir();
+    let path = SessionStore::new(store).messages_path(&id);
+    let Ok(raw) = std::fs::read_to_string(&path) else { return false };
+    !raw.trim().is_empty()
+}
+
+/// 判斷 `value` 是行內 JSON（而非檔案路徑），沿用 `definitions::read_input` 的判斷。
+fn is_inline_json(value: &str, agents_file: bool) -> bool {
+    if agents_file {
+        return false;
+    }
+    value.starts_with('{') || serde_json::from_str::<Value>(value).is_ok()
+}
+
+/// `--agents`／`--agents-file` 載入（合併 `-p` 與互動模式，NFR-035-04）。
+/// 行內無效（JSON 壞掉或欄位錯）視為沒給、不印驗證錯誤；檔案無效回傳錯誤（呼叫方 exit 1）。
+/// `interactive` 為 true 時（互動模式），非 JSON 值會被 `load_agents` 視為錯誤，此處同樣視為行內無效。
+pub fn load_agent_types(
+    agent: &mut Agent,
+    agents: &Option<String>,
+    agents_file: bool,
+    interactive: bool,
+) -> Result<(), String> {
+    let Some(agents_input) = agents else { return Ok(()) };
+    let inline = is_inline_json(agents_input, agents_file);
+    match definitions::load_agents(agents_input, agents_file, interactive) {
+        definitions::AgentsLoad::Loaded(defs) => {
+            for def in defs {
+                agent.subagent_manager.register_agent_type(def);
+            }
+            if agents_file {
+                eprintln!("{}", definitions::DEPRECATION_NOTICE);
+            }
+            Ok(())
+        }
+        definitions::AgentsLoad::Deprecated(defs) => {
+            for def in defs {
+                agent.subagent_manager.register_agent_type(def);
+            }
+            eprintln!("{}", definitions::DEPRECATION_NOTICE);
+            Ok(())
+        }
+        definitions::AgentsLoad::Failed(e) => {
+            if inline {
+                // 行內無效：視為沒給，不印驗證錯誤（OQ-6 行內 --agents 無效）。
+                Ok(())
+            } else {
+                Err(e.render())
+            }
+        }
+    }
+}
 
 /// 將 `--agent` / 設定 `agent` 套用到主會話的 `Agent` 上（`-p` 與互動模式共用）。
 /// 回傳 `(代理, 最終模型名稱, initialPrompt)`；初始訊息的前置由呼叫方負責。
@@ -21,7 +87,7 @@ pub async fn apply_agent_to_session(
     stored_agent_prompt: Option<&str>,
     stored_agent_model: Option<&str>,
     is_resume: bool,
-) -> Result<(Option<session_agent::SessionAgent>, Option<String>, Option<String>, bool), String> {
+) -> Result<ApplyResult, String> {
     // OQ-6：--agent 優先（找不到則 exit 1），其次是設定 `agent`（找不到靜默忽略），
     // 最後是會話紀錄中存留的代理（找不到印警告，繼續使用預設）。
     let sa = if let Some(name) = cli_agent {
@@ -32,14 +98,11 @@ pub async fn apply_agent_to_session(
         match session_agent::resolve(&None, &Some(name.clone()), &agent.subagent_manager)? {
             Some(sa) => Some(sa),
             None => {
-                // B.5：原代理不在時，系統提示與模型沿用該會話原本的值；只有工具退回預設。
-                if let Some(prompt) = stored_agent_prompt {
-                    agent.system_prompt_append = Some(prompt.to_string());
-                }
-                if let Some(model) = stored_agent_model {
-                    if !model.is_empty() {
-                        agent.model = std::sync::Arc::new(crate::setup::build_model(settings, Some(model)));
-                    }
+                // OQ-6：原代理不在時，系統提示與模型沿用該會話原本的值；只有工具退回預設。
+                agent.session_prompt = stored_agent_prompt.map(|s| s.to_string());
+                let stored_model = stored_agent_model.filter(|m| !m.is_empty());
+                if stored_model.is_some() {
+                    agent.model = std::sync::Arc::new(crate::setup::build_model(settings, stored_model));
                 }
                 eprintln!("This session was running agent '{name}', which is no longer available (no agent by that name in {}). Continuing with the default tools and system prompt — the agent's tool restrictions no longer apply. To restore it, re-create the agent, or resume with an explicit --agent <name>.", std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default());
                 None
@@ -63,33 +126,12 @@ pub async fn apply_agent_to_session(
                     match probe.list_models().await {
                         Ok(models) => {
                             if !models.iter().any(|m| m == &resolved) {
-                                eprintln!(
-                                    "ommd: model '{resolved}' is not available at this endpoint. Available models:"
-                                );
-                                if models.is_empty() {
-                                    eprintln!("  (the endpoint returned an empty model list)");
-                                } else {
-                                    for m in &models {
-                                        if settings.model_allowed(m) {
-                                            eprintln!("  {m}");
-                                        }
-                                    }
-                                }
+                                model_unavailable(&resolved, &models, settings);
                                 std::process::exit(1);
                             }
                             // 端點有該模型，但被 availableModels／deniedModels 擋下時也要 exit 1。
                             if !settings.model_allowed(&resolved) {
-                                eprintln!(
-                                    "ommd: model '{resolved}' is not available at this endpoint. Available models:"
-                                );
-                                let visible: Vec<&String> = models.iter().filter(|m| settings.model_allowed(m)).collect();
-                                if visible.is_empty() {
-                                    eprintln!("  (no allowed models at this endpoint)");
-                                } else {
-                                    for m in &visible {
-                                        eprintln!("  {m}");
-                                    }
-                                }
+                                model_unavailable(&resolved, &models, settings);
                                 std::process::exit(1);
                             }
                         }
@@ -110,13 +152,35 @@ pub async fn apply_agent_to_session(
     } else {
         sa.as_ref().and_then(|s| s.initial_prompt.clone())
     };
-    Ok((sa.clone(), final_model, initial_prompt, sa.is_some()))
+    let model_name = final_model
+        .or_else(|| args_model.clone())
+        .or_else(|| settings.resolved_model())
+        .unwrap_or_default();
+    Ok(ApplyResult {
+        agent: sa,
+        model_name,
+        initial_prompt,
+    })
+}
+
+/// 「模型不可用」的單一錯誤訊息（模型不存在或被 deniedModels 擋下）。
+fn model_unavailable(model: &str, models: &[String], settings: &Settings) {
+    eprintln!("ommd: model '{model}' is not available at this endpoint. Available models:");
+    if models.is_empty() {
+        eprintln!("  (the endpoint returned an empty model list)");
+    } else {
+        for m in models {
+            if settings.model_allowed(m) {
+                eprintln!("  {m}");
+            }
+        }
+    }
 }
 
 /// `--agent` / 設定 `agent` 套用到主會話的完整流程（`-p` 與互動模式共用，NFR-035-04）。
 /// 包含：讀會話紀錄的存留代理、套用代理、錯誤時以 1 結束、寫回會話紀錄、
 /// 決定最終模型名稱。兩個入口各只需 1–3 行呼叫。
-/// 回傳 `(代理, 最終模型名稱, initialPrompt, 是否有代理)`。
+/// 回傳 `(代理, 最終模型名稱, initialPrompt)`。
 pub async fn apply_session_agent(
     agent: &mut Agent,
     settings: &Settings,
@@ -125,21 +189,17 @@ pub async fn apply_session_agent(
     active_session: &Option<Uuid>,
     is_resume: bool,
     safe_mode: bool,
-) -> Result<
-    (
-        Option<session_agent::SessionAgent>,
-        String,
-        Option<String>,
-        bool,
-    ),
-    String,
-> {
+) -> Result<ApplyResult, String> {
     if safe_mode {
         let model_name = args_model
             .clone()
             .or_else(|| settings.resolved_model())
             .unwrap_or_default();
-        return Ok((None, model_name, None, false));
+        return Ok(ApplyResult {
+            agent: None,
+            model_name,
+            initial_prompt: None,
+        });
     }
     // OQ-6：--agent 未給且會話紀錄中有存留代理名稱，則自動沿用。
     let (stored_agent, stored_agent_prompt, stored_agent_model) = if cli_agent.is_some() {
@@ -149,11 +209,15 @@ pub async fn apply_session_agent(
             let store = SessionStore::default_dir();
             let store = SessionStore::new(store);
             store.load_existing(&id).ok().flatten().map(|r| {
-                (r.agent, r.agent_prompt.as_deref().map(|s| s.to_string()), r.agent_model.as_deref().map(|s| s.to_string()))
+                (
+                    r.agent,
+                    r.agent_prompt.as_deref().map(|s| s.to_string()),
+                    r.agent_model.as_deref().map(|s| s.to_string()),
+                )
             })
         }).unwrap_or_default()
     };
-    let (sa, final_model, initial_prompt, sa_is_some) = apply_agent_to_session(
+    let result = apply_agent_to_session(
         agent,
         settings,
         cli_agent,
@@ -164,22 +228,21 @@ pub async fn apply_session_agent(
         is_resume,
     )
     .await?;
-    // OQ-6：會話紀錄存留代理名稱、提示與模型。
-    if let Some(ref sa) = sa {
+    // OQ-6：會話紀錄存留代理名稱、提示與最終模型名稱。
+    if let Some(ref sa) = result.agent {
         if let Some(id) = active_session {
             let store = SessionStore::default_dir();
             let store = SessionStore::new(store);
             if let Err(e) = crate::session_helpers::persist_session_agent(
-                &store, &id, &sa.name, Some(sa.prompt.as_str()), sa.model.as_deref(),
+                &store,
+                &id,
+                &sa.name,
+                Some(sa.prompt.as_str()),
+                Some(&result.model_name),
             ) {
                 eprintln!("Warning: could not persist session agent: {e}");
             }
         }
     }
-    // 最終模型名稱：--model ＞ 代理 model ＞ 設定 model_name（D-064）。
-    let model_name = final_model
-        .or_else(|| args_model.clone())
-        .or_else(|| settings.resolved_model())
-        .unwrap_or_default();
-    Ok((sa, model_name, initial_prompt, sa_is_some))
+    Ok(result)
 }

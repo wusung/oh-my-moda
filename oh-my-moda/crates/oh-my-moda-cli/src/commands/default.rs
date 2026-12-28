@@ -49,8 +49,7 @@ fn read_stdin_replay(buf: &mut String) -> bool {
 
 pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session: Option<Uuid>) {
     resume_without_prompt(&mut args, resolved_session); endpoint_trust::check_session_start(&args); // D-113； D-008: 無 prompt 的非互動續接
-    let active_session = ensure_active_session(resolved_session, args.no_session_persistence); // REQ-010: resolve the session to persist this run's history to (created when none requested and persistence is on).
-    note_worker_conversation(active_session); // REQ-104: attach resumes this conversation
+    let active_session = ensure_active_session(resolved_session, args.no_session_persistence); note_worker_conversation(active_session); // REQ-010 / REQ-104
     // REQ-037: process --file specs before any other work
     if let Err(e) = handle_file_specs_cli(&args).await {
         eprintln!("{e}");
@@ -157,34 +156,39 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         load_print_plugins(&mut print_agent, &args, &downloaded_plugin);
         crate::session_plugins::load_installed_plugins(&mut print_agent, args.safe_mode, args.bare); // D-092：已安裝並啟用的外掛
         // OQ-6：--resume 時行內 `--agents` 無效視為沒給、exit 0；檔案路徑無效仍 exit 1。
-        let is_resume = active_session.is_some();
+        let is_resume = session_agent::is_resumed(active_session);
         if !args.safe_mode {
-            if is_resume {
-                let _ = load_print_agent_types(&mut print_agent, &args.agents, args.agents_file);
-            } else if !load_print_agent_types(&mut print_agent, &args.agents, args.agents_file) {
+            if let Err(e) = session_agent::load_agent_types(
+                &mut print_agent,
+                &args.agents,
+                args.agents_file,
+                false,
+            ) {
+                eprintln!("{e}");
                 std::process::exit(1);
             }
         }
         // REQ-035：--agent / 設定 `agent` 套用到主會話（-p 與互動模式共用 session_agent）。
         // --agents 定義須先登記（load_print_agent_types），--agent 才能找到代理。
         // OQ-6：--resume 時，--agent 未給且會話紀錄中有存留代理名稱，則自動沿用。
-        let (sa, model_name, initial_prompt, _sa_is_some) = match crate::session_agent::apply_session_agent(
-            &mut print_agent,
-            &print_settings,
-            &args.agent,
-            &args.model,
-            &active_session,
-            is_resume,
-            args.safe_mode,
-        )
-        .await
-        {
-            Ok(v) => v,
-            Err(e) => {
-                eprintln!("{e}");
-                std::process::exit(1);
-            }
-        };
+        let session_agent::ApplyResult { agent: sa, model_name, initial_prompt } =
+            match crate::session_agent::apply_session_agent(
+                &mut print_agent,
+                &print_settings,
+                &args.agent,
+                &args.model,
+                &active_session,
+                is_resume,
+                args.safe_mode,
+            )
+            .await
+            {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!("{e}");
+                    std::process::exit(1);
+                }
+            };
         // initialPrompt 前置於使用者 prompt；--resume 時不再送（OQ-6 point 9）。
         if let Some(initial) = &initial_prompt {
             prompt_text = format!("{initial}\n\n{prompt_text}");
@@ -213,9 +217,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
             let init = stream_json_init(&session_id_out, &model_name, &print_agent);
             println!("{}", init); oh_my_moda_agent::retry_event::enable(); // D-110
         }
-        let make_result = |is_error: bool, subtype: &str, result_text: &str| -> serde_json::Value {
-            make_print_result(started, &stats, &model_name, &session_id_out, is_error, subtype, result_text)
-        };
+        let make_result = |is_error: bool, subtype: &str, result_text: &str| -> serde_json::Value { make_print_result(started, &stats, &model_name, &session_id_out, is_error, subtype, result_text) };
         let review_output = print_code_review::Output { format: output_format, session_id: &session_id_out, schema: schema.as_ref(), make_result: &make_result };
         print_code_review::handle(&prompt_text, args.disable_slash_commands, &print_agent, review_output).await; // D-138
         match oh_my_moda_cli::turn_interrupt::run_agent_turn(&print_agent, vec![prompt_text], oh_my_moda_cli::turn_interrupt::session_key(active_session), false).await {
@@ -244,9 +246,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         // Claude Code parity (BOOT-1): bare `ommd` / `ommd "<prompt>"` enters
         // interactive mode. No prompt and stdin not a TTY → exit 2 (avoids hanging scripts).
         // `--interactive` is a deprecated alias for this default behaviour.
-        if args.disable_slash_commands {
-            crate::workspace_trust::arg_errors::slash_commands_disabled();
-        }
+        if args.disable_slash_commands { crate::workspace_trust::arg_errors::slash_commands_disabled(); }
 
         // Handle VS Code Insiders built-in editor mode
         if args.vscode_insiders {

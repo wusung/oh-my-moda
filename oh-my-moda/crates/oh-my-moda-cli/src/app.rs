@@ -89,9 +89,9 @@ fn fork_session(store: &SessionStore, original_id: Uuid, task_override: Option<&
     let cwd_task = cwd.as_deref().and_then(|c| task_from_cwd(Path::new(c)));
     let task = task_override.or(cwd_task.as_deref()).map(|t| t.to_string());
     // B.8：fork_session 的 agent 沿用原會話的值（OQ-6）。
-    let original_agent = oh_my_moda_agent::cli_session_store::SessionStore::default_dir();
-    let original_agent = oh_my_moda_agent::cli_session_store::SessionStore::new(original_agent);
-    let original_record = original_agent.load_existing(&original_id).ok().flatten();
+    let store = oh_my_moda_agent::cli_session_store::SessionStore::default_dir();
+    let store = oh_my_moda_agent::cli_session_store::SessionStore::new(store);
+    let original_record = store.load_existing(&original_id).ok().flatten();
     let new_record = oh_my_moda_agent::cli_session_store::SessionRecord {
         id: new_id.to_string(),
         created_unix: now,

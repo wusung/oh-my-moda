@@ -4730,3 +4730,34 @@ ommd --add-dir ../shared-lib --print "/permissions"       # 列出目前的額�
 - v0.11.0 起，`--background` 與 `--worktree` 併用時也一樣（D-268）。解析後的目錄不存在時會略過並警告。
 
 （對應 SA-015）
+
+### --agent：選擇主會話代理（SA-035 / REQ-035）
+
+`--agent <名稱>` 選擇主會話代理，優先於設定鍵 `agent`。代理定義須先透過 `--agents` 登記（CC record 格式 `{<名>: {...}}`）。代理名不存在時 exit 1，stderr 印 `--agent '<名稱>' not found. Available agents: …`，不送任何模型請求。
+
+```bash
+# 行內 JSON 定義代理，再選用
+ommd -p "review this" --agents '{"reviewer":{"prompt":"You are a code reviewer.","tools":["Read","Grep"]}}' --agent reviewer
+
+# 專案設定的 agent 預設值（--agent 覆蓋）
+ommd -p "review this" --agents '{"reviewer":{"prompt":"..."}}'
+```
+
+代理套用到主會話後（`-p` 與互動模式共用，NFR-035-04）：
+
+- **系統提示**：代理 `prompt` 非空且代理非內建（`is_builtin`）時，取代整段預設系統提示（與 `--system-prompt` 相同範圍）；空 prompt 不變；未選代理時不加任何 `You are running as agent type` 區塊（AC-035-20）。
+- **工具**：`tools` 非空時只保留清單內工具（用 `tool_filter::apply` 處理 canonical 名稱對照、`fs` 替換、未知工具警告）；`disallowedTools` 從預設工具移除。兩者皆給時先套 `tools` 再移除 `disallowedTools`。
+- **模型**：代理 `model` 提供模型（`--model` 未給時）。`model` 為 `inherit` 時沿用主會話模型；先解析 ommd 別名（opus/sonnet/haiku）；對不到模型時 exit 1 並列出可用模型（只在代理被用且未給 `--model` 時檢查）。
+- **initialPrompt**：代理的 `initialPrompt` 前置於使用者 prompt（`<initialPrompt>\n\n<prompt>`）；--resume 接回既有會話時不再送。
+
+內建代理（`default`、`plan`、`explorer`、`code-review`、`general-purpose`、`claude-code-guide`）作為主會話時只限制工具，不改系統提示與模型（FR-035-06）。以 `--agents` 覆寫同名內建代理時標記為非內建，照常取代系統提示。
+
+設定鍵 `agent`（`settings.json` 的 `{"agent": "<名稱>"}`）為專案預設主會話代理；`--agent` 優先於設定。managed / user / project / local 四層依正常覆蓋順序解析。
+
+--resume 續接時（OQ-6）：
+- 原代理仍可用：自動沿用該代理的提示、工具與模型，不必再給 `--agent`，無警告。
+- 原代理不在了：exit 0，stderr 印一行 `This session was running agent '<name>', which is no longer available …`，工具改回預設；模型與系統提示沿用該會話原本的值。
+- 行內 `--agents` 無效（JSON 壞掉或欄位錯）：視為沒給，exit 0。
+- `--agents` 指向的檔案無效：exit 1，不送請求。
+
+（對應 SA-035 / REQ-035 FR-035-05/06/07/09、AC-035-02/10~16/20、OQ-2/3/6）
