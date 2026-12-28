@@ -86,12 +86,12 @@ fn respawn_with_print_in_argv_errors() {
     sb.write("proj/.claude/settings.json", ALLOW_MKDIR);
     let id = sb.background(&["--trust-workspace", SLOW]);
     let pid = sb.pid(&id);
-    let record_before = sb.record(&id);
     // 模擬舊紀錄：argv 裡帶了 -p
     sb.edit_record(&id, |r| {
         let argv = r["argv"].as_array_mut().unwrap();
         argv.push("-p".into());
     });
+    let record_before = sb.record(&id);
 
     let r = sb.run(&["respawn", &id]);
     assert_eq!(r.code, Some(1), "{}", r.stderr);

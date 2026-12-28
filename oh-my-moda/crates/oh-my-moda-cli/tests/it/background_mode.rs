@@ -6,7 +6,6 @@
 use assert_cmd::Command;
 use predicates::prelude::*;
 use regex::Regex;
-use std::io::{Read, Write};
 use crate::common;
 use crate::d235_support;
 
