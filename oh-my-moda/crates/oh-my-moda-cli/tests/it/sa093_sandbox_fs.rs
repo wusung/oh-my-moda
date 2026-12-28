@@ -613,12 +613,13 @@ fn missing_socat_is_unavailable() {
 /// 警告在互動模式與 `--background` 也看得到。
 #[test]
 fn warning_is_visible_in_every_mode() {
+    let env = with_fake_bwrap(enabled(), "#!/bin/sh\nexit 1\n");
     let mut bg = crate::d248_support::Bg::new();
     bg.repos.write(
         "home/.ommd/settings.json",
         r#"{"permissions":{"defaultMode":"bypassPermissions"},"sandbox":{"enabled":true}}"#,
     );
-    let path = format!("{}:{}", bg.repos.path("bin").display(), std::env::var("PATH").unwrap());
+    let path = format!("{}:{}", env.at("bin").display(), std::env::var("PATH").unwrap());
     bg.repos.0.env("PATH", &path);
     bg.script(Vec::new());
     let run = bg.run_in("proj", &["--background", "hi"]);
@@ -627,7 +628,6 @@ fn warning_is_visible_in_every_mode() {
     let id = bg.records()[0]["short_id"].as_str().unwrap().to_string();
     bg.finish(&id); // 等背景行程結束，不留下行程
 
-    let env = with_fake_bwrap(enabled(), "#!/bin/sh\nexit 1\n");
     let screen = interactive_screen(env.command(&[], 9));
     assert_eq!(screen.matches(NOTICE).count(), 1, "{screen}");
 }
