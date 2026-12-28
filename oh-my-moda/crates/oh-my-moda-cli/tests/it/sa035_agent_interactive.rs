@@ -393,6 +393,54 @@ fn b4_interactive_cli_model_wins() {
     );
 }
 
+/// C：互動模式沒設模型但代理有 model → 正常執行，不結束。
+#[test]
+fn c_interactive_agent_model_no_default() {
+    let (port, bodies) = start_mock();
+    let url = format!("http://127.0.0.1:{port}");
+    let env = mock_env(&url);
+    let run = run_under_pty(
+        "c-agent-model",
+        &[
+            "--interactive",
+            "--output-format",
+            "stream-json",
+            "--agents",
+            r#"{"reviewer":{"description":"Reviews code","prompt":"REVIEW-P","tools":["Read"],"model":"claude-opus-5"}}"#,
+            "--agent",
+            "reviewer",
+        ],
+        &env_refs(&env),
+        b"hello\n/exit\n",
+    );
+    assert_eq!(run.exit_code, 0, "output:\n{}", run.text);
+    assert!(
+        run.text.contains("Goodbye!"),
+        "session must exit cleanly:\n{}",
+        run.text
+    );
+    let b = bodies.lock().unwrap();
+    assert_eq!(b.len(), 1, "exactly one model call expected");
+    let req = &b[0];
+    assert_eq!(req["model"], json!("claude-opus-5"), "model 應為代理的 model: {req:#?}");
+}
+
+/// C：互動模式沒設模型 → 不結束（D-064：送訊息時才提示）。
+#[test]
+fn c_interactive_no_model_does_not_end() {
+    let (port, _bodies) = start_mock();
+    let url = format!("http://127.0.0.1:{port}");
+    let env = mock_env(&url);
+    let run = run_under_pty(
+        "c-no-model",
+        &["--interactive", "--output-format", "stream-json"],
+        &env_refs(&env),
+        b"hello\n/exit\n",
+    );
+    // 不設 OMMD_MODEL 時，互動模式應仍能啟動，送 /exit 後正常結束。
+    assert_eq!(run.exit_code, 0, "output:\n{}", run.text);
+}
+
 /// FR-035-09：互動模式啟動畫面顯示 `@<name>`。
 #[test]
 fn b6_interactive_welcome_shows_agent_name() {

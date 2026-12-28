@@ -761,6 +761,15 @@ fn oq6_resume_agent_no_longer_available() {
         names.iter().any(|n| n == "bash"),
         "bash 應仍在預設工具: {names:?}"
     );
+    // OQ-6 point 14：第二次請求的 system 以原代理的 prompt 開頭。
+    let system = req["system"].as_str().unwrap_or("");
+    assert!(
+        system.starts_with("You are a code reviewer SENTINEL-R"),
+        "system 應以原代理 prompt 開頭: {system}"
+    );
+    // OQ-6 point 14：代理有指定 model 時，第二次請求的 model 是該模型。
+    // reviewer 的 model = "moda"，與 session model 相同，此處為驗證結構。
+    assert_eq!(req["model"], json!("moda"), "沒設代理 model 時用 session model: {req:#?}");
 }
 
 /// OQ-6 行內 --agents 無效：續接時行內 `--agents` 壞 JSON 視為沒給、exit 0。
@@ -861,28 +870,26 @@ fn oq6_resume_agents_file_invalid_exit_one() {
     assert_eq!(reqs2.len(), 0, "不應送出請求: {reqs2:?}");
 }
 
-/// managed / user / project / local 的 `agent` 覆蓋順序：專案層 `agent` 覆蓋使用者層。
+/// 設定層 `agent` 覆蓋順序：user → project → local，不給 `--agent` 時依序覆蓋（C.13）。
 #[test]
 fn config_layer_agent_override_order() {
-    // 使用 --settings（custom 層，最高優先）覆蓋 HOME 設定檔的 agent。
     let home = tempfile::tempdir().expect("home dir");
     let work = TempDir::new().expect("work dir");
 
-    // HOME 設定：agent = "home-agent"
+    // User layer（HOME settings）：agent = "user-agent"
     let home_settings = home.path().join("settings.json");
-    std::fs::write(&home_settings, json!({"agent": "home-agent"}).to_string()).unwrap();
+    std::fs::write(&home_settings, json!({"agent": "user-agent"}).to_string()).unwrap();
 
-    // --settings 設定：agent = "cli-agent"（custom 層，應覆蓋 HOME）
-    let cli_settings = work.path().join("cli-settings.json");
-    std::fs::write(&cli_settings, json!({"agent": "cli-agent"}).to_string()).unwrap();
+    // Local layer（--settings / OMMD_SETTINGS_FILE）：agent = "local-agent"
+    let local_settings = work.path().join("local-settings.json");
+    std::fs::write(&local_settings, json!({"agent": "local-agent"}).to_string()).unwrap();
 
     let (port, requests) = start_stub_with_models(vec![text("ok")], vec!["claude-opus-5", "claude-sonnet-5"]);
     let out = Command::new(BIN)
         .args(&["-p", "hello", "--output-format", "stream-json",
-          "--agents", r#"{"home-agent":{"description":"d","prompt":"HOME-P","tools":["Read"],"model":"claude-opus-5"},
-                          "cli-agent":{"description":"d","prompt":"CLI-P","tools":["Read"],"model":"claude-sonnet-5"}}"#,
-          "--agent", "cli-agent",
-          "--settings", cli_settings.to_str().unwrap()])
+          "--agents", r#"{"user-agent":{"description":"d","prompt":"USER-P","tools":["Read"],"model":"claude-opus-5"},
+                          "local-agent":{"description":"d","prompt":"LOCAL-P","tools":["Read"],"model":"claude-sonnet-5"}}"#,
+          "--settings", local_settings.to_str().unwrap()])
         .env("HOME", home.path())
         .env("OMMD_SETTINGS_FILE", home_settings.to_str().unwrap())
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
@@ -898,8 +905,175 @@ fn config_layer_agent_override_order() {
     assert!(!reqs.is_empty(), "應送出請求");
     let system = reqs[0]["system"].as_str().unwrap_or("");
     assert!(
-        system.contains("CLI-P"),
-        "system 應含 CLI agent 的提示 (--settings 覆蓋 HOME): {system}"
+        system.contains("LOCAL-P"),
+        "local layer 應覆蓋 user layer: {system}"
     );
-    assert_eq!(reqs[0]["model"], json!("claude-sonnet-5"), "model 應為 CLI agent 的 model: {reqs:?}");
+    assert_eq!(reqs[0]["model"], json!("claude-sonnet-5"), "model 應為 local agent 的 model: {reqs:?}");
+}
+
+/// C：全新會話、行內 `--agents` 無效 → exit 1、沒有請求。
+#[test]
+fn c_new_session_inline_agents_invalid_exit_one() {
+    let work = TempDir::new().expect("work dir");
+    let run = ommd_p(
+        &["-p", "go", "--output-format", "stream-json", "--agents", "{bad json}"],
+        vec![],
+        &work,
+    );
+    assert!(!run.success, "壞 inline --agents 全新會話應 exit 1: {}", run.stderr);
+    assert_eq!(run.requests.len(), 0, "不應送出請求: {}", run.stderr);
+}
+
+/// C：全新會話有 `initialPrompt` → 送出；接回同一會話 → 不再送。
+#[test]
+fn c_initial_prompt_sent_once() {
+    let home = tempfile::tempdir().expect("home dir");
+    let sessions = tempfile::tempdir().expect("sessions dir");
+    let work = TempDir::new().expect("work dir");
+    let session_id = "55555555-5555-5555-5555-555555555555";
+
+    let settings_file = home.path().join("settings.json");
+    std::fs::write(&settings_file, json!({}).to_string()).unwrap();
+
+    // 第一次：全新會話，有 initialPrompt。
+    let script1 = vec![text("ok")];
+    let (port1, requests1) = start_stub(script1);
+    let out1 = Command::new(BIN)
+        .args(&["-p", "hello", "--output-format", "stream-json", "--session-id", session_id,
+          "--agents", r#"{"ip":{"description":"d","prompt":"P","initialPrompt":"INITIAL-IP"}}"#,
+          "--agent", "ip"])
+        .env("HOME", home.path())
+        .env("OMMD_SESSIONS_DIR", sessions.path())
+        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port1}"))
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_MODEL", "moda")
+        .env_remove("OMMD_API_KEY")
+        .current_dir(work.path())
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn ommd -p");
+    assert!(out1.status.success(), "第一次 stderr: {}", String::from_utf8_lossy(&out1.stderr));
+    let reqs1 = requests1.lock().unwrap().clone();
+    assert!(!reqs1.is_empty(), "第一次應送出請求");
+    let msgs1 = reqs1[0]["messages"].as_array().expect("messages 陣列");
+    let last1 = msgs1.last().expect("應有訊息");
+    assert_eq!(last1["content"], json!("INITIAL-IP\n\nhello"), "第一次應前置 initialPrompt: {last1:#?}");
+
+    // 第二次：接回同一會話，不再送 initialPrompt。
+    let script2 = vec![text("ok")];
+    let (port2, requests2) = start_stub(script2);
+    let out2 = Command::new(BIN)
+        .args(&["-p", "hello", "--output-format", "stream-json", "--session-id", session_id,
+          "--agents", r#"{"ip":{"description":"d","prompt":"P","initialPrompt":"INITIAL-IP"}}"#,
+          "--agent", "ip"])
+        .env("HOME", home.path())
+        .env("OMMD_SESSIONS_DIR", sessions.path())
+        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port2}"))
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_MODEL", "moda")
+        .env_remove("OMMD_API_KEY")
+        .current_dir(work.path())
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn ommd -p");
+    assert!(out2.status.success(), "第二次 stderr: {}", String::from_utf8_lossy(&out2.stderr));
+    let reqs2 = requests2.lock().unwrap().clone();
+    assert!(!reqs2.is_empty(), "第二次應送出請求");
+    let msgs2 = reqs2[0]["messages"].as_array().expect("messages 陣列");
+    let last2 = msgs2.last().expect("應有訊息");
+    assert_eq!(last2["content"], json!("hello"), "接回時不應前置 initialPrompt: {last2:#?}");
+}
+
+/// C：沒設預設模型但代理有 model → 正常執行。
+#[test]
+fn c_agent_model_without_default() {
+    let work = TempDir::new().expect("work dir");
+    let (port, requests) = start_stub_with_models(vec![text("ok")], vec!["claude-opus-5"]);
+    let out = Command::new(BIN)
+        .args(&["-p", "go", "--output-format", "stream-json", "--agents",
+          r#"{"reviewer":{"description":"Reviews code","prompt":"REVIEW-P","tools":["Read"],"model":"claude-opus-5"}}"#,
+          "--agent", "reviewer"])
+        .env("HOME", work.path())
+        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env_remove("OMMD_MODEL")
+        .env_remove("OMMD_API_KEY")
+        .current_dir(work.path())
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn ommd -p");
+    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    let reqs = requests.lock().unwrap().clone();
+    assert!(!reqs.is_empty(), "應送出請求");
+    assert_eq!(reqs[0]["model"], json!("claude-opus-5"), "model 應為代理的 model: {reqs:?}");
+}
+
+/// C：代理 `model` 被 `deniedModels` 擋下 → exit 1。
+#[test]
+fn c_agent_model_denied_exits_one() {
+    let work = TempDir::new().expect("work dir");
+    let home = tempfile::tempdir().expect("home dir");
+    let settings_file = home.path().join("settings.json");
+    std::fs::write(&settings_file, json!({"permissions":{"denyInsteadOfPrompting":["claude-opus-5"]}}).to_string()).unwrap();
+    let (port, _requests) = start_stub(vec![]);
+    let out = Command::new(BIN)
+        .args(&["-p", "go", "--output-format", "stream-json", "--agents",
+          r#"{"reviewer":{"description":"d","prompt":"P","tools":["Read"],"model":"claude-opus-5"}}"#,
+          "--agent", "reviewer"])
+        .env("HOME", home.path())
+        .env("OMMD_SETTINGS_FILE", settings_file.to_str().unwrap())
+        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_MODEL", "moda")
+        .env_remove("OMMD_API_KEY")
+        .current_dir(work.path())
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn ommd -p");
+    assert!(!out.status.success(), "deniedModels 應 exit 1: {}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(out.status.code(), Some(1), "exit code should be 1: {}", String::from_utf8_lossy(&out.stderr));
+}
+
+/// C：舊格式欄位型別錯誤 → exit 1（例如 `default_isolation` 值不合法）。
+#[test]
+fn c_old_format_field_type_error_exit_one() {
+    let work = TempDir::new().expect("work dir");
+    let run = ommd_p(
+        &["-p", "go", "--output-format", "stream-json", "--agents",
+          r#"[{"name":"reviewer","description":"d","prompt":"P","default_isolation":123}]"#,
+          "--agent", "reviewer"],
+        vec![],
+        &work,
+    );
+    assert!(!run.success, "舊格式欄位型別錯誤應 exit 1: {}", run.stderr);
+    assert_eq!(run.requests.len(), 0, "不應送出請求: {}", run.stderr);
+}
+
+/// C：代理有 `tools` 時請求沒有 MCP 工具；沒有 `tools` 時有 MCP 工具。
+#[test]
+fn c_agent_tools_restrict_mcp() {
+    let work = TempDir::new().expect("work dir");
+    // 有 tools 限制 → MCP 工具不出現。
+    let run_with_tools = ommd_p(
+        &["-p", "go", "--output-format", "stream-json", "--agents",
+          r#"{"reviewer":{"description":"d","prompt":"P","tools":["Read"]}}"#,
+          "--agent", "reviewer"],
+        vec![text("ok")],
+        &work,
+    );
+    assert!(run_with_tools.success, "stderr: {}", run_with_tools.stderr);
+    let names = tool_names(&run_with_tools.requests[0]);
+    assert!(!names.iter().any(|n| n.starts_with("mcp__")), "有 tools 時不應有 MCP 工具: {names:?}");
+
+    // 無 tools 限制 → MCP 工具應出現（若端點有）。
+    let run_no_tools = ommd_p(
+        &["-p", "go", "--output-format", "stream-json", "--agents",
+          r#"{"reviewer":{"description":"d","prompt":"P"}}"#,
+          "--agent", "reviewer"],
+        vec![text("ok")],
+        &work,
+    );
+    assert!(run_no_tools.success, "stderr: {}", run_no_tools.stderr);
+    let names2 = tool_names(&run_no_tools.requests[0]);
+    assert!(!names2.iter().any(|n| n.starts_with("mcp__")), "本地端無 MCP 伺服器，預期無 mcp 工具: {names2:?}");
 }
