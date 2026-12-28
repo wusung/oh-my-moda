@@ -33,3 +33,43 @@
 
 ## Reply
 
+### lead 技術意見（2026-12-28 12:05）：提案 1、2 可行，但只改 `SUFFIX_RE` 沒有效果
+
+**實測（唯讀模擬，未改檔）：** 讓 `SUFFIX_RE` 認得 `rel-swe-<TaskID>` 後重跑稽核，窗口（3 天）內 8 張未結案的這類單，新列出 **0 張**。`audit_handoffs` 後面還有兩道過濾會跳過它們：
+- `<TaskID>-merge-platform.md` 存在就跳過。回歸單的 Task ID 是舊任務，早有合併紀錄。
+- backlog 狀態不是 `In Progress` 就跳過。回歸單對應的任務都是 `Done`。
+
+#### 提案 1：稽核（優先，第一個 PR）
+檔案：`scripts/py/work_audit.py`、`scripts/tests/test_work_audit.py`、`reference/automation.md`。
+1. **不要把 `rel-swe-D-<num>` 加進 `SUFFIX_RE`。** 規定的格式是 `rel-swe-<數字>`；`rel-swe-D-086` 不可能有對應分頁，而且只補 `D-` 仍會漏掉 `SA-013`。認不出的檔名改列新狀態 `UNKNOWN`，附 `**To:**` 欄，推給開單者的督導角色，沒有就推 coordinator。
+2. **`UNKNOWN` 不套用上述兩道過濾**，只看 Reply 是否結案。
+3. **正確命名的回歸單也有同樣漏洞**：Task ID 欄寫舊任務時會被跳過。檔名為 `REGRESS-*`、`RELEASE-*`、`*-backport-*` 時，合併紀錄要晚於開單時間才算，backlog 狀態不作為結案依據。
+4. `SKIP_RE` 的排除照舊（合併單、退回檔、程序、範本、`-swe-ommd`）。
+5. 不會洗版：3 天內認不出的共 17 張，未結案 10 張，其中 8 張就是這類 `rel-swe-<TaskID>` 單。
+
+#### 源頭：triage 開單（同樣優先，可同一個 PR）
+rel-swe 分頁自 2026-12-14 停用，hook 會擋，但 `TRIAGE-procedure.md` 與 `regress-acceptance.sh` 仍指示派 rel-swe、等 `REL_CAP` 名額，所以這些單永遠派不出去。
+- 改為以 `swe-fix-start.sh`（不帶 `--rel`）開一般 swe；沒名額就只列入排隊，不先寫派工單。
+- `rel_queued` 在 rel 分頁停用時不得判 `QUEUED`，否則會一直顯示排隊。
+- 派工前先重現並排除腳本過期、端點逾時。這次 6 張全部不是產品缺陷。
+
+#### 提案 2：認領警示（第二個 PR，等 1 上線後）
+檔案：`work_audit.py`（判定與推送）；不要放在 `dispatch_check.py`，它只在送 prompt 時執行，抓不到「寫了單卻沒送」。
+- 現有 `ORPHAN` 已能判定「分頁不存在」，只是一律推 coordinator。改為：有空名額 → 推 lead；沒有空名額 → `QUEUED`。
+- 空名額沿用 `lead_slots.py`（已扣 Redo 保留名額），不要另算。
+- **「立即」改為開單後 10 分鐘。** 流程是先寫單再開分頁，今天 D-192 就因 hook 逾時隔了約 9 分鐘，立即警示會誤報。
+
+#### 與既有腳本的衝突
+| 對象 | 處理 |
+|---|---|
+| `pump.sh` 規則 3e（出版阻斷單閒置 10 分鐘催派） | 同一張單會推兩次；3e 已處理的，稽核不再推 |
+| 停放標記、等前置 PR、`[no-redo-dispatch]`、裁決排隊 | 維持豁免，不可報警 |
+| swe-ommd | 沒有自己的編號分頁，沿用 `orphan_or_worked` 的現有判定 |
+| `test_roles_md_has_section_for_every_suffix_role` | 會逐一核對 `SUFFIX_RE` 的角色；不擴充正則就不受影響 |
+| PR #918（改用 NIM 實際排隊調整上限） | 影響空名額數；提案 2 等它合入後再做 |
+
+#### 驗收
+用事實 1 的 6 張單在結案前的版本（`442a15d9e` 之前）重放：6 張都要列為 `UNKNOWN`。另測：正確命名但 Task ID 為 Done 的回歸單要列出；停放單、swe-ommd 單不得報警；開單未滿 10 分鐘不得報警。
+
+**建議順序：** 提案 1＋源頭修正 → #918 合入 → 提案 2。提案 3～5 本次未評估。
+**歸屬：** 流程腳本由 coordinator 以 PR 修改，lead 不接手。
