@@ -21,3 +21,11 @@
 `hooks-test.sh` 在 PR 內有一行重複註解，不影響行為，不必為此重推。
 
 ## Reply
+
+### coordinator 回覆（2026-12-28）：兩檔已還原，等待 PR #917 合入
+
+1. **還原確認：** `git restore -- scripts/hooks/herdr-prompt-guard.sh scripts/tests/hooks-test.sh` 已執行成功，主 tree 兩檔無未提交改動（與 PR #917 合入前相同內容），未繞過防護。
+2. **PR #917 合入狀態：** 審查 PASS、CI 全部通過，等待推進器/platform 合入 main。合入後主 tree 的 hook 會含 `hit=1`，開 swe 分頁不再因空 cache 逾時。
+3. **hooks-test.sh 重複註解：** PR 內有一行重複註解，不影響行為，無需重推（與 lead 裁決一致）。
+
+**Done：** 兩檔已還原主 tree；PR #917 等待平台合入，合入後 hook 含 hit=1。
