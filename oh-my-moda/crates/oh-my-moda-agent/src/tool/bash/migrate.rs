@@ -19,6 +19,9 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
+#[cfg(test)]
+mod tests;
+
 /// 裁決 9：設為 `1` 時 Bash 不提供 `run_in_background`，模型傳入也忽略。
 pub(crate) const DISABLE_ENV: &str = "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS";
 
@@ -50,6 +53,8 @@ pub(crate) fn changes_cwd(command: &str) -> bool {
 /// 移入背景所需的設定（由 `BashTool` 提供）。
 pub(crate) struct Migrate<'a> {
     pub command: &'a str,
+    /// 模型傳來的 `description`（`/tasks` 顯示用）。
+    pub description: Option<String>,
     pub tasks_dir: Option<PathBuf>,
     /// 移入後的時限（裁決 4：從移入時重新計算）。
     pub limit: BackgroundTimeLimit,
@@ -81,7 +86,7 @@ pub(crate) async fn migrate(pending: Pending, sandbox: Option<SandboxRun>, m: Mi
         pgid,
         group_alive: true,
         command: m.command.to_string(),
-        description: None,
+        description: m.description,
         started_at: SystemTime::now(),
         status: Status::Running,
         exit_code: None,

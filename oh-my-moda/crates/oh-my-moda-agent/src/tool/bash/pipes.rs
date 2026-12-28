@@ -20,13 +20,17 @@ use tokio::task::JoinHandle;
 pub(crate) type SharedFile = Arc<Mutex<File>>;
 
 /// 一個串流的接收端。
-#[derive(Default)]
 pub(crate) enum Sink {
     /// 前景：留在記憶體（超過門檻的部分由 [`Stream`] 寫入工作檔）。
-    #[default]
     Memory(Stream),
     /// 背景：寫入輸出檔。
     File(SharedFile),
+}
+
+impl Default for Sink {
+    fn default() -> Self {
+        Sink::Memory(Stream::default())
+    }
 }
 
 /// 串流接收端的共用指標；讀取 task 與切換都要先取得鎖。
@@ -85,10 +89,11 @@ impl Readers {
         Self(handles)
     }
 
-    /// 等全部讀取 task 結束（管線 EOF）。
+    /// 等全部讀取 task 結束（管線 EOF）。完成一個移除一個：逾時取消後再呼叫不會重複 poll 已完成的 handle。
     pub(crate) async fn join(&mut self) {
-        for handle in &mut self.0 {
+        while let Some(handle) = self.0.last_mut() {
             let _ = handle.await;
+            self.0.pop();
         }
     }
 
@@ -222,7 +227,7 @@ fn copy_stream(stream: &mut Stream, out: &mut dyn Write) -> io::Result<()> {
     let written = stream.copy_to(out, u64::MAX)?;
     let omitted = stream.bytes().saturating_sub(written);
     if omitted > 0 {
-        out.write_all(format!("[{omitted} bytes omitted]\n").as_bytes())?;
+        out.write_all(format!("\n[{omitted} bytes omitted]\n").as_bytes())?;
     }
     Ok(())
 }

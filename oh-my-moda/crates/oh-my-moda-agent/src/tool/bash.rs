@@ -260,7 +260,7 @@ impl Tool for BashTool {
             // SA-191 第 2 段：逾時移入背景（裁決 1～6）；不移入的情況照舊停止（裁決 2）。
             proc_group::Foreground::Pending(pending) => {
                 if migrate::blocked(&command, self.bare) {
-                    return Err(pending.stop_on_timeout(limit).await);
+                    return Err(pending.give_up(limit).await);
                 }
                 let cwd = cwd.unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
                 migrate::migrate(
@@ -268,6 +268,7 @@ impl Tool for BashTool {
                     sandbox,
                     migrate::Migrate {
                         command: &command,
+                        description: args.get("description").and_then(|v| v.as_str()).map(str::to_string),
                         tasks_dir: self.tasks_dir.clone(),
                         limit: resolve(self.unattended, self.text_prompt, None),
                         output_limit: self.output_limit,

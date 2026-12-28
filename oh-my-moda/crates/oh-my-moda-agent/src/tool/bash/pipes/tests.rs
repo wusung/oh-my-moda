@@ -50,8 +50,23 @@ fn omitted_bytes_are_marked() {
     let marker = &text[idx..];
     assert!(marker.ends_with(" bytes omitted]\n"), "{text:?}");
     let omitted: u64 = marker.trim_start_matches('[').trim_end_matches("\n").trim_end_matches(" bytes omitted]").parse().unwrap();
-    // 保留內容（全為 'a'，無換行）+ 省略量 = 總寫入量 100。
-    assert_eq!(idx as u64 + omitted, 100, "{text:?}");
+    // 保留內容（全為 'a'）+ 省略量 = 總寫入量 100；標示前有一個換行（自成一行）。
+    assert_eq!(&text[idx - 1..idx], "\n", "{text:?}");
+    assert_eq!((idx as u64 - 1) + omitted, 100, "{text:?}");
+}
+
+/// 先 EOF 的 handle 放在後面（`join` 由後往前等）：逾時取消後再 `join`，不 panic 且能結束。
+#[tokio::test]
+async fn join_after_cancellation_does_not_repoll_finished_handles() {
+    let (open_r, open_w) = tokio::io::duplex(64);
+    let shared = shared_with(Limits::default());
+    let open = pump(open_r, slot(Sink::default()), Arc::clone(&shared));
+    let eof = pump(std::io::Cursor::new(Vec::new()), slot(Sink::default()), shared);
+    let mut readers = Readers::new(vec![open, eof]);
+    assert!(tokio::time::timeout(std::time::Duration::from_millis(100), readers.join()).await.is_err());
+    drop(open_w); // 關閉另一個管線 → EOF
+    readers.join().await;
+    assert!(readers.0.is_empty());
 }
 
 /// 已超過門檻（failed 已設定）時不移入，兩個串流都留在記憶體，回傳錯誤。
