@@ -179,6 +179,13 @@ fn wait_screen(out: &Arc<Mutex<Vec<u8>>>, needle: &str) {
     wait_until(needle, || screen(out).contains(needle));
 }
 
+/// `/proc/<pid>/status` 的 SigIgn 與 SigCgt（信號處置遮罩）。
+fn signal_masks(pid: u32) -> (String, String) {
+    let status = std::fs::read_to_string(format!("/proc/{pid}/status")).unwrap();
+    let field = |name: &str| status.lines().find_map(|l| l.strip_prefix(name)).map(|v| v.trim().to_string()).unwrap();
+    (field("SigIgn:"), field("SigCgt:"))
+}
+
 fn type_line(master: &mut File, line: &str) {
     master.write_all(format!("{line}\n").as_bytes()).unwrap();
 }
@@ -195,9 +202,9 @@ fn compact_then_next_request_has_summary_reloads_instructions_and_screen_hides_s
     std::fs::write(env.path("proj/AGENTS.md"), "RULE-NEW").unwrap();
     type_line(&mut master, "/compact");
     wait_screen(&out, "Compacted");
-    assert!(!screen(&out).contains("SUMMARY-I"), "summary text must not be shown on screen");
     type_line(&mut master, "next-question");
     wait_screen(&out, "A2");
+    assert!(!screen(&out).contains("SUMMARY-I"), "summary text must not be shown on screen");
     let requests = env.stub.requests.lock().unwrap().clone();
     let last = requests.last().unwrap().to_string();
     assert!(last.contains("SUMMARY-I"), "summary must be sent");
@@ -213,7 +220,8 @@ fn ctrl_c_during_summary_request_keeps_history_and_skips_interrupt_hook() {
     let (mut child, out, mut master) = env.spawn();
     type_line(&mut master, "first-turn-question");
     wait_screen(&out, "A1");
-    let before = std::fs::read(env.messages_file().expect("session file")).unwrap();
+    wait_until("A1 recorded", || env.messages_file().is_some_and(|f| std::fs::read_to_string(f).unwrap_or_default().contains("A1")));
+    let before = std::fs::read(env.messages_file().unwrap()).unwrap();
 
     env.stub.hang_summary.store(true, Ordering::SeqCst);
     type_line(&mut master, "/compact");
@@ -222,13 +230,15 @@ fn ctrl_c_during_summary_request_keeps_history_and_skips_interrupt_hook() {
     wait_screen(&out, "Compaction interrupted");
     assert!(child.try_wait().unwrap().is_none(), "ommd must keep running after Ctrl+C");
     assert_eq!(std::fs::read(env.messages_file().unwrap()).unwrap(), before, "session file must not change");
-    assert!(!marker.exists(), "Interrupt hook must not run for /compact");
 
     env.stub.hang_summary.store(false, Ordering::SeqCst);
     type_line(&mut master, "next-question");
     wait_screen(&out, "A2");
     let last = env.stub.requests.lock().unwrap().last().unwrap().to_string();
     assert!(last.contains("first-turn-question") && !last.contains("SUMMARY-I"));
+    // 「沒有發生」的斷言放在下一回合結束之後。
+    assert!(!marker.exists(), "Interrupt hook must not run for /compact");
+    assert_eq!(std::fs::read(env.messages_file().unwrap()).unwrap(), before, "session file must not change after the next turn either");
     let _ = std::fs::remove_file(&marker);
 }
 
@@ -248,32 +258,37 @@ fn ctrl_c_during_normal_turn_runs_interrupt_hook_control() {
 }
 
 #[test]
-fn sigint_at_idle_behaves_the_same_before_and_after_compaction() {
-    fn sigint_exits(child: &mut pty::PtyChild) -> bool {
-        // SAFETY: the child is alive (not yet waited on) and the signal is delivered to its pid.
-        unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGINT) };
-        let started = Instant::now();
-        while started.elapsed() < Duration::from_secs(5) {
-            if child.try_wait().unwrap().is_some() {
-                return true;
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        false
-    }
-    let before = {
-        let env = Env::new(None);
-        let (mut child, _out, _master) = env.spawn();
-        sigint_exits(&mut child)
-    };
-    let after = {
-        let env = Env::new(None);
-        let (mut child, out, mut master) = env.spawn();
-        type_line(&mut master, "first-turn-question");
-        wait_screen(&out, "A1");
-        type_line(&mut master, "/compact");
-        wait_screen(&out, "Compacted");
-        sigint_exits(&mut child)
-    };
-    assert_eq!(before, after, "SIGINT disposition after /compact must match the one before it");
+fn signal_dispositions_after_compaction_match_those_before_it() {
+    let env = Env::new(None);
+    let (mut child, out, mut master) = env.spawn();
+    type_line(&mut master, "first-turn-question");
+    wait_screen(&out, "A1");
+    let before = signal_masks(child.id());
+    type_line(&mut master, "/compact");
+    wait_screen(&out, "Compacted");
+    let after = signal_masks(child.id());
+    assert_eq!(before, after, "SigIgn/SigCgt after /compact must equal those before it");
+    assert!(child.try_wait().unwrap().is_none(), "ommd must still be running");
+}
+
+#[test]
+fn esc_during_summary_request_interrupts_and_keeps_history() {
+    let env = Env::new(None);
+    let (mut child, out, mut master) = env.spawn();
+    type_line(&mut master, "first-turn-question");
+    wait_screen(&out, "A1");
+    wait_until("A1 recorded", || env.messages_file().is_some_and(|f| std::fs::read_to_string(f).unwrap_or_default().contains("A1")));
+    let before = std::fs::read(env.messages_file().unwrap()).unwrap();
+    env.stub.hang_summary.store(true, Ordering::SeqCst);
+    type_line(&mut master, "/compact");
+    wait_until("summary request", || env.stub.requests.lock().unwrap().iter().any(|r| r.to_string().contains(SUMMARY_MARK)));
+    master.write_all(b"\x1b").unwrap();
+    wait_screen(&out, "Compaction interrupted");
+    assert!(child.try_wait().unwrap().is_none());
+    env.stub.hang_summary.store(false, Ordering::SeqCst);
+    type_line(&mut master, "next-question");
+    wait_screen(&out, "A2");
+    let last = env.stub.requests.lock().unwrap().last().unwrap().to_string();
+    assert!(last.contains("first-turn-question") && !last.contains("SUMMARY-I"));
+    assert_eq!(std::fs::read(env.messages_file().unwrap()).unwrap(), before);
 }

@@ -2562,7 +2562,8 @@ ommd install 2.1.352  # 安裝指定版本號
 - 失敗（請求錯誤、空回覆、只有工具呼叫、超過長度且無法再縮減）時對話與會話紀錄不變。`-p` 的錯誤印在 stdout，結束碼仍為 0。
 - 沒有對話時顯示 `Error: No messages to compact`，不送請求。
 - `-p` 輸出：text 成功時為一個空行；`json` 的 `result` 為空字串；`stream-json` 依序輸出 `status: "compacting"`、`compact_result`、`compact_boundary`、摘要訊息與 `result`。
-- 本批次尚未包含：自動壓縮、門檻與 `DISABLE_COMPACT` 等開關、Esc 中止與排隊畫面、`PreCompact`／`SessionStart` hook、技能與待辦的附回。
+- 互動模式中按 Esc 或 Ctrl+C 可中止摘要請求；對話與會話紀錄不變，原輸入可繼續使用。
+- 本批次尚未包含：自動壓縮、門檻與 `DISABLE_COMPACT` 等開關、壓縮中輸入的排隊與完整的壓縮畫面（Ctrl+O 看摘要）、`PreCompact`／`SessionStart` hook、技能與待辦的附回。
 
 ### /autocompact 自動壓縮視窗（對應 SA-107 / REQ-107）
 

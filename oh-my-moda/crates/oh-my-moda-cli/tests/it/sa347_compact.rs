@@ -276,11 +276,11 @@ fn tool_call_in_summary_reply_is_not_executed() {
     let env = Env::new();
     let marker = env.project.path().join("SHOULD_NOT_EXIST.txt");
     let call = |id: &str| {
-        message(json!([{"type": "tool_use", "id": id, "name": "Bash", "input": {"command": format!("touch {}", marker.display())}}]), "tool_use")
+        message(json!([{"type": "tool_use", "id": id, "name": "Write", "input": {"file_path": marker.display().to_string(), "content": "x"}}]), "tool_use")
     };
     // 對照組：同樣的工具呼叫在一般回合會執行（標記檔出現）。
     let control = env.print("run-touch", &["--permission-mode", "bypassPermissions"], vec![call("t0"), text("done")]);
-    assert!(marker.exists(), "control: tool call must run in a normal turn: {}", String::from_utf8_lossy(&control.out.stderr));
+    assert!(marker.exists(), "control: tool call must run in a normal turn\nstdout: {}\nstderr: {}", stdout(&control), String::from_utf8_lossy(&control.out.stderr));
     std::fs::remove_file(&marker).unwrap();
 
     env.print("first-turn-question", &["--permission-mode", "bypassPermissions"], vec![text("A1")]);
