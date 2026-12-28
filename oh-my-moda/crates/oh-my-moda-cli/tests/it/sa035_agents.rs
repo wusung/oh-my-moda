@@ -259,8 +259,8 @@ fn ac035_07_old_format_deprecated() {
     );
     assert!(run.success, "stderr: {}", run.stderr);
     assert!(run.stderr.contains("已棄用") || run.stderr.contains("deprecated"), "stderr: {}", run.stderr);
-    // 舊格式不登記代理：init 只有內建。
-    assert_init_agents(&run, &[]);
+    // 舊格式照常登記代理：init 含 demo。
+    assert_init_agents(&run, &["demo"]);
 }
 
 /// AC-035-08：代理名以 `-` 開頭，exit 1，`-x: agent names must not start with '-'`。

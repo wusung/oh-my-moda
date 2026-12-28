@@ -12,11 +12,11 @@ use super::AgentType;
 
 /// `--agents` 載入結果。
 pub enum AgentsLoad {
-    /// 解析通過的代理定義，由呼叫方逐一登記（`--agents` 優先覆蓋已登記的同名代理）。
+    /// 解析通過的代理定義（CC 新格式 `{<名>: {...}}`），由呼叫方逐一登記（`--agents` 優先覆蓋已登記的同名代理）。
     Loaded(Vec<AgentType>),
     /// ommd 舊 JSON 格式（陣列，或含 `name` 的單一物件）：過渡期保留（OQ-1），
-    /// 不登記，呼叫方須於 stderr 印一次 `DEPRECATION_NOTICE`，下一個 minor 版本移除。
-    Deprecated,
+    /// 照常登記，呼叫方須於 stderr 印一次 `DEPRECATION_NOTICE`，下一個 minor 版本移除。
+    Deprecated(Vec<AgentType>),
     /// 硬錯誤：呼叫方須於 stderr 印出 `AgentsError::render()` 並以 1 結束。
     Failed(AgentsError),
 }
@@ -75,7 +75,10 @@ pub fn apply_agents_load(
             }
             true
         }
-        AgentsLoad::Deprecated => {
+        AgentsLoad::Deprecated(defs) => {
+            for def in defs {
+                agent.subagent_manager.register_agent_type(def);
+            }
             eprintln!("{DEPRECATION_NOTICE}");
             true
         }
@@ -115,9 +118,35 @@ fn validate_agents_json(content: &str) -> AgentsLoad {
         }
     };
 
-    let map = match parsed {
-        Value::Array(_) => return AgentsLoad::Deprecated,
-        Value::Object(map) => map,
+    // 取得 (代理名, 定義值) 列表，並判斷是否為 ommd 舊格式：
+    // 陣列，或單一含 `name` 欄位的物件（CC 會把頂層每個鍵當代理名，此處視舊格式）。
+    let (raw_items, is_deprecated): (Vec<(String, Value)>, bool) = match parsed {
+        Value::Array(arr) => {
+            let items: Vec<(String, Value)> = arr
+                .into_iter()
+                .map(|val| {
+                    let name = val
+                        .as_object()
+                        .and_then(|o| o.get("name").and_then(|v| v.as_str()))
+                        .unwrap_or("")
+                        .to_string();
+                    (name, val)
+                })
+                .collect();
+            (items, true)
+        }
+        Value::Object(map) => {
+            if map.get("name").is_some() {
+                let name = map
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                (vec![(name, Value::Object(map))], true)
+            } else {
+                (map.into_iter().collect(), false)
+            }
+        }
         value => {
             return AgentsLoad::Failed(AgentsError::Schema {
                 problems: vec![format!(
@@ -128,15 +157,10 @@ fn validate_agents_json(content: &str) -> AgentsLoad {
         }
     };
 
-    // ommd 舊格式：單一含 `name` 的定義物件（CC 將頂層每個鍵當代理名，此處視舊格式）。
-    if map.get("name").is_some() {
-        return AgentsLoad::Deprecated;
-    }
-
     let mut problems: Vec<String> = Vec::new();
-    for (name, val) in &map {
+    for (name, val) in &raw_items {
         match val {
-            Value::Object(def) => problems.extend(validate_definition(name, def)),
+            Value::Object(def) => problems.extend(validate_definition(&name, def)),
             value => problems.push(format!(
                 "{name}: Invalid input: expected object, received {}",
                 type_name(value)
@@ -151,10 +175,10 @@ fn validate_agents_json(content: &str) -> AgentsLoad {
     }
 
     // 第一類（JSON）與第二類（schema）皆無誤時，才檢查代理名。
-    let name_problems: Vec<String> = map
-        .keys()
-        .filter(|name| name.starts_with('-'))
-        .map(|name| format!("{name}: agent names must not start with '-'"))
+    let name_problems: Vec<String> = raw_items
+        .iter()
+        .filter(|(name, _)| name.starts_with('-'))
+        .map(|(name, _)| format!("{name}: agent names must not start with '-'"))
         .collect();
     if !name_problems.is_empty() {
         return AgentsLoad::Failed(AgentsError::Names {
@@ -162,33 +186,38 @@ fn validate_agents_json(content: &str) -> AgentsLoad {
         });
     }
 
-    AgentsLoad::Loaded(
-        map.into_iter()
-            .map(|(name, val)| {
-                let def = val.as_object().expect("已檢查為物件");
-                AgentType {
-                    name,
-                    description: def
-                        .get("description")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("")
-                        .to_string(),
-                    prompt: def.get("prompt").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                    tools: def
-                        .get("tools")
-                        .and_then(|v| v.as_array())
-                        .map(|arr| {
-                            arr.iter()
-                                .filter_map(|v| v.as_str().map(String::from))
-                                .collect()
-                        })
-                        .unwrap_or_default(),
-                    model: def.get("model").and_then(|v| v.as_str()).map(String::from),
-                    default_isolation: None,
-                }
-            })
-            .collect(),
-    )
+    let defs: Vec<AgentType> = raw_items
+        .into_iter()
+        .map(|(name, val)| {
+            let def = val.as_object().expect("已檢查為物件");
+            AgentType {
+                name,
+                description: def
+                    .get("description")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                prompt: def.get("prompt").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                tools: def
+                    .get("tools")
+                    .and_then(|v| v.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|v| v.as_str().map(String::from))
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                model: def.get("model").and_then(|v| v.as_str()).map(String::from),
+                default_isolation: None,
+            }
+        })
+        .collect();
+
+    if is_deprecated {
+        AgentsLoad::Deprecated(defs)
+    } else {
+        AgentsLoad::Loaded(defs)
+    }
 }
 
 /// 單一代理定義的欄位驗證（欄位須固定順序，讓錯誤行可重現）。
@@ -217,36 +246,154 @@ fn validate_definition(name: &str, def: &Map<String, Value>) -> Vec<String> {
         _ => {}
     }
 
-    // CC 列舉的 frontmatter 欄位，僅做型別檢查；不認得的欄位（color、experimental…）靜默忽略。
-    let checks: &[(&str, &str, Box<dyn Fn(&Value) -> bool>)] = &[
-        ("autoCompactWindow", "string", Box::new(|v| v.is_string())),
-        ("background", "boolean", Box::new(|v| v.is_boolean())),
-        ("disallowedTools", "array", Box::new(|v| v.is_array())),
-        ("effort", "string", Box::new(|v| v.is_string())),
-        ("hooks", "object", Box::new(|v| v.is_object())),
-        ("initialPrompt", "string", Box::new(|v| v.is_string())),
-        ("isolation", "string", Box::new(|v| v.is_string())),
-        ("maxTurns", "number", Box::new(|v| v.is_number())),
-        ("mcpServers", "object", Box::new(|v| v.is_object())),
-        ("memory", "object", Box::new(|v| v.is_object())),
-        ("model", "string", Box::new(|v| v.is_string())),
-        ("omitClaudeMd", "boolean", Box::new(|v| v.is_boolean())),
-        ("permissionMode", "string", Box::new(|v| v.is_string())),
-        ("skills", "array", Box::new(|v| v.is_array())),
-        ("tools", "array", Box::new(|v| v.is_array())),
-    ];
-    for (key, expected, check) in checks {
-        match def.get(&key[..]) {
-            None => {}
-            Some(v) if !check(v) => problems.push(format!(
-                "{name}.{key}: Invalid input: expected {expected}, received {}",
+    // 欄位型別與值域檢查，順序依 REQ-035 A.2 表格（同一代理多個錯誤依此順序回報）。
+    // 不認得的欄位（color、experimental…）靜默忽略。
+    field_type(def, &mut problems, name, "tools", "array", |v| v.is_array());
+    field_type(def, &mut problems, name, "disallowedTools", "array", |v| v.is_array());
+
+    // model：非空字串
+    if let Some(v) = def.get("model") {
+        match v {
+            Value::String(s) if s.is_empty() => {
+                problems.push(format!("{name}.model: Model cannot be empty"));
+            }
+            Value::String(_) => {}
+            _ => problems.push(format!(
+                "{name}.model: Invalid input: expected string, received {}",
                 type_name(v)
             )),
-            Some(_) => {}
+        }
+    }
+
+    // effort：字串或數字
+    if let Some(v) = def.get("effort") {
+        if !v.is_string() && !v.is_number() {
+            problems.push(format!("{name}.effort: Invalid input"));
+        }
+    }
+
+    // permissionMode：列舉 acceptEdits、auto、bypassPermissions、dontAsk、plan（依此順序）
+    if let Some(v) = def.get("permissionMode") {
+        match v {
+            Value::String(s) => {
+                if !matches!(
+                    s.as_str(),
+                    "acceptEdits" | "auto" | "bypassPermissions" | "dontAsk" | "plan"
+                ) {
+                    problems.push(format!(
+                        "{name}.permissionMode: Invalid option: expected one of \"acceptEdits\"|\"auto\"|\"bypassPermissions\"|\"dontAsk\"|\"plan\""
+                    ));
+                }
+            }
+            _ => problems.push(format!(
+                "{name}.permissionMode: Invalid input: expected string, received {}",
+                type_name(v)
+            )),
+        }
+    }
+
+    field_type(def, &mut problems, name, "mcpServers", "array", |v| v.is_array());
+
+    // hooks：物件（expected record）
+    if let Some(v) = def.get("hooks") {
+        if !v.is_object() {
+            problems.push(format!(
+                "{name}.hooks: Invalid input: expected record, received {}",
+                type_name(v)
+            ));
+        }
+    }
+
+    // maxTurns：數字，> 0
+    if let Some(v) = def.get("maxTurns") {
+        match v {
+            Value::Number(n) if n.as_i64().map_or(true, |x| x <= 0) => {
+                problems.push(format!("{name}.maxTurns: Too small: expected number to be >0"));
+            }
+            Value::Number(_) => {}
+            _ => problems.push(format!(
+                "{name}.maxTurns: Invalid input: expected number, received {}",
+                type_name(v)
+            )),
+        }
+    }
+
+    // autoCompactWindow：數字，>= 100000
+    if let Some(v) = def.get("autoCompactWindow") {
+        match v {
+            Value::Number(n) if n.as_i64().map_or(true, |x| x < 100000) => {
+                problems.push(format!(
+                    "{name}.autoCompactWindow: Too small: expected number to be >=100000"
+                ));
+            }
+            Value::Number(_) => {}
+            _ => problems.push(format!(
+                "{name}.autoCompactWindow: Invalid input: expected number, received {}",
+                type_name(v)
+            )),
+        }
+    }
+
+    field_type(def, &mut problems, name, "skills", "array", |v| v.is_array());
+    field_type(def, &mut problems, name, "initialPrompt", "string", |v| v.is_string());
+
+    // memory：列舉 user、project、local
+    if let Some(v) = def.get("memory") {
+        match v {
+            Value::String(s) => {
+                if !matches!(s.as_str(), "user" | "project" | "local") {
+                    problems.push(format!(
+                        "{name}.memory: Invalid option: expected one of \"user\"|\"project\"|\"local\""
+                    ));
+                }
+            }
+            _ => problems.push(format!(
+                "{name}.memory: Invalid input: expected string, received {}",
+                type_name(v)
+            )),
+        }
+    }
+
+    field_type(def, &mut problems, name, "background", "boolean", |v| v.is_boolean());
+    field_type(def, &mut problems, name, "omitClaudeMd", "boolean", |v| v.is_boolean());
+
+    // isolation：列舉 worktree、remote
+    if let Some(v) = def.get("isolation") {
+        match v {
+            Value::String(s) => {
+                if !matches!(s.as_str(), "worktree" | "remote") {
+                    problems.push(format!(
+                        "{name}.isolation: Invalid option: expected one of \"worktree\"|\"remote\""
+                    ));
+                }
+            }
+            _ => problems.push(format!(
+                "{name}.isolation: Invalid input: expected string, received {}",
+                type_name(v)
+            )),
         }
     }
 
     problems
+}
+
+/// 單一欄位的型別檢查：有給且不符合型別時回報 `{name}.{key}: Invalid input: expected <期望>, received <實際>`。
+fn field_type(
+    def: &Map<String, Value>,
+    problems: &mut Vec<String>,
+    name: &str,
+    key: &str,
+    expected: &str,
+    check: fn(&Value) -> bool,
+) {
+    if let Some(v) = def.get(key) {
+        if !check(v) {
+            problems.push(format!(
+                "{name}.{key}: Invalid input: expected {expected}, received {}",
+                type_name(v)
+            ));
+        }
+    }
 }
 
 fn type_name(v: &Value) -> &'static str {
@@ -289,9 +436,11 @@ impl AgentsError {
             }
             AgentsError::Schema { problems } | AgentsError::Names { problems } => {
                 let mut out = "Error: Invalid --agents configuration:\n".to_string();
-                for problem in problems {
+                for (i, problem) in problems.iter().enumerate() {
+                    if i > 0 {
+                        out.push('\n');
+                    }
                     out.push_str(problem);
-                    out.push('\n');
                 }
                 out
             }

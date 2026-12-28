@@ -292,14 +292,20 @@ fn json_listing_is_unchanged() {
     }
 }
 
-/// L2：`--agents` 內容錯誤時，指定的代理因此不存在。
+/// L2：`--agents` 內容錯誤時，`agent-prompt` 以 1 結束，不送任何模型請求（A.3 / NFR-035-01）。
 #[test]
 fn broken_agents_payload_still_fails() {
     let sb = Sandbox::new();
     for payload in ["{not json", r#"[{"description":"no name"}]"#, "42"] {
         let run = sb.run(&["--agents", payload, "agent-prompt", "reviewer", "probe"]);
-        assert_not_found(&run, "reviewer");
-        assert!(run.stderr.contains("failed to load agent types"), "stderr: {}", run.stderr);
+        assert_eq!(run.code, Some(1), "stdout: {} stderr: {}", run.stdout, run.stderr);
+        assert!(
+            run.stderr.contains("Error: Invalid --agents configuration:"),
+            "stderr: {}",
+            run.stderr
+        );
+        assert!(run.requests.is_empty(), "不得送出請求：{:?}", run.requests);
+        assert!(run.stdout.is_empty(), "stdout: {}", run.stdout);
     }
 }
 
