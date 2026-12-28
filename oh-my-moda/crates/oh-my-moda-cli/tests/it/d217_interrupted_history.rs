@@ -145,7 +145,8 @@ fn text_from_a_dropped_connection_is_not_kept() {
     let mut tui = Tui::start(&sb, port, BAR, AUTO);
     tui.send("go\r");
     tui.wait_count("ommd: ", 1);
-    tui.wait("回合結束", || tui.raw().contains("message_stop") || tui.raw().contains("stream"));
+    // 斷線後自動重送（D-109 FR-168-27）；重送的回覆為 `END`，畫面出現即回合結束。
+    tui.wait("回合結束", || tui.screen().contains("END"));
     tui.send("next\r");
     let body = stub.request(2);
     assert!(!body["messages"].to_string().contains("Abandoned"), "{body:#}");

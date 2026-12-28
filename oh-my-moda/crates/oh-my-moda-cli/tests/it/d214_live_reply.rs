@@ -129,7 +129,13 @@ fn received_text_survives_interrupts_and_errors() {
             term.wait("回到閒置", |s| !s.lines().iter().any(|l| l.contains('…')));
             let lines = term.screen().all();
             let between = rows_until(&lines, row).unwrap();
-            assert_eq!(between.join("|"), format!("|{expected}|"), "{key:?}：\n{}", lines.join("\n"));
+            // 斷線會重送（D-109 FR-168-27）：文字與錯誤列之間多一行重新開始的提示（AC-168-35）。
+            let want = if key.is_empty() {
+                format!("|{expected}||(connection lost; response restarted)")
+            } else {
+                format!("|{expected}|")
+            };
+            assert_eq!(between.join("|"), want, "{key:?}：\n{}", lines.join("\n"));
             assert_eq!(count(&term, tail.split(' ').next().unwrap()), 1, "{key:?}");
         }
     }
