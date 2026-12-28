@@ -100,6 +100,8 @@ pub fn apply_to_agent(agent: &mut Agent, sa: &SessionAgent) {
         let cd: Vec<String> = disallowed.iter().map(|d| canonical(d)).collect();
         agent.tools.retain(|name, _| !cd.contains(&canonical(name)));
     }
+    // SA-035 P2：同一條件也要套用到之後才加入的 MCP 工具（每次請求前 offer_in 會重新加入）。
+    agent.tool_filter = crate::subagent::tool_filter::ToolFilter::new(sa.tools.as_deref(), sa.disallowed_tools.as_deref());
 }
 
 #[cfg(test)]

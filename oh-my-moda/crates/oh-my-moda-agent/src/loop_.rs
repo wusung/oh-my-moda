@@ -57,6 +57,8 @@ pub struct AgenticLoop {
     pub tools: HashMap<String, Arc<dyn Tool>>,
     /// MCP servers whose tool lists may change during the session.
     pub mcp: Option<Arc<crate::tool::McpSession>>,
+    /// 主會話代理的工具條件（SA-035 P2）：每次請求前 `offer_in` 之後套用。
+    pub(crate) tool_filter: crate::subagent::tool_filter::ToolFilter,
     /// Pending tool call IDs from the last assistant message, to be matched with tool result messages.
     pending_tool_call_ids: Vec<String>,
     /// Application settings
@@ -126,6 +128,7 @@ impl AgenticLoop {
             model,
             tools,
             mcp: None,
+            tool_filter: Default::default(),
             settings,
             plan_mode,
             pending_tool_call_ids: Vec::new(),

@@ -234,6 +234,7 @@ mod sa017_tools;
 mod sa035_agent_apply;
 mod sa035_agent_interactive;
 mod sa035_agents;
+mod sa035_mcp_tools;
 mod sa039_forward_subagent_text;
 mod sa040_from_pr;
 mod sa043_permission_prompts;

@@ -25,6 +25,8 @@ pub struct Agent {
     pub tools: HashMap<String, Arc<dyn Tool>>,
     /// MCP servers of this session (set by `attach_mcp`).
     pub mcp: Option<Arc<McpSession>>,
+    /// 主會話代理的 `tools`／`disallowedTools` 條件（SA-035 P2）；內建與 MCP 工具共用。
+    pub(crate) tool_filter: crate::subagent::tool_filter::ToolFilter,
     /// Application settings
     pub settings: Arc<Settings>,
     /// Mutable plan-mode override shared with EnterPlanMode/ExitPlanMode tools
@@ -284,6 +286,7 @@ impl Agent {
             model,
             tools: HashMap::new(),
             mcp: None,
+            tool_filter: Default::default(),
             settings,
             plan_mode,
             output_styles: OutputStyleSet::load_output_styles(&std::env::current_dir().unwrap_or_default(), &[]),
@@ -666,7 +669,7 @@ impl Agent {
         let mut loop_ = AgenticLoop::with_system_prompt(model, tools, self.settings.clone(), system_prompt);
         // Share the Agent's PlanModeState so EnterPlanMode/ExitPlanMode writes
         // are observed by the loop's plan-mode short-circuit (FR-203-02/03).
-        loop_.plan_mode = self.plan_mode.clone(); loop_.mcp = self.mcp.clone();
+        loop_.plan_mode = self.plan_mode.clone(); loop_.mcp = self.mcp.clone(); loop_.tool_filter = self.tool_filter.clone();
         loop_.set_session_id(session_id.clone());
         // REQ-197-08：scratchpad 停用（enabled=false）時不注入空路徑，
         // 使 PreToolUse／Stop hook stdin 不帶 scratchpad_dir 欄位（FR-197-08）。
