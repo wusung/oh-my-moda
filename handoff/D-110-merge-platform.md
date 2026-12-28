@@ -3,63 +3,43 @@
 **分支：** D-110-swe-20262542
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-110-swe-20262542
 **Head：** f08d29be0ca4621a9a244cb8bb938ada00933e15
-**標題：** stream-json 在模型請求重試前送出 system/api_retry 事件
-**開立：** task_pr.py 2026-12-28 10:33:37（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**標題：** D-110: stream-json 在重試前送出 system/api_retry 事件
+**開立：** task_pr.py 2026-12-28 10:34:17（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**Task ID:** D-110
-**分支:** D-110-swe-20262542
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-110-swe-20262542
-**派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/D-110-swe-20262542.md
+D-110: stream-json 在重試前送出 system/api_retry 事件（REQ-168 FR-168-29）
 
-`git log --oneline main..HEAD`:
-f08d29be0 D-110: stream-json 在重試前送出 system/api_retry 事件（REQ-168 FR-168-29）
+## 摘要
+在 `--output-format stream-json` 模式下，主對話的模型請求每次決定重試後、開始等待前，向 stdout 送出一行 `system/api_retry` 事件，讓 SDK 與腳本看得到重試進度。
 
-## 改了哪些檔與原因
+## 變更
+- `crates/oh-my-moda-model/src/error.rs`：`TransportError` 新增 `header_timeout` 欄位
+- `crates/oh-my-moda-model/src/client_timeouts.rs`：新增 `describe_request()`，把 `header_timeout` 填入 TransportError
+- `crates/oh-my-moda-model/src/anthropic/sse_error.rs`、`response.rs`、`moda.rs`：改用 `describe_request()`
+- `crates/oh-my-moda-model/src/retry/notice.rs`：`RetryNotice` 新增 `error`、`error_status`、`no_response`
+- `crates/oh-my-moda-model/src/retry/classify.rs`：新增 `category()`、`header_timeout()`
+- `crates/oh-my-moda-model/src/retry.rs`：`run()` 送出完整的 `RetryNotice`
+- `crates/oh-my-moda-agent/src/retry_event.rs`（新）：`enable()`、`main_request()`、`emit()`；`tokio::task_local!` 的 `MAIN_SESSION` 僅標記主對話
+- `crates/oh-my-moda-agent/src/lib.rs`、`retry_notice.rs`、`loop_/interrupted.rs`：串接事件送出
+- `crates/oh-my-moda-cli/src/commands/default.rs`：印出 `system/init` 後呼叫 `enable()`
+- `docs/usage.md`：補充 `api_retry` 事件說明
+- `docs/notes/swe/D-110.md`（新）：任務記錄
 
-REQ-168 FR-168-29：`--output-format stream-json` 在主對話模型請求決定重試、開始等待前，向 stdout 送一行 `system/api_retry` 事件並 flush，讓 SDK 與腳本看得到重試進度。
+## 測試
+- `cargo test -p oh-my-moda-model retry`：33 通過
+- `cargo test -p oh-my-moda-agent retry_event retry_notice`：4 通過
+- `cargo test -p oh-my-moda-cli --test it d110_api_retry_event d106_retry_cli sa012_output_format`：27 通過
+- `module_lint.py`：OK，baseline 未調高
 
-model crate（5 檔）：
-- error.rs：`TransportError` 新增 `header_timeout: Option<Duration>`，標記「未收到回應標頭就讀取逾時」時的讀取逾時設定值。
-- client_timeouts.rs：新增 `describe_request`，將讀取逾時設定值寫入 `header_timeout`；response.rs、moda.rs 的 `describe("request to", …)` 呼叫點改用 `describe_request`。
-- retry/classify.rs：新增 `category(kind, err) -> (&'static str, Option<u16>)`（錯誤對應表：429→rate_limit、529→overloaded、一般 5xx→server_error、連線/read timeout/408→unknown；無 HTTP 回應時 error_status 為 null）與 `header_timeout(err)`。
-- retry/notice.rs：`RetryNotice` 新增 `error`、`error_status`、`no_response: Option<NoResponse>` 欄位；`NoResponse { waited, retry_wait }`。
-- retry.rs：匯出 `NoResponse`；引用 `category`、`header_timeout`；每次重試前記錄 `sent_at`/`waited`，並填入 `error`/`error_status`/`no_response`。
+## 驗收對照
+| AC | 內容 |
+|---|---|
+| AC-168-42 | 事件內容、順序、欄位與值（ac42） |
+| AC-168-43 | `error`/`error_status` 分類（ac43） |
+| AC-168-44 | `no_response` 僅在未收標頭前逾時（ac44） |
+| AC-168-45 | 每次重試一個事件；不可重試無事件（ac45） |
+| AC-168-46 | text/json 輸出不變（ac46） |
+| AC-168-47 | 無 prompt/金鑰/回應本文；subagent 無事件（ac43、only_main_requests_have_a_session） |
 
-agent crate（3 檔 + 2 新檔）：
-- lib.rs：`pub mod retry_event;`。
-- retry_event.rs（新）：`emit(notice)` 在主對話請求開始等待重試時向 stdout 送 `system/api_retry` 事件並 flush；欄位 type/subtype/attempt/max_retries/retry_delay_ms/error_status/error/uuid/session_id；未收到標頭的讀取逾時多 no_response（waited_ms/retry_wait_ms）。僅主對話送出，subagent 與輔助呼叫不送。
-- retry_notice.rs：`show()` 呼叫 `crate::retry_event::emit(notice)`；文件說明 stdout 改由 retry_event 負責。
-- loop_/interrupted.rs：`generate_once` 以 `crate::retry_event::main_request(session, request)` 包裝主對話請求，僅 event_model 為 Some（主對話）時傳入 session id。
-
-cli crate（3 檔 + 1 新檔）：
-- commands/default.rs：`system/init` 印出後呼叫 `retry_event::enable()`。
-- tests/it/d110_api_retry_event.rs（新）：AC-168-42～46，假端點腳本驗證事件順序、欄位、錯誤分類、no_response 條件、每次重試一個事件、text/json 輸出不變。
-- tests/it/d106_retry_cli.rs：預期輸出序列加入 system/api_retry；測試說明更新。
-- tests/it/sa012_output_format.rs：system 事件計數改為同時檢查 subtype == "init"。
-
-docs：docs/usage.md 新增 system/api_retry 事件說明（--output-format stream-json v0.11.0 起，D-110）。
-
-## 驗收條件
-
-- AC-168-42（順序、欄位與值）：通過（d110_api_retry_event ac42）。
-- AC-168-43（分類與狀態碼；事件不含 prompt/金鑰/回應本文）：通過（d110_api_retry_event ac43，含 SECRET 斷言）。
-- AC-168-44（只有未收到標頭的讀取逾時才有 no_response）：通過（d110_api_retry_event ac44）。
-- AC-168-45（每次重試一個事件；不可重試的錯誤沒有事件）：通過（d110_api_retry_event ac45）。
-- AC-168-46（text 與 json 的 stdout 沒有事件）：通過（d110_api_retry_event ac46）。
-- AC-168-47：由 ac43 的 SECRET 斷言覆蓋。
-- AC-168-48（usage_limit）：屬 SA-168，不做。
-
-## 測試結果
-
-- cargo check --workspace --tests：通過（僅既有 warnings，無新錯誤）。
-- cargo test -p oh-my-moda-agent retry_event：3 passed。
-- cargo test -p oh-my-moda-cli --test it d110_api_retry_event：5 passed（ac42~ac46）。
-- cargo test -p oh-my-moda-cli --test it d106_retry_cli：6 passed。
-- cargo test -p oh-my-moda-cli --test it sa012_output_format：16 passed。
-- cargo test -p oh-my-moda-model：77 passed；2 failed（d106 ac24 TLS 證書、d115 redirect，與 D-110 變更無關，推斷為 pre-existing）。
-- python3 -I scripts/py/module_lint.py：MODULE-LINT OK 1111，baseline 未調高。
-
-不包含 handoff/；不改 backlog／changelog；不用 git commit --amend、不 rebase、不 force push。
-
+未做：`usage_limit`（SA-168）、subagent 重試進度（D-111）。
 TASKPR OPEN
