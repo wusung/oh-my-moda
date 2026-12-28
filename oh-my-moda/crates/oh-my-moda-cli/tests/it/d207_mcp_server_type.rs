@@ -49,6 +49,13 @@ fn deny(sb: &Sandbox, rules: Vec<Value>) {
     sb.write("managed.json", &json!({ "deniedMcpServers": rules }));
 }
 
+/// 批次 1a 起 http 型伺服器會連線（會話列出工具時），因此只能要求遠端收到的請求都來自 `/web`，
+/// stdio 型（`/untyped`、`/typed`）的 url 不得有任何流量。
+fn assert_only_web_traffic(remote: &Remote, why: &str) {
+    let targets: Vec<String> = remote.take().into_iter().map(|r| r.target).collect();
+    assert!(targets.iter().all(|t| t == "/web"), "{why}：{targets:?}");
+}
+
 /// 對三個伺服器各設一條 `serverCommand` 規則。
 fn deny_commands(sb: &Sandbox, all: &Value) {
     deny(sb, KINDS.iter().map(|(name, ..)| command_rule(&all[*name])).collect());
@@ -107,7 +114,7 @@ fn n1_command_rules_apply_when_a_url_is_also_set() {
     sb.write("flag.json", &json!({ "mcpServers": all }));
     let flag = sb.path("flag.json").display().to_string();
     assert_eq!(session(&sb, false, &["--mcp-config", &flag]).0, ["plain"], "--mcp-config");
-    assert!(remote.take().is_empty(), "會話不得連線到 url");
+    assert_only_web_traffic(&remote, "會話不得連線到 stdio 型的 url");
 
     sb.user(servers(&remote));
     let run = sb.list();
@@ -146,7 +153,7 @@ fn n3_only_the_fields_of_the_type_are_used() {
         assert_eq!(ran, ["untyped", "typed", "plain"], "互動={tui}：{text}");
         assert!(text.contains("'web'") && !text.contains(NO_HTTP), "{text}");
     }
-    assert!(remote.take().is_empty(), "stdio 伺服器不得連線到 url");
+    assert_only_web_traffic(&remote, "stdio 伺服器不得連線到 url");
 }
 
 #[test]
@@ -181,7 +188,7 @@ fn n4_approval_shows_what_will_run() {
         tui.wait_for("❯ ");
         assert_eq!(sb.started(name), actual == "stdio", "{name}");
     }
-    assert!(remote.take().is_empty());
+    assert_only_web_traffic(&remote, "只有 http 型 web 可以連線");
 }
 
 #[test]
