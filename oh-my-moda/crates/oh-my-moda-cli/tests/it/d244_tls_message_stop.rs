@@ -138,7 +138,8 @@ fn closing_before_message_stop_is_still_an_error() {
     let (sandbox, sent) = start(Ending::CloseBeforeStop);
     let out = sandbox.run(&["-p", "go"]);
     assert_eq!(out.code, Some(1), "{}", out.stderr);
-    assert!(out.stdout.contains("hello-over-tls") || out.stderr.contains("Connection lost mid-response."), "{}{}", out.stdout, out.stderr);
+    let all = format!("{}{}", out.stdout, out.stderr);
+    assert!(all.contains("Connection lost mid-response."), "{all}");
     let n = sent.lock().unwrap().len();
     assert_eq!(n, 4, "模型請求數");
 }
