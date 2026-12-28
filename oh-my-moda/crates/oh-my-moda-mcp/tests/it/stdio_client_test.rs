@@ -14,7 +14,7 @@ fn config(mode: &str, spawn_log: Option<&std::path::Path>) -> McpConfig {
     }
     let cfg = json!({"mcpServers": {
         "t": {"command": "python3", "args": ["-I", FAKE, mode], "env": env},
-        "web": {"url": "https://mcp.example.invalid/mcp"},
+        "web": {"url": "http://127.0.0.1:9/mcp"},
         "missing": {"command": "ommd-test-no-such-mcp-command"}
     }});
     McpConfig::from_str(&cfg.to_string()).unwrap()
@@ -122,10 +122,12 @@ async fn same_server_is_spawned_once_and_lazily() {
     assert_eq!(std::fs::read_to_string(&log).unwrap().lines().count(), 1);
 }
 
+/// 只有 `url` 的伺服器走 HTTP 傳輸；連線被拒時回報伺服器名稱與失敗的請求，不含網址。
 #[tokio::test]
-async fn url_only_server_reports_http_not_supported() {
-    let err = pool("normal").client("web").await.err().unwrap();
-    assert!(format!("{:#}", err).contains("HTTP MCP transport not yet supported"), "{:#}", err);
+async fn url_only_server_connects_over_http_and_reports_refusal() {
+    let err = format!("{:#}", pool("normal").client("web").await.err().unwrap());
+    assert!(err.contains("'web'") && err.contains("'initialize'"), "{err}");
+    assert!(!err.contains("not yet supported") && !err.contains("127.0.0.1:9"), "{err}");
 }
 
 #[tokio::test]

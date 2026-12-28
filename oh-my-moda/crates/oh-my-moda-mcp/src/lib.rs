@@ -1,9 +1,9 @@
 //! MCP (Model Context Protocol) client for ommd.
 //!
-//! Only the stdio transport is implemented: a server is spawned from its
-//! `--mcp-config` entry (`command`／`args`／`env`) and spoken to with
-//! newline-delimited JSON-RPC 2.0 over stdin／stdout. Servers configured with
-//! only a `url` (HTTP／SSE) are rejected with an explicit error.
+//! Two transports: stdio (a server spawned from its `--mcp-config` entry,
+//! newline-delimited JSON-RPC 2.0 over stdin／stdout) and Streamable HTTP
+//! (`type: "http"`, REQ-319 first batch). `type: "sse"` is rejected with an
+//! explicit error.
 
 #[cfg(unix)]
 mod child_registry;
@@ -13,11 +13,13 @@ mod child_registry;
 mod client;
 mod connection;
 mod events;
+mod http;
 mod paging;
 mod pool;
 mod reader;
 mod stderr_tail;
 mod timeouts;
+mod transport;
 
 pub use child_registry::shutdown_all;
 pub use client::{McpClient, CLIENT_NAME, PROTOCOL_VERSION};
