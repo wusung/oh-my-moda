@@ -107,7 +107,8 @@ fn other_errors_skip_only_the_failing_entry() {
     let (tmp, root) = plugin(&[("hooks/hooks.json", hooks), ("plugin.json", manifest)]);
     std::fs::write(tmp.path().join("escape.json"), stop("escaped")).unwrap();
     let loaded = load(&root).unwrap();
-    assert_eq!(list(&loaded), ["hooks/hooks.json|Stop|*|ok", "hooks/hooks.json|SessionStart|*|kept"]);
+    // 同一檔內事件依鍵排序（serde_json::Map）：SessionStart 在 Stop 之前。
+    assert_eq!(list(&loaded), ["hooks/hooks.json|SessionStart|*|kept", "hooks/hooks.json|Stop|*|ok"]);
     assert_eq!(loaded.problems.len(), 6, "{:?}", loaded.problems);
     assert!(loaded.problems.iter().all(|p| p.skipped));
 }
