@@ -1,5 +1,6 @@
 //! 由設定得出各路徑的存取限制（FR-073-02）。路徑都已解析符號連結。
 
+use super::credentials::Credentials;
 use super::mount_check::lookup;
 use super::session::Session;
 use oh_my_moda_config::block::FixedDir;
@@ -82,7 +83,7 @@ pub(super) struct Policy {
 }
 
 impl Policy {
-    pub fn new(fs: &SandboxFilesystem, ctx: &Context) -> anyhow::Result<Self> {
+    pub fn new(fs: &SandboxFilesystem, ctx: &Context, cred: &Credentials) -> anyhow::Result<Self> {
         let entries = |list: &[String]| -> Vec<(String, PathBuf)> {
             let texts = list.iter().map(|s| s.trim()).filter(|s| !s.is_empty());
             texts.map(|s| (s.to_string(), normalize_path(s, ctx.cwd, ctx.home))).collect()
@@ -118,24 +119,39 @@ impl Policy {
             out.dedup();
             Ok(out)
         };
-        let mut hidden = denied(&fs.deny_read)?;
+        // 使用者自己的 denyRead 與憑證位置分開記：後者可被信任來源的 allowWrite 放行，前者不能。
+        let user_hidden = denied(&fs.deny_read)?;
+        let cred_texts: Vec<String> = cred.hidden.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+        let cred_hidden = denied(&cred_texts)?;
+        let mut hidden = user_hidden.clone();
+        hidden.extend(cred_hidden.iter().cloned());
         if let Some(registry) = ctx.registry {
             anyhow::ensure!(!cwd.starts_with(registry), "工作目錄位於沙箱的登記目錄 {} 內，命令未執行", registry.display());
             hidden.push(registry.to_path_buf());
         }
         let deny_write = denied(&fs.deny_write)?;
+        // 以下才用 `resolved`：`denied` 的可變借用到此為止。信任來源的項目才可寫、才可重新開放。
+        let trusted_writes = cred.writable.iter().map(|p| resolved(p)).collect::<anyhow::Result<Vec<_>>>()?;
+        let reopened = cred.reopened.iter().map(|p| resolved(p)).collect::<anyhow::Result<Vec<_>>>()?;
+        let reopened: Vec<PathBuf> = reopened
+            .into_iter()
+            .filter(|r| !user_hidden.iter().any(|d| r.starts_with(d)) && !trusted_writes.contains(r))
+            .collect();
         let covers = |list: &[PathBuf], path: &Path| list.iter().any(|d| path.starts_with(d));
 
         // 工作目錄與暫存目錄不受上層的 denyRead 影響，否則沒有命令能執行（比照 Claude Code）。
         let needed = |p: &PathBuf| *p == cwd || ctx.tmp == Some(p.as_path());
         let mut writable: Vec<PathBuf> = Vec::new();
         for path in candidates {
-            let denied = covers(&deny_write, &path) || (covers(&hidden, &path) && !needed(&path));
+            // 使用者 denyRead 一律移除可寫；憑證位置只在非信任來源的可寫項目上移除（FR-073-18）。
+            let cred_blocked = covers(&cred_hidden, &path) && !covers(&trusted_writes, &path);
+            let denied = covers(&deny_write, &path) || ((covers(&user_hidden, &path) || cred_blocked) && !needed(&path));
             if !denied && !writable.contains(&path) {
                 writable.push(path);
             }
         }
         let mut visible = if writable.contains(&cwd) { Vec::new() } else { vec![cwd.clone()] };
+        visible.extend(reopened); // 隱藏範圍內重新開放的位置（只含信任來源），讓它在隱藏的上層之下可見
         let mut read_only = deny_write;
         for path in protected(&writable, ctx) {
             read_only.push(resolved(&path)?);

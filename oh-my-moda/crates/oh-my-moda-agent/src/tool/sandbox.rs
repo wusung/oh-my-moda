@@ -57,7 +57,7 @@ pub fn fix_paths(settings: &SandboxSettings) {
         oh_my_moda_config::block::additional_directories(&cwd);
     }
     if settings.enabled {
-        bwrap::fix_paths(&settings.filesystem);
+        bwrap::fix_paths(settings);
     }
 }
 
@@ -168,7 +168,7 @@ pub fn shell_command(command: &str) -> anyhow::Result<(std::process::Command, Op
                 anyhow::bail!(reason);
             }
             if let Some(bwrap) = availability.bwrap().filter(|_| !is_command_excluded(command, &sandbox.excluded_commands)) {
-                let (cmd, run) = bwrap::prepare(bwrap, command, &sandbox.filesystem)?;
+                let (cmd, run) = bwrap::prepare(bwrap, command, sandbox)?;
                 return Ok((cmd, Some(run)));
             }
         }

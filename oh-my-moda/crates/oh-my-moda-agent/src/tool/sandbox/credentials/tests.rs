@@ -65,3 +65,48 @@ fn effective_list_keeps_non_overlapping_project_items() {
     let eff = effective_allow_read(&s, Path::new("/work/proj"), Some(Path::new(HOME)));
     assert_eq!(eff, list(&["/work/proj/a"]));
 }
+
+#[test]
+fn preset_none_hides_and_reopens_nothing() {
+    let home = tempfile::tempdir().unwrap();
+    let mut s = SandboxSettings::default();
+    s.credentials.preset = Some(oh_my_moda_config::settings::sandbox::CredentialsPreset::Off);
+    s.trusted.allow_read = vec![home.path().join(".aws").to_string_lossy().into_owned()];
+    assert_eq!(Credentials::new(&s, Path::new("/work"), &[home.path().to_path_buf()]), Credentials::default());
+}
+
+#[test]
+fn ssh_exceptions_are_regular_files_only_and_capped_by_name() {
+    let home = tempfile::tempdir().unwrap();
+    let ssh = home.path().join(".ssh");
+    std::fs::create_dir_all(&ssh).unwrap();
+    for name in ["known_hosts", "allowed_signers", "id_x", "b.pub", "a.pub"] {
+        std::fs::write(ssh.join(name), "fake").unwrap();
+    }
+    // 指向私鑰的 *.pub 連結不開放。
+    std::os::unix::fs::symlink(ssh.join("id_x"), ssh.join("leak.pub")).unwrap();
+    let got = Credentials::new(&SandboxSettings::default(), Path::new("/work"), &[home.path().to_path_buf()]).reopened;
+    assert_eq!(got, vec![ssh.join("known_hosts"), ssh.join("allowed_signers"), ssh.join("a.pub"), ssh.join("b.pub")]);
+}
+
+#[test]
+fn trusted_reopen_applies_only_inside_a_location() {
+    let home = tempfile::tempdir().unwrap();
+    let h = home.path();
+    let mut s = SandboxSettings::default();
+    s.trusted.allow_read = vec![h.join(".aws/config").to_string_lossy().into_owned(), h.to_string_lossy().into_owned()];
+    let got = Credentials::new(&s, Path::new("/work"), &[h.to_path_buf()]);
+    assert!(got.reopened.contains(&h.join(".aws/config")));
+    assert!(!got.reopened.contains(&h.to_path_buf()));
+}
+
+#[test]
+fn project_allow_read_never_reopens_a_location() {
+    // 專案層項目不進入 Credentials（只有信任來源的清單會被讀取）。
+    let home = tempfile::tempdir().unwrap();
+    let h = home.path();
+    let mut s = SandboxSettings::default();
+    s.filesystem.allow_read = vec![h.join(".aws/config").to_string_lossy().into_owned()];
+    let got = Credentials::new(&s, Path::new("/work"), &[h.to_path_buf()]);
+    assert!(!got.reopened.contains(&h.join(".aws/config")));
+}

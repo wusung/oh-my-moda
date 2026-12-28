@@ -13,7 +13,8 @@ use anyhow::Context as _;
 use oh_my_moda_config::link_registry::{self, Expected};
 use oh_my_moda_config::permission::resolve::walk;
 use oh_my_moda_config::rm_guard;
-use oh_my_moda_config::settings::sandbox::SandboxFilesystem;
+use super::credentials::Credentials;
+use oh_my_moda_config::settings::sandbox::{SandboxFilesystem, SandboxSettings};
 use oh_my_moda_config::shell;
 use std::io::{ErrorKind, PipeReader, PipeWriter, Read, Write};
 use std::os::fd::{AsFd, AsRawFd, OwnedFd};
@@ -43,7 +44,7 @@ pub struct SandboxRun {
 }
 
 /// 載入設定時解析並固定各路徑。無法解析的路徑在執行命令時才回報。
-pub(super) fn fix_paths(fs: &SandboxFilesystem) {
+pub(super) fn fix_paths(settings: &SandboxSettings) {
     let Ok(cwd) = std::env::current_dir() else { return };
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let Ok(links) = Links::open() else { return };
@@ -59,10 +60,11 @@ pub(super) fn fix_paths(fs: &SandboxFilesystem) {
         registry: None,
         loading: true,
     };
-    let _ = Policy::new(fs, &context);
+    let cred = Credentials::for_command(settings, &cwd, home.as_deref());
+    let _ = Policy::new(&settings.filesystem, &context, &cred);
 }
 
-pub(super) fn prepare(availability: &Availability, command: &str, fs: &SandboxFilesystem) -> anyhow::Result<(Command, SandboxRun)> {
+pub(super) fn prepare(availability: &Availability, command: &str, settings: &SandboxSettings) -> anyhow::Result<(Command, SandboxRun)> {
     let (program, nested) = match availability {
         Availability::Full(path) => (path, false),
         Availability::NestedUserns(path) => (path, true),
@@ -95,7 +97,8 @@ pub(super) fn prepare(availability: &Availability, command: &str, fs: &SandboxFi
         registry: links.dir.as_deref(),
         loading: false,
     };
-    let mut mounts = build_mounts(fs, &context)?;
+    let cred = Credentials::for_command(settings, &cwd, home.as_deref());
+    let mut mounts = build_mounts(&settings.filesystem, &context, &cred)?;
     let (info, info_writer) = std::io::pipe()?;
     let (gate_reader, gate) = std::io::pipe()?;
     let (info_fd, gate_fd) = (info_writer.as_raw_fd(), gate_reader.as_raw_fd());
@@ -187,11 +190,11 @@ impl Links {
     }
 }
 
-fn build_mounts(fs: &SandboxFilesystem, context: &Context) -> anyhow::Result<Mounts> {
+fn build_mounts(fs: &SandboxFilesystem, context: &Context, cred: &Credentials) -> anyhow::Result<Mounts> {
     // 先建立攔截程式，才能掛載它的目錄；無法使用時由建立命令的函式警告
     let rm_guard = rm_guard::root().filter(|_| matches!(rm_guard::status(), Some(Ok(_))));
     for _ in 0..ATTEMPTS {
-        match Mounts::build(&Policy::new(fs, context)?.with_rm_guard(rm_guard)) {
+        match Mounts::build(&Policy::new(fs, context, cred)?.with_rm_guard(rm_guard)) {
             Ok(mounts) => return Ok(mounts),
             Err(e) if e.kind() == ErrorKind::Interrupted => std::thread::yield_now(),
             Err(e) => return Err(anyhow::Error::new(e).context("無法建立沙箱，命令未執行")),
