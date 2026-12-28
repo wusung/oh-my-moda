@@ -27,6 +27,13 @@ pub(crate) use disallowed::merge_disallowed;
 pub use model_origins::ModelOrigins;
 pub(super) use model_origins::Origin;
 
+/// 只有 managed 層時的結果（SA-340）：與 [`overlay_managed`] 的信任清單規則相同，但不需要 file 層。
+pub(super) fn managed_only(managed: &Settings) -> Settings {
+    let mut out = managed.clone();
+    out.sandbox.trusted = sandbox::managed_trusted(&managed.sandbox, &managed.layer_keys);
+    out
+}
+
 /// 合併後的非 managed 層：(最高已載入層的 layer 標籤, 路徑, settings, fallback)。
 pub(super) type FileLayer = (String, PathBuf, Settings, FallbackParse);
 
@@ -395,8 +402,6 @@ fn merge_candidates(
                 }
                 if guard.is_project_file(&layer, &path) {
                     sandbox::strip_project_preset(&mut obj); // SA-340：專案層的 credentials.preset 一律忽略
-                } else {
-                    sandbox::collect_trusted(&mut trusted, &obj); // SA-340：只收使用者層與 --settings
                 }
                 obj
             }
@@ -425,6 +430,9 @@ fn merge_candidates(
         let mut obj = obj;
         super::hook_on_failure::drop_invalid(&mut obj); // 失敗已由 from_obj 回報
         strip_failed(&mut obj, &parsed.failures);
+        if !guard.is_project_file(&layer, &path) {
+            sandbox::collect_trusted(&mut trusted, &obj); // SA-340：解析失敗的區段已移除，才收信任清單
+        }
         super::http_hook::drop_null_limits(&mut obj); // D-203
         obj.remove("autoMode"); // D-192：不經 deep_merge，避免去重
         auto_mode.append(&parsed.settings.auto_mode);

@@ -77,12 +77,41 @@ pub struct SandboxFilesystem {
     pub allow_read: Vec<String>,
 }
 
+/// `sandbox.credentials.preset` 的值（FR-073-18）。
+/// 反序列化永不失敗：非 `standard`／`none` 的任何值為 `Invalid`，以 `Standard` 處理，
+/// 不讓整段 `sandbox` 因此退回預設（那會把沙箱整個關掉）。警告由使用端負責，且不回顯內容。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CredentialsPreset {
+    /// 預設：隱藏 FR-073-18 清單。
+    Standard,
+    /// `"none"`：全部開放（使用者自己的 denyRead 不受影響）。
+    Off,
+    /// 無效值：視為 `Standard`。
+    Invalid,
+}
+
+impl CredentialsPreset {
+    pub fn from_value(v: &Value) -> Self {
+        match v.as_str() {
+            Some("standard") => Self::Standard,
+            Some("none") => Self::Off,
+            _ => Self::Invalid,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for CredentialsPreset {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(Self::from_value(&Value::deserialize(d)?))
+    }
+}
+
 /// `sandbox.credentials`：預設隱藏的憑證位置（FR-073-18）。
 #[derive(Debug, Deserialize, Clone, Default, PartialEq)]
 pub struct SandboxCredentials {
-    /// `standard`（預設）或 `none`。專案層的值一律忽略；無效值視為 `standard`。
+    /// `standard`（預設）或 `none`。專案層的值一律忽略。
     #[serde(default)]
-    pub preset: Option<String>,
+    pub preset: Option<CredentialsPreset>,
 }
 
 /// 只由使用者層、`--settings` 與 managed 寫入的信任清單（FR-073-18）。
@@ -93,8 +122,8 @@ pub struct SandboxTrusted {
     pub allow_read: Vec<String>,
     /// 可信任來源的 `filesystem.allowWrite`（各層聯集）。
     pub allow_write: Vec<String>,
-    /// 可信任來源的 `credentials.preset`（managed 優先，原始字串）。
-    pub preset: Option<String>,
+    /// 可信任來源的 `credentials.preset`（managed 優先）。
+    pub preset: Option<CredentialsPreset>,
 }
 
 /// `sandbox.network`：網路限制。

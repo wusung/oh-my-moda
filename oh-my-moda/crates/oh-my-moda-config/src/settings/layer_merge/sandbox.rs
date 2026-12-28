@@ -8,7 +8,7 @@
 //! `pub(super)` 的 `union_into` 亦供 D-241 沿用（見 `disallowed.rs`）。
 use super::super::broken_files::{read_layer_file, LayerFile};
 use super::super::sandbox::normalize_keys;
-use super::super::sandbox::SandboxTrusted;
+use super::super::sandbox::{CredentialsPreset, SandboxTrusted};
 use super::super::{Settings, SandboxSettings};
 use super::{disallowed::union_into, LayerKeys};
 use serde_json::{Map, Value};
@@ -56,9 +56,18 @@ pub(super) fn collect_trusted(trusted: &mut SandboxTrusted, obj: &Map<String, Va
         union_into(&mut trusted.allow_write, &strings(fs.get("allowWrite")));
     }
     if let Some(Value::Object(cr)) = sb.get("credentials") {
-        if let Some(Value::String(p)) = cr.get("preset") {
-            trusted.preset = Some(p.clone()); // 高層覆寫低層，與單一值合併一致
+        if let Some(v) = cr.get("preset").filter(|v| !v.is_null()) {
+            trusted.preset = Some(CredentialsPreset::from_value(v)); // 高層覆寫低層，與單一值合併一致
         }
+    }
+}
+
+/// managed 層自己的信任清單（SA-340）：managed 寫了 `preset` 才採用，清單直接取其值。
+pub(super) fn managed_trusted(sb: &SandboxSettings, keys: &LayerKeys) -> SandboxTrusted {
+    SandboxTrusted {
+        allow_read: sb.filesystem.allow_read.clone(),
+        allow_write: sb.filesystem.allow_write.clone(),
+        preset: keys.has("sandbox.credentials.preset").then(|| sb.credentials.preset).flatten(),
     }
 }
 
