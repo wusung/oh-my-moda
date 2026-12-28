@@ -107,9 +107,9 @@ fn other_errors_skip_only_the_failing_entry() {
     let (tmp, root) = plugin(&[("hooks/hooks.json", hooks), ("plugin.json", manifest)]);
     std::fs::write(tmp.path().join("escape.json"), stop("escaped")).unwrap();
     let loaded = load(&root).unwrap();
-    // 同一檔內事件依鍵排序（serde_json::Map）：SessionStart 在 Stop 之前。
-    assert_eq!(list(&loaded), ["hooks/hooks.json|SessionStart|*|kept", "hooks/hooks.json|Stop|*|ok"]);
-    assert_eq!(loaded.problems.len(), 6, "{:?}", loaded.problems);
+    // SessionStart 目前不支援（FR-311-13）：略過並警告，不執行；Stop 照常載入。
+    assert_eq!(list(&loaded), ["hooks/hooks.json|Stop|*|ok"]);
+    assert_eq!(loaded.problems.len(), 7, "{:?}", loaded.problems);
     assert!(loaded.problems.iter().all(|p| p.skipped));
 }
 
