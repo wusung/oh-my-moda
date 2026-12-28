@@ -9,6 +9,7 @@ use serde_json::Value;
 
 mod print_code_review;
 mod print_debug;
+mod print_failure;
 mod print_output_style;
 mod print_permissions;
 mod print_prompts;
@@ -246,18 +247,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
             }
             Err(e) => {
                 let msg = crate::commands::setup_token::describe_model_error(&e, &print_settings);
-                match output_format {
-                    "json" | "stream-json" => {
-                        let subtype = if msg.contains("maximum iterations") {
-                            "error_max_turns"
-                        } else {
-                            "error_during_execution"
-                        };
-                        println!("{}", make_result(true, subtype, &msg));
-                    }
-                    _ => eprintln!("ommd: {}", msg),
-                }
-                let _ = io::stdout().flush();
+                print_failure::print_failure(output_format, &e, &msg, &make_result);
                 std::process::exit(1);
             }
         }

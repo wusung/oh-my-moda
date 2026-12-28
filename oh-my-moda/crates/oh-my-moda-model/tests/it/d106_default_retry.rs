@@ -305,7 +305,6 @@ async fn ac22_no_retry_after_text_or_tool_use() {
     let tool = json!({"type": "content_block_start", "index": 0,
         "content_block": {"type": "tool_use", "id": "t1", "name": "bash", "input": {}}});
     for act in [
-        Act::SseThenDrop(text("partial")),
         Act::Sse(vec![start(), tool, error_event("overloaded_error")]),
     ] {
         let what = format!("{act:?}");
@@ -313,6 +312,46 @@ async fn ac22_no_retry_after_text_or_tool_use() {
         assert!(r.result.is_err(), "{what}");
         assert_eq!(r.requests, 1, "{what}");
     }
+}
+
+/// FR-168-27 / AC-168-34：部分文字後斷線，無區塊完成 → 可重送；第二次成功後歷史只保留第二次。
+#[tokio::test]
+async fn ac34_partial_text_then_disconnect_retries_once() {
+    let r = run(Path::Anthropic, vec![
+        Act::SseThenDrop(text("partial")),
+        Act::Sse(with(text("pong"), &[json!({"type": "message_stop"})])),
+    ]).await;
+    r.assert_pong(2, "部分文字後斷線應重送");
+}
+
+/// FR-168-18：thinking 已完成（有 content_block_stop）後斷線 → 仍可重送，最多 2 次。
+#[tokio::test]
+async fn thinking_completed_then_disconnect_retries_at_most_twice() {
+    let thinking_done = with(thinking(), &[json!({"type": "content_block_stop", "index": 0})]);
+    // 第一次斷線（thinking 完成）→ 重送；第二次成功。
+    let done = with(thinking_done.clone(), &[
+        json!({"type": "content_block_start", "index": 1, "content_block": {"type": "text", "text": ""}}),
+        json!({"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": "pong"}}),
+        json!({"type": "message_stop"}),
+    ]);
+    let r = run(Path::Anthropic, vec![Act::SseThenDrop(thinking_done.clone()), Act::Sse(done)]).await;
+    r.assert_pong(2, "thinking 完成後斷線應重送");
+    assert_eq!(r.result.as_ref().unwrap().thinking.len(), 1, "不得重複 thinking");
+
+    // 持續斷線：thinking only 最多重試 2 次，共 3 個請求。
+    let r = run(Path::Anthropic, vec![Act::SseThenDrop(thinking_done)]).await;
+    assert!(r.result.is_err());
+    assert_eq!(r.requests, 3);
+}
+
+/// FR-168-27：部分文字後收到 overloaded_error → 不重送，不切換 fallback（fallback_status None）。
+#[tokio::test]
+async fn partial_text_then_overloaded_error_no_retry_no_fallback() {
+    let r = run(Path::Anthropic, vec![Act::Sse(with(text("partial"), &[error_event("overloaded_error")]))]).await;
+    assert!(r.result.is_err());
+    assert_eq!(r.requests, 1);
+    let err = r.result.as_ref().expect_err("不得重送");
+    assert_eq!(oh_my_moda_model::error::fallback_status_of(err), None, "不得切換 fallback");
 }
 
 #[tokio::test]
@@ -329,6 +368,107 @@ async fn ac23_thinking_only_is_retried_at_most_twice() {
     let r = run(Path::Anthropic, vec![Act::SseThenDrop(thinking())]).await;
     assert!(r.result.is_err());
     assert_eq!(r.requests, 3);
+}
+
+/// FR-168-28 / AC-168-37：thinking 完成後只收到部分文字就斷線 → 該文字保留，不重送原請求。
+#[tokio::test]
+async fn ac37_partial_text_after_thinking_preserved_no_retry() {
+    let r = run(Path::Anthropic, vec![Act::SseThenDrop(vec![
+        start(),
+        json!({"type": "content_block_start", "index": 0, "content_block": {"type": "thinking", "thinking": ""}}),
+        json!({"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "hmm"}}),
+        json!({"type": "content_block_stop", "index": 0}),
+        json!({"type": "content_block_start", "index": 1, "content_block": {"type": "text", "text": ""}}),
+        json!({"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": "partial text"}}),
+    ])]).await;
+
+    assert!(r.result.is_err());
+    assert_eq!(r.requests, 1, "不應重送");
+    let err = r.result.as_ref().expect_err("應失敗");
+    let preserved = oh_my_moda_model::error::preserved_output_of(err);
+    assert!(preserved.is_some(), "應攜帶 preserved 內容：{err}");
+    let p = preserved.unwrap();
+    assert_eq!(p.thinking.len(), 1, "thinking 應保留");
+    assert_eq!(p.text, "partial text", "部分文字應保留");
+}
+
+/// FR-168-28 / AC-168-37：完成的 tool_use 與未完成的 tool_use 後斷線，
+/// preserved 僅包含已完成的 tool_use（index 在 completed_blocks 內）。
+#[tokio::test]
+async fn ac37_completed_tool_use_preserved_after_disconnect() {
+    let completed_tool = json!({"type": "content_block_start", "index": 0,
+        "content_block": {"type": "tool_use", "id": "t1", "name": "bash", "input": {}}});
+    let completed_tool_stop = json!({"type": "content_block_stop", "index": 0});
+    let uncompleted_tool = json!({"type": "content_block_start", "index": 1,
+        "content_block": {"type": "tool_use", "id": "t2", "name": "bash", "input": {}}});
+
+    let r = run(Path::Anthropic, vec![Act::SseThenDrop(vec![
+        start(),
+        completed_tool.clone(),
+        completed_tool_stop,
+        uncompleted_tool,
+        json!({"type": "content_block_delta", "index": 1, "delta": {"type": "input_json_delta", "partial_json": "{\"cmd\": \"echo hi\"}"}}),
+    ])]).await;
+
+    assert!(r.result.is_err());
+    assert_eq!(r.requests, 1);
+    let err = r.result.as_ref().expect_err("應失敗");
+    let preserved = oh_my_moda_model::error::preserved_output_of(err);
+    assert!(preserved.is_some(), "應攜帶 preserved 內容：{err}");
+    let p = preserved.unwrap();
+    assert_eq!(p.tool_calls.len(), 1, "只保留已完成的 tool_use：{p:?}");
+    assert_eq!(p.tool_calls[0].id, "t1");
+    assert_eq!(p.tool_calls[0].name, "bash");
+}
+
+/// FR-168-28 / AC-168-37：一般錯誤（非連線中斷，例如 401）不帶 preserved，只送 1 個請求。
+#[tokio::test]
+async fn ac37_general_error_no_preserved() {
+    let r = run(Path::Anthropic, vec![
+        Act::Http(401, vec![], json!({"error": {"type": "authentication_error", "message": "invalid key"}}).to_string()),
+    ]).await;
+    assert!(r.result.is_err());
+    assert_eq!(r.requests, 1);
+    let err = r.result.as_ref().expect_err("應失敗");
+    assert!(oh_my_moda_model::error::preserved_output_of(err).is_none(), "401 不應帶 preserved");
+}
+
+/// FR-168-28 / AC-168-37：連線正常關閉但沒有 message_stop（read=Ok，finish 失敗），
+/// output == Started 時仍應保留內容。
+#[tokio::test]
+async fn ac37_normal_close_without_stop_preserves_content() {
+    let r = run(Path::Anthropic, vec![Act::Sse(vec![
+        start(),
+        json!({"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}),
+        json!({"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "partial text"}}),
+        json!({"type": "content_block_stop", "index": 0}),
+    ])]).await;
+    // Sse 正常關閉但無 message_stop，read=Ok，finish() 失敗，視為中斷。
+    assert!(r.result.is_err());
+    assert_eq!(r.requests, 1);
+    let err = r.result.as_ref().expect_err("應失敗");
+    let preserved = oh_my_moda_model::error::preserved_output_of(err);
+    assert!(preserved.is_some(), "無 message_stop 的正常關閉應視為中斷並保留：{err}");
+    let p = preserved.unwrap();
+    assert_eq!(p.text, "partial text", "文字應保留");
+}
+
+/// FR-168-28 / AC-168-37：只有 thinking 沒有完成（無 content_block_stop），斷線不保留。
+/// thinking-only 仍可重送（最多 3 次），但不帶 preserved 內容。
+#[tokio::test]
+async fn ac37_thinking_not_completed_no_preserved() {
+    let r = run(Path::Anthropic, vec![Act::SseThenDrop(vec![
+        start(),
+        json!({"type": "content_block_start", "index": 0, "content_block": {"type": "thinking", "thinking": ""}}),
+        json!({"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "hmm"}}),
+        // 沒有 content_block_stop，所以 thinking 未完成
+    ])]).await;
+
+    assert!(r.result.is_err());
+    // thinking-only 可重送，最多 3 次（AC-168-23），不檢查次數
+    let err = r.result.as_ref().expect_err("應失敗");
+    // thinking 未完成，output != Started，不應保留
+    assert!(oh_my_moda_model::error::preserved_output_of(err).is_none(), "thinking 未完成不應保留");
 }
 
 /// FR-168-17：輸出前的 `overloaded_error`／`api_error` 事件與提早結束的串流可重試，其他事件不重試。
