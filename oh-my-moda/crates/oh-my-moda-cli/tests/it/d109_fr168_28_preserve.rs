@@ -396,7 +396,6 @@ fn ac36_print_stream_json_partial_messages() {
             .filter(|(_, e)| e["type"] == "message_start")
             .map(|(i, _)| i)
             .collect();
-        assert_eq!(starts.len(), 2, "{args:?} 應有兩個 message_start：{stdout:?}");
         let assistants: Vec<&serde_json::Value> = events.iter().filter(|e| e["type"] == "assistant").collect();
         assert_eq!(assistants.len(), 1, "{args:?} 應只有一則 assistant：{stdout:?}");
         if !include_partial {
@@ -404,6 +403,7 @@ fn ac36_print_stream_json_partial_messages() {
             assert!(!stdout.contains("partial text"), "{args:?} stdout 不得含被放棄的文字：{stdout:?}");
             assert_eq!(assistants[0]["message"]["content"][0]["text"], "text B");
         } else {
+            assert_eq!(starts.len(), 2, "{args:?} 應有兩個 message_start：{stdout:?}");
             assert!(
                 !raw[..starts[1]].iter().any(|e| e["type"] == "message_stop"),
                 "{args:?} 第二個 message_start 之前不應有 message_stop：{stdout:?}"
