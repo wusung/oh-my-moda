@@ -26,7 +26,7 @@ const REFS: Spec = Spec {
 const LS_FILES: Spec = Spec { flags: "omds", long: &["others", "exclude-standard", "cached"], ..Spec::NONE };
 
 /// `git shortlog`：`-s`、`-n`、`-e`、`--no-merges`，以及 `--since=`、`--until=`、`--author=`（只收 `=`）。
-const SHORTLOG: Spec = Spec { flags: "sne", long: &["no-merges"], long_values: &["since", "until", "author"], joined: true, ..Spec::NONE };
+const SHORTLOG: Spec = Spec { flags: "se", values: "n", long: &["no-merges"], long_values: &["since", "until", "author"], joined: true, ..Spec::NONE };
 
 /// `git branch`：只列出，不能有名稱引數；`--list` 之後才接樣式。
 const BRANCH: Spec = Spec { flags: "arv", long: &["list", "show-current"], ..Spec::NONE };
