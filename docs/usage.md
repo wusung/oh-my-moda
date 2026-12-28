@@ -1818,7 +1818,7 @@ ommd rm <id>                    # 刪除紀錄與日誌，印 Removed session <i
 - `respawn --all`（v0.11.0 起；更早的版本回報 `unexpected argument`）不能與 `<id>` 並用（結束碼 2）。沒有執行中的會話時印 `No running background sessions to respawn`，結束碼 0。個別會話失敗或未取得資料夾信任時略過並印出原因，其餘照常重啟，結束碼 1（D-127）。
 - `attach`、`respawn` 可能先詢問資料夾信任，見「資料夾信任（D-114）」。
 - 每個會話有自己的日誌檔，存在背景會話目錄中。
-- v0.12.0 起，--bg 不能與 -p／--print 併用（D-118，與 Claude Code 相同）：直接報錯，結束碼 1，不啟動背景工作。提示詞直接寫在後面，例：ommd --bg "整理 CHANGELOG"。v0.11.x 以前要加 -p。
+- v0.12.0 起，`--bg` 不能與 `-p`／`--print` 併用（D-118，與 Claude Code 相同）：直接報錯，結束碼 1，不啟動背景工作。提示詞直接寫在後面，例：`ommd --bg "整理 CHANGELOG"`。v0.11.x 以前要加 `-p`。
 - 限制：只支援 Unix。不帶 prompt 的 `--bg`（背景互動會話）會立即結束並記為 `exited`。`attach` 跟隨輸出時按 Ctrl-C 會直接結束 attach，不會進入 resume。
 
 v0.11.0 起，`--background`（`--bg`）可以與 `--worktree` 併用（D-248）：
