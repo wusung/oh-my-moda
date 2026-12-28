@@ -2,5 +2,6 @@
 //! 每個 mod 宣告對應 tests/it/ 下的一個測試檔，依字母序排列。
 
 mod event_subscription_test;
+mod sa359_mcp_http;
 mod shutdown_test;
 mod stdio_client_test;

@@ -71,7 +71,7 @@ pub(crate) async fn run(
 }
 
 impl Notifications {
-    fn deliver(&self, method: &Value, frame: &Value) {
+    pub(crate) fn deliver(&self, method: &Value, frame: &Value) {
         let Some(method) = method.as_str() else {
             return;
         };
