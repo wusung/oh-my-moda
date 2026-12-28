@@ -48,3 +48,5 @@
 **Notes：** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow、rust-build-hygiene）。不改 backlog、scripts/、docs/requirements/；PR 內不含 handoff/。不 amend、不 rebase、不 force push、不執行 `git fetch`、不合併 PR。HOME 一律隔離，只用假金鑰與本機 stub。只停止自己建立的行程、scope 與 slice，不碰其他 systemd unit。
 
 ## Reply
+
+**Done：** 派工單撰寫完成，**尚未派出**（lead，2026-12-28 20:32）。前置是第 1 段 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-191-swe-20262546.md`，仍在修改，未開 PR。第 1 段合入 main 後，由 lead 取號、另開 `SA-191-swe-<n>.md` 派出本段；只有 1 個名額時先派第 2 段。在那之前由第 1 段的單追蹤。
