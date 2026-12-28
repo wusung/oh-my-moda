@@ -242,9 +242,16 @@ pub fn hint_text(services: &[&str]) -> String {
 /// 寫入附註（FR-073-18，裁決 10）：沙箱內命令失敗，且輸出含某個被隱藏位置的路徑時才附加。
 /// 不回顯輸出的內容，只說明處理方式。
 pub fn failure_note(output: &str, hidden: &[PathBuf]) -> Option<String> {
+    // 每一處出現都要檢查：後面緊接路徑名字元（如 `.aws-sam`、`.aws.bak`）時，不算提到該位置。
+    let mentions = |needle: &str| {
+        output.match_indices(needle).any(|(at, _)| {
+            let next = output[at + needle.len()..].chars().next();
+            !next.is_some_and(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        })
+    };
     hidden
         .iter()
-        .any(|p| output.contains(p.to_string_lossy().as_ref()))
+        .any(|p| mentions(p.to_string_lossy().as_ref()))
         .then(|| {
             "看似不存在的檔案可能存在：憑證位置預設隱藏，沙箱內看不到它；在沙箱外寫入可能覆蓋它。\
              須先告知使用者並等待回答，不要改在沙箱外寫入。"

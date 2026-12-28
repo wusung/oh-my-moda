@@ -16,10 +16,10 @@ mod tests;
 const SWITCH_UNSUPPORTED: &str = "error: ommd sandbox 無法切換工作階段的沙箱，也不會寫入設定檔；\
      請改設 settings（例如 ~/.ommd/settings.json）的 sandbox.enabled，再重新啟動 ommd";
 
-/// 目前的保護範圍（SA-336、SA-340 完成後更新）。
+/// 目前的保護範圍（SA-336 完成後更新）。
 const LIMITS: &str = "注意：檔案寫入由作業系統隔離；網路尚未隔離，只檢查命令文字，可以繞過。\n\
      能連到 docker.sock 等 Unix socket 的命令仍可繞過檔案限制。\n\
-     預設隱藏 ~/.ssh、~/.aws 等憑證位置（FR-073-18）；重新開放用 sandbox.filesystem.allowRead，全部關閉用 sandbox.credentials.preset 設為 \"none\"。\n\
+     預設隱藏 ~/.ssh、~/.aws 等憑證位置；重新開放用 sandbox.filesystem.allowRead，全部關閉用 sandbox.credentials.preset 設為 \"none\"。\n\
      excludedCommands、Read 工具、hooks 與 MCP 伺服器仍讀得到這些檔案。\n\
      /tmp 不能直接寫，請用 $TMPDIR。";
 

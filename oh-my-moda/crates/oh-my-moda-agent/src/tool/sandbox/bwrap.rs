@@ -14,7 +14,7 @@ use oh_my_moda_config::link_registry::{self, Expected};
 use oh_my_moda_config::permission::resolve::walk;
 use oh_my_moda_config::rm_guard;
 use super::credentials::{failure_note, Credentials};
-use oh_my_moda_config::settings::sandbox::{SandboxFilesystem, SandboxSettings};
+use oh_my_moda_config::settings::sandbox::{CredentialsPreset, SandboxFilesystem, SandboxSettings};
 use oh_my_moda_config::shell;
 use std::io::{ErrorKind, PipeReader, PipeWriter, Read, Write};
 use std::os::fd::{AsFd, AsRawFd, OwnedFd};
@@ -48,16 +48,27 @@ pub struct SandboxRun {
 /// 啟動提示只印一次（程序內；子代理與後續命令不重複）。
 static ANNOUNCED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// 沙箱啟用且命令進入沙箱時，在 stderr 印一次啟動提示（FR-073-18，裁決 11）。stdout 不變。
-fn announce(cred: &Credentials) {
+/// `credentials.preset` 無效的警告只印一次（不回顯原值，裁決 4）。
+static WARNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// 沙箱啟用且命令進入沙箱時，在 stderr 印一次啟動提示（FR-073-18，裁決 11）與 preset 無效警告。stdout 不變。
+fn announce(settings: &SandboxSettings, cred: &Credentials) {
     use std::sync::atomic::Ordering;
+    if settings.credentials.preset == Some(CredentialsPreset::Invalid) && !WARNED.swap(true, Ordering::Relaxed) {
+        oh_my_moda_config::terminal_output::print(|| {
+            let _ = writeln!(std::io::stderr(), "sandbox.credentials.preset 的值無效，已視為 \"standard\"；有效值為 \"standard\" 與 \"none\"。");
+        });
+    }
     if ANNOUNCED.load(Ordering::Relaxed) {
         return;
     }
-    let exists = |p: &Path| matches!(mount_check::lookup(p), Ok(Some(_)));
+    // 只決定要不要顯示提示，不是安全判斷：連結指向的位置存在也算存在。
+    let exists = |p: &Path| p.exists();
     let Some(text) = cred.startup_hint(&exists) else { return };
     if !ANNOUNCED.swap(true, Ordering::Relaxed) {
-        let _ = writeln!(std::io::stderr(), "{text}");
+        oh_my_moda_config::terminal_output::print(|| {
+            let _ = writeln!(std::io::stderr(), "{text}");
+        });
     }
 }
 
@@ -116,7 +127,7 @@ pub(super) fn prepare(availability: &Availability, command: &str, settings: &San
         loading: false,
     };
     let cred = Credentials::for_command(settings, &cwd, home.as_deref());
-    announce(&cred);
+    announce(settings, &cred);
     let mut mounts = build_mounts(&settings.filesystem, &context, &cred)?;
     let (info, info_writer) = std::io::pipe()?;
     let (gate_reader, gate) = std::io::pipe()?;

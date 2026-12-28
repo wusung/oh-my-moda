@@ -273,6 +273,10 @@ fn failure_note_only_when_output_names_a_hidden_location() {
     let hidden = pb(&[AWS]);
     assert!(failure_note(&format!("cat: {AWS}/x: No such file"), &hidden).is_some());
     assert!(failure_note("cat: nothing: No such file", &hidden).is_none());
+    // 只提到 `.aws-sam`：不是 `~/.aws`，沒有附註。
+    assert!(failure_note(&format!("cat: {AWS}-sam/x: No such file"), &hidden).is_none());
+    // 先出現 `.aws-sam`，之後才出現 `.aws/x`：每一處都檢查，有附註。
+    assert!(failure_note(&format!("{AWS}-sam/x\ncat: {AWS}/x: No such file"), &hidden).is_some());
 }
 
 const HOME_SLASH: &str = "/home/tester";
