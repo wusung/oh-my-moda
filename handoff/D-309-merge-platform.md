@@ -32,3 +32,5 @@ git log --oneline main..HEAD：
 - 權限相關程式碼使用 #[cfg(unix)]，Windows 可編譯。
 
 TASKPR OPEN
+
+**已合入：** PR #926 f7e86ac6e993f75266c9c817b1103289d5cba528（pr_merge.py）
