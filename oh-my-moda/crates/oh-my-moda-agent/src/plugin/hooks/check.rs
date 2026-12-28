@@ -6,7 +6,8 @@
 
 use super::DEFAULT_FILE;
 use crate::plugin::{layout, manifest::ManifestProblems};
-use oh_my_moda_config::settings::{hook_events, hook_types};
+use oh_my_moda_config::settings::hook_on_failure;
+use oh_my_moda_config::settings::{HookArgs, HookTimeout, hook_events, hook_types};
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 
@@ -175,33 +176,45 @@ impl Checker {
         }
     }
 
-    /// 單一 hook：依 `type`（省略時為 `command`）檢查必要欄位。
+    /// 單一 hook。`type`、`onFailure`、HTTP 欄位的錯誤與載入時共用 `hook_errors`，不在這裡重寫一份。
     fn hook(&mut self, loc: &str, hook: &Value) {
-        let Some(hook) = hook.as_object() else {
+        let Some(obj) = hook.as_object() else {
             return self.error(format!("{loc}：必須是物件"));
         };
-        let kind = match hook.get("type") {
+        for (field, reason) in hook_on_failure::hook_errors(hook) {
+            self.error(format!("{loc}：{field}：{reason}，此 hook 不載入"));
+        }
+        // timeout 不合法：載入時忽略、改用預設值（REQ-004 FR-004-06）。
+        if let HookTimeout::Invalid(_) = HookTimeout::from(obj.get("timeout").unwrap_or(&Value::Null)) {
+            self.warn(format!("{loc}：timeout 不合法，載入時改用預設值"));
+        }
+        let kind = match obj.get("type") {
             None => "command",
             Some(Value::String(kind)) => kind.as_str(),
-            Some(_) => return self.error(format!("{loc}：type 必須是字串")),
+            Some(_) => return,
         };
         if !hook_types::is_known(kind) {
-            return self.error(format!("{loc}：不明的 hook 類型")); // 類型名稱不回顯（NFR-153-06）
+            return; // 已由 hook_errors 回報
         }
         if !hook_types::is_supported(kind) {
             self.warn(format!("{loc}：ommd 不支援 \"{kind}\" 類型，這個 hook 不會執行"));
         }
-        match kind {
-            "command" => self.command(loc, hook),
-            "http" if !has_text(hook, "url") => self.error(format!("{loc}：http 類型缺少 url")),
-            _ => {}
+        if kind == "command" {
+            self.command(loc, obj);
         }
     }
 
-    /// `command` 類型：須有非空白的命令；沒有 `args` 時，未加引號的 `${CLAUDE_PLUGIN_ROOT}` 警告。
+    /// `command` 類型：須有非空白的命令；`args` 須是字串陣列（含 `null` 不合法）；
+    /// 沒有 `args` 時，未加引號的 `${CLAUDE_PLUGIN_ROOT}` 警告。
     fn command(&mut self, loc: &str, hook: &Map<String, Value>) {
         if !has_text(hook, "command") {
             return self.error(format!("{loc}：command 類型缺少非空白的 command"));
+        }
+        if let Some(args) = hook.get("args") {
+            if let HookArgs::Invalid(got) = HookArgs::from(args.clone()) {
+                // 只描述型別與位置，不回顯內容（NFR-153-06）。
+                self.error(format!("{loc}：args 必須是字串陣列（得到 {got}），此 hook 不執行"));
+            }
         }
         // 有 args 時不經 shell，不檢查引號（FR-311「執行」）。
         let command = hook.get("command").and_then(Value::as_str).unwrap_or_default();

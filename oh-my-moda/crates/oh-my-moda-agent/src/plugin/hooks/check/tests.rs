@@ -75,13 +75,50 @@ fn event_structure_errors() {
 
 #[test]
 fn hook_type_rules() {
-    assert!(has_error(&inline(stop(json!({ "type": 5 }))), "type 必須是字串"));
-    assert!(has_error(&inline(stop(json!({ "type": "wat" }))), "不明的 hook 類型"));
+    assert!(has_error(&inline(stop(json!({ "type": 5 }))), "Unknown hook type"));
+    assert!(has_error(&inline(stop(json!({ "type": "wat" }))), "Unknown hook type"));
     let p = inline(stop(json!({ "type": "prompt", "prompt": "x" })));
     assert!(p.errors.is_empty() && has_warning(&p, "prompt"), "{p:?}");
     assert!(has_error(&inline(stop(json!({ "type": "command", "command": "  " }))), "command 類型缺少"));
     assert!(has_error(&inline(stop(json!({ "type": "command" }))), "command 類型缺少"));
-    assert!(has_error(&inline(stop(json!({ "type": "http" }))), "缺少 url"));
+    assert!(has_error(&inline(stop(json!({ "type": "http" }))), "url：Invalid"));
+    assert!(clean(&inline(stop(json!({ "type": "http", "url": "https://x.invalid" })))));
+}
+
+#[test]
+fn on_failure_must_be_continue_or_block() {
+    let bad = inline(stop(json!({ "type": "command", "command": "a.sh", "onFailure": "maybe" })));
+    assert!(has_error(&bad, "onFailure：必須是"), "{bad:?}");
+    let ok = inline(stop(json!({ "type": "command", "command": "a.sh", "onFailure": "block" })));
+    assert!(clean(&ok), "{ok:?}");
+}
+
+#[test]
+fn args_must_be_string_array_for_command() {
+    assert!(has_error(&inline(stop(json!({ "type": "command", "command": "a.sh", "args": null }))), "args 必須是字串陣列"));
+    assert!(has_error(&inline(stop(json!({ "command": "a.sh", "args": "x" }))), "args 必須是字串陣列"));
+    assert!(clean(&inline(stop(json!({ "command": "a.sh", "args": ["a", "b"] })))));
+}
+
+#[test]
+fn invalid_timeout_warns() {
+    let bad = inline(stop(json!({ "command": "a.sh", "timeout": -1 })));
+    assert!(bad.errors.is_empty() && has_warning(&bad, "timeout 不合法"), "{bad:?}");
+    assert!(clean(&inline(stop(json!({ "command": "a.sh", "timeout": 5 })))));
+}
+
+#[test]
+fn onfailure_args_and_timeout_values_are_never_echoed() {
+    let p = inline(stop(json!({
+        "command": "a.sh",
+        "onFailure": SECRET,
+        "args": [SECRET, 1],
+        "timeout": SECRET,
+    })));
+    assert!(has_error(&p, "onFailure") && has_error(&p, "args") && has_warning(&p, "timeout"), "{p:?}");
+    for line in p.errors.iter().chain(&p.warnings) {
+        assert!(!line.contains(SECRET), "{line}");
+    }
 }
 
 #[test]
