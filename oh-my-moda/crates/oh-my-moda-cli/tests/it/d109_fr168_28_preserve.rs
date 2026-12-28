@@ -284,7 +284,8 @@ struct Interactive {
 }
 
 impl Interactive {
-    fn start(port: u16, home: &std::path::Path) -> Self {
+    /// `size` 為 `None` 時終端大小未知（底部區不啟用）；有底部區時傳 `Some((欄, 列))`。
+    fn start(port: u16, home: &std::path::Path, size: Option<(u16, u16)>) -> Self {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
         cmd.current_dir(home)
             .env("HOME", home)
@@ -299,7 +300,7 @@ impl Interactive {
             .env_remove("MODA_API_KEY")
             .env_remove("OMMD_SETTINGS_FILE")
             .args(["--interactive"]); // 不帶位置引數：第一個回合由測試用 pty 輸入送出，避免多送一次請求
-        let (master, slave) = pty::open(None);
+        let (master, slave) = pty::open(size);
         let child = pty::spawn(cmd, &slave);
         let out = Arc::new(Mutex::new(Vec::new()));
         let (mut reader, sink) = (master.try_clone().unwrap(), Arc::clone(&out));
@@ -334,20 +335,23 @@ impl Interactive {
     }
 
     fn exit(mut self) {
-        self.send("/exit\n");
+        self.send("/exit\r");
         let _ = self.child.wait();
     }
 }
 
-/// 重新啟動訊息必須位於「被放棄的文字」與「新回應」之間，且新回應只出現一次。
+/// 重新啟動訊息必須位於「被放棄的文字」與「新回應」之間，且訊息與新回應各只出現一次。
+/// 被放棄的文字取**最後一次**出現的位置（`rfind`），重繪後的舊文字也必須在訊息之前。
 fn assert_restart_between(s: &Interactive, abandoned: &str, fresh: &str) {
-    s.wait_for("connection lost; response restarted");
+    const NOTICE: &str = "connection lost; response restarted";
+    s.wait_for(NOTICE);
     s.wait_for(fresh);
     let screen = s.screen();
-    let a = screen.find(abandoned).unwrap_or_else(|| panic!("被放棄的文字應先顯示：\n{screen}"));
-    let c = screen.find("connection lost; response restarted").unwrap();
+    let a = screen.rfind(abandoned).unwrap_or_else(|| panic!("被放棄的文字應先顯示：\n{screen}"));
+    let c = screen.find(NOTICE).unwrap();
     let b = screen.find(fresh).unwrap();
-    assert!(a < c && c < b, "重新啟動訊息應介於兩段文字之間：\n{screen}");
+    assert!(a < c && c < b, "重新啟動訊息應介於兩段文字之間（舊文字最後一次出現也須在訊息之前）：\n{screen}");
+    assert_eq!(screen.matches(NOTICE).count(), 1, "重新啟動訊息應只出現一次：\n{screen}");
     assert_eq!(screen.matches(fresh).count(), 1, "新回應應只出現一次：\n{screen}");
 }
 
@@ -557,23 +561,23 @@ fn ac37_preserve_completed_tool_only_stream_json() {
 fn ac35_interactive_restarted_then_restarted() {
     let stub = SseDisconnectThenOk::start(false);
     let home = tempfile::tempdir().unwrap();
-    let mut s = Interactive::start(stub.port, home.path());
-    s.send("hi\n");
+    let mut s = Interactive::start(stub.port, home.path(), Some((120, 40)));
+    s.send("hi\r");
     assert_restart_between(&s, "partial text", "text B");
     let sent = stub.requests();
     assert_eq!(sent, 2, "互動模式應共送 2 個請求，實際 {sent}");
     s.exit();
 }
 
-/// AC-168-35（互動模式，長文字）：部分文字超過畫面高度（40 行）後斷線，重送後舊文字的
+/// AC-168-35（互動模式，長文字）：部分文字超過畫面高度（畫面 40 列，文字 60 行）後斷線，重送後舊文字的
 /// 開頭不得與新回應連續，中間必須有重新啟動訊息。
 #[test]
 fn ac35_long_partial_restarted_not_continuous() {
-    let long: String = (1..=40).map(|i| format!("L{i:02}")).collect::<Vec<_>>().join("\\n");
+    let long: String = (1..=60).map(|i| format!("L{i:02}")).collect::<Vec<_>>().join("\\n");
     let stub = SseDisconnectThenOk::with_first_events(vec![message_start_ev(), block_start_text(), text_delta(&long)]);
     let home = tempfile::tempdir().unwrap();
-    let mut s = Interactive::start(stub.port, home.path());
-    s.send("hi\n");
+    let mut s = Interactive::start(stub.port, home.path(), Some((120, 40)));
+    s.send("hi\r");
     assert_restart_between(&s, "L01", "text B");
     let sent = stub.requests();
     assert_eq!(sent, 2, "互動模式應共送 2 個請求，實際 {sent}");
@@ -586,8 +590,8 @@ fn ac35_long_partial_restarted_not_continuous() {
 fn ac38_interactive_continue_assistant_role() {
     let stub = SseDisconnectThenOk::start(true); // 第一次斷線（區塊已完成），第二次成功
     let home = tempfile::tempdir().unwrap();
-    let mut s = Interactive::start(stub.port, home.path());
-    s.send("hi\n");
+    let mut s = Interactive::start(stub.port, home.path(), Some((120, 40)));
+    s.send("hi\r");
     s.wait_for("partial text");
     s.wait_for("Connection lost mid-response");
     let s1 = s.screen();
@@ -596,7 +600,7 @@ fn ac38_interactive_continue_assistant_role() {
     let count_conn_1 = s1.matches("Connection lost mid-response").count();
     assert_eq!(count_conn_1, 1, "通知應只出現一次，實際 {count_conn_1}");
     // 再送出 continue（第二次請求），應回到輸入列並顯示 text B。
-    s.send("continue\n");
+    s.send("continue\r");
     s.wait_for("text B");
     s.wait_for("❯ ");
     let s2 = s.screen();
@@ -638,4 +642,22 @@ fn ac_redline_abandoned_text_not_in_next_request() {
     let sessions = home.path().join("sessions");
     assert!(dir_contains(&sessions, "text B"), "正向對照：session 檔應含第二次回應");
     assert!(!dir_contains(&sessions, "partial text"), "session 檔不得含被放棄的文字");
+}
+
+/// AC-168-35（非底部區，終端大小未知）：底部區不啟用，畫面不得留有被放棄的文字，
+/// 新回應只出現一次。
+#[test]
+fn ac35_plain_terminal_no_abandoned_text_on_screen() {
+    let stub = SseDisconnectThenOk::start(false);
+    let home = tempfile::tempdir().unwrap();
+    let mut s = Interactive::start(stub.port, home.path(), None);
+    s.send("hi\r");
+    s.wait_for("text B");
+    s.wait_for("❯ ");
+    let screen = s.screen();
+    assert!(!screen.contains("partial text"), "畫面不得留有被放棄的文字：\n{screen}");
+    assert_eq!(screen.matches("text B").count(), 1, "新回應應只出現一次：\n{screen}");
+    let sent = stub.requests();
+    assert_eq!(sent, 2, "應共送 2 個請求，實際 {sent}");
+    s.exit();
 }
