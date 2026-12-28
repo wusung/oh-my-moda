@@ -84,6 +84,8 @@ impl AgenticLoop {
 
             // If the model returned tool calls, we execute them and add the results to the messages.
             if !generation.tool_calls.is_empty() {
+                // D-111：重置本 turn 的 agent_group_id，讓平行子代理共用同一個 tool_use_id。
+                self.reset_agent_group_id();
                 // Add the assistant's message with tool calls
                 self.record_assistant_tool_calls(&mut messages, &generation);
                 self.pending_tool_call_ids = generation.tool_calls.iter().map(|tc| tc.id.clone()).collect();

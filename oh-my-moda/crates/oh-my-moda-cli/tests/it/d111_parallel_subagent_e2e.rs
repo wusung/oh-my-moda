@@ -1,7 +1,9 @@
 //! D-111（REQ-012 FR-012-11，AC-012-17）：stream-json 的平行子代理端對端測試。
 //!
-//! 假端點一次回傳兩個 Agent tool_use，產生兩個平行子代理；驗證每個子代理的
-//! `parent_tool_use_id` 與 `agent_id` 皆不同，事件正確歸屬。
+//! 假端點一次回傳兩個 Agent tool_use，產生兩個平行子代理；每個子代理先
+//! 回 529（觸發重試），再成功。驗證兩則 `subagent_retry` 的 `parent_tool_use_id`
+//! 與 `agent_id` 皆不同，而 `tool_use_id` 相同（同一助手訊息平行子代理共用）。
+//! 驗證恢復事件在重試成功後送出，且無 `system/api_retry`。
 #![cfg(unix)]
 
 use serde_json::Value;
@@ -54,9 +56,16 @@ fn text_response(text: &str) -> String {
     .to_string()
 }
 
+/// HTTP 錯誤回應（給子代理模型請求，觸發重試）。
+fn error_response(status: u16) -> String {
+    serde_json::json!({"error": {"type": "overloaded_error", "message": "overloaded"}})
+    .to_string()
+}
+
 #[derive(Clone)]
 enum Act {
     Json(String),
+    Status(u16),
     End,
 }
 
@@ -108,12 +117,14 @@ fn start(script: Vec<Act>) -> u16 {
             next += 1;
             match act {
                 Act::Json(body) => {
-                    std::thread::sleep(Duration::from_millis(150));
                     respond(&mut stream, 200, "application/json", &body);
+                }
+                Act::Status(status) => {
+                    let body = error_response(status);
+                    respond(&mut stream, status, "application/json", &body);
                 }
                 Act::End => {
                     let body = r#"{"content":[{"type":"text","text":"pong"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}"#;
-                    std::thread::sleep(Duration::from_millis(150));
                     respond(&mut stream, 200, "application/json", body);
                 }
             }
@@ -142,7 +153,6 @@ fn run(url: &str, extra: &[&str]) -> (i32, String, String) {
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
         .env("OMMD_MODEL", "moda")
         .env("OMMD_TRUST_WORKSPACE", "1")
-        .env("OMMD_TOOL_HEARTBEAT_MS", "50")
         .env_remove("OMMD_API_KEY")
         .env_remove("MODA_API_KEY")
         .env_remove("OMMD_SETTINGS_FILE")
@@ -178,19 +188,22 @@ fn events(stdout: &str) -> Vec<Value> {
         .collect()
 }
 
-/// AC-012-17：兩個平行子代理的 `parent_tool_use_id` 與 `agent_id` 皆不同，
-/// 各自的事件正確歸屬於對應的工具呼叫。
+/// AC-012-17：兩個平行子代理各先回 529，重試後成功。斷言兩則 `subagent_retry`
+/// 的 `parent_tool_use_id` 與 `agent_id` 皆不同，而 `tool_use_id` 相同；恢復事件
+/// 在重試成功後送出；無 `system/api_retry`；無 `heartbeat` 欄位。
 #[test]
-fn ac17_parallel_subagents_different_ids() {
+fn ac17_parallel_subagents_retry_and_recover() {
     crate::isolated::isolated!();
     let id1 = "toolu_agent_1";
     let id2 = "toolu_agent_2";
     let script = vec![
         // 主對話：回兩個 Agent tool_use
         Act::Json(dual_agent_tool_use_response(id1, id2)),
-        // 子代理 1 模型請求：成功
+        // 子代理 1：529，然後成功
+        Act::Status(529),
         Act::Json(text_response("SUB-PARALLEL-ONE")),
-        // 子代理 2 模型請求：成功
+        // 子代理 2：529，然後成功
+        Act::Status(529),
         Act::Json(text_response("SUB-PARALLEL-TWO")),
         // 主對話收到兩個 tool_result 後回最終回答
         Act::Json(text_response("done")),
@@ -204,32 +217,109 @@ fn ac17_parallel_subagents_different_ids() {
     let types: Vec<&str> = evs.iter().map(|e| e["type"].as_str().unwrap()).collect();
 
     assert!(types.contains(&"system"), "{types:?}");
-    assert!(evs.iter().any(|e| e["subtype"] == "init"), "system/init event: {types:?}");
+    assert!(
+        evs.iter().any(|e| e["subtype"] == "init"),
+        "system/init event: {types:?}"
+    );
     assert!(types.contains(&"tool_progress"), "{types:?}");
     assert!(types.contains(&"result"), "{types:?}");
 
-    // 找出所有子代理 tool_progress 事件（tool_name == Agent，非 heartbeat）
-    let agent_events: Vec<&Value> = evs
+    // system/init 的 session_id
+    let init_session_id = evs
         .iter()
-        .filter(|e| e["type"] == "tool_progress" && e["tool_name"] == "Agent")
-        .collect();
-    assert!(!agent_events.is_empty(), "應該有子代理事件：{stdout}");
+        .find(|e| e["subtype"] == "init")
+        .and_then(|e| e["session_id"].as_str())
+        .unwrap();
 
-    // 收集所有不同的 parent_tool_use_id（應該有兩個：id1 和 id2）
-    let parent_ids: Vec<&str> = agent_events
+    // 找出 subagent_retry 事件（應有兩則，各子代理一則）
+    let retries: Vec<&Value> = evs
         .iter()
-        .filter_map(|e| e["parent_tool_use_id"].as_str())
+        .filter(|e| e["type"] == "tool_progress" && e.get("subagent_retry").is_some())
         .collect();
-    assert!(parent_ids.contains(&id1), "應該有 parent_tool_use_id={id1}：{parent_ids:?}");
-    assert!(parent_ids.contains(&id2), "應該有 parent_tool_use_id={id2}：{parent_ids:?}");
-    assert_ne!(id1, id2, "兩個 Agent tool_use id 應該不同");
+    assert_eq!(retries.len(), 2, "應該恰有兩則 subagent_retry：{stdout}");
 
-    // 每個子代理事件都應對應到正確的 parent_tool_use_id
-    for ev in &agent_events {
-        let pid = ev["parent_tool_use_id"].as_str().unwrap();
+    // 無 system/api_retry（主對話不重試）
+    let api_retries: Vec<&Value> = evs
+        .iter()
+        .filter(|e| e["type"] == "system" && e["subtype"] == "api_retry")
+        .collect();
+    assert!(api_retries.is_empty(), "不應有 system/api_retry：{stdout}");
+
+    // 收集 parent_tool_use_id、agent_id、tool_use_id、session_id
+    let mut parent_ids: Vec<&str> = Vec::new();
+    let mut agent_ids: Vec<&str> = Vec::new();
+    let mut tool_use_ids: Vec<&str> = Vec::new();
+    let mut retry_session_ids: Vec<&str> = Vec::new();
+    for retry in &retries {
+        assert_eq!(retry["tool_name"], "Agent", "{retry}");
         assert!(
-            pid == id1 || pid == id2,
-            "未知的 parent_tool_use_id {pid}：{ev}"
+            !retry.as_object().unwrap().contains_key("heartbeat"),
+            "不應含 heartbeat：{retry}"
+        );
+        parent_ids.push(retry["parent_tool_use_id"].as_str().unwrap());
+        agent_ids.push(retry["subagent_retry"]["agent_id"].as_str().unwrap());
+        tool_use_ids.push(retry["tool_use_id"].as_str().unwrap());
+        retry_session_ids.push(retry["session_id"].as_str().unwrap());
+
+        let sr = retry["subagent_retry"].clone();
+        assert_eq!(sr["error_status"], 529, "{sr}");
+        assert_eq!(sr["error_category"], "overloaded", "{sr}");
+        assert!(sr["attempt"].is_u64(), "{sr}");
+        assert!(sr["max_retries"].is_u64(), "{sr}");
+        assert!(sr["retry_delay_ms"].is_u64(), "{sr}");
+    }
+
+    // 兩個子代理的 parent_tool_use_id 應分別是 id1、id2（不同）
+    assert!(
+        parent_ids.contains(&id1),
+        "應該有 parent_tool_use_id={id1}：{parent_ids:?}"
+    );
+    assert!(
+        parent_ids.contains(&id2),
+        "應該有 parent_tool_use_id={id2}：{parent_ids:?}"
+    );
+    assert_ne!(parent_ids[0], parent_ids[1], "兩個 parent_tool_use_id 應不同");
+
+    // agent_id 亦應不同
+    assert_ne!(agent_ids[0], agent_ids[1], "兩個 agent_id 應不同");
+
+    // tool_use_id 應相同（同一助手訊息平行子代理共用）
+    assert_eq!(tool_use_ids[0], tool_use_ids[1], "平行子代理 tool_use_id 應相同");
+    assert!(
+        tool_use_ids[0].starts_with("agent_"),
+        "tool_use_id 應為 agent_<助手訊息 id>：{}",
+        tool_use_ids[0]
+    );
+
+    // session_id 應等於 system/init 的值
+    for sid in &retry_session_ids {
+        assert_eq!(*sid, init_session_id, "session_id 應等於 system/init：{sid}");
+    }
+
+    // 應有兩則恢復事件（不含 subagent_retry，不含 heartbeat）
+    let recovered: Vec<&Value> = evs
+        .iter()
+        .filter(|e| {
+            e["type"] == "tool_progress"
+                && e.get("subagent_retry").is_none()
+                && !e.as_object().unwrap().contains_key("heartbeat")
+        })
+        .collect();
+    assert_eq!(
+        recovered.len(),
+        2,
+        "應該恰有兩則恢復事件：{stdout}"
+    );
+
+    for rec in &recovered {
+        assert_eq!(rec["tool_name"], "Agent", "{rec}");
+        assert!(
+            !rec.as_object().unwrap().contains_key("heartbeat"),
+            "{rec}"
+        );
+        assert!(
+            rec.get("subagent_retry").is_none(),
+            "恢復事件不應含 subagent_retry：{rec}"
         );
     }
 

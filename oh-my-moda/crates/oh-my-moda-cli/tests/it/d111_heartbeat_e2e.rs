@@ -185,7 +185,7 @@ fn ac14_heartbeat_during_slow_tool() {
                 && e.get("heartbeat").and_then(|v| v.as_bool()) == Some(true)
         })
         .collect();
-    assert!(!heartbeats.is_empty(), "應該至少有一個心跳：{stdout}");
+    assert_eq!(heartbeats.len(), 2, "應該恰有兩則心跳：{stdout}");
 
     // 每個心跳的 parent_tool_use_id 都應該指回該次工具呼叫，不含工具參數
     for hb in &heartbeats {

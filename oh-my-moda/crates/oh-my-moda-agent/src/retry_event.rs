@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use std::io::Write as _;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Instant;
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
 
@@ -31,6 +32,8 @@ pub(crate) struct SubagentRetryCtx {
     pub tool_use_id: String,
     /// 所屬 session id。
     pub session_id: String,
+    /// 子代理 `Agent` 呼叫開始時間，用於 `elapsed_time_seconds`。
+    pub started_at: Instant,
     /// 是否已發出過子代理重試事件（用於判斷是否需發出恢復事件）。
     pub retried: Arc<AtomicBool>,
 }
@@ -123,8 +126,7 @@ fn subagent_retry_event(notice: &RetryNotice, ctx: &SubagentRetryCtx) -> Value {
         "tool_use_id": ctx.tool_use_id,
         "tool_name": "Agent",
         "parent_tool_use_id": ctx.parent_tool_use_id,
-        "elapsed_time_seconds": 0,
-        "heartbeat": false,
+        "elapsed_time_seconds": ctx.started_at.elapsed().as_secs(),
         "uuid": uuid::Uuid::new_v4().to_string(),
         "session_id": ctx.session_id,
         "subagent_type": ctx.subagent_type,
@@ -145,8 +147,7 @@ fn subagent_recovered_event(ctx: &SubagentRetryCtx) -> Value {
         "tool_use_id": ctx.tool_use_id,
         "tool_name": "Agent",
         "parent_tool_use_id": ctx.parent_tool_use_id,
-        "elapsed_time_seconds": 0,
-        "heartbeat": false,
+        "elapsed_time_seconds": ctx.started_at.elapsed().as_secs(),
         "uuid": uuid::Uuid::new_v4().to_string(),
         "session_id": ctx.session_id,
     })

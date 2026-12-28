@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 use std::any::Any;
 use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
 use uuid::Uuid;
 use anyhow::{Error, Result};
 
@@ -32,6 +33,10 @@ pub struct AgentTool {
     event_forwarder: Option<Arc<dyn Fn(Value) + Send + Sync>>,
     /// REQ-071: id of the tool_use that triggered this subagent, set before invoke.
     parent_tool_use_id: Arc<Mutex<Option<String>>>,
+    /// D-111：本 turn 內所有 Agent 子代理共用的 `tool_use_id`（`agent_<助手訊息 id>`）。
+    /// 由 `tag_agent_tool_call` 於該 turn 的首個 Agent tool_use 設定，其後續複用，
+    /// 並在下一 turn 重置為 None。
+    agent_group_id: Arc<Mutex<Option<String>>>,
     /// D-285：主 session 互動模式時為 true；子代理的工具呼叫與結果以同一路徑顯示於主 TUI。
     render_events: Arc<std::sync::atomic::AtomicBool>,
     /// 父 agent 的外掛（subagent 沿用其技能）；`None`＝父 agent 沒有 `Skill` 工具。
@@ -60,6 +65,7 @@ impl AgentTool {
             render_events: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             parent_plugins: Mutex::new(Some(Vec::new())),
             parent_mcp: Mutex::new(None),
+            agent_group_id: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -79,6 +85,7 @@ impl AgentTool {
             render_events: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             parent_plugins: Mutex::new(Some(Vec::new())),
             parent_mcp: Mutex::new(None),
+            agent_group_id: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -110,6 +117,17 @@ impl AgentTool {
     /// REQ-071: set the parent_tool_use_id before invoke.
     pub fn set_parent_tool_use_id(&self, id: String) {
         *self.parent_tool_use_id.lock().unwrap() = Some(id);
+    }
+
+    /// D-111：設定本 turn 的 agent_group_id（`agent_<助手訊息 id>`），僅於首次設定，
+    /// 其後續複用；下一 turn 由外部重置為 None。
+    pub(crate) fn set_agent_group_id(&self, id: Option<String>) {
+        *self.agent_group_id.lock().unwrap() = id;
+    }
+
+    /// D-111：agent_group_id 是否尚未設定（None），供外部判斷是否為本 turn 首個 Agent。
+    pub(crate) fn agent_group_id_is_none(&self) -> bool {
+        self.agent_group_id.lock().unwrap().is_none()
     }
 
 }
@@ -405,23 +423,33 @@ impl AgentTool {
         subagent_type: &str,
         subagent_id: &uuid::Uuid,
     ) -> anyhow::Result<serde_json::Value> {
+        let session_id = crate::retry_event::main_session()
+            .or_else(|| exec_agent.event_session_id.clone())
+            .or_else(|| exec_agent.session_id.map(|s| s.to_string()))
+            .unwrap_or_default();
+        // D-111：tool_use_id 為本 turn 共用的 agent_group_id（`agent_<助手訊息 id>`），
+        // 平行子代理共用同一個值；沒有 group_id 時退回以 parent_id 構建。
+        let tool_use_id = self
+            .agent_group_id
+            .lock()
+            .unwrap()
+            .clone()
+            .unwrap_or_else(|| format!("agent_{}", parent_id.clone().unwrap_or_default()));
         let retry_ctx = crate::retry_event::SubagentRetryCtx {
             parent_tool_use_id: parent_id.clone().unwrap_or_default(),
             subagent_type: subagent_type.to_string(),
             agent_id: subagent_id.to_string(),
-            tool_use_id: format!("agent_{}", uuid::Uuid::new_v4()),
-            session_id: String::new(),
+            tool_use_id,
+            session_id,
+            started_at: Instant::now(),
             retried: Arc::new(AtomicBool::new(false)),
         };
+        // D-284：`Box::pin` 固定子代理 future，避免跨 `.await` 移動導致 task_local（SUBAGENT_RETRY）丟失。
         let run = Box::pin(crate::retry_event::subagent_request(
             retry_ctx.clone(),
             exec_agent.run(queued_prompt.to_string(), None),
         ));
         let agent_output = depth::scope_child(crate::tool::worktree_access::state::scope_unit(run)).await?;
-        // 子代理恢復（重試後成功）：送一則不含 `subagent_retry` 的 `tool_progress`，供消費端清除重試提示。重試用盡時不送。
-        if retry_ctx.retried.load(Ordering::Relaxed) {
-            crate::retry_event::emit_subagent_recovered(&retry_ctx);
-        }
 
         Ok(serde_json::json!({
             "output": agent_output,
