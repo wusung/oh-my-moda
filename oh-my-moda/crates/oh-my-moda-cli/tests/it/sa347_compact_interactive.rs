@@ -351,9 +351,14 @@ fn resume_after_compaction_sends_summary_and_not_the_first_turn() {
         wait_screen(&out, "Compacted");
         wait_file_contains(&env, "compact_summary");
     }
+    // `/resume <名稱>` 只依會話名稱查找：把會話紀錄（<id>.json）的 name 設為測試用名稱。
+    let record = find(&env.path("home"), &format!("{SESSION}.json")).expect("session record");
+    let mut value: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&record).unwrap()).unwrap();
+    value["name"] = json!("sa347-resume");
+    std::fs::write(&record, value.to_string()).unwrap();
     let (_child, out, mut master) = env.spawn_with(&[], None, &[]);
     wait_screen(&out, "❯ ");
-    type_line(&mut master, &format!("/resume {SESSION}"));
+    type_line(&mut master, "/resume sa347-resume");
     wait_screen(&out, &format!("Session: {SESSION} (loaded)"));
     type_line(&mut master, "next-question");
     wait_screen(&out, "A2");
