@@ -46,6 +46,7 @@ mod d103_skill_listing;
 mod d103_skill_tool;
 mod d105_classifier_retry;
 mod d106_retry_cli;
+mod d109_fr168_28_preserve;
 mod d113_endpoint_trust;
 mod d114_background;
 mod d114_dialog;

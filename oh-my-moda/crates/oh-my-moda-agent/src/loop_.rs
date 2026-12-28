@@ -206,8 +206,14 @@ impl AgenticLoop {
             let (generation, notice) = self.generate_with_preserved(gen_result)?;
             if generation.tool_calls.is_empty() && !generation.text.trim().is_empty() {
                 if let Some(notice) = notice { match self.handle_preserved_text(&generation, Some(notice), &mut messages, &mut text_continues)? {
-                        (Some(text), _) => return Ok(text),
-                        (None, _) => continue,
+                        Some(text) => {
+                            if self.tool_events_visible() {
+                                // 互動模式：顯示斷線通知，結束回合；通知不寫進對話歷史。
+                                return Ok(format!("{text}\n{notice}"));
+                            }
+                            return Ok(text);
+                        }
+                        None => continue,
                     }}
             }
 
@@ -221,6 +227,13 @@ impl AgenticLoop {
 
             // If the model returned tool calls, we execute them and add the results to the messages.
             if !generation.tool_calls.is_empty() {
+                // FR-168-28：斷線保留的已完成工具會在此執行（恰好 1 次，未完成的不執行）。
+                // 互動模式另外顯示斷線通知，不寫進對話歷史、不影響 -p 的 stdout。
+                if let Some(notice) = notice {
+                    if self.tool_events_visible() {
+                        eprintln!("{notice}");
+                    }
+                }
                 // Add the assistant's message with tool calls
                 self.record_assistant_tool_calls(&mut messages, &generation);
                 self.pending_tool_call_ids = generation.tool_calls.iter().map(|tc| tc.id.clone()).collect();
@@ -307,8 +320,8 @@ impl AgenticLoop {
     }
 
     /// FR-168-28 / A1：處理文字-only 的斷線保留內容。
-    /// 回傳 `Ok((Some(text), notice))` 表示互動模式正常結束（回傳文字，notice 供顯示）；
-    /// `Ok((None, None))` 表示 -p/subagent 需要繼續回合（caller 執行 continue）；
+    /// 回傳 `Ok(Some(text))` 表示互動模式正常結束回合（回傳文字，notice 由呼叫者顯示）；
+    /// `Ok(None)` 表示 -p/subagent 需要繼續回合（caller 執行 continue）；
     /// `Err(e)` 表示續寫次數用完，錯誤中已含最後一段文字與通知。
     fn handle_preserved_text(
         &mut self,
@@ -316,11 +329,12 @@ impl AgenticLoop {
         notice: Option<&'static str>,
         messages: &mut Vec<Generation>,
         text_continues: &mut u32,
-    ) -> Result<(Option<String>, Option<&'static str>), anyhow::Error> {
+    ) -> Result<Option<String>, anyhow::Error> {
         if self.tool_events_visible() {
-            // 互動模式：寫入歷史，顯示通知，正常結束回合，使用者可回覆 continue。
+            // 互動模式：寫入歷史，正常結束回合，使用者可回覆 continue。
+            // 通知由呼叫者顯示（不寫進對話歷史）。
             self.record_assistant(generation);
-            return Ok((Some(generation.text.clone()), notice));
+            return Ok(Some(generation.text.clone()));
         }
         // -p / subagent：自動續寫，最多 3 次（區域變數，每回合歸零）。
         *text_continues += 1;
@@ -334,7 +348,7 @@ impl AgenticLoop {
         self.record_assistant_tool_calls(messages, generation);
         // 加一則請模型接續的使用者訊息，繼續回合
         self.push_user_message(messages, "continue".to_string());
-        Ok((None, None))
+        Ok(None)
     }
 
     /// 建立 spinner、呼叫 `generate_with_fallback`，停止 spinner，回傳結果。

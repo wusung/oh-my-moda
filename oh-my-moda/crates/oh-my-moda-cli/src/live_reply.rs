@@ -74,10 +74,7 @@ pub(crate) fn settle() {
 // `(connection lost; response restarted)`（AC-168-35）。
 pub(crate) fn restart() {
     SKIPPED.store(false, Ordering::SeqCst);
-    bottom_bar::finish_live(|| match live().take() {
-        Some(live) if live.started => "\n(connection lost; response restarted)\n".to_string(),
-        _ => String::new(),
-    });
+    bottom_bar::finish_live(|| "\n(connection lost; response restarted)\n".to_string());
 }
 
 fn push(text: &str) {

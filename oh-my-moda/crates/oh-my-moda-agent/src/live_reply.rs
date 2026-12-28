@@ -49,21 +49,28 @@ pub(crate) fn begin(enabled: bool) {
 
 /// 一個 Anthropic SSE 事件。
 pub(crate) fn observe(enabled: bool, event: &Value) {
-    let Some(ui) = ui(enabled) else { return };
     match event["type"].as_str() {
-        // 重新請求會再開始一則訊息：先前的文字留下，新的回覆另起一則。
-        Some("message_start") => {
-            ui(ReplyEvent::End(None));
-        }
+        // `Restarted` 不受 mute 影響：即使在 run() 期間靜默文字顯示，重新啟動訊息仍必須送到 UI（AC-168-35）。
         Some("_internal_retrying") => {
-            ui(ReplyEvent::Restarted);
-        }
-        Some("content_block_delta") if event["delta"]["type"] == "text_delta" => {
-            if let Some(text) = event["delta"]["text"].as_str() {
-                ui(ReplyEvent::Text(text));
+            if let Some(ui) = UI.get().copied().filter(|_| enabled) {
+                ui(ReplyEvent::Restarted);
             }
         }
-        _ => {}
+        _ => {
+            let Some(ui) = ui(enabled) else { return };
+            match event["type"].as_str() {
+                // 重新請求會再開始一則訊息：先前的文字留下，新的回覆另起一則。
+                Some("message_start") => {
+                    ui(ReplyEvent::End(None));
+                }
+                Some("content_block_delta") if event["delta"]["type"] == "text_delta" => {
+                    if let Some(text) = event["delta"]["text"].as_str() {
+                        ui(ReplyEvent::Text(text));
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 }
 

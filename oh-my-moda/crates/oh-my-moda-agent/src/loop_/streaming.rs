@@ -69,11 +69,15 @@ impl AgenticLoop {
             if !generation.text.is_empty() {
                 callback(generation.text.clone()).await;
             }
-            if let Some(_notice) = notice { if generation.tool_calls.is_empty() && !generation.text.trim().is_empty() {
-                    // 互動模式文字-only：寫入歷史，顯示通知並正常結束回合（A1.5）。
-                    self.record_assistant(&generation);
-                    return Ok(generation.text);
-                }}
+            if let Some(notice) = notice {
+                // 與其他錯誤訊息一致：經 callback 送出（`\x00` 開頭為內部訊號，不當作回覆文字）。
+                callback(format!("\x00NOTICE:{notice}\n")).await;
+            }
+            if generation.tool_calls.is_empty() && !generation.text.trim().is_empty() && notice.is_some() {
+                // 互動模式文字-only：寫入歷史，顯示通知並正常結束回合（A1.5）。
+                self.record_assistant(&generation);
+                return Ok(generation.text);
+            }
             if self.tool_events_visible()
                 && !generation.text.is_empty()
                 && !generation.tool_calls.is_empty()
