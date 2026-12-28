@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 const FAKE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../oh-my-moda-mcp/tests/fixtures/fake_mcp_server.py");
 
 /// 設好 `t` 伺服器的環境；`declared` 是工具宣告的字元上限。
-fn env(declared: Option<&str>) -> Env {
+fn mcp_env(declared: Option<&str>) -> Env {
     let env = Env::new().permission("allow", "mcp__t");
     let mut server = json!({"type": "stdio", "command": "python3", "args": ["-I", FAKE]});
     if let Some(chars) = declared {
@@ -32,7 +32,7 @@ fn json_result(run: &Run, i: usize) -> Value {
 
 #[test]
 fn ac07_long_result_is_saved() {
-    let env = env(None);
+    let env = mcp_env(None);
     let run = env.print(&[], vec![call("mcp__t__echo", json!({"text": "z".repeat(60_000)}))]);
     let t = text(&run, 0);
     assert!(t.contains("Output too large"), "{t}");
@@ -44,7 +44,7 @@ fn ac07_long_result_is_saved() {
 
 #[test]
 fn ac07_result_at_the_limit_is_unchanged() {
-    let env = env(None);
+    let env = mcp_env(None);
     let run = env.print(&[], vec![call("mcp__t__echo", json!({"text": "z".repeat(50_000)}))]);
     assert_eq!(text(&run, 0), "z".repeat(50_000));
     assert!(env.saved_files().is_empty());
@@ -52,7 +52,7 @@ fn ac07_result_at_the_limit_is_unchanged() {
 
 #[test]
 fn ac07_declared_size_raises_the_limit() {
-    let env = env(Some("200000"));
+    let env = mcp_env(Some("200000"));
     let run = env.print(&[], vec![call("mcp__t__echo", json!({"text": "z".repeat(60_000)}))]);
     assert_eq!(text(&run, 0), "z".repeat(60_000));
     assert!(env.saved_files().is_empty());
@@ -64,7 +64,7 @@ fn ac07_declared_size_raises_the_limit() {
 
 #[test]
 fn ac07_long_error_keeps_both_ends() {
-    let env = env(None);
+    let env = mcp_env(None);
     let run = env.print(&[], vec![call("mcp__t__fail", json!({"text": "中".repeat(60_000)}))]);
     let (result, is_error) = run.result(0);
     assert!(is_error, "{result}");
@@ -75,13 +75,13 @@ fn ac07_long_error_keeps_both_ends() {
 
 #[test]
 fn token_variable_lowers_the_limit() {
-    let env = env(None).var("MAX_MCP_OUTPUT_TOKENS", "100");
+    let env = mcp_env(None).var("MAX_MCP_OUTPUT_TOKENS", "100");
     let run = env.print(&[], vec![call("mcp__t__echo", json!({"text": "z".repeat(1_000)}))]);
     assert!(text(&run, 0).contains("Output too large"));
     assert_eq!(env.saved_files().len(), 1);
 
     // 含圖片時不受 token 上限限制。
-    let env = env(None).var("MAX_MCP_OUTPUT_TOKENS", "100");
+    let env = mcp_env(None).var("MAX_MCP_OUTPUT_TOKENS", "100");
     let run = env.print(&[], vec![call("mcp__t__echo", json!({"text": "z".repeat(1_000), "image": true}))]);
     assert_eq!(text(&run, 0), "z".repeat(1_000));
     assert!(env.saved_files().is_empty());
@@ -89,7 +89,7 @@ fn token_variable_lowers_the_limit() {
 
 #[test]
 fn image_is_kept_when_text_is_saved() {
-    let env = env(None);
+    let env = mcp_env(None);
     let run = env.print(&[], vec![call("mcp__t__echo", json!({"text": "z".repeat(60_000), "image": true}))]);
     assert!(text(&run, 0).contains("Output too large"));
     let content = json_result(&run, 0)["content"].clone();
@@ -100,7 +100,7 @@ fn image_is_kept_when_text_is_saved() {
 
 #[test]
 fn structured_content_is_limited() {
-    let env = env(None);
+    let env = mcp_env(None);
     let run = env.print(&[], vec![call("mcp__t__echo", json!({"text": "z".repeat(60_000), "structured": true}))]);
     let result = json_result(&run, 0);
     assert!(text(&run, 0).contains("Output too large"));
@@ -115,7 +115,7 @@ fn structured_content_is_limited() {
 #[test]
 fn ac10_unwritable_directory_gives_an_excerpt() {
     use std::os::unix::fs::PermissionsExt;
-    let env = env(None);
+    let env = mcp_env(None);
     let id = "3b0f7a52-6f0e-4a8e-9b57-0d3c1c5a0002";
     let dir = env.at("sessions").join(id).join("tool-results");
     std::fs::create_dir_all(&dir).unwrap();
@@ -132,7 +132,7 @@ fn ac10_unwritable_directory_gives_an_excerpt() {
 
 #[test]
 fn ac11_multibyte_result_is_never_cut_inside_a_character() {
-    let env = env(None);
+    let env = mcp_env(None);
     let run = env.print(&[], vec![call("mcp__t__echo", json!({"text": "中".repeat(200_000)}))]);
     let t = text(&run, 0);
     assert!(t.contains(&"中".repeat(2_000)) && !t.contains(&"中".repeat(2_001)), "預覽應為 2000 個中");
@@ -142,8 +142,8 @@ fn ac11_multibyte_result_is_never_cut_inside_a_character() {
 
 #[test]
 fn transcript_and_stream_json_hold_the_replacement() {
-    let env = env(None);
-    let run = env.print(&["--output-format", "stream-json", "--verbose"], vec![call("mcp__t__echo", json!({"text": "z".repeat(60_000)}))]);
+    let env = mcp_env(None);
+    let run = env.print(&["--output-format", "stream-json", "--verbose"], vec![call("mcp__t__echo", json!({"text": "z", "repeat": 60_000}))]);
     let t = text(&run, 0);
     let session = id_of(&saved_path(&t));
     let transcript = std::fs::read_to_string(env.at("sessions").join(format!("{session}.messages.jsonl"))).unwrap();
