@@ -275,7 +275,11 @@ fn dir_contains(dir: &std::path::Path, needle: &str) -> bool {
     })
 }
 
-/// 互動模式的 PTY 會話。`out` 累積所有輸出（已去除 CR）。
+use crate::d214_support::Term;
+use crate::d217_support::Sandbox;
+
+/// 互動模式的 PTY 會話（無底部區，終端大小未知）。只給非底部區的測試使用。
+/// `TERM` 明確移除：底部區在 `TERM` 未設或為 `dumb` 時不啟用，本機與 GitHub 結果才一致。
 struct Interactive {
     master: std::fs::File,
     _slave: std::fs::File,
@@ -284,8 +288,7 @@ struct Interactive {
 }
 
 impl Interactive {
-    /// `size` 為 `None` 時終端大小未知（底部區不啟用）；有底部區時傳 `Some((欄, 列))`。
-    fn start(port: u16, home: &std::path::Path, size: Option<(u16, u16)>) -> Self {
+    fn start(port: u16, home: &std::path::Path) -> Self {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
         cmd.current_dir(home)
             .env("HOME", home)
@@ -296,11 +299,12 @@ impl Interactive {
             .env("OMMD_TRUST_WORKSPACE", "1")
             .env("LC_ALL", "C.UTF-8")
             .env("NO_COLOR", "1")
+            .env_remove("TERM")
             .env_remove("OMMD_API_KEY")
             .env_remove("MODA_API_KEY")
             .env_remove("OMMD_SETTINGS_FILE")
-            .args(["--interactive"]); // 不帶位置引數：第一個回合由測試用 pty 輸入送出，避免多送一次請求
-        let (master, slave) = pty::open(size);
+            .args(["--interactive"]); // 不帶位置引數：第一個回合由測試的 pty 輸入送出
+        let (master, slave) = pty::open(None);
         let child = pty::spawn(cmd, &slave);
         let out = Arc::new(Mutex::new(Vec::new()));
         let (mut reader, sink) = (master.try_clone().unwrap(), Arc::clone(&out));
@@ -340,19 +344,31 @@ impl Interactive {
     }
 }
 
-/// 重新啟動訊息必須位於「被放棄的文字」與「新回應」之間，且訊息與新回應各只出現一次。
-/// 被放棄的文字取**最後一次**出現的位置（`rfind`），重繪後的舊文字也必須在訊息之前。
-fn assert_restart_between(s: &Interactive, abandoned: &str, fresh: &str) {
-    const NOTICE: &str = "connection lost; response restarted";
-    s.wait_for(NOTICE);
-    s.wait_for(fresh);
-    let screen = s.screen();
-    let a = screen.rfind(abandoned).unwrap_or_else(|| panic!("被放棄的文字應先顯示：\n{screen}"));
-    let c = screen.find(NOTICE).unwrap();
-    let b = screen.find(fresh).unwrap();
-    assert!(a < c && c < b, "重新啟動訊息應介於兩段文字之間（舊文字最後一次出現也須在訊息之前）：\n{screen}");
-    assert_eq!(screen.matches(NOTICE).count(), 1, "重新啟動訊息應只出現一次：\n{screen}");
-    assert_eq!(screen.matches(fresh).count(), 1, "新回應應只出現一次：\n{screen}");
+const NOTICE: &str = "connection lost; response restarted";
+
+/// 終端模擬後，含 `needle` 的列號（捲動紀錄加畫面）。底部區會重畫同一段文字，
+/// 所以計數要以模擬後的列為準，不以原始位元組為準。
+fn rows_with(lines: &[String], needle: &str) -> Vec<usize> {
+    lines.iter().enumerate().filter(|(_, l)| l.contains(needle)).map(|(i, _)| i).collect()
+}
+
+/// 重新啟動訊息只出現 1 列，位於「被放棄的文字」最後一列之後、「新回應」之前；
+/// 新回應只出現 1 列。
+fn assert_restart_on_screen(term: &Term, abandoned: &str, fresh: &str) {
+    term.wait("重新啟動訊息", |s| s.all().iter().any(|l| l.contains(NOTICE)));
+    term.wait_done(1);
+    let lines = term.screen().all();
+    let dump = lines.join("\n");
+    let notice = rows_with(&lines, NOTICE);
+    let fresh_rows = rows_with(&lines, fresh);
+    let old = rows_with(&lines, abandoned);
+    assert_eq!(notice.len(), 1, "重新啟動訊息應只有 1 列：\n{dump}");
+    assert_eq!(fresh_rows.len(), 1, "新回應應只有 1 列：\n{dump}");
+    let last_old = *old.last().unwrap_or_else(|| panic!("被放棄的文字應先顯示：\n{dump}"));
+    assert!(
+        last_old < notice[0] && notice[0] < fresh_rows[0],
+        "重新啟動訊息應介於舊文字（最後一列）與新回應之間：\n{dump}"
+    );
 }
 
 /// AC-168-36（`-p` text）：重送後 stdout 與只收到第二次回應時逐位元相同（不 trim）。
@@ -555,60 +571,56 @@ fn ac37_preserve_completed_tool_only_stream_json() {
     assert_eq!(tool_results.len(), 1, "第二個請求應含 id1 的 tool_result：{second}");
 }
 
-/// AC-168-35（互動模式，短文字）：重送時印 `(connection lost; response restarted)`，
+/// AC-168-35（互動模式，短文字，底部區）：重送時印 `(connection lost; response restarted)`，
 /// 舊文字與新回應之間有重新啟動訊息，新回應只出現一次。
 #[test]
 fn ac35_interactive_restarted_then_restarted() {
     let stub = SseDisconnectThenOk::start(false);
-    let home = tempfile::tempdir().unwrap();
-    let mut s = Interactive::start(stub.port, home.path(), Some((120, 40)));
-    s.send("hi\r");
-    assert_restart_between(&s, "partial text", "text B");
+    let sb = Sandbox::new();
+    let mut term = Term::start(&sb, stub.port, (120, 40), &[]);
+    term.send("hi\r");
+    assert_restart_on_screen(&term, "partial text", "text B");
     let sent = stub.requests();
     assert_eq!(sent, 2, "互動模式應共送 2 個請求，實際 {sent}");
-    s.exit();
 }
 
-/// AC-168-35（互動模式，長文字）：部分文字超過畫面高度（畫面 40 列，文字 60 行）後斷線，重送後舊文字的
-/// 開頭不得與新回應連續，中間必須有重新啟動訊息。
+/// AC-168-35（互動模式，長文字，底部區）：部分文字超過畫面高度（畫面 40 列，文字 60 行）後斷線，
+/// 重送後舊文字的最後一列不得與新回應連續，中間必須有重新啟動訊息。
 #[test]
 fn ac35_long_partial_restarted_not_continuous() {
     let long: String = (1..=60).map(|i| format!("L{i:02}")).collect::<Vec<_>>().join("\\n");
     let stub = SseDisconnectThenOk::with_first_events(vec![message_start_ev(), block_start_text(), text_delta(&long)]);
-    let home = tempfile::tempdir().unwrap();
-    let mut s = Interactive::start(stub.port, home.path(), Some((120, 40)));
-    s.send("hi\r");
-    assert_restart_between(&s, "L01", "text B");
+    let sb = Sandbox::new();
+    let mut term = Term::start(&sb, stub.port, (120, 40), &[]);
+    term.send("hi\r");
+    assert_restart_on_screen(&term, "L01", "text B");
     let sent = stub.requests();
     assert_eq!(sent, 2, "互動模式應共送 2 個請求，實際 {sent}");
-    s.exit();
 }
 
-/// AC-168-38（互動模式，pty）：完成一個文字區塊後斷線 → 文字與通知各出現一次、
+/// AC-168-38（互動模式，pty，底部區）：完成一個文字區塊後斷線 → 文字與通知各出現一次、
 /// 回到輸入列；再送出 `continue`，該請求的歷史中助理文字的角色為 `assistant`。
 #[test]
 fn ac38_interactive_continue_assistant_role() {
     let stub = SseDisconnectThenOk::start(true); // 第一次斷線（區塊已完成），第二次成功
-    let home = tempfile::tempdir().unwrap();
-    let mut s = Interactive::start(stub.port, home.path(), Some((120, 40)));
-    s.send("hi\r");
-    s.wait_for("partial text");
-    s.wait_for("Connection lost mid-response");
-    let s1 = s.screen();
-    let count_partial_1 = s1.matches("partial text").count();
-    assert_eq!(count_partial_1, 1, "partial text 應只出現一次，實際 {count_partial_1}");
-    let count_conn_1 = s1.matches("Connection lost mid-response").count();
-    assert_eq!(count_conn_1, 1, "通知應只出現一次，實際 {count_conn_1}");
-    // 再送出 continue（第二次請求），應回到輸入列並顯示 text B。
-    s.send("continue\r");
-    s.wait_for("text B");
-    s.wait_for("❯ ");
-    let s2 = s.screen();
-    let count_partial = s2.matches("partial text").count();
-    assert_eq!(count_partial, 1, "partial text 應只出現一次，實際 {count_partial}");
-    let count_conn = s2.matches("Connection lost mid-response").count();
-    assert_eq!(count_conn, 1, "通知應只出現一次，實際 {count_conn}");
-    assert!(s2.contains("text B"), "第二次成功後應顯示 text B：\n{s2}");
+    let sb = Sandbox::new();
+    let mut term = Term::start(&sb, stub.port, (120, 40), &[]);
+    term.send("hi\r");
+    term.wait_done(1);
+    let s1 = term.screen().all();
+    let partial_1 = rows_with(&s1, "partial text").len();
+    assert_eq!(partial_1, 1, "partial text 應只有 1 列，實際 {partial_1}");
+    let conn_1 = rows_with(&s1, "Connection lost mid-response").len();
+    assert_eq!(conn_1, 1, "通知應只有 1 列，實際 {conn_1}");
+    // 再送出 continue（第二次請求），回合完成後回到輸入列並顯示 text B。
+    term.send("continue\r");
+    term.wait_done(2);
+    let s2 = term.screen().all();
+    let partial = rows_with(&s2, "partial text").len();
+    assert_eq!(partial, 1, "partial text 應只有 1 列，實際 {partial}");
+    let conn = rows_with(&s2, "Connection lost mid-response").len();
+    assert_eq!(conn, 1, "通知應只有 1 列，實際 {conn}");
+    assert!(s2.iter().any(|l| l.contains("text B")), "第二次成功後應顯示 text B：\n{}", s2.join("\n"));
     let sent = stub.requests();
     assert_eq!(sent, 2, "應共送 2 個請求（原請求＋continue 續寫），實際 {sent}");
     let bodies = stub.bodies();
@@ -623,8 +635,8 @@ fn ac38_interactive_continue_assistant_role() {
         messages.iter().any(|m| m["role"] == "user" && m.to_string().contains("continue")),
         "第二個請求應含使用者的 continue：{second}"
     );
-    s.exit();
 }
+
 
 /// 紅線：PartialText 重送後，被放棄的文字不在下一個請求與 session 檔中（AC-168-34）。
 #[test]
@@ -650,7 +662,7 @@ fn ac_redline_abandoned_text_not_in_next_request() {
 fn ac35_plain_terminal_no_abandoned_text_on_screen() {
     let stub = SseDisconnectThenOk::start(false);
     let home = tempfile::tempdir().unwrap();
-    let mut s = Interactive::start(stub.port, home.path(), None);
+    let mut s = Interactive::start(stub.port, home.path());
     s.send("hi\r");
     s.wait_for("text B");
     s.wait_for("❯ ");
