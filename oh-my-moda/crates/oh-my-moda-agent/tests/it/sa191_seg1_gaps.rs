@@ -2,31 +2,28 @@
 //!
 //! 第 1 段的背景任務註冊表屬於整個行程，並行會互相停掉，因此每個測試第一行
 //! 都寫 `crate::isolated::isolated!();`。不送任何真實訊號給系統行程（G7 原則）。
+//!
+//! G4、G5、G6 的 cli 端測試（--tools Read、-p、SIGTERM 離開）放在
+//! `oh-my-moda-cli/tests/it/sa191_seg1_gaps.rs`；G2 沙箱測試亦同。
 
 #![cfg(unix)]
 
 use async_trait::async_trait;
 use futures::Stream;
-use oh_my_moda_agent::agent::AgenticLoop;
+use oh_my_moda_agent::AgenticLoop;
+use oh_my_moda_agent::plan_mode::PlanModeState;
 use oh_my_moda_agent::tool::bash::tasks;
-use oh_my_moda_agent::tool::{BashTool, ReadTool, Tool};
+use oh_my_moda_agent::tool::{BashTool, Tool};
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use oh_my_moda_model::traits::{Generation, GenerationChunk, Model, ToolCall};
 use libc;
+use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tokio::io::AsyncReadExt as _;
-
-fn background_tool(tmp: &std::path::Path) -> BashTool {
-    BashTool::new()
-        .with_tasks_dir(tmp.path().to_path_buf())
-        .with_unattended(true)
-        .with_text_prompt(true)
-}
 
 /// 讀輸出檔的第一行（行程編號），最多等待 `wait`。
 async fn first_line(output_file: &Path, wait: Duration) -> String {
@@ -45,11 +42,18 @@ async fn first_line(output_file: &Path, wait: Duration) -> String {
     String::new()
 }
 
+fn make_tool(dir: &std::path::Path) -> BashTool {
+    BashTool::new()
+        .with_tasks_dir(dir.to_path_buf())
+        .with_unattended(true)
+        .with_text_prompt(true)
+}
+
+/// G3：輸出超過上限時停止命令，停止原因為輸出超限。用 with_output_limit 設小上限，
+// 不真的寫 1 GiB；驗證行程停止、輸出檔小於 1 MB、註冊表停止原因為 OutputLimit。
 #[tokio::test]
-async fn background_output_limit_stops_and_reports() {
+async fn background_output_limit_stops_command() {
     crate::isolated::isolated!();
-    // G3：輸出超過上限時停止命令，停止原因為輸出超限。用 with_output_limit 設小上限，
-    // 不真的寫 1 GiB；驗證行程停止且註冊表原因為 OutputLimit，訊息含 output exceeded。
     let tmp = tempfile::tempdir().unwrap();
     let tool = BashTool::new()
         .with_tasks_dir(tmp.path().to_path_buf())
@@ -92,36 +96,61 @@ async fn background_output_limit_stops_and_reports() {
         "輸出檔應被上限截斷，實際 {size} bytes"
     );
 
-    // 註冊表中該任務的停止原因應為 OutputLimit（訊息含 output exceeded）。
+    // 註冊表中該任務的停止原因文字應為「輸出超過 1 GiB 上限，已停止命令」。
     let mut found = false;
     let start = Instant::now();
     while Instant::now() - start < Duration::from_secs(5) {
-        if let Some(entry) = tasks::list().iter().find(|e| e.task_id == task_id) {
-            if matches!(entry.stop_reason, Some(oh_my_moda_agent::tool::bash::tasks::StopReason::OutputLimit)) {
+        if let Some(reason) = tasks::stop_reason_text(task_id) {
+            if reason.contains("輸出超過") {
                 found = true;
                 break;
             }
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    assert!(found, "註冊表中 {task_id} 的停止原因應為 OutputLimit");
+    assert!(found, "註冊表中 {task_id} 的停止原因應為 OutputLimit，實際未出現");
 }
 
+/// G3 補：模型參數帶 `output_limit_bytes` 時沒有作用（上限不從模型參數讀）。
+// 傳 1024，輸出約 10 KB 的命令仍正常結束。
 #[tokio::test]
-async fn stop_all_with_no_tasks_returns_quickly() {
+async fn background_output_limit_ignores_model_param() {
     crate::isolated::isolated!();
-    // G6：沒有背景任務時，stop_all 應在 1 秒內返回（不掛起、不送訊號到無關行程）。
+    let tmp = tempfile::tempdir().unwrap();
+    let tool = BashTool::new()
+        .with_tasks_dir(tmp.path().to_path_buf())
+        .with_unattended(true)
+        .with_text_prompt(true);
+
+    let result = tool
+        .invoke(json!({
+            "command": "echo $$; head -c 10000 /dev/zero | tr '\\0' 'x'; echo done",
+            "run_in_background": true,
+            "timeout": 60000,
+            "output_limit_bytes": 1024,
+        }))
+        .await;
+    assert!(result.is_ok(), "expected ok, got {result:?}");
+    let value = result.unwrap();
+    let output_file = value.get("output_file").and_then(|v| v.as_str()).expect("output_file 缺失");
+
+    // 命令應正常完成，輸出檔含 done（模型參數的 output_limit_bytes 沒作用）。
     let start = Instant::now();
-    tasks::stop_all().await;
-    let elapsed = start.elapsed();
-    assert!(
-        elapsed < Duration::from_secs(1),
-        "stop_all 無任務時應在 1 秒內返回，實際 {elapsed:?}"
-    );
+    let mut ok = false;
+    while Instant::now() - start < Duration::from_secs(10) {
+        if let Ok(content) = fs::read_to_string(Path::new(output_file)) {
+            if content.contains("done\n") {
+                ok = true;
+                break;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(ok, "模型參數 output_limit_bytes 不得阻止正常輸出，輸出檔應含 done");
 }
 
-/// G1：deny 規則、plan 模式、PreToolUse 拒絕時，run_in_background 不執行、不登記背景任務。
-//! 以 mark 檔是否建立為「命令是否執行」的證（不依賴 task 內部狀態）。
+/// G1（deny）：deny 規則下 run_in_background 不執行、不登記背景任務，
+// 且送回模型的 tool_result 為錯誤、不含 task_id。
 #[tokio::test]
 async fn background_denied_not_executed() {
     crate::isolated::isolated!();
@@ -174,7 +203,7 @@ async fn background_denied_not_executed() {
     }
 
     let mut tools: HashMap<String, Arc<dyn Tool>> = HashMap::new();
-    tools.insert("bash".to_string(), Arc::new(BashTool::new().with_tasks_dir(dir.path().to_path_buf())));
+    tools.insert("bash".to_string(), Arc::new(make_tool(dir.path())));
     let model = Arc::new(DenyModel { mark: mark_s, calls: calls2 });
     let mut settings = Settings::default();
     settings.permissions.mode = PermissionMode::BypassPermissions;
@@ -182,97 +211,58 @@ async fn background_denied_not_executed() {
     settings.permissions.prompts = PermissionPrompts::Auto;
     let mut loop_ = AgenticLoop::new(model, tools, Arc::new(settings));
     loop_.render_tool_events = false;
+    let tool_results: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+    let tr2 = Arc::clone(&tool_results);
+    loop_.event_sink = Some(Box::new(move |ev: Value| {
+        if ev["type"] == "user"
+            && ev["message"]["content"][0]["type"] == "tool_result"
+        {
+            tr2.lock().unwrap().push(ev["message"]["content"][0].clone());
+        }
+    }));
     loop_.run("go".into(), None).await.expect("loop must continue after denial");
 
+    // 再等 1 秒，確認背景命令沒有延遲建立 mark 檔。
+    tokio::time::sleep(Duration::from_secs(1)).await;
     assert!(
         !mark.exists(),
         "deny 規則下 run_in_background 不得建立 mark 檔（命令未執行）"
     );
-}
-
-/// G4：`--tools Read` 時，送給模型的工具清單沒有 Bash。
-#[tokio::test]
-async fn tools_read_excludes_bash() {
-    crate::isolated::isolated!();
-    let captured = Arc::new(Mutex::new(Option::<Vec<Value>>::None));
-    let captured2 = Arc::clone(&captured);
-    struct ReadOnlyModel {
-        captured: Arc<Mutex<Option<Vec<Value>>>>,
-    }
-    #[async_trait]
-    impl Model for ReadOnlyModel {
-        async fn generate(
-            &self,
-            _p: &str,
-            tools: Option<Vec<Value>>,
-        ) -> anyhow::Result<Generation> {
-            *self.captured.lock().unwrap() = tools;
-            Ok(Generation {
-                thinking: Vec::new(),
-                usage: None,
-                text: "done".into(),
-                tool_calls: Vec::new(),
-            })
-        }
-        async fn stream(
-            &self,
-            _p: &str,
-            _t: Option<Vec<Value>>,
-        ) -> anyhow::Result<Pin<Box<dyn Stream<Item = anyhow::Result<GenerationChunk>> + Send>>> {
-            Ok(Box::pin(futures::stream::empty()))
-        }
-    }
-
-    let mut tools: HashMap<String, Arc<dyn Tool>> = HashMap::new();
-    tools.insert("read".to_string(), Arc::new(ReadTool::new()));
-    let model = Arc::new(ReadOnlyModel { captured: captured2 });
-    let settings = Settings::default();
-    let mut loop_ = AgenticLoop::new(model, tools, Arc::new(settings));
-    loop_.render_tool_events = false;
-    loop_.run("go".into(), None).await.expect("loop run");
-
-    let tools_arg = captured.lock().unwrap().clone().expect("model 應被呼叫並傳入工具清單");
-    let names: Vec<String> = tools_arg
-        .iter()
-        .filter_map(|v| v.get("name").and_then(|n| n.as_str()).map(|s| s.to_string()))
-        .collect();
+    let results = tool_results.lock().unwrap().clone();
     assert!(
-        !names.iter().any(|n| n == "bash"),
-        "--tools Read 時工具清單不得含 Bash，實際: {names:?}"
+        !results.is_empty(),
+        "deny 應產生一筆 tool_result 事件，實際: {results:?}"
+    );
+    let r = &results[0];
+    assert_eq!(r["is_error"], json!(true), "denied tool_result 應標 is_error：{r:?}");
+    assert!(
+        !r["content"].to_string().contains("task_id"),
+        "denied tool_result 不得含 task_id：{r:?}"
     );
 }
 
-/// G2：沙箱啟用時，背景命令不能寫到沙箱外；環境不支援時略過。
+/// G1（plan mode）：plan 模式下 run_in_background 不執行。
 #[tokio::test]
-async fn background_sandbox_blocks_write_outside() {
+async fn background_plan_mode_not_executed() {
     crate::isolated::isolated!();
-    let availability = oh_my_moda_agent::tool::sandbox::availability::get();
-    match availability.bwrap() {
-        Some(_) => {}
-        None => {
-            eprintln!("G2 skip：沙箱不可用（{:?}）", availability);
-            return;
-        }
-    }
-
     let dir = tempfile::tempdir().unwrap();
-    let outside = dir.path().join("outside_mark");
-    let outside_s = outside.to_string_lossy().to_string();
+    let mark = dir.path().join("should_not_exist_plan");
+    let mark_s = mark.to_string_lossy().to_string();
 
-    let calls = Arc::new(Mutex::new(Vec::<String>::new()));
+    let calls = Arc::new(Mutex::new(0usize));
     let calls2 = Arc::clone(&calls);
-    struct OutsideModel {
+    struct PlanModel {
         mark: String,
-        calls: Arc<Mutex<Vec<String>>>,
+        calls: Arc<Mutex<usize>>,
     }
     #[async_trait]
-    impl Model for OutsideModel {
+    impl Model for PlanModel {
         async fn generate(
             &self,
             _p: &str,
             _t: Option<Vec<Value>>,
         ) -> anyhow::Result<Generation> {
-            self.calls.lock().unwrap().push("called".into());
+            *self.calls.lock().unwrap() += 1;
             Ok(Generation {
                 thinking: Vec::new(),
                 usage: None,
@@ -281,7 +271,7 @@ async fn background_sandbox_blocks_write_outside() {
                     id: "c1".into(),
                     name: "bash".into(),
                     args: json!({
-                        "command": format!("echo x > {}", self.mark),
+                        "command": format!("touch {}", self.mark),
                         "run_in_background": true,
                     }),
                 }],
@@ -289,10 +279,10 @@ async fn background_sandbox_blocks_write_outside() {
         }
         async fn stream(
             &self,
-            _p: &str,
-            _t: Option<Vec<Value>>,
+            p: &str,
+            t: Option<Vec<Value>>,
         ) -> anyhow::Result<Pin<Box<dyn Stream<Item = anyhow::Result<GenerationChunk>> + Send>>> {
-            let g = self.generate(_p, _t).await?;
+            let g = self.generate(p, t).await?;
             Ok(Box::pin(futures::stream::once(async move {
                 Ok(GenerationChunk {
                     thinking: None,
@@ -304,22 +294,37 @@ async fn background_sandbox_blocks_write_outside() {
     }
 
     let mut tools: HashMap<String, Arc<dyn Tool>> = HashMap::new();
-    tools.insert("bash".to_string(), Arc::new(BashTool::new().with_tasks_dir(dir.path().to_path_buf())));
-    let model = Arc::new(OutsideModel { mark: outside_s, calls: calls2 });
+    tools.insert("bash".to_string(), Arc::new(make_tool(dir.path())));
+    let model = Arc::new(PlanModel { mark: mark_s, calls: calls2 });
     let mut settings = Settings::default();
     settings.permissions.mode = PermissionMode::BypassPermissions;
     settings.permissions.prompts = PermissionPrompts::Auto;
-    let mut loop_ = AgenticLoop::new(model, tools, Arc::new(settings));
+    let mut loop_ = AgenticLoop::new(model.clone(), tools, Arc::new(settings));
+    loop_.plan_mode = PlanModeState::new(PermissionMode::Plan);
     loop_.render_tool_events = false;
-    loop_.run("go".into(), None).await.expect("loop run");
+    loop_.run("go".into(), None).await.expect("loop must continue after plan denial");
 
+    tokio::time::sleep(Duration::from_secs(1)).await;
     assert!(
-        !outside.exists(),
-        "沙箱內的背景命令不得寫到沙箱外，實際 mark 已建立：{outside:?}"
+        !mark.exists(),
+        "plan 模式下 run_in_background 不得建立 mark 檔（命令未執行）"
     );
 }
 
-/// G5：`-p` 文字模式背景 `sleep 3`，工具立即回傳（回答先出現），行程約 3 秒後結束。
+#[tokio::test]
+async fn stop_all_with_no_tasks_returns_quickly() {
+    crate::isolated::isolated!();
+    // G6：沒有背景任務時，stop_all 應在 1 秒內返回（不掛起、不送訊號到無關行程）。
+    let start = Instant::now();
+    tasks::stop_all().await;
+    let elapsed = start.elapsed();
+    assert!(
+        elapsed < Duration::from_secs(1),
+        "stop_all 無任務時應在 1 秒內返回，實際 {elapsed:?}"
+    );
+}
+
+/// G5（agent 層，-p 文字模式背景 sleep 3 立即回傳）。
 #[tokio::test]
 async fn background_text_prompt_returns_immediately() {
     crate::isolated::isolated!();

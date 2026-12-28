@@ -52,7 +52,7 @@ pub(crate) enum Starter {
 
 /// 任務狀態。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Status {
+pub(crate) enum Status {
     Running,
     /// 已送停止訊號，等待行程結束後確定為 Stopped（lead 督導 A-1）。
     Stopping,
@@ -62,7 +62,7 @@ pub enum Status {
 
 /// 停止原因（lead 督導 A-5：不以字串比對判斷訊息內容）。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum StopReason {
+pub(crate) enum StopReason {
     /// 到達背景時限（lead 裁決 6 原文）。
     Timeout,
     /// 輸出超過 1 GiB 上限。
@@ -101,7 +101,7 @@ impl StopReason {
 
 /// 註冊表的一筆。
 #[derive(Debug, Clone)]
-pub struct Entry {
+pub(crate) struct Entry {
     pub task_id: String,
     /// 命令所在行程群組 id（spawn 時取得，停止時送訊號用）。
     pub pgid: u32,
@@ -170,9 +170,19 @@ pub(crate) fn make_task_id() -> String {
 }
 
 /// 列出所有任務（只讀，不可刪除；lead 督導 A-2）。
-pub fn list() -> Vec<Entry> {
+pub(crate) fn list() -> Vec<Entry> {
     let tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
     tasks.clone()
+}
+
+/// 回傳該任務的停止原因文字（`reason_str()`），供跨 crate 測試比對（doc hidden）。
+#[doc(hidden)]
+pub fn stop_reason_text(task_id: &str) -> Option<&'static str> {
+    let tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
+    tasks
+        .iter()
+        .find(|e| e.task_id == task_id)
+        .and_then(|e| e.stop_reason.as_ref().map(|r| r.reason_str()))
 }
 
 /// 在 `dir` 內啟動且還在執行的任務（供 `background::running_in` 合併查詢）。
