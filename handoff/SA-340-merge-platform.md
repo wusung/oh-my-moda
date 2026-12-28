@@ -69,3 +69,5 @@ ccd772391 SA-340: 修正 lead 審查三點（managed-only 信任、preset 型別
 統計：22 個檔案，+1646／-45（crates +1575／-43）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #946 c04196f0bf2a96add8d78c74479eeb7e090dd417（pr_merge.py）
