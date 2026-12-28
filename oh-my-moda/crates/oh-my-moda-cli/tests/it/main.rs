@@ -284,6 +284,7 @@ mod sa321_symlink_rules;
 mod sa323_bash_file_rules;
 mod sa323_hook_order;
 mod sa323_subagent;
+mod sa333_readonly_git;
 mod sa341_hook_type_warnings;
 mod sa341_http_hook;
 mod sa351_mcp_instructions;
