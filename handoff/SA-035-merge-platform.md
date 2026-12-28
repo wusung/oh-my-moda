@@ -75,3 +75,5 @@ Review 判定依 REQ-035 AC：
 - --safe-mode 整個忽略 --agents（AC-035-19，六處呼叫點皆略過）。
 - --agents-file 為 ommd 過渡期別名（非 CC 選項），使用時 stderr 印一次 deprecation（OQ-1 PM 裁決 B），下一個 minor 移除。
 - NFR-035-01 純本地不發網路請求；NFR-035-02 錯誤僅寫 stderr，-p stdout 不混入錯誤。
+
+**已合入：** PR #924 b7d10d8f8a097ad8aceb0e209054232c9c6a460d（pr_merge.py）
