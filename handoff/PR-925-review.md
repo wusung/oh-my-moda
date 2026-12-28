@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-925-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 9e74a01919372beb534e07472dfe6ddc73f52567
+**Review：** PASS
+
+檢查摘要：兩 commit（3a6f4bada、9e74a0191）共 7 檔、358 行新增／2 行刪除，皆為 scripts/ 與 .claude/skills/oh-my-moda-workflow/reference/ 的流程防護改動，未碰 crates/ 程式碼、無資源／策略面路徑（故 PASS 後由 platform 以 merge commit 合入，不需使用者 GitHub 合併）、無備份暫存檔、無衝突標記、無憑證痕跡，與 checks.md 自動檢查一致。
+
+wt_in_use.py 契約為 rc 0＝被佔用、rc 1＝可用，三處呼叫端（herdr-prompt-guard.sh tab create、swe-fix-start.sh 取號前）皆依此解讀：rc 0 時 tab create 被 deny、swe-fix-start 輸出 SWE-FIX SKIP 原因並以 0 結束；與 roles.md §2「worktree 佔用檢查」、automation.md 規則 10 述說一致。由 swe-ommd 佔用時，swe_fix_notify_ommd.py 以 .pump/.swe-fix-ommd-notified-<id> 去重，將退回檔送到其 pane（一次一份）。新增 scripts/tests/test_wt_in_use.py 覆蓋五種佔用／可用情況。改動達成兩 commit 宣稱目的：防止 swe-fix-start 重開 swe-ommd 佔用的 worktree，並以 tab create hook 同步擋住 lead 手動開 tab 指向佔用中的 worktree。
+
+**備註：**
+- herdr-prompt-guard.sh 註解寫「錯誤時 fail-closed」，但 wt_in_use.py 非預期崩潰（rc 非 0/1，如 argparse 錯誤 rc=2）會被當作可用放行，與「fail-closed」註解不符；實務上 wt_in_use.py 對子行程與檔案錯誤已兜底，屬極小風險，建議 coordinator 後續改註解或補 crash 擋下，不列為 FAIL。
+- test_wt_in_use.py 註解「main() 呼叫 sys.exit，需捕捉」與實作不符（main() 僅回傳整碼，sys.exit 僅在 __main__ 呼叫），測試邏輯本身不受影響，僅為文件筆記誤植，不列為 FAIL。
