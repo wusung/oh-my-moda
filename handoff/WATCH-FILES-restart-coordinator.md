@@ -21,3 +21,16 @@
 lead 沒有終止程序，也沒有修改腳本。
 
 ## Reply
+
+1. **重啟 watch-files.sh（已完成）。** 舊 PID 2816468/2820286（Dec 25 16:41，舊 CAP=4）已終止，新 PID 2690717（PPID 2690710）於 2026-12-28 06:46:23 啟動，載入新版代碼（含 throttle-check），CAP 讀到 2（自動 2-4，限流中）。
+   `ps -o pid,ppid,lstart,cmd`：`2690717 2690710 Mon Dec 28 06:46:23 2026 bash scripts/watch-files.sh`
+
+2. **watch-files.sh 加入限流檢查（PR #912，已 PR PASS，等平台合併）。** backlog 路由在 `lead_msg` 之前呼叫 `swe_cap.py throttle-check "$CAP"`；限流中（rc=0）只記 log `backlog 更新：NIM 限流中（CAP=2），不推 lead，只記 log`，不推 lead。
+
+3. **work_audit.py 加入 QUEUED 邏輯（PR #912，同上）。** backlog Pending 段在限流中時全部標 `QUEUED`，附註「限流中，依使用者 2026-12-27 決定不派新 swe 單」；非限流時保持 `i >= free` 排隊判定。
+
+4. **CI 與 Review。** PR #912（head fb724b4520eaadd2e2ed8d0cdb0bb9944ad4fd9a，https://github.com/wusung/oh-my-moda/pull/912）：build-test pass、lint pass、scripts-e2e pass、fmt pass、deps pass、windows-build pass、changes pass；review 判定 PASS（handoff/PR-912-review.md，2026-12-28 07:28）。平台尚未合併（合併只由 platform 執行 pr-merge.sh，非 coordinator 權限）。
+
+5. **合併後動作。** PR #912 合入 main 後，需再重啟一次 watch-files.sh 以載入 main 最新代碼；SA-019/SA-022 限流期間不派，限流解除後先接續 D-192 → SA-191 → SA-035 → D-097 → D-104，這兩項（Medium）排在後面。
+
+**Done：** PR #912 https://github.com/wusung/oh-my-moda/pull/912 fb724b4520eaadd2e2ed8d0cdb0bb9944ad4fd9a（watch-files 與 work_audit 加入 NIM 限流檢查，已 Review PASS，CI 全部 pass，等 platform 合併後再重啟 watch-files.sh）
