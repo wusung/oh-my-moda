@@ -421,9 +421,10 @@ impl AgentTool {
         // SA-191：with_subagent_starter 讓子代理啟動的背景任務登記為 Starter::Subagent；
         // SubagentRunGuard Drop 時停止其背景任務，主對話的不受影響（lead 督導 B-7、T4）。
         let _guard = SubagentRunGuard::new(*subagent_id);
+        let child = Box::pin(exec_agent.run(queued_prompt.to_string(), None));
         let run = Box::pin(tasks::with_subagent_starter(*subagent_id, crate::retry_event::subagent_request(
             retry_ctx.clone(),
-            exec_agent.run(queued_prompt.to_string(), None),
+            child,
         )));
         let agent_output = depth::scope_child(crate::tool::worktree_access::state::scope_unit(run)).await?;
         // 子代理恢復（重試後成功）：送一則不含 `subagent_retry` 的 `tool_progress`，供消費端清除重試提示。重試用盡時不送。

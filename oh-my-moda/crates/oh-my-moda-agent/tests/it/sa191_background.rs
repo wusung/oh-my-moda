@@ -19,7 +19,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 use tokio::io::AsyncReadExt as _;
-use libc;
 
 fn background_tool(tmp: &std::path::Path) -> BashTool {
     BashTool::new()
