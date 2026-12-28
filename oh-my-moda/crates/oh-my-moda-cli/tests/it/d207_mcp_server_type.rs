@@ -12,6 +12,7 @@ use crate::d184_support;
 const KINDS: [(&str, Option<&str>, &str); 3] =
     [("untyped", None, "stdio"), ("typed", Some("stdio"), "stdio"), ("web", Some("http"), "http")];
 const ASK: &str = "選擇 [y/a/N]: ";
+/// 批次 1a 之後 `http` 型已可連線；只有 `sse` 型仍回報未支援。
 const NO_HTTP: &str = "HTTP MCP transport not yet supported";
 
 fn sandbox() -> Sandbox {
@@ -98,7 +99,7 @@ fn n1_command_rules_apply_when_a_url_is_also_set() {
         sb.user(all.clone());
         let (ran, text) = session(&sb, tui, &[]);
         assert_eq!(ran, ["plain"], "互動={tui}：{text}");
-        assert!(text.contains("'web'") && text.contains(NO_HTTP), "http 型沒有被規則擋下，照常回報未支援：{text}");
+        assert!(text.contains("'web'") && !text.contains(NO_HTTP), "http 型沒有被規則擋下，照常以 HTTP 連線：{text}");
         assert!(!text.contains("'untyped'") && !text.contains("'typed'"), "{text}");
     }
     let sb = sandbox();
@@ -143,7 +144,7 @@ fn n3_only_the_fields_of_the_type_are_used() {
         sb.user(servers(&remote));
         let (ran, text) = session(&sb, tui, &[]);
         assert_eq!(ran, ["untyped", "typed", "plain"], "互動={tui}：{text}");
-        assert!(text.contains("'web'") && text.contains(NO_HTTP), "{text}");
+        assert!(text.contains("'web'") && !text.contains(NO_HTTP), "{text}");
     }
     assert!(remote.take().is_empty(), "stdio 伺服器不得連線到 url");
 }
