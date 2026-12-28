@@ -113,6 +113,21 @@ fn other_errors_skip_only_the_failing_entry() {
     assert!(loaded.problems.iter().all(|p| p.skipped));
 }
 
+/// 格式正確的 PermissionRequest（不支援的守門事件）：只警告不保留；同檔的 Stop 照常載入（SA-348 lead 補測）。
+#[test]
+fn well_formed_permission_request_is_warned_and_dropped() {
+    let hooks = json!({"hooks": {
+        "PermissionRequest": [{"hooks": [{"command": "p"}]}],
+        "Stop": [{"hooks": [{"command": "s"}]}],
+    }})
+    .to_string();
+    let (_tmp, root) = plugin(&[("hooks/hooks.json", hooks)]);
+    let loaded = load(&root).unwrap();
+    assert_eq!(list(&loaded), ["hooks/hooks.json|Stop|*|s"]);
+    assert_eq!(loaded.problems.len(), 1, "{:?}", loaded.problems);
+    assert!(loaded.problems[0].reason.contains("目前不支援"), "{:?}", loaded.problems);
+}
+
 #[test]
 fn broken_default_file_is_skipped_and_manifest_still_loads() {
     let manifest = json!({"hooks": {"Stop": [{"hooks": [{"command": "m"}]}]}}).to_string();

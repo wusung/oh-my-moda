@@ -197,8 +197,9 @@ impl Loader {
         let mut kept = Vec::new();
         for (h, hook) in hooks.iter().enumerate() {
             // FR-311-13：不支援的類型只略過該筆（不回顯類型名稱，NFR-153-06）。
+            // 守門事件的類型錯誤整個外掛不載入（reject）；其他事件只略過該筆。訊息不回顯類型名稱（NFR-153-06）。
             if hook.get("type").and_then(Value::as_str).is_some_and(|kind| !hook_types::is_supported(kind)) {
-                self.skip(source, format!("{loc} 的第 {} 個 hook：類型不支援，不執行", h + 1));
+                self.reject(source, event, format!("{loc} 的第 {} 個 hook：Unknown hook type，不執行", h + 1))?;
                 continue;
             }
             let cmd = match parse_hook(hook) {
