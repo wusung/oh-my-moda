@@ -41,6 +41,7 @@ mod d095_every_tool;
 mod d095_tool_rules;
 mod d095_worktree_permissions;
 mod d095_worktree_prompts;
+mod d097_mcp_events_switch;
 mod d101_print_plugins;
 mod d103_skill_listing;
 mod d103_skill_tool;
