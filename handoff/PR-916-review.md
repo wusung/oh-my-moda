@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-916-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 8398c9ebc0be9e6b9705e077c234f24d8c5e6f5e
+**Review：** PASS
+
+**備註：**
+- `scripts/py/swe_cap.py`：tick 降級條件改為 10 分鐘內 ≥5 個請求排隊超過 30 秒（jam >= SLOW_DOWN），升級條件改為合計速率 ≥ 20/分 且連續 30 分鐘無排隊過久；throttle-check 僅在 CAP 等於自動下限且 congested() 時擋新 Pending 派工，未壅塞時照常派工，符合兩個 commit 宣稱的目的。
+- `scripts/py/swe_ommd_dispatch.py`：nim_limited() 複用 swe_cap.congested()，與 tick 同一判定，swe-ommd 改用排隊壅塞而非 rate < base；同目錄匯入方式安全。
+- 參考文件（automation.md 規則 17、scripts.md swe_cap 列）與測試（nim-rate.json 改為 rate＋slow 格式）已同步更新，分支與預期輸出一致。
+- 未發現可重現的正確性缺陷、憑證外洩、防護繞過、衝突標記或備份暫存檔；自動狀態 swe-cap-auto-state（calm_since）於 tick 結尾寫回，30 分鐘穩定期可跨 pump 輪持續。
