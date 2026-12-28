@@ -56,12 +56,33 @@ pub(crate) fn on_event(event: ReplyEvent) -> bool {
             false
         }
         ReplyEvent::End(reply) => finish(reply),
+        // 連線中斷且即將重送：清掉未寫出的暫時區；若列已寫出，其後印一行
+        // `(connection lost; response restarted)`（AC-168-35）。
+        ReplyEvent::Restarted => {
+            restart();
+            false
+        }
     }
 }
 
 /// 回合被中斷：已收到的文字轉成正式的列。
 pub(crate) fn settle() {
     finish(None);
+}
+
+/// 連線中斷即將重送：已收到的文字轉成正式的列並結束暫時區，其後印一行
+/// `(connection lost; response restarted)`（AC-168-35）。沒有顯示過任何文字時不印。
+pub(crate) fn restart() {
+    SKIPPED.store(false, Ordering::SeqCst);
+    bottom_bar::finish_live(|| {
+        let Some(live) = live().take() else { return String::new() };
+        let shown = live.close(false); // 已收到的文字轉成正式的列
+        if shown.is_empty() {
+            shown
+        } else {
+            format!("{shown}(connection lost; response restarted)\n")
+        }
+    });
 }
 
 fn push(text: &str) {

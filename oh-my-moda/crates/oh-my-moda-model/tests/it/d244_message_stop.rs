@@ -18,6 +18,13 @@ data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text
 data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":5}}
 
 "#;
+
+/// 同上但不含 `stop_reason`：斷線時應視為錯誤（FR-168-18）。
+const EVENTS_NO_STOP_REASON: &str = r#"data: {"type":"message_start","message":{"usage":{"input_tokens":7,"output_tokens":1}}}
+
+data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"hello message_stop"}}
+"#;
+
 const STOP: &str = r#"data: {"type":"message_stop"}"#;
 const HOLD: Duration = Duration::from_secs(10);
 
@@ -104,9 +111,20 @@ async fn completes_at_message_stop() {
 }
 
 /// `message_stop` 之前中斷仍是錯誤；內容文字含有 `message_stop` 不算收到。
+/// 沒有 `stop_reason` 時，斷線即錯誤（FR-168-18）。有 `stop_reason` 時則視為完整（AC-168-40）。
 #[tokio::test]
 async fn disconnect_before_message_stop_is_an_error() {
-    for parts in [vec![EVENTS.to_string()], vec![format!("{EVENTS}{}", &STOP[..20])]] {
+    // 無 stop_reason：斷線即錯誤。
+    for parts in [vec![EVENTS_NO_STOP_REASON.to_string()], vec![format!("{EVENTS_NO_STOP_REASON}{}", &STOP[..20])]] {
         assert!(generate(parts, Duration::ZERO).await.result.is_err());
+    }
+}
+
+/// AC-168-40：已收到 `stop_reason` 後斷線，回應視為完整，不報錯。
+#[tokio::test]
+async fn disconnect_after_stop_reason_is_ok() {
+    for parts in [vec![EVENTS.to_string()], vec![format!("{EVENTS}{}", &STOP[..20])]] {
+        let out = generate(parts, Duration::ZERO).await;
+        assert!(out.result.is_ok(), "stop_reason ＋ 斷線應視為完整：{:?}", out.result.err());
     }
 }

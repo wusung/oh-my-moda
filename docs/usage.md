@@ -3499,7 +3499,9 @@ v0.11.0 起（尚未出版），`ls` 的 `--format`、`--indicator-style`、`--q
 修正前，模型回應中途出錯或被截斷時，ommd 可能直接結束、不顯示任何訊息。修正後一律回報錯誤（`-p` 以非 0 結束）：
 
 - 串流中收到 API `error` 事件 → `API error (<type>): <message>`。非串流請求收到 HTTP 200 但本體為 error，也一樣回報。v0.11.0 起，互動模式改為顯示 `API Error: <message>`（D-216），`-p` 不變。
-- 串流沒有收到 `message_stop` 就中斷（截斷）→ 回報錯誤。
+- 串流沒有收到 `message_stop` 就中斷（截斷）→ 回報錯誤。已收到 `stop_reason` 後才中斷，回應已完整，照常結束，不重送也不顯示錯誤（AC-168-40）。
+- **D-109（FR-168-27）：** 串流中斷時若**尚無任何區塊完成**（文字、thinking、tool_use 皆未完成），即使已收到部分文字也會重送；已顯示的部分文字在重送前從畫面移除（`-p` text 的 stdout 不得出現被放棄的文字）。伺服器錯誤與 read timeout 不重送。只收到 thinking 時（完成與否皆算）仍可重試，最多 2 次。
+- **D-109（FR-168-28）：** 已有區塊完成後（已開始的文字或 tool_use 區塊完成）串流中斷，不重送、不切換 fallback 模型，改為保留已完成內容並繼續回合；只有文字時，`-p` 自動請模型從部分輸出繼續，每回合最多 3 次。只完成 thinking 時不在此限，仍會重送。
 - `stop_reason` 為 `max_tokens`（輸出達上限被截斷）→ 回報錯誤。需要較長的輸出時，以 `--max-tokens` 或 `OMMD_MAX_TOKENS` 調高上限。
 - 模型回傳空回應（沒有文字、也沒有工具呼叫）→ `model returned an empty response (...)`，括號內附 stop_reason 與 usage。
 - 自動重試：見「模型請求自動重試（D-106）」。空回應不重試。

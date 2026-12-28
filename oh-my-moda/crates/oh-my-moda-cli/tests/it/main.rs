@@ -47,6 +47,7 @@ mod d103_skill_listing;
 mod d103_skill_tool;
 mod d105_classifier_retry;
 mod d106_retry_cli;
+mod d109_fr168_28_preserve;
 mod d110_api_retry_event;
 mod d111_heartbeat_e2e;
 mod d111_parallel_subagent_e2e;

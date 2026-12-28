@@ -14,6 +14,8 @@ pub enum ReplyEvent<'a> {
     Text(&'a str),
     /// 回覆結束。`Some` 是完整的文字；失敗或重新開始時為 `None`，已收到的文字要留在畫面。
     End(Option<&'a str>),
+    /// 連線中斷且即將重送：已顯示的部分文字要清掉，並標示重新開始（AC-168-35）。
+    Restarted,
 }
 
 /// 處理一個事件；`End` 時回傳整份回覆是否已顯示。
@@ -47,18 +49,28 @@ pub(crate) fn begin(enabled: bool) {
 
 /// 一個 Anthropic SSE 事件。
 pub(crate) fn observe(enabled: bool, event: &Value) {
-    let Some(ui) = ui(enabled) else { return };
     match event["type"].as_str() {
-        // 重新請求會再開始一則訊息：先前的文字留下，新的回覆另起一則。
-        Some("message_start") => {
-            ui(ReplyEvent::End(None));
-        }
-        Some("content_block_delta") if event["delta"]["type"] == "text_delta" => {
-            if let Some(text) = event["delta"]["text"].as_str() {
-                ui(ReplyEvent::Text(text));
+        // `Restarted` 不受 mute 影響：即使在 run() 期間靜默文字顯示，重新啟動訊息仍必須送到 UI（AC-168-35）。
+        Some("_internal_retrying") => {
+            if let Some(ui) = UI.get().copied().filter(|_| enabled) {
+                ui(ReplyEvent::Restarted);
             }
         }
-        _ => {}
+        _ => {
+            let Some(ui) = ui(enabled) else { return };
+            match event["type"].as_str() {
+                // 重新請求會再開始一則訊息：先前的文字留下，新的回覆另起一則。
+                Some("message_start") => {
+                    ui(ReplyEvent::End(None));
+                }
+                Some("content_block_delta") if event["delta"]["type"] == "text_delta" => {
+                    if let Some(text) = event["delta"]["text"].as_str() {
+                        ui(ReplyEvent::Text(text));
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 }
 
@@ -75,6 +87,16 @@ pub fn take_shown(text: &str) -> bool {
     shown().take_if(|shown| shown == text).is_some()
 }
 
+/// `text` 已即時顯示時，改記為 `full` 已顯示並回傳 `true`；呼叫端負責印出多出的部分。
+pub(crate) fn extend_shown(text: &str, full: &str) -> bool {
+    let mut shown = shown();
+    let hit = shown.as_deref() == Some(text);
+    if hit {
+        *shown = Some(full.to_string());
+    }
+    hit
+}
+
 /// 持有期間不即時顯示：收尾摘要會放進錯誤訊息，不能先顯示一次。
 pub(crate) struct Muted(());
 
@@ -88,3 +110,6 @@ impl Drop for Muted {
         MUTED.store(false, Ordering::SeqCst);
     }
 }
+
+#[cfg(test)]
+mod tests;
