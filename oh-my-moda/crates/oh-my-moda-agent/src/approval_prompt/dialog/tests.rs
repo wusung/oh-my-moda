@@ -7,7 +7,7 @@ const SCREEN: Screen = Screen { width: 80, height: 40 };
 fn shown(tool: &str, args: Value, reason: &str, screen: Screen) -> (Dialog, Vec<String>) {
     let change = FileChange::read(tool, &args);
     let request = Request { tool, args: &args, about: "about", reason, change: change.as_ref() };
-    let dialog = Dialog::new(&request);
+    let dialog = Dialog::new(&request, &Offers::default());
     let text = dialog.content(LABEL, &request, screen);
     let text = text.strip_prefix('\n').unwrap().strip_suffix('\n').unwrap();
     let lines = text.split('\n').map(str::to_string).collect();
@@ -67,4 +67,28 @@ fn warnings_and_the_scroll_hint_come_last() {
     let above: usize = hint.split(' ').nth(1).unwrap().parse().unwrap();
     assert_eq!(above, lines.len() + 1 - SCREEN.height, "結尾空白列也佔一列");
     assert!(hint.ends_with("review Tool use"));
+}
+
+#[test]
+fn second_option_follows_the_offer_and_no_stays_last() {
+    let args = json!({"path": "/tmp/x.txt", "content": "x"});
+    let change = FileChange::read("write", &args);
+    let request = Request { tool: "write", args: &args, about: "", reason: "why", change: change.as_ref() };
+    let accept = Offers { accept_edits: true, ..Offers::default() };
+    let dialog = Dialog::new(&request, &accept);
+    assert_eq!(dialog.menu.options, ["Yes", "Yes, and switch to accept edits for this session (shift+tab)", "No"]);
+    assert_eq!(dialog.menu.back_tab, Some(1));
+    assert_eq!(dialog.answer(1), Answer::AcceptEdits);
+    assert_eq!(dialog.answer(2), Answer::No);
+
+    let read = Offers { read_dir: Some(PathBuf::from("/srv/data")), ..Offers::default() };
+    let dialog = Dialog::new(&request, &read);
+    assert_eq!(dialog.menu.options[1], "Yes, allow reading from /srv/data during this session");
+    assert_eq!(dialog.menu.back_tab, None);
+    assert_eq!(dialog.answer(1), Answer::ReadDir(PathBuf::from("/srv/data")));
+
+    let save = Offers { save_rule: Some(("Yes, and don't ask again for example.com".into(), "WebFetch(domain:example.com)".into())), ..Offers::default() };
+    let dialog = Dialog::new(&request, &save);
+    assert_eq!(dialog.menu.options, ["Yes", "Yes, and don't ask again for example.com", "No"]);
+    assert_eq!(dialog.answer(1), Answer::SaveRule("WebFetch(domain:example.com)".into()));
 }
