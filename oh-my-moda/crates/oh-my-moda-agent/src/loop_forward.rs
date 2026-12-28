@@ -20,6 +20,7 @@ impl AgenticLoop {
                 }
                 agent_tool.set_parent_tool_use_id(id.to_string());
                 agent_tool.set_render_tool_events(self.render_tool_events);
+                agent_tool.set_parent_session_id(self.session_id().to_string());
             }
         }
     }

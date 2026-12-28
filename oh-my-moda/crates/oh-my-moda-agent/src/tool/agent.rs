@@ -37,6 +37,10 @@ pub struct AgentTool {
     /// 由 `tag_agent_tool_call` 於該 turn 的首個 Agent tool_use 設定，其後續複用，
     /// 並在下一 turn 重置為 None。
     agent_group_id: Arc<Mutex<Option<String>>>,
+    /// D-111：父代理的 session id（主對話的 session id），由 `tag_agent_tool_call`
+    /// 於子代理建立時從 `AgenticLoop.session_id` 設定，供 `run_subagent` 寫入
+    /// `tool_progress` 事件的 `session_id` 欄位。
+    parent_session_id: Arc<Mutex<Option<String>>>,
     /// D-285：主 session 互動模式時為 true；子代理的工具呼叫與結果以同一路徑顯示於主 TUI。
     render_events: Arc<std::sync::atomic::AtomicBool>,
     /// 父 agent 的外掛（subagent 沿用其技能）；`None`＝父 agent 沒有 `Skill` 工具。
@@ -66,6 +70,7 @@ impl AgentTool {
             parent_plugins: Mutex::new(Some(Vec::new())),
             parent_mcp: Mutex::new(None),
             agent_group_id: Arc::new(Mutex::new(None)),
+            parent_session_id: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -86,6 +91,7 @@ impl AgentTool {
             parent_plugins: Mutex::new(Some(Vec::new())),
             parent_mcp: Mutex::new(None),
             agent_group_id: Arc::new(Mutex::new(None)),
+            parent_session_id: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -107,6 +113,12 @@ impl AgentTool {
     /// D-292：父 agent 每次執行前同步其 MCP session，子代理據此取得 MCP 工具。
     pub(crate) fn set_parent_mcp(&self, mcp: Option<Arc<crate::tool::McpSession>>) {
         *self.parent_mcp.lock().unwrap() = mcp;
+    }
+
+    /// D-111：主迴圈在標記 Agent tool_use 時同步父 session id，供子代理
+    /// `tool_progress` 事件使用。
+    pub(crate) fn set_parent_session_id(&self, id: String) {
+        *self.parent_session_id.lock().unwrap() = Some(id);
     }
 
     /// D-285：由主迴圈在呼叫前設定，與互動模式的工具顯示一致。
@@ -425,6 +437,7 @@ impl AgentTool {
     ) -> anyhow::Result<serde_json::Value> {
         let session_id = crate::retry_event::main_session()
             .or_else(|| exec_agent.event_session_id.clone())
+            .or_else(|| self.parent_session_id.lock().unwrap().clone())
             .or_else(|| exec_agent.session_id.map(|s| s.to_string()))
             .unwrap_or_default();
         // D-111：tool_use_id 為本 turn 共用的 agent_group_id（`agent_<助手訊息 id>`），
