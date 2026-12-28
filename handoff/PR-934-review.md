@@ -19,3 +19,20 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-934-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** df4480820a9ad4b4db634cb8c91082e1f5b496c1
+**Review：** PASS
+
+判定：D-111（PR #934）符合 REQ-012 FR-012-11 與 AC-012-14～18，判 PASS。
+
+核對要點：
+- `tool/agent.rs` `run_subagent`：`tool_use_id` 改用本 turn 共用的 `agent_group_id`（`agent_<助手訊息 id>`），平行子代理共用同一值；`session_id` 依序取 `main_session()`／父 session，不再為空字串；保留 `Box::pin` 以維持 `SUBAGENT_RETRY` task-local。
+- `retry_event.rs`：`SubagentRetryCtx` 增 `started_at`，`elapsed_time_seconds` 改為 `started_at.elapsed().as_secs()`，移除 `heartbeat` 欄位，`session_id` 為主對話 session id。
+- `retry_notice.rs`（agent 與 model 層）：恢復事件由 `Retrier::run` 重試成功後經 `send_recovery()` → `recover()` 送出，僅 `retried == true` 時發送並重設旗標；重試用盡時不送；子代理重試不送 `system/api_retry`。
+- `loop_forward.rs` / `streaming.rs`：每 turn 重置 `agent_group_id`，首個 Agent tool_use 設定 `agent_<助手訊息 id>`。
+- e2e 測試 d111_heartbeat_e2e（AC-012-14，恰 2 則心跳）、d111_subagent_retry_e2e（AC-012-16，attempt 1／2 與恢復事件）、d111_parallel_subagent_e2e（AC-012-17，parent_tool_use_id／agent_id 不同、tool_use_id 相同、兩則恢復、無 api_retry／heartbeat）斷言已同步；`retry_event` 單元測試 9 支通過。
+- checks.md 自動檢查無例外：無 crates/ 外 .rs、無備份暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 變更、無憑證、無巢狀重複目錄。
+
+備註：
+- docs/notes/swe/D-111.md「未做」區列 AC-012-14／16／17 端對端「未執行」，與 PR 紀錄測試結果（已通過）不一致，屬文件小錯，不影響判定，建議併入 main 前補齊。
+- retry_event/tests.rs `run_subagent_recovery_gated_on_retried` 註解稱 gating 在 run_subagent，實際已移至 `retry_notice::recover`，註解過時，測試本身仍通過。
+- d111_parallel_subagent_e2e.rs 檔尾無換行（\ No newline at end of file），nit，不影響編譯與測試。

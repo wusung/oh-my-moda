@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-933-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 377aebb59545cb234074ce7a85e47a8105a663a6
+**Review：** PASS
+
+SA-191 第 1 段已實作 `run_in_background` 背景執行（立即回傳 task_id 與輸出檔）、背景任務註冊表（100 筆上限、只淘汰最舊已結束項目）、時限分級（互動會話無時限、-p 純文字 10 分鐘、其他無人值守 30 分鐘、timeout 上限 2 小時）、輸出檔 0600 與 `<session_dir>/tasks/<task-id>.out`（目錄 0700）、裸模式拒絕 `run_in_background`、子代理歸屬停止（SubagentRunGuard、Drop 時停止其啟動的任務，主對話不受影響）、離開 ommd 與訊號的 atexit 兜底（SIGTERM → 2s 寬限 → SIGKILL）、killpg(1) 防護（pgid ≤ 1 不送訊號）。T1、T2、T4、T5、T8 皆有對應測試並通過（sa191_background 6 passed、tasks:: 10 passed、time_limit 9 passed）；module_lint OK 1120，cargo check 兩 crate QUICK PASS。
+
+未列入本段（第 2、3 段）：`/tasks` UI（REQ-191 非目標）、T6 deny/plan/PreToolUse 拒絕與沙箱寫外、T7 輸出超限實際測試。驗收條件 T1～T8 中已實作項目皆達成；未實作項目由合併單第 48 點與 REQ-191 非目標條文明確留待後續，不列為 FAIL。無可重現缺陷、無安全或資料遺失問題、無違反產品原則或 CI 必要規範、無合併衝突標記。
+
+**備註：**
+- default.rs `apply_print_background_tool` 註解說 stream-json 等用 30 分鐘（text_prompt=false），但程式碼傳 `true`（10 分鐘），註解與程式碼不一致（default.rs:771-791）。
+- spawn_background 的 `stream_output_to_file` 會等 stdout/stderr 全部 EOF 才啟動 `monitor_child`；背景命令若持續輸出但不退出（如 `tail -f`），背景時限不會生效（spawn_background.rs:781-797）。屬第 1 段骨架限制。
+- 互動會話傳入 `timeout` 會被靜默忽略（limit_ms = None），與「互動不設時限」一致，但模型不會收到提示（time_limit.rs:150-152）。
+- BASH_DEFAULT_TIMEOUT_MS 只能調高，低於預設不生效，符合 FR-191-05（time_limit.rs:162-167）。

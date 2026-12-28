@@ -34,3 +34,14 @@
 
 ## 不在本輪（lead 已移到第 2 段派工單的第一步）
 T6（deny、plan、PreToolUse、沙箱）、T7 輸出超限、`--tools Read`、`-p` 先印回答再結束、沒有背景任務時 SIGTERM 1 秒內離開、`cleanup.rs` 與 `tasks.rs` 對群組編號 0 與 1 的防護測試。
+
+## 重驗：PR #933 CI FAIL（run 52315399664）（head 377aebb59545cb234074ce7a85e47a8105a663a6）
+**來源：** 任務分支 `SA-191-swe-20262534` 的 PR #933 CI FAIL（run 52315399664）（head 377aebb59545cb234074ce7a85e47a8105a663a6），PR https://github.com/wusung/oh-my-moda/pull/933
+**失敗項目**：CI FAIL（run 52315399664）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 1 d293_agent_depth_limit::recursive_agent_calls_stop_at_depth_limit run=52315399664 base=52275598729
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-191` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
