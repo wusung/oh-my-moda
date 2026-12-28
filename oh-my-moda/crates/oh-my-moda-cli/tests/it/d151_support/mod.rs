@@ -258,7 +258,13 @@ impl Remote {
                 sink.lock().unwrap().push(req);
                 match &redirect {
                     Some(to) => respond(&mut stream, "307 Temporary Redirect", &format!("location: {to}\r\n"), ""),
-                    None => respond(&mut stream, "200 OK", "", r#"{"jsonrpc":"2.0","id":1,"result":{}}"#),
+                    // 健康檢查與會話都要求 initialize 回傳協定版本（REQ-319 FR-319-01）。
+                    None => respond(
+                        &mut stream,
+                        "200 OK",
+                        "",
+                        r#"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{}}}"#,
+                    ),
                 }
             }
         });
