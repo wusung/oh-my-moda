@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-934-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** f4c2da0c94730df2a956a80cac3b49e98f5e8300
+**Review：** PASS
+
+本單唯一任務 D-111（PR #934，head f4c2da0c94730df2a956a80cac3b49e98f5e8300）審閱完畢，未發現列為 FAIL 的缺陷：無可重現的邏輯／正確性錯誤、無錯誤被吞掉或對使用者輸入 panic、無刪除既有行為、無與任務無關的改動、無 scripts／hooks 與備份暫存檔（僅 scripts/module-baseline.json 下修 186→180，未調高基準）、無巢狀重複目錄、無 crates/ 外不可編譯的 .rs、無憑證、無合併衝突標記。驗收條件 AC-012-14～18 與 REQ-012 FR-012-11 對應的實作與測試皆已就緒（d111_heartbeat_e2e、d111_subagent_retry_e2e、d111_parallel_subagent_e2e、d111_subagent_retry_event，以及 retry_event 單元測試；main.rs 已註冊全部 d111_* 模組）。child tool_progress 心跳（編號、parent_tool_use_id、在 tool_result 之前停止）、subagent_retry／recovered 欄位、session_id（等於主對話 session id）、agent_group_id（平行 subagent 共用 tool_use_id）、恢復事件僅於確實重試後送出並重設旗標，皆符合規格。
+
+備註：
+- 本 PR 為重推：修正上一輪 CI lint FAIL（run_streaming 由 188 行壓回 180 行，baseline 下修至 180，未調高）；CI lint／cargo check／quick_test 結果自稱通過，由平台與 merge-guard 別途判定，本審查未獨立重執。
+- AC-012-14 的 elapsed_time_seconds 約 30／60 秒未在端對端測試直接斷言（使用 OMMD_TOOL_HEARTBEAT_MS 縮短間隔），僅斷言數量＝2、編號、parent_tool_use_id、事件在 tool_result 之前；tool_progress.rs 實作本身已正確計算 elapsed。
+- d111_parallel_subagent_e2e.rs 檔尾無換行符（輕微格式，不影響編譯與 lint，不列為 FAIL）。
+- AC-012-18 由既有 d111_subagent_retry_event.rs（未於本 PR 異動）涵蓋。
+- 「暫緩合併」條件（等 SA-191 第 1 段 PR #933 合入 main，兩分支皆改 tool/agent.rs，合併後重推 CI、lead 讀碼核對）由 platform／lead 控管，不影響本審查 PASS/FAIL。
