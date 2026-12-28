@@ -237,7 +237,7 @@ fn rev_reaches(text: &str, explicit: bool, before: Before, scope: &Scope) -> Vec
     }
     match (explicit, before) {
         (true, Before::NotObject) if !looks_like_object(text) => Vec::new(),
-        (true, Before::Head) => Vec::new(),
+        (true, Before::Head) if is_head_form(text) => Vec::new(),
         (true, Before::NotObject | Before::Head) => vec![Reach::Repo],
         _ => vec![Reach::Repo, reach_of(text, false, scope)],
     }
