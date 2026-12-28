@@ -1,8 +1,10 @@
 use crate::mcp_expand::{server_vars, ExpandedServer, RawServer, VarSource};
 use anyhow::{Context, Result};
 use serde::Deserialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
+use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
 
 /// A single MCP server entry from an `--mcp-config` JSON file, as written:
 /// `${VAR}` references are not expanded here (see [`McpServer::expanded`]).
@@ -39,6 +41,21 @@ pub struct McpServerEntry {
     /// List of allowed commands in restricted mode.
     #[serde(default, rename = "allowedCommands")]
     pub allowed_commands: Vec<String>,
+    /// 工具呼叫的總時間（毫秒）。型別不是數字時以原值保留，連線時忽略並警告（見 [`parse_timeout_ms`]）。
+    #[serde(default)]
+    pub timeout: Option<serde_json::Value>,
+}
+
+/// 伺服器 `timeout` 的最小值（毫秒）（REQ-319 FR-319-09）。
+pub const MIN_TIMEOUT_MS: u64 = 1000;
+
+/// 伺服器 `timeout`：正整數毫秒且至少 [`MIN_TIMEOUT_MS`]。其他值回傳原因（不含值本身）。
+pub fn parse_timeout_ms(value: &serde_json::Value) -> Result<u64, &'static str> {
+    match value.as_u64() {
+        Some(ms) if ms >= MIN_TIMEOUT_MS => Ok(ms),
+        Some(_) => Err("it is less than 1000 ms"),
+        None => Err("it is not a positive whole number of milliseconds"),
+    }
 }
 
 /// A configured server: the text of the configuration and, separately, the
@@ -76,6 +93,21 @@ impl McpServer {
 
     pub fn origin(&self) -> &str {
         &self.origin
+    }
+
+    /// 伺服器設定的工具呼叫總時間；沒有或無效時為 None（無效值的警告在解析時已印出）。
+    pub fn tool_timeout(&self) -> Option<Duration> {
+        let value = self.entry.timeout.as_ref()?;
+        parse_timeout_ms(value).ok().map(Duration::from_millis)
+    }
+}
+
+/// 同一個伺服器的 `timeout` 警告只印一次（同一設定檔會被多次讀取）。
+fn warn_timeout_once(server: &str, origin: &str, reason: &str) {
+    static WARNED: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    let key = format!("{origin}\0{server}");
+    if WARNED.get_or_init(Default::default).lock().unwrap().insert(key) {
+        eprintln!("warning: MCP server '{server}' in {origin}: ignoring 'timeout' because {reason}");
     }
 }
 
@@ -129,6 +161,10 @@ impl McpConfig {
                     "MCP server '{}' has neither 'command' nor 'url'; each server needs one",
                     name
                 );
+            }
+            // 無效的 timeout 只忽略並警告，伺服器照常載入（REQ-319 FR-319-09）。
+            if let Some(Err(reason)) = entry.timeout.as_ref().map(parse_timeout_ms) {
+                warn_timeout_once(name, origin, reason);
             }
         }
         let vars = server_vars();

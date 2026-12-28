@@ -202,6 +202,7 @@ fn to_entry(cfg: &McpServerConfig) -> Option<McpServerEntry> {
         url: cfg.url.clone(),
         headers: cfg.headers.clone(),
         allowed_commands: Vec::new(),
+        timeout: None,
     })
 }
 

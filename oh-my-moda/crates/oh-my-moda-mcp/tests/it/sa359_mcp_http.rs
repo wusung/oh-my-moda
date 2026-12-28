@@ -11,26 +11,26 @@ use std::sync::{Arc, Barrier, Mutex};
 use std::time::Duration;
 
 #[derive(Clone, Debug)]
-struct Req {
+pub(super) struct Req {
     target: String,
     headers: Vec<(String, String)>,
     body: String,
 }
 
 impl Req {
-    fn header(&self, name: &str) -> Option<&str> {
+    pub(super) fn header(&self, name: &str) -> Option<&str> {
         self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
     }
-    fn rpc(&self) -> Value {
+    pub(super) fn rpc(&self) -> Value {
         serde_json::from_str(&self.body).unwrap_or(Value::Null)
     }
     /// JSON-RPC `method`；客戶端的回覆（無 method）為空字串。
-    fn rpc_method(&self) -> String {
+    pub(super) fn rpc_method(&self) -> String {
         self.rpc()["method"].as_str().unwrap_or_default().to_string()
     }
 }
 
-struct Resp {
+pub(super) struct Resp {
     status: u16,
     content_type: String,
     body: Vec<u8>,
@@ -40,28 +40,28 @@ struct Resp {
 }
 
 impl Resp {
-    fn new(status: u16, content_type: &str, body: impl Into<Vec<u8>>) -> Self {
+    pub(super) fn new(status: u16, content_type: &str, body: impl Into<Vec<u8>>) -> Self {
         Self { status, content_type: content_type.to_string(), body: body.into(), extra: Vec::new(), close: false }
     }
-    fn close() -> Self {
+    pub(super) fn close() -> Self {
         Self { close: true, ..Self::new(200, "text/plain", "") }
     }
-    fn json(v: Value) -> Self {
+    pub(super) fn json(v: Value) -> Self {
         Self::new(200, "application/json", v.to_string())
     }
-    fn with(mut self, name: &str, value: &str) -> Self {
+    pub(super) fn with(mut self, name: &str, value: &str) -> Self {
         self.extra.push((name.to_string(), value.to_string()));
         self
     }
 }
 
-struct Stub {
+pub(super) struct Stub {
     port: u16,
     seen: Arc<Mutex<Vec<Req>>>,
 }
 
 impl Stub {
-    fn start(handler: impl Fn(&Req) -> Resp + Send + Sync + 'static) -> Self {
+    pub(super) fn start(handler: impl Fn(&Req) -> Resp + Send + Sync + 'static) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let seen = Arc::new(Mutex::new(Vec::new()));
@@ -76,24 +76,24 @@ impl Stub {
         Self { port, seen }
     }
 
-    fn url(&self, path: &str) -> String {
+    pub(super) fn url(&self, path: &str) -> String {
         format!("http://127.0.0.1:{}{path}", self.port)
     }
 
-    fn seen(&self) -> Vec<Req> {
+    pub(super) fn seen(&self) -> Vec<Req> {
         self.seen.lock().unwrap().clone()
     }
 
-    fn methods(&self) -> Vec<String> {
+    pub(super) fn methods(&self) -> Vec<String> {
         self.seen().iter().map(Req::rpc_method).collect()
     }
 
-    fn count(&self, method: &str) -> usize {
+    pub(super) fn count(&self, method: &str) -> usize {
         self.seen().iter().filter(|r| r.rpc_method() == method).count()
     }
 }
 
-fn serve(mut stream: TcpStream, sink: &Mutex<Vec<Req>>, handler: &Arc<dyn Fn(&Req) -> Resp + Send + Sync>) {
+pub(super) fn serve(mut stream: TcpStream, sink: &Mutex<Vec<Req>>, handler: &Arc<dyn Fn(&Req) -> Resp + Send + Sync>) {
     let Some(req) = read_req(&stream) else { return };
     sink.lock().unwrap().push(req.clone());
     let resp = (**handler)(&req);
@@ -114,7 +114,7 @@ fn serve(mut stream: TcpStream, sink: &Mutex<Vec<Req>>, handler: &Arc<dyn Fn(&Re
     let _ = stream.write_all(&resp.body);
 }
 
-fn read_req(stream: &TcpStream) -> Option<Req> {
+pub(super) fn read_req(stream: &TcpStream) -> Option<Req> {
     let mut reader = BufReader::new(stream.try_clone().ok()?);
     let mut line = String::new();
     reader.read_line(&mut line).ok()?;
@@ -142,7 +142,7 @@ fn read_req(stream: &TcpStream) -> Option<Req> {
 }
 
 /// 一般的 MCP 伺服器：初始化回 2025-11-25 與 session，工具呼叫回 "hi"。
-fn mcp(req: &Req) -> Resp {
+pub(super) fn mcp(req: &Req) -> Resp {
     let id = req.rpc()["id"].clone();
     match req.rpc_method().as_str() {
         "initialize" => Resp::json(json!({"jsonrpc": "2.0", "id": id, "result": {
@@ -157,7 +157,7 @@ fn mcp(req: &Req) -> Resp {
 }
 
 /// 同 [`mcp`]，但 `initialize` 回傳指定的協定版本。
-fn server_with_version(version: &'static str) -> impl Fn(&Req) -> Resp + Send + Sync + 'static {
+pub(super) fn server_with_version(version: &'static str) -> impl Fn(&Req) -> Resp + Send + Sync + 'static {
     move |req: &Req| {
         if req.rpc_method() == "initialize" {
             let id = req.rpc()["id"].clone();
@@ -171,7 +171,7 @@ fn server_with_version(version: &'static str) -> impl Fn(&Req) -> Resp + Send + 
 async fn connect_to(entry: Value) -> anyhow::Result<McpClient> {
     let config = McpConfig::from_str(&json!({"mcpServers": {"web": entry}}).to_string()).unwrap();
     let server = config.server("web").unwrap();
-    let timeouts = McpTimeouts { startup: Duration::from_secs(10), request: Duration::from_secs(10) };
+    let timeouts = McpTimeouts { startup: Duration::from_secs(10), request: Duration::from_secs(10), ..McpTimeouts::default() };
     McpClient::connect("web", server, timeouts, None).await
 }
 

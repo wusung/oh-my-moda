@@ -1,6 +1,7 @@
 //! 回應讀取（REQ-319 FR-319-02、04、11）。JSON 與 SSE 共用 [`HttpConnection::handle_frame`] 逐則分派。
 
 use super::error::with_outcome;
+use super::idle::{within_idle, Stall};
 use super::session::Session;
 use super::{sse, Failure, HttpConnection, MAX_RESPONSE_BYTES};
 use crate::reader::Reply;
@@ -9,8 +10,8 @@ use oh_my_moda_model::tls::describe_error;
 use serde_json::{json, Value};
 use std::time::Duration;
 
-/// 伺服器請求的回覆在背景送出；超過這個時間視為失敗（只寫 debug log）。
-const REPLY_TIMEOUT: Duration = Duration::from_secs(30);
+/// 伺服器請求的回覆與取消通知在背景送出；超過這個時間視為失敗（只寫 debug log）。
+pub(super) const REPLY_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// 最多讀 `cap` 位元組，邊讀邊計算；超過時停止讀取並標記 `truncated`。
 pub(super) struct Captured {
@@ -18,9 +19,10 @@ pub(super) struct Captured {
     pub(super) truncated: bool,
 }
 
-pub(super) async fn read_capped(resp: &mut reqwest::Response, cap: usize) -> Result<Captured, reqwest::Error> {
+/// 每一段內容的等待都受 `idle` 限制（FR-319-09）。
+pub(super) async fn read_capped(resp: &mut reqwest::Response, cap: usize, idle: Option<Duration>) -> Result<Captured, Stall> {
     let mut bytes = Vec::new();
-    while let Some(chunk) = resp.chunk().await? {
+    while let Some(chunk) = within_idle(idle, resp.chunk()).await? {
         let room = cap - bytes.len();
         if chunk.len() > room {
             bytes.extend_from_slice(&chunk[..room]);
@@ -63,8 +65,15 @@ impl HttpConnection {
         None
     }
 
-    pub(super) async fn read_json(&self, resp: &mut reqwest::Response, method: &str, id: u64, session: &Session) -> Result<Reply, Failure> {
-        let captured = read_capped(resp, MAX_RESPONSE_BYTES).await.map_err(|e| Failure::Other(self.send_error(method, e)))?;
+    pub(super) async fn read_json(
+        &self,
+        resp: &mut reqwest::Response,
+        method: &str,
+        id: u64,
+        session: &Session,
+        idle: Option<Duration>,
+    ) -> Result<Reply, Failure> {
+        let captured = read_capped(resp, MAX_RESPONSE_BYTES, idle).await.map_err(|s| self.stall(method, s))?;
         if captured.truncated {
             let msg = format!("MCP server '{}' sent a response to '{method}' larger than 16 MB; the call was stopped.", self.server);
             return Err(Failure::Other(anyhow!(with_outcome(msg, method))));
@@ -83,10 +92,17 @@ impl HttpConnection {
         found.ok_or_else(|| Failure::Other(self.no_answer(method)))
     }
 
-    pub(super) async fn read_sse(&self, resp: &mut reqwest::Response, method: &str, id: u64, session: &Session) -> Result<Reply, Failure> {
+    pub(super) async fn read_sse(
+        &self,
+        resp: &mut reqwest::Response,
+        method: &str,
+        id: u64,
+        session: &Session,
+        idle: Option<Duration>,
+    ) -> Result<Reply, Failure> {
         let mut parser = sse::Parser::default();
         loop {
-            let Some(chunk) = resp.chunk().await.map_err(|e| Failure::Other(self.send_error(method, e)))? else { break };
+            let Some(chunk) = within_idle(idle, resp.chunk()).await.map_err(|s| self.stall(method, s))? else { break };
             let events = parser.feed(&chunk).map_err(|e| {
                 let msg = format!("MCP server '{}': {e}; the call was stopped.", self.server);
                 Failure::Other(anyhow!(with_outcome(msg, method)))

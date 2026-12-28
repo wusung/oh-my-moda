@@ -101,7 +101,7 @@ fn sandbox() -> &'static Mutex<()> {
 async fn mcp_session() -> McpSession {
     let servers = json!({"t": {"command": "python3", "args": ["-I", FAKE]}});
     let config = McpConfig::from_str(&json!({"mcpServers": servers}).to_string()).unwrap();
-    let timeouts = McpTimeouts { startup: Duration::from_secs(20), request: Duration::from_secs(20) };
+    let timeouts = McpTimeouts { startup: Duration::from_secs(20), request: Duration::from_secs(20), ..McpTimeouts::default() };
     McpSession::with_timeouts(Arc::default(), config, false, false, 128, timeouts)
 }
 

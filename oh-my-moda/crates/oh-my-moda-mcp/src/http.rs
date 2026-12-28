@@ -1,17 +1,22 @@
 //! Streamable HTTP 傳輸（REQ-319 第一批，FR-319-01～07、10～12、14）。
 //! 每則 JSON-RPC 訊息一個 POST；回應可為 JSON 或 SSE。GET 推送串流、重試、接續、OAuth 不在本批。
 
+mod cancel;
 mod error;
 mod headers;
+mod idle;
 mod response;
 mod session;
 mod sse;
 
 use crate::events::McpEventSink;
 use crate::reader::{Notifications, Reply};
+use crate::server_error::McpServerError;
 use crate::timeouts::McpTimeouts;
 use anyhow::{anyhow, bail, Result};
+use cancel::Cancel;
 use error::{truncate, with_outcome, Sanitizer, SHOWN_CHARS};
+use idle::{within_idle, Stall};
 use oh_my_moda_config::mcp::McpServer;
 use oh_my_moda_config::mcp_expand::without_defaults;
 use oh_my_moda_model::tls::{describe_error, mcp_client_builder, mcp_redirect_refused};
@@ -30,10 +35,14 @@ const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 /// 錯誤回應本體最多讀取的位元組數（FR-319-11）。
 const MAX_ERROR_BODY_BYTES: usize = 64 * 1024;
 const ACCEPT_VALUE: &str = "application/json, text/event-stream";
+/// 工具呼叫的逾時來源是伺服器設定時的說明（見 `client.rs`）。
+pub(crate) const SERVER_TIMEOUT_SOURCE: &str = "the server's 'timeout' setting";
 
-/// 一次 POST 的失敗：HTTP 狀態碼（與本體）或已說明好的錯誤。
+/// 一次 POST 的失敗：HTTP 狀態碼（與本體）、閒置上限到時，或已說明好的錯誤。
 enum Failure {
     Status(u16, String),
+    /// 超過閒置上限（或伺服器 `timeout`）仍沒有回應或進度。
+    Idle(Duration),
     Other(anyhow::Error),
 }
 
@@ -46,6 +55,8 @@ pub(crate) struct HttpConnection {
     headers: HeaderMap,
     /// 設定中是否有 `Authorization`（決定 401／403 的說明）。
     configured_auth: bool,
+    /// 閒置上限（FR-319-09）；伺服器 `timeout` 較長時改用它。`None` 為停用。
+    idle: Option<Duration>,
     /// `roots/list` 回覆的工作目錄（`file://` 網址）。
     roots_uri: String,
     session: StdMutex<Session>,
@@ -92,6 +103,11 @@ impl HttpConnection {
             client,
             headers,
             configured_auth: expanded.headers().keys().any(|k| k.eq_ignore_ascii_case("authorization")),
+            // 伺服器 `timeout` 比閒置上限長時，閒置上限改用它（FR-319-09）。
+            idle: timeouts.idle.map(|idle| match config.tool_timeout() {
+                Some(limit) if limit > idle => limit,
+                _ => idle,
+            }),
             roots_uri,
             session: StdMutex::default(),
             reinit: Mutex::new(()),
@@ -126,8 +142,9 @@ impl HttpConnection {
         });
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let body = json!({"jsonrpc": "2.0", "id": id, "method": "initialize", "params": params});
+        // `initialize` 不受閒置上限限制（由 MCP_TIMEOUT 限制），也不送取消（MCP 規格禁止）。
         let (reply, new_id) = self
-            .exchange("initialize", id, &body, &Session::default())
+            .exchange("initialize", id, &body, &Session::default(), None)
             .await
             .map_err(|f| self.failure("initialize", f))?;
         let result = reply.map_err(|e| self.rpc_error("initialize", &e))?;
@@ -177,22 +194,49 @@ impl HttpConnection {
         }
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let body = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
+        // `tools/list` 與 `initialize` 不套用閒置上限（FR-319-09）。
+        let idle = if method == "tools/list" { None } else { self.idle };
+        // 逾時、閒置或本 future 被丟棄時送取消（FR-319-09）；結束時已有結果則解除。
+        let mut cancel = Cancel::new(self, id);
         let stopped = self.stop.notified();
         let outcome = tokio::select! {
-            r = tokio::time::timeout(timeout, self.send_with_session(method, id, &body)) => r,
-            _ = stopped => bail!("MCP server '{}' was shut down while '{}' was in progress", self.server, method),
+            r = tokio::time::timeout(timeout, self.send_with_session(method, id, &body, idle)) => r,
+            _ = stopped => {
+                // shutdown 造成的中止不送取消（NFR-319-04）。
+                cancel.disarm();
+                bail!("MCP server '{}' was shut down while '{}' was in progress", self.server, method)
+            }
         };
         match outcome {
-            Err(_elapsed) => bail!(
-                "MCP server '{}' timed out after {} ms waiting for '{}' (override with {} in milliseconds)",
-                self.server,
-                timeout.as_millis(),
-                method,
-                timeout_var
-            ),
-            Ok(Ok(Ok(result))) => Ok(result),
-            Ok(Ok(Err(rpc_error))) => Err(self.rpc_error(method, &rpc_error)),
-            Ok(Err(failure)) => Err(self.failure(method, failure)),
+            Err(_elapsed) => {
+                cancel.set_reason("timeout");
+                bail!(with_outcome(
+                    format!(
+                        "MCP server '{}' timed out after {} ms waiting for '{}' (override with {} in milliseconds)",
+                        self.server,
+                        timeout.as_millis(),
+                        method,
+                        timeout_var
+                    ),
+                    method
+                ))
+            }
+            Ok(Ok(Ok(result))) => {
+                cancel.disarm();
+                Ok(result)
+            }
+            Ok(Ok(Err(rpc_error))) => {
+                cancel.disarm();
+                Err(self.rpc_error(method, &rpc_error))
+            }
+            Ok(Err(failure @ Failure::Idle(_))) => {
+                cancel.set_reason("idle timeout");
+                Err(self.failure(method, failure))
+            }
+            Ok(Err(failure)) => {
+                cancel.disarm();
+                Err(self.failure(method, failure))
+            }
         }
     }
 
@@ -210,13 +254,13 @@ impl HttpConnection {
     }
 
     /// 請求；遇到帶 session 的 404 時重新初始化並重送一次（FR-319-05、FR-319-10）。
-    async fn send_with_session(&self, method: &str, id: u64, body: &Value) -> Result<Reply, Failure> {
+    async fn send_with_session(&self, method: &str, id: u64, body: &Value, idle: Option<Duration>) -> Result<Reply, Failure> {
         let session = self.snapshot();
         let seen = session.generation;
-        match self.exchange(method, id, body, &session).await {
+        match self.exchange(method, id, body, &session, idle).await {
             Err(Failure::Status(404, _)) if session.id.is_some() => {
                 self.reinitialize(seen).await.map_err(Failure::Other)?;
-                match self.exchange(method, id, body, &self.snapshot()).await {
+                match self.exchange(method, id, body, &self.snapshot(), idle).await {
                     Err(Failure::Status(404, _)) => {
                         Err(Failure::Other(anyhow!("MCP server '{}' session expired", self.server)))
                     }
@@ -241,18 +285,26 @@ impl HttpConnection {
     }
 
     /// POST 一則請求，讀取回應（JSON 或 SSE）直到同 `id` 的回應到達。
-    async fn exchange(&self, method: &str, id: u64, body: &Value, session: &Session) -> Result<(Reply, Option<String>), Failure> {
-        let mut resp = self.post(body, session).send().await.map_err(|e| Failure::Other(self.send_error(method, e)))?;
+    async fn exchange(
+        &self,
+        method: &str,
+        id: u64,
+        body: &Value,
+        session: &Session,
+        idle: Option<Duration>,
+    ) -> Result<(Reply, Option<String>), Failure> {
+        // 等待回應標頭也受閒置上限限制（FR-319-09：不另設 60 秒標頭上限）。
+        let mut resp = within_idle(idle, self.post(body, session).send()).await.map_err(|s| self.stall(method, s))?;
         let new_session = resp.headers().get("mcp-session-id").and_then(|v| v.to_str().ok()).map(str::to_string);
         let status = resp.status();
         if !status.is_success() {
-            let body = read_capped(&mut resp, MAX_ERROR_BODY_BYTES).await.map(|c| String::from_utf8_lossy(&c.bytes).into_owned());
+            let body = read_capped(&mut resp, MAX_ERROR_BODY_BYTES, idle).await.map(|c| String::from_utf8_lossy(&c.bytes).into_owned());
             return Err(Failure::Status(status.as_u16(), body.unwrap_or_default()));
         }
         let content_type = resp.headers().get(CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
         let reply = match headers::media_type(content_type).as_str() {
-            "application/json" => self.read_json(&mut resp, method, id, session).await?,
-            "text/event-stream" => self.read_sse(&mut resp, method, id, session).await?,
+            "application/json" => self.read_json(&mut resp, method, id, session, idle).await?,
+            "text/event-stream" => self.read_sse(&mut resp, method, id, session, idle).await?,
             other => {
                 let shown = self.clean.clean(other);
                 return Err(Failure::Other(anyhow!("MCP server '{}': Unexpected content type: {shown}", self.server)));
@@ -268,7 +320,7 @@ impl HttpConnection {
         if status.is_success() {
             return Ok(());
         }
-        let text = read_capped(&mut resp, MAX_ERROR_BODY_BYTES).await.map(|c| String::from_utf8_lossy(&c.bytes).into_owned());
+        let text = read_capped(&mut resp, MAX_ERROR_BODY_BYTES, None).await.map(|c| String::from_utf8_lossy(&c.bytes).into_owned());
         Err(Failure::Status(status.as_u16(), text.unwrap_or_default()))
     }
 
@@ -284,22 +336,30 @@ impl HttpConnection {
         req
     }
 
+    /// 等待失敗轉為 [`Failure`]：閒置上限到時另成一類，其餘為連線或送出錯誤。
+    fn stall(&self, method: &str, stall: Stall) -> Failure {
+        match stall {
+            Stall::Idle(limit) => Failure::Idle(limit),
+            Stall::Http(err) => Failure::Other(self.send_error(method, err)),
+        }
+    }
+
     fn failure(&self, method: &str, failure: Failure) -> anyhow::Error {
         match failure {
             Failure::Other(err) => err,
-            Failure::Status(code @ (401 | 403), _) => {
-                if self.configured_auth {
-                    anyhow!(
-                        "MCP server '{}' rejected the Authorization header in its config (HTTP {code}); check the 'headers' setting",
-                        self.server
-                    )
-                } else {
-                    anyhow!(
-                        "MCP server '{}' needs you to sign in (HTTP {code}): set an Authorization header in 'headers' for this server",
-                        self.server
-                    )
-                }
-            }
+            Failure::Idle(limit) => anyhow!(with_outcome(
+                format!(
+                    "MCP server '{}' sent no response or progress for {} ms while waiting for '{method}' (set CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT to change the limit; 0 turns it off)",
+                    self.server,
+                    limit.as_millis()
+                ),
+                method
+            )),
+            Failure::Status(code @ (401 | 403), _) => anyhow::Error::new(McpServerError::Unauthorized {
+                server: self.server.clone(),
+                status: code,
+                configured_auth: self.configured_auth,
+            }),
             // 4xx：伺服器拒絕了請求，不加「結果不明」（否則模型會誤以為工具可能已執行）。
             // 5xx：伺服器可能已處理後才失敗，加上說明。
             Failure::Status(code, body) => {
@@ -332,7 +392,12 @@ impl HttpConnection {
 
     fn rpc_error(&self, method: &str, err: &Value) -> anyhow::Error {
         let message = err.get("message").and_then(Value::as_str).unwrap_or("unknown error");
-        let code = err.get("code").and_then(Value::as_i64).map_or_else(|| "?".to_string(), |c| c.to_string());
-        anyhow!("MCP server '{}' returned an error for '{method}' (code {code}): {}", self.server, self.clean.server_text(message))
+        anyhow::Error::new(McpServerError::RpcError {
+            server: self.server.clone(),
+            method: method.to_string(),
+            code: err.get("code").and_then(Value::as_i64),
+            // 與舊的顯示相同：遮蔽、移除控制字元、截斷（伺服器提供的文字）。
+            message: truncate(&self.clean.clean(message), SHOWN_CHARS),
+        })
     }
 }
