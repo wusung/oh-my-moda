@@ -88,9 +88,18 @@ fn background_session_inherits_run_trust() {
     wait_for_request(&sb, KEY, &o);
 
     let sb = untrusted();
+    let before = std::fs::read_dir(sb.path("home/.moda/background-sessions"))
+        .ok()
+        .map(|d| d.filter_map(|e| e.ok()).filter(|e| e.path().extension().is_some_and(|x| x == "json")).count())
+        .unwrap_or(0);
     let o = sb.run(&["--background", "hi"]);
     assert_eq!(o.code, Some(1), "stdout: {}\nstderr: {}", o.stdout, o.stderr);
     assert_eq!(sb.hits(), 0, "{}", sb.requests());
+    let after = std::fs::read_dir(sb.path("home/.moda/background-sessions"))
+        .ok()
+        .map(|d| d.filter_map(|e| e.ok()).filter(|e| e.path().extension().is_some_and(|x| x == "json")).count())
+        .unwrap_or(0);
+    assert_eq!(before, after, "未信任的 --bg 不得建立新紀錄");
 }
 
 /// 等候背景工作階段送出首個請求（行程會卸離，parent 已退出）。

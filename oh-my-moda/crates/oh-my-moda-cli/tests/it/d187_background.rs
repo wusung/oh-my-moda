@@ -15,7 +15,7 @@ use crate::d114_support;
 fn daemon_worker_and_respawned_processes() {
     let lab = Lab::new();
     lab.settings(hook("Stop", &lab.probe("plain", &[])));
-    let id = lab.sb.background(&["-p", "hi"]);
+    let id = lab.sb.background(&["--trust-workspace", "hi"]);
     let first = lab.assert_denied(2);
     assert_eq!(first[1], lab.sb.pid(&id), "上層應為 daemon");
     wait_for("工作階段結束", || lab.sb.record(&id)["status"] == "exited");
@@ -38,7 +38,7 @@ fn listed(sb: &Sandbox, id: &str) -> String {
 fn management_commands_work() {
     let lab = Lab::new();
     let sb = &lab.sb;
-    let id = sb.background(&["-p", SLOW]);
+    let id = sb.background(&["--trust-workspace", SLOW]);
     let pid = sb.pid(&id);
     let line = listed(sb, &id);
     assert!(line.contains("Status: running") && line.contains(&format!("PID: {pid} ")), "{line}");
@@ -61,7 +61,7 @@ fn management_commands_work() {
 #[test]
 fn stop_terminates_daemon() {
     let lab = Lab::new();
-    let id = lab.sb.background(&["-p", SLOW]);
+    let id = lab.sb.background(&["--trust-workspace", SLOW]);
     let pid = lab.sb.pid(&id);
     let run = lab.sb.run(&["stop", &id]);
     assert_eq!((run.code, run.stdout.contains("was not running")), (Some(0), false), "{}{}", run.stdout, run.stderr);
@@ -86,7 +86,7 @@ impl Drop for Guard {
 
 /// 把已結束的紀錄改為指向 `pid`、沒有啟動時間的舊紀錄。
 fn legacy_record(lab: &Lab, pid: i64) -> String {
-    let id = lab.sb.background(&["-p", "hi"]);
+    let id = lab.sb.background(&["--trust-workspace", "hi"]);
     wait_for("工作階段結束", || lab.sb.record(&id)["status"] == "exited");
     lab.sb.edit_record(&id, |r| {
         let r = r.as_object_mut().unwrap();

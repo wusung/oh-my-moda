@@ -51,7 +51,7 @@ fn respawn_reapplies_the_current_settings() {
     let mut repos = Repos::new();
     repos.0.env("T_S", "shell");
     user_env(&repos, json!({"T_S": "set", "T_D": "old", "T_C": "old"}));
-    let id = repos.background(&["-p", SLOW]);
+    let id = repos.background(&["--trust-workspace", SLOW]);
     let env = worker_env(&repos);
     assert_eq!((get(&env, "T_S"), get(&env, "T_D"), get(&env, "T_C")), (Some("set"), Some("old"), Some("old")));
 
@@ -69,7 +69,7 @@ fn respawn_keeps_the_setting_sources_of_the_session() {
     user_env(&repos, json!({"T_S": "user", "T_U": "user"}));
     repos.write("custom.json", &json!({"env": {"T_F": "custom"}}).to_string());
     let custom = repos.str("custom.json");
-    let id = repos.background(&["--setting-sources", "project", "--settings", &custom, "-p", SLOW]);
+    let id = repos.background(&["--setting-sources", "project", "--settings", &custom, "--trust-workspace", SLOW]);
     for round in ["啟動", "respawn"] {
         let env = worker_env(&repos);
         assert_eq!((get(&env, "T_S"), get(&env, "T_U"), get(&env, "T_F")), (Some("shell"), None, Some("custom")), "{round}");
@@ -90,7 +90,7 @@ fn mcp_rules_use_the_launch_environment_after_respawn() {
     let server = |name: &str| json!({"command": "sh", "args": ["-c", touch(name)]});
     repos.write("mcp.json", &json!({"mcpServers": {"a": server("shell"), "b": server("${T}")}}).to_string());
     let mcp = repos.str("mcp.json");
-    let id = repos.background(&["--mcp-config", &mcp, "-p", SLOW]);
+    let id = repos.background(&["--mcp-config", &mcp, "--trust-workspace", SLOW]);
     let mut requests = 0;
     for round in ["啟動", "respawn"] {
         requests = repos.wait_slow_requests(round, requests); // 伺服器在模型請求之前啟動
@@ -148,7 +148,7 @@ fn attach_reapplies_the_current_settings() {
     let mut repos = Repos::new();
     repos.0.env("T_S", "shell");
     user_env(&repos, json!({"T_S": "set", "T_D": "old"}));
-    let id = repos.background(&["-p", "hi"]);
+    let id = repos.background(&["--trust-workspace", "hi"]);
     wait_for("背景工作結束", || !repos.record(&id)["exit_code"].is_null());
     worker_env(&repos);
     user_env(&repos, json!({"T_N": "new"}));
@@ -183,7 +183,7 @@ fn assert_kept(repos: &Repos, id: &str, file: Option<&str>) {
 fn respawn_checks_the_proxy_of_the_session_settings() {
     let repos = Repos::new();
     repos.write("proj/custom.json", "{}");
-    let id = repos.background(&["--settings", "custom.json", "-p", SLOW]); // 相對於啟動目錄
+    let id = repos.background(&["--settings", "custom.json", "--trust-workspace", SLOW]); // 相對於啟動目錄
     repos.wait_slow_requests("舊行程送出請求", 0);
     repos.write("proj/custom.json", &bad_proxy().to_string());
     assert_kept(&repos, &id, Some("custom.json"));
@@ -197,7 +197,7 @@ fn respawn_checks_the_proxy_of_the_session_settings() {
 #[test]
 fn respawn_checks_inline_settings() {
     let repos = Repos::new();
-    let id = repos.background(&["--settings", r#"{"env":{}}"#, "-p", SLOW]);
+    let id = repos.background(&["--settings", r#"{"env":{}}"#, "--trust-workspace", SLOW]);
     repos.wait_slow_requests("舊行程送出請求", 0);
     repos.edit_record(&id, |record| {
         let argv = record["argv"].as_array_mut().unwrap();
@@ -213,7 +213,7 @@ fn respawn_uses_the_merged_value() {
     let repos = Repos::new();
     repos.write("custom.json", "{}");
     let custom = repos.str("custom.json");
-    let id = repos.background(&["--settings", &custom, "-p", SLOW]);
+    let id = repos.background(&["--settings", &custom, "--trust-workspace", SLOW]);
     repos.wait_slow_requests("舊行程送出請求", 0);
     repos.write("custom.json", &bad_proxy().to_string());
     repos.write("managed.json", r#"{"env":{"HTTPS_PROXY":""}}"#);

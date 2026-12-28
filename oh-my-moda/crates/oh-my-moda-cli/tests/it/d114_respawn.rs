@@ -84,7 +84,8 @@ fn ac25_parent_only_respawn_warns_on_stderr() {
 fn print_session_respawns_without_asking() {
     let sb = Sandbox::new();
     sb.write("proj/.claude/settings.json", ALLOW_MKDIR);
-    let id = sb.background(&["-p", SLOW]);
+    let id = sb.background(&["--trust-workspace", SLOW]);
+    sb.edit_record(&id, |r| r["trust"]["level"] = "untrusted".into());
     let r = sb.run(&["respawn", &id]);
     assert_eq!(r.code, Some(0), "{}", r.stderr);
     assert!(r.stderr.contains("Ignoring 1 permissions.allow entry"), "{}", r.stderr);
