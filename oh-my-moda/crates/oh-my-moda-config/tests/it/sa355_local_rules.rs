@@ -306,3 +306,16 @@ fn cwd_local_and_main_checkout_rules_both_apply() {
     assert!(s.permissions.allow.iter().any(|r| r == "mcp__a__b"));
     assert!(s.permissions.allow.iter().any(|r| r == "mcp__c__d"));
 }
+
+#[test]
+fn project_allow_count_for_main_file_counts_permissions_allow_only() {
+    crate::isolated::isolated!();
+    let e = setup();
+    let (main, sub) = worktree_fixture(&e);
+    write_main_local(&main, r#"{"allowedTools":["Bash(ls)"],"permissions":{"allow":["mcp__a__b"]}}"#);
+    // 目前目錄不是 folder：插入與比對都必須以 folder 為準。
+    std::env::set_current_dir(&e.base).unwrap();
+    let found = oh_my_moda_config::settings::layer_merge::project_allow::find(&sub, &oh_my_moda_config::settings::layer_merge::project_allow::Scope::default());
+    let main_entry = found.iter().find(|p| p.file.starts_with(&main));
+    assert_eq!(main_entry.map(|p| p.count), Some(1), "found: {found:?}");
+}

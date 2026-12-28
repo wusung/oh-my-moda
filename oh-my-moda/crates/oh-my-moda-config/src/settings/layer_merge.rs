@@ -378,7 +378,7 @@ fn merge_candidates(
     // candidate_settings_paths 為高→低（其他模組依此取第一個命中層）；合併需低→高。
     for (layer, path) in candidates.into_iter().rev() {
         let file = match read_layer_file(&layer, &path) {
-            LayerFile::Object(obj) if super::local_main::is_main_local(&layer, &path) => LayerFile::Object(super::local_main::reduce(obj)),
+            LayerFile::Object(obj) if super::local_main::is_main_local(&layer, &path, &std::env::current_dir().unwrap_or_default()) => LayerFile::Object(super::local_main::reduce(obj)),
             file => file,
         };
         if matches!(file, LayerFile::Absent) {

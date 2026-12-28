@@ -99,7 +99,7 @@ pub fn inspect_permission_rules() -> PermissionInspection {
         if is_user_claude_settings(&path) {
             crate::env::warn_claude_settings_once();
         }
-        let parsed = if super::local_main::is_main_local(&layer, &path) {
+        let parsed = if super::local_main::is_main_local(&layer, &path, &cwd) {
             super::local_main::parse(&path)
         } else {
             Settings::from_file(&path)

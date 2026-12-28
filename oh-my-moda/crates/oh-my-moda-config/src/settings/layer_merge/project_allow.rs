@@ -77,7 +77,7 @@ pub fn find(folder: &Path, scope: &Scope) -> Vec<ProjectAllow> {
         .filter(|(_, (layer, path))| guard.is_project_file(layer, path))
         .filter_map(|((layer, file), (_, path))| {
             let mut obj = super::read_obj(&path).ok()?;
-            if super::super::local_main::is_main_local(&layer, &path) {
+            if super::super::local_main::is_main_local(&layer, &path, folder) {
                 obj = super::super::local_main::reduce(obj);
             }
             let count = strip(&mut obj);

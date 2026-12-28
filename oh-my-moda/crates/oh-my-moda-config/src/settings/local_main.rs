@@ -24,10 +24,10 @@ pub(super) fn with_main_local(mut candidates: Vec<(String, PathBuf)>, cwd: &Path
     candidates
 }
 
-/// `path` 是否為目前工作目錄對應的主 checkout 檔案（與 [`with_main_local`] 插入的值完全相同）。
-/// cwd 的 local 項目是相對路徑，不會符合。
-pub(super) fn is_main_local(layer: &str, path: &Path) -> bool {
-    layer == "local" && path.is_absolute() && path == crate::local_rules::settings_path(&std::env::current_dir().unwrap_or_default())
+/// `path` 是否為 `dir` 對應的主 checkout 檔案（與 [`with_main_local`] 以同一個 `dir` 插入的值完全相同）。
+/// cwd 的 local 項目是相對路徑，不會符合。呼叫端必須傳入與插入時相同的目錄。
+pub(super) fn is_main_local(layer: &str, path: &Path, dir: &Path) -> bool {
+    layer == "local" && path.is_absolute() && path == crate::local_rules::settings_path(dir)
 }
 
 /// 只保留 `permissions` 的 allow、ask、deny。型別錯誤的 `permissions` 原樣留下，由 `from_obj` 判為 fail-closed。

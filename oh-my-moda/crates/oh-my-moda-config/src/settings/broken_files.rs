@@ -49,7 +49,7 @@ fn read_files(paths: Vec<(String, PathBuf)>) -> PolicyFiles {
     let mut out = PolicyFiles::default();
     for (layer, path) in paths {
         let file = match read_layer_file(&layer, &path) {
-            LayerFile::Object(obj) if super::local_main::is_main_local(&layer, &path) => LayerFile::Object(super::local_main::reduce(obj)),
+            LayerFile::Object(obj) if super::local_main::is_main_local(&layer, &path, &std::env::current_dir().unwrap_or_default()) => LayerFile::Object(super::local_main::reduce(obj)),
             file => file,
         };
         // 專案層候選路徑是相對路徑；訊息要顯示完整路徑
