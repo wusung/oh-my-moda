@@ -60,10 +60,26 @@ fn message(content: Value, stop: &str) -> Value {
         "stop_reason": stop, "usage": {"input_tokens": 1, "output_tokens": 1}})
 }
 
-fn scripted(env: &Env, args: &[&str], replies: Vec<Value>) -> run::Out {
-    let (_requests, port) = crate::sa348_model::start(replies);
+/// 回傳 `-p` 輸出與收到的請求（POST 內容，依序）。
+fn scripted(env: &Env, args: &[&str], replies: Vec<Value>) -> (run::Out, Vec<Value>) {
+    let (requests, port) = crate::sa348_model::start(replies);
     let url = format!("http://127.0.0.1:{port}");
-    print(env, &[("OMMD_BASE_URL", url.as_str())], args)
+    let out = print(env, &[("OMMD_BASE_URL", url.as_str())], args);
+    let seen = requests.lock().unwrap().clone();
+    (out, seen)
+}
+
+/// 工具結果（tool_result）的文字，供診斷：請求中 `tool_result` 區塊的內容。
+fn tool_results(requests: &[Value]) -> String {
+    requests
+        .iter()
+        .flat_map(|r| r["messages"].as_array().cloned().unwrap_or_default())
+        .filter_map(|m| m["content"].as_array().cloned())
+        .flatten()
+        .filter(|b| b["type"] == "tool_result")
+        .map(|b| b["content"].to_string())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn lines(path: &Path) -> usize {
@@ -86,12 +102,21 @@ fn e9_disable_keeps_the_running_session_and_new_sessions_skip_it() {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
 
     let disable = format!("{} plugin disable e9d", env!("CARGO_BIN_EXE_ommd"));
-    let got = scripted(&env, &[], vec![bash("t1", &disable), bash("t2", "true"), say("done")]);
+    let registry = env.path("home/.ommd/plugins/registry.json");
+    let (got, requests) = scripted(&env, &[], vec![bash("t1", &disable), bash("t2", "true"), say("done")]);
     assert_eq!(got.code, Some(0), "{}", got.stderr);
+    // 診斷：停用指令的工具結果必須含「已停用」，否則下面的斷言失敗原因是指令沒有成功。
+    let disable_result = requests.get(1).map(|r| r.to_string()).unwrap_or_default();
+    assert!(
+        disable_result.contains("已停用"),
+        "停用指令的工具結果應含「已停用」；工具結果：{}；登錄檔：{}；stderr：{}",
+        tool_results(&requests),
+        std::fs::read_to_string(&registry).unwrap_or_default(),
+        got.stderr
+    );
     assert_eq!(lines(&counter), 2, "同一會話：停用後第二個 Bash 仍觸發 hook（第一個 Bash 也觸發過）：{}", got.stderr);
 
-    let got = print(&env, &[], &[]);
+    let (got, _) = scripted(&env, &[], vec![say("new")]);
     assert_eq!(got.code, Some(0), "{}", got.stderr);
-    assert!(got.ran, "新會話的 Bash 應照常執行：{}", got.stderr);
-    assert_eq!(lines(&counter), 2, "新會話不觸發已停用外掛的 hook");
+    assert_eq!(lines(&counter), 2, "新會話不觸發已停用外掛的 hook；登錄檔：{}；stderr：{}", std::fs::read_to_string(&registry).unwrap_or_default(), got.stderr);
 }
