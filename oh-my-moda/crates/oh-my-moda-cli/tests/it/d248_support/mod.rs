@@ -100,7 +100,7 @@ impl Bg {
     }
 
     #[track_caller]
-    fn finish(&self, id: &str) -> Finished {
+    pub fn finish(&self, id: &str) -> Finished {
         let deadline = Instant::now() + LIMIT;
         let record = loop {
             let record = self.record(id);
