@@ -1,4 +1,4 @@
-use super::{effective, filter_by_label};
+use super::filter_by_label;
 use oh_my_moda_config::settings::{
     default_auto_mode_settings, AutoModeEntry, AutoModeRule, AutoModeSettings,
 };
@@ -19,7 +19,7 @@ fn total(filtered: &AutoModeSettings) -> usize {
 fn effective_uses_defaults_when_user_has_no_auto_mode() {
     let user = AutoModeSettings::default();
     let defaults = default_auto_mode_settings();
-    assert_eq!(effective(&user, &defaults), defaults);
+    assert_eq!(user.effective(), defaults);
 }
 
 /// AC-067-02 邏輯：使用者自訂的 allow 規則以使用者值為準，其餘類別仍以預設填充。
@@ -28,7 +28,7 @@ fn effective_keeps_user_allow_and_defaults_elsewhere() {
     let mut user = AutoModeSettings::default();
     user.allow = Some(vec![AutoModeEntry::from("Read-only ls in the repo")]);
     let defaults = default_auto_mode_settings();
-    let eff = effective(&user, &defaults);
+    let eff = user.effective();
 
     assert_eq!(eff.environment, defaults.environment);
     assert_eq!(eff.allow, user.allow);
@@ -131,7 +131,7 @@ fn effective_all_user_overrides_use_user_values() {
     user.soft_deny = Some(vec![AutoModeEntry::from("Never push to main")]);
     user.hard_deny = Some(vec![AutoModeEntry::from("Never rm -rf /")]);
     let defaults = default_auto_mode_settings();
-    let eff = effective(&user, &defaults);
+    let eff = user.effective();
     assert_eq!(eff, user);
     assert_ne!(eff, defaults);
 }
