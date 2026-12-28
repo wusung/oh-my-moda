@@ -418,8 +418,10 @@ impl AgentTool {
             exec_agent.run(queued_prompt.to_string(), None),
         ));
         let agent_output = depth::scope_child(crate::tool::worktree_access::state::scope_unit(run)).await?;
-        // 子代理完成：送一則不含 `subagent_retry` 的 `tool_progress`，讓消費端可歸屬子代理事件（D-111 AC-012-17）。
-        crate::retry_event::emit_subagent_recovered(&retry_ctx);
+        // 子代理恢復（重試後成功）：送一則不含 `subagent_retry` 的 `tool_progress`，供消費端清除重試提示。重試用盡時不送。
+        if retry_ctx.retried.load(Ordering::Relaxed) {
+            crate::retry_event::emit_subagent_recovered(&retry_ctx);
+        }
 
         Ok(serde_json::json!({
             "output": agent_output,

@@ -250,3 +250,51 @@ fn ac16_subagent_retry_event() {
     let result = evs.iter().find(|e| e["type"] == "result").unwrap();
     assert_eq!(result["is_error"], false, "{result}");
 }
+
+/// AC-012-16（無重試）：子代理第一次即成功，不應送 `subagent_retry`，也不應送恢復事件。
+#[test]
+fn ac16_subagent_no_retry_no_recovery() {
+    crate::isolated::isolated!();
+    let agent_tool_use_id = "toolu_agent_1";
+    let script = vec![
+        // 主對話：回 Agent tool_use，產生子代理
+        Act::Json(agent_tool_use_response(agent_tool_use_id, "say SUBAGENT-NO-RETRY")),
+        // 子代理模型請求：立即成功，不觸發重試
+        Act::Json(text_response("SUBAGENT-NO-RETRY")),
+        // 主對話收到 tool_result 後回最終回答
+        Act::Json(text_response("done")),
+    ];
+    let port = start(script);
+    let url = format!("http://127.0.0.1:{port}");
+    let (code, stdout, stderr) = run(&url, &[]);
+    assert_eq!(code, 0, "stderr: {stderr}\nstdout: {stdout}");
+
+    let evs = events(&stdout);
+    let types: Vec<&str> = evs.iter().map(|e| e["type"].as_str().unwrap()).collect();
+
+    assert!(types.contains(&"system"), "{types:?}");
+    assert!(evs.iter().any(|e| e["subtype"] == "init"), "system/init event: {types:?}");
+    assert!(types.contains(&"result"), "{types:?}");
+
+    // 不應有 subagent_retry 事件
+    let retries: Vec<&Value> = evs
+        .iter()
+        .filter(|e| e["type"] == "tool_progress" && e.get("subagent_retry").is_some())
+        .collect();
+    assert!(retries.is_empty(), "不應有 subagent_retry 事件：{stdout}");
+
+    // 不應有恢復事件（未重試，不送）
+    let recovered: Vec<&Value> = evs
+        .iter()
+        .filter(|e| {
+            e["type"] == "tool_progress"
+                && e.get("subagent_retry").is_none()
+                && e.get("heartbeat").and_then(|v| v.as_bool()) == Some(false)
+        })
+        .collect();
+    assert!(recovered.is_empty(), "未重試時不應有恢復事件：{stdout}");
+
+    // 最終 result 應該成功
+    let result = evs.iter().find(|e| e["type"] == "result").unwrap();
+    assert_eq!(result["is_error"], false, "{result}");
+}

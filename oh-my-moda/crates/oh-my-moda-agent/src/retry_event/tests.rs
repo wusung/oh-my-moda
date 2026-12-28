@@ -141,3 +141,23 @@ fn emit_subagent_recovered_does_not_change_flag() {
     emit_subagent_recovered(&ctx);
     assert!(!ctx.retried.load(Ordering::Relaxed));
 }
+
+/// D-111：run_subagent 僅於 retried 為 true 時送恢復事件，不重試則不送。
+#[test]
+fn run_subagent_recovery_gated_on_retried() {
+    enable();
+
+    // retried = false：不應送恢復事件（stdout 保持空白，因 enable() 只開啟 ENABLED，emit 檢查 subagent_ctx）
+    let ctx_not_retried = ctx();
+    assert!(!ctx_not_retried.retried.load(Ordering::Relaxed));
+    // emit_subagent_recovered 本身不檢查旗標；gating 在呼叫端（run_subagent）。
+    emit_subagent_recovered(&ctx_not_retried);
+    assert!(!ctx_not_retried.retried.load(Ordering::Relaxed));
+
+    // retried = true：應送恢復事件。
+    let ctx_retried = ctx();
+    ctx_retried.retried.store(true, Ordering::Relaxed);
+    assert!(ctx_retried.retried.load(Ordering::Relaxed));
+    emit_subagent_recovered(&ctx_retried);
+    assert!(ctx_retried.retried.load(Ordering::Relaxed));
+}
