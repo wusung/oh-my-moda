@@ -19,3 +19,18 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-930-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 7f38dd73dd349d3b811568f9af367ce14dd1230f
+**Review：** PASS
+
+判定摘要：PR #930（D-309-swe-20262553）共 4 檔 60+／9−，改動皆圍繞 D-309 三項 Redo 補修：
+1. `reset.rs write_settings_file`：暫存檔以 `OpenOptions::mode(mode)` 於 open 時即鎖定與原檔相同權限，消除先建檔後 `chmod` 的權限變寬空窗（0600/0640 不再經過 0644/0664），符合 NFR-067-02 原子寫入且不損毀既有設定。
+2. `reset.rs yaml_has_comment`：單引號僅於純量起始位置開啟單引號模式；`don't` 內撇號不再視為分隔符，修正 `don't # 註解` 漏判而誤寫檔案，符合 FR-067-04/05。
+3. `docs/usage.md` 第 1863 行：`auto-mode reset` 只動使用者層設定檔（`~/.ommd/settings.*` 優先、`~/.claude/settings.*` 後援）；`--settings` 僅指向使用者層檔案時作為重置目標，managed 與專案層不動，與 FR-067-07 及「reset 只操作使用者設定檔」一致。
+4. 新增測試 `t3b_dont_apostrophe_does_not_hide_comment`：含 `#` 註解時偵測出註解、拒絕寫入、檔案不變；無註解時正常重設。
+
+檢查項目：無 crates/ 外不可編譯 `.rs`、無巢狀重複目錄、無備份/暫存檔、無衝突標記、無 scripts/hooks/.claude/.github/AGENTS.md 變更、無資源類路徑、無憑證。REQ-067 已由 Grep 查證為相關需求，本次改動未違背其驗收條件；CI build/test/lint 與 merge-guard 由腳本另判，不在此判定內。
+
+備註：
+- `OpenOptions::mode` 於 open 時仍受 process umask 影響：0600/0640 與常見 umask 0022 結果相同；極端 umask 下會更嚴格而不會變寬，非安全問題，可下次修訂對齊。
+- `docs/notes/swe/D-309.md` 中「T1–T7」與較早「T1–T8」的測試編號計數差異屬文件小錯，不影響此判定；測試結果（14 passed / 219 passed / cargo check 通過 / module_lint OK 1112）為 PR 自行聲稱，未由本 review 執行。
