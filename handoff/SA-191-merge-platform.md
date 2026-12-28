@@ -71,3 +71,5 @@ SA-191 第 2 段：前景逾時移入背景，以及 `/tasks` 檢視與停止。
 - cgroup：屬第 3 段。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #939 ccfb3dc4aebdb777b1f2f1d98a0ffec1ee4bfa32（pr_merge.py）
