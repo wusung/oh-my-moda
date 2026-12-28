@@ -653,3 +653,31 @@ fn check_rule_accepts_mcp_parameter_level_rule() {
     // pattern 內未閉合括號不合法
     assert!(check_rule("mcp__github__create_pull_request(repo:(acme*").unwrap_err().contains("括號"));
 }
+
+/// SA-355 c-2a：`WebFetch(domain:…)` 以主機比對；網址無法解析時 deny、ask 規則要詢問。
+#[test]
+fn webfetch_domain_rules_match_by_host() {
+    let allow = vec!["WebFetch(domain:x.com)".to_string()];
+    let s = |u: &str| evaluate_rules(&allow, &[], &[], "WebFetch", Some(u));
+    assert_eq!(s("https://x.com/a"), RuleDecision::Allow("WebFetch(domain:x.com)".into()));
+    assert_eq!(s("https://X.com.:443/"), RuleDecision::Allow("WebFetch(domain:x.com)".into()));
+    assert_eq!(s("https://trusted@evil.example/?x.com"), RuleDecision::Unmatched);
+    assert_eq!(s("https://a.x.com/"), RuleDecision::Unmatched);
+    assert_eq!(evaluate_rules(&allow, &[], &[], "WebFetch", None), RuleDecision::Unmatched);
+}
+
+#[test]
+fn webfetch_wildcard_and_deny_take_priority() {
+    let allow = vec!["WebFetch(domain:*.x.com)".to_string()];
+    let deny = vec!["WebFetch(domain:bad.x.com)".to_string()];
+    assert_eq!(evaluate_rules(&allow, &[], &[], "WebFetch", Some("https://a.x.com/")), RuleDecision::Allow("WebFetch(domain:*.x.com)".into()));
+    assert_eq!(evaluate_rules(&allow, &[], &deny, "WebFetch", Some("https://bad.x.com/")), RuleDecision::Deny("WebFetch(domain:bad.x.com)".into()));
+}
+
+#[test]
+fn unresolvable_url_asks_when_a_webfetch_domain_rule_exists() {
+    let allow = vec!["WebFetch(domain:x.com)".to_string()];
+    let ask = vec!["WebFetch(domain:y.com)".to_string()];
+    assert_eq!(evaluate_rules(&allow, &ask, &[], "WebFetch", Some("not a url")), RuleDecision::Ask("WebFetch(domain:y.com)".into()));
+    assert_eq!(evaluate_rules(&allow, &[], &[], "WebFetch", Some("not a url")), RuleDecision::Unmatched);
+}
