@@ -116,3 +116,16 @@ fn global_ignore_keeps_last_line_without_newline() {
     assert_eq!(add_pattern(&file), Ok(true));
     assert_eq!(fs::read_to_string(&file).unwrap(), format!("node_modules\n{PATTERN}\n"));
 }
+
+#[cfg(unix)]
+#[test]
+fn global_ignore_symlink_is_followed_and_link_kept() {
+    let d = tempfile::tempdir().unwrap();
+    let target = d.path().join("real-ignore");
+    let link = d.path().join("ignore");
+    fs::write(&target, "node_modules\n").unwrap();
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    assert_eq!(add_pattern(&link), Ok(true));
+    assert_eq!(fs::read_to_string(&target).unwrap(), format!("node_modules\n{PATTERN}\n"));
+    assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+}

@@ -112,6 +112,11 @@ pub fn inspect_permission_rules() -> PermissionInspection {
         }
     }
 
+    // REQ-316 FR-316-15：主 checkout 的 local 檔（與 cwd 不同檔時）也列出，讓 /permissions 看得到。
+    if let super::local_main::Extra::Loaded(path, parsed) = super::local_main::load(&std::env::current_dir().unwrap_or_default()) {
+        push_inspected(&mut rules, &parsed, "local", &path);
+    }
+
     PermissionInspection {
         rules,
         warnings,
