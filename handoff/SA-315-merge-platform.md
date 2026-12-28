@@ -30,3 +30,5 @@
 | FR-294-09 逐字稿與 stream-json | `transcript_and_stream_json_hold_the_replacement` |
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #935 e6755033c0cb77f4eacceccbca2dd4e622656266（pr_merge.py）
