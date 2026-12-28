@@ -32,8 +32,8 @@ impl Model for Small {
 
 #[tokio::test]
 async fn too_many_files_are_refused_before_anything_is_recorded() {
-    let dir = tempfile::tempdir().unwrap();
     crate::isolated::isolated!();
+    let dir = tempfile::tempdir().unwrap();
     // SAFETY: 會改環境變數的測試以 `isolated!()` 在子行程執行，行程內沒有其他測試讀寫環境變數。
     unsafe {
         std::env::set_var("HOME", dir.path());

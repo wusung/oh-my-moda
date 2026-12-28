@@ -41,10 +41,11 @@ impl AgenticLoop {
             }
         }
         // FR-301-07：附上檔案之後，載入各子目錄的記憶檔；同一會話只載入一次。
+        let real_cwd = cwd.canonicalize().unwrap_or_else(|_| cwd.clone());
         let mut loaded: Vec<PathBuf> = Vec::new();
         for file in &files {
             let candidates = memory::candidates(file, &cwd);
-            let read = memory::read(&candidates, &access, &|path| {
+            let read = memory::read(&candidates, &real_cwd, &access, &|path| {
                 loaded.iter().any(|known| known == path) || memory::in_conversation(messages, path)
             });
             for (path, text) in read {
