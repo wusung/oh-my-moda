@@ -4,6 +4,7 @@
 pub mod access;
 pub mod collect;
 pub mod content;
+pub mod memory;
 mod range;
 
 pub use range::Lines;

@@ -28,13 +28,15 @@ pub struct Collected {
     pub total: usize,
     /// `attached` 的估計大小。
     pub tokens: u64,
+    /// 附上內容的檔案（不含目錄），供載入子目錄記憶檔。
+    pub files: Vec<PathBuf>,
 }
 
 /// 讀取 `text` 引用的檔案與目錄。`text` 本身不變，由呼叫端照原樣送出。
 /// 合計超過上限時立刻停止讀取並回傳錯誤，不會先讀完全部檔案。
 pub fn collect(text: &str, places: &Places, access: &Access, limits: &Limits) -> anyhow::Result<Collected> {
     let found = find(text, places);
-    let mut out = Collected { attached: Vec::new(), skipped: Vec::new(), total: found.total, tokens: 0 };
+    let mut out = Collected { attached: Vec::new(), skipped: Vec::new(), total: found.total, tokens: 0, files: Vec::new() };
     let mut seen = HashSet::new();
     for mut mention in found.kept {
         let Some(path) = access.readable(&mention.path) else {
@@ -50,6 +52,9 @@ pub fn collect(text: &str, places: &Places, access: &Access, limits: &Limits) ->
             Ok(text) => {
                 out.tokens += tokens_for_chars(text.chars().count() as u64);
                 out.attached.push(text);
+                if !mention.path.is_dir() {
+                    out.files.push(mention.path.clone());
+                }
                 if out.tokens > limits.total {
                     let kb = out.attached.iter().map(String::len).sum::<usize>() / 1024;
                     anyhow::bail!("Prompt is too long: the first {} files referenced with @ already add {kb} KB", out.attached.len());
