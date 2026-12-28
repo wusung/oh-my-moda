@@ -173,6 +173,35 @@ fn t3_yaml_comment_rejected_hash_in_string_ok() {
     assert!(!sb.read("home/.ommd/settings.yaml").contains("autoMode"));
 }
 
+/// T3b：`don't` 內的撇號不得開啟單引號模式並遮蔽後續的 `#` 註解。
+/// `don't # 註解` 仍須被偵測為含註解而拒絕寫入；`don't` 無註解則不得誤判。
+#[test]
+fn t3b_dont_apostrophe_does_not_hide_comment() {
+    crate::isolated::isolated!();
+
+    // 撇號後仍有 `#` 註解 → 必須偵測出註解、拒絕寫入、檔案不變。
+    let mut sb = Sandbox::new();
+    write_raw(
+        &sb,
+        "home/.ommd/settings.yaml",
+        "model: don't # my note\nautoMode:\n  allow: [Y1]\n",
+    );
+    let before = sb.read("home/.ommd/settings.yaml");
+    let run = sb.run(&["auto-mode", "reset", "-y"]);
+    assert!(!run.ok, "don't # 註解應被偵測：{}", run.all());
+    assert_eq!(sb.read("home/.ommd/settings.yaml"), before);
+
+    // 撇號但沒有註解 → 不得誤判，正常移除 autoMode。
+    write_raw(
+        &sb,
+        "home/.ommd/settings.yaml",
+        "model: don't\nautoMode:\n  allow: [Y1]\n",
+    );
+    let run = sb.run(&["auto-mode", "reset", "-y"]);
+    assert!(run.ok, "don't 無註解應正常重設：{}", run.all());
+    assert!(!sb.read("home/.ommd/settings.yaml").contains("autoMode"));
+}
+
 /// T4：一個 JSON 可處理、另一個 YAML 有註解 → 兩檔都不變、非零結束碼。
 #[test]
 fn t4_one_yaml_comment_blocks_all_files() {
