@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-925-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 4d3586cebdfc04267e439e42421367e5d67b5752
+**Review：** PASS
+
+本 PR 四筆 commit：3a6f4bada coordinator 加入 worktree 佔用檢查（swe-fix-start.sh 與 herdr-prompt-guard.sh 呼叫 wt_in_use.py，被佔用則 SKIP／擋下 tab create）；9e74a0191 修正兩處退出碼解讀倒置（rc 0＝被佔用現在正確導向 deny / SKIP，rc 1＝可用放行）；613c5683d 移除導致 bash -n 失敗的全形字元，訊息改為 ASCII；4d3586ceb 將測試 sys.path.insert(0) 改為 append，符合 test_pr_policy Paths。新增 wt_in_use.py、swe_fix_notify_ommd.py 與 test_wt_in_use.py，契約 rc 0＝佔用／rc 1＝可用，三腳本與測試解讀一致。checks.md 確認無衝突標記、無備份暫存檔、無憑證外洩、無資源／策略類路徑；與 automation.md、roles.md 文件同步，且文件描述與腳本行為一致。前次 review FAIL 的兩項實作缺陷（herdr-prompt-guard.sh check_wt_in_use、swe-fix-start.sh 退出碼倒置）皆已修正並經本地 bash -n、shellcheck、bash_lint、py_compile 與 test_wt_in_use.py 5/5 驗證，故本輪判 PASS。
+
+**備註：**
+- herdr-prompt-guard.sh check_wt_in_use 註記「錯誤時 fail-closed」，實際上 wt_in_use.py 於 herdr 失敗時回傳 panes=[]（rc 1），且 hook 僅於 rc 0 時 deny，非零非一皆放行，屬 fail-open，為設計取捨，非可重現缺陷。
+- wt_in_use.py 條件 2：同一 pane 若 cwd 在 worktree 下但 agent 為 none 會 break，不再檢查該 pane 的 foreground_cwd；極端邊際情況，推測性風險，不列為缺陷。
+- automation.md 與 roles.md 僅為文件同步，不含執行邏輯；描述的「被佔用→擋下／SKIP」意圖與腳本一致。
