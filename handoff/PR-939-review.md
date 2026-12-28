@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-939-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 985b43a476e110dafa3d30777995c39c0fc45df7
+**Review：** PASS
+
+**備註：**
+- CI 已顯示 sa191_ 相關測試全部通過（agent sa191_ 20 passed、cli sa191_ 11 passed），以及 CI 修正後的 `timeout_leaves_nothing_behind`、`no_process_survives`（加 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`）與新增 `migrated_command_leaves_no_process` 皆 PASS；不以「測試可能失敗」作為 FAIL 理由（交接單步驟 4）。
+- U7 / G2 需要 bwrap 與 socat；runner 缺 socat 時會略過，屬已知限制（docs/notes/swe/SA-191.md 已記錄），非缺陷。
+- pty 測試終端高度由 harness 固定為 90 列（任務要求 40 列），harness 不在本段範圍內，非缺陷。
+- Windows `read_timed` 無法逾時，單獨 Esc 需再按一鍵，屬平台限制，已於 docs/notes/swe/SA-191.md 照實記錄。

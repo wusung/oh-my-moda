@@ -32,3 +32,5 @@
 本 PR 只改開關來源與文件，不含 `McpEvents` 工具與啟動時自動訂閱。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #940 a09193b36d97ab3bab0676e323ae96fea7012f33（pr_merge.py）

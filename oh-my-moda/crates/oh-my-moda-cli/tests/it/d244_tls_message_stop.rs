@@ -19,15 +19,22 @@ data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text
 
 data: {"type":"content_block_stop","index":0}
 
-data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":2}}
+"#;
+
+const STOP_REASON: &str = r#"data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":2}}
 
 "#;
 
 #[derive(Clone, Copy)]
 enum Ending {
+    /// `message_delta` 後送 `message_stop`，再關閉 TCP。
     CloseAfterStop,
+    /// 同上，但保持連線 10 秒。
     HoldAfterStop,
+    /// 沒有 `message_delta`、沒有 `message_stop` 就關閉 TCP（串流未完成）。
     CloseBeforeStop,
+    /// 收到 `message_delta`（帶 `stop_reason`）後、`message_stop` 前關閉 TCP（AC-168-40：視為完成）。
+    CloseAfterStopReason,
 }
 
 /// 每次模型請求送完回覆的時間；數量即模型請求數。
@@ -63,7 +70,10 @@ fn serve(tcp: TcpStream, config: Arc<ServerConfig>, ending: Ending, sent: &Sent)
     }
     // 沒有 content-length：內容以連線關閉為結尾，少了 `close_notify` 就是讀取錯誤。
     let _ = write!(tls, "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n{EVENTS}");
-    if !matches!(ending, Ending::CloseBeforeStop) {
+    if matches!(ending, Ending::CloseAfterStop | Ending::HoldAfterStop | Ending::CloseAfterStopReason) {
+        let _ = write!(tls, "{STOP_REASON}");
+    }
+    if matches!(ending, Ending::CloseAfterStop | Ending::HoldAfterStop) {
         let _ = write!(tls, "data: {{\"type\":\"message_stop\"}}\n\n");
     }
     let _ = tls.flush();
@@ -124,7 +134,22 @@ fn print_does_not_wait_for_an_open_connection() {
 
 #[test]
 fn closing_before_message_stop_is_still_an_error() {
-    let (sandbox, _) = start(Ending::CloseBeforeStop);
+    // 沒有 stop_reason、沒有 message_stop：FR-168-28 自動接續 3 次後仍失敗（共 4 個請求）。
+    let (sandbox, sent) = start(Ending::CloseBeforeStop);
     let out = sandbox.run(&["-p", "go"]);
     assert_eq!(out.code, Some(1), "{}", out.stderr);
+    let all = format!("{}{}", out.stdout, out.stderr);
+    assert!(all.contains("Connection lost mid-response."), "{all}");
+    let n = sent.lock().unwrap().len();
+    assert_eq!(n, 4, "模型請求數");
+}
+
+/// AC-168-40：收到帶 `stop_reason` 的 `message_delta` 後斷線 → 回合正常結束，無重送、無通知。
+#[test]
+fn closing_after_stop_reason_completes_the_turn() {
+    let (sandbox, sent) = start(Ending::CloseAfterStopReason);
+    let out = sandbox.run(&["-p", "go"]);
+    assert_eq!(out.code, Some(0), "{}", out.stderr);
+    assert!(out.stdout.contains("hello-over-tls"), "{}", out.stdout);
+    assert_eq!(sent.lock().unwrap().len(), 1);
 }

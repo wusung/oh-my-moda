@@ -26,3 +26,5 @@
 - `module_lint.py`：MODULE-LINT OK 1136；基準未調高
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #941 f0c7fcbce16db9df3309b9b9bc6d6ace216e98d1（pr_merge.py）
