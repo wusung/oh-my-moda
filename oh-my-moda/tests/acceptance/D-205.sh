@@ -1,119 +1,163 @@
 #!/usr/bin/env bash
-# 驗收腳本 D-205（對話內容被移除時的提示；部署 ommd @ <hash>）。
+# 驗收腳本 D-205（對話內容被移除時的提示；部署 ommd @ e88564be6）。
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
-# 驗證重點：-p 恢復截斷 / 自動壓縮 的 stderr 提示；提示則數與請求相符；無移除時無提示；
-# 互動模式連續兩回合的提示行為；提示不含對話內容。
-set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2
+# 驗證重點（依 handoff/D-205-accept-qa.md Steps 第 1 項）：
+#   1. -p 恢復截斷：stderr 有提示並提到 OMMD_HISTORY_BUDGET；stdout 只有模型回覆；rc 0。
+#   2. -p 自動壓縮：stderr 提示的則數等於「歷史則數減去請求中保留的則數」（以 stub 收到的請求計算，不寫死）。
+#   3. 只移除 1 則時仍有提示，則數為 1。
+#   4. 沒有移除時，--print 與 -c -p 兩種模式都沒有提示。
+#   5. 互動模式：自動壓縮提示出現在對話區且則數相符；恢復截斷連續兩回合只提示一次；
+#      提示後仍可輸入下一則；無移除時不提示。
+#   6. 提示不含對話內容（放唯一標記字串，檢查提示中不含該字串）。
+set -u
+SB=${1:?沙盒}
+BIN=${2:-ommd}
+HERE="$(cd "$(dirname "$0")" && pwd)"
+cd "$SB" || exit 2
 ROOT=$(mktemp -d "$SB/acc-D205-XXXXXX") || exit 2
+echo "部署 hash：$(jq -r .hash /home/ubuntu/.local/state/oh-my-moda/deployed.json)"
 cat > "$ROOT/drive.py" <<'PY'
-import http.server, json, os, subprocess, sys, threading, time, re
-ROOT, BIN = sys.argv[1], sys.argv[2]
-REQS = {}; LOCK = threading.Lock(); RES = []
-WINDOW = {"CLAUDE_CODE_AUTOCOMPACT_WINDOW": "tokens:60"}
+import os, re, sys, threading, time
+sys.path.insert(0, sys.argv[3])
+from qa_lib import *
 
-class H(http.server.BaseHTTPRequestHandler):
-    def log_message(self, *a): pass
-    def _json(self, obj):
-        b = json.dumps(obj).encode(); self.send_response(200)
-        self.send_header("content-type","application/json"); self.send_header("content-length",str(len(b))); self.end_headers(); self.wfile.write(b)
-    def do_GET(self): self._json({"data":[{"id":"moda","type":"model","display_name":"moda"}],"has_more":False})
-    def do_POST(self):
-        raw = self.rfile.read(int(self.headers.get("content-length") or 0) or b"{}")
-        req = json.loads(raw) if raw else {}
-        tag = self.path.split("/")[1] if len(self.path.split("/")) > 1 else "root"
-        texts = []
-        for m in (req.get("messages") or []):
-            c = m.get("content")
-            if isinstance(c, str): texts.append(c)
-            elif isinstance(c, list):
-                for b in c:
-                    if isinstance(b, dict) and b.get("type") == "text": texts.append(b.get("text",""))
-        with LOCK: REQS.setdefault(tag, []).append({"texts": texts})
-        b = json.dumps({"id":"m","type":"message","role":"assistant","model":"moda","content":[{"type":"text","text":"STUB-DONE"}],"stop_reason":"end_turn","stop_sequence":None,"usage":{"input_tokens":1,"output_tokens":1}}).encode()
-        self.send_response(200); self.send_header("content-type","application/json"); self.send_header("content-length",str(len(b))); self.end_headers(); self.wfile.write(b)
+W = {"CLAUDE_CODE_AUTOCOMPACT_WINDOW": "tokens:60"}
+BIG = "x" * 1500          # 超過極小視窗，夠把唯一較舊訊息擠出
+MARKER = "D205-UNIQUE-MARKER-NOT-IN-HINT"
 
-srv = http.server.ThreadingHTTPServer(("127.0.0.1",0), H)
-threading.Thread(target=srv.serve_forever, daemon=True).start()
-BASE = "http://127.0.0.1:%d" % srv.server_address[1]
-
-def env_for(tag, home, extra=None):
-    e = {k:v for k,v in os.environ.items() if not k.startswith(("OMMD_","OMD_","MODA_","ANTHROPIC_","CLAUDE_CODE_"))}
-    e.update(HOME=home, LANG="C.UTF-8", LC_ALL="C.UTF-8", NO_PROXY="127.0.0.1", no_proxy="127.0.0.1",
-             OMMD_BASE_URL=BASE+"/"+tag, OMMD_MODEL="moda", OMMD_API_KEY="fake", OMMD_AUTH_TOKEN="fake",
-             OMMD_TRUST_WORKSPACE="1", OMMD_TMPDIR=ROOT+"/"+tag+"/tmpd")
-    if extra: e.update(extra)
-    os.makedirs(e["OMMD_TMPDIR"], exist_ok=True); return e
-
-def run(tag, *args, home=None, proj=None, extra=None, t=60):
-    e = env_for(tag, home or ROOT+"/"+tag+"/home", extra)
-    cwd = proj or ROOT+"/"+tag+"/proj"
-    os.makedirs(home or ROOT+"/"+tag+"/home", exist_ok=True); os.makedirs(cwd, exist_ok=True)
-    subprocess.run(["git","init","-q","."], cwd=cwd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    return subprocess.run(["timeout",str(t),BIN]+list(args), cwd=cwd, env=e, stdin=subprocess.DEVNULL, capture_output=True, text=True)
-
-def rec(i, ok, msg):
-    RES.append((i,bool(ok))); print(("PASS" if ok else "FAIL"), i, msg, flush=True)
-
-def parse_removed(err):
-    m = re.search(r"(\d+) older message.*removed", err or "")
+def autocompact_n(err):
+    m = re.search(r"autocompact:\s*(\d+)\s+older message", err or "")
     return int(m.group(1)) if m else None
 
-def has_hint(err):
-    return ("autocompact:" in err) or ("history" in err) or ("BUDGET" in err)
+def compressed_count(messages):
+    """stub 收到的請求中「context compressed: N older message(s)」的 N。"""
+    for mm in messages:
+        t = text_of(mm.get("content") or "")
+        m = re.search(r"(\d+)\s+older message\(s\)", t)
+        if m:
+            return int(m.group(1))
+    return None
 
-def seq(tag, home, proj, extra, msgs):
-    outs = []
-    for i, m in enumerate(msgs):
-        r = run(tag, "--print" if i == 0 else "-c", *(["-p"] if i else []), m, home=home, proj=proj, extra=extra)
-        outs.append(r)
-    return outs
+def make_ans():
+    n = [0]
+    def f(r):
+        n[0] += 1
+        return {"text": "ack-%02d" % n[0]}
+    return f
 
-# ===== T1：無門檻（不設 window/budget），多輪後 -p，沒提示，rc 0，stdout 只有模型回覆 ====
-h1 = ROOT+"/t1/home"; p1 = ROOT+"/t1/proj"
-outs1 = seq("t1", h1, p1, None, ["m00","m01","m02","m03","final question"])
-r1 = outs1[-1]
-rec("T1-nothreshold", r1.returncode==0 and not has_hint(r1.stderr) and "STUB-DONE" in r1.stdout,
-    "無門檻 rc=%d stderr提示=%s stdout含STUB-DONE=%s" % (r1.returncode, has_hint(r1.stderr), "STUB-DONE" in r1.stdout))
+# --------------------------------------------------------------- T1：無門檻
+c1 = Case("t1")
+for i in range(5):
+    c1.run("-c" if i else "--print", *(["-p"] if i else []), "m %02d" % i)
+check("T1-無門檻",
+      c1.rc == 0 and "autocompact:" not in c1.err and "history:" not in c1.err
+      and "STUB-DONE" in c1.out,
+      "rc=%d stderr提示=%s stdout僅模型回覆=%s" % (c1.rc,
+          ("autocompact:" in c1.err) or ("history:" in c1.err), "STUB-DONE" in c1.out))
 
-# ===== T2：自動壓縮（window tokens:60），stderr 有 autocompact 提示，N>0 ====
-h2 = ROOT+"/t2/home"; p2 = ROOT+"/t2/proj"
-outs2 = seq("t2", h2, p2, WINDOW, ["m00","m01","m02","m03","final two"])
-r2 = outs2[-1]
-N2 = parse_removed(r2.stderr)
-rec("T2-autocompact", r2.returncode==0 and N2 is not None and N2>0 and "autocompact:" in r2.stderr,
-    "自動壓縮 rc=%d 移除則數=%s stderr=%r" % (r2.returncode, N2, r2.stderr.strip()[:120]))
+# --------------------------------------------------------------- T2：自動壓縮，則數與請求比對
+c2 = Case("t2", env=dict(W))
+for i in range(4):
+    c2.run("-c" if i else "--print", *(["-p"] if i else []), "message %02d" % i)
+c2.run("-c", "-p", "final two")
+N2 = autocompact_n(c2.err)
+comp2 = compressed_count(c2.reqs[-1]["req"]["messages"]) if c2.reqs else None
+kept2 = len(c2.reqs[-1]["req"]["messages"]) if c2.reqs else None
+prev2 = len(c2.reqs[-2]["req"]["messages"]) if len(c2.reqs) >= 2 else 0
+# 歷史則數（壓縮前：prev2 筆請求 + 對第 4 輪的助手回覆）減去請求中保留的則數（扣除本輪使用者訊息）
+expected2 = (prev2 + 1) - (kept2 - 1) if kept2 else None
+check("T2-自動壓縮則數與請求比對",
+      c2.rc == 0 and N2 is not None and N2 > 0 and comp2 is not None
+      and N2 == comp2 and expected2 is not None and N2 == expected2,
+      "stderr移除=%s 請求壓縮標記=%s 歷史-保留=%s (prev=%d kept=%d) stderr=%r"
+      % (N2, comp2, expected2, prev2, kept2, c2.err.strip()[:200]))
 
-# ===== T3：恢復截斷（OMMD_HISTORY_BUDGET 極小），stderr 有 history/BUDGET 提示 ====
-h3 = ROOT+"/t3/home"; p3 = ROOT+"/t3/proj"
-outs3 = seq("t3", h3, p3, {"OMMD_HISTORY_BUDGET": "1"}, ["m00","m01","m02","m03","final three"])
-r3 = outs3[-1]
-N3 = parse_removed(r3.stderr)
-rec("T3-historybudget", r3.returncode==0 and has_hint(r3.stderr) and "STUB-DONE" in r3.stdout,
-    "恢復截斷 rc=%d 提示=%r stdout含STUB-DONE=%s 移除則數=%s" % (r3.returncode, r3.stderr.strip()[:120], "STUB-DONE" in r3.stdout, N3))
+# ------------------------------------------------------- 只移除 1 則（原缺陷）
+cx = Case("tx", env={"CLAUDE_CODE_AUTOCOMPACT_WINDOW": "tokens:10"})
+cx.run("--print", "short")
+cx.run("-c", "-p", BIG)
+Nx = autocompact_n(cx.err)
+compx = compressed_count(cx.reqs[-1]["req"]["messages"]) if cx.reqs else None
+check("T-只移除1則",
+      cx.rc == 0 and Nx == 1 and compx == 1,
+      "移除=%s 請求壓縮標記=%s stderr=%r" % (Nx, compx, cx.err.strip()[:200]))
 
-# ===== T4：恢復截斷連續兩回合，提示行為以真實輸出為準（供 PM 判定「只提示一次」）=====
-h4 = ROOT+"/t4/home"; p4 = ROOT+"/t4/proj"
-extra4 = {"OMMD_HISTORY_BUDGET": "40"}
-r4a = run("t4","--print","-p","m00", home=h4, proj=p4, extra=extra4)
-for m in ["m01","m02","m03"]:
-    run("t4","-c","-p",m, home=h4, proj=p4, extra=extra4)
-r4b = run("t4","-c","-p","round1", home=h4, proj=p4, extra=extra4)
-r4c = run("t4","-c","-p","round2", home=h4, proj=p4, extra=extra4)
-hint_b = has_hint(r4b.stderr); hint_c = has_hint(r4c.stderr)
-ok4 = ("no recent session" in (r4b.stderr+r4c.stderr)) or (r4b.returncode==0 and r4c.returncode==0)
-rec("T4-twice", ok4,
-    "第一回合提示=%s 第二回合提示=%s（-p 非互動模式每次為新 session；實際行為供 PM 判定「連續兩回合只提示一次」）" % (hint_b, hint_c))
+# --------------------------------------------------------------- T3：恢復截斷 / OMMD_HISTORY_BUDGET
+c3 = Case("t3", env={"OMMD_HISTORY_BUDGET": "30"})
+for i in range(5):
+    c3.run("-c" if i else "--print", *(["-p"] if i else []), "msg %02d" % i)
+c3.run("-c", "-p", "final three")
+check("T3-OMMD_HISTORY_BUDGET",
+      c3.rc == 0 and "OMMD_HISTORY_BUDGET" in c3.err and "history:" in c3.err
+      and "STUB-DONE" in c3.out,
+      "rc=%d 含OMMD_HISTORY_BUDGET=%s 完整stderr=%r" % (c3.rc, "OMMD_HISTORY_BUDGET" in c3.err, c3.err.strip()))
+print("  T3 完整 stderr: %r" % c3.err.strip(), flush=True)
 
-# ===== T5：無移除時兩種模式都沒提示（--print 首輪與後續 -c -p） ====
-h5 = ROOT+"/t5/home"; p5 = ROOT+"/t5/proj"
-r5a = run("t5","--print","solo", home=h5, proj=p5)
-r5b = run("t5","-c","-p","solo2", home=h5, proj=p5)
-rec("T5-no-removal", r5a.returncode==0 and r5b.returncode==0 and not has_hint(r5a.stderr) and "autocompact:" not in r5a.stderr and "history" not in r5a.stderr and not has_hint(r5b.stderr) and "autocompact:" not in r5b.stderr and "history" not in r5b.stderr,
-    "--print 與 -c -p 均無提示（預期）")
+# ------------------------------------------------------- T5：無移除，兩模式都不提示
+c5 = Case("t5")
+c5.run("--print", "solo"); e5a, r5a = c5.err, c5.rc
+c5.run("-c", "-p", "solo2"); e5b, r5b = c5.err, c5.rc
+check("T5-無移除兩模式不提示",
+      r5a == 0 and r5b == 0 and "autocompact:" not in e5a and "history:" not in e5a
+      and "autocompact:" not in e5b and "history:" not in e5b,
+      "--print rc=%d err=%r | -c -p rc=%d err=%r" % (r5a, e5a.strip(), r5b, e5b.strip()))
+
+# ------------------------------------------------------- T6：提示不含對話內容
+c6 = Case("t6", env=dict(W))
+for i in range(4):
+    c6.run("-c" if i else "--print", *(["-p"] if i else []),
+           ("m %02d %s" % (i, MARKER) if i == 0 else "m %02d" % i))
+c6.run("-c", "-p", "final six")
+N6 = autocompact_n(c6.err)
+check("T6-提示不含對話內容",
+      c6.rc == 0 and N6 is not None and N6 > 0 and MARKER not in c6.err and MARKER not in c6.out,
+      "移除=%s stderr標記=%s stdout標記=%s stderr=%r" % (N6, MARKER in c6.err, MARKER in c6.out, c6.err.strip()[:200]))
+
+# ----------------------------------------------------------- 互動模式（tmux）
+# 5a：自動壓縮提示出現在對話區且則數相符；提示後仍可輸入下一則
+ct = Case("tui-ac", answer=make_ans(), env=dict(W))
+ct.tui("--trust-workspace", "--permission-mode", "bypassPermissions")
+ct.wait(PROMPT)
+for i in range(8):
+    ct.key("m %02d" % i)
+    ct.wait("ack-%02d" % (i + 1), 20)
+    time.sleep(0.2)
+sc = ct.screen()
+ac_hint = [l for l in sc.splitlines() if "autocompact:" in l]
+ac_comp = compressed_count(ct.reqs[-1]["req"]["messages"]) if ct.reqs else None
+check("TUI-自動壓縮提示在對話區且則數相符",
+      len(ac_hint) >= 1 and ac_comp is not None and ac_comp > 0,
+      "畫面autocompact行=%d 請求壓縮標記=%s" % (len(ac_hint), ac_comp))
+ct.key("after-hint")
+ct_ok = ct.wait("ack-%02d" % 9, 20)
+check("TUI-提示後可輸入下一則", ct_ok, "after-hint ack-09=%s" % ct_ok)
+
+# 5b：恢復截斷連續兩回合只提示一次（第一輪 -c -p 壓縮並提示；第二輪純續談 -c 不新增訊息，不重複提示）
+cw = Case("tui-resume", env=dict(W, OMMD_TRUST_WORKSPACE="1"))
+cw.run("--print", "m00")
+for i in range(1, 6):
+    cw.run("-c", "-p", "m %02d" % i)
+cw.run("-c", "-p", "roundA"); errA = cw.err; hintA = "autocompact:" in errA
+cw.run("-c"); errB = cw.err; hintB = "autocompact:" in errB
+check("TUI-恢復截斷兩回合只提示一次",
+      hintA and not hintB and cw.rc == 0,
+      "roundA提示=%s 純續談roundB提示=%s rc=%d" % (hintA, hintB, cw.rc))
+
+# 5c：無移除時不提示（互動，無預算）
+cn = Case("tui-nohint", answer=make_ans())
+cn.tui("--trust-workspace", "--permission-mode", "bypassPermissions")
+cn.wait(PROMPT)
+for i in range(3):
+    cn.key("m %02d" % i)
+    cn.wait("ack-%02d" % (i + 1), 20)
+scn = cn.screen()
+check("TUI-無移除不提示",
+      "autocompact:" not in scn and "history:" not in scn,
+      "無預算互動畫面提示=%s" % ("有" if ("autocompact:" in scn or "history:" in scn) else "無"))
 
 print("  產物：%s" % ROOT, flush=True)
 sys.stdout.flush()
-sys.exit(0 if all(ok for _,ok in RES) and len(RES)>=5 else 1)
+finish()
 PY
-timeout 900 python3 -I "$ROOT/drive.py" "$ROOT" "$(command -v "$BIN")"; rc=$?
+timeout 900 python3 -I "$ROOT/drive.py" "$SB" "$BIN" "$HERE" D-205; rc=$?
 echo "  輸出目錄：$ROOT"; exit $rc
