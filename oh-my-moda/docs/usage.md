@@ -54,38 +54,11 @@ v0.11.0 起，`sandbox.enabled: true` 時，Linux 與 WSL2 上的 Bash 命令在
 
 - **不要當成安全邊界**，仍有已知限制。需要隔離時，請在容器或虛擬機內執行 ommd。
 - **網路與 Unix socket 尚未隔離**：網路只檢查命令文字。
-- **沙箱內預設讀不到常見的憑證位置**（SSH、AWS、Google Cloud、Azure、Okta、Vault、Terraform、GnuPG、Claude Code、ommd），見下方「憑證位置」一節。其他位置（例如 `~/.npmrc`、`~/.netrc`、`gh` 的設定）仍可讀，請自行加入 `denyRead`。
+- **沙箱內預設讀不到常見的憑證位置**（SSH、AWS 等）。清單與重新開放的方法見主文件。
 - **`/tmp` 不能直接寫**，請改用 `$TMPDIR`。
 - 命令換掉與設定檔或可寫目錄有關的符號連結時，結束後會還原；執行期間，同時執行的其他程式仍可能看到被換掉的連結。
 
 完整說明見 [主文件的 `ommd sandbox` 一節](../../docs/usage.md)。
-
-### 憑證位置
-
-沙箱啟用時，沙箱內的命令與其子行程讀不到下列位置（由作業系統層強制，符號連結以實際位置計算）：
-
-| 服務 | 位置（相對家目錄） |
-|---|---|
-| SSH | `.ssh`，但 `known_hosts`、`allowed_signers` 與最多 100 個 `*.pub` 可讀 |
-| AWS | `.aws` |
-| Google Cloud | `.config/gcloud` |
-| Azure | `.azure` |
-| Okta | `.okta` |
-| Vault | `.vault-token` |
-| Terraform | `.terraform.d/credentials.tfrc.json`、`.terraformrc` |
-| GnuPG | `.gnupg` |
-| Claude Code | `.claude/.credentials.json`、`.claude/.device-keys.json` |
-| ommd | `.ommd/.credentials.json`、`.ommd/token.json`、`.moda/auth.json`、`.claude/mcp-credentials.json`、`.config/ommd/remote-authorized-keys` |
-
-- **行為變更：** 沙箱內經 SSH 的 `git push`、`aws`、GPG 簽章等命令可能失敗；沙箱內執行的 ommd 也讀不到已儲存的登入。
-- **重新開放：** 在使用者設定（或 `--settings`、managed）的 `sandbox.filesystem.allowRead` 列出該位置或其內的路徑，只開放所列的部分。例如 `"allowRead": ["~/.aws/config"]`。較寬的路徑（例如 `~/`）不會重新開放。
-- **可寫：** `sandbox.filesystem.allowWrite` 或 `--add-dir` 指到該位置時，也變成可讀可寫。
-- **全部關閉：** 在使用者設定、`--settings` 或 managed 設定 `sandbox.credentials.preset: "none"`。使用者自己的 `denyRead` 不受影響。無效的值視為 `standard` 並警告一次。
-- **專案層限制：** 專案設定（`.claude/settings.json`、`.claude/settings.local.json`）中的 `preset` 一律忽略，`allowRead`、`allowWrite` 指到這些位置也不生效。
-- **不在清單內：** npm、`gh`、`~/.git-credentials`、`~/.netrc`、Docker、Kubernetes 的憑證仍可讀，可自行加入 `denyRead`。環境變數也不受影響。
-- **範圍：** 只涵蓋沙箱內的 Bash 命令。`excludedCommands` 的命令、沙箱外重試的命令、Read 等工具、hooks 與 MCP 伺服器仍讀得到這些檔案。沙箱停用或不可用而降級時沒有這項保護。
-- **提示：** 清單中的位置實際存在而被隱藏時，啟動時在 stderr 印一次，列出服務名稱與重新開放的方法。
-- **寫入失敗：** 沙箱內命令寫入隱藏位置失敗、輸出提到該路徑時，結果會附註：看似不存在的檔案可能存在，在沙箱外寫入可能覆蓋它，應先告知使用者並等待回答。
 
 ### 多層設定與 managed（v0.11.0 起，尚未出版）
 

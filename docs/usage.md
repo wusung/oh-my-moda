@@ -1370,7 +1370,7 @@ v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，ommd 預設不提供自動更新
 > - **網路**：尚未隔離，只檢查命令文字。
 > - **Unix socket**：尚未隔離。請不要讓執行 ommd 的帳號能存取 Docker 等高權限服務的 socket。
 > - **符號連結**：命令執行期間，同時執行的其他程式（例如另一個終端機中的 git 或編輯器）仍可能看到被命令換掉的符號連結。
-> - **憑證**：沙箱內預設仍讀得到家目錄下的 SSH、雲端與 ommd 憑證檔，請自行加入 `denyRead`。
+> - **憑證**：沙箱內預設讀不到常見的憑證位置（SSH、AWS 等），見下方「憑證位置」一節。其他位置（例如 `~/.npmrc`、`~/.netrc`、`gh` 的設定）仍可讀，請自行加入 `denyRead`。
 >
 > 需要隔離時，請在容器或虛擬機內執行 ommd。v0.10.0 以前（含）只檢查命令文字，沒有任何作業系統隔離。
 
@@ -1412,6 +1412,33 @@ Linux 與 WSL2 上，啟用後模型執行的 Bash 命令（含子代理的）�
   - 請不要在沙箱命令執行期間自行修改這些連結，結束時會被改回原狀。
   - 登記資料存在 `~/.local/state/ommd/sandbox/`，沙箱內看不到。其中的 `links.json` 損毀時，沙箱內的命令一律不執行，錯誤訊息會說明處理方式。`~/.local` 等途中的目錄若缺少擁有者的權限，使 ommd 讀不到登記，ommd 會自動補回。工作目錄位於家目錄，且 `~/.local` 等途中的目錄是符號連結時，命令也不執行。
 - 命令執行期間，工作目錄可能短暫出現空的 `ommd.json`、`.mcp.json`、`.claude` 等佔位檔，命令結束後會刪除。
+
+#### 憑證位置
+
+沙箱啟用時，沙箱內的命令與其子行程讀不到下列位置（由作業系統層強制，符號連結以實際位置計算）：
+
+| 服務 | 位置（相對家目錄） |
+|---|---|
+| SSH | `.ssh`，但 `known_hosts`、`allowed_signers` 與最多 100 個 `*.pub` 可讀 |
+| AWS | `.aws` |
+| Google Cloud | `.config/gcloud` |
+| Azure | `.azure` |
+| Okta | `.okta` |
+| Vault | `.vault-token` |
+| Terraform | `.terraform.d/credentials.tfrc.json`、`.terraformrc` |
+| GnuPG | `.gnupg` |
+| Claude Code | `.claude/.credentials.json`、`.claude/.device-keys.json` |
+| ommd | `.ommd/.credentials.json`、`.ommd/token.json`、`.moda/auth.json`、`.claude/mcp-credentials.json`、`.config/ommd/remote-authorized-keys` |
+
+- **行為變更：** 沙箱內經 SSH 的 `git push`、`aws`、GPG 簽章等命令可能失敗；沙箱內執行的 ommd 也讀不到已儲存的登入。
+- **重新開放：** 在使用者設定（或 `--settings`、managed）的 `sandbox.filesystem.allowRead` 列出該位置或其內的路徑，只開放所列的部分。例如 `"allowRead": ["~/.aws/config"]`。較寬的路徑（例如 `~/`）不會重新開放。
+- **可寫：** `sandbox.filesystem.allowWrite` 或 `--add-dir` 指到該位置時，也變成可讀可寫。
+- **全部關閉：** 在使用者設定、`--settings` 或 managed 設定 `sandbox.credentials.preset: "none"`。使用者自己的 `denyRead` 不受影響。無效的值視為 `standard` 並警告一次。
+- **專案層限制：** 專案設定（`.claude/settings.json`、`.claude/settings.local.json`）中的 `preset` 一律忽略，`allowRead`、`allowWrite` 指到這些位置也不生效。
+- **不在清單內：** npm、`gh`、`~/.git-credentials`、`~/.netrc`、Docker、Kubernetes 的憑證仍可讀，可自行加入 `denyRead`。環境變數也不受影響。
+- **範圍：** 只涵蓋沙箱內的 Bash 命令。`excludedCommands` 的命令、沙箱外重試的命令、Read 等工具、hooks 與 MCP 伺服器仍讀得到這些檔案。沙箱停用或不可用而降級時沒有這項保護。
+- **提示：** 清單中的位置實際存在而被隱藏時，第一個進入沙箱的命令執行時，在 stderr 印一次，列出服務名稱與重新開放的方法。
+- **寫入失敗：** 沙箱內命令寫入隱藏位置失敗、輸出提到該路徑時，結果會附註：看似不存在的檔案可能存在，在沙箱外寫入可能覆蓋它，應先告知使用者並等待回答。
 
 **其他設定**
 
