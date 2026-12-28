@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-929-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** d197f7dc08a3890d903876dddaf398b78d0a6c5f
+**Review：** PASS
+
+**備註：**
+- quick_test.py 以 `gh workflow run quick-test.yml --ref main` 觸發，workflow 定義來自 main，僅程式碼採用輸入 SHA：PR 中對 quick-test.yml 自身的修改不會被此 wrapper 自身驗證，屬設計取捨，非缺陷。
+- quick_test.py `summary()` 的行過濾條件依賴條件式運算子優先級（`A or (B if C else D)`），運行正確但可讀性差，建議下次修訂加括號澄清，不影響本判定。
+- mxl 常駐 runner 的殘餘狀態風險已於 guards.md 列為使用者 2026-12-28 裁決接受的例外，結果不列入合併／部署判定，與 roles.md、scripts.md 表述一致。
