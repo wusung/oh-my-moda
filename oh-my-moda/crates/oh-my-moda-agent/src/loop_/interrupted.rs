@@ -30,14 +30,15 @@ impl AgenticLoop {
         let include_partial = self.include_partial_messages;
         let started = Instant::now();
         let mut result = if let Some(sink) = self.event_sink.as_mut() {
-            model
-                .generate_with_events(formatted_prompt, Some(tools), &mut |raw| {
-                    observe(&raw);
-                    if include_partial {
-                        sink(json!({"type": "stream_event", "event": raw}));
-                    }
-                })
-                .await
+            let session = self.event_model.is_some().then(|| self.session_id.clone()); // D-110：只有主對話會設 event_model
+            let mut on_raw = |raw: Value| {
+                observe(&raw);
+                if include_partial {
+                    sink(json!({"type": "stream_event", "event": raw}));
+                }
+            };
+            let request = model.generate_with_events(formatted_prompt, Some(tools), &mut on_raw);
+            crate::retry_event::main_request(session, request).await
         } else {
             crate::stream_status::generate(model, formatted_prompt, tools, live, &observe).await
         };

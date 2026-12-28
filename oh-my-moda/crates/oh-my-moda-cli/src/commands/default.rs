@@ -193,7 +193,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
                 "tools": crate::tools::init_tool_names(&print_agent),
                 "claude_code_version": ommd_version(),
             });
-            println!("{}", init);
+            println!("{}", init); oh_my_moda_agent::retry_event::enable(); // D-110
         }
         let make_result = |is_error: bool, subtype: &str, result_text: &str| -> serde_json::Value {
             let duration_ms = started.elapsed().as_millis() as u64;

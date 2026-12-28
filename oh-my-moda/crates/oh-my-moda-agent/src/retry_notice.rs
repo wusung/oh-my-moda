@@ -1,7 +1,7 @@
 //! 模型請求重試提示的顯示（REQ-168 FR-168-23；D-106）。
 //!
 //! 互動模式的工作中進度列存在時，提示接在該列之後並倒數；其他情況（`-p`、非 TTY、
-//! 進度列以外的模型呼叫）在 stderr 印一行。一律不寫 stdout，不影響 json／stream-json。
+//! 進度列以外的模型呼叫）在 stderr 印一行。本檔不寫 stdout；stream-json 的事件見 `retry_event`。
 
 use oh_my_moda_model::retry::{self, RetryNotice};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -18,6 +18,7 @@ pub fn install() {
 }
 
 fn show(notice: &RetryNotice) {
+    crate::retry_event::emit(notice);
     if PROGRESS_LINES.load(Ordering::SeqCst) == 0 {
         oh_my_moda_config::terminal_output::print(|| eprintln!("ommd: {}", notice.line(notice.delay)));
         return;

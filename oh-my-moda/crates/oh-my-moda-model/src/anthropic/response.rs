@@ -33,7 +33,7 @@ impl AnthropicModel {
             .json(payload)
             .send()
             .await
-            .map_err(|e| self.timeouts.describe("request to", &host, &e))?;
+            .map_err(|e| self.timeouts.describe_request(&host, &e))?;
         if !response.status().is_success() {
             return Err(crate::error::HttpStatusError::from_response(host, response).await.into());
         }
