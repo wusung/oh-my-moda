@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-921-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 87294c31ff9944b50a5213d6c0ea36983add8188
+**Review：** PASS
+
+備註：PR 僅改動 scripts/done-audit.sh 第 24 行與 scripts/lib-roles.sh 第 228 行，各加入舊路徑 `oh-my-omda/crates`（git log --grep 多 pathspec 為 OR，找到 2026-12-04 f04365791 改名前的程式碼 commit，使稽核條件 ① 不誤報），並修正 lib-roles.sh 重複寫兩次 `oh-my-moda/crates` 的錯誤。與 handoff/DONE-AUDIT-rename-path-coordinator.md 及 docs/coordination/done-audit-decisions-20261228.md 裁決內容一致（SA-036/042/044/045/052/055/057/077 的 ①⑥、SA-048/216 的 ⑥）。未發現正確性 bug、無關改動、防護繞過、憑證外洩或需同步更新的 reference 文件；無 FAIL 項。
