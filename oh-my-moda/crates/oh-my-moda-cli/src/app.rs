@@ -50,12 +50,8 @@ fn fork_copy_history(
     let original_path = store.messages_path(original_id);
     let new_path = store.messages_path(new_id);
     // REQ-310 FR-310-28：原樣複製（含 compact_boundary／compact_summary 兩行），分支不會回到壓縮前。
-    match std::fs::copy(&original_path, &new_path) {
-        Ok(_) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            let _ = std::fs::File::create(&new_path);
-        }
-        Err(e) => eprintln!("Warning: could not copy session history {}: {}", original_path.display(), e),
+    if let Err(e) = oh_my_moda_agent::history::copy_conversation_lines(&original_path, &new_path) {
+        eprintln!("Warning: could not copy session history {}: {}", original_path.display(), e);
     }
     oh_my_moda_agent::history::read_active_history(&new_path).map(|a| a.entries).unwrap_or_default()
 }

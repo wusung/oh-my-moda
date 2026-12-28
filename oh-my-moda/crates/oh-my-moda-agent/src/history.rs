@@ -20,8 +20,8 @@
 use oh_my_moda_model::thinking::ThinkingBlock;
 use oh_my_moda_model::traits::{Generation, Usage};
 use serde::{Deserialize, Serialize};
-use std::fs::{self, OpenOptions};
-use std::io::{self, BufRead, BufReader, Write};
+use std::fs;
+use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex};
@@ -31,7 +31,7 @@ pub mod live_turn;
 mod compaction;
 mod repair;
 
-pub use compaction::{ActiveHistory, CompactionState, boundary_line, read_active_history};
+pub use compaction::{ActiveHistory, CompactionState, boundary_line, copy_conversation_lines, read_active_history};
 pub mod session_record;
 
 /// Prefix used to tag the truncation marker message so
@@ -233,6 +233,21 @@ pub fn truncate_to_budget(entries: &[HistoryEntry], budget: u64) -> TruncationOu
     }
 }
 
+/// 同 [`truncate_to_budget`]，但開頭 `pinned` 筆（先前壓縮的摘要）一律保留，其大小計入預算（REQ-310 裁決 6）。
+pub fn truncate_to_budget_pinned(entries: &[HistoryEntry], pinned: usize, budget: u64) -> TruncationOutcome {
+    let pinned = pinned.min(entries.len());
+    let pinned_tokens: u64 = entries[..pinned].iter().map(entry_tokens).sum();
+    let rest = truncate_to_budget(&entries[pinned..], budget.saturating_sub(pinned_tokens));
+    let mut kept = entries[..pinned].to_vec();
+    kept.extend(rest.kept);
+    TruncationOutcome {
+        kept,
+        dropped_messages: rest.dropped_messages,
+        dropped_tokens: rest.dropped_tokens,
+        truncated: rest.truncated,
+    }
+}
+
 /// Resolve the injection budget from the environment.
 ///
 /// `OMMD_HISTORY_BUDGET` (legacy `OMD_HISTORY_BUDGET` honored with a warning):
@@ -326,9 +341,7 @@ impl HistoryRecorder {
         if let Some(keeper) = &self.record_keeper {
             keeper.ensure();
         }
-        if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&self.path) {
-            let _ = writeln!(f, "{line}");
-        }
+        let _ = compaction::append_payload(&self.path, &format!("{line}\n"));
     }
 
     /// 送給模型的歷史：有壓縮時為 `[摘要] + 有效起點之後的原文`，否則與 `full_snapshot` 相同。

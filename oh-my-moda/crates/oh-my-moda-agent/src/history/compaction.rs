@@ -4,13 +4,37 @@
 //! 各次摘要請求的用量。送給模型的 `snapshot()` 為 `[摘要] + entries[起點..]`。
 //! 會話檔只追加 `compact_boundary` 與 `compact_summary` 兩行，原行不刪不改。
 
+use super::repair::fill_missing_results;
 use super::{HistoryEntry, HistoryRecorder};
 use oh_my_moda_model::traits::Usage;
 use serde_json::Value;
 use std::fs::OpenOptions;
-use std::io::{self, BufRead, BufReader, Write};
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::sync::atomic::Ordering;
+
+/// 以追加方式寫入 `payload`（共用於會話紀錄的所有追加）。
+/// 檔案非空且最後一個位元組不是換行時，先補一個換行，讓之前寫到一半的行不會連到新行上（裁決 4）。
+/// 寫入失敗時把檔案截回寫入前的長度。
+pub(crate) fn append_payload(path: &Path, payload: &str) -> io::Result<()> {
+    let mut file = OpenOptions::new().read(true).append(true).create(true).open(path)?;
+    let before = file.metadata()?.len();
+    let mut text = String::new();
+    if before > 0 {
+        file.seek(SeekFrom::End(-1))?;
+        let mut last = [0u8; 1];
+        file.read_exact(&mut last)?;
+        if last[0] != b'\n' {
+            text.push('\n');
+        }
+    }
+    text.push_str(payload);
+    if let Err(e) = file.write_all(text.as_bytes()) {
+        let _ = file.set_len(before);
+        return Err(e);
+    }
+    Ok(())
+}
 
 /// 目前有效的壓縮狀態；`summary` 為 `None` 表示沒有壓縮。
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -41,8 +65,7 @@ impl HistoryRecorder {
             }
             let summary_line = serde_json::json!({"type": "compact_summary", "isCompactSummary": true, "text": summary});
             let payload = format!("{boundary}\n{summary_line}\n");
-            let mut file = OpenOptions::new().create(true).append(true).open(&self.path)?;
-            file.write_all(payload.as_bytes())?;
+            append_payload(&self.path, &payload)?;
         }
         let usage = boundary.get("usage").and_then(|u| serde_json::from_value::<Usage>(u.clone()).ok());
         let start = self.entries.lock().map(|g| g.len()).unwrap_or(0);
@@ -111,6 +134,8 @@ pub fn read_active_history(path: &Path) -> io::Result<ActiveHistory> {
             }
             if v["type"] == "compact_summary" && v["isCompactSummary"] == true {
                 if let (Some(usage), Some(text)) = (pending.take(), v["text"].as_str()) {
+                    // 補上缺少的工具結果後再記起點（與 HistoryRecorder::open 的補結果順序一致，裁決 2）。
+                    out.entries = fill_missing_results(std::mem::take(&mut out.entries));
                     out.compaction.summary = Some(text.to_string());
                     out.compaction.start = out.entries.len();
                     out.compaction.usages.extend(usage);
@@ -124,6 +149,33 @@ pub fn read_active_history(path: &Path) -> io::Result<ActiveHistory> {
         }
     }
     Ok(out)
+}
+
+/// `--fork-session`：只複製能解析成 `HistoryEntry` 的行，以及 `compact_boundary`、`compact_summary` 兩種行，原文照抄
+/// （裁決 3；不帶入 goal 等其他行）。來源不變。
+pub fn copy_conversation_lines(src: &Path, dst: &Path) -> io::Result<()> {
+    let mut out = String::new();
+    if src.exists() {
+        for line in BufReader::new(std::fs::File::open(src)?).lines() {
+            let line = line?;
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let keep = serde_json::from_str::<HistoryEntry>(trimmed).is_ok()
+                || serde_json::from_str::<Value>(trimmed)
+                    .map(|v| {
+                        (v["type"] == "system" && v["subtype"] == "compact_boundary")
+                            || (v["type"] == "compact_summary" && v["isCompactSummary"] == true)
+                    })
+                    .unwrap_or(false);
+            if keep {
+                out.push_str(trimmed);
+                out.push('\n');
+            }
+        }
+    }
+    std::fs::write(dst, out)
 }
 
 /// `compact_boundary` 行（FR-310-27）：觸發方式、壓縮前後 token、耗時與摘要用量。

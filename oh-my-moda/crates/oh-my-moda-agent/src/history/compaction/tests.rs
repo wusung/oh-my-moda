@@ -10,16 +10,15 @@ fn usage(n: u64) -> Usage {
     Usage { input_tokens: n, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 1, api_duration_ms: 0, stop_reason: None }
 }
 
-fn temp_path(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("sa347-compaction-{}-{}", std::process::id(), name));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.join("s.messages.jsonl")
+fn temp_path(_name: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("s.messages.jsonl");
+    (dir, path)
 }
 
 #[test]
 fn commit_keeps_full_history_and_sends_summary_plus_tail() {
-    let path = temp_path("commit");
+    let (_dir, path) = temp_path("commit");
     let rec = HistoryRecorder::open(path.clone(), Vec::new());
     rec.record(user("first 中文"));
     rec.record(user("second"));
@@ -35,7 +34,7 @@ fn commit_keeps_full_history_and_sends_summary_plus_tail() {
 
 #[test]
 fn file_keeps_original_lines_and_appends_two() {
-    let path = temp_path("file");
+    let (_dir, path) = temp_path("file");
     let rec = HistoryRecorder::open(path.clone(), Vec::new());
     rec.record(user("u1"));
     rec.commit_compaction("S".into(), boundary_line(1, 2, 3, None)).unwrap();
@@ -48,7 +47,7 @@ fn file_keeps_original_lines_and_appends_two() {
 
 #[test]
 fn restore_reads_last_complete_group_and_sums_usage() {
-    let path = temp_path("restore");
+    let (_dir, path) = temp_path("restore");
     let rec = HistoryRecorder::open(path.clone(), Vec::new());
     rec.record(user("a"));
     rec.commit_compaction("S1".into(), boundary_line(1, 1, 1, Some(usage(10)))).unwrap();
@@ -68,7 +67,7 @@ fn restore_reads_last_complete_group_and_sums_usage() {
 
 #[test]
 fn truncated_second_group_falls_back_to_previous() {
-    let path = temp_path("trunc");
+    let (_dir, path) = temp_path("trunc");
     let rec = HistoryRecorder::open(path.clone(), Vec::new());
     rec.record(user("a"));
     rec.commit_compaction("S1".into(), boundary_line(1, 1, 1, Some(usage(10)))).unwrap();
@@ -86,7 +85,7 @@ fn truncated_second_group_falls_back_to_previous() {
 
 #[test]
 fn no_complete_group_equals_plain_history() {
-    let path = temp_path("plain");
+    let (_dir, path) = temp_path("plain");
     std::fs::write(&path, "{\"type\":\"user\",\"text\":\"x\"}\n").unwrap();
     let active = read_active_history(&path).unwrap();
     assert_eq!(active.compaction, CompactionState::default());
@@ -95,7 +94,7 @@ fn no_complete_group_equals_plain_history() {
 
 #[test]
 fn write_failure_leaves_memory_unchanged() {
-    let path = temp_path("fail");
+    let (_dir, path) = temp_path("fail");
     let rec = HistoryRecorder::open(path.clone(), Vec::new());
     rec.record(user("keep"));
     // 讓目標檔變成目錄，寫入必定失敗。
@@ -104,4 +103,79 @@ fn write_failure_leaves_memory_unchanged() {
     assert!(rec.commit_compaction("S".into(), boundary_line(1, 1, 1, None)).is_err());
     assert_eq!(rec.snapshot().len(), 1);
     assert_eq!(rec.compaction_state(), CompactionState::default());
+}
+
+#[test]
+fn truncated_group_then_new_message_is_readable() {
+    let (_dir, path) = temp_path("halfline");
+    let rec = HistoryRecorder::open(path.clone(), Vec::new());
+    rec.record(user("a"));
+    rec.commit_compaction("S1".into(), boundary_line(1, 1, 1, None)).unwrap();
+    use std::io::Write;
+    let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+    write!(f, "{{\"type\":\"compact_summary\",\"isCompactSummary\":tr").unwrap();
+    drop(f);
+    let rec = HistoryRecorder::open(path.clone(), read_active_history(&path).unwrap().entries);
+    rec.record(user("after"));
+    let active = read_active_history(&path).unwrap();
+    assert!(active.entries.iter().any(|e| matches!(e, HistoryEntry::User { text } if text == "after")));
+}
+
+#[test]
+fn restore_fills_missing_result_before_recording_start() {
+    let (_dir, path) = temp_path("fill");
+    let call = serde_json::json!({"type":"assistant","text":"","tool_calls":[{"id":"t1","name":"Bash","arguments":{}}]});
+    let summary_group = format!("{}\n{}\n", boundary_line(1, 1, 1, None), serde_json::json!({"type":"compact_summary","isCompactSummary":true,"text":"S"}));
+    let after = serde_json::json!({"type":"user","text":"after"});
+    std::fs::write(&path, format!("{call}\n{summary_group}{after}\n")).unwrap();
+    let active = read_active_history(&path).unwrap();
+    let rec = HistoryRecorder::open(path, active.entries.clone());
+    rec.restore_compaction(active.compaction.clone());
+    let sent = rec.snapshot();
+    assert_eq!(sent.len(), 2, "summary plus the one message after compaction: {sent:?}");
+    assert!(matches!(&sent[1], HistoryEntry::User { text } if text == "after"));
+}
+
+#[test]
+fn fork_copy_keeps_conversation_and_compact_lines_only() {
+    let (dir, src) = temp_path("fork-src");
+    let dst = dir.path().join("dst.messages.jsonl");
+    let goal = "{\"type\":\"goal\",\"event\":\"start\",\"condition\":\"x\"}";
+    let original = format!(
+        "{}\n{goal}\n{}\n{}\n",
+        serde_json::json!({"type":"user","text":"old"}),
+        boundary_line(1, 1, 1, None),
+        serde_json::json!({"type":"compact_summary","isCompactSummary":true,"text":"S"}),
+    );
+    std::fs::write(&src, &original).unwrap();
+    copy_conversation_lines(&src, &dst).unwrap();
+    let copied = std::fs::read_to_string(&dst).unwrap();
+    assert!(!copied.contains("goal"));
+    assert!(copied.contains("compact_boundary") && copied.contains("isCompactSummary"));
+    assert_eq!(std::fs::read_to_string(&src).unwrap(), original);
+    let active = read_active_history(&dst).unwrap();
+    assert_eq!(active.compaction.summary.as_deref(), Some("S"));
+}
+
+#[test]
+fn pinned_summary_survives_budget_truncation() {
+    use crate::history::{entry_tokens, truncate_to_budget_pinned};
+    let big = |c: char| c.to_string().repeat(400);
+    let entries = vec![
+        HistoryEntry::Injected { text: "SUM".into() },
+        user(&big('a')),
+        assistant(&big('b')),
+        user(&big('c')),
+        assistant(&big('d')),
+    ];
+    let budget = entry_tokens(&entries[0]) + entry_tokens(&entries[3]) + entry_tokens(&entries[4]);
+    let out = truncate_to_budget_pinned(&entries, 1, budget);
+    assert!(out.truncated);
+    assert!(matches!(&out.kept[0], HistoryEntry::Injected { text } if text == "SUM"));
+    assert_eq!(out.kept.len(), 3);
+    assert_eq!(out.dropped_messages, 2);
+}
+
+fn assistant(t: &str) -> HistoryEntry {
+    HistoryEntry::Assistant { text: t.to_string(), usage: None, tool_calls: Vec::new(), thinking: Vec::new() }
 }
