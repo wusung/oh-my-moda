@@ -172,7 +172,11 @@ pub fn shell_command(command: &str) -> anyhow::Result<(std::process::Command, Op
             }
         }
     }
-    Ok((oh_my_moda_config::shell::current().command(command), None))
+    // SA-191 第 3 段：有記憶體上限時以 systemd-run 包一層；未設定時與 `shell::current().command(command)` 相同。
+    let shell = oh_my_moda_config::shell::current();
+    let mut cmd = crate::tool::bash::memory_limit::launcher(shell.path());
+    shell.add_command_args(&mut cmd, command);
+    Ok((cmd, None))
 }
 
 /// `failIfUnavailable: true` 而沙箱不完整時，拒絕所有 Bash 命令（FR-073-05、FR-073-11）。
