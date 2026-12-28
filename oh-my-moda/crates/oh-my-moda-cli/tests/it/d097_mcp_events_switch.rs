@@ -39,6 +39,11 @@ fn trigger(sb: &Sandbox) {
     std::fs::write(sb.path("tmp/trigger"), "").unwrap();
 }
 
+/// 等啟動完成：畫面出現閒置輸入提示（與 d214 既有等待方式一致），避免 ommd 啟動慢時 quiet 誤過。
+fn ready(term: &Term) {
+    term.wait("輸入提示", |s| crate::d214_support::idle(s));
+}
+
 /// 斷言：沒有訂閱事件，也沒有棄用警告。
 fn quiet(term: &Term) {
     thread::sleep(Duration::from_secs(2));
@@ -85,7 +90,8 @@ fn t1_no_env_no_settings_no_subscription() {
     crate::isolated::isolated!();
     let sb = Sandbox::new();
     let (_stub, port) = Stub::start(vec![]);
-    let mut term = start(&sb, port, &[], &[]);
+    let term = start(&sb, port, &[], &[]);
+    ready(&term);
     trigger(&sb);
     quiet(&term);
 }
@@ -132,7 +138,8 @@ fn t4_project_local_settings_env_1_no_subscription() {
     )
     .unwrap();
     let (_stub, port) = Stub::start(vec![]);
-    let mut term = start(&sb, port, &[], &[]);
+    let term = start(&sb, port, &[], &[]);
+    ready(&term);
     trigger(&sb);
     quiet(&term);
 }

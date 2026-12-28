@@ -3397,9 +3397,9 @@ MCP 伺服器可以在連線時提供一段使用說明（`instructions`），�
 
 ### MCP 事件訂閱（SA-267 / REQ-261，Beta，預設關閉）
 
-開啟後，stdio MCP 伺服器主動推送的事件會即時顯示，不需要再發請求。此功能預設關閉，開啟方式如下：
+開啟後，stdio MCP 伺服器主動推送的事件會即時顯示，不需要再發請求。此功能預設關閉，開啟方式如下。環境變數的開法適用於 v0.12.0 起。
 
-1. 行程環境變數 `CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`（去除前後空白後等於 `1` 才開啟；空白視為未設定；其他值視為有設定但關閉，不再讀舊鍵）。這是與 Claude Code 相同的開關：只認行程環境，專案層與本機層 settings 的 `env` 一律忽略。
+1. 行程環境變數 `CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`（去除前後空白後等於 `1` 才開啟；空白視為未設定；其他值視為有設定但關閉，不再讀舊鍵）。這是與 Claude Code 相同的開關。專案層與本機層 settings 的 `env` 一律忽略。
 2. 使用者層或 managed 層 settings 的 `env` 區塊設 `"CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS": "1"` 也會開啟（ommd 啟動時已寫進行程環境）。
 3. 舊設定鍵 `mcpEventSubscriptions` 已棄用：環境變數未設時才讀此鍵，設為 `true` 開啟，並在 stderr 印一次棄用警告（整個行程只印一次），之後的版本會移除此鍵；警告會點名舊鍵與 `CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`。同時存在時以環境變數為準。
 
