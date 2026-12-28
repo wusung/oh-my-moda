@@ -194,9 +194,9 @@ for ((k = 0; k < HCN; k++)); do
     *) deny_json gh "$GHMSG" ;;
   esac
 done
-# Rust 編譯同時最多 3 個（使用者 2026-12-28；原 2 個）：一律用 PATH 上的 cargo（~/.local/bin/cargo → scripts/cargo-limit.sh 取名額），不得直接呼叫 ~/.cargo/bin/cargo 或關掉名額
+# Rust 編譯同時最多 2 個（使用者 2026-12-08）：一律用 PATH 上的 cargo（~/.local/bin/cargo → scripts/cargo-limit.sh 取名額），不得直接呼叫 ~/.cargo/bin/cargo 或關掉名額
 grep -qP '(\.cargo/bin/cargo\b|(?<![A-Za-z0-9_$])CARGO_LIMIT[A-Z_]*\+?=)' <<<"$F" \
-  && deny_json cargo "git-guard：Rust 編譯同時最多 3 個，一律用 PATH 上的 cargo（cargo-limit.sh 排隊取名額），不得直接呼叫 ~/.cargo/bin/cargo 或改 CARGO_LIMIT*；排隊時等待即可（skill reference/roles.md 原 Notes）"
+  && deny_json cargo "git-guard：Rust 編譯同時最多 2 個，一律用 PATH 上的 cargo（cargo-limit.sh 排隊取名額），不得直接呼叫 ~/.cargo/bin/cargo 或改 CARGO_LIMIT*；排隊時等待即可（skill reference/roles.md 原 Notes）"
 # backport 分支（<TaskID|sha>-backport-v<X.Y.Z>）只由 scripts/backport-register.sh 建立與登記：release.sh 只合併登記過、head 相符的分支
 #   只看建立分支的 git 子指令與其參數（逐個簡單指令；scripts/py/backport_branch_guard.py），2026-12-22 起不再比對整段指令（--detach worktree＋merge backport 分支被誤擋）
 if [[ $F == *-backport-v* ]] && ! printf '%s\n' "${HCL[@]:1:HCN}" | python3 -I "$ROOT/scripts/py/backport_branch_guard.py" >/dev/null 2>&1; then   # exit 1 建立、2 解析失敗 → 擋（fail-closed）
