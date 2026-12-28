@@ -1,0 +1,64 @@
+# 開 PR 前的快速檢查（使用者 2026-12-28「應該用 github action 處理」）：swe 邊寫邊測改到 mxl 自架 runner，不占本機編譯名額。
+#   只由 scripts/py/quick_test.py 以 workflow_dispatch 觸發（需 repo 寫入權限；fork PR 觸發不到）；結果只供開發參考，
+#   不列入 ci-result.sh／合併／部署判定——那些仍只看 ci.yml（GitHub 代管一次性 runner）。
+#   持久 target 放 runner 帳號家目錄 quick-target/<runner 名>，重跑只編譯有改的部分；超過 40 GB 自動清空重編。
+name: quick-test
+run-name: quick-test ${{ inputs.nonce }}
+on:
+  workflow_dispatch:
+    inputs:
+      sha: {description: 要檢查的 commit（40 位）, required: true, type: string}
+      branch: {description: 分支名（同分支的新一次取代舊的）, required: true, type: string}
+      mode: {description: check 或 test, required: true, type: choice, options: [check, test]}
+      package: {description: crate 名, required: true, type: string}
+      target: {description: 測試目標（it 或 lib）, required: true, type: choice, options: [it, lib]}
+      filter: {description: 測試名過濾字串, required: false, type: string, default: ''}
+      nonce: {description: 觸發端用來找 run 的識別碼, required: true, type: string}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quick-${{ inputs.branch }}
+  cancel-in-progress: true
+
+jobs:
+  quick:
+    runs-on: [self-hosted, Linux, X64, mxl]
+    timeout-minutes: 30
+    env:
+      SHA: ${{ inputs.sha }}
+      MODE: ${{ inputs.mode }}
+      PKG: ${{ inputs.package }}
+      TARGET: ${{ inputs.target }}
+      FILTER: ${{ inputs.filter }}
+      GIT_CONFIG_GLOBAL: /dev/null
+      CARGO_BUILD_JOBS: 6
+    steps:
+      - name: 檢查輸入
+        run: |
+          [[ $SHA =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha 格式錯誤"; exit 1; }
+          [[ $PKG =~ ^oh-my-moda-[a-z0-9-]+$ ]] || { echo "::error::package 格式錯誤"; exit 1; }
+          [[ $FILTER =~ ^[A-Za-z0-9_:]*$ ]] || { echo "::error::filter 格式錯誤"; exit 1; }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+          clean: false   # 保留沒改的檔案時間與 Cargo.lock，cargo 才能只編譯有改的部分；未追蹤的殘留由下一步清掉
+      - name: 清除上一輪留下的未追蹤檔案
+        run: git clean -ffdq
+      - name: toolchain
+        run: bash scripts/ci-rust-toolchain.sh
+      - name: 執行
+        working-directory: oh-my-moda
+        run: |
+          export CARGO_TARGET_DIR="$HOME/quick-target/$RUNNER_NAME"
+          mkdir -p "$CARGO_TARGET_DIR"
+          kb=$(du -sk "$CARGO_TARGET_DIR" | cut -f1)
+          if [ "$kb" -gt 41943040 ]; then echo "target 超過 40 GB，清空重編"; cargo clean; fi
+          if [ "$MODE" = check ]; then
+            nice -n 10 cargo check -p "$PKG" --tests
+          else
+            sel=(--lib); [ "$TARGET" = it ] && sel=(--test it)
+            nice -n 10 cargo test -p "$PKG" "${sel[@]}" ${FILTER:+"$FILTER"}
+          fi
