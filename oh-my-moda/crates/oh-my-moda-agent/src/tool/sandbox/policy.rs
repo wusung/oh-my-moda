@@ -169,16 +169,12 @@ impl Policy {
             visible.push(path.clone());
         }
         let mut read_only = deny_write;
-        let (protected_paths, protected_marks) = protected(&writable, worktree.as_ref(), ctx);
-        for path in protected_paths {
+        let (paths, git_marks) = protected(&writable, worktree.as_ref(), ctx);
+        for path in paths {
             read_only.push(resolved(&path)?);
         }
-        let mut marks = Vec::new();
-        for (path, mark) in protected_marks {
-            let path = resolved(&path)?;
-            read_only.push(path.clone());
-            marks.push((path, mark));
-        }
+        let marks = git_marks.into_iter().map(|(path, mark)| anyhow::Ok((resolved(&path)?, mark))).collect::<anyhow::Result<Vec<_>>>()?;
+        read_only.extend(marks.iter().map(|(path, _)| path.clone()));
         let shell = ctx.shell.map(&mut resolved).transpose()?;
         if let Some(shell) = shell.iter().find(|s| covers(&hidden, s) || covers(&writable, s)) {
             visible.push(shell.clone());

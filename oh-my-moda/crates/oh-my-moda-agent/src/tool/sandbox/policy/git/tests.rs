@@ -111,7 +111,7 @@ fn a_gitdir_protects_registry_hooks_and_config_even_when_missing() {
     // objects/info 不存在：alternates 不列（整個目錄唯讀會讓 git gc 失敗）。
     assert!(!p.contains(&g.join("objects/info/alternates")));
     create_dir_all(g.join("objects/info")).unwrap();
-    assert!(protected_in_gitdir(&g).contains(&g.join("objects/info/alternates")));
+    assert!(protected_in_gitdir(&g).iter().any(|(path, _)| *path == g.join("objects/info/alternates")));
     assert_eq!(protected_in_worktree(&f.root().join("main/.git/worktrees/wt")).len(), 3);
 }
 

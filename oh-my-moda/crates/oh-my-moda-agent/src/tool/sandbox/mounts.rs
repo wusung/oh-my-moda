@@ -40,7 +40,8 @@ pub(super) struct Mounts {
 
 impl Mounts {
     pub fn build(policy: &Policy) -> io::Result<Self> {
-        let mut mounts = Self { marks: policy.marks.clone(), ..Self::default() };
+        let mut mounts = Self::default();
+        mounts.marks = policy.marks.clone();
         mounts.push(&["--ro-bind", "/", "/"], &[]);
         let mut entries = vec![(PathBuf::from("/dev"), Kind::System), (PathBuf::from("/proc"), Kind::System)];
         let mut add = |paths: &[PathBuf], kind| entries.extend(paths.iter().map(|p| (p.clone(), kind)));
