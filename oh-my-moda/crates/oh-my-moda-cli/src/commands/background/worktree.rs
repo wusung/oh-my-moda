@@ -10,15 +10,10 @@ use std::path::{Path, PathBuf};
 
 /// `main` 處理 `--worktree`：背景工作階段的行程沿用紀錄中的 worktree，其他情況建立新的。
 pub(crate) fn enter(requested: Option<String>) -> Result<(), String> {
-    // 只有 respawn 子行程（OMMD_BG_RESPAWN 連同 OMMD_BG_STORE 由 respawn 命令設定）才會復用
-    // 紀錄中的 worktree。--background 首次啟動時應建立新的 worktree；使用者手動設定
-    // OMMD_BG_RESPAWN 不應影響（D-118：l5_background_ignores_a_respawn_variable_set_by_the_user）。
-    if link(LinkKind::Respawn).is_some() && super::trust::linked_store().is_some() {
-        if let Some(record) = own_record() {
-            return state::adopt(recorded(&record)?.clone()).map_err(|reason| unusable(&record, &reason));
-        }
+    match own_record() {
+        Some(record) => state::adopt(recorded(&record)?.clone()).map_err(|reason| unusable(&record, &reason)),
+        None => crate::setup::setup_worktree(requested).map(drop),
     }
-    crate::setup::setup_worktree(requested).map(drop)
 }
 
 /// 本行程所屬的紀錄。識別碼來自環境變數，使用者也可能自行設定，因此目前目錄須是紀錄的目錄才算。
