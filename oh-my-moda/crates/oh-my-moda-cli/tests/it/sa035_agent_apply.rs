@@ -71,6 +71,35 @@ fn start_stub(script: Vec<Value>) -> (u16, Arc<Mutex<Vec<Value>>>) {
     (port, requests)
 }
 
+/// 依序回覆 `script`，GET `/v1/models` 回 JSON 模型清單，POST 回 JSON body。
+fn start_stub_with_models(script: Vec<Value>, models: Vec<&str>) -> (u16, Arc<Mutex<Vec<Value>>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().unwrap().port();
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&requests);
+    let models_json = serde_json::to_string(&json!({"data": models.iter().map(|m| json!({"id": m})).collect::<Vec<_>>()})).unwrap();
+    std::thread::spawn(move || {
+        let mut script = script.into_iter();
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { break };
+            let (status, body) = match read_request(&mut stream) {
+                Some(req) => {
+                    sink.lock().unwrap().push(req);
+                    ("200 OK", script.next().unwrap_or_else(|| text("(script exhausted)")).to_string())
+                }
+                None => ("200 OK", models_json.clone()),
+            };
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.flush();
+        }
+    });
+    (port, requests)
+}
+
 fn message(content: Value, stop: &str) -> Value {
     json!({"id":"msg_stub","type":"message","role":"assistant","model":"stub","content":content,
         "stop_reason":stop,"usage":{"input_tokens":1,"output_tokens":1}})
@@ -416,6 +445,120 @@ fn ac035_20_no_agent_no_agent_block() {
     assert!(
         !system.contains("You are running as agent type"),
         "未選代理不得加代理區塊: {system}, stderr: {}",
+        run.stderr
+    );
+}
+
+/// AC-035-02（擴充，lead 點 14）：代理 `model` 與預設模型不同，驗證 init 與請求兩處均為代理模型。
+#[test]
+fn ac035_02_agent_model_differs() {
+    let work = TempDir::new().expect("work dir");
+    let run = ommd_p(
+        &["-p", "go", "--output-format", "stream-json", "--agents",
+          r#"{"reviewer":{"description":"Reviews code","prompt":"REVIEW-P","tools":["Read"],"model":"opus"}}"#,
+          "--agent", "reviewer"],
+        vec![text("ok")],
+        &work,
+    );
+    assert!(run.success, "stderr: {}", run.stderr);
+    assert!(!run.requests.is_empty(), "stderr: {}", run.stderr);
+
+    let init = init_event(&run.stdout);
+    assert_eq!(init["model"], json!("opus"), "init model: {init:#?}, stderr: {}", run.stderr);
+
+    let req = &run.requests[0];
+    assert_eq!(req["model"], json!("opus"), "request model: {req:#?}, stderr: {}", run.stderr);
+}
+
+/// OQ-2：代理 `model` 為 `inherit` 時沿用主會話模型（不覆寫 agent.model）。
+#[test]
+fn oq2_inherit_uses_session_model() {
+    let work = TempDir::new().expect("work dir");
+    let run = ommd_p(
+        &["-p", "go", "--output-format", "stream-json", "--agents",
+          r#"{"reviewer":{"description":"Reviews code","prompt":"REVIEW-P","tools":["Read"],"model":"inherit"}}"#,
+          "--agent", "reviewer"],
+        vec![text("ok")],
+        &work,
+    );
+    assert!(run.success, "stderr: {}", run.stderr);
+    assert!(!run.requests.is_empty(), "stderr: {}", run.stderr);
+
+    let init = init_event(&run.stdout);
+    assert_eq!(init["model"], json!("moda"), "init model should be session default: {init:#?}, stderr: {}", run.stderr);
+
+    let req = &run.requests[0];
+    assert_eq!(req["model"], json!("moda"), "request model should be session default: {req:#?}, stderr: {}", run.stderr);
+}
+
+/// OQ-2：代理 `model` 對不到端點模型時 exit 1，stderr 列出可用模型，不送 POST 請求。
+#[test]
+fn oq2_model_not_found_exits_one() {
+    let work = TempDir::new().expect("work dir");
+    let (port, _requests) = start_stub_with_models(vec![], vec!["claude-opus-5", "claude-sonnet-5"]);
+    let out = Command::new(BIN)
+        .args(&["-p", "go", "--output-format", "stream-json", "--agents",
+          r#"{"reviewer":{"description":"d","prompt":"P","tools":["Read"],"model":"nonexistent-model"}}"#,
+          "--agent", "reviewer"])
+        .env("HOME", work.path())
+        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_MODEL", "moda")
+        .env_remove("OMMD_API_KEY")
+        .current_dir(work.path())
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn ommd -p");
+    assert!(!out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(stderr.contains("ommd: model 'nonexistent-model' is not available at this endpoint. Available models:"), "stderr: {stderr}");
+    assert!(stderr.contains("claude-opus-5"), "stderr: {stderr}");
+    assert!(stderr.contains("claude-sonnet-5"), "stderr: {stderr}");
+}
+
+/// OQ-2：代理 `model` 為別名（opus）時解析為環境變數對應的模型。
+#[test]
+fn oq2_model_alias_resolved() {
+    let work = TempDir::new().expect("work dir");
+    let (port, _requests) = start_stub_with_models(vec![text("ok")], vec!["claude-opus-5", "claude-sonnet-5"]);
+    let out = Command::new(BIN)
+        .args(&["-p", "go", "--output-format", "stream-json", "--agents",
+          r#"{"reviewer":{"description":"d","prompt":"P","tools":["Read"],"model":"opus"}}"#,
+          "--agent", "reviewer"])
+        .env("HOME", work.path())
+        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env("OMMD_DEFAULT_OPUS_MODEL", "claude-opus-5")
+        .env("OMMD_MODEL", "moda")
+        .env_remove("OMMD_API_KEY")
+        .current_dir(work.path())
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn ommd -p");
+    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+}
+
+/// OQ-3：`--model` 與代理 `model` 並存，請求的 `model` 是 `--model` 的值，系統提示仍含代理提示。
+#[test]
+fn oq3_cli_model_wins_over_agent_model() {
+    let work = TempDir::new().expect("work dir");
+    let run = ommd_p(
+        &["-p", "go", "--output-format", "stream-json", "--model", "claude-sonnet-5",
+          "--agents",
+          r#"{"reviewer":{"description":"Reviews code","prompt":"REVIEW-P","tools":["Read"],"model":"claude-opus-5"}}"#,
+          "--agent", "reviewer"],
+        vec![text("ok")],
+        &work,
+    );
+    assert!(run.success, "stderr: {}", run.stderr);
+    assert!(!run.requests.is_empty(), "stderr: {}", run.stderr);
+
+    let req = &run.requests[0];
+    assert_eq!(req["model"], json!("claude-sonnet-5"), "request model should be --model value: {req:#?}, stderr: {}", run.stderr);
+    let system = req["system"].as_str().unwrap_or("");
+    assert!(
+        system.contains("REVIEW-P"),
+        "system 應含代理提示: {system}, stderr: {}",
         run.stderr
     );
 }

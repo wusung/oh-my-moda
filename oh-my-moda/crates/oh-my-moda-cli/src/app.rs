@@ -97,6 +97,7 @@ fn fork_session(store: &SessionStore, original_id: Uuid, task_override: Option<&
         name: None,
         cwd,
         task,
+        agent: None,
         todos: None,
     };
     let serialized = serde_json::to_string_pretty(&new_record)

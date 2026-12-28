@@ -165,6 +165,7 @@ pub fn save_todos_for_session(
             name: None,
             cwd,
             task,
+            agent: None,
             todos: None,
         })
         .map_err(|e| SessionError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, e)))?

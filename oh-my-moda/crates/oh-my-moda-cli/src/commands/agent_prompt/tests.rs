@@ -20,6 +20,7 @@ fn mock_agent_types() -> Vec<AgentType> {
             default_isolation: None,
             initial_prompt: None,
             disallowed_tools: None,
+            is_builtin: false,
         },
         AgentType {
             name: "lead".to_string(),
@@ -30,6 +31,7 @@ fn mock_agent_types() -> Vec<AgentType> {
             default_isolation: None,
             initial_prompt: None,
             disallowed_tools: None,
+            is_builtin: false,
         },
         AgentType {
             name: "security-reviewer".to_string(),
@@ -40,6 +42,7 @@ fn mock_agent_types() -> Vec<AgentType> {
             default_isolation: None,
             initial_prompt: None,
             disallowed_tools: None,
+            is_builtin: false,
         },
     ]
 }

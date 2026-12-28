@@ -36,6 +36,7 @@ mod prompt_sigint;
 mod retry_setup;
 mod session_helpers;
 mod session_plugins;
+mod session_agent;
 mod setup;
 mod tools;
 use app::*;

@@ -1037,12 +1037,7 @@ ommd --agents ./agents.json -p "用 doc-reader 代理摘要 docs/ 的內容"   #
 - `--agents` 的定義只存在於本次會話，不寫檔；同名時 `--agents` 優先覆蓋內建代理。
 - 驗證錯誤時 exit 1，stderr 第一行 `Error: Invalid --agents configuration:`，之後每個問題一行 `<名>.<欄位>: Invalid input: expected <型別>, received <型別>`；超過 20 行時印前 20 行並加 `…and N more`。JSON 解析失敗時第二行以 `invalid JSON:` 開頭。
 - `-p` 的 stream-json `system/init` 會以 `agents` 欄位列出所有已登記代理名稱（內建＋自訂）。
-- 舊 ommd 格式（物件陣列，或含 `name` 的單一物件）已棄用：使用時 stderr 印一次 deprecation，exit 0，不登記代理；下一個 minor 版本移除（改為 exit 1）。
-
-- 內建類型：`general-purpose`、`default`、`explorer`、`plan`、`code-review`、`claude-code-guide`。另外，用 `--agents` 載入的自訂類型也會出現在清單中，並且可以建立。
-- 未指定 `subagent_type` 時，預設使用 `general-purpose`（對齊 Claude Code）。
-- 已移除：`fork`、`claude`、`explore`、`statusline-setup`。這些類型原本列在清單上，選了卻會失敗。
-- 指定不存在的類型時，錯誤訊息會列出可用類型，例：`Invalid subagent_type: X. Expected one of [...]`。
+- 舊 ommd 格式（物件陣列，或含 `name` 的單一物件）已棄用：使用時 stderr 印一次 deprecation，exit 0，代理照常登記；下一個 minor 版本移除（改為 exit 1）。
 
 #### 用 `tools` 限制子代理可用的工具
 

@@ -57,6 +57,10 @@ pub struct AgentType {
     /// 從預設工具清單移除這些工具。
     #[serde(default)]
     pub disallowed_tools: Option<Vec<String>>,
+    /// 內建代理標記（不參與反序列化）。內建代理作為主會話時只限制工具，
+    /// 不改系統提示與模型；以 `--agents` 覆寫同名內建代理時標記為否。
+    #[serde(skip)]
+    pub is_builtin: bool,
 }
 
 /// Status of a subagent.

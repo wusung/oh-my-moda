@@ -29,6 +29,7 @@ fn stored_record(id: &str, name: Option<&str>, created: u64, last_used: u64) -> 
         name: name.map(|n| n.to_string()),
         cwd: None,
         task: None,
+        agent: None,
         todos: None,
     }
 }

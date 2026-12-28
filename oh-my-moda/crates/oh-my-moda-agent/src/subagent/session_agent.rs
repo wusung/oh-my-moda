@@ -5,6 +5,7 @@
 
 use crate::agent::Agent;
 use crate::subagent::{AgentType, SubagentManager};
+use oh_my_moda_config::tool_names::canonical;
 
 /// 已解析的主會話代理，供 CLI 層（`-p` 與互動模式）套用到 `Agent` 上。
 #[derive(Debug, Clone)]
@@ -31,6 +32,21 @@ impl SessionAgent {
             model: at.model.clone(),
             initial_prompt: at.initial_prompt.clone(),
         }
+    }
+}
+
+/// 代理作為主會話時，是否取代系統提示：prompt 非空且非內建代理。
+/// 內建代理只限制工具，不改系統提示與模型（FR-035-06）。
+pub fn agent_replaces_system_prompt(at: &AgentType) -> bool {
+    !at.is_builtin && !at.prompt.is_empty()
+}
+
+/// 主會話代理的系統提示內容（僅代理 prompt，不加 `You are running as agent type` 前綴）。
+pub fn agent_system_prompt(at: &AgentType) -> Option<String> {
+    if agent_replaces_system_prompt(at) {
+        Some(at.prompt.clone())
+    } else {
+        None
     }
 }
 
@@ -70,88 +86,31 @@ fn not_found(name: &str, subagent_manager: &SubagentManager) -> String {
 
 /// 將已解析的主會話代理套用到 `Agent` 上（系統提示代理名、工具過濾）。
 /// 呼叫前須已透過 [`resolve`] 確認代理存在。`-p` 與互動模式共用此函數（NFR-035-04）。
-/// 系統提示的取代/保留由 `Agent::system_prompt_parts` 依 `default_agent_type` 決定。
+/// 系統提示的取代/保留由 `Agent::system_prompt_parts` 依 `default_agent_type` 與
+/// [`agent_replaces_system_prompt`] 決定。
 pub fn apply_to_agent(agent: &mut Agent, sa: &SessionAgent) {
+    // 將代理定義（含 tools）寫入 subagent_manager，讓 tool_filter::apply 能依 sa.tools 過濾。
+    let at = AgentType {
+        name: sa.name.clone(),
+        description: String::new(),
+        prompt: sa.prompt.clone(),
+        tools: sa.tools.clone().unwrap_or_default(),
+        model: sa.model.clone(),
+        default_isolation: None,
+        initial_prompt: sa.initial_prompt.clone(),
+        disallowed_tools: sa.disallowed_tools.clone(),
+        is_builtin: false,
+    };
+    agent.subagent_manager.register_agent_type(at);
     agent.set_default_agent_type(Some(sa.name.clone()));
-    // tools 有給時只保留清單內的工具；disallowedTools 從清單移除。
-    // 兩者皆給時以 tools 為準（先 retain 再 remove，disallowed 再移除）。
-    if let Some(tools) = &sa.tools {
-        agent.tools.retain(|name, _| tools.contains(name));
-    }
+    // tools：依代理定義的 tools（canonical 比對、fs 替換、未知工具警告）由 tool_filter 處理。
+    crate::subagent::tool_filter::apply(agent);
+    // disallowedTools：從預設工具移除（canonical 比對）。兩者皆給時先套 tools 再移除 disallowedTools。
     if let Some(disallowed) = &sa.disallowed_tools {
-        for d in disallowed {
-            agent.tools.remove(d);
-        }
+        let cd: Vec<String> = disallowed.iter().map(|d| canonical(d)).collect();
+        agent.tools.retain(|name, _| !cd.contains(&canonical(name)));
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::subagent::builtin;
-
-    fn mgr() -> SubagentManager {
-        let settings = oh_my_moda_config::settings::Settings::default();
-        SubagentManager::new(settings)
-    }
-
-    #[test]
-    fn cli_agent_not_found_errors() {
-        let m = mgr();
-        let err = resolve(&Some("nosuch".into()), &None, &m).unwrap_err();
-        assert!(err.contains("--agent 'nosuch' not found."), "{err}");
-        assert!(err.contains("Available agents:"), "{err}");
-    }
-
-    #[test]
-    fn settings_agent_missing_is_silent() {
-        let m = mgr();
-        assert!(resolve(&None, &Some("nosuch".into()), &m).unwrap().is_none());
-    }
-
-    #[test]
-    fn cli_agent_wins_over_settings() {
-        let m = mgr();
-        let at = AgentType {
-            name: "cli-agent".into(),
-            description: "d".into(),
-            prompt: "CLI-PROMPT".into(),
-            tools: vec![],
-            model: None,
-            default_isolation: None,
-            initial_prompt: None,
-            disallowed_tools: None,
-        };
-        m.register_agent_type(at.clone());
-        let sa = resolve(&Some("cli-agent".into()), &Some("settings-agent".into()), &m)
-            .unwrap()
-            .unwrap();
-        assert_eq!(sa.name, "cli-agent");
-        assert_eq!(sa.prompt, "CLI-PROMPT");
-    }
-
-    #[test]
-    fn from_agent_type_empty_tools_is_none() {
-        let at = AgentType {
-            name: "x".into(),
-            description: "d".into(),
-            prompt: "p".into(),
-            tools: vec![],
-            model: None,
-            default_isolation: None,
-            initial_prompt: None,
-            disallowed_tools: None,
-        };
-        let sa = SessionAgent::from_agent_type(&at);
-        assert_eq!(sa.tools, None);
-    }
-
-    #[test]
-    fn builtin_agent_types_registered() {
-        let m = mgr();
-        let names = m.agent_type_names();
-        for expected in ["default", "explorer", "general-purpose", "plan"] {
-            assert!(names.contains(&expected.to_string()), "{names:?}");
-        }
-    }
-}
+mod tests;

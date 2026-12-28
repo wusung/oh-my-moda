@@ -354,3 +354,69 @@ fn b5_interactive_no_agent_no_agent_block() {
         "未選代理不得加代理區塊: {system}"
     );
 }
+
+/// B4（OQ-3）：互動模式 `--model` 與代理 `model` 並存，請求的 `model` 是 `--model` 的值，系統提示仍含代理提示。
+#[test]
+fn b4_interactive_cli_model_wins() {
+    let (port, bodies) = start_mock();
+    let url = format!("http://127.0.0.1:{port}");
+    let env = mock_env(&url);
+    let run = run_under_pty(
+        "b4-model",
+        &[
+            "--interactive",
+            "--output-format",
+            "stream-json",
+            "--model",
+            "claude-sonnet-5",
+            "--agents",
+            r#"{"reviewer":{"description":"Reviews code","prompt":"REVIEW-P","tools":["Read"],"model":"claude-opus-5"}}"#,
+            "--agent",
+            "reviewer",
+        ],
+        &env_refs(&env),
+        b"hello\n/exit\n",
+    );
+    assert_eq!(run.exit_code, 0, "output:\n{}", run.text);
+    let b = bodies.lock().unwrap();
+    assert_eq!(b.len(), 1, "exactly one model call expected");
+    let req = &b[0];
+    assert_eq!(
+        req["model"],
+        json!("claude-sonnet-5"),
+        "request model should be --model value: {req:#?}"
+    );
+    let system = req["system"].as_str().unwrap_or("");
+    assert!(
+        system.contains("REVIEW-P"),
+        "system 應含代理提示: {system}"
+    );
+}
+
+/// FR-035-09：互動模式啟動畫面顯示 `@<name>`。
+#[test]
+fn b6_interactive_welcome_shows_agent_name() {
+    let (port, bodies) = start_mock();
+    let url = format!("http://127.0.0.1:{port}");
+    let env = mock_env(&url);
+    let run = run_under_pty(
+        "b6",
+        &[
+            "--interactive",
+            "--output-format",
+            "stream-json",
+            "--agents",
+            A,
+            "--agent",
+            "reviewer",
+        ],
+        &env_refs(&env),
+        b"/exit\n",
+    );
+    assert_eq!(run.exit_code, 0, "output:\n{}", run.text);
+    assert!(
+        run.text.contains("@reviewer"),
+        "啟動畫面應顯示 @reviewer:\n{}",
+        run.text
+    );
+}

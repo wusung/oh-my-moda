@@ -24,9 +24,9 @@ use queued::Unit;
 use session_switch::{Current, Switch};
 use oh_my_moda_agent::code_review::background::BackgroundReviews;
 /// REQ-249: welcome box (FR-249-02/03); no suggestion list (FR-249-04).
-pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str) {
+pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str, agent_name: Option<&str>) {
     let ascii = oh_my_moda_agent::bullet_glyph() != "●";
-    println!("{}", welcome::welcome_box(current_dir, model_name, ascii));
+    println!("{}", welcome::welcome_box(current_dir, model_name, agent_name, ascii));
     let _ = io::stdout().flush();
 }
 
@@ -90,39 +90,64 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     if let Some(id) = active_session { agent.init_scratchpad(&id); }
     crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, strict_mcp_config, args.restricted).await;
     agent.prompt_suggestions = args.prompt_suggestions;
-    display_welcome_screen(&current_dir, &model_name);
     // Load custom agent types from --agents/--agents-file (REQ-006 / FR-002)
     // before `set_default_agent_type` validates --agent against registered types.
     load_custom_agent_types(&mut agent, &args);
     // REQ-035：--agent / 設定 `agent` 套用到主會話（-p 與互動模式共用 session_agent）。
     // --agents 定義須先登記（load_custom_agent_types），--agent 才能找到代理。
-    let sa = if !args.safe_mode {
-        match oh_my_moda_agent::subagent::session_agent::resolve(
+    // 工具過濾（apply_to_agent）延後到所有工具（MCP + 外掛）登記後，見下方。
+    // OQ-6：--resume 時，--agent 未給且會話紀錄中有存留代理名稱，則自動沿用。
+    let stored_agent = if args.agent.is_some() {
+        None
+    } else {
+        active_session.and_then(|id| {
+            let store = oh_my_moda_agent::cli_session_store::SessionStore::default_dir();
+            let store = oh_my_moda_agent::cli_session_store::SessionStore::new(store);
+            store.load_existing(&id).ok().flatten().and_then(|r| r.agent)
+        })
+    };
+    let (sa, final_model, agent_initial_prompt) = if !args.safe_mode {
+        match crate::session_agent::apply_agent_to_session(
+            &mut agent,
+            &settings,
             &args.agent,
-            &settings.agent,
-            &agent.subagent_manager,
-        ) {
-            Ok(sa) => sa,
+            &args.model,
+            &stored_agent,
+        )
+        .await
+        {
+            Ok(v) => v,
             Err(e) => {
                 eprintln!("{e}");
                 std::process::exit(1);
             }
         }
     } else {
-        None
+        (None, args.model.clone(), None)
     };
+    // OQ-6：會話紀錄存留代理名稱。
     if let Some(ref sa) = sa {
-        // OQ-3：--model 優先於代理的 model；未給 --model 時才用代理的 model。
-        if args.model.is_none() {
-            if let Some(model) = &sa.model {
-                agent.model = std::sync::Arc::new(crate::build_model(&settings, Some(model)));
+        if let Some(id) = active_session {
+            let store = oh_my_moda_agent::cli_session_store::SessionStore::default_dir();
+            let store = oh_my_moda_agent::cli_session_store::SessionStore::new(store);
+            if let Err(e) = crate::session_helpers::persist_session_agent(&store, &id, &sa.name) {
+                eprintln!("Warning: could not persist session agent: {e}");
             }
         }
-        agent.set_default_agent_type(Some(sa.name.clone()));
-        oh_my_moda_agent::subagent::session_agent::apply_to_agent(&mut agent, sa);
-    } else {
-        agent.set_default_agent_type(args.agent.clone());
     }
+    // initialPrompt：作為第一個 user turn，前置於首個使用者訊息（`<initialPrompt>\n\n<prompt>`）。
+    // 與位置參數 prompt 合併（`<initialPrompt>\n\n<prompt>`），於首則非斜線訊息前使用。
+    let mut pending_initial_prompt = match (&agent_initial_prompt, &initial_prompt) {
+        (Some(ip), Some(pp)) => Some(format!("{ip}\n\n{pp}")),
+        (Some(ip), None) => Some(ip.clone()),
+        (None, pp) => pp.clone(),
+    };
+    // 最終模型名稱用於啟動畫面與 current_model（A.2 第 6 點）。
+    if let Some(model) = &final_model {
+        current_model = model.clone();
+    }
+    // 歡迎畫面：在代理解析後顯示，以正確顯示最終模型與 @<name>（FR-035-09）。
+    display_welcome_screen(&current_dir, &current_model, sa.as_ref().map(|s| s.name.as_str()));
     agent.system_prompt_append = args.append_system_prompt.clone();
     // FR-044-02/03/04: load plugins into the session before entering the loop.
     // REQ-051 / FR-051-02: plugins are disabled in safe mode.
@@ -154,6 +179,10 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         }
     }
     crate::session_plugins::load_installed_plugins(&mut agent, args.safe_mode, args.bare); // D-092：在 --plugin-dir/--plugin-url 之後，明確指定者優先
+    // 工具過濾（代理 tools/disallowedTools）須在 MCP 與外掛工具全部登記之後（A.2）。
+    if let Some(ref sa) = sa {
+        oh_my_moda_agent::subagent::session_agent::apply_to_agent(&mut agent, sa);
+    }
     // REQ-200: render tool calls/results and intermediate model text in the
     // interactive session only. --print / --output-format never enable this,
     // keeping their output byte-identical (FR-200-07).
@@ -173,7 +202,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
 
     let mut recap = AutoRecap::new();
     let mut current = Current::at_startup(active_session, args.name.clone());
-    let mut pending_prompt = initial_prompt;
+    let mut pending_prompt = pending_initial_prompt.take();
     // REQ-201 FR-201-02：啟用 bracketed paste（DECSET 2004），讓終端將貼上包裝在
     // ESC[200~ … ESC[201~ 內；僅在互動 TTY 下啟用，離開迴圈時恢復。
     let bracketed_enabled = render::interactive();

@@ -160,41 +160,59 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         if !args.safe_mode { load_print_agent_types(&mut print_agent, &args.agents, args.agents_file); }
         // REQ-035：--agent / 設定 `agent` 套用到主會話（-p 與互動模式共用 session_agent）。
         // --agents 定義須先登記（load_print_agent_types），--agent 才能找到代理。
-        let sa = if !args.safe_mode {
-            match oh_my_moda_agent::subagent::session_agent::resolve(
+        // OQ-6：--resume 時，--agent 未給且會話紀錄中有存留代理名稱，則自動沿用。
+        let stored_agent = if args.agent.is_some() {
+            None
+        } else {
+            active_session.and_then(|id| {
+                let store = oh_my_moda_agent::cli_session_store::SessionStore::default_dir();
+                let store = oh_my_moda_agent::cli_session_store::SessionStore::new(store);
+                store.load_existing(&id).ok().flatten().and_then(|r| r.agent)
+            })
+        };
+        let (sa, final_model, initial_prompt) = if !args.safe_mode {
+            match crate::session_agent::apply_agent_to_session(
+                &mut print_agent,
+                &print_settings,
                 &args.agent,
-                &print_settings.agent,
-                &print_agent.subagent_manager,
-            ) {
-                Ok(sa) => sa,
+                &args.model,
+                &stored_agent,
+            )
+            .await
+            {
+                Ok(v) => v,
                 Err(e) => {
                     eprintln!("{e}");
                     std::process::exit(1);
                 }
             }
         } else {
-            None
+            (None, args.model.clone(), None)
         };
+        // OQ-6：會話紀錄存留代理名稱。
         if let Some(ref sa) = sa {
-            // initialPrompt：作為第一個 user turn，前置於使用者 prompt（`<initialPrompt>\n\n<prompt>`）。
-            if let Some(initial) = &sa.initial_prompt {
-                prompt_text = format!("{initial}\n\n{prompt_text}");
-            }
-            // OQ-3：--model 優先於代理的 model；未給 --model 時才用代理的 model。
-            if args.model.is_none() {
-                if let Some(model) = &sa.model {
-                    print_agent.model = std::sync::Arc::new(crate::setup::build_model(
-                        &print_settings,
-                        Some(model),
-                    ));
+            if let Some(id) = active_session {
+                let store = oh_my_moda_agent::cli_session_store::SessionStore::default_dir();
+                let store = oh_my_moda_agent::cli_session_store::SessionStore::new(store);
+                if let Err(e) = crate::session_helpers::persist_session_agent(&store, &id, &sa.name) {
+                    eprintln!("Warning: could not persist session agent: {e}");
                 }
             }
-            oh_my_moda_agent::subagent::session_agent::apply_to_agent(&mut print_agent, sa);
         }
+        // initialPrompt：作為第一個 user turn，前置於使用者 prompt（`<initialPrompt>\n\n<prompt>`）。
+        if let Some(initial) = &initial_prompt {
+            prompt_text = format!("{initial}\n\n{prompt_text}");
+        }
+        // 最終模型名稱用於 init/event/費用（A.2 第 6 點）。
+        let model_name = final_model.unwrap_or_else(|| model_name.clone());
         print_agent.system_prompt_append = args.append_system_prompt.clone(); // REQ-202 FR-202-06／AC-202-03：-p 同樣疊加
         // MCP allow-list already resolved once in async_main (D-052: no second resolve／notice).
         let strict_mcp_config = args.strict_mcp_config;
         crate::tools::register_mcp_tools(&mut print_agent, &*print_settings, &mcp_config, strict_mcp_config, args.restricted).await;
+        // 工具過濾（代理 tools/disallowedTools）須在 MCP 與外掛工具全部登記之後（A.2）。
+        if let Some(ref sa) = sa {
+            oh_my_moda_agent::subagent::session_agent::apply_to_agent(&mut print_agent, sa);
+        }
         configure_agent_forwarding(&mut print_agent, args.forward_subagent_text); crate::tools::remove_denied_tools(&mut print_agent); crate::tools::apply_skill_flags(&mut print_agent, &args); // REQ-013；REQ-291
         attach_history(&mut print_agent, active_session, false, oh_my_moda_agent::tool::worktree_access::state::bind);
         if output_format != "text" {

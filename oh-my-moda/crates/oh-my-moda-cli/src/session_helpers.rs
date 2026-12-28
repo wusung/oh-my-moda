@@ -171,6 +171,20 @@ pub(crate) fn persist_session_name(store: &SessionStore, id: &Uuid, name: &str) 
     atomic_write(&path, &serde_json::to_string_pretty(&record).map_err(invalid)?)
 }
 
+/// OQ-6：store `agent` on the existing session record `id` (no-op when unchanged).
+pub(crate) fn persist_session_agent(store: &SessionStore, id: &Uuid, agent: &str) -> Result<(), SessionError> {
+    let invalid = |e: serde_json::Error| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e));
+    let path = store.record_path(id);
+    let raw = std::fs::read_to_string(&path).map_err(SessionError::Io)?;
+    let mut record: oh_my_moda_agent::cli_session_store::SessionRecord =
+        serde_json::from_str(&raw).map_err(invalid)?;
+    if record.agent.as_deref() == Some(agent) {
+        return Ok(());
+    }
+    record.agent = Some(agent.to_string());
+    atomic_write(&path, &serde_json::to_string_pretty(&record).map_err(invalid)?)
+}
+
 /// D-022: a named session (`--name` without --session-id/--continue/--resume)
 /// gets its own fresh UUID record, so named sessions never overwrite each
 /// other's name/cwd/last_used_unix or share a transcript. Records written under

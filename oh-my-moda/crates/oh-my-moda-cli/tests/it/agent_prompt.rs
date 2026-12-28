@@ -14,6 +14,7 @@ mod tests {
                 default_isolation: None,
                 initial_prompt: None,
                 disallowed_tools: None,
+                is_builtin: false,
             },
             AgentType {
                 name: "lead".to_string(),
@@ -24,6 +25,7 @@ mod tests {
                 default_isolation: None,
                 initial_prompt: None,
                 disallowed_tools: None,
+                is_builtin: false,
             },
             AgentType {
                 name: "pm".to_string(),
@@ -34,6 +36,7 @@ mod tests {
                 default_isolation: None,
                 initial_prompt: None,
                 disallowed_tools: None,
+                is_builtin: false,
             },
         ]
     }

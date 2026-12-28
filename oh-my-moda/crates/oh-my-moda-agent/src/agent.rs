@@ -573,22 +573,20 @@ impl Agent {
         // 代理時，不加任何 `You are running as agent type` 區塊（FR-035-06、AC-035-20）。
         // 子代理身份執行時保留原有行為（預設段＋代理 prompt＋SUBAGENT_SUFFIX，REQ-239）。
         let agent_type_name = self.default_agent_type.as_deref().unwrap_or("default");
-        // 只有使用者明確選了代理（--agent 或設定 `agent`），且代理 prompt 非空時，
-        // 才取代主會話系統提示；未選代理時不加任何 `You are running as agent type` 區塊（AC-035-20）。
+        // 只有使用者明確選了代理（--agent 或設定 `agent`），且代理 prompt 非空且非內建
+        // 代理時，才取代主會話系統提示（與 `--system-prompt` 相同範圍）；未選代理或
+        // 內建代理時不加任何 `You are running as agent type` 區塊（AC-035-20）。
         let agent_replaces_system = !self.is_subagent
             && self.default_agent_type.is_some()
             && self
                 .subagent_manager
                 .get_agent_type(agent_type_name)
-                .map(|at| !at.prompt.is_empty())
+                .map(|at| crate::subagent::session_agent::agent_replaces_system_prompt(&at))
                 .unwrap_or(false);
         let mut system_parts: Vec<String> = Vec::new();
         if agent_replaces_system {
             if let Some(at) = self.subagent_manager.get_agent_type(agent_type_name) {
-                system_parts.push(format!(
-                    "You are running as agent type '{}'. {}",
-                    at.name, at.prompt
-                ));
+                system_parts.push(at.prompt.clone());
             }
         } else {
             // REQ-075 AC-075-06：自訂風格且 keep-coding-instructions 為 false（預設）時，

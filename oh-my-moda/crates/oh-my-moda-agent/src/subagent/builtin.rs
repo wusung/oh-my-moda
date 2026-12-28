@@ -25,6 +25,7 @@ fn builtin(name: &str, description: &str, prompt: &str, tools: &[&str]) -> Agent
         default_isolation: Some(IsolationMode::None),
         initial_prompt: None,
         disallowed_tools: None,
+        is_builtin: true,
     }
 }
 
