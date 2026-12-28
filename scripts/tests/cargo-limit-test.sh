@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # scripts/cargo-limit.sh 離線測試：假 cargo（記錄收到的 RUSTC_WRAPPER／SCCACHE_*／CARGO_LIMIT_HELD）、假 sccache，HOME 指向暫存目錄。
-# 規則正本：.claude/skills/oh-my-moda-workflow/reference/roles.md「Rust 編譯同時最多 2 個」、scripts.md cargo-limit.sh 列。
+# 規則正本：.claude/skills/oh-my-moda-workflow/reference/roles.md「Rust 編譯同時最多 3 個」、scripts.md cargo-limit.sh 列。
 # 覆蓋：有 sccache → 設 RUSTC_WRAPPER／SCCACHE_DIR／SCCACHE_CACHE_SIZE／SCCACHE_SERVER_UDS／SCCACHE_IDLE_TIMEOUT，伺服器以乾淨環境啟動；
 #       使用者已設 RUSTC_WRAPPER（含空字串）不覆寫；OMMD_NO_SCCACHE=1 或 cwd 在 batch／release／hotfix worktree 不設；SCCACHE_* 已設沿用；無 sccache 或不可執行 → 不設；
 #       非編譯子命令不取名額也不設；巢狀（CARGO_LIMIT_HELD）沿用環境；名額：同時最多 N 個（以 flock 狀態判定）；
@@ -90,6 +90,17 @@ eq "非編譯子命令放行不設" "$(run metadata --format-version 1)" "WRAP=<
 eq "巢狀沿用外層環境" "$(CARGO_LIMIT_HELD=1 run build)" "WRAP=<unset>|DIR=<unset>|SIZE=<unset>|HELD=1|ARGS=build"
 eq "巢狀沿用外層 RUSTC_WRAPPER" "$(CARGO_LIMIT_HELD=1 RUSTC_WRAPPER=$SCC SCCACHE_DIR=/o run build | cut -d'|' -f1-2)" "WRAP=$SCC|DIR=/o"
 
+# 10b 預設名額 3 個（使用者 2026-12-28）：不設 CARGO_LIMIT，前三個同時執行，第 4 個排隊
+rm -rf "$T/slots"; D4=()
+for k in 1 2 3 4; do
+  env -u CARGO_LIMIT CARGO_LIMIT_REAL="$FAKE" CARGO_LIMIT_DIR="$T/slots" FAKE_SLEEP=5 bash "$CL" build >"$T/d$k" 2>"$T/de$k" & D4+=($!)
+  if [ $k -lt 4 ]; then for _ in $(seq 40); do [ -s "$T/d$k" ] && break; sleep 0.1; done; fi
+done
+for _ in $(seq 30); do grep -q '排隊等待名額' "$T/de4" 2>/dev/null && break; sleep 0.1; done
+eq "預設 3 個：前三個同時執行" "$(cat "$T"/de[123] 2>/dev/null | grep -c '排隊等待名額')" "0"
+eq "預設 3 個：第 4 個排隊" "$(grep -c '排隊等待名額' "$T/de4" | sed 's/[1-9][0-9]*/有/')" "有"
+wait "${D4[@]}"
+
 # 11 名額：N=2，前兩個（各 6 秒）持有 0／1；第 3 個 stderr 出現「排隊」時兩把鎖確實被持有，之後取得名額
 rm -rf "$T/slots"
 for k in 1 2 3; do
@@ -161,9 +172,9 @@ eq "孤兒在時下一個 cargo 不排隊" "$(grep -c 排隊 "$T/e17")" 0
 eq "owner 檔記持鎖程序 pid 與類別" "$(grep -cE '^[0-9-]+ [0-9:]+ pid=[0-9]+ cwd=.* cargo build class=general$' "$T/slots/0.owner")" 1
 kill "$op" 2>/dev/null
 
-# 18 出版類別：一般名額 0、1 都被佔 → CARGO_LIMIT_CLASS=release 立刻拿 release.lock；一般呼叫不用 release.lock
+# 18 出版類別：一般名額 0、1、2 都被佔 → CARGO_LIMIT_CLASS=release 立刻拿 release.lock；一般呼叫不用 release.lock
 rm -rf "$T/slots"
-for k in 1 2; do
+for k in 1 2 3; do
   env CARGO_LIMIT_REAL="$FAKE" CARGO_LIMIT_DIR="$T/slots" FAKE_SLEEP=6 bash "$CL" build >"$T/g$k" 2>&1 & BGP+=($!)
   for _ in $(seq 50); do [ -s "$T/g$k" ] && break; sleep 0.1; done
 done
@@ -172,7 +183,7 @@ eq "release 類別拿專用名額" "$(sed -n 's/.*HELD=\([^|]*\).*/\1/p' <<<"$o"
 eq "release 類別不排隊" "$(grep -c 排隊 "$T/e18")" 0
 eq "release owner 記 class=release" "$(grep -c 'class=release$' "$T/slots/release.owner")" 1
 env CARGO_LIMIT_REAL="$FAKE" CARGO_LIMIT_DIR="$T/slots" timeout 2 bash "$CL" build >"$T/o18g" 2>"$T/e18g"; r=$?
-eq "一般呼叫在 0、1 被佔時排隊（不用空著的 release.lock）" "$r|$(cat "$T/o18g")|$(grep -c 排隊等待名額 "$T/e18g")" "124||1"
+eq "一般呼叫在 0、1、2 被佔時排隊（不用空著的 release.lock）" "$r|$(cat "$T/o18g")|$(grep -c 排隊等待名額 "$T/e18g")" "124||1"
 eq "一般呼叫的排隊訊息不列 release 名額" "$(grep -c '\[release\]' "$T/e18g")" 0
 # release.lock 被佔 → release 類別退回一般名額
 ( exec 9>>"$T/slots/release.lock"; flock 9; exec sleep 30 ) & BGP+=($!)
