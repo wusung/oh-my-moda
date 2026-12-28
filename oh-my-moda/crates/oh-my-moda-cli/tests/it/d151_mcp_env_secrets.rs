@@ -72,11 +72,14 @@ fn ac299_07_remote_credentials_are_always_empty() {
         }
         sb.user(json!({"web": http(&remote.base(), Value::Object(headers.clone()))}));
         let run = sb.list();
-        let seen = initializes(remote.take());
-        assert_eq!(seen.len(), 1, "{}", run.all());
-        for (i, name) in names.iter().enumerate() {
-            for kind in ["X-P", "X-D"] {
-                assert_eq!(seen[0].header(&format!("{kind}{i}")), Some("<>"), "{kind} {name}，已設={set}");
+        let all = remote.take();
+        assert_eq!(initializes(&all).len(), 1, "{}", run.all());
+        // 憑證標頭為空：每一個請求（含 notifications/initialized）都要檢查。
+        for req in &all {
+            for (i, name) in names.iter().enumerate() {
+                for kind in ["X-P", "X-D"] {
+                    assert_eq!(req.header(&format!("{kind}{i}")), Some("<>"), "{kind} {name}，已設={set}，請求 {}", req.body);
+                }
             }
         }
         assert!(!run.all().contains(MISSING) && !run.all().contains("警告"), "{}", run.all());

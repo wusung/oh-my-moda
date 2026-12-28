@@ -196,8 +196,8 @@ pub struct Request {
 
 /// 健康檢查與會話都先送 `initialize`，再送 `notifications/initialized`（REQ-319 FR-319-01）；
 /// 計數「連線次數」時只看 `initialize`。
-pub fn initializes(seen: Vec<Request>) -> Vec<Request> {
-    seen.into_iter().filter(|r| r.body.contains("\"method\":\"initialize\"")).collect()
+pub fn initializes(seen: &[Request]) -> Vec<&Request> {
+    seen.iter().filter(|r| r.body.contains("\"method\":\"initialize\"")).collect()
 }
 
 impl Request {

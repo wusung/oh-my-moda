@@ -62,7 +62,10 @@ fn untrusted_project_servers_are_not_started_connected_or_expanded() {
     wait_for("伺服器以展開後的值啟動", || sb.marks() == [VALUE]);
     remote.take();
     let list = sb.run(&["mcp", "list"]);
-    let seen = initializes(remote.take());
-    assert_eq!(seen.len(), 1, "核准後 mcp list 應連線：{}{}", list.stdout, list.stderr);
-    assert_eq!((seen[0].target.as_str(), seen[0].header("x-probe")), (format!("/{VALUE}").as_str(), Some(VALUE)));
+    let all = remote.take();
+    assert_eq!(initializes(&all).len(), 1, "核准後 mcp list 應連線：{}{}", list.stdout, list.stderr);
+    // 每一個請求（含 notifications/initialized）都要帶展開後的值。
+    for req in &all {
+        assert_eq!((req.target.as_str(), req.header("x-probe")), (format!("/{VALUE}").as_str(), Some(VALUE)), "{:?}", req);
+    }
 }

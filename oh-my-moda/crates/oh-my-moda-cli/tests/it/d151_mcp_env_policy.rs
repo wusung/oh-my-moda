@@ -44,7 +44,10 @@ fn ac299_15_url_rules() {
         for (i, path) in shown.iter().enumerate() {
             assert!(run.lists(&format!("shown{i}")), "規則 {rule} 不應擋 {path}：{}", run.stdout);
         }
-        assert_eq!(initializes(remote.take()).len(), shown.len(), "被擋的伺服器不得收到請求：{rule}");
+        let all = remote.take();
+        assert_eq!(initializes(&all).len(), shown.len(), "被擋的伺服器不得收到請求：{rule}");
+        // 每個請求都只能來自允許的路徑；被擋的路徑一次都沒有。
+        assert!(all.iter().all(|r| shown.contains(&r.target.as_str())), "被擋的伺服器不得收到請求：{rule}：{all:?}");
     }
 }
 
