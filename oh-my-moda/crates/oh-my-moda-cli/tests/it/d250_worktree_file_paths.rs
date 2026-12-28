@@ -101,7 +101,7 @@ fn background_session_in_a_worktree_is_isolated() {
     let mut bg = Bg::new();
     let calls = |bg: &Bg, own: &str| ["proj/new", &format!("{WT}/w2/new"), &format!("{SIDE}/{own}")].map(|f| bg.write_call(f)).to_vec();
     let first = calls(&bg, "one");
-    let done = bg.background_in("proj", &["--worktree", "side", "-p", "go"], first);
+    let done = bg.background_in("proj", &["--worktree", "side", "--trust-workspace", "go"], first);
     let again = calls(&bg, "two");
     let respawned = bg.respawn(&done.id, again);
     for out in [&done.out, &respawned.out] {

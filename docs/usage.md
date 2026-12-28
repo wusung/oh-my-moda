@@ -1880,7 +1880,7 @@ ommd -p "..." --json-schema schema.json
 `--bg`（或 `--background`）會在背景啟動真正的 ommd 程序執行該次對話，終端機立即返回：
 
 ```bash
-ommd --bg -p "整理 CHANGELOG"   # 背景執行
+ommd --bg "整理 CHANGELOG"      # 背景執行
 ommd agents                     # 列出 ID、名稱、狀態（running／exited／stopped）與 PID
 ommd logs <id>                  # 印出該會話最近 200 行輸出（stdout＋stderr）
 ommd attach <id>                # 重播並跟隨輸出，結束後以 --resume 在前景接續對話
@@ -1895,12 +1895,13 @@ ommd rm <id>                    # 刪除紀錄與日誌，印 Removed session <i
 - `respawn --all`（v0.11.0 起；更早的版本回報 `unexpected argument`）不能與 `<id>` 並用（結束碼 2）。沒有執行中的會話時印 `No running background sessions to respawn`，結束碼 0。個別會話失敗或未取得資料夾信任時略過並印出原因，其餘照常重啟，結束碼 1（D-127）。
 - `attach`、`respawn` 可能先詢問資料夾信任，見「資料夾信任（D-114）」。
 - 每個會話有自己的日誌檔，存在背景會話目錄中。
+- v0.12.0 起，`--bg` 不能與 `-p`／`--print` 併用（D-118，與 Claude Code 相同）：直接報錯，結束碼 1，不啟動背景工作。提示詞直接寫在後面，例：`ommd --bg "整理 CHANGELOG"`。v0.11.x 以前要加 `-p`。
 - 限制：只支援 Unix。不帶 prompt 的 `--bg`（背景互動會話）會立即結束並記為 `exited`。`attach` 跟隨輸出時按 Ctrl-C 會直接結束 attach，不會進入 resume。
 
 v0.11.0 起，`--background`（`--bg`）可以與 `--worktree` 併用（D-248）：
 
 ```bash
-ommd --background --worktree my-task -p "整理 CHANGELOG"
+ommd --background --worktree my-task "整理 CHANGELOG"
 ```
 
 - 只建立一個 worktree，背景工作在其中執行，位置就是 `ommd agents` 顯示的目錄。沒有指定名稱時自動產生。
@@ -4260,7 +4261,7 @@ enter to confirm · esc to cancel
 
 **背景工作階段與遠端控制：**
 
-- `--bg`（沒有 `-p`）與 `--remote-control` 在啟動前詢問；沒有終端機時報錯，結束碼 1。
+- `--bg` 與 `--remote-control` 在啟動前詢問；沒有終端機時報錯，結束碼 1。
 - 信任結果記在工作階段紀錄中。`attach`、`respawn` 依紀錄判定；紀錄未信任、資料夾已改變，或工作階段是升級前建立的，就會詢問。`respawn` 在終止舊行程之前詢問，選 No 時舊行程繼續執行。
 - `attach` 選 Yes 只影響之後的 `attach` 與 `respawn`，執行中的背景行程不會中途變成已信任。
 

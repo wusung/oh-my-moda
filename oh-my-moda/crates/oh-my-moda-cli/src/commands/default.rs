@@ -278,9 +278,8 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
             let trimmed = joined.trim();
             if trimmed.is_empty() { None } else { Some(trimmed.to_string()) }
         };
-        if initial_prompt.is_none() && !args.interactive && !io::stdin().is_terminal() {
-            eprintln!("ommd: no prompt given and stdin is not a terminal; run ommd in a terminal for interactive mode, or use --print \"<prompt>\" for non-interactive output");
-            std::process::exit(2);
+        if initial_prompt.is_none() && idle_or_exit(&args) {
+            return;
         }
         // Interactive mode with slash-command support (REQ-003/REQ-007).
         // Only touch the session store when --name is given (REQ-056):
@@ -297,6 +296,18 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         interactive_loop(args, downloaded_plugin, mcp_config, strict_mcp_config, initial_prompt, active_session, is_teleport).await;
         tasks::stop_all().await; // SA-191：互動離開停止背景任務
     }
+}
+
+/// 沒有 prompt 且無法互動時：背景工作階段回傳 true（空閒，FR-036-07），其他情況報錯並結束。
+fn idle_or_exit(args: &Args) -> bool {
+    if args.interactive || io::stdin().is_terminal() {
+        return false;
+    }
+    if args.background {
+        return true;
+    }
+    eprintln!("ommd: no prompt given and stdin is not a terminal; run ommd in a terminal for interactive mode, or use --print \"<prompt>\" for non-interactive output");
+    std::process::exit(2);
 }
 
 /// D-101：`-p`/`--print`（含 stream-json）亦載入 `--plugin-dir`/`--plugin-url`
