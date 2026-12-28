@@ -12,6 +12,7 @@ use crate::d184_support;
 const KINDS: [(&str, Option<&str>, &str); 3] =
     [("untyped", None, "stdio"), ("typed", Some("stdio"), "stdio"), ("web", Some("http"), "http")];
 const ASK: &str = "選擇 [y/a/N]: ";
+/// 批次 1a 之後 `http` 型已可連線；只有 `sse` 型仍回報未支援。
 const NO_HTTP: &str = "HTTP MCP transport not yet supported";
 
 fn sandbox() -> Sandbox {
@@ -46,6 +47,19 @@ fn command_rule(server: &Value) -> Value {
 
 fn deny(sb: &Sandbox, rules: Vec<Value>) {
     sb.write("managed.json", &json!({ "deniedMcpServers": rules }));
+}
+
+/// 批次 1a 起 http 型伺服器會連線（會話列出工具時），因此只能要求遠端收到的請求都來自 `/web`，
+/// stdio 型（`/untyped`、`/typed`）的 url 不得有任何流量。
+fn assert_only_web_traffic(remote: &Remote, why: &str) {
+    let targets: Vec<String> = remote.take().into_iter().map(|r| r.target).collect();
+    assert!(targets.iter().all(|t| t == "/web"), "{why}：{targets:?}");
+}
+
+/// 同 [`assert_only_web_traffic`]，並要求至少有一筆 `/web`（http 型確實連線）。
+fn assert_web_reached(remote: &Remote, why: &str) {
+    let targets: Vec<String> = remote.take().into_iter().map(|r| r.target).collect();
+    assert!(targets.iter().all(|t| t == "/web") && targets.iter().any(|t| t == "/web"), "{why}：{targets:?}");
 }
 
 /// 對三個伺服器各設一條 `serverCommand` 規則。
@@ -98,15 +112,16 @@ fn n1_command_rules_apply_when_a_url_is_also_set() {
         sb.user(all.clone());
         let (ran, text) = session(&sb, tui, &[]);
         assert_eq!(ran, ["plain"], "互動={tui}：{text}");
-        assert!(text.contains("'web'") && text.contains(NO_HTTP), "http 型沒有被規則擋下，照常回報未支援：{text}");
+        assert!(text.contains("'web'") && !text.contains(NO_HTTP), "http 型沒有被規則擋下，照常以 HTTP 連線：{text}");
         assert!(!text.contains("'untyped'") && !text.contains("'typed'"), "{text}");
     }
+    assert_web_reached(&remote, "http 型會話應連線到 /web");
     let sb = sandbox();
     deny_commands(&sb, &all);
     sb.write("flag.json", &json!({ "mcpServers": all }));
     let flag = sb.path("flag.json").display().to_string();
     assert_eq!(session(&sb, false, &["--mcp-config", &flag]).0, ["plain"], "--mcp-config");
-    assert!(remote.take().is_empty(), "會話不得連線到 url");
+    assert_only_web_traffic(&remote, "會話不得連線到 stdio 型的 url");
 
     sb.user(servers(&remote));
     let run = sb.list();
@@ -143,9 +158,9 @@ fn n3_only_the_fields_of_the_type_are_used() {
         sb.user(servers(&remote));
         let (ran, text) = session(&sb, tui, &[]);
         assert_eq!(ran, ["untyped", "typed", "plain"], "互動={tui}：{text}");
-        assert!(text.contains("'web'") && text.contains(NO_HTTP), "{text}");
+        assert!(text.contains("'web'") && !text.contains(NO_HTTP), "{text}");
     }
-    assert!(remote.take().is_empty(), "stdio 伺服器不得連線到 url");
+    assert_web_reached(&remote, "stdio 伺服器不得連線到 url，http 型應連線到 /web");
 }
 
 #[test]
@@ -176,11 +191,13 @@ fn n4_approval_shows_what_will_run() {
             "MODA_API_KEY（不會使用）、MY_TOKEN"
         };
         assert!(shown.contains(vars), "{name}：{shown}");
+        assert!(remote.take().is_empty(), "{name}：核准前不得連線");
         tui.send("y\n");
         tui.wait_for("❯ ");
         assert_eq!(sb.started(name), actual == "stdio", "{name}");
+        assert_only_web_traffic(&remote, name);
     }
-    assert!(remote.take().is_empty());
+    assert_only_web_traffic(&remote, "只有 http 型 web 可以連線");
 }
 
 #[test]
