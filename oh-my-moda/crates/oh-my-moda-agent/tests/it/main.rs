@@ -35,6 +35,7 @@ mod mcp_session_test;
 mod memory_tool_test;
 mod plugin_url_test;
 mod sa191_background;
+mod sa191_seg1_gaps;
 mod sa203_redo_plan_toggle;
 mod sa313_read_paging;
 mod session_manager;
