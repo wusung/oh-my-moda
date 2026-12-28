@@ -16,7 +16,7 @@ SHA = "a" * 40
 
 class Quick(unittest.TestCase):
     def setUp(self):
-        self.branch, self.dirty, self.prs, self.concl = "SA-1-swe-1", "", [], "success"
+        self.branch, self.dirty, self.concl, self.remote = "SA-1-swe-1", "", "success", SHA
         self.log = "quick\t執行\t2026-12-28T10:00:00.0Z test result: ok. 3 passed; 0 failed"
         self.calls, self.pushok = [], "PUSH OK x"
 
@@ -29,8 +29,8 @@ class Quick(unittest.TestCase):
             return 0, self.dirty, ""
         if "rev-parse" in s:
             return 0, SHA + "\n", ""
-        if "pr list" in s:
-            return 0, json.dumps(self.prs), ""
+        if "ls-remote" in s:
+            return 0, f"{self.remote}\trefs/heads/pr/quick-sa-1-swe-1\n", ""
         if "push-remote.sh" in s:
             return (0 if self.pushok.startswith("PUSH OK") else 1), self.pushok, ""
         if "run list" in s:
@@ -58,6 +58,22 @@ class Quick(unittest.TestCase):
             self.assertIn(f, c)
         self.assertEqual([kw["env"] for x, kw in self.calls if "push-remote.sh" in " ".join(x)], [{"OMMD_PR_PUSH": "1"}])
 
+    def test_temp_branch_pushed_and_removed(self):
+        self.go("check", "oh-my-moda-agent")
+        t = "pr/quick-sa-1-swe-1"
+        self.assertEqual(self.did("push-remote.sh")[0][-3:], ["--branch", t, "--quiet"])
+        self.assertEqual(self.did("DELETE")[0][-1], f"repos/{{owner}}/{{repo}}/git/refs/heads/{t}")
+        self.assertEqual(self.did("update-ref -d")[0][-2:], [f"refs/heads/{t}", SHA])
+
+    def test_cleanup_on_failure_and_not_others_commit(self):
+        self.concl = "failure"
+        self.go("check", "oh-my-moda-agent")
+        self.assertTrue(self.did("DELETE"))
+        self.setUp()
+        self.remote = "b" * 40   # 同分支較新的一次已推：不刪它的
+        self.go("check", "oh-my-moda-agent")
+        self.assertEqual(self.did("DELETE"), [])
+
     def test_lib_target(self):
         self.go("test", "oh-my-moda-agent", "--lib", "tasks::")
         self.assertIn("target=lib", self.did("workflow run")[0])
@@ -73,7 +89,7 @@ class Quick(unittest.TestCase):
         self.assertIn("沒有執行到任何測試", line)
 
     def test_refuse_before_push(self):
-        for k, v in (("branch", "main"), ("branch", "pr/x"), ("dirty", " M a.rs\n"), ("prs", [{"number": 9}])):
+        for k, v in (("branch", "main"), ("branch", "pr/x"), ("dirty", " M a.rs\n")):
             with self.subTest(k=k, v=v):
                 self.setUp()
                 setattr(self, k, v)
