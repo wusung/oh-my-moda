@@ -45,6 +45,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     // restore on exit.
     let mut pretype_gate = render::PretypeGate::new();
     oh_my_moda_cli::line_input::enable_iutf8(); // D-020: best-effort, failure ignored
+    // REQ-037: process --file specs before entering interactive loop
     // Handle VS Code Insiders built-in editor mode
     if args.vscode_insiders {
         // Use first positional argument as file path if provided
@@ -88,40 +89,20 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     if let Some(id) = active_session { agent.init_scratchpad(&id); }
     crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, strict_mcp_config, args.restricted).await;
     agent.prompt_suggestions = args.prompt_suggestions;
-    // OQ-6：--resume 時行內 `--agents` 無效視為沒給、exit 0。
-    let is_resume = session_agent::is_resumed(active_session);
-    if !args.safe_mode {
-        if let Err(e) = session_agent::load_agent_types(
-            &mut agent,
-            &args.agents,
-            args.agents_file,
-            true,
-        ) {
-            eprintln!("{e}");
-            std::process::exit(1);
-        }
-    }
     // REQ-035：--agent / 設定 `agent` 套用到主會話（-p 與互動模式共用 session_agent）。
-    // --agents 先登記，--agent 才能找代理；工具過濾延後到 MCP/外掛後。
-    // OQ-6：--resume 時，--agent 未給且會話有存留代理名稱，則自動沿用。
     let session_agent::ApplyResult { agent: sa, model_name, initial_prompt: agent_initial_prompt } =
-        match crate::session_agent::apply_session_agent(
+        crate::session_agent::apply_cli_session_agent(
             &mut agent,
             &settings,
             &args.agent,
             &args.model,
             &active_session,
-            is_resume,
+            &args.agents,
+            args.agents_file,
+            true,
             args.safe_mode,
         )
-        .await
-        {
-            Ok(v) => v,
-            Err(e) => {
-                eprintln!("{e}");
-                std::process::exit(1);
-            }
-        };
+        .await;
     // initialPrompt 前置於使用者 prompt（`<initialPrompt>\n\n<prompt>`）；--resume 接回時不再送（OQ-6 point 9）。
     let mut pending_initial_prompt = match (&agent_initial_prompt, &initial_prompt) {
         (Some(ip), Some(pp)) => Some(format!("{ip}\n\n{pp}")),
@@ -169,24 +150,43 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     }
     // REQ-201：預先輸入（首個 prompt 前 stdin 已有資料）各行各自提交；貼上爆發才合併為單一單元（FR-201-02，AC-201-01/05）。
     let stdin_pre_typed = stdin_pre_typed();
+    /// bracketed paste 進行中的待合併狀態：(ESC[200~ 之前的一般文字，貼上內容累積)。
+    /// before 與折疊佔位符及 201~ 後的文字合併為單一輸入單元，一次貼上不拆成多次提交（FR-201-02，AC-201-03）。
     let mut paste_session: Option<(String, String)> = None;
-    let restore_bracketed = || { if bracketed_enabled { print!("\x1b[?2004l"); let _ = io::stdout().flush(); } };
+    let restore_bracketed = || {
+        if bracketed_enabled {
+            print!("\x1b[?2004l");
+            let _ = io::stdout().flush();
+        }
+    };
     let _bar = bottom_bar::session(); // SA-210：離開迴圈（含 panic）時還原捲動區域
     // REQ-201：貼上單一提交後模型呼叫失敗時，省略下一輪提示符（避免 AC-201-05
     // 的「僅提交一次」觀感被額外的 `> ` 破壞）。僅對貼上輸入生效。
     let mut skip_next_prompt = false;
     'repl: loop {
-        background_review::deliver(&slash_handler, &agent, current.id, &mut recap).await;
-        goal_loop::resume(&agent).await; // D-088 / D-198
+        background_review::deliver(&slash_handler, &agent, current.id, &mut recap).await; // D-088
+        goal_loop::resume(&agent).await; // D-198：排隊訊息處理完後才決定是否接續 goal
         // 貼上後模型錯誤時省略逐行提示符（AC-201-05）；固定底部區（REQ-207 FR-207-14）一律顯示。
-        if !std::mem::take(&mut skip_next_prompt) || bottom_bar::active() {
-            goal_command::repl_bottom_prompt(&agent, current.shown_name(), pending_prompt.is_some());
-        }
+        if !std::mem::take(&mut skip_next_prompt) || bottom_bar::active() { goal_command::repl_bottom_prompt(&agent, current.shown_name(), pending_prompt.is_some()); }
         // D-198：先處理排隊的訊息，處理完才顯示提示框等待輸入；命令列的初始 prompt 最先送出。
-        let queued = if pending_prompt.is_none() { queued::take(&mut paste_state, &mut pretype_gate) } else { None };
+        let queued = if pending_prompt.is_none() {
+            queued::take(&mut paste_state, &mut pretype_gate)
+        } else {
+            None
+        };
 
         // REQ-201：收集本次讀取產生的輸入單元（FR-201-02）。
-        let read = || read_stdin_units(&mut pending_prompt, render::interactive(), stdin_pre_typed, &mut paste_session, &mut paste_state, (&mut recap, current.id, &slash_handler.background_reviews)).map(|raws| raws.into_iter().map(Unit::typed).collect());
+        let read = || {
+            read_stdin_units(
+                &mut pending_prompt,
+                render::interactive(),
+                stdin_pre_typed,
+                &mut paste_session,
+                &mut paste_state,
+                (&mut recap, current.id, &slash_handler.background_reviews),
+            )
+            .map(|raws| raws.into_iter().map(Unit::typed).collect())
+        };
         let Some(inputs) = queued.or_else(read) else {
             restore_bracketed();
             println!("Goodbye!");

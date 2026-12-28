@@ -310,21 +310,3 @@ v0.11.0 起，ommd 專有的 `fs` 工具已移除，主會話與子代理都不�
 - `0` 關閉自動壓縮；視窗已滿時會出現明確提示而非靜默失敗。
 
 這兩項提示均不印出對話內容本身，只說明移除的則數與約略 token 數。
-
-## 以代理身分執行主會話（`--agent` / `--agents`）
-
-ommd 對標 Claude Code，提供 `--agent` 與 `--agents` 兩個啟動選項及一個設定鍵 `agent`，讓整個主會話以指定代理身分執行（套用代理的系統提示、工具限制與模型）。
-
-- **`--agent <name>`**：選擇主會話代理，優先於設定 `agent`。代理名不存在時啟動即以 1 結束，stderr 印 `--agent '<name>' not found. Available agents: …`，不送任何模型請求（適用 `-p` 與互動模式）。
-- **`--agents <json-or-file>`**：以 CC 格式 `{"<名>": {"description":…, "prompt":…, "tools":[…], …}}` 定義本次會話的自訂代理。`-p` 時值也可為 JSON 檔路徑；互動模式拒絕檔案路徑（exit 1）。驗證失敗時 `exit 1`，stderr 第一行 `Error: Invalid --agents configuration:`，之後依 schema 逐欄列錯誤，不送任何模型請求。`--safe-mode` 時整個忽略 `--agents`。
-- **設定 `agent`**：專案預設的主會話代理，接受字串值 `agent`（user／project／local 設定層）。`--agent` 與設定同時存在時以 `--agent` 為準；設定指定的名稱不存在時靜默忽略，以一般會話執行。
-
-**主會話代理的套用內容**：
-- 代理 `prompt` 非空時，整段取代 ommd 預設系統提示（與 `--system-prompt` 相同範圍）；`prompt` 為空且無 `memory` 時，系統提示不變，亦不加任何 `You are running as agent type` 區塊（未選代理時亦同）。
-- `tools` 有給時只保留清單內工具；`disallowedTools` 從預設工具移除；兩者皆沒給時為預設工具。
-- `model` 有給時改用該模型；`--model` 與代理 `model` 同時給時以 `--model` 優先。
-- `initialPrompt` 作為第一個 user turn，前置於使用者 prompt，中間空一行（`<initialPrompt>\n\n<prompt>`）。
-- `-p` 主會話不套用代理的 `permissionMode`；互動模式亦不套用（OQ-4）。
-- 未選代理時不得在系統提示加入任何代理區塊。
-
-內建代理（如 `default`、`explorer`、`general-purpose`、`plan`）也可作為 `--agent` 目標；此時只限制工具，不改系統提示與模型。

@@ -91,6 +91,16 @@ pub fn apply_agents_load(
     }
 }
 
+/// 判斷 `value` 是行內 JSON（而非檔案路徑）。
+/// `is_file` 為 true 時（`--agents-file`）值一律當檔案路徑；
+/// 否則以 `{` 開頭或可解析為 JSON 的值當行內 JSON，其餘當檔案路徑。
+pub fn is_inline(value: &str, is_file: bool) -> bool {
+    if is_file {
+        return false;
+    }
+    value.starts_with('{') || serde_json::from_str::<Value>(value).is_ok()
+}
+
 /// 讀取輸入內容；非行內 JSON 的值視為檔案路徑。
 fn read_input(value: &str, is_file: bool, interactive: bool) -> Result<String, AgentsError> {
     if is_file {
@@ -98,7 +108,7 @@ fn read_input(value: &str, is_file: bool, interactive: bool) -> Result<String, A
             path: absolute_path(value),
         });
     }
-    if value.starts_with('{') || serde_json::from_str::<Value>(value).is_ok() {
+    if is_inline(value, is_file) {
         return Ok(value.to_string());
     }
     if interactive {

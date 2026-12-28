@@ -48,8 +48,10 @@ fn read_stdin_replay(buf: &mut String) -> bool {
 }
 
 pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session: Option<Uuid>) {
-    resume_without_prompt(&mut args, resolved_session); endpoint_trust::check_session_start(&args); // D-113； D-008: 無 prompt 的非互動續接
-    let active_session = ensure_active_session(resolved_session, args.no_session_persistence); note_worker_conversation(active_session); // REQ-010 / REQ-104
+    resume_without_prompt(&mut args, resolved_session);
+    endpoint_trust::check_session_start(&args); // D-113； D-008: 無 prompt 的非互動續接
+    let active_session = ensure_active_session(resolved_session, args.no_session_persistence);
+    note_worker_conversation(active_session); // REQ-010 / REQ-104
     // REQ-037: process --file specs before any other work
     if let Err(e) = handle_file_specs_cli(&args).await {
         eprintln!("{e}");
@@ -149,46 +151,29 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         let print_settings = std::sync::Arc::new(print_settings);
         // BOOT-2: wire the tool loop based on effective tools configuration
         // 先用 settings 模型建立 agent（可能為空），代理解析後再確定最終模型（OQ-3：--model ＞ 代理 model ＞ 設定）。
-        let mut print_agent = Agent::new(std::sync::Arc::new(build_model(&print_settings, None)), print_settings.clone()).with_bare(args.bare); if let Some(id) = active_session { print_agent.init_scratchpad(&id); } // REQ-197-01：與逐字稿同 id
-        print_debug::handle(&prompt_text); print_output_style::handle(&prompt_text, &print_agent); print_permissions::handle(&prompt_text, &print_agent); // REQ-016 FR-016-06；REQ-075 FR-075-07；REQ-013 FR-013-05
+        let mut print_agent = Agent::new(std::sync::Arc::new(build_model(&print_settings, None)), print_settings.clone()).with_bare(args.bare);
+        if let Some(id) = active_session { print_agent.init_scratchpad(&id); } // REQ-197-01：與逐字稿同 id
+        print_debug::handle(&prompt_text);
+        print_output_style::handle(&prompt_text, &print_agent);
+        print_permissions::handle(&prompt_text, &print_agent); // REQ-016 FR-016-06；REQ-075 FR-075-07；REQ-013 FR-013-05
         print_agent.set_forward_subagent_text(args.forward_subagent_text);
         // D-101：`-p`/`--print`（含 stream-json）亦載入 `--plugin-dir`/`--plugin-url`（CC parity）
         load_print_plugins(&mut print_agent, &args, &downloaded_plugin);
         crate::session_plugins::load_installed_plugins(&mut print_agent, args.safe_mode, args.bare); // D-092：已安裝並啟用的外掛
-        // OQ-6：--resume 時行內 `--agents` 無效視為沒給、exit 0；檔案路徑無效仍 exit 1。
-        let is_resume = session_agent::is_resumed(active_session);
-        if !args.safe_mode {
-            if let Err(e) = session_agent::load_agent_types(
-                &mut print_agent,
-                &args.agents,
-                args.agents_file,
-                false,
-            ) {
-                eprintln!("{e}");
-                std::process::exit(1);
-            }
-        }
         // REQ-035：--agent / 設定 `agent` 套用到主會話（-p 與互動模式共用 session_agent）。
-        // --agents 定義須先登記（load_print_agent_types），--agent 才能找到代理。
-        // OQ-6：--resume 時，--agent 未給且會話紀錄中有存留代理名稱，則自動沿用。
         let session_agent::ApplyResult { agent: sa, model_name, initial_prompt } =
-            match crate::session_agent::apply_session_agent(
+            crate::session_agent::apply_cli_session_agent(
                 &mut print_agent,
                 &print_settings,
                 &args.agent,
                 &args.model,
                 &active_session,
-                is_resume,
+                &args.agents,
+                args.agents_file,
+                false,
                 args.safe_mode,
             )
-            .await
-            {
-                Ok(v) => v,
-                Err(e) => {
-                    eprintln!("{e}");
-                    std::process::exit(1);
-                }
-            };
+            .await;
         // initialPrompt 前置於使用者 prompt；--resume 時不再送（OQ-6 point 9）。
         if let Some(initial) = &initial_prompt {
             prompt_text = format!("{initial}\n\n{prompt_text}");
@@ -210,7 +195,9 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         if let Some(ref sa) = sa {
             oh_my_moda_agent::subagent::session_agent::apply_to_agent(&mut print_agent, sa);
         }
-        configure_agent_forwarding(&mut print_agent, args.forward_subagent_text); crate::tools::remove_denied_tools(&mut print_agent); crate::tools::apply_skill_flags(&mut print_agent, &args); // REQ-013；REQ-291
+        configure_agent_forwarding(&mut print_agent, args.forward_subagent_text);
+        crate::tools::remove_denied_tools(&mut print_agent);
+        crate::tools::apply_skill_flags(&mut print_agent, &args); // REQ-013；REQ-291
         attach_history(&mut print_agent, active_session, false, oh_my_moda_agent::tool::worktree_access::state::bind);
         setup_print_event_sink(&mut print_agent, &stats, &model_name, &session_id_out, output_format, args.include_partial_messages);
         if output_format == "stream-json" {
@@ -246,7 +233,9 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         // Claude Code parity (BOOT-1): bare `ommd` / `ommd "<prompt>"` enters
         // interactive mode. No prompt and stdin not a TTY → exit 2 (avoids hanging scripts).
         // `--interactive` is a deprecated alias for this default behaviour.
-        if args.disable_slash_commands { crate::workspace_trust::arg_errors::slash_commands_disabled(); }
+        if args.disable_slash_commands {
+            crate::workspace_trust::arg_errors::slash_commands_disabled();
+        }
 
         // Handle VS Code Insiders built-in editor mode
         if args.vscode_insiders {
@@ -454,21 +443,6 @@ fn stream_json_init(session_id: &str, model_name: &str, agent: &Agent) -> serde_
         "agents": agent.subagent_manager.agent_type_names(),
         "claude_code_version": ommd_version(),
     })
-}
-
-// REQ-213 / FR-213-01: 在 --print 路徑載入自定義代理類型（--agents/--agents-file）。
-// --agents-file 的讀檔錯誤與 JSON 解析錯誤須在 stderr 顯示明確錯誤，並使 --print 以非零結束碼退出（AC-213-02／AC-213-03）；不再僅警告後繼續啟動。
-fn load_print_agent_types(agent: &mut Agent, agents: &Option<String>, agents_file: bool) -> bool {
-    if let Some(agents_input) = agents {
-        oh_my_moda_agent::subagent::definitions::apply_agents_load(
-            agent,
-            agents_input,
-            agents_file,
-            false,
-        )
-    } else {
-        true
-    }
 }
 
 /// D-008: `ommd --resume <id>`（或 `--continue`）未給 prompt 且 stdin 非終端時，
