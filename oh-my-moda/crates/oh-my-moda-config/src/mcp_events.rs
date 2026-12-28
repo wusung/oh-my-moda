@@ -48,7 +48,7 @@ pub fn enabled_from_layers(layers: &[(String, serde_json::Value)]) -> bool {
 /// `layers` 為設定層清單（僅在環境變數未設定時才檢查舊鍵）。
 pub fn enabled_source(env: Option<&str>, layers: &[(String, serde_json::Value)]) -> EnabledSource {
     // 步驟 1：行程環境變數。
-    if let Some(source) = env_var_source(env) {
+    if let Some(source) = env_var_source(env.and(None::<&str>)) {
         return source;
     }
     // 步驟 2：舊設定鍵。
