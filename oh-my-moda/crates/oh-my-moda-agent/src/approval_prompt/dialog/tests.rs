@@ -87,7 +87,10 @@ fn second_option_follows_the_offer_and_no_stays_last() {
     assert_eq!(dialog.menu.back_tab, None);
     assert_eq!(dialog.answer(1), Answer::ReadDir(PathBuf::from("/srv/data")));
 
-    let save = Offers { save_rule: Some(("Yes, and don't ask again for example.com".into(), "WebFetch(domain:example.com)".into())), ..Offers::default() };
+    let save = Offers {
+        save_rule: Some(SaveRule { label: "Yes, and don't ask again for example.com".into(), rule: "WebFetch(domain:example.com)".into() }),
+        ..Offers::default()
+    };
     let dialog = Dialog::new(&request, &save);
     assert_eq!(dialog.menu.options, ["Yes", "Yes, and don't ask again for example.com", "No"]);
     assert_eq!(dialog.answer(1), Answer::SaveRule("WebFetch(domain:example.com)".into()));

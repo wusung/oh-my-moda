@@ -31,8 +31,15 @@ pub(crate) struct Offers {
     pub accept_edits: bool,
     /// 讀取工作目錄外的目錄：提供本次會話允許讀取。
     pub read_dir: Option<PathBuf>,
-    /// 要存的規則，與選項文字（已是最終文字）。
-    pub save_rule: Option<(String, String)>,
+    /// 存規則的選項：選項文字與要存的規則，由同一處產生（FR-316-12，畫面與存檔不會不一致）。
+    pub save_rule: Option<SaveRule>,
+}
+
+/// 「不再詢問」類選項：畫面文字與存入的規則。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SaveRule {
+    pub label: String,
+    pub rule: String,
 }
 
 /// 一次核准詢問的選單。
@@ -54,7 +61,7 @@ impl Dialog {
             let text = visible_inline(&dir.display().to_string());
             choices.push((format!("Yes, allow reading from {text} during this session"), Answer::ReadDir(dir.clone())));
         }
-        if let Some((label, rule)) = &offers.save_rule {
+        if let Some(SaveRule { label, rule }) = &offers.save_rule {
             choices.push((label.clone(), Answer::SaveRule(rule.clone())));
         }
         choices.push(("No".to_string(), Answer::No));
