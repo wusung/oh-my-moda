@@ -110,14 +110,13 @@ struct Run {
     stderr: String,
     stdout: String,
     success: bool,
-    _work: TempDir,
 }
 
 /// 執行 `ommd`；settings 為空物件，模型為 `moda`，輸出全部捕捉。
-fn ommd(args: &[&str], script: Vec<Value>, work: TempDir) -> Run {
+fn ommd(args: &[&str], script: Vec<Value>, work: &TempDir) -> Run {
     let home = tempfile::tempdir().unwrap();
     let settings_file = home.path().join("settings.json");
-    std::fs::write(&settings_file, json!({})).unwrap();
+    std::fs::write(&settings_file, json!({}).to_string()).unwrap();
     let (port, requests) = start_stub(script);
     let out = Command::new(BIN)
         .args(args)
@@ -140,7 +139,6 @@ fn ommd(args: &[&str], script: Vec<Value>, work: TempDir) -> Run {
         stderr,
         stdout,
         success: out.status.success(),
-        _work: work,
     }
 }
 
@@ -153,13 +151,16 @@ const BUILTIN_AGENTS: &[&str] = &[
     "plan",
 ];
 
-fn assert_init_agents(run: &Run, expect: &[&str]) {
+/// 斷言 init `agents` 為內建清單＋額外的自訂代理（排序後比較）。
+fn assert_init_agents(run: &Run, extra: &[&str]) {
     let agents = init_event(&run.stdout)["agents"]
         .as_array()
         .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect::<Vec<_>>())
         .unwrap_or_default();
-    let mut expect: Vec<&str> = expect.to_vec();
+    let mut expect: Vec<String> = BUILTIN_AGENTS.iter().map(|s| s.to_string()).collect();
+    expect.extend(extra.iter().map(|s| s.to_string()));
     expect.sort();
+    let agents: Vec<String> = agents.into_iter().map(|s| s).collect();
     assert_eq!(agents, expect, "init agents: {agents:#?}, stderr: {}", run.stderr);
 }
 
@@ -196,7 +197,7 @@ fn ac035_03_file_load_init_agents() {
 }
 
 /// AC-035-04：檔案不存在，exit 1，stderr 含 `Error: --agents file not found:` 與絕對路徑，
-//! 假 API 沒收到請求。
+/// 假 API 沒收到請求。
 #[test]
 fn ac035_04_file_not_found() {
     let work = TempDir::new().expect("work dir");
@@ -212,7 +213,7 @@ fn ac035_04_file_not_found() {
 }
 
 /// AC-035-05：無效 JSON，exit 1，第一行 `Error: Invalid --agents configuration:`，
-//! 第二行 `invalid JSON:` 開頭；假 API 沒收到請求。
+/// 第二行 `invalid JSON:` 開頭；假 API 沒收到請求。
 #[test]
 fn ac035_05_invalid_json() {
     let work = TempDir::new().expect("work dir");
@@ -252,7 +253,7 @@ fn ac035_07_old_format_deprecated() {
     assert!(run.success, "stderr: {}", run.stderr);
     assert!(run.stderr.contains("已棄用") || run.stderr.contains("deprecated"), "stderr: {}", run.stderr);
     // 舊格式不登記代理：init 只有內建。
-    assert_init_agents(&run, BUILTIN_AGENTS);
+    assert_init_agents(&run, &[]);
 }
 
 /// AC-035-08：代理名以 `-` 開頭，exit 1，`-x: agent names must not start with '-'`。

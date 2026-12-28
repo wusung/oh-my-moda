@@ -128,12 +128,12 @@ fn delegate(
     extra: &[&str],
     settings: Value,
 ) -> Run {
-    let mut custom = json!({"name":"reviewer","description":"d","prompt":"SENTINEL-R"});
+    let mut custom = json!({"reviewer":{"description":"d","prompt":"SENTINEL-R"}});
     if let Some(tools) = tools {
-        custom["tools"] = tools;
+        custom["reviewer"]["tools"] = tools;
     }
     if let Some(model) = model {
-        custom["model"] = json!(model);
+        custom["reviewer"]["model"] = json!(model);
     }
     let agents = custom.to_string();
     let mut args = vec!["-p", "go", "--agents", agents.as_str(), "--allowed-tools", "Bash"];

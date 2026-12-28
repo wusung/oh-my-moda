@@ -185,16 +185,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
             }));
         }
         if output_format == "stream-json" {
-            let init = stream_json_init(&session_id_out, model_name, &print_agent);
-            println!("{}", init); oh_my_moda_agent::retry_event::enable(); // D-110
-        }
-        let make_result = |is_error: bool, subtype: &str, result_text: &str| -> serde_json::Value {
-            let duration_ms = started.elapsed().as_millis() as u64;
-            let (num_turns, input_tokens, output_tokens) = {
-                let s = stats.lock().unwrap();
-                (s.num_turns, s.input_tokens, s.output_tokens)
-            };
-            });
+            let init = stream_json_init(&session_id_out, &model_name, &print_agent);
             println!("{}", init); oh_my_moda_agent::retry_event::enable(); // D-110
         }
         let make_result = |is_error: bool, subtype: &str, result_text: &str| -> serde_json::Value {
@@ -293,7 +284,9 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
                 apply_session_name(active_session, name);
             }
         }
-        interactive_loop(args, downloaded_plugin, mcp_config, args.strict_mcp_config, initial_prompt, active_session, args.teleport.is_some()).await;
+        let strict_mcp_config = args.strict_mcp_config;
+        let is_teleport = args.teleport.is_some();
+        interactive_loop(args, downloaded_plugin, mcp_config, strict_mcp_config, initial_prompt, active_session, is_teleport).await;
     }
 }
 
@@ -380,7 +373,7 @@ async fn handle_file_specs_cli(args: &Args) -> Result<(), String> {
 }
 
 // REQ-035：`-p` stream-json `system/init` 列出所有已登記代理（內建＋自訂，AC-035-01）。
-fn stream_json_init(session_id: &Uuid, model_name: String, agent: &Agent) -> serde_json::Value {
+fn stream_json_init(session_id: &str, model_name: &str, agent: &Agent) -> serde_json::Value {
     serde_json::json!({
         "type": "system",
         "subtype": "init",
