@@ -121,12 +121,13 @@ impl BashTool {
     pub(crate) async fn spawn_background(&self, command: String, args: Value) -> anyhow::Result<Value> {
         let timeout_ms = args.get("timeout").and_then(|v| v.as_u64());
         let limit = time_limit::resolve(self.unattended, self.text_prompt, timeout_ms);
+        let description = args.get("description").and_then(|v| v.as_str()).map(|s| s.to_string());
 
         let task_id = tasks::make_task_id();
         let starter = tasks::current_starter();
         let session_id = self.session_id.as_deref();
 
-        spawn_background(command, self.tasks_dir.clone(), task_id, limit, starter, session_id).await
+        spawn_background(command, self.tasks_dir.clone(), task_id, limit, starter, session_id, description).await
     }
 }
 

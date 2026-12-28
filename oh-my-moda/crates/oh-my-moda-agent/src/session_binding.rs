@@ -37,23 +37,12 @@ impl Agent {
     }
 
     /// 將 `session_id`（存放於 `sessions_dir`）綁到 `todowrite`、`bash` 與 hook payload。
+    /// tasks 目錄不在此建立，改在第一次啟動背景命令時由 `spawn_background` 建立（lead 督導 A-8）。
     pub fn bind_session(&mut self, sessions_dir: PathBuf, session_id: &Uuid) {
         self.session_id = Some(*session_id);
         let id = session_id.to_string();
         self.tool_results = Arc::new(ToolResults::for_session(&sessions_dir, &id));
-        // 輸出檔放在 `<sessions_dir>/<session_id>/tasks`（lead 督導 10），目錄 0700（點 11）。
         let task_dir = sessions_dir.join(&id).join("tasks");
-        #[cfg(unix)]
-        {
-            let _ = std::fs::create_dir_all(&task_dir).and_then(|()| {
-                std::fs::set_permissions(
-                    &task_dir,
-                    std::fs::Permissions::from_mode(0o700),
-                )
-            });
-        }
-        #[cfg(not(unix))]
-        let _ = std::fs::create_dir_all(&task_dir);
         let dir = sessions_dir.clone();
         if self.tools.contains_key("todowrite") {
             let todo = TodoWrite::with_context(TodoContext { sessions_dir: dir.clone(), session_id: id.clone() });
@@ -68,7 +57,7 @@ impl Agent {
                 .map(|t| (t.unattended(), t.text_prompt(), t.bare()))
                 .unwrap_or_default();
             let mut bt = BashTool::with_session_id(id.clone())
-                .with_tasks_dir(task_dir)
+                .with_tasks_dir(sessions_dir.join(&id))
                 .with_unattended(unattended)
                 .with_text_prompt(text_prompt);
             if bare {

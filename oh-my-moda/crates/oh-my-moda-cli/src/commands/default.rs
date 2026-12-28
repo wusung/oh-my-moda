@@ -47,6 +47,28 @@ fn read_stdin_replay(buf: &mut String) -> bool {
     }
 }
 
+/// SA-191 point 12：`-p` 為無人值守，套用背景時限分級（bind_session
+/// 會從此 bash tool 讀取 unattended/text_prompt）。純文字 prompt 用 10
+/// 分鐘（text_prompt=true），stream-json 等用 30 分鐘（text_prompt=false）。
+/// 只在 Bash 工具已存在時更換設定，不把 Bash 加回被 --tools 限制移除的情境（lead 督導 C-9）。
+fn apply_print_background_tool(
+    print_agent: &mut Agent,
+    bare: bool,
+    active_session: &Option<Uuid>,
+    text_prompt: bool,
+) {
+    if let Some(id) = active_session {
+        print_agent.init_scratchpad(&id); // REQ-197-01：與逐字稿同 id
+    }
+    if print_agent.tools_mut().contains_key("bash") {
+        let mut bt = BashTool::new().with_unattended(true).with_text_prompt(text_prompt);
+        if bare {
+            bt = bt.with_bare();
+        }
+        print_agent.tools_mut().insert("bash".to_string(), Arc::new(bt));
+    }
+}
+
 pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session: Option<Uuid>) {
     resume_without_prompt(&mut args, resolved_session); endpoint_trust::check_session_start(&args); // D-113； D-008: 無 prompt 的非互動續接
     let active_session = ensure_active_session(resolved_session, args.no_session_persistence); // REQ-010: resolve the session to persist this run's history to (created when none requested and persistence is on).
@@ -151,13 +173,10 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         // BOOT-2: wire the tool loop based on effective tools configuration
         let model_name = crate::setup::model_unset::require_print_model(&print_settings, args.model.as_deref()).await; // D-064
         let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
-        let mut print_agent = Agent::new(print_model, print_settings.clone()).with_bare(args.bare); if let Some(id) = active_session { print_agent.init_scratchpad(&id); } // REQ-197-01：與逐字稿同 id
-        // SA-191 point 12：-p 為無人值守純文字，套用背景時限分級（bind_session 會從此 bash tool 讀取 unattended/text_prompt）。
-        let mut bt = BashTool::new().with_unattended(true).with_text_prompt(true);
-        if args.bare {
-            bt = bt.with_bare();
-        }
-        print_agent.tools_mut().insert("bash".to_string(), Arc::new(bt));
+        let mut print_agent = Agent::new(print_model, print_settings.clone()).with_bare(args.bare);
+        // 純文字 prompt 用 10 分鐘，stream-json 等用 30 分鐘（lead 督導 A-6 / C-10）。
+        let text_prompt = args.output_format.as_str() == "text";
+        apply_print_background_tool(&mut print_agent, args.bare, &active_session, text_prompt);
         print_debug::handle(&prompt_text); print_output_style::handle(&prompt_text, &print_agent); print_permissions::handle(&prompt_text, &print_agent); // REQ-016 FR-016-06；REQ-075 FR-075-07；REQ-013 FR-013-05
         print_agent.set_forward_subagent_text(args.forward_subagent_text);
         // D-101：`-p`/`--print`（含 stream-json）亦載入 `--plugin-dir`/`--plugin-url`（CC parity）
@@ -261,7 +280,6 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         if args.disable_slash_commands {
             crate::workspace_trust::arg_errors::slash_commands_disabled();
         }
-
         // Handle VS Code Insiders built-in editor mode
         if args.vscode_insiders {
             // Use first positional argument as file path if provided

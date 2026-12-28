@@ -29,8 +29,49 @@ pub(crate) enum Starter {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Status {
     Running,
+    /// 已送停止訊號，等待行程結束後確定為 Stopped（lead 督導 A-1）。
+    Stopping,
     Exited,
     Stopped,
+}
+
+/// 停止原因（lead 督導 A-5：不以字串比對判斷訊息內容）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum StopReason {
+    /// 到達背景時限（lead 裁決 6 原文）。
+    Timeout,
+    /// 輸出超過 1 GiB 上限。
+    OutputLimit,
+    /// 子代理結束，停止其啟動的背景任務。
+    SubagentEnd,
+    /// 離開 ommd，停止全部背景任務。
+    Leave,
+    /// 使用者透過 /tasks 等介面要求停止（第 2 段）。
+    User,
+}
+
+impl StopReason {
+    /// 給模型的訊息文字（lead 裁決 6：到期用原文，其他原因各自不同）。
+    pub(crate) fn message(&self, desc: &str) -> String {
+        match self {
+            StopReason::Timeout => format!("Background command \"{desc}\" was stopped after reaching its background time limit"),
+            StopReason::OutputLimit => format!("Background command \"{desc}\" was stopped: output exceeded the 1 GiB limit"),
+            StopReason::SubagentEnd => format!("Background command \"{desc}\" was stopped: subagent ended"),
+            StopReason::Leave => format!("Background command \"{desc}\" was stopped: session left"),
+            StopReason::User => format!("Background command \"{desc}\" was stopped by user"),
+        }
+    }
+
+    /// 給 stop() / mark_* 使用的短原因字串。
+    pub(crate) fn reason_str(&self) -> &'static str {
+        match self {
+            StopReason::Timeout => "背景命令達到時限，已停止",
+            StopReason::OutputLimit => "輸出超過 1 GiB 上限，已停止命令",
+            StopReason::SubagentEnd => "子代理已結束，背景任務已停止",
+            StopReason::Leave => "離開 ommd，背景任務已停止",
+            StopReason::User => "使用者要求停止背景任務",
+        }
+    }
 }
 
 /// 註冊表的一筆。
@@ -44,7 +85,7 @@ pub(crate) struct Entry {
     pub started_at: SystemTime,
     pub status: Status,
     pub exit_code: Option<i32>,
-    pub stop_reason: Option<String>,
+    pub stop_reason: Option<StopReason>,
     pub output_file: PathBuf,
     pub cwd: PathBuf,
     pub starter: Starter,
@@ -73,17 +114,22 @@ static BACKGROUND_TASKS: Mutex<Vec<Entry>> = Mutex::new(Vec::new());
 /// 登記一筆背景任務。100 筆全在執行時拒絕；僅在達上限時淘汰最舊的一筆已結束項目（裁決 4）。
 pub(crate) fn register(entry: Entry) -> Result<(), String> {
     let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
-    let running = tasks.iter().filter(|e| matches!(e.status, Status::Running)).count();
+    // Stopping 已送訊號但行程未結束，仍算執行中（lead 督導 A-4）。
+    let running = tasks
+        .iter()
+        .filter(|e| matches!(e.status, Status::Running | Status::Stopping))
+        .count();
     if running >= MAX_ENTRIES {
         // 100 筆全在執行：嘗試淘汰最舊的已結束項目，否則拒絕。
-        if let Some(pos) = tasks.iter().position(|e| !matches!(e.status, Status::Running)) {
+        // 只淘汰已終止（Exited/Stopped）的項目，Running/Stopping 保留。
+        if let Some(pos) = tasks.iter().position(|e| !matches!(e.status, Status::Running | Status::Stopping)) {
             tasks.remove(pos);
         } else {
             return Err(format!("背景任務已達上限 {MAX_ENTRIES} 筆，全部在執行，拒絕新命令"));
         }
     } else if tasks.len() >= MAX_ENTRIES {
         // 總數已達 100 但 running < 100：淘汰最舊的已結束項目。
-        if let Some(pos) = tasks.iter().position(|e| !matches!(e.status, Status::Running)) {
+        if let Some(pos) = tasks.iter().position(|e| !matches!(e.status, Status::Running | Status::Stopping)) {
             tasks.remove(pos);
         }
     }
@@ -96,13 +142,9 @@ pub(crate) fn make_task_id() -> String {
     Uuid::new_v4().to_string()
 }
 
-/// 列出所有任務（已清理無效的行程群組）。
+/// 列出所有任務（只讀，不可刪除；lead 督導 A-2）。
 pub(crate) fn list() -> Vec<Entry> {
-    let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
-    tasks.retain(|e| match e.status {
-        Status::Running => proc_group::is_running(e.pgid),
-        _ => true,
-    });
+    let tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
     tasks.clone()
 }
 
@@ -111,7 +153,7 @@ pub(crate) fn running_in(dir: &Path) -> Vec<Entry> {
     let tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
     tasks
         .iter()
-        .filter(|e| matches!(e.status, Status::Running))
+        .filter(|e| matches!(e.status, Status::Running | Status::Stopping))
         .filter(|e| e.cwd.starts_with(dir))
         .filter(|e| proc_group::is_running(e.pgid))
         .cloned()
@@ -126,7 +168,7 @@ pub(crate) fn entry(task_id: &str) -> Option<Entry> {
 
 /// 停止指定任務（SIGTERM → 寬限 → SIGKILL，以行程群組為單位）。
 /// `reason` 由呼叫端傳入（裁決 5；`/tasks` 為第 2 段）。
-pub(crate) async fn stop(task_id: &str, reason: &str) -> Result<(), String> {
+pub(crate) async fn stop(task_id: &str, reason: StopReason) -> Result<(), String> {
     let pgid = {
         let tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
         match tasks.iter().find(|e| e.task_id == task_id) {
@@ -135,12 +177,21 @@ pub(crate) async fn stop(task_id: &str, reason: &str) -> Result<(), String> {
         }
     };
 
+    // 先記「停止中＋原因」再送訊號（lead 督導 A-1）。
+    {
+        let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(e) = tasks.iter_mut().find(|e| e.task_id == task_id && matches!(e.status, Status::Running)) {
+            e.status = Status::Stopping;
+            e.stop_reason = Some(reason.clone());
+        }
+    }
+
     proc_group::stop_group(pgid).await;
 
     let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(e) = tasks.iter_mut().find(|e| e.task_id == task_id && matches!(e.status, Status::Running)) {
+    if let Some(e) = tasks.iter_mut().find(|e| e.task_id == task_id && matches!(e.status, Status::Running | Status::Stopping)) {
         e.status = Status::Stopped;
-        e.stop_reason = Some(reason.to_string());
+        e.stop_reason = Some(reason);
     }
     Ok(())
 }
@@ -154,12 +205,21 @@ pub(crate) fn mark_exited(task_id: &str, code: Option<i32>) {
     }
 }
 
-/// 標記任務被停止；只有 `Running` 可轉換，且只寫一次（裁決 10）。
-pub(crate) fn mark_stopped(task_id: &str, reason: &str) {
+/// 標記任務被停止；只有 `Running`/`Stopping` 可轉換，且只寫一次（裁決 10）。
+pub(crate) fn mark_stopped(task_id: &str, reason: StopReason) {
+    let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(e) = tasks.iter_mut().find(|e| e.task_id == task_id && matches!(e.status, Status::Running | Status::Stopping)) {
+        e.status = Status::Stopped;
+        e.stop_reason = Some(reason);
+    }
+}
+
+/// 先在註冊表記下「停止中＋原因」再送訊號，結束時依該原因寫成 `Stopped`（lead 督導 A-1）。
+pub(crate) fn mark_stopping(task_id: &str, reason: StopReason) {
     let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(e) = tasks.iter_mut().find(|e| e.task_id == task_id && matches!(e.status, Status::Running)) {
-        e.status = Status::Stopped;
-        e.stop_reason = Some(reason.to_string());
+        e.status = Status::Stopping;
+        e.stop_reason = Some(reason);
     }
 }
 
@@ -201,85 +261,5 @@ pub(crate) fn output_path(session_dir: &Path, task_id: &str) -> PathBuf {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn make_entry(task_id: &str, status: Status) -> Entry {
-        Entry {
-            task_id: task_id.to_string(),
-            pgid: 1,
-            command: format!("cmd {task_id}"),
-            description: None,
-            started_at: SystemTime::now(),
-            status,
-            exit_code: None,
-            stop_reason: None,
-            output_file: std::env::temp_dir().join(format!("{task_id}.out")),
-            cwd: std::env::temp_dir(),
-            starter: Starter::Main,
-            notified: false,
-        }
-    }
-
-    #[test]
-    fn register_rejects_when_all_100_running() {
-        // T7：100 筆全在執行時拒絕新命令。
-        BACKGROUND_TASKS.lock().unwrap().clear();
-        for i in 0..MAX_ENTRIES {
-            assert!(register(make_entry(&format!("run-{i}"), Status::Running)).is_ok());
-        }
-        assert!(register(make_entry("extra", Status::Running)).is_err());
-    }
-
-    #[test]
-    fn register_evicts_oldest_finished_when_full() {
-        // T7：達上限時只淘汰最舊的一筆已結束項目。
-        BACKGROUND_TASKS.lock().unwrap().clear();
-        for i in 0..MAX_ENTRIES {
-            if i < MAX_ENTRIES - 1 {
-                assert!(register(make_entry(&format!("run-{i}"), Status::Running)).is_ok());
-            } else {
-                assert!(register(make_entry(&format!("run-{i}"), Status::Exited)).is_ok());
-            }
-        }
-        // 最舊的一筆已結束項目被淘汰，新項目註冊成功。
-        assert!(register(make_entry("new", Status::Running)).is_ok());
-        let tasks = BACKGROUND_TASKS.lock().unwrap();
-        assert_eq!(tasks.len(), MAX_ENTRIES);
-        assert!(!tasks.iter().any(|e| e.task_id == "run-0"));
-        assert!(tasks.iter().any(|e| e.task_id == "new"));
-        drop(tasks);
-    }
-
-    #[test]
-    fn mark_exited_and_stopped_only_from_running_once() {
-        // 裁決 10：只有 Running 可轉換，且只寫一次。
-        BACKGROUND_TASKS.lock().unwrap().clear();
-        register(make_entry("t1", Status::Running));
-        mark_exited("t1", Some(0));
-        assert!(matches!(super::entry("t1").unwrap().status, Status::Exited));
-        mark_exited("t1", Some(1)); // 已非 Running，應忽略
-        assert!(matches!(super::entry("t1").unwrap().status, Status::Exited));
-        assert_eq!(super::entry("t1").unwrap().exit_code, Some(0));
-    }
-
-    #[test]
-    fn set_pgid_updates_entry() {
-        // lead 督導 7：spawn 後補填 pgid。
-        BACKGROUND_TASKS.lock().unwrap().clear();
-        register(make_entry("t1", Status::Running));
-        set_pgid("t1", 42);
-        assert_eq!(super::entry("t1").unwrap().pgid, 42);
-    }
-
-    #[test]
-    fn remove_entry_releases_slot() {
-        // lead 督導 7：spawn 失敗時釋放名額。
-        BACKGROUND_TASKS.lock().unwrap().clear();
-        register(make_entry("t1", Status::Running));
-        assert!(remove_entry("t1"));
-        assert!(!super::entry("t1").is_some());
-        assert!(!remove_entry("t1")); // 已不存在
-    }
-}
+mod tests;
 
