@@ -22,8 +22,8 @@ fn missing_agent_key_is_none() {
 
 #[test]
 fn agent_type_error_is_reported_and_other_sections_load() {
-    let p = parse(serde_json::json!({"agent": 5, "model": {"name": "m"}}));
+    let p = parse(serde_json::json!({"agent": 5, "outputStyle": "Explanatory"}));
     assert_eq!(p.settings.agent, None);
     assert!(p.failures.iter().any(|f| f.starts_with("agent：")), "{:?}", p.failures);
-    assert_eq!(p.settings.model.name, "m");
+    assert_eq!(p.settings.output_style.as_deref(), Some("Explanatory"));
 }
