@@ -7,6 +7,7 @@
 use crate::tool::bash::proc_group;
 use crate::tool::bash::tasks::{self, Starter};
 use crate::tool::bash::time_limit::BackgroundTimeLimit;
+use crate::tool::output_limit::cleanup::{register_pgid, unregister_pgid};
 use crate::tool::sandbox::SandboxRun;
 use serde_json::{json, Value};
 use std::io::Write;
@@ -44,12 +45,18 @@ pub(crate) async fn spawn_background(
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
     let output_file = output_path_for(&tasks_dir, &task_id)?;
 
+    // 沒有 session 目錄時，輸出檔在行程結束時才清理（lead 督導 B9）。
+    if tasks_dir.is_none() {
+        cleanup::register(&output_file);
+    }
+
     // lead 督導 A-7：先開檔，再 register，最後 spawn；任何一步失敗都釋放名額。
     let shared_file = open_output_file(&output_file)?;
 
     let entry = tasks::Entry {
         task_id: task_id.clone(),
         pgid: 0,
+        group_alive: true,
         command: command.clone(),
         description,
         started_at: std::time::SystemTime::now(),
@@ -73,6 +80,7 @@ pub(crate) async fn spawn_background(
         }
     };
     tasks::set_pgid(&task_id, pgid);
+    register_pgid(pgid);
 
     stream_output_to_file(
         &mut child,
@@ -95,6 +103,7 @@ pub(crate) async fn spawn_background(
     Ok(json!({
         "task_id": task_id,
         "output_file": output_file.to_string_lossy(),
+        "message": format!("Background command started. Read output file {} for progress.", output_file.to_string_lossy()),
     }))
 }
 
@@ -222,7 +231,8 @@ async fn monitor_child(
                     }
                     _ = tokio::time::sleep(Duration::from_millis(ms)) => {
                         tasks::mark_stopping(&task_id_w, tasks::StopReason::Timeout);
-                        let _ = proc_group::stop_group(pgid_w).await;
+                        // 回收 child，否則 shell 仍算群組成員，killpg 永遠成功（lead 督導 4）。
+                        proc_group::terminate_tree(pgid_w, &mut child).await;
                         // 行程結束後依已記下的原因寫成 Stopped。
                         tasks::mark_stopped(&task_id_w, tasks::StopReason::Timeout);
                     }
@@ -232,6 +242,12 @@ async fn monitor_child(
                 let code = child.wait().await.ok().and_then(|s| s.code());
                 tasks::mark_exited(&task_id_w, code);
             }
+        }
+        // 確認群組是否仍在；清空後設 group_alive=false 並從 exit_guard 移除，避免 stop_all 誤殺重用 pgid 的無關行程（T5）。
+        let alive = proc_group::is_running(pgid_w);
+        tasks::set_group_alive(&task_id_w, alive);
+        if !alive {
+            unregister_pgid(pgid_w);
         }
         drop(sandbox_w); // 沙箱活到命令結束再釋放
         // lead 督導 A-6：暫存輸出檔不在命令結束時刪除，改在會話結束時清理。

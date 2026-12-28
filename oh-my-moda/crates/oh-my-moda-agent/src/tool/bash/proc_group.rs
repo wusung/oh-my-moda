@@ -165,6 +165,55 @@ pub(super) async fn stop_group(pgid: u32) {
     }
 }
 
+/// 對多個行程群組共用一次寬限停止：先全部送 SIGTERM，共用 [`GRACE`] 等待，
+/// 還在的送 SIGKILL。避免逐群組等待導致離開時間過長。
+#[cfg(unix)]
+pub(super) async fn stop_groups(pgids: &[u32]) {
+    let pids: Vec<u32> = pgids.iter().filter(|&&p| p != 0).copied().collect();
+    if pids.is_empty() {
+        return;
+    }
+    // 先全部送 SIGTERM
+    for &pid in &pids {
+        let _ = signal_group(pid, libc::SIGTERM);
+    }
+    // 共用一次 GRACE 等待
+    let deadline = Instant::now() + GRACE;
+    while Instant::now() < deadline {
+        let all_done = pids.iter().all(|&pid| !signal_group(pid, 0));
+        if all_done {
+            return;
+        }
+        tokio::time::sleep(POLL).await;
+    }
+    // 還在的送 SIGKILL
+    for &pid in &pids {
+        if signal_group(pid, 0) {
+            let _ = signal_group(pid, libc::SIGKILL);
+        }
+    }
+}
+
+/// Windows：對多個 PID 共用一次寬限。
+#[cfg(windows)]
+pub(super) async fn stop_groups(pgids: &[u32]) {
+    let pids: Vec<u32> = pgids.iter().filter(|&&p| p != 0).copied().collect();
+    if pids.is_empty() {
+        return;
+    }
+    for &pid in &pids {
+        let _ = taskkill(pid).status();
+    }
+    let _ = tokio::time::timeout(GRACE, async {
+        for &pid in &pids {
+            let _ = std::process::Command::new("taskkill")
+                .args(["/T", "/F", "/PID", &pid.to_string()])
+                .status();
+        }
+    })
+    .await;
+}
+
 /// Windows 沒有行程群組，無從得知。
 #[cfg(not(unix))]
 pub(super) fn is_running(_pgid: u32) -> bool {

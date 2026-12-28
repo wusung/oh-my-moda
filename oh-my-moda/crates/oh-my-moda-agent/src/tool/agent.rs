@@ -13,6 +13,7 @@ use anyhow::{Error, Result};
 
 mod depth;
 mod parent_model;
+mod subagent_run;
 
 /// Tool for launching a new agent to handle complex, multi-step tasks.
 pub struct AgentTool {
@@ -356,11 +357,8 @@ impl Tool for AgentTool {
                 })));
             }
 
-            // Execute the prompt to get the subagent's output. D-284：子代理在自己的執行單元內，EnterWorktree 只改寫它自己的目錄與狀態。
-            // D-293：深度 +1 的範圍包住整個子代理執行（錯誤與取消時自動還原）。
-            // 子代理 future 放堆上（Box::pin），避免每層巢狀 future 把狀態內嵌進 invoke() 的堆疊框。
-            let run = Box::pin(exec_agent.run(queued_prompt.to_string(), None));
-            let agent_output = depth::scope_child(crate::tool::worktree_access::state::scope_unit(run)).await?;
+            // SA-191：子代理完成／失敗／中斷，停止其啟動的背景任務；主對話的不受影響（lead 督導 B-7、T4）。
+            let agent_output = subagent_run::run_subagent_with_guard(subagent_id, exec_agent, queued_prompt.to_string()).await;
 
             Ok(serde_json::json!({
                 "output": agent_output,

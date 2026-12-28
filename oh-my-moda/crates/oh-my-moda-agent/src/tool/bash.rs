@@ -15,7 +15,7 @@ mod limits;
 mod output;
 mod proc_group;
 mod spawn_background;
-pub(crate) mod tasks;
+pub mod tasks;
 mod time_limit;
 
 pub(crate) use background::{running_in, Task};

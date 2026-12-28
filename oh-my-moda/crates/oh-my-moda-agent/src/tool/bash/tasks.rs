@@ -13,6 +13,23 @@ use std::sync::Mutex;
 use std::time::SystemTime;
 use uuid::Uuid;
 
+#[cfg(unix)]
+use libc;
+use tokio::runtime::Handle;
+
+/// 登記 `atexit`，於行程結束時停止所有背景行程群組（參考 `tool/output_limit/cleanup.rs`）。
+#[cfg(unix)]
+pub(crate) fn install_atexit() {
+    static INSTALLED: std::sync::Once = std::sync::Once::new();
+    INSTALLED.call_once(|| {
+        // SAFETY: stop_all_registered 沒有參數，也不會 unwind。
+        unsafe { libc::atexit(crate::tool::output_limit::cleanup::stop_all_registered) };
+    });
+}
+
+#[cfg(not(unix))]
+pub(crate) fn install_atexit() {}
+
 /// 註冊表上限（筆）。
 const MAX_ENTRIES: usize = 100;
 /// 單一輸出檔上限：1 GiB（超過停止該命令並記錄原因）。
@@ -80,6 +97,8 @@ pub(crate) struct Entry {
     pub task_id: String,
     /// 命令所在行程群組 id（spawn 時取得，停止時送訊號用）。
     pub pgid: u32,
+    /// 行程群組是否仍在（監控 task 確認群組清空時改為 false；避免誤殺重用 pgid 的無關行程）。
+    pub group_alive: bool,
     pub command: String,
     pub description: Option<String>,
     pub started_at: SystemTime,
@@ -206,11 +225,14 @@ pub(crate) fn mark_exited(task_id: &str, code: Option<i32>) {
 }
 
 /// 標記任務被停止；只有 `Running`/`Stopping` 可轉換，且只寫一次（裁決 10）。
+/// 狀態已是 `Stopping` 時保留原本的停止原因（不被後續原因覆寫）。
 pub(crate) fn mark_stopped(task_id: &str, reason: StopReason) {
     let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(e) = tasks.iter_mut().find(|e| e.task_id == task_id && matches!(e.status, Status::Running | Status::Stopping)) {
         e.status = Status::Stopped;
-        e.stop_reason = Some(reason);
+        if e.stop_reason.is_none() {
+            e.stop_reason = Some(reason);
+        }
     }
 }
 
@@ -236,6 +258,117 @@ pub(crate) fn set_pgid(task_id: &str, pgid: u32) {
     let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(e) = tasks.iter_mut().find(|e| e.task_id == task_id) {
         e.pgid = pgid;
+    }
+}
+
+/// 設定群組是否仍在（監控 task 確認群組清空時改為 false；避免誤殺重用 pgid 的無關行程）。
+pub(crate) fn set_group_alive(task_id: &str, alive: bool) {
+    let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(e) = tasks.iter_mut().find(|e| e.task_id == task_id) {
+        e.group_alive = alive;
+    }
+}
+
+/// 停止所有 Running/Stopping/Exited（但群組仍在）的背景任務（離開 ommd、互動離開、訊號等）。
+/// 先全部標 Stopping＋原因、全部送 SIGTERM，共用一次 2 秒寬限，再送 SIGKILL；
+/// 標記為 Stopped（Leave 原因）。涵蓋 shell 已結束但孫行程仍在同群組的情況（T5）。
+pub async fn stop_all() {
+    stop_matching(|_| true, StopReason::Leave).await;
+}
+
+/// 停止指定子代理啟動的所有背景任務（子代理完成／失敗／中斷時呼叫）。
+/// 主對話（Starter::Main）的任務不受影響（lead 裁決 8、T4）。
+pub(crate) async fn stop_subagent_tasks(agent_id: uuid::Uuid) {
+    let target = Starter::Subagent(agent_id);
+    stop_matching(move |e| e.starter == target, StopReason::SubagentEnd).await;
+}
+
+/// 同步停止指定子代理的所有背景任務（Drop guard 用，可能沒有 runtime）。
+/// 先標 `Stopping`＋`SubagentEnd`，嘗試開 runtime task 送訊號；無 runtime 時直接 SIGKILL。
+pub(crate) fn stop_subagent_tasks_sync(agent_id: Uuid) {
+    let target = Starter::Subagent(agent_id);
+    let pgs: Vec<u32> = {
+        let tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
+        tasks
+            .iter()
+            .filter(|e| e.starter == target && matches!(e.status, Status::Running | Status::Stopping | Status::Exited))
+            .map(|e| e.pgid)
+            .collect()
+    };
+    {
+        let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
+        for e in tasks.iter_mut() {
+            if e.starter == target && matches!(e.status, Status::Running | Status::Stopping) {
+                e.status = Status::Stopping;
+                if e.stop_reason.is_none() {
+                    e.stop_reason = Some(StopReason::SubagentEnd);
+                }
+            }
+        }
+    }
+    if pgs.is_empty() {
+        return;
+    }
+    if let Ok(handle) = Handle::try_current() {
+        handle.spawn(async move {
+            proc_group::stop_groups(&pgs).await;
+        });
+    } else {
+        #[cfg(unix)]
+        {
+            for &pgid in &pgs {
+                if pgid != 0 {
+                    unsafe { libc::killpg(pgid as libc::pid_t, libc::SIGKILL) };
+                }
+            }
+        }
+    }
+}
+
+/// 先全部標記 `Stopping`＋原因、全部送 SIGTERM，共用一次 2 秒寬限，再送 SIGKILL。
+/// `pred` 決定哪些項目停止；原因由呼叫端傳入。
+/// 只對 Running、Stopping，以及 Exited 但群組仍在的項目送訊號（避免誤殺重用 pgid 的無關行程）。
+/// Exited 的狀態與結束碼只寫一次，不被此處覆寫（裁決 10）。
+async fn stop_matching<F>(pred: F, reason: StopReason)
+where
+    F: Fn(&Entry) -> bool + Send + Sync,
+{
+    // 先全部標「停止中＋原因」（不逐一送訊號，避免監控 task 先寫成 Exited）。
+    {
+        let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
+        for e in tasks.iter_mut() {
+            if pred(e) && matches!(e.status, Status::Running | Status::Stopping) {
+                e.status = Status::Stopping;
+                if e.stop_reason.is_none() {
+                    e.stop_reason = Some(reason.clone());
+                }
+            }
+        }
+    }
+    // 收集 pgid（Running、Stopping，以及 Exited 但群組仍在的孫行程）。
+    let pgs: Vec<u32> = {
+        let tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
+        tasks
+            .iter()
+            .filter(|e| {
+                pred(e)
+                    && (matches!(e.status, Status::Running | Status::Stopping)
+                        || (e.status == Status::Exited && e.group_alive))
+            })
+            .map(|e| e.pgid)
+            .collect()
+    };
+    // 全部送 SIGTERM，共用一次 GRACE 等待，再送 SIGKILL。
+    proc_group::stop_groups(&pgs).await;
+    // 標記為 Stopped：只有 Running/Stopping 可轉換，Exited 保持不變且不補 stop_reason（裁決 10）。
+    let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
+    for e in tasks.iter_mut() {
+        if pred(e) && matches!(e.status, Status::Running | Status::Stopping) {
+            e.status = Status::Stopped;
+            if e.stop_reason.is_none() {
+                e.stop_reason = Some(reason);
+            }
+        }
     }
 }
 
