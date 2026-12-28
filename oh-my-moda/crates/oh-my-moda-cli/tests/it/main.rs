@@ -229,6 +229,7 @@ mod sa013_tool_allowlist;
 mod sa016_debug;
 mod sa017_deny_entrypoints;
 mod sa017_tools;
+mod sa035_agents;
 mod sa039_forward_subagent_text;
 mod sa043_permission_prompts;
 mod sa047_remote_control_reply;
