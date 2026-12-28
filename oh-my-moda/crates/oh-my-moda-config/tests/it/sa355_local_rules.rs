@@ -130,20 +130,28 @@ fn trust_dir(e: &Env, dir: &Path) {
     std::fs::write(cfg.join("trusted-folders"), format!("{}\n", dir.display())).unwrap();
 }
 
-/// 以 cwd 載入設定；使用者層與受管層都指向隔離的空檔。
-fn load_in(e: &Env, cwd: &Path) -> oh_my_moda_config::Settings {
+/// 以 cwd 載入設定；使用者層指向隔離的空檔，受管層內容與 `--setting-sources` 由參數指定。
+fn load_with(e: &Env, cwd: &Path, managed: &str, sources: Option<&str>) -> oh_my_moda_config::SettingsReport {
     let empty = e.base.join("empty.json");
-    let managed = e.base.join("managed.json");
+    let managed_path = e.base.join("managed.json");
     std::fs::write(&empty, "{}").unwrap();
-    std::fs::write(&managed, "{}").unwrap();
+    std::fs::write(&managed_path, managed).unwrap();
     unsafe {
         std::env::set_var("OMMD_SETTINGS_FILE", &empty);
-        std::env::set_var("OMMD_MANAGED_SETTINGS_FILE", &managed);
+        std::env::set_var("OMMD_MANAGED_SETTINGS_FILE", &managed_path);
         std::env::remove_var("OMD_SETTINGS_FILE");
         std::env::remove_var("OMD_MANAGED_SETTINGS_FILE");
+        match sources {
+            Some(v) => std::env::set_var("OMMD_SETTING_SOURCES", v),
+            None => std::env::remove_var("OMMD_SETTING_SOURCES"),
+        }
     }
     std::env::set_current_dir(cwd).unwrap();
-    oh_my_moda_config::Settings::load_with_report(false).settings
+    oh_my_moda_config::Settings::load_with_report(false)
+}
+
+fn load_in(e: &Env, cwd: &Path) -> oh_my_moda_config::Settings {
+    load_with(e, cwd, "{}", None).settings
 }
 
 const MAIN_LOCAL: &str = r#"{"permissions":{"allow":["mcp__a__b"],"deny":["Bash(rm *)"],"ask":["Bash(curl *)"]}}"#;
@@ -193,4 +201,82 @@ fn broken_main_checkout_file_fails_closed() {
     write_main_local(&main, "{bad");
     let s = load_in(&e, &sub);
     assert!(s.permissions_fail_closed);
+}
+
+#[test]
+fn sandbox_lock_drops_main_checkout_widening_rules() {
+    crate::isolated::isolated!();
+    let e = setup();
+    let (main, sub) = worktree_fixture(&e);
+    write_main_local(&main, r#"{"permissions":{"allow":["WebFetch(domain:x.example)","mcp__a__b"]}}"#);
+    trust_dir(&e, &main);
+    let locked = r#"{"sandbox":{"enabled":true,"allowUnsandboxedCommands":false}}"#;
+    let s = load_with(&e, &sub, locked, None).settings;
+    assert!(!s.permissions.allow.iter().any(|r| r == "WebFetch(domain:x.example)"), "{:?}", s.permissions.allow);
+    assert!(s.permissions.allow.iter().any(|r| r == "mcp__a__b"));
+}
+
+#[test]
+fn sandbox_control_keeps_main_checkout_widening_rules_when_not_locked() {
+    crate::isolated::isolated!();
+    let e = setup();
+    let (main, sub) = worktree_fixture(&e);
+    write_main_local(&main, r#"{"permissions":{"allow":["WebFetch(domain:x.example)","mcp__a__b"]}}"#);
+    trust_dir(&e, &main);
+    let s = load_in(&e, &sub);
+    assert!(s.permissions.allow.iter().any(|r| r == "WebFetch(domain:x.example)"));
+    assert!(s.permissions.allow.iter().any(|r| r == "mcp__a__b"));
+}
+
+#[test]
+fn main_checkout_invalid_rule_is_reported_and_not_listed() {
+    crate::isolated::isolated!();
+    let e = setup();
+    let (main, sub) = worktree_fixture(&e);
+    write_main_local(&main, r#"{"permissions":{"allow":["Frobnicate(x)","mcp__a__b"]}}"#);
+    trust_dir(&e, &main);
+    let report = load_with(&e, &sub, "{}", None);
+    assert!(!report.settings.permissions.allow.iter().any(|r| r == "Frobnicate(x)"));
+    assert!(report.settings.permissions.allow.iter().any(|r| r == "mcp__a__b"));
+    assert!(!report.issues.is_empty(), "issues: {:?}", report.issues);
+}
+
+#[test]
+fn main_checkout_ignores_non_permission_keys_but_cwd_local_applies_them() {
+    crate::isolated::isolated!();
+    let e = setup();
+    let (main, sub) = worktree_fixture(&e);
+    write_main_local(&main, r#"{"model":"main-model"}"#);
+    let s = load_in(&e, &sub);
+    assert!(!s.model.name.contains("main-model"), "model: {}", s.model.name);
+    std::fs::create_dir_all(sub.join(".claude")).unwrap();
+    std::fs::write(sub.join(".claude").join(FILE_NAME), r#"{"model":"cwd-model"}"#).unwrap();
+    let s = load_in(&e, &sub);
+    assert!(s.model.name.contains("cwd-model"), "model: {}", s.model.name);
+}
+
+#[test]
+fn setting_sources_without_local_skips_main_checkout_file() {
+    crate::isolated::isolated!();
+    let e = setup();
+    let (main, sub) = worktree_fixture(&e);
+    write_main_local(&main, MAIN_LOCAL);
+    trust_dir(&e, &main);
+    let s = load_with(&e, &sub, "{}", Some("user")).settings;
+    assert!(!s.permissions.allow.iter().any(|r| r == "mcp__a__b"));
+    assert!(!s.permissions.deny.iter().any(|r| r == "Bash(rm *)"));
+}
+
+#[test]
+fn cwd_local_and_main_checkout_rules_both_apply() {
+    crate::isolated::isolated!();
+    let e = setup();
+    let (main, sub) = worktree_fixture(&e);
+    write_main_local(&main, r#"{"permissions":{"allow":["mcp__a__b"]}}"#);
+    std::fs::create_dir_all(sub.join(".claude")).unwrap();
+    std::fs::write(sub.join(".claude").join(FILE_NAME), r#"{"permissions":{"allow":["mcp__c__d"]}}"#).unwrap();
+    trust_dir(&e, &main);
+    let s = load_in(&e, &sub);
+    assert!(s.permissions.allow.iter().any(|r| r == "mcp__a__b"));
+    assert!(s.permissions.allow.iter().any(|r| r == "mcp__c__d"));
 }

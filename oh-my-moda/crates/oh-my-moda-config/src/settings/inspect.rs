@@ -91,14 +91,20 @@ pub fn inspect_permission_rules() -> PermissionInspection {
         }
     }
     // 非 managed 層：逐層列出（D-096：各層深合併，規則跨層串接）
-    for (layer, path) in candidate_settings_paths() {
+    let cwd = std::env::current_dir().unwrap_or_default();
+    for (layer, path) in super::local_main::with_main_local(candidate_settings_paths(), &cwd) {
         if !crate::link_registry::exists(&path) {
             continue;
         }
         if is_user_claude_settings(&path) {
             crate::env::warn_claude_settings_once();
         }
-        match Settings::from_file(&path) {
+        let parsed = if super::local_main::is_main_local(&layer, &path) {
+            super::local_main::parse(&path)
+        } else {
+            Settings::from_file(&path)
+        };
+        match parsed {
             Ok(parsed) => {
                 for f in &parsed.failures {
                     warnings.push(format!("settings 區段無法解析：{}：{}", path.display(), f));
@@ -110,11 +116,6 @@ pub fn inspect_permission_rules() -> PermissionInspection {
                 path.display()
             )),
         }
-    }
-
-    // REQ-316 FR-316-15：主 checkout 的 local 檔（與 cwd 不同檔時）也列出，讓 /permissions 看得到。
-    if let super::local_main::Extra::Loaded(path, parsed) = super::local_main::load(&std::env::current_dir().unwrap_or_default()) {
-        push_inspected(&mut rules, &parsed, "local", &path);
     }
 
     PermissionInspection {

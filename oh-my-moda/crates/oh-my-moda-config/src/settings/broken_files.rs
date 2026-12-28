@@ -39,7 +39,8 @@ pub(crate) struct PolicyFiles {
 
 /// 讀取 managed 與本次選取的使用者、專案、local、custom 設定檔。
 pub(crate) fn read_policy_files() -> PolicyFiles {
-    let mut paths = super::candidate_settings_paths();
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let mut paths = super::local_main::with_main_local(super::candidate_settings_paths(), &cwd);
     paths.extend(super::resolve_managed_settings());
     read_files(paths)
 }
@@ -47,7 +48,10 @@ pub(crate) fn read_policy_files() -> PolicyFiles {
 fn read_files(paths: Vec<(String, PathBuf)>) -> PolicyFiles {
     let mut out = PolicyFiles::default();
     for (layer, path) in paths {
-        let file = read_layer_file(&layer, &path);
+        let file = match read_layer_file(&layer, &path) {
+            LayerFile::Object(obj) if super::local_main::is_main_local(&layer, &path) => LayerFile::Object(super::local_main::reduce(obj)),
+            file => file,
+        };
         // 專案層候選路徑是相對路徑；訊息要顯示完整路徑
         let path = std::path::absolute(&path).unwrap_or(path);
         match file {

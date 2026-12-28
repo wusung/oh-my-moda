@@ -336,7 +336,9 @@ pub(super) fn load_file_layers(
     hook_layers: &mut HookLayers,
 ) -> (Option<FileLayer>, Option<String>, Vec<FileLayer>) {
     let project_allow = crate::trust::project_allow_applies();
-    let (layer, fail, file_layers) = merge_candidates(super::candidate_settings_paths(), managed, safe_mode, project_allow, warnings, sources, hook_layers);
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let candidates = super::local_main::with_main_local(super::candidate_settings_paths(), &cwd); // SA-355 B2a
+    let (layer, fail, file_layers) = merge_candidates(candidates, managed, safe_mode, project_allow, warnings, sources, hook_layers);
     (layer, fail, file_layers)
 }
 
@@ -375,7 +377,10 @@ fn merge_candidates(
     let mut trusted = SandboxTrusted::default(); // SA-340：可信任來源的重新開放清單
     // candidate_settings_paths 為高→低（其他模組依此取第一個命中層）；合併需低→高。
     for (layer, path) in candidates.into_iter().rev() {
-        let file = read_layer_file(&layer, &path);
+        let file = match read_layer_file(&layer, &path) {
+            LayerFile::Object(obj) if super::local_main::is_main_local(&layer, &path) => LayerFile::Object(super::local_main::reduce(obj)),
+            file => file,
+        };
         if matches!(file, LayerFile::Absent) {
             continue;
         }

@@ -38,8 +38,8 @@ mod fallback;
 mod from_file;
 mod hooks_settings;
 mod inspect;
-mod local_main;
 mod keybindings_settings;
+mod local_main;
 mod merge;
 mod model_settings;
 mod permissions_settings;
@@ -294,12 +294,6 @@ impl Settings {
         let (bypass_gate, auto_gate) = permission_gate::eval_gates(&managed, &file_layers, &mut warnings); // REQ-173：merge 取走各層前評估
         let hook_policy = hook_layers.apply(&mut managed, &mut file_layer, &mut warnings, bare); // D-177：合併前套用
         let (mut settings, issues, policy_warnings) = merge_and_validate(managed, file_layer); // 彙總 fallback（前）與 policy（後）警告
-        // REQ-316 FR-316-15（SA-355 B2a）：主 checkout 的 local 檔只併入 permissions 三個清單。
-        let extra = local_main::load(&std::env::current_dir().unwrap_or_default());
-        if let Some(src) = local_main::merge_into(&mut settings, &extra, &mut warnings) {
-            fail_closed = true;
-            fail_closed_source.get_or_insert(src);
-        }
         (settings.permissions_fail_closed, settings.hook_policy) = (fail_closed, hook_policy);
         settings.fail_closed_source = fail_closed_source;
         settings.bare = bare;

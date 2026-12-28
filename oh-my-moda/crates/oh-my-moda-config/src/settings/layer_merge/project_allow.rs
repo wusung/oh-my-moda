@@ -68,14 +68,19 @@ pub fn find(folder: &Path, scope: &Scope) -> Vec<ProjectAllow> {
         .filter(|(layer, _)| layer == "custom" || listed(layer))
         .collect();
     files.extend(scope.custom.map(|p| ("custom".to_string(), p.to_path_buf())));
+    files = super::super::local_main::with_main_local(files, folder); // SA-355 B2a：主 checkout 的 local 檔
     let located: Vec<(String, PathBuf)> = files.iter().map(|(l, p)| (l.clone(), folder.join(p))).collect();
     let guard = ProjectModeGuard::new(&located);
     files
         .into_iter()
         .zip(located)
         .filter(|(_, (layer, path))| guard.is_project_file(layer, path))
-        .filter_map(|((_, file), (_, path))| {
-            let count = strip(&mut super::read_obj(&path).ok()?);
+        .filter_map(|((layer, file), (_, path))| {
+            let mut obj = super::read_obj(&path).ok()?;
+            if super::super::local_main::is_main_local(&layer, &path) {
+                obj = super::super::local_main::reduce(obj);
+            }
+            let count = strip(&mut obj);
             (count > 0).then_some(ProjectAllow { file, count })
         })
         .collect()
