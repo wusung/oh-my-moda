@@ -273,9 +273,12 @@ fn cwd_local_non_permission_keys_apply_as_control() {
     let s = load_in(&e, &sub);
     assert!(s.model.name.contains("cwd-model"), "model: {}", s.model.name);
     assert!(s.hooks.hooks.contains_key("Stop"));
+    // local 層的 env 依設計不套用（settings_env 只讀 managed、custom、user）；對照組改用 custom 層。
+    std::fs::write(e.base.join("empty.json"), r#"{"env":{"SA355_CUSTOM":"1"}}"#).unwrap();
     // SAFETY: 測試在獨立的子行程執行，此時只有單一執行緒。
     unsafe { oh_my_moda_config::settings_env::apply() };
-    assert_eq!(oh_my_moda_config::settings_env::effective_var("SA355_CWD").as_deref(), Some("1"));
+    assert_eq!(oh_my_moda_config::settings_env::effective_var("SA355_CUSTOM").as_deref(), Some("1"));
+    assert!(oh_my_moda_config::settings_env::effective_var("SA355_CWD").is_none());
 }
 
 #[test]
