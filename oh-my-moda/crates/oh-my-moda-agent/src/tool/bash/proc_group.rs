@@ -14,7 +14,7 @@ use super::output::Finished;
 use std::io;
 use std::process::Stdio;
 use std::sync::atomic::AtomicU64;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::io::AsyncRead;
 use tokio::process::{Child, Command};
 
@@ -144,6 +144,25 @@ fn signal_group(pgid: u32, sig: libc::c_int) -> bool {
 #[cfg(unix)]
 pub(super) fn is_running(pgid: u32) -> bool {
     signal_group(pgid, 0)
+}
+
+/// 以行程群組為單位停止：SIGTERM → 寬限 [`GRACE`] → SIGKILL。只查詢 killpg，不需持有 Child。
+#[cfg(unix)]
+pub(super) async fn stop_group(pgid: u32) {
+    if pgid == 0 {
+        return;
+    }
+    signal_group(pgid, libc::SIGTERM);
+    let deadline = Instant::now() + GRACE;
+    while Instant::now() < deadline {
+        if !signal_group(pgid, 0) {
+            return;
+        }
+        tokio::time::sleep(POLL).await;
+    }
+    if signal_group(pgid, 0) {
+        signal_group(pgid, libc::SIGKILL);
+    }
 }
 
 /// Windows 沒有行程群組，無從得知。

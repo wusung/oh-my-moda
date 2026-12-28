@@ -1,0 +1,96 @@
+//! SA-191 第 1 段：Bash 工具 `run_in_background` 整合測試。
+//!
+//! 時限解析邏輯已在 `tool/bash/time_limit.rs` 的單元測試覆蓋；此處驗證
+//! 背景執行立即回傳 task_id／輸出檔、輸出檔權限、裸模式拒絕。
+
+#![cfg(unix)]
+
+use oh_my_moda_agent::tool::{BashTool, Tool};
+use serde_json::json;
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+use std::time::{Duration, Instant};
+use tokio::io::AsyncReadExt as _;
+
+fn background_tool(tmp: &std::path::Path) -> BashTool {
+    BashTool::new()
+        .with_tasks_dir(tmp.to_path_buf())
+        .with_unattended(true)
+        .with_text_prompt(true)
+}
+
+/// 讀輸出檔內容，最多等待 `wait`；回傳是否曾出現 `expect`。（非同步，不阻塞 runtime）
+async fn wait_for_output(output_file: &Path, expect: &str, wait: Duration) -> bool {
+    let start = Instant::now();
+    let mut interval = tokio::time::interval(Duration::from_millis(100));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    while Instant::now() - start < wait {
+        interval.tick().await;
+        if let Ok(mut f) = tokio::fs::File::open(output_file).await {
+            let mut s = String::new();
+            if f.read_to_string(&mut s).await.is_ok() && s.contains(expect) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn file_mode_0o600(path: &Path) -> bool {
+    fs::metadata(path)
+        .map(|m| m.permissions().mode() & 0o777 == 0o600)
+        .unwrap_or(false)
+}
+
+#[tokio::test]
+async fn background_spawn_returns_task_id_and_output_file() {
+    // T1 (AC-191-01)：背景執行立即回傳 task_id 與輸出檔；輸出檔權限 0600；
+    // 之後輸出檔含命令輸出。
+    let tmp = tempfile::tempdir().unwrap();
+    let tool = background_tool(tmp.path());
+
+    let start = Instant::now();
+    let result = tool
+        .invoke(json!({
+            "command": "sleep 1; echo done",
+            "run_in_background": true,
+            "timeout": 5000,
+        }))
+        .await;
+    let elapsed = start.elapsed();
+
+    assert!(result.is_ok(), "expected ok, got {result:?}");
+    let value = result.unwrap();
+    let task_id = value.get("task_id").and_then(|v| v.as_str()).expect("task_id 缺失");
+    assert!(!task_id.is_empty(), "task_id 不應為空");
+    let output_file = value.get("output_file").and_then(|v| v.as_str()).expect("output_file 缺失");
+    assert!(!output_file.is_empty(), "output_file 不應為空");
+
+    // 工具應立即回傳（不等候 sleep 1 結束）。
+    assert!(elapsed < Duration::from_secs(2), "elapsed: {elapsed:?}");
+
+    // 輸出檔權限 0600。
+    assert!(file_mode_0o600(Path::new(output_file)), "輸出檔應為 0600");
+
+    // 之後輸出檔應含 done。
+    assert!(
+        wait_for_output(Path::new(output_file), "done\n", Duration::from_secs(5)).await,
+        "輸出檔應包含 done"
+    );
+}
+
+#[tokio::test]
+async fn background_rejected_in_bare_mode() {
+    // T8 (裸模式)：run_in_background 被拒絕。
+    let tool = BashTool::new().with_bare();
+    let result = tool
+        .invoke(json!({
+            "command": "echo hi",
+            "run_in_background": true,
+        }))
+        .await;
+    assert!(result.is_err(), "expected error in bare mode, got {result:?}");
+    let msg = result.unwrap_err().to_string();
+    assert!(msg.contains("run_in_background"), "訊息應提及 run_in_background: {msg}");
+}

@@ -38,12 +38,13 @@ impl Agent {
         self.session_id = Some(*session_id);
         let id = session_id.to_string();
         self.tool_results = Arc::new(ToolResults::for_session(&sessions_dir, &id));
+        let dir = sessions_dir.clone();
         if self.tools.contains_key("todowrite") {
-            let todo = TodoWrite::with_context(TodoContext { sessions_dir, session_id: id.clone() });
+            let todo = TodoWrite::with_context(TodoContext { sessions_dir: dir.clone(), session_id: id.clone() });
             self.replace_tool(Arc::new(todo));
         }
         if self.tools.contains_key("bash") {
-            self.replace_tool(Arc::new(BashTool::with_session_id(id)));
+            self.replace_tool(Arc::new(BashTool::with_session_id(id).with_tasks_dir(dir)));
         }
     }
 
