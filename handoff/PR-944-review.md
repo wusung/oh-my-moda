@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-944-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head:** bb82b4f261a7f1c167af1f2eeb740d5ffdb4cf20
+**Review:** PASS
+
+SA-040：`--from-pr <PR>` 找到會話後改寫為 `--resume <uuid>`，沿用既有恢復流程，符合 REQ-040 與 2026-12-28 lead 裁決的「恢復」語義：載入對話；`-p` 呼叫模型且 stdout 僅模型回覆；不帶 prompt 進入互動模式；找不到會話 rc=1；格式錯誤與 `--resume`/`--continue`/`--session-id`/`--cloud`/`--teleport`/`--no-session-persistence` 併用 rc=2，且以上錯誤在模型請求前判定。AC-040-01／02／03 皆有對應測試：新增 sa040_from_pr.rs 7 case（檢查最後一個模型請求同時含前次對話與本次提問）、既有 from_pr.rs 4 case 改判斷 stderr `Session: <id> (loaded)`；CI 記錄 sa040_ 7 passed／from_pr 15 passed／fork_session 4 passed，d113/d114/d245 迴歸皆 Pass；驗收腳本 tests/acceptance/SA-040.sh 依 AC-040-01～03 撰寫（bash -n OK）。自動檢查：無 crates/ 外 .rs、無巢狀重複目錄、無備份暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無資源策略路徑、無憑證。
+備註：
+- CI 結果為合併單（SA-040-merge-platform.md）引用的 GitHub Actions 執行，本環境僅有 Read/Grep/Glob/Edit 權限，未獨立重跑 build/test，以合併單記錄為最終判定依據。
+- `--from-pr` 不帶值的清單選擇／搜尋與自動關聯 PR 尚未支援，已於 docs/usage.md 與 docs/notes/swe/SA-040.md 註明差異，屬已知差距非缺陷，不列為 FAIL。

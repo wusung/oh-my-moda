@@ -4,7 +4,7 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-118-swe-20262558
 **Head：** c7fc67e7e33725fd345a954daecf18edf1ba38cf
 **標題：** [D-118] --bg/-p 衝突：使用說明與行為變更（--bg 不再與 -p 併用）
-**開立：** task_pr.py 2026-12-29 06:01:36（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-29 06:06:23（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 D-118 `--bg`／`--background` 與 `-p`／`--print` 衝突（與 Claude Code 對齊）
@@ -36,16 +36,22 @@ d0f16834f D-118: add conflict×trust, -p prompt, attach idle tests
 4de7d5adf D-118: idle_or_exit in default.rs, daemon.rs trim idle, D-248.sh worktree name + ID format
 072c7a926 D-118: fix respawn error text, recorded_args check, idle condition, default.rs fn size, remove unused conflict fn
 
-改了哪些檔與原因（本次分支 vs main，docs/ 純文件）：
-- docs/usage.md：`--bg` 與 `-p` 不可併用（D-118，與 Claude Code 相同）：結束碼 1、不啟動背景工作；提示詞改為位置參數 `ommd --bg "整理 CHANGELOG"`；新增 v0.12.0 行為變更說明一行（旗標與命令已加反引號）；`--bg`（沒有 `-p`）與 `--remote-control` 語句調整。第 1883 行（v0.9.0～v0.10.0 舊版做法）保留 `-p`，不改。
-- docs/notes/swe/D-118.md：`-p` 仍須以位置參數傳遞 → 提示詞以位置參數傳遞；QUICK PASS 依據改為「11 組；run 編號、測試 commit 與 passed 數詳見本單 Reply，sa093_ 於 a7cc5d187 之後 commit 驗證」。
-- docs/notes/swe/SA-348.md、docs/qa/SA-348.md、docs/test-reports/SA-348.md：併入 main 時同步的文件移除（與 main 對齊）。
+改了哪些檔與原因（本分支 vs main，82 檔）：
+程式（`crates/oh-my-moda-cli/src/`）：
+- commands/background/daemon.rs、commands/background/mod.rs、commands/background/respawn.rs、commands/background/trust.rs：`--bg` 與 `-p`／`--print` 併用的檢查提前（在建立 worktree／信任判定前，結束碼 1）、`respawn` 相關行為、不信任無終端機報錯。
+- commands/default.rs、main.rs：背景啟動輸出改為 CC 格式並印在 stdout；背景行程不佔用呼叫端 stdout（模型延遲 6 秒時 `$(ommd --bg …)` 6.5 秒返回）。
+- session_plugins.rs + tests：相關調整。
+測試（`crates/oh-my-moda-cli/tests/it/`）：background_mode.rs、d113_endpoint_trust/run_trust.rs、d114_background.rs、d114_respawn.rs、d145_env_background.rs、d187_background.rs、d245_background.rs、d245_invalid_proxy.rs、d248_background_worktree.rs、d248_support/mod.rs、d250_worktree_file_paths.rs、d268_inline_settings.rs、d268_settings_path.rs、sa093_sandbox_fs.rs、sa104_background_flow.rs；main.rs（測試模組登記調整）。
+驗收腳本（`tests/acceptance/`）：D-071、D-114、D-127、D-248、D-268、D-280、SA-051、SA-062、SA-082、SA-104、SA-118、SA-220。
+文件（`docs/`）：usage.md（`--bg` 不能與 `-p`／`--print` 併用、提示詞改為位置參數、v0.12.0 行為變更說明）、notes/swe/D-118.md。
 
-本機驗收（GitHub workflow 因 gh 權杖失效無法觸發，以下為本機 cargo test 真實輸出，commit c7fc67e7e，sa093_ 在 a7cc5d187 之後）：
+驗收條件：FR-036-01～09、FR-062-06；AC-036-01～10、AC-062-01；AC-104-01～06 不退步。`--bg` 與 `-p`／`--print` 併用以結束碼 1 報錯、不建立工作階段／worktree／紀錄；`--bg "<prompt>"` 能完整建立、執行並 attach。`--bg` 加子命令維持接受（不改）。
+
+本機驗收（commit 1d29dd727，併 main 15007cd4f 前；c7fc67e7e 僅跑 check + module_lint，未跑這 11 組）：
 - background：78 passed；d114_：63 passed；d145_：68 passed；d187_：26 passed；d245_：17 passed；d248_：20 passed；d250_：14 passed；d268_：16 passed；d113_：33 passed；sa104_：4 passed；sa093_：24 passed（共 11 組，0 failed）
 - quick_test.py check oh-my-moda-cli：QUICK PASS local c7fc67e7e
 - module_lint.py：MODULE-LINT OK 1162
 
-驗收條件：FR-036-01～09、FR-062-06；AC-036-01～10、AC-062-01；AC-104-01～06 不退步。`--bg` 與 `-p`／`--print` 併用以結束碼 1 報錯、不建立工作階段／worktree／紀錄；`--bg "<prompt>"` 能完整建立、執行並 attach。`--bg` 加子命令維持接受（不改）。
+GitHub 測試：沒有在 GitHub 跑 11 組，由 PR #945 的完整 CI 判定（gh 權杖在此環境無法觸發 workflow，非跳過依據）。
 
-**純文件：** 是
+**Done：** PR #945 說明已更正；程式不用改；等 PR CI 與 review tab 判定。
