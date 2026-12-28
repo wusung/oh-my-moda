@@ -7,6 +7,7 @@
 //! managed 層不在此合併，由 `merge_and_validate` 依既有規則處理。
 use super::broken_files::{read_layer_file, LayerFile};
 use super::hook_policy::HookLayers;
+use super::sandbox::SandboxTrusted;
 use super::{FallbackParse, ParsedSettings, PermissionsSettings, Settings, SettingsSource};
 use crate::credentials::{config_key, DEFAULT_PROVIDER};
 use crate::permission_gate::GateValue;
@@ -25,6 +26,13 @@ mod sandbox;
 pub(crate) use disallowed::merge_disallowed;
 pub use model_origins::ModelOrigins;
 pub(super) use model_origins::Origin;
+
+/// 只有 managed 層時的結果（SA-340）：與 [`overlay_managed`] 的信任清單規則相同，但不需要 file 層。
+pub(super) fn managed_only(managed: &Settings) -> Settings {
+    let mut out = managed.clone();
+    out.sandbox.trusted = sandbox::managed_trusted(&managed.sandbox, &managed.layer_keys);
+    out
+}
 
 /// 合併後的非 managed 層：(最高已載入層的 layer 標籤, 路徑, settings, fallback)。
 pub(super) type FileLayer = (String, PathBuf, Settings, FallbackParse);
@@ -365,6 +373,7 @@ fn merge_candidates(
     let mut file_layers: Vec<FileLayer> = Vec::new(); // 低→高順序
     let guard = project_mode_guard::ProjectModeGuard::new(&candidates);
     let sandbox_locked = sandbox::lock_active(managed, &candidates); // FR-073-09：鎖定時專案層放寬無效
+    let mut trusted = SandboxTrusted::default(); // SA-340：可信任來源的重新開放清單
     // candidate_settings_paths 為高→低（其他模組依此取第一個命中層）；合併需低→高。
     for (layer, path) in candidates.into_iter().rev() {
         let file = read_layer_file(&layer, &path);
@@ -392,6 +401,7 @@ fn merge_candidates(
                 if sandbox_locked && guard.is_project_file(&layer, &path) {
                     sandbox::strip_locked_project(&mut obj); // FR-073-09：合併前移除專案層放寬，此時仍知道來源層
                 }
+                sandbox::strip_project_preset(&mut obj, guard.is_project_file(&layer, &path)); // SA-340
                 obj
             }
             LayerFile::Broken(e) => {
@@ -419,6 +429,7 @@ fn merge_candidates(
         let mut obj = obj;
         super::hook_on_failure::drop_invalid(&mut obj); // 失敗已由 from_obj 回報
         strip_failed(&mut obj, &parsed.failures);
+        sandbox::collect_trusted(&mut trusted, guard.is_project_file(&layer, &path), &obj); // SA-340：解析失敗已先移除
         super::http_hook::drop_null_limits(&mut obj); // D-203
         obj.remove("autoMode"); // D-192：不經 deep_merge，避免去重
         auto_mode.append(&parsed.settings.auto_mode);
@@ -437,6 +448,7 @@ fn merge_candidates(
         let mut parsed = Settings::from_obj(merged, &path);
         parsed.settings.model_origins = origins;
         parsed.settings.auto_mode = auto_mode;
+        parsed.settings.sandbox.trusted = trusted; // 專案層的 preset 已於合併前移除，與 merged 值一致
         (layer, path, parsed.settings, parsed.fallback)
     });
     (layer, fail_src, file_layers)

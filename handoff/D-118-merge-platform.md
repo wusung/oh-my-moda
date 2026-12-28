@@ -55,3 +55,5 @@ d0f16834f D-118: add conflict×trust, -p prompt, attach idle tests
 GitHub 測試：沒有在 GitHub 跑 11 組，由 PR #945 的完整 CI 判定（gh 權杖在此環境無法觸發 workflow，非跳過依據）。
 
 **Done：** PR #945 說明已更正；程式不用改；等 PR CI 與 review tab 判定。
+
+**已合入：** PR #945 ca9d7c7bf04e6a32972c048a9ea437218c15526f（pr_merge.py）

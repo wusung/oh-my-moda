@@ -90,7 +90,7 @@ fn commands_that_send_requests_stop() {
         &["--model", "stub", "-p", "go"],
         &["--device-code-flow"],
         &["--remote-control"],
-        &["--bg", "-p", "go"],
+        &["--bg", "go"],
         &["--file", "id:a.txt", "-p", "go"],
         &["--plugin-url", "<url>/p.zip", "-p", "go"],
         &["-p", "/usage"],

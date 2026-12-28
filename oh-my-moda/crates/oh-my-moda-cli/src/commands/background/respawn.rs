@@ -73,15 +73,19 @@ fn respawn_one(store: &BackgroundSessionStore, session: &BackgroundSessionRecord
             session.short_id
         )));
     }
+    // FR-036-08：舊紀錄的 argv 含 -p/--print 時，respawn 報錯、結束碼 1、
+    // 不停舊行程、不改紀錄。檢查須在 terminate（停止舊行程）之前。
+    let args = trust::recorded_args(&session.argv);
+    if args.as_ref().is_some_and(|a| a.print) {
+        return Err(Failure::Error(format!(
+            "Error: background session \"{}\" was started with --print, which can't be combined with --bg. Start it again with: ommd --bg '<task>'",
+            session.short_id
+        )));
+    }
     let unusable = |e| Failure::Error(format!("Error: {e}"));
     worktree::check_folder(session).map_err(unusable)?;
     let folder = trust::session_folder(session);
-    let args = trust::recorded_args(&session.argv);
-    let level = if args.as_ref().is_some_and(|a| a.print && !a.run) {
-        trust::resolve_print(session, &folder)
-    } else {
-        trust::resolve(session, &folder).map_err(Failure::Refused)?.0
-    };
+    let level = trust::resolve(session, &folder).map_err(Failure::Refused)?.0;
     worktree::verify(session).map_err(unusable)?;
     if let Some(args) = &args {
         let base = worktree::recorded_launch_dir(session).unwrap_or_else(|| folder.clone());

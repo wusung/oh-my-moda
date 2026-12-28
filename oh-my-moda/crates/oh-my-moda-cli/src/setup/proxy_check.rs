@@ -65,7 +65,7 @@ fn sends_requests(args: &Args) -> bool {
     if args.print && is_local_print(args.prompt.join(" ").trim(), &args.output_format) {
         return plan::configured_endpoint().is_some();
     }
-    args.from_pr.is_none() && !args.ide && !args.vscode_insiders
+    !args.ide && !args.vscode_insiders
 }
 
 /// 沒有 `_` 分支：新增子命令時必須在這裡分類。

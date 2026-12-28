@@ -466,6 +466,23 @@ ommd --settings "$PWD/settings.json" --setting-sources user --print "測試"
 
 （對應 D-145 / REQ-297 FR-297-01～06、11）
 
+### --pr 與 --from-pr 以 PR 恢復會話（REQ-040 / SA-040）
+
+- `--session-id <uuid> --pr <PR>`：為該會話標記 PR。`<PR>` 可為數字、`#123` 或 PR URL（如 `https://github.com/<owner>/<repo>/pull/123`），寫入時正規化為數字。`--pr` 必須搭配 `--session-id`。
+- `--from-pr <PR>`：找到標記該 PR 的會話（取最近使用者），行為與 `--resume <該會話 uuid>` 相同。
+  - v0.12.0 起會載入對話：帶 `-p "<prompt>"` 時，模型看得到先前的對話並印出回覆；不帶 prompt 時進入互動模式。
+  - 找到會話時印 `Session: <id> (loaded)`；`Restored session:` 與 `Print output:` 已移除，`-p` 的 stdout 只有模型回覆。
+  - `--fork-session` 可與 `--from-pr` 併用，分叉出新會話，原會話不變。
+- 結束碼：找不到會話 → 1（`No session found for PR identifier`）；PR 格式不對 → 2；與 `--no-session-persistence` 併用 → 2；與 `--resume`、`--continue`、`--session-id`、`--cloud`、`--teleport` 任一併用 → 2（`--from-pr and <旗標> cannot be used together`）。以上錯誤都在模型請求送出前判定。
+- 互動模式的 `--from-pr` 會先詢問資料夾信任，與 `--resume` 相同；`-p` 不詢問。
+- 尚未支援（與 Claude Code 的差異）：`--from-pr` 不帶值時的清單選擇與搜尋，以及自動由目前分支關聯 PR。
+
+```bash
+ommd --session-id 123e4567-e89b-12d3-a456-426655440000 --pr 123 -p "第一輪"
+ommd --from-pr 123 -p "接續第一輪"
+ommd --from-pr https://github.com/foo/bar/pull/123 -p "同一會話"
+```
+
 ### --fork-session 旗標
 
 ommd 新增 `--fork-session` 旗標，搭配 `--resume` 或 `--continue` 使用時，在恢復工作階段（session）的同時建立一個新的 session ID，而不沿用原會話的 ID。原會話維持不變，新會話完整繼承原會話的對話歷史，之後兩個會話各自獨立演進。等同於「從當前對話分叉出一條新分支」。
@@ -1381,7 +1398,7 @@ v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，ommd 預設不提供自動更新
 > - **網路**：尚未隔離，只檢查命令文字。
 > - **Unix socket**：尚未隔離。請不要讓執行 ommd 的帳號能存取 Docker 等高權限服務的 socket。
 > - **符號連結**：命令執行期間，同時執行的其他程式（例如另一個終端機中的 git 或編輯器）仍可能看到被命令換掉的符號連結。
-> - **憑證**：沙箱內預設仍讀得到家目錄下的 SSH、雲端與 ommd 憑證檔，請自行加入 `denyRead`。
+> - **憑證**：v0.12.0 起，沙箱內預設讀不到常見的憑證位置（SSH、AWS 等），見下方「憑證位置」一節；v0.11.x 仍讀得到，請自行加入 `denyRead`。其他位置（例如 `~/.npmrc`、`~/.netrc`、`gh` 的設定）仍可讀，請自行加入 `denyRead`。
 >
 > 需要隔離時，請在容器或虛擬機內執行 ommd。v0.10.0 以前（含）只檢查命令文字，沒有任何作業系統隔離。
 
@@ -1423,6 +1440,33 @@ Linux 與 WSL2 上，啟用後模型執行的 Bash 命令（含子代理的）�
   - 請不要在沙箱命令執行期間自行修改這些連結，結束時會被改回原狀。
   - 登記資料存在 `~/.local/state/ommd/sandbox/`，沙箱內看不到。其中的 `links.json` 損毀時，沙箱內的命令一律不執行，錯誤訊息會說明處理方式。`~/.local` 等途中的目錄若缺少擁有者的權限，使 ommd 讀不到登記，ommd 會自動補回。工作目錄位於家目錄，且 `~/.local` 等途中的目錄是符號連結時，命令也不執行。
 - 命令執行期間，工作目錄可能短暫出現空的 `ommd.json`、`.mcp.json`、`.claude` 等佔位檔，命令結束後會刪除。
+
+#### 憑證位置
+
+v0.12.0 起（尚未出版），沙箱啟用時，沙箱內的命令與其子行程讀不到下列位置（由作業系統層強制，符號連結以實際位置計算）：
+
+| 服務 | 位置（相對家目錄） |
+|---|---|
+| SSH | `.ssh`，但 `known_hosts`、`allowed_signers` 與最多 100 個 `*.pub` 可讀 |
+| AWS | `.aws` |
+| Google Cloud | `.config/gcloud` |
+| Azure | `.azure` |
+| Okta | `.okta` |
+| Vault | `.vault-token` |
+| Terraform | `.terraform.d/credentials.tfrc.json`、`.terraformrc` |
+| GnuPG | `.gnupg` |
+| Claude Code | `.claude/.credentials.json`、`.claude/.device-keys.json` |
+| ommd | `.ommd/.credentials.json`、`.ommd/token.json`、`.moda/auth.json`、`.claude/mcp-credentials.json`、`.config/ommd/remote-authorized-keys` |
+
+- **行為變更：** 沙箱內經 SSH 的 `git push`、`aws`、GPG 簽章等命令可能失敗；沙箱內執行的 ommd 也讀不到已儲存的登入。
+- **重新開放：** 在使用者設定（或 `--settings`、managed）的 `sandbox.filesystem.allowRead` 列出該位置或其內的路徑，只開放所列的部分。例如 `"allowRead": ["~/.aws/config"]`。較寬的路徑（例如 `~/`）不會重新開放。
+- **可寫：** `sandbox.filesystem.allowWrite` 或 `--add-dir` 指到該位置時，也變成可讀可寫。
+- **全部關閉：** 在使用者設定、`--settings` 或 managed 設定 `sandbox.credentials.preset: "none"`。使用者自己的 `denyRead` 不受影響。無效的值視為 `standard` 並警告一次。
+- **專案層限制：** 專案設定（`.claude/settings.json`、`.claude/settings.local.json`）中的 `preset` 一律忽略，`allowRead`、`allowWrite` 指到這些位置也不生效。
+- **不在清單內：** npm、`gh`、`~/.git-credentials`、`~/.netrc`、Docker、Kubernetes 的憑證仍可讀，可自行加入 `denyRead`。環境變數也不受影響。
+- **範圍：** 只涵蓋沙箱內的 Bash 命令。`excludedCommands` 的命令、沙箱外重試的命令、Read 等工具、hooks 與 MCP 伺服器仍讀得到這些檔案。沙箱停用或不可用而降級時沒有這項保護。
+- **提示：** 清單中的位置實際存在而被隱藏時，第一個進入沙箱的命令執行時，在 stderr 印一次，列出服務名稱與重新開放的方法。
+- **寫入失敗：** 沙箱內命令寫入隱藏位置失敗、輸出提到該路徑時，結果會附註：看似不存在的檔案可能存在，在沙箱外寫入可能覆蓋它，應先告知使用者並等待回答。
 
 **其他設定**
 
@@ -1862,7 +1906,7 @@ ommd -p "..." --json-schema schema.json
 `--bg`（或 `--background`）會在背景啟動真正的 ommd 程序執行該次對話，終端機立即返回：
 
 ```bash
-ommd --bg -p "整理 CHANGELOG"   # 背景執行
+ommd --bg "整理 CHANGELOG"      # 背景執行
 ommd agents                     # 列出 ID、名稱、狀態（running／exited／stopped）與 PID
 ommd logs <id>                  # 印出該會話最近 200 行輸出（stdout＋stderr）
 ommd attach <id>                # 重播並跟隨輸出，結束後以 --resume 在前景接續對話
@@ -1877,12 +1921,13 @@ ommd rm <id>                    # 刪除紀錄與日誌，印 Removed session <i
 - `respawn --all`（v0.11.0 起；更早的版本回報 `unexpected argument`）不能與 `<id>` 並用（結束碼 2）。沒有執行中的會話時印 `No running background sessions to respawn`，結束碼 0。個別會話失敗或未取得資料夾信任時略過並印出原因，其餘照常重啟，結束碼 1（D-127）。
 - `attach`、`respawn` 可能先詢問資料夾信任，見「資料夾信任（D-114）」。
 - 每個會話有自己的日誌檔，存在背景會話目錄中。
+- v0.12.0 起，`--bg` 不能與 `-p`／`--print` 併用（D-118，與 Claude Code 相同）：直接報錯，結束碼 1，不啟動背景工作。提示詞直接寫在後面，例：`ommd --bg "整理 CHANGELOG"`。v0.11.x 以前要加 `-p`。
 - 限制：只支援 Unix。不帶 prompt 的 `--bg`（背景互動會話）會立即結束並記為 `exited`。`attach` 跟隨輸出時按 Ctrl-C 會直接結束 attach，不會進入 resume。
 
 v0.11.0 起，`--background`（`--bg`）可以與 `--worktree` 併用（D-248）：
 
 ```bash
-ommd --background --worktree my-task -p "整理 CHANGELOG"
+ommd --background --worktree my-task "整理 CHANGELOG"
 ```
 
 - 只建立一個 worktree，背景工作在其中執行，位置就是 `ommd agents` 顯示的目錄。沒有指定名稱時自動產生。
@@ -4242,7 +4287,7 @@ enter to confirm · esc to cancel
 
 **背景工作階段與遠端控制：**
 
-- `--bg`（沒有 `-p`）與 `--remote-control` 在啟動前詢問；沒有終端機時報錯，結束碼 1。
+- `--bg` 與 `--remote-control` 在啟動前詢問；沒有終端機時報錯，結束碼 1。
 - 信任結果記在工作階段紀錄中。`attach`、`respawn` 依紀錄判定；紀錄未信任、資料夾已改變，或工作階段是升級前建立的，就會詢問。`respawn` 在終止舊行程之前詢問，選 No 時舊行程繼續執行。
 - `attach` 選 Yes 只影響之後的 `attach` 與 `respawn`，執行中的背景行程不會中途變成已信任。
 

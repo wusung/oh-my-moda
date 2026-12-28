@@ -48,7 +48,6 @@ use setup::*;
 use tools::*;
 mod startup;
 use startup::download_startup_file;
-
 mod ide;
 use ide::handle_ide_mode;
 
@@ -118,10 +117,11 @@ fn main() {
         println!("{} (oh my jet)", ommd_version());
         std::process::exit(0);
     }
+    // REQ-036 FR-036-03：`--bg` 與 `-p`/`--print` 不能併用（結束碼 1），早於信任判定與 worktree。
+    commands::background::conflict::exit_on_bg_print_conflict(&args);
     oh_my_moda_cli::proc_privacy::register_cwd(); // D-187：--help 已由 clap 結束，--version 已於上方結束，兩者都不登記
     // Set environment variables from command line arguments
-    args::launch_paths::apply(&mut args);
-    setup::settings_env::apply(&mut args);
+    args::launch_paths::apply(&mut args); setup::settings_env::apply(&mut args);
     setup::apply_config(&mut args);
     apply_max_turns(args.print, args.max_turns); max_tokens::apply_max_tokens(args.print, &args.max_tokens); retry_setup::apply();
     if deprecated_print {

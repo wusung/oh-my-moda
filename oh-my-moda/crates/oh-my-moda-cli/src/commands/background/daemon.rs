@@ -1,7 +1,8 @@
 //! `--bg` / `--background` (REQ-036, REQ-062 FR-062-07, REQ-104): register a
 //! background session, daemonize, and supervise a worker `ommd` process whose
-//! output is recorded in the session log (`ommd logs`) and forwarded to the
-//! caller's stdout (AC-036-01).
+//! output is recorded in the session log (`ommd logs`). The caller's stdout is
+//! only used for the CC-format startup line; the background process does not
+//! hold the caller's stdin/stdout/stderr (FR-036-05).
 
 use crate::*;
 use super::store::{BackgroundSessionRecord, BackgroundSessionStore};
@@ -54,15 +55,20 @@ mod unix {
             eprintln!("{e}");
             std::process::exit(1);
         });
-        // Machine-readable stdout (subcommand path) keeps stdout clean; banner goes to stderr.
-        if args.command.is_some() {
-            eprintln!("Background mode started");
-        } else {
-            println!("Background mode started");
-            let _ = std::io::stdout().flush();
+        // REQ-036 FR-036-04：CC 格式的啟動輸出，印到呼叫端 stdout（不進記錄檔）。
+        print!("backgrounded · {}", record.short_id);
+        if let Some(name) = &args.name {
+            print!(" · {name}");
         }
-        // The short id `attach`/`logs`/`stop`/`rm` take (REQ-062 FR-062-07).
-        eprintln!("{}", record.short_id);
+        if args.prompt.join(" ").trim().is_empty() && args.command.is_none() {
+            print!(" (idle — send a prompt to start)");
+        }
+        println!();
+        println!("  ommd agents             list sessions");
+        println!("  ommd attach {}    open in this terminal", record.short_id);
+        println!("  ommd logs {}      show recent output", record.short_id);
+        println!("  ommd stop {}      stop this session", record.short_id);
+        let _ = std::io::stdout().flush();
         let log_path = record.log_path.clone().unwrap_or_default();
         let log = open_log(&log_path);
         let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
@@ -70,9 +76,9 @@ mod unix {
         if let Some(file) = log.as_ref().and_then(|f| f.try_clone().ok()) {
             daemon = daemon.stderr(daemonize::Stdio::from(file));
         }
-        // stdout is inherited so the daemon's stdout matches non-background output
-        // (AC-036-01); stdin goes to /dev/null (built-in).
-        if let Err(e) = daemon.stdout(daemonize::Stdio::keep()).start() {
+        // stdout/stderr 不繼承自呼叫端（FR-036-05）：背景行程的輸出只寫入記錄檔。
+        // stdout 預設送 /dev/null，stderr 已上方接到記錄檔；stdin 內建為 /dev/null。
+        if let Err(e) = daemon.start() {
             eprintln!("Failed to daemonize: {}", e);
             std::process::exit(1);
         }
@@ -110,8 +116,8 @@ mod unix {
             .spawn();
         let code = match spawned {
             Ok(mut child) => {
-                let out = pump(child.stdout.take(), Arc::clone(&log), true);
-                let err = pump(child.stderr.take(), Arc::clone(&log), false);
+                let out = pump(child.stdout.take(), Arc::clone(&log));
+                let err = pump(child.stderr.take(), Arc::clone(&log));
                 let status = child.wait();
                 let _ = out.join();
                 let _ = err.join();
@@ -132,11 +138,12 @@ mod unix {
         std::process::exit(code);
     }
 
-    /// Copy a worker pipe into the session log (and to our stdout for stdout).
+    /// Copy a worker pipe into the session log. The daemon's stdout is /dev/null
+    /// (FR-036-05), so output only reaches the log; `ommd logs` / `ommd attach`
+    /// read it from there.
     fn pump<R: Read + Send + 'static>(
         src: Option<R>,
         log: Arc<Mutex<Option<File>>>,
-        forward_stdout: bool,
     ) -> std::thread::JoinHandle<()> {
         std::thread::spawn(move || {
             let Some(mut src) = src else { return };
@@ -149,11 +156,6 @@ mod unix {
                     if let Some(file) = guard.as_mut() {
                         let _ = file.write_all(&buf[..n]);
                     }
-                }
-                if forward_stdout {
-                    let mut stdout = std::io::stdout();
-                    let _ = stdout.write_all(&buf[..n]);
-                    let _ = stdout.flush();
                 }
             }
         })

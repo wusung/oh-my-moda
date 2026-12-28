@@ -44,3 +44,5 @@
 本機未跑 cargo test／build；完整 CI 為最終判定。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #944 19ecbc39d11ccc81a6d7799135d469aeb69724c4（pr_merge.py）

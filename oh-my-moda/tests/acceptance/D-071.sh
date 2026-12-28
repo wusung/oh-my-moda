@@ -87,7 +87,7 @@ cd "$ROOT/proj" || exit 2
 echo "  stub=$OMMD_BASE_URL；HOME=$HOME；bin=$BINP；$(timeout 20 "$BIN" --version </dev/null 2>&1 | head -1)；strace=${STRACE:-無}"
 
 # ---- 共用函式 ----
-bg() { local ldp=""; [ -n "${RUN_LD_PRELOAD:-}" ] && ldp="env LD_PRELOAD=$RUN_LD_PRELOAD"; (timeout 30 $ldp "$BIN" --bg --name "$2" -p "$3" </dev/null >"$ROOT/$1.out" 2>"$ROOT/$1.err"); grep -o '^[0-9a-f]\{8\}$' "$ROOT/$1.err" | head -1; }
+bg() { local ldp=""; [ -n "${RUN_LD_PRELOAD:-}" ] && ldp="env LD_PRELOAD=$RUN_LD_PRELOAD"; (timeout 30 $ldp "$BIN" --bg --name "$2" "$3" </dev/null >"$ROOT/$1.out" 2>"$ROOT/$1.err"); sed -n 's/^backgrounded · \([0-9a-f]\{8\}\).*/\1/p' "$ROOT/$1.out" | head -1; }
 rec() { ls "$BGDIR"/*.json 2>/dev/null | while read -r f; do [ "$(jq -r .short_id "$f")" = "$1" ] && echo "$f"; done | head -1; }
 field() { local f; f=$(rec "$1"); [ -n "$f" ] && jq -r ".$2 // empty" "$f"; }
 agline() { timeout 20 "$BIN" agents </dev/null 2>&1 | head -200 | grep -m1 "ID: $1"; }

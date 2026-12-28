@@ -284,50 +284,27 @@ pub(crate) fn pick_session_interactive() -> Option<Uuid> {
     }
 }
 
-/// Handle --from-pr: restore the session previously tagged with the given PR identifier.
-/// `--from-pr` requires session persistence; exits 2 when --no-session-persistence is set,
-/// exit 2 on invalid identifiers, exit 1 when no session is tagged for the PR.
-pub(crate) async fn handle_from_pr(args: &Args) {
-    let raw = args.from_pr.as_deref().unwrap_or_default().to_string();
+/// REQ-040 恢復語義：`--from-pr <PR>` 找到會話後改寫為 `--resume <uuid>`，之後的流程與 `--resume` 相同。
+/// 命令列錯誤由 `check_session_options` 判定（結束碼 2，早於信任詢問）；找不到會話或紀錄 id 不是 UUID 結束碼 1。
+pub(crate) fn prepare_session_options(args: &mut Args) {
+    crate::workspace_trust::arg_errors::check_session_options(args);
+    let Some(raw) = args.from_pr.take() else { return };
     let canonical = match SessionStore::normalize_pr(&raw) {
         Ok(c) => c,
-        Err(_) => {
-            eprintln!("Error: invalid PR identifier '{}' (expected a PR number like 123, or a URL like https://github.com/<owner>/<repo>/pull/123)", raw);
+        Err(e) => {
+            eprintln!("Error: {e}");
             std::process::exit(2);
         }
     };
-    if args.no_session_persistence {
-        eprintln!("Error: --from-pr requires session persistence (--no-session-persistence is set)");
-        std::process::exit(2);
-    }
     let store = SessionStore::with_default_dir();
     match store.find_by_pr(&canonical) {
-        Ok(Some(record)) => {
-            let id = match Uuid::parse_str(&record.id) {
-                Ok(id) => id,
-                Err(e) => {
-                    eprintln!("Error: stored session id '{}' is not a valid UUID: {}", record.id, e);
-                    std::process::exit(1);
-                }
-            };
-            match store.load_or_create(id) {
-                Ok((rec, _created)) => {
-                    println!("Restored session: {}", rec.id);
-                    if args.print {
-                        let text = args.prompt.join(" ");
-                        let text = text.trim();
-                        if !text.is_empty() {
-                            println!("Print output: {}", text);
-                        }
-                    }
-                    std::process::exit(0);
-                }
-                Err(e) => {
-                    eprintln!("Error: {}", e);
-                    std::process::exit(1);
-                }
+        Ok(Some(record)) => match Uuid::parse_str(&record.id) {
+            Ok(id) => args.resume = Some(Some(id.to_string())),
+            Err(e) => {
+                eprintln!("Error: stored session id '{}' is not a valid UUID: {}", record.id, e);
+                std::process::exit(1);
             }
-        }
+        },
         Ok(None) => {
             eprintln!("Error: No session found for PR identifier: {}", raw);
             std::process::exit(1);
