@@ -300,12 +300,16 @@ impl HttpConnection {
                     )
                 }
             }
-            Failure::Status(code, body) if body.trim().is_empty() => {
-                anyhow!(with_outcome(format!("MCP server '{}' returned HTTP {code} for '{method}'", self.server), method))
-            }
+            // 4xx：伺服器拒絕了請求，不加「結果不明」（否則模型會誤以為工具可能已執行）。
+            // 5xx：伺服器可能已處理後才失敗，加上說明。
             Failure::Status(code, body) => {
-                let msg = format!("MCP server '{}' returned HTTP {code} for '{method}': {}", self.server, self.clean.server_text(&body));
-                anyhow!(with_outcome(msg, method))
+                let shown = if body.trim().is_empty() {
+                    String::new()
+                } else {
+                    format!(": {}", self.clean.server_text(&body))
+                };
+                let msg = format!("MCP server '{}' returned HTTP {code} for '{method}'{shown}", self.server);
+                anyhow!(if code >= 500 { with_outcome(msg, method) } else { msg })
             }
         }
     }

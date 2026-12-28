@@ -69,8 +69,10 @@ impl HttpConnection {
             let msg = format!("MCP server '{}' sent a response to '{method}' larger than 16 MB; the call was stopped.", self.server);
             return Err(Failure::Other(anyhow!(with_outcome(msg, method))));
         }
-        let value: Value = serde_json::from_slice(&captured.bytes)
-            .map_err(|_| Failure::Other(anyhow!("MCP server '{}' sent invalid JSON for '{method}'", self.server)))?;
+        let value: Value = serde_json::from_slice(&captured.bytes).map_err(|_| {
+            let msg = format!("MCP server '{}' sent invalid JSON for '{method}'.", self.server);
+            Failure::Other(anyhow!(with_outcome(msg, method)))
+        })?;
         // 整批都處理（通知與伺服器請求不能因為回應先到而漏掉）。
         let mut found = None;
         for frame in frames(value) {

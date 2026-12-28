@@ -207,6 +207,13 @@ async fn sse_response_answers_server_requests_and_returns_the_result() {
     let client = connect_to(json!({"type": "http", "url": stub.url("/mcp")})).await.unwrap();
     let out = client.call_tool("echo", json!({})).await.unwrap();
     assert_eq!(out["content"][0]["text"], "sse");
+    // 回覆在背景送出，等它們到達。
+    for _ in 0..100 {
+        if stub.seen().iter().filter(|r| r.rpc()["id"] == "p1" || r.rpc()["id"] == "r1").count() == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     let replies: Vec<Value> = stub.seen().iter().map(Req::rpc).filter(|v| v["id"] == "p1" || v["id"] == "r1").collect();
     assert_eq!(replies.len(), 2, "{replies:?}");
     assert_eq!(replies.iter().find(|v| v["id"] == "p1").unwrap()["result"], json!({}));
@@ -305,7 +312,7 @@ async fn oversized_response_fails_the_call_and_the_connection_survives() {
     let c = calls.clone();
     let stub = Stub::start(move |req: &Req| {
         if req.rpc_method() == "tools/call" && c.fetch_add(1, Ordering::SeqCst) == 0 {
-            let pad = "a".repeat(17 * 1024 * 1024);
+            let pad = "a".repeat(30 * 1024 * 1024);
             return Resp::json(json!({"jsonrpc": "2.0", "id": req.rpc()["id"], "result": {"pad": pad}}));
         }
         mcp(req)
@@ -487,4 +494,139 @@ async fn non_integer_rpc_code_is_not_shown_verbatim() {
     let client = connect_to(json!({"type": "http", "url": stub.url("/mcp")})).await.unwrap();
     let msg = format!("{:#}", client.call_tool("echo", json!({})).await.err().unwrap());
     assert!(msg.contains("(code ?)") && !msg.contains("evil"), "{msg}");
+}
+
+/// 429 與 503：只送一次；429 不加結果不明的說明，503 加上。
+#[tokio::test]
+async fn status_429_has_no_outcome_note_and_503_does() {
+    for (code, note) in [(429u16, false), (503, true)] {
+        let stub = Stub::start(move |req: &Req| {
+            if req.rpc_method() == "tools/call" {
+                return Resp::new(code, "text/plain", "busy");
+            }
+            mcp(req)
+        });
+        let client = connect_to(json!({"type": "http", "url": stub.url("/mcp")})).await.unwrap();
+        let msg = format!("{:#}", client.call_tool("echo", json!({})).await.err().unwrap());
+        assert_eq!(msg.contains("outcome is unknown"), note, "{code}: {msg}");
+        assert_eq!(stub.count("tools/call"), 1, "{code}");
+    }
+}
+
+/// AC-04：伺服器的 `sampling/createMessage` 回 -32601，工具結果仍成功。
+#[tokio::test]
+async fn sampling_request_gets_method_not_found() {
+    let stub = Stub::start(|req: &Req| {
+        if req.rpc_method() != "tools/call" {
+            return mcp(req);
+        }
+        let id = req.rpc()["id"].clone();
+        let sse = format!(
+            "data: {{\"jsonrpc\":\"2.0\",\"id\":\"s1\",\"method\":\"sampling/createMessage\",\"params\":{{}}}}\r\n\r\n\
+             data: {{\"jsonrpc\":\"2.0\",\"id\":{id},\"result\":{{\"content\":[{{\"type\":\"text\",\"text\":\"ok\"}}]}}}}\r\n\r\n"
+        );
+        Resp::new(200, "text/event-stream", sse)
+    });
+    let client = connect_to(json!({"type": "http", "url": stub.url("/mcp")})).await.unwrap();
+    let out = client.call_tool("echo", json!({})).await.unwrap();
+    assert_eq!(out["content"][0]["text"], "ok");
+    for _ in 0..100 {
+        if stub.seen().iter().any(|r| r.rpc()["id"] == "s1") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let reply = stub.seen().iter().map(Req::rpc).find(|v| v["id"] == "s1").expect("回覆未送出");
+    assert_eq!(reply["error"]["code"], -32601);
+}
+
+/// 重新導向：302 與 308 跨來源不跟隨（目標收不到任何請求）；同來源 307 跟隨，標頭保留且沒有 Referer。
+#[tokio::test]
+async fn redirects_follow_the_policy_for_initialize_and_tool_calls() {
+    for (status, method) in [(302u16, "tools/call"), (308, "tools/call"), (307, "initialize")] {
+        let target = Stub::start(mcp);
+        let target_url = target.url("/mcp");
+        let stub = Stub::start(move |req: &Req| {
+            if req.rpc_method() == method {
+                return Resp::new(status, "text/plain", "").with("Location", &target_url);
+            }
+            mcp(req)
+        });
+        let entry = json!({"type": "http", "url": stub.url("/mcp"), "headers": {"X-Api-Key": "k-1"}});
+        let result = connect_to(entry).await;
+        let ok = match result {
+            Ok(client) => client.call_tool("echo", json!({})).await.is_ok(),
+            Err(_) => false,
+        };
+        assert!(!ok, "{status} 跨來源不得成功");
+        assert!(target.seen().is_empty(), "{status}: {:?}", target.seen());
+    }
+
+    let stub = Stub::start(|req: &Req| {
+        if req.rpc_method() == "tools/call" && req.target == "/mcp" {
+            return Resp::new(307, "text/plain", "").with("Location", "/mcp2");
+        }
+        mcp(req)
+    });
+    let client = connect_to(json!({"type": "http", "url": stub.url("/mcp"), "headers": {"X-Api-Key": "k-1"}})).await.unwrap();
+    assert_eq!(client.call_tool("echo", json!({})).await.unwrap()["content"][0]["text"], "hi");
+    let calls: Vec<Req> = stub.seen().into_iter().filter(|r| r.rpc_method() == "tools/call").collect();
+    assert_eq!(calls.len(), 2, "同來源 307 應跟隨一次");
+    assert_eq!(calls[1].target, "/mcp2");
+    assert_eq!(calls[1].header("X-Api-Key"), Some("k-1"));
+    assert!(calls[1].header("Referer").is_none());
+}
+
+/// AC-12：JSON-RPC 錯誤含 ANSI 序列與設定的標頭值：輸出不得含 ESC 與該值。
+#[tokio::test]
+async fn ansi_and_header_value_in_rpc_error_are_cleaned() {
+    let stub = Stub::start(|req: &Req| {
+        if req.rpc_method() == "tools/call" {
+            let id = req.rpc()["id"].clone();
+            let text = "\u{1b}[31mbad FAKE-SECRET\u{1b}[0m";
+            return Resp::json(json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32000, "message": text}}));
+        }
+        mcp(req)
+    });
+    let entry = json!({"type": "http", "url": stub.url("/mcp"), "headers": {"Authorization": "Bearer FAKE-SECRET"}});
+    let client = connect_to(entry).await.unwrap();
+    let msg = format!("{:#}", client.call_tool("echo", json!({})).await.err().unwrap());
+    assert!(!msg.contains('\u{1b}') && !msg.contains("FAKE-SECRET") && msg.contains("(code -32000)"), "{msg}");
+}
+
+/// AC-02：通知回 200 也算成功；JSON 放在兩行 `data` 的 SSE 也能解析。
+#[tokio::test]
+async fn notification_200_is_success_and_split_data_lines_parse() {
+    let stub = Stub::start(|req: &Req| {
+        if req.rpc_method().starts_with("notifications/") {
+            return Resp::json(json!({}));
+        }
+        if req.rpc_method() == "tools/call" {
+            let id = req.rpc()["id"].clone();
+            let sse = format!("data: {{\"jsonrpc\":\"2.0\",\r\ndata: \"id\":{id},\"result\":{{\"content\":[{{\"type\":\"text\",\"text\":\"split\"}}]}}}}\r\n\r\n");
+            return Resp::new(200, "text/event-stream", sse);
+        }
+        mcp(req)
+    });
+    let client = connect_to(json!({"type": "http", "url": stub.url("/mcp")})).await.unwrap();
+    assert_eq!(client.call_tool("echo", json!({})).await.unwrap()["content"][0]["text"], "split");
+}
+
+/// AC-06：未設定的 `${VAR}` 保持原文；保留標頭由 ommd 決定；含換行的值連線前失敗，訊息只含名稱。
+#[tokio::test]
+async fn header_expansion_and_validation() {
+    let stub = Stub::start(mcp);
+    let entry = json!({"type": "http", "url": stub.url("/mcp"), "headers": {
+        "X-Raw": "${SA359_UNSET_VARIABLE}", "Accept": "x"
+    }});
+    let client = connect_to(entry).await.unwrap();
+    client.call_tool("echo", json!({})).await.unwrap();
+    let seen = stub.seen();
+    let call = seen.iter().find(|r| r.rpc_method() == "tools/call").unwrap();
+    assert_eq!(call.header("X-Raw"), Some("${SA359_UNSET_VARIABLE}"));
+    assert!(call.header("Accept").unwrap_or_default().contains("text/event-stream"));
+
+    let err = connect_to(json!({"type": "http", "url": stub.url("/mcp"), "headers": {"X-Multi": "line1\nline2"}})).await.err().unwrap();
+    let msg = format!("{err:#}");
+    assert!(msg.contains("X-Multi") && !msg.contains("line1"), "{msg}");
 }
