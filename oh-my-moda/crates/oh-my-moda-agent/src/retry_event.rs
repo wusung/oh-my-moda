@@ -46,7 +46,7 @@ pub(crate) async fn main_request<F: Future>(session: Option<String>, request: F)
 }
 
 /// 目前請求屬於主對話時回 session id。
-fn main_session() -> Option<String> {
+pub(crate) fn main_session() -> Option<String> {
     MAIN_SESSION.try_with(Clone::clone).ok().flatten()
 }
 

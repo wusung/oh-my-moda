@@ -286,7 +286,6 @@ impl Tool for AgentTool {
                 depth::MAX_NESTED_DEPTH
             ));
         }
-
         let prompt = args
             .get("prompt")
             .and_then(|v| v.as_str())
@@ -361,35 +360,16 @@ impl Tool for AgentTool {
                 })));
             }
 
-            // Execute the prompt to get the subagent's output. D-284：子代理在自己的執行單元內，EnterWorktree 只改寫它自己的目錄與狀態。
-            // D-293：深度 +1 的範圍包住整個子代理執行（錯誤與取消時自動還原）。
-            // 子代理 future 放堆上（Box::pin），避免每層巢狀 future 把狀態內嵌進 invoke() 的堆疊框。
-            // D-111：以 subagent_request 標記子代理執行，讓重試時送出 `tool_progress`（含 `subagent_retry`）；
+            // Execute the prompt to get the subagent's output. D-111：以 subagent_request
+            // 標記子代理執行，讓重試時送出 `tool_progress`（含 `subagent_retry`）；
             // 恢復後再送一則不含 `subagent_retry` 的 `tool_progress`（重試用盡時不送）。
-            let retry_ctx = crate::retry_event::SubagentRetryCtx {
-                parent_tool_use_id: parent_id.clone().unwrap_or_default(),
-                subagent_type: subagent_type.clone(),
-                agent_id: subagent_id.to_string(),
-                tool_use_id: format!("agent_{}", uuid::Uuid::new_v4()),
-                session_id: String::new(),
-                retried: Arc::new(AtomicBool::new(false)),
-            };
-            let run = Box::pin(crate::retry_event::subagent_request(
-                retry_ctx.clone(),
-                exec_agent.run(queued_prompt.to_string(), None),
-            ));
-            let agent_output = depth::scope_child(crate::tool::worktree_access::state::scope_unit(run)).await?;
-            // 子代理恢復（重試後成功）：送一則不含 `subagent_retry` 的 `tool_progress`，供消費端清除重試提示。
-            if retry_ctx.retried.load(Ordering::Relaxed) {
-                crate::retry_event::emit_subagent_recovered(&retry_ctx);
-            }
-
-            Ok(serde_json::json!({
-                "output": agent_output,
-                "subagent_id": subagent_id,
-                "agent_type": subagent_type,
-                "status": "completed"
-            }))
+            return self.run_subagent(
+                &mut exec_agent,
+                queued_prompt,
+                &parent_id,
+                &subagent_type,
+                &subagent_id,
+            ).await;
         } else {
             Err(Error::msg("Failed to create subagent"))
         }
@@ -413,3 +393,40 @@ impl Tool for AgentTool {
         }
     }
 }
+
+/// D-111：以 subagent_request 標記子代理執行，讓重試時送出 `tool_progress`（含 `subagent_retry`）；
+/// 恢復後再送一則不含 `subagent_retry` 的 `tool_progress`（重試用盡時不送）。
+impl AgentTool {
+    async fn run_subagent(
+        &self,
+        exec_agent: &mut Agent,
+        queued_prompt: &str,
+        parent_id: &Option<String>,
+        subagent_type: &str,
+        subagent_id: &uuid::Uuid,
+    ) -> anyhow::Result<serde_json::Value> {
+        let retry_ctx = crate::retry_event::SubagentRetryCtx {
+            parent_tool_use_id: parent_id.clone().unwrap_or_default(),
+            subagent_type: subagent_type.to_string(),
+            agent_id: subagent_id.to_string(),
+            tool_use_id: format!("agent_{}", uuid::Uuid::new_v4()),
+            session_id: String::new(),
+            retried: Arc::new(AtomicBool::new(false)),
+        };
+        let run = Box::pin(crate::retry_event::subagent_request(
+            retry_ctx.clone(),
+            exec_agent.run(queued_prompt.to_string(), None),
+        ));
+        let agent_output = depth::scope_child(crate::tool::worktree_access::state::scope_unit(run)).await?;
+        // 子代理完成：送一則不含 `subagent_retry` 的 `tool_progress`，讓消費端可歸屬子代理事件（D-111 AC-012-17）。
+        crate::retry_event::emit_subagent_recovered(&retry_ctx);
+
+        Ok(serde_json::json!({
+            "output": agent_output,
+            "subagent_id": subagent_id,
+            "agent_type": subagent_type,
+            "status": "completed"
+        }))
+    }
+}
+
