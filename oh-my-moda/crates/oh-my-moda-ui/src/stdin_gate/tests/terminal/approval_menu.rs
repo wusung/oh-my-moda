@@ -42,10 +42,11 @@ pub(super) fn answers_only_after_the_cursor() {
     *SCRIPT.lock().unwrap() =
         Some(Script { kb: Keyboard::attach(), early: "", answer: "", drawn: Vec::new(), absorbed: Vec::new() });
     set_icanon(false); // 底部區使用中的終端模式
-    let menu = Menu { question: "Proceed?".into(), options: ["Yes", "No"].map(String::from).to_vec(), back_tab: None };
+    // Shift+Tab 選第 2 項（FR-316-10）；詢問出現前送達的 ESC [ Z 只是草稿（early）。
+    let menu = Menu { question: "Proceed?".into(), options: ["Yes", "Accept", "No"].map(String::from).to_vec(), back_tab: Some(1) };
     // 每個 `early` 若被當成回答，結果都會與 `answer` 不同，或留下沒用到的按鍵。
-    for early in ["", "1", "2", "\r", "\x04"] {
-        for (answer, want) in [("\r", Some(0)), ("1", Some(0)), ("2", Some(1)), ("\x04", None)] {
+    for early in ["", "1", "2", "\r", "\x04", "\x1b[Z"] {
+        for (answer, want) in [("\r", Some(0)), ("1", Some(0)), ("2", Some(1)), ("\x1b[Z", Some(1)), ("\x04", None)] {
             with(|s| {
                 (s.early, s.answer) = (early, answer);
                 s.drawn.clear();

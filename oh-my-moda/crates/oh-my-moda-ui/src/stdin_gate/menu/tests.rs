@@ -50,14 +50,3 @@ fn back_tab_selects_its_item_only_when_present() {
     assert_eq!(asking.press(&host, b"\x1b[Z", 2, None).unwrap(), None);
     assert_eq!(asking.press(&host, b"1", 2, None).unwrap(), Some(0));
 }
-
-/// FR-316-20、FR-316-19：草稿中或草稿剛清空時，Shift+Tab 只是草稿，不是回答。
-#[test]
-fn back_tab_while_drafting_or_settling_is_not_an_answer() {
-    let host = dummy_host();
-    let mut drafting = Asking { cursor: 0, drafting: true, cleared: None };
-    assert_eq!(drafting.press(&host, b"\x1b[Z", 3, Some(1)).unwrap(), None);
-    let mut settling = Asking { cursor: 0, drafting: false, cleared: Some(std::time::Instant::now()) };
-    assert_eq!(settling.press(&host, b"\x1b[Z", 3, Some(1)).unwrap(), None);
-    let _ = take_pending_bytes();
-}
