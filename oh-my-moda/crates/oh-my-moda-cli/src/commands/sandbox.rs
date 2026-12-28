@@ -7,7 +7,7 @@
 use crate::*;
 use clap::Args;
 use oh_my_moda_agent::tool::sandbox::availability;
-use oh_my_moda_config::settings::sandbox::{SandboxFilesystem, SandboxSettings};
+use oh_my_moda_config::settings::sandbox::{CredentialsPreset, SandboxFilesystem, SandboxSettings};
 
 #[cfg(test)]
 mod tests;
@@ -16,10 +16,11 @@ mod tests;
 const SWITCH_UNSUPPORTED: &str = "error: ommd sandbox 無法切換工作階段的沙箱，也不會寫入設定檔；\
      請改設 settings（例如 ~/.ommd/settings.json）的 sandbox.enabled，再重新啟動 ommd";
 
-/// 目前的保護範圍（SA-336、SA-340 完成後更新）。
+/// 目前的保護範圍（SA-336 完成後更新）。
 const LIMITS: &str = "注意：檔案寫入由作業系統隔離；網路尚未隔離，只檢查命令文字，可以繞過。\n\
      能連到 docker.sock 等 Unix socket 的命令仍可繞過檔案限制。\n\
-     沙箱內仍讀得到 ~/.ssh、~/.aws 與 ommd 的憑證檔，除非加入 sandbox.filesystem.denyRead。\n\
+     預設隱藏 ~/.ssh、~/.aws 等憑證位置；重新開放用 sandbox.filesystem.allowRead，全部關閉用 sandbox.credentials.preset 設為 \"none\"。\n\
+     excludedCommands、Read 工具、hooks 與 MCP 伺服器仍讀得到這些檔案。\n\
      /tmp 不能直接寫，請用 $TMPDIR。";
 
 /// 載入 settings 並回傳其 sandbox 區段（與 doctor 子命令同樣唯讀載入，不改動檔案）。
@@ -53,6 +54,9 @@ pub(crate) struct SandboxStatus {
     pub(crate) allow_write: Vec<String>,
     pub(crate) deny_write: Vec<String>,
     pub(crate) deny_read: Vec<String>,
+    pub(crate) allow_read: Vec<String>,
+    /// 有效的 `credentials.preset`：`standard`／`none`；無效值顯示為 `standard`（不回顯原值）。
+    pub(crate) credentials_preset: &'static str,
     pub(crate) proxy: Option<String>,
     pub(crate) allowed_domains: Vec<String>,
     pub(crate) cert_masking_paths: Vec<std::path::PathBuf>,
@@ -68,6 +72,11 @@ pub(crate) fn sandbox_status(settings: &SandboxSettings) -> SandboxStatus {
         allow_write: settings.filesystem.allow_write.clone(),
         deny_write: settings.filesystem.deny_write.clone(),
         deny_read: settings.filesystem.deny_read.clone(),
+        allow_read: settings.filesystem.allow_read.clone(),
+        credentials_preset: match settings.credentials.preset {
+            Some(CredentialsPreset::Off) => "none",
+            _ => "standard",
+        },
         proxy: settings.network.proxy.clone(),
         allowed_domains: settings.network.allowed_domains.clone(),
         cert_masking_paths: settings.certificate_masking.paths.clone(),
@@ -162,6 +171,10 @@ pub(crate) fn run(args: SandboxArgs) {
     if !status.deny_read.is_empty() {
         println!("  filesystem.denyRead: {}", status.deny_read.join(", "));
     }
+    if !status.allow_read.is_empty() {
+        println!("  filesystem.allowRead: {}", status.allow_read.join(", "));
+    }
+    println!("  credentials.preset: {}", status.credentials_preset);
     if let Some(p) = &status.proxy {
         println!("  network.proxy: {p}");
     }

@@ -150,3 +150,82 @@ fn lock_is_not_active_when_sandbox_disabled() {
     let s = sandbox(None, &[("custom", custom), ("project", project)]);
     assert_eq!(s.excluded_commands, vec!["touch *".to_string()]);
 }
+
+#[test]
+fn allow_read_unions_across_layers() {
+    // SA-340：filesystem.allowRead 各層聯集（deep_merge 串接去重）。
+    let user = json!({"sandbox": {"filesystem": {"allowRead": ["~/.aws"]}}});
+    let project = json!({"sandbox": {"filesystem": {"allowRead": ["~/.gnupg"]}}});
+    let s = sandbox(None, &[("project", project), ("user", user)]);
+    assert_eq!(s.filesystem.allow_read, ["~/.aws", "~/.gnupg"]);
+}
+
+#[test]
+fn project_preset_is_ignored_and_user_preset_is_trusted() {
+    // SA-340：專案層的 credentials.preset 一律忽略；使用者層的值進入信任清單。
+    let user = json!({"sandbox": {"credentials": {"preset": "none"}}});
+    let project = json!({"sandbox": {"credentials": {"preset": "standard"}}});
+    let s = sandbox(None, &[("project", project), ("user", user)]);
+    assert_eq!(s.credentials.preset, Some(crate::settings::sandbox::CredentialsPreset::Off));
+    assert_eq!(s.trusted.preset, Some(crate::settings::sandbox::CredentialsPreset::Off));
+}
+
+#[test]
+fn project_allow_read_is_not_trusted_but_user_allow_read_is() {
+    // SA-340：信任清單只收使用者層與 --settings；專案層的 allowRead 不進入。
+    let user = json!({"sandbox": {"filesystem": {"allowRead": ["~/.aws"], "allowWrite": ["~/.aws"]}}});
+    let project = json!({"sandbox": {"filesystem": {"allowRead": ["~/.gnupg"], "allowWrite": ["~/.gnupg"]}}});
+    let s = sandbox(None, &[("project", project), ("user", user)]);
+    assert_eq!(s.trusted.allow_read, ["~/.aws"]);
+    assert_eq!(s.trusted.allow_write, ["~/.aws"]);
+}
+
+#[test]
+fn lock_strips_project_allow_read() {
+    // SA-340：FR-073-09 鎖定時專案層的 allowRead 一併移除。
+    let custom = json!({"sandbox": {"enabled": true, "allowUnsandboxedCommands": false}});
+    let project = json!({"sandbox": {"filesystem": {"allowRead": ["~/.aws"]}}});
+    let s = sandbox(None, &[("custom", custom), ("project", project)]);
+    assert!(s.filesystem.allow_read.is_empty());
+    assert!(s.trusted.allow_read.is_empty());
+}
+
+#[test]
+fn managed_only_fills_trusted_from_managed() {
+    // SA-340：只有 managed 層時，信任清單也由 managed 自己填入。
+    use crate::settings::sandbox::CredentialsPreset;
+    let obj = json!({"sandbox": {"filesystem": {"allowRead": ["~/.aws"]}, "credentials": {"preset": "none"}}});
+    let managed = Settings::from_obj(obj.as_object().unwrap().clone(), Path::new("managed.json")).settings;
+    let s = super::super::managed_only(&managed);
+    assert_eq!(s.sandbox.trusted.allow_read, ["~/.aws"]);
+    assert_eq!(s.sandbox.trusted.preset, Some(CredentialsPreset::Off));
+}
+
+#[test]
+fn invalid_preset_does_not_disable_sandbox() {
+    // SA-340：preset 型別錯誤或值無效時，整段 sandbox 仍生效，視為 standard。
+    use crate::settings::sandbox::CredentialsPreset;
+    for bad in [json!(5), json!("x"), json!(["none"])] {
+        let user = json!({"sandbox": {"enabled": true, "credentials": {"preset": bad}}});
+        let s = sandbox(None, &[("user", user)]);
+        assert!(s.enabled, "preset={bad}");
+        assert_eq!(s.trusted.preset, Some(CredentialsPreset::Invalid), "preset={bad}");
+    }
+}
+
+#[test]
+fn project_only_preset_is_not_trusted() {
+    // SA-340：只有專案層寫 preset 時，既不生效也不進信任清單。
+    let project = json!({"sandbox": {"credentials": {"preset": "none"}}});
+    let s = sandbox(None, &[("project", project)]);
+    assert_eq!(s.credentials.preset, None);
+    assert_eq!(s.trusted.preset, None);
+}
+
+#[test]
+fn failed_sandbox_section_contributes_no_trust() {
+    // SA-340：同段另一鍵型別錯誤、整段解析失敗時，allowRead 不進信任清單。
+    let user = json!({"sandbox": {"filesystem": {"allowRead": ["~/.aws"]}, "excludedCommands": 5}});
+    let s = sandbox(None, &[("user", user)]);
+    assert!(s.trusted.allow_read.is_empty());
+}
