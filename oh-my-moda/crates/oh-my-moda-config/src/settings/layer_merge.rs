@@ -452,8 +452,7 @@ fn merge_candidates(
         let mut parsed = Settings::from_obj(merged, &path);
         parsed.settings.model_origins = origins;
         parsed.settings.auto_mode = auto_mode;
-        parsed.settings.sandbox.trusted = trusted; // 專案層的 preset 已於合併前移除，與 merged 值一致
-        parsed.settings.sandbox_locked = sandbox_locked;
+        parsed.settings.sandbox.trusted = trusted; parsed.settings.sandbox_locked = sandbox_locked; // 專案層的 preset 已於合併前移除，與 merged 值一致；鎖定狀態見 FR-073-09
         (layer, path, parsed.settings, parsed.fallback)
     });
     (layer, fail_src, file_layers)
