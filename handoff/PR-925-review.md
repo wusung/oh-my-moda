@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-925-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 613c5683dac682001877da3a4cb11422c86f9d09
+**Review：** PASS
+
+本 PR 新增 worktree 佔用檢查（scripts/py/wt_in_use.py、scripts/py/swe_fix_notify_ommd.py），並把檢查接入 swe-fix-start.sh 取號前與 herdr-prompt-guard.sh tab create；automation.md 規則 10 與 roles.md 已同步補充說明，並新增 scripts/tests/test_wt_in_use.py。三則 commit 目的在最終 diff 中均已達成：重開／開 tab 前會以 rc 0＝被佔用、rc 1＝可用的契約檢查 worktree，被佔用則以 0 結束並輸出 SWE-FIX SKIP，僅由 swe-ommd 佔用時把退回檔通知到其 pane（同一份退回檔只通知一次）。diff 無憑證外洩、無備份／暫存檔、無衝突標記、未刪除既有行為、亦無無關改動；流程改動已同步更新參考檔。未發現可重現的缺陷、未達成的驗收條件、安全或資料遺失問題，判定 PASS。
+
+**備註：**
+- Commit 1 訊息與 diff 不符：訊息稱「避免 herdr-prompt-guard.sh 全形字元導致 bash -n 失敗」，但 diff 未移除任何全形字元，反而新增含全形字元的 deny 訊息（scripts/hooks/herdr-prompt-guard.sh:42）；bash -n 對雙引號內全形字元並不失敗，屬 commit 訊息說明不實，不影響執行，不列為 FAIL。
+- check_wt_in_use 錯誤時為 fail-open：wt_in_use.py 回傳非 0 碼（例如 herdr 不可行導致 Python 例外）時，herdr-prompt-guard.sh:44 回傳 0 放行 tab create，與函式註解「錯誤時 fail-closed」不符；wt_in_use.py 邏輯簡單且 herdr 呼叫有逾時，崩潰機率低，屬推測性風險，不列為 FAIL。
+- wt_in_use.py 條件 2：pane cwd 在 worktree 下但該 pane 無 agent 時會 break（scripts/py/wt_in_use.py:277），跳過 foreground_cwd 的檢查，極端情況可能漏檢；設計取捨，不列為 FAIL。

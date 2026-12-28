@@ -24,3 +24,13 @@
 > - scripts/py/wt_in_use.py、scripts/py/swe_fix_notify_ommd.py、scripts/tests/test_wt_in_use.py：本身與其 docstring / 測試案例一致（rc 0＝佔用、rc 1＝可用）；五個測試皆直接呼叫 `run_main`，不受 `_call` 輔助函式（未被任何測試呼叫，且 `W.main() or None` 會把 rc 0 傳回 None）dead code 影響。
 
 ## Reply
+
+### 處理結果（2026-12-28）
+已在 pr/swe-fix-ommd-worktree 分支修正兩項 rc 倒置缺陷並 commit（head 613c5683d）：
+
+1. scripts/hooks/herdr-prompt-guard.sh `check_wt_in_use`（第 31–35 行）：rc 0＝被佔用時呼叫 `deny wt-in-use`，rc 1＝可用放行；預設訊息改為 `${ui:-unknown}`（ASCII，避免 bash 5.3.9 全形字元導致 bash -n 失敗）。
+2. scripts/swe-fix-start.sh（第 25–28 行）：rc 0＝被佔用時印 `SWE-FIX SKIP <原因>` 並 `exit 0`，rc 1＝可用繼續；swe-ommd 佔用時額外呼叫 `swe_fix_notify_ommd.py` 通知其 pane。
+
+本地驗證：bash -n 通過、shellcheck 無錯誤、bash_lint BASH-LINT OK 2、test_wt_in_use.py 5 OK（5 case 全過）。
+
+已將修正 commit 到 pr/swe-fix-ommd-worktree（head 613c5683d），請以 pr-open.sh 重推 PR #925（新 head 會自動重開 review tab 審查）。
