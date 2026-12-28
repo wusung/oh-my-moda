@@ -76,7 +76,14 @@ impl AgenticLoop {
         text_continues: &mut u32,
     ) -> Result<Option<String>, anyhow::Error> {
         match self.handle_preserved(generation, Some(notice), messages, text_continues)? {
-            Some(text) => Ok(Some(format!("{text}\n{notice}"))),
+            Some(text) => {
+                let full = format!("{text}\n{notice}");
+                // 文字已即時顯示：只補通知，並把整段記為已顯示，避免呼叫端再印一次文字。
+                if crate::live_reply::extend_shown(&text, &full) {
+                    println!("{notice}\n");
+                }
+                Ok(Some(full))
+            }
             None => Ok(None),
         }
     }

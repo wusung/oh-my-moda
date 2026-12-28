@@ -87,6 +87,19 @@ pub fn take_shown(text: &str) -> bool {
     shown().take_if(|shown| shown == text).is_some()
 }
 
+/// `text` 已即時顯示時，改記為 `full` 已顯示並回傳 `true`；呼叫端負責印出多出的部分。
+pub(crate) fn extend_shown(text: &str, full: &str) -> bool {
+    let mut shown = shown();
+    let hit = shown.as_deref() == Some(text);
+    if hit {
+        *shown = Some(full.to_string());
+    }
+    hit
+}
+
+#[cfg(test)]
+mod tests;
+
 /// 持有期間不即時顯示：收尾摘要會放進錯誤訊息，不能先顯示一次。
 pub(crate) struct Muted(());
 

@@ -637,7 +637,6 @@ fn ac38_interactive_continue_assistant_role() {
     );
 }
 
-
 /// 紅線：PartialText 重送後，被放棄的文字不在下一個請求與 session 檔中（AC-168-34）。
 #[test]
 fn ac_redline_abandoned_text_not_in_next_request() {
