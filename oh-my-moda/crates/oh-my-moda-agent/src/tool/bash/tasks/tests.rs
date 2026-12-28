@@ -6,7 +6,8 @@ static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 fn make_entry(task_id: &str, status: Status) -> Entry {
     Entry {
         task_id: task_id.to_string(),
-        pgid: 1,
+        // 不存在的群組（超過 pid_max）。不可用 1：killpg(1) 會停掉使用者的所有行程（2026-12-28 事故）。
+        pgid: i32::MAX as u32,
         group_alive: true,
         command: format!("cmd {task_id}"),
         description: None,
@@ -86,4 +87,90 @@ fn remove_entry_releases_slot() {
     assert!(remove_entry("t1"));
     assert!(!super::entry("t1").is_some());
     assert!(!remove_entry("t1")); // 已不存在
+}
+
+#[tokio::test]
+async fn stop_subagent_tasks_only_stops_subagent() {
+    // T4：子代理結束時只停止其啟動的背景任務，主對話不受影響。
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    let subagent_id = Uuid::new_v4();
+    register(make_entry("main-task", Status::Running)); // Starter::Main
+    let mut sub = make_entry("sub-task", Status::Running);
+    sub.starter = Starter::Subagent(subagent_id);
+    register(sub);
+
+    stop_subagent_tasks(subagent_id).await;
+
+    // 主對話的任務不受影響，仍為 Running。
+    assert!(matches!(
+        super::entry("main-task").unwrap().status,
+        Status::Running
+    ));
+    // 子代理的任務被標記 Stopped，原因為 SubagentEnd。
+    let sub_entry = super::entry("sub-task").unwrap();
+    assert!(matches!(sub_entry.status, Status::Stopped));
+    assert_eq!(sub_entry.stop_reason, Some(StopReason::SubagentEnd));
+}
+
+#[tokio::test]
+async fn stop_all_stops_main_tasks() {
+    // T4 反向：stop_all 停止主對話的背景任務。
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    register(make_entry("main-task", Status::Running));
+
+    stop_all().await;
+
+    assert!(matches!(
+        super::entry("main-task").unwrap().status,
+        Status::Stopped
+    ));
+    assert_eq!(
+        super::entry("main-task").unwrap().stop_reason,
+        Some(StopReason::Leave)
+    );
+}
+
+#[test]
+fn stop_reason_output_limit_not_overwritten() {
+    // T7 停止原因：輸出超限先記 stop_reason，mark_stopped 不覆寫。
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    register(make_entry("t1", Status::Running));
+
+    mark_stopping("t1", StopReason::OutputLimit);
+    assert_eq!(
+        super::entry("t1").unwrap().stop_reason,
+        Some(StopReason::OutputLimit)
+    );
+
+    // 再送一個 Timeout，不應覆寫已有的 OutputLimit。
+    mark_stopped("t1", StopReason::Timeout);
+    assert_eq!(
+        super::entry("t1").unwrap().stop_reason,
+        Some(StopReason::OutputLimit)
+    );
+}
+
+#[test]
+fn group_alive_cleared_after_group_exits() {
+    // T2：shell 已結束後 group_alive 為 false，避免 stop_all 誤殺重用 pgid 的無關行程。
+    let _lock = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    register(make_entry("t1", Status::Running));
+    set_group_alive("t1", false);
+
+    let entry = super::entry("t1").unwrap();
+    assert!(!entry.group_alive);
+    // pgid 設為不存在的號碼，is_running 應為 false。
+    assert!(!proc_group::is_running(entry.pgid));
+}
+
+#[cfg(unix)]
+#[test]
+fn group_one_and_zero_are_never_signalled() {
+    // 訊號 0 只查詢：沒有防護時群組 1 會回報「存在」。
+    assert!(!proc_group::is_running(1));
+    assert!(!proc_group::is_running(0));
 }

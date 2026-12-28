@@ -30,6 +30,6 @@ pub(super) async fn finish(output_format: &str, answer: &str, make_result: &dyn 
     let _ = io::stdout().flush();
     // SA-191：等待 Starter::Main 的背景任務結束或到期，再離開（避免孤兒行程）。
     // 到期由 monitor_child 處理；等不到失敗路徑維持 exit(1)，由 atexit 兜底停止。
-    oh_my_moda_agent::tool::bash::tasks::wait_main_background_tasks().await;
+    tasks::wait_main_background_tasks().await;
     std::process::exit(if failure.is_some() { 1 } else { 0 });
 }

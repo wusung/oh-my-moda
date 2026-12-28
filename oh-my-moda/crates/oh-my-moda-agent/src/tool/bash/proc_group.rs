@@ -136,6 +136,10 @@ impl Drop for TreeGuard {
 
 #[cfg(unix)]
 fn signal_group(pgid: u32, sig: libc::c_int) -> bool {
+    // killpg(1) 等於 kill(-1)：會送給使用者的所有行程；0 是自己的群組。兩者都不送。
+    if pgid <= 1 {
+        return false;
+    }
     // SAFETY: killpg 只送訊號，不涉及記憶體；pgid 來自本程序剛 spawn 的子程序。
     unsafe { libc::killpg(pgid as libc::pid_t, sig) == 0 }
 }
