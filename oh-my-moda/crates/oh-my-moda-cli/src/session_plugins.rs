@@ -6,13 +6,12 @@
 //! - registry 不存在視為空；registry 壞檔、外掛未記錄路徑、目錄不見或載入失敗，
 //!   只印一行 stderr 警告並略過，不讓會話失敗（隱含載入，與 `--plugin-dir` 的 exit 1 不同）。
 //! - 呼叫端在 `--plugin-dir`／`--plugin-url` 載入之後才呼叫；技能名稱與已載入者
-//!   衝突的外掛整個略過，讓明確指定的外掛優先。
+//!   衝突時只略過該技能（[`Agent::load_plugin_from`] 內處理），其餘技能與 hook 照常載入。
 //! - `OMMD_DEBUG=1` 時每個載入成功的外掛印一行 `[debug]` 至 stderr。
 
 use crate::commands::plugin::state::{load_registry, PluginRegistry};
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_config::printable::printable;
-use std::path::Path;
 
 /// 會話啟動時載入 `~/.ommd/plugins/registry.json` 中已啟用的外掛。
 pub(crate) fn load_installed_plugins(agent: &mut Agent, safe_mode: bool, bare: bool) {
@@ -40,13 +39,7 @@ pub(crate) fn load_from_registry(agent: &mut Agent, reg: &PluginRegistry) -> Vec
             ));
             continue;
         };
-        if let Some(dup) = conflicting_skill(agent, path) {
-            warnings.push(format!(
-                "外掛 '{}' 的技能 '{dup}' 已由其他外掛載入，略過自動載入",
-                plugin.name
-            ));
-            continue;
-        }
+        // 技能同名只略過該技能（已載入者優先），其餘技能與 hook 照常載入（REQ-311 FR-311-03）。
         match agent.load_plugin_from(path, &plugin.name) {
             Ok(n) if debug => {
                 eprintln!("[debug] plugins: 已自動載入 '{}'（{n} 個元件，{}）", printable(&plugin.name), printable(path));
@@ -56,13 +49,6 @@ pub(crate) fn load_from_registry(agent: &mut Agent, reg: &PluginRegistry) -> Vec
         }
     }
     warnings
-}
-
-/// 外掛內任一技能名稱已在本會話載入時回傳該名稱；目錄無法解析時回傳 None（交由載入回報錯誤）。
-fn conflicting_skill(agent: &Agent, path: &str) -> Option<String> {
-    let skills = oh_my_moda_agent::plugin::discover_loadable(Path::new(path)).ok()?.skills;
-    let loaded = agent.skill_manager.list_loaded_skills();
-    skills.into_iter().map(|s| s.name).find(|name| loaded.contains(name))
 }
 
 #[cfg(test)]
