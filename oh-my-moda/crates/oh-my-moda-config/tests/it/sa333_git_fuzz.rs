@@ -115,7 +115,11 @@ fn every_git_combination_of_two_pieces_leaks_nothing() {
         runs.into_iter().flat_map(|run| run.join().unwrap()).collect()
     });
     println!("執行花費 {:?}，有問題 {} 個", started.elapsed(), found.len());
-    assert!(found.is_empty(), "{} 個判定為唯讀的命令有副作用或讀到 repo 內被 deny 的檔案：{:#?}", found.len(), &found[..found.len().min(20)]);
+    // 訊息要單行並以 `assertion` 開頭：quick_test 只保留含 assertion 的行（KEEP_RE），否則 GitHub 日誌看不到命令
+    if !found.is_empty() {
+        let shown: Vec<String> = found.iter().take(20).map(|s| s.replace('\n', " ")).collect();
+        panic!("assertion failed: {} 個判定為唯讀的命令有問題：{}", found.len(), shown.join(" | "));
+    }
 }
 
 /// 必須詢問的命令不得判定為唯讀（不論執行結果）。
@@ -138,7 +142,7 @@ fn known_writers_and_secret_readers_are_not_judged_read_only() {
         "git diff blobtag -- src/a.rs",
         "git grep x blobtag -- src",
     ] {
-        assert!(!lab.judge(command), "不應為唯讀：{command}");
+        assert!(!lab.judge(command), "assertion failed: 不應為唯讀：{command}");
     }
 }
 
