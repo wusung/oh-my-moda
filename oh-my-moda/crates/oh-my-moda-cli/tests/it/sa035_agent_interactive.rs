@@ -428,7 +428,7 @@ fn c_interactive_agent_model_no_default() {
 /// C：互動模式沒設模型 → 不結束（D-064：送訊息時才提示）。
 #[test]
 fn c_interactive_no_model_does_not_end() {
-    let (port, _bodies) = start_mock();
+    let (port, bodies) = start_mock();
     let url = format!("http://127.0.0.1:{port}");
     let env = mock_env(&url);
     let run = run_under_pty(
@@ -439,6 +439,11 @@ fn c_interactive_no_model_does_not_end() {
     );
     // 不設 OMMD_MODEL 時，互動模式應仍能啟動，送 /exit 後正常結束。
     assert_eq!(run.exit_code, 0, "output:\n{}", run.text);
+    // 送出訊息時才提示未設模型（D-064），且不送出模型請求。
+    assert!(run.text.contains("no model configured"), "應顯示未設模型提示:\n{}", run.text);
+    assert!(run.text.contains("Set a model with OMMD_MODEL"), "應顯示設定方式提示:\n{}", run.text);
+    let b = bodies.lock().unwrap();
+    assert_eq!(b.len(), 0, "未設模型不應送出請求: {b:#?}");
 }
 
 /// FR-035-09：互動模式啟動畫面顯示 `@<name>`。
