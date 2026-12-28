@@ -20,12 +20,17 @@ fn unrelated_400_does_not_match() {
 }
 
 #[test]
-fn http_error_uses_full_body_flag_beyond_snippet() {
-    let hints = crate::error::RetryHints { context_overflow: true, ..Default::default() };
+fn keyword_beyond_200_chars_is_detected_from_full_body() {
+    // 前 300 字無關，關鍵字在第 300 字之後；snippet 只留前 200 字。
+    let body = format!("{}{}", "x".repeat(300), "litellm.ContextWindowExceededError: maximum context");
+    let snippet: String = body.chars().take(200).collect();
+    assert!(!is_overflow_text(&snippet));
+    let hints = crate::error::RetryHints::parse(&reqwest::header::HeaderMap::new(), &body);
+    assert!(hints.context_overflow);
     let err: anyhow::Error = HttpStatusError {
         host: "h".into(),
         status: 400,
-        snippet: "x".repeat(200),
+        snippet,
         hints,
         detail: Default::default(),
     }

@@ -1,7 +1,7 @@
 use super::*;
-use oh_my_moda_model::traits::Generation;
+use oh_my_moda_model::traits::{Generation, Usage};
 
-fn gen(text: &str) -> Generation {
+fn reply(text: &str) -> Generation {
     Generation { thinking: Vec::new(), usage: None, text: text.to_string(), tool_calls: Vec::new() }
 }
 
@@ -22,17 +22,60 @@ fn extract_takes_first_open_to_last_close() {
 }
 
 #[test]
-fn analysis_is_removed() {
+fn leading_analysis_is_removed_only_at_start() {
     assert_eq!(strip_analysis("<analysis>think</analysis>plain"), "plain");
-    assert_eq!(strip_analysis("a<analysis>open"), "a");
+    // 中間出現的 analysis 字樣不動（摘要本文可能引用它）。
+    assert_eq!(strip_analysis("<summary>mention <analysis>x</analysis></summary>"), "<summary>mention <analysis>x</analysis></summary>");
+}
+
+#[test]
+fn summary_mention_inside_analysis_does_not_win() {
+    // 分析段提到 <summary>，正式摘要在後面：只取正式摘要。
+    let body = strip_analysis("<analysis>I will write <summary>draft</analysis><summary>FINAL</summary>");
+    assert_eq!(extract_summary(&body).as_deref(), Some("FINAL"));
+}
+
+#[test]
+fn unclosed_analysis_still_yields_later_summary() {
+    let text = "<analysis>no close <summary>S</summary>";
+    assert_eq!(extract_summary(&strip_analysis(text)).as_deref(), Some("S"));
+}
+
+#[test]
+fn truncated_summary_uses_text_after_open_tag() {
+    let body = strip_analysis("<analysis>a</analysis><summary>cut off here");
+    assert_eq!(extract_summary(&body), None);
+    assert_eq!(unclosed_summary_tail(&body).as_deref(), Some("cut off here"));
 }
 
 #[test]
 fn drop_oldest_turn_cuts_at_second_user() {
     let e = vec![user("u1"), assistant("a1"), user("u2"), assistant("a2")];
-    assert_eq!(drop_oldest_turn(&e), Some(2));
+    assert_eq!(drop_oldest_turn(&e), Some(0..2));
     assert_eq!(drop_oldest_turn(&e[2..]), None);
     assert_eq!(drop_oldest_turn(&[]), None);
+}
+
+#[test]
+fn drop_keeps_leading_summary_on_second_compaction() {
+    let e = vec![
+        HistoryEntry::Injected { text: "SUMMARY".into() },
+        user("u1"), assistant("a1"), user("u2"), assistant("a2"),
+    ];
+    assert_eq!(drop_oldest_turn(&e), Some(1..3));
+    assert_eq!(drop_oldest_turn(&[HistoryEntry::Injected { text: "S".into() }, user("u1")]), None);
+}
+
+#[test]
+fn usage_sums_across_format_retry() {
+    let u = |n| Usage { input_tokens: n, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 1, api_duration_ms: 0, stop_reason: None };
+    let mut first = reply("no tags here");
+    first.usage = Some(u(10));
+    let mut second = reply("<summary>S</summary>");
+    second.usage = Some(u(20));
+    let mut req = Scripted { replies: vec![Ok(first), Ok(second)], seen: Vec::new() };
+    let out = summarize(vec![user("u1")], None, &mut req).await.unwrap();
+    assert_eq!(out.usage.map(|x| x.input_tokens), Some(30));
 }
 
 #[test]
@@ -70,7 +113,7 @@ fn overflow() -> anyhow::Error {
 #[tokio::test]
 async fn overflow_drops_oldest_turns_and_shrinks_each_time() {
     let entries = vec![user("u1"), assistant("a1"), user("u2"), assistant("a2"), user("u3"), assistant("a3")];
-    let mut req = Scripted { replies: vec![Err(overflow()), Err(overflow()), Ok(gen("<summary>S</summary>"))], seen: Vec::new() };
+    let mut req = Scripted { replies: vec![Err(overflow()), Err(overflow()), Ok(reply("<summary>S</summary>"))], seen: Vec::new() };
     let out = summarize(entries, None, &mut req).await.unwrap();
     assert_eq!(out.text, "S");
     assert_eq!(req.seen, vec![6, 4, 2]);
@@ -93,8 +136,16 @@ async fn single_turn_overflow_cannot_reduce_without_retry() {
 }
 
 #[tokio::test]
+async fn unclosed_summary_retries_then_keeps_tail_without_tags() {
+    let mut req = Scripted { replies: vec![Ok(reply("<summary>cut")), Ok(reply("<summary>cut again"))], seen: Vec::new() };
+    let out = summarize(vec![user("u1")], None, &mut req).await.unwrap();
+    assert_eq!(out.text, "cut again");
+    assert_eq!(req.seen.len(), 2);
+}
+
+#[tokio::test]
 async fn missing_summary_retries_once_then_uses_full_text() {
-    let mut req = Scripted { replies: vec![Ok(gen("<analysis>x</analysis>plain")), Ok(gen("still plain"))], seen: Vec::new() };
+    let mut req = Scripted { replies: vec![Ok(reply("<analysis>x</analysis>plain")), Ok(reply("still plain"))], seen: Vec::new() };
     let out = summarize(vec![user("u1")], None, &mut req).await.unwrap();
     assert_eq!(out.text, "still plain");
     assert_eq!(req.seen.len(), 2);
@@ -102,10 +153,10 @@ async fn missing_summary_retries_once_then_uses_full_text() {
 
 #[tokio::test]
 async fn empty_or_tool_only_reply_fails_without_retry() {
-    let mut req = Scripted { replies: vec![Ok(gen("   "))], seen: Vec::new() };
+    let mut req = Scripted { replies: vec![Ok(reply("   "))], seen: Vec::new() };
     assert!(matches!(summarize(vec![user("u1")], None, &mut req).await, Err(CompactError::Failed(_))));
     assert_eq!(req.seen.len(), 1);
-    let mut tool_only = gen("");
+    let mut tool_only = reply("");
     tool_only.tool_calls.push(oh_my_moda_model::traits::ToolCall { id: "1".into(), name: "Bash".into(), args: serde_json::json!({}) });
     let mut req = Scripted { replies: vec![Ok(tool_only)], seen: Vec::new() };
     let err = summarize(vec![user("u1")], None, &mut req).await.unwrap_err();

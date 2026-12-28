@@ -52,7 +52,7 @@ pub struct RetryHints {
 }
 
 impl RetryHints {
-    fn parse(headers: &HeaderMap, body: &str) -> Self {
+    pub(crate) fn parse(headers: &HeaderMap, body: &str) -> Self {
         let header = |name: &str| headers.get(name).and_then(|v| v.to_str().ok()).map(str::trim);
         let json: Value = serde_json::from_str(body).unwrap_or_default();
         let field = |pointer: &str| json.pointer(pointer).and_then(Value::as_str).map(str::to_string);

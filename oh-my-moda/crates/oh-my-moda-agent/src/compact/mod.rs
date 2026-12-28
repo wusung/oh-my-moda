@@ -8,7 +8,7 @@ mod response;
 mod shrink;
 
 pub use prompt::{continuation_text, summary_request};
-pub use response::{extract_summary, strip_analysis};
+pub use response::{extract_summary, is_unclosed_analysis, strip_analysis, unclosed_summary_tail};
 pub use shrink::drop_oldest_turn;
 
 use crate::history::HistoryEntry;
@@ -59,6 +59,7 @@ pub trait SummaryRequest {
 }
 
 /// 對 `entries` 產生摘要。超限時丟最舊回合後重送；回覆格式不符時重試一次後採用全文。
+/// 用量為所有成功回應的加總（含格式重試）。
 pub async fn summarize<R: SummaryRequest>(
     mut entries: Vec<HistoryEntry>,
     instructions: Option<&str>,
@@ -70,13 +71,14 @@ pub async fn summarize<R: SummaryRequest>(
     let prompt = summary_request(instructions);
     let mut overflow_rounds = 0usize;
     let mut format_retry_used = false;
+    let mut usage: Option<Usage> = None;
     loop {
         let generation = match req.request(&entries, &prompt).await {
             Ok(g) => g,
             Err(e) if oh_my_moda_model::context_overflow::is_overflow(&e) => {
                 match drop_oldest_turn(&entries) {
-                    Some(n) if overflow_rounds + 1 < MAX_SUMMARY_REQUESTS => {
-                        entries.drain(..n);
+                    Some(range) if overflow_rounds + 1 < MAX_SUMMARY_REQUESTS => {
+                        entries.drain(range);
                         overflow_rounds += 1;
                         continue;
                     }
@@ -85,6 +87,7 @@ pub async fn summarize<R: SummaryRequest>(
             }
             Err(e) => return Err(CompactError::Failed(e.to_string())),
         };
+        usage = add_usage(usage, generation.usage);
         let body = strip_analysis(&generation.text);
         if body.trim().is_empty() {
             let reason = if generation.tool_calls.is_empty() {
@@ -94,17 +97,38 @@ pub async fn summarize<R: SummaryRequest>(
             };
             return Err(CompactError::Failed(reason.to_string()));
         }
-        match extract_summary(&generation.text) {
-            Some(text) if !text.trim().is_empty() => {
-                return Ok(Summary { text, usage: generation.usage });
-            }
+        match extract_summary(&body) {
+            Some(text) if !text.trim().is_empty() => return Ok(Summary { text, usage }),
             Some(_) => return Err(CompactError::Failed("model returned an empty summary".to_string())),
             None if !format_retry_used => {
                 format_retry_used = true;
                 continue;
             }
-            None => return Ok(Summary { text: body.trim().to_string(), usage: generation.usage }),
+            None => {
+                // 仍沒有配對的 summary：截斷的 summary 取其後文字；純分析不算摘要。
+                if is_unclosed_analysis(&generation.text) {
+                    return Err(CompactError::Failed("model returned an empty response".to_string()));
+                }
+                let text = unclosed_summary_tail(&body).unwrap_or_else(|| body.trim().to_string());
+                return Ok(Summary { text, usage });
+            }
         }
+    }
+}
+
+/// 兩次回應的用量加總；`None` 表示沒有用量資料。
+pub fn add_usage(a: Option<Usage>, b: Option<Usage>) -> Option<Usage> {
+    match (a, b) {
+        (None, None) => None,
+        (Some(x), None) | (None, Some(x)) => Some(x),
+        (Some(x), Some(y)) => Some(Usage {
+            input_tokens: x.input_tokens + y.input_tokens,
+            cache_creation_input_tokens: x.cache_creation_input_tokens + y.cache_creation_input_tokens,
+            cache_read_input_tokens: x.cache_read_input_tokens + y.cache_read_input_tokens,
+            output_tokens: x.output_tokens + y.output_tokens,
+            api_duration_ms: x.api_duration_ms + y.api_duration_ms,
+            stop_reason: y.stop_reason,
+        }),
     }
 }
 
