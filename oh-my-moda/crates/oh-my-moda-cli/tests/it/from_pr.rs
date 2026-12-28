@@ -27,11 +27,8 @@ fn from_pr_restores_tagged_session() {
         .args(["--from-pr", "123", "--print", "test"])
         .assert()
         .success()
-        .stdout(predicate::str::contains(format!(
-            "Restored session: {}",
-            uuid
-        )))
-        .stdout(predicate::str::contains("Print output: test"));
+        .stderr(predicate::str::contains(format!("Session: {} (loaded)", uuid)))
+        .stdout(predicate::str::contains("Print output").not());
 }
 
 // SA-040-b: tag with a URL, query with the bare number (cross-format normalization).
@@ -57,10 +54,7 @@ fn from_pr_number_query_matches_url_tag() {
         .args(["--from-pr", "123", "--print", "test"])
         .assert()
         .success()
-        .stdout(predicate::str::contains(format!(
-            "Restored session: {}",
-            uuid
-        )));
+        .stderr(predicate::str::contains(format!("Session: {} (loaded)", uuid)));
 }
 
 // SA-040-c: tag with the bare number, query with the URL (reverse cross-format).
@@ -83,10 +77,7 @@ fn from_pr_url_query_matches_number_tag() {
         ])
         .assert()
         .success()
-        .stdout(predicate::str::contains(format!(
-            "Restored session: {}",
-            uuid
-        )));
+        .stderr(predicate::str::contains(format!("Session: {} (loaded)", uuid)));
 }
 
 // SA-040-d: empty store -> exit 1, explicit "No session found" message (magic values are gone).
@@ -164,8 +155,5 @@ fn from_pr_restores_most_recently_used() {
         .args(["--from-pr", "123", "--print", "test"])
         .assert()
         .success()
-        .stdout(predicate::str::contains(format!(
-            "Restored session: {}",
-            newer
-        )));
+        .stderr(predicate::str::contains(format!("Session: {} (loaded)", newer)));
 }
