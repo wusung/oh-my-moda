@@ -12,6 +12,7 @@ use oh_my_moda_cli::welcome;
 mod auto_recap;
 mod background_review;
 mod bar_input;
+mod compact_command;
 mod goal_command;
 mod goal_loop;
 mod queued;
@@ -394,6 +395,9 @@ async fn handle_input_line(
     }
     if input == "/autocompact" || input.starts_with("/autocompact ") {
         return commands::autocompact::handle(input, agent);
+    }
+    if input == "/compact" || input.starts_with("/compact ") {
+        return compact_command::command(input, agent, active_session).await;
     }
 
     if usage_view::command(input, slash_handler, agent).await { return true; } // REQ-081

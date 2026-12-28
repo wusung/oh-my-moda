@@ -20,8 +20,8 @@
 use oh_my_moda_model::thinking::ThinkingBlock;
 use oh_my_moda_model::traits::{Generation, Usage};
 use serde::{Deserialize, Serialize};
-use std::fs::{self, OpenOptions};
-use std::io::{self, BufRead, BufReader, Write};
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex};
@@ -30,6 +30,8 @@ pub mod assistant_text;
 pub mod live_turn;
 mod compaction;
 mod repair;
+
+pub use compaction::{ActiveHistory, CompactionState, boundary_line, copy_conversation_lines, read_active_history};
 pub mod session_record;
 
 /// Prefix used to tag the truncation marker message so
@@ -231,6 +233,21 @@ pub fn truncate_to_budget(entries: &[HistoryEntry], budget: u64) -> TruncationOu
     }
 }
 
+/// 同 [`truncate_to_budget`]，但開頭 `pinned` 筆（先前壓縮的摘要）一律保留，其大小計入預算（REQ-310 裁決 6）。
+pub fn truncate_to_budget_pinned(entries: &[HistoryEntry], pinned: usize, budget: u64) -> TruncationOutcome {
+    let pinned = pinned.min(entries.len());
+    let pinned_tokens: u64 = entries[..pinned].iter().map(entry_tokens).sum();
+    let rest = truncate_to_budget(&entries[pinned..], budget.saturating_sub(pinned_tokens));
+    let mut kept = entries[..pinned].to_vec();
+    kept.extend(rest.kept);
+    TruncationOutcome {
+        kept,
+        dropped_messages: rest.dropped_messages,
+        dropped_tokens: rest.dropped_tokens,
+        truncated: rest.truncated,
+    }
+}
+
 /// Resolve the injection budget from the environment.
 ///
 /// `OMMD_HISTORY_BUDGET` (legacy `OMD_HISTORY_BUDGET` honored with a warning):
@@ -284,6 +301,8 @@ pub struct HistoryRecorder {
     live: Arc<Mutex<live_turn::LiveTurn>>,
     /// 最近一次壓縮時的紀錄筆數（D-243）。
     compacted_at: Arc<AtomicUsize>,
+    /// 目前有效的壓縮（摘要、起點、用量）；沒有壓縮時為預設值（REQ-310 裁決 6）。
+    compaction: Arc<Mutex<CompactionState>>,
     file_ok: bool,
     record_keeper: Option<session_record::RecordKeeper>,
 }
@@ -302,6 +321,7 @@ impl HistoryRecorder {
             entries: Arc::new(Mutex::new(repair::fill_missing_results(initial))),
             live: Arc::default(),
             compacted_at: Arc::default(),
+            compaction: Arc::default(),
             file_ok,
             record_keeper: None,
         }
@@ -321,13 +341,26 @@ impl HistoryRecorder {
         if let Some(keeper) = &self.record_keeper {
             keeper.ensure();
         }
-        if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&self.path) {
-            let _ = writeln!(f, "{line}");
+        let _ = compaction::append_payload(&self.path, &format!("{line}\n"));
+    }
+
+    /// 送給模型的歷史：有壓縮時為 `[摘要] + 有效起點之後的原文`，否則與 `full_snapshot` 相同。
+    pub fn snapshot(&self) -> Vec<HistoryEntry> {
+        let entries = self.full_snapshot();
+        let state = self.compaction.lock().map(|g| g.clone()).unwrap_or_default();
+        match state.summary {
+            Some(text) => {
+                let mut out = Vec::with_capacity(entries.len().saturating_sub(state.start) + 1);
+                out.push(HistoryEntry::Injected { text });
+                out.extend(entries.into_iter().skip(state.start));
+                out
+            }
+            None => entries,
         }
     }
 
-    /// Snapshot of all recorded entries (original + appended).
-    pub fn snapshot(&self) -> Vec<HistoryEntry> {
+    /// 全部原文（壓縮後仍保留；統計、累計花費、`/copy` 使用）。
+    pub fn full_snapshot(&self) -> Vec<HistoryEntry> {
         self.entries.lock().map(|g| g.clone()).unwrap_or_default()
     }
 
@@ -381,16 +414,21 @@ impl HistoryRecorder {
     }
 }
 
-/// Read a history JSONL file. Missing file → empty history. Corrupt lines
-/// are skipped (best effort).
-pub fn read_history(path: &Path) -> io::Result<Vec<HistoryEntry>> {
+/// 會話檔逐行（位元組切分，不合法的 UTF-8 轉成替代字元，不讓半個中文字害整份紀錄讀不到）。
+/// 檔案不存在 → 空。
+pub(crate) fn read_lines_lossy(path: &Path) -> io::Result<Vec<String>> {
     if !path.exists() {
         return Ok(Vec::new());
     }
-    let f = fs::File::open(path)?;
+    let bytes = fs::read(path)?;
+    Ok(bytes.split(|b| *b == b'\n').map(|l| String::from_utf8_lossy(l).into_owned()).collect())
+}
+
+/// Read a history JSONL file. Missing file → empty history. Corrupt lines
+/// are skipped (best effort).
+pub fn read_history(path: &Path) -> io::Result<Vec<HistoryEntry>> {
     let mut out = Vec::new();
-    for line in BufReader::new(f).lines() {
-        let line = line?;
+    for line in read_lines_lossy(path)? {
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;

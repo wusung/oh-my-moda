@@ -47,7 +47,7 @@ fn assistant_texts(entries: &[HistoryEntry]) -> Vec<String> {
 /// 讀取 agent 目前 session 的助手回應清單。
 fn assistant_responses(agent: &Agent) -> Vec<String> {
     let Some(recorder) = &agent.history_recorder else { return Vec::new() };
-    assistant_texts(&recorder.snapshot())
+    assistant_texts(&recorder.full_snapshot())
 }
 
 /// 解析 `/copy [N]` 的 N；缺省為 1；N 必須 ≥ 1。
