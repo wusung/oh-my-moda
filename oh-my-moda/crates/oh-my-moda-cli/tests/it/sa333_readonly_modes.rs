@@ -70,7 +70,8 @@ fn ac_304_10_accept_edits_does_not_approve_git_internals() {
     let run = control.print(&[], actions(&control.at("work/a.txt")));
     for i in 0..5 {
         let (text, is_error) = run.result(i);
-        assert!(!is_error, "對照：工作目錄內的第 {i} 個動作應成功：{text}");
+        // 訊息單行並以 assertion 開頭：quick_test 只保留含 assertion 的行
+        assert!(!is_error, "assertion failed: 對照：工作目錄內的第 {i} 個動作應成功：{}", text.replace('\n', " "));
     }
     // 實驗：`.git/config` 的同樣動作必須是權限拒絕，不能是其他錯誤
     let env = repo_env(json!({"defaultMode": "acceptEdits"}));
@@ -79,7 +80,9 @@ fn ac_304_10_accept_edits_does_not_approve_git_internals() {
     let run = env.print(&[], actions(&config));
     for i in 1..5 {
         let (text, is_error) = run.result(i);
-        assert!(is_error && text.contains("permission denied"), "acceptEdits 不應自動核准 .git 內的第 {i} 個動作，且應為權限拒絕：{text}");
+        // 拒絕的文字：沒有核准工具時是 `… The action was NOT performed; …`；有 deny 時是 `permission denied`
+        let denied = text.contains("permission denied") || text.contains("NOT performed");
+        assert!(is_error && denied, "assertion failed: acceptEdits 不應自動核准 .git 內的第 {i} 個動作：{}", text.replace('\n', " "));
     }
     assert_eq!(std::fs::read_to_string(&config).unwrap(), "[core]\n", ".git/config 被改動");
 }
@@ -95,7 +98,7 @@ fn ac_304_12_auto_mode_git_status_skips_the_classifier() {
     // 對照：同一個設定下的寫入命令要經過分類器，請求數必須多於 2；否則上面的 2 只是分類器連到別處
     let control = repo_env(json!({"defaultMode": "auto"}));
     let run = control.print(&[], vec![bash_call("git commit --allow-empty -m x")]);
-    assert!(run.requests.len() > 2, "對照：git commit 應經過分類器；請求數：{}", run.requests.len());
+    assert!(run.requests.len() > 2, "assertion failed: 對照：git commit 應經過分類器；請求數：{}", run.requests.len());
 }
 
 /// FR-304-13：未設定時，前景與背景的 Bash 子程序 `GIT_OPTIONAL_LOCKS` 都是 `0`。

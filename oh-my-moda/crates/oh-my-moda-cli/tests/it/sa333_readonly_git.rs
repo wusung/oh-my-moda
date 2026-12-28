@@ -130,4 +130,3 @@ fn repo_commits(env: &Env) -> String {
         .expect("git 可以執行");
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
-
