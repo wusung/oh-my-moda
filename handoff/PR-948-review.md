@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-948-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** e393da919f828894f38200b2a171e945553e5eae
+**Review：** PASS
+
+SA-348 batch 1b：外掛附的 hook（PreToolUse／Stop／Interrupt）現在會執行，與設定檔 hook 共用同一套執行端（`oh-my-moda-hooks` 的 `Hooks`）。所有裁決 1～13 與驗收 E1～E13 均有對應實作與測試。`sa348_` 整組在 head `e393da919` 全通過（53 passed、0 failed、0 SKIPPED，log 已檢查），`d201_` 既有測試已改寫為反映外掛 hook 現在會執行。
+
+未做項目已在 PR 說明聲明：批次 4（FR-311-14）、`/reload-plugins`、managed 強制啟用外掛（裁決 14），非本單缺陷。
+
+未發現可重現的正確性缺陷、未達成的驗收條件、安全或資料遺失問題，或會讓流程腳本讀錯的文件內容。

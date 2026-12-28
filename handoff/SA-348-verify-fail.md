@@ -22,3 +22,21 @@
 2. 在上述兩個測試的輸入旁各加一行註解，寫明完整的清單內容是 `{"hooks":{"hooks":{"Stop":[]}}}`，避免再被誤讀。
 
 改完 commit，GitHub 跑 `test oh-my-moda-cli sa348_` 與 `test oh-my-moda-agent --lib hooks::check`，都 QUICK PASS 後以 `task_pr.py open SA-348` 重推。PR 說明要寫：前次 review 的理由不成立（附上面兩點依據），以及刪除該測試的原因。
+
+## 重驗：PR #948 CI FAIL（run 52404226042）（head e393da919f828894f38200b2a171e945553e5eae）
+**來源：** 任務分支 `SA-348-swe-20262577` 的 PR #948 CI FAIL（run 52404226042）（head e393da919f828894f38200b2a171e945553e5eae），PR https://github.com/wusung/oh-my-moda/pull/948
+**失敗項目**：CI FAIL（run 52404226042）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 1 sa134_plugin_install_git::https_and_ssh_install_with_json run=52404226042 base=52398438442
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-348` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+### lead 裁決（2026-12-29）：PR #948 只差一個既有測試沒更新，產品碼不用改
+
+- **原因：** `plugin install --json` 依裁決 10 多輸出 `hooks` 欄位（實際結尾為 `"commandFailed":false,"hooks":{}}`），`crates/oh-my-moda-cli/tests/it/sa134_plugin_install_git.rs:113` 仍以整段字串比對舊的結尾 `"commandFailed":false}`。
+- **修法：** 期待字串補上 `,"hooks":{}`，仍比對整段，不要改成只比對前半段。
+- **一起檢查：** `rg -n 'commandPrinted|plugin install.*--json' oh-my-moda/crates/*/tests oh-my-moda/tests/acceptance`，其他整段比對處一併更新；驗收腳本只在 Reply 列出，不要修改。`docs/usage.md` 說明 `--json` 欄位處（約第 596、3910 行）若沒有 `hooks`，補一句並標「v0.12.0 起」。
+- **測試：** 依序跑 `test oh-my-moda-cli sa134_`、`test oh-my-moda-cli d201_`、`test oh-my-moda-cli d177_`、`test oh-my-moda-cli plugin`，全部通過後以 `task_pr.py open SA-348` 更新 PR。同一分支一次只跑一組。
