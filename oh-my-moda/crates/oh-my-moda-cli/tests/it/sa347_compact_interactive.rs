@@ -194,6 +194,11 @@ fn signal_masks(pid: u32) -> (String, String) {
     (field("SigIgn:"), field("SigCgt:"))
 }
 
+/// 等會話檔含 `needle`（寫入完成後才離開測試區塊，避免行程結束時紀錄寫到一半）。
+fn wait_file_contains(env: &Env, needle: &str) {
+    wait_until(needle, || env.messages_file().is_some_and(|f| std::fs::read_to_string(f).unwrap_or_default().contains(needle)));
+}
+
 fn type_line(master: &mut File, line: &str) {
     master.write_all(format!("{line}\n").as_bytes()).unwrap();
 }
@@ -280,9 +285,11 @@ fn sigint_disposition_is_unchanged_by_compaction() {
         let (_child, out, mut master) = env.spawn();
         type_line(&mut master, "first-turn-question");
         wait_screen(&out, "A1");
+        wait_file_contains(&env, "A1");
     }
-    // 第二個行程以 --resume 啟動，尚無任何回合時取基準。
+    // 第二個行程以 --resume 啟動，等到出現輸入提示且尚無任何回合時取基準。
     let (mut child, out, mut master) = env.spawn_with(&["--resume", SESSION], None, &[]);
+    wait_screen(&out, "❯ ");
     let before = signal_masks(child.id());
     type_line(&mut master, "/compact");
     wait_screen(&out, "Compacted");
@@ -335,12 +342,15 @@ fn resume_after_compaction_sends_summary_and_not_the_first_turn() {
         let (_child, out, mut master) = env.spawn();
         type_line(&mut master, "first-turn-question");
         wait_screen(&out, "A1");
+        wait_file_contains(&env, "A1");
         type_line(&mut master, "/compact");
         wait_screen(&out, "Compacted");
+        wait_file_contains(&env, "compact_summary");
     }
     let (_child, out, mut master) = env.spawn_with(&[], None, &[]);
+    wait_screen(&out, "❯ ");
     type_line(&mut master, &format!("/resume {SESSION}"));
-    std::thread::sleep(Duration::from_millis(1500));
+    wait_screen(&out, &format!("Session: {SESSION} (loaded)"));
     type_line(&mut master, "next-question");
     wait_screen(&out, "A2");
     let last = env.stub.requests.lock().unwrap().last().unwrap().to_string();
