@@ -187,7 +187,9 @@ fn ac16_subagent_retry_event() {
     let script = vec![
         // 主對話：回 Agent tool_use，產生子代理
         Act::Json(agent_tool_use_response(agent_tool_use_id, "say SUBAGENT-RETRY-TEXT")),
-        // 子代理模型請求：529 過載，觸發重試
+        // 子代理模型請求：529 過載，觸發重試（attempt 1）
+        Act::Status(529),
+        // 子代理重試：再次 529，觸發第二次重試（attempt 2）
         Act::Status(529),
         // 子代理重試：成功，回純文字
         Act::Json(text_response("SUBAGENT-RETRY-TEXT")),
@@ -203,30 +205,64 @@ fn ac16_subagent_retry_event() {
     let types: Vec<&str> = evs.iter().map(|e| e["type"].as_str().unwrap()).collect();
 
     assert!(types.contains(&"system"), "{types:?}");
-    assert!(evs.iter().any(|e| e["subtype"] == "init"), "system/init event: {types:?}");
+    assert!(
+        evs.iter().any(|e| e["subtype"] == "init"),
+        "system/init event: {types:?}"
+    );
     assert!(types.contains(&"tool_progress"), "{types:?}");
     assert!(types.contains(&"result"), "{types:?}");
 
-    // 找出 subagent_retry 事件
+    // system/init 的 session_id
+    let init_session_id = evs
+        .iter()
+        .find(|e| e["subtype"] == "init")
+        .and_then(|e| e["session_id"].as_str())
+        .unwrap();
+
+    // 找出 subagent_retry 事件（應有兩則，attempt 分別為 1、2）
     let retries: Vec<&Value> = evs
         .iter()
         .filter(|e| e["type"] == "tool_progress" && e.get("subagent_retry").is_some())
         .collect();
-    assert!(!retries.is_empty(), "應該有 subagent_retry 事件：{stdout}");
+    assert_eq!(retries.len(), 2, "應該恰有兩則 subagent_retry：{stdout}");
 
+    // 無 system/api_retry（主對話不重試，子代理重試送 tool_progress 而非 system）
+    let api_retries: Vec<&Value> = evs
+        .iter()
+        .filter(|e| e["type"] == "system" && e["subtype"] == "api_retry")
+        .collect();
+    assert!(api_retries.is_empty(), "不應有 system/api_retry：{stdout}");
+
+    // 依序檢查 attempt 為 1、2
+    let mut attempts: Vec<u64> = Vec::new();
     for retry in &retries {
         assert_eq!(retry["tool_name"], "Agent", "{retry}");
-        assert_eq!(retry["parent_tool_use_id"], agent_tool_use_id, "{retry}");
-        assert!(!retry["heartbeat"].as_bool().unwrap_or(true), "{retry}");
+        assert_eq!(
+            retry["parent_tool_use_id"], agent_tool_use_id, "{retry}"
+        );
+        assert!(
+            !retry.as_object().unwrap().contains_key("heartbeat"),
+            "不應含 heartbeat：{retry}"
+        );
+        assert_eq!(
+            retry["session_id"], init_session_id,
+            "session_id 應等於 system/init：{retry}"
+        );
+        assert!(retry["elapsed_time_seconds"].is_u64(), "{retry}");
         let sr = retry["subagent_retry"].clone();
         assert_eq!(sr["error_status"], 529, "{sr}");
         assert_eq!(sr["error_category"], "overloaded", "{sr}");
         assert!(sr["attempt"].is_u64(), "{sr}");
+        attempts.push(sr["attempt"].as_u64().unwrap());
         assert!(sr["agent_id"].is_string(), "{sr}");
         assert!(sr["max_retries"].is_u64(), "{sr}");
         assert!(sr["retry_delay_ms"].is_u64(), "{sr}");
-        assert!(!retry.to_string().contains("SUBAGENT-RETRY-TEXT"), "重試事件不應含 prompt：{retry}");
+        assert!(
+            !retry.to_string().contains("SUBAGENT-RETRY-TEXT"),
+            "重試事件不應含 prompt：{retry}"
+        );
     }
+    assert_eq!(attempts, vec![1, 2], "attempt 應依序為 1、2：{attempts:?}");
 
     // 應該有恢復事件（不含 subagent_retry，不含 heartbeat）
     let recovered: Vec<&Value> = evs
@@ -234,16 +270,29 @@ fn ac16_subagent_retry_event() {
         .filter(|e| {
             e["type"] == "tool_progress"
                 && e.get("subagent_retry").is_none()
-                && e.get("heartbeat").and_then(|v| v.as_bool()) == Some(false)
+                && !e.as_object().unwrap().contains_key("heartbeat")
         })
         .collect();
     assert!(!recovered.is_empty(), "應該有恢復事件：{stdout}");
 
     for rec in &recovered {
         assert_eq!(rec["tool_name"], "Agent", "{rec}");
-        assert_eq!(rec["parent_tool_use_id"], agent_tool_use_id, "{rec}");
-        assert!(!rec["heartbeat"].as_bool().unwrap_or(true), "{rec}");
-        assert!(rec.get("subagent_retry").is_none(), "恢復事件不應含 subagent_retry：{rec}");
+        assert_eq!(
+            rec["parent_tool_use_id"], agent_tool_use_id, "{rec}"
+        );
+        assert!(
+            !rec.as_object().unwrap().contains_key("heartbeat"),
+            "{rec}"
+        );
+        assert_eq!(
+            rec["session_id"], init_session_id,
+            "恢復事件 session_id 應等於 system/init：{rec}"
+        );
+        assert!(rec["elapsed_time_seconds"].is_u64(), "{rec}");
+        assert!(
+            rec.get("subagent_retry").is_none(),
+            "恢復事件不應含 subagent_retry：{rec}"
+        );
     }
 
     // 最終 result 應該成功
@@ -289,7 +338,7 @@ fn ac16_subagent_no_retry_no_recovery() {
         .filter(|e| {
             e["type"] == "tool_progress"
                 && e.get("subagent_retry").is_none()
-                && e.get("heartbeat").and_then(|v| v.as_bool()) == Some(false)
+                && !e.as_object().unwrap().contains_key("heartbeat")
         })
         .collect();
     assert!(recovered.is_empty(), "未重試時不應有恢復事件：{stdout}");

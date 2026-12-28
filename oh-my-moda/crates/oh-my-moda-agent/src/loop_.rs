@@ -150,6 +150,11 @@ impl AgenticLoop {
     pub fn set_session_id(&mut self, session_id: String) {
         self.session_id = session_id;
     }
+
+    /// 回傳目前 session id，供子代理工具（AgentTool）寫入 tool_progress 事件。
+    pub(crate) fn session_id(&self) -> &str {
+        &self.session_id
+    }
     /// 工具事件與 spinner 是否顯示在終端（互動模式且未被子代理抑制）。
     pub(crate) fn tool_events_visible(&self) -> bool {
         self.render_tool_events && !self.suppress_spinner

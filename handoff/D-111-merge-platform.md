@@ -46,3 +46,5 @@ $(git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-111-swe-20262555 log --oneline m
 - `git log main..HEAD` 僅含本任務 commits 與本次合併；未 `git commit --amend`、不 rebase、不 force push。
 - SA-191 PR #933 已合入 main（lead 2026-12-28 補充），此處衝突已依其說明解決；等 lead 讀碼核對後併入 main、CI 重跑。
 
+
+**已合入：** PR #934 79fcf184f0309c51f726cb177a17129ff7afc58a（pr_merge.py）

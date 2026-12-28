@@ -2,7 +2,7 @@ use super::*;
 use oh_my_moda_model::retry::NoResponse;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 fn notice() -> RetryNotice {
     RetryNotice {
@@ -23,6 +23,7 @@ fn ctx() -> SubagentRetryCtx {
         agent_id: "subagent_1".into(),
         tool_use_id: "agent_msg_1".into(),
         session_id: "sess".into(),
+        started_at: Instant::now(),
         retried: Arc::new(AtomicBool::new(false)),
     }
 }
@@ -72,7 +73,7 @@ fn subagent_retry_event_fields() {
     assert_eq!(event["tool_name"], "Agent");
     assert_eq!(event["parent_tool_use_id"], "call_1");
     assert_eq!(event["tool_use_id"], "agent_msg_1");
-    assert_eq!(event["heartbeat"], false);
+    assert!(!event.as_object().unwrap().contains_key("heartbeat"), "不應含 heartbeat 欄位");
     assert_eq!(event["session_id"], "sess");
     assert_eq!(event["subagent_type"], "explore");
     let sr = event["subagent_retry"].clone();
@@ -94,7 +95,7 @@ fn subagent_recovered_event_fields() {
     assert_eq!(event["tool_name"], "Agent");
     assert_eq!(event["parent_tool_use_id"], "call_1");
     assert_eq!(event["tool_use_id"], "agent_msg_1");
-    assert_eq!(event["heartbeat"], false);
+    assert!(!event.as_object().unwrap().contains_key("heartbeat"), "不應含 heartbeat 欄位");
     assert!(!event.as_object().unwrap().contains_key("subagent_retry"));
 }
 
