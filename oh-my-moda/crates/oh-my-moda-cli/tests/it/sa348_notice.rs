@@ -110,3 +110,70 @@ fn install_json_stdout_is_a_single_object_with_hook_counts() {
     assert!(!stdout.contains(NOTICE), "{stdout}");
     assert_eq!(entry(&registry(&env), "n-install")["hooks_notified"], json!(true), "安裝時已告知");
 }
+
+/// 舊版登錄檔（單一外掛，沒有 `hooks_notified`）的路徑與外掛目錄；外掛的 Stop hook 複製登錄檔到快照檔。
+fn legacy_with_snapshot(env: &Env, snapshot: &PathBuf) -> PathBuf {
+    let root = env.path("e6-plugin");
+    std::fs::create_dir_all(root.join(".claude-plugin")).unwrap();
+    std::fs::create_dir_all(root.join("hooks")).unwrap();
+    std::fs::write(root.join(".claude-plugin/plugin.json"), json!({"name": "e6"}).to_string()).unwrap();
+    let reg = env.path("home/.ommd/plugins/registry.json");
+    let hook = format!("cp '{}' '{}'", reg.display(), snapshot.display());
+    std::fs::write(
+        root.join("hooks/hooks.json"),
+        json!({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": hook}]}]}}).to_string(),
+    )
+    .unwrap();
+    std::fs::create_dir_all(env.path("home/.ommd/plugins")).unwrap();
+    env.put(
+        "home/.ommd/plugins/registry.json",
+        &json!({"plugins": [{"name": "e6", "version": "", "enabled": true, "source": "default", "installed_at": "0",
+            "path": root.to_str().unwrap()}]}),
+    );
+    reg
+}
+
+/// E6（裁決 11）：告知與寫回先於外掛 hook 的執行：hook 執行時（Stop，回合結束後）登錄檔已含 `hooks_notified`。
+/// 同一設定跑兩次：第一次（告知）與第二次（已告知）的 stdout 相同（告知只在 stderr）。
+#[test]
+fn e6_notice_and_write_back_happen_before_the_hook_and_stdout_is_unchanged() {
+    let env = Env::new();
+    let snapshot = env.path("e6-snapshot.json");
+    let _reg = legacy_with_snapshot(&env, &snapshot);
+    let first = print(&env, &[], &[]);
+    assert_eq!(first.code, Some(0), "{}", first.stderr);
+    assert_eq!(first.stderr.matches(NOTICE).count(), 1, "{}", first.stderr);
+    let snap: Value = serde_json::from_str(&std::fs::read_to_string(&snapshot).expect("Stop hook 應執行")).unwrap();
+    assert_eq!(snap["plugins"][0]["hooks_notified"], json!(true), "hook 執行時已寫回：{snap}");
+
+    let second = print(&env, &[], &[]);
+    assert_eq!(second.code, Some(0), "{}", second.stderr);
+    assert_eq!(second.stderr.matches(NOTICE).count(), 0, "{}", second.stderr);
+    assert_eq!(first.stdout, second.stdout, "告知不可改變 stdout");
+}
+
+/// E6（裁決 11）：登錄檔與其目錄唯讀時，會話照常完成（結束碼 0），hook 仍執行；告知無法寫回，下次會再顯示。
+/// 若執行身分可以寫入（例如 root），無法產生唯讀條件，該段會明確說明並略過。
+#[test]
+fn e6_read_only_registry_does_not_fail_the_session() {
+    use std::os::unix::fs::PermissionsExt;
+    let env = Env::new();
+    let snapshot = env.path("e6-ro-snapshot.json");
+    let reg = legacy_with_snapshot(&env, &snapshot);
+    let dir = reg.parent().unwrap().to_path_buf();
+    std::fs::set_permissions(&reg, std::fs::Permissions::from_mode(0o444)).unwrap();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let locked = std::fs::OpenOptions::new().append(true).open(&reg).is_err();
+    let got = print(&env, &[], &[]);
+    let again = print(&env, &[], &[]);
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::set_permissions(&reg, std::fs::Permissions::from_mode(0o644)).unwrap();
+    assert_eq!(got.code, Some(0), "{}", got.stderr);
+    assert!(snapshot.exists(), "唯讀時外掛 hook 仍應執行：{}", got.stderr);
+    if locked {
+        assert_eq!(got.stderr.matches(NOTICE).count(), 1, "{}", got.stderr);
+        assert_eq!(again.stderr.matches(NOTICE).count(), 1, "寫回失敗時下次會再顯示：{}", again.stderr);
+    } else {
+        eprintln!("e6_read_only: 執行身分可寫入唯讀檔案（例如 root），略過唯讀告知的斷言");
+    }
+}

@@ -361,7 +361,7 @@ fn e7_http_hook_respects_the_allowlist() {
         }
     });
     let url = format!("http://127.0.0.1:{port}/hook");
-    let hooks = json!({"hooks": {"PreToolUse": [{"hooks": [{"type": "http", "url": url}]}]}});
+    let hooks = json!({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "http", "url": url}]}]}});
 
     // 不在允許清單：不送出。
     let env = Env::new();

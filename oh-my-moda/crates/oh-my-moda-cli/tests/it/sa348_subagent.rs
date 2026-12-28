@@ -51,26 +51,39 @@ fn plugin(env: &Env, dir: &str, name: &str, hooks: Value) -> PathBuf {
     root
 }
 
+/// PreToolUse、matcher 為 `Bash`：主代理的 Agent 呼叫不觸發，只有子代理的 Bash 會觸發（避免誤判）。
 fn pre_tool(command: &str) -> Value {
-    json!({"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": command}]}]}})
+    json!({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": command}]}]}})
 }
 
-/// 子代理的 Bash 觸發外掛的 PreToolUse：標記檔出現，exit 2 擋下子代理的 Bash，理由送進子代理的 tool_result。
+/// 子代理的 Bash 觸發外掛的 PreToolUse（matcher 為 Bash，主代理的 Agent 呼叫不觸發）。
+/// exit 2：子代理的 Bash 被擋下，理由送進子代理；exit 0（對照組）：子代理的 Bash 照常建立檔案。
+/// 子代理確實執行過：子代理的第一個請求含 prompt，主代理最後的請求含 Agent 結果 `sub-done`。
 #[test]
 fn e8_subagent_tool_call_triggers_plugin_hook() {
-    let env = Env::new();
-    let flag = env.path("e8-flag");
-    let root = plugin(&env, "e8-sub", "e8sub", pre_tool(&format!("touch {}; exit 2", flag.display())));
-    let (got, requests) = scripted(
-        &env,
-        &["--plugin-dir", root.to_str().unwrap()],
-        vec![agent("a1"), bash("s1", "touch e8-sub-bash"), say("sub-done"), say("main-done")],
-    );
-    assert_eq!(got.code, Some(0), "{}", got.stderr);
-    assert!(flag.exists(), "子代理的工具呼叫應觸發外掛 hook：{}", got.stderr);
-    assert!(!env.path("work/e8-sub-bash").exists(), "exit 2 應擋下子代理的 Bash");
-    assert!(requests.len() >= 3, "應有子代理的 tool_result 請求");
-    assert!(requests[2].to_string().contains("hook error"), "擋下理由應送進子代理：{}", requests[2]);
+    for (exit, blocked) in [(2, true), (0, false)] {
+        let env = Env::new();
+        let flag = env.path(&format!("e8-flag-{exit}"));
+        let sub_file = env.path(&format!("e8-sub-bash-{exit}"));
+        let root = plugin(&env, &format!("e8-sub-{exit}"), &format!("e8sub{exit}"), pre_tool(&format!("touch {}; exit {exit}", flag.display())));
+        let (got, requests) = scripted(
+            &env,
+            &["--plugin-dir", root.to_str().unwrap()],
+            vec![agent("a1"), bash("s1", &format!("touch {}", sub_file.display())), say("sub-done"), say("main-done")],
+        );
+        assert_eq!(got.code, Some(0), "exit {exit}: {}", got.stderr);
+        assert!(requests.len() >= 4, "exit {exit}：應有子代理與主代理的請求");
+        assert!(requests[1].to_string().contains("run one command"), "exit {exit}：子代理應已啟動");
+        assert!(requests.last().unwrap().to_string().contains("sub-done"), "exit {exit}：主代理應收到子代理結果");
+        assert!(flag.exists(), "exit {exit}：子代理的工具呼叫應觸發外掛 hook：{}", got.stderr);
+        if blocked {
+            assert!(!sub_file.exists(), "exit 2 應擋下子代理的 Bash");
+            assert!(requests[2].to_string().contains("hook error"), "擋下理由應送進子代理：{}", requests[2]);
+        } else {
+            assert!(sub_file.exists(), "對照組：exit 0 時子代理的 Bash 應執行");
+            assert!(!requests[2].to_string().contains("hook error"), "對照組不應有擋下理由");
+        }
+    }
 }
 
 /// `.zip` 外掛的腳本在子代理中執行（解壓縮目錄在子代理中仍存在）。
@@ -88,12 +101,14 @@ fn e8_zip_plugin_script_runs_inside_subagent() {
     zw.start_file("run.sh", exec).unwrap();
     zw.write_all(format!("#!/bin/sh\ntouch {}\nexit 0\n", flag.display()).as_bytes()).unwrap();
     zw.finish().unwrap();
-    let (got, _requests) = scripted(
+    let (got, requests) = scripted(
         &env,
         &["--plugin-dir", zip_path.to_str().unwrap()],
         vec![agent("a1"), bash("s1", "true"), say("sub-done"), say("main-done")],
     );
     assert_eq!(got.code, Some(0), "{}", got.stderr);
+    assert!(requests[1].to_string().contains("run one command"), "子代理應已啟動");
+    assert!(requests.last().unwrap().to_string().contains("sub-done"), "主代理應收到子代理結果");
     assert!(flag.exists(), "子代理中 .zip 外掛的腳本應執行：{}", got.stderr);
 }
 
