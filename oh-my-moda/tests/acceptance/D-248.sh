@@ -85,7 +85,7 @@ if [ "$RC3" != 0 ] && [ "$LEFT" = no ]; then ok L2b "worktree 目錄已刪除時
 else ng L2b "rc=$RC3 目錄重建=$LEFT（輸出 $ROOT/L2b.out）"; fi
 
 # L1b：沒有名稱的 --worktree 自動產生名稱；前景與背景使用同一個 worktree
-R2="$ROOT/r2"; mkrepo "$R2" || exit 2; cd "$R2" || exit 2; b=$(pxpost); mo L1b --background --worktree hi; RC4=$RC; ID4=$(bg_id "$ROOT/L1b.out")
+R2="$ROOT/r2"; mkrepo "$R2" || exit 2; cd "$R2" || exit 2; b=$(pxpost); mo L1b --background hi --worktree; RC4=$RC; ID4=$(bg_id "$ROOT/L1b.out")
 if [ -n "$ID4" ] && bg_wait "$ID4" "$R2"; then BG4=ok; else BG4=no; fi
 A4=$(( $(pxpost) - b )); WC4=$(wt_count "$R2"); NEWP=$(git -C "$R2" worktree list --porcelain | sed -n 's/^worktree //p' | grep -v "^$R2\$" | head -1)
 NS4=no; [ -n "$NEWP" ] && [ -e "$NEWP/.ommd-worktrees" ] && NS4=yes; CW4=$(bg_cwd "$ID4")
@@ -96,7 +96,7 @@ else ng L1b "rc=$RC4 背景完成=$BG4 POST=$A4 worktree 筆數=$WC4 巢狀=$NS4
 # L3：同名 worktree 已存在 → 前景報錯、結束碼非 0、不顯示已啟動、不留背景紀錄、不發出請求
 R3="$ROOT/r3"; mkrepo "$R3" || exit 2; git -C "$R3" worktree add -q "$R3/.ommd-worktrees/w1" -b w1 || exit 2
 cd "$R3" || exit 2; b=$(pxpost); mo L3 --background --worktree w1 hi; RC5=$RC
-A5=$(( $(pxpost) - b )); STARTED=$(grep -c -E '已啟動|Background mode started' "$ROOT/L3.out" || true)
+A5=$(( $(pxpost) - b )); STARTED=$(grep -c -E '已啟動|backgrounded ·' "$ROOT/L3.out" || true)
 (cd "$R3" && env HOME="$REAL_HOME" MODA_ENV_CHILD_HOME="$FH" timeout 60 python3 -I "$MOE" "$BIN" agents </dev/null 2>/dev/null) > "$ROOT/agents3.out"
 NB5=$(grep -c "CWD: $R3\$" "$ROOT/agents3.out" || true)
 if [ "$RC5" != 0 ] && [ "$STARTED" = 0 ] && [ "$A5" = 0 ] && [ "$NB5" = 0 ]; then
