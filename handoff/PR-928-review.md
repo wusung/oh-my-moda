@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-928-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 172d602bfe90b2aa1f78cce7a6f2540df0059dd3
+**Review：** PASS
+
+**備註：**
+- 本 PR 純回滾 #927，Rust 編譯同時名額由 3 回到 2，所有受影響規則文件已同步改正（roles.md、scripts.md、AGENTS.md、cargo-limit.sh 註記與預設、git-guard.sh 註記與攔截訊息、pr_policy.py 受保護路徑說明、cargo-limit-test.sh 註記、刪除預設 3 個的 10b 測試、18 號測試改為 0／1 被佔情境），與 commit 訊息「還原 #927：Rust 編譯名額維持 2 個（使用者 2026-12-28「3個 太慢了」）」一致，無殘留「3 個」cargo 名額引用。
+- repo 中其餘「3 個」命中（REVIEW_CAP 預設 3 個 review 分頁、沙盒保留最新 3 個、SWEOMMD 最多保留 3 個、ommd-watch.md 32 個測試執行檔、handoff 歷史筆記的「3 個 worktree／名額」）與 cargo 編譯名額無關，不需改。
+- checks.md 列示的憑證命中（AGENTS.md:18、git-guard.sh:69/73/95 的 moda-master-key）為既存內容，本 PR 未新增也不碰觸，不列為問題。
+- AGENTS.md 與 scripts/cargo-limit.sh 為 checks.md 的「資源類／策略面路徑」，PASS 後不自動合併，改由使用者在 GitHub 合併（merge commit），此為流程規定，不影響本 PASS 判定。
+- 無正確性 bug、無刪除既有行為、無無關改動、無繞過防護（cargo_gate、git-guard、sccache、名額邏輯皆未動）、無憑證外洩、無備份／暫存檔、無衝突標記。
