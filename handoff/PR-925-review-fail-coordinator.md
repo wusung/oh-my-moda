@@ -34,3 +34,10 @@
 本地驗證：bash -n 通過、shellcheck 無錯誤、bash_lint BASH-LINT OK 2、test_wt_in_use.py 5 OK（5 case 全過）。
 
 已將修正 commit 到 pr/swe-fix-ommd-worktree（head 613c5683d），請以 pr-open.sh 重推 PR #925（新 head 會自動重開 review tab 審查）。
+
+### 補正（2026-12-28）
+CI `scripts-e2e` 失敗原因：`scripts/tests/test_wt_in_use.py:21` 用了 `sys.path.insert(0, …)`，違反 `test_pr_policy.Paths.test_no_sys_path_insert_front`（scripts/py 只能 append，不得 insert(0) 遮蔽 stdlib）。已改為 `sys.path.append(str(SCRIPTS / "py"))`，並 commit（head 4d3586cebdfc04267e439e42421367e5d67b5752）。
+
+本地驗證：test_wt_in_use.py 5 OK；test_pr_policy Paths.test_no_sys_path_insert_front OK；bash -n 與 py_compile 皆通過；bash_lint BASH-LINT OK。
+
+已以 pr-open.sh 重推 PR #925（新 head 4d3586ceb），請推進器重開 review tab 審查新 head。

@@ -19,6 +19,10 @@ pub fn install() {
 
 fn show(notice: &RetryNotice) {
     crate::retry_event::emit(notice);
+    // D-111：子代理重試時送出 `tool_progress`（含 `subagent_retry`）。
+    if let Some(ctx) = crate::retry_event::subagent_ctx() {
+        crate::retry_event::emit_subagent_retry(notice, &ctx);
+    }
     if PROGRESS_LINES.load(Ordering::SeqCst) == 0 {
         oh_my_moda_config::terminal_output::print(|| eprintln!("ommd: {}", notice.line(notice.delay)));
         return;

@@ -46,3 +46,5 @@ D-111: stream-json `tool_progress` 心跳與子代理重試事件（AC-012-14～
 `a3ae56a7f` D-111: 更新交接單 Reply
 
 TASKPR OPEN
+
+**已合入：** PR #920 dd5144633a4b949877055e10b9f08b6915901841（pr_merge.py）
