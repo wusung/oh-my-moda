@@ -7,11 +7,11 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 # D-187 non-dumpable：f1a～f1d 的 strace connect 需 nodump.so LD_PRELOAD 才能讀 connect 位址
 NODUMP_SO=""
 if command -v cc >/dev/null 2>&1; then
-  cc -shared -fPIC /home/ubuntu/Workspace/oh-my-moda/handoff/backup/REGRESS-e88564be6/nodump.c -o "$HOME/nodump.so" 2>/dev/null && NODUMP_SO="$HOME/nodump.so"
+  cc -shared -fPIC "$HERE/nodump.c" -o "$HOME/nodump.so" 2>"$HOME/nodump-compile.err" && NODUMP_SO="$HOME/nodump.so"
 elif command -v gcc >/dev/null 2>&1; then
-  gcc -shared -fPIC /home/ubuntu/Workspace/oh-my-moda/handoff/backup/REGRESS-e88564be6/nodump.c -o "$HOME/nodump.so" 2>/dev/null && NODUMP_SO="$HOME/nodump.so"
+  gcc -shared -fPIC "$HERE/nodump.c" -o "$HOME/nodump.so" 2>"$HOME/nodump-compile.err" && NODUMP_SO="$HOME/nodump.so"
 fi
-[ -n "$NODUMP_SO" ] && echo "  nodump.so=$NODUMP_SO" || echo "  nodump.so=<無 cc，f1 將 SKIP>"
+[ -n "$NODUMP_SO" ] && echo "  nodump.so=$NODUMP_SO" || echo "  nodump.so=<編譯失敗：$(cat "$HOME/nodump-compile.err" 2>/dev/null | head -1)，f1 將 SKIP>"
 python3 -I - "$SB" "$BIN" "$HERE" D-100 "$NODUMP_SO" <<'PY'
 import sys
 sys.dont_write_bytecode = True

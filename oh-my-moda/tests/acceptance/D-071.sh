@@ -18,17 +18,18 @@ export HOME="$SB/D-071-home"; mkdir -p "$HOME"
 ROOT="$SB/acc-d071-$$"; mkdir -p "$ROOT/proj" || exit 2
 export OMMD_API_KEY="d071-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 export OMMD_MODEL=qa-d071
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 BGDIR="$HOME/.moda/background-sessions"
 BINP=$(command -v "$BIN") || { echo "找不到 $BIN"; exit 2; }
 STRACE=$(command -v strace || true)
 # LD_PRELOAD nodump：D-187 讓 ommd 為 non-dumpable，prctl(PR_SET_DUMPABLE) 被攔截後 other process 仍能讀 /proc/<pid>/exe
 NODUMP_SO="$ROOT/nodump.so"; NODUMP_CC=""
 if command -v cc >/dev/null 2>&1; then
-  cc -shared -fPIC /home/ubuntu/Workspace/oh-my-moda/handoff/backup/REGRESS-e88564be6/nodump.c -o "$NODUMP_SO" 2>/dev/null && NODUMP_CC="$NODUMP_SO"
+  cc -shared -fPIC "$HERE/nodump.c" -o "$NODUMP_SO" 2>"$ROOT/nodump-compile.err" && NODUMP_CC="$NODUMP_SO"
 elif command -v gcc >/dev/null 2>&1; then
-  gcc -shared -fPIC /home/ubuntu/Workspace/oh-my-moda/handoff/backup/REGRESS-e88564be6/nodump.c -o "$NODUMP_SO" 2>/dev/null && NODUMP_CC="$NODUMP_SO"
+  gcc -shared -fPIC "$HERE/nodump.c" -o "$NODUMP_SO" 2>"$ROOT/nodump-compile.err" && NODUMP_CC="$NODUMP_SO"
 fi
-[ -n "$NODUMP_CC" ] && echo "  nodump.so=$NODUMP_CC" || echo "  nodump.so=<無 cc，4b 將 SKIP>"
+if [ -n "$NODUMP_CC" ]; then echo "  nodump.so=$NODUMP_CC"; else echo "  nodump.so=<編譯失敗：$(cat "$ROOT/nodump-compile.err" 2>/dev/null | head -1)，4b 將 SKIP>"; fi
 
 cat > "$ROOT/stub.py" <<'PY'
 import json, sys, time, http.server

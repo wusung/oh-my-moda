@@ -9,23 +9,24 @@
 # 各情境有自己的副本，同時跑；最慢的是「停止送資料 30 秒」，全程約 40 秒。
 . "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; SRC=$(command -v "$BIN") || exit 2; SRC=$(readlink -f "$SRC"); cd "$SB" || exit 2
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 for c in python3 strace; do command -v "$c" >/dev/null || { echo "需要 $c"; exit 2; }; done
 for v in $(env | sed -n 's/^\(\(OMMD\|OMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\|XDG\)_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 unset HTTPS_PROXY https_proxy HTTP_PROXY http_proxy ALL_PROXY all_proxy
 # D-187 non-dumpable：strace -f trace=network 需 nodump.so LD_PRELOAD 才能追蹤子行程 connect
 NODUMP_SO=""
 if command -v cc >/dev/null 2>&1; then
-  cc -shared -fPIC /home/ubuntu/Workspace/oh-my-moda/handoff/backup/REGRESS-e88564be6/nodump.c -o "$SB/nodump-d123.so" 2>/dev/null && NODUMP_SO="$SB/nodump-d123.so"
+  cc -shared -fPIC "$HERE/nodump.c" -o "$SB/nodump-d123.so" 2>"$SB/nodump-compile.err" && NODUMP_SO="$SB/nodump-d123.so"
 elif command -v gcc >/dev/null 2>&1; then
-  gcc -shared -fPIC /home/ubuntu/Workspace/oh-my-moda/handoff/backup/REGRESS-e88564be6/nodump.c -o "$SB/nodump-d123.so" 2>/dev/null && NODUMP_SO="$SB/nodump-d123.so"
+  gcc -shared -fPIC "$HERE/nodump.c" -o "$SB/nodump-d123.so" 2>"$SB/nodump-compile.err" && NODUMP_SO="$SB/nodump-d123.so"
 fi
-[ -n "$NODUMP_SO" ] && echo "  nodump.so=$NODUMP_SO" || echo "  nodump.so=<無 cc，strace network 可能漏追>"
+[ -n "$NODUMP_SO" ] && echo "  nodump.so=$NODUMP_SO" || echo "  nodump.so=<編譯失敗：$(cat "$SB/nodump-compile.err" 2>/dev/null | head -1)，strace network 將 SKIP>"
 ROOT=$(mktemp -d "$SB/acc-d123-XXXXXX") || exit 2
 cat > "$ROOT/t.py" <<'PY'
 import hashlib, http.server, json, os, re, shutil, signal, socket, subprocess, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
 sys.dont_write_bytecode = True; sys.path.insert(0, "/home/ubuntu/Workspace/oh-my-moda/scripts/py"); import ommd_version as OV   # --version 兩種格式的共用解析規則（完全比對）
-ROOT, SRC, REAL, NODUMP_SO = sys.argv[1:5]; FAIL = []; HITS = {}; PLAN = {}
+ROOT, SRC, REAL, NODUMP_SO = sys.argv[1:5]; FAIL = []; HITS = {}; PLAN = {}; NODUMP_AVAILABLE = bool(NODUMP_SO)
 def sha(p):
     try: return hashlib.sha256(open(p, "rb").read()).hexdigest()
     except OSError: return "不存在"
@@ -142,7 +143,10 @@ def ac06():
         c = Copy("ac06-" + n, v="99.0.0"); c.env.pop("OMMD_UPDATE_ENDPOINT")
         if v is not None: c.env["OMMD_UPDATE_ENDPOINT"] = v
         c.run(trace="network"); net = [l for l in trace(c) if re.search(r"\b(socket|connect|sendto|sendmsg)\(", l) and "AF_UNIX" not in l and "socketpair" not in l]
-        check("AC-072-06-" + n, c.rc == 1 and CUR in c.err and "https://github.com/wusung/oh-my-moda/releases" in c.err and not HITS[c.tag] and not inet(c) and c.intact(), "%s：%s；strace -f trace=network：AF_INET／AF_INET6 %d 個、其他網路呼叫 %s" % ("未設定" if v is None else "空字串", c.desc(), len(inet(c)), [one(x, 80) for x in net][:3] or "無"))
+        if not NODUMP_AVAILABLE:
+            skip("AC-072-06-" + n, "nodump.so 未編譯，strace connect 讀不到位址，D-187 non-dumpable 環境下無法驗證連線，SKIP")
+        else:
+            check("AC-072-06-" + n, c.rc == 1 and CUR in c.err and "https://github.com/wusung/oh-my-moda/releases" in c.err and not HITS[c.tag] and not inet(c) and c.intact(), "%s：%s；strace -f trace=network：AF_INET／AF_INET6 %d 個、其他網路呼叫 %s" % ("未設定" if v is None else "空字串", c.desc(), len(inet(c)), [one(x, 80) for x in net][:3] or "無"))
 def plan07(cur):
     """由受測版號推算 AC-072-07 情境：(未修改的副本, 等長改寫)，每項為 (目前版本, 來源版本, 是否更新)"""
     f = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", cur)
