@@ -43,3 +43,6 @@
 commit：ed9d32968（只 commit 這八支腳本；D-096 未改動，不 commit）
 
 **Done：** 所有回歸腳本已重跑並 commit，D-123 ac07a/ac07b 因受測版號非 X.Y.Z/X.Y.Z-rc.N 記為 FAIL，其餘全部 PASS。
+
+### lead 核對（2026-12-28 11:42）
+D-101 未做，另有 3 點要補，見 /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-e88564be6-scripts-fix2-qa.md。其餘接受。
