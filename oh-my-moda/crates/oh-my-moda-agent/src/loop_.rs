@@ -30,6 +30,7 @@ mod terminal_prompt;
 mod tool_call;
 mod tool_error;
 mod tool_permission;
+mod tool_progress;
 mod updated_input;
 mod user_messages;
 pub use user_messages::MidTurnInbox;
