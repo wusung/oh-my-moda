@@ -38,6 +38,7 @@ fn e9_untrusted_folder_runs_no_plugin_hook_until_trusted() {
     std::thread::sleep(Duration::from_secs(5));
     assert!(pty.running(), "{}", pty.text());
     assert!(sb.marks().is_empty(), "未信任時外掛 hook 不可執行：{:?}", sb.marks());
+    assert_eq!(sb.hits(), 0, "未信任時不可送出模型請求");
     drop(pty);
 
     sb.trust(&["proj"]);
@@ -92,5 +93,6 @@ fn e9_disable_keeps_the_running_session_and_new_sessions_skip_it() {
 
     let got = print(&env, &[], &[]);
     assert_eq!(got.code, Some(0), "{}", got.stderr);
+    assert!(got.ran, "新會話的 Bash 應照常執行：{}", got.stderr);
     assert_eq!(lines(&counter), 2, "新會話不觸發已停用外掛的 hook");
 }
