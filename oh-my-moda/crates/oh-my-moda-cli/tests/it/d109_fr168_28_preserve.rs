@@ -21,22 +21,37 @@ const DEADLINE: Duration = Duration::from_secs(25);
 struct SseDisconnectThenOk {
     port: u16,
     requests: Arc<Mutex<Vec<String>>>,
+    bodies: Arc<Mutex<Vec<String>>>,
 }
 
 impl SseDisconnectThenOk {
     fn start(include_block_stop: bool) -> Self {
+        let mut events: Vec<String> = vec![message_start_ev(), block_start_text(), text_delta("partial text")];
+        if include_block_stop {
+            events.push(block_stop());
+        }
+        Self::with_first_events(events)
+    }
+
+    /// 第一次連線送自訂 `first` 事件後斷線；之後的連線正常回 "text B"。
+    fn with_first_events(first: Vec<String>) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let requests = Arc::new(Mutex::new(Vec::new()));
+        let bodies = Arc::new(Mutex::new(Vec::new()));
         let log = Arc::clone(&requests);
+        let body_log = Arc::clone(&bodies);
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 let log = log.clone();
+                let body_log = body_log.clone();
+                let first = first.clone();
                 std::thread::spawn(move || {
                     let mut stream = stream;
                     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
                     let body = read_post(&mut stream);
                     if let Some(b) = &body {
+                        body_log.lock().unwrap().push(text(b));
                         let _ = serde_json::from_slice::<serde_json::Value>(b)
                             .ok()
                             .and_then(|m| m["model"].as_str().map(|s| {
@@ -47,12 +62,7 @@ impl SseDisconnectThenOk {
                     let n = { log.lock().unwrap().len() };
                     if n == 1 {
                         // 第一次斷線
-                        let mut events: Vec<String> = vec![message_start_ev(), block_start_text(), text_delta("partial text")];
-                        if include_block_stop {
-                            events.push(block_stop());
-                        }
-                        let sse = sse_events(&events);
-                        let _ = write_sse(&mut stream, &sse, true);
+                        let _ = write_sse(&mut stream, &sse_events(&first), true);
                     } else {
                         // 第二次：正常結束，輸出 "text B"。
                         let sse = sse_events(&[message_start_ev(), block_start_text(), text_delta("text B"), block_stop(), message_stop()]);
@@ -61,16 +71,45 @@ impl SseDisconnectThenOk {
                 });
             }
         });
-        Self { port, requests }
+        Self { port, requests, bodies }
     }
 
     fn requests(&self) -> usize {
         self.requests.lock().unwrap().len()
     }
 
-    /// 擷取第 n 個請求的原始 POST 本文（用於解析 JSON 與斷言角色/內容）。
+    /// 擷取每個請求的原始 POST 本文（用於解析 JSON 與斷言角色/內容）。
     fn bodies(&self) -> Vec<String> {
-        self.requests.lock().unwrap().clone()
+        self.bodies.lock().unwrap().clone()
+    }
+}
+
+/// 每次連線都正常回覆（含 message_stop，不中斷），用於驗證正常回應的事件輸出。
+struct SseNormal {
+    port: u16,
+    requests: Arc<Mutex<usize>>,
+}
+
+impl SseNormal {
+    fn start() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let requests = Arc::new(Mutex::new(0usize));
+        let log = Arc::clone(&requests);
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let log = log.clone();
+                std::thread::spawn(move || {
+                    let mut stream = stream;
+                    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                    let _ = read_post(&mut stream);
+                    *log.lock().unwrap() += 1;
+                    let sse = sse_events(&[message_start_ev(), block_start_text(), text_delta("normal response"), block_stop(), message_stop()]);
+                    let _ = write_sse(&mut stream, &sse, false);
+                });
+            }
+        });
+        Self { port, requests }
     }
 }
 
@@ -196,6 +235,14 @@ fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
+/// stream-json 每一行都須是可解析的 JSON，不得混入一般文字。
+fn json_lines(stdout: &str) -> Vec<serde_json::Value> {
+    stdout
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap_or_else(|e| panic!("非 JSON 行：{l:?}（{e}）")))
+        .collect()
+}
+
 /// AC-168-36（`-p` text）：重送後 stdout 與只收到第二次回應時逐位元相同。
 #[test]
 fn ac36_print_text_stdout_identical_to_second_response() {
@@ -211,55 +258,185 @@ fn ac36_print_text_stdout_identical_to_second_response() {
 }
 
 /// AC-168-36（`stream-json`）：有／沒有 `--include-partial-messages` 各測一次，
-/// 重送後以新 message_start 開始，前一則作廢，stdout 不得含被放棄的文字。
+/// 重送（PartialText，非續寫）後以新 message_start 開始，前一則作廢。
 #[test]
 fn ac36_print_stream_json_partial_messages() {
-    let arg_sets: Vec<&[&str]> = vec![
-        &["--output-format", "stream-json"],
-        &["--output-format", "stream-json", "--include-partial-messages"],
+    let cases: Vec<(&[&str], bool)> = vec![
+        (&["--output-format", "stream-json"], false),
+        (&["--output-format", "stream-json", "--include-partial-messages"], true),
     ];
-    for args in arg_sets {
-        let stub = SseDisconnectThenOk::start(true);
+    for (args, include_partial) in cases {
+        let stub = SseDisconnectThenOk::start(false);
         let out = print(stub.port, args);
         assert!(out.status.success(), "{args:?} stderr: {}", text(&out.stderr));
         let sent = stub.requests();
         assert_eq!(sent, 2, "{args:?} 應共送 2 個請求，實際 {sent}");
         let stdout = text(&out.stdout);
-        assert!(!stdout.contains("partial text"), "{args:?} stdout 不得含被放棄的文字：{stdout:?}");
-        // 第一則（partial）作廢後，應以新 message_start 開始。
-        let msgs: Vec<&str> = stdout.match_indices("\"type\":\"message_start\"").map(|_| "message_start").collect();
-        assert!(msgs.len() >= 2, "{args:?} 應至少兩個 message_start，實際 {msgs:?}");
+        let events = json_lines(&stdout);
+        let raw: Vec<&serde_json::Value> = events
+            .iter()
+            .filter(|e| e["type"] == "stream_event")
+            .map(|e| &e["event"])
+            .collect();
+        let starts: Vec<usize> = raw
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e["type"] == "message_start")
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(starts.len(), 2, "{args:?} 應有兩個 message_start：{stdout:?}");
+        let assistants: Vec<&serde_json::Value> = events.iter().filter(|e| e["type"] == "assistant").collect();
+        assert_eq!(assistants.len(), 1, "{args:?} 應只有一則 assistant：{stdout:?}");
+        if !include_partial {
+            assert!(raw.is_empty(), "{args:?} 沒加旗標不應有 stream_event：{stdout:?}");
+            assert!(!stdout.contains("partial text"), "{args:?} stdout 不得含被放棄的文字：{stdout:?}");
+            assert_eq!(assistants[0]["message"]["content"][0]["text"], "text B");
+        } else {
+            assert!(
+                !raw[..starts[1]].iter().any(|e| e["type"] == "message_stop"),
+                "{args:?} 第二個 message_start 之前不應有 message_stop：{stdout:?}"
+            );
+            assert!(
+                raw[starts[1]..].iter().any(|e| e["type"] == "content_block_delta"
+                    && e["delta"]["text"] == "text B"),
+                "{args:?} 應有第二次回應的 content_block_delta：{stdout:?}"
+            );
+        }
     }
 }
 
-/// AC-168-39（`-p` 實際輸出）：持續中斷時結束碼非零；text 印出最後一段文字後接通知；
-/// json 的 `result` 含通知。
+/// 正常回應（不中斷）的 stream-json：加旗標有 content_block_delta 與 message_stop；
+/// 沒加旗標沒有 stream_event。
+#[test]
+fn normal_response_stream_json_partial_messages() {
+    let cases: Vec<(&[&str], bool)> = vec![
+        (&["--output-format", "stream-json"], false),
+        (&["--output-format", "stream-json", "--include-partial-messages"], true),
+    ];
+    for (args, include_partial) in cases {
+        let stub = SseNormal::start();
+        let out = print(stub.port, args);
+        assert!(out.status.success(), "{args:?} stderr: {}", text(&out.stderr));
+        assert_eq!(*stub.requests.lock().unwrap(), 1, "{args:?} 應只送 1 個請求");
+        let stdout = text(&out.stdout);
+        let events = json_lines(&stdout);
+        let raw: Vec<&serde_json::Value> = events
+            .iter()
+            .filter(|e| e["type"] == "stream_event")
+            .map(|e| &e["event"])
+            .collect();
+        if include_partial {
+            assert!(
+                raw.iter().any(|e| e["type"] == "content_block_delta" && e["delta"]["text"] == "normal response"),
+                "{args:?} 應有 content_block_delta：{stdout:?}"
+            );
+            assert!(raw.iter().any(|e| e["type"] == "message_stop"), "{args:?} 應有 message_stop：{stdout:?}");
+        } else {
+            assert!(raw.is_empty(), "{args:?} 沒加旗標不應有 stream_event：{stdout:?}");
+        }
+        assert_eq!(events.iter().filter(|e| e["type"] == "assistant").count(), 1, "{args:?} 應只有一則 assistant");
+    }
+}
+
+/// AC-168-39（`-p` 實際輸出）：持續中斷時結束碼非零；text 文字在 stdout、通知在
+/// stderr；json 的 stdout 整段可解析為單一 JSON 且 `result` 含通知；stream-json
+/// 每行都是 JSON。
 #[test]
 fn ac39_print_p_sustained_interrupt_nonzero_exit_with_notice() {
-    // text：非零結束碼，輸出為最後一段文字接通知（stdout 或 stderr 均可，視格式而定）。
+    // text：非零結束碼，最後一段文字在 stdout，通知在 stderr。
     let text_stub = SseAlwaysDrop::start();
     let out = print(text_stub.port, &[]);
     assert!(!out.status.success(), "持續中斷應非零結束碼");
-    let combined = format!("{}{}", text(&out.stdout), text(&out.stderr));
-    assert!(combined.contains("partial text"), "輸出應印出最後一段文字：{combined:?}");
+    let stdout = text(&out.stdout);
+    let stderr = text(&out.stderr);
+    assert!(stdout.contains("partial text"), "stdout 應印出最後一段文字：{stdout:?}");
     assert!(
-        combined.contains("Connection lost mid-response"),
-        "輸出應接通知：{combined:?}"
+        !stdout.contains("Connection lost mid-response"),
+        "通知應在 stderr，不得混入 stdout：{stdout:?}"
     );
+    assert!(stderr.contains("Connection lost mid-response"), "stderr 應接通知：{stderr:?}");
     let sent = text_stub.requests();
     assert_eq!(sent, 4, "text 持續中斷應共送 4 個請求（原請求＋3 次續寫），實際 {sent}");
 
-    // json：結束碼非零，result 含通知。
+    // json：結束碼非零，stdout 整段為單一合法 JSON，result 含通知。
     let json_stub = SseAlwaysDrop::start();
     let out = print(json_stub.port, &["--output-format", "json"]);
     assert!(!out.status.success(), "json 持續中斷應非零結束碼");
-    let combined = format!("{}{}", text(&out.stdout), text(&out.stderr));
+    let stdout = text(&out.stdout);
+    let value: serde_json::Value = serde_json::from_str(&stdout)
+        .unwrap_or_else(|e| panic!("json stdout 應為單一合法 JSON：{e}，內容 {stdout:?}"));
     assert!(
-        combined.contains("Connection lost mid-response"),
-        "json 輸出應含通知：{combined:?}"
+        value["result"].as_str().unwrap_or_default().contains("Connection lost mid-response"),
+        "json result 應含通知：{value}"
     );
     let sent = json_stub.requests();
     assert_eq!(sent, 4, "json 持續中斷應共送 4 個請求（原請求＋3 次續寫），實際 {sent}");
+
+    // stream-json：每行都是 JSON，最後的 result 含通知。
+    let sj_stub = SseAlwaysDrop::start();
+    let out = print(sj_stub.port, &["--output-format", "stream-json"]);
+    assert!(!out.status.success(), "stream-json 持續中斷應非零結束碼");
+    let events = json_lines(&text(&out.stdout));
+    let result = events.last().expect("stream-json 應有 result 事件");
+    assert_eq!(result["type"], "result", "最後一行應為 result：{result}");
+    assert!(
+        result["result"].as_str().unwrap_or_default().contains("Connection lost mid-response"),
+        "stream-json result 應含通知：{result}"
+    );
+    let sent = sj_stub.requests();
+    assert_eq!(sent, 4, "stream-json 持續中斷應共送 4 個請求（原請求＋3 次續寫），實際 {sent}");
+}
+
+/// AC-168-37：一個完成、一個未完成的 tool_use 後斷線，stream-json 依序有
+/// `assistant`（只含完成的 tool_use）與對應的 `user` 工具結果。
+#[test]
+fn ac37_preserve_completed_tool_only_stream_json() {
+    let first = vec![
+        message_start_ev(),
+        r#"{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"id1","name":"bash","input":{}}}"#.into(),
+        r#"{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"command\":\"echo ok\"}"}}"#.into(),
+        block_stop(),
+        r#"{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"id2","name":"bash","input":{}}}"#.into(),
+        r#"{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"command\":\"incomplete"}}"#.into(),
+    ];
+    let stub = SseDisconnectThenOk::with_first_events(first);
+    let home = tempfile::tempdir().unwrap();
+    let mut cmd = ommd(home.path(), stub.port);
+    cmd.args(["-p", "hi", "--permission-mode", "bypassPermissions", "--output-format", "stream-json"]);
+    let out = cmd.output().unwrap();
+    let stdout = text(&out.stdout);
+    assert!(out.status.success(), "stderr: {}", text(&out.stderr));
+    let events = json_lines(&stdout);
+    let assistant_idx = events.iter().position(|e| e["type"] == "assistant").expect("應有 assistant 事件");
+    let content = events[assistant_idx]["message"]["content"].as_array().expect("assistant 應有 content 陣列");
+    let tool_uses: Vec<&serde_json::Value> = content.iter().filter(|b| b["type"] == "tool_use").collect();
+    assert_eq!(tool_uses.len(), 1, "assistant 應只含已完成的 tool_use：{stdout:?}");
+    assert_eq!(tool_uses[0]["id"], "id1", "assistant 的 tool_use 應為 id1：{stdout:?}");
+    let user = events[assistant_idx + 1..]
+        .iter()
+        .find(|e| e["type"] == "user")
+        .expect("assistant 之後應有 user 工具結果事件");
+    let results: Vec<&serde_json::Value> = user["message"]["content"]
+        .as_array()
+        .expect("user 應有 content 陣列")
+        .iter()
+        .filter(|b| b["type"] == "tool_result")
+        .collect();
+    assert_eq!(results.len(), 1, "user 應只有一則 tool_result：{stdout:?}");
+    assert_eq!(results[0]["tool_use_id"], "id1", "tool_result 應對應 id1：{stdout:?}");
+    assert!(!stdout.contains("id2"), "未完成的工具不得出現在 stream-json：{stdout:?}");
+    assert_eq!(stub.requests(), 2, "應共送 2 個請求（原請求＋工具結果），實際 {}", stub.requests());
+    let bodies = stub.bodies();
+    let second: serde_json::Value = serde_json::from_str(bodies.last().expect("應有第二個請求"))
+        .expect("第二個請求應為 JSON");
+    let tool_results: Vec<&serde_json::Value> = second["messages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|m| m["content"].as_array().into_iter().flatten())
+        .filter(|b| b["type"] == "tool_result" && b["tool_use_id"] == "id1")
+        .collect();
+    assert_eq!(tool_results.len(), 1, "第二個請求應含 id1 的 tool_result：{second}");
 }
 
 /// AC-168-35（互動模式）：重送時清掉已顯示的部分文字，並印

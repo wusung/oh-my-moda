@@ -5,6 +5,7 @@
 
 use super::AgenticLoop;
 use crate::history::assistant_text::mark;
+use crate::interrupted_output::InterruptedOutput;
 use oh_my_moda_model::traits::Generation;
 
 /// 連線中斷的預設通知文字（與 `oh_my_moda_model::error::interruption_notice`
@@ -20,8 +21,8 @@ impl AgenticLoop {
     ///   通知不寫進對話歷史（AC-168-38）。
     /// - `Ok(None)`：`-p` / subagent 需繼續回合（已把保留的助手文字以 `mark()`
     ///   標記後寫入 `messages`，並推一則 `continue`；歷史檔維持不加標記）。
-    /// - `Err`：`-p` / subagent 續寫次數用完，錯誤中僅含通知；最後一段文字已印
-    ///   到 stdout（AC-168-39，結束碼由 caller 控制為非零）。
+    /// - `Err(InterruptedOutput)`：`-p` / subagent 續寫次數用完；`Display` 只有通知，
+    ///   最後一段文字由 CLI 的 `-p` text 輸出路徑印到 stdout（AC-168-39）。
     pub(super) fn handle_preserved(
         &mut self,
         generation: &Generation,
@@ -37,11 +38,13 @@ impl AgenticLoop {
         // -p / subagent：自動續寫，最多 3 次（區域變數，每回合歸零）。
         *text_continues += 1;
         if *text_continues > 3 {
-            // 用完：最後一段文字印到 stdout，錯誤（通知）往上拋，由 caller 的錯誤
-            // 輸出路徑印到 stderr，結束碼非零。
-            println!("{}", generation.text);
+            // 用完：帶回最後一段文字與通知，避免 agent 直接印 stdout 污染
+            // json／stream-json 與子代理的輸出。
             let suffix = notice.unwrap_or(CONNECTION_LOST_NOTICE);
-            return Err(anyhow::anyhow!(suffix));
+            return Err(InterruptedOutput {
+                text: generation.text.clone(),
+                notice: suffix.to_string(),
+            }.into());
         }
         // 先把斷線前的文字標記為助手再寫入 messages，讓 plain_role 路由到 assistant
         // 通道；工具呼叫保持原名以便模型／後續工具結果對應。

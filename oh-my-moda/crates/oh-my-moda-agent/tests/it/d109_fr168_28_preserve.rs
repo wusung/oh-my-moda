@@ -17,6 +17,39 @@ use tempfile::TempDir;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
+/// 讀完一個 HTTP POST 請求：先讀標頭，再依 `content-length` 讀完本文。
+/// 標頭結尾就回應會讓核心仍有未讀資料，關閉連線時系統送 RST，
+/// 客戶端可能讀不到回應而多重試或遺失第一則回應（CI 上的時序失敗）。
+async fn read_request(sock: &mut tokio::net::TcpStream) -> Option<String> {
+    let (mut buf, mut tmp) = (Vec::new(), [0u8; 8192]);
+    let (body_start, len) = loop {
+        match sock.read(&mut tmp).await {
+            Ok(0) => return None,
+            Ok(n) => {
+                buf.extend_from_slice(&tmp[..n]);
+                if let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                    let head = String::from_utf8_lossy(&buf[..end]).to_ascii_lowercase();
+                    let len = head
+                        .lines()
+                        .find_map(|l| l.strip_prefix("content-length:"))
+                        .map(|v| v.trim().parse::<usize>().ok())
+                        .unwrap_or(Some(0))?;
+                    break (end + 4, len);
+                }
+            }
+            Err(_) => return None,
+        }
+    };
+    while buf.len() < body_start + len {
+        match sock.read(&mut tmp).await {
+            Ok(0) => break,
+            Ok(n) => buf.extend_from_slice(&tmp[..n]),
+            Err(_) => break,
+        }
+    }
+    Some(String::from_utf8_lossy(&buf).into_owned())
+}
+
 /// SSE：第一次連線送 `first` 後斷線（無 message_stop）；之後的連線送 `then`
 /// 並正常結束（含 message_stop）。`seen` 紀錄每一則 POST 請求的原始本文。
 async fn sse_disconnect_then_ok(
@@ -37,22 +70,10 @@ async fn sse_disconnect_then_ok(
                 *state_clone.lock().unwrap() += 1;
                 *state_clone.lock().unwrap()
             };
-            let (mut buf, mut tmp) = (Vec::new(), [0u8; 8192]);
-            loop {
-                match sock.read(&mut tmp).await {
-                    Ok(0) => break,
-                    Ok(n) => {
-                        buf.extend_from_slice(&tmp[..n]);
-                        if String::from_utf8_lossy(&buf).contains("\r\n\r\n") {
-                            break;
-                        }
-                    }
-                    Err(_) => break,
+            if let Some(request_text) = read_request(&mut sock).await {
+                if request_text.to_ascii_uppercase().starts_with("POST") {
+                    log.lock().unwrap().push(request_text);
                 }
-            }
-            let request_text = String::from_utf8_lossy(&buf).into_owned();
-            if request_text.to_ascii_uppercase().starts_with("POST") {
-                log.lock().unwrap().push(request_text);
             }
             let mut sse = String::new();
             let events = if seq == 1 { &first_events } else { &then_events };
@@ -66,7 +87,7 @@ async fn sse_disconnect_then_ok(
                     sse.len()
                 );
                 let _ = sock.write_all((head + &sse).as_bytes()).await;
-                let _ = sock.shutdown();
+                let _ = sock.shutdown().await;
             } else {
                 sse.push_str("data: {\"type\":\"message_stop\"}\n\n");
                 let head = format!(
@@ -101,22 +122,10 @@ async fn sse_partial_then_ok(
                 *state_clone.lock().unwrap() += 1;
                 *state_clone.lock().unwrap()
             };
-            let (mut buf, mut tmp) = (Vec::new(), [0u8; 8192]);
-            loop {
-                match sock.read(&mut tmp).await {
-                    Ok(0) => break,
-                    Ok(n) => {
-                        buf.extend_from_slice(&tmp[..n]);
-                        if String::from_utf8_lossy(&buf).contains("\r\n\r\n") {
-                            break;
-                        }
-                    }
-                    Err(_) => break,
+            if let Some(request_text) = read_request(&mut sock).await {
+                if request_text.to_ascii_uppercase().starts_with("POST") {
+                    log.lock().unwrap().push(request_text);
                 }
-            }
-            let request_text = String::from_utf8_lossy(&buf).into_owned();
-            if request_text.to_ascii_uppercase().starts_with("POST") {
-                log.lock().unwrap().push(request_text);
             }
             let mut sse = String::new();
             let events = if seq == 1 { &first_events } else { &then_events };
@@ -129,7 +138,7 @@ async fn sse_partial_then_ok(
                     sse.len()
                 );
                 let _ = sock.write_all((head + &sse).as_bytes()).await;
-                let _ = sock.shutdown();
+                let _ = sock.shutdown().await;
             } else {
                 sse.push_str("data: {\"type\":\"message_stop\"}\n\n");
                 let head = format!(
@@ -152,22 +161,10 @@ async fn sse_then_drop(events: &[Value]) -> (String, Arc<Mutex<Vec<String>>>) {
     let events_clone = events.to_vec();
     tokio::spawn(async move {
         while let Ok((mut sock, _)) = listener.accept().await {
-            let (mut buf, mut tmp) = (Vec::new(), [0u8; 8192]);
-            loop {
-                match sock.read(&mut tmp).await {
-                    Ok(0) => break,
-                    Ok(n) => {
-                        buf.extend_from_slice(&tmp[..n]);
-                        if String::from_utf8_lossy(&buf).contains("\r\n\r\n") {
-                            break;
-                        }
-                    }
-                    Err(_) => break,
+            if let Some(request_text) = read_request(&mut sock).await {
+                if request_text.to_ascii_uppercase().starts_with("POST") {
+                    log.lock().unwrap().push(request_text);
                 }
-            }
-            let request_text = String::from_utf8_lossy(&buf).into_owned();
-            if request_text.to_ascii_uppercase().starts_with("POST") {
-                log.lock().unwrap().push(request_text);
             }
             let mut sse = String::new();
             for ev in &events_clone {
@@ -178,7 +175,7 @@ async fn sse_then_drop(events: &[Value]) -> (String, Arc<Mutex<Vec<String>>>) {
                 sse.len()
             );
             let _ = sock.write_all((head + &sse).as_bytes()).await;
-            let _ = sock.shutdown();
+            let _ = sock.shutdown().await;
         }
     });
     (url, seen)
@@ -192,22 +189,10 @@ async fn http_401() -> (String, Arc<Mutex<Vec<String>>>) {
     let log = seen.clone();
     tokio::spawn(async move {
         while let Ok((mut sock, _)) = listener.accept().await {
-            let (mut buf, mut tmp) = (Vec::new(), [0u8; 8192]);
-            loop {
-                match sock.read(&mut tmp).await {
-                    Ok(0) => break,
-                    Ok(n) => {
-                        buf.extend_from_slice(&tmp[..n]);
-                        if String::from_utf8_lossy(&buf).contains("\r\n\r\n") {
-                            break;
-                        }
-                    }
-                    Err(_) => break,
+            if let Some(request_text) = read_request(&mut sock).await {
+                if request_text.to_ascii_uppercase().starts_with("POST") {
+                    log.lock().unwrap().push(request_text);
                 }
-            }
-            let request_text = String::from_utf8_lossy(&buf).into_owned();
-            if request_text.to_ascii_uppercase().starts_with("POST") {
-                log.lock().unwrap().push(request_text);
             }
             let body = b"Unauthorized";
             let head = format!(

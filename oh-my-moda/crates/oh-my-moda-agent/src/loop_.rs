@@ -188,10 +188,7 @@ impl AgenticLoop {
                 &tool_definitions,
                 &mut turn_fallback,
             ).await;
-            // 斷線保留的中間結果不發送 assistant 事件（避免 stream-json stdout
-            // 殘留被放棄的文字）；由 run 在最終結果時統一發送。
-            let emit_event = gen_result.is_ok();
-            let (generation, notice) = self.generate_with_preserved(gen_result, emit_event)?;
+            let (generation, notice) = self.generate_with_preserved(gen_result)?;
             if generation.tool_calls.is_empty() && !generation.text.trim().is_empty() {
                 if let Some(notice) = notice {
                     match self.handle_text_only_preserved(&generation, notice, &mut messages, &mut text_continues)? {
@@ -287,21 +284,17 @@ impl AgenticLoop {
     }
 
     /// FR-168-28：處理 `generate_with_fallback` 的結果，加上 `reject_empty` 與
-    /// `emit_assistant_event`。`emit_event` 控制是否發送 `assistant` 事件：
-    /// 斷線保留的中間結果不發送（避免 stream-json stdout 殘留被放棄的文字），
-    /// 由 `run` 在最終結果時統一發送；`run_streaming` 始終發送。
+    /// `emit_assistant_event`。保留的內容一律送出 `assistant` 事件，讓工具呼叫
+    /// 與工具結果在 stream-json 中成對出現。
     /// 回傳 `Ok((g, notice))`；`notice` 為 `Some(通知文字)` 表示內容來自斷線保留。
     /// `Err(e)` 表示錯誤應向上拋。
     fn generate_with_preserved(
         &mut self,
         gen_result: Result<Generation, anyhow::Error>,
-        emit_event: bool,
     ) -> Result<(Generation, Option<&'static str>), anyhow::Error> {
         let (raw_generation, notice) = self.handle_preserved_or_error(gen_result)?;
         let generation = empty_response::reject_empty(raw_generation)?;
-        if emit_event {
-            self.emit_assistant_event(&generation);
-        }
+        self.emit_assistant_event(&generation);
         Ok((generation, notice))
     }
 

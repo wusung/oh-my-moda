@@ -242,7 +242,13 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
                         };
                         println!("{}", make_result(true, subtype, &msg));
                     }
-                    _ => eprintln!("ommd: {}", msg),
+                    _ => {
+                        // AC-168-39：`-p` text 最後一段文字印 stdout，通知印 stderr。
+                        if let Some(out) = e.downcast_ref::<oh_my_moda_agent::InterruptedOutput>() {
+                            println!("{}", out.text);
+                        }
+                        eprintln!("ommd: {}", msg);
+                    }
                 }
                 let _ = io::stdout().flush();
                 std::process::exit(1);

@@ -64,7 +64,7 @@ impl AgenticLoop {
                 &tool_definitions,
                 &mut turn_fallback,
             ).await;
-            let (generation, notice) = self.generate_with_preserved(gen_result, true)?;
+            let (generation, notice) = self.generate_with_preserved(gen_result)?;
             if !generation.text.is_empty() {
                 callback(generation.text.clone()).await;
             }

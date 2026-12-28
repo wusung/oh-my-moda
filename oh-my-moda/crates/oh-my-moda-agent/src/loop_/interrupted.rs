@@ -28,15 +28,14 @@ impl AgenticLoop {
         };
         let tools = tool_definitions.to_vec();
         let started = Instant::now();
+        let include_partial = self.include_partial_messages;
         let mut result = if let Some(sink) = self.event_sink.as_mut() {
             let session = self.event_model.is_some().then(|| self.session_id.clone()); // D-110：只有主對話會設 event_model
             let mut on_raw = |raw: Value| {
                 observe(&raw);
-                // 僅輸出 message_start 里程碑到 stream-json，讓讀端可看到
-                // 重送後的新訊息開始（D-109／AC-168-36）。部分內容事件
-                //（content_block_delta 等）不輸出，避免被放棄的文字殘留
-                // 在 stdout。內部重送事件不得出現在 stream-json。
-                if raw["type"].as_str() == Some("message_start") {
+                // 內部重送事件不得出現在 stream-json；其餘原始事件只在
+                // --include-partial-messages 時輸出（SA-012）。
+                if include_partial && raw["type"].as_str() != Some("_internal_retrying") {
                     sink(json!({"type": "stream_event", "event": raw}));
                 }
             };

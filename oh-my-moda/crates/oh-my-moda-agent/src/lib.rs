@@ -15,6 +15,7 @@ pub mod environment_injection;
 pub mod exec_cwd;
 pub mod git_pr_flow;
 pub mod history;
+pub mod interrupted_output;
 pub mod loop_;
 pub mod live_reply;
 pub mod model_access;
@@ -47,6 +48,7 @@ mod tool_render;
 pub mod unchecked_action;
 
 pub use agent::Agent;
+pub use interrupted_output::InterruptedOutput;
 pub use loop_::{AgenticLoop, MidTurnInbox};
 pub use plugin::LoadedPluginSet;
 pub use tool::Tool; // Fix for INTEGRATE-a41b55d: ensure crates have changes
