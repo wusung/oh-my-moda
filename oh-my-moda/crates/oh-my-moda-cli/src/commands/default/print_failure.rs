@@ -1,0 +1,30 @@
+//! `-p` 回合失敗時的輸出（AC-168-39）。從 `default::run` 拆出，避免單一函式超過模組化上限。
+
+use std::io::{self, Write};
+
+/// json／stream-json：`result` 事件印 stdout。text：續寫用完時的最後一段文字印 stdout，
+/// 通知印 stderr（不混入 stdout）。
+pub(super) fn print_failure(
+    output_format: &str,
+    e: &anyhow::Error,
+    msg: &str,
+    make_result: &dyn Fn(bool, &str, &str) -> serde_json::Value,
+) {
+    match output_format {
+        "json" | "stream-json" => {
+            let subtype = if msg.contains("maximum iterations") {
+                "error_max_turns"
+            } else {
+                "error_during_execution"
+            };
+            println!("{}", make_result(true, subtype, msg));
+        }
+        _ => {
+            if let Some(out) = e.downcast_ref::<oh_my_moda_agent::InterruptedOutput>() {
+                println!("{}", out.text);
+            }
+            eprintln!("ommd: {}", msg);
+        }
+    }
+    let _ = io::stdout().flush();
+}

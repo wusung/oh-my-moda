@@ -28,3 +28,5 @@
 - 本機 `quick_test.py check oh-my-moda-cli` 通過；`module_lint.py` → MODULE-LINT OK 1137。
 
 **分支 commit（main..HEAD）:**
+
+**已合入：** PR #913 213ceacbd4d24010a849df096799858f380a016c（pr_merge.py）

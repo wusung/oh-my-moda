@@ -175,6 +175,16 @@ pub(crate) fn list() -> Vec<Entry> {
     tasks.clone()
 }
 
+/// 回傳該任務的停止原因文字（`reason_str()`），供跨 crate 測試比對（doc hidden）。
+#[doc(hidden)]
+pub fn stop_reason_text(task_id: &str) -> Option<&'static str> {
+    let tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
+    tasks
+        .iter()
+        .find(|e| e.task_id == task_id)
+        .and_then(|e| e.stop_reason.as_ref().map(|r| r.reason_str()))
+}
+
 /// 在 `dir` 內啟動且還在執行的任務（供 `background::running_in` 合併查詢）。
 pub(crate) fn running_in(dir: &Path) -> Vec<Entry> {
     let tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
@@ -195,11 +205,14 @@ pub(crate) fn entry(task_id: &str) -> Option<Entry> {
 
 /// 停止指定任務（SIGTERM → 寬限 → SIGKILL，以行程群組為單位）。
 /// `reason` 由呼叫端傳入（裁決 5；`/tasks` 為第 2 段）。
+/// 只對執行中（`Running`／`Stopping`）的項目送訊號：取得 pgid 與檢查狀態在同一把鎖內完成。
+/// 已結束的項目直接回 `Ok(())`，不送訊號（行程群組編號可能已被其他程式沿用）。
 pub(crate) async fn stop(task_id: &str, reason: StopReason) -> Result<(), String> {
     let pgid = {
         let tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
         match tasks.iter().find(|e| e.task_id == task_id) {
-            Some(e) => e.pgid,
+            Some(e) if matches!(e.status, Status::Running | Status::Stopping) => e.pgid,
+            Some(_) => return Ok(()),
             None => return Err(format!("找不到背景任務 {task_id}")),
         }
     };
@@ -333,7 +346,7 @@ pub(crate) fn stop_subagent_tasks_sync(agent_id: Uuid) {
         #[cfg(unix)]
         {
             for &pgid in &pgs {
-                if pgid > 1 {
+                if proc_group::can_signal_group(pgid) {
                     unsafe { libc::killpg(pgid as libc::pid_t, libc::SIGKILL) };
                 }
             }
@@ -417,6 +430,10 @@ pub(crate) fn tasks_dir(session_dir: &Path) -> PathBuf {
 pub(crate) fn output_path(session_dir: &Path, task_id: &str) -> PathBuf {
     tasks_dir(session_dir).join(format!("{task_id}.out"))
 }
+
+/// 測試專用鎖：會讀寫 `BACKGROUND_TASKS` 的測試開頭先取，避免並行測試互相清空全域註冊表。
+#[cfg(test)]
+pub(crate) static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(test)]
 mod tests;

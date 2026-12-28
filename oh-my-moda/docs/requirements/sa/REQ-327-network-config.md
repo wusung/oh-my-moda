@@ -104,7 +104,7 @@
 - **FR-327-13 `/status`：** 有設定時顯示 `Proxy`、`mTLS client cert`、`mTLS client key`、`Additional CA cert(s)`。代理網址的帳號密碼以 `***` 取代。
 
 ## 串流結尾
-- **FR-327-14：** 收到 `message_stop` 後即視為回覆完成，不等連線關閉；之後的讀取錯誤不影響結果。`message_stop` 之前中斷仍為錯誤（D-048 不變）。
+- **FR-327-14：** 收到 `message_stop` 後即視為回覆完成，不等連線關閉；之後的讀取錯誤不影響結果。收到帶 `stop_reason` 的 `message_delta` 之後才中斷，視為回覆完成；在那之前中斷，依 REQ-168 FR-168-27、FR-168-28 處理（D-109）。
 
 # 非功能需求（NFR）
 - NFR-327-01：任何輸出與 log 都不得含私鑰內容、私鑰密碼、代理帳號密碼。
@@ -130,7 +130,7 @@
 - AC-327-10（FR-01）：設定 `HTTPS_PROXY` 與 `NODE_EXTRA_CA_CERTS` 後，模型請求、模型清單、`ommd usage` 的方案查詢、`ommd mcp list` 的健康檢查都經過代理且 TLS 成功。HTTP hook 的 REQ-305 既有測試全部通過。
 - AC-327-11（FR-02）：專案層 `env` 設定 FR-327-05 的變數與 `CLAUDE_CODE_CERT_STORE`：未信任的 `-p` → 不用於模型請求；已信任 → 套用。
 - AC-327-12（FR-11～13）：T1 的訊息含 `NODE_EXTRA_CA_CERTS`。debug log 有 CA 與憑證的路徑。`/status` 顯示四列，代理帳號密碼為 `***`；都沒設定時不顯示這四列。
-- AC-327-13（FR-14）：TLS stub 送完 `message_stop` 後直接關閉 TCP → `-p` exit 0 且有回覆，只有 1 次模型請求。stub 送完 `message_stop` 後保持連線 10 秒 → 2 秒內完成。在 `message_stop` 前關閉 → 仍為錯誤。
+- AC-327-13（FR-14）：TLS stub 送完 `message_stop` 後直接關閉 TCP → `-p` exit 0 且有回覆，只有 1 次模型請求。stub 送完 `message_stop` 後保持連線 10 秒 → 2 秒內完成。收到帶 `stop_reason` 的 `message_delta` 之後、`message_stop` 之前關閉 → exit 0 且有回覆，只有 1 次模型請求；在那之前關閉 → 依 AC-168-34～40 判定。
 
 # 開放問題
 PM 2026-12-24 都依建議採用。
@@ -155,3 +155,4 @@ OpenTelemetry 匯出的憑證（REQ-162）、`CLAUDE_CODE_PROCESS_WRAPPER`、NTL
 - 2026-12-24：依 OQ-3 裁決修訂 FR-327-09，AC-327-09 補 K5、K5b、K5c。
 - 2026-12-24：修訂 FR-327-10 與 AC-327-09，不支援的協定不在啟動時結束；補測 K1～K11；記錄裁決。
 - 2026-12-24：初版。
+- 2026-12-29：D-109 依 PR #913 已合入行為（213ceacbd，以 REQ-168 AC-168-40 為準）：FR-327-14 與 AC-327-13 改為收到帶 `stop_reason` 的 `message_delta` 之後才中斷視為回覆完成，在此之前中斷依 FR-168-27、FR-168-28 與 AC-168-34～40 判定。

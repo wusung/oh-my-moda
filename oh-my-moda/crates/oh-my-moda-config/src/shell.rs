@@ -90,6 +90,12 @@ impl Shell {
         cmd
     }
 
+    /// 只加上 `command` 的參數（`-c 命令` 與環境），程式由呼叫端決定（例如 `systemd-run … -- <shell>`）。
+    /// 與 [`Shell::command`] 的參數完全相同。
+    pub fn add_command_args(&self, cmd: &mut Command, command: &str) {
+        self.add_args(cmd, command);
+    }
+
     /// 由 `wrapper`（例如 `bwrap … --`）執行 `command`；`program` 是在其中看到的 shell 路徑。
     pub fn append_to(&self, wrapper: &mut Command, program: &Path, command: &str) {
         wrapper.arg(program);

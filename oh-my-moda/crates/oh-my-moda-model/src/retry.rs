@@ -22,6 +22,7 @@ use budget::Budget;
 use classify::{category, classify, header_timeout, reason, retry_after_secs};
 use std::sync::Arc;
 use std::time::Instant;
+use crate::traits::Generation;
 
 /// `Retry-After` 超過這個秒數就停止重試（官方值，FR-168-22）。
 const RETRY_AFTER_LIMIT_SECS: u64 = 60;
@@ -33,7 +34,9 @@ pub(crate) enum Output {
     None,
     /// 只收到 thinking。
     Thinking,
-    /// 已收到文字或 tool_use：不得重送。
+    /// 已收到部分文字或部分 tool_use，但尚無任何區塊完成：連線中斷可重送（FR-168-27）。
+    PartialText,
+    /// 已有區塊完成（文字、thinking、tool_use）：不得重送。
     Started,
 }
 
@@ -41,11 +44,13 @@ pub(crate) enum Output {
 pub(crate) struct AttemptError {
     pub error: anyhow::Error,
     pub output: Output,
+    /// 斷線前已累積、可保留以繼續回合的內容（FR-168-28）。None 時不保留。
+    pub preserved: Option<Generation>,
 }
 
 impl From<anyhow::Error> for AttemptError {
     fn from(error: anyhow::Error) -> Self {
-        Self { error, output: Output::None }
+        Self { error, output: Output::None, preserved: None }
     }
 }
 
@@ -54,15 +59,19 @@ impl From<anyhow::Error> for AttemptError {
 pub(crate) trait Attempt: Send {
     type Response: Send;
     async fn send(&mut self) -> Result<Self::Response, AttemptError>;
+    /// 確定要重試時、送出重試提示之前呼叫。預設不做事；串流路徑可在此經 sink 送出內部事件（D-109）。
+    fn on_retry(&mut self) {}
 }
 
 /// 重試後放棄時附加在原錯誤外層的說明；原錯誤型別仍可 `downcast_ref`。
 #[derive(Debug)]
-struct GaveUp {
+pub(crate) struct GaveUp {
     original: String,
     retries: u32,
     /// 因 `Retry-After` 過長而停止時的秒數。
     retry_after: Option<u64>,
+    /// FR-168-28：斷線前已累積、可保留以繼續回合的內容。
+    pub(crate) preserved: Option<Generation>,
 }
 
 impl std::fmt::Display for GaveUp {
@@ -113,7 +122,7 @@ impl Retrier {
         let mut last_notice: Option<RetryNotice> = None;
         loop {
             let sent_at = Instant::now();
-            let AttemptError { error, output } = match attempt.send().await {
+            let AttemptError { error, output, preserved } = match attempt.send().await {
                 Ok(value) => {
                     if let Some(notice) = last_notice.take() {
                         notice::send_recovery(&notice);
@@ -124,15 +133,16 @@ impl Retrier {
             };
             let waited = sent_at.elapsed();
             let Some(kind) = classify(&error) else {
-                return Err(give_up(error, budget.used(), None));
+                return Err(give_up(error, budget.used(), None, preserved));
             };
             let retry_after = retry_after_secs(&error);
             if let Some(secs) = retry_after.filter(|&s| s > RETRY_AFTER_LIMIT_SECS) {
-                return Err(give_up(error, budget.used(), Some(secs)));
+                return Err(give_up(error, budget.used(), Some(secs), preserved));
             }
             let Some(step) = budget.take(kind, output) else {
-                return Err(give_up(error, budget.used(), None));
+                return Err(give_up(error, budget.used(), None, preserved));
             };
+            attempt.on_retry();
             let delay = self.policy.delay(step.attempt, retry_after, self.timer.jitter());
             let (error_category, error_status) = category(kind, &error);
             let notice = RetryNotice {
@@ -151,10 +161,10 @@ impl Retrier {
     }
 }
 
-fn give_up(error: anyhow::Error, retries: u32, retry_after: Option<u64>) -> anyhow::Error {
-    if retries == 0 && retry_after.is_none() {
+fn give_up(error: anyhow::Error, retries: u32, retry_after: Option<u64>, preserved: Option<Generation>) -> anyhow::Error {
+    if retries == 0 && retry_after.is_none() && preserved.is_none() {
         return error;
     }
     let original = error.to_string();
-    error.context(GaveUp { original, retries, retry_after })
+    error.context(GaveUp { original, retries, retry_after, preserved })
 }

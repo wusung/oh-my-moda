@@ -253,6 +253,53 @@ CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS=50000 ommd -p "摘要 docs/spec.md"
 - 數量與總量：一則訊息最多處理 100 個引用，超出的部分不處理，並在 stderr 顯示一行警告。附上的內容合計超過模型的上下文上限時，訊息不送出，並顯示 `Prompt is too long`，會話不受影響，可用 `--continue` 送出下一則訊息。
 - **安全提醒：分析不可信的內容前，先設定 `Read` 的 deny 規則，或開啟 `blockReadsOutsideWorkingDirectories`。** `-p` 的管線輸入中的 `@路徑` 也會展開。模型產生的文字（子代理提示、`/goal` 續行、模型呼叫技能時的參數）不展開。
 
+### Bash 逾時移入背景與 `/tasks`（SA-191）
+
+適用於 v0.12.0 起。更早的版本逾時會直接終止命令。
+
+**前景命令逾時不再被終止。** 前景命令超過 `OMMD_BASH_TIMEOUT_SECS`（預設 30 秒）仍未結束時，ommd 不送訊號，改把它移入背景：
+
+- 已擷取的輸出寫入輸出檔，之後的輸出接著寫，命令繼續執行。
+- 工具結果含 `task_id`、輸出檔路徑，以及 `Command did not complete within its <N>s timeout and was moved to the background`。
+- 命令含 `cd`、`pushd`、`popd`、`chdir` 時，另附 `Session cwd remains <目錄>; …`：背景命令的目錄變更不會套用到之後的命令。
+
+**不移入、照舊停止的情況：**
+
+| 情況 | 說明 |
+|---|---|
+| 命令第一個詞是 `sleep` | 略過開頭的環境變數指派後判斷 |
+| 裸模式 | 與 `run_in_background` 被拒絕相同 |
+| `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` | 同時隱藏 Bash 工具的 `run_in_background` 參數；模型傳入也忽略 |
+| 背景任務已達 100 筆且全在執行 | 登記失敗，照舊停止 |
+
+**移入後的時限** 從移入時重新計算：互動模式不限；`-p` 文字輸入 10 分鐘；其他無人值守會話 30 分鐘（`BASH_DEFAULT_TIMEOUT_MS` 只能調高）。到期、離開 ommd、子代理結束時，沿用背景命令的停止流程。
+
+**輸出上限與省略標示。** 前景輸出只有前 64 MiB 會保留在記憶體與工作檔。移入背景時超過部分不可還原，輸出檔中會出現一行 `[<N> bytes omitted]`。背景輸出的上限仍為 1 GiB。
+
+**`/tasks`** 列出本會話的背景命令：狀態、描述（沒有描述時用命令第一行）、已執行時間或結束碼或停止原因、輸出檔。執行中的排前面。
+
+- 在互動模式的終端機中開啟選單：
+  - `↑`／`↓`、數字鍵：移動或直接選取。
+  - `Enter`：查看該命令的完整內容（不停止）。
+  - `x`：停止目前項，會先確認（`停止`／`取消`）。停止原因記為使用者停止。
+  - `Esc`：關閉選單。
+- 非終端機（管線、`-p`）只印出清單，不開選單。
+- 命令在確認前已結束時，回報「未停止」，不會寫成「已停止」。
+- 選單只列前幾筆（依終端機高度），其餘以「另有 N 筆未列出」說明。
+- 命令文字與描述顯示前會清除控制字元；換行與 tab 轉為空白。
+
+### Bash 記憶體上限（SA-191 第 3 段）
+
+適用於 v0.12.0 起。**預設不限制**：沒有設定 `CLAUDE_CODE_TOOL_MEMORY_LIMIT` 時，命令的啟動方式與以前完全相同。
+
+- `CLAUDE_CODE_TOOL_MEMORY_LIMIT`：位元組數，或接 `K`／`M`／`G`／`T`（1024 進位，大小寫皆可）。`0`、`off`、`false`、`no`、`none` 關閉；無法解析的值忽略並寫 debug log。第一次使用 Bash 時決定，之後不變。
+- 上限是**同一個會話共用**：所有 Bash 命令（前景與背景）合計不得超過此值，超過時核心只終止超量的行程（結束碼 137）。shell 本身與後續命令會繼續執行。
+- 只限 Linux，且需要 `systemd-run --user` 可用。不可用、探測失敗或逾時（2 秒）時，整個會話停用上限、命令照常執行，並寫一次 debug log（`OMMD_DEBUG`）。
+- 沙箱啟用時，`systemd-run` 在外、bwrap 在內；輸出、結束碼、工作目錄與環境變數與不限制時相同。
+- `CLAUDE_CODE_TOOL_MEMORY_CGROUP_EXCLUDE`：逗號分隔的種類 `mcp`、`lsp`、`hooks`、`plugin`、`helper`、`agent`；`none` 不排除任何種類；`all-new` 排除全部；未設定時採內建預設（全部排除）；未知名稱忽略。權限閘門 hook 與其 MCP 伺服器永遠排除。
+- **目前沒有納入上限的種類**：MCP、LSP、hooks、plugin、helper、agent 都尚未納入，因此不論設定為何都不受限。若設定要求納入，會寫一次 debug log，不會被當成已限制。目前只有 Bash 命令受限；Monitor 工具尚未存在。
+- ommd 正常結束時會停止本會話的 slice。ommd 被訊號強制終止時來不及清理，slice 會留到下次啟用上限的會話再清理（只清理名稱為 `ommd_tool_<pid>_*`、所屬 PID 已不存在且沒有行程的 slice）。
+
 ### Bash 輸出上限與存檔（SA-314）
 
 適用於 v0.11.0 起。更早的版本把 Bash 的全部輸出送給模型。
@@ -508,6 +555,14 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
     - 警告（結束碼不變，`--strict` 時為 1）：Claude Code 有、ommd 不支援的事件或 `type`（這些 hook 不會執行）；`timeout` 不合法（改用預設值）；沒有 `args` 的 `command` 中，`${CLAUDE_PLUGIN_ROOT}` 沒有加引號（路徑含空白時會被切開）。
     - 訊息只列檔案、事件名稱、第幾項與原因，不印出 `command`、`url`、`args`、`headers` 的內容。
     - 直接指定 `plugin.json` 檔案時只檢查行內事件表與路徑是否以 `./` 開頭，不開啟其他檔案。
+- 外掛 hook 的載入（SA-348 批次 1a，REQ-311）：`--plugin-dir`、`--plugin-url` 與已安裝並啟用的外掛，會解析 `hooks/hooks.json` 與清單的 `hooks`，但**不執行**，外掛的 hook 目前不會生效。
+  - 合併順序：先 `hooks/hooks.json`，後清單中第一個有 `hooks` 鍵的清單。同一檔只讀一次；同事件、同 matcher、內容完全相同的 hook 只留第一個。
+  - 整個外掛不載入：`PreToolUse`／`PermissionRequest` 的格式或類型錯誤、這兩個事件寫在 `hooks` 鍵之外、清單的 `hooks` 型別錯誤、清單路徑沒有 `./` 開頭。`--plugin-dir`、`--plugin-url` 結束碼 1；`plugin install` 失敗且不寫入登錄檔；已安裝的外掛印警告後略過，會話繼續。
+  - 只略過該筆並警告：JSON 語法錯誤的檔、路徑不存在或在外掛目錄外、不明事件、其他事件的格式或類型錯誤、`args` 不合法（不會改為只執行 `command`）。
+  - 警告印到 stderr，含外掛名稱、檔案、原因與「它的 hook 沒有執行」，不含 `command`、`url`、`args`、`headers` 的內容。外掛附有 hook 時另有一則警告說明 ommd 不執行外掛 hook。
+  - 技能同名：只略過衝突的那一個技能（已載入者優先），其他技能與 hook 照常載入，每個被略過的技能警告一次。
+  - `.zip` 解壓縮後保留執行權限，去除 setuid、setgid，擁有者可讀寫。
+  - 尚未支援的事件、類型與 `if`、`async` 欄位目前照常載入、不執行；逐項警告將於後續批次補上。
 - `ommd plugin uninstall <name>`：移除外掛註冊，並同步刪除 `~/.claude/skills/<plugin>/` 技能目錄。
 - `ommd plugin install <plugin>[@marketplace] --json`（SA-121 / REQ-121）：以 JSON 輸出單一物件，含 `commandPrinted`、`commandFailed` 兩個布林欄位。無 install 命令時兩欄皆 false；安裝命令向 stderr 寫入至少一個位元組即設 commandPrinted=true（不緩存內容）；非零退出、訊號終止、逾時 kill 設 commandFailed=true；commandFailed=true 時仍輸出合法 JSON，整體 exit code 與既有錯誤處理一致，失敗僅以 JSON 欄位回報。
 - `ommd plugin install <名稱>` 在 marketplace 找不到外掛時會報錯並以結束碼 1 結束，不會登記為已安裝。v0.10.0 以前（含）會誤登記，可用 `ommd plugin uninstall <名稱>` 移除（D-093）。
@@ -3498,7 +3553,9 @@ v0.11.0 起（尚未出版），`ls` 的 `--format`、`--indicator-style`、`--q
 修正前，模型回應中途出錯或被截斷時，ommd 可能直接結束、不顯示任何訊息。修正後一律回報錯誤（`-p` 以非 0 結束）：
 
 - 串流中收到 API `error` 事件 → `API error (<type>): <message>`。非串流請求收到 HTTP 200 但本體為 error，也一樣回報。v0.11.0 起，互動模式改為顯示 `API Error: <message>`（D-216），`-p` 不變。
-- 串流沒有收到 `message_stop` 就中斷（截斷）→ 回報錯誤。
+- 串流沒有收到 `message_stop` 就中斷（截斷）→ 回報錯誤。已收到 `stop_reason` 後才中斷，回應已完整，照常結束，不重送也不顯示錯誤（AC-168-40）。
+- **D-109（FR-168-27）：** 串流中斷時若**尚無任何區塊完成**（文字、thinking、tool_use 皆未完成），即使已收到部分文字也會重送；已顯示的部分文字在重送前從畫面移除（`-p` text 的 stdout 不得出現被放棄的文字）。伺服器錯誤與 read timeout 不重送。只收到 thinking 時（完成與否皆算）仍可重試，最多 2 次。
+- **D-109（FR-168-28）：** 已有區塊完成後（已開始的文字或 tool_use 區塊完成）串流中斷，不重送、不切換 fallback 模型，改為保留已完成內容並繼續回合；只有文字時，`-p` 自動請模型從部分輸出繼續，每回合最多 3 次。只完成 thinking 時不在此限，仍會重送。
 - `stop_reason` 為 `max_tokens`（輸出達上限被截斷）→ 回報錯誤。需要較長的輸出時，以 `--max-tokens` 或 `OMMD_MAX_TOKENS` 調高上限。
 - 模型回傳空回應（沒有文字、也沒有工具呼叫）→ `model returned an empty response (...)`，括號內附 stop_reason 與 usage。
 - 自動重試：見「模型請求自動重試（D-106）」。空回應不重試。
@@ -4812,7 +4869,7 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 | 參數 | 類型 | 說明 |
 |---|---|---|
 | `run_in_background` | boolean | 為 `true` 時以背景執行，立即回傳 task_id 與輸出檔；不設或為 `false` 維持前景等待。裸模式（`--bare`）不提供此參數，傳入會回錯誤。 |
-| `timeout` | number（毫秒） | 背景時限，僅在 `run_in_background` 時有效。上限 2 小時（7_200_000 ms），超過時截到上限並寫 debug log。前景時限維持 `OMMD_BASH_TIMEOUT_SECS`，行為不變。 |
+| `timeout` | number（毫秒） | 背景時限，僅在 `run_in_background` 時有效。上限 2 小時（7_200_000 ms），超過時截到上限並寫 debug log。前景時限由 `OMMD_BASH_TIMEOUT_SECS` 決定；v0.12.0 起逾時會移入背景，見「Bash 逾時移入背景與 `/tasks`」。 |
 
 ### 時限語義（只針對背景命令）
 
