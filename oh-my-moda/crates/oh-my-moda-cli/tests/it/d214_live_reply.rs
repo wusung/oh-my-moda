@@ -136,7 +136,8 @@ fn received_text_survives_interrupts_and_errors() {
                 format!("|{expected}|")
             };
             assert_eq!(between.join("|"), want, "{key:?}：\n{}", lines.join("\n"));
-            assert_eq!(count(&term, tail.split(' ').next().unwrap()), 1, "{key:?}");
+            // 重送後的回覆 `END` 也是 `●` 開頭，所以計數改用文字第一個詞（去掉 `● `）。
+            assert_eq!(count(&term, tail.trim_start_matches("● ").split(' ').next().unwrap()), 1, "{key:?}");
         }
     }
 }
