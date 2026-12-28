@@ -246,6 +246,7 @@ fn main_checkout_ignores_non_permission_keys() {
     crate::isolated::isolated!();
     let e = setup();
     let (main, sub) = worktree_fixture(&e);
+    trust_dir(&e, &main);
     let hook = r#""Stop":[{"hooks":[{"type":"command","command":"true"}]}]"#;
     write_main_local(&main, &format!(r#"{{"model":"main-model","env":{{"SA355_MAIN":"1"}},"hooks":{{{hook}}}}}"#));
     let s = load_in(&e, &sub);
@@ -260,7 +261,8 @@ fn main_checkout_ignores_non_permission_keys() {
 fn cwd_local_non_permission_keys_apply_as_control() {
     crate::isolated::isolated!();
     let e = setup();
-    let (_main, sub) = worktree_fixture(&e);
+    let (main, sub) = worktree_fixture(&e);
+    trust_dir(&e, &main);
     let hook = r#""Stop":[{"hooks":[{"type":"command","command":"true"}]}]"#;
     std::fs::create_dir_all(sub.join(".claude")).unwrap();
     std::fs::write(
