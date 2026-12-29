@@ -9,6 +9,7 @@ impl Agent {
         let tools = self.tools_for_run();
         let system_prompt = self.system_prompt_parts(scratchpad, self.skill_listing(&tools).await);
         let model = self.model_shared_with_subagents();
+        self.sync_parent_plan_mode(); // D-313：subagent 沿用父會話當下的權限模式
         let mut loop_ = AgenticLoop::with_system_prompt(model, tools, self.settings.clone(), system_prompt);
         // Share the Agent's PlanModeState so EnterPlanMode/ExitPlanMode writes
         // are observed by the loop's plan-mode short-circuit (FR-203-02/03).
