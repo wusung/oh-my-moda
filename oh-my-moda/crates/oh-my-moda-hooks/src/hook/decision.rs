@@ -3,6 +3,7 @@
 //! 整個 stdout 是一個 JSON 物件時嚴格解析。`deny` 例外：保留寬鬆寫法並附上警告（OQ-1），
 //! 否則目前擋得住的把關 hook 會無聲失效。
 use super::failure::{HookFailure, display_name};
+use super::stop::additional_context;
 use super::{HookOutcome, non_empty};
 use oh_my_moda_config::printable::printable;
 use oh_my_moda_config::settings::HookCommand;
@@ -77,21 +78,25 @@ pub(super) struct HookVerdict {
     pub failure: Option<String>,
     /// 以寬鬆方式採用 `deny` 時，不符規格的地方。
     pub loose: Option<String>,
+    /// `additionalContext`（FR-004-14）：只提供資訊，不影響決策；擋下時也要送達。
+    pub context: Option<String>,
 }
 
 /// 把一個 hook 的執行結果換成決策；`tool` 是 Claude Code 工具名稱，`plugin` 是來源外掛名稱（設定檔為 `None`）。
 pub(super) fn judge(tool: &str, hook: &HookCommand, outcome: HookOutcome, plugin: Option<&str>) -> HookVerdict {
+    let mut context = None;
     let failure = match outcome {
         HookOutcome::Success { stdout } => match parse(&stdout) {
             Ok(verdict) => return verdict,
             Err(problem) => HookFailure::InvalidOutput(problem),
         },
-        HookOutcome::Exit2 { stderr, .. } => {
+        HookOutcome::Exit2 { stdout, stderr } => {
             let reason = match plugin {
                 None => non_empty(stderr).unwrap_or_else(|| "denied by PreToolUse hook (exit 2)".to_string()),
                 Some(name) => plugin_exit2_reason(tool, hook, &stderr, name),
             };
-            return HookVerdict { decision: PreToolUseDecision::Deny(reason), ..Default::default() };
+            let context = parse(&stdout).ok().and_then(|verdict| verdict.context);
+            return HookVerdict { decision: PreToolUseDecision::Deny(reason), context, ..Default::default() };
         }
         // 合法的決策 JSON 照樣採用；設了 `"block"` 時一律擋下。
         HookOutcome::Exited { code, stdout, stderr } => {
@@ -100,7 +105,11 @@ pub(super) fn judge(tool: &str, hook: &HookCommand, outcome: HookOutcome, plugin
                 Ok(verdict) if code.is_some() && verdict.decides() && failure.block_reason(tool, hook).is_none() => {
                     return verdict;
                 }
-                _ => failure,
+                Ok(verdict) => {
+                    context = verdict.context.filter(|_| code.is_some());
+                    failure
+                }
+                Err(_) => failure,
             }
         }
         HookOutcome::Failed { code, stderr } => HookFailure::Failed { code, stderr },
@@ -108,7 +117,7 @@ pub(super) fn judge(tool: &str, hook: &HookCommand, outcome: HookOutcome, plugin
     };
     match failure.block_reason(tool, hook) {
         Some(reason) => {
-            HookVerdict { decision: PreToolUseDecision::Deny(reason), by_failure: true, ..Default::default() }
+            HookVerdict { decision: PreToolUseDecision::Deny(reason), by_failure: true, context, ..Default::default() }
         }
         None => HookVerdict { failure: Some(failure.detail()), ..Default::default() },
     }
@@ -126,7 +135,7 @@ fn plugin_exit2_reason(tool: &str, hook: &HookCommand, stderr: &str, plugin: &st
 
 impl HookVerdict {
     fn decides(&self) -> bool {
-        self.decision != PreToolUseDecision::Unset || self.updated_input.is_some()
+        self.decision != PreToolUseDecision::Unset || self.updated_input.is_some() || self.context.is_some()
     }
 }
 
@@ -154,7 +163,10 @@ fn parse_object(output: &Map<String, Value>) -> Result<HookVerdict, String> {
     let deny = |verdict: &HookVerdict| matches!(verdict.decision, PreToolUseDecision::Deny(_));
     match (top, specific) {
         (_, Ok(verdict)) if deny(&verdict) => Ok(verdict),
-        (Ok(decision @ PreToolUseDecision::Deny(_)), _) => Ok(HookVerdict { decision, ..Default::default() }),
+        (Ok(decision @ PreToolUseDecision::Deny(_)), specific) => {
+            let context = specific.ok().and_then(|verdict| verdict.context);
+            Ok(HookVerdict { decision, context, ..Default::default() })
+        }
         (Ok(top), Ok(mut verdict)) => {
             if top.rank() > verdict.decision.rank() {
                 verdict.decision = top;
@@ -210,7 +222,13 @@ fn hook_specific(fields: &Map<String, Value>) -> Result<HookVerdict, String> {
     if updated_input.is_some_and(|input| !input.is_object()) {
         return Err("hookSpecificOutput.updatedInput: expected an object".to_string());
     }
-    Ok(HookVerdict { decision, updated_input: updated_input.cloned(), loose, ..Default::default() })
+    let context = match additional_context(EVENT, fields) {
+        Ok(context) => context,
+        // 有效的 deny 不因內容的型別錯誤而變成放行。
+        Err(_) if matches!(decision, PreToolUseDecision::Deny(_)) => None,
+        Err(problem) => return Err(problem),
+    };
+    Ok(HookVerdict { decision, updated_input: updated_input.cloned(), loose, context, ..Default::default() })
 }
 
 fn reason(fields: &Map<String, Value>, key: &str) -> Option<String> {

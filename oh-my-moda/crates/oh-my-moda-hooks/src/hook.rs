@@ -24,7 +24,8 @@
 //!   like Claude Code (D-075, REQ-145 FR-145-02): returned in [`PreToolUseOutcome::failures`]
 //!   for the caller to display. It is never sent to the model, and nothing is printed here.
 //!   With `"onFailure": "block"` on the hook the failure denies the call instead,
-//!   see `hook/failure.rs` (SA-311). `Stop` and `Interrupt` ignore `onFailure`.
+//!   see `hook/failure.rs` (SA-311). `Stop` and `Interrupt` ignore `onFailure`;
+//! - `additionalContext` is returned for the model whatever the decision (D-202).
 //!
 //! # Stop
 //! Every hook runs before the answers are merged, see `hook/stop.rs` (D-202):
@@ -105,6 +106,9 @@ pub struct PreToolUseOutcome {
     /// The denial comes from a failed hook with `"onFailure": "block"`, so the reason
     /// is already a complete `PreToolUse:<Tool> hook error: ...` message.
     pub denied_by_failure: bool,
+    /// `additionalContext` of every hook in configuration order, whatever the decision
+    /// (D-202, REQ-004 FR-004-14).
+    pub contexts: Vec<String>,
 }
 
 /// Hooks manager.
@@ -197,7 +201,7 @@ impl Hooks {
         if let Some(dir) = scratchpad_dir {
             context["scratchpad_dir"] = json!(dir.to_string_lossy());
         }
-        let (mut verdicts, mut failures, mut warnings) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut verdicts, mut failures, mut warnings, mut contexts) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for matched in self.matching_hooks("PreToolUse", &mapped) {
             let outcome = self.run_handler("PreToolUse", &matched, &context, self.heartbeat_enabled).await;
             let mut verdict = decision::judge(&mapped, &matched.hook, outcome, matched.plugin_name());
@@ -208,10 +212,11 @@ impl Hooks {
             });
             failures.extend(verdict.failure.iter().map(|detail| format!("PreToolUse:{mapped} hook failed\n{detail}")));
             warnings.extend(verdict.loose.iter().filter_map(|p| decision::loose_warning(session_id, &matched.hook, p)));
+            contexts.extend(verdict.context.take());
             verdicts.push(verdict);
         }
         let merge::Merged { decision, updated_input, source, by_failure } = merge::merge(verdicts);
-        PreToolUseOutcome { decision, source, updated_input, warnings, failures, denied_by_failure: by_failure }
+        PreToolUseOutcome { decision, source, updated_input, warnings, failures, denied_by_failure: by_failure, contexts }
     }
 
     /// Run one hook with the executor for its type.

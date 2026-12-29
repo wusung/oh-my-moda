@@ -161,7 +161,7 @@ fn parse(stdout: &str) -> Result<StopOutcome, String> {
 }
 
 /// `hookSpecificOutput` 的 `additionalContext`；`hookEventName` 須與事件相同（FR-004-13）。
-fn additional_context(event: &str, fields: &Map<String, Value>) -> Result<Option<String>, String> {
+pub(super) fn additional_context(event: &str, fields: &Map<String, Value>) -> Result<Option<String>, String> {
     let context = text(fields, "additionalContext")?;
     Ok(context.filter(|_| fields.get("hookEventName").and_then(Value::as_str) == Some(event)))
 }

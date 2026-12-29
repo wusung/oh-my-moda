@@ -166,7 +166,7 @@ impl Case {
         self.replies(vec![tool(name, input)])
     }
 
-    /// 模型依序的回覆；用完後回文字 `END`。
+    /// 模型依序的回覆；用完後回文字 `END`。陣列是同一次回覆的多個區塊。
     pub fn replies(mut self, replies: Vec<Value>) -> Self {
         self.replies = replies;
         self
@@ -174,7 +174,12 @@ impl Case {
 
     /// 以 `--permission-prompt-tool` 核准一切；收到的參數寫入 `approver.log`。
     pub fn approver(self) -> Self {
-        let env = json!({"APPROVER_LOG": self.path("approver.log"), "APPROVER_SET": "{}"});
+        self.approver_setting(json!({}))
+    }
+
+    /// 同 `approver`，並把參數中的 `set` 欄位換成新的值。
+    pub fn approver_setting(self, set: Value) -> Self {
+        let env = json!({"APPROVER_LOG": self.path("approver.log"), "APPROVER_SET": set.to_string()});
         let server = json!({"command": "python3", "args": ["-I", APPROVER], "env": env});
         self.put("mcp.json", &json!({"mcpServers": {"ap": server}}).to_string());
         let config = self.path("mcp.json").to_str().unwrap().to_string();
@@ -266,8 +271,12 @@ fn serve(replies: Vec<Value>, seen: Arc<Mutex<Vec<Value>>>) -> u16 {
             } else {
                 replies.next().unwrap_or_else(|| json!({"type": "text", "text": "END"}))
             };
-            let stop = if block["type"] == "tool_use" { "tool_use" } else { "end_turn" };
-            let body = json!({"id": "msg", "type": "message", "role": "assistant", "model": "stub", "content": [block],
+            let content = match block {
+                Value::Array(blocks) => blocks,
+                block => vec![block],
+            };
+            let stop = if content.iter().any(|b| b["type"] == "tool_use") { "tool_use" } else { "end_turn" };
+            let body = json!({"id": "msg", "type": "message", "role": "assistant", "model": "stub", "content": content,
                 "stop_reason": stop, "usage": {"input_tokens": 1, "output_tokens": 1}});
             respond(&mut stream, "200 OK", &body.to_string());
         }
