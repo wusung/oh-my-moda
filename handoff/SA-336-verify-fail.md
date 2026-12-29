@@ -106,3 +106,9 @@ review 說 `OnceCell::get_or_init` 的型別不符、無法編譯。程式用的
 **建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-336` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+### lead 裁決：review 對 `strictAllowlist` 的退回不成立（2026-12-30）
+
+review 說 `rules.rs` 的 `decide` 移除了 `strict` 的拒絕分支。實際上 `if rules.strict { return Verdict::Deny(Reason::Strict); }` 仍在，位於放行 `bypassPermissions` 之前；測試 `strict_beats_bypass_for_unlisted_host` 也在，CI run 52554044145 全部通過。
+
+**不要改任何程式，也不用寫筆記。** 只做這一步：用 Bash 工具、`run_in_background=true` 執行一次 `bash /tmp/lead-336/rv/finish.sh`。它會併入 main、檢查、跑兩組測試並重推 PR #981。完成後讀輸出，最後一行須是 `TASKPR OPEN #981 …`，貼實際輸出後結束。中途停下就貼完整輸出並通知 lead，不手改、不重跑。

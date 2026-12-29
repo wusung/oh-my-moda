@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-988-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 4d770474b555fb8e3e01660ed884640958e9f620
+**Review：** PASS
+
+判定摘要：D-318（PR #988，head 4d770474b555fb8e3e01660ed884640958e9f620）在暫存 agent 執行斜線命令後，若已載入技能清單有變動就寫回主會話；命令失敗時也寫回；清單無變動時不寫回，避免覆蓋執行期間其他地方的改動。使 `/skill load`／`/skill remove` 在同一會話中保留，對應 REQ-003 FR-003 與 AC-002（載入後 `/skill list` 必須顯示技能、卸載後必須顯示 "No skills loaded"）。新增 cli 整合測試 d318_skill_load 並註冊於 tests/it/main.rs。自動檢查皆清：無 crates/ 外 .rs、無巢狀重複目錄、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無資源／策略路徑、無憑證。測試期待訊息與 slash_commands.rs 實際輸出（"loaded successfully"／"already loaded"／"unloaded successfully"／"is not loaded"／"No skills loaded"／"Loaded skills:"）逐字一致；測試以模組方式併入既有 tests/it 主執行檔，符合每 crate 一個測試執行檔的建置規範。未發現可重現缺陷、未達成驗收條件、安全或資料遺失問題。
+
+備註：
+- PR 描述與合併單未引用具體 REQ 編號；經 Grep 確認 REQ-003 為管轄 `/skill load`／`/skill remove`／`/skill list` 的需求，其 AC-002 已被本 PR 行為涵蓋。
