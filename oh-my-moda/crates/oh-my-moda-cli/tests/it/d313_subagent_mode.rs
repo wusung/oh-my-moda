@@ -5,7 +5,6 @@
 #![cfg(target_os = "linux")]
 
 use crate::d184_support::*;
-use crate::d184_support;
 use serde_json::{json, Value};
 
 const DONE: &str = "main-done";
@@ -36,13 +35,16 @@ fn session(sb: &Sandbox, switch: Option<&str>, replies: Vec<Value>) -> (Tui, std
 fn d313_subagent_follows_mode_switched_mid_session() {
     let sb = Sandbox::new();
     let target = sb.path("proj/d313-a.txt");
-    let (mut tui, _stub) = session(
+    let (mut tui, stub) = session(
         &sb,
         Some("/permission-mode manual"),
         vec![agent_call(), tool("write", json!({"path": target.to_str().unwrap(), "content": "x"})), say("sub-done"), say(DONE)],
     );
     tui.send("go\r");
-    let _prompt = tui.prompt();
+    let prompt = tui.prompt();
+    // 詢問必須來自子代理的 Write（指向 d313-a.txt），且子代理已送出第 2 個請求。
+    assert!(prompt.0.iter().any(|l| l.contains("d313-a.txt")), "詢問應指向子代理的 Write：{:?}", prompt.0);
+    stub.request(2);
     assert!(!target.exists(), "回答前不應寫入");
     tui.send("\x04"); // 拒絕
     tui.wait_for(DONE);
@@ -79,6 +81,7 @@ fn d313_subagent_refused_in_plan_switched_mid_session() {
     tui.send("go\r");
     tui.wait_for(DONE);
     assert!(!target.exists(), "plan 模式下子代理不應寫入");
-    let result = tool_result(&stub.request(2));
-    assert!(result.contains("\"is_error\":true"), "子代理的工具結果應為錯誤：{result}");
+    // 第 3 個請求＝子代理送回 Write 的結果（第 1 個主會話、第 2 個子代理）。
+    let result = tool_result(&stub.request(3));
+    assert!(result.contains("not executed: plan mode"), "子代理的工具結果應為 plan 模式的拒絕：{result}");
 }
