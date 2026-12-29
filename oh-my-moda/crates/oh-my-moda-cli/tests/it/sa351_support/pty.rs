@@ -47,6 +47,11 @@ impl Pty {
         self.master.write_all(keys.as_bytes()).unwrap();
     }
 
+    /// Everything printed so far.
+    pub fn output(&self) -> String {
+        String::from_utf8_lossy(&self.out.lock().unwrap()).into_owned()
+    }
+
     /// Wait until the output contains `needle` at least `count` times.
     pub fn wait_for(&self, needle: &str, count: usize) {
         let started = Instant::now();

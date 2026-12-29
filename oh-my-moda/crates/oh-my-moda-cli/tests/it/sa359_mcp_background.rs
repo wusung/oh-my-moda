@@ -6,6 +6,8 @@ use crate::sa351_support::{server_env, Sandbox, DONE, TITLE};
 use crate::sa359_support::{call, mcp, ommd, Opts, Req, Resp, Stub};
 use serde_json::{json, Value};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// `-p` 並允許工具執行（deny 規則仍生效）。
@@ -363,33 +365,55 @@ fn late_server_denied_tool_filtered() {
     assert!(!only["tools"].to_string().contains("mcp__slow__echo"), "被 deny 的工具不得出現: {text}");
 }
 
-/// AC 8：輸入到一半時伺服器連線失敗 → 畫面有一行失敗訊息，輸入文字完整，按 Enter 送出的內容正確。
+/// AC 7：代理 `tools` 列出尚未連上的伺服器工具時不警告；沒有設定的伺服器才警告（對照）。
+#[test]
+fn agent_tools_of_a_connecting_server_are_not_unknown() {
+    let servers = [("slow", server_env(json!({"STUB_DELAY": "10"})))];
+    let input = json!({"description": "probe", "prompt": "go", "subagent_type": "late-tools"});
+    let sb = Sandbox::new(&servers, &[("Agent", input)]);
+    std::fs::create_dir_all(sb.path("home/.claude/agents")).unwrap();
+    let file = "---\nname: late-tools\ndescription: probe\ntools: Read, mcp__slow__echo, mcp__nosuch__x\n---\nProbe.\n";
+    std::fs::write(sb.path("home/.claude/agents/late-tools.md"), file).unwrap();
+    let mut tui = sb.interactive_extra(&["--permission-mode", "bypassPermissions"]);
+    tui.wait_for("❯ ", 1);
+    tui.send("hello\n");
+    tui.wait_for("unknown tool 'mcp__nosuch__x'", 1);
+    tui.wait_for(DONE, 1);
+    let screen = tui.output();
+    assert!(!screen.contains("unknown tool 'mcp__slow__echo'"), "{screen}");
+}
+
+/// AC 8：輸入到一半時伺服器連線失敗 → 印出失敗訊息，輸入列在訊息之後重畫且內容完整，送出的內容正確。
+/// 伺服器等測試打完前半段文字才回錯，確保訊息在輸入途中出現。
 #[test]
 fn input_halfway_server_failure_message() {
-    let stub = Stub::start(|req: &Req| {
-        if req.rpc_method() == "initialize" {
-            Resp::new(500, "text/plain", "error")
-        } else {
-            mcp(req)
+    let typed = Arc::new(AtomicBool::new(false));
+    let gate = Arc::clone(&typed);
+    let stub = Stub::start(move |req: &Req| {
+        let started = Instant::now();
+        while !gate.load(Ordering::SeqCst) && started.elapsed() < Duration::from_secs(15) {
+            std::thread::sleep(Duration::from_millis(10));
         }
+        if req.rpc_method() == "initialize" { Resp::new(500, "text/plain", "error") } else { mcp(req) }
     });
-    let dir = tempfile::tempdir().unwrap();
-    let log = dir.path().join("debug.log");
-    let servers = [("fail", json!({"type": "http", "url": stub.url("/mcp")}))];
-    let sb = Sandbox::new(&servers, &[]);
-    let mut tui = sb.interactive_extra(&["--debug-file", log.to_str().unwrap()]);
+    let sb = Sandbox::new(&[("fail", json!({"type": "http", "url": stub.url("/mcp")}))], &[]);
+    let mut tui = sb.interactive_extra(&[]);
     tui.wait_for("❯ ", 1);
-    tui.send("he");
+    tui.send("zqhalf");
+    tui.wait_for("zqhalf", 1);
+    let before = tui.output();
+    assert!(!before.contains("MCP server"), "失敗訊息不得早於輸入：{before}");
+    typed.store(true, Ordering::SeqCst);
     tui.wait_for("MCP server", 1);
-    // 輸入文字尚在，按 Enter 送出的內容應完整。
-    tui.send("llo\n");
+    let started = Instant::now();
+    while !tui.output().rsplit("MCP server").next().is_some_and(|after| after.contains("zqhalf")) {
+        assert!(started.elapsed() < Duration::from_secs(10), "訊息之後沒有重畫輸入內容：{}", tui.output());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    tui.send("-rest\n");
     tui.wait_for(DONE, 1);
     let requests = sb.requests();
-    let text = serde_json::to_string(&requests).unwrap();
-    assert!(
-        requests.iter().any(|r| r["messages"].to_string().contains("hello")),
-        "送出的內容應完整: {text}"
-    );
+    assert!(requests[0]["messages"].to_string().contains("zqhalf-rest"), "送出的內容應完整：{requests:?}");
 }
 
 /// 等（最多 30 秒）直到 `--debug-file` 顯示 `name` 的 instructions 已存入 catalog。
