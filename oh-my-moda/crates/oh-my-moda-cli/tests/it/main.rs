@@ -303,6 +303,7 @@ mod sa348_validate_hooks;
 mod sa351_mcp_instructions;
 mod sa351_support;
 mod sa353_sandbox_git;
+mod sa353_sandbox_worktree;
 mod sa355_approval_menu;
 mod sa359_mcp_http;
 mod sa359_support;
