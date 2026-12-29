@@ -348,6 +348,7 @@ mod sa359_mcp_compact;
 mod sa359_mcp_exit_parallel;
 mod sa359_mcp_health;
 mod sa359_mcp_http;
+mod sa359_mcp_stream;
 mod sa359_mcp_timeout;
 mod sa359_support;
 mod sa381_agent_files;
