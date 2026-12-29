@@ -54,13 +54,13 @@ fn req285_v2_turn_end_keys_are_not_echoed() {
 }
 
 /// 讀取 pane 的 tty 上 ECHO 旗標的取樣器：連續讀 termios，記錄 ECHO 開啟的次數。
-struct EchoSampler {
+pub(super) struct EchoSampler {
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     handle: std::thread::JoinHandle<(usize, usize)>,
 }
 
 impl EchoSampler {
-    fn start(tty: String) -> Self {
+    pub(super) fn start(tty: String) -> Self {
         use std::sync::atomic::{AtomicBool, Ordering};
         let stop = std::sync::Arc::new(AtomicBool::new(false));
         let flag = stop.clone();
@@ -89,7 +89,7 @@ impl EchoSampler {
     }
 
     /// 停止取樣，回傳（樣本數，ECHO 開啟的樣本數）。
-    fn finish(self) -> (usize, usize) {
+    pub(super) fn finish(self) -> (usize, usize) {
         self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
         self.handle.join().unwrap()
     }
