@@ -180,9 +180,11 @@ fn a_restored_multiline_message_waits_for_enter() {
 #[test]
 fn a_restored_skill_command_is_what_the_user_typed() {
     let sb = Sandbox::new();
-    let dir = sb.path("proj").join(".claude/skills/note-it");
+    let skills = sb.path("home").join("my-skills");
+    let dir = skills.join("note-it");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("SKILL.md"), "---\ndescription: d\n---\nSKILL-BODY").unwrap();
+    sb.settings(serde_json::json!({"skills": {"paths": [skills]}}));
     let (stub, mut term) = start(&sb, NEARLY_FULL);
     term.send("/note-it now\r");
     wait_compacting(&stub, &term, 1);
