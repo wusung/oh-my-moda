@@ -52,3 +52,23 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-303` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #961 CI FAIL（run 52446361841）（head 90bf339c6）
+**來源：** lead 判讀 PR #961 的完整 CI（6126 項，3 項失敗），PR https://github.com/wusung/oh-my-moda/pull/961 。沿用分支 `SA-303-swe-20262593`、worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-303-swe-20262593 。
+**失敗項目**：
+
+1. `d211_idle_resize::shrinking_and_growing_after_turns`：**產品缺陷，本 PR 造成。** 閒置時把終端縮到放不下底部區，之後打的字不會顯示。根因：`quiet_idle()` 先關閉 ECHO 與 ICANON，`KeyMode::enter()` 才把當時的設定存成 `original`；縮小時 `fall_back()` 開啟回顯，接著 `bar_input.rs::read` 的 `drop(keys)` 又還原成關閉。
+2. `req285_ac14_exit::req285_ac14_small_panic`、`req285_ac14_big_then_small_panic`：**測試時序問題，產品正確。** panic 緊接在回合結束之後，訊息把 `● ok` 推出 9 列的畫面，測試來不及看到。
+
+**建議修正點**（lead 已在副本試套用，lint 通過，沒有編譯過；只能執行一次）：
+
+```
+python3 -I /tmp/lead-sa303-echo.py /home/ubuntu/Workspace/oh-my-moda-wt/SA-303-swe-20262593
+git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-303-swe-20262593 diff --stat
+```
+
+應印出 `PATCH OK`，只改 `src/interactive/bar_input.rs` 與 `tests/it/req285_ac14_exit.rs`。出現 `AssertionError` 就停下來通知 lead。
+
+接著：`quick_test.py check oh-my-moda-cli` 與 worktree 根目錄的 `python3 -I scripts/py/module_lint.py` 通過 → 筆記追加一節（根因與教訓：改終端設定的先後順序時，要一起檢查「保存並還原」的程式）→ commit（`SA-303:` 開頭）→ 在新 HEAD 用 `quick_test.py test oh-my-moda-cli <名稱>` 依序跑 `d211_`、`d214_`、`d252_`、`req285_`、`sa210_`、`d218_`、`d198_`，一次一組，0 項不算 → 全部通過就用 `task_pr.py open SA-303` 重推。有失敗就停下來通知 lead，不要改斷言讓它通過。
+
+**分類：** 實作缺陷

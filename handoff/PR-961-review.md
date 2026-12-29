@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-961-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 90bf339c6ecab4678d003e1e0a4906026a982264
+**Review：** PASS
+
+判定摘要：PR #961（SA-303-swe-20262593，head 90bf339c6，39 檔 +2147/−596）。自動檢查無 crates/ 外非相關 .rs、無巢狀重複目錄、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無資源類與策略面路徑、無憑證。REQ-285（raw-mode line editor）、REQ-201（貼上折疊）、REQ-308（排隊訊息）與 SA-201／D-173／D-185 的 AC：GitHub 全組 PASS（sa210 26、req285_ 33、d149_ 9、d185_ 2、d198_ 26、d218_ 9、d258_ 20），本機 `quick_test.py check oh-my-moda-cli` QUICK PASS、`module_lint.py` MODULE-LINT OK 1233。d018_input_echo.rs 已依 AC-285-11 改寫為 req285_* 測試，render.rs cooked-mode 合約已改寫為 raw-mode。終端還原（Session::Drop／prepare／on_prompt／command_echo／fall_back，A.6／AC-285-08/14）、Ctrl-C／Ctrl-D 語意（AC-285-06/07、prompt_sigint HAS_INPUT／CLEAR_PENDING）、UTF-8 編輯與不合法位元組整行丟棄（FR-285-03／AC-285-03/16、edit/utf8.rs）、貼上程序編號與快取不去重（NFR-201-03／FR-201-01/06、paste.rs）、會話檔 0600／sessions 目錄 0700（AC-201-08／NFR-201-01、history.rs／compaction.rs）皆有對應程式碼與測試。`d185_queue_invalid.rs` 驗證不合法批次不阻塞後續 `/` 命令（D-185 排隊修正）。判定：PASS，可合入 main。
+
+備註：
+- `next_paste_n()` 在非貼上的 stdin 行也會被呼叫一次，僅消耗編號，不影響唯一性與語義，非缺陷。
+- `has_lost_placeholder` 僅在快取目錄不存在時判定遺失，與 isolated 測試用 `temp_dir()` 做法一致。
+- docs/usage.md「已知限制」：整行輸入模式貼上回顯原文為 REQ-285 FR-285-01 核准例外，與需求一致，不修。
