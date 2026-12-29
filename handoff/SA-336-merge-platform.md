@@ -2,9 +2,9 @@
 **PR:** #981 https://github.com/wusung/oh-my-moda/pull/981
 **分支：** SA-336-swe-20262615
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-336-swe-20262615
-**Head：** 86755483b4ab5dd0372eb099e57443ab12ebf3c7
+**Head：** 775b8fd4bea8106d85dd185563b4ae00df5a6ef7
 **標題：** 沙箱網路支援網域規則與 auto 模式分類器
-**開立：** task_pr.py 2026-12-29 23:36:01（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-30 00:33:32（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## 摘要（SA-336 批次 2a，REQ-073）
@@ -21,7 +21,7 @@
 ## 尚未包含（後續批次）
 
 - 回合結束後詢問是否允許連線，以及永久或本次允許。
-- NFR-073-01：正式建置約 25 ms，超過 20 ms；批次 1 就存在，本 PR 沒有可辨識的增加，另立缺陷處理。
+- NFR-073-01 的額外時間由 lead 以 CI 執行檔量測。
 
 ## 測試（GitHub Actions，合併 main 後的 `8d50be3b8`）
 
@@ -31,5 +31,9 @@
 - `oh-my-moda-cli sa093_`：25 passed（run 52542365871）
 
 合併前的 `80134bdbc`：`sa314_` 17、`sa317_` 12、`sa355_` 37、`d133_` 11 passed。
+
+## 給審查者：`strictAllowlist` 的判斷沒有移除
+
+`net/rules.rs` 的 `decide` 仍在放行 `bypassPermissions` 之前執行 `if rules.strict { return Verdict::Deny(Reason::Strict); }`。這段沒有修改，所以只出現在完整檔案，不一定出現在差異中。單元測試 `strict_beats_bypass_for_unlisted_host` 與 `auto_mode_judges_only_hosts_no_rule_decides` 涵蓋 bypassPermissions 與 auto 兩種模式，CI run 52554044145 全部通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
