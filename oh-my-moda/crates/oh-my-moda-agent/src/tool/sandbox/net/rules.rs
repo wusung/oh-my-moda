@@ -136,15 +136,20 @@ fn parse_inet_aton(s: &str) -> Option<Ipv4Addr> {
     Some(Ipv4Addr::from(out as u32))
 }
 
+/// 先確認每個字元都屬於該進位，再解析；`from_str_radix` 會接受開頭的 `+`（SA-336 lead 審查 3）。
 fn parse_aton_part(p: &str) -> Option<u64> {
     if p.is_empty() {
         return None;
     }
     if let Some(hex) = p.strip_prefix("0x") {
-        return if hex.is_empty() { Some(0) } else { u64::from_str_radix(hex, 16).ok() };
+        if hex.is_empty() {
+            return Some(0);
+        }
+        return hex.bytes().all(|b| b.is_ascii_hexdigit()).then(|| u64::from_str_radix(hex, 16).ok()).flatten();
     }
     if p.len() > 1 && p.starts_with('0') {
-        return u64::from_str_radix(&p[1..], 8).ok();
+        let oct = &p[1..];
+        return oct.bytes().all(|b| (b'0'..=b'7').contains(&b)).then(|| u64::from_str_radix(oct, 8).ok()).flatten();
     }
     if p.bytes().all(|b| b.is_ascii_digit()) {
         return p.parse::<u64>().ok();
@@ -205,15 +210,16 @@ fn split_port(p: &str) -> Option<(&str, Option<u16>)> {
 }
 
 /// 名稱是否為 localhost 類（`localhost`、`*.localhost`）。
-fn is_localhost_class(name: &str) -> bool {
+pub fn is_localhost_class(name: &str) -> bool {
     name == "localhost" || name.ends_with(".localhost")
 }
 
 /// 名稱解析到回送或未指定位址，而且名稱本身不是 localhost 類。
+/// AAAA 的 `::ffff:127.0.0.1` 先 `to_canonical()` 再判斷，否則會繞過（SA-336 lead 審查 1）。
 fn resolves_to_local(host: &Host, resolved: &[IpAddr]) -> bool {
     host.ip.is_none()
         && !is_localhost_class(&host.name)
-        && resolved.iter().any(|a| a.is_loopback() || a.is_unspecified())
+        && resolved.iter().map(|a| a.to_canonical()).any(|a| a.is_loopback() || a.is_unspecified())
 }
 
 /// 依判斷順序決定一個連線（FR-073-03）。`resolved` 為名稱解析的結果（IP 目標時為空）。
@@ -223,7 +229,9 @@ pub fn decide(rules: &Rules, mode: PermissionMode, host: &Host, port: u16, resol
         return Verdict::Deny(Reason::Denied);
     }
     if rules.allowed.iter().any(|p| pattern_matches(p, host, port)) {
-        return if resolves_to_local(host, resolved) && !bypass {
+        // bypass 只有在沒有 strictAllowlist、allowManagedDomainsOnly 時才放寬回送檢查（SA-336 lead 審查 2）。
+        let relaxed = bypass && !rules.strict && !rules.managed_only;
+        return if resolves_to_local(host, resolved) && !relaxed {
             Verdict::Deny(Reason::LoopbackName)
         } else {
             Verdict::Allow

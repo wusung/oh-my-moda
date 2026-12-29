@@ -206,6 +206,44 @@ fn reasons_map_to_setting_keys() {
 }
 
 #[test]
+fn aaaa_mapped_loopback_is_denied_for_listed_name() {
+    // lead 審查 1：AAAA 記錄 ::ffff:127.0.0.1 必須視為回送位址。
+    let r = rules(&["evil.test"], &[]);
+    for raw in ["::ffff:127.0.0.1", "::ffff:0.0.0.0", "::1", "127.5.5.5", "0.0.0.0"] {
+        let addr: IpAddr = raw.parse().expect("位址");
+        assert_eq!(decide_with(&r, PermissionMode::Manual, "evil.test", &[addr]), Verdict::Deny(Reason::LoopbackName), "{raw}");
+    }
+    let public: IpAddr = "93.184.216.34".parse().expect("位址");
+    assert_eq!(decide_with(&r, PermissionMode::Manual, "evil.test", &[public]), Verdict::Allow);
+}
+
+#[test]
+fn bypass_does_not_relax_loopback_check_under_strict() {
+    // lead 審查 2：strictAllowlist 生效時，bypass 不放寬回送檢查。
+    let mut r = rules(&["evil.test"], &[]);
+    r.strict = true;
+    let loop_addr = [IpAddr::V4(Ipv4Addr::LOCALHOST)];
+    assert_eq!(decide_with(&r, PermissionMode::BypassPermissions, "evil.test", &loop_addr), Verdict::Deny(Reason::LoopbackName));
+}
+
+#[test]
+fn bypass_does_not_relax_loopback_check_under_managed_only() {
+    let mut r = rules(&["evil.test"], &[]);
+    r.managed_only = true;
+    let loop_addr = [IpAddr::V4(Ipv4Addr::LOCALHOST)];
+    assert_eq!(decide_with(&r, PermissionMode::BypassPermissions, "evil.test", &loop_addr), Verdict::Deny(Reason::LoopbackName));
+}
+
+#[test]
+fn inet_aton_parts_reject_sign_characters() {
+    // lead 審查 3：`0x+7f`、`0+17` 不是 IP，當成名稱。
+    assert_eq!(host("0x+7f").ip, None);
+    assert_eq!(host("0+17").ip, None);
+    assert_eq!(host("0x7f.0.0.1").ip, Some(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1))));
+    assert_eq!(host("0+17.0.0.1").name, "0+17.0.0.1");
+}
+
+#[test]
 fn rules_from_settings_read_trusted_flags_not_raw_network_flags() {
     let mut s = SandboxSettings::default();
     s.network.allowed_domains = vec!["a.test".into()];

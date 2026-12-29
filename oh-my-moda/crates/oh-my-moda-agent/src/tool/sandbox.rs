@@ -11,7 +11,7 @@ use std::future::Future;
 use std::sync::{Arc, Mutex, Once};
 
 use oh_my_moda_config::settings::sandbox::{is_command_excluded, SandboxNetwork, SandboxSettings};
-use oh_my_moda_config::settings::Settings;
+use oh_my_moda_config::settings::{PermissionMode, Settings};
 use std::path::PathBuf;
 
 pub mod availability;
@@ -22,9 +22,7 @@ mod bwrap;
 mod mount_check;
 #[cfg(target_os = "linux")]
 mod mounts;
-// SA-336 commit 1：規則與過濾程式尚未接入，commit 2 移除 allow。
 #[cfg(target_os = "linux")]
-#[allow(dead_code)]
 mod net;
 #[cfg(target_os = "linux")]
 mod owner;
@@ -47,11 +45,19 @@ pub use bwrap::SandboxRun;
 
 tokio::task_local! {
     static SETTINGS: Arc<Settings>;
+    /// 執行該工具的 loop 當下的權限模式（SA-336 裁決 8）。
+    static MODE: PermissionMode;
 }
 
-/// 在 `settings` 的沙箱設定下執行工具。
-pub(crate) async fn scope<F: Future>(settings: Arc<Settings>, run: F) -> F::Output {
-    SETTINGS.scope(settings, run).await
+/// 在 `settings` 的沙箱設定與權限模式 `mode` 下執行工具。
+pub(crate) async fn scope<F: Future>(settings: Arc<Settings>, mode: PermissionMode, run: F) -> F::Output {
+    SETTINGS.scope(settings, MODE.scope(mode, run)).await
+}
+
+/// `main` 最前面呼叫：沙箱網路啟動程式（bwrap 內以標記參數執行 ommd）時不返回，以啟動程式的結果結束。
+pub fn net_launcher_entry() {
+    #[cfg(target_os = "linux")]
+    net::launcher::enter();
 }
 
 /// 載入設定後呼叫：可寫與受限的路徑在這時解析並固定，之後命令換掉符號連結也不會改變。
@@ -164,7 +170,7 @@ fn register_atexit(id: String) {
 ///
 /// 沙箱建立失敗一律回錯誤，不會改以無沙箱執行。
 pub fn shell_command(command: &str) -> anyhow::Result<(std::process::Command, Option<SandboxRun>)> {
-    if let Ok(settings) = SETTINGS.try_with(Arc::clone) {
+    if let (Ok(settings), Ok(mode)) = (SETTINGS.try_with(Arc::clone), MODE.try_with(|m| *m)) {
         let sandbox = &settings.sandbox;
         if sandbox.enabled {
             let availability = availability::get();
@@ -172,7 +178,7 @@ pub fn shell_command(command: &str) -> anyhow::Result<(std::process::Command, Op
                 anyhow::bail!(reason);
             }
             if let Some(bwrap) = availability.bwrap().filter(|_| !is_command_excluded(command, &sandbox.excluded_commands)) {
-                let (cmd, run) = bwrap::prepare(bwrap, command, sandbox)?;
+                let (cmd, run) = bwrap::prepare(bwrap, command, sandbox, mode)?;
                 return Ok((cmd, Some(run)));
             }
         }

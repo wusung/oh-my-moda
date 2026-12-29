@@ -74,6 +74,32 @@ fn managed_only_drops_user_and_project_allowed_domains_keeps_managed() {
 }
 
 #[test]
+fn locked_project_allow_all_unix_sockets_is_stripped() {
+    // FR-073-09 鎖定：--settings 寫 enabled: true 與 allowUnsandboxedCommands: false，專案層的 allowAllUnixSockets 無效。
+    let s = sandbox(
+        None,
+        &[
+            ("project", json!({"sandbox": {"network": {"allowAllUnixSockets": true}}})),
+            ("custom", json!({"sandbox": {"enabled": true, "allowUnsandboxedCommands": false}})),
+        ],
+    );
+    assert!(s.enabled);
+    assert!(!s.network.allow_all_unix_sockets);
+}
+
+#[test]
+fn project_strict_false_does_not_cancel_user_strict_true() {
+    let s = sandbox(
+        None,
+        &[
+            ("project", json!({"sandbox": {"network": {"strictAllowlist": false}}})),
+            ("user", json!({"sandbox": {"network": {"strictAllowlist": true}}})),
+        ],
+    );
+    assert!(s.trusted.strict_allowlist);
+}
+
+#[test]
 fn project_allow_all_unix_sockets_true_is_kept_without_lock() {
     let s = sandbox(None, &[("project", json!({"sandbox": {"network": {"allowAllUnixSockets": true}}}))]);
     assert!(s.network.allow_all_unix_sockets);

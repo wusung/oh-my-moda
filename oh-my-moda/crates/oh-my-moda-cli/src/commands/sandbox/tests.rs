@@ -25,6 +25,7 @@ fn full_settings() -> SandboxSettings {
         network: SandboxNetwork {
             proxy: Some("127.0.0.1:8080".to_string()),
             allowed_domains: vec!["example.com".to_string(), "*.github.com".to_string()],
+            ..Default::default()
         },
         excluded_commands: vec!["docker".to_string()],
         fail_if_unavailable: true,

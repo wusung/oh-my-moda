@@ -26,7 +26,7 @@ async fn sandbox_overhead() {
         for i in 0..100 {
             let start = std::time::Instant::now();
             let call = tool.invoke(serde_json::json!({"command": command}));
-            let out = sandbox::scope(Arc::clone(&settings[i % 2]), call).await.unwrap();
+            let out = sandbox::scope(Arc::clone(&settings[i % 2]), oh_my_moda_config::settings::PermissionMode::Manual, call).await.unwrap();
             times[i % 2].push(start.elapsed().as_secs_f64() * 1000.0);
             assert_eq!(out["status"], 0, "{out}");
         }
