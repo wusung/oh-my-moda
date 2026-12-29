@@ -295,9 +295,19 @@ pub fn prepare() -> bool {
         bar().release(term::size());
     }
     ACTIVE.store(on, Ordering::SeqCst);
-    // SA-303 A.6：底部區使用時閒置輸入不回顯；不使用時恢復終端回顯（逐行模式）。
-    term::set_echo(!on);
+    // 不使用底部區時恢復終端回顯（逐行模式）；使用時由 `quiet_idle` 在讀完預打輸入後才關閉。
+    if !on {
+        term::set_echo(true);
+    }
     on
+}
+
+/// 底部區使用時關閉閒置輸入的回顯（SA-303 A.6）。須在讀完預打的輸入之後呼叫：先關 ICANON，
+/// 核心緩衝區裡預打的 Ctrl+D 會變成 NUL 而遺失（AC-285-07）。
+pub fn quiet_idle() {
+    if active() {
+        term::set_echo(false);
+    }
 }
 
 /// 顯示提示框並等待輸入。`label` 是輸入列提示符，`name` 是會話名稱（上分隔線），`mode` 是模式列。
