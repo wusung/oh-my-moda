@@ -169,7 +169,16 @@ async fn tools_list_500_twice_is_retried_and_400_is_not() {
 
 #[tokio::test]
 async fn resources_list_500_is_retried_and_404_is_not() {
-    let stub = Stub::start(fail_first("resources/list", 1, 500, vec![]));
+    let calls = Arc::new(AtomicUsize::new(0));
+    let stub = Stub::start(move |req: &Req| {
+        if req.rpc_method() != "resources/list" {
+            return mcp(req);
+        }
+        if calls.fetch_add(1, Ordering::SeqCst) < 1 {
+            return Resp::new(500, "text/plain", "down");
+        }
+        Resp::json(json!({"jsonrpc": "2.0", "id": req.rpc()["id"], "result": {"resources": []}}))
+    });
     let cfg = config(&stub.url("/mcp"));
     let client = McpClient::connect("web", cfg.server("web").unwrap(), McpTimeouts::default(), None).await.unwrap();
     client.list_resources_with_retry().await.expect("second listing must work");
