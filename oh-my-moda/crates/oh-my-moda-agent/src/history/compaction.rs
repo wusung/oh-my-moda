@@ -8,7 +8,6 @@ use super::repair::fill_missing_results;
 use super::{read_lines_lossy, HistoryEntry, HistoryRecorder};
 use oh_my_moda_model::traits::Usage;
 use serde_json::Value;
-use std::fs::OpenOptions;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::sync::atomic::Ordering;
@@ -17,7 +16,7 @@ use std::sync::atomic::Ordering;
 /// 檔案非空且最後一個位元組不是換行時，先補一個換行，讓之前寫到一半的行不會連到新行上（裁決 4）。
 /// 寫入失敗時把檔案截回寫入前的長度。
 pub(crate) fn append_payload(path: &Path, payload: &str) -> io::Result<()> {
-    let mut file = OpenOptions::new().read(true).append(true).create(true).open(path)?;
+    let mut file = super::private_file_options().read(true).open(path)?;
     let before = file.metadata()?.len();
     let mut text = String::new();
     if before > 0 {
@@ -172,7 +171,8 @@ pub fn copy_conversation_lines(src: &Path, dst: &Path) -> io::Result<()> {
             out.push('\n');
         }
     }
-    std::fs::write(dst, out)
+    let mut file = super::private_write_options().open(dst)?;
+    file.write_all(out.as_bytes())
 }
 
 /// `compact_boundary` 行（FR-310-27）：觸發方式（`manual`／`auto`）、壓縮前後 token、耗時與摘要用量。

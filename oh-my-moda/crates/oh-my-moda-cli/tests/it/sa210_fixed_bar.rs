@@ -254,6 +254,7 @@ fn ac2_ac3_busy_layout_and_typing() {
     screen.keys(&["go", "Enter"]);
     let rows = screen.wait("工具已執行且等待模型", |r| {
         r.iter().any(|l| l.contains("TOOL_42")) && r.iter().any(|l| l.contains("LONG-60")) && s.bodies.lock().unwrap().len() == 2
+            && is_receiving(&as_manual(r)[34])
     });
     assert_bar(&as_manual(&rows), 120, "");
     assert!(is_receiving(&rows[34]), "進度列：{:?}", rows[34]);
@@ -290,7 +291,7 @@ fn ac2_ac3_busy_layout_and_typing() {
 fn ac5_exit_restores_terminal() {
     let Some(tmux) = tmux_bin() else { return };
     let s = stub(vec![text("ok")], usize::MAX);
-    for leave in [&["/exit", "Enter"][..], &["C-d"], &["C-c", "C-c"]] {
+    for leave in [&["/exit", "Enter"][..], &["C-d", "C-d"], &["C-c", "C-c"]] {
         let screen = Screen::start(tmux.clone(), s.port, serde_json::json!({}), "");
         screen.wait_bar("閒置", 120, "");
         for key in leave {
@@ -429,7 +430,8 @@ fn custom_status_line_uses_status_row() {
     assert_eq!(rows[38], "CUSTOM-STATUS");
 }
 
-/// Ctrl+Z 停下時 shell 可用整個畫面，`fg` 後底部區與打到一半的字恢復；第一次 Ctrl+C 只提示並清空輸入。
+/// Ctrl+Z 停下時 shell 可用整個畫面，`fg` 後底部區與打到一半的字恢復；輸入有內容時第一次 Ctrl+C
+/// 只清空輸入、不提示（AC-285-06），空輸入時再按一次才提示。
 #[test]
 fn suspend_resume_and_single_ctrl_c() {
     let Some(tmux) = tmux_bin() else { return };
@@ -444,6 +446,10 @@ fn suspend_resume_and_single_ctrl_c() {
     assert_eq!(screen.tmux(&["display-message", "-p", region]).trim(), "0 39");
     screen.keys(&["fg", "Enter"]);
     screen.wait_bar("fg 後", 120, "draft");
+    screen.keys(&["C-c"]);
+    screen.wait_bar("Ctrl+C 清空輸入", 120, "");
+    let rows = screen.tmux(&["capture-pane", "-p"]);
+    assert!(!rows.contains("Press Ctrl-C again to exit"), "有內容時第一次 Ctrl+C 不應提示");
     screen.keys(&["C-c"]);
     let rows = screen.wait("Ctrl+C 提示", |r| r.iter().any(|l| l == "Press Ctrl-C again to exit"));
     assert!(!rows[36].contains("^C"), "{:?}", rows[36]);
@@ -498,7 +504,7 @@ fn paste_waits_for_enter_and_submits_once() {
     screen.tmux(&["set-buffer", "p1\np2\np3\np4\np5"]);
     screen.keys(&["-l", "see "]);
     screen.tmux(&["paste-buffer", "-p"]);
-    screen.wait_bar("折疊貼上", 120, "see [Pasted text +5 lines]");
+    screen.wait_bar("折疊貼上", 120, "see [Pasted text #1 +5 lines]");
     assert!(s.bodies.lock().unwrap().is_empty(), "Enter 之前不可送出");
     screen.keys(&["Enter"]);
     let rows = screen.wait("回答", |r| r.iter().any(|l| l.contains("PASTE_ANSWER")));
@@ -556,13 +562,16 @@ fn pretyped_questions_then_exit() {
     assert_eq!(prompts(&s), ["2+3=?", "2+3=?"]);
 }
 
-/// 預打一行後接 Ctrl+D：該行照常送出，之後正常離開。
+/// 預打一行後接一次 Ctrl+D：該行照常送出，預先輸入的 Ctrl+D 算一次，只提示不結束；
+/// 800 ms 內再按一次才結束（REQ-285 AC-285-07）。
 #[test]
 fn pretyped_ctrl_d_still_exits() {
     let Some(tmux) = tmux_bin() else { return };
     let s = stub(vec![text("ok")], usize::MAX);
     let screen = Screen::launch(tmux, s.port, serde_json::json!({}), &format!("sleep 1; {BIN} --interactive"));
     screen.keys(&["only-q", "Enter", "C-d"]);
+    screen.wait("Ctrl+D 提示", |r| r.iter().any(|l| l == "Press Ctrl-D again to exit"));
+    screen.keys(&["C-d"]);
     screen.wait("回到 shell", |r| r.iter().filter(|l| l.starts_with("SH>")).count() >= 2);
     assert_eq!(prompts(&s), ["only-q"]);
 }

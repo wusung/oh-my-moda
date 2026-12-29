@@ -11,6 +11,19 @@ pub(super) static INSTALLED: AtomicBool = AtomicBool::new(false);
 pub(super) static HIDDEN: AtomicBool = AtomicBool::new(false);
 /// 游標停在輸入列，對話區游標存於 DECSC。
 pub(super) static AT_INPUT: AtomicBool = AtomicBool::new(false);
+/// 互動迴圈已開啟 bracketed paste（DECSET 2004）；緊急還原時一律關閉（REQ-285 AC-285-08）。
+static PASTE_ON: AtomicBool = AtomicBool::new(false);
+
+/// 開啟或關閉 bracketed paste 的旗標（與 `ESC[?2004h`／`l` 同步）。
+pub fn set_bracketed_paste(on: bool) {
+    PASTE_ON.store(on, Ordering::SeqCst);
+}
+
+/// 緊急還原時要送出的 bracketed paste 關閉序列（若曾開啟）。
+#[cfg(unix)]
+fn paste_off_seq() -> &'static str {
+    if PASTE_ON.swap(false, Ordering::SeqCst) { "\x1b[?2004l" } else { "" }
+}
 /// Ctrl+Z 後回到前景：捲動區域與 termios 要重設。
 static RESUMED: AtomicBool = AtomicBool::new(false);
 /// 收到 SIGWINCH 的次數。
@@ -65,9 +78,9 @@ mod imp {
 
     fn update(fd: i32, change: impl Fn(&mut libc::termios)) {
         if let Some(mut t) = get(fd) {
-            let before = t.c_lflag;
+            let before = (t.c_iflag, t.c_lflag);
             change(&mut t);
-            if t.c_lflag != before {
+            if (t.c_iflag, t.c_lflag) != before {
                 // SAFETY: 以剛讀出的 termios 修改旗標後寫回。
                 unsafe { libc::tcsetattr(fd, libc::TCSANOW, &t) };
             }
@@ -77,7 +90,10 @@ mod imp {
     /// turn 期間關閉／恢復 ECHO 與 ICANON。整個 turn 都不用 ICANON，監看週期之間按的
     /// Backspace、Ctrl+U 才不會被核心的行編輯吃掉；提示要整行讀取，所以恢復時開啟。
     pub(in super::super) fn set_echo(on: bool) {
-        update(libc::STDIN_FILENO, |t| {
+        // 第二次 Ctrl+C 會把 fd 0 換成 /dev/null（prompt_sigint）；此時改用 stdout 的終端還原（SA-303 AC-285-08）。
+        // SAFETY: isatty 只查詢 fd。
+        let fd = if unsafe { libc::isatty(libc::STDIN_FILENO) } == 1 { libc::STDIN_FILENO } else { libc::STDOUT_FILENO };
+        update(fd, |t| {
             if on {
                 t.c_lflag |= libc::ECHO | libc::ICANON;
             } else {
@@ -109,9 +125,11 @@ mod imp {
             Some(mode)
         }
 
-        /// 套用 cbreak（Ctrl+Z 恢復後要重做）。
+        /// 套用 cbreak（Ctrl+Z 恢復後要重做）。關閉 ICRNL，使 Enter（`\r`）與 Ctrl+J（`\n`）可分辨（REQ-285 FR-285-02；
+        /// SA-357 的換行鍵依此）；離開時由 Drop 還原 `original`。
         pub fn apply(&self) {
             update(self.fd, |t| {
+                t.c_iflag &= !libc::ICRNL;
                 t.c_lflag &= !(libc::ICANON | libc::ECHO);
                 t.c_cc[libc::VMIN] = 1;
                 t.c_cc[libc::VTIME] = 0;
@@ -131,8 +149,15 @@ mod imp {
 
     /// 還原捲動區域與 termios（async-signal-safe）；未安裝時不動作。
     pub fn emergency_restore() {
+        // bracketed paste 不依賴底部區是否安裝（極小終端也要關閉，AC-285-14）。
+        let paste = paste_off_seq();
         let hidden = HIDDEN.swap(false, Ordering::SeqCst);
-        if !INSTALLED.swap(false, Ordering::SeqCst) && !hidden {
+        let installed = INSTALLED.swap(false, Ordering::SeqCst);
+        // SAFETY: write 為 async-signal-safe。
+        unsafe {
+            libc::write(libc::STDOUT_FILENO, paste.as_ptr() as *const _, paste.len());
+        }
+        if !installed && !hidden {
             return;
         }
         let seq = release_seq(AT_INPUT.swap(false, Ordering::SeqCst));

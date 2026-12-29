@@ -1,6 +1,7 @@
 //! 本 crate 的整合測試只編成這一個執行檔。會改變環境變數、目前目錄或全域狀態的測試用 `isolated!()`。
 //! 每個 mod 宣告對應 tests/it/ 下的一個測試檔，依字母序排列。
 
+mod ac201_04_placeholder_delete;
 mod agent_prompt;
 mod agents;
 mod auth_status;
@@ -14,7 +15,6 @@ mod claudemd_injection;
 mod common;
 mod d008_resume_no_prompt;
 mod d015_add_dir_cli;
-mod d018_input_echo;
 mod d020_invalid_utf8;
 mod d023_interactive_tool_rendering;
 mod d036_mcp_shutdown;
@@ -122,6 +122,7 @@ mod d183_support;
 mod d184_approval_prompt;
 mod d184_file_change_prompt;
 mod d184_support;
+mod d185_queue_invalid;
 mod d187_background;
 mod d187_proc_environ;
 mod d187_registry_dirs;
@@ -231,6 +232,13 @@ mod permissions_rules;
 mod purge;
 mod remote_control;
 mod remote_control_client;
+mod req285_ac14_exit;
+mod req285_input_echo;
+mod req285_echo_states;
+mod req285_keys;
+mod req285_resize_keep;
+mod req285_turn_end_echo;
+mod req285_utf8;
 mod resume;
 mod sa012_output_format;
 mod sa013_tool_allowlist;

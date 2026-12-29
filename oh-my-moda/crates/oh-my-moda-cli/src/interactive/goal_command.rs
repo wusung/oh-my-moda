@@ -123,6 +123,7 @@ pub fn repl_bottom_prompt(agent: &std::sync::Arc<std::sync::Mutex<Agent>>, name:
     }
     if bottom_bar::prepare() {
         super::bar_input::keep_typed_ahead();
+        bottom_bar::quiet_idle();
     }
     input_queue::absorb_typed_ahead();
     let idle = initial || input_queue::is_empty();
