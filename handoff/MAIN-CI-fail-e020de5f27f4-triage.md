@@ -11,18 +11,19 @@
 
 ## Reply
 
-### 裁決（2026-12-29，triage）
+### 裁決（2026-12-29，triage；lead 更正 2026-12-29）
 
-**判定：** PR #976（D-159）合入造成的 CI 新失敗，屬實作缺陷，需修正。
+**判定：** 不穩定測試（flaky test），非 D-159 缺陷，不需修正，不另派 swe。
 
-**根因：** `git log 1a7346443389..e020de5f27f4` 之間為 PR #976 合入（D-159）。D-159 改動 `agent.rs` 的 `handle_slash_command`（暫存 agent + `/output-style` 風格寫回本 session）與 `slash_commands.rs`，`/resume <會話 id>` 經此路徑分派，導致 `d311_resume_id::resume_by_id_switches_session` 由 base PASS 變為 FAIL。CI NEWFAIL 1，非偶發。
+**根因：** `d311_resume_id::resume_by_id_switches_session` 失敗訊息為 `left: Null`，是測試本身讀取狀態檔時 `cat > status.json` 先清空再寫入，測試未等待即讀取，讀到空檔得到 `Null`，並非切到錯誤會話。同一次執行中 `resume_by_id_uppercase_same_result`、`resume_name_is_uuid_string_switches_by_name` 等相同斷言皆通過；合入前同一內容 CI（run 52511450650，6456 項）與後續檢查皆通過；PR #975 CI（run 52510737837）也通過。原因：`d124_support` 的狀態列命令 `cat > status.json` 先清空再寫入，`d311`、`d297` 沒有等待就讀取。
 
 **證據：**
-- `ci-result.sh`：build-test job 單一失敗 `d311_resume_id::resume_by_id_switches_session`；BASE run=52510944921 failed=0（合入前通過）。
-- Merge commit e020de5f27f4：Merge PR #976 from wusung/D-159-swe-20262617，改動 agent.rs（17 行）、slash_commands.rs（35 行）等。
+- `ci-result.sh`：build-test job 單一失敗 `d311_resume_id::resume_by_id_switches_session` run=52514713227；BASE run=52510944921 failed=0。
+- 合入前同一內容 CI run 52511450650 通過；含此合入內容的後續檢查通過；PR #975 CI run 52510737837 通過。
+- `git log 1a7346443389..e020de5f27f4`：PR #976 合入（D-159），但失敗根因在測試等待時序，非產品碼。
 
-**行動：** 寫 `handoff/MAIN-CI-fail-e020de5f27f4-verify-fail.md`（**分類：** 實作缺陷），推進器 `main_broken.py fix-dispatch` 自動以 `swe-fix-start.sh` 從 origin/main 開 swe（原分支修），經 `task_pr.py open` 開 PR 合入 main。同時請 PM 登錄 defect（同步，不等 PM）。
+**行動：** 不 revert、不另派 swe、不改產品碼。修正已由 lead 寫好，由 D-136 的修正實例一併提交，步驟在 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-136-verify-fail.md` 最後一節（`lead 補充：一併修 d311_resume_id 的不穩定測試（2026-12-29）`）。D-159、D-161 維持 In Progress，等候選版驗收。
 
-**patrol.log：** 已記「PR #976（D-159）合入後 d311_resume_id::resume_by_id_switches_session CI 新失敗，派 swe 修正（MAIN-CI-fail-e020de5f27f4）」。
+**patrol.log：** 已記「MAIN-CI-fail-e020de5f27f4 改判為不穩定測試，非 D-159 缺陷，不 revert、不另派 swe，由 D-136 修正實例一併修」。
 
 **不開 PR、不自行 revert、不自行改程式碼（triage §8.3 越權）。**

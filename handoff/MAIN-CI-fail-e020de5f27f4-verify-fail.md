@@ -38,3 +38,12 @@ D-159 改動 `oh-my-moda/crates/oh-my-moda-agent/src/agent.rs` 的 `handle_slash
 
 - 不自行 revert（revert 也走 PR，由 triage 裁決後派出）。
 - 不自行改程式碼（triage §8.3 越權）。
+
+### lead 更正：不是 D-159 的缺陷，是不穩定測試（2026-12-29）
+
+- 失敗訊息是 `left: Null`：讀到的狀態檔內容不完整，不是切到錯誤的會話。
+- 同一次執行中，使用相同斷言的 `resume_by_id_uppercase_same_result`、`resume_name_is_uuid_string_switches_by_name` 等都通過。
+- 合入前同一內容的 CI（run 52511450650，6456 項）與含此合入內容的後續檢查都通過；PR #975 的 CI（run 52510737837）也通過。
+- 原因：`d124_support` 的狀態列命令 `cat > status.json` 先清空再寫入，`d311`、`d297` 沒有等待就讀取。
+
+**處理：** 不改產品碼、不 revert、不另派 swe。修正已寫好，由 D-136 的修正實例一併提交，步驟在 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-136-verify-fail.md` 最後一節。D-159、D-161 維持 In Progress，等候選版驗收。
