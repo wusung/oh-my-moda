@@ -201,9 +201,11 @@ impl AgenticLoop {
         let shown_target = self.file_target(&call.name, &args);
         let offers = super::offers::consistent_with(offers.clone(), &call.name, &args, shown_target.as_ref());
         let (answer, text) = terminal_prompt::ask(label, &request, &offers).await?;
-        // SA-355 commit 2 補正：說明顯示在對話區（Yes 與 No 都顯示；沒有登記時不做事）。
-        if let Some(t) = &text {
-            user_echo(t);
+        // SA-355 commit 2 補正：只有 Yes / No 的附加說明顯示在對話區；規則項的 text 是規則文字，不顯示為使用者訊息（SA-355 sa355_edit_rule.rs 驗證）。
+        if matches!(&answer, Answer::Yes | Answer::No) {
+            if let Some(t) = &text {
+                user_echo(t);
+            }
         }
         // SA-355 commit 2：核准時的附加說明暫存於 AgenticLoop，於該批工具結果後送為使用者訊息。
         if matches!(&answer, Answer::Yes) {
