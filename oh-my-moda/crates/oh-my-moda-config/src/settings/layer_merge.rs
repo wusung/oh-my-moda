@@ -17,7 +17,6 @@ use serde_json::{Map, Value};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-mod bare_model;
 mod disallowed;
 mod model_origins;
 pub mod project_allow;
@@ -369,15 +368,16 @@ fn merge_candidates(
     hook_layers: &mut HookLayers,
 ) -> (Option<FileLayer>, Option<String>, Vec<FileLayer>) {
     let mut merged = Map::new();
-    let (mut top, mut fail_src): (Option<(String, PathBuf)>, Option<String>) = (None, None);
+    let mut top: Option<(String, PathBuf)> = None;
+    let mut fail_src: Option<String> = None;
     let mut auto_mode = super::AutoModeSettings::default();
     let mut origins = ModelOrigins::for_current_dir();
-    let mut model_is_bare = false; // D-146：由低→高合併，最終反映較高層是否為裸字串
-    let mut file_layers: Vec<FileLayer> = Vec::new();
+    let mut file_layers: Vec<FileLayer> = Vec::new(); // 低→高順序
     let guard = project_mode_guard::ProjectModeGuard::new(&candidates);
-    let sandbox_locked = sandbox::lock_active(managed, &candidates);
-    let (strict_allowlist, managed_domains_only) = sandbox::allowlist_flags(managed, &candidates);
+    let sandbox_locked = sandbox::lock_active(managed, &candidates); // FR-073-09：鎖定時專案層放寬無效
+    let (strict_allowlist, managed_domains_only) = sandbox::allowlist_flags(managed, &candidates); // SA-336
     let mut trusted = SandboxTrusted { strict_allowlist, managed_domains_only, ..SandboxTrusted::default() }; // SA-340：可信任來源的重新開放清單
+    // candidate_settings_paths 為高→低（其他模組依此取第一個命中層）；合併需低→高。
     for (layer, path) in candidates.into_iter().rev() {
         let file = match read_layer_file(&layer, &path) {
             LayerFile::Object(obj) if super::local_main::is_main_local(&layer, &path, &std::env::current_dir().unwrap_or_default()) => LayerFile::Object(super::local_main::reduce(obj)),
@@ -392,18 +392,18 @@ fn merge_candidates(
         let obj = match file {
             LayerFile::Absent => continue,
             LayerFile::Object(mut obj) => {
-                warnings.extend(guard.strip(&layer, &path, &mut obj));
-                project_auto_mode::strip(&guard, &layer, &path, &mut obj);
+                warnings.extend(guard.strip(&layer, &path, &mut obj)); // D-117
+                project_auto_mode::strip(&guard, &layer, &path, &mut obj); // D-191
                 if safe_mode {
-                    super::safe_mode::strip_disabled(&layer, &mut obj);
+                    super::safe_mode::strip_disabled(&layer, &mut obj); // D-174
                 }
                 if !project_allow && guard.is_project_file(&layer, &path) {
-                    project_allow::strip(&mut obj);
+                    project_allow::strip(&mut obj); // D-114；說明由 CLI 啟動時印一次
                 }
-                warnings.extend(super::sandbox::legacy_key_warnings(&path, &obj));
-                warnings.extend(tools_key_warning(&layer, &path, &obj));
+                warnings.extend(super::sandbox::legacy_key_warnings(&path, &obj)); // D-142
+                warnings.extend(tools_key_warning(&layer, &path, &obj)); // REQ-016 OQ-5
                 let obj = super::sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj));
-                let mut obj = super::worktree::normalize_keys(obj);
+                let mut obj = super::worktree::normalize_keys(obj); // D-152
                 sandbox::strip_project_sandbox(&mut obj, guard.is_project_file(&layer, &path), sandbox_locked, (strict_allowlist, managed_domains_only));
                 obj
             }
@@ -425,20 +425,22 @@ fn merge_candidates(
                 f
             ));
         }
-        hook_layers.add(&layer, &path, &parsed.settings);
+        hook_layers.add(&layer, &path, &parsed.settings); // D-177
         if parsed.fail_closed {
             fail_src = parsed.settings.fail_closed_source.clone();
         }
         let mut obj = obj;
-        super::hook_on_failure::drop_invalid(&mut obj);
+        super::hook_on_failure::drop_invalid(&mut obj); // 失敗已由 from_obj 回報
         strip_failed(&mut obj, &parsed.failures);
-        // D-146：裸字串 `model` 改寫為 {"name":…}，深合併保留較低層 endpoint 與 api_key。
-        if let Some(bare) = keep_lower_fields(&merged, &mut obj) { model_is_bare = bare; }
-        sandbox::collect_trusted(&mut trusted, guard.is_project_file(&layer, &path), &obj);
-        super::http_hook::drop_null_limits(&mut obj);
-        obj.remove("autoMode");
+        sandbox::collect_trusted(&mut trusted, guard.is_project_file(&layer, &path), &obj); // SA-340：解析失敗已先移除
+        super::http_hook::drop_null_limits(&mut obj); // D-203
+        obj.remove("autoMode"); // D-192：不經 deep_merge，避免去重
         auto_mode.append(&parsed.settings.auto_mode);
-        origins.record(&obj, &Origin { layer: layer.clone(), path: origins.workspace.join(&path), project: guard.is_project_file(&layer, &path) });
+        origins.record(&obj, &Origin {
+            layer: layer.clone(),
+            path: origins.workspace.join(&path),
+            project: guard.is_project_file(&layer, &path),
+        });
         merge_layer(&mut merged, obj);
         origins.retain_present(&merged);
         sources.push(SettingsSource { layer: layer.clone(), path: path.clone() });
@@ -447,11 +449,9 @@ fn merge_candidates(
     }
     let layer = top.map(|(layer, path)| {
         let mut parsed = Settings::from_obj(merged, &path);
-        // D-146：合併後 model 已是物件，from_obj 看不出原始是否為裸字串，由 model_is_bare 補回。
-        parsed.settings.model.from_bare_string = model_is_bare;
         parsed.settings.model_origins = origins;
         parsed.settings.auto_mode = auto_mode;
-        parsed.settings.sandbox.trusted = trusted; parsed.settings.sandbox_locked = sandbox_locked;
+        parsed.settings.sandbox.trusted = trusted; parsed.settings.sandbox_locked = sandbox_locked; // 專案層的 preset 已於合併前移除，與 merged 值一致；鎖定狀態見 FR-073-09
         (layer, path, parsed.settings, parsed.fallback)
     });
     (layer, fail_src, file_layers)

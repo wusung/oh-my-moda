@@ -92,6 +92,7 @@ mod d145_env_layers;
 mod d145_env_mcp_policy;
 mod d145_env_proxy;
 mod d145_support;
+mod d146_model_string;
 mod d148_allow;
 mod d148_deny_tables;
 mod d148_rules;
