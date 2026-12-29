@@ -106,6 +106,7 @@ impl LoadedPluginSet {
         PluginSkills {
             plugin: self.name.clone(),
             root: self.root.clone(),
+            data_dir: self.data_dir.clone(),
             skill_dirs: self.skills.iter().map(|s| s.dir.clone()).collect(),
         }
     }

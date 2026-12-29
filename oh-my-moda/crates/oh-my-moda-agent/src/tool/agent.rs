@@ -475,7 +475,8 @@ impl AgentTool {
             }
         }
         exec_agent.render_tool_events = self.render_events.load(std::sync::atomic::Ordering::Relaxed);
-        exec_agent.inherit_skills(self.parent_plugins.lock().unwrap().clone(), *self.parent_has_skill.lock().unwrap());
+        let parent_session = self.parent_session_id.lock().unwrap().clone();
+        exec_agent.inherit_skills(self.parent_plugins.lock().unwrap().clone(), *self.parent_has_skill.lock().unwrap(), parent_session);
         // D-292：沿用父代理的 MCP 工具，再由 tool_filter 套用類型白名單（D-084）。
         // 不設定 `exec_agent.mcp`：loop 的 mcp_refresh 會把全部 MCP 工具重新加回，繞過白名單。
         let mcp = self.parent_mcp.lock().unwrap().clone();

@@ -7,6 +7,7 @@ use super::{debug_tools, AgenticLoop};
 use crate::compact::auto;
 use crate::compact::SummaryBudget;
 use crate::history::{assistant_text, entry_tokens, estimate_tokens, HistoryEntry};
+use crate::run_budget;
 use anyhow::{anyhow, bail};
 use oh_my_moda_config::autocompact_window::ASSUMED_CONTEXT_WINDOW;
 use oh_my_moda_model::context_overflow::is_overflow;
@@ -36,7 +37,14 @@ impl AgenticLoop {
                 }
             }
         }
-        self.generate_with_preserved(result)
+        let (generation, notice) = self.generate_with_preserved(result)?;
+        if let Err(exceeded) = run_budget::check() {
+            // 回覆照常寫入紀錄，之後可以接回會話；要求的工具不執行（SA-034）。
+            self.record_assistant_tool_calls(messages, &generation);
+            generation.tool_calls.iter().for_each(|call| self.record_tool_result(&call.id, run_budget::NOT_EXECUTED, true));
+            return Err(exceeded.into());
+        }
+        Ok((generation, notice))
     }
 
     async fn send_main_request(

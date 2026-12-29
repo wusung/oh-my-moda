@@ -228,7 +228,7 @@ impl Agent {
         if bare {
             // 裸模式不載入自動探索的 CLAUDE.md／AGENTS.md（專案／使用者層），
             // 只保留 --add-dir 明確指定的指令檔（REQ-015）。
-            system_prompt_parts::write_claude_md(&self.claude_md, claude_md_load::load_session_block(true));
+            system_prompt_parts::write_claude_md(&self.claude_md, claude_md_load::load_session_block(true, &self.settings));
             // FR-021-07：裸模式內建工具上限為 Bash、Edit、Read；--tools 只能再縮小。
             self.tools.retain(|name, _| matches!(name.as_str(), "bash" | "read" | "edit"));
             // FR-021-01：兩個變數皆設為 1，讓子程序與 hook 環境可觀察（AC-021-08／09）。
@@ -535,7 +535,7 @@ impl Agent {
         exec_agent.subagent_manager = self.subagent_manager.clone(); // D-084：認得自訂類型
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
         exec_agent.is_subagent = true; exec_agent.session_rules = self.session_rules.clone(); // 子代理共用規則（SA-355 c-2a）
-        exec_agent.inherit_skills(self.loaded_plugins.clone(), self.tools.contains_key("Skill"));
+        exec_agent.inherit_skills(self.loaded_plugins.clone(), self.tools.contains_key("Skill"), self.session_id.map(|id| id.to_string()));
         crate::subagent::tool_filter::apply_with(&mut exec_agent, self.mcp.as_deref());
         // SA-381：套用代理檔的 permission_mode（與 tool/agent.rs 的 invoke 共用 agent_mode::apply_permission_mode）。
         if let Some(def) = self.subagent_manager.get_agent_type(subagent_type) {
@@ -718,7 +718,9 @@ impl Agent {
     /// one-line stderr warning (never containing file content) and loading
     /// continues. Injection happens in `run()` as part of the system prompt.
     fn load_claude_md(&self) {
-        system_prompt_parts::write_claude_md(&self.claude_md, claude_md_load::load_session_block(self.bare));
+        // 建構時還沒呼叫 `with_bare`，以設定判斷；否則 `--bare` 會為不載入的檔案印匯入警告。
+        let bare = self.bare || self.settings.bare;
+        system_prompt_parts::write_claude_md(&self.claude_md, claude_md_load::load_session_block(bare, &self.settings));
     }
 
     /// 切換本會話的輸出風格，下一次請求起生效。只改風格，不動其他設定（D-159）。

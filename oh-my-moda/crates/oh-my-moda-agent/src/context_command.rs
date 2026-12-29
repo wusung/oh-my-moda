@@ -2,9 +2,11 @@
 //!
 //! Displays context window usage by category as a colored grid (default) or
 //! list (narrow terminals). Local token counting only — no API requests.
+use crate::agent::claude_md_load::load_session;
 use crate::agent::Agent;
+use crate::claude_md::LoadedFile;
 use crate::cli_session_store::SessionStore;
-use crate::history::{entry_tokens, estimate_tokens, HistoryEntry};
+use crate::history::{entry_tokens, HistoryEntry};
 use oh_my_moda_config::autocompact_window::ASSUMED_CONTEXT_WINDOW;
 use std::cmp::min;
 use std::fmt::Write;
@@ -24,8 +26,6 @@ const DEFAULT_WIDTH: u16 = 80;
 const SYSTEM_PROMPT_TOKENS: u64 = 2048;
 /// Estimated per-turn overhead.
 const OTHER_TOKENS: u64 = 128;
-/// Memory/AGENTS.md file probed from the current directory.
-const MEMORY_FILE: &str = "AGENTS.md";
 /// Bar width (columns) used inside the grid.
 const BAR_WIDTH: usize = 24;
 /// ANSI reset.
@@ -76,8 +76,10 @@ struct AllItem {
 /// Compute context usage report from the given session history.
 /// `window` 為端點回報的視窗；`None` 時用假設值並註明。
 /// `compact_disabled`：`/compact` 已停用，建議中不提它。
+/// `memory`：注入的指示檔與其匯入的檔案（REQ-312 FR-312-11）。
 fn compute_context_report(
     entries: Vec<HistoryEntry>,
+    memory: &[LoadedFile],
     all: bool,
     window: Option<u64>,
     compact_disabled: bool,
@@ -85,7 +87,7 @@ fn compute_context_report(
     let history_tokens: u64 = entries.iter().map(|e| entry_tokens(e)).sum();
 
     let system_tokens = SYSTEM_PROMPT_TOKENS;
-    let memory_tokens = memory_tokens();
+    let memory_tokens: u64 = memory.iter().map(|file| file.tokens).sum();
 
     let used = history_tokens
         .saturating_add(system_tokens)
@@ -143,6 +145,7 @@ fn compute_context_report(
         .collect();
 
     if all {
+        all_items.extend(memory.iter().map(memory_item));
         for (i, e) in entries.iter().enumerate().take(60) {
             let t = entry_tokens(e);
             if t == 0 {
@@ -175,6 +178,12 @@ fn compute_context_report(
     }
 }
 
+/// 路徑可能含控制字元，不得送到終端機。
+fn memory_item(file: &LoadedFile) -> AllItem {
+    let name = format!("{}: {}", file.tag, file.path.display()).replace(char::is_control, "?");
+    AllItem { name, tokens: file.tokens, category: "memory" }
+}
+
 /// 讀取最近一個非預設佔位會話的歷史項目。
 fn load_recent_history() -> Vec<HistoryEntry> {
     let store = SessionStore::with_default_dir();
@@ -190,14 +199,6 @@ fn load_recent_history() -> Vec<HistoryEntry> {
     };
     let path = store.messages_path(&id);
     crate::history::read_active_history(&path).map(|a| a.sent()).unwrap_or_default()
-}
-
-/// 嘗試從目前目錄讀取 AGENTS.md，回傳其估算 token 數；讀不到則回 0。
-fn memory_tokens() -> u64 {
-    match std::fs::read_to_string(MEMORY_FILE) {
-        Ok(content) => estimate_tokens(&content),
-        Err(_) => 0,
-    }
 }
 
 /// 終端寬度（欄）。優先序：`COLUMNS` 環境變數（明示覆寫）→ TTY 實際寬度 →
@@ -456,15 +457,18 @@ pub fn known_context_window(agent: &Agent) -> Option<u64> {
 /// stored session. `all` expands to a per-item breakdown. Local token counting
 /// only — no API requests, so the window size is always the assumed one.
 pub async fn handle_context_command(all: bool) -> anyhow::Result<Option<String>> {
-    Ok(Some(context_output(load_recent_history(), all, None)))
+    let settings = oh_my_moda_config::settings::Settings::load_with_report(false).settings;
+    let memory = load_session(false, &settings).files;
+    Ok(Some(context_output(load_recent_history(), &memory, all, None)))
 }
 
 /// 互動 `/context`：以目前對話與目前模型計算（D-124：`/clear` 後不得算到前一段對話）。
 pub(crate) fn agent_context_output(agent: &Agent, all: bool) -> String {
     let entries = agent.history_recorder.as_ref().map_or_else(load_recent_history, |rec| rec.snapshot());
-    context_output(entries, all, known_context_window(agent))
+    let memory = load_session(agent.bare, &agent.settings).files;
+    context_output(entries, &memory, all, known_context_window(agent))
 }
 
-fn context_output(entries: Vec<HistoryEntry>, all: bool, window: Option<u64>) -> String {
-    render_context(&compute_context_report(entries, all, window, crate::compact::disabled()), all, term_width())
+fn context_output(entries: Vec<HistoryEntry>, memory: &[LoadedFile], all: bool, window: Option<u64>) -> String {
+    render_context(&compute_context_report(entries, memory, all, window, crate::compact::disabled()), all, term_width())
 }
