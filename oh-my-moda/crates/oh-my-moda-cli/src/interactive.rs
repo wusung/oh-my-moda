@@ -383,6 +383,7 @@ async fn handle_input_line(
     }
 
     if usage_view::command(input, slash_handler, agent).await { return true; } // REQ-081
+    let original = earlier.iter().map(String::as_str).chain([input]).collect::<Vec<_>>().join("\n");
     // D-102：頂層 /<技能> 取得技能內文後與一般訊息相同，送進模型（與 /skill <名稱> 同一查找路徑）。
     let skill_prompt = if input.starts_with('/') { slash_handler.top_level_skill_prompt(input).await } else { None };
     let input = skill_prompt.as_deref().unwrap_or(input);
@@ -398,7 +399,7 @@ async fn handle_input_line(
     }
     if crate::setup::model_unset::block_unset_turn(agent).await { return true; } // D-064：未設模型不送請求
     let prompts: Vec<String> = earlier.into_iter().chain([input.to_string()]).collect();
-    let result = goal_loop::run_turn(agent, prompts.clone(), active_session).await; // SA-118：可中斷
+    let result = goal_loop::run_turn(agent, prompts.clone(), &original, active_session).await; // SA-118：可中斷
     if result.is_err() {
         *model_err = true;
     } else {

@@ -186,6 +186,19 @@ pub async fn run_agent_turn(
     session_id: String,
     watch_keyboard: bool,
 ) -> anyhow::Result<String> {
+    run_restorable_turn(agent, prompts, typed, session_id, watch_keyboard, None).await
+}
+
+/// 同 [`run_agent_turn`]。`original` 為使用者在輸入列打的內容：在回合開始的自動壓縮中被使用者中斷時，
+/// 訊息還沒送出，放回輸入列且不寫入紀錄（REQ-310 FR-310-25）；不能放回時照常寫入紀錄。
+pub async fn run_restorable_turn(
+    agent: &Agent,
+    prompts: Vec<String>,
+    typed: bool,
+    session_id: String,
+    watch_keyboard: bool,
+    original: Option<&str>,
+) -> anyhow::Result<String> {
     let (hooks, cfg) = agent_interrupt_config(agent, session_id, watch_keyboard);
     // SA-210：turn 期間的固定底部區；`run` 返回（監看執行緒已結束）後才恢復 ECHO。
     let _bar = if watch_keyboard { crate::bottom_bar::begin_turn() } else { None };
@@ -195,11 +208,22 @@ pub async fn run_agent_turn(
     }
     let settle = || {
         crate::live_reply::settle(); // 已收到的文字留在畫面（FR-315-07）
-        recorder.into_iter().for_each(|r| r.finish_interrupted());
+        // 可能放回輸入列的回合，等監看鍵盤的執行緒結束後再處理。
+        recorder.filter(|r| original.is_none() || !r.compacting_at_start()).into_iter().for_each(|r| r.finish_interrupted());
     };
     match run_then(agent.run_prompts(prompts, None, typed), &hooks, &cfg, settle).await {
         TurnOutcome::Completed(result) => result,
-        TurnOutcome::Interrupted(source) => Err(TurnInterrupted(source).into()),
+        TurnOutcome::Interrupted(source) => {
+            if let Some(recorder) = recorder.filter(|r| r.compacting_at_start()) {
+                let by_user = matches!(source, InterruptSource::Person { .. });
+                if by_user && original.is_some_and(crate::restore_input::put_back) {
+                    recorder.discard_turn();
+                } else {
+                    recorder.finish_interrupted();
+                }
+            }
+            Err(TurnInterrupted(source).into())
+        }
     }
 }
 

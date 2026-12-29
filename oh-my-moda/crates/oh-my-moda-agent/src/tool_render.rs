@@ -140,8 +140,13 @@ pub(crate) const THINKING_LABEL: &str = "Thinking";
 pub(crate) const COMPACTING_LABEL: &str = "Compacting conversation";
 
 /// The UI shows model progress elsewhere (SA-210: the fixed bottom bar's
-/// progress row), so the inline [`THINKING_LABEL`] spinner is not printed.
+/// progress row), so the inline spinners of [`shown_by_ui`] are not printed.
 static MODEL_PROGRESS_IN_UI: AtomicBool = AtomicBool::new(false);
+
+/// Labels whose progress the UI shows itself while it has a progress row.
+fn shown_by_ui(label: &str) -> bool {
+    label == THINKING_LABEL || label == COMPACTING_LABEL
+}
 
 /// Declare whether the UI currently shows model progress itself.
 pub fn set_model_progress_in_ui(on: bool) {
@@ -166,13 +171,13 @@ impl Spinner {
         if !enabled || !interactive_tty() {
             return None;
         }
-        if label == THINKING_LABEL && MODEL_PROGRESS_IN_UI.load(Ordering::Relaxed) {
+        if shown_by_ui(label) && MODEL_PROGRESS_IN_UI.load(Ordering::Relaxed) {
             return None;
         }
         tokio::runtime::Handle::try_current().ok()?;
         let stop = Arc::new(AtomicBool::new(false));
         let stop_task = Arc::clone(&stop);
-        let model = label == THINKING_LABEL;
+        let model = shown_by_ui(label);
         let label = label.to_string();
         let handle = tokio::spawn(async move {
             // Brief delay to avoid showing spinner for very fast operations

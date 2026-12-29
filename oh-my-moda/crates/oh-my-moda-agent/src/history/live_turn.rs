@@ -32,6 +32,8 @@ pub(super) struct LiveTurn {
     /// 第一個還沒有結果的工具呼叫已開始執行（工具依序執行）。
     tool_running: bool,
     skills: Vec<SkillLaunch>,
+    /// 正在回合開始的自動壓縮：這個回合的訊息還沒寫入歷史，也沒有送給模型。
+    compacting_at_start: bool,
 }
 
 impl LiveTurn {
@@ -99,6 +101,21 @@ impl HistoryRecorder {
     pub fn begin_turn(&self, prompts: &[String]) {
         let start = self.snapshot().len();
         *self.live() = LiveTurn { turn: Some((start, prompts.to_vec())), ..Default::default() };
+    }
+
+    pub(crate) fn set_compacting_at_start(&self, on: bool) {
+        self.live().compacting_at_start = on;
+    }
+
+    /// 進行中（或剛被中斷）的回合停在開始時的自動壓縮。
+    pub fn compacting_at_start(&self) -> bool {
+        let live = self.live();
+        live.turn.is_some() && live.compacting_at_start
+    }
+
+    /// 放棄還沒寫入任何內容的回合，歷史不變；訊息由呼叫端放回輸入列（FR-310-25）。
+    pub fn discard_turn(&self) {
+        *self.live() = LiveTurn::default();
     }
 
     /// 模型呼叫期間的一個串流事件。
