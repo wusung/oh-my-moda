@@ -17,3 +17,5 @@
 測試：cli sa355_ 59 項、sa381_ 28 項，agent loop_ 108 項、approval_prompt 42 項通過。`bottom_bar/menu/tests.rs` 的單元測試由本 PR 的 CI 執行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #975 e3420b7eff8ca39aa1bc4381a560ac7246524ec0（pr_merge.py）
