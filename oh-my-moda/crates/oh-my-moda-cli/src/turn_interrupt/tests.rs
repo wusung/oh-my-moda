@@ -32,6 +32,7 @@ fn config(dir: &std::path::Path, id: &str, timeout: Option<Duration>) -> TurnInt
         timeout,
         stop_dir: dir.join("interrupts"),
         scratchpad_dir: None,
+        print: false,
     }
 }
 
@@ -69,7 +70,7 @@ async fn completed_turn_does_not_fire_hook() {
     assert!(!cfg.stop_dir.join("sess-done.running").exists());
 }
 
-/// AC-109-03：系統逾時中斷 turn，hook 收到 source=system、reason=timeout。
+/// AC-109-03：系統逾時中斷 turn，hook 收到 source=system、ommd_reason=timeout。
 #[tokio::test]
 async fn timeout_interrupts_with_system_source() {
     let _g = serial();
@@ -86,8 +87,8 @@ async fn timeout_interrupts_with_system_source() {
     assert_eq!(payload["hook_event_name"], "Interrupt");
     assert_eq!(payload["session_id"], "sess-timeout");
     assert_eq!(payload["cwd"], "/work");
-    assert_eq!(payload["source"]["type"], "system");
-    assert_eq!(payload["source"]["reason"], "timeout");
+    assert_eq!(payload["source"], "system");
+    assert_eq!(payload["ommd_reason"], "timeout");
 }
 
 /// AC-109-02：另一個 session 以 `request_stop` 停止，source=session 並帶來源 session id。
@@ -114,8 +115,8 @@ async fn stop_request_interrupts_with_session_source() {
     let TurnOutcome::Interrupted(source) = outcome else { panic!("expected interrupt") };
     assert_eq!(source, InterruptSource::Session { source_session: "other-session".to_string() });
     let payload = read_payload(&log);
-    assert_eq!(payload["source"]["type"], "session");
-    assert_eq!(payload["source"]["source_session"], "other-session");
+    assert_eq!(payload["source"], "session");
+    assert_eq!(payload["ommd_source_session"], "other-session");
     // 登記與要求在 turn 結束後清除；之後的 stop 不再送出要求。
     assert!(request_stop(&cfg.stop_dir, "0123456789abcdef", None).is_empty());
 }
@@ -188,7 +189,9 @@ fn describe_and_error_text() {
     let err: anyhow::Error = TurnInterrupted(person).into();
     assert!(err.is::<TurnInterrupted>());
     let session = InterruptSource::Session { source_session: "unknown".to_string() };
-    assert_eq!(describe(&session), "Interrupted · stopped by another session (unknown)");
+    assert_eq!(describe(&session), "Interrupted · by user (ommd stop)");
+    let session = InterruptSource::Session { source_session: "abc".to_string() };
+    assert_eq!(describe(&session), "Interrupted · stopped by another session (abc)");
     let system = InterruptSource::System { reason: "timeout".to_string() };
     assert_eq!(describe(&system), "Interrupted · by system (timeout)");
 }

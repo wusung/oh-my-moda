@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-981-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** b67c2a4dac7d734d3e537d7b6584be72f5923d97
+**Review：** PASS
+
+SA-336（PR #981）：沙箱網路支援網域規則與 auto 模式分類器。已讀完 PR 說明、checks.md/files.txt、REQ-073 與全部 30 改檔 diff（1166+／82-）。改動與 REQ-073 / FR-073-03 一致：proxy 先判斷規則（permissions.deny 的 SandboxNetworkAccess/WebFetch、deniedDomains、allowed、strictAllowlist／allowManagedDomainsOnly）再解析 DNS，被拒絕不查 DNS；未列入主機依實際生效的權限模式處理（default/acceptEdits/dontAsk/plan 拒絕，bypassPermissions 直接連線，auto 交給分類器）；deny 優先於允許並在 bypassPermissions 下有效；鎖定／strictAllowlist 生效時專案層 allow 不作用，但 WebFetch 工具本身的允許保留；同一命令同一主機＋連接埠只判斷一次，上限 20 個目標；分類器拒絕／失敗／逾時皆不連線。新增 judge.rs 與單元測試、proxy 決策與測試（不查 DNS、分類器三種結果）、rules 欄位與測試、layer_merge 的 network_allow/network_deny 收集、permission_rules 的 SandboxNetworkAccess 檢查、cli 整合測試 sa336_network_rules（情境 1～14）與 sa336_sandbox_net 調整，以及 d207 時間競態測試修正（僅測試層）。CI 在 head 上的 sa336_ 24 passed、sa354_ 14 passed、sa093_ 25 passed 及 d292/d293/sa314/sa317/sa355/d133 已通過；d207 唯一失敗已在本 PR 以「等待伺服器啟動／連線後再檢查」修正。
+
+備註：
+- docs/usage.md 寫 default／acceptEdits／dontAsk／plan 下未列入主機「一律拒絕（互動詢問屬後續版本）」，與 REQ-073 表中「詢問」不同，但符合 PR 說明「尚未包含：回合結束後詢問是否允許連線」的分階段說明，非本 PR 缺陷。
+- rules::decide 中 strictAllowlist 在放行 bypassPermissions 之前執行 Deny(Strict) 為既存未變動邏輯（PR 說明已註明），CI 全部通過，不列為問題。
+- 本 PR 只讀審查，未執行 cargo test；判定依 PR 說明記載的 CI 結果與 diff 核對。

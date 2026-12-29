@@ -2,10 +2,31 @@
 use super::AgenticLoop;
 use crate::tool::{memory, output_limit, read_fence, sandbox};
 use oh_my_moda_config::block::{self, BlockContext};
+use oh_my_moda_config::permission_gate::apply_gate;
+use oh_my_moda_config::settings::{PermissionMode, Settings};
 use serde_json::Value;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+/// 沙箱網路應使用的實際權限模式（SA-336 C）。
+/// plan 模式且會話底層為 bypassPermissions 且 bypass 閘門未關閉時，直接連線（與 bypassPermissions 相同）；
+/// 否則套用 disableBypassPermissionsMode／disableAutoMode 後的模式（與 tool_permission.rs 相同）。
+pub(super) fn network_mode(plan_mode: PermissionMode, settings: &Settings) -> PermissionMode {
+    if plan_mode == PermissionMode::Plan
+        && settings.permissions.mode == PermissionMode::BypassPermissions
+        && !settings.disable_bypass_gate.enabled
+    {
+        return PermissionMode::BypassPermissions;
+    }
+    let (gated, _prompts) = apply_gate(
+        plan_mode,
+        settings.permissions.prompts,
+        &settings.disable_bypass_gate,
+        &settings.disable_auto_gate,
+    );
+    gated
+}
 
 impl AgenticLoop {
     fn with_block_context<T>(&self, tool_name: &str, f: impl FnOnce(&BlockContext) -> T) -> T {
@@ -43,7 +64,31 @@ impl AgenticLoop {
             anyhow::bail!(reason);
         }
         let fence = self.with_block_context(tool_name, block::read_fence);
+        let mode = self.current_network_mode();
         // REQ-073：所有 loop 的工具都由此執行，沙箱設定在這裡帶入。
-        sandbox::scope(Arc::clone(&self.settings), self.plan_mode.get(), read_fence::scope(fence, call)).await
+        // SA-336 D：auto 模式的 Bash 連到未列入的主機時，由分類器判斷。
+        let judged = mode == PermissionMode::Auto && tool_name == "bash" && self.settings.sandbox.enabled;
+        let judge = judged.then(|| Arc::new(self.network_judge()));
+        // 放在堆上：子代理的工具在這裡巢狀執行，狀態不內嵌才不會用盡堆疊。
+        Box::pin(sandbox::scope(Arc::clone(&self.settings), mode, judge, read_fence::scope(fence, call))).await
+    }
+
+    /// 套用 disableBypassPermissionsMode／disableAutoMode 後的實際模式（與 tool_permission.rs 相同）。
+    /// 獨立成同步函式：套用後的 `Settings` 很大，不可留在工具執行期間的 async 狀態裡。
+    fn current_network_mode(&self) -> PermissionMode {
+        let applied = self.session_rules.applied_to(&self.settings);
+        network_mode(self.plan_mode.get(), applied.as_ref().unwrap_or(&self.settings))
+    }
+
+    fn network_judge(&self) -> sandbox::judge::Context {
+        sandbox::judge::Context {
+            settings: Arc::clone(&self.settings),
+            model: crate::classifier::resolve_model(&self.primary_model_name()),
+            session_id: self.session_id.clone(),
+            recent_user_messages: self.recent_user_context(),
+        }
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -14,6 +14,7 @@ use oh_my_moda_config::settings::PermissionMode;
 use super::launcher;
 use super::proxy::{self, Proxy};
 use super::seccomp;
+use crate::tool::sandbox::judge::Judge;
 use super::Policy;
 
 /// 命令行要用到的 fd（數字），以及要留到命令結束的所有權。
@@ -54,8 +55,8 @@ impl Wait {
 }
 
 /// 準備一個命令的網路設定。
-pub fn prepare(settings: &SandboxSettings, mode: PermissionMode) -> anyhow::Result<Prepared> {
-    let policy = Policy::new(settings, mode).map_err(|e| anyhow::anyhow!("上游 proxy 設定錯誤，命令未執行：{e}"))?;
+pub fn prepare(settings: &SandboxSettings, mode: PermissionMode, judge: Option<Judge>) -> anyhow::Result<Prepared> {
+    let policy = Policy::new(settings, mode, judge).map_err(|e| anyhow::anyhow!("上游 proxy 設定錯誤，命令未執行：{e}"))?;
     let mut keep = Vec::new();
     let seccomp = if settings.network.allow_all_unix_sockets {
         None

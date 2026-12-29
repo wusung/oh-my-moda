@@ -16,3 +16,5 @@ D-188
 測試（GitHub Actions）：cli `d188_` 9、`sa118_` 11、`sa348_` 60、`d187_` 26、`d217_` 13、`d106_` 6、單元測試 `turn_interrupt`；hooks 單元測試 132；config 單元測試 `interrupt_matcher` 4，全部通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #987 89a63e55a29b63245d13e7149d59399f213f598d（pr_merge.py）

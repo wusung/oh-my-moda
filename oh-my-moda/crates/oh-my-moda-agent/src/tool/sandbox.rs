@@ -18,6 +18,8 @@ pub mod availability;
 pub mod credentials;
 #[cfg(target_os = "linux")]
 mod bwrap;
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) mod judge;
 #[cfg(target_os = "linux")]
 mod mount_check;
 #[cfg(target_os = "linux")]
@@ -51,11 +53,13 @@ tokio::task_local! {
     static SETTINGS: Arc<Settings>;
     /// 執行該工具的 loop 當下的權限模式（SA-336 裁決 8）。
     static MODE: PermissionMode;
+    /// 未列入的主機交給分類器判斷所需的資料；只有 auto 模式的 Bash 才有（SA-336 D）。
+    static JUDGE: Option<Arc<judge::Context>>;
 }
 
-/// 在 `settings` 的沙箱設定與權限模式 `mode` 下執行工具。
-pub(crate) async fn scope<F: Future>(settings: Arc<Settings>, mode: PermissionMode, run: F) -> F::Output {
-    SETTINGS.scope(settings, MODE.scope(mode, run)).await
+/// 在 `settings` 的沙箱設定與權限模式 `mode` 下執行工具。`judge` 為 `None` 時，未列入的主機不詢問分類器。
+pub(crate) async fn scope<F: Future>(settings: Arc<Settings>, mode: PermissionMode, judge: Option<Arc<judge::Context>>, run: F) -> F::Output {
+    SETTINGS.scope(settings, MODE.scope(mode, JUDGE.scope(judge, run))).await
 }
 
 /// 上游 proxy 設定的顯示文字：帳密隱藏；無法解析時不印原值（SA-336 審查 1）。
@@ -218,7 +222,8 @@ pub fn shell_command(command: &str, unsandboxed: bool) -> anyhow::Result<(std::p
                 return Ok(external(command));
             }
             if let Some(bwrap) = availability.bwrap().filter(|_| !is_command_excluded(command, &sandbox.excluded_commands)) {
-                let (cmd, run) = bwrap::prepare(bwrap, command, sandbox, mode)?;
+                let judge = JUDGE.try_with(Clone::clone).ok().flatten().map(|context| judge::Judge::new(context, command));
+                let (cmd, run) = bwrap::prepare(bwrap, command, sandbox, mode, judge)?;
                 return Ok((cmd, Some(run)));
             }
         }
@@ -239,6 +244,15 @@ fn external(command: &str) -> (std::process::Command, Option<SandboxRun>) {
 fn refusal(settings: &SandboxSettings, availability: &Availability) -> Option<String> {
     let problem = availability.problem().filter(|_| settings.enabled && settings.fail_if_unavailable)?;
     Some(format!("sandbox.failIfUnavailable 為 true，而沙箱無法完整啟用，拒絕執行 Bash 命令：{problem}"))
+}
+
+/// `failIfUnavailable: true` 而沙箱不完整時，`--remote-control` 在啟動時就拒絕（D-229）。
+pub fn startup_refusal(settings: &SandboxSettings) -> Option<String> {
+    if !(settings.enabled && settings.fail_if_unavailable) {
+        return None;
+    }
+    let problem = availability::get().problem()?;
+    Some(format!("sandbox.failIfUnavailable 為 true，而沙箱無法完整啟用，拒絕啟動：{problem}"))
 }
 
 /// 執行前就能判定的拒絕原因：`failIfUnavailable` 且沙箱不完整（FR-073-05、11）。

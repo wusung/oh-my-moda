@@ -15,6 +15,7 @@ mod auto_recap;
 mod background_review;
 mod bar_input;
 mod compact_command;
+mod compact_summary;
 mod goal_command;
 mod goal_loop;
 mod plugins;
@@ -114,7 +115,8 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     display_welcome_screen(&current_dir, &current_model, sa.as_ref().map(|s| s.name.as_str()));
     agent.system_prompt_append = args.append_system_prompt.clone();
     plugins::load_interactive_plugins(&mut agent, &args, plugin_zip.as_ref());
-    oh_my_moda_cli::statusline::init(oh_my_moda_cli::statusline::SessionInfo::new(active_session, ommd_version(), args.name.clone()), settings.statusline.clone(), !args.safe_mode); // REQ-076（SA-096）
+    let mut current = Current::at_startup(active_session, args.name.clone());
+    oh_my_moda_cli::statusline::init(oh_my_moda_cli::statusline::SessionInfo::new(active_session, ommd_version(), current.shown_name().map(str::to_string)).with_agent(sa.as_ref().map(|s| s.name.clone())), settings.statusline.clone(), !args.safe_mode); // REQ-076（SA-096）
     crate::session_plugins::load_installed_plugins(&mut agent, args.safe_mode, args.bare); // D-092：在 --plugin-dir/--plugin-url 之後，明確指定者優先
     // 工具過濾須在 MCP 與外掛登記之後（A.2）。
     if let Some(ref sa) = sa {
@@ -139,7 +141,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     );
 
     let mut recap = AutoRecap::new();
-    let mut current = Current::at_startup(active_session, args.name.clone());
     let mut pending_prompt = pending_initial_prompt.take();
     // REQ-201 FR-201-02：啟用 bracketed paste（DECSET 2004），讓終端將貼上包裝在
     // ESC[200~ … ESC[201~ 內；僅在互動 TTY 下啟用，離開迴圈時恢復。
@@ -185,7 +186,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                 stdin_pre_typed,
                 &mut paste_session,
                 &mut paste_state,
-                (&mut recap, current.id, &slash_handler.background_reviews), // REQ-092：監看終端焦點；D-088：背景審查完成
+                (&mut recap, current.id, &slash_handler.background_reviews, &agent), // REQ-092：監看終端焦點；D-088：背景審查完成
             )
             .map(|raws| raws.into_iter().map(Unit::typed).collect())
         };
@@ -248,7 +249,7 @@ fn read_stdin_units(
     stdin_pre_typed: bool,
     paste_session: &mut Option<(String, String, usize)>,
     paste_state: &mut PasteState,
-    (recap, active_session, reviews): (&mut AutoRecap, Option<Uuid>, &BackgroundReviews),
+    (recap, active_session, reviews, agent): (&mut AutoRecap, Option<Uuid>, &BackgroundReviews, &Arc<std::sync::Mutex<Agent>>),
 ) -> Option<Vec<String>> {
     let _leave = oh_my_moda_cli::statusline::LeavePromptOnDrop; // REQ-076：讀到輸入即停止就地改寫狀態列
     // SA-074 / REQ-016 AC-016-01：初始 prompt（含 `--run --print "<p>"`）一律送出，不只回顯。
@@ -259,7 +260,7 @@ fn read_stdin_units(
     // REQ-016 FR-016-03：等待提示列輸入期間接管 Ctrl+C（第一次提示、第二次正常結束 rc 0）。
     let sigint = crate::prompt_sigint::PromptSigint::install(is_interactive);
     // SA-210：固定底部區自行讀鍵並重繪輸入列；未啟用時照一般讀行。
-    match bar_input::read(recap, active_session, reviews) {
+    match bar_input::read(recap, active_session, reviews, agent) {
         bar_input::Read::Unused => {}
         bar_input::Read::Wake => return Some(vec![]),
         bar_input::Read::Eof => return None,

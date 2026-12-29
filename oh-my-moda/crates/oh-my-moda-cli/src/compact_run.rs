@@ -1,5 +1,5 @@
 //! REQ-310 裁決 10：`/compact` 的執行與中斷。
-//! 走 `turn_interrupt::run`（Ctrl+C／SIGTERM 與 `ommd stop` 可中止，行程的 SIGINT 處置於結束時還原），
+//! 走 `turn_interrupt::run`（Ctrl+C 與 `ommd stop` 可中止，SIGTERM 結束 ommd，行程的 SIGINT 處置於結束時還原），
 //! 並使用沒有任何 hook 的 `Hooks`，因此中斷不觸發 `Interrupt`。
 
 use crate::turn_interrupt::{self, TurnInterruptConfig, TurnOutcome};

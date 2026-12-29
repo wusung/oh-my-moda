@@ -60,9 +60,21 @@ pub fn init(info: SessionInfo, cfg: StatusLineSettings, reload: bool) {
 pub fn switch_session(session: Option<uuid::Uuid>, name: Option<String>) {
     let Some(rt) = RUNTIME.get() else { return };
     let mut info = rt.info.lock().unwrap_or_else(|e| e.into_inner());
-    let project_dir = info.project_dir.clone();
-    *info = SessionInfo { project_dir, ..SessionInfo::new(session, &info.version, name) };
+    let (project_dir, agent) = (info.project_dir.clone(), info.agent.clone());
+    *info = SessionInfo { project_dir, agent, ..SessionInfo::new(session, &info.version, name) };
     rt.started.store(false, Ordering::SeqCst);
+}
+
+/// 附加目錄的實際位置，去除重複；啟動時已固定，這裡不重新解析。
+fn added_dirs() -> Vec<String> {
+    let mut dirs: Vec<String> = Vec::new();
+    for dir in oh_my_moda_config::block::additional_directories(std::path::Path::new(&payload::current_dir())) {
+        let dir = dir.real.to_string_lossy().into_owned();
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
+    }
+    dirs
 }
 
 /// 取樣會話狀態並組出 stdin JSON。
@@ -79,6 +91,8 @@ pub fn snapshot_payload(agent: &Agent, info: &SessionInfo) -> serde_json::Value 
         model_id,
         output_style: agent.output_styles.selected.clone().unwrap_or_else(|| "default".to_string()),
         context_window_size,
+        added_dirs: added_dirs(),
+        thinking: agent.model.thinking_enabled(),
         ..Default::default()
     };
     if let Some(rec) = &agent.history_recorder {

@@ -111,6 +111,10 @@ impl Term {
         screen.resize(size.0, size.1);
     }
 
+    pub fn pid(&self) -> u32 {
+        self.child.id()
+    }
+
     /// 行程累計的 CPU 時間。
     pub fn cpu(&self) -> Duration {
         let stat = std::fs::read_to_string(format!("/proc/{}/stat", self.child.id())).unwrap();

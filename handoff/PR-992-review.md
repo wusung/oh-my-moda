@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-992-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** d2101565ee9beef7b9a720a0dc660674aef10bf6
+**Review：** PASS
+
+SA-377（PR #992）：狀態列 JSON 欄位與 Claude Code 對齊。新增 `thinking.enabled`、`fast_mode`（尚未支援固定 `false`）、`agent.name`；`workspace.added_dirs` 改列 `--add-dir` 與 `permissions.additionalDirectories` 目錄；`--resume`／`--continue` 接回有名稱會話時 `session_name` 為原名稱；無值的 `session_id`、`session_name`、`transcript_path`、`agent` 與 `hook_event_name` 省略，不送 `null`。AC-076-10、AC-076-12 與 FR-076-09 省略規則已由 `statusline::tests` 單元測試與 `sa377_statusline_fields.rs` 整合測試覆蓋。未改動 scripts／hooks，無 crates/ 外 .rs、無備份暫存檔、無巢狀重複目錄、無憑證。CI 結果以 PR 說明 commit d2101565e 所列測試通過為準（本 tab 未獨立重跑 CI）。
+
+備註：
+- `hook_event_name` 棄用、`null` 改為欄位省略為不相容變更，讀取這些欄位的使用者腳本需改用 jq `//`（已在 docs/usage.md 說明）。
+- `switch_session` 現會保留 `agent`，`Current::at_startup` 的 `shown_name()` 會回傳 `--name` 或接續會話的存檔名稱，二者符「接回有名稱會話時 session_name 為原名稱」的說明。

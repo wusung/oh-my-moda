@@ -23,6 +23,7 @@ use tokio::time::timeout;
 use super::rules::{self, Reason, Verdict};
 use super::Policy;
 use crate::prompt_text::prompt_text;
+use crate::tool::sandbox::judge::Answer;
 use parse::{base64, parse_request, percent_decode, split_authority, url_authority, Request};
 
 mod parse;
@@ -273,20 +274,39 @@ async fn handle_connection(mut client: TcpStream, policy: &Policy, blocked: &Mut
 
 /// 判斷目標並決定路由；回傳路由與正規化後的名稱。拒絕時記錄並回傳 403。
 async fn decide(policy: &Policy, blocked: &Mutex<Vec<Blocked>>, host: &str, port: u16) -> Result<(Route, String), Refusal> {
+    decide_with(policy, blocked, host, port, |name, port| async move { resolve(&name, port).await }).await
+}
+
+/// `lookup` 解析名稱；測試以計數的版本替換。
+async fn decide_with<F>(policy: &Policy, blocked: &Mutex<Vec<Blocked>>, host: &str, port: u16, lookup: impl Fn(String, u16) -> F) -> Result<(Route, String), Refusal>
+where
+    F: std::future::Future<Output = Vec<SocketAddr>>,
+{
     let Some(normalized) = rules::normalize_host(host) else {
         return Err(refuse(400, "主機名稱不合法（只接受英數字、`.`、`-`、`_`）"));
     };
     let direct = policy.is_direct(&normalized);
-    // 直接連線時先解析，供回送檢查使用；上游 proxy 的目標不在本機解析（resolved 為空）。
+    // 先以空的解析結果判斷規則：被拒絕就不查 DNS（SA-336 A）。
+    // 等待分類器期間同樣不查 DNS、不連線（SA-336 D）。
+    let refused = match rules::decide(&policy.rules, policy.mode, &normalized, port, &[]) {
+        Verdict::Allow => None,
+        Verdict::Deny(reason) => Some(reason),
+        Verdict::Judge => judged(policy, &normalized.name, port).await,
+    };
+    if let Some(reason) = refused {
+        record(blocked, host, port, reason);
+        return Err(denied(host, port, reason));
+    }
+    // 名稱通過後才解析，再以解析結果做回送檢查。
     let addrs: Vec<SocketAddr> = match normalized.ip {
         Some(ip) => vec![SocketAddr::new(ip, port)],
-        None if direct => resolve(&normalized.name, port).await,
+        None if direct => lookup(normalized.name.clone(), port).await,
         None => Vec::new(),
     };
     let ips: Vec<IpAddr> = addrs.iter().map(SocketAddr::ip).collect();
-    if let Verdict::Deny(reason) = rules::decide(&policy.rules, policy.mode, &normalized, port, &ips) {
-        record(blocked, host, port, reason);
-        return Err(denied(host, port, reason));
+    if direct && rules::check_loopback_after_allow(&policy.rules, policy.mode, &normalized, &ips) {
+        record(blocked, host, port, Reason::LoopbackName);
+        return Err(denied(host, port, Reason::LoopbackName));
     }
     if direct {
         if addrs.is_empty() {
@@ -298,6 +318,16 @@ async fn decide(policy: &Policy, blocked: &Mutex<Vec<Blocked>>, host: &str, port
         Some(up) => Ok((Route::Upstream { up }, normalized.name)),
         // is_direct 在沒有上游時必為 true；保留這個分支只為型別完整。
         None => Err(refuse(502, "沒有可用的上游 proxy")),
+    }
+}
+
+/// 詢問分類器；回傳拒絕的原因，允許時為 `None`。
+async fn judged(policy: &Policy, name: &str, port: u16) -> Option<Reason> {
+    let Some(judge) = &policy.judge else { return Some(Reason::NotAllowed) };
+    match judge.ask(name, port).await {
+        Answer::Allow => None,
+        Answer::Denied => Some(Reason::ClassifierDenied),
+        Answer::Unavailable => Some(Reason::ClassifierUnavailable),
     }
 }
 

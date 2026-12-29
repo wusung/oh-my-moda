@@ -102,7 +102,7 @@ pub(super) fn fix_paths(settings: &SandboxSettings) {
     let _ = Policy::new(&settings.filesystem, &context, &cred);
 }
 
-pub(super) fn prepare(availability: &Availability, command: &str, settings: &SandboxSettings, mode: PermissionMode) -> anyhow::Result<(Command, SandboxRun)> {
+pub(super) fn prepare(availability: &Availability, command: &str, settings: &SandboxSettings, mode: PermissionMode, judge: Option<super::judge::Judge>) -> anyhow::Result<(Command, SandboxRun)> {
     let (program, nested) = match availability {
         Availability::Full(path) => (path, false),
         Availability::NestedUserns(path) => (path, true),
@@ -143,7 +143,7 @@ pub(super) fn prepare(availability: &Availability, command: &str, settings: &San
     let (info_fd, gate_fd) = (info_writer.as_raw_fd(), gate_reader.as_raw_fd());
     let checks = std::mem::take(&mut mounts.checks);
     // SA-336：網路設定在登記連結之前準備，失敗時不留下登記。
-    let net = setup::prepare(settings, mode)?;
+    let net = setup::prepare(settings, mode, judge)?;
     let (net_wait, net_keep): (Wait, Vec<OwnedFd>) = (net.wait, net.keep);
     let registered = links.register(&mounts)?;
 
