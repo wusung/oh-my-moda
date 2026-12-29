@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-981-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 775b8fd4bea8106d85dd185563b4ae00df5a6ef7
+**Review：** PASS
+
+**備註：**
+- `net/rules.rs::decide` 對 `bypassPermissions` 在 `strict`／`managed_only` 檢查之前仍放行（即 strictAllowlist 會先拒絕未列入主機）：與合併單「給審查者」段落一致，該段未修改；單元測試 `strict_beats_bypass_for_unlisted_host` 與 `auto_mode_judges_only_hosts_no_rule_decides` 已涵蓋 bypassPermissions 與 auto 兩種模式，CI run 52554044145 全部通過，非缺陷，不列為 FAIL。
+- `net/mod.rs` / `net/proxy/tests.rs` 的 `Policy` 加入 `judge` 欄位後，Debug 輸出仍不含密碼；測試 `upstream_userinfo_becomes_basic_auth_and_is_hidden_in_debug_and_errors` 已調整並通過，非缺陷。
+- `sa336_sandbox_net.rs` 的 auto 模式測試預期已改為「分類器允許未列入主機」（stub 一律回 allow），對應批次 2a 新行為；`sa336_` 24 passed（CI 綠燈），非缺陷。
+- `docs/notes/swe/SA-336.md` 僅補寫 PR #981 修正筆記（堆疊溢位根因與 sa355 測試預期教訓），屬文件，不影響合併。

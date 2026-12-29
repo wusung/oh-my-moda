@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-989-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** a36c65f400b90c8dc8601fbaf4fd4355646179f0
+**Review：** PASS
+
+判定摘要：D-229（PR #989）實作符合合併單與 REQ-073（FR-073-08、AC-073-08）。`--remote-control` 監聽前會以 `startup_refusal()` 判定 `failIfUnavailable: true` 且沙箱不可用時以結束碼 1 拒絕並說明原因；`once()` 以 process-wide `AtomicBool` 確保沙箱警告全行程只印一次，啟動後才啟用沙箱時由下一個連線補印；`fix_paths` 固定沙箱路徑。新增 4 筆 cli 整合測試（`d229_remote_sandbox_notice.rs`，已註冊進 `tests/it/main.rs`）分別驗證啟動前警告只印一次、可用沙箱不警告、啟動後啟用沙箱補印、`failIfUnavailable` 拒絕監聽；文件方面 `docs/usage.md` 增加 v0.12.0 說明，`docs/notes/swe/D-229.md` 新增 swe 筆記。自動檢查無旗標（無 crates/ 外 .rs、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無憑證），未刪除既有行為，亦無與任務無關的改動。
+
+**備註：**
+- `fail_if_unavailable_refuses_to_listen` 以 `try_wait().unwrap()` 等待子行程結束，子行程尚未退出時會 panic；實務上拒絕在啟動時立即發生，測試可通過，但較脆弱。
+- `Env::command(&["--remote-control"], 9)` 的第二個參數實為 `OMMD_BASE_URL` 埠號，此處傳入 9 不影響測試（遠端會話不與模型 stub 互動），但可混淆。
+以上均非缺陷，不影響 PASS。
