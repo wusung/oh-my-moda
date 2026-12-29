@@ -63,12 +63,14 @@ enum Next {
 }
 
 /// 開始使用者送出的一個回合，以可中斷方式執行（Esc／Ctrl+C／`ommd stop`／逾時，REQ-109）。
-pub async fn run_turn(agent: &Arc<Mutex<Agent>>, prompts: Vec<String>, active: Option<Uuid>) -> anyhow::Result<String> {
+/// `original` 為使用者在輸入列打的內容，開始前就中斷時放回輸入列（FR-310-25）。
+pub async fn run_turn(agent: &Arc<Mutex<Agent>>, prompts: Vec<String>, original: &str, active: Option<Uuid>) -> anyhow::Result<String> {
     if active.is_some() {
         *SESSION.lock().unwrap_or_else(|e| e.into_inner()) = active;
     }
     turn_status::begin();
-    turn(agent, prompts, true).await
+    let guard = agent.lock().unwrap();
+    turn_interrupt::run_restorable_turn(&guard, prompts, true, session_key(), render::interactive(), Some(original)).await
 }
 
 /// `typed` 為否表示提示由評估模型產生，不展開其中的 `@路徑`（FR-301-09）。
