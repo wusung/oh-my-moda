@@ -1051,7 +1051,7 @@ ommd 依下表決定伺服器的類型，`type` 不分大小寫：
   - host 含 `*` 且沒寫 port 時比對所有 port；有寫 port 時只比對該 port。
   - 更早的版本中，同一伺服器換一種網址寫法可能不會被隱藏。需要確實阻擋時，請另加 `serverName` 或 `serverCommand` 規則。
 - `{"serverCommand": [...]}`（v0.10.0-rc.1 起，D-094）：隱藏以該命令啟動的 stdio 伺服器。陣列是完整的命令加參數，每個元素與順序都要完全相同才算符合；不比對環境變數。v0.11.0 起，規則適用於所有會啟動該命令的伺服器。v0.10.0 以前（含），部分 stdio 伺服器可能不會被隱藏；需要確實阻擋時，請另加 `serverName` 規則（D-207）。
-- `serverUrl` 與 `serverCommand` 可用 `${VAR}`、`${VAR:-預設值}`；`serverName` 不展開變數。v0.11.0 起依序採用 managed 設定的 `env`、啟動時的環境變數、預設值、使用者設定的 `env`；專案設定的 `env` 不參與。變數都沒有值時保留 `${VAR}` 原文，不當成空字串；空字串算已設定。
+- `serverUrl` 與 `serverCommand` 可用 `${VAR}`、`${VAR:-預設值}`；`serverName` 不展開變數。v0.11.0 起依序採用 managed 設定的 `env`、啟動時的環境變數、預設值、使用者設定的 `env`；專案設定的 `env` 不參與。變數都沒有值時保留 `${VAR}` 原文，不當成空字串；空字串算已設定。v0.12.0 起，`serverUrl` 的主機變數是空字串時（例如 `https://${V}/*`），會禁止該 scheme 的所有主機。
 - 伺服器端的值與實際連線相同，所以遠端 `url` 中的憑證類變數以空值比對。`serverUrl` 規則引用憑證類變數時，實際值與空值都比對。
 - 三種寫法可並存，都生效；每個元素只能寫其中一種。
 - 各層取聯集：下層（例如 project 的 `.claude/settings.json`）只能再加禁止項，無法解除 managed 層的禁止。
@@ -1074,33 +1074,61 @@ ommd 依下表決定伺服器的類型，`type` 不分大小寫：
 
 （對應 SA-124 / D-094 / D-179 / REQ-115）
 
-### allowedMcpServers：僅允許清單內的 MCP 伺服器（v0.12.0 起，SA-316 / REQ-295）
+### allowedMcpServers：只允許清單內的 MCP 伺服器（v0.12.0 起）
 
-在 settings（managed／custom／user／project 任一層）加 `allowedMcpServers` 陣列，只有列入的 MCP 伺服器才會啟動；沒有設定時不限制，設成空陣列時全部不啟動。先檢查 `deniedMcpServers`，再檢查白名單，兩者都通過才會啟動；`--mcp-config` 也不能繞過。
+在設定檔加 `allowedMcpServers` 陣列後，只有符合清單的 MCP 伺服器才會啟動。沒有設定時不限制；設成空陣列時全部不啟動。
 
-已經寫了 `allowedMcpServers` 的使用者升級後會開始封鎖：不在白名單內的伺服器不再載入。
+**升級注意：** v0.12.0 以前會忽略這個設定。設定檔中已經有 `allowedMcpServers` 時，升級後不在清單內的伺服器會停止載入，請先確認清單完整。
 
 ```json
 {
   "allowedMcpServers": [
-    { "serverName": "github" },
-    { "serverUrl": "https://mcp.example.com/sse" },
+    { "serverUrl": "https://mcp.example.com/*" },
     { "serverCommand": ["python", "/usr/local/bin/approved-server.py"] }
   ]
 }
 ```
 
-- `{"serverName": "..."}`：只允許名稱完全相同的伺服器。`serverName` 只能含英數字、`-`、`_`；名稱由使用者自訂，不能當作安全控制。
-- `{"serverUrl": "..."}`：遠端伺服器須符合設定中 `url`；`serverUrl` 的比對不忽略結尾的 `/` 與查詢字串（比 `deniedMcpServers` 的 `serverUrl` 更嚴）。`serverUrl` 可用 `${VAR}`、`${VAR:-預設值}`；變數值只能填滿它所在的 URL 分段，不能新增、結束或跨越分段，也不可帶入萬用字元；IPv4 加 port 時，把 port 寫在規則裡（例如 `https://127.0.0.1:8080/*` 而非 `https://127.0.0.1:${PORT}/*` 且 `${PORT}` 為 `8080/z`）。
-- `{"serverCommand": [...]}`：stdio 伺服器須符合完整的命令加參數陣列，每個元素與順序都要完全相同；不比對環境變數。
-- 清單中沒有 `serverUrl` / `serverCommand` 該類項目時，才會退而比對 `serverName`。
-- 各層取聯集。managed 設定 `allowManagedMcpServersOnly: true` 時，只採用 managed 的白名單；資料夾未確切受信任時，忽略專案層的白名單（被忽略的來源仍檢查格式）。
-- 變數只採用 managed 設定的 `env`、啟動時的環境變數與預設值；專案設定的 `env` 不參與。變數沒有值時保留 `${VAR}` 原文；空字串算已設定。`serverUrl` 的變數值若含英數字、`-`、`_`、`.` 以外的字元，或改變 URL 的 scheme／host／path 範圍時，該項目無效，但仍算「有這一類項目」，不退回比對 `serverName`。
-- 黑名單的主機變數是空字串時（例如 `https://${V}/*` 展開成 `https:///*`），比對該 scheme 的所有主機（v0.12.0 起，SA-316）。
-- 設 `OMMD_DEBUG` 時，stderr 會記錄被白名單擋下的伺服器名稱；因變數而無效的項目會記錄變數名稱，不記錄變數值。
-- 純本地過濾，不發網路請求；修改設定後需重啟 ommd 才生效。
+每個項目只能寫下列其中一種：
 
-（對應 SA-316 / REQ-295）
+| 寫法 | 允許的伺服器 |
+|---|---|
+| `{"serverUrl": "..."}` | 網址符合的遠端伺服器，可用 `*` 萬用字元 |
+| `{"serverCommand": [...]}` | 命令與參數完全相同（含順序）的 stdio 伺服器；不比對環境變數 |
+| `{"serverName": "..."}` | 名稱完全相同的伺服器；只能含英數字、`-`、`_` |
+
+- 清單中有 `serverUrl` 項目時，遠端伺服器必須符合其中一項，只有名稱相符不算；`serverCommand` 對 stdio 伺服器也一樣。清單中沒有該類項目時才比對 `serverName`。
+- 名稱可由使用者自行取，不能當作安全控制。要確實限制時，請用 `serverUrl` 與 `serverCommand`。
+- `serverUrl` 會區分結尾的 `/` 與查詢字串：`https://a.test/mcp` 不允許 `https://a.test/mcp/`，也不允許 `https://a.test/mcp?x=1`。規則以 `*` 結尾涵蓋到，或沒寫路徑時，兩者都允許。
+- 先檢查 `deniedMcpServers`，再檢查 `allowedMcpServers`，兩者都通過才會啟動。`.mcp.json`、`--mcp-config` 與外掛提供的伺服器也受限制。
+- 各層設定檔的清單會合併。managed 設定 `allowManagedMcpServersOnly: true` 時，只採用 managed 的清單。尚未信任的資料夾，其專案設定中的清單不採用。
+- `ommd mcp add`、`ommd mcp add-json` 新增不符合清單的伺服器時會報錯，結束碼 1，不寫入設定檔。
+- 項目格式錯誤時，ommd 啟動即報錯並結束（結束碼 1），訊息指出檔案與第幾項。
+- 修改設定後需重新啟動 ommd 才生效。
+
+**在規則中使用變數**
+
+`serverUrl` 與 `serverCommand` 可用 `${VAR}`、`${VAR:-預設值}`。變數值只取自 managed 設定的 `env` 與啟動時的環境變數，都沒有時用預設值；其他設定檔的 `env` 不採用。
+
+下列情況該項目無效，不允許任何伺服器：
+
+- 變數沒有值，也沒有預設值。
+- `serverUrl` 的變數值含 `*`、`#` 或 `?`。
+- `serverUrl` 的變數值超出它所在的那一段，例如主機位置的值含 `/`，或路徑位置的值含 `..`。整個網址放在一個變數也無效。
+- `serverUrl` 的同一個變數同時含 IPv4 位址與 port。請把 port 寫在規則裡：
+
+| 規則 | `H` 的值 | 結果 |
+|---|---|---|
+| `http://${H}:8080/*` | `127.0.0.1` | 有效 |
+| `http://${H}/*` | `127.0.0.1:8080` | 無效 |
+| `http://${H}/*` | `localhost:8080` | 有效 |
+
+無效的項目仍算清單中有這一類項目，所以不會改為比對 `serverName`。預設值視同直接寫在規則中，不受上述 `serverUrl` 限制。
+
+**查看伺服器為什麼沒有載入**
+
+- 設環境變數 `OMMD_DEBUG=1`：stderr 會列出 `[mcp] server '<名稱>' hidden by policy: not in allowedMcpServers`。
+- 加上 `--debug=mcp`：列出因變數而無效的項目與變數名稱，不顯示變數值。
 
 ### stdio MCP 伺服器實際呼叫（D-036 / REQ-005）
 
