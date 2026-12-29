@@ -63,3 +63,12 @@
 module_lint OK 1203。`read_existing` 只讀不寫；`apply_cli_session_agent` 與 `/clear` 都已改用；切換到既有會話仍照常累計。`tool_filter` 已補到 `new_loop`，`mod loop_setup;`、`mod session_prompt;` 都在。新測試同時確認代理有沿用、`runs` 只加 1。
 
 單上列出的 GitHub 測試在此 head 全部通過後，直接執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-035` 更新 PR #949，不用再等審查。測試失敗需要改產品碼時，先通知 lead。
+
+### lead 補充（2026-12-29）：更新 PR 前再合併一次 main
+
+PR #948（SA-348）已合入 main（`9c81bfc58`），與本分支在 `agent/loop_setup.rs::new_loop` 衝突（`git merge-tree` 試算，只有這一個檔）。兩邊都要保留：
+
+- main 新增：`loop_.set_plugin_hooks(self.plugin_hooks());`
+- 本分支：`loop_.tool_filter = self.tool_filter.clone();`
+
+步驟：在 worktree 執行 `git merge main` → 解衝突 → `quick_test.py check` 與 module_lint 通過後 commit → 在新 head 跑 `oh-my-moda-cli sa035_`、`oh-my-moda-cli sa348_`、`oh-my-moda-agent --lib agent::` → 全過後 `task_pr.py open SA-035`。在 `277709031` 已通過的其他組不用重跑，PR 說明註明是在哪個 head 跑的。

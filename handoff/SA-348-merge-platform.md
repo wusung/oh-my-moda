@@ -41,3 +41,5 @@
 **未做項目**：批次 4（FR-311-14）、`/reload-plugins`、managed 強制啟用外掛；`if` 欄位忽略（警告）；外掛 hook 的 `Interrupt` 只驗證 SIGINT 管道。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #948 9c81bfc58b441aec5611a4818d44b29061f0cc4b（pr_merge.py）

@@ -4,7 +4,7 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-359-swe-20262581
 **Head：** 1319ad76b97394381026b868a21f779eb664cdfb
 **標題：** SA-359: MCP 逾時、取消通知與健康檢查（批次 1b）
-**開立：** task_pr.py 2026-12-29 08:17:12（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-29 08:17:57（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID：** SA-359（批次 1b；批次 2～4 另開 PR，SA-359 尚未完成）
@@ -53,12 +53,16 @@ b76a33013 SA-359: d151 測試樁的 initialize 回傳協定版本
 
 **本機檢查：** `module_lint` OK；`quick_test check` 通過（mcp、config、agent、cli）。
 
-**GitHub 測試（最終 head `1319ad76b`，依序執行，不跑 SKIPPED）：**
-- `oh-my-moda-cli d151_` → PASS（24 passed）https://github.com/wusung/oh-my-moda/actions/runs/52413686925
-- `oh-my-moda-cli d114_` → PASS（63 passed）https://github.com/wusung/oh-my-moda/actions/runs/52413910195
-- `oh-my-moda-cli d207_` → PASS（8 passed）https://github.com/wusung/oh-my-moda/actions/runs/52414951621
-- `oh-my-moda-cli mcp` → PASS（174 passed）https://github.com/wusung/oh-my-moda/actions/runs/52415193247
-
-前幾個 head 的其他組別結果（mcp crate 41、agent mcp 10、cli sa359_ 20、d207_ 8、d053_ 13、d113_ 33、d114_ 63、d116_ 10、d145_ 68、d179_ 11、d245_ 17）見交接單；本次 head 的 config `--lib mcp` 通過 87 項，`oh-my-moda-mcp mcp` 在 `0afa6013e` 通過 41 項。
+**GitHub 測試：**
+- 最終 head `1319ad76b`，依序執行、不跑 SKIPPED：
+  - `oh-my-moda-cli d151_` → PASS（24 passed）https://github.com/wusung/oh-my-moda/actions/runs/52413686925
+  - `oh-my-moda-cli d114_` → PASS（63 passed）https://github.com/wusung/oh-my-moda/actions/runs/52413910195
+  - `oh-my-moda-cli d207_` → PASS（8 passed）https://github.com/wusung/oh-my-moda/actions/runs/52414951621
+  - `oh-my-moda-cli mcp` → PASS（174 passed）https://github.com/wusung/oh-my-moda/actions/runs/52415193247
+- 在 `0afa6013e` 跑的（之後 mcp crate 與 config 的程式碼沒有變動，只改 cli 測試）：
+  - `oh-my-moda-mcp mcp` → PASS（41 passed）https://github.com/wusung/oh-my-moda/actions/runs/52410365820
+  - `oh-my-moda-config --lib mcp` → PASS（87 passed）https://github.com/wusung/oh-my-moda/actions/runs/52410556036
+  - `oh-my-moda-cli d116_` → PASS（10 passed）https://github.com/wusung/oh-my-moda/actions/runs/52411307693
+- 更早的 head 上 PASS 的其他組別（`oh-my-moda-agent mcp` 10、`oh-my-moda-cli sa359_` 20、`d207_` 8、`d053_` 13、`d113_` 33、`d114_` 63、`d145_` 68、`d179_` 11、`d245_` 17）見交接單。
 
 **純文件：** 否　**純設定：** 否　**大量刪除：** 否（crates 淨增 710 行）
