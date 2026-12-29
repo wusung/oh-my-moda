@@ -190,7 +190,12 @@ impl SkillManager {
                 Ok(Some(format!("{:#?}", agent.settings)))
             }
             "/context" => match &agent.history_recorder {
-                Some(rec) => Ok(Some(crate::context_command::context_output(rec.snapshot(), parts.get(1) == Some(&"all")))),
+                Some(rec) => Ok(Some(crate::context_command::context_output(
+                    rec.snapshot(),
+                    parts.get(1) == Some(&"all"),
+                    agent.model.endpoint(),
+                    agent.model.model_name().as_deref(),
+                ))),
                 None => crate::context_command::handle_context_command(parts.get(1) == Some(&"all")).await,
             },
             "/keybindings" => Ok(Some(oh_my_moda_config::settings::keybindings::keybindings_command_output())),

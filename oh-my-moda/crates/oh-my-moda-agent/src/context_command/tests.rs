@@ -3,13 +3,15 @@
 //! 驗收條件對應：AC-080-01／02／03／04／05。
 
 use super::*;
+use oh_my_moda_config::autocompact_window::ASSUMED_CONTEXT_WINDOW;
 use std::env;
 use std::fs;
 
 fn make_report(history: u64) -> ContextReport {
     let used = 2048 + history + OTHER_TOKENS;
     ContextReport {
-        window: CONTEXT_WINDOW,
+        window: ASSUMED_CONTEXT_WINDOW,
+        assumed_window: false,
         used,
         categories: vec![
             UsageCategory {
@@ -60,10 +62,10 @@ fn make_report(history: u64) -> ContextReport {
 
 #[test]
 fn usage_pct_edges() {
-    assert_eq!(usage_pct(0, CONTEXT_WINDOW), 0);
-    assert_eq!(usage_pct(10_240, CONTEXT_WINDOW), 8);
-    assert_eq!(usage_pct(102_400, CONTEXT_WINDOW), 80);
-    assert_eq!(usage_pct(CONTEXT_WINDOW + 5_000, CONTEXT_WINDOW), 103);
+    assert_eq!(usage_pct(0, ASSUMED_CONTEXT_WINDOW), 0);
+    assert_eq!(usage_pct(10_240, ASSUMED_CONTEXT_WINDOW), 8);
+    assert_eq!(usage_pct(102_400, ASSUMED_CONTEXT_WINDOW), 80);
+    assert_eq!(usage_pct(ASSUMED_CONTEXT_WINDOW + 5_000, ASSUMED_CONTEXT_WINDOW), 103);
     assert_eq!(usage_pct(100, 0), 0);
 }
 
@@ -98,9 +100,9 @@ fn render_grid_at_80_warns_with_compact() {
     assert!(out.contains("102400 / 128000"));
     assert!(out.contains("(80%)"));
     assert!(out.contains("接近上限"));
-    assert!(out.contains("/autocompact"));
+    assert!(out.contains("/compact"));
     assert!(out.contains("/clear"));
-    assert!(!out.contains("/compact"));
+    assert!(!out.contains("/autocompact"));
 }
 
 #[test]
@@ -110,11 +112,11 @@ fn render_grid_over_100_shows_over_and_release() {
     let out = render_grid(&report, false);
     assert!(out.contains("133000 / 128000"));
     assert!(out.contains("(103%)"));
-    assert!(out.contains("已超過上線"));
+    assert!(out.contains("已超過上限"));
     assert!(out.contains("5000 tokens"));
-    assert!(out.contains("/autocompact"));
+    assert!(out.contains("/compact"));
     assert!(out.contains("/clear"));
-    assert!(!out.contains("/compact"));
+    assert!(!out.contains("/autocompact"));
     assert!(out.contains("剩餘 0"));
 }
 
@@ -161,9 +163,9 @@ fn list_lines_fit_sixty_cols() {
     for line in out.lines() {
         assert!(console::measure_text_width(line) <= 60, "too wide: {line}");
     }
-    assert!(out.contains("/autocompact"));
+    assert!(out.contains("/compact"));
     assert!(out.contains("/clear"));
-    assert!(!out.contains("/compact"));
+    assert!(!out.contains("/autocompact"));
     // 斷行在空白處，不切斷英文單字。
     let mut wrapped = String::new();
     push_wrapped(&mut wrapped, "→ 縮短系統提示詞或停用未使用的工具（REQ-013 tool-allowlist）", "    ", 60);
@@ -206,14 +208,9 @@ fn top_items_sorted_descending_with_suggestions() {
 
 #[test]
 fn suggestion_for_known_keys() {
-    assert_eq!(
-        suggestion_for("history"),
-        "以 /autocompact 重新開啟自動壓縮，或 /clear 開啟新對話（不保留內容；REQ-009 context-compaction）"
-    );
-    assert_eq!(
-        suggestion_for("memory"),
-        "以 /autocompact 重新開啟自動壓縮，或 /clear 開啟新對話（不保留內容；REQ-008 memory）"
-    );
+    let compact = "建議以 /compact 壓縮對話，或 /clear 開啟新對話（不保留內容）";
+    assert_eq!(suggestion_for("history"), compact);
+    assert_eq!(suggestion_for("memory"), compact);
     assert_eq!(
         suggestion_for("system"),
         "縮短系統提示詞或停用未使用的工具（REQ-013 tool-allowlist）"
@@ -264,7 +261,8 @@ async fn handle_context_command_reads_recent_session() {
     let out = out.expect("context output");
     assert!(out.contains("對話歷史"));
     assert!(out.contains("系統提示詞／工具"));
-    assert!(out.contains(&format!("{expected_used} / {CONTEXT_WINDOW}")));
+    let assumed = ASSUMED_CONTEXT_WINDOW;
+    assert!(out.contains(&format!("{expected_used} / {assumed}")));
     assert!(out.contains("剩餘"));
     if let Some(prev) = prev {
         unsafe { env::set_var("OMMD_SESSIONS_DIR", prev) };
