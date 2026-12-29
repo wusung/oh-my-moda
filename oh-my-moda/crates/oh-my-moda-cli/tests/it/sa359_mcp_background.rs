@@ -361,14 +361,15 @@ fn mcp_config_connecting_exits_within_one_second() {
     );
 }
 
-/// AC 5：等待重試中（總是 503），`-p` 約 MCP_TIMEOUT（1 秒）後就完成，不等重試結束。
+/// AC 5：等待重試中（`tools/list` 總是 503），`-p` 約 MCP_TIMEOUT（1 秒）後就完成，
+/// 不等重試結束。
 #[test]
 fn retrying_server_exits_within_one_second() {
     let stub = Stub::start(|req: &Req| {
-        if req.rpc_method() == "initialize" {
-            Resp::json(json!({"jsonrpc": "2.0", "id": req.rpc()["id"], "error": {"code": -32603, "message": "internal error"}}))
-        } else {
+        if req.rpc_method() == "tools/list" {
             Resp::new(503, "text/plain", "unavailable")
+        } else {
+            mcp(req)
         }
     });
     let started = Instant::now();
