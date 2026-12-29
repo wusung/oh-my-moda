@@ -1,10 +1,11 @@
 //! REQ-332 第 1b 段：代理檔的 `permissionMode` 與信任（AC-332-08、09）。
 //!
-//! 隔離 HOME、本機 stub、假權杖。stub 依請求內容回覆：主會話委派 `zt`，子代理寫 `out.txt`，
+//! 隔離 HOME、本機 stub、假權杖。stub 依請求內容回覆：主會話委派 `zt`，子代理先寫 `out.txt`，
+//! 再執行 `sh -c 'touch side.txt'`（`auto` 對工作目錄內的寫入直接放行，指令才會送分類器），
 //! 權限分類器（`auto` 模式）一律回 allow。以檔案有沒有建立判定實際的權限模式。
 //! 每次執行都先確認子代理真的嘗試寫入，「檔案不存在」才算是被擋下，不是代理沒有載入。
 
-use crate::sa381_agent_files::{agent_call, agent_file, dirs, read_request, text, tool_use, write_file, BIN, SENTINEL};
+use crate::sa381_agent_files::{agent_call, agent_file, dirs, message, read_request, text, tool_use, write_file, BIN, SENTINEL};
 use serde_json::{json, Value};
 use std::io::Write;
 use std::net::TcpListener;
@@ -16,13 +17,20 @@ const CLASSIFIER: &str = "You are a permission classifier";
 
 fn reply(request: &Value) -> Value {
     let all = request.to_string();
-    let answered = request["messages"].to_string().contains("tool_result");
+    let answers = request["messages"].to_string().matches("\"tool_result\"").count();
     if all.contains(CLASSIFIER) {
         text("allow")
-    } else if answered {
-        text("end")
     } else if all.contains(SENTINEL) {
-        tool_use("write", json!({"path": "out.txt", "content": "x"}))
+        match answers {
+            0 => tool_use("write", json!({"path": "out.txt", "content": "x"})),
+            1 => {
+                let input = json!({"command": "sh -c 'touch side.txt'"});
+                message(json!([{"type": "tool_use", "id": "tu2", "name": "bash", "input": input}]), "tool_use")
+            }
+            _ => text("end"),
+        }
+    } else if answers > 0 {
+        text("end")
     } else {
         agent_call("zt")
     }
@@ -52,12 +60,12 @@ fn serve() -> (u16, Arc<Mutex<Vec<Value>>>) {
 
 struct Outcome {
     created: bool,
-    /// 分類器收到的請求數；大於 0 代表子代理以 `auto` 執行。
+    /// 分類器收到子代理指令的次數；大於 0 代表子代理以 `auto` 執行。
     classified: usize,
     stderr: String,
 }
 
-/// 在 `work` 執行 `ommd -p go <args>`；子代理必須嘗試過寫入。
+/// 在 `work` 執行 `ommd -p go <args>`；子代理必須嘗試過寫入與指令。
 fn run(args: &[&str], home: &Path, work: &Path, settings: &Value) -> Outcome {
     let settings_file = home.join("settings.json");
     write_file(&settings_file, &settings.to_string());
@@ -81,14 +89,14 @@ fn run(args: &[&str], home: &Path, work: &Path, settings: &Value) -> Outcome {
     let requests = requests.lock().unwrap();
     let is_classifier = |r: &&Value| r.to_string().contains(CLASSIFIER);
     let tried = requests.iter().filter(|r| !is_classifier(r) && r.to_string().contains(SENTINEL));
-    assert!(tried.count() >= 2, "{args:?}：子代理沒有嘗試寫入：{stderr}\n{requests:?}");
-    let classified = requests.iter().filter(is_classifier).filter(|r| r.to_string().contains("out.txt")).count();
+    assert!(tried.count() >= 3, "{args:?}：子代理沒有嘗試寫入與指令：{stderr}\n{requests:?}");
+    let classified = requests.iter().filter(is_classifier).filter(|r| r.to_string().contains("side.txt")).count();
     Outcome { created: work.join("out.txt").exists(), classified, stderr }
 }
 
 fn zt(mode: &str) -> String {
     let line = if mode.is_empty() { String::new() } else { format!("permissionMode: {mode}\n") };
-    agent_file("zt", "Zt test agent", &format!("tools: write\n{line}"))
+    agent_file("zt", "Zt test agent", &format!("tools: write, bash\n{line}"))
 }
 
 fn trust(home: &Path, dir: &Path) {
