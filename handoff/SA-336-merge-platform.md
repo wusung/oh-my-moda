@@ -35,6 +35,10 @@ SA-336 沙箱網路隔離（批次 1）。
 
 沙箱網路隔離（bwrap `--unshare-net`、啟動程式與 SCM_RIGHTS listener、proxy、seccomp 過濾、工具結果說明）。詳見先前 PR 說明與 `docs/usage.md` 沙箱一節。
 
-**暫緩合併：** lead 要以 PR 的 CI 執行檔量測 NFR-073-01 與實測 AC-073-13，確認後由 lead 移除本行。
+### lead 實測（2026-12-29，CI 執行檔 `0f5b4d036`，已解除暫緩）
+
+- NFR-073-01：off／on 中位數 25.6／33.3 ms，差 7.7 ms，其中 bwrap 本身 6.2 ms，ommd 額外 1.5 ms（上限 20 ms；114／114 次成功）。
+- AC-073-13：on 組 unix 連線 0 次，unix、dgram、io_uring 都是 `ERR 1`，socketpair 可用，proxy 可連、直連失敗。對照 off 組全部可連。
+- 執行檔 sha256 `f0508e780471385863079d143f5048d975175c2def998fe1b2195723ba932e7d`。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

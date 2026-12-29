@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-959-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 6113ab7099c40e7e59cd585a53fc032fae726cbf
+**Review：** PASS
+
+**備註：**
+- 批次 2b（`/context` 窗口、取消 32,000 歷史預算、FR-310-29）另開單；本 PR（2a）仍保留 32,000 預算，屬已知限制，非缺陷。
+- D-316（`--no-session-persistence` 無會話紀錄，不自動壓縮）為既有缺陷，另單處理，不在本 PR。
+- FR-310-08 上下文超限後重送與 `/goal` 共用判斷屬批次 3，不在本 PR 範圍。
+- 中途通知與 Stop hook reason 不寫入會話紀錄，已記入 SA-347 筆記，不影響本 PR 判定。
+- CI：sa347_ 30、d243_ 15、resume 64、statusline 22、agent sa347_ 2、compact 48、agent::tests 23，全部 PASS（head 6113ab709）。
