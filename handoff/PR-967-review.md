@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-967-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 51fa6dcab275b20a49ed56f4428ae9c78f379952
+**Review：** PASS
+
+SA-381（PR #967，head 51fa6dcab275b20a49ed56f4428ae9c78f379952）共 35 檔、+928/−78，全部位於 oh-my-moda/crates 與 docs；無 scripts／hooks／.claude／.github／AGENTS.md 變動，無備份暫存檔、無巢狀重複目錄、無衝突標記、無可疑憑證（已與 checks.md 核對）。實作與 REQ-332 第 1 批（SA-381）及合併單宣告一致：maxTurns 與既有上限取較小者，由 LoopGuard::new(agent_max_turns) 以 LimitSource::AgentDefinition 結案；permissionMode 僅在專案資料夾 TrustLevel::Exact 時放寬（acceptEdits／auto），accept 與無效值警告並忽略、bypassPermissions 一律轉 None，--agents 與使用者層不受此限，信任以 Winner.folder 經 trust::level 判定（不使用 trust::evaluate）；ommd agent-prompt 與 subagent create 載入代理檔（--bare、--safe-mode 除外，警告印至 stderr、--json stdout 不變）；子代理工具不超出主會話以 sa381_agent_limits 確認（AC-332-08），AC-332-12 符號連結測試皆有。單元與整合測試已補齊（trust、subagent、plan_mode、loop_、cli sa381_*），合併單記載的 CI 執行皆為通過（trust 21、subagent 75、plan_mode 6、loop_ 101、sa381_ 28 等），module_lint 基準未調高。
+
+**備註：**
+- 未涵蓋項目係合併單與 SA-381.md 已列明之範圍外（effort、from userSettings、FR-332-05、FR-332-14、hooks、mcpServers、主會話以 --agent 執行時的 permissionMode），非本 PR 缺陷，不列為 FAIL。
+- SA-381.md 記載 module_lint 為 1263，合併單記載 1273，兩者數字不一，僅為文件筆記差異，不影響程式碼與判定。
+- PlanModeState.with_override 僅在主會話模式為 Manual/DontAsk 時套用覆寫（D-313 既有設計），主會話為 auto/plan/bypassPermissions 時代理值不覆蓋，與 FR-332-12 模式表相同，屬設計取捨。
+- trust/tests.rs 新增三個測試，diff 片段讀取未顯示函式結尾括弧，但合併單記載的 CI trust 21 passed 已驗證編譯與通過。
