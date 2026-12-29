@@ -37,7 +37,7 @@ async fn streaming_runs_the_hook_once_per_call() {
         (PermissionMode::BypassPermissions, "allow", 1),
         (PermissionMode::BypassPermissions, "ask", 0),
         (PermissionMode::BypassPermissions, "deny", 0),
-        (PermissionMode::Plan, "allow", 0),
+        (PermissionMode::Plan, "allow", 1), // D-314：非唯讀 Bash 依一般權限規則，hook 的 allow 等同 allow 規則
     ] {
         let dir = tempfile::tempdir().unwrap();
         let count = dir.path().join("count");
@@ -49,6 +49,23 @@ async fn streaming_runs_the_hook_once_per_call() {
         loop_.run_streaming("go".to_string(), None, |_| Box::pin(async {})).await.unwrap();
         assert_eq!(std::fs::read_to_string(&count).unwrap().lines().count(), 1, "{mode:?} {decision}");
         assert_eq!(counter.load(Ordering::SeqCst), calls, "{mode:?} {decision}");
+    }
+}
+
+/// D-314：plan 模式下 hook 的 `allow` 不能讓 Write 執行；對照組 Manual 不受 plan 限制。
+#[tokio::test]
+async fn hook_allow_does_not_write_in_plan_mode() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().canonicalize().unwrap().join("f.txt");
+    for (mode, refused) in [(PermissionMode::Plan, true), (PermissionMode::Manual, false)] {
+        let mut settings = settings(&dir.path().join("count"), &output("allow", None));
+        settings.permissions.mode = mode;
+        let tools: HashMap<String, Arc<dyn Tool>> = HashMap::from([("write".to_string(), Arc::new(WriteTool) as _)]);
+        let loop_ = AgenticLoop::new(Arc::new(tool_call_model("write", json!({}))), tools, Arc::new(settings));
+        let args = json!({"path": file, "content": "y"});
+        let prepared = loop_.prepare_call(&ToolCall { id: "t".into(), name: "write".into(), args }).await;
+        let got = loop_.prepared_gate(&prepared).await;
+        assert_eq!(matches!(&got, ToolPermission::Deny(why) if why.contains("while in plan mode")), refused, "{mode:?}：{got:?}");
     }
 }
 
