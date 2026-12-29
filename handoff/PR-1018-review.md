@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1018-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 04cb4e59617de9f8bdf133f6803d90ce85bd1ea8
+**Review：** PASS
+
+**備註：**
+- 本批僅實作 FR-031-02（位置參數＋stdin 合併、3 秒 stdin 上限）、FR-031-06（`--output-format` 無效值 exit 1）、FR-031-07（互動模式忽略旗標）；`--input-format` 與 stream-json 多輪（FR-031-01、03～05）在合併單與 docs/notes/swe/SA-031.md 明確列為「不在這個 PR」，歸後續批次，不列為缺陷；AC-031-02 的 `--input-format text` 旗標行為因此未直接測試，文字合併本身已由 sa031 端到端測試覆蓋。
+- `read_within` 逾時後 stdin 背景執行緒不 join，行程結束時隨行程消失；已在 piped_prompt.rs 註記，為設計行為，非缺陷。
+- `--output-format` 無效值於所有模式 exit 1（含互動模式），符合 CC 黑箱 O4 與 PM 對 OQ-3(a) 的裁決；`-p --output-format stream-json` 未加 `--verbose` 的寬限行為（OQ-3(b)）屬 REQ-012 下一版，本批不處理，不列為缺陷。
+- 新測試 sa031_print_stdin.rs 用 `#![cfg(unix)]` 與 `libc::close(0)`（cli dev-dependency 已有 libc），編譯與測試結果以同 head CI 為準；審查未見邏輯缺陷，且未動到 scripts／hooks／.claude／.github／AGENTS.md，亦無衝突標記、備份暫存檔或 crates/ 外的 .rs。
