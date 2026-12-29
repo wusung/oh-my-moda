@@ -1625,6 +1625,24 @@ v0.12.0 起（尚未出版），沙箱啟用時，沙箱內的命令與其子行
     - `git -C`、`git -c`、`git --git-dir`、`git config --file`；以及 `git clone`、`init`、`worktree add`、`worktree move`、`bundle create` 的參數是絕對路徑、以 `~` 開頭、含 `..` 或含變數時。
 - `failIfUnavailable`：設為 `true` 時，沙箱無法完整啟用就拒絕執行所有 Bash 命令。預設 `false`，警告後照常執行。
 
+#### `dangerouslyDisableSandbox`：要求在沙箱外執行（v0.12.0 起）
+
+`allowUnsandboxedCommands` 預設為 `true`，表示使用者可以要求某一次 Bash 命令在沙箱外執行（命令參數 `dangerouslyDisableSandbox: true`）。沙箱外執行離開作業系統隔離，必須先經過權限判定：
+
+- `allowUnsandboxedCommands` 為 `false`：參數沒有作用，命令一律在沙箱內執行（沙箱停用時也一樣）。
+- `dangerouslyDisableSandbox: true`：在 `default`、`acceptEdits`、`dontAsk`、`auto`、`plan` 模式下，沒有 `allow` / `ask` / `deny` 規則命中時都會詢問使用者（互動）或拒絕（非互動）；`bypassPermissions` 不詢問就會放行。要求沙箱外執行的唯讀命令（如 `ls`）與工作目錄內的檔案指令（如 `touch`）也會被重新分類，照樣詢問或送分類器。
+- 權限規則可用 `Bash(dangerouslyDisableSandbox:true)` 做為 deny / ask / allow：任何一條 deny 就拒絕；有 ask 就詢問；allow 才會放行。寬鬆的 `Bash`、`Bash(*)`、`Bash(**)` 不能免掉沙箱外執行的詢問。
+
+| 設定 | 權限模式 | `dangerouslyDisableSandbox: true` 的結果 |
+|---|---|---|
+| `allowUnsandboxedCommands: true` | default / acceptEdits / dontAsk / auto / plan | 詢問使用者；互動選 Yes 才執行，No 或 Ctrl+D 就不執行；非互動直接拒絕 |
+| `allowUnsandboxedCommands: true` | bypassPermissions | 不詢問，直接在沙箱外執行 |
+| `allowUnsandboxedCommands: true` | 任一 | 命中 `deny` 規則時拒絕；命中 `ask` 規則時詢問；命中 `allow` 規則時放行 |
+| `allowUnsandboxedCommands: false` | 任一 | 參數沒有作用，命令一律在沙箱內執行 |
+| 沙箱未啟用 | 任一 | 參數沒有作用，與不帶參數相同 |
+
+**提醒**：預設允許，`bypassPermissions` 下不詢問就會離開沙箱；如要避免命令意外離開沙箱，請將 `allowUnsandboxedCommands` 設為 `false`，或加入 `deny Bash(dangerouslyDisableSandbox:true)` 規則。
+
 **沙箱無法啟用時**
 
 ommd 啟動時會實際試跑一次 `bwrap`：
