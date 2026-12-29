@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-976-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 8a3e3c963bd003797dd1565acd64f22125f1c3f5
+**Review：** PASS
+
+**備註：**
+- 驗收條件以合併單 D-159/D-161 的行為描述為準；REQ-075 僅出現在既有註解與參考文件中，並無獨立需求檔，無需另對。
+- D-159：兩層暫存 agent 的輸出風格皆寫回本 session，僅在風格實際改變時寫回，鎖不跨 `await`；未知風格與無參數不改變會話（agent.rs:113-116, 126-146；slash_commands.rs:216-222）。
+- D-161：`handle_permission_mode` 遷出新檔，名稱解析複用 `PermissionMode::from_str_value`；`bypassPermissions`/`dontAsk` 保留原模式並提示 `--permission-mode`；`auto` 在 `disable_auto_gate.enabled` 時拒絕並說明來源（permission_mode.rs:254-303）。
+- CI（head 已跑完）：check 28/11，d159_ 2，d161_ 3，d313_ 7，style 26 全部 QUICK PASS，不以測試為 FAIL 理由。
+- 無 crates/ 外 .rs、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無憑證、無刪除既有行為。
+- 文件小錯：docs/notes/swe/D-159.md 表格將 `/permission-mode` 的寫回目標誤標為 `agent.plan_mode`（實為 permission mode），純文件敘述，不影響實作，不列為 FAIL。

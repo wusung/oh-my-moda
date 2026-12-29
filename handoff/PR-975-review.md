@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-975-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** f0e19b9c51803fb6a3bc7622c6e557be964a030d
+**Review：** FAIL
+- SA-355｜實作缺陷｜PR.part-00.diff `oh-my-moda-agent/src/loop_/pre_tool_hook.rs` `answer_hook_ask` hunk：`ask_in_terminal` 已改為傳回 `(bool, Option<String>)`（同批 `prompt_answer.rs`），但 hunk 接著以 `guard.record(tool_name, tool_args, &denied_msg)` 引用未定義變數 `denied_msg`，且函式結尾缺少回傳語句（原 `Ok(PromptAnswer::Deny(...))` 被取代未補回），不符 `-> Result<PromptAnswer, anyhow::Error>`；套用此 diff 後 `cargo build` 編譯失敗，無法產出 ommd。
+- SA-355｜實作缺陷｜PR.part-01.diff `oh-my-moda-ui/src/stdin_gate/tests/terminal/approval_menu.rs` `answers_only_after_the_cursor`：`ask_menu(&menu, || Ok(()), &|_| Ok(()))` 的 `&|_| Ok(())` 傳回 `Result<(), ()>`，不符合 `RuleCheck = dyn Fn(&str) -> Result<(), String>`；型別不符，`cargo build` 編譯失敗。
+審查摘要：其餘改動（`dialog.rs` 的 `input_for`/`resolve` 將附加說明與規則回傳、`offers::apply_answer` 帶入 `with_said`、`loop_`/`streaming` 的 `pending_amend` 合併為一則使用者訊息、`terminal_prompt` 的 `typed_rule` 前置檢查、`cut` 修正「剛好放得下時被截掉一個字」、`bash/typed.rs` 的語法與隱藏字元檢查、`stdin_gate/menu` 的輸入欄與 `notice`、`usage.md` 與 `SA-355.md` 說明、新增 `sa355_amend`/`sa355_edit_rule` 整合測試）與 REQ-316 FR-316-12／21／22 及 PR 說明驗收內容對應；`checks.md` 自動檢查（crates 外檔案、巢狀目錄、備份暫存檔、衝突標記、scripts/hooks/.claude/.github/AGENTS.md、憑證）皆無問題。上述兩處編譯缺陷修正後即可重送審查。
+**備註：**
+- `docs/notes/swe/SA-355.md` 舊行「未做：B3（修改規則、`tab to amend`）」與本批追加的「結果：REQ-316 FR-316-12、21、22」矛盾，屬文件小錯，建議補上或刪除舊行，不影響本判定。
