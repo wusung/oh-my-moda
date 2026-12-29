@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-973-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** c1865de5629169ff1bff6658179bab77d964c7af
+**Review：** PASS
+
+判定摘要：PR #973（D-136-swe-20262613，head c1865de5629169ff1bff6658179bab77d964c7af）共九檔，皆與受保護路徑／關鍵路徑判定相關，符合 REQ-153 AC-153-13：plan 模式寫入受保護路徑與刪除關鍵路徑以 NeedsPrompt 詢問，`-p` 拒絕且 allow 規則不能核准；bypassPermissions 寫入受保護路徑回 None 放行，刪除關鍵路徑回 Prompt，互動各詢問一次。`protected.rs::decision()`、`tool_permission.rs`（plan_denial 不攔截 Guarded）、單元測試 `ac153_13_…`、`decisions_by_mode`、`inline.rs`、CLI 整合測試 `d136_plan_bypass_paths.rs`（已登記 main.rs）、`docs/usage.md`、`docs/notes/swe/D-136.md` 均與驗收條件一致。CI 六組皆 QUICK PASS（permission 444、protected_paths 4、d136_ 6、d135_ 10、d314_ 12、d133_ 11，0 failed）。未發現正確性缺陷、無關改動、scripts/hooks 變更、備份暫存檔、巢狀目錄、crates 外 .rs 或憑證。
