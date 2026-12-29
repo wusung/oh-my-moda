@@ -382,14 +382,14 @@ fn permission_mode_is_not_applied_and_warned() {
 #[test]
 fn agent_file_hooks_do_not_run_and_settings_hooks_do() {
     let hooks_for = |marker: &Path| {
-        json!({"PreToolUse": [{"matcher": "read", "hooks": [{"type": "command", "command": format!("touch {}", marker.display())}]}]})
+        json!({"PreToolUse": [{"matcher": "Read", "hooks": [{"type": "command", "command": format!("touch {}", marker.display())}]}]})
     };
     let script = || vec![agent_call("zt"), tool_use("read", json!({"path": "input.txt"})), text("sub-end"), text("end")];
 
     let (home, work) = dirs();
     std::fs::write(work.path().join("input.txt"), "hello").unwrap();
     let marker = work.path().join("agent-hook-ran");
-    let agent_hooks = format!("tools: read\nhooks:\n  PreToolUse:\n    - matcher: read\n      hooks:\n        - type: command\n          command: touch {}\n", marker.display());
+    let agent_hooks = format!("tools: read\nhooks:\n  PreToolUse:\n    - matcher: Read\n      hooks:\n        - type: command\n          command: touch {}\n", marker.display());
     project_agent(work.path(), "zt", &agent_hooks);
     let r = run(&[], home.path(), work.path(), &json!({}), script());
     assert!(r.stderr.contains("hooks（不會執行）"), "應警告：stderr={}", r.stderr);
@@ -403,5 +403,6 @@ fn agent_file_hooks_do_not_run_and_settings_hooks_do() {
     let settings = json!({"hooks": hooks_for(&marker2)});
     let control = run(&[], home2.path(), work2.path(), &settings, script());
     assert!(control.success, "stderr={}", control.stderr);
-    assert!(marker2.exists(), "對照：settings.json 的 hooks 應在子代理的 read 時執行");
+    assert!(any_request_contains(&control, "hello"), "對照前提：子代理的 read 應讀到檔案內容；stderr={}", control.stderr);
+    assert!(marker2.exists(), "對照：settings.json 的 hooks 應在子代理的 read 時執行；stderr={}", control.stderr);
 }
