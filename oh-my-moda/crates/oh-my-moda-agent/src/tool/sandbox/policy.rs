@@ -97,13 +97,15 @@ impl Policy {
         // linked worktree：主 git 目錄可寫（其餘主工作樹檔案仍唯讀）；辨識條件見 `git::linked_worktree`。
         // 主與 worktree 自己的目錄都走與其他可寫路徑相同的 denyWrite、denyRead 判斷（SA-353 裁決 3）。
         let worktree = git::linked_worktree(ctx.cwd);
+        let modules = module_dirs(ctx, worktree.as_ref());
+        let implicit = implicit_modules(ctx, fs, &modules);
         let git_dirs: Vec<PathBuf> = worktree.iter().flat_map(|(main, own)| [main.clone(), own.clone()]).collect();
         let configured: Vec<PathBuf> = std::iter::once(ctx.cwd.to_path_buf())
             .chain(additional)
             .chain(allowed)
             .chain(ctx.tmp.map(Path::to_path_buf))
             .chain(git_dirs)
-            .chain(module_dirs(ctx, worktree.as_ref().map(|(main, _)| main.as_path())))
+            .chain(modules.clone())
             .collect();
         let candidates = ctx.session.writable(&configured, ctx.links, ctx.cwd, ctx.loading);
 
@@ -170,7 +172,7 @@ impl Policy {
             visible.push(path.clone());
         }
         let mut read_only = deny_write;
-        let (paths, git_marks) = protected(&writable, worktree.as_ref(), ctx);
+        let (paths, git_marks) = protected(&writable, worktree.as_ref(), &implicit, ctx);
         for path in paths {
             read_only.push(resolved(&path)?);
         }
@@ -216,16 +218,25 @@ fn is_real_dir(path: &Path) -> bool {
     path.symlink_metadata().is_ok_and(|meta| meta.is_dir())
 }
 
-/// 已知 git 目錄（工作目錄的 `.git`、巢狀 repo、linked worktree 的主）內的子模組目錄。
+/// 已知 git 目錄（工作目錄的 `.git`、巢狀 repo、linked worktree 的主與自己的目錄）內的子模組目錄。
 /// 可寫，但仍經過與其他可寫路徑相同的 `denyWrite`、`denyRead` 判斷（SA-353 裁決 5）。
-fn module_dirs(ctx: &Context, main: Option<&Path>) -> Vec<PathBuf> {
+fn module_dirs(ctx: &Context, worktree: Option<&(PathBuf, PathBuf)>) -> Vec<PathBuf> {
     let nested = ctx.session.nested(ctx.cwd, git::scan_nested);
-    let gitdirs = std::iter::once(ctx.cwd.join(".git")).chain(nested).chain(main.map(Path::to_path_buf));
+    let linked = worktree.into_iter().flat_map(|(main, own)| [main.clone(), own.clone()]);
+    let gitdirs = std::iter::once(ctx.cwd.join(".git")).chain(nested).chain(linked);
     gitdirs.filter(|gitdir| is_real_dir(gitdir)).flat_map(|gitdir| git::module_dirs(&gitdir)).collect()
 }
 
+/// 子模組目錄中，使用者沒有明列（`allowWrite`、附加目錄）的部分：不套用工作目錄的設定檔保護，也不在其中建立檔案（審查第 3 點）。
+fn implicit_modules(ctx: &Context, fs: &SandboxFilesystem, modules: &[PathBuf]) -> Vec<PathBuf> {
+    let allowed = fs.allow_write.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).map(|s| normalize_path(s, ctx.cwd, ctx.home));
+    let explicit: Vec<PathBuf> = allowed.chain(ctx.additional.iter().map(|dir| dir.path.clone())).collect();
+    let same = |a: &Path, b: &Path| a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(x), Ok(y)) if x == y);
+    modules.iter().filter(|module| !explicit.iter().any(|e| same(module, e))).cloned().collect()
+}
+
 /// 沙箱內一律不可寫的位置：路徑，與需要特定佔位種類的 git 位置（後者另回傳）。
-fn protected(writable: &[PathBuf], worktree: Option<&(PathBuf, PathBuf)>, ctx: &Context) -> (Vec<PathBuf>, Vec<(PathBuf, Mark)>) {
+fn protected(writable: &[PathBuf], worktree: Option<&(PathBuf, PathBuf)>, implicit: &[PathBuf], ctx: &Context) -> (Vec<PathBuf>, Vec<(PathBuf, Mark)>) {
     let mut out = ctx.other_settings.to_vec();
     let mut git_marks = Vec::new();
     // 另一個會話可能正好把目錄移走或換成連結，所以只有確定是檔案時才略過。
@@ -238,7 +249,8 @@ fn protected(writable: &[PathBuf], worktree: Option<&(PathBuf, PathBuf)>, ctx: &
         if ctx.session.gitdir(root, git::is_gitdir(root)) {
             git_marks.extend(git::protected_in_gitdir(root));
         }
-        if git_home.contains(&root.as_path()) {
+        // 使用者沒有明列的子模組目錄：只保護 git 目錄本身，不建立設定檔佔位（審查第 3 點）。
+        if git_home.contains(&root.as_path()) || implicit.contains(root) {
             continue;
         }
         out.extend(SETTINGS.iter().map(|f| root.join(f)));

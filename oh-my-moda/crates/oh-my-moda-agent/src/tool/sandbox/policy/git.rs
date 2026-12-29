@@ -33,9 +33,15 @@ pub(super) fn protected_in_gitdir(gitdir: &Path) -> Vec<(PathBuf, Mark)> {
     out
 }
 
-/// linked worktree 自己的 git 目錄（`<主>/worktrees/<名稱>`）內唯讀的檔案。目錄本身可寫。
+/// linked worktree 自己的 git 目錄（`<主>/worktrees/<名稱>`）內唯讀的檔案與目錄。目錄本身可寫。
+/// `modules` 與主 git 目錄一致：唯讀，其中的子模組另外開放（SA-353 審查第 2 點）。
 pub(super) fn protected_in_worktree(own: &Path) -> Vec<(PathBuf, Mark)> {
-    vec![(own.join("commondir"), Mark::GitCommonDir), (own.join("gitdir"), Mark::GitComment), (own.join("config.worktree"), Mark::GitComment)]
+    vec![
+        (own.join("commondir"), Mark::GitCommonDir),
+        (own.join("gitdir"), Mark::GitComment),
+        (own.join("config.worktree"), Mark::GitComment),
+        (own.join("modules"), Mark::GitDir),
+    ]
 }
 
 /// `workdir` 是 linked worktree 時回傳 `(主 git 目錄, worktree 自己的 git 目錄)`，兩者都是解析後的實際路徑。
@@ -98,24 +104,38 @@ pub(super) fn scan_nested(workdir: &Path) -> Vec<PathBuf> {
 }
 
 /// `gitdir/modules` 之下所有子模組的 git 目錄（名稱可含 `/`，可巢狀）。子模組的 `modules` 同樣遞迴列出。
+///
+/// 每一層都必須是真正的目錄（不跟隨連結），且解析後仍在 `gitdir` 的實際路徑之下；否則整個子樹不列出
+/// （SA-353 審查：`evil/.git/modules -> 工作目錄外` 會開放工作目錄外的 git 目錄）。
 pub(super) fn module_dirs(gitdir: &Path) -> Vec<PathBuf> {
-    fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
+    /// 真正的目錄，且解析後在 `root` 之下。
+    fn within(path: &Path, root: &Path) -> bool {
+        path.symlink_metadata().is_ok_and(|meta| meta.is_dir()) && path.canonicalize().is_ok_and(|real| real.starts_with(root))
+    }
+    fn collect(dir: &Path, root: &Path, out: &mut Vec<PathBuf>) {
+        if !within(dir, root) {
+            return;
+        }
         let Ok(entries) = std::fs::read_dir(dir) else { return };
         for entry in entries.flatten() {
             if !entry.file_type().is_ok_and(|t| t.is_dir()) {
                 continue;
             }
             let path = entry.path();
+            if !within(&path, root) {
+                continue;
+            }
             if is_gitdir(&path) {
                 out.push(path.clone());
-                collect(&path.join("modules"), out);
+                collect(&path.join("modules"), root, out);
             } else {
-                collect(&path, out);
+                collect(&path, root, out);
             }
         }
     }
+    let Ok(root) = gitdir.canonicalize() else { return Vec::new() };
     let mut out = Vec::new();
-    collect(&gitdir.join("modules"), &mut out);
+    collect(&gitdir.join("modules"), &root, &mut out);
     out.sort();
     out
 }

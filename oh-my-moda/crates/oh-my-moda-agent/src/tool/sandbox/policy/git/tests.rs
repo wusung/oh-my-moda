@@ -108,7 +108,7 @@ fn a_gitdir_protects_registry_hooks_and_config_even_when_missing() {
     assert!(!p.contains(&g.join("objects/info/alternates")));
     create_dir_all(g.join("objects/info")).unwrap();
     assert!(protected_in_gitdir(&g).iter().any(|(path, _)| *path == g.join("objects/info/alternates")));
-    assert_eq!(protected_in_worktree(&f.root().join("main/.git/worktrees/wt")).len(), 3);
+    assert_eq!(protected_in_worktree(&f.root().join("main/.git/worktrees/wt")).len(), 4);
 }
 
 #[test]
@@ -171,4 +171,28 @@ fn module_dirs_recurse_into_nested_modules() {
     make_gitdir(modules.join("a/b/modules/c"));
     create_dir_all(modules.join("empty")).unwrap();
     assert_eq!(module_dirs(&f.root().join("main/.git")), vec![modules.join("a/b"), modules.join("a/b/modules/c")]);
+}
+
+/// 審查第 1 點：`modules`、子模組自己的 `modules`，或 `modules` 本身是連結時，連結後的子樹不列出；同樣結構的真目錄則列出。
+#[cfg(unix)]
+#[test]
+fn module_links_are_never_followed() {
+    let f = Fixture::new();
+    let outside = f.root().join("outside");
+    make_gitdir(outside.join("proj"));
+    let modules = f.root().join("main/.git/modules");
+    // 1. 子模組的 modules 目錄是連結
+    make_gitdir(modules.join("real"));
+    create_dir_all(modules.join("real/modules")).unwrap();
+    std::os::unix::fs::symlink(&outside, modules.join("real/modules/evil")).unwrap();
+    // 對照組：同樣結構的真目錄
+    make_gitdir(modules.join("control/modules/inner"));
+    // 2. 子模組目錄本身是連結
+    std::os::unix::fs::symlink(&outside, modules.join("linked")).unwrap();
+    let listed = module_dirs(&f.root().join("main/.git"));
+    assert_eq!(listed, vec![modules.join("control/modules/inner"), modules.join("real")]);
+    // 3. modules 本身是連結
+    std::fs::remove_dir_all(&modules).unwrap();
+    std::os::unix::fs::symlink(&outside, &modules).unwrap();
+    assert!(module_dirs(&f.root().join("main/.git")).is_empty());
 }

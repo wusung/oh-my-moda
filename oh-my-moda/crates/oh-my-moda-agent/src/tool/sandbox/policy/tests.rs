@@ -340,3 +340,51 @@ fn a_removed_nested_repository_is_not_recreated() {
     assert!(!policy.read_only.iter().any(|p| p.starts_with(&gone)) && !policy.marks.iter().any(|(p, _)| p.starts_with(&gone)));
     assert!(!gone.exists());
 }
+
+/// 審查第 2 點：linked worktree 自己的 `modules` 與主 git 目錄一致：子模組的 config、hooks 唯讀，子模組目錄本身可寫。
+#[test]
+fn a_worktree_registry_submodule_keeps_its_config_read_only() {
+    let d = Dirs::new(&[
+        "home/main/.git/objects",
+        "home/main/.git/refs",
+        "home/main/.git/worktrees/w/modules/x/objects",
+        "home/main/.git/worktrees/w/modules/x/refs",
+        "home/w",
+        "tmp",
+    ]);
+    std::fs::write(d.at("home/main/.git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    std::fs::write(d.at("home/main/.git/worktrees/w/HEAD"), "ref: refs/heads/w\n").unwrap();
+    std::fs::write(d.at("home/main/.git/worktrees/w/commondir"), "../..\n").unwrap();
+    std::fs::write(d.at("home/main/.git/worktrees/w/gitdir"), format!("{}\n", d.at("home/w/.git").display())).unwrap();
+    std::fs::write(d.at("home/main/.git/worktrees/w/modules/x/HEAD"), "ref: refs/heads/main\n").unwrap();
+    std::fs::write(d.at("home/w/.git"), format!("gitdir: {}\n", d.at("home/main/.git/worktrees/w").display())).unwrap();
+    let policy = d.policy(&SandboxFilesystem::default());
+    let x = d.at("home/main/.git/worktrees/w/modules/x");
+    assert!(policy.writable.contains(&x));
+    assert!(policy.read_only.contains(&x.join("config")) && policy.read_only.contains(&x.join("hooks")));
+    assert!(policy.read_only.contains(&d.at("home/main/.git/worktrees/w/modules")));
+}
+
+/// 審查第 3 點：使用者沒有明列的子模組不建立設定檔佔位；明列的仍保護。兩種都保護 git 目錄本身。
+#[test]
+fn implicit_submodules_skip_settings_but_listed_ones_keep_them() {
+    let d = Dirs::new(&[
+        "home/w/.git/objects",
+        "home/w/.git/refs",
+        "home/w/.git/modules/s/objects",
+        "home/w/.git/modules/s/refs",
+        "home/w/.git/modules/t/objects",
+        "home/w/.git/modules/t/refs",
+        "tmp",
+    ]);
+    for gitdir in ["home/w/.git", "home/w/.git/modules/s", "home/w/.git/modules/t"] {
+        std::fs::write(d.at(&format!("{gitdir}/HEAD")), "ref: refs/heads/main\n").unwrap();
+    }
+    let s = d.at("home/w/.git/modules/s");
+    let t = d.at("home/w/.git/modules/t");
+    let implicit = d.policy(&SandboxFilesystem::default());
+    assert!(implicit.read_only.contains(&s.join("config")) && implicit.writable.contains(&s));
+    assert!(!implicit.read_only.contains(&s.join(".mcp.json")));
+    let listed = d.policy(&SandboxFilesystem { allow_write: list(&["~/w/.git/modules/t"]), ..Default::default() });
+    assert!(listed.read_only.contains(&t.join("config")) && listed.read_only.contains(&t.join(".mcp.json")));
+}
