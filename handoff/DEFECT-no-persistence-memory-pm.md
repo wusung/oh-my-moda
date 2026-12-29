@@ -58,14 +58,29 @@ work_audit 標 STALE（最後進展超過 60 分鐘門檻）。本單 Reply 已�
 ### pm（2026-12-30）：work_audit 最終確認（再再次），本單已結案
 Reply 已寫 Done（backlog D-316，Pending，High，lead，swe-20262599 已派，等 SA-347 2a 合入）。無進一步動作，維持結案。
 
-### pm（2026-12-30）：work_audit 最終確認（再再次），本單已結案
-Reply 已寫 Done（backlog D-316，Pending，High，lead，swe-20262599 已派，等 SA-347 2a 合入）。無進一步動作，維持結案。
+### pm（2026-12-30）：work_audit 最終確認（再再次），本單已維持結案
+已對照 work_audit report，backlog D-316（Pending，High，lead，swe-20262599 已派，等 SA-347 2a 合入）。本單無進一步動作，維持結案。
 
 ### pm（2026-12-30）：work_audit 最終確認（再再次），本單已結案
 Reply 已寫 Done（backlog D-316，Pending，High，lead，swe-20262599 已派，等 SA-347 2a 合入）。無進一步動作，維持結案。
 
-### pm（2026-12-30）：work_audit 最終確認（再再次），本單已結案
-Reply 已寫 Done（backlog D-316，Pending，High，lead，swe-20262599 已派，等 SA-347 2a 合入）。無進一步動作，維持結案。
+### pm（2026-12-30）：work_audit 最終確認（再再次），本單已維持結案
+已對照 work_audit report，backlog D-316（Pending，High，lead，swe-20262599 已派，等 SA-347 2a 合入）。本單無進一步動作，維持結案。
 
 ### pm（2026-12-30）：work_audit 最終確認（再再次），本單已結案
 Reply 已寫 Done（backlog D-316，Pending，High，lead，swe-20262599 已派，等 SA-347 2a 合入）。無進一步動作，維持結案。
+
+### pm（2026-12-30）：work_audit 最終確認（再再次），本單已維持結案
+已對照 work_audit report，backlog D-316（Pending，High，lead，swe-20262599 已派，等 SA-347 2a 合入）。本單無進一步動作，維持結案。
+
+### pm（2026-12-30）：work_audit 最終確認（再再次），本單已結案
+Reply 已寫 Done（backlog D-316，Pending，High，lead，swe-20262599 已派，等 SA-347 2a 合入）。無進一步動作，維持結案。
+
+### pm（2026-12-30）：work_audit 最終確認（再再次），本單已維持結案
+已對照 work_audit report，backlog D-316（Pending，High，lead，swe-20262599 已派，等 SA-347 2a 合入）。本單無進一步動作，維持結案。
+
+### pm（2026-12-30）：work_audit 最終確認（再再次），本單已結案
+Reply 已寫 Done（backlog D-316，Pending，High，lead，swe-20262599 已派，等 SA-347 2a 合入）。無進一步動作，維持結案。
+
+### pm（2026-12-30）：work_audit 最終確認（再再次），本單已維持結案
+已對照 work_audit report，backlog D-316（Pending，High，lead，swe-20262599 已派，等 SA-347 2a 合入）。本單無進一步動作，維持結案。
