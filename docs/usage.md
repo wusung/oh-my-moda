@@ -2822,13 +2822,15 @@ warning: /work/.claude/settings.json: hooks.pretooluse: unknown hook event (poss
 - 涵蓋使用者、專案、local、`--settings` 與 managed 設定檔。`--safe-mode` 或 `--setting-sources` 排除的設定檔，以及被 `disableAllHooks`、`allowManagedHooksOnly` 停用的 hook，都不警告。
 - 同檔的其他 hook 與 `permissions` 照常生效。
 
-**外掛附的 hook 一律不執行**，包含 `PreToolUse`。載入這類外掛時會警告一次，外掛的技能仍可使用：
+**外掛附的 hook：** v0.12.0 起會執行，支援的事件與上表相同（SA-348）；載入條件、執行方式與警告見「plugin 指令族（SA-083）」一節的「外掛 hook 會執行」。
+
+v0.11.x 不執行外掛附的 hook（包含 `PreToolUse`），載入這類外掛時會警告一次：
 
 ```
 Warning: plugin "my-plugin": ommd does not run plugin hooks; its hooks will not run (2 hook(s)).
 ```
 
-需要其中 `PreToolUse`、`Stop`、`Interrupt` 的 hook 時，請把內容複製到設定檔，並將 `${CLAUDE_PLUGIN_ROOT}` 改成實際路徑。
+**升級到 v0.12.0 時請檢查設定檔：** 若曾依舊版說明把外掛的 hook 複製到設定檔，請刪除複製的那一份。設定檔與外掛的相同 hook 都會執行，保留會執行兩次。
 
 > v0.10.0 以前（含）沒有這些警告，不支援的事件與外掛的 hook 會無聲略過。
 
