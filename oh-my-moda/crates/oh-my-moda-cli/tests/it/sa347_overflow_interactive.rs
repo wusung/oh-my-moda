@@ -44,6 +44,8 @@ pub(crate) struct Stub {
     pub(crate) hold_main: AtomicBool,
     /// 第一個主請求回報的輸入用量；0 視為 1。
     pub(crate) first_usage: AtomicU64,
+    /// 摘要請求的回覆；`None` 為 `SUMMARY-I`。
+    pub(crate) summary: Mutex<Option<&'static str>>,
 }
 
 impl Stub {
@@ -86,7 +88,7 @@ impl Stub {
         let said = if raw.contains(SUMMARY_MARK) {
             seen.summaries += 1;
             seen.last_summary = raw;
-            "<summary>SUMMARY-I</summary>"
+            self.summary.lock().unwrap().unwrap_or("<summary>SUMMARY-I</summary>")
         } else if raw.contains(EVALUATOR_MARK) {
             seen.evaluations += 1;
             self.verdicts.get(seen.evaluations - 1).copied().unwrap_or("Met：完成")
