@@ -523,7 +523,7 @@ impl Agent {
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
         exec_agent.is_subagent = true; exec_agent.session_rules = self.session_rules.clone(); // 子代理共用規則（SA-355 c-2a）
         exec_agent.inherit_skills(self.loaded_plugins.clone(), self.tools.contains_key("Skill"));
-        crate::subagent::tool_filter::apply(&mut exec_agent);
+        crate::subagent::tool_filter::apply_with(&mut exec_agent, self.mcp.as_deref());
         exec_agent
     }
 
@@ -598,7 +598,10 @@ impl Agent {
         // 指示檔位於 before 與 after 之間（REQ-310 裁決 12）；這裡之後的段落都進 after。
         let mut after: Vec<String> = Vec::new();
         after.extend(skill_listing); // REQ-291：放在會變動的環境資訊之前
-        after.extend(self.mcp_instructions()); // REQ-314
+        // REQ-314／REQ-319 FR-319-18：servers 的 instructions 每次請求填入此位置（見 `loop_::mcp_refresh`）。
+        if self.mcp.is_some() {
+            after.push(crate::tool::mcp::SECTION_SLOT.to_string());
+        }
         let env_block = crate::environment_injection::render(
             &crate::environment_injection::capture_environment(),
         );

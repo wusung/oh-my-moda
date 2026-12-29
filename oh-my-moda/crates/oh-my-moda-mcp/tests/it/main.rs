@@ -3,6 +3,7 @@
 
 mod event_subscription_test;
 mod sa359_mcp_http;
+mod sa359_mcp_retry;
 mod sa359_mcp_timeouts;
 mod shutdown_test;
 mod stdio_client_test;

@@ -447,10 +447,9 @@ impl Tool for AgentTool {
             exec_agent.inherit_skills(self.parent_plugins.lock().unwrap().clone(), *self.parent_has_skill.lock().unwrap());
             // D-292：沿用父代理的 MCP 工具，再由 tool_filter 套用類型白名單（D-084）。
             // 不設定 `exec_agent.mcp`：loop 的 mcp_refresh 會把全部 MCP 工具重新加回，繞過白名單。
-            if let Some(mcp) = self.parent_mcp.lock().unwrap().clone() {
-                mcp.offer_in(&mut exec_agent.tools);
-            }
-            crate::subagent::tool_filter::apply(&mut exec_agent);
+            let mcp = self.parent_mcp.lock().unwrap().clone();
+            mcp.iter().for_each(|mcp| mcp.offer_in(&mut exec_agent.tools));
+            crate::subagent::tool_filter::apply_with(&mut exec_agent, mcp.as_deref());
 
             // REQ-071: when forward_subagent_text is enabled and we have a parent
             // tool_use id, forward the subagent's assistant events to the main sink,

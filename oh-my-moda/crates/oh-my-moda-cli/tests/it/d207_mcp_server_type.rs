@@ -79,11 +79,39 @@ fn interactive(sb: &Sandbox) -> (Tui, Model) {
     (Tui::spawn(cmd), model)
 }
 
+/// 互動：`web` 連線失敗後會重試（1＋2＋4 秒），失敗訊息在重試結束後才印，等它出現（上限 30 秒）。
+fn await_web_line(tui: &Tui) {
+    let start = std::time::Instant::now();
+    while !tui.raw().contains("'web'") {
+        assert!(start.elapsed() < std::time::Duration::from_secs(30), "等不到 'web' 的連線訊息；畫面：{:?}", tui.raw());
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+/// 等伺服器 `name` 啟動（上限 30 秒）。
+fn await_started(sb: &Sandbox, name: &str) {
+    let start = std::time::Instant::now();
+    while !sb.started(name) {
+        assert!(start.elapsed() < std::time::Duration::from_secs(30), "等不到 {name} 啟動");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
 /// 執行一次會話，回傳啟動過的伺服器與畫面（或 stderr）。
 fn session(sb: &Sandbox, tui: bool, extra: &[&str]) -> (Vec<&'static str>, String) {
+    session_waiting(sb, tui, extra, true)
+}
+
+/// `web_line`：互動模式是否等 `'web'` 出現（`web` 連線失敗時）；`web` 被規則擋下時不會出現，改等 `plain` 啟動。
+fn session_waiting(sb: &Sandbox, tui: bool, extra: &[&str], web_line: bool) -> (Vec<&'static str>, String) {
     let text = if tui {
         let (tui, _model) = interactive(sb);
         tui.wait_for("❯ ");
+        if web_line {
+            await_web_line(&tui);
+        } else {
+            await_started(sb, "plain");
+        }
         tui.raw()
     } else {
         let (run, seen) = sb.print(extra, &[]);
@@ -112,7 +140,9 @@ fn n1_command_rules_apply_when_a_url_is_also_set() {
         sb.user(all.clone());
         let (ran, text) = session(&sb, tui, &[]);
         assert_eq!(ran, ["plain"], "互動={tui}：{text}");
-        assert!(text.contains("'web'") && !text.contains(NO_HTTP), "http 型沒有被規則擋下，照常以 HTTP 連線：{text}");
+        // `-p` 在重試結束前就會結束，失敗訊息不一定印出；連線由 assert_web_reached 證明。
+        let web_line = !tui || text.contains("'web'");
+        assert!(web_line && !text.contains(NO_HTTP), "http 型沒有被規則擋下，照常以 HTTP 連線：{text}");
         assert!(!text.contains("'untyped'") && !text.contains("'typed'"), "{text}");
     }
     assert_web_reached(&remote, "http 型會話應連線到 /web");
@@ -139,7 +169,7 @@ fn n2_url_rules_hide_every_type() {
         let mut all = servers(&remote);
         all["odd"] = both("odd", Some("ws"), &remote);
         sb.user(all);
-        let (ran, text) = session(&sb, tui, &[]);
+        let (ran, text) = session_waiting(&sb, tui, &[], false);
         assert_eq!(ran, ["plain"], "互動={tui}");
         assert!(!text.contains("'web'") && !text.contains("'odd'"), "{text}");
         let run = sb.list();
@@ -158,7 +188,8 @@ fn n3_only_the_fields_of_the_type_are_used() {
         sb.user(servers(&remote));
         let (ran, text) = session(&sb, tui, &[]);
         assert_eq!(ran, ["untyped", "typed", "plain"], "互動={tui}：{text}");
-        assert!(text.contains("'web'") && !text.contains(NO_HTTP), "{text}");
+        let web_line = !tui || text.contains("'web'");
+        assert!(web_line && !text.contains(NO_HTTP), "{text}");
     }
     assert_web_reached(&remote, "stdio 伺服器不得連線到 url，http 型應連線到 /web");
 }

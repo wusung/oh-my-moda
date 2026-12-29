@@ -5127,3 +5127,13 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 - 設定鍵 `agent`：`--agent` 未給時採用；設定層順序為 user → project → local，`--settings`／`OMMD_SETTINGS_FILE` 為最高。`--safe-mode` 不套用設定的代理。
 - 工具條件同時套用到 MCP 工具：代理 `tools` 未列出的 MCP 工具不會出現在 init 與送往模型的請求中；`disallowedTools` 中的工具一律移除。
 - 代理未指定 `model` 且沒有預設模型時，仍會依代理設定執行；沒有任何模型時，送出訊息會提示設定 `OMMD_MODEL`。
+
+### MCP 背景連線、首次連線重試與探索重試（v0.12.0 起，SA-359）
+
+- **背景連線：** 互動模式不等 MCP 伺服器，畫面與輸入立即可用。連上後，工具與伺服器的 `instructions` 從下一個模型請求起提供。
+- **`-p` 與外掛命令的等待時間：** 來自 `--mcp-config` 的伺服器，以及 `--permission-prompt-tool` 所在的伺服器，最多等 `MCP_TIMEOUT`（預設 30 秒）。其他來源（使用者、專案、local 設定）最多等 2 秒。兩者都從啟動時計算。時間到只是不再等，連線在背景繼續；必須等的伺服器逾時時印一行 `startup timed out … continuing without it`。
+- **首次連線重試：** HTTP 伺服器的連線被拒、逾時、5xx、429 時，最多重試 3 次（共 4 次嘗試），間隔 1、2、4 秒；429 有 `Retry-After` 時改用它（秒數或 HTTP 日期，上限 30 秒）。401、403、404、JSON-RPC 錯誤與重新導向被拒不重試。每次嘗試各自受 `MCP_TIMEOUT` 限制。stdio 啟動失敗不重試。
+- **探索重試：** `tools/list`、`resources/list` 遇到連線被拒、送出後中斷、5xx 時重試，規則同上；4xx、429 與逾時不重試。所有嘗試與等待合計受 `MCP_TIMEOUT`（資源為 `MCP_TOOL_TIMEOUT`）限制。
+- **不重送：** `tools/call` 在任何情況下都不重送。
+- **結束：** `/exit`、Ctrl+C 與 `-p` 完成時不等待仍在連線或重試的伺服器；子行程不殘留。
+- **尚未連上的伺服器：** `ReadMcpResourceTool` 會立即回錯，說明伺服器仍在啟動或啟動失敗。

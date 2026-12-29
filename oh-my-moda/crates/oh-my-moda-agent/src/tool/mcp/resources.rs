@@ -15,11 +15,23 @@ pub struct ListMcpResourcesTool(pub(super) Arc<McpSession>);
 pub struct ReadMcpResourceTool(pub(super) Arc<McpSession>);
 
 impl McpSession {
+    /// A server that is still connecting (or retrying) is not waited for: resource
+    /// tools answer at once instead of holding the server's connection lock (REQ-319 FR-319-18).
+    pub(super) fn ensure_connected(&self, server: &str) -> Result<()> {
+        if self.connected_servers().iter().any(|s| s == server) {
+            return Ok(());
+        }
+        Err(anyhow!(
+            "MCP server '{server}' is not connected yet (it is still starting, or it failed to start); try again later"
+        ))
+    }
+
     /// Resources of `server`, each tagged with its server name. MCP Apps UI
     /// pages are left out: they are meant for a host application.
     async fn resources(&self, server: &str) -> Result<Vec<Value>> {
         self.check_server(server)?;
-        let mut resources = self.pool.client(server).await?.list_resources().await?;
+        self.ensure_connected(server)?;
+        let mut resources = self.pool.client(server).await?.list_resources_with_retry().await?;
         resources.retain(|r| !r["uri"].as_str().unwrap_or_default().starts_with("ui://"));
         for resource in resources.iter_mut().filter_map(Value::as_object_mut) {
             resource.insert("server".to_string(), json!(server));
@@ -109,6 +121,7 @@ impl Tool for ReadMcpResourceTool {
         };
         let (server, uri) = (text("server")?, text("uri")?);
         self.0.check_server(server)?;
+        self.0.ensure_connected(server)?;
         self.0.pool.client(server).await?.read_resource(uri).await
     }
 
