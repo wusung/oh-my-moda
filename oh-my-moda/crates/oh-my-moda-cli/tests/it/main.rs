@@ -208,6 +208,8 @@ mod d291_plugin_details_path;
 mod d297_resume_name;
 mod d313_subagent_mode;
 mod d314_plan_mode;
+mod d314_plan_mode_mcp;
+mod d314_plan_mode_tui;
 mod d315_mcp_denied_message;
 mod doctor;
 mod fork_session;
