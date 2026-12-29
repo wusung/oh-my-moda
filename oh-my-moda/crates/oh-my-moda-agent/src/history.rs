@@ -20,7 +20,7 @@
 use oh_my_moda_model::thinking::ThinkingBlock;
 use oh_my_moda_model::traits::{Generation, Usage};
 use serde::{Deserialize, Serialize};
-use std::fs;
+use std::fs::{self, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicUsize;
@@ -307,6 +307,44 @@ pub struct HistoryRecorder {
     record_keeper: Option<session_record::RecordKeeper>,
 }
 
+/// 建立 sessions 目錄並設為 0700（REQ-201 NFR-201-01：transcript 含貼上全文，不得給其他使用者讀取）。
+/// 目錄已存在時也收緊權限；Windows 無 POSIX 權限位元，略過。
+fn create_private_dir(dir: &std::path::Path) -> std::io::Result<()> {
+    fs::create_dir_all(dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
+}
+
+/// transcript 檔的開啟選項：新建時 0600（append）。所有會話檔寫入都經此或 [`private_write_options`]。
+pub(crate) fn private_file_options() -> OpenOptions {
+    let mut opts = OpenOptions::new();
+    opts.create(true).append(true);
+    set_private_mode(&mut opts);
+    opts
+}
+
+/// 覆寫整個會話檔的開啟選項（`copy_conversation_lines`）：新建時 0600。
+pub(crate) fn private_write_options() -> OpenOptions {
+    let mut opts = OpenOptions::new();
+    opts.create(true).write(true).truncate(true);
+    set_private_mode(&mut opts);
+    opts
+}
+
+fn set_private_mode(opts: &mut OpenOptions) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    #[cfg(not(unix))]
+    let _ = opts;
+}
+
 impl HistoryRecorder {
     /// Open (or create) the history file at `path`, seeding the in-memory
     /// buffer with `initial` (the entries read at resume time). Tool calls
@@ -314,7 +352,7 @@ impl HistoryRecorder {
     pub fn open(path: PathBuf, initial: Vec<HistoryEntry>) -> Self {
         let file_ok = path
             .parent()
-            .map(|p| fs::create_dir_all(p).is_ok())
+            .map(|p| create_private_dir(p).is_ok())
             .unwrap_or(false);
         Self {
             path,
@@ -341,6 +379,7 @@ impl HistoryRecorder {
         if let Some(keeper) = &self.record_keeper {
             keeper.ensure();
         }
+        // 0600：`append_payload` 新建檔案時套用 `private_file_options`（SA-303 續做，AC-201-08）。
         let _ = compaction::append_payload(&self.path, &format!("{line}\n"));
     }
 
