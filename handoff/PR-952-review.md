@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-952-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+Head：a8cbb1eaf161eb948f9927d3e43968f2367459ec
+Review：PASS
+
+SA-353（PR #952）實作 REQ-073 FR-073-19：沙箱內可提交與操作分支（add、commit、branch、tag、stash、gc、status），但 `.git` 內會讓 git 執行其他程式的位置一律唯讀，包括 config、config.worktree、commondir、gitdir、hooks、worktrees/、modules/、objects/info/alternates，以及子模組工作目錄的 `.git` 檔；linked worktree 只開放主 git 目錄與 worktree 自己的目錄，且需通過 gitdir/commondir 回指等四項辨證條件；工作目錄外的 git 目錄以 Session 記憶保護（移走 refs 後仍不解除）；巢狀 repo 與子模組每個會話掃描一次、每個命令重新確認，且不跟隨符號連結。寫入被拒時的說明逐行判斷，受保護位置指出在沙箱外執行（allowWrite 不開放），其餘指出要從根目錄啟動。
+
+單元測試（git_note、policy/git、policy、placeholder、session）與端到端整合測試（sa353_sandbox_git、sa353_sandbox_worktree）分別對應 AC-073-31～35 與 NFR-073-04，每條逃逸途徑的測試都註明「拿掉哪個保護，哪個斷言會失敗」。文件已同步更新 docs/usage.md 的 Git 目錄節，並新增 docs/notes/swe/SA-353.md 筆記與效能量測。
+
+未改動 scripts／hooks／.claude／.github／AGENTS.md；無備份暫存檔、巢狀重複目錄、衝突標記或憑證；資源類／策略面路徑亦無。
+
+備註：
+- 合併單註明「暫緩合併：lead 要先從完整 CI 的 log 確認 sa353_ 沒有 SKIPPED 且全部通過」；本審查僅判斷 diff 內容與驗收條件相符性，不以 CI 狀態作為 FAIL 理由（CI 未跑完則由 lead 在合併前確認）。
+- git_note 的受保護判斷僅依 `.git` 之後的路徑片段，不區分工作目錄是否為 repo/worktree 根目錄；在根目錄工作目錄寫入 `.git/worktrees/<名稱>/<項目>` 時，說明文字可能不精確，但寫入本身仍被 bwrap 唯讀掛載擋住，不影響安全，列為觀察而非缺陷。
