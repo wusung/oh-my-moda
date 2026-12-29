@@ -28,6 +28,7 @@ fn wait_menu(term: &Term) {
 }
 
 /// 草稿中按 Shift+Tab 不算回答（FR-316-20）；草稿清空後才算（FR-316-19）。
+/// 草稿以貼上建立（FR-316-19：貼上的內容全部進草稿）；單獨的 `a` 不是草稿，選單上沒有作用（K3）。
 #[test]
 fn shift_tab_answers_only_outside_a_draft() {
     let sb = Sandbox::new();
@@ -40,17 +41,20 @@ fn shift_tab_answers_only_outside_a_draft() {
     let mut term = Term::start(&sb, stub_port, SIZE, &[]);
     term.send("go\r");
     wait_menu(&term);
-    // 診斷：先確認選單出現；第 2 項的文字由下面的 assert 再查。
-    std::thread::sleep(Duration::from_millis(300));
-    assert!(has(&term.screen(), "❯ 1."), "menu");
-    assert!(has(&term.screen(), ACCEPT), "accept option missing");
-    // 有草稿時：Shift+Tab 只是草稿，選單仍在，檔案沒有寫入。
+    term.wait("第 2 項", |s| has(s, ACCEPT));
+    // 單獨的字母在選單上沒有作用：不成為草稿，也不核准。
     term.send("a");
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(has(&term.screen(), "❯ 1."), "單獨的 a 不應讓選單消失");
+    assert!(!sb.path("proj/w1.txt").exists());
+    // 貼上建立草稿：選單的游標消失，提示改為清空或送出。
+    term.send("\x1b[200~a\x1b[201~");
     term.wait("草稿", |s| has(s, "Send or clear your message to answer"));
+    // 有草稿時：Shift+Tab 只是草稿，檔案沒有寫入。
     term.send(BACK_TAB);
     std::thread::sleep(Duration::from_millis(300));
-    assert!(has(&term.screen(), "❯ 1.") || has(&term.screen(), "Send or clear"), "選單或草稿應仍在");
-    assert!(!sb.ran("w1.txt"), "草稿中的 Shift+Tab 不得核准");
+    assert!(has(&term.screen(), "Send or clear your message to answer"), "草稿提示應仍在");
+    assert!(!sb.path("proj/w1.txt").exists(), "草稿中的 Shift+Tab 不得核准");
     // 清空草稿、等 500 ms 後的 Shift+Tab 才算回答（對照組）。
     term.send("\x7f");
     std::thread::sleep(Duration::from_millis(700));
