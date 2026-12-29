@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-951-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** c3619e33eef324d3cd5fcd7724a3643b77a0c941
+**Review：** PASS
+
+SA-359（PR #951，批次 1b）：實作符合 REQ-319 第一批的驗收條件 AC-319-09 與 AC-319-13。mcp crate 新增 `McpTimeouts.idle`（CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT）、`McpServerError` 有型別錯誤、`outcome` 結果不明說明、`http/cancel.rs` 取消通知、`http/idle.rs` 閒置上限；CLI 健康檢查改用 `McpClient::connect`，5 秒上限，HTML/401/403/JSON-RPC 錯誤分類顯示；`timeout` 欄位驗證（≥1000 ms、正整數，無效值警告一次）、`tool_timeout()` 僅套用於 `tools/call`。測試 `sa359_mcp_timeouts.rs`（12 項）、`sa359_mcp_health.rs`（10 項）、`sa359_mcp_timeout.rs`（2 項）皆涵蓋對應 AC，CI 5631 項通過，兩個偶發失敗測試已在頭 commit c3619e33e 修正。
+
+備註：
+- PR 順帶修正兩個偶發失敗的測試（sa047_remote_control_reply 埠搶奪、real_shell 隨機後綴誤判），僅改測試不改產品碼，CI 已驗證通過。
+- 驗收腳本（SA-131.sh、SA-086.sh、D-207.sh、D-151.sh、D-116.sh）僅列出未修改，歸後續批次。
+- stdio 的 JSON-RPC 錯誤在健康檢查仍顯示為不可達文字，未走 McpServerError，歸後續。
+- 「標頭等待 60 秒」的 AC 以短閒置上限驗證，未實際等待 70 秒，程式無固定 60 秒上限。
