@@ -38,3 +38,5 @@ D-222 剩下的測試：核准工具真的改寫 Bash 命令，並確認執行�
 以上全部通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1008 73ea8e49575d7c701e5a527d7215c4da67423b1b（pr_merge.py）

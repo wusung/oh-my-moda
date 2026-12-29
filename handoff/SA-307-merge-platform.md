@@ -34,3 +34,5 @@
 - cli：`sa307_`、`d058_`、`d057_`、`d117_`、`d161_`、`sa381_`、`sa173_`、`sa043_`、`sa133_`、`sa203_`
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1006 378028b3d69f2bdfd0ed3be2af148a9d9b8a47d6（pr_merge.py）

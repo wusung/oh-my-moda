@@ -31,3 +31,5 @@
 以上全部通過。更新說明時 `sa100_`、`sa096_`、`sa377_`、`d124_`、`sa012_` 還沒跑完，以本 PR 的 CI 結果為準。`commands/usage` 的單元測試屬於 `ommd` 執行檔，由本 PR 的 CI 執行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1009 100fb64572f79a210267f0274d692446b3547dae（pr_merge.py）
