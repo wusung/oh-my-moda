@@ -38,7 +38,7 @@ fn one(rule: &str) -> Option<Vec<String>> {
 }
 
 /// 規則表（AC-316-11、AC-316-13）：命令與它應產生的規則。新增類別時加一列，測試會逐列驗放行與反例。
-const OFFERED: [(&str, &[&str]); 22] = [
+const OFFERED: [(&str, &[&str]); 24] = [
     ("mytool sub1 --flag v", &["Bash(mytool sub1 *)"]),
     ("npm run build", &["Bash(npm run *)"]),
     ("npm install", &["Bash(npm install *)"]),
@@ -61,6 +61,8 @@ const OFFERED: [(&str, &[&str]); 22] = [
     ("env A=1 mytool", &["Bash(env A=1 mytool)"]),
     ("FOO=bar mytool x", &["Bash(FOO=bar mytool x *)"]),
     ("mytool x && othertool y", &["Bash(mytool x *)", "Bash(othertool y *)"]),
+    ("npx foo bar", &["Bash(npx foo *)"]),
+    ("ls && mytool x", &["Bash(mytool x *)"]),
 ];
 
 #[test]
