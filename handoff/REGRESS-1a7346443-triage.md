@@ -13,7 +13,7 @@
 
 以 `git merge-base` 及報告腳本 commit 欄確認：上一份 regress-199cfcd40.md 中，**僅 D-082 為 PASS（腳本 3d9bf9e76）**，其餘列出的任務在基準即已為 FAIL。因此 1a7346443 真正新出現的失敗只有 **D-082**（PASS→FAIL，同一腳本），其餘為既有失敗的搬移，裁決與 REGRESS-199cfcd40 保持一致，不重複派單。
 
-### 裁決結果（共 16 列，SA-212 在 handoff 背景中重複列出，實際處理 15 個獨立任務）
+### 裁決結果（共 17 列，無重複，實際處理 17 個獨立任務）
 
 **產品缺陷（1 項，已於 REGRESS-199cfcd40 派發，此處不重複派發）：**
 
@@ -21,7 +21,7 @@
 |------|------|------|
 | D-058 | `permissions.defaultMode="plan"` 降級為 `bypassPermissions`；`--permission-mode plan`（`-p`）同樣失效，計畫模式未套用（報告 regress-1a7346443.md L499、L509）。與 REGRESS-199cfcd40 同一缺陷。 | 產品缺陷，已於 REGRESS-199cfcd40 派發 `rel-swe-199cfcd40-d058`（待執行），此處不重複派發；請 rel-pm 登錄 defect，參考既有派單。 |
 
-**不需修（14 項，腳本/環境/已知退步）：**
+**不需修（16 項，腳本/環境/已知退步）：**
 
 | 任務 | 歸屬與理由 |
 |------|-----------|
@@ -31,6 +31,7 @@
 | D-036 | url-only server 回 `HTTP MCP transport not yet supported`。MCP url-only transport 尚未支援，屬功能範圍/腳本預期。**不需修。** |
 | D-082 | 分類器機密遮罩仍生效（原值 $SEC 不在 prompt），僅遮罩標記由 `***` 變為 `[redacted]`；腳本 D-082.sh L114 硬編碼 `***` 期望值，為腳本期望值過時。**不需修，交 qa 更新腳本。** |
 | D-092 | 外掛 session 清除輸出與畫面呈現時序（`session cleanup sweep` 與歡迎畫面交錯），腳本預期值過時。**不需修。** |
+| D-095 | 權限拒絕／工具可用性檢查皆 PASS（報告 L607-626），未見產品缺陷，腳本整體判定失敗屬腳本邏輯問題。**不需修。** |
 | D-212 | docker/sandbox 檢查皆通過（報告 L1011-1030 多為 PASS），腳本整體判定失敗屬腳本邏輯問題。**不需修。** |
 | D-244 | `message_stop` 斷線後 `exit=1` 已符合預期（非 0），腳本期望值過於嚴格。**不需修。** |
 | MAIN-CI-fail-cd682be20296 | 找不到 tag `v0.0.0-main.g1a7346443`，無法對應 CI run。CI 基礎設施/對應問題，非 ommd 產品缺陷。**不需修。** |

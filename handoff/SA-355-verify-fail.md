@@ -57,3 +57,15 @@ head `88e853686` 的完整 CI 全過（5827 passed，`sa355_` 39、`d174_` 24、
    - `docs/notes/swe/SA-355.md` 中「子代理仍使用自己的 plan_mode」已不成立，改為「子代理與主會話共用 plan_mode（D-313）」。
 3. worktree 根目錄跑 module_lint；GitHub 跑 `oh-my-moda-cli sa355_`；含第 2 點時加跑 `oh-my-moda-cli d313_`、`oh-my-moda-agent --lib plan_mode`。
 4. 只有 `main.rs` 衝突時，測試通過即可自行重推；含第 2 點時先通知 lead 審合併 commit，審過才重推。
+
+## 重驗：PR #975 review agent FAIL（head f0e19b9c51803fb6a3bc7622c6e557be964a030d）
+**來源：** 任務分支 `SA-355-swe-20262610` 的 PR #975 review agent FAIL（head f0e19b9c51803fb6a3bc7622c6e557be964a030d），PR https://github.com/wusung/oh-my-moda/pull/975
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-355｜實作缺陷｜PR.part-00.diff `oh-my-moda-agent/src/loop_/pre_tool_hook.rs` `answer_hook_ask` hunk:`ask_in_terminal` 已改為傳回 `(bool, Option<String>)`（同批 `prompt_answer.rs`），但 hunk 接著以 `guard.record(tool_name, tool_args, &denied_msg)` 引用未定義變數 `denied_msg`，且函式結尾缺少回傳語句（原 `Ok(PromptAnswer::Deny(...))` 被取代未補回），不符 `-> Result<PromptAnswer, anyhow::Error>`；套用此 diff 後 `cargo build` 編譯失敗，無法產出 ommd。
+> SA-355｜實作缺陷｜PR.part-01.diff `oh-my-moda-ui/src/stdin_gate/tests/terminal/approval_menu.rs` `answers_only_after_the_cursor`:`ask_menu(&menu, || Ok(()), &|_| Ok(()))` 的 `&|_| Ok(())` 傳回 `Result<(), ()>`，不符合 `RuleCheck = dyn Fn(&str) -> Result<(), String>`；型別不符，`cargo build` 編譯失敗。
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-355` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
