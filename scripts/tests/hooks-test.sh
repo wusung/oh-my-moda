@@ -1059,8 +1059,14 @@ git -C "$BC" add -A && git -C "$BC" commit -qm side
 git -C "$BC" checkout -q main
 printf 'main-only\n' >> "$BC/oh-my-moda/a.txt"
 git -C "$BC" add -A && git -C "$BC" commit -qm main-extra   # 讓 main 與 side 分歧（非 fast-forward）
-git -C "$BC" merge --no-commit -q side                        # 非 ff 合併，產生 MERGE_HEAD，index＝side 版 backlog（10 列）
+git -C "$BC" merge --no-ff --no-commit -q side               # 非 ff 合併，產生 MERGE_HEAD，index＝side 版 backlog（10 列）
+[ -n "$(git -C "$BC" rev-parse -q --verify MERGE_HEAD)" ] || abort "情境2 未產生 MERGE_HEAD"
 bc_run; bc_assert ok "情境2 合併 index＝MERGE_HEAD 放行"
+# 情境 2b：移除合併偵測行後，情境 2 必須失敗（base 仍為 HEAD=20，rows=10，少超過 3）
+sed '/# 合併 commit：暫存版本與 MERGE_HEAD/,+1d' "$BC/backlog-check.sh" > "$BC/backlog-check-nomerge.sh"
+chmod +x "$BC/backlog-check-nomerge.sh"
+OUT=$(bash "$BC/backlog-check-nomerge.sh" --staged 2>&1); RC=$?
+[ "$RC" -ne 0 ] && grep -q '^BACKLOG FAIL' <<<"$OUT" && pass "情境2b 無合併偵測行則擋下" || fail "情境2b 應擋下（rc=$RC：$OUT）"
 git -C "$BC" merge --abort 2>/dev/null || true
 git -C "$BC" reset -q
 
@@ -1069,9 +1075,10 @@ git -C "$BC" checkout -q -b side2
 mkbacklog 17 > "$BC/oh-my-moda/docs/requirements/backlog.md"
 git -C "$BC" add -A && git -C "$BC" commit -qm side2
 git -C "$BC" checkout -q main
-git -C "$BC" merge --no-commit -q side2                       # MERGE_HEAD＝side2（17 列），index＝17 列
+git -C "$BC" merge --no-ff --no-commit -q side2              # MERGE_HEAD＝side2（17 列），index＝17 列
+[ -n "$(git -C "$BC" rev-parse -q --verify MERGE_HEAD)" ] || abort "情境3 未產生 MERGE_HEAD"
 mkbacklog 10 > "$BC/oh-my-moda/docs/requirements/backlog.md"
-git -C "$BC" add oh-my-moda/docs/requirements/backlog.md      # index 進一步刪到 10 列
+git -C "$BC" add oh-my-moda/docs/requirements/backlog.md     # index 進一步刪到 10 列
 bc_run; bc_assert fail "情境3 合併 index 進一步刪列擋"
 git -C "$BC" merge --abort 2>/dev/null || true
 git -C "$BC" reset -q
@@ -1080,12 +1087,29 @@ git -C "$BC" reset -q
 WT4=$BC-wt4
 git -C "$BC" worktree add -q -b wt4side "$WT4" main
 mkbacklog 10 > "$WT4/oh-my-moda/docs/requirements/backlog.md"
-git -C "$WT4" add -A && git -C "$WT4" commit -qm wt4side
-git -C "$BC" checkout -q main
-git -C "$BC" merge --no-commit -q wt4side                     # 合併 worktree 分支，BC 產生 MERGE_HEAD
-bc_run; bc_assert ok "情境4 worktree 合併 MERGE_HEAD 放行"
-git -C "$BC" merge --abort 2>/dev/null || true
-git -C "$BC" reset -q
+git -C "$WT4" add -A && git -C "$WT4" commit -qm wt4side     # WT4 內建 10 列分支
+git -C "$WT4" checkout -q main                               # WT4 內回到 20 列 main
+git -C "$WT4" merge --no-ff --no-commit -q wt4side           # WT4 內合併，產生 MERGE_HEAD，index＝10 列
+[ -n "$(git -C "$WT4" rev-parse -q --verify MERGE_HEAD)" ] || abort "情境4 未產生 MERGE_HEAD"
+sed "s#$R#$WT4#g" "$SRC/scripts/backlog-check.sh" > "$WT4/backlog-check.sh"
+chmod +x "$WT4/backlog-check.sh"
+OUT=$(bash "$WT4/backlog-check.sh" --staged 2>&1); RC=$?
+[ "$RC" -eq 0 ] && grep -q '^BACKLOG OK' <<<"$OUT" && pass "情境4 worktree 合併 MERGE_HEAD 放行" || fail "情境4 應放行（rc=$RC：$OUT）"
+# 情境 4b：對照組，同一 worktree 無合併、直接暫存 10 列 → 擋（base＝HEAD=20，rows=10，無 MERGE_HEAD）
+git -C "$WT4" merge --abort 2>/dev/null || true
+mkbacklog 10 > "$WT4/oh-my-moda/docs/requirements/backlog.md"
+git -C "$WT4" add oh-my-moda/docs/requirements/backlog.md
+OUT=$(bash "$WT4/backlog-check.sh" --staged 2>&1); RC=$?
+[ "$RC" -ne 0 ] && grep -q '^BACKLOG FAIL' <<<"$OUT" && pass "情境4b 對照組：無合併刪10列擋下" || fail "情境4b 應擋下（rc=$RC：$OUT）"
+git -C "$WT4" reset -q
+# 情境 4c：移除合併偵測行後，情境 4 必須失敗（重新合併產生 MERGE_HEAD，但 base 不為 0）
+git -C "$WT4" merge --no-ff --no-commit -q wt4side
+[ -n "$(git -C "$WT4" rev-parse -q --verify MERGE_HEAD)" ] || abort "情境4c 未產生 MERGE_HEAD"
+sed '/# 合併 commit：暫存版本與 MERGE_HEAD/,+1d' "$WT4/backlog-check.sh" > "$WT4/backlog-check-nomerge.sh"
+chmod +x "$WT4/backlog-check-nomerge.sh"
+OUT=$(bash "$WT4/backlog-check-nomerge.sh" --staged 2>&1); RC=$?
+[ "$RC" -ne 0 ] && grep -q '^BACKLOG FAIL' <<<"$OUT" && pass "情境4c 無合併偵測行則擋下" || fail "情境4c 應擋下（rc=$RC：$OUT）"
+git -C "$WT4" merge --abort 2>/dev/null || true
 git -C "$BC" worktree remove --force "$WT4" 2>/dev/null || true
 git -C "$BC" branch -D -q wt4side side side2 2>/dev/null || true
 
