@@ -85,6 +85,8 @@ fn continuation_lists_sorted_unique_tools_and_optional_path() {
     assert!(text.contains("Tools used: Bash, Edit\n"));
     assert!(text.ends_with("Full transcript: /abs/x.jsonl"));
     assert!(!continuation_text("S", &[], None, None).contains("Tools used"));
+    // D-316：不保存會話（無會話檔）時，摘要不得列出檔案路徑。
+    assert!(!continuation_text("S", &[], None, None).contains("Full transcript"));
 }
 
 #[test]
