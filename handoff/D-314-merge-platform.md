@@ -58,3 +58,5 @@ d3f2dbb05 D-314: plan mode gate blocks write tools (step 1)
 module_lint: OK 1261（baseline 未調高）。quick_test.py check oh-my-moda-agent: QUICK PASS。
 
 TASKPR OPEN
+
+**已合入：** PR #962 b54c1708505d7c033e8226cb128da02f09e429cc（pr_merge.py）
