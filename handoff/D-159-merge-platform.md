@@ -48,3 +48,5 @@ D-159 與 D-161 併入同一張 PR。
 
 Commit：`a1e1fc4ef`、`4a234ddd5`、`db9b2e343`、`23dbd79df`、`8a3e3c963`。
 TASKPR OPEN
+
+**已合入：** PR #976 e020de5f27f4d74929ae17891a231ff376514384（pr_merge.py）
