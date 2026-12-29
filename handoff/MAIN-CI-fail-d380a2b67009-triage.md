@@ -25,3 +25,23 @@
 4. 裁決與派出的單寫在本單 Reply。
 
 ## Reply
+
+### 裁決（2026-12-30，triage；依 D-235-L11 工作流程單）
+
+**判定：** 不穩定測試（git 工作tree 管理資料競態），非產品缺陷，不需修正，不另派 swe。
+
+**根因：** `d235_worktree_state::l11_parallel_sessions_do_not_interfere` 是兩個會話在同一個 repo 同時反覆進出 worktree，git 本身的競態：a 移除自己的 worktree 時，git 讀取所有 worktree 管理資料；b 的 worktree 正在建立，`commondir` 還沒寫完，git 中止。錯誤訊息形如 `failed to read .git/worktrees/worktree-b4/commondir: Success`。這不是 ommd 產品碼缺陷，且 `exit_worktree_tool.rs`、`enter_worktree_tool.rs`、`worktree_access/` 在區間內均未被修改。
+
+**證據：**
+- `ci-result.sh`：build-test job 單一失敗 `d235_worktree_state::l11_parallel_sessions_do_not_interfere` run=52599606002。
+- `handoff/D-235-L11-worktree-remove-race-pm.md`：已記錄此為已知偶發，錯誤為 git `commondir` 讀取競態，不擋 v0.11.0，D-235 不退回。
+- D-261（192c7cd89）：已登記 defect，Low 優先度，修正方案為「在錯誤是讀取其他 worktree 管理資料失敗時短暫重試」，做法由 lead 決定。
+- 區間內未修改 worktree 相關產品碼（`exit_worktree_tool.rs`、`enter_worktree_tool.rs`、`worktree_access/` 均無變更）。
+
+**行動：** 不 revert、不另派 swe、不改產品碼。**偶發：** 測試為平行會話對 git worktree 管理資料的競態，重跑可能通過。若下一個 main run 綠，視為已修復，不派 swe（patrol.log 記一行「不派 swe：main 不是紅的…」）。修正（若有）依 D-261 backlog 排程，由 lead 決定。
+
+**patrol.log：** 已記「MAIN-CI-fail-d380a2b67009 改判為不穩定測試（git worktree 管理資料競態），非產品缺陷，不 revert、不另派 swe」。
+
+**不需修：** D-261 已登記 Low，不擋出版；修正由 lead 依 backlog 排程，與本單無關。
+
+**不開 PR、不自行 revert、不自行改程式碼（triage §8.3 越權）。**
