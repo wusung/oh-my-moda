@@ -267,3 +267,53 @@ fn interactive_mode_ignores_the_limit() {
     let screen = pty.text();
     assert!(!screen.contains("budget"), "{screen}");
 }
+
+const JSON: [&str; 4] = ["-p", "go", "--output-format", "json"];
+
+/// AC-034-14：接回會話時累計先前的花費，但上限只看本次執行；分支沿用，新會話從零開始。
+#[test]
+fn resumed_sessions_add_earlier_spend_to_the_total_only() {
+    let (sb, _requests) = sandbox(vec![say(output(TWO_USD))]);
+    let run = |extra: &[&str]| sb.run(&[&JSON[..], extra].concat());
+    let cost = |r: &Run, expected: f64| {
+        assert_eq!(r.code, Some(0), "{}{}", r.stdout, r.stderr);
+        let result = result(r);
+        assert_eq!(result["subtype"], "success", "{result}");
+        assert_cost(&result, expected);
+        assert_eq!(result["modelUsage"]["moda"]["costUSD"], result["total_cost_usd"], "{result}");
+        assert_eq!(result["usage"]["output_tokens"], TWO_USD, "`usage` 只含本次執行：{result}");
+        result["session_id"].as_str().unwrap().to_string()
+    };
+    let id = cost(&run(&["--max-budget-usd", "3"]), 2.0);
+    for total in [4.0, 6.0] {
+        assert_eq!(cost(&run(&["--max-budget-usd", "3", "--continue"]), total), id);
+    }
+    assert_exceeded(&run(&["--max-budget-usd", "1", "--resume", &id]), "1", 8.0);
+    assert_ne!(cost(&run(&["--resume", &id, "--fork-session"]), 10.0), id);
+    assert_ne!(cost(&run(&[]), 2.0), id);
+    assert_eq!(cost(&run(&["--resume", &id]), 10.0), id, "分支的花費不影響原會話");
+}
+
+/// 子代理與互動模式的花費也留在會話中。
+#[test]
+fn earlier_spend_includes_subagents_and_interactive_turns() {
+    let agent = json!({"subagent_type": "general-purpose", "description": "probe", "prompt": "SA034-SUBAGENT"});
+    let (sb, requests) = sandbox(vec![call("toolu_agent", "Agent", agent, output(1000)), say(output(TWO_USD)), say(output(0))]);
+    let r = sb.run(&[&JSON[..], &["--permission-mode", "bypassPermissions"]].concat());
+    assert_eq!((r.code, count(&requests)), (Some(0), 3), "{}{}", r.stdout, r.stderr);
+    assert_cost(&result(&r), 2.02);
+    assert_cost(&result(&sb.run(&[&JSON[..], &["--continue"]].concat())), 2.02);
+
+    let (sb, _requests) = sandbox(vec![say(output(TWO_USD))]);
+    sb.trust(&["proj"]);
+    let mut pty = Pty::start(&sb, &[]);
+    pty.wait_text(READY);
+    pty.send(b"go");
+    pty.send(ENTER);
+    pty.wait_until("回覆", |screen| screen.contains(TEXT));
+    drop(pty);
+    let r = sb.run(&[&JSON[..], &["--continue"]].concat());
+    assert_eq!(r.code, Some(0), "{}{}", r.stdout, r.stderr);
+    let total = result(&r)["total_cost_usd"].as_f64().unwrap();
+    assert!(total >= 4.0 - 1e-9, "互動模式的回合應計入：{total}");
+}

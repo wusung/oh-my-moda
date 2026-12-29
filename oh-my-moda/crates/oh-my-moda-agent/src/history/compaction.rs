@@ -5,7 +5,9 @@
 //! 會話檔只追加 `compact_boundary` 與 `compact_summary` 兩行，原行不刪不改。
 
 use super::repair::fill_missing_results;
+use super::request_usage::{self, SessionUsage};
 use super::{read_lines_lossy, HistoryEntry, HistoryRecorder};
+use crate::request_cost;
 use oh_my_moda_model::traits::Usage;
 use serde_json::Value;
 use std::io::{self, Read, Seek, SeekFrom, Write};
@@ -52,6 +54,8 @@ pub struct ActiveHistory {
     /// 全部原文（不含 compact 兩行）。
     pub entries: Vec<HistoryEntry>,
     pub compaction: CompactionState,
+    /// 每次請求記下的用量，含子代理等不在 `entries` 的請求（SA-034）。
+    pub requests: SessionUsage,
 }
 
 impl HistoryRecorder {
@@ -146,6 +150,10 @@ pub fn read_active_history(path: &Path) -> io::Result<ActiveHistory> {
             }
         }
         pending = None;
+        if let Some((model, usage)) = value.as_ref().and_then(request_usage::parse) {
+            out.requests.entry(model).or_default().add_request(&request_cost::request_usage(&usage));
+            continue;
+        }
         if let Ok(entry) = serde_json::from_str::<HistoryEntry>(trimmed) {
             out.entries.push(entry);
         }
@@ -153,7 +161,7 @@ pub fn read_active_history(path: &Path) -> io::Result<ActiveHistory> {
     Ok(out)
 }
 
-/// `--fork-session`：只複製能解析成 `HistoryEntry` 的行，以及 `compact_boundary`、`compact_summary` 兩種行，原文照抄
+/// `--fork-session`：只複製能解析成 `HistoryEntry` 的行，以及 `compact_boundary`、`compact_summary`、`request_usage` 三種行，原文照抄
 /// （裁決 3；不帶入 goal 等其他行）。來源不變。
 pub fn copy_conversation_lines(src: &Path, dst: &Path) -> io::Result<()> {
     let mut out = String::new();
@@ -167,6 +175,7 @@ pub fn copy_conversation_lines(src: &Path, dst: &Path) -> io::Result<()> {
                 .map(|v| {
                     (v["type"] == "system" && v["subtype"] == "compact_boundary")
                         || (v["type"] == "compact_summary" && v["isCompactSummary"] == true)
+                        || request_usage::parse(&v).is_some()
                 })
                 .unwrap_or(false);
         if keep {

@@ -706,7 +706,9 @@ ommd 依下列順序判斷結構，採用第一個符合的：
 - 單價依序取自 managed settings 的 `modelPricing`、內建價格表、預設價。預設價每 1M tokens 為 input 4、output 20、快取讀取 0.20、快取寫入 5（保留 1 小時的為 8）美元。端點沒有回報用量的回應不計。
 - `-p` 結果的 `total_cost_usd` 用同樣的方式計算；`modelUsage.<模型>` 列出各模型的 `costUSD` 與單價來源 `costBasis`：`managed`、`list` 或 `unknown`（預設價）。`usage` 也包含快取 token。
 - `/usage` 會再乘 1.1，而且不估算沒有單價的模型，所以兩邊的數字可能不同。
-- 用 `--continue`／`--resume` 接回時，`total_cost_usd` 目前只含本次執行的花費。
+- 用 `--continue`／`--resume` 接回時，`total_cost_usd` 與 `modelUsage` 包含這段會話先前的花費，互動模式的回合也計入；`--fork-session` 的新會話沿用原會話的花費。`usage` 與 `--max-budget-usd` 只看本次執行。
+  - 先前的花費以現在的單價計算。舊版 ommd 沒有留下這項紀錄，那時的花費不計入。
+  - 為此，會話紀錄檔（`<會話 ID>.messages.jsonl`）每次請求多一行 `"type":"request_usage"`，只含模型名稱與用量。自行解析這個檔案的程式請略過不認得的 `type`。
 
 ### Agentic loop 回合上限（D-019／SA-196／REQ-196）
 
