@@ -303,3 +303,33 @@ fn failed_sandbox_section_contributes_no_trust() {
     let s = sandbox(None, &[("user", user)]);
     assert!(s.trusted.allow_read.is_empty());
 }
+
+#[test]
+fn unsandboxed_defaults_to_true_when_not_written() {
+    let s = sandbox(None, &[("project", json!({"sandbox": {"enabled": true}})), ("user", json!({"sandbox": {"enabled": true}}))]);
+    assert!(s.allow_unsandboxed_commands);
+}
+
+#[test]
+fn user_false_strips_project_true() {
+    let s = sandbox(None, &[("project", json!({"sandbox": {"allowUnsandboxedCommands": true}})), ("user", json!({"sandbox": {"allowUnsandboxedCommands": false}}))]);
+    assert!(!s.allow_unsandboxed_commands);
+}
+
+#[test]
+fn custom_false_strips_project_true() {
+    let s = sandbox(None, &[("project", json!({"sandbox": {"allowUnsandboxedCommands": true}})), ("custom", json!({"sandbox": {"allowUnsandboxedCommands": false}}))]);
+    assert!(!s.allow_unsandboxed_commands);
+}
+
+#[test]
+fn project_false_is_kept() {
+    let s = sandbox(None, &[("project", json!({"sandbox": {"allowUnsandboxedCommands": false}})), ("user", json!({"sandbox": {}}))]);
+    assert!(!s.allow_unsandboxed_commands);
+}
+
+#[test]
+fn managed_false_overrides_user_true() {
+    let s = sandbox(Some(json!({"sandbox": {"allowUnsandboxedCommands": false}})), &[("user", json!({"sandbox": {"allowUnsandboxedCommands": true}}))]);
+    assert!(!s.allow_unsandboxed_commands);
+}

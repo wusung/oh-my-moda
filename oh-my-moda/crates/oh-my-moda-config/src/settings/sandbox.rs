@@ -46,7 +46,7 @@ pub struct SandboxSettings {
     /// 沙箱初始化失敗時直接失敗，不靜默降級（failIfUnavailable）。
     #[serde(rename = "failIfUnavailable", alias = "fail_if_unavailable", default)]
     pub fail_if_unavailable: bool,
-    /// 沙箱失敗後是否允許於沙箱外重試（allowUnsandboxedCommands，預設 false）。
+    /// 沙箱失敗後是否允許於沙箱外重試（allowUnsandboxedCommands，預設 true）。
     #[serde(rename = "allowUnsandboxedCommands", alias = "allow_unsandboxed_commands", default)]
     pub allow_unsandboxed_commands: bool,
     /// 憑證遮罩（每會話 sentinel 佔位符，白名單網域代換為真值）。
@@ -169,7 +169,7 @@ impl Default for SandboxSettings {
             network: Default::default(),
             excluded_commands: vec![],
             fail_if_unavailable: false,
-            allow_unsandboxed_commands: false,
+            allow_unsandboxed_commands: true,
             certificate_masking: Default::default(),
             credentials: Default::default(),
             trusted: Default::default(),
