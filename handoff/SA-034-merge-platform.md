@@ -1,44 +1,42 @@
 **Task ID:** SA-034
-**PR:** #1010 https://github.com/wusung/oh-my-moda/pull/1010
-**分支：** SA-034-swe-20262661
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-034-swe-20262661
-**Head：** e202fe3a6a5344a84aa9eb19a01cc8ca4a2ada19
-**標題：** -p 支援 --max-budget-usd，花費改為實際估算
-**開立：** task_pr.py 2026-12-30 05:14:54（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #1019 https://github.com/wusung/oh-my-moda/pull/1019
+**分支：** SA-034-swe-20262669
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-034-swe-20262669
+**Head：** 2268e5f5d8e4b1148126a9b949be78db2520eaa5
+**標題：** 接回會話時 total_cost_usd 累計先前的花費
+**開立：** task_pr.py 2026-12-30 07:02:15（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-## 摘要（SA-034 第 1 批，REQ-034）
+## 摘要（SA-034 第 2 批，REQ-034 FR-034-07、AC-034-14）
 
-`ommd -p "<提示>" --max-budget-usd 2`：本次執行的預估花費達到上限時停止，訊息、結果欄位與結束碼和 Claude Code 相同。
+用 `--continue`／`--resume` 接回會話時，`-p` 結果的 `total_cost_usd` 與 `modelUsage` 現在包含這段會話先前的花費，與 Claude Code 相同。以前只含本次執行。
 
-- 每次模型回應後檢查。達到上限的回應仍計入花費；該回應要求的工具不執行，也不再送出請求。
-- 主代理、前景子代理、fallback 模型、自動壓縮與 auto 權限分類器共用同一個總額。
-- 會話紀錄保留最後一則回應，並替沒有執行的工具補上結果，之後可以用 `--continue` 接回。
-- 無效的金額在送出請求之前以結束碼 1 拒絕。互動模式接受旗標，但不生效。
+- `--max-budget-usd` 與 `usage` 仍只看本次執行。
+- 子代理、自動壓縮、權限分類器與互動模式的回合也計入。
+- `--fork-session` 的新會話沿用原會話的花費；之後兩邊各自累計。
+
+## 做法
+
+每次收到回應，就在會話紀錄檔加一行 `request_usage`，只含模型名稱與用量；接回時讀回加總。不使用既有的 `assistant` 行，因為那裡沒有模型名稱，也沒有子代理等請求。
+
+這種行不是對話內容，不會送給模型，舊版 ommd 會略過。`/usage` 與狀態列的計算不變。
 
 ## 行為變更（需列入 v0.12.0 changelog）
 
-- `-p` 結果的 `total_cost_usd`：沒有單價的模型改用預設價估算（以前是 0）、計入快取 token 與子代理，不再乘 1.1。
-- 結果新增 `modelUsage.<模型>` 的 `costUSD`、`costBasis`；`usage` 的兩個快取欄位改為實際值（以前固定為 0）。
+- 接回會話時 `total_cost_usd` 是整段會話的累計。
+- 會話紀錄檔（`*.messages.jsonl`）多了 `"type":"request_usage"` 的行，自行解析的程式請略過不認得的 `type`。
 
-說明在 `docs/usage.md`「花費上限 `--max-budget-usd`」。
+## 限制
 
-## 不在本次
-
-- 接回會話時 `total_cost_usd` 包含先前花費（AC-034-14）：第 2 批。
-- stream-json 多輪輸入（AC-034-07）：等 SA-031。
-- 停止背景子代理（AC-034-13）：ommd 目前沒有背景子代理。
-- 端點單價：moda 的模型清單目前沒有單價欄位。
-- `-p "/code-review"` 的花費不計入，也不受上限限制。
+- 先前的花費以現在的單價計算。
+- 舊版建立的紀錄沒有 `request_usage`，那部分不計入。
+- 分支沿用花費是 ommd 的決定，規格沒有寫，也沒有在 Claude Code 實測。
+- stream-json 多輪（AC-034-07）等 SA-031 第 2 批。
 
 ## 測試（GitHub Actions）
 
-- config 單元測試：`run_cost`、`price_table`
-- agent 單元測試：`run_budget`、`loop_::`、`classifier`
-- cli 整合測試：`sa034_`、`sa012_`、`sa196_`、`sa039_`、`sa347_`、`sa133_`、`d111_`、`d243_`、`d217_`、`sa381_`
-
-以上全部通過。
+- 單元測試：逐行加總、損毀的行、分支複製、上限不看先前的花費。
+- 端到端 `sa034_`：連續接回、超過上限、分支、新會話、子代理與互動模式的回合。
+- 既有測試：`fork_session`、`resume`、`d124_`、`d316_`、`d217_`、`sa347_`、`sa110_`、`d202_`、`d243_`、`sa100_`。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-**已合入：** PR #1010 aa031bbf7e65bcf74d34003f0db72cc8e011d059（pr_merge.py）
