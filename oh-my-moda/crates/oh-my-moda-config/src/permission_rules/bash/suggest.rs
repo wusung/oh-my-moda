@@ -165,7 +165,8 @@ fn cd_rules(words: &[Token], cwd: &Path, home: Option<&Path>) -> Option<Vec<Stri
         None => return None,
         Some(_) if words.len() > 2 => return None,
         Some(word) => match word.raw.strip_prefix("$HOME") {
-            Some(rest) if word.expansions.iter().all(|e| e == "$HOME") => (format!("{}{rest}", home?.display()), word.raw.as_str()),
+            // `$HOME` 之後的部分含引號或反斜線時不提供：取原文路徑會與 shell 的解讀不同（例：`$HOME/".."`）
+            Some(rest) if word.expansions.iter().all(|e| e == "$HOME") && !rest.contains(['"', '\'', '\\']) => (format!("{}{rest}", home?.display()), word.raw.as_str()),
             _ if word.expansions.is_empty() && !word.raw.starts_with('-') => (word.plain.clone(), word.raw.as_str()),
             _ => return None,
         },

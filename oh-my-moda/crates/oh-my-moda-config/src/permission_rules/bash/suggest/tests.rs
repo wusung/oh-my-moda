@@ -286,3 +286,11 @@ fn quoted_directory_with_space_is_offered_only_if_it_allows() {
     assert_eq!(kept, vec!["Bash(cd \"/opt/my dir\")".to_string(), "Bash(mytool x *)".to_string()]);
     assert!(allowed_by(command, &kept), "存下的規則應放行原命令");
 }
+
+#[test]
+fn home_with_quoted_parent_is_refused() {
+    // 裁決邊界：`$HOME` 之後含引號或反斜線時不提供（`$HOME/".."` 實際是上一層）
+    assert_eq!(rules("cd $HOME/\"..\" && mytool x"), None);
+    assert_eq!(rules("cd $HOME/'..' && mytool x"), None);
+    assert_eq!(rules("cd $HOME/proj && mytool x"), Some(vec!["Bash(cd $HOME/proj)".to_string(), "Bash(mytool x *)".to_string()]), "對照組");
+}
