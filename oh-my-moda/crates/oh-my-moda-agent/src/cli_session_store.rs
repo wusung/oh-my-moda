@@ -35,6 +35,15 @@ pub struct SessionRecord {
     /// never reused across a different task (fail-closed).
     #[serde(default)]
     pub task: Option<String>,
+    /// 主會話代理名稱（`--agent` 或設定 `agent`），供 `--resume` 自動沿用（OQ-6）。
+    #[serde(default)]
+    pub agent: Option<String>,
+    /// 代理的系統提示（OQ-6：原代理不在時沿用該會話原本的提示）。
+    #[serde(default)]
+    pub agent_prompt: Option<String>,
+    /// 代理指定的模型（OQ-6：原代理不在時沿用該會話原本的模型）。
+    #[serde(default)]
+    pub agent_model: Option<String>,
     /// 該會話的待辦事項清單（REQ-241，NFR-241-01：儲存在會話狀態，非外部服務）。
     /// `None` 表示尚無待辦或清單為空；舊記錄讀取時缺欄位視為 None。
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -120,6 +129,19 @@ impl SessionStore {
         self.dir.join(format!("{}.messages.jsonl", id))
     }
 
+    /// 唯讀讀取：不改 `runs`、不改 `last_used_unix`、不寫檔。
+    /// 只為取得欄位內容（例如會話存留的代理）時使用；代表「使用此會話」的路徑請用 `load_existing`。
+    pub fn read_existing(&self, id: &Uuid) -> Result<Option<SessionRecord>, SessionError> {
+        let path = self.record_path(id);
+        if !path.exists() {
+            return Ok(None);
+        }
+        let raw = fs::read_to_string(&path).map_err(SessionError::Io)?;
+        let record: SessionRecord = serde_json::from_str(&raw)
+            .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)))?;
+        Ok(Some(record))
+    }
+
     /// Load the session with `id`, marking it used. Returns `Ok(None)` when it does not exist.
     pub fn load_existing(&self, id: &Uuid) -> Result<Option<SessionRecord>, SessionError> {
         env::ensure_dir_700(&self.dir).map_err(SessionError::Io)?;
@@ -173,6 +195,9 @@ impl SessionStore {
                 name: None,
                 cwd,
                 task,
+                agent: None,
+                agent_prompt: None,
+                agent_model: None,
                 todos: None,
             };
             let serialized = serde_json::to_string_pretty(&record)

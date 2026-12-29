@@ -14,6 +14,8 @@ impl Agent {
         // are observed by the loop's plan-mode short-circuit (FR-203-02/03).
         loop_.plan_mode = self.plan_mode.clone();
         loop_.mcp = self.mcp.clone();
+        // SA-035 第 2 段：主會話代理的 tools／disallowedTools 套用到 MCP 工具（ToolFilter）。
+        loop_.tool_filter = self.tool_filter.clone();
         loop_.set_plugin_hooks(self.plugin_hooks()); // SA-348：外掛 hook 與設定檔 hook 同一執行端（new_loop 為唯一建立點）
         loop_.set_session_id(session_id.to_string());
         // REQ-197-08：scratchpad 停用時不注入空路徑。

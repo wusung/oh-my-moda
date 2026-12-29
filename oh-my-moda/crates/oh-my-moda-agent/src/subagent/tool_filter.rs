@@ -42,5 +42,41 @@ pub(crate) fn apply(agent: &mut Agent) {
     agent.tools.retain(|name, _| allowed.contains(&canonical(name)));
 }
 
+/// 主會話代理的工具條件（SA-035 P2）：`tools` 允許清單與 `disallowedTools` 禁用清單，
+/// 以 canonical 名稱比對，內建工具與 MCP 工具共用同一條件。
+/// 只存在主會話的 `Agent` 與其 `AgenticLoop`；`McpSession` 與子代理不受影響。
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ToolFilter {
+    /// `None` 不限制；`Some` 只允許此集合（canonical）。
+    allow: Option<HashSet<String>>,
+    deny: HashSet<String>,
+}
+
+impl ToolFilter {
+    /// `tools` 為空清單或缺席＝不限制（與 [`apply`] 一致）；`disallowed` 缺席＝不禁用。
+    pub(crate) fn new(tools: Option<&[String]>, disallowed: Option<&[String]>) -> Self {
+        let allow = tools.filter(|t| !t.is_empty()).map(|t| replace_fs(t).iter().map(|n| canonical(n)).collect());
+        let deny = disallowed.unwrap_or_default().iter().map(|n| canonical(n)).collect();
+        Self { allow, deny }
+    }
+
+    pub(crate) fn allows(&self, name: &str) -> bool {
+        let c = canonical(name);
+        self.allow.as_ref().map_or(true, |a| a.contains(&c)) && !self.deny.contains(&c)
+    }
+
+    /// 移除 `tools` 中不被允許的項目（內建與 MCP 皆適用）。
+    pub(crate) fn retain(&self, tools: &mut std::collections::HashMap<String, std::sync::Arc<dyn crate::tool::Tool>>) {
+        tools.retain(|name, _| self.allows(name));
+    }
+}
+
+impl Agent {
+    /// 主會話目前是否允許此工具（內建或 MCP；供 CLI 的 `init_tool_names` 使用）。
+    pub fn tool_allowed(&self, name: &str) -> bool {
+        self.tool_filter.allows(name)
+    }
+}
+
 #[cfg(test)]
 mod tests;

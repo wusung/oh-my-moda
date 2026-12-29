@@ -35,6 +35,7 @@ use oh_my_moda_cli::paste;
 mod prompt_sigint;
 mod retry_setup;
 mod session_helpers;
+mod session_agent;
 mod session_plugins;
 mod setup;
 mod tools;
@@ -195,6 +196,5 @@ fn main() { oh_my_moda_agent::tool::sandbox::net_launcher_entry(); // SA-336ï¼šæ
     let runtime = tokio::runtime::Runtime::new().expect("failed to build tokio runtime");
     runtime.block_on(async_main(args));
 }
-
 #[cfg(test)]
 mod tests;

@@ -54,6 +54,9 @@ pub struct McpServerConfig {
     /// 專案 `.mcp.json` 伺服器在啟動詢問時被拒絕（D-052）；`reset-project-choices` 清除。
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rejected: bool,
+    /// 工具呼叫的總時間（毫秒）；型別錯誤等值原樣保留，連線時由 mcp crate 忽略並警告（REQ-319 FR-319-09）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout: Option<serde_json::Value>,
     /// 來自 user scope 舊檔（~/.claude/mcp.json）；只供 `list`／`get` 標示來源，不讀寫設定檔。
     #[serde(skip)]
     pub from_old_file: bool,

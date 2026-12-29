@@ -194,6 +194,12 @@ pub struct Request {
     pub body: String,
 }
 
+/// 健康檢查與會話都先送 `initialize`，再送 `notifications/initialized`（REQ-319 FR-319-01）；
+/// 計數「連線次數」時只看 `initialize`。
+pub fn initializes(seen: &[Request]) -> Vec<&Request> {
+    seen.iter().filter(|r| r.body.contains("\"method\":\"initialize\"")).collect()
+}
+
 impl Request {
     pub fn header(&self, name: &str) -> Option<&str> {
         self.headers.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
@@ -258,7 +264,13 @@ impl Remote {
                 sink.lock().unwrap().push(req);
                 match &redirect {
                     Some(to) => respond(&mut stream, "307 Temporary Redirect", &format!("location: {to}\r\n"), ""),
-                    None => respond(&mut stream, "200 OK", "", r#"{"jsonrpc":"2.0","id":1,"result":{}}"#),
+                    // 健康檢查與會話都要求 initialize 回傳協定版本（REQ-319 FR-319-01）。
+                    None => respond(
+                        &mut stream,
+                        "200 OK",
+                        "",
+                        r#"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{}}}"#,
+                    ),
                 }
             }
         });

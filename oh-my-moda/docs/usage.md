@@ -57,6 +57,9 @@ v0.11.0 起，`sandbox.enabled: true` 時，Linux 與 WSL2 上的 Bash 命令在
 - v0.12.0 起，沙箱內預設讀不到常見的憑證位置（SSH、AWS 等）。清單與重新開放的方法見主文件。
 - **`/tmp` 不能直接寫**，請改用 `$TMPDIR`。
 - 命令換掉與設定檔或可寫目錄有關的符號連結時，結束後會還原；執行期間，同時執行的其他程式仍可能看到被換掉的連結。
+- **Git 目錄（v0.12.0 起）**：沙箱內可以提交與操作分支（`add`、`commit`、`branch`、`checkout -b`、`tag`、`stash`、`gc`、`status`），但 `git config`、`git remote add`、`git worktree add` 等會改寫 `.git` 設定的操作會失敗。
+- 只從 repo 或 worktree 的根目錄啟動時 `commit` 可用；從子目錄啟動時，錯誤訊息會指出要從根目錄啟動。
+- 兩條擋不住的途徑（沙箱外執行 git 時仍會生效）：`rebase-merge/git-rebase-todo`，以及新建巢狀 repo 的索引。不信任的內容請以 `denyWrite` 列入 `.git`。
 
 完整說明見 [主文件的 `ommd sandbox` 一節](../../docs/usage.md)。
 
