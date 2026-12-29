@@ -534,6 +534,7 @@ fn a_second_command_cannot_leave_a_forbidden_link() {
         let line = script(&env, "second", line);
         let mut two = env.spawn(&["-p", "go"], move |turn, _| (turn == 0).then(|| bash(&line)));
         wait_for("命令二開始或被拒絕", || (env.at("work/second").exists() || two.stdout().contains("DONE")).then_some(()));
+        assert!(env.at("work/second").exists(), "{first}：命令二應執行");
         if first.starts_with("ln") {
             assert_ok(&session(&env, &["touch other"]), 0);
         }

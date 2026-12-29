@@ -55,7 +55,9 @@ impl Mounts {
         let pins = fixed.flat_map(|p| p.ancestors().skip(1)).chain(roots.flat_map(|p| p.ancestors()));
         // 每個位置只掛載一次，核對時才分得出這次掛載有沒有落在別處；其他掛載同樣使它不能改名。
         let mounted = |p: &Path| [&policy.writable, &policy.read_only, &policy.hidden].iter().any(|list| list.iter().any(|m| m == p));
-        let pins = pins.filter(|p| !mounted(p));
+        // 其他命令已登記的位置現在是連結（不得是連結的位置）：不能掛載，重試也不會改變；下面照樣登記，結束後移除。
+        let replaced = |p: &Path| policy.shared.iter().any(|s| s == p) && p.is_symlink();
+        let pins = pins.filter(|p| !mounted(p) && !replaced(p));
         let pins: Vec<PathBuf> = pins.map(Path::to_path_buf).collect();
         add(&pins, Kind::Pin);
         entries.sort_by_cached_key(|(path, kind)| (path.components().count(), path.clone(), *kind));
