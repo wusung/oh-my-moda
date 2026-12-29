@@ -2,6 +2,7 @@
 
 use super::error::with_outcome;
 use super::idle::{within_idle, Stall};
+use super::resume::Cursor;
 use super::session::Session;
 use super::{sse, Failure, HttpConnection, MAX_RESPONSE_BYTES};
 use crate::reader::Reply;
@@ -34,7 +35,7 @@ pub(super) async fn read_capped(resp: &mut reqwest::Response, cap: usize, idle: 
 }
 
 /// 一個 JSON 值可能是單一訊息或批次（陣列）；展開成逐則處理。
-fn frames(value: Value) -> Vec<Value> {
+pub(super) fn frames(value: Value) -> Vec<Value> {
     match value {
         Value::Array(items) => items,
         single => vec![single],
@@ -51,7 +52,8 @@ fn reply_of(frame: &Value) -> Reply {
 
 impl HttpConnection {
     /// 處理一則訊息：通知交給 `deliver`；伺服器請求開背景回覆；同 `id` 的回應回傳；其他略過。
-    pub(super) fn handle_frame(&self, frame: &Value, id: u64, session: &Session) -> Option<Reply> {
+    /// `id` 為 `None` 時不比對回應 id（推送串流用）；伺服器請求（有 method）照常處理。
+    pub(super) fn handle_frame(&self, frame: &Value, id: Option<u64>, session: &Session) -> Option<Reply> {
         if let Some(method) = frame.get("method") {
             match frame.get("id") {
                 Some(req_id) => self.spawn_answer(req_id, method.as_str().unwrap_or_default(), session),
@@ -59,6 +61,7 @@ impl HttpConnection {
             }
             return None;
         }
+        let Some(id) = id else { return None };
         if frame["id"].as_u64() == Some(id) && (frame.get("result").is_some() || frame.get("error").is_some()) {
             return Some(reply_of(frame));
         }
@@ -85,7 +88,7 @@ impl HttpConnection {
         // 整批都處理（通知與伺服器請求不能因為回應先到而漏掉）。
         let mut found = None;
         for frame in frames(value) {
-            if let Some(reply) = self.handle_frame(&frame, id, session) {
+            if let Some(reply) = self.handle_frame(&frame, Some(id), session) {
                 found.get_or_insert(reply);
             }
         }
@@ -101,26 +104,52 @@ impl HttpConnection {
         idle: Option<Duration>,
     ) -> Result<Reply, Failure> {
         let mut parser = sse::Parser::default();
-        loop {
-            let Some(chunk) = within_idle(idle, resp.chunk()).await.map_err(|s| self.stall(method, s))? else { break };
-            let events = parser.feed(&chunk).map_err(|e| {
-                let msg = format!("MCP server '{}': {e}; the call was stopped.", self.server);
-                Failure::Other(anyhow!(with_outcome(msg, method)))
-            })?;
-            let mut found = None;
-            for event in events {
-                let Ok(value) = serde_json::from_str::<Value>(&event.data) else { continue };
-                for frame in frames(value) {
-                    if let Some(reply) = self.handle_frame(&frame, id, session) {
-                        found.get_or_insert(reply);
+        let mut cursor = Cursor::default();
+        let failure = loop {
+            match within_idle(idle, resp.chunk()).await {
+                Ok(Some(chunk)) => {
+                    if let Some(reply) = self.feed_sse(&mut parser, &chunk, method, id, session, &mut cursor)? {
+                        return Ok(reply);
                     }
                 }
+                Ok(None) => break Failure::Other(self.no_answer(method)),
+                Err(stall @ Stall::Http(_)) => break self.stall(method, stall),
+                // 閒置逾時不接續。
+                Err(stall @ Stall::Idle(_)) => return Err(self.stall(method, stall)),
             }
-            if let Some(reply) = found {
-                return Ok(reply);
+        };
+        // `initialize` 不接續；伺服器沒有給過事件 id 就無法接續，維持原本的錯誤。
+        if method == "initialize" || cursor.last_id.is_none() {
+            return Err(failure);
+        }
+        self.resume_sse(method, id, session, idle, cursor).await
+    }
+
+    /// 解析一段 SSE 並處理其中所有事件（回應後面的通知也不能漏掉），同時更新接續位置。
+    pub(super) fn feed_sse(
+        &self,
+        parser: &mut sse::Parser,
+        chunk: &[u8],
+        method: &str,
+        id: u64,
+        session: &Session,
+        cursor: &mut Cursor,
+    ) -> Result<Option<Reply>, Failure> {
+        let events = parser.feed(chunk).map_err(|e| {
+            let msg = format!("MCP server '{}': {e}; the call was stopped.", self.server);
+            Failure::Other(anyhow!(with_outcome(msg, method)))
+        })?;
+        let mut found = None;
+        for event in events {
+            cursor.update(&event);
+            let Ok(value) = serde_json::from_str::<Value>(&event.data) else { continue };
+            for frame in frames(value) {
+                if let Some(reply) = self.handle_frame(&frame, Some(id), session) {
+                    found.get_or_insert(reply);
+                }
             }
         }
-        Err(Failure::Other(self.no_answer(method)))
+        Ok(found)
     }
 
     /// 回覆伺服器請求（FR-319-04）。在背景送出，不讓等待中的呼叫卡住；失敗或逾時只寫 debug log（不含方法名與本文）。

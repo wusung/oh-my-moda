@@ -10,11 +10,12 @@ use anyhow::{bail, Result};
 use oh_my_moda_config::mcp::McpServer;
 use oh_my_moda_config::mcp_transport::McpTransport;
 use serde_json::{json, Value};
+use std::sync::Arc;
 use std::time::Duration;
 
 pub(crate) enum Transport {
     Stdio(StdioConnection),
-    Http(HttpConnection),
+    Http(Arc<HttpConnection>),
 }
 
 impl Transport {
@@ -39,7 +40,7 @@ impl Transport {
             }
             McpTransport::Http => {
                 let (conn, init) = HttpConnection::connect(name, server, timeouts, sink).await?;
-                Ok((Self::Http(conn), init))
+                Ok((Self::Http(Arc::new(conn)), init))
             }
             McpTransport::Sse => bail!("MCP server '{name}' has type 'sse': SSE MCP transport not yet supported"),
             kind @ McpTransport::Unsupported(_) => {
