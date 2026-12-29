@@ -206,6 +206,7 @@ mod d268_inline_settings;
 mod d268_settings_path;
 mod d291_plugin_details_path;
 mod d297_resume_name;
+mod d313_subagent_mode;
 mod doctor;
 mod fork_session;
 mod from_pr;

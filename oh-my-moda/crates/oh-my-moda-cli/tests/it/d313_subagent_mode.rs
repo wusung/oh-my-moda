@@ -1,0 +1,84 @@
+//! D-313：會話中切換權限模式後，子代理要用父會話當下的模式（不是啟動時的模式）。
+//!
+//! 注意：ommd 不支援 Shift+Tab 切換模式（AC-203-07），會話中切換改用 `/permission-mode <mode>`，
+//! 兩者都寫入父會話的 `PlanModeState`。模型以 stub 依序回覆；HOME 與 cwd 皆為 tempdir，只用假 token。
+#![cfg(target_os = "linux")]
+
+use crate::d184_support::*;
+use crate::d184_support;
+use serde_json::{json, Value};
+
+const DONE: &str = "main-done";
+
+fn agent_call() -> Value {
+    tool("Agent", json!({"description": "d", "prompt": "write the file"}))
+}
+
+fn say(text: &str) -> Value {
+    json!({"type": "text", "text": text})
+}
+
+/// 啟動 `--permission-mode bypassPermissions` 的互動 session；`switch` 非空時先送出該斜線命令。
+/// 與 `Sandbox::turn` 不同：在送出 `go` 之前先切換模式。
+fn session(sb: &Sandbox, switch: Option<&str>, replies: Vec<Value>) -> (Tui, std::sync::Arc<Stub>) {
+    let stub = sb.serve(replies);
+    let mut tui = Tui::spawn(sb.ommd(&["--interactive", "--permission-mode", "bypassPermissions"]));
+    tui.wait_for("❯ ");
+    if let Some(cmd) = switch {
+        tui.send(&format!("{cmd}\r"));
+        tui.wait_for("Permission mode set to");
+    }
+    (tui, stub)
+}
+
+/// (a) bypassPermissions 啟動，會話中切到 manual：子代理的 Write 必須詢問，回答前檔案不存在。
+#[test]
+fn d313_subagent_follows_mode_switched_mid_session() {
+    let sb = Sandbox::new();
+    let target = sb.path("proj/d313-a.txt");
+    let (mut tui, _stub) = session(
+        &sb,
+        Some("/permission-mode manual"),
+        vec![agent_call(), tool("write", json!({"path": target.to_str().unwrap(), "content": "x"})), say("sub-done"), say(DONE)],
+    );
+    tui.send("go\r");
+    let _prompt = tui.prompt();
+    assert!(!target.exists(), "回答前不應寫入");
+    tui.send("\x04"); // 拒絕
+    tui.wait_for(DONE);
+    assert!(!target.exists(), "拒絕後不應寫入");
+}
+
+/// (b) 對照組：bypassPermissions 啟動且不切換：子代理的 Write 不詢問，直接寫入。
+#[test]
+fn d313_control_without_switch_writes_without_prompt() {
+    let sb = Sandbox::new();
+    let target = sb.path("proj/d313-b.txt");
+    let (mut tui, _stub) = session(
+        &sb,
+        None,
+        vec![agent_call(), tool("write", json!({"path": target.to_str().unwrap(), "content": "x"})), say("sub-done"), say(DONE)],
+    );
+    tui.send("go\r");
+    tui.wait_for(DONE);
+    assert!(!tui.raw().contains("Permission required for"), "對照組不應詢問");
+    assert!(target.exists(), "對照組應寫入");
+}
+
+/// (c) bypassPermissions 啟動，會話中切到 plan：子代理的 Write 必須被拒絕，不寫入；
+/// 送回子代理的 tool_result 為錯誤。
+#[test]
+fn d313_subagent_refused_in_plan_switched_mid_session() {
+    let sb = Sandbox::new();
+    let target = sb.path("proj/d313-c.txt");
+    let (mut tui, stub) = session(
+        &sb,
+        Some("/permission-mode plan"),
+        vec![agent_call(), tool("write", json!({"path": target.to_str().unwrap(), "content": "x"})), say("sub-done"), say(DONE)],
+    );
+    tui.send("go\r");
+    tui.wait_for(DONE);
+    assert!(!target.exists(), "plan 模式下子代理不應寫入");
+    let result = tool_result(&stub.request(2));
+    assert!(result.contains("\"is_error\":true"), "子代理的工具結果應為錯誤：{result}");
+}
