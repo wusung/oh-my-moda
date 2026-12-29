@@ -321,6 +321,7 @@ mod sa217_agent_prompt;
 mod sa221_auth_request_path;
 mod sa305_mcp_tools;
 mod sa305_support;
+mod sa307_invalid_settings_mode;
 mod sa307_permission_mode_values;
 mod sa311_hook_on_failure;
 mod sa313_read_then_edit;

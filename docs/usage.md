@@ -2115,6 +2115,7 @@ ommd doctor
 - `Auto-updates:`：依序看 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`、`DISABLE_AUTOUPDATER`、settings（managed 優先）的 `env.DISABLE_AUTOUPDATER` 與 `autoUpdates: false`，停用時標出是哪個來源停用的。`Auto-update channel` 取 settings 的 `autoUpdatesChannel`，預設為 `latest`。
 - 設了 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` 時，API connectivity 顯示 `Not tested: …`。
 - `This machine` 的 `Check that stops rm from deleting…`（v0.12.0 起，尚未出版）：執行 `rm` 時的檢查是否可用，結果為 `active (<目錄>)` 或 `failed, commands run without it (<原因>)`。失敗會計入結尾的問題數（D-256）。
+- `Invalid settings`（v0.12.0 起，尚未出版）：無法採用的設定，逐項列出檔案、鍵名與原因，例如 `permissions.defaultMode` 的值無效時列出可用的值。沒有問題時不顯示這一段，也不計入結尾的問題數（SA-307）。
 - 狀態詞為 `OK`／`disabled`／`not fetched`／`not configured`／`failed (…)`。ommd 沒有的機制（Config install method、Last update attempt、Managed settings (remote)）會照實顯示 `not configured — …` 等狀態。
 - 結尾：沒有問題時為 `No installation issues found.`，有問題時為 `N installation issue(s) found.`，再接一行提示：改過設定或環境後重新執行 `ommd doctor`。
 
@@ -4840,8 +4841,11 @@ ommd --permission-mode bypassPermissions -p "..."
   - 大小寫與上表第一欄不同的值，例如 `BypassPermissions`。`manual` 是正式寫法，不警告。
   - `accept`：等同 `acceptEdits`。
 - v0.12.0 起，`--permission-mode` 的值無效時以狀態碼 1 結束（之前是 2），訊息列出可用的值。
+- v0.12.0 起（尚未出版），設定檔的模式無效時，該檔改用 `default`，同檔的 `allow`、`deny` 與其他設定照常採用，並在 stderr 警告一行（SA-307）。之前需要權限的呼叫會全部被拒絕。
+  - 不會改用較低層的模式：專案層寫錯時是 `default`，不是使用者層的值。
+  - `allow`、`deny` 等其他鍵的型別錯誤時，仍然拒絕所有需要權限的呼叫。
 - 寫回設定時一律輸出 camelCase（例：`default`、`acceptEdits`）。
-- 不合法的值會報錯並列出合法值：`invalid permission mode "<值>": expected one of 'default', 'acceptEdits', 'plan', 'bypassPermissions', 'dontAsk', 'auto'`。
+- v0.11.0 以前（含），不合法的值會報錯並列出合法值：`invalid permission mode "<值>": expected one of 'default', 'acceptEdits', 'plan', 'bypassPermissions', 'dontAsk', 'auto'`。
 - v0.12.0 起，互動模式的 `/permission-mode <模式>` 接受 `default`（同 `manual`）、`acceptEdits`、`plan`、`auto`，以及舊值 `accept`，不分大小寫。v0.11.0 以前只接受 manual／plan／accept／auto。
   - `bypassPermissions` 與 `dontAsk` 不能在會話中切換，請在啟動時以 `--permission-mode` 指定。
   - 設定停用 auto 模式（`disableAutoMode`）時，不能切換到 `auto`，訊息會說明是哪個設定檔停用的。
