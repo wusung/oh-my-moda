@@ -59,6 +59,11 @@ impl fmt::Debug for Upstream {
 }
 
 impl Upstream {
+    /// 是否有帳密（只給顯示用；不回傳帳密本身）。
+    pub fn has_auth(&self) -> bool {
+        self.auth.is_some()
+    }
+
     /// `host:port`、`http://host:port`、`http://user:pass@host:port`。`https://` 不支援（明文 proxy 連線）。
     /// 錯誤訊息不含輸入內容，避免帳密外洩。
     pub fn parse(raw: &str) -> Result<Self, String> {

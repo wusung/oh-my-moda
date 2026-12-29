@@ -93,15 +93,29 @@ fn text(run: &Run, i: usize) -> String {
 
 // ---- AC-073-02：依權限模式處理未列入的主機 ----
 
+/// AC-073-02：除 bypassPermissions 外，未列入的主機一律拒絕，stub 收到 0 次。
+/// 若模式使命令根本不執行（例如 plan），不以「網路被擋」計算，只要求命令沒有連上。
 #[test]
-fn unlisted_host_is_refused_in_default_mode_and_listed_host_is_allowed() {
-    require_bwrap!("unlisted_host_is_refused_in_default_mode_and_listed_host_is_allowed");
-    let s = stub();
-    let refused = run(&env(json!({"enabled": true}), allow_bash()), &[curl_stub(s.port)]);
-    assert!(text(&refused, 0).contains("FAIL"), "{}", text(&refused, 0));
-    assert!(text(&refused, 0).contains("sandbox.network.allowedDomains"), "工具結果要指出設定鍵：{}", text(&refused, 0));
-    assert_eq!(s.hits.load(Ordering::SeqCst), 0, "stub 不應收到請求");
+fn unlisted_host_is_refused_in_every_non_bypass_mode() {
+    require_bwrap!("unlisted_host_is_refused_in_every_non_bypass_mode");
+    for mode in ["default", "acceptEdits", "plan", "dontAsk", "auto"] {
+        let s = stub();
+        let perms = json!({"allow": ["Bash"], "defaultMode": mode});
+        let out = run(&env(json!({"enabled": true}), perms), &[curl_stub(s.port)]);
+        let t = text(&out, 0);
+        if t.contains("沙箱網路擋下") {
+            assert!(t.contains("FAIL") && t.contains("sandbox.network.allowedDomains"), "{mode}: {t}");
+        } else {
+            assert!(!t.contains("OK"), "{mode}：命令未執行時也不得連上：{t}");
+        }
+        assert_eq!(s.hits.load(Ordering::SeqCst), 0, "{mode}：stub 不應收到請求");
+    }
+}
 
+#[test]
+fn listed_host_is_allowed_in_default_mode() {
+    require_bwrap!("listed_host_is_allowed_in_default_mode");
+    let s = stub();
     // 對照組：同一命令在列入允許清單後收到 1 次。
     let listed = run(&env(json!({"enabled": true, "network": {"allowedDomains": ["127.0.0.1"]}}), allow_bash()), &[curl_stub(s.port)]);
     assert!(text(&listed, 0).contains("OK"), "{}", text(&listed, 0));
@@ -255,11 +269,8 @@ fn sandbox_has_no_extra_file_descriptors() {
     let out = run(&env(json!({"enabled": true}), allow_bash()), &[script]);
     let line = text(&out, 0);
     let fds = line.lines().find(|l| l.starts_with("fds")).unwrap_or_default().to_string();
-    assert!(!fds.is_empty(), "{line}");
-    for n in [0, 1, 2] {
-        assert!(fds.contains(&n.to_string()), "{fds}");
-    }
-    assert!(fds.matches(',').count() <= 3, "fd 數量過多：{fds}");
+    // 3 是 Python 自己開的目錄 fd；其餘都不得存在（啟動程式與 listener 的 fd 已關閉）。
+    assert_eq!(fds, "fds [0, 1, 2, 3]", "{line}");
 }
 
 #[test]

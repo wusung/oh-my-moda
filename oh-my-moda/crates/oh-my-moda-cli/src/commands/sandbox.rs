@@ -84,7 +84,8 @@ pub(crate) fn sandbox_status(settings: &SandboxSettings) -> SandboxStatus {
             Some(CredentialsPreset::Off) => "none",
             _ => "standard",
         },
-        proxy: settings.network.proxy.clone(),
+        // 不保存原值：設定可能含帳密（SA-336 審查 1）。
+        proxy: settings.network.proxy.as_deref().map(oh_my_moda_agent::tool::sandbox::describe_proxy),
         allowed_domains: settings.network.allowed_domains.clone(),
         denied_domains: settings.network.denied_domains.clone(),
         allow_all_unix_sockets: settings.network.allow_all_unix_sockets,

@@ -83,6 +83,9 @@ pub enum Verdict {
     Deny(Reason),
 }
 
+/// 主機名稱的長度上限（DNS 的完整名稱上限；超過者拒絕，避免工具結果被長名稱塞滿，SA-336 審查 2）。
+pub const MAX_NAME_LEN: usize = 253;
+
 /// 主機字串正規化：去掉 `[]`、小寫、去掉結尾 `.`；IP 的各種寫法（`127.1`、`2130706433`、`0x7f000001`、
 /// `[::ffff:127.0.0.1]`）轉成標準位址。空字串回 `None`。
 pub fn normalize_host(raw: &str) -> Option<Host> {
@@ -97,7 +100,7 @@ pub fn normalize_host(raw: &str) -> Option<Host> {
         return Some(Host { name: ip.to_string(), ip: Some(ip) });
     }
     // 名稱只接受 LDH 與 `_`；`?`、`#`、`%`、`\`、控制字元等一律拒絕，判斷與連線才會對應同一個主機（SA-336 審查 1）。
-    let valid = name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-' || b == b'_');
+    let valid = name.len() <= MAX_NAME_LEN && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-' || b == b'_');
     valid.then(|| Host { name: name.to_string(), ip: None })
 }
 

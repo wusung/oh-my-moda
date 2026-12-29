@@ -66,6 +66,20 @@ fn host_listed_matches_and_wildcard() {
 }
 
 #[test]
+fn status_never_shows_proxy_password() {
+    // SA-336 審查 1：帳密隱藏；無法解析時不印原值。
+    let mut s = full_settings();
+    s.network.proxy = Some("http://someone:hunter2@proxy.test:3128".to_string());
+    let shown = sandbox_status(&s).proxy.unwrap();
+    assert!(!shown.contains("hunter2") && !shown.contains("someone"), "{shown}");
+    assert_eq!(shown, "<帳密已隱藏>@proxy.test:3128");
+    s.network.proxy = Some("https://someone:hunter2@proxy.test:443".to_string());
+    let shown = sandbox_status(&s).proxy.unwrap();
+    assert!(!shown.contains("hunter2") && !shown.contains("someone"), "{shown}");
+    assert!(shown.contains("無法解析"), "{shown}");
+}
+
+#[test]
 fn status_reports_network_flags_from_trusted_layers() {
     let mut s = full_settings();
     s.network.denied_domains = vec!["bad.example".to_string()];

@@ -84,6 +84,15 @@ fn normalize_ip_forms_to_canonical_address() {
 }
 
 #[test]
+fn normalize_rejects_names_longer_than_the_dns_limit() {
+    let at_limit = format!("{}.test", "a".repeat(MAX_NAME_LEN - 5));
+    assert_eq!(at_limit.len(), MAX_NAME_LEN);
+    assert!(normalize_host(&at_limit).is_some());
+    let over = format!("{}.test", "a".repeat(MAX_NAME_LEN));
+    assert!(normalize_host(&over).is_none(), "超過 253 字元的名稱拒絕（SA-336 審查 2）");
+}
+
+#[test]
 fn normalize_rejects_out_of_range_ip_forms() {
     // 255.255.255.256 的最後一段超出一個位元組，不是 IP，當成名稱。
     assert_eq!(host("255.255.255.256").ip, None);

@@ -54,6 +54,25 @@ pub(crate) async fn scope<F: Future>(settings: Arc<Settings>, mode: PermissionMo
     SETTINGS.scope(settings, MODE.scope(mode, run)).await
 }
 
+/// 上游 proxy 設定的顯示文字：帳密隱藏；無法解析時不印原值（SA-336 審查 1）。
+pub fn describe_proxy(raw: &str) -> String {
+    #[cfg(target_os = "linux")]
+    {
+        match net::proxy::Upstream::parse(raw) {
+            Ok(up) => {
+                let auth = if up.has_auth() { "<帳密已隱藏>@" } else { "" };
+                format!("{auth}{}:{}", up.host, up.port)
+            }
+            Err(_) => "設定無法解析（未顯示原值）".to_string(),
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = raw;
+        "（沙箱網路只支援 Linux）".to_string()
+    }
+}
+
 /// 主機名稱是否列在允許清單內（忽略連接埠）：`ommd sandbox` 的狀態顯示用，與 proxy 使用同一個比對函式（SA-336）。
 pub fn host_listed(patterns: &[String], name: &str) -> bool {
     #[cfg(target_os = "linux")]

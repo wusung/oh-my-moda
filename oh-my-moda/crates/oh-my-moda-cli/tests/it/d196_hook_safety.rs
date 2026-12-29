@@ -54,7 +54,7 @@ fn sandbox_and_deny_read_apply() {
     let deny_read = || with_settings(json!({"sandbox": {"filesystem": {"denyRead": ["/etc"]}}}));
     let target = json!({"command": "cat /etc/hostname > made"});
     refused(deny_read, "bash", json!({"command": "true"}), target, "denyRead");
-    // 沒有 bubblewrap 或 socat 的機器由 `sandbox.failIfUnavailable` 拒絕；有的由作業系統擋下寫入，
+    // 沒有 bubblewrap 的機器由 `sandbox.failIfUnavailable` 拒絕；有的由作業系統擋下寫入，
     // 說明指出 `sandbox.filesystem.allowWrite`。兩種情況都不得產生檔案。
     let sandbox = || with_settings(json!({"sandbox": {"enabled": true, "failIfUnavailable": true}}));
     refused(sandbox, "bash", json!({"command": "true"}), json!({"command": "touch ../made"}), "sandbox.f");

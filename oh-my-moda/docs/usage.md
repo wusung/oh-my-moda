@@ -53,15 +53,7 @@
 v0.11.0 起，`sandbox.enabled: true` 時，Linux 與 WSL2 上的 Bash 命令在 bubblewrap 內執行，只能寫入工作目錄、附加目錄、`$TMPDIR` 與 `sandbox.filesystem.allowWrite` 的路徑。需要 `bubblewrap`（不需要 `socat`）。
 
 - **不要當成安全邊界**，仍有已知限制。需要隔離時，請在容器或虛擬機內執行 ommd。
-- **v0.12.0 起網路隔離**：沙箱命令在獨立的網路命名空間內執行，只能經 ommd 的 proxy 對外連線。ommd 會設定 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`（大小寫都設），並把 `NO_PROXY` 設為 `localhost,127.0.0.1,::1`。
-  - 限制與行為變更：不支援 SOCKS，`git` over ssh 等不經 HTTP proxy 的連線不能用；直接開 socket 或不讀 proxy 環境變數的程式連不到外部，會失敗。
-  - 判斷順序：`network.deniedDomains` → `network.allowedDomains` → `strictAllowlist`／`allowManagedDomainsOnly` → bypassPermissions 放行 → 其餘拒絕。`default`、`acceptEdits`、`plan`、`auto`、`dontAsk` 模式下，未列入的主機一律拒絕（互動詢問與 auto 分類器屬後續版本）。
-  - `network.strictAllowlist: true` 只採用使用者層、managed、`--settings`；`network.allowManagedDomainsOnly` 只採用 managed。
-  - 被擋下的連線會列在工具結果中，附上主機、原因與設定鍵。
-  - 名稱只接受英數字、`.`、`-`、`_`；名稱解析到回送位址（`::ffff:127.0.0.1` 也算）時，除 localhost 類名稱與 bypassPermissions 外一律拒絕。
-  - `sandbox.network.proxy` 有設定時，經它連出（只做名稱規則，無法在本機解析目標）；支援 `http://user:pass@host:port`，不支援 `https://`。設定或環境變數無法解析時命令不執行。
-- **Unix socket 預設全部擋下**（包含 `docker.sock`）。`network.allowAllUnixSockets: true` 會放行（不擋 `AF_UNIX`，WSL2 上可啟動 Windows 程式）；放行後可連 `docker.sock` 等於可以控制主機。放行不影響檔案寫入限制。
-- **32 位元程式可能無法連線**：i386 的 `socketcall` 與 32 位元 ARM 的網路呼叫會被擋下，`socketpair` 也可能失敗。需要時把該命令加入 `excludedCommands`（該命令不進沙箱，沒有網路限制）。
+- **v0.12.0 起網路隔離**：沙箱命令只能經 ommd 的 proxy 對外連線；未列入 `network.allowedDomains` 的主機在 bypassPermissions 以外的模式一律拒絕，被擋下的連線會列在工具結果中。Unix socket 預設全部擋下。完整的判斷順序、寫法與限制見主文件的「網路」一節。
 - v0.12.0 起，沙箱內預設讀不到常見的憑證位置（SSH、AWS 等）。清單與重新開放的方法見主文件。
 - **`/tmp` 不能直接寫**，請改用 `$TMPDIR`。
 - 命令換掉與設定檔或可寫目錄有關的符號連結時，結束後會還原；執行期間，同時執行的其他程式仍可能看到被換掉的連結。
