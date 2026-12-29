@@ -33,3 +33,21 @@
 - 「對舊行為會 FAIL」的證明改用 PR #1007 之前的執行檔。手上找不到舊執行檔時，在 Reply 寫明這一項沒有驗證，不要為此編譯。
 - 有項目 FAIL 時照 Steps 第 6 步：貼原始輸出並通知 lead，不改斷言讓它通過。
 - 完成後移除腳本內的 `[DBG …]` 除錯輸出，再 commit `SA-076.sh`。
+
+### lead 裁決（2026-12-30）：4 個 FAIL 是腳本缺陷，產品不用改
+
+qa 已提交 `f8a289e5f`，回報 AC-019-02、04、08、09 FAIL。原因都在 `SA-076.sh`：
+
+1. stub 用全程累計的請求序號取回覆，第一個情境之後每次都只回最後一筆文字 `done`，模型從沒呼叫 `StructuredOutput`。
+2. AC-019-04 取 `tool_result` 的 jq 少了 `.content` 這一層，永遠是空的。
+
+lead 已在副本修好，對部署版 `0.0.0-main.g055082093` 實跑，AC-019-01～10 全部 PASS。`D-045.sh` 第 7 項改 SKIP 後少了「本地 `$ref` 有套用」的驗證，已補在 `SA-076.sh`（`local-ref`），所以 SKIP 可以保留。
+
+qa 請依序執行：
+
+1. `git -C /home/ubuntu/Workspace/oh-my-moda apply /tmp/lead-310q/sa076.patch`（只改 `SA-076.sh`，也移除了除錯輸出）。
+2. 建一個新的空沙盒目錄，執行 `bash /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/SA-076.sh <新沙盒> ommd`，預期全部 PASS、結束碼 0。
+3. 只提交 `oh-my-moda/tests/acceptance/SA-076.sh`，訊息以 `SA-310:` 開頭。
+4. 在本單追加 `### qa 結果`，貼原始輸出與 commit hash；全部 PASS 時最後一行寫 `**Done：** SA-310 驗收腳本已改寫並實跑通過`。有 FAIL 就貼輸出並通知 lead。
+
+「對舊行為會 FAIL」沒有舊執行檔可驗，在結果中註明未驗證即可。
