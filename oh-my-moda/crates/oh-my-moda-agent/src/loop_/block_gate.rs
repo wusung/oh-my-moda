@@ -2,6 +2,8 @@
 use super::AgenticLoop;
 use crate::tool::{memory, output_limit, read_fence, sandbox};
 use oh_my_moda_config::block::{self, BlockContext};
+use oh_my_moda_config::permission_gate::apply_gate;
+use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use serde_json::Value;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -43,7 +45,26 @@ impl AgenticLoop {
             anyhow::bail!(reason);
         }
         let fence = self.with_block_context(tool_name, block::read_fence);
+        // C-1／C-2：套用 disableBypassPermissionsMode／disableAutoMode 後的實際模式（與 tool_permission.rs 相同）。
+        // plan 模式且會話底層為 bypassPermissions 且 bypass 閘門未關閉時，直接連線（與 bypassPermissions 相同）。
+        let applied = self.session_rules.applied_to(&self.settings);
+        let settings: &Settings = applied.as_ref().unwrap_or(&self.settings);
+        let mut mode = self.plan_mode.get();
+        if mode == PermissionMode::Plan
+            && settings.permissions.mode == PermissionMode::BypassPermissions
+            && !settings.disable_bypass_gate.enabled
+        {
+            mode = PermissionMode::BypassPermissions;
+        } else {
+            let (gated, _prompts): (_, PermissionPrompts) = apply_gate(
+                mode,
+                settings.permissions.prompts,
+                &settings.disable_bypass_gate,
+                &settings.disable_auto_gate,
+            );
+            mode = gated;
+        }
         // REQ-073：所有 loop 的工具都由此執行，沙箱設定在這裡帶入。
-        sandbox::scope(Arc::clone(&self.settings), self.plan_mode.get(), read_fence::scope(fence, call)).await
+        sandbox::scope(Arc::clone(&self.settings), mode, read_fence::scope(fence, call)).await
     }
 }
