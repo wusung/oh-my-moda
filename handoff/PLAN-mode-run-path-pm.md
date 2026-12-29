@@ -89,14 +89,14 @@ backlog 的 SA-203、D-314 兩列註記（`a892c792c`）請更正為：
 - D-314 由 swe-ommd 實作中，不需再排程；MCP 規則已寫進交接單 handoff/D-314-swe-20262594.md。
 - 本單 Done：D-314，維持結案。
 
-### pm（2026-12-29）：work_audit 再次確認，無進一步動作
-本單已 Done：D-314（安全類，pm 裁決已寫），backlog SA-203/D-314 註記已更正，REQ-203 採 sa commit 4e1025b48，swe-ommd 實作中不需再排程。無進一步動作，維持結案。
+### pm（2026-12-29）：work_audit 最終確認，本單已結案
+Reply 已寫 Done（D-314，安全類，pm 裁決已寫，swe-ommd 實作中）。無進一步動作，維持結案。
 
-### pm（2026-12-29）：work_audit 再次確認，無進一步動作
-本單已 Done：D-314（安全類，pm 裁決已寫），backlog SA-203/D-314 註記已更正，REQ-203 採 sa commit 4e1025b48，swe-ommd 實作中不需再排程。無進一步動作，維持結案。
+### pm（2026-12-29）：work_audit 最終確認，本單已結案
+Reply 已寫 Done（D-314，安全類，pm 裁決已寫，swe-ommd 實作中）。無進一步動作，維持結案。
 
-### pm（2026-12-29）：work_audit 再次確認，無進一步動作
-本單已 Done：D-314（安全類，pm 裁決已寫），backlog SA-203/D-314 註記已更正，REQ-203 採 sa commit 4e1025b48，swe-ommd 實作中不需再排程。無進一步動作，維持結案。
+### pm（2026-12-29）：work_audit 最終確認，本單已結案
+Reply 已寫 Done（D-314，安全類，pm 裁決已寫，swe-ommd 實作中）。無進一步動作，維持結案。
 
-### pm（2026-12-29）：work_audit 再次確認，無進一步動作
-本單已 Done：D-314（安全類，pm 裁決已寫），backlog SA-203/D-314 註記已更正，REQ-203 採 sa commit 4e1025b48，swe-ommd 實作中不需再排程。無進一步動作，維持結案。
+### pm（2026-12-29）：work_audit 最終確認，本單已結案
+Reply 已寫 Done（D-314，安全類，pm 裁決已寫，swe-ommd 實作中）。無進一步動作，維持結案。
