@@ -310,3 +310,29 @@ fn sa353_joiner_exits_first_creator_still_blocks_modules_writes() {
     assert!(env.at("work/sa353-x-reached").exists(), "X 必須確實執行到寫入");
     assert!(!env.at("work/.git/modules/config").exists());
 }
+
+/// AC-073-35：工作目錄是 repo 根目錄（`base/.git`）的子目錄時，`git commit` 失敗；錯誤訊息指出 `.git` 唯讀與 allowWrite。
+/// 反向驗證：拿掉 `git_note` 的 `.git` 說明，訊息不含 allowWrite，本測試失敗；若沙箱開放整個 `.git`，`commit` 會成功，本測試也失敗。
+#[test]
+fn sa353_commit_from_subdirectory_explains_the_read_only_git_dir() {
+    require_bwrap!("sa353_commit_from_subdirectory_explains_the_read_only_git_dir");
+    let env = enabled();
+    make_gitdir(&env.at(".git"));
+    let run = run_scripts(&env, &["printf x > f && git add f && git commit -qm c"]);
+    assert_failed(&run, 0);
+    let (text, _) = run.result(0);
+    assert!(text.contains(".git") && text.contains("唯讀") && text.contains("allowWrite"), "{text}");
+}
+
+/// NFR-073-04：受保護位置（`git config`）被拒時，說明指出在沙箱外執行，且不建議加入 allowWrite 來開放。
+/// 反向驗證：拿掉 `git_note` 的受保護說明，訊息不含「在沙箱外執行」，本測試失敗。
+#[test]
+fn sa353_git_config_refusal_says_to_run_outside_the_sandbox() {
+    require_bwrap!("sa353_git_config_refusal_says_to_run_outside_the_sandbox");
+    let env = enabled();
+    make_gitdir(&env.at("work/.git"));
+    let run = run_scripts(&env, &["git config user.zz 1"]);
+    assert_failed(&run, 0);
+    let (text, _) = run.result(0);
+    assert!(text.contains("在沙箱外執行") && text.contains(".git/config"), "{text}");
+}

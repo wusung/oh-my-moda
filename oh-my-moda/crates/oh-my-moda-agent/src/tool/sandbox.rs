@@ -19,6 +19,7 @@ pub mod credentials;
 #[cfg(target_os = "linux")]
 mod bwrap;
 #[cfg(target_os = "linux")]
+mod git_note;
 mod mount_check;
 #[cfg(target_os = "linux")]
 mod mounts;

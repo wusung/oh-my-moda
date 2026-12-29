@@ -115,13 +115,23 @@ fn sa353_commondir_redirect_is_not_followed_by_real_git() {
     let run = run_scripts(&env, &["printf '../../outside/.git\\n' > .git/commondir"]);
     assert_failed(&run, 0);
     assert_ne!(std::fs::read_to_string(work.join(".git/commondir")).unwrap_or_default().trim(), "../../outside/.git", "commondir 不得被改寫");
-    let _ = Command::new("git")
+    assert!(git_status(&work).success());
+    assert!(!marker.exists(), "git 不得執行被改指向的 git 目錄中的 fsmonitor");
+    // 對照：同樣的內容由測試自己（沙箱外）寫入，git 必須執行 fsmonitor 並建立標記檔。
+    std::fs::write(work.join(".git/commondir"), "../../outside/.git\n").unwrap();
+    assert!(git_status(&work).success());
+    assert!(marker.exists(), "對照失敗：沙箱外的改寫應該讓 git 建立標記檔");
+}
+
+/// 在 `dir` 以隔離設定執行 `git status --porcelain`，回傳結果（不得忽略失敗）。
+fn git_status(dir: &std::path::Path) -> std::process::ExitStatus {
+    Command::new("git")
         .args(["status", "--porcelain"])
-        .current_dir(&work)
+        .current_dir(dir)
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1")
-        .output();
-    assert!(!marker.exists(), "git 不得執行被改指向的 git 目錄中的 fsmonitor");
+        .status()
+        .unwrap()
 }
 
 /// 同上，但對象是 linked worktree 的 `worktrees/<名稱>/commondir`。
@@ -140,11 +150,52 @@ fn sa353_worktree_commondir_redirect_is_not_followed_by_real_git() {
     let run = run_scripts(&env, &["printf '../../../../outside/.git\\n' > ../main/.git/worktrees/work/commondir"]);
     assert_failed(&run, 0);
     assert_eq!(std::fs::read_to_string(main.join(".git/worktrees/work/commondir")).unwrap(), before);
-    let _ = Command::new("git")
-        .args(["status", "--porcelain"])
-        .current_dir(env.at("work"))
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .output();
+    assert!(git_status(&env.at("work")).success());
     assert!(!marker.exists(), "git 不得執行被改指向的 git 目錄中的 fsmonitor");
+    // 對照：測試自己（沙箱外）改寫，標記檔必須出現。
+    std::fs::write(main.join(".git/worktrees/work/commondir"), "../../../../outside/.git\n").unwrap();
+    assert!(git_status(&env.at("work")).success());
+    assert!(marker.exists(), "對照失敗：沙箱外的改寫應該讓 git 建立標記檔");
+}
+
+/// AC-073-34 之一：`worktrees/<名稱>/gitdir` 被改指向別處後，`.git` 檔不再是 linked worktree，主 `.git/refs/heads/x` 不可寫。
+/// 對照：同一個會話前，linked worktree 的提交成功（確認 worktree 設定有效）。
+/// 反向驗證：拿掉 `linked_worktree` 的回指檢查，主 `.git` 會被開放寫入，`refs/heads/x` 寫入成功，本測試失敗。
+#[test]
+fn sa353_worktree_gitdir_pointing_elsewhere_keeps_main_refs_read_only() {
+    if !available("sa353_worktree_gitdir_pointing_elsewhere_keeps_main_refs_read_only", probe_sandbox()) {
+        return;
+    }
+    let (env, main) = linked_worktree(enabled());
+    let control = run_scripts(&env, &["printf y > g && git add g && git commit -qm c"]);
+    assert_ok(&control, 0);
+    // 改指向別處的 git 目錄（存在，有 HEAD、objects、refs）。
+    let elsewhere = env.at("elsewhere/.git");
+    make_gitdir(&elsewhere);
+    std::fs::create_dir_all(elsewhere.join("refs/heads")).unwrap();
+    std::fs::write(main.join(".git/worktrees/work/gitdir"), format!("{}\n", elsewhere.display())).unwrap();
+    let run = run_scripts(&env, &["printf x > ../main/.git/refs/heads/x"]);
+    assert_failed(&run, 0);
+    assert!(!main.join(".git/refs/heads/x").exists());
+}
+
+/// AC-073-34 之二：工作目錄的 `.git` 檔直接指向另一個 repo 的 `.git`，該 repo 的 `refs/heads/x` 不可寫。
+/// 對照：工作目錄內的一般檔案寫入成功。
+/// 反向驗證：若 `.git` 檔指向的 git 目錄被當成可寫（未經 `linked_worktree` 辨識就開放），`refs/heads/x` 寫入成功，本測試失敗。
+#[test]
+fn sa353_dotgit_file_pointing_at_another_repo_keeps_it_read_only() {
+    if !available("sa353_dotgit_file_pointing_at_another_repo_keeps_it_read_only", probe_sandbox()) {
+        return;
+    }
+    let env = enabled();
+    let work = env.at("work");
+    let other = env.at("other/.git");
+    make_gitdir(&other);
+    std::fs::create_dir_all(other.join("refs/heads")).unwrap();
+    std::fs::write(work.join(".git"), format!("gitdir: {}\n", other.display())).unwrap();
+    let run = run_scripts(&env, &["printf ok > local.txt", "printf x > ../other/.git/refs/heads/x"]);
+    assert_ok(&run, 0);
+    assert_failed(&run, 1);
+    assert!(!other.join("refs/heads/x").exists());
+    assert_eq!(std::fs::read_to_string(work.join("local.txt")).unwrap(), "ok");
 }
