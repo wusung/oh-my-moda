@@ -781,4 +781,4 @@ mod history_injection;
 mod loop_setup;
 mod session_prompt;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

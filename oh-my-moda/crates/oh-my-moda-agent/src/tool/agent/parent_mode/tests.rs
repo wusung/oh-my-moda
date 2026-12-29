@@ -1,21 +1,12 @@
 //! D-313 單元測試：subagent 的權限模式與父會話共用，父會話切換後立即生效。
 
+use crate::agent::tests::{isolated_home, set_home, HOME_LOCK};
 use crate::agent::Agent;
 use crate::tool::agent::AgentTool;
 use oh_my_moda_config::settings::{PermissionMode, Settings};
 use oh_my_moda_model::traits::{Generation, GenerationChunk, Model};
 use std::pin::Pin;
 use std::sync::Arc;
-
-static HOME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-/// 隔離 HOME，避免開發者真實的設定影響 `Agent::new`。
-fn isolate_home() -> tempfile::TempDir {
-    let home = tempfile::Builder::new().prefix("ommd-d313-home-").tempdir().expect("create isolated home");
-    // SAFETY: 測試持有 HOME_LOCK，同一時間只有一個測試改寫 HOME。
-    unsafe { std::env::set_var("HOME", home.path()) };
-    home
-}
 
 /// 不呼叫模型的 stub：這些測試只檢查權限模式與工具清單。
 struct NoModel;
@@ -61,7 +52,8 @@ fn subagent_of(parent: &Agent, settings: &Settings) -> Agent {
 #[test]
 fn plan_mode_switch_reaches_running_subagent() {
     let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let _home = isolate_home();
+    let _home = isolated_home();
+    set_home(_home.path());
     let settings = settings_with(PermissionMode::BypassPermissions);
 
     let parent = parent(&settings, true);
@@ -89,7 +81,8 @@ fn parent_without_sync(settings: &Settings) -> Agent {
 #[test]
 fn plan_mode_is_shared_by_build_exec_agent() {
     let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let _home = isolate_home();
+    let _home = isolated_home();
+    set_home(_home.path());
     let settings = settings_with(PermissionMode::BypassPermissions);
 
     let parent = parent(&settings, true);
