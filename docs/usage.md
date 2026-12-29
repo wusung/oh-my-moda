@@ -3211,6 +3211,35 @@ warning: /work/.claude/settings.json: hooks.pretooluse: unknown hook event (poss
 - 涵蓋使用者、專案、local、`--settings` 與 managed 設定檔。`--safe-mode` 或 `--setting-sources` 排除的設定檔，以及被 `disableAllHooks`、`allowManagedHooksOnly` 停用的 hook，都不警告。
 - 同檔的其他 hook 與 `permissions` 照常生效。
 
+**用 `matcher` 選擇工具（`PreToolUse`）。** v0.12.0 起與 Claude Code 相同（尚未出版）：
+
+| 寫法 | 符合的工具 |
+|---|---|
+| 省略、`""` 或 `"*"` | 全部 |
+| `"Bash"`、`"Write\|Edit"`、`"Edit, Bash"` | 清單中的任何一個；須完整相符，區分大小寫 |
+| 含其他符號，例如 `"^Web"`、`"mcp__github__.*"` | 視為正規表示式，部分相符即可 |
+
+**升級前請檢查把關用的 hook。** v0.11.0 以前一律視為正規表示式，只要部分相符就會觸發；下列寫法升級後涵蓋的工具會變少：
+
+| 原本的寫法 | v0.12.0 起 | 請改成 |
+|---|---|---|
+| `"Edit"` | 只符合 Edit，不再符合 NotebookEdit | `"Write\|Edit\|NotebookEdit"` |
+| `"mcp__github"` | 不符合任何工具 | `"mcp__github__.*"` |
+| `"Web"` | 不符合任何工具 | `"^Web"` |
+
+清單中有不存在的工具名稱時，啟動時警告，其他名稱照常有效：
+
+```
+warning: /home/me/.claude/settings.json: hooks.PreToolUse: matcher "bash" is not a tool name and never matches; use the full tool name or a regular expression such as "^Web". Did you mean "Bash"?
+```
+
+- 只是涵蓋的工具變少、名稱本身正確的寫法（如 `"Edit"`）不會警告。`mcp__伺服器__工具` 形式的名稱也不檢查是否存在。
+- `Task`、`TodoWrite`、`SendMessage`、`EnterWorktree`、`ExitWorktree` 可用 Claude Code 的名稱，也可用 hook 收到的 `tool_name`。
+- 正規表示式無效時，那一組 hook 不執行，並警告一次。
+- 外掛的 hook 規則相同。
+
+（對應 SA-346）
+
 **外掛附的 hook：** v0.12.0 起會執行，支援的事件與上表相同（SA-348）；載入條件、執行方式與警告見「plugin 指令族（SA-083）」一節的「外掛 hook 會執行」。
 
 v0.11.x 不執行外掛附的 hook（包含 `PreToolUse`），載入這類外掛時會警告一次：

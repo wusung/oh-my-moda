@@ -346,6 +346,7 @@ mod sa340_credentials;
 mod sa341_hook_type_warnings;
 mod sa341_http_hook;
 mod sa344_purge_background;
+mod sa346_matcher;
 mod sa347_autocompact;
 mod sa347_compact;
 mod sa347_compact_interactive;

@@ -45,19 +45,6 @@ fn claude_tool_name_maps_known_tools() {
     assert_eq!(claude_tool_name("create_subagent"), "create_subagent");
 }
 
-#[test]
-fn matcher_regex_search_semantics() {
-    assert!(matcher_matches("Write|Edit", "Edit"));
-    assert!(matcher_matches("Write|Edit", "Write"));
-    assert!(!matcher_matches("Write|Edit", "Bash"));
-    assert!(matcher_matches("*", "Bash"));
-    assert!(matcher_matches("", "Bash"));
-    assert!(matcher_matches("Bash", "Bash"));
-    assert!(matcher_matches("Bash", "BashExtra")); // search semantics, not full match
-    assert!(!matcher_matches("^Bash$", "BashExtra"));
-    assert!(!matcher_matches("[invalid", "Bash")); // invalid regex matches nothing
-}
-
 #[tokio::test]
 async fn pre_tool_use_allows_when_hook_exits_zero_silently() {
     let settings = settings_with_hooks("PreToolUse", "Bash", "exit 0");
