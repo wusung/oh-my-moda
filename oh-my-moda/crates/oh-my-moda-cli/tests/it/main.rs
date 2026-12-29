@@ -116,6 +116,7 @@ mod d172_readonly_bash;
 mod d172_readonly_interactive;
 mod d172_readonly_modes;
 mod d174_safe_mode_policy;
+mod d176_exit_plan_interrupt;
 mod d177_hook_layers;
 mod d179_broken_settings_mcp;
 mod d180_prompt_spoof;
