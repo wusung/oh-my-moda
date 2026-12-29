@@ -2274,6 +2274,14 @@ v0.11.0 起：
 - 會話目錄或計畫目錄無法讀取時，不刪除任何資料，並以結束碼 1 結束。
 - `ommd purge --all -i` 會對 `~/.claude.json` 的每個專案條目各問一次，只移除答 `y` 的條目（D-170）。
 
+v0.12.0 起（尚未出版；SA-344）：
+
+- 也會刪除在該專案（含子目錄）啟動、已經結束的背景工作階段：`~/.moda/background-sessions/`（或 `OMMD_BACKGROUND_SESSIONS_DIR` 指定的目錄）內的紀錄與輸出，其中含啟動時的 prompt。`--all` 刪除全部已結束的背景工作階段。
+- 執行中的背景工作階段會保留，並列出短 ID。先執行 `ommd stop <短 ID>`，再重新執行 purge。它的對話紀錄仍會刪除。
+- 無法判斷屬於哪個專案的背景工作階段會保留，並列出數量；只有 `--all` 會刪除。
+- 只刪除該目錄內的檔案。紀錄中的輸出檔若在別處，會列出路徑，請自行處理。
+- 使用 v0.11.0 以前（含）的版本時，請先執行 `ommd stop <id>`，再執行 `ommd rm <id>`。
+
 `ommd purge`（含 `--all`）不會刪除下列資料。v0.11.0 起，計畫、`--dry-run` 與摘要都會列出這些位置，但不顯示檔案內容。需要清除時，請先結束執行中的 ommd，再手動處理：
 
 | 位置 | 內容 | 手動移除 |
@@ -2283,7 +2291,6 @@ v0.11.0 起：
 | `~/.claude/usage-data/`，或 `OMMD_USAGE_DATA_DIR` 指定的目錄 | `ommd insights` 的報告與分析快取，不分專案 | 刪除目錄內的 `report.html`、`report-*.html` 與 `analyzed-sessions.json` |
 | `~/.moda/checkpoints/` | 檢查點，不分專案 | 刪除目錄；之後無法還原到這些檢查點 |
 | `~/.moda/paste-cache/` | 貼上的長文字，不分專案 | 刪除目錄 |
-| `~/.moda/background-sessions/` | 背景工作階段的紀錄與日誌 | 先執行 `ommd stop <id>`，再執行 `ommd rm <id>` |
 | `permissions.plansDirectory` 指定的目錄 | 計畫檔 | 自行刪除不需要的檔案 |
 | scratchpad | 會話的臨時檔案 | 超過 `cleanupPeriodDays` 後自動清理 |
 
