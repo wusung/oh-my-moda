@@ -160,7 +160,26 @@ impl Screen {
         Self::start_in(Arc::new(tempfile::tempdir().unwrap()), stub, (cols, rows), args)
     }
 
-    pub fn start_in(home: Arc<tempfile::TempDir>, stub: &Stub, (cols, rows): (u16, u16), args: &str) -> Option<Self> {
+    pub fn start_in(home: Arc<tempfile::TempDir>, stub: &Stub, size: (u16, u16), args: &str) -> Option<Self> {
+        Self::start_in_with_env(home, stub, size, args, "", "")
+    }
+
+    /// 同 [`Screen::start`]，另加環境變數（`env` 為 `KEY=VALUE` 以空白分隔的字串，例如 `OMMD_TEST_PANIC=1`）。
+    pub fn start_with_env(stub: &Stub, size: (u16, u16), args: &str, env: &str) -> Option<Self> {
+        Self::start_in_with_env(Arc::new(tempfile::tempdir().unwrap()), stub, size, args, env, "")
+    }
+
+    /// 同時指定環境變數與 ommd 之前的 shell 指令（`pre` 須以 `; ` 結尾）。
+    pub fn start_full(stub: &Stub, size: (u16, u16), args: &str, env: &str, pre: &str) -> Option<Self> {
+        Self::start_in_with_env(Arc::new(tempfile::tempdir().unwrap()), stub, size, args, env, pre)
+    }
+
+    /// 同 [`Screen::start_with_env`]，另在 ommd 之前於 shell 執行 `pre`（例如 `stty iutf8; `）。
+    pub fn start_with_pre(stub: &Stub, size: (u16, u16), args: &str, pre: &str) -> Option<Self> {
+        Self::start_in_with_env(Arc::new(tempfile::tempdir().unwrap()), stub, size, args, "", pre)
+    }
+
+    fn start_in_with_env(home: Arc<tempfile::TempDir>, stub: &Stub, (cols, rows): (u16, u16), args: &str, env: &str, pre: &str) -> Option<Self> {
         static SEQ: AtomicUsize = AtomicUsize::new(0);
         let found = std::env::split_paths(&std::env::var_os("PATH")?).map(|d| d.join("tmux")).find(|p| p.is_file());
         let Some(tmux) = found else {
@@ -174,10 +193,12 @@ impl Screen {
         let command = format!(
             "timeout --foreground 170 env -i PATH=\"$PATH\" HOME='{h}' TERM=screen LC_ALL=C.UTF-8 PS1='SH> ' \
              OMMD_SESSIONS_DIR='{h}/sessions' OMMD_MEMORY_DIR='{h}/memory' OMMD_BASE_URL=http://127.0.0.1:{} \
-             OMMD_AUTH_TOKEN=test-fake-token OMMD_MODEL=stub OMMD_TRUST_WORKSPACE=1 \
-             sh -c '{} --interactive {args}; echo EXITED; exec sleep 100'",
+             OMMD_AUTH_TOKEN=test-fake-token OMMD_MODEL=stub OMMD_TRUST_WORKSPACE=1 {env} \
+             sh -c '{pre}{} --interactive {args}; echo EXITED; exec sleep 100'",
             stub.port,
             env!("CARGO_BIN_EXE_ommd"),
+            env = env,
+            pre = pre,
         );
         let socket = format!("d198-{}-{}", std::process::id(), SEQ.fetch_add(1, Ordering::SeqCst));
         let screen = Self { tmux, socket, home };

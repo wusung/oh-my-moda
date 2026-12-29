@@ -153,7 +153,7 @@ mod imp {
             return None;
         }
         let (esc, rest) = split_esc(&out);
-        stdin_gate::push_pending(&rest);
+        stdin_gate::push_pending(&crate::paste::canonical_bytes(&rest));
         if bottom_bar::queues_input() {
             input_queue::absorb(!rest.is_empty());
         }

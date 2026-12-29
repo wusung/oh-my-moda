@@ -122,6 +122,7 @@ impl Bar {
 
     /// 等待輸入中放不下底部區：改印逐行提示框。
     pub(super) fn fall_back(&mut self) {
+        term::set_echo(true); // SA-303 A.6：改為逐行輸入，終端須回顯
         let cols = legacy::print_prompt(&format!("{}{}", self.content.label, self.content.input));
         self.lines = Some(Lines { status: self.content.mode.clone(), cols });
     }

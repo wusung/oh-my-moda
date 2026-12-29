@@ -1,6 +1,6 @@
 //! 主迴圈處理的輸入單元，與排隊項目的送出（D-198／REQ-308 FR-308-04）。
 
-use crate::paste::{expand_placeholders, strip_zero_width, PasteState};
+use crate::paste::{expand_placeholders, has_lost_placeholder, strip_zero_width, PasteState};
 use oh_my_moda_cli::bottom_bar;
 use oh_my_moda_cli::input_queue;
 use oh_my_moda_cli::render::PretypeGate;
@@ -35,17 +35,50 @@ pub(super) fn resolve(raw: &str, paste: &PasteState, gate: &mut PretypeGate) -> 
     input.trim().to_string()
 }
 
+/// 要送出的一則（FR-201-06）。快取遺失時，`/` 命令與 `!` 命令不得執行：原文留在輸入列，回傳 `None`。
+/// 一般文字照常送出（佔位符已移除）。
+pub(super) fn submit(raw: &str, paste: &PasteState, gate: &mut PretypeGate) -> Option<String> {
+    if has_lost_placeholder(paste, raw) {
+        let text = strip_zero_width(&expand_placeholders(paste, raw)).trim().to_string();
+        if text.starts_with('/') || text.starts_with('!') {
+            bottom_bar::note("ommd: 貼上內容的快取已遺失，命令未執行，原文保留在輸入列");
+            oh_my_moda_ui::stdin_gate::push_pending(raw.as_bytes());
+            return None;
+        }
+    }
+    let input = resolve(raw, paste, gate);
+    if input.starts_with('/') || input.starts_with('!') {
+        bottom_bar::command_echo(); // SA-303 A.6：命令可能讀整行或啟動子程序，回顯須開啟
+    }
+    Some(input)
+}
+
 /// 取出佇列的下一批並印到對話區；佇列為空時回傳 `None`。
 pub(super) fn take(paste: &mut PasteState, gate: &mut PretypeGate) -> Option<Vec<Unit>> {
-    let mut raws: Vec<String> = input_queue::next_batch().into_iter().map(|item| item.folded(paste)).collect();
-    if raws.is_empty() {
-        return None;
+    loop {
+        let batch = input_queue::next_batch();
+        if batch.is_empty() {
+            return None;
+        }
+        // D-185：含不合法 UTF-8 的項目警告並丟棄，其後的項目照常送出。整批都不合法時不回傳，
+        // 改取下一批，避免後面的 `/` 命令留在佇列、主迴圈改去等鍵盤。
+        let mut raws = Vec::new();
+        for item in batch {
+            if item.is_invalid() {
+                bottom_bar::note(&oh_my_moda_cli::line_input::invalid_utf8_warning(item.shown()));
+                continue;
+            }
+            raws.push(item.folded(paste));
+        }
+        bottom_bar::refresh_queue();
+        if raws.is_empty() {
+            continue;
+        }
+        bottom_bar::echo_queued(&raws);
+        let raw = raws.pop()?;
+        let earlier = raws.iter().map(|raw| resolve(raw, paste, gate)).collect();
+        return Some(vec![Unit { raw, earlier, queued: true }]);
     }
-    bottom_bar::refresh_queue();
-    bottom_bar::echo_queued(&raws);
-    let raw = raws.pop()?;
-    let earlier = raws.iter().map(|raw| resolve(raw, paste, gate)).collect();
-    Some(vec![Unit { raw, earlier, queued: true }])
 }
 
 /// 離開會話時說明還有幾則沒有送出。

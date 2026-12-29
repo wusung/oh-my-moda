@@ -7,7 +7,7 @@
 //! 監看執行緒（回合中）、`Agent`（工具批次結束時取件）與主迴圈（回合之間）都會修改佇列，由 `QUEUE` 的鎖互斥。
 
 use crate::bottom_bar;
-use crate::bottom_bar::edit::{plain_text, shown_text, Editor, Fed, Item as Key};
+use crate::bottom_bar::edit::{plain_text, shown_text, Editor, Fed, Item as Key, PasteItem};
 use crate::paste::{fold_paste, strip_zero_width, PasteState};
 use crate::render::PRETYPE_BUFFER_MAX;
 use oh_my_moda_agent::terminal_text::strip_terminal_controls;
@@ -45,6 +45,8 @@ pub struct Item {
     text: String,
     /// 排隊區顯示的文字：長貼上已折疊、控制字元已移除。
     shown: String,
+    /// 含不合法的 UTF-8（D-185）：取出時警告並丟棄，不送出。
+    invalid: bool,
 }
 
 impl Item {
@@ -59,7 +61,18 @@ impl Item {
             _ => Kind::Message,
         };
         let shown = strip_terminal_controls(&shown_text(&keys)).trim().to_string();
-        Some(Self { kind, alone, keys, text, shown })
+        let invalid = keys.iter().any(|k| matches!(k, Key::Invalid(_)));
+        Some(Self { kind, alone, keys, text, shown, invalid })
+    }
+
+    /// 排隊區顯示的文字（不合法位元組顯示為 `�`）。
+    pub fn shown(&self) -> &str {
+        &self.shown
+    }
+
+    /// 含不合法 UTF-8，取出時應警告並丟棄（D-185）。
+    pub fn is_invalid(&self) -> bool {
+        self.invalid
     }
 
     /// 執行後會換到另一個會話或離開的命令；之後的訊息不屬於目前的會話。
@@ -69,12 +82,14 @@ impl Item {
     }
 
     /// 輸入列的內容，長貼上存入 `paste` 並換成 `[Pasted text #N +M lines]`（FR-201-04）。
+    /// 不合法位元組顯示為 U+FFFD；呼叫端先以 [`Item::is_invalid`] 過濾，不會送出。
     pub fn folded(&self, paste: &mut PasteState) -> String {
         let mut raw = String::new();
         for key in &self.keys {
             match key {
                 Key::Char(c) => raw.push(*c),
-                Key::Paste(text) => raw.push_str(&fold_paste(paste, text)),
+                Key::Paste(p) => raw.push_str(&fold_paste(paste, p.id, &p.text)),
+                Key::Invalid(_) => raw.push('\u{FFFD}'),
             }
         }
         raw
@@ -107,7 +122,13 @@ impl Queue {
         let mut editor = Editor::reporting_up();
         loop {
             match editor.feed(&rest) {
-                Fed::Line(line) if source == Source::Turn && line.rest.contains(&b'\n') && !line.rest.contains(&ESC) => {
+                Fed::Line(line)
+                    if source == Source::Turn
+                        && !line.invalid
+                        && line.rest.contains(&b'\n')
+                        && !line.rest.contains(&ESC)
+                        && std::str::from_utf8(&line.rest).is_ok() =>
+                {
                     let whole = format!("{}\n{}", plain_text(&line.items), String::from_utf8_lossy(&line.rest));
                     rest.clear();
                     editor.prepend(self.push_burst(whole.trim_end()));
@@ -123,7 +144,7 @@ impl Queue {
                         editor.prepend(recalled);
                     }
                 }
-                Fed::Pending | Fed::Eof => break,
+                Fed::Pending | Fed::Eof(_) => break,
             }
         }
         let draft = editor.to_bytes();
@@ -146,14 +167,14 @@ impl Queue {
     /// 同一批到達的多行：一則；含 `/` 命令時逐行（與閒置時相同）。放不下的部分交回。
     fn push_burst(&mut self, whole: &str) -> Vec<Key> {
         if !whole.lines().any(|l| l.trim_start().starts_with('/')) {
-            return self.push(vec![Key::Paste(whole.to_string())], Source::Turn);
+            return self.push(vec![Key::Paste(PasteItem::new(whole.to_string()))], Source::Turn);
         }
         let mut lines = whole.lines();
         while let Some(line) = lines.next() {
             let left = self.push(line.chars().map(Key::Char).collect(), Source::Turn);
             if !left.is_empty() {
                 let more = lines.collect::<Vec<_>>().join("\n");
-                return if more.is_empty() { left } else { vec![Key::Paste(format!("{line}\n{more}"))] };
+                return if more.is_empty() { left } else { vec![Key::Paste(PasteItem::new(format!("{line}\n{more}")))] };
             }
         }
         Vec::new()
@@ -170,7 +191,7 @@ impl Queue {
         self.items = kept;
         self.full = false;
         // 換行以一段貼上表示，才不會被當成 Enter；Backspace 可刪除。
-        let line_break = || Key::Paste("\n".to_string());
+        let line_break = || Key::Paste(PasteItem::new("\n".to_string()));
         let taken: Vec<Item> = taken;
         let mut keys = Vec::new();
         for (i, item) in taken.into_iter().enumerate() {
@@ -254,7 +275,14 @@ fn absorb_between(alone: bool) {
 pub fn mid_turn_inbox(paste: &PasteState) -> impl Fn() -> Vec<String> + Send + Sync + 'static {
     let paste = paste.clone();
     move || {
-        let items = queue().take_mid_turn();
+        // D-185：含不合法 UTF-8 的項目警告並丟棄，不送給模型（與 `queued::take` 一致）。
+        let (items, invalid): (Vec<Item>, Vec<Item>) = queue().take_mid_turn().into_iter().partition(|i| !i.is_invalid());
+        for item in &invalid {
+            bottom_bar::note(&crate::line_input::invalid_utf8_warning(item.shown()));
+        }
+        if !invalid.is_empty() && items.is_empty() {
+            bottom_bar::refresh_queue();
+        }
         if !items.is_empty() {
             let shown: Vec<String> = items.iter().map(|item| item.folded(&mut paste.clone())).collect();
             bottom_bar::refresh_queue();

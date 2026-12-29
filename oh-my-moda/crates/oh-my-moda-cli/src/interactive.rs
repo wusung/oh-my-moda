@@ -1,6 +1,8 @@
 use crate::*;
+mod paste_draft;
+use crate::paste::{find_paste_start, next_paste_n, canonical};
 use crate::paste::{
-    BRACKETED_PASTE_END, BRACKETED_PASTE_START, fold_paste, is_oversized, default_cache_dir, PasteState,
+    BRACKETED_PASTE_END, fold_paste, is_oversized, default_cache_dir, PasteState,
 };
 use oh_my_moda_agent::cli_session_store::SessionStore;
 use oh_my_moda_cli::bottom_bar;
@@ -143,17 +145,17 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let bracketed_enabled = render::interactive();
     if bracketed_enabled {
         print!("\x1b[?2004h");
-        let _ = io::stdout().flush();
+        let _ = io::stdout().flush(); oh_my_moda_cli::bottom_bar::set_bracketed_paste(true);
     }
     // REQ-201：預先輸入（首個 prompt 前 stdin 已有資料）各行各自提交；貼上爆發才合併為單一單元（FR-201-02，AC-201-01/05）。
     let stdin_pre_typed = stdin_pre_typed();
     /// bracketed paste 進行中的待合併狀態：(ESC[200~ 之前的一般文字，貼上內容累積)。
     /// before 與折疊佔位符及 201~ 後的文字合併為單一輸入單元，一次貼上不拆成多次提交（FR-201-02，AC-201-03）。
-    let mut paste_session: Option<(String, String)> = None;
+    let mut paste_session: Option<(String, String, usize)> = None;
     let restore_bracketed = || {
         if bracketed_enabled {
             print!("\x1b[?2004l");
-            let _ = io::stdout().flush();
+            let _ = io::stdout().flush(); oh_my_moda_cli::bottom_bar::set_bracketed_paste(false);
         }
     };
     let _bar = bottom_bar::session(); // SA-210：離開迴圈（含 panic）時還原捲動區域
@@ -198,7 +200,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         let mut should_continue = true;
         for unit in inputs {
             unit.echo();
-            let input = queued::resolve(&unit.raw, &paste_state, &mut pretype_gate);
+            let Some(input) = queued::submit(&unit.raw, &paste_state, &mut pretype_gate) else { continue };
             let input = input.as_str();
             // The TTY already echoed the line (D-018); replay needs its own copy on non-TTY stdin.
             if args.replay_user_messages && !render::interactive() {
@@ -243,7 +245,7 @@ fn read_stdin_units(
     pending_prompt: &mut Option<String>,
     is_interactive: bool,
     stdin_pre_typed: bool,
-    paste_session: &mut Option<(String, String)>,
+    paste_session: &mut Option<(String, String, usize)>,
     paste_state: &mut PasteState,
     (recap, active_session, reviews): (&mut AutoRecap, Option<Uuid>, &BackgroundReviews),
 ) -> Option<Vec<String>> {
@@ -573,64 +575,54 @@ fn drain_available_stdin_paste(buf: &mut String, fd: std::os::fd::RawFd) {
 #[cfg(not(unix))]
 fn drain_available_stdin(_buf: &mut String, _in_bracketed_paste: bool) {}
 
-/// 完成跨多次 read_line 的 bracketed paste：折疊貼上內容，與 before／after 合併為單一輸入單元（FR-201-02，AC-201-01/03）。
-fn complete_bracketed(
-    before: String,
-    buf: &str,
-    paste_state: &mut PasteState,
-    inputs: &mut Vec<String>,
-) {
-    let pos = buf.find(BRACKETED_PASTE_END).expect("bracketed end marker must be present");
-    let paste_text = buf[..pos].to_string();
-    let after = buf[pos + BRACKETED_PASTE_END.len()..].to_string();
-    let folded = fold_paste(paste_state, &paste_text);
+/// 貼上作業結束（`201~` 已到）：折疊貼上內容（編號 `id`），與 before／after 合併。
+/// 結束標記後面有換行（Enter）才提交；否則保留為草稿，等使用者按 Enter（FR-201-01、AC-201-01）。
+fn complete_paste(before: String, paste_text: &str, id: usize, after: &str, paste_state: &mut PasteState, inputs: &mut Vec<String>) {
+    let folded = fold_paste(paste_state, id, paste_text);
     // 超過閾值的貼上折疊為 `[Pasted text #N +M lines]` 佔位符（FR-201-01／AC-201-01）。
-    if is_oversized(&paste_text) && !bottom_bar::active() {
+    if is_oversized(paste_text) && !bottom_bar::active() {
         println!("{folded}");
         let _ = io::stdout().flush();
     }
-    let combined = before + &folded + &after;
-    inputs.push(combined);
+    let combined = before + &folded + after;
+    if after.contains('\n') {
+        inputs.push(combined);
+    } else {
+        paste_draft::hold(combined);
+    }
 }
-/// 完成跨多次 read_line 的 bracketed paste：合併為單一輸入單元（FR-201-02，AC-201-01/03）；無 200~ 時整行視為一般輸入，≥2 個換行視為一次貼上（AC-201-05）。
+/// 處理一次讀到的 stdin 行（FR-201-02）：讀入的 `ESC[200~` 先改寫為 `ESC[200;N~`（每次貼上唯一編號，NFR-201-03）；
+/// 有草稿時與這一行合併（FR-201-01）；無標記時整行視為一般輸入，≥2 個換行視為一次貼上（AC-201-05）。
 fn process_stdin_line(
     raw: &str,
-    paste_session: &mut Option<(String, String)>,
+    paste_session: &mut Option<(String, String, usize)>,
     paste_state: &mut PasteState,
     inputs: &mut Vec<String>,
 ) {
-    if let Some((before, buf)) = paste_session.as_mut() {
+    let canon = canonical(raw);
+    if let Some((_, buf, _)) = paste_session.as_mut() {
         // 續接跨多次 read_line 的 bracketed paste 內容。
-        buf.push_str(raw);
+        buf.push_str(&canon);
         if let Some(pos) = buf.find(BRACKETED_PASTE_END) {
-            let (before, buf) = paste_session.take().unwrap();
-            complete_bracketed(before, &buf, paste_state, inputs);
+            let (before, buf, id) = paste_session.take().unwrap_or_default();
+            let after = buf[pos + BRACKETED_PASTE_END.len()..].to_string();
+            complete_paste(before, &buf[..pos], id, &after, paste_state, inputs);
         }
         // 尚未遇到 201~：繼續累積，本次不產出輸入單元。
         return;
     }
+    let joined = paste_draft::resume(&canon);
+    let raw: &str = joined.as_deref().unwrap_or(&canon);
 
-    if let Some(pos) = raw.find(BRACKETED_PASTE_START) {
+    if let Some((pos, len, id)) = find_paste_start(raw) {
         let before = &raw[..pos];
-        let rest = &raw[pos + BRACKETED_PASTE_START.len()..];
+        let rest = &raw[pos + len..];
         if let Some(end) = rest.find(BRACKETED_PASTE_END) {
-            // 整個貼上在同一次 read_line 內完成：before + 貼上 + after 合併為單一提交。
-            let paste_text = rest[..end].to_string();
-            let after = rest[end + BRACKETED_PASTE_END.len()..].to_string();
-            let folded = fold_paste(paste_state, &paste_text);
-            // 超過閾值的貼上折疊為佔位符：於輸入框顯示 `[Pasted text #N +M lines]`
-            //（REQ-201 FR-201-01／AC-201-01／AC-201-05）。
-            if is_oversized(&paste_text) && !bottom_bar::active() {
-                println!("{folded}");
-                let _ = io::stdout().flush();
-            }
-            inputs.push(before.to_string() + &folded + &after);
+            // 整個貼上在同一次 read_line 內完成。
+            complete_paste(before.to_string(), &rest[..end], id, &rest[end + BRACKETED_PASTE_END.len()..], paste_state, inputs);
         } else {
-            // 一次性寫入時 ESC[201~ 可能尚未到達 pty slave；不立即嘗試續讀
-            //（std::io::stdin().read_line() 每次建立新的 BufReader，內部緩衝區不共享，
-            // 續讀可能導致後續行含 ESC[201~ 靜默丟失）。改為保留 paste_session，
-            // 讓後續 next_stdin_line 續累積，直到遇到 ESC[201~ 為止（REQ-201 AC-201-01）。
-            *paste_session = Some((before.to_string(), rest.to_string()));
+            // 一次性寫入時 ESC[201~ 可能尚未到達：保留 paste_session，續累積直到遇到 ESC[201~（REQ-201 AC-201-01）。
+            *paste_session = Some((before.to_string(), rest.to_string(), id));
         }
         return;
     }
@@ -651,7 +643,7 @@ fn process_stdin_line(
                 }
             }
         } else {
-            let folded = fold_paste(paste_state, &raw);
+            let folded = fold_paste(paste_state, next_paste_n(), &raw);
             // 超過閾值的貼上折疊為佔位符：於輸入框顯示 `[Pasted text #N +M lines]`
             //（REQ-201 FR-201-01／AC-201-01／AC-201-05）。
             if is_oversized(&raw) && !bottom_bar::active() {

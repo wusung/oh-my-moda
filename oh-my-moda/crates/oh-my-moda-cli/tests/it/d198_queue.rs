@@ -130,11 +130,11 @@ fn recalled_text_is_editable_and_requeued_as_one() {
     let screen = busy!(stub, SIZE, "");
     screen.enqueue("/status", &["❯ /status"]);
     screen.paste("p1\np2\np3\np4\np5");
-    screen.wait_input("[Pasted text +5 lines]");
+    screen.wait_input("[Pasted text #1 +5 lines]");
     screen.key("Enter");
-    screen.wait_queue(&["❯ /status", "❯ [Pasted text +5 lines]"]);
+    screen.wait_queue(&["❯ /status", "❯ [Pasted text #1 +5 lines]"]);
     screen.key("Up");
-    screen.wait("取回", |r| Bar::parse(r).is_some_and(|b| b.input == ["/status", "[Pasted text +5 lines]"]));
+    screen.wait("取回", |r| Bar::parse(r).is_some_and(|b| b.input == ["/status", "[Pasted text #1 +5 lines]"]));
     screen.key("BSpace");
     screen.wait("整段刪除", |r| Bar::parse(r).is_some_and(|b| b.input == ["/status", ""]));
     screen.key("BSpace");
