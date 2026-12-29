@@ -221,6 +221,7 @@ mod d314_plan_mode_tui;
 mod d315_mcp_denied_message;
 mod d316_no_persistence_memory;
 mod d317_timeout_orphan;
+mod d318_skill_load;
 mod d320_slash_skills;
 mod doctor;
 mod fork_session;
