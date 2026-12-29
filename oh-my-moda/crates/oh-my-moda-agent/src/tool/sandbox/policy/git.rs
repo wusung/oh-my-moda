@@ -33,6 +33,30 @@ pub(super) fn protected_in_gitdir(gitdir: &Path) -> Vec<(PathBuf, Mark)> {
     out
 }
 
+/// 巢狀 repo 的 `.git` 目錄（`scan_nested` 找到的）。精簡清單：啟動時間的成本隨掛載總數大約成平方成長（SA-353 審查）。
+/// `config`、`hooks`、`commondir` 一律保護；`config.worktree`、`modules`、`worktrees` 依條件；`objects/info/alternates` 不列（`objects` 本身可寫，擋這個檔沒有效果）。
+pub(super) fn protected_nested(gitdir: &Path) -> Vec<(PathBuf, Mark)> {
+    let at = |f: &str| gitdir.join(f);
+    let mut out = vec![(at("config"), Mark::GitComment), (at("hooks"), Mark::GitDir), (at("commondir"), Mark::GitCommonDir)];
+    // config 含 worktreeConfig 或 include 時可能讀到 config.worktree；讀不到 config 也保護。
+    let risky = std::fs::read_to_string(at("config")).map_or(true, |text| {
+        let text = text.to_ascii_lowercase();
+        text.contains("worktreeconfig") || text.contains("include")
+    });
+    if risky || at("config.worktree").symlink_metadata().is_ok() {
+        out.push((at("config.worktree"), Mark::GitComment));
+    }
+    // `git submodule update` 會沿用已存在的 modules/<名稱>；有 .gitmodules 即可能建立。
+    let submodules = gitdir.parent().is_some_and(|work| work.join(".gitmodules").symlink_metadata().is_ok());
+    if submodules || at("modules").symlink_metadata().is_ok() {
+        out.push((at("modules"), Mark::GitDir));
+    }
+    if at("worktrees").symlink_metadata().is_ok() {
+        out.push((at("worktrees"), Mark::GitDir));
+    }
+    out
+}
+
 /// linked worktree 自己的 git 目錄（`<主>/worktrees/<名稱>`）內唯讀的檔案與目錄。目錄本身可寫。
 /// `modules` 與主 git 目錄一致：唯讀，其中的子模組另外開放（SA-353 審查第 2 點）。
 pub(super) fn protected_in_worktree(own: &Path) -> Vec<(PathBuf, Mark)> {

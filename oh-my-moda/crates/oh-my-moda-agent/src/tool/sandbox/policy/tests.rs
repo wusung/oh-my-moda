@@ -328,6 +328,58 @@ fn nested_repositories_and_submodule_files_are_protected() {
     assert!(policy.read_only.contains(&d.at("home/w/.git/modules/s/config")));
 }
 
+/// 審查：巢狀 repo 的精簡保護清單，表格每一列都有「保護」與「不保護」的對照。
+#[test]
+fn nested_repository_protection_list_is_lean() {
+    let d = Dirs::new(&[
+        "home/w/plain/.git/objects/info",
+        "home/w/plain/.git/refs",
+        "home/w/wtcfg/.git/objects",
+        "home/w/wtcfg/.git/refs",
+        "home/w/mods/.git/objects",
+        "home/w/mods/.git/refs",
+        "home/w/wt/.git/objects",
+        "home/w/wt/.git/refs",
+        "home/w/wt/.git/worktrees/x",
+        "tmp",
+    ]);
+    for repo in ["plain", "wtcfg", "mods", "wt"] {
+        std::fs::write(d.at(&format!("home/w/{repo}/.git/HEAD")), "ref: refs/heads/main\n").unwrap();
+        std::fs::write(d.at(&format!("home/w/{repo}/.git/config")), "[core]\n\tbare = false\n").unwrap();
+    }
+    // 含 worktreeConfig 的 config：config.worktree 需要保護。
+    std::fs::write(d.at("home/w/wtcfg/.git/config"), "[extensions]\n\tworktreeConfig = true\n").unwrap();
+    // 工作目錄有 .gitmodules：modules 需要保護。
+    std::fs::write(d.at("home/w/mods/.gitmodules"), "").unwrap();
+    let policy = d.policy(&SandboxFilesystem::default());
+    let ro = |rel: &str| policy.read_only.contains(&d.at(&format!("home/w/{rel}")));
+    // 一律保護（即使不存在）。
+    for repo in ["plain", "wtcfg", "mods", "wt"] {
+        assert!(ro(&format!("{repo}/.git/config")) && ro(&format!("{repo}/.git/hooks")) && ro(&format!("{repo}/.git/commondir")), "{repo}");
+    }
+    // config.worktree：不存在且 config 沒有相關設定 → 不列；config 含 worktreeConfig → 列。
+    assert!(!ro("plain/.git/config.worktree") && ro("wtcfg/.git/config.worktree"));
+    // modules：不存在且沒有 .gitmodules → 不列；有 .gitmodules → 列。
+    assert!(!ro("plain/.git/modules") && ro("mods/.git/modules"));
+    // worktrees：不存在 → 不列；存在 → 列。
+    assert!(!ro("plain/.git/worktrees") && ro("wt/.git/worktrees"));
+    // objects/info/alternates：一律不列，即使 objects/info 存在。
+    assert!(!ro("plain/.git/objects/info/alternates"));
+}
+
+/// 審查第 2 點：工作目錄經由符號連結時，未明列的子模組仍不建設定檔佔位（比對的是解析後的路徑）。
+#[test]
+fn implicit_submodules_match_through_a_symlinked_workdir() {
+    let d = Dirs::new(&["home/real/.git/objects", "home/real/.git/refs", "home/real/.git/modules/s/objects", "home/real/.git/modules/s/refs", "tmp"]);
+    std::fs::write(d.at("home/real/.git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    std::fs::write(d.at("home/real/.git/modules/s/HEAD"), "ref: refs/heads/main\n").unwrap();
+    std::os::unix::fs::symlink(d.at("home/real"), d.at("home/w")).unwrap();
+    let policy = d.policy(&SandboxFilesystem::default());
+    let s = d.at("home/real/.git/modules/s");
+    assert!(policy.writable.contains(&s) && policy.read_only.contains(&s.join("config")));
+    assert!(!policy.read_only.contains(&s.join(".mcp.json")), "未明列的子模組不得建立設定檔佔位");
+}
+
 /// SA-353 裁決 5：掃描後移除的巢狀 repo 不得因保護而被重新建立（不建佔位，也不列入）。
 #[test]
 fn a_removed_nested_repository_is_not_recreated() {

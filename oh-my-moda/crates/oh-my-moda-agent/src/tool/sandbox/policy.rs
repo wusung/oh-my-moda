@@ -171,13 +171,9 @@ impl Policy {
             }
             visible.push(path.clone());
         }
+        let (protected_ro, marks) = resolve_protected(protected(&writable, worktree.as_ref(), &implicit, ctx), &mut resolved)?;
         let mut read_only = deny_write;
-        let (paths, git_marks) = protected(&writable, worktree.as_ref(), &implicit, ctx);
-        for path in paths {
-            read_only.push(resolved(&path)?);
-        }
-        let marks = git_marks.into_iter().map(|(path, mark)| anyhow::Ok((resolved(&path)?, mark))).collect::<anyhow::Result<Vec<_>>>()?;
-        read_only.extend(marks.iter().map(|(path, _)| path.clone()));
+        read_only.extend(protected_ro);
         let shell = ctx.shell.map(&mut resolved).transpose()?;
         if let Some(shell) = shell.iter().find(|s| covers(&hidden, s) || covers(&writable, s)) {
             visible.push(shell.clone());
@@ -227,12 +223,23 @@ fn module_dirs(ctx: &Context, worktree: Option<&(PathBuf, PathBuf)>) -> Vec<Path
     gitdirs.filter(|gitdir| is_real_dir(gitdir)).flat_map(|gitdir| git::module_dirs(&gitdir)).collect()
 }
 
+/// 受保護位置解析後的路徑（一般位置與附佔位種類的 git 位置），以及 git 位置的種類。
+fn resolve_protected(found: (Vec<PathBuf>, Vec<(PathBuf, Mark)>), resolved: &mut dyn FnMut(&Path) -> anyhow::Result<PathBuf>) -> anyhow::Result<(Vec<PathBuf>, Vec<(PathBuf, Mark)>)> {
+    let (paths, git) = found;
+    let mut out = paths.iter().map(|p| resolved(p.as_path())).collect::<anyhow::Result<Vec<_>>>()?;
+    let marks = git.into_iter().map(|(p, mark)| anyhow::Ok((resolved(&p)?, mark))).collect::<anyhow::Result<Vec<_>>>()?;
+    out.extend(marks.iter().map(|(p, _)| p.clone()));
+    Ok((out, marks))
+}
+
 /// 子模組目錄中，使用者沒有明列（`allowWrite`、附加目錄）的部分：不套用工作目錄的設定檔保護，也不在其中建立檔案（審查第 3 點）。
 fn implicit_modules(ctx: &Context, fs: &SandboxFilesystem, modules: &[PathBuf]) -> Vec<PathBuf> {
     let allowed = fs.allow_write.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).map(|s| normalize_path(s, ctx.cwd, ctx.home));
-    let explicit: Vec<PathBuf> = allowed.chain(ctx.additional.iter().map(|dir| dir.path.clone())).collect();
+    let explicit: Vec<PathBuf> = allowed.chain(ctx.additional.iter().map(|dir| dir.path.clone())).chain(std::iter::once(ctx.cwd.to_path_buf())).collect();
     let same = |a: &Path, b: &Path| a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(x), Ok(y)) if x == y);
-    modules.iter().filter(|module| !explicit.iter().any(|e| same(module, e))).cloned().collect()
+    // 存解析後的路徑：工作目錄經由連結時，與 `protected` 的 `root`（已解析）比對才會一致（審查第 2 點）。
+    let real = |p: &PathBuf| p.canonicalize().unwrap_or_else(|_| p.clone());
+    modules.iter().filter(|module| !explicit.iter().any(|e| same(module, e))).map(real).collect()
 }
 
 /// 沙箱內一律不可寫的位置：路徑，與需要特定佔位種類的 git 位置（後者另回傳）。
@@ -281,7 +288,7 @@ fn protected(writable: &[PathBuf], worktree: Option<&(PathBuf, PathBuf)>, implic
     // 巢狀 repo 與子模組工作目錄的 `.git`（SA-353 裁決 5）：每個命令只保護清單中仍存在的；不存在的不建立佔位。
     for entry in ctx.session.nested(ctx.cwd, git::scan_nested).iter().filter(|p| p.symlink_metadata().is_ok()) {
         if is_real_dir(entry) {
-            git_marks.extend(git::protected_in_gitdir(entry));
+            git_marks.extend(git::protected_nested(entry));
         } else {
             out.push(entry.clone()); // 子模組工作目錄的 `.git` 檔
         }
