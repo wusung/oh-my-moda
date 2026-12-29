@@ -4225,6 +4225,16 @@ v0.11.0 起：
 
 描述取自 frontmatter 的 `description`，後面接 `when_to_use`；沒有 `description` 時用內文第一個非空行。描述愈具體，模型愈能選對技能。
 
+**自己執行技能（互動模式，v0.12.0 起）**
+
+輸入 `/<名稱> [參數]` 可直接執行上述四種來源的技能與命令，例如 `/review-pr 123`；子目錄的命令寫成 `/<子目錄>:<名稱>`。內文中的 `$ARGUMENTS`、`$0`、`$1` 會換成參數；沒有這些寫法時，參數附在最後。
+
+- 同名時依序採用：ommd 內建命令、使用者技能、專案技能、自訂命令、外掛技能。
+- frontmatter 設 `user-invocable: false` 的技能不能這樣執行，畫面會說明只能由模型使用。設 `disable-model-invocation: true` 的技能仍可執行。
+- `.claude/skills` 內的 `run.sh` 等腳本不會自動執行；模型依技能內文決定是否執行，並照一般權限規則處理。
+- `--bare`、`--safe-mode`、`--disable-slash-commands` 不載入使用者與專案的技能及命令。
+- `-p` 尚不支援這個寫法，會把 `/<名稱>` 當成一般文字。
+
 **讓技能不列入清單**
 
 | 做法 | 清單 | 模型能否呼叫 |
@@ -4800,7 +4810,9 @@ ommd -p "執行 printenv OMMD_SESSION_ID"   # 輸出目前會話的 UUID
 |---|---|
 | `default`、`acceptEdits`（含 `accept`） | 詢問；`-p` 沒有核准途徑，因此拒絕 |
 | `dontAsk` | 拒絕 |
-| `plan`、`auto`、`bypassPermissions` | 尚未套用，結果與之前相同 |
+| `plan` | v0.12.0 起詢問；`-p` 沒有核准途徑，因此拒絕 |
+| `auto` | v0.12.0 起見「auto 模式的判定順序」一節 |
+| `bypassPermissions` | v0.12.0 起寫入受保護路徑照常執行；刪除關鍵路徑詢問，`-p` 拒絕 |
 
 `-p` 可用 `--permission-prompt-tool` 指定由誰核准。已棄用的 `--permission-prompts auto` 會自動核准所有詢問，包括這裡的詢問。
 
@@ -4859,7 +4871,7 @@ Bash 會檢查 `mkdir`、`touch`、`rm`、`rmdir`、`cp`、`mv`、`ln`、`sed -i
 
 `sh`、`zsh`、`dash`、`ksh` 的腳本以 bash 與 dash 兩種語法解讀，任一種會碰到就算。`sh -c "$CMD"` 看不到內容，依一般規則處理。這項檢查用來避免誤刪，不是安全邊界；看不出來的寫法見下方「已知限制」。
 
-`plan`、`auto`、`bypassPermissions` 尚未套用這項檢查（見上表）。**`bypassPermissions` 模式下，`sh -c` 內的刪除仍會執行，包括 `sh -c 'rm -rf ~'`**；系統破壞指令的預設拒絕（SA-254）只看最外層的命令，也不會擋下。
+v0.12.0 起，各模式都套用這項檢查（結果見上表）。v0.11.0 以前，`plan`、`auto`、`bypassPermissions` 不檢查，`sh -c` 內的刪除會直接執行。
 
 `Read(路徑)`、`Edit(路徑)` 的 `deny`、`ask` 規則也套用到 `-c` 腳本內的檔案，見「Bash 指令（SA-323、D-223）」。
 

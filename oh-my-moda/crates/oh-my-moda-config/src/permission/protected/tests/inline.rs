@@ -219,7 +219,7 @@ fn overlong_scripts_are_judged_with_their_arguments() {
     assert!(!is_critical(&fx, &command("cat a")));
 }
 
-/// `bypassPermissions` 不套用受保護與關鍵路徑（見 `decision`），`-c` 腳本中的刪除仍會執行。
+/// `bypassPermissions` 寫入受保護路徑照常執行，但刪除關鍵路徑須詢問（見 `decision`，AC-153-13）。
 #[test]
 fn bypass_mode_still_runs_removals_in_scripts() {
     use crate::permission::{classify_tool, decide, Decision, ToolClass};
@@ -232,7 +232,8 @@ fn bypass_mode_still_runs_removals_in_scripts() {
         decide(mode, PermissionPrompts::User, true, class, &RuleDecision::Unmatched, false, None, "bash")
     };
     for command in ["sh -c 'rm -rf ~'", "bash -c 'rm -rf /'", "sh -c 'rm -rf .'"] {
-        assert_eq!(decision(PermissionMode::BypassPermissions, command), Decision::Allow, "{command}");
+        // bypassPermissions：刪除關鍵路徑須詢問（AC-153-13）
+        assert!(matches!(decision(PermissionMode::BypassPermissions, command), Decision::Prompt { .. }), "{command}");
         assert!(matches!(decision(PermissionMode::Manual, command), Decision::Prompt { .. }), "{command}");
         // 不分模式的系統破壞指令檢查只看最外層
         assert_eq!(crate::safety_refusal::safety_refusal_reason(command), None, "{command}");

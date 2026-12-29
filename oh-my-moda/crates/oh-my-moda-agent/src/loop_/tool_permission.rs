@@ -153,11 +153,14 @@ impl AgenticLoop {
             return SyncOutcome::Ready(ToolPermission::Deny(reason));
         }
         // D-314：plan 模式不執行寫入類工具；先於 allow 規則與詢問，命中 deny 規則時照 deny 處理。
+        // 受保護路徑與關鍵路徑（D-135 / D-136）不由 plan_denial 攔截，而是交給
+        // protected::decision 處理：Plan 與 BypassPermissions 皆詢問（互動可核准），-p 則拒絕。
         let plan = matches!(mode, PermissionMode::Plan) && !matches!(rule, RuleDecision::Deny(_));
+        let plan_guarded = matches!(class, ToolClass::Guarded { .. });
         // REQ-197-02：scratchpad 內路徑免權限提示，plan 模式也可寫入（deny 規則仍優先）；它被換成指向受保護路徑的連結時，plan 模式不豁免。
         let in_scratchpad = crate::scratchpad::exempts_permission(self.scratchpad_dir.as_deref(), &rule, tool_name, tool_args, &ctx.cwd);
         let plan_exempt = in_scratchpad && !protected_paths::overrides_scratchpad(PermissionMode::Manual, &class);
-        if let Some(reason) = (plan && !plan_exempt).then(|| self.plan_denial(tool_name, target)).flatten() {
+        if let Some(reason) = (plan && !plan_exempt && !plan_guarded).then(|| self.plan_denial(tool_name, target)).flatten() {
             return SyncOutcome::Ready(ToolPermission::Deny(reason));
         }
         // SA-314：本會話存檔的工具輸出可讀。

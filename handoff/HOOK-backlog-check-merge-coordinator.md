@@ -132,4 +132,6 @@ E2E PASS 794
 
 lead 在 `/home/ubuntu/Workspace/oh-my-moda-wt/pr-backlog-check-merge-fix` 完整執行提交的 `scripts/tests/hooks-test.sh`：結束碼 0，`通過 794，失敗 0，已知不符 0`、`E2E PASS 794`；情境 1、2、2b、3、4、4b、4c 全部 PASS。與 main 沒有衝突。
 
+**結案：** backlog-check.sh 合併偵測修法已完成，測試全過（E2E PASS 794）；開 PR 受阻於 pr-open.sh 權限，待使用者在終端機執行。
+
 可以開 PR，已請使用者在終端機執行 `pr-open.sh`。合入後 lead 接著處理 D-312。coordinator 不需再做其他事。
