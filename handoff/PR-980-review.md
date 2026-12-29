@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-980-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 70af98b77b221436f636ab17ac9ab98f509da176
+**Review：** PASS
+
+PR #980（SA-347-swe-20262622）實作 REQ-310 批次 4（FR-310-25、FR-310-26）：壓縮期間顯示 `Compacting conversation…` 並帶經過時間、輸入訊息排隊、Esc／Ctrl+C 中止後將 `/compact` 指示或觸發自動壓縮的訊息放回輸入列、不覆蓋已有輸入、回合開始的自動壓縮中止時捨棄該回合且不寫入歷史。23 個檔案 +528/-33，皆為 docs 與 oh-my-moda-agent/oh-my-moda-cli 產品碼及測試；無 scripts／hooks／.claude／.github／AGENTS.md 改動，無備份暫存檔、巢狀重複目錄、衝突標記或憑證（checks.md 已確認）。
+
+已對照原始碼確認引用的現有 API 均存在：bottom_bar::active/begin_turn/edit、input_queue::is_empty、paste::is_oversized、stdin_gate::push_pending/has_pending、Agent.history_recorder、HistoryRecorder::live / discard_turn / set_compacting_at_start / compacting_at_start、turn_interrupt::session_key 與 run_restorable_turn、tool_render COMPACTING_LABEL。邏輯與驗收條件對應：放回內容以 bracketed paste 編碼、多行不自動送出、輸入佇列非空或 stdin_gate 有 pending 時不放回、排隊訊息在壓縮完成後一次送出。新增 restore_input 3、turn_status 1、live_turn 1 單元測試與 sa347_compact_ui 端對端測試；PR 說明所列 sa347_ 62 / d217_ 13 / d198_ 26 / sa210_ 26 / sa118_ 10 與單元測試於 run 52532514708 皆通過。d184_approval_prompt 於 run 52537113462 的失敗已由 lead 裁決為既有測試缺陷（非 SA-347 產品碼），本 PR 首個 commit 已採「測試期間保留 Sandbox 目錄」的修正，不得以此判 FAIL。
+
+**備註：**
+- Ctrl+O 查看摘要全文尚未包含，PR 文件已標註，屬後續批次，非本批次驗收條件。
+- docs/usage.md 自動壓縮小字從「失敗、中斷時對話與紀錄都不變」改為「失敗時…」，屬文件小瑕，不影響功能，不列為缺陷。
+- d184_approval_prompt.rs 三筆改動與本批次產品功能無直接關係，係併入 PR #973（main 486849d35）後，為既有測試缺陷所做的修正，並已獲 lead 裁決。
