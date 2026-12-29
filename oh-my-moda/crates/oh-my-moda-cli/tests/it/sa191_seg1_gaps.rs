@@ -157,19 +157,15 @@ fn run_g2_sandbox_test() {
     );
 }
 
-/// 檢查 bwrap + socat 是否可用（與 sa093_sandbox_fs 相同的條件）。
+/// 檢查 bwrap 是否可用（與 sa093_sandbox_fs 相同的條件；網路隔離不需要 socat，SA-336）。
 fn probe_sandbox() -> Result<(), String> {
     const PROBE: [&str; 11] = [
         "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
         "--unshare-user", "--disable-userns", "--unshare-pid", "true",
     ];
     match Command::new("bwrap").args(PROBE).output() {
-        Ok(out) if out.status.success() => {}
-        Ok(out) => return Err(format!("bwrap 無法使用：{}", String::from_utf8_lossy(&out.stderr).trim())),
-        Err(e) => return Err(format!("bwrap 無法使用：{e}")),
-    }
-    match Command::new("socat").output() {
-        Ok(_) => Ok(()),
-        Err(e) => Err(format!("找不到 socat：{e}")),
+        Ok(out) if out.status.success() => Ok(()),
+        Ok(out) => Err(format!("bwrap 無法使用：{}", String::from_utf8_lossy(&out.stderr).trim())),
+        Err(e) => Err(format!("bwrap 無法使用：{e}")),
     }
 }

@@ -51,9 +51,9 @@ pub(crate) const AFTER_LONG_HELP: &str = r#"PERMISSIONS (SA-153 / REQ-153)
   Do NOT treat ommd deny rules as a hard boundary for composite commands.
 
   By default a permitted Bash call runs with your full user privileges. Set
-  sandbox.enabled to true (Linux/WSL2, needs bubblewrap and socat) to have the
-  OS limit file writes. Network access is NOT isolated yet: only the command
-  text is checked. See `ommd sandbox`.
+  sandbox.enabled to true (Linux/WSL2, needs bubblewrap) to have the
+  OS limit file writes. Network access is isolated: commands reach the network
+  only through ommd's proxy. See `ommd sandbox`.
 
 SESSION SCRATCHPAD (REQ-197)
 

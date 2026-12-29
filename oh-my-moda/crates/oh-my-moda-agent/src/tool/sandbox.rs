@@ -5,13 +5,13 @@
 //!   [`mount_check`] 在命令執行前核對掛載結果，[`session`] 記住會話中已固定的路徑，[`registry`] 登記命令能換掉的符號連結。
 //! - [`shell_command`] 是 `BashTool` 啟動命令的唯一入口。沙箱設定由 agent loop 以 [`scope`] 帶入，
 //!   主會話、子代理與遠端控制都經過同一處；不經 loop 的呼叫（使用者輸入的 `/run`）沒有沙箱。
-//! - 網路在 SA-336 完成前只檢查命令文字（[`bash_deny_reason`]），可以繞過。
+//! - 網路（SA-336）：bwrap 以 `--unshare-net` 隔離，命令只能經 [`net`] 的 proxy 對外連線。
 
 use std::future::Future;
 use std::sync::{Arc, Mutex, Once};
 
-use oh_my_moda_config::settings::sandbox::{is_command_excluded, SandboxNetwork, SandboxSettings};
-use oh_my_moda_config::settings::Settings;
+use oh_my_moda_config::settings::sandbox::{is_command_excluded, SandboxSettings};
+use oh_my_moda_config::settings::{PermissionMode, Settings};
 use std::path::PathBuf;
 
 pub mod availability;
@@ -24,6 +24,8 @@ mod mount_check;
 mod git_note;
 #[cfg(target_os = "linux")]
 mod mounts;
+#[cfg(target_os = "linux")]
+mod net;
 #[cfg(target_os = "linux")]
 mod owner;
 #[cfg(target_os = "linux")]
@@ -45,11 +47,49 @@ pub use bwrap::SandboxRun;
 
 tokio::task_local! {
     static SETTINGS: Arc<Settings>;
+    /// 執行該工具的 loop 當下的權限模式（SA-336 裁決 8）。
+    static MODE: PermissionMode;
 }
 
-/// 在 `settings` 的沙箱設定下執行工具。
-pub(crate) async fn scope<F: Future>(settings: Arc<Settings>, run: F) -> F::Output {
-    SETTINGS.scope(settings, run).await
+/// 在 `settings` 的沙箱設定與權限模式 `mode` 下執行工具。
+pub(crate) async fn scope<F: Future>(settings: Arc<Settings>, mode: PermissionMode, run: F) -> F::Output {
+    SETTINGS.scope(settings, MODE.scope(mode, run)).await
+}
+
+/// 上游 proxy 設定的顯示文字：帳密隱藏；無法解析時不印原值（SA-336 審查 1）。
+pub fn describe_proxy(raw: &str) -> String {
+    #[cfg(target_os = "linux")]
+    {
+        match net::proxy::Upstream::parse(raw) {
+            Ok(up) => {
+                let auth = if up.has_auth() { "<帳密已隱藏>@" } else { "" };
+                format!("{auth}{}:{}", up.host, up.port)
+            }
+            Err(_) => "設定無法解析（未顯示原值）".to_string(),
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = raw;
+        "（沙箱網路只支援 Linux）".to_string()
+    }
+}
+
+/// 主機名稱是否列在允許清單內（忽略連接埠）：`ommd sandbox` 的狀態顯示用，與 proxy 使用同一個比對函式（SA-336）。
+pub fn host_listed(patterns: &[String], name: &str) -> bool {
+    #[cfg(target_os = "linux")]
+    return net::rules::host_listed(patterns, name);
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (patterns, name);
+        false
+    }
+}
+
+/// `main` 最前面呼叫：沙箱網路啟動程式（bwrap 內以標記參數執行 ommd）時不返回，以啟動程式的結果結束。
+pub fn net_launcher_entry() {
+    #[cfg(target_os = "linux")]
+    net::launcher::enter();
 }
 
 /// 載入設定後呼叫：可寫與受限的路徑在這時解析並固定，之後命令換掉符號連結也不會改變。
@@ -162,7 +202,7 @@ fn register_atexit(id: String) {
 ///
 /// 沙箱建立失敗一律回錯誤，不會改以無沙箱執行。
 pub fn shell_command(command: &str) -> anyhow::Result<(std::process::Command, Option<SandboxRun>)> {
-    if let Ok(settings) = SETTINGS.try_with(Arc::clone) {
+    if let (Ok(settings), Ok(mode)) = (SETTINGS.try_with(Arc::clone), MODE.try_with(|m| *m)) {
         let sandbox = &settings.sandbox;
         if sandbox.enabled {
             let availability = availability::get();
@@ -170,7 +210,7 @@ pub fn shell_command(command: &str) -> anyhow::Result<(std::process::Command, Op
                 anyhow::bail!(reason);
             }
             if let Some(bwrap) = availability.bwrap().filter(|_| !is_command_excluded(command, &sandbox.excluded_commands)) {
-                let (cmd, run) = bwrap::prepare(bwrap, command, sandbox)?;
+                let (cmd, run) = bwrap::prepare(bwrap, command, sandbox, mode)?;
                 return Ok((cmd, Some(run)));
             }
         }
@@ -188,99 +228,13 @@ fn refusal(settings: &SandboxSettings, availability: &Availability) -> Option<St
     Some(format!("sandbox.failIfUnavailable 為 true，而沙箱無法完整啟用，拒絕執行 Bash 命令：{problem}"))
 }
 
-/// 執行前就能判定的拒絕原因；檔案存取不在此判斷，由作業系統限制。
-pub fn bash_deny_reason(command: &str, settings: &SandboxSettings) -> Option<String> {
+/// 執行前就能判定的拒絕原因：`failIfUnavailable` 且沙箱不完整（FR-073-05、11）。
+/// 網路限制不在這裡判斷：由 proxy 在連線時依 [`net::rules`] 判斷（SA-336，裁決 7）。檔案存取由作業系統限制。
+pub fn bash_deny_reason(settings: &SandboxSettings) -> Option<String> {
     if !settings.enabled {
         return None;
     }
-    deny_reason(command, settings, availability::get())
-}
-
-fn deny_reason(command: &str, settings: &SandboxSettings, availability: &Availability) -> Option<String> {
-    if let Some(reason) = refusal(settings, availability) {
-        return Some(reason);
-    }
-    // FR-073-08：不可用時等同沒有沙箱，啟動時已警告。
-    if availability.bwrap().is_none() || is_command_excluded(command, &settings.excluded_commands) {
-        return None;
-    }
-    network_denied(command, &settings.network)
-}
-
-/// 網路限制：僅 allowedDomains 內的網域放行。命中回傳拒絕理由；否則 None。
-fn network_denied(command: &str, network: &SandboxNetwork) -> Option<String> {
-    if !is_network_command(command) || !command.contains("://") {
-        return None; // 非網路命令，不檢查
-    }
-    for domain in extract_network_domains(command) {
-        if !is_domain_allowed(&domain, &network.allowed_domains) {
-            return Some(format!(
-                "sandbox.network.allowedDomains：網域「{domain}」未列入允許清單，請加入 sandbox.network.allowedDomains"
-            ));
-        }
-    }
-    None
-}
-
-/// 命令的首個執行檔是否為常見網路工具。
-fn is_network_command(command: &str) -> bool {
-    matches!(
-        command.trim().split_whitespace().next(),
-        Some("curl" | "wget" | "fetch" | "http" | "https")
-    )
-}
-
-/// 從命令字串中抽出 `://` 之後的網域主機（去掉使用者資訊與連接埠）。
-fn extract_network_domains(command: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut search_from = 0;
-    while let Some(pos) = command[search_from..].find("://") {
-        let start = search_from + pos;
-        let after = &command[start + 3..];
-        let end = after
-            .find(|c: char| c.is_whitespace() || c == '/' || c == '?' || c == '#' || c == '"' || c == '\'')
-            .unwrap_or(after.len());
-        let host_port = &after[..end];
-        let host = host_port
-            .rsplit('@')
-            .next()
-            .unwrap_or(host_port)
-            .split(':')
-            .next()
-            .unwrap_or(host_port);
-        if !host.is_empty() {
-            out.push(host.to_string());
-        }
-        search_from = start + 3;
-    }
-    out
-}
-
-/// 網域是否在 allowedDomains 放行清單中（支援 `*.example.com` 子網域比對）。
-pub fn is_domain_allowed(domain: &str, allowed: &[String]) -> bool {
-    if allowed.is_empty() {
-        return false;
-    }
-    for a in allowed {
-        let a = a.trim();
-        if a.is_empty() {
-            continue;
-        }
-        if a == domain {
-            return true;
-        }
-        // 通配符：*.example.com 符合 sub.example.com，但不符合 example.com 本身。
-        if let Some(suffix) = a.strip_prefix("*.") {
-            if !suffix.is_empty()
-                && domain.len() > suffix.len() + 1
-                && domain.ends_with(suffix)
-                && domain.as_bytes()[domain.len() - suffix.len() - 1] == b'.'
-            {
-                return true;
-            }
-        }
-    }
-    false
+    refusal(settings, availability::get())
 }
 
 #[cfg(test)]

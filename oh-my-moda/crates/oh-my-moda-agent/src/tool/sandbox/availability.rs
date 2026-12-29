@@ -54,13 +54,13 @@ pub fn get() -> &'static Availability {
     CHECKED.get_or_init(probe)
 }
 
-/// 缺少的程式；不執行任何東西，供沙箱未啟用時提示。
+/// 缺少的程式；不執行任何東西，供沙箱未啟用時提示。網路隔離不需要 `socat`（SA-336，pm 裁決）。
 pub fn missing_program() -> Option<Availability> {
-    ["bwrap", "socat"].into_iter().find(|name| find_program(name).is_none()).map(|name| missing(name))
+    find_program("bwrap").is_none().then(|| missing("bwrap"))
 }
 
 fn missing(name: &str) -> Availability {
-    Availability::Unavailable(format!("找不到 {name}（需要 bubblewrap 與 socat）"))
+    Availability::Unavailable(format!("找不到 {name}（需要 bubblewrap）"))
 }
 
 fn probe() -> Availability {
@@ -68,9 +68,6 @@ fn probe() -> Availability {
         return Availability::Unavailable("這個平台尚未支援".to_string());
     }
     let Some(bwrap) = find_program("bwrap") else { return missing("bwrap") };
-    if find_program("socat").is_none() {
-        return missing("socat");
-    }
     if try_run(&bwrap, &[DISABLE_USERNS]).is_ok() {
         return Availability::Full(bwrap);
     }

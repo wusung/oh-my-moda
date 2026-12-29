@@ -335,12 +335,11 @@ fn l4_state_that_does_not_match_the_repo_is_ignored() {
     assert!(r.exists(&format!("{WT}/gone/a.txt")));
 }
 
-/// 沙箱與產品的條件相同：`bwrap` 可用，而且找得到 `socat`。無法驗證時印出 `SKIPPED`，不代表通過。
+/// 沙箱與產品的條件相同：`bwrap` 可用（網路隔離不需要 `socat`，SA-336）。無法驗證時印出 `SKIPPED`，不代表通過。
 fn sandbox_available() -> bool {
     let args = ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-user", "--unshare-pid", "true"];
-    let bwrap = Command::new("bwrap").args(args).output().is_ok_and(|o| o.status.success());
-    let ready = bwrap && Command::new("socat").arg("-V").output().is_ok_and(|o| o.status.success());
-    assert!(ready || std::env::var_os("OMMD_TEST_REQUIRE_BWRAP").is_none(), "bwrap 或 socat 無法使用");
+    let ready = Command::new("bwrap").args(args).output().is_ok_and(|o| o.status.success());
+    assert!(ready || std::env::var_os("OMMD_TEST_REQUIRE_BWRAP").is_none(), "bwrap 無法使用");
     if !ready {
         use std::io::Write;
         let _ = writeln!(std::io::stderr(), "SKIPPED（未驗證）l4_state_is_read_only_in_the_sandbox");

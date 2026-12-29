@@ -1429,14 +1429,14 @@ v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，ommd 預設不提供自動更新
 
 > **安全警告：不要把 sandbox 當成安全邊界，也不要用它執行不信任的程式或命令。** v0.11.0 起，Linux 與 WSL2 上的檔案存取由作業系統限制，但仍有已知限制：
 >
-> - **網路**：尚未隔離，只檢查命令文字。
-> - **Unix socket**：尚未隔離。請不要讓執行 ommd 的帳號能存取 Docker 等高權限服務的 socket。
+> - **網路**：v0.12.0 起（SA-336）沙箱命令在獨立的網路命名空間內執行，只能經 ommd 的 proxy 對外連線，見下方「網路」。直接開 socket 或不讀 proxy 環境變數的程式連不到外部。
+> - **Unix socket**：v0.12.0 起預設全部擋下（含 `docker.sock`）。`network.allowAllUnixSockets: true` 會放行，放行後可以控制主機，請不要在這種設定下執行不信任的程式。
 > - **符號連結**：命令執行期間，同時執行的其他程式（例如另一個終端機中的 git 或編輯器）仍可能看到被命令換掉的符號連結。
 > - **憑證**：v0.12.0 起，沙箱內預設讀不到常見的憑證位置（SSH、AWS 等），見下方「憑證位置」一節；v0.11.x 仍讀得到，請自行加入 `denyRead`。其他位置（例如 `~/.npmrc`、`~/.netrc`、`gh` 的設定）仍可讀，請自行加入 `denyRead`。
 >
 > 需要隔離時，請在容器或虛擬機內執行 ommd。v0.10.0 以前（含）只檢查命令文字，沒有任何作業系統隔離。
 
-Linux 與 WSL2 上，啟用後模型執行的 Bash 命令（含子代理的）會在 [bubblewrap](https://github.com/containers/bubblewrap) 內執行。請先安裝 `bubblewrap`（0.8.0 以上）與 `socat`，例如 `sudo apt-get install bubblewrap socat`。macOS 與 Windows 尚未支援。
+Linux 與 WSL2 上，啟用後模型執行的 Bash 命令（含子代理的）會在 [bubblewrap](https://github.com/containers/bubblewrap) 內執行。請先安裝 `bubblewrap`（0.8.0 以上），例如 `sudo apt-get install bubblewrap`；網路隔離不需要 `socat`。macOS 與 Windows 尚未支援。
 
 `ommd sandbox` 只顯示目前的沙箱設定；設定檔有問題時，警告會印在 stderr。要啟用沙箱，請在 `settings.json` 設定：
 
@@ -1504,7 +1504,20 @@ v0.12.0 起（尚未出版），沙箱啟用時，沙箱內的命令與其子行
 
 **其他設定**
 
-- `network.allowedDomains`：允許連線的網域。命令中直接寫出未列入的網域時會被拒絕；只檢查命令文字。
+**網路（v0.12.0 起，SA-336）**
+
+- **隔離方式**：沙箱命令在獨立的網路命名空間內執行，只能經 ommd 的 proxy 連線。ommd 設定 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`（大小寫都設），`NO_PROXY` 為 `localhost,127.0.0.1,::1`。proxy 在連線時依下列順序判斷每個主機，先符合者為準：`network.deniedDomains` → `network.allowedDomains` → `strictAllowlist`／`allowManagedDomainsOnly` → bypassPermissions 放行 → 其餘拒絕。
+- **依權限模式**：`default`、`acceptEdits`、`plan`、`dontAsk`、`auto` 模式下，未列入的主機一律拒絕（互動詢問與 auto 模式分類器屬後續版本）。只有 `bypassPermissions` 會連線到未列入的主機。
+- **`network.allowedDomains`**：允許連線的網域。寫法：完整主機名稱只符合該主機；`*.example.com` 只符合子網域，不符合 apex；可加 `:port`；IPv6 寫成 `[::1]`。
+- **`network.deniedDomains`**：拒絕連線的網域，優先於允許清單。
+- **`network.strictAllowlist: true`**：只採用使用者層、managed 與 `--settings` 的值，並忽略專案層的 `allowedDomains`；bypassPermissions 也不會放寬。
+- **`network.allowManagedDomainsOnly: true`**（managed）：只承認 managed 的 `allowedDomains`。
+- **被擋下的連線**會列在工具結果中，附上主機、原因、設定鍵與建議。
+- **名稱規則**：主機名稱只接受英數字、`.`、`-`、`_`，長度不得超過 253；名稱解析到回送位址（`::ffff:127.0.0.1` 也算）時，除 localhost 類名稱與 bypassPermissions 外一律拒絕。
+- **上游 proxy**：`sandbox.network.proxy` 有設定時，連線經它連出；沒有設定時使用 ommd 的 `HTTPS_PROXY`、`HTTP_PROXY`。格式為 `host:port` 或 `http://user:pass@host:port`（帳密以 `Proxy-Authorization` 送出，`ommd sandbox` 不顯示帳密）。不支援 `https://`。設定或環境變數無法解析時命令不執行。經上游連出時只做名稱規則，無法在本機解析目標。
+- **限制**：不支援 SOCKS，`git` over ssh 不能用；不讀 proxy 環境變數的程式連不到外部。i386 的 `socketcall` 與 32 位元 ARM 的網路呼叫會被擋下，`socketpair` 也可能失敗；需要時把該命令加入 `excludedCommands`（該命令不進沙箱，沒有網路限制）。只有 x86_64 與 aarch64 套用 socket 過濾，其他架構啟動時警告一次。
+- **Unix socket**：預設全部擋下（`AF_UNIX`、`AF_VSOCK`，含 `docker.sock`）。`network.allowAllUnixSockets: true` 放行，不影響檔案寫入限制。
+- `network.allowedDomains` 的舊行為（只檢查命令文字）已移除；命令文字中出現的網址不再決定結果。
 - `excludedCommands`：在沙箱外執行的命令，仍依一般權限規則判定。
   - 沒有萬用字元時須與命令完全相同：`docker` 只符合不帶參數的 `docker`。通常應寫成 `docker *`，帶不帶參數都符合；`docker:*` 相同。`*` 可放在任何位置，區分大小寫。空字串與 `Bash(…)` 寫法不符合任何命令（D-212）。
   - 以 `&&`、`||`、`;`、`|`、`&` 或換行連接的命令，每一段都要符合某個模式。
@@ -1527,7 +1540,7 @@ ommd 啟動時會實際試跑一次 `bwrap`：
 
 | 情況 | `failIfUnavailable: false` | `true` |
 |---|---|---|
-| 缺少 `bwrap` 或 `socat`，或系統不允許建立沙箱 | 警告 `NO sandbox and NO path isolation`，在沒有沙箱的情況下執行 | 拒絕執行 |
+| 缺少 `bwrap`，或系統不允許建立沙箱 | 警告 `NO sandbox and NO path isolation`，在沒有沙箱的情況下執行 | 拒絕執行 |
 | `bwrap` 太舊，不支援 `--disable-userns` | 警告後仍隔離檔案 | 拒絕執行 |
 
 試跑成功、之後個別命令才無法建立沙箱時，該命令會失敗，不會改在沙箱外執行。

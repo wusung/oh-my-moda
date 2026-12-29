@@ -32,6 +32,80 @@ fn sandbox(managed: Option<Value>, layers: &[(&str, Value)]) -> SandboxSettings 
 }
 
 #[test]
+fn network_denied_domains_union_across_layers() {
+    let s = sandbox(None, &[("project", json!({"sandbox": {"network": {"deniedDomains": ["a.test"]}}})), ("user", json!({"sandbox": {"network": {"deniedDomains": ["b.test"]}}}))]);
+    assert_eq!(s.network.denied_domains.len(), 2, "{:?}", s.network.denied_domains);
+    assert!(s.network.denied_domains.contains(&"a.test".to_string()));
+    assert!(s.network.denied_domains.contains(&"b.test".to_string()));
+}
+
+#[test]
+fn project_strict_allowlist_is_ignored_and_project_allowed_domains_stay() {
+    // 專案層的 strictAllowlist 不生效；沒有使用者層的 true，專案層的 allowedDomains 照常。
+    let s = sandbox(None, &[("project", json!({"sandbox": {"network": {"strictAllowlist": true, "allowedDomains": ["p.test"]}}}))]);
+    assert!(!s.trusted.strict_allowlist);
+    assert_eq!(s.network.allowed_domains, vec!["p.test".to_string()]);
+}
+
+#[test]
+fn user_strict_allowlist_drops_project_allowed_domains_only() {
+    let s = sandbox(
+        None,
+        &[
+            ("project", json!({"sandbox": {"network": {"allowedDomains": ["p.test"]}}})),
+            ("user", json!({"sandbox": {"network": {"strictAllowlist": true, "allowedDomains": ["u.test"]}}})),
+        ],
+    );
+    assert!(s.trusted.strict_allowlist);
+    assert_eq!(s.network.allowed_domains, vec!["u.test".to_string()]);
+}
+
+#[test]
+fn managed_only_drops_user_and_project_allowed_domains_keeps_managed() {
+    let s = sandbox(
+        Some(json!({"sandbox": {"network": {"allowManagedDomainsOnly": true, "allowedDomains": ["m.test"]}}})),
+        &[
+            ("project", json!({"sandbox": {"network": {"allowedDomains": ["p.test"]}}})),
+            ("user", json!({"sandbox": {"network": {"allowedDomains": ["u.test"]}}})),
+        ],
+    );
+    assert!(s.trusted.managed_domains_only);
+    assert_eq!(s.network.allowed_domains, vec!["m.test".to_string()]);
+}
+
+#[test]
+fn locked_project_allow_all_unix_sockets_is_stripped() {
+    // FR-073-09 鎖定：--settings 寫 enabled: true 與 allowUnsandboxedCommands: false，專案層的 allowAllUnixSockets 無效。
+    let s = sandbox(
+        None,
+        &[
+            ("project", json!({"sandbox": {"network": {"allowAllUnixSockets": true}}})),
+            ("custom", json!({"sandbox": {"enabled": true, "allowUnsandboxedCommands": false}})),
+        ],
+    );
+    assert!(s.enabled);
+    assert!(!s.network.allow_all_unix_sockets);
+}
+
+#[test]
+fn project_strict_false_does_not_cancel_user_strict_true() {
+    let s = sandbox(
+        None,
+        &[
+            ("project", json!({"sandbox": {"network": {"strictAllowlist": false}}})),
+            ("user", json!({"sandbox": {"network": {"strictAllowlist": true}}})),
+        ],
+    );
+    assert!(s.trusted.strict_allowlist);
+}
+
+#[test]
+fn project_allow_all_unix_sockets_true_is_kept_without_lock() {
+    let s = sandbox(None, &[("project", json!({"sandbox": {"network": {"allowAllUnixSockets": true}}}))]);
+    assert!(s.network.allow_all_unix_sockets);
+}
+
+#[test]
 fn managed_false_fail_if_unavailable_overrides_user_true() {
     // L3：單一值，managed 明寫 false 必須覆寫使用者的 true。
     let s = sandbox(Some(json!({"sandbox": {"failIfUnavailable": false}})), &[("user", json!({"sandbox": {"failIfUnavailable": true}}))]);
