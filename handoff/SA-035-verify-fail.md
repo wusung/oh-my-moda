@@ -57,3 +57,9 @@
 2. 建立 loop 的區段：採 main 的 `self.new_loop(&session_id, &scratchpad).await`。原本的程式已由 SA-347 搬到 `agent/loop_setup.rs`，所以**必須把 SA-035 新增的 `loop_.tool_filter = self.tool_filter.clone();` 補到 `loop_setup.rs` 的 `new_loop`**。只保留 main 會讓代理的 `tools`／`disallowedTools` 對 MCP 工具失效，而且編譯不會報錯。
 3. 逐行比對衝突中 SA-035 一側的其餘內容，確認 `new_loop` 都有；`/compact` 也走 `new_loop`，一併確認沒有因此送出不該有的工具。
 4. 先合併 main，再做上面的 `runs` 修正。驗證另加跑 `oh-my-moda-cli sa347_` 與 `oh-my-moda-agent --lib agent::`；`sa035_` 中 MCP 工具過濾的測試必須通過。
+
+### lead 審查 `277709031`（2026-12-29）：通過
+
+module_lint OK 1203。`read_existing` 只讀不寫；`apply_cli_session_agent` 與 `/clear` 都已改用；切換到既有會話仍照常累計。`tool_filter` 已補到 `new_loop`，`mod loop_setup;`、`mod session_prompt;` 都在。新測試同時確認代理有沿用、`runs` 只加 1。
+
+單上列出的 GitHub 測試在此 head 全部通過後，直接執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-035` 更新 PR #949，不用再等審查。測試失敗需要改產品碼時，先通知 lead。
