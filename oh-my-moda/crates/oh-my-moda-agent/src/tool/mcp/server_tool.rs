@@ -42,6 +42,11 @@ impl Tool for McpServerTool {
         schema.unwrap_or_else(|| json!({"type": "object", "properties": {}}))
     }
 
+    /// `annotations.readOnlyHint`；沒有宣告或不是布林值時視為會改變內容。
+    fn read_only_hint(&self) -> bool {
+        self.tool.definition.pointer("/annotations/readOnlyHint").and_then(Value::as_bool).unwrap_or(false)
+    }
+
     async fn invoke(&self, args: Value) -> Result<Value> {
         let result = self.session.call(&self.tool.server, self.tool.original(), args).await?;
         Ok(limit_success(&self.tool.name, &self.tool.definition, result))
