@@ -121,8 +121,19 @@ async fn plan_mode_may_write_only_the_scratchpad() {
     let agent = agent(PermissionMode::Plan, &base);
     let own = gate(&agent, base.join(".moda/s1/scratchpad/n.txt")).await;
     assert!(matches!(own, ToolPermission::Allow), "{own:?}");
-    for path in ["n.txt", ".moda/s1/n.txt", ".moda/s1/scratchpad/../n.txt"] {
+    // `.moda` 是受保護路徑，plan 模式改為詢問（AC-153-13），`-p` 拒絕。
+    for path in ["n.txt"] {
         let got = gate(&agent, base.join(path)).await;
-        assert!(matches!(&got, ToolPermission::Deny(why) if why.contains("while in plan mode")), "{path}：{got:?}");
+        assert!(
+            matches!(&got, ToolPermission::Deny(why) if why.contains("while in plan mode")),
+            "{path}：{got:?}"
+        );
+    }
+    for path in [".moda/s1/n.txt", ".moda/s1/scratchpad/../n.txt"] {
+        let got = gate(&agent, base.join(path)).await;
+        assert!(
+            matches!(&got, ToolPermission::NeedsPrompt(why, _) if why.contains("writes to protected path")),
+            "{path}：{got:?}"
+        );
     }
 }
