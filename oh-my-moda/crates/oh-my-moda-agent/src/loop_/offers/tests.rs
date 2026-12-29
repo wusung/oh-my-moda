@@ -274,3 +274,10 @@ fn auto_offer_needs_a_judgeable_shown_command() {
     assert!(!consistent_with(offered.clone(), "bash", &json!({"command": "touch pwn"}), None).auto);
     assert!(consistent_with(offered, "bash", &json!({"command": "mytool x"}), None).auto);
 }
+
+#[test]
+fn bash_option_text_lists_every_rule_without_bash_wrapper() {
+    // 裁決：選項文字列出全部規則，去掉 `Bash(` 與 `)`
+    let rules = vec!["Bash(cd /opt/data)".to_string(), "Bash(mytool x *)".to_string()];
+    assert_eq!(super::bash_label(&rules), "Yes, and don't ask again for: cd /opt/data, mytool x *");
+}
