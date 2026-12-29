@@ -52,6 +52,8 @@ pub struct Place<'a> {
     pub changed: bool,
     /// `blockReadsOutsideWorkingDirectories` 生效（REQ-172）：repo 根目錄不在工作目錄內時，整個 repo 的範圍不唯讀。
     pub block_reads: bool,
+    /// 在 macOS 上執行：同名程式的選項不同，用另一份命令清單（D-272）。
+    pub macos: bool,
 }
 
 /// `command` 是否確定只讀取工作目錄內的檔案；不執行任何命令。
@@ -117,6 +119,7 @@ pub fn check(command: &str, permissions: &PermissionsSettings, cwd: &Path, chang
         unclear_rules: has_unclear_read_rule(permissions),
         changed,
         block_reads: crate::block::reads_blocked(),
+        macos: cfg!(target_os = "macos"),
     };
     judge(command, &place)
 }
@@ -134,7 +137,7 @@ fn check_stage(stage: &Stage, piped: bool, scope: &Scope) -> Checked<Option<file
     if name == "cd" && builtin {
         return special::cd(args, scope).map(Some);
     }
-    let row = commands::find(&name).ok_or_else(|| format!("{name} is not a known read-only command"))?;
+    let row = commands::find(&name, scope.place.macos).ok_or_else(|| format!("{name} is not a known read-only command"))?;
     if !(builtin && row.builtin) {
         scope.outside(&name)?;
     }
@@ -149,6 +152,9 @@ fn check_stage(stage: &Stage, piped: bool, scope: &Scope) -> Checked<Option<file
         builtins::check(&name, args)?;
     }
     check_wild(row, args, scope)?;
+    if let (true, Args::Files(spec) | Args::Search(spec)) = (scope.place.macos, &row.args) {
+        commands::macos::check_order(&name, args, spec)?;
+    }
     match &row.args {
         Args::Free => Ok(()),
         Args::Files(spec) => {
