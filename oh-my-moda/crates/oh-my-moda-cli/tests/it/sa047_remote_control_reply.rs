@@ -360,17 +360,17 @@ fn slash_commands_cannot_execute_or_change_the_host() {
 #[test]
 fn remote_context_does_not_read_local_sessions() {
     let f = Fixture::start();
-    let local = |prompt: &str| {
-        let mut cmd = ommd(&f.dir);
-        cmd.args(["-p", prompt]).env("OMMD_BASE_URL", &f.url).env("OMMD_AUTH_TOKEN", "sa047-fake-token");
-        assert_cmd::Command::from_std(cmd).timeout(WAIT).output().unwrap()
-    };
-    assert_eq!(local("LOCAL-SECRET").status.code(), Some(0));
     let sessions = f.dir.path().join("home/.moda/sessions");
-    let saved = std::fs::read_dir(&sessions).unwrap().flatten().any(|e| {
-        std::fs::read_to_string(e.path()).is_ok_and(|text| text.contains("LOCAL-SECRET"))
-    });
-    assert!(saved, "對照：本機會話紀錄含這段文字");
+    std::fs::create_dir_all(&sessions).unwrap();
+    let id = "11111111-1111-4111-8111-111111111111";
+    let record = json!({"id": id, "created_unix": 1, "last_used_unix": 1, "runs": 1, "name": null});
+    std::fs::write(sessions.join(format!("{id}.json")), record.to_string()).unwrap();
+    let entry = json!({"type": "user", "text": "LOCAL-SECRET"}).to_string();
+    std::fs::write(sessions.join(format!("{id}.messages.jsonl")), entry + "\n").unwrap();
+    let mut local = ommd(&f.dir);
+    local.args(["context", "all"]);
+    let local = assert_cmd::Command::from_std(local).timeout(WAIT).output().unwrap();
+    assert!(text(&local.stdout).contains("• 對話歷史: "), "對照：本機讀得到這份會話：{local:?}");
     let sent = f.prompts_received();
     for input in ["/context", "/context all"] {
         let out = f.print(input);
