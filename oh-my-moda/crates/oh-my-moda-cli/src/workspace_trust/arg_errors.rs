@@ -61,4 +61,26 @@ pub(crate) fn check_session_options(args: &Args) {
     if args.teleport.is_some() && args.no_session_persistence {
         fail("--teleport 需要會話持久化（未設 --no-session-persistence）");
     }
+    check_from_pr(args);
+}
+
+/// REQ-040：`--from-pr` 的格式、與持久化及其他會話選項的互斥（結束碼 2）。
+fn check_from_pr(args: &Args) {
+    let Some(raw) = args.from_pr.as_deref() else { return };
+    if SessionStore::normalize_pr(raw).is_err() {
+        fail(format!("invalid PR identifier '{raw}' (expected a PR number like 123, or a URL like https://github.com/<owner>/<repo>/pull/123)"));
+    }
+    if args.no_session_persistence {
+        fail("--from-pr requires session persistence (--no-session-persistence is set)");
+    }
+    let conflicts = [
+        (args.resume.is_some(), "--resume"),
+        (args.continue_session, "--continue"),
+        (args.session_id.is_some(), "--session-id"),
+        (args.cloud.is_some(), "--cloud"),
+        (args.teleport.is_some(), "--teleport"),
+    ];
+    if let Some((_, flag)) = conflicts.iter().find(|(given, _)| *given) {
+        fail(format!("--from-pr and {flag} cannot be used together"));
+    }
 }

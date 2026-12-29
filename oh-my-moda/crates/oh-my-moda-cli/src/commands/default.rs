@@ -8,6 +8,7 @@ use std::sync::Arc;
 use serde_json::Value;
 
 mod print_code_review;
+mod print_compact;
 mod print_debug;
 mod print_failure;
 mod print_output_style;
@@ -28,7 +29,7 @@ fn configure_agent_forwarding(print_agent: &mut Agent, forward: bool) {
 }
 
 #[derive(Default)]
-struct PrintStats {
+pub(super) struct PrintStats {
     num_turns: u64,
     input_tokens: u64,
     output_tokens: u64,
@@ -116,9 +117,6 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
     }
     if args.startup_download {
         startup::run_startup_download().await;
-    } else if args.from_pr.is_some() {
-        // Handle --from-pr
-        handle_from_pr(&args).await;
     } else if args.ide {
         // Handle --ide
         if args.print {
@@ -243,6 +241,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         };
         let review_output = print_code_review::Output { format: output_format, session_id: &session_id_out, schema: schema.as_ref(), make_result: &make_result };
         print_code_review::handle(&prompt_text, args.disable_slash_commands, &print_agent, review_output).await; // D-138
+        print_compact::handle(&prompt_text, args.disable_slash_commands, &print_agent, output_format, &session_id_out, &stats, &make_result).await; // REQ-310 FR-310-03
         match oh_my_moda_cli::turn_interrupt::run_agent_turn(&print_agent, vec![prompt_text], true, oh_my_moda_cli::turn_interrupt::session_key(active_session), false).await {
             Ok(answer) => {
                 oh_my_moda_cli::json_schema::validate_output(schema.as_ref(), &answer);
@@ -281,9 +280,8 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
             let trimmed = joined.trim();
             if trimmed.is_empty() { None } else { Some(trimmed.to_string()) }
         };
-        if initial_prompt.is_none() && !args.interactive && !io::stdin().is_terminal() {
-            eprintln!("ommd: no prompt given and stdin is not a terminal; run ommd in a terminal for interactive mode, or use --print \"<prompt>\" for non-interactive output");
-            std::process::exit(2);
+        if initial_prompt.is_none() && idle_or_exit(&args) {
+            return;
         }
         // Interactive mode with slash-command support (REQ-003/REQ-007).
         // Only touch the session store when --name is given (REQ-056):
@@ -300,6 +298,18 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         interactive_loop(args, downloaded_plugin, mcp_config, strict_mcp_config, initial_prompt, active_session, is_teleport).await;
         tasks::stop_all().await; // SA-191：互動離開停止背景任務
     }
+}
+
+/// 沒有 prompt 且無法互動時：背景工作階段回傳 true（空閒，FR-036-07），其他情況報錯並結束。
+fn idle_or_exit(args: &Args) -> bool {
+    if args.interactive || io::stdin().is_terminal() {
+        return false;
+    }
+    if args.background {
+        return true;
+    }
+    eprintln!("ommd: no prompt given and stdin is not a terminal; run ommd in a terminal for interactive mode, or use --print \"<prompt>\" for non-interactive output");
+    std::process::exit(2);
 }
 
 /// D-101：`-p`/`--print`（含 stream-json）亦載入 `--plugin-dir`/`--plugin-url`
@@ -422,7 +432,7 @@ fn resume_without_prompt(args: &mut Args, resolved_session: Option<Uuid>) {
     let resuming = args.continue_session || matches!(args.resume, Some(Some(_)));
     let Some(id) = resolved_session else { return };
     let other_mode = args.print || args.run || args.interactive || args.ide || args.replay_user_messages
-        || args.from_pr.is_some() || args.startup_download || args.vscode_insiders;
+        || args.startup_download || args.vscode_insiders;
     if !resuming || other_mode || !args.prompt.join(" ").trim().is_empty() || io::stdin().is_terminal() {
         return;
     }

@@ -17,7 +17,10 @@ pub use policy::{CertPolicyError, CertRole, Violation};
 pub use proxy_guard::{
     InvalidProxy, STARTUP_PROXY_VARS, describe_error, invalid_proxy, invalid_startup_proxy, request_error,
 };
-pub use redirect::{RedirectRefused, model_client, model_client_builder, redirect_refused};
+pub use redirect::{
+    McpRedirectRefused, RedirectRefused, mcp_client_builder, mcp_redirect_refused, model_client, model_client_builder,
+    redirect_refused,
+};
 
 use std::sync::{Arc, OnceLock};
 

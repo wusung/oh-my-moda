@@ -10,6 +10,7 @@ fn fs_settings(allow_write: Vec<&str>, deny_write: Vec<&str>, deny_read: Vec<&st
         allow_write: allow_write.into_iter().map(|s| s.to_string()).collect(),
         deny_write: deny_write.into_iter().map(|s| s.to_string()).collect(),
         deny_read: deny_read.into_iter().map(|s| s.to_string()).collect(),
+        ..Default::default()
     }
 }
 
@@ -31,6 +32,7 @@ fn full_settings() -> SandboxSettings {
         certificate_masking: SandboxCertificateMasking {
             paths: vec![std::path::PathBuf::from("~/.aws/credentials")],
         },
+        ..Default::default()
     }
 }
 
@@ -75,6 +77,7 @@ fn is_write_allowed_defaults_and_overrides() {
         allow_write: vec!["/home/user/secrets".to_string()],
         deny_write: vec!["/home/user/secrets".to_string()],
         deny_read: vec![],
+        ..Default::default()
     };
     assert!(!is_write_allowed("/home/user/secrets/key", cwd, tmp, &deny_also_allow));
     // 其他路徑拒絕。
@@ -97,6 +100,7 @@ fn is_read_allowed_defaults_and_deny() {
         allow_write: vec![],
         deny_write: vec![],
         deny_read: vec![],
+        ..Default::default()
     };
     assert!(is_read_allowed("/etc/passwd", &open));
 }

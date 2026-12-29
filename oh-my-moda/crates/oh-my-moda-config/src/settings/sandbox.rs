@@ -18,7 +18,7 @@ mod excluded;
 pub use excluded::is_command_excluded;
 
 /// 值必須是 JSON 物件的內層區段（D-141）。
-const OBJECT_SECTIONS: [&str; 3] = ["filesystem", "network", "certificateMasking"];
+const OBJECT_SECTIONS: [&str; 4] = ["filesystem", "network", "certificateMasking", "credentials"];
 
 /// (棄用的蛇形鍵名, 正式鍵名)（D-142）。
 const LEGACY_KEYS: [(&str, &str); 4] = [
@@ -52,6 +52,12 @@ pub struct SandboxSettings {
     /// 憑證遮罩（每會話 sentinel 佔位符，白名單網域代換為真值）。
     #[serde(rename = "certificateMasking", alias = "certificate_masking", default)]
     pub certificate_masking: SandboxCertificateMasking,
+    /// 預設憑證位置的隱藏設定（FR-073-18）。
+    #[serde(default)]
+    pub credentials: SandboxCredentials,
+    /// 可信任來源的重新開放清單（SA-340）。不由設定檔反序列化；由合併流程另外填入。
+    #[serde(skip)]
+    pub trusted: SandboxTrusted,
 }
 
 /// `sandbox.filesystem`：檔案系統寫入／讀取限制。
@@ -66,6 +72,58 @@ pub struct SandboxFilesystem {
     /// 禁止讀取的路徑前綴（denyRead）。一律檢查命令文字；沙箱啟用時另由作業系統遮住。
     #[serde(rename = "denyRead", default)]
     pub deny_read: Vec<String>,
+    /// 在 denyRead 範圍內重新開放讀取（allowRead，SA-340；專案層可用，FR-073-09 鎖定時忽略）。
+    #[serde(rename = "allowRead", default)]
+    pub allow_read: Vec<String>,
+}
+
+/// `sandbox.credentials.preset` 的值（FR-073-18）。
+/// 反序列化永不失敗：非 `standard`／`none` 的任何值為 `Invalid`，以 `Standard` 處理，
+/// 不讓整段 `sandbox` 因此退回預設（那會把沙箱整個關掉）。警告由使用端負責，且不回顯內容。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CredentialsPreset {
+    /// 預設：隱藏 FR-073-18 清單。
+    Standard,
+    /// `"none"`：全部開放（使用者自己的 denyRead 不受影響）。
+    Off,
+    /// 無效值：視為 `Standard`。
+    Invalid,
+}
+
+impl CredentialsPreset {
+    pub fn from_value(v: &Value) -> Self {
+        match v.as_str() {
+            Some("standard") => Self::Standard,
+            Some("none") => Self::Off,
+            _ => Self::Invalid,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for CredentialsPreset {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(Self::from_value(&Value::deserialize(d)?))
+    }
+}
+
+/// `sandbox.credentials`：預設隱藏的憑證位置（FR-073-18）。
+#[derive(Debug, Deserialize, Clone, Default, PartialEq)]
+pub struct SandboxCredentials {
+    /// `standard`（預設）或 `none`。專案層的值一律忽略。
+    #[serde(default)]
+    pub preset: Option<CredentialsPreset>,
+}
+
+/// 只由使用者層、`--settings` 與 managed 寫入的信任清單（FR-073-18）。
+/// 專案層的同名鍵不進入此結構，因此不能用來重新開放憑證位置。
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SandboxTrusted {
+    /// 可信任來源的 `filesystem.allowRead`（各層聯集）。
+    pub allow_read: Vec<String>,
+    /// 可信任來源的 `filesystem.allowWrite`（各層聯集）。
+    pub allow_write: Vec<String>,
+    /// 可信任來源的 `credentials.preset`（managed 優先）。
+    pub preset: Option<CredentialsPreset>,
 }
 
 /// `sandbox.network`：網路限制。
@@ -97,6 +155,8 @@ impl Default for SandboxSettings {
             fail_if_unavailable: false,
             allow_unsandboxed_commands: false,
             certificate_masking: Default::default(),
+            credentials: Default::default(),
+            trusted: Default::default(),
         }
     }
 }

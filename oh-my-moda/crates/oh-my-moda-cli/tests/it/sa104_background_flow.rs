@@ -6,6 +6,10 @@
 //! Every test uses its own HOME / session dirs; the model endpoint is a local
 //! mock (echo, or a listener that never answers to keep a session running).
 //! Error paths (unknown id, empty store) are in `tests/agents.rs`.
+//!
+//! D-118：`--bg` 與 `-p` 衝突（結束碼 1），所有建立路徑改用 `--bg "<prompt>"`。
+//! 啟動輸出為 CC 格式印在 stdout（`backgrounded · <short ID>`），背景行程
+//! 不佔用呼叫端 stdout；ID 與管理命令皆在 stdout。
 
 use std::net::TcpListener;
 use std::path::PathBuf;
@@ -59,9 +63,9 @@ impl Env {
         assert_cmd::Command::from_std(cmd).timeout(Duration::from_secs(60)).output().unwrap()
     }
 
-    /// Start `ommd --bg -p <prompt>` detached (stdout not captured) and return the record.
+    /// Start `ommd --bg <prompt>` detached (stdio not captured) and return the record.
     fn start_detached(&self, prompt: &str) -> serde_json::Value {
-        let mut child = self.cmd().args(["--bg", "-p", prompt]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+        let mut child = self.cmd().args(["--bg", prompt]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
         let start = Instant::now();
         let status = loop {
             if let Some(status) = child.try_wait().unwrap() {
@@ -119,13 +123,14 @@ fn text(out: &Output) -> (String, String) {
 #[test]
 fn bg_session_records_output_and_attach_resumes() {
     let env = Env::echo();
-    let out = env.run(&["--bg", "-p", "hello-from-bg"]);
+    let out = env.run(&["--bg", "hello-from-bg"]);
     let (stdout, stderr) = text(&out);
     assert!(out.status.success(), "stderr: {stderr}");
-    assert!(stdout.contains("Background mode started") && stdout.contains("hello-from-bg"), "{stdout}");
+    // CC 格式：stdout 第一行是 `backgrounded · <short ID>`；不含 "Background mode started"。
+    assert!(stdout.contains("backgrounded · "), "{stdout}");
+    assert!(!stdout.contains("Background mode started"), "{stdout}");
     let rec = wait_for(|| env.only_record().filter(|r| r["exit_code"].is_i64()));
     let short = rec["short_id"].as_str().unwrap().to_string();
-    assert!(stderr.contains(&short), "short id printed: {stderr}");
     assert_eq!(rec["exit_code"], 0);
 
     let (stdout, _) = text(&env.run(&["agents"]));

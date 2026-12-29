@@ -21,7 +21,7 @@ impl Dirs {
     fn policy_with(&self, fs: &SandboxFilesystem, shell: Option<&Path>) -> Policy {
         let (cwd, home, tmp) = (self.at("home/w"), self.at("home"), self.at("tmp"));
         let context = Context { cwd: &cwd, home: Some(&home), tmp: Some(&tmp), additional: &[], other_settings: &[], shell, session: &self.1, links: &Expected::default(), registry: None, loading: false };
-        Policy::new(fs, &context).unwrap()
+        Policy::new(fs, &context, &Credentials::default()).unwrap()
     }
 }
 
@@ -61,7 +61,7 @@ fn defaults_and_allow_write() {
 #[test]
 fn deny_beats_allow() {
     let d = Dirs::new(&["home/w", "home/a/in", "home/b", "tmp"]);
-    let fs = SandboxFilesystem { allow_write: list(&["~/a/in", "~/b"]), deny_write: list(&["~/a"]), deny_read: list(&["~/b"]) };
+    let fs = SandboxFilesystem { allow_write: list(&["~/a/in", "~/b"]), deny_write: list(&["~/a"]), deny_read: list(&["~/b"]), ..Default::default() };
     let policy = d.policy(&fs);
     assert_eq!(policy.writable, [d.at("home/w"), d.at("tmp")]);
     assert_eq!(policy.hidden, [d.at("home/b")]);
@@ -120,7 +120,94 @@ fn symlink_loops_are_errors() {
     std::os::unix::fs::symlink("loop", d.at("home/w/loop")).unwrap();
     let cwd = d.at("home/w");
     let context = Context { cwd: &cwd, home: None, tmp: None, additional: &[], other_settings: &[], shell: None, session: &d.1, links: &Expected::default(), registry: None, loading: false };
-    let deny = |fs| Policy::new(&fs, &context).unwrap_err().to_string();
+    let deny = |fs| Policy::new(&fs, &context, &Credentials::default()).unwrap_err().to_string();
     assert!(deny(SandboxFilesystem { deny_write: list(&["loop"]), ..Default::default() }).contains("命令未執行"));
     assert!(deny(SandboxFilesystem { deny_read: list(&["loop"]), ..Default::default() }).contains("命令未執行"));
+}
+
+// ---- FR-073-18：憑證位置接入（SA-340）----
+
+fn cred_policy(d: &Dirs, fs: &SandboxFilesystem, cred: &Credentials) -> Policy {
+    let (cwd, home, tmp) = (d.at("home/w"), d.at("home"), d.at("tmp"));
+    let context = Context { cwd: &cwd, home: Some(&home), tmp: Some(&tmp), additional: &[], other_settings: &[], shell: None, session: &d.1, links: &Expected::default(), registry: None, loading: false };
+    Policy::new(fs, &context, cred).unwrap()
+}
+
+fn reopen_of(d: &Dirs, rel: &str) -> super::super::credentials::Reopen {
+    super::super::credentials::Reopen { location: d.at("home/.aws"), path: d.at(rel) }
+}
+
+#[test]
+fn credential_location_is_hidden_and_trusted_reopen_of_existing_file_is_visible() {
+    let d = Dirs::new(&["home/w", "home/.aws", "tmp"]);
+    std::fs::write(d.at("home/.aws/config"), "fake").unwrap();
+    let cred = Credentials { locations: vec![d.at("home/.aws")], reopened: vec![reopen_of(&d, "home/.aws/config")], ..Default::default() };
+    let policy = cred_policy(&d, &SandboxFilesystem::default(), &cred);
+    assert!(policy.hidden.contains(&d.at("home/.aws")));
+    assert!(policy.visible.contains(&d.at("home/.aws/config")));
+}
+
+#[test]
+fn missing_trusted_reopen_target_does_not_break_the_sandbox() {
+    // 不存在的檔案不掛載（否則所有命令都會失敗）。
+    let d = Dirs::new(&["home/w", "home/.aws", "tmp"]);
+    let cred = Credentials { locations: vec![d.at("home/.aws")], reopened: vec![reopen_of(&d, "home/.aws/credentials")], ..Default::default() };
+    let policy = cred_policy(&d, &SandboxFilesystem::default(), &cred);
+    assert!(!policy.visible.contains(&d.at("home/.aws/credentials")));
+    assert!(policy.hidden.contains(&d.at("home/.aws")));
+}
+
+#[test]
+fn whole_trusted_location_is_not_hidden() {
+    // allowRead 指到整個憑證位置：不再隱藏，改為唯讀可見。
+    let d = Dirs::new(&["home/w", "home/.aws", "tmp"]);
+    let cred = Credentials { locations: vec![d.at("home/.aws")], reopened: vec![reopen_of(&d, "home/.aws")], ..Default::default() };
+    let policy = cred_policy(&d, &SandboxFilesystem::default(), &cred);
+    assert!(!policy.hidden.contains(&d.at("home/.aws")));
+    assert!(policy.visible.contains(&d.at("home/.aws")));
+}
+
+#[test]
+fn user_deny_read_on_same_path_keeps_trusted_reopen_hidden() {
+    let d = Dirs::new(&["home/w", "home/.aws", "tmp"]);
+    std::fs::write(d.at("home/.aws/config"), "fake").unwrap();
+    let fs = SandboxFilesystem { deny_read: vec![d.at("home/.aws/config").to_string_lossy().into_owned()], ..Default::default() };
+    let cred = Credentials { locations: vec![d.at("home/.aws")], reopened: vec![reopen_of(&d, "home/.aws/config")], ..Default::default() };
+    let policy = cred_policy(&d, &fs, &cred);
+    assert!(!policy.visible.contains(&d.at("home/.aws/config")));
+}
+
+#[test]
+fn project_write_inside_credentials_is_removed_but_trusted_write_stays() {
+    let d = Dirs::new(&["home/w", "home/.aws", "tmp"]);
+    let fs = SandboxFilesystem { allow_write: vec![d.at("home/.aws").to_string_lossy().into_owned()], ..Default::default() };
+    let project = Credentials { locations: vec![d.at("home/.aws")], ..Default::default() };
+    assert!(!cred_policy(&d, &fs, &project).writable.contains(&d.at("home/.aws")));
+    let trusted = Credentials { locations: vec![d.at("home/.aws")], writable: vec![reopen_of(&d, "home/.aws")], reopened: vec![reopen_of(&d, "home/.aws")], ..Default::default() };
+    assert!(cred_policy(&d, &fs, &trusted).writable.contains(&d.at("home/.aws")));
+}
+
+#[test]
+fn general_allow_on_writable_workdir_does_not_make_it_read_only() {
+    // denyRead ~ 加 allowRead 工作目錄：工作目錄本來就可讀寫，不得被唯讀蓋過。
+    let d = Dirs::new(&["home/w", "tmp"]);
+    let cwd = d.at("home/w");
+    let fs = SandboxFilesystem { deny_read: vec![d.at("home").to_string_lossy().into_owned()], ..Default::default() };
+    let cred = Credentials { general: vec![super::super::credentials::General { trusted: false, path: cwd.clone() }], ..Default::default() };
+    let policy = cred_policy(&d, &fs, &cred);
+    assert!(policy.writable.contains(&cwd));
+    assert!(!policy.visible.contains(&cwd));
+}
+
+#[test]
+fn general_allow_deeper_than_deny_inside_workdir_is_read_only_visible() {
+    // 工作目錄內 denyRead ./secret、allowRead ./secret/a：a 可見（唯讀），secret 其餘仍隱藏。
+    let d = Dirs::new(&["home/w/secret", "tmp"]);
+    std::fs::write(d.at("home/w/secret/a"), "A").unwrap();
+    let fs = SandboxFilesystem { deny_read: vec![d.at("home/w/secret").to_string_lossy().into_owned()], ..Default::default() };
+    let a = d.at("home/w/secret/a");
+    let cred = Credentials { general: vec![super::super::credentials::General { trusted: false, path: a.clone() }], ..Default::default() };
+    let policy = cred_policy(&d, &fs, &cred);
+    assert!(policy.visible.contains(&a));
+    assert!(policy.hidden.contains(&d.at("home/w/secret")));
 }

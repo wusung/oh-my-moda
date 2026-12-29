@@ -28,7 +28,7 @@ def cmd(c, *a, t=25):
 
 def bg(c, prompt):
     rc, out = cmd(c, "--bg", prompt)
-    m = re.search(r"^([0-9a-f]{8})$", out, re.M)
+    m = re.search(r"backgrounded · ([0-9a-f]{8})", out)
     return m[1] if rc == 0 and m else None
 
 

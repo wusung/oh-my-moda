@@ -189,13 +189,6 @@ impl SkillManager {
                 // Just show the config
                 Ok(Some(format!("{:#?}", agent.settings)))
             }
-            "/compact" => match &agent.history_recorder {
-                Some(rec) => {
-                    rec.compact_history();
-                    Ok(Some("對話歷史已壓縮（/compact）。".to_string()))
-                }
-                None => Ok(Some("尚無會話紀錄可壓縮。".to_string())),
-            },
             "/context" => match &agent.history_recorder {
                 Some(rec) => Ok(Some(crate::context_command::context_output(rec.snapshot(), parts.get(1) == Some(&"all")))),
                 None => crate::context_command::handle_context_command(parts.get(1) == Some(&"all")).await,
@@ -639,6 +632,7 @@ impl SkillManager {
         help.push_str("  /cost - 顯示 session 預估花費（與 /usage 相同，REQ-081）\n");
         help.push_str("  /debug - Show debug mode status, category filter and output (REQ-016)\n");
         help.push_str("  /goal [<condition>|clear] - Set/show/clear a session completion-condition loop (REQ-091)\n");
+        help.push_str("  /compact [instructions] - Free up context by summarizing the conversation so far\n");
         help.push_str("  /run <command> - Execute a bash command\n");
         help.push_str("  /config - Show current configuration\n");
         help.push_str("  /config sessionRecap [on|off] - Show or toggle automatic session recap (REQ-092)\n");

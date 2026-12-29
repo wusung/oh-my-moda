@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const LIMIT: Duration = Duration::from_secs(60);
-pub const STARTED: &str = "Background mode started";
+pub const STARTED: &str = "backgrounded ·";
 
 #[derive(Default)]
 struct Script {
@@ -100,7 +100,7 @@ impl Bg {
     }
 
     #[track_caller]
-    fn finish(&self, id: &str) -> Finished {
+    pub fn finish(&self, id: &str) -> Finished {
         let deadline = Instant::now() + LIMIT;
         let record = loop {
             let record = self.record(id);
