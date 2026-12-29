@@ -28,7 +28,7 @@ pub(crate) enum Answer {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Offers {
     /// 寫入工作目錄內、不受保護的路徑：提供切換 accept edits。
-    pub accept_edits: bool,
+    pub accept_edits: Option<PathBuf>,
     /// 讀取工作目錄外的目錄：提供本次會話允許讀取。
     pub read_dir: Option<PathBuf>,
     /// 存規則的選項：選項文字與要存的規則，由同一處產生（FR-316-12，畫面與存檔不會不一致）。
@@ -54,7 +54,7 @@ impl Dialog {
     pub fn new(request: &Request, offers: &Offers) -> Self {
         let (title, question) = heading(request);
         let mut choices: Vec<(String, Answer)> = vec![("Yes".to_string(), Answer::Yes)];
-        if offers.accept_edits {
+        if offers.accept_edits.is_some() {
             choices.push(("Yes, and switch to accept edits for this session (shift+tab)".to_string(), Answer::AcceptEdits));
         }
         if let Some(dir) = &offers.read_dir {

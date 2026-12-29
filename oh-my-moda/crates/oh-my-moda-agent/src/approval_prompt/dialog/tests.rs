@@ -74,7 +74,7 @@ fn second_option_follows_the_offer_and_no_stays_last() {
     let args = json!({"path": "/tmp/x.txt", "content": "x"});
     let change = FileChange::read("write", &args);
     let request = Request { tool: "write", args: &args, about: "", reason: "why", change: change.as_ref() };
-    let accept = Offers { accept_edits: true, ..Offers::default() };
+    let accept = Offers { accept_edits: Some(PathBuf::from("/tmp/x.txt")), ..Offers::default() };
     let dialog = Dialog::new(&request, &accept);
     assert_eq!(dialog.menu.options, ["Yes", "Yes, and switch to accept edits for this session (shift+tab)", "No"]);
     assert_eq!(dialog.menu.back_tab, Some(1));

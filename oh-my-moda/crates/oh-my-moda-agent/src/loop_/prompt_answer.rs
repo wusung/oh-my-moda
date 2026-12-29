@@ -184,7 +184,8 @@ impl AgenticLoop {
         let about = self.tools.get(&call.name).map(|t| t.description()).unwrap_or_default();
         let request = Request { tool: &call.name, args: &args, about: &about, reason, change: change.as_ref() };
         // 第 2 項的規則必須與畫面上的參數一致（c-2a 審查第 5 點）。
-        let offers = super::offers::consistent_with(offers.clone(), &call.name, &args);
+        let shown_target = self.file_target(&call.name, &args);
+        let offers = super::offers::consistent_with(offers.clone(), &call.name, &args, shown_target.as_ref());
         terminal_prompt::ask(label, &request, &offers).await
     }
 

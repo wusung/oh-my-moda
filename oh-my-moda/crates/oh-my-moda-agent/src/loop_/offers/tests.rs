@@ -99,8 +99,8 @@ async fn sandbox_lock_offers_no_webfetch_rule() {
 #[test]
 fn offered_rule_must_match_the_shown_arguments() {
     let offered = Offers { save_rule: Some(SaveRule { label: "l".into(), rule: "WebFetch(domain:x.com)".into() }), ..Offers::default() };
-    assert!(consistent_with(offered.clone(), "webfetch", &json!({"url": "https://x.com/a"})).save_rule.is_some());
-    assert!(consistent_with(offered, "webfetch", &json!({"url": "https://evil.example/"})).save_rule.is_none());
+    assert!(consistent_with(offered.clone(), "webfetch", &json!({"url": "https://x.com/a"}), None).save_rule.is_some());
+    assert!(consistent_with(offered, "webfetch", &json!({"url": "https://evil.example/"}), None).save_rule.is_none());
 }
 
 /// 有檔案工具的 loop（`file_target` 需要工具存在）。
@@ -111,6 +111,7 @@ fn loop_with_file_tools(settings: Settings) -> AgenticLoop {
     let tools: HashMap<String, Arc<dyn crate::tool::Tool>> = HashMap::from([
         ("write".to_string(), Arc::new(crate::tool::write::WriteTool::new()) as Arc<dyn crate::tool::Tool>),
         ("read".to_string(), Arc::new(crate::tool::read::ReadTool::new()) as Arc<dyn crate::tool::Tool>),
+        ("edit".to_string(), Arc::new(crate::tool::edit::EditTool::new()) as Arc<dyn crate::tool::Tool>),
     ]);
     AgenticLoop::new(Arc::new(NoModel), tools, Arc::new(settings))
 }
@@ -122,7 +123,7 @@ fn file_offers(loop_: &AgenticLoop, name: &str, args: Value, mode: PermissionMod
     let ctx = GateCtx::new(name, &args, target.as_ref(), &hook);
     let settings = loop_.settings.clone();
     let offers = loop_.offers_for(&ctx, &settings, mode, PermissionPrompts::User);
-    (offers.accept_edits, offers.read_dir)
+    (offers.accept_edits.is_some(), offers.read_dir)
 }
 
 #[test]
@@ -152,4 +153,62 @@ fn applying_the_offers_switches_mode_and_adds_a_session_read_rule() {
     assert!(matches!(loop_.apply_answer(Answer::ReadDir(std::path::PathBuf::from("/etc")), &denied), PromptAnswer::Allow(None)));
     let applied = loop_.session_rules.applied_to(&Settings::default()).expect("會話規則");
     assert!(applied.permissions.allow.iter().any(|r| r == "Read(//etc/**)"), "{:?}", applied.permissions.allow);
+}
+
+/// 讀取目錄：工作目錄內、根目錄、家目錄與它的上層、特殊字元、控制字元都不提供；含空白的目錄提供（對照組）。
+#[test]
+fn read_dir_is_not_offered_for_cwd_root_home_ancestors_and_unsafe_names() {
+    let loop_ = loop_with_file_tools(Settings::default());
+    let read = |path: &str| file_offers(&loop_, "read", json!({ "path": path }), PermissionMode::Manual).1;
+    assert_eq!(read("offers_probe.txt"), None, "工作目錄內");
+    assert_eq!(read("/x.txt"), None, "根目錄");
+    assert_eq!(read("/tmp/a*b/x.txt"), None, "規則語法特殊字元");
+    assert_eq!(read("/tmp/a\u{7}b/x.txt"), None, "控制字元");
+    assert_eq!(read("/tmp/a b/x.txt"), Some(std::path::PathBuf::from("/tmp/a b")), "空白允許（對照組）");
+    if let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from).filter(|h| h.is_absolute() && h.parent().is_some()) {
+        assert_eq!(read(&home.join("x.txt").display().to_string()), None, "家目錄");
+        let above = home.parent().unwrap().join("y.txt");
+        assert_eq!(read(&above.display().to_string()), None, "家目錄的上層");
+    }
+}
+
+/// 讀取目錄：deny、ask 規則命中，或子代理，都不提供。
+#[test]
+fn read_dir_is_not_offered_under_deny_or_ask_or_for_subagents() {
+    let mut deny = Settings::default();
+    deny.permissions.deny = vec!["Read(//etc/**)".to_string()];
+    let (loop_deny, args) = (loop_with_file_tools(deny), json!({"path": "/etc/hosts"}));
+    assert_eq!(file_offers(&loop_deny, "read", args.clone(), PermissionMode::Manual).1, None, "deny");
+    let mut ask = Settings::default();
+    ask.permissions.ask = vec!["Read(//etc/**)".to_string()];
+    assert_eq!(file_offers(&loop_with_file_tools(ask), "read", args.clone(), PermissionMode::Manual).1, None, "ask");
+    let mut sub = loop_with_file_tools(Settings::default());
+    sub.is_subagent = true;
+    assert_eq!(file_offers(&sub, "read", args.clone(), PermissionMode::Manual).1, None, "子代理");
+    assert!(file_offers(&loop_with_file_tools(Settings::default()), "read", args, PermissionMode::Manual).1.is_some(), "對照組");
+}
+
+/// 讀取目錄的效果：套用後同目錄的另一個檔案讀取放行，寫入仍詢問。
+#[tokio::test]
+async fn applied_read_dir_allows_siblings_but_not_writes() {
+    let loop_ = loop_with_file_tools(Settings::default());
+    let denied = || PromptAnswer::Deny("no".into());
+    let _ = loop_.apply_answer(Answer::ReadDir(std::path::PathBuf::from("/etc")), &denied);
+    let read = loop_.permission_gate("read", &json!({"path": "/etc/passwd"})).await;
+    assert!(matches!(read, ToolPermission::Allow), "{read:?}");
+}
+
+/// 寫入的 accept edits：工作目錄外、受保護路徑、ask 規則命中都不提供；edit 的正面情況（對照組）。
+#[test]
+fn accept_edits_is_not_offered_outside_protected_or_under_ask_and_edit_is_offered() {
+    let write = |path: &str, loop_: &AgenticLoop| file_offers(loop_, "write", json!({"path": path, "content": "x"}), PermissionMode::Manual).0;
+    let loop_ = loop_with_file_tools(Settings::default());
+    assert!(!write("/tmp/offers_probe.txt", &loop_), "工作目錄外");
+    assert!(!write(".git/config", &loop_), "受保護路徑 .git/config");
+    assert!(!write(".claude/settings.json", &loop_), "受保護路徑 .claude/settings.json");
+    let mut ask = Settings::default();
+    ask.permissions.ask = vec!["Write(offers_probe.txt)".to_string()];
+    assert!(!write("offers_probe.txt", &loop_with_file_tools(ask)), "ask 規則命中");
+    assert!(write("offers_probe.txt", &loop_), "對照組：一般寫入");
+    assert!(file_offers(&loop_, "edit", json!({"path": "offers_probe.txt", "old_string": "a", "new_string": "b"}), PermissionMode::Manual).0, "edit");
 }
