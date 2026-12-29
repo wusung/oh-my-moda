@@ -2,7 +2,7 @@
 //! 伺服器的 `initialize` 延遲或永不回應由 stub 控制；`-p` 的等待上限由 `--mcp-config`（MCP_TIMEOUT）與其他來源（2 秒）決定。
 #![cfg(unix)]
 
-use crate::sa351_support::{server_env, Sandbox, DONE, TITLE};
+use crate::sa351_support::{mcp_servers, server_env, Sandbox, DONE, TITLE};
 use crate::sa359_support::{call, mcp, ommd, Opts, Req, Resp, Stub};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -118,6 +118,125 @@ fn never_answering_flagged_server_stops_the_wait_at_mcp_timeout() {
     assert!(out.stderr.contains("MCP server 'silent' startup timed out after 3000ms"), "{}", out.stderr);
     let first = out.requests.first().expect("first model request");
     assert!(!offers(first, "mcp__silent__echo"), "{}", out.all());
+}
+
+/// AC-319-15（http）：`initialize` 延遲 10 秒的 HTTP 伺服器；互動模式不阻塞；
+/// 第一個請求不含該工具與 `instructions`；連上後的下一個請求含工具與 `instructions`。
+#[test]
+fn http_slow_initialize_input_not_blocked_and_late_tools_arrive() {
+    let stub = Stub::start(move |req: &Req| {
+        if req.rpc_method() == "initialize" {
+            std::thread::sleep(Duration::from_secs(10));
+        }
+        mcp(req)
+    });
+    let servers = [("http", json!({"type": "http", "url": stub.url("/mcp")}))];
+    let sb = Sandbox::new(&servers, &[]);
+    let log = sb.path("debug.log");
+    let started = Instant::now();
+    let mut tui = sb.interactive_logged(&log);
+    tui.wait_for("❯ ", 1);
+
+    // 第一輪：伺服器仍在連線，請求不得含工具或 instructions。
+    tui.send("hello\n");
+    tui.wait_for(DONE, 1);
+    assert!(
+        started.elapsed() < Duration::from_secs(8),
+        "第一回合不得等慢 HTTP 伺服器：{:?}",
+        started.elapsed()
+    );
+    let requests = sb.requests();
+    assert!(requests.len() >= 1);
+    let first = &requests[0];
+    let system = first["system"].as_str().unwrap_or_default();
+    assert!(!system.contains(TITLE), "連上前的請求不得含 instructions: {system}");
+    assert!(
+        !first["tools"].to_string().contains("mcp__http__echo"),
+        "連上前不得含工具: {}",
+        first
+    );
+    let log_before = std::fs::read_to_string(log.as_path()).unwrap_or_default();
+    assert!(!log_before.contains("\"http\" instructions:"), "伺服器尚未連上：{log_before}");
+
+    // 等伺服器連上（debug log 寫入 "http" instructions:，存入 catalog 之後才寫）。
+    wait_until_connected(&log, "http");
+
+    // 第二輪：連上後的請求應含工具與 instructions。
+    tui.send("hello\n");
+    tui.wait_for(DONE, 2);
+    let requests = sb.requests();
+    assert!(requests.len() >= 2);
+    let second = &requests[1];
+    let system2 = second["system"].as_str().unwrap_or_default();
+    assert!(system2.contains(TITLE), "連上後的請求應含 instructions: {system2}");
+    assert!(system2.contains("SA359-INSTRUCTIONS"), "{system2}");
+    assert!(
+        second["tools"].to_string().contains("mcp__http__echo"),
+        "連上後的請求應含工具: {}",
+        second
+    );
+}
+
+/// AC-319-16：已核准的 `.mcp.json` 伺服器延遲 5 秒（非 `--mcp-config` 來源，最多等 2 秒），
+/// 約 2 秒後送出第一個請求，不含工具；連上後的後續請求才含工具。
+#[test]
+fn approved_project_mcp_sends_first_request_after_two_seconds_without_tools() {
+    let stub = Stub::start(slow_initialize(5));
+    let started = Instant::now();
+    let out = ommd(
+        &PRINT,
+        Opts {
+            project_mcp: Some(json!({"approved": {"type": "http", "url": stub.url("/mcp")}})),
+            // .mcp.json 伺服器需使用者核准才會載入；-p 不詢問，須預先核准。
+            user_settings: Some(json!({"enabledMcpjsonServers": ["approved"]})),
+            steps: vec![json!({"type": "text", "text": "go"})],
+            ..Default::default()
+        },
+    );
+    assert!(out.ok, "{}", out.all());
+    // 其他來源最多等 2 秒，遠早於 5 秒的連線延遲。
+    assert!(
+        started.elapsed() >= Duration::from_secs(1) && started.elapsed() < Duration::from_secs(6),
+        "第一個請求應約 2 秒後送出：{:?}",
+        started.elapsed()
+    );
+    let first = out.requests.first().expect("first model request");
+    assert!(!offers(first, "mcp__approved__echo"), "第一個請求不得含尚未連上的工具: {}", out.all());
+}
+
+/// AC-319-16：`--permission-prompt-tool` 指向 `.mcp.json` 的伺服器，`initialize` 延遲 4 秒；
+/// `-p` 等到連上，然後以 `--permission-prompt-tool` 核准工具呼叫成功。
+#[test]
+fn permission_prompt_tool_approved_after_four_seconds() {
+    let stub = Stub::start(slow_initialize(4));
+    let started = Instant::now();
+    let out = ommd(
+        &PRINT,
+        Opts {
+            mcp_config: Some(json!({"prompt": {"type": "http", "url": stub.url("/mcp")}})),
+            permission_prompt_tool: Some("mcp__prompt__echo".to_string()),
+            steps: vec![call("mcp__prompt__echo", json!({"text": "hi"}))],
+            ..Default::default()
+        },
+    );
+    assert!(out.ok, "{}", out.all());
+    // --mcp-config 來源：--permission-prompt-tool 所在伺服器比照 --mcp-config，等到連上（4 秒）。
+    assert!(started.elapsed() >= Duration::from_secs(4), "應等到連上：{:?}", started.elapsed());
+    // 最後一個請求含該工具，且呼叫成功（核准成功）。
+    let last = out.requests.last().expect("last model request");
+    assert!(
+        offers(last, "mcp__prompt__echo"),
+        "連上後的請求應含工具: {}",
+        out.all()
+    );
+    let result = out
+        .requests
+        .iter()
+        .rev()
+        .find_map(|r| tool_result(r, "toolu_1"))
+        .expect("echo tool_result");
+    assert!(result["is_error"] != json!(true), "核准後 echo 應成功: {result}");
+    assert!(result.to_string().contains("hi"), "echo 應回 hi: {result}");
 }
 
 /// 沒有 MCP 伺服器時，請求不含任何 MCP 內容：沒有 MCP 工具、系統提示不含佔位符，
