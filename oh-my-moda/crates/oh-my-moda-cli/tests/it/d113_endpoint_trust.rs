@@ -7,6 +7,9 @@
 #[path = "d113_endpoint_trust/support.rs"]
 mod support;
 
+#[path = "d113_endpoint_trust/bare_model.rs"]
+mod bare_model;
+
 #[path = "d113_endpoint_trust/commands.rs"]
 mod commands;
 #[path = "d113_endpoint_trust/folders.rs"]
