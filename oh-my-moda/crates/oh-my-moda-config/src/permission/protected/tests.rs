@@ -235,13 +235,19 @@ fn decisions_by_mode() {
                 assert!(matches!(run(mode, false, &class, rule, true), Decision::Deny { .. }), "fail-closed {mode:?} {args}");
             }
             assert!(matches!(run(DontAsk, true, &class, rule, false), Decision::Deny { reason } if reason.contains(path)), "{args}");
-            assert_eq!(run(Auto, true, &class, rule, false), Decision::Allow, "{args}");
-            let is_protected_write = matches!(class, ToolClass::Guarded { hit: Hit::ProtectedWrite(_), .. });
-            if is_protected_write {
-                // bypassPermissions：寫入受保護路徑照常執行（AC-153-13）
+            // Auto：D-133 由 auto_scope::decision 處理；關鍵路徑刪除詢問，其餘送分類器。
+            let auto = run(Auto, true, &class, rule, false);
+            match &class {
+                ToolClass::Guarded { hit: Hit::CriticalRemoval(_), .. } => assert!(matches!(auto, Decision::Prompt { .. }), "{args}"),
+                _ => assert_eq!(auto, Decision::Classifier, "{args}"),
+            }
+            // BypassPermissions：寫入受保護路徑放行，刪除關鍵路徑詢問（AC-153-13）。
+            if matches!(
+                class,
+                ToolClass::Guarded { hit: Hit::ProtectedWrite(_), .. }
+            ) {
                 assert_eq!(run(BypassPermissions, true, &class, rule, false), Decision::Allow, "{args}");
             } else {
-                // bypassPermissions：刪除關鍵路徑須詢問（AC-153-13）
                 assert!(matches!(run(BypassPermissions, true, &class, rule, false), Decision::Prompt { .. }), "{args}");
             }
         }

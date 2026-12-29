@@ -41,3 +41,67 @@ if [ "${1:-}" = --staged ] && theirs=$(git -C $R rev-parse -q --verify "MERGE_HE
 通知 lead（附 main 上的 commit）。lead 會請 D-312 重新併入 main。在那之前不使用 `--no-verify`，也不分批合併來避開檢查。
 
 ## Reply
+
+### lead 審查：`pr/backlog-check-merge-fix`（39a6324db，2026-12-29）
+
+`scripts/backlog-check.sh` 與 `guards.md` 通過，能乾淨併入 main。測試要補強，**在原分支另加一個 commit，開 PR 之前完成**：
+
+1. **情境 3 沒有測到：** `side2` 直接從 `main` 分出，`merge --no-commit` 會快轉，不產生 `MERGE_HEAD`，而且 `main` 已移到 17 列，所以是走一般刪列的路徑被擋。改用 `merge --no-ff --no-commit`，並在執行前確認 `git -C "$BC" rev-parse -q --verify MERGE_HEAD` 成功。
+2. **情境 4 沒有測到：** 同樣是快轉，HEAD 與暫存版本都是 10 列，一定通過；而且合併是在主 repo 內做的。改為在 linked worktree（20 列、落後）內以 `--no-ff --no-commit` 併入 10 列的 `main`，並模擬 pre-commit：以 `GIT_DIR=<git -C "$WT4" rev-parse --absolute-git-dir>` 與對應的 `GIT_INDEX_FILE` 執行腳本，預期放行；對照組是同一個 worktree 沒有合併、直接暫存 10 列版本，預期擋下。
+3. 情境 2 也加上 `MERGE_HEAD` 存在的檢查。
+4. 確認測試有效：暫時移除 `backlog-check.sh` 新增的那一行，情境 2、4 必須失敗；加回後全部通過。兩次輸出都貼在本單。
+
+開 PR 由使用者在終端機執行（`pr-open.sh` 不接受 agent），說明檔 lead 已備好。
+
+### 測試驗證輸出（2026-12-29，補強後 commit 737aac6ee）
+
+所有輸出皆為在 `/tmp/bc-verify` 與 `/tmp/bc-verify-wt4` 假 repo 內以實際 `git merge --no-ff --no-commit` 產生 `MERGE_HEAD` 後，執行 `backlog-check.sh --staged` 取得。
+
+**情境 1：一般 commit 刪 10 列（無 MERGE_HEAD）→ 擋**
+```
+rc=1 -> BACKLOG FAIL 列數 10 比 HEAD 的 20 少超過 3（刪列請先確認）
+```
+
+**情境 2：合併，index＝MERGE_HEAD（10 列），比 HEAD（20 列）少 10 列 → 放行**
+```
+MERGE_HEAD=5dfb559a5feba2cbc26edbeba6aede30efd01b9c
+rc=0 -> BACKLOG OK 10
+```
+執行前已確認 `git rev-parse -q --verify MERGE_HEAD` 非空。
+
+**情境 2b：移除合併偵測行後，情境 2 必須失敗 → 擋**
+```
+rc=1 -> BACKLOG FAIL 列數 10 比 HEAD 的 20 少超過 3（刪列請先確認）
+```
+
+**情境 3：合併，index 比 MERGE_HEAD（17 列）又刪到 10 列，比 HEAD（20 列）少超過 3 → 擋**
+```
+MERGE_HEAD=79f37c6355c7aac564a9b8b112e42d01909b7829
+rc=1 -> BACKLOG FAIL 列數 10 比 HEAD 的 20 少超過 3（刪列請先確認）
+```
+`merge --no-ff --no-commit` 確實產生 `MERGE_HEAD`；index 進一步刪到 10 列後，base 維持 HEAD=20，10 < 17，擋下。
+
+**情境 4：linked worktree 內合併，讀到 MERGE_HEAD → 放行**
+```
+target 分支（base，20 列）建立，HEAD=5329372
+Automatic merge went well; stopped before committing as requested
+MERGE_HEAD=8489bb48805a4e85b36996c9e86d787f0639c5e6
+rc=0 -> BACKLOG OK 10
+```
+在 linked worktree `/tmp/bc-verify-wt4` 內以 `--no-ff --no-commit` 合併 10 列分支，腳本以該 worktree 的 `GIT_DIR` 執行，讀到 `MERGE_HEAD`，base=0，放行。
+
+**情境 4b：對照組，同一 worktree 無合併、直接暫存 10 列 → 擋**
+```
+merge 已 abort，回到 target (HEAD=5329372, 20列)
+rc=1 -> BACKLOG FAIL 列數 10 比 HEAD 的 20 少超過 3（刪列請先確認）
+```
+無 `MERGE_HEAD`，base=20，10 < 17，擋下。
+
+**情境 4c：移除合併偵測行後，情境 4 必須失敗 → 擋**
+```
+MERGE_HEAD=8489bb48805a4e85b36996c9e86d787f0639c5e6
+rc=1 -> BACKLOG FAIL 列數 10 比 HEAD 的 20 少超過 3（刪列請先確認）
+```
+重新 `merge --no-ff --no-commit` 產生 `MERGE_HEAD`，但移除偵測行後 base 不為 0，10 < 17，擋下。證明放行是依賴合併偵測行，而非單純因為 10 列剛好通過。
+
+**驗證結論**：情境 2、4 加回合併偵測行後全部通過（BACKLOG OK）；移除偵測行後情境 2b、4c 必須失敗（BACKLOG FAIL）。測試有效。

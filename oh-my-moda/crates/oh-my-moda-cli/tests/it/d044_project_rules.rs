@@ -125,7 +125,8 @@ fn run_auto_mode(location: &str, trust: bool) -> Vec<Value> {
         tempfile::tempdir().unwrap(),
     );
     let marker = work.path().join("d044-marker.txt");
-    let (port, seen) = start_mock(&format!("touch {}", marker.display()));
+    // 工作目錄內的 `touch` 不經分類器（D-133），所以包一層 `sh -c`。
+    let (port, seen) = start_mock(&format!("sh -c 'touch {}'", marker.display()));
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
     for (key, _) in std::env::vars() {
         if ["OMMD_", "OMD_", "MODA_", "ANTHROPIC_", "CLAUDE_CODE_"]

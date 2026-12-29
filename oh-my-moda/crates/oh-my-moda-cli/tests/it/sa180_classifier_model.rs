@@ -116,7 +116,7 @@ fn write_env_settings(path: &Path, model: &str) {
 fn classifier_model(s: Setup) -> String {
     let (home, memory, work) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let marker = work.path().join("marker.txt");
-    let (port, seen) = start_mock(format!("touch {}", marker.display()));
+    let (port, seen) = start_mock(format!("sh -c 'touch {}'", marker.display()));
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
     for (key, _) in std::env::vars() {
         if ["OMMD_", "OMD_", "MODA_", "ANTHROPIC_", "CLAUDE_CODE_"].iter().any(|p| key.starts_with(p)) {

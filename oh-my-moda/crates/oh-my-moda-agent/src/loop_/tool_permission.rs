@@ -119,6 +119,9 @@ impl AgenticLoop {
     /// 回傳 [`SyncOutcome::Classify`] 表示還需要權限分類器（auto 模式）。
     pub(super) fn gate_sync(&self, ctx: &GateCtx, settings: &Settings, mode: PermissionMode, prompts: PermissionPrompts) -> SyncOutcome {
         let (tool_name, tool_args, target, hook) = (ctx.tool_name, &ctx.tool_args, ctx.target, ctx.hook);
+        // FR-289-05 b：auto 模式先移除過寬的 allow 規則再判定，不能等命中後才檢查。
+        let narrowed = if mode == PermissionMode::Auto { oh_my_moda_config::permission::auto_rules::without_broad_rules(settings) } else { None };
+        let settings = narrowed.as_ref().unwrap_or(settings);
         let arg = ctx.arg.as_deref();
         let rule = accepted_program_gate::apply(
             tool_name,
@@ -126,7 +129,7 @@ impl AgenticLoop {
             &ctx.cwd,
             rule_decision::evaluate(tool_name, tool_args, settings, self.tools.get(tool_name), mode, arg, target),
         );
-        let class = self.classify(tool_name, tool_args, &ctx.cwd, ctx.home.as_deref(), hook.loss.as_ref());
+        let class = self.classify_for(mode, tool_name, tool_args, &ctx.cwd, ctx.home.as_deref(), hook.loss.as_ref());
         // FR-189-13 `auto` 欄（REGRESS-37f7cf48f Q3）：7e、7f 一律詢問本機使用者，不經分類器；deny 規則仍先於此判定。
         let auto_ask = if matches!(mode, PermissionMode::Auto) { self.tools.get(tool_name).and_then(|t| t.auto_ask(tool_args)) } else { None };
         // `--permission-prompts auto` 不能代替使用者核准，auto 模式也不能因此略過分類器。
@@ -169,15 +172,11 @@ impl AgenticLoop {
             oh_my_moda_config::permission::Decision::HookAsk => hook.ask_permission(settings, prompts, answerable),
             _ if auto_ask.is_some() => auto_ask.map_or(ToolPermission::Deny(String::new()), ToolPermission::AutoAsk),
             _ if own_file => ToolPermission::Allow,
-            oh_my_moda_config::permission::Decision::HookAllow | oh_my_moda_config::permission::Decision::ReadOnlyAllow => ToolPermission::Allow,
-            oh_my_moda_config::permission::Decision::Allow => {
-                // Auto mode：放行前經權限分類器（REQ-180）；明示 --permission-prompts auto 不走分類器（D-070）。
-                // worktree 工具在 `auto_ask` 沒有要求時直接執行（FR-189-13 `auto` 欄、AC-189-33）。
-                if matches!(mode, PermissionMode::Auto) && !crate::tool::worktree_access::is_switch_tool(tool_name) {
-                    return SyncOutcome::Classify(prompts, interactive);
-                }
-                ToolPermission::Allow
-            }
+            oh_my_moda_config::permission::Decision::HookAllow | oh_my_moda_config::permission::Decision::ReadOnlyAllow | oh_my_moda_config::permission::Decision::Allow => ToolPermission::Allow,
+            // worktree 工具在 `auto_ask` 沒有要求時直接執行（FR-189-13 `auto` 欄、AC-189-33）。
+            oh_my_moda_config::permission::Decision::Classifier if crate::tool::worktree_access::is_switch_tool(tool_name) => ToolPermission::Allow,
+            // auto 模式：放行前經權限分類器（REQ-180）；明示 --permission-prompts auto 不走分類器（D-070）。
+            oh_my_moda_config::permission::Decision::Classifier => return SyncOutcome::Classify(prompts, interactive),
             oh_my_moda_config::permission::Decision::Prompt { mut reason } => {
                 reason += &oh_my_moda_config::path_rules::advice::ask_origin(&rule);
                 rule_decision::noted(d009_manual_reason::on_prompt_permission(mode, prompts, settings.permissions.deny_instead_of_prompting, &ctx.mapped, &reason), &rule, tool_name, arg, settings, mode)

@@ -112,7 +112,7 @@ struct Outcome {
     stderr: String,
     requests: Vec<String>,
     written: bool,
-    _dirs: (TempDir, TempDir, TempDir),
+    _dirs: [TempDir; 4],
 }
 
 impl Outcome {
@@ -136,12 +136,19 @@ impl Outcome {
     }
 }
 
+/// 寫入目標在工作目錄內。
 fn run_print(mode: Option<&str>, classifier_reply: &'static str) -> Outcome {
+    run_print_to(mode, classifier_reply, false)
+}
+
+/// `outside`：寫入目標在工作目錄外。
+fn run_print_to(mode: Option<&str>, classifier_reply: &'static str, outside: bool) -> Outcome {
     let home = tempfile::Builder::new().prefix("ommd-d057-home-").tempdir().unwrap();
     let memory = tempfile::Builder::new().prefix("ommd-d057-mem-").tempdir().unwrap();
     let proj = tempfile::Builder::new().prefix("ommd-d057-proj-").tempdir().unwrap();
     let proj_path: PathBuf = proj.path().canonicalize().unwrap();
-    let target = proj_path.join("out.txt");
+    let other = tempfile::Builder::new().prefix("ommd-d057-other-").tempdir().unwrap();
+    let target = if outside { other.path().canonicalize().unwrap() } else { proj_path.clone() }.join("out.txt");
     let (port, reqs) = start_stub(&target, classifier_reply);
     let mut cmd = Command::new(BIN);
     cmd.current_dir(&proj_path)
@@ -170,7 +177,7 @@ fn run_print(mode: Option<&str>, classifier_reply: &'static str) -> Outcome {
         stderr: String::from_utf8_lossy(&out.stderr).to_string(),
         requests,
         written: target.exists(),
-        _dirs: (home, memory, proj),
+        _dirs: [home, memory, proj, other],
     }
 }
 
@@ -203,10 +210,23 @@ fn d057_print_accept_edits_allows_write() {
 
 #[test]
 fn d057_print_auto_mode_goes_through_classifier() {
-    let o = run_print(Some("auto"), "deny");
+    let o = run_print_to(Some("auto"), "deny", true);
     assert_eq!(o.code, 0, "stderr: {}", o.stderr);
     assert!(o.classifier_called(), "auto mode must consult the permission classifier");
     assert!(!o.written, "classifier said deny; file must not be written");
     let result = o.tool_result();
     assert!(result.contains("permission denied by classifier"), "tool_result: {result}");
+}
+
+/// auto 模式在工作目錄內的檔案編輯直接執行，不送分類器；目錄外才送（D-133）。
+#[test]
+fn d057_print_auto_mode_writes_inside_without_classifier() {
+    let inside = run_print(Some("auto"), "deny");
+    assert_eq!(inside.code, 0, "stderr: {}", inside.stderr);
+    assert!(inside.written, "tool_result: {}", inside.tool_result());
+    assert!(!inside.classifier_called());
+
+    let outside = run_print_to(Some("auto"), "allow", true);
+    assert!(outside.classifier_called(), "目錄外的寫入應送分類器");
+    assert!(outside.written, "分類器允許後應寫入；tool_result: {}", outside.tool_result());
 }

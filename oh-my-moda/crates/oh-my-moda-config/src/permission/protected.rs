@@ -1,7 +1,7 @@
 //! 寫入受保護路徑與刪除關鍵路徑的判定（D-135；REQ-289 FR-289-05 c、d、f，REQ-153 FR-153-26）。
 //!
 //! [`check`] 只回答「這次呼叫會碰到什麼」，不含權限模式；各模式如何處理由呼叫端決定
-//! （目前是 [`decision`]，供 Manual、AcceptEdits、DontAsk 使用）。每次都依檔案系統現況判定。
+//! （[`decision`]；auto 模式見 `auto_scope`）。每次都依檔案系統現況判定。
 //!
 //! - `names`：清單與名稱比對；`session`：例外與額外保護的路徑。
 //! - `check`：單一路徑；`expand`：大括號、`~`、萬用字元。
@@ -62,10 +62,14 @@ pub fn check(tool_name: &str, args: &Value, cwd: &Path, home: Option<&Path>, ses
     }
 }
 
-/// 不能由 allow 規則核准的呼叫在 Manual、AcceptEdits、Plan 的結果；BypassPermissions
-/// 寫入受保護路徑回 None（原流程放行），刪除關鍵路徑回 Prompt。DontAsk 拒絕，
-/// Auto 回 None（送分類器），AlwaysAsk 在 Plan、BypassPermissions 也要詢問。
+/// 不能由 allow 規則核准的呼叫在 Manual、AcceptEdits、DontAsk 的結果；其他模式與其他呼叫回
+/// `None`，照原流程。Auto 模式由 `auto_scope::decision` 處理（D-133）。Plan 對 Guarded 命中
+/// 回 Prompt；BypassPermissions 對 ProtectedWrite 回 None（原流程放行）、對 CriticalRemoval 回
+/// Prompt。[`ToolClass::AlwaysAsk`] 在 Plan、BypassPermissions 也要詢問。
 pub fn decision(mode: PermissionMode, class: &ToolClass) -> Option<Decision> {
+    if mode == PermissionMode::Auto {
+        return super::auto_scope::decision(class);
+    }
     let hit = match class {
         ToolClass::Guarded { hit, .. } => hit,
         ToolClass::AlwaysAsk(what) => {

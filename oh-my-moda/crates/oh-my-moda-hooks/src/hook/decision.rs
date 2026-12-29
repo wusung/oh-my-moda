@@ -86,7 +86,7 @@ pub(super) fn judge(tool: &str, hook: &HookCommand, outcome: HookOutcome, plugin
             Ok(verdict) => return verdict,
             Err(problem) => HookFailure::InvalidOutput(problem),
         },
-        HookOutcome::Exit2 { stderr } => {
+        HookOutcome::Exit2 { stderr, .. } => {
             let reason = match plugin {
                 None => non_empty(stderr).unwrap_or_else(|| "denied by PreToolUse hook (exit 2)".to_string()),
                 Some(name) => plugin_exit2_reason(tool, hook, &stderr, name),

@@ -594,6 +594,7 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
   - 資料目錄 `~/.ommd/plugins/data/<id>/`：第一次執行該外掛的 command hook 時建立（權限 0700）；沒有外掛 hook 時不建立。`<id>` 為已安裝外掛的登記名稱，命令列指定的外掛為 `<名稱>-inline`；英數、`_`、`-` 以外的字元換成 `-`。`plugin uninstall` 刪除該目錄（符號連結只移除連結）；`plugin update` 保留。
   - 外掛目錄不存在、命令含 `${user_config.…}`（ommd 尚不支援外掛設定值）時，hook 不執行，依 `onFailure` 處理。
   - 失敗（非 0／2 的結束碼、無法啟動、逾時）預設不阻擋；hook 設 `"onFailure": "block"` 時阻擋。`Stop` 與 `Interrupt` 忽略 `onFailure`。
+  - `Stop` hook 的腳本檔不存在時只警告、不擋下：stderr 含 `No such file` 或 `can't open`、stdout 為空、exit 2，印 `warning: Stop hook failed` 並繼續下一個 hook（v0.12.0 起）。`PreToolUse` 的腳本遺失仍一律擋下。
   - `-p` 不顯示非阻擋的 hook 失敗（也不送進模型）；互動模式會顯示。需要確保擋下時，請設 `"onFailure": "block"`。
   - 不執行外掛 hook 的情況：`disableAllHooks`、`allowManagedHooksOnly`、`--bare`、`--safe-mode`（包括 `--plugin-dir` 指定的外掛）。ommd 尚未支援 managed 設定強制啟用外掛。
   - 停用方式：`ommd plugin disable <名稱>` 或解除安裝；進行中的會話不受影響，新會話生效。
@@ -1873,6 +1874,31 @@ CLAUDE_CODE_AUTO_MODE_MODEL=<模型> ommd --permission-mode auto
 > **版本差異：** 使用者設定與 managed 設定的 `env`，以及只用 `--model` 選主模型時的預設值，v0.11.0 起才正確生效。更早的版本請用 shell 環境變數指定。
 
 auto mode 的適用版本與安全限制，見「auto mode 分類器必須明確回覆 allow 才放行（D-128）」。
+
+### auto 模式的判定順序（v0.12.0 起）
+
+v0.11.x 以前，auto 模式除了唯讀動作，幾乎每次工具呼叫都送分類器。v0.12.0 起與 Claude Code 相同，依下表由上往下判定，先符合的為準：
+
+| 順序 | 情況 | 結果 |
+|---|---|---|
+| 1 | 符合 `deny` 規則 | 拒絕 |
+| 2 | 符合 `ask` 規則 | 詢問；`-p` 拒絕 |
+| 3 | 以 `rm`、`rmdir` 刪除關鍵路徑：`/`、根目錄第一層、家目錄、工作目錄與其上層，或含變數、無法確定的目標 | 詢問；`-p` 拒絕。`allow` 規則不能核准 |
+| 4 | 經由符號連結寫到工作目錄外或受保護路徑 | 詢問；`-p` 拒絕 |
+| 5 | 寫入受保護路徑，例如 `.git`、`.claude`、`.ommd`、`.mcp.json` | 送分類器，即使符合 `allow` 規則 |
+| 6 | 符合有效的 `allow` 規則 | 直接執行 |
+| 7 | 唯讀動作；在工作目錄內編輯檔案；`mkdir`、`touch`、`mv`、`cp`、`rm`、`rmdir`、`sed`、`ln` 的路徑都在工作目錄內 | 直接執行 |
+| 8 | 其他 | 送分類器 |
+
+**升級注意：** 工作目錄內的檔案編輯與上表第 7 列的命令不再經過分類器。需要逐次確認時，請加 `ask` 規則，或改用 Manual 模式。
+
+**範圍過大的 `allow` 規則在 auto 模式不生效**，符合的命令仍送分類器；其他模式照常生效。例如：
+
+- 整個工具：`Bash`、`Bash(*)`；所有 `Agent` 規則。
+- 以萬用字元開頭：`Bash(* --version)`。
+- 可執行任意程式：`Bash(python3 *)`、`Bash(bash *)`、`Bash(npx *)`、`Bash(npm run *)`。請寫出完整的腳本，例如 `Bash(python3 x.py *)`。
+
+工作目錄內的複合命令與重新導向，例如 `sh -c 'touch a'`，仍送分類器。
 
 （對應 SA-180 / REQ-180 / FR-180-01～09、NFR-180-04）
 

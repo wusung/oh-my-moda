@@ -39,7 +39,7 @@ fn hook_ask_still_asks() {
 fn ac_304_12_auto_mode_skips_the_classifier() {
     let run = Case::new("auto").call("bash", bash("ls")).run();
     assert!(!failed(&run.result) && run.classified == 0, "{} {}", run.classified, run.result);
-    let case = Case::new("auto").call("bash", bash("touch z"));
+    let case = Case::new("auto").call("bash", bash("sh -c 'touch z'"));
     let run = case.run();
     assert!(run.classified > 0 && !case.exists("z"), "{} {}", run.classified, run.result);
 }
