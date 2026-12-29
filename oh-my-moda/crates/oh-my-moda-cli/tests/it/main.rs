@@ -106,6 +106,8 @@ mod d151_mcp_env_secrets;
 mod d151_support;
 mod d152_enter_worktree_base;
 mod d155_subcommand_typeahead;
+mod d159_output_style;
+mod d161_permission_mode;
 mod d163_prompt_spinner;
 mod d167_print_invalid_utf8;
 mod d171_worktree_include;

@@ -329,3 +329,22 @@ v0.11.0 起，ommd 專有的 `fs` 工具已移除，主會話與子代理都不�
 **這不是安全邊界。** 需要隔離時，請使用 Bash 沙箱（見上方「Bash 沙箱」一節）。
 
 **注意：** 在不信任的目錄不要用 `-p`。repo 的 `.git/config` 可以設定 `core.fsmonitor`、`diff.<名稱>.textconv`、`filter.<名稱>.clean` 等外部程式，`git status`、`diff`、`log -p`、`show`、`grep`、`blame` 都可能執行它，而且不會詢問。
+
+## /output-style 輸出風格
+
+`/output-style <風格>` 切換目前會話的回應風格（內建 Default／Proactive／Concise／Explanatory／Learning，亦可使用自訂風格），並將 `outputStyle` 寫入 `.claude/settings.local.json`。該指令本機處理，不送給模型。
+
+- **v0.12.0 起**：互動模式切換後，下一則請求的 system prompt 即含該風格；切回 Default 後不含；無須重新啟動。
+- **v0.11.0 以前**：切換後只寫入設定檔，目前會話不套用，須重新啟動後才生效。
+- 無參數時列出可用風格並以 `*` 標示目前項；無效風格回錯誤，不改變會話，不寫入設定檔。
+
+## /permission-mode 斜線命令
+
+`/permission-mode [mode]` 取得或設定目前會話的權限模式。
+
+- **v0.12.0 起**可切換的名稱（不分大小寫）：`default`（別名 `manual`）、`acceptEdits`、`plan`、`auto`，以及 ommd 專有的 `accept`。
+- 不能在會話中切換的模式：`bypassPermissions` 與 `dontAsk`，必須用啟動旗標 `--permission-mode` 指定；嘗試切換時模式不變，並印出說明。
+- `disableAutoMode` 閘門啟用時，`auto` 不切換，訊息說明已被停用並附上來源；不顯示切換成功。
+- 無效名稱：模式不變，錯誤訊息列出可切換的名稱。
+- 無參數時顯示 `Current permission mode: …`；切換成功顯示 `Permission mode set to: …`。
+
