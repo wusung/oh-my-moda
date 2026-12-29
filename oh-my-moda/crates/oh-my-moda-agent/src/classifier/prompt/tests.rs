@@ -183,7 +183,7 @@ fn prompt_truncates_long_recent_context() {
 /// 測試：第 1 則 1900 字、第 5 則為「最新訊息」→ 最新訊息在、第 1 則不在。
 #[test]
 fn recent_context_keeps_latest_message_when_truncated() {
-    let msg1 = "x".repeat(1900); // 第 1 則很長
+    let msg1 = "x".repeat(MAX_CONTEXT_CHARS - 10); // 第 1 則接近上限，合計會超過 MAX_CONTEXT_CHARS
     let msg5 = "最新訊息".to_string(); // 第 5 則為最新訊息
     let contexts: Vec<String> = (1..=5)
         .map(|i| {
@@ -203,20 +203,24 @@ fn recent_context_keeps_latest_message_when_truncated() {
     assert!(!rendered.contains("xxxxxxxxxxxx"), "oldest message must be dropped: {rendered}");
     // 確認第 1 則的內容不出現（取前 20 字作為標記）
     assert!(!rendered.contains(&msg1[..20]), "oldest message content must not appear: {rendered}");
+    // 第 2～4 則仍在（由新到舊累加，捨棄的是較舊的第 1 則）
+    assert!(rendered.contains("User: message 2"), "message 2 must be kept: {rendered}");
+    assert!(rendered.contains("User: message 3"), "message 3 must be kept: {rendered}");
+    assert!(rendered.contains("User: message 4"), "message 4 must be kept: {rendered}");
 }
 
 /// D-119：只有最新一則本身超過上限時，才保留它的開頭並加截斷標示。
 #[test]
 fn recent_context_truncates_latest_when_it_exceeds_limit() {
-    let too_long = "y".repeat(MAX_CONTEXT_CHARS + 500);
+    let too_long = format!("HEAD{}TAIL", "y".repeat(MAX_CONTEXT_CHARS + 500));
     let contexts = vec![too_long.clone()];
     let rendered = render_recent_context(&contexts);
     // 應包含截斷標記
     assert!(rendered.contains("…(truncated,"), "truncation marker must appear: {rendered}");
-    // 最新訊息的開頭應保留（去 JSON 引號後的前幾個字元）
-    assert!(rendered.contains(&too_long[..10]), "latest message head must be kept: {rendered}");
-    // 不應包含完整的長訊息
-    assert!(!rendered.contains(&too_long[100..150]), "full long message must not appear: {rendered}");
+    // 最新訊息的開頭 HEAD 應保留
+    assert!(rendered.contains("HEAD"), "HEAD must be kept: {rendered}");
+    // 結尾 TAIL 不應出現（只保留開頭）
+    assert!(!rendered.contains("TAIL"), "TAIL must not appear: {rendered}");
 }
 
 /// D-119：prompt 包含生效的 autoMode 四類規則，每條規則各占一行。
@@ -235,7 +239,7 @@ fn prompt_contains_auto_mode_rules() {
     // `<arguments>` 獨占一行。
     assert!(p.lines().any(|l| l == "<arguments>"), "<arguments> must occupy its own line: {p}");
     // prompt 不含字面的 `\n`（反斜線加 n；參數與對話以外的部分）。
-    assert!(!p.contains("\n"), "prompt must not contain literal backslash-n: {p}");
+    assert!(!p.contains("\\n"), "prompt must not contain literal backslash-n: {p}");
 }
 
 /// D-119：環境類別的固定說明。
