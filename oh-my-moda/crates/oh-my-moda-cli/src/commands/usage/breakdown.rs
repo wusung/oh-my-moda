@@ -4,7 +4,7 @@
 //! 資料來源為本機 session 歷史（`*.messages.jsonl`，依檔案修改時間判斷是否落在視窗內），
 //! 數字為本機近似，不含其他裝置／claude.ai。
 
-use oh_my_moda_agent::history::{estimate_tokens, read_history, HistoryEntry};
+use oh_my_moda_agent::history::{estimate_tokens, HistoryEntry};
 use std::collections::HashMap;
 use std::fmt::Write;
 use std::path::Path;
@@ -151,8 +151,12 @@ pub(crate) fn collect_window(dir: &Path, window: Window, now: SystemTime) -> Att
             .and_then(|m| now.duration_since(m).ok().or(Some(Duration::ZERO)))
             .is_some_and(|age| age <= window.duration());
         if recent {
-            if let Ok(entries) = read_history(&path) {
-                attribute_entries(&entries, &mut acc);
+            if let Ok(active) = oh_my_moda_agent::history::read_active_history(&path) {
+                attribute_entries(&active.entries, &mut acc);
+                // REQ-310：摘要請求的用量計入總計。
+                for u in &active.compaction.usages {
+                    acc.total_tokens += u.input_tokens + u.output_tokens;
+                }
             }
         }
     }

@@ -74,3 +74,7 @@ CI 與腳本不可直接 commit 到 main，請現在處理，不要等 review �
 4. 兩張 PR 合入後，由 coordinator 確認與 main 相同，再清掉主 tree 的這些改動。
 
 唯一阻礙是 PR 無法送出，等使用者以一般 claude 重啟 coordinator。
+
+### lead 裁決：推進器再次提報同 5 個檔（2026-12-29 07:0x）
+
+維持上一節裁決：不 commit 到 main、不加 `.gitignore`、不移動、不還原。內容已保存在 `784963580`、`566a80243` 兩個 commit，沒有遺失風險。coordinator（`wD:p12`）目前仍以 `nim/nemotron-3.5-super-120b` 執行，`pr-open.sh` 照規則不放行；等使用者以一般 claude 重啟後送出 PR。

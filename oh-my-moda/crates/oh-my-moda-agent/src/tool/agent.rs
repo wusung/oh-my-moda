@@ -47,8 +47,10 @@ pub struct AgentTool {
     parent_session_id: Arc<Mutex<Option<String>>>,
     /// D-285：主 session 互動模式時為 true；子代理的工具呼叫與結果以同一路徑顯示於主 TUI。
     render_events: Arc<std::sync::atomic::AtomicBool>,
-    /// 父 agent 的外掛（subagent 沿用其技能）；`None`＝父 agent 沒有 `Skill` 工具。
-    parent_plugins: Mutex<Option<Vec<LoadedPluginSet>>>,
+    /// 父 agent 的外掛：subagent 一律沿用（外掛 hook 不依賴 `Skill` 工具，SA-348 裁決 1）。
+    parent_plugins: Mutex<Vec<LoadedPluginSet>>,
+    /// 父 agent 是否有 `Skill` 工具；沒有時 subagent 也沒有（技能不外溢）。
+    parent_has_skill: Mutex<bool>,
     /// D-292：父 agent 的 MCP session（`None`＝父 agent 尚未附 MCP）；每次 `run()` 同步。
     parent_mcp: Mutex<Option<Arc<crate::tool::McpSession>>>,
 }
@@ -72,7 +74,8 @@ impl AgentTool {
             event_forwarder: None,
             parent_tool_use_id: Arc::new(Mutex::new(None)),
             render_events: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            parent_plugins: Mutex::new(Some(Vec::new())),
+            parent_plugins: Mutex::new(Vec::new()),
+            parent_has_skill: Mutex::new(true),
             parent_mcp: Mutex::new(None),
             agent_group_id: Arc::new(Mutex::new(None)),
             parent_session_id: Arc::new(Mutex::new(None)),
@@ -112,7 +115,8 @@ impl AgentTool {
             event_forwarder: None,
             parent_tool_use_id: Arc::new(Mutex::new(None)),
             render_events: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            parent_plugins: Mutex::new(Some(Vec::new())),
+            parent_plugins: Mutex::new(Vec::new()),
+            parent_has_skill: Mutex::new(true),
             parent_mcp: Mutex::new(None),
             agent_group_id: Arc::new(Mutex::new(None)),
             parent_session_id: Arc::new(Mutex::new(None)),
@@ -130,8 +134,9 @@ impl AgentTool {
     }
 
     /// REQ-291：父 agent 每次執行前同步，見 `Agent::tools_for_run`。
-    pub(crate) fn set_parent_plugins(&self, plugins: Option<Vec<LoadedPluginSet>>) {
+    pub(crate) fn set_parent_plugins(&self, plugins: Vec<LoadedPluginSet>, has_skill: bool) {
         *self.parent_plugins.lock().unwrap() = plugins;
+        *self.parent_has_skill.lock().unwrap() = has_skill;
     }
 
     /// D-292：父 agent 每次執行前同步其 MCP session，子代理據此取得 MCP 工具。
@@ -383,7 +388,7 @@ impl Tool for AgentTool {
             exec_agent.set_default_agent_type(Some(subagent_type.clone()));
             exec_agent.is_subagent = true;
             exec_agent.render_tool_events = self.render_events.load(std::sync::atomic::Ordering::Relaxed);
-            exec_agent.inherit_skills(self.parent_plugins.lock().unwrap().clone());
+            exec_agent.inherit_skills(self.parent_plugins.lock().unwrap().clone(), *self.parent_has_skill.lock().unwrap());
             // D-292：沿用父代理的 MCP 工具，再由 tool_filter 套用類型白名單（D-084）。
             // 不設定 `exec_agent.mcp`：loop 的 mcp_refresh 會把全部 MCP 工具重新加回，繞過白名單。
             if let Some(mcp) = self.parent_mcp.lock().unwrap().clone() {

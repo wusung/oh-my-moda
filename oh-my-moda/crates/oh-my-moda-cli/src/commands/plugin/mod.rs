@@ -13,6 +13,7 @@ mod init;
 mod new;
 mod marketplace;
 mod prune;
+pub(crate) mod hook_notice;
 pub(crate) mod state;
 mod unsupported;
 

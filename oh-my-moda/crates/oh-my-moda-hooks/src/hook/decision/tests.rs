@@ -70,12 +70,12 @@ fn exit_code_and_on_failure() {
     let exited = |code, stdout: &str| HookOutcome::Exited { code, stdout: stdout.to_string(), stderr: "err".to_string() };
     let hook = |on_failure| HookCommand { command: "x".into(), on_failure, ..Default::default() };
     let (go, block) = (hook(HookOnFailure::Continue), hook(HookOnFailure::Block));
-    assert_eq!(judge("Bash", &go, exited(Some(1), &allow)).decision, Allow);
-    let verdict = judge("Bash", &block, exited(Some(1), &allow));
+    assert_eq!(judge("Bash", &go, exited(Some(1), &allow), None).decision, Allow);
+    let verdict = judge("Bash", &block, exited(Some(1), &allow), None);
     assert!(verdict.by_failure && matches!(verdict.decision, Deny(_)));
     // 沒有決策或被訊號終止時仍是失敗。
     for outcome in [exited(Some(1), ""), exited(Some(1), r#"{"decision":"x"}"#), exited(None, &allow)] {
-        let verdict = judge("Bash", &go, outcome);
+        let verdict = judge("Bash", &go, outcome, None);
         assert!(verdict.decision == Unset && verdict.failure.is_some());
     }
 }
@@ -93,4 +93,15 @@ fn loose_warning_once_per_hook_and_session() {
     assert_eq!(loose_warning("d196-a", &hook("one"), "p"), None);
     assert!(loose_warning("d196-a", &hook("two"), "p").is_some());
     assert!(loose_warning("d196-b", &hook("one"), "p").is_some());
+}
+
+#[test]
+fn plugin_exit2_names_the_hook_and_plugin_and_settings_stay_plain() {
+    let hook: HookCommand = serde_json::from_value(json!({"command": "guard.sh"})).unwrap();
+    let outcome = || HookOutcome::Exit2 { stderr: "no rm\n".to_string() };
+    assert_eq!(
+        judge("Bash", &hook, outcome(), Some("g")).decision,
+        Deny("PreToolUse:Bash hook error: [guard.sh]: no rm\n\nThis hook comes from the g plugin.".into())
+    );
+    assert_eq!(judge("Bash", &hook, outcome(), None).decision, Deny("no rm".into()));
 }

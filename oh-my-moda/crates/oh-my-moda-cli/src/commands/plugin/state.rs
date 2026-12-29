@@ -20,6 +20,9 @@ pub struct InstalledPlugin {
     /// 安裝目錄（本機路徑或 git 安裝位置）；新會話依此自動載入（D-092）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    /// 已告知外掛會執行 hook（SA-348 裁決 11）；安裝、更新時寫入 true，缺少時會話啟動顯示一次升級告知。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hooks_notified: Option<bool>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,6 +59,7 @@ pub(crate) fn apply_plugin_redirects(
                 options: plugin.options.clone(),
                 redirected_to: None,
                 path: None,
+                hooks_notified: None,
             });
         }
         if let Some(src) = out.plugins.iter_mut().find(|p| p.name == plugin.name) {

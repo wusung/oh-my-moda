@@ -7,6 +7,7 @@ pub mod cli_session_store;
 pub mod claude_md;
 pub mod code_conventions;
 pub mod code_review;
+pub mod compact;
 pub mod context_command;
 pub mod core_system_prompt;
 pub mod goal;

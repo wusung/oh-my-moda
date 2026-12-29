@@ -12,6 +12,7 @@ mod events;
 mod fallback_exhausted;
 pub(crate) use fallback_exhausted::FallbackExhausted;
 mod file_gate;
+mod compact_request;
 mod generate;
 mod interrupted;
 mod loop_guard;
@@ -158,6 +159,11 @@ impl AgenticLoop {
     pub fn set_scratchpad_dir(&mut self, dir: PathBuf) {
         self.scratchpad_dir = Some(dir);
     }
+    /// 設定本回合可執行的外掛 hook（SA-348）；與設定檔 hook 共用 `Hooks` 的執行端。
+    pub fn set_plugin_hooks(&mut self, plugins: Vec<oh_my_moda_hooks::PluginHooks>) {
+        self.hooks.set_plugins(plugins);
+    }
+
     /// Override the session id (e.g. CLI-provided id for output events).
     pub fn set_session_id(&mut self, session_id: String) {
         self.session_id = session_id;

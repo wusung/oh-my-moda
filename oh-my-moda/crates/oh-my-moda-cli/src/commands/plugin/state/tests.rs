@@ -3,6 +3,7 @@ use oh_my_moda_config::settings::PluginRedirectsSettings;
 
 fn test_plugin(name: &str, enabled: bool, options: serde_json::Value) -> InstalledPlugin {
     InstalledPlugin {
+        hooks_notified: None,
         name: name.to_string(),
         version: "1.0".to_string(),
         enabled,

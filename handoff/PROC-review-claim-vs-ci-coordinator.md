@@ -51,3 +51,18 @@ review agent 以「測試會失敗」作為 FAIL 理由時，送提示前先查�
 2. **`lifecycle.md` 還是未提交的改動。** 請與第 1 點放在同一個 PR。單上寫的「同一個 commit」目前查不到。
 
 重審的部分：若目前仍要手動清除狀態才能對同一個 head 重開 review，請在 `lifecycle.md` 寫明由誰執行、用哪個指令。PR #937 不需要，它會以新 head 重審。
+
+---
+
+### 結案（Done：）
+
+2026-12-29 coordinator 結案。3 項處理決定均已完成：
+
+1. **review 提示「先查同一 head CI」條件** — 已加入 `scripts/py/review_start.py` 三個 kind（batch／task／pr）的 step4（即 review tab 第 4 步，批次第 207 行、任務第 217 行、pr 第 226 行）：「以「測試會失敗」作為 FAIL 理由前，先查同一 head 的 CI 結果；CI 已顯示該測試 PASS，則不得以此為 FAIL 理由；CI 尚未跑完則等 CI 結果。」reviewer 送提示前會先查同一 head CI。
+2. **誤判重審方式** — `lifecycle.md` §3.6（第 188 行）已寫明：由 lead 在 `handoff/<TaskID>-verify-fail.md` 寫明誤判依據（附 CI run 與 job 編號、被誤判的測試名），刪除 `.pump/review-verdict-<n>-<head12>` 狀態檔（由 lead 或其指派的 coordinator 執行，`rm` 即可），之後再以 `review-start.sh <batch id|pr/<slug>|<TaskID>-…> <PR 編號> <PR head 40 位>` 讓同一個 head 重新 review 一次（開新的 review tab，原判定保留，不自動覆寫）；lead 不自行改判定，重審結果由新開的 review tab 判定。
+3. **測試補齊** — 新增 `scripts/tests/test_review_start.py`，4 測試全過（step4 CI 規則 ×3；已判定時 `start()` 回 `REVIEW SKIP`），與既有 `test_pr_lib.py`、`test_review_next.py`、`test_review_reuse.py` 共 15 測試皆過。
+
+**PR 送出阻礙（未解決）：**
+三個檔（`review_start.py`、`lifecycle.md`、`test_review_start.py`）已提交至 `pr/review-claim-vs-ci` (commit `566a80243`)，與 `quick-test.yml`、`swe-fix-start.sh`（`pr/quick-test-socat`，`784963580`）及兩個 PR-BODY（`swe-ommd-redo-hold`，`25c367672`；`regress-dedup-ticket`，`87ef85307`）同為第二個 PR 的內容。`scripts/pr-open.sh` 被 PreToolUse hook 攔阻（coordinator 必須以 plain `claude` 權限執行，待 lead 向使用者上報後解除），暫時無法由 coordinator 推送。推送後由 推進器 10b-pr 開 review tab，PASS+auto 才合入 main。
+
+**本案（PR #937 / SA-348）：** 等待 lead 按上述重審方式處理（以新 head 重審，不需清除舊狀態）。

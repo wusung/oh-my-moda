@@ -207,7 +207,8 @@ pub async fn run_agent_turn(
 pub fn agent_interrupt_config(agent: &Agent, session_id: String, watch_keyboard: bool) -> (Hooks, TurnInterruptConfig) {
     let mut cfg = TurnInterruptConfig::for_session(session_id, watch_keyboard);
     cfg.scratchpad_dir = agent.scratchpad_dir.clone();
-    (Hooks::new(agent.settings.as_ref().clone()), cfg)
+    // SA-348：與 AgenticLoop 用同一函式取得外掛 hook（Stop／Interrupt 也執行外掛 hook）。
+    (Hooks::new(agent.settings.as_ref().clone()).with_plugins(agent.plugin_hooks()), cfg)
 }
 
 /// 中斷要求所用的 session 識別：有持久化 session 用其 UUID，否則用本行程固定的 UUID。
