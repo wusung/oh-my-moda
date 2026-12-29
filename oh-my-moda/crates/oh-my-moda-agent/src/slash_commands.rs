@@ -21,6 +21,7 @@ pub mod login;
 pub mod logout;
 mod mcp;
 pub mod output_style;
+pub mod permission_mode;
 pub mod registry;
 pub mod tasks;
 
@@ -195,7 +196,7 @@ impl SkillManager {
             "/mcp" => Ok(Some(mcp::handle(agent))),
             "/logout" => Ok(Some(logout::handle(&parts))),
             "/output-style" => self.handle_output_style(parts, agent).await,
-            "/permission-mode" => self.handle_permission_mode(parts, agent).await,
+            "/permission-mode" => permission_mode::handle_permission_mode(parts, agent).await,
             "/plan" => self.handle_plan(parts, agent).await,
             "/permissions" => self.handle_permissions(parts, agent).await,
             // 互動模式由 CLI 的 session_switch 先處理（切換會話）；這裡只有清畫面。
@@ -299,27 +300,6 @@ impl SkillManager {
         }
     }
 
-    /// Handle the /permission-mode command.
-    async fn handle_permission_mode(&self, parts: Vec<&str>, agent: &mut Agent) -> anyhow::Result<Option<String>> {
-        if parts.len() == 1 {
-            // Get current permission mode
-            Ok(Some(format!("Current permission mode: {:?}", agent.plan_mode.get())))
-        } else if parts.len() == 2 {
-            // Set permission mode
-            let new_mode = match parts[1].to_lowercase().as_str() {
-                "manual" => PermissionMode::Manual,
-                "plan" => PermissionMode::Plan,
-                "accept" => PermissionMode::Accept,
-                "auto" => PermissionMode::Auto,
-                _ => return Err(anyhow::anyhow!("Invalid permission mode: {}", parts[1])),
-            };
-            agent.plan_mode.set(new_mode);
-            Ok(Some(format!("Permission mode set to: {:?}", new_mode)))
-        } else {
-            Ok(Some("Too many arguments for /permission-mode".to_string()))
-        }
-    }
-
     /// Handle the /output-style command (REQ-075 / FR-075-02).
     /// No args: list available styles, marking the current one.
     /// With arg: switch style (case-insensitive), persist to .claude/settings.local.json.
@@ -332,10 +312,7 @@ impl SkillManager {
             Ok(name) => name,
             Err(msg) => return Ok(Some(msg)),
         };
-        let mut settings = (*agent.settings).clone();
-        settings.output_style = Some(name.clone());
-        agent.settings = Arc::new(settings);
-        agent.output_styles.set_selected(Some(name.clone()));
+        agent.set_output_style(Some(name.clone()));
         if let Err(e) = output_style::write_output_style_local_settings(&name) {
             eprintln!("warning: failed to persist output style to .claude/settings.local.json: {e}");
         }
@@ -744,7 +721,13 @@ impl SlashCommandHandler {
         }
 
         // Delegate to the temporary agent's handle_slash_command method.
+        let style = temp_agent.settings.output_style.clone();
         let result = temp_agent.handle_slash_command(input).await?;
+        // D-159：`/output-style` 改的是暫存 agent，選定的風格要寫回主會話；鎖不跨 await。
+        if temp_agent.settings.output_style != style {
+            let mut live = agent_clone.lock().expect("Failed to lock agent");
+            live.set_output_style(temp_agent.settings.output_style.clone());
+        }
         match result {
             Some(r) => Ok(r),
             None => Err(format!("Unknown slash command: {}", input).into()),

@@ -711,6 +711,12 @@ impl Agent {
         system_prompt_parts::write_claude_md(&self.claude_md, claude_md_load::load_session_block(self.bare));
     }
 
+    /// 切換本會話的輸出風格，下一次請求起生效。只改風格，不動其他設定（D-159）。
+    pub fn set_output_style(&mut self, name: Option<String>) {
+        Arc::make_mut(&mut self.settings).output_style = name.clone();
+        self.output_styles.set_selected(name);
+    }
+
     /// Handle a slash command by delegating to the skill manager.
     pub async fn handle_slash_command(&mut self, input: &str) -> Result<Option<String>, anyhow::Error> {
         // Extract what we need from self while holding the lock
@@ -721,7 +727,8 @@ impl Agent {
         let agent_subagent_manager = self.subagent_manager.clone();
         let agent_loaded_plugins = self.loaded_plugins.clone();
 
-        let result = {
+        let style = self.settings.output_style.clone();
+        let (result, new_style) = {
             let fut = async {
                 // Create a temporary agent with the cloned components
                 let mut temp_agent = Agent::new(agent_model, agent_settings);
@@ -732,11 +739,17 @@ impl Agent {
                 temp_agent.mcp = self.mcp.clone(); // REQ-299：/mcp 列出缺少的環境變數
 
                 // Now call the skill manager's handle_slash_command with our temporary agent
-                skill_manager.handle_slash_command(input, &mut temp_agent).await
+                let r = skill_manager.handle_slash_command(input, &mut temp_agent).await;
+                (r, temp_agent.settings.output_style.clone())
             };
 
             fut.await
         };
+
+        // D-159：`/output-style` 改的是暫存 agent，選定的風格要寫回本 session。
+        if new_style != style {
+            self.set_output_style(new_style);
+        }
 
         // Put the skill manager back (also on error, so loaded skills survive a failed command)
         self.skill_manager = skill_manager;
