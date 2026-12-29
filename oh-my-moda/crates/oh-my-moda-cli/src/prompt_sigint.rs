@@ -59,6 +59,7 @@ mod imp {
                     if fd >= 0 {
                         libc::dup2(fd, libc::STDIN_FILENO);
                     } else {
+                        bottom_bar::emergency_restore(); // 與 ForceExit 相同：退出前還原終端
                         libc::_exit(0);
                     }
                 }

@@ -90,7 +90,10 @@ mod imp {
     /// turn 期間關閉／恢復 ECHO 與 ICANON。整個 turn 都不用 ICANON，監看週期之間按的
     /// Backspace、Ctrl+U 才不會被核心的行編輯吃掉；提示要整行讀取，所以恢復時開啟。
     pub(in super::super) fn set_echo(on: bool) {
-        update(libc::STDIN_FILENO, |t| {
+        // 第二次 Ctrl+C 會把 fd 0 換成 /dev/null（prompt_sigint）；此時改用 stdout 的終端還原（SA-303 AC-285-08）。
+        // SAFETY: isatty 只查詢 fd。
+        let fd = if unsafe { libc::isatty(libc::STDIN_FILENO) } == 1 { libc::STDIN_FILENO } else { libc::STDOUT_FILENO };
+        update(fd, |t| {
             if on {
                 t.c_lflag |= libc::ECHO | libc::ICANON;
             } else {

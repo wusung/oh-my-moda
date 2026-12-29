@@ -131,7 +131,8 @@ fn req285_ac16_b_pasted_invalid_line_discarded() {
         std::fs::write(&file, &bytes).unwrap();
         screen.tmux(&["load-buffer", file.to_str().unwrap()]);
         screen.tmux(&["paste-buffer", "-p"]);
-        screen.wait_input("\u{FFFD}中文測試");
+        // 整段貼上是一個不合法項目，輸入列只顯示一個 �（D-185 做法 5）。
+        screen.wait_input("\u{FFFD}");
         screen.key("Enter");
         screen.wait("警告", |_| warnings(&screen) == 1);
         screen.wait_idle("");
