@@ -10,20 +10,15 @@ use std::io::Write;
 use std::os::unix::fs::symlink;
 use std::process::Command;
 
-/// `bwrap` 能否建立沙箱，且找得到 `socat`（與產品的 `availability.rs` 條件相同）。
+/// `bwrap` 能否建立沙箱（與產品的 `availability.rs` 條件相同；網路隔離不需要 socat，SA-336）。
 fn probe_sandbox() -> Result<(), String> {
     const PROBE: [&str; 11] =
         ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-user", "--disable-userns", "--unshare-pid", "true"];
     match Command::new("bwrap").args(PROBE).output() {
-        Ok(out) if out.status.success() => {}
-        Ok(out) => return Err(format!("bwrap 無法使用：{}", String::from_utf8_lossy(&out.stderr).trim())),
-        Err(e) => return Err(format!("bwrap 無法使用：{e}")),
+        Ok(out) if out.status.success() => Ok(()),
+        Ok(out) => Err(format!("bwrap 無法使用：{}", String::from_utf8_lossy(&out.stderr).trim())),
+        Err(e) => Err(format!("bwrap 無法使用：{e}")),
     }
-    let socat = std::env::var_os("PATH")
-        .into_iter()
-        .flat_map(|p| std::env::split_paths(&p).collect::<Vec<_>>())
-        .any(|d| d.join("socat").is_file());
-    if socat { Ok(()) } else { Err("找不到 socat".to_string()) }
 }
 
 fn available(test: &str) -> bool {

@@ -167,11 +167,20 @@ fn parse_aton_part(p: &str) -> Option<u64> {
 /// - 規則結尾的 `.` 忽略。
 pub fn pattern_matches(pattern: &str, host: &Host, port: u16) -> bool {
     let Some((host_part, port_part)) = split_port(pattern.trim()) else { return false };
-    if let Some(want) = port_part {
-        if want != port {
-            return false;
-        }
+    if port_part.is_some_and(|want| want != port) {
+        return false;
     }
+    host_pattern_matches(host_part, host)
+}
+
+/// 主機名稱是否在允許清單內（忽略連接埠）：`ommd sandbox` 的狀態顯示用。
+pub fn host_listed(patterns: &[String], name: &str) -> bool {
+    let Some(host) = normalize_host(name) else { return false };
+    patterns.iter().any(|p| split_port(p.trim()).is_some_and(|(hp, _)| host_pattern_matches(hp, &host)))
+}
+
+/// 規則的主機部分（不含連接埠）是否符合目標主機。
+fn host_pattern_matches(host_part: &str, host: &Host) -> bool {
     let lower = host_part.to_ascii_lowercase();
     let lower = lower.trim_end_matches('.');
     if lower.is_empty() {

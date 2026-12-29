@@ -1,7 +1,7 @@
 //! SA-093（REQ-073）端到端驗收：Bash 命令在 bubblewrap 內執行，檔案存取由作業系統限制。
 //!
 //! 以 127.0.0.1 模型 stub 觸發 Bash，直接看磁碟結果。HOME、工作目錄與暫存目錄都在同一個暫存目錄下，
-//! 不碰真實家目錄。需要真實沙箱的測試在 `bwrap` 無法使用或缺少 `socat` 時印出 `SKIPPED` 與原因，不代表通過；
+//! 不碰真實家目錄。需要真實沙箱的測試在 `bwrap` 無法使用時印出 `SKIPPED` 與原因，不代表通過；
 //! 設 `OMMD_TEST_REQUIRE_BWRAP=1` 時改為失敗。
 #![cfg(target_os = "linux")]
 
@@ -31,10 +31,9 @@ fn probe_bwrap() -> Result<(), String> {
     }
 }
 
-/// 與產品的 `availability.rs` 條件相同：`bwrap` 可用，而且找得到 `socat`。
+/// 與產品的 `availability.rs` 條件相同：`bwrap` 可用（網路隔離不需要 `socat`，SA-336）。
 fn probe_sandbox() -> Result<(), String> {
-    probe_bwrap()?;
-    find("socat").map(|_| ()).ok_or_else(|| "找不到 socat".to_string())
+    probe_bwrap()
 }
 
 fn available(test: &str, probe: Result<(), String>) -> bool {
@@ -592,10 +591,11 @@ fn unavailable_sandbox_warns_or_refuses() {
     assert!(!strict.at("home/a").exists() && !strict.at("work/ok").exists());
 }
 
-/// 缺 `socat` 視為不可用。`PATH` 自行組成，不需要機器上有 `socat`。
+/// 沒有 `socat` 不影響沙箱（SA-336，pm 裁決）：沙箱仍生效，寫入 $HOME 被擋，也不出現無沙箱警告。
+/// `PATH` 自行組成，不需要機器上有 `socat`。
 #[test]
-fn missing_socat_is_unavailable() {
-    if !available("missing_socat_is_unavailable", probe_bwrap()) {
+fn missing_socat_does_not_disable_the_sandbox() {
+    if !available("missing_socat_does_not_disable_the_sandbox", probe_bwrap()) {
         return;
     }
     let env = enabled();
@@ -606,8 +606,8 @@ fn missing_socat_is_unavailable() {
     }
     let env = env.var("PATH", bin.to_str().unwrap());
     let out = run(&env, &["touch $HOME/a"]);
-    assert_ok(&out, 0);
-    assert!(out.stderr.contains(NOTICE) && out.stderr.contains("socat"), "{}", out.stderr);
+    assert_failed(&out, 0);
+    assert!(!out.stderr.contains(NOTICE), "{}", out.stderr);
 }
 
 /// 警告在互動模式與 `--background` 也看得到。

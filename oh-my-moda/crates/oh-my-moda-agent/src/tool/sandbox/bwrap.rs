@@ -16,6 +16,7 @@ use oh_my_moda_config::rm_guard;
 use super::credentials::{failure_note, Credentials};
 use super::net::launcher::MARKER;
 use super::net::proxy::{Blocked, Proxy};
+use super::net::report;
 use super::net::setup::{self, Wait};
 use oh_my_moda_config::settings::sandbox::{CredentialsPreset, SandboxFilesystem, SandboxSettings};
 use oh_my_moda_config::settings::PermissionMode;
@@ -277,6 +278,8 @@ impl SandboxRun {
                     .to_string(),
             );
         }
+        // SA-336 裁決 9：被網路規則擋下的連線，成功或失敗的命令都列出。
+        notes.extend(report::note(&self.blocked));
         // FR-073-18 寫入附註：沙箱內命令失敗，且輸出提到某個被隱藏的憑證位置。
         if failed && self.refused.is_none() {
             let text = format!("{}\n{}", output.stdout_text(), stderr);

@@ -11,6 +11,7 @@ use oh_my_moda_config::settings::PermissionMode;
 
 pub mod launcher;
 pub mod proxy;
+pub mod report;
 pub mod rules;
 pub mod seccomp;
 pub mod setup;

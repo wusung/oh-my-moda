@@ -137,7 +137,7 @@ impl Env {
             }
         }
         if os_tools {
-            for tool in ["bwrap", "socat"] {
+            for tool in ["bwrap"] {
                 let p = root.join("bin").join(tool);
                 std::fs::write(&p, "#!/bin/sh\nfor a; do last=$a; done\n[ \"$last\" = true ]\n").unwrap();
                 std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();

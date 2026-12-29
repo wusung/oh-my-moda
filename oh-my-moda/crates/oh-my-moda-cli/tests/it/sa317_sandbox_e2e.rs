@@ -19,13 +19,10 @@ const KINDS: [&str; 3] = ["enabled", "excluded", "allowWrite"];
 const BWRAP_PROBE: [&str; 11] =
     ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-user", "--disable-userns", "--unshare-pid", "true"];
 
-/// bwrap 與 socat 皆可用才回 true；否則印出 SKIPPED（未驗證）。
+/// bwrap 可用才回 true；否則印出 SKIPPED（未驗證）。網路隔離不需要 socat（SA-336）。
 fn available(test: &str) -> bool {
     let reason = match Command::new("bwrap").args(BWRAP_PROBE).output() {
-        Ok(out) if out.status.success() => match Command::new("socat").arg("-V").output() {
-            Ok(_) => return true,
-            Err(e) => format!("找不到 socat：{e}"),
-        },
+        Ok(out) if out.status.success() => return true,
         Ok(out) => format!("bwrap 無法使用：{}", String::from_utf8_lossy(&out.stderr).trim()),
         Err(e) => format!("bwrap 無法使用：{e}"),
     };

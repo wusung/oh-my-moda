@@ -244,6 +244,18 @@ fn inet_aton_parts_reject_sign_characters() {
 }
 
 #[test]
+fn host_listed_ignores_port_and_keeps_wildcard_rules() {
+    // `ommd sandbox` 的狀態顯示用（沒有連接埠）：萬用字元不符合 apex，規則的連接埠被忽略。
+    let allowed = ["example.com".to_string(), "*.github.com".to_string(), "api.test:8443".to_string()];
+    assert!(host_listed(&allowed, "example.com"));
+    assert!(host_listed(&allowed, "api.github.com"));
+    assert!(!host_listed(&allowed, "github.com"));
+    assert!(!host_listed(&allowed, "evil.com"));
+    assert!(host_listed(&allowed, "API.test"), "規則的連接埠不影響列出判斷");
+    assert!(!host_listed(&[], "example.com"));
+}
+
+#[test]
 fn rules_from_settings_read_trusted_flags_not_raw_network_flags() {
     let mut s = SandboxSettings::default();
     s.network.allowed_domains = vec!["a.test".into()];

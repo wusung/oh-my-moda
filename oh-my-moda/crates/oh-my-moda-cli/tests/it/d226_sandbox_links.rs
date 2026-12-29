@@ -20,10 +20,7 @@ fn sandbox_problem() -> Option<String> {
         Ok(out) => return Some(format!("bwrap 無法使用：{}", String::from_utf8_lossy(&out.stderr).trim())),
         Err(e) => return Some(format!("bwrap 無法使用：{e}")),
     }
-    let executable = |p: PathBuf| p.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    let found = std::env::split_paths(&path).filter(|d| d.is_absolute()).any(|d| executable(d.join("socat")));
-    (!found).then(|| "找不到 socat".to_string())
+    None // 網路隔離不需要 socat（SA-336，pm 裁決）
 }
 
 /// 各測試的登記都在自己的 Env tempdir 內，但仍串行執行，避免與 ommd 子行程的時序互相干擾。

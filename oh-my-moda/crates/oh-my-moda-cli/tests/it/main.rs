@@ -295,6 +295,7 @@ mod sa329_mentions_limits;
 mod sa329_mentions_pty;
 mod sa333_readonly_git;
 mod sa333_readonly_modes;
+mod sa336_sandbox_net;
 mod sa340_credentials;
 mod sa341_hook_type_warnings;
 mod sa341_http_hook;
