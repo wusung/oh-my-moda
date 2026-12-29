@@ -123,3 +123,10 @@ review 說 `rules.rs` 的 `decide` 移除了 `strict` 的拒絕分支。實際�
 **建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-336` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+### lead 裁決：CI 的 d207 失敗是測試的時間競態，產品程式不改（2026-12-30）
+
+- 失敗只有 `d207_mcp_server_type::n4_approval_shows_what_will_run`（run 52564860662）。互動模式在背景啟動 MCP 伺服器，測試看到提示字元就檢查是否已啟動，所以偶爾太早。review 對同一個 head 判 PASS。
+- 本節取代本輪的 Steps 2～4。測試修正、筆記、PR 說明都已備好，不要手改任何檔。
+- 只做這一步：用 Bash 工具、`run_in_background=true` 執行一次 `bash /tmp/lead-336/d207/finish.sh`。它會套用修正、commit、在 GitHub 跑三次 `d207_`，再重推 PR #981。
+- 完成後讀輸出，最後一行須是 `TASKPR OPEN #981 …`，貼實際輸出後結束。中途停下就貼完整輸出並通知 lead，不手改、不重跑。
