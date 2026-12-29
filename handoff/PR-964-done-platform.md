@@ -13,3 +13,12 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+### SA-347（PR #964）收尾結果
+
+1. CI 判定：PASS（run=52456599828，base=52440096640，known=0；無 FAILED、無 BASEFAIL）。詳見 docs/test-reports/SA-347.md 與 docs/qa/SA-347.md。
+2. 報告：已將 `## PR #964` 段落追加至 `docs/test-reports/SA-347.md` 與 `docs/qa/SA-347.md`，並以 `git commit -m "PR-964 SA-347: 合入收尾報告"` 提交（commit f609036ae；僅提交這兩個檔，未 `git add ./-A/-u`，未 `-c user.name`）。
+3. 清理：worktree `SA-347-swe-20262602` 已 `worktree remove --force`。分支 `SA-347-swe-20262602` 執行 `git branch -d` 失敗（non-fully-merged；PR 已以 merge commit `77e70c27a913091715d194be8d5ba0096e4a96dc` 合入 main，分支內容無遺失），改待 triage 裁決是否 `git branch -D`。
+4. 通知：herdr 已對 lead（wD:pT）發送一行通知，未通知 coordinator。未本機 build／test（CI 已判定）。
+
+**收尾完成：** 2026-12-29 13:53:17

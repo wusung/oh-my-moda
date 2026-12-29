@@ -78,3 +78,5 @@ f9a434a42 SA-359: resources/list 重試測試的 stub 補上成功回應
 未做（留給 2b）：FR-319-21～23、OAuth、/mcp 狀態顯示。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #965 ea5bdccc11e063c502627f8b02ed28d49ad8b95c（pr_merge.py）
