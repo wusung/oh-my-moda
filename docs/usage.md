@@ -383,15 +383,22 @@ v0.11.0 起，`--settings` 無法使用時直接結束，不會略過設定照�
 | 以 `{` 開頭，但 JSON 語法錯誤 | 同上。訊息只有行號與欄位，不含內容 |
 | 檔案存在，但內容損壞 | 與以前相同：權限相關呼叫一律拒絕 |
 
-- 下列旗標的相對路徑一律以啟動 ommd 的目錄解析，搭配 `--worktree`、`--background` 與 `ommd respawn` 也一樣：`--settings`、`--config`、`--mcp-config`、`--plugin-dir`、`--add-dir`、`--agents`（加 `--agents-file`）、`--debug-file`、`--json-schema`、`--paste-cache-dir`，以及環境變數 `OMMD_SETTINGS_FILE`。`--file` 下載的檔案仍存到會話的工作目錄。
+- 下列旗標的相對路徑一律以啟動 ommd 的目錄解析，搭配 `--worktree`、`--background` 與 `ommd respawn` 也一樣：`--settings`、`--config`、`--mcp-config`、`--plugin-dir`、`--add-dir`、`--agents`（加 `--agents-file`）、`--debug-file`、`--json-schema`、`--paste-cache-dir`，以及環境變數 `OMMD_SETTINGS_FILE`、`OMMD_MANAGED_SETTINGS_FILE`（後者 v0.12.0 起）。`--file` 下載的檔案仍存到會話的工作目錄。
 - `--background` 或 `--worktree` 搭配 `--mcp-config`、`--plugin-dir` 時，檔案不存在會直接報錯，結束碼 1，不顯示已啟動。
 - `ommd respawn` 需要的檔案（`--settings`、`--config`、`--mcp-config`、`--plugin-dir`）已不存在時會報錯，原本的行程繼續執行。
 - 行內 JSON 存成這個行程專用的檔案，位於 `~/.local/state/ommd/settings/`，只有您能讀寫，正常結束時移除。行程被強制結束而留下的檔案，下次以行內 JSON 啟動時清掉。無法寫入（例如家目錄唯讀）時結束碼為 1，請改用設定檔。
 
-> **警告：`OMMD_SETTINGS_FILE` 與 `--config` 指定的 `deny` 規則可能不生效（D-273，目標 v0.12.0 修正）。** 權限規則請用 `--settings` 指定。
+v0.12.0 起，`OMMD_SETTINGS_FILE` 指定的檔案也比照 `--settings` 檢查（D-273）。**行為變更：**
+
+- 檔案不存在、不是一般檔案或無法讀取時，互動、`-p`、`--background` 等啟動會話的方式會說明原因，以結束碼 1 結束，不送出請求。以前會略過設定照常執行，其中的 `deny` 規則不生效。
+- `mcp list` 等不啟動會話的命令不受影響。同時指定 `--settings` 時不檢查這個變數，因為 `--settings` 會取代它。
+- `ommd respawn` 會先檢查目前 shell 的 `OMMD_SETTINGS_FILE`；檔案無法使用時報錯，原本的行程繼續執行。
+- 如果 shell 或 CI 設了這個變數但檔案不存在，升級後 ommd 會無法啟動。請建立該檔（內容可以是 `{}`），或取消設定變數。
+
+> **警告：v0.11.0 以前（含），`OMMD_SETTINGS_FILE` 與 `--config` 指定的 `deny` 規則可能不生效。** 這些版本請以 `--settings` 指定權限規則。
 >
-> - `OMMD_SETTINGS_FILE` 指向不存在的檔案時，ommd 照常執行，其中的規則不生效。v0.10.0 起沒有提示；v0.8.0、v0.9.0 只在 stderr 顯示警告。
-> - `--config` 只採用 `model` 與 `max_tokens`，其他設定（包括 `permissions`）會忽略，各版都沒有提示。
+> - `OMMD_SETTINGS_FILE` 指向不存在的檔案時，v0.8.0、v0.9.0 只在 stderr 顯示警告，v0.10.0、v0.11.0 沒有提示。
+> - `--config` 只採用 `model` 與 `max_tokens`，其他設定會忽略，沒有提示。
 
 > **警告：`--settings` 指定的設定可能沒有載入，也沒有提示，其中的 `deny` 規則因此不生效（D-268，v0.11.0 起修正）。** v0.8.0、v0.9.0、v0.10.0 實測，下列情況都會發生：
 >
@@ -1488,8 +1495,9 @@ echo "繼續剛才的工作" | ommd --resume <id>   # 以 stdin 內容續接
 ommd 新增 `--config <path>` 選項，載入設定檔並套用至執行參數。
 
 - `--config <path>`：指定設定檔路徑，系統先嘗試以 JSON 解析，失敗再以 YAML 解析；讀檔失敗或兩種格式皆無法解析時回傳錯誤並以非零結束代碼退出。
-- 只採用 `model` 與 `max_tokens`。其他設定（包括 `permissions` 的 `deny` 規則）會忽略，沒有提示；權限規則請用 `--settings` 指定（D-273，目標 v0.12.0 加上警告）。
-- `max_tokens` 要寫成字串，例如 `"max_tokens": "8192"`；寫成數字時不會採用，也沒有提示。
+- 只採用 `model` 與 `max_tokens`。其他設定（包括 `permissions` 的 `deny` 規則）不會生效，請改用 `--settings` 指定。v0.12.0 起，stderr 會列出沒有採用的鍵名，不含值；v0.11.0 以前（含）沒有提示。
+- `max_tokens` 可以寫成數字或字串，例如 `"max_tokens": 8192`。v0.11.0 以前（含）只接受字串，寫成數字時不會採用，也沒有提示。
+- **行為變更：** v0.12.0 起，`model` 不是非空字串、`max_tokens` 不是 1～4294967295 的整數，或檔案頂層不是物件時，ommd 會說明原因並以結束碼 1 結束。以前會略過。值為 `null` 或檔案是空的，視同沒有設定。
 - CLI 旗標優先於設定檔：設定檔中的 `model`、`max_tokens` 只在沒有指定對應的 CLI 旗標時套用。
 - 設定檔套用發生於 `apply_settings_arg` 之後、`apply_max_tokens` 等後續處理之前，使設定檔中的參數進入正常參數流程。
 

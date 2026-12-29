@@ -211,6 +211,7 @@ mod d267_plugin_init;
 mod d267_plugin_validate;
 mod d268_inline_settings;
 mod d268_settings_path;
+mod d273_settings_sources;
 mod d291_plugin_details_path;
 mod d297_resume_name;
 mod d311_resume_id;
