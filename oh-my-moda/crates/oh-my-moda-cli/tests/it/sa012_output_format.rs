@@ -304,6 +304,7 @@ fn sa012_output_format_without_print_is_ignored() {
     let (port, _reqs) = start_sse_mock(vec![]);
     let url = format!("http://127.0.0.1:{}", port);
     let (code, _stdout, stderr) = run(base_command("fmt-requires-print", &url)
+        .arg("--trust-workspace")
         .arg("--output-format")
         .arg("json"));
     // SA-031：互動模式忽略這個旗標；此處 stdin 是 /dev/null，所以照一般情況回報沒有 prompt
