@@ -59,7 +59,7 @@ pub(super) fn noted(
     let judged = arg.filter(|_| tool_name == "bash").map(|command| judge_bash(command, settings, mode));
     match (answer, judged.filter(|j| j.decision == *rule).and_then(|j| j.note)) {
         (ToolPermission::Deny(msg), Some(note)) => ToolPermission::Deny(format!("{msg}（{note}）")),
-        (ToolPermission::NeedsPrompt(msg), Some(note)) => ToolPermission::NeedsPrompt(format!("{msg}（{note}）")),
+        (ToolPermission::NeedsPrompt(msg, offers), Some(note)) => ToolPermission::NeedsPrompt(format!("{msg}（{note}）"), offers),
         (answer, _) => answer,
     }
 }
