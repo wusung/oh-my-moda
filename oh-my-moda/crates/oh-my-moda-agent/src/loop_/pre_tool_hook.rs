@@ -119,10 +119,8 @@ impl AgenticLoop {
                 Err(message) => prepared.denied = Some(message),
             }
         }
-        // SA-354：dangerouslyDisableSandbox 只在此解讀；沒有 hook 時也要呼叫。
-        // 參數沒有作用時從參數中移除，之後的權限、詢問、分類器與執行都只看 requested。
-        let (_args, _requested) = unsandboxed::normalize(&prepared.call.name, &prepared.call.args, &self.settings.sandbox);
-        prepared.call.args = _args;
+        // SA-354：先去掉沒有作用的 `dangerouslyDisableSandbox`；之後的權限、詢問、分類器與執行只看 `unsandboxed::requested`。
+        unsandboxed::normalize(&prepared.call.name, &mut prepared.call.args, &self.settings.sandbox);
         prepared.hook.loss = tool.loss(&prepared.call.args);
         prepared
     }

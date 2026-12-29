@@ -107,6 +107,8 @@ impl AgenticLoop {
         }
         let (mode, prompts) = oh_my_moda_config::permission_gate::apply_gate(self.plan_mode.get(), settings.permissions.prompts, &settings.disable_bypass_gate, &settings.disable_auto_gate); // REQ-173: gate before decide()
         match self.gate_sync(&ctx, settings, mode, prompts) {
+            // FR-073-20：沙箱外執行不提供「不再詢問」。
+            SyncOutcome::Ready(permission @ ToolPermission::NeedsPrompt(..)) if unsandboxed::requested(tool_name, tool_args) => permission,
             SyncOutcome::Ready(ToolPermission::NeedsPrompt(reason, _)) => {
                 let offers = self.offers_for(&ctx, settings, mode, prompts);
                 ToolPermission::NeedsPrompt(reason, offers)
@@ -121,38 +123,24 @@ impl AgenticLoop {
     pub(super) fn gate_sync(&self, ctx: &GateCtx, settings: &Settings, mode: PermissionMode, prompts: PermissionPrompts) -> SyncOutcome {
         let (tool_name, tool_args, target, hook) = (ctx.tool_name, &ctx.tool_args, ctx.target, ctx.hook);
         let requested = unsandboxed::requested(tool_name, tool_args);
-        // C.1：規則管制，只在 `requested` 為真時介入；deny＞ask＞allow。
-        if let Some(permission) = unsandboxed_gate::rule_pipe(ctx, settings) {
-            return SyncOutcome::Ready(permission);
-        }
         // FR-289-05 b：auto 模式先移除過寬的 allow 規則再判定，不能等命中後才檢查。
         let narrowed = if mode == PermissionMode::Auto { oh_my_moda_config::permission::auto_rules::without_broad_rules(settings) } else { None };
-        let mut settings = narrowed.as_ref().unwrap_or(settings);
-        // C.2：requested 時從 allow 移除寬鬆的 Bash 規則。
-        let mut narrowed_owned: Option<Settings> = None;
-        if requested {
-            narrowed_owned = unsandboxed_gate::narrow_settings(settings, true);
-            if let Some(ref n) = narrowed_owned {
-                settings = n;
-            }
-        }
-        // C.3：規則判定用的模式固定為 Manual，避免 acceptEdits 放行工作目錄內檔案指令。
-        let decision_mode = if requested { PermissionMode::Manual } else { mode };
+        let settings = narrowed.as_ref().unwrap_or(settings);
+        // SA-354（FR-073-20）：要求沙箱外執行時，過寬的 allow 規則不算數；規則以 Manual 判定，acceptEdits 不得放行檔案指令。
+        // 最後的決定仍用實際的 `mode`。
+        let outside = if requested { unsandboxed_gate::without_broad_rules(settings) } else { None };
+        let settings = outside.as_ref().unwrap_or(settings);
+        let rule_mode = if requested { PermissionMode::Manual } else { mode };
         let arg = ctx.arg.as_deref();
         let rule = accepted_program_gate::apply(
             tool_name,
             tool_args,
             &ctx.cwd,
-            rule_decision::evaluate(tool_name, tool_args, settings, self.tools.get(tool_name), decision_mode, arg, target),
+            rule_decision::evaluate(tool_name, tool_args, settings, self.tools.get(tool_name), rule_mode, arg, target),
         );
-        let mut class = self.classify_for(decision_mode, tool_name, tool_args, &ctx.cwd, ctx.home.as_deref(), hook.loss.as_ref());
-        // C.4：ReadOnlyCommand 與 FsCommandInCwd 視為 Other，這類命令要求沙箱外時也要詢問或送分類器。
-        if requested {
-            class = match class {
-                ToolClass::ReadOnlyCommand | ToolClass::FsCommandInCwd => ToolClass::Other,
-                other => other,
-            };
-        }
+        let rule = if requested { unsandboxed_gate::restrict(rule, settings) } else { rule };
+        let class = self.classify_for(mode, tool_name, tool_args, &ctx.cwd, ctx.home.as_deref(), hook.loss.as_ref());
+        let class = if requested { unsandboxed_gate::class(class) } else { class };
         // FR-189-13 `auto` 欄（REGRESS-37f7cf48f Q3）：7e、7f 一律詢問本機使用者，不經分類器；deny 規則仍先於此判定。
         let auto_ask = if matches!(mode, PermissionMode::Auto) { self.tools.get(tool_name).and_then(|t| t.auto_ask(tool_args)) } else { None };
         // `--permission-prompts auto` 不能代替使用者核准，auto 模式也不能因此略過分類器。
@@ -177,7 +165,7 @@ impl AgenticLoop {
             || crate::tool::output_limit::exempts_permission(&rule, tool_name, tool_args, &ctx.cwd);
         let own_file = own_file || (plan && !is_readonly_tool(tool_name) && target.is_some_and(|t| self.is_own_plan_file(t)));
         let permission = match oh_my_moda_config::permission::decide_with_hook(
-            decision_mode,
+            mode,
             prompts,
             answerable,
             class,
@@ -187,7 +175,7 @@ impl AgenticLoop {
             settings.fail_closed_source.as_deref(),
             &ctx.shown,
         ) {
-            oh_my_moda_config::permission::Decision::Deny { reason } => rule_decision::noted(ToolPermission::Deny(rule_decision::explained_call(reason, settings, &rule, target, file_gate::bash_command(tool_name, tool_args))), &rule, tool_name, arg, settings, decision_mode),
+            oh_my_moda_config::permission::Decision::Deny { reason } => rule_decision::noted(ToolPermission::Deny(rule_decision::explained_call(reason, settings, &rule, target, file_gate::bash_command(tool_name, tool_args))), &rule, tool_name, arg, settings, rule_mode),
             // 先於 own_file：scratchpad 與存檔的工具輸出也要詢問（FR-004-08）。
             oh_my_moda_config::permission::Decision::HookAsk => hook.ask_permission(settings, prompts, answerable),
             _ if auto_ask.is_some() => auto_ask.map_or(ToolPermission::Deny(String::new()), ToolPermission::AutoAsk),
@@ -199,20 +187,10 @@ impl AgenticLoop {
             oh_my_moda_config::permission::Decision::Classifier => return SyncOutcome::Classify(prompts, interactive),
             oh_my_moda_config::permission::Decision::Prompt { mut reason } => {
                 reason += &oh_my_moda_config::path_rules::advice::ask_origin(&rule);
-                rule_decision::noted(d009_manual_reason::on_prompt_permission(decision_mode, prompts, settings.permissions.deny_instead_of_prompting, &ctx.mapped, &reason), &rule, tool_name, arg, settings, decision_mode)
+                rule_decision::noted(d009_manual_reason::on_prompt_permission(mode, prompts, settings.permissions.deny_instead_of_prompting, &ctx.mapped, &reason), &rule, tool_name, arg, settings, rule_mode)
             }
         };
-        // C.7：拒絕與詢問的原因開頭加上 `Run outside of the sandbox`（後面接原本的原因）。
-        let permission = if requested {
-            match permission {
-                ToolPermission::Deny(reason) => ToolPermission::Deny(format!("Run outside of the sandbox: {reason}")),
-                ToolPermission::NeedsPrompt(reason, offers) => ToolPermission::NeedsPrompt(format!("Run outside of the sandbox: {reason}"), offers),
-                other => other,
-            }
-        } else {
-            permission
-        };
-        SyncOutcome::Ready(permission)
+        SyncOutcome::Ready(if requested { unsandboxed_gate::labelled(permission) } else { permission })
     }
     /// 拒絕一次呼叫：記入進度摘要、顯示、回傳 (tool_result, is_error)。
     pub(super) fn refuse(&self, call: &ToolCall, outcome: &str, msg: String, guard: &mut LoopGuard, tool_results: &mut Vec<String>, show: bool) -> (String, bool) {
@@ -226,5 +204,5 @@ impl AgenticLoop {
 }
 
 #[cfg(all(test, unix))]
-mod tests;
+pub(super) mod tests;
 

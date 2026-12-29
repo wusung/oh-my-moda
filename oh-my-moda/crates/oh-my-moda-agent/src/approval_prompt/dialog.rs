@@ -3,6 +3,7 @@
 //! 內容印在對話區，縮排規則同 [`super`]：標題在行首，原因縮排 1 格，不可信的內容從 4 格開始，因此無法冒充它們。
 //! 問題、選項與按鍵提示由固定底部區畫出，不在內容可到達的位置。
 
+use crate::tool::sandbox::unsandboxed;
 use super::body::{Body, CONTINUATION};
 use super::{finish, FileChange, Request, Screen};
 use crate::prompt_text::{fold_rows, visible_inline, INDENT};
@@ -136,6 +137,7 @@ fn heading(request: &Request) -> (&'static str, String) {
         return (change.action(), question);
     }
     match request.tool {
+        "bash" if unsandboxed::requested(request.tool, request.args) => ("Bash command · unsandboxed", PROCEED.to_string()),
         "bash" => ("Bash command", PROCEED.to_string()),
         "read" => ("Read file", PROCEED.to_string()),
         "webfetch" => ("Fetch", "Do you want to allow the model to fetch this content?".to_string()),
