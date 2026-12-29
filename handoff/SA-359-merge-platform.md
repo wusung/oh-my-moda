@@ -40,3 +40,5 @@ worktree：/home/ubuntu/Workspace/oh-my-moda-wt/SA-359-swe-20262609/oh-my-moda
 - oh-my-moda-cli sa351_ → run 52489970714，13 passed
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #972 a4cf79ad6666a9bd50e15e4611f0feff2e71a901（pr_merge.py）

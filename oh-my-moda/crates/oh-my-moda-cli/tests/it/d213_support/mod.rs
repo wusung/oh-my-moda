@@ -138,6 +138,14 @@ impl Sandbox {
         tui.wait_for(end);
         tui
     }
+
+    /// 互動模式送出 `go`，等到 `end` 並再等回合結束列（` · done `），
+    /// 才回傳畫面，避免擷取到還在進行中的底部列。
+    pub fn ask_done(&self, port: u16, cols: u16, envs: &[(&str, &str)], end: &str) -> Tui {
+        let mut tui = self.ask(port, cols, envs, end);
+        tui.wait_for(" · done ");
+        tui
+    }
 }
 
 /// 在 PTY 上執行的 ommd。

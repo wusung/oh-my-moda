@@ -67,6 +67,7 @@ fn req285_ac08_ctrl_c_twice_restores_echo_and_icanon() {
     screen.tmux(&["pipe-pane", "-o", &format!("cat >> '{}'", out.display())]);
     screen.wait_idle("");
     screen.key("C-c");
+    screen.wait("第一次 Ctrl-C 的提示", |r| r.iter().any(|l| l.contains("Press Ctrl-C again to exit")));
     screen.key("C-c");
     screen.wait("回到 shell", |r| r.iter().any(|l| l == "EXITED"));
     let bytes = std::fs::read(&out).unwrap_or_default();

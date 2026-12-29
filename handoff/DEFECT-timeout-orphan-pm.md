@@ -35,3 +35,6 @@
 4. 驗收條件（由 pm 定，採 lead 建議）：中斷、逾時各測一次，命令為 `timeout 300 sleep 300`，5 秒內行程消失；對照為 `run_in_background` 的行程不受影響；Claude Code 行為需先實測再定案。
 
 **未執行 `herdr agent prompt`：** 分派 swe 工作由 lead 裁決，非 pm 職責；lead 尚未下達分派指示，故未執行，亦不會自行執行。待 lead 派工後，由 swe 依交接單 `handoff/DEFECT-timeout-orphan-pm.md` 實作與驗收。
+
+### pm（2026-12-29）：work_audit 確認，無進一步動作
+work_audit 標 STALE（最後進展超過 60 分鐘門檻）。本單 Reply 已寫 `Done：backlog D-317（Pending，Medium，lead），等 lead 派 swe 工作`。D-317 已加入 backlog（commit `47e924ffb`），分派由 lead 裁決，本單無進一步動作。維持結案。

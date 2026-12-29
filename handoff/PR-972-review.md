@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-972-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** aaaff23390d37bf807d4a437a5ea81f6f038b67c
+**Review：** PASS
+
+SA-359（PR #972）：MCP 推送通知、回應接續與斷線重連（REQ-319 第二批，FR-319-21／22／23，AC-319-18／19／20）。全份 diff（part-00、part-01）與 REQ-319 需求文件已全部讀完；改動涵蓋 docs/notes/swe/SA-359.md、docs/usage.md，以及 crates/oh-my-moda-mcp（client.rs、http.rs、http/push.rs、http/resume.rs、http/reconnect.rs、http/response.rs、http/sse.rs、pool.rs、transport.rs）與 mcp/cli 的 sa359_ 整合測試。
+
+判定：實作與驗收條件一致（推送串流 405 不警告、list_changed 設旗標、斷線重連間隔 1→2→4→8→16 秒並由下一次呼叫再試；接續以 GET + Last-Event-ID 接回、最多 5 次、無 id 不接續、放棄回 no_answer 不重送 tools/call；健康檢查不開 GET 不重連）。未發現可重現的缺陷、未達成的驗收條件、刪除既有行為、與任務無關的改動、對 scripts／hooks／.claude／.github／AGENTS.md 的變動、備份或暫存檔、巢狀重複目錄、衝突標記、crates/ 外的 .rs，亦無憑證。交接單已記錄 CI 結果（mcp sa359_ 81 passed、--lib http 28 passed；cli sa359_ 43 passed、sa305_ 17 passed、sa351_ 13 passed，皆 0 失敗），不以「測試會失敗」作為 FAIL 理由。
+
+備註：
+- 本判定以交接單記錄的 CI 執行結果為準；本環境僅有唯讀審查權限，未獨立重跑 cargo test。
+- sa359_mcp_http.rs 的空方法過濾（`!m.is_empty()`）已因推送串流 GET 無 JSON-RPC 方法而調整，與交接單說明一致。
+- OAuth、`type: "sse"`、`/mcp` 狀態顯示、stdio 重連仍不在本批範圍，與交接單「不在範圍」一致。
