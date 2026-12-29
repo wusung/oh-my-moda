@@ -299,8 +299,8 @@ fn invalid_settings_before_startup_no_save_and_no_auto() {
     });
     term.send("go\r");
     wait_menu(&term);
-    assert!(!has(&term.screen(), "don't ask again"), "啟動前 {bad 不得提供不要再詢問");
-    assert!(!has(&term.screen(), "switch to auto mode"), "啟動前 {bad 不得提供切換 auto");
+    assert!(!has(&term.screen(), "don't ask again"), "啟動前 {{bad 不得提供不要再詢問");
+    assert!(!has(&term.screen(), "switch to auto mode"), "啟動前 {{bad 不得提供切換 auto");
     term.send("1");
     term.wait_done(1);
     assert_eq!(runs(&sb.path("proj")), 1, "按 1 執行一次");
