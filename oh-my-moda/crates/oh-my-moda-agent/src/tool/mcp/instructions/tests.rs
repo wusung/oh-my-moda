@@ -67,3 +67,16 @@ fn limit_from_the_environment() {
         assert_eq!(with(None, Some(invalid)), 4096, "{invalid:?}");
     }
 }
+
+#[test]
+fn fill_section_places_the_section_or_leaves_no_trace() {
+    let slot = SECTION_SLOT;
+    assert_eq!(fill_section(&format!("a\n\n{slot}\n\nb"), Some("S")), "a\n\nS\n\nb");
+    assert_eq!(fill_section(&format!("a\n\n{slot}\n\nb"), None), "a\n\nb");
+    assert_eq!(fill_section(&format!("a\n\n{slot}"), None), "a");
+    assert_eq!(fill_section(&format!("a\n\n{slot}"), Some("S")), "a\n\nS");
+    assert_eq!(fill_section(&format!("{slot}\n\nb"), None), "b");
+    assert_eq!(fill_section(&format!("{slot}\n\nb"), Some("S")), "S\n\nb");
+    assert_eq!(fill_section(slot, None), "");
+    assert_eq!(fill_section(slot, Some("S")), "S");
+}

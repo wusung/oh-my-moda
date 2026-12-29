@@ -41,11 +41,17 @@ pub(crate) async fn register_mcp_tools(
     mcp_config: &McpConfig,
     strict_mcp_config: bool,
     restricted: bool,
+    mode: oh_my_moda_agent::tool::StartMode,
 ) {
     let name_limit = agent.model.max_tool_name_len();
     let settings = Arc::new(settings.clone());
     let session = oh_my_moda_agent::tool::McpSession::new(settings, mcp_config.clone(), strict_mcp_config, restricted, name_limit);
-    agent.attach_mcp(session).await;
+    agent.attach_mcp(session, mode).await;
+}
+
+/// `-p` 的 MCP 等待方式（FR-319-18）：等待 `--permission-prompt-tool` 所在的伺服器。
+pub(crate) fn print_start_mode(args: &crate::Args) -> oh_my_moda_agent::tool::StartMode {
+    oh_my_moda_agent::tool::StartMode::Foreground { permission_tool: args.permission_prompt_tool.clone() }
 }
 
 /// stream-json `system/init` 的 `tools`：與送往模型的工具相同（SA-017 L6）。

@@ -209,6 +209,8 @@ pub struct Opts {
     pub project_mcp: Option<Value>,
     /// `--mcp-config` 檔案的 `mcpServers`（視為已核准）。
     pub mcp_config: Option<Value>,
+    /// `--permission-prompt-tool` 的值（`mcp__<server>__<tool>`）。
+    pub permission_prompt_tool: Option<String>,
     /// 專案 `.claude/settings.json`。
     pub settings: Option<Value>,
     /// 使用者層設定 `home/.ommd/settings.json`（可核准專案 `.mcp.json`，專案層不能核准，見 D-137）。
@@ -273,6 +275,10 @@ pub fn ommd(args: &[&str], opts: Opts) -> Out {
         write(&config, &json!({"mcpServers": servers}).to_string());
         cmd_args.push("--mcp-config".into());
         cmd_args.push(config.display().to_string());
+    }
+    if let Some(tool) = &opts.permission_prompt_tool {
+        cmd_args.push("--permission-prompt-tool".into());
+        cmd_args.push(tool.clone());
     }
 
     let model = Model::start(opts.steps.clone());

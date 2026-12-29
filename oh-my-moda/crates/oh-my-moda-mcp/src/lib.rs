@@ -18,12 +18,13 @@ mod outcome;
 mod paging;
 mod pool;
 mod reader;
+mod retry;
 mod server_error;
 mod stderr_tail;
 mod timeouts;
 mod transport;
 
-pub use child_registry::shutdown_all;
+pub use child_registry::{is_exiting, shutdown_all};
 pub use client::{McpClient, CLIENT_NAME, PROTOCOL_VERSION};
 pub use events::{McpEvent, McpEventKind, McpEventSink};
 pub use pool::McpClientPool;

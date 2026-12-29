@@ -49,7 +49,7 @@ async fn plain_prompt_offers_the_host_rule() {
     let loop_ = loop_with(Settings::default());
     let (gate, saved) = offers(&loop_, url()).await;
     assert!(matches!(gate, ToolPermission::NeedsPrompt(..)), "{gate:?}");
-    assert_eq!(saved.map(|s| s.rule).as_deref(), Some("WebFetch(domain:x.com)"));
+    assert_eq!(saved.map(|s| s.rules), Some(vec!["WebFetch(domain:x.com)".to_string()]));
 }
 
 /// 直接呼叫 `offers_for`（不經閘門）：測試條件與閘門判定相同，斷言不依賴終端狀態。
@@ -57,7 +57,7 @@ fn offer_for_webfetch(loop_: &AgenticLoop) -> Option<String> {
     let hook = pre_tool_hook::HookGate::default();
     let ctx = GateCtx::new("webfetch", &url(), None, &hook);
     let settings = loop_.settings.clone();
-    loop_.offers_for(&ctx, &settings, PermissionMode::Manual, PermissionPrompts::User).save_rule.map(|s| s.rule)
+    loop_.offers_for(&ctx, &settings, PermissionMode::Manual, PermissionPrompts::User).save_rule.map(|s| s.rules.join(", "))
 }
 
 #[test]
@@ -83,7 +83,7 @@ async fn plan_mode_prompt_offers_the_rule_that_allows_it() {
     loop_.plan_mode.set(PermissionMode::Plan);
     let (gate, saved) = offers(&loop_, url()).await;
     assert!(matches!(gate, ToolPermission::NeedsPrompt(..)), "{gate:?}");
-    assert_eq!(saved.map(|s| s.rule).as_deref(), Some("WebFetch(domain:x.com)"));
+    assert_eq!(saved.map(|s| s.rules), Some(vec!["WebFetch(domain:x.com)".to_string()]));
 }
 
 #[tokio::test]
@@ -98,7 +98,7 @@ async fn sandbox_lock_offers_no_webfetch_rule() {
 
 #[test]
 fn offered_rule_must_match_the_shown_arguments() {
-    let offered = Offers { save_rule: Some(SaveRule { label: "l".into(), rule: "WebFetch(domain:x.com)".into() }), ..Offers::default() };
+    let offered = Offers { save_rule: Some(SaveRule { label: "l".into(), rules: vec!["WebFetch(domain:x.com)".into()] }), ..Offers::default() };
     assert!(consistent_with(offered.clone(), "webfetch", &json!({"url": "https://x.com/a"}), None).save_rule.is_some());
     assert!(consistent_with(offered, "webfetch", &json!({"url": "https://evil.example/"}), None).save_rule.is_none());
 }
@@ -265,4 +265,40 @@ fn accept_edits_is_not_offered_for_subagents() {
     sub.is_subagent = true;
     assert!(!file_offers(&sub, "write", args.clone(), PermissionMode::Manual).0, "子代理");
     assert!(file_offers(&loop_with_file_tools(Settings::default()), "write", args, PermissionMode::Manual).0, "對照組");
+}
+
+#[test]
+fn auto_offer_needs_a_judgeable_shown_command() {
+    // 審查 8：畫面上的命令不可判斷（會寫入）時不提供切換 auto；對照組：可判斷的命令保留
+    let offered = Offers { auto: true, ..Offers::default() };
+    assert!(!consistent_with(offered.clone(), "bash", &json!({"command": "touch pwn"}), None).auto);
+    assert!(consistent_with(offered, "bash", &json!({"command": "mytool x"}), None).auto);
+}
+
+/// auto 選項：fail-closed 時不提供，正常設定時提供（對照組）；同一個命令、同一個 mode。
+#[test]
+fn auto_option_is_not_offered_when_fail_closed() {
+    let hook = pre_tool_hook::HookGate::default();
+    let args = json!({"command": "./mytool x a"});
+    let ctx = GateCtx::new("bash", &args, None, &hook);
+
+    let allow = vec!["Bash(./mytool x *)".to_string()];
+
+    // fail-closed：即使命令可放行，也不提供切換 auto
+    let mut fail = Settings::default();
+    fail.permissions_fail_closed = true;
+    fail.permissions.allow = allow.clone();
+    assert!(!loop_with(fail.clone()).auto_offered(&ctx, &fail, PermissionMode::Manual));
+
+    // 一般設定：命令可放行且有候選規則，提供 auto（對照組）
+    let mut normal = Settings::default();
+    normal.permissions.allow = allow;
+    assert!(loop_with(normal.clone()).auto_offered(&ctx, &normal, PermissionMode::Manual));
+}
+
+#[test]
+fn bash_option_text_lists_every_rule_without_bash_wrapper() {
+    // 裁決：選項文字列出全部規則，去掉 `Bash(` 與 `)`
+    let rules = vec!["Bash(cd /opt/data)".to_string(), "Bash(mytool x *)".to_string()];
+    assert_eq!(super::bash_label(&rules), "Yes, and don't ask again for: cd /opt/data, mytool x *");
 }

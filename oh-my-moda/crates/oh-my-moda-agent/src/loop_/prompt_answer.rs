@@ -12,7 +12,7 @@ use super::{terminal_prompt, AgenticLoop};
 use crate::approval_prompt::dialog::{Answer, Offers};
 use crate::approval_prompt::{FileChange, Request};
 use oh_my_moda_config::permission_prompts::NONE_DENIED_MESSAGE;
-use oh_my_moda_config::settings::{PermissionPrompts, Settings};
+use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use oh_my_moda_hooks::hook::tool_input::{from_claude_input, to_claude_input};
 use oh_my_moda_model::traits::ToolCall;
 use serde_json::{json, Value};
@@ -86,7 +86,9 @@ impl AgenticLoop {
         offers: Offers,
     ) -> Result<PromptAnswer, anyhow::Error> {
         // FR-200-05: prompts=auto must not print a per-call approval line.
-        if self.settings.permissions.prompts == PermissionPrompts::Auto {
+        // D-314：plan 模式下 auto 不代替使用者核准（AC-203-01-f）。
+        let plan = self.plan_mode.get() == PermissionMode::Plan;
+        if self.settings.permissions.prompts == PermissionPrompts::Auto && !plan {
             return Ok(PromptAnswer::Allow(None));
         }
         self.answer_always_ask_with(call, arguments, reason, offers).await

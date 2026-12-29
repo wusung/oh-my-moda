@@ -31,3 +31,5 @@ D-316：`--no-session-persistence` 的互動會話保留對話（v0.12.0）
 module_lint OK；所有 commit 以 `D-316:` 開頭、結尾 `Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>`。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #960 64899928878ab819f5dc10a03ca11d73de0e84f6（pr_merge.py）

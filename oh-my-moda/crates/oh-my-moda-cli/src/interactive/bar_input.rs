@@ -36,7 +36,7 @@ pub(super) fn keep_typed_ahead() {
             stdin_gate::push_pending(&[0x04]); // 預打的 Ctrl+D：讀到就沒了，留給輸入列處理
             return;
         }
-        stdin_gate::push_pending(&chunk);
+        stdin_gate::push_pending(&oh_my_moda_cli::paste::canonical_bytes(&chunk));
     }
 }
 
@@ -67,7 +67,7 @@ pub(super) fn read(recap: &mut AutoRecap, session: Option<Uuid>, reviews: &Backg
         auto_recap::set_focus_reporting(true);
     }
     let usage = usage_view::set_shown(None);
-    let mut waiter = Waiter { recap, watch, reviews, enabled, away: false, editor: Editor::default(), usage };
+    let mut waiter = Waiter { recap, watch, reviews, enabled, away: false, editor: Editor::default(), usage, ctrl_d_at: None };
     let out = waiter.run(&keys);
     if matches!(out, Read::Wake | Read::Unused) {
         usage_view::set_shown(waiter.usage); // 還沒有輸入：重顯提示列後繼續監看
@@ -76,6 +76,10 @@ pub(super) fn read(recap: &mut AutoRecap, session: Option<Uuid>, reviews: &Backg
         auto_recap::set_focus_reporting(false);
     }
     drop(keys);
+    // `KeyMode` 進入時回顯已由 `quiet_idle` 關閉，離開時會還原成關閉；終端縮小而改為逐行輸入時要重新開啟。
+    if !bottom_bar::active() {
+        bottom_bar::command_echo();
+    }
     match out {
         Read::Unused if !usage_view::watching() => wait_for_space(), // 等待輸入中終端縮到放不下
         out => out,
@@ -119,7 +123,13 @@ struct Waiter<'a> {
     editor: Editor,
     /// 剛顯示的用量視窗；開始輸入後為 `None`。
     usage: Option<Window>,
+    /// 空輸入第一次按 Ctrl+D 的時間（AC-285-07）；800 ms 內再按才結束。
+    ctrl_d_at: Option<std::time::Instant>,
 }
+
+/// Ctrl+D 第二次按下的有效時限（對標 CC，REQ-285 FR-285-07）。
+#[cfg(unix)]
+const CTRL_D_WINDOW: std::time::Duration = std::time::Duration::from_millis(800);
 
 #[cfg(unix)]
 impl Waiter<'_> {
@@ -148,6 +158,11 @@ impl Waiter<'_> {
                 self.editor.clear();
                 bottom_bar::note("Press Ctrl-C again to exit");
             }
+            // 有內容時 Ctrl+C 只清空（AC-285-06）；信號處理函式依此旗標決定是否計數。
+            if crate::prompt_sigint::take_clear() {
+                self.editor.clear();
+            }
+            crate::prompt_sigint::set_has_input(!self.editor.is_empty());
             if !bottom_bar::update_input(&self.editor.display(), keys) {
                 stdin_gate::push_pending(&self.editor.to_bytes());
                 return Read::Unused;
@@ -159,7 +174,7 @@ impl Waiter<'_> {
             if poll_stdin(100) <= 0 {
                 continue; // 逾時或 EINTR
             }
-            let Some(bytes) = read_burst() else { return Read::Eof };
+            let Some(bytes) = read_burst().map(|b| oh_my_moda_cli::paste::canonical_bytes(&b)) else { return Read::Eof };
             let (events, bytes) = match self.watch {
                 Some(_) => auto_recap::split_focus(&bytes),
                 None => (Vec::new(), bytes),
@@ -194,16 +209,39 @@ impl Waiter<'_> {
 
     /// `burst`：同一次讀到多行（沒有 bracketed paste 的貼上）時整批視為一個單元（AC-201-05）。
     fn feed(&mut self, bytes: &[u8], burst: bool) -> Option<Read> {
-        match self.editor.feed(bytes) {
-            Fed::Pending | Fed::Up(_) => None, // 閒置時佇列是空的，這個 editor 不回報 ↑
-            Fed::Eof => Some(Read::Eof),
-            Fed::Line(line) if burst && line.rest.contains(&b'\n') && !line.rest.contains(&0x1b) => {
-                Some(Read::Raw(line.text + &String::from_utf8_lossy(&line.rest)))
-            }
-            Fed::Line(line) => {
-                stdin_gate::push_pending(&line.rest);
-                Some(Read::Raw(line.text))
-            }
+        let mut pending = bytes.to_vec();
+        loop {
+            return match self.editor.feed(&pending) {
+                Fed::Pending | Fed::Up(_) => None, // 閒置時佇列是空的，這個 editor 不回報 ↑
+                // 空輸入的 Ctrl+D：第一次只提示，800 ms 內再按才結束（AC-285-07）。
+                // 同一批後續的位元組繼續處理，預先輸入的第二次 Ctrl+D 不得遺失。
+                Fed::Eof(_) if self.ctrl_d_at.is_some_and(|t| t.elapsed() <= CTRL_D_WINDOW) => Some(Read::Eof),
+                Fed::Eof(rest) => {
+                    self.ctrl_d_at = Some(std::time::Instant::now());
+                    bottom_bar::note("Press Ctrl-D again to exit");
+                    pending = rest;
+                    continue;
+                }
+                // D-185：含不合法 UTF-8 的行不送出；警告、丟棄，其後的位元組回到預先輸入逐行處理。
+                Fed::Line(line) if line.invalid => {
+                    bottom_bar::note(&oh_my_moda_cli::line_input::invalid_utf8_warning(&line.shown));
+                    stdin_gate::push_pending(&line.rest);
+                    Some(Read::Wake)
+                }
+                // 剩餘位元組不是合法 UTF-8 時不整批送出（不得用 lossy 轉換），改逐行處理。
+                Fed::Line(line)
+                    if burst
+                        && line.rest.contains(&b'\n')
+                        && !line.rest.contains(&0x1b)
+                        && std::str::from_utf8(&line.rest).is_ok() =>
+                {
+                    Some(Read::Raw(line.text + &String::from_utf8_lossy(&line.rest)))
+                }
+                Fed::Line(line) => {
+                    stdin_gate::push_pending(&line.rest);
+                    Some(Read::Raw(line.text))
+                }
+            };
         }
     }
 }

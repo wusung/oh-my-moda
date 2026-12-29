@@ -93,9 +93,17 @@ fn never_adds_tools_the_parent_excluded() {
 fn every_builtin_tool_is_known() {
     let (agent, _) = agent_with_type(&[], Settings::default());
     let names: Vec<String> = agent.tools.keys().cloned().collect();
-    assert!(unknown_names(&names, &HashSet::new()).is_empty());
+    assert!(unknown_names(&names, &HashSet::new(), |_| false).is_empty());
     let listed = ["Read".to_string(), "Nope".to_string()];
-    assert_eq!(unknown_names(&listed, &HashSet::new()), ["Nope"]);
+    assert_eq!(unknown_names(&listed, &HashSet::new(), |_| false), ["Nope"]);
+}
+
+/// 已設定伺服器的 MCP 工具（可能仍在連線）不算未知；未設定的仍警告（REQ-319 FR-319-18）。
+#[test]
+fn configured_mcp_tool_is_not_unknown_while_its_server_connects() {
+    let listed = ["mcp__s__echo".to_string(), "mcp__nosuch__x".to_string()];
+    let configured = |name: &str| name == "mcp__s__echo";
+    assert_eq!(unknown_names(&listed, &HashSet::new(), configured), ["mcp__nosuch__x"]);
 }
 
 /// `forward_subagent` 路徑也要認得自訂類型並套用清單，且不影響父 agent。

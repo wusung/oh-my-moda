@@ -36,7 +36,7 @@ pub use glob::GlobTool;
 pub use grep::GrepTool;
 pub use loss::Loss;
 pub use webfetch::WebFetchTool;
-pub use mcp::McpSession;
+pub use mcp::{McpSession, StartMode};
 pub use sendmessage::SendMessageTool;
 pub use skill::SkillTool;
 pub use subagent::{CreateSubagentTool, GetSubagentTool, ListSubagentsTool, TerminateSubagentTool};
@@ -165,5 +165,10 @@ pub trait Tool: Send + Sync {
     ///（deny 一律擋，見 `crate::permission::decide`）。
     fn requires_permission(&self) -> bool {
         true
+    }
+
+    /// 工具自己宣告只讀取、不改變任何內容（D-314）。plan 模式據此照一般權限規則處理；預設 `false`。
+    fn read_only_hint(&self) -> bool {
+        false
     }
 }

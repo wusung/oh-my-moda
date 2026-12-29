@@ -7,8 +7,6 @@
 use super::McpSession;
 use crate::prompt_text::is_invisible;
 use crate::terminal_text::strip_terminal_controls;
-use crate::Agent;
-use oh_my_moda_config::debug;
 use std::collections::BTreeMap;
 
 const HEADER: &str = "# MCP Server Instructions\n\n\
@@ -67,23 +65,30 @@ fn starts_section(rest: &str) -> bool {
     rest.chars().take_while(|c| *c == '#').count() <= 2
 }
 
-impl McpSession {
-    /// Fix the instructions of the servers connected now for the whole
-    /// session: later changes would invalidate the prompt cache (FR-314-05).
-    pub(super) fn publish_instructions(&self) {
-        let catalog = self.catalog.lock().unwrap();
-        for (name, text) in &catalog.instructions {
-            debug::log("mcp", format!("MCP server {name:?} instructions: {} characters", text.chars().count()));
-        }
-        let section = render(&catalog.instructions, limit(|name| std::env::var(name).ok()));
-        let _ = self.instructions.set(section);
+/// Placeholder in the system prompt where the instructions section goes. The
+/// loop fills it in before every model request (see [`fill_section`]).
+pub(crate) const SECTION_SLOT: &str = "\u{1}mcp-instructions\u{1}";
+
+/// Replace [`SECTION_SLOT`] in `template` with `section`, or remove it (with one
+/// of its separators) when there is no section. Without a section the result is
+/// the same text the prompt had before the section existed.
+pub(crate) fn fill_section(template: &str, section: Option<&str>) -> String {
+    match section {
+        Some(section) => template.replacen(SECTION_SLOT, section, 1),
+        None => template
+            .replacen(&format!("{SECTION_SLOT}\n\n"), "", 1)
+            .replacen(&format!("\n\n{SECTION_SLOT}"), "", 1)
+            .replacen(SECTION_SLOT, "", 1),
     }
 }
 
-impl Agent {
-    /// The system prompt section with the MCP servers' instructions.
-    pub(crate) fn mcp_instructions(&self) -> Option<String> {
-        self.mcp.as_ref()?.instructions.get()?.clone()
+impl McpSession {
+    /// The instructions section for the servers connected so far. Each server's
+    /// text is the one it sent when it first connected, so the section only grows
+    /// (FR-314-05, REQ-319 FR-319-18).
+    pub(crate) fn instructions_section(&self) -> Option<String> {
+        let catalog = self.catalog.lock().unwrap();
+        render(&catalog.instructions, limit(|name| std::env::var(name).ok()))
     }
 }
 

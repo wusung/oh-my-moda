@@ -11,7 +11,7 @@ use std::future::Future;
 impl AgenticLoop {
     /// 摘要與自動壓縮的基底估算：system prompt 與工具定義（不屬於歷史；REQ-310 FR-310-05）。
     pub(crate) fn compaction_base_tokens(&self) -> u64 {
-        let system = self.system_prompt.as_deref().map_or(0, estimate_tokens);
+        let system = self.system_text().map_or(0, |s| estimate_tokens(&s));
         let tools = serde_json::to_string(&self.tool_definitions()).map_or(0, |s| estimate_tokens(&s));
         system + tools
     }
@@ -33,11 +33,11 @@ impl AgenticLoop {
 
     async fn summary_generation(&mut self, entries: &[HistoryEntry], prompt: &str) -> Result<Generation, anyhow::Error> {
         let mut messages: Vec<Generation> = Vec::with_capacity(entries.len() + 2);
-        if let Some(system_prompt) = &self.system_prompt {
+        if let Some(system_prompt) = self.system_text() {
             messages.push(Generation {
                 thinking: Vec::new(),
                 usage: None,
-                text: system_prompt.clone(),
+                text: system_prompt,
                 tool_calls: Vec::new(),
             });
         }

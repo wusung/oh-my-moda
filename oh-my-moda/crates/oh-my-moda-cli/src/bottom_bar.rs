@@ -23,7 +23,7 @@ mod term;
 
 pub(crate) use live::{can_show_live, finish_live};
 pub use resize::{can_return, leave_lines};
-pub use term::{emergency_restore, KeyMode};
+pub use term::{emergency_restore, set_bracketed_paste, KeyMode};
 
 use crate::{dialogue, input_queue};
 use layout::{Content, Layout};
@@ -270,6 +270,7 @@ impl Drop for Session {
     fn drop(&mut self) {
         bar().release(term::size());
         ACTIVE.store(false, Ordering::SeqCst);
+        term::set_echo(true); // SA-303 A.6：離開會話後 shell 回顯
     }
 }
 
@@ -294,11 +295,33 @@ pub fn prepare() -> bool {
         bar().release(term::size());
     }
     ACTIVE.store(on, Ordering::SeqCst);
+    // 不使用底部區時恢復終端回顯（逐行模式）；使用時由 `quiet_idle` 在讀完預打輸入後才關閉。
+    if !on {
+        term::set_echo(true);
+    }
     on
+}
+
+/// 底部區使用時關閉閒置輸入的回顯（SA-303 A.6）。須在讀完預打的輸入之後呼叫：先關 ICANON，
+/// 核心緩衝區裡預打的 Ctrl+D 會變成 NUL 而遺失（AC-285-07）。
+pub fn quiet_idle() {
+    if active() {
+        term::set_echo(false);
+    }
 }
 
 /// 顯示提示框並等待輸入。`label` 是輸入列提示符，`name` 是會話名稱（上分隔線），`mode` 是模式列。
 pub fn show_prompt(label: String, name: Option<&str>, mode: String) {
+    // SA-303 A.5：測試用 panic，只在 debug_assertions 建置有效，不進入出版執行檔。
+    // OMMD_TEST_PANIC=<n>：第 n 次顯示提示框時 panic（未設定或非數字時為 1）。
+    #[cfg(debug_assertions)]
+    if let Some(v) = std::env::var_os("OMMD_TEST_PANIC") {
+        static PROMPTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let at = v.to_str().and_then(|s| s.trim().parse::<usize>().ok()).unwrap_or(1);
+        if PROMPTS.fetch_add(1, Ordering::SeqCst) + 1 == at {
+            panic!("OMMD_TEST_PANIC: 測試用 panic（REQ-285 AC-285-08(f)）");
+        }
+    }
     let mut b = bar();
     b.content.label = label;
     b.content.name = name.map(str::to_string);
@@ -369,6 +392,12 @@ pub fn note(text: &str) {
         b.enter_input();
         b.paint();
     }
+}
+
+/// 送出 `/` 或 `!` 命令前呼叫：命令可能讀整行（`/resume`、`/copy`）或啟動子程序，須開啟回顯（SA-303 A.6）。
+/// 命令做完回到 [`prepare`] 時會再關閉。
+pub fn command_echo() {
+    term::set_echo(true);
 }
 
 /// 讀到輸入後呼叫：逐行模式補印下分隔線與模式列。
@@ -494,7 +523,9 @@ impl Drop for Turn {
             b.load_input();
             b.paint();
         }
-        term::set_echo(true);
+        // SA-303 A.6（AC-285-04）：底部區仍在用時 ECHO 維持關閉。完成列與提示框之間、閒置讀鍵開始之前，
+        // 打的字不得由終端回顯；與 `sync_echo` 相同，只有底部區不在用時才恢復。
+        term::set_echo(!active());
         emit("\x1b[?25h");
     }
 }
@@ -554,6 +585,9 @@ fn on_prompt(phase: PromptPhase) {
     terminal_output::note();
     if phase != PromptPhase::Ended {
         if !busy {
+            if phase == PromptPhase::Line {
+                term::set_echo(true); // SA-303 A.6：詢問要看得到答案
+            }
             return;
         }
         // 等監看器讀完這一週期；之後它看到提示等待中就不再讀 stdin、不再改 termios。
@@ -581,6 +615,10 @@ fn on_prompt(phase: PromptPhase) {
                 b.content.progress = crate::turn_status::progress_line();
                 b.paint(); // 選項立即從畫面移除
             }
+        }
+        drop(b);
+        if busy {
+            term::set_echo(!active()); // SA-303 A.6：回合中詢問結束後依底部區是否在用決定回顯；回合外維持開啟，同一命令的下一個詢問才看得到輸入
         }
     }
 }

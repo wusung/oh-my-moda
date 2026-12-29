@@ -41,7 +41,7 @@ async fn build_plugin_agent(mut settings: Settings, mcp_config: &McpConfig, args
     let model = Arc::new(model_access::moda(&settings));
     let mut agent = Agent::new(model, settings.clone());
     crate::tools::remove_denied_tools(&mut agent); // REQ-013／REQ-016 FR-016-06：裸名 deny 的內建工具不送往模型
-    crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, args.strict_mcp_config, args.restricted).await;
+    crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, args.strict_mcp_config, args.restricted, oh_my_moda_agent::tool::StartMode::Foreground { permission_tool: None }).await;
     agent
 }
 

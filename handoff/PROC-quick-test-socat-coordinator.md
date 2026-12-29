@@ -100,3 +100,13 @@ CI 與腳本不可直接 commit 到 main，請現在處理，不要等 review �
 - **其餘 6 個檔維持不動：** 以 `git hash-object` 核對，內容與分支相同。`scripts/pump.sh` 對應 `pr/pump-acc-stale`（2db89b039），另 5 個的對應見前一節。執行中的推進器正在使用，還原會改回舊行為。
 - 阻礙不變：5 個 `pr/*` 分支都等 coordinator 以一般 `claude` 啟動後開 PR，須由使用者操作。
 - **可改進：** `regress-acceptance.sh` 第 135 行把 commit 的錯誤訊息丟到 `/dev/null`，失敗時沒有人知道原因。請改為把訊息寫進 patrol log（併入既有的流程 PR）。
+
+### lead 裁決：主 working tree 的 5 個檔（2026-12-29 12:2x）
+
+維持前次裁決：不提交到 main、不加 `.gitignore`、不移動、不還原。逐檔比對，內容與分支完全相同，三個分支與 main 都沒有衝突：
+
+- `.github/workflows/quick-test.yml`：`pr/quick-test-socat`（de51e12f3）
+- `lifecycle.md`、`review_start.py`、`test_review_start.py`：`pr/review-claim-vs-ci`（566a80243）
+- `scripts/pump.sh`：`pr/pump-acc-stale`（2db89b039）
+
+更正第 53 行：hook 不是誤擋。`guards.md` 規定以 moda 執行的工作階段不得開 PR，coordinator 目前就是以 NIM 執行，所以只能由使用者執行。說明檔已備妥在 `/tmp/claude-1000/lead-pr-bodies/`，lead 已上報使用者。
