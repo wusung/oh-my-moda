@@ -721,7 +721,7 @@ impl Agent {
         let agent_subagent_manager = self.subagent_manager.clone();
         let agent_loaded_plugins = self.loaded_plugins.clone();
 
-        let result = {
+        let (result, new_style, new_selected) = {
             let fut = async {
                 // Create a temporary agent with the cloned components
                 let mut temp_agent = Agent::new(agent_model, agent_settings);
@@ -732,11 +732,24 @@ impl Agent {
                 temp_agent.mcp = self.mcp.clone(); // REQ-299：/mcp 列出缺少的環境變數
 
                 // Now call the skill manager's handle_slash_command with our temporary agent
-                skill_manager.handle_slash_command(input, &mut temp_agent).await
+                let r = skill_manager.handle_slash_command(input, &mut temp_agent).await;
+                // D-159：把 /output-style 對目前會話的風格選擇帶出，由外層寫回本 session（只寫 output_style 與 selected，不覆蓋整份 settings）。
+                let style = temp_agent.settings.output_style.clone();
+                let selected = temp_agent.output_styles.selected().map(|s| s.name.clone());
+                (r, style, selected)
             };
 
             fut.await
         };
+
+        // D-159：把 /output-style 的風格寫回本 session（只寫 output_style 與 selected，
+        // 不覆蓋整份 settings，因為會話設定可能在指令期間已改變）。
+        if let Some(s) = &new_style {
+            Arc::make_mut(&mut self.settings).output_style = Some(s.clone());
+        }
+        if let Some(name) = &new_selected {
+            self.output_styles.set_selected(Some(name.clone()));
+        }
 
         // Put the skill manager back (also on error, so loaded skills survive a failed command)
         self.skill_manager = skill_manager;

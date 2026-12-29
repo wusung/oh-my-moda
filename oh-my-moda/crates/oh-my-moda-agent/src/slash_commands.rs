@@ -21,6 +21,7 @@ pub mod login;
 pub mod logout;
 mod mcp;
 pub mod output_style;
+pub mod permission_mode;
 pub mod registry;
 pub mod tasks;
 
@@ -195,7 +196,7 @@ impl SkillManager {
             "/mcp" => Ok(Some(mcp::handle(agent))),
             "/logout" => Ok(Some(logout::handle(&parts))),
             "/output-style" => self.handle_output_style(parts, agent).await,
-            "/permission-mode" => self.handle_permission_mode(parts, agent).await,
+            "/permission-mode" => permission_mode::handle_permission_mode(parts, agent).await,
             "/plan" => self.handle_plan(parts, agent).await,
             "/permissions" => self.handle_permissions(parts, agent).await,
             // 互動模式由 CLI 的 session_switch 先處理（切換會話）；這裡只有清畫面。
@@ -296,27 +297,6 @@ impl SkillManager {
             _ => Ok(Some(
                 "Unknown skill subcommand. Use /skill help for usage information.".to_string(),
             )),
-        }
-    }
-
-    /// Handle the /permission-mode command.
-    async fn handle_permission_mode(&self, parts: Vec<&str>, agent: &mut Agent) -> anyhow::Result<Option<String>> {
-        if parts.len() == 1 {
-            // Get current permission mode
-            Ok(Some(format!("Current permission mode: {:?}", agent.plan_mode.get())))
-        } else if parts.len() == 2 {
-            // Set permission mode
-            let new_mode = match parts[1].to_lowercase().as_str() {
-                "manual" => PermissionMode::Manual,
-                "plan" => PermissionMode::Plan,
-                "accept" => PermissionMode::Accept,
-                "auto" => PermissionMode::Auto,
-                _ => return Err(anyhow::anyhow!("Invalid permission mode: {}", parts[1])),
-            };
-            agent.plan_mode.set(new_mode);
-            Ok(Some(format!("Permission mode set to: {:?}", new_mode)))
-        } else {
-            Ok(Some("Too many arguments for /permission-mode".to_string()))
         }
     }
 
@@ -745,6 +725,20 @@ impl SlashCommandHandler {
 
         // Delegate to the temporary agent's handle_slash_command method.
         let result = temp_agent.handle_slash_command(input).await?;
+        // D-159：把 /output-style 對目前會話的風格選擇寫回主會話（只寫 output_style 與
+        // output_styles.selected，不覆蓋整份 settings，因為會話設定可能在指令期間已改變）。
+        // 取 lock 僅在讀取 temp_agent 與寫回主會話時持有，不跨 await。
+        let new_style = temp_agent.settings.output_style.clone();
+        let new_selected = temp_agent.output_styles.selected().map(|s| s.name.clone());
+        if new_style.is_some() || new_selected.is_some() {
+            let mut live = agent_clone.lock().expect("Failed to lock agent");
+            if let Some(s) = &new_style {
+                Arc::make_mut(&mut live.settings).output_style = Some(s.clone());
+            }
+            if let Some(name) = &new_selected {
+                live.output_styles.set_selected(Some(name.clone()));
+            }
+        }
         match result {
             Some(r) => Ok(r),
             None => Err(format!("Unknown slash command: {}", input).into()),
