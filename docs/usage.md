@@ -5094,7 +5094,7 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
   - 每一條都必須是需要的：逐條拿掉後仍放行原命令者移除；唯讀子命令與工作目錄內的 `cd` 因此不會出現。
   - 不提供「不再詢問」：命令替換、變數（`$HOME` 除外）、`eval`、括號群組、`find -exec`、無法解析、超過 5 條；命令會寫入檔案（`touch`、`mkdir`、`cp`、`rm`、`sed -i`、`sort -o`、`uniq`、`xxd`、重新導向到檔案等）；規則文字含 `*`、`(`、`)`、反斜線、換行或控制字元；外部目錄的 `cd` 為相對路徑、根目錄、家目錄與其上層、或目錄名含規則特殊字元。
   - 外部目錄的 `cd` 只接受絕對路徑與 `$HOME/…`，存精確規則 `Bash(cd <原文>)`（不加 `*`），不存 `Read` 規則；`Read` 不會讓 `cd` 放行，所以不存。
-  - 切換 auto 模式：只在 Manual、AcceptEdits 模式；fail-closed 時不提供；`disable_auto_gate` 時不提供；非 Bash 或子代理不提供；`ask` 規則命中、分類器失敗、hook 要求的詢問不提供。切換後同一批其餘呼叫依 auto 模式重新判斷，狀態列同步顯示 auto。
+  - 切換 auto 模式：只在 Manual、AcceptEdits 模式；fail-closed 時不提供；設定 `disableAutoMode` 時不提供；非 Bash 或子代理不提供；`ask` 規則命中、分類器失敗、hook 要求的詢問不提供。切換後同一批其餘呼叫依 auto 模式重新判斷，狀態列同步顯示 auto。
 - `WebFetch(domain:…)` 規則開始生效（含 `deny`、`ask`）：`domain:x.com` 只符合該主機，`domain:*.x.com` 只符合子網域，`domain:*` 符合所有主機；規則寫入路徑、連接埠或使用者資訊時視為無效。
 - WebFetch 不再自動跟到其他主機：重新導向到不同主機時不連線，會回傳目標網址，由模型以該網址重新呼叫（再經過權限判斷）。
 - 存檔位置：`.claude/settings.local.json`（worktree 使用主 checkout；不在 git 內使用工作目錄）。只改 `permissions.allow`，其他欄位保留；原檔不是有效 JSON 或型別不符時不覆寫。寫入失敗時規則仍在本次會話有效，並顯示未存檔的警告。
