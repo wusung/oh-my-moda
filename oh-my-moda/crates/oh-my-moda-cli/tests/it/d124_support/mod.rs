@@ -130,7 +130,7 @@ impl Env {
         let hook = format!("cat >> '{0}'; echo >> '{0}'", root.path().join("hooks.log").display());
         let settings = serde_json::json!({
             "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": hook}]}]},
-            "statusLine": {"type": "command", "command": format!("cat > '{}'", root.path().join("status.json").display())}
+            "statusLine": {"type": "command", "command": format!("cat > '{0}.new' && mv '{0}.new' '{0}'", root.path().join("status.json").display())}
         });
         std::fs::write(root.path().join("home/.claude/settings.json"), settings.to_string()).unwrap();
 

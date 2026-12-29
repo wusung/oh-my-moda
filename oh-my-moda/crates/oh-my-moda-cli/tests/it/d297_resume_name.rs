@@ -17,7 +17,7 @@ fn resume_by_name_switches_and_updates_separator() {
     pty.clear("/clear done"); // OLD_ID 改名 done；新會話沒有名稱
     let new_id = env.other_session(&[OLD_ID]);
     pty.turn("second-msg");
-    assert_eq!(env.status()["session_id"], new_id.as_str());
+    pty.wait_until("狀態列的會話", || env.status()["session_id"] == new_id.as_str());
 
     pty.command("/resume done", "(loaded)");
     pty.wait_for("─ done ─");
@@ -37,7 +37,7 @@ fn resume_unknown_name_explains_and_keeps_current_session() {
 
     let out = pty.command("/resume nope", "找不到會話: nope");
     assert!(!out.contains("Unknown command"), "{out}");
-    assert_eq!(env.status()["session_id"], OLD_ID);
+    pty.wait_until("狀態列的會話", || env.status()["session_id"] == OLD_ID);
     pty.wait_for("─ work ─");
     pty.turn("second-msg");
     let request = env.last_request();
@@ -70,7 +70,7 @@ fn resume_name_match_is_exact() {
     let out = pty.command("/resume Done", "找不到會話: Done");
     assert!(!out.contains("Unknown command"), "{out}");
     pty.command("/resume do", "找不到會話: do");
-    assert_eq!(env.status()["session_id"], current.as_str());
+    pty.wait_until("狀態列的會話", || env.status()["session_id"] == current.as_str());
     assert_eq!(name_of(&env, OLD_ID).as_deref(), Some("done"));
 }
 
