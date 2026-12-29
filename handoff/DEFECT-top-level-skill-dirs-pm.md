@@ -22,3 +22,24 @@ Claude Code 可用 `/<名稱>` 執行使用者層與專案層的技能。建議 
 2. 已有的話，把本單的證據補到該列。
 
 ## Reply
+
+### 查重結果
+
+- D-102（外掛技能 `--plugin-dir/--plugin-url/registry`，PR #861 已合入 main，狀態 In Progress）：不相同，那是外掛技能，非 `.claude/skills` 使用者層/專案層技能。
+- SA-331、SA-318、D-103：均不相同。
+
+### 登錄結果
+
+backlog 中不存在同一項缺陷，已登錄新缺陷 **D-320**：
+
+| 欄位 | 內容 |
+|---|---|
+| ID | D-320 |
+| Source | defect |
+| Item | 互動模式 `/<技能>` 找不到 `.claude/skills` 的技能：`slash_commands.rs` `resolve_skill` 只查已載入的技能、`skills.paths`、外掛，未查 `.claude/skills`；與 `Skill` 工具（D-103）路徑不一致 |
+| Status | Pending |
+| Priority | Medium |
+| Work Stream | lead |
+| 註記 | 2026-12-29 PM 登錄；證據 handoff/DEFECT-top-level-skill-dirs-pm.md、GitHub 測試 run 52531198358（c49ff7886） |
+
+已以 `git commit -- docs/requirements/backlog.md handoff/DEFECT-top-level-skill-dirs-pm.md` 只提交這兩個檔案（未碰 `tests/acceptance/SA-051.sh`）。
