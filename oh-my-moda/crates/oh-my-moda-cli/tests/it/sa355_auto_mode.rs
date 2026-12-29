@@ -21,6 +21,11 @@ fn has(s: &Screen, text: &str) -> bool {
     s.lines().iter().any(|l| l.contains(text))
 }
 
+/// 主對話以外，stub 收到過權限分類器的請求。
+fn classified(stub: &Stub) -> bool {
+    (1..=stub.received()).any(|n| stub.request(n).to_string().contains(CLASSIFIER_MARK))
+}
+
 fn wait_menu(term: &Term) {
     term.wait("核准選單", |s| has(s, "❯ 1.") && has(s, "esc to cancel"));
 }
@@ -75,7 +80,7 @@ fn auto_option_runs_this_one_and_hands_the_next_bash_to_the_classifier() {
     assert_eq!(runs(&dir), 2, "下一個 Bash 由分類器放行並執行");
     assert!(!has(&term.screen(), "❯ 1."), "auto 模式下不得出現選單");
     assert!(has(&term.screen(), "auto mode on"), "狀態列應顯示 auto");
-    let classified = stub.requests().iter().any(|body| body.to_string().contains(CLASSIFIER_MARK));
+    let classified = classified(&stub);
     assert!(classified, "stub 應收到分類器請求");
 }
 
@@ -95,7 +100,7 @@ fn yes_keeps_asking_on_the_next_bash() {
     term.send("1");
     term.wait_done(2);
     assert_eq!(runs(&dir), 2);
-    let classified = stub.requests().iter().any(|body| body.to_string().contains(CLASSIFIER_MARK));
+    let classified = classified(&stub);
     assert!(!classified, "對照組：選 Yes 不得進入分類器");
 }
 
