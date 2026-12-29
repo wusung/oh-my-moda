@@ -31,3 +31,5 @@ ommd 停止 Bash 命令時只用 `killpg` 停止命令所在的行程群組。GN
 沿用 `d217_support` 的 PTY 與模型 stub，隔離 `HOME` 與假憑證，不讀取真實設定。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #978 77cadd5b468c5d493c4615242cb7455b10c48393（pr_merge.py）

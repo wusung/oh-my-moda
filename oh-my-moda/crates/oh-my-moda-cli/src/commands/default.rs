@@ -1,7 +1,7 @@
 use crate::*;
 use crate::commands::background::note_worker_conversation;
 use oh_my_moda_agent::tool::{BashTool, Tool};
-use oh_my_moda_agent::tool::bash::tasks;
+use oh_my_moda_agent::tool::bash::{sandbox_status, tasks};
 use oh_my_moda_cli::pricing::{model_cost, ModelUsage};
 use oh_my_moda_config::model_pricing::ModelPricing;
 use std::sync::Arc;
@@ -65,7 +65,8 @@ fn apply_print_background_tool(
         print_agent.init_scratchpad(&id); // REQ-197-01：與逐字稿同 id
     }
     if print_agent.tools_mut().contains_key("bash") {
-        let mut bt = BashTool::new().with_unattended(true).with_text_prompt(text_prompt);
+        let mut bt = BashTool::new().with_unattended(true).with_text_prompt(text_prompt)
+            .with_sandbox_status(sandbox_status(&print_agent.settings));
         if bare {
             bt = bt.with_bare();
         }
