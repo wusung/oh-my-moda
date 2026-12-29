@@ -213,7 +213,8 @@ pub async fn apply_cli_session_agent(
         active_session.and_then(|id| {
             let store = SessionStore::default_dir();
             let store = SessionStore::new(store);
-            store.load_existing(&id).ok().flatten().map(|r| {
+            // 唯讀讀取：啟動流程已對此會話計一次 runs，不可再累計（否則 runs 多算）。
+            store.read_existing(&id).ok().flatten().map(|r| {
                 (
                     r.agent,
                     r.agent_prompt.as_deref().map(|s| s.to_string()),

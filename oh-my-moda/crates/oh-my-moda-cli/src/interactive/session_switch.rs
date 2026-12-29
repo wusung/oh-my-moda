@@ -128,7 +128,8 @@ impl Switch<'_> {
         // OQ-6：新會話（/clear 產生）沿用原會話的代理欄位，代理仍在使用中。
         let (original_agent, original_agent_prompt, original_agent_model) =
             self.current.id.and_then(|old| {
-                store.load_existing(&old).ok().flatten().map(|r| {
+                // 唯讀讀取：/clear 只是取得舊會話的代理欄位，不代表使用舊會話（不累計 runs）。
+                store.read_existing(&old).ok().flatten().map(|r| {
                     (r.agent, r.agent_prompt, r.agent_model)
                 })
             }).unwrap_or_default();

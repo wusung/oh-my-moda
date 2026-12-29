@@ -13,7 +13,7 @@ use breakdown::plan_breakdown;
 use clap::Args;
 use oh_my_moda_agent::cli_session_store::SessionStore;
 use oh_my_moda_cli::pricing::{DATA_RESIDENCY_FACTOR, ModelPrice, ModelUsage, estimated_cost_usd, model_cost, model_price, model_price_table, normalize_model};
-use oh_my_moda_agent::history::{estimate_tokens, read_history, HistoryEntry};
+use oh_my_moda_agent::history::{estimate_tokens, HistoryEntry};
 use oh_my_moda_config::model_pricing::ModelPricing;
 use std::collections::HashMap;
 use std::fmt::Write;
@@ -90,8 +90,21 @@ fn stats_from_history(entries: &[HistoryEntry], model: &str) -> SessionStats {
 
 /// 讀取指定 session 的歷史並統計（歷史檔不存在 → None）。
 fn session_stats(store: &SessionStore, session_id: &uuid::Uuid, model: &str) -> Option<SessionStats> {
-    let entries = read_history(&store.messages_path(session_id)).ok()?;
-    Some(stats_from_history(&entries, model))
+    // REQ-310：摘要請求的用量計入會話成本（裁決 2）。
+    let active = oh_my_moda_agent::history::read_active_history(&store.messages_path(session_id)).ok()?;
+    let mut stats = stats_from_history(&active.entries, model);
+    for u in &active.compaction.usages {
+        stats.total_input_tokens += u.input_tokens;
+        stats.total_output_tokens += u.output_tokens;
+        stats.total_cache_read_tokens += u.cache_read_input_tokens;
+        stats.total_cache_write_tokens += u.cache_creation_input_tokens;
+        let m = stats.models.entry(model.to_string()).or_default();
+        m.input_tokens += u.input_tokens;
+        m.output_tokens += u.output_tokens;
+        m.cache_read_tokens += u.cache_read_input_tokens;
+        m.cache_write_tokens += u.cache_creation_input_tokens;
+    }
+    Some(stats)
 }
 
 /// `ommd usage` / `ommd cost` / `ommd stats` 參數。

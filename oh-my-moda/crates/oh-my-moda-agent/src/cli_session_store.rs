@@ -129,6 +129,19 @@ impl SessionStore {
         self.dir.join(format!("{}.messages.jsonl", id))
     }
 
+    /// 唯讀讀取：不改 `runs`、不改 `last_used_unix`、不寫檔。
+    /// 只為取得欄位內容（例如會話存留的代理）時使用；代表「使用此會話」的路徑請用 `load_existing`。
+    pub fn read_existing(&self, id: &Uuid) -> Result<Option<SessionRecord>, SessionError> {
+        let path = self.record_path(id);
+        if !path.exists() {
+            return Ok(None);
+        }
+        let raw = fs::read_to_string(&path).map_err(SessionError::Io)?;
+        let record: SessionRecord = serde_json::from_str(&raw)
+            .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)))?;
+        Ok(Some(record))
+    }
+
     /// Load the session with `id`, marking it used. Returns `Ok(None)` when it does not exist.
     pub fn load_existing(&self, id: &Uuid) -> Result<Option<SessionRecord>, SessionError> {
         env::ensure_dir_700(&self.dir).map_err(SessionError::Io)?;

@@ -100,18 +100,19 @@ pub(crate) fn attach_history(
     let Some(id) = session else { return };
     let store = SessionStore::with_default_dir();
     let path = store.messages_path(&id);
-    let entries = match oh_my_moda_agent::history::read_history(&path) {
-        Ok(entries) => entries,
+    let active = match oh_my_moda_agent::history::read_active_history(&path) {
+        Ok(active) => active,
         Err(e) => {
             eprintln!("Warning: could not read session history {}: {}", path.display(), e);
-            Vec::new()
+            oh_my_moda_agent::history::ActiveHistory::default()
         }
     };
     // REQ-091 AC-091-06：以 transcript 最後一筆 goal 事件還原 goal（active 者計時歸零）。
     agent.goal = oh_my_moda_agent::goal::transcript::restore(&path);
     // FR-069-12 (e)：執行中被 `ommd purge` 刪除紀錄檔時，再次寫入會重建。
     let keeper = oh_my_moda_agent::history::session_record::RecordKeeper::new(&store, &id);
-    let recorder = oh_my_moda_agent::history::HistoryRecorder::open(path, entries).with_record_keeper(keeper);
+    let recorder = oh_my_moda_agent::history::HistoryRecorder::open(path, active.entries).with_record_keeper(keeper);
+    recorder.restore_compaction(active.compaction);
     agent.history_recorder = Some(recorder);
     // D-063：todowrite 注入會話 context、bash 子程序匯出 OMMD_SESSION_ID。
     agent.bind_session(SessionStore::default_dir(), &id);
