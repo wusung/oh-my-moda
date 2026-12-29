@@ -19,3 +19,21 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-978-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** a32e156bb4aabd104557e551b1f8a161b71152aa
+**Review：** PASS
+
+全部讀完 12 改檔（599＋／56－）。改動符合 D-317 合併單所述做法：
+- `proc_tree.rs` 新增：`parse_stat`（從最後一個 `)` 切欄位，不 panic）、`descendants`（跨群組子孫，排除群組內/ pid 0,1/ ommd 自己）、`alive`（核對 start_time 與非 Z 狀態）、`Tree::capture`（第一個訊號前取快照）、`grow`（輪詢時加入新產生子孫）、`signal`（只對身分相符且存活者送訊號）。
+- `proc_group.rs`：`stop_group`/`stop_groups`/`terminate_tree` 統一抽成 `stop_trees`（快照→全群組 SIGTERM→共用 GRACE→每輪 `reap()` 回收子行程避免殭屍→`grow()` 加新子孫→超時送 SIGKILL；子孫由 `Stopping::Drop` 送 SIGKILL）。
+- `tasks.rs`：無 runtime 分支改呼叫 `kill_tree_now`（pub(super)）；`cleanup.rs`：`stop_all_registered` 先 capture tree，輪詢 `grow`，超時後 `tree.signal(SIGKILL)`。
+- 未改 `signal_stop_all`，已知限制已在筆記與 `docs/usage.md` 註明；非 Linux `proc_tree` 回傳空清單維持現行行為。
+
+測試：proc_tree 7 項、proc_group descendants 6 項（`proc_` 16、`bash` 117 通過）、d317_timeout_orphan 2 項（CI 已顯示 d317_ 2、d217_ 13 通過）。checks.md 自動檢查全部清（無巢狀目錄、備份暫存檔、衝突標記、scripts/hooks/.claude/.github/AGENTS.md 改動、資源路徑、憑證）。
+
+無可重現缺陷、未達成驗收條件、安全或資料遺失問題，不列 FAIL。
+
+備註：
+- `signal_stop_all`（訊號處理路徑）維持不變，只對已登記群組送訊號；timeout/setsid 建立的孤兒行程由該路徑不處理，為已知限制並已記錄。
+- 非 Linux 平台 `proc_tree` 回傳空清單；Windows `taskkill /T` 不改。
+- `Tree::capture` 必須在第一個訊號前呼叫，`stop_all_registered` 與 `stop_trees` 均已符合；Drop 路徑對已結束子孫送 SIGKILL，kill 失敗靜默忽略，無害。

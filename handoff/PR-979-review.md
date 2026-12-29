@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-979-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** dc0e098b2a0dbd21efc65ff69db0ba2c284086f7
+**Review：** PASS
+
+**備註：**
+- 設定層：`allowUnsandboxedCommands` 預設從 `false` 改為 `true`；`admin_disallows_unsandboxed` 僅檢查 user/custom 層寫出的 `false`，managed 層的 `false` 由既有 `lock_active` / `overlay` 處理（FR-073-09 鎖定），二者合併涵蓋 FR-073-20「使用者層、`--settings` 或 managed 任一為 `false`，專案層的 `true` 無效」。
+- `unsandboxed_gate::without_broad_rules` 會把 `Bash(dangerouslyDisableSandbox:true)` 與不帶命令內容的 Bash allow 規則一併過濾；該參數規則只在 deny/ask 中生效，符合「`Bash(dangerouslyDisableSandbox:true)` 寫在 allow 也沒有作用」。
+- 權限閘門：requested 時以 `Manual` 評估規則，再經 `restrict`（deny＞ask＞allow）與 `labelled`（標題加 `Run outside of the sandbox:`，不提供「不再詢問」），符合 FR-073-20 權限表與詢問畫面要求。
+- `normalize` 在 pre_tool_hook 之後移除無效的參數（設定不允許或值非布林 `true`），後續僅以 `requested` 判定，命令照常在沙箱內執行，不報錯，符合 FR-073-20。
+- 整合測試 `sa354_unsandboxed.rs` 14 項與單元測試均已在 CI 通過（14 passed, SKIPPED 0），未發現可重現的缺陷。
