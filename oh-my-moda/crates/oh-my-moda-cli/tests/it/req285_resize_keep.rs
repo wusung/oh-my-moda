@@ -44,6 +44,7 @@ fn run_a(first: &str, small: &str, last: &str, expect: &str) {
     screen.typed(last);
     screen.wait_input(expect);
     screen.key("Enter");
+    stub.release(1);
     assert_eq!(last_user(&stub.request(1, &screen)), [expect]);
     screen.wait_idle("");
     assert_eq!(stub.count(), 1, "只應有一次請求");
@@ -64,6 +65,7 @@ fn req285_a7_b_small_then_big_backspace_keeps_order() {
     screen.typed("d");
     screen.wait_input("abd");
     screen.key("Enter");
+    stub.release(1);
     assert_eq!(last_user(&stub.request(1, &screen)), ["abd"]);
 }
 
@@ -78,6 +80,7 @@ fn req285_a7_c_big_then_small_enter_sends_text() {
     screen.resize(SMALL.0, SMALL.1);
     wait_small(&screen, "縮到 80×9");
     screen.key("Enter");
+    stub.release(1);
     assert_eq!(last_user(&stub.request(1, &screen)), ["ab"]);
 }
 

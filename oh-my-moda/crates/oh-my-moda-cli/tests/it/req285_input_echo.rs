@@ -17,6 +17,7 @@ fn req285_ac01_per_key_echo_before_enter() {
     screen.wait_input("2+3=?");
     assert_eq!(stub.count(), 0, "Enter 前不得送出請求");
     screen.key("Enter");
+    stub.release(1);
     assert_eq!(last_user(&stub.request(1, &screen)), ["2+3=?"]);
 }
 
@@ -32,6 +33,7 @@ fn req285_ac02_backspace_edits_line() {
     screen.typed("!");
     screen.wait_input("2+3=!");
     screen.key("Enter");
+    stub.release(1);
     assert_eq!(last_user(&stub.request(1, &screen)), ["2+3=!"]);
 }
 
@@ -59,7 +61,8 @@ fn req285_ac04_pretyped_input_not_double_echoed() {
 #[test]
 fn req285_ac08_ctrl_c_twice_restores_echo_and_icanon() {
     let stub = Stub::start(vec![text("ok")]);
-    let Some(screen) = Screen::start(&stub, SIZE, "") else { return };
+    // 外層 shell 捕捉 INT（不結束），ommd 仍是預設處理。
+    let Some(screen) = Screen::start_with_pre(&stub, SIZE, "", "trap : INT; ") else { return };
     let out = screen.home.path().join("pane-output.bin");
     screen.tmux(&["pipe-pane", "-o", &format!("cat >> '{}'", out.display())]);
     screen.wait_idle("");

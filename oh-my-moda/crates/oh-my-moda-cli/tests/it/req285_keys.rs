@@ -20,6 +20,7 @@ fn req285_ac03_utf8_backspace_edits_whole_characters() {
     screen.typed("嗎");
     screen.wait_input("你嗎");
     screen.key("Enter");
+    stub.release(1);
     assert_eq!(last_user(&stub.request(1, &screen)), ["你嗎"]);
     let rows = screen.wait_idle("");
     let history = screen.history();
@@ -41,6 +42,7 @@ fn req285_ac09_unsupported_keys_do_not_enter_the_text() {
     screen.typed("c");
     screen.wait_input("abc");
     screen.key("Enter");
+    stub.release(1);
     let body = last_user(&stub.request(1, &screen));
     assert_eq!(body, ["abc"]);
     let joined = body.concat();
@@ -57,5 +59,6 @@ fn req285_ac09_tab_inside_paste_is_kept() {
     // capture-pane 會把 Tab 畫成空白，只等 a 與 b 都進了輸入列。
     screen.wait("貼上進入輸入列", |r| r.iter().any(|l| l.starts_with("❯ a") && l.ends_with('b')));
     screen.key("Enter");
+    stub.release(1);
     assert_eq!(last_user(&stub.request(1, &screen)), ["a\tb"]);
 }

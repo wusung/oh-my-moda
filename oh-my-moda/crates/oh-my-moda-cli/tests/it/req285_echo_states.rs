@@ -101,5 +101,6 @@ fn req285_small_terminal_idle_input_visible_and_sent() {
     screen.typed("abc");
     screen.wait("輸入可見", |r| r.iter().any(|l| l.ends_with("abc")));
     screen.key("Enter");
+    stub.release(1);
     assert_eq!(last_user(&stub.request(1, &screen)), ["abc"]);
 }

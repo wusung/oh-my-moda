@@ -32,7 +32,7 @@ fn invalid_then_text_is_discarded(iutf8: bool, bad: &[&str], tag: &str) {
     screen.wait_idle("");
     send_hex(&screen, bad);
     screen.typed("中文測試");
-    screen.wait_input("中文測試");
+    screen.wait_input("\u{FFFD}中文測試");
     screen.key("Enter");
     screen.wait("警告", |_| warnings(&screen) == 1);
     screen.wait_idle("");
@@ -40,6 +40,7 @@ fn invalid_then_text_is_discarded(iutf8: bool, bad: &[&str], tag: &str) {
     screen.typed("ok");
     screen.wait_input("ok");
     screen.key("Enter");
+    stub.release(1);
     assert_eq!(last_user(&stub.request(1, &screen)), ["ok"], "{tag}：iutf8={iutf8}");
     screen.wait_idle("");
     assert_eq!(stub.count(), 1, "{tag}：只應一次請求（iutf8={iutf8}）");
@@ -90,6 +91,7 @@ fn req285_ac16_c_split_character_is_kept() {
         }
         screen.wait_input("中");
         screen.key("Enter");
+        stub.release(1);
         assert_eq!(last_user(&stub.request(1, &screen)), ["中"], "iutf8={iutf8}");
         assert_eq!(warnings(&screen), 0, "沒有警告（iutf8={iutf8}）");
     }
@@ -104,13 +106,42 @@ fn req285_ac16_d_ctrl_c_clears_invalid_line() {
         screen.wait_idle("");
         send_hex(&screen, &["ff"]);
         screen.typed("ab");
-        screen.wait_input("ab");
+        screen.wait_input("\u{FFFD}ab");
         screen.key("C-c");
         screen.wait_input("");
         screen.typed("ok");
         screen.wait_input("ok");
         screen.key("Enter");
+        stub.release(1);
         assert_eq!(last_user(&stub.request(1, &screen)), ["ok"], "iutf8={iutf8}");
         assert_eq!(warnings(&screen), 0, "沒有警告（iutf8={iutf8}）");
+    }
+}
+
+/// (b)：以貼上送出 `ff`＋「中文測試」後按 Enter → 警告一次、0 次請求；之後 `ok` Enter → 只一次請求，內容 `ok`。
+#[test]
+fn req285_ac16_b_pasted_invalid_line_discarded() {
+    for iutf8 in [true, false] {
+        let stub = Stub::start(vec![text("ok")]);
+        let Some(screen) = start(&stub, iutf8) else { return };
+        screen.wait_idle("");
+        let file = screen.home.path().join("paste.bin");
+        let mut bytes = vec![0xffu8];
+        bytes.extend_from_slice("中文測試".as_bytes());
+        std::fs::write(&file, &bytes).unwrap();
+        screen.tmux(&["load-buffer", file.to_str().unwrap()]);
+        screen.tmux(&["paste-buffer", "-p"]);
+        screen.wait_input("\u{FFFD}中文測試");
+        screen.key("Enter");
+        screen.wait("警告", |_| warnings(&screen) == 1);
+        screen.wait_idle("");
+        assert_eq!(stub.count(), 0, "貼上的不合法一行不得送出（iutf8={iutf8}）");
+        screen.typed("ok");
+        screen.wait_input("ok");
+        screen.key("Enter");
+        stub.release(1);
+        assert_eq!(last_user(&stub.request(1, &screen)), ["ok"], "iutf8={iutf8}");
+        screen.wait_idle("");
+        assert_eq!(stub.count(), 1, "只應一次請求（iutf8={iutf8}）");
     }
 }
