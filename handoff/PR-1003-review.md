@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1003-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** bdf2226e06c7dd896364c9a89b6ec7f5f16cc8e0
+**Review：** PASS
+
+判定：PR #1003（D-176-swe-20262632）的改動與任務描述一致，計畫核准選單與意見輸入均能按一次 Ctrl+C 或 Esc 中斷回合並留在 plan 模式，送給模型的意見已去除貼上標記與控制字元。自動檢查項目皆清（無 crates/ 外的 .rs、無巢狀重複目錄、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無資源類路徑、無憑證）。本任務未列 REQ 編號；與 REQ-203（ExitPlanMode 選單與 keep-planning 回饋）不衝突，亦無驗收條件倒退。
+
+程式碼檢查：
+- exit_plan_mode.rs：詢問跑在 spawn_blocking，讓回合中斷監看可同時運作；選單或意見輸入取消時呼叫 stdin_gate::report_esc() 再回傳 "prompt cancelled" 錯誤，並以 wait_if_escaped() 等回合中斷確認；錯誤不吞、不當成 keep-planning，join 失敗也回傳錯誤。意見先去除 \x1b[200~/\x1b[201~，再移除所有控制字元。
+- select_menu.rs：run() 改用 read_timed + read_key_within；單獨 ESC 約 50 ms 後回傳 Cancel，Ctrl+C 立即回傳 Cancel，EOF 回傳 None；引用的符號（read_timed/read_key_within/Timed/ESC_WAIT）在基礎程式碼中皆已存在，型別可對齊。
+- 新增測試 d176_exit_plan_interrupt.rs 與 main.rs 模組註冊：複用既有 d217_support 與 PTY 機制，涵蓋選單／意見欄 × Ctrl+C／Esc 四種中斷情境，以及意見不含控制字元的對照，與實作行為對應。
+
+備註：
+- feedback.retain(|c| !c.is_control()) 會連同換行等控制字元移除，意見欄視為單行（Enter 略過），符合「不留方向鍵與貼上標記」的語意，屬設計取捨，非缺陷。
+- 中斷偵測依賴既有回合層級 Esc 監看器（D-218 機制）清除 ESC_SEEN，本 diff 未改動該監看器。
