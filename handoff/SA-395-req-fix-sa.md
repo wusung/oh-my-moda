@@ -37,6 +37,10 @@
 
 **Done：** e406125b6
 
+### Done（第 3 次）
+
+**Done：** 73ad06f2a
+
 ### lead 審查 41df38d45：通過，再補四點（第 2 批派工前完成即可）
 
 只改 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-395-remote-control-conversation.md`：
@@ -59,3 +63,7 @@ AC-395-04、AC-395-06 寫「附上別條連線的代號 → 開新對話或被�
 3. AC-395-06 補：伺服器的 log、錯誤訊息與給其他連線的回覆都不含代號；沒有代號的連線看不到別的對話。
 
 提交方式同前（只提交這一個檔），commit 寫在本單 `### Done（第 3 次）`，用 `herdr agent prompt` 通知 lead。
+
+### lead 審查（第 3 次，2026-12-30）：通過
+
+已核對 commit `73ad06f2a`：FR-395-06、AC-395-04、AC-395-06 與裁決一致，沒有其他改動。本單結束。SA-395 維持 In Progress；第 2 批（重連接回）等 PR #1005 合入後由 lead 派工。
