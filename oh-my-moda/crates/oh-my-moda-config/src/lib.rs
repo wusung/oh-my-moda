@@ -51,5 +51,6 @@ pub mod terminal_output;
 pub mod tool_names;
 pub mod tool_rules;
 pub mod trust;
+pub mod trusted_rules;
 pub use settings::*;
 pub use output_style::*;

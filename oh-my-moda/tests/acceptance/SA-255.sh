@@ -17,7 +17,7 @@ STATUS = r"esc to interrupt\s+\d+ agents|^\s*(⏵⏵|⏸) .+ on \(shift\+tab to 
 def width(s): return sum(2 if unicodedata.east_asian_width(ch) in "WF" else 1 for ch in s)
 def lines(s): return [l.rstrip() for l in s.split("\n")]
 W1 = r"ommd: warning: `--permission-prompts auto` is deprecated and will be removed in a future release; use `--permission-mode bypassPermissions`"
-W2 = r"(ommd: )?warning: settings 區段無法解析（fail-closed: 是）：\S+/\.ommd/settings\.json：permissions：invalid permission mode .*: expected one of '.*'"
+W2 = r"(ommd: )?warning: settings 區段無法解析（fail-closed: 是）：\S+/\.ommd/settings\.json：permissions：invalid permission mode .*: expected one of '.*'|(ommd: )?warning: settings 區段無法解析（fail-closed: 否）：\S+/\.ommd/settings\.json：permissions\.defaultMode：Invalid value\. Expected one of: .*"   # 後者為 v0.12.0 起（SA-307）
 W3 = r"ommd: warning: auto permission prompts are in effect \(--permission-prompts auto\): .* are NOT protected\."
 WARN = {"旗標棄用": W1, "無效區段": W2, "auto 生效": W3}
 BAD = {"permissions": {"mode": "no-such-mode"}}

@@ -21,7 +21,6 @@ use serde_json::{Value, json};
 use std::path::Path;
 
 use oh_my_moda_config::debug;
-use oh_my_moda_config::settings::{hook_events, interrupt_matcher};
 
 use super::hook::{format_hook_failure, non_empty, timeout_detail, HookOutcome};
 
@@ -70,26 +69,6 @@ impl InterruptSource {
             }
         }
         fields
-    }
-}
-
-/// `matcher` 是否符合中斷來源（FR-109-09）：名稱清單完整比對並區分大小寫，其他寫法是不錨定的正規表示式。
-/// 無效的正規表示式不執行該組，每個行程只警告一次。
-pub(crate) fn source_matches(matcher: &str, kind: &str) -> bool {
-    let matcher = matcher.trim();
-    if matcher.is_empty() || matcher == "*" {
-        return true;
-    }
-    if let Some(names) = interrupt_matcher::names(matcher) {
-        return names.contains(&kind);
-    }
-    match regex::Regex::new(matcher) {
-        Ok(regex) => regex.is_match(kind),
-        Err(_) => {
-            let shown = hook_events::display_name(matcher);
-            crate::http::warn_once(format!("invalid Interrupt hook matcher \"{shown}\"; its hooks will not run"));
-            false
-        }
     }
 }
 

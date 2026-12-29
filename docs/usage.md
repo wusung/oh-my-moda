@@ -183,11 +183,18 @@ ommd --cloud https://claude.ai/code/3f2b...-uuid -p "繼續"   # 以 URL 附加
 - `ADDR` 格式為 `host[:port]`，省略 port 時預設 `15001`；IPv6 寫成 `[::1]` 或 `[::1]:15001`。host 空白或 port 非法時直接報錯並以 exit 2 結束。
 - 連線逾時 10 秒。連不上時顯示 `Failed to connect to <addr>`；金鑰被拒時顯示 `authentication failed: server rejected the key (...)`，未設 `OMMD_REMOTE_KEY` 會另附設定提示。
 - 帶 positional prompt 時，prompt 經協議送給伺服器；加 `-p`／`--print` 則印出完整回覆後結束。多行 prompt 會逐行送出，每行各得到一則回覆。
-- 不加 `-p` 進入互動模式，每輸入一行就送給伺服器；伺服器斷線時在 stderr 提示後正常結束。
+- 不加 `-p` 進入互動模式，每輸入一行就送給伺服器；伺服器斷線時在 stderr 提示後正常結束（v0.12.0 起先自動重連，見下方）。
 - v0.12.0 起（尚未出版）：`-p` 收到錯誤回覆，或回覆完成前斷線時，以結束碼 1 結束。
 - v0.12.0 起（尚未出版）：遠端會話沒有任何工具。斜線指令只能使用 `/help`、`/mcp`、`/debug`、`/skill-doctor`、`/clear`（`/new`、`/reset`）與 `/exit`（`/quit`）；`/run`、`/skill`、`/config` 等其他指令會被拒絕，請在本機的 `ommd` 執行。`/context` 也會被拒絕，因為它會讀取主機上的會話紀錄（D-281）。
-- v0.12.0 起（尚未出版）：同一條連線的訊息屬於同一段對話，模型看得到先前的訊息與回覆；太長時與本機互動模式一樣自動壓縮。`/clear`（`/new`、`/reset`）開始新的對話。不同連線互相看不到對方的對話。對話只存在伺服器的記憶體，不寫入會話紀錄，斷線後即消失；`-p` 每次都是新的對話（SA-395）。
+- v0.12.0 起（尚未出版）：同一條連線的訊息屬於同一段對話，模型看得到先前的訊息與回覆；太長時與本機互動模式一樣自動壓縮。`/clear`（`/new`、`/reset`）開始新的對話。不同連線互相看不到對方的對話。對話只存在伺服器的記憶體，不寫入會話紀錄；`-p` 每次都是新的對話（SA-395）。
+- v0.12.0 起（尚未出版）：互動模式斷線後自動重連，並接回原對話（SA-395）。
+  - 網路中斷時持續重試，最長 10 分鐘；主機連得到但沒有伺服器在監聽時，約 15 秒後放棄並正常結束。金鑰被拒時立即結束。約 30 秒沒有回應視為斷線。
+  - 伺服器保留斷線的對話 10 分鐘，最多 8 段，超過時先丟最早斷線的。對話已不在（過期、被丟棄或伺服器重新啟動）時，顯示「無法接回原對話，已開新對話。」
+  - 斷線時正在等的回覆不會補送，訊息也不會自動重送；需要時請重新輸入。重連時還沒完成的回覆會中止。
+  - 重新執行 `ommd --remote-control-client` 是新的對話，不能接回先前的。
 - 伺服器與用戶端請使用相同版本：v0.12.0 起，每則回覆的最後一行是結束標示（單獨一個 `0x04` 字元，錯誤時為 `0x04` 加 `error`）。自行以 socket 連線的程式要讀到這一行才算回覆結束；內容行若以 `0x04` 開頭，會多加一個 `0x04`。
+  - 要能在斷線後接回，請在收到 `OK` 之後先送一行 `0x04` 加 `conversation`，伺服器回覆 `0x04` 加 `conversation new <代號>`。重連並通過授權後改送 `0x04` 加 `conversation <代號>`，回覆的第二個字是 `resumed`（已接回）或 `lost`（已開新對話，附新代號）。不送這一行時，對話隨連線結束而消失。
+  - 同一段對話同一時刻只有一條連線能使用。附代號的新連線會接管對話，舊連線收到 `0x04` 加 `taken-over` 後關閉。代號等同這段對話的通行碼，請勿寫入檔案或 log；它不能取代金鑰。
 
 ```bash
 export OMMD_REMOTE_KEY=your_secret_key
@@ -1447,7 +1454,11 @@ v0.11.0 起，確定只讀取工作目錄內檔案的 Bash 命令直接執行，
 
 已知限制：
 
-- 免詢問的選項只在 Linux 核對過。macOS 內建的 `ls`、`grep`、`stat` 等程式選項不同，可能有不該免詢問的寫法直接執行（D-272）。在 macOS 上請設定 `"ask": ["Bash"]`。
+- v0.12.0 起（尚未出版），macOS 使用另一份較短的清單，因為內建的 `ls`、`grep`、`stat` 等程式選項與 Linux 不同（D-272）：
+  - 只有手冊中確定唯讀的短選項免詢問；`--color` 等長選項、`base64`、`diff`、`ps` 等沒有列入的命令會詢問。
+  - 選項要寫在檔案之前：`head -n 5 a.txt` 免詢問，`head a.txt -n 5` 會詢問。
+  - 清單依手冊整理，尚未在 macOS 實機核對。
+- v0.11.0 的清單只在 Linux 核對過，在 macOS 可能有不該免詢問的寫法直接執行。請設定 `"ask": ["Bash"]`。
 - 下列寫法在 Claude Code 不詢問，ommd 會詢問：`[[ 1 -eq 1 ]]` 這類 `[[ … ]]`、`printf "$HOME"`。
 
 （對應 D-172 / REQ-304）
@@ -2129,6 +2140,7 @@ ommd doctor
 - `Auto-updates:`：依序看 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`、`DISABLE_AUTOUPDATER`、settings（managed 優先）的 `env.DISABLE_AUTOUPDATER` 與 `autoUpdates: false`，停用時標出是哪個來源停用的。`Auto-update channel` 取 settings 的 `autoUpdatesChannel`，預設為 `latest`。
 - 設了 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` 時，API connectivity 顯示 `Not tested: …`。
 - `This machine` 的 `Check that stops rm from deleting…`（v0.12.0 起，尚未出版）：執行 `rm` 時的檢查是否可用，結果為 `active (<目錄>)` 或 `failed, commands run without it (<原因>)`。失敗會計入結尾的問題數（D-256）。
+- `Invalid settings`（v0.12.0 起，尚未出版）：無法採用的設定，逐項列出檔案、鍵名與原因，例如 `permissions.defaultMode` 的值無效時列出可用的值。沒有問題時不顯示這一段，也不計入結尾的問題數（SA-307）。
 - 狀態詞為 `OK`／`disabled`／`not fetched`／`not configured`／`failed (…)`。ommd 沒有的機制（Config install method、Last update attempt、Managed settings (remote)）會照實顯示 `not configured — …` 等狀態。
 - 結尾：沒有問題時為 `No installation issues found.`，有問題時為 `N installation issue(s) found.`，再接一行提示：改過設定或環境後重新執行 `ommd doctor`。
 
@@ -3268,6 +3280,35 @@ warning: /work/.claude/settings.json: hooks.pretooluse: unknown hook event (poss
 - 涵蓋使用者、專案、local、`--settings` 與 managed 設定檔。`--safe-mode` 或 `--setting-sources` 排除的設定檔，以及被 `disableAllHooks`、`allowManagedHooksOnly` 停用的 hook，都不警告。
 - 同檔的其他 hook 與 `permissions` 照常生效。
 
+**用 `matcher` 選擇工具（`PreToolUse`）。** v0.12.0 起與 Claude Code 相同（尚未出版）：
+
+| 寫法 | 符合的工具 |
+|---|---|
+| 省略、`""` 或 `"*"` | 全部 |
+| `"Bash"`、`"Write\|Edit"`、`"Edit, Bash"` | 清單中的任何一個；須完整相符，區分大小寫 |
+| 含其他符號，例如 `"^Web"`、`"mcp__github__.*"` | 視為正規表示式，部分相符即可 |
+
+**升級前請檢查把關用的 hook。** v0.11.0 以前一律視為正規表示式，只要部分相符就會觸發；下列寫法升級後涵蓋的工具會變少：
+
+| 原本的寫法 | v0.12.0 起 | 請改成 |
+|---|---|---|
+| `"Edit"` | 只符合 Edit，不再符合 NotebookEdit | `"Write\|Edit\|NotebookEdit"` |
+| `"mcp__github"` | 不符合任何工具 | `"mcp__github__.*"` |
+| `"Web"` | 不符合任何工具 | `"^Web"` |
+
+清單中有不存在的工具名稱時，啟動時警告，其他名稱照常有效：
+
+```
+warning: /home/me/.claude/settings.json: hooks.PreToolUse: matcher "bash" is not a tool name and never matches; use the full tool name or a regular expression such as "^Web". Did you mean "Bash"?
+```
+
+- 只是涵蓋的工具變少、名稱本身正確的寫法（如 `"Edit"`）不會警告。`mcp__伺服器__工具` 形式的名稱也不檢查是否存在。
+- `Task`、`TodoWrite`、`SendMessage`、`EnterWorktree`、`ExitWorktree` 可用 Claude Code 的名稱，也可用 hook 收到的 `tool_name`。
+- 正規表示式無效時，那一組 hook 不執行，並警告一次。
+- 外掛的 hook 規則相同。
+
+（對應 SA-346）
+
 **外掛附的 hook：** v0.12.0 起會執行，支援的事件與上表相同（SA-348）；載入條件、執行方式與警告見「plugin 指令族（SA-083）」一節的「外掛 hook 會執行」。
 
 v0.11.x 不執行外掛附的 hook（包含 `PreToolUse`），載入這類外掛時會警告一次：
@@ -3855,6 +3896,33 @@ ommd 讀取 AGENTS.md 而非 CLAUDE.md 作為專案指令依據，依使用者�
 - `AGENTS.local.md` 放個人、不進版控的指令。
 - 某層存在但讀不到（例如該路徑是目錄、無權限）時，stderr 印 `ommd: warning: cannot read AGENTS.md layer '<層>' at <路徑>: <錯誤>`，其餘層照常載入；警告不含檔案內容。
 - 不再讀取 CLAUDE.md／CLAUDE.local.md。
+
+#### 用 `@路徑` 匯入其他檔案（v0.12.0 起，尚未出版；SA-349）
+
+指示檔中的 `@路徑` 會把該檔案的內容一併送給模型，寫法與 Claude Code 相同：
+
+```markdown
+提交前先讀 @docs/git-instructions.md。
+- 個人偏好：@~/.claude/my-preferences.md
+```
+
+- **寫法**：`@` 要在行首或空白之後。相對路徑以寫著它的檔案所在目錄為準，也可以用 `~/` 與絕對路徑；路徑中的空白寫成 `\ `。程式碼、HTML 註解與連結網址中的 `@` 不算，要避免匯入可寫成 `` `@名稱` ``。
+- **內容**：指示檔原文不變，被匯入的檔案緊接在後，以 `<!-- project import: <路徑> -->` 之類的標記包覆。Markdown 檔開頭的 frontmatter 會移除。
+- **層數與重複**：被匯入的檔案可以再匯入，最多四層。同一個檔案只載入一次。
+- **類型**：文字檔都可以，單檔上限 4 MiB。圖片、PDF、`.svg`、`.docx`、`.ipynb` 與二進位檔不載入。
+- **權限**：`Read` 的 deny 規則擋下的檔案不載入。
+- **專案外的檔案**：使用者層（`~/.claude/AGENTS.md`）可以匯入任何位置。專案層與 local 層只能匯入專案內的檔案，其他位置要在 `~/.ommd/settings.json` 或 managed settings 核准；寫在專案的設定檔無效，網路路徑（`/net/`、`/Network/`）一律不載入。
+
+  ```json
+  {"trustedExternalRules": ["/opt/team-rules/", "/home/me/notes/style.md"]}
+  ```
+
+  元素是絕對路徑；以 `/` 結尾代表該目錄下的所有檔案。
+- **訊息**：專案外未核准、沒有讀取權限或超過大小時，stderr 各印一行警告，不含檔案內容。檔案不存在時只寫入 debug log（`--debug=imports`），因為 `@名稱` 也可能只是提及某人。
+- **停用**：`--safe-mode` 不載入。`--bare` 只載入 `--add-dir` 目錄的指示檔，其匯入以該目錄為範圍。
+- **查看用量**：`/context all` 逐一列出載入的指示檔與匯入的檔案。
+- **注意**：既有指示檔中符合寫法的 `@路徑` 會開始帶入內容，token 用量因此增加。
+- **尚未支援**：`/code-review` 的審查代理與子目錄的 `AGENTS.md` 不展開匯入。
 
 （對應 SA-008）
 
@@ -4798,8 +4866,11 @@ ommd --permission-mode bypassPermissions -p "..."
   - 大小寫與上表第一欄不同的值，例如 `BypassPermissions`。`manual` 是正式寫法，不警告。
   - `accept`：等同 `acceptEdits`。
 - v0.12.0 起，`--permission-mode` 的值無效時以狀態碼 1 結束（之前是 2），訊息列出可用的值。
+- v0.12.0 起（尚未出版），設定檔的模式無效時，該檔改用 `default`，同檔的 `allow`、`deny` 與其他設定照常採用，並在 stderr 警告一行（SA-307）。之前需要權限的呼叫會全部被拒絕。
+  - 不會改用較低層的模式：專案層寫錯時是 `default`，不是使用者層的值。
+  - `allow`、`deny` 等其他鍵的型別錯誤時，仍然拒絕所有需要權限的呼叫。
 - 寫回設定時一律輸出 camelCase（例：`default`、`acceptEdits`）。
-- 不合法的值會報錯並列出合法值：`invalid permission mode "<值>": expected one of 'default', 'acceptEdits', 'plan', 'bypassPermissions', 'dontAsk', 'auto'`。
+- v0.11.0 以前（含），不合法的值會報錯並列出合法值：`invalid permission mode "<值>": expected one of 'default', 'acceptEdits', 'plan', 'bypassPermissions', 'dontAsk', 'auto'`。
 - v0.12.0 起，互動模式的 `/permission-mode <模式>` 接受 `default`（同 `manual`）、`acceptEdits`、`plan`、`auto`，以及舊值 `accept`，不分大小寫。v0.11.0 以前只接受 manual／plan／accept／auto。
   - `bypassPermissions` 與 `dontAsk` 不能在會話中切換，請在啟動時以 `--permission-mode` 指定。
   - 設定停用 auto 模式（`disableAutoMode`）時，不能切換到 `auto`，訊息會說明是哪個設定檔停用的。

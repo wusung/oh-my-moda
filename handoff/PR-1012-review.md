@@ -19,3 +19,23 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1012-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** afd0c85f9597e61d5152d1c9712a2ed8ecdbf4e6
+**Review：** PASS
+
+SA-349（PR #1012）實作 REQ-312「指示檔的 `@路徑` 匯入」，兩個 commit：匯入機制（`claude_md/imports/syntax.rs`、`imports.rs`、`claude_md.rs`、`claude_md_load.rs`、`agent.rs`、`context_command.rs`、`loop_/claude_md_reload.rs`、`config/trusted_rules.rs`）與 `--bare` 重複警告修正；文件：`docs/notes/swe/SA-349.md`、`docs/usage.md`；測試：agent 單元測試（syntax/imports/trusted_rules/context_command）與 cli 整合測試 `sa349_imports`。
+
+核對結果：
+- AC-312-01～06：原文保留、匯入為獨立區塊並緊接上層、語法邊界（行首/空白後、`\@`、程式碼、HTML 註解、連結網址排除）、相對路徑以匯入檔所在目錄為準、最多四層、以 canonicalize 後路徑跨層去重（含符號連結與循環）、匯入順序皆符合。
+- AC-312-08：文字類型與 4 MiB 上限、FIFO/裝置不開啟（`O_NOFOLLOW|O_NONBLOCK` 後再 `is_file`）、含 NUL 與非 UTF-8 不載入，皆有單元測試。
+- AC-312-09：`Read` deny 規則以原路徑與解析後路徑各比對一次，連結指向者同樣擋下。
+- AC-312-10／11：專案層與 local 層外部匯入預設拒絕並印單行 stderr 警告（不含內容）；使用者層不受此限；`trustedExternalRules` 只採用使用者層與 managed，專案層設定無效；網路路徑 `/net`、`/Network` 一律不載入。
+- AC-312-12：不存在僅寫 `[imports]` debug log、無讀取權限印單行警告且其他檔案照常。
+- AC-312-13：`--bare`、`--safe-mode` 不匯入（`--bare` 警告修正已納入兩個呼叫端）；AC-312-07 規則檔與 safe mode 部分明確歸 SA-182／SA-334，不擋本 PR。
+- AC-312-14：無 `@` 時 `find` 直接空回，注入內容與既有行為相同。
+
+files.txt 列出的 18 個檔皆與任務相關；無 crates/ 外的 .rs、無備份／暫存檔、無衝突標記、無憑證、未碰 scripts／hooks／.claude／.github／AGENTS.md。所有改動函式的呼叫端（`load_injection`、`load_add_dirs`、`load_session_block`、`compute_context_report`）皆已同步更新；`imports.rs` 用到的 config API（`normalize::absolute`、`Roots::current`、`path_rules::evaluate`、`AccessKind::Read`、`FileAccess`、`RuleDecision::Deny`、`Settings` 欄位、`debug::log`、`render_layer`）簽名與現行程式碼相符。
+
+**備註：**
+- REQ-312「檔案類型」一節列「不明副檔名不載入」，但實作依 FR-312-05（註明 ommd 自訂）載入任意 UTF-8 且不含 NUL 的文字（已以 `only_text_files_are_loaded` 測試 `.unknown`），為設計取捨，與 FR 優先於表格摘要，不列為缺陷。
+- 無法在此 tab 執行 cargo build/test；前述簽名與行為核對皆以靜態閱讀完成，merge-guard／build／test／lint 之最終合併判定由腳本另行執行。

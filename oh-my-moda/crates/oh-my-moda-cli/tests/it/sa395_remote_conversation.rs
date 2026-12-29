@@ -7,7 +7,7 @@ use serde_json::Value;
 use std::path::Path;
 
 /// 只出現在使用者訊息中的字串。
-const ALPHA: &str = "SA395-ALPHA";
+pub(crate) const ALPHA: &str = "SA395-ALPHA";
 const BRAVO: &str = "SA395-BRAVO";
 
 fn content_text(content: &Value) -> String {
@@ -18,7 +18,7 @@ fn content_text(content: &Value) -> String {
 }
 
 /// 最近一個請求的對話（角色、文字），不含系統訊息。
-fn last_request(f: &Fixture) -> Vec<(String, String)> {
+pub(crate) fn last_request(f: &Fixture) -> Vec<(String, String)> {
     let requests = f.requests.lock().unwrap();
     let messages = requests.last().expect("模型沒有收到請求")["messages"].as_array().unwrap().clone();
     messages
@@ -28,12 +28,12 @@ fn last_request(f: &Fixture) -> Vec<(String, String)> {
         .collect()
 }
 
-fn message(role: &str, text: &str) -> (String, String) {
+pub(crate) fn message(role: &str, text: &str) -> (String, String) {
     (role.to_string(), text.to_string())
 }
 
 /// 送出一則訊息，讀到 stub 回覆的最後一行。
-fn ask(client: &mut Interactive, input: &str) {
+pub(crate) fn ask(client: &mut Interactive, input: &str) {
     client.send(input);
     let last = if input.contains("second-input") { "second line 3" } else { "first line 3" };
     while client.next_line() != last {}

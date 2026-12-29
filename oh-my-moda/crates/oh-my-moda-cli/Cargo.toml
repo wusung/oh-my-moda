@@ -38,6 +38,8 @@ rustyline = "14.0.0"
 jsonschema = { version = "0.66", default-features = false, features = ["idna"] }
 tempfile = { workspace = true }
 libc = { workspace = true }
+# SA-395：遠端控制連線的 keepalive；tokio 已相依同一版
+socket2 = { version = "0.6", features = ["all"] }
 log = "0.4"
 crossterm = "0.29.0"
 chrono = { workspace = true }

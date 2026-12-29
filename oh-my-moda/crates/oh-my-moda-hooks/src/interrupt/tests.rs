@@ -174,17 +174,6 @@ fn payload_fields_of_each_source() {
     assert_eq!(other.to_json_value(), serde_json::json!({"source": "system", "reason": "other"}));
 }
 
-/// AC-109-07：清單為完整比對，其他寫法為正規表示式；無效的正規表示式不執行。
-#[test]
-fn matcher_is_compared_with_the_source() {
-    for matcher in ["user", "user|system", "user, system", "^us", "*", ""] {
-        assert!(super::source_matches(matcher, "user"), "{matcher}");
-    }
-    for matcher in ["us", "User", "session", "person", "["] {
-        assert!(!super::source_matches(matcher, "user"), "{matcher}");
-    }
-}
-
 /// 只執行 `matcher` 符合的 hook。
 #[tokio::test]
 async fn run_interrupt_applies_the_matcher() {

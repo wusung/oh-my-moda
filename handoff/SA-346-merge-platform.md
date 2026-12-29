@@ -43,3 +43,5 @@
 - 既有 hook 測試：`sa348_`、`sa341_`、`d201_`、`d196_`、`d177_`、`d182_`、`d209_`、`d095_worktree`、`boot3_`、`d218_`。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1013 da9603dc1dfd8b65eee847480abf9a771befd32f（pr_merge.py）

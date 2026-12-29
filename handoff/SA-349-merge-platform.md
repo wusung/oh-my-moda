@@ -38,3 +38,5 @@
 第一輪（`31144d699`）只有 `sa349_` 有 1 項失敗：`--bare` 仍為沒有載入的指示檔印匯入警告，其餘全過。`afd0c85f9` 修正後重跑 `agent::`、`claude_md`、`sa349_`、`claudemd_injection`、`d015_`、`sa334_`、`d092_`，全部通過；其他組沒有在修正後單獨重跑，由本 PR 的完整 CI 涵蓋。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1012 bcf2446c59160c04262f04f0eaed0310e6fd89a9（pr_merge.py）

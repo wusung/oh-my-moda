@@ -247,7 +247,9 @@ async fn handle_context_command_reads_recent_session() {
         },
     ];
     let history_tokens: u64 = entries.iter().map(entry_tokens).sum();
-    let expected_used = history_tokens + SYSTEM_PROMPT_TOKENS + OTHER_TOKENS;
+    let settings = oh_my_moda_config::settings::Settings::load_with_report(false).settings;
+    let memory_tokens: u64 = load_session(false, &settings).files.iter().map(|file| file.tokens).sum();
+    let expected_used = history_tokens + memory_tokens + SYSTEM_PROMPT_TOKENS + OTHER_TOKENS;
     let mut jsonl = String::new();
     for e in &entries {
         jsonl.push_str(&serde_json::to_string(e).expect("serialize entry"));
@@ -277,10 +279,10 @@ async fn handle_context_command_reads_recent_session() {
 #[test]
 fn assumed_window_is_noted_only_when_the_endpoint_did_not_report() {
     for width in [60, 80] {
-        let known = render_context(&compute_context_report(Vec::new(), false, Some(1_000_000), false), false, width);
+        let known = render_context(&compute_context_report(Vec::new(), &[], false, Some(1_000_000), false), false, width);
         assert!(known.contains("(1000000 tokens)"), "{known}");
         assert!(!known.contains("假設值"), "{known}");
-        let assumed = render_context(&compute_context_report(Vec::new(), false, None, false), false, width);
+        let assumed = render_context(&compute_context_report(Vec::new(), &[], false, None, false), false, width);
         assert!(assumed.contains("(128000 tokens)"), "{assumed}");
         assert!(assumed.contains(ASSUMED_NOTE), "{assumed}");
     }

@@ -1,0 +1,35 @@
+//! 一組 hook 的 `matcher` 是否符合（REQ-309 FR-309-02，同 Claude Code）；各事件比對的對象不同，規則相同：
+//! - 省略、空白、`*`：全部符合；
+//! - 只含英數、`_`、`-`、空白、`,`、`|`：名稱清單，須完整相符並區分大小寫；
+//! - 其他：不錨定的正規表示式。無效時該組不執行，每個行程只警告一次。
+use oh_my_moda_config::settings::{hook_events, tool_matcher};
+
+/// `target` 是 `PreToolUse` 的工具名稱或 `Interrupt` 的中斷來源；其他事件不套用 matcher。
+pub(super) fn applies(event: &str, matcher: &str, target: &str) -> bool {
+    match event {
+        "PreToolUse" => matches(event, matcher, target, tool_matcher::is_tool),
+        "Interrupt" => matches(event, matcher, target, |name, source| name == source),
+        _ => true,
+    }
+}
+
+fn matches(event: &str, matcher: &str, target: &str, same: fn(&str, &str) -> bool) -> bool {
+    let matcher = matcher.trim();
+    if matcher.is_empty() || matcher == "*" {
+        return true;
+    }
+    if let Some(names) = tool_matcher::names(matcher) {
+        return names.iter().any(|name| same(name, target));
+    }
+    match regex::Regex::new(matcher) {
+        Ok(regex) => regex.is_match(target),
+        Err(_) => {
+            let shown = hook_events::display_name(matcher);
+            crate::http::warn_once(format!("invalid {event} hook matcher \"{shown}\"; its hooks will not run"));
+            false
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -437,7 +437,7 @@ fn merge_candidates(
             fail_src = parsed.settings.fail_closed_source.clone();
         }
         let mut obj = obj;
-        super::hook_on_failure::drop_invalid(&mut obj); // 失敗已由 from_obj 回報
+        super::hook_on_failure::drop_invalid(&mut obj); crate::permission_mode::invalid_value::reset(&mut obj); // 失敗已由 from_obj 回報
         strip_failed(&mut obj, &parsed.failures);
         let is_project = guard.is_project_file(&layer, &path);
         sandbox::collect_layer(&mut trusted, is_project, sandbox_locked, &obj, &parsed.settings.permissions); // 解析失敗已先移除
@@ -463,6 +463,8 @@ fn merge_candidates(
     (layer, fail_src, file_layers)
 }
 
+#[cfg(test)]
+mod invalid_mode_tests;
 #[cfg(test)]
 mod managed_tests;
 #[cfg(test)]

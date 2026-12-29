@@ -10,11 +10,11 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-const KEY: &str = "sa047-fake-key";
+pub(crate) const KEY: &str = "sa047-fake-key";
 pub(crate) const WAIT: Duration = Duration::from_secs(30);
 /// 提示含這些字串時，stub 改變回覆。
 pub(crate) const FAIL: &str = "SA047-FAIL";
-const SLOW: &str = "SA047-SLOW";
+pub(crate) const SLOW: &str = "SA047-SLOW";
 const CALL_BASH: &str = "SA047-CALL-BASH";
 
 pub(crate) type Requests = Arc<Mutex<Vec<Value>>>;
@@ -96,7 +96,7 @@ impl Drop for Kill {
 
 pub(crate) struct Fixture {
     pub(crate) dir: tempfile::TempDir,
-    addr: String,
+    pub(crate) addr: String,
     /// 模型 stub 的位址。
     pub(crate) url: String,
     pub(crate) requests: Requests,
@@ -131,6 +131,19 @@ fn unique_loopback() -> String {
     format!("127.{}.{}.{}", 1 + (n >> 16) % 254, (n >> 8) % 256, 1 + n % 254)
 }
 
+fn spawn_server(dir: &tempfile::TempDir, url: &str, addr: &str) -> Kill {
+    let mut cmd = ommd(dir);
+    cmd.arg("--remote-control")
+        .env("OMMD_BASE_URL", url)
+        .env("OMMD_AUTH_TOKEN", "sa047-fake-token")
+        .env("OMMD_REMOTE_KEYS", KEY)
+        .env("OMMD_REMOTE_BIND", addr)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(std::fs::File::create(dir.path().join("server.err")).unwrap());
+    Kill(cmd.spawn().unwrap())
+}
+
 impl Fixture {
     pub(crate) fn start() -> Self {
         let dir = tempfile::Builder::new().prefix("ommd-sa047-").tempdir().unwrap();
@@ -139,51 +152,63 @@ impl Fixture {
             let listener = TcpListener::bind(format!("{}:0", unique_loopback())).unwrap();
             listener.local_addr().unwrap().to_string()
         };
-        let mut cmd = ommd(&dir);
-        cmd.arg("--remote-control")
-            .env("OMMD_BASE_URL", &url)
-            .env("OMMD_AUTH_TOKEN", "sa047-fake-token")
-            .env("OMMD_REMOTE_KEYS", KEY)
-            .env("OMMD_REMOTE_BIND", &addr)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(std::fs::File::create(dir.path().join("server.err")).unwrap());
-        let server = Kill(cmd.spawn().unwrap());
+        let server = spawn_server(&dir, &url, &addr);
         let mut fixture = Self { dir, addr, url, requests, server };
+        fixture.wait_ready();
+        fixture
+    }
+
+    pub(crate) fn stop(&mut self) {
+        self.server.0.kill().unwrap();
+        self.server.0.wait().unwrap();
+    }
+
+    /// 結束伺服器，再於同一位址啟動新的。
+    pub(crate) fn restart(&mut self) {
+        self.stop();
+        self.server = spawn_server(&self.dir, &self.url, &self.addr);
+        self.wait_ready();
+    }
+
+    fn wait_ready(&mut self) {
         let limit = Instant::now() + WAIT;
         loop {
             // 伺服器行程已結束就立刻失敗，不把別的行程當成啟動成功。
-            if let Some(status) = fixture.server.0.try_wait().unwrap() {
-                panic!("伺服器已結束（{status}）：{}", fixture.server_stderr());
+            if let Some(status) = self.server.0.try_wait().unwrap() {
+                panic!("伺服器已結束（{status}）：{}", self.server_stderr());
             }
-            if TcpStream::connect(&fixture.addr).is_ok() {
+            if TcpStream::connect(&self.addr).is_ok() {
                 break;
             }
-            assert!(Instant::now() < limit, "伺服器沒有啟動：{}", fixture.server_stderr());
+            assert!(Instant::now() < limit, "伺服器沒有啟動：{}", self.server_stderr());
             std::thread::sleep(Duration::from_millis(50));
         }
-        fixture
     }
 
     fn server_stderr(&self) -> String {
         std::fs::read_to_string(self.dir.path().join("server.err")).unwrap_or_default()
     }
 
-    fn client(&self, args: &[&str]) -> Command {
+    fn client(&self, addr: &str, args: &[&str]) -> Command {
         let mut cmd = ommd(&self.dir);
-        cmd.args(["--remote-control-client", &self.addr]).args(args).env("OMMD_REMOTE_KEY", KEY);
+        cmd.args(["--remote-control-client", addr]).args(args).env("OMMD_REMOTE_KEY", KEY);
         cmd
     }
 
     /// `--remote-control-client <ADDR> -p <prompt>`。
     fn print(&self, prompt: &str) -> Output {
-        let out = assert_cmd::Command::from_std(self.client(&["-p", prompt])).timeout(WAIT).output().unwrap();
+        let out = assert_cmd::Command::from_std(self.client(&self.addr, &["-p", prompt])).timeout(WAIT).output().unwrap();
         eprintln!("client: {out:?}\nserver: {}", self.server_stderr());
         out
     }
 
     pub(crate) fn interactive(&self) -> Interactive {
-        let mut cmd = self.client(&[]);
+        self.interactive_via(&self.addr)
+    }
+
+    /// 經由 `addr`（例如測試用的中繼）連到伺服器。
+    pub(crate) fn interactive_via(&self, addr: &str) -> Interactive {
+        let mut cmd = self.client(addr, &[]);
         cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut child = cmd.spawn().unwrap();
         let (tx, lines) = channel();
@@ -217,6 +242,26 @@ impl Interactive {
 
     pub(crate) fn next_line(&mut self) -> String {
         self.lines.recv_timeout(WAIT).expect("用戶端沒有印出回覆")
+    }
+
+    /// 之後 stderr 的每一行；只能呼叫一次。
+    pub(crate) fn notices(&mut self) -> Receiver<String> {
+        let (tx, notices) = channel();
+        let stderr = BufReader::new(self.child.0.stderr.take().unwrap());
+        std::thread::spawn(move || stderr.lines().map_while(Result::ok).try_for_each(|l| tx.send(l)));
+        notices
+    }
+
+    /// 等用戶端自行結束；標準輸入保持開啟。
+    pub(crate) fn wait_exit(&mut self) -> std::process::ExitStatus {
+        let limit = Instant::now() + WAIT;
+        loop {
+            if let Some(status) = self.child.0.try_wait().unwrap() {
+                return status;
+            }
+            assert!(Instant::now() < limit, "用戶端沒有結束");
+            std::thread::sleep(Duration::from_millis(50));
+        }
     }
 }
 
