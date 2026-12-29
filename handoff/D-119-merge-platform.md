@@ -26,3 +26,5 @@ git log --oneline main..HEAD:
 - GitHub quick_test oh-my-moda-cli d044_：4 passed，run 52449469084。
 - GitHub quick_test oh-my-moda-cli d119_：5 passed，run 52449811576。
 - GitHub quick_test oh-my-moda-cli d226_：28 passed，run 52458009063。
+
+**已合入：** PR #956 2dfae83b6a2a1a72537fb82bdb3e6ec67db0689b（pr_merge.py）
