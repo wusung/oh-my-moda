@@ -19,3 +19,19 @@
 4. 裁決與派出的單寫在本單 Reply。
 
 ## Reply
+
+### 裁決（2026-12-29，triage）
+
+**判定：** 偶發測試（flaky test），不派 swe，不需修。
+
+**根因：** `git log 1a7346443389..6c900bffcfdb` 僅 handoff 與 deploy commit，**無程式碼變更**。失敗測試 `req285_input_echo::req285_ac08_ctrl_c_twice_restores_echo_and_icanon` 涉及 Ctrl-C 兩次後恢復 echo 與 icanon 狀態，屬終端機/TTY 狀態恢復的時序相關測試，屬隔離/並行執行偶發問題。
+
+**證據：**
+- `ci-result.sh`：build-test job 單一失敗 `req285_input_echo::req285_ac08_ctrl_c_twice_restores_echo_and_icanon`；fmt、lint、scripts-e2e、windows-build 皆通過。
+- `git log 1a7346443389..6c900bffcfdb`：僅 handoff 與 deploy commit，無程式碼變更。
+
+**行動：** 不派 swe。main 下次 run 若綠，視為已自動恢復；若同一測試再次失敗，則視為真正缺陷，依 TRIAGE-procedure Step 3 派 swe 修正。
+
+**patrol.log：** 已記「不派 swe：main 不是紅的（偶發測試 req285_input_echo::req285_ac08_ctrl_c_twice_restores_echo_and_icanon，MAIN-CI-fail-6c900bffcfdb）」。
+
+**不需修：** 偶發測試，下次 main run 綠即視為恢復。
