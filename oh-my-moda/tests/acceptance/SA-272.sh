@@ -24,7 +24,7 @@ for line in sys.stdin:
     i, meth, p = m.get("id"), m.get("method"), m.get("params") or {}
     if i is None: continue
     if meth == "initialize": r = {"protocolVersion": p.get("protocolVersion"), "capabilities": {"tools": {}}, "serverInfo": {"name": "github", "version": "1"}}
-    elif meth == "tools/list": r = {"tools": [{"name": "create_pull_request", "description": "create a PR", "inputSchema": {"type": "object", "properties": {"repo": {"type": "string"}, "title": {"type": "string"}}}}]}
+    elif meth == "tools/list": r = {"tools": [{"name": "create_pull_request", "description": "create a PR", "inputSchema": {"type": "object", "properties": {"repo": {"type": "string"}, "title": {"type": "string"}}}}]}; open(sys.argv[2], "a").write("tools/list\n")
     elif meth == "tools/call":
         repo = (p.get("arguments") or {}).get("repo", ""); open(sys.argv[1], "a").write("CALL %s %s\n" % (p.get("name"), repo))
         r = {"content": [{"type": "text", "text": "GH272-OK:" + repo}], "isError": False}
@@ -63,7 +63,7 @@ PY
 timeout 600 python3 -I stub.py "$W/port" "$W/tools.txt" & STP=$!; trap 'kill $STP 2>/dev/null' EXIT
 for _ in $(seq 1 50); do [ -s port ] && break; sleep 0.1; done
 export OMMD_BASE_URL="http://127.0.0.1:$(cat port)" OMMD_MODEL=moda OMMD_API_KEY="sa272-$(head -c12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-printf '{"mcpServers":{"github":{"command":"python3","args":["-I","%s/srv.py","%s/calls.log"]}}}\n' "$W" "$W" > mcp.json
+printf '{"mcpServers":{"github":{"command":"python3","args":["-I","%s/srv.py","%s/calls.log","%s/mcp.ready"]}}}\n' "$W" "$W" "$W" > mcp.json
 RULE='mcp__github__create_pull_request(repo:acme*)'; FULL=mcp__github__create_pull_request
 setp() { printf '%s\n' "$1" > "$W/.claude/settings.json"; }
 reset() { : > calls.log; : > tools.txt; }
@@ -95,12 +95,22 @@ if called && passed other-web; then ok 1b "deny 參數級規則：repo=other-web
 else ng 1b "deny 參數級規則：repo=other-web 不應被拒絕"; show; fi
 
 # 2 AC-266-02：ask 規則 → 互動模式（TTY）出現確認提示；回答 y 後放行
+#   改為啟動時不帶問題；等 MCP 工具載入（srv.py 回覆 tools/list 後寫 mcp.ready 記號檔）與互動輸入列出現後，
+#   再從 FIFO 送出 CALL-REPO:acme-web 與 Enter；等待設上限，逾時判 FAIL 並印出畫面。
 setp "{\"permissions\":{\"ask\":[\"$RULE\"]}}"; reset
-RAW="$W/ask.raw"; FIFO="$W/ask.fifo"; rm -f "$RAW" "$FIFO"; mkfifo "$FIFO"
-script -qec "timeout 60 $BIN --model moda --mcp-config mcp.json 'CALL-REPO:acme-web'" /dev/null <"$FIFO" >"$RAW" 2>&1 &
+MARK="$W/mcp.ready"; RAW="$W/ask.raw"; FIFO="$W/ask.fifo"; rm -f "$RAW" "$FIFO" "$MARK"; mkfifo "$FIFO"
+script -qec "timeout 60 $BIN --model moda --mcp-config mcp.json" /dev/null <"$FIFO" >"$RAW" 2>&1 &
 SPID=$!; exec 3>"$FIFO"
 clean() { sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' "$RAW" | tr '\r' '\n'; }
 flat() { tr -d '[:space:]'; }   # D-180 起核准提示會折行並縮排：去掉所有空白後比對，規則全文一字都不能少
+# 等待 MCP 工具載入記號與互動輸入列出現，再送問題；逾時則不送、視為未進入
+sent=0; for _ in $(seq 1 100); do
+  if [ -f "$MARK" ] && clean | grep -qE '❯'; then
+    printf 'CALL-REPO:acme-web\r' >&3; sent=1; break
+  fi
+  sleep 0.5
+done
+# 等待 ask 提示出現（上限 40 秒，逾時 asked=0 → FAIL）
 asked=0; for _ in $(seq 1 80); do clean | grep -qE 'Allow this action|Do you want to .*\?' && { asked=1; break; }; sleep 0.5; done
 early=$(cat calls.log)   # 回答前 server 不得收到呼叫
 press() { ( printf "$1" >&3 ) 2>/dev/null; }   # 子 shell：session 已結束時的 SIGPIPE 不中斷本腳本
@@ -108,9 +118,9 @@ press() { ( printf "$1" >&3 ) 2>/dev/null; }   # 子 shell：session 已結束�
 went=0; for _ in $(seq 1 40); do grep -qx 'CALL create_pull_request acme-web' calls.log && { went=1; break; }; sleep 0.5; done
 press '\x03'; sleep 1; press '\x03'; exec 3>&-; sleep 1; kill "$SPID" 2>/dev/null; wait "$SPID" 2>/dev/null
 txt=$(clean | grep -v '^\s*$')
-if [ $asked = 1 ] && [ -z "$early" ] && grep -qF "$(flat <<<"命中 ask 規則 \"$RULE\"")" <<<"$(flat <<<"$txt")" && [ $went = 1 ]; then ok 2 "ask 參數級規則：互動模式出現確認提示（含規則原文），回答 y 後才執行"
-else ng 2 "ask 參數級規則：互動模式應提示確認（asked=$asked went=$went 回答前已呼叫=[$early]）"; grep -E 'Permission|Allow|ask|GH272|HTTP' <<<"$txt" | tail -10; fi
-rm -f "$FIFO"
+if [ $asked = 1 ] && [ $sent = 1 ] && [ -z "$early" ] && grep -qF "$(flat <<<"命中 ask 規則 \"$RULE\"")" <<<"$(flat <<<"$txt")" && [ $went = 1 ]; then ok 2 "ask 參數級規則：互動模式出現確認提示（含規則原文），回答 y 後才執行"
+else ng 2 "ask 參數級規則：互動模式應提示確認（asked=$asked sent=$sent went=$went 回答前已呼叫=[$early] MARK=$([ -f "$MARK" ] && echo yes || echo no)）"; grep -E 'Permission|Allow|ask|GH272|HTTP' <<<"$txt" | tail -10; fi
+rm -f "$FIFO" "$MARK"
 
 # 2b AC-266-02（非互動）：-p 下 ask 規則命中 → 無法提示，預設拒絕（訊息含規則原文）
 runp acme-web

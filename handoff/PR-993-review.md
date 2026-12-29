@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-993-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 1613b143385f74c798936650440eedb12d34e26f
+**Review：** PASS
+
+**備註：**
+- 改動限於 SA-332 第 1 批（REQ-303 A 節，AC-303-01～04、06、07）：讀取 `OMMD_CUSTOM_HEADERS`，未設時後退 `ANTHROPIC_CUSTOM_HEADERS`（env.rs `lookup_env`，每程序警告一次且不印實際值），解析於 `setup/custom_headers.rs`，套用於 `anthropic.rs` 模型清單、`anthropic/response.rs` 串流訊息、`moda.rs` 聊天、`model_limits.rs` 清單查詢、`startup.rs` `--file` 下載；所有產品程式碼 `.send()` 站點均先經 `custom_headers::apply`。
+- 錯誤處理：無效標頭於首個請求前結束、不重試，訊息僅含變數名、序號與位置，不含名稱與值（`InvalidHeader`；`HeaderValue::set_sensitive`；setup 僅記無冒號行的行號）。
+- 衝突規則正確：已有 `Authorization` 保留（H2）、`x-api-key` 被自訂值取代（H3／H9）、`Host`/`anthropic-version` 以自訂為準、`Content-Length`/`Transfer-Encoding`/`Connection` 忽略、每個名稱只出現一次。
+- CI（PR 說明；head 已含修正測試值的 commit 7b37985e8）：cli `sa332_` 6、model `custom_headers` 3、`model_limits` 6、config `env` 54，以及 d242/d258/d151/d145 通過；本會話無 Bash 與網路，無法自行重跑 CI。
+- 不在本批：`API_TIMEOUT_MS`（第 2 批）、專案層 `env`（等 SA-320／REQ-297，docs 已標註不生效）、AC-303-05 跨主機重新導向移除標頭由既有 D-115 `redirect_refused` 負責。
+- 自動檢查無例外：無 crates/ 外 .rs、無巢狀重複目錄、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無憑證。

@@ -2,9 +2,9 @@
 **PR:** #998 https://github.com/wusung/oh-my-moda/pull/998
 **分支：** SA-030-swe-20262644
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-030-swe-20262644
-**Head：** 2f68240c833ed6760dbda8fc8f508edf3c13bfee
+**Head：** 6051ef6674ae2ae4c149b4121888c7af22609e6d
 **標題：** system prompt 附加文字可從檔案讀取
-**開立：** task_pr.py 2026-12-30 02:12:00（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-30 02:37:39（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## 摘要（SA-030 第 1 部分，REQ-030）
@@ -20,8 +20,12 @@
 
 `--system-prompt`、`--system-prompt-file` 與 FR-030-07。
 
+## 一併修正的測試
+
+`d198_queue_edges::shrinking_below_the_threshold_keeps_everything` 在 CI 偶發失敗：回合結束前就讀到第二則訊息時，兩則會一起送出，原測試只接受分兩次送。改為兩種都接受，仍要求順序、內容正確且不重複。產品程式沒有改動。
+
 ## 測試（GitHub Actions，併入 main 之後）
 
-cli 的 `sa030_`、`d273_`、`sa202`、`d268_`、`sa347_autocompact`、`sa351_` 全部通過。
+cli 的 `sa030_`、`d273_`、`sa202`、`d268_`、`sa347_autocompact`、`sa351_` 與 `d198_queue_edges` 全部通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

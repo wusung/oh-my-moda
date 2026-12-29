@@ -2,7 +2,7 @@
 //! 現有使用者腳本可直接沿用。沒有值的欄位省略，不送 `null`（FR-076-09）；`context_window` 的
 //! `null` 依 FR-076-08。
 
-use crate::pricing::{model_cost, ModelUsage};
+use oh_my_moda_config::price_table::{model_cost, ModelUsage};
 use oh_my_moda_agent::history::{estimate_tokens, entry_tokens, HistoryEntry};
 use oh_my_moda_config::model_pricing::ModelPricing;
 use oh_my_moda_model::traits::Usage;

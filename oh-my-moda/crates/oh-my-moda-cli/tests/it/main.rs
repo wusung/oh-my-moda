@@ -262,6 +262,7 @@ mod sa016_debug;
 mod sa017_deny_entrypoints;
 mod sa017_tools;
 mod sa030_append_system_prompt;
+mod sa027_disable_slash_commands;
 mod sa035_agent_apply;
 mod sa035_agent_interactive;
 mod sa035_agents;

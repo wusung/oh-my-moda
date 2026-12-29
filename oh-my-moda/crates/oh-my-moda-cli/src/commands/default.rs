@@ -2,7 +2,7 @@ use crate::*;
 use crate::commands::background::note_worker_conversation;
 use oh_my_moda_agent::tool::{BashTool, Tool};
 use oh_my_moda_agent::tool::bash::{sandbox_status, tasks};
-use oh_my_moda_cli::pricing::{model_cost, ModelUsage};
+use oh_my_moda_config::price_table::{model_cost, ModelUsage};
 use oh_my_moda_config::model_pricing::ModelPricing;
 use std::sync::Arc;
 use serde_json::Value;
@@ -11,6 +11,7 @@ mod compaction_usage;
 mod print_code_review;
 mod print_compact;
 mod print_debug;
+mod print_disabled;
 mod print_failure;
 mod print_output_style;
 mod print_permissions;
@@ -162,7 +163,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         }
         oh_my_moda_cli::json_schema::validate_input(schema.as_ref(), &prompt_text);
         let output_format = args.output_format.as_str();
-        if intercept_print_usage(&prompt_text, output_format, &active_session).await { return; }
+        if !args.disable_slash_commands && intercept_print_usage(&prompt_text, output_format, &active_session).await { return; }
         let session_id_out = active_session
             .map(|u| u.to_string())
             .unwrap_or_else(|| Uuid::new_v4().to_string());
@@ -177,9 +178,11 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         // 先用 settings 模型建立 agent（可能為空），代理解析後再確定最終模型（OQ-3：--model ＞ 代理 model ＞ 設定）。
         let mut print_agent = Agent::new(std::sync::Arc::new(build_model(&print_settings, None)), print_settings.clone()).with_bare(args.bare);
         if let Some(id) = active_session { print_agent.init_scratchpad(&id); } // REQ-197-01：與逐字稿同 id
-        print_debug::handle(&prompt_text);
-        print_output_style::handle(&prompt_text, &print_agent);
-        print_permissions::handle(&prompt_text, &print_agent); // REQ-016 FR-016-06；REQ-075 FR-075-07；REQ-013 FR-013-05
+        if !args.disable_slash_commands {
+            print_debug::handle(&prompt_text);
+            print_output_style::handle(&prompt_text, &print_agent);
+            print_permissions::handle(&prompt_text, &print_agent); // REQ-016 FR-016-06；REQ-075 FR-075-07；REQ-013 FR-013-05
+        }
         apply_print_background_tool(&mut print_agent, args.bare, &active_session, true);
         print_agent.set_forward_subagent_text(args.forward_subagent_text);
         // D-101：`-p`/`--print`（含 stream-json）亦載入 `--plugin-dir`/`--plugin-url`（CC parity）
@@ -227,6 +230,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         }
         let make_result = |is_error: bool, subtype: &str, result_text: &str| -> serde_json::Value { make_print_result(started, &stats, &model_name, &session_id_out, is_error, subtype, result_text) };
         let review_output = print_code_review::Output { format: output_format, session_id: &session_id_out, schema: schema.as_ref(), make_result: &make_result };
+        print_disabled::handle(&prompt_text, args.disable_slash_commands, output_format, &make_result); // REQ-027
         print_code_review::handle(&prompt_text, args.disable_slash_commands, &print_agent, review_output).await; // D-138
         print_compact::handle(&prompt_text, args.disable_slash_commands, &print_agent, output_format, &session_id_out, &stats, &make_result).await; // REQ-310 FR-310-03
         let compaction_mark = compaction_usage::mark(&print_agent);
@@ -247,9 +251,6 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         // Claude Code parity (BOOT-1): bare `ommd` / `ommd "<prompt>"` enters
         // interactive mode. No prompt and stdin not a TTY → exit 2 (avoids hanging scripts).
         // `--interactive` is a deprecated alias for this default behaviour.
-        if args.disable_slash_commands {
-            crate::workspace_trust::arg_errors::slash_commands_disabled();
-        }
         // Handle VS Code Insiders built-in editor mode
         if args.vscode_insiders {
             // Use first positional argument as file path if provided

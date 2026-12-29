@@ -81,7 +81,7 @@ pub struct Args {
     /// AGENTS.md in these directories are loaded too. List them with `/permissions`.
     #[arg(long, value_name = "DIRECTORIES", num_args = 1..)]
     pub(crate) add_dir: Vec<PathBuf>,
-    /// Disable all slash commands
+    /// Disable all skills and commands
     #[arg(long, default_value_t = false)]
     pub(crate) disable_slash_commands: bool,
 /// Deprecated: interactive mode is now the default. Kept as an alias (Claude Code parity)

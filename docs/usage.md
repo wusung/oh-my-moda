@@ -4349,6 +4349,14 @@ v0.11.0 起：
 - `--bare`、`--safe-mode`、`--disable-slash-commands` 不載入使用者與專案的技能及命令。
 - `-p` 尚不支援這個寫法，會把 `/<名稱>` 當成一般文字。
 
+**停用所有技能與命令：`--disable-slash-commands`**（v0.12.0 起互動模式也能使用；之前會以結束碼 2 結束）
+
+會話照常啟動，hooks、外掛的其他功能、`CLAUDE.md` 與 MCP 工具不受影響。
+
+- 互動模式：任何 `/<名稱>` 都顯示 `Unknown command: /<名稱>`，不執行也不送給模型，包含 `/exit`。離開請輸入 `exit` 或按 Ctrl-D。以路徑開頭的輸入（例如 `/tmp/a.log 有什麼問題`）照常送給模型。
+- `-p`：內建命令（例如 `/compact`）不執行，輸出 `/compact isn't available in this environment.`，結束碼 0。其他以 `/` 開頭的文字原樣送給模型。
+- 模型拿不到 `Skill` 工具與技能清單。
+
 **讓技能不列入清單**
 
 | 做法 | 清單 | 模型能否呼叫 |

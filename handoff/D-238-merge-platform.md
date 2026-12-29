@@ -25,3 +25,5 @@
 - `commands/usage/tests.rs` 屬 bin 單元測試，由本 PR 的 CI 執行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #997 67f4dba0592de54fb3b650f914310aab0017aa8d（pr_merge.py）
