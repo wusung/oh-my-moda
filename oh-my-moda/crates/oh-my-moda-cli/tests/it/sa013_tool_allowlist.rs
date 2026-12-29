@@ -95,6 +95,7 @@ fn run(prompt: &str, extra: &[&str], script: Vec<String>) -> Run {
     let home = tempfile::tempdir().unwrap();
     let work = tempfile::tempdir().unwrap();
     let (port, reqs) = start_mock(script);
+    std::fs::write(home.path().join("settings.json"), "{}").unwrap(); // D-273：指定的檔案必須存在
     let out = Command::new(BIN)
         .args(["--print", prompt])
         .args(extra)
