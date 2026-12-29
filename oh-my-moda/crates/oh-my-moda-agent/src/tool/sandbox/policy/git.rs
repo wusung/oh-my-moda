@@ -34,7 +34,7 @@ pub(super) fn protected_in_gitdir(gitdir: &Path) -> Vec<(PathBuf, Mark)> {
 }
 
 /// 巢狀 repo 的 `.git` 目錄（`scan_nested` 找到的）。精簡清單：啟動時間的成本隨掛載總數大約成平方成長（SA-353 審查）。
-/// `config`、`hooks`、`commondir` 一律保護；`config.worktree`、`modules`、`worktrees` 依條件；`objects/info/alternates` 不列（`objects` 本身可寫，擋這個檔沒有效果）。
+/// `config`、`hooks`、`commondir`、`modules` 一律保護；`config.worktree`、`worktrees` 依條件；`objects/info/alternates` 不列（`objects` 本身可寫，擋這個檔沒有效果）。
 pub(super) fn protected_nested(gitdir: &Path) -> Vec<(PathBuf, Mark)> {
     let at = |f: &str| gitdir.join(f);
     let mut out = vec![(at("config"), Mark::GitComment), (at("hooks"), Mark::GitDir), (at("commondir"), Mark::GitCommonDir)];
@@ -46,11 +46,8 @@ pub(super) fn protected_nested(gitdir: &Path) -> Vec<(PathBuf, Mark)> {
     if risky || at("config.worktree").symlink_metadata().is_ok() {
         out.push((at("config.worktree"), Mark::GitComment));
     }
-    // `git submodule update` 會沿用已存在的 modules/<名稱>；有 .gitmodules 即可能建立。
-    let submodules = gitdir.parent().is_some_and(|work| work.join(".gitmodules").symlink_metadata().is_ok());
-    if submodules || at("modules").symlink_metadata().is_ok() {
-        out.push((at("modules"), Mark::GitDir));
-    }
+    // `modules` 一律保護（審查更正）：`.gitmodules` 可寫，命令能先移走它再建立 modules/<名稱>，之後移回。
+    out.push((at("modules"), Mark::GitDir));
     if at("worktrees").symlink_metadata().is_ok() {
         out.push((at("worktrees"), Mark::GitDir));
     }

@@ -338,29 +338,35 @@ fn nested_repository_protection_list_is_lean() {
         "home/w/wtcfg/.git/refs",
         "home/w/mods/.git/objects",
         "home/w/mods/.git/refs",
+        "home/w/incl/.git/objects",
+        "home/w/incl/.git/refs",
+        "home/w/badutf/.git/objects",
+        "home/w/badutf/.git/refs",
         "home/w/wt/.git/objects",
         "home/w/wt/.git/refs",
         "home/w/wt/.git/worktrees/x",
         "tmp",
     ]);
-    for repo in ["plain", "wtcfg", "mods", "wt"] {
+    for repo in ["plain", "wtcfg", "mods", "wt", "incl", "badutf"] {
         std::fs::write(d.at(&format!("home/w/{repo}/.git/HEAD")), "ref: refs/heads/main\n").unwrap();
         std::fs::write(d.at(&format!("home/w/{repo}/.git/config")), "[core]\n\tbare = false\n").unwrap();
     }
+    // config 含 include：config.worktree 需要保護；config 不是有效 UTF-8：讀不到，也保護。
+    std::fs::write(d.at("home/w/incl/.git/config"), "[include]\n\tpath = x\n").unwrap();
+    std::fs::write(d.at("home/w/badutf/.git/config"), [0xffu8, 0xfe, 0x00]).unwrap();
     // 含 worktreeConfig 的 config：config.worktree 需要保護。
     std::fs::write(d.at("home/w/wtcfg/.git/config"), "[extensions]\n\tworktreeConfig = true\n").unwrap();
-    // 工作目錄有 .gitmodules：modules 需要保護。
-    std::fs::write(d.at("home/w/mods/.gitmodules"), "").unwrap();
     let policy = d.policy(&SandboxFilesystem::default());
     let ro = |rel: &str| policy.read_only.contains(&d.at(&format!("home/w/{rel}")));
     // 一律保護（即使不存在）。
-    for repo in ["plain", "wtcfg", "mods", "wt"] {
+    for repo in ["plain", "wtcfg", "mods", "wt", "incl", "badutf"] {
         assert!(ro(&format!("{repo}/.git/config")) && ro(&format!("{repo}/.git/hooks")) && ro(&format!("{repo}/.git/commondir")), "{repo}");
+        // modules 一律保護（審查更正），即使不存在、工作目錄沒有 .gitmodules。
+        assert!(ro(&format!("{repo}/.git/modules")), "{repo}");
     }
-    // config.worktree：不存在且 config 沒有相關設定 → 不列；config 含 worktreeConfig → 列。
+    // config.worktree：不存在且 config 沒有相關設定 → 不列；config 含 worktreeConfig、include → 列；config 讀不到 → 列。
     assert!(!ro("plain/.git/config.worktree") && ro("wtcfg/.git/config.worktree"));
-    // modules：不存在且沒有 .gitmodules → 不列；有 .gitmodules → 列。
-    assert!(!ro("plain/.git/modules") && ro("mods/.git/modules"));
+    assert!(ro("incl/.git/config.worktree") && ro("badutf/.git/config.worktree"));
     // worktrees：不存在 → 不列；存在 → 列。
     assert!(!ro("plain/.git/worktrees") && ro("wt/.git/worktrees"));
     // objects/info/alternates：一律不列，即使 objects/info 存在。
