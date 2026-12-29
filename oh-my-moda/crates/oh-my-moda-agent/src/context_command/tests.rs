@@ -3,7 +3,6 @@
 //! 驗收條件對應：AC-080-01／02／03／04／05。
 
 use super::*;
-use oh_my_moda_config::autocompact_window::ASSUMED_CONTEXT_WINDOW;
 use std::env;
 use std::fs;
 
@@ -12,6 +11,7 @@ fn make_report(history: u64) -> ContextReport {
     ContextReport {
         window: ASSUMED_CONTEXT_WINDOW,
         assumed_window: false,
+        compact_disabled: false,
         used,
         categories: vec![
             UsageCategory {
@@ -43,7 +43,7 @@ fn make_report(history: u64) -> ContextReport {
             name: "對話歷史".to_string(),
             tokens: history,
             category: "history",
-            suggestion: "以 /autocompact 重新開啟自動壓縮，或 /clear 開啟新對話（不保留內容；REQ-009 context-compaction）",
+            suggestion: compact_suggestion(false),
         }],
         all_items: vec![
             AllItem {
@@ -208,14 +208,15 @@ fn top_items_sorted_descending_with_suggestions() {
 
 #[test]
 fn suggestion_for_known_keys() {
-    let compact = "建議以 /compact 壓縮對話，或 /clear 開啟新對話（不保留內容）";
-    assert_eq!(suggestion_for("history"), compact);
-    assert_eq!(suggestion_for("memory"), compact);
+    for key in ["history", "memory"] {
+        assert_eq!(suggestion_for(key, false), "以 /compact 壓縮對話，或 /clear 開啟新對話（不保留內容）");
+        assert_eq!(suggestion_for(key, true), "以 /clear 開啟新對話（不保留內容）");
+    }
     assert_eq!(
-        suggestion_for("system"),
+        suggestion_for("system", false),
         "縮短系統提示詞或停用未使用的工具（REQ-013 tool-allowlist）"
     );
-    assert_eq!(suggestion_for("unknown"), "檢視各類佔用並釋放空間");
+    assert_eq!(suggestion_for("unknown", false), "檢視各類佔用並釋放空間");
 }
 
 #[tokio::test]
@@ -270,4 +271,47 @@ async fn handle_context_command_reads_recent_session() {
         unsafe { env::remove_var("OMMD_SESSIONS_DIR") };
     }
     dir.close().expect("close temp dir");
+}
+
+/// FR-310-06：端點回報的視窗直接採用；沒有回報時用 128,000 並註明。
+#[test]
+fn assumed_window_is_noted_only_when_the_endpoint_did_not_report() {
+    for width in [60, 80] {
+        let known = render_context(&compute_context_report(Vec::new(), false, Some(1_000_000), false), false, width);
+        assert!(known.contains("(1000000 tokens)"), "{known}");
+        assert!(!known.contains("假設值"), "{known}");
+        let assumed = render_context(&compute_context_report(Vec::new(), false, None, false), false, width);
+        assert!(assumed.contains("(128000 tokens)"), "{assumed}");
+        assert!(assumed.contains(ASSUMED_NOTE), "{assumed}");
+    }
+}
+
+/// FR-310-10：`/compact` 停用時，接近上限與超過上限的提示都只建議 `/clear`。
+#[test]
+fn compact_is_not_suggested_when_disabled() {
+    for (history, status) in [(100_224, "接近上限"), (130_824, "已超過上限")] {
+        for width in [60, 80] {
+            for disabled in [false, true] {
+                let mut report = make_report(history);
+                report.compact_disabled = disabled;
+                report.top_items.iter_mut().for_each(|i| i.suggestion = compact_suggestion(disabled));
+                let out = render_context(&report, false, width);
+                assert!(out.contains(status) && out.contains("/clear"), "{out}");
+                assert_eq!(out.contains("/compact"), !disabled, "{out}");
+            }
+        }
+    }
+}
+
+/// AC-080-05：警告與假設值註明在窄終端也不超出寬度。
+#[test]
+fn list_warnings_fit_narrow_terminals() {
+    for history in [100_224, 130_824] {
+        let mut report = make_report(history);
+        report.assumed_window = true;
+        let out = render_context(&report, false, 50);
+        for line in out.lines() {
+            assert!(console::measure_text_width(line) <= 50, "too wide: {line}");
+        }
+    }
 }
