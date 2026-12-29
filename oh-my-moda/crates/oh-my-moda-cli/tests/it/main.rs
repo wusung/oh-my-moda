@@ -317,6 +317,8 @@ mod sa348_trust;
 mod sa348_validate_hooks;
 mod sa351_mcp_instructions;
 mod sa351_support;
+mod sa353_sandbox_git;
+mod sa353_sandbox_worktree;
 mod sa355_approval_menu;
 mod sa359_mcp_health;
 mod sa359_mcp_http;
