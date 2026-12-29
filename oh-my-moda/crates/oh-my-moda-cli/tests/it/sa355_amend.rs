@@ -6,7 +6,7 @@
 
 use crate::d214_support::screen::Screen;
 use crate::d214_support::{is_divider, Term};
-use crate::d217_support::stub::{bash, blocks, text, Reply, Stub};
+use crate::d217_support::stub::{bash, blocks, count_text, result, text, Reply, Stub};
 use crate::d217_support::{Sandbox, ESC};
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -29,10 +29,6 @@ fn above_divider(screen: &Screen, n: usize) -> Vec<String> {
 
 fn wait_menu(term: &Term) {
     term.wait("核准選單", |s| above_divider(s, 4) == MENU);
-}
-
-fn wait_row(term: &Term, row: &str) {
-    term.wait(row, |s| above_divider(s, 4).iter().any(|l| l == row));
 }
 
 /// 送出 `go`，停在第一個選單；回傳終端與 stub。
@@ -74,16 +70,7 @@ fn amend(term: &mut Term, item: usize, text: &str) {
     term.send("\r"); // Enter 送出
 }
 
-/// 選單仍在、命令沒有執行、沒有新的請求。
-fn still_asking(term: &Term, sb: &Sandbox, stub: &Stub, case: &str) {
-    std::thread::sleep(Duration::from_millis(300));
-    let rows = above_divider(&term.screen(), 4);
-    assert_eq!(rows[0], PROCEED, "{case}：{rows:?}");
-    assert!(!sb.ran("ran"), "{case}");
-    assert_eq!(stub.received(), 1, "{case}");
-}
-
-/// #1：`Yes` 附 `also z` → 有執行；下一個請求中 `also z` 在工具結果之後，角色是使用者。
+/// #1：`Yes` 附 `also z` → 有執行；`also z` 在工具結果之後，角色是使用者；畫面顯示恰好一次。
 #[test]
 fn yes_amend_sent_after_tool_result() {
     let sb = Sandbox::new();
@@ -98,7 +85,13 @@ fn yes_amend_sent_after_tool_result() {
         1,
         "附加說明應恰好出現一次：{msgs:?}"
     );
-    assert!(msgs.iter().any(|m| m == "also z"), "{msgs:?}");
+    // `also z` 出現在工具結果之後
+    let tool_pos = blocks(&body).iter().position(|(_, b)| b["type"] == "tool_result").unwrap();
+    let said_pos = blocks(&body)
+        .iter()
+        .position(|(role, b)| role == &"user".to_string() && b["type"] == "text" && b["text"] == "also z")
+        .unwrap();
+    assert!(said_pos > tool_pos, "說明應在工具結果之後：{body:?}");
 }
 
 /// #3 對照：`Yes` 不附說明 → 執行，沒有附加使用者訊息。
@@ -114,17 +107,49 @@ fn yes_without_amend_runs() {
     assert!(!msgs.iter().any(|m| m.contains("ran")), "{msgs:?}");
 }
 
-/// #3：`No` 附 `use y` → 沒有執行；下一個請求含 `The user said: use y`。
+/// #3：`No` 附 `use y` → 沒有執行；同一批的下一個呼叫仍出現選單並選 `Yes`，
+/// 結果 `ran` 不存在、`other` 存在；`use y` 使用者訊息樣式恰好一次。
 #[test]
-fn no_amend_is_not_run_and_said_is_sent() {
+fn no_amend_next_call_still_asked() {
     let sb = Sandbox::new();
-    let (mut term, stub) = asked(&sb, SIZE, vec![touch("ran")]);
+    let (mut term, stub) = asked(&sb, SIZE, vec![touch("ran"), touch("other")]);
     amend(&mut term, 1, "use y");
-    std::thread::sleep(Duration::from_millis(500));
+    // 第一個 No 附說明不得執行
     assert!(!sb.ran("ran"), "No 附說明不得執行");
+    // 下一個請求：第二個呼叫仍出現選單
     let body = stub.request(2);
     let text = serde_json::to_string(&body).unwrap();
     assert!(text.contains("The user said: use y"), "{text}");
+    let msgs = user_messages(&body);
+    assert_eq!(
+        msgs.iter().filter(|m| m.as_str() == "use y").count(),
+        1,
+        "使用者訊息樣式恰好一次：{msgs:?}"
+    );
+    // ran 的 tool_result 應含 The user said: use y（拒絕訊息接上說明）
+    assert!(result(&body, "ran").contains("The user said: use y"), "{body:?}");
+    // 選第二個 Yes，執行 other，不執行 ran
+    wait_menu(&term);
+    term.send("\r");
+    wait_ran(&sb, "other");
+    assert!(sb.ran("other"));
+    assert!(!sb.ran("ran"), "ran 仍不得執行");
+}
+
+/// #4：`No` 按 Tab 後不輸入，Enter → 回合中斷；沒有新請求。
+#[test]
+fn no_amend_empty_interrupts() {
+    let sb = Sandbox::new();
+    let (mut term, stub) = asked(&sb, SIZE, vec![touch("ran")]);
+    term.send("\x1b[B"); // 移到 No
+    std::thread::sleep(Duration::from_millis(100));
+    term.send("\t"); // Tab 開始編輯（空白）
+    term.wait("編輯中", |s| above_divider(s, 4).iter().any(|l| l == EDITING));
+    term.send("\r"); // Enter，空白說明等於沒有附加 → No 中斷
+    term.wait("中斷", |s| s.all().iter().any(|l| l.contains("Interrupted")));
+    std::thread::sleep(Duration::from_millis(3000));
+    assert!(!sb.ran("ran"), "空白說明的 No 應中斷回合");
+    assert_eq!(stub.received(), 1, "沒有新請求：{}", stub.received());
 }
 
 /// #5：說明為 `!touch pwn` → `pwn` 不存在，文字照原文送出（不當成命令執行）。
@@ -142,19 +167,22 @@ fn amend_exclamation_not_executed() {
     assert!(msgs.iter().any(|m| m == "!touch pwn"), "{msgs:?}");
 }
 
-/// #6：說明含中文、貼上多行、退格 → 送出的文字正確。
+/// #6：說明含貼上多行與退格 → 送出的文字正確。
 #[test]
-fn amend_chinese_paste_backspace() {
+fn amend_paste_backspace() {
     let sb = Sandbox::new();
     let (mut term, stub) = asked(&sb, SIZE, vec![touch("ran")]);
-    amend(&mut term, 0, "中文說明\n第二行");
+    amend(&mut term, 0, "中文說明\n第二行錯");
+    // 刪除「錯」字，送出「中文說明\n第二行」
+    term.send("\x7f");
+    term.send("\r");
     wait_ran(&sb, "ran");
     assert!(sb.ran("ran"));
     let body = stub.request(2);
     let msgs = user_messages(&body);
     assert!(
-        msgs.iter().any(|m| m.contains("中文說明")),
-        "中文說明應被送出：{msgs:?}"
+        msgs.iter().any(|m| m == "中文說明\n第二行"),
+        "貼上多行＋退格後文字應正確：{msgs:?}"
     );
 }
 
@@ -167,7 +195,9 @@ fn amend_survives_resize() {
     term.wait("編輯中", |s| above_divider(s, 4).iter().any(|l| l == EDITING));
     term.send("保留我");
     term.resize((40, 12));
+    term.wait("小尺寸編輯列", |s| above_divider(s, 4).iter().any(|l| l == EDITING));
     term.resize(SIZE);
+    term.wait("放大後編輯列", |s| above_divider(s, 4).iter().any(|l| l == EDITING));
     term.send("\r");
     wait_ran(&sb, "ran");
     assert!(sb.ran("ran"));
@@ -210,51 +240,97 @@ fn amend_esc_interrupts() {
     assert_eq!(stub.received(), 1);
 }
 
-/// #4：`No` 按 Tab 後不輸入，Enter → 回合中斷。
+/// #7：附說明並等到 END 後結束程式，再 `--continue -p again`；
+/// 最後一個請求 `also z` 恰好一次，且 `assert_complete` 通過。
 #[test]
-fn no_amend_empty_interrupts() {
+fn amend_persists_after_resume() {
     let sb = Sandbox::new();
-    let (mut term, stub) = asked(&sb, SIZE, vec![touch("ran")]);
-    term.send("\x1b[B"); // 移到 No
-    std::thread::sleep(Duration::from_millis(100));
-    term.send("\t"); // Tab 開始編輯（空白）
-    term.wait("編輯中", |s| above_divider(s, 4).iter().any(|l| l == EDITING));
-    term.send("\r"); // Enter，空白說明等於沒有附加 → No 中斷
-    term.wait("中斷", |s| s.all().iter().any(|l| l.contains("Interrupted")));
-    std::thread::sleep(Duration::from_millis(500));
-    assert!(!sb.ran("ran"), "空白說明的 No 應中斷回合");
+    let (stub, port) = Stub::start(vec![
+        Reply::Json(vec![touch("ran")]),
+        Reply::Json(vec![text("END")]),
+    ]);
+    let mut term = Term::start(&sb, port, SIZE, &[]);
+    term.send("go\r");
+    wait_menu(&term);
+    amend(&mut term, 0, "also z");
+    wait_ran(&sb, "ran");
+    assert!(sb.ran("ran"));
+    // 等 session 結束（模型回 END）
+    std::thread::sleep(Duration::from_millis(800));
+    drop(term);
+    // 繼續會話
+    assert!(sb.print(port, &["--continue", "-p", "again"], &[]));
+    let body = stub.request(3);
+    assert_eq!(count_text(&body, "also z"), 1, "{body:?}");
+    crate::d217_support::stub::assert_complete(&body);
 }
 
 /// hook 要求詢問時選 `No` 附 `use y` → 沒有執行，下一個請求含 `The user said: use y`。
 #[test]
 fn hook_no_amend_said_is_sent() {
     let sb = Sandbox::new();
-    sb.settings(json!({"permissions": {"ask": ["Bash(touch *)"]}}));
+    // 建立 hook 輸出：permissionDecision 為 ask，不要 updatedInput
+    let output = json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": "WHY-ask"}});
+    std::fs::write(sb.path("out.json"), output.to_string()).unwrap();
+    let hook_cmd = format!("cat '{}'", sb.path("out.json").display());
+    let hooks = json!({"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": hook_cmd}]}]});
+    std::fs::create_dir_all(sb.path("home/.ommd")).unwrap();
+    std::fs::write(
+        sb.path("home/.ommd/settings.json"),
+        json!({"hooks": hooks, "permissions": {}}).to_string(),
+    )
+    .unwrap();
     let (stub, port) = Stub::start(vec![Reply::Json(vec![touch("ran")])]);
     let mut term = Term::start(&sb, port, SIZE, &[]);
     term.send("go\r");
-    term.wait("核准選單", |s| above_divider(s, 4).iter().any(|l| l.starts_with(" ❯ 1.")));
+    term.wait("hook 選單", |s| {
+        s.all().concat().contains("Hook PreToolUse:Bash requires confirmation")
+    });
     amend(&mut term, 1, "use y");
-    std::thread::sleep(Duration::from_millis(500));
-    assert!(!sb.ran("ran"), "No 附說明不得執行");
+    // 第一個 No 附說明不得執行
+    assert!(!sb.ran("ran"), "hook No 附說明不得執行");
+    // 下一個請求含 The user said: use y
     let body = stub.request(2);
     let text = serde_json::to_string(&body).unwrap();
     assert!(text.contains("The user said: use y"), "{text}");
 }
 
-/// 分類器失敗後的詢問選 `No` 附 `use y` → 同上。
+/// #17：分類器失敗後的詢問選 `Yes` 附 `also z` → `ran` 存在，第 3 個請求含 `also z`。
+#[test]
+fn classifier_failure_yes_amend_runs() {
+    let sb = Sandbox::new();
+    let (stub, port) = Stub::start(vec![
+        Reply::Json(vec![bash("t1", "sh -c 'touch ran'")]),
+        Reply::Json(vec![text("unsure")]),
+    ]);
+    let mut term = Term::start(&sb, port, SIZE, &["--permission-mode", "auto"]);
+    term.send("go\r");
+    term.wait("分類器失敗詢問", |s| s.all().concat().contains("Permission required for:"));
+    // 先斷言第 2 個請求是分類器請求
+    let _body2 = stub.request(2);
+    amend(&mut term, 0, "also z");
+    wait_ran(&sb, "ran");
+    assert!(sb.ran("ran"));
+    let body3 = stub.request(3);
+    let text = serde_json::to_string(&body3).unwrap();
+    assert!(text.contains("also z"), "{text}");
+}
+
+/// 分類器失敗後的詢問選 `No` 附 `use y` → 沒有執行，請求含 `The user said: use y`。
 #[test]
 fn classifier_failure_no_amend_said_is_sent() {
     let sb = Sandbox::new();
-    sb.settings(json!({"permissions": {"ask": ["Bash(touch *)"]}}));
-    let (stub, port) = Stub::start(vec![Reply::Json(vec![touch("ran")])]);
-    let mut term = Term::start(&sb, port, SIZE, &[]);
+    let (stub, port) = Stub::start(vec![
+        Reply::Json(vec![bash("t1", "sh -c 'touch ran'")]),
+        Reply::Json(vec![text("unsure")]),
+    ]);
+    let mut term = Term::start(&sb, port, SIZE, &["--permission-mode", "auto"]);
     term.send("go\r");
-    term.wait("核准選單", |s| above_divider(s, 4).iter().any(|l| l.starts_with(" ❯ 1.")));
+    term.wait("分類器失敗詢問", |s| s.all().concat().contains("Permission required for:"));
+    let _body2 = stub.request(2);
     amend(&mut term, 1, "use y");
-    std::thread::sleep(Duration::from_millis(500));
-    assert!(!sb.ran("ran"), "No 附說明不得執行");
-    let body = stub.request(2);
-    let text = serde_json::to_string(&body).unwrap();
+    assert!(!sb.ran("ran"), "分類器失敗 No 附說明不得執行");
+    let body3 = stub.request(3);
+    let text = serde_json::to_string(&body3).unwrap();
     assert!(text.contains("The user said: use y"), "{text}");
 }
