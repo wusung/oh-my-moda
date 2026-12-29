@@ -154,17 +154,16 @@ fn plan_mode_runs_the_command_and_refuses_unlisted_host() {
     must_hits(&s, 0, "plan");
 }
 
-/// auto 模式：分類器是批次 2；批次 1 未列入的主機一律拒絕。GitHub 實跑（run 52424655209）確認命令會執行、
-/// 被網路規則擋下（不是分類器）。
+/// auto 模式：批次 2 未列入的主機交給分類器。`sa314_support` 的模型 stub 對分類器請求一律回 "allow"，
+/// 所以未列入主機會被分類器放行，stub 收到 1 次。
 #[test]
 fn auto_mode_runs_the_command_and_refuses_unlisted_host() {
     require_bwrap!("auto_mode_runs_the_command_and_refuses_unlisted_host");
     let s = stub();
     let out = run(&env(json!({"enabled": true}), mode("auto")), &[curl_stub(s.port)]);
     let t = text(&out, 0);
-    must_contain(&t, "沙箱網路擋下");
-    must_contain(&t, "FAIL");
-    must_hits(&s, 0, "auto");
+    must_contain(&t, "OK");
+    must_hits(&s, 1, "auto：分類器允許未列入主機，stub 收到 1 次");
 }
 
 #[test]
