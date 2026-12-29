@@ -1,9 +1,10 @@
 //! 全域忽略檔（REQ-316 FR-316-17、OQ-5）：新建 `settings.local.json` 後，若 git 沒有忽略它，
 //! 把 [`PATTERN`] 加入全域忽略檔。只用於忽略判定；主 checkout 的判定不經過 git（見 `trust/git_root.rs`）。
 
+use crate::env::subprocess::sensitive_command;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 /// 加入全域忽略檔的樣式。
 pub const PATTERN: &str = "**/.claude/settings.local.json";
@@ -21,7 +22,7 @@ pub fn after_create(root: &Path) -> Result<bool, String> {
 /// `root/.claude/settings.local.json` 是否已被 git 忽略；不在 repo 內或無法判定時為 `None`。
 /// `core.fsmonitor` 由 repo 設定控制，關閉以免執行 repo 指定的程式。
 fn git_ignores(root: &Path) -> Option<bool> {
-    let status = Command::new("git")
+    let status = sensitive_command("git")
         .arg("-C")
         .arg(root)
         .args(["-c", "core.fsmonitor=false", "check-ignore", "-q", "--", ".claude/settings.local.json"])
@@ -41,7 +42,7 @@ fn git_ignores(root: &Path) -> Option<bool> {
 /// 避免不受信任的 repo 指定要改寫的檔案。未設定 `core.excludesFile` 時為 `$XDG_CONFIG_HOME/git/ignore`，
 /// 再退到 `~/.config/git/ignore`。設定值不是絕對路徑、或 git 讀取失敗時回傳錯誤。
 pub fn global_ignore_path() -> Result<PathBuf, String> {
-    let out = Command::new("git")
+    let out = sensitive_command("git")
         .args(["config", "--global", "--includes", "--type=path", "--get", "core.excludesFile"])
         .stderr(Stdio::null())
         .output()
@@ -67,9 +68,17 @@ fn default_ignore_path() -> Option<PathBuf> {
     let config_home = std::env::var_os("XDG_CONFIG_HOME")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
-        .or_else(|| dirs::home_dir().map(|home| home.join(".config")))?;
+        .or_else(|| pick_home(crate::settings_env::settings_home(), dirs::home_dir()).map(|home| home.join(".config")))?;
     Some(config_home.join("git").join("ignore"))
 }
+
+/// 家目錄的選擇：設定檔 `HOME` 優先，與 [`sensitive_command`] 交給 git 的 `HOME` 一致；沒有才用系統家目錄。
+fn pick_home(settings_home: Option<&str>, system_home: Option<PathBuf>) -> Option<PathBuf> {
+    settings_home.map(PathBuf::from).or(system_home)
+}
+
+#[cfg(test)]
+mod tests;
 
 /// 在 `file` 末尾加入 [`PATTERN`]；已有相同行則不改動（回傳 `false`）。
 /// 全域忽略檔的位置只來自使用者自己的 git 設定，repo 無法控制，因此符號連結要跟隨：寫入連結指向的檔案，

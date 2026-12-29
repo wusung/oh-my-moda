@@ -26,9 +26,17 @@ pub(super) fn with_main_local(mut candidates: Vec<(String, PathBuf)>, cwd: &Path
 
 /// `path` 是否為 `dir` 對應的主 checkout 檔案（與 [`with_main_local`] 以同一個 `dir` 插入的值完全相同）。
 /// cwd 的 local 項目是相對路徑，不會符合。呼叫端必須傳入與插入時相同的目錄。
+/// `dir` 本身就是存檔位置（repo 根目錄，或非 repo 目錄）時，cwd 自己的 local 檔也會符合路徑，
+/// 此時不算主 checkout 檔案：否則 [`reduce`] 會丟掉頂層的 `allowedTools`（SA-355 B2a 修正）。
 pub(super) fn is_main_local(layer: &str, path: &Path, dir: &Path) -> bool {
-    layer == "local" && path.is_absolute() && path == crate::local_rules::settings_path(dir)
+    layer == "local"
+        && path.is_absolute()
+        && path == crate::local_rules::settings_path(dir)
+        && !is_cwd_local_file(path, dir)
 }
+
+#[cfg(test)]
+mod tests;
 
 /// 只保留 `permissions` 的 allow、ask、deny。型別錯誤的 `permissions` 原樣留下，由 `from_obj` 判為 fail-closed。
 pub(super) fn reduce(mut obj: Map<String, Value>) -> Map<String, Value> {
