@@ -144,3 +144,31 @@ fn gitdir_detection_requires_head_objects_and_refs() {
     assert!(!is_gitdir(&g));
     assert!(!is_gitdir(&f.root().join("wt")));
 }
+
+/// 建立一個 git 目錄（只需有 HEAD、objects、refs）。
+fn make_gitdir(path: PathBuf) {
+    create_dir_all(path.join("objects")).unwrap();
+    create_dir_all(path.join("refs")).unwrap();
+    write(path.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+}
+
+#[test]
+fn scan_reports_nested_entries_without_following_links_or_entering_git() {
+    let f = Fixture::new();
+    create_dir_all(f.root().join("wt/inner/.git/sub/.git")).unwrap();
+    create_dir_all(f.root().join("wt/deep/x")).unwrap();
+    f.write("wt/deep/x/.git", "gitdir: nowhere\n");
+    std::os::unix::fs::symlink(f.root().join("main"), f.root().join("wt/link")).unwrap();
+    // 根目錄自己的 `.git`（wt/.git 檔）不列入；`.git` 內部與連結不掃描。
+    assert_eq!(scan_nested(&f.root().join("wt")), vec![f.root().join("wt/deep/x/.git"), f.root().join("wt/inner/.git")]);
+}
+
+#[test]
+fn module_dirs_recurse_into_nested_modules() {
+    let f = Fixture::new();
+    let modules = f.root().join("main/.git/modules");
+    make_gitdir(modules.join("a/b"));
+    make_gitdir(modules.join("a/b/modules/c"));
+    create_dir_all(modules.join("empty")).unwrap();
+    assert_eq!(module_dirs(&f.root().join("main/.git")), vec![modules.join("a/b"), modules.join("a/b/modules/c")]);
+}

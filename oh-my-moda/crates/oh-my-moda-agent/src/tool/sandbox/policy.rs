@@ -103,6 +103,7 @@ impl Policy {
             .chain(allowed)
             .chain(ctx.tmp.map(Path::to_path_buf))
             .chain(git_dirs)
+            .chain(module_dirs(ctx, worktree.as_ref().map(|(main, _)| main.as_path())))
             .collect();
         let candidates = ctx.session.writable(&configured, ctx.links, ctx.cwd, ctx.loading);
 
@@ -210,6 +211,19 @@ fn may_be_dir(path: &Path, ctx: &Context) -> bool {
     ctx.links.walk(path, ctx.cwd).map_or(true, |walk| lookup(&walk.path).map_or(true, |node| node.is_some_and(|node| node.is_dir)))
 }
 
+/// 真正的目錄（不跟隨連結）。
+fn is_real_dir(path: &Path) -> bool {
+    path.symlink_metadata().is_ok_and(|meta| meta.is_dir())
+}
+
+/// 已知 git 目錄（工作目錄的 `.git`、巢狀 repo、linked worktree 的主）內的子模組目錄。
+/// 可寫，但仍經過與其他可寫路徑相同的 `denyWrite`、`denyRead` 判斷（SA-353 裁決 5）。
+fn module_dirs(ctx: &Context, main: Option<&Path>) -> Vec<PathBuf> {
+    let nested = ctx.session.nested(ctx.cwd, git::scan_nested);
+    let gitdirs = std::iter::once(ctx.cwd.join(".git")).chain(nested).chain(main.map(Path::to_path_buf));
+    gitdirs.filter(|gitdir| is_real_dir(gitdir)).flat_map(|gitdir| git::module_dirs(&gitdir)).collect()
+}
+
 /// 沙箱內一律不可寫的位置：路徑，與需要特定佔位種類的 git 位置（後者另回傳）。
 fn protected(writable: &[PathBuf], worktree: Option<&(PathBuf, PathBuf)>, ctx: &Context) -> (Vec<PathBuf>, Vec<(PathBuf, Mark)>) {
     let mut out = ctx.other_settings.to_vec();
@@ -252,6 +266,14 @@ fn protected(writable: &[PathBuf], worktree: Option<&(PathBuf, PathBuf)>, ctx: &
     out.extend(ctx.home.iter().map(|h| crate::tool::worktree_access::state::dir_in(h)));
     // `--settings` 的行內 JSON：會話中會重新讀取（D-268）。
     out.extend(ctx.home.iter().map(|h| oh_my_moda_config::inline_settings::dir_in(h)));
+    // 巢狀 repo 與子模組工作目錄的 `.git`（SA-353 裁決 5）：每個命令只保護清單中仍存在的；不存在的不建立佔位。
+    for entry in ctx.session.nested(ctx.cwd, git::scan_nested).iter().filter(|p| p.symlink_metadata().is_ok()) {
+        if is_real_dir(entry) {
+            git_marks.extend(git::protected_in_gitdir(entry));
+        } else {
+            out.push(entry.clone()); // 子模組工作目錄的 `.git` 檔
+        }
+    }
     (out, git_marks)
 }
 

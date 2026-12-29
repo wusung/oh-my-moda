@@ -303,3 +303,40 @@ fn a_git_directory_seen_once_stays_protected_after_refs_are_moved() {
     assert!(policy.read_only.contains(&d.at("home/main/.git/config")) && policy.read_only.contains(&d.at("home/main/.git/hooks")));
     assert!(policy.marks.contains(&(d.at("home/main/.git/hooks"), Mark::GitDir)));
 }
+
+/// SA-353 裁決 5：巢狀 repo 的 `.git` 目錄與子模組工作目錄的 `.git` 檔唯讀；子模組的 git 目錄可寫，但其 config 唯讀。
+#[test]
+fn nested_repositories_and_submodule_files_are_protected() {
+    let d = Dirs::new(&[
+        "home/w/inner/.git/objects",
+        "home/w/inner/.git/refs",
+        "home/w/.git/objects",
+        "home/w/.git/refs",
+        "home/w/.git/modules/s/objects",
+        "home/w/.git/modules/s/refs",
+        "home/w/sub",
+        "tmp",
+    ]);
+    for gitdir in ["home/w/inner/.git", "home/w/.git", "home/w/.git/modules/s"] {
+        std::fs::write(d.at(&format!("{gitdir}/HEAD")), "ref: refs/heads/main\n").unwrap();
+    }
+    std::fs::write(d.at("home/w/sub/.git"), "gitdir: ../.git/modules/s\n").unwrap();
+    let policy = d.policy(&SandboxFilesystem::default());
+    assert!(policy.read_only.contains(&d.at("home/w/inner/.git/config")) && policy.read_only.contains(&d.at("home/w/inner/.git/hooks")));
+    assert!(policy.read_only.contains(&d.at("home/w/sub/.git")));
+    assert!(policy.writable.contains(&d.at("home/w/.git/modules/s")));
+    assert!(policy.read_only.contains(&d.at("home/w/.git/modules/s/config")));
+}
+
+/// SA-353 裁決 5：掃描後移除的巢狀 repo 不得因保護而被重新建立（不建佔位，也不列入）。
+#[test]
+fn a_removed_nested_repository_is_not_recreated() {
+    let d = Dirs::new(&["home/w/inner/.git/objects", "home/w/inner/.git/refs", "tmp"]);
+    std::fs::write(d.at("home/w/inner/.git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    assert!(d.policy(&SandboxFilesystem::default()).read_only.contains(&d.at("home/w/inner/.git/config")));
+    std::fs::remove_dir_all(d.at("home/w/inner/.git")).unwrap();
+    let policy = d.policy(&SandboxFilesystem::default());
+    let gone = d.at("home/w/inner/.git");
+    assert!(!policy.read_only.iter().any(|p| p.starts_with(&gone)) && !policy.marks.iter().any(|(p, _)| p.starts_with(&gone)));
+    assert!(!gone.exists());
+}

@@ -19,11 +19,13 @@ struct State {
     denied: BTreeMap<String, Vec<PathBuf>>,
     /// 曾經判定為 git 目錄的可寫根目錄（SA-353）：之後即使 `refs` 等被移走，仍視為 git 目錄。
     gitdirs: BTreeSet<PathBuf>,
+    /// 每個工作目錄的 `.git` 項目（SA-353 裁決 5）：每個會話只掃描一次；每個命令執行前由呼叫端確認還在。
+    nested: BTreeMap<PathBuf, Vec<PathBuf>>,
 }
 
 impl Session {
     pub const fn new() -> Self {
-        Self(Mutex::new(State { started: false, writable: BTreeMap::new(), denied: BTreeMap::new(), gitdirs: BTreeSet::new() }))
+        Self(Mutex::new(State { started: false, writable: BTreeMap::new(), denied: BTreeMap::new(), gitdirs: BTreeSet::new(), nested: BTreeMap::new() }))
     }
 
     /// `path` 的實際位置已由別處固定（附加目錄，D-227），不自行解析。
@@ -51,6 +53,12 @@ impl Session {
         // 固定的位置若被刪除或換成連結就不掛載，否則會跟到連結的目標。
         let intact = |p: &&PathBuf| p.exists() && resolve_path(p, cwd).as_ref() == Some(*p);
         paths.iter().filter_map(|p| state.writable[p].as_ref()).filter(intact).cloned().collect()
+    }
+
+    /// `root` 之下的 `.git` 項目：第一次呼叫時以 `scan` 掃描並記住；之後不再掃描。
+    pub fn nested(&self, root: &Path, scan: impl FnOnce(&Path) -> Vec<PathBuf>) -> Vec<PathBuf> {
+        let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        state.nested.entry(root.to_path_buf()).or_insert_with(|| scan(root)).clone()
     }
 
     /// `path` 曾經是 git 目錄：`now` 為本次判定結果，判定為 true 即記下，之後不再因判定改變而解除。

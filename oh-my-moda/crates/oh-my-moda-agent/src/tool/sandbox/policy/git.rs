@@ -5,6 +5,7 @@
 //! linked worktree 由 [`linked_worktree`] 辨識，其主 git 目錄才開放寫入。
 
 use super::super::placeholder::Mark;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 /// 本身是 git 目錄：有 `HEAD`、`objects`、`refs`。
@@ -69,6 +70,54 @@ pub(super) fn linked_worktree(workdir: &Path) -> Option<(PathBuf, PathBuf)> {
         return None;
     }
     Some((main, own))
+}
+
+/// `workdir` 之下（不含 `workdir/.git`）所有 `.git` 項目：巢狀 repo 的目錄、子模組工作目錄的 `.git` 檔。
+///
+/// 不跟隨連結，不進入 `.git` 內部，不因 `.gitignore` 或目錄名稱略過（被忽略的目錄同樣能逃逸）。
+pub(super) fn scan_nested(workdir: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut stack = vec![workdir.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            let Ok(kind) = entry.file_type() else { continue }; // `DirEntry::file_type` 不跟隨連結
+            if entry.file_name().as_os_str() == OsStr::new(".git") {
+                if dir != workdir {
+                    found.push(entry.path());
+                }
+                continue; // 不進入 `.git`
+            }
+            if kind.is_dir() {
+                stack.push(entry.path());
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+/// `gitdir/modules` 之下所有子模組的 git 目錄（名稱可含 `/`，可巢狀）。子模組的 `modules` 同樣遞迴列出。
+pub(super) fn module_dirs(gitdir: &Path) -> Vec<PathBuf> {
+    fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        for entry in entries.flatten() {
+            if !entry.file_type().is_ok_and(|t| t.is_dir()) {
+                continue;
+            }
+            let path = entry.path();
+            if is_gitdir(&path) {
+                out.push(path.clone());
+                collect(&path.join("modules"), out);
+            } else {
+                collect(&path, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    collect(&gitdir.join("modules"), &mut out);
+    out.sort();
+    out
 }
 
 /// 檔案第一行去掉結尾空白。
