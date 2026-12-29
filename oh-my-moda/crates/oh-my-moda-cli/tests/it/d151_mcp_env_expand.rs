@@ -149,11 +149,11 @@ fn ac299_05_server_env_does_not_take_part() {
 /// `add`、`add-json`、`remove` 逐字保留原文，其他條目不被改寫。
 #[test]
 fn ac299_14_writes_keep_the_original_text() {
-    let sb = Sandbox::new().var("T", "tv");
+    let sb = Sandbox::new().var("T", "expanded-value-of-t");
     let ok = |args: &[&str]| {
         let run = sb.run(args);
         assert!(run.ok, "{args:?}：{}", run.all());
-        assert!(!run.all().contains("tv"), "{args:?} 印出展開後的值：{}", run.all());
+        assert!(!run.all().contains("expanded-value-of-t"), "{args:?} 印出展開後的值：{}", run.all());
     };
     ok(&["mcp", "add", "-s", "user", "--env", "K=${T}", "cmd", "--", "python3", "${T}", "${T:-d}"]);
     ok(&["mcp", "add", "-s", "user", "--transport", "http", "--header", "X-1: ${T:-d}", "web", "http://127.0.0.1:9/${T}"]);
