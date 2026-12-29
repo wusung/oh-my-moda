@@ -102,3 +102,54 @@ fn offered_rule_must_match_the_shown_arguments() {
     assert!(consistent_with(offered.clone(), "webfetch", &json!({"url": "https://x.com/a"})).save_rule.is_some());
     assert!(consistent_with(offered, "webfetch", &json!({"url": "https://evil.example/"})).save_rule.is_none());
 }
+
+/// 有檔案工具的 loop（`file_target` 需要工具存在）。
+fn loop_with_file_tools(settings: Settings) -> AgenticLoop {
+    let mut settings = settings;
+    settings.permissions.prompts = PermissionPrompts::User;
+    settings.model.endpoint = "http://127.0.0.1:9".to_string();
+    let tools: HashMap<String, Arc<dyn crate::tool::Tool>> = HashMap::from([
+        ("write".to_string(), Arc::new(crate::tool::write::WriteTool::new()) as Arc<dyn crate::tool::Tool>),
+        ("read".to_string(), Arc::new(crate::tool::read::ReadTool::new()) as Arc<dyn crate::tool::Tool>),
+    ]);
+    AgenticLoop::new(Arc::new(NoModel), tools, Arc::new(settings))
+}
+
+/// (accept edits 是否提供, 讀取目錄) — 直接呼叫 `offers_for`。
+fn file_offers(loop_: &AgenticLoop, name: &str, args: Value, mode: PermissionMode) -> (bool, Option<std::path::PathBuf>) {
+    let hook = pre_tool_hook::HookGate::default();
+    let target = loop_.file_target(name, &args);
+    let ctx = GateCtx::new(name, &args, target.as_ref(), &hook);
+    let settings = loop_.settings.clone();
+    let offers = loop_.offers_for(&ctx, &settings, mode, PermissionPrompts::User);
+    (offers.accept_edits, offers.read_dir)
+}
+
+#[test]
+fn accept_edits_is_offered_for_a_write_in_manual_mode_only() {
+    let args = json!({"path": "offers_probe.txt", "content": "x"});
+    let loop_ = loop_with_file_tools(Settings::default());
+    assert!(file_offers(&loop_, "write", args.clone(), PermissionMode::Manual).0, "對照組：一般寫入提供第 2 項");
+    assert!(!file_offers(&loop_, "write", args.clone(), PermissionMode::Plan).0, "非 Manual 模式不提供");
+    let mut fail = Settings::default();
+    fail.permissions_fail_closed = true;
+    assert!(!file_offers(&loop_with_file_tools(fail), "write", args, PermissionMode::Manual).0, "fail-closed 時不提供");
+}
+
+#[test]
+fn read_dir_is_offered_outside_the_working_directory() {
+    let args = json!({"path": "/etc/hosts"});
+    let loop_ = loop_with_file_tools(Settings::default());
+    assert_eq!(file_offers(&loop_, "read", args, PermissionMode::Manual).1, Some(std::path::PathBuf::from("/etc")));
+}
+
+#[test]
+fn applying_the_offers_switches_mode_and_adds_a_session_read_rule() {
+    let loop_ = loop_with_file_tools(Settings::default());
+    let denied = || PromptAnswer::Deny("no".into());
+    assert!(matches!(loop_.apply_answer(Answer::AcceptEdits, &denied), PromptAnswer::Allow(None)));
+    assert_eq!(loop_.plan_mode.get(), PermissionMode::AcceptEdits);
+    assert!(matches!(loop_.apply_answer(Answer::ReadDir(std::path::PathBuf::from("/etc")), &denied), PromptAnswer::Allow(None)));
+    let applied = loop_.session_rules.applied_to(&Settings::default()).expect("會話規則");
+    assert!(applied.permissions.allow.iter().any(|r| r == "Read(//etc/**)"), "{:?}", applied.permissions.allow);
+}

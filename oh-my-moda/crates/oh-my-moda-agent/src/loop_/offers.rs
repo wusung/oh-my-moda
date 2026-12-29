@@ -13,7 +13,7 @@ use oh_my_moda_config::local_rules::{self, SaveOutcome};
 use oh_my_moda_config::permission_rules::web_fetch::host_of;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use serde_json::Value;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// 工具的「不再詢問」規則文字（WebFetch 主機、MCP 工具）。與選項文字使用同一個來源，避免畫面與存檔不一致。
 pub(super) fn save_rule_text(tool_name: &str, args: &Value) -> Option<SaveRule> {
@@ -28,6 +28,11 @@ pub(super) fn save_rule_text(tool_name: &str, args: &Value) -> Option<SaveRule> 
         label: "Yes, and don't ask again for this tool in this project".to_string(),
         rule: tool_name.to_string(),
     })
+}
+
+/// 讀取目錄的會話規則（`Read(//<目錄>/**)`，絕對路徑）。
+pub(super) fn read_dir_rule(dir: &Path) -> String {
+    format!("Read(/{}/**)", dir.display())
 }
 
 /// `offers` 的「不再詢問」規則必須與實際執行的參數一致；不一致就不提供（SA-355 c-2a 審查第 5 點）。
@@ -49,7 +54,32 @@ impl AgenticLoop {
         // 沙箱鎖定時 WebFetch 的規則會被 FR-073-09 移除，不提供（c-2a 審查：重構時掉了這個檢查）。
         let locked_webfetch = settings.sandbox_locked && ctx.tool_name.eq_ignore_ascii_case("webfetch");
         let save_rule = if locked_webfetch { None } else { save_rule_text(ctx.tool_name, &ctx.tool_args).filter(|rule| allows(std::slice::from_ref(&rule.rule))) };
-        Offers { save_rule, ..Offers::default() }
+        let accept_edits = self.accept_edits_offered(ctx, settings, mode, prompts);
+        let read_dir = self.read_dir_offered(ctx, settings, mode, prompts);
+        Offers { save_rule, accept_edits, read_dir }
+    }
+
+    /// 寫入（write、edit、notebook_edit）切換為 accept edits。只在 Manual 模式提供；效果檢查以 AcceptEdits 判定（c-2b）。
+    fn accept_edits_offered(&self, ctx: &GateCtx, settings: &Settings, mode: PermissionMode, prompts: PermissionPrompts) -> bool {
+        let file_write = matches!(ctx.tool_name, "write" | "edit" | "notebook_edit");
+        file_write
+            && mode == PermissionMode::Manual
+            && matches!(self.gate_sync(ctx, settings, PermissionMode::AcceptEdits, prompts), SyncOutcome::Ready(ToolPermission::Allow))
+    }
+
+    /// 讀取工作目錄外的檔案：提供本次會話允許讀取該檔案所在的目錄（不存檔）。
+    fn read_dir_offered(&self, ctx: &GateCtx, settings: &Settings, mode: PermissionMode, prompts: PermissionPrompts) -> Option<PathBuf> {
+        if ctx.tool_name != "read" {
+            return None;
+        }
+        let dir = ctx.target?.access().path.parent()?.to_path_buf();
+        // 規則語法的特殊字元、根目錄、家目錄本身與工作目錄內的路徑都不提供（c-2b 審查條件）。
+        let text = dir.to_str()?;
+        if dir.starts_with(&ctx.cwd) || dir == Path::new("/") || ctx.home.as_deref() == Some(dir.as_path()) || text.chars().any(|c| "()*?[]{},!$\\ \t\n".contains(c)) {
+            return None;
+        }
+        let with = with_allow(settings, &[read_dir_rule(&dir)]);
+        matches!(self.gate_sync(ctx, &with, mode, prompts), SyncOutcome::Ready(ToolPermission::Allow)).then_some(dir)
     }
 
     /// 把選定的意義換成回答。第 2 項中尚未由選單提供的類別（accept edits、讀取目錄）在 c-2b 實作。
@@ -60,7 +90,15 @@ impl AgenticLoop {
                 self.remember_rule(&rule);
                 PromptAnswer::Allow(None)
             }
-            Answer::AcceptEdits | Answer::ReadDir(_) | Answer::No => denied(),
+            Answer::AcceptEdits => {
+                self.plan_mode.set(PermissionMode::AcceptEdits);
+                PromptAnswer::Allow(None)
+            }
+            Answer::ReadDir(dir) => {
+                self.session_rules.add(&read_dir_rule(&dir));
+                PromptAnswer::Allow(None)
+            }
+            Answer::No => denied(),
         }
     }
 
