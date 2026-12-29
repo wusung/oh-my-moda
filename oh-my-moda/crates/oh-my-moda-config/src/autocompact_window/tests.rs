@@ -12,8 +12,8 @@ fn parse_accepts_tokens_percent_suffix_and_keywords() {
     assert_eq!(parse_window(" 100% "), Ok(Percent(100)));
     assert_eq!(parse_window("0"), Ok(Off));
     assert_eq!(parse_window("0%"), Ok(Off));
-    assert_eq!(parse_window("auto"), Ok(Percent(DEFAULT_PERCENT)));
-    assert_eq!(parse_window("AUTO"), Ok(Percent(50)));
+    assert_eq!(parse_window("auto"), Ok(AutocompactWindow::Auto));
+    assert_eq!(parse_window("AUTO"), Ok(AutocompactWindow::Auto));
     // 相容舊格式
     assert_eq!(parse_window("tokens:500"), Ok(Tokens(500)));
     assert_eq!(parse_window("disabled"), Ok(Off));

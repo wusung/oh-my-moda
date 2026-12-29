@@ -14,7 +14,7 @@
 //! losing overall context.
 
 use oh_my_moda_config::autocompact_window::{
-    parse_window, AutocompactWindow, ASSUMED_CONTEXT_WINDOW, DEFAULT_PERCENT,
+    parse_window, AutocompactWindow, ASSUMED_CONTEXT_WINDOW,
 };
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_model::traits::{Generation, ToolCall};
@@ -42,7 +42,7 @@ impl AutocompactConfig {
     pub fn threshold(&self, context_window: u64) -> Option<u64> {
         let window = match self {
             AutocompactConfig::Disabled | AutocompactConfig::Off => return None,
-            AutocompactConfig::Auto => AutocompactWindow::Percent(DEFAULT_PERCENT),
+            AutocompactConfig::Auto => AutocompactWindow::Auto,
             AutocompactConfig::Percent(p) => AutocompactWindow::Percent(*p),
             AutocompactConfig::Tokens(n) => AutocompactWindow::Tokens(*n),
         };
@@ -60,6 +60,7 @@ pub fn parse_autocompact(value: &str) -> AutocompactConfig {
         return AutocompactConfig::Auto;
     }
     match parse_window(v) {
+        Ok(AutocompactWindow::Auto) => AutocompactConfig::Auto,
         Ok(AutocompactWindow::Off) => AutocompactConfig::Off,
         Ok(AutocompactWindow::Percent(p)) => AutocompactConfig::Percent(p),
         Ok(AutocompactWindow::Tokens(n)) => AutocompactConfig::Tokens(n),

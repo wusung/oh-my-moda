@@ -3,9 +3,17 @@
 
 use super::generate::TurnFallback;
 use super::AgenticLoop;
+use crate::history::estimate_tokens;
 use oh_my_moda_model::traits::Generation;
 
 impl AgenticLoop {
+    /// 摘要與自動壓縮的基底估算：system prompt 與工具定義（不屬於歷史；REQ-310 FR-310-05）。
+    pub(crate) fn compaction_base_tokens(&self) -> u64 {
+        let system = self.system_prompt.as_deref().map_or(0, estimate_tokens);
+        let tools = serde_json::to_string(&self.tool_definitions()).map_or(0, |s| estimate_tokens(&s));
+        system + tools
+    }
+
     pub(crate) async fn request_compaction(&mut self, prompt: &str) -> Result<Generation, anyhow::Error> {
         // 摘要不即時顯示（REQ-310 畫面：只顯示 Compacting…／Compacted）。
         // 清掉 recorder 與 event sink：摘要回覆不得進 live_turn，也不得進 stream-json。

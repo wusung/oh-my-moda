@@ -3,6 +3,7 @@
 //! 流程（[`summarize`]）：摘要請求 → 解析 `<summary>` → 超限時丟最舊回合重送（最多 3 次）。
 //! 寫入會話紀錄與套用壓縮由 `HistoryRecorder` 負責；此模組不碰檔案。
 
+pub mod auto;
 mod prompt;
 mod response;
 mod shrink;
@@ -71,32 +72,92 @@ pub trait SummaryRequest {
     ) -> impl Future<Output = Result<Generation, anyhow::Error>>;
 }
 
-/// 對 `entries` 產生摘要。超限時丟最舊回合後重送；回覆格式不符時重試一次後採用全文。
-/// 用量為所有成功回應的加總（含格式重試）。
+/// 摘要請求的長度預算（裁決 10；lead 審查 1、2）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SummaryBudget {
+    /// 模型窗口：第一次送出前，大小超過它才縮短。
+    pub window: u64,
+    /// 縮短的目標（[`auto::shrink_limit`]，只看模型窗口）。
+    pub limit: u64,
+    /// system prompt 與工具定義的估算（不屬於歷史）。
+    pub base_tokens: u64,
+    /// 實際／估算比例（由 [`auto::measure`] 得出）：估算偏低時放大各段的大小。
+    pub scale: f64,
+}
+
+impl SummaryBudget {
+    /// 依模型窗口建立預算；`scale` 由呼叫端的 `Measure::scale()` 提供。
+    pub fn new(window: u64, base_tokens: u64, scale: f64) -> Self {
+        Self { window, limit: auto::shrink_limit(window), base_tokens, scale }
+    }
+
+    /// 不縮短的預算（測試與不需要長度控制的呼叫端）。
+    pub fn unbounded() -> Self {
+        Self { window: u64::MAX, limit: u64::MAX, base_tokens: 0, scale: 1.0 }
+    }
+
+    /// 送出 `entries` 時的大小（校準後）。
+    pub fn size(&self, entries: &[HistoryEntry]) -> u64 {
+        let estimated: u64 = entries.iter().map(crate::history::entry_tokens).sum::<u64>() + self.base_tokens;
+        (estimated as f64 * self.scale).ceil() as u64
+    }
+}
+
+/// 丟最舊的完整回合，直到大小不大於 `cap`。回傳是否達到；沒有可丟的回合時為 `false`。
+fn shrink_to(entries: &mut Vec<HistoryEntry>, budget: &SummaryBudget, cap: u64) -> bool {
+    while budget.size(entries) > cap {
+        match drop_oldest_turn(entries) {
+            Some(range) => {
+                entries.drain(range);
+            }
+            None => return false,
+        }
+    }
+    true
+}
+
+/// 對 `entries` 產生摘要。
+/// - 第一次送出前：大小超過窗口 → 丟最舊完整回合到不大於 `limit`。
+/// - 超限後：每次重送丟到不大於前一次大小的一半；沒有可丟的回合、或 3 次都超限 → `CannotReduce`。
+/// - 回覆格式不符時重試一次後採用全文。用量為所有成功回應的加總（含格式重試）。
+/// - 有丟棄時在 stderr 印一行（只計摘要請求；原文仍在會話紀錄中）。
 pub async fn summarize<R: SummaryRequest>(
     mut entries: Vec<HistoryEntry>,
     instructions: Option<&str>,
+    budget: &SummaryBudget,
     req: &mut R,
 ) -> Result<Summary, CompactError> {
     if entries.is_empty() {
         return Err(CompactError::NoMessages);
     }
+    let total = entries.len();
     let prompt = summary_request(instructions);
-    let mut overflow_rounds = 0usize;
+    if budget.size(&entries) > budget.window {
+        shrink_to(&mut entries, budget, budget.limit);
+    }
+    let mut sends = 0usize;
+    let mut reported_dropped = 0usize;
     let mut format_retry_used = false;
     let mut usage: Option<Usage> = None;
     loop {
+        let dropped = total - entries.len();
+        if dropped > reported_dropped {
+            reported_dropped = dropped;
+            eprintln!("ommd: compact: {dropped} older message(s) left out of the summary request; the session record is unchanged");
+        }
+        let size = budget.size(&entries);
+        sends += 1;
         let generation = match req.request(&entries, &prompt).await {
             Ok(g) => g,
             Err(e) if oh_my_moda_model::context_overflow::is_overflow(&e) => {
-                match drop_oldest_turn(&entries) {
-                    Some(range) if overflow_rounds + 1 < MAX_SUMMARY_REQUESTS => {
-                        entries.drain(range);
-                        overflow_rounds += 1;
-                        continue;
-                    }
-                    _ => return Err(CompactError::CannotReduce),
+                if sends >= MAX_SUMMARY_REQUESTS {
+                    return Err(CompactError::CannotReduce);
                 }
+                let before = entries.len();
+                if !shrink_to(&mut entries, budget, size / 2) || entries.len() == before {
+                    return Err(CompactError::CannotReduce);
+                }
+                continue;
             }
             Err(e) => return Err(CompactError::Failed(e.to_string())),
         };

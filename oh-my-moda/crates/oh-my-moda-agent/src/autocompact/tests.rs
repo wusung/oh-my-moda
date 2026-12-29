@@ -69,10 +69,10 @@ fn parse_autocompact_window_formats() {
 
 #[test]
 fn threshold_follows_context_window() {
-    // AC-094-02：200K 模型 50% → 100K；600000 → 整個 200K；auto → 50%。
+    // AC-094-02：200K 模型 50% → 100K；600000 → 整個 200K；auto → 整個窗口（REQ-310 FR-310-07）。
     assert_eq!(AutocompactConfig::Percent(50).threshold(200_000), Some(100_000));
     assert_eq!(AutocompactConfig::Tokens(600_000).threshold(200_000), Some(200_000));
-    assert_eq!(AutocompactConfig::Auto.threshold(200_000), Some(100_000));
+    assert_eq!(AutocompactConfig::Auto.threshold(200_000), Some(200_000));
     assert_eq!(AutocompactConfig::Off.threshold(200_000), None);
 }
 

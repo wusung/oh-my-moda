@@ -2,9 +2,11 @@
 //! 成功後才寫入會話紀錄並換掉有效歷史；重新讀取專案指示檔由呼叫端以 `reload_claude_md` 觸發。
 
 use super::{Agent, AgenticLoop};
-use crate::compact::{self, CompactError, CompactOutcome, SummaryRequest};
+use crate::compact::auto;
+use crate::compact::{self, CompactError, CompactOutcome, SummaryBudget, SummaryRequest};
 use crate::history::{boundary_line, estimate_tokens, entry_tokens, HistoryEntry};
-use oh_my_moda_model::traits::Generation;
+use oh_my_moda_config::autocompact_window::ASSUMED_CONTEXT_WINDOW;
+use oh_my_moda_model::traits::{Generation, Model};
 use std::future::Future;
 use std::time::Instant;
 use uuid::Uuid;
@@ -42,8 +44,11 @@ impl Agent {
         let session_id = self.session_id.unwrap_or_else(Uuid::new_v4).to_string();
         let scratchpad = self.scratchpad_for_run(&session_id);
         let loop_ = self.new_loop(&session_id, &scratchpad).await;
+        let window = self.model.context_window().await.map_or(ASSUMED_CONTEXT_WINDOW, u64::from);
+        let base = loop_.compaction_base_tokens();
+        let budget = SummaryBudget::new(window, base, auto::measure(&entries, 0, base).scale());
         let mut req = LoopSummary { loop_ };
-        let summary = compact::summarize(entries, instructions, &mut req).await?;
+        let summary = compact::summarize(entries, instructions, &budget, &mut req).await?;
         let tools = tool_names(&recorder.full_snapshot());
         let transcript = recorder.transcript_path().map(|p| p.display().to_string());
         let text = compact::continuation_text(&summary.text, &tools, transcript.as_deref());
