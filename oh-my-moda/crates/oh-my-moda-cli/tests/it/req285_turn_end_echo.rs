@@ -52,3 +52,74 @@ fn req285_v2_turn_end_keys_are_not_echoed() {
     }
     assert_eq!(stub.count(), ROUNDS, "模型請求數");
 }
+
+/// 讀取 pane 的 tty 上 ECHO 旗標的取樣器：連續讀 termios，記錄 ECHO 開啟的次數。
+struct EchoSampler {
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    handle: std::thread::JoinHandle<(usize, usize)>,
+}
+
+impl EchoSampler {
+    fn start(tty: String) -> Self {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let stop = std::sync::Arc::new(AtomicBool::new(false));
+        let flag = stop.clone();
+        let handle = std::thread::spawn(move || {
+            let path = std::ffi::CString::new(tty).unwrap();
+            // SAFETY: 只讀取 termios，fd 於結束時關閉。
+            let fd = unsafe { libc::open(path.as_ptr(), libc::O_RDONLY | libc::O_NOCTTY | libc::O_NONBLOCK) };
+            assert!(fd >= 0, "無法開啟 pane tty");
+            let (mut samples, mut on) = (0usize, 0usize);
+            while !flag.load(Ordering::SeqCst) {
+                let mut t: libc::termios = unsafe { std::mem::zeroed() };
+                // SAFETY: fd 有效，t 為有效的輸出緩衝區。
+                if unsafe { libc::tcgetattr(fd, &mut t) } == 0 {
+                    samples += 1;
+                    if t.c_lflag & libc::ECHO != 0 {
+                        on += 1;
+                    }
+                }
+                std::thread::yield_now();
+            }
+            // SAFETY: 關閉本函式開啟的 fd。
+            unsafe { libc::close(fd) };
+            (samples, on)
+        });
+        Self { stop, handle }
+    }
+
+    /// 停止取樣，回傳（樣本數，ECHO 開啟的樣本數）。
+    fn finish(self) -> (usize, usize) {
+        self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.handle.join().unwrap()
+    }
+}
+
+/// AC-285-04／A.6：整段多回合工作階段中，pane tty 的 ECHO 不得開啟（底部區閒置、回合前後皆然）。
+/// 取樣器在閒置底部區建立後開始，於 `/exit` 之前停止。
+#[test]
+fn req285_v2_echo_stays_off_across_twenty_turns() {
+    let replies: Vec<_> = (0..ROUNDS).map(|i| text(&format!("ANS{i:02}"))).collect();
+    let stub = Stub::start(replies);
+    let Some(screen) = Screen::start(&stub, (120, 40), "") else { return };
+    screen.wait_idle("");
+    let tty = screen.tmux(&["display-message", "-p", "#{pane_tty}"]).trim().to_string();
+    let sampler = EchoSampler::start(tty);
+    for i in 0..ROUNDS {
+        stub.release(i + 1);
+        let token = format!("Q{i:02}X");
+        screen.wait(&format!("第 {i} 回合完成列"), |_| done_rows(&screen) == i);
+        screen.typed(&token);
+        if i % 2 == 0 {
+            screen.key("Enter");
+        } else {
+            screen.wait_input(&token);
+            screen.key("Enter");
+        }
+        screen.wait(&format!("第 {i} 回合完成"), |_| done_rows(&screen) == i + 1);
+    }
+    screen.wait_idle("");
+    let (samples, on) = sampler.finish();
+    assert!(samples > 1000, "取樣數不足：{samples}");
+    assert_eq!(on, 0, "{on}/{samples} 次取樣看到 ECHO 開啟（回合前後的回顯窗口）");
+}
