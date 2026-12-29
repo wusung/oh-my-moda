@@ -85,14 +85,22 @@ struct Run {
     work: TempDir,
 }
 
-fn ommd(args: &[&str], settings: Value, script: Vec<Value>) -> Run {
+fn ommd(args: &[&str], settings: Value, script: Vec<Value>, managed: Option<Value>) -> Run {
     let home = tempfile::tempdir().unwrap();
     let work = tempfile::tempdir().unwrap();
     let settings_file = home.path().join("settings.json");
     std::fs::write(&settings_file, settings.to_string()).unwrap();
+    let managed_env = match managed {
+        Some(v) => {
+            let managed_file = home.path().join("managed.json");
+            std::fs::write(&managed_file, v.to_string()).unwrap();
+            Some(managed_file)
+        }
+        None => None,
+    };
     let (port, requests) = start_stub(script);
-    let out = Command::new(BIN)
-        .args(args)
+    let mut cmd = Command::new(BIN);
+    cmd.args(args)
         .env("HOME", home.path())
         .env("OMMD_MEMORY_DIR", home.path().join("memory"))
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
@@ -101,7 +109,6 @@ fn ommd(args: &[&str], settings: Value, script: Vec<Value>) -> Run {
         .env("OMMD_SETTINGS_FILE", &settings_file)
         .env_remove("OMMD_API_KEY")
         .env_remove("MODA_API_KEY")
-        .env_remove("OMMD_MANAGED_SETTINGS_FILE")
         .env_remove("OMMD_NONINTERACTIVE")
         .env_remove("OMMD_DEFAULT_OPUS_MODEL")
         .env_remove("OMMD_DEFAULT_SONNET_MODEL")
@@ -110,9 +117,13 @@ fn ommd(args: &[&str], settings: Value, script: Vec<Value>) -> Run {
         .env_remove("ANTHROPIC_DEFAULT_SONNET_MODEL")
         .env_remove("ANTHROPIC_DEFAULT_HAIKU_MODEL")
         .current_dir(work.path())
-        .stdin(Stdio::null())
-        .output()
-        .expect("spawn ommd");
+        .stdin(Stdio::null());
+    if let Some(f) = &managed_env {
+        cmd.env("OMMD_MANAGED_SETTINGS_FILE", f);
+    } else {
+        cmd.env_remove("OMMD_MANAGED_SETTINGS_FILE");
+    }
+    let out = cmd.output().expect("spawn ommd");
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
     assert!(out.status.success(), "stderr: {stderr}");
     let requests = requests.lock().unwrap().clone();
@@ -120,12 +131,14 @@ fn ommd(args: &[&str], settings: Value, script: Vec<Value>) -> Run {
 }
 
 /// 主會話委派給 `agent_type`，子代理回覆 `SUB-DONE`，主會話再回覆 `MAIN-DONE`。
-/// `model`：子代理工具參數；`def_model`：代理定義的 model；`settings`：允許／拒絕清單。
+/// `model`：子代理工具參數；`def_model`：代理定義的 model；`settings`：允許／拒絕清單；
+/// `managed`：managed settings（可擱置 `deniedModels`）。
 fn delegate(
     agent_type: &str,
     model: Option<&str>,
     def_model: Option<&str>,
     settings: Value,
+    managed: Option<Value>,
 ) -> Run {
     let mut custom = json!({"reviewer":{"description":"d","prompt":"SENTINEL-R"}});
     if let Some(m) = def_model {
@@ -151,6 +164,52 @@ fn delegate(
             text("SUB-DONE"),
             text("MAIN-DONE"),
         ],
+        managed,
+    );
+    assert_eq!(run.requests.len(), 4, "stderr: {}", run.stderr);
+    // 第 6 點：主會話請求與後續請求的模型都不變（皆為會話模型 moda）。
+    assert_eq!(
+        model_of(&run.requests[0]),
+        "moda",
+        "主會話請求模型不應變：{}",
+        run.stderr
+    );
+    assert_eq!(
+        model_of(&run.requests[3]),
+        "moda",
+        "主會話後續請求模型不應變：{}",
+        run.stderr
+    );
+    run
+}
+
+/// 僅透過 `--agents` 傳遞定義與 model（不經 `delegate`，方便控管 managed 設定）。
+fn delegate_managed(agent_type: &str, model: Option<&str>, def_model: Option<&str>, settings: Value, managed: Option<Value>) -> Run {
+    let mut custom = json!({"reviewer":{"description":"d","prompt":"SENTINEL-R"}});
+    if let Some(m) = def_model {
+        custom["reviewer"]["model"] = json!(m);
+    }
+    let agents = custom.to_string();
+    let mut args = vec!["-p", "go", "--agents", agents.as_str()];
+    let run = ommd(
+        &args,
+        settings,
+        vec![
+            tool_use(
+                "toolu_main",
+                "Agent",
+                json!({
+                    "description": "d",
+                    "prompt": "probe",
+                    "subagent_type": agent_type,
+                    "model": model
+                }),
+            ),
+            tool_use("toolu_sub", "bash", json!({"command": "touch marker"})),
+            text("SUB-DONE"),
+            text("MAIN-DONE"),
+        ],
+        managed,
     );
     assert_eq!(run.requests.len(), 4, "stderr: {}", run.stderr);
     run
@@ -168,19 +227,19 @@ fn stderr_warning_count(run: &Run) -> usize {
 #[test]
 fn d166_param_wins_over_def_and_def_wins_over_session() {
     // 參數 A + 定義 B → A
-    let run = delegate("reviewer", Some("opus"), Some("sonnet"), json!({}));
+    let run = delegate("reviewer", Some("opus"), Some("sonnet"), json!({}), None);
     assert_eq!(model_of(&run.requests[1]), "opus", "stderr: {}", run.stderr);
 
     // 只有定義 B → B
-    let run = delegate("reviewer", None, Some("sonnet"), json!({}));
+    let run = delegate("reviewer", None, Some("sonnet"), json!({}), None);
     assert_eq!(model_of(&run.requests[1]), "sonnet", "stderr: {}", run.stderr);
 
     // 定義 inherit → 會話模型（moda）
-    let run = delegate("reviewer", None, Some("inherit"), json!({}));
+    let run = delegate("reviewer", None, Some("inherit"), json!({}), None);
     assert_eq!(model_of(&run.requests[1]), "moda", "stderr: {}", run.stderr);
 
     // 都沒有 → 會話模型（moda）
-    let run = delegate("reviewer", None, None, json!({}));
+    let run = delegate("reviewer", None, None, json!({}), None);
     assert_eq!(model_of(&run.requests[1]), "moda", "stderr: {}", run.stderr);
 }
 
@@ -204,6 +263,7 @@ fn d166_param_inherit_is_tool_error() {
             ),
             text("MAIN-DONE"),
         ],
+        None,
     );
     // 拒絕時不得送子代理請求
     assert_eq!(run.requests.len(), 2, "stderr: {}", run.stderr);
@@ -246,6 +306,7 @@ fn d166_nested_subagent_inherits_parent_model() {
             text("SUB-DONE"),
             text("MAIN-DONE"),
         ],
+        None,
     );
     assert_eq!(run.requests.len(), 4, "stderr: {}", run.stderr);
     assert_eq!(model_of(&run.requests[0]), "moda", "主會話模型不應變：{}", run.stderr);
@@ -265,34 +326,61 @@ fn d166_list_only_session_opus_param_and_def_fallback_with_warning() {
     });
 
     // 參數 opus → 清單外，改用會話模型，stderr 恰一行警告
-    let run = delegate("reviewer", Some("opus"), None, settings.clone());
+    let run = delegate("reviewer", Some("opus"), None, settings.clone(), None);
     assert_eq!(model_of(&run.requests[1]), "moda", "子代理應改用會話模型：{}", run.stderr);
     assert!(!run.requests.iter().any(|r| model_of(r) == "opus"), "不應送出 opus 請求：{}", run.stderr);
     assert_eq!(stderr_warning_count(&run), 1, "stderr 恰一行警告：{}", run.stderr);
     assert!(run.stderr.contains("opus") && run.stderr.contains("moda"), "警告應含兩個模型名稱：{}", run.stderr);
 
     // 定義 opus → 同上
-    let run = delegate("reviewer", None, Some("opus"), settings.clone());
+    let run = delegate("reviewer", None, Some("opus"), settings.clone(), None);
     assert_eq!(model_of(&run.requests[1]), "moda", "定義 opus 應改用會話模型：{}", run.stderr);
     assert_eq!(stderr_warning_count(&run), 1, "stderr 恰一行警告：{}", run.stderr);
     assert!(run.stderr.contains("opus") && run.stderr.contains("moda"), "警告應含兩個模型名稱：{}", run.stderr);
+}
+
+/// 4b. 拒絕清單結果相同（deniedModels 僅在 managed 層有效）：managed 為
+/// `{"deniedModels": ["opus"]}` 時，參數 opus 與定義 opus 各一次，子代理用 moda、
+/// 沒有 opus 請求、stderr 恰一行警告；對照：指定 sonnet → 用 sonnet，沒有警告。
+#[test]
+fn d166_denylist_managed_fallback_and_contrast() {
+    let managed = json!({"deniedModels": ["opus"]});
+    let settings = json!({});
+
+    // 參數 opus → 被 deny，改用會話模型，stderr 恰一行警告
+    let run = delegate("reviewer", Some("opus"), None, settings.clone(), Some(managed.clone()));
+    assert_eq!(model_of(&run.requests[1]), "moda", "deny 下參數 opus 應改用會話模型：{}", run.stderr);
+    assert!(!run.requests.iter().any(|r| model_of(r) == "opus"), "不應送出 opus 請求：{}", run.stderr);
+    assert_eq!(stderr_warning_count(&run), 1, "stderr 恰一行警告：{}", run.stderr);
+    assert!(run.stderr.contains("opus") && run.stderr.contains("moda"), "警告應含兩個模型名稱：{}", run.stderr);
+
+    // 定義 opus → 同上
+    let run = delegate("reviewer", None, Some("opus"), settings.clone(), Some(managed.clone()));
+    assert_eq!(model_of(&run.requests[1]), "moda", "deny 下定義 opus 應改用會話模型：{}", run.stderr);
+    assert_eq!(stderr_warning_count(&run), 1, "stderr 恰一行警告：{}", run.stderr);
+    assert!(run.stderr.contains("opus") && run.stderr.contains("moda"), "警告應含兩個模型名稱：{}", run.stderr);
+
+    // 對照：指定 sonnet（未被 deny）→ 用 sonnet，沒有警告
+    let run = delegate("reviewer", Some("sonnet"), None, settings.clone(), Some(managed));
+    assert_eq!(model_of(&run.requests[1]), "sonnet", "sonnet 未被 deny 應用 sonnet：{}", run.stderr);
+    assert_eq!(stderr_warning_count(&run), 0, "sonnet 未被 deny 不應有警告：{}", run.stderr);
 }
 
 /// 5. 對照：未指定模型 → 沒有警告；清單含參數的模型、不含定義的模型 → 用參數，沒有警告。
 #[test]
 fn d166_contrast_no_warning_when_allowed() {
     // 未指定模型 → 沒有警告
-    let run = delegate("reviewer", None, None, json!({}));
+    let run = delegate("reviewer", None, None, json!({}), None);
     assert_eq!(model_of(&run.requests[1]), "moda", "stderr: {}", run.stderr);
     assert_eq!(stderr_warning_count(&run), 0, "未指定模型不應有警告：{}", run.stderr);
 
     // 清單含參數的模型（opus）、不含定義的模型（sonnet）→ 用參數，沒有警告
     let settings = json!({
-        "availableModels": ["opus"],
+        "availableModels": ["moda", "opus"],
         "deniedModels": [],
         "enforceAvailableModels": true
     });
-    let run = delegate("reviewer", Some("opus"), Some("sonnet"), settings);
+    let run = delegate("reviewer", Some("opus"), Some("sonnet"), settings, None);
     assert_eq!(model_of(&run.requests[1]), "opus", "參數在清單內應用參數：{}", run.stderr);
     assert_eq!(stderr_warning_count(&run), 0, "參數在清單內不應有警告：{}", run.stderr);
 }
@@ -304,7 +392,7 @@ fn d166_main_session_model_unchanged() {
         "availableModels": ["moda", "opus", "sonnet"],
         "deniedModels": [],
         "enforceAvailableModels": true
-    }));
+    }), None);
     assert_eq!(model_of(&run.requests[0]), "moda", "主會話請求模型不應變：{}", run.stderr);
     assert_eq!(model_of(&run.requests[3]), "moda", "主會話後續請求模型不應變：{}", run.stderr);
 }
