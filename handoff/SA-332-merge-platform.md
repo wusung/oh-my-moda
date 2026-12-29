@@ -32,3 +32,5 @@ reqwest 的 `read_timeout` 也涵蓋等待標頭，無法分開設定。設定�
 - cli 整合測試（執行檔層級）：`sa332_`、`d110_`、`d049_`
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1004 aeb077f2ed5b01ef9122ab6c82bf09c65cfe5781（pr_merge.py）
