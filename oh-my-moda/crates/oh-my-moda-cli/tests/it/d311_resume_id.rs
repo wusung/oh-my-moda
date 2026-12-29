@@ -66,11 +66,10 @@ fn resume_nonexistent_uuid_keeps_current_session() {
 fn resume_name_is_uuid_string_switches_by_name() {
     let env = Env::new();
     let name_as_uuid = "00000000-0000-4000-8000-000000000002";
-    let mut pty = env.start_sized(&["--session-id", OLD_ID, "--name", name_as_uuid], (30, 100));
-    pty.wait_for(&format!("─ {name_as_uuid} ─"));
+    let mut pty = env.start_sized(&["--session-id", OLD_ID], (30, 100));
     pty.turn("first-msg");
-    // 不改名：OLD_ID 保留名稱 name_as_uuid；新會話沒有名稱，成為目前會話
-    pty.clear("/clear");
+    // OLD_ID 改名為這個 UUID 字串；新會話沒有名稱，成為目前會話
+    pty.clear(&format!("/clear {name_as_uuid}"));
     let new_id = env.other_session(&[OLD_ID]);
     pty.turn("second-msg");
 
