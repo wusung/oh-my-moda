@@ -161,6 +161,9 @@ fn payload_fields_of_each_source() {
     let person = InterruptSource::Person { channel: Some("signal".into()) };
     assert_eq!(person.to_json_value(), serde_json::json!({"source": "user", "reason": "stop", "via": "terminal"}));
     assert_eq!(session("abc"), serde_json::json!({"source": "session", "reason": "stop", "ommd_source_session": "abc"}));
+    let denied = InterruptSource::PermissionDenied { channel: None };
+    let expected = serde_json::json!({"source": "user", "reason": "permission_denied", "via": "terminal"});
+    assert_eq!(denied.to_json_value(), expected);
     for unknown in ["", "unknown"] {
         assert_eq!(session(unknown), serde_json::json!({"source": "user", "reason": "stop"}));
     }

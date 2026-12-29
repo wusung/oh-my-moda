@@ -32,6 +32,7 @@ fn config(dir: &std::path::Path, id: &str, timeout: Option<Duration>) -> TurnInt
         timeout,
         stop_dir: dir.join("interrupts"),
         scratchpad_dir: None,
+        print: false,
     }
 }
 
@@ -188,7 +189,9 @@ fn describe_and_error_text() {
     let err: anyhow::Error = TurnInterrupted(person).into();
     assert!(err.is::<TurnInterrupted>());
     let session = InterruptSource::Session { source_session: "unknown".to_string() };
-    assert_eq!(describe(&session), "Interrupted · stopped by another session (unknown)");
+    assert_eq!(describe(&session), "Interrupted · by user (ommd stop)");
+    let session = InterruptSource::Session { source_session: "abc".to_string() };
+    assert_eq!(describe(&session), "Interrupted · stopped by another session (abc)");
     let system = InterruptSource::System { reason: "timeout".to_string() };
     assert_eq!(describe(&system), "Interrupted · by system (timeout)");
 }

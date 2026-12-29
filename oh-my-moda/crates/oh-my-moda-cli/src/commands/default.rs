@@ -230,7 +230,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         print_code_review::handle(&prompt_text, args.disable_slash_commands, &print_agent, review_output).await; // D-138
         print_compact::handle(&prompt_text, args.disable_slash_commands, &print_agent, output_format, &session_id_out, &stats, &make_result).await; // REQ-310 FR-310-03
         let compaction_mark = compaction_usage::mark(&print_agent);
-        let turn_result = oh_my_moda_cli::turn_interrupt::run_agent_turn(&print_agent, vec![prompt_text], true, oh_my_moda_cli::turn_interrupt::session_key(active_session), false).await;
+        let turn_result = oh_my_moda_cli::turn_interrupt::run_print_turn(&print_agent, prompt_text, oh_my_moda_cli::turn_interrupt::session_key(active_session)).await;
         compaction_usage::add_since(&print_agent, compaction_mark, &stats); // REQ-310 裁決 13
         match turn_result {
             Ok(answer) => {

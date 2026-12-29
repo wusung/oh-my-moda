@@ -6,7 +6,10 @@
 //! - `user`：TTY 上按 Esc 或 SIGINT／Ctrl+C；
 //! - `session`：另一個 session 以 `ommd stop <id>` 送出中斷要求（要求方取自
 //!   `OMMD_SESSION_ID`，不可得時視為 `user`）；
-//! - `system`：turn 逾時（`OMMD_TURN_TIMEOUT_SECS`）或 SIGTERM。
+//! - `system`：turn 逾時（`OMMD_TURN_TIMEOUT_SECS`）。
+//!
+//! ommd 結束中不執行 hook（FR-109-10）：SIGTERM、SIGHUP 清理 turn 後以原訊號結束行程；
+//! `-p` 收到 SIGINT 只中止 turn。
 //!
 //! 正常完成的 turn 不觸發（`select!` 以 turn 優先）；hook 結果一律不改變中斷（FR-109-07）。
 
@@ -38,6 +41,8 @@ pub struct TurnInterruptConfig {
     /// 跨 session 中斷要求的目錄（`<id>.running`／`<id>.stop`）。
     pub stop_dir: PathBuf,
     pub scratchpad_dir: Option<PathBuf>,
+    /// `-p`：SIGINT 之後行程就結束，不執行 `Interrupt` hook。
+    pub print: bool,
 }
 
 impl TurnInterruptConfig {
@@ -51,6 +56,7 @@ impl TurnInterruptConfig {
             timeout: turn_timeout_from_env(),
             stop_dir: stop_request::default_dir(),
             scratchpad_dir: None,
+            print: false,
         }
     }
 }
@@ -69,6 +75,23 @@ pub enum TurnOutcome<T> {
     Interrupted(InterruptSource),
 }
 
+/// 停止 turn 的原因。
+enum Stopped {
+    By(InterruptSource),
+    /// 要求 ommd 結束的訊號。
+    Exit(i32),
+}
+
+/// 使用者中斷；正在等權限決定時等於拒絕這次操作。
+fn by_user(channel: &str) -> InterruptSource {
+    let channel = Some(channel.to_string());
+    if oh_my_moda_ui::stdin_gate::permission::asking() {
+        InterruptSource::PermissionDenied { channel }
+    } else {
+        InterruptSource::Person { channel }
+    }
+}
+
 /// turn 被中斷的錯誤（`run_agent_turn` 以 `anyhow::Error` 回傳，呼叫方以 `is::<TurnInterrupted>()` 辨識）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TurnInterrupted(pub InterruptSource);
@@ -84,10 +107,11 @@ impl std::error::Error for TurnInterrupted {}
 /// 中斷提示文字（顯示給使用者）。
 pub fn describe(source: &InterruptSource) -> String {
     match source {
-        InterruptSource::Person { channel } => match channel {
+        InterruptSource::Person { channel } | InterruptSource::PermissionDenied { channel } => match channel {
             Some(c) => format!("Interrupted · by user ({c})"),
             None => "Interrupted · by user".to_string(),
         },
+        InterruptSource::Session { .. } if source.kind() == "user" => "Interrupted · by user (ommd stop)".to_string(),
         InterruptSource::Session { source_session } => {
             format!("Interrupted · stopped by another session ({source_session})")
         }
@@ -129,11 +153,14 @@ async fn run_watched<F: Future>(
             tokio::select! {
                 biased;
                 out = &mut fut => Ok(out),
-                source = wait_source(cfg, esc.as_ref()) => Err(source),
+                stopped = wait_stopped(cfg, esc.as_ref()) => Err(stopped),
             }
             // turn future 在此 drop（子程序終止）。
         };
-        if first.is_err() {
+        if let Err(stopped) = &first {
+            if matches!(stopped, Stopped::Exit(_)) {
+                signals::detach_closed_terminal();
+            }
             settle(); // 仍接管訊號時寫完會話檔
             if let Some(esc) = esc {
                 esc.stop_interrupted();
@@ -144,7 +171,15 @@ async fn run_watched<F: Future>(
     };
     match first {
         Ok(out) => TurnOutcome::Completed(out),
-        Err(source) => {
+        Err(Stopped::Exit(sig)) => {
+            oh_my_moda_ui::stdin_gate::cancel_prompts();
+            let source = InterruptSource::System { reason: "shutdown".to_string() };
+            log_interrupt(cfg, &source);
+            drop(signals); // 先還原處置，重送後由原處置結束行程
+            signals::raise(sig);
+            TurnOutcome::Interrupted(source)
+        }
+        Err(Stopped::By(source)) => {
             // 被丟棄的 turn 可能還有 y/n 提示在讀 stdin。
             oh_my_moda_ui::stdin_gate::cancel_prompts();
             log_interrupt(cfg, &source);
@@ -156,16 +191,23 @@ async fn run_watched<F: Future>(
 }
 
 /// 執行 `Interrupt` hook。hook 在自己的 session 執行，終端機的 Ctrl+C 只送到 ommd（D-112）：
-/// 取出第一個中斷來源之後再收到 SIGINT／SIGTERM，就先終止 hook 子程序樹，再重送訊號結束行程。
+/// 取出第一個中斷來源之後再收到接管的訊號，就先終止 hook 子程序樹，再重送訊號結束行程。
 async fn run_interrupt_hooks(
     hooks: &Hooks,
     cfg: &TurnInterruptConfig,
     source: &InterruptSource,
     trap: Option<signals::SignalTrap>,
 ) {
+    // `-p` 只有 SIGINT 會成為使用者中斷；行程隨即結束，不執行 hook。
+    let ending = cfg.print && matches!(source, InterruptSource::Person { .. } | InterruptSource::PermissionDenied { .. });
+    let run_hooks = async {
+        if !ending {
+            hooks.run_interrupt(&cfg.session_id, &cfg.cwd, source.clone(), cfg.scratchpad_dir.as_deref()).await;
+        }
+    };
     let signal = tokio::select! {
         biased;
-        _ = hooks.run_interrupt(&cfg.session_id, &cfg.cwd, source.clone(), cfg.scratchpad_dir.as_deref()) => None,
+        _ = run_hooks => None,
         sig = signals::wait() => Some(sig),
     };
     // 此時 hook future 已 drop（子程序樹終止）。先還原處置再檢查旗標：
@@ -186,8 +228,25 @@ pub async fn run_agent_turn(
     watch_keyboard: bool,
 ) -> anyhow::Result<String> {
     let (hooks, cfg) = agent_interrupt_config(agent, session_id, watch_keyboard);
+    run_turn(agent, prompts, typed, &hooks, &cfg).await
+}
+
+/// `-p` 的 turn：SIGINT 之後行程就結束，不執行 `Interrupt` hook（FR-109-10）。
+pub async fn run_print_turn(agent: &Agent, prompt: String, session_id: String) -> anyhow::Result<String> {
+    let (hooks, mut cfg) = agent_interrupt_config(agent, session_id, false);
+    cfg.print = true;
+    run_turn(agent, vec![prompt], true, &hooks, &cfg).await
+}
+
+async fn run_turn(
+    agent: &Agent,
+    prompts: Vec<String>,
+    typed: bool,
+    hooks: &Hooks,
+    cfg: &TurnInterruptConfig,
+) -> anyhow::Result<String> {
     // SA-210：turn 期間的固定底部區；`run` 返回（監看執行緒已結束）後才恢復 ECHO。
-    let _bar = if watch_keyboard { crate::bottom_bar::begin_turn() } else { None };
+    let _bar = if cfg.watch_keyboard { crate::bottom_bar::begin_turn() } else { None };
     let recorder = agent.history_recorder.as_ref();
     if let Some(recorder) = recorder {
         recorder.begin_turn(&prompts);
@@ -196,7 +255,7 @@ pub async fn run_agent_turn(
         crate::live_reply::settle(); // 已收到的文字留在畫面（FR-315-07）
         recorder.into_iter().for_each(|r| r.finish_interrupted());
     };
-    match run_then(agent.run_prompts(prompts, None, typed), &hooks, &cfg, settle).await {
+    match run_then(agent.run_prompts(prompts, None, typed), hooks, cfg, settle).await {
         TurnOutcome::Completed(result) => result,
         TurnOutcome::Interrupted(source) => Err(TurnInterrupted(source).into()),
     }
@@ -221,24 +280,24 @@ pub fn session_key(active: Option<uuid::Uuid>) -> String {
 
 const POLL: Duration = Duration::from_millis(50);
 
-/// 等待第一個中斷來源。每 50ms 檢查訊號、Esc、逾時；每 200ms 檢查跨 session 要求。
-async fn wait_source(cfg: &TurnInterruptConfig, esc: Option<&esc_watch::EscWatch>) -> InterruptSource {
+/// 等到 turn 該停止。每 50ms 檢查訊號、Esc、逾時；每 200ms 檢查跨 session 要求。
+async fn wait_stopped(cfg: &TurnInterruptConfig, esc: Option<&esc_watch::EscWatch>) -> Stopped {
     let deadline = cfg.timeout.map(|d| Instant::now() + d);
     let mut tick: u32 = 0;
     loop {
-        if let Some(source) = signals::take() {
-            return source;
+        if let Some(stopped) = signals::take() {
+            return stopped;
         }
         if esc.is_some_and(|e| e.pressed()) {
-            return InterruptSource::Person { channel: Some("keyboard".to_string()) };
+            return Stopped::By(by_user("keyboard"));
         }
         if tick % 4 == 0 {
             if let Some(source_session) = stop_request::take(&cfg.stop_dir, &cfg.session_id) {
-                return InterruptSource::Session { source_session };
+                return Stopped::By(InterruptSource::Session { source_session });
             }
         }
         if deadline.is_some_and(|d| Instant::now() >= d) {
-            return InterruptSource::System { reason: "timeout".to_string() };
+            return Stopped::By(InterruptSource::System { reason: "timeout".to_string() });
         }
         tick = tick.wrapping_add(1);
         tokio::time::sleep(POLL).await;

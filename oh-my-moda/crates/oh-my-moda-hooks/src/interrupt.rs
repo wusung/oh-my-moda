@@ -30,6 +30,8 @@ use super::hook::{format_hook_failure, non_empty, timeout_detail, HookOutcome};
 pub enum InterruptSource {
     /// 由人觸發（鍵盤 Esc、UI 按鈕、訊號等）。`channel` 為觸發管道，無法可靠取得時留空。
     Person { channel: Option<String> },
+    /// 由人在權限提示時中斷，等於拒絕這次操作。
+    PermissionDenied { channel: Option<String> },
     /// 由另一個 session 停止。`source_session` 為來源 session 識別；不可得時使用 `"unknown"`。
     Session { source_session: String },
     /// 由系統中斷（逾時、政策、資源限制、關機等）。`reason` 為原因類別；分類不明時使用 `"unknown"`。
@@ -40,7 +42,7 @@ impl InterruptSource {
     /// payload 的 `source`，也是 `matcher` 比對的值（FR-109-03、09）。要求方不明時視為使用者。
     pub fn kind(&self) -> &'static str {
         match self {
-            InterruptSource::Person { .. } => "user",
+            InterruptSource::Person { .. } | InterruptSource::PermissionDenied { .. } => "user",
             InterruptSource::Session { source_session } if ["", "unknown"].contains(&source_session.as_str()) => "user",
             InterruptSource::Session { .. } => "session",
             InterruptSource::System { .. } => "system",
@@ -52,6 +54,10 @@ impl InterruptSource {
         let mut fields = json!({"source": self.kind(), "reason": "stop"});
         match self {
             InterruptSource::Person { .. } => fields["via"] = json!("terminal"),
+            InterruptSource::PermissionDenied { .. } => {
+                fields["reason"] = json!("permission_denied");
+                fields["via"] = json!("terminal");
+            }
             InterruptSource::Session { source_session } if self.kind() == "session" => {
                 fields["ommd_source_session"] = json!(source_session);
             }

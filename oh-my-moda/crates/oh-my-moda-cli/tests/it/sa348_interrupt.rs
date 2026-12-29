@@ -120,19 +120,6 @@ fn ommd(fx: &Fixture, port: u16) -> Command {
     cmd
 }
 
-fn wait_running(dir: &std::path::Path) {
-    let start = Instant::now();
-    loop {
-        if let Ok(entries) = std::fs::read_dir(dir) {
-            if entries.flatten().any(|e| e.file_name().to_string_lossy().ends_with(".running")) {
-                return;
-            }
-        }
-        assert!(start.elapsed() < Duration::from_secs(20), "turn registration never appeared");
-        std::thread::sleep(Duration::from_millis(50));
-    }
-}
-
 fn wait_exit(mut child: Child, limit: Duration) -> std::process::Output {
     let start = Instant::now();
     while child.try_wait().unwrap().is_none() {
@@ -146,22 +133,19 @@ fn wait_exit(mut child: Child, limit: Duration) -> std::process::Output {
     child.wait_with_output().unwrap()
 }
 
-/// E10：SIGINT 中斷 turn，外掛的 Interrupt hook 執行，收到 source=user、via=terminal 的 payload。
+/// E10：turn 逾時，外掛的 Interrupt hook 執行，收到 source=system、ommd_reason=timeout 的 payload。
 #[test]
-fn e10_plugin_interrupt_hook_runs_on_sigint() {
+fn e10_plugin_interrupt_hook_runs_on_timeout() {
     let fx = fixture();
     let port = start_stub();
     let mut cmd = ommd(&fx, port);
     cmd.args(["--plugin-dir", fx.plugin.to_str().unwrap(), "--permission-prompts", "auto", "--print", "run the command"]);
-    let child = cmd.spawn().expect("spawn ommd");
-    wait_running(&fx.interrupt_dir);
-    std::thread::sleep(Duration::from_millis(300));
-    unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGINT) };
+    let child = cmd.env("OMMD_TURN_TIMEOUT_SECS", "1").spawn().expect("spawn ommd");
     let out = wait_exit(child, Duration::from_secs(20));
     assert!(!out.status.success(), "中斷後的 -p 執行不可回報成功");
     let text = std::fs::read_to_string(&fx.payload).expect("外掛的 Interrupt hook 應執行");
     let p: serde_json::Value = serde_json::from_str(&text).expect("payload json");
     assert_eq!(p["hook_event_name"], "Interrupt");
-    assert_eq!(p["source"], "user");
-    assert_eq!(p["via"], "terminal");
+    assert_eq!(p["source"], "system");
+    assert_eq!(p["ommd_reason"], "timeout");
 }
