@@ -411,10 +411,10 @@ fn input_halfway_server_failure_message() {
     typed.store(true, Ordering::SeqCst);
     screen.wait("失敗訊息自成一列", |rows| rows.iter().any(|row| row.starts_with(FAILED)));
     screen.wait_input("zqhalf");
-    screen.typed("-rest");
-    screen.wait_input("zqhalf-rest");
+    screen.typed("rest");
+    screen.wait_input("zqhalfrest");
     screen.key("Enter");
-    assert_eq!(d198_support::last_user(&model.request(1, &screen)), ["zqhalf-rest"]);
+    assert_eq!(d198_support::last_user(&model.request(1, &screen)), ["zqhalfrest"]);
     model.release(1);
 }
 
