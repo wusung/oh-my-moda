@@ -213,7 +213,8 @@ impl Tool for AgentTool {
     }
 
     fn input_schema(&self) -> Value {
-        json!({
+        let visible = self.visible_types();
+        let mut schema = json!({
             "type": "object",
             "properties": {
                 "description": {
@@ -227,11 +228,11 @@ impl Tool for AgentTool {
                 "subagent_type": {
                     "type": "string",
                     // D-050：由實際登記清單產生（內建＋使用者自訂）；REQ-332 FR-332-09：被 deny 的不列。
-                    "enum": self.visible_types().iter().map(|t| t.name.clone()).collect::<Vec<_>>(),
+                    "enum": visible.iter().map(|t| t.name.clone()).collect::<Vec<_>>(),
                     "description": format!(
                         "The type of specialized agent to use for this task (default: {})\nAvailable agent types:\n{}",
                         DEFAULT_SUBAGENT_TYPE,
-                        listing::list_text(&self.visible_types())
+                        listing::list_text(&visible)
                     )
                 },
                 "model": {
@@ -252,7 +253,14 @@ impl Tool for AgentTool {
             },
             "required": ["description", "prompt"],
             "additionalProperties": false
-        })
+        });
+        // 全部代理都被 deny 時不輸出空的 enum（部分模型端點拒絕空列舉，REQ-332 FR-332-09）。
+        if visible.is_empty() {
+            if let Some(props) = schema.get_mut("properties").and_then(|p| p.get_mut("subagent_type")).and_then(|v| v.as_object_mut()) {
+                props.remove("enum");
+            }
+        }
+        schema
     }
 
     fn validate_args(&self, args: &Value) -> Result<(), String> {
@@ -268,10 +276,12 @@ impl Tool for AgentTool {
         if let Some(subagent_type) = args.get("subagent_type").and_then(|v| v.as_str()) {
             // D-050：與 schema enum 同一來源（SubagentManager 登記清單）。
             if self.subagent_manager.get_agent_type(subagent_type).is_none() {
+                // 錯誤列出的名稱與 schema 列舉同一來源，被 deny 的代理不列（REQ-332 FR-332-09）。
+                let names: Vec<String> = self.visible_types().iter().map(|t| t.name.clone()).collect();
                 return Err(format!(
                     "Invalid subagent_type: {}. Expected one of [{}]",
                     subagent_type,
-                    self.subagent_manager.agent_type_names().join(", ")
+                    names.join(", ")
                 ));
             }
         }

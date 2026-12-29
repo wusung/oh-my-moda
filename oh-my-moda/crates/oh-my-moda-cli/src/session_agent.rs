@@ -275,9 +275,10 @@ fn agent_file_dirs(args: &Args) -> AgentDirs {
     let has = |name: &str| sources.split(',').any(|s| s.trim() == name);
     AgentDirs {
         managed: Some(PathBuf::from(files::MANAGED_AGENTS_DIR)),
-        home: if has("user") { dirs::home_dir() } else { None },
+        home: dirs::home_dir(),
         cwd: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
         add_dirs: args.add_dir.clone(),
         include_project: has("project"),
+        include_user: has("user"),
     }
 }

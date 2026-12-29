@@ -24,6 +24,7 @@ pub(super) fn lines() -> Vec<String> {
         cwd: std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")),
         add_dirs: Vec::new(),
         include_project: true,
+        include_user: true,
     })
 }
 

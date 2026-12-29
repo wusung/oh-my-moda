@@ -24,7 +24,7 @@ pub const MANAGED_AGENTS_DIR: &str = "/etc/oh-my-moda/.claude/agents";
 pub struct AgentDirs {
     /// managed 目錄，正式版為 `/etc/oh-my-moda/.claude/agents`（FR-332-01）。
     pub managed: Option<PathBuf>,
-    /// 使用者家目錄；使用者層為 `<home>/.claude/agents`。
+    /// 使用者家目錄；使用者層為 `<home>/.claude/agents`（需 `include_user`）。
     pub home: Option<PathBuf>,
     /// 工作目錄；往上到 repo 根（含 `.git`）的每個 `.claude/agents` 為專案層。
     pub cwd: PathBuf,
@@ -32,6 +32,9 @@ pub struct AgentDirs {
     pub add_dirs: Vec<PathBuf>,
     /// 是否納入專案層（含 `--add-dir`）；`--setting-sources` 未含 `project` 時為 false（A10）。
     pub include_project: bool,
+    /// 是否納入使用者層；`--setting-sources` 未含 `user` 時為 false（A10）。
+    /// 家目錄仍不會被當成專案層，與此旗標無關。
+    pub include_user: bool,
 }
 
 /// 來源層（優先序由高到低：managed、`--agents`、專案、使用者、內建）。
@@ -122,7 +125,7 @@ fn roots(dirs: &AgentDirs) -> Vec<(Layer, PathBuf)> {
             out.push((Layer::Project, base.join(".claude").join("agents")));
         }
     }
-    if let Some(home) = &dirs.home {
+    if let (true, Some(home)) = (dirs.include_user, &dirs.home) {
         out.push((Layer::User, home.join(".claude").join("agents")));
     }
     // 同一目錄只走一次（例如 `--add-dir` 與工作目錄相同），避免重複警告；保留較高優先的一筆。

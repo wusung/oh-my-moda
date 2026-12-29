@@ -19,6 +19,7 @@ fn skipped_name_with_escape_is_sanitized_but_visible_part_remains() {
         cwd: repo.clone(),
         add_dirs: Vec::new(),
         include_project: true,
+        include_user: true,
     });
     let text = out.join("\n");
     assert!(!text.contains('\u{1b}') && !text.contains('\u{7}'), "控制碼外洩：{text:?}");
@@ -36,6 +37,7 @@ fn nothing_skipped_says_so() {
         cwd: root.path().to_path_buf(),
         add_dirs: Vec::new(),
         include_project: true,
+        include_user: true,
     });
     assert_eq!(out, vec!["- none skipped".to_string()]);
 }

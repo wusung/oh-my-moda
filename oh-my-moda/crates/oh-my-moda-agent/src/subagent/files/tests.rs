@@ -230,7 +230,7 @@ fn parse_rejects_control_character_in_name() {
 // ---------- load：優先序與同目錄規則 ----------
 
 fn dirs(cwd: &Path) -> AgentDirs {
-    AgentDirs { managed: None, home: None, cwd: cwd.to_path_buf(), add_dirs: Vec::new(), include_project: true }
+    AgentDirs { managed: None, home: None, cwd: cwd.to_path_buf(), add_dirs: Vec::new(), include_project: true, include_user: true }
 }
 
 fn winner_desc(loaded: &Loaded, name: &str) -> (Layer, String) {
@@ -482,4 +482,18 @@ fn control_characters_in_file_names_never_reach_warnings() {
         assert!(!w.contains('\u{1b}') && !w.contains('\u{7}'), "控制碼外洩：{w:?}");
     }
     assert!(loaded.warnings.iter().any(|w| w.contains("e]0;evil.md")), "{:?}", loaded.warnings);
+}
+
+#[test]
+fn home_as_cwd_with_only_project_layer_loads_nothing_from_home() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("home");
+    write(&home.join(".claude/agents/h.md"), &agent_text("h", "home"));
+    let mut d = dirs(&home);
+    d.home = Some(home.clone());
+    d.include_user = false;
+    assert!(load(&d).winners.is_empty(), "家目錄不得以專案層載入");
+    // 對照：含 user 時同一目錄的代理照常載入。
+    d.include_user = true;
+    assert_eq!(winner_desc(&load(&d), "h"), (Layer::User, "home".into()));
 }
