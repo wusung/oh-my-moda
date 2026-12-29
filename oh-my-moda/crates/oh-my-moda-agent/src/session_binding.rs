@@ -30,7 +30,8 @@ impl Agent {
             self.replace_tool(Arc::new(TodoWrite::new()));
         }
         if self.tools.contains_key("bash") {
-            self.replace_tool(Arc::new(BashTool::new()));
+            let bash = BashTool::new().with_sandbox_status(sandbox_status(&self.settings));
+            self.replace_tool(Arc::new(bash));
         }
     }
 

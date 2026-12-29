@@ -23,21 +23,24 @@ pub(super) fn command(shell: ShellKind) -> &'static str {
     }
 }
 
-/// `dangerouslyDisableSandbox` 為 true 時給模型的使用條件（英文，不可抄 Claude Code 原文）。
+/// 可以要求在沙箱外執行時，給模型的使用條件。
 pub(super) fn unsandboxed_available() -> &'static str {
-    "Commands run inside a sandbox by default. Use `dangerouslyDisableSandbox: true` only when you explicitly need to run outside the sandbox, or when a command just failed and there is evidence of a sandbox limitation. Re-evaluate for each command. If failure involves credentials, files, or hosts the task does not need, tell the user instead of retrying."
+    "Commands run inside a sandbox by default. Use `dangerouslyDisableSandbox: true` only when the user explicitly asks for it, or when a command just failed and the output shows that the sandbox caused the failure. Decide again for every command; an earlier exception does not carry over. If the failure involves credentials, files or hosts that the task does not need, tell the user instead of retrying outside the sandbox."
 }
 
-/// `dangerouslyDisableSandbox` 已停用時的補充說明（英文）。
+/// 不允許在沙箱外執行時的說明。
 pub(super) fn unsandboxed_disabled() -> &'static str {
-    "All commands run inside the sandbox; `dangerouslyDisableSandbox` is disabled."
+    "All commands run inside a sandbox; `dangerouslyDisableSandbox` is disabled by the settings and has no effect."
 }
 
-/// `dangerouslyDisableSandbox` 參數的 description（英文）。
+/// `dangerouslyDisableSandbox` 參數的說明。
 pub(super) fn dangerously_disable_sandbox(status: super::SandboxStatus) -> &'static str {
     match status {
         super::SandboxStatus::Available => "When true, run the command outside of the sandbox. Defaults to false.",
-        super::SandboxStatus::Disabled => "When true, run the command outside of the sandbox. Sandbox-external execution is disabled; this parameter has no effect.",
+        super::SandboxStatus::Disabled => "Disabled by the settings: the command runs inside the sandbox whatever the value is.",
         super::SandboxStatus::Unavailable => "",
     }
 }
+
+#[cfg(test)]
+mod tests;
