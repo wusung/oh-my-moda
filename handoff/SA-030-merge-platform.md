@@ -29,3 +29,5 @@
 cli 的 `sa030_`、`d273_`、`sa202`、`d268_`、`sa347_autocompact`、`sa351_` 與 `d198_queue_edges` 全部通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #998 f5fdb425e309e39ae19f80675beffe49f9c2ed99（pr_merge.py）

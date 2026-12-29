@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1000-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** be93398935dea5aaa150440a26098c9ec3cb32d9
+**Review：** PASS
+
+SA-334（PR #1000，head be93398935dea5aaa150440a26098c9ec3cb32d9）：16 個檔案，新增 329／刪除 13，全部與 safe mode 相關；無 scripts／hooks／.claude／.github／AGENTS.md 變動、無備份暫存檔、無巢狀重複目錄、無衝突標記、無憑證，與 checks.md／files.txt 一致。
+
+核對 REQ-051 SA-334 範圍（FR-051-01／02／09；AC-051-01～03／11／14）：safe_mode::active() 讀 CLAUDE_CODE_SAFE_MODE，`1`/`true`/`yes`/`on`（不分大小寫）啟用，其餘值不啟用；各層與子目錄 AGENTS.md、自訂輸出樣式、子目錄指示檔附帶、執行結束自動記憶在 safe mode 時略過（不讀取、不驗證）；memory 工具保留；`--agents` 內容不驗證、`--plugin-dir` 技能不送出、MCP 伺服器不啟動；背景工作階段透過 keep_safe_mode 寫入紀錄並由 attach 重付 --safe-mode；啟動提示列出停用與保留項目，與實際行為一致；子程序繼承 CLAUDE_CODE_SAFE_MODE=1。未發現可重現缺陷、未達成驗收條件、安全或資料遺失問題，判定 PASS。swe 回報 SA334-TESTS ALL PASS（16 組）、module_lint OK、本機 cargo check／cargo test 已通過；本 tab 僅執行靜態審查，未自行跑測試。
+
+**備註：**
+- 合併單提及「crates 淨刪 193 行（--large-deletion）：移除 custom_headers 模組與相關測試」，未出現在本次 files.txt／PR.diff（16 檔皆為 safe mode 相關），建議與 swe 確認該描述是否屬別批次；不影響本 PR 判定。
+- FR-051-09：僅以 CLAUDE_CODE_SAFE_MODE（非 `--safe-mode` 旗標）啟用的背景工作階段，daemon.rs 僅在 args.safe_mode 時把旗標寫入紀錄，重啟／attach 持續性依賴環境變數是否隨行程繼承，靜態審查無法確認；merge 單回報 SA334-TESTS ALL PASS，CI 若顯示 sa334 PASS 則不列入 FAIL，建議合併前由 platform 以 CI 結果確認。

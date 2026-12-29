@@ -19,3 +19,20 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-999-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** b2d60cac8d966bbb70b24d98baee9a05506c59e9
+**Review：** PASS
+
+D-202（PR #999）：Stop hook 決策改為與 Claude Code 相同（REQ-004 FR-004-11～13、15、AC-004-09～12；OQ-2、OQ-3）。PR.part-00／01.diff 及 D-202-merge-platform.md 已全部讀完，並對照 REQ-004-hooks.md 逐條核對：
+
+- `oh-my-moda-hooks/src/hook/stop.rs` 新增：執行全部 Stop hook 後才合併，`continue: false`/`stopReason` 優先於 `block`、exit 2、`additionalContext`；非 JSON 物件、欄位型別錯誤、大小寫不符（`BLOCK`、`continue: "false"`）整份輸出無效；`hookEventName` 不符只忽略該段 `additionalContext`，不影響同份輸出的 `block`；exit 2 的 stderr 與 stdout 的 `block` 理由合併；非 0/2 結束碼的合法 JSON 照採用；夾雜文字的 `block` 不採用並每個 hook 每個會話警告一次。`StopInput` 新增 `stop_hook_active`、`last_assistant_message`；輸出型別由 `StopDecision` 改為 `StopOutcome`，所有呼叫站與既有測試均已改寫（無殘存參考）。
+- agent 端新增 `loop_/stop_hook.rs`（`finish_turn` 供 `run` 與 `run_streaming` 共用；連續上限 8 次、工具呼叫後歸零、`-p` 輸出規則；回饋與被捨棄的回答皆寫入會話紀錄）與 `system_reminder.rs`（標記轉義；`additionalContext` 以系統提醒送模型；超過 10,000 字元存檔並僅送開頭 2,000 字元預覽）。
+- CLI `unchecked_action.rs` 新增 `print_text`：空回答不輸出、結尾已有換行不再補、json／stream-json 維持現行行為，符合 AC-004-12。
+- docs/usage.md 新增「Stop hook 的決策」並修正兩個已知限制說明；docs/notes/swe/D-202.md 新增實作筆記。
+- 新增測試：`hook/stop/tests.rs`、`hook/tests.rs`、`hook/timeout/tests.rs`、`http/response/tests.rs`、`http/tests.rs`、`stop_hook/tests.rs`、`system_reminder/tests.rs`、`d202_stop_hooks.rs`（398 列，涵蓋 AC-004-09 a1～a11 與 AC-004-12 各例）、`boot3_hooks.rs` a5 改為 cap=2。
+
+未發現 FAIL 級缺陷：無邏輯錯誤、無對使用者輸入的 panic／unwrap、無吞掉的錯誤、無刪除既有行為、無與任務無關的改動、無 scripts／hooks/.claude/.github/AGENTS.md 變動、無備份暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無憑證。CI build／test／lint 由合併流程腳本另行判定，本審查未獨立查核 GitHub CI 結果，亦未以此作 FAIL 理由。
+
+備註：
+- `stop.rs`：exit 2 時將 stderr 理由插入 `reasons` 開頭、與 stdout 的 `block` 理由合併（舊行為僅取 stderr），屬設計取捨，`d202_stop_hooks.rs` a3 已覆蓋。
+- `warnings` 的夾雜文字去重以處理程序單一 `Mutex` 記錄 (session_id, hook)，同一會話內同一 hook 僅警告一次，符合 OQ-2。
