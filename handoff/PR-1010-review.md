@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1010-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** e202fe3a6a5344a84aa9eb19a01cc8ca4a2ada19
+**Review：** PASS
+
+摘要：PR #1010（SA-034-swe-20262661，REQ-034，`-p` 支援 `--max-budget-usd`，花費改為實際估算）逐條核對 REQ-034 驗收條件：AC-034-01／02／03／04／05／06／08／09／10／11／12 皆有對應實作（run_budget、run_cost、price_table 重構、classifier/attempt、loop_::{interrupted,max_turns,overflow_retry,tool_call}、default/print_budget/print_failure、args/max_budget），並由 oh-my-moda-cli 整合測試 sa034_max_budget 與 run_budget／run_cost 單元測試覆蓋；AC-034-07（stream-json 多輪，依賴 REQ-031）、AC-034-13（背景子代理，ommd 尚無）、AC-034-14（接回會話累計花費，第 2 批）明確列於「不在本次」，不列為未達成。未發現可重現的正確性缺陷、未刪除既有行為（`/usage` 與 statusline 計費邏輯未變）、無與任務無關的改動、無 scripts／hooks／.claude／.github／AGENTS.md 變動、無備份暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無憑證；自動檢查（checks.md）亦無衝突標記。
+
+備註：
+- default.rs 新增 `use oh_my_moda_config::model_pricing::ModelPricing;`，套用本 diff 後該檔已無直接參照 `ModelPricing` 型別的程式碼（`make_print_result` 改由 `print_budget::add_cost` 計費），可能編譯為未使用匯入警告；CI 是否將 warning 視為錯誤無從確認，不列為 FAIL。
+- `run_budget` 用行程共用靜態 `Mutex<Option<Spend>>` 做統計，僅 `-p` 進入點呼叫 `configure` 才啟動；互動模式接受旗標但不計價、不受上限（FR-034-08）。平行執行的測試若共用此靜態狀態可能互相影響，tests.rs 已註記並交由 cli 整合測試涵蓋。
+- `-p` 計費不乘 1.1、`/usage` 仍乘 1.1，兩邊數字可能不同；此為 2026-12-24 PM 裁決，docs/usage.md 已說明，符合 REQ-034 FR-034-02。

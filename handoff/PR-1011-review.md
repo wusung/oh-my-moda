@@ -19,3 +19,22 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1011-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 2ce44494f5ebd9962233f622cab0cd4c72234e87
+**Review：** PASS
+
+審查完成：PR #1011（SA-331 第 1 批）僅實作 REQ-302 FR-302-08（變數）、FR-302-09（具名參數）、AC-302-10，不含第 2 批的內嵌命令執行，與合併單範圍相符。已讀 checks.md、files.txt、SA-331-merge-platform.md、REQ-302 正文與 PR.diff 全文。
+
+核對結果：
+- frontmatter `arguments` 支援 YAML 清單與空白分隔（frontmatter.rs 名稱解析，新增測試 `reads_argument_names`）。
+- `SkillEntry` 新增 `arguments` 與 `variables`；`CLAUDE_SKILL_DIR` 與共用變數 `CLAUDE_PROJECT_DIR`、`CLAUDE_SESSION_ID` 在 `SkillCatalog::load` 統一擴充，外掛技能再補 `CLAUDE_PLUGIN_ROOT`、`CLAUDE_PLUGIN_DATA`（sources.rs、mod.rs）。
+- 展開為單次掃描：參數值與變數值不再重展開；`\$` 轉義；未對應索引與未知名稱保留原文；變數佔位不消費參數，仍按原規則附加 `ARGUMENTS:`（arguments.rs、slot.rs，新增測試 `named_arguments_and_variables`）。
+- `inherit_skills` 三個參數已同步更新（agent.rs、tool/agent.rs、plugin/runtime_tests.rs、binding.rs）；`${CLAUDE_SESSION_ID}` 由父會話帶入子代理。
+- e2e `sa331_skill_variables.rs` 覆蓋 S15～S18：5 種參數組合、3 個共用變數、外掛的 2 個變數，以送給模型的請求判斷。
+- 無衝突標記、無備份／暫存檔、無對 scripts/hooks/.claude/.github/AGENTS.md 的改動、無疑似憑證；crates/ 以外僅 docs，與 checks.md 預期一致。
+
+**備註：**
+- usage.md 新段落結尾有連續空行，屬文件小錯，不影響判定。
+- PR 摘要提及 v0.12.0 changelog，本 PR 未見相關變更，列為文件追蹤項，不列為 FAIL。
+- `${CLAUDE_EFFORT}` 保留原文（ommd 無 effort 設定），未另設測試，與 PR 範圍一致。
+- 子代理的 `${CLAUDE_SESSION_ID}` 目前無端對端測試，PR 自行聲明；實作由 `inherit_skills` 的 `parent_session` 帶入，與設計一致。
