@@ -1074,6 +1074,34 @@ ommd 依下表決定伺服器的類型，`type` 不分大小寫：
 
 （對應 SA-124 / D-094 / D-179 / REQ-115）
 
+### allowedMcpServers：僅允許清單內的 MCP 伺服器（v0.12.0 起，SA-316 / REQ-295）
+
+在 settings（managed／custom／user／project 任一層）加 `allowedMcpServers` 陣列，只有列入的 MCP 伺服器才會啟動；沒有設定時不限制，設成空陣列時全部不啟動。先檢查 `deniedMcpServers`，再檢查白名單，兩者都通過才會啟動；`--mcp-config` 也不能繞過。
+
+已經寫了 `allowedMcpServers` 的使用者升級後會開始封鎖：不在白名單內的伺服器不再載入。
+
+```json
+{
+  "allowedMcpServers": [
+    { "serverName": "github" },
+    { "serverUrl": "https://mcp.example.com/sse" },
+    { "serverCommand": ["python", "/usr/local/bin/approved-server.py"] }
+  ]
+}
+```
+
+- `{"serverName": "..."}`：只允許名稱完全相同的伺服器。`serverName` 只能含英數字、`-`、`_`；名稱由使用者自訂，不能當作安全控制。
+- `{"serverUrl": "..."}`：遠端伺服器須符合設定中 `url`；`serverUrl` 的比對不忽略結尾的 `/` 與查詢字串（比 `deniedMcpServers` 的 `serverUrl` 更嚴）。`serverUrl` 可用 `${VAR}`、`${VAR:-預設值}`；變數值只能填滿它所在的 URL 分段，不能新增、結束或跨越分段，也不可帶入萬用字元；IPv4 加 port 時，把 port 寫在規則裡（例如 `https://127.0.0.1:8080/*` 而非 `https://127.0.0.1:${PORT}/*` 且 `${PORT}` 為 `8080/z`）。
+- `{"serverCommand": [...]}`：stdio 伺服器須符合完整的命令加參數陣列，每個元素與順序都要完全相同；不比對環境變數。
+- 清單中沒有 `serverUrl` / `serverCommand` 該類項目時，才會退而比對 `serverName`。
+- 各層取聯集。managed 設定 `allowManagedMcpServersOnly: true` 時，只採用 managed 的白名單；資料夾未確切受信任時，忽略專案層的白名單（被忽略的來源仍檢查格式）。
+- 變數只採用 managed 設定的 `env`、啟動時的環境變數與預設值；專案設定的 `env` 不參與。變數沒有值時保留 `${VAR}` 原文；空字串算已設定。`serverUrl` 的變數值若含英數字、`-`、`_`、`.` 以外的字元，或改變 URL 的 scheme／host／path 範圍時，該項目無效，但仍算「有這一類項目」，不退回比對 `serverName`。
+- 黑名單的主機變數是空字串時（例如 `https://${V}/*` 展開成 `https:///*`），比對該 scheme 的所有主機（v0.12.0 起，SA-316）。
+- 設 `OMMD_DEBUG` 時，stderr 會記錄被白名單擋下的伺服器名稱；因變數而無效的項目會記錄變數名稱，不記錄變數值。
+- 純本地過濾，不發網路請求；修改設定後需重啟 ommd 才生效。
+
+（對應 SA-316 / REQ-295）
+
 ### stdio MCP 伺服器實際呼叫（D-036 / REQ-005）
 
 設定了 `command` 的 MCP 伺服器（stdio transport）現在會真正啟動並呼叫，模型可使用其工具與資源。
