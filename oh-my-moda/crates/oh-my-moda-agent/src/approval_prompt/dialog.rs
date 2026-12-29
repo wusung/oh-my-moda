@@ -74,9 +74,14 @@ impl Dialog {
         choices.push(("No".to_string(), Answer::No));
         let back_tab = choices.iter().position(|(_, answer)| *answer == Answer::AcceptEdits);
         let options = choices.iter().map(|(label, _)| label.clone()).collect();
-        // Yes 與 No 可輸入附加說明；其餘項目不可（SA-355 commit 2）。
+        // Yes 與 No 可輸入附加說明；單一 Bash 規則項可直接修改規則文字（SA-355 commit 3）。
         let inputs = choices.iter().map(|(_, answer)| match answer {
             Answer::Yes | Answer::No => Input::Amend(String::new()),
+            Answer::SaveRule(rules) if rules.len() == 1 => {
+                let raw = rules[0].as_str();
+                let content = raw.strip_prefix("Bash(").and_then(|s| s.strip_suffix(')')).unwrap_or(raw);
+                Input::Rule { prefix: "Yes, and don't ask again for: ".to_string(), text: content.to_string() }
+            }
             _ => Input::None,
         }).collect();
         let answers = choices.into_iter().map(|(_, answer)| answer).collect();

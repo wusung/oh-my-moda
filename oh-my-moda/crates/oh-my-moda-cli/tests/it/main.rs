@@ -343,6 +343,7 @@ mod sa355_amend;
 mod sa355_approval_menu;
 mod sa355_auto_mode;
 mod sa355_bash_rules;
+mod sa355_edit_rule;
 mod sa355_session_rules;
 mod sa359_mcp_background;
 mod sa359_mcp_compact;
