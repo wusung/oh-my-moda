@@ -113,6 +113,9 @@ fn d186_slash_command_output() {
     std::fs::create_dir_all(&skill).unwrap();
     let escaped = ATTACK.replace('\x1b', "\\x1b").replace('\x07', "\\x07").replace('\u{9b}', "\\u009b");
     std::fs::write(skill.join("SKILL.md"), format!("---\nname: probe\ndescription: \"{escaped}\"\n---\nBODY\n")).unwrap();
+    let settings = json!({"skills": {"paths": [sb.path("home/.claude/skills")]}});
+    std::fs::create_dir_all(sb.path("home/.ommd")).unwrap();
+    std::fs::write(sb.path("home/.ommd/settings.json"), settings.to_string()).unwrap();
     let (_bodies, port) = start_stub(vec![]);
     let mut tui = interactive(&sb, port);
     tui.send("/skill available\r");
