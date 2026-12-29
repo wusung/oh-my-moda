@@ -277,30 +277,22 @@ fn ac153_13_plan_and_bypass_permissions_protected_paths() {
                 "plan {class:?} rule={rule:?}"
             );
             // bypassPermissions：受保護路徑放行，關鍵路徑刪除詢問
-            let expected = match (class, hit_of(class)) {
-                (ToolClass::Guarded { hit: Hit::ProtectedWrite(_), .. }, _) => Decision::Allow,
-                _ => Decision::Prompt { reason: String::new() },
-            };
             let got = run(BypassPermissions, true, class, rule, false);
-            assert!(
-                matches!(got, Decision::Allow) || matches!(got, Decision::Prompt { .. }),
-                "bypass {class:?} rule={rule:?}: {got:?}"
-            );
-            let is_allow = matches!(got, Decision::Allow);
-            assert_eq!(
-                is_allow,
-                matches!(class, ToolClass::Guarded { hit: Hit::ProtectedWrite(_), .. }),
-                "bypass {class:?} rule={rule:?}: 受保護路徑應放行，關鍵路徑應詢問"
-            );
+            if matches!(
+                class,
+                ToolClass::Guarded {
+                    hit: Hit::ProtectedWrite(_),
+                    ..
+                }
+            ) {
+                assert_eq!(got, Decision::Allow, "bypass protected write {rule:?}");
+            } else {
+                assert!(
+                    matches!(got, Decision::Prompt { .. }),
+                    "bypass critical removal {rule:?}"
+                );
+            }
         }
-    }
-}
-
-/// Hit 的種類，供 ac153_13 用。
-fn hit_of(class: &ToolClass) -> Option<Hit> {
-    match class {
-        ToolClass::Guarded { hit, .. } => Some(hit.clone()),
-        _ => None,
     }
 }
 
