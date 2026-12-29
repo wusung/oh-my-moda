@@ -12,11 +12,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tempfile::TempDir;
 
-const BIN: &str = env!("CARGO_BIN_EXE_ommd");
+pub(crate) const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 /// 代理內文的標記；只出現在代理檔內文，因此出現在請求中即表示內文被送進了該請求。
-const SENTINEL: &str = "SENTINEL-ZT";
+pub(crate) const SENTINEL: &str = "SENTINEL-ZT";
 
-fn read_request(stream: &mut std::net::TcpStream) -> Option<Value> {
+pub(crate) fn read_request(stream: &mut std::net::TcpStream) -> Option<Value> {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
     let mut buf = Vec::new();
     let mut tmp = [0u8; 8192];
@@ -69,43 +69,43 @@ fn start_stub(script: Vec<Value>) -> (u16, Arc<Mutex<Vec<Value>>>) {
     (port, requests)
 }
 
-fn message(content: Value, stop: &str) -> Value {
+pub(crate) fn message(content: Value, stop: &str) -> Value {
     json!({"id":"msg_stub","type":"message","role":"assistant","model":"stub","content":content,
         "stop_reason":stop,"usage":{"input_tokens":1,"output_tokens":1}})
 }
 
-fn text(t: &str) -> Value {
+pub(crate) fn text(t: &str) -> Value {
     message(json!([{"type":"text","text":t}]), "end_turn")
 }
 
-fn tool_use(name: &str, input: Value) -> Value {
+pub(crate) fn tool_use(name: &str, input: Value) -> Value {
     message(json!([{"type":"tool_use","id":"tu1","name":name,"input":input}]), "tool_use")
 }
 
 /// 主會話呼叫 `Agent` 工具。
-fn agent_call(subagent_type: &str) -> Value {
+pub(crate) fn agent_call(subagent_type: &str) -> Value {
     tool_use("Agent", json!({"description":"d","prompt":"go","subagent_type":subagent_type}))
 }
 
 /// 代理檔內容；`extra` 為額外的 frontmatter 行（含換行）。
-fn agent_file(name: &str, description: &str, extra: &str) -> String {
+pub(crate) fn agent_file(name: &str, description: &str, extra: &str) -> String {
     format!("---\nname: {name}\ndescription: {description}\n{extra}---\n\n{SENTINEL} 你是 {name}。\n")
 }
 
-fn write_file(path: &Path, content: &str) {
+pub(crate) fn write_file(path: &Path, content: &str) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, content).unwrap();
 }
 
-struct Run {
-    requests: Vec<Value>,
-    stderr: String,
-    stdout: String,
-    success: bool,
+pub(crate) struct Run {
+    pub(crate) requests: Vec<Value>,
+    pub(crate) stderr: String,
+    pub(crate) stdout: String,
+    pub(crate) success: bool,
 }
 
 /// `ommd -p go --output-format stream-json <args>`；HOME 與 settings 隔離，cwd 為 `work`。
-fn run(args: &[&str], home: &Path, work: &Path, settings: &Value, script: Vec<Value>) -> Run {
+pub(crate) fn run(args: &[&str], home: &Path, work: &Path, settings: &Value, script: Vec<Value>) -> Run {
     let settings_file = home.join("settings.json");
     std::fs::write(&settings_file, settings.to_string()).unwrap();
     let (port, requests) = start_stub(script);
@@ -131,16 +131,16 @@ fn run(args: &[&str], home: &Path, work: &Path, settings: &Value, script: Vec<Va
 }
 
 /// 子代理請求：系統提示含代理內文。
-fn is_sub(req: &Value) -> bool {
+pub(crate) fn is_sub(req: &Value) -> bool {
     req.to_string().contains(SENTINEL)
 }
 
-fn sub_count(run: &Run) -> usize {
+pub(crate) fn sub_count(run: &Run) -> usize {
     run.requests.iter().filter(|r| is_sub(r)).count()
 }
 
 /// 請求的工具名稱（排序）。內建工具以小寫名稱出現（`read`、`write`）。
-fn tool_names(req: &Value) -> Vec<String> {
+pub(crate) fn tool_names(req: &Value) -> Vec<String> {
     let mut names: Vec<String> = req["tools"]
         .as_array()
         .map(|a| a.iter().filter_map(|t| t["name"].as_str().map(str::to_string)).collect())
@@ -170,16 +170,16 @@ fn agent_tool_description(run: &Run) -> String {
 }
 
 /// 任一請求的訊息（含 tool_result）包含 `needle`。
-fn any_request_contains(run: &Run, needle: &str) -> bool {
+pub(crate) fn any_request_contains(run: &Run, needle: &str) -> bool {
     run.requests.iter().any(|r| r.to_string().contains(needle))
 }
 
 /// 每個測試一組隔離目錄：工作目錄（非 repo）與 HOME。
-fn dirs() -> (TempDir, TempDir) {
+pub(crate) fn dirs() -> (TempDir, TempDir) {
     (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap())
 }
 
-fn project_agent(work: &Path, name: &str, extra: &str) {
+pub(crate) fn project_agent(work: &Path, name: &str, extra: &str) {
     write_file(
         &work.join(".claude/agents").join(format!("{name}.md")),
         &agent_file(name, "Zt test agent", extra),
@@ -348,11 +348,11 @@ fn broken_file_is_skipped_and_good_agent_still_works() {
 
 // ---------- FR-332-07：1a 未支援欄位 ----------
 
-/// `permissionMode` 不套用：警告指出檔案與「尚未支援」；子代理以主會話的預設模式執行，`write` 不會寫入。
-/// 對照：同一腳本、同一代理檔，主會話加 `--permission-mode bypassPermissions` 時 `out.txt` 會建立，
-/// 證明寫入路徑本身可用，前者的不寫入來自主會話模式而非工具不可用。
+/// `permissionMode` 已套用（不再只警告「尚未支援」）：
+/// - `bypassPermissions` 轉為 `None`，不放寬主會話模式；main default → 需要核准，out.txt 不存在。
+/// - 對照：主會話 bypassPermissions → out.txt 存在。
 #[test]
-fn permission_mode_is_not_applied_and_warned() {
+fn permission_mode_is_applied_not_just_warned() {
     let agent = "tools: write\npermissionMode: bypassPermissions\n";
     let script = || {
         vec![
@@ -366,10 +366,10 @@ fn permission_mode_is_not_applied_and_warned() {
     let (home, work) = dirs();
     project_agent(work.path(), "zt", agent);
     let plain = run(&[], home.path(), work.path(), &json!({}), script());
-    assert!(plain.stderr.contains("permissionMode（尚未支援"), "應警告：stderr={}", plain.stderr);
+    assert!(!plain.stderr.contains("尚未支援"), "permissionMode 已支援，不應出現「尚未支援」；stderr={}", plain.stderr);
     let sub = plain.requests.iter().find(|q| is_sub(q)).expect("子代理應執行");
     assert_eq!(tool_names(sub), vec!["write".to_string()]);
-    assert!(!work.path().join("out.txt").exists(), "1a 不得以代理檔放寬權限");
+    assert!(!work.path().join("out.txt").exists(), "agent bypassPermissions 不放寬 main default");
 
     let (home2, work2) = dirs();
     project_agent(work2.path(), "zt", agent);

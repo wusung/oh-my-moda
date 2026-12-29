@@ -10,6 +10,7 @@ use oh_my_moda_agent::subagent::AgentType;
 /// session conversation history (FR-217-04 / AC-217-03).
 pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, _mcp_config: McpConfig) {
     // Extract needed args fields before calling load_settings to avoid moving parts of args
+    let agent_dirs = crate::session_agent::agent_file_dirs(&args); // 在 args 的欄位被移走之前取得
     let permission_prompts = args.permission_prompts;
     let safe_mode = args.safe_mode;
     let fallback_model = args.fallback_model.as_deref();
@@ -55,6 +56,7 @@ pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, _mcp_con
             }
         }
     }
+    crate::session_agent::register_agent_files(&agent, agent_dirs);
 
     if agent_prompt_args.json { run_agent_prompt_json(&agent); return; }
     let target = required_or_exit(agent_prompt_args.agent.as_deref(), "<AGENT>");

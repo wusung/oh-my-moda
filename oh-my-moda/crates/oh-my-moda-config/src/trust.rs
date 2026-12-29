@@ -48,6 +48,20 @@ pub fn evaluate(dir: &Path) -> TrustLevel {
     dirs::home_dir().map_or(TrustLevel::Untrusted, |home| listed_level(&home, dir))
 }
 
+/// `dir` 的信任等級。與本次執行的資料夾屬於同一個信任單位時（例如在 repo 子目錄啟動、查 repo 根目錄），
+/// 用啟動時的判定；其他資料夾查信任清單。不可用 [`evaluate`]：帶 `--trust-workspace` 時它對任何資料夾都回傳 `Exact`。
+pub fn level(dir: &Path) -> TrustLevel {
+    level_in(session::current(), dirs::home_dir().as_deref(), dir)
+}
+
+fn level_in(session: Option<(PathBuf, TrustLevel)>, home: Option<&Path>, dir: &Path) -> TrustLevel {
+    let Ok(dir) = dir.canonicalize() else { return TrustLevel::Untrusted };
+    match session {
+        Some((folder, level)) if trust_unit(&folder) == trust_unit(&dir) => level,
+        _ => home.map_or(TrustLevel::Untrusted, |home| listed_level(home, &dir)),
+    }
+}
+
 /// `dir` 是否受信任：本次執行的資料夾用啟動時的判定，其他資料夾查信任清單。
 pub fn is_trusted(dir: &Path) -> bool {
     match session::level_for(dir) {

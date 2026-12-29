@@ -2,6 +2,7 @@
 
 use serde_json::Value;
 
+use oh_my_moda_config::settings::PermissionMode;
 use super::super::AgentType;
 
 /// 將 `validate_agents_json` 解析出的 `(name, value)` 項目轉為 `AgentType`。
@@ -67,6 +68,12 @@ pub fn convert_items(
                     .get("maxTurns")
                     .and_then(|v| v.as_u64())
                     .and_then(|n| u32::try_from(n).ok()),
+                permission_mode: def
+                    .get("permissionMode")
+                    .and_then(|v| v.as_str())
+                    .and_then(|s| PermissionMode::from_str_value(s).ok())
+                    // bypassPermissions 一律轉為 None（不可越過主會話，裁決 1）。
+                    .filter(|m| *m != PermissionMode::BypassPermissions),
                 is_builtin: false,
             });
         }
