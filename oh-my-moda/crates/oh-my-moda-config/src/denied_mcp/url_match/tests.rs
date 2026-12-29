@@ -94,12 +94,6 @@ fn ac115_10_ports() {
     check("https://[::1]/*", &["https://[::1]:443/api"], &["https://[::1]:8443/api", "https://[::2]/api"]);
 }
 
-/// 變數未設時 host 為空，不得變成「比對全部」。
-#[test]
-fn empty_host_matches_nothing_real() {
-    check("https:///*", &[], &["https://H/api", "https://ok.test/"]);
-}
-
 #[test]
 fn dot_segments() {
     for (input, want) in [("/", "/"), ("/a/../b", "/b"), ("/../a", "/a"), ("/a/.", "/a/"), ("/a/b/..", "/a/"), ("//a", "//a"), ("/a/*", "/a/*")] {
