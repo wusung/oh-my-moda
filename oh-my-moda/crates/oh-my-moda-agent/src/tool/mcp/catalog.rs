@@ -4,6 +4,8 @@
 
 use super::naming::{assign, original_name, NamedTool};
 use super::{ListMcpResourcesTool, McpServerTool, McpSession, ReadMcpResourceTool};
+use oh_my_moda_mcp::McpClientPool;
+use std::sync::Mutex;
 use crate::tool::Tool;
 use oh_my_moda_config::debug;
 use oh_my_moda_config::tool_rules::builtin_fully_denied;
@@ -41,16 +43,13 @@ impl Catalog {
 
     /// Set the listing of one server and recompute the names. Names come from
     /// the whole map in name order, so the result does not depend on which
-    /// server answered first.
-    pub(super) fn set_server(&mut self, name: &str, tools: Vec<Value>) {
+    /// server answered first. Returns the naming problems seen for the first
+    /// time; the caller prints them after releasing the lock.
+    pub(super) fn set_server(&mut self, name: &str, tools: Vec<Value>) -> Vec<String> {
         self.servers.insert(name.to_string(), tools);
         let (named, problems) = assign(&self.servers, self.name_limit);
-        for problem in problems {
-            if self.reported.insert(problem.clone()) {
-                report(&problem);
-            }
-        }
         self.tools = named;
+        problems.into_iter().filter(|problem| self.reported.insert(problem.clone())).collect()
     }
 
     /// Connected server names.
@@ -59,23 +58,22 @@ impl Catalog {
     }
 }
 
-/// One line on stderr, also written to the `--debug` log.
-fn report(message: &str) {
+/// One line on stderr, also written to the `--debug` log. Never called while the catalog lock is held.
+pub(super) fn report(message: &str) {
     debug::log("mcp", message);
     oh_my_moda_config::terminal_output::print(|| eprintln!("ommd: {message}"));
 }
 
-impl McpSession {
-    /// Start every configured server in parallel and list its tools; returns when all have answered.
-    /// A server that fails is reported and offers no tools.
-    pub async fn discover(&self) {
-        let names = self.config.server_names();
-        futures::future::join_all(names.iter().map(|name| self.connect_one(name))).await;
-    }
+/// Print the problems returned by [`Catalog::set_server`].
+fn report_all(problems: Vec<String>) {
+    problems.iter().for_each(|problem| report(problem));
+}
 
-    /// Connect one server, list its tools and add it to the catalog. Called once per server at start.
-    pub(super) async fn connect_one(&self, name: &str) {
-        let client = match self.pool.client(name).await {
+impl McpSession {
+    /// Connect one server, list its tools and add it to the catalog. Runs in
+    /// a background task per server (REQ-319 FR-319-18).
+    pub(super) async fn connect_one(pool: &McpClientPool, catalog: &Mutex<Catalog>, name: &str) {
+        let client = match pool.client(name).await {
             Ok(client) => client,
             Err(e) => return report(&format!("MCP server '{name}' failed to start: {e:#}")),
         };
@@ -87,11 +85,14 @@ impl McpSession {
             }
         };
         let instructions = client.instructions().filter(|_| !client.is_closed()).map(str::to_string);
-        let mut catalog = self.catalog.lock().unwrap();
-        if let Some(text) = instructions {
-            catalog.instructions.insert(name.to_string(), text);
-        }
-        catalog.set_server(name, tools);
+        let problems = {
+            let mut catalog = catalog.lock().unwrap();
+            if let Some(text) = instructions {
+                catalog.instructions.entry(name.to_string()).or_insert(text);
+            }
+            catalog.set_server(name, tools)
+        };
+        report_all(problems);
     }
 
     /// List the tools of servers that sent `list_changed` again; a server
@@ -112,8 +113,9 @@ impl McpSession {
         for (name, tools) in relisted.into_iter().flatten() {
             match tools {
                 Ok(tools) => {
-                    // 鎖內只更新這一台並重算名稱，不覆蓋其他伺服器的結果。
-                    self.catalog.lock().unwrap().set_server(&name, tools);
+                    // 鎖內只更新這一台並重算名稱，不覆蓋其他伺服器的結果；列印在釋放鎖之後。
+                    let problems = self.catalog.lock().unwrap().set_server(&name, tools);
+                    report_all(problems);
                     replaced = true;
                 }
                 Err(e) => report(&format!("MCP server '{name}' tools/list failed, keeping its previous tools: {e:#}")),

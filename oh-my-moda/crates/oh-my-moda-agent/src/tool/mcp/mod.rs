@@ -18,6 +18,9 @@ mod naming;
 mod resources;
 mod result_limit;
 mod server_tool;
+mod startup;
+
+pub use startup::StartMode;
 
 pub use resources::{ListMcpResourcesTool, ReadMcpResourceTool};
 pub use server_tool::McpServerTool;
@@ -31,6 +34,7 @@ use oh_my_moda_config::settings::Settings;
 use oh_my_moda_mcp::{McpClientPool, McpTimeouts};
 use serde_json::Value;
 use std::sync::{Arc, Mutex, OnceLock};
+use tokio::task::JoinHandle;
 
 /// The MCP servers of one session and the tools they currently offer.
 pub struct McpSession {
@@ -41,10 +45,11 @@ pub struct McpSession {
     strict: bool,
     /// Whether `--restricted` was passed (enforces `allowedCommands`).
     restricted: bool,
-    /// Longest tool name the model endpoint accepts.
-    name_limit: usize,
-    pool: McpClientPool,
-    catalog: Mutex<Catalog>,
+    pool: Arc<McpClientPool>,
+    /// Shared with the background connection tasks (`startup`).
+    catalog: Arc<Mutex<Catalog>>,
+    /// One background task per server; aborted when the session is dropped.
+    tasks: Mutex<Vec<JoinHandle<()>>>,
     /// The instructions section of the system prompt, fixed once per session.
     instructions: OnceLock<Option<String>>,
 }
@@ -63,10 +68,11 @@ impl McpSession {
         name_limit: usize,
         timeouts: McpTimeouts,
     ) -> Self {
-        let pool = McpClientPool::new(config.clone(), timeouts).with_event_sink(super::mcp_events::session_sink());
-        let catalog = Mutex::new(Catalog::new(name_limit));
+        let pool = Arc::new(McpClientPool::new(config.clone(), timeouts).with_event_sink(super::mcp_events::session_sink()));
+        let catalog = Arc::new(Mutex::new(Catalog::new(name_limit)));
+        let tasks = Mutex::new(Vec::new());
         let instructions = OnceLock::new();
-        Self { settings, config, strict, restricted, name_limit, pool, catalog, instructions }
+        Self { settings, config, strict, restricted, pool, catalog, tasks, instructions }
     }
 
     /// The configured entry of `name`, or why the server is refused.
@@ -123,14 +129,26 @@ impl McpSession {
 
 impl Agent {
     /// Start the session's MCP servers and offer their tools to the model.
-    pub async fn attach_mcp(&mut self, session: McpSession) {
+    pub async fn attach_mcp(&mut self, session: McpSession, mode: StartMode) {
         let session = Arc::new(session);
-        session.discover().await;
+        match mode {
+            StartMode::Background => drop(session.start_all()),
+            StartMode::Foreground { permission_tool } => session.start_and_wait(permission_tool.as_deref()).await,
+        }
         if !self.bare {
             session.publish_instructions();
         }
         session.offer_in(&mut self.tools);
         self.tool_filter.retain(&mut self.tools); // SA-035 P2
         self.mcp = Some(session);
+    }
+}
+
+impl Drop for McpSession {
+    /// Stop the background connection tasks so no server is left starting after the session ends (NFR-319-04).
+    fn drop(&mut self) {
+        for task in self.tasks.get_mut().unwrap().drain(..) {
+            task.abort();
+        }
     }
 }

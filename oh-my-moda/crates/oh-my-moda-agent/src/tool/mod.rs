@@ -36,7 +36,7 @@ pub use glob::GlobTool;
 pub use grep::GrepTool;
 pub use loss::Loss;
 pub use webfetch::WebFetchTool;
-pub use mcp::McpSession;
+pub use mcp::{McpSession, StartMode};
 pub use sendmessage::SendMessageTool;
 pub use skill::SkillTool;
 pub use subagent::{CreateSubagentTool, GetSubagentTool, ListSubagentsTool, TerminateSubagentTool};

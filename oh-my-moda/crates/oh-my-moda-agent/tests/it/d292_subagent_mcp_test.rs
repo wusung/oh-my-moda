@@ -125,7 +125,7 @@ async fn subagent_tool_names(subagent_type: Option<&'static str>, custom_type_to
             )
             .unwrap();
     }
-    agent.attach_mcp(mcp_session().await).await;
+    agent.attach_mcp(mcp_session().await, oh_my_moda_agent::tool::StartMode::Foreground { permission_tool: None }).await;
     let out = agent.run(format!("{MAIN_MARK} go"), None).await.expect("main run");
     assert!(out.contains("MAIN_DONE"), "主回合未續行：{out}");
 

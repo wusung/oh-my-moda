@@ -209,7 +209,8 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         print_agent.system_prompt_append = args.append_system_prompt.clone(); // REQ-202 FR-202-06／AC-202-03：-p 同樣疊加
         // MCP allow-list already resolved once in async_main (D-052: no second resolve／notice).
         let strict_mcp_config = args.strict_mcp_config;
-        crate::tools::register_mcp_tools(&mut print_agent, &*print_settings, &mcp_config, strict_mcp_config, args.restricted).await;
+        let mode = oh_my_moda_agent::tool::StartMode::Foreground { permission_tool: args.permission_prompt_tool.clone() }; // FR-319-18
+        crate::tools::register_mcp_tools(&mut print_agent, &*print_settings, &mcp_config, strict_mcp_config, args.restricted, mode).await;
         // 工具過濾（代理 tools/disallowedTools）須在 MCP 與外掛工具全部登記之後（A.2）。
         if let Some(ref sa) = sa {
             oh_my_moda_agent::subagent::session_agent::apply_to_agent(&mut print_agent, sa);

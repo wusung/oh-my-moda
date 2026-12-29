@@ -300,6 +300,6 @@ async fn global_arguments_child() {
     let model = oh_my_moda_model::anthropic::AnthropicModel::new(url, Some("test-fake-token".into()), "stub".into());
     let mut agent = oh_my_moda_agent::Agent::new(std::sync::Arc::new(model), settings.clone());
     let session = oh_my_moda_agent::tool::McpSession::new(settings, McpConfig::from_str(&mcp).unwrap(), true, false, 128);
-    agent.attach_mcp(session).await;
+    agent.attach_mcp(session, oh_my_moda_agent::tool::StartMode::Foreground { permission_tool: None }).await;
     agent.run("go".into(), Some(json!({"channel": "GLOBALMARK", "text": "ignored"}))).await.unwrap();
 }
