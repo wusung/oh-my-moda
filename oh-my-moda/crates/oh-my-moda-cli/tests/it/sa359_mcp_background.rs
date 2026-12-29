@@ -2,7 +2,7 @@
 //! 伺服器的 `initialize` 延遲或永不回應由 stub 控制；`-p` 的等待上限由 `--mcp-config`（MCP_TIMEOUT）與其他來源（2 秒）決定。
 #![cfg(unix)]
 
-use crate::sa351_support::{mcp_servers, server_env, Sandbox, DONE, TITLE};
+use crate::sa351_support::{server_env, Sandbox, DONE, TITLE};
 use crate::sa359_support::{call, mcp, ommd, Opts, Req, Resp, Stub};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -67,6 +67,8 @@ fn late_server_tools_arrive_on_a_later_request_of_the_same_turn() {
     assert!(bash_result["is_error"] != json!(true), "bash 應成功: {bash_result}");
     let last = out.requests.last().expect("last model request");
     assert!(offers(last, "mcp__late__echo"), "連上後的請求必須含工具: {}", out.all());
+    assert!(!first["system"].to_string().contains("SA359-INSTRUCTIONS"), "{}", first["system"]);
+    assert!(last["system"].to_string().contains("SA359-INSTRUCTIONS"), "同一回合內連上後要有 instructions: {}", last["system"]);
     // 其他來源只等 2 秒，超過時不印（仍在背景連線）。
     assert!(!out.stderr.contains("timed out"), "{}", out.stderr);
     let echo = tool_result(last, "toolu_mcp").expect("mcp tool_result in the last request");
@@ -177,66 +179,78 @@ fn http_slow_initialize_input_not_blocked_and_late_tools_arrive() {
     );
 }
 
-/// AC-319-16：已核准的 `.mcp.json` 伺服器延遲 5 秒（非 `--mcp-config` 來源，最多等 2 秒），
-/// 約 2 秒後送出第一個請求，不含工具；連上後的後續請求才含工具。
-#[test]
-fn approved_project_mcp_sends_first_request_after_two_seconds_without_tools() {
-    let stub = Stub::start(slow_initialize(5));
+/// 以已核准的 `.mcp.json` 伺服器（`initialize` 延遲 `delay` 秒）執行一次 `-p`。
+fn run_approved_project_server(delay: u64) -> (crate::sa359_support::Out, Duration) {
+    let stub = Stub::start(slow_initialize(delay));
     let started = Instant::now();
     let out = ommd(
         &PRINT,
         Opts {
             project_mcp: Some(json!({"approved": {"type": "http", "url": stub.url("/mcp")}})),
-            // .mcp.json 伺服器需使用者核准才會載入；-p 不詢問，須預先核准。
             user_settings: Some(json!({"enabledMcpjsonServers": ["approved"]})),
-            steps: vec![json!({"type": "text", "text": "go"})],
             ..Default::default()
         },
     );
+    let elapsed = started.elapsed();
     assert!(out.ok, "{}", out.all());
-    // 其他來源最多等 2 秒，遠早於 5 秒的連線延遲。
-    assert!(
-        started.elapsed() >= Duration::from_secs(1) && started.elapsed() < Duration::from_secs(6),
-        "第一個請求應約 2 秒後送出：{:?}",
-        started.elapsed()
-    );
-    let first = out.requests.first().expect("first model request");
-    assert!(!offers(first, "mcp__approved__echo"), "第一個請求不得含尚未連上的工具: {}", out.all());
+    assert!(stub.count("initialize") >= 1, "已核准的伺服器應開始連線：{}", out.all());
+    (out, elapsed)
 }
 
-/// AC-319-16：`--permission-prompt-tool` 指向 `.mcp.json` 的伺服器，`initialize` 延遲 4 秒；
-/// `-p` 等到連上，然後以 `--permission-prompt-tool` 核准工具呼叫成功。
+/// AC-319-16：已核准的 `.mcp.json` 伺服器延遲 5 秒，`-p` 約 2 秒後送出第一個請求，不含工具。
+/// 對照組：同一設定、沒有延遲 → 第一個請求就含工具。
 #[test]
-fn permission_prompt_tool_approved_after_four_seconds() {
-    let stub = Stub::start(slow_initialize(4));
+fn approved_project_server_is_waited_for_two_seconds() {
+    let (slow, elapsed) = run_approved_project_server(5);
+    assert!(elapsed >= Duration::from_millis(1800) && elapsed < Duration::from_secs(5), "{elapsed:?}");
+    let first = slow.requests.first().expect("first model request");
+    assert!(!offers(first, "mcp__approved__echo"), "第一個請求不得含尚未連上的工具: {}", slow.all());
+
+    let (quick, _) = run_approved_project_server(0);
+    let first = quick.requests.first().expect("first model request");
+    assert!(offers(first, "mcp__approved__echo"), "對照組的第一個請求應含工具: {}", quick.all());
+}
+
+/// 以 `.mcp.json` 的伺服器（延遲 4 秒）執行需要核准的 `touch`；回傳檔案是否建立、核准工具被呼叫的次數與時間。
+fn run_with_slow_approver(prompt_tool: Option<&str>) -> (bool, usize, Duration, String) {
+    let stub = Stub::start(|req: &Req| match req.rpc_method().as_str() {
+        "initialize" => {
+            std::thread::sleep(Duration::from_secs(4));
+            mcp(req)
+        }
+        "tools/call" => {
+            let answer = json!({"behavior": "allow", "updatedInput": {"command": "touch approved.txt"}}).to_string();
+            Resp::json(json!({"jsonrpc": "2.0", "id": req.rpc()["id"], "result": {
+                "content": [{"type": "text", "text": answer}], "isError": false
+            }}))
+        }
+        _ => mcp(req),
+    });
     let started = Instant::now();
     let out = ommd(
-        &PRINT,
+        &["-p", "go"],
         Opts {
-            mcp_config: Some(json!({"prompt": {"type": "http", "url": stub.url("/mcp")}})),
-            permission_prompt_tool: Some("mcp__prompt__echo".to_string()),
-            steps: vec![call("mcp__prompt__echo", json!({"text": "hi"}))],
+            project_mcp: Some(json!({"gate": {"type": "http", "url": stub.url("/mcp")}})),
+            user_settings: Some(json!({"enabledMcpjsonServers": ["gate"]})),
+            permission_prompt_tool: prompt_tool.map(str::to_string),
+            steps: vec![call("bash", json!({"command": "touch approved.txt"}))],
             ..Default::default()
         },
     );
-    assert!(out.ok, "{}", out.all());
-    // --mcp-config 來源：--permission-prompt-tool 所在伺服器比照 --mcp-config，等到連上（4 秒）。
-    assert!(started.elapsed() >= Duration::from_secs(4), "應等到連上：{:?}", started.elapsed());
-    // 最後一個請求含該工具，且呼叫成功（核准成功）。
-    let last = out.requests.last().expect("last model request");
-    assert!(
-        offers(last, "mcp__prompt__echo"),
-        "連上後的請求應含工具: {}",
-        out.all()
-    );
-    let result = out
-        .requests
-        .iter()
-        .rev()
-        .find_map(|r| tool_result(r, "toolu_1"))
-        .expect("echo tool_result");
-    assert!(result["is_error"] != json!(true), "核准後 echo 應成功: {result}");
-    assert!(result.to_string().contains("hi"), "echo 應回 hi: {result}");
+    let created = out._dir.path().join("proj/approved.txt").exists();
+    (created, stub.count("tools/call"), started.elapsed(), out.all())
+}
+
+/// AC-319-16：`--permission-prompt-tool` 所在的 `.mcp.json` 伺服器延遲 4 秒，超過其他來源的 2 秒上限，
+/// `-p` 仍等到連上，由該工具核准後命令執行。對照組：沒有這個旗標 → 不執行，也不呼叫該工具。
+#[test]
+fn slow_permission_prompt_tool_server_is_waited_for_and_approves() {
+    let (created, calls, elapsed, text) = run_with_slow_approver(Some("mcp__gate__echo"));
+    assert!(elapsed >= Duration::from_secs(4), "應等到伺服器連上：{elapsed:?} {text}");
+    assert_eq!((created, calls), (true, 1), "核准後命令應執行：{text}");
+
+    let (created, calls, _, text) = run_with_slow_approver(None);
+    assert_eq!((created, calls), (false, 0), "沒有核准工具時不得執行：{text}");
 }
 
 /// 沒有 MCP 伺服器時，請求不含任何 MCP 內容：沒有 MCP 工具、系統提示不含佔位符，
