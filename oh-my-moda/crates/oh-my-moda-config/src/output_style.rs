@@ -150,9 +150,12 @@ impl OutputStyleSet {
     }
 
     /// 載入所有風格（內建 + 自訂）。自訂風格若與內建同名，以後載入的覆蓋
-    /// 較早的；專案巢狀中最接近 cwd 的優先。
+    /// 較早的；專案巢狀中最接近 cwd 的優先。safe mode 只有內建風格（REQ-051 D7）。
     pub fn load_output_styles(cwd: &Path, plugin_dirs: &[PathBuf]) -> OutputStyleSet {
         let mut set = OutputStyleSet::builtin_only();
+        if crate::safe_mode::active() {
+            return set;
+        }
         // 載入順序：使用者、專案巢狀、managed、plugin。同名以後載入的覆蓋較早的。
         for style in load_user_dir() {
             set.insert(style);

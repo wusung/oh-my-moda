@@ -695,8 +695,8 @@ impl Agent {
         loop_.expand_mentions = expand_mentions;
         let result = self.with_output_context(crate::tool_render::turn(self.render_tool_events, loop_.run(last, arguments))).await;
         // SA-046: auto-capture key decisions from this run into the project memory.
-        // Failures here must never fail the run itself.
-        {
+        // Failures here must never fail the run itself. Safe mode turns it off (REQ-051 D10).
+        if !oh_my_moda_config::safe_mode::active() {
             let conversation = format!(
                 "{}\n\n---\nFinal result:\n{}",
                 said,

@@ -16,6 +16,8 @@
 //! never contains the file content, and loading continues with the
 //! remaining layers.
 //!
+//! Safe mode loads no layer (REQ-051 D1); the skipped paths go to the debug log.
+//!
 //! Each loaded layer is wrapped in a marker pair (FR-008-08):
 //!   `<!-- <tag>: <absolute path> -->` ... `<!-- /<tag> -->`
 //! where `<tag>` is `user AGENTS.md` / `project AGENTS.md` /
@@ -123,6 +125,10 @@ fn load_layers(layers: Vec<ClaudeMdLayer>) -> ClaudeMdInjection {
     let mut warnings = Vec::new();
     for layer in layers {
         if !oh_my_moda_config::link_registry::exists(&layer.path) {
+            continue;
+        }
+        if oh_my_moda_config::safe_mode::active() {
+            oh_my_moda_config::debug::log("safe-mode", format!("skipped {}: {}", layer.tag, layer.path.display()));
             continue;
         }
         match oh_my_moda_config::link_registry::read_to_string(&layer.path) {
