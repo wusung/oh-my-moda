@@ -6,6 +6,7 @@
 //! 單一檔案有問題只略過該檔（FR-332-03），不影響其他代理。
 
 use crate::skill_catalog::project_dirs;
+use oh_my_moda_config::printable::is_unprintable;
 use crate::subagent::AgentType;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -111,32 +112,64 @@ fn roots(dirs: &AgentDirs) -> Vec<(Layer, PathBuf)> {
 fn load_root(root: &Path, out: &mut Loaded) -> BTreeMap<String, (PathBuf, AgentType)> {
     let mut local: BTreeMap<String, (PathBuf, AgentType)> = BTreeMap::new();
     let mut warned: HashSet<String> = HashSet::new();
-    for path in scan::collect(root) {
+    let found = scan::collect(root);
+    if found.truncated {
+        out.warnings.push(clean(&format!(
+            "warning: {} 的項目超過 {} 個，停止掃描，之後的代理檔未載入",
+            root.display(),
+            scan::MAX_ENTRIES
+        )));
+    }
+    for path in found.files {
         let text = match scan::read_capped(&path) {
             Ok(text) => text,
             Err(reason) => {
-                out.skipped.push(Skipped { path, reason });
+                out.skipped.push(Skipped { path, reason: clean(&reason) });
                 continue;
             }
         };
         match parse::parse_file(&path, &text) {
             parse::Outcome::Agent { agent, warnings } => {
-                out.warnings.extend(warnings);
+                out.warnings.extend(warnings.iter().map(|w| clean(w)));
                 let name = agent.name.clone();
                 if let Some((prev, _)) = local.insert(name.clone(), (path.clone(), agent)) {
                     if warned.insert(name.clone()) {
-                        out.warnings.push(format!(
+                        out.warnings.push(clean(&format!(
                             "warning: 代理 '{name}' 在 {} 有多個同名檔案，採用 {}（依路徑排序最後者），忽略 {}",
                             root.display(),
                             path.display(),
                             prev.display()
-                        ));
+                        )));
                     }
                 }
             }
             parse::Outcome::Silent => {}
-            parse::Outcome::Skipped(reason) => out.skipped.push(Skipped { path, reason }),
+            parse::Outcome::Skipped(reason) => {
+                out.skipped.push(Skipped { path, reason: clean(&reason) })
+            }
         }
     }
     local
+}
+
+/// 所有會印到終端機或寫入 `doctor` 的文字都經過這裡：換行與 Tab 換成空白，
+/// 其他不可印字元（ESC、雙向控制等）移除，連續空白合併，前後修剪。
+pub fn clean(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut pending_space = false;
+    for c in text.chars() {
+        if matches!(c, ' ' | '\n' | '\t') {
+            pending_space = true;
+            continue;
+        }
+        if is_unprintable(c) {
+            continue;
+        }
+        if pending_space && !out.is_empty() {
+            out.push(' ');
+        }
+        pending_space = false;
+        out.push(c);
+    }
+    out
 }

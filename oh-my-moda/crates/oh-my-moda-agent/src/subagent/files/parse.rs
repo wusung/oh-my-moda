@@ -3,6 +3,7 @@
 //! 欄位規則只有一份：本檔負責「檔案格式」與「1a 尚未支援欄位的忽略與警告」，
 //! 型別與值域檢查一律經 `definitions::definition_to_agent`。
 
+use super::clean;
 use crate::subagent::definitions::definition_to_agent;
 use crate::subagent::AgentType;
 use oh_my_moda_config::printable::is_unprintable;
@@ -65,7 +66,7 @@ pub(super) fn parse_file(path: &Path, raw: &str) -> Outcome {
         return Outcome::Skipped(reason);
     }
     let description = match front.get("description") {
-        Some(Value::String(s)) if !s.trim().is_empty() => strip_unprintable(s),
+        Some(Value::String(s)) if !s.trim().is_empty() => clean(s),
         _ => return Outcome::Skipped("缺少 description".to_string()),
     };
 
@@ -148,11 +149,6 @@ fn check_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// 送進模型與終端機的說明文字：移除不可印字元（含換行、Tab）。
-fn strip_unprintable(text: &str) -> String {
-    text.chars().filter(|c| !is_unprintable(*c)).collect()
-}
-
 /// `tools`／`disallowedTools`：字串以 `split_tool_list` 拆成清單；陣列去掉空白項目。
 /// 其餘型別原樣保留，交給驗證回報型別錯誤。
 fn names_value(v: &Value) -> Value {
@@ -191,9 +187,9 @@ fn unsupported_warning(path: &Path, front: &Map<String, Value>) -> Option<String
     if parts.is_empty() {
         return None;
     }
-    Some(format!(
+    Some(clean(&format!(
         "warning: 代理檔 {} 的欄位目前不會生效：{}",
         path.display(),
         parts.join("、")
-    ))
+    )))
 }

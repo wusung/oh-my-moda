@@ -218,7 +218,7 @@ fn parse_warns_once_for_unsupported_fields_and_names_hooks_as_not_run() {
 fn parse_strips_control_characters_from_description() {
     let text = "---\nname: c\ndescription: \"a\\u001b[31mb\\nc\"\n---\nx";
     let (agent, _) = parse_ok(text);
-    assert_eq!(agent.description, "a[31mbc");
+    assert_eq!(agent.description, "a[31mb c");
 }
 
 #[test]
@@ -409,4 +409,77 @@ fn parse_stores_effort_and_max_turns_and_warns_they_are_not_applied() {
 fn parse_no_warning_without_unsupported_fields() {
     let (_, warnings) = parse_ok(&agent_text("plain", "d"));
     assert!(warnings.is_empty());
+}
+
+#[test]
+fn parse_multiline_description_becomes_single_spaced_line() {
+    let text = "---\nname: ml\ndescription: |\n  第一行\n  第二行\n---\nx";
+    let (agent, _) = parse_ok(text);
+    assert_eq!(agent.description, "第一行 第二行");
+    let english = "---\nname: ml2\ndescription: \"first\\nsecond\\tthird\"\n---\nx";
+    assert_eq!(parse_ok(english).0.description, "first second third");
+}
+
+#[test]
+fn legacy_array_format_with_integer_effort_still_loads() {
+    let json = r#"[{"name":"old","description":"d","prompt":"p","effort":5}]"#;
+    match crate::subagent::definitions::load_agents(json, false, false) {
+        crate::subagent::definitions::AgentsLoad::Deprecated(defs) => {
+            assert_eq!(defs.len(), 1);
+            assert_eq!(defs[0].name, "old");
+        }
+        _ => panic!("舊格式含整數 effort 應仍可載入"),
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn symlink_to_ancestor_is_not_entered_but_sibling_link_is() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = root.path().join("repo");
+    let agents = repo.join(".claude/agents");
+    fs::create_dir_all(repo.join(".git")).unwrap();
+    write(&repo.join(".claude/agents/upper.md"), &agent_text("upper", "must-not-load"));
+    write(&root.path().join("other/o.md"), &agent_text("other", "linked-ok"));
+    write(&agents.join("own.md"), &agent_text("own", "own"));
+    std::os::unix::fs::symlink(&repo, agents.join("up")).unwrap();
+    std::os::unix::fs::symlink(root.path().join("other"), agents.join("side")).unwrap();
+    let loaded = load(&dirs(&repo));
+    let names: Vec<&str> = loaded.winners.iter().map(|w| w.agent.name.as_str()).collect();
+    assert!(!names.contains(&"upper"), "上層連結不得進入：{names:?}");
+    assert!(names.contains(&"other"), "同層外部連結仍要載入（對照）：{names:?}");
+    assert!(names.contains(&"own"));
+}
+
+#[test]
+fn scan_entry_budget_stops_and_reports_truncation() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("agents");
+    for i in 0..5 {
+        write(&root.join(format!("f{i}.md")), "x");
+    }
+    let small = super::scan::collect_limited(&root, 3);
+    assert!(small.truncated, "超過上限必須回報");
+    let large = super::scan::collect_limited(&root, 5);
+    assert!(!large.truncated, "剛好等於上限不算截斷");
+    assert_eq!(large.files.len(), 5);
+}
+
+#[test]
+fn control_characters_in_file_names_never_reach_warnings() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = root.path().join("repo");
+    let agents = repo.join(".claude/agents");
+    fs::create_dir_all(repo.join(".git")).unwrap();
+    let evil = format!("e\u{1b}]0;evil\u{7}.md");
+    let text = "---\nname: ev\ndescription: d\nhooks: x\n---\nx";
+    write(&agents.join(&evil), text);
+    write(&agents.join("dup.md"), &agent_text("dup2", "a"));
+    write(&agents.join("dup2.md"), &agent_text("dup2", "b"));
+    let loaded = load(&dirs(&repo));
+    assert_eq!(loaded.warnings.len(), 2, "{:?}", loaded.warnings);
+    for w in &loaded.warnings {
+        assert!(!w.contains('\u{1b}') && !w.contains('\u{7}'), "控制碼外洩：{w:?}");
+    }
+    assert!(loaded.warnings.iter().any(|w| w.contains("e]0;evil.md")), "{:?}", loaded.warnings);
 }

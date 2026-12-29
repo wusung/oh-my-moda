@@ -59,10 +59,11 @@ pub struct AgentType {
     #[serde(default)]
     pub disallowed_tools: Option<Vec<String>>,
     /// 代理檔（REQ-332）與 `--agents` 的 `effort`：解析驗證後保存，目前不套用到模型請求（AC-332-06 未達）。
-    #[serde(default)]
+    /// `serde(skip)`：舊格式（陣列）以 serde 反序列化時忽略此欄，避免 `"effort": 5` 之類的值讓載入失敗。
+    #[serde(skip)]
     pub effort: Option<String>,
     /// 代理檔與 `--agents` 的 `maxTurns`：解析驗證後保存，目前不套用（每代理上限尚未實作）。
-    #[serde(default)]
+    #[serde(skip)]
     pub max_turns: Option<u32>,
     /// 內建代理標記（不參與反序列化）。內建代理作為主會話時只限制工具，
     /// 不改系統提示與模型；以 `--agents` 覆寫同名內建代理時標記為否。
