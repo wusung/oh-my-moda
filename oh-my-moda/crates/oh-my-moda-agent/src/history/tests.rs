@@ -51,18 +51,12 @@ fn budget_env_resolution() {
         std::env::set_var("OMMD_HISTORY_BUDGET", "0");
         assert_eq!(resolve_history_budget(), u64::MAX);
         std::env::set_var("OMMD_HISTORY_BUDGET", "not-a-number");
-        assert_eq!(resolve_history_budget(), default_history_budget());
+        assert_eq!(resolve_history_budget(), u64::MAX);
         std::env::set_var("OMMD_HISTORY_BUDGET", "1234");
         assert_eq!(resolve_history_budget(), 1234);
         std::env::remove_var("OMMD_HISTORY_BUDGET");
     }
-    assert_eq!(resolve_history_budget(), default_history_budget());
-}
-
-#[test]
-fn default_budget_is_min_half_context_and_32k() {
-    assert_eq!(default_history_budget(), 32_000);
-    assert_eq!(DEFAULT_CONTEXT_WINDOW / 2, 64_000);
+    assert_eq!(resolve_history_budget(), u64::MAX);
 }
 
 #[test]

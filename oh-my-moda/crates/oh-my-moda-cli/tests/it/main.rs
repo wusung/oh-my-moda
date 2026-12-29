@@ -308,6 +308,7 @@ mod sa341_http_hook;
 mod sa347_autocompact;
 mod sa347_compact;
 mod sa347_compact_interactive;
+mod sa347_history_budget;
 mod sa348_ask;
 mod sa348_install;
 mod sa348_interrupt;

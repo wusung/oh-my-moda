@@ -6,9 +6,11 @@
 //! Injection (REQ-010 / FR-010-07):
 //! - On resume, the stored entries are rebuilt into `Generation` values and
 //!   inserted between the system prompt and the current user input.
-//! - The token budget defaults to `min(context_window * 50%, 32_000)` and can be
-//!   overridden with the `OMMD_HISTORY_BUDGET` environment variable (integer,
-//!   `0` = unlimited). Parse failures fall back to the default with a warning.
+//! - The history budget is controlled by `OMMD_HISTORY_BUDGET` (legacy
+//!   `OMD_HISTORY_BUDGET` honored with a warning): unset / empty / invalid /
+//!   `0` means unlimited (`u64::MAX`); a positive integer is the cap. Invalid
+//!   values still print a stderr warning saying history is unlimited
+//!   ("不限制歷史"). (REQ-310 批次 2b：取消 32,000 token 歷史預算。)
 //! - When the budget is exceeded, the *oldest* whole message groups (turns) are
 //!   dropped first, keeping tool_use/tool_result pairs intact (FR-010-09). A
 //!   truncation marker is inserted (as a system-role generation) afterwards.
@@ -38,15 +40,6 @@ pub mod session_record;
 /// `format_messages_for_openai` can route it to the system channel
 /// (NFR-010-06: the marker is not disguised as a user/assistant message).
 pub const TRUNCATION_MARKER_PREFIX: &str = "\u{0}ommd:history-truncated\u{0} ";
-
-/// Assumed context window in tokens when no model-specific value is known.
-pub const DEFAULT_CONTEXT_WINDOW: u64 = 128_000;
-/// Default history budget: `min(DEFAULT_CONTEXT_WINDOW * 50%, 32_000)` = 32_000.
-pub const DEFAULT_HISTORY_BUDGET: u64 = 32_000;
-
-pub fn default_history_budget() -> u64 {
-    DEFAULT_HISTORY_BUDGET
-}
 
 /// A single recorded conversation entry, in transcript order.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -251,31 +244,29 @@ pub fn truncate_to_budget_pinned(entries: &[HistoryEntry], pinned: usize, budget
 /// Resolve the injection budget from the environment.
 ///
 /// `OMMD_HISTORY_BUDGET` (legacy `OMD_HISTORY_BUDGET` honored with a warning):
-/// - unset / empty → default (`min(context_window * 50%, 32_000)` = 32_000)
-/// - `0` → unlimited (u64::MAX)
+/// - unset / empty / `0` → unlimited (u64::MAX)
 /// - integer → that value
-/// - anything else → default + stderr warning
+/// - anything else → unlimited + stderr warning ("不限制歷史")
 pub fn resolve_history_budget() -> u64 {
     match oh_my_moda_config::env::lookup_env("OMMD_HISTORY_BUDGET") {
         Some(raw) => {
             let trimmed = raw.trim();
             if trimmed.is_empty() {
-                return default_history_budget();
+                return u64::MAX;
             }
             match trimmed.parse::<u64>() {
                 Ok(0) => u64::MAX,
                 Ok(n) => n,
                 Err(_) => {
                     eprintln!(
-                        "ommd: OMMD_HISTORY_BUDGET='{}' is not a valid integer; using default ({} tokens)",
-                        raw,
-                        default_history_budget()
+                        "ommd: OMMD_HISTORY_BUDGET='{}' 不是有效的整數；不限制歷史",
+                        raw
                     );
-                    default_history_budget()
+                    u64::MAX
                 }
             }
         }
-        None => default_history_budget(),
+        None => u64::MAX,
     }
 }
 
