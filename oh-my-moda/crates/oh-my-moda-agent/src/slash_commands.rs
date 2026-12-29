@@ -189,10 +189,7 @@ impl SkillManager {
                 // Just show the config
                 Ok(Some(format!("{:#?}", agent.settings)))
             }
-            "/context" => match &agent.history_recorder {
-                Some(rec) => Ok(Some(crate::context_command::context_output(rec.snapshot(), parts.get(1) == Some(&"all")))),
-                None => crate::context_command::handle_context_command(parts.get(1) == Some(&"all")).await,
-            },
+            "/context" => Ok(Some(crate::context_command::agent_context_output(agent, parts.get(1) == Some(&"all")))),
             "/keybindings" => Ok(Some(oh_my_moda_config::settings::keybindings::keybindings_command_output())),
             "/login" => Ok(Some(login::handle(&parts))),
             "/mcp" => Ok(Some(mcp::handle(agent))),

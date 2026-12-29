@@ -21,6 +21,11 @@ use std::future::Future;
 /// 上下文超限時摘要請求的最大次數（含第一次，裁決 5）。
 pub const MAX_SUMMARY_REQUESTS: usize = 3;
 
+/// `DISABLE_COMPACT` 是否停用 `/compact`（FR-310-10）。
+pub fn disabled() -> bool {
+    oh_my_moda_config::env::lookup_env("DISABLE_COMPACT").is_some_and(|v| crate::unchecked_action::is_truthy(Some(&v)))
+}
+
 /// 壓縮結果（摘要與用量）；寫入紀錄由呼叫端完成。
 #[derive(Debug, Clone, PartialEq)]
 pub struct Summary {
