@@ -36,3 +36,9 @@
 - 本單：`/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-e3420b7ef-triage.md`
 - SA-077 swe 交接單：由 `swe-fix-start.sh SA-077 --rel` 自動建立於 `handoff/`
 - SA-272 swe 交接單：由 `swe-fix-start.sh SA-272 --rel` 自動建立於 `handoff/`
+
+### lead 裁決：SA-077、SA-272 都是腳本誤判，不派 rel-swe（2026-12-30）
+
+- **SA-077 AC-020-02：** `ommd -p "test"` 已結束、rc=0。「Ready for commands」是真實模型回覆的內容，不是互動畫面（regress-e3420b7ef.md 第 1486 行）。
+- **SA-272 AC-266-02：** 原始畫面（沙盒 20261229-212422 的 `.qa-SA-272/ask.raw`）是 `No such tool available: mcp__github__create_pull_request`。互動模式在背景啟動 MCP（FR-319-18），腳本太早送出問題，工具還沒載入。`calls.log` 是空的，ask 規則沒有被繞過。
+- **處置：** 不改產品程式。D-322、D-323 改為腳本問題並交 qa：`/home/ubuntu/Workspace/oh-my-moda/handoff/QA-FIX-SA-077-SA-272-qa.md`。worktree `REGRESS-e3420b7ef-sa077`、`REGRESS-e3420b7ef-sa272` 不再使用，由建立者清理。
