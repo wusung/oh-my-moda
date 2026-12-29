@@ -404,11 +404,7 @@ fn merge_candidates(
                 warnings.extend(tools_key_warning(&layer, &path, &obj)); // REQ-016 OQ-5
                 let obj = super::sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj));
                 let mut obj = super::worktree::normalize_keys(obj); // D-152
-                if sandbox_locked && guard.is_project_file(&layer, &path) {
-                    sandbox::strip_locked_project(&mut obj); // FR-073-09：合併前移除專案層放寬，此時仍知道來源層
-                }
-                sandbox::strip_policy_allowlist(&mut obj, guard.is_project_file(&layer, &path), (strict_allowlist, managed_domains_only)); // SA-336
-                sandbox::strip_project_preset(&mut obj, guard.is_project_file(&layer, &path)); // SA-340
+                sandbox::strip_project_sandbox(&mut obj, guard.is_project_file(&layer, &path), sandbox_locked, (strict_allowlist, managed_domains_only));
                 obj
             }
             LayerFile::Broken(e) => {

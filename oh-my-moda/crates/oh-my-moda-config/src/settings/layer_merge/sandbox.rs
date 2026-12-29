@@ -88,6 +88,16 @@ pub(super) fn strip_project_preset(obj: &mut Map<String, Value>, is_project: boo
     }
 }
 
+/// 專案層在合併前的沙箱處理，順序固定：鎖定時移除放寬項目（FR-073-09，此時仍知道來源層）、
+/// 移除不得作用的允許清單（SA-336）、移除專案層的 `credentials.preset`（SA-340）。`obj` 須已 [`normalize_keys`]。
+pub(super) fn strip_project_sandbox(obj: &mut Map<String, Value>, is_project: bool, locked: bool, allowlist: (bool, bool)) {
+    if locked && is_project {
+        strip_locked_project(obj);
+    }
+    strip_policy_allowlist(obj, is_project, allowlist);
+    strip_project_preset(obj, is_project);
+}
+
 /// 允許清單的生效旗標（SA-336，FR-073-03）：`(strictAllowlist, allowManagedDomainsOnly)`。
 /// `strictAllowlist` 只採用 managed、使用者層與 `--settings`（任一為 true 即生效）；
 /// `allowManagedDomainsOnly` 只採用 managed。專案層的同名鍵不進入。`candidates` 為高→低。
