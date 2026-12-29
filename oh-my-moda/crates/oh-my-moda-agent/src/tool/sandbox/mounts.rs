@@ -157,7 +157,7 @@ impl Mounts {
         let mark = if first == path { self.marks.iter().find(|(p, _)| *p == path).map_or(Mark::Json, |(_, mark)| *mark) } else { Mark::Dir };
         let placeholder = match first.symlink_metadata() {
             Ok(meta) if meta.is_file() => Placeholder::join(&first)?,
-            Ok(meta) if meta.is_dir() => Placeholder::join_dir(&first, mark == Mark::GitDir)?,
+            Ok(meta) if meta.is_dir() => Placeholder::join_dir(&first)?,
             Ok(_) => None,
             Err(e) if e.kind() == ErrorKind::NotFound => match Placeholder::create(&first, mark) {
                 Ok(placeholder) => Some(placeholder),

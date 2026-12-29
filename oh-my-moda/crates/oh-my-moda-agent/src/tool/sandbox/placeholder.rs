@@ -3,7 +3,7 @@
 //! 刪除主機上的檔案或目錄會讓其他沙箱在該處的掛載失效，所以每個持有者都取共享鎖（檔案與目錄皆然），
 //! 能取得獨佔鎖的最後一個才刪除；同時執行的多個 ommd 也適用。
 //! 檔案的內容是合法的空設定（JSON 與 YAML 皆是），或 git 能忽略的內容；異常結束而留下時，下一個沙箱命令會認出它並清除。
-//! 目錄只有建立者（與 `GitDir` 的加入者）會在最後離開時刪除，其餘加入者只持鎖：寧可留下空目錄，也不刪別人的目錄。
+//! 目錄只有建立者會在最後離開時刪除；加入者（不論種類、不論是不是使用者自己的空目錄）只持鎖，永不刪除：寧可留下空目錄，也不刪別人的目錄。
 
 use super::mount_check::open_real;
 use std::fs::File;
@@ -21,7 +21,7 @@ pub(super) enum Mark {
     GitComment,
     /// git 的 `commondir`：`.` 加換行，git 會去掉結尾換行。沙箱內自身唯讀。
     GitCommonDir,
-    /// git 的目錄（`hooks`、`worktrees`、`modules`）：空目錄。最後離開者可刪（對 git 沒有影響）。
+    /// git 的目錄（`hooks`、`worktrees`、`modules`）：空目錄。建立者在最後離開時刪除；加入者（含使用者自己的空目錄）永不刪除。
     GitDir,
     /// 其他目錄（上層目錄）：只有建立者在最後離開時刪除。
     Dir,
@@ -155,8 +155,8 @@ impl Placeholder {
     }
 
     /// `path` 是空目錄時一起持有（任何沙箱建立的或使用者自己的）。有東西、不是目錄、不存在時回 `None`。
-    /// `removable` 為 `false` 時只持鎖，最後離開也不刪（使用者自己的目錄，或非 `GitDir` 的他人建立的目錄）。
-    pub fn join_dir(path: &Path, removable: bool) -> io::Result<Option<Self>> {
+    /// 加入者只持鎖，最後離開也不刪：無法分辨空目錄是誰建的，就不可以刪（SA-353 更正）。
+    pub fn join_dir(path: &Path) -> io::Result<Option<Self>> {
         let (anchored, path) = anchor(path)?;
         if empty_dir(&path) != Some(true) {
             return Ok(None);
@@ -167,7 +167,7 @@ impl Placeholder {
         if !same_node(&lock, &path) || empty_dir(&path) != Some(true) {
             return Err(ErrorKind::Interrupted.into());
         }
-        Ok(Some(Self { path, _parent: anchored, lock, is_dir: true, removable }))
+        Ok(Some(Self { path, _parent: anchored, lock, is_dir: true, removable: false }))
     }
 
     pub fn is_dir(&self) -> bool {

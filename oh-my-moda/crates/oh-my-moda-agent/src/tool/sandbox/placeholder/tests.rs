@@ -61,18 +61,30 @@ fn leftovers_are_adopted() {
     assert!(!path.exists());
 }
 
-/// SA-353 點 3：目錄佔位與檔案一樣，兩個持有者時最後離開的才刪除；`Dir` 只有建立者刪除。
+/// SA-353 點 3：目錄佔位只有建立者在最後離開時刪除，`GitDir` 與 `Dir` 相同；加入者不論先後都不刪。
+/// 反向驗證：若加入者可刪（舊的 `join_dir(path, removable)` 以 `GitDir` 傳 `true`），建立者先離開後的第二段斷言失敗。
 #[test]
 fn directory_placeholders_survive_while_another_holder_remains() {
-    for (mark, removable, gone) in [(Mark::GitDir, true, true), (Mark::Dir, false, false)] {
+    for mark in [Mark::GitDir, Mark::Dir] {
+        // 建立者先離開：加入者仍持有，目錄留下；加入者離開也不刪。
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("modules");
         let creator = Placeholder::create(&path, mark).unwrap();
-        let joiner = Placeholder::join_dir(&path, removable).unwrap().expect("空目錄可加入");
+        let joiner = Placeholder::join_dir(&path).unwrap().expect("空目錄可加入");
         creator.release();
         assert!(path.is_dir(), "{mark:?}：加入者仍持有，目錄不得消失");
         joiner.release();
-        assert_eq!(!path.exists(), gone, "{mark:?}");
+        assert!(path.is_dir(), "{mark:?}：加入者不刪除，目錄留下");
+
+        // 加入者先離開，建立者最後離開：刪除。
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("modules");
+        let creator = Placeholder::create(&path, mark).unwrap();
+        let joiner = Placeholder::join_dir(&path).unwrap().expect("空目錄可加入");
+        joiner.release();
+        assert!(path.is_dir(), "{mark:?}：建立者仍持有，目錄不得消失");
+        creator.release();
+        assert!(!path.exists(), "{mark:?}：建立者最後離開，目錄刪除");
     }
 }
 
@@ -83,19 +95,22 @@ fn non_empty_directories_are_not_joined() {
     let path = dir.path().join("hooks");
     std::fs::create_dir(&path).unwrap();
     std::fs::write(path.join("post-commit"), "").unwrap();
-    assert!(Placeholder::join_dir(&path, true).unwrap().is_none());
+    assert!(Placeholder::join_dir(&path).unwrap().is_none());
     assert!(path.join("post-commit").exists());
 }
 
-/// 使用者自己的空目錄：加入只持鎖，最後離開也不刪。
+/// SA-353 點 3：使用者自己的空目錄（`hooks`、`worktrees`、`modules`）：加入只持鎖，最後離開也不刪。
+/// 反向驗證：若加入者可刪，三個名稱中的目錄會在 `release` 後消失，本測試失敗。
 #[test]
 fn a_users_empty_directory_is_never_removed() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("worktrees");
-    std::fs::create_dir(&path).unwrap();
-    let joiner = Placeholder::join_dir(&path, false).unwrap().expect("空目錄可加入");
-    joiner.release();
-    assert!(path.is_dir());
+    for name in ["hooks", "worktrees", "modules"] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(name);
+        std::fs::create_dir(&path).unwrap();
+        let joiner = Placeholder::join_dir(&path).unwrap().expect("空目錄可加入");
+        joiner.release();
+        assert!(path.is_dir(), "{name}：使用者的空目錄不得被刪除");
+    }
 }
 
 /// 上層目錄被換成連結：不在連結的目標建立，之後也不刪除別處的檔案。

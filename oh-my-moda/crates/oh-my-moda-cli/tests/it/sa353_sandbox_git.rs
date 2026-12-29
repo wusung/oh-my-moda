@@ -336,3 +336,31 @@ fn sa353_git_config_refusal_says_to_run_outside_the_sandbox() {
     let (text, _) = run.result(0);
     assert!(text.contains("在沙箱外執行") && text.contains(".git/config"), "{text}");
 }
+
+/// SA-353 點 4：使用者自己的空 `hooks`、`worktrees`、`modules` 在沙箱命令結束後仍在（佔位只清除自己建立的）。
+/// 對照組：`.git` 內原本沒有這三個目錄時，命令結束後也不留下（佔位有清除）。
+/// 反向驗證：若加入空目錄時允許刪除（`mounts.rs` 傳 `mark == GitDir`），命令結束後使用者的目錄消失，本測試失敗。
+#[test]
+fn sa353_users_empty_git_dirs_are_kept() {
+    require_bwrap!("sa353_users_empty_git_dirs_are_kept");
+    const DIRS: [&str; 3] = ["hooks", "worktrees", "modules"];
+    let env = enabled();
+    let work = env.at("work");
+    make_gitdir(&work.join(".git"));
+    for name in DIRS {
+        std::fs::create_dir(work.join(".git").join(name)).unwrap();
+    }
+    let run = run_scripts(&env, &["echo x > ok.txt"]);
+    assert_ok(&run, 0);
+    for name in DIRS {
+        assert!(work.join(".git").join(name).is_dir(), ".git/{name} 是使用者的空目錄，不得被刪除");
+    }
+
+    let control = enabled();
+    make_gitdir(&control.at("work/.git"));
+    let run = run_scripts(&control, &["echo x > ok.txt"]);
+    assert_ok(&run, 0);
+    for name in DIRS {
+        assert!(!control.at(&format!("work/.git/{name}")).exists(), "對照組：佔位結束後 .git/{name} 應被清除");
+    }
+}
