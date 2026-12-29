@@ -30,3 +30,28 @@
 **建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-136` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+### lead 判定：PR #973 第五次 CI（run 52511306775，head `3ac92d8bc`，2026-12-29）
+
+6450 項中只有 `d184_approval_prompt::ac14_subagent_shows_every_parameter` 失敗，與本單的程式無關，**不要改產品碼**。
+
+- **原因：** 互動模式依規格（REQ-319 FR-319-18）在背景連 MCP，共用測試工具 `d184_support` 的 `turn()` 沒等伺服器連上就送出訊息，子代理因此偶爾沒有 MCP 工具。同一測試在 PR #975、#976、#977 的 CI 都通過。
+- **修法：** `turn()` 送出訊息前，等伺服器收到 `tools/list`。使用它的測試都會載入這個伺服器。
+
+接手者依序用 Bash 執行（lead 已寫好，語法與 module_lint 已在副本檢查，測試尚未執行）：
+
+1. `cd /home/ubuntu/Workspace/oh-my-moda-wt/D-136-swe-20262613 && git merge --no-edit main && python3 -I /tmp/lead-136/fix_mcp_wait.py "$PWD"`，須印出 `D136-MCP-WAIT OK`。
+2. `git add oh-my-moda/crates/oh-my-moda-cli/tests/it/d184_support/mod.rs && git commit -m 'D-136: 互動測試等 MCP 伺服器連上再送出訊息' && git status --short`，須是空的。
+3. `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-cli d184_`，須為 `QUICK PASS`，貼 run 編號與通過數。
+4. `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-136`（沿用原說明），看到 `TASKPR OPEN` 就結束。
+
+## 重驗：PR #973 CI FAIL（run 52511306775）（head 3ac92d8bc062645f731bb5c79e5ed89fad3f5a8f）
+**來源：** 任務分支 `D-136-swe-20262613` 的 PR #973 CI FAIL（run 52511306775）（head 3ac92d8bc062645f731bb5c79e5ed89fad3f5a8f），PR https://github.com/wusung/oh-my-moda/pull/973
+**失敗項目**：CI FAIL（run 52511306775）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 1 d184_approval_prompt::ac14_subagent_shows_every_parameter run=52511306775 base=52510944921
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-136` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
