@@ -109,6 +109,7 @@ mod d155_subcommand_typeahead;
 mod d163_prompt_spinner;
 mod d166_subagent_model;
 mod d167_print_invalid_utf8;
+mod d169_subagent_instructions;
 mod d171_worktree_include;
 mod d172_readonly_bash;
 mod d172_readonly_interactive;
