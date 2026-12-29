@@ -5,6 +5,7 @@
 use serde_json::Value;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -37,6 +38,8 @@ pub enum StreamResp {
     Sse { segments: Vec<String>, delay: Duration },
     /// 保持連線開啟不送內容（直到用戶端關閉）。
     Hold,
+    /// SSE：送出標頭與一段內容後保持連線開啟（直到用戶端關閉）。
+    SseHold { segment: String },
     /// 一般回應（status, content-type, body, 額外標頭），連線隨即關閉。
     Plain { status: u16, content_type: &'static str, body: String, extra: Vec<(&'static str, &'static str)> },
     /// 不送任何內容就關閉連線。
@@ -46,6 +49,8 @@ pub enum StreamResp {
 pub struct StreamStub {
     pub port: u16,
     pub seen: Arc<Mutex<Vec<StreamReq>>>,
+    /// 保持開啟的連線中，用戶端已關閉的數量。
+    closed: Arc<AtomicUsize>,
 }
 
 impl StreamStub {
@@ -54,20 +59,22 @@ impl StreamStub {
         let port = listener.local_addr().unwrap().port();
         let seen = Arc::new(Mutex::new(Vec::new()));
         let sink = seen.clone();
+        let closed = Arc::new(AtomicUsize::new(0));
+        let counter = closed.clone();
         let handler = Arc::new(handler);
         // 接收器執行緒擁有 listener；測試結束時與行程一起結束。
         std::thread::spawn(move || {
             for mut stream in listener.incoming().flatten() {
-                let (sink, handler) = (sink.clone(), handler.clone());
+                let (sink, handler, counter) = (sink.clone(), handler.clone(), counter.clone());
                 std::thread::spawn(move || {
                     if let Some(req) = read_request(&stream) {
                         sink.lock().unwrap().push(req.clone());
-                        respond(&mut stream, &handler(&req));
+                        respond(&mut stream, &handler(&req), &counter);
                     }
                 });
             }
         });
-        Self { port, seen }
+        Self { port, seen, closed }
     }
 
     pub fn url(&self, path: &str) -> String {
@@ -82,9 +89,17 @@ impl StreamStub {
         self.seen().iter().filter(|r| r.method == "GET").count()
     }
 
+    pub fn gets(&self) -> Vec<StreamReq> {
+        self.seen().into_iter().filter(|r| r.method == "GET").collect()
+    }
+
     /// 所有 GET 請求的時間點。
     pub fn get_instants(&self) -> Vec<Instant> {
-        self.seen().iter().filter(|r| r.method == "GET").map(|r| r.instant).collect()
+        self.gets().iter().map(|r| r.instant).collect()
+    }
+
+    pub fn closed(&self) -> usize {
+        self.closed.load(Ordering::SeqCst)
     }
 }
 
@@ -123,7 +138,13 @@ fn read_request(stream: &TcpStream) -> Option<StreamReq> {
     })
 }
 
-fn respond(stream: &mut TcpStream, resp: &StreamResp) {
+/// 等到用戶端關閉連線，然後計數。
+fn hold(stream: &mut TcpStream, closed: &AtomicUsize) {
+    let _ = stream.read(&mut [0u8; 1]);
+    closed.fetch_add(1, Ordering::SeqCst);
+}
+
+fn respond(stream: &mut TcpStream, resp: &StreamResp, closed: &AtomicUsize) {
     match resp {
         StreamResp::Sse { segments, delay } => {
             // 無 content-length，依 connection: close 與 EOF 結束；讓 reqwest 以 chunked/直到關閉讀取。
@@ -137,7 +158,13 @@ fn respond(stream: &mut TcpStream, resp: &StreamResp) {
         }
         StreamResp::Hold => {
             // 不回應，直到用戶端關閉連線。
-            let _ = stream.read(&mut [0u8; 1]);
+            hold(stream, closed);
+        }
+        StreamResp::SseHold { segment } => {
+            let head = "HTTP/1.1 200 STUB\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
+            let _ = stream.write_all(format!("{head}{segment}").as_bytes());
+            let _ = stream.flush();
+            hold(stream, closed);
         }
         StreamResp::Plain { status, content_type, body, extra } => {
             let mut head = format!(

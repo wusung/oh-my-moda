@@ -95,7 +95,7 @@ impl McpClient {
     /// stdio 連線不做任何事。`McpClient::connect`（健康檢查）不開 GET。
     pub(crate) fn start_background(&self) {
         if let Transport::Http(conn) = &self.conn {
-            push::start(conn.clone());
+            push::start(conn);
         }
     }
 

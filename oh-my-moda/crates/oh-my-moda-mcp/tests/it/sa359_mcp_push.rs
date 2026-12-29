@@ -1,211 +1,175 @@
-//! SA-359 批次 2b commit 2（REQ-319 FR-319-21、AC-319-18）：初始化後開一條 GET 推送串流，
-//! 接收 list_changed 等通知；405 停止、其餘失敗重連；連線釋放後不再發 GET。
-//! 使用 `sa359_stream_stub` 的本機串流 stub；不連外部網路。
+//! SA-359 批次 2b（REQ-319 FR-319-21、AC-319-18）：初始化後開一條 GET 推送串流接收通知；
+//! 405 停止、其餘失敗重連；連線釋放後不再發 GET。使用本機串流 stub，不連外部網路。
 
 use super::sa359_stream_stub::{StreamReq, StreamResp, StreamStub};
 use oh_my_moda_config::mcp::McpConfig;
 use oh_my_moda_mcp::{McpClient, McpClientPool, McpTimeouts};
-use serde_json::json;
+use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-fn notif_resp() -> StreamResp {
-    StreamResp::Plain { status: 202, content_type: "text/plain", body: String::new(), extra: vec![] }
+const CHANGED: &str = "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/tools/list_changed\"}\n\n";
+const OTHER: &str = "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/other\"}\n\n";
+
+fn json_reply(req: &StreamReq, result: Value) -> StreamResp {
+    let body = json!({"jsonrpc": "2.0", "id": req.rpc()["id"], "result": result}).to_string();
+    StreamResp::Plain { status: 200, content_type: "application/json", body, extra: vec![("Mcp-Session-Id", "sess-1")] }
 }
 
-/// 工具呼叫結果的 SSE（一個事件）。
-fn result_sse(call_id: u64) -> String {
-    format!(
-        "data: {{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":{{\"content\":[{{\"type\":\"text\",\"text\":\"hi\"}}],\"isError\":false}}}}\n\n",
-        call_id
-    )
+fn status(status: u16) -> StreamResp {
+    StreamResp::Plain { status, content_type: "text/plain", body: String::new(), extra: vec![] }
 }
 
-/// 透過 pool 連線（連線成功後啟動推送串流）。
-async fn connect_pooled(stub: &StreamStub) -> anyhow::Result<Arc<McpClient>> {
-    let config = McpConfig::from_str(
-        &json!({"mcpServers": {"web": {"type": "http", "url": stub.url("/mcp")}}}).to_string(),
-    )
-    .unwrap();
-    let timeouts = McpTimeouts { startup: Duration::from_secs(10), request: Duration::from_secs(10), idle: None };
-    McpClientPool::new(config, timeouts).client("web").await
+/// 一般的 POST 都成功；第 n 個 GET（從 0 起）由 `on_get` 決定。
+fn stub(on_get: impl Fn(usize) -> StreamResp + Send + Sync + 'static) -> StreamStub {
+    let gets = AtomicUsize::new(0);
+    StreamStub::start(move |req| match (req.method.as_str(), req.rpc_method().as_str()) {
+        ("GET", _) => on_get(gets.fetch_add(1, Ordering::SeqCst)),
+        (_, "initialize") => json_reply(req, json!({"protocolVersion": "2025-11-25", "capabilities": {"tools": {}}})),
+        (_, "tools/call") => json_reply(req, json!({"content": [{"type": "text", "text": "hi"}], "isError": false})),
+        _ => status(202),
+    })
 }
 
-/// 等待條件成立，最多 8 秒。
-async fn wait_for<F>(mut cond: F) where F: FnMut() -> bool {
-    for _ in 0..160 {
+fn config(stub: &StreamStub) -> McpConfig {
+    McpConfig::from_str(&json!({"mcpServers": {"web": {"type": "http", "url": stub.url("/mcp")}}}).to_string()).unwrap()
+}
+
+fn timeouts() -> McpTimeouts {
+    McpTimeouts { startup: Duration::from_secs(10), request: Duration::from_secs(10), idle: None }
+}
+
+fn pool(stub: &StreamStub) -> McpClientPool {
+    McpClientPool::new(config(stub), timeouts())
+}
+
+/// 等待條件成立；15 秒內沒有成立就失敗。
+async fn wait_for(what: &str, cond: impl Fn() -> bool) {
+    for _ in 0..300 {
         if cond() {
             return;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
+    panic!("逾時：{what}");
 }
 
-/// #7：GET 回 405：工具呼叫成功；GET 只有 1 次。
+async fn call(client: &McpClient) {
+    let out = client.call_tool("echo", json!({})).await.expect("工具呼叫");
+    assert_eq!(out["content"][0]["text"], "hi", "{out:?}");
+}
+
+/// #7（AC-319-18）：405 之後不再嘗試。第一次重連在 1 秒後，所以等 2.5 秒；對照是 #9，同樣時間內會有第二次。
 #[tokio::test]
 async fn get_405_stops_push_and_call_succeeds() {
-    let call_count = Arc::new(AtomicUsize::new(0));
-    let cc = call_count.clone();
-    let stub = StreamStub::start(move |req: &StreamReq| {
-        match req.method.as_str() {
-            "POST" => match req.rpc_method().as_str() {
-                "initialize" => {
-                    StreamResp::Plain { status: 200, content_type: "application/json", body: json!({"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}}}}).to_string(), extra: vec![("Mcp-Session-Id", "sess-1")] }
-                }
-                "notifications/initialized" => notif_resp(),
-                "tools/call" => {
-                    cc.fetch_add(1, Ordering::SeqCst);
-                    let id = req.rpc()["id"].as_u64().unwrap_or(0);
-                    StreamResp::Plain { status: 200, content_type: "application/json", body: json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":"hi"}],"isError":false}}).to_string(), extra: vec![] }
-                }
-                _ => notif_resp(),
-            },
-            "GET" => StreamResp::Plain { status: 405, content_type: "text/plain", body: String::new(), extra: vec![] },
-            _ => StreamResp::Close,
-        }
-    });
-    let client = connect_pooled(&stub).await.expect("connect");
-    wait_for(|| stub.count_get() >= 1).await;
-    let out = client.call_tool("echo", json!({})).await.expect("call ok");
-    assert_eq!(out["content"][0]["text"], "hi", "{out:?}");
-    assert_eq!(call_count.load(Ordering::SeqCst), 1, "tools/call 恰好 1 次");
-    assert_eq!(stub.count_get(), 1, "405 停止推送，GET 只有 1 次");
+    let stub = stub(|_| status(405));
+    let pool = pool(&stub);
+    let client = pool.client("web").await.expect("connect");
+    wait_for("第一個 GET", || stub.count_get() == 1).await;
+    call(&client).await;
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert_eq!(stub.count_get(), 1);
 }
 
-/// #8：推送 `list_changed` 設定 `take_tools_changed()` 旗標；對照：沒有推送時為假。
+/// #8：推送的 `list_changed` 設定旗標；對照：同一條串流先送其他通知時旗標為假。
 #[tokio::test]
 async fn pushed_list_changed_sets_flag() {
-    let stub = StreamStub::start(|req: &StreamReq| {
-        match req.method.as_str() {
-            "POST" => match req.rpc_method().as_str() {
-                "initialize" => {
-                    StreamResp::Plain { status: 200, content_type: "application/json", body: json!({"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}}}}).to_string(), extra: vec![("Mcp-Session-Id", "sess-1")] }
-                }
-                "notifications/initialized" => notif_resp(),
-                _ => notif_resp(),
-            },
-            "GET" => StreamResp::Sse { segments: vec!["data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/tools/list_changed\"}\n\n".into()], delay: Duration::ZERO },
-            _ => StreamResp::Close,
-        }
+    let stub = stub(|n| {
+        let text = if n == 0 { OTHER } else { CHANGED };
+        StreamResp::Sse { segments: vec![text.into()], delay: Duration::ZERO }
     });
-    let client = connect_pooled(&stub).await.expect("connect");
-    let mut seen = false;
-    for _ in 0..200 {
-        if client.take_tools_changed() { seen = true; break; }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    assert!(seen, "推送的 list_changed 應設定旗標");
-    assert!(stub.count_get() >= 1);
+    let pool = pool(&stub);
+    let client = pool.client("web").await.expect("connect");
+    wait_for("第一個 GET", || stub.count_get() == 1).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(!client.take_tools_changed(), "其他通知不設定旗標");
+    wait_for("list_changed 旗標", || client.take_tools_changed()).await;
 }
 
-/// #8 對照：沒有推送時旗標為假。
-#[tokio::test]
-async fn no_list_changed_keeps_flag_false() {
-    let stub = StreamStub::start(|req: &StreamReq| {
-        match req.method.as_str() {
-            "POST" => match req.rpc_method().as_str() {
-                "initialize" => {
-                    StreamResp::Plain { status: 200, content_type: "application/json", body: json!({"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}}}}).to_string(), extra: vec![("Mcp-Session-Id", "sess-1")] }
-                }
-                "notifications/initialized" => notif_resp(),
-                _ => notif_resp(),
-            },
-            "GET" => StreamResp::Sse { segments: vec!["data: {}\n\n".into()], delay: Duration::ZERO },
-            _ => StreamResp::Close,
-        }
-    });
-    let client = connect_pooled(&stub).await.expect("connect");
-    tokio::time::sleep(Duration::from_millis(700)).await; // 讓推送跑一輪
-    assert!(!client.take_tools_changed(), "沒有推送時旗標應為假");
-}
-
-/// #9：推送串流一直斷線，間隔遞增；期間工具呼叫成功。
+/// #9：一直斷線時間隔遞增，期間工具呼叫成功；重連帶 session。
 #[tokio::test]
 async fn push_reconnects_with_growing_intervals() {
-    let call_count = Arc::new(AtomicUsize::new(0));
-    let cc = call_count.clone();
-    let stub = StreamStub::start(move |req: &StreamReq| {
-        match req.method.as_str() {
-            "POST" => match req.rpc_method().as_str() {
-                "initialize" => {
-                    StreamResp::Plain { status: 200, content_type: "application/json", body: json!({"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}}}}).to_string(), extra: vec![("Mcp-Session-Id", "sess-1")] }
-                }
-                "notifications/initialized" => notif_resp(),
-                "tools/call" => {
-                    cc.fetch_add(1, Ordering::SeqCst);
-                    let id = req.rpc()["id"].as_u64().unwrap_or(0);
-                    StreamResp::Plain { status: 200, content_type: "application/json", body: json!({"jsonrpc":"2.0","id":id,"result":{"content":[{"type":"text","text":"hi"}],"isError":false}}).to_string(), extra: vec![] }
-                }
-                _ => notif_resp(),
-            },
-            "GET" => StreamResp::Close, // 立即斷線，迫使重連
-            _ => StreamResp::Close,
-        }
-    });
-    let client = connect_pooled(&stub).await.expect("connect");
-    wait_for(|| stub.get_instants().len() >= 3).await;
-    let insts = stub.get_instants();
-    let g0 = insts[1].duration_since(insts[0]);
-    let g1 = insts[2].duration_since(insts[1]);
-    assert!(g0 >= Duration::from_secs(1) && g0 < Duration::from_secs(2), "第一個間隔應約 1 秒：{g0:?}");
-    assert!(g1 >= Duration::from_secs(2) && g1 < Duration::from_secs(3), "第二個間隔應約 2 秒：{g1:?}");
-    // 推送不斷線期間，工具呼叫仍可成功。
-    let out = client.call_tool("echo", json!({})).await.expect("call ok");
-    assert_eq!(out["content"][0]["text"], "hi", "{out:?}");
-    assert_eq!(call_count.load(Ordering::SeqCst), 1, "tools/call 恰好 1 次");
-}
-
-/// #12：丟棄 pool 後，stub 看到推送連線關閉，之後沒有新的 GET。
-#[tokio::test]
-async fn dropping_pool_stops_push_get() {
-    let stub = StreamStub::start(|req: &StreamReq| {
-        match req.method.as_str() {
-            "POST" => match req.rpc_method().as_str() {
-                "initialize" => {
-                    StreamResp::Plain { status: 200, content_type: "application/json", body: json!({"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{"tools":{}}}}).to_string(), extra: vec![("Mcp-Session-Id", "sess-1")] }
-                }
-                "notifications/initialized" => notif_resp(),
-                _ => notif_resp(),
-            },
-            "GET" => StreamResp::Hold, // 保持連線直到用戶端關閉
-            _ => StreamResp::Close,
-        }
-    });
-    let config = McpConfig::from_str(
-        &json!({"mcpServers": {"web": {"type": "http", "url": stub.url("/mcp")}}}).to_string(),
-    )
-    .unwrap();
-    let server = config.server("web").unwrap();
-    let timeouts = McpTimeouts { startup: Duration::from_secs(10), request: Duration::from_secs(10), idle: None };
-    let pool = McpClientPool::new(config, timeouts);
+    let stub = stub(|_| status(503));
+    let pool = pool(&stub);
     let client = pool.client("web").await.expect("connect");
-    wait_for(|| stub.count_get() >= 1).await;
-    let before = stub.count_get();
-    drop(pool);
-    // `client` 也一併失效，連線與推送任務皆釋放。
-    drop(client);
-    tokio::time::sleep(Duration::from_millis(800)).await;
-    assert_eq!(stub.count_get(), before, "釋放 pool 後不得有新的 GET");
+    wait_for("第一個 GET", || stub.count_get() >= 1).await;
+    call(&client).await;
+    wait_for("第三個 GET", || stub.count_get() >= 3).await;
+    let at = stub.get_instants();
+    let (first, second) = (at[1] - at[0], at[2] - at[1]);
+    assert!(first >= Duration::from_secs(1) && second >= Duration::from_secs(2), "{first:?} {second:?}");
+    assert!(stub.gets().iter().all(|r| r.header("Mcp-Session-Id") == Some("sess-1") && r.header("Last-Event-ID").is_none()));
 }
 
-/// #13：`McpClient::connect`（健康檢查）不開 GET。
+/// 收到內容後間隔回到 1 秒；重連帶最近一次的事件 id。
+#[tokio::test]
+async fn content_resets_the_interval_and_id_is_sent() {
+    let stub = stub(|n| match n {
+        0 | 1 => status(503),
+        _ => StreamResp::Sse { segments: vec![format!("id: e{n}\n\n")], delay: Duration::ZERO },
+    });
+    let pool = pool(&stub);
+    let _client = pool.client("web").await.expect("connect");
+    wait_for("第四個 GET", || stub.count_get() >= 4).await;
+    let at = stub.get_instants();
+    // 沒有重設的話，第三次等待是 4 秒。
+    assert!(at[3] - at[2] < Duration::from_secs(3), "{:?}", at[3] - at[2]);
+    assert_eq!(stub.gets()[3].header("Last-Event-ID"), Some("e2"));
+}
+
+/// #12：等待標頭、讀取串流時釋放連線，stub 都要看到連線關閉。
+#[tokio::test]
+async fn dropping_the_pool_closes_the_push_connection() {
+    for open in [false, true] {
+        let stub = stub(move |_| if open { StreamResp::SseHold { segment: OTHER.into() } } else { StreamResp::Hold });
+        let pool = pool(&stub);
+        let client = pool.client("web").await.expect("connect");
+        wait_for("第一個 GET", || stub.count_get() == 1).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(stub.closed(), 0, "對照：釋放之前連線開著（open={open}）");
+        drop((pool, client));
+        wait_for("推送連線關閉", || stub.closed() == 1).await;
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        assert_eq!(stub.count_get(), 1, "open={open}");
+    }
+}
+
+/// #12：重連等待期間釋放連線，之後沒有新的 GET（對照是 #9：沒有釋放時 1 秒後就有）。
+#[tokio::test]
+async fn dropping_the_pool_while_waiting_stops_reconnecting() {
+    let stub = stub(|_| status(503));
+    let pool = pool(&stub);
+    let client = pool.client("web").await.expect("connect");
+    wait_for("第一個 GET", || stub.count_get() == 1).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    drop((pool, client));
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert_eq!(stub.count_get(), 1);
+}
+
+/// #12：`shutdown()` 也中止推送串流，即使還有人持有 client。
+#[tokio::test]
+async fn shutdown_closes_the_push_connection() {
+    let stub = stub(|_| StreamResp::Hold);
+    let pool = pool(&stub);
+    let _client = pool.client("web").await.expect("connect");
+    wait_for("第一個 GET", || stub.count_get() == 1).await;
+    pool.shutdown().await;
+    wait_for("推送連線關閉", || stub.closed() == 1).await;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(stub.count_get(), 1);
+}
+
+/// #13：`McpClient::connect`（健康檢查）不開 GET；對照：同一個 stub 用 pool 連線會開。
 #[tokio::test]
 async fn connect_does_not_open_push_get() {
-    let stub = StreamStub::start(|_req: &StreamReq| StreamResp::Close);
-    let config = McpConfig::from_str(
-        &json!({"mcpServers": {"web": {"type": "http", "url": stub.url("/mcp")}}}).to_string(),
-    )
-    .unwrap();
-    let server = config.server("web").unwrap();
-    let timeouts = McpTimeouts { startup: Duration::from_secs(10), request: Duration::from_secs(10), idle: None };
-    McpClient::connect("web", server, timeouts, None).await.expect("connect");
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    assert_eq!(stub.count_get(), 0, "connect 不得開啟推送 GET");
-    // 對照：pool.client 會開 GET。
-    let pool = McpClientPool::new(config, timeouts);
-    let client = pool.client("web").await.expect("connect via pool");
-    wait_for(|| stub.count_get() >= 1).await;
+    let stub = stub(|_| StreamResp::Hold);
+    let config = config(&stub);
+    let client = McpClient::connect("web", config.server("web").unwrap(), timeouts(), None).await.expect("connect");
+    tokio::time::sleep(Duration::from_millis(1000)).await;
+    assert_eq!(stub.count_get(), 0);
     drop(client);
-    drop(pool);
+    let pool = pool(&stub);
+    let _client = pool.client("web").await.expect("connect via pool");
+    wait_for("第一個 GET", || stub.count_get() == 1).await;
 }
