@@ -14,8 +14,15 @@
 
 ### 計畫模式下的行為
 
-- 唯讀工具（Read / Glob / Grep / Fs 讀操作）照常執行，供模型探索程式庫。
-- 寫入工具（Write / Edit / Bash 非唯讀）不執行，回傳結構化 placeholder，引導模型以 `ExitPlanMode` 提交計畫審批。
+> **安全提醒：v0.11.0 以前（含），plan 模式不要同時使用 `--permission-prompts auto`。** 同時使用時，命令與寫檔會直接執行，畫面仍顯示 plan 模式；以這個旗標啟動後再輸入 `/plan` 也一樣。v0.12.0 起修正：plan 模式下這個旗標不會代替使用者核准（D-162）。
+
+- 在計畫模式下（v0.12.0 起，D-314；互動、`-p` 與子代理相同）：
+* 唯讀工具（例：Read）與唯讀的 Bash 命令（例：`cat`）正常執行。
+* Write、Edit 不執行，也不詢問；模型會收到 `Cannot write to <路徑> while in plan mode.`。`allow` 規則不能略過。唯一例外是本會話的計畫檔。
+* 其他 Bash 命令依一般權限規則：有 `allow` 就執行，沒有就詢問；`-p` 無法詢問，所以拒絕。
+* MCP 工具：伺服器宣告 `readOnlyHint: true` 的依一般權限規則；其他一律不執行，模型會收到 `Cannot call <工具> while in plan mode.`。
+* `deny` 規則一律優先。
+* v0.11.0 以前（含）：寫入類工具會改為詢問，有 `allow` 規則時直接執行。
 
 ### 提交計畫與核准
 
