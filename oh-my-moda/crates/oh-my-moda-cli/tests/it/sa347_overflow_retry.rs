@@ -335,6 +335,13 @@ fn t7_resend_still_overflow_no_numbers() {
     assert!(!err.contains("k tokens"), "no token numbers: {err}");
 }
 
+/// `toolu_r` 的工具呼叫數與結果數。
+fn tool_blocks(request: &Value) -> (usize, usize) {
+    let messages = request["messages"].as_array().expect("messages");
+    let count = |key: &str| messages.iter().filter_map(|m| m["content"].as_array()).flatten().filter(|b| b[key] == "toolu_r").count();
+    (count("id"), count("tool_use_id"))
+}
+
 // ==== #8：回合中途，工具結果之後的主請求超限 ====
 
 #[test]
@@ -355,31 +362,14 @@ fn t8_mid_turn_overflow_after_tool_result() {
     );
     assert!(run.out.status.success(), "stderr: {}", stderr(&run));
     assert_eq!(run.requests.len(), 4, "main, mid-turn main, summary, resend main");
-    // 請求 1（mid-turn main）的 messages：tool_use id=="toolu_r" 恰好 1 個，
-    // tool_result tool_use_id=="toolu_r" 恰好 1 個，結果含 notes content。
-    let msg_json = run.requests[1].to_string();
-    let messages = run.requests[1]["messages"].as_array().expect("request 1 messages is array");
-    let tool_call_cnt = messages.iter().filter(|m| {
-        m.get("tool_calls").and_then(|v| v.as_array()).is_some_and(|arr| {
-            arr.iter().any(|tc| tc.get("id").and_then(|v| v.as_str()) == Some("toolu_r"))
-        })
-    }).count();
-    let tool_result_cnt = messages.iter().filter(|m| m.get("tool_use_id").and_then(|v| v.as_str()) == Some("toolu_r")).count();
-    assert_eq!(tool_call_cnt, 1, "request 1 messages: {msg_json}");
-    assert_eq!(tool_result_cnt, 1, "request 1 messages: {msg_json}");
-    assert!(msg_json.contains("notes content"), "request 1 messages: {msg_json}");
+    // 只看 messages 的內容區塊；工具定義也含工具名稱，不能對整個請求比對。
+    assert_eq!(tool_blocks(&run.requests[1]), (1, 1), "{:#}", run.requests[1]["messages"]);
+    assert!(run.requests[1]["messages"].to_string().contains("notes content"), "{:#}", run.requests[1]["messages"]);
     assert!(is_summary_request(&run.requests[2]), "request 2 is the summary");
     let resend = run.requests[3].to_string();
     assert!(resend.contains("SUMMARY-E") && resend.contains("second-turn-question"), "resend has summary + new prompt");
-    // 重送的請求（請求 3）中，tool_use 與 tool_result 數量相等（都可為 0）。
-    let resend_messages = run.requests[3]["messages"].as_array().expect("request 3 messages is array");
-    let resend_call_cnt = resend_messages.iter().filter(|m| {
-        m.get("tool_calls").and_then(|v| v.as_array()).is_some_and(|arr| {
-            arr.iter().any(|tc| tc.get("id").and_then(|v| v.as_str()) == Some("toolu_r"))
-        })
-    }).count();
-    let resend_result_cnt = resend_messages.iter().filter(|m| m.get("tool_use_id").and_then(|v| v.as_str()) == Some("toolu_r")).count();
-    assert_eq!(resend_call_cnt, resend_result_cnt, "request 3 messages: {resend}");
+    let (calls, results) = tool_blocks(&run.requests[3]);
+    assert_eq!(calls, results, "{:#}", run.requests[3]["messages"]);
 }
 
 // ==== #9：只有一則使用者訊息就超限，nothing to compact ====
