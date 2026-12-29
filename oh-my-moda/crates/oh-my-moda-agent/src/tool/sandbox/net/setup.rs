@@ -55,7 +55,7 @@ impl Wait {
 
 /// 準備一個命令的網路設定。
 pub fn prepare(settings: &SandboxSettings, mode: PermissionMode) -> anyhow::Result<Prepared> {
-    let policy = Policy::new(settings, mode);
+    let policy = Policy::new(settings, mode).map_err(|e| anyhow::anyhow!("上游 proxy 設定錯誤，命令未執行：{e}"))?;
     let mut keep = Vec::new();
     let seccomp = if settings.network.allow_all_unix_sockets {
         None

@@ -169,7 +169,6 @@ pub(super) fn prepare(availability: &Availability, command: &str, settings: &San
         Some((_, dir)) => cmd.env("TMPDIR", dir),
         None => cmd.env_remove("TMPDIR"),
     };
-    // SAFETY: fork 之後只呼叫 async-signal-safe 的 fcntl；fd 由 SandboxRun 持有到命令結束。
     // SA-336：子行程端 C、ommd 執行檔 E、過濾程式都要由 bwrap 繼承（啟動程式與 --seccomp 需要）。
     let mut inherit: Vec<RawFd> = vec![info_fd, gate_fd, net.child, net.exe];
     inherit.extend(net.seccomp);

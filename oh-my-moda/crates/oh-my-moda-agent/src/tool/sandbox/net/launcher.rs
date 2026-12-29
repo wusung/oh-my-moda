@@ -91,8 +91,12 @@ fn send_listener(sock: RawFd, fd: RawFd) -> io::Result<()> {
         (*header).cmsg_type = libc::SCM_RIGHTS;
         (*header).cmsg_len = libc::CMSG_LEN(size_of::<RawFd>() as _) as _;
         std::ptr::write_unaligned(libc::CMSG_DATA(header).cast::<RawFd>(), fd);
-        if libc::sendmsg(sock, &msg, 0) < 0 {
-            return Err(io::Error::last_os_error());
+        // 被訊號中斷時重送；sendmsg 失敗（例如對端已關閉）才回錯誤。
+        while libc::sendmsg(sock, &msg, 0) < 0 {
+            let err = io::Error::last_os_error();
+            if err.kind() != io::ErrorKind::Interrupted {
+                return Err(err);
+            }
         }
     }
     Ok(())
@@ -104,12 +108,24 @@ pub fn receive(sock: &OwnedFd, pidfd: BorrowedFd, timeout: Duration) -> io::Resu
         libc::pollfd { fd: sock.as_raw_fd(), events: libc::POLLIN, revents: 0 },
         libc::pollfd { fd: pidfd.as_raw_fd(), events: libc::POLLIN, revents: 0 },
     ];
-    let ms = libc::c_int::try_from(timeout.as_millis()).unwrap_or(libc::c_int::MAX);
-    // SAFETY: 傳入的兩個 pollfd 在呼叫期間有效。
-    match unsafe { libc::poll(fds.as_mut_ptr(), 2, ms) } {
-        -1 => return Err(io::Error::last_os_error()),
-        0 => return Err(io::Error::new(io::ErrorKind::TimedOut, "等待啟動程式逾時")),
-        _ => {}
+    let deadline = std::time::Instant::now() + timeout;
+    loop {
+        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+        let ms = libc::c_int::try_from(remaining.as_millis()).unwrap_or(libc::c_int::MAX);
+        // SAFETY: 傳入的兩個 pollfd 在呼叫期間有效。
+        match unsafe { libc::poll(fds.as_mut_ptr(), 2, ms) } {
+            -1 if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted => {
+                // 訊號中斷（例如視窗大小改變）：以剩餘時間重試，不把它當成失敗（SA-336 審查 4）。
+                for fd in fds.iter_mut() {
+                    fd.revents = 0;
+                }
+                continue;
+            }
+            -1 => return Err(io::Error::last_os_error()),
+            0 if remaining.is_zero() => return Err(io::Error::new(io::ErrorKind::TimedOut, "等待啟動程式逾時")),
+            0 => continue,
+            _ => break,
+        }
     }
     if fds[0].revents & libc::POLLIN != 0 {
         return recv_listener(sock.as_raw_fd());
@@ -131,7 +147,13 @@ fn recv_listener(sock: RawFd) -> io::Result<OwnedFd> {
     msg.msg_control = control.as_mut_ptr().cast();
     msg.msg_controllen = std::mem::size_of_val(&control) as _;
     // SAFETY: 所有指標都指向仍然存活的本地緩衝區。MSG_CMSG_CLOEXEC 讓收到的 fd 不被後續 exec 繼承。
-    let n = unsafe { libc::recvmsg(sock, &mut msg, libc::MSG_CMSG_CLOEXEC) };
+    let n = loop {
+        let n = unsafe { libc::recvmsg(sock, &mut msg, libc::MSG_CMSG_CLOEXEC) };
+        if n < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+            continue;
+        }
+        break n;
+    };
     if n < 0 {
         return Err(io::Error::last_os_error());
     }

@@ -28,17 +28,19 @@ pub struct Policy {
 
 impl Policy {
     /// 由設定與當下的權限模式建立。`sandbox.network.proxy` 優先，其次是 ommd 的 `HTTPS_PROXY`、`HTTP_PROXY`。
-    pub fn new(settings: &SandboxSettings, mode: PermissionMode) -> Arc<Self> {
-        let upstream = settings
-            .network
-            .proxy
-            .as_deref()
-            .and_then(proxy::Upstream::parse)
-            .or_else(|| env_first(&["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"]).and_then(|v| proxy::Upstream::parse(&v)));
+    /// 設定或環境變數有值但無法解析時回錯誤（命令不執行，SA-336 審查 3）；錯誤訊息不含設定值（可能含密碼）。
+    pub fn new(settings: &SandboxSettings, mode: PermissionMode) -> Result<Arc<Self>, String> {
+        let upstream = match settings.network.proxy.as_deref() {
+            Some(raw) => Some(proxy::Upstream::parse(raw).map_err(|e| format!("sandbox.network.proxy：{e}"))?),
+            None => match env_first(&["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"]) {
+                Some((key, value)) => Some(proxy::Upstream::parse(&value).map_err(|e| format!("{key}：{e}"))?),
+                None => None,
+            },
+        };
         let no_proxy = env_first(&["NO_PROXY", "no_proxy"])
-            .map(|v| v.split(',').map(|s| s.trim().to_ascii_lowercase()).filter(|s| !s.is_empty()).collect())
+            .map(|(_, v)| v.split(',').map(|s| s.trim().to_ascii_lowercase()).filter(|s| !s.is_empty()).collect())
             .unwrap_or_default();
-        Arc::new(Self { rules: rules::Rules::from_settings(settings), mode, upstream, no_proxy })
+        Ok(Arc::new(Self { rules: rules::Rules::from_settings(settings), mode, upstream, no_proxy }))
     }
 
     /// 目標是否直接連線（不經上游 proxy）：沒有上游、localhost 類名稱、回送位址，或符合 `NO_PROXY`。
@@ -60,6 +62,7 @@ impl Policy {
     }
 }
 
-fn env_first(keys: &[&str]) -> Option<String> {
-    keys.iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.trim().is_empty()))
+/// 第一個有值的環境變數（鍵名與值）。
+fn env_first(keys: &[&str]) -> Option<(String, String)> {
+    keys.iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.trim().is_empty()).map(|v| (k.to_string(), v)))
 }

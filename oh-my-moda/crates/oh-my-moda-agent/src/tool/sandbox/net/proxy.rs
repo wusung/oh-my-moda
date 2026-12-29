@@ -5,11 +5,13 @@
 //!
 //! 上游 proxy（Q5）：目標是 localhost 類名稱、回送位址、或符合 `NO_PROXY` 時直接連線並檢查解析結果；
 //! 其餘目標經上游連出，此時只做名稱規則，`resolved` 為空，不做解析後的回送檢查（無法得知上游解析的位址）。
+//! 送往上游的主機用正規化後的名稱，與判斷的名稱相同（SA-336 審查 1）。
 
+use std::fmt;
 use std::io;
 use std::net::{IpAddr, SocketAddr, TcpListener};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -21,7 +23,7 @@ use tokio::time::timeout;
 use super::rules::{self, Reason, Verdict};
 use super::Policy;
 use crate::prompt_text::prompt_text;
-use parse::{parse_request, split_authority, Request};
+use parse::{base64, parse_request, percent_decode, split_authority, url_authority, Request};
 
 mod parse;
 
@@ -33,28 +35,56 @@ pub const MAX_CONNECTIONS: usize = 256;
 /// 請求標頭的上限（位元組）。
 const HEAD_LIMIT: usize = 16 * 1024;
 const HEAD_TIMEOUT: Duration = Duration::from_secs(10);
+/// 一個目標的連線總時限（所有位址共用）。
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// 記錄的被擋連線上限；工具結果只會列出前幾筆。
 const BLOCKED_LIMIT: usize = 100;
 
-/// 上游 proxy 的位址。
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// 上游 proxy。`auth` 為 `Proxy-Authorization` 的值，不得出現在日誌或錯誤訊息中，`Debug` 也隱藏它。
+#[derive(Clone, PartialEq, Eq)]
 pub struct Upstream {
     pub host: String,
     pub port: u16,
+    auth: Option<String>,
+}
+
+impl fmt::Debug for Upstream {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Upstream")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("auth", &self.auth.as_ref().map(|_| "<hidden>"))
+            .finish()
+    }
 }
 
 impl Upstream {
-    /// `host:port`、`http://host:port`、`https://host:port`（連線方式一律是明文 HTTP proxy）。
-    pub fn parse(raw: &str) -> Option<Self> {
+    /// `host:port`、`http://host:port`、`http://user:pass@host:port`。`https://` 不支援（明文 proxy 連線）。
+    /// 錯誤訊息不含輸入內容，避免帳密外洩。
+    pub fn parse(raw: &str) -> Result<Self, String> {
         let trimmed = raw.trim().trim_end_matches('/');
-        let without_scheme = trimmed
-            .strip_prefix("http://")
-            .or_else(|| trimmed.strip_prefix("https://"))
-            .or_else(|| trimmed.strip_prefix("HTTP://"))
-            .unwrap_or(trimmed);
-        let (host, port) = split_authority(without_scheme, Some(80))?;
-        Some(Self { host, port })
+        let rest = match trimmed.split_once("://") {
+            Some((scheme, rest)) if scheme.eq_ignore_ascii_case("http") => rest,
+            Some(_) => return Err("只支援 http:// 的上游 proxy（不支援 https://）".to_string()),
+            None => trimmed,
+        };
+        let (userinfo, hostport) = match rest.rsplit_once('@') {
+            Some((info, hostport)) => (Some(info), hostport),
+            None => (None, rest),
+        };
+        if hostport.contains('/') {
+            return Err("上游 proxy 的位址不可含路徑".to_string());
+        }
+        let (host, port) = split_authority(hostport, Some(80)).ok_or("無法解析上游 proxy 的位址（應為 host:port 或 http://host:port）")?;
+        if rules::normalize_host(&host).is_none() {
+            return Err("上游 proxy 的主機名稱不合法".to_string());
+        }
+        let auth = userinfo.map(|info| {
+            let (user, pass) = info.split_once(':').unwrap_or((info, ""));
+            let token = format!("{}:{}", percent_decode(user), percent_decode(pass));
+            format!("Basic {}", base64(token.as_bytes()))
+        });
+        Ok(Self { host, port, auth })
     }
 }
 
@@ -145,8 +175,10 @@ async fn accept_loop(listener: tokio::net::TcpListener, policy: Arc<Policy>, blo
 
 /// 一個目標的路由決定。
 enum Route {
-    Direct(SocketAddr),
-    Upstream(Upstream),
+    /// 直接連線，依序嘗試這些已檢查過的位址。
+    Direct(Vec<SocketAddr>),
+    /// 經上游 proxy。
+    Upstream { up: Upstream },
 }
 
 /// 回應給沙箱內 client 的錯誤。
@@ -160,7 +192,7 @@ struct Refusal {
 async fn handle_connection(mut client: TcpStream, policy: &Policy, blocked: &Mutex<Vec<Blocked>>) -> io::Result<()> {
     let (head, rest) = match timeout(HEAD_TIMEOUT, read_head(&mut client)).await {
         Ok(Ok(parts)) => parts,
-        Ok(Err(e)) if e.kind() == io::ErrorKind::InvalidData => return respond(&mut client, &refuse(431, "請求標頭過大")).await,
+        Ok(Err(e)) if e.kind() == io::ErrorKind::InvalidData => return respond(&mut client, &refuse(431, "請求標頭過大或格式錯誤")).await,
         _ => return Ok(()),
     };
     let request = match parse_request(&head) {
@@ -169,11 +201,11 @@ async fn handle_connection(mut client: TcpStream, policy: &Policy, blocked: &Mut
     };
     match request {
         Request::Connect { host, port } => {
-            let route = match decide(policy, blocked, &host, port).await {
-                Ok(route) => route,
+            let (route, name) = match decide(policy, blocked, &host, port).await {
+                Ok(decided) => decided,
                 Err(refusal) => return respond(&mut client, &refusal).await,
             };
-            let authority = authority_of(&host, port);
+            let authority = authority_of(&name, port);
             let mut target = match dial_route(&route, Some(&authority)).await {
                 Ok(stream) => stream,
                 Err(refusal) => return respond(&mut client, &refusal).await,
@@ -186,21 +218,27 @@ async fn handle_connection(mut client: TcpStream, policy: &Policy, blocked: &Mut
             let _ = tokio::io::copy_bidirectional(&mut client, &mut target).await;
             Ok(())
         }
-        Request::Absolute { method, host, port, authority, path, version, headers, body_len } => {
-            let route = match decide(policy, blocked, &host, port).await {
-                Ok(route) => route,
+        Request::Absolute { method, host, port, path, version, headers, body_len } => {
+            let (route, name) = match decide(policy, blocked, &host, port).await {
+                Ok(decided) => decided,
                 Err(refusal) => return respond(&mut client, &refusal).await,
             };
             let mut target = match dial_route(&route, None).await {
                 Ok(stream) => stream,
                 Err(refusal) => return respond(&mut client, &refusal).await,
             };
+            let authority = url_authority(&name, port);
             // 直接連線用 origin-form；上游 proxy 需要 absolute-form。
-            let request_line = match route {
+            let request_line = match &route {
                 Route::Direct(_) => format!("{method} {path} {version}"),
-                Route::Upstream(_) => format!("{method} http://{authority}{path} {version}"),
+                Route::Upstream { .. } => format!("{method} http://{authority}{path} {version}"),
             };
             let mut out = format!("{request_line}\r\nHost: {authority}\r\nConnection: close\r\n");
+            if let Route::Upstream { up, .. } = &route {
+                if let Some(auth) = &up.auth {
+                    out.push_str(&format!("Proxy-Authorization: {auth}\r\n"));
+                }
+            }
             for line in headers.iter().filter(|l| !is_hop_header(l)) {
                 out.push_str(line);
                 out.push_str("\r\n");
@@ -228,10 +266,10 @@ async fn handle_connection(mut client: TcpStream, policy: &Policy, blocked: &Mut
     }
 }
 
-/// 判斷目標並決定路由。拒絕時記錄並回傳 403。
-async fn decide(policy: &Policy, blocked: &Mutex<Vec<Blocked>>, host: &str, port: u16) -> Result<Route, Refusal> {
+/// 判斷目標並決定路由；回傳路由與正規化後的名稱。拒絕時記錄並回傳 403。
+async fn decide(policy: &Policy, blocked: &Mutex<Vec<Blocked>>, host: &str, port: u16) -> Result<(Route, String), Refusal> {
     let Some(normalized) = rules::normalize_host(host) else {
-        return Err(refuse(400, "主機名稱為空"));
+        return Err(refuse(400, "主機名稱不合法（只接受英數字、`.`、`-`、`_`）"));
     };
     let direct = policy.is_direct(&normalized);
     // 直接連線時先解析，供回送檢查使用；上游 proxy 的目標不在本機解析（resolved 為空）。
@@ -246,13 +284,13 @@ async fn decide(policy: &Policy, blocked: &Mutex<Vec<Blocked>>, host: &str, port
         return Err(denied(host, port, reason));
     }
     if direct {
-        return match addrs.first() {
-            Some(addr) => Ok(Route::Direct(*addr)),
-            None => Err(refuse(502, "無法解析目標位址")),
-        };
+        if addrs.is_empty() {
+            return Err(refuse(502, "無法解析目標位址"));
+        }
+        return Ok((Route::Direct(addrs), normalized.name));
     }
     match policy.upstream.clone() {
-        Some(upstream) => Ok(Route::Upstream(upstream)),
+        Some(up) => Ok((Route::Upstream { up }, normalized.name)),
         // is_direct 在沒有上游時必為 true；保留這個分支只為型別完整。
         None => Err(refuse(502, "沒有可用的上游 proxy")),
     }
@@ -265,21 +303,35 @@ async fn resolve(name: &str, port: u16) -> Vec<SocketAddr> {
     }
 }
 
+/// 依序嘗試位址，共用一個總時限；全部失敗回 `None`（SA-336 審查 5）。
+async fn connect_first(addrs: &[SocketAddr], deadline: Instant) -> Option<TcpStream> {
+    for addr in addrs {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            break;
+        }
+        if let Ok(Ok(stream)) = timeout(remaining, TcpStream::connect(addr)).await {
+            return Some(stream);
+        }
+    }
+    None
+}
+
 /// 建立到目標（或上游 proxy）的連線。`tunnel` 為 CONNECT 的目標 authority：經上游時在這裡送出 CONNECT 並確認 200，
 /// 回傳的連線即為隧道；absolute-form 請求傳 `None`，連線到上游後由呼叫端送出請求。
 async fn dial_route(route: &Route, tunnel: Option<&str>) -> Result<TcpStream, Refusal> {
+    let deadline = Instant::now() + CONNECT_TIMEOUT;
     match route {
-        Route::Direct(addr) => match timeout(CONNECT_TIMEOUT, TcpStream::connect(addr)).await {
-            Ok(Ok(stream)) => Ok(stream),
-            _ => Err(refuse(502, "無法連線到目標")),
-        },
-        Route::Upstream(up) => {
-            let mut stream = match timeout(CONNECT_TIMEOUT, TcpStream::connect((up.host.as_str(), up.port))).await {
-                Ok(Ok(stream)) => stream,
-                _ => return Err(refuse(502, "無法連線到上游 proxy")),
-            };
+        Route::Direct(addrs) => connect_first(addrs, deadline).await.ok_or_else(|| refuse(502, "無法連線到目標")),
+        Route::Upstream { up } => {
+            let addrs = resolve(&up.host, up.port).await;
+            let mut stream = connect_first(&addrs, deadline).await.ok_or_else(|| refuse(502, "無法連線到上游 proxy"))?;
             let Some(authority) = tunnel else { return Ok(stream) };
-            let line = format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n\r\n");
+            let mut line = format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n");
+            if let Some(auth) = &up.auth {
+                line.push_str(&format!("Proxy-Authorization: {auth}\r\n"));
+            }
+            line.push_str("\r\n");
             if stream.write_all(line.as_bytes()).await.is_err() {
                 return Err(refuse(502, "無法送出 CONNECT 到上游 proxy"));
             }
@@ -296,9 +348,10 @@ fn authority_of(host: &str, port: u16) -> String {
     if host.contains(':') { format!("[{host}]:{port}") } else { format!("{host}:{port}") }
 }
 
+/// 不轉送的標頭：連線層的標頭，以及 `Proxy-Authorization`（不讓沙箱內的命令注入上游憑證）。
 fn is_hop_header(line: &str) -> bool {
     let name = line.split(':').next().unwrap_or_default().trim();
-    ["host", "connection", "proxy-connection", "keep-alive"].iter().any(|h| name.eq_ignore_ascii_case(h))
+    ["host", "connection", "proxy-connection", "keep-alive", "proxy-authorization"].iter().any(|h| name.eq_ignore_ascii_case(h))
 }
 
 /// 讀到 `\r\n\r\n` 為止。回傳標頭文字（不含結尾空行）與多讀到的位元組。
@@ -324,7 +377,12 @@ async fn read_head(client: &mut TcpStream) -> io::Result<(String, Vec<u8>)> {
 }
 
 async fn respond(client: &mut TcpStream, refusal: &Refusal) -> io::Result<()> {
-    let mut out = format!("HTTP/1.1 {} {}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n", refusal.status, refusal.reason, refusal.body.len());
+    let mut out = format!(
+        "HTTP/1.1 {} {}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n",
+        refusal.status,
+        refusal.reason,
+        refusal.body.len()
+    );
     if let Some(header) = refusal.header {
         out.push_str(header);
         out.push_str("\r\n");

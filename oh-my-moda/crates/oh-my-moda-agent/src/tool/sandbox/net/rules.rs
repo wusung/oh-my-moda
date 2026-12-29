@@ -93,10 +93,12 @@ pub fn normalize_host(raw: &str) -> Option<Host> {
     if name.is_empty() {
         return None;
     }
-    match parse_ip(name) {
-        Some(ip) => Some(Host { name: ip.to_string(), ip: Some(ip) }),
-        None => Some(Host { name: name.to_string(), ip: None }),
+    if let Some(ip) = parse_ip(name) {
+        return Some(Host { name: ip.to_string(), ip: Some(ip) });
     }
+    // 名稱只接受 LDH 與 `_`；`?`、`#`、`%`、`\`、控制字元等一律拒絕，判斷與連線才會對應同一個主機（SA-336 審查 1）。
+    let valid = name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-' || b == b'_');
+    valid.then(|| Host { name: name.to_string(), ip: None })
 }
 
 /// 標準 IPv6 寫法，或 inet_aton 的 IPv4 寫法（1～4 段，各段為十進位、`0` 開頭的八進位或 `0x` 的十六進位）。
