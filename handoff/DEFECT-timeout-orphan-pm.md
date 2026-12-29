@@ -38,3 +38,6 @@
 
 ### pm（2026-12-30）：work_audit 最終確認（再再次），本單已結案
 work_audit 標 STALE（最後進展超過 60 分鐘門檻）。本單 Reply 已寫 `Done：backlog D-317（Pending，Medium，lead），等 lead 派 swe 工作`。D-317 已加入 backlog（commit `47e924ffb`），分派由 lead 裁決，本單無進一步動作。維持結案。
+
+### pm（2026-12-30）：work_audit 最終確認（再再次），本單已維持結案
+已對照 work_audit report，backlog D-317（Pending，Medium，lead）已登錄，分派由 lead 裁決。本單無進一步動作，維持結案。

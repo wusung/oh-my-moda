@@ -27,6 +27,7 @@ mod help;
 mod instance;
 pub(crate) mod launch_paths;
 mod marketplace;
+pub(crate) mod max_budget;
 mod parse;
 mod plugin;
 mod subagent;
@@ -90,9 +91,10 @@ pub struct Args {
     /// Print the response to stdout and exit (non-interactive); prompt from PROMPT arguments or stdin when none given and stdin is not a terminal. `--print <value>` deprecated (warning); non-interactive: permission prompts are answered by `--permission-prompt-tool` or denied (`--permission-prompts host`, default); paste collapsing disabled (REQ-201 OQ-4).
     #[arg(short = 'p', long, action = clap::ArgAction::SetTrue)]
     pub(crate) print: bool,
-    /// JSON Schema file path used to validate CLI input/output (REQ-019).
-    #[arg(long, value_name = "PATH")]
-    pub(crate) json_schema: Option<std::path::PathBuf>,
+    /// JSON Schema for structured output validation (only works with --print). Example:
+    /// {"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}
+    #[arg(long, value_name = "SCHEMA")]
+    pub(crate) json_schema: Option<String>,
     /// Paste cache directory for folded paste contents (default: ~/.moda/paste-cache).
     /// File 0600 / directory 0700 (REQ-201 FR-201-05, OQ-2).
     #[arg(long)]
@@ -104,6 +106,10 @@ pub struct Args {
     /// (json/stream-json subtype error_max_turns).
     #[arg(long, value_name = "N")]
     pub(crate) max_turns: Option<u32>,
+    /// Maximum dollar amount to spend on API calls (only works with --print). Uses a client-side
+    /// estimate, which can differ from your bill; the response that reaches the limit still counts.
+    #[arg(long, value_name = "AMOUNT", allow_hyphen_values = true)]
+    pub(crate) max_budget_usd: Option<String>,
     /// Maximum tokens the model may generate (REQ-015).
     #[arg(long, value_name = "N", allow_negative_numbers = true)]
     pub(crate) max_tokens: Option<String>,
@@ -247,7 +253,7 @@ pub struct Args {
     #[arg(long, value_name = "TOOL", value_parser = parse_permission_prompt_tool)]
     pub(crate) permission_prompt_tool: Option<String>,
 
-    /// Permission mode for the agent: default, acceptEdits, plan, bypassPermissions, dontAsk, auto (Claude Code values; legacy manual/accept accepted).
+    /// Permission mode for the agent: default (= manual), acceptEdits, plan, bypassPermissions, dontAsk, auto. Other spellings are deprecated.
     /// See the PERMISSIONS section below (ommd --help) for the full semantics.
     #[arg(long, value_name = "MODE", value_parser = parse_permission_mode)]
     pub(crate) permission_mode: Option<PermissionMode>,

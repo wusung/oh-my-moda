@@ -99,6 +99,7 @@ impl AgenticLoop {
         for warning in &outcome.warnings {
             eprintln!("{warning}");
         }
+        self.hold_hook_contexts(call, outcome.contexts);
         prepared.notices = outcome.failures;
         match outcome.decision {
             PreToolUseDecision::Deny(reason) if outcome.denied_by_failure => prepared.denied = Some(reason),

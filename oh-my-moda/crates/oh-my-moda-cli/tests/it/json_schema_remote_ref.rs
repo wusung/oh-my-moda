@@ -77,29 +77,7 @@ fn local_ref_still_validates() {
         "required": ["prompt"],
         "$defs": { "text": { "type": "string" } }
     });
-    let cwd = tempfile::tempdir().unwrap();
-    let path = cwd.path().join("schema.json");
-    std::fs::write(&path, schema.to_string()).unwrap();
-    let v = oh_my_moda_cli::json_schema::load_json_schema(&path).expect("local $ref compiles");
-    let ok = oh_my_moda_cli::json_schema::prompt_value("hello");
-    assert!(oh_my_moda_cli::json_schema::validate_json_schema(&v, &ok).is_empty());
-    let bad = serde_json::json!({ "prompt": 1 });
-    assert!(!oh_my_moda_cli::json_schema::validate_json_schema(&v, &bad).is_empty());
-}
-
-#[test]
-fn local_ref_mismatch_is_reported_by_cli() {
-    let (model_srv, model_port) = listener();
-    let schema = serde_json::json!({
-        "type": "object",
-        "properties": { "prompt": { "$ref": "#/definitions/num" } },
-        "required": ["prompt"],
-        "definitions": { "num": { "type": "integer" } }
-    });
-    let out = run_print(&schema, model_port, "hello");
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(!out.status.success());
-    assert!(stderr.contains("input does not match JSON schema"), "stderr={stderr}");
-    assert!(!stderr.contains("remote $ref"), "stderr={stderr}");
-    assert_no_connection(&model_srv, "model endpoint");
+    let (_, validator) = oh_my_moda_cli::json_schema::parse_schema(&schema.to_string()).expect("local $ref compiles");
+    assert!(validator.is_valid(&serde_json::json!({ "prompt": "hello" })));
+    assert!(!validator.is_valid(&serde_json::json!({ "prompt": 1 })));
 }

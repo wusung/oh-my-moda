@@ -18,7 +18,6 @@ pub(super) struct Output<'a> {
     /// `text`、`json` 或 `stream-json`。
     pub format: &'a str,
     pub session_id: &'a str,
-    pub schema: Option<&'a jsonschema::Validator>,
     /// 參數依序為 `is_error`、`subtype`、`result`。
     pub make_result: &'a dyn Fn(bool, &str, &str) -> Value,
 }
@@ -78,7 +77,6 @@ impl Output<'_> {
     }
 
     fn succeed(&self, findings: &str) -> ! {
-        oh_my_moda_cli::json_schema::validate_output(self.schema, findings);
         match self.format {
             "json" | "stream-json" => println!("{}", (self.make_result)(false, "success", findings)),
             _ => println!("{}", oh_my_moda_agent::terminal_text::for_stdout(findings)),

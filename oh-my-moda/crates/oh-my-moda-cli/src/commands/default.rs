@@ -2,12 +2,13 @@ use crate::*;
 use crate::commands::background::note_worker_conversation;
 use oh_my_moda_agent::tool::{BashTool, Tool};
 use oh_my_moda_agent::tool::bash::{sandbox_status, tasks};
-use oh_my_moda_config::price_table::{model_cost, ModelUsage};
 use oh_my_moda_config::model_pricing::ModelPricing;
 use std::sync::Arc;
 use serde_json::Value;
+use structured_output::StructuredOutput;
 
 mod compaction_usage;
+mod print_budget;
 mod print_code_review;
 mod print_compact;
 mod print_debug;
@@ -16,6 +17,7 @@ mod print_failure;
 mod print_output_style;
 mod print_permissions;
 mod print_prompts;
+mod structured_output;
 mod unchecked_action;
 
 /// REQ-071: configure Agent tool for subagent text forwarding in `--print` mode.
@@ -35,6 +37,19 @@ pub(super) struct PrintStats {
     num_turns: u64,
     input_tokens: u64,
     output_tokens: u64,
+    cache_creation_input_tokens: u64,
+    cache_read_input_tokens: u64,
+}
+
+impl PrintStats {
+    /// 加入一次請求的用量；欄位名稱與 `usage` 物件相同。
+    fn add(&mut self, usage: &Value) {
+        let tokens = |key: &str| usage.get(key).and_then(Value::as_u64).unwrap_or(0);
+        self.input_tokens += tokens("input_tokens");
+        self.output_tokens += tokens("output_tokens");
+        self.cache_creation_input_tokens += tokens("cache_creation_input_tokens");
+        self.cache_read_input_tokens += tokens("cache_read_input_tokens");
+    }
 }
 
 /// 讀取 stdin 並原樣印回 stdout（--replay-user-messages，REQ-049）。
@@ -78,6 +93,7 @@ fn apply_print_background_tool(
 pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session: Option<Uuid>) {
     resume_without_prompt(&mut args, resolved_session);
     endpoint_trust::check_session_start(&args); // D-113； D-008: 無 prompt 的非互動續接
+    let structured = StructuredOutput::load(args.json_schema.as_deref().filter(|_| args.print && !args.run)); // 先於建立會話（NFR-019-01）
     let active_session = ensure_active_session(resolved_session, args.no_session_persistence);
     note_worker_conversation(active_session); // REQ-010 / REQ-104
     // REQ-037: process --file specs before any other work
@@ -134,7 +150,6 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
             handle_ide_mode("Hello from IDE mode!".to_string()).await;
         }
     } else if args.print && !args.run {
-        let schema = oh_my_moda_cli::json_schema::load_schema(&args.json_schema);
         // REQ-012: --print is non-interactive. The prompt comes from positional
         // args, or from stdin when no positional prompt is given and stdin is
         // not a terminal (`cat prompt.txt | ommd -p`).
@@ -161,7 +176,6 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
             eprintln!("ommd: --print requires a prompt (positional argument, or stdin when it is not a terminal)");
             std::process::exit(2);
         }
-        oh_my_moda_cli::json_schema::validate_input(schema.as_ref(), &prompt_text);
         let output_format = args.output_format.as_str();
         if !args.disable_slash_commands && intercept_print_usage(&prompt_text, output_format, &active_session).await { return; }
         let session_id_out = active_session
@@ -222,26 +236,27 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         configure_agent_forwarding(&mut print_agent, args.forward_subagent_text);
         crate::tools::remove_denied_tools(&mut print_agent);
         crate::tools::apply_skill_flags(&mut print_agent, &args); // REQ-013；REQ-291
+        structured.register(&mut print_agent); // 在所有工具過濾之後（SA-310）
         attach_history(&mut print_agent, active_session, false, oh_my_moda_agent::tool::worktree_access::state::bind);
         setup_print_event_sink(&mut print_agent, &stats, &model_name, &session_id_out, output_format, args.include_partial_messages);
         if output_format == "stream-json" {
             let init = stream_json_init(&session_id_out, &model_name, &print_agent);
             println!("{}", init); oh_my_moda_agent::retry_event::enable(); // D-110
         }
-        let make_result = |is_error: bool, subtype: &str, result_text: &str| -> serde_json::Value { make_print_result(started, &stats, &model_name, &session_id_out, is_error, subtype, result_text) };
-        let review_output = print_code_review::Output { format: output_format, session_id: &session_id_out, schema: schema.as_ref(), make_result: &make_result };
+        let make_result = |is_error: bool, subtype: &str, result_text: &str| -> serde_json::Value { structured.decorate(make_print_result(started, &stats, &model_name, &session_id_out, is_error, subtype, result_text)) };
+        let review_output = print_code_review::Output { format: output_format, session_id: &session_id_out, make_result: &make_result };
         print_disabled::handle(&prompt_text, args.disable_slash_commands, output_format, &make_result); // REQ-027
         print_code_review::handle(&prompt_text, args.disable_slash_commands, &print_agent, review_output).await; // D-138
         print_compact::handle(&prompt_text, args.disable_slash_commands, &print_agent, output_format, &session_id_out, &stats, &make_result).await; // REQ-310 FR-310-03
         let compaction_mark = compaction_usage::mark(&print_agent);
-        let turn_result = oh_my_moda_cli::turn_interrupt::run_print_turn(&print_agent, prompt_text, oh_my_moda_cli::turn_interrupt::session_key(active_session)).await;
+        let turn_result = structured_output::run_turns(&mut print_agent, prompt_text, active_session, &structured, |agent| setup_print_event_sink(agent, &stats, &model_name, &session_id_out, output_format, args.include_partial_messages)).await;
         compaction_usage::add_since(&print_agent, compaction_mark, &stats); // REQ-310 裁決 13
         match turn_result {
             Ok(answer) => {
-                oh_my_moda_cli::json_schema::validate_output(schema.as_ref(), &answer);
-                unchecked_action::finish(output_format, &answer, &make_result).await; // REQ-124（等 Main 背景任務後再 exit）
+                unchecked_action::finish(output_format, &structured.answer(answer), &make_result).await; // REQ-124（等 Main 背景任務後再 exit）
             }
             Err(e) => {
+                structured_output::exit_if_exhausted(&e, output_format, &make_result);
                 let msg = crate::commands::setup_token::describe_model_error(&e, &print_settings);
                 print_failure::print_failure(output_format, &e, &msg, &make_result);
                 std::process::exit(1);
@@ -339,39 +354,32 @@ fn load_print_plugins(
 fn make_print_result(
     started: std::time::Instant,
     stats: &std::sync::Arc<std::sync::Mutex<PrintStats>>,
-    model_name: &str,
+    _model_name: &str, // 花費改由 `run_budget` 依各請求的模型計算
     session_id_out: &str,
     is_error: bool,
     subtype: &str,
     result_text: &str,
 ) -> serde_json::Value {
     let duration_ms = started.elapsed().as_millis() as u64;
-    let (num_turns, input_tokens, output_tokens) = {
-        let s = stats.lock().unwrap();
-        (s.num_turns, s.input_tokens, s.output_tokens)
-    };
-    let total_cost_usd = {
-        let (pricing, _warnings) = oh_my_moda_config::model_pricing::load_managed();
-        let usage = ModelUsage { input_tokens, output_tokens, ..Default::default() };
-        model_cost(&model_name, &usage, &pricing).map(|(c, _)| c).unwrap_or(0.0)
-    };
-    serde_json::json!({
+    let s = stats.lock().unwrap();
+    let mut result = serde_json::json!({
         "type": "result",
         "subtype": subtype,
         "is_error": is_error,
         "duration_ms": duration_ms,
         "duration_api_ms": duration_ms,
-        "num_turns": num_turns,
+        "num_turns": s.num_turns,
         "result": result_text,
         "session_id": session_id_out,
-        "total_cost_usd": total_cost_usd,
         "usage": {
-            "input_tokens": input_tokens,
-            "output_tokens": output_tokens,
-            "cache_creation_input_tokens": 0,
-            "cache_read_input_tokens": 0,
+            "input_tokens": s.input_tokens,
+            "output_tokens": s.output_tokens,
+            "cache_creation_input_tokens": s.cache_creation_input_tokens,
+            "cache_read_input_tokens": s.cache_read_input_tokens,
         },
-    })
+    });
+    print_budget::add_cost(&mut result);
+    result
 }
 
 /// `--print` 事件 sink 設定：統計轉送與 stream-json 輸出。
@@ -396,8 +404,7 @@ fn setup_print_event_sink(
             let mut s = stats_sink.lock().unwrap();
             s.num_turns += 1;
             if let Some(usage) = event.pointer("/message/usage") {
-                s.input_tokens += usage.get("input_tokens").and_then(|v| v.as_u64()).unwrap_or(0);
-                s.output_tokens += usage.get("output_tokens").and_then(|v| v.as_u64()).unwrap_or(0);
+                s.add(usage);
             }
         }
         if stream_json {

@@ -1,7 +1,7 @@
 //! `/permission-mode` 斜線命令（D-161，與 D-159 同一張 PR）。
 //!
 //! 可在會話中切換的模式：`default`（別名 `manual`）、`acceptEdits`、`plan`、`auto`，
-//! 以及 ommd 專有的 `accept`。`bypassPermissions` 與 `dontAsk` 不能在會話中切換，
+//! 以及舊值 `accept`（等同 `acceptEdits`）。`bypassPermissions` 與 `dontAsk` 不能在會話中切換，
 //! 必須用啟動旗標 `--permission-mode` 指定。`auto` 在 auto-mode 閘門啟用時也不切換。
 
 use oh_my_moda_config::permission_mode::PermissionMode;
@@ -12,7 +12,7 @@ use anyhow::Result;
 const SWITCHABLE: &[&str] = &["default", "manual", "acceptedits", "plan", "auto", "accept"];
 /// 不可在會話中切換的模式（需用 `--permission-mode` 啟動旗標）。
 const LOCKED: &[&str] = &["bypasspermissions", "dontask"];
-/// 無效名稱時列出的合法值（Claude Code camelCase 形式，與 ommd 專有 accept）。
+/// 無效名稱時列出的合法值（Claude Code camelCase 形式，與舊值 accept）。
 const VALID_SWITCHABLE: &str =
     "'default', 'manual', 'acceptEdits', 'plan', 'auto', 'accept'";
 

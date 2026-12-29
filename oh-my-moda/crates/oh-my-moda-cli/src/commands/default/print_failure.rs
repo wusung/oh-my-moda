@@ -10,6 +10,10 @@ pub(super) fn print_failure(
     msg: &str,
     make_result: &dyn Fn(bool, &str, &str) -> serde_json::Value,
 ) {
+    if super::print_budget::print(e, output_format, make_result) {
+        let _ = io::stdout().flush();
+        return;
+    }
     match output_format {
         "json" | "stream-json" => {
             let subtype = if msg.contains("maximum iterations") {

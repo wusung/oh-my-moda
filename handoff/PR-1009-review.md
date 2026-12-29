@@ -19,3 +19,17 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1009-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** a29807ed2b83b63bb1260409a42cb9b436b9dabf
+**Review：** PASS
+
+D-324（PR #1009，head a29807ed2b83b63bb1260409a42cb9b436b9dabf，12 檔 +299/-128）已核對 REQ-081（REQ-081-usage-command.md）：FR-081-11 與 AC-081-13～17。實作在 `oh-my-moda-agent/src/request_cost.rs` 新增 `history_requests()`：端點有 `has_tokens()` 時只採端點數字，無回報（含只有 `api_duration_ms` 的舊會話紀錄，即 D-324）才以對話文字估算並標示 `estimated`，逐次請求獨立判斷，會話結尾未被助手回覆吸收的輸入亦計入估算。三處消費端皆改用同一份判斷：`commands/usage.rs` `stats_from_history`、`commands/usage/breakdown.rs` `attribute_entries` 與 `plan_breakdown`（share 上限 100%）、`statusline/payload.rs` `count_history`（`total_api_duration_ms` 仍累加）；`/usage`、`/cost`、`/stats` 與狀態列 `cost.total_cost_usd` 共用同一組 token 與費率。`price_table.rs` 新增 `total_tokens()`，`is_empty()` 行為等價。
+
+測試方面，`request_cost/tests.rs` 8 筆單元測試（回報優先、未回報估算、逐次獨立判斷、結尾未回覆、快取僅回報、工具引數計入輸出、無可計）期望值與實作逐一吻合；整合測試 `d279_tool_results_are_not_added_to_reported_usage`（AC-081-13，$0.0198，MCP 工具結果不重複計入）、`d324_requests_without_reported_usage_are_estimated`（AC-081-14、17）、`d279_breakdown_share_uses_reported_totals`（AC-081-16，share 分母為端點總量、上限 100%、`/usage`/`/cost`/`/stats` 輸出一致）與 `statusline/tests.rs` 新案（AC-081-14、17）均對應驗收條件。
+
+程式碼衛生：無 crates/ 外 .rs、無巢狀重複目錄、無備份／暫存檔、無衝突標記；未改 scripts／hooks／.claude／.github／AGENTS.md，無資源類／策略面路徑，無憑證。匯入與型別檢查一致（`history_requests` 欄位 pub、`HashMap<&str, String>` 鍵借用自 `entries` 生命週期、無未使用匯入）。CI：patrol.log 顯示 PR #1009 狀態為 PR WAIT；build／test／lint 由 merge-guard 腳本另行判定，本判定未以「測試會失敗」作為 FAIL 理由。
+
+結論：符合 FR-081-11 與 AC-081-13～17，無可重現的正確性缺陷，不刪除既有行為（行為變更皆為 D-279／D-324 所述），無與任務無關的改動，判 PASS。
+
+**備註：**
+- docs/usage.md 保留 v0.11.x「已知限制」段落，並新增 v0.12.0 逐次請求計算說明，兩者並存屬文件編輯取捨，不影響程式碼正確性。

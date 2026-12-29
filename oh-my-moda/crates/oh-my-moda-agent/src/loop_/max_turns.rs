@@ -7,6 +7,7 @@
 //! - no-progress 中止（FR-196-08、Lead OQ-2(c)）：先 wrap-up 再結束。
 //! - 錯誤訊息契約（FR-196-06）：上限值、來源、`--max-turns`、`OMMD_MAX_ITERATIONS` 與優先序。
 use super::{AgenticLoop, LoopGuard, TurnFallback};
+use crate::run_budget::{self, BudgetExceeded};
 use oh_my_moda_model::traits::Generation;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
@@ -172,6 +173,11 @@ impl AgenticLoop {
         guard: &LoopGuard,
         turn: u32,
     ) -> anyhow::Error {
+        if err.is::<BudgetExceeded>() {
+            for id in std::iter::once(current_tool_call_id).chain(self.pending_tool_call_ids.iter().map(String::as_str)) {
+                self.record_tool_result(id, run_budget::STOPPED, true);
+            }
+        }
         let Some(abort) = err.downcast_ref::<NoProgressAbort>() else {
             return err;
         };

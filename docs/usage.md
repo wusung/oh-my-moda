@@ -186,6 +186,7 @@ ommd --cloud https://claude.ai/code/3f2b...-uuid -p "繼續"   # 以 URL 附加
 - 不加 `-p` 進入互動模式，每輸入一行就送給伺服器；伺服器斷線時在 stderr 提示後正常結束。
 - v0.12.0 起（尚未出版）：`-p` 收到錯誤回覆，或回覆完成前斷線時，以結束碼 1 結束。
 - v0.12.0 起（尚未出版）：遠端會話沒有任何工具。斜線指令只能使用 `/help`、`/mcp`、`/debug`、`/skill-doctor`、`/clear`（`/new`、`/reset`）與 `/exit`（`/quit`）；`/run`、`/skill`、`/config` 等其他指令會被拒絕，請在本機的 `ommd` 執行。`/context` 也會被拒絕，因為它會讀取主機上的會話紀錄（D-281）。
+- v0.12.0 起（尚未出版）：同一條連線的訊息屬於同一段對話，模型看得到先前的訊息與回覆；太長時與本機互動模式一樣自動壓縮。`/clear`（`/new`、`/reset`）開始新的對話。不同連線互相看不到對方的對話。對話只存在伺服器的記憶體，不寫入會話紀錄，斷線後即消失；`-p` 每次都是新的對話（SA-395）。
 - 伺服器與用戶端請使用相同版本：v0.12.0 起，每則回覆的最後一行是結束標示（單獨一個 `0x04` 字元，錯誤時為 `0x04` 加 `error`）。自行以 socket 連線的程式要讀到這一行才算回覆結束；內容行若以 `0x04` 開頭，會多加一個 `0x04`。
 
 ```bash
@@ -519,7 +520,7 @@ ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
 
 - `/plan` 的輸出與 Claude Code 相同：進入時顯示 `Enabled plan mode. …`，離開時顯示 `Exited plan mode. …`。
 - 計畫檔存放於 `plansDirectory`（預設 `~/.moda/plans`，目錄權限 0700、檔案權限 0600，檔名為 `<session-id>-<seq>.md`）。非 TTY 環境下不顯示核准選單，也不會卡住等待輸入。
-- 設定檔可用 `permissions.mode`（或 `permissions.defaultMode`，見 D-058）設為 `plan`。
+- 設定檔可用 `permissions.defaultMode` 設為 `plan`（D-058）。
 - 不支援 Shift+Tab 循環切換模式，請改用 `/plan` 或 `--permission-mode`。
 - `-p` 不提供 `EnterPlanMode`、`ExitPlanMode`；模型仍呼叫時會收到錯誤，不會切換模式。需要計畫模式時，請以 `--permission-mode plan` 啟動（D-065）。
 - `ommd --help` 的 `PLAN MODE` 段落列出上述用法，以及 EnterPlanMode／ExitPlanMode 的 hook matcher 說明。
@@ -683,6 +684,22 @@ ommd 依下列順序判斷結構，採用第一個符合的：
 ### 內部測試重構（REFAC-001-coord）
 
 - 此次重構僅將內部測試從源碼文件移至獨立的測試文件，對使用者指令及行為無任何影響。
+
+### 花費上限 `--max-budget-usd`（SA-034／REQ-034，v0.12.0 起，尚未出版）
+
+`ommd -p "<提示>" --max-budget-usd 2`：本次執行的預估花費達到 2 美元時停止，結束碼為 1。值必須大於 0。
+
+- 每次模型回應之後檢查。達到上限的那次回應仍計入花費，因此實際花費可能超過上限；該回應要求的工具不執行，也不再送出請求。會話紀錄會保留，之後可以用 `--continue` 接回，先前的花費不計入新的上限。
+- 子代理、fallback 模型、自動壓縮與 auto 權限分類器的花費都計入同一個總額。`-p "/code-review"` 的審查請求目前不計入。
+- 文字輸出為 `Error: Exceeded USD budget (2)`，印在 stdout，不印模型的文字。json／stream-json 的結果為 `subtype: "error_max_budget_usd"`、`errors: ["Reached maximum budget ($2)"]`、`terminal_reason: "budget_exhausted"`，沒有 `result` 欄位。
+- 互動模式接受這個旗標，但不生效。
+
+花費是 ommd 在本機的估算，可能與帳單不同：
+
+- 單價依序取自 managed settings 的 `modelPricing`、內建價格表、預設價。預設價每 1M tokens 為 input 4、output 20、快取讀取 0.20、快取寫入 5（保留 1 小時的為 8）美元。端點沒有回報用量的回應不計。
+- `-p` 結果的 `total_cost_usd` 用同樣的方式計算；`modelUsage.<模型>` 列出各模型的 `costUSD` 與單價來源 `costBasis`：`managed`、`list` 或 `unknown`（預設價）。`usage` 也包含快取 token。
+- `/usage` 會再乘 1.1，而且不估算沒有單價的模型，所以兩邊的數字可能不同。
+- 用 `--continue`／`--resume` 接回時，`total_cost_usd` 目前只含本次執行的花費。
 
 ### Agentic loop 回合上限（D-019／SA-196／REQ-196）
 
@@ -2147,13 +2164,28 @@ ommd --run --print "列出目前目錄的檔案"
 
 ### --json-schema 旗標（對應 SA-076）
 
-`--json-schema` 啟用 JSON Schema 驗證，對輸入或輸出內容依預先定義的 schema 進行結構驗證。
+> 以下是 v0.12.0 起的行為（尚未出版）。v0.11.0 以前，值是檔案路徑，而且會拿 schema 檢查提示文字，提示不是相符的內容就以 exit 1 結束。
 
-（對應 SA-076）
+`ommd -p --json-schema '<schema>'` 要求模型交出符合 JSON Schema 的結果，行為與 Claude Code 相同。值是 JSON 字串，只在 `-p` 有作用。
+
+```bash
+ommd -p "列出三種水果" --output-format json \
+  --json-schema '{"type":"object","properties":{"fruits":{"type":"array","items":{"type":"string"}}},"required":["fruits"]}'
+```
+
+- 模型以 `StructuredOutput` 工具交出結果。`--tools` 與代理的工具清單不影響這個工具，執行時不詢問權限。
+- `--output-format json`、`stream-json`：結果放在 `structured_output`；`result` 是同一份結果的 JSON 字串。`text`：stdout 印出這個 JSON 字串。
+- 結果不符 schema 時，錯誤會回給模型重試。累計 5 次不符就以 exit 1 結束，`subtype` 為 `error_max_structured_output_retries`。
+- 模型沒有交出結果時，ommd 會再提醒一次。仍然沒有時以 exit 0 結束，`structured_output` 為 `null`，`result` 是模型的文字；腳本請檢查 `structured_output`。
+- schema 不是合法 JSON、不是物件，或不是合法的 JSON Schema 時，不送出請求，以 exit 1 結束。
+- 提示文字不再以 schema 檢查。
+- 檔案路徑的寫法在這一版仍可用，但會印出棄用警告，下一個 minor 版本移除。請改用 `--json-schema "$(cat schema.json)"`。
+
+（對應 SA-076、SA-310）
 
 ### --json-schema 不抓取遠端 $ref（D-045）
 
-`--json-schema <PATH>` 只解析本機的 `$ref`，不會為了 schema 連網：
+`--json-schema` 只解析本機的 `$ref`，不會為了 schema 連網：
 
 - 支援：同檔內參照（`#/$defs/...`、`#/definitions/...`）與本機檔案 `file://...`。
 - 拒絕：`http://`、`https://` 等遠端 `$ref`。ommd 不發出任何連線，以 exit 1 結束，stderr 為 `Error: --json-schema: remote $ref not allowed: <url>`。
@@ -2162,7 +2194,7 @@ ommd --run --print "列出目前目錄的檔案"
 ```bash
 curl -o /tmp/addr.json https://example.com/schemas/address.json
 # schema.json 內改寫為 {"$ref": "file:///tmp/addr.json"}
-ommd -p "..." --json-schema schema.json
+ommd -p "..." --json-schema "$(cat schema.json)"
 ```
 
 （對應 D-045）
@@ -2780,7 +2812,7 @@ jq -r '"[\(.model.display_name)] \(.context_window.used_percentage // "--")%"'
 
 限制：
 - **上下文用量不準確，不要依百分比判斷是否該壓縮（D-243，目標 v0.12.0 修正）。** v0.11.0 起把每一回合回報的用量累加，對話愈長愈高估：三個回合的輸入用量為 1,000、2,000、3,000 時，依序顯示約 1,000、3,000、6,000。v0.9.0、v0.10.0 只依對話文字估算（與 `/context` 同源），不含系統提示與工具定義，也不採用端點回報的用量，通常低估。
-- `cost.total_cost_usd` 從 v0.11.0 起才會計算，目前偏高（D-279），無法取得模型單價時為 0；v0.10.0 以前固定為 0。`cost.total_lines_added`、`cost.total_lines_removed` 各版都固定為 0。
+- `cost.total_cost_usd` 從 v0.11.0 起才會計算，無法取得模型單價時為 0；v0.11.x 的數字偏高，v0.12.0 起修正（D-279）；v0.10.0 以前固定為 0。`cost.total_lines_added`、`cost.total_lines_removed` 各版都固定為 0。
 - `rate_limits.*`、`prompt_cache.*`、`vim`、`pr`、`worktree` 欄位尚未提供。
 - 腳本若把背景子行程留著（例：`sleep 30 & echo x`），會等到逾時，輸出為空。
 - 輸入超過一行時，就地更新可能偏移一行，下一個提示框會恢復正常。
@@ -2843,7 +2875,11 @@ jq -r '"[\(.model.display_name)] \(.context_window.used_percentage // "--")%"'
 
 CLI 設定（`ommd usage`／`ommd cost`／`ommd stats`）：
 - Token 數採用模型端點回報的數字（v0.11.0 起）；v0.10.0 以前（含）只以文字長度估算（D-081）。
-- **已知限制（v0.11.0 起，目標 v0.12.0 修正，D-279）：輸入 token 與花費偏高，不要用來核對費用。** 除了端點回報的數字，還重複加上你的輸入與工具結果的估算，工具結果愈多，差距愈大。`/usage`、`/cost`、`/stats`、同名子命令與狀態列的花費都受影響。例如端點回報 3,000、含一次 MCP 呼叫時顯示 5,269，花費 0.0273 美元，應為 0.0198。費用請以模型服務的帳單為準。
+- 逐次請求計算（v0.12.0 起，尚未出版；D-279、D-324），`/usage`、breakdown 與狀態列的花費用同一份數字：
+  - 端點有回報用量時，只採端點的數字，不再加上你的輸入與工具結果的估算。
+  - 端點沒有回報，或請求中斷沒有回覆時，以對話文字估算，並標示「部分為本地估算」。估算不含系統提示、工具定義與先前的對話，通常低於實際用量。
+  - Breakdown 的總量含快取讀寫；各資源的 token 是估算值，share 最多 100%。
+- **已知限制（v0.11.x，v0.12.0 起修正，D-279）：輸入 token 與花費偏高，不要用來核對費用。** 除了端點回報的數字，還重複加上你的輸入與工具結果的估算，工具結果愈多，差距愈大。`/usage`、`/cost`、`/stats`、同名子命令與狀態列的花費都受影響。例如端點回報 3,000、含一次 MCP 呼叫時顯示 5,269，花費 0.0273 美元，應為 0.0198。費用請以模型服務的帳單為準。
 - Session：取 `OMMD_SESSION_ID`（其次為全域 `--session-id`）的歷史；模型名稱取目前生效模型（`OMMD_MODEL`／settings `model.name`）。無 list price 的模型標示「未計入」，可由 `modelPricing` 指定費率。
 - `modelPricing`（只讀 managed settings：`$OMMD_MANAGED_SETTINGS_FILE` 或 `/etc/oh-my-moda/managed-settings.json`）：數字＝所有模型 list price 倍率（例 `0.5`）；物件＝各模型倍率或每 1M tokens 費率（`{"<model>": {"input": 3, "output": 15, "cacheRead": 0.3, "cacheWrite": 3.75}, "*": 0.8}`）。
 - Plan usage：`OMMD_USAGE_ENDPOINT` 指定用量端點（GET，回應 `{"five_hour": {"utilization": 42, "resets_at": "..."}, "seven_day": {...}}`）；未設定時不發請求。成功時快照寫入 session 目錄 `usage-snapshot.json`；端點失敗（含 429）時顯示 60 分鐘內快照並標註 `Showing last-known usage` 與快照年齡，無快照則顯示明確錯誤。
@@ -3024,7 +3060,7 @@ ommd autocompact auto
 
 ### ommd hooks 指令與 Interrupt hook 事件（對應 SA-118 / REQ-109）
 
-> 已知限制：`PreToolUse` hook 輸出的 `additionalContext` 不會送給模型（D-202）。`Stop` hook 的部分自 v0.12.0 起修正，見「Stop hook 的決策」。
+> 已知限制：v0.11.x 與更早的版本不會把 hook 輸出的 `additionalContext` 送給模型。v0.12.0 起修正，見「PreToolUse hook 的 `additionalContext`」與「Stop hook 的決策」（D-202）。
 
 > 已知限制：v0.10.0 與更早的版本會忽略 hook 設定的 `args`，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。使用這些版本時，請把參數直接寫在 `command` 內，例如 `"command": "./guard.sh --deny"`。v0.11.0 起修正，見「Hook 參數」（D-209）。
 
@@ -3301,6 +3337,21 @@ v0.11.0 起，PreToolUse hook 在權限判定**之前**執行，可以擋下、�
 - `--permission-prompt-tool` 再改寫參數時，不會重新執行 hook。檔案工具會以改寫後的路徑重驗 deny 規則；Bash 命令與其他參數不會重驗，請只使用你信任的核准工具，並由它自行檢查改寫後的內容。
 
 （對應 D-196）
+
+### PreToolUse hook 的 `additionalContext`（對應 D-202 / REQ-004 FR-004-14）
+
+v0.12.0 起，hook 可以在工具執行後提供說明給模型：
+
+```json
+{"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": "這個目錄的檔案由產生器建立，請改 schema"}}
+```
+
+- 接在工具結果之後送出，標明工具名稱與呼叫代號，不修改工具結果本身。同一次回覆呼叫多個工具時，接在全部結果之後，依呼叫順序排列。
+- 任何決策都會送達，包含 `deny`、exit 2、規則拒絕、使用者拒絕與命令失敗；內容不影響是否執行。
+- 多個 hook 的內容全部送達，依設定順序排列。
+- 必須在 `hookSpecificOutput` 內並有 `"hookEventName": "PreToolUse"`，否則不送出。
+- 超過 10,000 字元時，完整內容存入會話目錄，送給模型的是檔案路徑與開頭 2,000 字元。
+- 內容寫入會話紀錄，恢復會話時照樣送出，不重新執行 hook。
 
 ### Stop hook 的決策（對應 D-202 / REQ-004 FR-004-11～13、15）
 
@@ -4722,9 +4773,14 @@ ommd --permission-mode bypassPermissions -p "..."
 ```
 
 - settings 用 Claude Code 的鍵名 `permissions.defaultMode`；舊的 `permissions.mode` 仍可用，兩者並存時以 `defaultMode` 為準。
+- v0.12.0 起（尚未出版），下列舊寫法照常生效，但會在 stderr 警告一行並附正式寫法，之後的版本會移除（SA-307）：
+  - 設定鍵 `permissions.mode`。
+  - 大小寫與上表第一欄不同的值，例如 `BypassPermissions`。`manual` 是正式寫法，不警告。
+  - `accept`：等同 `acceptEdits`。
+- v0.12.0 起，`--permission-mode` 的值無效時以狀態碼 1 結束（之前是 2），訊息列出可用的值。
 - 寫回設定時一律輸出 camelCase（例：`default`、`acceptEdits`）。
 - 不合法的值會報錯並列出合法值：`invalid permission mode "<值>": expected one of 'default', 'acceptEdits', 'plan', 'bypassPermissions', 'dontAsk', 'auto'`。
-- v0.12.0 起，互動模式的 `/permission-mode <模式>` 接受 `default`（同 `manual`）、`acceptEdits`、`plan`、`auto`，以及 ommd 專有的 `accept`，不分大小寫。v0.11.0 以前只接受 manual／plan／accept／auto。
+- v0.12.0 起，互動模式的 `/permission-mode <模式>` 接受 `default`（同 `manual`）、`acceptEdits`、`plan`、`auto`，以及舊值 `accept`，不分大小寫。v0.11.0 以前只接受 manual／plan／accept／auto。
   - `bypassPermissions` 與 `dontAsk` 不能在會話中切換，請在啟動時以 `--permission-mode` 指定。
   - 設定停用 auto 模式（`disableAutoMode`）時，不能切換到 `auto`，訊息會說明是哪個設定檔停用的。
   - 不能切換時，目前的模式不變。

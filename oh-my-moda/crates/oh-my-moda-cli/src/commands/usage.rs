@@ -12,9 +12,9 @@ pub(crate) use breakdown::Window;
 use breakdown::plan_breakdown;
 use clap::Args;
 use oh_my_moda_agent::cli_session_store::SessionStore;
-use oh_my_moda_agent::request_cost::request_usage;
+use oh_my_moda_agent::request_cost::{history_requests, request_usage};
 use oh_my_moda_config::price_table::{ModelUsage, model_cost};
-use oh_my_moda_agent::history::{estimate_tokens, HistoryEntry};
+use oh_my_moda_agent::history::HistoryEntry;
 use oh_my_moda_config::model_pricing::ModelPricing;
 use std::collections::HashMap;
 use std::fmt::Write;
@@ -46,42 +46,11 @@ impl SessionStats {
 }
 
 /// 從 history entries 統計用量（純函式；全部歸入目前模型 `model`）。
-///
-/// FR-081-11：助手回覆有端點 `usage` 時，該次請求的輸入 token 只採端點數字，不再
-/// 加上使用者輸入、注入內容或工具結果的估算；僅會話結尾未被任何助手回覆吸收的
-/// 輸入（請求中斷）才退回估算並標示 `estimated`。
 fn stats_from_history(entries: &[HistoryEntry], model: &str) -> SessionStats {
     let mut stats = SessionStats::default();
-    /// 尚未被助手端點 usage 吸收的輸入估算（使用者／注入／工具結果）。
-    let mut pending_input_estimate: u64 = 0;
-    for entry in entries {
-        match entry {
-            HistoryEntry::User { text } | HistoryEntry::Injected { text } => {
-                pending_input_estimate += estimate_tokens(text);
-            }
-            HistoryEntry::ToolResult { content, .. } => {
-                pending_input_estimate += estimate_tokens(content);
-            }
-            HistoryEntry::Assistant { usage, text, tool_calls, .. } => {
-                // 端點已回報該請求的全部輸入時，pending 估算不重複計入。
-                let pending = std::mem::take(&mut pending_input_estimate);
-                let request = match usage {
-                    Some(u) => request_usage(u),
-                    None => {
-                        stats.estimated = true;
-                        let calls = tool_calls.iter().map(|call| estimate_tokens(&call.arguments.to_string()));
-                        let output_tokens = estimate_tokens(text) + calls.sum::<u64>();
-                        ModelUsage { input_tokens: pending, output_tokens, ..Default::default() }
-                    }
-                };
-                stats.add_request(model, &request);
-            }
-        }
-    }
-    // 會話結尾沒有後續助手回覆的內容（請求中斷）：用估算並標示。
-    if pending_input_estimate > 0 {
-        stats.estimated = true;
-        stats.add_request(model, &ModelUsage { input_tokens: pending_input_estimate, ..Default::default() });
+    for request in history_requests(entries) {
+        stats.estimated |= request.estimated;
+        stats.add_request(model, &request.usage);
     }
     stats
 }

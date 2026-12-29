@@ -3,8 +3,8 @@
 //! `null` 依 FR-076-08。
 
 use oh_my_moda_config::price_table::{model_cost, ModelUsage};
-use oh_my_moda_agent::history::{estimate_tokens, entry_tokens, HistoryEntry};
-use oh_my_moda_agent::request_cost::request_usage;
+use oh_my_moda_agent::history::{entry_tokens, HistoryEntry};
+use oh_my_moda_agent::request_cost::{history_requests, request_usage};
 use oh_my_moda_config::model_pricing::ModelPricing;
 use oh_my_moda_model::traits::Usage;
 use serde_json::{json, Value};
@@ -71,11 +71,6 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
-    /// 以對話紀錄統計 token：助手訊息有 API usage 則以 API 值為準，否則退回本地估算。
-    ///
-    /// FR-081-11：有 API usage 時輸入只採端點數字，不重疊使用者／工具結果估算；僅
-    /// 會話結尾未被吸收的輸入退估算並標示 `estimated`。累加 `api_duration_ms` 供
-    /// `total_api_duration_ms` 使用。
     /// REQ-310：壓縮時摘要請求的用量計入會話累計（花費與 token）。
     pub fn add_compaction_usage(&mut self, usages: &[oh_my_moda_model::traits::Usage]) {
         for u in usages {
@@ -84,41 +79,18 @@ impl Snapshot {
         }
     }
 
+    /// 以對話紀錄統計整個會話的用量與 API 耗時；與 `/usage` 用同一份逐次請求的判斷。
     pub fn count_history(&mut self, entries: &[HistoryEntry]) {
         self.last_reply = last_reply(entries, self.compacted_at);
-        /// 尚未被助手端點 usage 吸收的輸入估算（使用者／注入／工具結果）。
-        let mut pending_input_estimate: u64 = 0;
-        for e in entries {
-            match e {
-                HistoryEntry::User { text } | HistoryEntry::Injected { text } => {
-                    pending_input_estimate += estimate_tokens(text);
-                }
-                HistoryEntry::ToolResult { content, .. } => {
-                    pending_input_estimate += estimate_tokens(content);
-                }
-                HistoryEntry::Assistant { usage, .. } => match usage {
-                    Some(u) => {
-                        self.usage.add_request(&request_usage(u));
-                        self.total_api_duration_ms += u.api_duration_ms;
-                        pending_input_estimate = 0;
-                    }
-                    None => {
-                        self.estimated = true;
-                        self.add_estimate(pending_input_estimate, entry_tokens(e));
-                        pending_input_estimate = 0;
-                    }
-                },
+        for request in history_requests(entries) {
+            self.estimated |= request.estimated;
+            self.usage.add_request(&request.usage);
+        }
+        for entry in entries {
+            if let HistoryEntry::Assistant { usage: Some(usage), .. } = entry {
+                self.total_api_duration_ms += usage.api_duration_ms;
             }
         }
-        // 會話結尾沒有後續助手回覆的內容（請求中斷）：用估算並標示。
-        if pending_input_estimate > 0 {
-            self.estimated = true;
-            self.add_estimate(pending_input_estimate, 0);
-        }
-    }
-
-    fn add_estimate(&mut self, input_tokens: u64, output_tokens: u64) {
-        self.usage.add_request(&ModelUsage { input_tokens, output_tokens, ..Default::default() });
     }
 }
 

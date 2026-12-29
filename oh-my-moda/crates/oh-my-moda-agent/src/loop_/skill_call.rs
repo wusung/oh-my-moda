@@ -7,6 +7,7 @@
 use super::pre_tool_hook::HookGate;
 use super::{auto_gate, d009_manual_reason, prompt_answer, AgenticLoop, ToolPermission};
 use crate::history::HistoryEntry;
+use crate::tool::structured_output;
 use crate::tool::skill::{self, SkillLaunch, SkillTool, SKILL_TOOL_NAME};
 use oh_my_moda_config::permission::{decide_with_hook, Decision, ToolClass};
 use oh_my_moda_config::permission_rules::RuleDecision;
@@ -101,8 +102,11 @@ impl AgenticLoop {
         auto_gate::gate(prompts, interactive, classify).await
     }
 
-    /// 工具結果的文字。`Skill` 為純文字並暫存後續內容；其他工具為 JSON。
+    /// 工具結果的文字。`Skill` 為純文字並暫存後續內容；`StructuredOutput` 為純文字；其他工具為 JSON。
     pub(super) fn tool_result_text(&mut self, tool_name: &str, result: Value) -> String {
+        if tool_name == structured_output::STRUCTURED_OUTPUT_TOOL_NAME {
+            return structured_output::result_text(&result);
+        }
         if tool_name != SKILL_TOOL_NAME {
             return result.to_string();
         }

@@ -32,3 +32,5 @@
 - 新測試檢查送給模型的請求，不看模型的回答。`sa047_` 的模型 stub 配合調整：失敗的訊息會留在對話中。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1005 ad635b992aeb9bb0ef24fd5b35b03a8acfe207c6（pr_merge.py）

@@ -35,3 +35,5 @@
 - 驗收腳本 `SA-076.sh` 檢查的是舊行為，合入後由 qa 依 REQ-019 改寫。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1007 67617bffb37f16198634d592dd769cef5cdccdd2（pr_merge.py）
