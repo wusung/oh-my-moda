@@ -31,14 +31,14 @@ CC 行為要點（2026-12-06 讀取）：
 
 # 功能需求 (FR)
 
-- **FR-203-01（plan 模式保留唯讀執行，寫入依權限規則判定）**：修正 `loop_.rs` plan 分支：
+- **FR-203-01（檔案編輯一律擋下，非唯讀 Bash 依權限規則）**：修正 `loop_.rs` plan 分支：
   - Read-only class 工具（Read／Glob／Grep／Fs 讀操作／唯讀 Bash，依既有 ToolClass 判定）**照常執行**（CC 2.1.358 實測：`ls`、`cat` 正常回傳輸出，P5 成立）。
   - `Write`、`Edit`：plan mode 下一律不執行，`allow` 規則不能略過（依據 pm 裁決；P1/P2 模型僅寫計畫檔、未對 `hello.txt` 呼叫 `Write`，實測為空驗，寫入封鎖以 pm 裁決為準）。
   - 非唯讀 Bash：依 pm 裁決，`deny` → 拒絕；`allow` → 執行；其餘互動時詢問，`-p` 拒絕（本次未實測，以 pm 裁決為準，勿視為已證實）。
   - 會寫入的 MCP 工具：待實測，先標「待實測」，不可寫成已實測的結論。
   - 判斷順序：deny → plan → 詢問（lead 技術裁決），避免「問了又不執行」。
   - `permissions.deny` 存在（settings 可設定 `deny` 與 `allow`），勿寫「設定檔無 deny 鍵」。
-  - 適用範圍：互動主會話、`-p`（編輯封鎖已實測：模型輸出為計畫文字，不掛起、不自動退出 plan）、子代理、remote control 行為相同（依 pm 裁決，子代理／remote control 未實測）。
+  - 適用範圍：互動主會話、`-p`、子代理、remote control 行為相同（依 pm 裁決；`-p` 編輯封鎖須待重測成立後才保留，子代理／remote control 未實測）。
   - D-162：ommd 的 `auto`（非 `--permission-prompts none`，後者是自動拒絕，見 REQ-043 P3）。plan 下 `Write` 不執行；非唯讀 Bash 不自動核准，視同 `user`。
 - **FR-203-02（EnterPlanMode 工具）**：新增內建工具 `EnterPlanMode`（無參數、無 side effect、免審批）：把 session 切入 plan mode，回傳 plan-mode 使用說明（可讀探索、不可編輯、完成後以 ExitPlanMode 提交）。已在 plan mode 時為冪等 no-op。
 - **FR-203-03（ExitPlanMode 工具）**：新增內建工具 `ExitPlanMode(plan: string)`：將 plan 以 markdown 寫入 `<plansDir>/<session-id>-<seq>.md`（預設 `~/.moda/plans/`，可由 settings `permissions.plansDirectory` 覆寫；目錄 0700、檔案 0600）；隨即呈現審批互動（TUI）：顯示 plan 全文＋選單（方向鍵＋Enter，文案英文）：①`accept-auto`（核准並切換 AcceptEdits；bypass 可用時附 `accept-bypass` 變體）②`accept-manual`（核准並切 Manual 逐項核准）③`keep-planning`（不核准；把選項與使用者回饋作為 tool_result 回傳給模型）。hook 可攔截 ExitPlanMode（matcher `ExitPlanMode`，見 OQ-3 裁決）；hook 在 plan 檔寫入**之前**執行。`Ctrl+G` 編輯 plan 不納入本批（見 OQ-2 裁決）。
