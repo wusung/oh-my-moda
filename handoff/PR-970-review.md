@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-970-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 9c8b05a10b50c81f8ef989b3e38063d3c6d61001
+**Review：** PASS
+
+D-133（REQ-289 FR-289-05、AC-289-07）：`auto` 模式改依 Claude Code 判定順序。新增 `permission/auto_rules.rs`（過寬 allow 規則過濾）、`permission/auto_scope.rs`（符號連結與檔案指令範圍、auto 判定）；`permission.rs`、`protected.rs`、`tool_permission.rs`、`skill_call.rs` 的 Auto 分支已改為依 `decide_unmatched`/`auto_scope::unmatched` 與 `auto_scope::decision` 判定，唯讀/編輯直接放行，其餘送分類器；過寬規則在 Auto 模式先被 `without_broad_rules` 移除再判定。新增 d133_auto_order.rs 11 個測試並已跑過 CI（config permission 443、agent loop_ 108、cli d133_ 11、sa355_ 37、sa133_ 9、sa381_ 28、d249_ 40 均 0 失敗）；既有測試已按 D-133 說明改用仍會送分類器的指令（`touch` → `sh -c 'touch …'`），期待值不變；docs/usage.md 與 docs/notes/swe/D-133.md 已補文件。與 AC-289-07 a1～g1、c1～e6、f1～f2、g1 逐項對應，未發現可重現缺陷、未達成驗收條件、安全或資料遺失問題。
+
+**備註：**
+- checks.md 列出的 d119_classifier_context.rs:222 openai-key 為既存內容，本 PR diff 未觸及該行，不算本 PR 引入的憑證問題。
+- D-133.md 已知差異：`Bash(fo*)` 在 CC 不生效，ommd 照第 7 點生效（測試 partial_and_path_programs 已註記）；工作目錄內的複合命令與重新導向仍送分類器，比 CC 嚴格，另案評估。
+- `without_broad_rules` 於每次 gate_sync 會 clone Settings，屬效率取捨，非正確性缺陷。
