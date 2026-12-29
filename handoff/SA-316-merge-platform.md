@@ -41,3 +41,5 @@ f1fb84552 SA-316: 黑名單網址的主機變數為空字串時擋下所有主�
 - oh-my-moda-cli d179_：11 passed，run 52471452923
 - oh-my-moda-cli d151_：24 passed，run 52471739145
 - oh-my-moda-cli d094_：2 passed，run 52472024354
+
+**已合入：** PR #968 2295844ab91d6737100096cfbfdec136d28f273e（pr_merge.py）
