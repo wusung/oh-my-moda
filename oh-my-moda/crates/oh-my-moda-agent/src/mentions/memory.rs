@@ -14,8 +14,11 @@ const NAMES: [&str; 2] = ["AGENTS.md", "CLAUDE.md"];
 const MAX_BYTES: u64 = 256 * 1024;
 
 /// 從會話目錄的下一層到 `file` 所在目錄，由外而內列出候選路徑；同一目錄內 `AGENTS.md` 在前。
-/// `file` 不在會話目錄之下，或相對路徑含 `..` 時沒有候選。不讀檔。
+/// `file` 不在會話目錄之下、相對路徑含 `..`，或 safe mode 時沒有候選。不讀檔。
 pub fn candidates(file: &Path, cwd: &Path) -> Vec<PathBuf> {
+    if oh_my_moda_config::safe_mode::active() {
+        return Vec::new();
+    }
     let Some(rel) = file.parent().and_then(|dir| dir.strip_prefix(cwd).ok()) else { return Vec::new() };
     if rel.components().any(|part| !matches!(part, Component::Normal(_))) {
         return Vec::new();

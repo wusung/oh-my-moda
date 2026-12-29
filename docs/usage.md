@@ -4200,17 +4200,18 @@ ommd -p --safe-mode "<訊息>"
 
 用來判斷問題是否由自訂項目造成。它不會放寬任何限制。
 
-- **停用**：使用者、專案與 `--settings` 的 hooks、狀態列；外掛；技能；設定檔中的 `keybindings`；自訂輸出樣式。
+- **停用**：使用者、專案與 `--settings` 的 hooks、狀態列；外掛（含 `--plugin-dir`）；技能；設定檔中的 `keybindings`；自訂輸出樣式。v0.12.0 起（尚未出版）另停用：各層與子目錄的 `AGENTS.md`；自訂命令與代理；`--agents`（不驗證內容）；所有 MCP 伺服器；執行結束後的自動記憶。
 - **照常生效**：各層的 `permissions` 規則、`defaultMode`、`additionalDirectories` 與模式閘門；`model`、`sandbox`、內建輸出樣式等一般設定；權限相關的命令列旗標。
 - **managed 設定**：權限規則、模式閘門、模型與 MCP 限制、hooks、狀態列照常；技能與 `keybindings` 停用。
 - 專案設定檔（含 `.claude/settings.local.json`）的 `permissions.allow` 與 `allowedTools` 與一般模式相同：資料夾未信任時不採用，並印出警告；`deny`、`ask` 照常（D-114）。
 - 設定檔損毀時與一般模式相同：需要權限的呼叫一律拒絕，並指出損毀的檔案。
 - 不清理過期的工作階段（`cleanupPeriodDays`）。
-- `AGENTS.md`、MCP 伺服器與 `--agents` 目前仍會載入。
+- v0.11.0 以前，`AGENTS.md`、MCP 伺服器與 `--agents` 仍會載入。
 - 啟動時在 stderr 說明停用與保留的項目，stdout 不受影響。
-- 設定檔的 `env` 照常生效。v0.12.0 起（尚未出版），在 `env` 設 `CLAUDE_CODE_SAFE_MODE` 為 `1`、`true`、`yes` 或 `on` 等同 `--safe-mode`；設為其他值不能關閉 `--safe-mode`。
+- 設定檔的 `env` 照常生效。v0.12.0 起（尚未出版），在 `env` 設 `CLAUDE_CODE_SAFE_MODE` 為 `1`、`true`、`yes` 或 `on` 等同 `--safe-mode`；設為其他值不能關閉 `--safe-mode`。行程的環境變數 `CLAUDE_CODE_SAFE_MODE` 也一樣。
+- v0.12.0 起（尚未出版），以 safe mode 建立的背景工作階段，`ommd respawn` 與 `ommd attach` 之後仍是 safe mode，包括以環境變數啟用的。
 
-（對應 D-174 / REQ-051 FR-051-03～08）
+（對應 D-174、SA-334 / REQ-051）
 
 ### managed settings 優先於使用者與專案設定（D-100）
 

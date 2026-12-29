@@ -332,6 +332,7 @@ mod sa329_mentions_limits;
 mod sa329_mentions_pty;
 mod sa333_readonly_git;
 mod sa333_readonly_modes;
+mod sa334_safe_mode;
 mod sa336_network_rules;
 mod sa336_sandbox_net;
 mod sa340_credentials;
