@@ -270,7 +270,6 @@ impl Drop for Session {
     fn drop(&mut self) {
         bar().release(term::size());
         ACTIVE.store(false, Ordering::SeqCst);
-        term::set_echo(true); // SA-303 A.6：離開會話後 shell 回顯
     }
 }
 
@@ -295,8 +294,6 @@ pub fn prepare() -> bool {
         bar().release(term::size());
     }
     ACTIVE.store(on, Ordering::SeqCst);
-    // SA-303 A.6：底部區使用時閒置輸入不回顯；不使用時恢復終端回顯（逐行模式）。
-    term::set_echo(!on);
     on
 }
 
@@ -377,12 +374,6 @@ pub fn note(text: &str) {
         b.enter_input();
         b.paint();
     }
-}
-
-/// 送出 `/` 或 `!` 命令前呼叫：命令可能讀整行（`/resume`、`/copy`）或啟動子程序，須開啟回顯（SA-303 A.6）。
-/// 命令做完回到 [`prepare`] 時會再關閉。
-pub fn command_echo() {
-    term::set_echo(true);
 }
 
 /// 讀到輸入後呼叫：逐行模式補印下分隔線與模式列。
@@ -508,9 +499,7 @@ impl Drop for Turn {
             b.load_input();
             b.paint();
         }
-        // SA-303 A.6（AC-285-04）：底部區仍在用時 ECHO 維持關閉。完成列與提示框之間、閒置讀鍵開始之前，
-        // 打的字不得由終端回顯；與 `sync_echo` 相同，只有底部區不在用時才恢復。
-        term::set_echo(!active());
+        term::set_echo(true);
         emit("\x1b[?25h");
     }
 }
@@ -570,9 +559,6 @@ fn on_prompt(phase: PromptPhase) {
     terminal_output::note();
     if phase != PromptPhase::Ended {
         if !busy {
-            if phase == PromptPhase::Line {
-                term::set_echo(true); // SA-303 A.6：詢問要看得到答案
-            }
             return;
         }
         // 等監看器讀完這一週期；之後它看到提示等待中就不再讀 stdin、不再改 termios。
@@ -600,10 +586,6 @@ fn on_prompt(phase: PromptPhase) {
                 b.content.progress = crate::turn_status::progress_line();
                 b.paint(); // 選項立即從畫面移除
             }
-        }
-        drop(b);
-        if busy {
-            term::set_echo(!active()); // SA-303 A.6：回合中詢問結束後依底部區是否在用決定回顯；回合外維持開啟，同一命令的下一個詢問才看得到輸入
         }
     }
 }
