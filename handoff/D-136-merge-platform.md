@@ -16,3 +16,5 @@ plan 與 bypassPermissions 模式也檢查受保護路徑與關鍵路徑（AC-15
 測試（GitHub Actions）：config `permission` 444 項、agent `protected_paths` 4 項、cli `d136_` 6 項、`d135_` 10 項、`d314_` 12 項、`d133_` 11 項，全部通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #973 486849d3537d706af3ac6d92acff05b0ab7476d7（pr_merge.py）
