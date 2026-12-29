@@ -86,6 +86,8 @@ impl AgenticLoop {
     ) -> ToolPermission {
         // FR-180-02：未指定時用本 loop 實際使用的主模型（含 --model），不可只看 settings。
         let model = crate::classifier::resolve_model(&self.primary_model_name());
+        // D-119：最近最多 5 則使用者訊息（資料非指令）與生效的 autoMode 規則。
+        let recent_context = self.recent_user_context();
         let classify = crate::classifier::classifier_gate(
             &self.settings,
             &model,
@@ -93,6 +95,8 @@ impl AgenticLoop {
             tool_args,
             &self.session_id,
             interactive,
+            &recent_context,
+            &self.settings.auto_mode,
         );
         auto_gate::gate(prompts, interactive, classify).await
     }

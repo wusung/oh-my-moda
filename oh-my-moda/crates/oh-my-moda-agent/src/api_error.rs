@@ -4,7 +4,7 @@
 //!（同 Claude Code 2.1.357）。訊息來自端點，屬不可信內容：移除控制字元、併成一行並遮蔽憑證。
 //! `-p` 與輸出不是終端時不使用，仍為錯誤的 `Display`。
 
-mod redact;
+pub(crate) mod redact;
 
 use crate::loop_::FallbackExhausted;
 use crate::terminal_text::strip_terminal_controls;
@@ -14,7 +14,7 @@ use oh_my_moda_model::error::{ErrorDetail, HttpStatusError};
 use serde_json::Value;
 use std::io::IsTerminal;
 
-pub(crate) use redact::remember;
+pub(crate) use redact::{redact, remember};
 
 /// 沒有 `error.message` 時顯示的本文字元數。
 const BODY_CHARS: usize = 200;

@@ -15,7 +15,7 @@
 //! 子模組：[`attempt`] 送出請求並在空白時重問一次（D-105）；[`failure`] 為失敗類別、
 //! 訊息與指引；[`prompt`] 組裝 prompt。
 
-use oh_my_moda_config::settings::Settings;
+use oh_my_moda_config::settings::{AutoModeSettings, Settings};
 use oh_my_moda_model::traits::Model;
 use serde_json::Value;
 use std::io::Write;
@@ -165,16 +165,19 @@ impl Classifier {
 
     /// 對一個工具動作進行分類，回傳 verdict 與失敗資訊。
     ///
-    /// 分類器 prompt 帶完整參數（遮罩機密、超長截斷，見 `prompt.rs`，D-082）；
-    /// debug log 只記 `summarize_args` 的鍵名摘要（NFR-180-04）。
+    /// 分類器 prompt 帶完整參數（遮罩機密、超長截斷，見 `prompt.rs`，D-082）、
+    /// 近期對話脈絡（標明為資料，非指令）與生效的 autoMode 規則；debug log
+    /// 只記 `summarize_args` 的鍵名摘要（NFR-180-04）。
     pub async fn classify(
         &self,
         tool_name: &str,
         tool_args: &Value,
         session_id: &str,
+        recent_context: &[String],
+        auto_mode: &AutoModeSettings,
     ) -> ClassifierOutcome {
         let started = Instant::now();
-        let prompt = prompt::build_classifier_prompt(tool_name, tool_args);
+        let prompt = prompt::build_classifier_prompt(tool_name, tool_args, recent_context, auto_mode);
         let action = attempt::Action { session_id, tool_name, args_summary: &summarize_args(tool_args) };
         let (verdict, error) = match self.ask(&prompt, &action).await {
             Ok(allow) => (Some(allow), None),
@@ -192,12 +195,11 @@ impl Classifier {
     }
 
     /// 寫入一條帶時間戳的 debug log 行（不含憑證）（FR-180-07）。
+    /// 沒有 debug sink 時不輸出（不寫 stderr，避免汙染互動畫面）。
     fn debug_log(&self, line: &str) {
         let line = format!("[{}ms] {line}\n", Self::now_ms());
         if let Some(sink) = &self.debug {
             sink.log(&line);
-        } else {
-            oh_my_moda_config::terminal_output::print(|| eprint!("{line}"));
         }
     }
 }
@@ -206,6 +208,9 @@ impl Classifier {
 ///
 /// 失敗時 fail-closed，組裝含模型名、失敗類別與指引的訊息（FR-180-05 / FR-180-06）。
 /// 失敗（無法核實）時另記錄到 `unchecked_action`，供 `-p` 以失敗結束（REQ-124 FR-124-01）。
+///
+/// `recent_context`：使用者最近最多 5 則訊息（資料，非指令）；`auto_mode`：settings 的 autoMode，
+/// 以 `effective()` 生效（`$defaults` 已展開，`hard_deny` 優先於 `allow`）。
 pub async fn classifier_gate(
     settings: &Settings,
     model_name: &str,
@@ -213,9 +218,11 @@ pub async fn classifier_gate(
     tool_args: &Value,
     session_id: &str,
     interactive: bool,
+    recent_context: &[String],
+    auto_mode: &AutoModeSettings,
 ) -> ClassifierDecision {
     let decision =
-        classifier_gate_inner(settings, model_name, tool_name, tool_args, session_id, interactive).await;
+        classifier_gate_inner(settings, model_name, tool_name, tool_args, session_id, interactive, recent_context, auto_mode).await;
     if let ClassifierDecision::Failed(msg) = &decision {
         crate::unchecked_action::record(&shown_action(tool_name, tool_args), msg);
     }
@@ -237,6 +244,8 @@ async fn classifier_gate_inner(
     tool_args: &Value,
     session_id: &str,
     _interactive: bool,
+    recent_context: &[String],
+    auto_mode: &AutoModeSettings,
 ) -> ClassifierDecision {
     let shown = shown_action(tool_name, tool_args);
 
@@ -253,7 +262,7 @@ async fn classifier_gate_inner(
         }
     };
 
-    let outcome = classifier.classify(tool_name, tool_args, session_id).await;
+    let outcome = classifier.classify(tool_name, tool_args, session_id, recent_context, auto_mode).await;
 
     match outcome.verdict {
         Some(true) => ClassifierDecision::Allow,
