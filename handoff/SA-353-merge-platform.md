@@ -44,3 +44,5 @@ git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-353-swe-20262583 log --oneline ma
 不是修正 main 既有的漏洞；這是 REQ-073 FR-073-19 的新增範圍。
 
 **lead 確認（2026-12-29）：** head 21cf22547 完整 CI（job 162171248501）5765 項全過；bwrap 與 socat 已安裝、自我檢查 PASS、`OMMD_TEST_REQUIRE_BWRAP=1`（缺工具時測試會失敗，不會略過）。`sa353_` 18／18、`sa093_` 25、`d226_` 28、`d256_` 30、`sa340_` 29、`sa317_` 12 全過。可以合併。
+
+**已合入：** PR #952 708e7d57b881c718f683361f5f84ee83260d7857（pr_merge.py）

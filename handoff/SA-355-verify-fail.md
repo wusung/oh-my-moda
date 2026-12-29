@@ -37,3 +37,11 @@ PR #953（head `b024f4514`，run 52424340758）：5792 項中 5790 通過、2 �
 - lead 實跑 `python3 -I scripts/py/module_lint.py`：`MODULE-LINT OK 1225`；工作樹乾淨。
 - 重推條件：下列 4 組在 GitHub Actions 對 `88e853686` 全過，且實際執行數不是 0：`oh-my-moda-config d280_`、`oh-my-moda-config --lib local_`、`oh-my-moda-cli d174_`、`oh-my-moda-cli sa355_`。
 - 4 組全過即可自行執行 `task_pr.py open SA-355` 重推，不必再等 lead；PR 說明更新 head 與 run 編號，並在本檔 Reply 貼各組 run 編號與通過數。任一組失敗就先回報，不重推。
+
+## 重驗：PR #953 與 main 衝突（head 88e853686e0b1f43a6cb167001b721fc24ab3172）
+**來源：** 推進器（pr_pump.py scan）：分支 `SA-355-swe-20262580` 的 PR #953 與 main 衝突（head 88e853686e0b1f43a6cb167001b721fc24ab3172），GitHub 無法合併；沒有開著的 swe tab 負責此分支
+**退回原因：** 衝突
+
+**建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-355-swe-20262580 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-355-swe-20262580 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑）），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-355-swe-20262580 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-355` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷
