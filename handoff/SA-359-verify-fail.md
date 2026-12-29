@@ -44,3 +44,7 @@
 **驗證：** `quick_test.py check`、worktree 根目錄 `python3 -I scripts/py/module_lint.py`、GitHub 跑 `oh-my-moda-cli sa104_`。通過後直接 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-359` 更新 PR，說明補一句這項修正；不用等審查。PR 顯示衝突時才合併 main。
 
 **分類：** 測試不穩定（非產品缺陷）
+
+### lead 審查 `23cd0564c`（2026-12-29）：通過
+
+只改 `sa104_background_flow.rs`；`Env::hanging()` 的測試仍等存活，斷言沒有減少；module_lint OK 1185。等完整 CI 與 review。

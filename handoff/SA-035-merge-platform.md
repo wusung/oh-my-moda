@@ -26,3 +26,5 @@ Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/SA-035-swe-20262556
 - 本機 `quick_test.py check oh-my-moda-cli`：QUICK PASS；`module_lint.py`：OK。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #949 882edfa2ed934d38a2e6b2eed7c59c81c729c2d5（pr_merge.py）
