@@ -26,3 +26,21 @@
 ### lead 審查 `c3619e33e`（2026-12-29）：通過
 
 只動兩個測試檔，module_lint OK 1185。專屬迴路位址不會落在 `127.0.0.x`；伺服器行程結束時會立刻失敗；`rm` 檢查只去掉 `sudo` 路徑，沒有放寬。`sa047_`、`real_shell` 在此 head 通過後直接 `task_pr.py open SA-359`，不用再等審查，也不要再合併 main，除非 PR 目前的 head 顯示衝突。
+
+### lead 判定（2026-12-29，head `c3619e33e`，run 52418235665）：又一項既有測試偶發失敗
+
+5686 項中只有 `sa104_background_flow::the_supervisor_registers_its_working_directory` 失敗（`timed out waiting`），與 SA-359 無關。D-301 已修正產品的登記競爭，這次依讀碼判斷是**測試本身的競爭**：
+
+- `start_detached` 結尾等「紀錄出現，且 pid **仍存活**」。
+- 第 213 行用 `Env::echo()`，背景行程回覆後立刻結束；若在兩次檢查（間隔 100 ms）之間就結束，永遠等不到存活，30 秒後逾時。失敗耗時 30.166 秒、平時約 0.2 秒，與此相符。log 沒有指出是哪一個等待，所以仍是推論。
+
+**修法（只改 `oh-my-moda-cli/tests/it/sa104_background_flow.rs`，獨立一個 commit）：**
+
+1. 把 `start_detached` 拆開：啟動並等 `--bg` 返回的部分抽成一個函式；`start_detached` 保留「等存活」，給 `Env::hanging()` 用。
+2. 第 213 行改用不等存活的函式，接著照舊等 `status == "exited"`。
+3. `wait_for` 加 `#[track_caller]`，之後逾時會指出是哪一行。
+4. 不可延長逾時，也不可刪除斷言。
+
+**驗證：** `quick_test.py check`、worktree 根目錄 `python3 -I scripts/py/module_lint.py`、GitHub 跑 `oh-my-moda-cli sa104_`。通過後直接 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-359` 更新 PR，說明補一句這項修正；不用等審查。PR 顯示衝突時才合併 main。
+
+**分類：** 測試不穩定（非產品缺陷）

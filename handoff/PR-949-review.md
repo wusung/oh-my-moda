@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-949-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 907fda8ac9d835c8c443b16b14efcfd3057cf5f1
+**Review：** PASS
+
+**審查摘要：** PR #949（SA-035 第 2 段）將 `--agent` 與設定 `agent` 套用到主會話（`-p` 與互動模式），解析／套用邏輯由 `oh-my-moda-cli/src/session_agent.rs` 與 `oh-my-moda-agent/src/subagent/session_agent.rs` 共用（NFR-035-04），符合 REQ-035 FR-035-05/06/07/09 與 AC-035-02/10~16/20；P1（設定鍵 `agent` 四層合併）與 P2（工具條件套用到 MCP 工具）依 lead 裁決實作。退回重推的兩項根因已修正：`SessionStore::load_existing` 的寫檔副作用導致 `runs` 重複累計，改為唯讀 `read_existing`（`session_agent.rs` 啟動與 `interactive/session_switch.rs` /clear 改用）；`agent.rs` 與 main 的衝突採 main 的 `new_loop` 並補上 `tool_filter`（否則 MCP 過濾在合併後靜默失效）。CI 於該 head 已顯示 sa035_ 54/55 passed、oh-my-moda-agent agent:: 36/38、subagent 52、mcp 10、config 4、sa217_ 10，無 SKIPPED；本機 quick_test QUICK PASS、module_lint OK。編譯一致性已核對（新 struct 欄位的組合式建構站點、`AgentsLoad::Deprecated` 元組變體的 match 站點、session_agent.rs 呼叫的既有 API）。
+
+**備註：**
+- AC-035-03（--agents 檔案路徑）、AC-035-04（檔案不存在）、AC-035-18（互動模式拒絕檔案）、`--safe-mode --agents` 忽略等由第 1 段已合入測試覆蓋，本段未重複，不列為缺陷。
+- OQ-6 `--continue` 與舊格式過期移除（下一個 minor，依 OQ-1＝B 裁決）仍未覆蓋，屬已知延後項，不影響本段判定。
+- `sa351_support::Sandbox::print` 斷言 stdout 含 `DONE`，與 scripted stub 劇本耦合，屬測試 harness 內部規定。
+- docs/usage.md 關於舊格式「代理照常登記」一節，已與 OQ-1＝B 裁決一致。
