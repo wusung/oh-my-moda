@@ -47,14 +47,15 @@ fn equal_values_do_not_hide_the_origin() {
     assert_eq!(summary(&o.endpoint), Some(("project", "p.json", true)));
 }
 
-/// 較高層以字串取代整個 `model` 時，低層的 endpoint 已不存在。
+/// 較高層的字串只換模型名稱，低層的端點、金鑰與來源保留（D-146）。
 #[test]
-fn bare_string_model_clears_origins() {
+fn bare_string_model_keeps_lower_origins() {
     let (_d, o) = origins(&[
         ("local", "l.json", json!({"model": "opus"})),
         ("project", "p.json", model("http://p", "fake")),
     ]);
-    assert_eq!((o.endpoint, o.api_key), (None, None));
+    assert_eq!(summary(&o.endpoint), Some(("project", "p.json", true)));
+    assert_eq!(summary(&o.api_key), Some(("project", "p.json", true)));
 }
 
 /// 解析失敗的 `model` 不生效，也不得改變來源。

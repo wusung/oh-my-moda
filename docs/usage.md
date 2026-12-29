@@ -274,7 +274,7 @@ CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS=50000 ommd -p "摘要 docs/spec.md"
 | `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` | 同時隱藏 Bash 工具的 `run_in_background` 參數；模型傳入也忽略 |
 | 背景任務已達 100 筆且全在執行 | 登記失敗，照舊停止 |
 
-**移入後的時限** 從移入時重新計算：互動模式不限；`-p` 文字輸入 10 分鐘；其他無人值守會話 30 分鐘（`BASH_DEFAULT_TIMEOUT_MS` 只能調高）。到期、離開 ommd、子代理結束時，沿用背景命令的停止流程。
+**移入後的時限** 從移入時重新計算：互動模式不限；`-p` 文字輸入 10 分鐘；其他無人值守會話 30 分鐘（`BASH_DEFAULT_TIMEOUT_MS` 只能調高）。到期、離開 ommd、子代理結束時，沿用背景命令的停止流程。停止命令時會一併結束它啟動的子行程；v0.12.0 起，在 Linux 上也包含以 `timeout`、`setsid` 啟動的行程。以 `(setsid <命令> &)` 等方式刻意脫離的行程不受影響，會繼續執行。
 
 **輸出上限與省略標示。** 前景輸出只有前 64 MiB 會保留在記憶體與工作檔。移入背景時超過部分不可還原，輸出檔中會出現一行 `[<N> bytes omitted]`。背景輸出的上限仍為 1 GiB。
 
@@ -1589,7 +1589,7 @@ v0.12.0 起（尚未出版），沙箱啟用時，沙箱內的命令與其子行
 - **全部關閉：** 在使用者設定、`--settings` 或 managed 設定 `sandbox.credentials.preset: "none"`。使用者自己的 `denyRead` 不受影響。無效的值視為 `standard` 並警告一次。
 - **專案層限制：** 專案設定（`.claude/settings.json`、`.claude/settings.local.json`）中的 `preset` 一律忽略，`allowRead`、`allowWrite` 指到這些位置也不生效。
 - **不在清單內：** npm、`gh`、`~/.git-credentials`、`~/.netrc`、Docker、Kubernetes 的憑證仍可讀，可自行加入 `denyRead`。環境變數也不受影響。
-- **範圍：** 只涵蓋沙箱內的 Bash 命令。`excludedCommands` 的命令、沙箱外重試的命令、Read 等工具、hooks 與 MCP 伺服器仍讀得到這些檔案。沙箱停用或不可用而降級時沒有這項保護。
+- **範圍：** 只涵蓋沙箱內的 Bash 命令。`excludedCommands` 的命令、要求在沙箱外執行的命令、Read 等工具、hooks 與 MCP 伺服器仍讀得到這些檔案。沙箱停用或不可用而降級時沒有這項保護。
 - **提示：** 清單中的位置實際存在而被隱藏時，第一個進入沙箱的命令執行時，在 stderr 印一次，列出服務名稱與重新開放的方法。
 - **寫入失敗：** 沙箱內命令寫入隱藏位置失敗、輸出提到該路徑時，結果會附註：看似不存在的檔案可能存在，在沙箱外寫入可能覆蓋它，應先告知使用者並等待回答。
 
@@ -1650,6 +1650,35 @@ v0.12.0 起（尚未出版），沙箱啟用時，沙箱內的命令與其子行
     - `git -C`、`git -c`、`git --git-dir`、`git config --file`；以及 `git clone`、`init`、`worktree add`、`worktree move`、`bundle create` 的參數是絕對路徑、以 `~` 開頭、含 `..` 或含變數時。
 - `failIfUnavailable`：設為 `true` 時，沙箱無法完整啟用就拒絕執行所有 Bash 命令。預設 `false`，警告後照常執行。
 
+**在沙箱外執行（v0.12.0 起）**
+
+有些命令在沙箱內無法完成。模型可以為單一 Bash 命令加上 `dangerouslyDisableSandbox: true`，要求在沙箱外執行；只對那一次有效。被沙箱擋下的命令不會自動改在沙箱外重試。
+
+沙箱外的命令不受任何沙箱保護（檔案、網路、憑證隱藏），因此比一般命令更嚴格地要求核准：
+
+| 權限模式 | 沒有符合該命令的 allow 規則 | 有符合的 allow 規則，例如 `Bash(docker *)` |
+|---|---|---|
+| `default`、`acceptEdits` | 詢問；`-p` 拒絕 | 執行 |
+| `plan` | 依 plan 模式的一般規則；`-p` 沒有分類器時拒絕 | 執行 |
+| `auto` | 由分類器決定；分類器無法使用時拒絕 | 執行 |
+| `dontAsk` | 拒絕 | 執行 |
+| `bypassPermissions` | **執行，不詢問** | 執行 |
+
+- 不限定命令的 allow 規則（`Bash`、`Bash(*)`、`Bash(**)`）不能免除詢問。
+- `ls` 等唯讀命令，以及 `acceptEdits` 模式下修改工作目錄的 `touch` 等命令，平常不必詢問；要求在沙箱外執行時同樣依上表處理。
+- 詢問畫面的標題為 `Bash command · unsandboxed`，每次都要確認，沒有「不再詢問」的選項。
+- 子代理與背景命令適用相同規則。
+
+**管制與停用：**
+
+- 一律拒絕：在 `permissions.deny` 加入 `Bash(dangerouslyDisableSandbox:true)`。
+- 一律詢問：在 `permissions.ask` 加入同一條規則。它優先於 allow 規則，在 `bypassPermissions` 模式下也有效。這條規則寫在 `allow` 沒有作用。
+- 完全停用：設定 `allowUnsandboxedCommands: false`（預設 `true`）。之後忽略這個參數，命令照常在沙箱內執行；`excludedCommands` 不受影響。使用者設定、`--settings` 或 managed 設為 `false` 時，專案設定不能改回 `true`。
+
+使用 `bypassPermissions` 模式時，命令可能不經詢問就離開沙箱。要避免這種情況，請使用上述任一種做法。
+
+沙箱未啟用，或因無法使用而降級時，這個參數沒有作用。`failIfUnavailable: true` 而沙箱無法啟用時，命令仍會被拒絕。
+
 **沙箱無法啟用時**
 
 ommd 啟動時會實際試跑一次 `bwrap`：
@@ -1703,7 +1732,6 @@ ommd 啟動時會實際試跑一次 `bwrap`：
 **已知限制**
 
 - 專案設定檔也能設定 `excludedCommands`、`enabled: false` 等鍵來放寬沙箱。開啟不信任的專案前，請先檢查它的設定檔。
-- `allowUnsandboxedCommands` 目前沒有作用：會載入並顯示在 `ommd sandbox`，但不影響命令執行。被沙箱擋下的命令不會改在沙箱外重試。
 - 憑證遮罩（`certificateMasking`）尚未實作，不會保護憑證內容。
 - 沙箱內的命令仍可能改寫 `rebase-merge/git-rebase-todo`，或建立新的巢狀 repo 並加入索引；之後在沙箱外執行 git 時，可能執行其中指定的程式。兩者擋不住，處理不信任的內容時，請見「Git 目錄」的防範說明。
 - 沙箱未啟用時，ommd 不會還原命令換掉的符號連結，也不處理這對下一個工作階段的影響，例如載入的設定檔或附加目錄的實際位置可能改變（D-226）。
@@ -2839,6 +2867,19 @@ ommd install 2.1.352  # 安裝指定版本號
 
 - 同一回合內，壓縮後 3 次主請求內又達門檻，連續 3 次即停止，訊息以 `Autocompact is thrashing:` 開頭，`-p` 結束碼 1。多數情況是單一大型檔案或工具輸出造成，請分段讀取或以 `/clear` 開新對話。
 
+**模型回報超限**
+
+模型以「超過上下文上限」拒絕請求時，ommd 先壓縮較舊的對話，再重送一次；你剛送出、還沒有得到回答的訊息會逐字保留。`/goal` 執行中也是如此。無法恢復時該回合以錯誤結束（`-p` 結束碼 1），`/goal` 的目標會清除，不再重試：
+
+| 情況 | 訊息 |
+|---|---|
+| 自動壓縮已關閉（互動） | `Context limit reached · /compact or /clear to continue`；`/compact` 也停用時為 `Context limit reached · /clear to continue` |
+| 自動壓縮已關閉（`-p`） | `Prompt is too long` |
+| 沒有可以壓縮的舊對話 | `Prompt is too long · nothing to compact: most of the request is …`，結尾說明主要是對話本身（`the conversation itself`）或系統提示與工具（`the system prompt and tools`） |
+| 壓縮後重送仍超限 | `Prompt is too long · compacted as far as it can go, but the request is still about <N>k tokens, over the <M>k context limit`；無法得知大小時結尾為 `over the context limit` |
+
+互動模式不會因此結束，可以縮短訊息、減少附上的內容，或以 `/clear` 開新對話後繼續。
+
 **摘要請求超限**
 
 - 第一次送出前，若大小超過窗口，先丟最舊的完整回合到不大於目標（`max(窗口 − 33,000, 窗口 × 70%)`）。
@@ -3357,7 +3398,7 @@ echo "/code-review main...HEAD" | ommd -p --output-format json
 - 內建風格：`Default`、`Proactive`、`Concise`、`Explanatory`、`Learning`；另讀 `~/.claude/output-styles/`、`./.claude/output-styles/`、managed 政策目錄與 plugin 的 `output-styles/` 中的自訂風格。
 - `/output-style`（無參數）：列出可用風格，目前使用中的以 `*` 標示。
 - `/output-style <風格>`：名稱不分大小寫，寫入 `.claude/settings.local.json` 的 `outputStyle`（保留檔內其他欄位）。
-- 已知限制：互動模式的 `/output-style` 會寫入設定檔，但目前會話不套用，重新啟動後才生效（D-159）。
+- v0.12.0 起，互動模式切換後，下一則訊息就套用新風格。v0.11.0 以前只寫入設定檔，重新啟動後才生效。
 - 未知風格回 `Unknown output style: <名稱>. Run /output-style to list available styles.`。
 - `-p` 模式下提示內容（去頭尾空白）若是 `/output-style [風格]`，直接在本機處理、不送模型：成功 exit 0，未知風格或寫檔失敗 exit 1（錯誤寫 stderr）。
 
@@ -4033,6 +4074,8 @@ ommd -p "/permissions" --allowed-tools "Bash(git *) Edit" --disallowedTools Writ
 
 settings 各層（user→project→local→CLI→managed）以逐鍵深合併，managed 層最高；`OMMD_SETTINGS_FILE`（CLI／自訂設定層）納入 `layer_merge::load_file_layers`，經 `candidate_settings_paths` 併入後壓在檔案層頂端。各層分段解析並以 `strip_failed` 剔除壞欄位；整檔語法錯誤 fail-closed 僅略過該層；`fallbackModel` 整體取代；`settings.local.json` 為 `local` 層，受 `OMMD_SETTING_SOURCES` 的 `local` 控制；safe mode 照常合併各層，只移除自訂項目（見下節）。
 
+v0.12.0 起，較高層的 `model` 寫成字串時只換模型名稱，較低層以物件設定的 `endpoint` 與 `api_key` 會保留。先前版本會把整個 `model` 取代，端點與金鑰一起消失，啟動時顯示 `no API key configured`。
+
 互動模式的 `/permissions` 開頭兩行會列出允許與拒絕清單，並逐層顯示所有 settings 層；`ommd -p "/permissions" …` 在本機印出清單與規則，不送出模型請求。
 
 （對應 D-096）
@@ -4460,7 +4503,11 @@ ommd --permission-mode bypassPermissions -p "..."
 - settings 用 Claude Code 的鍵名 `permissions.defaultMode`；舊的 `permissions.mode` 仍可用，兩者並存時以 `defaultMode` 為準。
 - 寫回設定時一律輸出 camelCase（例：`default`、`acceptEdits`）。
 - 不合法的值會報錯並列出合法值：`invalid permission mode "<值>": expected one of 'default', 'acceptEdits', 'plan', 'bypassPermissions', 'dontAsk', 'auto'`。
-- 尚未對齊：互動模式的 `/permission-mode` 斜線命令仍只接受 manual／plan／accept／auto。v0.8.0-rc.18 以前（含）切換後沒有作用，見「計畫模式（SA-203）」的安全提醒（D-160）。
+- v0.12.0 起，互動模式的 `/permission-mode <模式>` 接受 `default`（同 `manual`）、`acceptEdits`、`plan`、`auto`，以及 ommd 專有的 `accept`，不分大小寫。v0.11.0 以前只接受 manual／plan／accept／auto。
+  - `bypassPermissions` 與 `dontAsk` 不能在會話中切換，請在啟動時以 `--permission-mode` 指定。
+  - 設定停用 auto 模式（`disableAutoMode`）時，不能切換到 `auto`，訊息會說明是哪個設定檔停用的。
+  - 不能切換時，目前的模式不變。
+- v0.8.0-rc.18 以前（含），`/permission-mode` 切換後沒有作用，見「計畫模式（SA-203）」的安全提醒（D-160）。
 - `bypassPermissions` 與 `auto` 寫在專案層設定檔不會生效，見下節（D-117）。
 
 （對應 D-058）
@@ -5233,7 +5280,25 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 - 存檔位置：`.claude/settings.local.json`（worktree 使用主 checkout；不在 git 內使用工作目錄）。只改 `permissions.allow`，其他欄位保留；原檔不是有效 JSON 或型別不符時不覆寫。寫入失敗時規則仍在本次會話有效，並顯示未存檔的警告。
 - **會修改全域忽略檔：** 新建 `.claude/settings.local.json` 且 git 沒有忽略它時，會把 `**/.claude/settings.local.json` 加入使用者的全域忽略檔（`core.excludesFile`，未設定時為 `~/.config/git/ignore`），已有相同行時不重複加入。
 - 本次會話的規則只在記憶體中，重新啟動後消失；子代理與主會話共用同一份。
-- 尚未涵蓋：「修改規則」與「tab to amend」（B3）、`allowManagedPermissionRulesOnly`（程式中未實作）。
+- 尚未涵蓋：`allowManagedPermissionRulesOnly`（程式中未實作）。
+
+### 附加說明（v0.12.0 起）
+
+游標在 `Yes` 或 `No` 時按 `Tab`，可以輸入一段文字再按 `Enter` 送出：
+
+- `Yes`：執行這一次，文字在工具結果之後以使用者訊息送給模型。
+- `No`：不執行，文字連同拒絕結果送給模型，回合繼續。沒有輸入文字的 `No` 仍會中斷回合。
+- 文字照原樣送出，不會當成 `/` 或 `!` 指令執行。
+- 輸入中按 `↑`、`↓` 可以移到其他選項，已輸入的文字會保留；按 `Esc` 取消詢問並中斷回合。
+
+### 存檔前修改規則（v0.12.0 起）
+
+Bash 的 `Yes, and don't ask again for: …` 只有一條規則時，把游標移到該項後直接打字或退格，就能修改要存的規則。此時數字與字母都是規則文字，不會選取其他選項。
+
+- 按 `Enter` 存入修改後的規則，並執行這一次；規則不必符合目前的命令。**之後符合規則的命令不再詢問，請避免寫得太寬。**
+- 清空後按 `Enter`：只核准這一次，不存檔。
+- 規則無效時不存檔也不執行，選單上方顯示原因，修正後再送出。
+- 有多條規則時不能修改。
 
 ## 主會話代理：`--agent` 與設定 `agent`（SA-035，v0.12.0 起）
 
@@ -5253,3 +5318,12 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 - **不重送：** `tools/call` 在任何情況下都不重送。
 - **結束：** `/exit`、Ctrl+C 與 `-p` 完成時不等待仍在連線或重試的伺服器；子行程不殘留。
 - **尚未連上的伺服器：** `ReadMcpResourceTool` 會立即回錯，說明伺服器仍在啟動或啟動失敗。
+
+### MCP 推送通知、回應接續與斷線重連（v0.12.0 起，SA-359）
+
+以下只適用 HTTP 伺服器（`type: "http"`），不需要設定。
+
+- **工具清單更新：** 連上後會保持一條接收通知的連線。伺服器通知工具清單有變更時，下一個模型請求就使用新的清單，不必重新啟動。伺服器不提供這條連線時（例如回 405），其他功能照常。
+- **回應中斷時接續：** 伺服器以串流回應、中途斷線，而且先前送過事件 `id` 時，會從中斷處接回同一個回應，不重新執行工具。連續 5 次沒有新進度就放棄，該次呼叫回報錯誤；整個過程仍受該次呼叫的逾時限制。伺服器沒有送過事件 `id` 時不接續，直接回報錯誤。
+- **會話中斷線：** 伺服器拒絕連線時（例如正在重新啟動），在背景重新連線，最多 5 次，各次之前等待 1、2、4、8、16 秒。等待期間可以繼續輸入；這段期間的工具呼叫照常送出，連不上就回報錯誤。重新連上後會再取得一次工具清單。
+- **重新連線失敗之後：** 5 次都失敗，或伺服器回 401、403 時，停止背景重試。之後每次使用該伺服器的工具時會先重新連線一次；仍失敗時，錯誤訊息會說明伺服器已斷線，且下次呼叫會再試。

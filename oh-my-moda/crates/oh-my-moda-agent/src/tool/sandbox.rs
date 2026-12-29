@@ -44,6 +44,8 @@ mod session;
 #[path = "sandbox/unsupported.rs"]
 mod bwrap;
 
+pub(crate) mod unsandboxed;
+
 use availability::Availability;
 pub use bwrap::SandboxRun;
 
@@ -204,14 +206,20 @@ fn register_atexit(id: String) {
 
 /// 執行 `command` 的行程；進沙箱時另回傳 [`SandboxRun`]，命令結束後以它收尾。
 ///
-/// 沙箱建立失敗一律回錯誤，不會改以無沙箱執行。
-pub fn shell_command(command: &str) -> anyhow::Result<(std::process::Command, Option<SandboxRun>)> {
+/// `unsandboxed` 表示模型要求在沙箱外執行（`dangerouslyDisableSandbox: true`）。只有 `honored`
+/// 成立時才會離開沙箱；`refusal`（`failIfUnavailable`）維持最前面，參數不能繞過。
+/// 沙箱外執行時與沙箱未啟用時的建立方式相同（含 `memory_limit::launcher`）。
+pub fn shell_command(command: &str, unsandboxed: bool) -> anyhow::Result<(std::process::Command, Option<SandboxRun>)> {
     if let (Ok(settings), Ok(mode)) = (SETTINGS.try_with(Arc::clone), MODE.try_with(|m| *m)) {
         let sandbox = &settings.sandbox;
         if sandbox.enabled {
             let availability = availability::get();
             if let Some(reason) = refusal(sandbox, availability) {
                 anyhow::bail!(reason);
+            }
+            // 再檢查一次 honored；不成立時照常進沙箱。
+            if unsandboxed && unsandboxed::honored(sandbox) {
+                return Ok(external(command));
             }
             if let Some(bwrap) = availability.bwrap().filter(|_| !is_command_excluded(command, &sandbox.excluded_commands)) {
                 let judge = JUDGE.try_with(Clone::clone).ok().flatten().map(|context| judge::Judge::new(context, command));
@@ -220,11 +228,16 @@ pub fn shell_command(command: &str) -> anyhow::Result<(std::process::Command, Op
             }
         }
     }
-    // SA-191 第 3 段：有記憶體上限時以 systemd-run 包一層；未設定時與 `shell::current().command(command)` 相同。
+    // 沙箱未啟用：與沙箱外執行相同（含 memory_limit::launcher）。
+    Ok(external(command))
+}
+
+/// 組建在沙箱外執行的行程（與沙箱未啟用時相同）。
+fn external(command: &str) -> (std::process::Command, Option<SandboxRun>) {
     let shell = oh_my_moda_config::shell::current();
     let mut cmd = crate::tool::bash::memory_limit::launcher(shell.path());
     shell.add_command_args(&mut cmd, command);
-    Ok((cmd, None))
+    (cmd, None)
 }
 
 /// `failIfUnavailable: true` 而沙箱不完整時，拒絕所有 Bash 命令（FR-073-05、FR-073-11）。

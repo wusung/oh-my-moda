@@ -134,6 +134,15 @@ impl Sandbox {
         self.path(&format!("rec/{label}.json")).exists()
     }
 
+    /// 等伺服器 `label` 啟動並寫好記錄檔；互動模式在背景啟動伺服器，提示符出現時可能還沒寫好。
+    pub fn wait_started(&self, label: &str) {
+        let start = Instant::now();
+        while !self.started(label) {
+            assert!(start.elapsed() < Duration::from_secs(60), "伺服器 {label} 沒有啟動");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
     /// 取出（並刪除）stdio 伺服器 `label` 收到的 (argv, 環境)。
     pub fn take(&self, label: &str) -> (Vec<String>, Map<String, Value>) {
         let path = self.path(&format!("rec/{label}.json"));

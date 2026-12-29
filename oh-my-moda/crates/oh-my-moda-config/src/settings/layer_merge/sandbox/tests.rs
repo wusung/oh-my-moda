@@ -376,3 +376,43 @@ fn only_valid_domain_rules_are_collected() {
     assert_eq!(s.trusted.network_deny, ["xn--bcher-kva.example", "*", "[::1]"]);
     assert!(s.trusted.network_allow.is_empty());
 }
+
+#[test]
+fn unsandboxed_defaults_to_true_when_not_written() {
+    let s = sandbox(None, &[("project", json!({"sandbox": {"enabled": true}})), ("user", json!({"sandbox": {"enabled": true}}))]);
+    assert!(s.allow_unsandboxed_commands);
+}
+
+#[test]
+fn user_false_strips_project_true() {
+    let s = sandbox(None, &[("project", json!({"sandbox": {"allowUnsandboxedCommands": true}})), ("user", json!({"sandbox": {"allowUnsandboxedCommands": false}}))]);
+    assert!(!s.allow_unsandboxed_commands);
+}
+
+#[test]
+fn custom_false_strips_project_true() {
+    let s = sandbox(None, &[("project", json!({"sandbox": {"allowUnsandboxedCommands": true}})), ("custom", json!({"sandbox": {"allowUnsandboxedCommands": false}}))]);
+    assert!(!s.allow_unsandboxed_commands);
+}
+
+#[test]
+fn project_false_is_kept() {
+    let s = sandbox(None, &[("project", json!({"sandbox": {"allowUnsandboxedCommands": false}})), ("user", json!({"sandbox": {}}))]);
+    assert!(!s.allow_unsandboxed_commands);
+}
+
+#[test]
+fn managed_false_overrides_user_true() {
+    let s = sandbox(Some(json!({"sandbox": {"allowUnsandboxedCommands": false}})), &[("user", json!({"sandbox": {"allowUnsandboxedCommands": true}}))]);
+    assert!(!s.allow_unsandboxed_commands);
+}
+
+#[test]
+fn project_local_true_wins_over_project_shared_false() {
+    // 候選層為高→低；層名就是檔名，不可重複。使用者沒寫 `false`，所以 local 的 `true` 有效。
+    let (local, project) = (json!({"sandbox": {"allowUnsandboxedCommands": true}}), json!({"sandbox": {"allowUnsandboxedCommands": false}}));
+    assert!(sandbox(None, &[("local", local.clone()), ("project", project.clone())]).allow_unsandboxed_commands);
+    // 對照：使用者寫 `false` 時，local 的 `true` 也會移除。
+    let user = json!({"sandbox": {"allowUnsandboxedCommands": false}});
+    assert!(!sandbox(None, &[("local", local), ("project", project), ("user", user)]).allow_unsandboxed_commands);
+}

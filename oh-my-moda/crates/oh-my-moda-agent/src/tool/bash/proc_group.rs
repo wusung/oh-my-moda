@@ -5,6 +5,7 @@
 //! - Unix：spawn 前 `process_group(0)`；逾時 `killpg(SIGTERM)` → 寬限
 //!   [`GRACE`]（輪詢 `try_wait` 回收 `sh`、`killpg(pgid, 0)` 查群組是否仍在）
 //!   → 仍在則 `killpg(SIGKILL)` → `wait` 回收。
+//!   群組外的子孫（`timeout`、`setsid` 啟動的）同時停止，見 [`super::proc_tree`]（D-317）。
 //! - drop 路徑：[`TreeGuard`] 的 `Drop` 只送 `SIGKILL`，不 sleep、不阻塞 runtime。
 //! - 輸出邊讀邊存，見 [`super::capture`]；總量超過上限視同 I/O 錯誤（SA-314）。
 //! - Windows：`taskkill /T /F /PID <pid>` 終止整棵樹。
@@ -12,6 +13,8 @@
 use super::capture::Limits;
 use super::output::Finished;
 use super::pipes::{self, Readers, Shared, SharedFile, Sink, Slot};
+#[cfg(unix)]
+use super::proc_tree::Tree;
 use std::process::Stdio;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -209,52 +212,50 @@ pub(super) fn is_running(pgid: u32) -> bool {
     signal_group(pgid, 0)
 }
 
-/// 以行程群組為單位停止：SIGTERM → 寬限 [`GRACE`] → SIGKILL。只查詢 killpg，不需持有 Child。
+/// 停止途中的子孫清單；停止的 future 被取消時，也不留下還在執行的子孫。
 #[cfg(unix)]
-pub(super) async fn stop_group(pgid: u32) {
-    if pgid == 0 {
-        return;
-    }
-    signal_group(pgid, libc::SIGTERM);
-    let deadline = Instant::now() + GRACE;
-    while Instant::now() < deadline {
-        if !signal_group(pgid, 0) {
-            return;
-        }
-        tokio::time::sleep(POLL).await;
-    }
-    if signal_group(pgid, 0) {
-        signal_group(pgid, libc::SIGKILL);
+struct Stopping(Tree);
+
+#[cfg(unix)]
+impl Drop for Stopping {
+    fn drop(&mut self) {
+        self.0.signal(libc::SIGKILL);
     }
 }
 
-/// 對多個行程群組共用一次寬限停止：先全部送 SIGTERM，共用 [`GRACE`] 等待，
-/// 還在的送 SIGKILL。避免逐群組等待導致離開時間過長。
+/// 停止這些行程群組與它們的子孫：全部送 SIGTERM，共用一次 [`GRACE`]，還在的送 SIGKILL。
+/// `reap` 於每次輪詢時呼叫，供呼叫端回收自己的子行程：殭屍仍算群組成員，不回收就會等滿寬限。
 #[cfg(unix)]
-pub(super) async fn stop_groups(pgids: &[u32]) {
-    let pids: Vec<u32> = pgids.iter().filter(|&&p| p != 0).copied().collect();
-    if pids.is_empty() {
-        return;
-    }
-    // 先全部送 SIGTERM
-    for &pid in &pids {
-        let _ = signal_group(pid, libc::SIGTERM);
-    }
-    // 共用一次 GRACE 等待
+async fn stop_trees(pgids: &[u32], mut reap: impl FnMut() + Send) {
+    let mut tree = Stopping(Tree::capture(pgids)); // 必須在第一個訊號之前
+    pgids.iter().for_each(|&pgid| { signal_group(pgid, libc::SIGTERM); });
+    tree.0.signal(libc::SIGTERM);
     let deadline = Instant::now() + GRACE;
-    while Instant::now() < deadline {
-        let all_done = pids.iter().all(|&pid| !signal_group(pid, 0));
-        if all_done {
+    loop {
+        reap();
+        if !pgids.iter().any(|&pgid| is_running(pgid)) && !tree.0.any_alive() {
             return;
         }
-        tokio::time::sleep(POLL).await;
-    }
-    // 還在的送 SIGKILL
-    for &pid in &pids {
-        if signal_group(pid, 0) {
-            let _ = signal_group(pid, libc::SIGKILL);
+        if Instant::now() >= deadline {
+            break;
         }
+        tokio::time::sleep(POLL).await;
+        tree.0.grow();
     }
+    pgids.iter().for_each(|&pgid| { signal_group(pgid, libc::SIGKILL); });
+    // 子孫由 `Stopping` 送 SIGKILL。
+}
+
+/// 停止一個行程群組與它的子孫，不需持有 Child。
+#[cfg(unix)]
+pub(super) async fn stop_group(pgid: u32) {
+    stop_trees(&[pgid], || {}).await;
+}
+
+/// 停止多個行程群組與它們的子孫，共用一次 [`GRACE`]，避免離開時間過長。
+#[cfg(unix)]
+pub(super) async fn stop_groups(pgids: &[u32]) {
+    stop_trees(pgids, || {}).await;
 }
 
 /// Windows：對多個 PID 各送一次 taskkill。
@@ -283,26 +284,16 @@ pub(super) fn is_running(_pgid: u32) -> bool {
 
 #[cfg(unix)]
 pub(super) async fn terminate_tree(pgid: u32, child: &mut Child) {
-    signal_group(pgid, libc::SIGTERM);
-    let deadline = tokio::time::Instant::now() + GRACE;
-    loop {
-        // 回收 `sh`，否則殭屍仍算群組成員，killpg(pgid, 0) 永遠成功。
-        let _ = child.try_wait();
-        if !signal_group(pgid, 0) {
-            break;
-        }
-        if tokio::time::Instant::now() >= deadline {
-            signal_group(pgid, libc::SIGKILL);
-            break;
-        }
-        tokio::time::sleep(POLL).await;
-    }
+    stop_trees(&[pgid], || { let _ = child.try_wait(); }).await;
     let _ = child.wait().await;
 }
 
+/// 不等待，直接強制停止行程群組與它的子孫。
 #[cfg(unix)]
-fn kill_tree_now(pgid: u32) {
+pub(super) fn kill_tree_now(pgid: u32) {
+    let tree = Tree::capture(&[pgid]);
     signal_group(pgid, libc::SIGKILL);
+    tree.signal(libc::SIGKILL);
 }
 
 #[cfg(windows)]

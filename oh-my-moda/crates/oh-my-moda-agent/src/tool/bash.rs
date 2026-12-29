@@ -19,6 +19,8 @@ mod migrate;
 mod output;
 mod pipes;
 pub(crate) mod proc_group;
+#[cfg(unix)]
+pub(crate) mod proc_tree;
 mod spawn_background;
 pub mod tasks;
 mod time_limit;
@@ -31,6 +33,32 @@ pub(crate) use tasks::{
     Starter,
 };
 pub(crate) use time_limit::{resolve, BackgroundTimeLimit};
+
+/// 沙箱外執行對模型的可用性（只影響工具定義與說明，不影響權限判定）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SandboxStatus {
+    /// 沙箱未啟用或 bwrap 不可用：參數與現在完全相同。
+    #[default]
+    Unavailable,
+    /// 沙箱啟用且允許要求在沙箱外執行：參數有 `dangerouslyDisableSandbox`。
+    Available,
+    /// 沙箱啟用但停用沙箱外執行：參數存在，說明已停用。
+    Disabled,
+}
+
+/// 從設定判斷沙箱外執行對模型的可用性。
+pub fn sandbox_status(settings: &oh_my_moda_config::settings::Settings) -> SandboxStatus {
+    if !settings.sandbox.enabled {
+        return SandboxStatus::Unavailable;
+    }
+    if sandbox::availability::get().bwrap().is_none() {
+        return SandboxStatus::Unavailable;
+    }
+    if settings.sandbox.allow_unsandboxed_commands {
+        return SandboxStatus::Available;
+    }
+    SandboxStatus::Disabled
+}
 
 /// 執行 Bash 命令的工具；給模型的說明見 `about`。
 pub struct BashTool {
@@ -47,6 +75,8 @@ pub struct BashTool {
     text_prompt: bool,
     /// SA-191：背景輸出上限（預設 1 GiB）。不從模型參數讀，避免模型自行調高繞過上限。
     output_limit: u64,
+    /// SA-354：沙箱外執行對模型的可用性，決定工具定義是否提供 `dangerouslyDisableSandbox`。
+    sandbox_status: SandboxStatus,
 }
 
 /// D-063：子程序可讀到目前會話 id 的環境變數名稱（與 `ommd usage`、todowrite 一致）。
@@ -79,17 +109,23 @@ fn bash_timeout_secs() -> u64 {
 
 impl BashTool {
     pub fn new() -> Self {
-        Self { session_id: None, bare: false, tasks_dir: None, unattended: false, text_prompt: false, output_limit: tasks::OUTPUT_LIMIT_BYTES }
+        Self { session_id: None, bare: false, tasks_dir: None, unattended: false, text_prompt: false, output_limit: tasks::OUTPUT_LIMIT_BYTES, sandbox_status: SandboxStatus::default() }
     }
 
     /// D-063：綁定目前會話；子程序環境帶 `OMMD_SESSION_ID=<session_id>`。
     pub fn with_session_id(session_id: impl Into<String>) -> Self {
-        Self { session_id: Some(session_id.into()), bare: false, tasks_dir: None, unattended: false, text_prompt: false, output_limit: tasks::OUTPUT_LIMIT_BYTES }
+        Self { session_id: Some(session_id.into()), bare: false, tasks_dir: None, unattended: false, text_prompt: false, output_limit: tasks::OUTPUT_LIMIT_BYTES, sandbox_status: SandboxStatus::default() }
     }
 
     /// FR-021-07／AC-021-10：標記為裸模式，拒絕 `run_in_background`。
     pub fn with_bare(mut self) -> Self {
         self.bare = true;
+        self
+    }
+
+    /// SA-354：設定沙箱外執行對模型的可用性（比照 `with_bare`）。
+    pub fn with_sandbox_status(mut self, status: SandboxStatus) -> Self {
+        self.sandbox_status = status;
         self
     }
 
@@ -140,9 +176,11 @@ impl BashTool {
         let task_id = tasks::make_task_id();
         let starter = tasks::current_starter();
         let session_id = self.session_id.as_deref();
+        let unsandboxed = sandbox::unsandboxed::requested("bash", &args);
 
         spawn_background(
             command,
+            unsandboxed,
             self.tasks_dir.clone(),
             task_id,
             limit,
@@ -162,7 +200,12 @@ impl Tool for BashTool {
     }
 
     fn description(&self) -> String {
-        about::description(shell::current().kind()).to_string()
+        let base = about::description(shell::current().kind());
+        match self.sandbox_status {
+            SandboxStatus::Unavailable => base.to_string(),
+            SandboxStatus::Available => format!("{} {}", base, about::unsandboxed_available()),
+            SandboxStatus::Disabled => format!("{} {}", base, about::unsandboxed_disabled()),
+        }
     }
 
     fn input_schema(&self) -> Value {
@@ -172,6 +215,16 @@ impl Tool for BashTool {
                 "description": about::command(shell::current().kind())
             }
         });
+        // SA-354：沙箱啟用時提供 `dangerouslyDisableSandbox` 參數（Available 與 Disabled 皆提供，說明不同）。
+        if matches!(self.sandbox_status, SandboxStatus::Available | SandboxStatus::Disabled) {
+            properties.as_object_mut().unwrap().insert(
+                "dangerouslyDisableSandbox".to_string(),
+                json!({
+                    "type": "boolean",
+                    "description": about::dangerously_disable_sandbox(self.sandbox_status),
+                }),
+            );
+        }
         // FR-021-07／AC-021-10：裸模式不提供這兩個參數（lead 督導 14）。
         // 裁決 9：CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 時不提供 run_in_background（與 timeout 一併隱藏，timeout 只對背景有效）。
         if !self.bare && !migrate::background_disabled() {
@@ -233,7 +286,8 @@ impl Tool for BashTool {
         // REQ-073：沙箱啟用時改在 bwrap 內執行；`sandbox` 須活到命令結束。
         // D-284：命令在呼叫者執行單元的目錄執行，不依賴行程目錄。
         let cwd = crate::exec_cwd::current().ok();
-        let (mut cmd, sandbox) = sandbox::shell_command(&command)?;
+        let unsandboxed = sandbox::unsandboxed::requested("bash", &args);
+        let (mut cmd, sandbox) = sandbox::shell_command(&command, unsandboxed)?;
         if let Some(dir) = &cwd {
             cmd.current_dir(dir);
         }

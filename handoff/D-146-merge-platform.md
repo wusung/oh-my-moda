@@ -14,3 +14,5 @@
 - 測試（GitHub）：`--lib settings` 345、`d100_` 1、`d146_` 5、`d113_` 33 項通過；`d146_` 在修正前 5 項都失敗（run 52483464735）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #971 b21b406bdbf442b44faa8f01d0500a54698923ba（pr_merge.py）

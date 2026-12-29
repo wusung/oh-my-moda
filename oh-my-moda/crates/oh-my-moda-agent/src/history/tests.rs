@@ -198,7 +198,7 @@ fn in_memory_recorder_keeps_conversation_and_writes_nothing() {
     rec.record_raw(&serde_json::json!({"type": "goal"}));
     assert_eq!(rec.full_snapshot().len(), 2);
     assert!(rec.transcript_path().is_none());
-    assert!(rec.commit_compaction("S".to_string(), serde_json::json!({"type": "system"})).is_ok());
+    assert!(rec.commit_compaction("S".to_string(), serde_json::json!({"type": "system"}), 0).is_ok());
     assert_eq!(rec.compaction_state().summary.as_deref(), Some("S"));
     let snap = rec.snapshot();
     assert!(matches!(snap.first(), Some(HistoryEntry::Injected { .. })), "{snap:?}");

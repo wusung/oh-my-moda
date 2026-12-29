@@ -223,5 +223,38 @@ pub(super) fn strip_locked_project(obj: &mut Map<String, Value>) {
     // 避免連 WebFetch 工具本身的允許一併失效。
 }
 
+/// 使用者層或 `--settings`（custom）明確寫出 `allowUnsandboxedCommands: false` 時，回傳 true：
+/// 專案層的 `allowUnsandboxedCommands: true` 不得作為放寬，應由呼叫處在合併前移除。
+/// 只看最高層寫出的 user/custom 層；managed 照既有 `overlay` 以 managed 為準，
+/// 不在此函式判斷（見 `lock_active` 與 `overlay`）。`candidates` 為高→低順序。
+pub(super) fn admin_disallows_unsandboxed(candidates: &[(String, PathBuf)]) -> bool {
+    for (layer, path) in candidates {
+        if layer != "user" && layer != "custom" {
+            continue;
+        }
+        if let LayerFile::Object(obj) = read_layer_file(layer, path) {
+            let parsed = Settings::from_obj(normalize_keys(obj), path);
+            if parsed.settings.layer_keys.has("sandbox.allowUnsandboxedCommands") {
+                return !parsed.settings.sandbox.allow_unsandboxed_commands;
+            }
+        }
+    }
+    false
+}
+
+/// 使用者層或 `--settings`（custom）明確寫出 `allowUnsandboxedCommands: false` 時，
+/// 專案層的 `allowUnsandboxedCommands: true` 不得作為放寬，合併前移除之。
+/// `obj` 須已 [`normalize_keys`]。
+pub(super) fn strip_project_unsandboxed(obj: &mut Map<String, Value>, is_project: bool, admin_disallows: bool) {
+    if !is_project || !admin_disallows {
+        return;
+    }
+    if let Some(Value::Object(sb)) = obj.get_mut("sandbox") {
+        if sb.get("allowUnsandboxedCommands") == Some(&Value::Bool(true)) {
+            sb.remove("allowUnsandboxedCommands");
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests;

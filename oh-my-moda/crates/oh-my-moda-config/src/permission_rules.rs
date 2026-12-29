@@ -541,7 +541,7 @@ pub fn remove_rule_from_file(path: &Path, list: RuleList, rule: &str) -> Result<
 
 /// 解析規則為（工具名, pattern）。裸工具名（無括號）回傳 `None` pattern（視為 `Tool(**)`）。
 /// 解析規則與 [`check_rule`] 相同（平衡括號、引號內括號不計深度）。
-pub(crate) fn parse_rule_parts(rule: &str) -> Option<(String, Option<String>)> {
+pub fn parse_rule_parts(rule: &str) -> Option<(String, Option<String>)> {
     parse_rule(rule)
         .ok()
         .map(|p| (p.tool, p.pattern.map(|p| p.trim().to_string())))

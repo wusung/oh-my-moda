@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 
 mod disallowed;
 mod model_origins;
+mod model_string;
 pub mod project_allow;
 mod project_auto_mode;
 mod project_mode_guard;
@@ -374,10 +375,12 @@ fn merge_candidates(
     let mut fail_src: Option<String> = None;
     let mut auto_mode = super::AutoModeSettings::default();
     let mut origins = ModelOrigins::for_current_dir();
+    let mut bare_model = model_string::BareModel::default(); // D-146
     let mut file_layers: Vec<FileLayer> = Vec::new(); // 低→高順序
     let guard = project_mode_guard::ProjectModeGuard::new(&candidates);
     let sandbox_locked = sandbox::lock_active(managed, &candidates); // FR-073-09：鎖定時專案層放寬無效
     let (strict_allowlist, managed_domains_only) = sandbox::allowlist_flags(managed, &candidates); // SA-336
+    let admin_disallows_unsandboxed = sandbox::admin_disallows_unsandboxed(&candidates); // user/custom 寫 false → 專案層放寬不生效
     let mut trusted = SandboxTrusted { strict_allowlist, managed_domains_only, ..SandboxTrusted::default() }; // SA-340：可信任來源的重新開放清單
     // candidate_settings_paths 為高→低（其他模組依此取第一個命中層）；合併需低→高。
     for (layer, path) in candidates.into_iter().rev() {
@@ -407,6 +410,7 @@ fn merge_candidates(
                 let obj = super::sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj));
                 let mut obj = super::worktree::normalize_keys(obj); // D-152
                 sandbox::strip_project_sandbox(&mut obj, guard.is_project_file(&layer, &path), sandbox_locked, (strict_allowlist, managed_domains_only));
+                sandbox::strip_project_unsandboxed(&mut obj, guard.is_project_file(&layer, &path), admin_disallows_unsandboxed);
                 obj
             }
             LayerFile::Broken(e) => {
@@ -439,11 +443,8 @@ fn merge_candidates(
         super::http_hook::drop_null_limits(&mut obj); // D-203
         obj.remove("autoMode"); // D-192：不經 deep_merge，避免去重
         auto_mode.append(&parsed.settings.auto_mode);
-        origins.record(&obj, &Origin {
-            layer: layer.clone(),
-            path: origins.workspace.join(&path),
-            project: guard.is_project_file(&layer, &path),
-        });
+        bare_model.prepare(&merged, &mut obj);
+        origins.record(&obj, &Origin { layer: layer.clone(), path: origins.workspace.join(&path), project: is_project });
         merge_layer(&mut merged, obj);
         origins.retain_present(&merged);
         sources.push(SettingsSource { layer: layer.clone(), path: path.clone() });
@@ -452,6 +453,7 @@ fn merge_candidates(
     }
     let layer = top.map(|(layer, path)| {
         let mut parsed = Settings::from_obj(merged, &path);
+        bare_model.restore(&mut parsed.settings.model);
         parsed.settings.model_origins = origins;
         parsed.settings.auto_mode = auto_mode;
         parsed.settings.sandbox.trusted = trusted; parsed.settings.sandbox_locked = sandbox_locked; // 專案層的 preset 已於合併前移除，與 merged 值一致；鎖定狀態見 FR-073-09

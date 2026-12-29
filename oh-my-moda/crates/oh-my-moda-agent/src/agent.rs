@@ -1,5 +1,6 @@
 use oh_my_moda_model::traits::Model;
 use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpSession, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, SkillTool, TodoWrite};
+use crate::tool::bash::sandbox_status;
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_config::output_style::{OutputStyleSet, DEFAULT_STYLE, OutputStyleSource};
 use serde_json::json;
@@ -131,7 +132,12 @@ pub(crate) fn get_ommd_default_tools(
     )));
     tools.push(Arc::new(MemoryTool::from_env()));
     // Bash tool (core)
-    let bash_tool = if settings.bare { BashTool::new().with_bare() } else { BashTool::new() };
+    let status = sandbox_status(&settings);
+    let bash_tool = if settings.bare {
+        BashTool::new().with_bare().with_sandbox_status(status)
+    } else {
+        BashTool::new().with_sandbox_status(status)
+    };
     tools.push(Arc::new(bash_tool));
     // File system tools
     tools.push(Arc::new(ReadTool::new()));
@@ -177,7 +183,11 @@ fn get_tools_by_names(
                 Uuid::new_v4().to_string(),
                 PlanSeq::default(),
             ))),
-            "bash" => Some(Arc::new(if settings.bare { BashTool::new().with_bare() } else { BashTool::new() })),
+            "bash" => Some(Arc::new(if settings.bare {
+                BashTool::new().with_bare().with_sandbox_status(sandbox_status(&settings))
+            } else {
+                BashTool::new().with_sandbox_status(sandbox_status(&settings))
+            })),
             "read" => Some(Arc::new(ReadTool::new())),
             "write" => Some(Arc::new(WriteTool::new())),
             "edit" => Some(Arc::new(EditTool::new())),
@@ -711,6 +721,12 @@ impl Agent {
         system_prompt_parts::write_claude_md(&self.claude_md, claude_md_load::load_session_block(self.bare));
     }
 
+    /// 切換本會話的輸出風格，下一次請求起生效。只改風格，不動其他設定（D-159）。
+    pub fn set_output_style(&mut self, name: Option<String>) {
+        Arc::make_mut(&mut self.settings).output_style = name.clone();
+        self.output_styles.set_selected(name);
+    }
+
     /// Handle a slash command by delegating to the skill manager.
     pub async fn handle_slash_command(&mut self, input: &str) -> Result<Option<String>, anyhow::Error> {
         // Extract what we need from self while holding the lock
@@ -721,7 +737,8 @@ impl Agent {
         let agent_subagent_manager = self.subagent_manager.clone();
         let agent_loaded_plugins = self.loaded_plugins.clone();
 
-        let result = {
+        let style = self.settings.output_style.clone();
+        let (result, new_style) = {
             let fut = async {
                 // Create a temporary agent with the cloned components
                 let mut temp_agent = Agent::new(agent_model, agent_settings);
@@ -732,11 +749,17 @@ impl Agent {
                 temp_agent.mcp = self.mcp.clone(); // REQ-299：/mcp 列出缺少的環境變數
 
                 // Now call the skill manager's handle_slash_command with our temporary agent
-                skill_manager.handle_slash_command(input, &mut temp_agent).await
+                let r = skill_manager.handle_slash_command(input, &mut temp_agent).await;
+                (r, temp_agent.settings.output_style.clone())
             };
 
             fut.await
         };
+
+        // D-159：`/output-style` 改的是暫存 agent，選定的風格要寫回本 session。
+        if new_style != style {
+            self.set_output_style(new_style);
+        }
 
         // Put the skill manager back (also on error, so loaded skills survive a failed command)
         self.skill_manager = skill_manager;

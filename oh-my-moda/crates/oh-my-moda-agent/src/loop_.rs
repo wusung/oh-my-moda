@@ -13,6 +13,7 @@ mod fallback_exhausted;
 pub(crate) use fallback_exhausted::FallbackExhausted;
 mod file_gate;
 mod auto_compact;
+mod overflow_retry;
 mod compact_request;
 mod claude_md_reload;
 mod generate;
@@ -39,6 +40,7 @@ mod tool_call;
 mod tool_error;
 mod tool_permission;
 mod tool_progress;
+mod unsandboxed_gate;
 mod updated_input;
 mod user_messages;
 pub use user_messages::MidTurnInbox;
@@ -117,6 +119,8 @@ pub struct AgenticLoop {
     skill_launches: Vec<crate::tool::skill::SkillLaunch>,
     /// 工具執行期間排入的使用者訊息來源（D-199）；`None` 時不送。
     pub mid_turn_inbox: Option<MidTurnInbox>,
+    /// 核准時附加的說明，待該批工具結果全部加入後再合併成一則使用者訊息（SA-355 commit 2）。
+    pub(crate) pending_amend: std::sync::Mutex<Vec<String>>,
     /// 代理定義的 `maxTurns`：子代理上限取 min(既有上限, maxTurns)（SA-381 裁決 7）。
     pub max_turns: Option<u32>,
 }
@@ -168,6 +172,7 @@ impl AgenticLoop {
             parent_tool_use_id: None,
             skill_launches: Vec::new(),
             mid_turn_inbox: None,
+            pending_amend: std::sync::Mutex::new(Vec::new()),
             max_turns: None,
         }
     }
@@ -239,21 +244,14 @@ impl AgenticLoop {
         loop {
             // REQ-196：達上限 → wrap-up（計入上限）後以 error_max_turns 結束。
             turn += 1;
+            self.pending_amend.lock().unwrap().clear(); // SA-355 commit 2：新回合不攜帶舊說明
             if guard.limit_reached(turn) {
                 return Err(self.stop_at_turn_limit(&mut messages, &mut turn_fallback, &guard, turn).await);
             }
             // SA-191：將到期/停止的背景任務訊息以 user 訊息注入下一次模型請求（lead 督導 A）。
             self.inject_stopped_background_messages(&mut messages);
-            // Format messages for the model API
-            let formatted_prompt = self.next_request(&mut messages);
-            let tool_definitions = debug_tools::announce(self.refreshed_tool_definitions().await);
-            let gen_result = self.generate_with_spinner(
-                self.render_tool_events && !self.suppress_spinner,
-                &formatted_prompt,
-                &tool_definitions,
-                &mut turn_fallback,
-            ).await;
-            let (generation, notice) = self.generate_with_preserved(gen_result)?;
+            let spinner = self.render_tool_events && !self.suppress_spinner;
+            let (generation, notice) = self.request_generation(&mut messages, spinner, &mut turn_fallback).await?;
             if generation.tool_calls.is_empty() && !generation.text.trim().is_empty() {
                 if let Some(notice) = notice {
                     match self.handle_text_only_preserved(&generation, notice, &mut messages, &mut text_continues)? {
@@ -298,6 +296,8 @@ impl AgenticLoop {
                     };
                     self.push_tool_result(&mut messages, &tool_call_id.clone(), result_string, is_error);
                 }
+                // SA-355 commit 2：核准附加說明合併成一則使用者訊息，接在全部工具結果之後，不插在中間。
+                self.flush_pending_amend(&mut messages);
                 self.compact_mid_turn(&mut messages).await?;
             } else {
                 // No tool calls, we assume the model has returned a final answer.
@@ -307,6 +307,16 @@ impl AgenticLoop {
                 self.record_assistant(&generation);
                 return Ok(generation.text);
             }
+        }
+    }
+
+    /// SA-355 commit 2：把待送的附加說明合併成一則使用者訊息，接在該批工具結果之後。
+    /// 不插在兩個工具結果之間；送出後清空，避免下一回合殘留。
+    pub(super) fn flush_pending_amend(&mut self, messages: &mut Vec<Generation>) {
+        let texts = std::mem::take(&mut *self.pending_amend.lock().unwrap());
+        if !texts.is_empty() {
+            let text = texts.join("\n");
+            self.push_user_message(messages, text);
         }
     }
 

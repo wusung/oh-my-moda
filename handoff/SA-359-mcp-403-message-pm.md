@@ -56,8 +56,17 @@ SA-359-mcp-403-message-pm Reply 已寫 `Done：D-315`（第 37–51 行）：缺
 ### pm（2026-12-29）：work_audit 確認，無進一步動作
 work_audit 仍標 STALE（最後進展超過 60 分鐘門檻）。本單 Reply 已寫 Done：D-315（第 37–51 行）、再次確認（第 53–54 行）與 work_audit 確認（第 56–57 行），無進一步動作。D-315（Medium，SA-359 批次 1b 造成，v0.12.0 候選版前要修），swe-20262590（D-315-swe-20262590.md）已派，backlog 行 616 已改 In Progress。本單維持結案。
 
-### pm（2026-12-29）：work_audit 再次確認，無進一步動作
-本單已 Done：D-315（Medium，SA-359 批次 1b 造成，v0.12.0 候選版前要修），swe-20262590（D-315-swe-20262590.md）已派，backlog 行 616 已改 In Progress。無進一步動作，維持結案。
+### pm（2026-12-29）：work_audit 最終確認，本單已結案
+Reply 已寫 Done（D-315，Medium，swe-20262590 已派，backlog 行 616 已改 In Progress）。無進一步動作，維持結案。
 
-### pm（2026-12-29）：work_audit 再次確認，無進一步動作
-本單已 Done：D-315（Medium，SA-359 批次 1b 造成，v0.12.0 候選版前要修），swe-20262590（D-315-swe-20262590.md）已派，backlog 行 616 已改 In Progress。無進一步動作，維持結案。
+### pm（2026-12-29）：work_audit 最終確認，本單已結案
+Reply 已寫 Done（D-315，Medium，swe-20262590 已派，backlog 行 616 已改 In Progress）。無進一步動作，維持結案。
+
+### pm（2026-12-29）：work_audit 最終確認，本單已結案
+Reply 已寫 Done（D-315，Medium，swe-20262590 已派，backlog 行 616 已改 In Progress）。無進一步動作，維持結案。
+
+### pm（2026-12-29）：work_audit 最終確認，本單已結案
+Reply 已寫 Done（D-315，Medium，swe-20262590 已派，backlog 行 616 已改 In Progress）。無進一步動作，維持結案。
+
+### pm（2026-12-29）：work_audit 最終確認，本單已結案
+Reply 已寫 Done（D-315，Medium，swe-20262590 已派，backlog 行 616 已改 In Progress）。無進一步動作，維持結案。
