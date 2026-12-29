@@ -30,3 +30,5 @@
 - 停止點由 `OMMD_TEST_FALL_BACK_DIR` 控制，只在 debug 建置有效，與既有的 `OMMD_TEST_PANIC` 相同。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1017 85ff951c824d02fb8d97e503bf7031725d987aec（pr_merge.py）
