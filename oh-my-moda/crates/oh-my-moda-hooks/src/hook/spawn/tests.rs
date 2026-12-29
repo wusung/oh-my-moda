@@ -1,9 +1,9 @@
 //! D-209：`args` 寫法的執行。設定一律由 JSON 載入，連同解析一起驗證。
 use super::substitute;
 use crate::{Hooks, InterruptDecision, InterruptSource, PreToolUseDecision, PreToolUseOutcome, StopDecision};
-use oh_my_moda_config::settings::Settings;
+use oh_my_moda_config::settings::{HookCommand, Settings};
 use serde_json::{Value, json};
-use std::ffi::OsStr;
+use std::ffi::OsString;
 use std::time::{Duration, Instant};
 
 const LIMIT: Duration = Duration::from_secs(20);
@@ -36,7 +36,8 @@ fn direct(script: &str, args: &[&str]) -> Value {
 
 #[test]
 fn only_the_braced_project_dir_is_substituted_once() {
-    let sub = |text: &str| substitute(text, OsStr::new("/p ${CLAUDE_PROJECT_DIR}"));
+    let vars = [("${CLAUDE_PROJECT_DIR}", OsString::from("/p ${CLAUDE_PROJECT_DIR}"))];
+    let sub = |text: &str| substitute(text, &vars);
     assert_eq!(sub("a=${CLAUDE_PROJECT_DIR}/b"), "a=/p ${CLAUDE_PROJECT_DIR}/b");
     for text in ["", "$CLAUDE_PROJECT_DIR", "${HOME}", "$(id)", "${CLAUDE_PLUGIN_ROOT}"] {
         assert_eq!(sub(text), text);
@@ -124,4 +125,58 @@ async fn stop_and_interrupt_use_args() {
     let source = InterruptSource::Person { channel: None };
     assert_eq!(hooks.run_interrupt("s", "/tmp", source, None).await, InterruptDecision::Allow);
     assert!(mark.exists());
+}
+
+fn plugin_with(root: &str, data: &str) -> crate::PluginHooks {
+    crate::PluginHooks {
+        name: "p".into(),
+        root: root.into(),
+        data_dir: Some(data.into()),
+        groups: vec![],
+        keep_alive: std::sync::Arc::new(()),
+    }
+}
+
+fn env_of(cmd: &tokio::process::Command, key: &str) -> Option<String> {
+    cmd.as_std()
+        .get_envs()
+        .find(|(k, _)| *k == key)
+        .and_then(|(_, v)| v.map(|v| v.to_string_lossy().into_owned()))
+}
+
+#[test]
+fn plugin_args_substitute_three_variables_once_and_set_env() {
+    let plugin = plugin_with("/r", "/d");
+    let hook: HookCommand = serde_json::from_value(json!({
+        "command": "${CLAUDE_PLUGIN_ROOT}/run",
+        "args": ["${CLAUDE_PLUGIN_DATA}", "${CLAUDE_PROJECT_DIR}", "${CLAUDE_PLUGIN_ROOT}"]
+    }))
+    .unwrap();
+    let cmd = super::command(&hook, &json!({"cwd": "/"}), Some(&plugin)).unwrap().unwrap();
+    let args: Vec<String> = cmd.as_std().get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+    assert_eq!(cmd.as_std().get_program().to_string_lossy(), "/r/run");
+    assert_eq!(args[0], "/d");
+    assert_eq!(Some(args[1].clone()), env_of(&cmd, "CLAUDE_PROJECT_DIR"));
+    assert_eq!(args[2], "/r");
+    assert_eq!(env_of(&cmd, "CLAUDE_PLUGIN_ROOT").as_deref(), Some("/r"));
+    assert_eq!(env_of(&cmd, "CLAUDE_PLUGIN_DATA").as_deref(), Some("/d"));
+}
+
+#[test]
+fn plugin_substituted_value_is_not_expanded_again() {
+    let plugin = plugin_with("/x/${CLAUDE_PLUGIN_DATA}", "/d");
+    let hook: HookCommand = serde_json::from_value(json!({"command": "run", "args": ["${CLAUDE_PLUGIN_ROOT}"]})).unwrap();
+    let cmd = super::command(&hook, &json!({"cwd": "/"}), Some(&plugin)).unwrap().unwrap();
+    let args: Vec<String> = cmd.as_std().get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+    assert_eq!(args, ["/x/${CLAUDE_PLUGIN_DATA}"]);
+}
+
+#[test]
+fn plugin_shell_command_is_not_substituted_and_env_is_set() {
+    let plugin = plugin_with("/r", "/d");
+    let hook: HookCommand = serde_json::from_value(json!({"command": "echo ${CLAUDE_PLUGIN_ROOT}"})).unwrap();
+    let cmd = super::command(&hook, &json!({"cwd": "/"}), Some(&plugin)).unwrap().unwrap();
+    let args: Vec<String> = cmd.as_std().get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+    assert_eq!(args, ["-c", "echo ${CLAUDE_PLUGIN_ROOT}"]);
+    assert_eq!(env_of(&cmd, "CLAUDE_PLUGIN_ROOT").as_deref(), Some("/r"));
 }

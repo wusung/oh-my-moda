@@ -567,19 +567,31 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
   - 清單檔存在但讀不到（沒有權限、連結目標不存在、是目錄）時是錯誤。
   - 外掛根目錄的 `bin/`（含子目錄）只要有任何檔案（符號連結也算），stderr 會印 `warning: <外掛名稱>: bin/ directory contains files (<bin 路徑>); claude.ai rejects plugins with bin/ contents`；外掛名稱取 `.claude-plugin/plugin.json` 的 `name`，沒有就用目錄名稱。只檢查是否存在，不讀、不執行 bin/ 內的檔案。沒有 `bin/` 或 `bin/` 是空的不警告。
   - `--strict`：有任何 warning 就以結束代碼 1 退出（未加時 warning 不影響結束代碼，仍為 0）。例：`ommd plugin validate ./my-plugin --strict`（對應 SA-142 / REQ-133）。
-  - hook（v0.12.0 起，SA-348 / REQ-311 FR-311-26）：目前只檢查，ommd 還不會執行外掛附的 hook；驗證通過不代表 hook 會生效，不要靠外掛的 hook 把關。檢查 `hooks/hooks.json` 與清單的 `hooks`。只有 hook、沒有技能也沒有清單的外掛會通過；有 `hooks/hooks.json` 時，不會因為沒有技能而報錯。
+  - hook（v0.12.0 起，SA-348 / REQ-311 FR-311-26）：ommd 會執行外掛附的 hook（SA-348 批次 1b）；驗證只檢查格式與類型，不檢查 hook 的內容是否正確。檢查 `hooks/hooks.json` 與清單的 `hooks`。只有 hook、沒有技能也沒有清單的外掛會通過；有 `hooks/hooks.json` 時，不會因為沒有技能而報錯。
     - 錯誤（結束碼 1）：JSON 語法錯誤（附行與欄）；最外層不是物件、沒有 `hooks` 鍵、`hooks` 不是物件；清單的行內物件寫成 `{"hooks": {...}}`（事件表不包這一層）；不明事件名稱（只有大小寫不同時附正確名稱）；事件的值不是陣列、項目不是物件或沒有 `hooks` 陣列、hook 不是物件；`type` 不是字串或不明；`command` 類型沒有非空白的 `command`；`http` 類型沒有合法的 `url`；`onFailure` 不是 `continue` 或 `block`；`command` 的 `args` 不是字串陣列（含 `null`）；清單路徑不以 `./` 開頭、不存在、不是一般檔案，或解析符號連結後在外掛目錄外。`hooks/hooks.json` 本身指向外部的符號連結時照常檢查內容。
     - 警告（結束碼不變，`--strict` 時為 1）：Claude Code 有、ommd 不支援的事件或 `type`（這些 hook 不會執行）；`timeout` 不合法（改用預設值）；沒有 `args` 的 `command` 中，`${CLAUDE_PLUGIN_ROOT}` 沒有加引號（路徑含空白時會被切開）。
     - 訊息只列檔案、事件名稱、第幾項與原因，不印出 `command`、`url`、`args`、`headers` 的內容。
     - 直接指定 `plugin.json` 檔案時只檢查行內事件表與路徑是否以 `./` 開頭，不開啟其他檔案。
-- 外掛 hook 的載入（SA-348 批次 1a，REQ-311）：`--plugin-dir`、`--plugin-url` 與已安裝並啟用的外掛，會解析 `hooks/hooks.json` 與清單的 `hooks`，但**不執行**，外掛的 hook 目前不會生效。
+- 外掛 hook 會執行（v0.12.0 起，SA-348，REQ-311）：`--plugin-dir`、`--plugin-url` 與已安裝並啟用的外掛，載入 `hooks/hooks.json` 與清單的 `hooks`，`PreToolUse`、`Stop`、`Interrupt` 的 hook 在主會話、子代理與背景工作中執行。**升級後，已安裝外掛的 hook 會開始執行**；見下方「執行」。
+  - `.zip` 解壓縮後保留執行權限，去除 setuid、setgid，擁有者可讀寫。
+  - 尚未支援的 `if` 欄位會被忽略（載入時警告，hook 照常執行）：帶 `if` 條件的 hook 會對所有符合 matcher 的呼叫執行，條件不生效。請勿依賴 `if` 限縮 hook 的範圍。
   - 合併順序：先 `hooks/hooks.json`，後清單中第一個有 `hooks` 鍵的清單。同一檔只讀一次；同事件、同 matcher、內容完全相同的 hook 只留第一個。
   - 整個外掛不載入：`PreToolUse`／`PermissionRequest` 的格式或類型錯誤、這兩個事件寫在 `hooks` 鍵之外、清單的 `hooks` 型別錯誤、清單路徑沒有 `./` 開頭。`--plugin-dir`、`--plugin-url` 結束碼 1；`plugin install` 失敗且不寫入登錄檔；已安裝的外掛印警告後略過，會話繼續。
   - 只略過該筆並警告：JSON 語法錯誤的檔、路徑不存在或在外掛目錄外、不明事件、其他事件的格式或類型錯誤、`args` 不合法（不會改為只執行 `command`）。
-  - 警告印到 stderr，含外掛名稱、檔案、原因與「它的 hook 沒有執行」，不含 `command`、`url`、`args`、`headers` 的內容。外掛附有 hook 時另有一則警告說明 ommd 不執行外掛 hook。
+  - 警告印到 stderr，含外掛名稱、檔案、原因與「它的 hook 沒有執行」，不含 `command`、`url`、`args`、`headers` 的內容。不支援的事件略過並警告。已知但 ommd 尚未支援的類型（`prompt`、`agent`、`mcp_tool`）略過並警告，**但 PreToolUse 且 `onFailure` 為 `block` 的會保留，執行時擋下符合的工具呼叫**（不可因此放行）。不明類型：`PreToolUse`／`PermissionRequest` 整個外掛不載入，其他事件略過該筆。尚未支援的 `if`、`async` 欄位警告後照常執行。
   - 技能同名：只略過衝突的那一個技能（已載入者優先），其他技能與 hook 照常載入，每個被略過的技能警告一次。
-  - `.zip` 解壓縮後保留執行權限，去除 setuid、setgid，擁有者可讀寫。
-  - 尚未支援的事件、類型與 `if`、`async` 欄位目前照常載入、不執行；逐項警告將於後續批次補上。
+- 執行：
+  - 來源順序：設定檔的 hook 在前，外掛依載入順序在後。同名外掛只執行先載入者的 hook（命令列指定的外掛先於已安裝的外掛）。
+  - 設定檔與外掛、外掛與外掛之間的相同 hook 都會執行；同一外掛內跨 matcher 的相同 hook 只執行一次。
+  - `PreToolUse` 的 exit 2 擋下工具呼叫，理由為 `PreToolUse:<工具> hook error: [<命令>]: <stderr>`，空一行後 `This hook comes from the <外掛名稱> plugin.`。`ask` 的詢問畫面標示 `[plugin:<名稱>]`。
+  - 變數（以環境變數提供）：`CLAUDE_PLUGIN_ROOT`（外掛目錄）、`CLAUDE_PLUGIN_DATA`（資料目錄）、`CLAUDE_PROJECT_DIR`（專案目錄）。以 `args` 執行時，`${CLAUDE_PLUGIN_ROOT}`、`${CLAUDE_PLUGIN_DATA}`、`${CLAUDE_PROJECT_DIR}` 在參數中代換；shell 寫法的路徑不代換進命令字串，請用引號包住變數：`"$CLAUDE_PLUGIN_ROOT/check.sh"`。
+  - 資料目錄 `~/.ommd/plugins/data/<id>/`：第一次執行該外掛的 command hook 時建立（權限 0700）；沒有外掛 hook 時不建立。`<id>` 為已安裝外掛的登記名稱，命令列指定的外掛為 `<名稱>-inline`；英數、`_`、`-` 以外的字元換成 `-`。`plugin uninstall` 刪除該目錄（符號連結只移除連結）；`plugin update` 保留。
+  - 外掛目錄不存在、命令含 `${user_config.…}`（ommd 尚不支援外掛設定值）時，hook 不執行，依 `onFailure` 處理。
+  - 失敗（非 0／2 的結束碼、無法啟動、逾時）預設不阻擋；hook 設 `"onFailure": "block"` 時阻擋。`Stop` 與 `Interrupt` 忽略 `onFailure`。
+  - `-p` 不顯示非阻擋的 hook 失敗（也不送進模型）；互動模式會顯示。需要確保擋下時，請設 `"onFailure": "block"`。
+  - 不執行外掛 hook 的情況：`disableAllHooks`、`allowManagedHooksOnly`、`--bare`、`--safe-mode`（包括 `--plugin-dir` 指定的外掛）。ommd 尚未支援 managed 設定強制啟用外掛。
+  - 停用方式：`ommd plugin disable <名稱>` 或解除安裝；進行中的會話不受影響，新會話生效。
+- 告知：`plugin install`、`update` 列出 hook 的事件與數量，並說明會以使用者權限執行；`install --json` 增加 `hooks` 欄位（事件 → 數量）。升級後第一次啟動，已啟用、含 hook 的外掛在 stderr 顯示一次告知，之後登錄檔記錄為已告知。`ommd hooks` 列出已啟用外掛的 hook；`plugin details` 列出事件、matcher、命令（http hook 只列網址）。
 - `ommd plugin uninstall <name>`：移除外掛註冊，並同步刪除 `~/.claude/skills/<plugin>/` 技能目錄。
 - `ommd plugin install <plugin>[@marketplace] --json`（SA-121 / REQ-121）：以 JSON 輸出單一物件，含 `commandPrinted`、`commandFailed` 兩個布林欄位。無 install 命令時兩欄皆 false；安裝命令向 stderr 寫入至少一個位元組即設 commandPrinted=true（不緩存內容）；非零退出、訊號終止、逾時 kill 設 commandFailed=true；commandFailed=true 時仍輸出合法 JSON，整體 exit code 與既有錯誤處理一致，失敗僅以 JSON 欄位回報。
 - `ommd plugin install <名稱>` 在 marketplace 找不到外掛時會報錯並以結束碼 1 結束，不會登記為已安裝。v0.10.0 以前（含）會誤登記，可用 `ommd plugin uninstall <名稱>` 移除（D-093）。

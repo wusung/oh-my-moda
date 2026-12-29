@@ -26,6 +26,20 @@ use crate::agent::Agent;
 use crate::skill_catalog::PluginSkills;
 use crate::skills::{self, SkillDefinition};
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
+
+/// 外掛資料目錄的 id（FR-311-07）：已安裝為登記名稱，命令列指定為 `<名稱>-inline`。
+/// 英數、`_`、`-` 以外的字元換成 `-`；名稱為空時用 `plugin`。
+pub fn data_id(name: &str, installed: bool) -> String {
+    let clean: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '-' }).collect();
+    let base = if clean.is_empty() { "plugin".to_string() } else { clean };
+    if installed { base } else { format!("{base}-inline") }
+}
+
+/// `~/.ommd/plugins/data/<id>`；沒有家目錄時為 `None`。
+pub fn data_dir_for(id: &str) -> Option<PathBuf> {
+    dirs::home_dir().map(|home| home.join(".ommd").join("plugins").join("data").join(id))
+}
 
 pub mod hooks;
 mod layout;
@@ -45,10 +59,13 @@ pub struct LoadedPluginSet {
     pub skills: Vec<SkillDefinition>,
     /// 外掛名稱：技能對模型的名稱前綴（`<外掛>:<技能>`）。
     pub name: String,
-    /// 載入的 hook（REQ-311 批次 1a：只保存，不執行；1b 才接到執行端）。
+    /// 載入的 hook（依來源順序）；同名外掛已載入時為空（FR-311-04）。
     hooks: Vec<hooks::load::PluginHook>,
     root: PathBuf,
-    _tempdir: Option<tempfile::TempDir>,
+    /// 資料目錄 `~/.ommd/plugins/data/<id>/`；沒有家目錄時為 `None`（此時 hook 不執行）。
+    data_dir: Option<PathBuf>,
+    /// 解壓縮目錄（.zip）。所有複製共用，子代理與背景工作執行 hook 時目錄仍存在。
+    _tempdir: Option<Arc<tempfile::TempDir>>,
 }
 
 impl Clone for LoadedPluginSet {
@@ -58,15 +75,30 @@ impl Clone for LoadedPluginSet {
             name: self.name.clone(),
             hooks: self.hooks.clone(),
             root: self.root.clone(),
-            _tempdir: None, // Don't preserve tempdir for clones used in temporary agents
+            data_dir: self.data_dir.clone(),
+            _tempdir: self._tempdir.clone(),
         }
     }
 }
 
 impl LoadedPluginSet {
-    /// 外掛載入的 hook（依來源順序；未執行）。
+    /// 外掛載入的 hook（依來源順序）。
     pub fn hooks(&self) -> &[hooks::load::PluginHook] {
         &self.hooks
+    }
+
+    /// 執行期用的外掛 hook；沒有 hook 時為 `None`。
+    pub fn runtime_hooks(&self) -> Option<oh_my_moda_hooks::PluginHooks> {
+        if self.hooks.is_empty() {
+            return None;
+        }
+        Some(oh_my_moda_hooks::PluginHooks {
+            name: self.name.clone(),
+            root: self.root.clone(),
+            data_dir: self.data_dir.clone(),
+            groups: self.hooks.iter().map(|h| (h.event.clone(), h.group.clone())).collect(),
+            keep_alive: Arc::new(self._tempdir.clone()),
+        })
     }
 
     /// 供技能目錄掃描的位置（REQ-291）。
@@ -76,6 +108,13 @@ impl LoadedPluginSet {
             root: self.root.clone(),
             skill_dirs: self.skills.iter().map(|s| s.dir.clone()).collect(),
         }
+    }
+}
+
+impl Agent {
+    /// 目前會話所有外掛的執行期 hook（依載入順序）。設定檔 hook 與之共用同一執行端（SA-348 裁決 1）。
+    pub fn plugin_hooks(&self) -> Vec<oh_my_moda_hooks::PluginHooks> {
+        self.loaded_plugins.iter().filter_map(LoadedPluginSet::runtime_hooks).collect()
     }
 }
 
@@ -294,6 +333,8 @@ pub fn validate_plugin_dir(path: &str) -> anyhow::Result<usize> {
 
 #[cfg(test)]
 mod extract_tests;
+#[cfg(test)]
+mod runtime_tests;
 
 #[cfg(test)]
 mod tests {

@@ -6,7 +6,8 @@
 
 use super::{manifest_file, DEFAULT_FILE};
 use crate::plugin::layout;
-use oh_my_moda_config::settings::{hook_events, hook_on_failure, HookArgs, HookCommand, HookMatcher, HookTimeout};
+use oh_my_moda_config::printable::printable;
+use oh_my_moda_config::settings::{hook_events, hook_on_failure, hook_types, HookArgs, HookCommand, HookMatcher, HookOnFailure, HookTimeout};
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 
@@ -14,6 +15,8 @@ use std::path::{Path, PathBuf};
 const MANIFEST: &str = "plugin.json";
 /// 失敗時整個外掛不載入的事件（REQ-311「失敗」表）。
 const GUARD_EVENTS: &[&str] = &["PreToolUse", "PermissionRequest"];
+/// 尚未支援、會照常執行的欄位（FR-311-13）：執行時忽略，載入時警告。
+const UNSUPPORTED_FIELDS: &[&str] = &["if", "async"];
 
 /// 一個事件下的一組 matcher 群組，附來源（`hooks/hooks.json`、manifest 中的路徑，或 `plugin.json`）。
 #[derive(Debug, Clone, PartialEq)]
@@ -163,12 +166,23 @@ impl Loader {
                 self.skip(source, format!("hooks.{name} 不是 Claude Code 的事件名稱"));
                 continue;
             }
+            // FR-311-13：不支援的事件只警告，不執行。守門事件（PermissionRequest）仍須驗證格式，錯誤時整個外掛不載入。
+            let unsupported = !hook_events::is_supported(event);
+            if unsupported && !GUARD_EVENTS.contains(&event.as_str()) {
+                self.skip(source, format!("hooks.{name} 目前不支援，不執行"));
+                continue;
+            }
             let Some(groups) = groups.as_array() else {
                 self.reject(source, event, format!("hooks.{name} 必須是陣列"))?;
                 continue;
             };
             for (g, group) in groups.iter().enumerate() {
                 self.group(source, event, g + 1, group)?;
+            }
+            if unsupported {
+                // 驗證通過的守門事件不保留（執行端不會觸發），只警告。
+                self.out.hooks.retain(|h| h.event != *event);
+                self.skip(source, format!("hooks.{name} 目前不支援，不執行"));
             }
         }
         Ok(())
@@ -183,6 +197,7 @@ impl Loader {
         };
         let mut kept = Vec::new();
         for (h, hook) in hooks.iter().enumerate() {
+            // 不明類型（不在 KNOWN）與格式錯誤由 parse_hook 回報，守門事件整個外掛不載入（reject），其他事件只略過該筆。
             let cmd = match parse_hook(hook) {
                 Ok(cmd) => cmd,
                 Err(reason) => {
@@ -190,6 +205,34 @@ impl Loader {
                     continue;
                 }
             };
+            // 已知但 ommd 尚未支援的類型（prompt、agent、mcp_tool）：FR-311-13、AC-311-18。
+            // PreToolUse 且 onFailure 為 block 時保留：執行端會回報失敗並擋下（不可因此放行）；其他只略過該筆。
+            if !hook_types::is_supported(&cmd.kind) {
+                if event == "PreToolUse" && matches!(cmd.on_failure, HookOnFailure::Block) {
+                    self.out.problems.push(Problem {
+                        file: source.to_string(),
+                        reason: format!(
+                            "{loc} 的第 {} 個 hook：類型 {} 目前不支援，不會執行；onFailure 為 block，符合的動作會被擋下",
+                            h + 1,
+                            printable(&cmd.kind)
+                        ),
+                        skipped: false,
+                    });
+                } else {
+                    self.skip(source, format!("{loc} 的第 {} 個 hook：類型 {} 目前不支援，不執行", h + 1, printable(&cmd.kind)));
+                    continue;
+                }
+            }
+            // FR-311-13：尚未支援的欄位只警告，hook 照常執行（欄位名稱不含內容）。
+            for field in UNSUPPORTED_FIELDS {
+                if hook.get(*field).is_some() {
+                    self.out.problems.push(Problem {
+                        file: source.to_string(),
+                        reason: format!("{loc} 的第 {} 個 hook：欄位 {field} 目前不支援，hook 照常執行", h + 1),
+                        skipped: false,
+                    });
+                }
+            }
             // timeout 不合法：hook 仍載入，執行時改用預設值（REQ-004 FR-004-06）。
             if let HookTimeout::Invalid(_) = cmd.timeout {
                 let reason = format!("{loc} 的第 {} 個 hook：timeout 不合法，改用預設值", h + 1);

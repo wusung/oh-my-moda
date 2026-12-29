@@ -4,6 +4,7 @@
 //! 否則目前擋得住的把關 hook 會無聲失效。
 use super::failure::{HookFailure, display_name};
 use super::{HookOutcome, non_empty};
+use oh_my_moda_config::printable::printable;
 use oh_my_moda_config::settings::HookCommand;
 use serde_json::{Map, Value};
 use std::collections::HashSet;
@@ -78,15 +79,18 @@ pub(super) struct HookVerdict {
     pub loose: Option<String>,
 }
 
-/// 把一個 hook 的執行結果換成決策；`tool` 是 Claude Code 工具名稱。
-pub(super) fn judge(tool: &str, hook: &HookCommand, outcome: HookOutcome) -> HookVerdict {
+/// 把一個 hook 的執行結果換成決策；`tool` 是 Claude Code 工具名稱，`plugin` 是來源外掛名稱（設定檔為 `None`）。
+pub(super) fn judge(tool: &str, hook: &HookCommand, outcome: HookOutcome, plugin: Option<&str>) -> HookVerdict {
     let failure = match outcome {
         HookOutcome::Success { stdout } => match parse(&stdout) {
             Ok(verdict) => return verdict,
             Err(problem) => HookFailure::InvalidOutput(problem),
         },
         HookOutcome::Exit2 { stderr } => {
-            let reason = non_empty(stderr).unwrap_or_else(|| "denied by PreToolUse hook (exit 2)".to_string());
+            let reason = match plugin {
+                None => non_empty(stderr).unwrap_or_else(|| "denied by PreToolUse hook (exit 2)".to_string()),
+                Some(name) => plugin_exit2_reason(tool, hook, &stderr, name),
+            };
             return HookVerdict { decision: PreToolUseDecision::Deny(reason), ..Default::default() };
         }
         // 合法的決策 JSON 照樣採用；設了 `"block"` 時一律擋下。
@@ -108,6 +112,16 @@ pub(super) fn judge(tool: &str, hook: &HookCommand, outcome: HookOutcome) -> Hoo
         }
         None => HookVerdict { failure: Some(failure.detail()), ..Default::default() },
     }
+}
+
+/// 外掛 hook 以 exit 2 擋下的理由（FR-311-15）：第一行同 `hook error` 格式，空一行後標明來源外掛。
+fn plugin_exit2_reason(tool: &str, hook: &HookCommand, stderr: &str, plugin: &str) -> String {
+    let detail = non_empty(stderr.to_string()).unwrap_or_else(|| "denied by PreToolUse hook (exit 2)".to_string());
+    format!(
+        "PreToolUse:{tool} hook error: [{}]: {detail}\n\nThis hook comes from the {} plugin.",
+        display_name(hook),
+        printable(plugin)
+    )
 }
 
 impl HookVerdict {
