@@ -161,7 +161,10 @@ fn d316_compact_copy_and_context_use_the_in_memory_conversation() {
     pty.turn("first-msg");
     pty.turn("second-msg");
     let context = pty.command("/context all", "逐項明細");
-    assert!(context.contains("使用者訊息 #2"), "/context 應顯示本會話的兩則使用者訊息：{context}");
+    assert!(
+        context.contains("使用者訊息 #1(9 字元)") && context.contains("使用者訊息 #3(10 字元)"),
+        "/context 應顯示本會話的兩則使用者訊息：{context}"
+    );
     pty.command("/compact", "Compacted");
     pty.command("/copy", "剪貼簿");
     let copied = std::fs::read_to_string(&clip).unwrap_or_default();
