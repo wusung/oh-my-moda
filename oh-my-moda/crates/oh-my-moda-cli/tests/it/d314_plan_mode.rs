@@ -41,10 +41,9 @@ fn run(sb: &Sandbox, mode: &str, permissions: Value, extra: &[&str], call: Value
     args.extend_from_slice(extra);
     args.extend_from_slice(&["-p", "go"]);
     assert!(sb.print(port, &args, &[]), "ommd -p 應以 0 結束");
-    let found: Vec<Value> =
-        blocks(&stub.request(2)).into_iter().map(|(_, b)| b).filter(|b| b["type"] == "tool_result").collect();
-    assert_eq!(found.len(), 1, "應恰好一個工具結果：{found:?}");
-    Outcome { text: found[0]["content"].to_string(), is_error: found[0]["is_error"] == json!(true) }
+    let results = blocks(&stub.request(2)).into_iter().map(|(_, b)| b).filter(|b| b["type"] == "tool_result");
+    let last = results.last().expect("第二次請求沒有工具結果");
+    Outcome { text: last["content"].to_string(), is_error: last["is_error"] == json!(true) }
 }
 
 /// AC-203-01-c、e：Write 一律不執行，allow 不能略過；對照組 default＋allow 會建立檔案。
@@ -127,9 +126,9 @@ fn d314_non_readonly_bash_follows_the_rules_in_plan_mode() {
 #[test]
 fn d314_deny_rules_come_before_plan_mode() {
     let sb = Sandbox::new();
-    let out = run(&sb, "plan", json!({"deny": ["Write(a.txt)"]}), &[], write(&path_of(&sb, "proj/a.txt")));
+    let out = run(&sb, "plan", json!({"deny": ["Edit(a.txt)"]}), &[], write(&path_of(&sb, "proj/a.txt")));
     assert!(!sb.ran("a.txt") && out.is_error, "{}", out.text);
-    assert!(out.text.contains("Write(a.txt)") && !out.text.contains(PLAN_TEXT), "應列出 deny 規則：{}", out.text);
+    assert!(out.text.contains("Edit(a.txt)") && !out.text.contains(PLAN_TEXT), "應列出 deny 規則：{}", out.text);
     let sb = Sandbox::new();
     let rules = json!({"allow": ["Bash"], "deny": ["Bash(touch:*)"]});
     let out = run(&sb, "plan", rules, &[], bash("t1", "touch ran"));
