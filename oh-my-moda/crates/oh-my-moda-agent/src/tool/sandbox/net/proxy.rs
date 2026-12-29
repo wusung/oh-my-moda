@@ -20,15 +20,10 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use tokio::time::timeout;
 
-use std::net::ToSocketAddrs as _;
-
 use super::rules::{self, Reason, Verdict};
 use super::Policy;
 use crate::prompt_text::prompt_text;
 use parse::{base64, parse_request, percent_decode, split_authority, url_authority, Request};
-
-/// 可在測試中替換的解析函式：主機名與連接埠 → 已解析的位址清單。
-pub type ResolveFn = Arc<dyn Fn(&str, u16) -> Vec<SocketAddr> + Send + Sync>;
 
 mod parse;
 
@@ -278,20 +273,22 @@ async fn handle_connection(mut client: TcpStream, policy: &Policy, blocked: &Mut
 
 /// 判斷目標並決定路由；回傳路由與正規化後的名稱。拒絕時記錄並回傳 403。
 async fn decide(policy: &Policy, blocked: &Mutex<Vec<Blocked>>, host: &str, port: u16) -> Result<(Route, String), Refusal> {
+    decide_with(policy, blocked, host, port, |name, port| async move { resolve(&name, port).await }).await
+}
+
+/// `lookup` 解析名稱；測試以計數的版本替換。
+async fn decide_with<F>(policy: &Policy, blocked: &Mutex<Vec<Blocked>>, host: &str, port: u16, lookup: impl Fn(String, u16) -> F) -> Result<(Route, String), Refusal>
+where
+    F: std::future::Future<Output = Vec<SocketAddr>>,
+{
     let Some(normalized) = rules::normalize_host(host) else {
         return Err(refuse(400, "主機名稱不合法（只接受英數字、`.`、`-`、`_`）"));
     };
     let direct = policy.is_direct(&normalized);
-    // 直接連線時解析，供回送檢查使用；上游 proxy 的目標不在本機解析（resolved 為空）。
+    // 直接連線時先解析，供回送檢查使用；上游 proxy 的目標不在本機解析（resolved 為空）。
     let addrs: Vec<SocketAddr> = match normalized.ip {
         Some(ip) => vec![SocketAddr::new(ip, port)],
-        None if direct => {
-            let resolve = policy.resolve.clone();
-            let name = normalized.name.clone();
-            tokio::task::spawn_blocking(move || resolve(&name, port))
-                .await
-                .unwrap_or_default()
-        }
+        None if direct => lookup(normalized.name.clone(), port).await,
         None => Vec::new(),
     };
     let ips: Vec<IpAddr> = addrs.iter().map(SocketAddr::ip).collect();
@@ -312,10 +309,9 @@ async fn decide(policy: &Policy, blocked: &Mutex<Vec<Blocked>>, host: &str, port
     }
 }
 
-/// 預設的真實 DNS 查詢（阻塞，適合每條連線只查一次的場景）。
-fn real_resolve(name: &str, port: u16) -> Vec<SocketAddr> {
-    match (name, port).to_socket_addrs() {
-        Ok(addrs) => addrs.collect(),
+async fn resolve(name: &str, port: u16) -> Vec<SocketAddr> {
+    match timeout(CONNECT_TIMEOUT, tokio::net::lookup_host((name, port))).await {
+        Ok(Ok(addrs)) => addrs.collect(),
         _ => Vec::new(),
     }
 }
@@ -348,12 +344,7 @@ async fn dial_route(route: &Route, tunnel: Option<&str>) -> Result<TcpStream, Re
     match route {
         Route::Direct(addrs) => connect_first(addrs, deadline).await.ok_or_else(|| refuse(502, "無法連線到目標")),
         Route::Upstream { up } => {
-            let resolve = policy.resolve.clone();
-            let host = up.host.clone();
-            let port = up.port;
-            let addrs = tokio::task::spawn_blocking(move || resolve(&host, port))
-                .await
-                .unwrap_or_default();
+            let addrs = resolve(&up.host, up.port).await;
             let mut stream = connect_first(&addrs, deadline).await.ok_or_else(|| refuse(502, "無法連線到上游 proxy"))?;
             let Some(authority) = tunnel else { return Ok(stream) };
             let mut line = format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n");
