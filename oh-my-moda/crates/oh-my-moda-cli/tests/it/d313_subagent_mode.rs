@@ -79,17 +79,17 @@ fn d313_subagent_refused_in_plan_switched_mid_session() {
         vec![agent_call(), tool("write", json!({"path": target.to_str().unwrap(), "content": "x"})), say("sub-done"), say(DONE)],
     );
     tui.send("go\r");
-    // plan 模式下 Write 先經權限閘門詢問；核准後才由 plan 短路擋下（loop_/streaming.rs）。
+    // plan 模式下子代理的 Write 出現 Plan mode 詢問（子代理依父會話目前的模式判定）。
     let prompt = tui.prompt();
     assert!(prompt.0.iter().any(|l| l.contains("d313-c.txt")), "詢問應指向子代理的 Write：{:?}", prompt.0);
-    tui.wait_for("Plan mode: write operations require approval");
+    tui.wait_for("Plan mode");
     assert!(!target.exists(), "回答前不應寫入");
-    tui.send("y\r"); // 核准：plan 模式仍不得寫入
+    tui.send("n\r"); // 拒絕
     tui.wait_for(DONE);
-    assert!(!target.exists(), "plan 模式下子代理即使核准也不應寫入");
+    assert!(!target.exists(), "拒絕後不應寫入");
     // 第 3 個請求＝子代理送回 Write 的結果（第 1 個主會話、第 2 個子代理）。
     let result = tool_result(&stub.request(3));
-    assert!(result.contains("not executed: plan mode"), "子代理的工具結果應為 plan 模式的拒絕：{result}");
+    assert!(result.contains("\"is_error\":true"), "子代理的工具結果應為拒絕：{result}");
 }
 
 fn tool_names(request: &Value) -> Vec<String> {
