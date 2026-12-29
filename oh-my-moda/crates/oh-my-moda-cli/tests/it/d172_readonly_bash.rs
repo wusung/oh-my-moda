@@ -76,6 +76,26 @@ fn d270_a_directory_after_a_long_option_with_a_value() {
     assert!(!result.results[0].0.contains("secret.txt"), "{}", result.results[0].0);
 }
 
+/// D-271：未加引號的 `--include=*.rs`；`--include=*` 展開成兩個引數時，兩個都是選項。
+#[test]
+fn d271_grep_filters_with_an_unquoted_wildcard() {
+    let env = project();
+    let commands = ["grep -rl x --include=*.rs .", "grep -rl x --exclude=*.rs --exclude-dir=s* ."];
+    let result = run(&env, json!({}), &[], &commands);
+    executed(&result, &commands);
+    let found = |result: &Run, i: usize| ["./x.rs", "./b.txt"].map(|name| result.results[i].0.contains(name));
+    assert_eq!((found(&result, 0), found(&result, 1)), ([true, false], [false, true]), "{:?}", result.results);
+
+    env.put("<P>/--include=a.txt", "");
+    env.put("<P>/--include=b.txt", "");
+    let result = run(&env, json!({}), &[], &["grep -rl x --include=* ."]);
+    executed(&result, &["grep -rl x --include=* ."]);
+    assert_eq!(found(&result, 0), [false, true], "{:?}", result.results);
+
+    let commands = ["grep -r x --include=*.txt ..", "grep -r x *"];
+    refused(&run(&env, json!({}), &[], &commands), &commands);
+}
+
 /// AC-304-04、05、06、07、17、19。
 #[test]
 fn commands_that_write_or_leave_the_directory_are_refused() {
