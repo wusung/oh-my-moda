@@ -63,7 +63,7 @@ EOF
 python3 -I "$ROOT/scripts/py/dispatch_check.py" --root "$ROOT" check --warn-only "$H" >&2   # 派工單 Task ID／REQ 核對（只警告：ID 沿用已派過的 PR，REQ 只可能出現在 PM 釐清結論；2026-12-20）
 pane=$(herdr tab create --workspace $WS --label "$L" --cwd "$cwd" --no-focus | jq -r .result.root_pane.pane_id)
 [ -n "$pane" ] && [ "$pane" != null ] || { echo "SWE-FIX SKIP 建立 tab 失敗"; exit 1; }
-herdr pane run "$pane" moda-haiku >/dev/null
+herdr pane run "$pane" moda >/dev/null
 for _ in $(seq 1 40); do [ "$(status_of "$pane")" = idle ] && break; sleep 3; done
 herdr agent prompt "$pane" "請執行 $H" >/dev/null || { echo "SWE-FIX SKIP 派工失敗（$L $pane）"; exit 1; }
 log pump "$id 合併後測試沒過 → 開 $L（$pane）修正，沿用 $br"
