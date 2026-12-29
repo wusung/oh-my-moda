@@ -112,7 +112,12 @@ impl AgenticLoop {
     /// Bash 的「切換 auto 模式」（SA-355 裁決 7）：只在 Manual、AcceptEdits 模式；auto 未停用（沿用 `disable_auto_gate` 的狀態，不自讀設定）；
     /// `ask` 規則命中不提供；命令含無法判斷的部分或會寫入檔案時不提供（FR-316-11）。子代理與分類器、hook 的詢問不會走到這裡。
     fn auto_offered(&self, ctx: &GateCtx, settings: &Settings, mode: PermissionMode) -> bool {
-        if ctx.tool_name != "bash" || self.is_subagent || !matches!(mode, PermissionMode::Manual | PermissionMode::AcceptEdits) || settings.disable_auto_gate.enabled {
+        if settings.permissions_fail_closed
+            || ctx.tool_name != "bash"
+            || self.is_subagent
+            || !matches!(mode, PermissionMode::Manual | PermissionMode::AcceptEdits)
+            || settings.disable_auto_gate.enabled
+        {
             return false;
         }
         let asked = rule_decision::evaluate(ctx.tool_name, &ctx.tool_args, settings, self.tools.get(ctx.tool_name), mode, ctx.arg.as_deref(), ctx.target);

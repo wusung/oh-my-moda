@@ -290,19 +290,47 @@ fn read_only_settings_dir_runs_warns_and_stays_allowed_for_the_session() {
     let _ = std::fs::set_permissions(sb.path("proj/.claude"), perms);
 }
 
-/// AC-316-14：原檔不是合法 JSON（`{bad`）時內容不變，命令照樣執行。解析失敗時 ommd 以 fail-closed 啟動（設定檔無法解析的既有行為），警告由該機制顯示。
+/// 啟動前就是 `{bad`：選單沒有 `don't ask again` 與 auto，按 `1` 執行一次，第二個回合仍詢問，檔案不變。
 #[test]
-fn invalid_settings_file_is_not_overwritten() {
+fn invalid_settings_before_startup_no_save_and_no_auto() {
     let (sb, mut term, _stub) = start(|sb| {
         write_raw(sb, "{bad");
         owned(&["./mytool x a", "./mytool x b"])
     });
     term.send("go\r");
     wait_menu(&term);
+    assert!(!has(&term.screen(), "don't ask again"), "啟動前 {bad 不得提供不要再詢問");
+    assert!(!has(&term.screen(), "switch to auto mode"), "啟動前 {bad 不得提供切換 auto");
+    term.send("1");
+    term.wait_done(1);
+    assert_eq!(runs(&sb.path("proj")), 1, "按 1 執行一次");
+    term.send("again\r");
+    wait_menu(&term);
+    assert!(!has(&term.screen(), "auto mode on"), "狀態列沒有 auto mode on");
+    assert_eq!(std::fs::read_to_string(settings_file(&sb)).unwrap(), "{bad", "原檔不得覆寫");
+}
+
+/// 啟動後才變成 `{bad`（AC-316-14）：正常啟動，選單出現後把檔案改寫成 `{bad`，按 `2` → 執行一次、顯示警告、檔案仍 {bad、第二回合不詢問。
+#[test]
+fn invalid_settings_after_menu_runs_warns_and_stays_allowed_for_session() {
+    let sb = Sandbox::new();
+    install_mytool(&sb.path("proj"));
+    let (_stub, port) = Stub::start(turns(&owned(&["./mytool x a", "./mytool x b"])));
+    let mut cmd = sb.command(port, &["--interactive"]);
+    let mut term = Term::spawn(cmd, SIZE);
+
+    term.send("go\r");
+    wait_menu(&term);
+    write_raw(sb, "{bad"); // 選單出現後把檔案改寫成 {bad
     term.send("2");
     term.wait_done(1);
-    assert_eq!(runs(&sb.path("proj")), 1, "照樣執行");
+    assert_eq!(runs(&sb.path("proj")), 1, "按 2 執行一次");
+    term.wait("未存檔的警告", |s| has(s, "未存檔"));
     assert_eq!(std::fs::read_to_string(settings_file(&sb)).unwrap(), "{bad", "原檔不得覆寫");
+    term.send("again\r");
+    term.wait_done(2);
+    assert_eq!(runs(&sb.path("proj")), 2, "本次會話不再詢問");
+    no_menu(&term);
 }
 
 /// AC-316-14：存檔保留其他欄位，規則只存一條。

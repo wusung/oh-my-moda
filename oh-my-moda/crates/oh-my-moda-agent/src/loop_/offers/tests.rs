@@ -275,6 +275,27 @@ fn auto_offer_needs_a_judgeable_shown_command() {
     assert!(consistent_with(offered, "bash", &json!({"command": "mytool x"}), None).auto);
 }
 
+/// auto 選項：fail-closed 時不提供，正常設定時提供（對照組）；同一個命令、同一個 mode。
+#[test]
+fn auto_option_is_not_offered_when_fail_closed() {
+    let hook = pre_tool_hook::HookGate::default();
+    let args = json!({"command": "./mytool x a"});
+    let ctx = GateCtx::new("bash", &args, None, &hook);
+
+    let allow = vec!["Bash(./mytool x *)".to_string()];
+
+    // fail-closed：即使命令可放行，也不提供切換 auto
+    let mut fail = Settings::default();
+    fail.permissions_fail_closed = true;
+    fail.permissions.allow = allow.clone();
+    assert!(!loop_with(fail.clone()).auto_offered(&ctx, &fail, PermissionMode::Manual));
+
+    // 一般設定：命令可放行且有候選規則，提供 auto（對照組）
+    let mut normal = Settings::default();
+    normal.permissions.allow = allow;
+    assert!(loop_with(normal.clone()).auto_offered(&ctx, &normal, PermissionMode::Manual));
+}
+
 #[test]
 fn bash_option_text_lists_every_rule_without_bash_wrapper() {
     // 裁決：選項文字列出全部規則，去掉 `Bash(` 與 `)`
