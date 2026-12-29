@@ -38,6 +38,8 @@ pub struct SkillEntry {
     /// frontmatter `name` 與目錄名不同時的另一個可呼叫名稱（外掛技能含前綴）。
     pub alias: Option<String>,
     pub source: SkillSource,
+    /// 來自專案的技能或命令；資料夾未受信任時不執行其內嵌命令（FR-302-10）。
+    pub from_project: bool,
     /// frontmatter `description` 原文（未截斷、未轉義）。
     pub description: Option<String>,
     pub when_to_use: Option<String>,

@@ -5,7 +5,7 @@ use serde::Deserialize;
 use std::path::Path;
 use super::policy_layers::take_policy_keys;
 use super::{
-    hook_on_failure, hook_policy, layer_merge, parse_fallback_value, sandbox, skills, statusline, worktree,
+    hook_on_failure, hook_policy, layer_merge, parse_fallback_value, sandbox, skill_shell, skills, statusline, worktree,
     BashOutputMaxChars, CheckpointSettings, ContextSettings, FallbackParse, HooksSettings, HttpHookLimits,
     KeybindingsSettings, ModelSettings, PermissionsSettings, PluginRedirectsSettings, Settings,
     SkillListingSettings, SkillsSettings, VimSettings, WorktreeSettings,
@@ -143,6 +143,7 @@ impl Settings {
             permissions,
             keybindings,
             hooks, hook_switches: hook_policy::HookSwitches::parse(&obj),
+            skill_shell: skill_shell::parse(&obj),
             skills,
             skill_overrides,
             skill_listing: SkillListingSettings::parse(&obj, &mut failures), http_hooks: HttpHookLimits::parse(&obj, &mut failures),

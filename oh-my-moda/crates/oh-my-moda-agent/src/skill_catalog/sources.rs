@@ -43,9 +43,14 @@ pub(super) fn collect(roots: &SkillRoots, warnings: &mut Vec<String>) -> Vec<Ski
     for base in projects.iter().map(|p| p.join("skills")).chain(roots.configured.iter().cloned()) {
         scan_skills(&locate(&base), SkillSource::Project, &mut out, warnings);
     }
-    for base in user.iter().chain(&projects) {
+    if let Some(user) = &user {
+        scan_commands(&locate(&user.join("commands")), "", 0, &mut out, warnings);
+    }
+    let first = out.len();
+    for base in &projects {
         scan_commands(&locate(&base.join("commands")), "", 0, &mut out, warnings);
     }
+    out[first..].iter_mut().for_each(|e| e.from_project = true);
     for plugin in &roots.plugins {
         scan_plugin(plugin, &mut out, warnings);
     }
@@ -132,6 +137,7 @@ fn load(file: &Path, source: SkillSource, name: impl FnOnce(Option<&str>) -> Str
         alias: parsed.name.filter(|n| *n != name),
         name,
         source,
+        from_project: source == SkillSource::Project,
         description: parsed.description,
         when_to_use: parsed.when_to_use,
         disable_model_invocation: parsed.disable_model_invocation,

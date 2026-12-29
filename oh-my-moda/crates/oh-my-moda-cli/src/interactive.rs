@@ -21,6 +21,7 @@ mod goal_loop;
 mod plugins;
 mod queued;
 mod session_switch;
+mod skill_prompt;
 mod slash_disabled;
 mod slash_output;
 mod turn_error;
@@ -393,7 +394,8 @@ async fn handle_input_line(
     let original = earlier.iter().map(String::as_str).chain([input]).collect::<Vec<_>>().join("\n");
     // D-102：頂層 /<技能> 取得技能內文後與一般訊息相同，送進模型（與 /skill <名稱> 同一查找路徑）。
     let is_command = input.starts_with('/') && !slash_handler.commands_disabled;
-    let skill_prompt = if is_command { slash_handler.top_level_skill_prompt(input).await } else { None };
+    let skill_prompt = if is_command { skill_prompt::expand(input, slash_handler, agent, active_session).await } else { Ok(None) };
+    let Ok(skill_prompt) = skill_prompt else { return true }; // 內嵌命令沒有放行、失敗或被中止（SA-331）
     let input = skill_prompt.as_deref().unwrap_or(input);
     if skill_prompt.is_none() && is_command {
         slash_output::print(input, slash_handler.handle_command(input).await);
