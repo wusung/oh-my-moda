@@ -152,6 +152,13 @@ fn load_root(root: &Path, out: &mut Loaded) -> BTreeMap<String, (PathBuf, AgentT
     local
 }
 
+impl Skipped {
+    /// 印到終端機或寫入 `doctor`、debug log 時用的路徑文字（經 [`clean`]）。
+    pub fn path_text(&self) -> String {
+        clean(&self.path.display().to_string())
+    }
+}
+
 /// 所有會印到終端機或寫入 `doctor` 的文字都經過這裡：換行與 Tab 換成空白，
 /// 其他不可印字元（ESC、雙向控制等）移除，連續空白合併，前後修剪。
 pub fn clean(text: &str) -> String {

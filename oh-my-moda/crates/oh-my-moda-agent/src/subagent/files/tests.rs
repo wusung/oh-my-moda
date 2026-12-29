@@ -439,7 +439,7 @@ fn symlink_to_ancestor_is_not_entered_but_sibling_link_is() {
     let repo = root.path().join("repo");
     let agents = repo.join(".claude/agents");
     fs::create_dir_all(repo.join(".git")).unwrap();
-    write(&repo.join(".claude/agents/upper.md"), &agent_text("upper", "must-not-load"));
+    write(&repo.join("docs/upper.md"), &agent_text("upper", "must-not-load"));
     write(&root.path().join("other/o.md"), &agent_text("other", "linked-ok"));
     write(&agents.join("own.md"), &agent_text("own", "own"));
     std::os::unix::fs::symlink(&repo, agents.join("up")).unwrap();

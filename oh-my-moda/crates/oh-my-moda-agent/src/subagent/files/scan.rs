@@ -66,7 +66,16 @@ impl Walker<'_> {
             return;
         }
         let Ok(entries) = std::fs::read_dir(dir) else { return };
-        let mut children: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+        // 列舉時最多收 budget+1 筆；超過即截斷，不把超大目錄整個讀入記憶體。
+        let cap = self.budget.saturating_add(1);
+        let mut children: Vec<PathBuf> = Vec::new();
+        for entry in entries.flatten() {
+            if children.len() >= cap {
+                self.scan.truncated = true;
+                break;
+            }
+            children.push(entry.path());
+        }
         children.sort();
         for child in children {
             if self.budget == 0 {
