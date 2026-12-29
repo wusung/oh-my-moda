@@ -406,3 +406,26 @@ async fn reload_replaces_only_the_claude_md_segment() {
     let next = agent.new_loop("sid-reload-2", &Scratchpad::default()).await;
     assert!(!next.system_prompt_text().unwrap().contains("MARK-LOOP"));
 }
+
+/// SA-355 c-2b／c-2a 審查：子代理的 Agent（build_exec_agent）看得到父代理的「不再詢問」規則；對照組：父代理沒有規則。
+#[test]
+fn exec_agent_for_subagents_sees_the_parent_session_rules() {
+    struct Quiet;
+    #[async_trait::async_trait]
+    impl Model for Quiet {
+        async fn generate(&self, _: &str, _: Option<Vec<serde_json::Value>>) -> anyhow::Result<Generation> {
+            anyhow::bail!("unused")
+        }
+        async fn stream(&self, _: &str, _: Option<Vec<serde_json::Value>>) -> anyhow::Result<Pin<Box<dyn futures::Stream<Item = anyhow::Result<oh_my_moda_model::traits::GenerationChunk>> + Send>>> {
+            anyhow::bail!("unused")
+        }
+    }
+    let seen = |parent: &Agent| {
+        parent.build_exec_agent("general-purpose").session_rules.applied_to(&Settings::default())
+            .is_some_and(|s| s.permissions.allow.iter().any(|r| r == "WebFetch(domain:x.com)"))
+    };
+    let parent = Agent::new(Arc::new(Quiet), Arc::new(Settings::default()));
+    assert!(!seen(&parent), "對照組：沒有規則時子代理的 Agent 沒有規則");
+    parent.session_rules.add("WebFetch(domain:x.com)");
+    assert!(seen(&parent), "父代理的規則應在建出的子代理 Agent 看得到");
+}

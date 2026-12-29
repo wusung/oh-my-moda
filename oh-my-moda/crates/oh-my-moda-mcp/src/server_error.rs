@@ -7,7 +7,8 @@ use std::fmt;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum McpServerError {
     /// HTTP 401，或沒有設定 `Authorization` 時的 403。`configured_auth` 為設定中是否有 `Authorization`。
-    Unauthorized { server: String, status: u16, configured_auth: bool },
+    /// 本體是 JSON-RPC `error` 時 `code` 與 `message` 有值（同樣已遮蔽、截斷）；否則為 None。
+    Unauthorized { server: String, status: u16, configured_auth: bool, code: Option<i64>, message: Option<String> },
     /// JSON-RPC `error` 回應。`code` 缺少時為 None；`message` 已遮蔽、移除控制字元並截斷（與顯示的內容相同）。
     RpcError { server: String, method: String, code: Option<i64>, message: String },
     /// HTTP 非 2xx（不含 401、403）。本體是 JSON-RPC `error` 時 `code` 與 `message` 有值（同樣已遮蔽、截斷）；
@@ -18,11 +19,11 @@ pub enum McpServerError {
 impl fmt::Display for McpServerError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Unauthorized { server, status, configured_auth: true } => write!(
+            Self::Unauthorized { server, status, configured_auth: true, .. } => write!(
                 f,
                 "MCP server '{server}' rejected the Authorization header in its config (HTTP {status}); check the 'headers' setting"
             ),
-            Self::Unauthorized { server, status, configured_auth: false } => write!(
+            Self::Unauthorized { server, status, configured_auth: false, .. } => write!(
                 f,
                 "MCP server '{server}' needs you to sign in (HTTP {status}): set an Authorization header in 'headers' for this server"
             ),

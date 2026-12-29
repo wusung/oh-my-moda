@@ -39,6 +39,11 @@ pub(crate) fn render_health(health: &HealthStatus) -> (String, Option<String>) {
             format!("不可達（JSON-RPC 錯誤 {code}）"),
             Some(format_server_message(message)),
         ),
+        // D-315：401／403 的狀態說明與 JSON-RPC 錯誤碼同列，Server message 與 JsonRpcError 相同處理。
+        HealthStatus::Denied { reason, code, message } => (
+            format!("不可達（{}；JSON-RPC 錯誤 {code}）", format_server_message(reason)),
+            Some(format_server_message(message)),
+        ),
     }
 }
 

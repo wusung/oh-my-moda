@@ -112,7 +112,7 @@ impl AgenticLoop {
                             callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, msg)).await;
                             continue;
                         }
-                        ToolPermission::NeedsPrompt(reason) => {
+                        ToolPermission::NeedsPrompt(reason, _) => {
                             // Check if we should show permission notifications based on mode and prompts
                             if should_show_permission_notification(&self.plan_mode.get(), &self.settings.permissions.prompts) {
                                 // 詢問交給 process_tool_call()（先顯示工具標頭再詢問，FR-200-01）；這裡再問一次會讓使用者被問兩次、

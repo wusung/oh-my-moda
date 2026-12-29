@@ -705,7 +705,7 @@ impl SlashCommandHandler {
         // Clone the Arc to avoid holding the lock across the await point
         let agent_clone = self.agent.clone();
         // Extract what we need from the agent while holding the lock
-        let (model, settings, subagent_manager, loaded_plugins, history_recorder, plan_mode) = {
+        let (model, settings, subagent_manager, loaded_plugins, history_recorder, plan_mode, session_rules) = {
             let agent_lock = agent_clone.lock().expect("Failed to lock agent");
             (
                 agent_lock.model.clone(),
@@ -714,6 +714,7 @@ impl SlashCommandHandler {
                 agent_lock.loaded_plugins.clone(),
                 agent_lock.history_recorder.clone(),
                 agent_lock.plan_mode.clone(),
+                agent_lock.session_rules.clone(),
             )
         }; // lock is dropped here
 
@@ -722,6 +723,7 @@ impl SlashCommandHandler {
         temp_agent.subagent_manager = subagent_manager;
         temp_agent.loaded_plugins = loaded_plugins;
         temp_agent.history_recorder = history_recorder;
+        temp_agent.session_rules = session_rules; // SA-355 c-2a：會話內的「不再詢問」規則跨 slash 命令保留
         temp_agent.plan_mode = plan_mode; // FR-203-05：/plan、/permission-mode 須改到本 session 的模式
         // 暫存 agent 用完即丟；背景審查要登記在本 handler 的佇列。
         temp_agent.skill_manager.background_reviews = self.background_reviews.clone();

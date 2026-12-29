@@ -18,6 +18,8 @@ const COOLDOWN: Duration = Duration::from_millis(500);
 pub struct Menu {
     pub question: String,
     pub options: Vec<String>,
+    /// Shift+Tab（`ESC [ Z`）選定的項目；`None` 表示沒有對應選項，Shift+Tab 不作用（REQ-316 FR-316-10）。
+    pub back_tab: Option<usize>,
 }
 
 /// 選單顯示的狀態。
@@ -83,7 +85,7 @@ pub fn ask_menu(menu: &Menu, show: impl FnOnce() -> io::Result<()>) -> io::Resul
         if bytes.is_empty() {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
-        if let Some(chosen) = asking.press(host, &bytes, menu.options.len())? {
+        if let Some(chosen) = asking.press(host, &bytes, menu.options.len(), menu.back_tab)? {
             return Ok(Some(chosen));
         }
     }
@@ -103,7 +105,7 @@ impl Asking {
     }
 
     /// 處理一次送達的位元組；選定時回傳項目。
-    fn press(&mut self, host: &Host, bytes: &[u8], options: usize) -> io::Result<Option<usize>> {
+    fn press(&mut self, host: &Host, bytes: &[u8], options: usize, back_tab: Option<usize>) -> io::Result<Option<usize>> {
         let (esc, rest) = split_esc(bytes);
         if esc {
             if self.drafting {
@@ -118,6 +120,11 @@ impl Asking {
             Press::Move(by) => self.cursor = (self.cursor as isize + by).rem_euclid(options as isize) as usize,
             Press::Enter => return Ok(Some(self.cursor)),
             Press::Number(n) if n < options => return Ok(Some(n)),
+            Press::BackTab => {
+                if let Some(chosen) = back_tab {
+                    return Ok(Some(chosen));
+                }
+            }
             Press::Eof => return Err(io::ErrorKind::UnexpectedEof.into()),
             Press::Number(_) | Press::Nothing => {}
         }
@@ -149,6 +156,8 @@ enum Press {
     Enter,
     /// 數字鍵，由 0 起算。
     Number(usize),
+    /// Shift+Tab：選定 [`Menu::back_tab`]。
+    BackTab,
     Eof,
     /// 沒有作用的單一按鍵。
     Nothing,
@@ -163,6 +172,7 @@ fn classify(bytes: &[u8]) -> Press {
     match bytes {
         [b'\r' | b'\n'] => Press::Enter,
         [CTRL_D] => Press::Eof,
+        [ESC, b'[', b'Z'] => Press::BackTab,
         [n @ b'1'..=b'9'] => Press::Number(usize::from(n - b'1')),
         // 其他控制序列（功能鍵、Alt 組合）；貼上標記之後的內容要進草稿。
         [ESC, rest @ ..] if !bytes.starts_with(b"\x1b[200~") && one_sequence(rest) => Press::Nothing,
