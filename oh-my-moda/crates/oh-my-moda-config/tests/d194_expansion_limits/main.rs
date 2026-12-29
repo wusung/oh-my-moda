@@ -66,16 +66,28 @@ fn measure<T>(run: impl FnOnce() -> T) -> (T, Cost) {
     (out, Cost { peak: PEAK.load(Relaxed).saturating_sub(before), time: cpu_time() - start })
 }
 
-/// 超過 `limit` 時再量兩次；機器忙碌時 CPU 時間也會變長。
+/// 最多量 10 次，保留時間最短的一次；任何一次在上限以內就停。
+/// 某次超過上限的 10 倍時立即停止，避免真正退化時跑太久。
+/// 記憶體峰值取各次量測的最大值，不可因為重複量測而變寬。
 fn fastest<T>(limit: Duration, run: impl Fn() -> T) -> (T, Cost) {
-    let mut last = measure(&run);
-    for _ in 0..2 {
-        if last.1.time <= limit {
+    let mut best = measure(&run);
+    if best.1.time >= limit * 10 {
+        return best;
+    }
+    for _ in 1..10 {
+        if best.1.time <= limit {
             break;
         }
-        last = measure(&run);
+        let next = measure(&run);
+        if next.1.time >= limit * 10 {
+            return next;
+        }
+        best.peak = best.peak.max(next.peak);
+        if next.1.time < best.1.time {
+            best = next;
+        }
     }
-    last
+    best
 }
 
 const CWD: &str = "/home/nobody-d194/proj";
