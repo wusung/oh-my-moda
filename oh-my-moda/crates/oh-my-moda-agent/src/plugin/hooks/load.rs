@@ -7,7 +7,7 @@
 use super::{manifest_file, DEFAULT_FILE};
 use crate::plugin::layout;
 use oh_my_moda_config::printable::printable;
-use oh_my_moda_config::settings::{hook_events, hook_on_failure, hook_types, HookArgs, HookCommand, HookMatcher, HookOnFailure, HookTimeout};
+use oh_my_moda_config::settings::{hook_events, hook_on_failure, hook_types, tool_matcher, HookArgs, HookCommand, HookMatcher, HookOnFailure, HookTimeout};
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 
@@ -243,6 +243,7 @@ impl Loader {
             }
         }
         if !kept.is_empty() {
+            self.unknown_tools(source, event, &loc, &matcher);
             self.out.hooks.push(PluginHook {
                 source: source.to_string(),
                 event: event.to_string(),
@@ -250,6 +251,15 @@ impl Loader {
             });
         }
         Ok(())
+    }
+
+    /// matcher 中永遠不會相符的工具名稱只警告（SA-346；同設定檔的 `tool_matcher`）。
+    fn unknown_tools(&mut self, source: &str, event: &str, loc: &str, matcher: &str) {
+        for unknown in tool_matcher::unknown_tools(matcher).into_iter().filter(|_| event == "PreToolUse") {
+            let hint = unknown.suggestion.map(|s| format!("，是否為 \"{s}\"？")).unwrap_or_default();
+            let reason = format!("{loc}的 matcher \"{}\" 不是工具名稱，不會相符；請寫完整名稱或正規表示式{hint}", unknown.name);
+            self.out.problems.push(Problem { file: source.to_string(), reason, skipped: false });
+        }
     }
 
     /// 同外掛內（事件、matcher、內容）已登記者回傳 `true`；否則登記並回傳 `false`。

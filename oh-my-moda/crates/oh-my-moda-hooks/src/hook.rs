@@ -3,11 +3,9 @@
 //! Supported events: `PreToolUse`, `Stop` and `Interrupt`.
 //!
 //! # Matcher semantics
-//! A hook group's `matcher` is a regular expression applied with **search**
-//! semantics to the (Claude Code mapped) tool name — `Write|Edit` matches
-//! `Edit`, `*` or a missing matcher matches everything. An invalid regex is
-//! reported on stderr and the group matches nothing. For `Interrupt` the matcher is
-//! compared with `source`, see `interrupt.rs`; `Stop` hooks always run.
+//! Same as Claude Code, see `hook/matcher.rs`: a list of full names (`Write|Edit`), or an
+//! unanchored regular expression when it has any other character (`^Web`). `PreToolUse` compares
+//! the (Claude Code mapped) tool name and `Interrupt` the `source`; `Stop` hooks always run.
 //!
 //! # PreToolUse
 //! The hook receives this JSON on stdin:
@@ -47,6 +45,7 @@
 
 mod decision;
 mod failure;
+mod matcher;
 mod merge;
 mod missing_script;
 mod plugin;
@@ -235,14 +234,14 @@ impl Hooks {
     }
 
     /// Collect the hooks matching `event`: 設定檔在前（同層去重），外掛依載入順序在後（只在同一外掛內去重，
-    /// 設定檔與外掛、外掛與外掛之間不去重）。`target` 是 matcher 比對的對象，見 [`group_applies`]。
+    /// 設定檔與外掛、外掛與外掛之間不去重）。`target` 是 matcher 比對的對象，見 [`matcher::applies`]。
     /// 外掛 hook 只在 [`HookScope::All`] 時執行（FR-311-19）。
     pub(crate) fn matching_hooks(&self, event: &str, target: &str) -> Vec<Matched> {
         let mut out: Vec<Matched> = Vec::new();
         if let Some(groups) = self.settings.hooks.hooks.get(event) {
             let mut hooks = Vec::new();
             for group in groups {
-                if !group_applies(event, &group.matcher, target) {
+                if !matcher::applies(event, &group.matcher, target) {
                     continue;
                 }
                 hooks.extend(group.hooks.iter().cloned());
@@ -254,7 +253,7 @@ impl Hooks {
                 // 同一外掛內跨 matcher 去重（`Bash` 與 `*` 寫同一個 hook 只執行一次）；外掛之間不去重。
                 let mut hooks = Vec::new();
                 for (group_event, group) in &plugin.groups {
-                    if group_event != event || !group_applies(event, &group.matcher, target) {
+                    if group_event != event || !matcher::applies(event, &group.matcher, target) {
                         continue;
                     }
                     hooks.extend(group.hooks.iter().cloned());
@@ -279,29 +278,6 @@ fn dedup(hooks: Vec<HookCommand>) -> Vec<HookCommand> {
         }
     }
     out
-}
-
-/// 一組 hook 的 matcher 是否符合：`PreToolUse` 比對工具名稱，`Interrupt` 比對中斷來源，其他事件不套用 matcher。
-fn group_applies(event: &str, matcher: &str, target: &str) -> bool {
-    match event {
-        "PreToolUse" => matcher_matches(matcher, target),
-        "Interrupt" => crate::interrupt::source_matches(matcher, target),
-        _ => true,
-    }
-}
-
-pub(crate) fn matcher_matches(matcher: &str, tool_name: &str) -> bool {
-    let m = matcher.trim();
-    if m.is_empty() || m == "*" {
-        return true;
-    }
-    match regex::Regex::new(m) {
-        Ok(re) => re.is_match(tool_name),
-        Err(e) => {
-            eprintln!("warning: invalid hook matcher regex {m:?}: {e}; skipping hook group");
-            false
-        }
-    }
 }
 
 pub(crate) fn non_empty(s: String) -> Option<String> {

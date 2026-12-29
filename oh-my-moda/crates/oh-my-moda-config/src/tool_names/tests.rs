@@ -58,3 +58,14 @@ fn only_a_bare_deny_of_agent_covers_the_subagent_tools() {
     }
     assert!(!bare_deny_covers("Agent", "sendmessage"));
 }
+
+/// 新增內建工具時也要加進 hook matcher 的清單，否則寫正確名稱的 hook 會收到誤報的警告（SA-346）。
+#[test]
+fn hook_matchers_know_every_builtin_tool() {
+    const NOT_CALLED: [&str; 3] = ["fs", "mcp", "sandboxnetworkaccess"]; // 已移除，或只是規則名稱
+    let missing: Vec<_> = BUILTIN
+        .iter()
+        .filter(|name| !NOT_CALLED.contains(name) && !crate::settings::tool_matcher::lists(&canonical(name)))
+        .collect();
+    assert!(missing.is_empty(), "{missing:?}");
+}

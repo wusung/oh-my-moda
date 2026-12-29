@@ -81,9 +81,14 @@ pub fn is_builtin(name: &str) -> bool {
     is_listed(BUILTIN, name)
 }
 
+/// Claude Code 有、ommd 沒有提供的工具。
+pub(crate) fn is_claude_code_only(name: &str) -> bool {
+    is_listed(CLAUDE_CODE_ONLY, name)
+}
+
 /// 規則可以寫的工具名稱（不含 MCP 工具）。
 pub(crate) fn is_known(name: &str) -> bool {
-    is_builtin(name) || is_listed(CLAUDE_CODE_ONLY, name)
+    is_builtin(name) || is_claude_code_only(name)
 }
 
 /// 警告中列出的名稱。
