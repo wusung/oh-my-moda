@@ -228,6 +228,7 @@ mod purge;
 mod remote_control;
 mod remote_control_client;
 mod req285_echo_states;
+mod req285_keys;
 mod req285_resize_keep;
 mod req285_turn_end_echo;
 mod resume;
