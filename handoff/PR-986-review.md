@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-986-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** cc6e3542163fac9a691bf415c4c945c87cce3e63
+**Review：** PASS
+
+D-186 / PR #986 共 21 檔（+257/−51），未碰到 scripts／hooks／.claude／.github／AGENTS.md，無備份暫存檔、無巢狀重複目錄、無衝突標記、無憑證。實作與任務標題「過濾外部文字的終端控制字元」相符：端點錯誤（app.rs、print_failure.rs、turn_error.rs、session_agent.rs、setup.rs、default.rs）、模型清單（app.rs、interactive.rs handle_model_command）、斜線命令輸出（新增 interactive/slash_output.rs，預設整段過濾，僅 /clear /new /reset /context 四個 ommd 自身命令印原文）、`/copy` 路徑顯示（copy_command.rs、picker.rs 改用 visible_inline，實際寫檔仍用原始路徑）、auto-mode critique（critique.rs）、mcp get 伺服器訊息（mcp/get.rs）、session logs（session/logs.rs）均在終端顯示時經 terminal_text::for_stdout/for_stderr 過濾；stdout/stderr 不是終端（導向檔案、管線、JSON）時維持原文。docs/usage.md 安全提醒已隨 v0.12.0 / D-186 擴充，與實作一致。新增 d186_terminal_controls.rs 7 項測試（OSC 0/52、清除畫面、C1、夾帶中文與 emoji；PTY 與管線兩種情形），並將 d181_terminal_text.rs 共用輔助函式（start_stub/read_request/text/Sandbox/Tui 等）設為 pub(crate) 供複用。d181 與 quick_test.py 六組 55 項 AC 為平台端執行項目，靜態審查未發現會導致測試失敗的問題。
+
+**備註：**
+- PR 說明稱 d181_terminal_text.rs「修正攻擊文字為真實控制字元」，但本 diff 對該檔只改 pub(crate) 可見度；該檔既有 ATTACKS 已用真實 ESC（如 `\x1b]0;D181\x07`），與 D-186 無衝突，屬文件描述與實際改動不完全對齊，非缺陷。
+- oh-my-moda/docs/requirements/sa 無與 D-186 對應的 REQ 編號，無 REQ 驗收條件需對照。
+- quick_test.py 六組／55 項 AC 及 docs/test-reports/D-186.md、docs/qa/D-186.md 由 platform 在 CI 後產出，非本 PR 改動範圍。
+- slash_output 僅四個命令豁免過濾，後續新增斜線命令預設全段過濾，為設計取捨（已在 docs/notes/swe/D-186.md 說明）。
+- d186 測試模組標註 `#[cfg(target_os = "linux")]`，非 Linux 平台不編譯此模組。

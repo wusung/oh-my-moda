@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-981-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 86755483b4ab5dd0372eb099e57443ab12ebf3c7
+**Review：** FAIL
+- SA-336｜實作缺陷｜`oh-my-moda/crates/oh-my-moda-agent/src/tool/sandbox/net/rules.rs` 的新 `decide` 函式移除了 `rules.strict` 的拒絕分支（舊 code 有 `if rules.strict { return Verdict::Deny(Reason::Strict); }`，新 code 僅在 `check_loopback_after_allow` 用 strict 做回送寬鬆判斷）。輸入：`strictAllowlist: true` + `bypassPermissions` 模式 + 未列入主機 → 預期 `Verdict::Deny(Reason::Strict)`（符合 FR-073-03 第 3 項「strictAllowlist → 拒絕，不詢問」、既有測試 `strict_beats_bypass_for_unlisted_host`，以及本 PR 自己更新的 usage.md「`auto` 與 `bypassPermissions` 模式也不會放寬」），實際回 `Verdict::Allow`，讓鎖定下的繞過模式直接連線；這違反驗收條件並會破壞既有測試。
+
+本 PR 單一任務 SA-336 的沙箱網域規則、先規則後解析、分類器同一目標只問一次等設計與 REQ-073／FR-073-03 大致相符，但上述權限模式缺陷必須先修正並讓既有測試回綠後才能合入。
+
+**備註：**
+- 交接單標註「暫緩合併：待 lead 以新的 CI 執行檔實測後移除」，此 head 的 CI 尚未以新執行檔實測；上述缺陷為可靜態重現的邏輯缺陷（輸入／狀態→錯誤結果與 file:line），不依賴 CI 結果即可判定。
+- `sa355_local_rules` 與堆疊溢位已在後續 commit 中修正（`block_gate.rs` future 放堆上、`sa355` 測試預期改為 `network_allow`），不再列為問題。
