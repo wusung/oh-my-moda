@@ -175,6 +175,7 @@ mod d225_bash_shell;
 mod d226_mount_race;
 mod d226_sandbox_links;
 mod d228_worktree_symlink;
+mod d229_remote_sandbox_notice;
 mod d235_support;
 mod d235_worktree_paths;
 mod d235_worktree_state;
