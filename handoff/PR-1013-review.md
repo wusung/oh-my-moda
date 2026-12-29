@@ -19,3 +19,21 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1013-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** c79e0777b71104dc0498676c17205bfc368fb0ec
+**Review：** PASS
+
+SA-346（PR #1013，head c79e0777b71104dc0498676c17205bfc368fb0ec）：`PreToolUse` hook 的 matcher 已改為與 Claude Code 相同的規則，並與 `Interrupt` 共用 `oh-my-moda/crates/oh-my-moda-hooks/src/hook/matcher.rs` 的 `applies` 比對程式。逐項核對如下：
+
+- 驗收條件 AC-309-01（REQ-309 FR-309-02）：matcher `Ba`、`Edit|Write` 不觸發；`Bash`、`^Ba`、`Edit, Bash`、`*`、空字串 觸發。單元測試（hook/matcher/tests.rs `tool_names_match_in_full_and_other_forms_are_regexes`）與端到端測試（sa346_matcher.rs，7 種 matcher 以 Bash 是否被擋下判斷）的比對表已完全覆蓋，與 REQ-309 matcher 規格一致。
+- 啟動時對絕不會相符的名稱警告：`settings/tool_matcher.rs` 的 `unknown_tools`，經 `settings/hook_policy.rs` 僅在會執行的層輸出；外掛則由 `plugin/hooks/load.rs` 的 `unknown_tools` 輸出並附「是否為…？」建議。正規表示式不檢查；`Edit` 這類名稱本身正確、僅涵蓋範圍變小的寫法不警告，符合 FR-309-02 與 PM 裁決。
+- `Interrupt` 行為不變：比對中斷來源，不套用工具別名，`applies("Interrupt", ...)` 使用精確相等；AC-109-07 的比對表（`user|system` 等執行，`us`/`User`/`session` 不執行，`[` 不執行並警告一次）已移入 hook/matcher/tests.rs。
+- 既有測試已隨實作同步移動：刪除了 hook/tests.rs 的 `matcher_regex_search_semantics`、interrupt/tests.rs 的 `matcher_is_compared_with_the_source`、interrupt.rs 的 `source_matches` 與 interrupt_matcher.rs 的 `names`；已 Grep 確認 `group_applies`、`matcher_matches`、`interrupt_matcher::names`、`source_matches` 在 diff 應用後不會留下懸空引用。
+- 新增內建工具同步檢查：`tool_names/tests.rs` 的 `hook_matchers_know_every_builtin_tool` 會在 BUILTIN 與 tool_matcher 的 `TOOLS` 清單不同時失敗，防止後續新增工具時遺漏 matcher 清單。
+- 文件：`docs/usage.md` 增加 matcher 寫法表與 v0.12.0 升級檢查（`Edit` 不再涵蓋 `NotebookEdit`、`mcp__github` 須寫 `mcp__github__.*`）；`docs/notes/swe/SA-346.md` 記錄批次 1a 結果與 1b／1c 待做事項。repo 中不存在 CHANGELOG 檔案，行為變更已寫入 docs/usage.md。
+
+排查項目皆未發現問題：無非任務相關的 scripts／hooks／.claude／.github／AGENTS.md 改動（load.rs 為外掛 hook 載入，與本任務相關）；無備份／暫存檔、無巢狀重複目錄、無衝突標記、無憑證；所有 .rs 均在 crates/ 下；未刪除既有行為（Interrupt／Stop 語義保留）。CI 必要規範未見違反，未以「測試可能失敗」作為 FAIL 理由（同一 head 無可用 CI 結果可供反證）。
+
+**備註：**
+- `interrupt.rs` 移除 `source_matches` 後，`use oh_my_moda_config::settings::{hook_events};` 變成未引用的匯入，編譯會出 unused-import 警告（非錯誤），建議順帶移除。
+- repo 中無 CHANGELOG 檔案，FR-309-02「須寫入 changelog」已以 docs/usage.md 的升級說明替代；若平台有獨立 changelog 流程，需另行補上。
