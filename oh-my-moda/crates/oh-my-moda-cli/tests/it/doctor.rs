@@ -11,12 +11,22 @@ use std::path::Path;
 const BUILD_COMMIT: &str = env!("OMMD_BUILD_COMMIT");
 
 fn doctor(cwd: &Path, envs: &[(&str, &str)]) -> String {
+    // 每次呼叫用獨立的 tempdir 做 HOME，並拿掉 XDG_* 與 CLAUDE_CONFIG_DIR，
+    // 讓 doctor 讀到的是隔離的本機設定，而非執行者的真實 HOME。
+    // `home` 變數須活到 `cmd.assert()` 之後（命令結束前目錄不可被刪除）。
+    let home = tempfile::tempdir().unwrap();
     let mut cmd = Command::cargo_bin("ommd").unwrap();
     cmd.arg("doctor")
         .current_dir(cwd)
+        .env("HOME", home.path())
         .env_remove("OMMD_COMMIT")
         .env_remove("DISABLE_AUTOUPDATER")
-        .env_remove("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC");
+        .env_remove("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC")
+        .env_remove("CLAUDE_CONFIG_DIR")
+        .env_remove("XDG_CONFIG_HOME")
+        .env_remove("XDG_STATE_HOME")
+        .env_remove("XDG_DATA_HOME")
+        .env_remove("XDG_CACHE_HOME");
     for (k, v) in envs {
         cmd.env(k, v);
     }
@@ -126,4 +136,21 @@ fn doctor_output_follows_format_rules() {
     assert_eq!(lines[n - 3], "No installation issues found.");
     assert_eq!(lines[n - 2], "");
     assert!(lines[n - 1].ends_with('.'));
+}
+
+#[test]
+fn doctor_ignores_the_real_home() {
+    // 對照組：不指定 HOME，doctor 用隔離的 tempdir 做 HOME，讀不到真實使用者設定，
+    // 應回報「沒有安裝問題」。
+    let plain = tempfile::tempdir().unwrap();
+    let isolated = doctor(plain.path(), &[]);
+    assert!(isolated.contains("No installation issues found."), "{isolated}");
+
+    // 指定 HOME 為含無效 JSON 設定檔的暫存目錄：doctor 應讀到 HOME，設定損壞，
+    // 因此輸出不應含「沒有安裝問題」。若輸出未變，貼實際輸出給 lead。
+    let fake_home = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(fake_home.path().join(".claude")).unwrap();
+    std::fs::write(fake_home.path().join(".claude/settings.json"), "{").unwrap();
+    let text = doctor(plain.path(), &[("HOME", fake_home.path().to_str().unwrap())]);
+    assert!(!text.contains("No installation issues found."), "{text}");
 }
