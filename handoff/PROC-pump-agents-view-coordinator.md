@@ -69,3 +69,5 @@ lead 已將 pane 切回原工作階段並恢復 `working`；查核兩者皆無 c
 5. **swe-fix-start.sh 模型：〔作廢，2026-12-29〕** 使用者通知 swe 預設一律用 NIM（moda），原 `moda` → `moda-haiku` 變更已作廢。該行保持 `moda`；主目錄與 `pr/quick-test-socat` 分支（新增 commit `de51e12f3`，在 `784963580` 之後）已改回 `moda`。pr-open.sh 仍受阻，不得重試。
 
 主 tree 未受扰动；四項 pr/* worktree 改動（quick-test-socat、review-claim-vs-ci、swe-ommd-redo-hold、regress-dedup-ticket）均已 commit 就绪，僅受阻於 pr-open.sh hook（需 coordinator 以 plain `claude` 權限執行，待 lead 向使用者上報後解除）。
+
+**當前狀態（2026-12-29，持續）：** coordinator 端已無可執行動作。等待 lead 向使用者上報後解除 plain `claude` 權限，或在 main session 手動執行 `pr-open.sh` 開 PR。

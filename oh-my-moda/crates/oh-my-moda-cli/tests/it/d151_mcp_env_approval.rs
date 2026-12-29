@@ -111,6 +111,7 @@ fn ac299_13_stdio_server_shows_the_original_text() {
     assert!(names.ends_with("X、MY_TOKEN、MODA_API_KEY（金鑰）"), "{names}");
     tui.send("y\n");
     tui.wait_for("❯ ");
+    sb.wait_started("srv");
     assert_eq!(sb.take("srv").0, ["FAKE-MY-TOKEN"], "核准後以展開後的值啟動");
 }
 
@@ -158,7 +159,9 @@ fn e2_all_pending_servers_are_shown_before_the_first_question() {
     assert!(!before.contains("rejected"), "已拒絕者不列入：{before}");
     tui.send("a\n");
     tui.wait_for("❯ ");
-    assert!(sb.started("a1") && sb.started("b2") && !sb.started("no"));
+    sb.wait_started("a1");
+    sb.wait_started("b2");
+    assert!(!sb.started("no"));
 }
 
 /// FR-299-09：`/mcp` 列出設定檔、伺服器與缺少的變數。

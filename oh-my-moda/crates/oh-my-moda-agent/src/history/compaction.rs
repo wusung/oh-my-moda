@@ -57,7 +57,8 @@ pub struct ActiveHistory {
 impl HistoryRecorder {
     /// 壓縮成功：先寫入 `boundary` 與摘要兩行（一次 `write_all`），成功後才換掉有效狀態（FR-310-23）。
     /// 寫檔失敗回傳錯誤，記憶體狀態不變。未保存會話時略過寫檔。
-    pub fn commit_compaction(&self, summary: String, boundary: Value) -> io::Result<()> {
+    /// `keep`：紀錄末端保留、不進入摘要的筆數；有效起點＝筆數－keep（saturating_sub）。
+    pub fn commit_compaction(&self, summary: String, boundary: Value, keep: usize) -> io::Result<()> {
         if self.file_ok {
             if let Some(keeper) = &self.record_keeper {
                 keeper.ensure();
@@ -67,7 +68,7 @@ impl HistoryRecorder {
             append_payload(&self.path, &payload)?;
         }
         let usage = boundary.get("usage").and_then(|u| serde_json::from_value::<Usage>(u.clone()).ok());
-        let start = self.entries.lock().map(|g| g.len()).unwrap_or(0);
+        let start = self.entries.lock().map(|g| g.len()).unwrap_or(0).saturating_sub(keep);
         if let Ok(mut state) = self.compaction.lock() {
             state.summary = Some(summary);
             state.start = start;
@@ -118,8 +119,8 @@ impl ActiveHistory {
 /// 則忽略，改用前一組。沒有任何完整組 → 與 `read_history` 相同。
 pub fn read_active_history(path: &Path) -> io::Result<ActiveHistory> {
     let mut out = ActiveHistory::default();
-    // 緊接在上一行的 boundary（其用量）；任何其他行都會清掉它。
-    let mut pending: Option<Option<Usage>> = None;
+    // 緊接在上一行的 boundary（其用量與保留筆數）；任何其他行都會清掉它。
+    let mut pending: Option<(Option<Usage>, usize)> = None;
     for line in read_lines_lossy(path)? {
         let trimmed = line.trim();
         if trimmed.is_empty() {
@@ -128,15 +129,17 @@ pub fn read_active_history(path: &Path) -> io::Result<ActiveHistory> {
         let value: Option<Value> = serde_json::from_str(trimmed).ok();
         if let Some(v) = &value {
             if v["type"] == "system" && v["subtype"] == "compact_boundary" {
-                pending = Some(v.get("usage").and_then(|u| serde_json::from_value::<Usage>(u.clone()).ok()));
+                let usage = v.get("usage").and_then(|u| serde_json::from_value::<Usage>(u.clone()).ok());
+                let preserved = v.get("preserved").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                pending = Some((usage, preserved));
                 continue;
             }
             if v["type"] == "compact_summary" && v["isCompactSummary"] == true {
-                if let (Some(usage), Some(text)) = (pending.take(), v["text"].as_str()) {
+                if let (Some((usage, preserved)), Some(text)) = (pending.take(), v["text"].as_str()) {
                     // 補上缺少的工具結果後再記起點（與 HistoryRecorder::open 的補結果順序一致，裁決 2）。
                     out.entries = fill_missing_results(std::mem::take(&mut out.entries));
                     out.compaction.summary = Some(text.to_string());
-                    out.compaction.start = out.entries.len();
+                    out.compaction.start = out.entries.len().saturating_sub(preserved);
                     out.compaction.usages.extend(usage);
                 }
                 continue;
@@ -176,7 +179,8 @@ pub fn copy_conversation_lines(src: &Path, dst: &Path) -> io::Result<()> {
 }
 
 /// `compact_boundary` 行（FR-310-27）：觸發方式（`manual`／`auto`）、壓縮前後 token、耗時與摘要用量。
-pub fn boundary_line(pre_tokens: u64, post_tokens: u64, duration_ms: u64, usage: Option<Usage>, trigger: &str) -> Value {
+/// `keep`：紀錄末端保留、不進入摘要的筆數；大於 0 時寫入 `preserved` 欄位。
+pub fn boundary_line(pre_tokens: u64, post_tokens: u64, duration_ms: u64, usage: Option<Usage>, trigger: &str, keep: usize) -> Value {
     let mut v = serde_json::json!({
         "type": "system",
         "subtype": "compact_boundary",
@@ -187,6 +191,9 @@ pub fn boundary_line(pre_tokens: u64, post_tokens: u64, duration_ms: u64, usage:
     });
     if let Some(u) = usage {
         v["usage"] = serde_json::to_value(u).unwrap_or(Value::Null);
+    }
+    if keep > 0 {
+        v["preserved"] = Value::from(keep);
     }
     v
 }

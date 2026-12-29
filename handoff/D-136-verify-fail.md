@@ -19,3 +19,14 @@
 **建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-136` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #973 CI FAIL（run 52502554274）（head a45e7709e06c34f3c2d8c1b90090ea6e9923053f）
+**來源：** 任務分支 `D-136-swe-20262613` 的 PR #973 CI FAIL（run 52502554274）（head a45e7709e06c34f3c2d8c1b90090ea6e9923053f），PR https://github.com/wusung/oh-my-moda/pull/973
+**失敗項目**：CI FAIL（run 52502554274）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 1 d151_mcp_env_approval::ac299_13_stdio_server_shows_the_original_text run=52502554274 base=52486119748
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-136` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
