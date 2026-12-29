@@ -112,7 +112,6 @@ pub(crate) fn get_ommd_default_tools(
     subagent_manager: Arc<crate::subagent::SubagentManager>,
     settings: Arc<Settings>,
     plan_mode: PlanModeState,
-    session_rules: crate::session_rules::SessionRules,
 ) -> Vec<Arc<dyn Tool>> {
     let mut tools: Vec<Arc<dyn Tool>> = Vec::new();
     // Non-overlapping built-in tools (always available in ommd default)
@@ -123,7 +122,7 @@ pub(crate) fn get_ommd_default_tools(
     tools.push(Arc::new(AgentTool::with_settings(
         Arc::clone(&subagent_manager),
         Arc::clone(&settings),
-    ).with_session_rules(session_rules.clone())));
+    )));
     tools.push(Arc::new(MemoryTool::from_env()));
     // Bash tool (core)
     let bash_tool = if settings.bare { BashTool::new().with_bare() } else { BashTool::new() };
@@ -160,7 +159,6 @@ fn get_tools_by_names(
     subagent_manager: Arc<crate::subagent::SubagentManager>,
     settings: Arc<Settings>,
     plan_mode: &PlanModeState,
-    session_rules: &crate::session_rules::SessionRules,
 ) -> Vec<Arc<dyn Tool>> {
     let mut tools = Vec::new();
     for name in tool_names {
@@ -186,7 +184,7 @@ fn get_tools_by_names(
             "agent" => Some(Arc::new(AgentTool::with_settings(
                 Arc::clone(&subagent_manager),
                 Arc::clone(&settings),
-            ).with_session_rules(session_rules.clone()))),
+            ))),
             "createsubagent" => Some(Arc::new(CreateSubagentTool::new(subagent_manager.clone()))),
             "getsubagent" => Some(Arc::new(GetSubagentTool::new(subagent_manager.clone()))),
             "listsubagents" => Some(Arc::new(ListSubagentsTool::new(subagent_manager.clone()))),
@@ -334,9 +332,9 @@ impl Agent {
                 &oh_my_moda_config::removed_tools::replace_fs(&tools),
                 shared_manager.clone(),
                 agent.settings.clone(),
-                &agent.plan_mode, &agent.session_rules,
+                &agent.plan_mode,
             ),
-            None => get_ommd_default_tools(shared_manager.clone(), agent.settings.clone(), agent.plan_mode.clone(), agent.session_rules.clone()),
+            None => get_ommd_default_tools(shared_manager.clone(), agent.settings.clone(), agent.plan_mode.clone()),
         };
         // SA-017／REQ-050 FR-050-02：`--restricted` 移除的工具（bash、webfetch，除非 --tools 指名）。
         let removals = agent.settings.tool_removals.clone();
@@ -520,7 +518,7 @@ impl Agent {
         let mut exec_agent = Agent::new(model, Arc::new(settings));
         exec_agent.subagent_manager = self.subagent_manager.clone(); // D-084：認得自訂類型
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
-        exec_agent.is_subagent = true; exec_agent.session_rules = self.session_rules.clone(); // 子代理共用「不再詢問」規則
+        exec_agent.is_subagent = true;
         exec_agent.inherit_skills(self.tools.contains_key("Skill").then(|| self.loaded_plugins.clone()));
         crate::subagent::tool_filter::apply(&mut exec_agent);
         exec_agent

@@ -26,7 +26,7 @@ pub struct AgentTool {
     /// Manager for creating and tracking subagents.
     subagent_manager: Arc<SubagentManager>,
     /// 主會話的「不再詢問」規則（SA-355 c-2a）。
-    session_rules: crate::session_rules::SessionRules,
+    session_rules: Mutex<crate::session_rules::SessionRules>,
     /// Model used to execute the subagent's prompt. D-037：預設依 settings 建
     /// `AnthropicModel`（與主 agent 同協定）；父 agent 每次 `run()` 以
     /// `set_model` 同步成父 agent 當下的 model（含 `/model` 切換）。
@@ -66,7 +66,7 @@ impl AgentTool {
         Self {
             settings: Some(Arc::new(settings.clone())),
             subagent_manager,
-            session_rules: crate::session_rules::SessionRules::default(),
+            session_rules: Mutex::new(crate::session_rules::SessionRules::default()),
             model,
             forward_subagent_text: false,
             event_forwarder: None,
@@ -79,20 +79,19 @@ impl AgentTool {
         }
     }
 
-    /// REQ-175 FR-175-11：攜帶 settings 的建構子，供正式 agent 組裝使用。
-    /// 子代理與主會話共用「不再詢問」規則（SA-355 c-2a）。
-    pub fn with_session_rules(mut self, rules: crate::session_rules::SessionRules) -> Self {
-        self.session_rules = rules;
-        self
+    /// 父 agent 每次 `run()` 同步「不再詢問」規則（SA-355 c-2a），與模型同步相同。
+    pub(crate) fn set_session_rules(&self, rules: crate::session_rules::SessionRules) {
+        *self.session_rules.lock().unwrap() = rules;
     }
 
-    /// 子代理的 Agent：與主會話共用 [`crate::session_rules::SessionRules`]。
+    /// 子代理的 Agent：與主會話共用 [`crate::session_rules::SessionRules`]（取得同步後的目前值）。
     fn new_agent(&self, model: Arc<dyn Model>, settings: Arc<Settings>) -> Agent {
         let mut agent = Agent::new(model, settings);
-        agent.session_rules = self.session_rules.clone();
+        agent.session_rules = self.session_rules.lock().unwrap().clone();
         agent
     }
 
+    /// REQ-175 FR-175-11：攜帶 settings 的建構子，供正式 agent 組裝使用。
     pub fn with_settings(
         subagent_manager: Arc<SubagentManager>,
         settings: Arc<Settings>,
@@ -102,7 +101,7 @@ impl AgentTool {
             settings: Some(settings.clone()),
             subagent_manager,
             model,
-            session_rules: crate::session_rules::SessionRules::default(),
+            session_rules: Mutex::new(crate::session_rules::SessionRules::default()),
             forward_subagent_text: false,
             event_forwarder: None,
             parent_tool_use_id: Arc::new(Mutex::new(None)),

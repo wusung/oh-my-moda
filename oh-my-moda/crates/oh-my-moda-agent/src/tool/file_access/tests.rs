@@ -14,7 +14,7 @@ fn hidden(rule: &str, start: &Path) -> HiddenPaths {
 fn every_builtin_tool_with_a_path_argument_declares_its_file_use() {
     let manager = Arc::new(crate::subagent::SubagentManager::new(Settings::default()));
     let plan = crate::plan_mode::PlanModeState::new(PermissionMode::Manual);
-    let tools = crate::agent::get_ommd_default_tools(manager, Arc::new(Settings::default()), plan, Default::default());
+    let tools = crate::agent::get_ommd_default_tools(manager, Arc::new(Settings::default()), plan);
     let mut declared = Vec::new();
     for tool in &tools {
         let schema = tool.input_schema();

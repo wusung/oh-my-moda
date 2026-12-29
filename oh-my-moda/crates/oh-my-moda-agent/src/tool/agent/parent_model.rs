@@ -11,11 +11,12 @@ use oh_my_moda_model::traits::Model;
 use std::sync::Arc;
 
 impl Agent {
-    /// 同步 `Agent` 工具的 subagent model，回傳本次 loop 要用的 model。
+    /// 同步 `Agent` 工具的 subagent model 與「不再詢問」規則（SA-355 c-2a），回傳本次 loop 要用的 model。
     pub(crate) fn model_shared_with_subagents(&self) -> Arc<dyn Model> {
         if let Some(tool) = self.tools.get("Agent") {
             if let Some(agent_tool) = tool.as_any().downcast_ref::<AgentTool>() {
                 agent_tool.set_model(self.model.clone());
+                agent_tool.set_session_rules(self.session_rules.clone());
             }
         }
         self.model.clone()

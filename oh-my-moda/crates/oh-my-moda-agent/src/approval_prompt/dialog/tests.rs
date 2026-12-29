@@ -104,7 +104,7 @@ fn omission_is_reported_only_when_a_value_is_cut() {
     let small = json!({"cell": 2, "source": "a\nb"});
     let request = Request { tool: "notebook_edit", args: &small, about: "", reason: "why", change: None };
     assert!(!Dialog::new(&request, &Offers::default()).omits(LABEL, &request, screen), "完整內容不算省略");
-    let long = json!({"cell": 2, "source": (0..200).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n")});
+    let long = json!({"cell": 2, "source": (0..1200).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n")});
     let request = Request { tool: "notebook_edit", args: &long, about: "", reason: "why", change: None };
     let dialog = Dialog::new(&request, &Offers::default());
     assert!(dialog.content(LABEL, &request, screen).contains("not shown"), "應實際省略");
