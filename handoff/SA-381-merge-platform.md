@@ -53,3 +53,5 @@ ecc6cecf9 SA-381: 修正代理檔權限模式的信任判定
 未涵蓋：effort（模型請求端沒有對應，維持 1a 警告，待另立項目）、from userSettings.（B5 訊息）、FR-332-05、FR-332-14、hooks、mcpServers、主會話以 --agent 執行時的 permissionMode（維持現狀）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #967 89c7a37fe1a6ab0a3bc7f1b154ffa9854e5acd7f（pr_merge.py）
