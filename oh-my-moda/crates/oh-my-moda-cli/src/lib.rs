@@ -13,7 +13,6 @@ pub mod live_reply;
 pub mod markdown;
 pub mod memory;
 pub mod paste;
-pub mod pricing;
 pub mod proc_privacy;
 pub mod remote_client_addr;
 pub mod render;

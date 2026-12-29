@@ -1,11 +1,10 @@
 //! Model 定價與花費計算（供 `ommd usage` / `ommd cost` / `ommd stats` 與
-//! statusLine payload 共用，library 可見）。
+//! statusLine payload 共用）。組織自訂費率見 [`crate::model_pricing`]。
 //!
 //! 所有花費數字為本機估算（list price × data residency 1.1×，非帳單依據）。
 
-use oh_my_moda_config::model_pricing::{ModelPricing, PriceRule};
+use crate::model_pricing::{ModelPricing, PriceRule};
 use std::collections::HashMap;
-use std::fmt::Write;
 
 /// Data residency 費率（REQ-081 Session 區塊：1.1×）。
 pub const DATA_RESIDENCY_FACTOR: f64 = 1.1;

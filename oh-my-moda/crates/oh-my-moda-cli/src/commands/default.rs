@@ -2,7 +2,7 @@ use crate::*;
 use crate::commands::background::note_worker_conversation;
 use oh_my_moda_agent::tool::{BashTool, Tool};
 use oh_my_moda_agent::tool::bash::{sandbox_status, tasks};
-use oh_my_moda_cli::pricing::{model_cost, ModelUsage};
+use oh_my_moda_config::price_table::{model_cost, ModelUsage};
 use oh_my_moda_config::model_pricing::ModelPricing;
 use std::sync::Arc;
 use serde_json::Value;
