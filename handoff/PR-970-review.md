@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-970-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 3d5a8b23210b216f6ff315a98d6d2d6b26b7c10a
+**Review：** PASS
+
+**備註：**
+- AC-289-07（a1～g1、b1～b17、c1～c5、d1～d5、e1～e6、f1～f2、g1）皆已在 `crates/oh-my-moda-cli/tests/it/d133_auto_order.rs`、`crates/oh-my-moda-config/src/permission/auto_rules/tests.rs`、`crates/oh-my-moda-config/src/permission/auto_scope/tests.rs` 中對應測試列；各列的 expect 與 REQ-289 FR-289-05 八步判定順序一致（deny→ask→關鍵刪除→符號連結→保護路徑→有效 allow→唯讀/編輯→其餘送分類器）。
+- `permission/auto_rules.rs` 正確過濾過寬的 allow 規則（`Bash`、`Bash(*)`、`Bash(python3 *)` 等視為不存在，複合命令任何一段靠過寬規則就送分類器）；`permission/auto_scope.rs` 正確處理符號連結逸出（LinkEscape→詢問，allow 不核准）與工作目錄外檔案指令（FsCommandOutside→Classifier，allow 不核准）。
+- `permission.rs`、`protected.rs`、`tool_permission.rs`、`skill_call.rs`、`protected_paths.rs` 的改動彼此一致：Auto 模式下 `decide_unmatched` 改用 `auto_scope::unmatched`，`protected::decision` 委派 `auto_scope::decision`，`gate_sync` 在 Auto 模式先移除過寬規則後再評估 allow。
+- 既有測試改 `touch` → `sh -c 'touch …'` 以符合「工作目錄內複合命令仍送分類器」的新行為（AC-289-07 d249/d172/sa133/sa180/d128/d105/d057 已調整）。
+- CI 結果：無法從本機獨立驗證 head commit 的 GitHub CI；PR 筆記記錄各 commit 測試皆 0 失敗（config 420、agent loop_ 103、d133_auto_order 11、以及既有測試回歸皆 pass）。head 僅改測試用命令，不影響實作。
+- 小差異：d133_auto_order.rs b13 對 `Bash(/usr/bin/python3 *)` 使用 `open('py','w')` 而非 REQ-289 F 段的 `print(1)`，仍驗證相同屬性（寬規則不生效、送分類器），不影響判定。
