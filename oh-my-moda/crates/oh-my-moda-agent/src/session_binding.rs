@@ -9,6 +9,7 @@ use crate::agent::Agent;
 use crate::tool::output_limit::store::ToolResults;
 use crate::tool::output_limit::{self, OutputContext};
 use crate::tool::{BashTool, TodoContext, TodoWrite, Tool};
+use crate::tool::bash::sandbox_status;
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -55,7 +56,8 @@ impl Agent {
             let mut bt = BashTool::with_session_id(id.clone())
                 .with_tasks_dir(sessions_dir.join(&id))
                 .with_unattended(unattended)
-                .with_text_prompt(text_prompt);
+                .with_text_prompt(text_prompt)
+                .with_sandbox_status(sandbox_status(&self.settings));
             if bare {
                 bt = bt.with_bare();
             }

@@ -1,5 +1,6 @@
 use oh_my_moda_model::traits::Model;
 use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpSession, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, SkillTool, TodoWrite};
+use crate::tool::bash::sandbox_status;
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_config::output_style::{OutputStyleSet, DEFAULT_STYLE, OutputStyleSource};
 use serde_json::json;
@@ -131,7 +132,12 @@ pub(crate) fn get_ommd_default_tools(
     )));
     tools.push(Arc::new(MemoryTool::from_env()));
     // Bash tool (core)
-    let bash_tool = if settings.bare { BashTool::new().with_bare() } else { BashTool::new() };
+    let status = sandbox_status(&settings);
+    let bash_tool = if settings.bare {
+        BashTool::new().with_bare().with_sandbox_status(status)
+    } else {
+        BashTool::new().with_sandbox_status(status)
+    };
     tools.push(Arc::new(bash_tool));
     // File system tools
     tools.push(Arc::new(ReadTool::new()));
@@ -177,7 +183,11 @@ fn get_tools_by_names(
                 Uuid::new_v4().to_string(),
                 PlanSeq::default(),
             ))),
-            "bash" => Some(Arc::new(if settings.bare { BashTool::new().with_bare() } else { BashTool::new() })),
+            "bash" => Some(Arc::new(if settings.bare {
+                BashTool::new().with_bare().with_sandbox_status(sandbox_status(&settings))
+            } else {
+                BashTool::new().with_sandbox_status(sandbox_status(&settings))
+            })),
             "read" => Some(Arc::new(ReadTool::new())),
             "write" => Some(Arc::new(WriteTool::new())),
             "edit" => Some(Arc::new(EditTool::new())),

@@ -1,4 +1,5 @@
 use crate::*;
+use oh_my_moda_agent::tool::bash::sandbox_status;
 use super::state::{save_registry, load_registry, InstalledPlugin, PluginRegistry};
 use super::hook_notice;
 use oh_my_moda_agent::skills::SkillDefinition;
@@ -48,7 +49,7 @@ fn build_agent(args: &Args) -> Agent {
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
     let settings = Arc::new(settings);
     let mut agent = Agent::new(Arc::new(model_access::moda(&settings)), settings.clone());
-    agent.register_tool(BashTool::new());
+    agent.register_tool(BashTool::new().with_sandbox_status(sandbox_status(&settings)));
     agent.register_tool(ReadTool::new());
     agent.register_tool(WriteTool::new());
     agent.register_tool(EditTool::new());

@@ -22,3 +22,22 @@ pub(super) fn command(shell: ShellKind) -> &'static str {
         ShellKind::Sh => "The POSIX sh command to execute",
     }
 }
+
+/// `dangerouslyDisableSandbox` 為 true 時給模型的使用條件（英文，不可抄 Claude Code 原文）。
+pub(super) fn unsandboxed_available() -> &'static str {
+    "Commands run inside a sandbox by default. Use `dangerouslyDisableSandbox: true` only when you explicitly need to run outside the sandbox, or when a command just failed and there is evidence of a sandbox limitation. Re-evaluate for each command. If failure involves credentials, files, or hosts the task does not need, tell the user instead of retrying."
+}
+
+/// `dangerouslyDisableSandbox` 已停用時的補充說明（英文）。
+pub(super) fn unsandboxed_disabled() -> &'static str {
+    "All commands run inside the sandbox; `dangerouslyDisableSandbox` is disabled."
+}
+
+/// `dangerouslyDisableSandbox` 參數的 description（英文）。
+pub(super) fn dangerously_disable_sandbox(status: super::SandboxStatus) -> &'static str {
+    match status {
+        super::SandboxStatus::Available => "When true, run the command outside of the sandbox. Defaults to false.",
+        super::SandboxStatus::Disabled => "When true, run the command outside of the sandbox. Sandbox-external execution is disabled; this parameter has no effect.",
+        super::SandboxStatus::Unavailable => "",
+    }
+}
