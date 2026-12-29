@@ -31,8 +31,6 @@ pub fn writes_operands(name: &str) -> bool {
     commands::find(name).is_some_and(|row| matches!(row.operands, commands::Operands::Write | commands::Operands::Filter) || !row.writes.is_empty())
 }
 
-}
-
 use commands::{Operands, Row};
 
 /// 命令存取的一個檔案：`raw` 是命令中的寫法，`path` 是絕對路徑。
