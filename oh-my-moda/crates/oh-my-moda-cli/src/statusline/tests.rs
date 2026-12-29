@@ -30,6 +30,7 @@ fn info() -> SessionInfo {
         transcript_path: None,
         version: "9.9.9".into(),
         project_dir: "/p".into(),
+        agent: None,
         started: Instant::now(),
     }
 }
@@ -89,6 +90,19 @@ fn payload_empty_session_has_zero_usage_and_null_current() {
     assert_eq!(v["context_window"]["total_input_tokens"], 0);
     assert!(v["context_window"]["used_percentage"].is_null(), "{v}");
     assert!(v["context_window"]["current_usage"].is_null());
+}
+
+/// SA-377（FR-076-09）：沒有值的欄位省略；有值時才出現。
+#[test]
+fn payload_omits_fields_without_a_value() {
+    let keys = ["session_id", "session_name", "transcript_path", "agent"];
+    let empty = SessionInfo { session_id: None, ..info() };
+    let v = build_payload(&empty, &Snapshot::default(), &ModelPricing::default());
+    assert!(keys.iter().all(|k| v.get(k).is_none()), "{v}");
+    let full = SessionInfo { session_name: Some("n".into()), transcript_path: Some("/t".into()), ..info() };
+    let v = build_payload(&full.with_agent(Some("rev".into())), &Snapshot::default(), &ModelPricing::default());
+    assert!(keys.iter().all(|k| !v[k].is_null()), "{v}");
+    assert_eq!(v["agent"], json!({"name": "rev"}));
 }
 
 /// D-081：有 API usage 時 `count_history` 累加 `total_api_duration_ms`，且輸入只採端點

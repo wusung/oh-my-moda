@@ -389,7 +389,7 @@ impl Env {
 #[test]
 fn c4_resume_transcript_without_cache_fields() {
     let env = Env::new(true, vec![say(usage(1000, 0, 0, 20)), say(usage(2500, 0, 0, 30))]);
-    let (mut session, _) = env.start(&["--session-id", ID]);
+    let (mut session, _) = env.start(&["--session-id", ID, "--name", "kept"]);
     session.turn("one");
     session.turn("two");
     drop(session);
@@ -404,6 +404,7 @@ fn c4_resume_transcript_without_cache_fields() {
     assert!(!old.contains("cache_") && old.contains("2500"), "{old}");
     std::fs::write(env.transcript(), old).unwrap();
     let (_session, status) = env.start(&["--resume", ID]);
+    assert_eq!(status["session_name"], "kept", "接回的會話沿用原名稱（SA-377）：{status}");
     assert_totals(&status, 2500, 30);
     assert_eq!(status["context_window"]["current_usage"], usage(2500, 0, 0, 30), "{status}");
 }
