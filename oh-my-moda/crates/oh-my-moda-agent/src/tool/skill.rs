@@ -49,6 +49,8 @@ pub struct SkillTool {
     catalog: Mutex<Arc<SkillCatalog>>,
     /// 由此目錄產生的技能清單。
     pub(crate) listing: ListingCache,
+    /// 子代理所屬的主會話 id（`inherit_skills` 設定），供 `${CLAUDE_SESSION_ID}` 使用。
+    parent_session: Mutex<Option<String>>,
 }
 
 impl SkillTool {
@@ -95,7 +97,8 @@ impl SkillTool {
 
 /// 展開參數後送給模型的全文；`Skill` 工具與頂層 `/<名稱>` 共用。
 pub(crate) fn launch_content(skill: &SkillEntry, args: &str) -> String {
-    messages::skill_content(&skill.dir, &arguments::expand(&skill.body, args))
+    let names = arguments::Names { arguments: &skill.arguments, variables: &skill.variables };
+    messages::skill_content(&skill.dir, &arguments::expand(&skill.body, args, names))
 }
 
 /// 從 [`SkillTool::invoke`] 的結果取回載入內容。

@@ -685,6 +685,22 @@ ommd 依下列順序判斷結構，採用第一個符合的：
 
 - 此次重構僅將內部測試從源碼文件移至獨立的測試文件，對使用者指令及行為無任何影響。
 
+### 花費上限 `--max-budget-usd`（SA-034／REQ-034，v0.12.0 起，尚未出版）
+
+`ommd -p "<提示>" --max-budget-usd 2`：本次執行的預估花費達到 2 美元時停止，結束碼為 1。值必須大於 0。
+
+- 每次模型回應之後檢查。達到上限的那次回應仍計入花費，因此實際花費可能超過上限；該回應要求的工具不執行，也不再送出請求。會話紀錄會保留，之後可以用 `--continue` 接回，先前的花費不計入新的上限。
+- 子代理、fallback 模型、自動壓縮與 auto 權限分類器的花費都計入同一個總額。`-p "/code-review"` 的審查請求目前不計入。
+- 文字輸出為 `Error: Exceeded USD budget (2)`，印在 stdout，不印模型的文字。json／stream-json 的結果為 `subtype: "error_max_budget_usd"`、`errors: ["Reached maximum budget ($2)"]`、`terminal_reason: "budget_exhausted"`，沒有 `result` 欄位。
+- 互動模式接受這個旗標，但不生效。
+
+花費是 ommd 在本機的估算，可能與帳單不同：
+
+- 單價依序取自 managed settings 的 `modelPricing`、內建價格表、預設價。預設價每 1M tokens 為 input 4、output 20、快取讀取 0.20、快取寫入 5（保留 1 小時的為 8）美元。端點沒有回報用量的回應不計。
+- `-p` 結果的 `total_cost_usd` 用同樣的方式計算；`modelUsage.<模型>` 列出各模型的 `costUSD` 與單價來源 `costBasis`：`managed`、`list` 或 `unknown`（預設價）。`usage` 也包含快取 token。
+- `/usage` 會再乘 1.1，而且不估算沒有單價的模型，所以兩邊的數字可能不同。
+- 用 `--continue`／`--resume` 接回時，`total_cost_usd` 目前只含本次執行的花費。
+
 ### Agentic loop 回合上限（D-019／SA-196／REQ-196）
 
 - `--max-turns <N>`（N ≥ 1）只能搭配 `-p`／`--print` 使用，限制 agentic 回合數（對齊 Claude Code，print-only）。互動模式帶 `--max-turns` 會被拒絕（exit 2），改用 `-p` 或環境變數 `OMMD_MAX_ITERATIONS`。
@@ -3821,6 +3837,33 @@ ommd 讀取 AGENTS.md 而非 CLAUDE.md 作為專案指令依據，依使用者�
 - 某層存在但讀不到（例如該路徑是目錄、無權限）時，stderr 印 `ommd: warning: cannot read AGENTS.md layer '<層>' at <路徑>: <錯誤>`，其餘層照常載入；警告不含檔案內容。
 - 不再讀取 CLAUDE.md／CLAUDE.local.md。
 
+#### 用 `@路徑` 匯入其他檔案（v0.12.0 起，尚未出版；SA-349）
+
+指示檔中的 `@路徑` 會把該檔案的內容一併送給模型，寫法與 Claude Code 相同：
+
+```markdown
+提交前先讀 @docs/git-instructions.md。
+- 個人偏好：@~/.claude/my-preferences.md
+```
+
+- **寫法**：`@` 要在行首或空白之後。相對路徑以寫著它的檔案所在目錄為準，也可以用 `~/` 與絕對路徑；路徑中的空白寫成 `\ `。程式碼、HTML 註解與連結網址中的 `@` 不算，要避免匯入可寫成 `` `@名稱` ``。
+- **內容**：指示檔原文不變，被匯入的檔案緊接在後，以 `<!-- project import: <路徑> -->` 之類的標記包覆。Markdown 檔開頭的 frontmatter 會移除。
+- **層數與重複**：被匯入的檔案可以再匯入，最多四層。同一個檔案只載入一次。
+- **類型**：文字檔都可以，單檔上限 4 MiB。圖片、PDF、`.svg`、`.docx`、`.ipynb` 與二進位檔不載入。
+- **權限**：`Read` 的 deny 規則擋下的檔案不載入。
+- **專案外的檔案**：使用者層（`~/.claude/AGENTS.md`）可以匯入任何位置。專案層與 local 層只能匯入專案內的檔案，其他位置要在 `~/.ommd/settings.json` 或 managed settings 核准；寫在專案的設定檔無效，網路路徑（`/net/`、`/Network/`）一律不載入。
+
+  ```json
+  {"trustedExternalRules": ["/opt/team-rules/", "/home/me/notes/style.md"]}
+  ```
+
+  元素是絕對路徑；以 `/` 結尾代表該目錄下的所有檔案。
+- **訊息**：專案外未核准、沒有讀取權限或超過大小時，stderr 各印一行警告，不含檔案內容。檔案不存在時只寫入 debug log（`--debug=imports`），因為 `@名稱` 也可能只是提及某人。
+- **停用**：`--safe-mode` 不載入。`--bare` 只載入 `--add-dir` 目錄的指示檔，其匯入以該目錄為範圍。
+- **查看用量**：`/context all` 逐一列出載入的指示檔與匯入的檔案。
+- **注意**：既有指示檔中符合寫法的 `@路徑` 會開始帶入內容，token 用量因此增加。
+- **尚未支援**：`/code-review` 的審查代理與子目錄的 `AGENTS.md` 不展開匯入。
+
 （對應 SA-008）
 
 ### Vim mode 編輯引擎（SA-097）
@@ -4439,6 +4482,34 @@ v0.11.0 起：
 **自己執行技能（互動模式，v0.12.0 起）**
 
 輸入 `/<名稱> [參數]` 可直接執行上述四種來源的技能與命令，例如 `/review-pr 123`；子目錄的命令寫成 `/<子目錄>:<名稱>`。內文中的 `$ARGUMENTS`、`$0`、`$1` 會換成參數；沒有這些寫法時，參數附在最後。
+
+**技能內文的具名參數與變數**（v0.12.0 起，尚未出版；`/<名稱>` 與模型以 `Skill` 載入時相同）
+
+```markdown
+---
+description: 修正 issue
+arguments: [issue, branch]
+---
+在 $branch 分支修正 #$issue，檢查清單在 ${CLAUDE_SKILL_DIR}/checklist.md。
+```
+
+輸入 `/fix 123 dev`，`$issue` 是 `123`，`$branch` 是 `dev`。`arguments` 也可寫成 `issue branch`。參數以空白分開，含空白的值要加引號。
+
+| 變數 | 內容 |
+|---|---|
+| `${CLAUDE_SKILL_DIR}` | 技能所在的目錄；命令檔為檔案所在的目錄 |
+| `${CLAUDE_PROJECT_DIR}` | 會話的起始目錄 |
+| `${CLAUDE_SESSION_ID}` | 會話 ID；在子代理中是主會話的 ID |
+| `${CLAUDE_PLUGIN_ROOT}`、`${CLAUDE_PLUGIN_DATA}` | 外掛的根目錄與資料目錄，只用於外掛技能。資料目錄可能尚未建立 |
+
+- 沒有給值的參數保留原文，例如只給一個參數時，`$branch` 不變。
+- 其他名稱保留原文，包括 `$HOME` 與 `${CLAUDE_EFFORT}`（ommd 沒有 effort 設定）。大括號不可省略。
+- 要顯示占位符本身，請在前面加 `\`，例如 `\$0`。
+- 參數值中的 `$0`、`${CLAUDE_SKILL_DIR}` 等文字不會再代換。
+- 尚不支援在內文中以 `` !`命令` `` 執行命令。
+
+（對應 SA-331）
+
 
 - 同名時依序採用：ommd 內建命令、使用者技能、專案技能、自訂命令、外掛技能。
 - frontmatter 設 `user-invocable: false` 的技能不能這樣執行，畫面會說明只能由模型使用。設 `disable-model-invocation: true` 的技能仍可執行。

@@ -78,7 +78,7 @@ fn subagent_inherits_plugin_hooks_without_a_skill_tool() {
     let mut parent = agent();
     parent.load_installed_plugin(dir.path().to_str().unwrap(), "p").unwrap();
     let mut child = agent();
-    child.inherit_skills(parent.loaded_plugins.clone(), false);
+    child.inherit_skills(parent.loaded_plugins.clone(), false, None);
     assert_eq!(child.plugin_hooks().len(), 1, "外掛 hook 不依賴 Skill 工具");
     assert!(!child.tools.contains_key("Skill"));
 }

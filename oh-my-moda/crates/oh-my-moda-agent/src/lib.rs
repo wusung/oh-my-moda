@@ -33,6 +33,7 @@ pub mod repo_git;
 pub mod request_cost;
 pub mod retry_event;
 pub mod retry_notice;
+pub mod run_budget;
 pub mod scratchpad;
 pub mod session_task;
 pub mod skill_catalog;

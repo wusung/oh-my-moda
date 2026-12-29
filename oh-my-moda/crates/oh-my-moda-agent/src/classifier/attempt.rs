@@ -48,6 +48,9 @@ impl Classifier {
         let started = Instant::now();
         let response = timeout(self.timeout, self.model.generate(prompt, None)).await;
         let duration_ms = started.elapsed().as_millis();
+        if let Ok(Ok(generation)) = &response {
+            crate::run_budget::record(&self.model_name, generation.usage.as_ref());
+        }
 
         let (result, detail) = match response {
             Ok(Ok(generation)) if generation.text.trim().is_empty() => {

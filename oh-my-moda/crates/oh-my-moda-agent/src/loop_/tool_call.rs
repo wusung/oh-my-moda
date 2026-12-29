@@ -6,6 +6,7 @@ use super::loop_guard::LoopGuard;
 use super::tool_permission::ToolPermission;
 use super::{auto_gate, merge_args, pre_tool_hook, prompt_answer, tool_error, tool_progress, AgenticLoop};
 use crate::tool::{Loss, Tool};
+use crate::run_budget;
 use crate::tool::file_access::FileTarget;
 use crate::tool::structured_output::AttemptsExhausted;
 use oh_my_moda_config::settings::PermissionPrompts;
@@ -88,7 +89,8 @@ impl AgenticLoop {
         };
         if let Some(tool) = self.tools.get(&tool_call.name) {
             let tool = tool.clone();
-            return self.exec_single_tool(
+            run_budget::check()?;
+            let done = self.exec_single_tool(
                 &tool,
                 tool_call,
                 merged_args,
@@ -97,7 +99,9 @@ impl AgenticLoop {
                 guard,
                 tool_results,
                 render_tool_events,
-            ).await;
+            ).await?;
+            run_budget::check()?; // 子代理可能已達上限（SA-034）
+            return Ok(done);
         }
 
         // Add error as a tool message
