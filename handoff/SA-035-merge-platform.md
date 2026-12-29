@@ -2,9 +2,9 @@
 **PR:** #949 https://github.com/wusung/oh-my-moda/pull/949
 **分支：** SA-035-swe-20262556
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-035-swe-20262556
-**Head：** 8fb4f51e82a549794b2f45d4aea61aff6a873006
+**Head：** 907fda8ac9d835c8c443b16b14efcfd3057cf5f1
 **標題：** SA-035 第 2 段：--agent 套用到主會話
-**開立：** task_pr.py 2026-12-29 08:27:35（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-29 08:28:41（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID：SA-035（第 2 段，PR #949 退回重推）
