@@ -59,6 +59,7 @@ fn descendants_excludes_unrelated_ppid_1() {
 }
 
 /// alive：以目前行程的 Proc 呼叫為 true；start_time 加 1（pid 被重複使用的情形）為 false。
+#[cfg(target_os = "linux")]
 #[test]
 fn alive_matches_current_process() {
     let me = std::process::id();
@@ -87,4 +88,18 @@ fn descendants_excludes_pid_1_and_self() {
     assert!(!pids.contains(&1));
     assert!(!pids.contains(&my_pid));
     assert_eq!(pids, vec![102]);
+}
+
+/// 起點的群組已經沒有行程時，仍從已知的子孫找到它新產生的子行程；編號相同但啟動時間不同的不算。
+#[test]
+fn tree_keeps_following_known_descendants() {
+    let proc = |pid, ppid, start_time| Proc { pid, ppid, pgid: pid, state: 'S', start_time };
+    let pids = |tree: &Tree| tree.procs.iter().map(|p| p.pid).collect::<Vec<_>>();
+    let mut tree = Tree { pgids: vec![500], procs: vec![proc(600, 500, 7)] };
+    tree.add(&[proc(600, 1, 7), proc(700, 600, 8), proc(800, 1, 9)]);
+    assert_eq!(pids(&tree), [600, 700]);
+
+    let mut reused = Tree { pgids: vec![500], procs: vec![proc(600, 500, 7)] };
+    reused.add(&[proc(600, 1, 99), proc(700, 600, 100)]);
+    assert_eq!(pids(&reused), [600]);
 }

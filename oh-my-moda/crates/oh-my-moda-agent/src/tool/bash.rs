@@ -19,6 +19,7 @@ mod migrate;
 mod output;
 mod pipes;
 pub(crate) mod proc_group;
+#[cfg(unix)]
 pub(crate) mod proc_tree;
 mod spawn_background;
 pub mod tasks;
