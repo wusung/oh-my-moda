@@ -14,19 +14,15 @@ impl AgenticLoop {
         if is_readonly_tool(tool_name) || matches!(tool_name, "bash" | "Agent") {
             return None;
         }
-        if !self.tools.get(tool_name).is_some_and(|t| t.requires_permission()) {
+        let tool = self.tools.get(tool_name)?;
+        if !tool.requires_permission() || tool.read_only_hint() {
             return None;
         }
-        if let Some(target) = target {
-            let own = self.is_own_plan_file(target);
-            return (!own).then(|| format!("Cannot write to {} while in plan mode.", target.path().display()));
+        match target {
+            Some(target) if self.is_own_plan_file(target) => None,
+            Some(target) => Some(format!("Cannot write to {} while in plan mode.", target.path().display())),
+            None => Some(format!("Cannot call {tool_name} while in plan mode.")),
         }
-        if tool_name.starts_with("mcp__") {
-            return Some(format!("Cannot call {tool_name} while in plan mode."));
-        }
-        Some(format!(
-            "tool \"{tool_name}\" not executed: plan mode — present the plan via ExitPlanMode for approval"
-        ))
     }
 
     /// 本會話的計畫檔：計畫目錄下的 `<session_id>-<數字>.md`。符號連結不算；目錄以解析後的路徑比對。

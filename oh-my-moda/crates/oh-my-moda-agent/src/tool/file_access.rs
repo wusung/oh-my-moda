@@ -79,7 +79,7 @@ impl FileTarget {
         args
     }
 
-    /// 工具要開啟的絕對路徑；工作目錄不是 UTF-8 時無法寫進參數，回 `None`（沿用原參數，指向同一個檔）。
+    /// 正規化後的絕對路徑。
     pub fn path(&self) -> &Path {
         &self.path
     }
