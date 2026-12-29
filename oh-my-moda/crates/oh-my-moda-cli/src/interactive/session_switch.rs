@@ -156,7 +156,7 @@ impl Switch<'_> {
         named.map(|_| id)
     }
 
-    /// `/resume`：不帶參數開選單；`/resume <名稱>` 以名稱精確比對（D-297，AC-207-16 #3）。
+    /// `/resume`：不帶參數開選單；`/resume <id>` 先以 id 解析，再以名稱精確比對（D-311，REQ-010 FR-010-12）。
     /// 找不到或重名時說明並維持原會話。
     fn resume(&mut self, name: &str) {
         if name.is_empty() {
@@ -167,6 +167,23 @@ impl Switch<'_> {
             self.load(id);
             return;
         }
+        // D-311：先嘗試以 id 解析；存在則直接 load，結束。
+        if let Ok(id) = Uuid::parse_str(name) {
+            match SessionStore::with_default_dir().read_existing(&id) {
+                Ok(Some(_)) => {
+                    self.load(id);
+                    return;
+                }
+                Ok(None) => {
+                    // id 格式正確但不存在：會話名稱本身可能長得像 UUID，繼續名稱比對
+                }
+                Err(e) => {
+                    eprintln!("Error: could not load session {name}: {e}");
+                    return;
+                }
+            }
+        }
+        // 名稱精確比對（D-297，AC-207-16 #3）
         let hits = SessionStore::with_default_dir().find_by_name(name);
         match hits.as_slice() {
             [] => eprintln!("Error: 找不到會話: {name}"),
@@ -174,7 +191,12 @@ impl Switch<'_> {
                 Ok(id) => self.load(id),
                 Err(_) => eprintln!("Error: 儲存的會話 id '{}' 無效", hit.id),
             },
-            _ => eprintln!("Error: 多個會話名為 '{name}'，請用 /resume 從選單選取"),
+            _ => {
+                eprintln!("Error: 多個會話名為 '{name}'，請用 /resume <會話 id> 或選單選取：");
+                for hit in hits {
+                    println!("  {}", hit.id);
+                }
+            }
         }
     }
 
