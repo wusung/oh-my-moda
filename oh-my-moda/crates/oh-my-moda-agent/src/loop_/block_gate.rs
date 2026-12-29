@@ -64,15 +64,20 @@ impl AgenticLoop {
             anyhow::bail!(reason);
         }
         let fence = self.with_block_context(tool_name, block::read_fence);
-        // C-1／C-2：套用 disableBypassPermissionsMode／disableAutoMode 後的實際模式（與 tool_permission.rs 相同）。
-        let applied = self.session_rules.applied_to(&self.settings);
-        let settings: &Settings = applied.as_ref().unwrap_or(&self.settings);
-        let mode = network_mode(self.plan_mode.get(), settings);
+        let mode = self.current_network_mode();
         // REQ-073：所有 loop 的工具都由此執行，沙箱設定在這裡帶入。
         // SA-336 D：auto 模式的 Bash 連到未列入的主機時，由分類器判斷。
         let judged = mode == PermissionMode::Auto && tool_name == "bash" && self.settings.sandbox.enabled;
         let judge = judged.then(|| Arc::new(self.network_judge()));
-        sandbox::scope(Arc::clone(&self.settings), mode, judge, read_fence::scope(fence, call)).await
+        // 放在堆上：子代理的工具在這裡巢狀執行，狀態不內嵌才不會用盡堆疊。
+        Box::pin(sandbox::scope(Arc::clone(&self.settings), mode, judge, read_fence::scope(fence, call))).await
+    }
+
+    /// 套用 disableBypassPermissionsMode／disableAutoMode 後的實際模式（與 tool_permission.rs 相同）。
+    /// 獨立成同步函式：套用後的 `Settings` 很大，不可留在工具執行期間的 async 狀態裡。
+    fn current_network_mode(&self) -> PermissionMode {
+        let applied = self.session_rules.applied_to(&self.settings);
+        network_mode(self.plan_mode.get(), applied.as_ref().unwrap_or(&self.settings))
     }
 
     fn network_judge(&self) -> sandbox::judge::Context {
