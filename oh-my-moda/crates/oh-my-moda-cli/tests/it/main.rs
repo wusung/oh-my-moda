@@ -208,6 +208,7 @@ mod d291_plugin_details_path;
 mod d297_resume_name;
 mod d313_subagent_mode;
 mod d315_mcp_denied_message;
+mod d316_no_persistence_memory;
 mod doctor;
 mod fork_session;
 mod from_pr;
