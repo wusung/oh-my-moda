@@ -1,13 +1,20 @@
 //! 技能內文的參數展開（FR-291-11），規則依 Claude Code 官方文件：
 //!
 //! - `$ARGUMENTS`：完整參數字串；`$ARGUMENTS[N]`、`$N`：第 N 個參數（從 0 起，支援引號）。
+//! - frontmatter `arguments` 宣告的名稱：`$issue` 等同它的順序對應的 `$N`（FR-302-09）。
+//! - `${CLAUDE_SKILL_DIR}` 等變數（FR-302-08）；其他 `$名稱` 原樣保留。
 //! - 沒有對應參數的索引占位符原樣保留；`\$` 可跳脫占位符。
 //! - 有參數但沒有任何占位符收到參數時，在末尾附加 `ARGUMENTS: <args>`。
-//! - 單次掃描：參數值中的 `$1` 等文字不再展開。
+//! - 單次掃描：參數值與變數值中的 `$1` 等文字不再展開。
+
+mod slot;
+
+pub(super) use slot::Names;
+use slot::Slot;
 
 const ALL: &str = "$ARGUMENTS";
 
-pub(super) fn expand(body: &str, args: &str) -> String {
+pub(super) fn expand(body: &str, args: &str, names: Names) -> String {
     let words = split_words(args);
     let mut out = String::with_capacity(body.len() + args.len());
     let mut used = false;
@@ -15,22 +22,23 @@ pub(super) fn expand(body: &str, args: &str) -> String {
     while let Some(pos) = rest.find('$') {
         let (before, token) = rest.split_at(pos);
         out.push_str(before);
-        let Some((len, index)) = placeholder(token) else {
+        let Some((len, slot)) = slot::find(token, names) else {
             out.push('$');
             rest = &token[1..];
             continue;
         };
         let backslashes = before.len() - before.trim_end_matches('\\').len();
-        let value = match index {
-            None => Some(args),
-            Some(i) => words.get(i).map(String::as_str),
+        let value = match slot {
+            Slot::All => Some(args),
+            Slot::Index(i) => words.get(i).map(String::as_str),
+            Slot::Variable(value) => Some(value),
         };
         if backslashes == 1 {
             out.pop();
             out.push_str(&token[..len]);
         } else if let Some(value) = value {
             out.push_str(value);
-            used = true;
+            used |= !matches!(slot, Slot::Variable(_));
         } else {
             out.push_str(&token[..len]);
         }

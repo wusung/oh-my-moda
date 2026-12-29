@@ -4454,6 +4454,34 @@ v0.11.0 起：
 
 輸入 `/<名稱> [參數]` 可直接執行上述四種來源的技能與命令，例如 `/review-pr 123`；子目錄的命令寫成 `/<子目錄>:<名稱>`。內文中的 `$ARGUMENTS`、`$0`、`$1` 會換成參數；沒有這些寫法時，參數附在最後。
 
+**技能內文的具名參數與變數**（v0.12.0 起，尚未出版；`/<名稱>` 與模型以 `Skill` 載入時相同）
+
+```markdown
+---
+description: 修正 issue
+arguments: [issue, branch]
+---
+在 $branch 分支修正 #$issue，檢查清單在 ${CLAUDE_SKILL_DIR}/checklist.md。
+```
+
+輸入 `/fix 123 dev`，`$issue` 是 `123`，`$branch` 是 `dev`。`arguments` 也可寫成 `issue branch`。參數以空白分開，含空白的值要加引號。
+
+| 變數 | 內容 |
+|---|---|
+| `${CLAUDE_SKILL_DIR}` | 技能所在的目錄；命令檔為檔案所在的目錄 |
+| `${CLAUDE_PROJECT_DIR}` | 會話的起始目錄 |
+| `${CLAUDE_SESSION_ID}` | 會話 ID；在子代理中是主會話的 ID |
+| `${CLAUDE_PLUGIN_ROOT}`、`${CLAUDE_PLUGIN_DATA}` | 外掛的根目錄與資料目錄，只用於外掛技能。資料目錄可能尚未建立 |
+
+- 沒有給值的參數保留原文，例如只給一個參數時，`$branch` 不變。
+- 其他名稱保留原文，包括 `$HOME` 與 `${CLAUDE_EFFORT}`（ommd 沒有 effort 設定）。大括號不可省略。
+- 要顯示占位符本身，請在前面加 `\`，例如 `\$0`。
+- 參數值中的 `$0`、`${CLAUDE_SKILL_DIR}` 等文字不會再代換。
+- 尚不支援在內文中以 `` !`命令` `` 執行命令。
+
+（對應 SA-331）
+
+
 - 同名時依序採用：ommd 內建命令、使用者技能、專案技能、自訂命令、外掛技能。
 - frontmatter 設 `user-invocable: false` 的技能不能這樣執行，畫面會說明只能由模型使用。設 `disable-model-invocation: true` 的技能仍可執行。
 - `.claude/skills` 內的 `run.sh` 等腳本不會自動執行；模型依技能內文決定是否執行，並照一般權限規則處理。
