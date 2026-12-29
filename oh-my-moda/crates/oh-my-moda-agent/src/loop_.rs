@@ -22,6 +22,7 @@ mod mcp_refresh;
 mod mention_files;
 mod merge_args;
 mod preserved;
+mod plan_gate;
 mod pre_tool_hook;
 mod prompt_answer;
 mod protected_paths;
