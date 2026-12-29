@@ -16,6 +16,7 @@ mod git_reads;
 mod hidden;
 mod limits;
 mod location;
+mod macos;
 mod paths;
 mod ps;
 #[cfg(target_os = "linux")]
@@ -38,6 +39,8 @@ struct Fx {
     changed: bool,
     /// `blockReadsOutsideWorkingDirectories` 生效。
     block_reads: bool,
+    /// 以 macOS 的清單判定。
+    macos: bool,
     /// 目前目錄；`None` 為 `home/work`。
     cwd: Option<PathBuf>,
 }
@@ -54,6 +57,7 @@ impl Fx {
             extra: Vec::new(),
             changed: false,
             block_reads: false,
+            macos: false,
             cwd: None,
         };
         for dir in ["home/work/sub", "home/work/bin", "out", "bin"] {
@@ -113,6 +117,7 @@ impl Fx {
             unclear_rules: has_unclear_read_rule(&self.permissions),
             changed: self.changed,
             block_reads: self.block_reads,
+            macos: self.macos,
         })
     }
 
