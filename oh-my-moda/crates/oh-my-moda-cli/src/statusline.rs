@@ -79,8 +79,8 @@ pub fn snapshot_payload(agent: &Agent, info: &SessionInfo) -> serde_json::Value 
         .unwrap_or(oh_my_moda_config::autocompact_window::ASSUMED_CONTEXT_WINDOW);
     let window_setting = oh_my_moda_agent::compact::auto::window_setting(&agent.settings.context.autocompact);
     let mut snap = payload::Snapshot {
-        compact_window: oh_my_moda_agent::compact::auto::effective_window(window_setting, context_window_size)
-            .map(oh_my_moda_agent::compact::auto::threshold),
+        // 分母為有效視窗，不是觸發門檻（REQ-310 裁決 7）。
+        compact_window: oh_my_moda_agent::compact::auto::effective_window(window_setting, context_window_size),
         model_id,
         output_style: agent.output_styles.selected.clone().unwrap_or_else(|| "default".to_string()),
         context_window_size,
