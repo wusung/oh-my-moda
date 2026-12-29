@@ -5,7 +5,7 @@ use super::*;
 use std::path::PathBuf;
 
 fn settings(domains: &[&str]) -> SandboxSettings {
-    let network = SandboxNetwork { proxy: None, allowed_domains: domains.iter().map(|d| d.to_string()).collect() };
+    let network = SandboxNetwork { proxy: None, allowed_domains: domains.iter().map(|d| d.to_string()).collect(), ..Default::default() };
     SandboxSettings { enabled: true, network, ..Default::default() }
 }
 

@@ -22,6 +22,10 @@ mod bwrap;
 mod mount_check;
 #[cfg(target_os = "linux")]
 mod mounts;
+// SA-336 commit 1：規則與過濾程式尚未接入，commit 2 移除 allow。
+#[cfg(target_os = "linux")]
+#[allow(dead_code)]
+mod net;
 #[cfg(target_os = "linux")]
 mod owner;
 #[cfg(target_os = "linux")]

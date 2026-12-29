@@ -372,7 +372,8 @@ fn merge_candidates(
     let mut file_layers: Vec<FileLayer> = Vec::new(); // 低→高順序
     let guard = project_mode_guard::ProjectModeGuard::new(&candidates);
     let sandbox_locked = sandbox::lock_active(managed, &candidates); // FR-073-09：鎖定時專案層放寬無效
-    let mut trusted = SandboxTrusted::default(); // SA-340：可信任來源的重新開放清單
+    let (strict_allowlist, managed_domains_only) = sandbox::allowlist_flags(managed, &candidates); // SA-336
+    let mut trusted = SandboxTrusted { strict_allowlist, managed_domains_only, ..SandboxTrusted::default() }; // SA-340：可信任來源的重新開放清單
     // candidate_settings_paths 為高→低（其他模組依此取第一個命中層）；合併需低→高。
     for (layer, path) in candidates.into_iter().rev() {
         let file = read_layer_file(&layer, &path);
@@ -400,6 +401,7 @@ fn merge_candidates(
                 if sandbox_locked && guard.is_project_file(&layer, &path) {
                     sandbox::strip_locked_project(&mut obj); // FR-073-09：合併前移除專案層放寬，此時仍知道來源層
                 }
+                sandbox::strip_policy_allowlist(&mut obj, guard.is_project_file(&layer, &path), (strict_allowlist, managed_domains_only)); // SA-336
                 sandbox::strip_project_preset(&mut obj, guard.is_project_file(&layer, &path)); // SA-340
                 obj
             }

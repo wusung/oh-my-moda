@@ -1,0 +1,245 @@
+//! 網路規則（SA-336，FR-073-03）：主機正規化與允許判斷。純函式，不做 IO。
+//!
+//! 判斷順序（先符合者為準）：拒絕清單 → 允許清單 → `strictAllowlist`／`allowManagedDomainsOnly` 拒絕
+//! → bypassPermissions 放行 → 其餘拒絕。名稱解析到回送或未指定位址時，除 localhost 類名稱與 bypassPermissions 外一律拒絕。
+
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::str::FromStr;
+
+use oh_my_moda_config::settings::sandbox::SandboxSettings;
+use oh_my_moda_config::settings::PermissionMode;
+
+/// 每次判斷使用的規則快照（命令啟動時固定）。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Rules {
+    pub allowed: Vec<String>,
+    pub denied: Vec<String>,
+    /// 生效的 `strictAllowlist`（只採用信任層，見 `SandboxTrusted`）。
+    pub strict: bool,
+    /// 生效的 `allowManagedDomainsOnly`。
+    pub managed_only: bool,
+}
+
+impl Rules {
+    pub fn from_settings(settings: &SandboxSettings) -> Self {
+        Self {
+            allowed: settings.network.allowed_domains.clone(),
+            denied: settings.network.denied_domains.clone(),
+            strict: settings.trusted.strict_allowlist,
+            managed_only: settings.trusted.managed_domains_only,
+        }
+    }
+}
+
+/// 正規化後的目標主機。`name` 為小寫、無結尾 `.` 的文字；IP 位址的 `name` 為標準寫法。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Host {
+    pub name: String,
+    /// 目標為 IP 位址（含各種寫法）時的標準位址；名稱時為 `None`。
+    pub ip: Option<IpAddr>,
+}
+
+/// 拒絕原因；每個都對應一個設定鍵（NFR-073-04）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reason {
+    /// 符合 `network.deniedDomains`。
+    Denied,
+    /// 未列入 `network.allowedDomains`（非 bypassPermissions）。
+    NotAllowed,
+    /// `network.strictAllowlist` 為 true，不詢問。
+    Strict,
+    /// `network.allowManagedDomainsOnly` 為 true，只承認 managed 的項目。
+    ManagedOnly,
+    /// 列入允許清單，但名稱解析到回送或未指定位址（非 localhost 類名稱）。
+    LoopbackName,
+}
+
+impl Reason {
+    /// 負責此原因的設定鍵。
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Denied => "sandbox.network.deniedDomains",
+            Self::NotAllowed | Self::LoopbackName => "sandbox.network.allowedDomains",
+            Self::Strict => "sandbox.network.strictAllowlist",
+            Self::ManagedOnly => "sandbox.network.allowManagedDomainsOnly",
+        }
+    }
+
+    /// 給模型與使用者看的原因（不含主機名稱）。
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::Denied => "host is on the deny list",
+            Self::NotAllowed => "host is not on the allow list",
+            Self::Strict => "host is not on the allow list (strictAllowlist)",
+            Self::ManagedOnly => "host is not on the managed allow list (allowManagedDomainsOnly)",
+            Self::LoopbackName => "name resolves to a loopback or unspecified address",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    Allow,
+    Deny(Reason),
+}
+
+/// 主機字串正規化：去掉 `[]`、小寫、去掉結尾 `.`；IP 的各種寫法（`127.1`、`2130706433`、`0x7f000001`、
+/// `[::ffff:127.0.0.1]`）轉成標準位址。空字串回 `None`。
+pub fn normalize_host(raw: &str) -> Option<Host> {
+    let trimmed = raw.trim();
+    let inner = trimmed.strip_prefix('[').and_then(|s| s.strip_suffix(']')).unwrap_or(trimmed);
+    let lower = inner.to_ascii_lowercase();
+    let name = lower.trim_end_matches('.');
+    if name.is_empty() {
+        return None;
+    }
+    match parse_ip(name) {
+        Some(ip) => Some(Host { name: ip.to_string(), ip: Some(ip) }),
+        None => Some(Host { name: name.to_string(), ip: None }),
+    }
+}
+
+/// 標準 IPv6 寫法，或 inet_aton 的 IPv4 寫法（1～4 段，各段為十進位、`0` 開頭的八進位或 `0x` 的十六進位）。
+fn parse_ip(s: &str) -> Option<IpAddr> {
+    if let Ok(v6) = Ipv6Addr::from_str(s) {
+        return Some(match v6.to_ipv4_mapped() {
+            Some(v4) => IpAddr::V4(v4),
+            None => IpAddr::V6(v6),
+        });
+    }
+    if let Ok(v4) = Ipv4Addr::from_str(s) {
+        return Some(IpAddr::V4(v4));
+    }
+    parse_inet_aton(s).map(IpAddr::V4)
+}
+
+fn parse_inet_aton(s: &str) -> Option<Ipv4Addr> {
+    let parts: Vec<&str> = s.split('.').collect();
+    if parts.is_empty() || parts.len() > 4 {
+        return None;
+    }
+    let values = parts.iter().map(|p| parse_aton_part(p)).collect::<Option<Vec<u64>>>()?;
+    // 最後一段填滿剩餘的位元組；前面各段各佔一個位元組。
+    let (last, head) = values.split_last()?;
+    if head.iter().any(|v| *v > 255) {
+        return None;
+    }
+    let bytes_left = 4 - head.len();
+    if *last >= 1u64 << (8 * bytes_left) {
+        return None;
+    }
+    let mut out: u64 = 0;
+    for (i, v) in head.iter().enumerate() {
+        out |= v << (8 * (3 - i));
+    }
+    out |= last;
+    Some(Ipv4Addr::from(out as u32))
+}
+
+fn parse_aton_part(p: &str) -> Option<u64> {
+    if p.is_empty() {
+        return None;
+    }
+    if let Some(hex) = p.strip_prefix("0x") {
+        return if hex.is_empty() { Some(0) } else { u64::from_str_radix(hex, 16).ok() };
+    }
+    if p.len() > 1 && p.starts_with('0') {
+        return u64::from_str_radix(&p[1..], 8).ok();
+    }
+    if p.bytes().all(|b| b.is_ascii_digit()) {
+        return p.parse::<u64>().ok();
+    }
+    None
+}
+
+/// 規則是否符合目標主機與連接埠（FR-073-03 網域寫法）。
+///
+/// - 完整主機名稱只符合該主機；`*.example.com` 只符合子網域，不符合 apex。
+/// - `:port` 可省略，省略時符合所有連接埠；IPv6 寫成 `[::1]`。
+/// - `*` 不在開頭的 `*.` 形式，或其他位置出現的 `*`，不符合任何主機。
+/// - 規則結尾的 `.` 忽略。
+pub fn pattern_matches(pattern: &str, host: &Host, port: u16) -> bool {
+    let Some((host_part, port_part)) = split_port(pattern.trim()) else { return false };
+    if let Some(want) = port_part {
+        if want != port {
+            return false;
+        }
+    }
+    let lower = host_part.to_ascii_lowercase();
+    let lower = lower.trim_end_matches('.');
+    if lower.is_empty() {
+        return false;
+    }
+    if let Some(ip) = parse_ip(lower) {
+        return host.ip == Some(ip);
+    }
+    if let Some(suffix) = lower.strip_prefix("*.") {
+        if suffix.is_empty() || suffix.contains('*') || host.ip.is_some() {
+            return false;
+        }
+        return host.name.len() > suffix.len() + 1 && host.name.ends_with(&format!(".{suffix}"));
+    }
+    if lower.contains('*') {
+        return false;
+    }
+    host.ip.is_none() && host.name == lower
+}
+
+/// 分開主機與可選的連接埠。`[v6]:port`、`host:port` 與沒有連接埠的寫法；連接埠非數字時回 `None`。
+fn split_port(p: &str) -> Option<(&str, Option<u16>)> {
+    if let Some(rest) = p.strip_prefix('[') {
+        let (inner, after) = rest.split_once(']')?;
+        return match after {
+            "" => Some((inner, None)),
+            _ => Some((inner, Some(after.strip_prefix(':')?.parse().ok()?))),
+        };
+    }
+    match p.matches(':').count() {
+        0 => Some((p, None)),
+        1 => {
+            let (h, port) = p.split_once(':')?;
+            Some((h, Some(port.parse().ok()?)))
+        }
+        _ => Some((p, None)), // 未加括號的 IPv6 位址，沒有連接埠
+    }
+}
+
+/// 名稱是否為 localhost 類（`localhost`、`*.localhost`）。
+fn is_localhost_class(name: &str) -> bool {
+    name == "localhost" || name.ends_with(".localhost")
+}
+
+/// 名稱解析到回送或未指定位址，而且名稱本身不是 localhost 類。
+fn resolves_to_local(host: &Host, resolved: &[IpAddr]) -> bool {
+    host.ip.is_none()
+        && !is_localhost_class(&host.name)
+        && resolved.iter().any(|a| a.is_loopback() || a.is_unspecified())
+}
+
+/// 依判斷順序決定一個連線（FR-073-03）。`resolved` 為名稱解析的結果（IP 目標時為空）。
+pub fn decide(rules: &Rules, mode: PermissionMode, host: &Host, port: u16, resolved: &[IpAddr]) -> Verdict {
+    let bypass = mode == PermissionMode::BypassPermissions;
+    if rules.denied.iter().any(|p| pattern_matches(p, host, port)) {
+        return Verdict::Deny(Reason::Denied);
+    }
+    if rules.allowed.iter().any(|p| pattern_matches(p, host, port)) {
+        return if resolves_to_local(host, resolved) && !bypass {
+            Verdict::Deny(Reason::LoopbackName)
+        } else {
+            Verdict::Allow
+        };
+    }
+    if rules.strict {
+        return Verdict::Deny(Reason::Strict);
+    }
+    if rules.managed_only {
+        return Verdict::Deny(Reason::ManagedOnly);
+    }
+    if bypass {
+        return Verdict::Allow;
+    }
+    Verdict::Deny(Reason::NotAllowed)
+}
+
+#[cfg(test)]
+mod tests;
