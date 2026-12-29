@@ -4,10 +4,10 @@
 //! `<value>`：驗證後寫入 settings `autoCompactWindow`，於下一次 compaction 生效。
 //!
 //! 值格式：token 數（`100000`、`500k`）或百分比（`50%`，百分號必填）；
-//! `0` 關閉自動壓縮（之後可用 `/autocompact` 重新開啟）；`auto` 還原預設 50%。
+//! `0` 關閉自動壓縮（之後可用 `/autocompact` 重新開啟）；`auto` 還原預設（整個上下文窗口，REQ-310 FR-310-07）。
 //!
 //! 生效順序：即時指令＞啟動 flag＞環境變數 `CLAUDE_CODE_AUTOCOMPACT_WINDOW` ＞
-//! settings `autoCompactWindow` ＞ 預設 50%。本子命令即為「即時指令」層。
+//! settings `autoCompactWindow` ＞ 預設（整個窗口）。本子命令即為「即時指令」層。
 
 use crate::*;
 use oh_my_moda_agent::Agent;
@@ -19,7 +19,6 @@ use std::path::Path;
 use std::sync::Arc;
 
 /// 預設保留比例（%）。
-const DEFAULT_WINDOW_PCT: u64 = 50;
 /// 參考模型上下文視窗（tokens），僅用於百分比與 token 數的換算顯示；
 /// 實際保留數以當前模型視窗為準（REQ-094 舉例 200K 視窗）。
 const REFERENCE_WINDOW_TOKENS: u64 = 200_000;
@@ -28,7 +27,7 @@ const REFERENCE_WINDOW_TOKENS: u64 = 200_000;
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Window {
     Disabled,   // 0：關閉自動壓縮
-    Default,    // auto：還原預設 50%
+    Default,    // auto：還原預設（整個窗口）
     Percent(u64),
     Tokens(u64),
 }
@@ -98,8 +97,7 @@ fn show_window(path: &Path) -> Result<(), String> {
         }
         Window::Default => {
             println!(
-                "/autocompact — 自動壓縮視窗：50%（約 {} tokens，200K 視窗；{source}）。",
-                DEFAULT_WINDOW_PCT * REFERENCE_WINDOW_TOKENS / 100
+                "/autocompact — 自動壓縮視窗：auto（整個上下文窗口；{source}）。"
             );
         }
         Window::Percent(p) => {
@@ -143,7 +141,7 @@ fn effective_window(path: &Path) -> Result<(Window, &'static str), String> {
             }
         }
     }
-    Ok((Window::Default, "預設 50%"))
+    Ok((Window::Default, "預設（整個窗口）"))
 }
 
 /// 設定視窗並寫回 settings 檔（即時指令：寫入即對下一次 compaction 生效，
@@ -155,7 +153,7 @@ fn set_window(path: &Path, value: &str) -> Result<(), String> {
         Window::Default => {
             root.remove("autoCompactWindow");
             println!(
-                "自動壓縮視窗：已還原預設 50%（已移除 autoCompactWindow，新 session 以預設值生效）。"
+                "自動壓縮視窗：已還原預設（整個上下文窗口；已移除 autoCompactWindow，新 session 以預設值生效）。"
             );
         }
         Window::Disabled => {

@@ -321,13 +321,14 @@ fn c3_exceeds_200k_looks_at_one_reply() {
     assert_eq!(seen, [false, false, false, false, true]);
 }
 
-/// 自動壓縮後請求失敗：沒有對應壓縮後內容的用量；下一次回應後恢復。
+/// REQ-310 批次 2a：自動壓縮（摘要）後的下一個回合，狀態列以壓縮後的主請求回應計算；
+/// 摘要請求的用量（此處為 0）不作為回應用量。
 #[test]
-fn c3_no_usage_between_compaction_and_the_next_reply() {
-    let env = Env::new(true, vec![say(usage(90_000, 0, 0, 20)), None, say(usage(3000, 0, 0, 9))]);
+fn c3_compaction_summary_does_not_replace_the_last_reply() {
+    let summary = Some(Reply { content: json!({"type": "text", "text": "<summary>S</summary>"}), stop: "end_turn", usage: Some(usage(0, 0, 0, 0)) });
+    let env = Env::new(true, vec![say(usage(90_000, 0, 0, 20)), summary, say(usage(3000, 0, 0, 9))]);
     let (mut session, _) = env.start(&["--autocompact", "5"]);
     assert_totals(&session.turn("a prompt long enough to reach the window"), 90_000, 20);
-    assert_no_usage(&session.turn("refused"));
     assert_totals(&session.turn("again"), 3000, 9);
 }
 

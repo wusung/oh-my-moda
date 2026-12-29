@@ -8,7 +8,7 @@ pub struct ContextSettings {
     pub autocompact: String,
     /// Auto-compact window: how many tokens to retain after compaction.
     /// Token count (`100000`, `500k`) or context percentage (`50%`, percent sign required);
-    /// `0` disables auto-compaction. `None` = unset (effective default 50%, REQ-094).
+    /// `0` disables auto-compaction. `None` = unset (effective default `auto`: the whole context window, REQ-310 FR-310-07).
     #[serde(default)]
     #[serde(rename = "autoCompactWindow")]
     #[serde(skip_serializing_if = "Option::is_none")]

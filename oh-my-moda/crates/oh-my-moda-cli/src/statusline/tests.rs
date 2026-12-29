@@ -283,3 +283,30 @@ fn exec_runs_in_the_execution_unit_directory() {
     }));
     assert_eq!(out, ExecOutcome::Output(format!("{}\n", want.display())));
 }
+
+/// REQ-310 裁決 7：狀態列分母是有效視窗，不是自動壓縮的觸發門檻。
+/// 窗口 200,000、用量 100,000：`auto`（整個窗口）→ 50%；`50%`（有效視窗 100,000）→ 100%。
+#[test]
+fn used_percentage_uses_effective_window_not_threshold() {
+    use oh_my_moda_agent::compact::auto::{effective_window, window_setting};
+    let reply = HistoryEntry::Assistant {
+        text: "ok".into(),
+        usage: Some(Usage { input_tokens: 100_000, ..Default::default() }),
+        tool_calls: Vec::new(),
+        thinking: Vec::new(),
+    };
+    let pct_for = |setting: &str| {
+        let window = 200_000;
+        let mut snap = Snapshot {
+            model_id: "moda".into(),
+            output_style: "default".into(),
+            context_window_size: window,
+            compact_window: effective_window(window_setting(setting), window),
+            ..Default::default()
+        };
+        snap.count_history(&[HistoryEntry::User { text: "x".into() }, reply.clone()]);
+        build_payload(&info(), &snap, &ModelPricing::default())["context_window"]["used_percentage"].as_u64().unwrap()
+    };
+    assert_eq!(pct_for(""), 50, "auto：分母為整個窗口");
+    assert_eq!(pct_for("50%"), 100, "50%：分母為有效視窗 100,000");
+}
