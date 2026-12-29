@@ -15,6 +15,8 @@ pub mod memory;
 pub mod paste;
 pub mod proc_privacy;
 pub mod remote_client_addr;
+pub mod remote_conversations;
+pub mod remote_retry;
 pub mod render;
 pub mod restore_input;
 pub mod session;

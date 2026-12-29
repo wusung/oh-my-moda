@@ -340,7 +340,7 @@ pub(crate) async fn async_main(mut args: Args) {
             eprintln!("Remote control client error: {:#}", e);
             std::process::exit(1);
         }
-        return;
+        std::process::exit(0); // 標準輸入的讀取可能還沒結束，不能等它（SA-395）
     }
     // REQ-052 / FR-052-01..04: resolve the MCP allow-list once per invocation.
     // Fatal on an unreadable/invalid --mcp-config (explicit error, non-zero exit).

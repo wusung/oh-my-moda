@@ -34,6 +34,15 @@ async fn content_equal_to_end_marks_is_escaped() {
     assert_eq!(frames(&wire).await, expected);
 }
 
+/// 接管通知不會與內容行混淆。
+#[tokio::test]
+async fn takeover_notice_is_not_content() {
+    let mut wire = Vec::new();
+    write_text(&mut wire, "\u{4}taken-over").await.unwrap();
+    write_taken_over(&mut wire).await.unwrap();
+    assert_eq!(frames(&wire).await, [text("\u{4}taken-over"), Frame::TakenOver, Frame::Disconnected]);
+}
+
 #[tokio::test]
 async fn truncated_reply_has_no_end() {
     assert_eq!(frames(b"partial").await, [text("partial"), Frame::Disconnected]);
