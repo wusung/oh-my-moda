@@ -2142,13 +2142,28 @@ ommd --run --print "列出目前目錄的檔案"
 
 ### --json-schema 旗標（對應 SA-076）
 
-`--json-schema` 啟用 JSON Schema 驗證，對輸入或輸出內容依預先定義的 schema 進行結構驗證。
+> 以下是 v0.12.0 起的行為（尚未出版）。v0.11.0 以前，值是檔案路徑，而且會拿 schema 檢查提示文字，提示不是相符的內容就以 exit 1 結束。
 
-（對應 SA-076）
+`ommd -p --json-schema '<schema>'` 要求模型交出符合 JSON Schema 的結果，行為與 Claude Code 相同。值是 JSON 字串，只在 `-p` 有作用。
+
+```bash
+ommd -p "列出三種水果" --output-format json \
+  --json-schema '{"type":"object","properties":{"fruits":{"type":"array","items":{"type":"string"}}},"required":["fruits"]}'
+```
+
+- 模型以 `StructuredOutput` 工具交出結果。`--tools` 與代理的工具清單不影響這個工具，執行時不詢問權限。
+- `--output-format json`、`stream-json`：結果放在 `structured_output`；`result` 是同一份結果的 JSON 字串。`text`：stdout 印出這個 JSON 字串。
+- 結果不符 schema 時，錯誤會回給模型重試。累計 5 次不符就以 exit 1 結束，`subtype` 為 `error_max_structured_output_retries`。
+- 模型沒有交出結果時，ommd 會再提醒一次。仍然沒有時以 exit 0 結束，`structured_output` 為 `null`，`result` 是模型的文字；腳本請檢查 `structured_output`。
+- schema 不是合法 JSON、不是物件，或不是合法的 JSON Schema 時，不送出請求，以 exit 1 結束。
+- 提示文字不再以 schema 檢查。
+- 檔案路徑的寫法在這一版仍可用，但會印出棄用警告，下一個 minor 版本移除。請改用 `--json-schema "$(cat schema.json)"`。
+
+（對應 SA-076、SA-310）
 
 ### --json-schema 不抓取遠端 $ref（D-045）
 
-`--json-schema <PATH>` 只解析本機的 `$ref`，不會為了 schema 連網：
+`--json-schema` 只解析本機的 `$ref`，不會為了 schema 連網：
 
 - 支援：同檔內參照（`#/$defs/...`、`#/definitions/...`）與本機檔案 `file://...`。
 - 拒絕：`http://`、`https://` 等遠端 `$ref`。ommd 不發出任何連線，以 exit 1 結束，stderr 為 `Error: --json-schema: remote $ref not allowed: <url>`。
@@ -2157,7 +2172,7 @@ ommd --run --print "列出目前目錄的檔案"
 ```bash
 curl -o /tmp/addr.json https://example.com/schemas/address.json
 # schema.json 內改寫為 {"$ref": "file:///tmp/addr.json"}
-ommd -p "..." --json-schema schema.json
+ommd -p "..." --json-schema "$(cat schema.json)"
 ```
 
 （對應 D-045）

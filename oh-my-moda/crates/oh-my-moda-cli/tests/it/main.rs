@@ -238,6 +238,7 @@ mod instance;
 mod interactive_eof;
 #[path = "../../../oh-my-moda-config/tests/it/isolated.rs"]
 mod isolated;
+mod json_schema_output;
 mod json_schema_remote_ref;
 mod memory;
 mod name_validation;

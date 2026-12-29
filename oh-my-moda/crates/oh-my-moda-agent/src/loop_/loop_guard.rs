@@ -1,6 +1,7 @@
 //! 回合上限、no-progress 偵測與進度摘要（D-005、REQ-196）。
 
 use super::max_turns::{self, LimitSource};
+use crate::tool::structured_output::{MAX_ATTEMPTS, STRUCTURED_OUTPUT_TOOL_NAME};
 use serde_json::Value;
 
 /// D-005: default number of consecutive identical tool calls that triggers
@@ -77,7 +78,9 @@ impl LoopGuard {
             self.last_signature = Some(signature);
             self.consecutive = 1;
         }
-        (self.consecutive >= self.no_progress_limit).then_some(self.consecutive)
+        // `StructuredOutput` 自己計算失敗次數，第 5 次就結束；相同的錯誤參數不得先被這裡中止（SA-310）。
+        let limit = if name == STRUCTURED_OUTPUT_TOOL_NAME { self.no_progress_limit.max(MAX_ATTEMPTS + 1) } else { self.no_progress_limit };
+        (self.consecutive >= limit).then_some(self.consecutive)
     }
     /// Record the outcome of a tool call for the progress summary.
     pub(super) fn record(&mut self, name: &str, args: &Value, outcome: &str) {
