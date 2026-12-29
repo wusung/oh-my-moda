@@ -4702,7 +4702,9 @@ ommd -p "執行 printenv OMMD_SESSION_ID"   # 輸出目前會話的 UUID
 |---|---|
 | `default`、`acceptEdits`（含 `accept`） | 詢問；`-p` 沒有核准途徑，因此拒絕 |
 | `dontAsk` | 拒絕 |
-| `plan`、`auto`、`bypassPermissions` | 尚未套用，結果與之前相同 |
+| `plan` | v0.12.0 起詢問；`-p` 沒有核准途徑，因此拒絕 |
+| `auto` | 尚未套用，結果與之前相同 |
+| `bypassPermissions` | v0.12.0 起寫入受保護路徑照常執行；刪除關鍵路徑詢問，`-p` 拒絕 |
 
 `-p` 可用 `--permission-prompt-tool` 指定由誰核准。已棄用的 `--permission-prompts auto` 會自動核准所有詢問，包括這裡的詢問。
 
@@ -4761,7 +4763,7 @@ Bash 會檢查 `mkdir`、`touch`、`rm`、`rmdir`、`cp`、`mv`、`ln`、`sed -i
 
 `sh`、`zsh`、`dash`、`ksh` 的腳本以 bash 與 dash 兩種語法解讀，任一種會碰到就算。`sh -c "$CMD"` 看不到內容，依一般規則處理。這項檢查用來避免誤刪，不是安全邊界；看不出來的寫法見下方「已知限制」。
 
-`plan`、`auto`、`bypassPermissions` 尚未套用這項檢查（見上表）。**`bypassPermissions` 模式下，`sh -c` 內的刪除仍會執行，包括 `sh -c 'rm -rf ~'`**；系統破壞指令的預設拒絕（SA-254）只看最外層的命令，也不會擋下。
+`plan`、`auto`、`bypassPermissions` 關鍵路徑檢查：`plan` v0.12.0 起套用此檢查並詢問，`-p` 拒絕；`bypassPermissions` v0.12.0 起寫入受保護路徑照常執行、刪除關鍵路徑詢問，`-p` 拒絕（v0.11.0 以前會直接執行）；`auto` 由 D-133 更新，與此處無關。
 
 `Read(路徑)`、`Edit(路徑)` 的 `deny`、`ask` 規則也套用到 `-c` 腳本內的檔案，見「Bash 指令（SA-323、D-223）」。
 
