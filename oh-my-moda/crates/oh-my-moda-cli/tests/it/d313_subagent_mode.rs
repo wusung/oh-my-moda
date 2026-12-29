@@ -79,12 +79,14 @@ fn d313_subagent_refused_in_plan_switched_mid_session() {
         vec![agent_call(), tool("write", json!({"path": target.to_str().unwrap(), "content": "x"})), say("sub-done"), say(DONE)],
     );
     tui.send("go\r");
-    std::thread::sleep(std::time::Duration::from_secs(25)); // 診斷用
-    let raw = tui.raw();
-    let tail: String = raw.chars().rev().take(1500).collect::<Vec<_>>().into_iter().rev().collect();
-    assert_eq!(format!("{tail:?}"), "", "DIAG");
+    // plan 模式下 Write 先經權限閘門詢問；核准後才由 plan 短路擋下（loop_/streaming.rs）。
+    let prompt = tui.prompt();
+    assert!(prompt.0.iter().any(|l| l.contains("d313-c.txt")), "詢問應指向子代理的 Write：{:?}", prompt.0);
+    tui.wait_for("Plan mode: write operations require approval");
+    assert!(!target.exists(), "回答前不應寫入");
+    tui.send("y\r"); // 核准：plan 模式仍不得寫入
     tui.wait_for(DONE);
-    assert!(!target.exists(), "plan 模式下子代理不應寫入");
+    assert!(!target.exists(), "plan 模式下子代理即使核准也不應寫入");
     // 第 3 個請求＝子代理送回 Write 的結果（第 1 個主會話、第 2 個子代理）。
     let result = tool_result(&stub.request(3));
     assert!(result.contains("not executed: plan mode"), "子代理的工具結果應為 plan 模式的拒絕：{result}");
@@ -112,7 +114,7 @@ fn d313_subagent_has_no_plan_mode_tools_while_main_has_them() {
 fn d313_subagent_slash_prompt_does_not_change_parent_mode() {
     let sb = Sandbox::new();
     let target = sb.path("proj/d313-h.txt");
-    let (mut tui, _stub) = session(
+    let (mut tui, stub) = session(
         &sb,
         None,
         vec![
@@ -124,6 +126,62 @@ fn d313_subagent_slash_prompt_does_not_change_parent_mode() {
     );
     tui.send("go\r");
     tui.wait_for(DONE);
+    // 子代理確實收到該提示（第 2 個請求）。
+    assert!(stub.request(2).to_string().contains("/permission-mode manual"), "子代理應收到斜線提示");
     assert!(!tui.raw().contains("Permission required for"), "父會話不應因子代理的提示改為 manual");
     assert!(target.exists(), "父會話的 Write 應照常寫入");
+}
+
+/// 與 `session` 相同，但以 `extra` 追加命令列參數（例：`--tools`）。
+fn session_with(sb: &Sandbox, extra: &[&str], replies: Vec<Value>) -> (Tui, std::sync::Arc<Stub>) {
+    let stub = sb.serve(replies);
+    let mut args = vec!["--interactive", "--permission-mode", "bypassPermissions"];
+    args.extend_from_slice(extra);
+    let mut tui = Tui::spawn(sb.ommd(&args));
+    tui.wait_for("❯ ");
+    (tui, stub)
+}
+
+/// (f) 巢狀子代理（子代理再開子代理）沿用父會話當下的模式：會話以 bypass 啟動、切到 manual，第 2 層的 Write 必須詢問。
+#[test]
+fn d313_nested_subagent_follows_switched_mode() {
+    let sb = Sandbox::new();
+    let target = sb.path("proj/d313-f.txt");
+    let (mut tui, stub) = session(
+        &sb,
+        Some("/permission-mode manual"),
+        vec![
+            agent_call(),
+            agent_call(),
+            tool("write", json!({"path": target.to_str().unwrap(), "content": "x"})),
+            say("nested-done"),
+            say("sub-done"),
+            say(DONE),
+        ],
+    );
+    tui.send("go\r");
+    let prompt = tui.prompt();
+    assert!(prompt.0.iter().any(|l| l.contains("d313-f.txt")), "詢問應指向第 2 層子代理的 Write：{:?}", prompt.0);
+    stub.request(3);
+    assert!(!target.exists(), "回答前不應寫入");
+    tui.send("\x04"); // 拒絕
+    tui.wait_for(DONE);
+    assert!(!target.exists(), "拒絕後不應寫入");
+}
+
+/// (g) 類型 `tools` 明列 EnterPlanMode／ExitPlanMode（以 `--tools` 指定）：子代理仍不得持有；主會話仍持有。
+#[test]
+fn d313_subagent_drops_plan_mode_tools_even_when_listed() {
+    let sb = Sandbox::new();
+    let (mut tui, stub) = session_with(
+        &sb,
+        &["--tools", "Agent", "write", "EnterPlanMode", "ExitPlanMode"],
+        vec![agent_call(), say("sub-done"), say(DONE)],
+    );
+    tui.send("go\r");
+    tui.wait_for(DONE);
+    let main = tool_names(&stub.request(1));
+    let sub = tool_names(&stub.request(2));
+    assert!(main.iter().any(|n| n == "EnterPlanMode") && main.iter().any(|n| n == "ExitPlanMode"), "對照：主會話應有計畫模式工具：{main:?}");
+    assert!(!sub.iter().any(|n| n == "EnterPlanMode" || n == "ExitPlanMode"), "明列時子代理仍不應有計畫模式工具：{sub:?}");
 }
