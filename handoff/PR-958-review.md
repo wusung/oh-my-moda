@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-958-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 1d946734b1788bf08f1b16ba2b18f1202b657938
+**Review：** PASS
+
+判定摘要：SA-336（PR #958，head 1d946734b）的實作覆蓋合併單宣告的全部內容：bwrap `--unshare-net` 獨立網路命名空間、沙箱內啟動程式以 `SCM_RIGHTS` 傳回 listener 並關閉 C 以外所有 fd（`close_range`，核心不支援則 `/proc/self/fd` 逐一關閉）、手寫 BPF socket 過濾（`AF_UNIX`/`AF_VSOCK`、`io_uring`、x32、i386 `socketcall` 回 `EPERM`，未知架構 fail closed）、`CONNECT` 與 absolute-form proxy（一連線一請求、僅 LDH 名稱、長度 ≤ 253、標頭控制字元 400、回送位址 `::ffff:` 先 canonical、上游 `Proxy-Authorization` 帳密不進錯誤/除錯訊息）、判斷順序 `deniedDomains → allowedDomains → strictAllowlist/allowManagedDomainsOnly → bypassPermissions 放行 → 其餘拒絕`、被擋連線的工具結果說明（去重、最多 5 筆、依原因給建議）、移除命令文字網路檢查與 `socat` 檢查、`ommd sandbox` 顯示新的網路設定、文件與 `docs/notes/swe/SA-336.md` 筆記。所有受影響的呼叫點（`shell_command`、`bash_deny_reason`）已改調；`deny_reason` 與 cli 舊的 `is_domain_allowed` 無懸掛呼叫；無衝突標記、無巢狀重複目錄、無備份/暫存檔、無 scripts／hooks／.claude／.github／AGENTS.md 異動、無資源類／策略面路徑。CI（合併後 HEAD `41f79cb16`）：sa336_ 13、sa093_ 25、sa353_ 18、sandbox 109、agent --lib sandbox 190、placeholder 11、d141_ 10、d196_ 49、d226_ 28、d187_ 26、d235_ 28、d256_ 30、d258_ 20、sa191_ 11、sa317_ 12、sa340_ 29、config --lib sandbox 42，SKIPPED 皆為 0。
+
+**備註：**
+- `shell_command` 現在同時需要 `SETTINGS` 與 `MODE` 任務區；`MODE` 由 `sandbox::scope`（block_gate）設定，現有呼叫鏈皆在 scope 內。若日後有直接呼叫 `shell_command` 且不在 scope 內的新路徑，沙箱會被靜默跳過而非回錯，建議新呼叫點改走 scope。
+- cli 的 `status_never_shows_proxy_password` 與 proxy 解析測試未加 `#[cfg(target_os = "linux")]`；`describe_proxy` 在非 Linux 回傳預設字串，該測試在非 Linux CI 會失敗，建議補上與 `host_listed_matches_and_wildcard` 相同的 cfg。
+- `docs/notes/swe/SA-336.md` 記載 NFR-073-01（每命令額外時間中位數 ≤ 20 ms）尚未量測，由 lead 以 PR CI 執行檔量測後移除「暫緩合併」條目，不影響本單 PASS。

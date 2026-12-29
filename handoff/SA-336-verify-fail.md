@@ -18,3 +18,10 @@
 - 在 GitHub 跑 config `--lib sandbox`、config `--lib layer_merge`、cli `sa336_`、cli `sa317_`，附 run 編號與通過數（0 項或 SKIPPED 不算）。
 - 之後執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-336`。不用等 lead 審查合併 commit，lead 會在 PR 上核對。
 - 重開後確認 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-336-merge-platform.md` 仍有 `**暫緩合併：**` 行；不要移除，由 lead 實測後處理。
+
+### lead 審查：cb213851d、cd7ad427e（2026-12-29）
+
+**通過，可以更新 PR #958。** 合併 commit 與自動合併結果相同，沒有夾帶改動；`strip_project_sandbox` 的順序與條件和原本一致；`unsupported.rs::prepare` 已補第 4 個參數。lead 重跑 module_lint OK 1242，與目前 main 沒有衝突。GitHub 結果：`sa336_` 13 passed、1 ignored（run 52436554507），`layer_merge` 82 passed（52436401918），`sandbox` 42 passed（52436229124）。
+
+- 用 `task_pr.py open SA-336` 更新 PR。PR 紀錄中的 `**暫緩合併：**` 那一行**保留**，由 lead 用新的 CI 執行檔實測後移除。
+- 開 PR 前結束自己的背景工作。
