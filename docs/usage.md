@@ -3332,7 +3332,7 @@ echo "/code-review main...HEAD" | ommd -p --output-format json
 - 內建風格：`Default`、`Proactive`、`Concise`、`Explanatory`、`Learning`；另讀 `~/.claude/output-styles/`、`./.claude/output-styles/`、managed 政策目錄與 plugin 的 `output-styles/` 中的自訂風格。
 - `/output-style`（無參數）：列出可用風格，目前使用中的以 `*` 標示。
 - `/output-style <風格>`：名稱不分大小寫，寫入 `.claude/settings.local.json` 的 `outputStyle`（保留檔內其他欄位）。
-- 已知限制：互動模式的 `/output-style` 會寫入設定檔，但目前會話不套用，重新啟動後才生效（D-159）。
+- v0.12.0 起，互動模式切換後，下一則訊息就套用新風格。v0.11.0 以前只寫入設定檔，重新啟動後才生效。
 - 未知風格回 `Unknown output style: <名稱>. Run /output-style to list available styles.`。
 - `-p` 模式下提示內容（去頭尾空白）若是 `/output-style [風格]`，直接在本機處理、不送模型：成功 exit 0，未知風格或寫檔失敗 exit 1（錯誤寫 stderr）。
 
@@ -4437,7 +4437,11 @@ ommd --permission-mode bypassPermissions -p "..."
 - settings 用 Claude Code 的鍵名 `permissions.defaultMode`；舊的 `permissions.mode` 仍可用，兩者並存時以 `defaultMode` 為準。
 - 寫回設定時一律輸出 camelCase（例：`default`、`acceptEdits`）。
 - 不合法的值會報錯並列出合法值：`invalid permission mode "<值>": expected one of 'default', 'acceptEdits', 'plan', 'bypassPermissions', 'dontAsk', 'auto'`。
-- 尚未對齊：互動模式的 `/permission-mode` 斜線命令仍只接受 manual／plan／accept／auto。v0.8.0-rc.18 以前（含）切換後沒有作用，見「計畫模式（SA-203）」的安全提醒（D-160）。
+- v0.12.0 起，互動模式的 `/permission-mode <模式>` 接受 `default`（同 `manual`）、`acceptEdits`、`plan`、`auto`，以及 ommd 專有的 `accept`，不分大小寫。v0.11.0 以前只接受 manual／plan／accept／auto。
+  - `bypassPermissions` 與 `dontAsk` 不能在會話中切換，請在啟動時以 `--permission-mode` 指定。
+  - 設定停用 auto 模式（`disableAutoMode`）時，不能切換到 `auto`，訊息會說明是哪個設定檔停用的。
+  - 不能切換時，目前的模式不變。
+- v0.8.0-rc.18 以前（含），`/permission-mode` 切換後沒有作用，見「計畫模式（SA-203）」的安全提醒（D-160）。
 - `bypassPermissions` 與 `auto` 寫在專案層設定檔不會生效，見下節（D-117）。
 
 （對應 D-058）

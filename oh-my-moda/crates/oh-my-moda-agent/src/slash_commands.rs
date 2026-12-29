@@ -312,10 +312,7 @@ impl SkillManager {
             Ok(name) => name,
             Err(msg) => return Ok(Some(msg)),
         };
-        let mut settings = (*agent.settings).clone();
-        settings.output_style = Some(name.clone());
-        agent.settings = Arc::new(settings);
-        agent.output_styles.set_selected(Some(name.clone()));
+        agent.set_output_style(Some(name.clone()));
         if let Err(e) = output_style::write_output_style_local_settings(&name) {
             eprintln!("warning: failed to persist output style to .claude/settings.local.json: {e}");
         }
@@ -724,20 +721,12 @@ impl SlashCommandHandler {
         }
 
         // Delegate to the temporary agent's handle_slash_command method.
+        let style = temp_agent.settings.output_style.clone();
         let result = temp_agent.handle_slash_command(input).await?;
-        // D-159：把 /output-style 對目前會話的風格選擇寫回主會話（只寫 output_style 與
-        // output_styles.selected，不覆蓋整份 settings，因為會話設定可能在指令期間已改變）。
-        // 取 lock 僅在讀取 temp_agent 與寫回主會話時持有，不跨 await。
-        let new_style = temp_agent.settings.output_style.clone();
-        let new_selected = temp_agent.output_styles.selected().map(|s| s.name.clone());
-        if new_style.is_some() || new_selected.is_some() {
+        // D-159：`/output-style` 改的是暫存 agent，選定的風格要寫回主會話；鎖不跨 await。
+        if temp_agent.settings.output_style != style {
             let mut live = agent_clone.lock().expect("Failed to lock agent");
-            if let Some(s) = &new_style {
-                Arc::make_mut(&mut live.settings).output_style = Some(s.clone());
-            }
-            if let Some(name) = &new_selected {
-                live.output_styles.set_selected(Some(name.clone()));
-            }
+            live.set_output_style(temp_agent.settings.output_style.clone());
         }
         match result {
             Some(r) => Ok(r),
