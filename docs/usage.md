@@ -1436,7 +1436,7 @@ Linux 與 WSL2 上，啟用後模型執行的 Bash 命令（含子代理的）�
 - `filesystem.denyWrite`：優先於所有可寫範圍。路徑還不存在時，命令也不能建立它。
 - `filesystem.denyRead`：命令看到的是空目錄，或無法讀取的檔案；優先於 `allowWrite`。工作目錄與 `$TMPDIR` 本身例外，即使上層列入 `denyRead` 仍可使用。命令文字直接寫出該路徑時，執行前就會拒絕，`enabled` 為 `false` 時也一樣。
 - 路徑可用絕對路徑、`~/` 或相對於工作目錄的寫法，不支援萬用字元。
-- 以下設定檔不開放命令寫入，但仍有已知限制，請不要當成保證：各層的 ommd 設定檔、`.mcp.json`、`~/.ommd.json` 與資料夾信任清單；以及可寫目錄內已存在的 `.git/config`、`.git/hooks`、`.claude/commands`、`.claude/agents`、`.claude/skills`、`.vscode`、`.idea`、`.bashrc` 等。因此沙箱內的 `git config`（寫入 repo 設定）會失敗。
+- 以下設定檔不開放命令寫入，但仍有已知限制，請不要當成保證：各層的 ommd 設定檔、`.mcp.json`、`~/.ommd.json` 與資料夾信任清單；以及可寫目錄內已存在的 `.claude/commands`、`.claude/agents`、`.claude/skills`、`.vscode`、`.idea`、`.bashrc` 等；`.git` 內的受保護位置見下方「Git 目錄」（v0.12.0 起不論是否存在都保護，並涵蓋 `commondir`、`modules/`、`worktrees/` 等）。因此沙箱內的 `git config`（寫入 repo 設定）會失敗。
 - 上述設定檔、`denyRead`／`denyWrite` 的路徑，或可寫目錄若經由符號連結指定，命令不能永久改變這些連結：
   - 命令結束後會還原連結，並在結果中說明。命令換上的檔案或目錄移到 `~/.local/state/ommd/sandbox/replaced/`，位置會印在 stderr，不會自動刪除；無法移到該處時，就地改名為 `<名稱>.sandbox-<uuid>`。
   - 連結被換掉的期間，其他 ommd 工作階段仍使用原本的目標。ommd 異常結束時，由下一個 ommd 還原。
@@ -1505,12 +1505,26 @@ ommd 啟動時會實際試跑一次 `bwrap`：
 
 試跑成功、之後個別命令才無法建立沙箱時，該命令會失敗，不會改在沙箱外執行。
 
+**Git 目錄（v0.12.0 起）**
+
+沙箱內可以提交與操作分支，但不能改動會讓 git 執行其他程式的設定。
+
+- 可用（工作目錄是 repo 或 linked worktree 的根目錄時）：`git add`、`git commit`、`git branch`、`git checkout -b`、`git tag`、`git stash`、`git gc`、`git status`。
+- 因此失敗：`git config`、`git remote add`、`git branch -m`、`git worktree add`，以及子模組內的 `git config`、首次 `git submodule update --init`。錯誤訊息會指出該位置，並說明要在沙箱外執行。
+- 受保護的位置（沙箱內唯讀，`allowWrite` 不會開放）：`.git` 內的 `config`、`config.worktree`、`commondir`、`gitdir`、`hooks`、`worktrees/`、`modules/`，以及 `objects/info/alternates`；子模組工作目錄的 `.git` 檔。`hooks`、`worktrees`、`modules` 不存在時也受保護。
+- 從子目錄啟動（工作目錄不是 repo 或 worktree 的根目錄）時，`.git` 整個唯讀，`git commit` 失敗，錯誤訊息會指出 `.git` 路徑。請從根目錄啟動，或把該路徑加入 `sandbox.filesystem.allowWrite`。
+- 以 `sandbox.filesystem.denyWrite` 列入 `.git`，整個 `.git` 唯讀，`git commit` 隨之失敗。這個設定有效的原因：命令要改寫的 `.git/index` 與新建巢狀 repo 的索引都位於 `.git` 之下，列入後這些寫入都被拒絕。
+- **兩條擋不住的途徑**（沙箱外執行時仍會生效）：
+  - 命令可以改寫 `rebase-merge/git-rebase-todo`，之後在沙箱外執行 `git rebase --continue` 會執行其中的命令。前者擋下會使 rebase 無法使用，因此不以唯讀位置防止。
+  - 命令可以建立新的巢狀 repo 並加入索引，之後在沙箱外執行 `git status` 會執行該 repo 設定的程式。無法以唯讀位置防止；不信任的內容請以 `denyWrite` 列入 `.git`。
+- **效能**：每個命令都要確認巢狀 repo 的保護位置。巢狀 repo 愈多，每個命令愈慢（實測見 SA-353 筆記）。第一個命令會掃描整個工作目錄，目錄很大時可能要數十秒；建議在專案目錄啟動，不要在 home 或 `~/Workspace` 這類大目錄啟動。
+
 **與未啟用沙箱時的差異**
 
 - 命令結束時，留在背景的行程（`nohup … &`、`setsid`）會一併結束。
 - 看不到也不能終止沙箱外的行程。
-- 在 git worktree 中，主 repo 的 `.git` 位於工作目錄外，`git commit` 等寫入會失敗；需要時請把主 repo 的 `.git` 加入 `allowWrite`，但這也會開放其中內部檔案的寫入。
-- 每個命令要多花時間建立沙箱，實測約 15～60 毫秒，機器忙碌時更久。
+- v0.11.x 的限制：在 git worktree 中，主 repo 的 `.git` 位於工作目錄外，`git commit` 等寫入會失敗；加入 `allowWrite` 會開放其中內部檔案的寫入。v0.12.0 起 linked worktree 的 `commit` 可用，見下方「Git 目錄」。
+- 每個命令要多花時間建立沙箱，實測約 15～60 毫秒，機器忙碌時更久。巢狀 repo 愈多，每個命令愈慢，見「Git 目錄」的效能說明。
 
 以下不在沙箱內執行：hooks、`statusLine`、skill 內嵌的命令、MCP 伺服器、plugin 安裝、互動模式的 `/run`，以及 Read、Write、Edit 等工具。
 
@@ -1527,7 +1541,7 @@ ommd 啟動時會實際試跑一次 `bwrap`：
 - 專案設定檔也能設定 `excludedCommands`、`enabled: false` 等鍵來放寬沙箱。開啟不信任的專案前，請先檢查它的設定檔。
 - `allowUnsandboxedCommands` 目前沒有作用：會載入並顯示在 `ommd sandbox`，但不影響命令執行。被沙箱擋下的命令不會改在沙箱外重試。
 - 憑證遮罩（`certificateMasking`）尚未實作，不會保護憑證內容。
-- 沙箱內的命令仍可能改寫 `.git` 內的部分檔案，之後在沙箱外執行 git 時，可能執行其中指定的程式。處理不信任的內容時，請把 `.git` 加入 `filesystem.denyWrite`；加入後，沙箱內無法提交。
+- 沙箱內的命令仍可能改寫 `rebase-merge/git-rebase-todo`，或建立新的巢狀 repo 並加入索引；之後在沙箱外執行 git 時，可能執行其中指定的程式。兩者擋不住，處理不信任的內容時，請見「Git 目錄」的防範說明。
 - 沙箱未啟用時，ommd 不會還原命令換掉的符號連結，也不處理這對下一個工作階段的影響，例如載入的設定檔或附加目錄的實際位置可能改變（D-226）。
 - `allowWrite` 或 `permissions.additionalDirectories` 只要有一個路徑讀不到，沙箱內的命令就全部拒絕執行；Claude Code 只是不開放該路徑。請從設定移除讀不到的路徑，或恢復它的權限後重新啟動 ommd（D-237）。
 - `allowWrite` 與附加目錄會跟隨啟動時的符號連結，連結若已被換掉，可寫範圍可能落在預期以外的位置。請填寫實際路徑，不要使用途中有符號連結的路徑（D-237）。
