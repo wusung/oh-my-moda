@@ -35,7 +35,7 @@ pub(super) async fn read_capped(resp: &mut reqwest::Response, cap: usize, idle: 
 }
 
 /// 一個 JSON 值可能是單一訊息或批次（陣列）；展開成逐則處理。
-fn frames(value: Value) -> Vec<Value> {
+pub(super) fn frames(value: Value) -> Vec<Value> {
     match value {
         Value::Array(items) => items,
         single => vec![single],

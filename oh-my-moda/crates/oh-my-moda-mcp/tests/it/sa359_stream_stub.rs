@@ -81,6 +81,11 @@ impl StreamStub {
     pub fn count_get(&self) -> usize {
         self.seen().iter().filter(|r| r.method == "GET").count()
     }
+
+    /// 所有 GET 請求的時間點。
+    pub fn get_instants(&self) -> Vec<Instant> {
+        self.seen().iter().filter(|r| r.method == "GET").map(|r| r.instant).collect()
+    }
 }
 
 fn read_request(stream: &TcpStream) -> Option<StreamReq> {

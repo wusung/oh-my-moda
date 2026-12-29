@@ -5,6 +5,7 @@ mod cancel;
 mod error;
 mod headers;
 mod idle;
+pub(crate) mod push;
 mod response;
 mod resume;
 mod session;
@@ -71,6 +72,8 @@ pub(crate) struct HttpConnection {
     stop: Notify,
     notifications: Notifications,
     clean: Sanitizer,
+    /// 推送串流背景工作的中斷控制（shutdown / Drop 會中止）。
+    push_abort: StdMutex<Option<tokio::task::AbortHandle>>,
 }
 
 impl HttpConnection {
@@ -123,6 +126,7 @@ impl HttpConnection {
                 tools_changed: Arc::new(AtomicBool::new(false)),
             },
             clean,
+            push_abort: StdMutex::new(None),
         };
         let init = match tokio::time::timeout(timeouts.startup, conn.handshake()).await {
             Ok(result) => result?,
@@ -188,10 +192,13 @@ impl HttpConnection {
         }
     }
 
-    /// 標記關閉並喚醒進行中的請求。不送 DELETE，不等待（NFR-319-04）。
+    /// 標記關閉並喚醒進行中的請求，並中止推送串流背景工作。不送 DELETE，不等待（NFR-319-04）。
     pub(crate) async fn shutdown(&self) {
         self.closed.store(true, Ordering::SeqCst);
         self.stop.notify_waiters();
+        if let Some(handle) = self.push_abort.lock().unwrap().take() {
+            handle.abort();
+        }
     }
 
     /// 送出請求並等待同 `id` 的回應，整體受 `timeout` 限制。
@@ -456,6 +463,14 @@ impl HttpConnection {
             // 與舊的顯示相同：遮蔽、移除控制字元、截斷（伺服器提供的文字）。
             message: truncate(&self.clean.clean(message), SHOWN_CHARS),
         })
+    }
+}
+
+impl Drop for HttpConnection {
+    fn drop(&mut self) {
+        if let Some(handle) = self.push_abort.lock().unwrap().take() {
+            handle.abort();
+        }
     }
 }
 

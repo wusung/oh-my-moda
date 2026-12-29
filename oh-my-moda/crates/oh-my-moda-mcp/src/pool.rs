@@ -93,6 +93,8 @@ impl McpClientPool {
         };
         oh_my_moda_config::debug::log("mcp", format!("MCP server {name:?} connected"));
         *slot = Some(client.clone());
+        // 連線成功後啟動推送串流（FR-319-21）；connect（健康檢查）不開 GET。
+        client.start_background();
         Ok(client)
     }
 }

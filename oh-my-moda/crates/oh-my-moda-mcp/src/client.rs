@@ -1,8 +1,8 @@
 use crate::events::McpEventSink;
+use crate::http::{push, SERVER_TIMEOUT_SOURCE};
 use crate::retry;
 use crate::timeouts::McpTimeouts;
 use crate::transport::Transport;
-use crate::http::SERVER_TIMEOUT_SOURCE;
 use anyhow::Result;
 use oh_my_moda_config::mcp::McpServer;
 use serde_json::{json, Value};
@@ -89,6 +89,14 @@ impl McpClient {
     /// the last call; clears the flag.
     pub fn take_tools_changed(&self) -> bool {
         self.conn.take_tools_changed()
+    }
+
+    /// 啟動推送串流背景工作（HTTP 連線成功後由 pool.client 呼叫）。
+    /// stdio 連線不做任何事。`McpClient::connect`（健康檢查）不開 GET。
+    pub(crate) fn start_background(&self) {
+        if let Transport::Http(conn) = &self.conn {
+            push::start(conn.clone());
+        }
     }
 
     pub(crate) fn timeouts(&self) -> McpTimeouts {
