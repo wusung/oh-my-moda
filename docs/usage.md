@@ -1187,13 +1187,28 @@ MCP_TOOL_TIMEOUT=900000 ommd --mcp-config ./mcp.json -p "用 t 伺服器的 echo
 
 ### subagent 沿用主對話模型並正常執行工具（D-037）
 
-Agent 工具啟動的 subagent 現在沿用主對話當下的模型（含 `/model` 切換後的模型、巢狀 subagent），對標 Claude Code。
+Agent 工具啟動的 subagent 沒有指定模型時，沿用主對話當下的模型（含 `/model` 切換後的模型）。指定模型的方式見下方。
 
 - 修正前 subagent 自建另一種模型連線，收不到工具呼叫，常以空結果 `{"output":"","status":"completed"}` 結束。修正後 subagent 會實際執行 Write、Bash 等工具，並把結果送回模型繼續完成工作。
 - subagent 與主對話走同一套權限判定：settings 的 allow／deny、`denyInsteadOfPrompting`、PreToolUse hook 都同樣生效；被拒絕時拒絕結果會送回 subagent，subagent 繼續回合而不是中斷。
-- 已知限制：指定子代理使用其他模型時沒有作用，仍使用主會話的模型；Agent 工具的 `model` 參數（如 sonnet、opus）目前只做格式檢查（D-166）。
 
-（對應 D-037）
+**指定子代理的模型**（v0.12.0 起；更早的版本可以填寫，但沒有作用）。依下列順序，採用第一個有值的：
+
+1. 模型呼叫 Agent 工具時的 `model` 參數，例如 `sonnet`、`opus`。
+2. 代理定義的 `model`；`inherit` 等於沒有填寫。
+3. 啟動它的會話所用的模型。子代理再啟動子代理時，指的是上一層子代理的模型。
+
+選出的模型不在 `availableModels` 內，或列在 `deniedModels` 時，子代理照常啟動，改用第 3 項的模型，並在 stderr 印一行警告：
+
+```text
+Subagent model 'opus' is not allowed by availableModels or deniedModels; using the session model 'sonnet' instead
+```
+
+指定子代理的模型不會改變主對話的模型。
+
+**指示檔**：v0.12.0 起，內建的 `explorer` 與 `plan` 不載入 `AGENTS.md`，與 Claude Code 相同；其他內建類型與自訂類型照常載入。需要讓它們遵守專案規則時，請寫在交給子代理的提示中，或以 `--agents` 定義自己的類型。
+
+（對應 D-037、D-166、D-169）
 
 ### Agent 工具的 subagent_type 只列可用類型（D-050）
 
