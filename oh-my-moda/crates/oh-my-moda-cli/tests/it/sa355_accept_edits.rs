@@ -98,8 +98,10 @@ fn same_batch_second_write_still_asks_after_yes() {
     term.send("go\r");
     wait_menu(&term);
     term.send("1");
-    wait_menu(&term);
-    assert!(sb.path("proj/w1.txt").exists() && !sb.path("proj/w2.txt").exists(), "第二個寫入應等待核准");
+    // 先等第一個寫入完成，再等含 w2.txt 的選單，避免比對到還沒消失的第一個選單。
+    term.wait("w1.txt 已建立", |_| sb.path("proj/w1.txt").exists());
+    term.wait("第二個寫入的選單", |s| has(s, "w2.txt") && has(s, "❯ 1."));
+    assert!(!sb.path("proj/w2.txt").exists(), "第二個寫入應等待核准");
     term.send("1");
     term.wait_done(1);
     assert!(sb.path("proj/w2.txt").exists());
