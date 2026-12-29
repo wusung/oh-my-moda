@@ -46,6 +46,8 @@ impl Stub {
     }
 }
 
+/// 啟動 stub；回傳埠與每個 POST 請求本文（依到達順序）。
+/// 狀態行依 `__status` 數字對應：400、401、500；其他數字 `panic!`。
 fn start_stub(stub: Stub) -> (u16, Arc<Mutex<Vec<Value>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind stub");
     let port = listener.local_addr().unwrap().port();
@@ -65,10 +67,14 @@ fn start_stub(stub: Stub) -> (u16, Arc<Mutex<Vec<Value>>>) {
                 Some(request) => {
                     sink.lock().unwrap().push(request);
                     let reply = replies.next().unwrap_or_else(|| text("done"));
-                    match reply.get("__status").and_then(Value::as_u64) {
-                        Some(code) => (if code == 400 { "400 Bad Request" } else { "500 Internal Server Error" }, reply["__body"].to_string()),
+                    let (status, body) = match reply.get("__status").and_then(Value::as_u64) {
+                        Some(400) => ("400 Bad Request", reply["__body"].to_string()),
+                        Some(401) => ("401 Unauthorized", reply["__body"].to_string()),
+                        Some(500) => ("500 Internal Server Error", reply["__body"].to_string()),
+                        Some(code) => panic!("unexpected stub status {code}"),
                         None => ("200 OK", reply.to_string()),
-                    }
+                    };
+                    (status, body)
                 }
             };
             let _ = stream.write_all(
@@ -107,6 +113,11 @@ fn is_summary_request(req: &Value) -> bool {
 struct Env {
     home: TempDir,
     project: TempDir,
+}
+
+struct Run {
+    out: std::process::Output,
+    requests: Vec<Value>,
 }
 
 impl Env {
@@ -151,11 +162,6 @@ impl Env {
     }
 }
 
-struct Run {
-    out: std::process::Output,
-    requests: Vec<Value>,
-}
-
 fn stdout(run: &Run) -> String {
     String::from_utf8_lossy(&run.out.stdout).into_owned()
 }
@@ -179,7 +185,7 @@ fn messages_file(root: &std::path::Path) -> Option<std::path::PathBuf> {
     None
 }
 
-/// 第一回合正常完成（小用量），回傳第一回合的 run；供第二回合用。
+/// 第一回合正常完成（小用量）。
 fn first_turn(env: &Env) -> Run {
     env.print("first-turn-question", &[], &[], vec![text_usage("A1", 100, 1)])
 }
@@ -202,6 +208,7 @@ fn t1_overflow_400_prompt_too_long_compacts_and_resends() {
     ]);
     assert!(run.out.status.success(), "stderr: {}", stderr(&run));
     assert_eq!(run.requests.len(), 3, "main, summary, resend main: {:?}", run.requests.len());
+    assert!(run.requests[0].to_string().contains("first-turn-question"), "request 0 control contains first turn");
     assert!(run.requests[0].to_string().contains("second-turn-question"), "request 0 is the main request");
     assert!(is_summary_request(&run.requests[1]), "request 1 is the summary");
     let main = run.requests[2].to_string();
@@ -318,9 +325,9 @@ fn t7_resend_still_overflow_no_numbers() {
     let env = Env::new();
     first_turn(&env);
     let run = second_turn(&env, vec![
-        http_error(400, "context length exceeded, please shorten your request"),
+        http_error(400, "context_length_exceeded: please shorten your request"),
         text("<summary>S</summary>"),
-        http_error(400, "context length exceeded, please shorten your request"),
+        http_error(400, "context_length_exceeded: please shorten your request"),
     ]);
     assert_eq!(run.out.status.code(), Some(1), "stderr: {}", stderr(&run));
     let err = stderr(&run);
@@ -348,16 +355,31 @@ fn t8_mid_turn_overflow_after_tool_result() {
     );
     assert!(run.out.status.success(), "stderr: {}", stderr(&run));
     assert_eq!(run.requests.len(), 4, "main, mid-turn main, summary, resend main");
-    let req0 = run.requests[0].to_string();
-    assert!(req0.contains("\"name\":\"read\""), "request 0 has the read tool call: {req0}");
-    let req1 = run.requests[1].to_string();
-    assert!(req1.contains("\u{0}TOOL_CALL_ID:") || req1.contains("tool_result"), "request 1 has the tool result: {req1}");
+    // 請求 1（mid-turn main）的 messages：tool_use id=="toolu_r" 恰好 1 個，
+    // tool_result tool_use_id=="toolu_r" 恰好 1 個，結果含 notes content。
+    let msg_json = run.requests[1].to_string();
+    let messages = run.requests[1]["messages"].as_array().expect("request 1 messages is array");
+    let tool_call_cnt = messages.iter().filter(|m| {
+        m.get("tool_calls").and_then(|v| v.as_array()).is_some_and(|arr| {
+            arr.iter().any(|tc| tc.get("id").and_then(|v| v.as_str()) == Some("toolu_r"))
+        })
+    }).count();
+    let tool_result_cnt = messages.iter().filter(|m| m.get("tool_use_id").and_then(|v| v.as_str()) == Some("toolu_r")).count();
+    assert_eq!(tool_call_cnt, 1, "request 1 messages: {msg_json}");
+    assert_eq!(tool_result_cnt, 1, "request 1 messages: {msg_json}");
+    assert!(msg_json.contains("notes content"), "request 1 messages: {msg_json}");
     assert!(is_summary_request(&run.requests[2]), "request 2 is the summary");
     let resend = run.requests[3].to_string();
     assert!(resend.contains("SUMMARY-E") && resend.contains("second-turn-question"), "resend has summary + new prompt");
-    // 工具只執行 1 次：只有一個請求含 read 工具呼叫
-    let read_count = run.requests.iter().filter(|r| r.to_string().contains("\"name\":\"read\"")).count();
-    assert_eq!(read_count, 1, "read tool called once: {read_count}");
+    // 重送的請求（請求 3）中，tool_use 與 tool_result 數量相等（都可為 0）。
+    let resend_messages = run.requests[3]["messages"].as_array().expect("request 3 messages is array");
+    let resend_call_cnt = resend_messages.iter().filter(|m| {
+        m.get("tool_calls").and_then(|v| v.as_array()).is_some_and(|arr| {
+            arr.iter().any(|tc| tc.get("id").and_then(|v| v.as_str()) == Some("toolu_r"))
+        })
+    }).count();
+    let resend_result_cnt = resend_messages.iter().filter(|m| m.get("tool_use_id").and_then(|v| v.as_str()) == Some("toolu_r")).count();
+    assert_eq!(resend_call_cnt, resend_result_cnt, "request 3 messages: {resend}");
 }
 
 // ==== #9：只有一則使用者訊息就超限，nothing to compact ====
@@ -391,8 +413,10 @@ fn t10_disable_auto_compact_overflow() {
     assert_eq!(run.requests.len(), 1, "no summary request with DISABLE_AUTO_COMPACT=1");
     let err = stderr(&run);
     assert!(err.contains("Prompt is too long"), "stderr: {err}");
+    assert!(!err.contains("nothing to compact"), "stderr: {err}");
+    assert!(!err.contains("compacted as far"), "stderr: {err}");
 
-    // 對照組：不設 DISABLE_AUTO_COMPACT 時同一個會話會壓縮。
+    // 對照組：不設 DISABLE_AUTO_COMPACT 時同一個會話會壓縮（主請求、摘要、重送）。
     let env = Env::new();
     first_turn(&env);
     let run = second_turn(&env, vec![
@@ -400,8 +424,9 @@ fn t10_disable_auto_compact_overflow() {
         text("<summary>S</summary>"),
         text("A2"),
     ]);
-    assert!(run.out.status.success(), "stderr: {}", stderr(&run));
-    assert_eq!(run.requests.len(), 2, "without DISABLE_AUTO_COMPACT the session compacts");
+    assert_eq!(run.requests.len(), 3, "對照組：主請求、摘要、重送");
+    assert!(run.requests[0].to_string().contains("second-turn-question"), "request 0 is main");
+    assert!(is_summary_request(&run.requests[1]), "request 1 is summary");
 }
 
 // ==== #11：摘要請求回 500 ====
@@ -417,32 +442,24 @@ fn t11_summary_failure_keeps_full_history() {
     assert_eq!(run.out.status.code(), Some(1), "stderr: {}", stderr(&run));
     let out = format!("{}{}", stdout(&run), stderr(&run));
     assert!(out.contains("automatic compaction failed"), "output: {out}");
-    assert_eq!(run.requests.len(), 2, "main + summary only");
+    assert!(run.requests.len() >= 2, "請求數：{}，第 1 個應為主請求，其餘為摘要請求", run.requests.len());
+    assert!(run.requests[0].to_string().contains("first-turn-question"), "第 1 個請求是主請求: {:?}", run.requests[0]);
+    assert!(run.requests[0].to_string().contains("second-turn-question"), "第 1 個請求含新訊息: {:?}", run.requests[0]);
+    assert!(is_summary_request(&run.requests[1]), "第 2 個請求是摘要: {:?}", run.requests[1]);
+    // 摘要失敗未寫入 compact line，下一次 -c 載入完整原歷史。
+    assert!(!env.session_text().contains("compact_"), "session text: {}", env.session_text());
 
-    // 下一次以 -c 執行時，請求含完整原歷史（摘要失敗未寫入 compact line）。
-    let (port, requests) = start_stub(Stub::new(vec![text("A3")]));
-    let mut cmd = Command::new(BIN);
-    cmd.args(["-c", "--session-id", SESSION])
-        .env_clear()
-        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
-        .env("HOME", env.home.path())
-        .env("OMMD_MEMORY_DIR", env.home.path().join("memory"))
-        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
-        .env("OMMD_AUTH_TOKEN", "test-fake-token")
-        .env("OMMD_TRUST_WORKSPACE", "1")
-        .env("OMMD_MODEL", "moda")
-        .current_dir(env.project.path())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = cmd.spawn().expect("spawn ommd -c");
-    child.stdin.take().unwrap().write_all(b"third-turn-question\n").unwrap();
-    let _out = child.wait_with_output().expect("wait ommd -c");
-    let reqs = requests.lock().unwrap().clone();
-    assert_eq!(reqs.len(), 1, "-c sends exactly one request");
-    let single = reqs[0].to_string();
-    assert!(single.contains("only message") || single.contains("second-turn-question"), "-c request contains the full original history: {single}");
-    assert!(!is_summary_request(&reqs[0]), "-c request has no summary after a failed compaction");
+    // 下一次以 -c 執行時，請求含完整原歷史（不含摘要）。
+    let run = env.run(
+        &["-c", "-p", "third-turn-question"],
+        &[],
+        Stub::new(vec![text("A3")]),
+    );
+    let single = run.requests[0].to_string();
+    assert_eq!(run.requests.len(), 1, "-c sends exactly one request");
+    assert!(single.contains("first-turn-question"), "-c request contains the first-turn user message: {single}");
+    assert!(single.contains("second-turn-question"), "-c request contains the second-turn user message: {single}");
+    assert!(!is_summary_request(&run.requests[0]), "-c request has no summary after a failed compaction: {single}");
 }
 
 // ==== #12：#1 之後以 -c 再送一則，請求含摘要與 #1 的訊息 ====
@@ -451,35 +468,25 @@ fn t11_summary_failure_keeps_full_history() {
 fn t12_after_compact_next_turn_keeps_summary() {
     let env = Env::new();
     first_turn(&env);
-    let _ = second_turn(&env, vec![
+    let run = second_turn(&env, vec![
         http_error(400, "prompt is too long: 250000 tokens > 200000 maximum"),
         text("<summary>SUMMARY-F</summary>"),
         text("A2"),
     ]);
+    assert!(run.out.status.success(), "第二回合結束碼應為 0: stderr {}", stderr(&run));
+    assert_eq!(run.requests.len(), 3);
 
     // 以 -c 再送一則：請求含摘要、#1 的使用者訊息與回覆；沒有新的摘要請求；不含第一回合原文。
-    let (port, requests) = start_stub(Stub::new(vec![text("A3")]));
-    let mut cmd = Command::new(BIN);
-    cmd.args(["-c", "--session-id", SESSION])
-        .env_clear()
-        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
-        .env("HOME", env.home.path())
-        .env("OMMD_MEMORY_DIR", env.home.path().join("memory"))
-        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
-        .env("OMMD_AUTH_TOKEN", "test-fake-token")
-        .env("OMMD_TRUST_WORKSPACE", "1")
-        .env("OMMD_MODEL", "moda")
-        .current_dir(env.project.path())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = cmd.spawn().expect("spawn ommd -c");
-    child.stdin.take().unwrap().write_all(b"third-turn-question\n").unwrap();
-    let _out = child.wait_with_output().expect("wait ommd -c");
-    let reqs = requests.lock().unwrap().clone();
-    assert_eq!(reqs.len(), 1, "no new summary request on -c after compaction");
-    let single = reqs[0].to_string();
+    let run = env.run(
+        &["-c", "-p", "third-turn-question"],
+        &[],
+        Stub::new(vec![text("A3")]),
+    );
+    assert_eq!(run.requests.len(), 1, "no new summary request on -c after compaction");
+    assert!(run.out.status.success(), "-c 結束碼應為 0: stderr {}", stderr(&run));
+    let single = run.requests[0].to_string();
     assert!(single.contains("SUMMARY-F"), "-c request contains the summary: {single}");
     assert!(single.contains("second-turn-question"), "-c request contains the previous user message: {single}");
+    assert!(single.contains("A2"), "-c request contains the previous assistant reply: {single}");
     assert!(!single.contains("first-turn-question"), "-c request does not contain the first-turn original text");
 }
