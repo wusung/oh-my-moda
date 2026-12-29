@@ -11,7 +11,7 @@ use std::time::Duration;
 /// 送出 `script`，回傳結果與請求次數。
 async fn run(script: Vec<Act>) -> (anyhow::Result<Generation>, usize) {
     let stub = stub(Path::Anthropic, script).await;
-    let timeouts = ClientTimeouts { connect: Duration::from_secs(5), read: Duration::from_secs(5) };
+    let timeouts = ClientTimeouts { connect: Duration::from_secs(5), read: Duration::from_secs(5), ..Default::default() };
     let model = AnthropicModel::with_timeouts(stub.url(), Some("test-key".into()), "m".into(), timeouts)
         .with_default_max_tokens(1000)
         .with_retry_policy(RetryPolicy::default())

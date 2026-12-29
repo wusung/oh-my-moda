@@ -139,21 +139,25 @@ impl Attempt for ChatAttempt<'_> {
     type Response = Value;
 
     async fn send(&mut self) -> Result<Value, AttemptError> {
+        let host = endpoint_host(&self.model.endpoint);
+        Ok(self.model.timeouts.non_streaming(&host, self.exchange(&host)).await?)
+    }
+}
+
+impl ChatAttempt<'_> {
+    /// 送出請求並讀完回應本體。
+    async fn exchange(&self, host: &str) -> Result<Value, anyhow::Error> {
         let ModaModel { client, endpoint, timeouts, .. } = self.model;
-        let host = endpoint_host(endpoint);
         let request = client
             .post(format!("{endpoint}/chat/completions"))
             .header("Authorization", format!("Bearer {}", self.api_key))
             .header("Content-Type", "application/json")
             .body(self.body.to_string());
-        let response = crate::custom_headers::apply(request)?
-            .send()
-            .await
-            .map_err(|e| timeouts.describe_request(&host, &e))?;
+        let response = timeouts.send(host, crate::custom_headers::apply(request)?).await?;
         if !response.status().is_success() {
-            return Err(anyhow::Error::new(HttpStatusError::from_response(host, response).await).into());
+            return Err(HttpStatusError::from_response(host.to_string(), response, timeouts).await.into());
         }
-        Ok(timeouts.read_json(&host, response).await?)
+        timeouts.read_json(host, response).await
     }
 }
 

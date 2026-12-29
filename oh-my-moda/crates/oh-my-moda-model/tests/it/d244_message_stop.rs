@@ -70,7 +70,7 @@ async fn generate(parts: Vec<String>, hold: Duration) -> Outcome {
             std::thread::sleep(hold);
         }
     });
-    let timeouts = ClientTimeouts { connect: Duration::from_secs(2), read: Duration::from_secs(20) };
+    let timeouts = ClientTimeouts { connect: Duration::from_secs(2), read: Duration::from_secs(20), ..Default::default() };
     let model = AnthropicModel::with_timeouts(address, Some("test-key".into()), "test-model".into(), timeouts)
         .with_default_max_tokens(32_000)
         .with_retry_policy(RetryPolicy { max_retries: 2, base_delay: Duration::ZERO });

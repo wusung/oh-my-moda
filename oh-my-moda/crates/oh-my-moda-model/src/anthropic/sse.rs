@@ -13,7 +13,6 @@ use crate::stop_reason::StopReason;
 use crate::thinking::ThinkingBlock;
 use crate::traits::{Generation, ToolCall, Usage};
 use async_trait::async_trait;
-use futures::StreamExt as _;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -277,15 +276,13 @@ impl AnthropicModel {
     /// 讀取 SSE 本體並累積到 `acc`；收到 `message_stop` 就結束，不等連線關閉（D-244）。
     async fn read_sse(
         &self,
-        response: reqwest::Response,
+        mut response: reqwest::Response,
         acc: &mut SseAccumulator,
         sink: &mut (dyn FnMut(Value) + Send + '_),
     ) -> Result<(), anyhow::Error> {
         let host = self.host();
-        let mut stream = response.bytes_stream();
         let mut buf: Vec<u8> = Vec::with_capacity(16 * 1024);
-        while let Some(chunk) = stream.next().await {
-            let bytes = chunk.map_err(|e| self.timeouts.describe("stream read from", &host, &e))?;
+        while let Some(bytes) = self.timeouts.idle("stream read from", &host, response.chunk()).await? {
             buf.extend_from_slice(&bytes);
             while let Some(pos) = buf.iter().position(|b| *b == b'\n') {
                 let line: Vec<u8> = buf.drain(..=pos).collect();

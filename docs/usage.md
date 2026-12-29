@@ -3642,9 +3642,13 @@ ommd 呼叫模型端點不再設 30 秒總時限，長時間的回應（例如 `
 |---|---|---|---|
 | 連線逾時 | 10 秒 | 建立連線的上限 | `OMMD_MODEL_CONNECT_TIMEOUT_SECS` |
 | 讀取逾時 | 120 秒 | 兩次收到資料之間的閒置上限（非總時長） | `OMMD_MODEL_READ_TIMEOUT_SECS` |
+| 等待回應標頭（v0.12.0 起，尚未出版；SA-332） | 同讀取逾時 | 每次嘗試等待回應標頭的上限（毫秒）；`/chat/completions` 為整個回應的上限 | `API_TIMEOUT_MS` |
 
 - 後端完全不回應時，在讀取逾時後以 `read timeout` 錯誤結束，錯誤訊息會帶出可覆寫的環境變數名稱。
-- 環境變數為空、0 或非數字時沿用預設值。
+- `OMMD_MODEL_*` 環境變數為空、0 或非數字時沿用預設值。
+- 設定 `API_TIMEOUT_MS` 後，等待標頭只看這個值，不受讀取逾時限制；收到標頭後的串流仍由讀取逾時控制。逾時照常重試，每次嘗試重新計時。
+- `API_TIMEOUT_MS=0` 表示不限制等待標頭的時間，但 `/chat/completions` 仍有 300 秒上限。負數或非數字視為未設，並警告一次。
+- 未設 `API_TIMEOUT_MS` 時等待標頭的上限為 120 秒，與 Claude Code 的 600 秒不同。
 
 ```bash
 OMMD_MODEL_READ_TIMEOUT_SECS=300 ommd -p "分析這個大型檔案"   # 慢速端點放寬閒置上限

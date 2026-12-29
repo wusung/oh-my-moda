@@ -335,6 +335,7 @@ mod sa323_subagent;
 mod sa329_mentions;
 mod sa329_mentions_limits;
 mod sa329_mentions_pty;
+mod sa332_api_timeout;
 mod sa332_custom_headers;
 mod sa333_readonly_git;
 mod sa333_readonly_modes;
