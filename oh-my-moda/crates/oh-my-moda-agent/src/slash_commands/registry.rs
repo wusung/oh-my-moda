@@ -8,6 +8,8 @@
 pub enum PrintKind {
     /// 前景執行程式碼審查，不呼叫主模型（REQ-276 FR-276-11）。
     ForegroundReview,
+    /// 手動壓縮對話（REQ-310 FR-310-03）：由 `-p` 的 `print_compact` 處理。
+    Compact,
     /// 維持現況：由 `-p` 既有的個別攔截處理，沒有攔截的原文送模型（種類由 SA-318 填）。
     Unchanged,
 }
@@ -24,7 +26,7 @@ const fn cmd(name: &'static str, print: PrintKind) -> SlashCommand {
     SlashCommand { name, print }
 }
 
-use PrintKind::{ForegroundReview, Unchanged};
+use PrintKind::{Compact, ForegroundReview, Unchanged};
 
 /// 全部斜線指令，依字母序。
 pub const COMMANDS: &[SlashCommand] = &[
@@ -32,7 +34,7 @@ pub const COMMANDS: &[SlashCommand] = &[
     cmd("/autocompact", Unchanged),
     cmd("/clear", Unchanged),
     cmd("/code-review", ForegroundReview),
-    cmd("/compact", Unchanged),
+    cmd("/compact", Compact),
     cmd("/config", Unchanged),
     cmd("/context", Unchanged),
     cmd("/copy", Unchanged),

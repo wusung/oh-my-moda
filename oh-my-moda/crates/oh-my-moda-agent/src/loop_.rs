@@ -12,6 +12,7 @@ mod events;
 mod fallback_exhausted;
 pub(crate) use fallback_exhausted::FallbackExhausted;
 mod file_gate;
+mod compact_request;
 mod generate;
 mod interrupted;
 mod loop_guard;

@@ -2,6 +2,7 @@
 pub mod active_registry;
 pub mod bottom_bar;
 pub mod cloud_session;
+pub mod compact_run;
 pub mod dialogue;
 pub mod filter;
 pub mod input_queue;

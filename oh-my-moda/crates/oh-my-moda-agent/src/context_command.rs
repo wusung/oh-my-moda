@@ -3,7 +3,7 @@
 //! Displays context window usage by category as a colored grid (default) or
 //! list (narrow terminals). Local token counting only — no API requests.
 use crate::cli_session_store::SessionStore;
-use crate::history::{entry_tokens, estimate_tokens, read_history, HistoryEntry};
+use crate::history::{entry_tokens, estimate_tokens, HistoryEntry};
 use std::cmp::min;
 use std::fmt::Write;
 use anyhow::Result;
@@ -174,7 +174,7 @@ fn load_recent_history() -> Vec<HistoryEntry> {
         return Vec::new();
     };
     let path = store.messages_path(&id);
-    read_history(&path).unwrap_or_default()
+    crate::history::read_active_history(&path).map(|a| a.sent()).unwrap_or_default()
 }
 
 /// 嘗試從目前目錄讀取 AGENTS.md，回傳其估算 token 數；讀不到則回 0。

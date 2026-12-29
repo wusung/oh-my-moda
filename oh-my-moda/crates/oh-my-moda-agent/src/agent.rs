@@ -663,24 +663,7 @@ impl Agent {
                 eprintln!("ommd: scratchpad: {} (session {})", scratchpad.dir.display(), session_id);
             }
         }
-        let tools = self.tools_for_run();
-        let system_prompt = self.system_prompt_parts(&scratchpad, self.skill_listing(&tools).await);
-        let model = self.model_shared_with_subagents();
-        let mut loop_ = AgenticLoop::with_system_prompt(model, tools, self.settings.clone(), system_prompt);
-        // Share the Agent's PlanModeState so EnterPlanMode/ExitPlanMode writes
-        // are observed by the loop's plan-mode short-circuit (FR-203-02/03).
-        loop_.plan_mode = self.plan_mode.clone(); loop_.mcp = self.mcp.clone();
-        loop_.set_plugin_hooks(self.plugin_hooks()); // SA-348：外掛 hook 與設定檔 hook 同一執行端
-        loop_.set_session_id(session_id.clone());
-        // REQ-197-08：scratchpad 停用（enabled=false）時不注入空路徑，
-        // 使 PreToolUse／Stop hook stdin 不帶 scratchpad_dir 欄位（FR-197-08）。
-        if scratchpad.enabled {
-            loop_.set_scratchpad_dir(scratchpad.dir.clone());
-        }
-        // REQ-200: hand the interactive-rendering flag down to the loop.
-        loop_.render_tool_events = self.render_tool_events;
-        loop_.mid_turn_inbox = self.mid_turn_inbox.clone();
-        loop_.suppress_spinner = self.is_subagent;
+        let mut loop_ = self.new_loop(&session_id, &scratchpad).await;
         self.inject_history(&mut loop_);
         // SA-012: hand the event sink (installed by the CLI for --output-format
         // json|stream-json) to the loop, along with the partial-messages flag,
@@ -791,6 +774,8 @@ impl Agent {
         self.tool_arguments = arguments;
     }
 }
+mod compact_entry;
 mod history_injection;
+mod loop_setup;
 #[cfg(test)]
 mod tests;

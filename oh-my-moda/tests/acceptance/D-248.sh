@@ -57,7 +57,7 @@ bg_wait() { local id=$1 dir=$2 i; for i in $(seq 1 120); do
     (cd "$dir" && env HOME="$REAL_HOME" MODA_ENV_CHILD_HOME="$FH" timeout 60 python3 -I "$MOE" "$BIN" agents </dev/null 2>/dev/null) > "$ROOT/agents.out"
     grep "ID: $id" "$ROOT/agents.out" | grep -q 'Status: exited' && return 0; sleep 2; done; return 1; }
 bg_cwd() { grep "ID: $1" "$ROOT/agents.out" | grep -o 'CWD: .*' | sed 's/^CWD: //' | head -1; }
-bg_id()  { grep -oE 'backgrounded · [0-9a-f]{8}' "$1" | grep -oE '[0-9a-f]{8}$' | head -1; }
+bg_id()  { grep -oE 'backgrounded · [0-9a-f]{8}|^[0-9a-f]{8}$' "$1" | grep -oE '[0-9a-f]{8}$' | head -1; }
 wt_count() { git -C "$1" worktree list | wc -l | tr -d ' '; }
 nested() { [ -e "$1/.ommd-worktrees/$2/.ommd-worktrees" ] && echo yes || echo no; }
 

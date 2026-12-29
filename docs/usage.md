@@ -1080,7 +1080,13 @@ ommd 依下表決定伺服器的類型，`type` 不分大小寫：
 - 支援 `tools/list`、`tools/call`、`resources/read`。工具回 `isError: true` 時，該 tool_result 標為錯誤。
 - 伺服器的 stderr 會被擷取，不混入 ommd 的輸出。
 - 伺服器程序中途結束後，之後的呼叫回 `not running`，不會自動重啟（對齊 Claude Code）。
-- 遠端伺服器（`type` 為 `http`、`sse`，或只設 `url`）尚未支援，會話啟動時回報 `HTTP MCP transport not yet supported`。
+- 遠端伺服器（`type` 為 `http`，或沒有 `type` 只設 `url`）以 Streamable HTTP 連線，每個請求都送設定的 `headers`（`${VAR}` 照常展開）。回應可為 JSON 或 SSE。
+  - 標頭：`Accept`、`Content-Type`、`Mcp-Session-Id`、`MCP-Protocol-Version`、`Host`、`Content-Length`、`Transfer-Encoding`、`Connection` 由 ommd 決定，設定中的同名項目會被忽略。標頭名稱或值無效時，連線前即失敗，錯誤只寫出標頭名稱。
+  - 重新導向：只跟隨同來源的 307、308。跨主機的重新導向不跟隨，錯誤會寫出目標的主機與埠，請改設定 `url`。301、302、303 也不跟隨。
+  - 需要登入的伺服器：回 401 或 403 時，若設定了 `Authorization` 會說明該標頭被拒；沒有設定時會提示在 `headers` 設定 `Authorization`。`ommd mcp login` 存下的 token 要到之後的版本才會使用。
+  - 網址只接受 `http`、`https`。代理與 `NO_PROXY` 照常生效。
+  - 尚未支援 `type: "sse"`（舊式 SSE），會話啟動時回報 `SSE MCP transport not yet supported`。
+  - 尚未支援推送串流（GET）、連線重試與斷線接續；這些與閒置逾時、`timeout` 設定會在後續版本加入。
 
 逾時可用環境變數調整（毫秒）：
 
@@ -2592,6 +2598,17 @@ ommd install 2.1.352  # 安裝指定版本號
 - 安裝完成後 `~/.local/bin/claude` 會指向新版本，舊版本仍保留在 `versions/`，之後可透過 symlink 切換回舊版。
 
 （對應 SA-102 / REQ-102）
+
+### /compact [指示] 以模型摘要壓縮對話（對應 SA-347 / REQ-310 批次 1，v0.12.0 起）
+
+- 互動模式與 `-p` 都可用：`/compact` 或 `/compact <指示>`。指示會附在摘要請求最後（`Additional Instructions:`）。
+- 摘要請求使用目前會話的模型、相同的 system prompt、工具清單與完整對話，只要求回覆純文字 `<summary>`；回覆中的工具呼叫不會執行。
+- 成功後：會話紀錄追加 `compact_boundary` 與 `compact_summary` 兩行（原訊息不刪除）；之後的請求改送摘要與之後的訊息。`-c`、`--resume`、`--fork-session` 會使用最後一次的摘要。
+- 失敗（請求錯誤、空回覆、只有工具呼叫、超過長度且無法再縮減）時對話與會話紀錄不變。`-p` 的錯誤印在 stdout，結束碼仍為 0。
+- 沒有對話時顯示 `Error: No messages to compact`，不送請求。
+- `-p` 輸出：text 成功時為一個空行；`json` 的 `result` 為空字串；`stream-json` 依序輸出 `status: "compacting"`、`compact_result`、`compact_boundary`、摘要訊息與 `result`。
+- 互動模式中按 Esc 或 Ctrl+C 可中止摘要請求；對話與會話紀錄不變，原輸入可繼續使用。
+- 本批次尚未包含：自動壓縮、門檻與 `DISABLE_COMPACT` 等開關、壓縮中輸入的排隊與完整的壓縮畫面（Ctrl+O 看摘要）、`PreCompact`／`SessionStart` hook、技能與待辦的附回。
 
 ### /autocompact 自動壓縮視窗（對應 SA-107 / REQ-107）
 
