@@ -18,6 +18,7 @@ mod outcome;
 mod paging;
 mod pool;
 mod reader;
+mod retry;
 mod server_error;
 mod stderr_tail;
 mod timeouts;

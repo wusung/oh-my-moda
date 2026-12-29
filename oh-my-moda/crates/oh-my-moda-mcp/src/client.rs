@@ -1,4 +1,5 @@
 use crate::events::McpEventSink;
+use crate::retry;
 use crate::timeouts::McpTimeouts;
 use crate::transport::Transport;
 use crate::http::SERVER_TIMEOUT_SOURCE;
@@ -34,6 +35,17 @@ impl McpClient {
     /// `timeouts.startup`. With an event `sink`, the server's notifications
     /// are delivered to it (SA-267); without one they are dropped.
     pub async fn connect(
+        name: &str,
+        server: &McpServer,
+        timeouts: McpTimeouts,
+        sink: Option<McpEventSink>,
+    ) -> Result<Self> {
+        // 健康檢查等單次連線不重試（FR-319-19）；重試由 pool 呼叫 `attempt` 處理。
+        Self::attempt(name, server, timeouts, sink).await.map_err(retry::strip)
+    }
+
+    /// 同 [`Self::connect`]，但暫時性失敗保留可重試標記（給 pool 的重試迴圈用）。
+    pub(crate) async fn attempt(
         name: &str,
         server: &McpServer,
         timeouts: McpTimeouts,
@@ -133,6 +145,17 @@ impl McpClient {
 
     /// Like `request` with an explicit limit and the variable overriding it.
     pub(crate) async fn request_within(
+        &self,
+        method: &str,
+        params: Value,
+        limit: std::time::Duration,
+        limit_var: &str,
+    ) -> Result<Value> {
+        self.request_within_raw(method, params, limit, limit_var).await.map_err(retry::strip)
+    }
+
+    /// 同 `request_within`，但保留可重試標記（探索重試用，見 `paging.rs`）。
+    pub(crate) async fn request_within_raw(
         &self,
         method: &str,
         params: Value,

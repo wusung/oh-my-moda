@@ -11,6 +11,7 @@ mod sse;
 
 use crate::events::McpEventSink;
 use crate::reader::{Notifications, Reply};
+use crate::retry;
 use crate::server_error::McpServerError;
 use crate::timeouts::McpTimeouts;
 use anyhow::{anyhow, bail, Result};
@@ -20,7 +21,7 @@ use idle::{within_idle, Stall};
 use oh_my_moda_config::mcp::McpServer;
 use oh_my_moda_config::mcp_expand::without_defaults;
 use oh_my_moda_model::tls::{describe_error, mcp_client_builder, mcp_redirect_refused};
-use reqwest::header::{HeaderMap, ACCEPT, CONTENT_TYPE};
+use reqwest::header::{HeaderMap, ACCEPT, CONTENT_TYPE, RETRY_AFTER};
 use reqwest::Url;
 use response::read_capped;
 use serde_json::{json, Value};
@@ -40,7 +41,8 @@ pub(crate) const SERVER_TIMEOUT_SOURCE: &str = "the server's 'timeout' setting";
 
 /// 一次 POST 的失敗：HTTP 狀態碼（與本體）、閒置上限到時，或已說明好的錯誤。
 enum Failure {
-    Status(u16, String),
+    /// HTTP 狀態碼、本體，以及 429 的 Retry-After（FR-319-19）。
+    Status(u16, String, Option<Duration>),
     /// 超過閒置上限（或伺服器 `timeout`）仍沒有回應或進度。
     Idle(Duration),
     Other(anyhow::Error),
@@ -123,11 +125,15 @@ impl HttpConnection {
         };
         let init = match tokio::time::timeout(timeouts.startup, conn.handshake()).await {
             Ok(result) => result?,
-            Err(_) => bail!(
-                "MCP server '{}' timed out after {} ms waiting for 'initialize' (override with MCP_TIMEOUT in milliseconds)",
-                name,
-                timeouts.startup.as_millis()
-            ),
+            // 每次嘗試各自受 MCP_TIMEOUT 限制；逾時可重試（FR-319-19）。
+            Err(_) => {
+                let msg = format!(
+                    "MCP server '{}' timed out after {} ms waiting for 'initialize' (override with MCP_TIMEOUT in milliseconds)",
+                    name,
+                    timeouts.startup.as_millis()
+                );
+                return Err(retry::transient(anyhow!(msg), None));
+            }
         };
         Ok((conn, init))
     }
@@ -258,10 +264,10 @@ impl HttpConnection {
         let session = self.snapshot();
         let seen = session.generation;
         match self.exchange(method, id, body, &session, idle).await {
-            Err(Failure::Status(404, _)) if session.id.is_some() => {
+            Err(Failure::Status(404, ..)) if session.id.is_some() => {
                 self.reinitialize(seen).await.map_err(Failure::Other)?;
                 match self.exchange(method, id, body, &self.snapshot(), idle).await {
-                    Err(Failure::Status(404, _)) => {
+                    Err(Failure::Status(404, ..)) => {
                         Err(Failure::Other(anyhow!("MCP server '{}' session expired", self.server)))
                     }
                     other => other.map(|(reply, _)| reply),
@@ -298,8 +304,9 @@ impl HttpConnection {
         let new_session = resp.headers().get("mcp-session-id").and_then(|v| v.to_str().ok()).map(str::to_string);
         let status = resp.status();
         if !status.is_success() {
+            let retry_after = retry_after_header(&resp, status.as_u16());
             let body = read_capped(&mut resp, MAX_ERROR_BODY_BYTES, idle).await.map(|c| String::from_utf8_lossy(&c.bytes).into_owned());
-            return Err(Failure::Status(status.as_u16(), body.unwrap_or_default()));
+            return Err(Failure::Status(status.as_u16(), body.unwrap_or_default(), retry_after));
         }
         let content_type = resp.headers().get(CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
         let reply = match headers::media_type(content_type).as_str() {
@@ -321,7 +328,7 @@ impl HttpConnection {
             return Ok(());
         }
         let text = read_capped(&mut resp, MAX_ERROR_BODY_BYTES, None).await.map(|c| String::from_utf8_lossy(&c.bytes).into_owned());
-        Err(Failure::Status(status.as_u16(), text.unwrap_or_default()))
+        Err(Failure::Status(status.as_u16(), text.unwrap_or_default(), None))
     }
 
     /// 每個請求共用的標頭：設定的 `headers`、`Accept`、協定版本、session。
@@ -356,7 +363,7 @@ impl HttpConnection {
                 method
             )),
             // 401、403 的本體若是 JSON-RPC `error`，保留 code 與 message（D-315：與 4xx 相同處理）。
-            Failure::Status(code @ (401 | 403), body) => {
+            Failure::Status(code @ (401 | 403), body, _) => {
                 let (code_rpc, message) = self.rpc_fields(&body);
                 anyhow::Error::new(McpServerError::Unauthorized {
                     server: self.server.clone(),
@@ -368,7 +375,7 @@ impl HttpConnection {
             }
             // 4xx：伺服器拒絕了請求，不加「結果不明」（否則模型會誤以為工具可能已執行）。
             // 5xx：伺服器可能已處理後才失敗，加上說明。
-            Failure::Status(code, body) => {
+            Failure::Status(code, body, retry_after) => {
                 let shown = if body.trim().is_empty() {
                     String::new()
                 } else {
@@ -377,7 +384,13 @@ impl HttpConnection {
                 let msg = format!("MCP server '{}' returned HTTP {code} for '{method}'{shown}", self.server);
                 let text = if code >= 500 { with_outcome(msg, method) } else { msg };
                 let (code_rpc, message) = self.rpc_fields(&body);
-                anyhow::Error::new(McpServerError::HttpStatus { status: code, code: code_rpc, message, text })
+                let error = anyhow::Error::new(McpServerError::HttpStatus { status: code, code: code_rpc, message, text });
+                // 5xx 與 429 可重試（FR-319-19、FR-319-20）；429 依 Retry-After。
+                match code {
+                    429 => retry::transient(error, retry_after),
+                    500..=599 => retry::transient(error, None),
+                    _ => error,
+                }
             }
         }
     }
@@ -385,12 +398,18 @@ impl HttpConnection {
     /// 連線或送出失敗。連線被拒、建構錯誤與重新導向被拒確定沒有送出（不加結果不明說明）；
     /// 其他錯誤在請求送出後發生，對 `tools/call` 加上說明（[`with_outcome`]）。
     fn send_error(&self, method: &str, err: reqwest::Error) -> anyhow::Error {
-        let not_sent = err.is_connect() || err.is_builder() || mcp_redirect_refused(&err).is_some();
-        let reason = match mcp_redirect_refused(&err) {
+        let refused = mcp_redirect_refused(&err);
+        let connect = err.is_connect();
+        let not_sent = connect || err.is_builder() || refused.is_some();
+        let reason = match &refused {
             Some(refused) => refused.to_string(),
             None => describe_error(&err.without_url()),
         };
         let msg = format!("MCP server '{}' request '{method}' failed: {}", self.server, self.clean.clean(&reason));
+        // 連線被拒可重試；重新導向被拒不重試（FR-319-19）。
+        if connect && refused.is_none() {
+            return retry::transient(anyhow!(msg), None);
+        }
         anyhow!(if not_sent { msg } else { with_outcome(msg, method) })
     }
 
@@ -428,4 +447,13 @@ impl HttpConnection {
             message: truncate(&self.clean.clean(message), SHOWN_CHARS),
         })
     }
+}
+
+/// 429 的 `Retry-After`（秒數或 HTTP 日期），上限由 [`retry::transient`] 套用。
+fn retry_after_header(resp: &reqwest::Response, status: u16) -> Option<Duration> {
+    if status != 429 {
+        return None;
+    }
+    let value = resp.headers().get(RETRY_AFTER)?.to_str().ok()?;
+    retry::parse_retry_after(value, chrono::Utc::now())
 }
