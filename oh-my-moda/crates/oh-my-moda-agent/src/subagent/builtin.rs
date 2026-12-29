@@ -23,6 +23,9 @@ fn builtin(name: &str, description: &str, prompt: &str, tools: &[&str]) -> Agent
         tools: tools.iter().map(|t| t.to_string()).collect(),
         model: None,
         default_isolation: Some(IsolationMode::None),
+        initial_prompt: None,
+        disallowed_tools: None,
+        is_builtin: true,
     }
 }
 
