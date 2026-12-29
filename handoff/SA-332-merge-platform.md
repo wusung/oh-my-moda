@@ -1,37 +1,34 @@
 **Task ID:** SA-332
-**PR:** #993 https://github.com/wusung/oh-my-moda/pull/993
-**分支：** SA-332-swe-20262639
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-332-swe-20262639
-**Head：** 1613b143385f74c798936650440eedb12d34e26f
-**標題：** 模型請求可加上自訂標頭
-**開立：** task_pr.py 2026-12-30 02:13:45（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #1004 https://github.com/wusung/oh-my-moda/pull/1004
+**分支：** SA-332-swe-20262653
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-332-swe-20262653
+**Head：** ad207e660911ff73a6e69d7cd5564a079fa119ac
+**標題：** 支援 API_TIMEOUT_MS，限制每次嘗試等待回應標頭的時間
+**開立：** task_pr.py 2026-12-30 03:45:29（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-## 摘要（SA-332 第 1 批，REQ-303 A 節）
+## 摘要（SA-332 第 2 批，REQ-303 B 節）
 
-經過公司代理或閘道時，可用環境變數替模型請求加上標頭。
+支援環境變數 `API_TIMEOUT_MS`：每次嘗試等待回應標頭的上限（毫秒）。
 
-- 讀取 `OMMD_CUSTOM_HEADERS`，未設定時用 `ANTHROPIC_CUSTOM_HEADERS`。每行一個，格式為 `名稱: 值`。
-- 適用於所有模型請求、模型清單與 `--file` 下載。MCP、WebFetch、更新檢查等其他連線不加。
-- 可取代 `x-api-key`、`Host`、`anthropic-version` 等標頭。ommd 已用 `Authorization` 送出憑證時保留原值。`Content-Length`、`Transfer-Encoding`、`Connection` 忽略。
-- 標頭無效時不送出請求、不重試，結束碼 1。訊息只寫第幾個標頭，不顯示名稱與值。
-- 使用說明更新在 `docs/usage.md`。
+- 設定後，等待標頭只看這個值，不受 `OMMD_MODEL_READ_TIMEOUT_SECS` 限制；收到標頭後的串流仍由後者控制。
+- 逾時照常重試，每次嘗試重新計時；錯誤訊息指出變數名稱與目前的值。
+- `/chat/completions`（非串流）以此值限制整個回應。
+- `0` 表示不限制等待標頭的時間，但 `/chat/completions` 仍有 300 秒上限。
+- 負數或非數字視為未設，每個程序警告一次。
 
-驗收條件：AC-303-01～04、06、07。
+## 實作
 
-## 尚未包含
+reqwest 的 `read_timeout` 也涵蓋等待標頭，無法分開設定。設定此變數時 client 不設 `read_timeout`，改由 `client_timeouts/api_timeout.rs` 計時；未設時行為不變。
 
-- `API_TIMEOUT_MS`（第 2 批）。
-- 專案層 `env` 的憑證標頭規則（FR-303-06、AC-303-08）：等 SA-320。專案層 `env` 目前整段不生效，所以這條路徑不存在。
+## 與 Claude Code 的差異
 
-## 測試（GitHub Actions）
+未設時等待標頭的上限維持 120 秒，Claude Code 為 600 秒。
 
-- cli：`sa332_` 6、`d242_` 36（1 ignored）、`d258_` 20、`d151_` 24、`d145_` 68 passed
-- model：`custom_headers` 3、`model_limits` 6 passed
-- config：`env` 54 passed
+## 測試
 
-`custom_headers` 第一次執行有 1 項失敗，原因是測試用值 `ab` 剛好出現在訊息的「variable」中；改用不會重複的值後通過，產品程式沒有變更。
+- model 單元測試：`client_timeouts`、`anthropic`、`retry`
+- model 整合測試：`sa332_`、`d033_`、`d048_`、`d049_`、`d106_`、`d109_`、`d115_`、`d244_`
+- cli 整合測試（執行檔層級）：`sa332_`、`d110_`、`d049_`
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-**已合入：** PR #993 8341e9c01b4f4b54a3fdc7ba0490ef80a95dd8f3（pr_merge.py）

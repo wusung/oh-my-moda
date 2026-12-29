@@ -32,3 +32,5 @@ MCP、`--agents` 與 `CLAUDE_CODE_SAFE_MODE` 已由 #892 實作，本 PR 只補�
 以上全部通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1000 6e1435b60a83209610d5165c60989fe32c0816a6（pr_merge.py）

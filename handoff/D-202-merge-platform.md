@@ -37,3 +37,5 @@
 以上全部通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #999 0b6f0b47a6a5e417d5a6f8876a357cabdc4716ff（pr_merge.py）
