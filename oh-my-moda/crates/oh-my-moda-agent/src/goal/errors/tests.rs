@@ -17,6 +17,32 @@ fn classify_known_errors() {
 }
 
 #[test]
+fn classify_overflow_is_unrecoverable() {
+    // LiteLLM 樣式（批次 3，AC-310-06）：關鍵字在第 200 字之後仍偵測到。
+    assert_eq!(
+        classify_error("litellm.ContextWindowExceededError: maximum context 200000"),
+        GoalErrorKind::Unrecoverable
+    );
+    let pad = "x".repeat(250);
+    assert_eq!(
+        classify_error(&format!("{pad} litellm.ContextWindowExceededError: maximum context 200000")),
+        GoalErrorKind::Unrecoverable
+    );
+    // 兩則新訊息（D-3）。
+    assert_eq!(
+        classify_error("context limit reached"),
+        GoalErrorKind::Unrecoverable
+    );
+    assert_eq!(
+        classify_error("could not be reduced below the context limit"),
+        GoalErrorKind::Unrecoverable
+    );
+    // 對照：HTTP 503 仍為 Transient（不進入 overflow 路徑）。
+    assert_eq!(classify_error("HTTP 503 Service Unavailable"), GoalErrorKind::Transient);
+    assert_eq!(classify_error("upstream timed out"), GoalErrorKind::Transient);
+}
+
+#[test]
 fn unrecoverable_clears_goal() {
     // AC-091-09：auth 失敗 → goal 自動清除且訊息含固定字串。
     let mut g = active(30);
