@@ -129,6 +129,7 @@ impl Agent {
             session.publish_instructions();
         }
         session.offer_in(&mut self.tools);
+        self.tool_filter.retain(&mut self.tools); // SA-035 P2
         self.mcp = Some(session);
     }
 }

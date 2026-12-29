@@ -25,6 +25,8 @@ pub struct Agent {
     pub tools: HashMap<String, Arc<dyn Tool>>,
     /// MCP servers of this session (set by `attach_mcp`).
     pub mcp: Option<Arc<McpSession>>,
+    /// 主會話代理的 `tools`／`disallowedTools` 條件（SA-035 P2）；內建與 MCP 工具共用。
+    pub(crate) tool_filter: crate::subagent::tool_filter::ToolFilter,
     /// Application settings
     pub settings: Arc<Settings>,
     /// Mutable plan-mode override shared with EnterPlanMode/ExitPlanMode tools
@@ -42,6 +44,8 @@ pub struct Agent {
     pub tool_arguments: serde_json::Value,
     /// Custom text to append to the system prompt
     pub system_prompt_append: Option<String>,
+    /// OQ-6：原代理不在時沿用的代理提示，取代系統提示（不附加）。
+    pub session_prompt: Option<String>,
     /// Agent type selected via --agent (None means unset).
     default_agent_type: Option<String>,
     /// 以子代理身份執行時為 true；system prompt 才疊加 SUBAGENT_SUFFIX（REQ-239）。
@@ -282,6 +286,7 @@ impl Agent {
             model,
             tools: HashMap::new(),
             mcp: None,
+            tool_filter: Default::default(),
             settings,
             plan_mode,
             output_styles: OutputStyleSet::load_output_styles(&std::env::current_dir().unwrap_or_default(), &[]),
@@ -290,6 +295,7 @@ impl Agent {
             claude_md_content: None,
             tool_arguments: serde_json::Value::Null,
             system_prompt_append: None,
+            session_prompt: None,
             default_agent_type: None,
             is_subagent: false,
             loaded_plugins: Vec::new(),
@@ -568,34 +574,32 @@ impl Agent {
             let joined = parts.join("\n\n");
             return Some(joined);
         }
-        let agent_type_name = self.default_agent_type.as_deref().unwrap_or("default");
-        let agent_type_block = self.subagent_manager.get_agent_type(agent_type_name).map(|at| {
-            // REQ-239：子代理身份執行時才附加 SUBAGENT_SUFFIX，主代理不加。
-            let prompt = if self.is_subagent {
-                format!("{}{}", at.prompt, crate::subagent::builtin::SUBAGENT_SUFFIX)
-            } else {
-                at.prompt.clone()
-            };
-            format!("You are running as agent type '{}'. {}", at.name, prompt)
-        });
         let mut system_parts: Vec<String> = Vec::new();
-        // REQ-075 AC-075-06：自訂風格且 keep-coding-instructions 為 false（預設）時，
-        // 移除內建 SWE 指令（core system prompt）；true 時保留。內建風格不受影響。
-        let include_builtin_swe_instructions = match self.output_styles.selected() {
-            Some(style) if style.source != OutputStyleSource::Builtin
-                && !style.keep_coding_instructions =>
-            {
-                false
+        if let Some(prompt) = self.replacement_prompt() {
+            // 主會話代理 prompt 非空且非內建：整段取代系統提示，不加前綴（FR-035-06、AC-035-20）。
+            system_parts.push(prompt);
+        } else {
+            // 未選代理或內建代理：使用預設系統提示。
+            // REQ-075 AC-075-06：自訂風格且 keep-coding-instructions 為 false（預設）時，
+            // 移除內建 SWE 指令（core system prompt）；true 時保留。內建風格不受影響。
+            let include_builtin = match self.output_styles.selected() {
+                Some(style) if style.source != OutputStyleSource::Builtin
+                    && !style.keep_coding_instructions => false,
+                _ => true,
+            };
+            if include_builtin {
+                system_parts.push(crate::core_system_prompt::core_system_prompt());
             }
-            _ => true,
-        };
-        if include_builtin_swe_instructions {
-            system_parts.push(crate::core_system_prompt::core_system_prompt());
-        }
-        system_parts.push(crate::tool_usage_policy::tool_usage_policy());
-        system_parts.push(crate::git_pr_flow::git_pr_flow());
-        if let Some(block) = agent_type_block {
-            system_parts.push(block);
+            system_parts.push(crate::tool_usage_policy::tool_usage_policy());
+            system_parts.push(crate::git_pr_flow::git_pr_flow());
+            // 子代理：疊加代理 prompt（含 SUBAGENT_SUFFIX）；主代理未選代理時不加代理區塊。
+            if self.is_subagent {
+                let agent_type_name = self.default_agent_type.as_deref().unwrap_or("default");
+                if let Some(at) = self.subagent_manager.get_agent_type(agent_type_name) {
+                    let prompt = format!("{}{}", at.prompt, crate::subagent::builtin::SUBAGENT_SUFFIX);
+                    system_parts.push(format!("You are running as agent type '{}'. {}", at.name, prompt));
+                }
+            }
         }
         if let Some(claude_md) = &self.claude_md_content {
             system_parts.push(claude_md.clone());
@@ -620,15 +624,11 @@ impl Agent {
         if let Some(append_text) = &self.system_prompt_append {
             system_parts.push(append_text.clone());
         }
-        if system_parts.iter().all(|part| part.trim().is_empty()) {
+        let joined = system_parts.join("\n\n");
+        if joined.trim().is_empty() {
             None
         } else {
-            let joined = system_parts.join("\n\n");
-            if joined.trim().is_empty() {
-                None
-            } else {
-                Some(joined)
-            }
+            Some(joined)
         }
     }
 
@@ -777,5 +777,6 @@ impl Agent {
 mod compact_entry;
 mod history_injection;
 mod loop_setup;
+mod session_prompt;
 #[cfg(test)]
 mod tests;

@@ -21,6 +21,9 @@ fn deleted_record_is_recreated_without_purged_content() {
         name: Some("secret".into()),
         cwd: Some("/work/app".into()),
         task: Some("T-1".into()),
+        agent: None,
+        agent_prompt: None,
+        agent_model: None,
         todos: Some(vec![todo]),
     };
     let original_json = serde_json::to_string(&original).unwrap();
