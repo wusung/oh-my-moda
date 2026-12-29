@@ -43,3 +43,17 @@
 **驗證：** `check`、module_lint 後，在 GitHub 逐組跑 `oh-my-moda-cli` 的 `d124_`、`session_`、`fork_session`、`sa035_`，以及 `oh-my-moda-agent --lib session`。全部通過後 `task_pr.py open SA-035` 更新 PR #949，並通知 lead。沿用 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-035-swe-20262556`。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #949 與 main 衝突（head 2e5090fba41948471e0ab1f90c1a00ef1ff533c3）
+**來源：** 推進器（pr_pump.py scan）：分支 `SA-035-swe-20262556` 的 PR #949 與 main 衝突（head 2e5090fba41948471e0ab1f90c1a00ef1ff533c3），GitHub 無法合併；沒有開著的 swe tab 負責此分支
+**退回原因：** 衝突
+
+**建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-035-swe-20262556 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-035-swe-20262556 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑）），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-035-swe-20262556 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-035` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷
+
+### lead 補充：衝突的解法（2026-12-29，已用 `git merge-tree` 試算，只有 `agent.rs` 兩處）
+1. `mod` 清單：`mod loop_setup;` 與 `mod session_prompt;` 都保留。
+2. 建立 loop 的區段：採 main 的 `self.new_loop(&session_id, &scratchpad).await`。原本的程式已由 SA-347 搬到 `agent/loop_setup.rs`，所以**必須把 SA-035 新增的 `loop_.tool_filter = self.tool_filter.clone();` 補到 `loop_setup.rs` 的 `new_loop`**。只保留 main 會讓代理的 `tools`／`disallowedTools` 對 MCP 工具失效，而且編譯不會報錯。
+3. 逐行比對衝突中 SA-035 一側的其餘內容，確認 `new_loop` 都有；`/compact` 也走 `new_loop`，一併確認沒有因此送出不該有的工具。
+4. 先合併 main，再做上面的 `runs` 修正。驗證另加跑 `oh-my-moda-cli sa347_` 與 `oh-my-moda-agent --lib agent::`；`sa035_` 中 MCP 工具過濾的測試必須通過。
