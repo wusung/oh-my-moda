@@ -206,10 +206,10 @@ pub fn select(show: impl FnOnce() -> io::Result<()>, options: &[String]) -> io::
 }
 
 fn run(prompt: &mut Prompt, out: &mut io::Stdout, options: &[String]) -> io::Result<Option<usize>> {
-    let mut next = || prompt.read_byte();
+    let mut next = |wait: Option<std::time::Duration>| prompt.read_timed(wait);
     let mut cursor = 0;
     loop {
-        let Some(key) = read_key(&mut next)? else { return Ok(None) };
+        let Some(key) = read_key_within(&mut next)? else { return Ok(None) };
         match step(cursor, options.len(), key) {
             Step::Moved(c) => {
                 cursor = c;

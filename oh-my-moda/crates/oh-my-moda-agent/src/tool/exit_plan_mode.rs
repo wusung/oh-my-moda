@@ -1,9 +1,10 @@
-use crate::loop_helpers::show_question;
+use crate::loop_helpers::{show_question, wait_if_escaped};
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::any::Any;
 use oh_my_moda_config::plans_dir::resolve_plans_dir;
 use oh_my_moda_config::settings::{PermissionMode, Settings};
+use oh_my_moda_ui::stdin_gate;
 use std::sync::Arc;
 use std::fs;
 use std::io::{self, Write};
@@ -86,7 +87,10 @@ impl ExitPlanMode {
     /// Interactive approval UI on a TTY (FR-203-03, OQ-2: arrow keys + Enter); skipped
     /// entirely on non-TTY (NFR-203-03). Returns the selected mode (`None` = keep-planning)
     /// and the user's keep-planning feedback.
-    fn prompt_approval(&self, plan: &str) -> io::Result<(Option<PermissionMode>, String)> {
+    fn prompt_approval(
+        plan: &str,
+        options: &[(String, Option<PermissionMode>)],
+    ) -> io::Result<(Option<PermissionMode>, String)> {
         if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
             return Ok((None, String::new()));
         }
@@ -95,17 +99,34 @@ impl ExitPlanMode {
             "\nPlan submitted for approval:\n============================\n{shown}\n============================\n\n\
              Would you like to proceed? (↑/↓ to move, Enter to select)\n"
         );
-        let options = self.approval_options();
         let labels: Vec<String> = options.iter().map(|(l, _)| l.clone()).collect();
-        let mode = oh_my_moda_ui::select_menu::select(|| show_question(&intro), &labels)?.and_then(|i| options[i].1);
-        if let Some(m) = &mode {
-            println!("Plan approved. Switching to {:?} mode.", m);
-            return Ok((mode, String::new()));
+        match oh_my_moda_ui::select_menu::select(|| show_question(&intro), &labels)? {
+            Some(i) => {
+                let m = options[i].1;
+                if let Some(mode) = m {
+                    println!("Plan approved. Switching to {:?} mode.", mode);
+                    return Ok((Some(mode), String::new()));
+                }
+                // keep-planning：詢問使用者要如何修改
+                let mut feedback = String::new();
+                stdin_gate::ask_line(
+                    || show_question("Tell the model what to change (Enter to skip): "),
+                    &mut feedback,
+                )?;
+                // D-176：回饋不得含控制字元。先移除貼上標記（\x1b[200~/\x1b[201~），否則
+                // 只移除控制字元會殘留「[200~」；再移除所有控制字元，避免 Esc／方向鍵混入
+                // 送給模型的意見。
+                feedback = feedback.replace("\x1b[200~", "").replace("\x1b[201~", "");
+                feedback.retain(|c| !c.is_control());
+                println!("Plan mode continues.");
+                Ok((None, feedback.trim().to_string()))
+            }
+            None => {
+                // 選單被取消（Esc）：中斷回合，不得詢問意見也不當成 keep-planning。
+                stdin_gate::report_esc();
+                Err(io::Error::other("prompt cancelled"))
+            }
         }
-        let mut feedback = String::new();
-        oh_my_moda_ui::stdin_gate::ask_line(|| show_question("Tell the model what to change (Enter to skip): "), &mut feedback)?;
-        println!("Plan mode continues.");
-        Ok((None, feedback.trim().to_string()))
     }
 }
 
@@ -153,8 +174,23 @@ impl super::Tool for ExitPlanMode {
         let filepath = self.write_plan_file(&plans_dir, plan)?;
 
         // Interactive approval UI (FR-203-03, OQ-2). On non-TTY this returns
-        // None and the plan content is returned as output (FR-203-07).
-        let (selected, feedback) = self.prompt_approval(plan)?;
+        // None and the plan content is returned as output (FR-203-07). 詢問跑在
+        // spawn_blocking 內，不阻塞 turn 中斷監看（D-176）。
+        let options = self.approval_options();
+        let plan_owned = plan.to_string();
+        let (selected, feedback) = match tokio::task::spawn_blocking(move || {
+            ExitPlanMode::prompt_approval(&plan_owned, &options)
+        }).await {
+            Ok(Ok(result)) => result,
+            Ok(Err(e)) => {
+                // 詢問被中斷（Ctrl+C / Esc）：等回合中斷確認後回傳錯誤，不得當成 keep-planning。
+                wait_if_escaped().await;
+                return Err(anyhow::anyhow!("{e}"));
+            }
+            Err(join_err) => {
+                return Err(anyhow::anyhow!("prompt task failed: {join_err}"));
+            }
+        };
 
         match selected {
             Some(mode) => {
