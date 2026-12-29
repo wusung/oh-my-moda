@@ -113,11 +113,14 @@ fn t3_stop_keep_going_then_exit0() {
 #[test]
 fn t4_stop_stdout_text_still_blocks() {
     let env = Env::new();
-    let script = format!("python3 {}; echo hi; exit 2", missing(&env).display());
+    // 第一次：stdout 有文字、stderr 含 `No such file`、exit 2；第二次 exit 0，避免一直擋下。
+    let flag = env.path("t4-flag");
+    let script = format!("[ -f {0} ] && exit 0; touch {0}; echo hi; python3 {1}; exit 2", flag.display(), missing(&env).display());
     let root = plugin(&env, "t4", "t4", Some(command_hook("Stop", &script)));
     let (out, requests) = scripted(&env, &["--plugin-dir", root.to_str().unwrap()], vec![say("done"), say("done2")]);
     assert_eq!(out.code, Some(0), "{}", out.stderr);
     assert_eq!(requests.len(), 2, "仍擋下時模型應收到 2 次請求：{}", requests.len());
+    assert!(requests[1].to_string().contains("No such file"), "擋下的理由應為 stderr：{}", requests[1]);
 }
 
 /// #5：外掛 `PreToolUse`，`python3 <不存在>`，模型呼叫 bash 建立標記檔 → 標記檔不存在，工具結果含 `hook error`。
