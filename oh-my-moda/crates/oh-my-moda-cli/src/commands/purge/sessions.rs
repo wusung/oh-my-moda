@@ -38,14 +38,14 @@ pub(super) struct Kept {
     pub(super) no_record: usize,
 }
 
-enum Unknown {
+pub(super) enum Unknown {
     NoCwd,
     BadRecord,
     NoRecord,
 }
 
 impl Kept {
-    fn add(&mut self, reason: Unknown) {
+    pub(super) fn add(&mut self, reason: Unknown) {
         match reason {
             Unknown::NoCwd => self.no_cwd += 1,
             Unknown::BadRecord => self.bad_record += 1,
@@ -107,7 +107,7 @@ pub(super) fn delete(files: &[PathBuf]) -> Result<(), String> {
 }
 
 /// The names in `dir` that are valid Unicode; ommd creates no others.
-fn file_names(dir: &Path) -> Result<BTreeSet<String>, String> {
+pub(super) fn file_names(dir: &Path) -> Result<BTreeSet<String>, String> {
     let read = || -> io::Result<BTreeSet<String>> {
         let mut names = BTreeSet::new();
         for entry in fs::read_dir(dir)? {
@@ -136,7 +136,7 @@ fn is_plan_of(name: &str, id: &str) -> bool {
 }
 
 /// The normalized working directory in a session record.
-fn owner(record: &Path) -> Result<PathBuf, Unknown> {
+pub(super) fn owner(record: &Path) -> Result<PathBuf, Unknown> {
     #[derive(Deserialize)]
     struct Record {
         cwd: Option<String>,
