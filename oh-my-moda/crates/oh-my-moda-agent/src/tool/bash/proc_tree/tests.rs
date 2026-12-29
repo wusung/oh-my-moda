@@ -58,6 +58,20 @@ fn descendants_excludes_unrelated_ppid_1() {
     assert!(got.is_empty());
 }
 
+/// alive：以目前行程的 Proc 呼叫為 true；start_time 加 1（pid 被重複使用的情形）為 false。
+#[test]
+fn alive_matches_current_process() {
+    let me = std::process::id();
+    let text = std::fs::read_to_string(format!("/proc/{me}/stat")).expect("讀取自身 stat");
+    let p = parse_stat(&text).expect("解析自身 stat");
+    assert_eq!(p.pid, me);
+    assert!(alive(&p), "自身應為存活");
+
+    let mut tampered = p.clone();
+    tampered.start_time = p.start_time.saturating_add(1);
+    assert!(!alive(&tampered), "啟動時間不同應視為已被其他行程重複使用");
+}
+
 /// pid 1 與 ommd 自己不列入；起點群組內的行程也不列入。
 #[test]
 fn descendants_excludes_pid_1_and_self() {

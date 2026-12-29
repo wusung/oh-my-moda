@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::process;
 
 /// 一個 `/proc/<pid>/stat` 解析出的行程快照。
+#[derive(Clone, Debug)]
 pub(crate) struct Proc {
     pub pid: u32,
     pub ppid: u32,
@@ -101,6 +102,14 @@ pub(crate) fn descendants(_all: &[Proc], _pgids: &[u32]) -> Vec<Proc> {
     Vec::new()
 }
 
+/// 讀取 `/proc/<pid>/stat` 的位元組，以 `from_utf8_lossy` 轉成文字，
+/// 避免非 UTF-8 的程式名稱導致整行被略過。讀不到回傳 `None`。
+#[cfg(target_os = "linux")]
+fn read_stat(pid: u32) -> Option<String> {
+    let Ok(bytes) = std::fs::read(format!("/proc/{pid}/stat")) else { return None };
+    Some(String::from_utf8_lossy(&bytes).to_string())
+}
+
 /// 快取目前 /proc 下所有可解析的行程（行程樹停止用；不執行 `ps`）。
 /// 讀不到或解析失敗的行程略過，不會 panic。
 #[cfg(target_os = "linux")]
@@ -118,7 +127,7 @@ pub(crate) fn snapshot_procs() -> Vec<Proc> {
         if pid == 0 {
             continue;
         }
-        let Ok(text) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else { continue };
+        let Some(text) = read_stat(pid) else { continue };
         if let Some(p) = parse_stat(&text) {
             out.push(p);
         }
@@ -126,14 +135,19 @@ pub(crate) fn snapshot_procs() -> Vec<Proc> {
     out
 }
 
-/// 該 pid 是否仍存活（/proc/<pid>/stat 存在且狀態非 Z 殭屍）。
+/// 該快照的行程是否仍存活：重讀 `/proc/<pid>/stat`，`start_time` 與
+/// 快照相同（避免 pid 被重複使用時誤殺其他行程）且狀態非 `Z`（殭屍）
+/// 才算存活。
 #[cfg(target_os = "linux")]
-pub(crate) fn alive(pid: u32) -> bool {
-    if pid == 0 {
+pub(crate) fn alive(proc: &Proc) -> bool {
+    if proc.pid == 0 {
         return false;
     }
-    let Ok(text) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else { return false };
-    parse_stat(&text).map(|p| p.state != 'Z').unwrap_or(false)
+    let Some(text) = read_stat(proc.pid) else { return false };
+    match parse_stat(&text) {
+        Some(p) => p.pid == proc.pid && p.start_time == proc.start_time && p.state != 'Z',
+        None => false,
+    }
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -142,7 +156,7 @@ pub(crate) fn snapshot_procs() -> Vec<Proc> {
 }
 
 #[cfg(not(target_os = "linux"))]
-pub(crate) fn alive(_pid: u32) -> bool {
+pub(crate) fn alive(_proc: &Proc) -> bool {
     false
 }
 
