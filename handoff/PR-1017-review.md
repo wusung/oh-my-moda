@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1017-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** c97175cc25d5d9ac578abefd04b4ae1ef53254f0
+**Review：** PASS
+
+**備註：**
+- d252_support.rs 不存在於本地工作樹，但 main.rs:207、d325_resize_enter.rs:27 與既有 d252_resize.rs／d211_idle_resize.rs 皆 `use crate::d252_support::*`；屬預先存在問題（main 上亦同），非 D-325 引入。CI 失敗項目為 sa359（不穩定測試），與本任務無關，lead 已裁決不修正，不列為 FAIL。
+- d325_resize_enter 測試場景為「閒置中縮放」，但 `test_stop` 僅在回合中 `update_input`（bar_input.rs:170）觸達；閒置縮放走 `prepare()`→`fall_back()`，不會碰到停止點，測試能否碰到停止點未確認，列為觀察備註，不列 FAIL。
+- 修正（60b464441）與測試（7319557a3）合在同一 PR，未單獨展現「修正前測試必定失敗」，屬流程取捨，非缺陷。

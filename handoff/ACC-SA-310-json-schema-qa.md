@@ -51,3 +51,44 @@ qa 請依序執行：
 4. 在本單追加 `### qa 結果`，貼原始輸出與 commit hash；全部 PASS 時最後一行寫 `**Done：** SA-310 驗收腳本已改寫並實跑通過`。有 FAIL 就貼輸出並通知 lead。
 
 「對舊行為會 FAIL」沒有舊執行檔可驗，在結果中註明未驗證即可。
+
+### qa 結果
+
+部署版 `0.0.0-main.gfa7dcdbf3`（已含 PR #1007），新沙盒 `/tmp/sa076-final` 實跑：
+
+```
+  stub=http://127.0.0.1:39941；假 HOME=/tmp/sa076-final/acc-sa076-20261230-073151-3152773/home；cwd=.../proj；0.0.0-main.gfa7dcdbf3 (oh my jet)
+  [ac01] rc=0 stub 請求數=2
+PASS AC-019-01 正確 schema(json)：exit 0，structured_output={n:1}，result={n:1} 字串，stub 請求數 2
+  [ac02] rc=0 stub 請求數=2
+PASS AC-019-02 正確 schema(text)：exit 0，stdout={n:1}，stub 請求數 2
+PASS AC-019-03 主請求工具清單含 StructuredOutput，input_schema 與 S 相同（stub 請求數 2）
+  [ac04] rc=0 stub 請求數=3
+PASS AC-019-04 先不符後符合：第 2 次請求 tool_result 錯誤含 Output does not match required schema 與 /n，最終 structured_output={n:2}，exit 0
+  [ref] rc=0 stub 請求數=3
+PASS local-ref 本地 $ref：不符被退回，符合則 structured_output={"n":2}
+  [ac05] rc=1 stub 請求數=5
+PASS AC-019-05 連續 5 次不符：exit 1，5 次主請求，subtype=error_max_structured_output_retries，is_error=true，structured_output=null
+  [ac06] rc=0 stub 請求數=2
+PASS AC-019-06 未呼叫工具：第 2 次主請求最後一則 user 訊息含 structured-output-enforce（計 1 處），structured_output=null，exit 0
+  [ac07-badjson] rc=1 stub 請求數=0
+  [ac07-badobj] rc=1 stub 請求數=0
+  [ac07-badschema] rc=1 stub 請求數=0
+PASS AC-019-07a '{bad'：exit 1，stub 請求數 0，stderr 含 is not valid JSON
+PASS AC-019-07b '[1,2]'：exit 1，stub 請求數 0，stderr 含 must be a JSON object
+PASS AC-019-07c '{type:bogus}'：exit 1，stub 請求數 0，stderr 含 is not a valid JSON Schema
+  [ac07-ctrl] rc=0 stub 請求數=2
+PASS AC-019-07-對照 正確 schema 同一個 stub 收到請求（stub 請求數 2）
+  [ac08] rc=0 stub 請求數=2
+PASS AC-019-08 檔案路徑(本版)：exit 0，structured_output={n:1}，stderr deprecation 含 --json-schema（1 行）
+  [ac09] rc=0 stub 請求數=2
+PASS AC-019-09 prompt not json：不被輸入驗證擋下，stub 請求數 2，structured_output={n:1}，無 mismatch 訊息
+  [ac10] rc=0 stub 請求數=1
+PASS AC-019-10 無 --json-schema：主請求無 StructuredOutput 工具（計 0 個），result 無 structured_output 欄位
+```
+
+D-045：全部 PASS（含 SKIP 7，遠端 http/https $ref 非零＋明確錯誤＋陷阱連入 0＋無模型請求；本地 $ref/$defs 正常；部署版 Cargo.toml `jsonschema` default-features=false）。
+commit hash：`1aa31681b`（只提交 `oh-my-moda/tests/acceptance/SA-076.sh`；D-045.sh 第 7 項已在 f8a289e5f 改 SKIP）。
+「對舊行為會 FAIL」：未驗證（無 PR #1007 之前的執行檔）。
+
+**Done：** SA-310 驗收腳本已改寫並實跑通過
