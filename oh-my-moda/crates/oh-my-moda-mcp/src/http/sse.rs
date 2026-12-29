@@ -6,7 +6,6 @@ pub(crate) const MAX_EVENT_BYTES: usize = 16 * 1024 * 1024;
 
 /// 一個已完成的事件。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-#[allow(dead_code)] // `id`／`retry` 由接續（REQ-319 FR-319-22，後續批次）使用
 pub(crate) struct Event {
     pub(crate) data: String,
     /// 最近一次 `id` 欄位（接續用，批次 1a 只保留不使用）。

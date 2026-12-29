@@ -41,3 +41,40 @@ fn oversized_event_is_an_error() {
     line.extend_from_slice(&big);
     assert!(parser.feed(&line).is_err());
 }
+
+/// 只有 `id`、沒有 `data` 的事件，`id` 仍要算數（接續用）。
+#[test]
+fn id_without_data_still_counts() {
+    let got = events(&[b"id: e1\n\n"]);
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].id.as_deref(), Some("e1"));
+    assert_eq!(got[0].data, "");
+}
+
+/// `data` 是空字串的事件，`id` 也要算數。
+#[test]
+fn empty_data_id_still_counts() {
+    let got = events(&[b"id: e1\ndata:\n\n"]);
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].id.as_deref(), Some("e1"));
+}
+
+/// `id:` 為空字串時視為沒有 id。
+#[test]
+fn empty_id_is_none() {
+    let got = events(&[b"id:\ndata: {}\n\n"]);
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].id, None);
+}
+
+/// 只收到 `id:` 行、未遇到空行就斷線時，該 `id` 不算數（不派送事件）。
+#[test]
+fn id_only_without_blank_line_is_not_dispatched() {
+    let mut parser = Parser::default();
+    let got = parser.feed(b"id: e1\n").unwrap();
+    assert!(got.is_empty(), "未遇到空行不得派送：{got:?}");
+    // 後續補上空行才派送。
+    let got = parser.feed(b"\n").unwrap();
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].id.as_deref(), Some("e1"));
+}
