@@ -78,6 +78,7 @@ mod d130_verbose_stdout;
 mod d131_plugin_entrypoints;
 mod d134_symlink_scope;
 mod d135_protected_paths;
+mod d136_plan_bypass_paths;
 mod d137_mcp_project_approval;
 mod d138_print_code_review;
 mod d140_accept_edits_exec;
