@@ -1,86 +1,85 @@
-//! D-317：中斷 Bash 後，以 `timeout`/`setsid` 啟動的行程會一併結束；已脫離的行程不處理。
-//! 一律以 /proc 與 stub 請求判定，不搜尋全台機器行程名稱，不使用 pkill/killall。
+//! D-317：停止命令時，以 `timeout` 啟動的行程（自成行程群組）一併結束。
+//!
+//! 行程以自己寫出的 pid 判定，不搜尋整台機器的行程。
 #![cfg(target_os = "linux")]
 
-use crate::d217_support::stub::*;
-use crate::d217_support::*;
-use std::path::Path;
+use crate::d217_support::stub::{bash, Reply, Stub};
+use crate::d217_support::{Sandbox, Tui, BAR, ESC};
+use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
-const BAR: Size = Some((120, 40));
+/// 由命令寫出 pid 的行程；測試結束時（含失敗）若還在就清掉。
+struct Orphan(i32);
 
-/// 等 pid 檔出現並解析出 pid。
-fn wait_pid(pid_file: &Path) -> u32 {
-    let start = Instant::now();
-    loop {
-        if let Ok(text) = std::fs::read_to_string(pid_file) {
-            if let Ok(pid) = text.trim().parse::<u32>() {
-                return pid;
-            }
+/// `timeout` 會建立自己的行程群組；pid 是它的子行程，寫好後才改名，不會讀到一半。
+fn command(name: &str) -> String {
+    format!("timeout 300 sh -c 'echo $$ > {name}.tmp; mv {name}.tmp {name}; exec sleep 300'")
+}
+
+impl Orphan {
+    /// 等 `command(name)` 開始執行。
+    fn wait(sb: &Sandbox, tui: &Tui, name: &str) -> Self {
+        let file = sb.path("proj").join(name);
+        tui.wait(&format!("{name} 的 pid"), || file.exists());
+        Self(std::fs::read_to_string(file).unwrap().trim().parse().unwrap())
+    }
+
+    /// 行程不存在或已是殭屍。
+    fn gone(&self) -> bool {
+        let Ok(stat) = std::fs::read_to_string(format!("/proc/{}/stat", self.0)) else { return true };
+        stat.rsplit(')').next().is_some_and(|rest| rest.trim_start().starts_with('Z'))
+    }
+
+    fn assert_stops(&self) {
+        let start = Instant::now();
+        while !self.gone() {
+            assert!(start.elapsed() < Duration::from_secs(5), "pid {} 仍在執行", self.0);
+            std::thread::sleep(Duration::from_millis(20));
         }
-        assert!(start.elapsed() < Duration::from_secs(20), "pid 檔未出現");
-        std::thread::sleep(Duration::from_millis(20));
     }
 }
 
-/// pid 是否已結束（/proc/<pid>/stat 不存在，或狀態為 Z 殭屍）。
-fn gone(pid: u32) -> bool {
-    let Ok(text) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else { return true };
-    let Some(close) = text.rfind(')') else { return true };
-    let state = text[close + 1..].split_whitespace().next().and_then(|s| s.chars().next());
-    state == Some('Z')
-}
-
-/// 等 pid 結束，最多 5 秒。
-fn assert_gone(pid: u32) {
-    let start = Instant::now();
-    while !gone(pid) {
-        assert!(start.elapsed() < Duration::from_secs(5), "pid {pid} 仍在執行");
-        std::thread::sleep(Duration::from_millis(50));
+impl Drop for Orphan {
+    fn drop(&mut self) {
+        if !self.gone() {
+            // SAFETY: 只對測試自己啟動、仍在執行的行程送訊號。
+            unsafe { libc::kill(self.0, libc::SIGKILL) };
+        }
     }
 }
 
-/// 前景命令：寫 pid 後 `exec sleep 300`；ommd 中斷時須一併結束。
-#[test]
-fn esc_during_timeout_command_kills_it() {
-    let tmp = tempfile::tempdir().unwrap();
-    let pid_file = tmp.path().join("pid");
-    let cmd = format!("sh -c 'echo $$ > {}; exec sleep 300'", pid_file.display());
+fn start(replies: Vec<Value>) -> (Sandbox, Tui) {
     let sb = Sandbox::new();
-    let (stub, port) = Stub::start(vec![Reply::Sse(vec![
-        message_start(),
-        block(0, &bash("t1", &cmd)),
-    ])]);
-    let mut tui = Tui::start(&sb, port, BAR, AUTO);
+    sb.settings(json!({"permissions": {"allow": ["Bash"]}}));
+    let (_stub, port) = Stub::start(replies.into_iter().map(|call| Reply::Json(vec![call])).collect());
+    let mut tui = Tui::start(&sb, port, BAR, &[]);
     tui.send("go\r");
-    let pid = wait_pid(pid_file);
-    tui.send(ESC);
-    tui.wait_interrupted(1);
-    assert_gone(pid);
+    (sb, tui)
 }
 
-/// 背景命令不受前景 Esc 中斷影響；離開 ommd 後 5 秒內結步。
 #[test]
-fn background_survives_foreground_esc_ends_on_leave() {
-    let tmp = tempfile::tempdir().unwrap();
-    let pid_file = tmp.path().join("pid");
-    let bg_cmd = format!("sh -c 'echo $$ > {}; exec sleep 300'", pid_file.display());
-    let sb = Sandbox::new();
-    // 第 1 個請求：背景命令（立即回傳，命令繼續執行）；
-    // 第 2 個請求：模型在背景結果後自發的前景 `sleep 300`。
-    let (stub, port) = Stub::start(vec![
-        Reply::Json(vec![bash("t1", &bg_cmd)]),
-        Reply::Json(vec![bash("t2", "sleep 300")]),
-    ]);
-    let mut tui = Tui::start(&sb, port, BAR, AUTO);
-    tui.send("go\r");
-    let bg_pid = wait_pid(pid_file);
-    // 另一個前景命令執行中：按 Esc。
+fn esc_stops_a_command_started_with_timeout() {
+    let (sb, mut tui) = start(vec![bash("t1", &command("front"))]);
+    let front = Orphan::wait(&sb, &tui, "front");
+    assert!(!front.gone());
     tui.send(ESC);
     tui.wait_interrupted(1);
-    assert!(!gone(bg_pid), "背景命令不應被前景 Esc 中斷");
-    // 離開 ommd，背景命令 5 秒內結步。
-    tui.send("exit\r");
+    front.assert_stops();
+}
+
+/// Esc 只停止前景命令；背景命令繼續執行，離開 ommd 時才停止。
+#[test]
+fn esc_keeps_the_background_command_until_the_session_ends() {
+    let mut background = bash("t1", &command("back"));
+    background["input"]["run_in_background"] = json!(true);
+    let (sb, mut tui) = start(vec![background, bash("t2", &command("front"))]);
+    let back = Orphan::wait(&sb, &tui, "back");
+    let front = Orphan::wait(&sb, &tui, "front");
+    tui.send(ESC);
+    tui.wait_interrupted(1);
+    front.assert_stops(); // 前景已停完，此時背景仍在才有意義
+    assert!(!back.gone(), "背景命令不受 Esc 影響");
+    tui.send("/exit\r");
     tui.wait_exit();
-    assert_gone(bg_pid);
+    back.assert_stops();
 }
