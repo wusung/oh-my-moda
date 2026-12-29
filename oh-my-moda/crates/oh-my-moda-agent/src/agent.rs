@@ -609,7 +609,10 @@ impl Agent {
             system_parts.push(claude_md.clone());
         }
         system_parts.extend(skill_listing); // REQ-291：放在會變動的環境資訊之前
-        system_parts.extend(self.mcp_instructions()); // REQ-314
+        // REQ-314／REQ-319 FR-319-18：servers 的 instructions 每次請求填入此位置（見 `loop_::mcp_refresh`）。
+        if self.mcp.is_some() {
+            system_parts.push(crate::tool::mcp::SECTION_SLOT.to_string());
+        }
         let env_block = crate::environment_injection::render(
             &crate::environment_injection::capture_environment(),
         );

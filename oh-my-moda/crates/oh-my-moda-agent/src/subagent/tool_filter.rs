@@ -14,8 +14,17 @@ use std::sync::{LazyLock, Mutex};
 static WARNED: LazyLock<Mutex<HashSet<(String, String)>>> = LazyLock::new(Mutex::default);
 
 /// `listed` 中既不是內建工具、也不在 `registered` 的名稱。內建工具父層沒有提供時不警告。
-fn unknown_names<'a>(listed: &'a [String], registered: &HashSet<String>) -> Vec<&'a str> {
-    listed.iter().filter(|name| !is_builtin(name) && !registered.contains(&canonical(name))).map(String::as_str).collect()
+/// `is_mcp_configured` 為真的 MCP 工具名（伺服器已設定、可能仍在連線中）不警告（REQ-319 FR-319-18）。
+fn unknown_names<'a>(
+    listed: &'a [String],
+    registered: &HashSet<String>,
+    is_mcp_configured: impl Fn(&str) -> bool,
+) -> Vec<&'a str> {
+    listed
+        .iter()
+        .filter(|name| !is_builtin(name) && !registered.contains(&canonical(name)) && !is_mcp_configured(name))
+        .map(String::as_str)
+        .collect()
 }
 
 /// 移除裸名 deny 的工具（主會話也看不到，REQ-013），再依 `agent` 目前的類型
@@ -32,7 +41,9 @@ pub(crate) fn apply(agent: &mut Agent) {
     }
     let listed = replace_fs(&agent_type.tools);
     let registered: HashSet<String> = agent.tools.keys().map(|n| canonical(n)).collect();
-    for name in unknown_names(&listed, &registered) {
+    let mcp = agent.mcp.clone();
+    let is_mcp_configured = |name: &str| mcp.as_ref().is_some_and(|m| m.is_configured_tool_name(name));
+    for name in unknown_names(&listed, &registered, is_mcp_configured) {
         let first = WARNED.lock().map_or(true, |mut w| w.insert((agent_type.name.clone(), name.to_string())));
         if first {
             eprintln!("Warning: agent type '{}': unknown tool '{name}' in tools, ignored", agent_type.name);

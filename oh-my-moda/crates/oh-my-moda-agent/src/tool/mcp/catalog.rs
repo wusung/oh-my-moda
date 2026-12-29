@@ -4,14 +4,13 @@
 
 use super::naming::{assign, original_name, NamedTool};
 use super::{ListMcpResourcesTool, McpServerTool, McpSession, ReadMcpResourceTool};
-use oh_my_moda_mcp::McpClientPool;
-use std::sync::Mutex;
 use crate::tool::Tool;
 use oh_my_moda_config::debug;
 use oh_my_moda_config::tool_rules::builtin_fully_denied;
+use oh_my_moda_mcp::McpClientPool;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 pub(super) struct Catalog {
     /// Connected servers and their last successful `tools/list`.

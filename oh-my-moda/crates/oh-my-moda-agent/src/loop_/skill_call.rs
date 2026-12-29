@@ -115,6 +115,7 @@ impl AgenticLoop {
 
     /// 組下一個請求；先送出暫存的技能內容。
     pub(super) fn next_request(&mut self, messages: &mut Vec<Generation>) -> String {
+        self.refresh_system_message(messages); // MCP instructions of servers connected since the last request
         for launch in std::mem::take(&mut self.skill_launches) {
             let text = follow_up(&launch, messages);
             self.record_history(HistoryEntry::Injected { text: text.clone() });

@@ -21,6 +21,7 @@ mod server_tool;
 mod startup;
 
 pub use startup::StartMode;
+pub(crate) use instructions::{fill_section, SECTION_SLOT};
 
 pub use resources::{ListMcpResourcesTool, ReadMcpResourceTool};
 pub use server_tool::McpServerTool;
@@ -33,7 +34,7 @@ use oh_my_moda_config::mcp_names::{normalize, split_configured};
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_mcp::{McpClientPool, McpTimeouts};
 use serde_json::Value;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use tokio::task::JoinHandle;
 
 /// The MCP servers of one session and the tools they currently offer.
@@ -50,8 +51,6 @@ pub struct McpSession {
     catalog: Arc<Mutex<Catalog>>,
     /// One background task per server; aborted when the session is dropped.
     tasks: Mutex<Vec<JoinHandle<()>>>,
-    /// The instructions section of the system prompt, fixed once per session.
-    instructions: OnceLock<Option<String>>,
 }
 
 impl McpSession {
@@ -71,8 +70,7 @@ impl McpSession {
         let pool = Arc::new(McpClientPool::new(config.clone(), timeouts).with_event_sink(super::mcp_events::session_sink()));
         let catalog = Arc::new(Mutex::new(Catalog::new(name_limit)));
         let tasks = Mutex::new(Vec::new());
-        let instructions = OnceLock::new();
-        Self { settings, config, strict, restricted, pool, catalog, tasks, instructions }
+        Self { settings, config, strict, restricted, pool, catalog, tasks }
     }
 
     /// The configured entry of `name`, or why the server is refused.
@@ -112,6 +110,11 @@ impl McpSession {
         server_tool::into_tool_result(server, tool, result)
     }
 
+    /// Whether `name` (`mcp__<server>__<tool>`) names a tool of a configured server, connected or not.
+    pub fn is_configured_tool_name(&self, name: &str) -> bool {
+        split_configured(name, &self.config).is_some()
+    }
+
     /// Call the tool named by `--permission-prompt-tool`, given as the full
     /// name with either normalized or original server and tool names.
     pub async fn call_by_full_name(&self, name: &str, args: Value) -> Result<Value> {
@@ -134,9 +137,6 @@ impl Agent {
         match mode {
             StartMode::Background => drop(session.start_all()),
             StartMode::Foreground { permission_tool } => session.start_and_wait(permission_tool.as_deref()).await,
-        }
-        if !self.bare {
-            session.publish_instructions();
         }
         session.offer_in(&mut self.tools);
         self.tool_filter.retain(&mut self.tools); // SA-035 P2

@@ -14,11 +14,11 @@ impl AgenticLoop {
         self.history_recorder = None;
         self.event_sink = None;
         let mut messages: Vec<Generation> = Vec::with_capacity(self.history.len() + 2);
-        if let Some(system_prompt) = &self.system_prompt {
+        if let Some(system_prompt) = self.system_text() {
             messages.push(Generation {
                 thinking: Vec::new(),
                 usage: None,
-                text: system_prompt.clone(),
+                text: system_prompt,
                 tool_calls: Vec::new(),
             });
         }

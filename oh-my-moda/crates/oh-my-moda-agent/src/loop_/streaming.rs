@@ -23,8 +23,8 @@ impl AgenticLoop {
         let mut messages = Vec::new();
 
         // Insert system prompt as the first message if present
-        if let Some(system_prompt) = &self.system_prompt {
-            messages.push(Generation { thinking: Vec::new(), usage: None, text: system_prompt.clone(), tool_calls: Vec::new() });
+        if let Some(system_prompt) = self.system_text() {
+            messages.push(Generation { thinking: Vec::new(), usage: None, text: system_prompt, tool_calls: Vec::new() });
         }
         self.autocompact_history();
         // REQ-010: inject resumed history between the system prompt and the
