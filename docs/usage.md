@@ -2634,6 +2634,15 @@ ommd install 2.1.352  # 安裝指定版本號
 
 （對應 SA-102 / REQ-102）
 
+### `--no-session-persistence` 不保存會話（D-316，v0.12.0 起）
+
+- 只停止寫入磁碟。會話期間的對話保留在記憶體，行為與一般會話相同：每回合都帶先前的使用者訊息與模型回覆。
+- 結束即丟棄：不建立會話檔、不建立會話目錄；`--continue`、`--resume` 找不到這段對話。
+- `/clear` 清空記憶體中的對話。
+- `/compact`、`/copy`、`/context`、自動壓縮（互動與 `-p`）與 Esc 中斷，都以記憶體中的對話運作。
+- 會話檔建立失敗（顯示 `could not create session … continuing without persistence`）時，同樣只保存在記憶體。
+- 沒有會話檔，因此壓縮摘要不列出檔案路徑。
+
 ### /compact [指示] 以模型摘要壓縮對話（對應 SA-347 / REQ-310 批次 1，v0.12.0 起）
 
 - 互動模式與 `-p` 都可用：`/compact` 或 `/compact <指示>`。指示會附在摘要請求最後（`Additional Instructions:`）。
@@ -2693,7 +2702,6 @@ ommd --autocompact 0
 
 **已知限制（SA-347 批次 2a）**
 
-- 以 `--no-session-persistence` 執行時沒有會話紀錄，不會自動壓縮（D-316，既有缺陷，另單處理）。
 - 回合中途的背景任務停止通知與 Stop hook 的 `reason` 沒有寫入會話紀錄，壓縮後不會出現在之後的請求中。
 - 歷史超過 32,000 token 時主請求仍只送截斷後的內容（預算於批次 2b 處理），摘要則使用全部歷史。要送出較長的歷史，設 `OMMD_HISTORY_BUDGET=<token 數>`（`0` 為不限）。
 - 回合開始的估算不含 `@路徑` 附件。
