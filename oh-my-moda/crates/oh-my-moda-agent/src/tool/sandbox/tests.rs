@@ -56,7 +56,7 @@ fn warnings() {
 /// 沒有帶入設定的呼叫（`/run`）直接執行。
 #[test]
 fn without_settings_the_command_runs_directly() {
-    let (cmd, run) = shell_command("echo hi").unwrap();
+    let (cmd, run) = shell_command("echo hi", false).unwrap();
     assert_eq!(cmd.get_program(), oh_my_moda_config::shell::current().path());
     assert!(run.is_none());
 }

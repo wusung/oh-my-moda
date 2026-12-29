@@ -350,6 +350,7 @@ mod sa351_mcp_instructions;
 mod sa351_support;
 mod sa353_sandbox_git;
 mod sa353_sandbox_worktree;
+mod sa354_unsandboxed;
 mod sa355_accept_edits;
 mod sa355_amend;
 mod sa355_approval_menu;

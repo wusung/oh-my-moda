@@ -378,6 +378,7 @@ fn merge_candidates(
     let guard = project_mode_guard::ProjectModeGuard::new(&candidates);
     let sandbox_locked = sandbox::lock_active(managed, &candidates); // FR-073-09：鎖定時專案層放寬無效
     let (strict_allowlist, managed_domains_only) = sandbox::allowlist_flags(managed, &candidates); // SA-336
+    let admin_disallows_unsandboxed = sandbox::admin_disallows_unsandboxed(&candidates); // user/custom 寫 false → 專案層放寬不生效
     let mut trusted = SandboxTrusted { strict_allowlist, managed_domains_only, ..SandboxTrusted::default() }; // SA-340：可信任來源的重新開放清單
     // candidate_settings_paths 為高→低（其他模組依此取第一個命中層）；合併需低→高。
     for (layer, path) in candidates.into_iter().rev() {
@@ -407,6 +408,7 @@ fn merge_candidates(
                 let obj = super::sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj));
                 let mut obj = super::worktree::normalize_keys(obj); // D-152
                 sandbox::strip_project_sandbox(&mut obj, guard.is_project_file(&layer, &path), sandbox_locked, (strict_allowlist, managed_domains_only));
+                sandbox::strip_project_unsandboxed(&mut obj, guard.is_project_file(&layer, &path), admin_disallows_unsandboxed);
                 obj
             }
             LayerFile::Broken(e) => {

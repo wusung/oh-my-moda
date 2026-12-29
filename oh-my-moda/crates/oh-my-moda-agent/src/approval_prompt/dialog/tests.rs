@@ -22,6 +22,7 @@ fn titles_and_questions_follow_the_tool() {
     let new = dir.path().join("n.txt");
     for (tool, args, title, question) in [
         ("bash", json!({"command": "ls"}), "Bash command", PROCEED),
+        ("bash", json!({"command": "ls", "dangerouslyDisableSandbox": true}), "Bash command · unsandboxed", PROCEED),
         ("write", json!({"path": new, "content": "x"}), "Create file", "Do you want to create n.txt?"),
         ("write", json!({"path": old, "content": "x"}), "Overwrite file", "Do you want to overwrite old.txt?"),
         ("edit", json!({"path": old, "old_string": "a", "new_string": "b"}), "Edit file", "Do you want to make this edit to old.txt?"),
