@@ -175,7 +175,7 @@ fn hooks(event: &str, handlers: Value) -> crate::Hooks {
 /// FR-305-03、12：三個事件都會送出，相同的 handler 只送一次；`Stop` 失敗不阻擋。
 #[tokio::test]
 async fn every_event_posts_once_per_distinct_handler() {
-    use crate::{InterruptSource, PreToolUseDecision, StopDecision};
+    use crate::{InterruptSource, PreToolUseDecision, StopInput, StopOutcome};
     let server = Server::start(|_| ok("")).await;
     let url = format!("http://127.0.0.1:{}/", server.port);
     let same = json!({"type": "http", "url": url});
@@ -187,13 +187,13 @@ async fn every_event_posts_once_per_distinct_handler() {
     ]);
     let outcome = hooks("PreToolUse", handlers.clone()).run_pre_tool_use("bash", &json!({}), "s", "/tmp", None).await;
     assert_eq!((outcome.decision, server.heads().len()), (PreToolUseDecision::Unset, 4));
-    assert_eq!(hooks("Stop", handlers.clone()).run_stop("s", "/tmp", None).await, StopDecision::Allow);
+    assert_eq!(hooks("Stop", handlers.clone()).run_stop(StopInput { session_id: "s", cwd: "/tmp", ..Default::default() }).await, StopOutcome::default());
     assert_eq!(server.heads().len(), 8);
     hooks("Interrupt", handlers).run_interrupt("s", "/tmp", InterruptSource::Person { channel: None }, None).await;
     assert_eq!(server.heads().len(), 12);
 
     let failing = json!([{"type": "http", "url": "http://169.254.1.1/", "onFailure": "block"}]);
-    assert_eq!(hooks("Stop", failing).run_stop("s", "/tmp", None).await, StopDecision::Allow);
+    assert_eq!(hooks("Stop", failing).run_stop(StopInput { session_id: "s", cwd: "/tmp", ..Default::default() }).await, StopOutcome::default());
 }
 
 /// `label` 是訊息與日誌唯一的來源，不含帳密、查詢字串與片段。

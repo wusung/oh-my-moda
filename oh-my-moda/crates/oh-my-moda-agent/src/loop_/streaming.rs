@@ -3,9 +3,9 @@
 use super::events::tool_result_message;
 use super::generate::TurnFallback;
 use super::loop_guard::LoopGuard;
+use super::stop_hook::StopState;
 use super::tool_permission::{should_show_permission_notification, ToolPermission};
 use super::{empty_response, prompt_answer, AgenticLoop};
-use oh_my_moda_hooks::StopDecision;
 use oh_my_moda_model::traits::Generation;
 use std::future::Future;
 use std::pin::Pin;
@@ -40,8 +40,7 @@ impl AgenticLoop {
         // plus no-progress detection via LoopGuard.
         let mut guard = LoopGuard::new(self.max_turns);
         let mut turn: u32 = 0;
-        // Number of times a Stop hook has blocked the session end. Handoff caps this at 2.
-        let mut stop_blocks: u32 = 0;
+        let mut stop = StopState::streamed();
         // REQ-174：turn 範圍的 fallback 狀態；每次 run/run_streaming 重建（FR-174-08）。
         let mut turn_fallback = TurnFallback::default();
         loop {
@@ -74,6 +73,7 @@ impl AgenticLoop {
 
             // If the model returned tool calls, we execute them and add the results to the messages.
             if !generation.tool_calls.is_empty() {
+                stop.tool_called();
                 // D-111：重置本 turn 的 agent_group_id，讓平行子代理共用同一個 tool_use_id。
                 self.reset_agent_group_id();
                 // Add the assistant's message with tool calls
@@ -154,25 +154,8 @@ impl AgenticLoop {
                 self.compact_mid_turn(&mut messages).await?;
             } else {
                 // No tool calls, we assume the model has returned a final answer.
-                let full_output = format!("{prompt}\n{}", generation.text);
-                match self.hooks.run_stop(&self.session_id, &crate::exec_cwd::current().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(), self.scratchpad_dir.as_deref()).await {
-                    StopDecision::Block(reason) => {
-                        if stop_blocks >= 2 {
-                            eprintln!(
-                                "warning: Stop hook blocked the stop {} times (limit 2); forcing stop",
-                                stop_blocks + 1
-                            );
-                            self.record_assistant(&generation);
-                            return Ok(full_output);
-                        }
-                        stop_blocks += 1;
-                        messages.push(Generation { thinking: Vec::new(), usage: None, text: reason, tool_calls: Vec::new() });
-                        continue;
-                    }
-                    StopDecision::Allow => {
-                        self.record_assistant(&generation);
-                        return Ok(full_output);
-                    }
+                if let Some(answer) = self.finish_turn(&generation, &mut messages, &mut stop).await {
+                    return Ok(format!("{prompt}\n{answer}"));
                 }
             }
         }

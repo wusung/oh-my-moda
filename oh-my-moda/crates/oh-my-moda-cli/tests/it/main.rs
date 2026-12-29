@@ -151,6 +151,7 @@ mod d198_queue_edges;
 mod d198_support;
 mod d200_dialogue_style;
 mod d201_hook_events;
+mod d202_stop_hooks;
 mod d203_http_hook_null;
 mod d207_mcp_server_type;
 mod d209_hook_args;

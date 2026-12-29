@@ -58,3 +58,12 @@ fn server_text_is_cleaned() {
     let error = interpret(format!("{}MARK-secret", "長".repeat(495)).as_bytes(), &secrets).unwrap_err();
     assert!(error.ends_with("長[reda… (truncated)"), "{error}");
 }
+
+/// `additionalContext` 只過濾，不截斷：過長時由接收端存檔（D-202）。
+#[test]
+fn additional_context_is_cleaned_but_not_truncated() {
+    let long = "x".repeat(REASON_CHARS + 1);
+    let output = run(&json!({"hookSpecificOutput": {"additionalContext": format!("\u{1b}{long}")}}).to_string()).unwrap();
+    let output: Value = serde_json::from_str(&output).unwrap();
+    assert_eq!(output["hookSpecificOutput"]["additionalContext"], json!(long));
+}

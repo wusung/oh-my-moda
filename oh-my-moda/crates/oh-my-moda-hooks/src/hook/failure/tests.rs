@@ -1,4 +1,4 @@
-use crate::hook::{Hooks, PreToolUseDecision, PreToolUseOutcome, StopDecision};
+use crate::hook::{Hooks, PreToolUseDecision, PreToolUseOutcome, StopInput, StopOutcome};
 use oh_my_moda_config::settings::{HookCommand, HookMatcher, HookOnFailure, HookTimeout, Settings};
 use serde_json::json;
 use std::time::Duration;
@@ -92,5 +92,5 @@ async fn stop_failure_is_allowed_even_with_block() {
     let mut slow = hook("sleep 5", HookOnFailure::Block);
     slow.timeout = HookTimeout::After(Duration::from_millis(100));
     let hooks = hooks("Stop", vec![hook("exit 1", HookOnFailure::Block), slow]);
-    assert_eq!(hooks.run_stop("sess", "/tmp", None).await, StopDecision::Allow);
+    assert_eq!(hooks.run_stop(StopInput { session_id: "sess", cwd: "/tmp", ..Default::default() }).await, StopOutcome::default());
 }
