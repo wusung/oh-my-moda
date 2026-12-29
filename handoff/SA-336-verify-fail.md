@@ -25,3 +25,15 @@
 
 - 用 `task_pr.py open SA-336` 更新 PR。PR 紀錄中的 `**暫緩合併：**` 那一行**保留**，由 lead 用新的 CI 執行檔實測後移除。
 - 開 PR 前結束自己的背景工作。
+
+### lead 補充：還有第三項 CI 失敗（2026-12-29）
+
+（head cd7ad427e79d08f4a4a4275ece52c10976902c0f）PR #958 在舊 head `1d946734b` 的 `build-test`：5991 項中 1 項失敗，新 head 沒有改到，會再失敗。
+
+- **失敗：** `oh-my-moda-config::it d280_command_guard::no_direct_command_new_outside_exceptions`，`crates/oh-my-moda-agent/src/tool/sandbox/net/launcher.rs:65` 直接呼叫 `Command::new`。
+- **修法：** 改用 `sensitive_command(program)`，緊接著 `.envs(std::env::vars_os())`，再設 proxy 變數。原因寫進註解：啟動程式的環境已由 ommd 在啟動 bwrap 前移除金鑰，留下的是設定明確給命令的值；`sensitive_command` 會再移除一次，所以要補回目前環境，行為才與沒有隔離網路時相同。**不要**把 `launcher.rs` 加進例外清單。
+- **測試：** GitHub 跑 `oh-my-moda-config` 的 `d280_`、cli 的 `sa336_`。通過後 commit，再以 `task_pr.py open SA-336` 更新 PR，`**暫緩合併：**` 那一行保留。
+
+### lead 審查：0f5b4d036（2026-12-29）
+
+**通過。** `launcher.rs` 改用 `sensitive_command` 後補回目前環境，註解清楚，沒有增加例外。module_lint OK 1242。GitHub 的 `d280_`、`sa336_` 通過後就以 `task_pr.py open SA-336` 更新 PR #958，`**暫緩合併：**` 那一行保留。
