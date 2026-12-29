@@ -229,7 +229,7 @@ fn commit_compaction_keep_one_preserves_last_entry() {
     rec.record(user("a"));
     rec.record(user("b"));
     rec.record(user("c"));
-    rec.commit_compaction("S".into(), boundary_line(3, 1, 1, None, "auto", 1), 0).unwrap();
+    rec.commit_compaction("S".into(), boundary_line(3, 1, 1, None, "auto", 1), 1).unwrap();
     // keep = 1 → 有效起點 = 3 - 1 = 2，最後一筆被保留
     assert_eq!(rec.compaction_state().start, 2);
     assert_eq!(rec.compaction_state().summary, Some("S".to_string()));
@@ -273,16 +273,21 @@ fn read_active_history_without_preserved_defaults_zero() {
 fn read_active_history_preserved_with_missing_tool_result() {
     let (_dir, path) = temp_path("missing");
     let call = serde_json::json!({"type":"assistant","text":"","tool_calls":[{"id":"t1","name":"Bash","arguments":{}}]});
+    let after = serde_json::json!({"type":"user","text":"after"});
     std::fs::write(&path, format!(
-        "{}\n{}\n{}\n",
+        "{}\n{}\n{}\n{}\n",
         call,
-        boundary_line(2, 1, 1, None, "auto", 1),
+        after,
+        boundary_line(3, 1, 1, None, "auto", 1),
         serde_json::json!({"type":"compact_summary","isCompactSummary":true,"text":"S"}),
     )).unwrap();
     let active = read_active_history(&path).unwrap();
-    // 補上缺少的工具結果後：entries = [assistant, tool_result] = 2 筆
-    assert_eq!(active.entries.len(), 2);
-    // preserved=1 → start = 2 - 1 = 1，tool_result 被保留
-    assert_eq!(active.compaction.start, 1);
+    // 缺結果的工具呼叫、使用者訊息、boundary（preserved 1）、摘要
+    // fill_missing_results 補上工具結果 → entries = [assistant, tool_result, user] = 3 筆
+    assert_eq!(active.entries.len(), 3);
+    // preserved=1 → start = 3 - 1 = 2
+    assert_eq!(active.compaction.start, 2);
+    // entries[2] 是那則使用者訊息
+    assert!(matches!(&active.entries[2], HistoryEntry::User { text } if text == "after"));
     assert_eq!(active.compaction.summary.as_deref(), Some("S"));
 }
