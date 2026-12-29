@@ -28,3 +28,5 @@ D-320：互動模式輸入 `/<名稱>` 時，改由 `Skill` 工具相同的 `Ski
 本單出現 lead 寫的「可以開 PR」前未執行 task_pr.py；已由 lead 在 17c09f8e2 合併審查後確認開立。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #982 a1c092916686c42b6fb0378cde82b9f4c1968ec1（pr_merge.py）

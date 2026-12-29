@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-981-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 8d50be3b882990fde43bfc75d1fcdbec8beb7623
+**Review：** FAIL
+
+- SA-336｜實作缺陷｜oh-my-moda-agent/src/tool/sandbox/judge.rs:85 `Judge::ask` 呼叫 `OnceCell::get_or_init(|| (self.send)(json!({"host": host, "port": port, "command": self.command})))`，閉包回傳 `BoxFuture<'static, Answer>`，但 `get_or_init` 要求 `FnOnce() -> Answer`；隨後又對 `Answer`（並非 `Future`）套用 `.await`。`cargo build -p oh-my-moda-agent` 無法編譯，SA-336 的所有測試無法建置與執行。輸入/狀態：執行 `cargo build -p oh-my-moda-agent`；錯誤結果：`judge.rs:85` 型別錯誤（期望 `Answer`，實得 `BoxFuture<'static, Answer>`；`.await` 對非 Future 型別）。
+
+**備註：**
+- merge 平台所列 `sa336_` 測試結果屬測試執行層面，但本單發現的是「程式碼無法編譯」的前置缺陷；編譯不過則測試根本無法產出，此缺陷可從原始碼直接確認，不以測試層 PASS 反駁。

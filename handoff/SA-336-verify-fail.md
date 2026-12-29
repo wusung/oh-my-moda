@@ -66,3 +66,14 @@
    - `oh-my-moda-config`：`sa355_`
    - `oh-my-moda-cli`：`sa336_`
 5. 全部通過即**可以開 PR**：`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-336`（更新 PR #981，沿用原說明）。仍有堆疊溢位就停下，貼輸出並通知 lead。
+
+## 重驗：PR #981 review agent FAIL（head 8d50be3b882990fde43bfc75d1fcdbec8beb7623）
+**來源：** 任務分支 `SA-336-swe-20262615` 的 PR #981 review agent FAIL（head 8d50be3b882990fde43bfc75d1fcdbec8beb7623），PR https://github.com/wusung/oh-my-moda/pull/981
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-336｜實作缺陷｜oh-my-moda-agent/src/tool/sandbox/judge.rs:85 `Judge::ask` 呼叫 `OnceCell::get_or_init(|| (self.send)(json!({"host": host, "port": port, "command": self.command})))`，閉包回傳 `BoxFuture<'static, Answer>`，但 `get_or_init` 要求 `FnOnce() -> Answer`；隨後又對 `Answer`（並非 `Future`）套用 `.await`。`cargo build -p oh-my-moda-agent` 無法編譯，SA-336 的所有測試無法建置與執行。輸入/狀態:執行 `cargo build -p oh-my-moda-agent`；錯誤結果:`judge.rs:85` 型別錯誤（期望 `Answer`，實得 `BoxFuture<'static, Answer>`；`.await` 對非 Future 型別）。
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-336` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
