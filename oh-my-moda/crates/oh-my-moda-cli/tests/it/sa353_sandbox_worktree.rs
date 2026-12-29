@@ -25,13 +25,18 @@ fn git(dir: &Path, args: &[&str]) {
 
 /// 主 repo 有一個提交；`work` 是它的 linked worktree。回傳 `(env, main)`，沙箱的工作目錄是 `work`。
 fn linked_worktree(env: Env) -> (Env, std::path::PathBuf) {
+    linked_worktree_at(env, "work")
+}
+
+/// 同上，worktree 放在 `wt`（相對於 Env）。
+fn linked_worktree_at(env: Env, wt: &str) -> (Env, std::path::PathBuf) {
     let main = env.at("main");
     std::fs::create_dir_all(&main).unwrap();
     std::fs::write(main.join("f"), "f\n").unwrap();
     git(&main, &["init", "-q"]);
     git(&main, &["add", "f"]);
     git(&main, &["commit", "-qm", "init"]);
-    git(&main, &["worktree", "add", "-q", env.at("work").to_str().unwrap(), "-b", "wb"]);
+    git(&main, &["worktree", "add", "-q", env.at(wt).to_str().unwrap(), "-b", "wb"]);
     let env = env
         .var("GIT_CONFIG_GLOBAL", "/dev/null")
         .var("GIT_CONFIG_NOSYSTEM", "1")
@@ -198,4 +203,23 @@ fn sa353_dotgit_file_pointing_at_another_repo_keeps_it_read_only() {
     assert_failed(&run, 1);
     assert!(!other.join("refs/heads/x").exists());
     assert_eq!(std::fs::read_to_string(work.join("local.txt")).unwrap(), "ok");
+}
+
+/// 從 linked worktree 的子目錄啟動（AC-073-35 的 worktree 版）：`git commit` 失敗，說明指出要從根目錄啟動，且不含「在沙箱外執行」。
+/// 做法：沙箱的工作目錄 `work` 是符號連結，指向 worktree 內的子目錄 `wt/sub`；repo 的根目錄是 `wt`。
+/// 反向驗證：若 `worktrees/<名稱>/index.lock` 被判為受保護位置，說明會含「在沙箱外執行」，本測試失敗。
+#[test]
+fn sa353_linked_worktree_subdirectory_launch_says_start_from_root() {
+    if !available("sa353_linked_worktree_subdirectory_launch_says_start_from_root", probe_sandbox()) {
+        return;
+    }
+    let (env, _main) = linked_worktree_at(enabled(), "wt");
+    let work = env.at("work");
+    std::fs::remove_dir(&work).unwrap();
+    std::fs::create_dir_all(env.at("wt/sub")).unwrap();
+    std::os::unix::fs::symlink(env.at("wt/sub"), &work).unwrap();
+    let run = env.print(&[], vec![crate::sa314_support::bash("printf y > g && git add g && git commit -qm c")]);
+    assert_failed(&run, 0);
+    let (text, _) = run.result(0);
+    assert!(text.contains("根目錄") && text.contains("allowWrite") && !text.contains("在沙箱外執行"), "{text}");
 }

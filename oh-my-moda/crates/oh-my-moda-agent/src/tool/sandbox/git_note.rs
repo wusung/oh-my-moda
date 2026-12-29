@@ -1,52 +1,86 @@
 //! 沙箱內 git 寫入被拒時的說明（NFR-073-04、AC-073-35）。
 //!
-//! 兩種原因，說明不同，不可只給一種：
-//! - 受保護的位置（`config`、`hooks`、`commondir`、`modules`、`worktrees`、`alternates` 與子目錄）：沙箱內一律唯讀，
-//!   `allowWrite` 不會開放，請在沙箱外執行。
-//! - 整個 `.git` 唯讀（例如從子目錄啟動，工作目錄不是 repo 根目錄）：沙箱不開放整個 `.git`，請從 repo 根目錄啟動，
-//!   或以 `sandbox.filesystem.allowWrite` 加入該 `.git`。
+//! 逐行判斷：只有同一行同時含有寫入被拒的訊息與 `.git` 路徑，才加上說明。判斷只看 `.git` 之下的**位置**，
+//! 不看任一層的名稱（分支名稱叫 `config`、worktree 名稱叫 `index.lock` 都不影響）。
+//! 兩種說明：
+//! - 受保護的位置：沙箱內一律唯讀，`allowWrite` 不會開放，請在沙箱外執行。
+//! - 其餘（`index.lock`、`refs/…`、`objects/…` 等）：整個 `.git` 唯讀，因為工作目錄不是 repo 或 worktree 的根目錄。
 
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
-/// 這些名稱（`.git` 之下）即使沒有其他線索，也視為受保護的位置。
-const PROTECTED: [&str; 7] = ["config", "config.worktree", "commondir", "hooks", "modules", "worktrees", "alternates"];
+/// 寫入被拒的訊息：唯讀掛載得到的兩種（`Read-only file system`、`Device or resource busy`），以及 git 的對應行。
+const DENIED: [&str; 4] = ["Read-only file system", "Device or resource busy", "could not write config file", "could not create directory of"];
 
-/// 被拒的訊息（`bwrap` 唯讀掛載、`Device or resource busy`，以及 git 的對應訊息）。
-const DENIED: [&str; 5] = ["Read-only file system", "Device or resource busy", "Permission denied", "could not write config file", "could not create directory of"];
+/// `.git` 之下、直接列出即受保護的項目。
+const PROTECTED: [&str; 5] = ["config", "config.worktree", "commondir", "gitdir", "hooks"];
 
-/// 輸出含 git 寫入被拒的訊息時，回傳對應的說明；找不到 `.git` 路徑或沒有被拒的訊息時回傳 `None`。
+/// 目錄名稱（`worktrees/<名稱>`、`modules/<名稱>`）之後，遇到這些項目即是名稱的結束（子模組名稱可含 `/`）。
+const KNOWN: [&str; 5] = PROTECTED;
+
+/// 輸出的第一個符合的行回傳說明；沒有符合的行回傳 `None`。
 pub(super) fn note(text: &str) -> Option<String> {
-    if !DENIED.iter().any(|m| text.contains(m)) {
+    text.lines().find_map(line_note)
+}
+
+fn line_note(line: &str) -> Option<String> {
+    if !DENIED.iter().any(|m| line.contains(m)) {
         return None;
     }
-    let path = text.split(|c: char| c.is_whitespace() || "'\"`:,;()".contains(c)).map(Path::new).find(|p| git_dir_of(p).is_some())?;
-    let git = git_dir_of(path)?;
-    let protected = path.strip_prefix(&git).ok().is_some_and(|rest| {
-        rest.components().any(|c| matches!(c, Component::Normal(name) if PROTECTED.contains(&name.to_str().unwrap_or_default())))
-    });
-    if protected {
+    let (git, inside) = line.split(|c: char| c.is_whitespace() || "'\"`:,;()".contains(c)).find_map(|token| git_position(Path::new(token)))?;
+    if is_protected(&inside) {
         Some(format!(
             "`{}` 在沙箱內一律唯讀（git 會依其內容執行或載入程式），請在沙箱外執行此操作。allowWrite 不會開放這些位置，不要加入。",
-            path.display()
+            git.display()
         ))
     } else {
         Some(format!(
-            "`{}` 在沙箱內唯讀：沙箱不開放工作目錄不是 repo 根目錄時的整個 `.git`。請從 repo 根目錄啟動，或在 sandbox.filesystem.allowWrite 加入該 `.git`。",
+            "`{}` 在沙箱內唯讀，因為工作目錄不是 repo 或 worktree 的根目錄。請從根目錄啟動，或把該路徑加入 `sandbox.filesystem.allowWrite`。",
             git.display()
         ))
     }
 }
 
-/// `path` 中第一個名為 `.git` 的元件（含）之前的部分。
-fn git_dir_of(path: &Path) -> Option<std::path::PathBuf> {
-    let mut out = std::path::PathBuf::new();
+/// `path` 中第一個名為 `.git` 的元件：回傳含它的前綴，與之後的元件。
+fn git_position(path: &Path) -> Option<(PathBuf, Vec<String>)> {
+    let mut git = PathBuf::new();
+    let mut rest = Vec::new();
+    let mut found = false;
     for c in path.components() {
-        out.push(c);
-        if matches!(c, Component::Normal(name) if name == ".git") {
-            return Some(out);
+        if found {
+            rest.push(c.as_os_str().to_str()?.to_string());
+        } else {
+            git.push(c);
+            found = matches!(c, Component::Normal(name) if name == ".git");
         }
     }
-    None
+    found.then_some((git, rest))
+}
+
+/// `.git` 之下的位置是否受保護。先剝掉 `worktrees/<名稱>/`、`modules/<名稱>/`（可重複）。
+fn is_protected(inside: &[String]) -> bool {
+    let mut i = 0;
+    loop {
+        match inside.get(i).map(String::as_str) {
+            // `worktrees`、`modules` 本身，或直接在其下新增、刪除 `<名稱>`：受保護。
+            Some(dir @ ("worktrees" | "modules")) => {
+                if i + 1 >= inside.len() {
+                    return true;
+                }
+                let next = if dir == "worktrees" {
+                    i + 2 // worktree 名稱不含 `/`
+                } else {
+                    // 子模組名稱可含 `/`：到下一個已知項目為止；找不到時只取一層。
+                    (i + 2..inside.len()).find(|&k| KNOWN.contains(&inside[k].as_str())).unwrap_or(i + 2)
+                };
+                if next >= inside.len() {
+                    return true;
+                }
+                i = next;
+            }
+            Some(first) => return PROTECTED.contains(&first) || (first == "objects" && inside.get(i + 1).is_some_and(|s| s == "info") && inside.get(i + 2).is_some_and(|s| s == "alternates")),
+            None => return true,
+        }
+    }
 }
 
 #[cfg(test)]
