@@ -47,6 +47,32 @@ fn ac115_10_path_and_query() {
     check("https://H/api/*", &["https://H/api/", "https://H/api/v2"], &["https://H/api", "https://H/api?x=1"]);
 }
 
+/// AC-115-18：主機變數為空字串時，規則比對該 scheme 的所有主機。
+#[test]
+fn ac115_18_empty_host_matches_every_host() {
+    check("https:///*", &["https://H/api", "https://ok.test", "https://ok.test:8443/x?y=1"], &["http://H/api"]);
+}
+
+/// AC-295-13：白名單不忽略結尾的 `/` 與查詢字串；黑名單忽略。
+#[test]
+fn ac295_13_allowlist_paths_are_stricter() {
+    let same = ["https://a.test/mcp", "https://u:p@a.test/mcp", "https://a.test:443/mcp"];
+    let looser = ["https://a.test/mcp/", "https://a.test/mcp?x=1"];
+    for url in same {
+        assert!(url_allows("https://a.test/mcp", url), "{url}");
+    }
+    for url in looser {
+        assert!(!url_allows("https://a.test/mcp", url), "{url}");
+        assert!(url_matches("https://a.test/mcp", url), "{url}");
+    }
+    assert!(!url_allows("https://a.test/mcp/", "https://a.test/mcp"));
+    for rule in ["https://a.test/*", "https://a.test"] {
+        assert!(same.iter().chain(&looser).all(|url| url_allows(rule, url)), "{rule}");
+    }
+    assert!(url_allows("https://a.test/mcp?x=*", "https://a.test/mcp?x=1"));
+    assert!(!url_allows("https://a.test/mcp?x=*", "https://a.test/mcp"));
+}
+
 #[test]
 fn ac115_10_ports() {
     check(
@@ -66,12 +92,6 @@ fn ac115_10_ports() {
     check("*://H:*/*", &["https://H/api", "http://H:9/api", "https://H:8443/api"], &["https://ok.test/api"]);
     check("*://H:443/*", &["https://H/api", "http://H:443/api"], &["http://H/api"]);
     check("https://[::1]/*", &["https://[::1]:443/api"], &["https://[::1]:8443/api", "https://[::2]/api"]);
-}
-
-/// 變數未設時 host 為空，不得變成「比對全部」。
-#[test]
-fn empty_host_matches_nothing_real() {
-    check("https:///*", &[], &["https://H/api", "https://ok.test/"]);
 }
 
 #[test]

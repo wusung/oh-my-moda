@@ -185,6 +185,7 @@ pub(crate) fn add_server(scope: Scope, cwd: &Path, name: &str, cfg: McpServerCon
             name
         );
     }
+    oh_my_moda_config::denied_mcp::check_addable(name, &cfg.raw().expand(&server_vars()))?;
     add_entries(scope, cwd, &BTreeMap::from([(name.to_string(), cfg)]))
 }
 
