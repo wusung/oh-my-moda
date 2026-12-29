@@ -14,6 +14,7 @@ pub(crate) mod proxy_check; // D-245：代理網址無法解析時，在送出�
 pub(crate) mod safe_mode_notice;
 pub(crate) mod sandbox_notice;
 pub(crate) mod settings_env; // D-145：套用設定檔的 env
+pub(crate) mod version_gate; // SA-403：組織限制的版本範圍
 
 /// Copy a directory recursively from `src` to `dst`.
 pub(crate) fn copy_dir<P: AsRef<std::path::Path>, Q: AsRef<std::path::Path>>(src: P, dst: Q) -> std::io::Result<()> {
