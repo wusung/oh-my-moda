@@ -16,6 +16,7 @@ use uuid::Uuid;
 use anyhow::{Error, Result};
 
 mod depth;
+mod parent_mode;
 mod parent_model;
 
 /// Tool for launching a new agent to handle complex, multi-step tasks.
@@ -51,6 +52,8 @@ pub struct AgentTool {
     parent_has_skill: Mutex<bool>,
     /// D-292：父 agent 的 MCP session（`None`＝父 agent 尚未附 MCP）；每次 `run()` 同步。
     parent_mcp: Mutex<Option<Arc<crate::tool::McpSession>>>,
+    /// D-313：父 agent 的權限模式狀態（與父會話共用）；每次 `run()` 同步，`None`＝尚未同步。
+    parent_plan_mode: Mutex<Option<crate::plan_mode::PlanModeState>>,
 }
 
 /// D-037：subagent 預設 model——與 CLI `build_model` 相同的端點／憑證／模型名
@@ -74,6 +77,7 @@ impl AgentTool {
             parent_plugins: Mutex::new(Vec::new()),
             parent_has_skill: Mutex::new(true),
             parent_mcp: Mutex::new(None),
+            parent_plan_mode: Mutex::new(None),
             agent_group_id: Arc::new(Mutex::new(None)),
             parent_session_id: Arc::new(Mutex::new(None)),
         }
@@ -96,6 +100,7 @@ impl AgentTool {
             parent_plugins: Mutex::new(Vec::new()),
             parent_has_skill: Mutex::new(true),
             parent_mcp: Mutex::new(None),
+            parent_plan_mode: Mutex::new(None),
             agent_group_id: Arc::new(Mutex::new(None)),
             parent_session_id: Arc::new(Mutex::new(None)),
         }
@@ -362,6 +367,7 @@ impl Tool for AgentTool {
             let settings = self.settings.as_ref().unwrap().clone();
             let model = subagent_model(&self.subagent_manager, &subagent_type, self.model.lock().unwrap().clone(), &settings)?;
             let mut exec_agent = Agent::new(model, settings);
+            self.adopt_parent_plan_mode(&mut exec_agent); // D-313
             exec_agent.subagent_manager = self.subagent_manager.clone();
             exec_agent.set_default_agent_type(Some(subagent_type.clone()));
             exec_agent.is_subagent = true;

@@ -1,0 +1,46 @@
+//! D-313：subagent 沿用父會話當下的權限模式。
+//!
+//! 父 agent 每次 `run()` 建 loop 前呼叫 [`Agent::sync_parent_plan_mode`]，把自己的
+//! `PlanModeState`（與父會話共用同一份狀態）交給已註冊的 `Agent` 工具；subagent 的
+//! `plan_mode` 採用同一份 clone，因此父會話切換後，執行中的 subagent 下一次工具呼叫即用新模式。
+//! subagent 不得改變父會話的模式：`EnterPlanMode`／`ExitPlanMode` 不登記在 subagent 的工具中。
+
+use super::AgentTool;
+use crate::agent::Agent;
+use crate::plan_mode::PlanModeState;
+
+/// subagent 不得持有的工具：只能由父會話改變權限模式。
+const PLAN_MODE_TOOLS: [&str; 2] = ["EnterPlanMode", "ExitPlanMode"];
+
+impl AgentTool {
+    /// 父會話每次 `run()` 同步的權限模式狀態（尚未同步時為 `None`，沿用啟動時的值）。
+    pub(crate) fn set_parent_plan_mode(&self, mode: PlanModeState) {
+        *self.parent_plan_mode.lock().unwrap() = Some(mode);
+    }
+
+    /// 讓 subagent 採用父會話的權限模式，並移除計畫模式工具。
+    pub(crate) fn adopt_parent_plan_mode(&self, exec_agent: &mut Agent) {
+        if let Some(mode) = self.parent_plan_mode.lock().unwrap().clone() {
+            exec_agent.plan_mode = mode;
+        }
+        exec_agent.strip_plan_mode_tools();
+    }
+}
+
+impl Agent {
+    /// 同步 `Agent` 工具的父權限模式（與 `model_shared_with_subagents` 同時機呼叫）。
+    pub(crate) fn sync_parent_plan_mode(&self) {
+        if let Some(tool) = self.tools.get("Agent") {
+            if let Some(agent_tool) = tool.as_any().downcast_ref::<AgentTool>() {
+                agent_tool.set_parent_plan_mode(self.plan_mode.clone());
+            }
+        }
+    }
+
+    /// 移除 subagent 不得持有的計畫模式工具（`tools` 明列時亦同）。
+    pub(crate) fn strip_plan_mode_tools(&mut self) {
+        for name in PLAN_MODE_TOOLS {
+            self.tools_mut().remove(name);
+        }
+    }
+}
