@@ -115,6 +115,8 @@ pub struct AgenticLoop {
     skill_launches: Vec<crate::tool::skill::SkillLaunch>,
     /// 工具執行期間排入的使用者訊息來源（D-199）；`None` 時不送。
     pub mid_turn_inbox: Option<MidTurnInbox>,
+    /// 代理定義的 `maxTurns`：子代理上限取 min(既有上限, maxTurns)（SA-381 裁決 7）。
+    pub max_turns: Option<u32>,
 }
 impl AgenticLoop {
     /// Create a new AgenticLoop with the given model, tools, and settings.
@@ -164,6 +166,7 @@ impl AgenticLoop {
             parent_tool_use_id: None,
             skill_launches: Vec::new(),
             mid_turn_inbox: None,
+            max_turns: None,
         }
     }
     /// REQ-197-06：設定 session scratchpad 絕對路徑。
@@ -201,7 +204,7 @@ impl AgenticLoop {
 
         // REQ-196: turn limit (--max-turns > OMMD_MAX_ITERATIONS > mode default)
         // plus no-progress detection via LoopGuard.
-        let mut guard = LoopGuard::new();
+        let mut guard = LoopGuard::new(self.max_turns);
         let mut turn: u32 = 0;
         // Number of times a Stop hook has blocked the session end. Handoff caps this at 2.
         let mut stop_blocks: u32 = 0;

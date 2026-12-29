@@ -43,8 +43,15 @@ pub(super) struct LoopGuard {
     consecutive: u32,
 }
 impl LoopGuard {
-    pub(super) fn new() -> Self {
+    /// 建立守衛；`agent_max_turns` 來自代理定義的 `maxTurns`，與既有上限取較小者（SA-381 裁決 7）。
+    pub(super) fn new(agent_max_turns: Option<u32>) -> Self {
         let (max_iterations, limit_source) = max_turns::resolve_turn_limit();
+        let (max_iterations, limit_source) = match (max_iterations, agent_max_turns) {
+            (Some(existing), Some(agent)) if agent < existing => {
+                (Some(agent), LimitSource::AgentDefinition)
+            }
+            (existing, _) => (existing, limit_source),
+        };
         Self {
             max_iterations,
             limit_source,

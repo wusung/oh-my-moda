@@ -86,7 +86,7 @@ fn resolve_precedence_flag_env_mode_default() {
 
 #[test]
 fn limit_reached_wrap_up_is_last_turn() {
-    let mut g = LoopGuard::new();
+    let mut g = LoopGuard::new(None);
     g.max_iterations = Some(3);
     assert!(!g.limit_reached(2) && g.limit_reached(3) && g.can_request_wrap_up(2));
     g.max_iterations = Some(1);
@@ -132,6 +132,31 @@ async fn unlimited_print_default_and_empty_wrap_up_text() {
     responses.push(tool_turn(9, "echo wrap"));
     let msg = run_with(Some(2), responses).await.0.unwrap_err().to_string();
     assert!(msg.contains("Wrap-up:\n已完成：1 個工具呼叫"), "msg: {msg}");
+}
+
+#[test]
+fn loop_guard_agent_max_turns_takes_smaller() {
+    // agent_max_turns 小於既有上限：取 agent_max_turns，來源為 AgentDefinition。
+    let g = LoopGuard::new(Some(2));
+    assert_eq!(g.max_iterations, Some(2));
+    assert_eq!(g.limit_source, LimitSource::AgentDefinition);
+}
+
+#[test]
+fn loop_guard_agent_max_turns_keeps_existing_when_larger() {
+    // agent_max_turns 大於既有上限：保留既有上限，來源不變。
+    // 既有上限為 1000（互動預設），agent 設 5000 → 保留 1000。
+    let g = LoopGuard::new(Some(5000));
+    assert_eq!(g.max_iterations, Some(1000));
+    assert_eq!(g.limit_source, LimitSource::InteractiveDefault);
+}
+
+#[test]
+fn loop_guard_agent_max_turns_none_uses_existing() {
+    // 無 agent_max_turns：使用既有上限。
+    let g = LoopGuard::new(None);
+    assert_eq!(g.max_iterations, Some(1000));
+    assert_eq!(g.limit_source, LimitSource::InteractiveDefault);
 }
 
 #[tokio::test]

@@ -505,6 +505,7 @@ impl AgentTool {
         // SA-381：套用代理檔的 permission_mode（與 agent.rs::build_exec_agent 共用 agent_mode::apply_permission_mode）。
         if let Some(def) = self.subagent_manager.get_agent_type(subagent_type) {
             crate::subagent::agent_mode::apply_permission_mode(&mut exec_agent, &def, &settings);
+            exec_agent.max_turns = def.max_turns; // SA-381 裁決 7：子代理上限取 min(既有上限, maxTurns)
         }
         exec_agent.subagent_manager = self.subagent_manager.clone();
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));

@@ -50,6 +50,8 @@ pub struct Agent {
     pub session_prompt: Option<String>,
     /// Agent type selected via --agent (None means unset).
     default_agent_type: Option<String>,
+    /// 代理定義的 `maxTurns`：子代理上限取「既有上限」與此值中較小者（SA-381 裁決 7）。
+    pub(crate) max_turns: Option<u32>,
     /// 以子代理身份執行時為 true；system prompt 才疊加 SUBAGENT_SUFFIX（REQ-239）。
     /// 主代理（預設 false）永不附加，避免每個主會話都誤以為自己是子代理。
     pub is_subagent: bool,
@@ -294,6 +296,7 @@ impl Agent {
             system_prompt_append: None,
             session_prompt: None,
             default_agent_type: None,
+            max_turns: None,
             is_subagent: false,
             loaded_plugins: Vec::new(),
             prompt_suggestions: true, // Default to enabled per REQ-046
@@ -527,6 +530,7 @@ impl Agent {
         // SA-381：套用代理檔的 permission_mode（與 tool/agent.rs 的 invoke 共用 agent_mode::apply_permission_mode）。
         if let Some(def) = self.subagent_manager.get_agent_type(subagent_type) {
             crate::subagent::agent_mode::apply_permission_mode(&mut exec_agent, &def, &self.settings);
+            exec_agent.max_turns = def.max_turns; // SA-381 裁決 7：子代理上限取 min(既有上限, maxTurns)
         }
         exec_agent
     }

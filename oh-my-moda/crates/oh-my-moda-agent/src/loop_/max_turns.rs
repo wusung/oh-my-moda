@@ -31,6 +31,8 @@ pub(crate) enum LimitSource {
     Env,
     PrintDefault,
     InteractiveDefault,
+    /// 代理定義檔的 `maxTurns`（SA-381 裁決 7）。
+    AgentDefinition,
 }
 
 impl LimitSource {
@@ -40,6 +42,7 @@ impl LimitSource {
             LimitSource::Env => "OMMD_MAX_ITERATIONS",
             LimitSource::PrintDefault => "print-mode default",
             LimitSource::InteractiveDefault => "interactive default",
+            LimitSource::AgentDefinition => "代理定義 maxTurns",
         }
     }
 }

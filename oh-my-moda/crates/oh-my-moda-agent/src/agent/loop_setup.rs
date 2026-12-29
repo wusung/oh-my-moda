@@ -34,6 +34,7 @@ impl Agent {
         loop_.mid_turn_inbox = self.mid_turn_inbox.clone();
         loop_.suppress_spinner = self.is_subagent;
         loop_.is_subagent = self.is_subagent;
+        loop_.max_turns = self.max_turns; // SA-381 裁決 7：代理定義的 maxTurns
         loop_
     }
 }

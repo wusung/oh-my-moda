@@ -1,7 +1,7 @@
 use crate::*;
 use crate::commands::args::agent_prompt::AgentPromptArgs;
 
-use oh_my_moda_agent::subagent::AgentType;
+use oh_my_moda_agent::subagent::{AgentType, files};
 
 /// Prompt an agent by name or label and print its response.
 ///
@@ -10,9 +10,12 @@ use oh_my_moda_agent::subagent::AgentType;
 /// session conversation history (FR-217-04 / AC-217-03).
 pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, _mcp_config: McpConfig) {
     // Extract needed args fields before calling load_settings to avoid moving parts of args
+    let bare = args.bare;
     let permission_prompts = args.permission_prompts;
     let safe_mode = args.safe_mode;
     let fallback_model = args.fallback_model.as_deref();
+    let setting_sources = args.setting_sources.clone();
+    let add_dirs = args.add_dir.clone();
 
     let mut settings = load_settings(permission_prompts, safe_mode, fallback_model, args.autocompact.as_deref(), false);
     // Set permission mode to DontAsk to avoid prompts for agent-prompt
@@ -53,6 +56,22 @@ pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, _mcp_con
                     std::process::exit(1);
                 }
             }
+        }
+    }
+    // REQ-332：代理定義檔（`.claude/agents/*.md`）在 `--agents` 之後登記；--bare、--safe-mode 不載入。
+    if !bare && !safe_mode {
+        let sources = setting_sources.as_deref().unwrap_or("user,project,local");
+        let has = |name: &str| sources.split(',').any(|s| s.trim() == name);
+        let dirs = oh_my_moda_agent::subagent::files::AgentDirs {
+            managed: Some(std::path::PathBuf::from(oh_my_moda_agent::subagent::files::MANAGED_AGENTS_DIR)),
+            home: dirs::home_dir(),
+            cwd: std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")),
+            add_dirs: add_dirs,
+            include_project: has("project"),
+            include_user: has("user"),
+        };
+        for warning in files::register_into(&agent.subagent_manager, &dirs) {
+            eprintln!("{warning}");
         }
     }
 
