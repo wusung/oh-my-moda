@@ -51,25 +51,30 @@ pub(super) fn submit(raw: &str, paste: &PasteState, gate: &mut PretypeGate) -> O
 
 /// 取出佇列的下一批並印到對話區；佇列為空時回傳 `None`。
 pub(super) fn take(paste: &mut PasteState, gate: &mut PretypeGate) -> Option<Vec<Unit>> {
-    // D-185：輪到含不合法 UTF-8 的項目時警告並丟棄，其後的項目照常送出。
-    let mut raws: Vec<String> = input_queue::next_batch()
-        .into_iter()
-        .filter_map(|item| {
+    loop {
+        let batch = input_queue::next_batch();
+        if batch.is_empty() {
+            return None;
+        }
+        // D-185：含不合法 UTF-8 的項目警告並丟棄，其後的項目照常送出。整批都不合法時不回傳，
+        // 改取下一批，避免後面的 `/` 命令留在佇列、主迴圈改去等鍵盤。
+        let mut raws = Vec::new();
+        for item in batch {
             if item.is_invalid() {
                 bottom_bar::note(&oh_my_moda_cli::line_input::invalid_utf8_warning(item.shown()));
-                return None;
+                continue;
             }
-            Some(item.folded(paste))
-        })
-        .collect();
-    if raws.is_empty() {
-        return None;
+            raws.push(item.folded(paste));
+        }
+        bottom_bar::refresh_queue();
+        if raws.is_empty() {
+            continue;
+        }
+        bottom_bar::echo_queued(&raws);
+        let raw = raws.pop()?;
+        let earlier = raws.iter().map(|raw| resolve(raw, paste, gate)).collect();
+        return Some(vec![Unit { raw, earlier, queued: true }]);
     }
-    bottom_bar::refresh_queue();
-    bottom_bar::echo_queued(&raws);
-    let raw = raws.pop()?;
-    let earlier = raws.iter().map(|raw| resolve(raw, paste, gate)).collect();
-    Some(vec![Unit { raw, earlier, queued: true }])
 }
 
 /// 離開會話時說明還有幾則沒有送出。

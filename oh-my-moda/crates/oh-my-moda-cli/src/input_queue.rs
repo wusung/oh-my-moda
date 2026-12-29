@@ -280,6 +280,9 @@ pub fn mid_turn_inbox(paste: &PasteState) -> impl Fn() -> Vec<String> + Send + S
         for item in &invalid {
             bottom_bar::note(&crate::line_input::invalid_utf8_warning(item.shown()));
         }
+        if !invalid.is_empty() && items.is_empty() {
+            bottom_bar::refresh_queue();
+        }
         if !items.is_empty() {
             let shown: Vec<String> = items.iter().map(|item| item.folded(&mut paste.clone())).collect();
             bottom_bar::refresh_queue();
