@@ -173,7 +173,7 @@ impl Classifier {
         tool_name: &str,
         tool_args: &Value,
         session_id: &str,
-        recent_context: &str,
+        recent_context: &[String],
         auto_mode: &AutoModeSettings,
     ) -> ClassifierOutcome {
         let started = Instant::now();
@@ -209,7 +209,7 @@ impl Classifier {
 /// 失敗時 fail-closed，組裝含模型名、失敗類別與指引的訊息（FR-180-05 / FR-180-06）。
 /// 失敗（無法核實）時另記錄到 `unchecked_action`，供 `-p` 以失敗結束（REQ-124 FR-124-01）。
 ///
-/// `recent_context`：使用者最近一則訊息（資料，非指令）；`auto_mode`：settings 的 autoMode，
+/// `recent_context`：使用者最近最多 5 則訊息（資料，非指令）；`auto_mode`：settings 的 autoMode，
 /// 以 `effective()` 生效（`$defaults` 已展開，`hard_deny` 優先於 `allow`）。
 pub async fn classifier_gate(
     settings: &Settings,
@@ -218,7 +218,7 @@ pub async fn classifier_gate(
     tool_args: &Value,
     session_id: &str,
     interactive: bool,
-    recent_context: &str,
+    recent_context: &[String],
     auto_mode: &AutoModeSettings,
 ) -> ClassifierDecision {
     let decision =
@@ -244,7 +244,7 @@ async fn classifier_gate_inner(
     tool_args: &Value,
     session_id: &str,
     _interactive: bool,
-    recent_context: &str,
+    recent_context: &[String],
     auto_mode: &AutoModeSettings,
 ) -> ClassifierDecision {
     let shown = shown_action(tool_name, tool_args);

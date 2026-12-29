@@ -14,7 +14,7 @@ use oh_my_moda_model::error::{ErrorDetail, HttpStatusError};
 use serde_json::Value;
 use std::io::IsTerminal;
 
-pub(crate) use redact::remember;
+pub(crate) use redact::{redact, remember};
 
 /// 沒有 `error.message` 時顯示的本文字元數。
 const BODY_CHARS: usize = 200;

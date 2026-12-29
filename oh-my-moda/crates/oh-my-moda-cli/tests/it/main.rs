@@ -67,6 +67,7 @@ mod d114_support;
 mod d115_redirect_key_guard;
 mod d116_subprocess_env;
 mod d117_project_permission_mode;
+mod d119_classifier_context;
 mod d122_lost_line_after_recap;
 mod d123_update;
 mod d124_clear_new_session;

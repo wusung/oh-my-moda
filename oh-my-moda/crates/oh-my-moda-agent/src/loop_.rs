@@ -162,19 +162,26 @@ impl AgenticLoop {
         &self.session_id
     }
 
-    /// 使用者最近一則訊息的文字（資料，非指令），供分類器 prompt 使用。
-    /// 從 history_recorder 的快照中找最新的 `HistoryEntry::User`；無記錄時回傳空字串。
-    pub(crate) fn recent_user_context(&self) -> String {
-        let Some(recorder) = &self.history_recorder else { return String::new() };
-        recorder
+    /// 使用者最近最多 5 則訊息的文字（資料，非指令），供分類器 prompt 使用。
+    /// 從 history_recorder 的快照中找最近的 `HistoryEntry::User`，依時間順序排列；
+    /// 超過 5 則時保留最新的、捨較舊的。無記錄時回傳空 vec。
+    /// 不包含工具結果與助手文字（工具結果可能含有外部的惡意指示）。
+    pub(crate) fn recent_user_context(&self) -> Vec<String> {
+        let Some(recorder) = &self.history_recorder else { return Vec::new() };
+        let mut texts: Vec<String> = recorder
             .snapshot()
             .into_iter()
-            .rev()
-            .find_map(|e| match e {
+            .filter_map(|e| match e {
                 HistoryEntry::User { text } => Some(text),
                 _ => None,
             })
-            .unwrap_or_default()
+            .collect();
+        // 依時間順序（舊→新）；超過 5 則時捨棄較舊的、保留最新的 5 則。
+        if texts.len() > 5 {
+            let drop = texts.len() - 5;
+            texts.drain(..drop);
+        }
+        texts
     }
     /// 工具事件與 spinner 是否顯示在終端（互動模式且未被子代理抑制）。
     pub(crate) fn tool_events_visible(&self) -> bool {
