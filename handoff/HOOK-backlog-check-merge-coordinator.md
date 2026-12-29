@@ -116,6 +116,16 @@ E2E PASS 794
 3. **路徑替換：** 腳本用 `s#$REAL#$BC#g`（不含主 tree 路徑），執行時加上 `GIT_DIR`/`GIT_INDEX_FILE` 指向 WT4。✅
 4. **完整執行 hooks-test.sh：** backlog-check 合併列數 7／0／0，E2E PASS 794，所有情境 1～4c 均 PASS。✅
 
+### 結案（Done：）
+
+2026-12-29 coordinator 結案。HOOK-backlog-check-merge 修正已完成，測試全過，開 PR 受阻於 pr-open.sh 權限。
+
+1. **backlog-check.sh 合併偵測修法** — `--staged` 模式下若暫存版與 `MERGE_HEAD:$P` blob 相同，設 `base=0` 跳過與 HEAD 的列數比較；缺 `|`、KEY=VALUE、ANSI 檢查照常執行。已在 `scripts/backlog-check.sh` 第 11-12 行實作。
+2. **測試補強** — `scripts/tests/hooks-test.sh` 新增 `backlog-check 合併列數` 區塊，7 個情境全部 PASS（情境 1、2、2b、3、4、4b、4c），E2E PASS 794。
+3. **guards.md 更新** — pre-commit 第 ① 項補註合併例外說明。
+4. **開 PR 受阻** — `pr/backlog-check-merge-fix` 分支（commit `d35cca33e`）已就緒，工作樹乾淨，但 `pr-open.sh` 被 PreToolUse hook 攔阻（需 plain `claude` 權限，先前已上報使用者），暫時無法由 coordinator 推送。開 PR 由使用者在終端機執行，說明檔 lead 已備好。
+5. **後續** — PR 合入後，lead 接著處理 D-312 重新併入 main。在那之前不使用 `--no-verify`，也不分批合併來避開檢查。
+
 開 PR 由使用者在終端機執行（`pr-open.sh` 不接受 agent），說明檔 lead 已備好。
 
 ### lead 複查 `d35cca33e`：通過（2026-12-29）
