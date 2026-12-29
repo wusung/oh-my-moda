@@ -37,7 +37,7 @@ fn upstream_userinfo_becomes_basic_auth_and_is_hidden_in_debug_and_errors() {
     // 錯誤訊息不得含輸入（含密碼）。
     let err = Upstream::parse("https://secret-user:secret-pass@proxy.test:443").unwrap_err();
     assert!(!err.contains("secret"), "{err}");
-    let policy = Policy { rules: rules::Rules::default(), mode: PermissionMode::Manual, upstream: Some(up), no_proxy: vec![] };
+    let policy = Policy { rules: rules::Rules::default(), mode: PermissionMode::Manual, upstream: Some(up), no_proxy: vec![], judge: None };
     assert!(!format!("{policy:?}").contains("p@ss"), "Policy 的 Debug 不含密碼");
 }
 
@@ -217,7 +217,7 @@ fn policy(allowed: &[&str], mode: PermissionMode) -> Arc<Policy> {
         rules: rules::Rules { allowed: allowed.iter().map(|s| s.to_string()).collect(), ..Default::default() },
         mode,
         upstream: None,
-        no_proxy: Vec::new(),
+        no_proxy: Vec::new(), judge: None,
     })
 }
 
@@ -230,7 +230,7 @@ fn via_upstream(allowed: &[&str], port: u16, auth: Option<&str>, no_proxy: &[&st
         rules: rules::Rules { allowed: allowed.iter().map(|s| s.to_string()).collect(), ..Default::default() },
         mode: PermissionMode::Manual,
         upstream: Some(Upstream::parse(&raw).unwrap()),
-        no_proxy: no_proxy.iter().map(|s| s.to_string()).collect(),
+        no_proxy: no_proxy.iter().map(|s| s.to_string()).collect(), judge: None,
     })
 }
 
@@ -377,7 +377,7 @@ async fn denied_host_does_not_resolve_dns() {
             rules: rules::Rules { denied: vec!["evil.test".into()], ..Default::default() },
             mode: PermissionMode::Manual,
             upstream: None,
-            no_proxy: Vec::new(),
+            no_proxy: Vec::new(), judge: None,
         }),
         &blocked,
         "evil.test",
@@ -402,7 +402,7 @@ async fn unlisted_host_does_not_resolve_dns() {
             rules: rules::Rules::default(),
             mode: PermissionMode::Manual,
             upstream: None,
-            no_proxy: Vec::new(),
+            no_proxy: Vec::new(), judge: None,
         }),
         &blocked,
         "stub.test",
@@ -425,7 +425,7 @@ async fn strict_allowlist_does_not_resolve_dns() {
     let (resolve, count) = counting_resolve();
     let blocked = StdMutex::new(Vec::new());
     let verdict = decide_with(
-        &Arc::new(Policy { rules: r, mode: PermissionMode::Manual, upstream: None, no_proxy: Vec::new() }),
+        &Arc::new(Policy { rules: r, mode: PermissionMode::Manual, upstream: None, no_proxy: Vec::new(), judge: None }),
         &blocked,
         "stub.test",
         443,
@@ -448,7 +448,7 @@ async fn allowed_host_resolves_once() {
             rules: rules::Rules { allowed: vec!["allowed.test".into()], ..Default::default() },
             mode: PermissionMode::Manual,
             upstream: None,
-            no_proxy: Vec::new(),
+            no_proxy: Vec::new(), judge: None,
         }),
         &StdMutex::new(Vec::new()),
         "allowed.test",
@@ -481,7 +481,7 @@ async fn allowed_host_resolving_to_loopback_is_loopback_name() {
             rules: rules::Rules { allowed: vec!["evil.test".into()], ..Default::default() },
             mode: PermissionMode::Manual,
             upstream: None,
-            no_proxy: Vec::new(),
+            no_proxy: Vec::new(), judge: None,
         }),
         &blocked,
         "evil.test",
@@ -607,7 +607,7 @@ fn bare_newline_in_upstream_request_is_refused_before_dial() {
 fn policy_new_rejects_unparseable_settings_proxy() {
     let mut settings = oh_my_moda_config::settings::sandbox::SandboxSettings::default();
     settings.network.proxy = Some("https://user:pw@proxy.test:443".to_string());
-    let err = Policy::new(&settings, PermissionMode::Manual).unwrap_err();
+    let err = Policy::new(&settings, PermissionMode::Manual, None).unwrap_err();
     assert!(err.contains("sandbox.network.proxy"), "{err}");
     assert!(!err.contains("pw"), "{err}");
 }
@@ -643,3 +643,5 @@ async fn connect_first_gives_up_when_every_address_fails() {
     drop(closed);
     assert!(connect_first(&[addr], Instant::now() + Duration::from_secs(5)).await.is_none());
 }
+
+mod judge;

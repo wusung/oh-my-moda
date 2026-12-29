@@ -62,6 +62,10 @@ pub enum Reason {
     ManagedOnly,
     /// `permissions.deny` 中的 `SandboxNetworkAccess(domain:…)` / `WebFetch(domain:…)` 拒絕主機。
     PermissionDenied,
+    /// auto 模式的分類器拒絕。
+    ClassifierDenied,
+    /// auto 模式的分類器無法使用，或一個命令詢問的目標過多。
+    ClassifierUnavailable,
     /// 列入允許清單，但名稱解析到回送或未指定位址（非 localhost 類名稱）。
     LoopbackName,
 }
@@ -71,7 +75,7 @@ impl Reason {
     pub fn key(self) -> &'static str {
         match self {
             Self::Denied => "sandbox.network.deniedDomains",
-            Self::NotAllowed | Self::LoopbackName => "sandbox.network.allowedDomains",
+            Self::NotAllowed | Self::LoopbackName | Self::ClassifierDenied | Self::ClassifierUnavailable => "sandbox.network.allowedDomains",
             Self::Strict => "sandbox.network.strictAllowlist",
             Self::ManagedOnly => "sandbox.network.allowManagedDomainsOnly",
             Self::PermissionDenied => "permissions.deny",
@@ -86,6 +90,8 @@ impl Reason {
             Self::Strict => "host is not on the allow list (strictAllowlist)",
             Self::ManagedOnly => "host is not on the managed allow list (allowManagedDomainsOnly)",
             Self::PermissionDenied => "host is blocked by permissions.deny",
+            Self::ClassifierDenied => "denied by the auto mode classifier",
+            Self::ClassifierUnavailable => "the auto mode classifier could not decide",
             Self::LoopbackName => "name resolves to a loopback or unspecified address",
         }
     }
@@ -95,6 +101,8 @@ impl Reason {
 pub enum Verdict {
     Allow,
     Deny(Reason),
+    /// auto 模式下未列入的主機，由呼叫端詢問分類器。
+    Judge,
 }
 
 /// 主機名稱的長度上限（DNS 的完整名稱上限；超過者拒絕，避免工具結果被長名稱塞滿，SA-336 審查 2）。
@@ -266,7 +274,6 @@ pub fn check_loopback_after_allow(
 
 /// 依判斷順序決定一個連線（FR-073-03）。`resolved` 為名稱解析的結果（IP 目標時為空）。
 pub fn decide(rules: &Rules, mode: PermissionMode, host: &Host, port: u16, resolved: &[IpAddr]) -> Verdict {
-    let bypass = mode == PermissionMode::BypassPermissions;
     // 權限規則拒絕（SandboxNetworkAccess/WebFetch domain deny）等同 deniedDomains，優先於允許。
     // `domain:*` 拒絕所有主機（`*` 在 pattern_matches 中不符合任何主機，故單獨處理）。
     if rules
@@ -292,10 +299,11 @@ pub fn decide(rules: &Rules, mode: PermissionMode, host: &Host, port: u16, resol
     if rules.managed_only {
         return Verdict::Deny(Reason::ManagedOnly);
     }
-    if bypass {
-        return Verdict::Allow;
+    match mode {
+        PermissionMode::BypassPermissions => Verdict::Allow,
+        PermissionMode::Auto => Verdict::Judge,
+        _ => Verdict::Deny(Reason::NotAllowed),
     }
-    Verdict::Deny(Reason::NotAllowed)
 }
 
 #[cfg(test)]

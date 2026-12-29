@@ -23,6 +23,7 @@ use tokio::time::timeout;
 use super::rules::{self, Reason, Verdict};
 use super::Policy;
 use crate::prompt_text::prompt_text;
+use crate::tool::sandbox::judge::Answer;
 use parse::{base64, parse_request, percent_decode, split_authority, url_authority, Request};
 
 mod parse;
@@ -286,7 +287,13 @@ where
     };
     let direct = policy.is_direct(&normalized);
     // 先以空的解析結果判斷規則：被拒絕就不查 DNS（SA-336 A）。
-    if let Verdict::Deny(reason) = rules::decide(&policy.rules, policy.mode, &normalized, port, &[]) {
+    // 等待分類器期間同樣不查 DNS、不連線（SA-336 D）。
+    let refused = match rules::decide(&policy.rules, policy.mode, &normalized, port, &[]) {
+        Verdict::Allow => None,
+        Verdict::Deny(reason) => Some(reason),
+        Verdict::Judge => judged(policy, &normalized.name, port).await,
+    };
+    if let Some(reason) = refused {
         record(blocked, host, port, reason);
         return Err(denied(host, port, reason));
     }
@@ -311,6 +318,16 @@ where
         Some(up) => Ok((Route::Upstream { up }, normalized.name)),
         // is_direct 在沒有上游時必為 true；保留這個分支只為型別完整。
         None => Err(refuse(502, "沒有可用的上游 proxy")),
+    }
+}
+
+/// 詢問分類器；回傳拒絕的原因，允許時為 `None`。
+async fn judged(policy: &Policy, name: &str, port: u16) -> Option<Reason> {
+    let Some(judge) = &policy.judge else { return Some(Reason::NotAllowed) };
+    match judge.ask(name, port).await {
+        Answer::Allow => None,
+        Answer::Denied => Some(Reason::ClassifierDenied),
+        Answer::Unavailable => Some(Reason::ClassifierUnavailable),
     }
 }
 

@@ -69,7 +69,19 @@ impl AgenticLoop {
         let settings: &Settings = applied.as_ref().unwrap_or(&self.settings);
         let mode = network_mode(self.plan_mode.get(), settings);
         // REQ-073：所有 loop 的工具都由此執行，沙箱設定在這裡帶入。
-        sandbox::scope(Arc::clone(&self.settings), mode, read_fence::scope(fence, call)).await
+        // SA-336 D：auto 模式的 Bash 連到未列入的主機時，由分類器判斷。
+        let judged = mode == PermissionMode::Auto && tool_name == "bash" && self.settings.sandbox.enabled;
+        let judge = judged.then(|| Arc::new(self.network_judge()));
+        sandbox::scope(Arc::clone(&self.settings), mode, judge, read_fence::scope(fence, call)).await
+    }
+
+    fn network_judge(&self) -> sandbox::judge::Context {
+        sandbox::judge::Context {
+            settings: Arc::clone(&self.settings),
+            model: crate::classifier::resolve_model(&self.primary_model_name()),
+            session_id: self.session_id.clone(),
+            recent_user_messages: self.recent_user_context(),
+        }
     }
 }
 

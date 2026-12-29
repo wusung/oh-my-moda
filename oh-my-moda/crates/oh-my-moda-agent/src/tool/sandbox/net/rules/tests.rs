@@ -140,12 +140,24 @@ fn unlisted_host_denied_except_bypass() {
         PermissionMode::Plan,
         PermissionMode::AcceptEdits,
         PermissionMode::Accept,
-        PermissionMode::Auto,
         PermissionMode::DontAsk,
     ] {
         assert_eq!(decide_with(&r, mode, "stub.test", &[]), Verdict::Deny(Reason::NotAllowed), "{mode:?}");
     }
     assert_eq!(decide_with(&r, PermissionMode::BypassPermissions, "stub.test", &[]), Verdict::Allow);
+}
+
+/// auto 模式只有未列入的主機交給分類器；拒絕清單、strict、managed 的限制先判斷。
+#[test]
+fn auto_mode_judges_only_hosts_no_rule_decides() {
+    let auto = |r: &Rules| decide_with(r, PermissionMode::Auto, "stub.test", &[]);
+    assert_eq!(auto(&rules(&[], &[])), Verdict::Judge);
+    assert_eq!(auto(&rules(&["stub.test"], &[])), Verdict::Allow);
+    assert_eq!(auto(&rules(&[], &["stub.test"])), Verdict::Deny(Reason::Denied));
+    let blocked = Rules { permission_denied: vec!["stub.test".to_string()], ..rules(&[], &[]) };
+    assert_eq!(auto(&blocked), Verdict::Deny(Reason::PermissionDenied));
+    assert_eq!(auto(&Rules { strict: true, ..rules(&[], &[]) }), Verdict::Deny(Reason::Strict));
+    assert_eq!(auto(&Rules { managed_only: true, ..rules(&[], &[]) }), Verdict::Deny(Reason::ManagedOnly));
 }
 
 #[test]
