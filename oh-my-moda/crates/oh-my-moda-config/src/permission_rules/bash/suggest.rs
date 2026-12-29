@@ -126,8 +126,7 @@ fn command_rules(cmd: &Simple, cwd: &Path, home: Option<&Path>) -> Option<Vec<St
         return None;
     }
     let name = base_name(program);
-    let args: Vec<&str> = words[at + 1..].iter().map(|w| w.raw.as_str()).collect();
-    if REFUSED.contains(&name) || writes_operands(name, &args) || EXTRA_WRITERS.contains(&name) {
+    if REFUSED.contains(&name) || writes_operands(name) || EXTRA_WRITERS.contains(&name) {
         return None;
     }
     if name == "find" && super::targets::find_action(&words[at..]).is_some() {

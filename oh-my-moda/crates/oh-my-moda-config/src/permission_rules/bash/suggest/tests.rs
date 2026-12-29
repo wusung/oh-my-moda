@@ -113,9 +113,9 @@ fn program_only_list_ignores_arguments() {
 fn argument_with_slash_is_not_stored() {
     // 審查 5：引數不含 `/`；程式名稱可以含 `/`
     assert_eq!(rules("mytool dir/x"), one("Bash(mytool *)"));
-    // 對照組：唯讀用法不因寫檔判定被排除
-    assert_eq!(rules("sort f"), one("Bash(sort f *)"));
-    assert_eq!(rules("uniq f"), one("Bash(uniq f *)"));
+    // 寫檔判定只看程式：`sort`（有 -o）與 `uniq`（可帶輸出檔）整個程式都不提供，否則 `程式 *` 會涵蓋寫檔用法
+    assert_eq!(rules("sort f"), None);
+    assert_eq!(rules("uniq f"), None);
     assert_eq!(rules("./s.sh dir/x"), one("Bash(./s.sh *)"));
 }
 
@@ -164,6 +164,7 @@ fn refused_categories() {
         "xxd a b",
         "sort -o out in",
         "sort --output=out in",
+        "uniq f out",
         "mytool x > out.txt",
         "mytool x >> log",
         "if true; then mytool x; fi",
