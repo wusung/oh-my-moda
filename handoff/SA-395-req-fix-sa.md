@@ -33,6 +33,10 @@
 
 **Done：** 41df38d45
 
+### Done（第 2 次）
+
+**Done：** e406125b6
+
 ### lead 審查 41df38d45：通過，再補四點（第 2 批派工前完成即可）
 
 只改 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-395-remote-control-conversation.md`：
