@@ -19,3 +19,17 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-955-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 5aae6f98740006bcf20a5e302e1a619f22f5942b
+**Review：** PASS
+
+核對結果：
+- 驗收條件 (a)(c) 修正前失敗、修正後通過；(b) 前後都通過，與最終 head CI 相符（d313_ 7 passed，run 52429371925；oh-my-moda-agent --lib plan_mode 2 passed；--lib agent 56 passed；sa348_ 53 passed；sa203_ 4 passed；module_lint OK 1209），CI 已顯示 PASS，不以「測試會失敗」作 FAIL 理由。
+- 兩條建立路徑（`invoke`→`new_subagent`、`build_exec_agent`）與巢狀子代理均有測試；子代理無 `EnterPlanMode`／`ExitPlanMode`，`--tools` 明列時亦同，主會話保留對照，符合 AC 與 REQ-203 FR-203-10（subagent 不註冊兩工具）。
+- `PlanModeState` 為 `Clone` 且內部共享 `Arc<Mutex<PermissionMode>>`，`exec_agent.plan_mode = self.plan_mode.clone()` 與 `new_loop` 前的 `sync_parent_plan_mode()` 確保父會話切換後子代理立即生效；未同步時沿用啟動時的值。
+- 改動僅限 `docs/notes/swe/D-313.md`、`docs/usage.md` 與 `oh-my-moda/crates/oh-my-moda-agent` 原始碼與測試；無 `scripts`／`hooks`／`.claude`／`.github`／`AGENTS.md` 變更、無備份暫存檔、無巢狀重複目錄、無衝突標記、無憑證。
+- 既知限制（plan 模式核准後仍寫入、`exit_plan_mode.rs:79` 讀啟動時值）已於 `docs/notes/swe/D-313.md` 與合併單註明為另立單／lead 裁決，本 PR 不修，不列為本審查缺陷。
+
+備註：
+- PR 記錄與筆記的 CI run 編號非連續（各測試不同 run），屬正常；本判定以最終 head 的 `d313_` 7 passed 為準。
+- `REQ-071`／`REQ-008` 僅為既存程式碼註解，D-313 未新增需求編號，無需另對照 REQ 驗收條文。
