@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-952-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 21cf22547d13c7e9efefb0968a36ae09b31a8403
+**Review：** PASS
+
+**備註：**
+- 本單唯一任務 SA-353（REQ-073 FR-073-19），實作覆蓋 AC-073-31～35：linked worktree 根目錄的 `add/commit/branch/tag/stash/gc/status` 可用；`.git/config`、`hooks`、`commondir`、`worktrees/`、`modules/`、`objects/info/alternates` 與子模組 `modules/**/config`、子模組工作目錄的 `.git` 檔唯讀；偽造 `.git`、`worktrees/*/gitdir` 指向別處、子目錄啟動皆正確拒絕並給出可行動錯誤說明（`git_note.rs`）。
+- 核心修正已覆蓋 CI FAIL `sa093_sandbox_fs::settings_files_cannot_be_written`：`mounts.rs`/`placeholder.rs` 的目錄佔位僅建立者在最後離開時刪除，加入者（含使用者自己的空 `.git/hooks`、`worktrees`、`modules`）只持鎖永不刪除（`placeholder/tests.rs`、`sa353_sandbox_git.rs::sa353_users_empty_git_dirs_are_kept`）。
+- 測試：單元測試（`git_note/tests.rs`、`policy/git/tests.rs`、`policy/tests.rs`、`placeholder/tests.rs`）與整合測試（`sa353_sandbox_git.rs`、`sa353_sandbox_worktree.rs`）涵蓋唯讀位置、辨識條件、逃逸途徑（`.git/commondir`、`worktrees/*/commondir`、`modules/*/config`、`.gitmodules` 移走後建立 `modules`）、並行佔位、子目錄啟動錯誤說明。
+- 未見可重現的正確性缺陷、安全／資料遺失問題、與任務無關的改動、scripts／hooks／.claude／.github／AGENTS.md 改動、備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、憑證。
+- `sa353_*` / `sa093_*` 的沙箱測試需 `socat`，快速執行器會顯示 SKIPPED；依合併單第 46 條，以 PR 完整 CI 的 log 確認無 SKIPPED 且全部通過後，由 lead 移除「暫緩合併」行。此屬 CI 驗收範圍，非 review 判定 FAIL 理由。

@@ -52,7 +52,7 @@ start_stub() {
   STUB_PORT=$(cat "$W/stub.port")
 }
 stop_stub() { [ -n "$STUB_PID" ] && kill "$STUB_PID" 2>/dev/null; wait "$STUB_PID" 2>/dev/null; STUB_PID=""; }
-trap 'stop_stub' EXIT
+MODEL_PID=""; trap 'stop_stub; [ -n "$MODEL_PID" ] && kill "$MODEL_PID" 2>/dev/null; wait "$MODEL_PID" 2>/dev/null' EXIT
 
 # 建立專案（git repo）與 .mcp.json；approve <home> <name...> 寫入使用者層核准清單
 mkproj() { rm -rf "$1"; mkdir -p "$1"; (cd "$1" && git init -q -b main && echo a > a && git add a && git -c user.email=qa-d151@example.com -c user.name=qa-d151 commit -qm i); }
@@ -64,6 +64,58 @@ dumped() { [ -s "$1" ] && echo yes || echo no; }
 
 # 本機 stub 與連接埠（AC-02、AC-07、AC-08）
 start_stub
+
+# 本機模型 stub（讓 ommd -p 不依賴外部模型端點；SA-359 批次 1b QA 需求）
+cat > "$W/model-stub.py" <<'PY'
+import json, os, sys, threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+ready = sys.argv[1]
+lock = threading.Lock()
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def _send(self, obj, code=200):
+        b = json.dumps(obj).encode()
+        self.send_response(code); self.send_header("content-type", "application/json"); self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_GET(self):
+        if self.path == "/v1/models":
+            return self._send({"object": "list", "data": [{"id": "mock", "object": "model"}]})
+        self.send_response(404); self.end_headers()
+    def do_POST(self):
+        n = int(self.headers.get("content-length") or 0)
+        raw = self.rfile.read(n) if n else b"{}"
+        try: req = json.loads(raw)
+        except Exception: req = {}
+        msgs = req.get("messages") or []
+        last = msgs[-1].get("content") if msgs else ""
+        text = ""
+        if isinstance(last, list):
+            text = " ".join(b.get("text", "") for b in last if isinstance(b, dict))
+        elif isinstance(last, str):
+            text = last
+        has_result = any(isinstance(b, dict) and b.get("type") == "tool_result"
+                         for m in msgs for b in (m.get("content") or []) if isinstance(m.get("content"), list))
+        if has_result:
+            content = [{"type": "text", "text": "ok"}]; stop = "end_turn"
+        elif "Bash" in text or "env" in text.lower():
+            content = [{"type": "tool_use", "id": "toolu_1", "name": "bash", "input": {"command": "env"}}]; stop = "tool_use"
+        else:
+            content = [{"type": "text", "text": "ok"}]; stop = "end_turn"
+        self._send({"id": "msg_1", "type": "message", "role": "assistant", "model": "mock",
+                    "content": content, "stop_reason": stop, "stop_sequence": None,
+                    "usage": {"input_tokens": 1, "output_tokens": 1}})
+srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+with open(ready, "w") as f:
+    f.write(str(srv.server_address[1]))
+threading.Event().wait()
+PY
+python3 -I "$W/model-stub.py" "$W/model.port" >/dev/null 2>&1 &
+MODEL_PID=$!
+for _ in $(seq 1 50); do [ -s "$W/model.port" ] && break; sleep 0.1; done
+MODEL_PORT=$(cat "$W/model.port")
+export OMMD_BASE_URL="http://127.0.0.1:$MODEL_PORT"
+export OMMD_MODEL=mock
+export OMMD_AUTH_TOKEN=FAKE-D151-TOKEN
 
 # ============================================================================
 # AC-299-01（FR-299-02，C1～C9、C11）：args 與 env 的每種寫法 → 結果與表相同
