@@ -1526,16 +1526,24 @@ ommd 啟動時會實際試跑一次 `bwrap`：
 - 從子目錄啟動（工作目錄不是 repo 或 worktree 的根目錄）時，`.git` 整個唯讀，`git commit` 失敗，錯誤訊息會指出 `.git` 路徑。請從根目錄啟動，或把該路徑加入 `sandbox.filesystem.allowWrite`。
 - 以 `sandbox.filesystem.denyWrite` 列入 `.git`，整個 `.git` 唯讀，`git commit` 隨之失敗。這個設定有效的原因：命令要改寫的 `.git/index` 與新建巢狀 repo 的索引都位於 `.git` 之下，列入後這些寫入都被拒絕。
 - **兩條擋不住的途徑**（沙箱外執行時仍會生效）：
-  - 命令可以改寫 `rebase-merge/git-rebase-todo`，之後在沙箱外執行 `git rebase --continue` 會執行其中的命令。前者擋下會使 rebase 無法使用，因此不以唯讀位置防止。
+  - 命令可以改寫 `rebase-merge/git-rebase-todo`，之後在沙箱外執行 `git rebase --continue` 會執行其中的命令。擋下這個檔案會使 rebase 無法使用，因此不以唯讀位置防止。`denyWrite` 列入 `.git` 也能防範。
   - 命令可以建立新的巢狀 repo 並加入索引，之後在沙箱外執行 `git status` 會執行該 repo 設定的程式。無法以唯讀位置防止；不信任的內容請以 `denyWrite` 列入 `.git`。
-- **效能**：每個命令都要確認巢狀 repo 的保護位置。巢狀 repo 愈多，每個命令愈慢（實測見 SA-353 筆記）。第一個命令會掃描整個工作目錄，目錄很大時可能要數十秒；建議在專案目錄啟動，不要在 home 或 `~/Workspace` 這類大目錄啟動。
+- **效能**：每個命令都要確認巢狀 repo 的保護位置（每個巢狀 repo 固定 4 個唯讀覆蓋，`config.worktree`、`worktrees` 存在時再加 2 個）。下表是在負載約 7 的機器上，以 `bwrap … -- true` 量測的中位數（20 次），為近似值：
+
+  | 巢狀 repo 數 | 每個命令的沙箱啟動（中位數） | 相對於沒有巢狀 repo |
+  |---|---|---|
+  | 0 | 約 21 毫秒 | — |
+  | 20 | 約 78 毫秒 | 約多 57 毫秒 |
+  | 200 | 約 1.3 秒 | 約多 1.3 秒 |
+
+  第一個命令會掃描整個工作目錄（只在會話第一次），近似值：約 227 個 worktree 的目錄約 7.5 秒，整個 `~/Workspace` 約 43 秒。建議在專案目錄啟動，不要在 home 或 `~/Workspace` 這類大目錄啟動。
 
 **與未啟用沙箱時的差異**
 
 - 命令結束時，留在背景的行程（`nohup … &`、`setsid`）會一併結束。
 - 看不到也不能終止沙箱外的行程。
-- v0.11.x 的限制：在 git worktree 中，主 repo 的 `.git` 位於工作目錄外，`git commit` 等寫入會失敗；加入 `allowWrite` 會開放其中內部檔案的寫入。v0.12.0 起 linked worktree 的 `commit` 可用，見下方「Git 目錄」。
-- 每個命令要多花時間建立沙箱，實測約 15～60 毫秒，機器忙碌時更久。巢狀 repo 愈多，每個命令愈慢，見「Git 目錄」的效能說明。
+- v0.11.x 的限制：在 git worktree 中，主 repo 的 `.git` 位於工作目錄外，`git commit` 等寫入會失敗；加入 `allowWrite` 會開放其中內部檔案的寫入。v0.12.0 起 linked worktree 的 `commit` 可用，見上方「Git 目錄」。
+- 每個命令要多花時間建立沙箱，實測約 15～60 毫秒，機器忙碌時更久。巢狀 repo 愈多，每個命令愈慢，見上方「Git 目錄」的效能說明。
 
 以下不在沙箱內執行：hooks、`statusLine`、skill 內嵌的命令、MCP 伺服器、plugin 安裝、互動模式的 `/run`，以及 Read、Write、Edit 等工具。
 
