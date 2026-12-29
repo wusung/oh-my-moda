@@ -15,7 +15,7 @@ pub(crate) fn run(id: String, session_manager: &oh_my_moda_agent::session::Sessi
     if let Some(session) = session {
         match session_manager.get_session_logs(&session.id) {
             Ok(logs) => {
-                println!("{}", logs);
+                println!("{}", oh_my_moda_agent::terminal_text::for_stdout(&logs));
             }
             Err(e) => eprintln!("Failed to get logs for session: {}", e),
         }

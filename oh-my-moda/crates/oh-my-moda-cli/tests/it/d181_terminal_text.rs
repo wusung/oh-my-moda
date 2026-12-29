@@ -51,7 +51,7 @@ fn indented(shown: &str) -> String {
     format!("  {}", shown.replace("\r\n", "\r\n  "))
 }
 
-/// 依序回覆 `replies`（各為一則訊息的 content），用完後一律回文字 `END`。
+/// 依序回覆 `replies`（各為一則訊息的 content；字串表示以 HTTP 400 回該字串），用完後一律回文字 `END`。
 fn start_stub(replies: Vec<Value>) -> (Arc<Mutex<Vec<Value>>>, u16) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -74,6 +74,14 @@ fn serve(stream: &mut TcpStream, replies: &[Value], bodies: &Mutex<Vec<Value>>) 
     let mut bodies = bodies.lock().unwrap();
     bodies.push(serde_json::from_str(&body).unwrap());
     let content = replies.get(bodies.len() - 1).cloned().unwrap_or_else(|| text("END"));
+    if let Some(error) = content.as_str() {
+        let _ = write!(
+            stream,
+            "HTTP/1.1 400 Bad Request\r\ncontent-type: text/plain\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{error}",
+            error.len()
+        );
+        return;
+    }
     let tool = content.as_array().unwrap().iter().any(|b| b["type"] == "tool_use");
     let reply = json!({"id": "msg", "type": "message", "role": "assistant", "model": "stub", "content": content,
                        "stop_reason": if tool { "tool_use" } else { "end_turn" },
@@ -404,4 +412,31 @@ fn background_log_is_filtered_only_on_a_terminal() {
         let out = sb.piped(port, &[command, "44444444"]);
         assert_eq!(String::from_utf8(out.stdout).unwrap(), attack_message(), "{command}");
     }
+}
+
+/// D-186：端點錯誤的本文會印在錯誤訊息中。
+const ERROR: &str = "ERR\\x1b]52;c;RDE4Ng==\\x07\\x1b]0;D186\\x07\\x1b[2J\\u{9b}2JEND";
+
+#[test]
+fn endpoint_errors_have_no_terminal_controls() {
+    for args in [&["--interactive", "go"][..], &["-p", "go"]] {
+        let (_bodies, port) = start_stub(vec![json!(ERROR)]);
+        let sb = Sandbox::new();
+        assert_eq!(sb.tui(port, args).between("returned HTTP 400: ", "END"), "ERR", "{args:?}");
+    }
+    let (_bodies, port) = start_stub(vec![json!(ERROR)]);
+    let stderr = String::from_utf8(Sandbox::new().piped(port, &["-p", "go"]).stderr).unwrap();
+    assert!(stderr.contains(ERROR), "{stderr:?}");
+}
+
+/// `auto-mode critique` 印出的模型回覆：終端上過濾，導向檔案時不變。
+#[test]
+fn critique_is_filtered_only_on_a_terminal() {
+    let (_bodies, port) = start_stub(vec![text(&attack_message()), text(&attack_message())]);
+    let sb = Sandbox::new();
+    std::fs::create_dir_all(sb.path("home/.ommd")).unwrap();
+    std::fs::write(sb.path("home/.ommd/settings.json"), r#"{"autoMode":{"allow":["run tests"]}}"#).unwrap();
+    assert_eq!(message(&sb.tui(port, &["auto-mode", "critique"])), shown_text());
+    let out = sb.piped(port, &["auto-mode", "critique"]);
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), format!("{}\\n", attack_message()));
 }

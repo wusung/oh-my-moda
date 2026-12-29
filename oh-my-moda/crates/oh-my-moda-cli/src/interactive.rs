@@ -737,6 +737,6 @@ async fn handle_model_command(
                 }
             }
         }
-        Err(e) => eprintln!("ommd: {}", e),
+        Err(e) => eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&e.to_string())),
     }
 }
