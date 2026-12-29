@@ -33,3 +33,5 @@
 `custom_headers` 第一次執行有 1 項失敗，原因是測試用值 `ab` 剛好出現在訊息的「variable」中；改用不會重複的值後通過，產品程式沒有變更。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #993 8341e9c01b4f4b54a3fdc7ba0490ef80a95dd8f3（pr_merge.py）
