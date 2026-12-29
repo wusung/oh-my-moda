@@ -18,6 +18,11 @@ use crate::command_path::runs_outside_dirs;
 /// acceptEdits 自動放行的 fs 指令集（FR-153-05，PM 裁決 6）。
 const FS_COMMANDS: &[&str] = &["mkdir", "touch", "mv", "cp", "rm", "rmdir", "sed", "ln"];
 
+/// `name`（去掉目錄的小寫名稱）是否為清單中的檔案指令。
+pub(super) fn is_listed(name: &str) -> bool {
+    FS_COMMANDS.contains(&name)
+}
+
 /// 判斷結果；依嚴格程度排序，多個引數取最嚴格者。
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum Verdict {
