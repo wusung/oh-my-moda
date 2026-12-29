@@ -146,6 +146,14 @@ impl Sandbox {
         Pty::spawn(self.command(&["--mcp-config", config.to_str().unwrap(), "--debug-file", log.to_str().unwrap()]))
     }
 
+    /// Interactive session with extra CLI args (e.g. `--disallowedTools`).
+    pub fn interactive_extra(&self, extra: &[&str]) -> Pty {
+        let config = self.path("mcp.json");
+        let mut args: Vec<&str> = vec!["--mcp-config", config.to_str().unwrap()];
+        args.extend_from_slice(extra);
+        Pty::spawn(self.command(&args))
+    }
+
     pub fn requests(&self) -> Vec<Value> {
         self.requests.lock().unwrap().clone()
     }

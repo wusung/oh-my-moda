@@ -338,6 +338,60 @@ fn pty_slow_initialize_input_not_blocked_and_late_tools_arrive() {
     );
 }
 
+/// AC 7：晚到的伺服器有被 deny 的工具 → 不出現在請求中；同一台未被 deny 的有出現（對照）。
+/// `--disallowedTools mcp__slow__echo` 只拒絕 echo，allowed 不受影響。
+#[test]
+fn late_server_denied_tool_filtered() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("debug.log");
+    let servers = [("slow", server_env(json!({
+        "STUB_DELAY": "10",
+        "STUB_PAGES": json!([["echo", "allowed"]]).to_string(),
+        "STUB_INSTRUCTIONS": "\"Use Slow.\""
+    })))];
+    let sb = Sandbox::new(&servers, &[]);
+    let mut tui = sb.interactive_extra(&["--debug-file", log.to_str().unwrap(), "--disallowedTools", "mcp__slow__echo"]);
+    tui.wait_for("❯ ", 1);
+    wait_until_connected(&log, "slow");
+    tui.send("hello\n");
+    tui.wait_for(DONE, 1);
+    let requests = sb.requests();
+    assert!(requests.len() >= 1);
+    let only = &requests[0];
+    let text = serde_json::to_string(&requests).unwrap();
+    assert!(only["tools"].to_string().contains("mcp__slow__allowed"), "未被 deny 的工具應出現: {text}");
+    assert!(!only["tools"].to_string().contains("mcp__slow__echo"), "被 deny 的工具不得出現: {text}");
+}
+
+/// AC 8：輸入到一半時伺服器連線失敗 → 畫面有一行失敗訊息，輸入文字完整，按 Enter 送出的內容正確。
+#[test]
+fn input_halfway_server_failure_message() {
+    let stub = Stub::start(|req: &Req| {
+        if req.rpc_method() == "initialize" {
+            Resp::new(500, "text/plain", "error")
+        } else {
+            mcp(req)
+        }
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("debug.log");
+    let servers = [("fail", json!({"type": "http", "url": stub.url("/mcp")}))];
+    let sb = Sandbox::new(&servers, &[]);
+    let mut tui = sb.interactive_extra(&["--debug-file", log.to_str().unwrap()]);
+    tui.wait_for("❯ ", 1);
+    tui.send("he");
+    tui.wait_for("MCP server", 1);
+    // 輸入文字尚在，按 Enter 送出的內容應完整。
+    tui.send("llo\n");
+    tui.wait_for(DONE, 1);
+    let requests = sb.requests();
+    let text = serde_json::to_string(&requests).unwrap();
+    assert!(
+        requests.iter().any(|r| r["messages"].to_string().contains("hello")),
+        "送出的內容應完整: {text}"
+    );
+}
+
 /// 等（最多 30 秒）直到 `--debug-file` 顯示 `name` 的 instructions 已存入 catalog。
 pub(crate) fn wait_until_connected(log: &Path, name: &str) {
     let start = Instant::now();
