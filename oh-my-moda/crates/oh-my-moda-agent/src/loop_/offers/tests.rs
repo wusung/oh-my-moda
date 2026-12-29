@@ -127,6 +127,17 @@ fn file_offers(loop_: &AgenticLoop, name: &str, args: Value, mode: PermissionMod
 }
 
 #[test]
+fn accept_edits_is_offered_for_a_write_in_manual_mode_only() {
+    let args = json!({"path": "offers_probe.txt", "content": "x"});
+    let loop_ = loop_with_file_tools(Settings::default());
+    assert!(file_offers(&loop_, "write", args.clone(), PermissionMode::Manual).0, "對照組：一般寫入提供第 2 項");
+    assert!(!file_offers(&loop_, "write", args.clone(), PermissionMode::Plan).0, "非 Manual 模式不提供");
+    let mut fail = Settings::default();
+    fail.permissions_fail_closed = true;
+    assert!(!file_offers(&loop_with_file_tools(fail), "write", args, PermissionMode::Manual).0, "fail-closed 時不提供");
+}
+
+#[test]
 fn read_dir_is_offered_outside_the_working_directory() {
     let args = json!({"path": "/etc/hosts"});
     let loop_ = loop_with_file_tools(Settings::default());

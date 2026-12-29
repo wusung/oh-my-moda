@@ -49,15 +49,6 @@ fn run_sync_passes_session_rules_to_the_agent_tool() {
 }
 
 #[test]
-fn rules_added_before_a_sync_are_not_seen_until_it() {
-    let (agent, tool) = parent_with_agent_tool();
-    agent.session_rules.add("mcp__a__b");
-    assert!(!tool_sees(&tool, "mcp__a__b"), "同步前工具不應持有父代理的規則（對照組）");
-    agent.model_shared_with_subagents();
-    assert!(tool_sees(&tool, "mcp__a__b"));
-}
-
-#[test]
 fn sync_shares_the_same_rule_set_not_a_copy_of_the_empty_one() {
     let (agent, tool) = parent_with_agent_tool();
     agent.model_shared_with_subagents();

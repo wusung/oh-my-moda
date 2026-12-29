@@ -47,7 +47,6 @@ pub(super) fn consistent_with(offers: Offers, tool_name: &str, shown_args: &Valu
         save_rule: offers.save_rule.filter(|_| rule_same),
         accept_edits: offers.accept_edits.filter(|_| accept_same),
         read_dir: offers.read_dir.filter(|_| read_same),
-        ..offers
     }
 }
 
