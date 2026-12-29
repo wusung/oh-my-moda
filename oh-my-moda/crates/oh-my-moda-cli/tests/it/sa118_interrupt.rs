@@ -3,9 +3,9 @@
 //! 以實際 `ommd --print` 二進位對 127.0.0.1 的 stub 端點執行；stub 第一次回
 //! Bash tool_use（`sleep 3 && touch marker`），之後的請求一律掛住不回，
 //! 使 turn 停在進行中，再分別以逾時、`ommd stop <id>`、SIGINT 中斷。
-//! - AC-109-01：SIGINT → source=person、channel=signal
-//! - AC-109-02：另一個行程 `ommd stop <id>` → source=session、source_session=要求方
-//! - AC-109-03：`OMMD_TURN_TIMEOUT_SECS` → source=system、reason=timeout
+//! - AC-109-01：SIGINT → source=user、via=terminal
+//! - AC-109-02：另一個行程 `ommd stop <id>` → source=session、ommd_source_session=要求方
+//! - AC-109-03：`OMMD_TURN_TIMEOUT_SECS` → source=system、ommd_reason=timeout
 //! - AC-109-04：正常完成的 turn 不觸發
 //! - AC-109-05：hook exit 1 時 turn 仍中斷，進行中的 Bash 子程序被終止（marker 不出現）
 
@@ -192,8 +192,9 @@ fn timeout_interrupt_fires_system_hook_and_kills_tool() {
     assert!(!out.status.success(), "interrupted -p run must not report success");
     let p = payload(&fx);
     assert_eq!(p["hook_event_name"], "Interrupt");
-    assert_eq!(p["source"]["type"], "system");
-    assert_eq!(p["source"]["reason"], "timeout");
+    assert_eq!(p["source"], "system");
+    assert_eq!(p["reason"], "other");
+    assert_eq!(p["ommd_reason"], "timeout");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("Interrupt hook failed"), "hook failure is logged: {stderr}");
     std::thread::sleep(Duration::from_secs(3));
@@ -218,11 +219,11 @@ fn stop_from_other_session_fires_session_hook() {
     assert!(!out.status.success());
     let p = payload(&fx);
     assert_eq!(p["session_id"], id.as_str());
-    assert_eq!(p["source"]["type"], "session");
-    assert_eq!(p["source"]["source_session"], "requester-session");
+    assert_eq!(p["source"], "session");
+    assert_eq!(p["ommd_source_session"], "requester-session");
 }
 
-/// AC-109-01（訊號管道）：SIGINT 中斷 turn，source=person、channel=signal。
+/// AC-109-01（訊號管道）：SIGINT 中斷 turn，source=user、via=terminal。
 #[cfg(unix)]
 #[test]
 fn sigint_fires_person_hook() {
@@ -235,8 +236,8 @@ fn sigint_fires_person_hook() {
     let out = wait_exit(child, Duration::from_secs(20));
     assert!(!out.status.success());
     let p = payload(&fx);
-    assert_eq!(p["source"]["type"], "person");
-    assert_eq!(p["source"]["channel"], "signal");
+    assert_eq!(p["source"], "user");
+    assert_eq!(p["via"], "terminal");
 }
 
 /// D-112：hook 的子程序把 pid 寫入 `pid_file` 後 `sleep 5`。
@@ -291,7 +292,7 @@ fn sigint_during_pre_tool_hook_kills_hook_tree() {
     let out = wait_exit(child, Duration::from_secs(4));
     assert!(!out.status.success());
     assert_gone(&pid);
-    assert_eq!(payload(&fx)["source"]["channel"], "signal");
+    assert_eq!(payload(&fx)["source"], "user");
     assert!(!marker.exists(), "tool must not run after the turn was interrupted");
 }
 

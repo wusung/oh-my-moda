@@ -6,8 +6,8 @@
 //! A hook group's `matcher` is a regular expression applied with **search**
 //! semantics to the (Claude Code mapped) tool name — `Write|Edit` matches
 //! `Edit`, `*` or a missing matcher matches everything. An invalid regex is
-//! reported on stderr and the group matches nothing. Matchers only apply to
-//! `PreToolUse`; `Stop` hooks always run.
+//! reported on stderr and the group matches nothing. For `Interrupt` the matcher is
+//! compared with `source`, see `interrupt.rs`; `Stop` hooks always run.
 //!
 //! # PreToolUse
 //! The hook receives this JSON on stdin:
@@ -301,7 +301,12 @@ impl Hooks {
         if let Some(groups) = self.settings.hooks.hooks.get(event) {
             let mut hooks = Vec::new();
             for group in groups {
-                if event == "PreToolUse" && !matcher_matches(&group.matcher, tool_name) {
+                let matched = match event {
+                    "PreToolUse" => matcher_matches(&group.matcher, tool_name),
+                    "Interrupt" => crate::interrupt::source_matches(&group.matcher, tool_name),
+                    _ => true,
+                };
+                if !matched {
                     continue;
                 }
                 hooks.extend(group.hooks.iter().cloned());
@@ -340,7 +345,7 @@ fn dedup(hooks: Vec<HookCommand>) -> Vec<HookCommand> {
     out
 }
 
-fn matcher_matches(matcher: &str, tool_name: &str) -> bool {
+pub(crate) fn matcher_matches(matcher: &str, tool_name: &str) -> bool {
     let m = matcher.trim();
     if m.is_empty() || m == "*" {
         return true;

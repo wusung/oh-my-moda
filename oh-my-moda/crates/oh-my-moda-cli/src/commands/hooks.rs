@@ -69,10 +69,11 @@ const HTTP_HOOKS: &[&str] = &[
 /// `Interrupt` payload 範例與各來源的觸發方式（AC-109-06；SA-118 接上中斷路徑）。
 const INTERRUPT_SOURCES: &[&str] = &[
     "Interrupt payload (stdin JSON):",
-    "  {\"hook_event_name\":\"Interrupt\",\"session_id\":\"<id>\",\"cwd\":\"<dir>\",\"source\":{\"type\":\"person\",\"channel\":\"keyboard\"}}",
+    "  {\"hook_event_name\":\"Interrupt\",\"session_id\":\"<id>\",\"cwd\":\"<dir>\",\"source\":\"user\",\"reason\":\"stop\",\"via\":\"terminal\"}",
     "Interrupt sources:",
-    "  person   Esc during a turn (channel \"keyboard\") or SIGINT/Ctrl+C (channel \"signal\")",
-    "  session  another session runs `ommd stop <session-id>` (source_session = its OMMD_SESSION_ID or \"unknown\")",
-    "  system   turn timeout via OMMD_TURN_TIMEOUT_SECS (reason \"timeout\") or SIGTERM (reason \"shutdown\")",
+    "  user     Esc or Ctrl+C during a turn (via \"terminal\"), or `ommd stop <session-id>` without OMMD_SESSION_ID",
+    "  session  another session runs `ommd stop <session-id>` (ommd_source_session = its OMMD_SESSION_ID)",
+    "  system   turn timeout via OMMD_TURN_TIMEOUT_SECS (reason \"other\", ommd_reason \"timeout\") or SIGTERM",
+    "The matcher is compared with the source, for example \"user\" or \"user|session\".",
     "A completed turn never fires Interrupt; Stop fires only when the model ends the turn.",
 ];

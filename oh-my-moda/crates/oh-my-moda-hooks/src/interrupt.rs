@@ -8,8 +8,8 @@
 //! - `hook_event_name`: `"Interrupt"`
 //! - `session_id`: 當前 session 識別
 //! - `cwd`: 目前工作目錄
-//! - `source`: `{"type":"person","channel":?}` / `{"type":"session","source_session":...}` /
-//!   `{"type":"system","reason":...}`
+//! - `source`: `user`／`session`／`system`；`reason`、`via`、`ommd_source_session`、`ommd_reason`
+//!   見 [`InterruptSource::to_json_value`]
 //! - `scratchpad_dir`: 選擇性（REQ-197-06(a) 對齊）
 //!
 //! # 決策協定（FR-109-07）
@@ -34,19 +34,33 @@ pub enum InterruptSource {
 }
 
 impl InterruptSource {
-    /// 將來源轉換為 payload 裡的 `source` 欄位（FR-109-03 可機器判讀）。
-    pub fn to_json_value(&self) -> Value {
+    /// payload 的 `source`，也是 `matcher` 比對的值（FR-109-03、09）。要求方不明時視為使用者。
+    pub fn kind(&self) -> &'static str {
         match self {
-            InterruptSource::Person { channel } => {
-                json!({"type": "person", "channel": channel})
+            InterruptSource::Person { .. } => "user",
+            InterruptSource::Session { source_session } if ["", "unknown"].contains(&source_session.as_str()) => "user",
+            InterruptSource::Session { .. } => "session",
+            InterruptSource::System { .. } => "system",
+        }
+    }
+
+    /// payload 中說明來源的欄位（FR-109-04～06）。
+    pub fn to_json_value(&self) -> Value {
+        let mut fields = json!({"source": self.kind(), "reason": "stop"});
+        match self {
+            InterruptSource::Person { .. } => fields["via"] = json!("terminal"),
+            InterruptSource::Session { source_session } if self.kind() == "session" => {
+                fields["ommd_source_session"] = json!(source_session);
             }
-            InterruptSource::Session { source_session } => {
-                json!({"type": "session", "source_session": source_session})
-            }
+            InterruptSource::Session { .. } => {}
             InterruptSource::System { reason } => {
-                json!({"type": "system", "reason": reason})
+                fields["reason"] = json!("other");
+                if reason == "timeout" {
+                    fields["ommd_reason"] = json!("timeout");
+                }
             }
         }
+        fields
     }
 }
 
@@ -69,16 +83,14 @@ impl super::Hooks {
         source: InterruptSource,
         scratchpad_dir: Option<&Path>,
     ) -> InterruptDecision {
-        let mut context = json!({
-            "hook_event_name": "Interrupt",
-            "session_id": session_id,
-            "cwd": cwd,
-            "source": source.to_json_value(),
-        });
+        let mut context = source.to_json_value();
+        context["hook_event_name"] = json!("Interrupt");
+        context["session_id"] = json!(session_id);
+        context["cwd"] = json!(cwd);
         if let Some(dir) = scratchpad_dir {
             context["scratchpad_dir"] = json!(dir.to_string_lossy());
         }
-        for matched in self.matching_hooks("Interrupt", "") {
+        for matched in self.matching_hooks("Interrupt", source.kind()) {
             match self.run_handler("Interrupt", &matched, &context, false).await {
                 HookOutcome::Success { .. } => {}
                 HookOutcome::Exit2 { stderr, .. } => {

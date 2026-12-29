@@ -62,8 +62,9 @@ async fn run_interrupt_runs_hook_and_payload_source_person() {
     assert_eq!(payload["hook_event_name"], "Interrupt");
     assert_eq!(payload["session_id"], "sess-1");
     assert_eq!(payload["cwd"], "/some/cwd");
-    assert_eq!(payload["source"]["type"], "person");
-    assert_eq!(payload["source"]["channel"], "keyboard");
+    assert_eq!(payload["source"], "user");
+    assert_eq!(payload["reason"], "stop");
+    assert_eq!(payload["via"], "terminal");
     let _ = std::fs::remove_file(&captured);
 }
 
@@ -85,8 +86,8 @@ async fn run_interrupt_source_session_unknown_when_unavailable() {
     assert_eq!(decision, InterruptDecision::Allow);
     let payload: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&captured).unwrap()).unwrap();
-    assert_eq!(payload["source"]["type"], "session");
-    assert_eq!(payload["source"]["source_session"], "unknown");
+    assert_eq!(payload["source"], "user");
+    assert!(payload.get("ommd_source_session").is_none(), "{payload}");
     let _ = std::fs::remove_file(&captured);
 }
 
@@ -108,8 +109,9 @@ async fn run_interrupt_source_system_reason() {
     assert_eq!(decision, InterruptDecision::Allow);
     let payload: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&captured).unwrap()).unwrap();
-    assert_eq!(payload["source"]["type"], "system");
-    assert_eq!(payload["source"]["reason"], "resource-limit");
+    assert_eq!(payload["source"], "system");
+    assert_eq!(payload["reason"], "other");
+    assert!(payload.get("ommd_reason").is_none(), "{payload}");
     let _ = std::fs::remove_file(&captured);
 }
 
@@ -150,4 +152,43 @@ async fn run_interrupt_scratchpad_dir_forwarded() {
         serde_json::from_str(&std::fs::read_to_string(&captured).unwrap()).unwrap();
     assert_eq!(payload["scratchpad_dir"], "/tmp/scratchpad");
     let _ = std::fs::remove_file(&captured);
+}
+
+/// FR-109-04～06：各來源的欄位；不適用的欄位不輸出。
+#[test]
+fn payload_fields_of_each_source() {
+    let session = |id: &str| InterruptSource::Session { source_session: id.into() }.to_json_value();
+    let person = InterruptSource::Person { channel: Some("signal".into()) };
+    assert_eq!(person.to_json_value(), serde_json::json!({"source": "user", "reason": "stop", "via": "terminal"}));
+    assert_eq!(session("abc"), serde_json::json!({"source": "session", "reason": "stop", "ommd_source_session": "abc"}));
+    for unknown in ["", "unknown"] {
+        assert_eq!(session(unknown), serde_json::json!({"source": "user", "reason": "stop"}));
+    }
+    let timeout = InterruptSource::System { reason: "timeout".into() };
+    let expected = serde_json::json!({"source": "system", "reason": "other", "ommd_reason": "timeout"});
+    assert_eq!(timeout.to_json_value(), expected);
+}
+
+/// AC-109-07：清單為完整比對，其他寫法為正規表示式；無效的正規表示式不執行。
+#[test]
+fn matcher_is_compared_with_the_source() {
+    for matcher in ["user", "user|system", "user, system", "^us", "*", ""] {
+        assert!(super::source_matches(matcher, "user"), "{matcher}");
+    }
+    for matcher in ["us", "User", "session", "person", "["] {
+        assert!(!super::source_matches(matcher, "user"), "{matcher}");
+    }
+}
+
+/// 只執行 `matcher` 符合的 hook。
+#[tokio::test]
+async fn run_interrupt_applies_the_matcher() {
+    for (matcher, runs) in [("user", true), ("session|system", false)] {
+        let captured = temp_path("matcher");
+        let mut settings = settings_with_interrupt(&format!("cat > {}", captured.display()));
+        settings.hooks.hooks.get_mut("Interrupt").unwrap()[0].matcher = matcher.to_string();
+        Hooks::new(settings).run_interrupt("sess-7", "/tmp", InterruptSource::Person { channel: None }, None).await;
+        assert_eq!(captured.exists(), runs, "{matcher}");
+        let _ = std::fs::remove_file(&captured);
+    }
 }
