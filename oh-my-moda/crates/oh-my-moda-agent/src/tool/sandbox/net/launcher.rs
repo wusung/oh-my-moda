@@ -13,8 +13,8 @@ use std::ffi::{OsStr, OsString};
 use std::io;
 use std::net::TcpListener;
 use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd, RawFd};
+use oh_my_moda_config::env::subprocess::sensitive_command;
 use std::os::unix::process::CommandExt;
-use std::process::Command;
 use std::time::Duration;
 
 /// 啟動程式的標記參數（`argv[1]`）。
@@ -62,7 +62,10 @@ fn run(args: &[OsString]) -> Result<Infallible, String> {
     unsafe { libc::close(c) };
 
     let proxy = format!("http://127.0.0.1:{port}");
-    let mut cmd = Command::new(program);
+    // 啟動程式的環境已由 ommd 在啟動 bwrap 前移除金鑰，留下的是設定明確給命令的值；
+    // sensitive_command 會再移除一次，所以要補回目前環境，行為才與沒有隔離網路時相同。
+    let mut cmd = sensitive_command(program);
+    cmd.envs(std::env::vars_os());
     cmd.args(&args[4..]);
     for key in ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"] {
         cmd.env(key, &proxy);
