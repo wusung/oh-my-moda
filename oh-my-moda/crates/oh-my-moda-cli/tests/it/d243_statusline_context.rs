@@ -155,13 +155,10 @@ impl Env {
         self.path(&format!("sessions/{ID}.messages.jsonl"))
     }
 
-    /// 啟動互動模式，回傳會話與第一次的狀態列 JSON。
-    fn start(&self, args: &[&str]) -> (Session<'_>, Value) {
-        let _ = std::fs::remove_file(self.path("status.json"));
+    /// 隔離環境下的 `ommd`。
+    fn command(&self) -> Command {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
-        cmd.args(["--permission-mode", "bypassPermissions"])
-            .args(args)
-            .current_dir(self.path("work"))
+        cmd.current_dir(self.path("work"))
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
             .env("HOME", self.path("home"))
@@ -176,6 +173,14 @@ impl Env {
             .env("TERM", "xterm-256color")
             .env("LC_ALL", "C.UTF-8")
             .env("NO_COLOR", "1");
+        cmd
+    }
+
+    /// 啟動互動模式，回傳會話與第一次的狀態列 JSON。
+    fn start(&self, args: &[&str]) -> (Session<'_>, Value) {
+        let _ = std::fs::remove_file(self.path("status.json"));
+        let mut cmd = self.command();
+        cmd.args(["--permission-mode", "bypassPermissions"]).args(args);
         let (master, slave) = pty::open(Some((0, 0)));
         let child = pty::spawn(cmd, &slave);
         drop(slave);
@@ -454,5 +459,85 @@ fn c6_one_hour_cache_writes_have_their_own_price() {
         drop(session);
         let (_session, status) = env.start(&["--resume", ID]);
         assert_cost(&status);
+    }
+}
+
+/// `ommd usage` 等子命令對本會話的輸出。
+fn usage_report(env: &Env, args: &[&str]) -> String {
+    let out = env.command().args(args).env("OMMD_SESSION_ID", ID).stdin(std::process::Stdio::null()).output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    String::from_utf8(out.stdout).unwrap()
+}
+
+/// `/usage` 的總輸入與總輸出，以及是否標示估算。
+fn reported_totals(text: &str) -> (u64, u64, bool) {
+    let line = |label: &str| text.lines().find_map(|l| l.trim().strip_prefix(label)).unwrap_or_else(|| panic!("沒有 {label}：{text}"));
+    let number = |s: &str| s.trim_end_matches("（部分為本地估算）").parse().unwrap();
+    let (input, output) = (line("總輸入 tokens："), line("總輸出 tokens："));
+    (number(input), number(output), input.contains("估算"))
+}
+
+/// 狀態列的花費與 `/usage` 的 token 數以同一套費率換算後相同（AC-081-17）。
+fn assert_same_cost(status: &Value, (input, output, _): (u64, u64, bool)) {
+    let cost = status["cost"]["total_cost_usd"].as_f64().unwrap();
+    let expected = (input as f64 * 3.0 + output as f64 * 15.0) * 1.1 / 1e6;
+    assert!((cost - expected).abs() < 1e-9, "{cost} != {expected}");
+}
+
+/// AC-081-13、17：含一次工具呼叫（結果 9,000 字元），只計端點回報的數字。
+#[test]
+fn d279_tool_results_are_not_added_to_reported_usage() {
+    for stream in [true, false] {
+        let bash = call("bash", json!({"command": "printf '%09000d' 0"}), usage(1500, 0, 0, 300));
+        let env = Env::new(stream, vec![bash, say(usage(1500, 0, 0, 300))]);
+        let (mut session, _) = env.start(&["--session-id", ID]);
+        let status = session.turn("go");
+        let transcript = std::fs::read_to_string(env.transcript()).unwrap();
+        assert!(transcript.contains(&"0".repeat(9000)), "工具沒有執行：{transcript}");
+        let text = usage_report(&env, &["usage"]);
+        assert_eq!(reported_totals(&text), (3000, 600, false), "stream={stream}：{text}");
+        assert!(text.contains("$0.0198"), "{text}");
+        assert_same_cost(&status, (3000, 600, false));
+    }
+}
+
+/// AC-081-14、17：先有回報、後沒有回報。前段採端點數字，後段估算並標示（D-324）。
+#[test]
+fn d324_requests_without_reported_usage_are_estimated() {
+    for stream in [true, false] {
+        let env = Env::new(stream, vec![say(usage(1500, 0, 0, 300)), say(None)]);
+        let (mut session, _) = env.start(&["--session-id", ID]);
+        assert_same_cost(&session.turn("one"), (1500, 300, false));
+        assert_eq!(reported_totals(&usage_report(&env, &["usage"])), (1500, 300, false));
+        let status = session.turn(&"word ".repeat(80));
+        let text = usage_report(&env, &["usage"]);
+        let totals = reported_totals(&text);
+        // 訊息約 100 tokens；回覆 `stub reply` 是 3。
+        assert!((1600..1700).contains(&totals.0), "stream={stream}：{text}");
+        assert_eq!((totals.1, totals.2), (303, true), "stream={stream}：{text}");
+        assert_same_cost(&status, totals);
+    }
+}
+
+/// AC-081-16：breakdown 以端點回報的總量為分母，share 不超過 100%；各子命令的結果相同。
+#[test]
+fn d279_breakdown_share_uses_reported_totals() {
+    let env = Env::new(true, Vec::new());
+    std::fs::create_dir_all(env.path("sessions")).unwrap();
+    for (chars, row) in [(9000, "MCP server demo: 2251 tokens (63% share)"), (40_000, "MCP server demo: 10001 tokens (100% share)")] {
+        let lines = [
+            json!({"type": "user", "text": "go"}),
+            json!({"type": "assistant", "text": "", "usage": usage(1500, 0, 0, 300),
+                "tool_calls": [{"id": "c1", "name": "mcp__demo__query", "arguments": {}}]}),
+            json!({"type": "tool_result", "tool_call_id": "c1", "content": "r".repeat(chars)}),
+            json!({"type": "assistant", "text": "done", "usage": usage(1500, 0, 0, 300)}),
+        ];
+        std::fs::write(env.transcript(), lines.map(|l| format!("{l}\n")).concat()).unwrap();
+        let text = usage_report(&env, &["usage", "--window", "d"]);
+        assert_eq!(reported_totals(&text), (3000, 600, false), "{text}");
+        assert!(text.contains(row), "{text}");
+        for alias in ["cost", "stats"] {
+            assert_eq!(usage_report(&env, &[alias, "--window", "d"]), text, "{alias}");
+        }
     }
 }

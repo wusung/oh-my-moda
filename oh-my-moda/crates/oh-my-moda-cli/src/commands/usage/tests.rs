@@ -1,7 +1,7 @@
 //! Unit tests for `ommd usage` (REQ-081 / FR-081-01～07).
 
 use super::*;
-use oh_my_moda_agent::history::HistoryEntry;
+use oh_my_moda_agent::history::{estimate_tokens, HistoryEntry};
 use oh_my_moda_config::price_table::{ModelPrice, estimated_cost_usd, model_price};
 use oh_my_moda_model::traits::Usage;
 
@@ -131,7 +131,7 @@ fn plan_breakdown_below_threshold_excluded() {
     assert_eq!(breakdown[0].name, "mcp-server-a");
 }
 
-/// D-238：快取讀寫逐次計入模型用量與花費，1 小時寫入分開計價；只有 `stop_reason` 的紀錄不列出模型。
+/// D-238：快取讀寫逐次計入模型用量與花費，1 小時寫入分開計價。
 #[test]
 fn stats_from_history_prices_cache_tokens() {
     let reply = |usage| HistoryEntry::Assistant { thinking: Vec::new(), text: "Hi".into(), usage: Some(usage), tool_calls: Vec::new() };
@@ -147,7 +147,16 @@ fn stats_from_history_prices_cache_tokens() {
     let (cost, _) = model_cost("claude-opus-5-6", usage, &ModelPricing::default()).unwrap();
     let expected = 2.0 * (1000.0 * 4.0 + 100.0 * 20.0 + 5000.0 * 0.20 + 1000.0 * 5.0 + 2000.0 * 8.0) * 1.1 / 1e6;
     assert!((cost - expected).abs() < 1e-12, "{cost} != {expected}");
-    assert!(stats_from_history(&[reply(Usage::default())], "claude-opus-5-6").models.is_empty());
+}
+
+/// D-324（AC-081-14）：端點沒有回報時紀錄只有耗時，仍以文字估算並標示。
+#[test]
+fn stats_from_history_estimates_replies_without_tokens() {
+    let usage = Some(Usage { api_duration_ms: 1234, ..Default::default() });
+    let reply = HistoryEntry::Assistant { thinking: Vec::new(), text: "Hi there!".into(), usage, tool_calls: Vec::new() };
+    let stats = stats_from_history(&[user_entry("Hello world"), reply], "claude-sonnet-4.5");
+    assert_eq!((stats.total_input_tokens, stats.total_output_tokens, stats.estimated), (3, 3, true));
+    assert!(build_usage_section(&stats, &ModelPricing::default()).contains("（部分為本地估算）"));
 }
 
 /// FR-081-06：`/usage-credits` 於非互動模式（-p）下不發任何網路請求，僅列印提示。
