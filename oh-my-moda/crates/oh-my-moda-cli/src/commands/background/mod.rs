@@ -18,7 +18,7 @@ pub(crate) mod worktree;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use store::{BackgroundSessionStore, note_worker_conversation};
+pub(crate) use store::{BackgroundSessionRecord, BackgroundSessionStore, note_worker_conversation};
 
 /// Background session management subcommands (`ommd background <subcommand>`).
 /// Mirrors `claude agents`/`attach`/`logs`/`stop`/`kill`/`rm`/`respawn`

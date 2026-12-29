@@ -1,14 +1,16 @@
 //! `ommd purge` — delete local project data (REQ-069).
 //!
 //! Deletes a project's transcripts, tasks, file history, its ommd sessions with
-//! their plan files, and its entry in `~/.claude.json`. Supports `--all`,
+//! their plan files, its finished background sessions, and its entry in `~/.claude.json`. Supports `--all`,
 //! `--dry-run`, `-i/--interactive`, `-y/--yes`.
 
+mod background;
 mod claude_json;
 mod entries;
 mod notes;
 mod sessions;
 
+use crate::commands::background::BackgroundSessionStore;
 use claude_json::ClaudeJson;
 use notes::Notes;
 use oh_my_moda_agent::prompt_text::prompt_text;
@@ -58,8 +60,13 @@ impl PurgeItem {
         Self { category, path, files: Vec::new() }
     }
 
-    fn delete(&self) -> Result<(), String> {
-        if self.files.is_empty() { delete_path(&self.path) } else { sessions::delete(&self.files) }
+    /// Returns false if the item had to be kept (a background session that is running again).
+    fn delete(&self) -> Result<bool, String> {
+        if self.category == background::CATEGORY {
+            return background::delete(&self.files);
+        }
+        let result = if self.files.is_empty() { delete_path(&self.path) } else { sessions::delete(&self.files) };
+        result.map(|()| true)
     }
 
     /// Print the files of a session, one per line.
@@ -206,21 +213,29 @@ fn print_dry_run_items(items: &[PurgeItem]) {
     }
 }
 
-/// Find ommd's own sessions, or exit before anything has been deleted.
+/// Find ommd's own sessions and background sessions, or exit before anything has been deleted.
 /// Also changes the working directory to the project, whose settings apply.
 fn find_sessions_or_exit(scope: Scope) -> (Vec<(String, Vec<PurgeItem>)>, Notes) {
     let find = || {
         // Resolve before leaving the directory a relative path refers to.
         let dir = std::path::absolute(SessionStore::default_dir()).map_err(|e| e.to_string())?;
         let plans_dir = resolve_plans_dir("").map_err(|e| e.to_string())?;
-        let found = sessions::find(&dir, &plans_dir, scope)?;
+        let mut found = sessions::find(&dir, &plans_dir, scope)?;
+        let has_sessions = !found.groups.is_empty();
+        let background = background::find(&BackgroundSessionStore::default_dir(), scope)?;
+        for (cwd, items) in background.groups {
+            found.groups.entry(cwd).or_default().extend(items);
+        }
         if let Scope::Project(project) = scope {
             std::env::set_current_dir(project).map_err(|e| format!("failed to open {}: {e}", project.display()))?;
         }
         let notes = Notes {
             kept: found.kept,
-            has_sessions: !found.groups.is_empty(),
+            has_sessions,
             custom_plans_dir: notes::custom_plans_dir(&plans_dir),
+            background_kept: background.kept,
+            background_running: background.running,
+            other_logs: background.other_logs,
         };
         Ok((found.groups.into_iter().collect(), notes))
     };
@@ -272,7 +287,7 @@ fn delete_single_items(
             results.push(PurgeResult {
                 category: item.category,
                 path: item.path.clone(),
-                deleted: result.is_ok(),
+                deleted: matches!(result, Ok(true)),
                 error: result.err().map(|e| e.to_string()),
             });
         }
@@ -488,7 +503,7 @@ fn delete_all_data_items(
             results.push(PurgeResult {
                 category: item.category,
                 path: item.path.clone(),
-                deleted: result.is_ok(),
+                deleted: matches!(result, Ok(true)),
                 error: result.err().map(|e| e.to_string()),
             });
         }
