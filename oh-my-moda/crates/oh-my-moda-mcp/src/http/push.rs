@@ -2,8 +2,8 @@
 //! 由 `McpClient::start_background` 在連線成功後啟動。背景工作只持有連線的 `Weak`：
 //! 等待網路或計時期間不可以持有 `Arc`，否則連線永遠不會釋放。
 
+use super::{sse, HttpConnection, Reconnect};
 use super::headers::media_type;
-use super::{sse, HttpConnection};
 use reqwest::header::{HeaderValue, CONTENT_TYPE};
 use serde_json::Value;
 use std::sync::{Arc, Weak};
@@ -20,18 +20,22 @@ struct Position {
 }
 
 /// 啟動背景工作；`shutdown()` 與 `Drop` 以存下的 `AbortHandle` 中止它。
-pub(crate) fn start(conn: &Arc<HttpConnection>) {
-    let task = tokio::spawn(push_loop(Arc::downgrade(conn)));
+pub(crate) fn start(conn: &Arc<HttpConnection>, state: Arc<Reconnect>) {
+    let weak = Arc::downgrade(conn);
+    let task = tokio::spawn(push_loop(weak, state));
     if let Some(old) = conn.push_abort.lock().unwrap().replace(task.abort_handle()) {
         old.abort();
     }
 }
 
-async fn push_loop(weak: Weak<HttpConnection>) {
+async fn push_loop(weak: Weak<HttpConnection>, state: Arc<Reconnect>) {
     let mut position = Position::default();
     let mut failures = 0;
-    // `request` 只在組請求時短暫持有 `Arc`。
-    while let Some(get) = request(&weak, &mut position) {
+    loop {
+        // 推送串流在狀態不是 Connected 時暫停，恢復後再繼續。
+        state.wait_connected().await;
+        // `request` 只在組請求時短暫持有 `Arc`；連線已釋放則結束。
+        let Some(get) = request(&weak, &mut position) else { return };
         if let Ok(resp) = get.send().await {
             let status = resp.status().as_u16();
             if stops(status, position.session.is_some()) {
