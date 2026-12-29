@@ -188,6 +188,16 @@ pub fn read_settings_value(candidates: &[PathBuf]) -> Option<(String, PathBuf)> 
     })
 }
 
+/// 頂層開關 `autoCompactEnabled`（REQ-310 FR-310-10）：層級規則與 `autoCompactWindow` 相同，
+/// 第一個設定此鍵的候選檔生效；值不是布林時視為未設定。
+pub fn read_auto_compact_enabled(candidates: &[PathBuf]) -> Option<bool> {
+    candidates.iter().find_map(|path| {
+        let text = crate::link_registry::read_to_string(path).ok()?;
+        let json: serde_json::Value = serde_json::from_str(&text).ok()?;
+        json.get("autoCompactEnabled")?.as_bool()
+    })
+}
+
 /// 把視窗寫回 settings（FR-094-06）：保留檔內其他鍵，只改 `autoCompactWindow`。
 pub fn persist_window(path: &Path, window: AutocompactWindow) -> anyhow::Result<()> {
     let is_yaml = matches!(path.extension().and_then(|e| e.to_str()), Some("yaml" | "yml"));

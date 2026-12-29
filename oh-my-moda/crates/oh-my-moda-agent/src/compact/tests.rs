@@ -81,10 +81,10 @@ async fn usage_sums_across_format_retry() {
 #[test]
 fn continuation_lists_sorted_unique_tools_and_optional_path() {
     let tools = vec!["Edit".to_string(), "Bash".to_string(), "Edit".to_string()];
-    let text = continuation_text("S", &tools, Some("/abs/x.jsonl"));
+    let text = continuation_text("S", &tools, Some("/abs/x.jsonl"), None);
     assert!(text.contains("Tools used: Bash, Edit\n"));
     assert!(text.ends_with("Full transcript: /abs/x.jsonl"));
-    assert!(!continuation_text("S", &[], None).contains("Tools used"));
+    assert!(!continuation_text("S", &[], None, None).contains("Tools used"));
 }
 
 #[test]

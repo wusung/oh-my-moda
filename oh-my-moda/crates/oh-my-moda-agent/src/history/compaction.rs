@@ -175,12 +175,12 @@ pub fn copy_conversation_lines(src: &Path, dst: &Path) -> io::Result<()> {
     std::fs::write(dst, out)
 }
 
-/// `compact_boundary` 行（FR-310-27）：觸發方式、壓縮前後 token、耗時與摘要用量。
-pub fn boundary_line(pre_tokens: u64, post_tokens: u64, duration_ms: u64, usage: Option<Usage>) -> Value {
+/// `compact_boundary` 行（FR-310-27）：觸發方式（`manual`／`auto`）、壓縮前後 token、耗時與摘要用量。
+pub fn boundary_line(pre_tokens: u64, post_tokens: u64, duration_ms: u64, usage: Option<Usage>, trigger: &str) -> Value {
     let mut v = serde_json::json!({
         "type": "system",
         "subtype": "compact_boundary",
-        "trigger": "manual",
+        "trigger": trigger,
         "pre_tokens": pre_tokens,
         "post_tokens": post_tokens,
         "duration_ms": duration_ms,
@@ -192,11 +192,6 @@ pub fn boundary_line(pre_tokens: u64, post_tokens: u64, duration_ms: u64, usage:
 }
 
 impl HistoryRecorder {
-    /// 記憶體中的 mark：舊的自動壓縮（批次 2 之前）仍使用。
-    pub fn mark_compacted(&self) {
-        self.compacted_at.store(self.snapshot().len(), Ordering::SeqCst);
-    }
-
     /// 最近一次壓縮時的紀錄筆數（以 `snapshot()` 的索引計）；沒有壓縮過為 0。
     pub fn compacted_at(&self) -> usize {
         self.compacted_at.load(Ordering::SeqCst)

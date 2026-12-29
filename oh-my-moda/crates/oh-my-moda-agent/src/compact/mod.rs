@@ -4,6 +4,8 @@
 //! 寫入會話紀錄與套用壓縮由 `HistoryRecorder` 負責；此模組不碰檔案。
 
 pub mod auto;
+pub mod commit;
+pub mod events;
 mod prompt;
 mod response;
 mod shrink;
@@ -45,6 +47,8 @@ pub enum CompactError {
     CannotReduce,
     /// 使用者以 Ctrl+C 中止；對話與紀錄不變（FR-310-25）。
     Interrupted,
+    /// `DISABLE_COMPACT`：`/compact` 不送請求（REQ-310 FR-310-10、AC-310-21）。
+    Disabled,
 }
 
 impl std::fmt::Display for CompactError {
@@ -56,6 +60,7 @@ impl std::fmt::Display for CompactError {
                 write!(f, "Compaction failed · conversation could not be reduced below the context limit")
             }
             CompactError::Interrupted => write!(f, "Compaction interrupted"),
+            CompactError::Disabled => write!(f, "/compact isn't available in this environment."),
         }
     }
 }

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 pub(crate) fn load_session_block(bare: bool) -> Option<String> {
     if bare {
         let extra = crate::claude_md::load_add_dirs(oh_my_moda_config::add_dir::cli_dirs());
-        extra.warnings.iter().for_each(|w| eprintln!("{w}"));
+        extra.warnings.iter().for_each(|w| oh_my_moda_config::terminal_output::print(|| eprintln!("{w}")));
         return extra.block;
     }
     if std::env::var("HOME").is_ok_and(|home| home.contains("ommd-agent-test-home")) {
@@ -17,6 +17,6 @@ pub(crate) fn load_session_block(bare: bool) -> Option<String> {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let home = dirs::home_dir().unwrap_or_else(|| cwd.clone());
     let injection = crate::claude_md::load_injection(&cwd, &home);
-    injection.warnings.iter().for_each(|w| eprintln!("{w}"));
+    injection.warnings.iter().for_each(|w| oh_my_moda_config::terminal_output::print(|| eprintln!("{w}")));
     injection.block
 }

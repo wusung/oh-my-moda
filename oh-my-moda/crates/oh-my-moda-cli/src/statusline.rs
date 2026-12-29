@@ -77,9 +77,10 @@ pub fn snapshot_payload(agent: &Agent, info: &SessionInfo) -> serde_json::Value 
         .and_then(|endpoint| oh_my_moda_model::model_limits::cached_limits(endpoint, &model_id).context_window)
         .map(|c| c as u64)
         .unwrap_or(oh_my_moda_config::autocompact_window::ASSUMED_CONTEXT_WINDOW);
-    let autocompact = oh_my_moda_agent::autocompact::parse_autocompact(&agent.settings.context.autocompact);
+    let window_setting = oh_my_moda_agent::compact::auto::window_setting(&agent.settings.context.autocompact);
     let mut snap = payload::Snapshot {
-        compact_window: autocompact.threshold(context_window_size),
+        compact_window: oh_my_moda_agent::compact::auto::effective_window(window_setting, context_window_size)
+            .map(oh_my_moda_agent::compact::auto::threshold),
         model_id,
         output_style: agent.output_styles.selected.clone().unwrap_or_else(|| "default".to_string()),
         context_window_size,

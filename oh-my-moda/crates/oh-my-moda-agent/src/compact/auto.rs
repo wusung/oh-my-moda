@@ -3,6 +3,7 @@
 //! 全部為純函式或小型狀態結構；不碰檔案、網路或迴圈狀態。
 
 use crate::history::{entry_tokens, HistoryEntry};
+use oh_my_moda_config::autocompact_window::{parse_window, AutocompactWindow};
 use oh_my_moda_model::traits::Usage;
 
 /// 門檻的保留量（FR-310-07；ommd 自訂，對應 CC 在 1M 時的 967K）。
@@ -16,6 +17,16 @@ pub const THRASH_LIMIT: u8 = 3;
 
 /// 反覆壓縮停止時的錯誤訊息（英文；裁決 8）。
 pub const THRASH_MESSAGE: &str = "Autocompact is thrashing: the context was full again within 3 requests after each of 3 consecutive compactions. A large file or tool output may be the cause; read files in parts, or use /clear.";
+
+/// 設定值轉成視窗設定（FR-310-07）。空字串、無法解析的值視為 `auto`（整個窗口）。
+pub fn window_setting(value: &str) -> AutocompactWindow {
+    parse_window(value).unwrap_or(AutocompactWindow::Auto)
+}
+
+/// 有效視窗 `eff`（FR-310-07）；`None` 表示關閉（`0`／`disabled`）。
+pub fn effective_window(setting: AutocompactWindow, window: u64) -> Option<u64> {
+    setting.effective_tokens(window)
+}
 
 /// 壓縮觸發門檻：`max(eff − 33,000, eff × 70%)`，`eff` 為有效視窗。
 pub fn threshold(eff: u64) -> u64 {

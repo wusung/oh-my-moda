@@ -12,6 +12,7 @@ mod events;
 mod fallback_exhausted;
 pub(crate) use fallback_exhausted::FallbackExhausted;
 mod file_gate;
+mod auto_compact;
 mod compact_request;
 mod claude_md_reload;
 mod generate;
@@ -73,6 +74,8 @@ pub struct AgenticLoop {
     system_prompt: Option<String>,
     /// 系統提示的分段來源（REQ-310 裁決 12）；`None` 時不能重新載入指示檔。
     pub(crate) system_prompt_source: Option<crate::agent::system_prompt_parts::SystemPromptSource>,
+    /// REQ-310：本回合的自動壓縮狀態（反覆壓縮計數）；每回合開始時重設。
+    pub(crate) auto_turn: auto_compact::AutoCompactTurn,
     /// Unique session identifier, sent to hooks as `session_id`.
     session_id: String,
     /// History to inject between the system prompt and the current input (REQ-010).
@@ -139,6 +142,7 @@ impl AgenticLoop {
             hooks,
             system_prompt,
             system_prompt_source: None,
+            auto_turn: Default::default(),
             session_id: uuid::Uuid::new_v4().to_string(),
             history: Vec::new(),
             history_recorder: None,
@@ -185,6 +189,7 @@ impl AgenticLoop {
         let mut messages = Vec::new();
         self.initialize_messages(&mut messages);
 
+        self.compact_turn_start(&mut messages, &prompt).await?;
         self.start_user_turn(&mut messages, prompt).await?;
 
         // REQ-196: turn limit (--max-turns > OMMD_MAX_ITERATIONS > mode default)
@@ -259,7 +264,7 @@ impl AgenticLoop {
                     };
                     self.push_tool_result(&mut messages, &tool_call_id.clone(), result_string, is_error);
                 }
-                self.push_mid_turn_messages(&mut messages);
+                self.compact_mid_turn(&mut messages).await?;
             } else {
                 // No tool calls, we assume the model has returned a final answer.
                 if self.handle_stop_hook(&generation, &mut messages, &mut stop_blocks, turn).await? {
@@ -281,7 +286,6 @@ impl AgenticLoop {
                 tool_calls: Vec::new(),
             });
         }
-        self.autocompact_history();
         // REQ-010: inject resumed history between the system prompt and the
         // current user input. The marker (if any) rides along as a system-role
         // generation (see format_messages_for_openai).
