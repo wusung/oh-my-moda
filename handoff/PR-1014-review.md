@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1014-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** a2eddb3e25780ca1a27348dda2ed99e50739ab77
+**Review：** PASS
+
+**備註：**
+- 以 diff 與 REQ-395（FR-395-01～06、AC-395-01～08）對照，所有驗收條件均有對應實作與測試：單元測試（remote_conversations/tests.rs、remote_retry/tests.rs、protocol/tests.rs）與端到端測試（sa395_remote_reconnect.rs）分別覆蓋代號接回、接管順序、保留時間與數量、代號交換格式、重試間隔、伺服器重啟後告知「無法接回原對話，已開新對話」、錯誤金鑰／代號隔離、接管關閉舊連線。
+- 未發現可重現的正確性 bug（無邏輯錯、無使用者輸入上的 unwrap/panic、無錯誤被吞掉）、未刪除既有行為、無與任務無關的改動、無 scripts/hooks/.claude/.github/AGENTS.md 變更、無備份暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無憑證。
+- 遠端 `/context` 被拒絕，D-281 限制繼續有效，未因 SA-395 放寬（AC-395-07）。
+- CI 的 build/test/lint/clippy/fmt 由 platform merge-guard 腳本另行判定；本審查不直接執行 CI，PASS 不以 CI 結果為前提。若 CI 顯示測試失敗，應由平台腳本退回該任務在原分支修正後重推。

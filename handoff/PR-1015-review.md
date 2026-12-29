@@ -19,3 +19,21 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1015-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 8d58a5df4f6019c1a1ee2380450323dc59e6d731
+**Review：** PASS
+
+SA-307 第 2 批（PR #1015）：設定檔 `permissions.defaultMode` 無效時只將該鍵退回 `default`，同檔的 allow／deny／ask 與其他設定照常載入，且不因此 fail-closed；`ommd doctor` 新增 `Invalid settings` 段列出檔案、鍵名與 6 個允許值，無問題時不顯示，結束代碼仍為 0。已對照 REQ-289 FR-289-02 與 AC-289-03 逐條核對：
+
+- `permission_mode/invalid_value.rs` 新增 `reset()`：值為字串且非合法模式時改寫為 `default` 並回傳失敗說明；非物件或 `permissions` 缺失時不動作；訊息不回寫無效值（NFR-153-06）。`from_file.rs` 與 `layer_merge.rs` 均在解析區段前呼叫，第二次呼叫於值已為 `default` 時為無害 no-op。
+- `settings/report.rs` 新增 `invalid_and_other_warnings()`，以 `settings 區段無法解枍（` 做切分依據；`doctor.rs` 將其單獨列於 `Invalid settings` 段，不計入一般警告。型別錯誤的其他鍵（如 `deny` 非陣列）仍 fail-closed。
+- 單元測試：`invalid_value/tests.rs`（僅替換該鍵、合法／缺失值不動、`mode` 與 `defaultMode` 雙鍵優先序）、`layer_merge/invalid_mode_tests.rs`（同檔規則仍生效、不落入較低層、managed 檔亦為 `default`、其他型別錯誤仍 fail-closed）；`managed_tests.rs`、`sa307_permission_mode_values.rs` 現有測試因行為變更做對應維護。
+- 端到端：`tests/it/sa307_invalid_settings_mode.rs`（允許／拒絕規則仍生效、模式為 `default`、`doctor` 列出檔案與 6 個允許值、退出碼 0）；驗收腳本 `SA-255.sh` 的 W2 正規式已同步新格式。
+- Scope 檢查（checks.md）：無 crates/ 外 .rs、無巢狀重複目錄、無備份／暫存檔、無衝突標記、未動 scripts／hooks／.claude／.github／AGENTS.md、無憑證。
+
+未發現可重現的缺陷、未達成的驗收條件、安全或資料遺失問題；判定 PASS。
+
+備註：
+- `layer_merge.rs:249` 將 `drop_invalid` 與 `reset` 寫在同一行，可拆開以利閱讀，屬樣式問題，不影響編譯與行為。
+- `reset()` 於 `defaultMode` 缺失時會將舊鍵 `permissions.mode` 的無效值同樣退回 `default`，略超 FR-289-02 僅提 `defaultMode` 的範圍；此為 OQ-2 舊鍵過渡期的合理處理，不列為缺陷。
+- `doctor` 現會把所有「settings 區段無法解析」的失敗（不限 defaultMode，例如 managed 非布林鍵）歸入 `Invalid settings` 段，較先前輸出為一般警告有呈現方式變更，屬本 PR 設計，非回歸。
