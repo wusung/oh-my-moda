@@ -19,3 +19,21 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1008-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** aa29ccdd7949fdb0b078a56705cbe4d521df68c2
+**Review：** PASS
+
+任務 D-202（PR #1008，head aa29ccdd7949fdb0b078a56705cbe4d521df68c2）：PreToolUse hook 的 `additionalContext` 送給模型。以 REQ-004 FR-004-13／14 與 AC-004-10／11（oh-my-moda/docs/requirements/sa/REQ-004-hooks.md）為判準，逐條核對：
+
+- `hook/decision.rs`、`hook/stop.rs`：`additionalContext` 僅在 `hookSpecificOutput` 內且 `hookEventName` 與事件相同時採用；頂層、名稱缺失／錯誤、純文字輸出皆不送出；`deny` 的寬鬆解析不因 `additionalContext` 型別錯誤而變成放行（`hook_specific` 的 `Err` 分支）。
+- `hook.rs`：`PreToolUseOutcome.contexts` 依設定順序收集全部 hook 內容，與決策分離，不影響 merge 判定。
+- `pre_tool_hook.rs`：`hold_hook_contexts` 在每次工具呼叫前保留內容，不經權限判定與執行決策影響；`deny`、exit 2、規則拒絕、命令失敗均送達。
+- `loop_.rs`／`streaming.rs`：整批工具結果全部加入後才 `flush_hook_contexts`；內容以 `HistoryEntry::Injected` 寫入訊息與會話紀錄，恢復會話時重放不重執行 hook；新回合 `discard_pending` 連同捨棄未送出內容；`shorten` 超過 10,000 字元時存檔並只送路徑與開頭 2,000 字元；`system_reminder::wrap` 轉義標記、移除控制字元，內容不會脫離標示範圍。
+- `docs/usage.md`：補「PreToolUse hook 的 additionalContext」章節並改寫已知限制說明，與 v0.12.0 行為變更一致。
+- `d202_pre_tool_context.rs`（新）：覆蓋各決策、失敗／拒絕、onFailure 仍擋、位置錯誤忽略、多 hook 順序、並行呼叫各自對應、超長與不安全內容、HTTP hook、resume 重放不重執、互動模式；`d196_*` 與 `main.rs` 做相關串接。
+
+未發現可重現缺陷、未達成驗收條件、資安或資料遺失問題；未碰 scripts／hooks／.claude／.github／AGENTS.md，無備份暫存檔、巢狀重複目錄、衝突標記或憑證。CI 依合併單記載：hook、agent 單元測試與 d202_ 等 cli 整合測試於同一 head 均已通過。
+
+**備註：**
+- `output_limit::current()` 取不到會話目錄時（短暫性），`shorten` 會以「無法儲存完整內容」訊息取代預覽，送達本身不阻塞；屬設計兜底，非缺陷。
+- `decides()` 將僅含 `additionalContext` 的輸出視為已判定，使「只輸出 additionalContext、結束碼非 0 或 2」的 hook 不顯示為失敗，符合 PR 摘要行為變更；此為設計取捨。
