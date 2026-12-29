@@ -93,6 +93,11 @@ impl SkillTool {
     }
 }
 
+/// 展開參數後送給模型的全文；`Skill` 工具與頂層 `/<名稱>` 共用。
+pub(crate) fn launch_content(skill: &SkillEntry, args: &str) -> String {
+    messages::skill_content(&skill.dir, &arguments::expand(&skill.body, args))
+}
+
 /// 從 [`SkillTool::invoke`] 的結果取回載入內容。
 pub(crate) fn launch_from_result(result: &Value) -> Option<SkillLaunch> {
     let field = |key: &str| result.get(key).and_then(Value::as_str).map(str::to_string);
@@ -133,8 +138,7 @@ impl Tool for SkillTool {
 
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
         let call = self.resolve_call(&args).map_err(anyhow::Error::msg)?;
-        let body = arguments::expand(&call.skill.body, &call.args);
-        let content = messages::skill_content(&call.skill.dir, &body);
+        let content = launch_content(&call.skill, &call.args);
         Ok(json!({"skill": call.skill.name, "args": call.args, "content": content}))
     }
 
