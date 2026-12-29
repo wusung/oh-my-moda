@@ -22,10 +22,15 @@ impl AutoCompactTurn {
     pub(crate) fn main_request_sent(&mut self) {
         self.thrash.main_request_sent();
     }
+
+    /// 超限重送前檢查是否反覆壓縮。
+    pub(super) fn thrashing(&mut self) -> bool {
+        self.thrash.on_threshold() == Verdict::Thrashing
+    }
 }
 
 /// 自動壓縮是否開啟：`DISABLE_AUTO_COMPACT`、`DISABLE_COMPACT`（兩者都關，FR-310-10）與頂層 `autoCompactEnabled: false` 都會關閉。
-fn enabled() -> bool {
+pub(super) fn enabled() -> bool {
     let env_off = ["DISABLE_AUTO_COMPACT", "DISABLE_COMPACT"].iter().any(|name| {
         oh_my_moda_config::env::lookup_env(name).is_some_and(|v| crate::unchecked_action::is_truthy(Some(&v)))
     });
@@ -74,12 +79,35 @@ impl AgenticLoop {
             anyhow::bail!("{}", auto::THRASH_MESSAGE);
         }
 
+        let budget = SummaryBudget::new(window, base, measured.scale());
+        // 手動與既有自動壓縮都不保留尾端（keep = 0），行為不變。
+        self.auto_compact_with_entries(messages, entries, 0, mid_turn, budget, Vec::new()).await
+    }
+
+    /// 共用壓縮步驟（replay 供自動壓縮與超限重送呼叫）。
+    /// `entries` 為完整快照；`keep` 為末端保留、不進入摘要的筆數；
+    /// `preserved` 為對應要保留的 `Generation`（可為空）。
+    /// 成功後 `messages` 為 `[system, 接續內容, 保留的訊息…]`。
+    pub(crate) async fn auto_compact_with_entries(
+        &mut self,
+        messages: &mut Vec<Generation>,
+        entries: Vec<HistoryEntry>,
+        keep: usize,
+        mid_turn: bool,
+        budget: SummaryBudget,
+        preserved: Vec<Generation>,
+    ) -> Result<(), anyhow::Error> {
+        let Some(recorder) = self.history_recorder.clone() else {
+            return Err(anyhow::anyhow!("no history recorder"));
+        };
         let session_id = self.session_id().to_string();
         let started = Instant::now();
         self.emit_compact_event(events::compacting(&session_id));
-        let budget = SummaryBudget::new(window, base, measured.scale());
+        let pre_tokens: u64 = entries.iter().map(crate::history::entry_tokens).sum();
+        let summarize_end = entries.len().saturating_sub(keep);
+        let summarize_entries: Vec<HistoryEntry> = entries.into_iter().take(summarize_end).collect();
         let spinner = crate::tool_render::Spinner::start(self.tool_events_visible(), crate::tool_render::COMPACTING_LABEL);
-        let result = compact::summarize(entries.clone(), None, &budget, self).await;
+        let result = compact::summarize(summarize_entries, None, &budget, self).await;
         if let Some(spinner) = spinner {
             spinner.stop().await;
         }
@@ -90,8 +118,7 @@ impl AgenticLoop {
                 return Err(failure(e));
             }
         };
-        let pre_tokens: u64 = entries.iter().map(crate::history::entry_tokens).sum();
-        let done = match commit_summary(&recorder, &summary, pre_tokens, started, "auto", mid_turn) {
+        let done = match commit_summary(&recorder, &summary, pre_tokens, started, "auto", mid_turn, keep) {
             Ok(done) => done,
             Err(e) => {
                 self.emit_compact_event(events::result(&session_id, false));
@@ -106,6 +133,7 @@ impl AgenticLoop {
             messages.push(Generation { thinking: Vec::new(), usage: None, text: system_prompt, tool_calls: Vec::new() });
         }
         messages.push(HistoryEntry::Injected { text: done.text.clone() }.to_generation());
+        messages.extend(preserved);
         self.emit_compact_event(events::result(&session_id, true));
         self.emit_compact_event(events::boundary(&session_id, "auto", done.pre_tokens, done.post_tokens, done.duration_ms));
         self.emit_compact_event(events::summary(&session_id, &summary.text));

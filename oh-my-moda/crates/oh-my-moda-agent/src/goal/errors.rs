@@ -7,6 +7,7 @@
 //!   `CLAUDE_CODE_GOAL_CHECKIN_MINUTES=0` 停用自動重試（直接暫停）。
 
 use super::{drop_goal, GoalState};
+use oh_my_moda_model::context_overflow::is_overflow_text;
 
 /// 自動重試上限（FR-091-09）。
 pub const GOAL_MAX_RETRIES: u32 = 3;
@@ -23,7 +24,11 @@ pub enum GoalErrorKind {
 }
 
 /// 依錯誤訊息分類（不分大小寫）。
+/// 上下文超限時，回合內已先壓縮並重送；錯誤傳到這裡表示無法恢復，或自動壓縮關閉，重試也不會成功。
 pub fn classify_error(message: &str) -> GoalErrorKind {
+    if is_overflow_text(message) {
+        return GoalErrorKind::Unrecoverable;
+    }
     let m = message.to_lowercase();
     const UNRECOVERABLE: &[&str] = &[
         "401", "unauthorized", "authentication", "invalid api key", "invalid x-api-key",
@@ -31,6 +36,10 @@ pub fn classify_error(message: &str) -> GoalErrorKind {
         "credit", "insufficient_quota", "billing", "context_length_exceeded",
         "context length", "prompt is too long", "context window", "model_not_found",
         "model not found", "model unavailable",
+        // 自動壓縮無法恢復時的訊息（FR-310-08）。
+        "context limit reached",
+        "could not be reduced below the context limit",
+        "autocompact is thrashing",
     ];
     const PAUSE: &[&str] = &[
         "429", "rate limit", "rate_limit", "usage limit", "too many requests",
