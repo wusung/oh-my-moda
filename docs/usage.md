@@ -901,7 +901,7 @@ $ ommd mcp get deny
 - 健康檢查列保留 JSON-RPC 錯誤碼；HTTP 狀態非 200（例如 403）但本體是 JSON-RPC 錯誤時同樣顯示。錯誤的 `data` 欄位不顯示。
 - v0.12.0 起，HTTP 401 與 403 的本體若是 JSON-RPC 錯誤，同樣顯示：狀態行仍為「需要登入（HTTP 401／403）」或「設定的 Authorization 標頭被拒」，並在其後附上錯誤碼與 Server message。
 - 伺服器正常回應時不顯示這一列；伺服器恢復正常後再查，也不會殘留之前的訊息。
-- 非 JSON-RPC 的失敗（例如 HTTP 401）只顯示 HTTP 狀態，例如 `不可達（HTTP 401 Unauthorized）`，不顯示 Server message。
+- 非 JSON-RPC 的失敗（例如 HTTP 401）只顯示 HTTP 狀態，例如 `不可達（需要登入（HTTP 401）：可在 headers 設定 Authorization）`，不顯示 Server message。
 - 這一列只是顯示：不重新連線、不重試，也不改變 `.mcp.json` 等的核准狀態。
 - 訊息超過 1000 字元會截斷並標示 `…（已截斷，超過 1000 字元）`；ESC、CR、BEL 等控制字元會去除，不會在終端機執行控制序列。
 
