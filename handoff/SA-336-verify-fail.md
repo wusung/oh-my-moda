@@ -95,3 +95,20 @@ review 說 `OnceCell::get_or_init` 的型別不符、無法編譯。程式用的
 5. `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-cli sa336_`
 
 每一組都有通過數且不是 0 項，就照步驟 5 更新 PR。
+
+## 重驗：PR #981 review agent FAIL（head 86755483b4ab5dd0372eb099e57443ab12ebf3c7）
+**來源：** 任務分支 `SA-336-swe-20262615` 的 PR #981 review agent FAIL（head 86755483b4ab5dd0372eb099e57443ab12ebf3c7），PR https://github.com/wusung/oh-my-moda/pull/981
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-336｜實作缺陷｜`oh-my-moda/crates/oh-my-moda-agent/src/tool/sandbox/net/rules.rs` 的新 `decide` 函式移除了 `rules.strict` 的拒絕分支（舊 code 有 `if rules.strict { return Verdict::Deny(Reason::Strict); }`，新 code 僅在 `check_loopback_after_allow` 用 strict 做回送寬鬆判斷）。輸入:`strictAllowlist: true` + `bypassPermissions` 模式 + 未列入主機 → 預期 `Verdict::Deny(Reason::Strict)`（符合 FR-073-03 第 3 項「strictAllowlist → 拒絕，不詢問」、既有測試 `strict_beats_bypass_for_unlisted_host`，以及本 PR 自己更新的 usage.md「`auto` 與 `bypassPermissions` 模式也不會放寬」），實際回 `Ver
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-336` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+### lead 裁決：review 對 `strictAllowlist` 的退回不成立（2026-12-30）
+
+review 說 `rules.rs` 的 `decide` 移除了 `strict` 的拒絕分支。實際上 `if rules.strict { return Verdict::Deny(Reason::Strict); }` 仍在，位於放行 `bypassPermissions` 之前；測試 `strict_beats_bypass_for_unlisted_host` 也在，CI run 52554044145 全部通過。
+
+**不要改任何程式，也不用寫筆記。** 只做這一步：用 Bash 工具、`run_in_background=true` 執行一次 `bash /tmp/lead-336/rv/finish.sh`。它會併入 main、檢查、跑兩組測試並重推 PR #981。完成後讀輸出，最後一行須是 `TASKPR OPEN #981 …`，貼實際輸出後結束。中途停下就貼完整輸出並通知 lead，不手改、不重跑。

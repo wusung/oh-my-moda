@@ -2,9 +2,9 @@
 **PR:** #981 https://github.com/wusung/oh-my-moda/pull/981
 **分支：** SA-336-swe-20262615
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-336-swe-20262615
-**Head：** bc1e1e41efe49a3f513b06c7faac5a2c9f4cd831
+**Head：** 86755483b4ab5dd0372eb099e57443ab12ebf3c7
 **標題：** 沙箱網路支援網域規則與 auto 模式分類器
-**開立：** task_pr.py 2026-12-29 23:33:42（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-29 23:36:01（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## 摘要（SA-336 批次 2a，REQ-073）
@@ -21,7 +21,7 @@
 ## 尚未包含（後續批次）
 
 - 回合結束後詢問是否允許連線，以及永久或本次允許。
-- NFR-073-01 的額外時間由 lead 以 CI 執行檔量測。
+- NFR-073-01：正式建置約 25 ms，超過 20 ms；批次 1 就存在，本 PR 沒有可辨識的增加，另立缺陷處理。
 
 ## 測試（GitHub Actions，合併 main 後的 `8d50be3b8`）
 

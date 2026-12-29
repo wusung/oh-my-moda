@@ -8,6 +8,7 @@ use crate::d217_support::Sandbox;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -19,7 +20,7 @@ const CLEARED: &str = "Goal cleared after an unrecoverable error";
 
 /// 主請求的回覆。
 #[derive(Clone, Copy)]
-enum Main {
+pub(crate) enum Main {
     Text(&'static str),
     Overflow,
 }
@@ -29,21 +30,28 @@ enum Main {
 struct Seen {
     main: Vec<Value>,
     summaries: usize,
+    last_summary: String,
     evaluations: usize,
 }
 
-struct Stub {
+#[derive(Default)]
+pub(crate) struct Stub {
     main: Vec<Main>,
     verdicts: Vec<&'static str>,
     seen: Mutex<Seen>,
+    /// 為真時，收到的摘要請求（主請求）等到放行才回覆。
+    pub(crate) hold_summary: AtomicBool,
+    pub(crate) hold_main: AtomicBool,
+    /// 第一個主請求回報的輸入用量；0 視為 1。
+    pub(crate) first_usage: AtomicU64,
 }
 
 impl Stub {
     /// 主請求依序回覆 `main`，用完後回 `END`；goal 評估依序回覆 `verdicts`，用完後為 Met。
-    fn start(main: Vec<Main>, verdicts: Vec<&'static str>) -> (Arc<Self>, u16) {
+    pub(crate) fn start(main: Vec<Main>, verdicts: Vec<&'static str>) -> (Arc<Self>, u16) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
-        let stub = Arc::new(Self { main, verdicts, seen: Mutex::default() });
+        let stub = Arc::new(Self { main, verdicts, ..Self::default() });
         let shared = stub.clone();
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
@@ -56,7 +64,14 @@ impl Stub {
 
     fn serve(&self, mut stream: TcpStream) {
         let (status, body) = match read_body(&mut stream) {
-            Some(request) => self.reply(request),
+            Some(request) => {
+                let held = if request.to_string().contains(SUMMARY_MARK) { &self.hold_summary } else { &self.hold_main };
+                let reply = self.reply(request);
+                while held.load(Ordering::SeqCst) {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                reply
+            }
             None => ("404 Not Found", json!({})),
         };
         let body = body.to_string();
@@ -67,14 +82,19 @@ impl Stub {
     fn reply(&self, request: Value) -> (&'static str, Value) {
         let raw = request.to_string();
         let mut seen = self.seen.lock().unwrap();
+        let mut input_tokens = 1;
         let said = if raw.contains(SUMMARY_MARK) {
             seen.summaries += 1;
+            seen.last_summary = raw;
             "<summary>SUMMARY-I</summary>"
         } else if raw.contains(EVALUATOR_MARK) {
             seen.evaluations += 1;
             self.verdicts.get(seen.evaluations - 1).copied().unwrap_or("Met：完成")
         } else {
             seen.main.push(request);
+            if seen.main.len() == 1 {
+                input_tokens = self.first_usage.load(Ordering::SeqCst).max(1);
+            }
             match self.main.get(seen.main.len() - 1).copied().unwrap_or(Main::Text("END")) {
                 Main::Text(said) => said,
                 Main::Overflow => {
@@ -85,19 +105,24 @@ impl Stub {
         };
         let message = json!({"id": "msg", "type": "message", "role": "assistant", "model": "stub",
             "content": [{"type": "text", "text": said}], "stop_reason": "end_turn",
-            "usage": {"input_tokens": 1, "output_tokens": 1}});
+            "usage": {"input_tokens": input_tokens, "output_tokens": 1}});
         ("200 OK", message)
     }
 
     /// 主請求、摘要請求、goal 評估各幾次。
-    fn counts(&self) -> (usize, usize, usize) {
+    pub(crate) fn counts(&self) -> (usize, usize, usize) {
         let seen = self.seen.lock().unwrap();
         (seen.main.len(), seen.summaries, seen.evaluations)
     }
 
     /// 第 `n` 個主請求（1 起算）的全文。
-    fn main_request(&self, n: usize) -> String {
+    pub(crate) fn main_request(&self, n: usize) -> String {
         self.seen.lock().unwrap().main[n - 1].to_string()
+    }
+
+    /// 最近一次摘要請求的全文。
+    pub(crate) fn last_summary(&self) -> String {
+        self.seen.lock().unwrap().last_summary.clone()
     }
 }
 

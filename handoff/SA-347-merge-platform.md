@@ -18,3 +18,5 @@
 測試：cli 的 `sa347_` 62 項、`d217_` 13、`d198_` 26、`sa210_` 26、`sa118_` 10，單元測試 `restore_input` 3、`turn_status` 9、`live_turn` 9，全部通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #980 ac0f29f587dba61652d8794d0b7362502244f8cd（pr_merge.py）

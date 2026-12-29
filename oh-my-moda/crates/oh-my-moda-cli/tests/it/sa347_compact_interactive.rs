@@ -249,7 +249,8 @@ fn ctrl_c_during_summary_request_keeps_history_and_skips_interrupt_hook() {
     assert_eq!(std::fs::read(env.messages_file().unwrap()).unwrap(), before, "session file must not change");
 
     env.stub.hang_summary.store(false, Ordering::SeqCst);
-    type_line(&mut master, "next-question");
+    // 中斷後命令放回輸入列（FR-310-25）：先以 Ctrl+U 清除。
+    type_line(&mut master, "\x15next-question");
     wait_screen(&out, "A2");
     let last = env.stub.requests.lock().unwrap().last().unwrap().to_string();
     assert!(last.contains("first-turn-question") && !last.contains("SUMMARY-I"));
@@ -383,7 +384,8 @@ fn esc_during_summary_request_interrupts_and_keeps_history() {
     assert!(child.try_wait().unwrap().is_none());
     assert_eq!(std::fs::read(env.messages_file().unwrap()).unwrap(), before, "session file must not change after Esc");
     env.stub.hang_summary.store(false, Ordering::SeqCst);
-    type_line(&mut master, "next-question");
+    // 中斷後命令放回輸入列（FR-310-25）：先以 Ctrl+U 清除。
+    type_line(&mut master, "\x15next-question");
     wait_screen(&out, "A2");
     let last = env.stub.requests.lock().unwrap().last().unwrap().to_string();
     assert!(last.contains("first-turn-question") && !last.contains("SUMMARY-I"));

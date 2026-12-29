@@ -115,10 +115,9 @@ fn test_validate_args_valid() {
     assert!(tool.validate_args(&args).is_ok());
 }
 
-// REQ-175 FR-175-11／AC-175-11：subagent 的 model 參數受 availableModels 約束；
-// 違規 → 拒絕 spawn，錯誤含允許清單；未注入 settings 時維持既有行為。
+// D-166（REQ-175 FR-175-11(a)）：清單外的 model 不是參數錯誤，啟動時改用會話的模型。
 #[test]
-fn test_validate_args_subagent_model_rejected_by_policy() {
+fn test_validate_args_subagent_model_outside_policy_is_not_an_argument_error() {
     crate::isolated::isolated!();
     use oh_my_moda_config::model_policy::{MatchMode, ModelPolicy};
 
@@ -165,14 +164,12 @@ fn test_validate_args_subagent_model_rejected_by_policy() {
         Arc::new(settings),
     );
 
-    let denied = json!({
+    let outside = json!({
         "description": "Test",
         "prompt": "Test prompt",
         "model": "opus"
     });
-    let err = tool.validate_args(&denied).unwrap_err();
-    assert!(err.contains("opus"), "error should name the rejected model: {err}");
-    assert!(err.contains("sonnet"), "error should contain the allowed list: {err}");
+    assert_eq!(tool.validate_args(&outside), Ok(()));
 
     let allowed = json!({
         "description": "Test",
@@ -183,5 +180,5 @@ fn test_validate_args_subagent_model_rejected_by_policy() {
 
     // 未注入 settings 時（如純驗證路徑），維持既有列舉校驗行為。
     let bare = new_tool();
-    assert!(bare.validate_args(&denied).is_ok());
+    assert!(bare.validate_args(&outside).is_ok());
 }

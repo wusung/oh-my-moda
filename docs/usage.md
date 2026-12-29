@@ -1187,13 +1187,28 @@ MCP_TOOL_TIMEOUT=900000 ommd --mcp-config ./mcp.json -p "用 t 伺服器的 echo
 
 ### subagent 沿用主對話模型並正常執行工具（D-037）
 
-Agent 工具啟動的 subagent 現在沿用主對話當下的模型（含 `/model` 切換後的模型、巢狀 subagent），對標 Claude Code。
+Agent 工具啟動的 subagent 沒有指定模型時，沿用主對話當下的模型（含 `/model` 切換後的模型）。指定模型的方式見下方。
 
 - 修正前 subagent 自建另一種模型連線，收不到工具呼叫，常以空結果 `{"output":"","status":"completed"}` 結束。修正後 subagent 會實際執行 Write、Bash 等工具，並把結果送回模型繼續完成工作。
 - subagent 與主對話走同一套權限判定：settings 的 allow／deny、`denyInsteadOfPrompting`、PreToolUse hook 都同樣生效；被拒絕時拒絕結果會送回 subagent，subagent 繼續回合而不是中斷。
-- 已知限制：指定子代理使用其他模型時沒有作用，仍使用主會話的模型；Agent 工具的 `model` 參數（如 sonnet、opus）目前只做格式檢查（D-166）。
 
-（對應 D-037）
+**指定子代理的模型**（v0.12.0 起；更早的版本可以填寫，但沒有作用）。依下列順序，採用第一個有值的：
+
+1. 模型呼叫 Agent 工具時的 `model` 參數，例如 `sonnet`、`opus`。
+2. 代理定義的 `model`；`inherit` 等於沒有填寫。
+3. 啟動它的會話所用的模型。子代理再啟動子代理時，指的是上一層子代理的模型。
+
+選出的模型不在 `availableModels` 內，或列在 `deniedModels` 時，子代理照常啟動，改用第 3 項的模型，並在 stderr 印一行警告：
+
+```text
+Subagent model 'opus' is not allowed by availableModels or deniedModels; using the session model 'sonnet' instead
+```
+
+指定子代理的模型不會改變主對話的模型。
+
+**指示檔**：v0.12.0 起，內建的 `explorer` 與 `plan` 不載入 `AGENTS.md`，與 Claude Code 相同；其他內建類型與自訂類型照常載入。需要讓它們遵守專案規則時，請寫在交給子代理的提示中，或以 `--agents` 定義自己的類型。
+
+（對應 D-037、D-166、D-169）
 
 ### Agent 工具的 subagent_type 只列可用類型（D-050）
 
@@ -2835,9 +2850,10 @@ ommd install 2.1.352  # 安裝指定版本號
 - 失敗（請求錯誤、空回覆、只有工具呼叫、超過長度且無法再縮減）時對話與會話紀錄不變。`-p` 的錯誤印在 stdout，結束碼仍為 0。
 - 沒有對話時顯示 `Error: No messages to compact`，不送請求。
 - `-p` 輸出：text 成功時為一個空行；`json` 的 `result` 為空字串；`stream-json` 依序輸出 `status: "compacting"`、`compact_result`、`compact_boundary`、摘要訊息與 `result`。
-- 互動模式中按 Esc 或 Ctrl+C 可中止摘要請求；對話與會話紀錄不變，原輸入可繼續使用。
+- **進度與排隊（互動模式）**：壓縮期間顯示 `Compacting conversation…` 與經過時間。期間可以繼續輸入，按 Enter 的訊息會排隊，壓縮完成後送出。完成時顯示 `Compacted`。
+- **中止（互動模式）**：按 Esc 或 Ctrl+C 中止壓縮，對話與會話紀錄不變，剛才的 `/compact <指示>` 會放回輸入列，可以修改後重送。已經輸入其他文字、有排隊的訊息，或終端機太小而沒有固定的輸入區時，不放回。
 - `DISABLE_COMPACT=1`：`/compact`（互動與 `-p`）回 `/compact isn't available in this environment.`，不送請求；自動壓縮也一併關閉（v0.12.0 起）。
-- 尚未包含：壓縮中輸入的排隊與完整的壓縮畫面（Ctrl+O 看摘要）、`PreCompact`／`SessionStart` hook、技能與待辦的附回。自動壓縮見下節 `/autocompact`。
+- 尚未包含：以 Ctrl+O 查看摘要全文、`PreCompact`／`SessionStart` hook、技能與待辦的附回。自動壓縮見下節 `/autocompact`。
 
 ### /autocompact 自動壓縮視窗（對應 SA-347 / REQ-310 批次 2a、REQ-094 訂正，v0.12.0 起）
 
@@ -2847,7 +2863,14 @@ ommd install 2.1.352  # 安裝指定版本號
 
 - 回合開始：送出新訊息之前檢查，摘要不含新訊息；新訊息照常逐字送出。
 - 回合中途：工具結果全部寫入之後檢查；壓縮後接續原工作，不重新開始。
-- 摘要成功並寫入會話紀錄後才換掉對話；失敗、中斷時對話與紀錄都不變，該回合以錯誤結束（`-p` 結束碼 1）。
+- 摘要成功並寫入會話紀錄後才換掉對話；失敗時對話與紀錄都不變，該回合以錯誤結束（`-p` 結束碼 1）。
+
+**互動模式的畫面與中止**
+
+- 自動壓縮期間，進度列改為 `Compacting conversation…`，完成後接著處理你的訊息，不另外顯示完成訊息。期間輸入的訊息會排隊。
+- 在回合開始的壓縮期間按 Esc 或 Ctrl+C：剛送出的訊息放回輸入列，不寫入會話紀錄，可以修改後重送。多行訊息放回後不會自動送出；以 `/<技能>` 送出時，放回的是你輸入的命令。
+- 已經輸入其他文字、有排隊的訊息，或終端機太小而沒有固定的輸入區時，不放回輸入列；剛送出的訊息改為保留在會話紀錄中。
+- 在回合中途的壓縮期間中止：與一般中斷相同，不放回訊息。
 
 **門檻**
 
