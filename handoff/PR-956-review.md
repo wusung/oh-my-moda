@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-956-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 41de5ea38778f013801455fb9bf745eaea009622
+**Review：** PASS
+審查摘要：D-119（PR #956，18 檔，+889/−55）全部讀完。自動檢查：無巢狀重複目錄、無備份／暫存檔、無衝突標記、未碰 scripts／hooks／.claude／.github／AGENTS.md；兩處「openai-key」規測皆為測試用假值（sk-TESTONLY…／fake），非真實憑證。簽名變更的 `classify`、`classifier_gate`、`classifier_gate_inner`、`build_classifier_prompt` 在 diff 內全部同步更新（skill_call.rs 及各單元測試）；`tool_permission.rs` 的 `self.classify` 為 `AgenticLoop` 自有方法（回傳 ToolClass），不受影響；worktree_access 的 `.classify()` 為詞元分類，亦無關。`CATEGORIES` 為 environment/allow/soft_deny/hard_deny，符合 AC-067-14；d044 規則測試改為斷言使用者層與 --settings 規則四個標記全數進入分類器，專案規則維持不外洩，符合 REQ-067 FR-067-07。分類器失敗維持 fail-closed（不執行、使用者看見失敗訊息），`debug_log` 移除 stderr 分支，稽核行僅走 debug sink。recent_user_context 僅取最近 5 則 HistoryEntry::User（舊→新），不含工具結果與助手文字；脈絡以 serde_json 並手動轉義 `<`，`<recent_conversation>` 結束標記只出現一次；`render_args` 同樣轉義 `<`。redact_for_classifier 新增 KEY_IS_VALUE（apikey/password/secret… is <值>，不含 token），並置既有 NAMED/BEARER/TOKEN 規則之後，避免 `Bearer token is missing` 誤判；`password is incorrect` 等純文字錯誤不被 redact 本身碰觸。新增單元測試與 d119 整合測試涵蓋脈絡、遮罩、脫鉤、debug 輸出與 fail-closed 四項驗收。
+
+**備註：**
+- merge 平台單記 module_lint OK 1196，swe 工作筆記記 OK 1167，兩者為 baseline 數字不一致，不屬 PR 缺陷；合併時以實際 CI lint 結果為準。
+- d119_classifier_context.rs 加了 `#[cfg(target_os = "linux")]`，非 Linux 平台不編譯此整合測試；CI 若在 Linux 執行則不受影響。
