@@ -28,7 +28,7 @@ fn ac01_tool_result_reaches_the_model() {
     let result = out.requests[1]["messages"].to_string();
     assert!(result.contains("tool_result") && result.contains("hi"), "{result}");
     // ommd 會列出工具（可能不止一次）；只檢查協定步驟的順序與是否包含 server/discover。
-    let steps: Vec<String> = methods(&stub).into_iter().filter(|m| m != "tools/list").collect();
+    let steps: Vec<String> = methods(&stub).into_iter().filter(|m| m != "tools/list" && !m.is_empty()).collect();
     assert_eq!(steps, ["initialize", "notifications/initialized", "tools/call"]);
     assert!(!methods(&stub).iter().any(|m| m == "server/discover"));
 }

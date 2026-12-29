@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-971-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 75a08df16e43e62b4343ff4903f137570ae4b8c5
+**Review：** PASS
+
+判定摘要：D-146（PR #971，head 75a08df16，9 檔 189+/9-）只改設定合併與文件。較高層的 `model` 字串只覆寫模型名稱，較低層物件的 `endpoint`/`api_key` 與來源保留；未放寬 REQ-292（專案層端點＋使用者層金鑰、未信任、非 loopback 仍拒絕送出，FR-292-01 未變更）。`layer_merge/model_string.rs` 的 `prepare`/`restore` 與 `layer_merge.rs` 合併迴圈串接正確：字串僅在低層已有 model 物件時退化為 `{"name": ...}`，否則原樣合併；失敗層（fail_closed）在 `prepare` 與 `top` 更新之前即 `continue`，不寫入 `bare_model` 狀態；`from_bare_string` 由最高優先可解析層的寫法決定，與別名解析（`resolve_model_alias` 僅於 `from_bare_string=true` 時展開 `opus`/`sonnet`/`haiku`）配合。測試方面，`d113_endpoint_trust.rs` 改 `pub(crate) mod support` 為 d146 整合測試跨模組引用（必要且最小）；`tests/it/main.rs` 依字母序註冊 `mod d146_model_string`；新增 d146_model_string.rs (A～E) 與 model_string/tests.rs (#1～#6)，並將 model_origins 既有測試改為 `bare_string_model_keeps_lower_origins`，與驗收「較高層字串只換名稱，低層端點/金鑰/來源保留」一致。PR 合併單記載的 CI（run 52483464735）：--lib settings 345、d100_ 1、d146_ 5、d113_ 33 項通過；d146_ 修正前 5 項失敗、修正後皆通過。本審查未獨立跑 cargo，以上測試結果以 PR 記載與推進器 CI 紀錄為準；build/test/lint 最終之合入門檻由推進器腳本另行判定。
+
+備註：
+- docs/usage.md 增加「v0.12.0 起…」行為變更說明，屬文件敘事，版號未於本 PR 另行對照，不影響合併判定。
+- docs/notes/swe/D-146.md 為 swe 筆記，不編譯、不影響行為。
+- 無明顯正確性缺陷、未達成驗收條件、安全或資料遺失問題、與任務無關的改動、憑證或 crates/ 外不可編譯的 .rs。

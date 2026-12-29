@@ -4008,6 +4008,8 @@ ommd -p "/permissions" --allowed-tools "Bash(git *) Edit" --disallowedTools Writ
 
 settings 各層（user→project→local→CLI→managed）以逐鍵深合併，managed 層最高；`OMMD_SETTINGS_FILE`（CLI／自訂設定層）納入 `layer_merge::load_file_layers`，經 `candidate_settings_paths` 併入後壓在檔案層頂端。各層分段解析並以 `strip_failed` 剔除壞欄位；整檔語法錯誤 fail-closed 僅略過該層；`fallbackModel` 整體取代；`settings.local.json` 為 `local` 層，受 `OMMD_SETTING_SOURCES` 的 `local` 控制；safe mode 照常合併各層，只移除自訂項目（見下節）。
 
+v0.12.0 起，較高層的 `model` 寫成字串時只換模型名稱，較低層以物件設定的 `endpoint` 與 `api_key` 會保留。先前版本會把整個 `model` 取代，端點與金鑰一起消失，啟動時顯示 `no API key configured`。
+
 互動模式的 `/permissions` 開頭兩行會列出允許與拒絕清單，並逐層顯示所有 settings 層；`ommd -p "/permissions" …` 在本機印出清單與規則，不送出模型請求。
 
 （對應 D-096）
@@ -5230,3 +5232,12 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 - **不重送：** `tools/call` 在任何情況下都不重送。
 - **結束：** `/exit`、Ctrl+C 與 `-p` 完成時不等待仍在連線或重試的伺服器；子行程不殘留。
 - **尚未連上的伺服器：** `ReadMcpResourceTool` 會立即回錯，說明伺服器仍在啟動或啟動失敗。
+
+### MCP 推送通知、回應接續與斷線重連（v0.12.0 起，SA-359）
+
+以下只適用 HTTP 伺服器（`type: "http"`），不需要設定。
+
+- **工具清單更新：** 連上後會保持一條接收通知的連線。伺服器通知工具清單有變更時，下一個模型請求就使用新的清單，不必重新啟動。伺服器不提供這條連線時（例如回 405），其他功能照常。
+- **回應中斷時接續：** 伺服器以串流回應、中途斷線，而且先前送過事件 `id` 時，會從中斷處接回同一個回應，不重新執行工具。連續 5 次沒有新進度就放棄，該次呼叫回報錯誤；整個過程仍受該次呼叫的逾時限制。伺服器沒有送過事件 `id` 時不接續，直接回報錯誤。
+- **會話中斷線：** 伺服器拒絕連線時（例如正在重新啟動），在背景重新連線，最多 5 次，各次之前等待 1、2、4、8、16 秒。等待期間可以繼續輸入；這段期間的工具呼叫照常送出，連不上就回報錯誤。重新連上後會再取得一次工具清單。
+- **重新連線失敗之後：** 5 次都失敗，或伺服器回 401、403 時，停止背景重試。之後每次使用該伺服器的工具時會先重新連線一次；仍失敗時，錯誤訊息會說明伺服器已斷線，且下次呼叫會再試。
