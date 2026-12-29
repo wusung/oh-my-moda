@@ -224,6 +224,10 @@ pub fn add_usage(a: Option<Usage>, b: Option<Usage>) -> Option<Usage> {
             input_tokens: x.input_tokens + y.input_tokens,
             cache_creation_input_tokens: x.cache_creation_input_tokens + y.cache_creation_input_tokens,
             cache_read_input_tokens: x.cache_read_input_tokens + y.cache_read_input_tokens,
+            cache_creation: oh_my_moda_model::traits::CacheCreation {
+                ephemeral_5m_input_tokens: x.cache_creation.ephemeral_5m_input_tokens + y.cache_creation.ephemeral_5m_input_tokens,
+                ephemeral_1h_input_tokens: x.cache_creation.ephemeral_1h_input_tokens + y.cache_creation.ephemeral_1h_input_tokens,
+            },
             output_tokens: x.output_tokens + y.output_tokens,
             api_duration_ms: x.api_duration_ms + y.api_duration_ms,
             stop_reason: y.stop_reason,

@@ -12,7 +12,8 @@ pub(crate) use breakdown::Window;
 use breakdown::plan_breakdown;
 use clap::Args;
 use oh_my_moda_agent::cli_session_store::SessionStore;
-use oh_my_moda_config::price_table::{DATA_RESIDENCY_FACTOR, ModelPrice, ModelUsage, estimated_cost_usd, model_cost, model_price, model_price_table, normalize_model};
+use oh_my_moda_agent::request_cost::request_usage;
+use oh_my_moda_config::price_table::{ModelUsage, model_cost};
 use oh_my_moda_agent::history::{estimate_tokens, HistoryEntry};
 use oh_my_moda_config::model_pricing::ModelPricing;
 use std::collections::HashMap;
@@ -28,6 +29,20 @@ struct SessionStats {
     total_cache_write_tokens: u64,
     /// 任何紀錄缺少 API usage 而退回本地估算時為 true。
     estimated: bool,
+}
+
+impl SessionStats {
+    /// 計入一次請求；沒有任何 token 時不列出模型。
+    fn add_request(&mut self, model: &str, request: &ModelUsage) {
+        if request.is_empty() {
+            return;
+        }
+        self.total_input_tokens += request.input_tokens;
+        self.total_output_tokens += request.output_tokens;
+        self.total_cache_read_tokens += request.cache_read_tokens;
+        self.total_cache_write_tokens += request.cache_write_tokens;
+        self.models.entry(model.to_string()).or_default().add_request(request);
+    }
 }
 
 /// 從 history entries 統計用量（純函式；全部歸入目前模型 `model`）。
@@ -48,42 +63,25 @@ fn stats_from_history(entries: &[HistoryEntry], model: &str) -> SessionStats {
                 pending_input_estimate += estimate_tokens(content);
             }
             HistoryEntry::Assistant { usage, text, tool_calls, .. } => {
-                match usage {
-                    Some(u) => {
-                        stats.total_input_tokens += u.input_tokens;
-                        stats.total_output_tokens += u.output_tokens;
-                        stats.total_cache_read_tokens += u.cache_read_input_tokens;
-                        stats.total_cache_write_tokens += u.cache_creation_input_tokens;
-                        // 端點已回報該請求的全部輸入，pending 估算不重複計入。
-                        pending_input_estimate = 0;
-                    }
+                // 端點已回報該請求的全部輸入時，pending 估算不重複計入。
+                let pending = std::mem::take(&mut pending_input_estimate);
+                let request = match usage {
+                    Some(u) => request_usage(u),
                     None => {
                         stats.estimated = true;
-                        stats.total_input_tokens += pending_input_estimate;
-                        stats.total_output_tokens += estimate_tokens(text);
-                        for call in tool_calls {
-                            stats.total_output_tokens += estimate_tokens(&call.arguments.to_string());
-                        }
-                        pending_input_estimate = 0;
+                        let calls = tool_calls.iter().map(|call| estimate_tokens(&call.arguments.to_string()));
+                        let output_tokens = estimate_tokens(text) + calls.sum::<u64>();
+                        ModelUsage { input_tokens: pending, output_tokens, ..Default::default() }
                     }
-                }
+                };
+                stats.add_request(model, &request);
             }
         }
     }
     // 會話結尾沒有後續助手回覆的內容（請求中斷）：用估算並標示。
     if pending_input_estimate > 0 {
         stats.estimated = true;
-        stats.total_input_tokens += pending_input_estimate;
-    }
-    if stats.total_input_tokens > 0 || stats.total_output_tokens > 0 {
-        stats.models.insert(
-            model.to_string(),
-            ModelUsage {
-                input_tokens: stats.total_input_tokens,
-                output_tokens: stats.total_output_tokens,
-                ..Default::default()
-            },
-        );
+        stats.add_request(model, &ModelUsage { input_tokens: pending_input_estimate, ..Default::default() });
     }
     stats
 }
@@ -94,15 +92,7 @@ fn session_stats(store: &SessionStore, session_id: &uuid::Uuid, model: &str) -> 
     let active = oh_my_moda_agent::history::read_active_history(&store.messages_path(session_id)).ok()?;
     let mut stats = stats_from_history(&active.entries, model);
     for u in &active.compaction.usages {
-        stats.total_input_tokens += u.input_tokens;
-        stats.total_output_tokens += u.output_tokens;
-        stats.total_cache_read_tokens += u.cache_read_input_tokens;
-        stats.total_cache_write_tokens += u.cache_creation_input_tokens;
-        let m = stats.models.entry(model.to_string()).or_default();
-        m.input_tokens += u.input_tokens;
-        m.output_tokens += u.output_tokens;
-        m.cache_read_tokens += u.cache_read_input_tokens;
-        m.cache_write_tokens += u.cache_creation_input_tokens;
+        stats.add_request(model, &request_usage(u));
     }
     Some(stats)
 }

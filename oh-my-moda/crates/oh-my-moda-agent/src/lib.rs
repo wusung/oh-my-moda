@@ -30,6 +30,7 @@ mod loop_helpers;
 pub mod plugin;
 pub mod prompt_text;
 pub mod repo_git;
+pub mod request_cost;
 pub mod retry_event;
 pub mod retry_notice;
 pub mod scratchpad;

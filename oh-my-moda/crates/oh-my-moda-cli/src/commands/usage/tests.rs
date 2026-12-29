@@ -2,6 +2,7 @@
 
 use super::*;
 use oh_my_moda_agent::history::HistoryEntry;
+use oh_my_moda_config::price_table::{ModelPrice, estimated_cost_usd, model_price};
 use oh_my_moda_model::traits::Usage;
 
 fn user_entry(text: &str) -> HistoryEntry {
@@ -98,9 +99,9 @@ fn model_price_known_and_unknown() {
     assert!(model_price("claude-haiku-3.5").is_some());
     assert!(model_price("claude-opus-4.5").is_some());
     assert!(model_price("unknown-model-xyz").is_none());
-    // 版號寫法與 provider 前綴、家族比對
+    // 版號寫法與 provider 前綴；不依系列名稱推測（D-238）
     assert!(model_price("anthropic/claude-sonnet-4-5").is_some());
-    assert!(model_price("moda-opus").is_some());
+    assert!(model_price("moda-opus").is_none());
 }
 
 #[test]
@@ -130,15 +131,24 @@ fn plan_breakdown_below_threshold_excluded() {
     assert_eq!(breakdown[0].name, "mcp-server-a");
 }
 
+/// D-238：快取讀寫逐次計入模型用量與花費，1 小時寫入分開計價；只有 `stop_reason` 的紀錄不列出模型。
 #[test]
-fn model_price_table_has_expected_models() {
-    let table = model_price_table();
-    assert!(table.contains_key("claude-sonnet-4"));
-    assert!(table.contains_key("claude-haiku-3.5"));
-    assert!(table.contains_key("claude-opus-4.5"));
-    assert_eq!(table.len(), 6);
+fn stats_from_history_prices_cache_tokens() {
+    let reply = |usage| HistoryEntry::Assistant { thinking: Vec::new(), text: "Hi".into(), usage: Some(usage), tool_calls: Vec::new() };
+    let cached: Usage = serde_json::from_value(serde_json::json!({
+        "input_tokens": 1000, "output_tokens": 100, "cache_read_input_tokens": 5000, "cache_creation_input_tokens": 3000,
+        "cache_creation": {"ephemeral_5m_input_tokens": 1000, "ephemeral_1h_input_tokens": 2000}, "stop_reason": null,
+    }))
+    .unwrap();
+    let stats = stats_from_history(&[reply(cached), reply(cached)], "claude-opus-5-6");
+    let usage = &stats.models["claude-opus-5-6"];
+    assert_eq!((usage.cache_read_tokens, usage.cache_write_tokens, usage.cache_write_1h_tokens), (10_000, 6000, 4000));
+    assert_eq!((stats.total_cache_read_tokens, stats.total_cache_write_tokens), (10_000, 6000));
+    let (cost, _) = model_cost("claude-opus-5-6", usage, &ModelPricing::default()).unwrap();
+    let expected = 2.0 * (1000.0 * 4.0 + 100.0 * 20.0 + 5000.0 * 0.20 + 1000.0 * 5.0 + 2000.0 * 8.0) * 1.1 / 1e6;
+    assert!((cost - expected).abs() < 1e-12, "{cost} != {expected}");
+    assert!(stats_from_history(&[reply(Usage::default())], "claude-opus-5-6").models.is_empty());
 }
-
 
 /// FR-081-06：`/usage-credits` 於非互動模式（-p）下不發任何網路請求，僅列印提示。
 #[test]

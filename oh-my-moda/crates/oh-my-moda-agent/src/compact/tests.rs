@@ -68,7 +68,7 @@ fn drop_keeps_leading_summary_on_second_compaction() {
 
 #[tokio::test]
 async fn usage_sums_across_format_retry() {
-    let u = |n| Usage { input_tokens: n, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 1, api_duration_ms: 0, stop_reason: None };
+    let u = |n| Usage { input_tokens: n, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 1, ..Usage::default() };
     let mut first = reply("no tags here");
     first.usage = Some(u(10));
     let mut second = reply("<summary>S</summary>");
@@ -201,7 +201,7 @@ async fn overflow_halves_only_the_history_not_the_base() {
 #[tokio::test]
 async fn scale_is_floored_at_one_so_pre_trim_still_works() {
     // 估算約 500K，但回報用量只有 32K（2a 只送 32K 歷史）→ 比例不得低於 1；窗口 200K → 先丟到不大於 167K。
-    let usage = Usage { input_tokens: 32_000, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0, api_duration_ms: 0, stop_reason: None };
+    let usage = Usage { input_tokens: 32_000, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0, ..Usage::default() };
     let entries = vec![
         HistoryEntry::User { text: "a".repeat(2_000_000) },
         HistoryEntry::Assistant { text: "ok".into(), usage: Some(usage), tool_calls: Vec::new(), thinking: Vec::new() },
@@ -228,7 +228,7 @@ async fn chinese_history_is_measured_by_reported_usage() {
     let zh = "測".repeat(1_200);
     let entries = vec![
         user(&zh),
-        HistoryEntry::Assistant { text: "好".into(), usage: Some(Usage { input_tokens: 9_000, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0, api_duration_ms: 0, stop_reason: None }), tool_calls: Vec::new(), thinking: Vec::new() },
+        HistoryEntry::Assistant { text: "好".into(), usage: Some(Usage { input_tokens: 9_000, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0, ..Usage::default() }), tool_calls: Vec::new(), thinking: Vec::new() },
         user("u2"),
         assistant("ok"),
     ];

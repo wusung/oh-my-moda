@@ -14,8 +14,7 @@ fn usage(input: u64, cache_create: u64, cache_read: u64, output: u64) -> Usage {
         cache_creation_input_tokens: cache_create,
         cache_read_input_tokens: cache_read,
         output_tokens: output,
-        api_duration_ms: 0,
-        stop_reason: None,
+        ..Usage::default()
     }
 }
 
