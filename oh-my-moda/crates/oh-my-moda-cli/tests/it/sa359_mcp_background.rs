@@ -2,6 +2,7 @@
 //! 伺服器的 `initialize` 延遲或永不回應由 stub 控制；`-p` 的等待上限由 `--mcp-config`（MCP_TIMEOUT）與其他來源（2 秒）決定。
 #![cfg(unix)]
 
+use crate::d198_support;
 use crate::sa351_support::{server_env, Sandbox, DONE, TITLE};
 use crate::sa359_support::{call, mcp, ommd, Opts, Req, Resp, Stub};
 use serde_json::{json, Value};
@@ -383,38 +384,38 @@ fn agent_tools_of_a_connecting_server_are_not_unknown() {
     assert!(!screen.contains("unknown tool 'mcp__slow__echo'"), "{screen}");
 }
 
-/// AC 8：輸入到一半時伺服器連線失敗 → 印出失敗訊息，輸入列在訊息之後重畫且內容完整，送出的內容正確。
+/// AC 8：輸入到一半時伺服器連線失敗 → 失敗訊息印在對話區自己的一列，輸入列內容不變，送出的內容完整。
 /// 伺服器等測試打完前半段文字才回錯，確保訊息在輸入途中出現。
 #[test]
 fn input_halfway_server_failure_message() {
-    const FAILED: &str = "MCP server 'fail' failed to start";
+    const FAILED: &str = "ommd: MCP server 'fail' failed to start";
     let typed = Arc::new(AtomicBool::new(false));
     let gate = Arc::clone(&typed);
-    let stub = Stub::start(move |req: &Req| {
+    let server = Stub::start(move |req: &Req| {
         let started = Instant::now();
         while !gate.load(Ordering::SeqCst) && started.elapsed() < Duration::from_secs(15) {
             std::thread::sleep(Duration::from_millis(10));
         }
         if req.rpc_method() == "initialize" { Resp::new(500, "text/plain", "error") } else { mcp(req) }
     });
-    let sb = Sandbox::new(&[("fail", json!({"type": "http", "url": stub.url("/mcp")}))], &[]);
-    let mut tui = sb.interactive_extra(&[]);
-    tui.wait_for("❯ ", 1);
-    tui.send("zqhalf");
-    tui.wait_for("zqhalf", 1);
-    let before = tui.output();
-    assert!(!before.contains(FAILED), "失敗訊息不得早於輸入：{before}");
+    let model = d198_support::Stub::start(vec![]);
+    let home = Arc::new(tempfile::tempdir().unwrap());
+    let config = home.path().join("mcp.json");
+    let servers = json!({"mcpServers": {"fail": {"type": "http", "url": server.url("/mcp")}}});
+    std::fs::write(&config, servers.to_string()).unwrap();
+    let args = format!("--mcp-config {}", config.display());
+    let Some(screen) = d198_support::Screen::start_in(home, &model, (100, 30), &args) else { return };
+    screen.typed("zqhalf");
+    let before = screen.wait_input("zqhalf");
+    assert!(!before.join("\n").contains("failed to start"), "失敗訊息不得早於輸入：{before:?}");
     typed.store(true, Ordering::SeqCst);
-    tui.wait_for(FAILED, 1);
-    let started = Instant::now();
-    while !tui.output().rsplit(FAILED).next().is_some_and(|after| after.contains("zqhalf")) {
-        assert!(started.elapsed() < Duration::from_secs(10), "訊息之後沒有重畫輸入內容：{}", tui.output());
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    tui.send("-rest\n");
-    tui.wait_for(DONE, 1);
-    let requests = sb.requests();
-    assert!(requests[0]["messages"].to_string().contains("zqhalf-rest"), "送出的內容應完整：{requests:?}");
+    screen.wait("失敗訊息自成一列", |rows| rows.iter().any(|row| row.starts_with(FAILED)));
+    screen.wait_input("zqhalf");
+    screen.typed("-rest");
+    screen.wait_input("zqhalf-rest");
+    screen.key("Enter");
+    assert_eq!(d198_support::last_user(&model.request(1, &screen)), ["zqhalf-rest"]);
+    model.release(1);
 }
 
 /// 等（最多 30 秒）直到 `--debug-file` 顯示 `name` 的 instructions 已存入 catalog。
