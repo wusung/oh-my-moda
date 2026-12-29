@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1001-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 3795bcd1adcc6e74336a32fe22fcd067590091fc
+**Review：** PASS
+
+判定摘要：D-238（PR #1001）全部 18 檔已逐一讀完。改動將內建價格表改為官方單價（Opus 4.5 15→5 等，與 REQ-034「內建價格表核對」章節表逐行對應），新增 `cache_write_1h` 與 Haiku 5.5 100,000 token 長提示分級；表中無的模型（如 `moda-opus`）不再依系列名稱推測、回傳 `None`；`/usage` 與狀態列皆經 `agent::request_cost::request_usage` 換算，快取讀取／寫入計入花費，寫入依 5 分鐘／1 小時細分（無細分時以 5 分鐘計）；端點 `cache_creation` 寬鬆解析、寫入紀錄並以 `cache_creation` 物件序列化，舊紀錄照常可讀。單元測試與 d243 整合測試已同步更新（各模型五種用量各 1M 核對、名稱變體、未知名稱、長提示分級、`modelPricing`、1 小時快取寫入與接回會話花費不變）。未見可重現的正確性缺陷、未刪除既有行為、無與任務無關改動、無 scripts／hooks／.claude／AGENTS.md 變動、無備份暫存檔、巢狀目錄、crates/ 外的 .rs 或憑證。編譯相容性已以補完後程式碼逐點核對：`Usage`/`ModelUsage` 新增欄位的字面值皆同步更新（`..Default::default()` 或補欄位），`model_price_table` 呼叫點已移除或替換。CI build/test/lint 由腳本另行判定，本審查不以未直接查得的 CI 結果作 FAIL 理由。
+
+備註：
+- PR 說稱「REQ-034「內建價格表核對」」，但 REQ-034 實際標題為 `--max-budget-usd`，內建價格表核計只是其中子章節（2026-12-24 加入、交 PM 登錄）；說明不精確，屬文件小錯，不影響合入判定。
+- 本 PR 補充了 REQ-034 表未列的現行模型（claude-3-haiku／3-5-haiku、claude-fable-5／mythos-5 系列、claude-sonnet-5-5／5-6 等），屬合理擴充，非缺陷。
+- Haiku 3.5／3 已不在官方價頁，本 PR 保留停用前單價並新增快取寫入細分，與程式碼註記略有出入，非缺陷。
+- `-p` 的快取計價、預設價、`--max-budget-usd`、不乘 1.1 確實屬 SA-034，與說明「不在本 PR（SA-034）」一致。
