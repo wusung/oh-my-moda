@@ -1,9 +1,8 @@
 use super::*;
-use oh_my_moda_ui::stdin_gate::menu::Amendable;
 
-fn view(question: &str, options: &[&str], cursor: Option<usize>, editing: bool) -> View {
-    let shown = cursor.map_or(Shown::Drafting, |i| Shown::Cursor { index: i, editing });
-    View { menu: Menu { question: question.into(), options: options.iter().map(|o| o.to_string()).collect(), back_tab: None, amendable: Amendable::YesNo, rule: None, inline_text: None }, shown }
+fn view(question: &str, options: &[&str], cursor: Option<usize>) -> View {
+    let shown = cursor.map_or(Shown::Drafting, |index| Shown::Cursor { index, editing: false });
+    View { menu: Menu { question: question.into(), options: options.iter().map(|o| o.to_string()).collect(), ..Menu::default() }, shown }
 }
 
 fn rows(view: &View, width: usize, max: usize) -> Vec<String> {
@@ -14,62 +13,24 @@ fn rows(view: &View, width: usize, max: usize) -> Vec<String> {
 
 const YES_NO: &[&str] = &["Yes", "No"];
 
-/// FR-316-08：文字與縮排照 CC；B3 起按鍵提示為 ` tab to amend · esc to cancel`。
+/// FR-316-08：文字與縮排照 CC。
 #[test]
 fn layout_matches_claude_code() {
-    let v = view("Do you want to proceed?", YES_NO, Some(0), false);
-    assert_eq!(
-        rows(&v, 120, 10),
-        [" Do you want to proceed?", " ❯ 1. Yes", "   2. No", " tab to amend · esc to cancel"]
-    );
-    let v = view("Do you want to proceed?", YES_NO, None, false);
+    let v = view("Do you want to proceed?", YES_NO, Some(0));
+    assert_eq!(rows(&v, 120, 10), [" Do you want to proceed?", " ❯ 1. Yes", "   2. No", " tab to amend · esc to cancel"]);
+    let v = view("Do you want to proceed?", YES_NO, None);
     assert_eq!(
         rows(&v, 120, 10),
         [" Do you want to proceed?", "   1. Yes", "   2. No", " Send or clear your message to answer"]
     );
     // D-300：還不能回答時沒有游標與提示，列數不變。
-    let v = View { shown: Shown::Opening, ..view("Do you want to proceed?", YES_NO, Some(0), false) };
+    let v = View { shown: Shown::Opening, ..v };
     assert_eq!(rows(&v, 120, 10), [" Do you want to proceed?", "   1. Yes", "   2. No", ""]);
 }
 
-/// 編輯中提示為 ` enter to submit · esc to cancel`。
-#[test]
-fn editing_shows_submit_hint() {
-    let v = view("Do you want to proceed?", YES_NO, Some(0), true);
-    assert_eq!(rows(&v, 120, 10)[3], " enter to submit · esc to cancel");
-}
-
-/// 附加說明顯示在同一列：` ❯ 1. Yes › 文字`。
-#[test]
-fn amend_text_shown_inline() {
-    let mut v = view("Do you want to proceed?", YES_NO, Some(0), true);
-    v.menu.inline_text = Some("also z".into());
-    assert_eq!(rows(&v, 120, 10)[1], " ❯ 1. Yes › also z");
-}
-
-/// 附加說明太長時顯示結尾，前面用 `…`。
-#[test]
-fn amend_text_truncates_keeping_end() {
-    let mut v = view("Do you want to proceed?", YES_NO, Some(0), true);
-    v.menu.inline_text = Some("a-very-long-amend-text-that-exceeds-width".into());
-    let rows = rows(&v, 40, 10);
-    let row = &rows[1];
-    assert!(row.starts_with(" ❯ 1. Yes › …"), "{row}");
-    assert!(row.ends_with("ceeds-width"), "{row}");
-}
-
-/// 規則項直接顯示規則文字（未編輯時也顯示初始文字）。
-#[test]
-fn rule_text_shown_inline() {
-    let mut v = view("Do you want to proceed?", YES_NO, Some(1), false);
-    v.menu.rule = Some((1, "echo x".into()));
-    assert_eq!(rows(&v, 120, 10)[1], " ❯ 1. No › echo x");
-}
-
-/// 長問題折行或縮短，仍是問題。
 #[test]
 fn long_question_wraps_or_shrinks_but_stays_a_question() {
-    let v = view("Do you want to create a-rather-long-name.txt?", YES_NO, Some(1), false);
+    let v = view("Do you want to create a-rather-long-name.txt?", YES_NO, Some(1));
     assert_eq!(v.height(30), 5);
     assert_eq!(
         rows(&v, 30, 5),
@@ -78,7 +39,7 @@ fn long_question_wraps_or_shrinks_but_stays_a_question() {
     assert_eq!(rows(&v, 30, 4)[0], " Do you want to create…?");
     for width in 20..60 {
         for name in ["x".repeat(200), "字".repeat(90)] {
-            let v = view(&format!("Do you want to make this edit to {name}?"), YES_NO, Some(0), false);
+            let v = view(&format!("Do you want to make this edit to {name}?"), YES_NO, Some(0));
             let rows = rows(&v, width, 4);
             assert!(rows[0].starts_with(" Do you want to") && rows[0].ends_with('?'), "{rows:?}");
         }
@@ -89,26 +50,71 @@ fn long_question_wraps_or_shrinks_but_stays_a_question() {
 #[test]
 fn hidden_options_are_counted() {
     let options = ["Yes", "Yes, and A", "Yes, and B", "No"];
-    let shown = |cursor, editing, max| {
-        rows(&view("Do you want to proceed?", &options, Some(cursor), editing), 40, max)[1..].to_vec()
-    };
-    assert_eq!(shown(0, false, 6).len(), 5);
-    assert_eq!(
-        shown(0, false, 5),
-        [" ❯ 1. Yes", "   2. Yes, and A", "   ↓ 2 more lines", " tab to amend · esc to cancel"]
-    );
-    assert_eq!(
-        shown(2, false, 5),
-        ["   ↑ 2 more lines", " ❯ 3. Yes, and B", "   ↓ 1 more lines", " tab to amend · esc to cancel"]
-    );
-    assert_eq!(
-        shown(3, false, 5),
-        ["   ↑ 2 more lines", "   3. Yes, and B", " ❯ 4. No", " tab to amend · esc to cancel"]
-    );
+    let shown = |cursor, max| rows(&view("Do you want to proceed?", &options, Some(cursor)), 40, max)[1..].to_vec();
+    assert_eq!(shown(0, 6).len(), 5);
+    assert_eq!(shown(0, 5), [" ❯ 1. Yes", "   2. Yes, and A", "   ↓ 2 more lines", " tab to amend · esc to cancel"]);
+    assert_eq!(shown(2, 5), ["   ↑ 2 more lines", " ❯ 3. Yes, and B", "   ↓ 1 more lines", " tab to amend · esc to cancel"]);
+    assert_eq!(shown(3, 5), ["   ↑ 2 more lines", "   3. Yes, and B", " ❯ 4. No", " tab to amend · esc to cancel"]);
     for cursor in 0..4 {
         for max in 3..7 {
-            let rows = shown(cursor, false, max);
+            let rows = shown(cursor, max);
             assert!(rows.iter().any(|r| r.starts_with(&format!(" ❯ {}. ", cursor + 1))), "{cursor} {max}: {rows:?}");
         }
+    }
+}
+
+/// `Yes`（可附加說明）與規則；游標在第 `index` 項，正在輸入。
+fn editing(index: usize, amend: &str, rule: &str) -> View {
+    let prefix = "Yes, and don't ask again for: ";
+    let mut v = view("Do you want to proceed?", &["Yes", "Yes, and don't ask again for: x *", "No"], Some(index));
+    v.menu.inputs = vec![Input::Amend(amend.into()), Input::Rule { prefix: prefix.into(), text: rule.into() }];
+    v.shown = Shown::Cursor { index, editing: true };
+    v
+}
+
+/// FR-316-21、22：說明接在選項後面，規則在選項文字內；其他項目的文字保留在畫面上。
+#[test]
+fn typed_text_is_shown_in_the_option() {
+    assert_eq!(
+        rows(&editing(0, "also\nz", "x"), 120, 10),
+        [
+            " Do you want to proceed?",
+            " ❯ 1. Yes › also z",
+            "   2. Yes, and don't ask again for: x",
+            "   3. No",
+            " enter to submit · esc to cancel"
+        ]
+    );
+    let shown = rows(&editing(1, "", "x *y"), 120, 10);
+    assert_eq!((shown[1].as_str(), shown[2].as_str()), ("   1. Yes", " ❯ 2. Yes, and don't ask again for: x *y"));
+    assert_eq!(rows(&editing(0, "", "x"), 120, 10)[1], " ❯ 1. Yes › ");
+}
+
+/// 太長時看得到正在打的結尾，選項編號一定在。
+#[test]
+fn long_text_keeps_its_end() {
+    for text in ["a-rather-long-text-".repeat(5) + "end", "很長的說明".repeat(20) + "end"] {
+        for width in 20..70 {
+            for (index, mark) in [(0, " ❯ 1. "), (1, " ❯ 2. ")] {
+                let shown = rows(&editing(index, &text, &text), width, 10);
+                let row = shown.iter().find(|row| row.contains('❯')).unwrap();
+                assert!(row.starts_with(mark) && row.ends_with("end") && row.contains('…'), "{width}: {row}");
+            }
+        }
+    }
+}
+
+/// 規則無效的原因在問題與選項之間；放不下時先省略，問題、游標所在選項與提示仍在。
+#[test]
+fn notice_gives_way_first() {
+    let mut v = editing(1, "", "(");
+    v.menu.notice = Some("bad rule".into());
+    assert_eq!(v.height(120), 6);
+    assert_eq!(rows(&v, 120, 6)[1], " bad rule");
+    for max in 3..6 {
+        let rows = rows(&v, 120, max);
+        assert!(!rows.iter().any(|r| r.contains("bad rule")), "{max}: {rows:?}");
+        assert!(rows[0].contains("proceed?") && rows.iter().any(|r| r.starts_with(" ❯ 2. ")), "{max}: {rows:?}");
+        assert_eq!(rows.last().unwrap(), " enter to submit · esc to cancel");
     }
 }

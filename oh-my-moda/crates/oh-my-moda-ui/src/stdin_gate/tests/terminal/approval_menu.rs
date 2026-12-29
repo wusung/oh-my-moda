@@ -1,7 +1,7 @@
 //! D-300：核准選單何時開始接受回答。按鍵在畫出選單的回呼內送出，時序固定，與負載無關。
 
 use super::*;
-use crate::stdin_gate::menu::{ask_menu, set_menu_host, Host, Menu, Shown, AskResult};
+use crate::stdin_gate::menu::{ask_menu, set_menu_host, Host, Menu, Shown};
 
 struct Script {
     kb: Keyboard,
@@ -43,7 +43,7 @@ pub(super) fn answers_only_after_the_cursor() {
         Some(Script { kb: Keyboard::attach(), early: "", answer: "", drawn: Vec::new(), absorbed: Vec::new() });
     set_icanon(false); // 底部區使用中的終端模式
     // Shift+Tab 選第 2 項（FR-316-10）；詢問出現前送達的 ESC [ Z 只是草稿（early）。
-    let menu = Menu { question: "Proceed?".into(), options: ["Yes", "Accept", "No"].map(String::from).to_vec(), back_tab: Some(1), ..Default::default() };
+    let menu = Menu { question: "Proceed?".into(), options: ["Yes", "Accept", "No"].map(String::from).to_vec(), back_tab: Some(1), ..Menu::default() };
     // 每個 `early` 若被當成回答，結果都會與 `answer` 不同，或留下沒用到的按鍵。
     for early in ["", "1", "2", "\r", "\x04", "\x1b[Z"] {
         for (answer, want) in [("\r", Some(0)), ("1", Some(0)), ("2", Some(1)), ("\x1b[Z", Some(1)), ("\x04", None)] {
@@ -52,13 +52,7 @@ pub(super) fn answers_only_after_the_cursor() {
                 s.drawn.clear();
                 s.absorbed.clear();
             });
-            let chosen = ask_menu(&menu, || Ok(()), None)
-                .ok()
-                .flatten()
-                .map(|chosen| match chosen {
-                    AskResult::Chosen { item, .. } => item,
-                    AskResult::RuleInvalid { .. } => panic!("不應在不傳 check_rule 時出現"),
-                });
+            let chosen = ask_menu(&menu, || Ok(()), &|_| Ok(())).ok().flatten().map(|chosen| chosen.item);
             let case = format!("{early:?} {answer:?}");
             assert_eq!(chosen, want, "{case}");
             with(|s| {

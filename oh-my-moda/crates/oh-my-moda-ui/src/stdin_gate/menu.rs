@@ -5,26 +5,30 @@
 //! - 貼上、一次送達的多個字、輸入列有草稿時的所有按鍵，都交給 [`Host::absorb`] 編輯草稿；
 //! - 草稿剛清空的 [`COOLDOWN`] 內，按鍵仍算草稿：使用者可能還在打字。
 //!
-//! 選單只回報選了第幾項，意義由呼叫端決定。
+//! 選單只回報選了第幾項與輸入的文字，意義由呼叫端決定。
 //!
-//! SA-355 B3 新增：在 `Yes`／`No` 按 Tab 可輸入附加說明；在單一規則項打字可修改要存的規則。
-//! 編輯時所有文字進單行 [`Field`]，Enter 送出，Esc 中斷，↑↓ 離開編輯且文字保留。
+//! 輸入文字（FR-316-21、22）：在 [`Input::Amend`] 的項目按 Tab，或在 [`Input::Rule`] 的項目直接打字、退格，就開始輸入。
+//! 輸入時所有文字都進該項目，包含貼上與數字；Enter 送出，↑、↓ 離開並保留文字，Esc 仍中斷整個詢問。
 
-pub mod field;
+mod field;
 
 use super::*;
+use field::Editor;
 use std::sync::OnceLock;
 
 /// 草稿清空後多久才接受回答。
 const COOLDOWN: Duration = Duration::from_millis(500);
 
-/// 可附加說明的選項。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Amendable {
+/// 選項可以輸入的文字；使用者輸入的內容就存在這裡，離開該項目或縮放後都還在。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Input {
+    /// 不能輸入。
     #[default]
     None,
-    /// `Yes` 與 `No` 都可按 Tab 輸入附加說明。
-    YesNo,
+    /// 附加說明（按 Tab 開始）。
+    Amend(String),
+    /// 可以直接修改的規則；選項文字為 `prefix` 加 `text`。
+    Rule { prefix: String, text: String },
 }
 
 /// 問題與選項；都是程式自己的文字，或已轉換過的內容，各為一行。
@@ -34,13 +38,21 @@ pub struct Menu {
     pub options: Vec<String>,
     /// Shift+Tab（`ESC [ Z`）選定的項目；`None` 表示沒有對應選項，Shift+Tab 不作用（REQ-316 FR-316-10）。
     pub back_tab: Option<usize>,
-    /// 可附加說明的選項索引。
-    pub amendable: Amendable,
-    /// 可修改規則的選項索引與目前規則文字（初始為規則的初始文字，編輯時會更新）。
-    pub rule: Option<(usize, String)>,
-    /// 目前編輯／顯示內聯的文字（附加說明或規則）。問答迴圈在每次繪製前寫入。
-    pub inline_text: Option<String>,
+    /// 各選項可以輸入的文字，順序同 `options`；沒有列出的不能輸入。
+    pub inputs: Vec<Input>,
+    /// 規則無效的原因，由 [`ask_menu`] 寫入；呼叫端留空。
+    pub notice: Option<String>,
 }
+
+/// 選定的項目。`text` 是附加說明或規則；沒有輸入、只有空白，或該項目不能輸入時為 `None`。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Chosen {
+    pub item: usize,
+    pub text: Option<String>,
+}
+
+/// 檢查規則文字；`Err` 是顯示給使用者的原因，為一行。
+pub type RuleCheck<'a> = dyn Fn(&str) -> Result<(), String> + 'a;
 
 /// 選單顯示的狀態。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -50,17 +62,8 @@ pub enum Shown {
     Opening,
     /// 輸入列有草稿：按鍵都屬於草稿，沒有游標。
     Drafting,
-    /// 游標在第幾項；可以回答。
+    /// 游標在第幾項；可以回答。`editing`：正在輸入該項的文字。
     Cursor { index: usize, editing: bool },
-}
-
-/// ask_menu 的結果。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AskResult {
-    /// 選中第 `item` 項，附帶文字（附加說明或規則，可能沒有）。
-    Chosen { item: usize, text: Option<String> },
-    /// 規則檢查未通過；`reason` 是原因。文字已保留，呼叫端應顯示原因並繼續編輯。
-    RuleInvalid { reason: String },
 }
 
 /// 畫出選單的一方。各函式由詢問的執行緒呼叫，此時持有 stdin。
@@ -87,30 +90,17 @@ pub fn menu_rows_above(menu: &Menu) -> Option<usize> {
     (HOST.get()?.rows_above)(menu)
 }
 
-/// 規則檢查：驗證規則文字，失敗回傳原因。
-pub type RuleCheck = dyn Fn(&str) -> Result<(), String>;
-
 /// 印出內容（`show`）並顯示選單，回傳選定的項目。`None`：放不下，呼叫端改用文字詢問，已按的鍵不得沿用。
+/// 規則送出前以 `check` 檢查；無效時顯示原因並留在詢問。
 /// 被 [`cancel_prompts`] 或 Esc 中斷、EOF、Ctrl+D 時為錯誤，一律視為拒絕；Esc 的處理同 [`ask_line`]。
-pub fn ask_menu(
-    menu: &Menu,
-    show: impl FnOnce() -> io::Result<()>,
-    check_rule: Option<&RuleCheck>,
-) -> io::Result<Option<AskResult>> {
+pub fn ask_menu(menu: &Menu, show: impl FnOnce() -> io::Result<()>, check: &RuleCheck) -> io::Result<Option<Chosen>> {
     let Some(host) = HOST.get().filter(|host| (host.rows_above)(menu).is_some()) else { return Ok(None) };
     let mut prompt = Prompt::start(Kind::Menu)?;
     (host.absorb)();
     show()?;
     let mut menu = menu.clone();
-    let mut asking = Asking {
-        cursor: 0,
-        editing: None,
-        field: field::Field::new(false),
-        drafting: has_pending(),
-        cleared: None,
-    };
+    let mut asking = Asking { cursor: 0, editor: None, drafting: has_pending(), cleared: None };
     // 先畫沒有游標的選單，清掉更早的按鍵後才顯示游標：畫面已可回答卻丟棄按鍵的話，回答會遺失（D-300）。
-    asking.sync_menu_text(&mut menu);
     if !(host.draw)(&menu, if asking.drafting { Shown::Drafting } else { Shown::Opening }) {
         return Ok(None);
     }
@@ -122,7 +112,6 @@ pub fn ask_menu(
         return Err(cancelled());
     }
     loop {
-        asking.sync_menu_text(&mut menu);
         if !(host.draw)(&menu, asking.shown()) {
             return Ok(None);
         }
@@ -130,17 +119,16 @@ pub fn ask_menu(
         if bytes.is_empty() {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
-        if let Some(outcome) = asking.press(host, &bytes, &menu, check_rule)? {
-            return Ok(Some(outcome));
+        if let Some(chosen) = asking.press(host, &bytes, &mut menu, check)? {
+            return Ok(Some(chosen));
         }
     }
 }
 
 struct Asking {
     cursor: usize,
-    /// 正在編輯的選項索引；`None` 表示未編輯。
-    editing: Option<usize>,
-    field: field::Field,
+    /// 正在輸入游標所在項目的文字。
+    editor: Option<Editor>,
     /// 輸入列有草稿。
     drafting: bool,
     /// 草稿清空的時間。
@@ -149,30 +137,15 @@ struct Asking {
 
 impl Asking {
     fn shown(&self) -> Shown {
-        if self.drafting { Shown::Drafting } else { Shown::Cursor { index: self.cursor, editing: self.editing.is_some() } }
-    }
-
-    /// 把目前欄位文字同步到選單的內聯顯示，供畫面繪製。
-    fn sync_menu_text(&self, menu: &mut Menu) {
-        match self.editing {
-            Some(item) if menu.rule.as_ref().is_some_and(|(i, _)| *i == item) => {
-                if let Some((_, t)) = menu.rule.as_mut() {
-                    *t = self.field.text().to_string();
-                }
-            }
-            Some(_) => menu.inline_text = Some(self.field.text().to_string()),
-            None => {}
+        if self.drafting {
+            Shown::Drafting
+        } else {
+            Shown::Cursor { index: self.cursor, editing: self.editor.is_some() }
         }
     }
 
-    /// 處理一次送達的位元組；選中時回傳結果。
-    fn press(
-        &mut self,
-        host: &Host,
-        bytes: &[u8],
-        menu: &Menu,
-        check_rule: Option<&RuleCheck>,
-    ) -> io::Result<Option<AskResult>> {
+    /// 處理一次送達的位元組；選定時回傳結果。
+    fn press(&mut self, host: &Host, bytes: &[u8], menu: &mut Menu, check: &RuleCheck) -> io::Result<Option<Chosen>> {
         let (esc, rest) = split_esc(bytes);
         if esc {
             if self.drafting {
@@ -181,119 +154,76 @@ impl Asking {
             report_esc();
             return Err(cancelled());
         }
+        if self.editor.is_some() {
+            return Ok(self.edit(&rest, menu, check));
+        }
         let settling = self.cleared.is_some_and(|at| at.elapsed() < COOLDOWN);
-        let editing = self.editing.is_some();
-        let is_draft = self.drafting || settling || editing;
-        match if is_draft { Press::Draft } else { classify(&rest) } {
-            Press::Draft => {
-                if editing {
-                    self.edit(&rest);
-                } else {
-                    self.draft(host, &rest);
-                }
-            }
-            Press::Move(by) => {
-                if editing {
-                    self.editing = None; // 離開編輯，文字保留
-                }
-                self.cursor = (self.cursor as isize + by).rem_euclid(menu.options.len() as isize) as usize;
-            }
-            Press::Enter => {
-                if let Some(item) = self.editing {
-                    return self.submit(item, menu, check_rule);
-                }
-                return Ok(Some(AskResult::Chosen { item: self.cursor, text: None }));
-            }
-            Press::Number(n) => {
-                if editing {
-                    self.edit(&rest); // 數字在編輯時是文字，不是選項（K6）
-                } else if n < menu.options.len() {
-                    return Ok(Some(AskResult::Chosen { item: n, text: None }));
-                }
-            }
+        if self.drafting || settling {
+            self.draft(host, &rest);
+            return Ok(None);
+        }
+        if let Some((editor, first)) = start_editing(menu.inputs.get(self.cursor), &rest) {
+            self.editor = Some(editor);
+            return Ok(if first { self.edit(&rest, menu, check) } else { None });
+        }
+        match classify(&rest) {
+            Press::Draft => self.draft(host, &rest),
+            Press::Move(by) => self.move_by(by, menu),
+            Press::Enter => return Ok(self.choose(self.cursor, menu, check)),
+            Press::Number(n) if n < menu.options.len() => return Ok(self.choose(n, menu, check)),
             Press::BackTab => {
                 if let Some(chosen) = menu.back_tab {
-                    return Ok(Some(AskResult::Chosen { item: chosen, text: None }));
+                    return Ok(self.choose(chosen, menu, check));
                 }
             }
             Press::Eof => return Err(io::ErrorKind::UnexpectedEof.into()),
-            Press::Nothing => {
-                if !editing {
-                    // 純 Tab 開始附加說明（游標在可附加說明的選項）。
-                    if rest == b"\t" && self.is_amendable(menu, self.cursor) {
-                        self.start_editing(menu, self.cursor, false, b"");
-                    } else if menu
-                        .rule
-                        .as_ref()
-                        .is_some_and(|(i, _)| *i == self.cursor)
-                    {
-                        // 單一規則項：單獨送達的可見字元或退格開始修改規則（K6）。
-                        if is_single_visible_or_backspace(&rest) {
-                            self.start_editing(menu, self.cursor, true, &rest);
-                        }
-                    }
-                }
-            }
+            Press::Number(_) | Press::Nothing => {}
         }
         Ok(None)
     }
 
-    fn is_amendable(&self, menu: &Menu, item: usize) -> bool {
-        matches!(menu.amendable, Amendable::YesNo)
-            && (item == 0 || item == menu.options.len().saturating_sub(1))
-    }
-
-    /// 開始編輯第 `item` 項；`rule` 為 true 時用規則欄位，並預填 `initial_bytes`。
-    fn start_editing(&mut self, menu: &Menu, item: usize, rule: bool, initial_bytes: &[u8]) {
-        let mut field = field::Field::new(rule);
-        if rule {
-            if let Some((_, initial)) = menu.rule.as_ref() {
-                field.feed(initial.as_bytes());
-            }
-        }
-        if !initial_bytes.is_empty() {
-            field.feed(initial_bytes);
-        }
-        self.editing = Some(item);
-        self.field = field;
-    }
-
-    /// 把位元組寫入編輯欄位（Ctrl+D 不作用）。
-    fn edit(&mut self, bytes: &[u8]) {
-        let bytes: Vec<u8> = bytes.iter().copied().filter(|&b| b != CTRL_D).collect();
-        if bytes.is_empty() {
-            return;
-        }
-        self.field.feed(&bytes);
-    }
-
-    /// 送出編輯中的第 `item` 項。
-    fn submit(
-        &mut self,
-        item: usize,
-        menu: &Menu,
-        check_rule: Option<&RuleCheck>,
-    ) -> io::Result<Option<AskResult>> {
-        let text = self.field.text().to_string();
-        let text = if text.trim().is_empty() { None } else { Some(text) };
-        if menu.rule.as_ref().is_some_and(|(i, _)| *i == item) {
-            if let Some(check) = check_rule {
-                if let Some(t) = &text {
-                    if let Err(reason) = check(t) {
-                        // 留在詢問：不離開編輯，文字保留，由呼叫端顯示原因。
-                        return Ok(Some(AskResult::RuleInvalid { reason }));
-                    }
+    /// 輸入中：只有 Enter 與上下鍵是按鍵，其餘都是文字。貼上到一半時全部是文字。
+    fn edit(&mut self, bytes: &[u8], menu: &mut Menu, check: &RuleCheck) -> Option<Chosen> {
+        if !self.editor.as_ref()?.pasting() {
+            match classify(bytes) {
+                Press::Enter => return self.choose(self.cursor, menu, check),
+                Press::Move(by) => {
+                    self.move_by(by, menu);
+                    return None;
                 }
+                _ => {}
             }
-            self.editing = None;
-            return Ok(Some(AskResult::Chosen { item, text }));
         }
-        // 附加說明：空字串或只有空白等於沒有附加。
-        self.editing = None;
-        Ok(Some(AskResult::Chosen { item, text }))
+        if let Some(Input::Amend(text) | Input::Rule { text, .. }) = menu.inputs.get_mut(self.cursor) {
+            self.editor.as_mut()?.feed(text, bytes);
+        }
+        menu.notice = None;
+        None
     }
 
-    /// 處理草稿（尚未開始編輯時的貼上與多字送達）。
+    fn move_by(&mut self, by: isize, menu: &mut Menu) {
+        self.editor = None;
+        menu.notice = None;
+        self.cursor = (self.cursor as isize + by).rem_euclid(menu.options.len() as isize) as usize;
+    }
+
+    /// 選定第 `item` 項。規則無效時不選定：游標移到該項，顯示原因，繼續輸入。
+    fn choose(&mut self, item: usize, menu: &mut Menu, check: &RuleCheck) -> Option<Chosen> {
+        let (text, is_rule) = match menu.inputs.get(item) {
+            Some(Input::Amend(text)) => (text.clone(), false),
+            Some(Input::Rule { text, .. }) => (text.clone(), true),
+            _ => (String::new(), false),
+        };
+        let text = Some(text).filter(|text| !text.trim().is_empty());
+        if let Some(Err(reason)) = text.as_deref().filter(|_| is_rule).map(check) {
+            menu.notice = Some(reason);
+            self.cursor = item;
+            self.editor = Some(Editor::new(true));
+            return None;
+        }
+        Some(Chosen { item, text })
+    }
+
     fn draft(&mut self, host: &Host, bytes: &[u8]) {
         // Ctrl+D 只在輸入列為空時有意義。
         let bytes: Vec<u8> = bytes.iter().copied().filter(|&b| b != CTRL_D).collect();
@@ -306,6 +236,20 @@ impl Asking {
         if before && !self.drafting {
             self.cleared = Some(Instant::now());
         }
+    }
+}
+
+/// 單獨送達的 `bytes` 是否開始輸入該項目；第二個值表示這個按鍵本身也是文字（規則的第一個字或退格）。
+fn start_editing(input: Option<&Input>, bytes: &[u8]) -> Option<(Editor, bool)> {
+    match input? {
+        Input::Amend(_) if bytes == b"\t" => Some((Editor::new(false), false)),
+        Input::Rule { .. } => {
+            let mut chars = std::str::from_utf8(bytes).ok()?.chars();
+            let key = chars.next()?;
+            let typed = chars.next().is_none() && (!key.is_control() || matches!(key, '\u{7f}' | '\u{8}'));
+            typed.then(|| (Editor::new(true), true))
+        }
+        _ => None,
     }
 }
 
@@ -324,7 +268,7 @@ enum Press {
     Eof,
     /// 沒有作用的單一按鍵。
     Nothing,
-    /// 不是單獨的按鍵：進草稿（或進編輯欄位）。
+    /// 不是單獨的按鍵：進草稿。
     Draft,
 }
 
@@ -343,17 +287,6 @@ fn classify(bytes: &[u8]) -> Press {
             Ok(text) if text.chars().count() <= 1 => Press::Nothing,
             _ => Press::Draft,
         },
-    }
-}
-
-/// 單一可見字元或退格（開始規則編輯的條件）。
-fn is_single_visible_or_backspace(bytes: &[u8]) -> bool {
-    match std::str::from_utf8(bytes) {
-        Ok(text) => {
-            let chs: Vec<char> = text.chars().collect();
-            chs.len() == 1 && (chs[0] as u32) >= 0x20
-        }
-        _ => false,
     }
 }
 

@@ -1,67 +1,48 @@
 use super::*;
 
-fn fed(bytes: &[u8]) -> String {
-    let mut f = Field::new(false);
-    f.feed(bytes);
-    f.text().to_string()
+/// 依序送達 `chunks` 之後的文字。
+fn typed(single_line: bool, chunks: &[&[u8]]) -> String {
+    let (mut editor, mut text) = (Editor::new(single_line), String::new());
+    for chunk in chunks {
+        editor.feed(&mut text, chunk);
+    }
+    text
 }
 
-/// 一般可列印字元附在結尾。
 #[test]
-fn visible_chars_appended_at_end() {
-    assert_eq!(fed(b"abc"), "abc");
-    assert_eq!(fed(b"a"), "a");
+fn text_and_backspace() {
+    assert_eq!(typed(false, &[b"more thing"]), "more thing");
+    assert_eq!(typed(false, &["中文".as_bytes(), b"\x7f"]), "中");
+    assert_eq!(typed(false, &[b"ab\x08", b"\x7f\x7f\x7f"]), "", "空的時候退格不作用");
+    assert_eq!(typed(false, &[b"a\x00b\x04\tc"]), "abc", "控制字元不收");
 }
 
-/// 退格刪除一個字（中文一次刪一個字）。
 #[test]
-fn backspace_deletes_one_char() {
-    assert_eq!(fed(b"abc\x7f\x7f"), "a");
-    assert_eq!(fed(b"\xe4\xb8\xad\xe6\x96\x87\x7f"), "中"); // 「中文」退格一次刪「文」
-    assert_eq!(fed(b"\x7f"), ""); // 空時退格不致命
+fn characters_split_between_reads() {
+    let bytes = "中".as_bytes();
+    assert_eq!(typed(false, &[&bytes[..1], &bytes[1..2], &bytes[2..], b"x"]), "中x");
+    assert_eq!(typed(false, &[&bytes[..2], b"x", b"\xff", b"y"]), "xy", "殘缺的字元捨棄，後面照常");
 }
 
-/// 控制字元不收（退格與換行除外）。
 #[test]
-fn control_chars_ignored() {
-    assert_eq!(fed(b"a\x00b\x01c"), "abc");
+fn newlines_only_in_descriptions() {
+    assert_eq!(typed(false, &[b"\x1b[200~a\r\nb\rc\nd\x1b[201~"]), "a\nb\nc\nd");
+    assert_eq!(typed(true, &[b"\x1b[200~a\r\nb\x1b[201~"]), "ab");
 }
 
-/// 說明欄位保留貼上的換行。
+/// 貼上標記、方向鍵與功能鍵都不進文字，分開送達也一樣。
 #[test]
-fn amend_keeps_newlines() {
-    let mut f = Field::new(false);
-    f.feed(b"line1\r\nline2");
-    assert_eq!(f.text(), "line1\nline2");
+fn control_sequences_are_dropped() {
+    assert_eq!(typed(false, &[b"a\x1b[200~b\tc\x1b[201~d"]), "ab cd");
+    assert_eq!(typed(false, &[b"a\x1b[C\x1bOP\x1b[1;5A\x1bxb"]), "ab");
+    assert_eq!(typed(false, &[b"\x1b[20", b"0~x\x1b[2", b"01~y"]), "xy");
 }
 
-/// 規則欄位不收換行。
 #[test]
-fn rule_drops_newlines() {
-    let mut f = Field::new(true);
-    f.feed(b"echo x\necho y");
-    assert_eq!(f.text(), "echo xecho y");
-}
-
-/// 未收完的 UTF-8 緩衝：分多次送達中文。
-#[test]
-fn split_utf8_assembled() {
-    let mut f = Field::new(false);
-    f.feed(b"\xe4"); // 不完整
-    assert_eq!(f.text(), "");
-    f.feed(b"\xb8\x83"); // 完成「中」
-    assert_eq!(f.text(), "中");
-}
-
-/// 貼上標記內的內容進欄位，標記本身不進。
-#[test]
-fn bracketed_paste_content() {
-    assert_eq!(fed(b"\x1b[200~hello\x1b[201~"), "hello");
-    assert_eq!(fed(b"a\x1b[200~b c\x1b[201~d"), "a b cd");
-}
-
-/// 一次送達多個字元全部進欄位。
-#[test]
-fn multi_char_at_once() {
-    assert_eq!(fed(b"more thing"), "more thing");
+fn pasting_lasts_until_the_end_marker() {
+    let (mut editor, mut text) = (Editor::new(false), String::new());
+    editor.feed(&mut text, b"\x1b[200~a");
+    assert!(editor.pasting());
+    editor.feed(&mut text, b"\x1b[201~");
+    assert!(!editor.pasting());
 }

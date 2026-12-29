@@ -6,40 +6,38 @@ use super::{active, bar, layout, resize, term, BUSY};
 use crate::dialogue::paint;
 use crate::input_queue;
 use console::{measure_text_width, truncate_str};
-use oh_my_moda_ui::stdin_gate::menu::{Host, Menu, Shown};
+use oh_my_moda_ui::stdin_gate::menu::{Host, Input, Menu, Shown};
 use oh_my_moda_ui::theme::{Color, ColorDepth};
 use std::sync::atomic::Ordering;
 
-/// 按鍵提示：一般、編輯中、草稿。
-const HINT: &str = " tab to amend · esc to cancel";
-const HINT_EDITING: &str = " enter to submit · esc to cancel";
-const HINT_DRAFTING: &str = " Send or clear your message to answer";
-/// 附加說明與規則前的分隔符。
-const AMEND_SEP: &str = " › ";
-/// 問題的續列；縮排比問題深，看得出是同一句。
-const QUESTION_INDENT: &str = "   ";
-
-/// 選單畫面狀態。
-#[derive(Debug, Clone)]
+/// 問題、選項與按鍵提示。
+#[derive(Debug, Default, Clone)]
 pub(super) struct View {
     pub menu: Menu,
     pub shown: Shown,
 }
 
+const HINT: &str = " tab to amend · esc to cancel";
+const HINT_EDITING: &str = " enter to submit · esc to cancel";
+const HINT_DRAFTING: &str = " Send or clear your message to answer";
+/// 問題的續列；縮排比問題深，看得出是同一句。
+const QUESTION_INDENT: &str = "   ";
+
 impl View {
     /// 最多 `max` 列（至少 3）。放不下時先縮短問題，再以 `↑ N more lines` 代替看不到的選項；
-    /// 問題、游標所在的選項與按鍵提示一定保留。
+    /// 問題、游標所在的選項與按鍵提示一定保留；規則無效的原因在放得下時才顯示。
     pub fn rows(&self, width: usize, max: usize, depth: ColorDepth) -> Vec<String> {
         let options = &self.menu.options;
         let room = max.saturating_sub(1).max(2); // 按鍵提示一列
-        let mut out = question(&self.menu.question, width, room.saturating_sub(options.len()).max(1));
+        let notice = self.menu.notice.as_ref().filter(|_| room >= options.len() + 2);
+        let others = options.len() + usize::from(notice.is_some());
+        let mut out = question(&self.menu.question, width, room.saturating_sub(others).max(1));
+        out.extend(notice.map(|reason| fit(&format!(" {}", one_line(reason)), width)));
         out.extend(self.options(width, room - out.len(), depth));
         out.push(match self.shown {
             Shown::Opening => String::new(), // 還不能回答；保留一列，版面不跳動
             Shown::Drafting => paint(Color::Muted, &fit(HINT_DRAFTING, width), depth),
-            Shown::Cursor { editing, .. } => {
-                paint(Color::Muted, &fit(if editing { HINT_EDITING } else { HINT }, width), depth)
-            }
+            Shown::Cursor { editing, .. } => paint(Color::Muted, &fit(if editing { HINT_EDITING } else { HINT }, width), depth),
         });
         out
     }
@@ -63,11 +61,7 @@ impl View {
         }
         for (i, label) in options.iter().enumerate().take(last).skip(first) {
             let selected = self.cursor() == Some(i);
-            let row = if selected {
-                selected_row(label, self.inline_text(), width)
-            } else {
-                format!(" {} {}. {label}", " ", i + 1)
-            };
+            let row = self.option(&format!(" {} {}. ", if selected { "❯" } else { " " }, i + 1), i, label, width);
             out.push(if selected { paint(Color::Accent, &row, depth) } else { row });
         }
         if last < options.len() && out.len() < room {
@@ -76,61 +70,21 @@ impl View {
         out
     }
 
+    /// 一個選項；附加說明接在後面，規則直接在選項文字內。輸入中太長時顯示結尾，看得到正在打的字。
+    fn option(&self, mark: &str, item: usize, label: &str, width: usize) -> String {
+        let editing = self.shown == Shown::Cursor { index: item, editing: true };
+        let (before, text) = match self.menu.inputs.get(item) {
+            Some(Input::Amend(text)) if editing || !text.is_empty() => (format!("{mark}{label} › "), one_line(text)),
+            Some(Input::Rule { prefix, text }) => (format!("{mark}{prefix}"), one_line(text)),
+            _ => return fit(&format!("{mark}{label}"), width),
+        };
+        if editing { fit_end(&before, &text, width) } else { fit(&format!("{before}{text}"), width) }
+    }
+
     /// 完整顯示需要的列數。
     pub fn height(&self, width: usize) -> usize {
-        question(&self.menu.question, width, usize::MAX).len() + self.menu.options.len() + 1
+        question(&self.menu.question, width, usize::MAX).len() + usize::from(self.menu.notice.is_some()) + self.menu.options.len() + 1
     }
-
-    /// 回傳該選項目前應內聯顯示的文字：編輯中的附加說明，或規則項的規則文字。
-    fn inline_text(&self) -> Option<&str> {
-        match self.shown {
-            Shown::Cursor { editing, .. } if editing => self.menu.inline_text.as_deref(),
-            Shown::Cursor { index, .. } => self
-                .menu
-                .rule
-                .as_ref()
-                .filter(|(i, _)| *i == index)
-                .map(|(_, t)| t.as_str()),
-            _ => None,
-        }
-    }
-}
-
-/// 游標所在選項：附加說明或規則文字顯示在同一列（` ❯ 1. Yes › 文字`）。
-/// 太長時顯示結尾，前面用 `…`，讓使用者看得到正在打的字。
-fn selected_row(label: &str, inline: Option<&str>, width: usize) -> String {
-    let mut row = format!(" ❯ 1. {label}");
-    if let Some(text) = inline.filter(|t| !t.is_empty()) {
-        row.push_str(AMEND_SEP);
-        row.push_str(text);
-    }
-    truncate_keep_end(&row, width)
-}
-
-/// 顯示結尾：超長時前面用 `…`，不超長則原樣。
-fn truncate_keep_end(text: &str, width: usize) -> String {
-    if measure_text_width(text) <= width {
-        return text.to_string();
-    }
-    if width == 0 {
-        return String::new();
-    }
-    let ellipsis = "…";
-    let mut remaining = width.saturating_sub(measure_text_width(ellipsis));
-    let mut kept: Vec<char> = Vec::new();
-    for ch in text.chars().rev() {
-        let cw = measure_text_width(&ch.to_string());
-        if cw > remaining {
-            break;
-        }
-        remaining -= cw;
-        kept.push(ch);
-    }
-    let mut out = String::from(ellipsis);
-    for ch in kept.into_iter().rev() {
-        out.push(ch);
-    }
-    out
 }
 
 /// 問題在空白處折行，最多 `max` 列；放不下時縮短，仍以 `?` 結尾。
@@ -165,6 +119,32 @@ fn question(text: &str, width: usize, max: usize) -> Vec<String> {
 
 fn fit(text: &str, width: usize) -> String {
     truncate_str(text, width.saturating_sub(1), "…").into_owned()
+}
+
+/// 換行與其他控制字元顯示為空白。
+fn one_line(text: &str) -> String {
+    text.chars().map(|ch| if ch.is_control() { ' ' } else { ch }).collect()
+}
+
+/// `before` 加上 `text`；放不下時 `text` 只留結尾，前面以 `…` 表示，且至少分到一半寬度。
+fn fit_end(before: &str, text: &str, width: usize) -> String {
+    let width = width.saturating_sub(1);
+    let needed = measure_text_width(text);
+    let room = width.saturating_sub(measure_text_width(before)).max(needed.min(width / 2));
+    let before = truncate_str(before, width - room, "…");
+    if needed <= room {
+        return format!("{before}{text}");
+    }
+    let mut start = text.len();
+    let mut used = 1; // `…`
+    for (at, ch) in text.char_indices().rev() {
+        used += measure_text_width(ch.encode_utf8(&mut [0; 4]));
+        if used > room {
+            break;
+        }
+        start = at;
+    }
+    format!("{before}…{}", &text[start..])
 }
 
 /// 由 `stdin_gate::menu` 呼叫的函式。

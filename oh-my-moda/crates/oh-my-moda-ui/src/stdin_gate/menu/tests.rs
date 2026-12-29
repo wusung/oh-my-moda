@@ -37,192 +37,151 @@ fn dummy_host() -> Host {
 }
 
 fn fresh(cursor: usize) -> Asking {
-    Asking { cursor, editing: None, field: field::Field::new(false), drafting: false, cleared: None }
+    Asking { cursor, editor: None, drafting: false, cleared: None }
 }
 
-fn menu_yes_no() -> Menu {
-    Menu { question: "Proceed?".into(), options: vec!["Yes".into(), "No".into()], back_tab: None, amendable: Amendable::YesNo, rule: None, inline_text: None }
+const RULE: usize = 1;
+const NO: usize = 2;
+
+/// `Yes`、規則 `x *`、`No`。
+fn menu() -> Menu {
+    let prefix = "Yes, and don't ask again for: ".to_string();
+    Menu {
+        question: "Proceed?".into(),
+        options: vec!["Yes".into(), format!("{prefix}x *"), "No".into()],
+        inputs: vec![Input::Amend(String::new()), Input::Rule { prefix, text: "x *".into() }, Input::Amend(String::new())],
+        ..Menu::default()
+    }
+}
+
+fn check(rule: &str) -> Result<(), String> {
+    if rule.contains('(') { Err("bad rule".into()) } else { Ok(()) }
+}
+
+/// 逐一送達 `keys`；除了最後一個，都不可以有結果。
+#[track_caller]
+fn press(asking: &mut Asking, menu: &mut Menu, keys: &[&str]) -> Option<Chosen> {
+    let host = dummy_host();
+    let (last, before) = keys.split_last().unwrap();
+    for key in before {
+        assert_eq!(asking.press(&host, key.as_bytes(), menu, &check).unwrap(), None, "{key:?}");
+    }
+    asking.press(&host, last.as_bytes(), menu, &check).unwrap()
+}
+
+/// 由第 `cursor` 項開始，送達 `keys` 的結果。
+#[track_caller]
+fn answer(cursor: usize, keys: &[&str]) -> Option<(usize, Option<String>)> {
+    press(&mut fresh(cursor), &mut menu(), keys).map(|chosen| (chosen.item, chosen.text))
+}
+
+fn chosen(item: usize, text: &str) -> Option<(usize, Option<String>)> {
+    Some((item, Some(text.to_string())))
 }
 
 /// FR-316-10：Shift+Tab 選定第 2 項；沒有對應項時不作用，之後按 `1` 仍選 `Yes`。
 #[test]
 fn back_tab_selects_its_item_only_when_present() {
-    let host = dummy_host();
     assert_eq!(classify(b"\x1b[Z"), Press::BackTab);
-    let mut menu = menu_yes_no();
-    menu.back_tab = Some(1);
-    let mut asking = fresh(0);
-    assert_eq!(asking.press(&host, b"\x1b[Z", &menu, None).unwrap(), Some(AskResult::Chosen { item: 1, text: None }));
-    let mut asking = fresh(0);
-    menu.back_tab = None;
-    assert_eq!(asking.press(&host, b"\x1b[Z", &menu, None).unwrap(), None);
-    assert_eq!(asking.press(&host, b"1", &menu, None).unwrap(), Some(AskResult::Chosen { item: 0, text: None }));
+    let mut with = Menu { back_tab: Some(1), options: vec!["Yes".into(), "Accept".into(), "No".into()], ..Menu::default() };
+    assert_eq!(press(&mut fresh(0), &mut with, &["\x1b[Z"]), Some(Chosen { item: 1, text: None }));
+    assert_eq!(answer(0, &["\x1b[Z", "1"]), Some((0, None)));
 }
 
-/// Tab 在 Yes 開始附加說明，Enter 送出文字。
+/// K4、K5：Tab 開始輸入，Enter 送出；輸入中的數字、`y` 與一次送達的多個字都是文字。
 #[test]
-fn tab_starts_amend_and_enter_submits_text() {
-    let host = dummy_host();
-    let mut menu = menu_yes_no();
-    let mut asking = fresh(0); // 游標在 Yes
-    // Tab 開始編輯（不立即選中）。
-    assert_eq!(asking.press(&host, b"\t", &menu, None).unwrap(), None);
-    assert!(asking.editing.is_some());
-    assert_eq!(asking.field.text(), "");
-    // 輸入文字。
-    assert_eq!(asking.press(&host, b"also z", &menu, None).unwrap(), None);
-    assert_eq!(asking.field.text(), "also z");
-    // Enter 送出。
-    assert_eq!(
-        asking.press(&host, b"\r", &menu, None).unwrap(),
-        Some(AskResult::Chosen { item: 0, text: Some("also z".into()) })
-    );
+fn tab_amends_yes_and_no() {
+    assert_eq!(answer(0, &["\t", "also z", "\r"]), chosen(0, "also z"));
+    assert_eq!(answer(NO, &["\t", "1", "y", " 9 more", "\n"]), chosen(NO, "1y 9 more"));
+    assert_eq!(answer(0, &["\t", "!touch pwn", "\r"]), chosen(0, "!touch pwn"));
 }
 
-/// 說明為空字串等於沒有附加。
 #[test]
-fn empty_amend_is_none() {
-    let host = dummy_host();
-    let mut menu = menu_yes_no();
-    let mut asking = fresh(0);
-    assert_eq!(asking.press(&host, b"\t", &menu, None).unwrap(), None);
-    assert_eq!(asking.press(&host, b"\r", &menu, None).unwrap(), Some(AskResult::Chosen { item: 0, text: None }));
+fn blank_description_is_none() {
+    assert_eq!(answer(0, &["\t", "\r"]), Some((0, None)));
+    assert_eq!(answer(NO, &["\t", "  ", "\r"]), Some((NO, None)));
 }
 
-/// 在 No 開始附加說明。
+/// 只有可附加說明的項目接受 Tab；`Yes` 上的其他字不作用。
 #[test]
-fn amend_on_no_also_works() {
-    let host = dummy_host();
-    let mut menu = menu_yes_no();
-    let mut asking = fresh(1); // 游標在 No
-    assert_eq!(asking.press(&host, b"\t", &menu, None).unwrap(), None);
-    assert_eq!(asking.press(&host, b"use y", &menu, None).unwrap(), None);
-    assert_eq!(
-        asking.press(&host, b"\r", &menu, None).unwrap(),
-        Some(AskResult::Chosen { item: 1, text: Some("use y".into()) })
-    );
+fn tab_does_nothing_elsewhere() {
+    assert_eq!(answer(RULE, &["\t", "\r"]), chosen(RULE, "x *"));
+    assert_eq!(answer(0, &["y", " ", "\r"]), Some((0, None)));
+    let mut plain = Menu { inputs: Vec::new(), ..menu() };
+    assert_eq!(press(&mut fresh(0), &mut plain, &["\t", "1"]), Some(Chosen { item: 0, text: None }));
 }
 
-/// 游標不在 Yes/No 時 Tab 不作用。
+/// K6：在規則項直接打字或退格；`1`、`y` 是文字。對照：游標在 `Yes` 時 `1` 立即選定。
 #[test]
-fn tab_not_amendable_when_not_yes_no() {
-    let host = dummy_host();
-    let mut menu = menu_yes_no();
-    menu.amendable = Amendable::None;
-    let mut asking = fresh(0);
-    assert_eq!(asking.press(&host, b"\t", &menu, None).unwrap(), None);
-    assert!(asking.editing.is_none());
+fn typing_edits_the_rule() {
+    assert_eq!(answer(RULE, &["\x7f", "\x7f", "\r"]), chosen(RULE, "x"));
+    assert_eq!(answer(RULE, &["1", "y", "\r"]), chosen(RULE, "x *1y"));
+    assert_eq!(answer(RULE, &["\r"]), chosen(RULE, "x *"));
+    assert_eq!(answer(0, &["1"]), Some((0, None)));
+    assert_eq!(answer(0, &["2"]), chosen(RULE, "x *"));
 }
 
-/// 規則項：單一可見字元開始修改規則，Enter 送出。
 #[test]
-fn rule_item_single_char_starts_edit() {
-    let host = dummy_host();
-    let mut menu = Menu { question: "Proceed?".into(), options: vec!["Yes".into(), "Yes, and don't ask again for: ./mytool x *".into()], back_tab: None, amendable: Amendable::YesNo, rule: Some((1, "./mytool x *".into())), inline_text: None };
-    let mut asking = fresh(1); // 游標在規則項
-    assert_eq!(asking.press(&host, b"y", &menu, None).unwrap(), None);
-    assert!(asking.editing.is_some());
-    assert_eq!(asking.field.text(), "./mytool x *y"); // 預填初始文字 + 新字元
-    assert_eq!(
-        asking.press(&host, b"\r", &menu, None).unwrap(),
-        Some(AskResult::Chosen { item: 1, text: Some("./mytool x *y".into()) })
-    );
+fn emptied_rule_has_no_text() {
+    assert_eq!(answer(RULE, &["\x7f", "\x7f\x7f", "\r"]), Some((RULE, None)));
 }
 
-/// 規則檢查失敗：留在詢問，不送出。
+/// 檢查失敗時留在詢問並顯示原因，改正後可以送出。
 #[test]
-fn rule_check_invalid_stays() {
-    let host = dummy_host();
-    let mut menu = Menu { question: "Proceed?".into(), options: vec!["Yes".into(), "Yes, and don't ask again for: ./mytool x *".into()], back_tab: None, amendable: Amendable::YesNo, rule: Some((1, "./mytool x *".into())), inline_text: None };
-    let check = |rule: &str| if rule.contains("bad") { Err("語法無效".into()) } else { Ok(()) };
-    let mut asking = fresh(1);
-    assert_eq!(asking.press(&host, b"bad", &menu, Some(&check)).unwrap(), None);
-    assert_eq!(
-        asking.press(&host, b"\r", &menu, Some(&check)).unwrap(),
-        Some(AskResult::RuleInvalid { reason: "語法無效".into() })
-    );
-    // 編輯未離開，文字保留。
-    assert!(asking.editing.is_some());
-    assert_eq!(asking.field.text(), "./mytool x *bad");
+fn invalid_rule_stays_until_fixed() {
+    let (mut asking, mut menu) = (fresh(RULE), menu());
+    assert_eq!(press(&mut asking, &mut menu, &["(", "\r"]), None);
+    assert_eq!(menu.notice.as_deref(), Some("bad rule"));
+    assert_eq!(asking.shown(), Shown::Cursor { index: RULE, editing: true });
+    assert_eq!(press(&mut asking, &mut menu, &["\x7f"]), None);
+    assert_eq!(menu.notice, None);
+    assert_eq!(press(&mut asking, &mut menu, &["\r"]), Some(Chosen { item: RULE, text: Some("x *".into()) }));
 }
 
-/// 規則清空後 Enter 只核准這一次，不存檔（text 為 None）。
+/// 改過的規則以數字鍵選定時也要檢查。
 #[test]
-fn rule_cleared_enter_approves_once() {
-    let host = dummy_host();
-    let mut menu = Menu { question: "Proceed?".into(), options: vec!["Yes".into(), "Yes, and don't ask again for: ./mytool x *".into()], back_tab: None, amendable: Amendable::YesNo, rule: Some((1, "./mytool x *".into())), inline_text: None };
-    let mut asking = fresh(1);
-    assert_eq!(asking.press(&host, b"\t", &menu, None).unwrap(), None); // 編輯開始（預填）
-    assert_eq!(asking.press(&host, b"\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f", &menu, None).unwrap(), None); // 退格清空
-    // 退格多於字元長度後 text 為空。
-    assert_eq!(asking.field.text(), "");
-    assert_eq!(
-        asking.press(&host, b"\r", &menu, None).unwrap(),
-        Some(AskResult::Chosen { item: 1, text: None })
-    );
+fn number_key_checks_the_rule_too() {
+    let (mut asking, mut menu) = (fresh(RULE), menu());
+    assert_eq!(press(&mut asking, &mut menu, &["(", "\x1b[A", "2"]), None);
+    assert_eq!(menu.notice.as_deref(), Some("bad rule"));
+    assert_eq!(asking.shown(), Shown::Cursor { index: RULE, editing: true });
 }
 
-/// 數字在編輯時是文字，不是選項（K6）。
+/// ↑、↓ 離開編輯，各項的文字分開保留；說明要再按 Tab，規則可以繼續打字。
 #[test]
-fn digits_are_text_when_editing_rule() {
-    let host = dummy_host();
-    let mut menu = menu_yes_no();
-    menu.rule = Some((1, "r".into()));
-    let mut asking = fresh(1);
-    assert_eq!(asking.press(&host, b"1", &menu, None).unwrap(), None);
-    assert_eq!(asking.field.text(), "r1");
+fn text_is_kept_per_option() {
+    let (up, down) = ("\x1b[A", "\x1b[B");
+    assert_eq!(answer(0, &["\t", "hi", down, "z", up, "\r"]), chosen(0, "hi"));
+    assert_eq!(answer(0, &["\t", "hi", down, "z", "\r"]), chosen(RULE, "x *z"));
+    assert_eq!(answer(0, &["\t", "hi", down, up, "q", "\t", "!", "\r"]), chosen(0, "hi!"));
+    assert_eq!(answer(RULE, &["a", up, down, "b", "\r"]), chosen(RULE, "x *ab"));
 }
 
-/// 對照：游標在 Yes 時 `1` 立即選定。
+/// 開始編輯前，貼上與一次送達的多個字進草稿（FR-316-19）；開始後都進該項目。
 #[test]
-fn number_selects_when_not_editing() {
-    let host = dummy_host();
-    let mut menu = menu_yes_no();
-    let mut asking = fresh(0);
-    assert_eq!(asking.press(&host, b"1", &menu, None).unwrap(), Some(AskResult::Chosen { item: 0, text: None }));
-    // 選項只有 2 項，`9` 超出不作用。
-    assert_eq!(asking.press(&host, b"9", &menu, None).unwrap(), None);
+fn bursts_do_not_start_editing() {
+    let menu = menu();
+    let starts = |item: usize, keys: &str| start_editing(menu.inputs.get(item), keys.as_bytes()).is_some();
+    for keys in ["1 more thing", "\x1b[200~1\x1b[201~", "ab", "\x7f\x7f", "1\r", "\r", "\t", "\x1b[C", "\x04"] {
+        assert!(!starts(RULE, keys), "{keys:?}");
+    }
+    assert!(starts(RULE, "1") && starts(RULE, "字") && starts(RULE, "\x7f"));
+    assert!(starts(0, "\t") && !starts(0, "\t\t") && !starts(0, "1"));
+    assert_eq!(answer(0, &["\t", "\x1b[200~1\r\n2\x1b[201~", "\r"]), chosen(0, "1\n2"));
 }
 
-/// ↑↓ 離開編輯並移動游標，文字保留，回到該項仍在。
+/// 分段送達的貼上內容：單獨送達的 Enter 仍是內容，不會送出。
 #[test]
-fn move_keeps_edited_text() {
-    let host = dummy_host();
-    let mut menu = menu_yes_no();
-    menu.amendable = Amendable::YesNo;
-    let mut asking = fresh(0);
-    assert_eq!(asking.press(&host, b"\t", &menu, None).unwrap(), None);
-    assert_eq!(asking.press(&host, b"hi", &menu, None).unwrap(), None);
-    assert_eq!(asking.field.text(), "hi");
-    // ↑ 離開編輯，移到 No。
-    assert_eq!(asking.press(&host, b"\x1b[A", &menu, None).unwrap(), None);
-    assert!(asking.editing.is_none());
-    assert_eq!(asking.cursor, 1);
-    assert_eq!(asking.field.text(), "hi"); // 文字保留
-    // 回到 Yes 繼續打字（說明要再按 Tab）。
-    assert_eq!(asking.cursor, 1);
+fn enter_inside_a_paste_is_text() {
+    assert_eq!(answer(0, &["\t", "\x1b[200~a", "\r", "b\x1b[201~", "\r"]), chosen(0, "a\nb"));
 }
 
-/// Ctrl+D 在編輯時沒有作用。
 #[test]
-fn ctrl_d_noop_when_editing() {
+fn ctrl_d_is_ignored_while_editing_and_esc_cancels() {
+    assert_eq!(answer(0, &["\t", "a", "\x04", "\r"]), chosen(0, "a"));
     let host = dummy_host();
-    let mut menu = menu_yes_no();
-    menu.amendable = Amendable::YesNo;
-    let mut asking = fresh(0);
-    assert_eq!(asking.press(&host, b"\t", &menu, None).unwrap(), None);
-    assert_eq!(asking.press(&host, b"\x04", &menu, None).unwrap(), None);
-    assert_eq!(asking.field.text(), "");
-}
-
-/// Esc 中斷整個詢問。
-#[test]
-fn esc_cancels_during_edit() {
-    let host = dummy_host();
-    let mut menu = menu_yes_no();
-    menu.amendable = Amendable::YesNo;
-    let mut asking = fresh(0);
-    assert_eq!(asking.press(&host, b"\t", &menu, None).unwrap(), None);
-    assert_eq!(asking.press(&host, b"hi", &menu, None).unwrap(), None);
-    assert!(asking.press(&host, b"\x1b", &menu, None).is_err());
+    assert!(fresh(0).press(&host, b"\x04", &mut menu(), &check).is_err(), "對照：沒有編輯時 Ctrl+D 結束詢問");
+    let (mut asking, mut menu) = (fresh(0), menu());
+    press(&mut asking, &mut menu, &["\t", "hi"]);
+    assert!(asking.press(&host, b"\x1b", &mut menu, &check).is_err());
 }

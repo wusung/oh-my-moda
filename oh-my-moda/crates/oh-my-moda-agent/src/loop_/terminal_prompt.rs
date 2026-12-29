@@ -19,19 +19,15 @@ pub(super) async fn ask(label: &str, request: &Request<'_>, offers: &Offers) -> 
         let content = dialog.content(label, request, Screen { height, ..Screen::current() });
         let menu = dialog.menu.clone();
         let show = move || crate::loop_helpers::show_question(&content);
-        match tokio::task::spawn_blocking(move || menu::ask_menu(&menu, show, None)).await? {
-            Ok(Some(menu::AskResult::Chosen { item, text: _text })) => {
-                return Ok(match dialog.answer(item) {
+        match tokio::task::spawn_blocking(move || menu::ask_menu(&menu, show, &|_| Ok(()))).await? {
+            Ok(Some(chosen)) => {
+                return Ok(match dialog.answer(chosen.item) {
                     Answer::No => {
                         refuse().await;
                         Answer::No
                     }
                     answer => answer,
                 });
-            }
-            Ok(Some(menu::AskResult::RuleInvalid { .. })) => {
-                // commit 1 不傳 check_rule，不應出現；若出現則視為拒絕。
-                return Ok(Answer::No);
             }
             Ok(None) => {} // 放不下選單：重新以文字詢問，先前的按鍵不沿用
             Err(_) => {
