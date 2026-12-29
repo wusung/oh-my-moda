@@ -1,97 +1,47 @@
-//! Plan mode gate：plan 模式下擋下寫入類工具，唯讀與免權限工具照常執行。
+//! plan 模式的工具判定（D-314，REQ-203 FR-203-01、FR-203-06）。
 //!
-//! 呼叫時機：`process_tool_call` 取得權限閘門（deny）結果之後、任何詢問之前。
-//! 順序：deny → plan → 詢問，避免「問了又不執行」。被 plan 擋下的呼叫不得出現詢問。
-//!
-//! 擋下時回傳 `(msg, is_error = false)`，並由呼叫端寫入 guard 與 `tool_results`。
-//!
-//! 這是步驟 1 的共用檢查：plan mode 下所有需要權限的非唯讀工具一律擋下。
-//! 步驟 2 會細化哪些工具豁免（本會話計畫檔、唯讀 Bash、MCP readOnlyHint 等）。
-
-use std::path::{Path, PathBuf};
-
-use oh_my_moda_config::plans_dir::resolve_plans_dir;
-use oh_my_moda_config::settings::PermissionMode;
-use crate::tool::file_access::FileTarget;
+//! 由權限閘門（`gate_sync`）呼叫：deny 規則 → plan 判定 → 詢問。allow 規則與使用者核准都不能略過。
 
 use super::tool_permission::is_readonly_tool;
+use super::AgenticLoop;
+use crate::tool::file_access::FileTarget;
+use oh_my_moda_config::plans_dir::resolve_plans_dir;
 
-/// plan 模式下是否應擋下此工具。
-///
-/// 回傳 `Some((msg, false))` 表示擋下，`msg` 為工具結果文字，`is_error` 固定 `false`。
-/// 回傳 `None` 表示不擋，交由後續權限流程（詢問/執行/拒絕）。
-pub(super) fn plan_gate(
-    plan_mode: PermissionMode,
-    tool_name: &str,
-    requires_permission: bool,
-    _target: Option<&FileTarget>,
-    _plans_dir: Option<&Path>,
-) -> Option<(String, bool)> {
-    if plan_mode != PermissionMode::Plan {
-        return None;
-    }
-    if is_readonly_tool(tool_name) {
-        return None;
-    }
-    if !requires_permission {
-        return None;
-    }
-    // plan mode 下需要權限的非唯讀工具一律擋下；不彈出詢問。
-    let msg = format!(
-        "tool \"{tool_name}\" not executed: plan mode — present the plan via ExitPlanMode for approval"
-    );
-    Some((msg, false))
-}
-
-/// 以 `plansDirectory` 設定解析的絕對目錄（展開 `~`；失敗則回 None）。
-pub(super) fn plans_dir_from_setting(setting: &str) -> Option<PathBuf> {
-    resolve_plans_dir(setting).ok()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use oh_my_moda_config::settings::PermissionMode;
-
-    #[test]
-    fn plan_gate_blocks_write_in_plan_mode() {
-        let (msg, is_error) = plan_gate(PermissionMode::Plan, "write", true, None, None).unwrap();
-        assert!(!is_error);
-        assert_eq!(
-            msg,
-            "tool \"write\" not executed: plan mode — present the plan via ExitPlanMode for approval"
-        );
+impl AgenticLoop {
+    /// plan 模式下不執行這個工具的原因；`None` 表示照一般權限規則處理。
+    pub(super) fn plan_denial(&self, tool_name: &str, target: Option<&FileTarget>) -> Option<String> {
+        // Bash 與 Agent 照一般權限規則：Bash 可能只是讀取，子代理沿用 plan 模式。
+        if is_readonly_tool(tool_name) || matches!(tool_name, "bash" | "Agent") {
+            return None;
+        }
+        if !self.tools.get(tool_name).is_some_and(|t| t.requires_permission()) {
+            return None;
+        }
+        if let Some(target) = target {
+            let own = self.is_own_plan_file(target);
+            return (!own).then(|| format!("Cannot write to {} while in plan mode.", target.path().display()));
+        }
+        if tool_name.starts_with("mcp__") {
+            return Some(format!("Cannot call {tool_name} while in plan mode."));
+        }
+        Some(format!(
+            "tool \"{tool_name}\" not executed: plan mode — present the plan via ExitPlanMode for approval"
+        ))
     }
 
-    #[test]
-    fn plan_gate_blocks_edit_in_plan_mode() {
-        let (msg, is_error) = plan_gate(PermissionMode::Plan, "edit", true, None, None).unwrap();
-        assert!(!is_error);
-        assert_eq!(
-            msg,
-            "tool \"edit\" not executed: plan mode — present the plan via ExitPlanMode for approval"
-        );
-    }
-
-    #[test]
-    fn plan_gate_allows_readonly_in_plan_mode() {
-        assert!(plan_gate(PermissionMode::Plan, "read", false, None, None).is_none());
-    }
-
-    #[test]
-    fn plan_gate_allows_plan_control_tools() {
-        assert!(plan_gate(PermissionMode::Plan, "enter_plan_mode", false, None, None).is_none());
-        assert!(plan_gate(PermissionMode::Plan, "exit_plan_mode", false, None, None).is_none());
-    }
-
-    #[test]
-    fn plan_gate_allows_non_plan_mode() {
-        assert!(plan_gate(PermissionMode::Manual, "write", true, None, None).is_none());
-        assert!(plan_gate(PermissionMode::Auto, "write", true, None, None).is_none());
-    }
-
-    #[test]
-    fn plan_gate_allows_free_tools_in_plan_mode() {
-        assert!(plan_gate(PermissionMode::Plan, "todowrite", false, None, None).is_none());
+    /// 本會話的計畫檔：計畫目錄下的 `<session_id>-<數字>.md`。符號連結不算；目錄以解析後的路徑比對。
+    pub(super) fn is_own_plan_file(&self, target: &FileTarget) -> bool {
+        let path = target.path();
+        let numbered = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.strip_prefix(self.session_id())?.strip_prefix('-')?.strip_suffix(".md"))
+            .is_some_and(|seq| !seq.is_empty() && seq.bytes().all(|b| b.is_ascii_digit()));
+        if !numbered || path.is_symlink() {
+            return false;
+        }
+        let Ok(dir) = resolve_plans_dir(&self.settings.permissions.plans_directory) else { return false };
+        let parent = path.parent().and_then(|p| p.canonicalize().ok());
+        parent.is_some() && parent == dir.canonicalize().ok()
     }
 }

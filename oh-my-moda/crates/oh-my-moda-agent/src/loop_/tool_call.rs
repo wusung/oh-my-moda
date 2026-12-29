@@ -5,7 +5,6 @@ use std::sync::Arc;
 use super::loop_guard::LoopGuard;
 use super::tool_permission::ToolPermission;
 use super::{auto_gate, merge_args, pre_tool_hook, prompt_answer, tool_error, tool_progress, AgenticLoop};
-use super::plan_gate::{plan_gate, plans_dir_from_setting};
 use crate::tool::{Loss, Tool};
 use crate::tool::file_access::FileTarget;
 use oh_my_moda_config::settings::PermissionPrompts;
@@ -53,20 +52,6 @@ impl AgenticLoop {
         let answer = match self.registered_target_gate(&call.name, &call.args, target.as_ref(), &prepared.hook).await.with_loss(approved.as_ref()) {
             ToolPermission::Deny(msg) => {
                 return Ok(self.refuse(tool_call, &format!("denied: {msg}"), msg, guard, tool_results, show_denial));
-            }
-            // D-314：plan mode 絕不執行寫入工具，allow 規則與使用者核准皆不能略過。
-            // deny 已在上一分支處理；plan 檢查置於任何詢問之前，避免「問了又不執行」。
-            _ if let Some((plan_msg, is_error)) = plan_gate(
-                self.plan_mode.get(),
-                &call.name,
-                self.tools.get(&call.name).is_some_and(|t| t.requires_permission()),
-                target.as_ref(),
-                plans_dir_from_setting(&self.settings.permissions.plans_directory)
-                    .as_deref(),
-            ) => {
-                guard.record(&call.name, &call.args, "planned (not executed, plan mode)");
-                tool_results.push(plan_msg.clone());
-                return Ok((plan_msg, is_error));
             }
             ToolPermission::NeedsPrompt(reason, _) if approved.as_ref().is_some_and(|l| l.always_ask) => self.answer_always_ask(call, arguments, &reason).await?,
             ToolPermission::AutoAsk(asked) => {
