@@ -138,19 +138,20 @@ fn doctor_output_follows_format_rules() {
     assert!(lines[n - 1].ends_with('.'));
 }
 
+/// `doctor` 讀取 `HOME` 的設定；測試預設使用空的暫存 `HOME`，不受執行者的真實設定影響。
 #[test]
 fn doctor_ignores_the_real_home() {
-    // 對照組：不指定 HOME，doctor 用隔離的 tempdir 做 HOME，讀不到真實使用者設定，
-    // 應回報「沒有安裝問題」。
-    let plain = tempfile::tempdir().unwrap();
-    let isolated = doctor(plain.path(), &[]);
-    assert!(isolated.contains("No installation issues found."), "{isolated}");
+    const BROKEN: &str = "settings 檔無法解析";
+    let cwd = tempfile::tempdir().unwrap();
+    let isolated = doctor(cwd.path(), &[]);
+    assert!(!isolated.contains(BROKEN), "{isolated}");
 
-    // 指定 HOME 為含無效 JSON 設定檔的暫存目錄：doctor 應讀到 HOME，設定損壞，
-    // 因此輸出不應含「沒有安裝問題」。
-    let fake_home = tempfile::tempdir().unwrap();
-    std::fs::create_dir_all(fake_home.path().join(".claude")).unwrap();
-    std::fs::write(fake_home.path().join(".claude/settings.json"), "{").unwrap();
-    let text = doctor(plain.path(), &[("HOME", fake_home.path().to_str().unwrap())]);
-    assert!(!text.contains("No installation issues found."), "{text}");
+    // 對照組：指定含無效設定檔的 HOME，警告會列出該檔。
+    let home = tempfile::tempdir().unwrap();
+    let settings = home.path().join(".claude/settings.json");
+    std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
+    std::fs::write(&settings, "{").unwrap();
+    let text = doctor(cwd.path(), &[("HOME", home.path().to_str().unwrap())]);
+    let line = text.lines().find(|l| l.contains(BROKEN)).unwrap_or_else(|| panic!("沒有警告：{text}"));
+    assert!(line.contains(settings.to_str().unwrap()), "{line}");
 }
