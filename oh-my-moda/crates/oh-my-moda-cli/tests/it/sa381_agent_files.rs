@@ -1,7 +1,7 @@
 //! REQ-332 第 1a 段：`.claude/agents/*.md` 代理定義檔（AC-332-01、03、06、07；FR-332-01～04、08～11）。
 //!
 //! 隔離 HOME、本機 scripted stub、假權杖；以 stub 收到的請求判定（子代理請求＝系統提示含代理內文的請求）。
-//! 每個「沒有載入／沒有請求」的斷言都有同目錄的正常代理作對照。
+//! 每個「沒有載入／沒有請求／沒有執行」的斷言都有同目錄的正常代理或對照執行作對照。
 
 use serde_json::{json, Value};
 use std::io::{Read, Write};
@@ -101,6 +101,7 @@ struct Run {
     requests: Vec<Value>,
     stderr: String,
     stdout: String,
+    success: bool,
 }
 
 /// `ommd -p go --output-format stream-json <args>`；HOME 與 settings 隔離，cwd 為 `work`。
@@ -125,6 +126,7 @@ fn run(args: &[&str], home: &Path, work: &Path, settings: &Value, script: Vec<Va
         requests: requests.lock().unwrap().clone(),
         stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
         stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+        success: out.status.success(),
     }
 }
 
@@ -137,7 +139,7 @@ fn sub_count(run: &Run) -> usize {
     run.requests.iter().filter(|r| is_sub(r)).count()
 }
 
-/// 請求的工具名稱（排序）。
+/// 請求的工具名稱（排序）。內建工具以小寫名稱出現（`read`、`write`）。
 fn tool_names(req: &Value) -> Vec<String> {
     let mut names: Vec<String> = req["tools"]
         .as_array()
@@ -145,6 +147,15 @@ fn tool_names(req: &Value) -> Vec<String> {
         .unwrap_or_default();
     names.sort();
     names
+}
+
+/// stream-json 的 `init` 事件中 `agents` 清單（已登記的代理名稱）。
+fn init_agents(stdout: &str) -> Vec<String> {
+    stdout
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .find_map(|v| v["agents"].as_array().map(|a| a.iter().filter_map(|n| n.as_str().map(str::to_string)).collect()))
+        .unwrap_or_default()
 }
 
 /// 主會話請求（非子代理）中工具定義的 `Agent` 描述。
@@ -163,8 +174,8 @@ fn any_request_contains(run: &Run, needle: &str) -> bool {
     run.requests.iter().any(|r| r.to_string().contains(needle))
 }
 
-/// 標準環境：工作目錄（非 repo）與隔離 HOME。
-fn env() -> (TempDir, TempDir) {
+/// 每個測試一組隔離目錄：工作目錄（非 repo）與 HOME。
+fn dirs() -> (TempDir, TempDir) {
     (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap())
 }
 
@@ -181,12 +192,12 @@ fn project_agent(work: &Path, name: &str, extra: &str) {
 /// 清單文字出現在主會話請求的 `Agent` 工具定義中（FR-332-09）。
 #[test]
 fn project_agent_loads_with_listed_tools_and_body_only_in_subagent() {
-    let (home, work) = env();
+    let (home, work) = dirs();
     project_agent(work.path(), "zt", "tools: Read\n");
     let r = run(&[], home.path(), work.path(), &json!({}), vec![agent_call("zt"), text("SUB-OK"), text("end")]);
     assert_eq!(sub_count(&r), 1, "子代理請求應恰好一次；stderr={}", r.stderr);
     let sub = r.requests.iter().find(|q| is_sub(q)).unwrap();
-    assert_eq!(tool_names(sub), vec!["Read".to_string()], "子代理只能有 tools 列出的工具");
+    assert_eq!(tool_names(sub), vec!["read".to_string()], "子代理只能有 tools 列出的工具");
     assert!(
         r.requests.iter().filter(|q| !is_sub(q)).all(|q| !q.to_string().contains(SENTINEL)),
         "內文不得出現在主會話請求"
@@ -195,10 +206,10 @@ fn project_agent_loads_with_listed_tools_and_body_only_in_subagent() {
     assert!(desc.contains("- zt: Zt test agent (Tools: Read)"), "清單文字缺漏：{desc}");
 }
 
-/// 同名代理：專案覆蓋使用者層（FR-332-02）；這裡只驗證使用者層單獨載入（對照）。
+/// 使用者層單獨載入（對照）。
 #[test]
 fn user_agent_loads_from_home() {
-    let (home, work) = env();
+    let (home, work) = dirs();
     write_file(&home.path().join(".claude/agents/zt.md"), &agent_file("zt", "Zt test agent", "tools: Read\n"));
     let r = run(&[], home.path(), work.path(), &json!({}), vec![agent_call("zt"), text("SUB-OK"), text("end")]);
     assert_eq!(sub_count(&r), 1, "stderr={}", r.stderr);
@@ -209,7 +220,7 @@ fn user_agent_loads_from_home() {
 /// B5：設定檔的 `Agent(zt)` deny → 清單不列、呼叫回 B5 文字、沒有子代理請求。
 #[test]
 fn deny_rule_in_settings_refuses_without_subagent_request() {
-    let (home, work) = env();
+    let (home, work) = dirs();
     project_agent(work.path(), "zt", "tools: Read\n");
     let settings = json!({"permissions": {"deny": ["Agent(zt)"]}});
     let r = run(&[], home.path(), work.path(), &settings, vec![agent_call("zt"), text("end")]);
@@ -225,7 +236,7 @@ fn deny_rule_in_settings_refuses_without_subagent_request() {
 /// 同一 deny 規則由 `--disallowed-tools` 提供（REQ-013 合併進設定）。
 #[test]
 fn deny_rule_from_cli_disallowed_tools_refuses_without_subagent_request() {
-    let (home, work) = env();
+    let (home, work) = dirs();
     project_agent(work.path(), "zt", "tools: Read\n");
     let r = run(
         &["--disallowed-tools", "Agent(zt)"],
@@ -241,7 +252,7 @@ fn deny_rule_from_cli_disallowed_tools_refuses_without_subagent_request() {
 /// B3：`tools` 全部無法解析 → 工具錯誤，沒有子代理請求。對照組見 `project_agent_loads_*`。
 #[test]
 fn unresolvable_tools_refuse_without_subagent_request() {
-    let (home, work) = env();
+    let (home, work) = dirs();
     project_agent(work.path(), "zt", "tools: NoSuchTool\n");
     let r = run(&[], home.path(), work.path(), &json!({}), vec![agent_call("zt"), text("end")]);
     assert_eq!(sub_count(&r), 0, "tools 全部無效時不得送子代理請求（空清單＝全部工具）");
@@ -251,7 +262,7 @@ fn unresolvable_tools_refuse_without_subagent_request() {
 /// `tools` 可解析，但被 `disallowedTools` 全部禁掉 → 同樣拒絕。
 #[test]
 fn tools_all_disallowed_refuse_without_subagent_request() {
-    let (home, work) = env();
+    let (home, work) = dirs();
     project_agent(work.path(), "zt", "tools: Read\ndisallowedTools: Read\n");
     let r = run(&[], home.path(), work.path(), &json!({}), vec![agent_call("zt"), text("end")]);
     assert_eq!(sub_count(&r), 0);
@@ -261,7 +272,7 @@ fn tools_all_disallowed_refuse_without_subagent_request() {
 /// B4：名稱不存在 → 工具錯誤，列出可用代理；沒有子代理請求。
 #[test]
 fn unknown_agent_name_is_tool_error_with_no_request() {
-    let (home, work) = env();
+    let (home, work) = dirs();
     project_agent(work.path(), "zt", "tools: Read\n");
     let r = run(&[], home.path(), work.path(), &json!({}), vec![agent_call("nope"), text("end")]);
     assert_eq!(sub_count(&r), 0);
@@ -270,28 +281,32 @@ fn unknown_agent_name_is_tool_error_with_no_request() {
 
 // ---------- AC-332-01、04：停用與來源 ----------
 
-/// `--bare` 不載入代理檔（對照：同一檔案在不加 `--bare` 時可用，見 `project_agent_loads_*`）。
+/// `--bare` 不載入代理檔：`init` 的 agents 清單不含 `zt`；對照：不加旗標時含 `zt`。
 #[test]
 fn bare_does_not_load_agent_files() {
-    let (home, work) = env();
+    let (home, work) = dirs();
     project_agent(work.path(), "zt", "tools: Read\n");
-    let r = run(&["--bare"], home.path(), work.path(), &json!({}), vec![agent_call("zt"), text("end")]);
-    assert_eq!(sub_count(&r), 0, "--bare 不得載入代理檔；stdout={}", r.stdout);
+    let bare = run(&["--bare"], home.path(), work.path(), &json!({}), vec![text("end")]);
+    assert!(!init_agents(&bare.stdout).contains(&"zt".to_string()), "--bare 不得載入：stdout={}", bare.stdout);
+    let plain = run(&[], home.path(), work.path(), &json!({}), vec![text("end")]);
+    assert!(init_agents(&plain.stdout).contains(&"zt".to_string()), "對照：不加 --bare 應載入：stdout={}", plain.stdout);
 }
 
 /// `--safe-mode` 不載入代理檔（同上對照）。
 #[test]
 fn safe_mode_does_not_load_agent_files() {
-    let (home, work) = env();
+    let (home, work) = dirs();
     project_agent(work.path(), "zt", "tools: Read\n");
-    let r = run(&["--safe-mode"], home.path(), work.path(), &json!({}), vec![agent_call("zt"), text("end")]);
-    assert_eq!(sub_count(&r), 0, "--safe-mode 不得載入代理檔");
+    let safe = run(&["--safe-mode"], home.path(), work.path(), &json!({}), vec![text("end")]);
+    assert!(!init_agents(&safe.stdout).contains(&"zt".to_string()), "--safe-mode 不得載入：stdout={}", safe.stdout);
+    let plain = run(&[], home.path(), work.path(), &json!({}), vec![text("end")]);
+    assert!(init_agents(&plain.stdout).contains(&"zt".to_string()), "對照：stdout={}", plain.stdout);
 }
 
 /// `--setting-sources user`：只載入使用者層；專案層的 `pz` 不載入（AC-332-01 A10）。
 #[test]
 fn setting_sources_user_loads_only_user_layer() {
-    let (home, work) = env();
+    let (home, work) = dirs();
     project_agent(work.path(), "pz", "tools: Read\n");
     write_file(&home.path().join(".claude/agents/uz.md"), &agent_file("uz", "User agent", "tools: Read\n"));
     let args = ["--setting-sources", "user"];
@@ -305,7 +320,7 @@ fn setting_sources_user_loads_only_user_layer() {
 /// `--setting-sources project`：只載入專案層；使用者層的 `uz` 不載入（對照：專案層 `pz` 可用）。
 #[test]
 fn setting_sources_project_loads_only_project_layer() {
-    let (home, work) = env();
+    let (home, work) = dirs();
     project_agent(work.path(), "pz", "tools: Read\n");
     write_file(&home.path().join(".claude/agents/uz.md"), &agent_file("uz", "User agent", "tools: Read\n"));
     let args = ["--setting-sources", "project"];
@@ -313,6 +328,7 @@ fn setting_sources_project_loads_only_project_layer() {
     assert_eq!(sub_count(&proj), 1, "專案層應載入；stderr={}", proj.stderr);
     let user = run(&args, home.path(), work.path(), &json!({}), vec![agent_call("uz"), text("end")]);
     assert_eq!(sub_count(&user), 0, "使用者層不得載入");
+    assert!(any_request_contains(&user, "Invalid subagent_type: uz"), "stderr={}", user.stderr);
 }
 
 // ---------- AC-332-03：略過與警告 ----------
@@ -320,47 +336,72 @@ fn setting_sources_project_loads_only_project_layer() {
 /// 壞檔只略過該檔；正常代理照常可用，程式結束碼為 0（AC-332-03）。
 #[test]
 fn broken_file_is_skipped_and_good_agent_still_works() {
-    let (home, work) = env();
+    let (home, work) = dirs();
     project_agent(work.path(), "zt", "tools: Read\n");
     write_file(&work.path().join(".claude/agents/bad.md"), "---\nname: bad\n---\nno description\n");
     write_file(&work.path().join(".claude/agents/yaml.md"), "---\nname: [oops\n---\nx\n");
     let r = run(&[], home.path(), work.path(), &json!({}), vec![agent_call("zt"), text("SUB-OK"), text("end")]);
+    assert!(r.success, "壞檔不得使程式失敗；stderr={}", r.stderr);
     assert_eq!(sub_count(&r), 1, "壞檔不得影響正常代理；stderr={}", r.stderr);
     assert!(!agent_tool_description(&r).contains("- bad:"));
 }
 
-// ---------- FR-332-07：1a 未支援欄位的警告 ----------
+// ---------- FR-332-07：1a 未支援欄位 ----------
 
-/// `permissionMode` 不套用：警告指出檔案與「尚未支援」，且 `Write` 在子代理中不得獲得額外放寬
-/// （子代理的 `Write` 在預設主會話下不會真的寫入檔案）。
+/// `permissionMode` 不套用：警告指出檔案與「尚未支援」；子代理以主會話的預設模式執行，`write` 不會寫入。
+/// 對照：同一腳本、同一代理檔，主會話加 `--permission-mode bypassPermissions` 時 `out.txt` 會建立，
+/// 證明寫入路徑本身可用，前者的不寫入來自主會話模式而非工具不可用。
 #[test]
 fn permission_mode_is_not_applied_and_warned() {
-    let (home, work) = env();
-    project_agent(work.path(), "zt", "tools: Write\npermissionMode: bypassPermissions\n");
-    let script = vec![
-        agent_call("zt"),
-        tool_use("Write", json!({"file_path": work.path().join("out.txt").display().to_string(), "content": "x"})),
-        text("sub-end"),
-        text("end"),
-    ];
-    let r = run(&[], home.path(), work.path(), &json!({}), script);
-    assert!(r.stderr.contains("permissionMode（尚未支援"), "應警告：stderr={}", r.stderr);
-    assert!(sub_count(&r) >= 1, "子代理應執行");
+    let agent = "tools: write\npermissionMode: bypassPermissions\n";
+    let script = || {
+        vec![
+            agent_call("zt"),
+            tool_use("write", json!({"path": "out.txt", "content": "x"})),
+            text("sub-end"),
+            text("end"),
+        ]
+    };
+
+    let (home, work) = dirs();
+    project_agent(work.path(), "zt", agent);
+    let plain = run(&[], home.path(), work.path(), &json!({}), script());
+    assert!(plain.stderr.contains("permissionMode（尚未支援"), "應警告：stderr={}", plain.stderr);
+    let sub = plain.requests.iter().find(|q| is_sub(q)).expect("子代理應執行");
+    assert_eq!(tool_names(sub), vec!["write".to_string()]);
     assert!(!work.path().join("out.txt").exists(), "1a 不得以代理檔放寬權限");
+
+    let (home2, work2) = dirs();
+    project_agent(work2.path(), "zt", agent);
+    let bypass = run(&["--permission-mode", "bypassPermissions"], home2.path(), work2.path(), &json!({}), script());
+    assert!(work2.path().join("out.txt").exists(), "對照：bypassPermissions 主會話應能寫入；stderr={}", bypass.stderr);
 }
 
-/// `hooks` 警告寫明不會執行；代理仍可委派（AC-332-10 在 1a 的形式）。
+/// `hooks` 不執行：代理檔內的 PreToolUse 不會因子代理的 `read` 呼叫而觸發（標記檔不存在），警告寫明「不會執行」。
+/// 對照：同一段 hooks 放在 settings.json 時，子代理的 `read` 會觸發並建立標記檔。
 #[test]
-fn hooks_warning_says_not_run_and_agent_still_delegates() {
-    let (home, work) = env();
-    let marker = work.path().join("hook-ran");
-    project_agent(
-        work.path(),
-        "zt",
-        &format!("tools: Read\nhooks:\n  PreToolUse:\n    - command: touch {}\n", marker.display()),
-    );
-    let r = run(&[], home.path(), work.path(), &json!({}), vec![agent_call("zt"), text("SUB-OK"), text("end")]);
-    assert!(r.stderr.contains("hooks（不會執行）"), "stderr={}", r.stderr);
-    assert_eq!(sub_count(&r), 1);
-    assert!(!marker.exists(), "hooks 不得執行");
+fn agent_file_hooks_do_not_run_and_settings_hooks_do() {
+    let hooks_for = |marker: &Path| {
+        json!({"PreToolUse": [{"matcher": "read", "hooks": [{"type": "command", "command": format!("touch {}", marker.display())}]}]})
+    };
+    let script = || vec![agent_call("zt"), tool_use("read", json!({"path": "input.txt"})), text("sub-end"), text("end")];
+
+    let (home, work) = dirs();
+    std::fs::write(work.path().join("input.txt"), "hello").unwrap();
+    let marker = work.path().join("agent-hook-ran");
+    let agent_hooks = format!("tools: read\nhooks:\n  PreToolUse:\n    - matcher: read\n      hooks:\n        - type: command\n          command: touch {}\n", marker.display());
+    project_agent(work.path(), "zt", &agent_hooks);
+    let r = run(&[], home.path(), work.path(), &json!({}), script());
+    assert!(r.stderr.contains("hooks（不會執行）"), "應警告：stderr={}", r.stderr);
+    assert!(sub_count(&r) >= 1, "代理仍應可委派");
+    assert!(!marker.exists(), "代理檔的 hooks 不得執行");
+
+    let (home2, work2) = dirs();
+    std::fs::write(work2.path().join("input.txt"), "hello").unwrap();
+    let marker2 = work2.path().join("settings-hook-ran");
+    project_agent(work2.path(), "zt", "tools: read\n");
+    let settings = json!({"hooks": hooks_for(&marker2)});
+    let control = run(&[], home2.path(), work2.path(), &settings, script());
+    assert!(control.success, "stderr={}", control.stderr);
+    assert!(marker2.exists(), "對照：settings.json 的 hooks 應在子代理的 read 時執行");
 }

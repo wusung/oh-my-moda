@@ -44,3 +44,6 @@ fn tools_text(t: &AgentType) -> String {
         None => "All tools".to_string(),
     }
 }
+
+#[cfg(test)]
+mod tests;
