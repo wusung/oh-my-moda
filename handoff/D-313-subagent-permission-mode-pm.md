@@ -25,3 +25,10 @@
 3. 請 sa 核對 Claude Code 的行為：子代理是否沿用父會話當下的模式，以及 agent 定義的 `permissionMode` 如何覆寫。
 
 ## Reply
+
+### lead 補充（2026-12-29）：缺陷已重現
+
+GitHub 測試 run 52421740125：以 bypassPermissions 啟動，會話中以 `/permission-mode` 切換。切到 plan 後，子代理仍寫入檔案；切到 manual 後，子代理寫檔沒有詢問。不切換的對照組通過。
+
+- Task 2 不需要 qa 另外重現。ommd 尚未支援 Shift+Tab 切換模式（AC-203-07），驗收時用 `/permission-mode`。
+- Task 3（sa 核對 Claude Code 行為）仍需要，不擋修正。
