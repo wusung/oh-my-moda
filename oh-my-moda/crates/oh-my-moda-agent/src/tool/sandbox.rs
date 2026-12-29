@@ -246,6 +246,15 @@ fn refusal(settings: &SandboxSettings, availability: &Availability) -> Option<St
     Some(format!("sandbox.failIfUnavailable 為 true，而沙箱無法完整啟用，拒絕執行 Bash 命令：{problem}"))
 }
 
+/// `failIfUnavailable: true` 而沙箱不完整時，`--remote-control` 在啟動時就拒絕（D-229）。
+pub fn startup_refusal(settings: &SandboxSettings) -> Option<String> {
+    if !(settings.enabled && settings.fail_if_unavailable) {
+        return None;
+    }
+    let problem = availability::get().problem()?;
+    Some(format!("sandbox.failIfUnavailable 為 true，而沙箱無法完整啟用，拒絕啟動：{problem}"))
+}
+
 /// 執行前就能判定的拒絕原因：`failIfUnavailable` 且沙箱不完整（FR-073-05、11）。
 /// 網路限制不在這裡判斷：由 proxy 在連線時依 [`net::rules`] 判斷（SA-336，裁決 7）。檔案存取由作業系統限制。
 pub fn bash_deny_reason(settings: &SandboxSettings) -> Option<String> {

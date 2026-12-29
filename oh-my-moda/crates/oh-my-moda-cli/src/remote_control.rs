@@ -135,7 +135,9 @@ async fn handle_connection(
     // --- Authenticated: agent interaction loop ---
     // Load settings and create agent for this connection
     let report = oh_my_moda_config::settings::Settings::load_with_report(false);
-    for line in [report.warning_lines_once(), project_allow::ignored_lines_once(), startup_warnings()].concat() {
+    let mut warnings = [report.warning_lines_once(), project_allow::ignored_lines_once(), startup_warnings()].concat();
+    warnings.extend(crate::setup::sandbox_notice::once(report.settings.sandbox.enabled)); // D-229：啟動後才啟用沙箱
+    for line in warnings {
         eprintln!("{line}");
     }
     serve_session(reader, writer, Arc::new(report.settings)).await
