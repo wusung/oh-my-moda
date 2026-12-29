@@ -39,3 +39,5 @@
 - `protected.rs` 決策函式上方註解寫「Plan 與 BypassPermissions 皆詢問（互動可核准）」，但 BypassPermissions 對 ProtectedWrite 實際回 None（不詢問，放行），註解與代碼不完全一致。屬文件小錯，不影響行為，不列為 FAIL。
 - `d235_worktree_state.rs` 的改動是因 D-136 行為變更而改既有測試（直接刪除目前目錄會被擋，改由腳本刪除），屬預期的伴隨更新。
 - CI 結果：PR 說明聲明全部通過（config permission 444、agent protected_paths 4、cli d136_ 6、d135_ 10、d314_ 12、d133_ 11，0 failed）。本 tab 權限僅為只讀，未獨立跑 CI；如 CI 結果與此不符，以 CI 為準。
+
+**沿用判定：** 舊 head 6e69a89a2279ad8498015e1e33fbd854d342731d 的 PASS 沿用於新 head bd123adcde8ea0f08c286d245da43ad6ff0a026a（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。

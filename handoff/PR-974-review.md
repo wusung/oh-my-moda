@@ -28,3 +28,5 @@
 - REQ-310 條文已 Grep 驗證存在於 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-310-compact.md：FR-310-08／08a／10／16／23／27、AC-310-06／07／25 與實作對應（超限重送一次、其他 400 不觸發、`/goal` 共用 is_overflow_text 判為 Unrecoverable 不重試、自動壓縮關閉訊息、尾端保留、紀錄 preserved 欄位、重送仍超限訊息與結束碼 1）。
 - CI：SA-347-merge-platform.md 註記全部 GitHub QUICK PASS（overflow_retry 2、sa347_ 53、history 61、goal 26 等）；依步驟 17，未以「測試可能失敗」作 FAIL 理由。
 - 既知邊界（非本 PR 缺陷，不列 FAIL）：crates/oh-my-moda-model/src/error.rs `from_response` 僅保留錯誤前 200 字，REQ-310 已列為根因缺口；本 PR 透過共用 `is_overflow_text` 使 `/goal` 與超限重送對完整本文判斷，截斷根因本身不在本批次修改範圍。
+
+**沿用判定：** 舊 head 3322be4cdee1e4c73c51a5a424bf942f229f9d1d 的 PASS 沿用於新 head eaba13f86bba42c3c6b44792305483567e5d4467（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。
