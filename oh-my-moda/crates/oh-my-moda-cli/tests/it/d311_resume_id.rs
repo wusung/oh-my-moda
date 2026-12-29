@@ -19,7 +19,7 @@ fn resume_by_id_switches_session() {
     pty.turn("second-msg");
 
     pty.command(&format!("/resume {OLD_ID}"), "(loaded)");
-    assert_eq!(env.status()["session_id"], OLD_ID);
+    pty.wait_until("狀態列的會話", || env.status()["session_id"] == OLD_ID);
     pty.turn("third-msg");
     let request = env.last_request();
     assert!(request.contains("first-msg") && !request.contains("second-msg"), "{request}");
@@ -39,7 +39,7 @@ fn resume_by_id_uppercase_same_result() {
 
     let upper = OLD_ID.to_uppercase();
     pty.command(&format!("/resume {upper}"), "(loaded)");
-    assert_eq!(env.status()["session_id"], OLD_ID);
+    pty.wait_until("狀態列的會話", || env.status()["session_id"] == OLD_ID);
     pty.turn("third-msg");
     let request = env.last_request();
     assert!(request.contains("first-msg") && !request.contains("second-msg"), "{request}");
@@ -56,7 +56,7 @@ fn resume_nonexistent_uuid_keeps_current_session() {
     let nonexistent = "00000000-0000-4000-8000-000000000999";
     let out = pty.command(&format!("/resume {nonexistent}"), &format!("找不到會話: {nonexistent}"));
     assert!(!out.contains("Unknown command"), "{out}");
-    assert_eq!(env.status()["session_id"], OLD_ID);
+    pty.wait_until("狀態列的會話", || env.status()["session_id"] == OLD_ID);
     assert_eq!(env.read(&format!("{nonexistent}.json")), "");
 }
 
@@ -74,7 +74,7 @@ fn resume_name_is_uuid_string_switches_by_name() {
     pty.turn("second-msg");
 
     pty.command(&format!("/resume {name_as_uuid}"), "(loaded)");
-    assert_eq!(env.status()["session_id"], OLD_ID);
+    pty.wait_until("狀態列的會話", || env.status()["session_id"] == OLD_ID);
     pty.turn("third-msg");
     let request = env.last_request();
     assert!(request.contains("first-msg") && !request.contains("second-msg"), "{request}");
@@ -95,10 +95,10 @@ fn resume_duplicate_name_lists_ids_and_does_not_switch() {
     let out = pty2.command("/resume same", "多個會話名為");
     assert!(out.contains(OLD_ID), "{out}");
     assert!(out.contains(id2), "{out}");
-    assert_eq!(env.status()["session_id"], id2);
+    pty2.wait_until("狀態列的會話", || env.status()["session_id"] == id2);
 
     pty2.command(&format!("/resume {OLD_ID}"), "(loaded)");
-    assert_eq!(env.status()["session_id"], OLD_ID);
+    pty2.wait_until("狀態列的會話", || env.status()["session_id"] == OLD_ID);
 }
 
 /// AC-6：以 id 切換一次，會話記錄的 runs 只加 1（與以名稱切換相同）。

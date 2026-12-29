@@ -225,7 +225,6 @@ fn decisions_by_mode() {
         ("bash", json!({"command": "rm -rf \"$X\"/*"}), "$…/*"),
     ];
     let allow = RuleDecision::Allow("r".into());
-    let plan = Decision::Prompt { reason: "Plan mode: write operations require approval before execution".into() };
     for (tool, args, path) in &calls {
         let class = classify_tool(tool, args, &cwd, Some(&home), true);
         assert!(matches!(class, ToolClass::Guarded { .. }), "{args}");
@@ -236,19 +235,70 @@ fn decisions_by_mode() {
                 assert!(matches!(run(mode, false, &class, rule, true), Decision::Deny { .. }), "fail-closed {mode:?} {args}");
             }
             assert!(matches!(run(DontAsk, true, &class, rule, false), Decision::Deny { reason } if reason.contains(path)), "{args}");
+            // Auto：D-133 由 auto_scope::decision 處理；關鍵路徑刪除詢問，其餘送分類器。
             let auto = run(Auto, true, &class, rule, false);
             match &class {
                 ToolClass::Guarded { hit: Hit::CriticalRemoval(_), .. } => assert!(matches!(auto, Decision::Prompt { .. }), "{args}"),
                 _ => assert_eq!(auto, Decision::Classifier, "{args}"),
             }
-            assert_eq!(run(BypassPermissions, true, &class, rule, false), Decision::Allow, "{args}");
+            // BypassPermissions：寫入受保護路徑放行，刪除關鍵路徑詢問（AC-153-13）。
+            if matches!(
+                class,
+                ToolClass::Guarded { hit: Hit::ProtectedWrite(_), .. }
+            ) {
+                assert_eq!(run(BypassPermissions, true, &class, rule, false), Decision::Allow, "{args}");
+            } else {
+                assert!(matches!(run(BypassPermissions, true, &class, rule, false), Decision::Prompt { .. }), "{args}");
+            }
         }
-        assert_eq!(run(Plan, true, &class, &RuleDecision::Unmatched, false), plan, "{args}");
-        assert_eq!(run(Plan, true, &class, &allow, false), Decision::Allow, "{args}");
+        // plan：寫入受保護路徑與刪除關鍵路徑皆詢問（AC-153-13）
+        assert!(matches!(run(Plan, true, &class, &RuleDecision::Unmatched, false), Decision::Prompt { .. }), "{args}");
+        assert!(matches!(run(Plan, true, &class, &allow, false), Decision::Prompt { .. }), "{args}");
         for mode in [Manual, AcceptEdits, Plan, Auto, BypassPermissions, DontAsk] {
             assert!(matches!(run(mode, true, &class, &RuleDecision::Deny("d".into()), false), Decision::Deny { reason } if reason.contains("deny")));
         }
         assert!(matches!(run(Manual, true, &class, &RuleDecision::Ask("a".into()), false), Decision::Prompt { reason } if reason.contains("ask")));
+    }
+}
+
+/// AC-153-13（D-136）：plan 與 bypassPermissions 的受保護路徑與關鍵路徑判定。
+/// 允許規則不得核准受保護路徑或關鍵路徑刪除。
+#[test]
+fn ac153_13_plan_and_bypass_permissions_protected_paths() {
+    use PermissionMode::*;
+    let fx = Fx::new();
+    let (cwd, home) = (fx.at("home/proj"), fx.at("home"));
+    let allow = RuleDecision::Allow("r".into());
+
+    let protected = classify_tool("write", &json!({"path": ".git/hooks/p"}), &cwd, Some(&home), true);
+    let critical = classify_tool("bash", &json!({"command": "rm -rf ./*"}), &cwd, Some(&home), true);
+    assert!(matches!(protected, ToolClass::Guarded { .. }));
+    assert!(matches!(critical, ToolClass::Guarded { .. }));
+
+    for class in [&protected, &critical] {
+        for rule in [&RuleDecision::Unmatched, &allow] {
+            // plan：寫入受保護路徑與刪除關鍵路徑，皆詢問（allow 不能核准）
+            assert!(
+                matches!(run(Plan, true, class, rule, false), Decision::Prompt { .. }),
+                "plan {class:?} rule={rule:?}"
+            );
+            // bypassPermissions：受保護路徑放行，關鍵路徑刪除詢問
+            let got = run(BypassPermissions, true, class, rule, false);
+            if matches!(
+                class,
+                ToolClass::Guarded {
+                    hit: Hit::ProtectedWrite(_),
+                    ..
+                }
+            ) {
+                assert_eq!(got, Decision::Allow, "bypass protected write {rule:?}");
+            } else {
+                assert!(
+                    matches!(got, Decision::Prompt { .. }),
+                    "bypass critical removal {rule:?}"
+                );
+            }
+        }
     }
 }
 

@@ -2,9 +2,9 @@
 **PR:** #980 https://github.com/wusung/oh-my-moda/pull/980
 **分支：** SA-347-swe-20262622
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-347-swe-20262622
-**Head：** c52f48c0c4c659d6be2c4dce3ad8ad70754ce5e7
+**Head：** 70af98b77b221436f636ab17ac9ab98f509da176
 **標題：** 壓縮期間顯示進度、可排隊，按 Esc 還原輸入
-**開立：** task_pr.py 2026-12-29 22:04:34（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-29 23:13:59（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 互動模式壓縮對話時（`/compact` 與自動壓縮）的畫面與中斷行為（REQ-310 FR-310-25、FR-310-26；批次 4）。
@@ -18,3 +18,5 @@
 測試：cli 的 `sa347_` 62 項、`d217_` 13、`d198_` 26、`sa210_` 26、`sa118_` 10，單元測試 `restore_input` 3、`turn_status` 9、`live_turn` 9，全部通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #980 ac0f29f587dba61652d8794d0b7362502244f8cd（pr_merge.py）

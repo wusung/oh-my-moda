@@ -71,3 +71,5 @@ lead 已將 pane 切回原工作階段並恢復 `working`；查核兩者皆無 c
 主 tree 未受扰动；四項 pr/* worktree 改動（quick-test-socat、review-claim-vs-ci、swe-ommd-redo-hold、regress-dedup-ticket）均已 commit 就绪，僅受阻於 pr-open.sh hook（需 coordinator 以 plain `claude` 權限執行，待 lead 向使用者上報後解除）。
 
 **當前狀態（2026-12-29，持續）：** coordinator 端已無可執行動作。等待 lead 向使用者上報後解除 plain `claude` 權限，或在 main session 手動執行 `pr-open.sh` 開 PR。
+
+**結案：** terminal_title 檢查與「還沒開 task PR」判定規則已完成；四個 pr/* worktree 改動已 commit，開 PR 受阻於 pr-open.sh 權限。

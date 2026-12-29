@@ -176,8 +176,18 @@ impl Sandbox {
         let stub = self.serve(replies);
         let mut tui = Tui::spawn(self.ommd(&[&["--interactive"], args].concat()));
         tui.wait_for("❯ ");
+        self.wait_for_mcp();
         tui.send("go\r");
         (tui, stub)
+    }
+
+    /// 互動模式在背景連線（FR-319-18）：等伺服器收到工具清單的請求，第一個回合才有它的工具。
+    fn wait_for_mcp(&self) {
+        let start = Instant::now();
+        while !std::fs::read_to_string(self.path("mcp.log")).unwrap_or_default().contains("\"tools/list\"") {
+            assert!(start.elapsed() < STEP, "MCP 伺服器沒有啟動");
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 
     /// MCP server 收到的 `tools/call` 參數。

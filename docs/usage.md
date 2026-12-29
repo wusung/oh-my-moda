@@ -185,7 +185,7 @@ ommd --cloud https://claude.ai/code/3f2b...-uuid -p "繼續"   # 以 URL 附加
 - 帶 positional prompt 時，prompt 經協議送給伺服器；加 `-p`／`--print` 則印出完整回覆後結束。多行 prompt 會逐行送出，每行各得到一則回覆。
 - 不加 `-p` 進入互動模式，每輸入一行就送給伺服器；伺服器斷線時在 stderr 提示後正常結束。
 - v0.12.0 起（尚未出版）：`-p` 收到錯誤回覆，或回覆完成前斷線時，以結束碼 1 結束。
-- v0.12.0 起（尚未出版）：遠端會話沒有任何工具。斜線指令只能使用 `/help`、`/context`、`/mcp`、`/debug`、`/skill-doctor`、`/clear`（`/new`、`/reset`）與 `/exit`（`/quit`）；`/run`、`/skill`、`/config` 等其他指令會被拒絕，請在本機的 `ommd` 執行。
+- v0.12.0 起（尚未出版）：遠端會話沒有任何工具。斜線指令只能使用 `/help`、`/mcp`、`/debug`、`/skill-doctor`、`/clear`（`/new`、`/reset`）與 `/exit`（`/quit`）；`/run`、`/skill`、`/config` 等其他指令會被拒絕，請在本機的 `ommd` 執行。`/context` 也會被拒絕，因為它會讀取主機上的會話紀錄（D-281）。
 - 伺服器與用戶端請使用相同版本：v0.12.0 起，每則回覆的最後一行是結束標示（單獨一個 `0x04` 字元，錯誤時為 `0x04` 加 `error`）。自行以 socket 連線的程式要讀到這一行才算回覆結束；內容行若以 `0x04` 開頭，會多加一個 `0x04`。
 
 ```bash
@@ -2810,9 +2810,10 @@ ommd install 2.1.352  # 安裝指定版本號
 - 失敗（請求錯誤、空回覆、只有工具呼叫、超過長度且無法再縮減）時對話與會話紀錄不變。`-p` 的錯誤印在 stdout，結束碼仍為 0。
 - 沒有對話時顯示 `Error: No messages to compact`，不送請求。
 - `-p` 輸出：text 成功時為一個空行；`json` 的 `result` 為空字串；`stream-json` 依序輸出 `status: "compacting"`、`compact_result`、`compact_boundary`、摘要訊息與 `result`。
-- 互動模式中按 Esc 或 Ctrl+C 可中止摘要請求；對話與會話紀錄不變，原輸入可繼續使用。
+- **進度與排隊（互動模式）**：壓縮期間顯示 `Compacting conversation…` 與經過時間。期間可以繼續輸入，按 Enter 的訊息會排隊，壓縮完成後送出。完成時顯示 `Compacted`。
+- **中止（互動模式）**：按 Esc 或 Ctrl+C 中止壓縮，對話與會話紀錄不變，剛才的 `/compact <指示>` 會放回輸入列，可以修改後重送。已經輸入其他文字、有排隊的訊息，或終端機太小而沒有固定的輸入區時，不放回。
 - `DISABLE_COMPACT=1`：`/compact`（互動與 `-p`）回 `/compact isn't available in this environment.`，不送請求；自動壓縮也一併關閉（v0.12.0 起）。
-- 尚未包含：壓縮中輸入的排隊與完整的壓縮畫面（Ctrl+O 看摘要）、`PreCompact`／`SessionStart` hook、技能與待辦的附回。自動壓縮見下節 `/autocompact`。
+- 尚未包含：以 Ctrl+O 查看摘要全文、`PreCompact`／`SessionStart` hook、技能與待辦的附回。自動壓縮見下節 `/autocompact`。
 
 ### /autocompact 自動壓縮視窗（對應 SA-347 / REQ-310 批次 2a、REQ-094 訂正，v0.12.0 起）
 
@@ -2822,7 +2823,14 @@ ommd install 2.1.352  # 安裝指定版本號
 
 - 回合開始：送出新訊息之前檢查，摘要不含新訊息；新訊息照常逐字送出。
 - 回合中途：工具結果全部寫入之後檢查；壓縮後接續原工作，不重新開始。
-- 摘要成功並寫入會話紀錄後才換掉對話；失敗、中斷時對話與紀錄都不變，該回合以錯誤結束（`-p` 結束碼 1）。
+- 摘要成功並寫入會話紀錄後才換掉對話；失敗時對話與紀錄都不變，該回合以錯誤結束（`-p` 結束碼 1）。
+
+**互動模式的畫面與中止**
+
+- 自動壓縮期間，進度列改為 `Compacting conversation…`，完成後接著處理你的訊息，不另外顯示完成訊息。期間輸入的訊息會排隊。
+- 在回合開始的壓縮期間按 Esc 或 Ctrl+C：剛送出的訊息放回輸入列，不寫入會話紀錄，可以修改後重送。多行訊息放回後不會自動送出；以 `/<技能>` 送出時，放回的是你輸入的命令。
+- 已經輸入其他文字、有排隊的訊息，或終端機太小而沒有固定的輸入區時，不放回輸入列；剛送出的訊息改為保留在會話紀錄中。
+- 在回合中途的壓縮期間中止：與一般中斷相同，不放回訊息。
 
 **門檻**
 
@@ -4242,6 +4250,16 @@ v0.11.0 起：
 
 描述取自 frontmatter 的 `description`，後面接 `when_to_use`；沒有 `description` 時用內文第一個非空行。描述愈具體，模型愈能選對技能。
 
+**自己執行技能（互動模式，v0.12.0 起）**
+
+輸入 `/<名稱> [參數]` 可直接執行上述四種來源的技能與命令，例如 `/review-pr 123`；子目錄的命令寫成 `/<子目錄>:<名稱>`。內文中的 `$ARGUMENTS`、`$0`、`$1` 會換成參數；沒有這些寫法時，參數附在最後。
+
+- 同名時依序採用：ommd 內建命令、使用者技能、專案技能、自訂命令、外掛技能。
+- frontmatter 設 `user-invocable: false` 的技能不能這樣執行，畫面會說明只能由模型使用。設 `disable-model-invocation: true` 的技能仍可執行。
+- `.claude/skills` 內的 `run.sh` 等腳本不會自動執行；模型依技能內文決定是否執行，並照一般權限規則處理。
+- `--bare`、`--safe-mode`、`--disable-slash-commands` 不載入使用者與專案的技能及命令。
+- `-p` 尚不支援這個寫法，會把 `/<名稱>` 當成一般文字。
+
 **讓技能不列入清單**
 
 | 做法 | 清單 | 模型能否呼叫 |
@@ -4817,7 +4835,9 @@ ommd -p "執行 printenv OMMD_SESSION_ID"   # 輸出目前會話的 UUID
 |---|---|
 | `default`、`acceptEdits`（含 `accept`） | 詢問；`-p` 沒有核准途徑，因此拒絕 |
 | `dontAsk` | 拒絕 |
-| `plan`、`auto`、`bypassPermissions` | 尚未套用，結果與之前相同 |
+| `plan` | v0.12.0 起詢問；`-p` 沒有核准途徑，因此拒絕 |
+| `auto` | v0.12.0 起見「auto 模式的判定順序」一節 |
+| `bypassPermissions` | v0.12.0 起寫入受保護路徑照常執行；刪除關鍵路徑詢問，`-p` 拒絕 |
 
 `-p` 可用 `--permission-prompt-tool` 指定由誰核准。已棄用的 `--permission-prompts auto` 會自動核准所有詢問，包括這裡的詢問。
 
@@ -4876,7 +4896,7 @@ Bash 會檢查 `mkdir`、`touch`、`rm`、`rmdir`、`cp`、`mv`、`ln`、`sed -i
 
 `sh`、`zsh`、`dash`、`ksh` 的腳本以 bash 與 dash 兩種語法解讀，任一種會碰到就算。`sh -c "$CMD"` 看不到內容，依一般規則處理。這項檢查用來避免誤刪，不是安全邊界；看不出來的寫法見下方「已知限制」。
 
-`plan`、`auto`、`bypassPermissions` 尚未套用這項檢查（見上表）。**`bypassPermissions` 模式下，`sh -c` 內的刪除仍會執行，包括 `sh -c 'rm -rf ~'`**；系統破壞指令的預設拒絕（SA-254）只看最外層的命令，也不會擋下。
+v0.12.0 起，各模式都套用這項檢查（結果見上表）。v0.11.0 以前，`plan`、`auto`、`bypassPermissions` 不檢查，`sh -c` 內的刪除會直接執行。
 
 `Read(路徑)`、`Edit(路徑)` 的 `deny`、`ask` 規則也套用到 `-c` 腳本內的檔案，見「Bash 指令（SA-323、D-223）」。
 

@@ -1,46 +1,35 @@
 **Task ID:** SA-336
-**PR:** #958 https://github.com/wusung/oh-my-moda/pull/958
-**分支：** SA-336-swe-20262585
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-336-swe-20262585
-**Head：** 0f5b4d036b787bae939cbd9a372ead956ffd1ae7
-**標題：** SA-336: 沙箱網路隔離（批次 1）— 網路命名空間、proxy、seccomp、工具結果說明
-**開立：** task_pr.py 2026-12-29 11:01:14（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #981 https://github.com/wusung/oh-my-moda/pull/981
+**分支：** SA-336-swe-20262615
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-336-swe-20262615
+**Head：** 86755483b4ab5dd0372eb099e57443ab12ebf3c7
+**標題：** 沙箱網路支援網域規則與 auto 模式分類器
+**開立：** task_pr.py 2026-12-29 23:36:01（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-336 沙箱網路隔離（批次 1）。
+## 摘要（SA-336 批次 2a，REQ-073）
 
-## 本次修正（PR #958 CI 第三項失敗，0f5b4d036）
+沙箱命令連到未列入允許清單的主機時，改依權限規則與權限模式決定。
 
-- d280_command_guard：`net/launcher.rs` 原直接 `Command::new`。改用 `sensitive_command(program)`，緊接 `.envs(std::env::vars_os())`，再設 proxy 變數。註解說明原因：啟動程式環境已由 ommd 在啟動 bwrap 前移除金鑰，`sensitive_command` 會再移除一次，故補回目前環境，行為與未隔離網路時相同。未把 `launcher.rs` 加進例外清單。
+- 權限規則 `SandboxNetworkAccess(domain:…)` 與 `WebFetch(domain:…)` 套用到沙箱網路；deny 優先於所有允許清單，在 `bypassPermissions` 模式下也有效。
+- 未列入的主機：`default`、`acceptEdits`、`dontAsk`、`plan` 拒絕；`auto` 由分類器決定；`bypassPermissions` 直接連線。依停用後實際生效的模式判斷。
+- 先判斷規則再解析主機，被拒絕的主機不送出 DNS 查詢。
+- `strictAllowlist` 與 `allowManagedDomainsOnly` 生效時，不採用專案層的 allow 規則。
+- 分類器拒絕、失敗或逾時都不連線；同一命令對同一主機與連接埠只判斷一次，最多 20 個目標。
+- 使用說明更新在 `docs/usage.md`。
 
-## 前次修正（cd7ad427e）
+## 尚未包含（後續批次）
 
-- lint：`merge_candidates` 沙箱三段搬到 `layer_merge/sandbox.rs::strip_project_sandbox`，順序與條件不變；未調高 `module-baseline.json`。
-- windows-build：`unsupported.rs::prepare` 補第 4 個參數 `PermissionMode`。
-- 先併 main（`cb213851d`），無衝突。
+- 回合結束後詢問是否允許連線，以及永久或本次允許。
+- NFR-073-01：正式建置約 25 ms，超過 20 ms；批次 1 就存在，本 PR 沒有可辨識的增加，另立缺陷處理。
 
-## 測試（GitHub）
+## 測試（GitHub Actions，合併 main 後的 `8d50be3b8`）
 
-| 組別 | run | 結果 |
-|---|---|---|
-| `oh-my-moda-config d280_` | 52437131528 | 2 passed |
-| `oh-my-moda-cli sa336_` | 52437327966 | 13 passed，1 ignored |
-| `oh-my-moda-config --lib sandbox` | 52436229124 | 42 passed（前次） |
-| `oh-my-moda-config --lib layer_merge` | 52436401918 | 82 passed（前次） |
-| `oh-my-moda-cli sa317_` | 52436749207 | 12 passed（前次） |
+- `oh-my-moda-config --lib sandbox`：53 passed（run 52540882264）
+- `oh-my-moda-cli sa336_`：24 passed，1 ignored（量測用；run 52541328397）
+- `oh-my-moda-cli sa354_`：14 passed（run 52541863031）
+- `oh-my-moda-cli sa093_`：25 passed（run 52542365871）
 
-`module_lint.py`：MODULE-LINT OK 1242。
-
-## 內容
-
-沙箱網路隔離（bwrap `--unshare-net`、啟動程式與 SCM_RIGHTS listener、proxy、seccomp 過濾、工具結果說明）。詳見先前 PR 說明與 `docs/usage.md` 沙箱一節。
-
-### lead 實測（2026-12-29，CI 執行檔 `0f5b4d036`，已解除暫緩）
-
-- NFR-073-01：off／on 中位數 25.6／33.3 ms，差 7.7 ms，其中 bwrap 本身 6.2 ms，ommd 額外 1.5 ms（上限 20 ms；114／114 次成功）。
-- AC-073-13：on 組 unix 連線 0 次，unix、dgram、io_uring 都是 `ERR 1`，socketpair 可用，proxy 可連、直連失敗。對照 off 組全部可連。
-- 執行檔 sha256 `f0508e780471385863079d143f5048d975175c2def998fe1b2195723ba932e7d`。
+合併前的 `80134bdbc`：`sa314_` 17、`sa317_` 12、`sa355_` 37、`d133_` 11 passed。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-**已合入：** PR #958 be91c5416c001dea949a2a63b563dfd3f94150fa（pr_merge.py）

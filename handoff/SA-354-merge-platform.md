@@ -17,3 +17,5 @@ Bash 工具新增 `dangerouslyDisableSandbox` 參數，讓模型為單一命令�
 測試：cli 的 `sa354_` 14 項、`sa093_` 25、`sa336_` 13、`sa355_` 37、`d141_` 10、`d133_` 11，全部通過，沒有略過沙箱測試。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #979 845a3ad67617c0cc17d1cb42515698211a30cfaa（pr_merge.py）
