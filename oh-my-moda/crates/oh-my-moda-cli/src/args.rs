@@ -247,7 +247,7 @@ pub struct Args {
     #[arg(long, value_name = "TOOL", value_parser = parse_permission_prompt_tool)]
     pub(crate) permission_prompt_tool: Option<String>,
 
-    /// Permission mode for the agent: default, acceptEdits, plan, bypassPermissions, dontAsk, auto (Claude Code values; legacy manual/accept accepted).
+    /// Permission mode for the agent: default (= manual), acceptEdits, plan, bypassPermissions, dontAsk, auto. Other spellings are deprecated.
     /// See the PERMISSIONS section below (ommd --help) for the full semantics.
     #[arg(long, value_name = "MODE", value_parser = parse_permission_mode)]
     pub(crate) permission_mode: Option<PermissionMode>,

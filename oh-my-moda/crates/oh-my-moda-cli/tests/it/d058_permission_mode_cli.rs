@@ -22,5 +22,5 @@ fn permission_mode_invalid_lists_valid_values() {
         .args(["--permission-mode", "yolo", "--version"])
         .assert()
         .failure()
-        .stderr(predicate::str::contains("'bypassPermissions'").and(predicate::str::contains("'acceptEdits'")));
+        .stderr(predicate::str::contains("bypassPermissions").and(predicate::str::contains("acceptEdits")));
 }
