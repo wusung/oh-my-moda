@@ -1810,6 +1810,25 @@ CLAUDE_CODE_AUTO_MODE_MODEL=<模型> ommd --permission-mode auto
 
 auto mode 的適用版本與安全限制，見「auto mode 分類器必須明確回覆 allow 才放行（D-128）」。
 
+### auto 模式的判定順序（v0.12.0 起）
+
+`--permission-mode auto` 依 Claude Code 的判定順序放行工具呼叫，先符合者為準：
+
+1. **命中 deny 規則** → 拒絕（deny 在所有模式皆優先，含 `bypassPermissions`）。
+2. **命中 ask 規則** → 互動時詢問使用者，非互動時拒絕。
+3. **刪除關鍵路徑**（`rm`/`rmdir` 的目標是 `/`、根目錄第一層、家目錄、cwd 及其上層，或含變數/命令替換無法預測的目標） → 互動時詢問，非互動時拒絕；allow 規則不能核准。
+4. **經符號連結寫到工作目錄外或受保護路徑** → 互動時詢問，非互動時拒絕；先解析符號連結再判斷。
+5. **寫入受保護路徑**（`.git`、`.claude`、`.ommd`、`.mcp.json` 等） → 送分類器；即使命中 allow 規則或位於工作目錄內，仍送分類器。
+6. **命中有效的 allow 規則** → 直接放行，不送分類器。
+   - 過寬的 allow 規則在 auto 模式不生效：裸 `Bash`、`Bash(*)`、`Bash(**)`、`Bash(:*)`；以萬用字元開頭（`Bash(* --version)`）；執行檔路徑含萬用字元且為絕對路徑、`~`、變數開頭；直譯器與 shell（`python3`、`node`、`bash`…）的腳本未寫到副檔名或完整目錄；套件管理器的 run 類規則寫得不完整（`Bash(npm run *)`、`Bash(npx *)`）；`eval`/`exec`/`source` 等含萬用字元；`Agent` 子 agent 工具。
+7. **唯讀工具（Read/Glob/Grep，不限工作目錄）與工作目錄內的編輯（Write/Edit）及 fs 指令**（`mkdir`、`touch`、`cp`、`rm`、`rmdir`、`sed`，所有路徑引數在工作目錄內） → 直接放行，不送分類器。
+8. **其餘** → 送分類器。
+
+直接放行、詢問與拒絕都不送出分類器請求。送分類器時，允許才執行；拒絕則不執行；分類器失敗依 REQ-180（失敗時不放行，互動模式退回詢問，`-p` 回 `is_error: true` 並結束碼 1）。`--permission-prompts auto` 不走分類器，直接全部核准。
+
+> **已知差異：** `Bash(fo*)` 在 Claude Code 中不生效，oh-my-moda 依一般規則生效（不處理）。工作目錄內的複合命令與重新導向仍送分類器；刪除指向外部的連結本身也會要求核准。
+
+
 （對應 SA-180 / REQ-180 / FR-180-01～09、NFR-180-04）
 
 ### ommd checkpoint 子命令（SA-094 / REQ-074）
