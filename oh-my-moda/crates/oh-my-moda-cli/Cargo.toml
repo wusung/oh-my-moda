@@ -13,6 +13,7 @@ regex = { workspace = true }
 oh-my-moda-config = { path = "../oh-my-moda-config" }
 oh-my-moda-model  = { path = "../oh-my-moda-model" }
 oh-my-moda-agent  = { path = "../oh-my-moda-agent" }
+oh-my-moda-mcp    = { path = "../oh-my-moda-mcp" }
 oh-my-moda-ui     = { path = "../oh-my-moda-ui" }
 oh-my-moda-hooks  = { path = "../oh-my-moda-hooks" }
 clap = { workspace = true, features = ["derive"] }

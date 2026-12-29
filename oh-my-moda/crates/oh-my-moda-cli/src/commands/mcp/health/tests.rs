@@ -1,6 +1,5 @@
 use super::super::config::McpServerConfig;
 use super::*;
-use oh_my_moda_config::mcp_expand::server_vars;
 use std::collections::BTreeMap;
 use tokio::io::AsyncWriteExt;
 
@@ -19,11 +18,12 @@ fn http_cfg(url: String) -> McpServerConfig {
         approved: true,
         rejected: false,
         from_old_file: false,
+        timeout: None,
     }
 }
 
 async fn check(cfg: &McpServerConfig) -> HealthStatus {
-    super::check(&cfg.raw().expand(&server_vars())).await
+    super::check("test", cfg, "test").await
 }
 
 /// 啟動一次性 TCP HTTP 伺服器：讀取請求標頭後回傳 canned 回應並關閉連線，回傳監聽連接埠。
@@ -33,10 +33,14 @@ async fn spawn_canned(response: &str) -> u16 {
         .expect("綁定測試連接埠失敗");
     let port = listener.local_addr().expect("讀取連接埠失敗").port();
     let response = response.to_string();
+    // initialize 之後還有 notifications/initialized，每個連線都回同一份內容。
     tokio::spawn(async move {
-        if let Ok(mut stream) = listener.accept().await.map(|(s, _)| s) {
-            let _ = stream.write_all(response.as_bytes()).await;
-            let _ = stream.shutdown().await;
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let response = response.clone();
+            tokio::spawn(async move {
+                let _ = stream.write_all(response.as_bytes()).await;
+                let _ = stream.shutdown().await;
+            });
         }
     });
     port
@@ -63,7 +67,7 @@ async fn json_rpc_error_message_is_captured() {
 /// AC-122-02：正常連線 → Ok，Server message 為空狀態。
 #[tokio::test]
 async fn normal_initialize_is_ok() {
-    let body = r#"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-12","capabilities":{}}}"#;
+    let body = r#"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{}}}"#;
     let port = spawn_canned(&format!(
         "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{body}"
     ))
@@ -109,7 +113,7 @@ async fn error_with_data_keeps_code_and_message() {
 async fn sse_data_prefix_error_is_detected() {
     let body = r#"data: {"jsonrpc":"2.0","id":1,"error":{"code":-32001,"message":"sse refused"}}"#;
     let port = spawn_canned(&format!(
-        "HTTP/1.1 200 OK\r\nCache-Control: no-cache\r\n\r\n{body}\n\n"
+        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n{body}\n\n"
     ))
     .await;
     let cfg = http_cfg(format!("http://127.0.0.1:{port}/mcp"));

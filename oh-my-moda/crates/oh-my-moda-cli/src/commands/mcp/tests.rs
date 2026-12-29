@@ -166,3 +166,18 @@ fn reset_project_choices_clears_approval() {
         assert_eq!(v["model"], "m", "其他鍵保留");
     });
 }
+
+/// 批次 1b：改寫設定檔（mcp add／remove 會整份寫回）時，`timeout` 原樣保留，包含無效值。
+#[test]
+fn timeout_survives_a_rewrite_of_the_config_entries() {
+    use super::config::McpServerConfig;
+    use std::collections::BTreeMap;
+    let entries: BTreeMap<String, McpServerConfig> = serde_json::from_str(
+        r#"{"a":{"type":"http","url":"http://x.invalid/mcp","timeout":2000},"b":{"type":"http","url":"http://y.invalid/mcp","timeout":"soon"}}"#,
+    )
+    .unwrap();
+    let text = serde_json::to_string(&entries).unwrap();
+    assert!(text.contains("\"timeout\":2000") && text.contains("\"timeout\":\"soon\""), "{text}");
+    let back: BTreeMap<String, McpServerConfig> = serde_json::from_str(&text).unwrap();
+    assert_eq!(back, entries);
+}

@@ -63,8 +63,8 @@ impl Env {
         assert_cmd::Command::from_std(cmd).timeout(Duration::from_secs(60)).output().unwrap()
     }
 
-    /// Start `ommd --bg <prompt>` detached (stdio not captured) and return the record.
-    fn start_detached(&self, prompt: &str) -> serde_json::Value {
+    /// Start `ommd --bg <prompt>` and wait until that command returns (stdio not captured).
+    fn start_bg(&self, prompt: &str) {
         let mut child = self.cmd().args(["--bg", prompt]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
         let start = Instant::now();
         let status = loop {
@@ -79,6 +79,11 @@ impl Env {
             std::thread::sleep(Duration::from_millis(20));
         };
         assert!(status.success());
+    }
+
+    /// Start `ommd --bg <prompt>` and wait until the recorded process is alive, then return the record.
+    fn start_detached(&self, prompt: &str) -> serde_json::Value {
+        self.start_bg(prompt);
         wait_for(|| self.only_record().filter(|r| r["pid"].as_i64().is_some_and(alive)))
     }
 
@@ -103,6 +108,7 @@ fn alive(pid: i64) -> bool {
     Command::new("kill").args(["-0", &pid.to_string()]).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
 }
 
+#[track_caller]
 fn wait_for<T>(mut f: impl FnMut() -> Option<T>) -> T {
     let start = Instant::now();
     loop {
@@ -210,7 +216,8 @@ fn the_supervisor_registers_its_working_directory() {
     assert!(text.lines().any(|row| row.split_once('\t').is_some_and(|(_, path)| path == cwd.to_str().unwrap())), "{text}");
 
     let env = Env::echo();
-    env.start_detached("hi");
+    // 背景行程回覆後立刻結束，不等它存活（否則可能在檢查之間就已結束，逾時）。
+    env.start_bg("hi");
     wait_for(|| env.only_record().filter(|r| r["status"] == "exited"));
     // 登記檔與本行程建立的空目錄都已刪除（目錄不存在或為空皆可）。
     wait_for(|| std::fs::read_dir(active(&env)).map_or(true, |mut d| d.next().is_none()).then_some(()));

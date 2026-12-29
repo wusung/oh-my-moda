@@ -1,11 +1,13 @@
 use crate::events::McpEventSink;
 use crate::timeouts::McpTimeouts;
 use crate::transport::Transport;
+use crate::http::SERVER_TIMEOUT_SOURCE;
 use anyhow::Result;
 use oh_my_moda_config::mcp::McpServer;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::sync::Mutex;
+use std::time::Duration;
 
 /// MCP protocol revision sent in `initialize`.
 pub const PROTOCOL_VERSION: &str = "2025-06-18";
@@ -17,6 +19,8 @@ pub struct McpClient {
     name: String,
     conn: Transport,
     timeouts: McpTimeouts,
+    /// 伺服器設定的 `timeout`，只套用於 `tools/call`（FR-319-09）。
+    tool_timeout: Option<Duration>,
     initialize_result: Value,
     /// Event subscriptions enabled for this session (SA-267).
     events: bool,
@@ -37,7 +41,16 @@ impl McpClient {
     ) -> Result<Self> {
         let events = sink.is_some();
         let (conn, initialize_result) = Transport::connect(name, server, timeouts, sink).await?;
-        Ok(Self { name: name.to_string(), conn, timeouts, initialize_result, events, subscribed: Mutex::default() })
+        let tool_timeout = server.tool_timeout();
+        Ok(Self {
+            name: name.to_string(),
+            conn,
+            timeouts,
+            tool_timeout,
+            initialize_result,
+            events,
+            subscribed: Mutex::default(),
+        })
     }
 
     /// Server name as listed in `--mcp-config`.
@@ -74,7 +87,12 @@ impl McpClient {
     /// result, expanded configuration values are replaced by their `${VAR}`.
     pub async fn call_tool(&self, tool: &str, arguments: Value) -> Result<Value> {
         let arguments = if arguments.is_null() { json!({}) } else { arguments };
-        let mut result = self.request("tools/call", json!({"name": tool, "arguments": arguments})).await?;
+        let params = json!({"name": tool, "arguments": arguments});
+        // 伺服器設定的 `timeout` 優先於 MCP_TOOL_TIMEOUT（FR-319-09）。
+        let mut result = match self.tool_timeout {
+            Some(limit) => self.request_within("tools/call", params, limit, SERVER_TIMEOUT_SOURCE).await?,
+            None => self.request("tools/call", params).await?,
+        };
         if result["isError"].as_bool() == Some(true) {
             self.conn.redact_value(&mut result);
         }
