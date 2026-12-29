@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-964-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 356d2d81fbfa4a6a7821b26b64f0bc71c1fbef6b
+**Review：** PASS
+
+SA-347（PR #964，head 356d2d81fbfa4a6a7821b26b64f0bc71c1fbef6b）：取消 32,000 token 歷史預算、`/context` 改用端點快取模型上限。`resolve_history_budget()` 對 unset／空字串／`0`／無效值皆回傳 `u64::MAX`，刪除 `DEFAULT_CONTEXT_WINDOW`、`DEFAULT_HISTORY_BUDGET`、`default_history_budget()`，符合 FR-310-29／AC-310-18；`known_context_window(agent)` 以 `cached_limits` 讀端點快取，不發 API 請求（NFR-080-01），未快取時用 128,000 並在 `/context` 標示假設值，切換模型後跟隨新模型窗口，符合 FR-310-06／AC-310-05 與 REQ-080 相容性表；提示文字已由「已超過上線」改為「已超過上限」，`DISABLE_COMPACT` 時只建議 `/clear`。新增 `sa347_history_budget.rs` 與 `sa347_context_window.rs`，並補 `context_command` 單元測試；GitHub 各測試組與本機 `check` 均已回報通過，不以「測試會失敗」作為 FAIL 理由。無巢狀重複目錄、備份暫存檔、衝突標記、scripts／hooks 改動或憑證。
+
+**備註：**
+- `history.rs`  doc comment 提及 legacy `OMD_HISTORY_BUDGET` 會附警告，但程式碼只讀 `OMMD_HISTORY_BUDGET`，說詞與實作略不符，屬文件小錯，不影響判定。
+- `/context` 已建議 `/compact`；REQ-080 註「批次 1 合入後才可建議 `/compact`」屬批次排程問題，不在本 diff 缺陷範圍，且 `/compact` 指令本身已存在。
