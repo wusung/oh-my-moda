@@ -84,13 +84,22 @@ impl McpSession {
             }
         };
         let instructions = client.instructions().filter(|_| !client.is_closed()).map(str::to_string);
-        let problems = {
+        // 第一次連上時的 instructions 為準；寫一次除錯紀錄（只有長度，不寫內容）。
+        let (problems, first_length) = {
             let mut catalog = catalog.lock().unwrap();
-            if let Some(text) = instructions {
-                catalog.instructions.entry(name.to_string()).or_insert(text);
-            }
-            catalog.set_server(name, tools)
+            let first_length = match instructions {
+                Some(text) if !catalog.instructions.contains_key(name) => {
+                    let length = text.chars().count();
+                    catalog.instructions.insert(name.to_string(), text);
+                    Some(length)
+                }
+                _ => None,
+            };
+            (catalog.set_server(name, tools), first_length)
         };
+        if let Some(length) = first_length {
+            debug::log("mcp", format!("MCP server {name:?} instructions: {length} characters"));
+        }
         report_all(problems);
     }
 
