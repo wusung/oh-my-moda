@@ -62,8 +62,9 @@ pub fn check(tool_name: &str, args: &Value, cwd: &Path, home: Option<&Path>, ses
     }
 }
 
-/// 不能由 allow 規則核准的呼叫在 Manual、AcceptEdits、DontAsk 的結果；其他模式與其他呼叫回
-/// `None`，照原流程。[`ToolClass::AlwaysAsk`] 在 Plan、BypassPermissions 也要詢問，auto 模式送分類器。
+/// 不能由 allow 規則核准的呼叫在 Manual、AcceptEdits、Plan 的結果；BypassPermissions
+/// 寫入受保護路徑回 None（原流程放行），刪除關鍵路徑回 Prompt。DontAsk 拒絕，
+/// Auto 回 None（送分類器），AlwaysAsk 在 Plan、BypassPermissions 也要詢問。
 pub fn decision(mode: PermissionMode, class: &ToolClass) -> Option<Decision> {
     let hit = match class {
         ToolClass::Guarded { hit, .. } => hit,
@@ -76,9 +77,9 @@ pub fn decision(mode: PermissionMode, class: &ToolClass) -> Option<Decision> {
         }
         _ => return None,
     };
-    let (is_protected_write, reason) = match hit {
-        Hit::ProtectedWrite(p) => (true, format!("writes to protected path {}; allow rules cannot approve this", p.display())),
-        Hit::CriticalRemoval(p) => (false, format!("removes critical path {}; allow rules cannot approve this", p.display())),
+    let reason = match hit {
+        Hit::ProtectedWrite(p) => format!("writes to protected path {}; allow rules cannot approve this", p.display()),
+        Hit::CriticalRemoval(p) => format!("removes critical path {}; allow rules cannot approve this", p.display()),
         Hit::UnknownRemoval(_) => return None,
     };
     match mode {
@@ -86,13 +87,11 @@ pub fn decision(mode: PermissionMode, class: &ToolClass) -> Option<Decision> {
         PermissionMode::Manual | PermissionMode::Accept | PermissionMode::AcceptEdits | PermissionMode::Plan => {
             Some(Decision::Prompt { reason })
         }
-        PermissionMode::BypassPermissions => {
-            if is_protected_write {
-                Some(Decision::Allow)
-            } else {
-                Some(Decision::Prompt { reason })
-            }
-        }
+        PermissionMode::BypassPermissions => match hit {
+            Hit::ProtectedWrite(_) => None,
+            Hit::CriticalRemoval(_) => Some(Decision::Prompt { reason }),
+            Hit::UnknownRemoval(_) => unreachable!(),
+        },
         PermissionMode::Auto => None,
     }
 }
