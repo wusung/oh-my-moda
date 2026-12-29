@@ -312,15 +312,6 @@ v0.11.0 起，ommd 專有的 `fs` 工具已移除，主會話與子代理都不�
 - 調整方式：`--autocompact <tokens|N%|0|auto>`、`/autocompact <值>`、環境變數 `CLAUDE_CODE_AUTOCOMPACT_WINDOW`、或 settings 的 `autoCompactWindow`。
 - `0` 關閉自動壓縮；視窗已滿時會出現明確提示而非靜默失敗。
 
-### 上下文超限後的行為（v0.12.0 起）
-
-模型端點因上下文超過視窗上限而拒絕主請求時，ommd 會先壓縮舊的對話，然後重送一次：
-
-- **互動模式**：自動壓縮開啟時，壓縮後重送，使用者無感知。自動壓縮關閉時顯示 `Context limit reached · /compact or /clear to continue`，行程保留，可以繼續輸入下一則；`/compact` 也停用時顯示 `Context limit reached · /clear to continue`。
-- **`-p` 模式**：自動壓縮關閉時顯示 `Prompt is too long`，退出碼 1。
-- **沒有可壓縮的舊對話**（例如只有一則使用者訊息）：顯示 `Prompt is too long · nothing to compact: most of the request is the conversation itself`；系統提示與工具佔大多數時，結尾為 `the system prompt and tools`。
-- **壓縮後重送仍超限**：顯示 `Prompt is too long · compacted as far as it can go, but the request is still about <N>k tokens, over the <M>k context limit`；端點沒回傳 token 數時改為 `…, but the request is still over the context limit`。
-
 這兩項提示均不印出對話內容本身，只說明移除的則數與約略 token 數。
 
 ## git 唯讀命令免詢問（v0.12.0 起，尚未出版）

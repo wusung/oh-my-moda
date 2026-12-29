@@ -2788,6 +2788,19 @@ ommd install 2.1.352  # 安裝指定版本號
 
 - 同一回合內，壓縮後 3 次主請求內又達門檻，連續 3 次即停止，訊息以 `Autocompact is thrashing:` 開頭，`-p` 結束碼 1。多數情況是單一大型檔案或工具輸出造成，請分段讀取或以 `/clear` 開新對話。
 
+**模型回報超限**
+
+模型以「超過上下文上限」拒絕請求時，ommd 先壓縮較舊的對話，再重送一次；你剛送出、還沒有得到回答的訊息會逐字保留。`/goal` 執行中也是如此。無法恢復時該回合以錯誤結束（`-p` 結束碼 1），`/goal` 的目標會清除，不再重試：
+
+| 情況 | 訊息 |
+|---|---|
+| 自動壓縮已關閉（互動） | `Context limit reached · /compact or /clear to continue`；`/compact` 也停用時為 `Context limit reached · /clear to continue` |
+| 自動壓縮已關閉（`-p`） | `Prompt is too long` |
+| 沒有可以壓縮的舊對話 | `Prompt is too long · nothing to compact: most of the request is …`，結尾說明主要是對話本身（`the conversation itself`）或系統提示與工具（`the system prompt and tools`） |
+| 壓縮後重送仍超限 | `Prompt is too long · compacted as far as it can go, but the request is still about <N>k tokens, over the <M>k context limit`；無法得知大小時結尾為 `over the context limit` |
+
+互動模式不會因此結束，可以縮短訊息、減少附上的內容，或以 `/clear` 開新對話後繼續。
+
 **摘要請求超限**
 
 - 第一次送出前，若大小超過窗口，先丟最舊的完整回合到不大於目標（`max(窗口 − 33,000, 窗口 × 70%)`）。
