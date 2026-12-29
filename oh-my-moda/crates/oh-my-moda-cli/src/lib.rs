@@ -17,6 +17,7 @@ pub mod pricing;
 pub mod proc_privacy;
 pub mod remote_client_addr;
 pub mod render;
+pub mod restore_input;
 pub mod session;
 pub mod startup;
 pub mod statusline;
