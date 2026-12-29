@@ -300,21 +300,19 @@ fn sa012_print_without_prompt_exits_2() {
 }
 
 #[test]
-fn sa012_output_format_requires_print() {
+fn sa012_output_format_without_print_is_ignored() {
     let (port, _reqs) = start_sse_mock(vec![]);
     let url = format!("http://127.0.0.1:{}", port);
     let (code, _stdout, stderr) = run(base_command("fmt-requires-print", &url)
         .arg("--output-format")
         .arg("json"));
+    // SA-031：互動模式忽略這個旗標；此處 stdin 是 /dev/null，所以照一般情況回報沒有 prompt
     assert_eq!(code, 2);
-    assert!(
-        stderr.contains("--output-format requires --print"),
-        "stderr was: {stderr}"
-    );
+    assert!(stderr.contains("no prompt given") && !stderr.contains("--output-format"), "stderr was: {stderr}");
 }
 
 #[test]
-fn sa012_invalid_output_format_exits_2() {
+fn sa012_invalid_output_format_exits_1() {
     let (port, _reqs) = start_sse_mock(vec![]);
     let url = format!("http://127.0.0.1:{}", port);
     let (code, _stdout, stderr) = run(base_command("bad-format", &url)
@@ -322,7 +320,7 @@ fn sa012_invalid_output_format_exits_2() {
         .arg("hi")
         .arg("--output-format")
         .arg("yaml"));
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(
         stderr.contains("text") && stderr.contains("json") && stderr.contains("stream-json"),
         "stderr should list the valid values, was: {stderr}"
