@@ -6,6 +6,7 @@ use oh_my_moda_config::price_table::{model_cost, ModelUsage};
 use oh_my_moda_config::model_pricing::ModelPricing;
 use std::sync::Arc;
 use serde_json::Value;
+use structured_output::StructuredOutput;
 
 mod compaction_usage;
 mod print_code_review;
@@ -16,6 +17,7 @@ mod print_failure;
 mod print_output_style;
 mod print_permissions;
 mod print_prompts;
+mod structured_output;
 mod unchecked_action;
 
 /// REQ-071: configure Agent tool for subagent text forwarding in `--print` mode.
@@ -78,6 +80,7 @@ fn apply_print_background_tool(
 pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session: Option<Uuid>) {
     resume_without_prompt(&mut args, resolved_session);
     endpoint_trust::check_session_start(&args); // D-113； D-008: 無 prompt 的非互動續接
+    let structured = StructuredOutput::load(args.json_schema.as_deref().filter(|_| args.print && !args.run)); // 先於建立會話（NFR-019-01）
     let active_session = ensure_active_session(resolved_session, args.no_session_persistence);
     note_worker_conversation(active_session); // REQ-010 / REQ-104
     // REQ-037: process --file specs before any other work
@@ -134,7 +137,6 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
             handle_ide_mode("Hello from IDE mode!".to_string()).await;
         }
     } else if args.print && !args.run {
-        let schema = oh_my_moda_cli::json_schema::load_schema(&args.json_schema);
         // REQ-012: --print is non-interactive. The prompt comes from positional
         // args, or from stdin when no positional prompt is given and stdin is
         // not a terminal (`cat prompt.txt | ommd -p`).
@@ -161,7 +163,6 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
             eprintln!("ommd: --print requires a prompt (positional argument, or stdin when it is not a terminal)");
             std::process::exit(2);
         }
-        oh_my_moda_cli::json_schema::validate_input(schema.as_ref(), &prompt_text);
         let output_format = args.output_format.as_str();
         if !args.disable_slash_commands && intercept_print_usage(&prompt_text, output_format, &active_session).await { return; }
         let session_id_out = active_session
@@ -222,26 +223,27 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         configure_agent_forwarding(&mut print_agent, args.forward_subagent_text);
         crate::tools::remove_denied_tools(&mut print_agent);
         crate::tools::apply_skill_flags(&mut print_agent, &args); // REQ-013；REQ-291
+        structured.register(&mut print_agent); // 在所有工具過濾之後（SA-310）
         attach_history(&mut print_agent, active_session, false, oh_my_moda_agent::tool::worktree_access::state::bind);
         setup_print_event_sink(&mut print_agent, &stats, &model_name, &session_id_out, output_format, args.include_partial_messages);
         if output_format == "stream-json" {
             let init = stream_json_init(&session_id_out, &model_name, &print_agent);
             println!("{}", init); oh_my_moda_agent::retry_event::enable(); // D-110
         }
-        let make_result = |is_error: bool, subtype: &str, result_text: &str| -> serde_json::Value { make_print_result(started, &stats, &model_name, &session_id_out, is_error, subtype, result_text) };
-        let review_output = print_code_review::Output { format: output_format, session_id: &session_id_out, schema: schema.as_ref(), make_result: &make_result };
+        let make_result = |is_error: bool, subtype: &str, result_text: &str| -> serde_json::Value { structured.decorate(make_print_result(started, &stats, &model_name, &session_id_out, is_error, subtype, result_text)) };
+        let review_output = print_code_review::Output { format: output_format, session_id: &session_id_out, make_result: &make_result };
         print_disabled::handle(&prompt_text, args.disable_slash_commands, output_format, &make_result); // REQ-027
         print_code_review::handle(&prompt_text, args.disable_slash_commands, &print_agent, review_output).await; // D-138
         print_compact::handle(&prompt_text, args.disable_slash_commands, &print_agent, output_format, &session_id_out, &stats, &make_result).await; // REQ-310 FR-310-03
         let compaction_mark = compaction_usage::mark(&print_agent);
-        let turn_result = oh_my_moda_cli::turn_interrupt::run_print_turn(&print_agent, prompt_text, oh_my_moda_cli::turn_interrupt::session_key(active_session)).await;
+        let turn_result = structured_output::run_turns(&mut print_agent, prompt_text, active_session, &structured, |agent| setup_print_event_sink(agent, &stats, &model_name, &session_id_out, output_format, args.include_partial_messages)).await;
         compaction_usage::add_since(&print_agent, compaction_mark, &stats); // REQ-310 裁決 13
         match turn_result {
             Ok(answer) => {
-                oh_my_moda_cli::json_schema::validate_output(schema.as_ref(), &answer);
-                unchecked_action::finish(output_format, &answer, &make_result).await; // REQ-124（等 Main 背景任務後再 exit）
+                unchecked_action::finish(output_format, &structured.answer(answer), &make_result).await; // REQ-124（等 Main 背景任務後再 exit）
             }
             Err(e) => {
+                structured_output::exit_if_exhausted(&e, output_format, &make_result);
                 let msg = crate::commands::setup_token::describe_model_error(&e, &print_settings);
                 print_failure::print_failure(output_format, &e, &msg, &make_result);
                 std::process::exit(1);
