@@ -1,6 +1,6 @@
 //! REQ-285 AC-285-14（例外中的終端還原）：80×9 啟動，以及 80×24 啟動後改為 80×9，
-//! 各以 `/exit`、stdin EOF（兩次 Ctrl+D）、SIGTERM 與測試用 panic 結束 → termios 與啟動前相同，輸出最後含 `ESC[?2004l`。
-//! 註：panic 只能在啟動時注入（環境變數），因此「80×24 啟動後改為 80×9 再 panic」未覆蓋；見 Reply。
+//! 各以 `/exit`、stdin EOF（兩次 Ctrl+D）、SIGTERM 與測試用 panic（`OMMD_TEST_PANIC=2`，第 2 次顯示提示框時 panic）結束
+//! → `stty -g` 與啟動前相同，輸出最後一個 `ESC[?2004l` 之後沒有 `ESC[?2004h`。
 #![cfg(unix)]
 
 use super::d198_support::{text, Screen, Stub};
@@ -9,6 +9,7 @@ use std::process::Command;
 const SMALL: (u16, u16) = (80, 9);
 const BIG: (u16, u16) = (80, 24);
 const DISABLE_PASTE: &[u8] = b"\x1b[?2004l";
+const ENABLE_PASTE: &[u8] = b"\x1b[?2004h";
 
 #[derive(Clone, Copy, Debug)]
 enum End {
@@ -49,26 +50,16 @@ fn ommd_pid(screen: &Screen) -> i32 {
     panic!("找不到 pane 之下的 ommd 行程");
 }
 
-/// pane 的 tty 目前的 termios。
-fn termios(screen: &Screen) -> libc::termios {
-    let tty = screen.tmux(&["display-message", "-p", "#{pane_tty}"]).trim().to_string();
-    let path = std::ffi::CString::new(tty).unwrap();
-    // SAFETY: 只讀取 termios，fd 於回傳前關閉。
-    unsafe {
-        let fd = libc::open(path.as_ptr(), libc::O_RDONLY | libc::O_NOCTTY | libc::O_NONBLOCK);
-        assert!(fd >= 0, "無法開啟 pane tty");
-        let mut t: libc::termios = std::mem::zeroed();
-        assert_eq!(libc::tcgetattr(fd, &mut t), 0);
-        libc::close(fd);
-        t
-    }
+fn rfind(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack.windows(needle.len()).rposition(|w| w == needle)
 }
 
 fn case(big_then_small: bool, end: End) {
     let stub = Stub::start(vec![text("ok")]);
-    let env = if matches!(end, End::Panic) { "OMMD_TEST_PANIC=1" } else { "" };
+    let env = if matches!(end, End::Panic) { "OMMD_TEST_PANIC=2" } else { "" };
+    // 啟動前的 termios 存到 $HOME/before（shell 的 HOME 即暫存目錄）。
     let start = if big_then_small { BIG } else { SMALL };
-    let Some(screen) = Screen::start_with_env(&stub, start, "", env) else { return };
+    let Some(screen) = Screen::start_full(&stub, start, "", env, "stty -g > \"$HOME/before\"; ") else { return };
     let out = screen.home.path().join("pane-output.bin");
     screen.tmux(&["pipe-pane", "-o", &format!("cat >> '{}'", out.display())]);
     if big_then_small {
@@ -76,6 +67,12 @@ fn case(big_then_small: bool, end: End) {
         screen.resize(SMALL.0, SMALL.1);
         screen.wait("逐行輸入", |r| r.len() == 9 && !r.iter().any(|l| l.contains("shift+tab")));
     }
+    // 一個回合：提示框第 2 次顯示時 panic（End::Panic）。
+    screen.typed("go");
+    screen.key("Enter");
+    stub.release(1);
+    assert_eq!(super::d198_support::last_user(&stub.request(1, &screen)), ["go"]);
+    screen.wait("回合結束", |r| r.iter().any(|l| l == "● ok"));
     match end {
         End::Exit => {
             screen.typed("/exit");
@@ -93,14 +90,17 @@ fn case(big_then_small: bool, end: End) {
         End::Panic => {}
     }
     screen.wait("回到 shell", |r| r.iter().any(|l| l == "EXITED"));
-    let bytes = std::fs::read(&out).unwrap_or_default();
-    let before_shell = bytes.windows(DISABLE_PASTE.len()).rposition(|w| w == DISABLE_PASTE);
-    assert!(before_shell.is_some(), "{end:?} 結束時輸出應含 ESC[?2004l（big_then_small={big_then_small}）");
-    let t = termios(&screen);
-    let (l, i) = (t.c_lflag, t.c_iflag);
     let ctx = format!("{end:?} big_then_small={big_then_small}");
-    assert!(l & libc::ECHO != 0 && l & libc::ICANON != 0 && l & libc::ISIG != 0, "termios c_lflag 應與啟動前相同：{ctx}");
-    assert!(i & libc::ICRNL != 0, "termios c_iflag 應與啟動前相同：{ctx}");
+
+    let bytes = std::fs::read(&out).unwrap_or_default();
+    let last_off = rfind(&bytes, DISABLE_PASTE);
+    assert!(last_off.is_some(), "結束時輸出應含 ESC[?2004l：{ctx}");
+    assert!(rfind(&bytes, ENABLE_PASTE).is_none_or(|h| h < last_off.unwrap()), "最後的 ESC[?2004l 之後不得再有 ESC[?2004h：{ctx}");
+
+    let tty = screen.tmux(&["display-message", "-p", "#{pane_tty}"]).trim().to_string();
+    let now = Command::new("stty").args(["-F", &tty, "-g"]).output().unwrap();
+    let before = std::fs::read_to_string(screen.home.path().join("before")).unwrap();
+    assert_eq!(String::from_utf8_lossy(&now.stdout).trim(), before.trim(), "termios 應與啟動前相同：{ctx}");
 }
 
 #[test]
@@ -136,4 +136,9 @@ fn req285_ac14_big_then_small_eof() {
 #[test]
 fn req285_ac14_big_then_small_sigterm() {
     case(true, End::Sigterm);
+}
+
+#[test]
+fn req285_ac14_big_then_small_panic() {
+    case(true, End::Panic);
 }

@@ -169,6 +169,11 @@ impl Screen {
         Self::start_in_with_env(Arc::new(tempfile::tempdir().unwrap()), stub, size, args, env, "")
     }
 
+    /// 同時指定環境變數與 ommd 之前的 shell 指令（`pre` 須以 `; ` 結尾）。
+    pub fn start_full(stub: &Stub, size: (u16, u16), args: &str, env: &str, pre: &str) -> Option<Self> {
+        Self::start_in_with_env(Arc::new(tempfile::tempdir().unwrap()), stub, size, args, env, pre)
+    }
+
     /// 同 [`Screen::start_with_env`]，另在 ommd 之前於 shell 執行 `pre`（例如 `stty iutf8; `）。
     pub fn start_with_pre(stub: &Stub, size: (u16, u16), args: &str, pre: &str) -> Option<Self> {
         Self::start_in_with_env(Arc::new(tempfile::tempdir().unwrap()), stub, size, args, "", pre)
@@ -200,10 +205,7 @@ impl Screen {
         let (conf, work) = (conf.display().to_string(), screen.home.path().join("work").display().to_string());
         let (cols, rows) = (cols.to_string(), rows.to_string());
         screen.tmux(&["-u", "-f", &conf, "new-session", "-d", "-x", &cols, "-y", &rows, "-c", &work, &command]);
-        // OMMD_TEST_PANIC 會在第一個提示框前 panic，不等提示框。
-        if !env.contains("OMMD_TEST_PANIC") {
-            screen.wait("提示框", |r| r.iter().any(|l| l.starts_with('❯')));
-        }
+        screen.wait("提示框", |r| r.iter().any(|l| l.starts_with('❯')));
         Some(screen)
     }
 

@@ -303,9 +303,14 @@ pub fn prepare() -> bool {
 /// 顯示提示框並等待輸入。`label` 是輸入列提示符，`name` 是會話名稱（上分隔線），`mode` 是模式列。
 pub fn show_prompt(label: String, name: Option<&str>, mode: String) {
     // SA-303 A.5：測試用 panic，只在 debug_assertions 建置有效，不進入出版執行檔。
+    // OMMD_TEST_PANIC=<n>：第 n 次顯示提示框時 panic（未設定或非數字時為 1）。
     #[cfg(debug_assertions)]
-    if std::env::var_os("OMMD_TEST_PANIC").is_some() {
-        panic!("OMMD_TEST_PANIC: 測試用 panic（REQ-285 AC-285-08(f)）");
+    if let Some(v) = std::env::var_os("OMMD_TEST_PANIC") {
+        static PROMPTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let at = v.to_str().and_then(|s| s.trim().parse::<usize>().ok()).unwrap_or(1);
+        if PROMPTS.fetch_add(1, Ordering::SeqCst) + 1 == at {
+            panic!("OMMD_TEST_PANIC: 測試用 panic（REQ-285 AC-285-08(f)）");
+        }
     }
     let mut b = bar();
     b.content.label = label;
