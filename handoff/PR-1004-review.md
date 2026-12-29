@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1004-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** ad207e660911ff73a6e69d7cd5564a079fa119ac
+**Review：** PASS
+
+SA-332（PR #1004，REQ-303 B 節）：21 檔 diff 全部讀完。`API_TIMEOUT_MS` 經新增 `client_timeouts/api_timeout.rs` 實作：每次嘗試等待回應標頭以 `tokio::time::timeout` 計時（`ClientTimeouts::send`，供 `/chat/completions` 與串流首標頭使用）、非串流以 `non_streaming` 覆蓋整個回應（`API_TIMEOUT_MS=0` 時上限 300 秒）、收到標頭後的本體／串流閒置由 `idle` 以 `OMMD_MODEL_READ_TIMEOUT_SECS` 計時；未設變數時 client 仍設 `read_timeout`，行為與既有 120 秒預設不變；負數／非數字以 `Once` 警告一次並視為未設，超過 2147483647 者釘在該上限；逾時訊息帶變數名稱與毫秒數，錯誤分類為 `ReadTimeout`，因而依 REQ-168 重試且每次嘗試重新計時。新增 CLI 整合測試 `sa332_api_timeout.rs` 與 model 整合測試 `sa332_api_timeout.rs` 分別驗證 AC-303-09／10／11／12；`api_timeout/tests.rs` 補 `parse` 與非串流 300 秒上限單元測試；既有測試因新欄位皆補 `..Default::default()`。未見 scripts／hooks／.claude／.github／AGENTS.md 變動、備份或暫存檔、巢狀重複目錄、衝突標記、憑證，亦無 crates/ 外會被編譯的 .rs；`sse.rs` 移除 `StreamExt` 匯入後無殘留用語，`HttpStatusError::from_response` 三參數簽名與兩端呼叫者一致。
+
+**備註：**
+- FR-303-09 載明「超過 2147483647 時以該值計算」，此實作將溢位值釘在 2147483647 ms（與 `api_timeout/tests.rs` `parse("2147483648")` 期望一致），屬設計取捨，非缺陷，故不列為 FAIL。
