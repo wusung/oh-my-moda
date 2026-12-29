@@ -4,6 +4,7 @@
 use super::prompt_answer::PromptAnswer;
 use super::{updated_input, AgenticLoop, ToolPermission};
 use crate::tool::{worktree_access, Loss};
+use crate::tool::sandbox::unsandboxed;
 use oh_my_moda_config::permission::HookVote;
 use oh_my_moda_config::settings::{PermissionPrompts, Settings};
 use oh_my_moda_hooks::{claude_tool_name, PreToolUseDecision};
@@ -118,6 +119,10 @@ impl AgenticLoop {
                 Err(message) => prepared.denied = Some(message),
             }
         }
+        // SA-354：dangerouslyDisableSandbox 只在此解讀；沒有 hook 時也要呼叫。
+        // 參數沒有作用時從參數中移除，之後的權限、詢問、分類器與執行都只看 requested。
+        let (_args, _requested) = unsandboxed::normalize(&prepared.call.name, &prepared.call.args, &self.settings.sandbox);
+        prepared.call.args = _args;
         prepared.hook.loss = tool.loss(&prepared.call.args);
         prepared
     }

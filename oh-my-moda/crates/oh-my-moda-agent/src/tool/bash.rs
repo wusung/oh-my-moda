@@ -140,9 +140,11 @@ impl BashTool {
         let task_id = tasks::make_task_id();
         let starter = tasks::current_starter();
         let session_id = self.session_id.as_deref();
+        let unsandboxed = sandbox::unsandboxed::requested("bash", &args);
 
         spawn_background(
             command,
+            unsandboxed,
             self.tasks_dir.clone(),
             task_id,
             limit,
@@ -233,7 +235,8 @@ impl Tool for BashTool {
         // REQ-073：沙箱啟用時改在 bwrap 內執行；`sandbox` 須活到命令結束。
         // D-284：命令在呼叫者執行單元的目錄執行，不依賴行程目錄。
         let cwd = crate::exec_cwd::current().ok();
-        let (mut cmd, sandbox) = sandbox::shell_command(&command)?;
+        let unsandboxed = sandbox::unsandboxed::requested("bash", &args);
+        let (mut cmd, sandbox) = sandbox::shell_command(&command, unsandboxed)?;
         if let Some(dir) = &cwd {
             cmd.current_dir(dir);
         }
