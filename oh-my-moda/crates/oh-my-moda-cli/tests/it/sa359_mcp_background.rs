@@ -387,6 +387,7 @@ fn agent_tools_of_a_connecting_server_are_not_unknown() {
 /// 伺服器等測試打完前半段文字才回錯，確保訊息在輸入途中出現。
 #[test]
 fn input_halfway_server_failure_message() {
+    const FAILED: &str = "MCP server 'fail' failed to start";
     let typed = Arc::new(AtomicBool::new(false));
     let gate = Arc::clone(&typed);
     let stub = Stub::start(move |req: &Req| {
@@ -402,11 +403,11 @@ fn input_halfway_server_failure_message() {
     tui.send("zqhalf");
     tui.wait_for("zqhalf", 1);
     let before = tui.output();
-    assert!(!before.contains("MCP server"), "失敗訊息不得早於輸入：{before}");
+    assert!(!before.contains(FAILED), "失敗訊息不得早於輸入：{before}");
     typed.store(true, Ordering::SeqCst);
-    tui.wait_for("MCP server", 1);
+    tui.wait_for(FAILED, 1);
     let started = Instant::now();
-    while !tui.output().rsplit("MCP server").next().is_some_and(|after| after.contains("zqhalf")) {
+    while !tui.output().rsplit(FAILED).next().is_some_and(|after| after.contains("zqhalf")) {
         assert!(started.elapsed() < Duration::from_secs(10), "訊息之後沒有重畫輸入內容：{}", tui.output());
         std::thread::sleep(Duration::from_millis(10));
     }

@@ -523,7 +523,7 @@ impl Agent {
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
         exec_agent.is_subagent = true; exec_agent.session_rules = self.session_rules.clone(); // 子代理共用規則（SA-355 c-2a）
         exec_agent.inherit_skills(self.loaded_plugins.clone(), self.tools.contains_key("Skill"));
-        crate::subagent::tool_filter::apply(&mut exec_agent);
+        crate::subagent::tool_filter::apply_with(&mut exec_agent, self.mcp.as_deref());
         exec_agent
     }
 

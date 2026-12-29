@@ -4,6 +4,7 @@
 //! 工具」與「類型清單」的交集。被移除的工具若仍被呼叫，由 loop 的未知工具分支回錯。
 
 use crate::agent::Agent;
+use crate::tool::McpSession;
 use oh_my_moda_config::removed_tools::replace_fs;
 use oh_my_moda_config::tool_names::{canonical, is_builtin};
 use oh_my_moda_config::tool_rules::builtin_fully_denied;
@@ -31,6 +32,13 @@ fn unknown_names<'a>(
 /// （`set_default_agent_type`）移除清單外的工具。
 /// 清單為空＝不限制。清單非空但沒有任何名稱符合時，子代理沒有工具。
 pub(crate) fn apply(agent: &mut Agent) {
+    let mcp = agent.mcp.clone();
+    apply_with(agent, mcp.as_deref());
+}
+
+/// 同 [`apply`]，MCP 伺服器的設定由 `mcp` 提供：子代理刻意不設定 `agent.mcp`，
+/// 要傳父會話的，才認得已設定但仍在連線中的伺服器（FR-319-18）。
+pub(crate) fn apply_with(agent: &mut Agent, mcp: Option<&McpSession>) {
     let settings = agent.settings.clone();
     agent.tools.retain(|name, _| !builtin_fully_denied(&settings, name));
     let Some(agent_type) = agent.default_agent_type().and_then(|n| agent.subagent_manager.get_agent_type(n)) else {
@@ -41,8 +49,7 @@ pub(crate) fn apply(agent: &mut Agent) {
     }
     let listed = replace_fs(&agent_type.tools);
     let registered: HashSet<String> = agent.tools.keys().map(|n| canonical(n)).collect();
-    let mcp = agent.mcp.clone();
-    let is_mcp_configured = |name: &str| mcp.as_ref().is_some_and(|m| m.is_configured_tool_name(name));
+    let is_mcp_configured = |name: &str| mcp.is_some_and(|m| m.is_configured_tool_name(name));
     for name in unknown_names(&listed, &registered, is_mcp_configured) {
         let first = WARNED.lock().map_or(true, |mut w| w.insert((agent_type.name.clone(), name.to_string())));
         if first {
