@@ -19,7 +19,7 @@ impl McpSession {
     /// pages are left out: they are meant for a host application.
     async fn resources(&self, server: &str) -> Result<Vec<Value>> {
         self.check_server(server)?;
-        let mut resources = self.pool.client(server).await?.list_resources().await?;
+        let mut resources = self.pool.client(server).await?.list_resources_with_retry().await?;
         resources.retain(|r| !r["uri"].as_str().unwrap_or_default().starts_with("ui://"));
         for resource in resources.iter_mut().filter_map(Value::as_object_mut) {
             resource.insert("server".to_string(), json!(server));

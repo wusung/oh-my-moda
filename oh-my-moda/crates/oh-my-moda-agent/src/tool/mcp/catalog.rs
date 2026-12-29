@@ -1,5 +1,6 @@
-//! What the session's servers currently offer: parallel discovery at start
-//! (NFR-287-02) and refresh after `list_changed` (FR-287-11).
+//! What the session's servers currently offer: discovery at start
+//! (NFR-287-02), one server at a time as each connects (REQ-319 FR-319-18), and
+//! refresh after `list_changed` (FR-287-11).
 
 use super::naming::{assign, original_name, NamedTool};
 use super::{ListMcpResourcesTool, McpServerTool, McpSession, ReadMcpResourceTool};
@@ -10,21 +11,51 @@ use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
-#[derive(Default)]
 pub(super) struct Catalog {
     /// Connected servers and their last successful `tools/list`.
     servers: BTreeMap<String, Vec<Value>>,
     tools: Vec<NamedTool>,
-    /// What the servers connected by `discover` sent as `instructions`.
+    /// What the servers sent as `instructions` when they connected (first connection wins).
     pub(super) instructions: BTreeMap<String, String>,
     /// Naming problems already reported in this session.
     reported: HashSet<String>,
+    /// Longest tool name the model endpoint accepts.
+    name_limit: usize,
 }
 
 impl Catalog {
+    pub(super) fn new(name_limit: usize) -> Self {
+        Self {
+            servers: BTreeMap::new(),
+            tools: Vec::new(),
+            instructions: BTreeMap::new(),
+            reported: HashSet::new(),
+            name_limit,
+        }
+    }
+
     /// Original tool names listed by `server`.
     pub(super) fn original_names(&self, server: &str) -> Vec<String> {
         self.servers.get(server).into_iter().flatten().map(|d| original_name(d).to_string()).collect()
+    }
+
+    /// Set the listing of one server and recompute the names. Names come from
+    /// the whole map in name order, so the result does not depend on which
+    /// server answered first.
+    pub(super) fn set_server(&mut self, name: &str, tools: Vec<Value>) {
+        self.servers.insert(name.to_string(), tools);
+        let (named, problems) = assign(&self.servers, self.name_limit);
+        for problem in problems {
+            if self.reported.insert(problem.clone()) {
+                report(&problem);
+            }
+        }
+        self.tools = named;
+    }
+
+    /// Connected server names.
+    pub(super) fn connected(&self) -> Vec<String> {
+        self.servers.keys().cloned().collect()
     }
 }
 
@@ -35,45 +66,38 @@ fn report(message: &str) {
 }
 
 impl McpSession {
-    /// Start every configured server in parallel and list its tools. A server
-    /// that fails is reported and offers no tools. Results are applied in
-    /// server-name order, whichever server answers first.
+    /// Start every configured server in parallel and list its tools; returns when all have answered.
+    /// A server that fails is reported and offers no tools.
     pub async fn discover(&self) {
         let names = self.config.server_names();
-        let started = futures::future::join_all(names.iter().map(|name| async move {
-            let client = self.pool.client(name).await.map_err(|e| format!("failed to start: {e:#}"))?;
-            let tools = client.list_tools().await;
-            let instructions = client.instructions().filter(|_| !client.is_closed()).map(str::to_string);
-            Ok::<_, String>((tools, instructions))
-        }))
-        .await;
-        let mut servers = BTreeMap::new();
-        let mut instructions = BTreeMap::new();
-        for (name, outcome) in names.into_iter().zip(started) {
-            let outcome = outcome.map(|(tools, text)| {
-                instructions.extend(text.map(|text| (name.to_string(), text)));
-                tools
-            });
-            let tools = match outcome {
-                Ok(Ok(tools)) => tools,
-                Ok(Err(e)) => {
-                    report(&format!("MCP server '{name}' tools/list failed: {e:#}"));
-                    Vec::new()
-                }
-                Err(e) => {
-                    report(&format!("MCP server '{name}' {e}"));
-                    continue;
-                }
-            };
-            servers.insert(name.to_string(), tools);
+        futures::future::join_all(names.iter().map(|name| self.connect_one(name))).await;
+    }
+
+    /// Connect one server, list its tools and add it to the catalog. Called once per server at start.
+    pub(super) async fn connect_one(&self, name: &str) {
+        let client = match self.pool.client(name).await {
+            Ok(client) => client,
+            Err(e) => return report(&format!("MCP server '{name}' failed to start: {e:#}")),
+        };
+        let tools = match client.list_tools_with_retry().await {
+            Ok(tools) => tools,
+            Err(e) => {
+                report(&format!("MCP server '{name}' tools/list failed: {e:#}"));
+                Vec::new()
+            }
+        };
+        let instructions = client.instructions().filter(|_| !client.is_closed()).map(str::to_string);
+        let mut catalog = self.catalog.lock().unwrap();
+        if let Some(text) = instructions {
+            catalog.instructions.insert(name.to_string(), text);
         }
-        self.catalog.lock().unwrap().instructions = instructions;
-        self.apply(servers);
+        catalog.set_server(name, tools);
     }
 
     /// List the tools of servers that sent `list_changed` again; a server
     /// whose request fails keeps its previous tools. Returns whether any
-    /// list was replaced.
+    /// list was replaced. Only connected servers are asked: a server that is
+    /// still connecting is never waited for (REQ-319 FR-319-18).
     pub async fn refresh(&self) -> bool {
         let relisted = futures::future::join_all(self.connected_servers().into_iter().map(|name| async move {
             let client = self.pool.client(&name).await.ok()?;
@@ -84,37 +108,22 @@ impl McpSession {
             Some((name, tools))
         }))
         .await;
-        let mut servers = self.catalog.lock().unwrap().servers.clone();
         let mut replaced = false;
         for (name, tools) in relisted.into_iter().flatten() {
             match tools {
                 Ok(tools) => {
-                    servers.insert(name, tools);
+                    // 鎖內只更新這一台並重算名稱，不覆蓋其他伺服器的結果。
+                    self.catalog.lock().unwrap().set_server(&name, tools);
                     replaced = true;
                 }
                 Err(e) => report(&format!("MCP server '{name}' tools/list failed, keeping its previous tools: {e:#}")),
             }
         }
-        if replaced {
-            self.apply(servers);
-        }
         replaced
     }
 
-    fn apply(&self, servers: BTreeMap<String, Vec<Value>>) {
-        let (tools, problems) = assign(&servers, self.name_limit);
-        let mut catalog = self.catalog.lock().unwrap();
-        for problem in problems {
-            if catalog.reported.insert(problem.clone()) {
-                report(&problem);
-            }
-        }
-        catalog.servers = servers;
-        catalog.tools = tools;
-    }
-
     pub(super) fn connected_servers(&self) -> Vec<String> {
-        self.catalog.lock().unwrap().servers.keys().cloned().collect()
+        self.catalog.lock().unwrap().connected()
     }
 
     /// The tools to offer now, without those removed by deny rules or by

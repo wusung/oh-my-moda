@@ -64,7 +64,8 @@ impl McpSession {
         timeouts: McpTimeouts,
     ) -> Self {
         let pool = McpClientPool::new(config.clone(), timeouts).with_event_sink(super::mcp_events::session_sink());
-        let (catalog, instructions) = Default::default();
+        let catalog = Mutex::new(Catalog::new(name_limit));
+        let instructions = OnceLock::new();
         Self { settings, config, strict, restricted, name_limit, pool, catalog, instructions }
     }
 
