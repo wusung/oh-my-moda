@@ -2,9 +2,9 @@
 **PR:** #970 https://github.com/wusung/oh-my-moda/pull/970
 **分支：** D-133-swe-20262603
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-133-swe-20262603
-**Head：** 3d5a8b23210b216f6ff315a98d6d2d6b26b7c10a
+**Head：** 9c8b05a10b50c81f8ef989b3e38063d3c6d61001
 **標題：** auto 模式依 Claude Code 的順序判定，明確允許與工作目錄內的編輯不送分類器
-**開立：** task_pr.py 2026-12-29 16:03:03（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-29 16:33:25（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID：D-133（REQ-289 FR-289-05、AC-289-07）
