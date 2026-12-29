@@ -71,3 +71,5 @@ f0e35189f SA-355: Bash 不再詢問的規則產生（suggest）與多條規則�
 B3（修改規則、tab to amend）未做，說明已寫進 PR。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #963 27b64c8c33af05697e2de435240b506af69225cc（pr_merge.py）
