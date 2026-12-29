@@ -45,3 +45,15 @@ PR #953（head `b024f4514`，run 52424340758）：5792 項中 5790 通過、2 �
 **建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-355-swe-20262580 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-355-swe-20262580 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑）），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-355-swe-20262580 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-355` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
 
 **分類：** 實作缺陷
+
+### lead 補充：這次只剩合併衝突（2026-12-29）
+
+head `88e853686` 的完整 CI 全過（5827 passed，`sa355_` 39、`d174_` 24、`d280_` 2），程式碼已審完。上面的 d280、d174 兩項已修好，不要再改。接手者只做：
+
+1. 在 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-355-swe-20262580` 執行 `git merge main`。SA-353（`708e7d57b`）合入後，衝突只有 `oh-my-moda-cli/tests/it/main.rs`：兩邊的 `mod` 行都保留，依字母序。
+2. **若 D-313 已合入 main**，`oh-my-moda-agent` 的 `tool/agent.rs`、`agent.rs` 可能也有衝突，兩邊的功能都要留：
+   - `agent/loop_setup.rs::new_loop` 同時有 `session_rules`（本單）與 `self.sync_parent_plan_mode()`（D-313），原有的 `tool_filter`、`set_plugin_hooks`、`is_subagent` 不可少。
+   - 建立子代理時同時套用 `session_rules`（本單）與 `parent_plan_mode`、`strip_plan_mode_tools`（D-313）；`build_exec_agent` 也一樣。
+   - `docs/notes/swe/SA-355.md` 中「子代理仍使用自己的 plan_mode」已不成立，改為「子代理與主會話共用 plan_mode（D-313）」。
+3. worktree 根目錄跑 module_lint；GitHub 跑 `oh-my-moda-cli sa355_`；含第 2 點時加跑 `oh-my-moda-cli d313_`、`oh-my-moda-agent --lib plan_mode`。
+4. 只有 `main.rs` 衝突時，測試通過即可自行重推；含第 2 點時先通知 lead 審合併 commit，審過才重推。

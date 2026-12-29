@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-953-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 88e853686e0b1f43a6cb167001b721fc24ab3172
+**Review：** PASS
+
+SA-355：PR #953（SA-355-swe-20262580）實作「核准選單的「不再詢問」與切換 accept edits（B2a）」。共 57 檔，2470 新增／92 刪除，皆在 crates/ 與 docs/；無 scripts／hooks／.claude／.github／AGENTS.md 變更，無備份暫存檔、無巢狀重複目錄、無 crates/ 外的 .rs、無憑證、無合併衝突標記，與 files.txt / checks.md 自動檢查一致。
+
+實作涵蓋 REQ-316 B 階段：Dialog/Offers 新增 AcceptEdits / ReadDir / SaveRule 三項與第 2 項選單（`No` 永遠在最後）；offers_for 以 gate_sync 作效果檢查（fail-closed、ask、deny、沙箱鎖定、子代理、受保護路徑均不提供第 2 項）；consistent_with 確保選項與顯示參數一致；session_rules 記憶體規則併入 allow，deny/ask 優先；local_rules + ignore 寫入 `.claude/settings.local.json`（worktree 用主 checkout、原子替換、不覆寫無效 JSON、符號連結拒絕）並加入全域忽略檔；local_main 將主 checkout local 檔插入候選清單並 reduce 僅保留 permissions allow/ask/deny（不丟棄頂層 allowedTools）；WebFetch 僅跟隨同一主機重新導向、換主機回傳網址不連線；permission_rules/web_fetch 以主機比對 domain 規則，含路徑／連接埠／使用者資訊者 check_rule 拒絕。單元與整合測試皆已補齊（offers、session_rules、dialog、local_rules、local_main、permission_rules/web_fetch、webfetch、sa355_* 整合）。
+
+CI：PR 說明所列 d280_、d174_、sa355_ 與 module_lint 於本 head 已通過；先前因直接 Command::new("git") 與 cwd local 檔路徑相同而退回的 d280_/d174_ 皆已修正並重新驗證。
+
+備註：
+- docs/usage.md 已補充「不再詢問」與全域忽略檔說明（FR-316-17 usage 部分），但 repo 無 changelog 檔案，changelog 部分無法同步更新。
+- permission_rules/web_fetch.rs `domain_pattern` 經 `normalize_host` 正規化會將路徑／連接埠／使用者資訊剝離（例如 `domain:x.com:8443` 歸一為 x.com），而 `check_rule`/`invalid_domain_text` 會將此類規則判為無效，兩者略不一致；然 check_rule 在設定載入時已攔截無效規則，session_rules 僅由 save_rule_text 產出（永遠合法），不會於執行期產生錯誤比對，建議後續統一，不阻礙合入。
