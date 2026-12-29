@@ -229,3 +229,17 @@ fn interrupting_a_normal_turn_still_records_the_message() {
     let after = transcript(&sb, &term);
     assert!(after.contains("second-question") && after.contains(NOTE), "{after}");
 }
+
+/// D-188：壓縮期間收到 SIGTERM 時 ommd 結束，無法放回輸入列；訊息要寫入紀錄。
+#[test]
+fn sigterm_while_compacting_at_turn_start_records_the_message() {
+    let sb = Sandbox::new();
+    let (stub, mut term) = start(&sb, NEARLY_FULL);
+    transcript(&sb, &term);
+    term.send("second-question\r");
+    wait_compacting(&stub, &term, 1);
+    // SAFETY: 只對本測試啟動、尚未回收的行程送訊號。
+    assert_eq!(unsafe { libc::kill(term.pid() as libc::pid_t, libc::SIGTERM) }, 0);
+    term.wait("訊息寫入紀錄", |_| std::fs::read_to_string(sb.transcript()).unwrap().contains("second-question"));
+    assert_eq!(stub.counts(), (1, 1, 0));
+}

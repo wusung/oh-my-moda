@@ -121,15 +121,16 @@ pub fn describe(source: &InterruptSource) -> String {
 
 /// 執行 `fut`，期間監看中斷來源；中斷時先丟棄 `fut`（資源清理）再跑 `Interrupt` hook。
 pub async fn run<F: Future>(fut: F, hooks: &Hooks, cfg: &TurnInterruptConfig) -> TurnOutcome<F::Output> {
-    run_then(fut, hooks, cfg, || {}).await
+    run_then(fut, hooks, cfg, |_| {}).await
 }
 
 /// 同 [`run`]；中斷時在丟棄 `fut` 之後、`Interrupt` hook 之前執行一次 `settle`，不論中斷來源（D-217）。
+/// 引數表示 ommd 即將結束：之後的程式不會執行，要保存的內容必須在這裡寫完。
 async fn run_then<F: Future>(
     fut: F,
     hooks: &Hooks,
     cfg: &TurnInterruptConfig,
-    settle: impl FnOnce(),
+    settle: impl FnOnce(bool),
 ) -> TurnOutcome<F::Output> {
     let watch = if cfg.watch_keyboard { esc_watch::EscWatch::start } else { || None };
     run_watched(fut, hooks, cfg, watch, settle).await
@@ -141,7 +142,7 @@ async fn run_watched<F: Future>(
     hooks: &Hooks,
     cfg: &TurnInterruptConfig,
     watch: fn() -> Option<esc_watch::EscWatch>,
-    settle: impl FnOnce(),
+    settle: impl FnOnce(bool),
 ) -> TurnOutcome<F::Output> {
     // 接管到 hook 結束為止，中間不還原：清理 turn 時到達的第二個訊號才不會遺失（D-156）。
     let signals = signals::SignalTrap::install();
@@ -158,10 +159,11 @@ async fn run_watched<F: Future>(
             // turn future 在此 drop（子程序終止）。
         };
         if let Err(stopped) = &first {
-            if matches!(stopped, Stopped::Exit(_)) {
+            let ending = matches!(stopped, Stopped::Exit(_));
+            if ending {
                 signals::detach_closed_terminal();
             }
-            settle(); // 仍接管訊號時寫完會話檔
+            settle(ending); // 仍接管訊號時寫完會話檔
             if let Some(esc) = esc {
                 esc.stop_interrupted();
             }
@@ -241,14 +243,14 @@ pub async fn run_restorable_turn(
     original: Option<&str>,
 ) -> anyhow::Result<String> {
     let (hooks, cfg) = agent_interrupt_config(agent, session_id, watch_keyboard);
-    run_turn(agent, prompts, typed, &hooks, &cfg).await
+    run_turn(agent, prompts, typed, &hooks, &cfg, original).await
 }
 
 /// `-p` 的 turn：SIGINT 之後行程就結束，不執行 `Interrupt` hook（FR-109-10）。
 pub async fn run_print_turn(agent: &Agent, prompt: String, session_id: String) -> anyhow::Result<String> {
     let (hooks, mut cfg) = agent_interrupt_config(agent, session_id, false);
     cfg.print = true;
-    run_turn(agent, vec![prompt], true, &hooks, &cfg).await
+    run_turn(agent, vec![prompt], true, &hooks, &cfg, None).await
 }
 
 async fn run_turn(
@@ -257,6 +259,7 @@ async fn run_turn(
     typed: bool,
     hooks: &Hooks,
     cfg: &TurnInterruptConfig,
+    original: Option<&str>,
 ) -> anyhow::Result<String> {
     // SA-210：turn 期間的固定底部區；`run` 返回（監看執行緒已結束）後才恢復 ECHO。
     let _bar = if cfg.watch_keyboard { crate::bottom_bar::begin_turn() } else { None };
@@ -264,10 +267,10 @@ async fn run_turn(
     if let Some(recorder) = recorder {
         recorder.begin_turn(&prompts);
     }
-    let settle = || {
+    let settle = |ending: bool| {
         crate::live_reply::settle(); // 已收到的文字留在畫面（FR-315-07）
-        // 可能放回輸入列的回合，等監看鍵盤的執行緒結束後再處理。
-        recorder.filter(|r| original.is_none() || !r.compacting_at_start()).into_iter().for_each(|r| r.finish_interrupted());
+        // 可能放回輸入列的回合，等監看鍵盤的執行緒結束後再處理；ommd 即將結束時沒有之後，直接寫入。
+        recorder.filter(|r| ending || original.is_none() || !r.compacting_at_start()).into_iter().for_each(|r| r.finish_interrupted());
     };
     match run_then(agent.run_prompts(prompts, None, typed), hooks, cfg, settle).await {
         TurnOutcome::Completed(result) => result,
