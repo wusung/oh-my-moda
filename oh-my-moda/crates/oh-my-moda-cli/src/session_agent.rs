@@ -208,12 +208,7 @@ pub async fn apply_cli_session_agent(
         eprintln!("{e}");
         std::process::exit(1);
     }
-    // REQ-332：代理定義檔（`.claude/agents/*.md`）在 `--agents` 之後登記；--bare 不載入（FR-332-04）。
-    if !args.bare {
-        for warning in files::register_into(&agent.subagent_manager, &agent_file_dirs(args)) {
-            eprintln!("{warning}");
-        }
-    }
+    register_agent_files(agent, agent_file_dirs(args));
     // OQ-6：--agent 未給且會話紀錄中有存留代理名稱，則自動沿用。
     let (stored_agent, stored_agent_prompt, stored_agent_model) = if args.agent.is_some() {
         (None, None, None)
@@ -270,15 +265,28 @@ pub async fn apply_cli_session_agent(
 }
 
 /// REQ-332 來源目錄：managed 固定位置；`--setting-sources` 未含 `user`／`project` 時不載入該層（A10）。
-pub(crate) fn agent_file_dirs(args: &Args) -> AgentDirs {
+/// `--bare`、`--safe-mode` 不載入代理檔，回傳 `None`（FR-332-04）。
+pub(crate) fn agent_file_dirs(args: &Args) -> Option<AgentDirs> {
+    if args.bare || args.safe_mode {
+        return None;
+    }
     let sources = args.setting_sources.as_deref().unwrap_or("user,project,local");
     let has = |name: &str| sources.split(',').any(|s| s.trim() == name);
-    AgentDirs {
+    Some(AgentDirs {
         managed: Some(PathBuf::from(files::MANAGED_AGENTS_DIR)),
         home: dirs::home_dir(),
         cwd: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
         add_dirs: args.add_dir.clone(),
         include_project: has("project"),
         include_user: has("user"),
+    })
+}
+
+/// REQ-332：登記代理定義檔（`.claude/agents/*.md`），警告印到 stderr。須在 `--agents` 登記之後呼叫。
+/// 主會話、`agent-prompt`、`subagent` 共用。
+pub(crate) fn register_agent_files(agent: &Agent, dirs: Option<AgentDirs>) {
+    let Some(dirs) = dirs else { return };
+    for warning in files::register_into(&agent.subagent_manager, &dirs) {
+        eprintln!("{warning}");
     }
 }

@@ -42,7 +42,7 @@ impl LimitSource {
             LimitSource::Env => "OMMD_MAX_ITERATIONS",
             LimitSource::PrintDefault => "print-mode default",
             LimitSource::InteractiveDefault => "interactive default",
-            LimitSource::AgentDefinition => "代理定義 maxTurns",
+            LimitSource::AgentDefinition => "maxTurns in the agent definition",
         }
     }
 }

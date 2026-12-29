@@ -47,7 +47,8 @@ impl LoopGuard {
     pub(super) fn new(agent_max_turns: Option<u32>) -> Self {
         let (max_iterations, limit_source) = max_turns::resolve_turn_limit();
         let (max_iterations, limit_source) = match (max_iterations, agent_max_turns) {
-            (Some(existing), Some(agent)) if agent < existing => {
+            // `-p` 預設無上限（`None`），此時代理的值就是較小者。
+            (existing, Some(agent)) if existing.map_or(true, |e| agent < e) => {
                 (Some(agent), LimitSource::AgentDefinition)
             }
             (existing, _) => (existing, limit_source),

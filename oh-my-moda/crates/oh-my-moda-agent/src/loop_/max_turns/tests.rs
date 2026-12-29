@@ -134,29 +134,25 @@ async fn unlimited_print_default_and_empty_wrap_up_text() {
     assert!(msg.contains("Wrap-up:\n已完成：1 個工具呼叫"), "msg: {msg}");
 }
 
+/// SA-381 裁決 7：（既有上限，代理的 maxTurns）→ 取較小者；既有上限為 `None`（`-p` 預設）時用代理的值。
 #[test]
-fn loop_guard_agent_max_turns_takes_smaller() {
-    // agent_max_turns 小於既有上限：取 agent_max_turns，來源為 AgentDefinition。
-    let g = LoopGuard::new(Some(2));
-    assert_eq!(g.max_iterations, Some(2));
-    assert_eq!(g.limit_source, LimitSource::AgentDefinition);
-}
-
-#[test]
-fn loop_guard_agent_max_turns_keeps_existing_when_larger() {
-    // agent_max_turns 大於既有上限：保留既有上限，來源不變。
-    // 既有上限為 1000（互動預設），agent 設 5000 → 保留 1000。
-    let g = LoopGuard::new(Some(5000));
-    assert_eq!(g.max_iterations, Some(1000));
-    assert_eq!(g.limit_source, LimitSource::InteractiveDefault);
-}
-
-#[test]
-fn loop_guard_agent_max_turns_none_uses_existing() {
-    // 無 agent_max_turns：使用既有上限。
-    let g = LoopGuard::new(None);
-    assert_eq!(g.max_iterations, Some(1000));
-    assert_eq!(g.limit_source, LimitSource::InteractiveDefault);
+fn agent_max_turns_takes_the_smaller_limit() {
+    let agent = LimitSource::AgentDefinition;
+    let existing = LimitSource::Env; // TEST_LIMIT 的來源視同環境變數
+    let rows = [
+        (Some(10), Some(2), Some(2), agent),
+        (Some(10), Some(10), Some(10), existing),
+        (Some(10), Some(50), Some(10), existing),
+        (Some(10), None, Some(10), existing),
+        (None, Some(2), Some(2), agent),
+        (None, None, None, existing),
+    ];
+    for (limit, max_turns, expected, source) in rows {
+        TEST_LIMIT.with(|c| c.set(Some(limit)));
+        let guard = LoopGuard::new(max_turns);
+        TEST_LIMIT.with(|c| c.set(None));
+        assert_eq!((guard.max_iterations, guard.limit_source), (expected, source), "{limit:?} {max_turns:?}");
+    }
 }
 
 #[tokio::test]

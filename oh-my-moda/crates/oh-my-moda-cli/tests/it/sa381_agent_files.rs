@@ -97,15 +97,15 @@ pub(crate) fn write_file(path: &Path, content: &str) {
     std::fs::write(path, content).unwrap();
 }
 
-struct Run {
-    requests: Vec<Value>,
-    stderr: String,
-    stdout: String,
-    success: bool,
+pub(crate) struct Run {
+    pub(crate) requests: Vec<Value>,
+    pub(crate) stderr: String,
+    pub(crate) stdout: String,
+    pub(crate) success: bool,
 }
 
 /// `ommd -p go --output-format stream-json <args>`；HOME 與 settings 隔離，cwd 為 `work`。
-fn run(args: &[&str], home: &Path, work: &Path, settings: &Value, script: Vec<Value>) -> Run {
+pub(crate) fn run(args: &[&str], home: &Path, work: &Path, settings: &Value, script: Vec<Value>) -> Run {
     let settings_file = home.join("settings.json");
     std::fs::write(&settings_file, settings.to_string()).unwrap();
     let (port, requests) = start_stub(script);
@@ -131,16 +131,16 @@ fn run(args: &[&str], home: &Path, work: &Path, settings: &Value, script: Vec<Va
 }
 
 /// 子代理請求：系統提示含代理內文。
-fn is_sub(req: &Value) -> bool {
+pub(crate) fn is_sub(req: &Value) -> bool {
     req.to_string().contains(SENTINEL)
 }
 
-fn sub_count(run: &Run) -> usize {
+pub(crate) fn sub_count(run: &Run) -> usize {
     run.requests.iter().filter(|r| is_sub(r)).count()
 }
 
 /// 請求的工具名稱（排序）。內建工具以小寫名稱出現（`read`、`write`）。
-fn tool_names(req: &Value) -> Vec<String> {
+pub(crate) fn tool_names(req: &Value) -> Vec<String> {
     let mut names: Vec<String> = req["tools"]
         .as_array()
         .map(|a| a.iter().filter_map(|t| t["name"].as_str().map(str::to_string)).collect())
@@ -170,7 +170,7 @@ fn agent_tool_description(run: &Run) -> String {
 }
 
 /// 任一請求的訊息（含 tool_result）包含 `needle`。
-fn any_request_contains(run: &Run, needle: &str) -> bool {
+pub(crate) fn any_request_contains(run: &Run, needle: &str) -> bool {
     run.requests.iter().any(|r| r.to_string().contains(needle))
 }
 
@@ -179,7 +179,7 @@ pub(crate) fn dirs() -> (TempDir, TempDir) {
     (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap())
 }
 
-fn project_agent(work: &Path, name: &str, extra: &str) {
+pub(crate) fn project_agent(work: &Path, name: &str, extra: &str) {
     write_file(
         &work.join(".claude/agents").join(format!("{name}.md")),
         &agent_file(name, "Zt test agent", extra),

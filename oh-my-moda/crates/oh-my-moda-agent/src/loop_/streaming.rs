@@ -38,7 +38,7 @@ impl AgenticLoop {
 
         // REQ-196: turn limit (--max-turns > OMMD_MAX_ITERATIONS > mode default)
         // plus no-progress detection via LoopGuard.
-        let mut guard = LoopGuard::new(None);
+        let mut guard = LoopGuard::new(self.max_turns);
         let mut turn: u32 = 0;
         // Number of times a Stop hook has blocked the session end. Handoff caps this at 2.
         let mut stop_blocks: u32 = 0;

@@ -63,7 +63,7 @@ pub struct AgentType {
     /// `serde(skip)`：舊格式（陣列）以 serde 反序列化時忽略此欄，避免 `"effort": 5` 之類的值讓載入失敗。
     #[serde(skip)]
     pub effort: Option<String>,
-    /// 代理檔與 `--agents` 的 `maxTurns`：解析驗證後保存，目前不套用（每代理上限尚未實作）。
+    /// 代理檔與 `--agents` 的 `maxTurns`：子代理的回合上限，與既有上限取較小者；不影響以 `--agent` 執行的主會話。
     #[serde(skip)]
     pub max_turns: Option<u32>,
     /// 代理檔（REQ-332）與 `--agents` 的 `permissionMode`：解析驗證後保存，套用到子代理執行時的權限模式。

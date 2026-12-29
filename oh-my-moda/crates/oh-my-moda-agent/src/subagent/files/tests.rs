@@ -395,14 +395,14 @@ fn symlinked_agent_file_outside_directory_loads() {
 }
 
 #[test]
-fn parse_stores_effort_and_max_turns_and_warns_they_are_not_applied() {
+fn parse_stores_effort_and_max_turns_and_warns_only_about_effort() {
     let text = "---\nname: eff\ndescription: d\neffort: low\nmaxTurns: 5\n---\nx";
     let (agent, warnings) = parse_ok(text);
     assert_eq!(agent.effort.as_deref(), Some("low"));
     assert_eq!(agent.max_turns, Some(5));
     assert_eq!(warnings.len(), 1, "{warnings:?}");
     assert!(warnings[0].contains("effort"), "{}", warnings[0]);
-    assert!(warnings[0].contains("maxTurns"), "{}", warnings[0]);
+    assert!(!warnings[0].contains("maxTurns"), "maxTurns 已套用，不應警告：{}", warnings[0]);
     assert!(warnings[0].contains("目前不會套用"), "{}", warnings[0]);
 }
 
