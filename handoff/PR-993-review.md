@@ -19,3 +19,23 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-993-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 7b37985e8aafbebd1b756b60c681c97feed5bac5
+**Review：** PASS
+
+判定摘要：SA-332（PR #993）僅實作 REQ-303 A 節（自訂標頭），未觸碰 B 節 API_TIMEOUT_MS（第 2 批）。逐項核對 AC-303-01～04、06、07：
+
+- 變數優先與解析：OMMD_CUSTOM_HEADERS 優先，未設時退回 ANTHROPIC_CUSTOM_HEADERS 並印一次棄用警告（setup/custom_headers.rs；env.rs lookup_env 將空字串視同未設）。每行以第一個冒號切分、去除前後空白、空行忽略、同名不分大小寫以最後一個為準、Connection／Content-Length／Transfer-Encoding 被過濾（custom_headers.rs split/merge）。AC-303-01。
+- 適用範圍：apply() 已接入 model list（anthropic.rs）、Anthropic Messages（anthropic/response.rs）、OpenAI 相容 chat（moda.rs）、model_limits 上下文上限查詢（model_limits.rs）、--file 下載（startup.rs）。MCP、WebFetch、更新檢查未加標頭（未碰那些路徑；子代理測試驗證 MCP 伺服器收不到自訂標頭）。AC-303-03、04。
+- 與內建標頭衝突：請求已有 Authorization 時保留原憑證，不被自訂 Authorization 取代；x-api-key 由自訂值取代並可與 Authorization 並存；Host／anthropic-version 以自訂為準；每個名稱在請求中只出現一次（HeaderMap insert 替換）。AC-303-02。
+- 無效內容：apply() 在送出請求前回傳錯誤，命令不發出任何請求、結束碼 1；訊息只寫變數名稱、第幾個標頭與 name/value 部位，不印名稱與值（InvalidHeader；各呼叫站以 `?` 中止）。AC-303-03。
+- 保密：HeaderValue::set_sensitive(true)、錯誤訊息與 debug log 只寫行號不寫內容（setup 記錄忽略行時亦只寫行號）。AC-303-06。
+- 舊名後備：新舊同時設定時以新名為準且不警告；僅舊名時生效並印一次警告（legacy_name_is_a_fallback 測試）。AC-303-07。
+- 測試：cli sa332_custom_headers 6（含子代理／MCP 隔離、使用者設定檔 env、無效標頭中止、保密）、model custom_headers 3；與 PR 說明所報 CI 結果一致。
+
+未發現可重現缺陷、未達成驗收條件、安全或資料遺失問題，亦無與任務無關的改動、無 scripts／hooks／.claude／.github／AGENTS.md 變更、無備份暫存檔、無巢狀重複目錄、無衝突標記、無憑證。
+
+備註：
+- model_limits.rs fetch_list 於無效標頭時靜默回傳 None（`.ok()?`），不中止命令；屬 best-effort 的上下文上限查詢，不影響各 AC，列為設計取捨而非缺陷。
+- 空字串的 OMMD_CUSTOM_HEADERS 視為未設定而退回舊名，與 env.rs lookup_env 現行行為一致。
+- 本 tab 唯讀，未在本機執行 cargo test；判定以對 worktree 程式碼與 PR.diff 的逐行核對，以及 PR 說明已報告的 CI 測試結果為準。
