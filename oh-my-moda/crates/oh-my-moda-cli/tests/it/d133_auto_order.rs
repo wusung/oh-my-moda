@@ -131,7 +131,9 @@ fn reply(request: Value, seen: &Mutex<Seen>, row: &Row) -> (&'static str, Value)
 }
 
 fn script(path: &Path, marker: &Path) {
-    fs::write(path, format!("#!/bin/sh\ntouch '{}'\n", marker.display())).unwrap();
+    // ommd 啟動時自己會執行 git（查 repo 狀態）；git 只有 `gc` 才算測試列的命令
+    let only = if path.ends_with("bin/git") { "[ \"$1\" = gc ] || exit 0\n" } else { "" };
+    fs::write(path, format!("#!/bin/sh\n{only}touch '{}'\n", marker.display())).unwrap();
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
 }
 
