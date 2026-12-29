@@ -9,12 +9,13 @@ use tokio::net::{TcpListener, TcpStream};
 use anyhow::{bail, Context, Result};
 use log::{error, info};
 use oh_my_moda_agent::agent::Agent;
+use oh_my_moda_agent::history::HistoryRecorder;
 use oh_my_moda_agent::loop_::AgenticLoop;
 use oh_my_moda_agent::slash_commands::SlashCommandHandler;
 use oh_my_moda_config::settings::{Settings, DEFAULT_MODEL_ENDPOINT};
 use oh_my_moda_model::moda::ModaModel;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::sync::Mutex as TokioMutex;
 
 mod protocol;
@@ -154,12 +155,16 @@ async fn serve_session(mut reader: BufReader<OwnedReadHalf>, writer: OwnedWriteH
     let mut agentic_loop = AgenticLoop::new(model.clone(), tools, settings.clone());
 
     // Create slash command handler - it expects a temporary agent
-    let temp_agent = Agent::new(model.clone(), settings.clone());
+    let mut temp_agent = Agent::new(model.clone(), settings.clone());
+    // 這條連線的對話，只存在記憶體，連線結束即丟棄（REQ-395 FR-395-01）。
+    temp_agent.history_recorder = Some(HistoryRecorder::in_memory());
+    let subagent_manager = temp_agent.subagent_manager.clone();
+    let agent = Arc::new(Mutex::new(temp_agent));
     let slash_handler = SlashCommandHandler::new(
         model.as_ref(),
         (*settings.as_ref()).clone(),
-        temp_agent.subagent_manager.clone(),
-        Arc::new(Mutex::new(temp_agent)),
+        subagent_manager,
+        agent.clone(),
         None,
     );
 
@@ -174,8 +179,13 @@ async fn serve_session(mut reader: BufReader<OwnedReadHalf>, writer: OwnedWriteH
             continue;
         }
         let result = if input.starts_with('/') {
-            run_slash(&slash_handler, input).await
+            let reply = run_slash(&slash_handler, input).await;
+            if reply.is_ok() && slash::starts_new_conversation(input) {
+                lock(&agent).history_recorder = Some(HistoryRecorder::in_memory());
+            }
+            reply
         } else {
+            lock(&agent).inject_history(&mut agentic_loop);
             // 回覆文字已由 callback 送出。
             stream_reply(&mut agentic_loop, input, &writer).await.map(|()| String::new())
         };
@@ -185,6 +195,10 @@ async fn serve_session(mut reader: BufReader<OwnedReadHalf>, writer: OwnedWriteH
         protocol::write_text(&mut *writer, &text).await.context("writing to client")?;
         protocol::write_end(&mut *writer, ok).await.context("writing to client")?;
     }
+}
+
+fn lock(agent: &Mutex<Agent>) -> MutexGuard<'_, Agent> {
+    agent.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 async fn run_slash(handler: &SlashCommandHandler, input: &str) -> Result<String> {

@@ -3,7 +3,8 @@
 use super::{Agent, AgenticLoop};
 
 impl Agent {
-    pub(super) fn inject_history(&self, loop_: &mut AgenticLoop) {
+    /// 把 `history_recorder` 的對話放進 `loop_`，並讓 `loop_` 把新內容記到同一個紀錄器。每個回合之前呼叫一次。
+    pub fn inject_history(&self, loop_: &mut AgenticLoop) {
         // REQ-010: inject resumed session history between the system prompt and
         // the current user input. History comes from the recorder snapshot,
         // truncated to the configured budget (drops oldest whole turns first,
