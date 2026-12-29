@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1018-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 8b865e2ed53d75ea49912bbb7fc21eff11e2e58d
+**Review：** PASS
+
+**備註：**
+- 邊際情況：`endpoint_trust::is_local_print` 要求 `output_format == "text"`，故 `ommd -p /usage --output-format json` 仍會讀 stdin（最多 3 秒）並將 stdin 併入後處理；SWE 註記「本機指令不讀 stdin」僅在 text 格式下成立，此組合無 AC 涵蓋，不列為缺陷。

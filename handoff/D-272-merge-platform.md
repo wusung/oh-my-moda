@@ -32,3 +32,5 @@
 - 既有測試：config `readonly`、`d172`，cli `d172`。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1016 732f8dcaa6619da9622e27d0ea1a300fe51e6eac（pr_merge.py）
