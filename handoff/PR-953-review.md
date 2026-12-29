@@ -19,3 +19,20 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-953-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** c5cd92e7dfa795e7c0c91069281789da1d3596f7
+**Review：** PASS
+
+**備註：**
+- CI 聲稱 module_lint OK 1229、sa355_ 22 passed，本 tab 無法獨立重跑；依合併單記載，未以測試結果作為 FAIL 理由。
+- `NeedsPrompt` 擴展為 `(String, Offers)`，所有比對分支（d009_manual_reason、pre_tool_hook、rule_decision、streaming、tool_call、測試斷言）皆已同步改為 `..` 或 `_,`，未遺漏。
+- `gate_target` 重構為 `gate_sync`（同步判定）＋ `classifier_permission`（異步分類），`NeedsPrompt` 分支在 `gate_target` 內補上 `offers_for` 算出的第 2 項。
+- `offers_for` 依效果檢查（fail-closed、ask、deny、受保護路徑、沙箱鎖定、plan 模式、子代理）自動排除不提供第 2 項，符合 FR-316-11。
+- `consistent_with` 確認畫面參數（寫入目標、讀取目錄、save_rule）與實際判定參數一致，符合 FR-316-12。
+- `remember_rule` 先寫入會話規則（立即生效），再嘗試寫 `.claude/settings.local.json`；寫入失敗只顯示警告，不影響本次呼叫，符合 FR-316-16。
+- `local_rules/ignore.rs` 改用 `sensitive_command("git")`，修正 d280；只讀使用者層 `core.excludesFile`，不讀 repo `.git/config`。
+- `local_main/is_main_local` 排除 cwd 自己的 local 檔，避免 `reduce` 丟掉頂層 `allowedTools`，修正 d174。
+- WebFetch 重新導向只跟隨同一主機，換主機回傳目標網址不連線，避免存下的 `domain:` 規則越主機。
+- `WebFetch(domain:…)` 含路徑／連接埠／使用者資訊的規則在 `check_rule` 即判無效，never matches；`domain:*` 與 `*.` 子網域比對正確。
+- 會話規則以 `Arc<Mutex<Vec<String>>>` 共用，子代理 `AgentTool` 每次 `run` 由 `model_shared_with_subagents` 同步，符合 c-2a。
+- 會話規則僅存在記憶體，重新啟動後消失，已在 docs/notes/swe/SA-355.md 與 usage.md 說明。
+- usage.md 已說明會修改全域忽略檔（FR-316-17、OQ-5）。

@@ -31,7 +31,16 @@ CC 行為要點（2026-12-06 讀取）：
 
 # 功能需求 (FR)
 
-- **FR-203-01（plan 模式保留唯讀執行）**：修正 `loop_.rs` plan 分支：Read-only class 工具（Read／Glob／Grep／Fs 讀操作／唯讀 Bash，依既有 ToolClass 判定）**照常執行**；非唯讀工具不執行，回傳結構化 placeholder（例：`tool "edit" not executed: plan mode — present the plan via ExitPlanMode for approval`），引導模型走審批流。
+- **FR-203-01（檔案編輯一律擋下，非唯讀 Bash 依權限規則）**：修正 `loop_.rs` plan 分支，依據 CC 2.1.358 實測（結果於 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/D-314/README.md`）：
+  - Read-only class 工具（Read／Glob／Grep／Fs 讀操作／唯讀 Bash，依既有 ToolClass 判定）**照常執行**（實測：`ls`、`cat` 正常回傳輸出）。
+  - `Write`、`Edit`：plan mode 下一律不執行，`allow` 規則不能略過（實測：`Cannot write to <路徑> while in plan mode.`，無論有無 `allow` 規則皆相同）。
+  - 非唯讀 Bash：`deny` → 拒絕（`Permission to use Bash with command … has been denied.`）；`allow` → 執行（`Bash` 或 `Bash(touch:*)`）；其餘互動時詢問，`-p` 拒絕。實測：`allow Bash` 下 `touch` 成功；`allow Bash`＋`deny Bash(touch:*)` 下被拒絕。
+  - MCP 工具：`readOnlyHint: true` 的工具依一般權限規則（`allow` 執行、其餘詢問）；其他 MCP 工具（`readOnlyHint: false` 或未宣告）在 plan mode 一律擋下，`allow` 也不能略過（實測：`Cannot call mcp__box__put while in plan mode.`）。沒有宣告 `readOnlyHint` 的視為非唯讀（未實測，採較嚴格的一邊）。
+  - 工具結果文字：`Cannot write to <路徑> while in plan mode.`（寫入工具）、`Cannot call <工具> while in plan mode.`（非寫入工具）。
+  - 判斷順序：deny → plan → 詢問（lead 技術裁決），避免「問了又不執行」。
+  - `permissions.deny` 存在（settings 可設定 `deny` 與 `allow`）。
+  - 適用範圍：`-p` 編輯封鎖已實測（模型輸出為計畫文字，不掛起、不自動退出 plan）；互動主會話與子代理**未實測**，以 pm 裁決為準；remote control 未實測。
+  - D-162：ommd 的 `auto`（非 `--permission-prompts none`，後者是自動拒絕，見 REQ-043 P3）。plan 下 `Write` 不執行；非唯讀 Bash 不自動核准，視同 `user`。
 - **FR-203-02（EnterPlanMode 工具）**：新增內建工具 `EnterPlanMode`（無參數、無 side effect、免審批）：把 session 切入 plan mode，回傳 plan-mode 使用說明（可讀探索、不可編輯、完成後以 ExitPlanMode 提交）。已在 plan mode 時為冪等 no-op。
 - **FR-203-03（ExitPlanMode 工具）**：新增內建工具 `ExitPlanMode(plan: string)`：將 plan 以 markdown 寫入 `<plansDir>/<session-id>-<seq>.md`（預設 `~/.moda/plans/`，可由 settings `permissions.plansDirectory` 覆寫；目錄 0700、檔案 0600）；隨即呈現審批互動（TUI）：顯示 plan 全文＋選單（方向鍵＋Enter，文案英文）：①`accept-auto`（核准並切換 AcceptEdits；bypass 可用時附 `accept-bypass` 變體）②`accept-manual`（核准並切 Manual 逐項核准）③`keep-planning`（不核准；把選項與使用者回饋作為 tool_result 回傳給模型）。hook 可攔截 ExitPlanMode（matcher `ExitPlanMode`，見 OQ-3 裁決）；hook 在 plan 檔寫入**之前**執行。`Ctrl+G` 編輯 plan 不納入本批（見 OQ-2 裁決）。
 - **FR-203-04（核准＝模式切換）**：核准後 session permission mode 由 plan 切換為所選模式（FR-203-03 的 ①/②/bypass），立即生效並顯示一行確認；`Plan→X` 切換記入 session log；再次進入 plan 需重新 EnterPlanMode 或 `/plan`。
@@ -61,7 +70,15 @@ CC 行為要點（2026-12-06 讀取）：
 
 # 驗收條件（可測試）
 
-- AC-203-01：`settings.permissions.mode=plan` 下，Read/Glob/Grep 工具正常回傳結果（修正現況 loop_.rs 短路）；Write/Edit/Bash 非唯讀指令回傳 plan-placeholder、**檔案未被修改**（git status 乾淨）。
+- AC-203-01：`settings.permissions.mode=plan` 下，逐條驗證（每條皆須附對照組：同一呼叫在 `default` 模式 + `allow` 時確實會執行並改變檔案，方為有效結論；實測結果於 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/D-314/README.md`）：
+  - AC-203-01-a：Read/Glob/Grep 工具正常回傳結果（修正現況 loop_.rs 短路）。對照組：default 模式同樣正常回傳。
+  - AC-203-01-b：唯讀 Bash（`ls`、`cat`）直接執行並回傳輸出。對照組：default 模式同樣執行。
+  - AC-203-01-c：Write/Edit 回傳 `Cannot write to <路徑> while in plan mode.`，**檔案未被修改**（git status 乾淨）。對照組：default 模式 + allow 確實建立／修改檔案。
+  - AC-203-01-d：非唯讀 Bash 依權限規則判定：`deny` 拒絕（`Permission to use Bash with command … has been denied.`）、`allow` 執行（`Bash` 或 `Bash(touch:*)`），其餘互動時詢問、`-p` 拒絕；對照組：default 模式 + allow 確實執行。
+  - AC-203-01-e：有 `allow` 規則時，Write/Edit 仍不執行（`Cannot write to <路徑> while in plan mode.`，allow 不能略過 plan 檢查）。對照組：default 模式 + 同 `allow` 確實執行。
+  - AC-203-01-f：ommd `auto`（D-162）：plan 下 `Write` 不執行；非唯讀 Bash 不自動核准，視同 `user`（非 `--permission-prompts none`，後者是自動拒絕，見 REQ-043 P3）。對照組：default 模式 + auto 確實執行。
+  - AC-203-01-g：`-p` 且 plan mode，編輯封鎖照常生效，最終輸出為模型計畫文字，退出碼 0、不等待輸入、不寫任何來源檔（同 AC-203-06）。
+  - AC-203-01-h：MCP 工具：`readOnlyHint: true` 依一般權限規則（`allow` 執行、其餘詢問）；其他 MCP 工具在 plan mode 一律擋下（`Cannot call <工具> while in plan mode.`），`allow` 也不能略過。沒有宣告 `readOnlyHint` 的視為非唯讀（未實測，採較嚴格的一邊）。
 - AC-203-02：互動 session 中 `/plan` 進入 plan mode（狀態行顯示 `plan`），再 `/plan` 退出回 Manual；~~非互動 `--print` 呼叫 ExitPlanMode 不阻塞、退出碼 0、stdout 含 plan 全文。~~ **【PM 修訂 2026-12-20】** 非互動部分改為：`--print` 在 plan mode 下不阻塞、退出碼 0、stdout 為計畫文字（同 AC-203-06）；不要求 `-p` 提供或呼叫 ExitPlanMode（CC 在 `-p` 不提供，D-065 負責移除）。
 - AC-203-03：模型在 plan 模式下呼叫 ExitPlanMode → TUI 顯示 plan 全文＋審批選項；選「核准並逐項核准」→ mode 變 Manual 且隨後 Edit 呼叫觸發逐次審批；選「繼續規劃」→ mode 維持 plan、模型收到「使用者要求繼續規劃：<回饋>」。
 - AC-203-04：審批核准後 `~/.moda/plans/`（或 plansDirectory 設定值）出現 plan 檔、權限 0600、內容為模型提交的 plan 原文；`plansDirectory` 指到唯讀目錄時 ExitPlanMode 失敗且 mode 不變、錯誤進 tool_result。
@@ -96,3 +113,4 @@ M2（建議與 REQ-202 agent loop 對齊同批或緊接其後：plan mode 是 FR
 - 2026-12-06：初版。來源：CC permission-modes／tools-reference／settings-reference（2026-12-06 讀取）；ommd 現況自測（PermissionMode::Plan 列舉、loop_.rs 全工具短路、permission gate 唯讀放行被架空、/plan 假切換、無 plan 檔案／無 ExitPlanMode 實作）；修正 REQ-002 plan 語意過時描述。
 - 2026-12-06：落地 Lead 裁決（handoff/REQ-204-203-lead-rulings.md）：OQ-2（選單范式：方向鍵＋Enter、英文文案 accept-auto／accept-manual／keep-planning＋bypass 變體；Ctrl+G 不納入本批）、OQ-3（matcher＝`ExitPlanMode`，不改 PreToolUse schema，tool_input={plan}，exit 2 語意同既有工具，hook 先於 plan 檔寫入）、OQ-4（Shift+Tab 本批不做，AC-203-07 取 --help/docs 分支）、OQ-5（retention 跟隨 REQ-176，REQ-176 新增 FR-176-12）、OQ-7（showClearContextOnPlanAccept 不實作，選配記載、AC 不驗）；FR-203-03／05／08、AC-203-07 同步更新。OQ-1／OQ-6 已裁決。
 - 2026-12-20：PM 修訂（對標 CC；lead 於 rc.11 驗收指出 AC-203-02 與 D-065 方向相反）：FR-203-07「ExitPlanMode 參數作為 -p 最終輸出」作廢、FR-203-10 `-p` 不註冊 EnterPlanMode／ExitPlanMode、AC-203-02 非互動段改為「plan mode 下 -p 不阻塞、exit 0、輸出計畫文字」。依據：sa CC 2.1.353 黑箱實測 /home/ubuntu/Workspace/oh-my-moda/handoff/D-059-sa-cc-exitplanmode.md。實作由 D-065（v0.9.0）負責；SA-203 驗收不以 -p 下 ExitPlanMode 行為判定，AC-203-04 的 plan 檔核准流程以互動（PTY）路徑驗。
+- 2026-12-29：D-314 實測 Claude Code 2.1.358 plan mode（lead 補測，結果於 /home/ubuntu/Workspace/oh-my-moda/docs/architecture/D-314/README.md；隔離 HOME、disableAutoMode、--model claude-sonnet-4-5、本機 stub）：Write/Edit 於 plan mode 下一律不執行，允許 `allow` 皆回傳 `Cannot write to <路徑> while in plan mode.`；非唯讀 Bash `deny` 拒絕、`allow Bash`/`Bash(touch:*)` 執行，`allow`＋`deny` 時工具直接移除；唯讀 Bash 直接執行；MCP `readOnlyHint: false` 一律擋下（`Cannot call <工具> while in plan mode.`，`allow` 亦不能略過）、`readOnlyHint: true` 依一般權限規則、未宣告 `readOnlyHint` 視為非唯讀（未實測、採較嚴格一邊）。互動核准與子代理未實測。FR-203-01 與 AC-203-01 已依實際結果重寫，D-162 改用 ommd `auto`。

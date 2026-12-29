@@ -904,8 +904,9 @@ $ ommd mcp get deny
 ```
 
 - 健康檢查列保留 JSON-RPC 錯誤碼；HTTP 狀態非 200（例如 403）但本體是 JSON-RPC 錯誤時同樣顯示。錯誤的 `data` 欄位不顯示。
+- v0.12.0 起，HTTP 401 與 403 的本體若是 JSON-RPC 錯誤，同樣顯示：狀態行仍為「需要登入（HTTP 401／403）」或「設定的 Authorization 標頭被拒」，並在其後附上錯誤碼與 Server message。
 - 伺服器正常回應時不顯示這一列；伺服器恢復正常後再查，也不會殘留之前的訊息。
-- 非 JSON-RPC 的失敗（例如 HTTP 401）只顯示 HTTP 狀態，例如 `不可達（HTTP 401 Unauthorized）`，不顯示 Server message。
+- 非 JSON-RPC 的失敗（例如 HTTP 401）只顯示 HTTP 狀態，例如 `不可達（需要登入（HTTP 401）：可在 headers 設定 Authorization）`，不顯示 Server message。
 - 這一列只是顯示：不重新連線、不重試，也不改變 `.mcp.json` 等的核准狀態。
 - 訊息超過 1000 字元會截斷並標示 `…（已截斷，超過 1000 字元）`；ESC、CR、BEL 等控制字元會去除，不會在終端機執行控制序列。
 
@@ -5015,6 +5016,26 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 - 子代理結束（完成／失敗／中斷）：停止該子代理啟動的背景任務；主對話啟動的不受影響。
 - `-p` 印出結果後：等待主對話啟動的背景任務結束或到期，再離開；等待中 Ctrl-C 立即停止全部。
 - ommd 結束（含 Ctrl-C、SIGTERM、SIGHUP）：兜底對各行程群組送 SIGTERM，最多等 2 秒，還在的送 SIGKILL。
+
+## 核准選單的「不再詢問」與切換模式（v0.12.0 起）
+
+核准選單的第 2 項依工具不同：
+
+| 工具 | 第 2 項 | 效果 |
+|---|---|---|
+| WebFetch | `Yes, and don't ask again for <主機>` | 存為 `WebFetch(domain:<主機>)` |
+| MCP 工具 | `Yes, and don't ask again for this tool in this project` | 存為 `mcp__<伺服器>__<工具>` |
+| write、edit | `Yes, and switch to accept edits for this session (shift+tab)` | 本次會話切換為 accept edits，不寫檔 |
+| read（工作目錄外） | `Yes, allow reading from <目錄> during this session` | 本次會話允許讀取該目錄，不寫檔 |
+
+- 只有加入規則後同一個呼叫會被放行時才會出現第 2 項；`deny`、`ask` 規則、受保護路徑、fail-closed、沙箱鎖定、內容省略、子代理的詢問都不會出現。
+- 沙箱鎖定時不提供 WebFetch 的第 2 項（會被移除，不會存下）。
+- `WebFetch(domain:…)` 規則開始生效（含 `deny`、`ask`）：`domain:x.com` 只符合該主機，`domain:*.x.com` 只符合子網域，`domain:*` 符合所有主機；規則寫入路徑、連接埠或使用者資訊時視為無效。
+- WebFetch 不再自動跟到其他主機：重新導向到不同主機時不連線，會回傳目標網址，由模型以該網址重新呼叫（再經過權限判斷）。
+- 存檔位置：`.claude/settings.local.json`（worktree 使用主 checkout；不在 git 內使用工作目錄）。只改 `permissions.allow`，其他欄位保留；原檔不是有效 JSON 或型別不符時不覆寫。寫入失敗時規則仍在本次會話有效，並顯示未存檔的警告。
+- **會修改全域忽略檔：** 新建 `.claude/settings.local.json` 且 git 沒有忽略它時，會把 `**/.claude/settings.local.json` 加入使用者的全域忽略檔（`core.excludesFile`，未設定時為 `~/.config/git/ignore`），已有相同行時不重複加入。
+- 本次會話的規則只在記憶體中，重新啟動後消失；子代理與主會話共用同一份。
+- 尚未涵蓋：Bash 的「不再詢問」與「切換 auto 模式」（B2b）、「修改規則」與「tab to amend」（B3）、`allowManagedPermissionRulesOnly`（程式中未實作）。
 
 ## 主會話代理：`--agent` 與設定 `agent`（SA-035，v0.12.0 起）
 

@@ -27,3 +27,40 @@ SA-359 批次 1b（PR #951）改了 MCP 健康檢查。lead 以兩個 CI 執行�
 規則：只 commit 這三支腳本；隔離 HOME；不使用真實金鑰；完成後在 Reply 寫 Done。
 
 ## Reply
+
+### 執行摘要（取自實際腳本輸出）
+
+兩支執行檔版本均為 `0.1.0 (oh my jet)`；六次執行皆以該版本跑過，無「未跑」項，亦無 FAIL。
+
+#### D-207（N1／N2／N3／N5／N6，MCP http/stdio 健檢與核准）
+
+| 執行檔 | 沙盒路徑 | 指令 | PASS | FAIL | SKIP |
+|---|---|---|---:|---:|---:|
+| `882edfa2e`（合入前 main，`lead-sa359-base/bin/ommd`） | `/home/ubuntu/Workspace/ommd-sandbox/lead-sa359-base/D-207` | `bash D-207.sh /home/ubuntu/Workspace/ommd-sandbox/lead-sa359-base/D-207 /home/ubuntu/Workspace/ommd-sandbox/lead-sa359-base/bin/ommd` | 15 | 0 | 1（N6-tests，cargo 環境限制） |
+| `23cd0564c`（#951 head，`lead-sa359-23cd0564c/bin/ommd`） | `/home/ubuntu/Workspace/ommd-sandbox/lead-sa359-23cd0564c/D-207` | `bash D-207.sh /home/ubuntu/Workspace/ommd-sandbox/lead-sa359-23cd0564c/D-207 /home/ubuntu/Workspace/ommd-sandbox/lead-sa359-23cd0564c/bin/ommd` | 15 | 0 | 1（N6-tests，cargo 環境限制） |
+
+FAIL 逐項：無。
+
+#### D-116（SENSITIVE_ENV_VARS 子行程隔離，9 項）
+
+| 執行檔 | 沙盒路徑 | 指令 | PASS | FAIL | SKIP |
+|---|---|---|---:|---:|---:|
+| `882edfa2e` | `/home/ubuntu/Workspace/ommd-sandbox/lead-sa359-base/D-116` | `bash D-116.sh /home/ubuntu/Workspace/ommd-sandbox/lead-sa359-base/D-116 /home/ubuntu/Workspace/ommd-sandbox/lead-sa359-base/bin/ommd` | 9 | 0 | 0 |
+| `23cd0564c` | `/home/ubuntu/Workspace/ommd-sandbox/lead-sa359-23cd0564c/D-116` | `bash D-116.sh /home/ubuntu/Workspace/ommd-sandbox/lead-sa359-23cd0564c/D-116 /home/ubuntu/Workspace/ommd-sandbox/lead-sa359-23cd0564c/bin/ommd` | 9 | 0 | 0 |
+
+FAIL 逐項：無。
+
+#### D-151（REQ-299 MCP 環境展開，AC-299-01～16）
+
+| 執行檔 | 沙盒路徑 | 指令 | PASS | FAIL | SKIP |
+|---|---|---|---:|---:|---:|
+| `882edfa2e` | `/home/ubuntu/Workspace/ommd-sandbox/lead-sa359-base/D-151` | `bash D-151.sh /home/ubuntu/Workspace/ommd-sandbox/lead-sa359-base/D-151 /home/ubuntu/Workspace/ommd-sandbox/lead-sa359-base/bin/ommd` | 15 | 0 | 6（AC-299-03-tool／04-D145／10-rest／11-model／13-ctl／16，環境限制或未實測） |
+| `23cd0564c` | `/home/ubuntu/Workspace/ommd-sandbox/lead-sa359-23cd0564c/D-151` | `bash D-151.sh /home/ubuntu/Workspace/ommd-sandbox/lead-sa359-23cd0564c/D-151 /home/ubuntu/Workspace/ommd-sandbox/lead-sa359-23cd0564c/bin/ommd` | 15 | 0 | 6（同上） |
+
+FAIL 逐項：無。
+
+### Commit
+
+`5ac6e90c7 wusung ACC-SA-359：修 D-207/D-116/D-151 驗收腳本（配合 SA-359 批次 1b）`，僅含三支腳本（`oh-my-moda/tests/acceptance/D-207.sh`、`D-116.sh`、`D-151.sh`），未動產品碼。
+
+**Done：**

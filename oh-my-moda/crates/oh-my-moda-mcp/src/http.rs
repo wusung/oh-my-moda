@@ -355,11 +355,17 @@ impl HttpConnection {
                 ),
                 method
             )),
-            Failure::Status(code @ (401 | 403), _) => anyhow::Error::new(McpServerError::Unauthorized {
-                server: self.server.clone(),
-                status: code,
-                configured_auth: self.configured_auth,
-            }),
+            // 401、403 的本體若是 JSON-RPC `error`，保留 code 與 message（D-315：與 4xx 相同處理）。
+            Failure::Status(code @ (401 | 403), body) => {
+                let (code_rpc, message) = self.rpc_fields(&body);
+                anyhow::Error::new(McpServerError::Unauthorized {
+                    server: self.server.clone(),
+                    status: code,
+                    configured_auth: self.configured_auth,
+                    code: code_rpc,
+                    message,
+                })
+            }
             // 4xx：伺服器拒絕了請求，不加「結果不明」（否則模型會誤以為工具可能已執行）。
             // 5xx：伺服器可能已處理後才失敗，加上說明。
             Failure::Status(code, body) => {
@@ -370,10 +376,7 @@ impl HttpConnection {
                 };
                 let msg = format!("MCP server '{}' returned HTTP {code} for '{method}'{shown}", self.server);
                 let text = if code >= 500 { with_outcome(msg, method) } else { msg };
-                let (code_rpc, message) = match self.http_rpc_error(&body) {
-                    Some((c, m)) => (Some(c), Some(m)),
-                    None => (None, None),
-                };
+                let (code_rpc, message) = self.rpc_fields(&body);
                 anyhow::Error::new(McpServerError::HttpStatus { status: code, code: code_rpc, message, text })
             }
         }
@@ -393,6 +396,14 @@ impl HttpConnection {
 
     fn no_answer(&self, method: &str) -> anyhow::Error {
         anyhow!(with_outcome(format!("MCP server '{}' never answered '{method}'.", self.server), method))
+    }
+
+    /// [`Self::http_rpc_error`] 的兩欄形式；本體不是 JSON-RPC `error` 時兩者皆為 None。
+    fn rpc_fields(&self, body: &str) -> (Option<i64>, Option<String>) {
+        match self.http_rpc_error(body) {
+            Some((c, m)) => (Some(c), Some(m)),
+            None => (None, None),
+        }
     }
 
     /// 非 2xx 本體是 JSON-RPC `error` 時取出 `code` 與遮蔽、截斷後的 `message`。

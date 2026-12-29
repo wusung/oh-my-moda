@@ -8,14 +8,38 @@ use super::{finish, FileChange, Request, Screen};
 use crate::prompt_text::{fold_rows, visible_inline, INDENT};
 use oh_my_moda_ui::stdin_gate::menu::Menu;
 use serde_json::Value;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// 選項的意義；呼叫端只看意義，不看編號。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Answer {
     Yes,
+    /// 核准並切換為 accept edits，限本次會話（FR-316-10）。
+    AcceptEdits,
+    /// 本次會話允許讀取這個目錄，不存檔。
+    ReadDir(PathBuf),
+    /// 核准並存下這條 allow 規則（WebFetch 主機、MCP 工具）。
+    SaveRule(String),
     /// 不執行，並中斷回合（FR-316-23）。
     No,
+}
+
+/// 這次詢問可以提供的「不再詢問」類選項，由呼叫端依工具、路徑與規則判定。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Offers {
+    /// 寫入工作目錄內、不受保護的路徑：提供切換 accept edits。
+    pub accept_edits: Option<PathBuf>,
+    /// 讀取工作目錄外的目錄：提供本次會話允許讀取。
+    pub read_dir: Option<PathBuf>,
+    /// 存規則的選項：選項文字與要存的規則，由同一處產生（FR-316-12，畫面與存檔不會不一致）。
+    pub save_rule: Option<SaveRule>,
+}
+
+/// 「不再詢問」類選項：畫面文字與存入的規則。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SaveRule {
+    pub label: String,
+    pub rule: String,
 }
 
 /// 一次核准詢問的選單。
@@ -26,20 +50,44 @@ pub(crate) struct Dialog {
 }
 
 impl Dialog {
-    pub fn new(request: &Request) -> Self {
+    /// 選項順序：`Yes`、可選的第 2 項、`No`（FR-316-10，`No` 一律最後）。
+    pub fn new(request: &Request, offers: &Offers) -> Self {
         let (title, question) = heading(request);
-        let choices = [("Yes", Answer::Yes), ("No", Answer::No)];
-        let options = choices.iter().map(|(label, _)| label.to_string()).collect();
-        Self { title, menu: Menu { question, options }, answers: choices.map(|(_, answer)| answer).to_vec() }
+        let mut choices: Vec<(String, Answer)> = vec![("Yes".to_string(), Answer::Yes)];
+        if offers.accept_edits.is_some() {
+            choices.push(("Yes, and switch to accept edits for this session (shift+tab)".to_string(), Answer::AcceptEdits));
+        }
+        if let Some(dir) = &offers.read_dir {
+            let text = visible_inline(&dir.display().to_string());
+            choices.push((format!("Yes, allow reading from {text} during this session"), Answer::ReadDir(dir.clone())));
+        }
+        if let Some(SaveRule { label, rule }) = &offers.save_rule {
+            choices.push((label.clone(), Answer::SaveRule(rule.clone())));
+        }
+        choices.push(("No".to_string(), Answer::No));
+        let back_tab = choices.iter().position(|(_, answer)| *answer == Answer::AcceptEdits);
+        let options = choices.iter().map(|(label, _)| label.clone()).collect();
+        let answers = choices.into_iter().map(|(_, answer)| answer).collect();
+        Self { title, menu: Menu { question, options, back_tab }, answers }
     }
 
     /// 第 `chosen` 項的意義；沒有這一項時視為拒絕。
     pub fn answer(&self, chosen: usize) -> Answer {
-        self.answers.get(chosen).copied().unwrap_or(Answer::No)
+        self.answers.get(chosen).cloned().unwrap_or(Answer::No)
+    }
+
+    /// 選單上方的內容是否沒有完整顯示（有省略）。省略時不提供「不再詢問」（FR-316-11、D-184）。
+    pub fn omits(&self, label: &str, request: &Request, screen: Screen) -> bool {
+        self.render(label, request, screen).1
     }
 
     /// 選單上方的內容，以換行結尾。`screen.height` 是選單以外的列數；`label` 為詢問的由來。
     pub fn content(&self, label: &str, request: &Request, screen: Screen) -> String {
+        self.render(label, request, screen).0
+    }
+
+    /// 內容文字與是否有省略。
+    fn render(&self, label: &str, request: &Request, screen: Screen) -> (String, bool) {
         let mut body = Body::new(screen.width);
         body.lines.push(self.title.to_string());
         if let Some(change) = request.change {
@@ -61,7 +109,8 @@ impl Dialog {
         body.push(fold_rows(&format!(" {origin}"), request.reason, CONTINUATION, screen.width));
         // 結尾的換行另佔一列，與選單隔開。
         let screen = Screen { height: screen.height.saturating_sub(1), ..screen };
-        finish(body, self.title, None, screen) + "\n"
+        let omitted = body.omitted;
+        (finish(body, self.title, None, screen) + "\n", omitted)
     }
 }
 

@@ -25,6 +25,6 @@ pub(super) fn on_prompt_permission(
             "permission denied by settings: {mapped}（denyInsteadOfPrompting：{reason}）"
         ))
     } else {
-        ToolPermission::NeedsPrompt(reason.to_string())
+        ToolPermission::NeedsPrompt(reason.to_string(), Default::default())
     }
 }

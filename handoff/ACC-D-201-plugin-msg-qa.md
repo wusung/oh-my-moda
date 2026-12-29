@@ -23,3 +23,25 @@
 6. 若對照組失敗（`Stop` hook 沒有執行），停下來把 stderr 與指令寫進 Reply 並通知 lead，不要改斷言讓它通過。
 
 ## Reply
+
+### 結果摘要（取自實際腳本輸出）
+
+- 受測執行檔：`/home/ubuntu/.cargo/bin/ommd`，部署 hash `737315d10`（`~/.local/state/oh-my-moda/deployed.json`），版本 `0.0.0-main.g737315d10 (oh my jet)`
+- 沙盒：`/home/ubuntu/Workspace/ommd-sandbox/20261229-100123`（`main @ 3bf97090a`，隔離 HOME，本機 stub 模型）
+- 執行指令：
+  `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py bash /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/D-201.sh /home/ubuntu/Workspace/ommd-sandbox/20261229-100123 /home/ubuntu/.cargo/bin/ommd`
+- 結果：**PASS 16、FAIL 0、SKIP 1**（M1-docs 原始碼證據，由驗收檔文件判定代替；非環境限制）
+
+關鍵兩項：
+- `M1-plugin`：stderr 同時含 `plugin "d201-plugin"`、`hooks/hooks.json`、`hooks.UserPromptSubmit`、`它的 hook 沒有執行`；標記檔不存在（UserPromptSubmit 未執行）。PASS。
+- `M1-plugin-control`（新對照組，支援的 Stop 事件）：標記檔存在，stderr 不含「它的 hook 沒有執行」。PASS。對照組未失敗，故未向 lead 回報 stderr。
+
+FAIL 逐項：無。
+
+### Commit
+
+`8dc63b80f wusung 驗收實測 D-201: PASS（qa）`，僅含 `oh-my-moda/tests/acceptance/D-201.sh` 與 `oh-my-moda/docs/acceptance/D-201.md`（末尾追加 `## 重驗（部署 ommd @ 737315d10；qa 實測 2026-12-29 10:02）` 段），未改產品碼。
+
+`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/acc_stale.py --root /home/ubuntu/Workspace/oh-my-moda D-201` 輸出：`ACC-FRESH D-201`（驗收檔未過期）。
+
+**Done：**
