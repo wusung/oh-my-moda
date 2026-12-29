@@ -46,7 +46,11 @@ pub(super) fn submit(raw: &str, paste: &PasteState, gate: &mut PretypeGate) -> O
             return None;
         }
     }
-    Some(resolve(raw, paste, gate))
+    let input = resolve(raw, paste, gate);
+    if input.starts_with('/') || input.starts_with('!') {
+        bottom_bar::command_echo(); // SA-303 A.6：命令可能讀整行或啟動子程序，回顯須開啟
+    }
+    Some(input)
 }
 
 /// 取出佇列的下一批並印到對話區；佇列為空時回傳 `None`。
