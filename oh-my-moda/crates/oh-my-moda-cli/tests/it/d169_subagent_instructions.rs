@@ -206,7 +206,7 @@ fn d169_default_and_custom_load_claude_md() {
     let work = TempDir::new().unwrap();
     setup_claude_md(&home, &work);
 
-    // default：不含三個標記（內建但非 explorer/plan，照常載入）
+    // default：含三個標記（內建但非 explorer/plan，照常載入）
     let run = delegate(&home, &work, "default", None);
     let sub_sys = system_of(&run.requests[1]);
     assert!(sub_sys.contains(MARK_USER), "default 應含 user AGENTS.md：{sub_sys}");
