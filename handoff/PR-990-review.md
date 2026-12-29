@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-990-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** b7539dab1275c24fe345a14df3c6bbf01f4a6d42
+**Review：** PASS
+
+SA-347（PR #990，head b7539dab1275c24fe345a14df3c6bbf01f4a6d42）：REQ-310 批次 4b「Ctrl+O 查看壓縮摘要全文」，對應 AC-310-16。實作在 `oh-my-moda/crates/oh-my-moda-cli/src/interactive/compact_summary.rs` 新增 `done_line()` 與 `requested()`：僅在固定底部區閒置時生效，且整批位元組只能是 Ctrl+O 才會處理，從 `agent.history_recorder.compaction_state().summary` 取最近一次摘要，印出前以 `strip_terminal_controls` 移除終端控制字元；`bar_input::read` 將 Ctrl+O 內容以 `bottom_bar::note` 顯示後繼續等待，輸入列草稿保留；`compact_command.rs` 壓縮完成時印出 `done_line()`（底部區為 `Compacted (ctrl+o to see full summary)`，否則為 `Compacted`）；`interactive.rs` 將 `&agent` 傳入 `read_stdin_units`/`bar_input::read`，兩者唯一呼叫點已同步。文件同步更新：docs/usage.md 增加查看摘要說明，docs/notes/swe/SA-347.md 追加 swe 筆記。新增測試 sa347_compact_summary（3 測：尚未壓縮不作用、自動壓縮後／接續會話可看摘要、Ctrl+O 夾在其他輸入內不作用），sa347_overflow_interactive::Stub 增設 `summary` 欄位（derive Default，建構子以 `..Self::default()`，既有測試相容）。
+靜態核對結果：`read_stdin_units` 與 `bar_input::read` 僅在 interactive.rs 呼叫，呼叫點與簽名已同步；`bottom_bar::note`、`Agent.history_recorder`、`HistoryRecorder::compaction_state()`、`CompactionState.summary`、`strip_terminal_controls` 均為 pub 並可解析；無 crates/ 外的 .rs、無備份／暫存檔、無巢狀重複目錄、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無憑證；未刪除既有行為、未夾帶與任務無關的改動。未發現可重現的正確性缺陷、未達成的驗收條件、或安全／資料遺失問題；故不列任何 FAIL 條目。

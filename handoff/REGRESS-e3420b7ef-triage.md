@@ -11,34 +11,29 @@
 
 | 任務 | AC | 失敗內容 | 根因判定 | 歸類 | 處置 |
 |------|-----|---------|---------|------|------|
-| SA-077 | AC-020-02 | 未給 `--interactive` 時 `ommd -p "test"` 仍進入互動模式（輸出含 "Ready for commands"，rc=0） | `--interactive` 旗標未被尊重，CLI 預設進入互動模式；疑似 SA-355（e3420b7ef）對 `stdin_gate`/`terminal_prompt` 的改動導致 | 產品缺陷 | 派 rel-swe-e3420b7ef-sa077 從 main 修 |
-| SA-216 | AC-214-05 | rc=124 `Interrupted · by system (shutdown)`，未觀察到 stream_event 工具進度 | 系統中斷（shutdown）導致測試逾時，非代碼缺陷；MCP 伺服器亦未載入（非互動模式未詢問） | 環境中斷 | **不需修：** 環境中斷，非產品缺陷 |
-| SA-272 | AC-266-02 | ask 參數級規則互動模式未提示確認，工具在詢問前已被呼叫（asked=0 went=0 回答前已呼叫=[]） | ask 規則未在工具調用前觸發確認提示；疑似 SA-355（e3420b7ef）對 `approval_prompt/dialog.rs` 的改動導致 | 產品缺陷 | 派 rel-swe-e3420b7ef-sa272 從 main 修 |
+| SA-077 | AC-020-02 | `ommd -p "test"` 輸出含 "Ready for commands"（rc=0），腳本判定仍在互動模式 | `ommd -p "test"` 已正常結束（rc=0）；「Ready for commands」是模型回覆內容，非互動畫面；腳本誤判 | 腳本誤判 | **不派 rel-swe：** 交 qa 修腳本 |
+| SA-216 | AC-214-05 | rc=124 `Interrupted · by system (shutdown)`，未觀察到 stream_event 工具進度 | 系統中斷（shutdown）導致測試逾時，非代碼缺陷 | 環境中斷 | **不需修：** 環境中斷，非產品缺陷 |
+| SA-272 | AC-266-02 | ask 參數級規則互動模式未提示確認（asked=0 went=0） | 原始畫面為 `No such tool available: mcp__github__create_pull_request`；互動模式背景啟動 MCP（FR-319-18），腳本太早送出問題，工具尚未載入；`calls.log` 為空，ask 規則未被繞過 | 腳本時序問題 | **不派 rel-swe：** 交 qa 修腳本 |
 
-### 派工指示（由 推進器 執行）
+### lead 裁決（2026-12-30）
 
-1. **SA-077 → rel-swe-e3420b7ef-sa077**：`bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-fix-start.sh SA-077 --rel`，修正分支命名 `REGRESS-e3420b7ef-sa077`，從 main 開 worktree，修復 `--interactive` 旗標語義（未給 `--interactive` 時不得進入互動模式）。驗證：`cd <新沙盒> && bash oh-my-moda/tests/acceptance/SA-077.sh <沙盒> ommd`，AC-020-02 須 PASS。
+SA-077、SA-272 都是驗收腳本誤判，**不是產品缺陷**，請勿派 rel-swe，不修產品程式。
 
-2. **SA-272 → rel-swe-e3420b7ef-sa272**：`bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-fix-start.sh SA-272 --rel`，修正分支命名 `REGRESS-e3420b7ef-sa272`，從 main 開 worktree，修復 ask 參數級規則在互動模式下於工具調用前必須提示確認。驗證：`cd <新沙盒> && bash oh-my-moda/tests/acceptance/SA-272.sh <沙盒> ommd`，AC-266-02 須 PASS。
+- **SA-077 AC-020-02：** `ommd -p "test"` 已結束、rc=0。「Ready for commands」是真實模型回覆的內容，不是互動畫面（regress-e3420b7ef.md 第 1486 行）。
+- **SA-272 AC-266-02：** 原始畫面（沙盒 20261229-212422 的 `.qa-SA-272/ask.raw`）是 `No such tool available: mcp__github__create_pull_request`。互動模式在背景啟動 MCP（FR-319-18），腳本太早送出問題，工具還沒載入。`calls.log` 是空的，ask 規則沒有被繞過。
 
-3. **SA-216**：**不需修**。`Interrupted · by system (shutdown)` rc=124 為環境中斷，非代碼缺陷。不派 rel-swe，不登錄 defect。
+### 處置：交 qa 修腳本
 
-### rel-pm 缺陷登錄
+將 D-322（SA-077 腳本修正）、D-323（SA-272 腳本修正）交 qa，交接單：`/home/ubuntu/Workspace/oh-my-moda/handoff/QA-FIX-SA-077-SA-272-qa.md`。
 
-請 rel-pm 針對 SA-077 與 SA-272 登錄 defect（同步登錄，不等 PM）：
-- Source=defect，優先度最高（擋部署）
-- 依據：`/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-e3420b7ef-triage.md`
-- SA-077：`--interactive` 旗標未被尊重，未給 `--interactive` 時 CLI 仍進入互動模式（AC-020-02）
-- SA-272：ask 參數級規則互動模式未在工具調用前提示確認（AC-266-02）
+- SA-077 腳本：AC-020-02 不應將模型回覆內容「Ready for commands」誤判為互動模式啟動，應改為檢查程序是否直接退出（rc=0 且無互動提示符）。
+- SA-272 腳本：AC-266-02 應在 MCP 伺服器載入完成後再送問句，避免 `No such tool available` 被誤判為 ask 規則失效。
+
+### rel-pm
+
+**不需登錄 defect**（兩項均非產品缺陷，已改交 qa 修腳本）。
 
 ### 交接單路徑
 
 - 本單：`/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-e3420b7ef-triage.md`
-- SA-077 swe 交接單：由 `swe-fix-start.sh SA-077 --rel` 自動建立於 `handoff/`
-- SA-272 swe 交接單：由 `swe-fix-start.sh SA-272 --rel` 自動建立於 `handoff/`
-
-### lead 裁決：SA-077、SA-272 都是腳本誤判，不派 rel-swe（2026-12-30）
-
-- **SA-077 AC-020-02：** `ommd -p "test"` 已結束、rc=0。「Ready for commands」是真實模型回覆的內容，不是互動畫面（regress-e3420b7ef.md 第 1486 行）。
-- **SA-272 AC-266-02：** 原始畫面（沙盒 20261229-212422 的 `.qa-SA-272/ask.raw`）是 `No such tool available: mcp__github__create_pull_request`。互動模式在背景啟動 MCP（FR-319-18），腳本太早送出問題，工具還沒載入。`calls.log` 是空的，ask 規則沒有被繞過。
-- **處置：** 不改產品程式。D-322、D-323 改為腳本問題並交 qa：`/home/ubuntu/Workspace/oh-my-moda/handoff/QA-FIX-SA-077-SA-272-qa.md`。worktree `REGRESS-e3420b7ef-sa077`、`REGRESS-e3420b7ef-sa272` 不再使用，由建立者清理。
+- qa 修腳本單：`/home/ubuntu/Workspace/oh-my-moda/handoff/QA-FIX-SA-077-SA-272-qa.md`

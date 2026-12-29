@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-991-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 9c1cdfbf4c2e2025068dcb9a779d793e230eb4e6
+**Review：** PASS
+
+判定摘要：PR #991（D-273-swe-20262634）全部 9 個檔案已逐一讀完；自動檢查列出的項目（crates/ 外 .rs、巢狀目錄、備份暫存檔、衝突標記、scripts/hooks/.claude/.github/AGENTS.md、憑證）皆無誤。diff 忠實實作合併平台單所述驗收行為：`OMMD_SETTINGS_FILE`/舊名/`OMMD_MANAGED_SETTINGS_FILE` 指向不可用檔案時，啟動會話以 `Error:` 結束並回傳碼 1、`mcp list` 等不啟動會話的子命令不受影響、`--settings` 並存時不檢查環境變數、`ommd respawn` 在終止舊行程前先檢查並保留舊行程；`--config` 只採用 `model` 與 `max_tokens`，未採用鍵於 stderr 提示鍵名（不含值）一次，`max_tokens` 接受數字或字串，值無效或頂層非物件即以結束碼 1 報錯。REQ-022 AC-022-01／02（有效設定檔結束碼 0；缺失/格式錯誤 `Error: invalid config file` 且非零結束）皆滿足。新增測試：setup/config_file/tests.rs 2 項單元測試、tests/it/d273_settings_sources.rs 8 項整合測試；sa013 的 `settings.json` 預建是因 `--print` 會啟動會話並檢查 `OMMD_SETTINGS_FILE` 所需的附隨修正。platform 回報同 head CI：d273_ 8、d268_ 16、sa013_ 9、d145_ 68、d114_ 63、sa073_ 2、d060_ 5、sa217_ 10 全部通過，未以測試失敗作為 FAIL 理由。
+
+**備註：**
+- REQ-022-config 的 PM 裁決（2026-12-20，OQ-A=A）規定 `--config` 不再增修功能，僅保留一個版本印 deprecation 後移除；本 PR 對 `--config` 新增了無效值報錯、`max_tokens` 數字採用、未採用鍵警告，與該裁決有衝突。本審查僅判斷 diff 是否忠實實作其任務範圍（是），此處建議 PM/SA 釐清 REQ-022 與 D-273 範圍是否需同步修訂；不列為 FAIL。
+- `launch_paths.rs` `starts_session` 為會啟動會話的子命令白名單；日後新增此類子命令須同步加入，否則 `OMMD_SETTINGS_FILE` 不可用時會被悄略過（D-273 swe 筆記已將此點列為維護事項）。
