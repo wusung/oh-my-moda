@@ -1,5 +1,6 @@
 //! statusLine stdin JSON（REQ-076 FR-076-02）：欄位名與 Claude Code 相同，
-//! 現有使用者腳本可直接沿用。ommd 沒有資料來源的欄位以 0／`null` 表示。
+//! 現有使用者腳本可直接沿用。沒有值的欄位省略，不送 `null`（FR-076-09）；`context_window` 的
+//! `null` 依 FR-076-08。
 
 use crate::pricing::{model_cost, ModelUsage};
 use oh_my_moda_agent::history::{estimate_tokens, entry_tokens, HistoryEntry};
@@ -16,6 +17,8 @@ pub struct SessionInfo {
     pub transcript_path: Option<String>,
     pub version: String,
     pub project_dir: String,
+    /// 主對話使用的代理（`--agent` 或設定檔的 `agent`）。
+    pub agent: Option<String>,
     pub started: Instant,
 }
 
@@ -29,8 +32,14 @@ impl SessionInfo {
             transcript_path: session.map(|id| store.messages_path(&id).to_string_lossy().into_owned()),
             version: version.to_string(),
             project_dir: current_dir(),
+            agent: None,
             started: Instant::now(),
         }
+    }
+
+    pub fn with_agent(mut self, agent: Option<String>) -> Self {
+        self.agent = agent;
+        self
     }
 }
 
@@ -55,6 +64,10 @@ pub struct Snapshot {
     pub total_cost_usd: f64,
     /// API 耗時（ms）；transcript 不記錄，此處保留 0。
     pub total_api_duration_ms: u64,
+    /// 附加目錄的實際位置（`--add-dir` 與 `permissions.additionalDirectories`）。
+    pub added_dirs: Vec<String>,
+    /// 請求是否帶 `thinking`。
+    pub thinking: bool,
 }
 
 impl Snapshot {
@@ -147,17 +160,13 @@ pub fn build_payload(info: &SessionInfo, snap: &Snapshot, pricing: &ModelPricing
         ..Default::default()
     };
     let total_cost_usd = model_cost(&snap.model_id, &usage, pricing).map(|(c, _)| c).unwrap_or(0.0);
-    json!({
-        "hook_event_name": "Status",
-        "session_id": info.session_id,
-        "session_name": info.session_name,
-        "transcript_path": info.transcript_path,
+    let mut payload = json!({
         "cwd": cwd,
         "model": { "id": snap.model_id, "display_name": snap.model_id },
         "workspace": {
             "current_dir": cwd,
             "project_dir": info.project_dir,
-            "added_dirs": [],
+            "added_dirs": snap.added_dirs,
         },
         "version": info.version,
         "output_style": { "name": snap.output_style },
@@ -182,7 +191,21 @@ pub fn build_payload(info: &SessionInfo, snap: &Snapshot, pricing: &ModelPricing
             })),
         },
         "exceeds_200k_tokens": total_input + reply.output_tokens > 200_000,
-    })
+        "thinking": { "enabled": snap.thinking },
+        "fast_mode": false,
+    });
+    let optional = [
+        ("session_id", info.session_id.as_ref().map(|id| json!(id))),
+        ("session_name", info.session_name.as_ref().map(|name| json!(name))),
+        ("transcript_path", info.transcript_path.as_ref().map(|path| json!(path))),
+        ("agent", info.agent.as_ref().map(|name| json!({ "name": name }))),
+    ];
+    for (key, value) in optional {
+        if let Some(value) = value {
+            payload[key] = value;
+        }
+    }
+    payload
 }
 
 #[cfg(test)]

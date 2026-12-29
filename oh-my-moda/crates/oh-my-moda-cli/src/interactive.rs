@@ -114,7 +114,8 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     display_welcome_screen(&current_dir, &current_model, sa.as_ref().map(|s| s.name.as_str()));
     agent.system_prompt_append = args.append_system_prompt.clone();
     plugins::load_interactive_plugins(&mut agent, &args, plugin_zip.as_ref());
-    oh_my_moda_cli::statusline::init(oh_my_moda_cli::statusline::SessionInfo::new(active_session, ommd_version(), args.name.clone()), settings.statusline.clone(), !args.safe_mode); // REQ-076（SA-096）
+    let mut current = Current::at_startup(active_session, args.name.clone());
+    oh_my_moda_cli::statusline::init(oh_my_moda_cli::statusline::SessionInfo::new(active_session, ommd_version(), current.shown_name().map(str::to_string)).with_agent(sa.as_ref().map(|s| s.name.clone())), settings.statusline.clone(), !args.safe_mode); // REQ-076（SA-096）
     crate::session_plugins::load_installed_plugins(&mut agent, args.safe_mode, args.bare); // D-092：在 --plugin-dir/--plugin-url 之後，明確指定者優先
     // 工具過濾須在 MCP 與外掛登記之後（A.2）。
     if let Some(ref sa) = sa {
@@ -139,7 +140,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     );
 
     let mut recap = AutoRecap::new();
-    let mut current = Current::at_startup(active_session, args.name.clone());
     let mut pending_prompt = pending_initial_prompt.take();
     // REQ-201 FR-201-02：啟用 bracketed paste（DECSET 2004），讓終端將貼上包裝在
     // ESC[200~ … ESC[201~ 內；僅在互動 TTY 下啟用，離開迴圈時恢復。

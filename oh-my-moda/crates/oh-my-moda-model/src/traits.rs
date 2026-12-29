@@ -85,6 +85,11 @@ pub trait Model: Send + Sync {
         None
     }
 
+    /// 主對話的請求是否帶 `thinking`（狀態列顯示用）。
+    fn thinking_enabled(&self) -> bool {
+        false
+    }
+
     /// The model name this instance sends in requests, if known.
     ///
     /// Used only for notices and error messages; never for authorization.

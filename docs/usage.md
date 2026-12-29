@@ -2681,6 +2681,12 @@ COLUMNS=60 ommd context all > context.txt   # 以 60 欄寬輸出列表形式
   - `session_id`、`session_name`、`transcript_path`、`version`、`output_style.name`
   - `context_window.{total_input_tokens,total_output_tokens,context_window_size,used_percentage,remaining_percentage,current_usage}`
   - `cost.*`、`exceeds_200k_tokens`
+- 欄位調整（v0.12.0 起，尚未出版；SA-377），與 Claude Code 相同：
+  - 新增 `thinking.enabled`（請求是否啟用 extended thinking）、`fast_mode`（尚未支援，固定為 `false`）、`agent.name`（`--agent` 或設定檔 `agent` 指定的代理）。
+  - `workspace.added_dirs` 列出 `--add-dir` 與 `permissions.additionalDirectories` 的目錄，沒有時是 `[]`。以前固定是空陣列。
+  - 以 `--resume`、`--continue` 接回有名稱的會話時，`session_name` 是原本的名稱。
+  - **不相容變更：** 沒有值的 `session_name`、`session_id`、`transcript_path`、`agent` 整個省略，不再送 `null`；也不再送 `hook_event_name`。腳本請用 `jq` 的 `//` 處理缺少的欄位，例如 `.session_name // "未命名"`。
+  - 尚未提供：`prompt_id`、`effort`、`vim`、`prompt_cache`、`pr`、`worktree`、`workspace.repo`、`workspace.git_worktree`。
 - 上下文用量（v0.12.0 起，尚未出版；D-243）：`context_window` 只看主對話**最近一次**模型回應，不累加，也不含子代理。
   - `total_input_tokens` 是該次的輸入，含寫入與讀取快取的 token；`total_output_tokens` 是該次的輸出；`current_usage` 是端點回報的四個原始欄位。
   - `used_percentage` 的分母是有效視窗（預設為模型的整個上下文窗口，見 `/autocompact`）；自動壓縮關閉時是 `context_window_size`。`remaining_percentage` 為 100 減去它。
