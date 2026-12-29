@@ -55,3 +55,5 @@ e1e43303c SA-347: 壓縮紀錄可保留尚未回答的訊息
 ```
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #974 e890e156df6aab0a2ae1b9094096aef2a860c6d1（pr_merge.py）
