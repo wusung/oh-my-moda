@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-998-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 2f68240c833ed6760dbda8fc8f508edf3c13bfee
+**Review：** PASS
+
+**備註：**
+- `args.rs` 的 `overrides_with` 各自指向自己（`append_system_prompt` 與 `append_system_prompt_file` 皆為自我引用），對 clap 實務上等同未設定；重複同旗標仍由 clap `Option<String>` 採「最後一個」，兩旗標並給時由 `system_prompt_files::load` 強制「檔案內容在前、旗標文字在後」，故執行結果仍符合 FR-030-05／AC-030-07，不列為缺陷。後續整理時可改為互相 `overrides_with`。
+- build／test／lint 由腳本另行判定；本判定僅以本單 diff 與 REQ-030（AC-030-05／07／08／09、FR-030-04／05）對照，未獨立跑 CI。
