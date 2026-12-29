@@ -82,10 +82,11 @@ fn fastest<T>(limit: Duration, run: impl Fn() -> T) -> (T, Cost) {
         if next.1.time >= limit * 10 {
             return next;
         }
-        best.peak = best.peak.max(next.peak);
+        let peak = best.1.peak.max(next.1.peak);
         if next.1.time < best.1.time {
             best = next;
         }
+        best.1.peak = peak;
     }
     best
 }
