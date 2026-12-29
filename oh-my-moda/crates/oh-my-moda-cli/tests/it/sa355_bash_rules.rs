@@ -307,7 +307,7 @@ fn invalid_settings_before_startup_no_save_and_no_auto() {
     term.send("again\r");
     wait_menu(&term);
     assert!(!has(&term.screen(), "auto mode on"), "狀態列沒有 auto mode on");
-    assert_eq!(std::fs::read_to_string(settings_file(&sb)).unwrap(), "{bad", "原檔不得覆寫");
+    assert_eq!(std::fs::read_to_string(settings_file(&sb)).unwrap(), "{bad");
 }
 
 /// 啟動後才變成 `{bad`（AC-316-14）：正常啟動，選單出現後把檔案改寫成 `{bad`，按 `2` → 執行一次、顯示警告、檔案仍 {bad、第二回合不詢問。
@@ -326,7 +326,7 @@ fn invalid_settings_after_menu_runs_warns_and_stays_allowed_for_session() {
     term.wait_done(1);
     assert_eq!(runs(&sb.path("proj")), 1, "按 2 執行一次");
     term.wait("未存檔的警告", |s| has(s, "未存檔"));
-    assert_eq!(std::fs::read_to_string(settings_file(&sb)).unwrap(), "{bad", "原檔不得覆寫");
+    assert_eq!(std::fs::read_to_string(settings_file(&sb)).unwrap(), "{bad");
     term.send("again\r");
     term.wait_done(2);
     assert_eq!(runs(&sb.path("proj")), 2, "本次會話不再詢問");
