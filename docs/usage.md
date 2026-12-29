@@ -274,7 +274,7 @@ CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS=50000 ommd -p "摘要 docs/spec.md"
 | `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` | 同時隱藏 Bash 工具的 `run_in_background` 參數；模型傳入也忽略 |
 | 背景任務已達 100 筆且全在執行 | 登記失敗，照舊停止 |
 
-**移入後的時限** 從移入時重新計算：互動模式不限；`-p` 文字輸入 10 分鐘；其他無人值守會話 30 分鐘（`BASH_DEFAULT_TIMEOUT_MS` 只能調高）。到期、離開 ommd、子代理結束時，沿用背景命令的停止流程。
+**移入後的時限** 從移入時重新計算：互動模式不限；`-p` 文字輸入 10 分鐘；其他無人值守會話 30 分鐘（`BASH_DEFAULT_TIMEOUT_MS` 只能調高）。到期、離開 ommd、子代理結束時，沿用背景命令的停止流程。停止命令時會一併結束它啟動的子行程；v0.12.0 起，在 Linux 上也包含以 `timeout`、`setsid` 啟動的行程。以 `(setsid <命令> &)` 等方式刻意脫離的行程不受影響，會繼續執行。
 
 **輸出上限與省略標示。** 前景輸出只有前 64 MiB 會保留在記憶體與工作檔。移入背景時超過部分不可還原，輸出檔中會出現一行 `[<N> bytes omitted]`。背景輸出的上限仍為 1 GiB。
 
