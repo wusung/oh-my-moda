@@ -60,13 +60,13 @@ fn current_spellings_do_not_warn() {
     }
 }
 
-/// 無法對應的值不是舊寫法：照原本的方式回報錯誤，不印棄用警告。
+/// 無法對應的值不是舊寫法：回報錯誤並改用 `default`，不印棄用警告。
 #[test]
 fn unknown_values_are_not_reported_as_deprecated() {
     crate::isolated::isolated!();
     for body in [r#""defaultMode":"bogus""#, r#""mode":"bogus""#, r#""mode":5"#] {
         let r = load(&permissions(body), "{}");
-        assert!(r.settings.permissions_fail_closed, "{body}");
+        assert!(!r.settings.permissions_fail_closed && r.settings.permissions.mode == PermissionMode::Manual, "{body}");
         assert!(!r.warnings.is_empty() && r.warnings.iter().all(|w| !w.contains("已棄用")), "{body}：{:?}", r.warnings);
     }
 }

@@ -94,6 +94,8 @@ impl<'de> Deserialize<'de> for PermissionMode {
     }
 }
 
+pub(crate) mod invalid_value;
+
 /// Claude Code 鍵名 `permissions.defaultMode`：存在時覆寫 `permissions.mode`（兩者並存以 `defaultMode` 為準）。
 pub fn normalize_default_mode(
     mut obj: Map<String, Value>,
