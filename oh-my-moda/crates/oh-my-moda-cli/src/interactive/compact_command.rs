@@ -24,7 +24,7 @@ pub(crate) async fn command(input: &str, agent: &Arc<Mutex<Agent>>, active_sessi
     match result {
         Ok(_) => {
             agent.lock().unwrap_or_else(|e| e.into_inner()).reload_claude_md();
-            println!("⎿  Compacted");
+            println!("{}", super::compact_summary::done_line());
         }
         Err(e) => {
             println!("{e}");

@@ -1,4 +1,5 @@
 use crate::agent::Agent;
+use crate::agent::system_prompt_parts::write_claude_md;
 use crate::plugin::LoadedPluginSet;
 use crate::subagent::{AgentType, ForwardTarget, SubagentManager, DEFAULT_SUBAGENT_TYPE};
 use crate::tool::bash::tasks;
@@ -15,6 +16,7 @@ use std::time::Instant;
 use uuid::Uuid;
 use anyhow::{Error, Result};
 
+mod child_model;
 mod depth;
 mod listing;
 mod parent_mode;
@@ -22,8 +24,7 @@ mod parent_model;
 
 /// Tool for launching a new agent to handle complex, multi-step tasks.
 pub struct AgentTool {
-    /// REQ-175 FR-175-11：注入後，subagent 的 `model` 參數須通過
-    /// availableModels／deniedModels 檢查；未注入（None）時僅保留既有列舉校驗。
+    /// 執行子代理所需的設定，也用來檢查子代理的模型是否可用（`child_model`）。
     settings: Option<Arc<Settings>>,
     /// Manager for creating and tracking subagents.
     subagent_manager: Arc<SubagentManager>,
@@ -179,39 +180,6 @@ impl AgentTool {
 
 }
 
-/// D-084 Redo（REQ-035 FR-035-04／AC-035-17）：解析子代理執行用的模型。
-/// 類型定義有 `model` 時使用之，仍須通過 availableModels／deniedModels（REQ-175
-/// FR-175-11）；不套用 validate_args 的 sonnet／opus／haiku／fable 白名單。
-/// 未設定時沿用父 agent 模型（D-037）。
-fn subagent_model(
-    subagent_manager: &SubagentManager,
-    subagent_type: &str,
-    parent_model: Arc<dyn Model>,
-    settings: &Settings,
-) -> Result<Arc<dyn Model>, Error> {
-    let type_model: Option<String> = subagent_manager
-        .get_agent_type(subagent_type)
-        .and_then(|t| t.model);
-    match type_model.as_deref() {
-        Some(name) => {
-            if !settings.model_allowed(name) {
-                return Err(anyhow::anyhow!(format!(
-                    "subagent 類型 '{subagent_type}' 的 model '{name}' 不被允許{}",
-                    settings
-                        .model_reject_message(name)
-                        .map(|m| format!(": {m}"))
-                        .unwrap_or_default()
-                )));
-            }
-            Ok(Arc::new(crate::model_access::anthropic(
-                settings,
-                name.to_string(),
-            )))
-        }
-        None => Ok(parent_model),
-    }
-}
-
 impl AgentTool {
     /// `Agent(<名稱>)` deny 規則（REQ-332 FR-332-10）；設定未注入時為空。
     fn deny_rules(&self) -> Vec<String> {
@@ -349,19 +317,6 @@ impl Tool for AgentTool {
                     model
                 ));
             }
-            // REQ-175 FR-175-11：subagent 的 model 參數同受 availableModels／deniedModels
-            // 約束；違規 → 拒絕該次 spawn（含允許清單），主 session 不受影響。
-            if let Some(settings) = &self.settings {
-                if !settings.model_allowed(model) {
-                    let detail = settings
-                        .model_reject_message(model)
-                        .unwrap_or_else(|| format!("模型 '{model}' 不被允許"));
-                    return Err(format!(
-                        "subagent 模型 '{}' 不被允許，已拒絕 spawn。{}",
-                        model, detail
-                    ));
-                }
-            }
         }
 
         // Check effort
@@ -434,7 +389,7 @@ impl Tool for AgentTool {
             }
             let queued_prompt = &messages[0];
 
-            let mut exec_agent = self.build_exec_subagent(&subagent_type)?;
+            let mut exec_agent = self.build_exec_subagent(&subagent_type, args.get("model").and_then(Value::as_str))?;
 
             // REQ-071: when forward_subagent_text is enabled and we have a parent
             // tool_use id, forward the subagent's assistant events to the main sink,
@@ -498,9 +453,11 @@ impl Tool for AgentTool {
 impl AgentTool {
     /// 建立子代理執行用的 Agent：解析模型、沿用父權限模式、套用代理檔的 permission_mode、
     /// 並設定子代理相關屬性（D-313、SA-381、D-084、D-292）。
-    fn build_exec_subagent(&self, subagent_type: &str) -> Result<Agent, Error> {
+    fn build_exec_subagent(&self, subagent_type: &str, model: Option<&str>) -> Result<Agent, Error> {
         let settings = self.settings.as_ref().unwrap().clone();
-        let model = subagent_model(&self.subagent_manager, subagent_type, self.model.lock().unwrap().clone(), &settings)?;
+        let defined = self.subagent_manager.get_agent_type(subagent_type).and_then(|t| t.model);
+        let session = self.model.lock().unwrap().clone();
+        let model = child_model::child_model(model, defined.as_deref(), session, &settings);
         let mut exec_agent = self.new_subagent(model, settings.clone()); // D-313：沿用父模式、無計畫模式工具；SA-355：沿用父 session_rules
         // SA-381：套用代理檔的 permission_mode（與 agent.rs::build_exec_agent 共用 agent_mode::apply_permission_mode）。
         if let Some(def) = self.subagent_manager.get_agent_type(subagent_type) {
@@ -510,6 +467,13 @@ impl AgentTool {
         exec_agent.subagent_manager = self.subagent_manager.clone();
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
         exec_agent.is_subagent = true;
+        // D-169：內建的 explorer、plan 不載入 AGENTS.md。以 is_builtin 判斷，
+        // 不只比對名稱：使用者自訂同名代理依自訂類型處理（照常載入）。
+        if let Some(def) = self.subagent_manager.get_agent_type(subagent_type) {
+            if def.is_builtin && (subagent_type == "explorer" || subagent_type == "plan") {
+                write_claude_md(&exec_agent.claude_md, None);
+            }
+        }
         exec_agent.render_tool_events = self.render_events.load(std::sync::atomic::Ordering::Relaxed);
         exec_agent.inherit_skills(self.parent_plugins.lock().unwrap().clone(), *self.parent_has_skill.lock().unwrap());
         // D-292：沿用父代理的 MCP 工具，再由 tool_filter 套用類型白名單（D-084）。

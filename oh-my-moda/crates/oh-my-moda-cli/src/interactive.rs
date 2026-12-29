@@ -15,11 +15,14 @@ mod auto_recap;
 mod background_review;
 mod bar_input;
 mod compact_command;
+mod compact_summary;
 mod goal_command;
 mod goal_loop;
 mod plugins;
 mod queued;
 mod session_switch;
+mod slash_disabled;
+mod slash_output;
 mod turn_error;
 mod usage_view;
 use auto_recap::{AutoRecap, WatchOutcome};
@@ -113,7 +116,8 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     display_welcome_screen(&current_dir, &current_model, sa.as_ref().map(|s| s.name.as_str()));
     agent.system_prompt_append = args.append_system_prompt.clone();
     plugins::load_interactive_plugins(&mut agent, &args, plugin_zip.as_ref());
-    oh_my_moda_cli::statusline::init(oh_my_moda_cli::statusline::SessionInfo::new(active_session, ommd_version(), args.name.clone()), settings.statusline.clone(), !args.safe_mode); // REQ-076（SA-096）
+    let mut current = Current::at_startup(active_session, args.name.clone());
+    oh_my_moda_cli::statusline::init(oh_my_moda_cli::statusline::SessionInfo::new(active_session, ommd_version(), current.shown_name().map(str::to_string)).with_agent(sa.as_ref().map(|s| s.name.clone())), settings.statusline.clone(), !args.safe_mode); // REQ-076（SA-096）
     crate::session_plugins::load_installed_plugins(&mut agent, args.safe_mode, args.bare); // D-092：在 --plugin-dir/--plugin-url 之後，明確指定者優先
     // 工具過濾須在 MCP 與外掛登記之後（A.2）。
     if let Some(ref sa) = sa {
@@ -135,10 +139,9 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         subagent_manager.clone(),
         agent.clone(),
         active_session,
-    );
+    ); slash_handler.commands_disabled = args.disable_slash_commands; // REQ-027
 
     let mut recap = AutoRecap::new();
-    let mut current = Current::at_startup(active_session, args.name.clone());
     let mut pending_prompt = pending_initial_prompt.take();
     // REQ-201 FR-201-02：啟用 bracketed paste（DECSET 2004），讓終端將貼上包裝在
     // ESC[200~ … ESC[201~ 內；僅在互動 TTY 下啟用，離開迴圈時恢復。
@@ -184,7 +187,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                 stdin_pre_typed,
                 &mut paste_session,
                 &mut paste_state,
-                (&mut recap, current.id, &slash_handler.background_reviews), // REQ-092：監看終端焦點；D-088：背景審查完成
+                (&mut recap, current.id, &slash_handler.background_reviews, &agent), // REQ-092：監看終端焦點；D-088：背景審查完成
             )
             .map(|raws| raws.into_iter().map(Unit::typed).collect())
         };
@@ -206,7 +209,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             if args.replay_user_messages && !render::interactive() {
                 println!("{}", input);
             }
-            if input.is_empty() {
+            if input.is_empty() || slash_disabled::report(args.disable_slash_commands, input) {
                 continue;
             }
             if input == "/model" || input.starts_with("/model ") {
@@ -247,7 +250,7 @@ fn read_stdin_units(
     stdin_pre_typed: bool,
     paste_session: &mut Option<(String, String, usize)>,
     paste_state: &mut PasteState,
-    (recap, active_session, reviews): (&mut AutoRecap, Option<Uuid>, &BackgroundReviews),
+    (recap, active_session, reviews, agent): (&mut AutoRecap, Option<Uuid>, &BackgroundReviews, &Arc<std::sync::Mutex<Agent>>),
 ) -> Option<Vec<String>> {
     let _leave = oh_my_moda_cli::statusline::LeavePromptOnDrop; // REQ-076：讀到輸入即停止就地改寫狀態列
     // SA-074 / REQ-016 AC-016-01：初始 prompt（含 `--run --print "<p>"`）一律送出，不只回顯。
@@ -258,7 +261,7 @@ fn read_stdin_units(
     // REQ-016 FR-016-03：等待提示列輸入期間接管 Ctrl+C（第一次提示、第二次正常結束 rc 0）。
     let sigint = crate::prompt_sigint::PromptSigint::install(is_interactive);
     // SA-210：固定底部區自行讀鍵並重繪輸入列；未啟用時照一般讀行。
-    match bar_input::read(recap, active_session, reviews) {
+    match bar_input::read(recap, active_session, reviews, agent) {
         bar_input::Read::Unused => {}
         bar_input::Read::Wake => return Some(vec![]),
         bar_input::Read::Eof => return None,
@@ -389,13 +392,11 @@ async fn handle_input_line(
     if usage_view::command(input, slash_handler, agent).await { return true; } // REQ-081
     let original = earlier.iter().map(String::as_str).chain([input]).collect::<Vec<_>>().join("\n");
     // D-102：頂層 /<技能> 取得技能內文後與一般訊息相同，送進模型（與 /skill <名稱> 同一查找路徑）。
-    let skill_prompt = if input.starts_with('/') { slash_handler.top_level_skill_prompt(input).await } else { None };
+    let is_command = input.starts_with('/') && !slash_handler.commands_disabled;
+    let skill_prompt = if is_command { slash_handler.top_level_skill_prompt(input).await } else { None };
     let input = skill_prompt.as_deref().unwrap_or(input);
-    if skill_prompt.is_none() && input.starts_with('/') {
-        match slash_handler.handle_command(input).await {
-            Ok(output) => println!("{}", output),
-            Err(e) => eprintln!("Error: {}", e),
-        }
+    if skill_prompt.is_none() && is_command {
+        slash_output::print(input, slash_handler.handle_command(input).await);
         return !is_exit;
     }
     if is_exit {
@@ -688,7 +689,7 @@ async fn handle_model_command(
     let requested = input["/model".len()..].trim();
     if !requested.is_empty() && !settings.model_allowed(requested) {
         if let Some(msg) = settings.model_reject_message(requested) {
-            eprintln!("ommd: {msg}");
+            eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&msg));
         }
         return;
     }
@@ -711,9 +712,9 @@ async fn handle_model_command(
                         println!("Available models (* = current):");
                         for m in visible {
                             if m.as_str() == current_model.as_str() {
-                                println!("* {}", m);
+                                println!("* {}", oh_my_moda_agent::terminal_text::for_stdout(m));
                             } else {
-                                println!("  {}", m);
+                                println!("  {}", oh_my_moda_agent::terminal_text::for_stdout(m));
                             }
                         }
                     }
@@ -721,13 +722,13 @@ async fn handle_model_command(
             } else if models.iter().any(|m| m == requested) {
                 *current_model = requested.to_string();
                 agent.lock().unwrap().model = Arc::new(build_model(&settings, Some(requested)));
-                println!("Model switched to {}", requested);
+                println!("Model switched to {}", oh_my_moda_agent::terminal_text::for_stdout(requested));
             } else {
                 // requested passed the policy gate above, so the
                 // failure is "not at this endpoint", not a policy deny.
                 eprintln!(
                     "ommd: model '{}' is not available at this endpoint. Available models:",
-                    requested
+                    oh_my_moda_agent::terminal_text::for_stderr(requested)
                 );
                 let visible: Vec<&String> = models
                     .iter()
@@ -737,11 +738,11 @@ async fn handle_model_command(
                     eprintln!("  (no allowed models at this endpoint)");
                 } else {
                     for m in visible {
-                        eprintln!("  {}", m);
+                        eprintln!("  {}", oh_my_moda_agent::terminal_text::for_stderr(m));
                     }
                 }
             }
         }
-        Err(e) => eprintln!("ommd: {}", e),
+        Err(e) => eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&e.to_string())),
     }
 }

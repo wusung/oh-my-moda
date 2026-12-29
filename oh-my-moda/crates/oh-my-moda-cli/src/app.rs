@@ -242,12 +242,12 @@ pub(crate) async fn async_main(mut args: Args) {
         match client.list_models().await {
             Ok(models) => {
                 for m in models {
-                    println!("{}", m);
+                    println!("{}", oh_my_moda_agent::terminal_text::for_stdout(&m));
                 }
                 std::process::exit(0);
             }
             Err(e) => {
-                eprintln!("ommd: {}", e);
+                eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&e.to_string()));
                 std::process::exit(1);
             }
         }
@@ -294,7 +294,7 @@ pub(crate) async fn async_main(mut args: Args) {
             eprintln!("Error: --remote-control requires authorized keys. Set OMMD_REMOTE_KEYS (comma-separated) or ~/.config/ommd/remote-authorized-keys (one key per line).");
             std::process::exit(1);
         }
-        endpoint_trust::check_remote_control(); let bind_addr: std::net::SocketAddr = oh_my_moda_config::env::lookup_env("OMMD_REMOTE_BIND")
+        endpoint_trust::check_remote_control(); setup::sandbox_notice::start_remote_control(); let bind_addr: std::net::SocketAddr = oh_my_moda_config::env::lookup_env("OMMD_REMOTE_BIND")
             .unwrap_or_else(|| "127.0.0.1:15001".to_string())
             .parse()
             .unwrap_or_else(|e| {

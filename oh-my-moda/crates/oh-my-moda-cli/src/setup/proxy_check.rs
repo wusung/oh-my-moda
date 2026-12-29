@@ -62,7 +62,7 @@ fn sends_requests(args: &Args) -> bool {
     if args.startup_download || args.plugin_url.is_some() || !args.file.is_empty() {
         return true;
     }
-    if args.print && is_local_print(args.prompt.join(" ").trim(), &args.output_format) {
+    if args.print && !args.disable_slash_commands && is_local_print(args.prompt.join(" ").trim(), &args.output_format) {
         return plan::configured_endpoint().is_some();
     }
     !args.ide && !args.vscode_insiders

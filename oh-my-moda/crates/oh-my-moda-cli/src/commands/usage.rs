@@ -12,7 +12,7 @@ pub(crate) use breakdown::Window;
 use breakdown::plan_breakdown;
 use clap::Args;
 use oh_my_moda_agent::cli_session_store::SessionStore;
-use oh_my_moda_cli::pricing::{DATA_RESIDENCY_FACTOR, ModelPrice, ModelUsage, estimated_cost_usd, model_cost, model_price, model_price_table, normalize_model};
+use oh_my_moda_config::price_table::{DATA_RESIDENCY_FACTOR, ModelPrice, ModelUsage, estimated_cost_usd, model_cost, model_price, model_price_table, normalize_model};
 use oh_my_moda_agent::history::{estimate_tokens, HistoryEntry};
 use oh_my_moda_config::model_pricing::ModelPricing;
 use std::collections::HashMap;

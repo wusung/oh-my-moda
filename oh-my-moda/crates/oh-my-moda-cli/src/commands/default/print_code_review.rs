@@ -81,7 +81,7 @@ impl Output<'_> {
         oh_my_moda_cli::json_schema::validate_output(self.schema, findings);
         match self.format {
             "json" | "stream-json" => println!("{}", (self.make_result)(false, "success", findings)),
-            _ => println!("{findings}"),
+            _ => println!("{}", oh_my_moda_agent::terminal_text::for_stdout(findings)),
         }
         exit(0)
     }
@@ -90,7 +90,7 @@ impl Output<'_> {
         if matches!(self.format, "json" | "stream-json") {
             println!("{}", (self.make_result)(true, "error_during_execution", reason));
         }
-        eprintln!("ommd: {reason}");
+        eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(reason));
         exit(1)
     }
 }

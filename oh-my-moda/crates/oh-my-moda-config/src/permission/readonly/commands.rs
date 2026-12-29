@@ -183,7 +183,7 @@ pub(super) const COMMANDS: &[Row] = &[
     reads("fold", digits(values(flags("bcs", &["bytes", "characters", "spaces"]), "w", &["width"]))),
     free("free"),
     own("git", git::check),
-    Row { args: Args::Search(pattern(GREP)), env: &["GREP_OPTIONS"], ..reads("grep", GREP) },
+    Row { args: Args::Search(Spec { wild_values: &["exclude", "exclude-dir", "include"], ..pattern(GREP) }), env: &["GREP_OPTIONS"], ..reads("grep", GREP) },
     reads("head", digits(values(flags("qvz", &["quiet", "silent", "verbose", "zero-terminated"]), "cn", &["bytes", "lines"]))),
     reads("hexdump", files(values(flags("bcCdovx", &["canonical", "no-squeezing", "one-byte-char", "one-byte-octal", "two-bytes-decimal", "two-bytes-hex", "two-bytes-octal"]), "ens", &["format", "length", "skip"]), "f", &["format-file"])),
     own("hostname", special::no_args),

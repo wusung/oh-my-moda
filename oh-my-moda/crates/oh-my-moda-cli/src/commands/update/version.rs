@@ -10,7 +10,7 @@ struct Version<'a> {
 }
 
 /// `a < b` 依 SemVer 優先序；任一版號不合 SemVer 時回傳錯誤說明。
-pub(super) fn version_lt(a: &str, b: &str) -> Result<bool, String> {
+pub(crate) fn version_lt(a: &str, b: &str) -> Result<bool, String> {
     Ok(compare(&parse(a)?, &parse(b)?) == Ordering::Less)
 }
 

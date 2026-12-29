@@ -640,6 +640,8 @@ pub struct SlashCommandHandler {
     /// Currently active interactive session (if any); the CLI reads it through
     /// [`Self::session_id`] to show that session's usage.
     session_id: Option<Uuid>,
+    /// `--disable-slash-commands`（REQ-027）：`/` 開頭的輸入不當作命令或技能。
+    pub commands_disabled: bool,
 }
 impl SlashCommandHandler {
     /// 目前會話；CLI 的 `/usage`、`/cost`、`/stats` 讀這個會話的歷史（REQ-081）。
@@ -664,6 +666,7 @@ impl SlashCommandHandler {
             agent,
             background_reviews: BackgroundReviews::default(),
             session_id,
+            commands_disabled: false,
         }
     }
 
@@ -726,7 +729,14 @@ impl SlashCommandHandler {
 
         // Delegate to the temporary agent's handle_slash_command method.
         let style = temp_agent.settings.output_style.clone();
-        let result = temp_agent.handle_slash_command(input).await?;
+        let loaded = temp_agent.skill_manager.list_loaded_skills();
+        let result = temp_agent.handle_slash_command(input).await;
+        // D-318：`/skill load`、`/skill remove` 改的是暫存 agent，有變動時寫回主會話；命令失敗也一樣。
+        if temp_agent.skill_manager.list_loaded_skills() != loaded {
+            let mut live = agent_clone.lock().expect("Failed to lock agent");
+            live.skill_manager.loaded_skills = std::mem::take(&mut temp_agent.skill_manager.loaded_skills);
+        }
+        let result = result?;
         // D-159：`/output-style` 改的是暫存 agent，選定的風格要寫回主會話；鎖不跨 await。
         if temp_agent.settings.output_style != style {
             let mut live = agent_clone.lock().expect("Failed to lock agent");

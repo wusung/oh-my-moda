@@ -3,10 +3,11 @@ use crate::args::Args;
 use oh_my_moda_agent::repo_git;
 use oh_my_moda_agent::tool::worktree_access::{location, state};
 use oh_my_moda_config::settings::layer_merge::project_allow;
-use serde_json::Value;
 use std::path::Path;
 
 pub(crate) mod auto_mode_notice;
+pub(crate) mod config_file; // REQ-022：`--config`
+pub(crate) mod custom_headers;
 pub(crate) mod endpoint_trust; // D-113：未信任專案指定的 endpoint，在送出任何請求前結束
 pub(crate) mod gate_notice;
 pub(crate) mod model_unset; // D-064：未設定模型時列出可用模型並報錯
@@ -14,6 +15,7 @@ pub(crate) mod proxy_check; // D-245：代理網址無法解析時，在送出�
 pub(crate) mod safe_mode_notice;
 pub(crate) mod sandbox_notice;
 pub(crate) mod settings_env; // D-145：套用設定檔的 env
+pub(crate) mod version_gate; // SA-403：組織限制的版本範圍
 
 /// Copy a directory recursively from `src` to `dst`.
 pub(crate) fn copy_dir<P: AsRef<std::path::Path>, Q: AsRef<std::path::Path>>(src: P, dst: Q) -> std::io::Result<()> {
@@ -363,69 +365,36 @@ pub(crate) async fn validate_model_override(settings: &Settings, requested: &str
             if !models.iter().any(|m| m == requested) {
                 eprintln!(
                     "ommd: model '{}' is not available at this endpoint. Available models:",
-                    requested
+                    oh_my_moda_agent::terminal_text::for_stderr(requested)
                 );
                 if models.is_empty() {
                     eprintln!("  (the endpoint returned an empty model list)");
                 } else {
                     for m in &models {
-                        eprintln!("  {}", m);
+                        eprintln!("  {}", oh_my_moda_agent::terminal_text::for_stderr(m));
                     }
                 }
                 std::process::exit(1);
             }
         }
         Err(e) => {
-            eprintln!("ommd: {}", e);
+            eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&e.to_string()));
             std::process::exit(1);
         }
     }
 }
 
-/// REQ-022: 從 JSON/YAML 設定檔載入設定值。
-///
-/// 優先嘗試 JSON 解析，失敗再嘗試 YAML。設定檔缺失（讀檔失敗）或兩種
-/// 格式皆無法解析時回傳 Err，由呼叫者印出 `Error: invalid config file`
-/// 並以非零退出碼結束。
-pub(crate) fn load_config_file(path: &Path) -> Result<Value, ()> {
-    let contents = std::fs::read_to_string(path).map_err(|_| ())?;
-    let value: Value = serde_json::from_str(&contents)
-        .or_else(|_| serde_yaml::from_str(&contents).map_err(|_| ()))
-        .map_err(|_| ())?;
-    Ok(value)
-}
-
-/// REQ-022: 將設定檔中的選項套用到尚未明確提供的 CLI 欄位。
-///
-/// 僅在對應欄位為 `None` 時套用，讓 CLI 旗標優先於設定檔；未提供的
-/// 則保留預設值。
-pub(crate) fn apply_config_overrides(args: &mut Args, config: &Value) {
-    let Some(map) = config.as_object() else {
-        return;
-    };
-    if args.model.is_none() {
-        if let Some(m) = map.get("model").and_then(|v| v.as_str()) {
-            args.model = Some(m.to_string());
-        }
-    }
-    if args.max_tokens.is_none() {
-        if let Some(t) = map.get("max_tokens").and_then(|v| v.as_str()) {
-            args.max_tokens = Some(t.to_string());
-        }
-    }
-}
-
-/// REQ-022: 載入 `--config` 設定檔並套用覆寫；設定檔缺失或格式錯誤時
-/// 印出 `Error: invalid config file` 並以非零退出碼結束。
+/// REQ-022: 載入 `--config` 設定檔並套用覆寫；設定檔缺失、格式或值無效時
+/// 印出原因並以非零退出碼結束。
 pub(crate) fn apply_config(args: &mut Args) {
     oh_my_moda_config::rm_guard::clean_up(); // D-256
     // SA-017／REQ-050 FR-050-01：受限模式的環境變數在設定檔載入之前讀一次；設定檔的 env 不能啟用或關閉。
     args.restricted |= env_enables("OMMD_RESTRICTED") || env_enables("CLAUDE_CODE_RESTRICTED");
     if let Some(path) = args.config.as_deref() {
-        match load_config_file(path) {
-            Ok(config) => apply_config_overrides(args, &config),
-            Err(()) => {
-                eprintln!("Error: invalid config file");
+        match config_file::load(path) {
+            Ok(overrides) => overrides.apply(args),
+            Err(e) => {
+                eprintln!("Error: {e}");
                 std::process::exit(1);
             }
         }

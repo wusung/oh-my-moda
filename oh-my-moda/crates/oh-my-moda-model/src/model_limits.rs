@@ -112,7 +112,7 @@ async fn fetch_list(client: &Client, url: &str, api_key: Option<&str>) -> Option
     if let Some(key) = api_key {
         request = request.header("x-api-key", key).bearer_auth(key);
     }
-    let response = request.send().await.ok()?;
+    let response = crate::custom_headers::apply(request).ok()?.send().await.ok()?;
     if !response.status().is_success() {
         return None;
     }

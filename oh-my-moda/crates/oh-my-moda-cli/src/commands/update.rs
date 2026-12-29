@@ -16,7 +16,7 @@ use std::process;
 use std::time::{Duration, Instant};
 
 mod replace;
-mod version;
+pub(crate) mod version;
 
 use replace::{TempFile, atomic_replace_with_backup, prepare_new_binary};
 use version::version_lt;
@@ -65,6 +65,8 @@ enum InstallMethod {
 enum Outcome {
     UpToDate,
     Updated { version: String },
+    /// 新版高於組織允許的上限，不更新（REQ-340 FR-340-04）。
+    AboveMaximum { version: String, maximum: String },
 }
 
 /// 更新流程錯誤。
@@ -129,6 +131,9 @@ pub(crate) async fn run() {
     match result {
         Ok(Outcome::UpToDate) => println!("ommd 已是最新版本 ({current})，不做任何修改。"),
         Ok(Outcome::Updated { version }) => println!("ommd 已更新 {current} → {version}。"),
+        Ok(Outcome::AboveMaximum { version, maximum }) => {
+            println!("最新版本 {version} 高於組織允許的最高版本 {maximum}，不更新（目前版本 {current}）。");
+        }
         Err(e) => {
             eprintln!("ommd update: 更新失敗：{e}；現行安裝未變更。");
             process::exit(1);
@@ -195,6 +200,11 @@ async fn update_exe(exe: &Path, current: &str, endpoint: &str, timeouts: &Timeou
     let latest = fetch_latest(endpoint, timeouts).await?;
     if !version_lt(current, &latest.version).map_err(UpdateError::VersionParse)? {
         return Ok(Outcome::UpToDate);
+    }
+    if let Some(maximum) = crate::setup::version_gate::maximum() {
+        if version_lt(&maximum, &latest.version).map_err(UpdateError::VersionParse)? {
+            return Ok(Outcome::AboveMaximum { version: latest.version, maximum });
+        }
     }
     apply_update(exe, &latest, timeouts).await?;
     Ok(Outcome::Updated { version: latest.version })

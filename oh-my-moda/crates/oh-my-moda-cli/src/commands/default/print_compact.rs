@@ -55,7 +55,7 @@ pub(super) async fn handle(
             event(events::result(session_id, false));
             match format {
                 "json" | "stream-json" => println!("{}", make_result(false, "success", &e.to_string())),
-                _ => println!("{e}"),
+                _ => println!("{}", oh_my_moda_agent::terminal_text::for_stdout(&e.to_string())),
             }
         }
     }

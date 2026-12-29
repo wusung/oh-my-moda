@@ -2,10 +2,9 @@
 **PR:** #981 https://github.com/wusung/oh-my-moda/pull/981
 **分支：** SA-336-swe-20262615
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-336-swe-20262615
-**Head：** 86755483b4ab5dd0372eb099e57443ab12ebf3c7
+**Head：** b67c2a4dac7d734d3e537d7b6584be72f5923d97
 **標題：** 沙箱網路支援網域規則與 auto 模式分類器
-**開立：** task_pr.py 2026-12-29 23:36:01（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
-**暫緩合併：** 待 lead 以新的 CI 執行檔實測後移除（2026-12-29）。
+**開立：** task_pr.py 2026-12-30 01:04:24（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## 摘要（SA-336 批次 2a，REQ-073）
@@ -33,4 +32,14 @@
 
 合併前的 `80134bdbc`：`sa314_` 17、`sa317_` 12、`sa355_` 37、`d133_` 11 passed。
 
+## 給審查者：`strictAllowlist` 的判斷沒有移除
+
+`net/rules.rs` 的 `decide` 仍在放行 `bypassPermissions` 之前執行 `if rules.strict { return Verdict::Deny(Reason::Strict); }`。這段沒有修改，所以只出現在完整檔案，不一定出現在差異中。單元測試 `strict_beats_bypass_for_unlisted_host` 與 `auto_mode_judges_only_hosts_no_rule_decides` 涵蓋 bypassPermissions 與 auto 兩種模式，CI run 52554044145 全部通過。
+
+## 本次更新：修正 `d207_` 測試的時間競態
+
+CI run 52564860662 唯一的失敗是 `d207_mcp_server_type::n4_approval_shows_what_will_run`。互動模式在背景啟動 MCP 伺服器，測試卻在看到提示字元後立刻檢查是否已啟動。改為先等伺服器啟動（stdio 型）或遠端收到連線（http 型）再檢查。只改測試，產品程式沒有變更。
+
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #981 af711fb9c0ca974acf180922e92d9e1bc4d784d0（pr_merge.py）

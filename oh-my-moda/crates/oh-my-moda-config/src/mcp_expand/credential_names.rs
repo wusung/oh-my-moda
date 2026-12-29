@@ -60,6 +60,7 @@ const NAMES: &[&str] = &[
     "OMD_REMOTE_KEYS",
     "OMMD_API_KEY",
     "OMMD_AUTH_TOKEN",
+    "OMMD_CUSTOM_HEADERS",
     "OMMD_REMOTE_KEY",
     "OMMD_REMOTE_KEYS",
     "OMMD_TRUST_WORKSPACE", // 不是憑證；在 `SENSITIVE_ENV_VARS` 內

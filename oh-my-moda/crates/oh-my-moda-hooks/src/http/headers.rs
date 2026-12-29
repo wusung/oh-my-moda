@@ -115,7 +115,7 @@ pub(super) fn user_agent() -> HeaderValue {
 }
 
 /// 每個行程中相同的警告只印一次；hook 每次工具呼叫都會執行。
-fn warn_once(message: String) {
+pub(crate) fn warn_once(message: String) {
     static SHOWN: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
     let mut shown = SHOWN.lock().unwrap_or_else(|e| e.into_inner());
     if !shown.contains(&message) {

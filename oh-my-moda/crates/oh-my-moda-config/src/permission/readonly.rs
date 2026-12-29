@@ -165,8 +165,9 @@ fn check_stage(stage: &Stage, piped: bool, scope: &Scope) -> Checked<Option<file
 }
 
 /// 未加引號的萬用字元：只有清單標示的命令接受，而且每個展開結果都要在範圍內，也不能被當成選項。
-/// 只能是檔案引數，由 `options::parse` 檢查。
+/// 只能是檔案引數，由 `options::parse` 檢查；`grep --include=*.rs` 這類選項例外，展開結果仍是同一個選項，但路徑照樣檢查。
 fn check_wild(row: &Row, args: &[ShellWord], scope: &Scope) -> Checked {
+    let keeps = |text: &str| matches!(&row.args, Args::Files(spec) | Args::Search(spec) if spec.keeps_option(text));
     for word in args.iter().filter(|w| w.is_wild()) {
         if !row.glob {
             return Err(format!("{} with an unquoted wildcard", row.name));
@@ -174,8 +175,9 @@ fn check_wild(row: &Row, args: &[ShellWord], scope: &Scope) -> Checked {
         if row.reads && scope.place.unclear_rules {
             return Err("wildcard with a Read rule that cannot be understood".to_string());
         }
+        let keeps = keeps(&word.text());
         for path in scope.expand(word)? {
-            if path.starts_with('-') || (row.name == "strings" && path.starts_with('@')) {
+            if (path.starts_with('-') && !keeps) || (row.name == "strings" && path.starts_with('@')) {
                 return Err(format!("wildcard matches {path}, which would be an option"));
             }
             if row.reads { scope.content(&path)? } else { scope.path(&path).map(drop)? }

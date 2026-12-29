@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-984-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** c9ac076c2dd65fcb41c95e0f5574eb668b72b4ae
+**Review：** PASS
+
+**備註：**
+- `agent.rs` `build_exec_subagent` 內 `get_agent_type(subagent_type)` 被呼叫兩次（行 160、行 171），可合併，非缺陷。
+- `model_allowed` 是否正確實作 availableModels／deniedModels 屬 REQ-175 本體任務，PR #984 僅呼叫該介面；若該介面為 stub 會導致子代理模型管控失效，建議合併 REQ-175 時確認。

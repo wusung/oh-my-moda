@@ -158,9 +158,14 @@ fn tool_turn_lacks_thinking(messages: &[Value]) -> bool {
     })
 }
 
+/// 目前環境變數與 `default` 得出的預算；`None` 為不啟用。
+pub(crate) fn configured_budget(default: Option<u32>) -> Option<u32> {
+    resolve_budget(std::env::var("MAX_THINKING_TOKENS").ok().as_deref(), default)
+}
+
 /// 依設定在 anthropic 請求加上 `thinking` 參數；`default` 為未設 `MAX_THINKING_TOKENS` 時的預算。
 pub(crate) fn apply_to_request(payload: &mut Value, max_tokens: u32, default: Option<u32>) {
-    apply_budget(payload, max_tokens, resolve_budget(std::env::var("MAX_THINKING_TOKENS").ok().as_deref(), default));
+    apply_budget(payload, max_tokens, configured_budget(default));
 }
 
 fn apply_budget(payload: &mut Value, max_tokens: u32, budget: Option<u32>) {

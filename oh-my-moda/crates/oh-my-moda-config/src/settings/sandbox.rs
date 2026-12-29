@@ -133,6 +133,12 @@ pub struct SandboxTrusted {
     pub strict_allowlist: bool,
     /// 生效的 `network.allowManagedDomainsOnly`：只看 managed（SA-336）。
     pub managed_domains_only: bool,
+    /// 沙箱網域允許清單：由各層 `permissions.allow` 的 `SandboxNetworkAccess(domain:…)` /
+    /// `WebFetch(domain:…)` 規則在合併時收集（SA-336 B-5）。
+    pub network_allow: Vec<String>,
+    /// 沙箱網域拒絕清單：各層 `permissions.deny` 的 `SandboxNetworkAccess(domain:…)` /
+    /// `WebFetch(domain:…)` 規則（SA-336 B-4），等同 `deniedDomains`，優先於允許。
+    pub network_deny: Vec<String>,
 }
 
 /// `sandbox.network`：網路限制。

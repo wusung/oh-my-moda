@@ -15,3 +15,5 @@ D-271
 測試（GitHub Actions）：config 單元測試 `readonly` 102、config `d172_`、cli `d172_` 22，全部通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #985 c49355cf13123cd2063c83aef83c26b2c4084f26（pr_merge.py）

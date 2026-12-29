@@ -162,13 +162,13 @@ pub async fn apply_agent_to_session(
 
 /// 「模型不可用」的單一錯誤訊息（模型不存在或被 deniedModels 擋下）。
 fn model_unavailable(model: &str, models: &[String], settings: &Settings) {
-    eprintln!("ommd: model '{model}' is not available at this endpoint. Available models:");
+    eprintln!("ommd: model '{}' is not available at this endpoint. Available models:", oh_my_moda_agent::terminal_text::for_stderr(model));
     if models.is_empty() {
         eprintln!("  (the endpoint returned an empty model list)");
     } else {
         for m in models {
             if settings.model_allowed(m) {
-                eprintln!("  {m}");
+                eprintln!("  {}", oh_my_moda_agent::terminal_text::for_stderr(m));
             }
         }
     }
