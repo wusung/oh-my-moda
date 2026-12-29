@@ -5,7 +5,7 @@
 //! 舊會話保留可續接；`/clear <name>` 為舊會話命名，不帶參數則新會話沿用原名稱。
 
 use super::auto_recap::AutoRecap;
-use super::{goal_command, goal_loop};
+use super::{goal_command, goal_loop, replay};
 use crate::args::validate_session_name;
 use crate::session_helpers::{attach_history, persist_session_agent, persist_session_name, pick_session_interactive};
 use oh_my_moda_agent::cli_session_store::{SessionError, SessionStore};
@@ -209,11 +209,15 @@ impl Switch<'_> {
         }
         match store.load_existing(&id) {
             Ok(Some(_)) => {
+                if replay::enabled() {
+                    println!("{CLEAR_SCREEN}"); // 畫面改為選定的會話（FR-010-21）；先清除，切換時的警告才看得到
+                }
                 if self.current.id != Some(id) {
                     self.leave_teleport();
                     self.activate(Some(id));
                 }
                 println!("Session: {id} (loaded)");
+                replay::show(self.agent);
             }
             Ok(None) => eprintln!("Error: session not found: {id}"),
             Err(e) => eprintln!("Error: could not load session {id}: {e}"),

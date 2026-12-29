@@ -4,12 +4,15 @@ use std::path::Path;
 
 pub(crate) const BLOCKED_BY_RULES: &str = "Skill execution blocked by permission rules";
 
+/// 技能內文的開頭，其後是技能目錄。
+pub(crate) const CONTENT_PREFIX: &str = "Base directory for this skill: ";
+
 pub(super) fn launching(name: &str) -> String {
     format!("Launching skill: {name}")
 }
 
 pub(super) fn skill_content(dir: &Path, body: &str) -> String {
-    format!("Base directory for this skill: {}\n\n{body}", dir.display())
+    format!("{CONTENT_PREFIX}{}\n\n{body}", dir.display())
 }
 
 pub(crate) fn already_loaded(name: &str, args: &str) -> String {

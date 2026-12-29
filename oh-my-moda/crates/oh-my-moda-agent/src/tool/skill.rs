@@ -8,7 +8,7 @@ mod binding;
 mod cli_commands;
 mod messages;
 
-pub(crate) use messages::{already_loaded, needs_approval, BLOCKED_BY_RULES};
+pub(crate) use messages::{already_loaded, needs_approval, BLOCKED_BY_RULES, CONTENT_PREFIX};
 
 use crate::skill_catalog::{SkillCatalog, SkillEntry};
 use crate::skill_listing::ListingCache;

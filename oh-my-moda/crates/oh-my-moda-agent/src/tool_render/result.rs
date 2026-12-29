@@ -22,7 +22,7 @@ pub(super) struct Look {
 }
 
 impl Look {
-    fn current() -> Self {
+    pub fn current() -> Self {
         Self { width: terminal_width(), utf8: cached_utf8_locale(), depth: ColorDepth::for_stdout() }
     }
 
@@ -125,7 +125,7 @@ pub(super) fn result_rows(text: &str, is_error: bool, look: Look) -> Vec<String>
     rows
 }
 
-fn print_rows(look: Look, rows: &[String]) {
+pub(super) fn print_rows(look: Look, rows: &[String]) {
     println!("{}", look.block(rows));
     terminal_output::note();
 }

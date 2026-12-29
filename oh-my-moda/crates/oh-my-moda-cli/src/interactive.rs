@@ -20,6 +20,7 @@ mod goal_command;
 mod goal_loop;
 mod plugins;
 mod queued;
+mod replay;
 mod session_switch;
 mod slash_disabled;
 mod slash_output;
@@ -162,8 +163,8 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         }
     };
     let _bar = bottom_bar::session(); // SA-210：離開迴圈（含 panic）時還原捲動區域
-    // REQ-201：貼上單一提交後模型呼叫失敗時，省略下一輪提示符（避免 AC-201-05
-    // 的「僅提交一次」觀感被額外的 `> ` 破壞）。僅對貼上輸入生效。
+    replay::show(&agent); // SA-335：恢復的會話先顯示先前的對話
+    // REQ-201：貼上的單一提交在模型呼叫失敗後，省略下一輪提示符（AC-201-05 只顯示一次提交）。
     let mut skip_next_prompt = false;
     'repl: loop {
         background_review::deliver(&slash_handler, &agent, current.id, &mut recap).await; // D-088

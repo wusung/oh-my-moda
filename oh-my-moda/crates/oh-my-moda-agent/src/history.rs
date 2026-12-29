@@ -34,6 +34,7 @@ mod compaction;
 mod repair;
 
 pub use compaction::{ActiveHistory, CompactionState, boundary_line, copy_conversation_lines, read_active_history};
+pub mod replay;
 pub mod session_record;
 
 /// Prefix used to tag the truncation marker message so
