@@ -3,11 +3,30 @@ use super::AgenticLoop;
 use crate::tool::{memory, output_limit, read_fence, sandbox};
 use oh_my_moda_config::block::{self, BlockContext};
 use oh_my_moda_config::permission_gate::apply_gate;
-use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
+use oh_my_moda_config::settings::{PermissionMode, Settings};
 use serde_json::Value;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+/// 沙箱網路應使用的實際權限模式（SA-336 C）。
+/// plan 模式且會話底層為 bypassPermissions 且 bypass 閘門未關閉時，直接連線（與 bypassPermissions 相同）；
+/// 否則套用 disableBypassPermissionsMode／disableAutoMode 後的模式（與 tool_permission.rs 相同）。
+pub(super) fn network_mode(plan_mode: PermissionMode, settings: &Settings) -> PermissionMode {
+    if plan_mode == PermissionMode::Plan
+        && settings.permissions.mode == PermissionMode::BypassPermissions
+        && !settings.disable_bypass_gate.enabled
+    {
+        return PermissionMode::BypassPermissions;
+    }
+    let (gated, _prompts) = apply_gate(
+        plan_mode,
+        settings.permissions.prompts,
+        &settings.disable_bypass_gate,
+        &settings.disable_auto_gate,
+    );
+    gated
+}
 
 impl AgenticLoop {
     fn with_block_context<T>(&self, tool_name: &str, f: impl FnOnce(&BlockContext) -> T) -> T {
@@ -46,25 +65,13 @@ impl AgenticLoop {
         }
         let fence = self.with_block_context(tool_name, block::read_fence);
         // C-1／C-2：套用 disableBypassPermissionsMode／disableAutoMode 後的實際模式（與 tool_permission.rs 相同）。
-        // plan 模式且會話底層為 bypassPermissions 且 bypass 閘門未關閉時，直接連線（與 bypassPermissions 相同）。
         let applied = self.session_rules.applied_to(&self.settings);
         let settings: &Settings = applied.as_ref().unwrap_or(&self.settings);
-        let mut mode = self.plan_mode.get();
-        if mode == PermissionMode::Plan
-            && settings.permissions.mode == PermissionMode::BypassPermissions
-            && !settings.disable_bypass_gate.enabled
-        {
-            mode = PermissionMode::BypassPermissions;
-        } else {
-            let (gated, _prompts): (_, PermissionPrompts) = apply_gate(
-                mode,
-                settings.permissions.prompts,
-                &settings.disable_bypass_gate,
-                &settings.disable_auto_gate,
-            );
-            mode = gated;
-        }
+        let mode = network_mode(self.plan_mode.get(), settings);
         // REQ-073：所有 loop 的工具都由此執行，沙箱設定在這裡帶入。
         sandbox::scope(Arc::clone(&self.settings), mode, read_fence::scope(fence, call)).await
     }
 }
+
+#[cfg(test)]
+mod tests;
