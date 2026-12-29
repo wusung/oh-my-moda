@@ -83,3 +83,15 @@
 review 說 `OnceCell::get_or_init` 的型別不符、無法編譯。程式用的是 `tokio::sync::OnceCell`，它的 `get_or_init` 是 async，接受回傳 future 的閉包，後面的 `.await` 正確。同一個 head 的 CI（run 52543539224）已編譯並執行 6589 項測試，其中只有 6 項失敗，與此無關。
 
 **不要改 `judge.rs`。** 只做上方「lead 修正步驟：PR #981 的 6 項失敗」的 5 個步驟。
+
+### lead 補充：步驟 4 的正確指令（2026-12-29）
+
+`d292_`、`d293_`、`subagent_tool_exec_test` 都是整合測試的模組名稱，在 `it` target，**不可加 `--lib`**（加了會是 0 項）。不用再找檔案，直接在 worktree 依序執行：
+
+1. `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-agent d292_`
+2. `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-agent d293_`
+3. `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-agent subagent_tool_exec_test`
+4. `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-config sa355_`
+5. `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-cli sa336_`
+
+每一組都有通過數且不是 0 項，就照步驟 5 更新 PR。
