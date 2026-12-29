@@ -339,6 +339,7 @@ mod sa351_support;
 mod sa353_sandbox_git;
 mod sa353_sandbox_worktree;
 mod sa355_accept_edits;
+mod sa355_amend;
 mod sa355_approval_menu;
 mod sa355_auto_mode;
 mod sa355_bash_rules;
