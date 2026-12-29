@@ -150,21 +150,6 @@ fn critique_is_filtered_only_on_a_terminal() {
 5. **呼叫 Edit tool** 把本檔最後一行 `REPLY-PENDING` 換成 commit hash、第 4 項的原始輸出與「未跑測試」。
 6. Bash，貼原始輸出：`tail -8 /home/ubuntu/Workspace/oh-my-moda/handoff/D-186-swe-ommd.md`。仍看到 `REPLY-PENDING` 就是第 5 項沒有執行，回去做。
 
----
-## D-186 執行紀錄（本 worktree：D-186-swe-20262627；交換單路徑已向下對應為 .../D-186-swe-20262627/oh-my-moda/…）
-
-commit d667eb7e24e4cab20f805abebeb3b3a87f83f3bd：D-186: 端點錯誤、session logs 與 critique 輸出過濾終端控制字元（試跑，部分範圍）
-git status --short：無輸出（工作樹乾淨）
-git show --stat HEAD：6 個檔（docs/usage.md、app.rs、critique.rs、logs.rs、interactive.rs、d181_terminal_text.rs），41 insertions(+)，6 deletions(-)
-未跑測試。
-
-與交換單 Steps 的差異（已如實保留，請 lead 裁決）：
-1. 步驟 1（goal_loop.rs）：此快照全檔無 `eprintln!("ommd: {e}")`；錯誤輸出經 `after_error` 以 `println!` 印至 stdout，不存在指定的 stderr 目標行，未改動。
-2. 步驟 2（default.rs）：此快照無 `_ => eprintln!("ommd: {}", msg),`；唯一的 stderr 錯誤輸出為第 84 行 `eprintln!("{e}")`，未改動。
-3. 步驟 7（docs/usage.md）：改動 git 根 `docs/usage.md:31`（`oh-my-moda/docs/usage.md` 為另一檔，不含 D-181 句）；實際句子結尾為 `會過濾（D-181）。`（無「尚未出版」三字），已在其尾追加 D-186 子句。
-4. 步驟 9.5：本檔不以 `REPLY-PENDING` 作結，故未執行「換最後一行」，改以上述紀錄補齊。
-5. 未開 PR、未 push、未改 backlog/changelog（試跑性質），執行輸出已貼於對話。
-
 commit 4e90071305fc844ccd0f981c220fa7ee7fe46845
 
 第 4 項原始輸出：
