@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-957-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** a0027d86d8bb2b738afa6e10c32d7b811357c270
+**Review：** PASS
+
+SA-381（PR #957，head a0027d86d8bb2b738afa6e10c32d7b811357c270）：已讀完 checks.md、files.txt 與兩份 diff，並核對 REQ-332（FR-332-01～04、06～11；AC-332-01～07、10、12；NFR-332-01、02）與合併單 1a 範圍。實作涵蓋 `subagent/files/` 掃描/解析/載入（O_NONBLOCK、1 MB 上限、深度 8、10,000 項目截斷、連結不進入根上層、真實路徑去重）、frontmatter 與 `--agents` 共用 `definition_to_agent`、優先序 managed＞`--agents`＞專案＞使用者＞內建、B3 零工具拒絕、B5 deny 清單與呼叫錯誤、B1 清單文字、`--bare`/`--safe-mode` 不載入、`--setting-sources` 控制各層、`ommd doctor` `Agent files` 區段，文字皆經 `clean`。CI 已綠：sa381_ 14 passed、sa035_ 55 passed、doctor 10 passed、subagent --lib 66 passed、module_lint OK 1219。未發現可重現缺陷，無與任務無關的改動、無 scripts／hooks／憑證、無巢狀重複目錄、無衝突標記。
+
+**備註：**
+- AC-332-06 的 effort 部分未達：欄位已解析保存並警告，模型請求端未套用，1b 補（lead 裁決，合併單已註記）。
+- maxTurns 僅保存未套用；子代理工具集合與主會話同步（FR-332-08「不得超出主會話」）待 1b，與 D-313 衝突。
+- B5 訊息省略 ` from userSettings.`：`permissions.deny` 不保留規則來源，待 PM 裁決；測試以現行訊息斷言，與實作一致。
+- REQ-165 agents 鎖定未支援；`ommd agent-prompt`、`ommd subagent create` 不載入代理檔；NFR-332-01 50 ms 尚未量測；AC-332-12 僅單元測試，無整合測試；managed 層（/etc）無整合測試（寫入權限限制）。以上皆為合併單「未涵蓋（1b 或之後）」已註記，非本 PR 缺陷。
+- 管理目錄固定 `/etc/oh-my-moda/.claude/agents`，不提供環境變數覆寫（OQ-3）。
