@@ -96,6 +96,8 @@ impl Drop for Kill {
 struct Fixture {
     dir: tempfile::TempDir,
     addr: String,
+    /// 模型 stub 的位址。
+    url: String,
     requests: Requests,
     server: Kill,
 }
@@ -138,7 +140,7 @@ impl Fixture {
         };
         let mut cmd = ommd(&dir);
         cmd.arg("--remote-control")
-            .env("OMMD_BASE_URL", url)
+            .env("OMMD_BASE_URL", &url)
             .env("OMMD_AUTH_TOKEN", "sa047-fake-token")
             .env("OMMD_REMOTE_KEYS", KEY)
             .env("OMMD_REMOTE_BIND", &addr)
@@ -146,7 +148,7 @@ impl Fixture {
             .stdout(Stdio::null())
             .stderr(std::fs::File::create(dir.path().join("server.err")).unwrap());
         let server = Kill(cmd.spawn().unwrap());
-        let mut fixture = Self { dir, addr, requests, server };
+        let mut fixture = Self { dir, addr, url, requests, server };
         let limit = Instant::now() + WAIT;
         loop {
             // 伺服器行程已結束就立刻失敗，不把別的行程當成啟動成功。
@@ -352,4 +354,30 @@ fn slash_commands_cannot_execute_or_change_the_host() {
     }
     assert!(!f.executed());
     assert_eq!(f.prompts_received(), 0);
+}
+
+/// D-281：遠端 `/context` 不得讀取主機上的會話紀錄；本機的 `/context` 不受影響。
+#[test]
+fn remote_context_does_not_read_local_sessions() {
+    let f = Fixture::start();
+    let local = |prompt: &str| {
+        let mut cmd = ommd(&f.dir);
+        cmd.args(["-p", prompt]).env("OMMD_BASE_URL", &f.url).env("OMMD_AUTH_TOKEN", "sa047-fake-token");
+        assert_cmd::Command::from_std(cmd).timeout(WAIT).output().unwrap()
+    };
+    assert_eq!(local("LOCAL-SECRET").status.code(), Some(0));
+    let sessions = f.dir.path().join("home/.moda/sessions");
+    let saved = std::fs::read_dir(&sessions).unwrap().flatten().any(|e| {
+        std::fs::read_to_string(e.path()).is_ok_and(|text| text.contains("LOCAL-SECRET"))
+    });
+    assert!(saved, "對照：本機會話紀錄含這段文字");
+    let sent = f.prompts_received();
+    for input in ["/context", "/context all"] {
+        let out = f.print(input);
+        let stdout = text(&out.stdout);
+        assert_eq!(stdout, format!("{CONNECTED}\nError: /context is not available over remote control; run it in a local ommd session.\n"));
+        assert!(!text(&out.stderr).contains("LOCAL-SECRET"));
+        assert_eq!(out.status.code(), Some(1));
+    }
+    assert_eq!(f.prompts_received(), sent, "遠端指令沒有送給模型");
 }
