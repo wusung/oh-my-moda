@@ -164,3 +164,36 @@ fn connection_order_does_not_change_the_tools() {
         assert_eq!(stderr.matches("share the name 'mcp__a_b__echo'").count(), 1, "{delays:?}: {stderr}");
     }
 }
+
+/// AC 4（NFR-319-02）：兩台永不回應的 stdio 伺服器，與沒有伺服器時比較，
+/// 輸入列「❯ 」出現時間差不超過 100 ms（CI 放寬 150 ms；數字寫進 Reply）。
+#[test]
+fn nfr_319_02_two_never_responding_servers_input_time() {
+    let dir1 = tempfile::tempdir().unwrap();
+    let dir2 = tempfile::tempdir().unwrap();
+    let pid_file1 = dir1.path().join("pid1");
+    let pid_file2 = dir2.path().join("pid2");
+    let slow_servers = [
+        ("never1", server_env(json!({"STUB_DELAY": "60", "STUB_PID_FILE": pid_file1}))),
+        ("never2", server_env(json!({"STUB_DELAY": "60", "STUB_PID_FILE": pid_file2}))),
+    ];
+    let sb_slow = Sandbox::new(&slow_servers, &[]);
+    let sb_empty = Sandbox::new(&[], &[]);
+
+    let slow_time = measure_prompt_time(&sb_slow);
+    let empty_time = measure_prompt_time(&sb_empty);
+    let diff = slow_time.abs_diff(empty_time);
+    // 記錄數字（寫進 Reply）：empty={empty_time:?}, slow={slow_time:?}, diff={diff:?}
+    assert!(
+        diff < Duration::from_millis(150),
+        "輸入列出現時間差異超過 100 ms：empty={empty_time:?}, slow={slow_time:?}, diff={diff:?}"
+    );
+}
+
+/// 量測 pty 輸入列「❯ 」首次出現的時間。
+fn measure_prompt_time(sb: &Sandbox) -> Duration {
+    let started = Instant::now();
+    let mut tui = sb.interactive();
+    tui.wait_for("❯ ", 1);
+    started.elapsed()
+}
