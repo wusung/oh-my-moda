@@ -2,9 +2,9 @@
 **PR:** #973 https://github.com/wusung/oh-my-moda/pull/973
 **分支：** D-136-swe-20262613
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-136-swe-20262613
-**Head：** 6e69a89a2279ad8498015e1e33fbd854d342731d
+**Head：** bd123adcde8ea0f08c286d245da43ad6ff0a026a
 **標題：** plan 與 bypassPermissions 模式檢查受保護路徑
-**開立：** task_pr.py 2026-12-29 18:01:41（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-29 18:18:59（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 plan 與 bypassPermissions 模式也檢查受保護路徑與關鍵路徑（AC-153-13）。
