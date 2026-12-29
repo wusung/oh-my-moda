@@ -1153,8 +1153,10 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 > 優先序：managed > `--agents` > 專案 > 使用者 > 內建。同一目錄同名時採用路徑排序最後的檔案並警告一次。檔名與子資料夾不影響代理名稱（名稱取 frontmatter `name`）。
 >
 > 欄位：`name`、`description`（必填）、`tools`、`disallowedTools`、`model`。內文是系統提示。
-> - 解析後保存、目前不生效（每檔警告一次）：`effort`、`maxTurns`
-> - 尚未支援，忽略並警告一次：`permissionMode`（沿用主會話的權限模式，不會放寬）、`hooks`（**不會執行**）、`mcpServers`（**不會執行**）、`skills`、`memory`、`background`、`omitClaudeMd`、`isolation`、`initialPrompt`、`color`、`autoCompactWindow`、`experimental`
+> - 解析後保存、目前不生效（每檔警告一次）：`effort`
+> - `maxTurns`（v0.12.0 起，SA-381 第 1b 段）：子代理的回合上限，與既有上限取較小者；`-p` 預設無上限（`None`）時用代理的值。`effort` 仍不套用到模型請求。
+> - `permissionMode`（v0.12.0 起，SA-381 第 1b 段）：套用到子代理執行時的權限模式。未受信任的資料夾不能放寬模式；`acceptEdits`、`auto` 需 `TrustLevel::Exact`，否則設為 `None` 並沿用主會話模式、警告一次；`accept` 視為無效值（與 `--agents` 相同）。`--agents` 與使用者層不受此限。
+> - 尚未支援，忽略並警告一次：`hooks`（**不會執行**）、`mcpServers`（**不會執行**）、`skills`、`memory`、`background`、`omitClaudeMd`、`isolation`、`initialPrompt`、`color`、`autoCompactWindow`、`experimental`
 >
 > 略過：沒有 frontmatter 或沒有 `name` 的檔案視為說明文件，靜默略過；`name` 以 `-` 開頭、含 `:`、超過 256 字元，`description` 缺漏，YAML 無法解析，單檔超過 1 MB 等，只略過該檔，其他代理照常載入。`ommd doctor` 的 `Agent files` 區段列出略過的檔案與原因。
 >
@@ -1163,10 +1165,9 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 > 權限與停用：`Agent(<名稱>)` deny 規則（設定檔或 `--disallowed-tools`）擋下的代理不列入清單；呼叫時回 `Agent type '<名稱>' has been denied by permission rule 'Agent(<名稱>)'.`（訊息不附規則來源）。`--bare` 與 `--safe-mode` 不載入代理檔；`--setting-sources` 未含 `user` 或 `project` 時不載入該層。
 >
 > 已知限制：
-> - 以 `--allowed-tools`、`--disallowed-tools` 限制主會話時，子代理目前仍可能有比主會話更多的工具（主會話工具集合同步待 SA-381 第 1b 段）。
-> - `effort`、`maxTurns` 尚未套用到模型請求。
-> - 代理檔的 `permissionMode`、`hooks`、`mcpServers` 與 REQ-165 的 agents 鎖定尚未支援。
-> - `ommd agent-prompt`、`ommd subagent create` 目前不載入代理檔，只用 `--agents`；以代理檔為名稱時請用 `-p` 或互動模式。
+> - `effort` 尚未套用到模型請求（lead 裁決，待另立項目）。
+> - 代理檔的 `hooks`、`mcpServers` 與 REQ-165 的 agents 鎖定尚未支援。
+> - `ommd agent-prompt`、`ommd subagent create` 現在載入代理檔（`--bare`、`--safe-mode` 除外）。
 
 ```bash
 ommd --agents '{"doc-reader":{"description":"只讀文件並摘要","prompt":"你負責閱讀文件並列出重點。"}}' \
