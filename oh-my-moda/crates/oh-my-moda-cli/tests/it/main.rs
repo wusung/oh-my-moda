@@ -232,6 +232,7 @@ mod req285_echo_states;
 mod req285_keys;
 mod req285_resize_keep;
 mod req285_turn_end_echo;
+mod req285_utf8;
 mod resume;
 mod sa012_output_format;
 mod sa013_tool_allowlist;
