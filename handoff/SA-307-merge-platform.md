@@ -33,3 +33,5 @@ stream-json `init` 的 `permissionMode` 屬 SA-031。
 - 驗收腳本 `SA-255.sh` 以無效的模式產生警告，比對文字已更新；沒有實際執行，候選版部署後由 qa 跑。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1015 71a83a1dd884daca46df8b97af571967f1f5693c（pr_merge.py）

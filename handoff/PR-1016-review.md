@@ -25,3 +25,5 @@
 判定摘要：D-272 僅在 macOS 啟用獨立唯讀命令清單（`oh-my-moda/crates/oh-my-moda-config/src/permission/readonly/commands/macos.rs`），Linux 判定不變；未列入的命令與選項一律詢問，符合 FR-304-09 白名單原則與 D-272 驗收描述。`Place.macos` 生產環境以 `cfg!(target_os = "macos")` 填入，測試以 `Fx { macos: true }` 覆寫，兩份清單在任何系統上皆可測試；全部 `Place` 建構處與 `readonly::commands::find` 呼叫處皆已同步新增欄位/參數。`macos.rs` 中 `date` 僅允許 `-u` 與 `+格式`，`check_order` 攔截檔案引數之後的選項（BSD 行為，如 `head a.txt -n 5` 詢問），`SHARED` 命令沿用 Linux 清單，與新增測試預期一致；未發現可重現的缺陷、刪除既有行為、與任務無關的改動、scripts/hooks 變更、備份暫存檔、巢狀重複目錄或憑證。自動檢查列出的 docs 檔案與任務相關，無衝突標記。
 
 - 備註：尚未在 macOS 實機核對（PR 自行註明，docs/usage.md 已說明），屬已知限制而非缺陷，不列為 FAIL。
+
+**沿用判定：** 舊 head 5f99808b9d556defb4d796501563514786c2f536 的 PASS 沿用於新 head c4c5dd532922163a2ad151f00d891840f64a37d4（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。
