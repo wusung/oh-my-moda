@@ -17,5 +17,8 @@
 - NFR-020-02: 互動模式的 CPU 使用率不超過 10%。
 
 # 驗收條件（可測試）
-- AC-020-01: 執行 `ommd --interactive --print "test"`，系統進入互動提示符，輸入 `exit` 後回傳 `test` 並以 0 結束。
+- AC-020-01: 執行 `ommd --interactive`（不帶 `-p`），系統進入互動提示符，輸入 `exit` 後以 0 結束。`--interactive` 與 `-p` 併用時，以 `-p` 為準，不進入互動提示符（例如 `ommd --interactive --print "test"` 會將 `test` 送給模型並輸出模型的回覆，不顯示提示符）。
 - AC-020-02: 未提供 `--interactive` 時，CLI 不會進入互動模式，直接執行單一指令。
+
+# 變更紀錄
+- 2026-12-30：AC-020-01 依 Claude Code `-p` 語意修訂。`-p` 是非互動模式且優先於已棄用的 `--interactive`，所以 `--interactive --print` 不會進入互動提示符；改為 `ommd --interactive`（不帶 `-p`）進入提示符、輸入 `exit` 以 0 結束，並說明兩者併用時以 `-p` 為準。
