@@ -31,3 +31,22 @@ fn bursts_and_pastes_are_drafts() {
         assert_eq!(classify(keys.as_bytes()), Press::Draft, "{keys:?}");
     }
 }
+
+fn dummy_host() -> Host {
+    Host { rows_above: |_| None, draw: |_, _| true, idle: || true, absorb: || {} }
+}
+
+fn fresh(cursor: usize) -> Asking {
+    Asking { cursor, drafting: false, cleared: None }
+}
+
+/// FR-316-10：Shift+Tab 選定第 2 項；沒有對應項時不作用，之後按 `1` 仍選 `Yes`。
+#[test]
+fn back_tab_selects_its_item_only_when_present() {
+    let host = dummy_host();
+    assert_eq!(classify(b"\x1b[Z"), Press::BackTab);
+    assert_eq!(fresh(0).press(&host, b"\x1b[Z", 3, Some(1)).unwrap(), Some(1));
+    let mut asking = fresh(0);
+    assert_eq!(asking.press(&host, b"\x1b[Z", 2, None).unwrap(), None);
+    assert_eq!(asking.press(&host, b"1", 2, None).unwrap(), Some(0));
+}

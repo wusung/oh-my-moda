@@ -75,7 +75,7 @@ impl ToolPermission {
         let Some(loss) = loss else { return self };
         let add = |reason: String| format!("{reason}. {}", loss.text);
         match self {
-            Self::NeedsPrompt(reason) => Self::NeedsPrompt(add(reason)),
+            Self::NeedsPrompt(reason, offers) => Self::NeedsPrompt(add(reason), offers),
             Self::ClassifierFailed(reason) => Self::ClassifierFailed(add(reason)),
             Self::HookAsk(ask) => Self::HookAsk(HookAsk { reason: add(ask.reason), ..ask }),
             // AutoAsk 的說明已含損失內容（Tool::auto_ask），不再附加。

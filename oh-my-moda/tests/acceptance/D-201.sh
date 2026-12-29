@@ -139,10 +139,30 @@ c=$(newcase L-plugin)
 mkdir -p "$c/plugin/.claude-plugin" "$c/plugin/skills/s1" "$c/plugin/hooks"
 echo '{"name":"d201-plugin"}' >"$c/plugin/.claude-plugin/plugin.json"
 printf -- '---\nname: s1\ndescription: qa\n---\nbody\n' >"$c/plugin/skills/s1/SKILL.md"
-hooks_json UserPromptSubmit "true" "true" >"$c/plugin/hooks/hooks.json"
+hooks_json UserPromptSubmit "touch $c/marker" >"$c/plugin/hooks/hooks.json"
 exec_case "$c" text -p hi --permission-mode bypassPermissions --plugin-dir "$c/plugin"
-grep -qF 'plugin "d201-plugin": ommd does not run plugin hooks; its hooks will not run (2 hook(s)).' "$c/err" \
-  && ok M1-plugin "外掛附的 hook 有警告（名稱與數量正確）" || { ng M1-plugin "外掛沒有警告"; head -5 "$c/err"; }
+if grep -qF 'plugin "d201-plugin"' "$c/err" \
+   && grep -qF 'hooks/hooks.json' "$c/err" \
+   && grep -qF 'hooks.UserPromptSubmit' "$c/err" \
+   && grep -qF '它的 hook 沒有執行' "$c/err" \
+   && [ ! -e "$c/marker" ]; then
+  ok M1-plugin "外掛 UserPromptSubmit hook 有警告（名稱、檔案、事件、未執行），標記檔不存在"
+else
+  ng M1-plugin "外掛警告不符或 hook 被執行"; head -5 "$c/err"; [ -e "$c/marker" ] && echo "marker 已存在（hook 執行了）"
+fi
+
+# M1-plugin-control（對照組）：同一外掛改用支援的 Stop 事件，hook 應執行（標記檔存在），且無「它的 hook 沒有執行」警告。
+c=$(newcase L-plugin-control)
+mkdir -p "$c/plugin/.claude-plugin" "$c/plugin/skills/s1" "$c/plugin/hooks"
+echo '{"name":"d201-plugin"}' >"$c/plugin/.claude-plugin/plugin.json"
+printf -- '---\nname: s1\ndescription: qa\n---\nbody\n' >"$c/plugin/skills/s1/SKILL.md"
+hooks_json Stop "touch $c/marker" >"$c/plugin/hooks/hooks.json"
+exec_case "$c" text -p hi --permission-mode bypassPermissions --plugin-dir "$c/plugin"
+if [ -e "$c/marker" ] && ! grep -qF '它的 hook 沒有執行' "$c/err"; then
+  ok M1-plugin-control "外掛 Stop hook 已執行（標記檔存在），無「沒有執行」警告"
+else
+  ng M1-plugin-control "Stop hook 未執行或有「沒有執行」警告"; head -5 "$c/err"; [ -e "$c/marker" ] || echo "marker 不存在"
+fi
 
 # 7：同一檔同一事件只警告一次（兩個 group、共 3 個 handler，只出現一行）。
 c=$(newcase once)

@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use crate::tool_names;
 
 pub mod bash;
+pub mod web_fetch;
 mod mcp;
 pub use mcp::*;
 
@@ -252,6 +253,12 @@ pub fn check_rule(rule: &str) -> Result<(), String> {
         return Err(format!(
             "工具名稱 '{tool}' 無法解析（僅允許字母、數字、'_'、'-'、'*'，須以字母或 '*' 開頭）"
         ));
+    }
+    // WebFetch(domain:…) 只能是主機本身（SA-355 c-2a 審查）：路徑、連接埠、使用者資訊都會讓 allow 比字面更寬。
+    if let Some(pattern) = parsed.pattern.as_deref().filter(|_| tool_names::matches(&tool, "WebFetch")) {
+        if let Some(reason) = web_fetch::invalid_domain_text(pattern) {
+            return Err(format!("WebFetch 網域規則{reason}；請只寫主機，例如 'WebFetch(domain:example.com)'"));
+        }
     }
     if tool_names::is_open_glob(&tool) {
         // 可以指還沒提供的工具，不檢查是否已知
@@ -590,8 +597,31 @@ fn applies(rule: &str, list: RuleList, tool_name: &str, main_arg: Option<&str>) 
     let Some(p) = pattern.filter(|p| p != "**" && p != "*") else {
         return tool_names::matches(&tool, tool_name) || (list == RuleList::Deny && tool_names::bare_deny_covers(&tool, tool_name));
     };
+    // WebFetch(domain:…) 以網址的主機比對（FR-316-10、12），不作為萬用字元樣式。
+    if let Some(domain) = web_fetch::domain_pattern(&p) {
+        return tool_names::matches(&tool, tool_name)
+            && main_arg.and_then(web_fetch::host_of).is_some_and(|host| web_fetch::matches(&domain, &host));
+    }
     // 此工具沒有可比對的主參數時，只有全匹配規則能命中
     tool_names::matches(&tool, tool_name) && main_arg.is_some_and(|arg| pattern_matches(&p, arg))
+}
+
+/// 網址無法解析時（沒有主機），存在任何 `WebFetch(domain:…)` 的 deny 或 ask 規則就要詢問，不得放行（SA-355 c-2a）。
+fn unresolved_webfetch_rule(deny: &[String], ask: &[String], tool_name: &str, main_arg: Option<&str>) -> Option<String> {
+    if !tool_names::matches("WebFetch", tool_name) || main_arg.and_then(web_fetch::host_of).is_some() {
+        return None;
+    }
+    deny.iter()
+        .chain(ask)
+        .find(|rule| is_webfetch_domain_rule(rule, tool_name))
+        .cloned()
+}
+
+/// 規則是 `WebFetch(domain:…)`，且適用於 `tool_name`。
+fn is_webfetch_domain_rule(rule: &str, tool_name: &str) -> bool {
+    parse_rule_parts(rule).is_some_and(|(tool, pattern)| {
+        tool_names::matches(&tool, tool_name) && pattern.is_some_and(|p| web_fetch::domain_pattern(&p).is_some())
+    })
 }
 
 /// 回傳第一條命中的規則（原文）；無命中回傳 `None`。
@@ -637,6 +667,10 @@ pub fn evaluate_rules(
     }
     if let Some(r) = first_matching_rule(deny, RuleList::Deny, tool_name, main_arg) {
         return RuleDecision::Deny(r);
+    }
+    // 無法解析的網址不得因此放行，也不得降為詢問而蓋過 deny（SA-355 c-2a 審查）。
+    if let Some(r) = unresolved_webfetch_rule(deny, ask, tool_name, main_arg) {
+        return RuleDecision::Ask(r);
     }
     if let Some(r) = first_matching_rule(ask, RuleList::Ask, tool_name, main_arg) {
         return RuleDecision::Ask(r);

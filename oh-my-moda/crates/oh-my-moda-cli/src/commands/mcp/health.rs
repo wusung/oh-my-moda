@@ -18,6 +18,9 @@ pub(crate) enum HealthStatus {
     JsonRpcError { code: i64, message: String },
     /// 不可達，`String` 為原因（逾時、連線錯誤、HTTP 狀態碼…）。
     Unreachable(String),
+    /// HTTP 401／403 且本體是 JSON-RPC `error`（D-315）。`reason` 為狀態說明（需要登入／設定的標頭被拒），
+    /// `code` 與 `message` 來自伺服器回應，`message` 不得靜默丟棄。
+    Denied { reason: String, code: i64, message: String },
 }
 
 /// 對單一已核准的 MCP 伺服器執行健康檢查（REQ-319 FR-319-13）。`origin` 是設定檔位置，只用於警告。
@@ -52,17 +55,27 @@ pub(crate) async fn check(name: &str, cfg: &McpServerConfig, origin: &str) -> He
 /// 設定了 `Authorization` → 說明設定的標頭被拒。不建議執行 `mcp login`（批次 3 才會使用已存的 token）。
 fn classify(err: &anyhow::Error) -> HealthStatus {
     match err.downcast_ref::<McpServerError>() {
-        Some(McpServerError::Unauthorized { status, configured_auth: false, .. }) => HealthStatus::Unreachable(format!(
-            "需要登入（HTTP {status}）：可在 headers 設定 Authorization"
-        )),
-        Some(McpServerError::Unauthorized { status, configured_auth: true, .. }) => HealthStatus::Unreachable(format!(
-            "設定的 Authorization 標頭被拒（HTTP {status}）：請檢查 headers 設定"
-        )),
+        Some(McpServerError::Unauthorized { status, configured_auth, code, message, .. }) => {
+            let reason = if *configured_auth {
+                format!("設定的 Authorization 標頭被拒（HTTP {status}）：請檢查 headers 設定")
+            } else {
+                format!("需要登入（HTTP {status}）：可在 headers 設定 Authorization")
+            };
+            denied(reason, *code, message.as_deref())
+        }
         Some(McpServerError::RpcError { code: Some(code), message, .. })
         | Some(McpServerError::HttpStatus { code: Some(code), message: Some(message), .. }) => {
             HealthStatus::JsonRpcError { code: *code, message: message.clone() }
         }
         _ => HealthStatus::Unreachable(format!("{err:#}")),
+    }
+}
+
+/// 401／403 的結果：本體是 JSON-RPC `error` 時保留 code 與 message（D-315）；否則維持只有狀態文字的不可達（AC-122-03）。
+fn denied(reason: String, code: Option<i64>, message: Option<&str>) -> HealthStatus {
+    match (code, message) {
+        (Some(code), Some(message)) => HealthStatus::Denied { reason, code, message: message.to_string() },
+        _ => HealthStatus::Unreachable(reason),
     }
 }
 

@@ -13,6 +13,7 @@ impl Agent {
         // Share the Agent's PlanModeState so EnterPlanMode/ExitPlanMode writes
         // are observed by the loop's plan-mode short-circuit (FR-203-02/03).
         loop_.plan_mode = self.plan_mode.clone();
+        loop_.session_rules = self.session_rules.clone(); // SA-355 c-2a：會話內「不再詢問」規則跨回合
         loop_.mcp = self.mcp.clone();
         // SA-035 第 2 段：主會話代理的 tools／disallowedTools 套用到 MCP 工具（ToolFilter）。
         loop_.tool_filter = self.tool_filter.clone();
@@ -26,6 +27,7 @@ impl Agent {
         loop_.render_tool_events = self.render_tool_events;
         loop_.mid_turn_inbox = self.mid_turn_inbox.clone();
         loop_.suppress_spinner = self.is_subagent;
+        loop_.is_subagent = self.is_subagent;
         loop_
     }
 }

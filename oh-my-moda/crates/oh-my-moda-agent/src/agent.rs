@@ -32,6 +32,8 @@ pub struct Agent {
     /// Mutable plan-mode override shared with EnterPlanMode/ExitPlanMode tools
     /// and observed by AgenticLoop for the plan-mode short-circuit (FR-203-02/03).
     pub plan_mode: PlanModeState,
+    /// 「不再詢問」規則（SA-355 c-2a）。
+    pub session_rules: crate::session_rules::SessionRules,
     /// Loaded output styles (built-in + custom) and the current selection (REQ-075).
     pub output_styles: OutputStyleSet,
     /// Manager for agent types and subagents.
@@ -288,7 +290,7 @@ impl Agent {
             mcp: None,
             tool_filter: Default::default(),
             settings,
-            plan_mode,
+            plan_mode, session_rules: crate::session_rules::SessionRules::default(),
             output_styles: OutputStyleSet::load_output_styles(&std::env::current_dir().unwrap_or_default(), &[]),
             subagent_manager: subagent_manager.into(),
             skill_manager,
@@ -516,13 +518,13 @@ impl Agent {
     }
 
     /// REQ-071: build a throwaway Agent to execute a forwarded subagent prompt.
-    fn build_exec_agent(&self, subagent_type: &str) -> Agent {
+    pub(crate) fn build_exec_agent(&self, subagent_type: &str) -> Agent {
         let settings = self.settings.as_ref().clone();
         let model = self.model.clone();
         let mut exec_agent = Agent::new(model, Arc::new(settings));
         exec_agent.subagent_manager = self.subagent_manager.clone(); // D-084：認得自訂類型
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
-        exec_agent.is_subagent = true;
+        exec_agent.is_subagent = true; exec_agent.session_rules = self.session_rules.clone(); // 子代理共用規則（SA-355 c-2a）
         exec_agent.inherit_skills(self.loaded_plugins.clone(), self.tools.contains_key("Skill"));
         crate::subagent::tool_filter::apply(&mut exec_agent);
         exec_agent
@@ -744,7 +746,7 @@ impl Agent {
                 temp_agent.subagent_manager = agent_subagent_manager;
                 temp_agent.loaded_plugins = agent_loaded_plugins;
                 temp_agent.history_recorder = self.history_recorder.clone(); temp_agent.tool_results = self.tool_results.clone();
-                temp_agent.plan_mode = self.plan_mode.clone(); // FR-203-05：/plan 切換須寫回本 session 的模式
+                temp_agent.plan_mode = self.plan_mode.clone(); temp_agent.session_rules = self.session_rules.clone(); // FR-203-05：/plan 切換須寫回本 session 的模式
                 temp_agent.mcp = self.mcp.clone(); // REQ-299：/mcp 列出缺少的環境變數
 
                 // Now call the skill manager's handle_slash_command with our temporary agent
