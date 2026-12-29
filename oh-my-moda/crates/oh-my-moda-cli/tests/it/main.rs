@@ -206,6 +206,7 @@ mod d268_inline_settings;
 mod d268_settings_path;
 mod d291_plugin_details_path;
 mod d297_resume_name;
+mod d311_resume_id;
 mod d313_subagent_mode;
 mod d314_plan_mode;
 mod d314_plan_mode_mcp;
