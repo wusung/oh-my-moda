@@ -2,8 +2,10 @@
 //! 伺服器的 `initialize` 延遲或永不回應由 stub 控制；`-p` 的等待上限由 `--mcp-config`（MCP_TIMEOUT）與其他來源（2 秒）決定。
 #![cfg(unix)]
 
+use crate::sa351_support::{server_env, Sandbox, DONE, TITLE};
 use crate::sa359_support::{call, mcp, ommd, Opts, Req, Resp, Stub};
 use serde_json::{json, Value};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 /// `-p` 並允許工具執行（deny 規則仍生效）。
@@ -116,4 +118,100 @@ fn never_answering_flagged_server_stops_the_wait_at_mcp_timeout() {
     assert!(out.stderr.contains("MCP server 'silent' startup timed out after 3000ms"), "{}", out.stderr);
     let first = out.requests.first().expect("first model request");
     assert!(!offers(first, "mcp__silent__echo"), "{}", out.all());
+}
+
+/// 沒有 MCP 伺服器時，請求不含任何 MCP 內容：沒有 MCP 工具、系統提示不含佔位符，
+/// 而且不啟動背景工作（NFR-319-01）。
+#[test]
+fn no_mcp_server_request_unchanged() {
+    let out = ommd(
+        &PRINT,
+        Opts {
+            steps: vec![json!({"type": "text", "text": "hello"})],
+            ..Default::default()
+        },
+    );
+    assert!(out.ok, "{}", out.all());
+    let first = out.requests.first().expect("first model request");
+    assert!(!first["tools"].to_string().contains("mcp__"), "不得有 MCP 工具: {}", out.all());
+    assert!(!out.stderr.contains("MCP"), "不得有 MCP 背景訊息: {}", out.stderr);
+    let system = first["system"].as_str().unwrap_or_default();
+    assert!(!system.is_empty(), "系統提示不得空: {}", out.all());
+    assert!(
+        !system.contains('\u{1}'),
+        "系統提示不得含佔位符的分隔字元: {system}"
+    );
+    assert!(
+        !system.contains("mcp-instructions") && !system.contains(TITLE),
+        "系統提示不得含 MCP 佔位符或說明: {system}"
+    );
+}
+
+/// AC-319-15（stdio）：`initialize` 延遲 10 秒，互動模式應在伺服器連線前就能輸入並送出；
+/// 整個第一回合（提示→送出→收到回應）都在伺服器連線前完成（CI 較慢，放寬為 8 秒，
+/// 但一定早於 10 秒的連線延遲，不要寫「1 秒內」）；第一個請求不含該工具與
+/// `instructions`；連上後的下一個請求含工具與 `instructions`。
+#[test]
+fn pty_slow_initialize_input_not_blocked_and_late_tools_arrive() {
+    // STUB_INSTRUCTIONS 會被 stub 用 json.loads 解析，必須是合法的 JSON 字串。
+    let servers = [("slow", server_env(json!({"STUB_DELAY": "10", "STUB_INSTRUCTIONS": "\"Use Slow.\""})))];
+    let sb = Sandbox::new(&servers, &[]);
+    let log = sb.path("debug.log");
+    let started = Instant::now();
+    let mut tui = sb.interactive_logged(&log);
+    tui.wait_for("❯ ", 1);
+
+    // 第一輪：伺服器仍在連線，請求不得含工具或 instructions。
+    tui.send("hello\n");
+    tui.wait_for(DONE, 1);
+    // 第一回合必須在伺服器連上前完成（10 秒延遲尚未結束）。
+    assert!(
+        started.elapsed() < Duration::from_secs(8),
+        "第一回合不得等慢伺服器：{:?}",
+        started.elapsed()
+    );
+    let requests = sb.requests();
+    assert!(requests.len() >= 1);
+    let first = &requests[0];
+    let system = first["system"].as_str().unwrap_or_default();
+    assert!(!system.contains(TITLE), "連上前的請求不得含 instructions: {system}");
+    assert!(
+        !first["tools"].to_string().contains("mcp__slow__echo"),
+        "連上前不得含工具: {}",
+        first
+    );
+    let log_before = std::fs::read_to_string(log.as_path()).unwrap_or_default();
+    assert!(
+        !log_before.contains("\"slow\" instructions:"),
+        "伺服器尚未連上：{log_before}"
+    );
+
+    // 等伺服器連上（debug log 寫入 "slow" instructions:，存入 catalog 之後才寫）。
+    wait_until_connected(&log, "slow");
+
+    // 第二輪：連上後的請求應含工具與 instructions。
+    tui.send("hello\n");
+    tui.wait_for(DONE, 2);
+    let requests = sb.requests();
+    assert!(requests.len() >= 2);
+    let second = &requests[1];
+    let system2 = second["system"].as_str().unwrap_or_default();
+    assert!(system2.contains(TITLE), "連上後的請求應含 instructions: {system2}");
+    assert!(system2.contains("Use Slow."), "{system2}");
+    assert!(
+        second["tools"].to_string().contains("mcp__slow__echo"),
+        "連上後的請求應含工具: {}",
+        second
+    );
+}
+
+/// 等（最多 30 秒）直到 `--debug-file` 顯示 `name` 的 instructions 已存入 catalog。
+fn wait_until_connected(log: &Path, name: &str) {
+    let start = Instant::now();
+    // `MCP server "<name>" instructions: …`：名稱帶雙引號，比對時須帶引號。
+    let needle = format!("\"{name}\" instructions:");
+    while !std::fs::read_to_string(log).unwrap_or_default().contains(&needle) {
+        assert!(start.elapsed() < Duration::from_secs(30), "{needle} 未出現在除錯紀錄");
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
