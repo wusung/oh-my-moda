@@ -68,3 +68,39 @@ fn shift_tab_answers_only_outside_a_draft() {
     assert!(!has(&term.screen(), "❯ 1."), "不應再出現選單");
     assert!(stub.received() >= 4);
 }
+
+/// 同一批兩個 Write：第一個選 accept edits，第二個不再詢問。
+#[test]
+fn same_batch_second_write_is_not_asked_after_accept_edits() {
+    let sb = Sandbox::new();
+    let (_stub, stub_port) = Stub::start(vec![
+        Reply::Json(vec![write("w1", "w1.txt"), write("w2", "w2.txt")]),
+        Reply::Json(vec![text("done1")]),
+    ]);
+    let mut term = Term::start(&sb, stub_port, SIZE, &[]);
+    term.send("go\r");
+    wait_menu(&term);
+    term.send(BACK_TAB);
+    term.wait_done(1);
+    assert!(sb.path("proj/w1.txt").exists() && sb.path("proj/w2.txt").exists(), "兩個寫入都應執行");
+    assert!(!has(&term.screen(), "❯ 1."), "第二個寫入不應詢問");
+}
+
+/// 對照組：同一批第一個選 `Yes`，第二個仍詢問。
+#[test]
+fn same_batch_second_write_still_asks_after_yes() {
+    let sb = Sandbox::new();
+    let (_stub, stub_port) = Stub::start(vec![
+        Reply::Json(vec![write("w1", "w1.txt"), write("w2", "w2.txt")]),
+        Reply::Json(vec![text("done1")]),
+    ]);
+    let mut term = Term::start(&sb, stub_port, SIZE, &[]);
+    term.send("go\r");
+    wait_menu(&term);
+    term.send("1");
+    wait_menu(&term);
+    assert!(sb.path("proj/w1.txt").exists() && !sb.path("proj/w2.txt").exists(), "第二個寫入應等待核准");
+    term.send("1");
+    term.wait_done(1);
+    assert!(sb.path("proj/w2.txt").exists());
+}

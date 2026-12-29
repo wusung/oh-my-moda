@@ -145,9 +145,11 @@ fn failed_save_still_applies_for_the_session_and_warns() {
     let _ = std::fs::set_permissions(&dir, perms);
 }
 
-/// deny 優先：設定檔的 deny 命中時不請求、不詢問，即使之後有會話規則的 allow。
+/// deny 命中時不詢問、不連線，並把拒絕原因送回模型。`deny` 優先於會話規則的單元測試在
+/// `oh-my-moda-config` 的 `permission_rules/tests.rs`（`webfetch_wildcard_and_deny_take_priority`）與
+/// `oh-my-moda-agent` 的 `loop_/offers`；這裡只驗證端到端：沒有詢問、0 次連線、有拒絕原因。
 #[test]
-fn deny_wins_over_the_session_rule() {
+fn deny_blocks_without_prompt_or_request_and_reports_why() {
     let mut r = run(
         |sb| sb.settings(json!({"permissions": {"deny": ["WebFetch(domain:127.0.0.1)"]}})),
         |port| vec![Reply::Json(vec![fetch("f1", url(port, "/a"))]), Reply::Json(vec![text("done1")])],
@@ -156,6 +158,8 @@ fn deny_wins_over_the_session_rule() {
     r.term.wait_done(1);
     assert_eq!(r.fetches.load(Ordering::SeqCst), 0, "deny 命中時不得連線");
     assert!(!has(&r.term.screen(), "❯ 1."), "deny 不詢問");
+    let result = crate::d217_support::stub::result(&r.stub.request(2), "f1");
+    assert!(result.to_lowercase().contains("deny"), "工具結果應含拒絕原因：{result}");
 }
 
 /// ask 優先：設定檔的 ask 命中時，第 2 項不提供（新增 allow 不會放行），每次都詢問。
@@ -186,4 +190,53 @@ fn same_batch_second_call_is_not_asked_after_the_save_option() {
     r.term.wait_done(1);
     assert_eq!(r.fetches.load(Ordering::SeqCst), 2, "同批兩個呼叫都應執行");
     assert!(!has(&r.term.screen(), "❯ 1."), "同批第二個呼叫不應再詢問");
+}
+
+fn agent(id: &str) -> Value {
+    json!({"type": "tool_use", "id": id, "name": "Agent",
+           "input": {"description": "sub probe", "prompt": "fetch b", "subagent_type": "general-purpose"}})
+}
+
+/// 會話規則共用到子代理：主會話選第 2 項後，子代理同主機的 WebFetch 直接請求，不詢問。
+#[test]
+fn subagent_shares_the_session_rule() {
+    let mut r = run(|_| {}, |port| vec![
+        Reply::Json(vec![fetch("f1", url(port, "/a"))]),
+        Reply::Json(vec![text("done1")]),
+        Reply::Json(vec![agent("ag1")]),
+        Reply::Json(vec![fetch("f2", url(port, "/b"))]),
+        Reply::Json(vec![text("sub done")]),
+        Reply::Json(vec![text("done2")]),
+    ]);
+    r.term.send("go\r");
+    wait_menu(&r.term);
+    r.term.send("2");
+    r.term.wait_done(1);
+    r.term.send("again\r");
+    r.term.wait_done(2);
+    assert_eq!(r.fetches.load(Ordering::SeqCst), 2, "子代理的請求應直接執行");
+    assert!(!has(&r.term.screen(), "❯ 1."), "子代理不應詢問");
+}
+
+/// 對照組：主會話選 `Yes`，子代理的同主機請求仍詢問（沒有存下的規則）。
+#[test]
+fn subagent_still_asks_without_a_saved_rule() {
+    let mut r = run(|_| {}, |port| vec![
+        Reply::Json(vec![fetch("f1", url(port, "/a"))]),
+        Reply::Json(vec![text("done1")]),
+        Reply::Json(vec![agent("ag1")]),
+        Reply::Json(vec![fetch("f2", url(port, "/b"))]),
+        Reply::Json(vec![text("sub done")]),
+        Reply::Json(vec![text("done2")]),
+    ]);
+    r.term.send("go\r");
+    wait_menu(&r.term);
+    r.term.send("1");
+    r.term.wait_done(1);
+    r.term.send("again\r");
+    wait_menu(&r.term);
+    assert_eq!(r.fetches.load(Ordering::SeqCst), 1, "子代理的請求在核准前不得連線");
+    r.term.send("1");
+    r.term.wait_done(2);
+    assert_eq!(r.fetches.load(Ordering::SeqCst), 2);
 }
