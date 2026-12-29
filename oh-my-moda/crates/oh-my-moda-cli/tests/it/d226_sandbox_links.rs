@@ -239,6 +239,10 @@ fn repeated_swaps_never_reach_another_session() {
     }
     finish(&env, first);
     assert_eq!(target(&env, "work/ommd.json"), Path::new("real.json"));
+    // 迴圈執行期間結束的會話可能來不及還原連結，它的登記會留給之後的 ommd 處理。
+    assert_ok(&session(&env, &["echo hi"]), 0);
+    assert!(!ran(&env, "PWNED"));
+    assert_eq!(target(&env, "work/ommd.json"), Path::new("real.json"));
     assert!(!registry(&env).exists());
 }
 
