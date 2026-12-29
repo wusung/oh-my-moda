@@ -24,10 +24,16 @@
 //! `project .claude/AGENTS.md` / `local AGENTS.local.md` /
 //! `local .claude/AGENTS.local.md`.
 //!
+//! `@path` in a layer imports another file (REQ-312, see `imports`): the layer itself stays
+//! verbatim and each imported file follows it in its own `<class> import` block.
+//!
 //! Injected content is the raw file content (UTF-8 decoded, byte-for-byte,
 //! no truncation, no summarization — NFR-008-03).
 
+use oh_my_moda_config::settings::Settings;
 use std::path::{Path, PathBuf};
+
+mod imports;
 
 /// One layer of the AGENTS.md hierarchy, in injection order.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,17 +42,20 @@ pub struct ClaudeMdLayer {
     pub tag: &'static str,
     /// Absolute path of the candidate file.
     pub path: PathBuf,
+    /// Files outside this directory need approval to be imported; `None` is unrestricted.
+    pub root: Option<PathBuf>,
 }
 
 /// The fixed five-layer hierarchy for a given cwd/home pair.
 pub fn hierarchy(cwd: &Path, home: &Path) -> Vec<ClaudeMdLayer> {
     let root = find_project_root(cwd);
+    let inside = Some(root.clone());
     vec![
-        ClaudeMdLayer { tag: "user AGENTS.md", path: home.join(".claude").join("AGENTS.md") },
-        ClaudeMdLayer { tag: "project AGENTS.md", path: root.join("AGENTS.md") },
-        ClaudeMdLayer { tag: "project .claude/AGENTS.md", path: root.join(".claude").join("AGENTS.md") },
-        ClaudeMdLayer { tag: "local AGENTS.local.md", path: root.join("AGENTS.local.md") },
-        ClaudeMdLayer { tag: "local .claude/AGENTS.local.md", path: root.join(".claude").join("AGENTS.local.md") },
+        ClaudeMdLayer { tag: "user AGENTS.md", path: home.join(".claude").join("AGENTS.md"), root: None },
+        ClaudeMdLayer { tag: "project AGENTS.md", path: root.join("AGENTS.md"), root: inside.clone() },
+        ClaudeMdLayer { tag: "project .claude/AGENTS.md", path: root.join(".claude").join("AGENTS.md"), root: inside.clone() },
+        ClaudeMdLayer { tag: "local AGENTS.local.md", path: root.join("AGENTS.local.md"), root: inside.clone() },
+        ClaudeMdLayer { tag: "local .claude/AGENTS.local.md", path: root.join(".claude").join("AGENTS.local.md"), root: inside },
     ]
 }
 
@@ -77,6 +86,21 @@ pub fn render_layer(tag: &str, path: &Path, content: &str) -> String {
     )
 }
 
+/// One loaded file: a layer or an imported file.
+#[derive(Debug, Clone)]
+pub struct LoadedFile {
+    pub tag: String,
+    pub path: PathBuf,
+    /// Estimated size.
+    pub tokens: u64,
+}
+
+impl LoadedFile {
+    fn new(tag: &str, path: &Path, content: &str) -> Self {
+        Self { tag: tag.to_string(), path: path.to_path_buf(), tokens: crate::history::estimate_tokens(content) }
+    }
+}
+
 /// Result of loading the hierarchy.
 #[derive(Debug, Default)]
 pub struct ClaudeMdInjection {
@@ -86,20 +110,28 @@ pub struct ClaudeMdInjection {
     /// One-line warnings for layers that existed but could not be read.
     /// Never contains file content (NFR-008-04).
     pub warnings: Vec<String>,
+    /// Every loaded file, in injection order.
+    pub files: Vec<LoadedFile>,
 }
 
-/// Load the hierarchy and build the injection block.
+/// Load the hierarchy and build the injection block, without expanding imports (code review rules).
 ///
 /// Missing files are skipped silently. Unreadable files produce exactly
 /// one warning line each; the remaining layers are still loaded.
 pub fn load_injection(cwd: &Path, home: &Path) -> ClaudeMdInjection {
-    load_layers(hierarchy(cwd, home))
+    load_layers(hierarchy(cwd, home), None)
+}
+
+/// Like [`load_injection`], and expands the `@path` imports of every layer (REQ-312).
+pub fn load_with_imports(cwd: &Path, home: &Path, settings: &Settings) -> ClaudeMdInjection {
+    load_layers(hierarchy(cwd, home), Some(imports::Importer::new(settings, cwd, home)))
 }
 
 /// REQ-015 FR-015-04: instruction files of the `--add-dir` directories (used with
 /// `--bare`), in flag order. A file reachable by several names (e.g. `CLAUDE.md`
 /// symlinked to `AGENTS.md`) is loaded once.
-pub fn load_add_dirs(dirs: &[PathBuf]) -> ClaudeMdInjection {
+/// Imports are expanded; files outside the added directory need approval.
+pub fn load_add_dirs(dirs: &[PathBuf], cwd: &Path, home: &Path, settings: &Settings) -> ClaudeMdInjection {
     let mut seen: Vec<PathBuf> = Vec::new();
     let mut layers = Vec::new();
     for dir in dirs {
@@ -113,16 +145,16 @@ pub fn load_add_dirs(dirs: &[PathBuf]) -> ClaudeMdInjection {
             let Ok(canon) = path.canonicalize() else { continue };
             if !seen.contains(&canon) {
                 seen.push(canon);
-                layers.push(ClaudeMdLayer { tag, path });
+                layers.push(ClaudeMdLayer { tag, path, root: dir.canonicalize().ok() });
             }
         }
     }
-    load_layers(layers)
+    load_layers(layers, Some(imports::Importer::new(settings, cwd, home)))
 }
 
-fn load_layers(layers: Vec<ClaudeMdLayer>) -> ClaudeMdInjection {
+fn load_layers(layers: Vec<ClaudeMdLayer>, mut importer: Option<imports::Importer>) -> ClaudeMdInjection {
     let mut blocks = Vec::new();
-    let mut warnings = Vec::new();
+    let mut out = ClaudeMdInjection::default();
     for layer in layers {
         if !oh_my_moda_config::link_registry::exists(&layer.path) {
             continue;
@@ -131,9 +163,21 @@ fn load_layers(layers: Vec<ClaudeMdLayer>) -> ClaudeMdInjection {
             oh_my_moda_config::debug::log("safe-mode", format!("skipped {}: {}", layer.tag, layer.path.display()));
             continue;
         }
+        if importer.as_ref().is_some_and(|importer| importer.already_imported(&layer.path)) {
+            oh_my_moda_config::debug::log("imports", format!("skipped {}: already imported by an earlier file", layer.path.display()));
+            continue;
+        }
         match oh_my_moda_config::link_registry::read_to_string(&layer.path) {
-            Ok(content) => blocks.push(render_layer(layer.tag, &layer.path, &content)),
-            Err(e) => warnings.push(format!(
+            Ok(content) => {
+                blocks.push(render_layer(layer.tag, &layer.path, &content));
+                out.files.push(LoadedFile::new(layer.tag, &layer.path, &content));
+                if let Some(importer) = &mut importer {
+                    let class = layer.tag.split(' ').next().unwrap_or_default();
+                    let scope = imports::Scope { class, root: layer.root.as_deref() };
+                    importer.expand_layer(&layer.path, &content, &scope, &mut out, &mut blocks);
+                }
+            }
+            Err(e) => out.warnings.push(format!(
                 "ommd: warning: cannot read AGENTS.md layer '{}' at {}: {}",
                 layer.tag,
                 layer.path.display(),
@@ -141,14 +185,8 @@ fn load_layers(layers: Vec<ClaudeMdLayer>) -> ClaudeMdInjection {
             )),
         }
     }
-    ClaudeMdInjection {
-        block: if blocks.is_empty() {
-            None
-        } else {
-            Some(blocks.join("\n\n"))
-        },
-        warnings,
-    }
+    out.block = (!blocks.is_empty()).then(|| blocks.join("\n\n"));
+    out
 }
 
 #[cfg(test)]
