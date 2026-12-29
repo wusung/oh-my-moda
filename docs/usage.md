@@ -1145,8 +1145,7 @@ ommd --agents ./agents.json -p "用 doc-reader 代理摘要 docs/ 的內容"   #
 - `--agents` 的定義只存在於本次會話，不寫檔；同名時 `--agents` 優先覆蓋內建代理。
 - 驗證錯誤時 exit 1，stderr 第一行 `Error: Invalid --agents configuration:`，之後每個問題一行 `<名>.<欄位>: Invalid input: expected <型別>, received <型別>`；超過 20 行時印前 20 行並加 `…and N more`。JSON 解析失敗時第二行以 `invalid JSON:` 開頭。
 - `-p` 的 stream-json `system/init` 會以 `agents` 欄位列出所有已登記代理名稱（內建＋自訂）。
-- 舊 ommd 格式（物件陣列，或含 `name` 的單一物件）已棄用：使用時 stderr 印一次 deprecation，exit 0，不登記代理；下一個 minor 版本移除（改為 exit 1）。
-
+- 舊 ommd 格式（物件陣列，或含 `name` 的單一物件）已棄用：使用時 stderr 印一次 deprecation，exit 0，代理照常登記；下一個 minor 版本移除（改為 exit 1）。
 - 內建類型：`general-purpose`、`default`、`explorer`、`plan`、`code-review`、`claude-code-guide`。另外，用 `--agents` 載入的自訂類型也會出現在清單中，並且可以建立。
 - 未指定 `subagent_type` 時，預設使用 `general-purpose`（對齊 Claude Code）。
 - 已移除：`fork`、`claude`、`explore`、`statusline-setup`。這些類型原本列在清單上，選了卻會失敗。
@@ -4906,6 +4905,37 @@ ommd --add-dir ../shared-lib --print "/permissions"       # 列出目前的額�
 
 （對應 SA-015）
 
+### --agent：選擇主會話代理（SA-035 / REQ-035）
+
+`--agent <名稱>` 選擇主會話代理，優先於設定鍵 `agent`。代理定義須先透過 `--agents` 登記（CC record 格式 `{<名>: {...}}`）。代理名不存在時 exit 1，stderr 印 `--agent '<名稱>' not found. Available agents: …`，不送任何模型請求。
+
+```bash
+# 行內 JSON 定義代理，再選用
+ommd -p "review this" --agents '{"reviewer":{"prompt":"You are a code reviewer.","tools":["Read","Grep"]}}' --agent reviewer
+
+# 專案設定的 agent 預設值（--agent 覆蓋）
+ommd -p "review this" --agents '{"reviewer":{"prompt":"..."}}'
+```
+
+代理套用到主會話後（`-p` 與互動模式共用，NFR-035-04）：
+
+- **系統提示**：代理 `prompt` 非空且代理非內建（`is_builtin`）時，取代整段預設系統提示（與 `--system-prompt` 相同範圍）；空 prompt 不變；未選代理時不加任何 `You are running as agent type` 區塊（AC-035-20）。
+- **工具**：`tools` 非空時只保留清單內工具（用 `tool_filter::apply` 處理 canonical 名稱對照、`fs` 替換、未知工具警告）；`disallowedTools` 從預設工具移除。兩者皆給時先套 `tools` 再移除 `disallowedTools`。
+- **模型**：代理 `model` 提供模型（`--model` 未給時）。`model` 為 `inherit` 時沿用主會話模型；先解析 ommd 別名（opus/sonnet/haiku）；對不到模型時 exit 1 並列出可用模型（只在代理被用且未給 `--model` 時檢查）。
+- **initialPrompt**：代理的 `initialPrompt` 前置於使用者 prompt（`<initialPrompt>\n\n<prompt>`）；--resume 接回既有會話時不再送。
+
+內建代理（`default`、`plan`、`explorer`、`code-review`、`general-purpose`、`claude-code-guide`）作為主會話時只限制工具，不改系統提示與模型（FR-035-06）。以 `--agents` 覆寫同名內建代理時標記為非內建，照常取代系統提示。
+
+設定鍵 `agent`（`settings.json` 的 `{"agent": "<名稱>"}`）為專案預設主會話代理；`--agent` 優先於設定。managed / user / project / local 四層依正常覆蓋順序解析。
+
+--resume 續接時（OQ-6）：
+- 原代理仍可用：自動沿用該代理的提示、工具與模型，不必再給 `--agent`，無警告。
+- 原代理不在了：exit 0，stderr 印一行 `This session was running agent '<name>', which is no longer available …`，工具改回預設；模型與系統提示沿用該會話原本的值。
+- 行內 `--agents` 無效（JSON 壞掉或欄位錯）：視為沒給，exit 0。
+- `--agents` 指向的檔案無效：exit 1，不送請求。
+
+（對應 SA-035 / REQ-035 FR-035-05/06/07/09、AC-035-02/10~16/20、OQ-2/3/6）
+
 ## Bash 背景執行（run_in_background，v0.12.0 起，第 1 段）
 
 Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{task_id, output_file}`，不等候命令結束；模型可讀取輸出檔查看進度。輸出（stdout 與 stderr）依到達順序寫入輸出檔。
@@ -4965,3 +4995,11 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 - **會修改全域忽略檔：** 新建 `.claude/settings.local.json` 且 git 沒有忽略它時，會把 `**/.claude/settings.local.json` 加入使用者的全域忽略檔（`core.excludesFile`，未設定時為 `~/.config/git/ignore`），已有相同行時不重複加入。
 - 本次會話的規則只在記憶體中，重新啟動後消失；子代理與主會話共用同一份。
 - 尚未涵蓋：Bash 的「不再詢問」與「切換 auto 模式」（B2b）、「修改規則」與「tab to amend」（B3）、`allowManagedPermissionRulesOnly`（程式中未實作）。
+## 主會話代理：`--agent` 與設定 `agent`（SA-035，v0.12.0 起）
+
+自 v0.12.0 起可用。
+
+- `--agent <名稱>`：以代理定義套用到主會話（`-p` 與互動模式）。代理的 `prompt` 會成為系統提示開頭，`tools` 限制可用工具，`model` 指定模型（`--model` 優先於代理 `model`）。
+- 設定鍵 `agent`：`--agent` 未給時採用；設定層順序為 user → project → local，`--settings`／`OMMD_SETTINGS_FILE` 為最高。`--safe-mode` 不套用設定的代理。
+- 工具條件同時套用到 MCP 工具：代理 `tools` 未列出的 MCP 工具不會出現在 init 與送往模型的請求中；`disallowedTools` 中的工具一律移除。
+- 代理未指定 `model` 且沒有預設模型時，仍會依代理設定執行；沒有任何模型時，送出訊息會提示設定 `OMMD_MODEL`。

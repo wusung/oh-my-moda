@@ -23,7 +23,10 @@ pub(crate) async fn run(subagent_cmd: SubagentCommands, args: Args, _mcp_config:
                         agent.subagent_manager.register_agent_type(def);
                     }
                 }
-                oh_my_moda_agent::subagent::definitions::AgentsLoad::Deprecated => {
+                oh_my_moda_agent::subagent::definitions::AgentsLoad::Deprecated(defs) => {
+                    for def in defs {
+                        agent.subagent_manager.register_agent_type(def);
+                    }
                     eprintln!("{}", oh_my_moda_agent::subagent::definitions::DEPRECATION_NOTICE);
                 }
                 oh_my_moda_agent::subagent::definitions::AgentsLoad::Failed(e) => {

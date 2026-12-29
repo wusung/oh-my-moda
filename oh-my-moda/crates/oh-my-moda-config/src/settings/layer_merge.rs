@@ -125,6 +125,7 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
         )+};
     }
     overlay! {
+        agent: "agent",
         bash_output_max_chars: "bashOutputMaxChars",
         checkpoint: "checkpoint",
         context: "context",

@@ -219,8 +219,13 @@ fn ac035_05_invalid_json() {
     let work = TempDir::new().expect("work dir");
     let run = ommd(&["-p", "go", "--agents", "{bad"], vec![], &work);
     assert!(!run.success, "stderr: {}", run.stderr);
+    // runner 沒有 socat 時 stderr 首行可能是沙箱警告；找到錯誤標題行後再看下一行。
     let mut lines = run.stderr.lines();
-    assert_eq!(lines.next(), Some("Error: Invalid --agents configuration:"), "stderr: {}", run.stderr);
+    assert!(
+        lines.by_ref().any(|l| l == "Error: Invalid --agents configuration:"),
+        "stderr: {}",
+        run.stderr
+    );
     assert!(
         lines.next().map(|l| l.starts_with("invalid JSON:")).unwrap_or(false),
         "stderr: {}",
@@ -259,8 +264,8 @@ fn ac035_07_old_format_deprecated() {
     );
     assert!(run.success, "stderr: {}", run.stderr);
     assert!(run.stderr.contains("已棄用") || run.stderr.contains("deprecated"), "stderr: {}", run.stderr);
-    // 舊格式不登記代理：init 只有內建。
-    assert_init_agents(&run, &[]);
+    // 舊格式照常登記代理：init 含 demo。
+    assert_init_agents(&run, &["demo"]);
 }
 
 /// AC-035-08：代理名以 `-` 開頭，exit 1，`-x: agent names must not start with '-'`。

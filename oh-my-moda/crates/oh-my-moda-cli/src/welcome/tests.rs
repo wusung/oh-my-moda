@@ -6,7 +6,7 @@ fn widths(s: &str) -> Vec<usize> {
 
 #[test]
 fn title_uses_product_name_not_claude_code() {
-    let b = welcome_box("~/w", "moda", false);
+    let b = welcome_box("~/w", "moda", None, false);
     assert!(b.contains("Welcome to oh my jet!"), "{b}");
     assert!(!b.contains("Claude Code"), "{b}");
 }
@@ -16,7 +16,7 @@ fn borders_align_for_short_long_and_wide_values() {
     let long = "x".repeat(200);
     for (dir, model) in [("~/w", "moda"), (long.as_str(), "m"), ("~/專案/中文目錄", "模型")] {
         for ascii in [false, true] {
-            let b = welcome_box(dir, model, ascii);
+            let b = welcome_box(dir, model, None, ascii);
             let w = widths(&b);
             assert!(w.iter().all(|&x| x == INNER_WIDTH + 4), "{w:?}\n{b}");
         }
@@ -25,7 +25,7 @@ fn borders_align_for_short_long_and_wide_values() {
 
 #[test]
 fn ascii_fallback_has_no_box_glyphs() {
-    let b = welcome_box("~/w", "moda", true);
+    let b = welcome_box("~/w", "moda", None, true);
     assert!(b.is_ascii(), "{b}");
 }
 

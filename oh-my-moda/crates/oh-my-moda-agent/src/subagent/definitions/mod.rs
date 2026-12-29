@@ -2,6 +2,7 @@
 //!
 //! 純本地運算：不發網路請求（NFR-035-01）；錯誤訊息僅寫 stderr（NFR-035-02）。
 //! 對標 Claude Code `--agents` 的 record 格式與 `Invalid --agents configuration` 錯誤契約。
+//! 欄位驗證見 `validate`，JSON 轉 `AgentType` 见 `convert`。
 
 use crate::Agent;
 use serde_json::{Map, Value};
@@ -10,13 +11,16 @@ use std::path::{Path, PathBuf};
 
 use super::AgentType;
 
+mod convert;
+mod validate;
+
 /// `--agents` 載入結果。
 pub enum AgentsLoad {
-    /// 解析通過的代理定義，由呼叫方逐一登記（`--agents` 優先覆蓋已登記的同名代理）。
+    /// 解析通過的代理定義（CC 新格式 `{<名>: {...}}`），由呼叫方逐一登記（`--agents` 優先覆蓋已登記的同名代理）。
     Loaded(Vec<AgentType>),
-    /// ommd 舊 JSON 格式（陣列，或含 `name` 的單一物件）：過渡期保留（OQ-1），
-    /// 不登記，呼叫方須於 stderr 印一次 `DEPRECATION_NOTICE`，下一個 minor 版本移除。
-    Deprecated,
+    /// ommd 舊 JSON 格式（陣列，或含 `name` 字串的單一物件）：過渡期保留（OQ-1），
+    /// 照常登記，呼叫方須於 stderr 印一次 `DEPRECATION_NOTICE`，下一個 minor 版本移除。
+    Deprecated(Vec<AgentType>),
     /// 硬錯誤：呼叫方須於 stderr 印出 `AgentsError::render()` 並以 1 結束。
     Failed(AgentsError),
 }
@@ -38,8 +42,6 @@ pub enum AgentsError {
 /// 舊格式 deprecation 訊息，呼叫方於 stderr 印一次（OQ-1）。
 pub const DEPRECATION_NOTICE: &str =
     "Warning: --agents 使用 ommd 舊 JSON 格式（陣列或單一物件），已棄用：請改用 `--agents '{\"<名>\":{...}}'`（CC 格式），下一個 minor 版本將移除舊格式。";
-
-const MAX_PROBLEM_LINES: usize = 20;
 
 /// 判讀 `--agents` 值並驗證定義格式（FR-035-01／FR-035-02）。
 ///
@@ -75,7 +77,10 @@ pub fn apply_agents_load(
             }
             true
         }
-        AgentsLoad::Deprecated => {
+        AgentsLoad::Deprecated(defs) => {
+            for def in defs {
+                agent.subagent_manager.register_agent_type(def);
+            }
             eprintln!("{DEPRECATION_NOTICE}");
             true
         }
@@ -86,6 +91,16 @@ pub fn apply_agents_load(
     }
 }
 
+/// 判斷 `value` 是行內 JSON（而非檔案路徑）。
+/// `is_file` 為 true 時（`--agents-file`）值一律當檔案路徑；
+/// 否則以 `{` 開頭或可解析為 JSON 的值當行內 JSON，其餘當檔案路徑。
+pub fn is_inline(value: &str, is_file: bool) -> bool {
+    if is_file {
+        return false;
+    }
+    value.starts_with('{') || serde_json::from_str::<Value>(value).is_ok()
+}
+
 /// 讀取輸入內容；非行內 JSON 的值視為檔案路徑。
 fn read_input(value: &str, is_file: bool, interactive: bool) -> Result<String, AgentsError> {
     if is_file {
@@ -93,7 +108,7 @@ fn read_input(value: &str, is_file: bool, interactive: bool) -> Result<String, A
             path: absolute_path(value),
         });
     }
-    if value.starts_with('{') || serde_json::from_str::<Value>(value).is_ok() {
+    if is_inline(value, is_file) {
         return Ok(value.to_string());
     }
     if interactive {
@@ -115,160 +130,93 @@ fn validate_agents_json(content: &str) -> AgentsLoad {
         }
     };
 
-    let map = match parsed {
-        Value::Array(_) => return AgentsLoad::Deprecated,
-        Value::Object(map) => map,
+    // 取得 (代理名, 定義值) 列表，並判斷是否為 ommd 舊格式：
+    // 陣列，或單一且 `name` 欄位為字串的物件（CC 會把頂層每個鍵當代理名，
+    // 此處視舊格式；`{"name":{...}}` 的 `name` 為物件時屬新格式，`name` 即代理名稱）。
+    let (raw_items, is_deprecated): (Vec<(String, Value)>, bool) = match parsed {
+        Value::Array(arr) => {
+            let items: Vec<(String, Value)> = arr
+                .into_iter()
+                .map(|val| {
+                    let name = val
+                        .as_object()
+                        .and_then(|o| o.get("name").and_then(|v| v.as_str()))
+                        .unwrap_or("")
+                        .to_string();
+                    (name, val)
+                })
+                .collect();
+            (items, true)
+        }
+        Value::Object(map) => {
+            if map.get("name").map(|v| v.is_string()).unwrap_or(false) {
+                let name = map
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                (vec![(name, Value::Object(map))], true)
+            } else {
+                (map.into_iter().collect(), false)
+            }
+        }
         value => {
             return AgentsLoad::Failed(AgentsError::Schema {
                 problems: vec![format!(
                     "Invalid input: expected record, received {}",
-                    type_name(&value)
+                    validate::type_name(&value)
                 )],
             })
         }
     };
 
-    // ommd 舊格式：單一含 `name` 的定義物件（CC 將頂層每個鍵當代理名，此處視舊格式）。
-    if map.get("name").is_some() {
-        return AgentsLoad::Deprecated;
-    }
-
     let mut problems: Vec<String> = Vec::new();
-    for (name, val) in &map {
+    for (name, val) in &raw_items {
         match val {
-            Value::Object(def) => problems.extend(validate_definition(name, def)),
+            Value::Object(def) => problems.extend(validate::validate_definition(&name, def)),
             value => problems.push(format!(
                 "{name}: Invalid input: expected object, received {}",
-                type_name(value)
+                validate::type_name(value)
             )),
         }
     }
 
     if !problems.is_empty() {
         return AgentsLoad::Failed(AgentsError::Schema {
-            problems: truncate(problems),
+            problems: validate::truncate(problems),
         });
     }
 
     // 第一類（JSON）與第二類（schema）皆無誤時，才檢查代理名。
-    let name_problems: Vec<String> = map
-        .keys()
-        .filter(|name| name.starts_with('-'))
-        .map(|name| format!("{name}: agent names must not start with '-'"))
-        .collect();
+    let mut name_problems: Vec<String> = Vec::new();
+    for (name, _) in &raw_items {
+        // 舊格式：沒有 name、name 不是字串或只有空白時，報 `missing a non-empty 'name'`。
+        if is_deprecated && name.trim().is_empty() {
+            name_problems.push(format!("{name}: missing a non-empty 'name'"));
+        } else if name.starts_with('-') {
+            name_problems.push(format!("{name}: agent names must not start with '-'"));
+        }
+    }
     if !name_problems.is_empty() {
         return AgentsLoad::Failed(AgentsError::Names {
-            problems: truncate(name_problems),
+            problems: validate::truncate(name_problems),
         });
     }
 
-    AgentsLoad::Loaded(
-        map.into_iter()
-            .map(|(name, val)| {
-                let def = val.as_object().expect("已檢查為物件");
-                AgentType {
-                    name,
-                    description: def
-                        .get("description")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("")
-                        .to_string(),
-                    prompt: def.get("prompt").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                    tools: def
-                        .get("tools")
-                        .and_then(|v| v.as_array())
-                        .map(|arr| {
-                            arr.iter()
-                                .filter_map(|v| v.as_str().map(String::from))
-                                .collect()
-                        })
-                        .unwrap_or_default(),
-                    model: def.get("model").and_then(|v| v.as_str()).map(String::from),
-                    default_isolation: None,
-                }
-            })
-            .collect(),
-    )
-}
-
-/// 單一代理定義的欄位驗證（欄位須固定順序，讓錯誤行可重現）。
-fn validate_definition(name: &str, def: &Map<String, Value>) -> Vec<String> {
-    let mut problems: Vec<String> = Vec::new();
-
-    match def.get("description") {
-        None => problems.push(format!(
-            "{name}.description: Invalid input: expected string, received undefined"
-        )),
-        Some(v) if !v.is_string() => problems.push(format!(
-            "{name}.description: Invalid input: expected string, received {}",
-            type_name(v)
-        )),
-        _ => {}
-    }
-
-    match def.get("prompt") {
-        None => problems.push(format!(
-            "{name}.prompt: Invalid input: expected string, received undefined"
-        )),
-        Some(v) if !v.is_string() => problems.push(format!(
-            "{name}.prompt: Invalid input: expected string, received {}",
-            type_name(v)
-        )),
-        _ => {}
-    }
-
-    // CC 列舉的 frontmatter 欄位，僅做型別檢查；不認得的欄位（color、experimental…）靜默忽略。
-    let checks: &[(&str, &str, Box<dyn Fn(&Value) -> bool>)] = &[
-        ("autoCompactWindow", "string", Box::new(|v| v.is_string())),
-        ("background", "boolean", Box::new(|v| v.is_boolean())),
-        ("disallowedTools", "array", Box::new(|v| v.is_array())),
-        ("effort", "string", Box::new(|v| v.is_string())),
-        ("hooks", "object", Box::new(|v| v.is_object())),
-        ("initialPrompt", "string", Box::new(|v| v.is_string())),
-        ("isolation", "string", Box::new(|v| v.is_string())),
-        ("maxTurns", "number", Box::new(|v| v.is_number())),
-        ("mcpServers", "object", Box::new(|v| v.is_object())),
-        ("memory", "object", Box::new(|v| v.is_object())),
-        ("model", "string", Box::new(|v| v.is_string())),
-        ("omitClaudeMd", "boolean", Box::new(|v| v.is_boolean())),
-        ("permissionMode", "string", Box::new(|v| v.is_string())),
-        ("skills", "array", Box::new(|v| v.is_array())),
-        ("tools", "array", Box::new(|v| v.is_array())),
-    ];
-    for (key, expected, check) in checks {
-        match def.get(&key[..]) {
-            None => {}
-            Some(v) if !check(v) => problems.push(format!(
-                "{name}.{key}: Invalid input: expected {expected}, received {}",
-                type_name(v)
-            )),
-            Some(_) => {}
+    let defs = match convert::convert_items(raw_items, is_deprecated) {
+        Ok(defs) => defs,
+        Err(problems) => {
+            return AgentsLoad::Failed(AgentsError::Schema {
+                problems: validate::truncate(problems),
+            });
         }
-    }
+    };
 
-    problems
-}
-
-fn type_name(v: &Value) -> &'static str {
-    match v {
-        Value::Null => "null",
-        Value::Bool(_) => "boolean",
-        Value::Number(_) => "number",
-        Value::String(_) => "string",
-        Value::Array(_) => "array",
-        Value::Object(_) => "object",
+    if is_deprecated {
+        AgentsLoad::Deprecated(defs)
+    } else {
+        AgentsLoad::Loaded(defs)
     }
-}
-
-/// 最多保留 `MAX_PROBLEM_LINES` 行，超過則以 `…and N more` 結尾。
-fn truncate(mut problems: Vec<String>) -> Vec<String> {
-    if problems.len() <= MAX_PROBLEM_LINES {
-        return problems;
-    }
-    let extra = problems.len() - MAX_PROBLEM_LINES;
-    problems.truncate(MAX_PROBLEM_LINES);
-    problems.push(format!("…and {extra} more"));
-    problems
 }
 
 impl AgentsError {
@@ -289,9 +237,11 @@ impl AgentsError {
             }
             AgentsError::Schema { problems } | AgentsError::Names { problems } => {
                 let mut out = "Error: Invalid --agents configuration:\n".to_string();
-                for problem in problems {
+                for (i, problem) in problems.iter().enumerate() {
+                    if i > 0 {
+                        out.push('\n');
+                    }
                     out.push_str(problem);
-                    out.push('\n');
                 }
                 out
             }

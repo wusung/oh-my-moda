@@ -158,6 +158,9 @@ pub struct Settings {
     /// `.claude/settings.local.json` by `/output-style`.
     #[serde(default, rename = "outputStyle")]
     pub output_style: Option<String>,
+    /// 專案預設的主會話代理（`agent` 設定鍵）；`--agent` CLI 旗標優先（FR-035-05、REQ-035）。
+    #[serde(default)]
+    pub agent: Option<String>,
     #[serde(default, rename = "autoMode")] pub auto_mode: AutoModeSettings,
     #[serde(default, rename = "bashOutputMaxChars")] pub bash_output_max_chars: Option<BashOutputMaxChars>, // SA-314
     #[serde(skip)]
@@ -201,6 +204,7 @@ impl Default for Settings {
                 disallowed_tools: None,
                 auto_mode: AutoModeSettings::default(),
                 output_style: None, bash_output_max_chars: None,
+                agent: None,
                 disable_bypass_gate: permission_gate::GateState::default(),
                 disable_auto_gate: permission_gate::GateState::default(),
                 providers: Default::default(),
