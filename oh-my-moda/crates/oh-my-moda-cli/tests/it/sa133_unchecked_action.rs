@@ -192,7 +192,7 @@ fn run_print_args(tag: &str, settings: Option<&str>, format: &str, envs: &[(&str
     let memory = tempfile::Builder::new().prefix(&format!("ommd-sa133-{tag}-mem-")).tempdir().unwrap();
     let work: TempDir = tempfile::Builder::new().prefix(&format!("ommd-sa133-{tag}-work-")).tempdir().unwrap();
     let marker = work.path().join("marker.txt");
-    let input = serde_json::json!({"command": format!("touch {}", marker.display())}).to_string();
+    let input = serde_json::json!({"command": format!("sh -c 'touch {}'", marker.display())}).to_string();
     let mut full = vec![sse_tool_use("toolu_sa133", "bash", &[&input])];
     full.extend(script);
     let (port, requests) = start_sse_mock(full);
