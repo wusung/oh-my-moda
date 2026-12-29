@@ -327,6 +327,7 @@ mod sa347_compact;
 mod sa347_compact_interactive;
 mod sa347_context_window;
 mod sa347_history_budget;
+mod sa347_overflow_interactive;
 mod sa347_overflow_retry;
 mod sa348_ask;
 mod sa348_install;

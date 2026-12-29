@@ -24,8 +24,7 @@ pub enum GoalErrorKind {
 }
 
 /// 依錯誤訊息分類（不分大小寫）。
-/// 裁決 D-1：先用 is_overflow_text 判斷上下文超限，為真一律 Unrecoverable；
-/// 只有壓縮後仍無法恢復，或自動壓縮關閉時，才清除 goal，不進入 3 次重試。
+/// 上下文超限時，回合內已先壓縮並重送；錯誤傳到這裡表示無法恢復，或自動壓縮關閉，重試也不會成功。
 pub fn classify_error(message: &str) -> GoalErrorKind {
     if is_overflow_text(message) {
         return GoalErrorKind::Unrecoverable;
@@ -37,9 +36,10 @@ pub fn classify_error(message: &str) -> GoalErrorKind {
         "credit", "insufficient_quota", "billing", "context_length_exceeded",
         "context length", "prompt is too long", "context window", "model_not_found",
         "model not found", "model unavailable",
-        // 批次 3 新增（FR-310-08 / D-3）：壓縮後仍無法恢復的訊息。
+        // 自動壓縮無法恢復時的訊息（FR-310-08）。
         "context limit reached",
         "could not be reduced below the context limit",
+        "autocompact is thrashing",
     ];
     const PAUSE: &[&str] = &[
         "429", "rate limit", "rate_limit", "usage limit", "too many requests",

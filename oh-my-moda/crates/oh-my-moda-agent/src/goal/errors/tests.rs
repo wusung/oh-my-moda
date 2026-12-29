@@ -37,6 +37,8 @@ fn classify_overflow_is_unrecoverable() {
         classify_error("could not be reduced below the context limit"),
         GoalErrorKind::Unrecoverable
     );
+    // 連續壓縮後仍滿：重試只會再壓縮一次。
+    assert_eq!(classify_error(crate::compact::auto::THRASH_MESSAGE), GoalErrorKind::Unrecoverable);
     // 對照：HTTP 503 仍為 Transient（不進入 overflow 路徑）。
     assert_eq!(classify_error("HTTP 503 Service Unavailable"), GoalErrorKind::Transient);
     assert_eq!(classify_error("upstream timed out"), GoalErrorKind::Transient);
