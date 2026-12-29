@@ -32,36 +32,36 @@ fn one(rule: &str) -> Option<Vec<String>> {
 }
 
 /// 規則表（AC-316-11、AC-316-13）：命令與它應產生的規則。新增類別時加一列，測試會逐列驗放行與反例。
-const OFFERED: [(&str, &str); 22] = [
-    ("mytool sub1 --flag v", "Bash(mytool sub1 *)"),
-    ("npm run build", "Bash(npm run *)"),
-    ("npm install", "Bash(npm install *)"),
-    ("git commit -m msg", "Bash(git commit *)"),
-    ("git push origin main", "Bash(git push *)"),
-    ("gh pr view 3", "Bash(gh pr *)"),
-    ("cargo test --all", "Bash(cargo test *)"),
-    ("make build", "Bash(make build *)"),
-    ("ssh host cmd", "Bash(ssh host *)"),
-    ("./s.sh a", "Bash(./s.sh a *)"),
-    ("docker compose up -d", "Bash(docker compose up *)"),
-    ("kubectl get pods", "Bash(kubectl get pods *)"),
-    ("mytool", "Bash(mytool *)"),
-    ("python3 script", "Bash(python3 *)"),
-    ("node app.js", "Bash(node *)"),
-    ("curl example.com", "Bash(curl *)"),
-    ("git -C sub commit", "Bash(git *)"),
-    ("mytool dir/x", "Bash(mytool *)"),
-    ("sh -c 'echo x'", "Bash(sh -c 'echo x')"),
-    ("env A=1 mytool", "Bash(env A=1 mytool)"),
-    ("FOO=bar mytool x", "Bash(FOO=bar mytool x *)"),
-    ("mytool x && othertool y", "Bash(mytool x *)"),
+const OFFERED: [(&str, &[&str]); 22] = [
+    ("mytool sub1 --flag v", &["Bash(mytool sub1 *)"]),
+    ("npm run build", &["Bash(npm run *)"]),
+    ("npm install", &["Bash(npm install *)"]),
+    ("git commit -m msg", &["Bash(git commit *)"]),
+    ("git push origin main", &["Bash(git push *)"]),
+    ("gh pr view 3", &["Bash(gh pr *)"]),
+    ("cargo test --all", &["Bash(cargo test *)"]),
+    ("make build", &["Bash(make build *)"]),
+    ("ssh host cmd", &["Bash(ssh host *)"]),
+    ("./s.sh a", &["Bash(./s.sh a *)"]),
+    ("docker compose up -d", &["Bash(docker compose up *)"]),
+    ("kubectl get pods", &["Bash(kubectl get pods *)"]),
+    ("mytool", &["Bash(mytool *)"]),
+    ("python3 script", &["Bash(python3 *)"]),
+    ("node app.js", &["Bash(node *)"]),
+    ("curl example.com", &["Bash(curl *)"]),
+    ("git -C sub commit", &["Bash(git *)"]),
+    ("mytool dir/x", &["Bash(mytool *)"]),
+    ("sh -c 'echo x'", &["Bash(sh -c 'echo x')"]),
+    ("env A=1 mytool", &["Bash(env A=1 mytool)"]),
+    ("FOO=bar mytool x", &["Bash(FOO=bar mytool x *)"]),
+    ("mytool x && othertool y", &["Bash(mytool x *)", "Bash(othertool y *)"]),
 ];
 
 #[test]
 fn offered_rules_match_the_table() {
     for (command, want) in OFFERED {
-        let expected = if command == "mytool x && othertool y" { Some(vec!["Bash(mytool x *)".to_string(), "Bash(othertool y *)".to_string()]) } else { one(want) };
-        assert_eq!(rules(command), expected, "命令：{command}");
+        let expected: Vec<String> = want.iter().map(|rule| rule.to_string()).collect();
+        assert_eq!(rules(command), Some(expected), "命令：{command}");
     }
 }
 
@@ -85,6 +85,9 @@ fn wrappers_and_shells_store_the_full_command_only() {
         ("busybox sh", "Bash(busybox sh)"),
         ("fish -c x", "Bash(fish -c x)"),
         ("bash -c 'echo x'", "Bash(bash -c 'echo x')"),
+        ("xargs mytool", "Bash(xargs mytool)"),
+        ("nohup mytool", "Bash(nohup mytool)"),
+        ("sudo mytool", "Bash(sudo mytool)"),
         ("timeout 5 mytool", "Bash(timeout 5 mytool)"),
     ] {
         assert_eq!(rules(command), one(want), "命令：{command}");
@@ -110,6 +113,9 @@ fn program_only_list_ignores_arguments() {
 fn argument_with_slash_is_not_stored() {
     // 審查 5：引數不含 `/`；程式名稱可以含 `/`
     assert_eq!(rules("mytool dir/x"), one("Bash(mytool *)"));
+    // 對照組：唯讀用法不因寫檔判定被排除
+    assert_eq!(rules("sort f"), one("Bash(sort f *)"));
+    assert_eq!(rules("uniq f"), one("Bash(uniq f *)"));
     assert_eq!(rules("./s.sh dir/x"), one("Bash(./s.sh *)"));
 }
 
@@ -120,6 +126,13 @@ fn environment_prefix_values_must_be_plain() {
     for command in ["FOO='a b' mytool x", "FOO=$X mytool x", "FOO=\"a\" mytool x"] {
         assert_eq!(rules(command), None, "{command}");
     }
+}
+
+#[test]
+fn find_without_action_is_offered() {
+    // 對照組：`find` 本身可提供，`-exec` 不提供（見 refused_categories）
+    assert_eq!(rules("find . -name x"), one("Bash(find . *)"));
+    assert_eq!(rules("find . -exec rm {} ;"), None);
 }
 
 #[test]
@@ -147,6 +160,10 @@ fn refused_categories() {
         "dd if=a of=b",
         "install a b",
         "chmod +x f",
+        "uniq a b",
+        "xxd a b",
+        "sort -o out in",
+        "sort --output=out in",
         "mytool x > out.txt",
         "mytool x >> log",
         "if true; then mytool x; fi",

@@ -20,9 +20,29 @@ use crate::settings::PermissionsSettings;
 
 mod commands;
 
-/// 指令會寫入引數中的檔案：命令表的寫入運算元，另加 `cp`、`mv`、`ln`、`sed`（另有規則，見 [`files`]）。SA-355 B2b 規則產生共用。
-pub fn writes_operands(name: &str) -> bool {
-    matches!(name, "cp" | "ln" | "mv" | "sed") || commands::find(name).is_some_and(|row| row.operands == commands::Operands::Write)
+/// 這次呼叫會寫入檔案（SA-355 B2b 規則產生共用）：`cp`、`mv`、`ln`、`sed` 另有規則，一律視為寫入；
+/// 寫入運算元（`Write`）；兩個以上的非選項引數時 `Filter` 的第二個是輸出（`uniq a b`）；
+/// 寫入值的選項出現時（`sort -o out`、`sort --output=out`）。唯讀用法（`sort f`、`uniq f`）回 `false`。
+pub fn writes_operands(name: &str, args: &[&str]) -> bool {
+    if matches!(name, "cp" | "ln" | "mv" | "sed") {
+        return true;
+    }
+    let Some(row) = commands::find(name) else { return false };
+    let operands = args.iter().filter(|a| !a.starts_with('-')).count();
+    match row.operands {
+        commands::Operands::Write => true,
+        commands::Operands::Filter if operands >= 2 => true,
+        _ => row.writes.iter().any(|opt| args.iter().any(|arg| writes_option(arg, opt))),
+    }
+}
+
+/// `arg` 是否為寫入值的選項 `opt`：單字母是短選項（可與其他字母併在一起），其餘是長選項（`--opt`、`--opt=…`）。
+fn writes_option(arg: &str, opt: &str) -> bool {
+    if opt.len() == 1 {
+        arg.starts_with('-') && !arg.starts_with("--") && arg[1..].contains(opt)
+    } else {
+        arg == format!("--{opt}") || arg.starts_with(&format!("--{opt}="))
+    }
 }
 
 use commands::{Operands, Row};

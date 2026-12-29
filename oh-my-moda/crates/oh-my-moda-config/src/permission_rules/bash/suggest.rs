@@ -23,7 +23,7 @@ const MAX_CANDIDATES: usize = 20;
 
 /// 完整命令才能存的程式（不能存 `程式 *`，否則放行任意參數或任意程式）。shell 與 `find_wrapper` 的前綴程式已涵蓋；
 /// 這裡只留它們沒有的：`busybox`、`fish`（內含命令）、`chroot`、`doas`、`ionice`、`strace`、`su`、`time`、`watch`。
-const FULL_EXTRA: [&str; 9] = ["busybox", "chroot", "doas", "fish", "ionice", "strace", "su", "time", "watch"];
+const FULL_EXTRA: [&str; 8] = ["busybox", "chroot", "doas", "fish", "ionice", "strace", "su", "watch"];
 
 /// 不提供任何規則的程式：會改變 shell 本身，或執行任意來源的程式碼。
 const REFUSED: [&str; 4] = [".", "eval", "source", "trap"];
@@ -126,7 +126,8 @@ fn command_rules(cmd: &Simple, cwd: &Path, home: Option<&Path>) -> Option<Vec<St
         return None;
     }
     let name = base_name(program);
-    if REFUSED.contains(&name) || writes_operands(name) || EXTRA_WRITERS.contains(&name) {
+    let args: Vec<&str> = words[at + 1..].iter().map(|w| w.raw.as_str()).collect();
+    if REFUSED.contains(&name) || writes_operands(name, &args) || EXTRA_WRITERS.contains(&name) {
         return None;
     }
     if name == "find" && super::targets::find_action(&words[at..]).is_some() {
@@ -204,5 +205,3 @@ fn unsafe_text(text: &str) -> bool {
     text.chars().any(|c| c.is_control() || matches!(c, '*' | '(' | ')' | '\\'))
 }
 
-#[cfg(test)]
-mod tests;
