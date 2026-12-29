@@ -20,8 +20,8 @@ pub const MAX_RULES: usize = 5;
 const MAX_CANDIDATES: usize = 20;
 
 /// 依 shell 規則的程式：不能存 `程式 *`（會放行任意參數或任意程式），只能存完整命令（FR-316-13 表）。
-const FULL: [&str; 17] = [
-    "builtin", "chroot", "command", "dash", "doas", "env", "ionice", "nice", "nohup", "sh", "stdbuf", "strace", "su", "sudo", "time", "timeout", "xargs",
+const FULL: [&str; 18] = [
+    "bash", "builtin", "chroot", "command", "dash", "doas", "env", "ionice", "nice", "nohup", "sh", "stdbuf", "strace", "su", "sudo", "time", "timeout", "xargs",
 ];
 
 /// 不提供任何規則的程式：會執行或改變 shell 本身的命令。
