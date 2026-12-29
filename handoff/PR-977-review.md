@@ -19,3 +19,23 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-977-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 2c35d24e4c88f9a36534bae0e7e2103cf50f002f
+**Review：** PASS
+
+判定摘要：PR #977（D-306-swe-20262618）只改測試，不改產品碼，9 個檔案 115 新增／17 刪除，全部對應「修正 3 個不穩定測試」與額外範圍 D／E／F，已逐一核對 diff 與 PR 說明：
+
+1. doctor 隔離 HOME：`doctor()` 每次呼叫建立獨立 tempdir 做 HOME（變數活到 cmd.assert() 之後），並 env_remove CLAUDE_CONFIG_DIR 與 XDG_CONFIG_HOME/STATE/DATA/CACHE，個別測試的 envs 仍可覆寫；新增 `doctor_ignores_the_real_home`，預設隔離 HOME 不含「settings 檔無法解析」，指定含無效 JSON 設定檔的 HOME 時輸出列出該檔（oh-my-moda/crates/oh-my-moda-cli/tests/it/doctor.rs:197-239）。
+2. 計時判定：`fastest` 最多量 10 次、保留最短時間、任一量測在上限內即停、某次超過上限 10 倍立即停止，記憶體峰值取各次最大值；limit（1 秒）、PEAK_LIMIT 與兩個 assert! 不變（oh-my-moda/crates/oh-my-moda-config/tests/d194_expansion_limits/main.rs:264-289）。
+3. 畫面擷取：d213_support 新增 `ask_done`，先 `ask` 再等 ` · done `；d213_markdown 所有 `.ask(` 改 `.ask_done(`（oh-my-moda/crates/oh-my-moda-cli/tests/it/d213_support/mod.rs:182-186；d213_markdown.rs:45-178）。
+範圍 D：req285_ac08 兩次 Ctrl+C 之間等畫面出現 `Press Ctrl-C again to exit`（req285_input_echo.rs:248）。
+範圍 E：d151_ac299_14 展開值改為不會與隨機暫存目錄重複的字串，assert 同步調整（d151_mcp_env_expand.rs:149-180）。
+範圍 F：新增 `wait_started(label)` 等伺服器記錄檔出現；ac299_13 在 `take("srv")` 前呼叫，e2 改用 `wait_started("a1")`、`wait_started("b2")`（d151_support/mod.rs:93-99；d151_mcp_env_approval.rs:151,160-162）。
+
+自動檢查清：無 crates/ 外非相關 .rs（docs/notes/swe/D-306.md 為本 PR swe 筆記，已在 diff 內）、無重複巢狀目錄、無備份／暫存檔、無衝突標記、未改 scripts／hooks／.claude／.github／AGENTS.md、無資源／策略路徑、無憑證。diff 無 REQ- 編號，無需核對獨立需求文件；d151 支援檔中的 `started`、`tempfile` dev-dependency、`Duration`/`Instant` 匯入已確認可編譯。
+
+CI 狀態（PR 說明）：doctor 11 passed、req285_ 33 passed、d151_ 24 passed（QUICK PASS）；d213_ 與 d194_expansion_limits 待 PR 完整 CI。靜態審查未發現可重現缺陷、編譯阻礙或未達成的驗收條件。
+
+備註：
+- d213_ 與 d194_expansion_limits 尚未在 PR 完整 CI 顯示結果，若 CI 失敗應退回原分支修正。
+- PR 說明與 diff 皆標註「只改測試，不改產品碼」，審查未發現產品碼變動，符合該約束。
