@@ -4789,7 +4789,7 @@ Bash 會檢查 `mkdir`、`touch`、`rm`、`rmdir`、`cp`、`mv`、`ln`、`sed -i
 
 `sh`、`zsh`、`dash`、`ksh` 的腳本以 bash 與 dash 兩種語法解讀，任一種會碰到就算。`sh -c "$CMD"` 看不到內容，依一般規則處理。這項檢查用來避免誤刪，不是安全邊界；看不出來的寫法見下方「已知限制」。
 
-`v0.12.0 起，各模式都套用這項檢查（結果見上表）。v0.11.0 以前，plan、auto、bypassPermissions 不檢查，sh -c 內的刪除會直接執行。`
+v0.12.0 起，各模式都套用這項檢查（結果見上表）。v0.11.0 以前，`plan`、`auto`、`bypassPermissions` 不檢查，`sh -c` 內的刪除會直接執行。
 
 `Read(路徑)`、`Edit(路徑)` 的 `deny`、`ask` 規則也套用到 `-c` 腳本內的檔案，見「Bash 指令（SA-323、D-223）」。
 

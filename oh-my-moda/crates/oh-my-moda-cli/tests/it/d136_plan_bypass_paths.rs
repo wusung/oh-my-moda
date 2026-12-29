@@ -307,9 +307,10 @@ fn plan_critical_removal_p_and_interactive() {
     tui.wait("詢問", |s| s.contains(ASK));
     assert_eq!(tui.screen().matches(ASK).count(), 1, "plan 互動應只詢問一次");
     tui.send("n\r");
-    tui.wait("回合結束", |s| s.contains("FINAL"));
+    // 答 n 會拒絕並結束回合，不再送出模型請求。
+    tui.wait("回合中斷", |s| s.contains("Interrupted · by user"));
     assert_eq!(tui.screen().matches(ASK).count(), 1, "plan 互動應只詢問一次（回合後）");
-    assert!(tool_results(&requests)[0].1, "plan 互動答 n：{:?}", tool_results(&requests));
+    assert_eq!(requests.lock().unwrap().len(), 1, "plan 互動答 n 後不應再送出請求");
     assert!(sb.all_kept(), "plan 互動答 n：檔案不得刪除");
 }
 
@@ -366,9 +367,10 @@ fn bypass_critical_removal_p_and_interactive() {
     tui.wait("詢問", |s| s.contains(ASK));
     assert_eq!(tui.screen().matches(ASK).count(), 1, "bypassPermissions 互動應只詢問一次");
     tui.send("n\r");
-    tui.wait("回合結束", |s| s.contains("FINAL"));
+    // 答 n 會拒絕並結束回合，不再送出模型請求。
+    tui.wait("回合中斷", |s| s.contains("Interrupted · by user"));
     assert_eq!(tui.screen().matches(ASK).count(), 1, "bypassPermissions 互動應只詢問一次（回合後）");
-    assert!(tool_results(&requests)[0].1, "bypassPermissions 互動答 n：{:?}", tool_results(&requests));
+    assert_eq!(requests.lock().unwrap().len(), 1, "bypassPermissions 互動答 n 後不應再送出請求");
     assert!(sb.all_kept(), "bypassPermissions 互動答 n：檔案不得刪除");
 }
 
