@@ -40,8 +40,8 @@ pub struct Agent {
     pub subagent_manager: Arc<crate::subagent::SubagentManager>,
     /// Manager for skills and slash commands.
     pub skill_manager: SkillManager,
-    /// The content of AGENTS.md file, if found
-    pub claude_md_content: Option<String>,
+    /// 專案指示檔區塊（AGENTS.md 等）；共用儲存，壓縮後可在 `&self` 下更新（REQ-310 裁決 12）。
+    pub(crate) claude_md: system_prompt_parts::ClaudeMdCell,
     /// Tool call arguments passed from CLI
     pub tool_arguments: serde_json::Value,
     /// Custom text to append to the system prompt
@@ -216,12 +216,7 @@ impl Agent {
         if bare {
             // 裸模式不載入自動探索的 CLAUDE.md／AGENTS.md（專案／使用者層），
             // 只保留 --add-dir 明確指定的指令檔（REQ-015）。
-            self.claude_md_content = None;
-            let extra = crate::claude_md::load_add_dirs(oh_my_moda_config::add_dir::cli_dirs());
-            extra.warnings.iter().for_each(|w| eprintln!("{w}"));
-            if let Some(block) = extra.block {
-                self.claude_md_content = Some(block);
-            }
+            system_prompt_parts::write_claude_md(&self.claude_md, claude_md_load::load_session_block(true));
             // FR-021-07：裸模式內建工具上限為 Bash、Edit、Read；--tools 只能再縮小。
             self.tools.retain(|name, _| matches!(name.as_str(), "bash" | "read" | "edit"));
             // FR-021-01：兩個變數皆設為 1，讓子程序與 hook 環境可觀察（AC-021-08／09）。
@@ -294,7 +289,7 @@ impl Agent {
             output_styles: OutputStyleSet::load_output_styles(&std::env::current_dir().unwrap_or_default(), &[]),
             subagent_manager: subagent_manager.into(),
             skill_manager,
-            claude_md_content: None,
+            claude_md: system_prompt_parts::new_claude_md_cell(None),
             tool_arguments: serde_json::Value::Null,
             system_prompt_append: None,
             session_prompt: None,
@@ -522,6 +517,8 @@ impl Agent {
         let settings = self.settings.as_ref().clone();
         let model = self.model.clone();
         let mut exec_agent = Agent::new(model, Arc::new(settings));
+        exec_agent.plan_mode = self.plan_mode.clone(); // D-313：與父會話共用權限模式
+        exec_agent.strip_plan_mode_tools(); // D-313：subagent 不得改變父會話的模式
         exec_agent.subagent_manager = self.subagent_manager.clone(); // D-084：認得自訂類型
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
         exec_agent.is_subagent = true; exec_agent.session_rules = self.session_rules.clone(); // 子代理共用規則（SA-355 c-2a）
@@ -553,7 +550,7 @@ impl Agent {
     /// REQ-075: 組裝每個 session 的系統提示片段（不含使用者輸入）。
     /// 包含核心提示、工具使用政策、代理類型區塊、AGENTS.md、環境內容、
     /// scratchpad 說明段與選中的輸出風格。
-    fn system_prompt_parts(&self, scratchpad: &Scratchpad, skill_listing: Option<String>) -> Option<String> {
+    fn system_prompt_parts(&self, scratchpad: &Scratchpad, skill_listing: Option<String>) -> SystemPromptParts {
         // FR-021-08：裸模式系統提示只含身分句、CWD、Date，再疊加 --append-system-prompt；
         // 不加 scratchpad、輸出風格、工具使用指引、環境區塊等其他段落。
         if self.bare {
@@ -561,20 +558,15 @@ impl Agent {
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_else(|_| ".".to_string());
             let date = Local::now().format("%Y-%m-%d").to_string();
-            let mut parts: Vec<String> = Vec::new();
-            parts.push("You are ommd, an AI assistant running in the terminal.".to_string());
-            parts.push(format!("CWD: {}", cwd));
-            parts.push(format!("Date: {}", date));
-            // FR-021-04／REQ-015：自動探索的 CLAUDE.md／AGENTS.md 已由 with_bare 清除；
-            // 這裡只疊加 --add-dir 明確指定的指令檔內容。
-            if let Some(claude_md) = &self.claude_md_content {
-                parts.push(claude_md.clone());
-            }
-            if let Some(append_text) = &self.system_prompt_append {
-                parts.push(append_text.clone());
-            }
-            let joined = parts.join("\n\n");
-            return Some(joined);
+            // FR-021-04／REQ-015：自動探索的 CLAUDE.md／AGENTS.md 不載入；指示檔位於 before 與 after 之間，
+            // 只疊加 --add-dir 明確指定的指令檔內容。
+            let before = vec![
+                "You are ommd, an AI assistant running in the terminal.".to_string(),
+                format!("CWD: {}", cwd),
+                format!("Date: {}", date),
+            ];
+            let after = self.system_prompt_append.iter().cloned().collect();
+            return SystemPromptParts { before, after };
         }
         let mut system_parts: Vec<String> = Vec::new();
         if let Some(prompt) = self.replacement_prompt() {
@@ -603,35 +595,32 @@ impl Agent {
                 }
             }
         }
-        if let Some(claude_md) = &self.claude_md_content {
-            system_parts.push(claude_md.clone());
-        }
-        system_parts.extend(skill_listing); // REQ-291：放在會變動的環境資訊之前
-        system_parts.extend(self.mcp_instructions()); // REQ-314
+        // 指示檔位於 before 與 after 之間（REQ-310 裁決 12）；這裡之後的段落都進 after。
+        let mut after: Vec<String> = Vec::new();
+        after.extend(skill_listing); // REQ-291：放在會變動的環境資訊之前
+        after.extend(self.mcp_instructions()); // REQ-314
         let env_block = crate::environment_injection::render(
             &crate::environment_injection::capture_environment(),
         );
         if !env_block.is_empty() {
-            system_parts.push(env_block);
+            after.push(env_block);
         }
-        if !self.bare {
-            if let Some(section) = scratchpad.prompt_section() {
-                system_parts.push(section);
-            }
-            // REQ-242：將偵測到的專案程式碼慣例寫入系統提示（--bare 時略過）。
-            crate::code_conventions::prompt::system_prompt_segment()
-                .map(|s| system_parts.push(s));
+        if let Some(section) = scratchpad.prompt_section() {
+            after.push(section);
         }
-        self.output_style_system_part().map(|p| system_parts.push(p));
+        // REQ-242：將偵測到的專案程式碼慣例寫入系統提示。
+        crate::code_conventions::prompt::system_prompt_segment().map(|s| after.push(s));
+        self.output_style_system_part().map(|p| after.push(p));
         if let Some(append_text) = &self.system_prompt_append {
-            system_parts.push(append_text.clone());
+            after.push(append_text.clone());
         }
-        let joined = system_parts.join("\n\n");
-        if joined.trim().is_empty() {
-            None
-        } else {
-            Some(joined)
-        }
+        SystemPromptParts { before: system_parts, after }
+    }
+
+    /// 目前 session 的系統提示文字（含最新的指示檔區塊）；與 `new_loop` 組出的內容相同。
+    pub(crate) fn system_prompt_text(&self, scratchpad: &Scratchpad, skill_listing: Option<String>) -> Option<String> {
+        let claude_md = system_prompt_parts::read_claude_md(&self.claude_md);
+        self.system_prompt_parts(scratchpad, skill_listing).render(claude_md.as_deref())
     }
 
     /// Run the agentic loop until the model returns a final answer.
@@ -707,26 +696,8 @@ impl Agent {
     /// creation. Missing files are skipped silently; unreadable layers emit a
     /// one-line stderr warning (never containing file content) and loading
     /// continues. Injection happens in `run()` as part of the system prompt.
-    fn load_claude_md(&mut self) {
-        let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
-        let home = dirs::home_dir().unwrap_or_else(|| cwd.clone());
-
-        // Detect test context: if HOME contains "ommd-agent-test-home", we are in a test.
-        // In test context, we want to avoid loading any AGENTS.md to ensure no system prompt.
-        if let Ok(home_env) = std::env::var("HOME") {
-            if home_env.contains("ommd-agent-test-home") {
-                self.claude_md_content = None;
-                return;
-            }
-        }
-
-        let cwd_for_claude = cwd;
-
-        let injection = crate::claude_md::load_injection(&cwd_for_claude, &home);
-        for warning in &injection.warnings {
-            eprintln!("{}", warning);
-        }
-        self.claude_md_content = injection.block;
+    fn load_claude_md(&self) {
+        system_prompt_parts::write_claude_md(&self.claude_md, claude_md_load::load_session_block(self.bare));
     }
 
     /// Handle a slash command by delegating to the skill manager.
@@ -776,9 +747,12 @@ impl Agent {
         self.tool_arguments = arguments;
     }
 }
+pub(crate) mod claude_md_load;
 mod compact_entry;
 mod history_injection;
 mod loop_setup;
 mod session_prompt;
+pub(crate) mod system_prompt_parts;
+use system_prompt_parts::SystemPromptParts;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -24,6 +24,8 @@ ommd /forward-subagent 123e4567-e89b-12d3-a456-426614174000 "read /path/to/file"
 
 ommd 的權限系統已加強，支援更精細的工具允許與拒絕清單，以及改進的權限提示格式。
 
+子代理使用主會話當下的權限模式，切換後立即生效（v0.12.0 起）。
+
 > **安全提醒：使用 v0.10.0-rc.5 以前（含）的版本，或 v0.8.0、v0.9.0 時，工具核准提示顯示的命令可能被偽裝，與實際執行的不同。** 用這些版本處理不可信的內容（陌生 repo、網頁、他人提供的檔案）時，請在容器或虛擬機內執行，不要只依賴核准提示。v0.10.0-rc.6 起已修正；v0.8.0、v0.9.0 沒有修正版（D-180）。
 >
 > **安全提醒：v0.11.0 之前的版本沒有過濾模型回覆中的終端控制字元**，可能改變終端標題、清除畫面或寫入剪貼簿。貼上前請先檢查剪貼簿內容，也可在終端機關閉 OSC 52。v0.11.0 起，互動模式與 `-p` 輸出到終端的模型回覆會過濾（D-181）。
@@ -1142,7 +1144,29 @@ Agent 工具啟動的 subagent 現在沿用主對話當下的模型（含 `/mode
 
 v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類型時，會使用該類型的 `prompt`。之前的版本會退回 `default`，自訂的 prompt 不生效。
 
-> **已知限制（SA-381）：** `~/.claude/agents/` 與專案 `.claude/agents/` 的代理定義檔不會載入，也沒有提示。請改用 `--agents` 指定代理。目標 v0.12.0 支援。
+> **代理定義檔（`.claude/agents/*.md`，v0.12.0 起，SA-381 第 1a 段）：** 下列位置的 `*.md` 會載入為代理，可由 Agent 工具委派，也可用 `--agent <名稱>` 選用：
+> - managed：`/etc/oh-my-moda/.claude/agents/`（不以環境變數改位置）
+> - 專案：工作目錄往上到 repo 根（含 `.git`）的每個 `.claude/agents/`，近者優先；repo 以外的上層不載入
+> - `--add-dir` 目錄的 `.claude/agents/`
+> - 使用者：`~/.claude/agents/`
+>
+> 優先序：managed > `--agents` > 專案 > 使用者 > 內建。同一目錄同名時採用路徑排序最後的檔案並警告一次。檔名與子資料夾不影響代理名稱（名稱取 frontmatter `name`）。
+>
+> 欄位：`name`、`description`（必填）、`tools`、`disallowedTools`、`model`。內文是系統提示。
+> - 解析後保存、目前不生效（每檔警告一次）：`effort`、`maxTurns`
+> - 尚未支援，忽略並警告一次：`permissionMode`（沿用主會話的權限模式，不會放寬）、`hooks`（**不會執行**）、`mcpServers`（**不會執行**）、`skills`、`memory`、`background`、`omitClaudeMd`、`isolation`、`initialPrompt`、`color`、`autoCompactWindow`、`experimental`
+>
+> 略過：沒有 frontmatter 或沒有 `name` 的檔案視為說明文件，靜默略過；`name` 以 `-` 開頭、含 `:`、超過 256 字元，`description` 缺漏，YAML 無法解析，單檔超過 1 MB 等，只略過該檔，其他代理照常載入。`ommd doctor` 的 `Agent files` 區段列出略過的檔案與原因。
+>
+> 工具：`tools` 全部無法解析，或套用 `tools` 與 `disallowedTools` 後沒有任何可用工具，呼叫時回工具錯誤 `would be spawned with zero tools`，不送子代理請求。
+>
+> 權限與停用：`Agent(<名稱>)` deny 規則（設定檔或 `--disallowed-tools`）擋下的代理不列入清單；呼叫時回 `Agent type '<名稱>' has been denied by permission rule 'Agent(<名稱>)'.`（訊息不附規則來源）。`--bare` 與 `--safe-mode` 不載入代理檔；`--setting-sources` 未含 `user` 或 `project` 時不載入該層。
+>
+> 已知限制：
+> - 以 `--allowed-tools`、`--disallowed-tools` 限制主會話時，子代理目前仍可能有比主會話更多的工具（主會話工具集合同步待 SA-381 第 1b 段）。
+> - `effort`、`maxTurns` 尚未套用到模型請求。
+> - 代理檔的 `permissionMode`、`hooks`、`mcpServers` 與 REQ-165 的 agents 鎖定尚未支援。
+> - `ommd agent-prompt`、`ommd subagent create` 目前不載入代理檔，只用 `--agents`；以代理檔為名稱時請用 `-p` 或互動模式。
 
 ```bash
 ommd --agents '{"doc-reader":{"description":"只讀文件並摘要","prompt":"你負責閱讀文件並列出重點。"}}' \
@@ -1427,14 +1451,14 @@ v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，ommd 預設不提供自動更新
 
 > **安全警告：不要把 sandbox 當成安全邊界，也不要用它執行不信任的程式或命令。** v0.11.0 起，Linux 與 WSL2 上的檔案存取由作業系統限制，但仍有已知限制：
 >
-> - **網路**：尚未隔離，只檢查命令文字。
-> - **Unix socket**：尚未隔離。請不要讓執行 ommd 的帳號能存取 Docker 等高權限服務的 socket。
+> - **網路**：v0.12.0 起（SA-336）沙箱命令在獨立的網路命名空間內執行，只能經 ommd 的 proxy 對外連線，見下方「網路」。直接開 socket 或不讀 proxy 環境變數的程式連不到外部。
+> - **Unix socket**：v0.12.0 起預設全部擋下（含 `docker.sock`）。`network.allowAllUnixSockets: true` 會放行，放行後可以控制主機，請不要在這種設定下執行不信任的程式。
 > - **符號連結**：命令執行期間，同時執行的其他程式（例如另一個終端機中的 git 或編輯器）仍可能看到被命令換掉的符號連結。
 > - **憑證**：v0.12.0 起，沙箱內預設讀不到常見的憑證位置（SSH、AWS 等），見下方「憑證位置」一節；v0.11.x 仍讀得到，請自行加入 `denyRead`。其他位置（例如 `~/.npmrc`、`~/.netrc`、`gh` 的設定）仍可讀，請自行加入 `denyRead`。
 >
 > 需要隔離時，請在容器或虛擬機內執行 ommd。v0.10.0 以前（含）只檢查命令文字，沒有任何作業系統隔離。
 
-Linux 與 WSL2 上，啟用後模型執行的 Bash 命令（含子代理的）會在 [bubblewrap](https://github.com/containers/bubblewrap) 內執行。請先安裝 `bubblewrap`（0.8.0 以上）與 `socat`，例如 `sudo apt-get install bubblewrap socat`。macOS 與 Windows 尚未支援。
+Linux 與 WSL2 上，啟用後模型執行的 Bash 命令（含子代理的）會在 [bubblewrap](https://github.com/containers/bubblewrap) 內執行。請先安裝 `bubblewrap`（0.8.0 以上），例如 `sudo apt-get install bubblewrap`；網路隔離不需要 `socat`。macOS 與 Windows 尚未支援。
 
 `ommd sandbox` 只顯示目前的沙箱設定；設定檔有問題時，警告會印在 stderr。要啟用沙箱，請在 `settings.json` 設定：
 
@@ -1502,7 +1526,20 @@ v0.12.0 起（尚未出版），沙箱啟用時，沙箱內的命令與其子行
 
 **其他設定**
 
-- `network.allowedDomains`：允許連線的網域。命令中直接寫出未列入的網域時會被拒絕；只檢查命令文字。
+**網路（v0.12.0 起，SA-336）**
+
+- **隔離方式**：沙箱命令在獨立的網路命名空間內執行，只能經 ommd 的 proxy 連線。ommd 設定 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`（大小寫都設），`NO_PROXY` 為 `localhost,127.0.0.1,::1`。proxy 在連線時依下列順序判斷每個主機，先符合者為準：`network.deniedDomains` → `network.allowedDomains` → `strictAllowlist`／`allowManagedDomainsOnly` → bypassPermissions 放行 → 其餘拒絕。
+- **依權限模式**：`default`、`acceptEdits`、`plan`、`dontAsk`、`auto` 模式下，未列入的主機一律拒絕（互動詢問與 auto 模式分類器屬後續版本）。只有 `bypassPermissions` 會連線到未列入的主機。
+- **`network.allowedDomains`**：允許連線的網域。寫法：完整主機名稱只符合該主機；`*.example.com` 只符合子網域，不符合 apex；可加 `:port`；IPv6 寫成 `[::1]`。
+- **`network.deniedDomains`**：拒絕連線的網域，優先於允許清單。
+- **`network.strictAllowlist: true`**：只採用使用者層、managed 與 `--settings` 的值，並忽略專案層的 `allowedDomains`；bypassPermissions 也不會放寬。
+- **`network.allowManagedDomainsOnly: true`**（managed）：只承認 managed 的 `allowedDomains`。
+- **被擋下的連線**會列在工具結果中，附上主機、原因、設定鍵與建議。
+- **名稱規則**：主機名稱只接受英數字、`.`、`-`、`_`，長度不得超過 253；名稱解析到回送位址（`::ffff:127.0.0.1` 也算）時，除 localhost 類名稱與 bypassPermissions 外一律拒絕。
+- **上游 proxy**：`sandbox.network.proxy` 有設定時，連線經它連出；沒有設定時使用 ommd 的 `HTTPS_PROXY`、`HTTP_PROXY`。格式為 `host:port` 或 `http://user:pass@host:port`（帳密以 `Proxy-Authorization` 送出，`ommd sandbox` 不顯示帳密）。不支援 `https://`。設定或環境變數無法解析時命令不執行。經上游連出時只做名稱規則，無法在本機解析目標。
+- **限制**：不支援 SOCKS，`git` over ssh 不能用；不讀 proxy 環境變數的程式連不到外部。i386 的 `socketcall` 與 32 位元 ARM 的網路呼叫會被擋下，`socketpair` 也可能失敗；需要時把該命令加入 `excludedCommands`（該命令不進沙箱，沒有網路限制）。只有 x86_64 與 aarch64 套用 socket 過濾，其他架構啟動時警告一次。
+- **Unix socket**：預設全部擋下（`AF_UNIX`、`AF_VSOCK`，含 `docker.sock`）。`network.allowAllUnixSockets: true` 放行，不影響檔案寫入限制。
+- `network.allowedDomains` 的舊行為（只檢查命令文字）已移除；命令文字中出現的網址不再決定結果。
 - `excludedCommands`：在沙箱外執行的命令，仍依一般權限規則判定。
   - 沒有萬用字元時須與命令完全相同：`docker` 只符合不帶參數的 `docker`。通常應寫成 `docker *`，帶不帶參數都符合；`docker:*` 相同。`*` 可放在任何位置，區分大小寫。空字串與 `Bash(…)` 寫法不符合任何命令（D-212）。
   - 以 `&&`、`||`、`;`、`|`、`&` 或換行連接的命令，每一段都要符合某個模式。
@@ -1525,7 +1562,7 @@ ommd 啟動時會實際試跑一次 `bwrap`：
 
 | 情況 | `failIfUnavailable: false` | `true` |
 |---|---|---|
-| 缺少 `bwrap` 或 `socat`，或系統不允許建立沙箱 | 警告 `NO sandbox and NO path isolation`，在沒有沙箱的情況下執行 | 拒絕執行 |
+| 缺少 `bwrap`，或系統不允許建立沙箱 | 警告 `NO sandbox and NO path isolation`，在沒有沙箱的情況下執行 | 拒絕執行 |
 | `bwrap` 太舊，不支援 `--disable-userns` | 警告後仍隔離檔案 | 拒絕執行 |
 
 試跑成功、之後個別命令才無法建立沙箱時，該命令會失敗，不會改在沙箱外執行。
@@ -2509,7 +2546,7 @@ COLUMNS=60 ommd context all > context.txt   # 以 60 欄寬輸出列表形式
   - `cost.*`、`exceeds_200k_tokens`
 - 上下文用量（v0.12.0 起，尚未出版；D-243）：`context_window` 只看主對話**最近一次**模型回應，不累加，也不含子代理。
   - `total_input_tokens` 是該次的輸入，含寫入與讀取快取的 token；`total_output_tokens` 是該次的輸出；`current_usage` 是端點回報的四個原始欄位。
-  - `used_percentage` 的分母是自動壓縮視窗（預設為上下文的 50%，見 `/autocompact`）；自動壓縮關閉時是 `context_window_size`。`remaining_percentage` 為 100 減去它。
+  - `used_percentage` 的分母是有效視窗（預設為模型的整個上下文窗口，見 `/autocompact`）；自動壓縮關閉時是 `context_window_size`。`remaining_percentage` 為 100 減去它。
   - 第一次回應前，以及自動壓縮後到下一次回應前，`used_percentage`、`remaining_percentage` 與 `current_usage` 是 `null`，兩個 total 是 0。腳本請自行處理 `null`；內建狀態列顯示 `ctx --`。
   - `exceeds_200k_tokens` 以同一次回應的輸入、快取與輸出總和判斷。
   - 端點沒有回報用量，或回覆被中斷時，以對話文字估算。
@@ -2643,37 +2680,62 @@ ommd install 2.1.352  # 安裝指定版本號
 - 沒有對話時顯示 `Error: No messages to compact`，不送請求。
 - `-p` 輸出：text 成功時為一個空行；`json` 的 `result` 為空字串；`stream-json` 依序輸出 `status: "compacting"`、`compact_result`、`compact_boundary`、摘要訊息與 `result`。
 - 互動模式中按 Esc 或 Ctrl+C 可中止摘要請求；對話與會話紀錄不變，原輸入可繼續使用。
-- 本批次尚未包含：自動壓縮、門檻與 `DISABLE_COMPACT` 等開關、壓縮中輸入的排隊與完整的壓縮畫面（Ctrl+O 看摘要）、`PreCompact`／`SessionStart` hook、技能與待辦的附回。
+- `DISABLE_COMPACT=1`：`/compact`（互動與 `-p`）回 `/compact isn't available in this environment.`，不送請求；自動壓縮也一併關閉（v0.12.0 起）。
+- 尚未包含：壓縮中輸入的排隊與完整的壓縮畫面（Ctrl+O 看摘要）、`PreCompact`／`SessionStart` hook、技能與待辦的附回。自動壓縮見下節 `/autocompact`。
 
-### /autocompact 自動壓縮視窗（對應 SA-107 / REQ-107）
+### /autocompact 自動壓縮視窗（對應 SA-347 / REQ-310 批次 2a、REQ-094 訂正，v0.12.0 起）
 
-`/autocompact` 在建立訊息前將超過閾值的較舊對話壓縮為單一摘要條目並保留最近區段，避免長會話撞上 context window 上限。
+對話接近模型上下文窗口時，自動以模型摘要壓縮較舊的對話（與 `/compact` 相同的摘要流程），接續在同一個會話中。
 
-- `--autocompact <THRESHOLD>`：CLI 選項，覆寫 `settings.context.autocompact`。支援 `tokens:<N>`（例如 `tokens:200000`）、純數字、auto、disabled。
-- `auto`：僅解析不執行（目前標註 reserved / no-op，視窗大小自動決策為 M2 未決項）。
-- `disabled`：關閉自動壓縮，維持原有行為。
-- 壓縮動作在 `run` 與 `run_streaming` 建立訊息前呼叫 `apply_autocompact`，不刪除最近區段。
+**觸發時機**
+
+- 回合開始：送出新訊息之前檢查，摘要不含新訊息；新訊息照常逐字送出。
+- 回合中途：工具結果全部寫入之後檢查；壓縮後接續原工作，不重新開始。
+- 摘要成功並寫入會話紀錄後才換掉對話；失敗、中斷時對話與紀錄都不變，該回合以錯誤結束（`-p` 結束碼 1）。
+
+**門檻**
+
+- 有效視窗：沒有設定或 `auto` 為模型的整個上下文窗口；百分比（如 `50%`）為窗口乘以百分比；token 數（如 `100000`）與窗口取較小值。
+- 觸發：用量 ≥ `max(有效視窗 − 33,000, 有效視窗 × 70%)`。例如窗口 200,000 時為 167,000。
+- 用量採端點回報值（最後一則回報的輸入與輸出加上之後的估算）；端點沒有回報時全部以估算計。
+- 模型窗口取不到時以 128,000 計。
+- 狀態列 `used_percentage` 的分母是有效視窗，不是觸發門檻。
+
+**設定與關閉**
+
+- `--autocompact <值>`、環境變數 `CLAUDE_CODE_AUTOCOMPACT_WINDOW`、settings 頂層 `autoCompactWindow`，接受 token 數、`auto`，以及 `0`／`disabled`（關閉）。`50%` 等百分比仍有效。
+- 頂層 `"autoCompactEnabled": false` 關閉自動壓縮；`DISABLE_AUTO_COMPACT=1` 同樣關閉。
+- `DISABLE_COMPACT=1` 關閉 `/compact` 與自動壓縮。
+
+**反覆壓縮**
+
+- 同一回合內，壓縮後 3 次主請求內又達門檻，連續 3 次即停止，訊息以 `Autocompact is thrashing:` 開頭，`-p` 結束碼 1。多數情況是單一大型檔案或工具輸出造成，請分段讀取或以 `/clear` 開新對話。
+
+**摘要請求超限**
+
+- 第一次送出前，若大小超過窗口，先丟最舊的完整回合到不大於目標（`max(窗口 − 33,000, 窗口 × 70%)`）。
+- 超限後每次重送丟到不大於前一次的一半（只對歷史部分）；至少保留最後一個回合。沒有可丟的回合或 3 次都超限 → `Compaction failed · conversation could not be reduced below the context limit`。
+- 有丟棄時 stderr 印一行，寫明有幾則較舊的訊息沒有納入摘要；原文仍在會話紀錄中。
+
+**stream-json 與 `-p`**
+
+- 自動壓縮送出與 `/compact` 相同的四個事件，`trigger` 為 `auto`。摘要請求的用量計入 `result` 的 usage 與花費。
 
 使用範例：
 ```bash
-ommd --autocompact tokens:200000
-ommd --autocompact disabled
+ommd --autocompact 100000
+ommd --autocompact 50%
+ommd --autocompact 0
 ```
 
-**較長對話的內容保留（已知限制，D-205）。** 下列情況會移除先前的對話，而且沒有提示：
+**已知限制（SA-347 批次 2a）**
 
-- 以 `-c` 繼續對話時，超過約 32,000 token 的部分不會送給模型，從最舊的開始捨棄。
-- 自動壓縮（預設約 64,000 token）會移除較舊的對話，只留一行則數，沒有內容摘要。
+- 以 `--no-session-persistence` 執行時沒有會話紀錄，不會自動壓縮（D-316，既有缺陷，另單處理）。
+- 回合中途的背景任務停止通知與 Stop hook 的 `reason` 沒有寫入會話紀錄，壓縮後不會出現在之後的請求中。
+- 歷史超過 32,000 token 時主請求仍只送截斷後的內容（預算於批次 2b 處理），摘要則使用全部歷史。要送出較長的歷史，設 `OMMD_HISTORY_BUDGET=<token 數>`（`0` 為不限）。
+- 回合開始的估算不含 `@路徑` 附件。
 
-要完整保留歷史，兩個設定都要加；只設環境變數時仍會自動壓縮：
-
-```bash
-OMMD_HISTORY_BUDGET=200000 ommd -c --autocompact 0
-```
-
-對話超過模型上限時，請求會失敗。重要的要求與結論請另存檔案。
-
-（對應 SA-107 / REQ-107）
+（對應 SA-347 / REQ-310 批次 2a）
 
 ### /recap Session recap（對應 SA-111 / REQ-092）
 
@@ -2693,11 +2755,11 @@ ommd recap --session-id <uuid>
 
 ### ommd autocompact [VALUE]（對應 SA-113 / REQ-094）
 
-`ommd autocompact [VALUE]` 顯示或設定自動壓縮視窗 `context.autoCompactWindow`，於下一次 compaction 生效。
+`ommd autocompact [VALUE]` 顯示或設定自動壓縮視窗 `autoCompactWindow`（settings 頂層鍵），於下一次 compaction 生效。
 
 - `ommd autocompact`（無參數）：顯示目前視窗大小，不寫檔。
-- `ommd autocompact <VALUE>`：寫入 settings `context.autoCompactWindow`。支援 `tokens:<N>`（例如 `tokens:200000`）、純數字、`50%` 百分比、`0`（關閉）、`auto`（還原預設 50%）。非法值拒絕且不變更既有設定。
-- 生效順序：即時指令 > 啟動旗標 `--autocompact` > 環境變數 `CLAUDE_CODE_AUTOCOMPACT_WINDOW` > settings `context.autoCompactWindow` > 舊鍵 `context.autocompact` > 預設 50%。
+- `ommd autocompact <VALUE>`：寫入頂層 settings `autoCompactWindow`。支援 `tokens:<N>`（例如 `tokens:200000`）、純數字、`50%` 百分比、`0`（關閉）、`auto`（還原預設：整個上下文窗口）。非法值拒絕且不變更既有設定。
+- 生效順序：即時指令 > 啟動旗標 `--autocompact` > 環境變數 `CLAUDE_CODE_AUTOCOMPACT_WINDOW` > settings `autoCompactWindow` > 舊鍵 `context.autoCompactWindow` > 預設 `auto`（整個上下文窗口）。
 
 使用範例：
 ```bash

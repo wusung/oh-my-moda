@@ -272,7 +272,7 @@ pub(crate) fn collect_startup_warnings(
         }
     }
     // REQ-094 FR-094-02：auto-compact 視窗優先序 --autocompact ＞ CLAUDE_CODE_AUTOCOMPACT_WINDOW
-    // ＞ settings autoCompactWindow ＞ 舊鍵 context.autocompact ＞ 預設 50%；非法值警告並略過。
+    // ＞ settings autoCompactWindow ＞ 舊鍵 context.autocompact ＞ 預設 auto（整個窗口，REQ-310）；非法值警告並略過。
     let (window, window_warnings) = oh_my_moda_config::autocompact_window::resolve_startup(
         autocompact, &settings.context.autocompact,
     );

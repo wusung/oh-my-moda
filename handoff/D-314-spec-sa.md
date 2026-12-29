@@ -87,3 +87,21 @@ lead 逐一讀過 `sa-tmp/D-314/iso-home/.claude/projects/` 的會話紀錄，�
 - 互動格（P6、P7）用 tmux 執行，同一個 stub。
 
 **順序：** 先改 REQ-203（第 1～5 點）並 commit，這會影響實作中的 D-314；再依序重測 P2、P4、P3、P1、P8、P6／P7、P10、P9。P9、P10 測不到就寫明原因，不要推論。每格附會話紀錄或 stub 記錄的檔名。
+
+### lead：重測改由 lead 完成（2026-12-29），sa 只需改 REQ-203
+
+results.md 的 P1～P3 仍沒有送出目標工具，P4、P8 是逾時，都不能當證據。模型名稱被拒是因為用了 `nim/…`；傳 `--model claude-sonnet-4-5` 就能用 stub。lead 已補測完，結果與重跑方法在 `/home/ubuntu/Workspace/oh-my-moda/docs/architecture/D-314/README.md`。
+
+**pm 裁決全部由實測證實**（非唯讀 Bash 有 `allow` 就執行；檔案編輯一律擋；`deny` 優先），P4 沒有出入，不需要再請 pm 決定。
+
+請修改 REQ-203：
+1. FR-203-01、AC-203-01 的依據改引用上述 README，「未實測」改為實際結果；互動核准與子代理維持「未實測」。
+2. MCP 改為實測結果：`readOnlyHint: true` 的工具依一般權限規則（`allow` 執行、其餘詢問）；其他 MCP 工具在 plan mode 一律擋下，`allow` 也不能略過。沒有宣告 `readOnlyHint` 的視為非唯讀（未實測，採較嚴格的一邊）。
+3. 補工具結果文字：`Cannot write to <路徑> while in plan mode.`、`Cannot call <工具> while in plan mode.`。
+4. 只 commit REQ-203，訊息含 `D-314`，完成後通知 lead 與 pm。不用再重測。
+
+### lead 核對：4e1025b48（REQ-203，2026-12-29）
+
+**通過，不需重測。** FR-203-01 與 AC-203-01 a～h 和實測 README 一致，未實測的項目（互動核准、子代理、未宣告 `readOnlyHint`）都有標明。
+
+下次修訂 REQ-203 時順帶更正，不單獨提交：變更紀錄寫「`allow`＋`deny` 時工具直接移除」，實測中那是 `Write`；Bash 的 `allow Bash`＋`deny Bash(touch:*)` 是執行時被拒絕（FR 內文正確）。

@@ -1,15 +1,15 @@
 //! SA-353（REQ-073 FR-073-19、AC-073-31～35）端到端驗收：沙箱內不能經由 git 目錄改寫會被沙箱外執行的檔案。
 //!
-//! 以 127.0.0.1 模型 stub 觸發 Bash，直接看磁碟結果。需要真實沙箱的測試在 `bwrap` 無法使用或缺少 `socat` 時印出 `SKIPPED`
-//! 與原因，不代表通過；設 `OMMD_TEST_REQUIRE_BWRAP=1` 時改為失敗。快速執行器沒有 `socat`，因此以此方式執行的結果只看
-//! `SKIPPED`；真正的驗證是 PR 的完整 CI（log 中 `sa353_` 不得是 `SKIPPED`）。
+//! 以 127.0.0.1 模型 stub 觸發 Bash，直接看磁碟結果。需要真實沙箱的測試在 `bwrap` 無法使用時印出 `SKIPPED`
+//! 與原因，不代表通過；設 `OMMD_TEST_REQUIRE_BWRAP=1` 時改為失敗。網路隔離不需要 `socat`（SA-336，pm 裁決），
+//! 條件與 `sa093_sandbox_fs` 相同。
 #![cfg(target_os = "linux")]
 
 use crate::sa314_support::{bash, Env, Run};
 use serde_json::{json, Value};
 use std::io::Write;
-use std::os::unix::fs::{symlink, PermissionsExt};
-use std::path::{Path, PathBuf};
+use std::os::unix::fs::symlink;
+use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
@@ -24,10 +24,9 @@ fn probe_bwrap() -> Result<(), String> {
     }
 }
 
-/// 與產品的 `availability.rs` 條件相同：`bwrap` 可用，而且找得到 `socat`。
+/// 與產品的 `availability.rs` 條件相同：`bwrap` 可用（網路隔離不需要 `socat`，SA-336）。
 pub(crate) fn probe_sandbox() -> Result<(), String> {
-    probe_bwrap()?;
-    find("socat").map(|_| ()).ok_or_else(|| "找不到 socat".to_string())
+    probe_bwrap()
 }
 
 pub(crate) fn available(test: &str, probe: Result<(), String>) -> bool {
@@ -44,11 +43,6 @@ macro_rules! require_bwrap {
             return;
         }
     };
-}
-
-fn find(name: &str) -> Option<PathBuf> {
-    let executable = |p: &PathBuf| p.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
-    std::env::split_paths(&std::env::var_os("PATH")?).filter(|d| d.is_absolute()).map(|d| d.join(name)).find(executable)
 }
 
 pub(crate) fn enabled() -> Env {

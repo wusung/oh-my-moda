@@ -113,7 +113,7 @@ fn compacted_and_truncated_injects_summary_marker_then_newest_turn() {
     let path = home.path().join("s.messages.jsonl");
     let rec = HistoryRecorder::open(path, Vec::new());
     rec.record(user("old"));
-    rec.commit_compaction("SUM".into(), crate::history::boundary_line(1, 1, 1, None)).unwrap();
+    rec.commit_compaction("SUM".into(), crate::history::boundary_line(1, 1, 1, None, "manual")).unwrap();
     let big = |c: char| c.to_string().repeat(1000);
     for i in 0..3 {
         rec.record(user(&big(char::from(b'a' + i))));

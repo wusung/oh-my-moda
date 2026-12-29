@@ -44,6 +44,6 @@ impl AgenticLoop {
         }
         let fence = self.with_block_context(tool_name, block::read_fence);
         // REQ-073：所有 loop 的工具都由此執行，沙箱設定在這裡帶入。
-        sandbox::scope(Arc::clone(&self.settings), read_fence::scope(fence, call)).await
+        sandbox::scope(Arc::clone(&self.settings), self.plan_mode.get(), read_fence::scope(fence, call)).await
     }
 }

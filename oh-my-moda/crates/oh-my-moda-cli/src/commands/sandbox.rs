@@ -2,7 +2,7 @@
 //!
 //! 顯示 `sandbox.enabled` 與各項限制（寫入／網路／excludedCommands／failIfUnavailable /
 //! 憑證遮罩）的有效設定。本指令是獨立行程，無法切換任何會話；`--enable`／`--disable`
-//! 只回報錯誤（D-142），會話內切換屬 SA-337。檔案存取由作業系統隔離，網路只檢查命令文字。
+//! 只回報錯誤（D-142），會話內切換屬 SA-337。檔案存取由作業系統隔離，網路由 bwrap 的網路命名空間與 proxy 隔離（SA-336）。
 
 use crate::*;
 use clap::Args;
@@ -16,9 +16,9 @@ mod tests;
 const SWITCH_UNSUPPORTED: &str = "error: ommd sandbox 無法切換工作階段的沙箱，也不會寫入設定檔；\
      請改設 settings（例如 ~/.ommd/settings.json）的 sandbox.enabled，再重新啟動 ommd";
 
-/// 目前的保護範圍（SA-336 完成後更新）。
-const LIMITS: &str = "注意：檔案寫入由作業系統隔離；網路尚未隔離，只檢查命令文字，可以繞過。\n\
-     能連到 docker.sock 等 Unix socket 的命令仍可繞過檔案限制。\n\
+/// 目前的保護範圍。
+const LIMITS: &str = "注意：檔案寫入由作業系統隔離；網路只能經 ommd 的 proxy 連線（不支援 SOCKS，git over ssh 不能用）。\n\
+     Unix socket 預設全部擋下（含 docker.sock）；network.allowAllUnixSockets 為 true 時不擋，等同可以控制主機。\n\
      預設隱藏 ~/.ssh、~/.aws 等憑證位置；重新開放用 sandbox.filesystem.allowRead，全部關閉用 sandbox.credentials.preset 設為 \"none\"。\n\
      excludedCommands、Read 工具、hooks 與 MCP 伺服器仍讀得到這些檔案。\n\
      /tmp 不能直接寫，請用 $TMPDIR。";
@@ -59,6 +59,13 @@ pub(crate) struct SandboxStatus {
     pub(crate) credentials_preset: &'static str,
     pub(crate) proxy: Option<String>,
     pub(crate) allowed_domains: Vec<String>,
+    pub(crate) denied_domains: Vec<String>,
+    /// 生效值：`network.allowAllUnixSockets`（專案層的 true 在鎖定時已移除）。
+    pub(crate) allow_all_unix_sockets: bool,
+    /// 生效值：只採用信任層的 `strictAllowlist`（SA-336 裁決 6）。
+    pub(crate) strict_allowlist: bool,
+    /// 生效值：只採用 managed 的 `allowManagedDomainsOnly`。
+    pub(crate) managed_domains_only: bool,
     pub(crate) cert_masking_paths: Vec<std::path::PathBuf>,
 }
 
@@ -77,37 +84,15 @@ pub(crate) fn sandbox_status(settings: &SandboxSettings) -> SandboxStatus {
             Some(CredentialsPreset::Off) => "none",
             _ => "standard",
         },
-        proxy: settings.network.proxy.clone(),
+        // 不保存原值：設定可能含帳密（SA-336 審查 1）。
+        proxy: settings.network.proxy.as_deref().map(oh_my_moda_agent::tool::sandbox::describe_proxy),
         allowed_domains: settings.network.allowed_domains.clone(),
+        denied_domains: settings.network.denied_domains.clone(),
+        allow_all_unix_sockets: settings.network.allow_all_unix_sockets,
+        strict_allowlist: settings.trusted.strict_allowlist,
+        managed_domains_only: settings.trusted.managed_domains_only,
         cert_masking_paths: settings.certificate_masking.paths.clone(),
     }
-}
-
-/// 網域是否在 allowedDomains 放行清單中（支援 `*.example.com` 子網域比對）。
-pub(crate) fn is_domain_allowed(domain: &str, allowed: &[String]) -> bool {
-    if allowed.is_empty() {
-        return false;
-    }
-    for a in allowed {
-        let a = a.trim();
-        if a.is_empty() {
-            continue;
-        }
-        if a == domain {
-            return true;
-        }
-        // 通配符：*.example.com 符合 sub.example.com，但不符合 example.com 本身。
-        if let Some(suffix) = a.strip_prefix("*.") {
-            if !suffix.is_empty()
-                && domain.len() > suffix.len() + 1
-                && domain.ends_with(suffix)
-                && domain.as_bytes()[domain.len() - suffix.len() - 1] == b'.'
-            {
-                return true;
-            }
-        }
-    }
-    false
 }
 
 /// 路徑寫入是否被允許（denyWrite 優先於 allowWrite；預設工作目錄與暫存目錄視為可寫）。
@@ -180,6 +165,18 @@ pub(crate) fn run(args: SandboxArgs) {
     }
     if !status.allowed_domains.is_empty() {
         println!("  network.allowedDomains: {}", status.allowed_domains.join(", "));
+    }
+    if !status.denied_domains.is_empty() {
+        println!("  network.deniedDomains: {}", status.denied_domains.join(", "));
+    }
+    if status.allow_all_unix_sockets {
+        println!("  network.allowAllUnixSockets: true");
+    }
+    if status.strict_allowlist {
+        println!("  network.strictAllowlist: true");
+    }
+    if status.managed_domains_only {
+        println!("  network.allowManagedDomainsOnly: true");
     }
     if !status.cert_masking_paths.is_empty() {
         println!(

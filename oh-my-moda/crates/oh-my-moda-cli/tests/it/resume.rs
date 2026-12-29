@@ -1090,7 +1090,7 @@ fn print_resume_truncation_notice_exact_counts() {
 
 /// D-205：`--print` 自動壓縮時，stderr 提示實際移除的則數與 token 數。
 #[test]
-fn print_autocompact_notice_exact_counts() {
+fn print_autocompact_runs_summary_then_main_request() {
     let fx = fixture("d205-print-compact");
     let id = "123e4567-e89b-12d3-a456-426655440051";
     let cwd = fx.cwd.to_str().unwrap().to_string();
@@ -1102,8 +1102,8 @@ fn print_autocompact_notice_exact_counts() {
         entries.iter().map(|e| serde_json::to_value(e).unwrap()).collect();
     write_session_with_history(&fx, id, &entry_values, &cwd);
 
-    // 窗口 100 tokens → used 128 ≥ 100，keep = 4，移除 12 則、96 tokens。
-    let (port, reqs) = start_scripted_mock(vec![text_response("NEXT_DONE")]);
+    // 窗口 100 tokens → 門檻 70（max(100−33,000→0, 70%)）；歷史 128 tokens 達門檻 → 先摘要（REQ-310 批次 2a），再送主請求。
+    let (port, reqs) = start_scripted_mock(vec![text_response("<summary>S</summary>"), text_response("NEXT_DONE")]);
     let mut cmd = base_command(&fx, &format!("http://127.0.0.1:{port}"));
     cmd.env("CLAUDE_CODE_AUTOCOMPACT_WINDOW", "tokens:100");
     // 不設 OMMD_HISTORY_BUDGET：預設 32,000，不截斷歷史。
@@ -1118,10 +1118,9 @@ fn print_autocompact_notice_exact_counts() {
         String::from_utf8_lossy(&out.stderr)
     );
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        stderr.contains("ommd: autocompact: 12 older message(s) removed (~96 tokens); no summary kept"),
-        "stderr 應包含確切的自動壓縮提示，stderr was: {stderr}"
-    );
+    // REQ-310 批次 2a：自動壓縮改為模型摘要；完成後不留訊息（裁決 13）。
+    assert!(!stderr.contains("no summary kept"), "舊的移除提示已刪除，stderr was: {stderr}");
+    assert_eq!(reqs.lock().unwrap().len(), 2, "摘要請求與主請求各一次");
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("NEXT_DONE"), "stdout 不變: {stdout}");
     assert!(!stdout.contains("ommd: autocompact"), "自動壓縮提示不應印 stdout");
@@ -1315,12 +1314,12 @@ fn interactive_history_notice_shown_once() {
 /// D-205 互動：自動壓縮移除訊息時提示確切則數與 token，輸入列仍可正常使用。
 #[test]
 #[cfg(unix)]
-fn interactive_autocompact_notice_exact_counts() {
-    let (port, _reqs) = start_scripted_mock(vec![text_response("REPLY")]);
+fn interactive_autocompact_runs_summary_before_reply() {
+    let (port, _reqs) = start_scripted_mock(vec![text_response("<summary>S</summary>"), text_response("REPLY")]);
     let url = format!("http://127.0.0.1:{port}");
     let fx = fixture("d205-interactive-compact");
     let id = "123e4567-e89b-12d3-a456-426655440054";
-    // 8 則 × 8 tokens = 64，窗口 60 → keep = 2，移除 6 則、48 tokens。
+    // 8 則 × 8 tokens = 64；窗口 60 → 門檻 42，達門檻 → 摘要後才顯示回覆（批次 2a）。
     let entries: Vec<HistoryEntry> = (0..8)
         .map(|_| HistoryEntry::User { text: "longer message".to_string() })
         .collect();
@@ -1348,11 +1347,9 @@ fn interactive_autocompact_notice_exact_counts() {
         "互動須乾淨結束，底部輸入列未破壞: {}",
         run.text
     );
-    assert!(
-        run.text.contains("ommd: autocompact: 6 older message(s) removed (~48 tokens); no summary kept"),
-        "自動壓縮提示應帶確切則數與 token，output: {}",
-        run.text
-    );
+    // REQ-310 批次 2a：摘要完成後不留訊息；摘要與回覆都在對話區。
+    assert!(!run.text.contains("no summary kept"), "舊的移除提示已刪除，output: {}", run.text);
+    assert!(run.text.contains("REPLY"), "壓縮後的回覆應顯示，output: {}", run.text);
 }
 
 /// 互動測試用環境變數（與 sa154 相同的最小集）。

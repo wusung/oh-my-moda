@@ -103,7 +103,7 @@ fn preprocess_print_argv(argv: Vec<String>) -> (Vec<String>, bool) {
     (out, deprecated)
 }
 
-fn main() {
+fn main() { oh_my_moda_agent::tool::sandbox::net_launcher_entry(); // SA-336：沙箱內的啟動程式，不載入設定、不啟動 tokio（不返回時結束）
     oh_my_moda_config::rm_guard::enter(ommd_version()); // 以 `rm` 執行時不會返回（D-256），因此先於登記
     oh_my_moda_cli::proc_privacy::start(); // 必須緊接在上一行之後（D-187）
     // D-018: the terminal line discipline keeps ECHO for the whole session;
