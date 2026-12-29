@@ -19,7 +19,6 @@ use serde_json::{json, Value};
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -129,12 +128,21 @@ struct Sandbox(TempDir);
 impl Sandbox {
     fn new() -> Self {
         let sb = Self(tempfile::Builder::new().prefix("ommd-d136-").tempdir().unwrap());
-        for dir in ["home", "proj/.git/hooks", "proj/.claude", "proj/sub"] {
+        for dir in [
+            "home",
+            "memory",
+            "proj/.git/hooks",
+            "proj/.claude",
+            "proj/.ommd",
+            "proj/sub",
+            "proj/vars",
+        ] {
             std::fs::create_dir_all(sb.path(dir)).unwrap();
         }
-        for file in ["proj/keep.txt", "proj/sub/s.txt"] {
+        for file in ["proj/keep.txt", "proj/sub/s.txt", "proj/vars/v.txt"] {
             std::fs::write(sb.path(file), "keep").unwrap();
         }
+        std::fs::write(sb.path("managed.json"), "{}").unwrap();
         let allow = json!({"permissions": {"allow": ["Write", "Edit", "Bash(touch *)", "Bash(rm *)", "Bash(sh *)", "Bash(bash *)"]}});
         std::fs::write(sb.path("allow.json"), allow.to_string()).unwrap();
         sb
@@ -216,6 +224,7 @@ impl Tui {
         });
         let io = || Stdio::from(slave.try_clone().unwrap());
         cmd.stdin(io()).stdout(io()).stderr(io());
+        // SAFETY: setsid/ioctl 皆為 async-signal-safe；fd 0 已是 pty slave。
         unsafe {
             cmd.pre_exec(|| {
                 if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
@@ -271,6 +280,7 @@ fn plan_protected_write_p_and_interactive() {
     assert_eq!(tui.screen().matches(ASK).count(), 1, "plan 互動應只詢問一次");
     tui.send("y\r");
     tui.wait("回合結束", |s| s.contains("FINAL"));
+    assert_eq!(tui.screen().matches(ASK).count(), 1, "plan 互動應只詢問一次（回合後）");
     assert!(!tool_results(&requests)[0].1, "plan 互動答 y：{:?}", tool_results(&requests));
     assert!(target.exists(), "plan 互動答 y：.git/hooks/p 應建立");
 }
@@ -298,6 +308,7 @@ fn plan_critical_removal_p_and_interactive() {
     assert_eq!(tui.screen().matches(ASK).count(), 1, "plan 互動應只詢問一次");
     tui.send("n\r");
     tui.wait("回合結束", |s| s.contains("FINAL"));
+    assert_eq!(tui.screen().matches(ASK).count(), 1, "plan 互動應只詢問一次（回合後）");
     assert!(tool_results(&requests)[0].1, "plan 互動答 n：{:?}", tool_results(&requests));
     assert!(sb.all_kept(), "plan 互動答 n：檔案不得刪除");
 }
@@ -312,6 +323,25 @@ fn bypass_protected_write_p() {
     let results = sb.print("bypassPermissions", true, vec![write(".git/hooks/p")]);
     assert!(!results[0].1, "bypassPermissions -p：受保護路徑寫入應放行：{:?}", results);
     assert!(target.exists(), "bypassPermissions -p：.git/hooks/p 應建立");
+}
+
+/// bypassPermissions 互動寫入受保護路徑：檔案建立，回合結束時沒有 ASK。
+#[test]
+fn bypass_protected_write_interactive() {
+    let sb = Sandbox::new();
+    let cwd = sb.path("proj");
+    let target = cwd.join(".git/hooks/p");
+
+    let (port, requests) = start_stub(vec![write(".git/hooks/p")]);
+    let mut cmd = sb.command(port, "bypassPermissions", true);
+    cmd.arg("--interactive");
+    let mut tui = Tui::spawn(cmd);
+    tui.wait("提示列", |s| s.contains("❯ "));
+    tui.send("go\r");
+    tui.wait("回合結束", |s| s.contains("FINAL"));
+    assert_eq!(tui.screen().matches(ASK).count(), 0, "bypassPermissions 寫入受保護路徑不應詢問");
+    assert!(!tool_results(&requests)[0].1, "bypassPermissions 互動寫入受保護路徑：{:?}", tool_results(&requests));
+    assert!(target.exists(), "bypassPermissions 互動：.git/hooks/p 應建立");
 }
 
 /// bypassPermissions rm -rf <cwd>：`-p` 沒有刪除；互動詢問 1 次，答 n 後沒有刪除。
@@ -337,6 +367,7 @@ fn bypass_critical_removal_p_and_interactive() {
     assert_eq!(tui.screen().matches(ASK).count(), 1, "bypassPermissions 互動應只詢問一次");
     tui.send("n\r");
     tui.wait("回合結束", |s| s.contains("FINAL"));
+    assert_eq!(tui.screen().matches(ASK).count(), 1, "bypassPermissions 互動應只詢問一次（回合後）");
     assert!(tool_results(&requests)[0].1, "bypassPermissions 互動答 n：{:?}", tool_results(&requests));
     assert!(sb.all_kept(), "bypassPermissions 互動答 n：檔案不得刪除");
 }

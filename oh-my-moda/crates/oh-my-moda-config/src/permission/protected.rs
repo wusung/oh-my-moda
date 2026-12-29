@@ -90,7 +90,7 @@ pub fn decision(mode: PermissionMode, class: &ToolClass) -> Option<Decision> {
         PermissionMode::BypassPermissions => match hit {
             Hit::ProtectedWrite(_) => None,
             Hit::CriticalRemoval(_) => Some(Decision::Prompt { reason }),
-            Hit::UnknownRemoval(_) => unreachable!(),
+            Hit::UnknownRemoval(_) => None,
         },
         PermissionMode::Auto => None,
     }
