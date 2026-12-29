@@ -7,6 +7,7 @@ use super::clean;
 use crate::subagent::definitions::definition_to_agent;
 use crate::subagent::AgentType;
 use oh_my_moda_config::printable::is_unprintable;
+use oh_my_moda_config::settings::PermissionMode;
 use oh_my_moda_config::tool_rules::split_tool_list;
 use serde_json::{Map, Value};
 use std::path::Path;
@@ -14,12 +15,12 @@ use std::path::Path;
 /// 名稱長度上限（A7）。
 const MAX_NAME_CHARS: usize = 256;
 
-/// 1a 不生效的欄位，每檔各警告一則（FR-332-07）。`effort`、`maxTurns` 已解析保存但不套用（lead 裁決）；
+/// 1a 不生效的欄位，每檔各警告一則（FR-332-07）。`effort` 已解析保存但不套用（lead 裁決）；
+/// `maxTurns` 已套用到子代理上限（SA-381 裁決 7）；`permissionMode` 已由 parse_file 分別處理
+///（有效則套用，無效則警告並忽略，不略過整檔）。
 /// 其餘忽略。`hooks`、`mcpServers` 另加「不會執行」。
 const UNSUPPORTED: &[&str] = &[
     "effort",
-    "maxTurns",
-    "permissionMode",
     "skills",
     "hooks",
     "mcpServers",
@@ -91,12 +92,35 @@ pub(super) fn parse_file(path: &Path, raw: &str) -> Outcome {
         }
     }
 
-    let agent = match definition_to_agent(&name, &def) {
+    let mut agent = match definition_to_agent(&name, &def) {
         Ok(agent) => agent,
         Err(problems) => return Outcome::Skipped(problems.join("; ")),
     };
-    let warnings: Vec<String> = unsupported_warning(path, &front).into_iter().collect();
+    let mut warnings: Vec<String> = unsupported_warning(path, &front).into_iter().collect();
+    // 不放進 `def`：共用的驗證遇到無效值會略過整個檔，這裡只忽略該欄（FR-332-12）。
+    match permission_mode(&front) {
+        Ok(mode) => agent.permission_mode = mode,
+        Err(value) => warnings.push(format!(
+            "warning: 代理檔 {} 的 permissionMode 值 {value} 無效，已忽略（可用值：{}）",
+            path.display(),
+            oh_my_moda_config::permission_mode::VALID_PERMISSION_MODES
+        )),
+    }
     Outcome::Agent { agent, warnings }
+}
+
+/// `permissionMode` 的值；沒有設定或為 `bypassPermissions`（一律忽略）時為 `None`，無效時回傳原值。
+/// ommd 專有的 `accept` 不是代理檔的合法值，與 `--agents` 相同。
+fn permission_mode(front: &Map<String, Value>) -> Result<Option<PermissionMode>, String> {
+    let value = match front.get("permissionMode") {
+        None | Some(Value::Null) => return Ok(None),
+        Some(value) => value,
+    };
+    match value.as_str().map(PermissionMode::from_str_value) {
+        Some(Ok(PermissionMode::BypassPermissions)) => Ok(None),
+        Some(Ok(mode)) if mode != PermissionMode::Accept => Ok(Some(mode)),
+        _ => Err(value.to_string()),
+    }
 }
 
 /// 切出 frontmatter：第一行須為 `---`（A7），以下一個 `---` 結束。
@@ -179,8 +203,7 @@ fn unsupported_warning(path: &Path, front: &Map<String, Value>) -> Option<String
         .filter(|k| front.contains_key(**k))
         .map(|k| match *k {
             "hooks" | "mcpServers" => format!("{k}（不會執行）"),
-            "permissionMode" => format!("{k}（尚未支援，沿用主會話的權限模式）"),
-            "effort" | "maxTurns" => format!("{k}（已保存，目前不會套用）"),
+            "effort" => format!("{k}（已保存，目前不會套用）"),
             _ => (*k).to_string(),
         })
         .collect();

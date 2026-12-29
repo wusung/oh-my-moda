@@ -434,23 +434,7 @@ impl Tool for AgentTool {
             }
             let queued_prompt = &messages[0];
 
-            // Create a temporary agent to execute the subagent's prompt. D-084 Redo：
-            // 類型定義的 `model` 下放給子代理（FR-035-04／AC-035-17），未設定時沿用
-            // 父模型（D-037），設定的模型仍須通過 availableModels／deniedModels。
-            let settings = self.settings.as_ref().unwrap().clone();
-            let model = subagent_model(&self.subagent_manager, &subagent_type, self.model.lock().unwrap().clone(), &settings)?;
-            let mut exec_agent = self.new_subagent(model, settings); // D-313：沿用父模式、無計畫模式工具；SA-355：沿用父 session_rules
-            exec_agent.subagent_manager = self.subagent_manager.clone();
-            exec_agent.set_default_agent_type(Some(subagent_type.clone()));
-            exec_agent.is_subagent = true;
-            exec_agent.render_tool_events = self.render_events.load(std::sync::atomic::Ordering::Relaxed);
-            exec_agent.inherit_skills(self.parent_plugins.lock().unwrap().clone(), *self.parent_has_skill.lock().unwrap());
-            // D-292：沿用父代理的 MCP 工具，再由 tool_filter 套用類型白名單（D-084）。
-            // 不設定 `exec_agent.mcp`：loop 的 mcp_refresh 會把全部 MCP 工具重新加回，繞過白名單。
-            if let Some(mcp) = self.parent_mcp.lock().unwrap().clone() {
-                mcp.offer_in(&mut exec_agent.tools);
-            }
-            crate::subagent::tool_filter::apply(&mut exec_agent);
+            let mut exec_agent = self.build_exec_subagent(&subagent_type)?;
 
             // REQ-071: when forward_subagent_text is enabled and we have a parent
             // tool_use id, forward the subagent's assistant events to the main sink,
@@ -512,6 +496,30 @@ impl Tool for AgentTool {
 /// D-111：以 subagent_request 標記子代理執行，讓重試時送出 `tool_progress`（含 `subagent_retry`）；
 /// 恢復後再送一則不含 `subagent_retry` 的 `tool_progress`（重試用盡時不送）。
 impl AgentTool {
+    /// 建立子代理執行用的 Agent：解析模型、沿用父權限模式、套用代理檔的 permission_mode、
+    /// 並設定子代理相關屬性（D-313、SA-381、D-084、D-292）。
+    fn build_exec_subagent(&self, subagent_type: &str) -> Result<Agent, Error> {
+        let settings = self.settings.as_ref().unwrap().clone();
+        let model = subagent_model(&self.subagent_manager, subagent_type, self.model.lock().unwrap().clone(), &settings)?;
+        let mut exec_agent = self.new_subagent(model, settings.clone()); // D-313：沿用父模式、無計畫模式工具；SA-355：沿用父 session_rules
+        // SA-381：套用代理檔的 permission_mode（與 agent.rs::build_exec_agent 共用 agent_mode::apply_permission_mode）。
+        if let Some(def) = self.subagent_manager.get_agent_type(subagent_type) {
+            crate::subagent::agent_mode::apply_permission_mode(&mut exec_agent, &def, &settings);
+            exec_agent.max_turns = def.max_turns; // SA-381 裁決 7：子代理上限取 min(既有上限, maxTurns)
+        }
+        exec_agent.subagent_manager = self.subagent_manager.clone();
+        exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
+        exec_agent.is_subagent = true;
+        exec_agent.render_tool_events = self.render_events.load(std::sync::atomic::Ordering::Relaxed);
+        exec_agent.inherit_skills(self.parent_plugins.lock().unwrap().clone(), *self.parent_has_skill.lock().unwrap());
+        // D-292：沿用父代理的 MCP 工具，再由 tool_filter 套用類型白名單（D-084）。
+        // 不設定 `exec_agent.mcp`：loop 的 mcp_refresh 會把全部 MCP 工具重新加回，繞過白名單。
+        let mcp = self.parent_mcp.lock().unwrap().clone();
+        mcp.iter().for_each(|mcp| mcp.offer_in(&mut exec_agent.tools));
+        crate::subagent::tool_filter::apply_with(&mut exec_agent, mcp.as_deref());
+        Ok(exec_agent)
+    }
+
     async fn run_subagent(
         &self,
         exec_agent: &mut Agent,

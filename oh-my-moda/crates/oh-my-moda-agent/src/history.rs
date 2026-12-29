@@ -6,9 +6,11 @@
 //! Injection (REQ-010 / FR-010-07):
 //! - On resume, the stored entries are rebuilt into `Generation` values and
 //!   inserted between the system prompt and the current user input.
-//! - The token budget defaults to `min(context_window * 50%, 32_000)` and can be
-//!   overridden with the `OMMD_HISTORY_BUDGET` environment variable (integer,
-//!   `0` = unlimited). Parse failures fall back to the default with a warning.
+//! - The history budget is controlled by `OMMD_HISTORY_BUDGET` (legacy
+//!   `OMD_HISTORY_BUDGET` honored with a warning): unset / empty / invalid /
+//!   `0` means unlimited (`u64::MAX`); a positive integer is the cap. Invalid
+//!   values still print a stderr warning saying history is unlimited
+//!   ("不限制歷史"). (REQ-310 批次 2b：取消 32,000 token 歷史預算。)
 //! - When the budget is exceeded, the *oldest* whole message groups (turns) are
 //!   dropped first, keeping tool_use/tool_result pairs intact (FR-010-09). A
 //!   truncation marker is inserted (as a system-role generation) afterwards.
@@ -20,7 +22,7 @@
 use oh_my_moda_model::thinking::ThinkingBlock;
 use oh_my_moda_model::traits::{Generation, Usage};
 use serde::{Deserialize, Serialize};
-use std::fs;
+use std::fs::{self, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicUsize;
@@ -38,15 +40,6 @@ pub mod session_record;
 /// `format_messages_for_openai` can route it to the system channel
 /// (NFR-010-06: the marker is not disguised as a user/assistant message).
 pub const TRUNCATION_MARKER_PREFIX: &str = "\u{0}ommd:history-truncated\u{0} ";
-
-/// Assumed context window in tokens when no model-specific value is known.
-pub const DEFAULT_CONTEXT_WINDOW: u64 = 128_000;
-/// Default history budget: `min(DEFAULT_CONTEXT_WINDOW * 50%, 32_000)` = 32_000.
-pub const DEFAULT_HISTORY_BUDGET: u64 = 32_000;
-
-pub fn default_history_budget() -> u64 {
-    DEFAULT_HISTORY_BUDGET
-}
 
 /// A single recorded conversation entry, in transcript order.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -251,31 +244,29 @@ pub fn truncate_to_budget_pinned(entries: &[HistoryEntry], pinned: usize, budget
 /// Resolve the injection budget from the environment.
 ///
 /// `OMMD_HISTORY_BUDGET` (legacy `OMD_HISTORY_BUDGET` honored with a warning):
-/// - unset / empty → default (`min(context_window * 50%, 32_000)` = 32_000)
-/// - `0` → unlimited (u64::MAX)
+/// - unset / empty / `0` → unlimited (u64::MAX)
 /// - integer → that value
-/// - anything else → default + stderr warning
+/// - anything else → unlimited + stderr warning ("不限制歷史")
 pub fn resolve_history_budget() -> u64 {
     match oh_my_moda_config::env::lookup_env("OMMD_HISTORY_BUDGET") {
         Some(raw) => {
             let trimmed = raw.trim();
             if trimmed.is_empty() {
-                return default_history_budget();
+                return u64::MAX;
             }
             match trimmed.parse::<u64>() {
                 Ok(0) => u64::MAX,
                 Ok(n) => n,
                 Err(_) => {
                     eprintln!(
-                        "ommd: OMMD_HISTORY_BUDGET='{}' is not a valid integer; using default ({} tokens)",
-                        raw,
-                        default_history_budget()
+                        "ommd: OMMD_HISTORY_BUDGET='{}' 不是有效的整數；不限制歷史",
+                        raw
                     );
-                    default_history_budget()
+                    u64::MAX
                 }
             }
         }
-        None => default_history_budget(),
+        None => u64::MAX,
     }
 }
 
@@ -307,6 +298,44 @@ pub struct HistoryRecorder {
     record_keeper: Option<session_record::RecordKeeper>,
 }
 
+/// 建立 sessions 目錄並設為 0700（REQ-201 NFR-201-01：transcript 含貼上全文，不得給其他使用者讀取）。
+/// 目錄已存在時也收緊權限；Windows 無 POSIX 權限位元，略過。
+fn create_private_dir(dir: &std::path::Path) -> std::io::Result<()> {
+    fs::create_dir_all(dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
+}
+
+/// transcript 檔的開啟選項：新建時 0600（append）。所有會話檔寫入都經此或 [`private_write_options`]。
+pub(crate) fn private_file_options() -> OpenOptions {
+    let mut opts = OpenOptions::new();
+    opts.create(true).append(true);
+    set_private_mode(&mut opts);
+    opts
+}
+
+/// 覆寫整個會話檔的開啟選項（`copy_conversation_lines`）：新建時 0600。
+pub(crate) fn private_write_options() -> OpenOptions {
+    let mut opts = OpenOptions::new();
+    opts.create(true).write(true).truncate(true);
+    set_private_mode(&mut opts);
+    opts
+}
+
+fn set_private_mode(opts: &mut OpenOptions) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    #[cfg(not(unix))]
+    let _ = opts;
+}
+
 impl HistoryRecorder {
     /// Open (or create) the history file at `path`, seeding the in-memory
     /// buffer with `initial` (the entries read at resume time). Tool calls
@@ -314,7 +343,7 @@ impl HistoryRecorder {
     pub fn open(path: PathBuf, initial: Vec<HistoryEntry>) -> Self {
         let file_ok = path
             .parent()
-            .map(|p| fs::create_dir_all(p).is_ok())
+            .map(|p| create_private_dir(p).is_ok())
             .unwrap_or(false);
         Self {
             path,
@@ -355,6 +384,7 @@ impl HistoryRecorder {
         if let Some(keeper) = &self.record_keeper {
             keeper.ensure();
         }
+        // 0600：`append_payload` 新建檔案時套用 `private_file_options`（SA-303 續做，AC-201-08）。
         let _ = compaction::append_payload(&self.path, &format!("{line}\n"));
     }
 

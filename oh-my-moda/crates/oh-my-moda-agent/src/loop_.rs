@@ -43,6 +43,7 @@ mod updated_input;
 mod user_messages;
 pub use user_messages::MidTurnInbox;
 use oh_my_moda_config::settings::Settings;
+use crate::history::HistoryEntry;
 #[cfg(test)] use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts}; // 供測試模組的 `use super::*`
 use oh_my_moda_config::env;
 use std::collections::HashMap;
@@ -116,6 +117,8 @@ pub struct AgenticLoop {
     skill_launches: Vec<crate::tool::skill::SkillLaunch>,
     /// 工具執行期間排入的使用者訊息來源（D-199）；`None` 時不送。
     pub mid_turn_inbox: Option<MidTurnInbox>,
+    /// 代理定義的 `maxTurns`：子代理上限取 min(既有上限, maxTurns)（SA-381 裁決 7）。
+    pub max_turns: Option<u32>,
 }
 impl AgenticLoop {
     /// Create a new AgenticLoop with the given model, tools, and settings.
@@ -165,6 +168,7 @@ impl AgenticLoop {
             parent_tool_use_id: None,
             skill_launches: Vec::new(),
             mid_turn_inbox: None,
+            max_turns: None,
         }
     }
     /// REQ-197-06：設定 session scratchpad 絕對路徑。
@@ -185,6 +189,28 @@ impl AgenticLoop {
     pub(crate) fn session_id(&self) -> &str {
         &self.session_id
     }
+
+    /// 使用者最近最多 5 則訊息的文字（資料，非指令），供分類器 prompt 使用。
+    /// 從 history_recorder 的快照中找最近的 `HistoryEntry::User`，依時間順序排列；
+    /// 超過 5 則時保留最新的、捨較舊的。無記錄時回傳空 vec。
+    /// 不包含工具結果與助手文字（工具結果可能含有外部的惡意指示）。
+    pub(crate) fn recent_user_context(&self) -> Vec<String> {
+        let Some(recorder) = &self.history_recorder else { return Vec::new() };
+        let mut texts: Vec<String> = recorder
+            .snapshot()
+            .into_iter()
+            .filter_map(|e| match e {
+                HistoryEntry::User { text } => Some(text),
+                _ => None,
+            })
+            .collect();
+        // 依時間順序（舊→新）；超過 5 則時捨棄較舊的、保留最新的 5 則。
+        if texts.len() > 5 {
+            let drop = texts.len() - 5;
+            texts.drain(..drop);
+        }
+        texts
+    }
     /// 工具事件與 spinner 是否顯示在終端（互動模式且未被子代理抑制）。
     pub(crate) fn tool_events_visible(&self) -> bool {
         self.render_tool_events && !self.suppress_spinner
@@ -202,7 +228,7 @@ impl AgenticLoop {
 
         // REQ-196: turn limit (--max-turns > OMMD_MAX_ITERATIONS > mode default)
         // plus no-progress detection via LoopGuard.
-        let mut guard = LoopGuard::new();
+        let mut guard = LoopGuard::new(self.max_turns);
         let mut turn: u32 = 0;
         // Number of times a Stop hook has blocked the session end. Handoff caps this at 2.
         let mut stop_blocks: u32 = 0;
@@ -287,10 +313,10 @@ impl AgenticLoop {
     /// 初始化 `run` / `run_streaming` 的訊息陣列：插入系統提示並注入既有歷史（REQ-010）。
     fn initialize_messages(&mut self, messages: &mut Vec<Generation>) {
         // Insert system prompt as the first message if present
-        if let Some(system_prompt) = &self.system_prompt {
+        if let Some(system_prompt) = self.system_text() {
             messages.push(Generation {
         thinking: Vec::new(), usage: None,
-                text: system_prompt.clone(),
+                text: system_prompt,
                 tool_calls: Vec::new(),
             });
         }

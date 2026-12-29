@@ -44,3 +44,18 @@ fn used_keys_are_masked_verbatim() {
     remember(None);
     assert_eq!(redact("no plainwordkey-longer or plainwordkey"), "no [redacted] or [redacted]");
 }
+
+/// D-119 第 3 點（併入第二段）：`redact("password is incorrect")` 不變（純文本錯誤不碰）。
+#[test]
+fn redact_password_is_incorrect_unchanged() {
+    assert_eq!(redact("password is incorrect"), "password is incorrect");
+}
+
+/// D-119 第 3 點（併入第二段）：`redact_for_classifier("password is hunter2")` 會遮罩機密值。
+#[test]
+fn redact_for_classifier_password_is_hunter2_masked() {
+    assert_eq!(
+        redact_for_classifier("password is hunter2"),
+        "password [redacted]"
+    );
+}

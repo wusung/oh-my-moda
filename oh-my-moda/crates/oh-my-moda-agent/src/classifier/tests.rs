@@ -1,5 +1,6 @@
 use super::*;
 use std::time::Duration;
+use oh_my_moda_config::settings::AutoModeSettings;
 use oh_my_moda_model::error::HttpStatusError;
 use serde_json::{json, Value};
 
@@ -163,8 +164,8 @@ fn recording_classifier() -> (Classifier, Arc<RecordingModel>, std::path::PathBu
 #[tokio::test]
 async fn classify_sends_full_command_and_distinct_prompts() {
     let (classifier, model, _log, _dir) = recording_classifier();
-    let push = classifier.classify("bash", &json!({"command": "git push --force origin main"}), "s1").await;
-    let ls = classifier.classify("bash", &json!({"command": "ls"}), "s1").await;
+    let push = classifier.classify("bash", &json!({"command": "git push --force origin main"}), "s1", &[], &AutoModeSettings::default()).await;
+    let ls = classifier.classify("bash", &json!({"command": "ls"}), "s1", &[], &AutoModeSettings::default()).await;
     assert_eq!(push.verdict, Some(true));
     assert_eq!(ls.verdict, Some(true));
     let prompts = model.prompts.lock().unwrap().clone();
@@ -177,16 +178,16 @@ async fn classify_sends_full_command_and_distinct_prompts() {
 #[tokio::test]
 async fn classify_masks_secrets_in_sent_prompt() {
     let (classifier, model, _log, _dir) = recording_classifier();
-    classifier.classify("web_fetch", &json!({"api_key": "sk-TESTONLY-XXXX"}), "s1").await;
+    classifier.classify("web_fetch", &json!({"api_key": "sk-TESTONLY-XXXX"}), "s1", &[], &AutoModeSettings::default()).await;
     let prompts = model.prompts.lock().unwrap().clone();
     assert!(!prompts[0].contains("sk-TESTONLY-XXXX"), "{}", prompts[0]);
-    assert!(prompts[0].contains(r#""api_key":"***""#), "{}", prompts[0]);
+    assert!(prompts[0].contains(r#""api_key":"[redacted]""#), "{}", prompts[0]);
 }
 
 #[tokio::test]
 async fn classify_debug_log_keeps_key_summary_only() {
     let (classifier, _model, log_path, _dir) = recording_classifier();
-    classifier.classify("bash", &json!({"command": "git push --force origin main"}), "s1").await;
+    classifier.classify("bash", &json!({"command": "git push --force origin main"}), "s1", &[], &AutoModeSettings::default()).await;
     let log = std::fs::read_to_string(&log_path).unwrap();
     assert!(log.contains("classifier_request_started"), "{log}");
     assert!(log.contains("args={command}"), "{log}");
@@ -226,7 +227,7 @@ async fn classify_timeout_returns_classifier_error() {
         debug: None,
         timeout: Duration::from_millis(50),
     };
-    let outcome = classifier.classify("bash", &json!({"command": "echo x"}), "s1").await;
+    let outcome = classifier.classify("bash", &json!({"command": "echo x"}), "s1", &[], &AutoModeSettings::default()).await;
     assert_eq!(outcome.verdict, None);
     assert!(
         matches!(outcome.error, Some(ClassifierError::Timeout)),
@@ -274,7 +275,7 @@ async fn classify_fixed(text: &'static str, thinking: Vec<oh_my_moda_model::thin
         debug: None,
         timeout: Duration::from_secs(30),
     };
-    classifier.classify("write", &json!({"path": "/tmp/x"}), "s1").await
+    classifier.classify("write", &json!({"path": "/tmp/x"}), "s1", &[], &AutoModeSettings::default()).await
 }
 
 #[tokio::test]
@@ -357,7 +358,7 @@ async fn d125_interactive_blank_responses_are_failed() {
         settings.model.endpoint = messages_endpoint(content.clone()).await;
         settings.model.api_key = "test-fake-token".to_string();
         let args = json!({"command": "echo x"});
-        match classifier_gate_inner(&settings, "mock", "bash", &args, "s1", true).await {
+        match classifier_gate_inner(&settings, "mock", "bash", &args, "s1", true, &[], &settings.auto_mode).await {
             ClassifierDecision::Failed(msg) => assert!(msg.contains("沒有判定結果（已重問 1 次）"), "{content}: {msg}"),
             other => panic!("{content}: expected Failed, got {other:?}"),
         }

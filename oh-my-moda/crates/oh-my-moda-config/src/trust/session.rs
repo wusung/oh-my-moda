@@ -62,3 +62,8 @@ pub(super) fn level_for(dir: &Path) -> Option<TrustLevel> {
     let dir = dir.canonicalize().ok()?;
     lock().as_ref().filter(|s| s.folder == dir).map(|s| s.level)
 }
+
+/// 本次執行的資料夾與判定結果；尚未判定時為 `None`。
+pub(super) fn current() -> Option<(PathBuf, TrustLevel)> {
+    lock().as_ref().map(|s| (s.folder.clone(), s.level))
+}

@@ -7,6 +7,8 @@
 
 use crate::skill_catalog::project_dirs;
 use oh_my_moda_config::printable::is_unprintable;
+use oh_my_moda_config::settings::PermissionMode;
+use oh_my_moda_config::trust::{self, TrustLevel};
 use crate::subagent::{AgentType, SubagentManager};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -50,6 +52,8 @@ pub enum Layer {
 pub struct Winner {
     pub layer: Layer,
     pub path: PathBuf,
+    /// `.claude/agents` 所屬的資料夾；信任以它判定（FR-332-13）。
+    pub folder: PathBuf,
     pub agent: AgentType,
 }
 
@@ -74,10 +78,11 @@ pub fn load(dirs: &AgentDirs) -> Loaded {
     let mut out = Loaded::default();
     let mut seen: HashSet<String> = HashSet::new();
     for (layer, root) in roots(dirs) {
+        let folder = root.ancestors().nth(2).unwrap_or(&root).to_path_buf();
         let found = load_root(&root, &mut out);
         for (name, (path, agent)) in found {
             if seen.insert(name) {
-                out.winners.push(Winner { layer, path, agent });
+                out.winners.push(Winner { layer, path, folder: folder.clone(), agent });
             }
         }
     }
@@ -95,10 +100,29 @@ pub fn register_into(manager: &SubagentManager, dirs: &AgentDirs) -> Vec<String>
         .map(|t| t.name)
         .collect();
     let loaded = load(dirs);
-    for winner in select(&loaded, &agents_names) {
+    let mut warnings = loaded.warnings.clone();
+    for mut winner in select(&loaded, &agents_names) {
+        warnings.extend(restrict_mode(&mut winner, trust::level));
         manager.register_agent_type(winner.agent);
     }
-    loaded.warnings
+    warnings
+}
+
+/// 專案層（含 `--add-dir`）的代理檔只有在所屬資料夾確切受信任時，才能用 `permissionMode` 放寬權限（FR-332-13）。
+/// 不放寬的模式逐一列出，其餘一律要求信任，之後新增的模式不會漏掉。回傳要印的警告。
+fn restrict_mode(winner: &mut Winner, level: impl Fn(&Path) -> TrustLevel) -> Option<String> {
+    let mode = winner.agent.permission_mode?;
+    let harmless = matches!(mode, PermissionMode::Manual | PermissionMode::Plan | PermissionMode::DontAsk);
+    if winner.layer != Layer::Project || harmless || level(&winner.folder) == TrustLevel::Exact {
+        return None;
+    }
+    winner.agent.permission_mode = None;
+    let name = serde_json::to_value(mode).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
+    Some(clean(&format!(
+        "warning: 代理檔 {} 的 permissionMode: {name} 未套用，沿用主會話的權限模式：資料夾 {} 未受信任（要套用，請把該路徑加入 ~/.config/ommd/trusted-folders）",
+        winner.path.display(),
+        winner.folder.display()
+    )))
 }
 
 /// 依 FR-332-02 決定實際登記的清單：managed 一律採用（覆蓋 `--agents`）；

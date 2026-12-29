@@ -23,6 +23,7 @@ fn mock_agent_types() -> Vec<AgentType> {
             is_builtin: false,
             effort: None,
             max_turns: None,
+            permission_mode: None,
         },
         AgentType {
             name: "lead".to_string(),
@@ -36,6 +37,7 @@ fn mock_agent_types() -> Vec<AgentType> {
             is_builtin: false,
             effort: None,
             max_turns: None,
+            permission_mode: None,
         },
         AgentType {
             name: "security-reviewer".to_string(),
@@ -49,6 +51,7 @@ fn mock_agent_types() -> Vec<AgentType> {
             is_builtin: false,
             effort: None,
             max_turns: None,
+            permission_mode: None,
         },
     ]
 }

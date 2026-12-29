@@ -778,7 +778,12 @@ ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: o
 ```
 
 - **工作中輸入**：模型工作時可以直接打字，沒按 Enter 的字留在輸入列。按 Enter 的訊息在這一輪結束後送出：v0.10.x 每一行各成一個回合；v0.11.0 起見「工作中排隊訊息」。
-- **貼上多行**：內容留在輸入列，按 Enter 才一次送出，輸入列會往上長高。終端須支援 bracketed paste。
+- **貼上多行**：內容留在輸入列，按 Enter 才一次送出，輸入列會往上長高。終端須支援 bracketed paste。v0.12.0 起，超過 800 字元或 3 行的貼上顯示為 `[Pasted text #N +M lines]`，N 是本次 session 內每次貼上各自唯一的編號（同內容的兩次貼上是 #1、#2）；逐行模式下貼上後按 Enter 之前不會送出（SA-201）。
+- **Ctrl+C（v0.12.0 起）**：輸入列有內容時，只清空輸入，不計入結束次數。輸入列是空的時，第一次顯示 `Press Ctrl-C again to exit`，再按一次結束。模型工作中按 Ctrl+C 仍是中斷這一輪。
+- **Ctrl+D（v0.12.0 起）**：輸入列是空的時，第一次只顯示 `Press Ctrl-D again to exit`，800 毫秒內再按一次才結束；超過 800 毫秒再按只會再次提示。輸入列有內容時 Ctrl+D 沒有作用。終端真正關閉（EOF、HUP）仍立即結束。
+- **未支援的按鍵（v0.12.0 起）**：自己打的 Tab 不會成為文字；方向鍵與 Esc 會被完整讀取並丟棄，不會在輸入列留下 `[A` 之類的字元。貼上內容中的 Tab 保留。
+- **極小終端（v0.12.0 起）**：放不下底部輸入區時（小於 20 欄或 10 列、讀不到大小、`TERM` 未設或為 `dumb`），輸入維持整行方式，不逐鍵顯示。終端放大到放得下時恢復底部區，已輸入的內容不遺失。
+  - **已知限制（v0.12.0 起，不修）：** 整行輸入模式下貼上時，終端會回顯原文，不顯示 `[Pasted text #N …]` 佔位符；送給模型的內容仍是完整正確的文字（REQ-285 FR-285-01 的例外）。
 - **權限詢問**：出現 y/n 詢問時，打到一半的字會先收起，詢問結束後放回。詢問中按 Ctrl+C 會直接中斷這一輪，不必再按 Enter；v0.11.0 起按 Esc 也可以（D-218）。
 - **進度列**：顯示這一輪經過的時間與輸出 token 數，結束後清空。格式見「進度列與完成列」。
 
@@ -848,7 +853,7 @@ v0.11.0 起，模式列與 API 錯誤的文字也有改變（D-216）：
 - **取回**：游標在輸入列第一列時按 ↑，排隊的訊息與 `/` 命令會全部回到輸入列，每則一行，排在草稿前面。修改後按 Enter 成為一則訊息。
 - **中斷**：按 Esc 或 Ctrl+C 中斷目前回合後，立即送出排隊的訊息；草稿保留。
 - **權限詢問**：排隊的訊息不會被當成 y/n 的答案，詢問結束後仍在佇列。
-- **貼上**：按 Enter 才排入。長內容在排隊區顯示為 `[Pasted text +5 lines]`，送出時為完整內容。終端不支援 bracketed paste 時，一次貼上的多行會立即合成一則排入，最後一行沒按 Enter 的字也會併入。
+- **貼上**：按 Enter 才排入。長內容在排隊區顯示為 `[Pasted text #N +5 lines]`（v0.12.0 起含編號），送出時為完整內容。終端不支援 bracketed paste 時，一次貼上的多行會立即合成一則排入，最後一行沒按 Enter 的字也會併入。
 - **上限**：排隊內容合計 64 KB。超過時不排入，顯示 `Message queue is full; your message is still in the input box.`，內容留在輸入列。
 - **空間不足**：放不下的較早訊息以 `… +N more queued` 表示，仍會送出。
 - **離開**：執行 `/exit` 時若後面還有排隊的訊息，會顯示還有幾則沒有送出。
@@ -1157,20 +1162,22 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 > 優先序：managed > `--agents` > 專案 > 使用者 > 內建。同一目錄同名時採用路徑排序最後的檔案並警告一次。檔名與子資料夾不影響代理名稱（名稱取 frontmatter `name`）。
 >
 > 欄位：`name`、`description`（必填）、`tools`、`disallowedTools`、`model`。內文是系統提示。
-> - 解析後保存、目前不生效（每檔警告一次）：`effort`、`maxTurns`
-> - 尚未支援，忽略並警告一次：`permissionMode`（沿用主會話的權限模式，不會放寬）、`hooks`（**不會執行**）、`mcpServers`（**不會執行**）、`skills`、`memory`、`background`、`omitClaudeMd`、`isolation`、`initialPrompt`、`color`、`autoCompactWindow`、`experimental`
+> - 解析後保存、目前不生效（每檔警告一次）：`effort`
+> - `maxTurns`（v0.12.0 起）：子代理的回合上限。與既有上限取較小者；`-p` 預設沒有回合上限，此時採用代理的值。
+> - `permissionMode`（v0.12.0 起）：子代理執行時的權限模式。專案代理檔的 `acceptEdits`、`auto` 只在資料夾本身已受信任時生效，否則沿用主會話的模式並警告一次；使用者層的代理檔與 `--agents` 不受此限。`accept` 是無效值。
+> - 尚未支援，忽略並警告一次：`hooks`（**不會執行**）、`mcpServers`（**不會執行**）、`skills`、`memory`、`background`、`omitClaudeMd`、`isolation`、`initialPrompt`、`color`、`autoCompactWindow`、`experimental`
 >
 > 略過：沒有 frontmatter 或沒有 `name` 的檔案視為說明文件，靜默略過；`name` 以 `-` 開頭、含 `:`、超過 256 字元，`description` 缺漏，YAML 無法解析，單檔超過 1 MB 等，只略過該檔，其他代理照常載入。`ommd doctor` 的 `Agent files` 區段列出略過的檔案與原因。
 >
 > 工具：`tools` 全部無法解析，或套用 `tools` 與 `disallowedTools` 後沒有任何可用工具，呼叫時回工具錯誤 `would be spawned with zero tools`，不送子代理請求。
 >
+> 適用入口：互動模式、`-p`；v0.12.0 起 `ommd agent-prompt`、`ommd subagent create` 也會載入代理檔。
+>
 > 權限與停用：`Agent(<名稱>)` deny 規則（設定檔或 `--disallowed-tools`）擋下的代理不列入清單；呼叫時回 `Agent type '<名稱>' has been denied by permission rule 'Agent(<名稱>)'.`（訊息不附規則來源）。`--bare` 與 `--safe-mode` 不載入代理檔；`--setting-sources` 未含 `user` 或 `project` 時不載入該層。
 >
 > 已知限制：
-> - 以 `--allowed-tools`、`--disallowed-tools` 限制主會話時，子代理目前仍可能有比主會話更多的工具（主會話工具集合同步待 SA-381 第 1b 段）。
-> - `effort`、`maxTurns` 尚未套用到模型請求。
-> - 代理檔的 `permissionMode`、`hooks`、`mcpServers` 與 REQ-165 的 agents 鎖定尚未支援。
-> - `ommd agent-prompt`、`ommd subagent create` 目前不載入代理檔，只用 `--agents`；以代理檔為名稱時請用 `-p` 或互動模式。
+> - `effort` 尚未套用到模型請求。
+> - 代理檔的 `hooks`、`mcpServers` 與 REQ-165 的 agents 鎖定尚未支援。
 
 ```bash
 ommd --agents '{"doc-reader":{"description":"只讀文件並摘要","prompt":"你負責閱讀文件並列出重點。"}}' \
@@ -1382,8 +1389,9 @@ v0.11.0 起，確定只讀取工作目錄內檔案的 Bash 命令直接執行，
 - 新會話建立失敗時顯示 `could not start a new conversation`，並留在原對話。
 - `--no-session-persistence` 時同樣清空，不寫任何會話檔（`<name>` 沒有作用）。
 - `/resume` 與 `/teleport` 使用同一條切換路徑，切換後上述項目都改用目標會話。
+- `/resume <會話 id>`：v0.12.0 起可用。id 先以 UUID 解析，該會話存在則切換過去；不存在則以名稱精確比對。大小寫皆可。
 
-（對應 D-124）
+（對應 D-124、D-311）
 
 ### session list 列出前台／非互動 session（D-008）
 
@@ -1414,7 +1422,7 @@ echo "繼續剛才的工作" | ommd --resume <id>   # 以 stdin 內容續接
 - 非 TTY 與讀取錯誤：維持 exit 1，輸出 `Error reading input`。
 - `read_raw_line` 用 `?` 傳播 `io::Error`，`InvalidUtf8` 用 `from_utf8_lossy` 回報，不會因編碼錯誤 panic。
 
-> 已知限制：v0.10.0 起，終端送出非 UTF-8 內容時（例如終端編碼設為 Big5），輸入列會略過無法辨識的部分，後面的字也可能遺失，沒有警告就送出。請把終端編碼設為 UTF-8，送出前核對輸入列的內容。目標 v0.12.0 修正；v0.9.0 以前會警告並丟棄整行，不受影響（D-185）。
+> **v0.12.0 起（D-185）：** 輸入列含不合法的 UTF-8（例如終端編碼設為 Big5 時送出的內容）會顯示警告並丟棄整行，不送出；下一行照常。合法字元不受影響。v0.10.0 與 v0.11.0 的已知限制（無警告就送出、後面的字遺失）已修正。仍請把終端編碼設為 UTF-8。
 
 （對應 D-020）
 
@@ -2515,8 +2523,8 @@ OMMD_DEBUG=1 ommd -p "列出檔案" 2>&1 >/dev/null | head
 - 預設模式：壓縮顯示，維持可讀性。
 - 窄終端降級：網格需 62 欄；寬度不足 62 欄時改輸出列表，每行不超過終端寬度，建議文字依顯示寬度（中日韓字元算 2 欄）在空白處換行。寬度來源依序為 `COLUMNS` 環境變數、TTY 實際寬度、預設 80（輸出導向檔案時用 `COLUMNS` 指定寬度）。
 - `/context all`：展開逐項明細，列出每個工具／檔案／訊息類別的 token 佔用。
-- 容量警示：使用率超過可設定閾值（建議 80%）時明確警告；超過 100% 時顯示超出量與釋放空間的指令建議（如 `/autocompact` 或 `/clear`）。
-- 輸出包含目前模型的 context window 大小與剩餘 token 數。
+- 容量警示：使用率超過可設定閾值（建議 80%）時明確警告；超過 100% 時顯示超出量與釋放空間的指令建議（`/compact` 壓縮對話，或 `/clear` 開啟新對話；設定 `DISABLE_COMPACT=1` 時只建議 `/clear`）。v0.12.0 起才建議 `/compact`。
+- 輸出包含目前模型的 context window 大小與剩餘 token 數。v0.12.0 起使用模型端點回報的大小，切換模型後改用新模型的；端點還沒有回報時（例如送出第一則訊息之前，或在 shell 執行 `ommd context`）以 128,000 計算，並註明「視窗大小為假設值：端點尚未回報」。之前的版本固定以 128,000 計算。
 - token 計數僅以本地 tokenizer 估算，不發起 API 請求，執行時間 < 200ms；與 API 回報的 usage 誤差 < 5%（同一 tokenizer）。
 - 輸出渲染不破壞既有對話渲染（grid 以 ANSI/字元繪製）。
 
@@ -2763,10 +2771,10 @@ ommd --autocompact 0
 **已知限制（SA-347 批次 2a）**
 
 - 回合中途的背景任務停止通知與 Stop hook 的 `reason` 沒有寫入會話紀錄，壓縮後不會出現在之後的請求中。
-- 歷史超過 32,000 token 時主請求仍只送截斷後的內容（預算於批次 2b 處理），摘要則使用全部歷史。要送出較長的歷史，設 `OMMD_HISTORY_BUDGET=<token 數>`（`0` 為不限）。
+- v0.12.0 起主請求送出全部歷史，不再截斷到 32,000 token。要自訂上限，設 `OMMD_HISTORY_BUDGET=<token 數>`：超過時省略較舊的訊息，並在 stderr 說明。沒有設定、`0` 或無效的值都是不限制；無效的值另印警告。
 - 回合開始的估算不含 `@路徑` 附件。
 
-（對應 SA-347 / REQ-310 批次 2a）
+（對應 SA-347 / REQ-310 批次 2a、2b）
 
 ### /recap Session recap（對應 SA-111 / REQ-092）
 
@@ -5009,6 +5017,12 @@ ommd -p --permission-prompts none "整理程式碼"   # 需要核准的呼叫直
 
 （對應 D-082）
 
+### auto mode 分類器參考最近對話與規則（D-119，v0.12.0 起）
+
+分類器 prompt 會並入使用者最近的訊息（最新 5 則，依時間順序，標明為資料而非指令；機密值已遮罩、過長時截斷）與生效的 auto mode 規則（`environment`、`allow`、`soft_deny`、`hard_deny` 四類；`hard_deny` 優先於 `allow`）。不送出未展開的 `$defaults`。`classifier_request_` 稽核行只寫入除錯紀錄（`--debug-file`），不寫 stdout/stderr；分類器失敗時仍為拒絕（fail-closed），使用者會看到失敗訊息。
+
+（對應 D-119）
+
 ### --add-dir 開放額外工作目錄（SA-015 / REQ-015）
 
 `--add-dir <目錄...>` 讓這次啟動的工作範圍加入其他目錄（含子目錄），效果等同在 settings 設定 `permissions.additionalDirectories`，但不寫入設定檔。
@@ -5111,6 +5125,7 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 
 | 工具 | 第 2 項 | 效果 |
 |---|---|---|
+| Bash | `Yes, and don't ask again for: <規則…>`；`Yes, and switch to auto mode` | 多條規則一次存入 `permissions.allow`，選項文字全部列出；切換 auto 模式只改本次會話，不寫檔，並核准這一次 |
 | WebFetch | `Yes, and don't ask again for <主機>` | 存為 `WebFetch(domain:<主機>)` |
 | MCP 工具 | `Yes, and don't ask again for this tool in this project` | 存為 `mcp__<伺服器>__<工具>` |
 | write、edit | `Yes, and switch to accept edits for this session (shift+tab)` | 本次會話切換為 accept edits，不寫檔 |
@@ -5118,12 +5133,19 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 
 - 只有加入規則後同一個呼叫會被放行時才會出現第 2 項；`deny`、`ask` 規則、受保護路徑、fail-closed、沙箱鎖定、內容省略、子代理的詢問都不會出現。
 - 沙箱鎖定時不提供 WebFetch 的第 2 項（會被移除，不會存下）。
+- Bash 的「不再詢問」與「切換 auto 模式」（B2b，v0.12.0 起）：
+  - 選項順序固定為 `Yes` → `Yes, and don't ask again for: <規則…>` → `Yes, and switch to auto mode` → `No`，中間兩項各自符合條件才出現，`No` 一律最後，編號連續。
+  - 選項文字列出全部存檔規則，以 `, ` 分隔，不得截斷；`Bash(` 與 `)` 去掉顯示，`Read` 規則照原文。
+  - 每一條都必須是需要的：逐條拿掉後仍放行原命令者移除；唯讀子命令與工作目錄內的 `cd` 因此不會出現。
+  - 不提供「不再詢問」：命令替換、變數（`$HOME` 除外）、`eval`、括號群組、`find -exec`、無法解析、超過 5 條；命令會寫入檔案（`touch`、`mkdir`、`cp`、`rm`、`sed -i`、`sort -o`、`uniq`、`xxd`、重新導向到檔案等）；規則文字含 `*`、`(`、`)`、反斜線、換行或控制字元；外部目錄的 `cd` 為相對路徑、根目錄、家目錄與其上層、或目錄名含規則特殊字元。
+  - 外部目錄的 `cd` 只接受絕對路徑與 `$HOME/…`，存精確規則 `Bash(cd <原文>)`（不加 `*`），不存 `Read` 規則；`Read` 不會讓 `cd` 放行，所以不存。
+  - 切換 auto 模式：只在 Manual、AcceptEdits 模式；fail-closed 時不提供；設定 `disableAutoMode` 時不提供；非 Bash 或子代理不提供；`ask` 規則命中、分類器失敗、hook 要求的詢問不提供。切換後同一批其餘呼叫依 auto 模式重新判斷，狀態列同步顯示 auto。
 - `WebFetch(domain:…)` 規則開始生效（含 `deny`、`ask`）：`domain:x.com` 只符合該主機，`domain:*.x.com` 只符合子網域，`domain:*` 符合所有主機；規則寫入路徑、連接埠或使用者資訊時視為無效。
 - WebFetch 不再自動跟到其他主機：重新導向到不同主機時不連線，會回傳目標網址，由模型以該網址重新呼叫（再經過權限判斷）。
 - 存檔位置：`.claude/settings.local.json`（worktree 使用主 checkout；不在 git 內使用工作目錄）。只改 `permissions.allow`，其他欄位保留；原檔不是有效 JSON 或型別不符時不覆寫。寫入失敗時規則仍在本次會話有效，並顯示未存檔的警告。
 - **會修改全域忽略檔：** 新建 `.claude/settings.local.json` 且 git 沒有忽略它時，會把 `**/.claude/settings.local.json` 加入使用者的全域忽略檔（`core.excludesFile`，未設定時為 `~/.config/git/ignore`），已有相同行時不重複加入。
 - 本次會話的規則只在記憶體中，重新啟動後消失；子代理與主會話共用同一份。
-- 尚未涵蓋：Bash 的「不再詢問」與「切換 auto 模式」（B2b）、「修改規則」與「tab to amend」（B3）、`allowManagedPermissionRulesOnly`（程式中未實作）。
+- 尚未涵蓋：「修改規則」與「tab to amend」（B3）、`allowManagedPermissionRulesOnly`（程式中未實作）。
 
 ## 主會話代理：`--agent` 與設定 `agent`（SA-035，v0.12.0 起）
 
@@ -5133,3 +5155,13 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 - 設定鍵 `agent`：`--agent` 未給時採用；設定層順序為 user → project → local，`--settings`／`OMMD_SETTINGS_FILE` 為最高。`--safe-mode` 不套用設定的代理。
 - 工具條件同時套用到 MCP 工具：代理 `tools` 未列出的 MCP 工具不會出現在 init 與送往模型的請求中；`disallowedTools` 中的工具一律移除。
 - 代理未指定 `model` 且沒有預設模型時，仍會依代理設定執行；沒有任何模型時，送出訊息會提示設定 `OMMD_MODEL`。
+
+### MCP 背景連線、首次連線重試與探索重試（v0.12.0 起，SA-359）
+
+- **背景連線：** 互動模式不等 MCP 伺服器，畫面與輸入立即可用。連上後，工具與伺服器的 `instructions` 從下一個模型請求起提供。
+- **`-p` 與外掛命令的等待時間：** 來自 `--mcp-config` 的伺服器，以及 `--permission-prompt-tool` 所在的伺服器，最多等 `MCP_TIMEOUT`（預設 30 秒）。其他來源（使用者、專案、local 設定）最多等 2 秒。兩者都從啟動時計算。時間到只是不再等，連線在背景繼續；必須等的伺服器逾時時印一行 `startup timed out … continuing without it`。
+- **首次連線重試：** HTTP 伺服器的連線被拒、逾時、5xx、429 時，最多重試 3 次（共 4 次嘗試），間隔 1、2、4 秒；429 有 `Retry-After` 時改用它（秒數或 HTTP 日期，上限 30 秒）。401、403、404、JSON-RPC 錯誤與重新導向被拒不重試。每次嘗試各自受 `MCP_TIMEOUT` 限制。stdio 啟動失敗不重試。
+- **探索重試：** `tools/list`、`resources/list` 遇到連線被拒、送出後中斷、5xx 時重試，規則同上；4xx、429 與逾時不重試。所有嘗試與等待合計受 `MCP_TIMEOUT`（資源為 `MCP_TOOL_TIMEOUT`）限制。
+- **不重送：** `tools/call` 在任何情況下都不重送。
+- **結束：** `/exit`、Ctrl+C 與 `-p` 完成時不等待仍在連線或重試的伺服器；子行程不殘留。
+- **尚未連上的伺服器：** `ReadMcpResourceTool` 會立即回錯，說明伺服器仍在啟動或啟動失敗。

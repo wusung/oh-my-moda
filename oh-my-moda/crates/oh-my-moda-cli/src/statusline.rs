@@ -69,13 +69,8 @@ pub fn switch_session(session: Option<uuid::Uuid>, name: Option<String>) {
 pub fn snapshot_payload(agent: &Agent, info: &SessionInfo) -> serde_json::Value {
     let (pricing, _warnings) = oh_my_moda_config::model_pricing::load_managed();
     let model_id = agent.model.model_name().unwrap_or_else(|| agent.settings.model_name());
-    // model_limits 是非同步抓取並快取；snapshot_payload 為同步路徑，只讀快取不發請求，
-    // 未快取時退回 ASSUMED_CONTEXT_WINDOW（不在此處同步 GET /v1/models）。
-    let context_window_size = agent
-        .model
-        .endpoint()
-        .and_then(|endpoint| oh_my_moda_model::model_limits::cached_limits(endpoint, &model_id).context_window)
-        .map(|c| c as u64)
+    // 同步路徑只讀快取，不發請求；端點尚未回報時用假設值。
+    let context_window_size = oh_my_moda_agent::context_command::known_context_window(agent)
         .unwrap_or(oh_my_moda_config::autocompact_window::ASSUMED_CONTEXT_WINDOW);
     let window_setting = oh_my_moda_agent::compact::auto::window_setting(&agent.settings.context.autocompact);
     let mut snap = payload::Snapshot {

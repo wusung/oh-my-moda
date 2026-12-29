@@ -102,8 +102,8 @@ impl AgenticLoop {
         // 壓縮成功後才重新載入指示檔（裁決 12）：下一次請求就用磁碟上的新內容。
         self.reload_claude_md();
         messages.clear();
-        if let Some(system_prompt) = &self.system_prompt {
-            messages.push(Generation { thinking: Vec::new(), usage: None, text: system_prompt.clone(), tool_calls: Vec::new() });
+        if let Some(system_prompt) = self.system_text() {
+            messages.push(Generation { thinking: Vec::new(), usage: None, text: system_prompt, tool_calls: Vec::new() });
         }
         messages.push(HistoryEntry::Injected { text: done.text.clone() }.to_generation());
         self.emit_compact_event(events::result(&session_id, true));

@@ -2,20 +2,22 @@
 //!
 //! Displays context window usage by category as a colored grid (default) or
 //! list (narrow terminals). Local token counting only — no API requests.
+use crate::agent::Agent;
 use crate::cli_session_store::SessionStore;
 use crate::history::{entry_tokens, estimate_tokens, HistoryEntry};
+use oh_my_moda_config::autocompact_window::ASSUMED_CONTEXT_WINDOW;
 use std::cmp::min;
 use std::fmt::Write;
 use anyhow::Result;
 
-/// Assumed context window in tokens when no model-specific value is known
-/// (same default as history injection, REQ-010).
-const CONTEXT_WINDOW: u64 = oh_my_moda_config::autocompact_window::ASSUMED_CONTEXT_WINDOW;
 /// Capacity warning threshold (percent).
 const WARN_THRESHOLD: u64 = 80;
 /// Display width (columns) of the box-drawing grid; narrower terminals
 /// degrade to a list (NFR-080-03).
 const GRID_WIDTH: u16 = 62;
+
+/// 視窗為假設值時的註明（FR-310-06）。
+const ASSUMED_NOTE: &str = "視窗大小為假設值：端點尚未回報";
 /// Fallback width when neither `COLUMNS` nor a TTY size is available.
 const DEFAULT_WIDTH: u16 = 80;
 /// Estimated tokens for the system prompt + built-in tool schemas.
@@ -44,6 +46,10 @@ struct UsageCategory {
 #[derive(Debug, Clone, Default)]
 struct ContextReport {
     window: u64,
+    /// 視窗是否為假設值（端點未回報）；為 true 時在標題下註明。
+    assumed_window: bool,
+    /// `/compact` 是否已停用（`DISABLE_COMPACT`）。
+    compact_disabled: bool,
     used: u64,
     categories: Vec<UsageCategory>,
     top_items: Vec<TopItem>,
@@ -68,7 +74,14 @@ struct AllItem {
 }
 
 /// Compute context usage report from the given session history.
-fn compute_context_report(entries: Vec<HistoryEntry>, all: bool) -> ContextReport {
+/// `window` 為端點回報的視窗；`None` 時用假設值並註明。
+/// `compact_disabled`：`/compact` 已停用，建議中不提它。
+fn compute_context_report(
+    entries: Vec<HistoryEntry>,
+    all: bool,
+    window: Option<u64>,
+    compact_disabled: bool,
+) -> ContextReport {
     let history_tokens: u64 = entries.iter().map(|e| entry_tokens(e)).sum();
 
     let system_tokens = SYSTEM_PROMPT_TOKENS;
@@ -114,7 +127,7 @@ fn compute_context_report(entries: Vec<HistoryEntry>, all: bool) -> ContextRepor
             name: c.label.to_string(),
             tokens: c.tokens,
             category: c.key,
-            suggestion: suggestion_for(c.key),
+            suggestion: suggestion_for(c.key, compact_disabled),
         })
         .collect();
     top_items.sort_by(|a, b| b.tokens.cmp(&a.tokens));
@@ -152,7 +165,9 @@ fn compute_context_report(entries: Vec<HistoryEntry>, all: bool) -> ContextRepor
     }
 
     ContextReport {
-        window: CONTEXT_WINDOW,
+        window: window.unwrap_or(ASSUMED_CONTEXT_WINDOW),
+        assumed_window: window.is_none(),
+        compact_disabled,
         used,
         categories,
         top_items,
@@ -227,6 +242,9 @@ fn render_grid(report: &ContextReport, all: bool) -> String {
         "║{:^62}║",
         format!("{} /context — 視窗使用量 ({} tokens){}", C_BOLD, report.window, C_RESET)
     );
+    if report.assumed_window {
+        let _ = writeln!(out, "║ {}{}║", ASSUMED_NOTE, " ".repeat(59 - console::measure_text_width(ASSUMED_NOTE)));
+    }
     let _ = writeln!(out, "╠════════════════════════════════════════════════════════════╣");
 
     for c in &report.categories {
@@ -258,17 +276,19 @@ fn render_grid(report: &ContextReport, all: bool) -> String {
         pct,
         remaining
     );
+    let suggestion = compact_suggestion(report.compact_disabled);
     let status = if over {
         format!(
-            "{}⚠ 已超過上線 {} tokens，建議以 /autocompact 重新開啟自動壓縮，或 /clear 開啟新對話（不保留內容）{}",
+            "{}⚠ 已超過上限 {} tokens，建議{}{}",
             status_color,
             report.used.saturating_sub(report.window),
+            suggestion,
             C_RESET
         )
     } else if warn {
         format!(
-            "{}⚠ 接近上限（≥ {}%），建議以 /autocompact 重新開啟自動壓縮，或 /clear 開啟新對話（不保留內容）{}",
-            status_color, WARN_THRESHOLD, C_RESET
+            "{}⚠ 接近上限（≥ {}%），建議{}{}",
+            status_color, WARN_THRESHOLD, suggestion, C_RESET
         )
     } else {
         "✓ 正常（低於 80% 警告閾值）".to_string()
@@ -313,6 +333,9 @@ fn render_list(report: &ContextReport, all: bool, width: usize) -> String {
     let over = pct >= 100;
 
     let _ = writeln!(out, "{} /context — 視窗使用量 ({} tokens){}", C_BOLD, report.window, C_RESET);
+    if report.assumed_window {
+        push_wrapped(&mut out, ASSUMED_NOTE, "  ", width);
+    }
     for c in &report.categories {
         let c_pct = if report.window > 0 {
             c.tokens * 100 / report.window
@@ -330,18 +353,12 @@ fn render_list(report: &ContextReport, all: bool, width: usize) -> String {
         "  已用 {} / {} ({}%)   剩餘 {}",
         report.used, report.window, pct, remaining
     );
+    let suggestion = compact_suggestion(report.compact_disabled);
     if over {
-        let _ = writeln!(
-            out,
-            "  ⚠ 已超過上線 {} tokens，建議以 /autocompact 重新開啟自動壓縮，或 /clear 開啟新對話（不保留內容）",
-            report.used.saturating_sub(report.window)
-        );
+        let exceeded = report.used.saturating_sub(report.window);
+        push_wrapped(&mut out, &format!("⚠ 已超過上限 {exceeded} tokens，建議{suggestion}"), "  ", width);
     } else if warn {
-        let _ = writeln!(
-            out,
-            "  ⚠ 接近上限（≥ {}%），建議以 /autocompact 重新開啟自動壓縮，或 /clear 開啟新對話（不保留內容）",
-            WARN_THRESHOLD
-        );
+        push_wrapped(&mut out, &format!("⚠ 接近上限（≥ {WARN_THRESHOLD}%），建議{suggestion}"), "  ", width);
     } else {
         let _ = writeln!(out, "  ✓ 正常（低於 80% 警告閾值）");
     }
@@ -406,28 +423,48 @@ fn usage_bar(pct: u64) -> String {
 }
 
 /// 各類別的最佳化建議。
-fn suggestion_for(key: &str) -> &'static str {
+fn suggestion_for(key: &str, compact_disabled: bool) -> &'static str {
     match key {
         "system" => "縮短系統提示詞或停用未使用的工具（REQ-013 tool-allowlist）",
-        "memory" => "以 /autocompact 重新開啟自動壓縮，或 /clear 開啟新對話（不保留內容；REQ-008 memory）",
-        "history" => "以 /autocompact 重新開啟自動壓縮，或 /clear 開啟新對話（不保留內容；REQ-009 context-compaction）",
+        "memory" | "history" => compact_suggestion(compact_disabled),
         "other" => "檢查是否有大型工具輸出佔用空間",
         _ => "檢視各類佔用並釋放空間",
+    }
+}
+
+/// 釋放空間的建議；`/compact` 停用時只提 `/clear`。
+fn compact_suggestion(compact_disabled: bool) -> &'static str {
+    if compact_disabled {
+        "以 /clear 開啟新對話（不保留內容）"
+    } else {
+        "以 /compact 壓縮對話，或 /clear 開啟新對話（不保留內容）"
     }
 }
 
 #[cfg(test)]
 mod tests;
 
-/// Handle the /context command (REQ-080): visualize context window usage
-/// as a colored grid (default) or list (narrow terminals). `all` expands
-/// to a per-item breakdown. Local token counting only — no API requests.
-/// Uses the most recent stored session (`ommd context`).
-pub async fn handle_context_command(all: bool) -> anyhow::Result<Option<String>> {
-    Ok(Some(context_output(load_recent_history(), all)))
+/// 目前模型的視窗大小；端點尚未回報時為 `None`。只讀 `model_limits` 的快取，
+/// 不發請求（NFR-080-01），`/context` 與狀態列共用。
+pub fn known_context_window(agent: &Agent) -> Option<u64> {
+    let model_id = agent.model.model_name().unwrap_or_else(|| agent.settings.model_name());
+    let endpoint = agent.model.endpoint()?;
+    oh_my_moda_model::model_limits::cached_limits(endpoint, &model_id).context_window.map(u64::from)
 }
 
-/// D-124：互動 `/context` 以目前對話計算；`/clear` 後不得算到前一段對話。
-pub fn context_output(entries: Vec<HistoryEntry>, all: bool) -> String {
-    render_context(&compute_context_report(entries, all), all, term_width())
+/// `ommd context` (REQ-080): visualize context window usage of the most recent
+/// stored session. `all` expands to a per-item breakdown. Local token counting
+/// only — no API requests, so the window size is always the assumed one.
+pub async fn handle_context_command(all: bool) -> anyhow::Result<Option<String>> {
+    Ok(Some(context_output(load_recent_history(), all, None)))
+}
+
+/// 互動 `/context`：以目前對話與目前模型計算（D-124：`/clear` 後不得算到前一段對話）。
+pub(crate) fn agent_context_output(agent: &Agent, all: bool) -> String {
+    let entries = agent.history_recorder.as_ref().map_or_else(load_recent_history, |rec| rec.snapshot());
+    context_output(entries, all, known_context_window(agent))
+}
+
+fn context_output(entries: Vec<HistoryEntry>, all: bool, window: Option<u64>) -> String {
+    render_context(&compute_context_report(entries, all, window, crate::compact::disabled()), all, term_width())
 }

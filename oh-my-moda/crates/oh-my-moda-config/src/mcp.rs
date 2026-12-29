@@ -65,6 +65,8 @@ pub struct McpServer {
     entry: McpServerEntry,
     expanded: ExpandedServer,
     origin: String,
+    /// 來自 `--mcp-config` 檔（`McpConfig::from_file`）。`-p` 與外掛命令等到這類伺服器連上（REQ-319 FR-319-18）。
+    flag: bool,
 }
 
 impl McpServer {
@@ -84,7 +86,16 @@ impl McpServer {
             headers: &entry.headers,
         };
         let expanded = raw.expand(vars);
-        Self { entry, expanded, origin }
+        Self { entry, expanded, origin, flag: false }
+    }
+
+    /// 是否來自 `--mcp-config`；同名伺服器合併後以實際採用的那一筆為準。
+    pub fn is_flag(&self) -> bool {
+        self.flag
+    }
+
+    pub(crate) fn mark_flag(&mut self) {
+        self.flag = true;
     }
 
     /// The configuration as written; the only form that may be displayed.
@@ -148,8 +159,10 @@ impl McpConfig {
         }
         let content = crate::link_registry::read_to_string(path)
             .with_context(|| format!("failed to read --mcp-config file: {}", path.display()))?;
-        Self::parse(&content, &path.display().to_string())
-            .with_context(|| format!("invalid --mcp-config file: {}", path.display()))
+        let mut cfg = Self::parse(&content, &path.display().to_string())
+            .with_context(|| format!("invalid --mcp-config file: {}", path.display()))?;
+        cfg.servers.values_mut().for_each(McpServer::mark_flag);
+        Ok(cfg)
     }
 
     /// Parse a configuration from a JSON string.

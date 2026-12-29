@@ -1,4 +1,5 @@
 use super::*;
+mod recent_context;
 use oh_my_moda_model::traits::{Generation, Model, ToolCall};
 use serde_json::{json, Value};
 use async_trait::async_trait;
@@ -58,7 +59,6 @@ impl Tool for TestTool {
     fn description(&self) -> String {
         "A test tool for verification".to_string()
     }
-
     fn input_schema(&self) -> Value {
         json!({
             "type": "object",

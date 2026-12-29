@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -27,6 +27,12 @@ pub fn server(instructions: &str) -> Value {
 pub fn server_env(mut env: Value) -> Value {
     env["STUB_LOG"] = json!("/dev/null"); // the stub requires it
     json!({"command": "python3", "args": ["-I", STUB], "env": env})
+}
+
+/// The same stub, started `delay_secs` later, so it connects after the first request.
+pub fn delayed_server(delay_secs: u64, instructions: &str) -> Value {
+    let env = server(instructions)["env"].clone();
+    json!({"command": "sh", "args": ["-c", format!("sleep {delay_secs}; exec python3 -I {STUB}")], "env": env})
 }
 
 pub fn mcp_servers(servers: &[(&str, Value)]) -> Value {
@@ -132,6 +138,20 @@ impl Sandbox {
     pub fn interactive(&self) -> Pty {
         let config = self.path("mcp.json");
         Pty::spawn(self.command(&["--mcp-config", config.to_str().unwrap()]))
+    }
+
+    /// Interactive session with `--debug-file`, so the test can wait for a server to connect.
+    pub fn interactive_logged(&self, log: &Path) -> Pty {
+        let config = self.path("mcp.json");
+        Pty::spawn(self.command(&["--mcp-config", config.to_str().unwrap(), "--debug-file", log.to_str().unwrap()]))
+    }
+
+    /// Interactive session with extra CLI args (e.g. `--disallowedTools`).
+    pub fn interactive_extra(&self, extra: &[&str]) -> Pty {
+        let config = self.path("mcp.json");
+        let mut args: Vec<&str> = vec!["--mcp-config", config.to_str().unwrap()];
+        args.extend_from_slice(extra);
+        Pty::spawn(self.command(&args))
     }
 
     pub fn requests(&self) -> Vec<Value> {

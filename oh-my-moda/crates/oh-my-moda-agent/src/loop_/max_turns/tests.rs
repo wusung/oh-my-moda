@@ -86,7 +86,7 @@ fn resolve_precedence_flag_env_mode_default() {
 
 #[test]
 fn limit_reached_wrap_up_is_last_turn() {
-    let mut g = LoopGuard::new();
+    let mut g = LoopGuard::new(None);
     g.max_iterations = Some(3);
     assert!(!g.limit_reached(2) && g.limit_reached(3) && g.can_request_wrap_up(2));
     g.max_iterations = Some(1);
@@ -132,6 +132,27 @@ async fn unlimited_print_default_and_empty_wrap_up_text() {
     responses.push(tool_turn(9, "echo wrap"));
     let msg = run_with(Some(2), responses).await.0.unwrap_err().to_string();
     assert!(msg.contains("Wrap-up:\n已完成：1 個工具呼叫"), "msg: {msg}");
+}
+
+/// SA-381 裁決 7：（既有上限，代理的 maxTurns）→ 取較小者；既有上限為 `None`（`-p` 預設）時用代理的值。
+#[test]
+fn agent_max_turns_takes_the_smaller_limit() {
+    let agent = LimitSource::AgentDefinition;
+    let existing = LimitSource::Env; // TEST_LIMIT 的來源視同環境變數
+    let rows = [
+        (Some(10), Some(2), Some(2), agent),
+        (Some(10), Some(10), Some(10), existing),
+        (Some(10), Some(50), Some(10), existing),
+        (Some(10), None, Some(10), existing),
+        (None, Some(2), Some(2), agent),
+        (None, None, None, existing),
+    ];
+    for (limit, max_turns, expected, source) in rows {
+        TEST_LIMIT.with(|c| c.set(Some(limit)));
+        let guard = LoopGuard::new(max_turns);
+        TEST_LIMIT.with(|c| c.set(None));
+        assert_eq!((guard.max_iterations, guard.limit_source), (expected, source), "{limit:?} {max_turns:?}");
+    }
 }
 
 #[tokio::test]

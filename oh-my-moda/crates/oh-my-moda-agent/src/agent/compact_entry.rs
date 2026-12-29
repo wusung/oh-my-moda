@@ -14,7 +14,7 @@ use uuid::Uuid;
 impl Agent {
     /// 手動壓縮（`/compact [指示]`）。`DISABLE_COMPACT` → `Disabled`；沒有紀錄或沒有對話 → `NoMessages`，皆不送請求。
     pub async fn compact(&self, instructions: Option<&str>) -> Result<CompactOutcome, CompactError> {
-        if oh_my_moda_config::env::lookup_env("DISABLE_COMPACT").is_some_and(|v| crate::unchecked_action::is_truthy(Some(&v))) {
+        if compact::disabled() {
             return Err(CompactError::Disabled);
         }
         let recorder = self.history_recorder.clone().ok_or(CompactError::NoMessages)?;

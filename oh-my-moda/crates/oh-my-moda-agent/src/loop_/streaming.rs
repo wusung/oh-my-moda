@@ -23,8 +23,8 @@ impl AgenticLoop {
         let mut messages = Vec::new();
 
         // Insert system prompt as the first message if present
-        if let Some(system_prompt) = &self.system_prompt {
-            messages.push(Generation { thinking: Vec::new(), usage: None, text: system_prompt.clone(), tool_calls: Vec::new() });
+        if let Some(system_prompt) = self.system_text() {
+            messages.push(Generation { thinking: Vec::new(), usage: None, text: system_prompt, tool_calls: Vec::new() });
         }
         // REQ-010: inject resumed history between the system prompt and the
         // current user input. The marker (if any) rides along as a system-role
@@ -38,7 +38,7 @@ impl AgenticLoop {
 
         // REQ-196: turn limit (--max-turns > OMMD_MAX_ITERATIONS > mode default)
         // plus no-progress detection via LoopGuard.
-        let mut guard = LoopGuard::new();
+        let mut guard = LoopGuard::new(self.max_turns);
         let mut turn: u32 = 0;
         // Number of times a Stop hook has blocked the session end. Handoff caps this at 2.
         let mut stop_blocks: u32 = 0;

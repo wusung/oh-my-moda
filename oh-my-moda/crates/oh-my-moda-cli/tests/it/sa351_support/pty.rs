@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 pub struct Pty {
-    _child: Killed,
+    child: Killed,
     master: File,
     out: Arc<Mutex<Vec<u8>>>,
 }
@@ -40,11 +40,16 @@ impl Pty {
                 sink.lock().unwrap().extend_from_slice(&buf[..n]);
             }
         });
-        Self { _child: child, master, out }
+        Self { child, master, out }
     }
 
     pub fn send(&mut self, keys: &str) {
         self.master.write_all(keys.as_bytes()).unwrap();
+    }
+
+    /// Everything printed so far.
+    pub fn output(&self) -> String {
+        String::from_utf8_lossy(&self.out.lock().unwrap()).into_owned()
     }
 
     /// Wait until the output contains `needle` at least `count` times.
@@ -56,6 +61,19 @@ impl Pty {
                 return;
             }
             assert!(started.elapsed() < DEADLINE, "no {needle:?} (x{count}) in:\n{screen}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// Wait until the process ends successfully; returns how long that took.
+    pub fn wait_exit(&mut self) -> Duration {
+        let started = Instant::now();
+        loop {
+            if let Some(status) = self.child.0.try_wait().unwrap() {
+                assert!(status.success(), "{status}");
+                return started.elapsed();
+            }
+            assert!(started.elapsed() < DEADLINE, "ommd did not exit");
             std::thread::sleep(Duration::from_millis(10));
         }
     }

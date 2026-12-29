@@ -20,6 +20,17 @@ use crate::settings::PermissionsSettings;
 
 mod commands;
 
+/// 程式會寫入檔案（SA-355 B2b 規則產生共用）。只看程式、不看這次的引數：存下的規則是 `程式 …*`，
+/// 會涵蓋之後任何引數（例：`uniq f *` 之後的 `uniq f out` 會寫檔），所以只要程式可能寫檔就不提供。
+/// `cp`、`mv`、`ln`、`sed` 另有規則，一律視為寫入；命令表中寫入運算元（`Write`）、第二個引數為輸出（`Filter`）、
+/// 或有寫入值的選項（`writes`，例：`sort -o`）的程式也視為寫入。
+pub fn writes_operands(name: &str) -> bool {
+    if matches!(name, "cp" | "ln" | "mv" | "sed") {
+        return true;
+    }
+    commands::find(name).is_some_and(|row| matches!(row.operands, commands::Operands::Write | commands::Operands::Filter) || !row.writes.is_empty())
+}
+
 use commands::{Operands, Row};
 
 /// 命令存取的一個檔案：`raw` 是命令中的寫法，`path` 是絕對路徑。

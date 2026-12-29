@@ -22,6 +22,8 @@ pub const OLD_ID: &str = "d1240000-0000-4000-8000-000000000001";
 /// 主對話請求 body；審查請求卡住直到 `release_reviews`。
 #[derive(Default)]
 struct Stub {
+    /// `/v1/models` 回報的（模型, 視窗）；空的時候回 404。
+    windows: Vec<(&'static str, u64)>,
     requests: Mutex<Vec<String>>,
     review_seen: Mutex<bool>,
     released: (Mutex<bool>, Condvar),
@@ -82,7 +84,10 @@ fn reply(stub: &Stub, body: String) -> serde_json::Value {
 
 fn serve(stub: &Stub, mut stream: TcpStream) {
     let (head, body) = read_body(&mut stream);
-    let (status, out) = if head.starts_with("get ") {
+    let (status, out) = if head.starts_with("get ") && !stub.windows.is_empty() {
+        let list: Vec<_> = stub.windows.iter().map(|(id, w)| serde_json::json!({"id": id, "context_window": w})).collect();
+        ("200 OK", serde_json::json!({"data": list}).to_string())
+    } else if head.starts_with("get ") {
         ("404 Not Found", "{}".to_string())
     } else {
         // 請求含 `big-usage` 時回報大的輸入用量（觸發自動壓縮門檻，窗口採預設 128,000）。
@@ -113,6 +118,11 @@ pub struct Env {
 
 impl Env {
     pub fn new() -> Self {
+        Self::with_windows(&[])
+    }
+
+    /// 端點回報 `windows` 各模型的視窗大小。
+    pub fn with_windows(windows: &[(&'static str, u64)]) -> Self {
         let root = tempfile::Builder::new().prefix("ommd-d124-").tempdir().unwrap();
         for dir in ["home/.claude", "work", "tmp"] {
             std::fs::create_dir_all(root.path().join(dir)).unwrap();
@@ -126,7 +136,7 @@ impl Env {
 
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
-        let stub = Arc::new(Stub::default());
+        let stub = Arc::new(Stub { windows: windows.to_vec(), ..Stub::default() });
         let shared = Arc::clone(&stub);
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {

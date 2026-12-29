@@ -54,7 +54,27 @@ static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 
-pub(super) fn redact(text: &str) -> String {
+/// `<機密鍵名> is <值>`（純文本對話中常見，例如 `api_key is sk-...`）。
+/// `token` 不列入：`Bearer token is missing` 等常見語句不應被誤判為機密鍵名。
+static KEY_IS_VALUE_NAMES: &[&str] = &[
+    "accesskey",
+    "apikey",
+    "authorization",
+    "cookie",
+    "credential",
+    "credentials",
+    "passwd",
+    "password",
+    "privatekey",
+    "secret",
+];
+static KEY_IS_VALUE: LazyLock<Regex> = LazyLock::new(|| {
+    let spaced = |suffix: &&str| suffix.chars().map(String::from).collect::<Vec<_>>().join("[ _-]?");
+    let names = KEY_IS_VALUE_NAMES.iter().map(spaced).collect::<Vec<_>>().join("|");
+    regex(&format!(r#"(?i)\b({names})\s+is\s+[^\s"'',;<>]+"#))
+});
+
+pub(crate) fn redact(text: &str) -> String {
     let mut out = text.to_string();
     for key in USED.lock().unwrap_or_else(PoisonError::into_inner).iter() {
         out = out.replace(key.as_str(), REDACTED);
@@ -67,6 +87,15 @@ pub(super) fn redact(text: &str) -> String {
         if BEARER_WORDS.contains(&word.as_str()) { c[0].to_string() } else { format!("{}{REDACTED}", &c[1]) }
     });
     TOKEN.replace_all(&out, REDACTED).into_owned()
+}
+
+
+/// 供分類器使用：先呼叫 `redact`，再套用 `KEY_IS_VALUE`（`<鍵名> is <值>` 模式）。
+/// `redact` 本身不處理 KEY_IS_VALUE，以免破壞顯示給使用者的一般錯誤訊息
+///（例如 `password is incorrect`、`credentials is missing`）。
+pub(crate) fn redact_for_classifier(text: &str) -> String {
+    let out = redact(text);
+    KEY_IS_VALUE.replace_all(&out, format!("$1 {REDACTED}")).into_owned()
 }
 
 #[cfg(test)]

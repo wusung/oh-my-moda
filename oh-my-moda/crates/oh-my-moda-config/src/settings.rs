@@ -23,7 +23,7 @@ pub mod checkpoint;
 mod worktree;
 pub mod vim;
 pub mod statusline;
-pub use crate::auto_mode::{AutoModeEntry, AutoModeRule, AutoModeSettings, default_auto_mode_settings};
+pub use crate::auto_mode::{AutoModeEntry, AutoModeRule, AutoModeSettings, CATEGORIES, default_auto_mode_settings};
 pub use bash_output::BashOutputMaxChars; pub use context::ContextSettings;
 pub use hook_command::{HookArgs, HookCommand, HookOnFailure, HookTimeout}; pub use http_hook::{HttpHookFields, HttpHookLimits};
 pub use crate::settings::plugin_redirects::PluginRedirectsSettings;

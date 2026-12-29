@@ -50,6 +50,8 @@ pub struct Agent {
     pub session_prompt: Option<String>,
     /// Agent type selected via --agent (None means unset).
     default_agent_type: Option<String>,
+    /// 代理定義的 `maxTurns`：子代理上限取「既有上限」與此值中較小者（SA-381 裁決 7）。
+    pub(crate) max_turns: Option<u32>,
     /// 以子代理身份執行時為 true；system prompt 才疊加 SUBAGENT_SUFFIX（REQ-239）。
     /// 主代理（預設 false）永不附加，避免每個主會話都誤以為自己是子代理。
     pub is_subagent: bool,
@@ -294,6 +296,7 @@ impl Agent {
             system_prompt_append: None,
             session_prompt: None,
             default_agent_type: None,
+            max_turns: None,
             is_subagent: false,
             loaded_plugins: Vec::new(),
             prompt_suggestions: true, // Default to enabled per REQ-046
@@ -523,7 +526,12 @@ impl Agent {
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
         exec_agent.is_subagent = true; exec_agent.session_rules = self.session_rules.clone(); // 子代理共用規則（SA-355 c-2a）
         exec_agent.inherit_skills(self.loaded_plugins.clone(), self.tools.contains_key("Skill"));
-        crate::subagent::tool_filter::apply(&mut exec_agent);
+        crate::subagent::tool_filter::apply_with(&mut exec_agent, self.mcp.as_deref());
+        // SA-381：套用代理檔的 permission_mode（與 tool/agent.rs 的 invoke 共用 agent_mode::apply_permission_mode）。
+        if let Some(def) = self.subagent_manager.get_agent_type(subagent_type) {
+            crate::subagent::agent_mode::apply_permission_mode(&mut exec_agent, &def, &self.settings);
+            exec_agent.max_turns = def.max_turns; // SA-381 裁決 7：子代理上限取 min(既有上限, maxTurns)
+        }
         exec_agent
     }
 
@@ -598,7 +606,10 @@ impl Agent {
         // 指示檔位於 before 與 after 之間（REQ-310 裁決 12）；這裡之後的段落都進 after。
         let mut after: Vec<String> = Vec::new();
         after.extend(skill_listing); // REQ-291：放在會變動的環境資訊之前
-        after.extend(self.mcp_instructions()); // REQ-314
+        // REQ-314／REQ-319 FR-319-18：servers 的 instructions 每次請求填入此位置（見 `loop_::mcp_refresh`）。
+        if self.mcp.is_some() {
+            after.push(crate::tool::mcp::SECTION_SLOT.to_string());
+        }
         let env_block = crate::environment_injection::render(
             &crate::environment_injection::capture_environment(),
         );
