@@ -17,6 +17,7 @@ mod overflow_retry;
 mod compact_request;
 mod claude_md_reload;
 mod generate;
+mod hook_context;
 mod interrupted;
 mod loop_guard;
 mod max_turns;
@@ -122,6 +123,8 @@ pub struct AgenticLoop {
     pub mid_turn_inbox: Option<MidTurnInbox>,
     /// 核准時附加的說明，待該批工具結果全部加入後再合併成一則使用者訊息（SA-355 commit 2）。
     pub(crate) pending_amend: std::sync::Mutex<Vec<String>>,
+    /// PreToolUse hook 的 `additionalContext`，待該批工具結果全部加入後送出（D-202）。
+    hook_contexts: std::sync::Mutex<Vec<String>>,
     /// 代理定義的 `maxTurns`：子代理上限取 min(既有上限, maxTurns)（SA-381 裁決 7）。
     pub max_turns: Option<u32>,
 }
@@ -174,6 +177,7 @@ impl AgenticLoop {
             skill_launches: Vec::new(),
             mid_turn_inbox: None,
             pending_amend: std::sync::Mutex::new(Vec::new()),
+            hook_contexts: std::sync::Mutex::new(Vec::new()),
             max_turns: None,
         }
     }
@@ -244,7 +248,7 @@ impl AgenticLoop {
         loop {
             // REQ-196：達上限 → wrap-up（計入上限）後以 error_max_turns 結束。
             turn += 1;
-            self.pending_amend.lock().unwrap().clear(); // SA-355 commit 2：新回合不攜帶舊說明
+            self.discard_pending();
             if guard.limit_reached(turn) {
                 return Err(self.stop_at_turn_limit(&mut messages, &mut turn_fallback, &guard, turn).await);
             }
@@ -297,6 +301,7 @@ impl AgenticLoop {
                     };
                     self.push_tool_result(&mut messages, &tool_call_id.clone(), result_string, is_error);
                 }
+                self.flush_hook_contexts(&mut messages);
                 // SA-355 commit 2：核准附加說明合併成一則使用者訊息，接在全部工具結果之後，不插在中間。
                 self.flush_pending_amend(&mut messages);
                 self.compact_mid_turn(&mut messages).await?;

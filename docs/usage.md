@@ -3040,7 +3040,7 @@ ommd autocompact auto
 
 ### ommd hooks 指令與 Interrupt hook 事件（對應 SA-118 / REQ-109）
 
-> 已知限制：`PreToolUse` hook 輸出的 `additionalContext` 不會送給模型（D-202）。`Stop` hook 的部分自 v0.12.0 起修正，見「Stop hook 的決策」。
+> 已知限制：v0.11.x 與更早的版本不會把 hook 輸出的 `additionalContext` 送給模型。v0.12.0 起修正，見「PreToolUse hook 的 `additionalContext`」與「Stop hook 的決策」（D-202）。
 
 > 已知限制：v0.10.0 與更早的版本會忽略 hook 設定的 `args`，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。使用這些版本時，請把參數直接寫在 `command` 內，例如 `"command": "./guard.sh --deny"`。v0.11.0 起修正，見「Hook 參數」（D-209）。
 
@@ -3288,6 +3288,21 @@ v0.11.0 起，PreToolUse hook 在權限判定**之前**執行，可以擋下、�
 - `--permission-prompt-tool` 再改寫參數時，不會重新執行 hook。檔案工具會以改寫後的路徑重驗 deny 規則；Bash 命令與其他參數不會重驗，請只使用你信任的核准工具，並由它自行檢查改寫後的內容。
 
 （對應 D-196）
+
+### PreToolUse hook 的 `additionalContext`（對應 D-202 / REQ-004 FR-004-14）
+
+v0.12.0 起，hook 可以在工具執行後提供說明給模型：
+
+```json
+{"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": "這個目錄的檔案由產生器建立，請改 schema"}}
+```
+
+- 接在工具結果之後送出，標明工具名稱與呼叫代號，不修改工具結果本身。同一次回覆呼叫多個工具時，接在全部結果之後，依呼叫順序排列。
+- 任何決策都會送達，包含 `deny`、exit 2、規則拒絕、使用者拒絕與命令失敗；內容不影響是否執行。
+- 多個 hook 的內容全部送達，依設定順序排列。
+- 必須在 `hookSpecificOutput` 內並有 `"hookEventName": "PreToolUse"`，否則不送出。
+- 超過 10,000 字元時，完整內容存入會話目錄，送給模型的是檔案路徑與開頭 2,000 字元。
+- 內容寫入會話紀錄，恢復會話時照樣送出，不重新執行 hook。
 
 ### Stop hook 的決策（對應 D-202 / REQ-004 FR-004-11～13、15）
 
