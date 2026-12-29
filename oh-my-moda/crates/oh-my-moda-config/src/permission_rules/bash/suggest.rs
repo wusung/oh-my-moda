@@ -158,22 +158,32 @@ fn is_full(name: &str) -> bool {
     is_shell(name) || find_wrapper(name).is_some() || FULL_EXTRA.contains(&name)
 }
 
-/// `cd`：工作目錄內不需要規則；外部目錄只提供 `Read` 規則（`readable_dir_ok` 不通過時整個選項不提供）。
+/// `cd`：工作目錄內不需要規則。工作目錄外的絕對路徑或 `$HOME/…` 存精確規則 `Bash(cd <原文>)`（不加 `*`）；
+/// `Read` 規則不會讓 `cd` 放行，不存（SA-355 裁決）。相對路徑指到外部時不提供：同一條規則從其他目錄啟動會指到別處。
 fn cd_rules(words: &[Token], cwd: &Path, home: Option<&Path>) -> Option<Vec<String>> {
-    let target = match words.get(1) {
-        None => home?.to_string_lossy().into_owned(),
+    let (target, raw) = match words.get(1) {
+        None => return None,
         Some(_) if words.len() > 2 => return None,
         Some(word) => match word.raw.strip_prefix("$HOME") {
-            Some(rest) if word.expansions.iter().all(|e| e == "$HOME") => format!("{}{rest}", home?.display()),
-            _ if word.expansions.is_empty() && !word.raw.starts_with('-') => word.raw.clone(),
+            Some(rest) if word.expansions.iter().all(|e| e == "$HOME") => (format!("{}{rest}", home?.display()), word.raw.as_str()),
+            _ if word.expansions.is_empty() && !word.raw.starts_with('-') => (word.raw.clone(), word.raw.as_str()),
             _ => return None,
         },
     };
+    let absolute = Path::new(&target).is_absolute() || word_is_home(raw);
     let dir = normalize::absolute(&cwd.join(&target).to_string_lossy(), cwd, home);
     if dir.starts_with(cwd) {
         return Some(Vec::new());
     }
-    readable_dir_ok(&dir, cwd, home).then(|| vec![read_rule(&dir)])
+    if !absolute || !readable_dir_ok(&dir, cwd, home) || unsafe_text(raw) {
+        return None;
+    }
+    Some(vec![format!("Bash(cd {raw})")])
+}
+
+/// `$HOME/…` 寫法（原文以 `$HOME` 開頭）。
+fn word_is_home(raw: &str) -> bool {
+    raw.starts_with("$HOME")
 }
 
 /// 變數只允許 `$HOME`（視為一般路徑）；其他替換與展開都不提供。

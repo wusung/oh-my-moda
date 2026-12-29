@@ -206,16 +206,30 @@ fn cd_inside_working_directory_adds_no_rule() {
 }
 
 #[test]
-fn cd_outside_adds_read_rule() {
-    assert_eq!(rules("cd /opt/data && mytool x"), Some(vec!["Read(//opt/data/**)".to_string(), "Bash(mytool x *)".to_string()]));
+fn cd_outside_adds_exact_cd_rule() {
+    // 裁決：外部 cd 存精確規則 `Bash(cd <原文>)`，不存 Read
+    assert_eq!(rules("cd /opt/data && mytool x"), Some(vec!["Bash(cd /opt/data)".to_string(), "Bash(mytool x *)".to_string()]));
+    assert_eq!(rules("cd $HOME/proj && mytool x"), Some(vec!["Bash(cd $HOME/proj)".to_string(), "Bash(mytool x *)".to_string()]));
 }
 
 #[test]
-fn cd_home_variable_is_home_path() {
-    // `$HOME` 視為一般路徑：家目錄之下的子目錄可提供，家目錄本身與其上層不提供
-    assert_eq!(rules("cd $HOME/proj && mytool x"), Some(vec![format!("Read(/{HOME}/proj/**)"), "Bash(mytool x *)".to_string()]));
+fn cd_relative_outside_is_refused() {
+    assert_eq!(rules("cd ../x && mytool x"), None);
+}
+
+#[test]
+fn cd_home_itself_and_above_are_refused() {
     assert_eq!(rules("cd $HOME && mytool x"), None);
     assert_eq!(rules("cd /home && mytool x"), None, "家目錄的上層");
+}
+
+#[test]
+fn cd_exact_rule_does_not_cover_other_directories() {
+    // 反例：存了 `Bash(cd /opt/data)` 之後，其他目錄仍詢問
+    let kept = vec!["Bash(cd /opt/data)".to_string(), "Bash(mytool x *)".to_string()];
+    assert!(allowed_by("cd /opt/data && mytool x", &kept));
+    assert!(!allowed_by("cd /opt/other && mytool x", &kept));
+    assert!(!allowed_by("cd /opt/data/sub && mytool x", &kept));
 }
 
 #[test]
@@ -228,7 +242,7 @@ fn every_kept_rule_is_needed_with_fixed_expectations() {
     // 審查 10：預期結果寫死；每條保留的規則都必要
     let cases: [(&str, Vec<&str>); 2] = [
         ("mytool a && mytool a", vec!["Bash(mytool a *)"]),
-        ("mytool x && cd /opt/data && othertool y", vec!["Bash(mytool x *)", "Read(//opt/data/**)", "Bash(othertool y *)"]),
+        ("mytool x && cd /opt/data && othertool y", vec!["Bash(mytool x *)", "Bash(cd /opt/data)", "Bash(othertool y *)"]),
     ];
     for (command, want) in cases {
         let allows = |r: &[String]| allowed_by(command, r);
