@@ -104,8 +104,10 @@ pub fn fix_paths(settings: &SandboxSettings) {
     if let Ok(cwd) = std::env::current_dir() {
         oh_my_moda_config::block::additional_directories(&cwd);
     }
-    if settings.enabled {
+    if settings.enabled && availability::get().bwrap().is_some() {
         bwrap::fix_paths(settings);
+    } else {
+        oh_my_moda_config::block::close_directories(Default::default());
     }
 }
 

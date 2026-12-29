@@ -4,13 +4,14 @@ use super::availability::{Availability, DISABLE_USERNS, NAMESPACES};
 use super::mount_check::{self, Expected as ExpectedMount};
 use super::mounts::Mounts;
 use super::owner;
-use super::policy::{Context, Policy};
+use super::policy::{close, Context, Policy};
 use super::registry::{self, Registry};
 use super::restore::Restored;
 use super::session::Session;
 use crate::tool::bash::Finished;
 use anyhow::Context as _;
 use oh_my_moda_config::link_registry::{self, Expected};
+use oh_my_moda_config::permission::normalize_path;
 use oh_my_moda_config::permission::resolve::walk;
 use oh_my_moda_config::rm_guard;
 use super::credentials::{failure_note, Credentials};
@@ -85,7 +86,9 @@ fn announce(settings: &SandboxSettings, cred: &Credentials) {
 pub(super) fn fix_paths(settings: &SandboxSettings) {
     let Ok(cwd) = std::env::current_dir() else { return };
     let home = std::env::var_os("HOME").map(PathBuf::from);
-    let Ok(links) = Links::open() else { return };
+    // 讀不到登記時只判定哪些路徑不開放；沙箱命令會拒絕執行並說明原因。
+    let links = Links::open();
+    let none = Expected::default();
     let context = Context {
         cwd: &cwd,
         home: home.as_deref(),
@@ -94,12 +97,28 @@ pub(super) fn fix_paths(settings: &SandboxSettings) {
         other_settings: &[],
         shell: None, // 還不需要選用 shell
         session: &SESSION,
-        links: &links.expected,
+        links: links.as_ref().map_or(&none, |links| &links.expected),
         registry: None,
         loading: true,
     };
-    let cred = Credentials::for_command(settings, &cwd, home.as_deref());
-    let _ = Policy::new(&settings.filesystem, &context, &cred);
+    if links.is_ok() {
+        let cred = Credentials::for_command(settings, &cwd, home.as_deref());
+        let _ = Policy::new(&settings.filesystem, &context, &cred);
+    } else {
+        let allowed = settings.filesystem.allow_write.iter().map(|text| text.trim()).filter(|text| !text.is_empty());
+        close(&allowed.map(|text| (text.to_string(), normalize_path(text, &cwd, home.as_deref()))).collect::<Vec<_>>(), &context);
+    }
+    oh_my_moda_config::block::close_directories(SESSION.closed_paths());
+}
+
+/// 印出不開放的可寫路徑，並讓 Write、Edit 採用同一個結果（D-237）。
+fn announce_closed() {
+    oh_my_moda_config::block::close_directories(SESSION.closed_paths());
+    for text in SESSION.take_warnings() {
+        oh_my_moda_config::terminal_output::print(|| {
+            let _ = writeln!(std::io::stderr(), "ommd: warning: {text}");
+        });
+    }
 }
 
 pub(super) fn prepare(availability: &Availability, command: &str, settings: &SandboxSettings, mode: PermissionMode, judge: Option<super::judge::Judge>) -> anyhow::Result<(Command, SandboxRun)> {
@@ -137,7 +156,9 @@ pub(super) fn prepare(availability: &Availability, command: &str, settings: &San
     };
     let cred = Credentials::for_command(settings, &cwd, home.as_deref());
     announce(settings, &cred);
-    let mut mounts = build_mounts(&settings.filesystem, &context, &cred)?;
+    let mounts = build_mounts(&settings.filesystem, &context, &cred);
+    announce_closed();
+    let mut mounts = mounts?;
     let (info, info_writer) = std::io::pipe()?;
     let (gate_reader, gate) = std::io::pipe()?;
     let (info_fd, gate_fd) = (info_writer.as_raw_fd(), gate_reader.as_raw_fd());

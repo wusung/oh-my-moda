@@ -316,8 +316,8 @@ fn commands_cannot_widen_the_writable_paths() {
     std::fs::create_dir(env_ab.at("home/b")).unwrap();
     blocked(&env_ab, &[], "mv a z; ln -s \"$HOME\" a", "b/esc");
 
-    // 使用者自己建的連結：原本的目標一直可寫，換掉後不會跟過去。
-    let linked = allow(json!(["build"]));
+    // 使用者自己建的連結：只有另外列出的目標可寫（D-237），換掉後不會跟過去。
+    let linked = allow(json!(["build", "../ext"]));
     std::fs::create_dir(linked.at("ext")).unwrap();
     symlink("../ext", linked.at("work/build")).unwrap();
     let steps = ["touch build/first", "rm build && ln -s \"$HOME\" build", "touch \"$HOME/esc\"", "touch ../ext/last"];
@@ -330,8 +330,8 @@ fn commands_cannot_widen_the_writable_paths() {
     let settings = enabled();
     std::fs::create_dir(settings.at("ext")).unwrap();
     symlink("../ext", settings.at("work/extra")).unwrap();
-    let extra = settings.at("work/extra");
-    let settings = settings.setting("permissions", json!({"allow": ["Bash"], "additionalDirectories": [extra]}));
+    let extra = [settings.at("work/extra"), settings.at("ext")];
+    let settings = settings.setting("permissions", json!({"allow": ["Bash"], "additionalDirectories": extra}));
     blocked(&settings, &[], "touch extra/ok && rm extra && ln -s \"$HOME\" extra", "esc");
     assert!(settings.at("ext/ok").exists());
 
