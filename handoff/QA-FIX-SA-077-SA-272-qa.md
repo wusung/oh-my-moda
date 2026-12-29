@@ -26,3 +26,12 @@
 6. 若修正後仍 FAIL，貼原始畫面並通知 lead，不要改斷言讓它通過。
 
 ## Reply
+
+### lead 更正（2026-12-30，工作歸屬稽核）
+
+**有進展，不是停住。** AC-020-01 FAIL 是 lead 原指示的問題，不是產品缺陷：`-p` 是非互動模式，優先於已棄用的 `--interactive`，所以 `--interactive -p` 不會出現互動畫面。不用再查原始碼。
+
+1. `SA-077.sh` 第 42 行把 `--interactive -p "test"` 改成 `--interactive --trust-workspace`，並在註解寫明原因。其餘不變。lead 已在沙盒 `/home/ubuntu/Workspace/ommd-sandbox/lead-sa077.v8Nk` 以同樣改法連跑 2 次，AC-020-01、02 都 PASS。
+2. 接著做 Steps 3～5：兩個腳本各跑 3 次、反向確認後還原、只 commit 這兩個檔。
+3. SA-272 腳本的改法已看過，方向正確，直接實跑。
+4. 完成後在本單寫 `**Done：** <commit>`。REQ-020 AC-020-01 的條文由 lead 請 sa 修訂。
