@@ -19,3 +19,18 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-998-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** da0786203cd93721483f1e00cf45001982bed5db
+**Review：** PASS
+
+SA-030 第 1 部分（`--append-system-prompt-file`、重複旗標取最後一個、附加段順序）與 REQ-030 對應驗收條件一致；本 PR 不含第 2 部分（`--system-prompt`、`--system-prompt-file`、FR-030-07），不在本單審查範圍。
+- `args/system_prompt_files.rs` 在啟動時讀檔併入 `append_system_prompt`，相對路徑以啟動目錄為準；檔案不存在或讀不到時以結束碼 1 結束並輸出 `Error: Append system prompt file not found: <路徑>`，讀檔在第一個 API 請求與 session 建立前完成，失敗不發出任何請求（AC-030-09、NFR-030-01）。
+- 檔案內容在前、`--append-system-prompt` 文字在後，中間空一行，與參數順序無關；只有檔案時保留檔尾換行；檔與文字併用時先去掉檔尾換行（AC-030-05、AC-030-07）。
+- 同一附加旗標重複指定時採用最後一個，不報錯（AC-030-08）。
+- `-file` 旗標標記 `hide = true`，不出現在 `--help`；`--help` 仍列 `--system-prompt` 與 `--append-system-prompt`（與 AC-030-12 相容）。
+- `docs/usage.md` 已同步說明；`docs/notes/swe/SA-030.md` 為實作筆記；`d198_queue_edges` 僅改測試的穩定性修正，與產品程式碼無關。
+- 新增 `sa030_append_system_prompt` 整合測試，覆蓋檔案附加、兩種參數順序、重複旗標、空檔、缺檔（含 `.` 與不存在路徑）、互動模式。
+
+**備註：**
+- `args.rs:63`、`args.rs:66` 的 `overrides_with` 指向旗標自身，repo 中此前無此寫法，clap 4.5 的自我覆蓋行為未在此環境重現確認；新測試已驗證重複旗標取最後一個，且無法在此環境重現故障，故不列為 FAIL，建議合併前確認 clap 行為或移除該屬性。
+- swe 筆記所記 CI run 52582928335 中 d198 單一測試失敗為舊結果，與本次 diff 無關；本 PR 說明指出 sa030_ 與 d198_queue_edges 皆通過，最終以 CI 結果為準。
