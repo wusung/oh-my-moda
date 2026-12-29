@@ -3,6 +3,7 @@
 //! 背景工作階段的 worker 與 `respawn` 帶著原本的參數在 worktree 內啟動，因此改用紀錄的啟動目錄。
 //! 只接上目錄，不展開 `~`，也不解析連結。`--file` 是下載的目的地，仍存到會話的工作目錄。
 
+use super::system_prompt_files;
 use crate::commands::background::{trust, worktree};
 use crate::setup::load_config_file;
 use crate::Args;
@@ -21,7 +22,8 @@ pub(crate) fn apply(args: &mut Args) -> Option<String> {
     let startup_id = oh_my_moda_agent::tool::sandbox::register_startup_settings(); // D-226：鎖定專案設定檔的連結目標
     let here = std::env::current_dir().unwrap_or_default();
     let base = worktree::launch_dir().unwrap_or_else(|| here.clone());
-    let settings = check(args, &base).and_then(|()| settings_file(args, &base)).unwrap_or_else(|e| {
+    let checked = check(args, &base).and_then(|()| system_prompt_files::load(args, &base));
+    let settings = checked.and_then(|()| settings_file(args, &base)).unwrap_or_else(|e| {
         eprintln!("Error: {e}");
         std::process::exit(1);
     });
@@ -55,6 +57,7 @@ fn check(args: &Args, base: &Path) -> Result<(), String> {
     if let Some(value) = &args.settings {
         check_settings(value, base)?;
     }
+    system_prompt_files::check(args, base)?;
     // 其他情況由載入的程式回報；背景模式與 worktree 要在啟動行程、建立 worktree 之前知道。
     if !args.background && args.worktree.is_none() {
         return Ok(());
