@@ -119,7 +119,12 @@ fn question(text: &str, width: usize, max: usize) -> Vec<String> {
 }
 
 fn fit(text: &str, width: usize) -> String {
-    truncate_str(text, width.saturating_sub(1), "…").into_owned()
+    cut(text, width.saturating_sub(1))
+}
+
+/// 超過 `max` 才縮短；`truncate_str` 在剛好等寬時也會把最後一個字換成 `…`。
+fn cut(text: &str, max: usize) -> String {
+    if measure_text_width(text) <= max { text.to_string() } else { truncate_str(text, max, "…").into_owned() }
 }
 
 /// 換行、雙向控制與其他控制字元顯示為空白。
@@ -132,7 +137,7 @@ fn fit_end(before: &str, text: &str, width: usize) -> String {
     let width = width.saturating_sub(1);
     let needed = measure_text_width(text);
     let room = width.saturating_sub(measure_text_width(before)).max(needed.min(width / 2));
-    let before = truncate_str(before, width - room, "…");
+    let before = cut(before, width - room);
     if needed <= room {
         return format!("{before}{text}");
     }

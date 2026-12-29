@@ -90,6 +90,20 @@ fn typed_text_is_shown_in_the_option() {
     assert_eq!(rows(&editing(0, "", "x"), 120, 10)[1], " ❯ 1. Yes › ");
 }
 
+/// 剛好放得下時一字不少；少一欄才縮短。
+#[test]
+fn text_that_just_fits_is_not_shortened() {
+    let row = " ❯ 2. Yes, and don't ask again for: x *y";
+    let width = measure_text_width(row) + 1;
+    assert_eq!(rows(&editing(1, "", "x *y"), width, 10)[2], row);
+    assert!(rows(&editing(1, "", "x *y"), width - 1, 10)[2].contains('…'));
+    let label = "   2. No, and tell it why";
+    let v = view("Do you want to proceed?", &["Yes", "No, and tell it why"], Some(0));
+    let width = measure_text_width(label) + 1;
+    assert_eq!(rows(&v, width, 10).iter().filter(|r| *r == label).count(), 1);
+    assert!(!rows(&v, width - 1, 10).iter().any(|r| r == label));
+}
+
 /// 太長時看得到正在打的結尾，選項編號一定在。
 #[test]
 fn long_text_keeps_its_end() {
