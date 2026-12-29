@@ -5,7 +5,7 @@
 #![cfg(unix)]
 
 #[path = "d113_endpoint_trust/support.rs"]
-mod support;
+pub(crate) mod support;
 
 #[path = "d113_endpoint_trust/commands.rs"]
 mod commands;
