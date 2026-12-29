@@ -27,6 +27,7 @@ pub(crate) fn remove_denied_tools(agent: &mut Agent) {
 /// REQ-291：`--tools` 未列出 `Skill`、`--disable-slash-commands`（REQ-027）或 safe mode
 /// （REQ-051：不載入自訂內容）時，模型不得有 `Skill` 工具。
 pub(crate) fn apply_skill_flags(agent: &mut Agent, args: &Args) {
+    agent.skill_manager.discover = !args.disable_slash_commands && !args.safe_mode;
     let listed = args.tools.is_empty()
         || tool_tokens(&args.tools).iter().any(|t| t.eq_ignore_ascii_case("skill") || t.eq_ignore_ascii_case("default"));
     if !listed || args.disable_slash_commands || args.safe_mode {
