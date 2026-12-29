@@ -49,7 +49,7 @@ async fn plain_prompt_offers_the_host_rule() {
     let loop_ = loop_with(Settings::default());
     let (gate, saved) = offers(&loop_, url()).await;
     assert!(matches!(gate, ToolPermission::NeedsPrompt(..)), "{gate:?}");
-    assert_eq!(saved.map(|s| s.rule).as_deref(), Some("WebFetch(domain:x.com)"));
+    assert_eq!(saved.map(|s| s.rules), Some(vec!["WebFetch(domain:x.com)".to_string()]));
 }
 
 /// 直接呼叫 `offers_for`（不經閘門）：測試條件與閘門判定相同，斷言不依賴終端狀態。
@@ -57,7 +57,7 @@ fn offer_for_webfetch(loop_: &AgenticLoop) -> Option<String> {
     let hook = pre_tool_hook::HookGate::default();
     let ctx = GateCtx::new("webfetch", &url(), None, &hook);
     let settings = loop_.settings.clone();
-    loop_.offers_for(&ctx, &settings, PermissionMode::Manual, PermissionPrompts::User).save_rule.map(|s| s.rule)
+    loop_.offers_for(&ctx, &settings, PermissionMode::Manual, PermissionPrompts::User).save_rule.map(|s| s.rules.join(", "))
 }
 
 #[test]
@@ -83,7 +83,7 @@ async fn plan_mode_prompt_offers_the_rule_that_allows_it() {
     loop_.plan_mode.set(PermissionMode::Plan);
     let (gate, saved) = offers(&loop_, url()).await;
     assert!(matches!(gate, ToolPermission::NeedsPrompt(..)), "{gate:?}");
-    assert_eq!(saved.map(|s| s.rule).as_deref(), Some("WebFetch(domain:x.com)"));
+    assert_eq!(saved.map(|s| s.rules), Some(vec!["WebFetch(domain:x.com)".to_string()]));
 }
 
 #[tokio::test]
@@ -98,7 +98,7 @@ async fn sandbox_lock_offers_no_webfetch_rule() {
 
 #[test]
 fn offered_rule_must_match_the_shown_arguments() {
-    let offered = Offers { save_rule: Some(SaveRule { label: "l".into(), rule: "WebFetch(domain:x.com)".into() }), ..Offers::default() };
+    let offered = Offers { save_rule: Some(SaveRule { label: "l".into(), rules: vec!["WebFetch(domain:x.com)".into()] }), ..Offers::default() };
     assert!(consistent_with(offered.clone(), "webfetch", &json!({"url": "https://x.com/a"}), None).save_rule.is_some());
     assert!(consistent_with(offered, "webfetch", &json!({"url": "https://evil.example/"}), None).save_rule.is_none());
 }
