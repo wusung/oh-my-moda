@@ -27,12 +27,12 @@
 //!   see `hook/failure.rs` (SA-311). `Stop` and `Interrupt` ignore `onFailure`.
 //!
 //! # Stop
-//! The hook receives `{"hook_event_name":"Stop","session_id":"...","cwd":"..."}`.
-//! - exit 2, or stdout with `{"decision":"block","reason":"..."}` → block;
-//!   `reason` is fed back to the model as a user message (caller enforces the
-//!   retry cap).
-//! - any other non-zero exit → a warning is printed to stderr and the stop is allowed.
-//! - exit 0 without a block decision → allow.
+//! Every hook runs before the answers are merged, see `hook/stop.rs` (D-202):
+//! - `{"continue":false}` ends the turn, whatever the other hooks answer;
+//! - `{"decision":"block"}`, exit 2 or `additionalContext` continue the conversation
+//!   (the caller enforces the cap);
+//! - any other non-zero exit without a valid decision → a warning is printed to
+//!   stderr and the stop is allowed.
 //!
 //! # HTTP hooks
 //! `"type": "http"` hooks POST the same JSON and answer with the same JSON decisions, see `http.rs`.
@@ -51,12 +51,13 @@ mod missing_script;
 mod plugin;
 mod process_tree;
 mod spawn;
+mod stop;
 mod timeout;
 pub mod tool_input;
 
-use decision::parse_stdout_json;
 pub use decision::{HookSource, PreToolUseDecision};
 pub use plugin::PluginHooks;
+pub use stop::{StopInput, StopOutcome};
 pub(crate) use decision::{invalid_permission_decision, parse_pre_tool_use_deny};
 pub(crate) use failure::timeout_detail;
 pub(crate) use timeout::effective_timeout;
@@ -104,15 +105,6 @@ pub struct PreToolUseOutcome {
     /// The denial comes from a failed hook with `"onFailure": "block"`, so the reason
     /// is already a complete `PreToolUse:<Tool> hook error: ...` message.
     pub denied_by_failure: bool,
-}
-
-/// Decision returned by a `Stop` hook run.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum StopDecision {
-    /// No hook blocked the stop.
-    Allow,
-    /// A hook blocked the stop; the string is the reason to feed back to the model.
-    Block(String),
 }
 
 /// Hooks manager.
@@ -222,62 +214,6 @@ impl Hooks {
         PreToolUseOutcome { decision, source, updated_input, warnings, failures, denied_by_failure: by_failure }
     }
 
-    /// Run all `Stop` hooks. Matcher is not applied to Stop hooks.
-    pub async fn run_stop(
-        &self,
-        session_id: &str,
-        cwd: &str,
-        scratchpad_dir: Option<&std::path::Path>,
-    ) -> StopDecision {
-        let mut context = json!({
-            "hook_event_name": "Stop",
-            "session_id": session_id,
-            "cwd": cwd,
-        });
-        // REQ-197-06(a)：Stop 同樣帶 `scratchpad_dir`（OQ-6 已裁決：Stop 一併帶）。
-        if let Some(dir) = scratchpad_dir {
-            context["scratchpad_dir"] = json!(dir.to_string_lossy());
-        }
-        for matched in self.matching_hooks("Stop", "") {
-            match self.run_handler("Stop", &matched, &context, self.heartbeat_enabled).await {
-                HookOutcome::Success { stdout } => {
-                    if let Some(reason) = parse_stop_block(&stdout) {
-                        return StopDecision::Block(reason);
-                    }
-                }
-                HookOutcome::Exit2 { stdout, stderr } => {
-                    if missing_script::is_missing_script("Stop", matched.plugin.is_some(), &stdout, &stderr)
-                    {
-                        eprintln!(
-                            "warning: Stop hook failed ({}): {}; ignoring",
-                            format_hook_failure(Some(2), &stderr),
-                            non_empty(stderr.clone()).unwrap_or_else(|| "no stderr".to_string())
-                        );
-                        continue;
-                    }
-                    let reason = non_empty(stderr)
-                        .unwrap_or_else(|| "blocked by Stop hook (exit 2)".to_string());
-                    return StopDecision::Block(reason);
-                }
-                HookOutcome::Failed { code, stderr } | HookOutcome::Exited { code, stderr, .. } => {
-                    eprintln!(
-                        "warning: Stop hook failed ({}): {}; ignoring",
-                        format_hook_failure(code, &stderr),
-                        non_empty(stderr).unwrap_or_else(|| "no stderr".to_string())
-                    );
-                }
-                HookOutcome::TimedOut(limit) => {
-                    let detail = timeout_detail(limit);
-                    eprintln!(
-                        "warning: Stop hook failed ({}): {detail}; ignoring",
-                        format_hook_failure(None, &detail)
-                    );
-                }
-            }
-        }
-        StopDecision::Allow
-    }
-
     /// Run one hook with the executor for its type.
     pub(crate) async fn run_handler(
         &self,
@@ -378,21 +314,6 @@ pub(crate) fn format_hook_failure(code: Option<i32>, stderr: &str) -> String {
         Some(c) => format!("hook failed with exit code {c}: {detail}"),
         None => format!("hook failed: {detail}"),
     }
-}
-
-/// Top-level `{"decision":"block","reason":"..."}` → reason.
-fn parse_stop_block(stdout: &str) -> Option<String> {
-    let v = parse_stdout_json(stdout)?;
-    if v.get("decision").and_then(Value::as_str) != Some("block") {
-        return None;
-    }
-    let reason = v
-        .get("reason")
-        .and_then(Value::as_str)
-        .map(str::to_string)
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| "blocked by Stop hook".to_string());
-    Some(reason)
 }
 
 pub(crate) async fn run_hook_command(

@@ -209,8 +209,8 @@ async fn pre_tool_use_receives_context_json_on_stdin() {
 async fn stop_hook_blocks_on_exit_2() {
     let settings = settings_with_hooks("Stop", "*", "echo 'not done yet' >&2; exit 2");
     let hooks = Hooks::new(settings);
-    let decision = hooks.run_stop("sess", "/tmp", None).await;
-    assert_eq!(decision, StopDecision::Block("not done yet".to_string()));
+    let decision = hooks.run_stop(StopInput { session_id: "sess", cwd: "/tmp", ..Default::default() }).await;
+    assert_eq!(decision, StopOutcome { reasons: vec!["not done yet".to_string()], ..Default::default() });
 }
 
 #[tokio::test]
@@ -221,24 +221,24 @@ async fn stop_hook_blocks_on_stdout_decision_block() {
         r#"echo '{"decision":"block","reason":"keep going"}'"#,
     );
     let hooks = Hooks::new(settings);
-    let decision = hooks.run_stop("sess", "/tmp", None).await;
-    assert_eq!(decision, StopDecision::Block("keep going".to_string()));
+    let decision = hooks.run_stop(StopInput { session_id: "sess", cwd: "/tmp", ..Default::default() }).await;
+    assert_eq!(decision, StopOutcome { reasons: vec!["keep going".to_string()], ..Default::default() });
 }
 
 #[tokio::test]
 async fn stop_hook_allows_on_exit_0_without_decision() {
     let settings = settings_with_hooks("Stop", "*", "exit 0");
     let hooks = Hooks::new(settings);
-    let decision = hooks.run_stop("sess", "/tmp", None).await;
-    assert_eq!(decision, StopDecision::Allow);
+    let decision = hooks.run_stop(StopInput { session_id: "sess", cwd: "/tmp", ..Default::default() }).await;
+    assert_eq!(decision, StopOutcome::default());
 }
 
 #[tokio::test]
 async fn stop_hook_allows_with_warning_on_other_nonzero_exit() {
     let settings = settings_with_hooks("Stop", "*", "echo 'boom' >&2; exit 1");
     let hooks = Hooks::new(settings);
-    let decision = hooks.run_stop("sess", "/tmp", None).await;
-    assert_eq!(decision, StopDecision::Allow);
+    let decision = hooks.run_stop(StopInput { session_id: "sess", cwd: "/tmp", ..Default::default() }).await;
+    assert_eq!(decision, StopOutcome::default());
 }
 
 #[tokio::test]

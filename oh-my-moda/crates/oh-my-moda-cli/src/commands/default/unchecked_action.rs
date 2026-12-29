@@ -22,14 +22,20 @@ pub(super) async fn finish(output_format: &str, answer: &str, make_result: &dyn 
         }
         ("json" | "stream-json", None) => println!("{}", make_result(false, "success", answer)),
         (_, Some(action)) => {
-            println!("{}", for_stdout(answer));
+            print_text(answer);
             eprintln!("ommd: {}", action.message());
         }
-        (_, None) => println!("{}", for_stdout(answer)),
+        (_, None) => print_text(answer),
     }
     let _ = io::stdout().flush();
     // SA-191：等待 Starter::Main 的背景任務結束或到期，再離開（避免孤兒行程）。
     // 到期由 monitor_child 處理；等不到失敗路徑維持 exit(1)，由 atexit 兜底停止。
     tasks::wait_main_background_tasks().await;
     std::process::exit(if failure.is_some() { 1 } else { 0 });
+}
+
+/// 回答原樣輸出，結尾沒有換行時才補一個；沒有回答時不輸出（REQ-004 FR-004-15）。
+fn print_text(answer: &str) {
+    let end = if answer.is_empty() || answer.ends_with('\n') { "" } else { "\n" };
+    print!("{}{end}", for_stdout(answer));
 }

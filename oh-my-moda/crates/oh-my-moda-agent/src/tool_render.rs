@@ -115,6 +115,12 @@ pub(crate) fn render_assistant_text(text: &str) {
     marker::other_block();
 }
 
+/// Stop hook 的訊息：移除終端控制字元後顯示，後面空一行。
+pub(crate) fn render_hook_note(text: &str) {
+    println!("{}\n", crate::terminal_text::for_stdout(text));
+    marker::other_block();
+}
+
 /// How the UI renders model text, prefix included (REQ-315: markdown). It must
 /// remove terminal control sequences itself (D-181).
 static ASSISTANT_RENDERER: OnceLock<fn(&str) -> String> = OnceLock::new();

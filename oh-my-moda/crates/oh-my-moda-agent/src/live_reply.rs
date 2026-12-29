@@ -87,6 +87,11 @@ pub fn take_shown(text: &str) -> bool {
     shown().take_if(|shown| shown == text).is_some()
 }
 
+/// `text` 已由其他地方印出，呼叫端不要再印。
+pub(crate) fn mark_shown(text: &str) {
+    *shown() = Some(text.to_string());
+}
+
 /// `text` 已即時顯示時，改記為 `full` 已顯示並回傳 `true`；呼叫端負責印出多出的部分。
 pub(crate) fn extend_shown(text: &str, full: &str) -> bool {
     let mut shown = shown();

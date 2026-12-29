@@ -1,6 +1,6 @@
 //! D-209：`args` 寫法的執行。設定一律由 JSON 載入，連同解析一起驗證。
 use super::substitute;
-use crate::{Hooks, InterruptDecision, InterruptSource, PreToolUseDecision, PreToolUseOutcome, StopDecision};
+use crate::{Hooks, InterruptDecision, InterruptSource, PreToolUseDecision, PreToolUseOutcome, StopInput, StopOutcome};
 use oh_my_moda_config::settings::{HookCommand, Settings};
 use serde_json::{Value, json};
 use std::ffi::OsString;
@@ -117,7 +117,7 @@ async fn timeout_kills_the_process_tree() {
 #[tokio::test]
 async fn stop_and_interrupt_use_args() {
     let stop = hooks_from("Stop", direct(r#"echo "$1" >&2; exit 2"#, &["keep going"]));
-    assert_eq!(stop.run_stop("s", "/tmp", None).await, StopDecision::Block("keep going".to_string()));
+    assert_eq!(stop.run_stop(StopInput { session_id: "s", cwd: "/tmp", ..Default::default() }).await, StopOutcome { reasons: vec!["keep going".to_string()], ..Default::default() });
 
     let dir = tempfile::tempdir().unwrap();
     let mark = dir.path().join("a b");

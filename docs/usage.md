@@ -2971,7 +2971,7 @@ ommd --autocompact 0
 
 **已知限制（SA-347 批次 2a）**
 
-- 回合中途的背景任務停止通知與 Stop hook 的 `reason` 沒有寫入會話紀錄，壓縮後不會出現在之後的請求中。
+- 回合中途的背景任務停止通知沒有寫入會話紀錄，壓縮後不會出現在之後的請求中。
 - v0.12.0 起主請求送出全部歷史，不再截斷到 32,000 token。要自訂上限，設 `OMMD_HISTORY_BUDGET=<token 數>`：超過時省略較舊的訊息，並在 stderr 說明。沒有設定、`0` 或無效的值都是不限制；無效的值另印警告。
 - 回合開始的估算不含 `@路徑` 附件。
 
@@ -3014,7 +3014,7 @@ ommd autocompact auto
 
 ### ommd hooks 指令與 Interrupt hook 事件（對應 SA-118 / REQ-109）
 
-> 已知限制：`PreToolUse` 與 `Stop` hook 輸出的 `additionalContext` 不會送給模型；`Stop` hook 同時輸出 `"decision": "block"` 與 `"continue": false` 時，對話仍會繼續（D-202）。
+> 已知限制：`PreToolUse` hook 輸出的 `additionalContext` 不會送給模型（D-202）。`Stop` hook 的部分自 v0.12.0 起修正，見「Stop hook 的決策」。
 
 > 已知限制：v0.10.0 與更早的版本會忽略 hook 設定的 `args`，只執行 `command`，參數全部遺失，也沒有警告；靠參數決定行為的把關 hook 可能放行。使用這些版本時，請把參數直接寫在 `command` 內，例如 `"command": "./guard.sh --deny"`。v0.11.0 起修正，見「Hook 參數」（D-209）。
 
@@ -3263,6 +3263,31 @@ v0.11.0 起，PreToolUse hook 在權限判定**之前**執行，可以擋下、�
 
 （對應 D-196）
 
+### Stop hook 的決策（對應 D-202 / REQ-004 FR-004-11～13、15）
+
+v0.12.0 起與 Claude Code 相同。模型給出最終回答時執行全部 `Stop` hook，再合併結果：
+
+| hook 的輸出 | 結果 |
+|---|---|
+| `{"continue": false, "stopReason": "…"}` | 結束回合，優先於其他 hook 的任何結果 |
+| `{"decision": "block", "reason": "…"}`，或 exit 2（stderr 為理由） | 繼續對話，理由送給模型 |
+| `{"hookSpecificOutput": {"hookEventName": "Stop", "additionalContext": "…"}}` | 繼續對話，內容送給模型 |
+| 其他 | 結束回合 |
+
+- 整個 stdout 必須是一個 JSON 物件，前後只能有空白；欄位型別錯誤時整份輸出無效，並在 stderr 警告。結束碼不是 0 或 2 時，合法的 JSON 照樣採用。
+- **`block` 前後夾雜其他文字時不再採用**，每個 hook 每個會話警告一次。hook 有其他輸出時，請改寫到 stderr，或改用 exit 2。
+- hook 的輸入有 `stop_hook_active`（本回合已因 Stop hook 繼續過）與 `last_assistant_message`（模型剛才的回答）。每次都要求繼續的 hook，請在 `stop_hook_active` 為 `true` 時放行。
+- 最多連續繼續 8 次（之前是 2 次），模型呼叫工具後重新計數。以環境變數 `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`（或 `OMMD_STOP_HOOK_BLOCK_CAP`）調整。
+- `additionalContext` 超過 10,000 字元時，完整內容存入會話目錄，送給模型的是檔案路徑與開頭 2,000 字元。
+- 理由與內容都寫入會話紀錄，恢復會話時照樣送出。
+
+**`-p` 的輸出有變更：**
+
+- 因 `block` 或 exit 2 而繼續時，只輸出之後的回答。
+- 只因 `additionalContext` 而繼續時，各次回答直接相接，中間沒有分隔。
+- `continue: false` 搭配 `block` 或 exit 2 時不輸出回答（JSON 的 `result` 為空字串），結束碼 0，並在 stderr 說明。
+- 回答結尾已有換行時，不再多補一個。
+
 ### Hook 逾時（`timeout` 欄位，對應 D-112 / REQ-004 FR-004-06）
 
 每個 hook 可設選用欄位 `timeout`（秒），優先於預設值：
@@ -3364,7 +3389,7 @@ v0.11.0 起，hook 可以把事件以 HTTP POST 送到指定網址，由服務�
 | 回應 | 結果 |
 |---|---|
 | 2xx，沒有內容 | 成功，沒有決策 |
-| 2xx，JSON 物件 | 依決策欄位處理：PreToolUse 見「PreToolUse hook 的決策」；Stop 用 `decision: "block"` 與 `reason` 讓模型繼續 |
+| 2xx，JSON 物件 | 依決策欄位處理：PreToolUse 見「PreToolUse hook 的決策」；Stop 見「Stop hook 的決策」 |
 | 2xx，其他內容或不合格式的 JSON | hook 失敗 |
 | 其他狀態碼（含轉址，不會跟隨） | hook 失敗，不採用內容 |
 | 連線失敗、逾時、內容超過 1 MiB | hook 失敗 |
