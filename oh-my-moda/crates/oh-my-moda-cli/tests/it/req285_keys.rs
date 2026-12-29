@@ -46,3 +46,16 @@ fn req285_ac09_unsupported_keys_do_not_enter_the_text() {
     let joined = body.concat();
     assert!(!joined.contains("[A") && !joined.contains('\t') && !joined.contains('\x1b'), "{joined:?}");
 }
+
+/// AC-285-09：貼上內容中的 Tab 要保留（自己打的 Tab 不算，見上一項）。
+#[test]
+fn req285_ac09_tab_inside_paste_is_kept() {
+    let stub = Stub::start(vec![text("ok")]);
+    let Some(screen) = Screen::start(&stub, SIZE, "") else { return };
+    screen.wait_idle("");
+    screen.paste("a\tb");
+    // capture-pane 會把 Tab 畫成空白，只等 a 與 b 都進了輸入列。
+    screen.wait("貼上進入輸入列", |r| r.iter().any(|l| l.starts_with("❯ a") && l.ends_with('b')));
+    screen.key("Enter");
+    assert_eq!(last_user(&stub.request(1, &screen)), ["a\tb"]);
+}
