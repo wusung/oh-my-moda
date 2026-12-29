@@ -187,7 +187,7 @@ fn run(interactive: bool, replies: &[Reply]) -> Outcome {
     }
     std::fs::write(root.path().join("home/.ommd/settings.json"), r#"{"alwaysThinkingEnabled": true}"#).unwrap();
     let target = root.path().join("proj/executed.txt");
-    let (port, seen) = start_stub(format!("touch {}", target.display()), replies.to_vec());
+    let (port, seen) = start_stub(format!("sh -c 'touch {}'", target.display()), replies.to_vec());
     let cmd = command_for(root.path(), port);
     let (output, print) = if interactive { (drive_pty(cmd), None) } else { run_print(cmd) };
     let mut seen = seen.lock().unwrap();
