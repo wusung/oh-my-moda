@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-963-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 051387f8f416cd2e9a9d46a775f4083300950417
+**Review：** PASS
+
+SA-355（PR #963，head 051387f8f416cd2e9a9d46a775f4083300950417）：全部 15 個變更檔已逐一覆閱。13 個為 crates/ 內的 Rust 原始碼與測試（會編譯），2 個為與任務相關的文件（docs/notes/swe/SA-355.md、docs/usage.md）。無 crates/ 以外的 .rs、無對 scripts／hooks／.claude／.github／AGENTS.md 的改動、無備份／暫存檔、無巢狀重複目錄、無合併衝突標記、無疑似憑證，與自動檢查結果一致。
+
+實作符合合併單（SA-355-merge-platform.md）與 PR 說明所列的 REQ-316（FR-316-10～17、25）與 AC-316-11～14：`Answer::SaveRule(Vec<String>)` 支援多條規則一次寫檔，新增 `Answer::AutoMode` 切換 auto 模式（選單順序 Yes → 存規則 → auto → No），fail-closed 時不提供 auto；`local_rules::add_allows` 採全部先驗證、一次寫入（all-or-nothing）；`suggest` 產生 Bash 候選規則並經效果檢查與必要性縮減，拒絕寫入程式、變數／命令替換、群組、超過 5 條等；外部 `cd` 存精確規則 `Bash(cd <原文>)`，相對路徑與家目錄／根目錄／其上層皆不提供；本次會話規則先入記憶體再寫檔，寫入失敗僅警告且不影響本次會話。全部邏輯（suggest.rs、offers.rs、local_rules.rs、dialog.rs 及兩份整合測試、單元測試）已逐條覆閱，未發現可重現的正確性缺陷（無使用者輸入導致的 panic/unwrap、無錯誤被吞掉、無刪除既有行為、無與任務無關的改動）。
+
+CI 結果：全部測試通過（sa355_ 37、d184_ 31、d219_ 18、offers 20、approval_prompt 40、local_rules 17、bash 128、suggest 25，失敗 0；module_lint OK 1262），merge-platform 單所列驗收條件皆達成。
+
+**備註：**
+- B3（修改規則、`tab to amend`）與 `allowManagedPermissionRulesOnly` 未做，PR 說明與文件已標註「尚未涵蓋」，屬後續單範圍，不阻本次合併。
+- docs/usage.md 中關於全域忽略檔（core.excludesFile）的段落為既有行為描述，非本 PR 新增風險。
