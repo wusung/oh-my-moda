@@ -172,10 +172,12 @@ impl AgenticLoop {
     ) -> Result<Option<String>, anyhow::Error> {
         let ToolCall { name: tool_name, args: tool_args, .. } = tool_call;
         let description = format!("{}: {msg}", crate::classifier::tool_description(tool_name, tool_args));
-        if self.ask_after_classifier_failure(tool_call, arguments, msg, &description).await? {
+        let (approved, said) = self.ask_after_classifier_failure(tool_call, arguments, msg, &description).await?;
+        if approved {
             return Ok(None);
         }
         let denied_msg = format!("Permission denied (deny) for tool {tool_name}: {}", auto_gate::classifier_unavailable_msg(&description));
+        let denied_msg = super::prompt_answer::with_said(denied_msg, said);
         guard.record(tool_name, tool_args, &denied_msg);
         if render_tool_events {
             crate::tool_render::render_refusal(&denied_msg, true);

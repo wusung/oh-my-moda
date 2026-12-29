@@ -15,7 +15,7 @@ use crate::d214_support;
 
 const SIZE: (u16, u16) = (100, 30);
 const PROCEED: &str = " Do you want to proceed?";
-const MENU: [&str; 4] = [PROCEED, " ❯ 1. Yes", "   2. No", " esc to cancel"];
+const MENU: [&str; 4] = [PROCEED, " ❯ 1. Yes", "   2. No", " tab to amend · esc to cancel"];
 const DRAFTING: &str = " Send or clear your message to answer";
 
 fn touch(marker: &str) -> Value {
@@ -153,7 +153,7 @@ fn pastes_and_drafts_never_answer() {
         still_asking(&term, &sb, &stub, typed);
         term.send("\x7f");
         term.send("\x7f");
-        wait_row(&term, " esc to cancel");
+        wait_row(&term, " tab to amend · esc to cancel");
         std::thread::sleep(Duration::from_millis(600));
         term.send("1");
         stub.request(2);

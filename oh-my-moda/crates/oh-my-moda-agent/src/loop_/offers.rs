@@ -4,7 +4,7 @@
 //! 效果檢查：把規則加進設定後，以同一份同步判定（[`AgenticLoop::gate_sync`]）重跑，結果必須是放行才提供；
 //! 所以 ask、deny、受保護路徑、fail-closed、plan 模式等都自動排除（FR-316-11）。
 
-use super::prompt_answer::PromptAnswer;
+use super::prompt_answer::{PromptAnswer, with_said};
 use super::tool_permission::{GateCtx, SyncOutcome, ToolPermission};
 use super::{file_gate, rule_decision, AgenticLoop};
 use crate::approval_prompt::dialog::{Answer, Offers, SaveRule};
@@ -150,7 +150,8 @@ impl AgenticLoop {
     }
 
     /// 把選定的意義換成回答：accept edits 切換本次會話的模式；讀取目錄加入會話規則；兩者都不寫檔。
-    pub(super) fn apply_answer(&self, answer: Answer, denied: &dyn Fn() -> PromptAnswer) -> PromptAnswer {
+    /// `No` 帶附加說明時，將說明接在拒絕訊息之後（`\nThe user said: <文字>`），不中斷回合（SA-355 commit 2）。
+    pub(super) fn apply_answer(&self, answer: Answer, text: Option<String>, denied: &dyn Fn() -> PromptAnswer) -> PromptAnswer {
         match answer {
             Answer::Yes => PromptAnswer::Allow(None),
             Answer::SaveRule(rules) => {
@@ -169,7 +170,16 @@ impl AgenticLoop {
                 self.session_rules.add(&read_dir_rule(&dir));
                 PromptAnswer::Allow(None)
             }
-            Answer::No => denied(),
+            Answer::No => {
+                if let Some(t) = &text {
+                    match denied() {
+                        PromptAnswer::Deny(msg) => PromptAnswer::Deny(with_said(msg, Some(t.clone()))),
+                        other => other,
+                    }
+                } else {
+                    denied()
+                }
+            }
         }
     }
 

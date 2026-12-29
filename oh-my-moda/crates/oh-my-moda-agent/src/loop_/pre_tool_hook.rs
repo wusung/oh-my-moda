@@ -147,10 +147,12 @@ impl AgenticLoop {
         }
         let label = format!("Hook PreToolUse:{} requires confirmation for this command: ", claude_tool_name(&call.name));
         let reason = format!("{} {}", ask.source, ask.reason);
-        if self.ask_in_terminal(&label, call, arguments, &reason).await? {
+        let (approved, said) = self.ask_in_terminal(&label, call, arguments, &reason).await?;
+        if approved {
             return Ok(PromptAnswer::Allow(None));
         }
-        Ok(PromptAnswer::Deny(format!("Permission denied (deny) for tool {}: {}", call.name, ask.reason)))
+        let message = format!("Permission denied (deny) for tool {}: {}", call.name, ask.reason);
+        Ok(PromptAnswer::Deny(super::prompt_answer::with_said(message, said)))
     }
 }
 

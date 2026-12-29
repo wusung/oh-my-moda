@@ -148,9 +148,9 @@ fn read_dir_is_offered_outside_the_working_directory() {
 fn applying_the_offers_switches_mode_and_adds_a_session_read_rule() {
     let loop_ = loop_with_file_tools(Settings::default());
     let denied = || PromptAnswer::Deny("no".into());
-    assert!(matches!(loop_.apply_answer(Answer::AcceptEdits, &denied), PromptAnswer::Allow(None)));
+    assert!(matches!(loop_.apply_answer(Answer::AcceptEdits, None, &denied), PromptAnswer::Allow(None)));
     assert_eq!(loop_.plan_mode.get(), PermissionMode::AcceptEdits);
-    assert!(matches!(loop_.apply_answer(Answer::ReadDir(std::path::PathBuf::from("/etc")), &denied), PromptAnswer::Allow(None)));
+    assert!(matches!(loop_.apply_answer(Answer::ReadDir(std::path::PathBuf::from("/etc")), None, &denied), PromptAnswer::Allow(None)));
     let applied = loop_.session_rules.applied_to(&Settings::default()).expect("會話規則");
     assert!(applied.permissions.allow.iter().any(|r| r == "Read(//etc/**)"), "{:?}", applied.permissions.allow);
 }
@@ -193,7 +193,7 @@ fn read_dir_is_not_offered_under_deny_or_ask_or_for_subagents() {
 async fn applied_read_dir_allows_siblings_but_not_writes() {
     let loop_ = loop_with_file_tools(Settings::default());
     let denied = || PromptAnswer::Deny("no".into());
-    let _ = loop_.apply_answer(Answer::ReadDir(std::path::PathBuf::from("/etc")), &denied);
+    let _ = loop_.apply_answer(Answer::ReadDir(std::path::PathBuf::from("/etc")), None, &denied);
     let read = loop_.permission_gate("read", &json!({"path": "/etc/passwd"})).await;
     assert!(matches!(read, ToolPermission::Allow), "{read:?}");
 }
@@ -218,7 +218,7 @@ fn accept_edits_is_not_offered_outside_protected_or_under_ask_and_edit_is_offere
 async fn applied_read_dir_still_prompts_for_writes() {
     let loop_ = loop_with_file_tools(Settings::default());
     let denied = || PromptAnswer::Deny("no".into());
-    let _ = loop_.apply_answer(Answer::ReadDir(std::path::PathBuf::from("/etc")), &denied);
+    let _ = loop_.apply_answer(Answer::ReadDir(std::path::PathBuf::from("/etc")), None, &denied);
     let write = loop_.permission_gate("write", &json!({"path": "/etc/offers_probe.txt", "content": "x"})).await;
     assert!(!matches!(write, ToolPermission::Allow), "讀取目錄不得放寬寫入：{write:?}");
 }
@@ -250,7 +250,7 @@ async fn read_dir_does_not_follow_links_out_of_the_directory() {
     std::os::unix::fs::symlink("/etc/hosts", dir.path().join("link")).unwrap();
     let loop_ = loop_with_file_tools(Settings::default());
     let denied = || PromptAnswer::Deny("no".into());
-    let _ = loop_.apply_answer(Answer::ReadDir(dir.path().to_path_buf()), &denied);
+    let _ = loop_.apply_answer(Answer::ReadDir(dir.path().to_path_buf()), None, &denied);
     let plain = loop_.permission_gate("read", &json!({"path": inside.display().to_string()})).await;
     assert!(matches!(plain, ToolPermission::Allow), "對照組：同目錄檔案放行：{plain:?}");
     let linked = loop_.permission_gate("read", &json!({"path": dir.path().join("link").display().to_string()})).await;

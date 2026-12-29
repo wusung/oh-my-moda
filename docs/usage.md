@@ -5227,7 +5227,25 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 - 存檔位置：`.claude/settings.local.json`（worktree 使用主 checkout；不在 git 內使用工作目錄）。只改 `permissions.allow`，其他欄位保留；原檔不是有效 JSON 或型別不符時不覆寫。寫入失敗時規則仍在本次會話有效，並顯示未存檔的警告。
 - **會修改全域忽略檔：** 新建 `.claude/settings.local.json` 且 git 沒有忽略它時，會把 `**/.claude/settings.local.json` 加入使用者的全域忽略檔（`core.excludesFile`，未設定時為 `~/.config/git/ignore`），已有相同行時不重複加入。
 - 本次會話的規則只在記憶體中，重新啟動後消失；子代理與主會話共用同一份。
-- 尚未涵蓋：「修改規則」與「tab to amend」（B3）、`allowManagedPermissionRulesOnly`（程式中未實作）。
+- 尚未涵蓋：`allowManagedPermissionRulesOnly`（程式中未實作）。
+
+### 附加說明（v0.12.0 起）
+
+游標在 `Yes` 或 `No` 時按 `Tab`，可以輸入一段文字再按 `Enter` 送出：
+
+- `Yes`：執行這一次，文字在工具結果之後以使用者訊息送給模型。
+- `No`：不執行，文字連同拒絕結果送給模型，回合繼續。沒有輸入文字的 `No` 仍會中斷回合。
+- 文字照原樣送出，不會當成 `/` 或 `!` 指令執行。
+- 輸入中按 `↑`、`↓` 可以移到其他選項，已輸入的文字會保留；按 `Esc` 取消詢問並中斷回合。
+
+### 存檔前修改規則（v0.12.0 起）
+
+Bash 的 `Yes, and don't ask again for: …` 只有一條規則時，把游標移到該項後直接打字或退格，就能修改要存的規則。此時數字與字母都是規則文字，不會選取其他選項。
+
+- 按 `Enter` 存入修改後的規則，並執行這一次；規則不必符合目前的命令。**之後符合規則的命令不再詢問，請避免寫得太寬。**
+- 清空後按 `Enter`：只核准這一次，不存檔。
+- 規則無效時不存檔也不執行，選單上方顯示原因，修正後再送出。
+- 有多條規則時不能修改。
 
 ## 主會話代理：`--agent` 與設定 `agent`（SA-035，v0.12.0 起）
 
