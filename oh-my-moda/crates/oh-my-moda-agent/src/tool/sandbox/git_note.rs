@@ -14,8 +14,11 @@ const DENIED: [&str; 4] = ["Read-only file system", "Device or resource busy", "
 /// `.git` 之下、直接列出即受保護的項目。
 const PROTECTED: [&str; 5] = ["config", "config.worktree", "commondir", "gitdir", "hooks"];
 
-/// 目錄名稱（`worktrees/<名稱>`、`modules/<名稱>`）之後，遇到這些項目即是名稱的結束（子模組名稱可含 `/`）。
-const KNOWN: [&str; 5] = PROTECTED;
+/// 子模組名稱（可含 `/`）之後，遇到這些項目即是名稱的結束。獨立清單：`refs`、`objects` 等不得被當成受保護項目。
+const KNOWN: [&str; 16] = [
+    "config", "config.worktree", "commondir", "gitdir", "hooks", "HEAD", "index", "index.lock", "config.lock", "objects", "refs", "logs", "packed-refs", "info", "modules",
+    "worktrees",
+];
 
 /// 輸出的第一個符合的行回傳說明；沒有符合的行回傳 `None`。
 pub(super) fn note(text: &str) -> Option<String> {
@@ -26,11 +29,14 @@ fn line_note(line: &str) -> Option<String> {
     if !DENIED.iter().any(|m| line.contains(m)) {
         return None;
     }
-    let (git, inside) = line.split(|c: char| c.is_whitespace() || "'\"`:,;()".contains(c)).find_map(|token| git_position(Path::new(token)))?;
+    let (path, git, inside) = line.split(|c: char| c.is_whitespace() || "'\"`:,;()".contains(c)).find_map(|token| {
+        let (git, inside) = git_position(Path::new(token))?;
+        Some((token, git, inside))
+    })?;
     if is_protected(&inside) {
+        // 印出該行的完整路徑（例如 `.git/config`、`/w/.git/worktrees/x`）：工作目錄為根目錄時 `.git` 大部分可寫，只說 `.git` 不正確。
         Some(format!(
-            "`{}` 在沙箱內一律唯讀（git 會依其內容執行或載入程式），請在沙箱外執行此操作。allowWrite 不會開放這些位置，不要加入。",
-            git.display()
+            "`{path}` 在沙箱內一律唯讀（git 會依其內容執行或載入程式），請在沙箱外執行此操作。allowWrite 不會開放這些位置，不要加入。"
         ))
     } else {
         Some(format!(
@@ -69,8 +75,11 @@ fn is_protected(inside: &[String]) -> bool {
                 let next = if dir == "worktrees" {
                     i + 2 // worktree 名稱不含 `/`
                 } else {
-                    // 子模組名稱可含 `/`：到下一個已知項目為止；找不到時只取一層。
-                    (i + 2..inside.len()).find(|&k| KNOWN.contains(&inside[k].as_str())).unwrap_or(i + 2)
+                    // 子模組名稱可含 `/`：到下一個已知項目為止。之後沒有任何已知項目（例如 `modules/a/b`）即是模組目錄本身：受保護。
+                    match (i + 2..inside.len()).find(|&k| KNOWN.contains(&inside[k].as_str())) {
+                        Some(k) => k,
+                        None => return true,
+                    }
                 };
                 if next >= inside.len() {
                     return true;

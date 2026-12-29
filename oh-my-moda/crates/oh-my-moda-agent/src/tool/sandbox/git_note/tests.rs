@@ -1,15 +1,16 @@
 use super::*;
 
-/// 受保護的位置（git 的實際輸出）：說明指出在沙箱外執行，並明示 allowWrite 不開放。
+/// 受保護的位置（git 的實際輸出）：說明指出在沙箱外執行，並明示 allowWrite 不開放；說明含該行的完整路徑。
 #[test]
-fn protected_positions_say_run_outside() {
-    for text in [
-        "error: could not write config file .git/config: Device or resource busy",
-        "fatal: could not create directory of '/w/.git/worktrees/x': Read-only file system",
-        "error: could not write config file /w/.git/modules/a/b/config: Device or resource busy",
+fn protected_positions_say_run_outside_with_the_full_path() {
+    for (text, path) in [
+        ("error: could not write config file .git/config: Device or resource busy", ".git/config"),
+        ("fatal: could not create directory of '/w/.git/worktrees/x': Read-only file system", "/w/.git/worktrees/x"),
+        ("error: could not write config file /w/.git/modules/a/b/config: Device or resource busy", "/w/.git/modules/a/b/config"),
     ] {
         let note = note(text).unwrap_or_else(|| panic!("{text}"));
         assert!(note.contains("在沙箱外執行") && note.contains("allowWrite 不會開放"), "{note}");
+        assert!(note.contains(&format!("`{path}`")), "{note} 應含完整路徑 {path}");
     }
 }
 
@@ -33,13 +34,14 @@ fn whole_git_dir_read_only_names_the_git_path() {
 #[test]
 fn protected_names_are_bounded_by_the_known_items() {
     let inside = |s: &str| s.split('/').map(String::from).collect::<Vec<_>>();
-    assert!(is_protected(&inside("modules/a/b/config")));
-    assert!(is_protected(&inside("worktrees/wt")));
-    assert!(is_protected(&inside("modules/a/modules/b/hooks/post-checkout")));
-    assert!(is_protected(&inside("objects/info/alternates")));
-    assert!(!is_protected(&inside("worktrees/wt/index.lock")));
-    assert!(!is_protected(&inside("refs/heads/config")));
-    assert!(!is_protected(&inside("objects/ab/cdef")));
+    // 受保護。
+    for path in ["modules/a/b/config", "worktrees/wt", "modules/a/modules/b/hooks/post-checkout", "objects/info/alternates", "modules/a/b", "modules/a/b/hooks/x"] {
+        assert!(is_protected(&inside(path)), "{path}");
+    }
+    // 非受保護：名稱之後的 refs、objects、index.lock 等是模組內的一般檔案。
+    for path in ["worktrees/wt/index.lock", "refs/heads/config", "objects/ab/cdef", "modules/a/refs/heads/config", "modules/a/b/index.lock", "modules/a/b/objects/ab/cd"] {
+        assert!(!is_protected(&inside(path)), "{path}");
+    }
 }
 
 /// 拒絕訊息與 `.git` 路徑不在同一行：不加說明。`Permission denied` 不是唯讀掛載的訊息，也不加說明。

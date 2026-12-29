@@ -57,6 +57,16 @@ v0.11.0 起，`sandbox.enabled: true` 時，Linux 與 WSL2 上的 Bash 命令在
 - v0.12.0 起，沙箱內預設讀不到常見的憑證位置（SSH、AWS 等）。清單與重新開放的方法見主文件。
 - **`/tmp` 不能直接寫**，請改用 `$TMPDIR`。
 - 命令換掉與設定檔或可寫目錄有關的符號連結時，結束後會還原；執行期間，同時執行的其他程式仍可能看到被換掉的連結。
+- **Git 目錄（v0.12.0 起）**：沙箱內可以提交與操作分支，但不能改動會讓 git 執行其他程式的設定。
+  - 可用（工作目錄是 repo 或 worktree 的根目錄時）：`git add`、`commit`、`branch`、`checkout -b`、`tag`、`stash`、`gc`、`status`。
+  - 因此失敗：`git config`、`git remote add`、`git branch -m`、`git worktree add`，以及子模組內的 `git config`、首次 `git submodule update --init`。錯誤訊息會指出該位置，並說明要在沙箱外執行。
+  - 受保護的位置（沙箱內唯讀，`allowWrite` 不會開放）：`.git` 內的 `config`、`config.worktree`、`commondir`、`gitdir`、`hooks`、`worktrees/`、`modules/`，以及 `objects/info/alternates`；子模組工作目錄的 `.git` 檔。
+  - 從子目錄啟動時，`.git` 整個唯讀，`git commit` 失敗；錯誤訊息會指出 `.git` 路徑。請從 repo 或 worktree 的根目錄啟動，或以 `sandbox.filesystem.allowWrite` 加入該 `.git`。
+  - 以 `sandbox.filesystem.denyWrite` 列入 `.git`，整個 `.git` 唯讀，`git commit` 隨之失敗。
+  - **兩條擋不住的途徑**（沙箱外執行時仍會生效，因此不信任的內容請以 `denyWrite` 列入 `.git`）：
+    - 命令可以改寫 `rebase-merge/git-rebase-todo`，之後在沙箱外執行 `git rebase --continue` 會執行其中的命令。
+    - 命令可以建立新的巢狀 repo 並加入索引，之後在沙箱外執行 `git status` 會執行該 repo 設定的程式。
+  - **效能**：沙箱會在每個命令執行前確認巢狀 repo 的保護位置。巢狀 repo 愈多，每個命令愈慢（約 20 個多約 25 ms，約 200 個多約 0.7 秒）。第一個命令會掃描整個工作目錄，目錄很大時可能要數十秒；建議在專案目錄啟動，不要在 home 或 `~/Workspace` 這類大目錄啟動。
 
 完整說明見 [主文件的 `ommd sandbox` 一節](../../docs/usage.md)。
 
