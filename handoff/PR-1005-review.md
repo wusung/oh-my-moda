@@ -19,3 +19,18 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1005-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 2978f5b8bf9d886737c7bab3b8b6f3c564d550c1
+**Review：** PASS
+
+SA-395（PR #1005，head 2978f5b8bf9d886737c7bab3b8b6f3c564d550c1）實現 FR-395-01：同一遠端控制連線的多則訊息屬於同一段對話。逐項核對結果：
+- remote_control.rs：每條連線建立僅存在記憶體的 `HistoryRecorder`；非斜線訊息前呼叫 `inject_history()` 將該連線既有對話注入模型請求；`/clear`、`/new`、`/reset` 後換新紀錄器；斜線指令本身不動模型與對話。長度預算與自動壓縮與本機互動模式相同（history_injection.rs），符合 PR 說明與 REQ-395 FR-395-01。
+- history_injection.rs：`inject_history` 由 `pub(super)` 改 `pub`，供 oh-my-moda-cli 跨 crate 呼叫，無邏輯變動。
+- remote_control/slash.rs：新增 `starts_new_conversation()` 判斷 `/clear`、`/new`、`/reset`。
+- sa395_remote_conversation.rs：覆蓋 AC-395-01（同連線第二則請求含第一則對話；換新連線不含第一連線內容）、失敗訊息後對話仍在、`/clear` `/new` `/reset` 重新開始、遠端對話僅在記憶體且不讀主機檔案（D-281）。sa047 的 `Fixture`/`Interactive`/`ommd`/`FAIL`/`WAIT` 改 pub(crate) 供複用；stub 對失敗訊息的處理維持既有行為，僅在後續訊息帶 `second-input` 時不再視為新的失敗，與「失敗的訊息會留在對話中」一致。
+- 檢查清單：無 crates/ 以外的 .rs、無巢狀重複目錄、無備份/暫存檔、無衝突標記、無對 scripts／hooks／.claude／.github／AGENTS.md 的改動、無憑證；docs/notes/swe/SA-395.md 與 docs/usage.md 為任務相關文件。
+
+**備註：**
+- 本批僅做 FR-395-01；FR-395-02 重連接回原對話（對話代號）等明確列為後續批次，不在本 PR 範圍內，不列為缺失。
+- PR 說明提到行為變更需列入 v0.12.0 changelog：repo 中無獨立 CHANGELOG 檔案（Glob 已確認），變更已寫入 docs/usage.md（v0.12.0 起 bullet），視為已覆蓋。
+- 本 review 僅以程式碼與測試邏輯逐讀判定，未執行 CI；若同一 head 的 CI 已顯示 sa395_/sa047_ 測試 PASS，則不得以「測試可能失敗」作為 FAIL 理由（本單未發現此類理由）。

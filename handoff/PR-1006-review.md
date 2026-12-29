@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1006-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 2ef0f969fe4675d2599cf06f48267eda443848b7
+**Review：** PASS
+
+**摘要：** SA-307（PR #1006）實作「權限模式的舊寫法照常生效並印一行警告；無效 CLI 值以 exit 1 結束」。已讀完 checks.md、files.txt、PR.diff（全檔）與合併單，並以 Grep 定位並讀 REQ-289（FR-289-01／04、OQ-1／OQ-2）與 AC-289-08（PM 裁決 2026-12-20）。逐條核對：CLI 舊拼寫（Manual／ACCEPTEDITS／accept）照常生效、stderr 單一 deprecation 並附正式寫法；`accept` 等同 `acceptEdits`；`manual` 等同 `default`；無效值（bogus／""／accept-edits）exit 1，訊息與 Claude Code 相同並列出允許值；設定檔 `permissions.mode` 舊鍵與 PascalCase 值每檔單一警告並生效，兩鍵並存以 `defaultMode` 為準，`settings_deprecation` 均在 `normalize_default_mode` 之前呼叫（read_managed 與 merge_candidates 均符合）；無巢狀重複目錄、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無資源／策略路徑、無憑證；新增 config/cli sa307 測試並接入兩主測試檔 main.rs。未發現可重現缺陷、未達成驗收條件、安全或資料遺失問題，或會讓流程腳本讀錯的文件內容，判 PASS。
+
+**備註：**
+- AC-289-01 寫「X ∈ {Manual, acceptedits, bogus} 時，exit 1，stderr 列出允許值」，已被較後的 AC-289-08 與 PM 裁決覆蓋：大小寫不符但可對應的值照常生效並印 deprecation；本 PR 依 AC-289-08 實作，建議下次 REQ-289 修訂時統一 AC-289-01 措辭，非本 PR 缺陷。
+- docs/usage.md 計畫模式段只提 `permissions.defaultMode`，不再提舊鍵 `permissions.mode`；舊鍵仍生效並警告的說明在 v0.12.0 區段，兩者不矛盾，併同調整可減少讀者困惑（文件層級小錯）。
+- 合併單標註行為變更需列入 v0.12.0 changelog，但 repo 中未見 CHANGELOG.md；行為變更已於 docs/usage.md 記錄，無檔案可補（備註，不阻塞）。
+- `PermissionMode::Accept` 變為解析後不可到達的變體，但 file_gate／rule_decision／permission／protected／dialogue／render 的 match arms 仍將 Accept 與 AcceptEdits 同等對應，無行為退化。
+- 新增 `sa307_permission_mode_values.rs` 覆蓋 `--permission-mode bogus --version` 組合，其行為依賴 clap 值解析先於 --version 處理；建議 CI 執行合併單「測試」段列出的 config sa307_/d058_ 與 cli sa307_/d058_。
