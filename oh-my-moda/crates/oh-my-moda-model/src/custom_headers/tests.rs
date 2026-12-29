@@ -29,9 +29,9 @@ fn lines_are_split_at_the_first_colon_and_the_last_value_wins() {
 #[test]
 fn invalid_content_is_reported_without_the_name_or_value() {
     let message = |lines: &[&str]| parsed(lines).unwrap_err().to_string();
-    let value = message(&["X-One: 1", "X-Two: ab“c"]);
+    let value = message(&["X-One: 1", "X-Two: zq“c"]);
     assert!(value.contains("OMMD_CUSTOM_HEADERS: the value of header 2 of 2 ") && value.contains("position 3"), "{value}");
-    assert!(!value.contains("X-Two") && !value.contains("x-two") && !value.contains("ab"), "{value}");
+    assert!(!value.contains("X-Two") && !value.contains("x-two") && !value.contains("zq"), "{value}");
     let name = message(&["X Bad: 1"]);
     assert!(name.contains("the name of header 1 of 1 ") && name.contains("position 2"), "{name}");
     assert!(message(&[": 1"]).contains("the name of header 1 of 1 is empty"));
