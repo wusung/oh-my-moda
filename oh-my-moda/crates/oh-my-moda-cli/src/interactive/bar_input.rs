@@ -76,6 +76,10 @@ pub(super) fn read(recap: &mut AutoRecap, session: Option<Uuid>, reviews: &Backg
         auto_recap::set_focus_reporting(false);
     }
     drop(keys);
+    // `KeyMode` 進入時回顯已由 `quiet_idle` 關閉，離開時會還原成關閉；終端縮小而改為逐行輸入時要重新開啟。
+    if !bottom_bar::active() {
+        bottom_bar::command_echo();
+    }
     match out {
         Read::Unused if !usage_view::watching() => wait_for_space(), // 等待輸入中終端縮到放不下
         out => out,

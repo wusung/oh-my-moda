@@ -72,7 +72,10 @@ fn case(big_then_small: bool, end: End) {
     screen.key("Enter");
     stub.release(1);
     assert_eq!(super::d198_support::last_user(&stub.request(1, &screen)), ["go"]);
-    screen.wait("回合結束", |r| r.iter().any(|l| l == "● ok"));
+    // panic 緊接在回合結束之後，訊息會把 `● ok` 推出 9 列的畫面：改為離開後查捲動歷史。
+    if !matches!(end, End::Panic) {
+        screen.wait("回合結束", |r| r.iter().any(|l| l == "● ok"));
+    }
     match end {
         End::Exit => {
             screen.typed("/exit");
@@ -91,6 +94,8 @@ fn case(big_then_small: bool, end: End) {
     }
     screen.wait("回到 shell", |r| r.iter().any(|l| l == "EXITED"));
     let ctx = format!("{end:?} big_then_small={big_then_small}");
+    let history = screen.history();
+    assert!(history.iter().any(|l| l == "● ok"), "結束前應完成一個回合：{ctx}\n{}", history.join("\n"));
 
     let bytes = std::fs::read(&out).unwrap_or_default();
     let last_off = rfind(&bytes, DISABLE_PASTE);
