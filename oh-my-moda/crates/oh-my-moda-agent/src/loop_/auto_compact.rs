@@ -22,10 +22,15 @@ impl AutoCompactTurn {
     pub(crate) fn main_request_sent(&mut self) {
         self.thrash.main_request_sent();
     }
+
+    /// 超限重送前檢查是否反覆壓縮。
+    pub(super) fn thrashing(&mut self) -> bool {
+        self.thrash.on_threshold() == Verdict::Thrashing
+    }
 }
 
 /// 自動壓縮是否開啟：`DISABLE_AUTO_COMPACT`、`DISABLE_COMPACT`（兩者都關，FR-310-10）與頂層 `autoCompactEnabled: false` 都會關閉。
-fn enabled() -> bool {
+pub(super) fn enabled() -> bool {
     let env_off = ["DISABLE_AUTO_COMPACT", "DISABLE_COMPACT"].iter().any(|name| {
         oh_my_moda_config::env::lookup_env(name).is_some_and(|v| crate::unchecked_action::is_truthy(Some(&v)))
     });
