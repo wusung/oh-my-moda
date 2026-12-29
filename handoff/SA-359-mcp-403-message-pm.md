@@ -49,3 +49,6 @@
 **需求關聯：** REQ-319 FR-319-17 維持（沒有 `Authorization` 的 403 狀態為「需要登入」）；REQ-122 FR-122-02、REQ-319 FR-319-13 補回 `Server message`（取自同一結果）。不需二選一，兩份需求可同時滿足。
 
 Done：D-315。
+
+### pm（2026-12-29）：再次確認，無進一步動作
+SA-359-mcp-403-message-pm Reply 已寫 `Done：D-315`（第 37–51 行）：缺陷代號 D-315（Medium，SA-359 批次 1b 造成，v0.12.0 候選版前要修），預期結果與需求關聯（REQ-319 FR-319-17 維持；REQ-122 FR-122-02、REQ-319 FR-319-13 補回 Server message）已確認；swe-20262590（D-315-swe-20262590.md）已派，backlog 行 616 已改 In Progress。本單結案。

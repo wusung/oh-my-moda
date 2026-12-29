@@ -194,10 +194,11 @@ fn late_server_instructions_start_with_the_first_request_after_it_connects() {
     assert_eq!(section(&systems[1]), format!("{TITLE}\n\n{INTRO}\n\n## late\nUse Late."));
 }
 
-/// Wait (up to 30 s) until the `--debug-file` log shows that `name` connected.
+/// Wait (up to 30 s) until the `--debug-file` log shows that `name` has its instructions in the catalog.
 fn wait_until_connected(log: &Path, name: &str) {
     let start = Instant::now();
-    let needle = format!("{name:?} connected");
+    // `instructions:` 在存入 catalog 之後才寫（connect_one），看到它才表示系統提示已可包含該段。
+    let needle = format!("{name:?} instructions:");
     while !std::fs::read_to_string(log).unwrap_or_default().contains(&needle) {
         assert!(start.elapsed() < Duration::from_secs(30), "{needle} 未出現在除錯紀錄");
         std::thread::sleep(Duration::from_millis(20));

@@ -7,6 +7,7 @@ use oh_my_moda_config::model_pricing::ModelPricing;
 use std::sync::Arc;
 use serde_json::Value;
 
+mod compaction_usage;
 mod print_code_review;
 mod print_compact;
 mod print_debug;
@@ -209,8 +210,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         print_agent.system_prompt_append = args.append_system_prompt.clone(); // REQ-202 FR-202-06／AC-202-03：-p 同樣疊加
         // MCP allow-list already resolved once in async_main (D-052: no second resolve／notice).
         let strict_mcp_config = args.strict_mcp_config;
-        let mode = oh_my_moda_agent::tool::StartMode::Foreground { permission_tool: args.permission_prompt_tool.clone() }; // FR-319-18
-        crate::tools::register_mcp_tools(&mut print_agent, &*print_settings, &mcp_config, strict_mcp_config, args.restricted, mode).await;
+        crate::tools::register_mcp_tools(&mut print_agent, &*print_settings, &mcp_config, strict_mcp_config, args.restricted, crate::tools::print_start_mode(&args)).await;
         // 工具過濾（代理 tools/disallowedTools）須在 MCP 與外掛工具全部登記之後（A.2）。
         if let Some(ref sa) = sa {
             oh_my_moda_agent::subagent::session_agent::apply_to_agent(&mut print_agent, sa);
@@ -228,7 +228,10 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         let review_output = print_code_review::Output { format: output_format, session_id: &session_id_out, schema: schema.as_ref(), make_result: &make_result };
         print_code_review::handle(&prompt_text, args.disable_slash_commands, &print_agent, review_output).await; // D-138
         print_compact::handle(&prompt_text, args.disable_slash_commands, &print_agent, output_format, &session_id_out, &stats, &make_result).await; // REQ-310 FR-310-03
-        match oh_my_moda_cli::turn_interrupt::run_agent_turn(&print_agent, vec![prompt_text], true, oh_my_moda_cli::turn_interrupt::session_key(active_session), false).await {
+        let compaction_mark = compaction_usage::mark(&print_agent);
+        let turn_result = oh_my_moda_cli::turn_interrupt::run_agent_turn(&print_agent, vec![prompt_text], true, oh_my_moda_cli::turn_interrupt::session_key(active_session), false).await;
+        compaction_usage::add_since(&print_agent, compaction_mark, &stats); // REQ-310 裁決 13
+        match turn_result {
             Ok(answer) => {
                 oh_my_moda_cli::json_schema::validate_output(schema.as_ref(), &answer);
                 unchecked_action::finish(output_format, &answer, &make_result).await; // REQ-124（等 Main 背景任務後再 exit）

@@ -136,6 +136,8 @@ pub(crate) fn format_elapsed(secs: u64) -> String {
 
 /// Label of the spinner shown while waiting for the model.
 pub(crate) const THINKING_LABEL: &str = "Thinking";
+/// REQ-310 畫面：自動或手動壓縮進行中的 spinner 標籤（`Compacting conversation…`）。
+pub(crate) const COMPACTING_LABEL: &str = "Compacting conversation";
 
 /// The UI shows model progress elsewhere (SA-210: the fixed bottom bar's
 /// progress row), so the inline [`THINKING_LABEL`] spinner is not printed.

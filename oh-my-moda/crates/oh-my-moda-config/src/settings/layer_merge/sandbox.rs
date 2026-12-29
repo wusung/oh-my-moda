@@ -33,6 +33,10 @@ pub(super) fn overlay(base: &mut SandboxSettings, managed: &SandboxSettings, key
     union_into(&mut base.filesystem.deny_write, &managed.filesystem.deny_write);
     union_into(&mut base.filesystem.deny_read, &managed.filesystem.deny_read);
     union_into(&mut base.network.allowed_domains, &managed.network.allowed_domains);
+    union_into(&mut base.network.denied_domains, &managed.network.denied_domains);
+    if keys.has("sandbox.network.allowAllUnixSockets") {
+        base.network.allow_all_unix_sockets = managed.network.allow_all_unix_sockets;
+    }
     union_into(&mut base.certificate_masking.paths, &managed.certificate_masking.paths);
     union_into(&mut base.filesystem.allow_read, &managed.filesystem.allow_read);
     // SA-340：managed 的信任清單與 preset（managed 寫了才覆寫，與 base 的 preset 同步）。
@@ -68,6 +72,7 @@ pub(super) fn managed_trusted(sb: &SandboxSettings, keys: &LayerKeys) -> Sandbox
         allow_read: sb.filesystem.allow_read.clone(),
         allow_write: sb.filesystem.allow_write.clone(),
         preset: keys.has("sandbox.credentials.preset").then(|| sb.credentials.preset).flatten(),
+        ..SandboxTrusted::default() // SA-336 的允許清單旗標由 merge_candidates 的 allowlist_flags 決定
     }
 }
 
@@ -79,6 +84,49 @@ pub(super) fn strip_project_preset(obj: &mut Map<String, Value>, is_project: boo
     if let Some(Value::Object(sb)) = obj.get_mut("sandbox") {
         if let Some(Value::Object(cr)) = sb.get_mut("credentials") {
             cr.remove("preset");
+        }
+    }
+}
+
+/// 專案層在合併前的沙箱處理，順序固定：鎖定時移除放寬項目（FR-073-09，此時仍知道來源層）、
+/// 移除不得作用的允許清單（SA-336）、移除專案層的 `credentials.preset`（SA-340）。`obj` 須已 [`normalize_keys`]。
+pub(super) fn strip_project_sandbox(obj: &mut Map<String, Value>, is_project: bool, locked: bool, allowlist: (bool, bool)) {
+    if locked && is_project {
+        strip_locked_project(obj);
+    }
+    strip_policy_allowlist(obj, is_project, allowlist);
+    strip_project_preset(obj, is_project);
+}
+
+/// 允許清單的生效旗標（SA-336，FR-073-03）：`(strictAllowlist, allowManagedDomainsOnly)`。
+/// `strictAllowlist` 只採用 managed、使用者層與 `--settings`（任一為 true 即生效）；
+/// `allowManagedDomainsOnly` 只採用 managed。專案層的同名鍵不進入。`candidates` 為高→低。
+pub(super) fn allowlist_flags(managed: Option<&Settings>, candidates: &[(String, PathBuf)]) -> (bool, bool) {
+    let managed_only = managed.is_some_and(|m| m.sandbox.network.allow_managed_domains_only);
+    let mut strict = managed.is_some_and(|m| m.sandbox.network.strict_allow_list);
+    for (layer, path) in candidates {
+        if layer != "user" && layer != "custom" {
+            continue;
+        }
+        if let LayerFile::Object(obj) = read_layer_file(layer, path) {
+            let parsed = Settings::from_obj(normalize_keys(obj), path).settings;
+            strict |= parsed.sandbox.network.strict_allow_list;
+        }
+    }
+    (strict, managed_only)
+}
+
+/// 生效的允許清單旗標下，移除不得作用的 `network.allowedDomains`（SA-336，FR-073-03）。
+/// `allowManagedDomainsOnly` 生效時移除所有非 managed 層的項目；`strictAllowlist` 生效時只移除專案層的項目。
+/// managed 的項目由 [`overlay`] 合併，不經過這裡。`obj` 須已 [`normalize_keys`]。
+pub(super) fn strip_policy_allowlist(obj: &mut Map<String, Value>, is_project: bool, flags: (bool, bool)) {
+    let (strict, managed_only) = flags;
+    if !(managed_only || (strict && is_project)) {
+        return;
+    }
+    if let Some(Value::Object(sb)) = obj.get_mut("sandbox") {
+        if let Some(Value::Object(net)) = sb.get_mut("network") {
+            net.remove("allowedDomains");
         }
     }
 }

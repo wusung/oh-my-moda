@@ -82,6 +82,20 @@ impl ToolFilter {
     }
 }
 
+/// REQ-332 AC-332-07（B3）：`tools` 非空，且套用 `tools` 與 `disallowedTools` 之後沒有任何可用的工具。
+/// `usable` 判定名稱是否為可用的內建或 MCP 工具。`tools` 為空不在此判定（空清單＝全部工具，另案）。
+pub(crate) fn no_usable_tools(
+    tools: &[String],
+    disallowed: Option<&[String]>,
+    usable: impl Fn(&str) -> bool,
+) -> bool {
+    if tools.is_empty() {
+        return false;
+    }
+    let filter = ToolFilter::new(Some(tools), disallowed);
+    !replace_fs(tools).iter().any(|n| filter.allows(n) && usable(n))
+}
+
 impl Agent {
     /// 主會話目前是否允許此工具（內建或 MCP；供 CLI 的 `init_tool_names` 使用）。
     pub fn tool_allowed(&self, name: &str) -> bool {

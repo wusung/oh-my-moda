@@ -49,6 +49,11 @@ pub(crate) async fn register_mcp_tools(
     agent.attach_mcp(session, mode).await;
 }
 
+/// `-p` 的 MCP 等待方式（FR-319-18）：等待 `--permission-prompt-tool` 所在的伺服器。
+pub(crate) fn print_start_mode(args: &crate::Args) -> oh_my_moda_agent::tool::StartMode {
+    oh_my_moda_agent::tool::StartMode::Foreground { permission_tool: args.permission_prompt_tool.clone() }
+}
+
 /// stream-json `system/init` 的 `tools`：與送往模型的工具相同（SA-017 L6）。
 /// 內建工具排序後接 MCP 工具；`Agent` 顯示為 `Task`（REQ-016 OQ-4，只在這裡對應，工具名稱不變）。
 pub(crate) fn init_tool_names(agent: &Agent) -> Vec<String> {

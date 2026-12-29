@@ -65,3 +65,5 @@ REQ-310 批次 2a：自動壓縮改走 `/compact` 的模型摘要流程，回合
 - 其他批次（3～7）不在本 PR。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #959 6fe5bbe019d9adbe1628e8234fd109ae8c374c88（pr_merge.py）
