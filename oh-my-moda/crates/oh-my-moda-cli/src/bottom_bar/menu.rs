@@ -6,6 +6,7 @@ use super::{active, bar, layout, resize, term, BUSY};
 use crate::dialogue::paint;
 use crate::input_queue;
 use console::{measure_text_width, truncate_str};
+use oh_my_moda_config::terminal_chars::is_terminal_control;
 use oh_my_moda_ui::stdin_gate::menu::{Host, Input, Menu, Shown};
 use oh_my_moda_ui::theme::{Color, ColorDepth};
 use std::sync::atomic::Ordering;
@@ -121,9 +122,9 @@ fn fit(text: &str, width: usize) -> String {
     truncate_str(text, width.saturating_sub(1), "…").into_owned()
 }
 
-/// 換行與其他控制字元顯示為空白。
+/// 換行、雙向控制與其他控制字元顯示為空白。
 fn one_line(text: &str) -> String {
-    text.chars().map(|ch| if ch.is_control() { ' ' } else { ch }).collect()
+    text.chars().map(|ch| if ch.is_control() || is_terminal_control(ch) { ' ' } else { ch }).collect()
 }
 
 /// `before` 加上 `text`；放不下時 `text` 只留結尾，前面以 `…` 表示，且至少分到一半寬度。

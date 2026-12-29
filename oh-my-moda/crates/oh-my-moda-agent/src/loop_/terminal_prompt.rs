@@ -2,7 +2,7 @@
 
 use crate::approval_prompt::dialog::{Answer, Dialog, Offers};
 use crate::approval_prompt::{question, Request, Screen};
-use oh_my_moda_config::permission_rules;
+use oh_my_moda_config::permission_rules::bash::typed_rule;
 use oh_my_moda_ui::stdin_gate::{self, menu};
 use std::io::Write;
 
@@ -20,27 +20,14 @@ pub(super) async fn ask(label: &str, request: &Request<'_>, offers: &Offers) -> 
         let content = dialog.content(label, request, Screen { height, ..Screen::current() });
         let menu = dialog.menu.clone();
         let show = move || crate::loop_helpers::show_question(&content);
-        let check = |text: &str| {
-            let rule = format!("Bash({text})");
-            permission_rules::check_rule(&rule)
-        };
+        let check = |text: &str| typed_rule(text).map(drop);
         match tokio::task::spawn_blocking(move || menu::ask_menu(&menu, show, &check)).await? {
             Ok(Some(chosen)) => {
-                let item = chosen.item;
-                let text = chosen.text;
-                let answer = dialog.answer(item);
-                return Ok(match answer {
-                    Answer::No if text.is_none() => {
-                        refuse().await;
-                        (Answer::No, None)
-                    }
-                    Answer::SaveRule(rules) => match text {
-                        None if rules.len() == 1 => (Answer::Yes, None), // 單一規則清空：只核准這一次
-                        None => (Answer::SaveRule(rules), None), // 多條規則：存入原規則
-                        Some(rule_text) => (Answer::SaveRule(vec![format!("Bash({rule_text})")]), Some(rule_text)),
-                    },
-                    answer => (answer, text),
-                });
+                let (answer, text) = dialog.resolve(chosen);
+                if answer == Answer::No && text.is_none() {
+                    refuse().await;
+                }
+                return Ok((answer, text));
             }
             Ok(None) => {} // 放不下選單：重新以文字詢問，先前的按鍵不沿用
             Err(_) => {
