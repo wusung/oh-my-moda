@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-982-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 17c09f8e2e4898e0f8b7549637f85af872e040ff
+**Review：** PASS
+
+摘要：D-320 / PR #982 將互動模式頂層 `/<名稱>` 的解析改用 `Skill` 工具相同的 `SkillCatalog`（新增 `slash_commands/top_level_skill.rs`），並共用 `launch_content` 做參數展開；`.claude/skills` 腳本不執行、`skills.paths` 與外掛腳本維持原執行方式；`--disable-slash-commands`/safe mode 透過 `discover=false` 關閉目錄解析，`bare` 由 `agent.bare` 判斷；`user-invocable: false` 回拒絕訊息且不送模型；新增 6 項整合測試並註冊於 `tests/it/main.rs`；文件更新 `docs/usage.md` 並新增 `docs/notes/swe/D-320.md`。自動檢查均清：無 crates/ 外可疑 .rs、無巢狀重複目錄、無備份暫存檔、無衝突標記、無 scripts/hooks/.claude/.github/AGENTS.md 改動、無資源/策略路徑、無憑證。合併單列出的 CI（d320 6 項、d103 29 項、d102 7 項、d131 20 項、oh-my-moda-agent --lib skill 33 項、module_lint）已於 head 17c09f8e 顯示 PASS，故不以測試失敗為由。代碼層面確認：舊 `top_level_skill_prompt` 簽章與新模組同名方法一致，既有 d102 外掛技能測試仍可編譯；`SkillManager` 僅一處建構子且已補 `discover: true`；`load_skill_catalog`/`agent.bare`/`SkillOverride::Off` 等依賴符號皆存在。無可重現的正確性缺陷、無刪除既有行為、無與任務無關的改動。
+
+**備註：**
+- `top_level_skill_prompt` 本身不檢查 `user-invocable: false`，該攔截僅在互動路徑透過 `top_level_skill_refusal` 先行執行；目前唯一呼叫端為 `interactive.rs`，行為正確，但若未來被其他路徑直接呼叫需同步加攔截。
+- `--disable-slash-commands` 時 `skills.paths` 註冊技能仍可經 `/<名稱>` 執行，為合併單已說明的原本行為，非缺陷（`-p` 路徑屬 SA-318，不在此範圍）。
