@@ -178,7 +178,7 @@ fn custom_style_keep_coding_instructions_false_omits_builtin_swe_instructions() 
     });
     agent.output_styles.set_selected(Some("Custom".to_string()));
 
-    let parts = agent.system_prompt_parts(&Scratchpad::default(), None).unwrap();
+    let parts = agent.system_prompt_text(&Scratchpad::default(), None).unwrap();
     assert!(!parts.contains("You are ommd"), "keep-coding-instructions=false 時移除內建 SWE 指令");
     assert!(parts.contains("Output style (Custom):"), "自訂風格內容仍注入系統提示");
 
@@ -191,7 +191,7 @@ fn custom_style_keep_coding_instructions_false_omits_builtin_swe_instructions() 
         force_for_plugin: false,
         source: OutputStyleSource::Project,
     });
-    let parts = agent.system_prompt_parts(&Scratchpad::default(), None).unwrap();
+    let parts = agent.system_prompt_text(&Scratchpad::default(), None).unwrap();
     assert!(parts.contains("You are ommd"), "keep-coding-instructions=true 時保留內建 SWE 指令");
     assert!(parts.contains("Output style (Custom):"), "自訂風格內容仍注入系統提示");
 }
@@ -270,7 +270,7 @@ fn main_agent_system_prompt_without_subagent_suffix() {
         Arc::new(Settings::default()),
     );
     let parts = agent
-        .system_prompt_parts(&Scratchpad::default(), None)
+        .system_prompt_text(&Scratchpad::default(), None)
         .expect("主代理 system prompt 不得為空");
     assert!(
         !parts.contains("你是子代理"),
@@ -294,7 +294,7 @@ fn subagent_system_prompt_contains_subagent_suffix() {
     agent.is_subagent = true;
     agent.set_default_agent_type(Some("code-review".to_string()));
     let parts = agent
-        .system_prompt_parts(&Scratchpad::default(), None)
+        .system_prompt_text(&Scratchpad::default(), None)
         .expect("子代理 system prompt 不得為空");
     assert!(
         parts.contains("你是子代理"),
@@ -338,9 +338,9 @@ fn bare_clears_claude_md() {
     set_home(_home.path());
     let model = Arc::new(CapturingModel { prompts: Arc::new(std::sync::Mutex::new(Vec::new())) });
     let mut agent = Agent::new(model, Arc::new(Settings::default()));
-    agent.claude_md_content = Some("MARK-CLAUDEMD".to_string());
+    crate::agent::system_prompt_parts::write_claude_md(&agent.claude_md, Some("MARK-CLAUDEMD".to_string()));
     let agent = agent.with_bare(true);
-    assert!(agent.claude_md_content.is_none(), "裸模式應清空自動探索的 CLAUDE.md");
+    assert!(crate::agent::system_prompt_parts::read_claude_md(&agent.claude_md).is_none(), "裸模式應清空自動探索的 CLAUDE.md");
 }
 
 /// FR-021-10／AC-021-10：裸模式 Bash 拒絕 run_in_background。
@@ -361,10 +361,48 @@ fn bare_system_prompt_parts() {
     set_home(_home.path());
     let model = Arc::new(CapturingModel { prompts: Arc::new(std::sync::Mutex::new(Vec::new())) });
     let agent = Agent::new(model, Arc::new(Settings::default())).with_bare(true);
-    let parts = agent.system_prompt_parts(&Scratchpad::default(), None).unwrap();
+    let parts = agent.system_prompt_text(&Scratchpad::default(), None).unwrap();
     assert!(parts.contains("You are ommd, an AI assistant running in the terminal."));
     assert!(parts.contains("CWD:"));
     assert!(parts.contains("Date:"));
     assert!(!parts.contains("scratchpad"), "裸模式不注入 scratchpad 說明段");
     assert!(!parts.contains("Output style"), "裸模式不注入輸出風格");
+}
+
+/// REQ-310 裁決 12：指示檔位於分段中間；有與沒有指示檔時，其餘位元組相同。
+#[test]
+fn claude_md_sits_between_before_and_after_segments() {
+    let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _home = isolated_home();
+    set_home(_home.path());
+    let model = Arc::new(CapturingModel { prompts: Arc::new(std::sync::Mutex::new(Vec::new())) });
+    let agent = Agent::new(model, Arc::new(Settings::default()));
+    let without = agent.system_prompt_text(&Scratchpad::default(), None).unwrap();
+    crate::agent::system_prompt_parts::write_claude_md(&agent.claude_md, Some("MARK-SEG".to_string()));
+    let with = agent.system_prompt_text(&Scratchpad::default(), None).unwrap();
+    // 有指示檔：只多一個 "MARK-SEG" 元素（前後以 \n\n 分隔），其餘位元組與沒有指示檔時相同。
+    assert_eq!(with.replacen("MARK-SEG\n\n", "", 1), without, "指示檔之外的位元組必須相同");
+    assert!(with.contains("MARK-SEG"), "指示檔應出現在系統提示中");
+}
+
+/// REQ-310 FR-310-17／裁決 12：重新載入只換指示檔那一段；之後的新迴圈讀到共用儲存的新內容。
+/// 測試 HOME 不載入自動探索的指示檔，因此重新載入後指示檔為空。
+#[tokio::test]
+async fn reload_replaces_only_the_claude_md_segment() {
+    let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _home = isolated_home();
+    set_home(_home.path());
+    let model = Arc::new(CapturingModel { prompts: Arc::new(std::sync::Mutex::new(Vec::new())) });
+    let agent = Agent::new(model, Arc::new(Settings::default()));
+    crate::agent::system_prompt_parts::write_claude_md(&agent.claude_md, Some("MARK-LOOP".to_string()));
+    let mut loop_ = agent.new_loop("sid-reload", &Scratchpad::default()).await;
+    assert!(loop_.system_prompt_text().unwrap().contains("MARK-LOOP"));
+    // 對照組：沒有重新載入時，內容不變。
+    assert!(loop_.system_prompt_text().unwrap().contains("MARK-LOOP"));
+    loop_.reload_claude_md();
+    assert!(!loop_.system_prompt_text().unwrap().contains("MARK-LOOP"), "重新載入後指示檔應換成磁碟內容");
+    assert_eq!(crate::agent::system_prompt_parts::read_claude_md(&agent.claude_md), None);
+    // 之後的回合（新迴圈）讀到共用儲存的新內容。
+    let next = agent.new_loop("sid-reload-2", &Scratchpad::default()).await;
+    assert!(!next.system_prompt_text().unwrap().contains("MARK-LOOP"));
 }

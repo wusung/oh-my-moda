@@ -1,15 +1,20 @@
 //! 建立一次模型請求用的 `AgenticLoop`（REQ-310 裁決 2）：`run_prompts` 與 `/compact` 共用，
 //! 確保摘要請求的 system prompt、工具清單與主請求相同（NFR-310-02）。
 
+use super::system_prompt_parts::{read_claude_md, SystemPromptSource};
 use super::{Agent, AgenticLoop};
 use crate::scratchpad::Scratchpad;
 
 impl Agent {
     pub(crate) async fn new_loop(&self, session_id: &str, scratchpad: &Scratchpad) -> AgenticLoop {
         let tools = self.tools_for_run();
-        let system_prompt = self.system_prompt_parts(scratchpad, self.skill_listing(&tools).await);
+        let parts = self.system_prompt_parts(scratchpad, self.skill_listing(&tools).await);
+        let claude_md = self.claude_md.clone();
+        let system_prompt = parts.render(read_claude_md(&claude_md).as_deref());
         let model = self.model_shared_with_subagents();
         let mut loop_ = AgenticLoop::with_system_prompt(model, tools, self.settings.clone(), system_prompt);
+        // 保留分段，壓縮後重新載入指示檔時只換中間那段（REQ-310 裁決 12）。
+        loop_.system_prompt_source = Some(SystemPromptSource { parts, claude_md, bare: self.bare });
         // Share the Agent's PlanModeState so EnterPlanMode/ExitPlanMode writes
         // are observed by the loop's plan-mode short-circuit (FR-203-02/03).
         loop_.plan_mode = self.plan_mode.clone();

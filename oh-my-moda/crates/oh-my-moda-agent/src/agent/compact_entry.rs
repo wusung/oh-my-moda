@@ -62,7 +62,7 @@ impl Agent {
     }
 
     /// 壓縮成功後重新讀取專案指示檔（REQ-310 裁決 9）。
-    pub fn reload_claude_md(&mut self) {
+    pub fn reload_claude_md(&self) {
         self.load_claude_md();
     }
 }

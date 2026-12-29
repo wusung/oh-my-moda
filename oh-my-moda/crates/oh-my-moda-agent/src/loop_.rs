@@ -13,6 +13,7 @@ mod fallback_exhausted;
 pub(crate) use fallback_exhausted::FallbackExhausted;
 mod file_gate;
 mod compact_request;
+mod claude_md_reload;
 mod generate;
 mod interrupted;
 mod loop_guard;
@@ -70,6 +71,8 @@ pub struct AgenticLoop {
     hooks: Hooks,
     /// Optional system prompt to be sent as the first message with role="system"
     system_prompt: Option<String>,
+    /// 系統提示的分段來源（REQ-310 裁決 12）；`None` 時不能重新載入指示檔。
+    pub(crate) system_prompt_source: Option<crate::agent::system_prompt_parts::SystemPromptSource>,
     /// Unique session identifier, sent to hooks as `session_id`.
     session_id: String,
     /// History to inject between the system prompt and the current input (REQ-010).
@@ -135,6 +138,7 @@ impl AgenticLoop {
             pending_tool_call_ids: Vec::new(),
             hooks,
             system_prompt,
+            system_prompt_source: None,
             session_id: uuid::Uuid::new_v4().to_string(),
             history: Vec::new(),
             history_recorder: None,
