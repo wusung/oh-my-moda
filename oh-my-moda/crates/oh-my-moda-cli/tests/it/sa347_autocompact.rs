@@ -403,22 +403,57 @@ fn without_compaction_agents_md_change_is_not_reloaded() {
 
 // ---- --bare 與 --add-dir（FR-021-04、REQ-015）----
 
+/// 系統提示的段落順序：`Date` → add-dir 指示檔 → `--append-system-prompt`（裁決 12；分段不改變位元組順序）。
+fn assert_bare_segment_order(system: &str) {
+    let date = system.find("Date:").expect("Date line");
+    let add_dir = system.find("ADDDIR-MARK").expect("add-dir instructions");
+    let append = system.find("APPEND-MARK").expect("append text");
+    assert!(date < add_dir && add_dir < append, "order must be Date < add-dir < append: {system}");
+}
+
 #[test]
 fn bare_compaction_reloads_only_add_dir_instructions() {
-    // 專案 AGENTS.md 不得出現；壓縮前後都只含 --add-dir 的指示檔。
+    // 專案 AGENTS.md 不得出現；壓縮前後都只含 --add-dir 的指示檔，且位於 Date 與 append 之間。
     let env = Env::new();
     let add_dir = tempfile::tempdir().unwrap();
     std::fs::write(add_dir.path().join("AGENTS.md"), "ADDDIR-MARK\n").unwrap();
     let dir = add_dir.path().to_string_lossy().into_owned();
-    let args = ["-p", "first-turn-question", "--session-id", SESSION, "--bare", "--add-dir", dir.as_str()];
+    let args = ["-p", "first-turn-question", "--session-id", SESSION, "--bare", "--add-dir", dir.as_str(), "--append-system-prompt", "APPEND-MARK"];
     env.run(&args, &[], Stub::new(vec![text_usage("A1", 168_000, 1)]));
-    let args = ["-p", "second-turn-question", "--session-id", SESSION, "--bare", "--add-dir", dir.as_str()];
+    let args = ["-p", "second-turn-question", "--session-id", SESSION, "--bare", "--add-dir", dir.as_str(), "--append-system-prompt", "APPEND-MARK"];
     let run = env.run(&args, &[], Stub::new(vec![text("<summary>S</summary>"), text("A2")]));
     assert!(run.out.status.success(), "stderr: {}", stderr(&run));
     assert_eq!(run.requests.len(), 2, "summary and main");
     for req in &run.requests {
         let system = req["system"].to_string();
-        assert!(system.contains("ADDDIR-MARK"), "add-dir instructions stay in the system prompt");
+        assert_bare_segment_order(&system);
         assert!(!system.contains(OLD), "project AGENTS.md must not be loaded in bare mode");
+    }
+}
+
+#[test]
+fn bare_mid_turn_compaction_reloads_add_dir_in_the_same_process() {
+    // 同一行程：工具結果後壓縮，摘要請求時改寫 add-dir 的指示檔；之後的主請求用新內容（裁決 12）。
+    let env = Env::new();
+    let add_dir = tempfile::tempdir().unwrap();
+    let agents = add_dir.path().join("AGENTS.md");
+    std::fs::write(&agents, "ADDDIR-MARK\n").unwrap();
+    std::fs::write(env.project.path().join("notes.txt"), "notes").unwrap();
+    let path = env.project.path().join("notes.txt").to_string_lossy().into_owned();
+    let dir = add_dir.path().to_string_lossy().into_owned();
+    let stub = Stub {
+        script: vec![read_call(&path, 168_000), text("<summary>S</summary>"), read_call(&path, 1), text("done")],
+        window: Some(200_000),
+        hook: Some((2, Box::new(move || std::fs::write(&agents, "ADDDIR-NEW\n").unwrap()))),
+    };
+    let args = ["-p", "go", "--session-id", SESSION, "--bare", "--add-dir", dir.as_str(), "--append-system-prompt", "APPEND-MARK", "--permission-prompts", "auto", "--tools", "default"];
+    let run = env.run(&args, &[], stub);
+    assert!(run.out.status.success(), "stderr: {}", stderr(&run));
+    assert_eq!(run.requests.len(), 4, "main, summary, main, main");
+    assert!(run.requests[0]["system"].to_string().contains("ADDDIR-MARK"), "first request uses the file at start");
+    for req in &run.requests[2..] {
+        let system = req["system"].to_string();
+        assert!(system.contains("ADDDIR-NEW") && !system.contains("ADDDIR-MARK"), "after compaction the add-dir file is re-read");
+        assert!(!system.contains(OLD), "project AGENTS.md never loaded in bare mode");
     }
 }

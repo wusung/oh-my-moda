@@ -321,6 +321,31 @@ fn c3_exceeds_200k_looks_at_one_reply() {
     assert_eq!(seen, [false, false, false, false, true]);
 }
 
+/// REQ-310 裁決 7：狀態列分母是有效視窗，不是觸發門檻。`auto`（預設）＝整個端點窗口 400,000；
+/// `50%` ＝ 有效視窗 200,000。同樣的用量 100,000：`auto` → 25%，`50%` → 50%。
+#[test]
+fn c2_auto_window_is_the_whole_endpoint_window() {
+    for (window, used) in [("auto", 25), ("50%", 50)] {
+        let env = Env::new(true, vec![say(usage(60_000, 10_000, 30_000, 20))]);
+        let (mut session, _) = env.start(&["--autocompact", window]);
+        let context = session.turn("hi")["context_window"].take();
+        assert_eq!(context["used_percentage"], used, "{window}：{context}");
+    }
+}
+
+/// D-243（REQ-076 AC-076-07）回歸：自動壓縮後主請求被拒，狀態列沒有用量；下一次回應後恢復。
+#[test]
+fn c3_no_usage_between_compaction_and_the_next_reply() {
+    // 第二回合：門檻 70,000 達到 → 摘要成功 → 主請求被拒（None）→ 沒有用量。
+    // 第三回合：只含新的回應用量 3,000／9。
+    let summary = Some(Reply { content: json!({"type": "text", "text": "<summary>S</summary>"}), stop: "end_turn", usage: Some(usage(0, 0, 0, 0)) });
+    let env = Env::new(true, vec![say(usage(90_000, 0, 0, 20)), summary, None, say(usage(3000, 0, 0, 9))]);
+    let (mut session, _) = env.start(&["--autocompact", "100000"]);
+    assert_totals(&session.turn("a prompt long enough to reach the window"), 90_000, 20);
+    assert_no_usage(&session.turn("refused"));
+    assert_totals(&session.turn("again"), 3000, 9);
+}
+
 /// REQ-310 批次 2a：自動壓縮（摘要）後的下一個回合，狀態列以壓縮後的主請求回應計算；
 /// 摘要請求的用量（此處為 0）不作為回應用量。
 #[test]

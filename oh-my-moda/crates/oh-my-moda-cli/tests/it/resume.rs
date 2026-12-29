@@ -1090,7 +1090,7 @@ fn print_resume_truncation_notice_exact_counts() {
 
 /// D-205：`--print` 自動壓縮時，stderr 提示實際移除的則數與 token 數。
 #[test]
-fn print_autocompact_notice_exact_counts() {
+fn print_autocompact_runs_summary_then_main_request() {
     let fx = fixture("d205-print-compact");
     let id = "123e4567-e89b-12d3-a456-426655440051";
     let cwd = fx.cwd.to_str().unwrap().to_string();
@@ -1102,7 +1102,7 @@ fn print_autocompact_notice_exact_counts() {
         entries.iter().map(|e| serde_json::to_value(e).unwrap()).collect();
     write_session_with_history(&fx, id, &entry_values, &cwd);
 
-    // 窗口 100 tokens → used 128 ≥ 100，keep = 4，移除 12 則、96 tokens。
+    // 窗口 100 tokens → 門檻 70（max(100−33,000→0, 70%)）；歷史 128 tokens 達門檻 → 先摘要（REQ-310 批次 2a），再送主請求。
     let (port, reqs) = start_scripted_mock(vec![text_response("<summary>S</summary>"), text_response("NEXT_DONE")]);
     let mut cmd = base_command(&fx, &format!("http://127.0.0.1:{port}"));
     cmd.env("CLAUDE_CODE_AUTOCOMPACT_WINDOW", "tokens:100");
@@ -1314,12 +1314,12 @@ fn interactive_history_notice_shown_once() {
 /// D-205 互動：自動壓縮移除訊息時提示確切則數與 token，輸入列仍可正常使用。
 #[test]
 #[cfg(unix)]
-fn interactive_autocompact_notice_exact_counts() {
+fn interactive_autocompact_runs_summary_before_reply() {
     let (port, _reqs) = start_scripted_mock(vec![text_response("<summary>S</summary>"), text_response("REPLY")]);
     let url = format!("http://127.0.0.1:{port}");
     let fx = fixture("d205-interactive-compact");
     let id = "123e4567-e89b-12d3-a456-426655440054";
-    // 8 則 × 8 tokens = 64，窗口 60 → keep = 2，移除 6 則、48 tokens。
+    // 8 則 × 8 tokens = 64；窗口 60 → 門檻 42，達門檻 → 摘要後才顯示回覆（批次 2a）。
     let entries: Vec<HistoryEntry> = (0..8)
         .map(|_| HistoryEntry::User { text: "longer message".to_string() })
         .collect();

@@ -125,3 +125,14 @@ fn control_within_window_but_not_consecutive_resets() {
     g.main_request_sent();
     assert_eq!(g.on_threshold(), Verdict::Compact); // count 1，不是 2
 }
+
+#[test]
+fn window_setting_maps_off_auto_and_invalid() {
+    // 0／disabled → 關閉（有效視窗為 None）；空字串與無法解析的值 → auto（整個窗口）。
+    assert_eq!(effective_window(window_setting("0"), 200_000), None);
+    assert_eq!(effective_window(window_setting("disabled"), 200_000), None);
+    assert_eq!(effective_window(window_setting(""), 200_000), Some(200_000));
+    assert_eq!(effective_window(window_setting("abc"), 200_000), Some(200_000));
+    assert_eq!(effective_window(window_setting("50%"), 200_000), Some(100_000));
+    assert_eq!(effective_window(window_setting("500k"), 1_000_000), Some(500_000));
+}

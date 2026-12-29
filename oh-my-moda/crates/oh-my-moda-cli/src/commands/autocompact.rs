@@ -18,7 +18,6 @@ use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
-/// 預設保留比例（%）。
 /// 參考模型上下文視窗（tokens），僅用於百分比與 token 數的換算顯示；
 /// 實際保留數以當前模型視窗為準（REQ-094 舉例 200K 視窗）。
 const REFERENCE_WINDOW_TOKENS: u64 = 200_000;
