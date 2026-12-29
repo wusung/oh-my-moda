@@ -33,6 +33,7 @@ pub fn tool_names(entries: &[HistoryEntry]) -> Vec<String> {
 }
 
 /// 組接續內容並寫入會話紀錄。`pre_tokens` 為摘要前歷史的估算；`trigger` 為 `manual` 或 `auto`。
+/// `keep`：紀錄末端保留、不進入摘要的筆數（手動與既有自動壓縮傳 0）。
 pub fn commit_summary(
     recorder: &HistoryRecorder,
     summary: &Summary,
@@ -40,6 +41,7 @@ pub fn commit_summary(
     started: Instant,
     trigger: &str,
     mid_turn: bool,
+    keep: usize,
 ) -> Result<Committed, CompactError> {
     let tools = tool_names(&recorder.full_snapshot());
     let transcript = recorder.transcript_path().map(|p| p.display().to_string());
@@ -47,9 +49,9 @@ pub fn commit_summary(
     let text = continuation_text(&summary.text, &tools, transcript.as_deref(), extra);
     let post_tokens = estimate_tokens(&text);
     let duration_ms = started.elapsed().as_millis() as u64;
-    let boundary = boundary_line(pre_tokens, post_tokens, duration_ms, summary.usage, trigger);
+    let boundary = boundary_line(pre_tokens, post_tokens, duration_ms, summary.usage, trigger, keep);
     recorder
-        .commit_compaction(text.clone(), boundary)
+        .commit_compaction(text.clone(), boundary, keep)
         .map_err(|e| CompactError::Failed(format!("could not write session record: {e}")))?;
     Ok(Committed { text, pre_tokens, post_tokens, duration_ms, usage: summary.usage })
 }

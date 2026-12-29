@@ -4,7 +4,7 @@ use super::events::tool_result_message;
 use super::generate::TurnFallback;
 use super::loop_guard::LoopGuard;
 use super::tool_permission::{should_show_permission_notification, ToolPermission};
-use super::{debug_tools, empty_response, prompt_answer, AgenticLoop};
+use super::{empty_response, prompt_answer, AgenticLoop};
 use oh_my_moda_hooks::StopDecision;
 use oh_my_moda_model::traits::Generation;
 use std::future::Future;
@@ -51,17 +51,7 @@ impl AgenticLoop {
             if guard.limit_reached(turn) {
                 return Err(self.stop_at_turn_limit(&mut messages, &mut turn_fallback, &guard, turn).await);
             }
-            // Format messages for the model API
-            let formatted_prompt = self.next_request(&mut messages);
-
-            let tool_definitions = debug_tools::announce(self.refreshed_tool_definitions().await);
-            let gen_result = self.generate_with_spinner(
-                self.tool_events_visible(),
-                &formatted_prompt,
-                &tool_definitions,
-                &mut turn_fallback,
-            ).await;
-            let (generation, notice) = self.generate_with_preserved(gen_result)?;
+            let (generation, notice) = self.request_generation(&mut messages, self.tool_events_visible(), &mut turn_fallback).await?;
             if !generation.text.is_empty() {
                 callback(generation.text.clone()).await;
             }

@@ -13,6 +13,7 @@ mod fallback_exhausted;
 pub(crate) use fallback_exhausted::FallbackExhausted;
 mod file_gate;
 mod auto_compact;
+mod overflow_retry;
 mod compact_request;
 mod claude_md_reload;
 mod generate;
@@ -248,16 +249,8 @@ impl AgenticLoop {
             }
             // SA-191：將到期/停止的背景任務訊息以 user 訊息注入下一次模型請求（lead 督導 A）。
             self.inject_stopped_background_messages(&mut messages);
-            // Format messages for the model API
-            let formatted_prompt = self.next_request(&mut messages);
-            let tool_definitions = debug_tools::announce(self.refreshed_tool_definitions().await);
-            let gen_result = self.generate_with_spinner(
-                self.render_tool_events && !self.suppress_spinner,
-                &formatted_prompt,
-                &tool_definitions,
-                &mut turn_fallback,
-            ).await;
-            let (generation, notice) = self.generate_with_preserved(gen_result)?;
+            let spinner = self.render_tool_events && !self.suppress_spinner;
+            let (generation, notice) = self.request_generation(&mut messages, spinner, &mut turn_fallback).await?;
             if generation.tool_calls.is_empty() && !generation.text.trim().is_empty() {
                 if let Some(notice) = notice {
                     match self.handle_text_only_preserved(&generation, notice, &mut messages, &mut text_continues)? {
