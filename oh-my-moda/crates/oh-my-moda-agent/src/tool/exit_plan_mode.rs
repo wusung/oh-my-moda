@@ -12,7 +12,6 @@ use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use crate::plan_mode::{PlanModeState, PlanSeq};
 use crate::prompt_text::{prompt_text, INDENT};
-use tokio;
 #[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 
