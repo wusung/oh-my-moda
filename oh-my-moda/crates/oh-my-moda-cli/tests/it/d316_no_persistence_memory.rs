@@ -233,6 +233,7 @@ fn d316_esc_during_a_tool_keeps_every_call_paired_in_the_next_request() {
     pty.send("run-env slow-tool\n");
     pty.wait_until("工具開始執行", || env.path("work/started.flag").exists());
     pty.send("\x1b");
+    pty.wait_for("Interrupted");
     pty.command("after-esc", "REPLY-");
     let req = env.last_request();
     assert_tool_pair(&req, "toolu_1");
@@ -250,6 +251,7 @@ fn d316_esc_during_a_tool_in_a_normal_session_is_paired_too() {
     pty.send("run-env slow-tool\n");
     pty.wait_until("工具開始執行", || env.path("work/started.flag").exists());
     pty.send("\x1b");
+    pty.wait_for("Interrupted");
     pty.command("after-esc", "REPLY-");
     let req = env.last_request();
     assert_tool_pair(&req, "toolu_1");
