@@ -1,7 +1,7 @@
 //! SA-353（REQ-073 FR-073-19、AC-073-31～35）：linked worktree 與 `denyWrite` 的端到端驗收。
 //!
 //! 主 repo 在 `main`，工作目錄 `work` 是它的 linked worktree（`work` 是 Env 建立的空目錄，`git worktree add` 可直接使用）。
-//! 作業系統層級的結果需要真實沙箱；`bwrap` 或 `socat` 不可用時印出 `SKIPPED`（見 `sa353_sandbox_git.rs`）。
+//! 作業系統層級的結果需要真實沙箱；`bwrap` 不可用時印出 `SKIPPED`（見 `sa353_sandbox_git.rs`）。
 #![cfg(target_os = "linux")]
 
 use crate::sa314_support::Env;
