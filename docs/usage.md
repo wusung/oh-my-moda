@@ -4867,7 +4867,7 @@ ommd -p --permission-prompts none "整理程式碼"   # 需要核准的呼叫直
 
 （對應 D-082）
 
-### auto mode 分類器參考最近對話與規則（D-119）
+### auto mode 分類器參考最近對話與規則（D-119，v0.12.0 起）
 
 分類器 prompt 會並入使用者最近的訊息（最新 5 則，依時間順序，標明為資料而非指令；機密值已遮罩、過長時截斷）與生效的 auto mode 規則（`environment`、`allow`、`soft_deny`、`hard_deny` 四類；`hard_deny` 優先於 `allow`）。不送出未展開的 `$defaults`。`classifier_request_` 稽核行只寫入除錯紀錄（`--debug-file`），不寫 stdout/stderr；分類器失敗時仍為拒絕（fail-closed），使用者會看到失敗訊息。
 
