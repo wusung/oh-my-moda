@@ -11,13 +11,13 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const KEY: &str = "sa047-fake-key";
-const WAIT: Duration = Duration::from_secs(30);
+pub(crate) const WAIT: Duration = Duration::from_secs(30);
 /// 提示含這些字串時，stub 改變回覆。
-const FAIL: &str = "SA047-FAIL";
+pub(crate) const FAIL: &str = "SA047-FAIL";
 const SLOW: &str = "SA047-SLOW";
 const CALL_BASH: &str = "SA047-CALL-BASH";
 
-type Requests = Arc<Mutex<Vec<Value>>>;
+pub(crate) type Requests = Arc<Mutex<Vec<Value>>>;
 
 /// 本機模型端點（OpenAI 相容協定）；記錄每個 POST 的本文。
 fn start_stub(bash_command: String) -> (String, Requests) {
@@ -68,7 +68,8 @@ fn serve_model(mut stream: TcpStream, log: &Requests, bash_command: &str) {
 
 fn model_reply(request: &Value, bash_command: &str) -> (&'static str, Value) {
     let messages = request["messages"].to_string();
-    if messages.contains(FAIL) {
+    // 失敗的訊息會留在對話中（SA-395），之後的 `second-input` 要能成功。
+    if messages.contains(FAIL) && !messages.contains("second-input") {
         return ("400 Bad Request", json!({"error": {"type": "invalid_request_error", "message": "stub-failure"}}));
     }
     if messages.contains(SLOW) {
@@ -93,16 +94,16 @@ impl Drop for Kill {
     }
 }
 
-struct Fixture {
-    dir: tempfile::TempDir,
+pub(crate) struct Fixture {
+    pub(crate) dir: tempfile::TempDir,
     addr: String,
     /// 模型 stub 的位址。
-    url: String,
-    requests: Requests,
+    pub(crate) url: String,
+    pub(crate) requests: Requests,
     server: Kill,
 }
 
-fn ommd(dir: &tempfile::TempDir) -> Command {
+pub(crate) fn ommd(dir: &tempfile::TempDir) -> Command {
     for d in ["home", "proj", "tmp"] {
         std::fs::create_dir_all(dir.path().join(d)).unwrap();
     }
@@ -131,7 +132,7 @@ fn unique_loopback() -> String {
 }
 
 impl Fixture {
-    fn start() -> Self {
+    pub(crate) fn start() -> Self {
         let dir = tempfile::Builder::new().prefix("ommd-sa047-").tempdir().unwrap();
         let (url, requests) = start_stub(format!("touch {}", dir.path().join("proj/EXECUTED").display()));
         let addr = {
@@ -181,7 +182,7 @@ impl Fixture {
         out
     }
 
-    fn interactive(&self) -> Interactive {
+    pub(crate) fn interactive(&self) -> Interactive {
         let mut cmd = self.client(&[]);
         cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut child = cmd.spawn().unwrap();
@@ -203,18 +204,18 @@ impl Fixture {
     }
 }
 
-struct Interactive {
+pub(crate) struct Interactive {
     stdin: ChildStdin,
     lines: Receiver<String>,
     child: Kill,
 }
 
 impl Interactive {
-    fn send(&mut self, input: &str) {
+    pub(crate) fn send(&mut self, input: &str) {
         self.stdin.write_all(format!("{input}\n").as_bytes()).unwrap();
     }
 
-    fn next_line(&mut self) -> String {
+    pub(crate) fn next_line(&mut self) -> String {
         self.lines.recv_timeout(WAIT).expect("用戶端沒有印出回覆")
     }
 }

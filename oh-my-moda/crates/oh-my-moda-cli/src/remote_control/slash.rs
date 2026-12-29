@@ -20,5 +20,10 @@ pub(super) fn refusal(input: &str) -> Option<String> {
         .then(|| format!("{name} is not available over remote control; run it in a local ommd session."))
 }
 
+/// 清除對話的指令；回覆只有清除畫面的控制碼，對話由呼叫端換新。
+pub(super) fn starts_new_conversation(input: &str) -> bool {
+    matches!(input.split_whitespace().next(), Some("/clear" | "/new" | "/reset"))
+}
+
 #[cfg(test)]
 mod tests;

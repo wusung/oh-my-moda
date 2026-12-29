@@ -387,6 +387,7 @@ mod sa381_agent_files;
 mod sa381_agent_limits;
 mod sa381_permission_mode;
 mod sa383_unsupported_components;
+mod sa395_remote_conversation;
 mod sa403_version_gate;
 mod safe_mode;
 mod session;
