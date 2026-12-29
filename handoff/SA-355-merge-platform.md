@@ -2,9 +2,9 @@
 **PR:** #975 https://github.com/wusung/oh-my-moda/pull/975
 **分支：** SA-355-swe-20262610
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-355-swe-20262610
-**Head：** f0e19b9c51803fb6a3bc7622c6e557be964a030d
+**Head：** 56ffec0bcd12fade5099d09013ded4af6a531173
 **標題：** 核准選單可附加說明，並可在存檔前修改規則
-**開立：** task_pr.py 2026-12-29 18:34:02（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-29 19:27:25（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 核准選單新增兩項功能（REQ-316 FR-316-12、21、22）：

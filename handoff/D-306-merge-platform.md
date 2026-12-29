@@ -19,3 +19,5 @@
 測試：cli doctor 11 項、req285_ 33 項、d151_ 24 項通過；d213_ 與 d194 由本 PR 的 CI 執行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #977 ff7c671a6dda457d7b83195d51c72a9a7606ffe9（pr_merge.py）
