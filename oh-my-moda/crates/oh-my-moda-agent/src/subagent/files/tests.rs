@@ -230,7 +230,7 @@ fn parse_rejects_control_character_in_name() {
 // ---------- load：優先序與同目錄規則 ----------
 
 fn dirs(cwd: &Path) -> AgentDirs {
-    AgentDirs { managed: None, home: None, cwd: cwd.to_path_buf(), add_dirs: Vec::new() }
+    AgentDirs { managed: None, home: None, cwd: cwd.to_path_buf(), add_dirs: Vec::new(), include_project: true }
 }
 
 fn winner_desc(loaded: &Loaded, name: &str) -> (Layer, String) {

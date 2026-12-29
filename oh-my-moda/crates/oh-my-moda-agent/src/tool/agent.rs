@@ -1,6 +1,6 @@
 use crate::agent::Agent;
 use crate::plugin::LoadedPluginSet;
-use crate::subagent::{ForwardTarget, SubagentManager, DEFAULT_SUBAGENT_TYPE};
+use crate::subagent::{AgentType, ForwardTarget, SubagentManager, DEFAULT_SUBAGENT_TYPE};
 use crate::tool::bash::tasks;
 use crate::tool::subagent_run::SubagentRunGuard;
 use crate::tool::Tool;
@@ -16,6 +16,7 @@ use uuid::Uuid;
 use anyhow::{Error, Result};
 
 mod depth;
+mod listing;
 mod parent_model;
 
 /// Tool for launching a new agent to handle complex, multi-step tasks.
@@ -184,6 +185,18 @@ fn subagent_model(
     }
 }
 
+impl AgentTool {
+    /// `Agent(<名稱>)` deny 規則（REQ-332 FR-332-10）；設定未注入時為空。
+    fn deny_rules(&self) -> Vec<String> {
+        self.settings.as_ref().map(|s| s.permissions.deny.clone()).unwrap_or_default()
+    }
+
+    /// 目前可見的代理（未被 deny）：schema 列舉與清單文字共用。
+    fn visible_types(&self) -> Vec<AgentType> {
+        listing::visible(&self.subagent_manager, &self.deny_rules())
+    }
+}
+
 #[async_trait]
 impl Tool for AgentTool {
     fn name(&self) -> String {
@@ -213,11 +226,12 @@ impl Tool for AgentTool {
                 },
                 "subagent_type": {
                     "type": "string",
-                    // D-050：由實際登記清單產生（內建＋使用者自訂）。
-                    "enum": self.subagent_manager.agent_type_names(),
+                    // D-050：由實際登記清單產生（內建＋使用者自訂）；REQ-332 FR-332-09：被 deny 的不列。
+                    "enum": self.visible_types().iter().map(|t| t.name.clone()).collect::<Vec<_>>(),
                     "description": format!(
-                        "The type of specialized agent to use for this task (default: {})",
-                        DEFAULT_SUBAGENT_TYPE
+                        "The type of specialized agent to use for this task (default: {})\nAvailable agent types:\n{}",
+                        DEFAULT_SUBAGENT_TYPE,
+                        listing::list_text(&self.visible_types())
                     )
                 },
                 "model": {
@@ -264,6 +278,10 @@ impl Tool for AgentTool {
 
         // REQ-332 AC-332-07（B3）：套用 tools 與 disallowedTools 後沒有任何可用工具時拒絕，不送子代理請求。
         let type_name = args.get("subagent_type").and_then(|v| v.as_str()).unwrap_or(DEFAULT_SUBAGENT_TYPE);
+        // REQ-332 B5：`Agent(<名稱>)` deny 規則擋下時回錯誤，不送子代理請求。
+        if let Some(rule) = listing::denied_by(&self.deny_rules(), type_name) {
+            return Err(format!("Agent type '{type_name}' has been denied by permission rule '{rule}'."));
+        }
         if let Some(def) = self.subagent_manager.get_agent_type(type_name) {
             let mcp_names: std::collections::HashSet<String> = self
                 .parent_mcp

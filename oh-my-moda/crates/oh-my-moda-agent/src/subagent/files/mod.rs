@@ -7,7 +7,7 @@
 
 use crate::skill_catalog::project_dirs;
 use oh_my_moda_config::printable::is_unprintable;
-use crate::subagent::AgentType;
+use crate::subagent::{AgentType, SubagentManager};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -15,6 +15,9 @@ mod parse;
 mod scan;
 #[cfg(test)]
 mod tests;
+
+/// managed 代理目錄的正式位置（REQ-332 OQ-3）。不提供環境變數覆寫，避免使用者繞過管理設定。
+pub const MANAGED_AGENTS_DIR: &str = "/etc/oh-my-moda/.claude/agents";
 
 /// 代理定義來源目錄；由呼叫方傳入，測試才不必碰真實 HOME 或 `/etc`。
 #[derive(Debug, Clone, Default)]
@@ -27,6 +30,8 @@ pub struct AgentDirs {
     pub cwd: PathBuf,
     /// `--add-dir` 的目錄；每個目錄的 `.claude/agents` 排在專案層之後。
     pub add_dirs: Vec<PathBuf>,
+    /// 是否納入專案層（含 `--add-dir`）；`--setting-sources` 未含 `project` 時為 false（A10）。
+    pub include_project: bool,
 }
 
 /// 來源層（優先序由高到低：managed、`--agents`、專案、使用者、內建）。
@@ -76,6 +81,23 @@ pub fn load(dirs: &AgentDirs) -> Loaded {
     out
 }
 
+/// 載入並登記到 `manager`（REQ-332）：只登記 [`select`] 的結果，內建與 `--agents` 之外的代理會被覆寫。
+/// 回傳要印到 stderr 的警告（每則已經 [`clean`]）；略過原因只記錄在 [`Loaded::skipped`]。
+pub fn register_into(manager: &SubagentManager, dirs: &AgentDirs) -> Vec<String> {
+    // `--agents` 已先登記；其名稱是非內建的代理。
+    let agents_names: HashSet<String> = manager
+        .list_agent_types()
+        .into_iter()
+        .filter(|t| !t.is_builtin)
+        .map(|t| t.name)
+        .collect();
+    let loaded = load(dirs);
+    for winner in select(&loaded, &agents_names) {
+        manager.register_agent_type(winner.agent);
+    }
+    loaded.warnings
+}
+
 /// 依 FR-332-02 決定實際登記的清單：managed 一律採用（覆蓋 `--agents`）；
 /// 專案與使用者層若與 `--agents` 同名則略過（A2）。內建代理由登記的覆寫關係處理（A3）。
 pub fn select(loaded: &Loaded, agents_names: &HashSet<String>) -> Vec<Winner> {
@@ -94,9 +116,11 @@ fn roots(dirs: &AgentDirs) -> Vec<(Layer, PathBuf)> {
         out.push((Layer::Managed, managed.clone()));
     }
     // 工作目錄往上到 repo 根；家目錄本身屬於使用者層，不重複當成專案層。
-    let projects = project_dirs(&dirs.cwd).into_iter().chain(dirs.add_dirs.iter().cloned());
-    for base in projects.filter(|b| Some(b) != dirs.home.as_ref()) {
-        out.push((Layer::Project, base.join(".claude").join("agents")));
+    if dirs.include_project {
+        let projects = project_dirs(&dirs.cwd).into_iter().chain(dirs.add_dirs.iter().cloned());
+        for base in projects.filter(|b| Some(b) != dirs.home.as_ref()) {
+            out.push((Layer::Project, base.join(".claude").join("agents")));
+        }
     }
     if let Some(home) = &dirs.home {
         out.push((Layer::User, home.join(".claude").join("agents")));
