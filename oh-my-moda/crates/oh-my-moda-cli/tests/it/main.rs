@@ -314,6 +314,7 @@ mod sa348_validate_hooks;
 mod sa351_mcp_instructions;
 mod sa351_support;
 mod sa355_approval_menu;
+mod sa355_session_rules;
 mod sa359_mcp_http;
 mod sa359_support;
 mod sa383_unsupported_components;
