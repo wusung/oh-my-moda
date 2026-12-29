@@ -37,3 +37,9 @@ SA-077、SA-272 都是驗收腳本誤判，**不是產品缺陷**，請勿派 re
 
 - 本單：`/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-e3420b7ef-triage.md`
 - qa 修腳本單：`/home/ubuntu/Workspace/oh-my-moda/handoff/QA-FIX-SA-077-SA-272-qa.md`
+
+### rel-pm 執行結果（2026-12-30）
+
+- backlog D-322、D-323 已改 Source=qa、Priority=Medium、Work Stream=qa，Status 維持 Pending（待 qa 修腳本），不派 rel-swe，不擋出版。
+- 已 commit `e3f571705`：`git log -1 --stat` 顯示 `oh-my-moda/docs/requirements/backlog.md | 6 +++---`，僅改該檔，未動其他遺留 unstaged 檔。
+- worktree `REGRESS-e3420b7ef-sa077`、`REGRESS-e3420b7ef-sa272` 不再使用，由建立者清理。
