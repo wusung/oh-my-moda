@@ -184,37 +184,6 @@ fn delegate(
 }
 
 /// 僅透過 `--agents` 傳遞定義與 model（不經 `delegate`，方便控管 managed 設定）。
-fn delegate_managed(agent_type: &str, model: Option<&str>, def_model: Option<&str>, settings: Value, managed: Option<Value>) -> Run {
-    let mut custom = json!({"reviewer":{"description":"d","prompt":"SENTINEL-R"}});
-    if let Some(m) = def_model {
-        custom["reviewer"]["model"] = json!(m);
-    }
-    let agents = custom.to_string();
-    let mut args = vec!["-p", "go", "--agents", agents.as_str()];
-    let run = ommd(
-        &args,
-        settings,
-        vec![
-            tool_use(
-                "toolu_main",
-                "Agent",
-                json!({
-                    "description": "d",
-                    "prompt": "probe",
-                    "subagent_type": agent_type,
-                    "model": model
-                }),
-            ),
-            tool_use("toolu_sub", "bash", json!({"command": "touch marker"})),
-            text("SUB-DONE"),
-            text("MAIN-DONE"),
-        ],
-        managed,
-    );
-    assert_eq!(run.requests.len(), 4, "stderr: {}", run.stderr);
-    run
-}
-
 fn model_of(request: &Value) -> String {
     request["model"].as_str().unwrap_or("(missing)").to_string()
 }
