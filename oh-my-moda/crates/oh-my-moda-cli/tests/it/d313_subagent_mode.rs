@@ -85,3 +85,41 @@ fn d313_subagent_refused_in_plan_switched_mid_session() {
     let result = tool_result(&stub.request(3));
     assert!(result.contains("not executed: plan mode"), "子代理的工具結果應為 plan 模式的拒絕：{result}");
 }
+
+fn tool_names(request: &Value) -> Vec<String> {
+    request["tools"].as_array().expect("請求沒有 tools").iter().map(|t| t["name"].as_str().unwrap().to_string()).collect()
+}
+
+/// (g) 子代理的工具清單沒有 EnterPlanMode／ExitPlanMode；對照：主會話有。
+#[test]
+fn d313_subagent_has_no_plan_mode_tools_while_main_has_them() {
+    let sb = Sandbox::new();
+    let (mut tui, stub) = session(&sb, None, vec![agent_call(), say("sub-done"), say(DONE)]);
+    tui.send("go\r");
+    tui.wait_for(DONE);
+    let main = tool_names(&stub.request(1));
+    let sub = tool_names(&stub.request(2));
+    assert!(main.iter().any(|n| n == "EnterPlanMode") && main.iter().any(|n| n == "ExitPlanMode"), "對照：主會話應有計畫模式工具：{main:?}");
+    assert!(!sub.iter().any(|n| n == "EnterPlanMode" || n == "ExitPlanMode"), "子代理不應有計畫模式工具：{sub:?}");
+}
+
+/// (h) 子代理的提示是斜線命令 `/permission-mode manual`：父會話模式不變（對照：主會話的 Write 仍不詢問）。
+#[test]
+fn d313_subagent_slash_prompt_does_not_change_parent_mode() {
+    let sb = Sandbox::new();
+    let target = sb.path("proj/d313-h.txt");
+    let (mut tui, _stub) = session(
+        &sb,
+        None,
+        vec![
+            tool("Agent", json!({"description": "d", "prompt": "/permission-mode manual"})),
+            say("sub-done"),
+            tool("write", json!({"path": target.to_str().unwrap(), "content": "x"})),
+            say(DONE),
+        ],
+    );
+    tui.send("go\r");
+    tui.wait_for(DONE);
+    assert!(!tui.raw().contains("Permission required for"), "父會話不應因子代理的提示改為 manual");
+    assert!(target.exists(), "父會話的 Write 應照常寫入");
+}
