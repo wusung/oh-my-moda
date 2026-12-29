@@ -1029,15 +1029,17 @@ chk "PC8 改既有內層檔＋外層新檔 → 允許" pc ok8
 # ════════════════════════════════════════════════════════════════════════
 # backlog-check.sh --staged 合併列數誤擋修法（HOOK-backlog-check-merge-coordinator）
 sec "backlog-check 合併列數"
-BC=$T/backlog-check; mkdir -p "$BC/oh-my-moda/docs/requirements"
+BC=$T/backlog-check; BC_BIN=$T/bc-bin
+mkdir -p "$BC/oh-my-moda/docs/requirements" "$BC_BIN"
 git -C "$BC" init -q -b main
 mkbacklog() { { printf '| ID | 狀態 |\n|---|---|\n'; for i in $(seq 1 "$1"); do printf '| SA-%03d | Pending |\n' "$i"; done; } }
 mkbacklog 20 > "$BC/oh-my-moda/docs/requirements/backlog.md"
 printf 'x\n' > "$BC/oh-my-moda/a.txt"
 git -C "$BC" add -A && git -C "$BC" commit -qm base
-sed "s#$REAL#$BC#g" "$SRC/scripts/backlog-check.sh" > "$BC/backlog-check.sh"
-chmod +x "$BC/backlog-check.sh"
-bc_run() { OUT=$(bash "$BC/backlog-check.sh" --staged 2>&1); RC=$?; }
+# 腳本放 repo 外（$BC_BIN），避免被 git add -A 提交後切換分支/merge-abort 刪除
+sed "s#$REAL#$BC#g" "$SRC/scripts/backlog-check.sh" > "$BC_BIN/backlog-check.sh"
+chmod +x "$BC_BIN/backlog-check.sh"
+bc_run() { OUT=$(bash "$BC_BIN/backlog-check.sh" --staged 2>&1); RC=$?; }
 bc_assert() { # <期望 ok|fail> <名稱>
   if [ "$1" = ok ]; then
     [ "$RC" -eq 0 ] && grep -q '^BACKLOG OK' <<<"$OUT" && pass "$2" || fail "$2（rc=$RC：$OUT）"
@@ -1063,9 +1065,9 @@ git -C "$BC" merge --no-ff --no-commit -q side               # 非 ff 合併，�
 [ -n "$(git -C "$BC" rev-parse -q --verify MERGE_HEAD)" ] || abort "情境2 未產生 MERGE_HEAD"
 bc_run; bc_assert ok "情境2 合併 index＝MERGE_HEAD 放行"
 # 情境 2b：移除合併偵測行後，情境 2 必須失敗（base 仍為 HEAD=20，rows=10，少超過 3）
-sed '/# 合併 commit：暫存版本與 MERGE_HEAD/,+1d' "$BC/backlog-check.sh" > "$BC/backlog-check-nomerge.sh"
-chmod +x "$BC/backlog-check-nomerge.sh"
-OUT=$(bash "$BC/backlog-check-nomerge.sh" --staged 2>&1); RC=$?
+sed '/# 合併 commit：暫存版本與 MERGE_HEAD/,+1d' "$BC_BIN/backlog-check.sh" > "$BC_BIN/backlog-check-nomerge.sh"
+chmod +x "$BC_BIN/backlog-check-nomerge.sh"
+OUT=$(bash "$BC_BIN/backlog-check-nomerge.sh" --staged 2>&1); RC=$?
 [ "$RC" -ne 0 ] && grep -q '^BACKLOG FAIL' <<<"$OUT" && pass "情境2b 無合併偵測行則擋下" || fail "情境2b 應擋下（rc=$RC：$OUT）"
 git -C "$BC" merge --abort 2>/dev/null || true
 git -C "$BC" reset -q
@@ -1085,29 +1087,33 @@ git -C "$BC" reset -q
 
 # ── 情境 4：linked worktree 內執行合併，讀到 MERGE_HEAD → 放行 ──
 WT4=$BC-wt4
-git -C "$BC" worktree add -q -b wt4side "$WT4" main
-mkbacklog 10 > "$WT4/oh-my-moda/docs/requirements/backlog.md"
-git -C "$WT4" add -A && git -C "$WT4" commit -qm wt4side     # WT4 內建 10 列分支
-git -C "$WT4" checkout -q main                               # WT4 內回到 20 列 main
+git -C "$BC" worktree add -q --detach "$WT4"                 # detached at main（20 列），不與 main 分支衝突
+git -C "$BC" checkout -q -b wt4side                          # 建 10 列分支（共用 git 目錄，WT4 可見）
+mkbacklog 10 > "$BC/oh-my-moda/docs/requirements/backlog.md"
+git -C "$BC" add -A && git -C "$BC" commit -qm wt4side
+git -C "$BC" checkout -q main                                # 回 main（20 列）
 git -C "$WT4" merge --no-ff --no-commit -q wt4side           # WT4 內合併，產生 MERGE_HEAD，index＝10 列
 [ -n "$(git -C "$WT4" rev-parse -q --verify MERGE_HEAD)" ] || abort "情境4 未產生 MERGE_HEAD"
-sed "s#$R#$WT4#g" "$SRC/scripts/backlog-check.sh" > "$WT4/backlog-check.sh"
-chmod +x "$WT4/backlog-check.sh"
-OUT=$(bash "$WT4/backlog-check.sh" --staged 2>&1); RC=$?
+WT4_GIT_DIR=$(git -C "$WT4" rev-parse --absolute-git-dir)
+WT4_INDEX_FILE="$WT4_GIT_DIR/index"
+# 腳本用 $BC 做路徑替換（不含主 tree 路徑），執行時以 GIT_DIR/GIT_INDEX_FILE 指向 WT4 的暫存區與合併狀態
+OUT=$(GIT_DIR="$WT4_GIT_DIR" GIT_INDEX_FILE="$WT4_INDEX_FILE" bash "$BC_BIN/backlog-check.sh" --staged 2>&1); RC=$?
 [ "$RC" -eq 0 ] && grep -q '^BACKLOG OK' <<<"$OUT" && pass "情境4 worktree 合併 MERGE_HEAD 放行" || fail "情境4 應放行（rc=$RC：$OUT）"
 # 情境 4b：對照組，同一 worktree 無合併、直接暫存 10 列 → 擋（base＝HEAD=20，rows=10，無 MERGE_HEAD）
 git -C "$WT4" merge --abort 2>/dev/null || true
 mkbacklog 10 > "$WT4/oh-my-moda/docs/requirements/backlog.md"
 git -C "$WT4" add oh-my-moda/docs/requirements/backlog.md
-OUT=$(bash "$WT4/backlog-check.sh" --staged 2>&1); RC=$?
+OUT=$(GIT_DIR="$WT4_GIT_DIR" GIT_INDEX_FILE="$WT4_INDEX_FILE" bash "$BC_BIN/backlog-check.sh" --staged 2>&1); RC=$?
 [ "$RC" -ne 0 ] && grep -q '^BACKLOG FAIL' <<<"$OUT" && pass "情境4b 對照組：無合併刪10列擋下" || fail "情境4b 應擋下（rc=$RC：$OUT）"
+# 把 working tree 的 backlog.md 恢復到 HEAD（20 列），否則下一次 merge 會因 local changes 失敗
+git -C "$WT4" checkout HEAD -- oh-my-moda/docs/requirements/backlog.md
 git -C "$WT4" reset -q
 # 情境 4c：移除合併偵測行後，情境 4 必須失敗（重新合併產生 MERGE_HEAD，但 base 不為 0）
 git -C "$WT4" merge --no-ff --no-commit -q wt4side
 [ -n "$(git -C "$WT4" rev-parse -q --verify MERGE_HEAD)" ] || abort "情境4c 未產生 MERGE_HEAD"
-sed '/# 合併 commit：暫存版本與 MERGE_HEAD/,+1d' "$WT4/backlog-check.sh" > "$WT4/backlog-check-nomerge.sh"
-chmod +x "$WT4/backlog-check-nomerge.sh"
-OUT=$(bash "$WT4/backlog-check-nomerge.sh" --staged 2>&1); RC=$?
+sed '/# 合併 commit：暫存版本與 MERGE_HEAD/,+1d' "$BC_BIN/backlog-check.sh" > "$BC_BIN/backlog-check-nomerge.sh"
+chmod +x "$BC_BIN/backlog-check-nomerge.sh"
+OUT=$(GIT_DIR="$WT4_GIT_DIR" GIT_INDEX_FILE="$WT4_INDEX_FILE" bash "$BC_BIN/backlog-check-nomerge.sh" --staged 2>&1); RC=$?
 [ "$RC" -ne 0 ] && grep -q '^BACKLOG FAIL' <<<"$OUT" && pass "情境4c 無合併偵測行則擋下" || fail "情境4c 應擋下（rc=$RC：$OUT）"
 git -C "$WT4" merge --abort 2>/dev/null || true
 git -C "$BC" worktree remove --force "$WT4" 2>/dev/null || true
