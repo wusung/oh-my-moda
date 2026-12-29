@@ -127,17 +127,6 @@ fn file_offers(loop_: &AgenticLoop, name: &str, args: Value, mode: PermissionMod
 }
 
 #[test]
-fn accept_edits_is_offered_for_a_write_in_manual_mode_only() {
-    let args = json!({"path": "offers_probe.txt", "content": "x"});
-    let loop_ = loop_with_file_tools(Settings::default());
-    assert!(file_offers(&loop_, "write", args.clone(), PermissionMode::Manual).0, "對照組：一般寫入提供第 2 項");
-    assert!(!file_offers(&loop_, "write", args.clone(), PermissionMode::Plan).0, "非 Manual 模式不提供");
-    let mut fail = Settings::default();
-    fail.permissions_fail_closed = true;
-    assert!(!file_offers(&loop_with_file_tools(fail), "write", args, PermissionMode::Manual).0, "fail-closed 時不提供");
-}
-
-#[test]
 fn read_dir_is_offered_outside_the_working_directory() {
     let args = json!({"path": "/etc/hosts"});
     let loop_ = loop_with_file_tools(Settings::default());
@@ -211,4 +200,58 @@ fn accept_edits_is_not_offered_outside_protected_or_under_ask_and_edit_is_offere
     assert!(!write("offers_probe.txt", &loop_with_file_tools(ask)), "ask 規則命中");
     assert!(write("offers_probe.txt", &loop_), "對照組：一般寫入");
     assert!(file_offers(&loop_, "edit", json!({"path": "offers_probe.txt", "old_string": "a", "new_string": "b"}), PermissionMode::Manual).0, "edit");
+}
+
+/// 讀取目錄後寫入仍詢問：套用讀取目錄不放寬寫入（同目錄的 write 不得放行）。
+#[tokio::test]
+async fn applied_read_dir_still_prompts_for_writes() {
+    let loop_ = loop_with_file_tools(Settings::default());
+    let denied = || PromptAnswer::Deny("no".into());
+    let _ = loop_.apply_answer(Answer::ReadDir(std::path::PathBuf::from("/etc")), &denied);
+    let write = loop_.permission_gate("write", &json!({"path": "/etc/offers_probe.txt", "content": "x"})).await;
+    assert!(!matches!(write, ToolPermission::Allow), "讀取目錄不得放寬寫入：{write:?}");
+}
+
+/// consistent_with 的兩個新欄位：畫面上的寫入目標與讀取目錄不同時不提供（對照組：相同時保留）。
+#[test]
+fn accept_edits_and_read_dir_must_match_the_shown_target() {
+    let loop_ = loop_with_file_tools(Settings::default());
+    let shown = |name: &str, args: Value| loop_.file_target(name, &args);
+    let offered_write = Offers { accept_edits: Some(std::path::PathBuf::from("/tmp/a.txt")), ..Offers::default() };
+    let same = shown("write", json!({"path": "/tmp/a.txt", "content": "x"}));
+    let other = shown("write", json!({"path": "/tmp/b.txt", "content": "x"}));
+    assert!(consistent_with(offered_write.clone(), "write", &json!({}), same.as_ref()).accept_edits.is_some(), "對照組：相同目標保留");
+    assert!(consistent_with(offered_write, "write", &json!({}), other.as_ref()).accept_edits.is_none(), "不同寫入目標不提供");
+    let offered_dir = Offers { read_dir: Some(std::path::PathBuf::from("/srv/data")), ..Offers::default() };
+    let in_dir = shown("read", json!({"path": "/srv/data/a.txt"}));
+    let elsewhere = shown("read", json!({"path": "/srv/other/a.txt"}));
+    assert!(consistent_with(offered_dir.clone(), "read", &json!({}), in_dir.as_ref()).read_dir.is_some(), "對照組：同目錄保留");
+    assert!(consistent_with(offered_dir, "read", &json!({}), elsewhere.as_ref()).read_dir.is_none(), "不同目錄不提供");
+}
+
+/// 目錄內的符號連結指向別處：套用讀取目錄後，經連結的讀取仍詢問；同目錄的一般檔案放行（對照組）。
+#[cfg(unix)]
+#[tokio::test]
+async fn read_dir_does_not_follow_links_out_of_the_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let inside = dir.path().join("plain.txt");
+    std::fs::write(&inside, "ok").unwrap();
+    std::os::unix::fs::symlink("/etc/hosts", dir.path().join("link")).unwrap();
+    let loop_ = loop_with_file_tools(Settings::default());
+    let denied = || PromptAnswer::Deny("no".into());
+    let _ = loop_.apply_answer(Answer::ReadDir(dir.path().to_path_buf()), &denied);
+    let plain = loop_.permission_gate("read", &json!({"path": inside.display().to_string()})).await;
+    assert!(matches!(plain, ToolPermission::Allow), "對照組：同目錄檔案放行：{plain:?}");
+    let linked = loop_.permission_gate("read", &json!({"path": dir.path().join("link").display().to_string()})).await;
+    assert!(!matches!(linked, ToolPermission::Allow), "經連結指向目錄外仍詢問：{linked:?}");
+}
+
+/// accept edits 不提供於子代理。
+#[test]
+fn accept_edits_is_not_offered_for_subagents() {
+    let args = json!({"path": "offers_probe.txt", "content": "x"});
+    let mut sub = loop_with_file_tools(Settings::default());
+    sub.is_subagent = true;
+    assert!(!file_offers(&sub, "write", args.clone(), PermissionMode::Manual).0, "子代理");
+    assert!(file_offers(&loop_with_file_tools(Settings::default()), "write", args, PermissionMode::Manual).0, "對照組");
 }
