@@ -1589,7 +1589,7 @@ v0.12.0 起（尚未出版），沙箱啟用時，沙箱內的命令與其子行
 - **全部關閉：** 在使用者設定、`--settings` 或 managed 設定 `sandbox.credentials.preset: "none"`。使用者自己的 `denyRead` 不受影響。無效的值視為 `standard` 並警告一次。
 - **專案層限制：** 專案設定（`.claude/settings.json`、`.claude/settings.local.json`）中的 `preset` 一律忽略，`allowRead`、`allowWrite` 指到這些位置也不生效。
 - **不在清單內：** npm、`gh`、`~/.git-credentials`、`~/.netrc`、Docker、Kubernetes 的憑證仍可讀，可自行加入 `denyRead`。環境變數也不受影響。
-- **範圍：** 只涵蓋沙箱內的 Bash 命令。`excludedCommands` 的命令、沙箱外重試的命令、Read 等工具、hooks 與 MCP 伺服器仍讀得到這些檔案。沙箱停用或不可用而降級時沒有這項保護。
+- **範圍：** 只涵蓋沙箱內的 Bash 命令。`excludedCommands` 的命令、要求在沙箱外執行的命令、Read 等工具、hooks 與 MCP 伺服器仍讀得到這些檔案。沙箱停用或不可用而降級時沒有這項保護。
 - **提示：** 清單中的位置實際存在而被隱藏時，第一個進入沙箱的命令執行時，在 stderr 印一次，列出服務名稱與重新開放的方法。
 - **寫入失敗：** 沙箱內命令寫入隱藏位置失敗、輸出提到該路徑時，結果會附註：看似不存在的檔案可能存在，在沙箱外寫入可能覆蓋它，應先告知使用者並等待回答。
 
@@ -1625,23 +1625,34 @@ v0.12.0 起（尚未出版），沙箱啟用時，沙箱內的命令與其子行
     - `git -C`、`git -c`、`git --git-dir`、`git config --file`；以及 `git clone`、`init`、`worktree add`、`worktree move`、`bundle create` 的參數是絕對路徑、以 `~` 開頭、含 `..` 或含變數時。
 - `failIfUnavailable`：設為 `true` 時，沙箱無法完整啟用就拒絕執行所有 Bash 命令。預設 `false`，警告後照常執行。
 
-#### `dangerouslyDisableSandbox`：要求在沙箱外執行（v0.12.0 起）
+**在沙箱外執行（v0.12.0 起）**
 
-`allowUnsandboxedCommands` 預設為 `true`，表示使用者可以要求某一次 Bash 命令在沙箱外執行（命令參數 `dangerouslyDisableSandbox: true`）。沙箱外執行離開作業系統隔離，必須先經過權限判定：
+有些命令在沙箱內無法完成。模型可以為單一 Bash 命令加上 `dangerouslyDisableSandbox: true`，要求在沙箱外執行；只對那一次有效。被沙箱擋下的命令不會自動改在沙箱外重試。
 
-- `allowUnsandboxedCommands` 為 `false`：參數沒有作用，命令一律在沙箱內執行（沙箱停用時也一樣）。
-- `dangerouslyDisableSandbox: true`：在 `default`、`acceptEdits`、`dontAsk`、`auto`、`plan` 模式下，沒有 `allow` / `ask` / `deny` 規則命中時都會詢問使用者（互動）或拒絕（非互動）；`bypassPermissions` 不詢問就會放行。要求沙箱外執行的唯讀命令（如 `ls`）與工作目錄內的檔案指令（如 `touch`）也會被重新分類，照樣詢問或送分類器。
-- 權限規則可用 `Bash(dangerouslyDisableSandbox:true)` 做為 deny / ask / allow：任何一條 deny 就拒絕；有 ask 就詢問；allow 才會放行。寬鬆的 `Bash`、`Bash(*)`、`Bash(**)` 不能免掉沙箱外執行的詢問。
+沙箱外的命令不受任何沙箱保護（檔案、網路、憑證隱藏），因此比一般命令更嚴格地要求核准：
 
-| 設定 | 權限模式 | `dangerouslyDisableSandbox: true` 的結果 |
+| 權限模式 | 沒有符合該命令的 allow 規則 | 有符合的 allow 規則，例如 `Bash(docker *)` |
 |---|---|---|
-| `allowUnsandboxedCommands: true` | default / acceptEdits / dontAsk / auto / plan | 詢問使用者；互動選 Yes 才執行，No 或 Ctrl+D 就不執行；非互動直接拒絕 |
-| `allowUnsandboxedCommands: true` | bypassPermissions | 不詢問，直接在沙箱外執行 |
-| `allowUnsandboxedCommands: true` | 任一 | 命中 `deny` 規則時拒絕；命中 `ask` 規則時詢問；命中 `allow` 規則時放行 |
-| `allowUnsandboxedCommands: false` | 任一 | 參數沒有作用，命令一律在沙箱內執行 |
-| 沙箱未啟用 | 任一 | 參數沒有作用，與不帶參數相同 |
+| `default`、`acceptEdits` | 詢問；`-p` 拒絕 | 執行 |
+| `plan` | 依 plan 模式的一般規則；`-p` 沒有分類器時拒絕 | 執行 |
+| `auto` | 由分類器決定；分類器無法使用時拒絕 | 執行 |
+| `dontAsk` | 拒絕 | 執行 |
+| `bypassPermissions` | **執行，不詢問** | 執行 |
 
-**提醒**：預設允許，`bypassPermissions` 下不詢問就會離開沙箱；如要避免命令意外離開沙箱，請將 `allowUnsandboxedCommands` 設為 `false`，或加入 `deny Bash(dangerouslyDisableSandbox:true)` 規則。
+- 不限定命令的 allow 規則（`Bash`、`Bash(*)`、`Bash(**)`）不能免除詢問。
+- `ls` 等唯讀命令，以及 `acceptEdits` 模式下修改工作目錄的 `touch` 等命令，平常不必詢問；要求在沙箱外執行時同樣依上表處理。
+- 詢問畫面的標題為 `Bash command · unsandboxed`，每次都要確認，沒有「不再詢問」的選項。
+- 子代理與背景命令適用相同規則。
+
+**管制與停用：**
+
+- 一律拒絕：在 `permissions.deny` 加入 `Bash(dangerouslyDisableSandbox:true)`。
+- 一律詢問：在 `permissions.ask` 加入同一條規則。它優先於 allow 規則，在 `bypassPermissions` 模式下也有效。這條規則寫在 `allow` 沒有作用。
+- 完全停用：設定 `allowUnsandboxedCommands: false`（預設 `true`）。之後忽略這個參數，命令照常在沙箱內執行；`excludedCommands` 不受影響。使用者設定、`--settings` 或 managed 設為 `false` 時，專案設定不能改回 `true`。
+
+使用 `bypassPermissions` 模式時，命令可能不經詢問就離開沙箱。要避免這種情況，請使用上述任一種做法。
+
+沙箱未啟用，或因無法使用而降級時，這個參數沒有作用。`failIfUnavailable: true` 而沙箱無法啟用時，命令仍會被拒絕。
 
 **沙箱無法啟用時**
 
@@ -1696,7 +1707,6 @@ ommd 啟動時會實際試跑一次 `bwrap`：
 **已知限制**
 
 - 專案設定檔也能設定 `excludedCommands`、`enabled: false` 等鍵來放寬沙箱。開啟不信任的專案前，請先檢查它的設定檔。
-- `allowUnsandboxedCommands` 目前沒有作用：會載入並顯示在 `ommd sandbox`，但不影響命令執行。被沙箱擋下的命令不會改在沙箱外重試。
 - 憑證遮罩（`certificateMasking`）尚未實作，不會保護憑證內容。
 - 沙箱內的命令仍可能改寫 `rebase-merge/git-rebase-todo`，或建立新的巢狀 repo 並加入索引；之後在沙箱外執行 git 時，可能執行其中指定的程式。兩者擋不住，處理不信任的內容時，請見「Git 目錄」的防範說明。
 - 沙箱未啟用時，ommd 不會還原命令換掉的符號連結，也不處理這對下一個工作階段的影響，例如載入的設定檔或附加目錄的實際位置可能改變（D-226）。
