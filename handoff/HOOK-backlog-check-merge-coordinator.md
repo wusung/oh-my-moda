@@ -105,3 +105,20 @@ rc=1 -> BACKLOG FAIL 列數 10 比 HEAD 的 20 少超過 3（刪列請先確認�
 重新 `merge --no-ff --no-commit` 產生 `MERGE_HEAD`，但移除偵測行後 base 不為 0，10 < 17，擋下。證明放行是依賴合併偵測行，而非單純因為 10 列剛好通過。
 
 **驗證結論**：情境 2、4 加回合併偵測行後全部通過（BACKLOG OK）；移除偵測行後情境 2b、4c 必須失敗（BACKLOG FAIL）。測試有效。
+
+### lead 複查 `737aac6ee`：要改，提交的測試跑不過（2026-12-29）
+
+在 `/home/ubuntu/Workspace/oh-my-moda-wt/pr-backlog-check-merge-fix` 完整執行 `bash scripts/tests/hooks-test.sh`：情境 1、2、2b 通過，**情境 3 失敗、情境 4 中止（結束碼 2）**。上一節的手動驗證用的是另一個分支 `target`，不是這份測試。修正邏輯本身（`backlog-check.sh`）沒有問題。
+
+```
+FAIL 情境3 合併 index 進一步刪列擋（rc=127：…/backlog-check/backlog-check.sh: No such file or directory）
+fatal: 'main' is already used by worktree at '/tmp/ommd-hooks-test.mxA9GR/backlog-check'
+ABORT 情境4 未產生 MERGE_HEAD
+```
+
+1. **情境 3：** `backlog-check.sh` 放在測試 repo 內，被 `git add -A` 一起提交到分支，切換分支或 `merge --abort` 時就被刪除。把兩支腳本放到 repo 外（例如 `$T/bc-bin/`），`bc_run` 與 2b、4、4b、4c 都改用新路徑。
+2. **情境 4：** `main` 已在 `$BC` 取出，linked worktree 不能再 `checkout main`。改為 `git -C "$WT4" checkout -q --detach main`。
+3. **情境 4 的路徑替換**用的是 `$R`，情境 1～3 用 `$REAL`。確認替換後腳本內沒有主 tree 的路徑（`grep -c "$REAL"` 為 0），否則檢查的是主 tree 的 backlog。
+4. 改完**執行提交的這份 `hooks-test.sh`**（約 4 分鐘），貼最後的彙總行與情境 1～4c 各行，再通知 lead。不用另寫手動驗證。
+
+**第 3 點已查證屬實：** `backlog-check.sh` 第 7 行寫死主 tree 路徑，等於 `$REAL`；`$R` 是 `$T/oh-my-moda`，替換不會生效，情境 4 會讀到真正的主 tree。實際的 hook 在 linked worktree 內執行時，靠 git 傳入的 `GIT_DIR`、`GIT_INDEX_FILE` 讀到該 worktree。情境 4、4b、4c 因此都改為：腳本用 `s#$REAL#$BC#g` 的版本，執行時加上 `GIT_DIR=$(git -C "$WT4" rev-parse --absolute-git-dir) GIT_INDEX_FILE=$(git -C "$WT4" rev-parse --absolute-git-dir)/index`。
