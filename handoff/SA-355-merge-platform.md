@@ -27,3 +27,5 @@
 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-355-swe-20262580 log --oneline main..HEAD`
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #953 46a5b40b4a5316470e3bb0e99e5e73b7d1d85c65（pr_merge.py）
