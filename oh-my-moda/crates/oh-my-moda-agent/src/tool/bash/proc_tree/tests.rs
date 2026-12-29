@@ -3,7 +3,7 @@ use super::*;
 /// 一般情況：pid、ppid、pgid、狀態、啟動時間皆正確解析。
 #[test]
 fn parse_stat_normal() {
-    let text = "1234 (bash) S 5678 1234 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 42 0 1234567890";
+    let text = "1234 (bash) S 5678 1234 0 0 0 0 0 0 0 0 0 0 0 0 0 0 42 0 1234567890 777 888";
     let p = parse_stat(text).expect("應解析成功");
     assert_eq!(p.pid, 1234);
     assert_eq!(p.ppid, 5678);
@@ -15,7 +15,7 @@ fn parse_stat_normal() {
 /// 程式名稱含空白與 `)`：從最後一個 `)` 之後切欄位。
 #[test]
 fn parse_stat_name_with_spaces_and_paren() {
-    let text = "5678 (foo bar (baz)) R 1234 5678 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 42 0 9876543210";
+    let text = "5678 (foo bar (baz)) R 1234 5678 0 0 0 0 0 0 0 0 0 0 0 0 0 0 42 0 9876543210 777 888";
     let p = parse_stat(text).expect("應解析成功");
     assert_eq!(p.pid, 5678);
     assert_eq!(p.ppid, 1234);

@@ -31,7 +31,7 @@ pub(crate) fn parse_stat(text: &str) -> Option<Proc> {
     let state: char = fields.next()?.chars().next()?;
     let ppid: u32 = fields.next()?.parse().ok()?;
     let pgid: u32 = fields.next()?.parse().ok()?;
-    // 欄位 3..=18（session … itrealvalue）共 16 個，第 22 欄為啟動時間。
+    // 第 6～21 欄（session … itrealvalue）共 16 個，第 22 欄為啟動時間。
     for _ in 0..16 {
         fields.next()?;
     }
@@ -99,6 +99,51 @@ pub(crate) fn descendants(all: &[Proc], pgids: &[u32]) -> Vec<Proc> {
 #[cfg(not(target_os = "linux"))]
 pub(crate) fn descendants(_all: &[Proc], _pgids: &[u32]) -> Vec<Proc> {
     Vec::new()
+}
+
+/// 快取目前 /proc 下所有可解析的行程（行程樹停止用；不執行 `ps`）。
+/// 讀不到或解析失敗的行程略過，不會 panic。
+#[cfg(target_os = "linux")]
+pub(crate) fn snapshot_procs() -> Vec<Proc> {
+    let mut out: Vec<Proc> = Vec::new();
+    let Ok(entries) = std::fs::read_dir("/proc") else { return out };
+    for entry in entries.flatten() {
+        let Some(pid) = entry
+            .file_name()
+            .to_str()
+            .and_then(|s| s.parse::<u32>().ok())
+        else {
+            continue;
+        };
+        if pid == 0 {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else { continue };
+        if let Some(p) = parse_stat(&text) {
+            out.push(p);
+        }
+    }
+    out
+}
+
+/// 該 pid 是否仍存活（/proc/<pid>/stat 存在且狀態非 Z 殭屍）。
+#[cfg(target_os = "linux")]
+pub(crate) fn alive(pid: u32) -> bool {
+    if pid == 0 {
+        return false;
+    }
+    let Ok(text) = std::fs::read_to_string(format!("/proc/{pid}/stat")) else { return false };
+    parse_stat(&text).map(|p| p.state != 'Z').unwrap_or(false)
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn snapshot_procs() -> Vec<Proc> {
+    Vec::new()
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn alive(_pid: u32) -> bool {
+    false
 }
 
 #[cfg(test)]
