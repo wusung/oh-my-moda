@@ -72,3 +72,13 @@ PR #948（SA-348）已合入 main（`9c81bfc58`），與本分支在 `agent/loop
 - 本分支：`loop_.tool_filter = self.tool_filter.clone();`
 
 步驟：在 worktree 執行 `git merge main` → 解衝突 → `quick_test.py check` 與 module_lint 通過後 commit → 在新 head 跑 `oh-my-moda-cli sa035_`、`oh-my-moda-cli sa348_`、`oh-my-moda-agent --lib agent::` → 全過後 `task_pr.py open SA-035`。在 `277709031` 已通過的其他組不用重跑，PR 說明註明是在哪個 head 跑的。
+
+### lead 審查 `8fb4f51e8`／PR #949（2026-12-29）：通過
+
+合併解法正確：`tool_filter`、`set_plugin_hooks` 兩行都在，module_lint OK 1207，與 main 沒有衝突。由完整 CI 與 review 判定合入。
+
+**Done：** 退回的 5 項失敗與兩次衝突都已修正，後續在 PR #949 追蹤。
+
+### lead 裁決 `907fda8ac`（2026-12-29）：不重跑測試，直接更新 PR
+
+推進器的衝突通知對象是舊 head `277709031`；`8fb4f51e8` 已沒有衝突。`8fb4f51e8..907fda8ac` 只有文件與交接單，沒有程式變動，所以三組測試結果仍適用。立即執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-035`（沿用原說明），之後**不再合併 main**，除非 PR #949 目前的 head 顯示衝突。

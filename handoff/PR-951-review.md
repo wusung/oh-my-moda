@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-951-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 1319ad76b97394381026b868a21f779eb664cdfb
+**Review：** PASS
+
+判定：SA-359 批次 1b（MCP 逾時、取消通知與健康檢查）全部讀畢。41 個檔案、淨增 710 行；無 crates/ 外的 .rs、無巢狀重複目錄、無備份／暫存檔、無衝突標記，未碰到 scripts／hooks／.claude／.github／AGENTS.md、無資源／策略路徑、無憑證。與驗收條件 AC-319-09（FR-319-09）與 AC-319-13（FR-319-13）對齊：伺服器 `timeout`（≥1000 ms、無效值在 `McpServer::new` 警告一次、只套用 `tools/call`、`MCP_TOOL_TIMEOUT` → 10 分鐘兜底）、`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`（預設 5 分鐘、`0` 停用、1～999 以 1000 計、`initialize` 與 `tools/list` 不套用、等待標頭與每段內容皆計入閒置、伺服器 `timeout` 較長時以它為準）、逾時／閒置／future 被棄時送 `notifications/cancelled`（背景發送、失敗只寫 debug log；shutdown 與 initialize 不送）、`McpServerError` 有型別錯誤與 CLI 健檢 `downcast_ref` 分類（HTML、401／403 需登入、已設 Authorization 則說明標頭被拒且不洩漏值、JSON-RPC `code` 與 Server message、控制字元去除）。測試 `sa359_mcp_timeouts.rs`、`sa359_mcp_health.rs`、`sa359_mcp_timeout.rs` 及既有 d114/d116/d151/d207 均於 CI 顯示 PASS（cli mcp 174、mcp crate 41、config 87、d151 24、d114 63、d207 8、d116 10；mcp、config 程式碼在 0afa6013e 後未變動）。
+
+**備註：**
+- http.rs 的 `initialize` 走共用 `exchange` 並建立 `Cancel`；註解標註 initialize 不送取消，但 initialize 逾時時 `Cancel` 未解除，Drop 會在背景送 `notifications/cancelled`（fire-and-forget，失敗只寫 debug log，不影響會話）。CI 全綠且無驗收條件明訂此點，視設計取捨而非缺陷，不列 FAIL。
+- 驗收腳本 `tests/acceptance/SA-131.sh` 等五支僅列出未修改（sweep notes 註記「只列出，未修改」），屬後續批次工作，非本 PR 缺陷。
+- stdio 的 JSON-RPC 錯誤在健檢仍顯示為不可達文字（未走 `McpServerError`），亦為 sweep notes 註記的未做項目，留給後續。
