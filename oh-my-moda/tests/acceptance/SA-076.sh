@@ -26,9 +26,9 @@ cat > "$ROOT/stub.py" <<'PY'
 import json, os, sys, glob, http.server
 PORTF, SCEN, REQD = sys.argv[1], sys.argv[2], sys.argv[3]
 last_id = {"id": None}
-def load_turns():
-    try: return json.load(open(SCEN)).get("turns", [])
-    except Exception: return []
+def load_scen():
+    try: d = json.load(open(SCEN)); return d.get("turns", []), d.get("base", 0)
+    except Exception: return [], 0
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def _json(self, obj):
@@ -45,8 +45,9 @@ class H(http.server.BaseHTTPRequestHandler):
         except Exception: req = {}
         model = req.get("model", "moda")
         seq = len(glob.glob(os.path.join(REQD, "*.json")))
-        turns = load_turns()
-        t = turns[min(seq - 1, len(turns) - 1)] if turns else {"type": "text", "text": "STUB-DONE"}
+        turns, base = load_scen()   # 序號從本情境的第一個請求算起
+        t = turns[min(seq - base - 1, len(turns) - 1)] if turns else {"type": "text", "text": "STUB-DONE"}
+        pre = []
         if t.get("type") == "tool":
             blk = {"type": "tool_use", "id": "toolu_%d" % seq, "name": t["tool"], "input": t.get("input", {})}
             last_id["id"] = blk["id"]
@@ -98,8 +99,8 @@ echo "$S" > schema-file.json
 # run <tag> <scen turns JSON> <ommd 參數…>：RC、OUT(stdout)、ERR(stderr)、NREQ（本次新增的 stub POST 請求數）、REQ_START
 run() {
   local tag=$1 turns=$2; shift 2
-  jq -nc --argjson turns "$turns" '{turns:$turns}' > "$SCEN"
   local before; before=$(ls "$ROOT/req" | wc -l)
+  jq -nc --argjson turns "$turns" --argjson base "$before" '{turns:$turns, base:$base}' > "$SCEN"
   REQ_START=$((before + 1))
   timeout 60 "$BIN" "$@" </dev/null > "$ROOT/out/$tag.out" 2> "$ROOT/out/$tag.err"; RC=${PIPESTATUS[0]}
   OUT=$(cat "$ROOT/out/$tag.out"); ERR=$(cat "$ROOT/out/$tag.err")
@@ -138,13 +139,23 @@ else ng AC-019-03 "主請求 StructuredOutput 工具：NREQ=$NREQ 工具數=$(re
 #   第 2 次請求（承第一次 tool_result）的 tool_result is_error 含 "Output does not match required schema" 與 "/n"；最終 structured_output={"n":2}，exit 0
 run ac04 '[{"type":"tool","tool":"StructuredOutput","input":{"n":"x"}},{"type":"tool","tool":"StructuredOutput","input":{"n":2}},{"type":"text","text":"done"}]' \
   -p --output-format json --json-schema "$S" "go"
-TR1=$(req_n 2 '.messages[-1:][]? | select(.type=="tool_result") | .content // empty' 2>/dev/null | head -1)
+TOOL_RESULT='.messages[-1].content[]? | select(.type=="tool_result" and .is_error==true) | .content | tostring'
+TR1=$(req_n 2 "$TOOL_RESULT" | head -1)
 if [ "$RC" -eq 0 ] && [ "$NREQ" -eq 3 ] \
   && jq -e '.structured_output == {"n":2}' <<<"$OUT" >/dev/null 2>&1 \
   && printf '%s' "$TR1" | grep -q 'Output does not match required schema' \
   && printf '%s' "$TR1" | grep -q '/n'; then
   ok AC-019-04 "先不符後符合：第 2 次請求 tool_result 錯誤含 Output does not match required schema 與 /n，最終 structured_output={"n":2}，exit 0"
 else ng AC-019-04 "先不符後符合：exit=$RC NREQ=$NREQ structured_output=$(jq -r '.structured_output // "<無>"' <<<"$OUT" 2>/dev/null) tool_result=$(printf '%s' "$TR1" | head -c 120)"; fi
+
+# ── 本地 $ref 有套用（原 D-045 第 7 項）：$ref 指向整數，送字串要被退回，送整數要通過
+SREF='{"type":"object","properties":{"n":{"$ref":"#/$defs/i"}},"required":["n"],"$defs":{"i":{"type":"integer"}}}'
+run ref '[{"type":"tool","tool":"StructuredOutput","input":{"n":"x"}},{"type":"tool","tool":"StructuredOutput","input":{"n":2}},{"type":"text","text":"done"}]' \
+  -p --output-format json --json-schema "$SREF" "go"
+TR1=$(req_n 2 "$TOOL_RESULT" | head -1)
+if [ "$RC" -eq 0 ] && jq -e '.structured_output == {"n":2}' <<<"$OUT" >/dev/null 2>&1 && grep -q 'Output does not match required schema' <<<"$TR1"; then
+  ok local-ref '本地 $ref：不符被退回，符合則 structured_output={"n":2}'
+else ng local-ref "本地 \$ref：exit=$RC NREQ=$NREQ tool_result=$(head -c 120 <<<"$TR1")"; fi
 
 # ── AC-019-05：連續 5 次不符 → 第 5 次後停止，5 次主請求，error_max_structured_output_retries，exit 1
 run ac05 '[{"type":"tool","tool":"StructuredOutput","input":{"n":"x"}},{"type":"tool","tool":"StructuredOutput","input":{"n":"x"}},{"type":"tool","tool":"StructuredOutput","input":{"n":"x"}},{"type":"tool","tool":"StructuredOutput","input":{"n":"x"}},{"type":"tool","tool":"StructuredOutput","input":{"n":"x"}}]' \
@@ -166,7 +177,7 @@ else ng AC-019-06 "未呼叫工具：exit=$RC NREQ=$NREQ enforce=$ENF structured
 # ── AC-019-07：schema 錯誤於請求前 exit 1，stub 0 次請求；stderr 分別含對應訊息
 #   對照：同一個 stub 在正確 schema 時須收到請求（由下方 ac07-ctrl 的 NREQ≥1 證明）
 S_BADJSON='{bad'; S_BADARR='[1,2]'; S_BADOBJ='{"type":"bogus"}'
-run_direct() { local tag=$1; shift; local before; before=$(ls "$ROOT/req" | wc -l); echo "  [DBG $tag] CMD: $BIN $*" >&2; timeout 60 "$BIN" "$@" </dev/null > "$ROOT/out/$tag.out" 2> "$ROOT/out/$tag.err"; RC=${PIPESTATUS[0]}; OUT=$(cat "$ROOT/out/$tag.out"); ERR=$(cat "$ROOT/out/$tag.err"); echo "  [DBG $tag] ERR=[$ERR]" >&2; NREQ=$(( $(ls "$ROOT/req" | wc -l) - before )); echo "  [$tag] rc=$RC stub 請求數=$NREQ"; }
+run_direct() { local tag=$1; shift; local before; before=$(ls "$ROOT/req" | wc -l); timeout 60 "$BIN" "$@" </dev/null > "$ROOT/out/$tag.out" 2> "$ROOT/out/$tag.err"; RC=${PIPESTATUS[0]}; OUT=$(cat "$ROOT/out/$tag.out"); ERR=$(cat "$ROOT/out/$tag.err"); NREQ=$(( $(ls "$ROOT/req" | wc -l) - before )); echo "  [$tag] rc=$RC stub 請求數=$NREQ"; }
 run_direct ac07-badjson -p --output-format json --json-schema "$S_BADJSON" "go"; ERR7A=$ERR; RC7A=$RC; NREQ7A=$NREQ
 run_direct ac07-badobj  -p --output-format json --json-schema "$S_BADARR" "go";  ERR7B=$ERR; RC7B=$RC; NREQ7B=$NREQ
 run_direct ac07-badschema -p --output-format json --json-schema "$S_BADOBJ" "go"; ERR7C=$ERR; RC7C=$RC; NREQ7C=$NREQ
@@ -198,7 +209,6 @@ else ng AC-019-09 "prompt not json：exit=$RC NREQ=$NREQ mismatch=$(grep -c 'inp
 run ac10 '[]' -p --output-format json "go"
 TOOLS_CT=$(req_n 1 '.tools | map(select(.name=="StructuredOutput")) | length' 2>/dev/null)
 if jq -e 'has("structured_output")' <<<"$OUT" >/dev/null 2>&1; then HAS_STRUCTURED_OUT=yes; else HAS_STRUCTURED_OUT=no; fi
-echo "  [ac10-dbg] TOOLS_CT=[$TOOLS_CT] HAS_STRUCTURED_OUT=[$HAS_STRUCTURED_OUT] OUT=[$(head -c 200 <<<"$OUT")]"
 if [ "$TOOLS_CT" = 0 ] && [ "$HAS_STRUCTURED_OUT" = no ]; then
   ok AC-019-10 "無 --json-schema：主請求無 StructuredOutput 工具（計 $TOOLS_CT 個），result 無 structured_output 欄位"
 else ng AC-019-10 "無 --json-schema：StructuredOutput 工具數=$TOOLS_CT，structured_output 欄位=$HAS_STRUCTURED_OUT"; fi
