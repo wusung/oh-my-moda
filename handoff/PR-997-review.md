@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-997-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 897c471fb49f7950aac2266c3ca8c713a4b3e03a
+**Review：** PASS
+
+判定摘要：D-238 PR #997 為純搬移（swe 第 1 步，REQ-034 / Lead 裁決 OQ-2），將 oh-my-moda-cli/src/pricing.rs 完整內容搬移到 oh-my-moda-config/src/price_table.rs，單價、名稱比對與計算邏輯皆未改動；四處呼叫端（default.rs、usage.rs、statusline/payload.rs 以及 cli/lib.rs 模組宣告）已同步改為 oh_my_moda_config::price_table，config 端新增 pub mod price_table 並與既有 pub mod model_pricing 同 crate，crate::model_pricing 路徑可正確解析；移除的 `use std::fmt::Write` 在搬移後檔案中確實未使用；單價未更正符合 PR 宣稱「第 2 步才處理」的範圍。新增 docs/notes/swe/D-238.md 為任務筆記，符合自動檢查預期；無巢狀重複目錄、備份/暫存檔、衝突標記、scripts/hooks/.claude/.github/AGENTS.md 改動、資源/策略路徑或憑證。CI 依 PR 記錄：cli d243_、sa096_、sa100_、sa012_、--lib statusline，config --lib model_pricing 皆通過。無可重現缺陷，所有驗收條件（純搬移、三處文字調整）已達成。
+
+備註：
+- PR 記錄提及的單價更正、快取寫入 5 分鐘/1 小時分級、Haiku 5.5 依提示長度分級、補現行模型等為 D-238 第 2 步，文件已明確標示「不在本 PR」，不計入本判定，合入後維持 In Progress 等第 2 步。

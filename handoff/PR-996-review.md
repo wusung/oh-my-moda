@@ -19,3 +19,17 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-996-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** fda52999259a3dd4b7d360047e874458656c7c7e
+**Review：** PASS
+
+判定摘要：PR #996（SA-027-swe-20262643，head fda52999259a3dd4b7d360047e874458656c7c7e）實作符合 REQ-027 全部驗收條件：
+- AC-027-01～04：移除 `workspace_trust/arg_errors.rs` 的 `exit(2)` 與 `commands/default.rs` 早期退出；`-p` 加旗標後會話正常啟動、結束碼 0；`print_disabled.rs` 依 `slash_commands/registry.rs` 對內建命令輸出 `…isn't available in this environment.` 並 `exit(0)`，不送模型、`mock API 0 個請求`；`tools::apply_skill_flags` 依旗標關閉 skill 探索與清單，`Skill` 工具不出現在模型工具清單，SessionStart hook 照常執行。
+- AC-027-05：互動模式以 `slash_disabled::report` 在任何命令處理前攔截 `/<名稱>`，顯示 `Unknown command: /<名稱>`、有參數時補 `Args from unknown skill: …`，不送模型；`/exit`、`/quit` 不結束會話；無斜線 `exit`/`quit` 與路徑開頭輸入（第一個詞含第二個 `/`）照常送模型。
+- AC-027-07：不加旗標時 `report` 與 `is_command` 均不介入，現行行為不變（回歸）。
+- AC-027-08：`/code-review`、`/review` 為 `PrintKind::ForegroundReview`，被 `print_disabled` 過濾，以原文送模型，不出現 `isn't available`。
+- 測試：新增 `sa027_disable_slash_commands.rs`（142 行）涵蓋 `-p` 與互動模式；`d114_dialog.rs` 移除已不報錯的 `--disable-slash-commands` 引數錯誤案例；`d320_slash_skills.rs` 將旗標列入不跑自訂內容的對照組；merge 單註記 sa027_、d114_、d320_、d138_、d103_、d113_、d245_、sa095_ 於 head fda529992 皆通過。
+- 文件：`docs/usage.md`、`docs/notes/swe/SA-027.md` 已同步更新；未加旗標行為無異動；無 scripts/hooks/.claude/.github/AGENTS.md 改動、無備份暫存檔、無衝突標記、無憑證。
+
+備註：
+- `-p` init 的 `slash_commands`/`skills` 欄位與命令選單的 `No commands match` 提示，本 PR 尚未處理，已在 `docs/notes/swe/SA-027.md` 註記並併入 REQ-031／REQ-126，非本 PR 缺陷。
+- `-p /usage` 以 registry 為準（`Unchanged`），加旗標時回 `isn't available in this environment.` 並結束，與 `endpoint_trust`／`proxy_check` 的 `!args.disable_slash_commands` 守門一起解讀：旗標下不再以本機指令略過端點與代理檢查。
