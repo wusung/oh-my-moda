@@ -1,406 +1,163 @@
-//! D-314：plan 模式下主會話與 `-p` 不執行寫入類工具。
+//! D-314（REQ-203 AC-203-01、AC-203-05）：plan 模式的工具判定，`-p` 端到端。
 //!
-//! stub：分類器請求回 `allow`；主模型第一次回一個工具呼叫（FirstTool），之後回 DONE。
-//! 以 marker/目標檔案是否存在判定有沒有執行（`-p` 最終輸出為模型回應 DONE，
-//! 被 plan 攔的 tool_result 不一定出現在 stdout JSON；訊息文字由 plan_gate unit test 驗證）。
-//! 互動模式（PTY）與 `-p` 分開測，HOME、cwd 皆隔離。假金鑰，不讀真實憑證。
-
+//! 模型是 stub：第一次回一個工具呼叫，之後回文字。斷言看兩件事：檔案有沒有改變，以及第二次請求中送回模型的
+//! 工具結果。每個「沒有執行」都有對照組（同一呼叫在 default 模式加 allow 會執行）。
 #![cfg(target_os = "linux")]
 
-use serde_json::{Value, json};
-use std::fs::File;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
-use std::os::fd::{AsRawFd, FromRawFd};
-use std::os::unix::process::CommandExt;
-use std::path::Path;
-use std::process::{Child, Command, Stdio};
-use std::time::{Duration, Instant};
+use crate::d217_support::stub::{bash, blocks, text, Reply, Stub};
+use crate::d217_support::Sandbox;
+use serde_json::{json, Value};
 
-const STEP: Duration = Duration::from_secs(20);
-const CLASSIFIER_MARK: &str = "You are a permission classifier";
-const DONE: &str = "D314-DONE";
-const ASK: &str = "Allow this action? [y/n]: ";
-const PLAN_WRITE: &str = "while in plan mode";
-const MODEL: &str = "d314-mock";
+const PLAN_TEXT: &str = "while in plan mode.";
+const SESSION: &str = "d3140000-0000-4000-8000-000000000314";
 
-/// stub 第一次主模型請求要回的工具呼叫。
-#[derive(Clone, Copy, PartialEq)]
-enum FirstTool {
-    /// bash `touch <marker>`（非唯讀）。
-    Bash,
-    /// write `<marker>`（檔案編輯）。
-    Write,
-    /// read 唯讀檔（不動 marker）。
-    Read,
+/// 送回模型的工具結果。
+struct Outcome {
+    text: String,
+    is_error: bool,
 }
 
-/// stub 收到的 POST 內容，依對象分開記。
-#[derive(Default)]
-struct Seen {
-    classifier: Vec<Value>,
-    main: Vec<Value>,
+fn write(path: &str) -> Value {
+    json!({"type": "tool_use", "id": "t1", "name": "write", "input": {"path": path, "content": "new"}})
 }
 
-type Shared = std::sync::Arc<std::sync::Mutex<Seen>>;
-
-fn start_stub(first_tool: FirstTool, marker: &Path) -> (u16, Shared) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind stub");
-    let port = listener.local_addr().unwrap().port();
-    let seen = Shared::default();
-    let shared = seen.clone();
-    let ft = first_tool;
-    let m = marker.to_path_buf();
-    std::thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            serve(stream, &shared, ft, &m);
-        }
-    });
-    (port, seen)
+fn edit(path: &str) -> Value {
+    json!({"type": "tool_use", "id": "t1", "name": "edit", "input": {"path": path, "old_string": "old", "new_string": "new"}})
 }
 
-fn serve(stream: TcpStream, seen: &Shared, first_tool: FirstTool, marker: &Path) {
-    let _ = stream.set_read_timeout(Some(STEP));
-    let mut reader = BufReader::new(stream);
-    let mut request_line = String::new();
-    if reader.read_line(&mut request_line).unwrap_or(0) == 0 {
-        return;
+fn path_of(sb: &Sandbox, rel: &str) -> String {
+    sb.path(rel).to_str().unwrap().to_string()
+}
+
+fn contents(sb: &Sandbox, rel: &str) -> String {
+    std::fs::read_to_string(sb.path(rel)).unwrap_or_default()
+}
+
+/// 以 `mode` 執行一次 `-p`，模型第一次回 `call`；回傳第二次請求中的工具結果。
+fn run(sb: &Sandbox, mode: &str, permissions: Value, extra: &[&str], call: Value) -> Outcome {
+    sb.settings(json!({"permissions": permissions}));
+    let (stub, port) = Stub::start(vec![Reply::Json(vec![call]), Reply::Json(vec![text("DONE")])]);
+    let mut args = vec!["--permission-mode", mode, "--session-id", SESSION];
+    args.extend_from_slice(extra);
+    args.extend_from_slice(&["-p", "go"]);
+    assert!(sb.print(port, &args, &[]), "ommd -p 應以 0 結束");
+    let found: Vec<Value> =
+        blocks(&stub.request(2)).into_iter().map(|(_, b)| b).filter(|b| b["type"] == "tool_result").collect();
+    assert_eq!(found.len(), 1, "應恰好一個工具結果：{found:?}");
+    Outcome { text: found[0]["content"].to_string(), is_error: found[0]["is_error"] == json!(true) }
+}
+
+/// AC-203-01-c、e：Write 一律不執行，allow 不能略過；對照組 default＋allow 會建立檔案。
+#[test]
+fn d314_write_is_refused_in_plan_mode_even_with_allow() {
+    for permissions in [json!({}), json!({"allow": ["Write"]})] {
+        let sb = Sandbox::new();
+        let out = run(&sb, "plan", permissions.clone(), &[], write(&path_of(&sb, "proj/a.txt")));
+        assert!(!sb.ran("a.txt"), "{permissions}：檔案不得建立");
+        assert!(out.is_error, "{permissions}：{}", out.text);
+        assert!(out.text.contains("Cannot write to ") && out.text.contains("a.txt") && out.text.contains(PLAN_TEXT), "{}", out.text);
     }
-    let mut len = 0usize;
-    loop {
-        let mut header = String::new();
-        if reader.read_line(&mut header).unwrap_or(0) == 0 || header.trim().is_empty() {
-            break;
-        }
-        if let Some(v) = header.to_ascii_lowercase().strip_prefix("content-length:") {
-            len = v.trim().parse().unwrap_or(0);
-        }
+    let sb = Sandbox::new();
+    let out = run(&sb, "default", json!({"allow": ["Write"]}), &[], write(&path_of(&sb, "proj/a.txt")));
+    assert!(!out.is_error, "對照組：{}", out.text);
+    assert_eq!(contents(&sb, "proj/a.txt"), "new", "對照組應建立檔案");
+}
+
+/// AC-203-01-c、e：Edit 同上；檔案內容不變。
+#[test]
+fn d314_edit_is_refused_in_plan_mode_even_with_allow() {
+    for permissions in [json!({}), json!({"allow": ["Edit"]})] {
+        let sb = Sandbox::new();
+        std::fs::write(sb.path("proj/e.txt"), "old").unwrap();
+        let out = run(&sb, "plan", permissions.clone(), &[], edit(&path_of(&sb, "proj/e.txt")));
+        assert_eq!(contents(&sb, "proj/e.txt"), "old", "{permissions}：內容不得改變");
+        assert!(out.is_error && out.text.contains("Cannot write to ") && out.text.contains(PLAN_TEXT), "{permissions}：{}", out.text);
     }
-    let mut body = vec![0u8; len];
-    if reader.read_exact(&mut body).is_err() {
-        return;
+    let sb = Sandbox::new();
+    std::fs::write(sb.path("proj/e.txt"), "old").unwrap();
+    let out = run(&sb, "default", json!({"allow": ["Edit"]}), &[], edit(&path_of(&sb, "proj/e.txt")));
+    assert!(!out.is_error, "對照組：{}", out.text);
+    assert_eq!(contents(&sb, "proj/e.txt"), "new", "對照組應修改檔案");
+}
+
+/// AC-203-01-f：`--permission-prompts auto` 不能讓 plan 模式的 Write 執行；對照組 default＋auto 會執行。
+#[test]
+fn d314_prompts_auto_does_not_write_in_plan_mode() {
+    let auto = ["--permission-prompts", "auto"];
+    let sb = Sandbox::new();
+    let out = run(&sb, "plan", json!({}), &auto, write(&path_of(&sb, "proj/a.txt")));
+    assert!(!sb.ran("a.txt"));
+    assert!(out.is_error && out.text.contains(PLAN_TEXT), "{}", out.text);
+    let sb = Sandbox::new();
+    let out = run(&sb, "default", json!({}), &auto, write(&path_of(&sb, "proj/a.txt")));
+    assert!(!out.is_error && sb.ran("a.txt"), "對照組應執行：{}", out.text);
+}
+
+/// AC-203-01-b：唯讀 Bash 直接執行並回傳輸出。
+#[test]
+fn d314_readonly_bash_runs_in_plan_mode() {
+    let sb = Sandbox::new();
+    std::fs::write(sb.path("proj/r.txt"), "D314-CONTENT").unwrap();
+    let out = run(&sb, "plan", json!({}), &[], bash("t1", "cat r.txt"));
+    assert!(!out.is_error && out.text.contains("D314-CONTENT"), "{}", out.text);
+}
+
+/// AC-203-01-d、f：非唯讀 Bash 依權限規則：allow 執行；沒有規則時 `-p` 拒絕，加 `--permission-prompts auto` 也拒絕。
+#[test]
+fn d314_non_readonly_bash_follows_the_rules_in_plan_mode() {
+    for rule in ["Bash", "Bash(touch:*)"] {
+        let sb = Sandbox::new();
+        let out = run(&sb, "plan", json!({"allow": [rule]}), &[], bash("t1", "touch ran"));
+        assert!(!out.is_error && sb.ran("ran"), "{rule} 應執行：{}", out.text);
     }
-    let (status, reply) = if request_line.starts_with("POST ") {
-        let req: Value = serde_json::from_slice(&body).expect("json body");
-        if req.to_string().contains(CLASSIFIER_MARK) {
-            seen.lock().unwrap().classifier.push(req);
-            ("200 OK", classifier_reply())
-        } else {
-            let mut s = seen.lock().unwrap();
-            s.main.push(req);
-            let n_main = s.main.len();
-            drop(s);
-            if n_main == 1 {
-                ("200 OK", first_tool_reply(first_tool, marker))
-            } else {
-                ("200 OK", text_reply(DONE))
-            }
-        }
-    } else if request_line.starts_with("GET /v1/models") {
-        (
-            "200 OK",
-            json!({"data": [{"id": MODEL, "type": "model", "owned_by": "stub"}]}),
-        )
-    } else {
-        ("404 Not Found", json!({}))
-    };
-    let reply = reply.to_string();
-    let _ = write!(
-        reader.get_mut(),
-        "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}",
-        reply.len()
-    );
-}
-
-fn classifier_reply() -> Value {
-    json!({
-        "id": "msg_stub", "type": "message", "role": "assistant", "model": "stub",
-        "content": [{"type": "text", "text": "allow"}],
-        "stop_reason": "end_turn", "usage": {"input_tokens": 1, "output_tokens": 1}
-    })
-}
-
-fn first_tool_reply(ft: FirstTool, marker: &Path) -> Value {
-    let content = match ft {
-        FirstTool::Bash => json!([{"type": "tool_use", "id": "toolu_d314", "name": "bash",
-            "input": {"command": format!("touch {}", marker.display())}}]),
-        FirstTool::Write => json!([{"type": "tool_use", "id": "toolu_d314", "name": "write",
-            "input": {"path": marker.to_string_lossy(), "content": "d314-write"}}]),
-        FirstTool::Read => json!([{"type": "tool_use", "id": "toolu_d314", "name": "read",
-            "input": {"path": marker.to_string_lossy()}}]),
-    };
-    json!({
-        "id": "msg_stub", "type": "message", "role": "assistant", "model": "stub",
-        "content": content,
-        "stop_reason": "tool_use", "usage": {"input_tokens": 1, "output_tokens": 7}
-    })
-}
-
-fn text_reply(t: &str) -> Value {
-    json!({
-        "id": "msg_stub", "type": "message", "role": "assistant", "model": "stub",
-        "content": [{"type": "text", "text": t}],
-        "stop_reason": "end_turn", "usage": {"input_tokens": 1, "output_tokens": 1}
-    })
-}
-
-struct Kill(Child);
-impl Drop for Kill {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+    let auto: &[&str] = &["--permission-prompts", "auto"];
+    for extra in [&[][..], auto] {
+        let sb = Sandbox::new();
+        let out = run(&sb, "plan", json!({}), extra, bash("t1", "touch ran"));
+        assert!(!sb.ran("ran"), "{extra:?} 不得執行");
+        assert!(out.is_error, "{extra:?}：{}", out.text);
+        assert!(!out.text.contains(PLAN_TEXT), "Bash 是一般的權限拒絕，不是 plan 專用訊息：{}", out.text);
     }
+    let sb = Sandbox::new();
+    let out = run(&sb, "default", json!({}), auto, bash("t1", "touch ran"));
+    assert!(!out.is_error && sb.ran("ran"), "對照組 default＋auto 應執行：{}", out.text);
 }
 
-fn open_pty() -> (File, File) {
-    unsafe {
-        let fd = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC);
-        assert!(fd >= 0, "posix_openpt failed");
-        let master = File::from_raw_fd(fd);
-        assert_eq!(libc::grantpt(fd), 0, "grantpt failed");
-        assert_eq!(libc::unlockpt(fd), 0, "unlockpt failed");
-        let mut name = [0 as libc::c_char; 128];
-        assert_eq!(libc::ptsname_r(fd, name.as_mut_ptr(), name.len()), 0, "ptsname_r failed");
-        let slave = libc::open(name.as_ptr(), libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC);
-        assert!(slave >= 0, "open pty slave failed");
-        let flags = libc::fcntl(fd, libc::F_GETFL);
-        libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK);
-        (master, File::from_raw_fd(slave))
+/// 判斷順序：命中 deny 時顯示 deny 的訊息，不是 plan 的訊息；Bash 的 deny 優先於 allow。
+#[test]
+fn d314_deny_rules_come_before_plan_mode() {
+    let sb = Sandbox::new();
+    let out = run(&sb, "plan", json!({"deny": ["Write(a.txt)"]}), &[], write(&path_of(&sb, "proj/a.txt")));
+    assert!(!sb.ran("a.txt") && out.is_error, "{}", out.text);
+    assert!(out.text.contains("Write(a.txt)") && !out.text.contains(PLAN_TEXT), "應列出 deny 規則：{}", out.text);
+    let sb = Sandbox::new();
+    let rules = json!({"allow": ["Bash"], "deny": ["Bash(touch:*)"]});
+    let out = run(&sb, "plan", rules, &[], bash("t1", "touch ran"));
+    assert!(!sb.ran("ran") && out.is_error, "{}", out.text);
+}
+
+/// AC-203-05：本會話的計畫檔可以寫入；同目錄的其他檔案、其他會話的計畫檔、指向外部的符號連結都不行。
+#[test]
+fn d314_only_the_own_plan_file_is_writable() {
+    let sb = Sandbox::new();
+    std::fs::create_dir_all(sb.path("plans")).unwrap();
+    let rules = json!({"plansDirectory": path_of(&sb, "plans")});
+    let own = format!("plans/{SESSION}-1.md");
+    let out = run(&sb, "plan", rules.clone(), &[], write(&path_of(&sb, &own)));
+    assert!(!out.is_error, "本會話的計畫檔應可寫入：{}", out.text);
+    assert_eq!(contents(&sb, &own), "new");
+
+    let other = "plans/d3140000-0000-4000-8000-000000000999-1.md".to_string();
+    for rel in ["plans/notes.md".to_string(), other, format!("plans/{SESSION}-x.md")] {
+        let out = run(&sb, "plan", rules.clone(), &[], write(&path_of(&sb, &rel)));
+        assert!(out.is_error && out.text.contains(PLAN_TEXT), "{rel}：{}", out.text);
+        assert!(!sb.path("").join(&rel).exists(), "{rel} 不得建立");
     }
-}
 
-fn wait_for<'a>(master: &mut File, out: &mut Vec<u8>, needles: &[&'a str]) -> &'a str {
-    let start = Instant::now();
-    loop {
-        let mut buf = [0u8; 4096];
-        while let Ok(n @ 1..) = master.read(&mut buf) {
-            out.extend_from_slice(&buf[..n]);
-        }
-        let text = String::from_utf8_lossy(out);
-        if let Some(hit) = needles.iter().find(|n| text.contains(**n)) {
-            return hit;
-        }
-        assert!(start.elapsed() < STEP, "等不到 {needles:?}；輸出：{text:?}");
-        let mut pfd = libc::pollfd { fd: master.as_raw_fd(), events: libc::POLLIN, revents: 0 };
-        unsafe { libc::poll(&mut pfd, 1, 50) };
-    }
-}
-
-/// 互動模式：送一行，詢問時答 \x04 結束，等到 DONE 後結束。
-fn drive_pty(mut cmd: Command) -> String {
-    let (mut master, slave) = open_pty();
-    cmd.arg("--interactive")
-        .stdin(Stdio::from(slave.try_clone().unwrap()))
-        .stdout(Stdio::from(slave.try_clone().unwrap()))
-        .stderr(Stdio::from(slave));
-    unsafe {
-        cmd.pre_exec(|| {
-            if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY, 0) < 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(())
-        });
-    }
-    let _child = Kill(cmd.spawn().expect("spawn ommd"));
-    let mut out = Vec::new();
-    wait_for(&mut master, &mut out, &["❯ "]);
-    master.write_all(b"run it\r").unwrap();
-    if wait_for(&mut master, &mut out, &[ASK, DONE]) == ASK {
-        master.write_all(b"\x04\r").unwrap();
-        wait_for(&mut master, &mut out, &[DONE]);
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-/// 基礎命令：HOME/cwd 隔離、假金鑰、dumb 終端；不帶 --permission-mode（由 caller 指定）。
-fn base_cmd(root: &Path, port: u16, mode: &str, extra_mode_flags: &[&str]) -> Command {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
-    cmd.current_dir(root.join("proj"))
-        .env_clear()
-        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
-        .env("HOME", root.join("home"))
-        .env("OMMD_MEMORY_DIR", root.join("memory"))
-        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
-        .env("OMMD_AUTH_TOKEN", "d314-fake-token")
-        .env("TERM", "dumb")
-        .env("NO_COLOR", "1")
-        .args(["--permission-mode", mode, "--model", MODEL])
-        .env("OMMD_TRUST_WORKSPACE", "1");
-    for f in extra_mode_flags {
-        cmd.arg(*f);
-    }
-    cmd
-}
-
-/// 跑一次 `-p`：root/proj 為 cwd，root/home 為 HOME，marker 為執行標記。
-/// 回傳 marker 是否存在（即工具是否執行）。
-fn run_print(root: &Path, marker: &Path, first_tool: FirstTool, mode: &str, settings: Option<&str>, extra: &[&str]) -> bool {
-    if let Some(s) = settings {
-        std::fs::create_dir_all(root.join("home/.ommd")).unwrap();
-        std::fs::write(root.join("home/.ommd/settings.json"), s).unwrap();
-    }
-    let (port, _seen) = start_stub(first_tool, marker);
-    let mut cmd = base_cmd(root, port, mode, extra);
-    cmd.args(["--output-format", "json", "-p", "run it"]).stdin(Stdio::null());
-    let _out = cmd.output().expect("spawn ommd");
-    marker.exists()
-}
-
-/// 跑一次互動（PTY）。
-fn run_interactive(root: &Path, marker: &Path, first_tool: FirstTool, mode: &str, settings: Option<&str>, extra: &[&str]) -> (bool, String) {
-    if let Some(s) = settings {
-        std::fs::create_dir_all(root.join("home/.ommd")).unwrap();
-        std::fs::write(root.join("home/.ommd/settings.json"), s).unwrap();
-    }
-    let (port, _seen) = start_stub(first_tool, marker);
-    let mut cmd = base_cmd(root, port, mode, extra);
-    let output = drive_pty(cmd);
-    let executed = marker.exists();
-    (executed, output)
-}
-
-/// 建立隔離的 root（home/.ommd, proj）。
-fn setup_root() -> tempfile::TempDir {
-    let root = tempfile::Builder::new().prefix("ommd-d314-").tempdir().unwrap();
-    for dir in ["home/.ommd", "proj"] {
-        std::fs::create_dir_all(root.path().join(dir)).unwrap();
-    }
-    root
-}
-
-#[test]
-fn plan_blocks_bash_in_print_mode_no_rules() {
-    // 非唯讀 Bash、無規則、-p：預設拒絕（非 plan 訊息）。
-    let root = setup_root();
-    let marker = root.path().join("proj/marker.txt");
-    assert!(!run_print(root.path(), &marker, FirstTool::Bash, "plan", None, &[]),
-            "plan mode 下非唯讀 Bash 不應執行");
-    assert!(!marker.exists(), "marker 不應被建立");
-}
-
-#[test]
-fn plan_blocks_bash_in_print_mode_with_allow() {
-    // 有 allow：非唯讀 Bash 執行（plan 不擋 bash）。
-    let root = setup_root();
-    let marker = root.path().join("proj/marker.txt");
-    assert!(run_print(root.path(), &marker, FirstTool::Bash, "plan",
-        Some(r#"{"autoMode":{"allow":["bash"]}}"#), &[]),
-        "plan mode + allow 下非唯讀 Bash 應執行");
-    assert!(marker.exists(), "marker 應被建立");
-}
-
-#[test]
-fn plan_blocks_bash_in_print_mode_with_prompts_auto() {
-    // --permission-prompts auto 視同 user：-p 拒絕。
-    let root = setup_root();
-    let marker = root.path().join("proj/marker.txt");
-    assert!(!run_print(root.path(), &marker, FirstTool::Bash, "plan", None,
-        &["--permission-prompts", "auto"]),
-        "plan mode + --permission-prompts auto 下非唯讀 Bash 不應執行");
-}
-
-#[test]
-fn readonly_bash_executes_in_plan_mode() {
-    let root = setup_root();
-    let marker = root.path().join("proj/readonly.txt");
-    std::fs::write(&marker, "hello").unwrap();
-    // 唯讀 read：plan mode 下照常執行，不報拒絕。
-    assert!(run_print(root.path(), &marker, FirstTool::Read, "plan", None, &[]),
-        "唯讀 read 在 plan mode 下應執行");
-}
-
-#[test]
-fn nonreadonly_bash_auto_allow_executes() {
-    // 對照組：非 plan mode (default) + allow，非唯讀 Bash 執行。
-    let root = setup_root();
-    let marker = root.path().join("proj/marker.txt");
-    let (port, _seen) = start_stub(FirstTool::Bash, &marker);
-    let mut cmd = base_cmd(root.path(), port, "default", &["--permission-prompts", "auto"]);
-    cmd.args(["--output-format", "json", "-p", "run it"]).stdin(Stdio::null());
-    let out = cmd.output().expect("spawn ommd");
-    let executed = marker.exists();
-    assert!(executed, "default + allow 下非唯讀 Bash 應執行：{out:?}");
-}
-
-#[test]
-fn plan_blocks_write_in_print_mode() {
-    let root = setup_root();
-    let target = root.path().join("proj/write_test.txt");
-    assert!(!run_print(root.path(), &target, FirstTool::Write, "plan", None, &[]),
-            "plan mode 下 write 不應建立檔案");
-    assert!(!target.exists(), "plan mode 下 write 不應建立檔案");
-}
-
-#[test]
-fn plan_blocks_write_with_allow_in_print_mode() {
-    let root = setup_root();
-    let target = root.path().join("proj/write_test.txt");
-    assert!(!run_print(root.path(), &target, FirstTool::Write, "plan",
-        Some(r#"{"autoMode":{"allow":["write"]}}"#), &[]),
-        "plan mode + allow 下 write 不應建立檔案");
-    assert!(!target.exists(), "plan mode + allow 下 write 不應建立檔案");
-}
-
-#[test]
-fn plan_blocks_write_with_prompts_auto_in_print_mode() {
-    let root = setup_root();
-    let target = root.path().join("proj/write_test.txt");
-    assert!(!run_print(root.path(), &target, FirstTool::Write, "plan", None,
-        &["--permission-prompts", "auto"]),
-        "plan mode + --permission-prompts auto 下 write 不應建立檔案");
-    assert!(!target.exists(), "plan mode + --permission-prompts auto 下 write 不應建立檔案");
-}
-
-#[test]
-fn write_default_mode_allow_executes() {
-    // 對照組：default 模式 + allow，write 確實寫入。
-    let root = setup_root();
-    let target = root.path().join("proj/write_test.txt");
-    let (port, _seen) = start_stub(FirstTool::Write, &target);
-    let mut cmd = base_cmd(root.path(), port, "default", &["--permission-prompts", "auto"]);
-    cmd.args(["--output-format", "json", "-p", "run it"]).stdin(Stdio::null());
-    let out = cmd.output().expect("spawn ommd");
-    let executed = target.exists();
-    assert!(executed, "default + allow 下 write 應執行：{out:?}");
-}
-
-#[test]
-fn deny_takes_precedence_over_plan() {
-    let root = setup_root();
-    let marker = root.path().join("proj/marker.txt");
-    assert!(!run_print(root.path(), &marker, FirstTool::Bash, "plan",
-        Some(r#"{"autoMode":{"hard_deny":["bash"]}}"#), &[]),
-        "deny 下 Bash 不應執行");
-    assert!(!marker.exists(), "marker 不應被建立");
-}
-
-#[test]
-fn plan_blocks_bash_in_interactive_mode_no_ask() {
-    let root = setup_root();
-    let marker = root.path().join("proj/marker.txt");
-    let (executed, output) = run_interactive(root.path(), &marker, FirstTool::Bash, "plan", None, &[]);
-    assert!(!executed, "互動 plan mode 下非唯讀 Bash 不應執行");
-    assert!(!marker.exists(), "marker 不應被建立");
-    assert!(!output.contains(ASK), "互動模式下 plan 擋下不應詢問：{output}");
-}
-
-#[test]
-fn plan_blocks_write_in_interactive_mode() {
-    let root = setup_root();
-    let target = root.path().join("proj/write_test.txt");
-    let (executed, output) = run_interactive(root.path(), &target, FirstTool::Write, "plan", None, &[]);
-    assert!(!executed, "互動 plan mode 下 write 不應建立檔案");
-    assert!(!target.exists(), "write 不應建立檔案");
-    assert!(!output.contains(ASK), "互動模式下 plan 擋下不應詢問：{output}");
-}
-
-#[test]
-fn plan_blocks_write_with_allow_in_interactive_mode() {
-    let root = setup_root();
-    let target = root.path().join("proj/write_test.txt");
-    let (executed, output) = run_interactive(root.path(), &target, FirstTool::Write, "plan",
-        Some(r#"{"autoMode":{"allow":["write"]}}"#), &[]);
-    assert!(!executed, "互動 plan mode + allow 下 write 不應建立檔案");
-    assert!(!target.exists(), "write 不應建立檔案");
-    assert!(!output.contains(ASK), "互動模式下 plan 擋下不應詢問：{output}");
+    std::fs::write(sb.path("proj/victim.txt"), "old").unwrap();
+    let link = format!("plans/{SESSION}-2.md");
+    std::os::unix::fs::symlink(sb.path("proj/victim.txt"), sb.path("").join(&link)).unwrap();
+    let out = run(&sb, "plan", rules, &[], write(sb.path("").join(&link).to_str().unwrap()));
+    assert!(out.is_error, "符號連結不得寫入：{}", out.text);
+    assert_eq!(contents(&sb, "proj/victim.txt"), "old", "連結的目標不得改變");
 }
