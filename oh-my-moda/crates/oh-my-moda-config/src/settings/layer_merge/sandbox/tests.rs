@@ -333,3 +333,13 @@ fn managed_false_overrides_user_true() {
     let s = sandbox(Some(json!({"sandbox": {"allowUnsandboxedCommands": false}})), &[("user", json!({"sandbox": {"allowUnsandboxedCommands": true}}))]);
     assert!(!s.allow_unsandboxed_commands);
 }
+
+#[test]
+fn project_local_true_wins_over_project_shared_false() {
+    // 專案層共用檔 false 與專案 local true，使用者沒寫 → 預設為 true，較高優先的 project local 為準。
+    let s = sandbox(None, &[
+        ("project", json!({"sandbox": {"allowUnsandboxedCommands": false}})),
+        ("project", json!({"sandbox": {"allowUnsandboxedCommands": true}})),
+    ]);
+    assert!(s.allow_unsandboxed_commands);
+}
