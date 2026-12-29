@@ -188,7 +188,10 @@ async fn resources_list_500_is_retried_and_404_is_not() {
     let cfg = config(&stub.url("/mcp"));
     let client = McpClient::connect("web", cfg.server("web").unwrap(), McpTimeouts::default(), None).await.unwrap();
     client.list_resources_with_retry().await.unwrap_err();
-    assert_eq!(stub.count("resources/list"), 1);
+    // 帶 session 的 404 會重新初始化並重送一次（send_with_session），所以 resources/list 共送 2 次；
+    // 探索重試本身不重試 4xx，第二次 404 後直接回錯。
+    assert_eq!(stub.count("resources/list"), 2, "{:?}", stub.methods());
+    assert_eq!(stub.count("initialize"), 2, "{:?}", stub.methods());
 }
 
 /// 一般伺服器的回應，但 `method` 固定回 `status`。
