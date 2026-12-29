@@ -147,7 +147,7 @@ fn doctor_ignores_the_real_home() {
     assert!(isolated.contains("No installation issues found."), "{isolated}");
 
     // 指定 HOME 為含無效 JSON 設定檔的暫存目錄：doctor 應讀到 HOME，設定損壞，
-    // 因此輸出不應含「沒有安裝問題」。若輸出未變，貼實際輸出給 lead。
+    // 因此輸出不應含「沒有安裝問題」。
     let fake_home = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(fake_home.path().join(".claude")).unwrap();
     std::fs::write(fake_home.path().join(".claude/settings.json"), "{").unwrap();
