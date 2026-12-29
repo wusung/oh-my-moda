@@ -12,7 +12,6 @@ const REPLACEMENT: &str = "<redacted>";
 const MIN_UNNAMED_LEN: usize = 8;
 /// 標頭名稱含以下字樣時，任何長度的值都遮蔽。
 const SENSITIVE_NAMES: [&str; 6] = ["auth", "key", "token", "secret", "cookie", "password"];
-pub(crate) const OUTCOME_UNKNOWN: &str = "The outcome is unknown: the tool may have run. Check before calling it again.";
 
 /// 遮蔽器：持有本次展開的 [`Redactor`] 與秘密清單。
 pub(crate) struct Sanitizer {
@@ -78,24 +77,7 @@ fn sort_longest_first(values: &mut Vec<String>) {
     values.dedup();
 }
 
-/// 結果不明的說明：只有 `tools/call` 可能已經執行。其他方法回空字串。
-pub(crate) fn outcome_note(method: &str) -> &'static str {
-    if method == "tools/call" {
-        OUTCOME_UNKNOWN
-    } else {
-        ""
-    }
-}
-
-/// 在訊息後加上 [`outcome_note`]（有的話）。
-pub(crate) fn with_outcome(mut msg: String, method: &str) -> String {
-    let note = outcome_note(method);
-    if !note.is_empty() {
-        msg.push(' ');
-        msg.push_str(note);
-    }
-    msg
-}
+pub(crate) use crate::outcome::{with_outcome, OUTCOME_UNKNOWN};
 
 /// 超過 `max` 字元時截斷並加 `...`。
 pub(crate) fn truncate(text: &str, max: usize) -> String {

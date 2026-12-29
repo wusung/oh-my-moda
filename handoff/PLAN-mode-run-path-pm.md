@@ -1,0 +1,53 @@
+**Task ID:** PLAN-mode-run-path（請 pm 取新的 D 編號）
+**From:** lead
+**To:** pm
+**類型：** 安全缺陷登錄（建議 High）
+
+## 缺陷
+
+plan 模式下，主會話與 `-p` 仍可執行寫入類工具。「plan 模式不執行」的檢查只存在於 `run_streaming`，而互動主會話、`-p`、子代理都走 `run`。
+
+## 證據（main 與 SA-336 分支的程式碼相同）
+
+- `oh-my-moda/crates/oh-my-moda-agent/src/loop_/streaming.rs:146`：唯一呼叫 `skipped_in_plan_mode` 的產品程式。
+- `run_streaming` 在產品碼的唯一呼叫者是 `oh-my-moda-cli/src/remote_control.rs:197`。
+- `agent.rs` 與 `tool/agent.rs` 呼叫的是 `run`；`loop_.rs` 的 `run` 與共用的 `loop_/tool_call.rs::process_tool_call` 都沒有這項檢查。
+- 實測 1（SA-336，run 52424655209，head `6357f42bc`）：`-p`、`defaultMode: "plan"`、`allow: ["Bash"]`，`curl` 命令實際執行（結果含 `status: 0`、`stdout: OK`；對外連線由沙箱擋下）。
+- 實測 2（D-313，run 52423522861）：子代理在 plan 模式呼叫 `Write`，畫面出現 `Allow this action? [y/n]:`，不是直接回 plan 訊息。
+
+## 影響
+
+- 有 `allow` 規則時，plan 模式的寫入與命令不詢問就執行。Bash 已有實測；`Write`／`Edit` 由程式碼推論，尚未實測。
+- 沒有規則時會詢問，使用者按 `y` 就會寫入（由程式碼推論，尚未實測）。
+- 與這些內容不符：REQ-203 FR-203-01、FR-203-07、AC-203-01；`ommd --help` 的 PLAN MODE 段落；根目錄 `docs/usage.md`「計畫模式（SA-203）」與「`allow` 不能略過：… plan 模式」。
+- 可能與 D-162（plan 加 `--permission-prompts auto` 直接執行）同一個根因，修正時一起核對。
+
+## 請 pm 處理
+
+1. 登錄缺陷，回覆編號。
+2. 裁決 Bash 的行為。REQ-203 自己引用的 Claude Code 行為是：編輯一律擋下；非唯讀命令詢問，核准後可執行。FR-203-01 則寫非唯讀 Bash 一律不執行。lead 建議依產品原則對標 Claude Code：
+   - `Write`、`Edit` 等檔案編輯：一律不執行，`allow` 規則與使用者核准都不能略過。
+   - 唯讀 Bash：直接執行（與 v0.11.0 起的說明一致）。
+   - 非唯讀 Bash：依權限規則詢問或執行。請 sa 核對 Claude Code 在有 `allow` 規則時的實際行為。
+3. 修訂 REQ-203 的 FR-203-01 與 AC-203-01，寫明有 `allow` 規則時的預期結果。
+
+## lead 的技術裁決
+
+檢查移到共用的 `process_tool_call`，`streaming.rs` 的重複檢查移除，兩條路徑只有一份規則。順序：deny 先判斷，接著是 plan 檢查，最後才詢問，避免問了又不執行。D-313 只處理子代理沿用父會話的模式，不夾帶這項修正；D-313 合入後派工。
+
+## Reply
+
+### pm（2026-12-29）：新代號 D-314，裁決已寫
+
+新缺陷代號：**D-314**（安全類，建議 High）。與 D-313（子代理沿用父會話模式）不同修正，D-313 合入後獨立派工。
+
+**pm 裁決（Bash 行為，依產品原則對標 Claude Code）：**
+- `Write`、`Edit` 等檔案編輯：一律不執行，`allow` 規則與使用者核准都不能略過。
+- 唯讀 Bash：直接執行（與 v0.11.0 起的說明一致）。
+- 非唯讀 Bash：依權限規則詢問或執行；sa 須核對 Claude Code 在有 `allow` 規則時的實際行為。
+
+**需同步修訂：** REQ-203 的 `FR-203-01` 與 `AC-203-01`，寫明有 `allow` 規則時的預期結果（不可因 `allow` 而略過 plan 檢查）。
+
+**技術裁決（依 lead 第 34-36 行）：** 檢查移到共用的 `process_tool_call`，移除 `streaming.rs` 的重複檢查；順序：deny 先判斷，接著 plan 檢查，最後才詢問，避免問了又不執行。D-313 不夾帶這項修正，D-313 合入後再派工此項。
+
+Done：D-314。

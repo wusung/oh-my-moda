@@ -876,7 +876,11 @@ v0.11.0 起，模式列與 API 錯誤的文字也有改變（D-216）：
 - `mcp add <name> <command> [args...]`：註冊新 MCP 伺服器；`--client-secret` 經 `resolve_client_secret` 依序以 CLI、`MCP_CLIENT_SECRET` 環境變數、互動提示取得；非互動且未提供時明確報錯，client_secret 絕不寫入設定檔或日誌（NFR-066-01）。
 - `mcp add-json <json>`：以 JSON 字串批次註冊 MCP 伺服器，複用同一 `resolve_client_secret` 邏輯。
 - `mcp add --web <name>`：透過 `register_claude_ai_connector` 註冊 Claude AI connector；401/403 時明確回報未登入 claude.ai 或非付費方案。
-- `mcp list`：列出所有已註冊 MCP 伺服器；執行 5 秒逾時健康檢查，逾時顯示不可達不阻塞命令。
+- `mcp list`：列出所有已註冊 MCP 伺服器；對已核准的伺服器執行 5 秒逾時健康檢查，逾時顯示不可達不阻塞命令。
+  - v0.12.0 起健康檢查與 `-p` 使用同一個連線程式：完成 `initialize` 與 `notifications/initialized` 才算可達（stdio 同樣要求完成交握，檢查後子行程結束）。
+  - 200 但內容是 HTML → 不可達，訊息寫出內容類型。
+  - 401，或沒有設定 `Authorization` 時的 403 → `需要登入（HTTP 401）`，並說明可在 `headers` 設定 `Authorization`；已設定 `Authorization` 仍被拒 → 說明設定的標頭被拒（不顯示設定值）。
+  - JSON-RPC 錯誤 → 顯示 `code`，`mcp get` 另顯示 Server message。
 - `mcp get <name>`：顯示指定 MCP 伺服器詳情，同樣執行健康檢查。
 - `mcp login`：實作 OAuth 授權 URL 與貼回 redirect URL 解析／換取 token（FR-066-02）。
 - `mcp serve`：啟動 TCP JSON-RPC 接聽，供 MCP Client 連接。
@@ -1012,7 +1016,7 @@ ommd 依下表決定伺服器的類型，`type` 不分大小寫：
 
 **核准專案的 `.mcp.json`：** 核准畫面顯示設定的原文（含預設值）與引用的變數，並標示哪些是金鑰。核准後，stdio 伺服器就能取得它引用的金鑰，請先看清楚。核准之後 `.mcp.json` 若被修改，**不會重新詢問**，請自行留意版本變動，例如 `git pull` 之後檢查這個檔案。
 
-**重新導向：** 健康檢查帶有 `headers` 時，只跟隨同一來源的重新導向；導向另一台主機會顯示不可達。
+**重新導向：** 健康檢查與會話一律只跟隨同來源的 307、308，不論有沒有 `headers`（v0.12.0 起）；導向另一台主機會顯示不可達，且新主機不會收到任何請求。
 
 （對應 D-151）
 
@@ -1086,7 +1090,7 @@ ommd 依下表決定伺服器的類型，`type` 不分大小寫：
   - 需要登入的伺服器：回 401 或 403 時，若設定了 `Authorization` 會說明該標頭被拒；沒有設定時會提示在 `headers` 設定 `Authorization`。`ommd mcp login` 存下的 token 要到之後的版本才會使用。
   - 網址只接受 `http`、`https`。代理與 `NO_PROXY` 照常生效。
   - 尚未支援 `type: "sse"`（舊式 SSE），會話啟動時回報 `SSE MCP transport not yet supported`。
-  - 尚未支援推送串流（GET）、連線重試與斷線接續；這些與閒置逾時、`timeout` 設定會在後續版本加入。
+  - 尚未支援推送串流（GET）、連線重試與斷線接續；這些會在後續版本加入。閒置逾時與伺服器 `timeout` 已於 v0.12.0 加入（見下表）。
 
 逾時可用環境變數調整（毫秒）：
 
@@ -1094,8 +1098,17 @@ ommd 依下表決定伺服器的類型，`type` 不分大小寫：
 |---|---|---|
 | `MCP_TIMEOUT` | 30000 | 啟動後交握（initialize）的上限 |
 | `MCP_TOOL_TIMEOUT` | 600000 | 單次工具／資源請求的上限 |
+| `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` | 300000 | HTTP：沒有任何回應或進度（含 SSE 註解）的上限，v0.12.0 起。`0` 停用；1～999 以 1000 計；無效值用預設。`initialize` 與 `tools/list` 不套用 |
 
-逾時錯誤訊息會列出伺服器名稱、方法與對應的環境變數名稱。
+工具呼叫的總時間，優先順序為伺服器設定的 `timeout`（毫秒，v0.12.0 起）→ `MCP_TOOL_TIMEOUT` → 10 分鐘。`timeout` 只套用於 `tools/call`，小於 1000、不是正整數或型別錯誤時忽略該值並在 stderr 警告一次，伺服器照常載入：
+
+```json
+{ "mcpServers": { "slow": { "type": "http", "url": "https://mcp.example.invalid/mcp", "timeout": 120000 } } }
+```
+
+逾時、閒置上限到時或使用者中斷時，HTTP 伺服器會收到 `notifications/cancelled`（v0.12.0 起）；`initialize` 與 `ommd` 結束時的中止不送。`tools/call` 逾時後不會重送，訊息會寫明結果不明（工具可能已執行）。stdio 伺服器不送取消通知。
+
+逾時錯誤訊息會列出伺服器名稱、方法與實際生效的來源（環境變數名稱，或伺服器的 `timeout` 設定）。
 
 ```bash
 MCP_TOOL_TIMEOUT=900000 ommd --mcp-config ./mcp.json -p "用 t 伺服器的 echo 工具回 hi"

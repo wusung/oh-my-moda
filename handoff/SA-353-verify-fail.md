@@ -41,3 +41,11 @@
 **建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-353` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+### lead 審查 `21cf22547`：通過，可進行 GitHub 測試與重推
+
+module_lint OK 1211。`join_dir` 一律不可刪除；兩種離開順序、三個目錄名稱與整合測試的對照組都有，`sa093_sandbox_fs.rs` 沒有改動。
+
+1. `quick_test.py test oh-my-moda-agent --lib placeholder` 通過（項數大於 0）後，以 `task_pr.py open SA-353` 重推，不用再等 lead。
+2. PR 說明若有「最後離開者刪除」一併更正。
+3. 重推會改寫 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-353-merge-platform.md`。重推後**立刻**檢查 `**暫緩合併：**` 行；不見了就照原文補回，再通知 lead 新的 head。

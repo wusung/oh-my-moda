@@ -1,36 +1,44 @@
 **Task ID:** SA-355
-**PR:** #839 https://github.com/wusung/oh-my-moda/pull/839
-**分支：** SA-355-swe-20262389
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-355-swe-20262389
-**Head：** a1cf0e05f8c6debb3d430ebe4a88ad4a0ba81835
-**標題：** SA-355: 核准詢問改為選單（B1）
-**開立：** task_pr.py 2026-12-26 04:29:41（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #953 https://github.com/wusung/oh-my-moda/pull/953
+**分支：** SA-355-swe-20262580
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-355-swe-20262580
+**Head：** b024f4514464fb7b2e264a73dce235f9a4bafc7e
+**標題：** SA-355: 核准選單的「不再詢問」與切換 accept edits（B2a）
+**開立：** task_pr.py 2026-12-29 09:20:44（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**Task ID:** SA-355
+**Task ID：** SA-355（B2a）
+**分支：** SA-355-swe-20262580
+**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-355-swe-20262580
+**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-355-swe-20262580.md
 
-核准詢問由 `Allow this action? [y/n]:` 改為輸入列上方的選單，外觀與按鍵對齊 Claude Code。這是 B1，只有 `Yes`、`No`。**B2（不再詢問、切換模式）與 B3（附加說明、修改規則）沒有做。**
+## 內容
+REQ-316 B2a：核准選單第 2 項（WebFetch、MCP 的「不再詢問」；write、edit 的 accept edits；工作目錄外讀取的目錄）。B2b（Bash、auto 模式）與 B3（修改規則、tab to amend）未做。
+
+- 存檔：`.claude/settings.local.json`，寫入 git repo 根目錄（worktree 用主 checkout）；原子替換、不跟隨符號連結、原檔不是有效 JSON 或型別不符時不覆寫。
+- 主 checkout 的 local 檔走候選清單，只合併 permissions 的 allow、ask、deny；沙箱鎖定、無效規則、fail-closed 與原有流程一致。
+- 效果檢查：第 2 項只在加入規則後同一判定放行時提供；ask、deny、受保護路徑、fail-closed、沙箱鎖定、內容省略、子代理的詢問都不提供。
+- 會話規則：每回合、slash 命令、子代理共用；每次 run 同步給 AgentTool。
+- 全域忽略檔：新建設定檔且 git 未忽略時，把 `**/.claude/settings.local.json` 加入使用者的 `core.excludesFile`（`git config --global --includes` 讀取位置）。
 
 ## 行為變更
+- `WebFetch(domain:…)` 規則開始生效（含 deny、ask）；`domain:*` 符合所有主機；路徑、連接埠、使用者資訊會讓規則無效。
+- WebFetch 不再自動跟到其他主機：重新導向到不同主機時不連線，回傳目標網址由模型重新呼叫。
+- 可能修改使用者的全域 git 忽略檔（見上）。
 
-- 以 `↑`／`↓`、Enter 或 `1`／`2` 回答；`y`、`n` 在選單上不再作用。
-- 選 `No` 或按 Esc 會拒絕並中斷回合。只拒絕這一次、讓模型繼續時按 Ctrl+D。
-- 視窗小於 20 欄或 10 列、`TERM=dumb` 或大小未知時，退回文字詢問；`n` 同樣中斷回合。
+## 驗收
+- 整合測試 `oh-my-moda-cli/tests/it/sa355_*`（22 項）：同會話跨回合、Yes 對照、存檔失敗、deny、ask、同批兩個 WebFetch／Write、子代理共用、草稿中 Shift+Tab、清空後 Shift+Tab 對照。
+- 單元測試：`local_rules`、`permission_rules/web_fetch`、`loop_/offers`、`session_rules`、`approval_prompt/dialog`、`stdin_gate/menu`。
+- 設定層整合：`oh-my-moda-config/tests/it/sa355_local_rules.rs`。
+- 逐組 GitHub 測試（分支 `5e255f525`，合併前）：sa355_ 52422267733（22）、d180_ 52422505643（12）、d184_ 52422705318（31，1 ignored 為既有）、d218_ 52422939560（9）、agent `--lib permission` 52423175260（21）、config `--lib permission_rules` 52423382155（120）、cli `webfetch` 52423647563（5）。
+- 合併 main 後（`b024f4514`）：sa355_ 52424070275（22）。
 
-## 安全
+## 未涵蓋
+- B2b（Bash 的不再詢問與 auto 模式）、B3。
+- `allowManagedPermissionRulesOnly`（程式中未實作）。
+- `notebook_edit`：本建置沒有對應的內建工具。
 
-- 詢問出現前輸入的字、貼上的內容、輸入列有草稿時的按鍵，都不會成為答案。
-- 選項是「文字＋意義」的清單，不依編號判斷，B2 加選項不必改按鍵與版面。
-- EOF、讀取失敗、中斷都視為拒絕；`-p`、非終端輸入、子代理與遠端控制的行為不變。
+## 文件
+`docs/usage.md`（v0.12.0 起，含全域忽略檔）、`docs/notes/swe/SA-355.md`。
 
-## 驗證
-
-- 新測試 `sa355_approval_menu.rs` 11 項，在 PTY 執行真正的 ommd，以標記檔判斷命令有沒有執行。
-- ui、agent、cli 全套測試通過；MODULE-LINT 通過。
-- `ommd_screen.py` 判定 9 個實際畫面全部正確，包含「模型逐字重現選單但回合已結束 → idle」。
-- 按鍵到畫面更新：1 行與 5000 行內容都是中位 0.5 ms，最大 0.7 ms（要求 100 ms 內）。
-- 既有測試只改期待文字與按鍵，「沒有執行」「只詢問一次」的斷言不變；只驗權限政策的測試改走 `TERM=dumb` 的文字詢問。
-
-`tests/acceptance/` 內比對舊文字的腳本沒有修改，清單在交接單，由 lead 轉 qa。
-
-**已合入：** PR #839 89ca765f34d0f7cff46ac4376dab1e5fffc28088（pr_merge.py）
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

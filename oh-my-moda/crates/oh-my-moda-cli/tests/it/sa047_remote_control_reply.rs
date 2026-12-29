@@ -6,6 +6,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::process::{Child, ChildStdin, Command, Output, Stdio};
 use std::sync::mpsc::{channel, Receiver};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -120,11 +121,21 @@ fn ommd(dir: &tempfile::TempDir) -> Command {
     cmd
 }
 
+/// 本測試專屬的迴路位址 `127.a.b.c`（整個 127/8 都是迴路）。其他測試只用 `127.0.0.1`，不會搶到同一個埠。
+fn unique_loopback() -> String {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let n = std::process::id().wrapping_mul(2_654_435_761).wrapping_add(NEXT.fetch_add(1, Ordering::SeqCst));
+    format!("127.{}.{}.{}", 1 + (n >> 16) % 254, (n >> 8) % 256, 1 + n % 254)
+}
+
 impl Fixture {
     fn start() -> Self {
         let dir = tempfile::Builder::new().prefix("ommd-sa047-").tempdir().unwrap();
         let (url, requests) = start_stub(format!("touch {}", dir.path().join("proj/EXECUTED").display()));
-        let addr = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string();
+        let addr = {
+            let listener = TcpListener::bind(format!("{}:0", unique_loopback())).unwrap();
+            listener.local_addr().unwrap().to_string()
+        };
         let mut cmd = ommd(&dir);
         cmd.arg("--remote-control")
             .env("OMMD_BASE_URL", url)
@@ -135,9 +146,16 @@ impl Fixture {
             .stdout(Stdio::null())
             .stderr(std::fs::File::create(dir.path().join("server.err")).unwrap());
         let server = Kill(cmd.spawn().unwrap());
-        let fixture = Self { dir, addr, requests, server };
+        let mut fixture = Self { dir, addr, requests, server };
         let limit = Instant::now() + WAIT;
-        while TcpStream::connect(&fixture.addr).is_err() {
+        loop {
+            // 伺服器行程已結束就立刻失敗，不把別的行程當成啟動成功。
+            if let Some(status) = fixture.server.0.try_wait().unwrap() {
+                panic!("伺服器已結束（{status}）：{}", fixture.server_stderr());
+            }
+            if TcpStream::connect(&fixture.addr).is_ok() {
+                break;
+            }
             assert!(Instant::now() < limit, "伺服器沒有啟動：{}", fixture.server_stderr());
             std::thread::sleep(Duration::from_millis(50));
         }
