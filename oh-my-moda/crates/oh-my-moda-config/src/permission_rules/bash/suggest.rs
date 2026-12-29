@@ -6,8 +6,10 @@
 
 use std::path::{Path, PathBuf};
 
+use super::prefix::find_wrapper;
 use super::segment::{assignment, base_name, readings, text_from};
-use crate::bash_script::{Item, Reading, ShellKind, Simple, Token};
+use crate::bash_script::{is_shell, Item, Reading, ShellKind, Simple, Token};
+use crate::permission::bash_files::writes_operands;
 use crate::path_rules::normalize;
 
 #[cfg(test)]
@@ -19,25 +21,28 @@ pub const MAX_RULES: usize = 5;
 /// 候選規則超過這個數量時不做效果檢查（成本上限；正常命令遠低於此）。
 const MAX_CANDIDATES: usize = 20;
 
-/// 依 shell 規則的程式：不能存 `程式 *`（會放行任意參數或任意程式），只能存完整命令（FR-316-13 表）。
-const FULL: [&str; 18] = [
-    "bash", "builtin", "chroot", "command", "dash", "doas", "env", "ionice", "nice", "nohup", "sh", "stdbuf", "strace", "su", "sudo", "time", "timeout", "xargs",
-];
+/// 完整命令才能存的程式（不能存 `程式 *`，否則放行任意參數或任意程式）。shell 與 `find_wrapper` 的前綴程式已涵蓋；
+/// 這裡只留它們沒有的：`busybox`、`fish`（內含命令）、`chroot`、`doas`、`ionice`、`strace`、`su`、`time`、`watch`。
+const FULL_EXTRA: [&str; 9] = ["busybox", "chroot", "doas", "fish", "ionice", "strace", "su", "time", "watch"];
 
-/// 不提供任何規則的程式：會執行或改變 shell 本身的命令。
-const REFUSED: [&str; 6] = [".", "eval", "exec", "source", "trap", "watch"];
+/// 不提供任何規則的程式：會改變 shell 本身，或執行任意來源的程式碼。
+const REFUSED: [&str; 4] = [".", "eval", "source", "trap"];
+
+/// 只存程式、不看第一個引數的程式（REQ-316 規則表：`python3 …`→`python3 *`、`node …`→`node *`、`curl …`→`curl *`）。
+const PROGRAM_ONLY: [&str; 3] = ["curl", "node", "python3"];
 
 /// 第一個引數之後還要多取一個子命令的程式（`docker compose up`、`kubectl get pods`）。
 const TWO_WORDS: [&str; 2] = ["docker", "kubectl"];
 
-/// 會寫入檔案的程式（不提供）。`sed` 只有帶 `-i` 才寫入，另行判斷；`FS_COMMANDS` 來自 fs 指令判定。
-const WRITERS: [&str; 7] = ["chmod", "chown", "dd", "install", "tee", "truncate", "ln"];
+/// 會寫入檔案、但不在 `bash_files` 命令表的程式（表內沒有時另列，理由見各項）：
+/// `chmod`、`chown` 改檔案屬性；`dd` 以 `of=` 寫入；`install` 複製寫入；`truncate` 改檔案大小。
+const EXTRA_WRITERS: [&str; 5] = ["chmod", "chown", "dd", "install", "truncate"];
 
 /// 命令的規則，經效果檢查後只留必要的一條：`allows` 回 `true` 表示這組規則加入後放行原命令。
 ///
 /// 回 `None`：不提供「不再詢問」（無法解析、會寫入、含變數或替換、超過 5 條、規則不放行原命令）。
-pub fn suggest(command: &str, shell: ShellKind, cwd: &Path, allows: &dyn Fn(&[String]) -> bool) -> Option<Vec<String>> {
-    let all = candidates(command, shell, cwd)?;
+pub fn suggest(command: &str, shell: ShellKind, cwd: &Path, home: Option<&Path>, allows: &dyn Fn(&[String]) -> bool) -> Option<Vec<String>> {
+    let all = candidates(command, shell, cwd, home)?;
     if all.len() > MAX_CANDIDATES || !allows(&all) {
         return None;
     }
@@ -52,11 +57,10 @@ pub fn suggest(command: &str, shell: ShellKind, cwd: &Path, allows: &dyn Fn(&[St
 }
 
 /// 命令每一段的候選規則（未做效果檢查，已去除重複）；所有解讀都必須得到相同的結果。
-pub fn candidates(command: &str, shell: ShellKind, cwd: &Path) -> Option<Vec<String>> {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+pub fn candidates(command: &str, shell: ShellKind, cwd: &Path, home: Option<&Path>) -> Option<Vec<String>> {
     let mut first: Option<Vec<String>> = None;
     for reading in readings(command, shell) {
-        let rules = reading_rules(&reading, cwd, home.as_deref())?;
+        let rules = reading_rules(&reading, cwd, home)?;
         match first.take() {
             Some(seen) if seen != rules => return None,
             Some(seen) => first = Some(seen),
@@ -114,14 +118,15 @@ fn command_rules(cmd: &Simple, cwd: &Path, home: Option<&Path>) -> Option<Vec<St
     if !cmd.subs.is_empty() || cmd.written.heading.is_some() || writes_file || words.iter().any(|w| !expansions_ok(w)) {
         return None;
     }
-    let first = words.iter().position(|w| assignment(&w.raw).is_none());
-    let Some(at) = first else { return Some(Vec::new()) };
+    let Some(at) = words.iter().position(|w| assignment(&w.raw).is_none()) else { return Some(Vec::new()) };
+    // 前綴的環境變數值只能是一般字元；含引號、空白、`$` 的不提供（FR-316-13）。
+    let prefix_ok = words[..at].iter().all(|w| assignment(&w.raw).is_some_and(|(_, value)| value.chars().all(plain_char)));
     let program = &words[at].raw;
-    if !plain(program) {
+    if !prefix_ok || !plain(program) {
         return None;
     }
     let name = base_name(program);
-    if REFUSED.contains(&name) || WRITERS.contains(&name) || crate::permission::fs_command::FS_COMMANDS.contains(&name) && !is_read_sed(name, words) {
+    if REFUSED.contains(&name) || writes_operands(name) || EXTRA_WRITERS.contains(&name) {
         return None;
     }
     if name == "find" && super::targets::find_action(&words[at..]).is_some() {
@@ -130,22 +135,27 @@ fn command_rules(cmd: &Simple, cwd: &Path, home: Option<&Path>) -> Option<Vec<St
     if name == "cd" {
         return cd_rules(&words[at..], cwd, home);
     }
-    if FULL.contains(&name) {
+    let mut parts: Vec<&str> = words[..at].iter().map(|w| w.raw.as_str()).collect();
+    if is_full(name) {
         let text = text_from(cmd, 0);
         return (!unsafe_text(&text)).then(|| vec![format!("Bash({text})")]);
     }
-    // 前綴的環境變數保留；程式與子命令只取一般單字，遇到選項、路徑或特殊字元就停止（FR-316-13）。
-    let mut parts: Vec<&str> = words[..at].iter().map(|w| w.raw.as_str()).collect();
     parts.push(program.as_str());
-    let depth = if TWO_WORDS.contains(&name) { 2 } else { 1 };
+    // 程式與子命令只取一般單字（引數不含 `/`），遇到選項、路徑或特殊字元就停止（FR-316-13）。
+    let depth = if PROGRAM_ONLY.contains(&name) { 0 } else if TWO_WORDS.contains(&name) { 2 } else { 1 };
     for word in words[at + 1..].iter().take(depth) {
-        if !plain(&word.raw) {
+        if !plain_arg(&word.raw) {
             break;
         }
         parts.push(&word.raw);
     }
     let text = parts.join(" ");
     (!unsafe_text(&text)).then(|| vec![format!("Bash({text} *)")])
+}
+
+/// 完整命令才能存的程式：shell、`find_wrapper` 的前綴程式（`env`、`sudo`、`setsid`…），加上 [`FULL_EXTRA`]。
+fn is_full(name: &str) -> bool {
+    is_shell(name) || find_wrapper(name).is_some() || FULL_EXTRA.contains(&name)
 }
 
 /// `cd`：工作目錄內不需要規則；外部目錄只提供 `Read` 規則（`readable_dir_ok` 不通過時整個選項不提供）。
@@ -171,17 +181,28 @@ fn expansions_ok(word: &Token) -> bool {
     word.expansions.iter().all(|e| e == "$HOME")
 }
 
-/// `sed` 不帶 `-i` 只讀取，可以提供。
-fn is_read_sed(name: &str, words: &[Token]) -> bool {
-    name == "sed" && !words.iter().any(|w| w.raw == "-i" || w.raw.starts_with("-i") || w.raw.starts_with("--in-place"))
+/// 程式名稱：一般字元（含 `/`，例如 `./s.sh`），不以 `-` 開頭。
+fn plain(text: &str) -> bool {
+    !text.is_empty() && !text.starts_with('-') && text.chars().all(plain_char_or_slash)
 }
 
-/// 只含一般單字的字元：英數、`.`、`_`、`-`、`/`，且不以 `-` 開頭。
-fn plain(text: &str) -> bool {
-    !text.is_empty() && !text.starts_with('-') && text.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/'))
+/// 引數：一般單字，不含 `/`（FR-316-13：只允許英數、`.`、`_`、`-`，且不以 `-` 開頭）。
+fn plain_arg(text: &str) -> bool {
+    !text.is_empty() && !text.starts_with('-') && text.chars().all(plain_char)
+}
+
+fn plain_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')
+}
+
+fn plain_char_or_slash(c: char) -> bool {
+    plain_char(c) || c == '/'
 }
 
 /// 規則文字含 `*`、`(`、`)`、反斜線、換行或控制字元時不提供：存檔後 `*` 會變成萬用字元（FR-316-13）。
 fn unsafe_text(text: &str) -> bool {
     text.chars().any(|c| c.is_control() || matches!(c, '*' | '(' | ')' | '\\'))
 }
+
+#[cfg(test)]
+mod tests;

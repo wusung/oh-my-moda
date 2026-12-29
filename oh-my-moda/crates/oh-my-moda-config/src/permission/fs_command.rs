@@ -16,7 +16,7 @@ use crate::bash_words::{Quote, Word};
 use crate::command_path::runs_outside_dirs;
 
 /// acceptEdits 自動放行的 fs 指令集（FR-153-05，PM 裁決 6）。
-pub const FS_COMMANDS: &[&str] = &["mkdir", "touch", "mv", "cp", "rm", "rmdir", "sed", "ln"];
+const FS_COMMANDS: &[&str] = &["mkdir", "touch", "mv", "cp", "rm", "rmdir", "sed", "ln"];
 
 /// 判斷結果；依嚴格程度排序，多個引數取最嚴格者。
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]

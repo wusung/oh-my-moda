@@ -20,6 +20,11 @@ use crate::settings::PermissionsSettings;
 
 mod commands;
 
+/// 指令會寫入引數中的檔案：命令表的寫入運算元，另加 `cp`、`mv`、`ln`、`sed`（另有規則，見 [`files`]）。SA-355 B2b 規則產生共用。
+pub fn writes_operands(name: &str) -> bool {
+    matches!(name, "cp" | "ln" | "mv" | "sed") || commands::find(name).is_some_and(|row| row.operands == commands::Operands::Write)
+}
+
 use commands::{Operands, Row};
 
 /// 命令存取的一個檔案：`raw` 是命令中的寫法，`path` 是絕對路徑。

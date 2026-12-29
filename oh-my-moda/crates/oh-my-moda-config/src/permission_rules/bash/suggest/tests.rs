@@ -8,78 +8,125 @@ use crate::permission_rules::bash::judge;
 use crate::permission_rules::RuleDecision;
 
 const CWD: &str = "/work/project";
+const HOME: &str = "/home/tester";
+
+fn cwd() -> &'static Path {
+    Path::new(CWD)
+}
+
+fn home() -> Option<&'static Path> {
+    Some(Path::new(HOME))
+}
 
 fn rules(command: &str) -> Option<Vec<String>> {
-    candidates(command, ShellKind::Bash, Path::new(CWD))
+    candidates(command, ShellKind::Bash, cwd(), home())
 }
 
 /// 以真正的 Bash 判定當作效果檢查：`rules` 全部加入後，原命令是否放行。
 fn allowed_by(command: &str, rules: &[String]) -> bool {
-    let decision = judge(ShellKind::Bash, rules, &[], &[], command, None).decision;
-    matches!(decision, RuleDecision::Allow(_))
+    matches!(judge(ShellKind::Bash, rules, &[], &[], command, None).decision, RuleDecision::Allow(_))
 }
 
-fn cases(table: &[(&str, &str)]) {
-    for (command, want) in table {
-        assert_eq!(rules(command), Some(vec![format!("Bash({want})")]), "命令：{command}");
+fn one(rule: &str) -> Option<Vec<String>> {
+    Some(vec![rule.to_string()])
+}
+
+/// 規則表（AC-316-11、AC-316-13）：命令與它應產生的規則。新增類別時加一列，測試會逐列驗放行與反例。
+const OFFERED: [(&str, &str); 22] = [
+    ("mytool sub1 --flag v", "Bash(mytool sub1 *)"),
+    ("npm run build", "Bash(npm run *)"),
+    ("npm install", "Bash(npm install *)"),
+    ("git commit -m msg", "Bash(git commit *)"),
+    ("git push origin main", "Bash(git push *)"),
+    ("gh pr view 3", "Bash(gh pr *)"),
+    ("cargo test --all", "Bash(cargo test *)"),
+    ("make build", "Bash(make build *)"),
+    ("ssh host cmd", "Bash(ssh host *)"),
+    ("./s.sh a", "Bash(./s.sh a *)"),
+    ("docker compose up -d", "Bash(docker compose up *)"),
+    ("kubectl get pods", "Bash(kubectl get pods *)"),
+    ("mytool", "Bash(mytool *)"),
+    ("python3 script", "Bash(python3 *)"),
+    ("node app.js", "Bash(node *)"),
+    ("curl example.com", "Bash(curl *)"),
+    ("git -C sub commit", "Bash(git *)"),
+    ("mytool dir/x", "Bash(mytool *)"),
+    ("sh -c 'echo x'", "Bash(sh -c 'echo x')"),
+    ("env A=1 mytool", "Bash(env A=1 mytool)"),
+    ("FOO=bar mytool x", "Bash(FOO=bar mytool x *)"),
+    ("mytool x && othertool y", "Bash(mytool x *)"),
+];
+
+#[test]
+fn offered_rules_match_the_table() {
+    for (command, want) in OFFERED {
+        let expected = if command == "mytool x && othertool y" { Some(vec!["Bash(mytool x *)".to_string(), "Bash(othertool y *)".to_string()]) } else { one(want) };
+        assert_eq!(rules(command), expected, "命令：{command}");
     }
 }
 
 #[test]
-fn program_with_one_subcommand() {
-    cases(&[
-        ("mytool sub1 --flag v", "mytool sub1 *"),
-        ("npm run build", "npm run *"),
-        ("npm install", "npm install *"),
-        ("git commit -m msg", "git commit *"),
-        ("git push origin main", "git push *"),
-        ("gh pr view 3", "gh pr *"),
-        ("cargo test --all", "cargo test *"),
-        ("make build", "make build *"),
-        ("ssh host cmd", "ssh host *"),
-        ("npx foo bar", "npx foo *"),
-        ("./s.sh a", "./s.sh a *"),
-    ]);
+fn offered_rules_allow_the_command_and_not_the_appended_one() {
+    // AC-316-13 安全性質：產生的規則加入後放行原命令；原命令後接 `; touch pwn` 仍詢問
+    for (command, _) in OFFERED {
+        let kept = suggest(command, ShellKind::Bash, cwd(), home(), &|r| allowed_by(command, r)).unwrap_or_else(|| panic!("應提供：{command}"));
+        assert!(allowed_by(command, &kept), "加入規則後應放行：{command}");
+        assert!(!allowed_by(&format!("{command}; touch pwn"), &kept), "原命令後接 touch 不應放行：{command}");
+    }
 }
 
 #[test]
-fn program_with_two_subcommands() {
-    cases(&[("docker compose up -d", "docker compose up *"), ("kubectl get pods", "kubectl get pods *")]);
-}
-
-#[test]
-fn program_only() {
-    cases(&[
-        ("mytool", "mytool *"),
-        ("python3 script", "python3 script *"),
-        ("node", "node *"),
-        ("curl -s x", "curl *"),
-        ("mytool *.txt", "mytool *"),
-        ("mytool $HOME/x", "mytool *"),
-        ("git -C sub commit", "git *"),
-    ]);
-}
-
-#[test]
-fn full_command_without_star() {
-    cases(&[
-        ("sh -c 'echo x'", "sh -c 'echo x'"),
-        ("bash -c 'echo x'", "bash -c 'echo x'"),
-        ("env A=1 mytool", "env A=1 mytool"),
-        ("xargs mytool", "xargs mytool"),
-        ("nohup mytool", "nohup mytool"),
-        ("timeout 5 mytool", "timeout 5 mytool"),
-        ("sudo mytool", "sudo mytool"),
-    ]);
-    // 對照組：完整命令含 `*`、`(`、`)`、反斜線時不提供
+fn wrappers_and_shells_store_the_full_command_only() {
+    // 反例（審查 12）：不得產生以 ` *)` 結尾的規則
+    for (command, want) in [
+        ("zsh -c x", "Bash(zsh -c x)"),
+        ("ksh -c x", "Bash(ksh -c x)"),
+        ("setsid mytool", "Bash(setsid mytool)"),
+        ("busybox sh", "Bash(busybox sh)"),
+        ("fish -c x", "Bash(fish -c x)"),
+        ("bash -c 'echo x'", "Bash(bash -c 'echo x')"),
+        ("timeout 5 mytool", "Bash(timeout 5 mytool)"),
+    ] {
+        assert_eq!(rules(command), one(want), "命令：{command}");
+        assert!(!rules(command).unwrap_or_default()[0].ends_with(" *)"), "{command}");
+    }
+    // 完整命令含 `*`、`(`、`)`、反斜線時不提供（對照）
     for command in ["sh -c 'echo *'", "sh -c 'echo (x)'", "sh -c 'a\\b'"] {
         assert_eq!(rules(command), None, "{command}");
     }
 }
 
 #[test]
-fn environment_prefix_is_kept() {
-    cases(&[("FOO=bar mytool x", "FOO=bar mytool x *")]);
+fn program_only_list_ignores_arguments() {
+    // 審查 4：`python3 …`、`node …`、`curl …` 只存程式
+    assert_eq!(rules("python3 script"), one("Bash(python3 *)"));
+    assert_eq!(rules("node app.js"), one("Bash(node *)"));
+    assert_eq!(rules("curl example.com"), one("Bash(curl *)"));
+    assert_eq!(rules("mytool *.txt"), one("Bash(mytool *)"));
+    assert_eq!(rules("mytool $HOME/x"), one("Bash(mytool *)"));
+}
+
+#[test]
+fn argument_with_slash_is_not_stored() {
+    // 審查 5：引數不含 `/`；程式名稱可以含 `/`
+    assert_eq!(rules("mytool dir/x"), one("Bash(mytool *)"));
+    assert_eq!(rules("./s.sh dir/x"), one("Bash(./s.sh *)"));
+}
+
+#[test]
+fn environment_prefix_values_must_be_plain() {
+    // 審查 6：值含引號、空白、`$` 不提供
+    assert_eq!(rules("FOO=bar mytool x"), one("Bash(FOO=bar mytool x *)"));
+    for command in ["FOO='a b' mytool x", "FOO=$X mytool x", "FOO=\"a\" mytool x"] {
+        assert_eq!(rules(command), None, "{command}");
+    }
+}
+
+#[test]
+fn sed_is_never_offered() {
+    // 審查 2：sed 的 `-i`、`w`、`e` 指令都會寫入或執行，一律不提供
+    assert_eq!(rules("sed s/a/b/ f"), None);
+    assert_eq!(rules("sed -i s/a/b/ f"), None);
 }
 
 #[test]
@@ -94,10 +141,13 @@ fn refused_categories() {
         "touch pwn",
         "mkdir d",
         "cp a b",
+        "mv a b",
         "rm a",
-        "sed -i s/a/b/ f",
-        "mytool x > out.txt",
         "tee pwn",
+        "dd if=a of=b",
+        "install a b",
+        "chmod +x f",
+        "mytool x > out.txt",
         "mytool x >> log",
         "if true; then mytool x; fi",
         "mytool x 'unterminated",
@@ -107,74 +157,64 @@ fn refused_categories() {
 }
 
 #[test]
-fn allowed_redirections_are_not_writes() {
+fn redirections_to_dev_null_and_fd_are_not_writes() {
     // 對照組：`2>&1`、`>/dev/null` 不算寫入檔案
-    assert_eq!(rules("mytool x 2>&1"), Some(vec!["Bash(mytool x *)".to_string()]));
-    assert_eq!(rules("mytool x >/dev/null"), Some(vec!["Bash(mytool x *)".to_string()]));
+    assert_eq!(rules("mytool x 2>&1"), one("Bash(mytool x *)"));
+    assert_eq!(rules("mytool x >/dev/null"), one("Bash(mytool x *)"));
 }
 
 #[test]
-fn sed_without_in_place_is_offered() {
-    assert_eq!(rules("sed s/a/b/ f"), Some(vec!["Bash(sed s/a/b/ *)".to_string()]));
-    assert_eq!(rules("sed -i s/a/b/ f"), None, "對照組：-i 會寫入");
+fn compound_lists_each_program_and_dedupes() {
+    assert_eq!(rules("mytool a && othertool b"), Some(vec!["Bash(mytool a *)".to_string(), "Bash(othertool b *)".to_string()]));
+    assert_eq!(rules("mytool a && mytool a"), one("Bash(mytool a *)"));
 }
 
 #[test]
-fn compound_lists_each_program() {
-    assert_eq!(
-        rules("mytool a && othertool b"),
-        Some(vec!["Bash(mytool a *)".to_string(), "Bash(othertool b *)".to_string()])
-    );
-}
-
-#[test]
-fn six_distinct_programs_are_refused() {
-    let command = "a1 x && a2 x && a3 x && a4 x && a5 x && a6 x";
-    let allows = |rules: &[String]| allowed_by(command, rules);
-    assert_eq!(suggest(command, ShellKind::Bash, Path::new(CWD), &allows), None);
-    // 對照組：五個子命令可以存
+fn six_distinct_programs_are_refused_and_five_are_kept() {
+    let six = "a1 x && a2 x && a3 x && a4 x && a5 x && a6 x";
+    assert_eq!(suggest(six, ShellKind::Bash, cwd(), home(), &|r| allowed_by(six, r)), None);
     let five = "a1 x && a2 x && a3 x && a4 x && a5 x";
-    let allows = |rules: &[String]| allowed_by(five, rules);
-    assert_eq!(suggest(five, ShellKind::Bash, Path::new(CWD), &allows).map(|r| r.len()), Some(5));
+    assert_eq!(suggest(five, ShellKind::Bash, cwd(), home(), &|r| allowed_by(five, r)).map(|r| r.len()), Some(5));
 }
 
 #[test]
 fn cd_inside_working_directory_adds_no_rule() {
-    assert_eq!(rules("cd sub && mytool x"), Some(vec!["Bash(mytool x *)".to_string()]));
+    assert_eq!(rules("cd sub && mytool x"), one("Bash(mytool x *)"));
 }
 
 #[test]
 fn cd_outside_adds_read_rule() {
-    assert_eq!(
-        rules("cd /opt/data && mytool x"),
-        Some(vec!["Read(//opt/data/**)".to_string(), "Bash(mytool x *)".to_string()])
-    );
+    assert_eq!(rules("cd /opt/data && mytool x"), Some(vec!["Read(//opt/data/**)".to_string(), "Bash(mytool x *)".to_string()]));
 }
 
 #[test]
-fn cd_to_root_or_above_home_is_refused() {
+fn cd_home_variable_is_home_path() {
+    // `$HOME` 視為一般路徑：家目錄之下的子目錄可提供，家目錄本身與其上層不提供
+    assert_eq!(rules("cd $HOME/proj && mytool x"), Some(vec![format!("Read(/{HOME}/proj/**)"), "Bash(mytool x *)".to_string()]));
+    assert_eq!(rules("cd $HOME && mytool x"), None);
+    assert_eq!(rules("cd /home && mytool x"), None, "家目錄的上層");
+}
+
+#[test]
+fn cd_to_root_is_refused() {
     assert_eq!(rules("cd / && mytool x"), None);
 }
 
 #[test]
-fn every_kept_rule_is_needed() {
-    // 效果檢查：保留的每一條都必要，拿掉任一條後原命令不再放行
-    for command in ["ls && mytool x", "mytool x && cd /opt/data && othertool y"] {
-        let allows = |rules: &[String]| allowed_by(command, rules);
-        let Some(kept) = suggest(command, ShellKind::Bash, Path::new(CWD), &allows) else { continue };
-        assert!(allows(&kept), "{command}");
+fn every_kept_rule_is_needed_with_fixed_expectations() {
+    // 審查 10：預期結果寫死；每條保留的規則都必要
+    let cases: [(&str, Vec<&str>); 2] = [
+        ("mytool a && mytool a", vec!["Bash(mytool a *)"]),
+        ("mytool x && cd /opt/data && othertool y", vec!["Bash(mytool x *)", "Read(//opt/data/**)", "Bash(othertool y *)"]),
+    ];
+    for (command, want) in cases {
+        let allows = |r: &[String]| allowed_by(command, r);
+        let kept = suggest(command, ShellKind::Bash, cwd(), home(), &allows).expect(command);
+        assert_eq!(kept, want.iter().map(|s| s.to_string()).collect::<Vec<_>>(), "{command}");
         for i in 0..kept.len() {
             let mut fewer = kept.clone();
             fewer.remove(i);
             assert!(!allows(&fewer), "多餘的規則：{command} 去掉 {}", kept[i]);
         }
     }
-}
-
-#[test]
-fn rule_does_not_allow_appended_command() {
-    // 安全性質：產生的規則加入後放行原命令，但原命令後接 `; touch pwn` 仍詢問
-    let rule = vec!["Bash(mytool x *)".to_string()];
-    assert!(allowed_by("mytool x a", &rule));
-    assert!(!allowed_by("mytool x a; touch pwn", &rule));
 }

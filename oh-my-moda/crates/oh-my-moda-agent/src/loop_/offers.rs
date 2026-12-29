@@ -45,13 +45,17 @@ pub(super) fn read_dir_rule(dir: &Path) -> String {
     suggest::read_rule(dir)
 }
 
+/// 畫面上 Bash 命令的候選規則（與判定時同一個 cwd、home；[`file_gate::cwd_and_home`]）；不是 Bash 或無法提供時 `None`。
+fn shown_bash_candidates(shown_args: &Value) -> Option<Vec<String>> {
+    let command = shown_args.get("command").and_then(Value::as_str)?;
+    let (cwd, home) = file_gate::cwd_and_home();
+    suggest::candidates(command, oh_my_moda_config::shell::current().kind(), &cwd, home.as_deref())
+}
+
 /// 選項存的規則是否與畫面上的命令一致：Bash 須全部出自畫面命令的候選規則；其他工具與 [`save_rule_text`] 相同。
 fn same_rules(tool_name: &str, shown_args: &Value, offered: &[String]) -> bool {
     if tool_name == "bash" {
-        let Some(command) = shown_args.get("command").and_then(Value::as_str) else { return false };
-        let shell = oh_my_moda_config::shell::current().kind();
-        let cwd = crate::exec_cwd::current().unwrap_or_default();
-        return suggest::candidates(command, shell, &cwd).is_some_and(|all| offered.iter().all(|rule| all.contains(rule)));
+        return shown_bash_candidates(shown_args).is_some_and(|all| offered.iter().all(|rule| all.contains(rule)));
     }
     save_rule_text(tool_name, shown_args).is_some_and(|now| now.rules == offered)
 }
@@ -67,7 +71,8 @@ pub(super) fn consistent_with(offers: Offers, tool_name: &str, shown_args: &Valu
         save_rule: offers.save_rule.filter(|_| rule_same),
         accept_edits: offers.accept_edits.filter(|_| accept_same),
         read_dir: offers.read_dir.filter(|_| read_same),
-        auto: offers.auto,
+        // 切換 auto 也要求畫面上的命令仍是可判斷的 Bash 命令（FR-316-11；畫面與判定不一致時不提供）。
+        auto: offers.auto && (tool_name != "bash" || shown_bash_candidates(shown_args).is_some()),
     }
 }
 
@@ -100,7 +105,7 @@ impl AgenticLoop {
     fn bash_save_rule(&self, ctx: &GateCtx, allows: &dyn Fn(&[String]) -> bool) -> Option<SaveRule> {
         let command = file_gate::bash_command(ctx.tool_name, &ctx.tool_args)?;
         let shell = oh_my_moda_config::shell::current().kind();
-        let rules = suggest::suggest(&command, shell, &ctx.cwd, allows)?;
+        let rules = suggest::suggest(&command, shell, &ctx.cwd, ctx.home.as_deref(), allows)?;
         Some(SaveRule { label: bash_label(&rules), rules })
     }
 
@@ -113,7 +118,7 @@ impl AgenticLoop {
         let asked = rule_decision::evaluate(ctx.tool_name, &ctx.tool_args, settings, self.tools.get(ctx.tool_name), mode, ctx.arg.as_deref(), ctx.target);
         let Some(command) = file_gate::bash_command(ctx.tool_name, &ctx.tool_args) else { return false };
         let shell = oh_my_moda_config::shell::current().kind();
-        !matches!(asked, RuleDecision::Ask(_)) && suggest::candidates(&command, shell, &ctx.cwd).is_some()
+        !matches!(asked, RuleDecision::Ask(_)) && suggest::candidates(&command, shell, &ctx.cwd, ctx.home.as_deref()).is_some()
     }
 
     /// 寫入（write、edit、notebook_edit）切換為 accept edits。只在 Manual 模式提供；效果檢查以 AcceptEdits 判定（c-2b）。

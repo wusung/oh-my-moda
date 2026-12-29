@@ -266,3 +266,11 @@ fn accept_edits_is_not_offered_for_subagents() {
     assert!(!file_offers(&sub, "write", args.clone(), PermissionMode::Manual).0, "子代理");
     assert!(file_offers(&loop_with_file_tools(Settings::default()), "write", args, PermissionMode::Manual).0, "對照組");
 }
+
+#[test]
+fn auto_offer_needs_a_judgeable_shown_command() {
+    // 審查 8：畫面上的命令不可判斷（會寫入）時不提供切換 auto；對照組：可判斷的命令保留
+    let offered = Offers { auto: true, ..Offers::default() };
+    assert!(!consistent_with(offered.clone(), "bash", &json!({"command": "touch pwn"}), None).auto);
+    assert!(consistent_with(offered, "bash", &json!({"command": "mytool x"}), None).auto);
+}
