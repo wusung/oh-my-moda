@@ -49,7 +49,12 @@ impl ModelUsage {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.input_tokens + self.output_tokens + self.cache_read_tokens + self.cache_write_tokens == 0
+        self.total_tokens() == 0
+    }
+
+    /// 輸入、輸出與快取讀寫的總和。
+    pub fn total_tokens(&self) -> u64 {
+        self.input_tokens + self.output_tokens + self.cache_read_tokens + self.cache_write_tokens
     }
 
     fn add(&mut self, other: &ModelUsage) {
