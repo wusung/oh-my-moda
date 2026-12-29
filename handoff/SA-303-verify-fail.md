@@ -72,3 +72,14 @@ git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-303-swe-20262593 diff --stat
 接著：`quick_test.py check oh-my-moda-cli` 與 worktree 根目錄的 `python3 -I scripts/py/module_lint.py` 通過 → 筆記追加一節（根因與教訓：改終端設定的先後順序時，要一起檢查「保存並還原」的程式）→ commit（`SA-303:` 開頭）→ 在新 HEAD 用 `quick_test.py test oh-my-moda-cli <名稱>` 依序跑 `d211_`、`d214_`、`d252_`、`req285_`、`sa210_`、`d218_`、`d198_`，一次一組，0 項不算 → 全部通過就用 `task_pr.py open SA-303` 重推。有失敗就停下來通知 lead，不要改斷言讓它通過。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #961 CI FAIL（run 52446361841）（head 90bf339c6ecab4678d003e1e0a4906026a982264）
+**來源：** 任務分支 `SA-303-swe-20262593` 的 PR #961 CI FAIL（run 52446361841）（head 90bf339c6ecab4678d003e1e0a4906026a982264），PR https://github.com/wusung/oh-my-moda/pull/961
+**失敗項目**：CI FAIL（run 52446361841）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 3 d211_idle_resize::shrinking_and_growing_after_turns,req285_ac14_exit::req285_ac14_big_then_small_panic,req285_ac14_exit::req285_ac14_small_panic run=52446361841 base=52431538203
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-303` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
