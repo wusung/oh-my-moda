@@ -242,12 +242,12 @@ pub(crate) async fn async_main(mut args: Args) {
         match client.list_models().await {
             Ok(models) => {
                 for m in models {
-                    println!("{}", m);
+                    println!("{}", oh_my_moda_agent::terminal_text::for_stdout(&m));
                 }
                 std::process::exit(0);
             }
             Err(e) => {
-                eprintln!("ommd: {}", e);
+                eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&e.to_string()));
                 std::process::exit(1);
             }
         }

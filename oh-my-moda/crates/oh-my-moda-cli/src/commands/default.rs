@@ -202,7 +202,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         let model_name = match model_name {
             m if !m.is_empty() => m,
             _ => {
-                eprintln!("{}", crate::setup::model_unset::unset_model_message(&print_settings).await);
+                eprintln!("{}", oh_my_moda_agent::terminal_text::for_stderr(&crate::setup::model_unset::unset_model_message(&print_settings).await));
                 std::process::exit(1);
             }
         };

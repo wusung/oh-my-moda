@@ -131,6 +131,7 @@ mod d184_approval_prompt;
 mod d184_file_change_prompt;
 mod d184_support;
 mod d185_queue_invalid;
+mod d186_terminal_controls;
 mod d187_background;
 mod d187_proc_environ;
 mod d187_registry_dirs;

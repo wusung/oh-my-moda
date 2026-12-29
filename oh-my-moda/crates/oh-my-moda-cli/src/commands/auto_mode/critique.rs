@@ -43,7 +43,7 @@ pub(crate) async fn run(args: CritiqueArgs, cli_args: &Args) -> anyhow::Result<(
     if generation.text.trim().is_empty() {
         anyhow::bail!("model returned an empty response");
     }
-    println!("{}", generation.text);
+    println!("{}", oh_my_moda_agent::terminal_text::for_stdout(&generation.text));
     Ok(())
 }
 
