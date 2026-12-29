@@ -81,7 +81,7 @@ impl super::Hooks {
         for matched in self.matching_hooks("Interrupt", "") {
             match self.run_handler("Interrupt", &matched, &context, false).await {
                 HookOutcome::Success { .. } => {}
-                HookOutcome::Exit2 { stderr } => {
+                HookOutcome::Exit2 { stderr, .. } => {
                     let detail = non_empty(stderr).unwrap_or_else(|| "no stderr".to_string());
                     eprintln!("warning: Interrupt hook exited 2: {detail}");
                 }

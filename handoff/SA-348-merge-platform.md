@@ -34,3 +34,5 @@ SA-348（REQ-311 批次 4，FR-311-14）：Stop hook 的腳本檔不存在時只
 Commits：`d9661bd29`、`5d4469d84`、`590dff22d`、`1b0dcc667`、`08e26e75a`。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #969 9805bedb135f447379545d3c7e4cffc4be8663d2（pr_merge.py）

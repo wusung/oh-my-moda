@@ -1,11 +1,14 @@
 //! Streamable HTTP 傳輸（REQ-319 第一批，FR-319-01～07、10～12、14）。
-//! 每則 JSON-RPC 訊息一個 POST；回應可為 JSON 或 SSE。GET 推送串流、重試、接續、OAuth 不在本批。
+//! 每則 JSON-RPC 訊息一個 POST；回應可為 JSON 或 SSE。回應串流中斷時以 GET 接續（`resume.rs`）。
 
 mod cancel;
 mod error;
 mod headers;
 mod idle;
+pub(crate) mod push;
+mod reconnect;
 mod response;
+mod resume;
 mod session;
 mod sse;
 
@@ -23,6 +26,8 @@ use oh_my_moda_config::mcp_expand::without_defaults;
 use oh_my_moda_model::tls::{describe_error, mcp_client_builder, mcp_redirect_refused};
 use reqwest::header::{HeaderMap, ACCEPT, CONTENT_TYPE, RETRY_AFTER};
 use reqwest::Url;
+use reconnect::Link;
+pub(crate) use reconnect::{ReconnectDelays, RECONNECT_DELAYS};
 use response::read_capped;
 use serde_json::{json, Value};
 use session::Session;
@@ -70,6 +75,12 @@ pub(crate) struct HttpConnection {
     stop: Notify,
     notifications: Notifications,
     clean: Sanitizer,
+    /// 推送串流背景工作的中斷控制（shutdown / Drop 會中止）。
+    push_abort: StdMutex<Option<tokio::task::AbortHandle>>,
+    /// 單次 `initialize` 的上限（MCP_TIMEOUT）；重連時使用。
+    startup: Duration,
+    /// 會話中的連線狀態與重連工作（FR-319-23）。
+    link: Link,
 }
 
 impl HttpConnection {
@@ -122,6 +133,9 @@ impl HttpConnection {
                 tools_changed: Arc::new(AtomicBool::new(false)),
             },
             clean,
+            push_abort: StdMutex::new(None),
+            startup: timeouts.startup,
+            link: Link::default(),
         };
         let init = match tokio::time::timeout(timeouts.startup, conn.handshake()).await {
             Ok(result) => result?,
@@ -187,10 +201,14 @@ impl HttpConnection {
         }
     }
 
-    /// 標記關閉並喚醒進行中的請求。不送 DELETE，不等待（NFR-319-04）。
+    /// 標記關閉並喚醒進行中的請求，並中止推送串流背景工作。不送 DELETE，不等待（NFR-319-04）。
     pub(crate) async fn shutdown(&self) {
         self.closed.store(true, Ordering::SeqCst);
         self.stop.notify_waiters();
+        if let Some(handle) = self.push_abort.lock().unwrap().take() {
+            handle.abort();
+        }
+        self.link.abort();
     }
 
     /// 送出請求並等待同 `id` 的回應，整體受 `timeout` 限制。
@@ -261,6 +279,8 @@ impl HttpConnection {
 
     /// 請求；遇到帶 session 的 404 時重新初始化並重送一次（FR-319-05、FR-319-10）。
     async fn send_with_session(&self, method: &str, id: u64, body: &Value, idle: Option<Duration>) -> Result<Reply, Failure> {
+        // 重連已放棄：先恢復連線才送出（這次呼叫還沒有送出過，不違反 FR-319-10）。
+        self.restore_if_failed().await.map_err(Failure::Other)?;
         let session = self.snapshot();
         let seen = session.generation;
         match self.exchange(method, id, body, &session, idle).await {
@@ -283,7 +303,9 @@ impl HttpConnection {
         if self.session.lock().unwrap().generation != seen {
             return Ok(());
         }
-        self.handshake().await.map(|_| ())
+        self.handshake().await?;
+        self.link_restored();
+        Ok(())
     }
 
     fn snapshot(&self) -> Session {
@@ -332,8 +354,8 @@ impl HttpConnection {
     }
 
     /// 每個請求共用的標頭：設定的 `headers`、`Accept`、協定版本、session。
-    fn post(&self, body: &Value, session: &Session) -> reqwest::RequestBuilder {
-        let mut req = self.client.post(self.url.as_str()).headers(self.headers.clone()).header(ACCEPT, ACCEPT_VALUE).json(body);
+    fn with_headers(&self, req: reqwest::RequestBuilder, accept: &str, session: &Session) -> reqwest::RequestBuilder {
+        let mut req = req.headers(self.headers.clone()).header(ACCEPT, accept);
         if let Some(version) = &session.version {
             req = req.header("MCP-Protocol-Version", version.as_str());
         }
@@ -341,6 +363,10 @@ impl HttpConnection {
             req = req.header("Mcp-Session-Id", id.as_str());
         }
         req
+    }
+
+    fn post(&self, body: &Value, session: &Session) -> reqwest::RequestBuilder {
+        self.with_headers(self.client.post(self.url.as_str()), ACCEPT_VALUE, session).json(body)
     }
 
     /// 等待失敗轉為 [`Failure`]：閒置上限到時另成一類，其餘為連線或送出錯誤。
@@ -408,6 +434,7 @@ impl HttpConnection {
         let msg = format!("MCP server '{}' request '{method}' failed: {}", self.server, self.clean.clean(&reason));
         // 連線被拒可重試；重新導向被拒與建構錯誤不重試。送出後中斷（FR-319-20 的探索重試用）標為 Disconnect。
         if connect && refused.is_none() {
+            self.connection_refused();
             return retry::transient(anyhow!(msg), Cause::Connect, None);
         }
         if not_sent {
@@ -451,6 +478,15 @@ impl HttpConnection {
             // 與舊的顯示相同：遮蔽、移除控制字元、截斷（伺服器提供的文字）。
             message: truncate(&self.clean.clean(message), SHOWN_CHARS),
         })
+    }
+}
+
+impl Drop for HttpConnection {
+    fn drop(&mut self) {
+        if let Some(handle) = self.push_abort.lock().unwrap().take() {
+            handle.abort();
+        }
+        self.link.abort();
     }
 }
 

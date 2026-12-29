@@ -594,6 +594,7 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
   - 資料目錄 `~/.ommd/plugins/data/<id>/`：第一次執行該外掛的 command hook 時建立（權限 0700）；沒有外掛 hook 時不建立。`<id>` 為已安裝外掛的登記名稱，命令列指定的外掛為 `<名稱>-inline`；英數、`_`、`-` 以外的字元換成 `-`。`plugin uninstall` 刪除該目錄（符號連結只移除連結）；`plugin update` 保留。
   - 外掛目錄不存在、命令含 `${user_config.…}`（ommd 尚不支援外掛設定值）時，hook 不執行，依 `onFailure` 處理。
   - 失敗（非 0／2 的結束碼、無法啟動、逾時）預設不阻擋；hook 設 `"onFailure": "block"` 時阻擋。`Stop` 與 `Interrupt` 忽略 `onFailure`。
+  - `Stop` hook 的腳本檔不存在時只警告、不擋下：stderr 含 `No such file` 或 `can't open`、stdout 為空、exit 2，印 `warning: Stop hook failed` 並繼續下一個 hook（v0.12.0 起）。`PreToolUse` 的腳本遺失仍一律擋下。
   - `-p` 不顯示非阻擋的 hook 失敗（也不送進模型）；互動模式會顯示。需要確保擋下時，請設 `"onFailure": "block"`。
   - 不執行外掛 hook 的情況：`disableAllHooks`、`allowManagedHooksOnly`、`--bare`、`--safe-mode`（包括 `--plugin-dir` 指定的外掛）。ommd 尚未支援 managed 設定強制啟用外掛。
   - 停用方式：`ommd plugin disable <名稱>` 或解除安裝；進行中的會話不受影響，新會話生效。
@@ -1873,6 +1874,31 @@ CLAUDE_CODE_AUTO_MODE_MODEL=<模型> ommd --permission-mode auto
 > **版本差異：** 使用者設定與 managed 設定的 `env`，以及只用 `--model` 選主模型時的預設值，v0.11.0 起才正確生效。更早的版本請用 shell 環境變數指定。
 
 auto mode 的適用版本與安全限制，見「auto mode 分類器必須明確回覆 allow 才放行（D-128）」。
+
+### auto 模式的判定順序（v0.12.0 起）
+
+v0.11.x 以前，auto 模式除了唯讀動作，幾乎每次工具呼叫都送分類器。v0.12.0 起與 Claude Code 相同，依下表由上往下判定，先符合的為準：
+
+| 順序 | 情況 | 結果 |
+|---|---|---|
+| 1 | 符合 `deny` 規則 | 拒絕 |
+| 2 | 符合 `ask` 規則 | 詢問；`-p` 拒絕 |
+| 3 | 以 `rm`、`rmdir` 刪除關鍵路徑：`/`、根目錄第一層、家目錄、工作目錄與其上層，或含變數、無法確定的目標 | 詢問；`-p` 拒絕。`allow` 規則不能核准 |
+| 4 | 經由符號連結寫到工作目錄外或受保護路徑 | 詢問；`-p` 拒絕 |
+| 5 | 寫入受保護路徑，例如 `.git`、`.claude`、`.ommd`、`.mcp.json` | 送分類器，即使符合 `allow` 規則 |
+| 6 | 符合有效的 `allow` 規則 | 直接執行 |
+| 7 | 唯讀動作；在工作目錄內編輯檔案；`mkdir`、`touch`、`mv`、`cp`、`rm`、`rmdir`、`sed`、`ln` 的路徑都在工作目錄內 | 直接執行 |
+| 8 | 其他 | 送分類器 |
+
+**升級注意：** 工作目錄內的檔案編輯與上表第 7 列的命令不再經過分類器。需要逐次確認時，請加 `ask` 規則，或改用 Manual 模式。
+
+**範圍過大的 `allow` 規則在 auto 模式不生效**，符合的命令仍送分類器；其他模式照常生效。例如：
+
+- 整個工具：`Bash`、`Bash(*)`；所有 `Agent` 規則。
+- 以萬用字元開頭：`Bash(* --version)`。
+- 可執行任意程式：`Bash(python3 *)`、`Bash(bash *)`、`Bash(npx *)`、`Bash(npm run *)`。請寫出完整的腳本，例如 `Bash(python3 x.py *)`。
+
+工作目錄內的複合命令與重新導向，例如 `sh -c 'touch a'`，仍送分類器。
 
 （對應 SA-180 / REQ-180 / FR-180-01～09、NFR-180-04）
 
@@ -3995,6 +4021,8 @@ ommd -p "/permissions" --allowed-tools "Bash(git *) Edit" --disallowedTools Writ
 
 settings 各層（user→project→local→CLI→managed）以逐鍵深合併，managed 層最高；`OMMD_SETTINGS_FILE`（CLI／自訂設定層）納入 `layer_merge::load_file_layers`，經 `candidate_settings_paths` 併入後壓在檔案層頂端。各層分段解析並以 `strip_failed` 剔除壞欄位；整檔語法錯誤 fail-closed 僅略過該層；`fallbackModel` 整體取代；`settings.local.json` 為 `local` 層，受 `OMMD_SETTING_SOURCES` 的 `local` 控制；safe mode 照常合併各層，只移除自訂項目（見下節）。
 
+v0.12.0 起，較高層的 `model` 寫成字串時只換模型名稱，較低層以物件設定的 `endpoint` 與 `api_key` 會保留。先前版本會把整個 `model` 取代，端點與金鑰一起消失，啟動時顯示 `no API key configured`。
+
 互動模式的 `/permissions` 開頭兩行會列出允許與拒絕清單，並逐層顯示所有 settings 層；`ommd -p "/permissions" …` 在本機印出清單與規則，不送出模型請求。
 
 （對應 D-096）
@@ -5215,3 +5243,12 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 - **不重送：** `tools/call` 在任何情況下都不重送。
 - **結束：** `/exit`、Ctrl+C 與 `-p` 完成時不等待仍在連線或重試的伺服器；子行程不殘留。
 - **尚未連上的伺服器：** `ReadMcpResourceTool` 會立即回錯，說明伺服器仍在啟動或啟動失敗。
+
+### MCP 推送通知、回應接續與斷線重連（v0.12.0 起，SA-359）
+
+以下只適用 HTTP 伺服器（`type: "http"`），不需要設定。
+
+- **工具清單更新：** 連上後會保持一條接收通知的連線。伺服器通知工具清單有變更時，下一個模型請求就使用新的清單，不必重新啟動。伺服器不提供這條連線時（例如回 405），其他功能照常。
+- **回應中斷時接續：** 伺服器以串流回應、中途斷線，而且先前送過事件 `id` 時，會從中斷處接回同一個回應，不重新執行工具。連續 5 次沒有新進度就放棄，該次呼叫回報錯誤；整個過程仍受該次呼叫的逾時限制。伺服器沒有送過事件 `id` 時不接續，直接回報錯誤。
+- **會話中斷線：** 伺服器拒絕連線時（例如正在重新啟動），在背景重新連線，最多 5 次，各次之前等待 1、2、4、8、16 秒。等待期間可以繼續輸入；這段期間的工具呼叫照常送出，連不上就回報錯誤。重新連上後會再取得一次工具清單。
+- **重新連線失敗之後：** 5 次都失敗，或伺服器回 401、403 時，停止背景重試。之後每次使用該伺服器的工具時會先重新連線一次；仍失敗時，錯誤訊息會說明伺服器已斷線，且下次呼叫會再試。

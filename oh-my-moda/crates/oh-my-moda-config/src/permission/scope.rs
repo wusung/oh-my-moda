@@ -74,8 +74,8 @@ pub fn accept_edits_decision(class: ToolClass) -> Decision {
                 path.display()
             ),
         },
-        // Guarded、AlwaysAsk 已由 `protected::decision` 處理，不會走到這裡
-        ToolClass::Other | ToolClass::Guarded { .. } | ToolClass::AlwaysAsk(_) => Decision::Prompt {
+        // Guarded、AlwaysAsk 已由 `protected::decision` 處理，FsCommandOutside、LinkEscape 只用於 auto 模式，都不會走到這裡
+        ToolClass::Other | ToolClass::FsCommandOutside | ToolClass::LinkEscape(_) | ToolClass::Guarded { .. } | ToolClass::AlwaysAsk(_) => Decision::Prompt {
             reason: "AcceptEdits mode only automatically allows read-only tools, file editing, and fs commands within working directory".to_string(),
         },
     }
