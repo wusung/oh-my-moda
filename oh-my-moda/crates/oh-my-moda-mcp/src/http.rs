@@ -11,7 +11,7 @@ mod sse;
 
 use crate::events::McpEventSink;
 use crate::reader::{Notifications, Reply};
-use crate::retry;
+use crate::retry::{self, Cause};
 use crate::server_error::McpServerError;
 use crate::timeouts::McpTimeouts;
 use anyhow::{anyhow, bail, Result};
@@ -132,7 +132,7 @@ impl HttpConnection {
                     name,
                     timeouts.startup.as_millis()
                 );
-                return Err(retry::transient(anyhow!(msg), None));
+                return Err(retry::transient(anyhow!(msg), Cause::Timeout, None));
             }
         };
         Ok((conn, init))
@@ -387,8 +387,8 @@ impl HttpConnection {
                 let error = anyhow::Error::new(McpServerError::HttpStatus { status: code, code: code_rpc, message, text });
                 // 5xx 與 429 可重試（FR-319-19、FR-319-20）；429 依 Retry-After。
                 match code {
-                    429 => retry::transient(error, retry_after),
-                    500..=599 => retry::transient(error, None),
+                    429 => retry::transient(error, Cause::RateLimited, retry_after),
+                    500..=599 => retry::transient(error, Cause::Server, None),
                     _ => error,
                 }
             }
@@ -406,15 +406,20 @@ impl HttpConnection {
             None => describe_error(&err.without_url()),
         };
         let msg = format!("MCP server '{}' request '{method}' failed: {}", self.server, self.clean.clean(&reason));
-        // 連線被拒可重試；重新導向被拒不重試（FR-319-19）。
+        // 連線被拒可重試；重新導向被拒與建構錯誤不重試。送出後中斷（FR-319-20 的探索重試用）標為 Disconnect。
         if connect && refused.is_none() {
-            return retry::transient(anyhow!(msg), None);
+            return retry::transient(anyhow!(msg), Cause::Connect, None);
         }
-        anyhow!(if not_sent { msg } else { with_outcome(msg, method) })
+        if not_sent {
+            return anyhow!(msg);
+        }
+        retry::transient(anyhow!(with_outcome(msg, method)), Cause::Disconnect, None)
     }
 
     fn no_answer(&self, method: &str) -> anyhow::Error {
-        anyhow!(with_outcome(format!("MCP server '{}' never answered '{method}'.", self.server), method))
+        // 回應結束前連線就關閉：與送出後中斷相同（只有探索重試會重送）。
+        let msg = with_outcome(format!("MCP server '{}' never answered '{method}'.", self.server), method);
+        retry::transient(anyhow!(msg), Cause::Disconnect, None)
     }
 
     /// [`Self::http_rpc_error`] 的兩欄形式；本體不是 JSON-RPC `error` 時兩者皆為 None。

@@ -84,7 +84,7 @@ impl McpClientPool {
         // 暫時性失敗（連線被拒、逾時、5xx、429）最多重試 3 次（FR-319-19）；每次嘗試各自受 MCP_TIMEOUT 限制。
         let (timeouts, sink) = (self.timeouts, self.sink.clone());
         let attempt = move || McpClient::attempt(name, server, timeouts, sink.clone());
-        let client = match retry::run(&format!("MCP server {name:?} connect"), attempt).await {
+        let client = match retry::run(&format!("MCP server {name:?} connect"), retry::Policy::Startup, attempt).await {
             Ok(c) => Arc::new(c),
             Err(e) => {
                 oh_my_moda_config::debug::log("mcp", format!("MCP server {name:?} failed to start: {e:#}"));

@@ -39,6 +39,17 @@ fn always(status: u16) -> impl Fn(&Req) -> Resp + Send + Sync + 'static {
     move |_req: &Req| Resp::new(status, "text/plain", "down")
 }
 
+/// 前 `n` 次 `method` 不回應、直接關閉連線，之後照常回應。
+fn close_first(method: &'static str, n: usize) -> impl Fn(&Req) -> Resp + Send + Sync + 'static {
+    let seen = Arc::new(AtomicUsize::new(0));
+    move |req: &Req| {
+        if req.rpc_method() == method && seen.fetch_add(1, Ordering::SeqCst) < n {
+            return Resp::close();
+        }
+        mcp(req)
+    }
+}
+
 /// 透過 pool 連線（含重試）。
 async fn connect_pooled(url: &str) -> anyhow::Result<Arc<McpClient>> {
     McpClientPool::new(config(url), McpTimeouts::default()).client("web").await
@@ -174,4 +185,69 @@ async fn resources_list_500_is_retried_and_404_is_not() {
 /// 一般伺服器的回應，但 `method` 固定回 `status`。
 fn always_on(method: &'static str, status: u16) -> impl Fn(&Req) -> Resp + Send + Sync + 'static {
     move |req: &Req| if req.rpc_method() == method { Resp::new(status, "text/plain", "no") } else { mcp(req) }
+}
+
+#[tokio::test]
+async fn tools_list_429_is_not_retried_during_discovery() {
+    let stub = Stub::start(fail_first("tools/list", 1, 429, vec![("retry-after", "1")]));
+    let cfg = config(&stub.url("/mcp"));
+    let client = McpClient::connect("web", cfg.server("web").unwrap(), McpTimeouts::default(), None).await.unwrap();
+    client.list_tools_with_retry().await.unwrap_err();
+    assert_eq!(stub.count("tools/list"), 1);
+}
+
+#[tokio::test]
+async fn initialize_429_is_still_retried_at_startup() {
+    let stub = Stub::start(fail_first("initialize", 1, 429, vec![]));
+    connect_pooled(&stub.url("/mcp")).await.expect("second attempt must connect");
+    assert_eq!(stub.count("initialize"), 2);
+}
+
+#[tokio::test]
+async fn dropped_connection_during_tools_list_is_retried() {
+    let stub = Stub::start(close_first("tools/list", 1));
+    let cfg = config(&stub.url("/mcp"));
+    let client = McpClient::connect("web", cfg.server("web").unwrap(), McpTimeouts::default(), None).await.unwrap();
+    let tools = client.list_tools_with_retry().await.expect("second listing must work");
+    assert_eq!(tools.len(), 1);
+    assert_eq!(stub.count("tools/list"), 2);
+}
+
+#[tokio::test]
+async fn dropped_connection_during_tool_call_is_not_resent() {
+    let stub = Stub::start(close_first("tools/call", 1));
+    let cfg = config(&stub.url("/mcp"));
+    let client = McpClient::connect("web", cfg.server("web").unwrap(), McpTimeouts::default(), None).await.unwrap();
+    client.call_tool("echo", json!({})).await.unwrap_err();
+    assert_eq!(stub.count("tools/call"), 1);
+}
+
+#[tokio::test]
+async fn discovery_retries_stay_within_mcp_timeout() {
+    // MCP_TIMEOUT 1500 ms：每次 500 後的等待（1 秒、2 秒）合計超過上限，必須在上限內結束。
+    let stub = Stub::start(always_on("tools/list", 500));
+    let cfg = config(&stub.url("/mcp"));
+    let timeouts = McpTimeouts { startup: Duration::from_millis(1500), ..McpTimeouts::default() };
+    let client = McpClient::connect("web", cfg.server("web").unwrap(), timeouts, None).await.unwrap();
+    let started = Instant::now();
+    let err = client.list_tools_with_retry().await.unwrap_err();
+    let elapsed = started.elapsed();
+    assert!(elapsed < Duration::from_millis(2500), "{elapsed:?}");
+    assert!(err.to_string().contains("timed out after 1500 ms"), "{err}");
+    assert!(stub.count("tools/list") < 4, "{}", stub.count("tools/list"));
+}
+
+#[tokio::test]
+async fn initialize_timeout_is_retried_once() {
+    // 第一次 initialize 不回應（超過 MCP_TIMEOUT），第二次正常。
+    let calls = Arc::new(AtomicUsize::new(0));
+    let stub = Stub::start(move |req: &Req| {
+        if req.rpc_method() == "initialize" && calls.fetch_add(1, Ordering::SeqCst) == 0 {
+            std::thread::sleep(Duration::from_secs(3));
+        }
+        mcp(req)
+    });
+    let timeouts = McpTimeouts { startup: Duration::from_millis(800), ..McpTimeouts::default() };
+    McpClientPool::new(config(&stub.url("/mcp")), timeouts).client("web").await.expect("second attempt must connect");
+    assert_eq!(stub.count("initialize"), 2);
 }
