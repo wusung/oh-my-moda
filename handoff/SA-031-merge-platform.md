@@ -2,9 +2,9 @@
 **PR:** #1018 https://github.com/wusung/oh-my-moda/pull/1018
 **分支：** SA-031-swe-20262668
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-031-swe-20262668
-**Head：** 8b865e2ed53d75ea49912bbb7fc21eff11e2e58d
+**Head：** 04cb4e59617de9f8bdf133f6803d90ce85bd1ea8
 **標題：** -p 把位置參數與 stdin 一起送出，--output-format 無效值 exit 1
-**開立：** task_pr.py 2026-12-30 06:55:23（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-30 07:30:01（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## 摘要（SA-031 第 1 批，REQ-031 FR-031-02、06、07）
@@ -36,6 +36,7 @@
 - 單元測試：等待上限、跨次讀取的 UTF-8、合併規則。
 - 端到端 `sa031_`：以送給模型的請求判定，涵蓋 AC-031-01、02、11、12（以非終端啟動代替）、14、15、17～19 與本機指令。
 - 既有測試：`sa012_`、`sa049_`、`d167_`、`d008_`、`d138_`、`sa034_`、`sa043_`、`d242_`、`boot1`、`boot2`、`resume`、`sa133_`。`sa012_` 兩項與 `sa049_` 的模型 stub 隨新行為更新。
-- 執行版本：最終 commit `8b865e2ed` 重跑 `sa012_` 與 `sa031_`；其餘各組在前一個 commit `80f2e6a6a` 上通過，兩者只差 `sa012_` 測試檔的一行（先信任資料夾）。
+- 執行版本：`sa012_`、`sa031_` 在最終 commit 重跑通過；其餘各組在 `80f2e6a6a` 上通過，之後只改測試檔並併入 main。
+- 更新：`d114_dialog::ac20_argument_errors_come_first` 原本要求互動模式的 `--output-format stream-json` 報錯，已改用仍會報錯的兩種參數（無效值、缺少必要旗標的 `--include-partial-messages`）；`d114_` 在最終 commit 通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

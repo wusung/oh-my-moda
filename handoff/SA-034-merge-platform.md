@@ -40,3 +40,5 @@
 - 既有測試：`fork_session`、`resume`、`d124_`、`d316_`、`d217_`、`sa347_`、`sa110_`、`d202_`、`d243_`、`sa100_`。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1019 949cbd2686c273b153d2ff37ceb20d99b411fd4e（pr_merge.py）
