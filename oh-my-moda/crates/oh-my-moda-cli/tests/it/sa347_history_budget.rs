@@ -127,18 +127,24 @@ impl Env {
         Run { out, requests }
     }
 
-    /// 第一回合：短訊息，模型回覆 220,000 字元（約 55,000 token），用量也回報 55,000。
+    /// 先建立兩個回合：第一回合的回覆 220,000 字元（約 55,000 token），第二回合很短；用量都回報 55,000。
+    /// 截斷一定保留最新的回合，所以至少要兩個回合才看得到截斷。
     fn seed(&self) {
-        let reply = text_usage(&"x".repeat(220_000), 10, 55_000);
-        let args = ["-p", FIRST_MARKER, "--session-id", SESSION];
-        let run = self.run(&args, &[], Stub { script: vec![reply], window: 200_000 });
-        assert!(run.out.status.success(), "{}", stderr(&run));
-        assert_eq!(run.requests.len(), 1);
+        let long = text_usage(&"x".repeat(220_000), 10, 55_000);
+        for (prompt, resume, reply) in [
+            (FIRST_MARKER, vec!["--session-id", SESSION], long),
+            ("short-turn-question", vec!["-c"], text_usage("A-SHORT", 55_000, 10)),
+        ] {
+            let args = [vec!["-p", prompt], resume].concat();
+            let run = self.run(&args, &[], Stub { script: vec![reply], window: 200_000 });
+            assert!(run.out.status.success(), "{}", stderr(&run));
+            assert_eq!(run.requests.len(), 1);
+        }
     }
 
-    /// 第二回合：`ommd -p … -c`，要求 exit 0。
+    /// 第三回合：`ommd -p … -c`，要求 exit 0。
     fn resume(&self, window: u64, extra_env: &[(&str, &str)], script: Vec<Value>) -> Run {
-        let run = self.run(&["-p", "second-turn-question", "-c"], extra_env, Stub { script, window });
+        let run = self.run(&["-p", "last-turn-question", "-c"], extra_env, Stub { script, window });
         assert!(run.out.status.success(), "{}", stderr(&run));
         run
     }
@@ -152,7 +158,7 @@ fn stderr(run: &Run) -> String {
 fn assert_full_history(run: &Run) {
     assert_eq!(run.requests.len(), 1, "不應有摘要請求：{}", stderr(run));
     let main = run.requests[0].to_string();
-    assert!(main.contains("second-turn-question"), "這是第二回合的主請求");
+    assert!(main.contains("last-turn-question"), "這是最後一回合的主請求");
     assert!(main.contains(FIRST_MARKER), "第一則訊息應保留：{}", stderr(run));
     assert!(!main.contains(TRUNCATED), "不應截斷：{}", stderr(run));
 }
@@ -174,6 +180,7 @@ fn explicit_budget_still_truncates() {
     assert_eq!(run.requests.len(), 1, "預算截斷不需要摘要請求");
     let main = run.requests[0].to_string();
     assert!(!main.contains(FIRST_MARKER), "第一則訊息應省略");
+    assert!(main.contains("short-turn-question"), "最新的回合應保留");
     assert!(main.contains(TRUNCATED), "應有截斷標記");
     let err = stderr(&run);
     assert!(err.contains("earlier message(s)") && err.contains("omitted"), "{err}");
