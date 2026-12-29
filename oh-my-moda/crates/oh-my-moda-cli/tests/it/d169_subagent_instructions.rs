@@ -80,8 +80,6 @@ fn tool_use(id: &str, name: &str, input: Value) -> Value {
 struct Run {
     requests: Vec<Value>,
     stderr: String,
-    home: TempDir,
-    work: TempDir,
 }
 
 /// 三個標記：user AGENTS.md、project AGENTS.md、project .claude/AGENTS.md。
@@ -118,7 +116,7 @@ fn ommd(args: &[&str], home: &TempDir, work: &TempDir, script: Vec<Value>) -> Ru
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
     assert!(out.status.success(), "stderr: {stderr}");
     let requests = requests.lock().unwrap().clone();
-    Run { requests, stderr, home: home.clone(), work: work.clone() }
+    Run { requests, stderr }
 }
 
 /// 主會話請求 + 一個子代理請求（共 2 個 POST）。
