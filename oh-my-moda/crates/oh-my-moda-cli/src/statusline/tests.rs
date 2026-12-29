@@ -120,8 +120,8 @@ fn count_history_accumulates_api_duration_ms() {
     ];
     snap.count_history(&entries);
     assert_eq!(snap.total_api_duration_ms, 1234);
-    assert_eq!(snap.input_tokens, 100); // 只採端點，不加 "hello" estimate
-    assert_eq!(snap.output_tokens, 50);
+    assert_eq!(snap.usage.input_tokens, 100); // 只採端點，不加 "hello" estimate
+    assert_eq!(snap.usage.output_tokens, 50);
     assert!(!snap.estimated);
 }
 

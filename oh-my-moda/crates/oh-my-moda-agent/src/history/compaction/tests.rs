@@ -7,7 +7,7 @@ fn user(t: &str) -> HistoryEntry {
 }
 
 fn usage(n: u64) -> Usage {
-    Usage { input_tokens: n, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 1, api_duration_ms: 0, stop_reason: None }
+    Usage { input_tokens: n, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 1, ..Usage::default() }
 }
 
 fn temp_path(_name: &str) -> (tempfile::TempDir, std::path::PathBuf) {

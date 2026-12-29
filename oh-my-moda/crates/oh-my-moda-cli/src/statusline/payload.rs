@@ -4,6 +4,7 @@
 
 use oh_my_moda_config::price_table::{model_cost, ModelUsage};
 use oh_my_moda_agent::history::{estimate_tokens, entry_tokens, HistoryEntry};
+use oh_my_moda_agent::request_cost::request_usage;
 use oh_my_moda_config::model_pricing::ModelPricing;
 use oh_my_moda_model::traits::Usage;
 use serde_json::{json, Value};
@@ -49,8 +50,7 @@ pub struct Snapshot {
     pub model_id: String,
     pub output_style: String,
     /// 整個會話的累計，只用來計算 `cost`。
-    pub input_tokens: u64,
-    pub output_tokens: u64,
+    pub usage: ModelUsage,
     pub context_window_size: u64,
     /// 自動壓縮視窗（token）；關閉時為 `None`。
     pub compact_window: Option<u64>,
@@ -79,8 +79,7 @@ impl Snapshot {
     /// REQ-310：壓縮時摘要請求的用量計入會話累計（花費與 token）。
     pub fn add_compaction_usage(&mut self, usages: &[oh_my_moda_model::traits::Usage]) {
         for u in usages {
-            self.input_tokens += u.input_tokens;
-            self.output_tokens += u.output_tokens;
+            self.usage.add_request(&request_usage(u));
             self.total_api_duration_ms += u.api_duration_ms;
         }
     }
@@ -99,15 +98,13 @@ impl Snapshot {
                 }
                 HistoryEntry::Assistant { usage, .. } => match usage {
                     Some(u) => {
-                        self.input_tokens += u.input_tokens;
-                        self.output_tokens += u.output_tokens;
+                        self.usage.add_request(&request_usage(u));
                         self.total_api_duration_ms += u.api_duration_ms;
                         pending_input_estimate = 0;
                     }
                     None => {
                         self.estimated = true;
-                        self.input_tokens += pending_input_estimate;
-                        self.output_tokens += entry_tokens(e);
+                        self.add_estimate(pending_input_estimate, entry_tokens(e));
                         pending_input_estimate = 0;
                     }
                 },
@@ -116,8 +113,12 @@ impl Snapshot {
         // 會話結尾沒有後續助手回覆的內容（請求中斷）：用估算並標示。
         if pending_input_estimate > 0 {
             self.estimated = true;
-            self.input_tokens += pending_input_estimate;
+            self.add_estimate(pending_input_estimate, 0);
         }
+    }
+
+    fn add_estimate(&mut self, input_tokens: u64, output_tokens: u64) {
+        self.usage.add_request(&ModelUsage { input_tokens, output_tokens, ..Default::default() });
     }
 }
 
@@ -154,12 +155,7 @@ pub fn build_payload(info: &SessionInfo, snap: &Snapshot, pricing: &ModelPricing
     let total_input = reply.total_input_tokens();
     let window = snap.compact_window.unwrap_or(snap.context_window_size).max(1);
     let used_pct = snap.last_reply.map(|_| ((total_input as f64 / window as f64) * 100.0).round().min(100.0) as u64);
-    let usage = ModelUsage {
-        input_tokens: snap.input_tokens,
-        output_tokens: snap.output_tokens,
-        ..Default::default()
-    };
-    let total_cost_usd = model_cost(&snap.model_id, &usage, pricing).map(|(c, _)| c).unwrap_or(0.0);
+    let total_cost_usd = model_cost(&snap.model_id, &snap.usage, pricing).map(|(c, _)| c).unwrap_or(0.0);
     let mut payload = json!({
         "cwd": cwd,
         "model": { "id": snap.model_id, "display_name": snap.model_id },

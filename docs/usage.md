@@ -2825,6 +2825,11 @@ jq -r '"[\(.model.display_name)] \(.context_window.used_percentage // "--")%"'
 - 用量端點失敗（rate limit）時顯示最近 60 分鐘內的最後已知數據並標註 `Showing last-known usage`，按 `r` 重試；無歷史快照則明確報錯。
 - `/clear` 後 Session 區塊歸零重算（v0.11.0 起）；statusline 的 `cost.*` 欄位與本指令一致。
 - 花費數字以 list price 本地估算，均明確標註「（估算，非帳單依據）」（NFR-081-02），非帳單依據；managed settings 含 `modelPricing` 時改用其費率並標註 `configured rates`。
+- 計價方式（v0.12.0 起，尚未出版；D-238）：
+  - 單價依 Claude 官方價格頁。舊版的 Opus 4.5 單價是官方的 3 倍，快取寫入單價偏低，新模型套用舊模型的單價，因此同一會話的花費會與舊版不同。
+  - 快取讀取與寫入計入花費；寫入依端點的回報分 5 分鐘與 1 小時計價，沒有細分時以 5 分鐘計。
+  - Haiku 5.5 逐次請求判斷：提示（含快取）超過 100,000 tokens 時用較高的單價。
+  - 價格表沒有的模型（例如 `moda-opus`）標示「無 list price，未計入」，狀態列的花費為 0，不再依名稱中的 opus、sonnet、haiku 推測。要計價請設定 `modelPricing`。
 - `/usage` 不發送新的計費 API 請求（僅讀本機統計與 rate-limit 端點），開啟時間 < 300ms（快取命中時）。
 - `/usage-credits` 在非互動模式（`-p`）不送出請求，僅印出提示。
 

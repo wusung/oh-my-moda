@@ -72,6 +72,7 @@ pub(crate) fn parse_message(response_json: &Value, max_tokens: u64) -> Result<Ge
         input_tokens: u.get("input_tokens").and_then(Value::as_u64).unwrap_or(0),
         cache_creation_input_tokens: u.get("cache_creation_input_tokens").and_then(Value::as_u64).unwrap_or(0),
         cache_read_input_tokens: u.get("cache_read_input_tokens").and_then(Value::as_u64).unwrap_or(0),
+        cache_creation: crate::traits::CacheCreation::from_usage(u).unwrap_or_default(),
         output_tokens: u.get("output_tokens").and_then(Value::as_u64).unwrap_or(0),
         api_duration_ms: u.get("api_duration_ms").and_then(Value::as_u64).unwrap_or(0),
         stop_reason,

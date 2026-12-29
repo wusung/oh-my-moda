@@ -423,16 +423,36 @@ fn c4_estimates_when_the_endpoint_reports_nothing() {
     }
 }
 
-/// C5（對照）：`cost` 是整個會話的累計，數值與 D-243 之前相同（快取不計價）。
+/// C5（對照）：`cost` 是整個會話的累計，含快取（D-238）。
 #[test]
 fn c5_cost_stays_cumulative() {
     let env = Env::new(true, vec![say(usage(1000, 200, 500, 20)), say(usage(1000, 200, 500, 20))]);
     let (mut session, _) = env.start(&[]);
-    // 每輪：輸入 1000（以端點回報為準，不重疊使用者訊息估算；FR-081-11），輸出 20，單價 3/15（USD／百萬 token）；
-    // 1.1 是 `pricing` 既有的 `DATA_RESIDENCY_FACTOR`。
+    // 每輪：輸入 1000（以端點回報為準，不重疊使用者訊息估算；FR-081-11），快取寫入 200、讀取 500，輸出 20；
+    // 單價 3/3.75/0.30/15（USD／百萬 token）。1.1 是 `pricing` 既有的 `DATA_RESIDENCY_FACTOR`。
     for (prompt, rounds) in [("one", 1.0), ("two", 2.0)] {
         let cost = session.turn(prompt)["cost"]["total_cost_usd"].as_f64().unwrap();
-        let expected = rounds * (1000.0 * 3.0 + 20.0 * 15.0) * 1.1 / 1e6;
+        let expected = rounds * (1000.0 * 3.0 + 200.0 * 3.75 + 500.0 * 0.30 + 20.0 * 15.0) * 1.1 / 1e6;
         assert!((cost - expected).abs() < 1e-9, "{cost} != {expected}");
+    }
+}
+
+/// D-238：1 小時的快取寫入依端點的細分另計；接回會話後，由紀錄算出的花費相同。
+#[test]
+fn c6_one_hour_cache_writes_have_their_own_price() {
+    for stream in [true, false] {
+        let mut reported = usage(1000, 200, 500, 20);
+        reported["cache_creation"] = json!({"ephemeral_5m_input_tokens": 50, "ephemeral_1h_input_tokens": 150});
+        let env = Env::new(stream, vec![say(reported)]);
+        let expected = (1000.0 * 3.0 + 50.0 * 3.75 + 150.0 * 6.0 + 500.0 * 0.30 + 20.0 * 15.0) * 1.1 / 1e6;
+        let assert_cost = |status: &Value| {
+            let cost = status["cost"]["total_cost_usd"].as_f64().unwrap();
+            assert!((cost - expected).abs() < 1e-9, "stream={stream}：{cost} != {expected}");
+        };
+        let (mut session, _) = env.start(&["--session-id", ID]);
+        assert_cost(&session.turn("one"));
+        drop(session);
+        let (_session, status) = env.start(&["--resume", ID]);
+        assert_cost(&status);
     }
 }
