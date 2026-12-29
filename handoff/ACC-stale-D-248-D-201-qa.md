@@ -29,3 +29,13 @@ ACC-STALE D-201 程式 commit（標題帶 D-201）1798495952 比驗收檔最後 
 `scripts/pump.sh` 規則 9 的訊息一律寫「驗收檔還沒 commit 到 main」，過期時會誤導 qa（qa 確認已 commit 就停下，因此從 07:23 起重複通知）。改為附上 `acc_stale.py` 印出的原因，過期時寫明「驗收已過期，需要重驗」。
 
 ## Reply
+
+### lead 結案（2026-12-29）
+
+- qa 已完成兩項重驗並 commit。lead 實跑 `acc_stale.py`：`ACC-FRESH D-201`、`ACC-FRESH D-248`。
+- **D-248：** PASS。
+- **D-201：** 只有 M1-plugin 失敗。裁決為腳本過期，不是產品缺陷：SA-348 批次 1b 起外掛 hook 會執行，舊訊息已不正確，新訊息符合 REQ-311 與 `docs/usage.md`。第 14 項（文件列出支援的事件）改查根目錄正本後已通過。
+- 後續另開單：`/home/ubuntu/Workspace/oh-my-moda/handoff/ACC-D-201-plugin-msg-qa.md`（qa 更新腳本、加對照組並重驗；PASS 後由 pm 判定）。
+- coordinator 的規則 9 訊息修正不影響本單，照原排程走 `pr/*` PR。
+
+**Done：** ACC-stale-D-248-D-201-qa
