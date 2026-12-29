@@ -19,8 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-952-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
-Head：a8cbb1eaf161eb948f9927d3e43968f2367459ec
-Review：PASS
+**Head：** a8cbb1eaf161eb948f9927d3e43968f2367459ec
+**Review：** PASS
 
 SA-353（PR #952）實作 REQ-073 FR-073-19：沙箱內可提交與操作分支（add、commit、branch、tag、stash、gc、status），但 `.git` 內會讓 git 執行其他程式的位置一律唯讀，包括 config、config.worktree、commondir、gitdir、hooks、worktrees/、modules/、objects/info/alternates，以及子模組工作目錄的 `.git` 檔；linked worktree 只開放主 git 目錄與 worktree 自己的目錄，且需通過 gitdir/commondir 回指等四項辨證條件；工作目錄外的 git 目錄以 Session 記憶保護（移走 refs 後仍不解除）；巢狀 repo 與子模組每個會話掃描一次、每個命令重新確認，且不跟隨符號連結。寫入被拒時的說明逐行判斷，受保護位置指出在沙箱外執行（allowWrite 不開放），其餘指出要從根目錄啟動。
 

@@ -78,3 +78,18 @@ CI 與腳本不可直接 commit 到 main，請現在處理，不要等 review �
 ### lead 裁決：推進器再次提報同 5 個檔（2026-12-29 07:0x）
 
 維持上一節裁決：不 commit 到 main、不加 `.gitignore`、不移動、不還原。內容已保存在 `784963580`、`566a80243` 兩個 commit，沒有遺失風險。coordinator（`wD:p12`）目前仍以 `nim/nemotron-3.5-super-120b` 執行，`pr-open.sh` 照規則不放行；等使用者以一般 claude 重啟後送出 PR。
+
+### lead 裁決：主 working tree 的 5 個未提交檔（2026-12-29）
+
+以 `git hash-object` 逐檔核對，內容與你的分支完全相同：
+
+| 檔案 | 分支 |
+|---|---|
+| `.github/workflows/quick-test.yml`、`scripts/swe-fix-start.sh` | `pr/quick-test-socat`（784963580） |
+| `.claude/skills/oh-my-moda-workflow/reference/lifecycle.md`、`scripts/py/review_start.py`、`scripts/tests/test_review_start.py` | `pr/review-claim-vs-ci`（566a80243） |
+
+**裁決：** 不直接 commit 到 main（CI、腳本、流程文件要走 PR），也不還原（執行中的推進器正在用主 tree 的腳本）。由你處理：
+
+1. 兩個分支都還沒有 PR，這是檔案一直留著的原因。請依流程開 PR，先開 `pr/quick-test-socat`。`pr/swe-ommd-redo-hold`、`pr/regress-dedup-ticket` 也還沒有 PR，一併開。
+2. PR 合入前，確認主 tree 的這些檔案不會擋住本機 main 同步。內容仍與分支相同時，才可以由你還原成 HEAD，讓合併帶入。
+3. PR 編號寫在本單 Reply。
