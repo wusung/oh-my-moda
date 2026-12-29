@@ -96,14 +96,24 @@ impl SummaryBudget {
         Self { window: u64::MAX, limit: u64::MAX, base_tokens: 0, scale: 1.0 }
     }
 
-    /// 送出 `entries` 時的大小（校準後）。
-    pub fn size(&self, entries: &[HistoryEntry]) -> u64 {
-        let estimated: u64 = entries.iter().map(crate::history::entry_tokens).sum::<u64>() + self.base_tokens;
+    /// 基底（system prompt 與工具定義）校準後的大小；不能丟，所以不參與減半。
+    pub fn base_size(&self) -> u64 {
+        (self.base_tokens as f64 * self.scale).ceil() as u64
+    }
+
+    /// 歷史（`entries`）校準後的大小。
+    pub fn history_size(&self, entries: &[HistoryEntry]) -> u64 {
+        let estimated: u64 = entries.iter().map(crate::history::entry_tokens).sum();
         (estimated as f64 * self.scale).ceil() as u64
+    }
+
+    /// 送出 `entries` 時的大小（校準後）：基底＋歷史。
+    pub fn size(&self, entries: &[HistoryEntry]) -> u64 {
+        self.base_size() + self.history_size(entries)
     }
 }
 
-/// 丟最舊的完整回合，直到大小不大於 `cap`。回傳是否達到；沒有可丟的回合時為 `false`。
+/// 丟最舊的完整回合，直到大小不大於 `cap`。回傳是否達到；沒有可丟的回合時為 `false`（已丟的部分保留）。
 fn shrink_to(entries: &mut Vec<HistoryEntry>, budget: &SummaryBudget, cap: u64) -> bool {
     while budget.size(entries) > cap {
         match drop_oldest_turn(entries) {
@@ -145,7 +155,7 @@ pub async fn summarize<R: SummaryRequest>(
             reported_dropped = dropped;
             eprintln!("ommd: compact: {dropped} older message(s) left out of the summary request; the session record is unchanged");
         }
-        let size = budget.size(&entries);
+        let history = budget.history_size(&entries);
         sends += 1;
         let generation = match req.request(&entries, &prompt).await {
             Ok(g) => g,
@@ -153,8 +163,10 @@ pub async fn summarize<R: SummaryRequest>(
                 if sends >= MAX_SUMMARY_REQUESTS {
                     return Err(CompactError::CannotReduce);
                 }
+                // 只對歷史減半；基底丟不掉。丟到達不到目標也照樣重送，只有完全沒丟掉任何項目才放棄。
                 let before = entries.len();
-                if !shrink_to(&mut entries, budget, size / 2) || entries.len() == before {
+                shrink_to(&mut entries, budget, budget.base_size() + history / 2);
+                if entries.len() == before {
                     return Err(CompactError::CannotReduce);
                 }
                 continue;

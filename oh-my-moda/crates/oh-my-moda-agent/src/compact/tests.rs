@@ -158,6 +158,69 @@ async fn pre_trim_runs_only_when_size_exceeds_window() {
 }
 
 #[tokio::test]
+async fn overflow_sends_partial_drop_when_last_turn_still_large() {
+    // 三回合：208、208、2008。超限後目標 1,212 → 丟掉前兩回合，剩最後一回合（2008 > 1,212）仍照樣送出。
+    let long =|c: char| HistoryEntry::User { text: c.to_string().repeat(4_000) };
+    let long_a = |c: char| HistoryEntry::Assistant { text: c.to_string().repeat(4_000), usage: None, tool_calls: Vec::new(), thinking: Vec::new() };
+    let entries = vec![
+        user(&sized("a")), assistant(&sized("b")),
+        user(&sized("c")), assistant(&sized("d")),
+        long('e'), long_a('f'),
+    ];
+    let mut req = Scripted { replies: vec![Err(overflow()), Ok(reply("<summary>S</summary>"))], seen: Vec::new() };
+    let out = summarize(entries, None, &SummaryBudget::unbounded(), &mut req).await.unwrap();
+    assert_eq!(out.text, "S");
+    assert_eq!(req.seen, vec![6, 2]);
+}
+
+#[tokio::test]
+async fn overflow_with_only_one_turn_cannot_reduce_after_one_request() {
+    // 對照組：只有一個回合 → 沒有任何可丟的項目 → CannotReduce，只送一次。
+    let long = |c: char| HistoryEntry::User { text: c.to_string().repeat(4_000) };
+    let long_a = |c: char| HistoryEntry::Assistant { text: c.to_string().repeat(4_000), usage: None, tool_calls: Vec::new(), thinking: Vec::new() };
+    let mut req = Scripted { replies: vec![Err(overflow())], seen: Vec::new() };
+    let err = summarize(vec![long('e'), long_a('f')], None, &SummaryBudget::unbounded(), &mut req).await.unwrap_err();
+    assert_eq!(err, CompactError::CannotReduce);
+    assert_eq!(req.seen, vec![2]);
+}
+
+#[tokio::test]
+async fn overflow_halves_only_the_history_not_the_base() {
+    // 基底 20,000 大於歷史的一半；10 回合歷史 2,080。第二次目標 = 基底 + 歷史 1,040 → 保留 5 回合（10 則）。
+    let entries: Vec<HistoryEntry> = (0..10)
+        .flat_map(|_| [user(&sized("u")), assistant(&sized("a"))])
+        .collect();
+    let budget = SummaryBudget { window: 30_000, limit: 20_000, base_tokens: 20_000, scale: 1.0 };
+    let mut req = Scripted { replies: vec![Err(overflow()), Ok(reply("<summary>S</summary>"))], seen: Vec::new() };
+    summarize(entries, None, &budget, &mut req).await.unwrap();
+    assert_eq!(req.seen, vec![20, 10]);
+}
+
+#[tokio::test]
+async fn scale_is_floored_at_one_so_pre_trim_still_works() {
+    // 估算約 500K，但回報用量只有 32K（2a 只送 32K 歷史）→ 比例不得低於 1；窗口 200K → 先丟到不大於 167K。
+    let usage = Usage { input_tokens: 32_000, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0, api_duration_ms: 0, stop_reason: None };
+    let entries = vec![
+        HistoryEntry::User { text: "a".repeat(2_000_000) },
+        HistoryEntry::Assistant { text: "ok".into(), usage: Some(usage), tool_calls: Vec::new(), thinking: Vec::new() },
+        user("u2"),
+        assistant("ok"),
+    ];
+    let m = auto::measure(&entries, 0, 0);
+    assert_eq!(m.scale(), 1.0);
+    let budget = SummaryBudget::new(200_000, 0, m.scale());
+    assert_eq!(budget.limit, 167_000);
+    let mut req = Scripted { replies: vec![Ok(reply("<summary>S</summary>"))], seen: Vec::new() };
+    summarize(entries.clone(), None, &budget, &mut req).await.unwrap();
+    assert_eq!(req.seen, vec![2]);
+    // 對照組：窗口 1,000,000 ≥ 約 500K → 不先丟，整段送出。
+    let budget = SummaryBudget::new(1_000_000, 0, m.scale());
+    let mut req = Scripted { replies: vec![Ok(reply("<summary>S</summary>"))], seen: Vec::new() };
+    summarize(entries, None, &budget, &mut req).await.unwrap();
+    assert_eq!(req.seen, vec![4]);
+}
+
+#[tokio::test]
 async fn chinese_history_is_measured_by_reported_usage() {
     // 中文估算偏低：第一回合的回報用量 9,000 → scale 約 28，以用量判斷超過窗口 5,000 而先丟最舊回合。
     let zh = "測".repeat(1_200);

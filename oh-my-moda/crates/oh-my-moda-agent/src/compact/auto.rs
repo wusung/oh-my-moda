@@ -37,12 +37,13 @@ pub struct Measure {
 }
 
 impl Measure {
-    /// 實際／估算比例；估算為 0 時為 1。估算偏低（例如中文）時大於 1，用來放大各段的估算。
+    /// 實際／估算比例，下限為 1；估算為 0 時為 1。估算偏低（例如中文）時大於 1，用來放大各段的估算。
+    /// 不得小於 1：2a 仍有 32,000 預算，送出的歷史可能遠小於全文估算，比例小於 1 會讓縮短失效。
     pub fn scale(&self) -> f64 {
         if self.estimated == 0 {
             1.0
         } else {
-            self.actual as f64 / self.estimated as f64
+            (self.actual as f64 / self.estimated as f64).max(1.0)
         }
     }
 }
