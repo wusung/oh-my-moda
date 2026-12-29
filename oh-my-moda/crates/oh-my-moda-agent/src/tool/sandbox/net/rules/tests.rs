@@ -236,11 +236,11 @@ fn bypass_does_not_relax_loopback_check_under_managed_only() {
 
 #[test]
 fn inet_aton_parts_reject_sign_characters() {
-    // lead 審查 3：`0x+7f`、`0+17` 不是 IP，當成名稱。
-    assert_eq!(host("0x+7f").ip, None);
-    assert_eq!(host("0+17").ip, None);
+    // lead 審查 3：`0x+7f`、`0+17` 不是 IP；含 `+` 的字串也不是合法主機名稱（SA-336 審查 1），因此拒絕。
+    assert!(normalize_host("0x+7f").is_none());
+    assert!(normalize_host("0+17").is_none());
+    assert!(normalize_host("0+17.0.0.1").is_none());
     assert_eq!(host("0x7f.0.0.1").ip, Some(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1))));
-    assert_eq!(host("0+17.0.0.1").name, "0+17.0.0.1");
 }
 
 #[test]

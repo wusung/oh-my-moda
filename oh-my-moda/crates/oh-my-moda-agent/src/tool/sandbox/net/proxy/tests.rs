@@ -479,6 +479,16 @@ async fn connect_first_falls_back_to_next_address() {
     assert_eq!(stream.peer_addr().unwrap(), open_addr);
 }
 
+#[test]
+fn attempt_budget_splits_remaining_time_across_untried_addresses() {
+    // 第一個位址不得吃掉全部時限：剩餘時間平分給尚未嘗試的位址。
+    assert_eq!(attempt_budget(Duration::from_secs(10), 2), Duration::from_secs(5));
+    assert_eq!(attempt_budget(Duration::from_secs(9), 3), Duration::from_secs(3));
+    assert_eq!(attempt_budget(Duration::from_secs(10), 1), Duration::from_secs(10));
+    assert_eq!(attempt_budget(Duration::from_secs(10), 0), Duration::from_secs(10), "0 視為 1");
+    assert_eq!(attempt_budget(Duration::ZERO, 3), Duration::ZERO);
+}
+
 #[tokio::test]
 async fn connect_first_gives_up_when_every_address_fails() {
     let closed = StdListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();

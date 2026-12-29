@@ -303,14 +303,21 @@ async fn resolve(name: &str, port: u16) -> Vec<SocketAddr> {
     }
 }
 
-/// 依序嘗試位址，共用一個總時限；全部失敗回 `None`（SA-336 審查 5）。
+/// 第 `left` 個位址（含本次，`left` 為剩餘位址數）可用的時限：剩餘時間平分給尚未嘗試的位址，
+/// 避免第一個位址沒有回應（例如 IPv6 封包被丟棄）時吃掉全部時限（SA-336 審查 5 的小改）。
+pub(super) fn attempt_budget(remaining: Duration, left: usize) -> Duration {
+    remaining / u32::try_from(left.max(1)).unwrap_or(u32::MAX)
+}
+
+/// 依序嘗試位址，共用一個總時限；每個位址最多用 [`attempt_budget`]。全部失敗回 `None`（SA-336 審查 5）。
 async fn connect_first(addrs: &[SocketAddr], deadline: Instant) -> Option<TcpStream> {
-    for addr in addrs {
+    for (i, addr) in addrs.iter().enumerate() {
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
             break;
         }
-        if let Ok(Ok(stream)) = timeout(remaining, TcpStream::connect(addr)).await {
+        let budget = attempt_budget(remaining, addrs.len() - i);
+        if let Ok(Ok(stream)) = timeout(budget, TcpStream::connect(addr)).await {
             return Some(stream);
         }
     }
