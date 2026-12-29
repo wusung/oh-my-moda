@@ -166,4 +166,9 @@ pub trait Tool: Send + Sync {
     fn requires_permission(&self) -> bool {
         true
     }
+
+    /// 工具自己宣告只讀取、不改變任何內容（D-314）。plan 模式據此照一般權限規則處理；預設 `false`。
+    fn read_only_hint(&self) -> bool {
+        false
+    }
 }

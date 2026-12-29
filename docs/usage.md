@@ -493,7 +493,7 @@ ommd 新增 `--fork-session` 旗標，搭配 `--resume` 或 `--continue` 使用�
 
 ### 計畫模式（SA-203）
 
-> **安全提醒：plan 模式不要同時使用 `--permission-prompts auto`。** 同時使用時，命令與寫檔會直接執行，畫面仍顯示 plan 模式；以這個旗標啟動後再輸入 `/plan` 也一樣。需要 plan 模式時，請移除這個已棄用的旗標。v0.8.0～v0.11.0 都受影響，尚無修正版（D-162）。
+> **安全提醒：v0.11.0 以前（含），plan 模式不要同時使用 `--permission-prompts auto`。** 同時使用時，命令與寫檔會直接執行，畫面仍顯示 plan 模式；以這個旗標啟動後再輸入 `/plan` 也一樣。v0.12.0 起修正：plan 模式下這個旗標不會代替使用者核准（D-162）。
 
 > **安全提醒：v0.8.0 候選版（到 v0.8.0-rc.18 為止）在會話中切換權限模式沒有作用。** `/plan`、`/permission-mode` 會顯示切換成功，但命令仍依啟動時的模式處理。請換到 v0.8.0-rc.19，或改用啟動旗標 `--permission-mode` 指定模式，例如 `--permission-mode plan`。v0.8.0-rc.19 已修正；v0.9.0、v0.10.0 不受影響（D-160）。
 
@@ -501,9 +501,13 @@ ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
 
 - `/plan` 斜線命令：切換計畫模式的開啟與關閉。
 - `--permission-mode plan` 啟動選項：在啟動時直接進入計畫模式。
-- 在計畫模式下：
-  * 只讀工具（Read、WebFetch）正常執行。
-  * 非只讀工具（Bash、Write、Edit）將回傳規劃訊息而不是實際執行。
+- 在計畫模式下（v0.12.0 起，D-314；互動、`-p` 與子代理相同）：
+  * 唯讀工具（例：Read）與唯讀的 Bash 命令（例：`cat`）正常執行。
+  * Write、Edit 不執行，也不詢問；模型會收到 `Cannot write to <路徑> while in plan mode.`。`allow` 規則不能略過。例外只有本會話的計畫檔與暫存目錄（scratchpad）。
+  * 其他 Bash 命令依一般權限規則：有 `allow` 就執行，沒有就詢問；`-p` 無法詢問，所以拒絕。
+  * MCP 工具：伺服器宣告 `readOnlyHint: true` 的依一般權限規則；其他一律不執行，模型會收到 `Cannot call <工具> while in plan mode.`。
+  * `deny` 規則一律優先。
+  * v0.11.0 以前（含）：寫入類工具會改為詢問，有 `allow` 規則時直接執行。
 - 退出計畫模式時，可使用 `/plan` 再次切換，或使用 `ExitPlanMode` 工具（透過 Agent SDK）生成計畫檔案並提供核准選項（accept-auto, accept-manual, keep-planning；不建議選 accept-auto，原因見下方說明）。
 
 - `/plan` 的輸出與 Claude Code 相同：進入時顯示 `Enabled plan mode. …`，離開時顯示 `Exited plan mode. …`。
@@ -2671,6 +2675,15 @@ ommd install 2.1.352  # 安裝指定版本號
 
 （對應 SA-102 / REQ-102）
 
+### `--no-session-persistence` 不保存會話（D-316，v0.12.0 起）
+
+- 只停止寫入磁碟。會話期間的對話保留在記憶體，行為與一般會話相同：每回合都帶先前的使用者訊息與模型回覆。
+- 結束即丟棄：不建立會話檔、不建立會話目錄；`--continue`、`--resume` 找不到這段對話。
+- `/clear` 清空記憶體中的對話。
+- `/compact`、`/copy`、`/context`、自動壓縮（互動與 `-p`）與 Esc 中斷，都以記憶體中的對話運作。
+- 會話檔建立失敗（顯示 `could not create session … continuing without persistence`）時，同樣只保存在記憶體。
+- 沒有會話檔，因此壓縮摘要不列出檔案路徑。
+
 ### /compact [指示] 以模型摘要壓縮對話（對應 SA-347 / REQ-310 批次 1，v0.12.0 起）
 
 - 互動模式與 `-p` 都可用：`/compact` 或 `/compact <指示>`。指示會附在摘要請求最後（`Additional Instructions:`）。
@@ -2730,7 +2743,6 @@ ommd --autocompact 0
 
 **已知限制（SA-347 批次 2a）**
 
-- 以 `--no-session-persistence` 執行時沒有會話紀錄，不會自動壓縮（D-316，既有缺陷，另單處理）。
 - 回合中途的背景任務停止通知與 Stop hook 的 `reason` 沒有寫入會話紀錄，壓縮後不會出現在之後的請求中。
 - 歷史超過 32,000 token 時主請求仍只送截斷後的內容（預算於批次 2b 處理），摘要則使用全部歷史。要送出較長的歷史，設 `OMMD_HISTORY_BUDGET=<token 數>`（`0` 為不限）。
 - 回合開始的估算不含 `@路徑` 附件。
@@ -5080,6 +5092,7 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 
 | 工具 | 第 2 項 | 效果 |
 |---|---|---|
+| Bash | `Yes, and don't ask again for: <規則…>`；`Yes, and switch to auto mode` | 多條規則一次存入 `permissions.allow`，選項文字全部列出；切換 auto 模式只改本次會話，不寫檔，並核准這一次 |
 | WebFetch | `Yes, and don't ask again for <主機>` | 存為 `WebFetch(domain:<主機>)` |
 | MCP 工具 | `Yes, and don't ask again for this tool in this project` | 存為 `mcp__<伺服器>__<工具>` |
 | write、edit | `Yes, and switch to accept edits for this session (shift+tab)` | 本次會話切換為 accept edits，不寫檔 |
@@ -5087,12 +5100,19 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 
 - 只有加入規則後同一個呼叫會被放行時才會出現第 2 項；`deny`、`ask` 規則、受保護路徑、fail-closed、沙箱鎖定、內容省略、子代理的詢問都不會出現。
 - 沙箱鎖定時不提供 WebFetch 的第 2 項（會被移除，不會存下）。
+- Bash 的「不再詢問」與「切換 auto 模式」（B2b，v0.12.0 起）：
+  - 選項順序固定為 `Yes` → `Yes, and don't ask again for: <規則…>` → `Yes, and switch to auto mode` → `No`，中間兩項各自符合條件才出現，`No` 一律最後，編號連續。
+  - 選項文字列出全部存檔規則，以 `, ` 分隔，不得截斷；`Bash(` 與 `)` 去掉顯示，`Read` 規則照原文。
+  - 每一條都必須是需要的：逐條拿掉後仍放行原命令者移除；唯讀子命令與工作目錄內的 `cd` 因此不會出現。
+  - 不提供「不再詢問」：命令替換、變數（`$HOME` 除外）、`eval`、括號群組、`find -exec`、無法解析、超過 5 條；命令會寫入檔案（`touch`、`mkdir`、`cp`、`rm`、`sed -i`、`sort -o`、`uniq`、`xxd`、重新導向到檔案等）；規則文字含 `*`、`(`、`)`、反斜線、換行或控制字元；外部目錄的 `cd` 為相對路徑、根目錄、家目錄與其上層、或目錄名含規則特殊字元。
+  - 外部目錄的 `cd` 只接受絕對路徑與 `$HOME/…`，存精確規則 `Bash(cd <原文>)`（不加 `*`），不存 `Read` 規則；`Read` 不會讓 `cd` 放行，所以不存。
+  - 切換 auto 模式：只在 Manual、AcceptEdits 模式；fail-closed 時不提供；設定 `disableAutoMode` 時不提供；非 Bash 或子代理不提供；`ask` 規則命中、分類器失敗、hook 要求的詢問不提供。切換後同一批其餘呼叫依 auto 模式重新判斷，狀態列同步顯示 auto。
 - `WebFetch(domain:…)` 規則開始生效（含 `deny`、`ask`）：`domain:x.com` 只符合該主機，`domain:*.x.com` 只符合子網域，`domain:*` 符合所有主機；規則寫入路徑、連接埠或使用者資訊時視為無效。
 - WebFetch 不再自動跟到其他主機：重新導向到不同主機時不連線，會回傳目標網址，由模型以該網址重新呼叫（再經過權限判斷）。
 - 存檔位置：`.claude/settings.local.json`（worktree 使用主 checkout；不在 git 內使用工作目錄）。只改 `permissions.allow`，其他欄位保留；原檔不是有效 JSON 或型別不符時不覆寫。寫入失敗時規則仍在本次會話有效，並顯示未存檔的警告。
 - **會修改全域忽略檔：** 新建 `.claude/settings.local.json` 且 git 沒有忽略它時，會把 `**/.claude/settings.local.json` 加入使用者的全域忽略檔（`core.excludesFile`，未設定時為 `~/.config/git/ignore`），已有相同行時不重複加入。
 - 本次會話的規則只在記憶體中，重新啟動後消失；子代理與主會話共用同一份。
-- 尚未涵蓋：Bash 的「不再詢問」與「切換 auto 模式」（B2b）、「修改規則」與「tab to amend」（B3）、`allowManagedPermissionRulesOnly`（程式中未實作）。
+- 尚未涵蓋：「修改規則」與「tab to amend」（B3）、`allowManagedPermissionRulesOnly`（程式中未實作）。
 
 ## 主會話代理：`--agent` 與設定 `agent`（SA-035，v0.12.0 起）
 

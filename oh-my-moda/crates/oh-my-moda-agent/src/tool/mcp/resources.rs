@@ -60,6 +60,10 @@ impl Tool for ListMcpResourcesTool {
         })
     }
 
+    fn read_only_hint(&self) -> bool {
+        true
+    }
+
     async fn invoke(&self, args: Value) -> Result<Value> {
         if let Some(server) = args.get("server").and_then(Value::as_str) {
             return Ok(json!({"resources": self.0.resources(server).await?}));
@@ -105,6 +109,10 @@ impl Tool for ReadMcpResourceTool {
             },
             "required": ["server", "uri"]
         })
+    }
+
+    fn read_only_hint(&self) -> bool {
+        true
     }
 
     async fn invoke(&self, args: Value) -> Result<Value> {

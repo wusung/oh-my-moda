@@ -88,12 +88,12 @@ fn second_option_follows_the_offer_and_no_stays_last() {
     assert_eq!(dialog.answer(1), Answer::ReadDir(PathBuf::from("/srv/data")));
 
     let save = Offers {
-        save_rule: Some(SaveRule { label: "Yes, and don't ask again for example.com".into(), rule: "WebFetch(domain:example.com)".into() }),
+        save_rule: Some(SaveRule { label: "Yes, and don't ask again for example.com".into(), rules: vec!["WebFetch(domain:example.com)".into()] }),
         ..Offers::default()
     };
     let dialog = Dialog::new(&request, &save);
     assert_eq!(dialog.menu.options, ["Yes", "Yes, and don't ask again for example.com", "No"]);
-    assert_eq!(dialog.answer(1), Answer::SaveRule("WebFetch(domain:example.com)".into()));
+    assert_eq!(dialog.answer(1), Answer::SaveRule(vec!["WebFetch(domain:example.com)".into()]));
 }
 
 /// FR-316-11：內容完整顯示時才可能提供第 2 項；有省略時不提供（呼叫端依 `omits` 判定）。

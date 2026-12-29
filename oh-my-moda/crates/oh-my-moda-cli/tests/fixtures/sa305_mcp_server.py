@@ -11,6 +11,7 @@ STUB_BARRIER=<n>    answer initialize only once <n> servers logging to the same
                     directory have received theirs (needs parallel start)
 STUB_DELAY=<secs>   delay before answering initialize
 STUB_ABOUT=<text>   description of every tool (default: "desc of <name>")
+STUB_READONLY=<json>  tool name -> value of its annotations.readOnlyHint
 STUB_INSTRUCTIONS=<json>  `instructions` of the initialize result
 STUB_PID_FILE=<path>  write the process id there at start
 STUB_WAIT_FILE=<path>  answer initialize only once this file exists
@@ -34,8 +35,12 @@ def send(obj):
 
 
 def tool(name):
-    return {"name": name, "description": ENV.get("STUB_ABOUT", "desc of " + name),
-            "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}}}
+    result = {"name": name, "description": ENV.get("STUB_ABOUT", "desc of " + name),
+              "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}}}
+    hints = json.loads(ENV.get("STUB_READONLY", "{}"))
+    if name in hints:
+        result["annotations"] = {"readOnlyHint": hints[name]}
+    return result
 
 
 def wait_for_file(path):

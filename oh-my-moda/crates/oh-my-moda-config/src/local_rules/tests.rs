@@ -59,6 +59,24 @@ fn invalid_rule_writes_nothing() {
     assert!(!path.exists());
 }
 
+#[test]
+fn batch_with_an_invalid_rule_writes_nothing() {
+    // AC-316-14：多條規則要嘛全部存入，要嘛都沒存
+    let (_d, path) = fixture();
+    let rules = vec!["Bash(mytool x *)".to_string(), "Frobnicate(x)".to_string()];
+    assert!(matches!(add_allows(&path, &rules), Err(SaveError::Rule(_))));
+    assert!(!path.exists());
+}
+
+#[test]
+fn batch_stores_every_rule_once() {
+    let (_d, path) = fixture();
+    let rules = vec!["Bash(cd /opt/data)".to_string(), "Bash(mytool x *)".to_string()];
+    assert_eq!(add_allows(&path, &rules), Ok(SaveOutcome::Added { created: true }));
+    assert_eq!(add_allows(&path, &rules), Ok(SaveOutcome::AlreadyPresent));
+    assert_eq!(read_json(&path)["permissions"]["allow"], json!(["Bash(cd /opt/data)", "Bash(mytool x *)"]));
+}
+
 #[cfg(unix)]
 #[test]
 fn symlinked_claude_dir_is_rejected_and_target_untouched() {

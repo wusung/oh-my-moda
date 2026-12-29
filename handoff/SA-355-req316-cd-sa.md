@@ -20,3 +20,16 @@
 **Notes:** 裁決全文在 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-355-swe-20262596.md` 檔尾。這是相對 Claude Code 的安全性差異，需要 pm 知悉：完成後一併通知 pm。
 
 ## Reply
+
+### Done：
+SA-355 已完成（2026-12-29）：REQ-316「不再詢問」表與 FR-316-13 已依 lead 裁決修訂並 commit。
+
+Commit：e14e08839（只含 `oh-my-moda/docs/requirements/sa/REQ-316-approval-dialog.md`，訊息標題含 SA-355）
+
+修訂內容：
+1. 「複合命令」列：外部目錄的 `cd` 存精確規則 `Bash(cd <目錄>)`（不加 `*`），計入 5 條；不存 `Read` 規則。（ommd 自訂，差異與安全理由已註明）
+2. FR-316-13 補充：外部目錄的 `cd` 只接受絕對路徑與 `$HOME/…`；相對路徑指到外部、根目錄、家目錄與其上層不提供。
+3. FR-316-13 補充：可能寫入檔案的程式（含 `sed`、`sort`、`uniq`、`xxd`）一律不提供「不再詢問」，因存下的規則以 `*` 結尾會放行之後的寫檔用法。（ommd 自訂，與 CC 差異，安全理由已註明）
+4. 變更紀錄已加一行；未實測的部分標註為未實測。
+
+已通知 lead（wD:pT）與 pm（wD:pW）。

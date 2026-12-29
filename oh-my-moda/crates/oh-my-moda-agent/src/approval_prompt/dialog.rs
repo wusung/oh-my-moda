@@ -18,8 +18,10 @@ pub(crate) enum Answer {
     AcceptEdits,
     /// 本次會話允許讀取這個目錄，不存檔。
     ReadDir(PathBuf),
-    /// 核准並存下這條 allow 規則（WebFetch 主機、MCP 工具）。
-    SaveRule(String),
+    /// 核准並存下這些 allow 規則（Bash 一條或多條、WebFetch 主機、MCP 工具）；一次寫入檔案（SA-355 B2b）。
+    SaveRule(Vec<String>),
+    /// 核准這一次，並切換為 auto 模式（限本次會話；FR-316-10）。
+    AutoMode,
     /// 不執行，並中斷回合（FR-316-23）。
     No,
 }
@@ -33,13 +35,15 @@ pub(crate) struct Offers {
     pub read_dir: Option<PathBuf>,
     /// 存規則的選項：選項文字與要存的規則，由同一處產生（FR-316-12，畫面與存檔不會不一致）。
     pub save_rule: Option<SaveRule>,
+    /// Bash 的一般詢問：提供「切換 auto 模式」（FR-316-10；條件見 `offers_for`）。
+    pub auto: bool,
 }
 
-/// 「不再詢問」類選項：畫面文字與存入的規則。
+/// 「不再詢問」類選項：畫面文字與存入的規則（一條或多條；SA-355 B2b）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SaveRule {
     pub label: String,
-    pub rule: String,
+    pub rules: Vec<String>,
 }
 
 /// 一次核准詢問的選單。
@@ -50,7 +54,7 @@ pub(crate) struct Dialog {
 }
 
 impl Dialog {
-    /// 選項順序：`Yes`、可選的第 2 項、`No`（FR-316-10，`No` 一律最後）。
+    /// 選項順序：`Yes`、可選的第 2 項（存規則）、可選的 auto、`No`（FR-316-10，`No` 一律最後）。
     pub fn new(request: &Request, offers: &Offers) -> Self {
         let (title, question) = heading(request);
         let mut choices: Vec<(String, Answer)> = vec![("Yes".to_string(), Answer::Yes)];
@@ -61,8 +65,11 @@ impl Dialog {
             let text = visible_inline(&dir.display().to_string());
             choices.push((format!("Yes, allow reading from {text} during this session"), Answer::ReadDir(dir.clone())));
         }
-        if let Some(SaveRule { label, rule }) = &offers.save_rule {
-            choices.push((label.clone(), Answer::SaveRule(rule.clone())));
+        if let Some(SaveRule { label, rules }) = &offers.save_rule {
+            choices.push((label.clone(), Answer::SaveRule(rules.clone())));
+        }
+        if offers.auto {
+            choices.push(("Yes, and switch to auto mode".to_string(), Answer::AutoMode));
         }
         choices.push(("No".to_string(), Answer::No));
         let back_tab = choices.iter().position(|(_, answer)| *answer == Answer::AcceptEdits);

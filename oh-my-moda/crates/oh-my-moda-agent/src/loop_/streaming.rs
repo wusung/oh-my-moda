@@ -101,7 +101,6 @@ impl AgenticLoop {
                     // hook 只在這裡執行一次；process_tool_call() 沿用同一份結果與生效參數（D-196）。
                     let prepared = self.prepare_call(&tool_call).await;
                     let permission = self.prepared_gate(&prepared).await;
-                    let hook_asks = matches!(permission, ToolPermission::HookAsk(_));
                     match permission {
                         ToolPermission::Deny(msg) => {
                             prepared.show_notices(self.render_tool_events);
@@ -141,16 +140,6 @@ impl AgenticLoop {
                                 continue;
                             }
                         }
-                    }
-
-                    if self.skipped_in_plan_mode(&tool_call.name) && !hook_asks {
-                        let plan_msg = format!("tool \"{}\" not executed: plan mode — present the plan via ExitPlanMode for approval", tool_call.name);
-                        guard.record(&tool_call.name, &tool_call.args, "planned (not executed, plan mode)");
-                        messages.push(tool_result_message(&tool_call_id, plan_msg.clone(), false));
-                        self.record_tool_result(&tool_call_id, &plan_msg, false);
-                        tool_results.push(plan_msg.clone());
-                        callback(format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, plan_msg)).await;
-                        continue;
                     }
 
                     let (result_string, is_error) = match self.process_tool_call(
