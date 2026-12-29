@@ -61,8 +61,9 @@ fn stopped(sb: &Sandbox, args: &[&str], input: &str, message: &str) {
 
 fn gone(sb: &Sandbox, tui: &Tui) {
     let pid = std::fs::read_to_string(sb.path("proj/pid")).unwrap();
-    let proc = std::path::PathBuf::from(format!("/proc/{}", pid.trim()));
-    tui.wait("命令的行程結束", || !proc.exists());
+    let stat = format!("/proc/{}/stat", pid.trim());
+    // 已結束但還沒被回收的行程（狀態 Z）也算結束。
+    tui.wait("命令的行程結束", || std::fs::read_to_string(&stat).map_or(true, |s| s.contains(") Z ")));
 }
 
 /// AC-302-01（S1～S5）、S6、S10、S14：輸出代入內文；`K=!` 不是命令。
