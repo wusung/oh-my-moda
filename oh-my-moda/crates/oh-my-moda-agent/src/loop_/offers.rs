@@ -4,7 +4,7 @@
 //! 效果檢查：把規則加進設定後，以同一份同步判定（[`AgenticLoop::gate_sync`]）重跑，結果必須是放行才提供；
 //! 所以 ask、deny、受保護路徑、fail-closed、plan 模式等都自動排除（FR-316-11）。
 
-use super::prompt_answer::PromptAnswer;
+use super::prompt_answer::{PromptAnswer, with_said};
 use super::tool_permission::{GateCtx, SyncOutcome, ToolPermission};
 use super::{file_gate, rule_decision, AgenticLoop};
 use crate::approval_prompt::dialog::{Answer, Offers, SaveRule};
@@ -173,7 +173,7 @@ impl AgenticLoop {
             Answer::No => {
                 if let Some(t) = &text {
                     match denied() {
-                        PromptAnswer::Deny(msg) => PromptAnswer::Deny(format!("{msg}\nThe user said: {t}")),
+                        PromptAnswer::Deny(msg) => PromptAnswer::Deny(with_said(msg, Some(t.clone()))),
                         other => other,
                     }
                 } else {

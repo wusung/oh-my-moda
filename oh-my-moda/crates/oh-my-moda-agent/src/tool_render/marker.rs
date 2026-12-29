@@ -68,6 +68,21 @@ pub fn user_message_shown() {
     terminal_output::note();
 }
 
+/// 登記在對話區顯示使用者訊息的函式；沒有登記時不做事。只有第一次有效。
+static USER_ECHO: OnceLock<fn(&str)> = OnceLock::new();
+
+/// 登記對話區使用者訊息顯示函式（CLI 的 [`bottom_bar::echo_user`]）；沒有登記時 `user_echo` 不做事。
+pub fn set_user_echo(echo: fn(&str)) {
+    let _ = USER_ECHO.set(echo);
+}
+
+/// 在對話區顯示使用者訊息；沒有登記時不做事（SA-355 commit 2 補正）。
+pub fn user_echo(text: &str) {
+    if let Some(echo) = USER_ECHO.get() {
+        echo(text);
+    }
+}
+
 /// 執行一個回合。結束、失敗或中斷（future 被丟棄）時都重設：之後印出的是最終回覆或使用者訊息，
 /// 下一回合的第一個標頭之前不空列。`shown` 為否（子代理、`-p`）時不影響畫面狀態。
 pub(crate) async fn turn<F: Future>(shown: bool, run: F) -> F::Output {
