@@ -107,6 +107,7 @@ mod d151_support;
 mod d152_enter_worktree_base;
 mod d155_subcommand_typeahead;
 mod d163_prompt_spinner;
+mod d166_subagent_model;
 mod d167_print_invalid_utf8;
 mod d171_worktree_include;
 mod d172_readonly_bash;
