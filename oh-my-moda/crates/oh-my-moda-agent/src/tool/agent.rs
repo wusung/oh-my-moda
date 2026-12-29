@@ -1,6 +1,6 @@
 use crate::agent::Agent;
 use crate::plugin::LoadedPluginSet;
-use crate::subagent::{ForwardTarget, SubagentManager, DEFAULT_SUBAGENT_TYPE};
+use crate::subagent::{AgentType, ForwardTarget, SubagentManager, DEFAULT_SUBAGENT_TYPE};
 use crate::tool::bash::tasks;
 use crate::tool::subagent_run::SubagentRunGuard;
 use crate::tool::Tool;
@@ -16,6 +16,7 @@ use uuid::Uuid;
 use anyhow::{Error, Result};
 
 mod depth;
+mod listing;
 mod parent_mode;
 mod parent_model;
 
@@ -211,6 +212,18 @@ fn subagent_model(
     }
 }
 
+impl AgentTool {
+    /// `Agent(<名稱>)` deny 規則（REQ-332 FR-332-10）；設定未注入時為空。
+    fn deny_rules(&self) -> Vec<String> {
+        self.settings.as_ref().map(|s| s.permissions.deny.clone()).unwrap_or_default()
+    }
+
+    /// 目前可見的代理（未被 deny）：schema 列舉與清單文字共用。
+    fn visible_types(&self) -> Vec<AgentType> {
+        listing::visible(&self.subagent_manager, &self.deny_rules())
+    }
+}
+
 #[async_trait]
 impl Tool for AgentTool {
     fn name(&self) -> String {
@@ -227,7 +240,8 @@ impl Tool for AgentTool {
     }
 
     fn input_schema(&self) -> Value {
-        json!({
+        let visible = self.visible_types();
+        let mut schema = json!({
             "type": "object",
             "properties": {
                 "description": {
@@ -240,11 +254,12 @@ impl Tool for AgentTool {
                 },
                 "subagent_type": {
                     "type": "string",
-                    // D-050：由實際登記清單產生（內建＋使用者自訂）。
-                    "enum": self.subagent_manager.agent_type_names(),
+                    // D-050：由實際登記清單產生（內建＋使用者自訂）；REQ-332 FR-332-09：被 deny 的不列。
+                    "enum": visible.iter().map(|t| t.name.clone()).collect::<Vec<_>>(),
                     "description": format!(
-                        "The type of specialized agent to use for this task (default: {})",
-                        DEFAULT_SUBAGENT_TYPE
+                        "The type of specialized agent to use for this task (default: {})\nAvailable agent types:\n{}",
+                        DEFAULT_SUBAGENT_TYPE,
+                        listing::list_text(&visible)
                     )
                 },
                 "model": {
@@ -265,7 +280,14 @@ impl Tool for AgentTool {
             },
             "required": ["description", "prompt"],
             "additionalProperties": false
-        })
+        });
+        // 全部代理都被 deny 時不輸出空的 enum（部分模型端點拒絕空列舉，REQ-332 FR-332-09）。
+        if visible.is_empty() {
+            if let Some(props) = schema.get_mut("properties").and_then(|p| p.get_mut("subagent_type")).and_then(|v| v.as_object_mut()) {
+                props.remove("enum");
+            }
+        }
+        schema
     }
 
     fn validate_args(&self, args: &Value) -> Result<(), String> {
@@ -281,10 +303,39 @@ impl Tool for AgentTool {
         if let Some(subagent_type) = args.get("subagent_type").and_then(|v| v.as_str()) {
             // D-050：與 schema enum 同一來源（SubagentManager 登記清單）。
             if self.subagent_manager.get_agent_type(subagent_type).is_none() {
+                // 錯誤列出的名稱與 schema 列舉同一來源，被 deny 的代理不列（REQ-332 FR-332-09）。
+                let names: Vec<String> = self.visible_types().iter().map(|t| t.name.clone()).collect();
                 return Err(format!(
                     "Invalid subagent_type: {}. Expected one of [{}]",
                     subagent_type,
-                    self.subagent_manager.agent_type_names().join(", ")
+                    names.join(", ")
+                ));
+            }
+        }
+
+        // REQ-332 AC-332-07（B3）：套用 tools 與 disallowedTools 後沒有任何可用工具時拒絕，不送子代理請求。
+        let type_name = args.get("subagent_type").and_then(|v| v.as_str()).unwrap_or(DEFAULT_SUBAGENT_TYPE);
+        // REQ-332 B5：`Agent(<名稱>)` deny 規則擋下時回錯誤，不送子代理請求。
+        if let Some(rule) = listing::denied_by(&self.deny_rules(), type_name) {
+            return Err(format!("Agent type '{type_name}' has been denied by permission rule '{rule}'."));
+        }
+        if let Some(def) = self.subagent_manager.get_agent_type(type_name) {
+            let mcp_names: std::collections::HashSet<String> = self
+                .parent_mcp
+                .lock()
+                .map(|m| m.clone())
+                .unwrap_or(None)
+                .map(|m| m.tools().iter().map(|t| oh_my_moda_config::tool_names::canonical(&t.name())).collect())
+                .unwrap_or_default();
+            let settings = self.settings.clone();
+            let usable = |n: &str| {
+                let builtin_ok = oh_my_moda_config::tool_names::is_builtin(n)
+                    && !settings.as_deref().is_some_and(|s| oh_my_moda_config::tool_rules::builtin_fully_denied(s, n));
+                builtin_ok || mcp_names.contains(&oh_my_moda_config::tool_names::canonical(n))
+            };
+            if crate::subagent::tool_filter::no_usable_tools(&def.tools, def.disallowed_tools.as_deref(), usable) {
+                return Err(format!(
+                    "Agent '{type_name}' would be spawned with zero tools — refusing. Its tools and disallowedTools leave no usable tool; fix the agent definition."
                 ));
             }
         }
