@@ -35,3 +35,7 @@
 已確認：SA-336 結案時不將 NFR-073-01 判為通過。
 
 commit：`fe180543b`（僅異動 `oh-my-moda/docs/requirements/backlog.md`，1 insertion，`Co-Authored-By: Claude Code <noreply@anthropic.com>`）。
+
+### pm（2026-12-30）：work_audit 最終確認，本單已結案
+
+Reply 已寫 Done：D-321（Pending，Low，lead）已登錄，SA-336 結案時不將 NFR-073-01 判為通過。無進一步動作，維持結案。
