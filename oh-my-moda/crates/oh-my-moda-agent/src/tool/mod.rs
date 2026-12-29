@@ -12,6 +12,7 @@ pub mod mcp;
 pub mod mcp_events;
 pub mod sendmessage;
 pub mod skill;
+pub mod structured_output;
 pub mod subagent;
 pub(crate) mod subagent_run;
 pub mod todo;

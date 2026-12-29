@@ -90,9 +90,10 @@ pub struct Args {
     /// Print the response to stdout and exit (non-interactive); prompt from PROMPT arguments or stdin when none given and stdin is not a terminal. `--print <value>` deprecated (warning); non-interactive: permission prompts are answered by `--permission-prompt-tool` or denied (`--permission-prompts host`, default); paste collapsing disabled (REQ-201 OQ-4).
     #[arg(short = 'p', long, action = clap::ArgAction::SetTrue)]
     pub(crate) print: bool,
-    /// JSON Schema file path used to validate CLI input/output (REQ-019).
-    #[arg(long, value_name = "PATH")]
-    pub(crate) json_schema: Option<std::path::PathBuf>,
+    /// JSON Schema for structured output validation (only works with --print). Example:
+    /// {"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}
+    #[arg(long, value_name = "SCHEMA")]
+    pub(crate) json_schema: Option<String>,
     /// Paste cache directory for folded paste contents (default: ~/.moda/paste-cache).
     /// File 0600 / directory 0700 (REQ-201 FR-201-05, OQ-2).
     #[arg(long)]

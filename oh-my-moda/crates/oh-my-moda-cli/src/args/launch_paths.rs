@@ -150,12 +150,14 @@ fn resolve(args: &mut Args, base: &Path, moves: bool) {
         if keep { path.to_path_buf() } else { full }
     };
     let settings = args.settings.as_mut().filter(|value| inline(value).is_none());
-    let paths = [settings, args.config.as_mut(), args.debug_file.as_mut(), args.json_schema.as_mut()];
+    let paths = [settings, args.config.as_mut(), args.debug_file.as_mut()];
     for path in paths.into_iter().flatten().chain(&mut args.add_dir) {
         *path = absolute(path);
     }
     let agents = args.agents.as_mut().filter(|_| args.agents_file); // 否則是行內 JSON
-    for path in [args.mcp_config.as_mut(), args.plugin_dir.as_mut(), agents].into_iter().flatten() {
+    // `--json-schema` 是 JSON；只有過渡期的檔案路徑寫法才要換成絕對路徑（SA-310）。
+    let schema = args.json_schema.as_mut().filter(|value| serde_json::from_str::<serde_json::Value>(value).is_err() && base.join(value).is_file());
+    for path in [args.mcp_config.as_mut(), args.plugin_dir.as_mut(), agents, schema].into_iter().flatten() {
         *path = absolute(Path::new(path.as_str())).to_string_lossy().into_owned();
     }
     if let Some(dir) = &mut args.paste_cache_dir {

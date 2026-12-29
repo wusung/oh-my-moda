@@ -79,6 +79,9 @@ impl ToolFilter {
     }
 
     pub(crate) fn allows(&self, name: &str) -> bool {
+        if name == crate::tool::structured_output::STRUCTURED_OUTPUT_TOOL_NAME {
+            return true; // `--json-schema` 的結果出口，不是代理的能力（REQ-019 FR-019-03）
+        }
         let c = canonical(name);
         self.allow.as_ref().map_or(true, |a| a.contains(&c)) && !self.deny.contains(&c)
     }

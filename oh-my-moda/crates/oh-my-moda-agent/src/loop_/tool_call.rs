@@ -7,6 +7,7 @@ use super::tool_permission::ToolPermission;
 use super::{auto_gate, merge_args, pre_tool_hook, prompt_answer, tool_error, tool_progress, AgenticLoop};
 use crate::tool::{Loss, Tool};
 use crate::tool::file_access::FileTarget;
+use crate::tool::structured_output::AttemptsExhausted;
 use oh_my_moda_config::settings::PermissionPrompts;
 use oh_my_moda_model::traits::ToolCall;
 use serde_json::{json, Value};
@@ -137,6 +138,7 @@ impl AgenticLoop {
         self.event_sink = sink;
         let (result, is_error) = match output {
             Ok(res) => { let failed = tool_error::invoke_result_failed(&res); (res, failed) }
+            Err(e) if e.is::<AttemptsExhausted>() => return Err(e), // 只發生在 `-p`，沒有動畫列要停（SA-310）
             Err(e) => (json!({"error": format!("{:#}", e)}), true),
         };
         if let Some(spinner) = tool_spinner {
