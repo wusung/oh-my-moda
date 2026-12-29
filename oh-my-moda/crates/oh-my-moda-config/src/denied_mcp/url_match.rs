@@ -28,6 +28,8 @@ impl UrlParts {
     fn parse(url: &str) -> Option<Self> {
         let (scheme, rest) = url.trim().split_once("://")?;
         let scheme = scheme.to_ascii_lowercase();
+        // 網址解析器略過多出的 `/`：`https:///*` 的主機是 `*`（AC-115-18，主機變數為空字串）
+        let rest = if default_port(&scheme).is_some() { rest.trim_start_matches('/') } else { rest };
         let rest = rest.split_once('#').map_or(rest, |(head, _)| head);
         let (rest, query) = match rest.split_once('?') {
             Some((head, q)) => (head, Some(q).filter(|q| !q.is_empty()).map(str::to_string)),

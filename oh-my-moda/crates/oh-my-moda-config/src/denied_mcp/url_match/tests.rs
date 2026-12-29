@@ -47,6 +47,12 @@ fn ac115_10_path_and_query() {
     check("https://H/api/*", &["https://H/api/", "https://H/api/v2"], &["https://H/api", "https://H/api?x=1"]);
 }
 
+/// AC-115-18：主機變數為空字串時，規則比對該 scheme 的所有主機。
+#[test]
+fn ac115_18_empty_host_matches_every_host() {
+    check("https:///*", &["https://H/api", "https://ok.test", "https://ok.test:8443/x?y=1"], &["http://H/api"]);
+}
+
 #[test]
 fn ac115_10_ports() {
     check(
