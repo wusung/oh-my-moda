@@ -12,7 +12,7 @@ fn skill(base: &Path, name: &str, content: &str) {
 }
 
 fn plugin(root: PathBuf, name: &str, dirs: &[&str]) -> PluginSkills {
-    PluginSkills { plugin: name.into(), skill_dirs: dirs.iter().map(|d| root.join(d)).collect(), root }
+    PluginSkills { plugin: name.into(), data_dir: None, skill_dirs: dirs.iter().map(|d| root.join(d)).collect(), root }
 }
 
 fn names(c: &SkillCatalog) -> Vec<&str> {
@@ -44,6 +44,7 @@ fn order_is_source_then_name_and_duplicates_keep_the_winner() {
         cwd,
         configured: vec![tmp.path().join("extra")],
         plugins: vec![plugin(tmp.path().join("plug"), "p", &["dup"])],
+        ..Default::default()
     };
     let c = SkillCatalog::load(&roots, &SkillOverrides::new());
     assert_eq!(names(&c), ["b", "dup", "z", "a", "near", "y", "c", "n:s", "p:dup"]);
@@ -66,7 +67,7 @@ fn names_aliases_and_plugin_prefix() {
         plugins: vec![
             plugin(tmp.path().join("p1"), "p1", &["only", "both"]),
             plugin(tmp.path().join("p2"), "p2", &["both"]),
-            PluginSkills { plugin: "solo".into(), root: tmp.path().join("solo"), skill_dirs: vec![tmp.path().join("solo")] },
+            PluginSkills { plugin: "solo".into(), data_dir: None, root: tmp.path().join("solo"), skill_dirs: vec![tmp.path().join("solo")] },
         ],
         ..Default::default()
     };
@@ -104,4 +105,33 @@ fn overrides_skip_plugins_and_broken_files_are_reported() {
     assert_eq!(c.entries()[0].skill_override, SkillOverride::Off);
     assert_eq!(c.entries()[1].skill_override, SkillOverride::On);
     assert_eq!(c.warnings().len(), 2, "{:?}", c.warnings());
+}
+
+/// FR-302-08：每個技能有自己的目錄與共用變數；外掛技能另有外掛目錄。
+#[test]
+fn variables_depend_on_the_source() {
+    let tmp = tempfile::tempdir().unwrap();
+    skill(&tmp.path().join(".claude/skills"), "a", "x");
+    skill(&tmp.path().join("p"), "b", "x");
+    let data = PathBuf::from("/data/p");
+    let roots = SkillRoots {
+        cwd: tmp.path().into(),
+        plugins: vec![PluginSkills { data_dir: Some(data), ..plugin(tmp.path().join("p"), "p", &["b"]) }],
+        variables: vec![("CLAUDE_SESSION_ID", "s1".into())],
+        ..Default::default()
+    };
+    let c = SkillCatalog::load(&roots, &SkillOverrides::new());
+    let value = |skill: &str, name: &str| {
+        c.resolve(skill).unwrap().variables.iter().find(|(known, _)| *known == name).map(|(_, value)| value.clone())
+    };
+    let text = |path: PathBuf| Some(path.to_string_lossy().into_owned());
+    let real = tmp.path().canonicalize().unwrap();
+    assert_eq!(value("a", "CLAUDE_SKILL_DIR"), text(real.join(".claude/skills/a")));
+    assert_eq!(value("p:b", "CLAUDE_SKILL_DIR"), text(real.join("p/b")));
+    assert_eq!(value("p:b", "CLAUDE_PLUGIN_ROOT"), text(tmp.path().join("p")));
+    assert_eq!(value("p:b", "CLAUDE_PLUGIN_DATA").as_deref(), Some("/data/p"));
+    assert_eq!(value("a", "CLAUDE_PLUGIN_ROOT"), None);
+    for skill in ["a", "p:b"] {
+        assert_eq!(value(skill, "CLAUDE_SESSION_ID").as_deref(), Some("s1"), "{skill}");
+    }
 }
