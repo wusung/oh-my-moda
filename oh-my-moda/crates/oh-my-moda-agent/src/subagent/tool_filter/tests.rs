@@ -45,6 +45,8 @@ fn agent_with_type(tools: &[&str], settings: Settings) -> (Agent, Arc<RecordingM
         initial_prompt: None,
         disallowed_tools: None,
         is_builtin: false,
+        effort: None,
+        max_turns: None,
     });
     agent.set_default_agent_type(Some("custom".into()));
     (agent, model)
@@ -103,4 +105,20 @@ async fn forward_subagent_applies_custom_type_tools() {
     agent.forward_subagent("custom", "go", None, None, None).await.unwrap();
     assert_eq!(*model.0.lock().unwrap(), [["grep", "read"]]);
     assert_eq!(agent.tools.len(), before);
+}
+
+/// REQ-332 AC-332-07（B3）：`tools`／`disallowedTools` 套用後沒有可用工具才拒絕；空 `tools` 不在此判定。
+#[test]
+fn no_usable_tools_refuses_only_when_nothing_is_left() {
+    let names = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<String>>();
+    let usable = |n: &str| n == "Read" || n == "Bash";
+    // 全部無效（zt）→ 拒絕。
+    assert!(no_usable_tools(&names(&["zt"]), None, usable));
+    // 有一個可用 → 不拒絕。
+    assert!(!no_usable_tools(&names(&["zt", "Read"]), None, usable));
+    // 可用的工具全被 disallowedTools 禁掉 → 拒絕。
+    let denied = names(&["Read"]);
+    assert!(no_usable_tools(&names(&["Read"]), Some(denied.as_slice()), usable));
+    // 空 tools 不判定（空＝全部工具，由 apply 另行處理）。
+    assert!(!no_usable_tools(&[], None, usable));
 }

@@ -26,7 +26,6 @@ impl AgenticLoop {
         if let Some(system_prompt) = &self.system_prompt {
             messages.push(Generation { thinking: Vec::new(), usage: None, text: system_prompt.clone(), tool_calls: Vec::new() });
         }
-        self.autocompact_history();
         // REQ-010: inject resumed history between the system prompt and the
         // current user input. The marker (if any) rides along as a system-role
         // generation (see format_messages_for_openai).
@@ -34,6 +33,7 @@ impl AgenticLoop {
             messages.extend(std::mem::take(&mut self.history));
         }
 
+        self.compact_turn_start(&mut messages, &prompt).await?;
         self.start_user_turn(&mut messages, prompt.clone()).await?;
 
         // REQ-196: turn limit (--max-turns > OMMD_MAX_ITERATIONS > mode default)
@@ -158,7 +158,7 @@ impl AgenticLoop {
                     self.record_tool_result(&tool_call_id.clone(), &result_string, is_error);
                     callback(format!("{}{}\n{}", prefix, tool_call_id.clone(), result_string)).await;
                 }
-                self.push_mid_turn_messages(&mut messages);
+                self.compact_mid_turn(&mut messages).await?;
             } else {
                 // No tool calls, we assume the model has returned a final answer.
                 let full_output = format!("{prompt}\n{}", generation.text);

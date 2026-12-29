@@ -6,6 +6,7 @@
 //! status words instead of yes/no, a closing summary sentence. All probes are
 //! read-only and fast (NFR-065-01: well under 5 s).
 
+mod agent_files;
 mod checks;
 
 use crate::*;
@@ -70,6 +71,12 @@ pub(crate) async fn doctor_report() -> String {
     // issues（rc 維持 0，REQ-167 AC-167-07）。
     for w in &report.warnings {
         writeln!(out, "- warning: {w}").unwrap();
+    }
+
+    // REQ-332 FR-332-03：代理定義檔的略過清單與警告。
+    writeln!(out, "\nAgent files").unwrap();
+    for line in agent_files::lines() {
+        writeln!(out, "{line}").unwrap();
     }
 
     // FR-065-03 / FR-065-06: API connectivity (not tested when traffic is disabled).

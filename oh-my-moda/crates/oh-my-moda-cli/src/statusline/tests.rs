@@ -283,3 +283,4 @@ fn exec_runs_in_the_execution_unit_directory() {
     }));
     assert_eq!(out, ExecOutcome::Output(format!("{}\n", want.display())));
 }
+

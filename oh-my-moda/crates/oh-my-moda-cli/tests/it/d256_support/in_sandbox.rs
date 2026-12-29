@@ -27,9 +27,9 @@ pub struct Sandboxed {
 }
 
 impl Sandboxed {
-    /// 沒有 `bwrap` 或 `socat`（沙箱需要）時印出原因並回 `None`。
+    /// 沒有 `bwrap`（沙箱需要）時印出原因並回 `None`。
     pub fn new(test: &str, settings: Value) -> Option<Self> {
-        if skipped(test) || missing_socat(test) {
+        if skipped(test) {
             return None;
         }
         let env = Env::new().var("OMMD_TRUST_WORKSPACE", "1").setting("sandbox", settings);
@@ -67,11 +67,3 @@ impl Sandboxed {
     }
 }
 
-fn missing_socat(test: &str) -> bool {
-    let found = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).any(|dir| dir.join("socat").is_file());
-    if !found {
-        assert!(std::env::var_os("OMMD_TEST_REQUIRE_BWRAP").is_none(), "找不到 socat");
-        let _ = std::io::Write::write_all(&mut std::io::stderr(), format!("SKIPPED（未驗證）{test}：找不到 socat\n").as_bytes());
-    }
-    !found
-}

@@ -22,3 +22,13 @@
 3. GitHub 測試：cli `d084_`、`sa381_`；D-313 已合入時加 `d313_`。附 run 編號與通過數。
 4. 筆記加一點：改變既有行為時，用 `rg` 找出驗證舊行為的測試一起改。
 5. 完成後 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-381`。
+
+### lead 補充：D-313 已合入 main（2026-12-29）
+
+PR #955 已合入（main `cf3ded27a`）。修正時先 `git merge main`，`tool/agent.rs` 的衝突兩邊都要保留：D-313 的 `mod parent_mode`、`new_subagent()`（走 `new_agent`），以及 SA-381 的 `mod listing`、`deny_rules()`、`visible_types()` 與零工具檢查。合併 commit 先給 lead 審，再在合併後的 HEAD 跑 cli `sa381_`、`d313_`、`d084_`，全過才以 `task_pr.py open SA-381` 更新 PR #957。
+
+### lead 審查：153400c71（併 main，2026-12-29）
+
+**通過。** `tool/agent.rs` 的 `listing`、`parent_mode` 都保留，其他檔與自動合併結果相同；`d084` 改寫的測試符合 AC-332-07（只有 2 次請求、`is_error`、完整訊息、沒有執行工具）。module_lint OK 1239。`d084_` 11 passed（run 52437814892）。
+
+cli `sa381_`、`d313_` 也通過後，直接以 `task_pr.py open SA-381` 更新 PR #957，不必再等 lead。

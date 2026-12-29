@@ -57,10 +57,10 @@
 
 ## Bash 沙箱
 
-v0.11.0 起，`sandbox.enabled: true` 時，Linux 與 WSL2 上的 Bash 命令在 bubblewrap 內執行，只能寫入工作目錄、附加目錄、`$TMPDIR` 與 `sandbox.filesystem.allowWrite` 的路徑。需要 `bubblewrap` 與 `socat`。
+v0.11.0 起，`sandbox.enabled: true` 時，Linux 與 WSL2 上的 Bash 命令在 bubblewrap 內執行，只能寫入工作目錄、附加目錄、`$TMPDIR` 與 `sandbox.filesystem.allowWrite` 的路徑。需要 `bubblewrap`（不需要 `socat`）。
 
 - **不要當成安全邊界**，仍有已知限制。需要隔離時，請在容器或虛擬機內執行 ommd。
-- **網路與 Unix socket 尚未隔離**：網路只檢查命令文字。
+- **v0.12.0 起網路隔離**：沙箱命令只能經 ommd 的 proxy 對外連線；未列入 `network.allowedDomains` 的主機在 bypassPermissions 以外的模式一律拒絕，被擋下的連線會列在工具結果中。Unix socket 預設全部擋下。完整的判斷順序、寫法與限制見主文件的「網路」一節。
 - v0.12.0 起，沙箱內預設讀不到常見的憑證位置（SSH、AWS 等）。清單與重新開放的方法見主文件。
 - **`/tmp` 不能直接寫**，請改用 `$TMPDIR`。
 - 命令換掉與設定檔或可寫目錄有關的符號連結時，結束後會還原；執行期間，同時執行的其他程式仍可能看到被換掉的連結。

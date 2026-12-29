@@ -8,6 +8,8 @@ mod frontmatter;
 mod sources;
 
 pub use sources::{PluginSkills, SkillRoots};
+/// 工作目錄往上到 repo 根的目錄（近者在前）；代理定義檔（REQ-332）共用。
+pub(crate) use sources::project_dirs;
 
 use oh_my_moda_config::settings::{SkillOverride, SkillOverrides};
 use std::collections::HashSet;

@@ -249,6 +249,20 @@ impl AgentsError {
     }
 }
 
+/// 單一代理定義（JSON 物件）→ `AgentType`：與 `--agents` 新格式共用同一份欄位驗證與轉換
+/// （REQ-332 FR-332-06，不複製規則）。失敗時回傳問題列表，由呼叫方決定略過與否。
+pub(crate) fn definition_to_agent(
+    name: &str,
+    def: &Map<String, Value>,
+) -> Result<AgentType, Vec<String>> {
+    let problems = validate::validate_definition(name, def);
+    if !problems.is_empty() {
+        return Err(problems);
+    }
+    let mut defs = convert::convert_items(vec![(name.to_string(), Value::Object(def.clone()))], false)?;
+    defs.pop().ok_or_else(|| vec![format!("{name}: 轉換失敗")])
+}
+
 /// 將使用者輸入的路徑轉為絕對路徑（cwd 解析相對路徑）。
 fn absolute_path(value: &str) -> PathBuf {
     let p = Path::new(value);

@@ -25,6 +25,7 @@ fn full_settings() -> SandboxSettings {
         network: SandboxNetwork {
             proxy: Some("127.0.0.1:8080".to_string()),
             allowed_domains: vec!["example.com".to_string(), "*.github.com".to_string()],
+            ..Default::default()
         },
         excluded_commands: vec!["docker".to_string()],
         fail_if_unavailable: true,
@@ -49,16 +50,46 @@ fn sandbox_status_reflects_settings() {
     assert_eq!(st.cert_masking_paths.len(), 1);
 }
 
+/// 狀態顯示與 proxy 使用同一個比對函式（SA-336 審查 1 之後只留一個）。
+#[cfg(target_os = "linux")]
 #[test]
-fn is_domain_allowed_matches_and_wildcard() {
+fn host_listed_matches_and_wildcard() {
+    use oh_my_moda_agent::tool::sandbox::host_listed;
     let s = full_settings();
     let allowed = &s.network.allowed_domains;
-    assert!(is_domain_allowed("example.com", allowed));
-    assert!(is_domain_allowed("api.github.com", allowed)); // *.github.com 符合子網域
-    assert!(!is_domain_allowed("github.com", allowed)); // *.github.com 不符合 apex 本身
-    assert!(!is_domain_allowed("evil.com", allowed));
+    assert!(host_listed(allowed, "example.com"));
+    assert!(host_listed(allowed, "api.github.com")); // *.github.com 符合子網域
+    assert!(!host_listed(allowed, "github.com")); // *.github.com 不符合 apex 本身
+    assert!(!host_listed(allowed, "evil.com"));
     // 空清單全拒絕。
-    assert!(!is_domain_allowed("example.com", &[]));
+    assert!(!host_listed(&[], "example.com"));
+}
+
+#[test]
+fn status_never_shows_proxy_password() {
+    // SA-336 審查 1：帳密隱藏；無法解析時不印原值。
+    let mut s = full_settings();
+    s.network.proxy = Some("http://someone:hunter2@proxy.test:3128".to_string());
+    let shown = sandbox_status(&s).proxy.unwrap();
+    assert!(!shown.contains("hunter2") && !shown.contains("someone"), "{shown}");
+    assert_eq!(shown, "<帳密已隱藏>@proxy.test:3128");
+    s.network.proxy = Some("https://someone:hunter2@proxy.test:443".to_string());
+    let shown = sandbox_status(&s).proxy.unwrap();
+    assert!(!shown.contains("hunter2") && !shown.contains("someone"), "{shown}");
+    assert!(shown.contains("無法解析"), "{shown}");
+}
+
+#[test]
+fn status_reports_network_flags_from_trusted_layers() {
+    let mut s = full_settings();
+    s.network.denied_domains = vec!["bad.example".to_string()];
+    s.network.allow_all_unix_sockets = true;
+    s.trusted.strict_allowlist = true;
+    let st = sandbox_status(&s);
+    assert_eq!(st.denied_domains, ["bad.example"]);
+    assert!(st.allow_all_unix_sockets);
+    assert!(st.strict_allowlist);
+    assert!(!st.managed_domains_only);
 }
 
 #[test]
