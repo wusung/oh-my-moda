@@ -321,7 +321,7 @@ fn invalid_settings_after_menu_runs_warns_and_stays_allowed_for_session() {
 
     term.send("go\r");
     wait_menu(&term);
-    write_raw(sb, "{bad"); // 選單出現後把檔案改寫成 {bad
+    write_raw(&sb, "{bad"); // 選單出現後把檔案改寫成 {bad
     term.send("2");
     term.wait_done(1);
     assert_eq!(runs(&sb.path("proj")), 1, "按 2 執行一次");
