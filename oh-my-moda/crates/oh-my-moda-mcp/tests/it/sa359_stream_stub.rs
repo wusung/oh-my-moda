@@ -4,10 +4,11 @@
 
 use serde_json::Value;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::net::{Shutdown, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 /// 一個收到的 HTTP 請求（GET 或 POST）。
@@ -46,35 +47,79 @@ pub enum StreamResp {
     Close,
 }
 
+type Handler = Arc<dyn Fn(&StreamReq) -> StreamResp + Send + Sync>;
+
 pub struct StreamStub {
     pub port: u16,
     pub seen: Arc<Mutex<Vec<StreamReq>>>,
-    /// 保持開啟的連線中，用戶端已關閉的數量。
+    /// 保持開啟的連線中，已關閉的數量。
     closed: Arc<AtomicUsize>,
+    handler: Handler,
+    server: Mutex<Option<Server>>,
+}
+
+/// 執行中的接收迴圈；`stop()` 後為 None。
+struct Server {
+    stopping: Arc<AtomicBool>,
+    /// 尚未結束的連線，停止時一併關閉。
+    open: Arc<Mutex<Vec<TcpStream>>>,
+    thread: JoinHandle<()>,
 }
 
 impl StreamStub {
     pub fn start(handler: impl Fn(&StreamReq) -> StreamResp + Send + Sync + 'static) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        let sink = seen.clone();
-        let closed = Arc::new(AtomicUsize::new(0));
-        let counter = closed.clone();
-        let handler = Arc::new(handler);
-        // 接收器執行緒擁有 listener；測試結束時與行程一起結束。
-        std::thread::spawn(move || {
+        let stub = Self {
+            port: listener.local_addr().unwrap().port(),
+            seen: Arc::default(),
+            closed: Arc::default(),
+            handler: Arc::new(handler),
+            server: Mutex::default(),
+        };
+        stub.serve(listener);
+        stub
+    }
+
+    fn serve(&self, listener: TcpListener) {
+        let (stopping, open) = (Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(Vec::new())));
+        let (sink, handler, counter) = (self.seen.clone(), self.handler.clone(), self.closed.clone());
+        let (stop, streams) = (stopping.clone(), open.clone());
+        // 接收器執行緒擁有 listener；`stop()` 或行程結束時釋放。
+        let thread = std::thread::spawn(move || {
             for mut stream in listener.incoming().flatten() {
+                if stop.load(Ordering::SeqCst) {
+                    return;
+                }
+                streams.lock().unwrap().extend(stream.try_clone());
                 let (sink, handler, counter) = (sink.clone(), handler.clone(), counter.clone());
                 std::thread::spawn(move || {
                     if let Some(req) = read_request(&stream) {
                         sink.lock().unwrap().push(req.clone());
                         respond(&mut stream, &handler(&req), &counter);
                     }
+                    // `open` 還留著一份複本，要明確關閉。
+                    let _ = stream.shutdown(Shutdown::Both);
                 });
             }
         });
-        Self { port, seen, closed }
+        *self.server.lock().unwrap() = Some(Server { stopping, open, thread });
+    }
+
+    /// 停止伺服器：關閉所有連線並釋放埠，之後的連線會被拒。
+    pub fn stop(&self) {
+        let server = self.server.lock().unwrap().take().expect("執行中");
+        server.stopping.store(true, Ordering::SeqCst);
+        // 喚醒 accept，讓接收器執行緒結束。
+        let _ = TcpStream::connect(("127.0.0.1", self.port));
+        server.thread.join().unwrap();
+        for stream in server.open.lock().unwrap().iter() {
+            let _ = stream.shutdown(Shutdown::Both);
+        }
+    }
+
+    /// 在同一個埠重新啟動，沿用同一個 handler。
+    pub fn restart(&self) {
+        self.serve(TcpListener::bind(("127.0.0.1", self.port)).expect("重新使用同一個埠"));
     }
 
     pub fn url(&self, path: &str) -> String {
@@ -83,6 +128,11 @@ impl StreamStub {
 
     pub fn seen(&self) -> Vec<StreamReq> {
         self.seen.lock().unwrap().clone()
+    }
+
+    /// 收到的 JSON-RPC `method` 次數。
+    pub fn count_rpc(&self, method: &str) -> usize {
+        self.seen().iter().filter(|r| r.rpc_method() == method).count()
     }
 
     pub fn count_get(&self) -> usize {

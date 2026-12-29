@@ -17,8 +17,6 @@ use crate::reader::{Notifications, Reply};
 use crate::retry::{self, Cause};
 use crate::server_error::McpServerError;
 use crate::timeouts::McpTimeouts;
-pub(crate) use reconnect::{Reconnect, SessionState};
-use std::sync::Weak;
 use anyhow::{anyhow, bail, Result};
 use cancel::Cancel;
 use error::{truncate, with_outcome, Sanitizer, SHOWN_CHARS};
@@ -28,6 +26,8 @@ use oh_my_moda_config::mcp_expand::without_defaults;
 use oh_my_moda_model::tls::{describe_error, mcp_client_builder, mcp_redirect_refused};
 use reqwest::header::{HeaderMap, ACCEPT, CONTENT_TYPE, RETRY_AFTER};
 use reqwest::Url;
+use reconnect::Link;
+pub(crate) use reconnect::{ReconnectDelays, RECONNECT_DELAYS};
 use response::read_capped;
 use serde_json::{json, Value};
 use session::Session;
@@ -77,10 +77,10 @@ pub(crate) struct HttpConnection {
     clean: Sanitizer,
     /// 推送串流背景工作的中斷控制（shutdown / Drop 會中止）。
     push_abort: StdMutex<Option<tokio::task::AbortHandle>>,
-    /// 自己的 Weak，讓 `request()` 偵測到連線被拒時可啟動重連而不持 Arc。
-    self_weak: StdMutex<Option<Weak<HttpConnection>>>,
-    /// 會話連線狀態（Connected／Reconnecting/Failed），獨立於連線本身。
-    state: Arc<Reconnect>,
+    /// 單次 `initialize` 的上限（MCP_TIMEOUT）；重連時使用。
+    startup: Duration,
+    /// 會話中的連線狀態與重連工作（FR-319-23）。
+    link: Link,
 }
 
 impl HttpConnection {
@@ -134,8 +134,8 @@ impl HttpConnection {
             },
             clean,
             push_abort: StdMutex::new(None),
-            self_weak: StdMutex::new(None),
-            state: Arc::new(Reconnect::new()),
+            startup: timeouts.startup,
+            link: Link::default(),
         };
         let init = match tokio::time::timeout(timeouts.startup, conn.handshake()).await {
             Ok(result) => result?,
@@ -154,7 +154,7 @@ impl HttpConnection {
 
     /// `initialize`（不帶 session）→ `notifications/initialized`（已帶新 session）→ 才公開新 session 與世代加一。
     /// 首次連線與 404 後的重新初始化共用。
-    pub(crate) async fn handshake(&self) -> Result<Value> {
+    async fn handshake(&self) -> Result<Value> {
         let params = json!({
             "protocolVersion": session::PROTOCOL_VERSION,
             "capabilities": {"roots": {}},
@@ -191,21 +191,6 @@ impl HttpConnection {
         self.notifications.tools_changed.swap(false, Ordering::SeqCst)
     }
 
-    /// 供 `transport.rs` 在把連線包進 `Arc` 後呼叫，記錄自己的 Weak。
-    pub(crate) fn set_self_weak(&self, weak: Weak<HttpConnection>) {
-        *self.self_weak.lock().unwrap() = Some(weak);
-    }
-
-    /// 會話連線狀態（Connected／Reconnecting/Failed）。
-    pub(crate) fn state(&self) -> Arc<Reconnect> {
-        self.state.clone()
-    }
-
-    /// 標記工具清單可能已變更（重連成功後由用戶端呼叫）。
-    pub(crate) fn set_tools_changed(&self) {
-        self.notifications.tools_changed.store(true, Ordering::SeqCst);
-    }
-
     /// 遮蔽字串中的展開值、標頭值與 session id（不含控制字元處理）。
     pub(crate) fn redact_value(&self, value: &mut Value) {
         match value {
@@ -223,6 +208,7 @@ impl HttpConnection {
         if let Some(handle) = self.push_abort.lock().unwrap().take() {
             handle.abort();
         }
+        self.link.abort();
     }
 
     /// 送出請求並等待同 `id` 的回應，整體受 `timeout` 限制。
@@ -273,12 +259,6 @@ impl HttpConnection {
             }
             Ok(Err(failure)) => {
                 cancel.disarm();
-                // 連線被拒：啟動背景重連，不等待，回報原本的錯誤。
-                if Self::is_connect(&failure) {
-                    if let Some(weak) = self.self_weak.lock().unwrap().clone() {
-                        self.state.note_connect_failed(weak).await;
-                    }
-                }
                 Err(self.failure(method, failure))
             }
         }
@@ -299,6 +279,8 @@ impl HttpConnection {
 
     /// 請求；遇到帶 session 的 404 時重新初始化並重送一次（FR-319-05、FR-319-10）。
     async fn send_with_session(&self, method: &str, id: u64, body: &Value, idle: Option<Duration>) -> Result<Reply, Failure> {
+        // 重連已放棄：先恢復連線才送出（這次呼叫還沒有送出過，不違反 FR-319-10）。
+        self.restore_if_failed().await.map_err(Failure::Other)?;
         let session = self.snapshot();
         let seen = session.generation;
         match self.exchange(method, id, body, &session, idle).await {
@@ -321,7 +303,9 @@ impl HttpConnection {
         if self.session.lock().unwrap().generation != seen {
             return Ok(());
         }
-        self.handshake().await.map(|_| ())
+        self.handshake().await?;
+        self.link_restored();
+        Ok(())
     }
 
     fn snapshot(&self) -> Session {
@@ -393,13 +377,6 @@ impl HttpConnection {
         }
     }
 
-    /// 失敗是否為「連線被拒」（Cause::Connect，尚未送出請求）。
-    fn is_connect(failure: &Failure) -> bool {
-        matches!(failure, Failure::Other(err) if err
-            .downcast_ref::<retry::Transient>()
-            .is_some_and(|t| t.cause == retry::Cause::Connect))
-    }
-
     fn failure(&self, method: &str, failure: Failure) -> anyhow::Error {
         match failure {
             Failure::Other(err) => err,
@@ -457,6 +434,7 @@ impl HttpConnection {
         let msg = format!("MCP server '{}' request '{method}' failed: {}", self.server, self.clean.clean(&reason));
         // 連線被拒可重試；重新導向被拒與建構錯誤不重試。送出後中斷（FR-319-20 的探索重試用）標為 Disconnect。
         if connect && refused.is_none() {
+            self.connection_refused();
             return retry::transient(anyhow!(msg), Cause::Connect, None);
         }
         if not_sent {
@@ -508,6 +486,7 @@ impl Drop for HttpConnection {
         if let Some(handle) = self.push_abort.lock().unwrap().take() {
             handle.abort();
         }
+        self.link.abort();
     }
 }
 

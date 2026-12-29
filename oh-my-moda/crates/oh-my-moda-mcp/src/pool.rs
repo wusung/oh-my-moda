@@ -1,6 +1,7 @@
 use crate::client::McpClient;
 use crate::retry;
 use crate::events::McpEventSink;
+use crate::http::{ReconnectDelays, RECONNECT_DELAYS};
 use crate::timeouts::McpTimeouts;
 use anyhow::{anyhow, Result};
 use oh_my_moda_config::mcp::McpConfig;
@@ -27,6 +28,8 @@ pub struct McpClientPool {
     clients: Mutex<HashMap<String, Slot>>,
     /// Receives server-pushed events; `None` = event subscriptions off.
     sink: Option<McpEventSink>,
+    /// 會話中斷線後各次重連前的等待（FR-319-23）。
+    reconnect_delays: ReconnectDelays,
 }
 
 impl McpClientPool {
@@ -37,13 +40,20 @@ impl McpClientPool {
         for (name, server) in &config.servers {
             server.expanded().log_notes(name, server.origin());
         }
-        Self { config, timeouts, clients: Mutex::new(HashMap::new()), sink: None }
+        Self { config, timeouts, clients: Mutex::new(HashMap::new()), sink: None, reconnect_delays: RECONNECT_DELAYS }
     }
 
     /// Enable (`Some`) or disable (`None`) MCP event subscriptions for every
     /// server this pool starts (SA-267, opt-in; default off).
     pub fn with_event_sink(mut self, sink: Option<McpEventSink>) -> Self {
         self.sink = sink;
+        self
+    }
+
+    /// 測試用：縮短會話中斷線後的重連等待。
+    #[doc(hidden)]
+    pub fn with_reconnect_delays(mut self, delays: ReconnectDelays) -> Self {
+        self.reconnect_delays = delays;
         self
     }
 
@@ -94,7 +104,7 @@ impl McpClientPool {
         oh_my_moda_config::debug::log("mcp", format!("MCP server {name:?} connected"));
         *slot = Some(client.clone());
         // 連線成功後啟動推送串流（FR-319-21）；connect（健康檢查）不開 GET。
-        client.start_background();
+        client.start_background(self.reconnect_delays);
         Ok(client)
     }
 }

@@ -1,5 +1,5 @@
 use crate::events::McpEventSink;
-use crate::http::{push, Reconnect, SERVER_TIMEOUT_SOURCE, SessionState};
+use crate::http::{push, ReconnectDelays, SERVER_TIMEOUT_SOURCE};
 use crate::retry;
 use crate::timeouts::McpTimeouts;
 use crate::transport::Transport;
@@ -7,7 +7,7 @@ use anyhow::Result;
 use oh_my_moda_config::mcp::McpServer;
 use serde_json::{json, Value};
 use std::collections::HashSet;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use std::time::Duration;
 
 /// MCP protocol revision sent in `initialize`.
@@ -27,8 +27,6 @@ pub struct McpClient {
     events: bool,
     /// Resource URIs already sent in `resources/subscribe`.
     subscribed: Mutex<HashSet<String>>,
-    /// 會話連線狀態（HTTP 連線被拒時的背景重連用；stdio 連線不啟用重連）。
-    state: Arc<Reconnect>,
 }
 
 impl McpClient {
@@ -64,7 +62,6 @@ impl McpClient {
             initialize_result,
             events,
             subscribed: Mutex::default(),
-            state: Arc::new(Reconnect::new()),
         })
     }
 
@@ -94,16 +91,13 @@ impl McpClient {
         self.conn.take_tools_changed()
     }
 
-    /// 會話連線狀態（HTTP 連線被拒時的背景重連用；stdio 連線不啟用重連）。
-    pub(crate) fn state(&self) -> Arc<Reconnect> {
-        self.state.clone()
-    }
-
     /// 啟動推送串流背景工作（HTTP 連線成功後由 pool.client 呼叫）。
     /// stdio 連線不做任何事。`McpClient::connect`（健康檢查）不開 GET。
-    pub(crate) fn start_background(&self) {
+    /// `delays` 是會話中斷線後各次重連前的等待（FR-319-23）。
+    pub(crate) fn start_background(&self, delays: ReconnectDelays) {
         if let Transport::Http(conn) = &self.conn {
-            push::start(conn, self.state.clone());
+            conn.watch_link(delays);
+            push::start(conn);
         }
     }
 
@@ -178,18 +172,6 @@ impl McpClient {
         limit: std::time::Duration,
         limit_var: &str,
     ) -> Result<Value> {
-        // Failed 狀態下的下一次呼叫：先 handshake，成功才送出這次呼叫；失敗則維持 Failed。
-        if self.state.state().await == SessionState::Failed {
-            if let Transport::Http(conn) = &self.conn {
-                match conn.handshake().await {
-                    Ok(_) => {
-                        self.state.set_connected().await;
-                        conn.set_tools_changed();
-                    }
-                    Err(e) => return Err(e),
-                }
-            }
-        }
         self.conn.request(method, params, limit, limit_var).await
     }
 }

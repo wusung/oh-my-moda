@@ -2,12 +2,14 @@
 //! 由 `McpClient::start_background` 在連線成功後啟動。背景工作只持有連線的 `Weak`：
 //! 等待網路或計時期間不可以持有 `Arc`，否則連線永遠不會釋放。
 
-use super::{sse, HttpConnection, Reconnect};
 use super::headers::media_type;
+use super::reconnect::LinkState;
+use super::{sse, HttpConnection};
 use reqwest::header::{HeaderValue, CONTENT_TYPE};
 use serde_json::Value;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
+use tokio::sync::watch;
 
 /// 重連間隔（秒）；最後一個值重複使用。
 const RECONNECT_SECS: [u64; 6] = [1, 2, 4, 8, 16, 30];
@@ -20,23 +22,30 @@ struct Position {
 }
 
 /// 啟動背景工作；`shutdown()` 與 `Drop` 以存下的 `AbortHandle` 中止它。
-pub(crate) fn start(conn: &Arc<HttpConnection>, state: Arc<Reconnect>) {
-    let weak = Arc::downgrade(conn);
-    let task = tokio::spawn(push_loop(weak, state));
+pub(crate) fn start(conn: &Arc<HttpConnection>) {
+    let task = tokio::spawn(push_loop(Arc::downgrade(conn), conn.link.subscribe()));
     if let Some(old) = conn.push_abort.lock().unwrap().replace(task.abort_handle()) {
         old.abort();
     }
 }
 
-async fn push_loop(weak: Weak<HttpConnection>, state: Arc<Reconnect>) {
+async fn push_loop(weak: Weak<HttpConnection>, mut link: watch::Receiver<LinkState>) {
     let mut position = Position::default();
     let mut failures = 0;
     loop {
-        // 推送串流在狀態不是 Connected 時暫停，恢復後再繼續。
-        state.wait_connected().await;
-        // `request` 只在組請求時短暫持有 `Arc`；連線已釋放則結束。
+        // 斷線期間暫停，由 `reconnect.rs` 恢復連線；連線已釋放時結束。
+        if link.wait_for(|state| *state == LinkState::Connected).await.is_err() {
+            return;
+        }
+        // `request` 只在組請求時短暫持有 `Arc`。
         let Some(get) = request(&weak, &mut position) else { return };
-        if let Ok(resp) = get.send().await {
+        let sent = get.send().await;
+        if sent.as_ref().is_err_and(|e| e.is_connect()) {
+            if let Some(conn) = weak.upgrade() {
+                conn.connection_refused();
+            }
+        }
+        if let Ok(resp) = sent {
             let status = resp.status().as_u16();
             if stops(status, position.session.is_some()) {
                 return log(&weak, &format!("push stream stopped with HTTP {status}"));

@@ -40,9 +40,7 @@ impl Transport {
             }
             McpTransport::Http => {
                 let (conn, init) = HttpConnection::connect(name, server, timeouts, sink).await?;
-                let conn = Arc::new(conn);
-                conn.set_self_weak(Arc::downgrade(&conn));
-                Ok((Self::Http(conn), init))
+                Ok((Self::Http(Arc::new(conn)), init))
             }
             McpTransport::Sse => bail!("MCP server '{name}' has type 'sse': SSE MCP transport not yet supported"),
             kind @ McpTransport::Unsupported(_) => {

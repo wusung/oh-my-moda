@@ -4,6 +4,7 @@
 mod event_subscription_test;
 mod sa359_mcp_http;
 mod sa359_mcp_push;
+mod sa359_mcp_reconnect;
 mod sa359_mcp_resume;
 mod sa359_mcp_retry;
 mod sa359_mcp_timeouts;
