@@ -268,3 +268,21 @@ fn stored_rules_do_not_allow_writing_variants() {
     assert!(allowed_by("find . -name y", &kept), "對照組：唯讀的 find 仍放行");
     assert!(!allowed_by("find . -delete", &kept), "規則不得放行 -delete");
 }
+
+#[test]
+fn stored_cd_rules_really_allow_the_command() {
+    // 裁決 1：`$HOME` 寫法的規則要真的放行原命令，不只文字相符
+    let kept = rules("cd $HOME/proj && mytool x").expect("應提供");
+    assert_eq!(kept, vec!["Bash(cd $HOME/proj)".to_string(), "Bash(mytool x *)".to_string()]);
+    assert!(allowed_by("cd $HOME/proj && mytool x", &kept), "對照組：存下的規則應放行原命令");
+    assert!(!allowed_by("cd $HOME/other && mytool x", &kept), "其他目錄仍詢問");
+}
+
+#[test]
+fn quoted_directory_with_space_is_offered_only_if_it_allows() {
+    // 裁決 2：目錄名含空白；提供規則就必須真的放行，否則整個選項不提供
+    let command = "cd \"/opt/my dir\" && mytool x";
+    let kept = rules(command).expect("應提供");
+    assert_eq!(kept, vec!["Bash(cd \"/opt/my dir\")".to_string(), "Bash(mytool x *)".to_string()]);
+    assert!(allowed_by(command, &kept), "存下的規則應放行原命令");
+}
