@@ -5,8 +5,9 @@
 
 use super::clean;
 use crate::subagent::definitions::definition_to_agent;
-use crate::subagent::{AgentType, PermissionMode};
+use crate::subagent::AgentType;
 use oh_my_moda_config::printable::is_unprintable;
+use oh_my_moda_config::settings::PermissionMode;
 use oh_my_moda_config::tool_rules::split_tool_list;
 use serde_json::{Map, Value};
 use std::path::Path;
@@ -95,33 +96,31 @@ pub(super) fn parse_file(path: &Path, raw: &str) -> Outcome {
         Ok(agent) => agent,
         Err(problems) => return Outcome::Skipped(problems.join("; ")),
     };
-    // 裁決 1：permissionMode 從 frontmatter 獨立處理（不放入 def，避免 validate_definition
-    // 的 enum_field 對代理檔略過整檔）。有效值套用；bypassPermissions 一律為 None；
-    // 無效值警告一次，不影響載入。
-    let mut permission_mode_warning: Option<String> = None;
-    if let Some(Value::String(s)) = front.get("permissionMode") {
-        match PermissionMode::from_str_value(s) {
-            Ok(mode) => {
-                if mode != PermissionMode::BypassPermissions {
-                    agent.permission_mode = Some(mode);
-                }
-                // bypassPermissions 一律轉為 None（不可越過主會話，裁決 1）。
-            }
-            Err(_) => {
-                permission_mode_warning = Some(format!(
-                    "warning: 代理檔 {} 的 permissionMode 值 '{}' 無效，已忽略（沿用主會話模式；可用值：{}）",
-                    path.display(),
-                    s,
-                    oh_my_moda_config::permission_mode::VALID_PERMISSION_MODES
-                ));
-            }
-        }
-    }
     let mut warnings: Vec<String> = unsupported_warning(path, &front).into_iter().collect();
-    if let Some(w) = permission_mode_warning {
-        warnings.push(w);
+    // 不放進 `def`：共用的驗證遇到無效值會略過整個檔，這裡只忽略該欄（FR-332-12）。
+    match permission_mode(&front) {
+        Ok(mode) => agent.permission_mode = mode,
+        Err(value) => warnings.push(format!(
+            "warning: 代理檔 {} 的 permissionMode 值 {value} 無效，已忽略（可用值：{}）",
+            path.display(),
+            oh_my_moda_config::permission_mode::VALID_PERMISSION_MODES
+        )),
     }
     Outcome::Agent { agent, warnings }
+}
+
+/// `permissionMode` 的值；沒有設定或為 `bypassPermissions`（一律忽略）時為 `None`，無效時回傳原值。
+/// ommd 專有的 `accept` 不是代理檔的合法值，與 `--agents` 相同。
+fn permission_mode(front: &Map<String, Value>) -> Result<Option<PermissionMode>, String> {
+    let value = match front.get("permissionMode") {
+        None | Some(Value::Null) => return Ok(None),
+        Some(value) => value,
+    };
+    match value.as_str().map(PermissionMode::from_str_value) {
+        Some(Ok(PermissionMode::BypassPermissions)) => Ok(None),
+        Some(Ok(mode)) if mode != PermissionMode::Accept => Ok(Some(mode)),
+        _ => Err(value.to_string()),
+    }
 }
 
 /// 切出 frontmatter：第一行須為 `---`（A7），以下一個 `---` 結束。

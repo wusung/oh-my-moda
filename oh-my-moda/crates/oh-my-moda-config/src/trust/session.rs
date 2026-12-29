@@ -63,7 +63,7 @@ pub(super) fn level_for(dir: &Path) -> Option<TrustLevel> {
     lock().as_ref().filter(|s| s.folder == dir).map(|s| s.level)
 }
 
-/// 本次執行的資料夾（尚未啟動時為 None）。
-pub(super) fn session_dir() -> Option<PathBuf> {
-    lock().as_ref().map(|s| s.folder.clone())
+/// 本次執行的資料夾與判定結果；尚未判定時為 `None`。
+pub(super) fn current() -> Option<(PathBuf, TrustLevel)> {
+    lock().as_ref().map(|s| (s.folder.clone(), s.level))
 }

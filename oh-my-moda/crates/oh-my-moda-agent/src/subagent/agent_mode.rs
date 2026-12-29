@@ -3,7 +3,6 @@
 //! 只改模式，不改 deny 規則、`--permission-prompts`、會話規則。
 
 use crate::agent::Agent;
-use crate::plan_mode::PlanModeState;
 use crate::subagent::AgentType;
 use oh_my_moda_config::settings::{PermissionMode, Settings};
 

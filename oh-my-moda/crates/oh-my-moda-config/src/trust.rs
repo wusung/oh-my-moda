@@ -48,23 +48,18 @@ pub fn evaluate(dir: &Path) -> TrustLevel {
     dirs::home_dir().map_or(TrustLevel::Untrusted, |home| listed_level(&home, dir))
 }
 
-/// `dir` 的信任等級：本次執行的資料夾用 `session::level_for(dir)`，其他資料夾用
-/// `listed_level(home, dir)`。不可使用 `evaluate(dir)`（帶 `--trust-workspace` 時對任何資料夾
-/// 都回傳 Exact）。工作目錄在 repo 子目錄、代理檔在 repo 根目錄時，以 `trust_unit`
-/// 相同視為同一個資料夾。
+/// `dir` 的信任等級。與本次執行的資料夾屬於同一個信任單位時（例如在 repo 子目錄啟動、查 repo 根目錄），
+/// 用啟動時的判定；其他資料夾查信任清單。不可用 [`evaluate`]：帶 `--trust-workspace` 時它對任何資料夾都回傳 `Exact`。
 pub fn level(dir: &Path) -> TrustLevel {
-    if let Some(level) = session::level_for(dir) {
-        return level;
+    level_in(session::current(), dirs::home_dir().as_deref(), dir)
+}
+
+fn level_in(session: Option<(PathBuf, TrustLevel)>, home: Option<&Path>, dir: &Path) -> TrustLevel {
+    let Ok(dir) = dir.canonicalize() else { return TrustLevel::Untrusted };
+    match session {
+        Some((folder, level)) if trust_unit(&folder) == trust_unit(&dir) => level,
+        _ => home.map_or(TrustLevel::Untrusted, |home| listed_level(home, &dir)),
     }
-    // 工作目錄在 repo 子目錄、代理檔在 repo 根：同一 trust unit 視為同一資料夾。
-    if let Some(session_dir) = session::session_dir() {
-        if let (Ok(dir_can), Ok(session_can)) = (dir.canonicalize(), session_dir.canonicalize()) {
-            if trust_unit(&dir_can) == trust_unit(&session_can) {
-                return session::session_level();
-            }
-        }
-    }
-    dirs::home_dir().map_or(TrustLevel::Untrusted, |home| listed_level(&home, dir))
 }
 
 /// `dir` 是否受信任：本次執行的資料夾用啟動時的判定，其他資料夾查信任清單。

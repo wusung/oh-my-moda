@@ -1,13 +1,10 @@
-//! `apply_permission_mode` 單元測試（SA-381 裁決 4）。
+//! `apply_permission_mode`（SA-381、REQ-332 FR-332-12）。
 
 use super::*;
 use crate::agent::tests::{isolated_home, set_home, HOME_LOCK};
-use crate::agent::Agent;
-use crate::plan_mode::PlanModeState;
-use crate::subagent::AgentType;
-use oh_my_moda_config::settings::{PermissionMode, Settings};
-use oh_my_moda_config::permission_gate;
-use oh_my_moda_model::traits::{Generation, Model};
+use crate::subagent::builtin_agent_types;
+use oh_my_moda_config::permission_gate::GateState;
+use oh_my_moda_model::traits::{Generation, GenerationChunk, Model};
 use std::pin::Pin;
 use std::sync::Arc;
 
@@ -15,99 +12,46 @@ struct NoModel;
 
 #[async_trait::async_trait]
 impl Model for NoModel {
-    async fn generate(&self, _prompt: &str, _tools: Option<Vec<serde_json::Value>>) -> Result<Generation, anyhow::Error> {
-        Ok(Generation { thinking: Vec::new(), usage: None, text: "OK".to_string(), tool_calls: Vec::new() })
+    async fn generate(&self, _: &str, _: Option<Vec<serde_json::Value>>) -> Result<Generation, anyhow::Error> {
+        unimplemented!()
     }
 
     async fn stream(
         &self,
-        _prompt: &str,
-        _tools: Option<Vec<serde_json::Value>>,
-    ) -> Result<Pin<Box<dyn futures::Stream<Item = Result<oh_my_moda_model::traits::GenerationChunk, anyhow::Error>> + Send>>, anyhow::Error> {
+        _: &str,
+        _: Option<Vec<serde_json::Value>>,
+    ) -> Result<Pin<Box<dyn futures::Stream<Item = Result<GenerationChunk, anyhow::Error>> + Send>>, anyhow::Error> {
         unimplemented!()
     }
 }
 
-fn at(permission_mode: Option<PermissionMode>) -> AgentType {
-    AgentType {
-        name: "t".into(),
-        description: "d".into(),
-        prompt: "p".into(),
-        tools: vec![],
-        model: None,
-        default_isolation: None,
-        initial_prompt: None,
-        disallowed_tools: None,
-        is_builtin: false,
-        effort: None,
-        max_turns: None,
-        permission_mode,
+/// 主會話模式 `main`、代理檔的值 `own` → 子代理的模式。
+fn effective(main: PermissionMode, own: Option<PermissionMode>, auto_disabled: bool) -> PermissionMode {
+    let mut settings = Settings::default();
+    settings.permissions.mode = main;
+    if auto_disabled {
+        settings.disable_auto_gate =
+            GateState { enabled: true, source: Some("test".into()), key: Some("disableAutoMode".into()) };
     }
-}
-
-fn agent_with_mode(mode: PermissionMode) -> Agent {
-    let mut settings = Settings::default();
-    settings.permissions.mode = mode;
-    Agent::new(Arc::new(NoModel), Arc::new(settings))
-}
-
-#[test]
-fn none_does_not_change_mode() {
-    let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let _home = isolated_home();
-    set_home(_home.path());
-    let mut agent = agent_with_mode(PermissionMode::Manual);
-    let settings = Arc::new(Settings::default());
-    apply_permission_mode(&mut agent, &at(None), &settings);
-    assert_eq!(agent.plan_mode.get(), PermissionMode::Manual);
-}
-
-#[test]
-fn acceptedits_applies_override() {
-    let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let _home = isolated_home();
-    set_home(_home.path());
-    let mut agent = agent_with_mode(PermissionMode::Manual);
-    let settings = Arc::new(Settings::default());
-    apply_permission_mode(&mut agent, &at(Some(PermissionMode::AcceptEdits)), &settings);
-    assert_eq!(agent.plan_mode.get(), PermissionMode::AcceptEdits);
-}
-
-#[test]
-fn auto_gated_off_not_applied() {
-    let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let _home = isolated_home();
-    set_home(_home.path());
-    let mut agent = agent_with_mode(PermissionMode::Manual);
-    let mut settings = Settings::default();
-    settings.disable_auto_gate = permission_gate::GateState {
-        enabled: true,
-        source: Some("test".into()),
-        key: Some("disableAutoMode".into()),
-    };
     let settings = Arc::new(settings);
-    apply_permission_mode(&mut agent, &at(Some(PermissionMode::Auto)), &settings);
-    assert_eq!(agent.plan_mode.get(), PermissionMode::Manual);
+    let mut agent = Agent::new(Arc::new(NoModel), settings.clone());
+    let mut agent_type = builtin_agent_types().remove(0);
+    agent_type.permission_mode = own;
+    apply_permission_mode(&mut agent, &agent_type, &settings);
+    agent.plan_mode.get()
 }
 
 #[test]
-fn auto_applied_when_not_gated() {
+fn agent_value_is_applied_unless_auto_is_unavailable() {
+    use PermissionMode::{AcceptEdits, Auto, DontAsk, Manual};
     let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let _home = isolated_home();
-    set_home(_home.path());
-    let mut agent = agent_with_mode(PermissionMode::Manual);
-    let settings = Arc::new(Settings::default());
-    apply_permission_mode(&mut agent, &at(Some(PermissionMode::Auto)), &settings);
-    assert_eq!(agent.plan_mode.get(), PermissionMode::Auto);
-}
-
-#[test]
-fn dontask_applies_override() {
-    let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let _home = isolated_home();
-    set_home(_home.path());
-    let mut agent = agent_with_mode(PermissionMode::Manual);
-    let settings = Arc::new(Settings::default());
-    apply_permission_mode(&mut agent, &at(Some(PermissionMode::DontAsk)), &settings);
-    assert_eq!(agent.plan_mode.get(), PermissionMode::DontAsk);
+    let home = isolated_home();
+    set_home(home.path());
+    for main in [Manual, DontAsk] {
+        assert_eq!(effective(main, None, false), main);
+        assert_eq!(effective(main, Some(AcceptEdits), false), AcceptEdits);
+        assert_eq!(effective(main, Some(Auto), false), Auto);
+        assert_eq!(effective(main, Some(Auto), true), main, "auto 停用時沿用主會話");
+        assert_eq!(effective(main, Some(AcceptEdits), true), AcceptEdits, "停用 auto 不影響其他值");
+    }
 }

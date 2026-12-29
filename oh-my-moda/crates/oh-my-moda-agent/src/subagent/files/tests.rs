@@ -211,7 +211,7 @@ fn parse_warns_once_for_unsupported_fields_and_names_hooks_as_not_run() {
     assert!(w.contains("/t/a.md"));
     assert!(w.contains("hooks（不會執行）"), "{w}");
     assert!(w.contains("mcpServers（不會執行）"), "{w}");
-    assert!(w.contains("permissionMode（尚未支援"), "{w}");
+    assert!(!w.contains("permissionMode"), "已支援的欄位不列入：{w}");
     assert!(w.contains("skills"), "{w}");
 }
 
@@ -499,44 +499,75 @@ fn home_as_cwd_with_only_project_layer_loads_nothing_from_home() {
     assert_eq!(winner_desc(&load(&d), "h"), (Layer::User, "home".into()));
 }
 
-// ---------- SA-381 裁決 1：permissionMode 從 frontmatter 套用 ----------
+// ---------- SA-381：permissionMode ----------
 
-#[test]
-fn parse_stores_valid_permission_mode_and_applies_it() {
-    let text = "---\nname: pm\ndescription: d\npermissionMode: acceptEdits\n---\nx";
-    let (agent, warnings) = parse_ok(text);
-    assert_eq!(agent.permission_mode, Some(PermissionMode::AcceptEdits));
-    // 不在 unsupported 警告中（permissionMode 已支援）。
-    assert!(!warnings.iter().any(|w| w.contains("permissionMode")), "warnings={warnings:?}");
+fn mode_text(value: &str) -> String {
+    format!("---\nname: pm\ndescription: d\npermissionMode: {value}\n---\nx")
 }
 
 #[test]
-fn parse_invalid_permission_mode_warns_and_ignores() {
-    let text = "---\nname: pm\ndescription: d\npermissionMode: invalid-mode\n---\nx";
-    let (agent, warnings) = parse_ok(text);
-    assert_eq!(agent.permission_mode, None, "無效值應為 None");
-    assert!(warnings.iter().any(|w| w.contains("permissionMode") && w.contains("無效")), "應有無效值警告：{warnings:?}");
-    // 檔案不應被略過。
-    assert!(!warnings.iter().any(|w| w.contains("略過")), "不應略過整檔：{warnings:?}");
+fn permission_mode_values() {
+    use PermissionMode::*;
+    let table = [
+        ("default", Some(Manual)),
+        ("manual", Some(Manual)),
+        ("plan", Some(Plan)),
+        ("acceptEdits", Some(AcceptEdits)),
+        ("auto", Some(Auto)),
+        ("dontAsk", Some(DontAsk)),
+        ("bypassPermissions", None),
+        ("", None),
+    ];
+    for (value, expected) in table {
+        let (agent, warnings) = parse_ok(&mode_text(value));
+        assert_eq!(agent.permission_mode, expected, "{value}");
+        assert!(warnings.is_empty(), "{value}: {warnings:?}");
+    }
+    for value in ["nope", "accept", "5", "[acceptEdits]"] {
+        let (agent, warnings) = parse_ok(&mode_text(value));
+        assert_eq!(agent.permission_mode, None, "{value}");
+        assert_eq!(warnings.len(), 1, "{value}: {warnings:?}");
+        assert!(warnings[0].contains("permissionMode") && warnings[0].contains("無效"), "{warnings:?}");
+    }
 }
 
 #[test]
-fn parse_bypasspermissions_becomes_none() {
-    let text = "---\nname: pm\ndescription: d\npermissionMode: bypassPermissions\n---\nx";
-    let (agent, warnings) = parse_ok(text);
-    assert_eq!(agent.permission_mode, None, "bypassPermissions 應轉為 None");
+fn only_exactly_trusted_projects_may_relax_the_mode() {
+    use PermissionMode::*;
+    let run = |layer: Layer, mode: PermissionMode, level: TrustLevel| {
+        let (mut agent, _) = parse_ok(&agent_text("a", "d"));
+        agent.permission_mode = Some(mode);
+        let (path, folder) = (PathBuf::from("/p/.claude/agents/a.md"), PathBuf::from("/p"));
+        let mut winner = Winner { layer, path, folder, agent };
+        let warning = restrict_mode(&mut winner, |dir| {
+            assert_eq!(dir, Path::new("/p"));
+            level
+        });
+        (winner.agent.permission_mode, warning)
+    };
+    for mode in [AcceptEdits, Auto, Accept] {
+        for level in [TrustLevel::Untrusted, TrustLevel::Parent] {
+            let (left, warning) = run(Layer::Project, mode, level);
+            assert_eq!(left, None, "{mode:?} {level:?}");
+            assert!(warning.unwrap().contains("/p/.claude/agents/a.md"));
+        }
+        assert_eq!(run(Layer::Project, mode, TrustLevel::Exact), (Some(mode), None));
+        assert_eq!(run(Layer::User, mode, TrustLevel::Untrusted), (Some(mode), None));
+        assert_eq!(run(Layer::Managed, mode, TrustLevel::Untrusted), (Some(mode), None));
+    }
+    for mode in [Manual, Plan, DontAsk] {
+        assert_eq!(run(Layer::Project, mode, TrustLevel::Untrusted), (Some(mode), None));
+    }
 }
 
 #[test]
-fn parse_permission_mode_case_insensitive() {
-    let text = "---\nname: pm\ndescription: d\npermissionMode: ACCEPTEDITS\n---\nx";
-    let (agent, _) = parse_ok(text);
-    assert_eq!(agent.permission_mode, Some(PermissionMode::AcceptEdits));
-}
-
-#[test]
-fn parse_no_permission_mode_field_is_none() {
-    let (agent, warnings) = parse_ok(&agent_text("plain", "d"));
-    assert_eq!(agent.permission_mode, None);
-    assert!(warnings.is_empty());
+fn trust_folder_is_the_one_holding_dot_claude() {
+    let dir = tempfile::tempdir().unwrap();
+    let (work, extra) = (dir.path().join("work"), dir.path().join("extra"));
+    write(&work.join(".claude/agents/one.md"), &agent_text("one", "d"));
+    write(&extra.join(".claude/agents/deep/er/two.md"), &agent_text("two", "d"));
+    let dirs = AgentDirs { cwd: work.clone(), add_dirs: vec![extra.clone()], include_project: true, ..Default::default() };
+    let loaded = load(&dirs);
+    let folder = |name: &str| loaded.winners.iter().find(|w| w.agent.name == name).unwrap().folder.clone();
+    assert_eq!((folder("one"), folder("two")), (work, extra));
 }
