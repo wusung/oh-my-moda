@@ -233,6 +233,7 @@ mod d316_no_persistence_memory;
 mod d317_timeout_orphan;
 mod d318_skill_load;
 mod d320_slash_skills;
+mod d325_resize_enter;
 mod doctor;
 mod fork_session;
 mod from_pr;
