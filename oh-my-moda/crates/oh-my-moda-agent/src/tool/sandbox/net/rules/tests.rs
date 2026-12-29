@@ -11,6 +11,7 @@ fn rules(allowed: &[&str], denied: &[&str]) -> Rules {
     Rules {
         allowed: allowed.iter().map(|s| s.to_string()).collect(),
         denied: denied.iter().map(|s| s.to_string()).collect(),
+        permission_denied: vec![],
         strict: false,
         managed_only: false,
     }
@@ -273,4 +274,30 @@ fn rules_from_settings_read_trusted_flags_not_raw_network_flags() {
     assert!(!r.strict);
     s.trusted.strict_allowlist = true;
     assert!(Rules::from_settings(&s).strict);
+}
+
+#[test]
+fn permission_denied_wins_over_allowed() {
+    let mut r = rules(&["example.com"], &[]);
+    r.permission_denied = vec!["example.com".to_string()];
+    assert_eq!(
+        decide(&r, PermissionMode::BypassPermissions, &host("example.com"), 443, &[]),
+        Verdict::Deny(Reason::PermissionDenied)
+    );
+    assert_eq!(Reason::PermissionDenied.key(), "permissions.deny");
+}
+
+#[test]
+fn permission_denied_star_denies_all_hosts() {
+    // `domain:*` 正規化後為 `*`，拒絕所有主機（pattern_matches 本身不符合 `*`，故單獨處理）。
+    let mut r = rules(&["example.com"], &[]);
+    r.permission_denied = vec!["*".to_string()];
+    assert_eq!(
+        decide(&r, PermissionMode::BypassPermissions, &host("example.com"), 443, &[]),
+        Verdict::Deny(Reason::PermissionDenied)
+    );
+    assert_eq!(
+        decide(&r, PermissionMode::BypassPermissions, &host("anything.test"), 443, &[]),
+        Verdict::Deny(Reason::PermissionDenied)
+    );
 }

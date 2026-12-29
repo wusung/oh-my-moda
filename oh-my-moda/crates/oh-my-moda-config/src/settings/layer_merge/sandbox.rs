@@ -9,8 +9,10 @@
 use super::super::broken_files::{read_layer_file, LayerFile};
 use super::super::sandbox::normalize_keys;
 use super::super::sandbox::{CredentialsPreset, SandboxTrusted};
-use super::super::{Settings, SandboxSettings};
+use super::super::{PermissionsSettings, SandboxSettings, Settings};
 use super::{disallowed::union_into, LayerKeys};
+use crate::permission_rules::{check_rule, parse_rule_parts, web_fetch};
+use crate::tool_names;
 use serde_json::{Map, Value};
 use std::path::PathBuf;
 
@@ -50,7 +52,7 @@ pub(super) fn overlay(base: &mut SandboxSettings, managed: &SandboxSettings, key
 
 /// 收集可信任來源（使用者層、`--settings`）的 `allowRead`、`allowWrite` 與 `credentials.preset`（SA-340）。
 /// 專案層不收集。`obj` 須已 [`normalize_keys`]。
-pub(super) fn collect_trusted(trusted: &mut SandboxTrusted, is_project: bool, obj: &Map<String, Value>) {
+fn collect_trusted(trusted: &mut SandboxTrusted, is_project: bool, obj: &Map<String, Value>) {
     let Some(Value::Object(sb)) = obj.get("sandbox").filter(|_| !is_project) else { return };
     let strings = |v: Option<&Value>| -> Vec<String> {
         v.and_then(Value::as_array).into_iter().flatten().filter_map(|s| s.as_str().map(String::from)).collect()
@@ -66,13 +68,50 @@ pub(super) fn collect_trusted(trusted: &mut SandboxTrusted, is_project: bool, ob
     }
 }
 
+/// 收集一個非 managed 層的信任清單（SA-340）與沙箱網域規則（SA-336）。
+/// allow 規則在 `allowManagedDomainsOnly` 生效時沒有作用；鎖定或 `strictAllowlist` 生效時，專案層的沒有作用。
+pub(super) fn collect_layer(
+    trusted: &mut SandboxTrusted,
+    is_project: bool,
+    locked: bool,
+    obj: &Map<String, Value>,
+    rules: &PermissionsSettings,
+) {
+    collect_trusted(trusted, is_project, obj);
+    let with_allow = !trusted.managed_domains_only && !(is_project && (locked || trusted.strict_allowlist));
+    collect_network_rules(trusted, rules, with_allow);
+}
+
+/// 收集一層的沙箱網域規則（SA-336，FR-073-03）：`SandboxNetworkAccess(domain:…)` 與 `WebFetch(domain:…)`。
+/// deny 一律收集；`with_allow` 為 false 時不收集 allow。
+pub(super) fn collect_network_rules(trusted: &mut SandboxTrusted, rules: &PermissionsSettings, with_allow: bool) {
+    let domains = |rules: &[String]| -> Vec<String> { rules.iter().filter_map(|r| network_domain(r)).collect() };
+    union_into(&mut trusted.network_deny, &domains(&rules.deny));
+    if with_allow {
+        union_into(&mut trusted.network_allow, &domains(&rules.allow));
+    }
+}
+
+/// 規則的網域樣式；不是網域規則，或規則無效而不會套用時為 `None`。
+fn network_domain(rule: &str) -> Option<String> {
+    check_rule(rule).ok()?;
+    let (tool, pattern) = parse_rule_parts(rule)?;
+    let pattern = pattern?;
+    if tool_names::matches(&tool, "WebFetch") {
+        return web_fetch::domain_pattern(&pattern); // 國際化網域轉為 punycode
+    }
+    tool_names::matches(&tool, "SandboxNetworkAccess").then(|| pattern.strip_prefix("domain:").map(String::from))?
+}
+
 /// managed 層自己的信任清單（SA-340）：managed 寫了 `preset` 才採用，清單直接取其值。
 pub(super) fn managed_trusted(sb: &SandboxSettings, keys: &LayerKeys) -> SandboxTrusted {
     SandboxTrusted {
         allow_read: sb.filesystem.allow_read.clone(),
         allow_write: sb.filesystem.allow_write.clone(),
         preset: keys.has("sandbox.credentials.preset").then(|| sb.credentials.preset).flatten(),
-        ..SandboxTrusted::default() // SA-336 的允許清單旗標由 merge_candidates 的 allowlist_flags 決定
+        strict_allowlist: sb.network.strict_allow_list,
+        managed_domains_only: sb.network.allow_managed_domains_only,
+        ..SandboxTrusted::default()
     }
 }
 
@@ -179,16 +218,9 @@ pub(super) fn strip_locked_project(obj: &mut Map<String, Value>) {
             }
         }
     }
-    if let Some(Value::Object(perms)) = obj.get_mut("permissions") {
-        if let Some(Value::Array(allow)) = perms.get_mut("allow") {
-            allow.retain(|rule| !rule.as_str().is_some_and(is_sandbox_network_rule));
-        }
-    }
-}
-
-/// `SandboxNetworkAccess(…)` 與 `WebFetch(domain:…)` allow 規則會改變沙箱網域清單（FR-073-03）。
-fn is_sandbox_network_rule(rule: &str) -> bool {
-    rule.starts_with("SandboxNetworkAccess(") || rule.starts_with("WebFetch(domain:")
+    // FR-073-03：鎖定時專案層的 WebFetch(domain:…) / SandboxNetworkAccess(domain:) allow 規則
+    // 不得作用於沙箱網域，這由 collect_trusted 的 exclusions 控制；此處不刪除規則，
+    // 避免連 WebFetch 工具本身的允許一併失效。
 }
 
 #[cfg(test)]

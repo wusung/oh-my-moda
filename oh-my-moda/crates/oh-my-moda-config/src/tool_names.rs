@@ -26,6 +26,7 @@ const BUILTIN: &[&str] = &[
     "memory",
     "read",
     "readmcpresourcetool",
+    "sandboxnetworkaccess", // SA-336：網域權限規則名稱，不送給模型的工具清單
     "sendmessage",
     "skill",
     "terminate_subagent",

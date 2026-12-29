@@ -182,8 +182,11 @@ fn lock_ignores_project_loosening_and_keeps_project_deny_read() {
     assert!(s.sandbox.filesystem.allow_write.is_empty());
     assert!(s.sandbox.network.allowed_domains.is_empty());
     assert_eq!(s.sandbox.filesystem.deny_read, vec!["/secret".to_string(), "/p".to_string()]);
-    // FR-073-03：鎖定時專案層的 WebFetch(domain:…) allow 不得作用於沙箱網域。
-    assert!(!format!("{:?}", s.permissions.allow).contains("a.test"));
+    // FR-073-03：鎖定時專案層的 WebFetch(domain:…) allow 不得作用於沙箱網域（network_allow 不含該網域）。
+    assert!(!s.sandbox.trusted.network_allow.contains(&"a.test".to_string()));
+    // 規則本身保留在 permissions.allow，不會被整條刪除（WebFetch 工具允許仍有效）。
+    assert!(s.permissions.allow.iter().any(|r| r == "WebFetch(domain:a.test)"));
+    assert!(s.permissions.allow.iter().any(|r| r == "Bash(ls *)"));
 }
 
 #[test]
@@ -302,4 +305,74 @@ fn failed_sandbox_section_contributes_no_trust() {
     let user = json!({"sandbox": {"filesystem": {"allowRead": ["~/.aws"]}, "excludedCommands": 5}});
     let s = sandbox(None, &[("user", user)]);
     assert!(s.trusted.allow_read.is_empty());
+}
+
+/// SA-336：各層都寫同一組規則，網域以層名區分。
+fn network_rules(layer: &str) -> Value {
+    json!({"permissions": {
+        "allow": [format!("SandboxNetworkAccess(domain:{layer}.test:443)"), format!("WebFetch(domain:*.{layer}.test)"), "WebFetch", "Bash(ls *)"],
+        "deny": [format!("WebFetch(domain:deny-{layer}.test)")],
+    }})
+}
+
+fn with_sandbox(mut layer: Value, sandbox: Value) -> Value {
+    layer["sandbox"] = sandbox;
+    layer
+}
+
+fn allowed_by(layers: &[&str]) -> Vec<String> {
+    layers.iter().flat_map(|l| [format!("{l}.test:443"), format!("*.{l}.test")]).collect()
+}
+
+#[test]
+fn network_rules_are_collected_from_every_layer() {
+    // 沒有 `sandbox` 區段也要收集。
+    let s = sandbox(Some(network_rules("managed")), &[("project", network_rules("project")), ("user", network_rules("user"))]);
+    assert_eq!(s.trusted.network_allow, allowed_by(&["user", "project", "managed"]));
+    assert_eq!(s.trusted.network_deny, ["deny-user.test", "deny-project.test", "deny-managed.test"]);
+}
+
+#[test]
+fn network_allow_rules_respect_the_allowlist_policy() {
+    let layers = |custom: Value| [("custom", with_sandbox(network_rules("custom"), custom)), ("project", network_rules("project")), ("user", network_rules("user"))];
+    let strict = json!({"network": {"strictAllowlist": true}});
+    let lock = json!({"enabled": true, "allowUnsandboxedCommands": false});
+    let managed_only = with_sandbox(network_rules("managed"), json!({"network": {"allowManagedDomainsOnly": true}}));
+    for (name, s, want) in [
+        ("對照組", sandbox(None, &layers(json!({}))), allowed_by(&["user", "project", "custom"])),
+        ("strictAllowlist", sandbox(None, &layers(strict)), allowed_by(&["user", "custom"])),
+        ("鎖定", sandbox(None, &layers(lock)), allowed_by(&["user", "custom"])),
+        ("allowManagedDomainsOnly", sandbox(Some(managed_only), &layers(json!({}))), allowed_by(&["managed"])),
+    ] {
+        assert_eq!(s.trusted.network_allow, want, "{name}");
+        for layer in ["user", "project", "custom"] {
+            assert!(s.trusted.network_deny.contains(&format!("deny-{layer}.test")), "{name}：deny 不受限制");
+        }
+    }
+}
+
+#[test]
+fn managed_alone_supplies_network_rules_and_flags() {
+    let obj = with_sandbox(network_rules("managed"), json!({"network": {"strictAllowlist": true, "allowManagedDomainsOnly": true}}));
+    let managed = Settings::from_obj(obj.as_object().unwrap().clone(), Path::new("managed.json")).settings;
+    let trusted = super::super::managed_only(&managed).sandbox.trusted;
+    assert_eq!((trusted.network_allow, trusted.network_deny), (allowed_by(&["managed"]), vec!["deny-managed.test".to_string()]));
+    assert!(trusted.strict_allowlist && trusted.managed_domains_only);
+}
+
+#[test]
+fn only_valid_domain_rules_are_collected() {
+    let rules = [
+        " WebFetch(domain:Bücher.example) ",
+        "WebFetch(domain:*)",
+        "SandboxNetworkAccess(domain:[::1])",
+        // 以下不收集：無效，或不是網域規則。
+        "WebFetch(domain:port.test:443)",
+        "SandboxNetworkAccess(domain:path.test/x)",
+        "SandboxNetworkAccess(plain.test)",
+        "Bash(domain:bash.test)",
+    ];
+    let s = sandbox(None, &[("user", json!({"permissions": {"deny": rules}}))]);
+    assert_eq!(s.trusted.network_deny, ["xn--bcher-kva.example", "*", "[::1]"]);
+    assert!(s.trusted.network_allow.is_empty());
 }

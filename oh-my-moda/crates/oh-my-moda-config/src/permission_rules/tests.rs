@@ -716,3 +716,32 @@ fn webfetch_domain_rule_with_extra_parts_is_invalid_and_never_matches() {
         assert!(check_rule(good).is_ok(), "{good}");
     }
 }
+
+/// SA-336 B-2：`SandboxNetworkAccess(domain:…)` 是已知工具，樣式與 allowedDomains 相同。
+#[test]
+fn sandbox_network_access_rule_validation() {
+    // 已知工具：不會回「未知工具」。
+    assert!(check_rule("SandboxNetworkAccess(domain:example.com)").is_ok());
+    // 可帶連接埠、子網域萬用字元、IPv6。
+    for good in [
+        "SandboxNetworkAccess(domain:example.com:443)",
+        "SandboxNetworkAccess(domain:*.example.com)",
+        "SandboxNetworkAccess(domain:[::1])",
+        "SandboxNetworkAccess(domain:127.0.0.1)",
+    ] {
+        assert!(check_rule(good).is_ok(), "{good}");
+    }
+    // 不是 domain: 開頭、或含空白／／／@／？／# 時回報錯誤。
+    for bad in [
+        "SandboxNetworkAccess(example.com)",
+        "SandboxNetworkAccess(domain: example.com)",
+        "SandboxNetworkAccess(domain:example.com/path)",
+        "SandboxNetworkAccess(domain:user@example.com)",
+        "SandboxNetworkAccess(domain:example.com?q=1)",
+        "SandboxNetworkAccess(domain:example.com#frag)",
+    ] {
+        let err = check_rule(bad).unwrap_err();
+        assert!(!err.contains("未知工具"), "{bad}：{err}");
+        assert!(!err.is_empty(), "{bad}");
+    }
+}

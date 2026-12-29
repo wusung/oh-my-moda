@@ -234,6 +234,19 @@ fn parse_rule(rule: &str) -> Result<ParsedRule, String> {
     })
 }
 
+/// `SandboxNetworkAccess(domain:…)` 規則的內容檢查：必須以 `domain:` 開頭，
+/// 且不得含空白、`/`、`@`、`?`、`#`（連接埠與 IPv6 方括號寫法允許）。
+fn invalid_sandbox_network_text(pattern: &str) -> Option<&'static str> {
+    let domain = match pattern.strip_prefix("domain:") {
+        Some(d) => d,
+        None => return Some(" 必須以 domain: 開頭"),
+    };
+    if domain.chars().any(|c| c.is_whitespace() || matches!(c, '/' | '@' | '?' | '#')) {
+        return Some(" 含空白、/、@、? 或 #");
+    }
+    None
+}
+
 /// 驗證單條規則。回傳 `Err(原因)` 表示該規則不會被套用。
 pub fn check_rule(rule: &str) -> Result<(), String> {
     let trimmed = rule.trim();
@@ -258,6 +271,15 @@ pub fn check_rule(rule: &str) -> Result<(), String> {
     if let Some(pattern) = parsed.pattern.as_deref().filter(|_| tool_names::matches(&tool, "WebFetch")) {
         if let Some(reason) = web_fetch::invalid_domain_text(pattern) {
             return Err(format!("WebFetch 網域規則{reason}；請只寫主機，例如 'WebFetch(domain:example.com)'"));
+        }
+    }
+    // SandboxNetworkAccess(domain:…)：樣式與 allowedDomains 相同（可帶 :port、*.example.com、[::1]），
+    // 但不得含空白、/、@、?、#，且必須以 domain: 開頭（SA-336 B-2）。
+    if let Some(pattern) = parsed.pattern.as_deref().filter(|_| tool_names::matches(&tool, "SandboxNetworkAccess")) {
+        if let Some(reason) = invalid_sandbox_network_text(pattern) {
+            return Err(format!(
+                "SandboxNetworkAccess 網域規則{reason}；請只寫主機，例如 'SandboxNetworkAccess(domain:example.com:443)'"
+            ));
         }
     }
     if tool_names::is_open_glob(&tool) {

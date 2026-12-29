@@ -14,6 +14,9 @@ use oh_my_moda_config::settings::PermissionMode;
 pub struct Rules {
     pub allowed: Vec<String>,
     pub denied: Vec<String>,
+    /// `permissions.deny` 中的 `SandboxNetworkAccess(domain:…)` / `WebFetch(domain:…)` 拒絕樣式，
+    /// 等同 `deniedDomains`，優先於任何允許（SA-336 B-4）。
+    pub permission_denied: Vec<String>,
     /// 生效的 `strictAllowlist`（只採用信任層，見 `SandboxTrusted`）。
     pub strict: bool,
     /// 生效的 `allowManagedDomainsOnly`。
@@ -23,8 +26,15 @@ pub struct Rules {
 impl Rules {
     pub fn from_settings(settings: &SandboxSettings) -> Self {
         Self {
-            allowed: settings.network.allowed_domains.clone(),
+            allowed: settings
+                .network
+                .allowed_domains
+                .clone()
+                .into_iter()
+                .chain(settings.trusted.network_allow.clone())
+                .collect(),
             denied: settings.network.denied_domains.clone(),
+            permission_denied: settings.trusted.network_deny.clone(),
             strict: settings.trusted.strict_allowlist,
             managed_only: settings.trusted.managed_domains_only,
         }
@@ -50,6 +60,8 @@ pub enum Reason {
     Strict,
     /// `network.allowManagedDomainsOnly` 為 true，只承認 managed 的項目。
     ManagedOnly,
+    /// `permissions.deny` 中的 `SandboxNetworkAccess(domain:…)` / `WebFetch(domain:…)` 拒絕主機。
+    PermissionDenied,
     /// 列入允許清單，但名稱解析到回送或未指定位址（非 localhost 類名稱）。
     LoopbackName,
 }
@@ -62,6 +74,7 @@ impl Reason {
             Self::NotAllowed | Self::LoopbackName => "sandbox.network.allowedDomains",
             Self::Strict => "sandbox.network.strictAllowlist",
             Self::ManagedOnly => "sandbox.network.allowManagedDomainsOnly",
+            Self::PermissionDenied => "permissions.deny",
         }
     }
 
@@ -72,6 +85,7 @@ impl Reason {
             Self::NotAllowed => "host is not on the allow list",
             Self::Strict => "host is not on the allow list (strictAllowlist)",
             Self::ManagedOnly => "host is not on the managed allow list (allowManagedDomainsOnly)",
+            Self::PermissionDenied => "host is blocked by permissions.deny",
             Self::LoopbackName => "name resolves to a loopback or unspecified address",
         }
     }
@@ -253,13 +267,20 @@ pub fn check_loopback_after_allow(
 /// 依判斷順序決定一個連線（FR-073-03）。`resolved` 為名稱解析的結果（IP 目標時為空）。
 pub fn decide(rules: &Rules, mode: PermissionMode, host: &Host, port: u16, resolved: &[IpAddr]) -> Verdict {
     let bypass = mode == PermissionMode::BypassPermissions;
+    // 權限規則拒絕（SandboxNetworkAccess/WebFetch domain deny）等同 deniedDomains，優先於允許。
+    // `domain:*` 拒絕所有主機（`*` 在 pattern_matches 中不符合任何主機，故單獨處理）。
+    if rules
+        .permission_denied
+        .iter()
+        .any(|p| p == "*" || pattern_matches(p, host, port))
+    {
+        return Verdict::Deny(Reason::PermissionDenied);
+    }
     if rules.denied.iter().any(|p| pattern_matches(p, host, port)) {
         return Verdict::Deny(Reason::Denied);
     }
     if rules.allowed.iter().any(|p| pattern_matches(p, host, port)) {
-        // bypass 只有在沒有 strictAllowlist、allowManagedDomainsOnly 時才放寬回送檢查（SA-336 lead 審查 2）。
-        let relaxed = bypass && !rules.strict && !rules.managed_only;
-        return if resolves_to_local(host, resolved) && !relaxed {
+        return if check_loopback_after_allow(rules, mode, host, resolved) {
             Verdict::Deny(Reason::LoopbackName)
         } else {
             Verdict::Allow

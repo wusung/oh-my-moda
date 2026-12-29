@@ -16,6 +16,7 @@ pub fn hint(reason: Reason) -> &'static str {
         Reason::NotAllowed => "把主機加入 sandbox.network.allowedDomains",
         Reason::Strict => "sandbox.network.strictAllowlist 為 true，只採用使用者層、managed、--settings 的允許清單；請在這些設定層加入 allowedDomains",
         Reason::ManagedOnly => "sandbox.network.allowManagedDomainsOnly 為 true，只承認 managed 設定的 allowedDomains；需要時由管理員把主機加入 managed 設定",
+        Reason::PermissionDenied => "主機在 permissions.deny 的 SandboxNetworkAccess / WebFetch(domain:) 規則中，拒絕清單優先；請從 permissions.deny 移除對應規則",
         Reason::LoopbackName => "名稱解析到回送或未指定位址：localhost 類名稱可以連回送位址，其他名稱不行；要連本機服務請用 localhost，或在 allowedDomains 列出 IP 字面值",
     }
 }
