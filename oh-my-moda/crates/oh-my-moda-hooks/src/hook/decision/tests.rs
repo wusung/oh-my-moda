@@ -108,3 +108,47 @@ fn plugin_exit2_names_the_hook_and_plugin_and_settings_stay_plain() {
     );
     assert_eq!(judge("Bash", &hook, outcome(), None).decision, Deny("no rm".into()));
 }
+
+/// D-202 第 2 部分：每種決策、exit 2 與其他結束碼都保留 `additionalContext`。
+#[test]
+fn additional_context_is_kept_with_every_decision() {
+    let hook = |on_failure| HookCommand { command: "x".into(), on_failure, ..Default::default() };
+    let (go, block) = (hook(HookOnFailure::Continue), hook(HookOnFailure::Block));
+    let mut outputs: Vec<String> = ["allow", "ask", "defer", "deny"]
+        .map(|d| specific(json!({"permissionDecision": d, "additionalContext": "CTXA"})))
+        .to_vec();
+    let only = specific(json!({"additionalContext": "CTXA"}));
+    let mut top: Value = serde_json::from_str(&only).unwrap();
+    top["decision"] = json!("block");
+    outputs.extend([only.clone(), top.to_string()]);
+    for stdout in outputs {
+        let context = |hook, outcome| judge("Bash", hook, outcome, None).context;
+        let (stderr, want) = (String::new(), Some("CTXA".to_string()));
+        assert_eq!(context(&go, HookOutcome::Success { stdout: stdout.clone() }), want, "{stdout}");
+        assert_eq!(context(&go, HookOutcome::Exit2 { stdout: stdout.clone(), stderr: stderr.clone() }), want, "{stdout}");
+        for hook in [&go, &block] {
+            let outcome = HookOutcome::Exited { code: Some(1), stdout: stdout.clone(), stderr: stderr.clone() };
+            assert_eq!(context(hook, outcome), want, "{stdout}");
+        }
+        assert_eq!(context(&go, HookOutcome::Exited { code: None, stdout: stdout.clone(), stderr }), None, "{stdout}");
+    }
+    // 只有內容時沒有決策，也不算失敗。
+    let verdict = judge("Bash", &go, HookOutcome::Exited { code: Some(1), stdout: only, stderr: String::new() }, None);
+    assert_eq!((verdict.decision, verdict.failure), (Unset, None));
+}
+
+#[test]
+fn invalid_additional_context() {
+    for output in [
+        r#"{"hookSpecificOutput":{"additionalContext":"C"}}"#,
+        r#"{"hookSpecificOutput":{"hookEventName":"Stop","additionalContext":"C"}}"#,
+        r#"{"additionalContext":"C"}"#,
+        r#"log {"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"C"}}"#,
+    ] {
+        assert_eq!(parse(output).unwrap().context, None, "{output}");
+    }
+    assert!(parse(&specific(json!({"additionalContext": 1}))).is_err());
+    assert!(parse(&specific(json!({"permissionDecision": "ask", "additionalContext": 1}))).is_err());
+    let deny = parse(&specific(json!({"permissionDecision": "deny", "additionalContext": 1}))).unwrap();
+    assert!(matches!(deny.decision, Deny(_)) && deny.context.is_none());
+}

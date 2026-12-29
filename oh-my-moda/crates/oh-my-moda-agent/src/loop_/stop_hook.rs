@@ -141,7 +141,7 @@ impl AgenticLoop {
 }
 
 /// 過長的內容存入會話目錄，改為檔案路徑與開頭的預覽。
-fn shorten(context: &str) -> String {
+pub(super) fn shorten(context: &str) -> String {
     let chars = context.chars().count();
     if chars <= CONTEXT_CHARS {
         return context.to_string();

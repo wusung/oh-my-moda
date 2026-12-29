@@ -209,7 +209,8 @@ fn skill_input_can_be_rewritten() {
 /// 經核准工具核准後不重跑 hook。改寫後只有檔案工具重驗 deny（D-148），Bash 命令不重驗（D-222）。
 #[test]
 fn prompt_tool_rewrite_does_not_rerun_hooks() {
-    let case = Case::new("default").hook(&json!({})).approver();
-    case.expect("核准", &["m1"]);
+    let case = Case::new("default").hook(&json!({})).approver_setting(run_marker("m2"));
+    case.expect("核准並改寫", &["m2"]);
+    assert_eq!(case.approvals()[0]["command"], "python3 s.py m1");
     assert_eq!((case.runs(0), case.approvals().len()), (1, 1));
 }
