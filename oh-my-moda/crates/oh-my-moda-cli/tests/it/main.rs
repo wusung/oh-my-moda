@@ -328,6 +328,7 @@ mod sa355_approval_menu;
 mod sa355_session_rules;
 mod sa359_mcp_background;
 mod sa359_mcp_compact;
+mod sa359_mcp_exit_parallel;
 mod sa359_mcp_health;
 mod sa359_mcp_http;
 mod sa359_mcp_timeout;

@@ -338,88 +338,8 @@ fn pty_slow_initialize_input_not_blocked_and_late_tools_arrive() {
     );
 }
 
-/// AC 5：`--mcp-config` 伺服器連線中（initialize 延遲 60 秒），`-p` 不等慢伺服器，
-/// 約 MCP_TIMEOUT（1 秒）後就完成，1 秒內離開。
-#[test]
-fn mcp_config_connecting_exits_within_one_second() {
-    let stub = Stub::start(slow_initialize(60));
-    let started = Instant::now();
-    let out = ommd(
-        &PRINT,
-        Opts {
-            mcp_config: Some(json!({"slow": {"type": "http", "url": stub.url("/mcp")}})),
-            envs: vec![("MCP_TIMEOUT".to_string(), "1000".to_string())],
-            steps: vec![call("bash", json!({"command": "echo hi"}))],
-            ..Default::default()
-        },
-    );
-    let elapsed = started.elapsed();
-    assert!(out.ok, "結束碼必須是 0: {}", out.all());
-    assert!(
-        elapsed >= Duration::from_millis(800) && elapsed < Duration::from_secs(5),
-        "應約 1 秒後完成，不等 60 秒的慢伺服器：{elapsed:?}"
-    );
-}
-
-/// AC 5：等待重試中（`tools/list` 總是 503），`-p` 約 MCP_TIMEOUT（1 秒）後就完成，
-/// 不等重試結束。
-#[test]
-fn retrying_server_exits_within_one_second() {
-    let stub = Stub::start(|req: &Req| {
-        if req.rpc_method() == "tools/list" {
-            Resp::new(503, "text/plain", "unavailable")
-        } else {
-            mcp(req)
-        }
-    });
-    let started = Instant::now();
-    let out = ommd(
-        &PRINT,
-        Opts {
-            mcp_config: Some(json!({"flaky": {"type": "http", "url": stub.url("/mcp")}})),
-            envs: vec![("MCP_TIMEOUT".to_string(), "1000".to_string())],
-            steps: vec![call("bash", json!({"command": "echo hi"}))],
-            ..Default::default()
-        },
-    );
-    let elapsed = started.elapsed();
-    assert!(out.ok, "結束碼必須是 0: {}", out.all());
-    assert!(
-        elapsed >= Duration::from_millis(800) && elapsed < Duration::from_secs(5),
-        "應約 1 秒後完成，不等重試：{elapsed:?}"
-    );
-}
-
-/// AC 6：甲伺服器 refresh 等待期間乙伺服器連上 → 兩者的工具都在最後的請求中。
-#[test]
-fn parallel_refresh_and_connect_both_tools_arrive() {
-    let slow = Stub::start(slow_initialize(5));
-    let fast = Stub::start(mcp);
-    let started = Instant::now();
-    let out = ommd(
-        &PRINT,
-        Opts {
-            mcp_config: Some(json!({
-                "slow": {"type": "http", "url": slow.url("/mcp")},
-                "fast": {"type": "http", "url": fast.url("/mcp")},
-            })),
-            steps: vec![
-                tool_use("toolu_1", "mcp__slow__echo", json!({})),
-                tool_use("toolu_2", "mcp__fast__echo", json!({})),
-            ],
-            ..Default::default()
-        },
-    );
-    let elapsed = started.elapsed();
-    assert!(out.ok, "{}", out.all());
-    assert!(elapsed >= Duration::from_secs(5), "應等慢伺服器連上：{elapsed:?}");
-    let last = out.requests.last().expect("last model request");
-    assert!(offers(last, "mcp__slow__echo"), "慢伺服器的工具應出現: {}", out.all());
-    assert!(offers(last, "mcp__fast__echo"), "快伺服器的工具應出現: {}", out.all());
-}
-
 /// 等（最多 30 秒）直到 `--debug-file` 顯示 `name` 的 instructions 已存入 catalog。
-fn wait_until_connected(log: &Path, name: &str) {
+pub(crate) fn wait_until_connected(log: &Path, name: &str) {
     let start = Instant::now();
     // `MCP server "<name>" instructions: …`：名稱帶雙引號，比對時須帶引號。
     let needle = format!("\"{name}\" instructions:");

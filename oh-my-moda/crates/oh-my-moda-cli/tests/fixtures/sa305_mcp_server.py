@@ -12,6 +12,10 @@ STUB_BARRIER=<n>    answer initialize only once <n> servers logging to the same
 STUB_DELAY=<secs>   delay before answering initialize
 STUB_ABOUT=<text>   description of every tool (default: "desc of <name>")
 STUB_INSTRUCTIONS=<json>  `instructions` of the initialize result
+STUB_PID_FILE=<path>  write the process id there at start
+STUB_WAIT_FILE=<path>  answer initialize only once this file exists
+STUB_HOLD=<path>    tools/list after STUB_CHANGE creates <path>.started and is
+                    answered only once <path>.release exists
 STUB_EXIT_ON_CALL=1 the server exits instead of answering tools/call
 """
 import json
@@ -34,7 +38,15 @@ def tool(name):
             "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}}}
 
 
+def wait_for_file(path):
+    while not os.path.exists(path):
+        time.sleep(0.01)
+
+
 def list_tools(mid, params):
+    if state["changed"] and ENV.get("STUB_HOLD"):
+        open(ENV["STUB_HOLD"] + ".started", "w").close()
+        wait_for_file(ENV["STUB_HOLD"] + ".release")
     if state["list"] == "hang":
         return
     if state["list"] == "error":
@@ -79,6 +91,8 @@ def handle(msg):
     if method == "initialize":
         wait_for_others(int(ENV.get("STUB_BARRIER", "0")))
         time.sleep(float(ENV.get("STUB_DELAY", "0")))
+        if ENV.get("STUB_WAIT_FILE"):
+            wait_for_file(ENV["STUB_WAIT_FILE"])
         result = {
             "protocolVersion": params.get("protocolVersion"),
             "capabilities": {"tools": {"listChanged": True}, "resources": {}},
@@ -97,6 +111,10 @@ def handle(msg):
     else:
         send({"id": mid, "error": {"code": -32601, "message": "Method not found"}})
 
+
+if ENV.get("STUB_PID_FILE"):
+    with open(ENV["STUB_PID_FILE"], "w") as f:
+        f.write("%d\n" % os.getpid())
 
 for line in sys.stdin:
     if line.strip():
