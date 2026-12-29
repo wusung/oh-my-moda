@@ -51,7 +51,7 @@ struct Run {
     elapsed: Duration,
 }
 
-/// 端點延遲 `delay` 毫秒送標頭；閒置時限 `read` 秒，不重試。
+/// 端點延遲 `delay` 毫秒送標頭；閒置時限 `read` 秒，只重試一次。
 fn run(delay: u64, read: &str, api_timeout: Option<&str>) -> Run {
     let home = tempfile::tempdir().unwrap();
     let port = serve(Duration::from_millis(delay));
@@ -66,7 +66,7 @@ fn run(delay: u64, read: &str, api_timeout: Option<&str>) -> Run {
         .env("OMMD_MODEL", "main-model")
         .env("OMMD_TRUST_WORKSPACE", "1")
         .env("OMMD_MODEL_READ_TIMEOUT_SECS", read)
-        .env("CLAUDE_CODE_MAX_RETRIES", "0")
+        .env("CLAUDE_CODE_MAX_RETRIES", "1")
         .env("LC_ALL", "C.UTF-8")
         .env_remove("API_TIMEOUT_MS")
         .env_remove("OMMD_API_KEY")
