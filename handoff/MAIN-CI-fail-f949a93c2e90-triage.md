@@ -32,3 +32,22 @@
 4. 裁決與派出的單寫在本單 Reply。
 
 ## Reply
+
+### 裁決（2026-12-30，triage；lead 裁決 2026-12-30）
+
+**判定：** 不穩定測試（時間競態），非產品缺陷，不需修正，不另派 swe。
+
+**根因：** `d207_mcp_server_type::n4_approval_shows_what_will_run` 失敗是互動模式在背景啟動 MCP 伺服器，測試看到提示字元「選擇 [y/a/N]:」就檢查伺服器是否已啟動，偶爾時機太早而讀到不完整的伺服器類型顯示（`'srv'（stdio/http）`）。PR #981（SA-336，head 775b8fd，未含 D-318/D-186）同一 CI run（52564860662）也出現相同失敗，證明並非近期 main 合入造成。lead 已裁決：產品程式不改，僅測試時序問題（見 `handoff/SA-336-verify-fail.md`「lead 裁決：CI 的 d207 失敗是測試的時間競態，產品程式不改（2026-12-30）」）。
+
+**證據：**
+- `ci-result.sh`：build-test job 單一失敗 `d207_mcp_server_type::n4_approval_shows_what_will_run` run=52564841560。
+- PR #981 CI run 52564860662 相同失敗 `d207_mcp_server_type::n4_approval_shows_what_will_run`，PR #981 分支未含近期 main 合入（D-318/D-186），故非近期 commit 回歸。
+- lead 裁決：互動模式背景啟動 MCP 伺服器，測試看到提示字元就檢查，偶爾太早；產品程式不改。
+
+**行動：** 不 revert、不另派 swe、不改產品碼。**偶發：** 測試為背景 MCP 伺服器啟動與 TUI 顯示的時序競態，重跑可能通過。若下一個 main run 綠，視為已修復，不派 swe（patrol.log 記一行「不派 swe：main 不是紅的…」）。
+
+**patrol.log：** 已記「MAIN-CI-fail-f949a93c2e90 改判為不穩定測試（時間競態），非產品缺陷，不 revert、不另派 swe」。
+
+**不需修：** lead 已裁決產品程式不改，僅測試時序競態；修正僅在 PR #981（SA-336）分支由 lead 透過 `/tmp/lead-336/d207/finish.sh` 處理，與 main 無關。
+
+**不開 PR、不自行 revert、不自行改程式碼（triage §8.3 越權）。**

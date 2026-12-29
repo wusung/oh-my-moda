@@ -1539,6 +1539,28 @@ v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，ommd 預設不提供自動更新
 
 （對應 SA-092 / D-123 / REQ-072 / AC-072-01～AC-072-05）
 
+### 組織限制可用的 ommd 版本（SA-403）
+
+適用於 v0.12.0 起（尚未出版）。更早的版本會忽略這兩個設定。
+
+管理者可在 managed 設定檔（`/etc/oh-my-moda/managed-settings.json`）指定允許啟動的版本範圍：
+
+```json
+{
+  "requiredMinimumVersion": "0.12.0",
+  "requiredMaximumVersion": "0.13.2"
+}
+```
+
+- 填 ommd 的版本（`ommd --version` 印出的版號），不是 Claude Code 的版本。兩個設定可以只寫一個，等於上下限的版本可以啟動。
+- 版本不符時，ommd 不啟動，顯示上下限與目前版本，結束碼 1。`ommd update`、`ommd install`、`ommd doctor` 與 `--version` 照常可用。
+- 只在啟動時檢查，執行中的會話不受影響。
+- `ommd update` 不會更新到高於上限的版本。
+- 候選版低於同號的正式版，例如 `0.12.0-rc.1` 低於 `0.12.0`。從原始碼自行建置的開發版，版號可能低於下限而無法啟動。
+- 不是完整版號的值（例如 `"abc"`、`"0.12"`）會忽略。寫在使用者、專案設定或 `--settings` 沒有作用，也不警告。
+
+（對應 SA-403 / REQ-340 FR-340-03～05）
+
 ### ommd sandbox 子命令（SA-093 / REQ-073）
 
 > **安全警告：不要把 sandbox 當成安全邊界，也不要用它執行不信任的程式或命令。** v0.11.0 起，Linux 與 WSL2 上的檔案存取由作業系統限制，但仍有已知限制：
@@ -2309,6 +2331,14 @@ v0.11.0 起：
 - 會話目錄或計畫目錄無法讀取時，不刪除任何資料，並以結束碼 1 結束。
 - `ommd purge --all -i` 會對 `~/.claude.json` 的每個專案條目各問一次，只移除答 `y` 的條目（D-170）。
 
+v0.12.0 起（尚未出版；SA-344）：
+
+- 也會刪除在該專案（含子目錄）啟動、已經結束的背景工作階段：`~/.moda/background-sessions/`（或 `OMMD_BACKGROUND_SESSIONS_DIR` 指定的目錄）內的紀錄與輸出，其中含啟動時的 prompt。`--all` 刪除全部已結束的背景工作階段。
+- 執行中的背景工作階段會保留，並列出短 ID。先執行 `ommd stop <短 ID>`，再重新執行 purge。它的對話紀錄仍會刪除。
+- 無法判斷屬於哪個專案的背景工作階段會保留，並列出數量；只有 `--all` 會刪除。
+- 只刪除該目錄內的檔案。紀錄中的輸出檔若在別處，會列出路徑，請自行處理。
+- 使用 v0.11.0 以前（含）的版本時，請先執行 `ommd stop <id>`，再執行 `ommd rm <id>`。
+
 `ommd purge`（含 `--all`）不會刪除下列資料。v0.11.0 起，計畫、`--dry-run` 與摘要都會列出這些位置，但不顯示檔案內容。需要清除時，請先結束執行中的 ommd，再手動處理：
 
 | 位置 | 內容 | 手動移除 |
@@ -2318,7 +2348,6 @@ v0.11.0 起：
 | `~/.claude/usage-data/`，或 `OMMD_USAGE_DATA_DIR` 指定的目錄 | `ommd insights` 的報告與分析快取，不分專案 | 刪除目錄內的 `report.html`、`report-*.html` 與 `analyzed-sessions.json` |
 | `~/.moda/checkpoints/` | 檢查點，不分專案 | 刪除目錄；之後無法還原到這些檢查點 |
 | `~/.moda/paste-cache/` | 貼上的長文字，不分專案 | 刪除目錄 |
-| `~/.moda/background-sessions/` | 背景工作階段的紀錄與日誌 | 先執行 `ommd stop <id>`，再執行 `ommd rm <id>` |
 | `permissions.plansDirectory` 指定的目錄 | 計畫檔 | 自行刪除不需要的檔案 |
 | scratchpad | 會話的臨時檔案 | 超過 `cleanupPeriodDays` 後自動清理 |
 

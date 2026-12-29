@@ -29,3 +29,5 @@
 - `src/setup/version_gate/tests.rs` 屬 bin 單元測試，由本 PR 的 CI 執行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #995 bd9330ef3505442893ea28bb2f5e16382631c9c8（pr_merge.py）

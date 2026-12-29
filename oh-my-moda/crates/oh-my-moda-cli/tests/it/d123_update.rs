@@ -259,3 +259,24 @@ fn package_manager_install_is_not_modified() {
     assert_eq!(hits.load(Ordering::SeqCst), 0, "不得發出請求");
     sb.assert_untouched();
 }
+
+/// SA-403（REQ-340 FR-340-04）：新版高於組織允許的上限時不下載；等於上限時照常更新。
+#[test]
+fn versions_above_the_organization_maximum_are_skipped() {
+    for (maximum, updated) in [("998.0.0", false), (NEW_VERSION, true)] {
+        let sb = Sandbox::new();
+        let managed = sb.home.path().join("managed.json");
+        std::fs::write(&managed, serde_json::json!({"requiredMaximumVersion": maximum}).to_string()).unwrap();
+        let (endpoint, hits) = serve(NEW_VERSION, sha256(&payload()), Delivery::Full);
+        let out = sb.update(&[("OMMD_UPDATE_ENDPOINT", &endpoint), ("OMMD_MANAGED_SETTINGS_FILE", managed.to_str().unwrap())]);
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert!(out.status.success(), "{maximum}: {text}{}", stderr(&out));
+        assert_eq!(hits.load(Ordering::SeqCst), if updated { 2 } else { 1 }, "{maximum}：請求數");
+        if updated {
+            assert!(sb.version_of(&sb.exe()).contains(NEW_VERSION), "{text}");
+        } else {
+            assert!(text.contains(NEW_VERSION) && text.contains("最高版本 998.0.0"), "{text}");
+            sb.assert_untouched();
+        }
+    }
+}

@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-995-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 1b40711cb5abf158a36f6fdb3d037e2e2ac8911d
+**Review：** PASS
+
+SA-403（PR #995，head 1b40711cb5abf158a36f6fdb3d037e2e2ac8911d）與 REQ-340 FR-340-03～05、AC-340-03～07 對照無誤：managed 設定的 requiredMinimumVersion/requiredMaximumVersion 僅在 main 啟動時檢查一次；低於下限以結束碼 1 並印出上下限、目前版本與「組織核准的方式更新」，高於上限同樣以結束碼 1 並提示安裝核准版本；等於上下限允許啟動；update/install/doctor/--version 略過閘門照常執行，update 不會下載高於上限的版本；比較用 SemVer 數值比較（非字串比較），無效值與非 managed 來源皆忽略不警告。diff 共 11 檔（238＋／3－），皆屬任務範圍；無 scripts/hooks/.claude/.github/AGENTS.md 改動、無巢狀重複目錄、無備份暫存檔、無衝突標記、無憑證；單元測試與整合測試已隨 PR 新增並覆列對應 AC。
+
+備註：
+- main.rs 將 "// REQ-036 FR-036-03：`--bg` 與 `-p`/`--print` 不能併用……" 註解移到了 `setup::version_gate::exit_if_not_allowed(&args);` 同一行，實際 --bg/-p 衝突檢查仍在下一行 `exit_on_bg_print_conflict`，註解語意不精確，屬文件小錯，不影響判定。
+- managed 設定路徑：當 /etc/oh-my-moda/managed-settings.json 存在時，OMMD_MANAGED_SETTINGS_FILE 會被系統檔覆寫（oh-my-moda-config 現有行為，REQ-051）；本 PR 整合測試賴該檔不存在的測試環境，屬既存機制，非本 PR 新增缺陷。

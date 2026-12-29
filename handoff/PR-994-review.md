@@ -19,3 +19,19 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-994-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 39b93e25ba3bf90f5fcba98186b503b37e5bded6
+**Review：** PASS
+
+SA-344 第 1 批（REQ-069 FR-069-15，AC-069-14～16）：實作符合驗收條件。
+
+- `purge/background.rs` 新增：依 `<id>` 組 `.log`/`.json` 路徑刪除（不採用紀錄中的 `log_path`），先刪 `.log` 再刪 `.json`，只處理 `<UUID>.json`/`<UUID>.log` 檔名；`log_path` 指向目錄外時該檔不刪且在「Not deleted」列出路徑；`<id>.log`/`<id>.json` 為符號連結時只刪連結不動目標。`sessions.rs` 的 `owner`、`file_names` 已提昇為 pub(super) 供複用，歸屬比對用 `Path::starts_with`（元件比對，`/work/app` 不會誤包 `/work/app-2`）。
+- 執行中偵測共用 `BackgroundSessionRecord::live_status()`（PID + `/proc/<pid>/stat` 啟動時間，與 `ommd stop`/`ommd rm` 同一機制）：執行中保留、列出短 ID 與 `ommd stop <短 id>` 提示、不影響結束碼、`--all` 與 `-i` 相同且不詢問這些項目；紀錄寫著執行中但程序已消失或 PID 已被其他行程使用視為已結束並刪除；無 PID 的「running」紀錄視為剛啟動而保留。刪除每項前於 `background::delete` 再執行一次 `is_running` 重檢（FR-069-15 (e)）。
+- `purge.rs`：`PurgeItem::delete` 改傳回 `Result<bool, String>`，背景工作階段因執行中被保留時 `deleted=false`、`error=None`，不導致退出碼 1；`find_sessions_or_exit` 將背景工作階段群組合併進 `found.groups`，並把 `background_kept`/`background_running`/`other_logs` 傳入 `Notes`。
+- `notes.rs`：計畫/摘要分別列出保留的背景工作階段、執行中者、目錄外的輸出檔；不再把 `~/.moda/background-sessions` 列在「不刪除」清單。
+- 測試：新增 `background/tests.rs` 2 項單元測試與整合測試 `sa344_purge_background.rs` 6 項（AC-069-14 子目錄歸屬、`--dry-run` 與實際刪除一致、`--all`/環境變數目錄；AC-069-15 執行中保留與 `ommd stop` 提示；AC-069-16 目錄外檔案不動、符號連結、PID 已消失、無 cwd/壞 JSON/孤兒 `.log` 保留並列出數量、僅 `--all` 刪除、`notes.txt` 不動）。CI 已於 head 39b93e25b 顯示 sa344_ 4、sa089_ 11、purge 44、d155_ 27、background_mode 15、d114_ 63、d248_ 20 通過，以及本 PR 的 2 項 bin 單元測試；故不以「測試可能失敗」列為 FAIL。
+- `docs/usage.md` 新增 v0.12.0 節並從不刪除清單移除 `~/.moda/background-sessions`，與新行為一致；`docs/notes/swe/SA-344.md` 新增 swe 筆記。
+- 未改動 scripts／hooks／.claude／.github／AGENTS.md；無巢狀重複目錄、備份／暫存檔、衝突標記、憑證；亦未碰第 2 批範圍（`~/.ommd.json`、`trusted-folders`、`tool-results`）。
+
+備註：
+- `docs/usage.md` 說「執行中的背景工作階段……它的對話紀錄仍會刪除」，實作上背景工作階段的紀錄與輸出在執行中全數保留；此句若指 `ommd session` 的對話紀錄，則屬 FR-069-12 (d) 的既有行為，與本 PR 無衝突，建議下一輪文件修訂時釐清 wording（非缺陷，PASS 不受影響）。
+- `BackgroundSessionStore::default_dir()` 會先檢查 `trust::linked_store()`，再才處理 `OMMD_BACKGROUND_SESSIONS_DIR`；此為既存 store 行為，CI 已綠，執行 `purge --all` 或指定 `OMMD_BACKGROUND_SESSIONS_DIR` 時可留意。

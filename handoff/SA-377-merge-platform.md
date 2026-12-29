@@ -31,3 +31,5 @@
 - model `--lib thinking`：9 passed
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #992 7235e75cfd7cadf95482e181f3b1cb06a881539b（pr_merge.py）

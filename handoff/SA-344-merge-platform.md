@@ -27,3 +27,5 @@
 - `src/commands/purge/background/tests.rs` 的 2 項屬 bin 單元測試，由本 PR 的 CI 執行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #994 8572ebe731888ec77348e7cbcdad148a8f224091（pr_merge.py）

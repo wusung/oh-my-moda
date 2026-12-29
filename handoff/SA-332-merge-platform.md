@@ -2,9 +2,9 @@
 **PR:** #993 https://github.com/wusung/oh-my-moda/pull/993
 **分支：** SA-332-swe-20262639
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-332-swe-20262639
-**Head：** 7b37985e8aafbebd1b756b60c681c97feed5bac5
+**Head：** 1613b143385f74c798936650440eedb12d34e26f
 **標題：** 模型請求可加上自訂標頭
-**開立：** task_pr.py 2026-12-30 01:21:11（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-30 02:13:45（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## 摘要（SA-332 第 1 批，REQ-303 A 節）
