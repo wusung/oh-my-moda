@@ -40,7 +40,10 @@ fn shift_tab_answers_only_outside_a_draft() {
     let mut term = Term::start(&sb, stub_port, SIZE, &[]);
     term.send("go\r");
     wait_menu(&term);
-    term.wait("第 2 項", |s| has(s, ACCEPT));
+    // 診斷：先確認選單出現；第 2 項的文字由下面的 assert 再查。
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(has(&term.screen(), "❯ 1."), "menu");
+    assert!(has(&term.screen(), ACCEPT), "accept option missing");
     // 有草稿時：Shift+Tab 只是草稿，選單仍在，檔案沒有寫入。
     term.send("a");
     term.wait("草稿", |s| has(s, "Send or clear your message to answer"));
