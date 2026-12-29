@@ -2732,10 +2732,10 @@ ommd --autocompact 0
 
 - 以 `--no-session-persistence` 執行時沒有會話紀錄，不會自動壓縮（D-316，既有缺陷，另單處理）。
 - 回合中途的背景任務停止通知與 Stop hook 的 `reason` 沒有寫入會話紀錄，壓縮後不會出現在之後的請求中。
-- 歷史超過 32,000 token 時主請求仍只送截斷後的內容（預算於批次 2b 處理），摘要則使用全部歷史。要送出較長的歷史，設 `OMMD_HISTORY_BUDGET=<token 數>`（`0` 為不限）。
+- 不再有歷史預算上限（批次 2b 取消 32,000）：`OMMD_HISTORY_BUDGET`（legacy `OMD_HISTORY_BUDGET`）unset／空字串／`0` 與無效值皆不限制歷史；無效值會在 stderr 印「不限制歷史」警告。摘要與主請求都使用全部歷史。
 - 回合開始的估算不含 `@路徑` 附件。
 
-（對應 SA-347 / REQ-310 批次 2a）
+（對應 SA-347 / REQ-310 批次 2a、2b）
 
 ### /recap Session recap（對應 SA-111 / REQ-092）
 
