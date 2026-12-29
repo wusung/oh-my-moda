@@ -131,7 +131,19 @@ fn d316_no_files_are_written_and_continue_finds_nothing() {
     let mut resumed = env.start(&["--continue"]);
     resumed.turn("probe-msg");
     let req = env.last_request();
+    // 探針必須真的送出（否則下面「不含」是空驗）。
+    assert_eq!(count(&req, "probe-msg"), 1, "--continue 後的請求應含探針訊息：{req}");
     assert!(!req.contains("first-msg") && !req.contains("third-msg") && !req.contains("D316-SUMMARY"), "--continue 不得找到這段對話：{req}");
+    normal_session_writes(&env);
+}
+
+/// 對照：同一個會話目錄，一般會話確實寫入檔案（否則目錄路徑寫錯，「沒有檔案」會空驗通過）。
+fn normal_session_writes(env: &Env) {
+    let mut pty = env.start(&["--session-id", OLD_ID]);
+    pty.turn("control-msg");
+    let file = env.read(&format!("{OLD_ID}.messages.jsonl"));
+    assert!(file.contains("control-msg"), "對照：一般會話應寫入會話目錄：{file}");
+    assert!(!entries_under(&env.path("sessions")).is_empty(), "對照：一般會話應在會話目錄留下檔案");
 }
 
 /// AC 4：`/compact` 成功後，下一個請求是摘要加上之後的內容；`/copy` 取得最後一則回覆；`/context` 顯示本會話的內容。
@@ -174,6 +186,9 @@ fn d316_interactive_auto_compaction_sends_one_summary_request() {
     assert_eq!(summary_requests(&env), 1, "達門檻時應送出一次摘要請求");
     let req = env.last_request();
     assert!(req.contains("D316-SUMMARY") && !req.contains("first-msg"), "{req}");
+    pty.exit();
+    assert!(entries_under(&env.path("sessions")).is_empty(), "自動壓縮後會話目錄不得有任何項目：{:?}", entries_under(&env.path("sessions")));
+    normal_session_writes(&env);
 
     let control = Env::new();
     let mut plain = control.start(&[NO_PERSIST]);
@@ -187,13 +202,22 @@ fn d316_interactive_auto_compaction_sends_one_summary_request() {
 /// AC 5（`-p`）：單一回合內多次工具呼叫達門檻時送出一次摘要請求。對照：未達門檻時沒有。
 #[test]
 fn d316_print_mid_turn_compaction_sends_one_summary_request() {
+    // 單一回合內兩次工具呼叫；門檻在第二次之後才達到。
     let env = Env::new();
-    let out = env.print(&[NO_PERSIST, "--print", "run-env big-usage"]);
+    let out = env.print(&[NO_PERSIST, "--print", "run-env two-calls big-usage"]);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    assert_eq!(summary_requests(&env), 1, "達門檻時應送出一次摘要請求");
+    assert_eq!(env.tool_ids().len(), 2, "兩次工具呼叫都應實際執行");
+    assert_eq!(summary_requests(&env), 1, "同一回合內多次工具呼叫達門檻時應送出一次摘要請求");
+    let requests = env.requests();
+    let at = requests.iter().position(|r| r.contains(SUMMARY_MARK)).expect("摘要請求");
+    let next = requests.get(at + 1).unwrap_or_else(|| panic!("摘要請求之後沒有下一個請求"));
+    assert!(next.contains("D316-SUMMARY"), "摘要請求之後的下一個請求應含摘要：{next}");
+    assert!(entries_under(&env.path("sessions")).is_empty(), "-p 不保存時會話目錄不得有任何項目");
+    normal_session_writes(&env);
 
+    // 對照：同樣兩次工具呼叫、未達門檻，不送摘要請求。
     let control = Env::new();
-    let out = control.print(&[NO_PERSIST, "--print", "run-env plain"]);
+    let out = control.print(&[NO_PERSIST, "--print", "run-env two-calls plain"]);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(summary_requests(&control), 0, "未達門檻（對照）不得送摘要請求");
 }
@@ -201,17 +225,32 @@ fn d316_print_mid_turn_compaction_sends_one_summary_request() {
 /// AC 6：回合中按 Esc 中斷（工具執行中），下一回合的請求中每個工具呼叫都有結果。對照：一般會話。
 #[test]
 fn d316_esc_during_a_tool_keeps_every_call_paired_in_the_next_request() {
-    for args in [vec![NO_PERSIST], vec!["--session-id", OLD_ID]] {
-        let env = Env::new();
-        let mut pty = env.start(&args);
-        pty.send("run-env slow-tool\n");
-        pty.wait_until("工具開始執行", || env.path("work/started.flag").exists());
-        pty.send("\x1b");
-        pty.command("after-esc", "REPLY-");
-        let req = env.last_request();
-        assert_tool_pair(&req, "toolu_1");
-        assert_eq!(count(&req, "after-esc"), 1, "{args:?}: {req}");
-    }
+    let env = Env::new();
+    let mut pty = env.start(&[NO_PERSIST]);
+    pty.send("run-env slow-tool\n");
+    pty.wait_until("工具開始執行", || env.path("work/started.flag").exists());
+    pty.send("\x1b");
+    pty.command("after-esc", "REPLY-");
+    let req = env.last_request();
+    assert_tool_pair(&req, "toolu_1");
+    assert_eq!(count(&req, "after-esc"), 1, "{req}");
+    pty.exit();
+    assert!(entries_under(&env.path("sessions")).is_empty(), "Esc 中斷後會話目錄不得有任何項目：{:?}", entries_under(&env.path("sessions")));
+    normal_session_writes(&env);
+}
+
+/// 對照：一般會話（不加旗標）中斷後的下一個請求同樣結構合法。
+#[test]
+fn d316_esc_during_a_tool_in_a_normal_session_is_paired_too() {
+    let env = Env::new();
+    let mut pty = env.start(&["--session-id", OLD_ID]);
+    pty.send("run-env slow-tool\n");
+    pty.wait_until("工具開始執行", || env.path("work/started.flag").exists());
+    pty.send("\x1b");
+    pty.command("after-esc", "REPLY-");
+    let req = env.last_request();
+    assert_tool_pair(&req, "toolu_1");
+    assert_eq!(count(&req, "after-esc"), 1, "{req}");
 }
 
 /// AC 7（對照）：一般會話的請求與會話檔內容不變：兩回合都寫入，第二回合含第一回合。

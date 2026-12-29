@@ -58,9 +58,14 @@ fn reply(stub: &Stub, body: String) -> serde_json::Value {
     let last = parsed["messages"].as_array().and_then(|m| m.last()).map(|m| m.to_string()).unwrap_or_default();
     let is_summary = body.contains(SUMMARY_MARK);
     let mut requests = stub.requests.lock().unwrap();
-    requests.push(body);
+    requests.push(body.clone());
     if is_summary {
         return serde_json::json!([{"type": "text", "text": "<summary>D316-SUMMARY</summary>"}]);
+    }
+    // `two-calls`：第一次工具結果之後再要求第二次工具呼叫（同一回合多次工具呼叫）。
+    if last.contains("tool_result") && body.contains("two-calls") && body.contains("\"toolu_1\"") && !body.contains("\"toolu_2\"") {
+        return serde_json::json!([{"type": "tool_use", "id": "toolu_2", "name": "bash",
+            "input": {"command": "echo \"$OMMD_SESSION_ID\" >> tool-ids.log"}}]);
     }
     if last.contains("run-env") && !last.contains("tool_result") {
         // `slow-tool`：工具先建立 started.flag 再睡眠，供 Esc 中斷測試使用。
@@ -81,7 +86,9 @@ fn serve(stub: &Stub, mut stream: TcpStream) {
         ("404 Not Found", "{}".to_string())
     } else {
         // 請求含 `big-usage` 時回報大的輸入用量（觸發自動壓縮門檻，窗口採預設 128,000）。
-        let input = if body.contains("big-usage") { 120_000 } else { 1000 };
+        // `two-calls` 時只有第一次工具結果之後的回應才回報大用量，門檻因此在第二次工具呼叫之後才達到。
+        let big = body.contains("big-usage") && (!body.contains("two-calls") || body.matches("tool_use_id").count() >= 1);
+        let input = if big { 120_000 } else { 1000 };
         let content = reply(stub, body);
         let stop = if content[0]["type"] == "tool_use" { "tool_use" } else { "end_turn" };
         let msg = serde_json::json!({
