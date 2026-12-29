@@ -146,7 +146,7 @@ fn wait_exit(mut child: Child, limit: Duration) -> std::process::Output {
     child.wait_with_output().unwrap()
 }
 
-/// E10：SIGINT 中斷 turn，外掛的 Interrupt hook 執行，收到 source=person、channel=signal 的 payload。
+/// E10：SIGINT 中斷 turn，外掛的 Interrupt hook 執行，收到 source=user、via=terminal 的 payload。
 #[test]
 fn e10_plugin_interrupt_hook_runs_on_sigint() {
     let fx = fixture();
@@ -162,6 +162,6 @@ fn e10_plugin_interrupt_hook_runs_on_sigint() {
     let text = std::fs::read_to_string(&fx.payload).expect("外掛的 Interrupt hook 應執行");
     let p: serde_json::Value = serde_json::from_str(&text).expect("payload json");
     assert_eq!(p["hook_event_name"], "Interrupt");
-    assert_eq!(p["source"]["type"], "person");
-    assert_eq!(p["source"]["channel"], "signal");
+    assert_eq!(p["source"], "user");
+    assert_eq!(p["via"], "terminal");
 }

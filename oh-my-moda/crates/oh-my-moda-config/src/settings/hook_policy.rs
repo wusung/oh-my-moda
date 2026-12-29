@@ -3,7 +3,7 @@
 //! 唯一的求值處是 [`evaluate`]。載入設定時在合併各層之前套用，`Settings::hooks` 只留下會執行的
 //! hook，執行點不必再判斷；`/goal` 與載入警告也用同一個結果。
 use super::layer_merge::FileLayer;
-use super::{HooksSettings, ParsedSettings, Settings, hook_events, hook_types};
+use super::{HooksSettings, ParsedSettings, Settings, hook_events, hook_types, interrupt_matcher};
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 
@@ -169,6 +169,7 @@ impl HookLayers {
         for f in self.0.iter().filter(|f| scope.runs(&f.layer)) {
             warnings.extend(hook_events::unsupported_warnings(&f.path, &f.hooks)); // D-201
             warnings.extend(hook_types::unsupported_warnings(&f.path, &f.hooks)); // SA-341
+            warnings.extend(interrupt_matcher::unknown_source_warnings(&f.path, &f.hooks)); // D-188
         }
         for (layer, slot) in [("managed", managed), ("file", file)] {
             if let Some((_, _, settings, _)) = slot.as_mut().filter(|_| !scope.runs(layer)) {

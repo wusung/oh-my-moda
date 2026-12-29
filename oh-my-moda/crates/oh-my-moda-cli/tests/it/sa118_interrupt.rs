@@ -195,10 +195,27 @@ fn timeout_interrupt_fires_system_hook_and_kills_tool() {
     assert_eq!(p["source"], "system");
     assert_eq!(p["reason"], "other");
     assert_eq!(p["ommd_reason"], "timeout");
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("Interrupt hook failed"), "hook failure is logged: {stderr}");
     std::thread::sleep(Duration::from_secs(3));
     assert!(!marker.exists(), "interrupted Bash process group must be terminated");
+}
+
+/// FR-109-07：hook 失敗只出現在偵錯日誌，不顯示在畫面。
+#[test]
+fn failed_hook_is_reported_only_in_the_debug_log() {
+    for debug in [false, true] {
+        let fx = fixture("; echo hook-broke >&2; exit 1");
+        let mut cmd = ommd(&fx, start_stub(None));
+        cmd.env("OMMD_TURN_TIMEOUT_SECS", "1");
+        cmd.args(["--permission-prompts", "auto", "--print", "hello"]);
+        if debug {
+            cmd.arg("--debug");
+        }
+        let out = wait_exit(cmd.spawn().expect("spawn ommd"), Duration::from_secs(20));
+        assert_eq!(payload(&fx)["source"], "system", "hook 應執行");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(stderr.contains("Interrupt hook failed"), debug, "{stderr}");
+        assert_eq!(stderr.contains("hook-broke"), debug, "{stderr}");
+    }
 }
 
 /// AC-109-02：另一個行程以 `ommd stop <id>` 停止進行中的 turn。

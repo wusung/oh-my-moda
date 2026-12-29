@@ -121,3 +121,23 @@ fn precheck_refuses_without_home_and_creates_a_private_data_dir() {
         assert_eq!(mode & 0o777, 0o700);
     }
 }
+
+/// D-188：外掛的 `Interrupt` hook 以 matcher 比對中斷來源；`Stop` 不套用 matcher。
+#[test]
+fn plugin_interrupt_matcher_filters_by_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let hooks = Hooks::new(Settings::default()).with_plugins(vec![plugin(
+        "A",
+        dir.path(),
+        vec![
+            ("Interrupt", json!({"matcher": "user", "hooks": [{"command": "u"}]})),
+            ("Interrupt", json!({"matcher": "session|system", "hooks": [{"command": "s"}]})),
+            ("Interrupt", json!({"matcher": "^sys", "hooks": [{"command": "r"}]})),
+            ("Stop", json!({"matcher": "user", "hooks": [{"command": "stop"}]})),
+        ],
+    )]);
+    assert_eq!(sources(&hooks.matching_hooks("Interrupt", "user")), [pair("u", Some("A"))]);
+    assert_eq!(sources(&hooks.matching_hooks("Interrupt", "session")), [pair("s", Some("A"))]);
+    assert_eq!(sources(&hooks.matching_hooks("Interrupt", "system")), [pair("s", Some("A")), pair("r", Some("A"))]);
+    assert_eq!(sources(&hooks.matching_hooks("Stop", "")), [pair("stop", Some("A"))]);
+}

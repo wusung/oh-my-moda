@@ -73,7 +73,7 @@ const INTERRUPT_SOURCES: &[&str] = &[
     "Interrupt sources:",
     "  user     Esc or Ctrl+C during a turn (via \"terminal\"), or `ommd stop <session-id>` without OMMD_SESSION_ID",
     "  session  another session runs `ommd stop <session-id>` (ommd_source_session = its OMMD_SESSION_ID)",
-    "  system   turn timeout via OMMD_TURN_TIMEOUT_SECS (reason \"other\", ommd_reason \"timeout\") or SIGTERM",
+    "  system   turn timeout via OMMD_TURN_TIMEOUT_SECS (reason \"other\", ommd_reason \"timeout\")",
     "The matcher is compared with the source, for example \"user\" or \"user|session\".",
     "A completed turn never fires Interrupt; Stop fires only when the model ends the turn.",
 ];

@@ -167,6 +167,8 @@ fn payload_fields_of_each_source() {
     let timeout = InterruptSource::System { reason: "timeout".into() };
     let expected = serde_json::json!({"source": "system", "reason": "other", "ommd_reason": "timeout"});
     assert_eq!(timeout.to_json_value(), expected);
+    let other = InterruptSource::System { reason: "shutdown".into() };
+    assert_eq!(other.to_json_value(), serde_json::json!({"source": "system", "reason": "other"}));
 }
 
 /// AC-109-07：清單為完整比對，其他寫法為正規表示式；無效的正規表示式不執行。

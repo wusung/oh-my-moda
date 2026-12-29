@@ -3,11 +3,10 @@
 //! turn 執行期間同時監看三類中斷來源，任一發生即中止 turn（丟棄 turn future，
 //! 進行中的工具子程序由其 drop guard 終止），再以對應來源呼叫
 //! [`Hooks::run_interrupt`]：
-//! - `person`：TTY 上按 Esc（`channel: "keyboard"`）或 SIGINT／Ctrl+C（`channel: "signal"`）；
-//! - `session`：另一個 session 以 `ommd stop <id>` 送出中斷要求（`source_session`
-//!   取自要求方的 `OMMD_SESSION_ID`，不可得時為 `"unknown"`）；
-//! - `system`：turn 逾時（`OMMD_TURN_TIMEOUT_SECS`，`reason: "timeout"`）或
-//!   SIGTERM（`reason: "shutdown"`）。
+//! - `user`：TTY 上按 Esc 或 SIGINT／Ctrl+C；
+//! - `session`：另一個 session 以 `ommd stop <id>` 送出中斷要求（要求方取自
+//!   `OMMD_SESSION_ID`，不可得時視為 `user`）；
+//! - `system`：turn 逾時（`OMMD_TURN_TIMEOUT_SECS`）或 SIGTERM。
 //!
 //! 正常完成的 turn 不觸發（`select!` 以 turn 優先）；hook 結果一律不改變中斷（FR-109-07）。
 
