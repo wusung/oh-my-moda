@@ -46,3 +46,5 @@
 「保留 10 分鐘」與「重試 10 分鐘」以單元測試驗證，沒有實際等待；`protocol` 的單元測試由本 PR 的 CI 執行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1014 858f56df5efc033eb352aab17c6eb9cf5659c17d（pr_merge.py）

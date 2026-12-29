@@ -2,9 +2,9 @@
 **PR:** #1016 https://github.com/wusung/oh-my-moda/pull/1016
 **分支：** D-272-swe-20262664
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-272-swe-20262664
-**Head：** 5f99808b9d556defb4d796501563514786c2f536
+**Head：** c4c5dd532922163a2ad151f00d891840f64a37d4
 **標題：** macOS 使用另一份唯讀命令清單，沒有核對過的一律詢問
-**開立：** task_pr.py 2026-12-30 06:20:52（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-30 06:53:19（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## 摘要（D-272）

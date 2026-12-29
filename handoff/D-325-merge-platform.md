@@ -2,9 +2,9 @@
 **PR:** #1017 https://github.com/wusung/oh-my-moda/pull/1017
 **分支：** D-325-swe-20262667
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-325-swe-20262667
-**Head：** 60b464441a21c5751f7d4700613aa98cf1568236
+**Head：** c97175cc25d5d9ac578abefd04b4ae1ef53254f0
 **標題：** 縮小終端改用逐行輸入的途中按 Enter 照常送出
-**開立：** task_pr.py 2026-12-30 06:23:13（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-30 06:48:32（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## 摘要（D-325）
