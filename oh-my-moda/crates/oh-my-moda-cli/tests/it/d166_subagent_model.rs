@@ -132,7 +132,7 @@ fn ommd(args: &[&str], settings: Value, script: Vec<Value>, managed: Option<Valu
 
 /// 主會話委派給 `agent_type`，子代理回覆 `SUB-DONE`，主會話再回覆 `MAIN-DONE`。
 /// `model`：子代理工具參數；`def_model`：代理定義的 model；`settings`：允許／拒絕清單；
-/// `managed`：managed settings（可擱置 `deniedModels`）。
+/// `managed`：managed settings（例如 `deniedModels`）。
 fn delegate(
     agent_type: &str,
     model: Option<&str>,
@@ -145,7 +145,7 @@ fn delegate(
         custom["reviewer"]["model"] = json!(m);
     }
     let agents = custom.to_string();
-    let mut args = vec!["-p", "go", "--agents", agents.as_str()];
+    let args = ["-p", "go", "--agents", agents.as_str()];
     let run = ommd(
         &args,
         settings,
@@ -183,7 +183,6 @@ fn delegate(
     run
 }
 
-/// 僅透過 `--agents` 傳遞定義與 model（不經 `delegate`，方便控管 managed 設定）。
 fn model_of(request: &Value) -> String {
     request["model"].as_str().unwrap_or("(missing)").to_string()
 }
