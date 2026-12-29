@@ -524,6 +524,10 @@ impl Agent {
         exec_agent.is_subagent = true; exec_agent.session_rules = self.session_rules.clone(); // 子代理共用規則（SA-355 c-2a）
         exec_agent.inherit_skills(self.loaded_plugins.clone(), self.tools.contains_key("Skill"));
         crate::subagent::tool_filter::apply(&mut exec_agent);
+        // SA-381：套用代理檔的 permission_mode（與 tool/agent.rs 的 invoke 共用 agent_mode::apply_permission_mode）。
+        if let Some(def) = self.subagent_manager.get_agent_type(subagent_type) {
+            crate::subagent::agent_mode::apply_permission_mode(&mut exec_agent, &def, &self.settings);
+        }
         exec_agent
     }
 

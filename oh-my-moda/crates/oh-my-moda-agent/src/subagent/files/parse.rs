@@ -5,7 +5,7 @@
 
 use super::clean;
 use crate::subagent::definitions::definition_to_agent;
-use crate::subagent::AgentType;
+use crate::subagent::{AgentType, PermissionMode};
 use oh_my_moda_config::printable::is_unprintable;
 use oh_my_moda_config::tool_rules::split_tool_list;
 use serde_json::{Map, Value};
@@ -15,11 +15,11 @@ use std::path::Path;
 const MAX_NAME_CHARS: usize = 256;
 
 /// 1a 不生效的欄位，每檔各警告一則（FR-332-07）。`effort`、`maxTurns` 已解析保存但不套用（lead 裁決）；
+/// `permissionMode` 已由 parse_file 分別處理（有效則套用，無效則警告並忽略，不略過整檔）。
 /// 其餘忽略。`hooks`、`mcpServers` 另加「不會執行」。
 const UNSUPPORTED: &[&str] = &[
     "effort",
     "maxTurns",
-    "permissionMode",
     "skills",
     "hooks",
     "mcpServers",
@@ -91,11 +91,36 @@ pub(super) fn parse_file(path: &Path, raw: &str) -> Outcome {
         }
     }
 
-    let agent = match definition_to_agent(&name, &def) {
+    let mut agent = match definition_to_agent(&name, &def) {
         Ok(agent) => agent,
         Err(problems) => return Outcome::Skipped(problems.join("; ")),
     };
-    let warnings: Vec<String> = unsupported_warning(path, &front).into_iter().collect();
+    // 裁決 1：permissionMode 從 frontmatter 獨立處理（不放入 def，避免 validate_definition
+    // 的 enum_field 對代理檔略過整檔）。有效值套用；bypassPermissions 一律為 None；
+    // 無效值警告一次，不影響載入。
+    let mut permission_mode_warning: Option<String> = None;
+    if let Some(Value::String(s)) = front.get("permissionMode") {
+        match PermissionMode::from_str_value(s) {
+            Ok(mode) => {
+                if mode != PermissionMode::BypassPermissions {
+                    agent.permission_mode = Some(mode);
+                }
+                // bypassPermissions 一律轉為 None（不可越過主會話，裁決 1）。
+            }
+            Err(_) => {
+                permission_mode_warning = Some(format!(
+                    "warning: 代理檔 {} 的 permissionMode 值 '{}' 無效，已忽略（沿用主會話模式；可用值：{}）",
+                    path.display(),
+                    s,
+                    oh_my_moda_config::permission_mode::VALID_PERMISSION_MODES
+                ));
+            }
+        }
+    }
+    let mut warnings: Vec<String> = unsupported_warning(path, &front).into_iter().collect();
+    if let Some(w) = permission_mode_warning {
+        warnings.push(w);
+    }
     Outcome::Agent { agent, warnings }
 }
 
@@ -179,7 +204,6 @@ fn unsupported_warning(path: &Path, front: &Map<String, Value>) -> Option<String
         .filter(|k| front.contains_key(**k))
         .map(|k| match *k {
             "hooks" | "mcpServers" => format!("{k}（不會執行）"),
-            "permissionMode" => format!("{k}（尚未支援，沿用主會話的權限模式）"),
             "effort" | "maxTurns" => format!("{k}（已保存，目前不會套用）"),
             _ => (*k).to_string(),
         })

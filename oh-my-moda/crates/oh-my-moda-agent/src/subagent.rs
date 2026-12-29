@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use rand::Rng;
 use uuid::Uuid;
 use anyhow::{Result, Error};
-use oh_my_moda_config::settings::Settings;
+use oh_my_moda_config::settings::{PermissionMode, Settings};
 use std::path::PathBuf;
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -12,6 +12,7 @@ mod active;
 pub(crate) mod builtin;
 pub mod definitions;
 pub mod files;
+pub(crate) mod agent_mode;
 pub mod session_agent;
 pub(crate) mod tool_filter;
 pub use builtin::{builtin_agent_types, DEFAULT_SUBAGENT_TYPE};
@@ -65,6 +66,11 @@ pub struct AgentType {
     /// 代理檔與 `--agents` 的 `maxTurns`：解析驗證後保存，目前不套用（每代理上限尚未實作）。
     #[serde(skip)]
     pub max_turns: Option<u32>,
+    /// 代理檔（REQ-332）與 `--agents` 的 `permissionMode`：解析驗證後保存，套用到子代理執行時的權限模式。
+    /// `bypassPermissions` 一律轉為 `None`（不可越過主會話）；無效值回 `None` 並警告（不影響載入）。
+    /// `#[serde(skip)]`：舊格式與不認得的值不讓載入失敗。
+    #[serde(skip)]
+    pub permission_mode: Option<PermissionMode>,
     /// 內建代理標記（不參與反序列化）。內建代理作為主會話時只限制工具，
     /// 不改系統提示與模型；以 `--agents` 覆寫同名內建代理時標記為否。
     #[serde(skip)]

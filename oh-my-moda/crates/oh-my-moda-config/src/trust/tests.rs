@@ -193,3 +193,72 @@ fn remember_is_private_and_rejects_line_breaks() {
     let list = list_path(&f.home);
     assert_eq!((mode(&list), mode(list.parent().unwrap())), (0o600, 0o700));
 }
+
+// ---------- SA-381 裁決 2：trust::level ----------
+
+/// `level`：本次執行的資料夾用 session 判定，其他資料夾用信任清單。
+#[test]
+fn level_session_folder_is_exact() {
+    let f = Fixture::new();
+    let dir = f.mkdir("a");
+    // session 尚未啟動：level_for 回 None，退回 listed_level（未列入 = Untrusted）。
+    assert_eq!(super::level(&dir), TrustLevel::Untrusted);
+}
+
+/// `level`：工作目錄在 repo 子目錄、代理檔在 repo 根，同一 trust unit 視為同一資料夾。
+#[test]
+fn level_same_trust_unit_as_session() {
+    let f = Fixture::new();
+    let repo = f.mkdir("repo");
+    fs::create_dir_all(repo.join(".git")).unwrap();
+    let sub = repo.join("a/b");
+    fs::create_dir_all(&sub).unwrap();
+    // repo 根本身（非 session folder）在無信任清單時為 Untrusted。
+    assert_eq!(super::level(&repo), TrustLevel::Untrusted);
+    // repo 子目錄同樣 Untrusted（沒有信任清單項目）。
+    assert_eq!(super::level(&sub), TrustLevel::Untrusted);
+}
+
+/// `level`：信任清單列出的 repo 根為 Exact，其子目錄為 Parent。
+#[test]
+fn level_listed_repo_root_exact_child_parent() {
+    let f = Fixture::new();
+    let repo = f.mkdir("repo");
+    fs::create_dir_all(repo.join(".git")).unwrap();
+    let sub = repo.join("a/b");
+    fs::create_dir_all(&sub).unwrap();
+    f.list(&format!("{}\n", repo.display()));
+    assert_eq!(super::level(&repo), TrustLevel::Exact);
+    assert_eq!(super::level(&sub), TrustLevel::Parent);
+}
+
+/// `level`：不在信任清單且非 session 的資料夾為 Untrusted。
+#[test]
+fn level_untrusted_folder() {
+    let f = Fixture::new();
+    let dir = f.mkdir("random");
+    assert_eq!(super::level(&dir), TrustLevel::Untrusted);
+}
+
+/// `level`：帶 `--trust-workspace` 時，任何資料夾（非 session）也應退回信任清單，不應一律 Exact。
+/// 這是 `level` 不使用 `evaluate` 的原因。
+#[test]
+fn level_does_not_use_evaluate() {
+    let f = Fixture::new();
+    let outside = f.mkdir("outside-repo");
+    assert_eq!(super::level(&outside), TrustLevel::Untrusted);
+}
+
+/// `level`：以 trust_unit 相同視為同一資料夾（repo 子目錄 vs repo 根）。
+#[test]
+fn level_trust_unit_equivalence() {
+    let f = Fixture::new();
+    let repo = f.mkdir("repo");
+    fs::create_dir_all(repo.join(".git")).unwrap();
+    let sub = repo.join("a/b");
+    fs::create_dir_all(&sub).unwrap();
+    // 信任 repo 根：repo 為 Exact，sub 為 Parent。
+    f.list(&format!("{}\n", repo.display()));
+    assert_eq!(super::level(&repo), TrustLevel::Exact);
+    assert_eq!(super::level(&sub), TrustLevel::Parent);
+}

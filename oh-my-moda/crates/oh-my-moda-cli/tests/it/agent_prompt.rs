@@ -17,6 +17,7 @@ mod tests {
                 is_builtin: false,
                 effort: None,
                 max_turns: None,
+                permission_mode: None,
             },
             AgentType {
                 name: "lead".to_string(),
@@ -30,6 +31,7 @@ mod tests {
                 is_builtin: false,
                 effort: None,
                 max_turns: None,
+                permission_mode: None,
             },
             AgentType {
                 name: "pm".to_string(),
@@ -43,6 +45,7 @@ mod tests {
                 is_builtin: false,
                 effort: None,
                 max_turns: None,
+                permission_mode: None,
             },
         ]
     }

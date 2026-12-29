@@ -18,6 +18,7 @@ fn zt() -> AgentType {
         disallowed_tools: None,
         effort: None,
         max_turns: None,
+        permission_mode: None,
         is_builtin: false,
     }
 }

@@ -7,6 +7,8 @@
 
 use crate::skill_catalog::project_dirs;
 use oh_my_moda_config::printable::is_unprintable;
+use oh_my_moda_config::settings::PermissionMode;
+use oh_my_moda_config::trust;
 use crate::subagent::{AgentType, SubagentManager};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -95,10 +97,31 @@ pub fn register_into(manager: &SubagentManager, dirs: &AgentDirs) -> Vec<String>
         .map(|t| t.name)
         .collect();
     let loaded = load(dirs);
+    let mut warnings = loaded.warnings.clone();
     for winner in select(&loaded, &agents_names) {
-        manager.register_agent_type(winner.agent);
+        let mut agent = winner.agent;
+        // 裁決 2：Project 層的 acceptEdits/auto 需確切受信任（TrustLevel::Exact），否則
+        // 把 permission_mode 設為 None 並警告一次；其他值、使用者／managed／--agents 不受限。
+        if winner.layer == Layer::Project {
+            if let Some(mode) = agent.permission_mode {
+                if matches!(mode, PermissionMode::AcceptEdits | PermissionMode::Auto) {
+                    let agents_dir = winner.path.parent().and_then(|p| p.parent());
+                    let is_exact = agents_dir
+                        .map_or(false, |d| trust::level(d) == trust::TrustLevel::Exact);
+                    if !is_exact {
+                        agent.permission_mode = None;
+                        warnings.push(clean(&format!(
+                            "warning: 代理檔 {} 的 permissionMode '{:?}' 需確切受信任的資料夾，已忽略（沿用主會話模式；將資料夾加入信任清單或使用 --trust-workspace）",
+                            winner.path.display(),
+                            mode
+                        )));
+                    }
+                }
+            }
+        }
+        manager.register_agent_type(agent);
     }
-    loaded.warnings
+    warnings
 }
 
 /// 依 FR-332-02 決定實際登記的清單：managed 一律採用（覆蓋 `--agents`）；

@@ -4,6 +4,7 @@
 use super::parse::{parse_file, Outcome};
 use super::scan::{collect, read_capped, MAX_FILE_BYTES};
 use super::*;
+use oh_my_moda_config::settings::PermissionMode;
 use std::fs;
 use std::path::Path;
 
@@ -496,4 +497,46 @@ fn home_as_cwd_with_only_project_layer_loads_nothing_from_home() {
     // 對照：含 user 時同一目錄的代理照常載入。
     d.include_user = true;
     assert_eq!(winner_desc(&load(&d), "h"), (Layer::User, "home".into()));
+}
+
+// ---------- SA-381 裁決 1：permissionMode 從 frontmatter 套用 ----------
+
+#[test]
+fn parse_stores_valid_permission_mode_and_applies_it() {
+    let text = "---\nname: pm\ndescription: d\npermissionMode: acceptEdits\n---\nx";
+    let (agent, warnings) = parse_ok(text);
+    assert_eq!(agent.permission_mode, Some(PermissionMode::AcceptEdits));
+    // 不在 unsupported 警告中（permissionMode 已支援）。
+    assert!(!warnings.iter().any(|w| w.contains("permissionMode")), "warnings={warnings:?}");
+}
+
+#[test]
+fn parse_invalid_permission_mode_warns_and_ignores() {
+    let text = "---\nname: pm\ndescription: d\npermissionMode: invalid-mode\n---\nx";
+    let (agent, warnings) = parse_ok(text);
+    assert_eq!(agent.permission_mode, None, "無效值應為 None");
+    assert!(warnings.iter().any(|w| w.contains("permissionMode") && w.contains("無效")), "應有無效值警告：{warnings:?}");
+    // 檔案不應被略過。
+    assert!(!warnings.iter().any(|w| w.contains("略過")), "不應略過整檔：{warnings:?}");
+}
+
+#[test]
+fn parse_bypasspermissions_becomes_none() {
+    let text = "---\nname: pm\ndescription: d\npermissionMode: bypassPermissions\n---\nx";
+    let (agent, warnings) = parse_ok(text);
+    assert_eq!(agent.permission_mode, None, "bypassPermissions 應轉為 None");
+}
+
+#[test]
+fn parse_permission_mode_case_insensitive() {
+    let text = "---\nname: pm\ndescription: d\npermissionMode: ACCEPTEDITS\n---\nx";
+    let (agent, _) = parse_ok(text);
+    assert_eq!(agent.permission_mode, Some(PermissionMode::AcceptEdits));
+}
+
+#[test]
+fn parse_no_permission_mode_field_is_none() {
+    let (agent, warnings) = parse_ok(&agent_text("plain", "d"));
+    assert_eq!(agent.permission_mode, None);
+    assert!(warnings.is_empty());
 }

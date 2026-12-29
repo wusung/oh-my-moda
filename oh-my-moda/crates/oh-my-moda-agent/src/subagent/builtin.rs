@@ -28,6 +28,7 @@ fn builtin(name: &str, description: &str, prompt: &str, tools: &[&str]) -> Agent
         is_builtin: true,
         effort: None,
         max_turns: None,
+        permission_mode: None,
     }
 }
 
