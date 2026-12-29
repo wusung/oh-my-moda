@@ -125,6 +125,17 @@ fn count_history_accumulates_api_duration_ms() {
     assert!(!snap.estimated);
 }
 
+/// D-324：端點沒有回報用量時以文字估算，耗時照常累加。
+#[test]
+fn count_history_estimates_replies_without_tokens() {
+    let usage = Some(Usage { api_duration_ms: 1234, ..Default::default() });
+    let reply = HistoryEntry::Assistant { thinking: Vec::new(), text: "ok".into(), usage, tool_calls: Vec::new() };
+    let mut snap = Snapshot::default();
+    snap.count_history(&[HistoryEntry::User { text: "hello".into() }, reply]);
+    assert_eq!((snap.usage.input_tokens, snap.usage.output_tokens, snap.total_api_duration_ms), (2, 1, 1234));
+    assert!(snap.estimated);
+}
+
 #[test]
 fn exec_passes_stdin_and_terminal_size() {
     let out = run_command("cat; echo \" $COLUMNS $LINES\"", "{\"a\":1}", (91, 33), ExecLimits::default(), &mut never());
