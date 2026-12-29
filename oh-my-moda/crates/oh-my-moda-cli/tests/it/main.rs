@@ -76,6 +76,7 @@ mod d124_support;
 mod d128_classifier_exact_allow;
 mod d130_verbose_stdout;
 mod d131_plugin_entrypoints;
+mod d133_auto_order;
 mod d134_symlink_scope;
 mod d135_protected_paths;
 mod d137_mcp_project_approval;

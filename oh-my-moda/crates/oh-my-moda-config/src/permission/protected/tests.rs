@@ -236,7 +236,11 @@ fn decisions_by_mode() {
                 assert!(matches!(run(mode, false, &class, rule, true), Decision::Deny { .. }), "fail-closed {mode:?} {args}");
             }
             assert!(matches!(run(DontAsk, true, &class, rule, false), Decision::Deny { reason } if reason.contains(path)), "{args}");
-            assert_eq!(run(Auto, true, &class, rule, false), Decision::Allow, "{args}");
+            let auto = run(Auto, true, &class, rule, false);
+            match &class {
+                ToolClass::Guarded { hit: Hit::CriticalRemoval(_), .. } => assert!(matches!(auto, Decision::Prompt { .. }), "{args}"),
+                _ => assert_eq!(auto, Decision::Classifier, "{args}"),
+            }
             assert_eq!(run(BypassPermissions, true, &class, rule, false), Decision::Allow, "{args}");
         }
         assert_eq!(run(Plan, true, &class, &RuleDecision::Unmatched, false), plan, "{args}");
