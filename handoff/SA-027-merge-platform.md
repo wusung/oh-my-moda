@@ -28,3 +28,5 @@
 cli 的 `sa027_`、`d114_dialog`、`d320_`、`d138_`、`d103_`、`d113_`、`d245_`、`sa095_` 全部通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #996 fb8519dcbddb2568a4678888c94384913f1d8712（pr_merge.py）
