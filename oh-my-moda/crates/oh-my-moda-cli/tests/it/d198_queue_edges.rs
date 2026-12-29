@@ -100,15 +100,15 @@ fn long_paste_sent_mid_turn_is_folded_on_screen() {
     screen.go(&stub);
     screen.typed("see ");
     screen.paste("p1\np2\np3\np4\np5");
-    screen.wait_input("see [Pasted text +5 lines]");
+    screen.wait_input("see [Pasted text #1 +5 lines]");
     screen.key("Enter");
-    screen.wait_queue(&["❯ see [Pasted text +5 lines]"]);
+    screen.wait_queue(&["❯ see [Pasted text #1 +5 lines]"]);
     stub.release(1);
     assert_eq!(last_user(&stub.request(2, &screen)), [format!("{NOTE}\nsee p1\np2\np3\np4\np5")]);
     screen.wait_queue(&[]);
     screen.paste("q1\nq2\nq3\nq4");
     screen.key("Enter");
-    screen.wait_queue(&["❯ [Pasted text +4 lines]"]);
+    screen.wait_queue(&["❯ [Pasted text #2 +4 lines]"]);
     stub.release(3);
     assert_eq!(last_user(&stub.request(3, &screen)), ["q1\nq2\nq3\nq4"]);
     screen.wait_idle("");
