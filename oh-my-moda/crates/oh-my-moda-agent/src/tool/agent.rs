@@ -1,4 +1,5 @@
 use crate::agent::Agent;
+use crate::agent::system_prompt_parts::write_claude_md;
 use crate::plugin::LoadedPluginSet;
 use crate::subagent::{AgentType, ForwardTarget, SubagentManager, DEFAULT_SUBAGENT_TYPE};
 use crate::tool::bash::tasks;
@@ -466,6 +467,13 @@ impl AgentTool {
         exec_agent.subagent_manager = self.subagent_manager.clone();
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
         exec_agent.is_subagent = true;
+        // D-169：內建的 explorer、plan 不載入 AGENTS.md。以 is_builtin 判斷，
+        // 不只比對名稱：使用者自訂同名代理依自訂類型處理（照常載入）。
+        if let Some(def) = self.subagent_manager.get_agent_type(subagent_type) {
+            if def.is_builtin && (subagent_type == "explorer" || subagent_type == "plan") {
+                write_claude_md(&exec_agent.claude_md, None);
+            }
+        }
         exec_agent.render_tool_events = self.render_events.load(std::sync::atomic::Ordering::Relaxed);
         exec_agent.inherit_skills(self.parent_plugins.lock().unwrap().clone(), *self.parent_has_skill.lock().unwrap());
         // D-292：沿用父代理的 MCP 工具，再由 tool_filter 套用類型白名單（D-084）。
