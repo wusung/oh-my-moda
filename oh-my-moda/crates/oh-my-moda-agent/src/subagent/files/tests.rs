@@ -47,7 +47,7 @@ fn scan_collects_nested_md_only_and_is_case_sensitive() {
     write(&root.join("sub/a.md"), "x");
     write(&root.join("UPPER.MD"), "x");
     write(&root.join("note.txt"), "x");
-    let found: Vec<String> = collect(&root)
+    let found: Vec<String> = collect(&root).files
         .iter()
         .map(|p| p.strip_prefix(&root).unwrap().display().to_string())
         .collect();
@@ -57,7 +57,7 @@ fn scan_collects_nested_md_only_and_is_case_sensitive() {
 #[test]
 fn scan_missing_root_is_empty() {
     let dir = tempfile::tempdir().unwrap();
-    assert!(collect(&dir.path().join("nope")).is_empty());
+    assert!(collect(&dir.path().join("nope")).files.is_empty());
 }
 
 #[cfg(unix)]
@@ -69,7 +69,7 @@ fn scan_follows_symlink_to_file_and_survives_loop() {
     std::os::unix::fs::symlink(root.join("real/z.md"), root.join("link.md")).unwrap();
     // 指向自己的上層：走訪時必須停止（NFR-332-02）。
     std::os::unix::fs::symlink(&root, root.join("real/loop")).unwrap();
-    let found = collect(&root);
+    let found = collect(&root).files;
     let names: Vec<String> = found
         .iter()
         .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
@@ -86,7 +86,7 @@ fn scan_skips_fifo_without_opening_it() {
     let fifo = root.join("pipe.md");
     let c = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
     assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o644) }, 0);
-    assert!(collect(&root).is_empty(), "FIFO 不得被收集");
+    assert!(collect(&root).files.is_empty(), "FIFO 不得被收集");
     assert!(read_capped(&fifo).is_err(), "FIFO 不得被開啟讀取");
 }
 
