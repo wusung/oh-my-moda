@@ -42,3 +42,5 @@
 批次 3～7（由 lead／pm 排程）：上下文超限後的重送（FR-310-08）、hook、技能與待辦附回、Ctrl+O、子代理壓縮。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #964 77e70c27a913091715d194be8d5ba0096e4a96dc（pr_merge.py）
