@@ -62,7 +62,7 @@ fn read_rules_restrict_commands_under_any_name() {
             }
         }
     });
-    each(&["Read(!x)", "ReadTool(!x)", "Re*(secret.txt)", "*(secret.txt)", "Re*(secret.txt"], |rule| {
+    each(&["Read(!../x)", "ReadTool(!../x)", "Re*(secret.txt)", "*(secret.txt)", "Re*(secret.txt"], |rule| {
         for command in ["cat *.txt", "grep -r TOP ."] {
             for (permissions, args) in
                 [(json!({"deny": [rule]}), vec![]), (json!({"ask": [rule]}), vec![]), (json!({}), vec!["--disallowed-tools", rule])]

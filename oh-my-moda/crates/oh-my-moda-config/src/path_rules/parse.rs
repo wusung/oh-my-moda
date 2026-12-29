@@ -18,8 +18,11 @@ pub(super) enum Subject {
 pub(super) enum Form {
     /// 只寫工具名，或 `工具(*)`。
     Bare(String),
-    /// `Read(路徑)`、`Edit(路徑)`；`text` 為另外保留的字串比對（只有 deny、ask 會有）。
+    /// `Read(路徑)`、`Edit(路徑)`；`text` 為改版前的字串比對（只有 deny、ask 會有），
+    /// 單一斜線的規則只在疑似絕對路徑時使用（FR-298-12，見 `uses`）。
     Path { subject: Subject, pattern: Option<PathPattern>, text: Option<String> },
+    /// `Read(!路徑)`、`Edit(!路徑)`：排除同一來源中排在前面的規則（FR-298-09）；本身不比對。
+    Exception { subject: Subject, pattern: PathPattern },
     /// 不比對路徑的寫法：整條規則沿用改版前的比對（只有 deny、ask 會有）。
     OwnText,
     /// 不生效。
@@ -34,14 +37,22 @@ pub(super) fn has_parent_dir(pattern: &str) -> bool {
     pattern.split('/').any(|s| s == "..")
 }
 
-/// 單一斜線開頭的絕對路徑（CC C5）。
+/// 單一斜線開頭：起點由規則來源決定（FR-298-08）。
 pub(super) fn is_single_slash(pattern: &str) -> bool {
     pattern.starts_with('/') && !pattern.starts_with("//")
 }
 
+/// `Read(/路徑)`、`Edit(/路徑)` 的路徑；其他寫法與含 `..` 者回 `None`。
+pub(super) fn slash_path(rule: &str) -> Option<String> {
+    let (tool, pattern) = parse_rule_parts(rule)?;
+    let is_path_rule = matches!(canonical(&tool).as_str(), "read" | "edit");
+    pattern.filter(|p| is_path_rule && is_single_slash(p) && !has_parent_dir(p))
+}
+
 type Parsed = RwLock<HashMap<String, Arc<Form>>>;
 
-/// 同 `parse`，保留解析過的規則（NFR-298-03）。結果只取決於規則文字與清單，不含檔案系統狀態。
+/// 同 `parse`，保留解析過的規則（NFR-298-03）。結果只取決於規則文字與清單，
+/// 不含檔案系統狀態，也不含規則來源的起點與例外。
 pub(super) fn parsed(rule: &str, list: RuleList) -> Arc<Form> {
     /// 規則來自設定檔，數量有限；超過時清空，避免長時間執行時持續增加。
     const LIMIT: usize = 4096;
@@ -77,8 +88,8 @@ pub(super) fn parse(rule: &str, list: RuleList) -> Form {
         _ if strict => return Form::OwnText,
         _ => return Form::Inert,
     };
-    if pattern.starts_with('!') {
-        return Form::Inert; // 階段 C（SA-322）
+    if let Some(rest) = pattern.strip_prefix('!') {
+        return exception(subject, rest);
     }
     let compiled = if has_parent_dir(&pattern) { None } else { path_pattern(&pattern) };
     let keep_text = compiled.is_none() || is_single_slash(&pattern);
@@ -86,6 +97,13 @@ pub(super) fn parse(rule: &str, list: RuleList) -> Form {
         (None, false) => Form::Inert,
         (pattern_or_none, _) => Form::Path { subject, pattern: pattern_or_none, text: (strict && keep_text).then_some(pattern) },
     }
+}
+
+/// `!` 之後的路徑。`/`、`//`、`~/` 開頭也以會話起始目錄為起點（FR-298-09）。
+fn exception(subject: Subject, path: &str) -> Form {
+    let anchor = if path.starts_with('/') { Anchor::Source } else { Anchor::Roots };
+    let pattern = if has_parent_dir(path) { None } else { PathPattern::new(anchor, path) };
+    pattern.map_or(Form::Inert, |pattern| Form::Exception { subject, pattern })
 }
 
 /// 編譯路徑；寫法無法解析時回 `None`。
@@ -100,7 +118,7 @@ fn path_pattern(pattern: &str) -> Option<PathPattern> {
         return PathPattern::new(Anchor::Home, rest);
     }
     match pattern.strip_prefix('/') {
-        Some(rest) => PathPattern::new(Anchor::Filesystem, rest),
+        Some(rest) => PathPattern::new(Anchor::Source, rest),
         None => PathPattern::new(Anchor::Roots, pattern),
     }
 }

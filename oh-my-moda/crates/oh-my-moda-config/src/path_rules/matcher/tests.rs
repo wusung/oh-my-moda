@@ -43,6 +43,10 @@ fn anchored_patterns() {
     check(Anchor::Filesystem, "p/k", RuleList::Deny, &["/p/k", "/p/k/x"], &["/p/s/k", "/k"]);
     check(Anchor::Filesystem, "**/k", RuleList::Deny, &["/k", "/o/a/k"], &["/o/kk"]);
     check(Anchor::Filesystem, "**", RuleList::Deny, &["/", "/x"], &[]);
+    for list in [RuleList::Deny, RuleList::Allow] {
+        check(Anchor::Source, "k", list, &["/p/k", "/p/k/x"], &["/p/s/k", "/add/k", "/k"]);
+        check(Anchor::Source, "s/**", list, &["/p/s/x"], &["/p/v/s/x", "/add/s/x", "/s/x"]);
+    }
     check(Anchor::Home, "k", RuleList::Deny, &["/h/k"], &["/h/s/k", "/p/k"]);
     check(Anchor::Home, "", RuleList::Deny, &["/h", "/h/a"], &["/p"]);
     check(Anchor::Home, "", RuleList::Allow, &[], &["/h", "/h/a"]);

@@ -334,6 +334,7 @@ mod sa316_mcp_add_allowlist;
 mod sa317_managed_sandbox;
 mod sa317_sandbox_e2e;
 mod sa321_symlink_rules;
+mod sa322_path_rule_sources;
 mod sa323_bash_file_rules;
 mod sa323_hook_order;
 mod sa323_subagent;

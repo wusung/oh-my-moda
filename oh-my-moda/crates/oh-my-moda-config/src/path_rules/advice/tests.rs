@@ -32,12 +32,12 @@ fn each_form_is_reported_once() {
         }
         assert_eq!(state(&format!("{tool}(*)"), Allow), (false, false), "{tool}");
     }
-    assert_eq!(state("Read(/a)", Deny), (false, true));
+    assert_eq!(state("Read(/a)", Deny), (false, false));
     assert_eq!(state("Read(/a)", Allow), (false, false));
     assert_eq!(state("Read(../a)", Deny), (false, true));
     assert_eq!(state("Read(../a)", Allow), (true, false));
-    assert_eq!(state("Read(!a)", Deny), (true, false));
-    for rule in ["Read(**)", "Read(*secret.txt)", "Edit(src/**)", "Bash(git *)", "Skill(a)"] {
+    assert_eq!(state("Read(!../a)", Deny), (true, false));
+    for rule in ["Read(**)", "Read(*secret.txt)", "Read(!a)", "Read(!/a)", "Edit(src/**)", "Bash(git *)", "Skill(a)"] {
         assert_eq!(state(rule, Deny), (false, false), "{rule}");
     }
 }
