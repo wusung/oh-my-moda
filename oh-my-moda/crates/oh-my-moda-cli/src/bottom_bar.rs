@@ -368,7 +368,9 @@ pub fn update_input(text: &str, keys: &KeyMode) -> bool {
         b.paint();
     }
     if !active() {
+        resize::test_stop("before");
         b.fall_back();
+        resize::test_stop("after");
     }
     active()
 }
@@ -398,6 +400,13 @@ pub fn note(text: &str) {
 /// 送出 `/` 或 `!` 命令前呼叫：命令可能讀整行（`/resume`、`/copy`）或啟動子程序，須開啟回顯（SA-303 A.6）。
 /// 命令做完回到 [`prepare`] 時會再關閉。
 pub fn command_echo() {
+    term::set_echo(true);
+}
+
+/// 離開按鍵模式、改為逐行輸入時呼叫：開啟回顯與行緩衝。先關再開，核心才會把切換期間收到、
+/// 還不成一行的字交出來（D-325）。
+pub fn enter_line_mode() {
+    term::set_echo(false);
     term::set_echo(true);
 }
 

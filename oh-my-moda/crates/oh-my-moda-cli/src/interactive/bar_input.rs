@@ -81,11 +81,23 @@ pub(super) fn read(recap: &mut AutoRecap, session: Option<Uuid>, reviews: &Backg
     drop(keys);
     // `KeyMode` 進入時回顯已由 `quiet_idle` 關閉，離開時會還原成關閉；終端縮小而改為逐行輸入時要重新開啟。
     if !bottom_bar::active() {
-        bottom_bar::command_echo();
+        bottom_bar::enter_line_mode();
+        adopt_typed_while_switching();
     }
     match out {
         Read::Unused if !usage_view::watching() => wait_for_space(), // 等待輸入中終端縮到放不下
         out => out,
+    }
+}
+
+/// 取出改為逐行輸入途中打的字（D-325）。當時還是按鍵模式，Enter 是 `\r`：留在終端緩衝裡不算一行，
+/// 讀行會一直等下去。換成 `\n` 後存入 pending，由讀行依序處理。
+#[cfg(unix)]
+fn adopt_typed_while_switching() {
+    while poll_stdin(0) > 0 {
+        let Some(bytes) = read_burst() else { return };
+        let lines = bytes.iter().map(|b| if *b == b'\r' { b'\n' } else { *b }).collect::<Vec<u8>>();
+        stdin_gate::push_pending(&oh_my_moda_cli::paste::canonical_bytes(&lines));
     }
 }
 
