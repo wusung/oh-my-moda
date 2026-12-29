@@ -107,10 +107,85 @@ fn other_errors_skip_only_the_failing_entry() {
     let (tmp, root) = plugin(&[("hooks/hooks.json", hooks), ("plugin.json", manifest)]);
     std::fs::write(tmp.path().join("escape.json"), stop("escaped")).unwrap();
     let loaded = load(&root).unwrap();
-    // 同一檔內事件依鍵排序（serde_json::Map）：SessionStart 在 Stop 之前。
-    assert_eq!(list(&loaded), ["hooks/hooks.json|SessionStart|*|kept", "hooks/hooks.json|Stop|*|ok"]);
-    assert_eq!(loaded.problems.len(), 6, "{:?}", loaded.problems);
+    // SessionStart 目前不支援（FR-311-13）：略過並警告，不執行；Stop 照常載入。
+    assert_eq!(list(&loaded), ["hooks/hooks.json|Stop|*|ok"]);
+    assert_eq!(loaded.problems.len(), 7, "{:?}", loaded.problems);
     assert!(loaded.problems.iter().all(|p| p.skipped));
+}
+
+/// 已知但不支援的類型（prompt）：PreToolUse 只略過該筆，同組的 command 照常載入；訊息不含「Unknown hook type」。
+#[test]
+fn known_unsupported_type_is_skipped_and_the_rest_loads() {
+    let hooks = json!({"hooks": {"PreToolUse": [{"hooks": [
+        {"type": "prompt", "prompt": "x"},
+        {"command": "ok"},
+    ]}]}})
+    .to_string();
+    let (_tmp, root) = plugin(&[("hooks/hooks.json", hooks)]);
+    let loaded = load(&root).unwrap();
+    assert_eq!(list(&loaded), ["hooks/hooks.json|PreToolUse|*|ok"]);
+    assert_eq!(loaded.problems.len(), 1, "{:?}", loaded.problems);
+    assert!(loaded.problems[0].reason.contains("不支援"), "{:?}", loaded.problems);
+    assert!(!loaded.problems[0].reason.contains("Unknown hook type"), "{:?}", loaded.problems);
+    assert!(loaded.problems[0].skipped);
+}
+
+/// 已知但不支援的 prompt hook：PreToolUse 且 onFailure 為 block 時保留（執行端會擋下），並警告。
+#[test]
+fn unsupported_pretooluse_hook_with_block_is_kept_and_warned() {
+    let hooks = json!({"hooks": {"PreToolUse": [{"hooks": [
+        {"type": "prompt", "prompt": "x", "onFailure": "block"},
+    ]}]}})
+    .to_string();
+    let (_tmp, root) = plugin(&[("hooks/hooks.json", hooks)]);
+    let loaded = load(&root).unwrap();
+    assert_eq!(list(&loaded), ["hooks/hooks.json|PreToolUse|*|"], "保留以擋下動作");
+    assert_eq!(loaded.problems.len(), 1, "{:?}", loaded.problems);
+    assert!(!loaded.problems[0].skipped, "仍載入（不略過）");
+    assert!(loaded.problems[0].reason.contains("onFailure 為 block"), "{:?}", loaded.problems);
+}
+
+/// 已知但不支援的類型在非守門事件：略過，不保留。
+#[test]
+fn unsupported_stop_hook_with_block_is_still_skipped() {
+    let hooks = json!({"hooks": {"Stop": [{"hooks": [
+        {"type": "agent", "onFailure": "block"},
+    ]}]}})
+    .to_string();
+    let (_tmp, root) = plugin(&[("hooks/hooks.json", hooks)]);
+    let loaded = load(&root).unwrap();
+    assert!(list(&loaded).is_empty());
+    assert_eq!(loaded.problems.len(), 1, "{:?}", loaded.problems);
+    assert!(loaded.problems[0].skipped);
+}
+
+/// 不明類型（bogus）：PreToolUse 整個外掛不載入；Stop 只略過該筆。
+#[test]
+fn unknown_type_fails_guard_events_and_skips_others() {
+    let pre = json!({"hooks": {"PreToolUse": [{"hooks": [{"type": "bogus"}]}]}}).to_string();
+    let (_tmp, root) = plugin(&[("hooks/hooks.json", pre)]);
+    assert!(load(&root).is_err());
+
+    let stop = json!({"hooks": {"Stop": [{"hooks": [{"type": "bogus"}, {"command": "s"}]}]}}).to_string();
+    let (_tmp, root) = plugin(&[("hooks/hooks.json", stop)]);
+    let loaded = load(&root).unwrap();
+    assert_eq!(list(&loaded), ["hooks/hooks.json|Stop|*|s"]);
+    assert!(loaded.problems.iter().any(|p| p.reason.contains("Unknown hook type")), "{:?}", loaded.problems);
+}
+
+/// 格式正確的 PermissionRequest（不支援的守門事件）：只警告不保留；同檔的 Stop 照常載入（SA-348 lead 補測）。
+#[test]
+fn well_formed_permission_request_is_warned_and_dropped() {
+    let hooks = json!({"hooks": {
+        "PermissionRequest": [{"hooks": [{"command": "p"}]}],
+        "Stop": [{"hooks": [{"command": "s"}]}],
+    }})
+    .to_string();
+    let (_tmp, root) = plugin(&[("hooks/hooks.json", hooks)]);
+    let loaded = load(&root).unwrap();
+    assert_eq!(list(&loaded), ["hooks/hooks.json|Stop|*|s"]);
+    assert_eq!(loaded.problems.len(), 1, "{:?}", loaded.problems);
+    assert!(loaded.problems[0].reason.contains("目前不支援"), "{:?}", loaded.problems);
 }
 
 #[test]

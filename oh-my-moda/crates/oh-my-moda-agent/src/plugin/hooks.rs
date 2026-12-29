@@ -7,7 +7,6 @@ pub mod check;
 pub mod load;
 
 use super::layout;
-use oh_my_moda_config::printable::is_unprintable;
 use std::path::{Path, PathBuf};
 
 const DEFAULT_FILE: &str = "hooks/hooks.json";
@@ -15,14 +14,6 @@ const DEFAULT_FILE: &str = "hooks/hooks.json";
 /// 外掛含有 hook 檔，或 manifest 有 `hooks` 鍵時為真；內容損壞也算（FR-311-02）。
 pub(super) fn present(root: &Path) -> bool {
     check::has_hook_file(root) || layout::manifests(root).any(|m| m.get("hooks").is_some())
-}
-
-/// 外掛附有 `count` 個 hook 時的警告（D-201）；不含 hook 內容。
-pub(super) fn warning(count: usize, name: &str) -> Option<String> {
-    let name: String = name.chars().filter(|c| !is_unprintable(*c)).collect();
-    (count > 0).then(|| {
-        format!("plugin \"{name}\": ommd does not run plugin hooks; its hooks will not run ({count} hook(s)).")
-    })
 }
 
 /// manifest 的 hook 路徑：須以 `./` 開頭，解析符號連結後仍在外掛目錄內（FR-311-24）。`root` 須已解析符號連結。

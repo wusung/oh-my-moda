@@ -1,5 +1,6 @@
 //! `plugin update`：是否已安裝、能否更新都以安裝紀錄為準（D-263、REQ-331 FR-331-20）。
 
+use super::hook_notice;
 use super::state::{find_plugin, load_registry, InstalledPlugin, PluginRegistry};
 use oh_my_moda_config::printable::printable;
 
@@ -31,6 +32,17 @@ async fn update_named(reg: &PluginRegistry, name: &str) {
         eprintln!("{e}");
         fail(&format!("PLG_UPDATE_FAILED 外掛 '{}' 更新失敗", entry.name));
     }
+    announce_hooks(&entry.name);
+}
+
+/// 更新後列出外掛的 hook（SA-348 裁決 10）；讀取更新後的登錄檔取得安裝路徑。
+fn announce_hooks(name: &str) {
+    let Ok(reg) = load_registry() else {
+        return;
+    };
+    if let Some(path) = find_plugin(&reg, name).and_then(|i| reg.plugins[i].path.clone()) {
+        hook_notice::announce(name, &hook_notice::counts_at(&path));
+    }
 }
 
 /// 更新所有 git 來源的外掛；單一外掛失敗不影響其他外掛。
@@ -48,6 +60,8 @@ async fn update_all(reg: &PluginRegistry) {
         if let Err(e) = git::reinstall(&entry.name, &src).await {
             eprintln!("{e}");
             failed.push(entry.name.as_str());
+        } else {
+            announce_hooks(&entry.name);
         }
     }
     if !skipped.is_empty() {

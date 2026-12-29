@@ -78,8 +78,8 @@ impl super::Hooks {
         if let Some(dir) = scratchpad_dir {
             context["scratchpad_dir"] = json!(dir.to_string_lossy());
         }
-        for hook in self.matching_hooks("Interrupt", "") {
-            match self.run_handler("Interrupt", &hook, &context, false).await {
+        for matched in self.matching_hooks("Interrupt", "") {
+            match self.run_handler("Interrupt", &matched, &context, false).await {
                 HookOutcome::Success { .. } => {}
                 HookOutcome::Exit2 { stderr } => {
                     let detail = non_empty(stderr).unwrap_or_else(|| "no stderr".to_string());

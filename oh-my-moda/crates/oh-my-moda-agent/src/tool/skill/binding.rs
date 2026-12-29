@@ -36,21 +36,19 @@ impl Agent {
             }
             tool.set_catalog(Arc::new(catalog));
         }
-        let inherited = skill.is_some().then(|| self.loaded_plugins.clone());
         if let Some(agent_tool) = tools.get("Agent").and_then(|t| t.as_any().downcast_ref::<AgentTool>()) {
-            agent_tool.set_parent_plugins(inherited);
+            // 外掛 hook 不依賴 `Skill`：外掛一律沿用；`Skill` 只決定 subagent 是否有技能工具。
+            agent_tool.set_parent_plugins(self.loaded_plugins.clone(), skill.is_some());
             agent_tool.set_parent_mcp(self.mcp.clone()); // D-292
         }
         tools
     }
 
-    /// 建立 subagent 時沿用父 agent 的外掛技能；父 agent 沒有 `Skill`（`None`）則 subagent 也沒有。
-    pub(crate) fn inherit_skills(&mut self, parent_plugins: Option<Vec<crate::plugin::LoadedPluginSet>>) {
-        match parent_plugins {
-            Some(plugins) => self.loaded_plugins = plugins,
-            None => {
-                self.tools.remove(SKILL_TOOL_NAME);
-            }
+    /// 建立 subagent 時沿用父 agent 的外掛（hook 與技能）；父 agent 沒有 `Skill` 則 subagent 也沒有技能工具。
+    pub(crate) fn inherit_skills(&mut self, parent_plugins: Vec<crate::plugin::LoadedPluginSet>, parent_has_skill: bool) {
+        self.loaded_plugins = parent_plugins;
+        if !parent_has_skill {
+            self.tools.remove(SKILL_TOOL_NAME);
         }
     }
 }

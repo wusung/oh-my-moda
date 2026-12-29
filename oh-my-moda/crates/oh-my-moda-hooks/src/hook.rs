@@ -47,6 +47,7 @@
 mod decision;
 mod failure;
 mod merge;
+mod plugin;
 mod process_tree;
 mod spawn;
 mod timeout;
@@ -54,9 +55,12 @@ pub mod tool_input;
 
 use decision::parse_stdout_json;
 pub use decision::{HookSource, PreToolUseDecision};
+pub use plugin::PluginHooks;
 pub(crate) use decision::{invalid_permission_decision, parse_pre_tool_use_deny};
 pub(crate) use failure::timeout_detail;
 pub(crate) use timeout::effective_timeout;
+use oh_my_moda_config::printable::printable;
+use oh_my_moda_config::settings::hook_policy::HookScope;
 use oh_my_moda_config::settings::{HookCommand, Settings};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -116,6 +120,22 @@ pub struct Hooks {
     /// `-p`／SDK 非互動模式下，長時間執行的 hook 會每 30 秒發出
     /// 進度心跳（REQ-129）。由 `Hooks::new` 依 `OMMD_NONINTERACTIVE` 判定。
     pub(crate) heartbeat_enabled: bool,
+    /// 已載入的外掛 hook，依載入順序；只在 `HookScope::All` 時執行（FR-311-19）。
+    pub(crate) plugins: Vec<PluginHooks>,
+}
+
+/// 一筆待執行的 hook 與來源：設定檔為 `plugin: None`，外掛為該外掛。
+#[derive(Clone)]
+pub(crate) struct Matched {
+    pub hook: HookCommand,
+    pub plugin: Option<PluginHooks>,
+}
+
+impl Matched {
+    /// 來源外掛的名稱（設定檔為 `None`）。
+    pub(crate) fn plugin_name(&self) -> Option<&str> {
+        self.plugin.as_ref().map(|p| p.name.as_str())
+    }
 }
 
 #[derive(Debug)]
@@ -145,10 +165,21 @@ impl Hooks {
             events.sort();
             format!("hooks loaded: {} event(s) configured [{}]", events.len(), events.join(", "))
         });
-    let heartbeat_enabled =
-        oh_my_moda_config::env::lookup_env("OMMD_NONINTERACTIVE").is_some();
-    Self { settings, heartbeat_enabled }
-}
+        let heartbeat_enabled = oh_my_moda_config::env::lookup_env("OMMD_NONINTERACTIVE").is_some();
+        Self { settings, heartbeat_enabled, plugins: Vec::new() }
+    }
+
+    /// 加入已載入外掛的 hook（依載入順序排在設定檔之後）。
+    #[must_use]
+    pub fn with_plugins(mut self, plugins: Vec<PluginHooks>) -> Self {
+        self.plugins = plugins;
+        self
+    }
+
+    /// 取代已載入的外掛 hook（`AgenticLoop` 每次執行前同步）。
+    pub fn set_plugins(&mut self, plugins: Vec<PluginHooks>) {
+        self.plugins = plugins;
+    }
 
     /// Run all `PreToolUse` hooks whose matcher matches `tool_name` (mapped
     /// through [`claude_tool_name`]) and merge their decisions. No hook is skipped, not
@@ -174,15 +205,16 @@ impl Hooks {
             context["scratchpad_dir"] = json!(dir.to_string_lossy());
         }
         let (mut verdicts, mut failures, mut warnings) = (Vec::new(), Vec::new(), Vec::new());
-        for hook in self.matching_hooks("PreToolUse", &mapped) {
-            let outcome = self.run_handler("PreToolUse", &hook, &context, self.heartbeat_enabled).await;
-            let verdict = decision::judge(&mapped, &hook, outcome);
+        for matched in self.matching_hooks("PreToolUse", &mapped) {
+            let outcome = self.run_handler("PreToolUse", &matched, &context, self.heartbeat_enabled).await;
+            let mut verdict = decision::judge(&mapped, &matched.hook, outcome, matched.plugin_name());
+            verdict.source = matched.plugin_name().map_or(HookSource::Settings, |n| HookSource::Plugin(printable(n)));
             oh_my_moda_config::debug::log_with("hooks", || {
-                let name = failure::display_name(&hook);
+                let name = failure::display_name(&matched.hook);
                 format!("PreToolUse:{mapped} hook {name:?}: {:?}, failure: {:?}", verdict.decision, verdict.failure)
             });
             failures.extend(verdict.failure.iter().map(|detail| format!("PreToolUse:{mapped} hook failed\n{detail}")));
-            warnings.extend(verdict.loose.iter().filter_map(|p| decision::loose_warning(session_id, &hook, p)));
+            warnings.extend(verdict.loose.iter().filter_map(|p| decision::loose_warning(session_id, &matched.hook, p)));
             verdicts.push(verdict);
         }
         let merge::Merged { decision, updated_input, source, by_failure } = merge::merge(verdicts);
@@ -205,8 +237,8 @@ impl Hooks {
         if let Some(dir) = scratchpad_dir {
             context["scratchpad_dir"] = json!(dir.to_string_lossy());
         }
-        for hook in self.matching_hooks("Stop", "") {
-            match self.run_handler("Stop", &hook, &context, self.heartbeat_enabled).await {
+        for matched in self.matching_hooks("Stop", "") {
+            match self.run_handler("Stop", &matched, &context, self.heartbeat_enabled).await {
                 HookOutcome::Success { stdout } => {
                     if let Some(reason) = parse_stop_block(&stdout) {
                         return StopDecision::Block(reason);
@@ -240,30 +272,45 @@ impl Hooks {
     pub(crate) async fn run_handler(
         &self,
         event: &str,
-        hook: &HookCommand,
+        matched: &Matched,
         context: &Value,
         heartbeat_enabled: bool,
     ) -> HookOutcome {
+        let hook = &matched.hook;
         match hook.kind.as_str() {
             "http" => crate::http::run(event, hook, &self.settings.http_hooks, context, heartbeat_enabled).await,
-            _ => run_hook_command(event, hook, context, heartbeat_enabled).await,
+            _ => run_hook_command(event, hook, context, heartbeat_enabled, matched.plugin.as_ref()).await,
         }
     }
 
-    /// Collect the hooks of all groups matching `event`, without repeating identical
-    /// hooks; for `PreToolUse` the group's matcher is applied to `tool_name`.
-    pub(crate) fn matching_hooks(&self, event: &str, tool_name: &str) -> Vec<HookCommand> {
-        let Some(groups) = self.settings.hooks.hooks.get(event) else {
-            return Vec::new();
-        };
-        let mut out = Vec::new();
-        for group in groups {
-            if event == "PreToolUse" && !matcher_matches(&group.matcher, tool_name) {
-                continue;
+    /// Collect the hooks matching `event`: 設定檔在前（同層去重），外掛依載入順序在後（只在同一外掛內去重，
+    /// 設定檔與外掛、外掛與外掛之間不去重）。`PreToolUse` 套用 matcher 到 `tool_name`。
+    /// 外掛 hook 只在 [`HookScope::All`] 時執行（FR-311-19）。
+    pub(crate) fn matching_hooks(&self, event: &str, tool_name: &str) -> Vec<Matched> {
+        let mut out: Vec<Matched> = Vec::new();
+        if let Some(groups) = self.settings.hooks.hooks.get(event) {
+            let mut hooks = Vec::new();
+            for group in groups {
+                if event == "PreToolUse" && !matcher_matches(&group.matcher, tool_name) {
+                    continue;
+                }
+                hooks.extend(group.hooks.iter().cloned());
             }
-            out.extend(group.hooks.iter().cloned());
+            out.extend(dedup(hooks).into_iter().map(|hook| Matched { hook, plugin: None }));
         }
-        let out = dedup(out);
+        if self.settings.hook_policy.scope() == HookScope::All {
+            for plugin in &self.plugins {
+                // 同一外掛內跨 matcher 去重（`Bash` 與 `*` 寫同一個 hook 只執行一次）；外掛之間不去重。
+                let mut hooks = Vec::new();
+                for (group_event, group) in &plugin.groups {
+                    if group_event != event || (event == "PreToolUse" && !matcher_matches(&group.matcher, tool_name)) {
+                        continue;
+                    }
+                    hooks.extend(group.hooks.iter().cloned());
+                }
+                out.extend(dedup(hooks).into_iter().map(|hook| Matched { hook, plugin: Some(plugin.clone()) }));
+            }
+        }
         oh_my_moda_config::debug::log_with("hooks", || {
             format!("{event}: {} matching hook command(s) for {tool_name:?}", out.len())
         });
@@ -334,6 +381,7 @@ pub(crate) async fn run_hook_command(
     hook: &HookCommand,
     context: &Value,
     heartbeat_enabled: bool,
+    plugin: Option<&PluginHooks>,
 ) -> HookOutcome {
     if hook.kind != "command" {
         return HookOutcome::Failed {
@@ -344,8 +392,13 @@ pub(crate) async fn run_hook_command(
             ),
         };
     }
+    if let Some(plugin) = plugin {
+        if let Err(stderr) = plugin::precheck(hook, plugin) {
+            return HookOutcome::Failed { code: None, stderr };
+        }
+    }
     let command = hook.command.trim();
-    let mut cmd = match spawn::command(hook, context) {
+    let mut cmd = match spawn::command(hook, context, plugin) {
         Ok(Some(cmd)) => cmd,
         Ok(None) => {
             eprintln!("warning: skipping empty hook command");
@@ -425,3 +478,5 @@ pub(crate) fn send_heartbeat(command: &str) {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod plugin_tests;
