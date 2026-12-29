@@ -384,7 +384,9 @@ fn sa012_json_output_shape() {
     assert_eq!(v["usage"]["input_tokens"], 11);
     assert_eq!(v["usage"]["output_tokens"], 5);
     assert!(v["duration_ms"].as_u64().is_some());
-    assert_eq!(v["total_cost_usd"], 0.0);
+    // 沒有單價的模型以預設價估算：input 每 1M 為 4 美元，output 為 20 美元（SA-034）。
+    let cost = v["total_cost_usd"].as_f64().unwrap();
+    assert!((cost - (11.0 * 4.0 + 5.0 * 20.0) / 1e6).abs() < 1e-12, "{v}");
 }
 
 #[test]

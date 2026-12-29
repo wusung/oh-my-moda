@@ -130,11 +130,16 @@ pub fn model_price(model: &str) -> Option<ModelPrice> {
 
 /// 計算單一模型的預估花費（USD）。
 pub fn estimated_cost_usd(usage: &ModelUsage, price: ModelPrice, pricing_factor: f64) -> f64 {
-    let mut cost = tokens_cost(usage, &price);
+    list_cost_usd(usage, &price) * pricing_factor * DATA_RESIDENCY_FACTOR
+}
+
+/// 依單價計算，不乘任何係數；長提示的部分用長提示單價。
+pub fn list_cost_usd(usage: &ModelUsage, price: &ModelPrice) -> f64 {
+    let mut cost = tokens_cost(usage, price);
     if let (Some(long), Some(long_price)) = (&usage.long_prompt, &price.long_prompt) {
-        cost += tokens_cost(long, long_price) - tokens_cost(long, &price);
+        cost += tokens_cost(long, long_price) - tokens_cost(long, price);
     }
-    cost * pricing_factor * DATA_RESIDENCY_FACTOR
+    cost
 }
 
 /// 全部以同一組單價計算。
@@ -153,9 +158,14 @@ fn tokens_cost(usage: &ModelUsage, price: &ModelPrice) -> f64 {
 /// 依 managed settings `modelPricing` 解析單一模型的花費：
 /// 回傳 `(花費, 是否採用組織費率)`；無 list price 也無組織費率時回傳 `None`。
 pub fn model_cost(model: &str, usage: &ModelUsage, pricing: &ModelPricing) -> Option<(f64, bool)> {
+    effective_price(model, pricing).map(|(price, factor, managed)| (estimated_cost_usd(usage, price, factor), managed))
+}
+
+/// 模型適用的單價、倍率，以及是否採用組織費率；無 list price 也無組織費率時回傳 `None`。
+pub fn effective_price(model: &str, pricing: &ModelPricing) -> Option<(ModelPrice, f64, bool)> {
     let list = model_price(model);
     match pricing.rule_for(model) {
-        Some(PriceRule::Multiplier(f)) => list.map(|p| (estimated_cost_usd(usage, p, f), true)),
+        Some(PriceRule::Multiplier(f)) => list.map(|p| (p, f, true)),
         Some(PriceRule::Rates(r)) => {
             let p = ModelPrice {
                 input_per_million: r.input,
@@ -165,9 +175,9 @@ pub fn model_cost(model: &str, usage: &ModelUsage, pricing: &ModelPricing) -> Op
                 cache_write_1h_per_million: r.cache_write,
                 long_prompt: None,
             };
-            Some((estimated_cost_usd(usage, p, 1.0), true))
+            Some((p, 1.0, true))
         }
-        None => list.map(|p| (estimated_cost_usd(usage, p, 1.0), false)),
+        None => list.map(|p| (p, 1.0, false)),
     }
 }
 

@@ -16,7 +16,6 @@ pub(super) fn add_since(agent: &Agent, mark: usize, stats: &Arc<Mutex<PrintStats
     let usages = recorder.compaction_state().usages;
     let mut s = stats.lock().unwrap_or_else(|e| e.into_inner());
     for u in usages.iter().skip(mark) {
-        s.input_tokens += u.input_tokens;
-        s.output_tokens += u.output_tokens;
+        s.add(&u.to_api_json());
     }
 }
