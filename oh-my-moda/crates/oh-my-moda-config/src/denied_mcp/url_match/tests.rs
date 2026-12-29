@@ -53,6 +53,26 @@ fn ac115_18_empty_host_matches_every_host() {
     check("https:///*", &["https://H/api", "https://ok.test", "https://ok.test:8443/x?y=1"], &["http://H/api"]);
 }
 
+/// AC-295-13：白名單不忽略結尾的 `/` 與查詢字串；黑名單忽略。
+#[test]
+fn ac295_13_allowlist_paths_are_stricter() {
+    let same = ["https://a.test/mcp", "https://u:p@a.test/mcp", "https://a.test:443/mcp"];
+    let looser = ["https://a.test/mcp/", "https://a.test/mcp?x=1"];
+    for url in same {
+        assert!(url_allows("https://a.test/mcp", url), "{url}");
+    }
+    for url in looser {
+        assert!(!url_allows("https://a.test/mcp", url), "{url}");
+        assert!(url_matches("https://a.test/mcp", url), "{url}");
+    }
+    assert!(!url_allows("https://a.test/mcp/", "https://a.test/mcp"));
+    for rule in ["https://a.test/*", "https://a.test"] {
+        assert!(same.iter().chain(&looser).all(|url| url_allows(rule, url)), "{rule}");
+    }
+    assert!(url_allows("https://a.test/mcp?x=*", "https://a.test/mcp?x=1"));
+    assert!(!url_allows("https://a.test/mcp?x=*", "https://a.test/mcp"));
+}
+
 #[test]
 fn ac115_10_ports() {
     check(

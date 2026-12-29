@@ -44,6 +44,27 @@ pub(crate) fn expand(s: &str, field: Field, vars: &dyn VarSource) -> String {
     expand_noting(s, field, vars, &mut Notes::default())
 }
 
+/// 展開結果的一段。
+pub(crate) struct Piece {
+    pub(crate) text: String,
+    /// 值來自環境時為變數名稱；規則中的文字與 `:-` 預設值為 None。
+    pub(crate) env_name: Option<String>,
+}
+
+/// 分段展開 `s`；不補其他設定檔的值。變數沒有值也沒有預設值時，錯誤為變數名稱。
+/// MCP 白名單使用（REQ-295 FR-295-06）。
+pub(crate) fn expand_pieces(s: &str, vars: &dyn VarSource) -> Result<Vec<Piece>, String> {
+    let literal = |text: &str| Piece { text: text.to_string(), env_name: None };
+    let one = |segment| match segment {
+        Segment::Text(text) => Ok(literal(text)),
+        Segment::Var(var) => match vars.get(var.name) {
+            Some(text) => Ok(Piece { text, env_name: Some(var.name.to_string()) }),
+            None => var.default.map(literal).ok_or_else(|| var.name.to_string()),
+        },
+    };
+    parse(s).into_iter().map(one).collect()
+}
+
 fn expand_noting(s: &str, field: Field, vars: &dyn VarSource, notes: &mut Notes) -> String {
     let mut out = String::new();
     for segment in parse(s) {

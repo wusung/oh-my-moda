@@ -26,10 +26,13 @@ use anyhow::{bail, Result};
 use serde_json::Value;
 use std::path::PathBuf;
 
+mod allowed;
 mod policy_env;
 mod url_match;
 
 use crate::mcp_expand::ExpandedServer;
+pub use allowed::check_addable;
+use allowed::AllowedMcpServers;
 use policy_env::PolicyEnv;
 use url_match::url_matches;
 
@@ -66,10 +69,11 @@ impl std::fmt::Display for DenyReason {
     }
 }
 
-/// 各層 `deniedMcpServers` 的聯集。
+/// 各層 `deniedMcpServers` 的聯集，以及白名單 `allowedMcpServers`（REQ-295）。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DeniedMcpServers {
     rules: Vec<DenyReason>,
+    allowed: AllowedMcpServers,
     env: PolicyEnv,
     /// 損毀的設定檔（絕對路徑）；其禁止規則未知。
     broken: Vec<PathBuf>,
@@ -85,8 +89,9 @@ pub struct SettingsLayer {
     pub value: Value,
 }
 
-fn parse_entry(source: &SettingsLayer, idx: usize, entry: &Value) -> Result<DeniedMcpRule> {
-    let at = || format!("{} settings: {}[{}] in {}", source.layer, KEY, idx, source.path.display());
+/// 解析 `key` 清單的一個項目；`allowedMcpServers` 共用。
+fn parse_entry(source: &SettingsLayer, key: &str, idx: usize, entry: &Value) -> Result<DeniedMcpRule> {
+    let at = || format!("{} settings: {}[{}] in {}", source.layer, key, idx, source.path.display());
     let Some(obj) = entry.as_object() else {
         bail!(
             "{}: expected an object {{\"serverName\": ...}}, {{\"serverUrl\": ...}} or {{\"serverCommand\": [...]}}, got {}",
@@ -97,8 +102,8 @@ fn parse_entry(source: &SettingsLayer, idx: usize, entry: &Value) -> Result<Deni
     if obj.len() != 1 {
         bail!("{}: expected exactly one key (serverName, serverUrl or serverCommand), got {}", at(), entry);
     }
-    let (key, value) = obj.iter().next().expect("len checked");
-    match key.as_str() {
+    let (kind, value) = obj.iter().next().expect("len checked");
+    match kind.as_str() {
         "serverName" => {
             let Some(s) = value.as_str().filter(|s| !s.trim().is_empty()) else {
                 bail!("{}: 'serverName' must be a non-empty string, got {}", at(), value);
@@ -133,7 +138,7 @@ fn parse_entry(source: &SettingsLayer, idx: usize, entry: &Value) -> Result<Deni
 }
 
 impl DeniedMcpServers {
-    /// 由各層設定檔計算聯集（純函式）。形狀錯誤時回含層級、路徑與索引的錯誤。
+    /// 由各層設定檔計算黑名單的聯集（純函式）；不含白名單。形狀錯誤時回含層級、路徑與索引的錯誤。
     pub fn from_layers(layers: &[SettingsLayer]) -> Result<Self> {
         let mut rules = Vec::new();
         let mut env = PolicyEnv::default();
@@ -147,11 +152,11 @@ impl DeniedMcpServers {
                 bail!("{} settings: {} in {} must be an array, got {}", source.layer, KEY, source.path.display(), list);
             };
             for (idx, entry) in items.iter().enumerate() {
-                let rule = parse_entry(source, idx, entry)?;
+                let rule = parse_entry(source, KEY, idx, entry)?;
                 rules.push(DenyReason { layer: source.layer.clone(), rule });
             }
         }
-        Ok(Self { rules, env, broken: Vec::new() })
+        Ok(Self { rules, env, ..Self::default() })
     }
 
     /// 讀取 managed 與使用者／專案設定層（與 `Settings::load` 同一組候選路徑）。
@@ -159,7 +164,10 @@ impl DeniedMcpServers {
     /// server（FR-115-13）。`deniedMcpServers` 形狀錯誤時回錯誤。
     pub fn load() -> Result<Self> {
         let files = crate::settings::broken_files::read_policy_files();
-        Ok(Self { broken: files.broken, ..Self::from_layers(&files.layers)? })
+        let allowed = AllowedMcpServers::from_layers(&files.layers, crate::trust::project_allow_applies())?;
+        let policy = Self { broken: files.broken, allowed, ..Self::from_layers(&files.layers)? };
+        policy.allowed.log_ignored(&policy.env);
+        Ok(policy)
     }
 
     /// 損毀的設定檔（絕對路徑）；非空時禁止規則不完整。
@@ -194,12 +202,19 @@ impl DeniedMcpServers {
         cfg
     }
 
-    /// 判定是否隱藏；隱藏時在 `OMMD_DEBUG` 開啟下於 stderr 記錄原因（FR-115-07）。
+    /// 判定是否隱藏：先檢查黑名單，再檢查白名單（FR-295-04）。
+    /// 隱藏時在 `OMMD_DEBUG` 開啟下於 stderr 記錄原因（FR-115-07）。
     pub fn hide_and_log(&self, name: &str, server: &ExpandedServer) -> bool {
         match self.hidden_reason(name, server) {
             Some(reason) => {
                 if debug_enabled() {
                     eprintln!("[mcp] server '{}' hidden by policy: {}", name, reason);
+                }
+                true
+            }
+            None if !self.allowed.permits(name, server, &self.env) => {
+                if debug_enabled() {
+                    eprintln!("[mcp] server '{}' hidden by policy: not in allowedMcpServers", name);
                 }
                 true
             }

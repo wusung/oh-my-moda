@@ -110,12 +110,36 @@ fn path_matches(rule: &UrlParts, server: &UrlParts) -> bool {
     path_ok && query_ok
 }
 
-/// `serverUrl` 規則是否命中 server 的 URL。任一邊不是 `scheme://…` 時，以原字串比對。
+/// 白名單的路徑比對：不忽略結尾的 `/` 與查詢字串（REQ-295 FR-295-05）。
+fn path_allows(rule: &UrlParts, server: &UrlParts) -> bool {
+    let rule_path = match (&rule.path, &rule.query) {
+        (None, None) => return true,
+        (path, _) => path.as_deref().unwrap_or("/"),
+    };
+    let query_ok = match (&rule.query, &server.query) {
+        (None, None) => true,
+        (None, Some(_)) => rule_path.ends_with('*'),
+        (Some(r), s) => s.as_deref().is_some_and(|s| glob_match(r, s)),
+    };
+    query_ok && glob_match(rule_path, server.path.as_deref().unwrap_or("/"))
+}
+
+/// 黑名單的 `serverUrl` 規則是否命中 server 的 URL。
 pub(super) fn url_matches(rule: &str, server: &str) -> bool {
+    matches_with(rule, server, path_matches)
+}
+
+/// 白名單的 `serverUrl` 規則是否放行 server 的 URL；路徑比對較嚴。
+pub(super) fn url_allows(rule: &str, server: &str) -> bool {
+    matches_with(rule, server, path_allows)
+}
+
+/// 任一邊不是 `scheme://…` 時，以原字串比對。
+fn matches_with(rule: &str, server: &str, path_ok: fn(&UrlParts, &UrlParts) -> bool) -> bool {
     let (Some(r), Some(s)) = (UrlParts::parse(rule), UrlParts::parse(server)) else {
         return glob_match(rule.trim(), server.trim());
     };
-    glob_match(&r.scheme, &s.scheme) && glob_match(&r.host, &s.host) && port_matches(&r, &s) && path_matches(&r, &s)
+    glob_match(&r.scheme, &s.scheme) && glob_match(&r.host, &s.host) && port_matches(&r, &s) && path_ok(&r, &s)
 }
 
 /// `*` 匹配任意字元序列（含空字串與 `/`），其餘字元精確比對。
