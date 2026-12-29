@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-987-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 2e1ae2ddedb01b48d5613e5e025ea01eeba4ca59
+**Review：** PASS
+
+判定摘要：D-188（PR #987）將 Interrupt hook payload `source` 由物件改為字串（user/session/system），新增 `reason`、`via`、`ommd_source_session`、`ommd_reason` 欄位；matcher 可篩選中斷來源；ommd 結束中（SIGTERM/SIGHUP、-p 與 Ctrl+C）與停止背景工作時不執行 hook；hook 失敗只寫偵錯日誌（fail-open）。同步新增 `interrupt_matcher` 設定與載入警告、權限提示中斷視為拒絕、`-p` 專用 `run_print_turn`，並更新 docs/usage.md 升級對照表與所有受影響測試斷言。檢閱全部 31 個改動檔，未發現可重現正確性缺陷、未達成驗收條件、資料遺失或安全問題；自動檢查亦無巢狀重複目錄、備份暫存檔、衝突標記、scripts／hooks／.claude／.github／AGENTS.md 改動、資源類路徑或憑證。相關測試（d188_ 9、sa118_ 11、sa348_ 60、d187_ 26、d217_ 13、d106_ 6、turn_interrupt 單元、hooks 132、config interrupt_matcher 4）依平台文件皆通過。
+
+**備註：**
+- `terminal_prompt::ask()` 進入時即標記 `Asking`，故任何 y/n 確認提示中按 Esc 都會產生 `reason="permission_denied"`，而不僅限於權限提示；為 D-188 有意設計。
+- `ommd stop` 對背景工作不再寫入 `.stop` 標記，僅終止行程；與「停止背景工作時不執行 Interrupt hook」一致。

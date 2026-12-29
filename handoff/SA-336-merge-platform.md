@@ -41,3 +41,5 @@
 CI run 52564860662 唯一的失敗是 `d207_mcp_server_type::n4_approval_shows_what_will_run`。互動模式在背景啟動 MCP 伺服器，測試卻在看到提示字元後立刻檢查是否已啟動。改為先等伺服器啟動（stdio 型）或遠端收到連線（http 型）再檢查。只改測試，產品程式沒有變更。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #981 af711fb9c0ca974acf180922e92d9e1bc4d784d0（pr_merge.py）
