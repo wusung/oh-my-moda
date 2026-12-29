@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-961-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 9600b92acc2610e01634c443aea815676456332e
+**Review：** PASS
+
+SA-303（PR #961，head 9600b92acc2610e01634c443aea815676456332e，39 檔 +2172/−596）：兩項 head 90bf339c6 的 CI 失敗已修正並經同 head CI 驗證－`d211_idle_resize::shrinking_and_growing_after_turns` 產品缺陷以 `bar_input.rs` `drop(keys)` 後底部區未啟用則呼叫 `command_echo()` 重開回顯修正（CI d211_ 3 passed，run 52454513058）；`req285_ac14_exit` 兩項 panic 時序失敗以 End::Panic 路徑離開後以 `screen.history()` 查「● ok」修正（CI req285_ 33 passed，run 52455747093）。驗收條件覆蓋 AC-285-03／08／09／11／14／16、V5、A.6（V2，含 EchoSampler 取樣 on==0 與選單對照組）、A.7（D-173，a～e 縮放）、D-185（整批不合法不阻斷後續命令），並新增 AC-201-01／03／04／05／06／08（貼上草稿、續接全文、sessions 0700／transcript 0600、佔位符刪除）與 NFR-201-03 貼上編號。未退化：D-149、D-198、D-218 斷言僅因佔位符編號與 AC-285-06／07／09 調整，CI d198_ 26 passed、d218_ 9 passed、sa210_ 26 passed 皆綠；`d018_input_echo.rs`（D-018 cooked mode）刪除由 `req285_input_echo.rs` 取代，為 SA-154 判定後的預期行為替換。`module_lint` MODULE-LINT OK 1233（基準未變），`quick_test.py check` QUICK PASS。checks.md 確認：無 crates/ 外 .rs、無巢狀重複目錄、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 異動、無資源／策略路徑、無憑證；`docs/notes/swe/SA-303.md` 與 `docs/usage.md` 僅為任務相關文件。
+
+**備註：**
+- 步驟 2 指定的 `docs/requirements/sa` 路徑在此環境不存在，REQ-201／REQ-285 功能描述與 AC 內容以 handoff/SA-303-merge-platform.md 與程式碼註記為準，Grep 無目標可查。
+- `term::set_echo` 改為 `isatty(STDIN_FILENO)` 失敗時落回 `STDOUT_FILENO`，對應 prompt_sigint 第二次 Ctrl+C 將 fd 0 換成 `/dev/null` 的終端還原情境（SA-303 AC-285-08 防禦性改動）。
+- 貼上編號不再以內容去重（同內容兩次貼上分別為 #1、#2，NFR-201-03），d198_/sa201_ 測試斷言已同步改為 `[Pasted text #N …]` 格式，CI 已綠，屬預期行為變更而非缺陷。
+- `docs/usage.md` 已同步說明 v0.12.0 行為（貼上佔位符編號、Ctrl+C／Ctrl+D 兩次確認、未支援按鍵丟棄、極小終端逐行模式、D-185 不合法 UTF-8 整行警告並丟棄）。

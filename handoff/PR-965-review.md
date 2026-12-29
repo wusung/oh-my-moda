@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-965-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** c623056435dc725e942bdf8d0df40c4a9c2bfe65
+**Review：** PASS
+
+SA-359（PR #965，單一任務）：唯讀審查，未發現實作缺陷，亦未列入需求待釐清。背景連線（startup.rs）、首次連線重試與探索重試（retry.rs、pool.rs、paging.rs、http.rs）對應 REQ-319 FR-319-18／19／20、NFR-319-01／02／04；`system_text()`/`refresh_system_message()` 使晚到伺服器的工具與 instructions 從下一個模型請求起產生；資源工具未連上即回錯（resources.rs ensure_connected）；結束不等背景連線且子行程不殘留（child_registry dup2、MpSession::Drop abort）。AC-319-15／16 與 2a 說明的全部測試皆已於 PR 補上，並與 SA-359-merge-platform.md 所列 CI 各組（sa359_mcp_ 39、d198_ 26、sa210_ 26、agent --lib subagent 71、d292_ 2、mcp crate 82、sa351_ 13、sa305_ 17，皆 0 failed）相符。未改動 scripts／hooks／AGENTS.md，無備份暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無憑證，與任務範圍相符。
+
+**備註：**
+- oh-my-moda/crates/oh-my-moda-agent/src/tool/mcp/catalog.rs 新增 `use std::sync::{Arc, Mutex};`，改寫後兩者皆未用到，僅編譯警告（本 repo 未設 deny(warnings)），不影響合併；建議併同清理。
+- oh-my-moda/crates/oh-my-moda-agent/src/tool/mcp/instructions.rs 移除 publish_instructions／mcp_instructions 後，`use crate::Agent;` 與 `use oh_my_moda_config::debug;` 未用到，同上為警告而非缺陷。
+- docs/usage.md 說「stdio 啟動失敗不重試」，但 pool/retry 對 stdio 連線失敗也套用 Startup 重試（Cause::Connect）；行為較文件寬鬆，非實作缺陷，列為文件與程式碼微出入。
+- 驗收條件中的 CI 執行結果來自 handoff/SA-359-merge-platform.md；本審查為唯讀，未獨立重新執行 CI。
