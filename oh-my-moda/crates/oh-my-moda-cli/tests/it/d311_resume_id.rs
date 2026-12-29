@@ -61,6 +61,7 @@ fn resume_nonexistent_uuid_keeps_current_session() {
 }
 
 /// AC-4：會話名稱是一個不存在的 UUID 字串時，`/resume <該字串>` 以名稱切換成功。
+/// 該字串可被解析為 UUID 但對應的 session id 不存在，應落回名稱比對。
 #[test]
 fn resume_name_is_uuid_string_switches_by_name() {
     let env = Env::new();
@@ -68,7 +69,8 @@ fn resume_name_is_uuid_string_switches_by_name() {
     let mut pty = env.start_sized(&["--session-id", OLD_ID, "--name", name_as_uuid], (30, 100));
     pty.wait_for(&format!("─ {name_as_uuid} ─"));
     pty.turn("first-msg");
-    pty.clear("/clear done");
+    // 不改名：OLD_ID 保留名稱 name_as_uuid；新會話沒有名稱，成為目前會話
+    pty.clear("/clear");
     let new_id = env.other_session(&[OLD_ID]);
     pty.turn("second-msg");
 
