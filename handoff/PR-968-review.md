@@ -19,3 +19,23 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-968-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 81162c72026e8bc253cad7297d4361ee1488ae6d
+**Review：** PASS
+
+摘要：PR #968（SA-316，head 81162c72）只實作 allowedMcpServers 白名單與 deniedMcpServers 空主機修正，改動限 crates/oh-my-moda-config/src/denied_mcp{,/allowed,/allowed/url_value,/url_match}、mcp_expand.rs、oh-my-moda-cli/src/commands/mcp/config.rs 與其整合測試，以及 docs/usage.md、docs/notes/swe/SA-316.md；無 scripts／hooks／.claude／.github／AGENTS.md 變動，無備份暫存檔、無巢狀重複目錄、無衝突標記、無憑證，與 files.txt / checks.md 自動檢查一致。合併單記錄的 CI 於同一 head 全部 PASS（denied_mcp 42、mcp_expand 9、sa316_ 16、denied_mcp/d179_ 8、d151_ 24、d094_ 2）。
+
+與 REQ-295（全部 FR／AC）、REQ-115 AC-115-18 與合併單驗收條件逐條核訂：
+- 未設定不限制、空陣列全封鎖、各層取聯集（AC-295-01/02）：AllowedMcpServers 以 None 代表未設定、Some(空陣列) 代表全封鎖；from_layers() 合併各層清單。
+- 依伺服器類型比對、有類型項目時不退回 serverName（AC-295-02/03/12）：permits() 依 transport 過濾 Url／Command 規則，typed 為空時才比對名稱；無效項目不回落名稱。
+- 先黑名單後白名單（AC-295-04、FR-295-04）：hide_and_log() 先以 hidden_reason() 檢查黑名單，再檢查 permits()。
+- managed-only 與信任資料夾（AC-295-05/10、FR-295-03/11）：managed_only() 僅 managed 層生效；project／local 未信任時忽略清單，但仍執行格式檢查；managed 僅設開關無白名單時 debug log 記「MCP servers are not restricted」。
+- 變數僅來自 managed env 與啟動環境；`:-` 預設值視字面值；多個變數逐一檢查、任一失效整項無效；debug log 僅記錄變數名稱不記錄值（AC-295-06/07/11、FR-295-06）：PolicyEnv.get() 不查使用者／專案層；expand_pieces() 不使用 fallback；url_value::join_checked() 對每個 env 片段執行 fits() 段落檢查；log_ignored() 僅寫變數名稱。
+- mcp add / add-json：新增前以 check_addable() 檢查白名單，不符合則 bail（結束碼 1、不寫入設定檔；AC-295-08/09、FR-295-09）。
+- 格式錯誤指出檔案路徑與索引，不視為未設定（AC-295-09、FR-295-10）：parse_list()/parse_entry() 錯誤含 layer、path 與 idx；被忽略的來源仍先解析格式。
+- 白名單不忽略結尾 `/` 與查詢字串，黑名單維持寬鬆（AC-295-13、FR-295-05）：url_allows() 使用 path_allows()，url_matches() 維持 path_matches()。
+- 黑名單空主機擋下該 scheme 全部主機（AC-115-18）：url_match 對預設 port scheme 將 `https:///*` 的多餘前導 '/' 移除，主機解析為 `*`；與之相反的舊測試 empty_host_matches_nothing_real 已刪除。
+
+備註：
+- 本 tab 僅執行靜態審查，不自行建置／執行測試；測試結果以上述合併單記錄的 GitHub quick_test 執行為準。
+- 文件以 worktree 根目錄 docs/usage.md 為準（開發筆記 SA-316.md 載明同一說明）。
