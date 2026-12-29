@@ -96,7 +96,7 @@ pub(crate) fn is_open_glob(rule: &str) -> bool {
 }
 
 /// 規則的工具名是否指 `tool`。含 `*` 時比對完整名稱，符合任何一個名稱或別名即可。
-pub(crate) fn matches(rule: &str, tool: &str) -> bool {
+pub fn matches(rule: &str, tool: &str) -> bool {
     let rule = canonical(rule);
     if !rule.contains('*') {
         return rule == canonical(tool);

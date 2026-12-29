@@ -41,3 +41,28 @@ fn unbind_session_detaches_saved_tool_output() {
     assert!(!new.starts_with(sessions.path()));
     assert!(old.exists(), "前一段會話的存檔要保留給 /resume");
 }
+
+/// SA-354：綁定與解除會話後，Bash 的沙箱說明與參數都要保留。
+#[test]
+fn rebinding_keeps_the_sandbox_definition() {
+    let mut settings = Settings::default();
+    settings.sandbox.enabled = true;
+    let status = sandbox_status(&settings);
+    // 沒有 bwrap 的機器上狀態是 Unavailable，比不出差別。
+    if crate::tool::sandbox::availability::get().bwrap().is_some() {
+        assert_ne!(status, crate::tool::bash::SandboxStatus::Unavailable);
+    }
+    let expected = BashTool::new().with_sandbox_status(status);
+    let sessions = tempfile::tempdir().unwrap();
+    let mut agent = Agent::new(Arc::new(NoModel), Arc::new(settings));
+    let check = |agent: &Agent, step: &str| {
+        let bash = &agent.tools["bash"];
+        assert_eq!(bash.description(), expected.description(), "{step}");
+        assert_eq!(bash.input_schema(), expected.input_schema(), "{step}");
+    };
+    check(&agent, "建立");
+    agent.bind_session(sessions.path().to_path_buf(), &Uuid::new_v4());
+    check(&agent, "綁定");
+    agent.unbind_session();
+    check(&agent, "解除");
+}

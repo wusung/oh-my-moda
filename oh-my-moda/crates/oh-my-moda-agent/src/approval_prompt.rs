@@ -16,6 +16,7 @@ mod body;
 pub(crate) mod dialog;
 pub(crate) mod file_change;
 
+use crate::tool::sandbox::unsandboxed;
 use crate::classifier::tool_description;
 use crate::prompt_text::{columns, fold_rows, width, INDENT};
 use body::{Body, CONTINUATION};
@@ -88,6 +89,7 @@ fn summary(tool: &str, args: &Value) -> String {
             format!("Fetch from {}", url.as_ref().and_then(|url| url.host_str()).unwrap_or("(invalid URL)"))
         }
         _ if tool.starts_with("mcp__") => format!("MCP tool: {tool}"),
+        _ if unsandboxed::requested(tool, args) => format!("{} · unsandboxed", tool_description(tool, args)),
         _ => tool_description(tool, args),
     }
 }
