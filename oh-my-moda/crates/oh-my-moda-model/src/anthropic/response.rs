@@ -29,8 +29,7 @@ impl AnthropicModel {
         if stream {
             request = request.header("accept", "text/event-stream");
         }
-        let response = request
-            .json(payload)
+        let response = crate::custom_headers::apply(request.json(payload))?
             .send()
             .await
             .map_err(|e| self.timeouts.describe_request(&host, &e))?;

@@ -331,16 +331,11 @@ impl AnthropicModel {
         let api_key = self.get_api_key()?;
         let url = self.models_url();
         let host = self.host();
-        let response = timeout(
-            Duration::from_secs(10),
-            self.client
-                .get(&url)
-                .header("x-api-key", &api_key)
-                .header("anthropic-version", "2023-06-01")
-                .send(),
-        )
-        .await
-        .map_err(|_| anyhow::anyhow!("timed out fetching model list from {} after 10s", host))?
+        let request = self.client.get(&url).header("x-api-key", &api_key).header("anthropic-version", "2023-06-01");
+        let request = crate::custom_headers::apply(request)?;
+        let response = timeout(Duration::from_secs(10), request.send())
+            .await
+            .map_err(|_| anyhow::anyhow!("timed out fetching model list from {} after 10s", host))?
         .map_err(|e| match crate::tls::redirect_refused(&e) {
             Some(refused) => anyhow::Error::new(refused),
             None => anyhow::anyhow!("failed to fetch model list from {}: {}", host, crate::tls::describe_error(&e)),

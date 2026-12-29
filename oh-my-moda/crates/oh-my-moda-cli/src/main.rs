@@ -123,7 +123,7 @@ fn main() { oh_my_moda_agent::tool::sandbox::net_launcher_entry(); // SA-336ï¼šæ
     // Set environment variables from command line arguments
     args::launch_paths::apply(&mut args); setup::settings_env::apply(&mut args);
     setup::apply_config(&mut args);
-    apply_max_turns(args.print, args.max_turns); max_tokens::apply_max_tokens(args.print, &args.max_tokens); retry_setup::apply();
+    apply_max_turns(args.print, args.max_turns); max_tokens::apply_max_tokens(args.print, &args.max_tokens); retry_setup::apply(); setup::custom_headers::apply();
     if deprecated_print {
         eprintln!("warning: --print with a value is deprecated; use 'ommd -p \"<prompt>\"' instead (removal planned for 0.3.0)");
     }
