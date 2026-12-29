@@ -185,7 +185,7 @@ ommd --cloud https://claude.ai/code/3f2b...-uuid -p "繼續"   # 以 URL 附加
 - 帶 positional prompt 時，prompt 經協議送給伺服器；加 `-p`／`--print` 則印出完整回覆後結束。多行 prompt 會逐行送出，每行各得到一則回覆。
 - 不加 `-p` 進入互動模式，每輸入一行就送給伺服器；伺服器斷線時在 stderr 提示後正常結束。
 - v0.12.0 起（尚未出版）：`-p` 收到錯誤回覆，或回覆完成前斷線時，以結束碼 1 結束。
-- v0.12.0 起（尚未出版）：遠端會話沒有任何工具。斜線指令只能使用 `/help`、`/context`、`/mcp`、`/debug`、`/skill-doctor`、`/clear`（`/new`、`/reset`）與 `/exit`（`/quit`）；`/run`、`/skill`、`/config` 等其他指令會被拒絕，請在本機的 `ommd` 執行。
+- v0.12.0 起（尚未出版）：遠端會話沒有任何工具。斜線指令只能使用 `/help`、`/mcp`、`/debug`、`/skill-doctor`、`/clear`（`/new`、`/reset`）與 `/exit`（`/quit`）；`/run`、`/skill`、`/config` 等其他指令會被拒絕，請在本機的 `ommd` 執行。`/context` 也會被拒絕，因為它會讀取主機上的會話紀錄（D-281）。
 - 伺服器與用戶端請使用相同版本：v0.12.0 起，每則回覆的最後一行是結束標示（單獨一個 `0x04` 字元，錯誤時為 `0x04` 加 `error`）。自行以 socket 連線的程式要讀到這一行才算回覆結束；內容行若以 `0x04` 開頭，會多加一個 `0x04`。
 
 ```bash

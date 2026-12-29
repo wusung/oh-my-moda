@@ -28,3 +28,5 @@
 - 本機 `/context` 不受影響。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #983 849d6156bf4eca85c6bacc152d57bdd5b80c4a19（pr_merge.py）
