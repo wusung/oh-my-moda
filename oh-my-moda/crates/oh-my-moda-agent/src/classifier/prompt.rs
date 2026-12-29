@@ -164,6 +164,8 @@ fn render_auto_mode_rules(auto_mode: &AutoModeSettings) -> String {
 pub fn render_args(tool_args: &Value) -> String {
     let masked = redact_secrets(tool_args);
     let json = serde_json::to_string(&masked).unwrap_or_else(|_| "null".to_string());
+    // serde_json 不預設轉義 `<`；此處手動轉義，防止 `</arguments>` 跳出參數區塊（D-119 第 6 點）。
+    let json = json.replace('<', "\\u003c");
     truncate_chars(&json, MAX_ARGS_CHARS)
 }
 

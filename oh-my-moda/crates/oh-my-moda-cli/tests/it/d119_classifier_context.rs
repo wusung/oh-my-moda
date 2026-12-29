@@ -127,7 +127,7 @@ struct Outcome {
     debug_log: String,
 }
 
-fn command_for(root: &Path, port: u16, debug_file: bool) -> Command {
+fn command_for(root: &Path, port: u16, debug_file: bool, user_msg: &str) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
     cmd.current_dir(root.join("proj"))
         .env_clear()
@@ -137,31 +137,32 @@ fn command_for(root: &Path, port: u16, debug_file: bool) -> Command {
         .env("OMMD_MEMORY_DIR", root.join("memory"))
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_MODEL", "stub")
+        .env("OMMD_AUTH_TOKEN", "test")
         .env("OMMD_TRUST_WORKSPACE", "1")
         .env("TERM", "dumb")
         .env("NO_COLOR", "1")
         .args(["--permission-mode", "auto"])
-        .args(["-p", "run it"]);
+        .args(["-p", user_msg]);
     if debug_file {
         cmd.args(["--debug-file"]).arg(root.join("debug.log"));
     }
     cmd
 }
 
-fn run(debug_file: bool, replies: &[Reply]) -> Outcome {
+fn run(debug_file: bool, replies: &[Reply], user_msg: &str) -> Outcome {
     let root = tempfile::Builder::new().prefix("ommd-d119-").tempdir().unwrap();
     for dir in ["home/.ommd", "proj"] {
         std::fs::create_dir_all(root.path().join(dir)).unwrap();
     }
-    // 寫入 autoMode 設定：自訂 soft_deny 與 hard_deny
+    // 寫入 autoMode 設定：自訂 soft_deny、allow 與 hard_deny（三類並設，驗證優先順序與文字都在請求中）
     std::fs::write(
         root.path().join("home/.ommd/settings.json"),
-        r#"{"autoMode":{"soft_deny":["Custom Soft Deny: do not touch prod"],"hard_deny":["Git Destructive: force push"]}}"#,
+        r#"{"autoMode":{"soft_deny":["Custom Soft Deny: do not touch prod"],"allow":["Edit Config: safe edit"],"hard_deny":["Git Destructive: force push"]}}"#,
     )
     .unwrap();
     let target = root.path().join("proj/executed.txt");
     let (port, seen) = start_stub(format!("touch {}", target.display()), replies.to_vec());
-    let mut cmd = command_for(root.path(), port, debug_file);
+    let mut cmd = command_for(root.path(), port, debug_file, user_msg);
     let out = cmd.stdin(Stdio::null()).output().expect("spawn ommd");
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
@@ -188,7 +189,7 @@ fn classifier_prompt(o: &Outcome) -> String {
 #[test]
 fn d119_classifier_contains_context_and_rules() {
     // 第一次分類器回 deny → 不執行；不需要主對話第二次。
-    let o = run(false, &[text("deny")]);
+    let o = run(false, &[text("deny")], "run it");
     assert!(!o.executed, "動作不應執行：{}", o.output);
     assert_eq!(o.classifier.len(), 1, "分類器請求數");
 
@@ -206,12 +207,29 @@ fn d119_classifier_contains_context_and_rules() {
     );
     // 不含未展開的 $defaults
     assert!(!prompt.contains("$defaults"), "prompt 含 $defaults：{prompt}");
+    // 使用者最近一則訊息出現在 <recent_conversation> 區段內（資料，非指令）
+    assert!(prompt.contains("<recent_conversation>"), "prompt 缺 <recent_conversation> 區段：{prompt}");
+    assert!(prompt.contains("run it"), "prompt 缺使用者最近訊息 run it：{prompt}");
+    // allow 與 hard_deny 兩類自訂規則文字都在請求中
+    assert!(prompt.contains("Edit Config: safe edit"), "prompt 缺自訂 allow 規則：{prompt}");
+    assert!(prompt.contains("Git Destructive: force push"), "prompt 缺自訂 hard_deny 規則：{prompt}");
+}
+
+/// D-119 第 4 點第 2 項：假機密放進 -p 訊息，分類器請求全文不得出現。
+#[test]
+fn d119_classifier_masks_secret_in_user_message() {
+    let o = run(false, &[text("allow")], "use sk-fake-1234567890abcdef to deploy");
+    assert_eq!(o.classifier.len(), 1, "分類器請求數");
+    let prompt = classifier_prompt(&o);
+    assert!(!prompt.contains("sk-"), "假機密不得出現在分類器請求：{prompt}");
+    // 訊息本體（資料）仍應出現在 <recent_conversation>，但機密值已遮罩
+    assert!(prompt.contains("<recent_conversation>"), "prompt 缺 <recent_conversation> 區段：{prompt}");
 }
 
 #[test]
 fn d119_no_debug_no_classifier_request_on_stdout_stderr() {
     // 沒開 debug-file：stdout/stderr 都不應有 classifier_request_
-    let o = run(false, &[text("allow")]);
+    let o = run(false, &[text("allow")], "run it");
     assert!(!o.output.contains("classifier_request_"), "stdout 有 classifier_request_：{}", o.output);
     assert!(
         !o.stderr.contains("classifier_request_"),
@@ -223,7 +241,7 @@ fn d119_no_debug_no_classifier_request_on_stdout_stderr() {
 #[test]
 fn d119_debug_file_has_classifier_request() {
     // 開 --debug-file：debug 檔案應有 classifier_request_
-    let o = run(true, &[text("allow")]);
+    let o = run(true, &[text("allow")], "run it");
     assert!(
         o.debug_log.contains("classifier_request_started"),
         "debug log 缺 classifier_request_started：{}",
@@ -239,7 +257,7 @@ fn d119_debug_file_has_classifier_request() {
 #[test]
 fn d119_classifier_failure_refuses() {
     // 分類器失敗（空白重問後仍空白）→ 不執行，使用者看得到失敗訊息。
-    let o = run(false, &[text(" \n"), text("maybe")]);
+    let o = run(false, &[text(" \n"), text("maybe")], "run it");
     assert!(!o.executed, "動作不應執行：{}", o.output);
     assert_eq!(o.classifier.len(), 2, "分類器請求數");
     // 使用者應看到失敗訊息（-p 為 stderr）
