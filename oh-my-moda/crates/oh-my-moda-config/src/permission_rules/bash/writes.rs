@@ -7,7 +7,7 @@ use crate::bash_script::ShellWord;
 use crate::path_rules::{self, AccessKind, FileAccess, Roots};
 use crate::permission::protected::names::{is_protected, Worktrees};
 use crate::permission::resolve::resolve_path;
-use crate::permission::scope::within_working_directories;
+use crate::permission::scope::within_writable_directories;
 use crate::permission_rules::{parse_rule_parts, RuleDecision};
 use crate::settings::PermissionsSettings;
 use crate::tool_names;
@@ -36,7 +36,7 @@ pub(super) fn edit_rules(permissions: &PermissionsSettings) -> PermissionsSettin
 /// acceptEdits 可直接編輯：在工作目錄內，而且要求的路徑與實際路徑都不受保護。
 fn is_editable(path: &Path, cwd: &Path) -> bool {
     let open = |p: &Path| !is_protected(p, Worktrees::Exempt);
-    within_working_directories(path, cwd) && open(path) && resolve_path(path, cwd).is_some_and(|actual| open(&actual))
+    within_writable_directories(path, cwd) && open(path) && resolve_path(path, cwd).is_some_and(|actual| open(&actual))
 }
 
 /// 路徑含變數、萬用字元、大括號或 `~`，或是空的。

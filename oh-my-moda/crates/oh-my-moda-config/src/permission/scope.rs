@@ -15,6 +15,11 @@ pub fn within_working_directories(path: &Path, cwd: &Path) -> bool {
     within_dirs(path, cwd, &crate::block::working_directories(cwd))
 }
 
+/// 路徑是否位於可以寫入的工作目錄內：不含沙箱不開放的附加目錄（D-237）。
+pub fn within_writable_directories(path: &Path, cwd: &Path) -> bool {
+    within_dirs(path, cwd, &crate::block::writable_directories(cwd))
+}
+
 /// 同上，但工作目錄集合由呼叫端提供（`dirs` 應為已 canonicalize 的絕對路徑）。
 pub fn within_dirs(path: &Path, cwd: &Path, dirs: &[PathBuf]) -> bool {
     match resolve(path, cwd) {
@@ -33,7 +38,7 @@ pub fn classify_file_edit(args: &serde_json::Value, cwd: &Path) -> ToolClass {
     let Some(p) = raw else { return ToolClass::FileEdit };
     match resolve(Path::new(p), cwd) {
         None => ToolClass::UnresolvablePath(cwd.join(p)),
-        Some(r) if crate::block::working_directories(cwd).iter().any(|d| path_within(&r, d)) => ToolClass::FileEdit,
+        Some(r) if crate::block::writable_directories(cwd).iter().any(|d| path_within(&r, d)) => ToolClass::FileEdit,
         Some(r) => ToolClass::FileEditOutsideWorkingDirs(r),
     }
 }

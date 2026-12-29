@@ -28,7 +28,7 @@ pub fn refine(class: ToolClass, tool_name: &str, args: &Value, cwd: &Path, home:
         return class;
     }
     let text = |keys: &[&str]| keys.iter().find_map(|key| args.get(*key).and_then(Value::as_str));
-    let scope = Scope { cwd, dirs: crate::block::working_directories(cwd) };
+    let scope = Scope { cwd, dirs: crate::block::writable_directories(cwd) };
     match tool_name.to_ascii_lowercase().as_str() {
         "write" | "edit" | "notebookedit" => {
             let Some(raw) = text(&["notebook_path", "path", "file_path"]) else { return class };

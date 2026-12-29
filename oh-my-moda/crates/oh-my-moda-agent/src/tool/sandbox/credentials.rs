@@ -56,7 +56,7 @@ pub struct General {
 }
 
 /// 候選清單（未解析）。
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Credentials {
     /// 憑證位置（每個 HOME 各一份）。
     pub locations: Vec<PathBuf>,

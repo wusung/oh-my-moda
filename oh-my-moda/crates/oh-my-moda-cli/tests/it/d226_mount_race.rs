@@ -220,7 +220,7 @@ fn the_shim_itself_does_not_stop_commands() {
     if !has_sandbox("the_shim_itself_does_not_stop_commands") {
         return;
     }
-    let env = env(json!({"allowWrite": ["@/link"]}), json!([]));
+    let env = env(json!({"allowWrite": ["@/link", "@/ext"]}), json!([]));
     prepare(&env, "mkdir ext");
     symlink("ext", env.at("link")).unwrap();
     let env = swap_before_mounting(env, "true");

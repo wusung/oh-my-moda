@@ -183,6 +183,7 @@ mod d235_support;
 mod d235_worktree_paths;
 mod d235_worktree_state;
 mod d236_live_position;
+mod d237_unopened_paths;
 mod d239_disallowed_layers;
 mod d242_key_endpoint;
 mod d243_statusline_context;

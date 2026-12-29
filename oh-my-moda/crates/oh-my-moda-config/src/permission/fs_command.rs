@@ -272,6 +272,8 @@ fn classify_with_env(words: &[Word], cwd: &Path, home: Option<&Path>, path: Opti
     }
     let args: Vec<Arg> = args.iter().map(Arg::new).collect();
     let args: Vec<Piece> = args.iter().map(Arg::piece).collect();
+    // 上面的程式位置檢查涵蓋所有工作目錄；寫入的目標只能在可寫的工作目錄內（D-237）
+    let dirs = crate::block::writable_directories(cwd);
     match verdict(&name, &args, &Checker { cwd, home, dirs: &dirs }) {
         Verdict::Within => ToolClass::FsCommandInCwd,
         Verdict::NeedsApproval => ToolClass::Other,

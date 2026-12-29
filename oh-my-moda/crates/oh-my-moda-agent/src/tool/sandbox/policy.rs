@@ -11,6 +11,8 @@ use oh_my_moda_config::settings::sandbox::SandboxFilesystem;
 use std::path::{Path, PathBuf};
 
 mod git;
+mod listed;
+pub(super) use listed::{close, Reason};
 
 /// 專案目錄下 ommd 會載入的設定檔。尚不存在時也不能建立，否則命令可以自行解除沙箱。
 const SETTINGS: [&str; 8] = [
@@ -91,9 +93,9 @@ impl Policy {
             texts.map(|s| (s.to_string(), normalize_path(s, ctx.cwd, ctx.home))).collect()
         };
         // 先固定可寫範圍：下面的錯誤不得讓它延後到命令執行之後才解析。
-        let allowed = entries(&fs.allow_write).into_iter().map(|(_, path)| path);
-        ctx.additional.iter().for_each(|dir| ctx.session.fix(&dir.path, &dir.real));
-        let additional = ctx.additional.iter().map(|dir| dir.path.clone());
+        // `allowWrite` 與附加目錄經過連結或無法解析時不開放，其他命令照常執行（D-237）。
+        let listed = close(&entries(&fs.allow_write), ctx);
+        let cred = &listed.without_closed(cred);
         // linked worktree：主 git 目錄可寫（其餘主工作樹檔案仍唯讀）；辨識條件見 `git::linked_worktree`。
         // 主與 worktree 自己的目錄都走與其他可寫路徑相同的 denyWrite、denyRead 判斷（SA-353 裁決 3）。
         let worktree = git::linked_worktree(ctx.cwd);
@@ -101,8 +103,7 @@ impl Policy {
         let implicit = implicit_modules(ctx, fs, &modules);
         let git_dirs: Vec<PathBuf> = worktree.iter().flat_map(|(main, own)| [main.clone(), own.clone()]).collect();
         let configured: Vec<PathBuf> = std::iter::once(ctx.cwd.to_path_buf())
-            .chain(additional)
-            .chain(allowed)
+            .chain(listed.open.iter().cloned())
             .chain(ctx.tmp.map(Path::to_path_buf))
             .chain(git_dirs)
             .chain(modules.clone())
@@ -117,7 +118,8 @@ impl Policy {
             anyhow::Ok(walk.path)
         };
         // 略過無法解析的路徑等於不登記，命令就能在該處留下連結（D-227a）。
-        let roots = configured.iter().map(|path| resolved(path)).collect::<anyhow::Result<Vec<_>>>()?;
+        let mut roots = configured.iter().map(|path| resolved(path)).collect::<anyhow::Result<Vec<_>>>()?;
+        roots.extend(listed.closed.iter().filter_map(|item| item.root(&mut resolved)));
         let shared = roots.iter().flat_map(|root| root.ancestors()).filter(|p| ctx.links.contains(p)).map(Path::to_path_buf).collect();
         let cwd = resolved(ctx.cwd)?;
         // 連同會話中曾經指向的位置：連結被換掉後，原本的位置仍受限制。
@@ -160,6 +162,7 @@ impl Policy {
                 writable.push(path);
             }
         }
+        listed.warn(&writable, ctx);
         let mut visible = if writable.contains(&cwd) { Vec::new() } else { vec![cwd.clone()] };
         // 信任來源對憑證位置的重新開放、`~/.ssh` 公開檔（plan 已過濾）。
         visible.extend(plan.visible.iter().cloned());

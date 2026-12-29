@@ -18,7 +18,7 @@ use crate::permission::resolve::resolve_path;
 mod fence;
 mod fixed_dirs;
 pub use fence::{glob_root, BlockContext, Fence};
-pub use fixed_dirs::{additional_directories, FixedDir};
+pub use fixed_dirs::{additional_directories, close_directories, FixedDir};
 
 /// 兩個 block 鍵的有效狀態（any-true-wins：任一層 true 即生效，FR-172-02）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -180,6 +180,15 @@ pub(crate) fn block_extra_dirs() -> Vec<PathBuf> {
 
 /// working directories = canonicalize(cwd) ∪ user/managed/custom `permissions.additionalDirectories` ∪ `--add-dir`。
 pub fn working_directories(cwd: &Path) -> Vec<PathBuf> {
+    directories(cwd, |_| true)
+}
+
+/// 同 [`working_directories`]，但不含沙箱不開放的附加目錄（D-237）。判斷寫入時使用。
+pub fn writable_directories(cwd: &Path) -> Vec<PathBuf> {
+    directories(cwd, FixedDir::is_open)
+}
+
+fn directories(cwd: &Path, included: impl Fn(&FixedDir) -> bool) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     let cwd_abs = if cwd.is_absolute() {
         cwd.to_path_buf()
@@ -192,7 +201,7 @@ pub fn working_directories(cwd: &Path) -> Vec<PathBuf> {
         dirs.push(cwd_abs.clone());
     }
     // 附加目錄已在啟動時固定（D-227）；cwd 會隨 `EnterWorktree` 改變，每次重新解析。
-    for dir in additional_directories(&cwd_abs) {
+    for dir in additional_directories(&cwd_abs).into_iter().filter(included) {
         if !dirs.contains(&dir.real) {
             dirs.push(dir.real);
         }

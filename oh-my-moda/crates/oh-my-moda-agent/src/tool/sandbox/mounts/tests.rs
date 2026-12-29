@@ -116,3 +116,16 @@ fn paths_to_writable_roots_cannot_become_links() {
     assert_eq!(lines(&mounts, &base)[3..], ["--bind w w", "--bind w/a w/a", "--bind w/a/late w/a/late"]);
     assert_eq!(mounts.links, ["w/x/y", "w/x", "w/file"].map(|p| (base.join(p), None)));
 }
+
+/// 其他命令在不得是連結的位置放上連結：不掛載，但照樣登記；沒有登記過的連結由呼叫端重新判斷。
+#[test]
+fn a_registered_position_replaced_by_a_symlink_is_only_recorded() {
+    let (_temp, base) = dirs(&["w", "real"]);
+    let link = base.join("w/link");
+    std::os::unix::fs::symlink("../real", &link).unwrap();
+    let policy = Policy { writable: vec![base.join("w")], roots: vec![link.clone()], ..Default::default() };
+    assert_eq!(Mounts::build(&policy).err().unwrap().kind(), ErrorKind::Interrupted);
+    let mounts = Mounts::build(&Policy { shared: vec![link.clone()], ..policy }).unwrap();
+    assert_eq!(lines(&mounts, &base)[3..], ["--bind w w"]);
+    assert!(mounts.links.contains(&(link, None)), "{:?}", mounts.links);
+}
