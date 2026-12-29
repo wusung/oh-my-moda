@@ -179,16 +179,44 @@ fn prompt_truncates_long_recent_context() {
     assert!(p.contains("…(truncated, 100 chars omitted)"), "truncation marker missing: {p}");
 }
 
-/// D-119：多則使用者訊息，`recent_user_context` 只保留最新的 5 則（呼叫端已限制，這裡只驗證傳入 5 則會全部顯示）。
+/// D-119：render_recent_context 由新到舊累加，放不下時捨棄較舊的。
+/// 測試：第 1 則 1900 字、第 5 則為「最新訊息」→ 最新訊息在、第 1 則不在。
 #[test]
-fn prompt_keeps_latest_five_user_messages() {
-    // recent_user_context 只會傳最新的 5 則，這裡模擬呼叫端已過濾後的 5 則
-    let contexts: Vec<String> = (3..=7).map(|i| format!("User: message {i}")).collect();
-    let p = build_classifier_prompt("bash", &json!({"command": "ls"}), &contexts, &AutoModeSettings::default());
-    assert!(p.contains("message 3"), "recent messages must be kept: {p}");
-    assert!(p.contains("message 7"), "latest message must be kept: {p}");
-    assert!(!p.contains("message 1"), "older messages must not be passed: {p}");
-    assert!(!p.contains("message 2"), "older messages must not be passed: {p}");
+fn recent_context_keeps_latest_message_when_truncated() {
+    let msg1 = "x".repeat(1900); // 第 1 則很長
+    let msg5 = "最新訊息".to_string(); // 第 5 則為最新訊息
+    let contexts: Vec<String> = (1..=5)
+        .map(|i| {
+            if i == 1 {
+                msg1.clone()
+            } else if i == 5 {
+                msg5.clone()
+            } else {
+                format!("User: message {i}")
+            }
+        })
+        .collect();
+    let rendered = render_recent_context(&contexts);
+    // 最新訊息應該在
+    assert!(rendered.contains("最新訊息"), "latest message must be kept: {rendered}");
+    // 第 1 則（1900 字）應該被捨棄，因為總長度超過 MAX_CONTEXT_CHARS
+    assert!(!rendered.contains("xxxxxxxxxxxx"), "oldest message must be dropped: {rendered}");
+    // 確認第 1 則的內容不出現（取前 20 字作為標記）
+    assert!(!rendered.contains(&msg1[..20]), "oldest message content must not appear: {rendered}");
+}
+
+/// D-119：只有最新一則本身超過上限時，才保留它的開頭並加截斷標示。
+#[test]
+fn recent_context_truncates_latest_when_it_exceeds_limit() {
+    let too_long = "y".repeat(MAX_CONTEXT_CHARS + 500);
+    let contexts = vec![too_long.clone()];
+    let rendered = render_recent_context(&contexts);
+    // 應包含截斷標記
+    assert!(rendered.contains("…(truncated,"), "truncation marker must appear: {rendered}");
+    // 最新訊息的開頭應保留（去 JSON 引號後的前幾個字元）
+    assert!(rendered.contains(&too_long[..10]), "latest message head must be kept: {rendered}");
+    // 不應包含完整的長訊息
+    assert!(!rendered.contains(&too_long[100..150]), "full long message must not appear: {rendered}");
 }
 
 /// D-119：prompt 包含生效的 autoMode 四類規則，每條規則各占一行。
@@ -202,14 +230,12 @@ fn prompt_contains_auto_mode_rules() {
     assert!(p.contains("allow:"), "{p}");
     assert!(p.contains("soft_deny:"), "{p}");
     assert!(p.contains("hard_deny:"), "{p}");
-    // 每條規則各占一行，不以 `; ` 在同一行串接多條規則。
-    assert!(p.contains("Custom Soft Deny: do not touch prod"), "{p}");
-    // 自訂規則以 `    - ` 開頭（不是 `; ` 串接）。
-    for line in p.lines() {
-        if line.trim_start().starts_with("- Custom Soft Deny") {
-            assert!(line.starts_with("    - "), "rule line must start with '- ': {line}");
-        }
-    }
+    // 每條規則各占一行：p.lines() 中確實有一行等於 `    - Custom Soft Deny: do not touch prod`。
+    assert!(p.lines().any(|l| l == "    - Custom Soft Deny: do not touch prod"), "rule must occupy its own line: {p}");
+    // `<arguments>` 獨占一行。
+    assert!(p.lines().any(|l| l == "<arguments>"), "<arguments> must occupy its own line: {p}");
+    // prompt 不含字面的 `\n`（反斜線加 n；參數與對話以外的部分）。
+    assert!(!p.contains("\n"), "prompt must not contain literal backslash-n: {p}");
 }
 
 /// D-119：環境類別的固定說明。

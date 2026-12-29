@@ -86,8 +86,16 @@ pub(crate) fn redact(text: &str) -> String {
         let word = c[2].trim_end_matches(['.', ':']).to_ascii_lowercase();
         if BEARER_WORDS.contains(&word.as_str()) { c[0].to_string() } else { format!("{}{REDACTED}", &c[1]) }
     });
-    let out = KEY_IS_VALUE.replace_all(&out, format!("$1 {REDACTED}"));
     TOKEN.replace_all(&out, REDACTED).into_owned()
+}
+
+
+/// 供分類器使用：先呼叫 `redact`，再套用 `KEY_IS_VALUE`（`<鍵名> is <值>` 模式）。
+/// `redact` 本身不處理 KEY_IS_VALUE，以免破壞顯示給使用者的一般錯誤訊息
+///（例如 `password is incorrect`、`credentials is missing`）。
+pub(crate) fn redact_for_classifier(text: &str) -> String {
+    let out = redact(text);
+    KEY_IS_VALUE.replace_all(&out, format!("$1 {REDACTED}")).into_owned()
 }
 
 #[cfg(test)]
