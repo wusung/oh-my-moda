@@ -10,7 +10,7 @@ use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 
 use super::blocks::CopyItem;
-use crate::prompt_text::prompt_text;
+use crate::prompt_text::{prompt_text, visible_inline};
 
 /// 選擇器的結果。
 #[derive(Debug, PartialEq, Eq)]
@@ -105,7 +105,7 @@ pub(super) fn pick<R: BufRead, W: Write>(items: &[CopyItem], input: &mut R, out:
 
 /// 詢問寫檔路徑；Enter 採用 `default`，Esc／EOF 取消（回傳 `None`）。
 pub(super) fn prompt_path<R: BufRead, W: Write>(default: &Path, input: &mut R, out: &mut W) -> io::Result<Option<PathBuf>> {
-    write!(out, "寫入檔案路徑（Enter 使用預設 {}；Esc 取消）： ", default.display())?;
+    write!(out, "寫入檔案路徑（Enter 使用預設 {}；Esc 取消）： ", visible_inline(&default.display().to_string()))?;
     out.flush()?;
     let Some(line) = read_line(input)? else { return Ok(None) };
     let t = line.trim();

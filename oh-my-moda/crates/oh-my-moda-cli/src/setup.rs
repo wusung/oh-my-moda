@@ -363,20 +363,20 @@ pub(crate) async fn validate_model_override(settings: &Settings, requested: &str
             if !models.iter().any(|m| m == requested) {
                 eprintln!(
                     "ommd: model '{}' is not available at this endpoint. Available models:",
-                    requested
+                    oh_my_moda_agent::terminal_text::for_stderr(requested)
                 );
                 if models.is_empty() {
                     eprintln!("  (the endpoint returned an empty model list)");
                 } else {
                     for m in &models {
-                        eprintln!("  {}", m);
+                        eprintln!("  {}", oh_my_moda_agent::terminal_text::for_stderr(m));
                     }
                 }
                 std::process::exit(1);
             }
         }
         Err(e) => {
-            eprintln!("ommd: {}", e);
+            eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&e.to_string()));
             std::process::exit(1);
         }
     }

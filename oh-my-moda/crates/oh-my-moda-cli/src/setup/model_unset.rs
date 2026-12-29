@@ -40,7 +40,7 @@ pub(crate) async fn require_print_model(settings: &Settings, cli_model: Option<&
     if let Some(m) = cli_model.map(str::to_string).or_else(|| settings.resolved_model()) {
         return m;
     }
-    eprintln!("{}", unset_model_message(settings).await);
+    eprintln!("{}", oh_my_moda_agent::terminal_text::for_stderr(&unset_model_message(settings).await));
     std::process::exit(1);
 }
 
@@ -54,6 +54,6 @@ pub(crate) async fn block_unset_turn(agent: &std::sync::Arc<std::sync::Mutex<Age
         }
         a.settings.clone()
     };
-    eprintln!("{}", unset_model_message(&settings).await);
+    eprintln!("{}", oh_my_moda_agent::terminal_text::for_stderr(&unset_model_message(&settings).await));
     true
 }

@@ -51,8 +51,8 @@ fn indented(shown: &str) -> String {
     format!("  {}", shown.replace("\r\n", "\r\n  "))
 }
 
-/// 依序回覆 `replies`（各為一則訊息的 content；字串表示以 HTTP 400 回該字串），用完後一律回文字 `END`。
-fn start_stub(replies: Vec<Value>) -> (Arc<Mutex<Vec<Value>>>, u16) {
+/// 依序回覆 `replies`（各為一則訊息的 content），用完後一律回文字 `END`。
+pub(crate) fn start_stub(replies: Vec<Value>) -> (Arc<Mutex<Vec<Value>>>, u16) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let bodies = Arc::new(Mutex::new(Vec::new()));
@@ -74,14 +74,6 @@ fn serve(stream: &mut TcpStream, replies: &[Value], bodies: &Mutex<Vec<Value>>) 
     let mut bodies = bodies.lock().unwrap();
     bodies.push(serde_json::from_str(&body).unwrap());
     let content = replies.get(bodies.len() - 1).cloned().unwrap_or_else(|| text("END"));
-    if let Some(error) = content.as_str() {
-        let _ = write!(
-            stream,
-            "HTTP/1.1 400 Bad Request\r\ncontent-type: text/plain\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{error}",
-            error.len()
-        );
-        return;
-    }
     let tool = content.as_array().unwrap().iter().any(|b| b["type"] == "tool_use");
     let reply = json!({"id": "msg", "type": "message", "role": "assistant", "model": "stub", "content": content,
                        "stop_reason": if tool { "tool_use" } else { "end_turn" },
@@ -94,7 +86,7 @@ fn serve(stream: &mut TcpStream, replies: &[Value], bodies: &Mutex<Vec<Value>>) 
     );
 }
 
-fn read_request(stream: &mut TcpStream) -> Option<(String, String)> {
+pub(crate) fn read_request(stream: &mut TcpStream) -> Option<(String, String)> {
     stream.set_read_timeout(Some(STEP)).ok()?;
     let (mut buf, mut tmp) = (Vec::new(), [0u8; 8192]);
     loop {
@@ -109,14 +101,14 @@ fn read_request(stream: &mut TcpStream) -> Option<(String, String)> {
     }
 }
 
-fn text(t: &str) -> Value {
+pub(crate) fn text(t: &str) -> Value {
     json!([{"type": "text", "text": t}])
 }
 
-struct Sandbox(tempfile::TempDir);
+pub(crate) struct Sandbox(tempfile::TempDir);
 
 impl Sandbox {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let root = tempfile::Builder::new().prefix("ommd-d181-").tempdir().unwrap();
         for dir in ["home", "proj", "memory", "sessions", "background"] {
             std::fs::create_dir_all(root.path().join(dir)).unwrap();
@@ -125,11 +117,11 @@ impl Sandbox {
         Self(root)
     }
 
-    fn path(&self, rel: &str) -> PathBuf {
+    pub(crate) fn path(&self, rel: &str) -> PathBuf {
         self.0.path().canonicalize().unwrap().join(rel)
     }
 
-    fn cmd(&self, cwd: &Path, port: u16, args: &[&str]) -> Command {
+    pub(crate) fn cmd(&self, cwd: &Path, port: u16, args: &[&str]) -> Command {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_ommd"));
         cmd.current_dir(cwd)
             .env_clear()
@@ -152,12 +144,12 @@ impl Sandbox {
         cmd
     }
 
-    fn tui(&self, port: u16, args: &[&str]) -> Tui {
+    pub(crate) fn tui(&self, port: u16, args: &[&str]) -> Tui {
         Tui::spawn(self.cmd(&self.path("proj"), port, args))
     }
 
     /// stdin、stdout、stderr 都不是終端。
-    fn piped(&self, port: u16, args: &[&str]) -> Output {
+    pub(crate) fn piped(&self, port: u16, args: &[&str]) -> Output {
         self.cmd(&self.path("proj"), port, args).stdin(Stdio::null()).output().unwrap()
     }
 
@@ -170,14 +162,14 @@ impl Sandbox {
 }
 
 /// 在 PTY 上執行的 ommd。
-struct Tui {
+pub(crate) struct Tui {
     child: Child,
     master: File,
     out: Arc<Mutex<Vec<u8>>>,
 }
 
 impl Tui {
-    fn spawn(mut cmd: Command) -> Self {
+    pub(crate) fn spawn(mut cmd: Command) -> Self {
         let (master, slave) = pty::open(Some((COLS, 40)));
         let out = Arc::new(Mutex::new(Vec::new()));
         let (mut reader, sink) = (master.try_clone().unwrap(), out.clone());
@@ -201,11 +193,12 @@ impl Tui {
         Self { child: cmd.spawn().unwrap(), master, out }
     }
 
-    fn raw(&self) -> String {
+    pub(crate) fn raw(&self) -> String {
         String::from_utf8_lossy(&self.out.lock().unwrap()).into_owned()
     }
 
-    fn wait_for(&self, needle: &str) {
+    #[track_caller]
+    pub(crate) fn wait_for(&self, needle: &str) {
         let start = Instant::now();
         while !self.raw().contains(needle) {
             assert!(start.elapsed() < STEP, "等不到 {needle:?}；輸出：\n{:?}", self.raw());
@@ -213,12 +206,13 @@ impl Tui {
         }
     }
 
-    fn send(&mut self, keys: &str) {
+    pub(crate) fn send(&mut self, keys: &str) {
         self.master.write_all(keys.as_bytes()).unwrap();
     }
 
     /// 等到 `end` 出現，回傳第一個 `start` 之後、`end` 之前的原始輸出。
-    fn between(&self, start: &str, end: &str) -> String {
+    #[track_caller]
+    pub(crate) fn between(&self, start: &str, end: &str) -> String {
         self.wait_for(end);
         let raw = self.raw();
         let from = raw.find(start).unwrap_or_else(|| panic!("沒有 {start:?}：{raw:?}")) + start.len();
@@ -412,31 +406,4 @@ fn background_log_is_filtered_only_on_a_terminal() {
         let out = sb.piped(port, &[command, "44444444"]);
         assert_eq!(String::from_utf8(out.stdout).unwrap(), attack_message(), "{command}");
     }
-}
-
-/// D-186：端點錯誤的本文會印在錯誤訊息中。
-const ERROR: &str = "ERR\\x1b]52;c;RDE4Ng==\\x07\\x1b]0;D186\\x07\\x1b[2J\\u{9b}2JEND";
-
-#[test]
-fn endpoint_errors_have_no_terminal_controls() {
-    for args in [&["--interactive", "go"][..], &["-p", "go"]] {
-        let (_bodies, port) = start_stub(vec![json!(ERROR)]);
-        let sb = Sandbox::new();
-        assert_eq!(sb.tui(port, args).between("returned HTTP 400: ", "END"), "ERR", "{args:?}");
-    }
-    let (_bodies, port) = start_stub(vec![json!(ERROR)]);
-    let stderr = String::from_utf8(Sandbox::new().piped(port, &["-p", "go"]).stderr).unwrap();
-    assert!(stderr.contains(ERROR), "{stderr:?}");
-}
-
-/// `auto-mode critique` 印出的模型回覆：終端上過濾，導向檔案時不變。
-#[test]
-fn critique_is_filtered_only_on_a_terminal() {
-    let (_bodies, port) = start_stub(vec![text(&attack_message()), text(&attack_message())]);
-    let sb = Sandbox::new();
-    std::fs::create_dir_all(sb.path("home/.ommd")).unwrap();
-    std::fs::write(sb.path("home/.ommd/settings.json"), r#"{"autoMode":{"allow":["run tests"]}}"#).unwrap();
-    assert_eq!(message(&sb.tui(port, &["auto-mode", "critique"])), shown_text());
-    let out = sb.piped(port, &["auto-mode", "critique"]);
-    assert_eq!(String::from_utf8(out.stdout).unwrap(), format!("{}\\n", attack_message()));
 }

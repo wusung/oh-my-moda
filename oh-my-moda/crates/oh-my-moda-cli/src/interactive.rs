@@ -20,6 +20,7 @@ mod goal_loop;
 mod plugins;
 mod queued;
 mod session_switch;
+mod slash_output;
 mod turn_error;
 mod usage_view;
 use auto_recap::{AutoRecap, WatchOutcome};
@@ -387,10 +388,7 @@ async fn handle_input_line(
     let skill_prompt = if input.starts_with('/') { slash_handler.top_level_skill_prompt(input).await } else { None };
     let input = skill_prompt.as_deref().unwrap_or(input);
     if skill_prompt.is_none() && input.starts_with('/') {
-        match slash_handler.handle_command(input).await {
-            Ok(output) => println!("{}", output),
-            Err(e) => eprintln!("Error: {}", e),
-        }
+        slash_output::print(input, slash_handler.handle_command(input).await);
         return !is_exit;
     }
     if is_exit {
@@ -683,7 +681,7 @@ async fn handle_model_command(
     let requested = input["/model".len()..].trim();
     if !requested.is_empty() && !settings.model_allowed(requested) {
         if let Some(msg) = settings.model_reject_message(requested) {
-            eprintln!("ommd: {msg}");
+            eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&msg));
         }
         return;
     }
@@ -706,9 +704,9 @@ async fn handle_model_command(
                         println!("Available models (* = current):");
                         for m in visible {
                             if m.as_str() == current_model.as_str() {
-                                println!("* {}", m);
+                                println!("* {}", oh_my_moda_agent::terminal_text::for_stdout(m));
                             } else {
-                                println!("  {}", m);
+                                println!("  {}", oh_my_moda_agent::terminal_text::for_stdout(m));
                             }
                         }
                     }
@@ -716,13 +714,13 @@ async fn handle_model_command(
             } else if models.iter().any(|m| m == requested) {
                 *current_model = requested.to_string();
                 agent.lock().unwrap().model = Arc::new(build_model(&settings, Some(requested)));
-                println!("Model switched to {}", requested);
+                println!("Model switched to {}", oh_my_moda_agent::terminal_text::for_stdout(requested));
             } else {
                 // requested passed the policy gate above, so the
                 // failure is "not at this endpoint", not a policy deny.
                 eprintln!(
                     "ommd: model '{}' is not available at this endpoint. Available models:",
-                    requested
+                    oh_my_moda_agent::terminal_text::for_stderr(requested)
                 );
                 let visible: Vec<&String> = models
                     .iter()
@@ -732,7 +730,7 @@ async fn handle_model_command(
                     eprintln!("  (no allowed models at this endpoint)");
                 } else {
                     for m in visible {
-                        eprintln!("  {}", m);
+                        eprintln!("  {}", oh_my_moda_agent::terminal_text::for_stderr(m));
                     }
                 }
             }

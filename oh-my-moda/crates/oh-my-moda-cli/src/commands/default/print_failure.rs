@@ -21,9 +21,9 @@ pub(super) fn print_failure(
         }
         _ => {
             if let Some(out) = e.downcast_ref::<oh_my_moda_agent::InterruptedOutput>() {
-                println!("{}", out.text);
+                println!("{}", oh_my_moda_agent::terminal_text::for_stdout(&out.text));
             }
-            eprintln!("ommd: {}", msg);
+            eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(msg));
         }
     }
     let _ = io::stdout().flush();
