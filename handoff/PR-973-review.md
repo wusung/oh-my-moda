@@ -43,3 +43,5 @@
 **沿用判定：** 舊 head 6e69a89a2279ad8498015e1e33fbd854d342731d 的 PASS 沿用於新 head bd123adcde8ea0f08c286d245da43ad6ff0a026a（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。
 
 **沿用判定：** 舊 head 6e69a89a2279ad8498015e1e33fbd854d342731d 的 PASS 沿用於新 head a45e7709e06c34f3c2d8c1b90090ea6e9923053f（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。
+
+**沿用判定：** 舊 head 6e69a89a2279ad8498015e1e33fbd854d342731d 的 PASS 沿用於新 head 3ac92d8bc062645f731bb5c79e5ed89fad3f5a8f（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。

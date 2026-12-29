@@ -3345,7 +3345,7 @@ echo "/code-review main...HEAD" | ommd -p --output-format json
 - 內建風格：`Default`、`Proactive`、`Concise`、`Explanatory`、`Learning`；另讀 `~/.claude/output-styles/`、`./.claude/output-styles/`、managed 政策目錄與 plugin 的 `output-styles/` 中的自訂風格。
 - `/output-style`（無參數）：列出可用風格，目前使用中的以 `*` 標示。
 - `/output-style <風格>`：名稱不分大小寫，寫入 `.claude/settings.local.json` 的 `outputStyle`（保留檔內其他欄位）。
-- 已知限制：互動模式的 `/output-style` 會寫入設定檔，但目前會話不套用，重新啟動後才生效（D-159）。
+- v0.12.0 起，互動模式切換後，下一則訊息就套用新風格。v0.11.0 以前只寫入設定檔，重新啟動後才生效。
 - 未知風格回 `Unknown output style: <名稱>. Run /output-style to list available styles.`。
 - `-p` 模式下提示內容（去頭尾空白）若是 `/output-style [風格]`，直接在本機處理、不送模型：成功 exit 0，未知風格或寫檔失敗 exit 1（錯誤寫 stderr）。
 
@@ -4450,7 +4450,11 @@ ommd --permission-mode bypassPermissions -p "..."
 - settings 用 Claude Code 的鍵名 `permissions.defaultMode`；舊的 `permissions.mode` 仍可用，兩者並存時以 `defaultMode` 為準。
 - 寫回設定時一律輸出 camelCase（例：`default`、`acceptEdits`）。
 - 不合法的值會報錯並列出合法值：`invalid permission mode "<值>": expected one of 'default', 'acceptEdits', 'plan', 'bypassPermissions', 'dontAsk', 'auto'`。
-- 尚未對齊：互動模式的 `/permission-mode` 斜線命令仍只接受 manual／plan／accept／auto。v0.8.0-rc.18 以前（含）切換後沒有作用，見「計畫模式（SA-203）」的安全提醒（D-160）。
+- v0.12.0 起，互動模式的 `/permission-mode <模式>` 接受 `default`（同 `manual`）、`acceptEdits`、`plan`、`auto`，以及 ommd 專有的 `accept`，不分大小寫。v0.11.0 以前只接受 manual／plan／accept／auto。
+  - `bypassPermissions` 與 `dontAsk` 不能在會話中切換，請在啟動時以 `--permission-mode` 指定。
+  - 設定停用 auto 模式（`disableAutoMode`）時，不能切換到 `auto`，訊息會說明是哪個設定檔停用的。
+  - 不能切換時，目前的模式不變。
+- v0.8.0-rc.18 以前（含），`/permission-mode` 切換後沒有作用，見「計畫模式（SA-203）」的安全提醒（D-160）。
 - `bypassPermissions` 與 `auto` 寫在專案層設定檔不會生效，見下節（D-117）。
 
 （對應 D-058）
@@ -5225,7 +5229,25 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 - 存檔位置：`.claude/settings.local.json`（worktree 使用主 checkout；不在 git 內使用工作目錄）。只改 `permissions.allow`，其他欄位保留；原檔不是有效 JSON 或型別不符時不覆寫。寫入失敗時規則仍在本次會話有效，並顯示未存檔的警告。
 - **會修改全域忽略檔：** 新建 `.claude/settings.local.json` 且 git 沒有忽略它時，會把 `**/.claude/settings.local.json` 加入使用者的全域忽略檔（`core.excludesFile`，未設定時為 `~/.config/git/ignore`），已有相同行時不重複加入。
 - 本次會話的規則只在記憶體中，重新啟動後消失；子代理與主會話共用同一份。
-- 尚未涵蓋：「修改規則」與「tab to amend」（B3）、`allowManagedPermissionRulesOnly`（程式中未實作）。
+- 尚未涵蓋：`allowManagedPermissionRulesOnly`（程式中未實作）。
+
+### 附加說明（v0.12.0 起）
+
+游標在 `Yes` 或 `No` 時按 `Tab`，可以輸入一段文字再按 `Enter` 送出：
+
+- `Yes`：執行這一次，文字在工具結果之後以使用者訊息送給模型。
+- `No`：不執行，文字連同拒絕結果送給模型，回合繼續。沒有輸入文字的 `No` 仍會中斷回合。
+- 文字照原樣送出，不會當成 `/` 或 `!` 指令執行。
+- 輸入中按 `↑`、`↓` 可以移到其他選項，已輸入的文字會保留；按 `Esc` 取消詢問並中斷回合。
+
+### 存檔前修改規則（v0.12.0 起）
+
+Bash 的 `Yes, and don't ask again for: …` 只有一條規則時，把游標移到該項後直接打字或退格，就能修改要存的規則。此時數字與字母都是規則文字，不會選取其他選項。
+
+- 按 `Enter` 存入修改後的規則，並執行這一次；規則不必符合目前的命令。**之後符合規則的命令不再詢問，請避免寫得太寬。**
+- 清空後按 `Enter`：只核准這一次，不存檔。
+- 規則無效時不存檔也不執行，選單上方顯示原因，修正後再送出。
+- 有多條規則時不能修改。
 
 ## 主會話代理：`--agent` 與設定 `agent`（SA-035，v0.12.0 起）
 

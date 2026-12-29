@@ -54,4 +54,4 @@ pub use interrupted_output::InterruptedOutput;
 pub use loop_::{AgenticLoop, MidTurnInbox};
 pub use plugin::LoadedPluginSet;
 pub use tool::Tool; // Fix for INTEGRATE-a41b55d: ensure crates have changes
-pub use tool_render::{bullet_glyph, set_assistant_renderer, set_marker_repaint, set_model_progress_in_ui, user_message_shown};
+pub use tool_render::{bullet_glyph, set_assistant_renderer, set_marker_repaint, set_model_progress_in_ui, set_user_echo, user_message_shown, user_echo};

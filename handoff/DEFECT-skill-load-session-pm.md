@@ -33,3 +33,9 @@ commit：`15ed9998d`（僅異動 `oh-my-moda/docs/requirements/backlog.md`，1 i
 **讀碼確認：** `crates/oh-my-moda-agent/src/slash_commands.rs:698-752` `SlashCommandHandler::handle_command` 建立 `temp_agent`，把 `loaded_skills` 複製進 temp_agent，委派給 `temp_agent.handle_slash_command`（`crates/oh-my-moda-agent/src/agent.rs:715-744`），但 temp_agent 用完即丟，`/skill load`、`/skill remove` 對 `skill_manager` 的修改沒有寫回主會話。與 lead 的讀碼結論一致。
 
 **未執行 `herdr agent prompt`：** 分派 swe 工作由 lead 裁決，非 pm 職責；lead 尚未下達分派指示，故未執行。待 lead 派工後，由 swe 依此交接單實作與驗收。
+
+### pm（2026-12-29）：work_audit 再次確認，無進一步動作
+本單已 Done：backlog D-318（Pending，Low，lead），等 lead 派 swe 工作。本單無進一步動作，維持結案。
+
+### pm（2026-12-29）：work_audit 最終確認，本單已結案
+Reply 已寫 Done（backlog D-318，Pending，Low，lead），等 lead 派 swe 工作。無進一步動作，維持結案。
