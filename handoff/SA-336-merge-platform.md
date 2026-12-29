@@ -42,3 +42,5 @@ SA-336 沙箱網路隔離（批次 1）。
 - 執行檔 sha256 `f0508e780471385863079d143f5048d975175c2def998fe1b2195723ba932e7d`。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #958 be91c5416c001dea949a2a63b563dfd3f94150fa（pr_merge.py）

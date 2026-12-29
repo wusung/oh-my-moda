@@ -25,15 +25,15 @@
 
 SA-381（PR #957，REQ-332 第 1 批：FR-332-01～04、06～13；AC-332-01～07、10、12；NFR-332-01、02）共 27 檔，diff 全部讀完（docs/notes/swe/SA-381.md、docs/usage.md、oh-my-moda/crates/oh-my-moda-agent/... 與 oh-my-moda/crates/oh-my-moda-cli/... 下的 Rust 與測試檔）。與驗收條件逐項比對：
 
-- 載入（FR-332-01／02）：scan 只收 `.md`（副檔名區分大小寫）、上層／`/` 連結不進入、真實路徑去重、深度上限 8、每根 10,000 項目上限、1 MB 單檔上限、O_NONBLOCK 開啟；priority managed > --agents > 專案（近者優先、repo 根為邊界）> 使用者，同目錄同名取路徑排序最後者並單一警告。A1～A8 均有對應單元測試。
-- 略過（FR-332-03／A7）：無 name／無 frontmatter 靜默略過；缺 description、name 非法（`-` 開頭、含 `:`、超過 256、控制字元）、YAML 錯誤、空 tools 單檔略過，不影響其他代理；`ommd doctor` `Agent files` 區段列出路徑與原因，路徑經 `clean`（控制碼不外洩）。
-- 停用（FR-332-04／A9、A10）：`--bare`、`--safe-mode`（既有提前返回攔截，不執行 register_into）、`--setting-sources user|project` 控制層。
-- 欄位（FR-332-06／07）：name／description 必填、tools/disallowedTools 支援逗號字串與 YAML 清單、model／effort／maxTurns 解析保存；skills、hooks、mcpServers 等第 3、4 批欄位忽略並單檔單警告，hooks／mcpServers 寫明「不會執行」，permissionMode 寫明「尚未支援，沿用主會話」。
-- 委派（FR-332-09／10／11，AC-332-07 B3～B5）：schema `subagent_type` enum 與說明文字同一來源（`- <名稱>: <說明> (Tools: …)`），被 deny 的不列、全部 deny 時不輸出空 enum；未知名稱回工具錯誤並列可用名稱、不送子代理請求；`Agent(<名稱>)` deny 回 `Agent type '<名稱>' has been denied by permission rule 'Agent(<名稱>)'.`；tools／disallowedTools 套用後無可用工具（內建未被整個拒絕，或目前 MCP 工具）時回 `would be spawned with zero tools — refusing.`，不建立子代理記錄、不送請求。
-- AC-332-10（hooks 不執行）：代理檔 hooks 不觸發，stderr 警告；settings.json 的 hooks 對照執行。
-- AC-332-12（NFR-332-02）：指向上層的符號連結不進入，正常啟動；掃描迴圈由 visited 真實路徑阻斷。NFR-332-01 的 1 MB 上限已實作並測試；50 ms 載入上限未量測（見備註）。
-- CI：d084 舊行為測試已改寫為拒絕行為（run 52437814892 d084_ 11 passed），sa381_ 14 passed（run 52438016306）、d313_ 7 passed（run 52438304832），同 head 已顯示 PASS，不以「測試會失敗」列為 FAIL。
-- 衝突檢查：無衝突標記、無備份／暫存檔、無巢狀重複目錄、未改 scripts／hooks／.claude／.github／AGENTS.md、無憑證，所有 .rs 均在 crates/ 下。
+載入（FR-332-01／02）：scan 只收 `.md`（副檔名區分大小寫）、上層與 `/` 連結不進入、真實路徑去重、深度上限 8、每根 10,000 項目上限、1 MB 單檔上限、O_NONBLOCK 開啟；優先序 managed > --agents > 專案（近者優先、repo 根為邊界）> 使用者，同目錄同名取路徑排序最後者並單一警告，A1～A8 均有對應單元測試。
+略過（FR-332-03／A7）：無 name／無 frontmatter 靜默略過；缺 description、name 非法（`-` 開頭、含 `:`、超過 256、控制字元）、YAML 錯誤、空 tools 單檔略過，不影響其他代理；`ommd doctor` `Agent files` 區段列出路徑與原因，路徑經 `clean`，控制碼不外洩。
+停用（FR-332-04／A9、A10）：`--bare`、`--safe-mode`（既有提前返回攔截，不執行 register_into）、`--setting-sources user|project` 控制層。
+欄位（FR-332-06／07）：name／description 必填、tools/disallowedTools 支援逗號字串與 YAML 清單、model／effort／maxTurns 解析保存；skills、hooks、mcpServers 等第 3、4 批欄位忽略並單檔單警告，hooks／mcpServers 寫明「不會執行」，permissionMode 寫明「尚未支援，沿用主會話」。
+委派（FR-332-09／10／11，AC-332-07 B3～B5）：schema `subagent_type` enum 與說明文字同一來源（`- <名稱>: <說明> (Tools: …)`），被 deny 的不列、全部 deny 時不輸出空 enum；未知名稱回工具錯誤並列可用名稱、不送子代理請求；`Agent(<名稱>)` deny 回 `Agent type '<名稱>' has been denied by permission rule 'Agent(<名稱>)'.`；tools／disallowedTools 套用後無可用工具（內建未被整個拒絕，或目前 MCP 工具）時回 `would be spawned with zero tools — refusing.`，不建立子代理記錄、不送請求。
+AC-332-10（hooks 不執行）：代理檔 hooks 不觸發，stderr 警告；settings.json 的 hooks 對照執行。
+AC-332-12（NFR-332-02）：指向上層的符號連結不進入，正常啟動；掃描迴圈由 visited 真實路徑阻斷。NFR-332-01 的 1 MB 上限已實作並測試；50 ms 載入上限未量測（見備註）。
+CI：d084 舊行為測試已改寫為拒絕行為（run 52437814892 d084_ 11 passed），sa381_ 14 passed（run 52438016306）、d313_ 7 passed（run 52438304832），同 head 已顯示 PASS，不以「測試會失敗」列為 FAIL。
+衝突檢查：無衝突標記、無備份／暫存檔、無巢狀重複目錄、未改 scripts／hooks／.claude／.github／AGENTS.md、無憑證，所有 .rs 均在 crates/ 下。
 
 **備註：**
 - B5 錯誤訊息不附規則來源（與 REQ 原文的 ` from userSettings.` 略出入），已在 SA-381.md 與 docs/usage.md 註記，待 PM 裁決，不列為 FAIL。
