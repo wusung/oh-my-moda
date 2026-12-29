@@ -75,7 +75,7 @@ impl Dialog {
         let back_tab = choices.iter().position(|(_, answer)| *answer == Answer::AcceptEdits);
         let options = choices.iter().map(|(label, _)| label.clone()).collect();
         let answers = choices.into_iter().map(|(_, answer)| answer).collect();
-        Self { title, menu: Menu { question, options, back_tab }, answers }
+        Self { title, menu: Menu { question, options, back_tab, ..Default::default() }, answers }
     }
 
     /// 第 `chosen` 項的意義；沒有這一項時視為拒絕。
