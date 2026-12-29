@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-954-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 8fd1b71f7ffe1c59ce58b450808ca17f6c3c6b85
+**Review：** PASS
+
+判定摘要：PR #954（D-315，head 8fd1b71f7ffe1c59ce58b450808ca17f6c3c6b85）達到全部驗收條件。401／403 且本體為 JSON-RPC `error` 時，`McpServerError::Unauthorized` 保留 `code` 與 `message`（`oh-my-moda-mcp/src/server_error.rs`，`Display` 文字不變）；`http.rs` 401/403 分支改以 `rpc_fields()` 解析本體，4xx 分支同樣複用，行為等價；`health.rs` 僅在 `code` 與 `message` 皆有值時產生 `HealthStatus::Denied`，否則維持 `Unreachable`（符合 AC-122-03，非 JSON-RPC 401 不出現偽造 JSON-RPC 訊息）；`server_message.rs` `Denied` 渲染 `不可達（<原因>；JSON-RPC 錯誤 <code>）` 並附 Server message（REQ-319 FR-319-13、FR-319-17；REQ-122 FR-122-02、FR-122-06 經 `format_server_message` 去除控制字元）。新增 `d315_mcp_denied_message.rs` 5 項測試並註冊於 `tests/it/main.rs`；CI 數據顯示 d315_ 5 passed（run 52428382439），`oh-my-moda-cli sa359_` 20 passed、`oh-my-moda-cli mcp` 183 passed、`oh-my-moda-mcp sa359_` 41 passed，`quick_test.py` QUICK PASS、`module_lint.py` OK。自動檢查無巢狀重複目錄、備份暫存檔、衝突標記、scripts／hooks／.claude／.github／AGENTS.md 變動、資源類／策略路徑或憑證問題；`docs/usage.md` 與 `docs/notes/swe/D-315.md` 屬文件與筆記，與程式碼改動相符。
+
+備註：
+- 測試 (c) 斷言伺服器訊息中的假金鑰不得出現在輸出，屬觀察點；CI 已綠燈，不列為缺陷。
+- 若後續需確認「測試先行（ee234b2ee）改前 (a)(b)(c)(e) 失敗、(d) 通過」，可以該提交為基準重跑 d315_ 測試。

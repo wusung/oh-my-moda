@@ -2,30 +2,28 @@
 **PR:** #953 https://github.com/wusung/oh-my-moda/pull/953
 **分支：** SA-355-swe-20262580
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-355-swe-20262580
-**Head：** 88e853686e0b1f43a6cb167001b721fc24ab3172
+**Head：** c5cd92e7dfa795e7c0c91069281789da1d3596f7
 **標題：** SA-355: 核准選單的「不再詢問」與切換 accept edits（B2a）
-**開立：** task_pr.py 2026-12-29 09:44:00（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-29 10:01:37（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**Task ID：** SA-355（B2a，PR 檢查修正）
+**Task ID：** SA-355（B2a，PR 檢查修正 第 3 輪）
 **分支：** SA-355-swe-20262580
 **Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-355-swe-20262580
-**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-355-swe-20262589.md（退回檔：handoff/SA-355-verify-fail.md）
+**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-355-swe-20262591.md（退回檔：handoff/SA-355-verify-fail.md）
 
 ## 本次修正
-1. 與 main 衝突：`oh-my-moda-cli/tests/it/main.rs` 保留 `mod sa355_session_rules;` 與 `mod sa359_mcp_health;` 兩行（依字母序）。合併 commit `db20b4473`。
-2. `d280_command_guard`：`local_rules/ignore.rs` 的 git 子行程改用 `sensitive_command`；家目錄改採 `pick_home`（設定檔 HOME 優先，與 `sensitive_command` 交給 git 的 HOME 一致）；單元測試 `local_rules/ignore/tests.rs`。
-3. `d174_safe_mode_policy`：`settings/local_main.rs::is_main_local` 排除 cwd 自己的 local 檔，頂層 `allowedTools` 不再被 `reduce` 丟掉；單元測試 `settings/local_main/tests.rs`（repo 根目錄、linked worktree、子目錄、頂層 allowedTools 計入）。
+1. 與 main 衝突（main `5ac6e90c7`，含 SA-353 合入）：`oh-my-moda-cli/tests/it/main.rs` 保留 `mod sa353_sandbox_git;`、`mod sa353_sandbox_worktree;`、`mod sa355_accept_edits;` 三行（依字母序）。合併 commit `c5cd92e7d`。
+2. d280、d174：已在 `88e853686` 修正（lead 已審），本輪未改程式碼。
 
 ## 未做的退回項目
 無。退回檔所列三項（衝突、d280、d174）皆已處理。
 
-## 驗證（GitHub，本 head 88e853686）
-- `oh-my-moda-config d280_`：2 passed — 52426561510
-- `oh-my-moda-config --lib local_`：21 passed — 52426737753
-- `oh-my-moda-cli d174_`：24 passed — 52426947555
-- `oh-my-moda-cli sa355_`：22 passed — 52427176518
-- module_lint：OK（本機）
+## 驗證（GitHub，本 head c5cd92e7d）
+- module_lint：`MODULE-LINT OK 1229`（本機）
+- `oh-my-moda-cli sa355_`：22 passed — 52429495627
 
 ## 提交
 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-355-swe-20262580 log --oneline main..HEAD`
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
