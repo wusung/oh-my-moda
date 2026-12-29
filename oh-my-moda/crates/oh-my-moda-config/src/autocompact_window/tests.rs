@@ -1,7 +1,7 @@
 //! REQ-094 自動壓縮視窗：解析、換算、優先序、settings 讀寫。
 
 use super::*;
-use AutocompactWindow::{Off, Percent, Tokens};
+use AutocompactWindow::{Auto, Off, Percent, Tokens};
 
 #[test]
 fn parse_accepts_tokens_percent_suffix_and_keywords() {
@@ -12,8 +12,8 @@ fn parse_accepts_tokens_percent_suffix_and_keywords() {
     assert_eq!(parse_window(" 100% "), Ok(Percent(100)));
     assert_eq!(parse_window("0"), Ok(Off));
     assert_eq!(parse_window("0%"), Ok(Off));
-    assert_eq!(parse_window("auto"), Ok(Percent(DEFAULT_PERCENT)));
-    assert_eq!(parse_window("AUTO"), Ok(Percent(50)));
+    assert_eq!(parse_window("auto"), Ok(AutocompactWindow::Auto));
+    assert_eq!(parse_window("AUTO"), Ok(AutocompactWindow::Auto));
     // 相容舊格式
     assert_eq!(parse_window("tokens:500"), Ok(Tokens(500)));
     assert_eq!(parse_window("disabled"), Ok(Off));
@@ -51,8 +51,8 @@ fn resolve_precedence_flag_env_settings_legacy_default() {
     assert_eq!(resolve(None, Some("25%"), Some("30%"), None).0, Percent(25));
     assert_eq!(resolve(None, None, Some("30%"), Some("tokens:9")).0, Percent(30));
     assert_eq!(resolve(None, None, None, Some("tokens:9")).0, Tokens(9));
-    assert_eq!(resolve(None, None, None, Some("")).0, Percent(50));
-    assert_eq!(resolve(None, None, None, None), (Percent(50), vec![]));
+    assert_eq!(resolve(None, None, None, Some("")).0, Auto);
+    assert_eq!(resolve(None, None, None, None), (Auto, vec![]));
 }
 
 #[test]

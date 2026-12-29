@@ -305,6 +305,7 @@ mod sa336_sandbox_net;
 mod sa340_credentials;
 mod sa341_hook_type_warnings;
 mod sa341_http_hook;
+mod sa347_autocompact;
 mod sa347_compact;
 mod sa347_compact_interactive;
 mod sa348_ask;

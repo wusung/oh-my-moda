@@ -44,6 +44,7 @@ mod sa203_redo_plan_toggle;
 mod sa313_read_paging;
 mod sa329_total_limit;
 mod sa329_typed_only;
+mod sa347_autocompact_loop;
 mod session_manager;
 mod skills_test;
 mod subagent_tool_exec_test;

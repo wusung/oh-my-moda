@@ -7,6 +7,7 @@ use oh_my_moda_config::model_pricing::ModelPricing;
 use std::sync::Arc;
 use serde_json::Value;
 
+mod compaction_usage;
 mod print_code_review;
 mod print_compact;
 mod print_debug;
@@ -227,7 +228,10 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         let review_output = print_code_review::Output { format: output_format, session_id: &session_id_out, schema: schema.as_ref(), make_result: &make_result };
         print_code_review::handle(&prompt_text, args.disable_slash_commands, &print_agent, review_output).await; // D-138
         print_compact::handle(&prompt_text, args.disable_slash_commands, &print_agent, output_format, &session_id_out, &stats, &make_result).await; // REQ-310 FR-310-03
-        match oh_my_moda_cli::turn_interrupt::run_agent_turn(&print_agent, vec![prompt_text], true, oh_my_moda_cli::turn_interrupt::session_key(active_session), false).await {
+        let compaction_mark = compaction_usage::mark(&print_agent);
+        let turn_result = oh_my_moda_cli::turn_interrupt::run_agent_turn(&print_agent, vec![prompt_text], true, oh_my_moda_cli::turn_interrupt::session_key(active_session), false).await;
+        compaction_usage::add_since(&print_agent, compaction_mark, &stats); // REQ-310 裁決 13
+        match turn_result {
             Ok(answer) => {
                 oh_my_moda_cli::json_schema::validate_output(schema.as_ref(), &answer);
                 unchecked_action::finish(output_format, &answer, &make_result).await; // REQ-124（等 Main 背景任務後再 exit）

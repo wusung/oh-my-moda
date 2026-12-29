@@ -2524,7 +2524,7 @@ COLUMNS=60 ommd context all > context.txt   # 以 60 欄寬輸出列表形式
   - `cost.*`、`exceeds_200k_tokens`
 - 上下文用量（v0.12.0 起，尚未出版；D-243）：`context_window` 只看主對話**最近一次**模型回應，不累加，也不含子代理。
   - `total_input_tokens` 是該次的輸入，含寫入與讀取快取的 token；`total_output_tokens` 是該次的輸出；`current_usage` 是端點回報的四個原始欄位。
-  - `used_percentage` 的分母是自動壓縮視窗（預設為上下文的 50%，見 `/autocompact`）；自動壓縮關閉時是 `context_window_size`。`remaining_percentage` 為 100 減去它。
+  - `used_percentage` 的分母是有效視窗（預設為模型的整個上下文窗口，見 `/autocompact`）；自動壓縮關閉時是 `context_window_size`。`remaining_percentage` 為 100 減去它。
   - 第一次回應前，以及自動壓縮後到下一次回應前，`used_percentage`、`remaining_percentage` 與 `current_usage` 是 `null`，兩個 total 是 0。腳本請自行處理 `null`；內建狀態列顯示 `ctx --`。
   - `exceeds_200k_tokens` 以同一次回應的輸入、快取與輸出總和判斷。
   - 端點沒有回報用量，或回覆被中斷時，以對話文字估算。
@@ -2658,37 +2658,62 @@ ommd install 2.1.352  # 安裝指定版本號
 - 沒有對話時顯示 `Error: No messages to compact`，不送請求。
 - `-p` 輸出：text 成功時為一個空行；`json` 的 `result` 為空字串；`stream-json` 依序輸出 `status: "compacting"`、`compact_result`、`compact_boundary`、摘要訊息與 `result`。
 - 互動模式中按 Esc 或 Ctrl+C 可中止摘要請求；對話與會話紀錄不變，原輸入可繼續使用。
-- 本批次尚未包含：自動壓縮、門檻與 `DISABLE_COMPACT` 等開關、壓縮中輸入的排隊與完整的壓縮畫面（Ctrl+O 看摘要）、`PreCompact`／`SessionStart` hook、技能與待辦的附回。
+- `DISABLE_COMPACT=1`：`/compact`（互動與 `-p`）回 `/compact isn't available in this environment.`，不送請求；自動壓縮也一併關閉（v0.12.0 起）。
+- 尚未包含：壓縮中輸入的排隊與完整的壓縮畫面（Ctrl+O 看摘要）、`PreCompact`／`SessionStart` hook、技能與待辦的附回。自動壓縮見下節 `/autocompact`。
 
-### /autocompact 自動壓縮視窗（對應 SA-107 / REQ-107）
+### /autocompact 自動壓縮視窗（對應 SA-347 / REQ-310 批次 2a、REQ-094 訂正，v0.12.0 起）
 
-`/autocompact` 在建立訊息前將超過閾值的較舊對話壓縮為單一摘要條目並保留最近區段，避免長會話撞上 context window 上限。
+對話接近模型上下文窗口時，自動以模型摘要壓縮較舊的對話（與 `/compact` 相同的摘要流程），接續在同一個會話中。
 
-- `--autocompact <THRESHOLD>`：CLI 選項，覆寫 `settings.context.autocompact`。支援 `tokens:<N>`（例如 `tokens:200000`）、純數字、auto、disabled。
-- `auto`：僅解析不執行（目前標註 reserved / no-op，視窗大小自動決策為 M2 未決項）。
-- `disabled`：關閉自動壓縮，維持原有行為。
-- 壓縮動作在 `run` 與 `run_streaming` 建立訊息前呼叫 `apply_autocompact`，不刪除最近區段。
+**觸發時機**
+
+- 回合開始：送出新訊息之前檢查，摘要不含新訊息；新訊息照常逐字送出。
+- 回合中途：工具結果全部寫入之後檢查；壓縮後接續原工作，不重新開始。
+- 摘要成功並寫入會話紀錄後才換掉對話；失敗、中斷時對話與紀錄都不變，該回合以錯誤結束（`-p` 結束碼 1）。
+
+**門檻**
+
+- 有效視窗：沒有設定或 `auto` 為模型的整個上下文窗口；百分比（如 `50%`）為窗口乘以百分比；token 數（如 `100000`）與窗口取較小值。
+- 觸發：用量 ≥ `max(有效視窗 − 33,000, 有效視窗 × 70%)`。例如窗口 200,000 時為 167,000。
+- 用量採端點回報值（最後一則回報的輸入與輸出加上之後的估算）；端點沒有回報時全部以估算計。
+- 模型窗口取不到時以 128,000 計。
+- 狀態列 `used_percentage` 的分母是有效視窗，不是觸發門檻。
+
+**設定與關閉**
+
+- `--autocompact <值>`、環境變數 `CLAUDE_CODE_AUTOCOMPACT_WINDOW`、settings 頂層 `autoCompactWindow`，接受 token 數、`auto`，以及 `0`／`disabled`（關閉）。`50%` 等百分比仍有效。
+- 頂層 `"autoCompactEnabled": false` 關閉自動壓縮；`DISABLE_AUTO_COMPACT=1` 同樣關閉。
+- `DISABLE_COMPACT=1` 關閉 `/compact` 與自動壓縮。
+
+**反覆壓縮**
+
+- 同一回合內，壓縮後 3 次主請求內又達門檻，連續 3 次即停止，訊息以 `Autocompact is thrashing:` 開頭，`-p` 結束碼 1。多數情況是單一大型檔案或工具輸出造成，請分段讀取或以 `/clear` 開新對話。
+
+**摘要請求超限**
+
+- 第一次送出前，若大小超過窗口，先丟最舊的完整回合到不大於目標（`max(窗口 − 33,000, 窗口 × 70%)`）。
+- 超限後每次重送丟到不大於前一次的一半（只對歷史部分）；至少保留最後一個回合。沒有可丟的回合或 3 次都超限 → `Compaction failed · conversation could not be reduced below the context limit`。
+- 有丟棄時 stderr 印一行，寫明有幾則較舊的訊息沒有納入摘要；原文仍在會話紀錄中。
+
+**stream-json 與 `-p`**
+
+- 自動壓縮送出與 `/compact` 相同的四個事件，`trigger` 為 `auto`。摘要請求的用量計入 `result` 的 usage 與花費。
 
 使用範例：
 ```bash
-ommd --autocompact tokens:200000
-ommd --autocompact disabled
+ommd --autocompact 100000
+ommd --autocompact 50%
+ommd --autocompact 0
 ```
 
-**較長對話的內容保留（已知限制，D-205）。** 下列情況會移除先前的對話，而且沒有提示：
+**已知限制（SA-347 批次 2a）**
 
-- 以 `-c` 繼續對話時，超過約 32,000 token 的部分不會送給模型，從最舊的開始捨棄。
-- 自動壓縮（預設約 64,000 token）會移除較舊的對話，只留一行則數，沒有內容摘要。
+- 以 `--no-session-persistence` 執行時沒有會話紀錄，不會自動壓縮（D-316，既有缺陷，另單處理）。
+- 回合中途的背景任務停止通知與 Stop hook 的 `reason` 沒有寫入會話紀錄，壓縮後不會出現在之後的請求中。
+- 歷史超過 32,000 token 時主請求仍只送截斷後的內容（預算於批次 2b 處理），摘要則使用全部歷史。要送出較長的歷史，設 `OMMD_HISTORY_BUDGET=<token 數>`（`0` 為不限）。
+- 回合開始的估算不含 `@路徑` 附件。
 
-要完整保留歷史，兩個設定都要加；只設環境變數時仍會自動壓縮：
-
-```bash
-OMMD_HISTORY_BUDGET=200000 ommd -c --autocompact 0
-```
-
-對話超過模型上限時，請求會失敗。重要的要求與結論請另存檔案。
-
-（對應 SA-107 / REQ-107）
+（對應 SA-347 / REQ-310 批次 2a）
 
 ### /recap Session recap（對應 SA-111 / REQ-092）
 
@@ -2708,11 +2733,11 @@ ommd recap --session-id <uuid>
 
 ### ommd autocompact [VALUE]（對應 SA-113 / REQ-094）
 
-`ommd autocompact [VALUE]` 顯示或設定自動壓縮視窗 `context.autoCompactWindow`，於下一次 compaction 生效。
+`ommd autocompact [VALUE]` 顯示或設定自動壓縮視窗 `autoCompactWindow`（settings 頂層鍵），於下一次 compaction 生效。
 
 - `ommd autocompact`（無參數）：顯示目前視窗大小，不寫檔。
-- `ommd autocompact <VALUE>`：寫入 settings `context.autoCompactWindow`。支援 `tokens:<N>`（例如 `tokens:200000`）、純數字、`50%` 百分比、`0`（關閉）、`auto`（還原預設 50%）。非法值拒絕且不變更既有設定。
-- 生效順序：即時指令 > 啟動旗標 `--autocompact` > 環境變數 `CLAUDE_CODE_AUTOCOMPACT_WINDOW` > settings `context.autoCompactWindow` > 舊鍵 `context.autocompact` > 預設 50%。
+- `ommd autocompact <VALUE>`：寫入頂層 settings `autoCompactWindow`。支援 `tokens:<N>`（例如 `tokens:200000`）、純數字、`50%` 百分比、`0`（關閉）、`auto`（還原預設：整個上下文窗口）。非法值拒絕且不變更既有設定。
+- 生效順序：即時指令 > 啟動旗標 `--autocompact` > 環境變數 `CLAUDE_CODE_AUTOCOMPACT_WINDOW` > settings `autoCompactWindow` > 舊鍵 `context.autoCompactWindow` > 預設 `auto`（整個上下文窗口）。
 
 使用範例：
 ```bash

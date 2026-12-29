@@ -30,7 +30,9 @@ pub fn summary_request(instructions: Option<&str>) -> String {
 
 /// 壓縮後注入的內容：開頭說明、用過的工具名稱（一行，去重、依字母序；沒有則省略）、
 /// 摘要、會話紀錄檔絕對路徑（不保存時省略）。
-pub fn continuation_text(summary: &str, tools: &[String], transcript: Option<&str>) -> String {
+///
+/// `extra`：中途壓縮時附加的接續指示（REQ-310 FR-310-16，裁決 3）；手動壓縮傳 `None`，文字不變。
+pub fn continuation_text(summary: &str, tools: &[String], transcript: Option<&str>, extra: Option<&str>) -> String {
     let mut out = String::from(
         "This session is being continued from a previous conversation that ran out of context. The conversation is summarized below.\n",
     );
@@ -44,6 +46,9 @@ pub fn continuation_text(summary: &str, tools: &[String], transcript: Option<&st
     out.push_str(summary.trim());
     if let Some(path) = transcript {
         out.push_str(&format!("\n\nFull transcript: {path}"));
+    }
+    if let Some(extra) = extra {
+        out.push_str(&format!("\n\n{extra}"));
     }
     out
 }
