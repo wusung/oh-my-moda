@@ -285,16 +285,21 @@ where
         return Err(refuse(400, "主機名稱不合法（只接受英數字、`.`、`-`、`_`）"));
     };
     let direct = policy.is_direct(&normalized);
-    // 直接連線時先解析，供回送檢查使用；上游 proxy 的目標不在本機解析（resolved 為空）。
+    // 先以空的解析結果判斷規則：被拒絕就不查 DNS（SA-336 A）。
+    if let Verdict::Deny(reason) = rules::decide(&policy.rules, policy.mode, &normalized, port, &[]) {
+        record(blocked, host, port, reason);
+        return Err(denied(host, port, reason));
+    }
+    // 名稱通過後才解析，再以解析結果做回送檢查。
     let addrs: Vec<SocketAddr> = match normalized.ip {
         Some(ip) => vec![SocketAddr::new(ip, port)],
         None if direct => lookup(normalized.name.clone(), port).await,
         None => Vec::new(),
     };
     let ips: Vec<IpAddr> = addrs.iter().map(SocketAddr::ip).collect();
-    if let Verdict::Deny(reason) = rules::decide(&policy.rules, policy.mode, &normalized, port, &ips) {
-        record(blocked, host, port, reason);
-        return Err(denied(host, port, reason));
+    if direct && rules::check_loopback_after_allow(&policy.rules, policy.mode, &normalized, &ips) {
+        record(blocked, host, port, Reason::LoopbackName);
+        return Err(denied(host, port, Reason::LoopbackName));
     }
     if direct {
         if addrs.is_empty() {

@@ -236,6 +236,20 @@ fn resolves_to_local(host: &Host, resolved: &[IpAddr]) -> bool {
         && resolved.iter().map(|a| a.to_canonical()).any(|a| a.is_loopback() || a.is_unspecified())
 }
 
+/// 允許清單已命中後的回送檢查：名稱解析到回送位址時拒絕，但 `bypassPermissions`
+/// 在非 strict／非 managed 模式下放寬（SA-336 lead 審查 2）。
+/// `proxy` 在先判斷規則、再解析的流程中使用（先以空解析結果判斷規則，通過後再解析並在此檢查）。
+pub fn check_loopback_after_allow(
+    rules: &Rules,
+    mode: PermissionMode,
+    host: &Host,
+    resolved: &[IpAddr],
+) -> bool {
+    let bypass = mode == PermissionMode::BypassPermissions;
+    let relaxed = bypass && !rules.strict && !rules.managed_only;
+    resolves_to_local(host, resolved) && !relaxed
+}
+
 /// 依判斷順序決定一個連線（FR-073-03）。`resolved` 為名稱解析的結果（IP 目標時為空）。
 pub fn decide(rules: &Rules, mode: PermissionMode, host: &Host, port: u16, resolved: &[IpAddr]) -> Verdict {
     let bypass = mode == PermissionMode::BypassPermissions;

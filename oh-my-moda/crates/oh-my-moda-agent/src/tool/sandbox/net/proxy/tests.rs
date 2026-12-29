@@ -350,12 +350,15 @@ fn name_that_resolves_only_to_loopback_is_refused_for_listed_name() {
     assert_eq!(verdict, Verdict::Deny(Reason::LoopbackName));
 }
 
-/// 可計數的解析函式：每次呼叫都遞增計數，不做真實 DNS 查詢。
+/// 可計數的解析函式：每次呼叫都遞增計數，回傳文件用位址，不做真實 DNS 查詢。
 fn counting_resolve() -> (Arc<dyn Fn(String, u16) -> Vec<SocketAddr> + Send + Sync>, Arc<AtomicUsize>) {
     let count = Arc::new(AtomicUsize::new(0));
     let c = Arc::clone(&count);
     let f: Arc<dyn Fn(String, u16) -> Vec<SocketAddr> + Send + Sync> =
-        Arc::new(move |_, _| { c.fetch_add(1, Ordering::SeqCst); Vec::new() });
+        Arc::new(move |_, port| {
+            c.fetch_add(1, Ordering::SeqCst);
+            vec![SocketAddr::from(([203, 0, 113, 1], port))]
+        });
     (f, count)
 }
 
