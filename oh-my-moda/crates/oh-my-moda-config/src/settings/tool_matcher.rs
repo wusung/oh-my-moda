@@ -1,4 +1,4 @@
-//! 工具事件（`PreToolUse`）hook 的 `matcher`：名稱清單的解析、比對用的別名與載入警告（SA-346；REQ-309 FR-309-02）。
+//! 工具事件（[`TOOL_EVENTS`]）hook 的 `matcher`：名稱清單的解析、比對用的別名與載入警告（SA-346；REQ-309 FR-309-02）。
 //!
 //! 名稱清單須完整相符並區分大小寫（同 Claude Code）。以前一律當成正規表示式，靠部分相符而觸發的寫法
 //! 不再觸發；這類名稱在載入時警告，否則使用者會以為檢查仍然有效。
@@ -7,7 +7,12 @@ use crate::tool_names::{canonical, is_claude_code_only};
 use std::collections::BTreeSet;
 use std::path::Path;
 
-const EVENT: &str = "PreToolUse";
+/// `matcher` 比對工具名稱的事件；一行一筆、依字母序。
+const TOOL_EVENTS: &[&str] = &[
+    "PostToolUse",
+    "PostToolUseFailure",
+    "PreToolUse",
+];
 
 /// hook 收到的工具名稱（payload 的 `tool_name`），大小寫須與實際相同；一行一筆、依字母序。
 const TOOLS: &[&str] = &[
@@ -44,6 +49,11 @@ const ALIASES: &[(&str, &str)] = &[
     ("sendmessage", "SendMessage"),
     ("todowrite", "TodoWrite"),
 ];
+
+/// `matcher` 是否比對工具名稱。
+pub fn is_tool_event(event: &str) -> bool {
+    TOOL_EVENTS.contains(&event)
+}
 
 /// `matcher` 是名稱清單時回傳其中的名稱（以 `,`、`|` 分開，略過空的項目）；其他寫法是正規表示式，回傳 `None`。
 /// 空字串與 `*` 代表全部符合，由呼叫端先處理。
@@ -91,16 +101,20 @@ fn check(name: &str) -> Option<Unknown> {
     (!known).then(|| unknown(similar())).flatten()
 }
 
-/// 單一設定檔中不是工具的名稱，每個名稱一行，依名稱排序。沒有 hook 的組不警告。
+/// 單一設定檔中不是工具的名稱，每個（事件、名稱）一行，依事件與名稱排序。沒有 hook 的組不警告。
 pub(super) fn unknown_tool_warnings(path: &Path, hooks: &HooksSettings) -> Vec<String> {
-    let groups = hooks.hooks.get(EVENT).into_iter().flatten().filter(|g| !g.hooks.is_empty());
-    let unknown: BTreeSet<Unknown> = groups.flat_map(|g| unknown_tools(&g.matcher)).collect();
+    let unknown: BTreeSet<(&str, Unknown)> = TOOL_EVENTS
+        .iter()
+        .flat_map(|event| hooks.hooks.get(*event).into_iter().flatten().map(move |group| (*event, group)))
+        .filter(|(_, group)| !group.hooks.is_empty())
+        .flat_map(|(event, group)| unknown_tools(&group.matcher).into_iter().map(move |unknown| (event, unknown)))
+        .collect();
     // 專案層的候選路徑是相對路徑；訊息要顯示完整路徑。
     let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
-    let line = |Unknown { name, suggestion }: Unknown| {
+    let line = |(event, Unknown { name, suggestion }): (&str, Unknown)| {
         let hint = suggestion.map(|s| format!(" Did you mean \"{s}\"?")).unwrap_or_default();
         format!(
-            "{}: hooks.{EVENT}: matcher \"{name}\" is not a tool name and never matches; \
+            "{}: hooks.{event}: matcher \"{name}\" is not a tool name and never matches; \
              use the full tool name or a regular expression such as \"^Web\".{hint}",
             path.display()
         )

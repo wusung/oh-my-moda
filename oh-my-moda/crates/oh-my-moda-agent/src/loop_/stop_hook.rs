@@ -31,7 +31,7 @@ pub(super) struct StopState {
     /// `-p`：只因 `additionalContext` 而繼續時保留的回答，接在下一次回答之前（FR-004-15）。
     kept: String,
     /// 回答收到時就已交給呼叫端（`run_streaming`）。
-    streamed: bool,
+    pub(super) streamed: bool,
 }
 
 impl StopState {

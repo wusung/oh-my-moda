@@ -594,7 +594,7 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
     - 警告（結束碼不變，`--strict` 時為 1）：Claude Code 有、ommd 不支援的事件或 `type`（這些 hook 不會執行）；`timeout` 不合法（改用預設值）；沒有 `args` 的 `command` 中，`${CLAUDE_PLUGIN_ROOT}` 沒有加引號（路徑含空白時會被切開）。
     - 訊息只列檔案、事件名稱、第幾項與原因，不印出 `command`、`url`、`args`、`headers` 的內容。
     - 直接指定 `plugin.json` 檔案時只檢查行內事件表與路徑是否以 `./` 開頭，不開啟其他檔案。
-- 外掛 hook 會執行（v0.12.0 起，SA-348，REQ-311）：`--plugin-dir`、`--plugin-url` 與已安裝並啟用的外掛，載入 `hooks/hooks.json` 與清單的 `hooks`，`PreToolUse`、`Stop`、`Interrupt` 的 hook 在主會話、子代理與背景工作中執行。**升級後，已安裝外掛的 hook 會開始執行**；見下方「執行」。
+- 外掛 hook 會執行（v0.12.0 起，SA-348，REQ-311）：`--plugin-dir`、`--plugin-url` 與已安裝並啟用的外掛，載入 `hooks/hooks.json` 與清單的 `hooks`，`PreToolUse`、`PostToolUse`、`PostToolUseFailure`、`Stop`、`Interrupt` 的 hook 在主會話、子代理與背景工作中執行。**升級後，已安裝外掛的 hook 會開始執行**；見下方「執行」。
   - `.zip` 解壓縮後保留執行權限，去除 setuid、setgid，擁有者可讀寫。
   - 尚未支援的 `if` 欄位會被忽略（載入時警告，hook 照常執行）：帶 `if` 條件的 hook 會對所有符合 matcher 的呼叫執行，條件不生效。請勿依賴 `if` 限縮 hook 的範圍。
   - 合併順序：先 `hooks/hooks.json`，後清單中第一個有 `hooks` 鍵的清單。同一檔只讀一次；同事件、同 matcher、內容完全相同的 hook 只留第一個。
@@ -3090,7 +3090,7 @@ v0.11.0 起，PreToolUse hook 收到的 Read、Write、Edit 路徑欄位是 `too
 >
 > v0.10.0 與更早的版本用 hook 檢查讀寫時，另外要在 `permissions.deny` 加入 `"fs"`，見「權限提示與自動允許清單」（D-182）。
 
-`ommd hooks` 列出支援的 hook 事件與其語義：`Interrupt`、`PreToolUse`、`Stop`。其他事件的 hook 不會執行，見「支援的 hook 事件」。
+`ommd hooks` 列出支援的 hook 事件與其語義：`Interrupt`、`PostToolUse`、`PostToolUseFailure`、`PreToolUse`、`Stop`。其他事件的 hook 不會執行，見「支援的 hook 事件」。
 
 **Interrupt hook** 在執行中的 turn 被中斷時執行，每次中斷一次。turn 先停止（進行中的工具與 Bash 行程群組一併終止），再執行 hook；hook 的輸出與結束碼不影響結果。互動模式、`/goal` 迴圈與 `-p` 都適用。turn 正常完成時執行的是 `Stop` hook，不是 `Interrupt`；被中斷的 turn 不執行 `Stop` hook。
 
@@ -3244,10 +3244,12 @@ ommd 只執行下列事件的 hook，名稱區分大小寫：
 | 事件 | 觸發時機 |
 |---|---|
 | `PreToolUse` | 執行工具之前，可擋下工具 |
+| `PostToolUse` | 工具成功之後，可提供說明給模型或結束回合（v0.12.0 起，尚未出版） |
+| `PostToolUseFailure` | 工具執行失敗之後，可提供說明給模型（v0.12.0 起，尚未出版） |
 | `Stop` | 回合結束時，可要求模型繼續 |
 | `Interrupt` | 執行中的回合被中斷時 |
 
-**設在其他事件的 hook 不會執行，等於沒有檢查。** 例如用 `UserPromptSubmit` 過濾輸入、用 `PostToolUse` 檢查結果，在 ommd 都沒有作用。需要擋下工具時，請改用 `PreToolUse`。
+**設在其他事件的 hook 不會執行，等於沒有檢查。** 例如用 `UserPromptSubmit` 過濾輸入，在 ommd 沒有作用。需要擋下工具時，請用 `PreToolUse`；`PostToolUse` 執行時工具已經完成，無法撤銷。
 
 v0.11.0 起，啟動時會列出不會執行的事件。每個設定檔的每個事件印一次，並附 hook 數量：
 
@@ -3261,7 +3263,7 @@ warning: /work/.claude/settings.json: hooks.pretooluse: unknown hook event (poss
 - 涵蓋使用者、專案、local、`--settings` 與 managed 設定檔。`--safe-mode` 或 `--setting-sources` 排除的設定檔，以及被 `disableAllHooks`、`allowManagedHooksOnly` 停用的 hook，都不警告。
 - 同檔的其他 hook 與 `permissions` 照常生效。
 
-**用 `matcher` 選擇工具（`PreToolUse`）。** v0.12.0 起與 Claude Code 相同（尚未出版）：
+**用 `matcher` 選擇工具（`PreToolUse`、`PostToolUse`、`PostToolUseFailure`）。** v0.12.0 起與 Claude Code 相同（尚未出版）：
 
 | 寫法 | 符合的工具 |
 |---|---|
@@ -3367,6 +3369,58 @@ v0.12.0 起，hook 可以在工具執行後提供說明給模型：
 - 超過 10,000 字元時，完整內容存入會話目錄，送給模型的是檔案路徑與開頭 2,000 字元。
 - 內容寫入會話紀錄，恢復會話時照樣送出，不重新執行 hook。
 
+### 工具執行後的 hook：`PostToolUse`、`PostToolUseFailure`（對應 SA-346 / REQ-309）
+
+v0.12.0 起支援（尚未出版）。工具成功後執行 `PostToolUse`，失敗後執行 `PostToolUseFailure`，例如修改檔案後執行格式檢查，把問題告訴模型：
+
+```json
+{"hooks": {"PostToolUse": [{"matcher": "Write|Edit", "hooks": [
+  {"type": "command", "command": "./lint.sh"}
+]}]}}
+```
+
+**升級前請檢查設定。** 以前的版本不執行這兩個事件的 hook；原本為 Claude Code 寫的 hook 升級後會開始執行。
+
+| hook 的輸出 | 結果 |
+|---|---|
+| `{"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": "…"}}` | 內容送給模型；`hookEventName` 必須是觸發的事件 |
+| `{"decision": "block", "reason": "…"}`，或 exit 2（stderr 為理由） | 理由送給模型；工具已執行，不會撤銷 |
+| `{"continue": false, "stopReason": "…"}` | 只限 `PostToolUse`：結束回合，優先於其他輸出 |
+| 其他 | 不影響對話 |
+
+- 內容接在同一次回覆的全部工具結果之後，標明事件、工具名稱與呼叫代號，並寫入會話紀錄；恢復會話時不重新執行 hook。超過 10,000 字元時改存檔案，只送路徑與開頭 2,000 字元。
+- 只有真正執行過的工具會觸發。被拒絕、工具不存在、參數不正確、`Edit` 找不到要取代的字串，都不觸發。
+- Bash 以非 0 結束時是失敗；`grep` 沒有找到、`diff` 有差異等以 1 結束的情況算成功。
+- 符合的 hook 同時執行，全部完成後才繼續；結果依設定順序排列。
+- `continue: false` 時，同一次回覆的其他工具仍會執行完，之後不再請求模型，也不執行 `Stop` hook。`-p` 不輸出回答，結束碼 0，並在 stderr 說明原因。在子代理中只結束子代理。
+- 結束碼不是 0 或 2 時，合法的 JSON 照樣採用。其他失敗在互動模式顯示 `PostToolUse:<工具> hook failed`，`-p` 不提示，都不送給模型；設 `"onFailure": "block"` 時，失敗說明會送給模型。
+- **尚未支援 `updatedToolOutput` 與 `updatedMCPToolOutput`**：模型仍會收到原本的結果，並在 stderr 警告。請勿用它遮蔽機密。
+
+hook 的輸入：
+
+| 欄位 | 內容 |
+|---|---|
+| `hook_event_name`、`session_id`、`cwd`、`permission_mode` | 事件、會話、工作目錄、權限模式 |
+| `transcript_path`、`scratchpad_dir` | 會話紀錄檔與暫存目錄；沒有時省略 |
+| `tool_name`、`tool_input`、`tool_use_id` | 實際執行的呼叫；`tool_input` 是 `PreToolUse` 改寫後的參數 |
+| `duration_ms` | 工具執行的毫秒數，不含詢問權限與 hook |
+| `tool_response` | 只在 `PostToolUse`：工具的結果，見下表 |
+| `error`、`is_interrupt` | 只在 `PostToolUseFailure`：錯誤文字（Bash 為 `Exit code <n>` 加上輸出）；`is_interrupt` 一律是 `false` |
+| `agent_id`、`agent_type` | 只在子代理中 |
+
+| 工具 | `tool_response` 的欄位 |
+|---|---|
+| Bash | `stdout`、`stderr`、`interrupted`、`isImage`；背景執行時另有 `backgroundTaskId`、`backgroundOutputPath` |
+| Read | `file.filePath`、`file.content`（不含行號）、`file.numLines`、`file.startLine`；讀取整個檔案時另有 `file.totalLines` |
+| Write | `type`（`create` 或 `update`）、`filePath`、`content`、`originalFile`、`structuredPatch` |
+| Edit | `filePath`、`oldString`、`newString`、`originalFile`、`structuredPatch` |
+| Glob、Grep | `filenames`、`numFiles`；Grep 的比對結果在 `content` |
+| Agent | `status`、`prompt`、`agentId`、`agentType`、`content` |
+| MCP 工具 | 工具回傳的 `content`；有 `structuredContent` 時為它的 JSON 字串 |
+| 其他 | ommd 原本的結果 |
+
+Bash 的 `stdout` 與 `stderr` 分開提供；Claude Code 把兩者合併在 `stdout`。
+
 ### Stop hook 的決策（對應 D-202 / REQ-004 FR-004-11～13、15）
 
 v0.12.0 起與 Claude Code 相同。模型給出最終回答時執行全部 `Stop` hook，再合併結果：
@@ -3405,6 +3459,7 @@ v0.12.0 起與 Claude Code 相同。模型給出最終回答時執行全部 `Sto
 | 事件 | 未設 `timeout` 時的預設 | 逾時後 |
 |---|---|---|
 | `PreToolUse` | 600 秒 | 預設不阻擋，工具照常走權限流程，互動模式顯示 `hook timed out after <秒數>s`；設 `"onFailure": "block"` 時阻擋（見下節） |
+| `PostToolUse`、`PostToolUseFailure` | 600 秒 | 不影響對話，互動模式顯示逾時；設 `"onFailure": "block"` 時把逾時說明送給模型 |
 | `Stop` | 600 秒 | 印警告，允許結束 |
 | `Interrupt` | 30 秒 | 只寫入除錯紀錄，turn 仍保持中斷 |
 
@@ -3432,6 +3487,7 @@ v0.12.0 起與 Claude Code 相同。模型給出最終回答時執行全部 `Sto
 - 失敗包括：無法啟動、腳本不存在、逾時、exit code 不是 0 或 2、`permissionDecision` 不是 `allow`／`deny`／`ask`／`defer`、不支援的 `type`。
 - exit 2 是阻擋決定，不是失敗，設 `"continue"` 也照樣阻擋。exit 0 搭配純文字輸出不算失敗。
 - 欄位要寫在每個 hook 上；寫在 `matcher` 那一層無效，也沒有全域預設值。
+- 對 `PostToolUse`、`PostToolUseFailure` hook，`"block"` 只把失敗說明送給模型，不會撤銷工具。
 - 對 `Stop`、`Interrupt` hook 無效。
 - 其他值不合法：該 hook 不載入，啟動時印 `warning`，內容含檔案路徑、欄位路徑與允許值。若是 PreToolUse hook，同一個設定檔的 `permissions` 也不套用；該檔有 `permissions` 時，需要權限的呼叫一律拒絕（互動模式改為逐次詢問），直到修正為止。其他設定檔的規則仍會載入。
 
@@ -3493,7 +3549,7 @@ v0.11.0 起，hook 可以把事件以 HTTP POST 送到指定網址，由服務�
 | 回應 | 結果 |
 |---|---|
 | 2xx，沒有內容 | 成功，沒有決策 |
-| 2xx，JSON 物件 | 依決策欄位處理：PreToolUse 見「PreToolUse hook 的決策」；Stop 見「Stop hook 的決策」 |
+| 2xx，JSON 物件 | 依決策欄位處理：PreToolUse 見「PreToolUse hook 的決策」；PostToolUse 與 PostToolUseFailure 見「工具執行後的 hook」；Stop 見「Stop hook 的決策」 |
 | 2xx，其他內容或不合格式的 JSON | hook 失敗 |
 | 其他狀態碼（含轉址，不會跟隨） | hook 失敗，不採用內容 |
 | 連線失敗、逾時、內容超過 1 MiB | hook 失敗 |
@@ -5302,7 +5358,7 @@ v0.12.0 起（尚未出版），ommd 執行的命令以名稱執行 `rm` 時，�
 
 ### 不自動重新格式化既有程式碼（SA-252）
 
-ommd 在建議或套用程式碼變更時，不會順手重新格式化既有檔案；格式化交由 hook（例如 `Stop` 執行 `cargo fmt`、`prettier`；ommd 尚未支援 `PostToolUse`）或使用者自己下指令處理。需要特定風格時，請寫在 `CLAUDE.md`／`AGENTS.md`，模型會依專案說明遵循。
+ommd 在建議或套用程式碼變更時，不會順手重新格式化既有檔案；格式化交由 hook（例如 `Stop` 執行 `cargo fmt`、`prettier`；v0.12.0 起也可用 `PostToolUse`）或使用者自己下指令處理。需要特定風格時，請寫在 `CLAUDE.md`／`AGENTS.md`，模型會依專案說明遵循。
 
 v0.9.0-rc.5 起，ommd 會從目前目錄取樣 git 管理的原始碼檔（最多 20 個），偵測縮排型別與寬度、Rust 函式的命名慣例（snake_case／camelCase／PascalCase），並把結果寫進 system prompt，讓模型沿用專案既有風格。不需要任何設定；使用 `--bare` 或目前目錄不是 git 專案時不會偵測。
 

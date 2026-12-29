@@ -255,7 +255,7 @@ impl Loader {
 
     /// matcher 中永遠不會相符的工具名稱只警告（SA-346；同設定檔的 `tool_matcher`）。
     fn unknown_tools(&mut self, source: &str, event: &str, loc: &str, matcher: &str) {
-        for unknown in tool_matcher::unknown_tools(matcher).into_iter().filter(|_| event == "PreToolUse") {
+        for unknown in tool_matcher::unknown_tools(matcher).into_iter().filter(|_| tool_matcher::is_tool_event(event)) {
             let hint = unknown.suggestion.map(|s| format!("，是否為 \"{s}\"？")).unwrap_or_default();
             let reason = format!("{loc}的 matcher \"{}\" 不是工具名稱，不會相符；請寫完整名稱或正規表示式{hint}", unknown.name);
             self.out.problems.push(Problem { file: source.to_string(), reason, skipped: false });

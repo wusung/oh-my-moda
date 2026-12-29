@@ -26,6 +26,7 @@ pub mod tasks;
 mod time_limit;
 
 pub(crate) use background::{running_in, Task};
+pub(crate) use exit_meaning::is_valid as exit_is_valid;
 pub(crate) use output::Finished;
 pub(crate) use spawn_background::spawn_background;
 pub(crate) use tasks::{

@@ -41,3 +41,11 @@ fn interrupt_matches_the_source_and_stop_ignores_the_matcher() {
     assert!(!applies("Interrupt", "Task", "Agent"));
     assert!(applies("Stop", "Ba", ""));
 }
+
+#[test]
+fn sa346_events_after_a_tool_use_the_same_rules() {
+    for event in ["PostToolUse", "PostToolUseFailure"] {
+        assert!(applies(event, "Edit|Bash", "Bash") && applies(event, "^Ba", "Bash"), "{event}");
+        assert!(!applies(event, "Ba", "Bash") && !applies(event, "Edit", "Bash"), "{event}");
+    }
+}

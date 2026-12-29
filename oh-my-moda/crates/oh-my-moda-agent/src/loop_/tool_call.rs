@@ -136,6 +136,7 @@ impl AgenticLoop {
             &crate::tool_render::display_name(&tool_call.name),
         );
         // D-111：主對話工具執行期間送 `tool_progress` 心跳；subagent 內部工具由轉送端濾除。
+        let watched = self.watch_tool(tool.as_ref(), &tool_call.name, &merged_args, target);
         let mut sink = self.event_sink.take();
         let work = self.run_tool(tool, &tool_call.name, merged_args, target, approved);
         let output = tool_progress::Heartbeat::new(tool_call, &self.session_id).during(&mut sink, work).await;
@@ -145,6 +146,7 @@ impl AgenticLoop {
             Err(e) if e.is::<AttemptsExhausted>() => return Err(e), // 只發生在 `-p`，沒有動畫列要停（SA-310）
             Err(e) => (json!({"error": format!("{:#}", e)}), true),
         };
+        let finished = watched.and_then(|w| w.finish(&tool_call.name, &result, is_error));
         if let Some(spinner) = tool_spinner {
             spinner.stop().await;
         }
@@ -153,12 +155,15 @@ impl AgenticLoop {
         if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_result(&result_string, is_error, file); }
         guard.record(&tool_call.name, &tool_call.args, &if is_error { format!("error: {result_string}") } else { result_string.clone() });
         tool_results.push(format!("Tool {} executed", tool_call.name));
+        if let Some(finished) = finished {
+            self.run_post_tool_hooks(tool_call, finished, render_tool_events).await;
+        }
         Ok((result_string, is_error))
     }
 
     /// D-285：子代理的工具列印在主 session 的 Agent 動畫列之後時，先清掉那一列，避免結果接在動畫列後面。
     /// 主 session 自己的工具動畫在列印前已停止，這裡不作用。
-    fn erase_parent_spinner(&self) {
+    pub(super) fn erase_parent_spinner(&self) {
         if self.suppress_spinner {
             oh_my_moda_ui::progress_line::erase();
         }

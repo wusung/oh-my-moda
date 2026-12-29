@@ -32,7 +32,7 @@ fn unknown(path: &str, event: &str, n: usize) -> String {
 fn every_loaded_source_warns_with_its_path() {
     let env = Env::new();
     let user = env.user(&hooks("UserPromptSubmit", 2));
-    let project = env.project(&hooks("PostToolUse", 1));
+    let project = env.project(&hooks("SessionEnd", 1));
     let local = env.put("work/.claude/settings.local.json", &hooks("PermissionRequest", 1));
     let custom = env.put("custom.json", &hooks("SessionStart", 1));
     let managed = env.put("managed.json", &hooks("PreCompact", 1));
@@ -48,7 +48,7 @@ fn every_loaded_source_warns_with_its_path() {
     let from_custom = unsupported(&custom, "SessionStart", 1);
     check(&[], vec![
         from_user.clone(),
-        unsupported(&project, "PostToolUse", 1),
+        unsupported(&project, "SessionEnd", 1),
         unsupported(&local, "PermissionRequest", 1),
         from_custom.clone(),
         from_managed.clone(),
@@ -124,7 +124,7 @@ fn unknown_names_are_reported_safely() {
 fn supported_or_empty_events_do_not_warn() {
     let env = Env::new();
     let mut settings = json!({"hooks": {"UserPromptSubmit": [], "Typo": [{"matcher": "x", "hooks": []}]}});
-    for event in ["PreToolUse", "Stop", "Interrupt"] {
+    for event in ["PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop", "Interrupt"] {
         settings["hooks"][event] = json!([{"hooks": [{"type": "command", "command": "true"}]}]);
     }
     env.user(&settings);
@@ -137,8 +137,8 @@ fn supported_or_empty_events_do_not_warn() {
 fn unsupported_event_is_not_also_reported_by_type() {
     let env = Env::new();
     let handlers = json!([{"type": "prompt", "prompt": "x"}, {"type": "command", "command": "x"}]);
-    let user = env.user(&json!({"hooks": {"PostToolUse": [{"hooks": handlers}, {"hooks": handlers}]}}));
-    assert_eq!(print(&env, &[], &[]).warnings(), [unsupported(&user, "PostToolUse", 4)]);
+    let user = env.user(&json!({"hooks": {"SessionStart": [{"hooks": handlers}, {"hooks": handlers}]}}));
+    assert_eq!(print(&env, &[], &[]).warnings(), [unsupported(&user, "SessionStart", 4)]);
 }
 
 /// M4：同檔的 PreToolUse hook 與 `permissions.deny` 照常擋下工具。
@@ -217,5 +217,5 @@ fn hooks_command_lists_supported_events() {
         .take_while(|l| !l.is_empty())
         .map(|l| l.split_whitespace().next().unwrap())
         .collect();
-    assert_eq!(names, ["Interrupt", "PreToolUse", "Stop"], "{text}");
+    assert_eq!(names, ["Interrupt", "PostToolUse", "PostToolUseFailure", "PreToolUse", "Stop"], "{text}");
 }

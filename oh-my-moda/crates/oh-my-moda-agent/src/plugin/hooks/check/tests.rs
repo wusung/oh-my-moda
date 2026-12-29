@@ -62,8 +62,8 @@ fn unknown_event_gets_hint_only_for_case_difference() {
 
 #[test]
 fn unsupported_claude_code_event_warns_only() {
-    let p = inline(json!({ "PostToolUse": [{ "hooks": [command("a.sh")] }] }));
-    assert!(p.errors.is_empty() && has_warning(&p, "PostToolUse"), "{p:?}");
+    let p = inline(json!({ "SessionStart": [{ "hooks": [command("a.sh")] }] }));
+    assert!(p.errors.is_empty() && has_warning(&p, "SessionStart"), "{p:?}");
 }
 
 #[test]
@@ -131,7 +131,7 @@ fn messages_never_echo_secret() {
             { "type": "http", "url": "", "headers": { "k": SECRET } },
             { "type": "wat", "url": SECRET },
         ] }],
-        "PostToolUse": [{ "hooks": [{ "type": "http", "url": SECRET }] }],
+        "SessionStart": [{ "hooks": [{ "type": "http", "url": SECRET }] }],
     }));
     assert!(!p.errors.is_empty() && !p.warnings.is_empty());
     for line in p.errors.iter().chain(&p.warnings) {
