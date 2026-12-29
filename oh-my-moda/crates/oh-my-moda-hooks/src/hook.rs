@@ -47,6 +47,7 @@
 mod decision;
 mod failure;
 mod merge;
+mod missing_script;
 mod plugin;
 mod process_tree;
 mod spawn;
@@ -143,7 +144,7 @@ pub(crate) enum HookOutcome {
     /// Exit code 0.
     Success { stdout: String },
     /// Exit code 2.
-    Exit2 { stderr: String },
+    Exit2 { stdout: String, stderr: String },
     /// Any other exit code; `None` when killed by a signal.
     Exited { code: Option<i32>, stdout: String, stderr: String },
     /// Spawn failure, or a failed HTTP hook.
@@ -244,7 +245,16 @@ impl Hooks {
                         return StopDecision::Block(reason);
                     }
                 }
-                HookOutcome::Exit2 { stderr } => {
+                HookOutcome::Exit2 { stdout, stderr } => {
+                    if missing_script::is_missing_script("Stop", matched.plugin.is_some(), &stdout, &stderr)
+                    {
+                        eprintln!(
+                            "warning: Stop hook failed ({}): {}; ignoring",
+                            format_hook_failure(Some(2), &stderr),
+                            non_empty(stderr.clone()).unwrap_or_else(|| "no stderr".to_string())
+                        );
+                        continue;
+                    }
                     let reason = non_empty(stderr)
                         .unwrap_or_else(|| "blocked by Stop hook (exit 2)".to_string());
                     return StopDecision::Block(reason);
@@ -454,7 +464,7 @@ pub(crate) async fn run_hook_command(
             });
             match output.status.code() {
                 Some(0) => HookOutcome::Success { stdout },
-                Some(2) => HookOutcome::Exit2 { stderr },
+                Some(2) => HookOutcome::Exit2 { stdout, stderr },
                 code => HookOutcome::Exited { code, stdout, stderr },
             }
         }
