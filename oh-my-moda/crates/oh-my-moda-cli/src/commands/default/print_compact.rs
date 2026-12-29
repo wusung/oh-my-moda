@@ -40,8 +40,7 @@ pub(super) async fn handle(
         Ok(out) => {
             if let Some(u) = out.usage {
                 let mut s = stats.lock().unwrap_or_else(|e| e.into_inner());
-                s.input_tokens += u.input_tokens;
-                s.output_tokens += u.output_tokens;
+                s.add(&u.to_api_json());
             }
             event(events::result(session_id, true));
             event(events::boundary(session_id, "manual", out.pre_tokens, out.post_tokens, out.duration_ms));

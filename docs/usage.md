@@ -684,6 +684,22 @@ ommd 依下列順序判斷結構，採用第一個符合的：
 
 - 此次重構僅將內部測試從源碼文件移至獨立的測試文件，對使用者指令及行為無任何影響。
 
+### 花費上限 `--max-budget-usd`（SA-034／REQ-034，v0.12.0 起，尚未出版）
+
+`ommd -p "<提示>" --max-budget-usd 2`：本次執行的預估花費達到 2 美元時停止，結束碼為 1。值必須大於 0。
+
+- 每次模型回應之後檢查。達到上限的那次回應仍計入花費，因此實際花費可能超過上限；該回應要求的工具不執行，也不再送出請求。會話紀錄會保留，之後可以用 `--continue` 接回，先前的花費不計入新的上限。
+- 子代理、fallback 模型、自動壓縮與 auto 權限分類器的花費都計入同一個總額。`-p "/code-review"` 的審查請求目前不計入。
+- 文字輸出為 `Error: Exceeded USD budget (2)`，印在 stdout，不印模型的文字。json／stream-json 的結果為 `subtype: "error_max_budget_usd"`、`errors: ["Reached maximum budget ($2)"]`、`terminal_reason: "budget_exhausted"`，沒有 `result` 欄位。
+- 互動模式接受這個旗標，但不生效。
+
+花費是 ommd 在本機的估算，可能與帳單不同：
+
+- 單價依序取自 managed settings 的 `modelPricing`、內建價格表、預設價。預設價每 1M tokens 為 input 4、output 20、快取讀取 0.20、快取寫入 5（保留 1 小時的為 8）美元。端點沒有回報用量的回應不計。
+- `-p` 結果的 `total_cost_usd` 用同樣的方式計算；`modelUsage.<模型>` 列出各模型的 `costUSD` 與單價來源 `costBasis`：`managed`、`list` 或 `unknown`（預設價）。`usage` 也包含快取 token。
+- `/usage` 會再乘 1.1，而且不估算沒有單價的模型，所以兩邊的數字可能不同。
+- 用 `--continue`／`--resume` 接回時，`total_cost_usd` 目前只含本次執行的花費。
+
 ### Agentic loop 回合上限（D-019／SA-196／REQ-196）
 
 - `--max-turns <N>`（N ≥ 1）只能搭配 `-p`／`--print` 使用，限制 agentic 回合數（對齊 Claude Code，print-only）。互動模式帶 `--max-turns` 會被拒絕（exit 2），改用 `-p` 或環境變數 `OMMD_MAX_ITERATIONS`。

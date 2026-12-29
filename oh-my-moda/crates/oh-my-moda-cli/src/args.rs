@@ -27,6 +27,7 @@ mod help;
 mod instance;
 pub(crate) mod launch_paths;
 mod marketplace;
+pub(crate) mod max_budget;
 mod parse;
 mod plugin;
 mod subagent;
@@ -104,6 +105,10 @@ pub struct Args {
     /// (json/stream-json subtype error_max_turns).
     #[arg(long, value_name = "N")]
     pub(crate) max_turns: Option<u32>,
+    /// Maximum dollar amount to spend on API calls (only works with --print). Uses a client-side
+    /// estimate, which can differ from your bill; the response that reaches the limit still counts.
+    #[arg(long, value_name = "AMOUNT", allow_hyphen_values = true)]
+    pub(crate) max_budget_usd: Option<String>,
     /// Maximum tokens the model may generate (REQ-015).
     #[arg(long, value_name = "N", allow_negative_numbers = true)]
     pub(crate) max_tokens: Option<String>,

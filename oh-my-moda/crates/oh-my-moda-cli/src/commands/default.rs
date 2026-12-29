@@ -2,12 +2,12 @@ use crate::*;
 use crate::commands::background::note_worker_conversation;
 use oh_my_moda_agent::tool::{BashTool, Tool};
 use oh_my_moda_agent::tool::bash::{sandbox_status, tasks};
-use oh_my_moda_config::price_table::{model_cost, ModelUsage};
 use oh_my_moda_config::model_pricing::ModelPricing;
 use std::sync::Arc;
 use serde_json::Value;
 
 mod compaction_usage;
+mod print_budget;
 mod print_code_review;
 mod print_compact;
 mod print_debug;
@@ -35,6 +35,19 @@ pub(super) struct PrintStats {
     num_turns: u64,
     input_tokens: u64,
     output_tokens: u64,
+    cache_creation_input_tokens: u64,
+    cache_read_input_tokens: u64,
+}
+
+impl PrintStats {
+    /// 加入一次請求的用量；欄位名稱與 `usage` 物件相同。
+    fn add(&mut self, usage: &Value) {
+        let tokens = |key: &str| usage.get(key).and_then(Value::as_u64).unwrap_or(0);
+        self.input_tokens += tokens("input_tokens");
+        self.output_tokens += tokens("output_tokens");
+        self.cache_creation_input_tokens += tokens("cache_creation_input_tokens");
+        self.cache_read_input_tokens += tokens("cache_read_input_tokens");
+    }
 }
 
 /// 讀取 stdin 並原樣印回 stdout（--replay-user-messages，REQ-049）。
@@ -339,39 +352,32 @@ fn load_print_plugins(
 fn make_print_result(
     started: std::time::Instant,
     stats: &std::sync::Arc<std::sync::Mutex<PrintStats>>,
-    model_name: &str,
+    _model_name: &str, // 花費改由 `run_budget` 依各請求的模型計算
     session_id_out: &str,
     is_error: bool,
     subtype: &str,
     result_text: &str,
 ) -> serde_json::Value {
     let duration_ms = started.elapsed().as_millis() as u64;
-    let (num_turns, input_tokens, output_tokens) = {
-        let s = stats.lock().unwrap();
-        (s.num_turns, s.input_tokens, s.output_tokens)
-    };
-    let total_cost_usd = {
-        let (pricing, _warnings) = oh_my_moda_config::model_pricing::load_managed();
-        let usage = ModelUsage { input_tokens, output_tokens, ..Default::default() };
-        model_cost(&model_name, &usage, &pricing).map(|(c, _)| c).unwrap_or(0.0)
-    };
-    serde_json::json!({
+    let s = stats.lock().unwrap();
+    let mut result = serde_json::json!({
         "type": "result",
         "subtype": subtype,
         "is_error": is_error,
         "duration_ms": duration_ms,
         "duration_api_ms": duration_ms,
-        "num_turns": num_turns,
+        "num_turns": s.num_turns,
         "result": result_text,
         "session_id": session_id_out,
-        "total_cost_usd": total_cost_usd,
         "usage": {
-            "input_tokens": input_tokens,
-            "output_tokens": output_tokens,
-            "cache_creation_input_tokens": 0,
-            "cache_read_input_tokens": 0,
+            "input_tokens": s.input_tokens,
+            "output_tokens": s.output_tokens,
+            "cache_creation_input_tokens": s.cache_creation_input_tokens,
+            "cache_read_input_tokens": s.cache_read_input_tokens,
         },
-    })
+    });
+    print_budget::add_cost(&mut result);
+    result
 }
 
 /// `--print` 事件 sink 設定：統計轉送與 stream-json 輸出。
@@ -396,8 +402,7 @@ fn setup_print_event_sink(
             let mut s = stats_sink.lock().unwrap();
             s.num_turns += 1;
             if let Some(usage) = event.pointer("/message/usage") {
-                s.input_tokens += usage.get("input_tokens").and_then(|v| v.as_u64()).unwrap_or(0);
-                s.output_tokens += usage.get("output_tokens").and_then(|v| v.as_u64()).unwrap_or(0);
+                s.add(usage);
             }
         }
         if stream_json {
