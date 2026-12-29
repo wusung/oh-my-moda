@@ -1364,7 +1364,7 @@ v0.11.0 起，確定只讀取工作目錄內檔案的 Bash 命令直接執行，
 - 寫入檔案的重新導向，以及命令替換 `$(…)`、`[[ … ]]`、背景執行 `&`、迴圈，和 `$HOME` 以外的變數。
 - 讀取工作目錄與附加目錄（`--add-dir`）以外的檔案，包括經由符號連結。
 - 命令的執行檔位於工作目錄內，或環境變數會改變命令的行為，例如設了 `GREP_OPTIONS`、`RIPGREP_CONFIG_PATH`、`CDPATH`。
-- 未加引號的萬用字元不是檔案引數，例如 `grep -r --include=*.rs TODO .`、`diff -x *.o a b`。請加上引號：`--include='*.rs'`。`cat *.txt`、`grep -r TODO src/*` 不受影響。
+- 未加引號的萬用字元不是檔案引數，例如 `diff -x *.o a b`、`grep -r --include *.rs TODO .`。請加上引號：`diff -x '*.o' a b`。`cat *.txt`、`grep -r TODO src/*` 不受影響；v0.12.0 起，`grep` 的 `--include=*.rs`、`--exclude=*.rs`、`--exclude-dir=t*`（用 `=` 連接）也不受影響。
 - 與 `allow` 規則放行的命令寫在一起，而且下列任一項成立（見「Bash 的權限規則」）：
   - 前面放行的是 shell 內建命令，例如 `export A=1 && ls`、`printf -v X 1; ls`。`cargo build && ls` 這類外部程式不受影響。
   - PATH 含有工作目錄或附加目錄內的目錄，例如 `.venv/bin`、`node_modules/.bin`，即使目錄還不存在。
@@ -1387,7 +1387,7 @@ v0.11.0 起，確定只讀取工作目錄內檔案的 Bash 命令直接執行，
 已知限制：
 
 - 免詢問的選項只在 Linux 核對過。macOS 內建的 `ls`、`grep`、`stat` 等程式選項不同，可能有不該免詢問的寫法直接執行（D-272）。在 macOS 上請設定 `"ask": ["Bash"]`。
-- 下列寫法在 Claude Code 不詢問，ommd 會詢問：未加引號的 `grep --include=*.rs`（D-271，請加引號）、`[[ 1 -eq 1 ]]` 這類 `[[ … ]]`、`printf "$HOME"`。
+- 下列寫法在 Claude Code 不詢問，ommd 會詢問：`[[ 1 -eq 1 ]]` 這類 `[[ … ]]`、`printf "$HOME"`。
 
 （對應 D-172 / REQ-304）
 
