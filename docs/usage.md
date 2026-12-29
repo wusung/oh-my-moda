@@ -1612,12 +1612,37 @@ v0.12.0 起（尚未出版），沙箱啟用時，沙箱內的命令與其子行
 
 **網路（v0.12.0 起，SA-336）**
 
-- **隔離方式**：沙箱命令在獨立的網路命名空間內執行，只能經 ommd 的 proxy 連線。ommd 設定 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`（大小寫都設），`NO_PROXY` 為 `localhost,127.0.0.1,::1`。proxy 在連線時依下列順序判斷每個主機，先符合者為準：`network.deniedDomains` → `network.allowedDomains` → `strictAllowlist`／`allowManagedDomainsOnly` → bypassPermissions 放行 → 其餘拒絕。
-- **依權限模式**：`default`、`acceptEdits`、`plan`、`dontAsk`、`auto` 模式下，未列入的主機一律拒絕（互動詢問與 auto 模式分類器屬後續版本）。只有 `bypassPermissions` 會連線到未列入的主機。
+- **隔離方式**：沙箱命令在獨立的網路命名空間內執行，只能經 ommd 的 proxy 連線。ommd 設定 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`（大小寫都設），`NO_PROXY` 為 `localhost,127.0.0.1,::1`。proxy 在連線時依下列順序判斷每個主機，先符合者為準：拒絕清單（`network.deniedDomains` 與下述 deny 規則）→ 允許清單（`network.allowedDomains` 與下述 allow 規則）→ `strictAllowlist`／`allowManagedDomainsOnly` 拒絕 → 依權限模式。被拒絕的主機不會送出 DNS 查詢。
+- **依權限模式**：兩份清單都沒有列入的主機，處理方式如下。目前不會詢問是否允許連線，需要時請加入允許清單。
+
+  | 權限模式 | 未列入的主機 |
+  |---|---|
+  | `default`、`acceptEdits`、`dontAsk` | 拒絕 |
+  | `plan` | 拒絕；以 `bypassPermissions` 啟動後切換到 plan 時直接連線 |
+  | `auto` | 由分類器決定 |
+  | `bypassPermissions` | 直接連線 |
+
+  設定停用 `bypassPermissions` 或 `auto` 模式時，依停用後實際生效的模式處理。
+- **`auto` 模式的分類器**：分類器看得到主機、連接埠與執行的命令。允許才連線；拒絕、請求失敗或逾時都不連線，`-p` 遇到分類器無法使用時以非零碼結束。同一個命令對同一主機與連接埠只判斷一次，最多判斷 20 個不同目標，超過的一律拒絕。已列入允許清單或拒絕清單的主機不經過分類器。
+- **以權限規則設定網域**：`permissions.allow` 與 `permissions.deny` 的 `SandboxNetworkAccess(domain:<網域>)` 只影響沙箱網路；`WebFetch(domain:<主機>)` 同時影響 WebFetch 工具與沙箱網路。網域的寫法與 `allowedDomains` 相同。
+
+  ```json
+  {
+    "permissions": {
+      "allow": ["SandboxNetworkAccess(domain:registry.npmjs.org)", "SandboxNetworkAccess(domain:*.example.com:443)"],
+      "deny": ["SandboxNetworkAccess(domain:tracker.example.com)"]
+    }
+  }
+  ```
+
+  - deny 優先於所有允許清單，在 `bypassPermissions` 模式下也有效。
+  - `WebFetch(domain:*)` 寫在 allow 對沙箱網路沒有作用；`domain:*` 寫在 deny 會拒絕所有主機。
+  - 在 WebFetch 的詢問中選「不再詢問」所儲存的規則，也會允許沙箱命令連線到該主機。
+  - `strictAllowlist` 生效時不採用專案設定的 allow 規則；`allowManagedDomainsOnly` 生效時只採用 managed 的 allow 規則。deny 規則不受影響。
 - **`network.allowedDomains`**：允許連線的網域。寫法：完整主機名稱只符合該主機；`*.example.com` 只符合子網域，不符合 apex；可加 `:port`；IPv6 寫成 `[::1]`。
 - **`network.deniedDomains`**：拒絕連線的網域，優先於允許清單。
-- **`network.strictAllowlist: true`**：只採用使用者層、managed 與 `--settings` 的值，並忽略專案層的 `allowedDomains`；bypassPermissions 也不會放寬。
-- **`network.allowManagedDomainsOnly: true`**（managed）：只承認 managed 的 `allowedDomains`。
+- **`network.strictAllowlist: true`**：只採用使用者層、managed 與 `--settings` 的值，並忽略專案層的 `allowedDomains` 與 allow 規則；未列入的主機一律拒絕，`auto` 與 `bypassPermissions` 模式也不會放寬。
+- **`network.allowManagedDomainsOnly: true`**（managed）：只承認 managed 的 `allowedDomains` 與 allow 規則。
 - **被擋下的連線**會列在工具結果中，附上主機、原因、設定鍵與建議。
 - **名稱規則**：主機名稱只接受英數字、`.`、`-`、`_`，長度不得超過 253；名稱解析到回送位址（`::ffff:127.0.0.1` 也算）時，除 localhost 類名稱與 bypassPermissions 外一律拒絕。
 - **上游 proxy**：`sandbox.network.proxy` 有設定時，連線經它連出；沒有設定時使用 ommd 的 `HTTPS_PROXY`、`HTTP_PROXY`。格式為 `host:port` 或 `http://user:pass@host:port`（帳密以 `Proxy-Authorization` 送出，`ommd sandbox` 不顯示帳密）。不支援 `https://`。設定或環境變數無法解析時命令不執行。經上游連出時只做名稱規則，無法在本機解析目標。
