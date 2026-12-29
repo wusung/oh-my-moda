@@ -20,3 +20,16 @@
 3. 重現時用 Edit 在 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md` 登錄一筆 defect（建議 Low，Source=defect，引用本檔與 D-159）。無法重現時在 Reply 寫明並結案。證據：貼該列或結案理由。
 
 ## Reply
+
+### pm（2026-12-29）：已執行 Steps 1～3，登錄缺陷 D-318
+
+**Step 1 實測（受阻）：** ommd 互動模式要求 stdin 為 terminal（`no prompt given and stdin is not a terminal`）。守護規則禁止使用 `script`／`tmux`／`screen` 等創建 TTY，且 `printf` 管道 stdin 非 terminal 被拒，因此無法以 Bash 進行互動模式實測 `/skill load` → `/skill list`、`/skill remove` → `/skill list`。ommd 版本：`0.0.0-main.g1969c3427`（`timeout 60 env HOME=/tmp/skill-test-home /home/ubuntu/.cargo/bin/ommd --version`）。
+
+**Step 2 裁決：** `/skill load`、`/skill remove` 是 ommd 專有斜線命令（Claude Code 無對應 `/skill` 斜線命令），由 pm 裁決：缺陷確認存在，應修正。
+
+**Step 3 登錄：** 已在 backlog 登錄缺陷 **D-318**（Low，Source=defect，負責人 lead），狀態 Pending，等 lead 派 swe 工作。
+commit：`15ed9998d`（僅異動 `oh-my-moda/docs/requirements/backlog.md`，1 insertion，`Co-Authored-By: Claude Code <noreply@anthropic.com>`）。
+
+**讀碼確認：** `crates/oh-my-moda-agent/src/slash_commands.rs:698-752` `SlashCommandHandler::handle_command` 建立 `temp_agent`，把 `loaded_skills` 複製進 temp_agent，委派給 `temp_agent.handle_slash_command`（`crates/oh-my-moda-agent/src/agent.rs:715-744`），但 temp_agent 用完即丟，`/skill load`、`/skill remove` 對 `skill_manager` 的修改沒有寫回主會話。與 lead 的讀碼結論一致。
+
+**未執行 `herdr agent prompt`：** 分派 swe 工作由 lead 裁決，非 pm 職責；lead 尚未下達分派指示，故未執行。待 lead 派工後，由 swe 依此交接單實作與驗收。
