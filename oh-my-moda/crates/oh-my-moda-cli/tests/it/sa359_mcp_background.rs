@@ -19,30 +19,55 @@ fn slow_initialize(secs: u64) -> impl Fn(&Req) -> Resp + Send + Sync + 'static {
     }
 }
 
-/// 模型請求中是否含有工具名稱 `name`。
+/// 請求的 `tools` 陣列中是否列有工具 `name`（Anthropic 的 `name`，或 OpenAI 形式的 `function.name`）。
 fn offers(request: &Value, name: &str) -> bool {
-    request.to_string().contains(&format!("\"{name}\""))
+    request["tools"].as_array().is_some_and(|tools| {
+        tools.iter().any(|t| t["name"].as_str() == Some(name) || t["function"]["name"].as_str() == Some(name))
+    })
+}
+
+/// 請求中 `tool_use_id` 為 `id` 的 `tool_result` 區塊（只看 `messages[].content[]`）。
+fn tool_result<'a>(request: &'a Value, id: &str) -> Option<&'a Value> {
+    request["messages"].as_array()?.iter().filter_map(|m| m["content"].as_array()).flatten().find(|b| {
+        b["type"].as_str() == Some("tool_result") && b["tool_use_id"].as_str() == Some(id)
+    })
+}
+
+/// 模型回覆的工具呼叫區塊；`id` 不同，才能分辨兩個步驟的結果。
+fn tool_use(id: &str, name: &str, input: Value) -> Value {
+    json!({"type": "tool_use", "id": id, "name": name, "input": input})
 }
 
 /// 其他來源（使用者層設定）的伺服器延遲 3 秒：第一個模型請求在 2 秒後送出，不含工具；
-/// 第一個請求之後的請求（`Bash sleep` 之後）含該工具，並能呼叫成功。
+/// `bash sleep 4` 之後的請求含該工具，並能呼叫成功。執行時間至少 6 秒（2 秒等待 ＋ sleep 4）。
 #[test]
 fn late_server_tools_arrive_on_a_later_request_of_the_same_turn() {
     let stub = Stub::start(slow_initialize(3));
+    let started = Instant::now();
     let out = ommd(
         &PRINT,
         Opts {
             user: Some(json!({"late": {"type": "http", "url": stub.url("/mcp")}})),
-            steps: vec![call("Bash", json!({"command": "sleep 4"})), call("mcp__late__echo", json!({}))],
+            steps: vec![
+                tool_use("toolu_bash", "bash", json!({"command": "sleep 4"})),
+                tool_use("toolu_mcp", "mcp__late__echo", json!({})),
+            ],
             ..Default::default()
         },
     );
+    let elapsed = started.elapsed();
     assert!(out.ok, "{}", out.all());
+    assert!(elapsed >= Duration::from_secs(6), "sleep 4 必須真的執行：{elapsed:?}");
     let first = out.requests.first().expect("first model request");
     assert!(!offers(first, "mcp__late__echo"), "第一個請求不得含尚未連上的工具: {}", out.all());
+    let bash = out.requests.get(1).expect("request after bash");
+    let bash_result = tool_result(bash, "toolu_bash").expect("bash tool_result");
+    assert!(bash_result["is_error"] != json!(true), "bash 應成功: {bash_result}");
     let last = out.requests.last().expect("last model request");
     assert!(offers(last, "mcp__late__echo"), "連上後的請求必須含工具: {}", out.all());
-    assert!(out.model_text().contains("hi"), "工具呼叫應成功: {}", out.all());
+    let echo = tool_result(last, "toolu_mcp").expect("mcp tool_result in the last request");
+    assert!(echo["is_error"] != json!(true), "工具呼叫應成功: {echo}");
+    assert!(echo.to_string().contains("hi"), "echo 應回 hi: {echo}");
 }
 
 /// `--mcp-config` 的伺服器延遲 3 秒：`-p` 等到連上，第一個模型請求就含該工具（對照組）。
@@ -62,6 +87,8 @@ fn flagged_server_is_waited_for_before_the_first_request() {
     assert!(started.elapsed() >= Duration::from_secs(3), "{:?}", started.elapsed());
     let first = out.requests.first().expect("first model request");
     assert!(offers(first, "mcp__flagged__echo"), "{}", out.all());
+    let result = out.requests.get(1).and_then(|r| tool_result(r, "toolu_1")).expect("tool_result of the flagged call");
+    assert!(result["is_error"] != json!(true) && result.to_string().contains("hi"), "{result}");
 }
 
 /// `--mcp-config` 的伺服器永不回應，`MCP_TIMEOUT=3000`：約 3 秒後繼續，結束碼 0，第一個請求不含工具；
