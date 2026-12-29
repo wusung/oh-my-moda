@@ -15,6 +15,8 @@ mod tests {
                 initial_prompt: None,
                 disallowed_tools: None,
                 is_builtin: false,
+                effort: None,
+                max_turns: None,
             },
             AgentType {
                 name: "lead".to_string(),
@@ -26,6 +28,8 @@ mod tests {
                 initial_prompt: None,
                 disallowed_tools: None,
                 is_builtin: false,
+                effort: None,
+                max_turns: None,
             },
             AgentType {
                 name: "pm".to_string(),
@@ -37,6 +41,8 @@ mod tests {
                 initial_prompt: None,
                 disallowed_tools: None,
                 is_builtin: false,
+                effort: None,
+                max_turns: None,
             },
         ]
     }

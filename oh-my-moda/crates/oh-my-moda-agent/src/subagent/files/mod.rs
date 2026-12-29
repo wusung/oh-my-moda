@@ -1,0 +1,142 @@
+//! 代理定義檔（`.claude/agents/*.md`，REQ-332 第 1 批）的載入。
+//!
+//! 流程：找出各層的 `.claude/agents` 目錄（[`scan`]）→ 解析 frontmatter 並轉成 `AgentType`
+//! （[`parse`]，欄位驗證與 `--agents` 共用）→ 依優先序決定每個名稱的贏家（[`load`]）→
+//! 再依 `--agents` 的名稱過濾登記清單（[`select`]）。純本地運算，不執行任何檔案內容。
+//! 單一檔案有問題只略過該檔（FR-332-03），不影響其他代理。
+
+use crate::skill_catalog::project_dirs;
+use crate::subagent::AgentType;
+use std::collections::{BTreeMap, HashSet};
+use std::path::{Path, PathBuf};
+
+mod parse;
+mod scan;
+#[cfg(test)]
+mod tests;
+
+/// 代理定義來源目錄；由呼叫方傳入，測試才不必碰真實 HOME 或 `/etc`。
+#[derive(Debug, Clone, Default)]
+pub struct AgentDirs {
+    /// managed 目錄，正式版為 `/etc/oh-my-moda/.claude/agents`（FR-332-01）。
+    pub managed: Option<PathBuf>,
+    /// 使用者家目錄；使用者層為 `<home>/.claude/agents`。
+    pub home: Option<PathBuf>,
+    /// 工作目錄；往上到 repo 根（含 `.git`）的每個 `.claude/agents` 為專案層。
+    pub cwd: PathBuf,
+    /// `--add-dir` 的目錄；每個目錄的 `.claude/agents` 排在專案層之後。
+    pub add_dirs: Vec<PathBuf>,
+}
+
+/// 來源層（優先序由高到低：managed、`--agents`、專案、使用者、內建）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Layer {
+    Managed,
+    Project,
+    User,
+}
+
+/// 某層中勝出的代理定義。
+#[derive(Debug, Clone)]
+pub struct Winner {
+    pub layer: Layer,
+    pub path: PathBuf,
+    pub agent: AgentType,
+}
+
+/// 被略過的檔案與原因（`ommd doctor` 與 debug log 使用，FR-332-03）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Skipped {
+    pub path: PathBuf,
+    pub reason: String,
+}
+
+/// [`load`] 的結果。`warnings` 需印到 stderr（各一次）；`skipped` 只記錄。
+#[derive(Debug, Default)]
+pub struct Loaded {
+    /// 每個代理名稱至多一筆，已依 managed > 專案（近者優先）> 使用者 決定。
+    pub winners: Vec<Winner>,
+    pub warnings: Vec<String>,
+    pub skipped: Vec<Skipped>,
+}
+
+/// 掃描並解析所有來源，依優先序去重。
+pub fn load(dirs: &AgentDirs) -> Loaded {
+    let mut out = Loaded::default();
+    let mut seen: HashSet<String> = HashSet::new();
+    for (layer, root) in roots(dirs) {
+        let found = load_root(&root, &mut out);
+        for (name, (path, agent)) in found {
+            if seen.insert(name) {
+                out.winners.push(Winner { layer, path, agent });
+            }
+        }
+    }
+    out
+}
+
+/// 依 FR-332-02 決定實際登記的清單：managed 一律採用（覆蓋 `--agents`）；
+/// 專案與使用者層若與 `--agents` 同名則略過（A2）。內建代理由登記的覆寫關係處理（A3）。
+pub fn select(loaded: &Loaded, agents_names: &HashSet<String>) -> Vec<Winner> {
+    loaded
+        .winners
+        .iter()
+        .filter(|w| w.layer == Layer::Managed || !agents_names.contains(&w.agent.name))
+        .cloned()
+        .collect()
+}
+
+/// 各層的 `.claude/agents` 根，依優先序排列。
+fn roots(dirs: &AgentDirs) -> Vec<(Layer, PathBuf)> {
+    let mut out = Vec::new();
+    if let Some(managed) = &dirs.managed {
+        out.push((Layer::Managed, managed.clone()));
+    }
+    // 工作目錄往上到 repo 根；家目錄本身屬於使用者層，不重複當成專案層。
+    let projects = project_dirs(&dirs.cwd).into_iter().chain(dirs.add_dirs.iter().cloned());
+    for base in projects.filter(|b| Some(b) != dirs.home.as_ref()) {
+        out.push((Layer::Project, base.join(".claude").join("agents")));
+    }
+    if let Some(home) = &dirs.home {
+        out.push((Layer::User, home.join(".claude").join("agents")));
+    }
+    // 同一目錄只走一次（例如 `--add-dir` 與工作目錄相同），避免重複警告；保留較高優先的一筆。
+    let mut seen: HashSet<PathBuf> = HashSet::new();
+    out.retain(|(_, root)| seen.insert(root.clone()));
+    out
+}
+
+/// 單一根內的結果：名稱 → (檔案, 定義)。同一根內同名時依路徑排序取最後者，並警告一次。
+/// 用 `BTreeMap` 讓輸出順序固定（依名稱）。
+fn load_root(root: &Path, out: &mut Loaded) -> BTreeMap<String, (PathBuf, AgentType)> {
+    let mut local: BTreeMap<String, (PathBuf, AgentType)> = BTreeMap::new();
+    let mut warned: HashSet<String> = HashSet::new();
+    for path in scan::collect(root) {
+        let text = match scan::read_capped(&path) {
+            Ok(text) => text,
+            Err(reason) => {
+                out.skipped.push(Skipped { path, reason });
+                continue;
+            }
+        };
+        match parse::parse_file(&path, &text) {
+            parse::Outcome::Agent { agent, warnings } => {
+                out.warnings.extend(warnings);
+                let name = agent.name.clone();
+                if let Some((prev, _)) = local.insert(name.clone(), (path.clone(), agent)) {
+                    if warned.insert(name.clone()) {
+                        out.warnings.push(format!(
+                            "warning: 代理 '{name}' 在 {} 有多個同名檔案，採用 {}（依路徑排序最後者），忽略 {}",
+                            root.display(),
+                            path.display(),
+                            prev.display()
+                        ));
+                    }
+                }
+            }
+            parse::Outcome::Silent => {}
+            parse::Outcome::Skipped(reason) => out.skipped.push(Skipped { path, reason }),
+        }
+    }
+    local
+}

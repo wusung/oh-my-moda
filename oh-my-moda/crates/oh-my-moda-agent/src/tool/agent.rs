@@ -262,6 +262,29 @@ impl Tool for AgentTool {
             }
         }
 
+        // REQ-332 AC-332-07（B3）：套用 tools 與 disallowedTools 後沒有任何可用工具時拒絕，不送子代理請求。
+        let type_name = args.get("subagent_type").and_then(|v| v.as_str()).unwrap_or(DEFAULT_SUBAGENT_TYPE);
+        if let Some(def) = self.subagent_manager.get_agent_type(type_name) {
+            let mcp_names: std::collections::HashSet<String> = self
+                .parent_mcp
+                .lock()
+                .map(|m| m.clone())
+                .unwrap_or(None)
+                .map(|m| m.tools().iter().map(|t| oh_my_moda_config::tool_names::canonical(&t.name())).collect())
+                .unwrap_or_default();
+            let settings = self.settings.clone();
+            let usable = |n: &str| {
+                let builtin_ok = oh_my_moda_config::tool_names::is_builtin(n)
+                    && !settings.as_deref().is_some_and(|s| oh_my_moda_config::tool_rules::builtin_fully_denied(s, n));
+                builtin_ok || mcp_names.contains(&oh_my_moda_config::tool_names::canonical(n))
+            };
+            if crate::subagent::tool_filter::no_usable_tools(&def.tools, def.disallowed_tools.as_deref(), usable) {
+                return Err(format!(
+                    "Agent '{type_name}' would be spawned with zero tools — refusing. Its tools and disallowedTools leave no usable tool; fix the agent definition."
+                ));
+            }
+        }
+
         // Check model
         if let Some(model) = args.get("model").and_then(|v| v.as_str()) {
             let valid_models = ["sonnet", "opus", "haiku", "fable"];

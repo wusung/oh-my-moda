@@ -11,6 +11,7 @@ use std::io::Write;
 mod active;
 pub(crate) mod builtin;
 pub mod definitions;
+pub mod files;
 pub mod session_agent;
 pub(crate) mod tool_filter;
 pub use builtin::{builtin_agent_types, DEFAULT_SUBAGENT_TYPE};
@@ -57,6 +58,12 @@ pub struct AgentType {
     /// 從預設工具清單移除這些工具。
     #[serde(default)]
     pub disallowed_tools: Option<Vec<String>>,
+    /// 代理檔（REQ-332）與 `--agents` 的 `effort`：解析驗證後保存，目前不套用到模型請求（AC-332-06 未達）。
+    #[serde(default)]
+    pub effort: Option<String>,
+    /// 代理檔與 `--agents` 的 `maxTurns`：解析驗證後保存，目前不套用（每代理上限尚未實作）。
+    #[serde(default)]
+    pub max_turns: Option<u32>,
     /// 內建代理標記（不參與反序列化）。內建代理作為主會話時只限制工具，
     /// 不改系統提示與模型；以 `--agents` 覆寫同名內建代理時標記為否。
     #[serde(skip)]
