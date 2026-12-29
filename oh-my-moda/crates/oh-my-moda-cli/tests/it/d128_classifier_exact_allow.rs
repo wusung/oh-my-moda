@@ -147,7 +147,7 @@ fn run(interactive: bool, verdict: &'static str) -> Outcome {
         std::fs::create_dir_all(root.path().join(dir)).unwrap();
     }
     let target = root.path().join("proj/executed.txt");
-    let (port, seen) = start_stub(format!("touch {}", target.display()), verdict);
+    let (port, seen) = start_stub(format!("sh -c 'touch {}'", target.display()), verdict);
     let cmd = command_for(root.path(), port);
     let output = if interactive { drive_pty(cmd) } else { run_print(cmd) };
     let seen = seen.lock().unwrap();

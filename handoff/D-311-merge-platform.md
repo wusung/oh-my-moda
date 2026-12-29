@@ -49,3 +49,5 @@ cd3690eb1 D-311: 測試 /resume 支援會話 id 先以 id 解析再以名稱比�
 lead 審查已通過（3d79d3dd2）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #966 51e06ae29804774cd0bf1943daafad260cb57a4a（pr_merge.py）

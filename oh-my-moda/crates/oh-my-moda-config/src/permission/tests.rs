@@ -471,35 +471,13 @@ fn decide_plan_mode() {
 }
 
 #[test]
-fn decide_auto_mode_allows_everything_without_classifier() {
-    use PermissionMode::Auto;
-    let p = PermissionPrompts::User;
-    assert_eq!(
-        decide(
-            Auto,
-            p,
-            true,
-            ToolClass::Other,
-            &unmatched(),
-            false,
-            None,
-            "Bash(curl x)"
-        ),
-        Decision::Allow
-    );
-    assert_eq!(
-        decide(
-            Auto,
-            p,
-            true,
-            ToolClass::FileEdit,
-            &unmatched(),
-            false,
-            None,
-            "Write(x)"
-        ),
-        Decision::Allow
-    );
+fn decide_auto_mode_by_class() {
+    let run = |class, rule: &RuleDecision| decide(PermissionMode::Auto, PermissionPrompts::User, true, class, rule, false, None, "x");
+    let allow = RuleDecision::Allow("r".into());
+    assert_eq!(run(ToolClass::Other, &unmatched()), Decision::Classifier);
+    assert_eq!(run(ToolClass::Other, &allow), Decision::Allow);
+    assert_eq!(run(ToolClass::FileEdit, &unmatched()), Decision::Allow);
+    assert_eq!(run(ToolClass::AlwaysAsk("x".into()), &allow), Decision::Classifier);
 }
 
 #[test]

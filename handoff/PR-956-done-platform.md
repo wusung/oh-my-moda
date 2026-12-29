@@ -13,3 +13,13 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+### D-119（PR #956）收尾結果
+
+1. CI 判定：PASS（run=52458363016，base=52412022030，known=0；無 FAILED、無 BASEFAIL）。詳見 docs/test-reports/D-119.md 與 docs/qa/D-119.md。
+2. 報告：新建 `docs/test-reports/D-119.md` 與 `docs/qa/D-119.md`（含 `## PR #956` 段落，review/merge-guard/CI 判定、內容、合併前退回紀錄、使用教學、備註），並以 `git commit -m "PR-956 D-119: 合入收尾報告"` 提交（commit e43b1129b；僅提交這兩個檔，未 `git add ./-A/-u`，未 `-c user.name`）。
+3. 清理：worktree `D-119-swe-20262578` 已 `worktree remove --force`；分支 `D-119-swe-20262578` 已 `git branch -d` 成功（已完全合併）。
+4. 通知：herdr 已對 lead（wD:pT）發送一行通知，未通知 coordinator。未本機 build／test（CI 已判定）。
+5. 合併前退回紀錄：CI FAIL 退回重推兩次（run 52430110175、run 52450382854，head 41de5ea38778 / 2cb66f83b925），已於 PR #956 修正後重推綠燈，已在 docs/qa/D-119.md 記下。
+
+**收尾完成：** 2026-12-29 14:26:31

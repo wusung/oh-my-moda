@@ -35,6 +35,7 @@ fn cli_agent_wins_over_settings() {
         is_builtin: false,
         effort: None,
         max_turns: None,
+        permission_mode: None,
     };
     m.register_agent_type(at.clone());
     let sa = resolve(&Some("cli-agent".into()), &Some("settings-agent".into()), &m)
@@ -59,6 +60,7 @@ fn from_agent_type_empty_tools_is_none() {
         is_builtin: false,
         effort: None,
         max_turns: None,
+        permission_mode: None,
     };
     let sa = SessionAgent::from_agent_type(&at);
     assert_eq!(sa.tools, None);
@@ -89,6 +91,7 @@ fn agent_replaces_system_prompt_builtin_false() {
         is_builtin: true,
         effort: None,
         max_turns: None,
+        permission_mode: None,
     };
     assert!(!super::agent_replaces_system_prompt(&builtin_at));
     assert_eq!(super::agent_system_prompt(&builtin_at), None);
@@ -106,6 +109,7 @@ fn agent_replaces_system_prompt_builtin_false() {
         is_builtin: false,
         effort: None,
         max_turns: None,
+        permission_mode: None,
     };
     assert!(super::agent_replaces_system_prompt(&custom_at));
     assert_eq!(super::agent_system_prompt(&custom_at), Some("CUSTOM-PROMPT".to_string()));
@@ -123,6 +127,7 @@ fn agent_replaces_system_prompt_builtin_false() {
         is_builtin: false,
         effort: None,
         max_turns: None,
+        permission_mode: None,
     };
     assert!(!super::agent_replaces_system_prompt(&empty_at));
     assert_eq!(super::agent_system_prompt(&empty_at), None);

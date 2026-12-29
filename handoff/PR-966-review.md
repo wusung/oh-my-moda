@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-966-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+審查摘要：PR #966（D-311，head 85a4224971fc2a122cc6f52c6350c9bc3ff35f76）僅改 `session_switch.rs` 的 `Switch::resume`，新增 `tests/it/d311_resume_id.rs` 六項整合測試並註冊於 `tests/it/main.rs`，同時更新 `docs/usage.md` 與 `docs/notes/swe/D-311.md`。實作先以 `Uuid::parse_str` 以會話 id 解析（`read_existing` 唯讀不累計 runs；錯誤時印錯誤並維持原會話，不落回名稱比對），不存在再以名稱精確比對；重名時每行兩個空格列出各會話 id，並說明可用 `/resume <會話 id>` 或選單選取。符合 D-311 驗收條件 AC-1～AC-6，且與註記引用的 REQ-010 FR-010-12 語意一致（id 存在則載入，不存在則不建立新會話）。無 scripts／hooks／.claude／.github／AGENTS.md 變更、無備份暫存檔、無巢狀重複目錄、無衝突標記、無憑證；測試併入既有整合測試執行檔，未新增 binary。同一 head CI 已顯示 d311_ 6 passed、d297_ 4 passed、d124_ 16 passed、resume 70 passed；本機 QUICK PASS、module_lint OK、lead 審查已通過，故不以測試結果作 FAIL 理由。未發現可重現缺陷、未達成驗收條件、或安全／資料遺失問題。
+
+**Head：** 85a4224971fc2a122cc6f52c6350c9bc3ff35f76
+**Review：** PASS

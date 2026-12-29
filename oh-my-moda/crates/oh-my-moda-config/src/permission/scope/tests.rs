@@ -126,7 +126,7 @@ fn accept_edits_matrix_unchanged_for_other_classes() {
 fn other_modes_unchanged_for_outside_edit() {
     let class = ToolClass::FileEditOutsideWorkingDirs(PathBuf::from("/elsewhere/x"));
     let run = |mode| decide(mode, PermissionPrompts::User, true, class.clone(), &RuleDecision::Unmatched, false, None, "Write(x)");
-    assert_eq!(run(PermissionMode::Auto), Decision::Allow);
+    assert_eq!(run(PermissionMode::Auto), Decision::Classifier);
     assert_eq!(run(PermissionMode::BypassPermissions), Decision::Allow);
     assert!(matches!(run(PermissionMode::Manual), Decision::Prompt { .. }));
     assert!(matches!(run(PermissionMode::Plan), Decision::Prompt { .. }));

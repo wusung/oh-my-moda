@@ -193,3 +193,45 @@ fn remember_is_private_and_rejects_line_breaks() {
     let list = list_path(&f.home);
     assert_eq!((mode(&list), mode(list.parent().unwrap())), (0o600, 0o700));
 }
+
+// ---------- SA-381：level ----------
+
+#[test]
+fn level_uses_the_list_for_other_folders() {
+    let f = Fixture::new();
+    let (session, top, sub) = (f.mkdir("work"), f.mkdir("top"), f.mkdir("top/sub"));
+    // `--trust-workspace` 時本次執行的資料夾是 `Exact`，不影響其他資料夾。
+    let level = |dir: &Path| level_in(Some((session.clone(), TrustLevel::Exact)), Some(&f.home), dir);
+    assert_eq!(level(&session), TrustLevel::Exact);
+    assert_eq!(level(&top), TrustLevel::Untrusted);
+    f.list(&format!("{}\n", top.display()));
+    assert_eq!(level(&top), TrustLevel::Exact);
+    assert_eq!(level(&sub), TrustLevel::Parent, "只信任上層");
+    assert_eq!(level(&f.root.join("missing")), TrustLevel::Untrusted);
+}
+
+#[test]
+fn level_keeps_the_startup_result_for_the_session_folder() {
+    let f = Fixture::new();
+    let dir = f.mkdir("work");
+    f.list(&format!("{}\n", dir.display()));
+    for known in [TrustLevel::Untrusted, TrustLevel::Parent] {
+        assert_eq!(level_in(Some((dir.clone(), known)), Some(&f.home), &dir), known);
+    }
+    assert_eq!(level_in(None, Some(&f.home), &dir), TrustLevel::Exact, "尚未判定時查清單");
+    assert_eq!(level_in(None, None, &dir), TrustLevel::Untrusted);
+}
+
+#[test]
+fn level_treats_one_repo_as_one_folder() {
+    let f = Fixture::new();
+    let (repo, sub) = (f.mkdir("repo"), f.mkdir("repo/a/b"));
+    let nested = f.mkdir("repo/vendor/other");
+    for root in [&repo, &nested] {
+        fs::create_dir_all(root.join(".git")).unwrap();
+        fs::write(root.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    }
+    let level = |dir: &Path| level_in(Some((sub.clone(), TrustLevel::Exact)), Some(&f.home), dir);
+    assert_eq!(level(&repo), TrustLevel::Exact, "在子目錄啟動，代理檔在 repo 根目錄");
+    assert_eq!(level(&nested), TrustLevel::Untrusted, "內層的 repo 必須自己受信任");
+}

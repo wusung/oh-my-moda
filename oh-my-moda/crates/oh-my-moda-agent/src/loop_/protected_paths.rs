@@ -6,7 +6,7 @@ use crate::tool::memory::MemoryTool;
 use crate::tool::Loss;
 use oh_my_moda_config::bash_script::ShellKind;
 use oh_my_moda_config::permission::protected::{self, Hit, Session};
-use oh_my_moda_config::permission::{classify_tool_in, readonly, ToolClass};
+use oh_my_moda_config::permission::{auto_scope, classify_tool_in, readonly, ToolClass};
 use oh_my_moda_config::settings::PermissionMode;
 use oh_my_moda_config::settings_env::command_home;
 use oh_my_moda_config::shell;
@@ -38,6 +38,18 @@ impl AgenticLoop {
             Some(other) if tool_name == "bash" && Some(other.as_path()) != home => stricter(class, class_at(Some(&other))),
             _ => class,
         }
+    }
+
+    /// `mode` 之下的分類；auto 模式另外判斷符號連結與檔案指令的範圍（D-133）。
+    pub(super) fn classify_for(&self, mode: PermissionMode, tool_name: &str, args: &Value, cwd: &Path, home: Option<&Path>, loss: Option<&Loss>) -> ToolClass {
+        let class = self.classify(tool_name, args, cwd, home, loss);
+        if mode != PermissionMode::Auto {
+            return class;
+        }
+        let is_bash = tool_name == "bash";
+        let shell = if is_bash { shell::current().kind() } else { Default::default() };
+        let command_home = if is_bash { command_home() } else { None };
+        auto_scope::refine(class, tool_name, args, cwd, command_home.as_deref().or(home), shell)
     }
 
     fn protected_session(&self, cwd: &Path, home: Option<&Path>, shell: ShellKind) -> Session {

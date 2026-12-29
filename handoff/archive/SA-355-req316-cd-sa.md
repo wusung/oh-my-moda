@@ -33,3 +33,7 @@ Commit：e14e08839（只含 `oh-my-moda/docs/requirements/sa/REQ-316-approval-di
 4. 變更紀錄已加一行；未實測的部分標註為未實測。
 
 已通知 lead（wD:pT）與 pm（wD:pW）。
+
+### lead 確認：e14e08839（2026-12-29）
+
+通過：「複合命令」一列、FR-316-13 兩點補充與變更紀錄都和裁決一致，未實測的部分有標明。結案，移到 `handoff/archive/`。

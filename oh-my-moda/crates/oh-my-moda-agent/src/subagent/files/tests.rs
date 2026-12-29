@@ -4,6 +4,7 @@
 use super::parse::{parse_file, Outcome};
 use super::scan::{collect, read_capped, MAX_FILE_BYTES};
 use super::*;
+use oh_my_moda_config::settings::PermissionMode;
 use std::fs;
 use std::path::Path;
 
@@ -210,7 +211,7 @@ fn parse_warns_once_for_unsupported_fields_and_names_hooks_as_not_run() {
     assert!(w.contains("/t/a.md"));
     assert!(w.contains("hooks（不會執行）"), "{w}");
     assert!(w.contains("mcpServers（不會執行）"), "{w}");
-    assert!(w.contains("permissionMode（尚未支援"), "{w}");
+    assert!(!w.contains("permissionMode"), "已支援的欄位不列入：{w}");
     assert!(w.contains("skills"), "{w}");
 }
 
@@ -394,14 +395,14 @@ fn symlinked_agent_file_outside_directory_loads() {
 }
 
 #[test]
-fn parse_stores_effort_and_max_turns_and_warns_they_are_not_applied() {
+fn parse_stores_effort_and_max_turns_and_warns_only_about_effort() {
     let text = "---\nname: eff\ndescription: d\neffort: low\nmaxTurns: 5\n---\nx";
     let (agent, warnings) = parse_ok(text);
     assert_eq!(agent.effort.as_deref(), Some("low"));
     assert_eq!(agent.max_turns, Some(5));
     assert_eq!(warnings.len(), 1, "{warnings:?}");
     assert!(warnings[0].contains("effort"), "{}", warnings[0]);
-    assert!(warnings[0].contains("maxTurns"), "{}", warnings[0]);
+    assert!(!warnings[0].contains("maxTurns"), "maxTurns 已套用，不應警告：{}", warnings[0]);
     assert!(warnings[0].contains("目前不會套用"), "{}", warnings[0]);
 }
 
@@ -496,4 +497,77 @@ fn home_as_cwd_with_only_project_layer_loads_nothing_from_home() {
     // 對照：含 user 時同一目錄的代理照常載入。
     d.include_user = true;
     assert_eq!(winner_desc(&load(&d), "h"), (Layer::User, "home".into()));
+}
+
+// ---------- SA-381：permissionMode ----------
+
+fn mode_text(value: &str) -> String {
+    format!("---\nname: pm\ndescription: d\npermissionMode: {value}\n---\nx")
+}
+
+#[test]
+fn permission_mode_values() {
+    use PermissionMode::*;
+    let table = [
+        ("default", Some(Manual)),
+        ("manual", Some(Manual)),
+        ("plan", Some(Plan)),
+        ("acceptEdits", Some(AcceptEdits)),
+        ("auto", Some(Auto)),
+        ("dontAsk", Some(DontAsk)),
+        ("bypassPermissions", None),
+        ("", None),
+    ];
+    for (value, expected) in table {
+        let (agent, warnings) = parse_ok(&mode_text(value));
+        assert_eq!(agent.permission_mode, expected, "{value}");
+        assert!(warnings.is_empty(), "{value}: {warnings:?}");
+    }
+    for value in ["nope", "accept", "5", "[acceptEdits]"] {
+        let (agent, warnings) = parse_ok(&mode_text(value));
+        assert_eq!(agent.permission_mode, None, "{value}");
+        assert_eq!(warnings.len(), 1, "{value}: {warnings:?}");
+        assert!(warnings[0].contains("permissionMode") && warnings[0].contains("無效"), "{warnings:?}");
+    }
+}
+
+#[test]
+fn only_exactly_trusted_projects_may_relax_the_mode() {
+    use PermissionMode::*;
+    let run = |layer: Layer, mode: PermissionMode, level: TrustLevel| {
+        let (mut agent, _) = parse_ok(&agent_text("a", "d"));
+        agent.permission_mode = Some(mode);
+        let (path, folder) = (PathBuf::from("/p/.claude/agents/a.md"), PathBuf::from("/p"));
+        let mut winner = Winner { layer, path, folder, agent };
+        let warning = restrict_mode(&mut winner, |dir| {
+            assert_eq!(dir, Path::new("/p"));
+            level
+        });
+        (winner.agent.permission_mode, warning)
+    };
+    for mode in [AcceptEdits, Auto, Accept] {
+        for level in [TrustLevel::Untrusted, TrustLevel::Parent] {
+            let (left, warning) = run(Layer::Project, mode, level);
+            assert_eq!(left, None, "{mode:?} {level:?}");
+            assert!(warning.unwrap().contains("/p/.claude/agents/a.md"));
+        }
+        assert_eq!(run(Layer::Project, mode, TrustLevel::Exact), (Some(mode), None));
+        assert_eq!(run(Layer::User, mode, TrustLevel::Untrusted), (Some(mode), None));
+        assert_eq!(run(Layer::Managed, mode, TrustLevel::Untrusted), (Some(mode), None));
+    }
+    for mode in [Manual, Plan, DontAsk] {
+        assert_eq!(run(Layer::Project, mode, TrustLevel::Untrusted), (Some(mode), None));
+    }
+}
+
+#[test]
+fn trust_folder_is_the_one_holding_dot_claude() {
+    let dir = tempfile::tempdir().unwrap();
+    let (work, extra) = (dir.path().join("work"), dir.path().join("extra"));
+    write(&work.join(".claude/agents/one.md"), &agent_text("one", "d"));
+    write(&extra.join(".claude/agents/deep/er/two.md"), &agent_text("two", "d"));
+    let dirs = AgentDirs { cwd: work.clone(), add_dirs: vec![extra.clone()], include_project: true, ..Default::default() };
+    let loaded = load(&dirs);
+    let folder = |name: &str| loaded.winners.iter().find(|w| w.agent.name == name).unwrap().folder.clone();
+    assert_eq!((folder("one"), folder("two")), (work, extra));
 }

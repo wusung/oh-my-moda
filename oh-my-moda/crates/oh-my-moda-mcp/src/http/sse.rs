@@ -6,10 +6,9 @@ pub(crate) const MAX_EVENT_BYTES: usize = 16 * 1024 * 1024;
 
 /// 一個已完成的事件。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-#[allow(dead_code)] // `id`／`retry` 由接續（REQ-319 FR-319-22，後續批次）使用
 pub(crate) struct Event {
     pub(crate) data: String,
-    /// 最近一次 `id` 欄位（接續用，批次 1a 只保留不使用）。
+    /// 到這個事件為止最近一次的 `id` 欄位（接續用）；空字串視為沒有。
     pub(crate) id: Option<String>,
     /// 最近一次 `retry` 欄位（毫秒）。
     pub(crate) retry: Option<u64>,
@@ -23,7 +22,8 @@ pub(crate) struct Parser {
     skip_lf: bool,
     data: Vec<String>,
     data_bytes: usize,
-    has_data: bool,
+    /// 目前事件已有 `data`、`id` 或 `retry`，遇到空行就要派送。
+    pending: bool,
     id: Option<String>,
     retry: Option<u64>,
 }
@@ -55,7 +55,7 @@ impl Parser {
     fn end_line(&mut self, out: &mut Vec<Event>) -> Result<(), String> {
         let line = std::mem::take(&mut self.line);
         if line.is_empty() {
-            if self.has_data {
+            if self.pending {
                 out.push(self.dispatch());
             }
             return Ok(());
@@ -76,12 +76,16 @@ impl Parser {
                     return Err(format!("SSE event exceeds {MAX_EVENT_BYTES} bytes"));
                 }
                 self.data.push(value);
-                self.has_data = true;
+                self.pending = true;
             }
-            b"id" if !value.contains('\0') => self.id = Some(value),
+            b"id" if !value.contains('\0') => {
+                self.id = Some(value).filter(|id| !id.is_empty());
+                self.pending = true;
+            }
             b"retry" => {
                 if let Ok(ms) = value.parse::<u64>() {
                     self.retry = Some(ms);
+                    self.pending = true;
                 }
             }
             _ => {}
@@ -93,7 +97,7 @@ impl Parser {
         let data = self.data.join("\n");
         self.data.clear();
         self.data_bytes = 0;
-        self.has_data = false;
+        self.pending = false;
         Event { data, id: self.id.clone(), retry: self.retry.take() }
     }
 }

@@ -78,3 +78,38 @@ async fn no_auto_ask_keeps_auto_classifier_path() {
     let gate = loop_.permission_gate("FakeWorktree", &json!({})).await;
     assert!(matches!(gate, ToolPermission::ClassifierFailed(_)), "{gate:?}");
 }
+
+/// 分類器端點關閉：`ClassifierFailed` 表示送了分類器，`Allow` 表示沒有送。
+async fn bash_gate(mode: PermissionMode, allow: &[&str], command: &str) -> ToolPermission {
+    let mut settings = Settings::default();
+    settings.permissions.mode = mode;
+    settings.permissions.allow = allow.iter().map(|rule| rule.to_string()).collect();
+    settings.model.endpoint = "http://127.0.0.1:9".to_string();
+    let loop_ = AgenticLoop::new(Arc::new(NoModel), HashMap::new(), Arc::new(settings));
+    loop_.permission_gate("bash", &json!({ "command": command })).await
+}
+
+/// FR-289-05 b：過寬的規則視為不存在。複合命令只要有一段靠過寬的規則，就要送分類器。
+#[tokio::test]
+async fn broad_rules_do_not_count_in_auto_mode() {
+    let compound = "git gc && python3 x.py";
+    let sent: [(&[&str], &str); 4] = [
+        (&["Bash"], "python3 x.py"),
+        (&["Bash(python3 *)"], "python3 x.py"),
+        (&["Bash(git *)", "Bash(python3 *)"], compound),
+        (&["Bash(python3 *)", "Bash(git *)"], compound),
+    ];
+    for (allow, command) in sent {
+        let gate = bash_gate(PermissionMode::Auto, allow, command).await;
+        assert!(matches!(gate, ToolPermission::ClassifierFailed(_)), "{allow:?} {command}: {gate:?}");
+        // 對照：同一組規則在 Manual 模式放行
+        let gate = bash_gate(PermissionMode::Manual, allow, command).await;
+        assert!(matches!(gate, ToolPermission::Allow), "manual {allow:?} {command}: {gate:?}");
+    }
+    let runs: [(&[&str], &str); 3] =
+        [(&["Bash", "Bash(git *)"], "git gc"), (&["Bash(git *)", "Bash(python3 x.py *)"], compound), (&[], "mkdir d133-new")];
+    for (allow, command) in runs {
+        let gate = bash_gate(PermissionMode::Auto, allow, command).await;
+        assert!(matches!(gate, ToolPermission::Allow), "{allow:?} {command}: {gate:?}");
+    }
+}

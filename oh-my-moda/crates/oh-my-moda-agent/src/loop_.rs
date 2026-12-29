@@ -119,6 +119,8 @@ pub struct AgenticLoop {
     pub mid_turn_inbox: Option<MidTurnInbox>,
     /// 核准時附加的說明，待該批工具結果全部加入後再合併成一則使用者訊息（SA-355 commit 2）。
     pub(crate) pending_amend: std::sync::Mutex<Vec<String>>,
+    /// 代理定義的 `maxTurns`：子代理上限取 min(既有上限, maxTurns)（SA-381 裁決 7）。
+    pub max_turns: Option<u32>,
 }
 impl AgenticLoop {
     /// Create a new AgenticLoop with the given model, tools, and settings.
@@ -169,6 +171,7 @@ impl AgenticLoop {
             skill_launches: Vec::new(),
             mid_turn_inbox: None,
             pending_amend: std::sync::Mutex::new(Vec::new()),
+            max_turns: None,
         }
     }
     /// REQ-197-06：設定 session scratchpad 絕對路徑。
@@ -228,7 +231,7 @@ impl AgenticLoop {
 
         // REQ-196: turn limit (--max-turns > OMMD_MAX_ITERATIONS > mode default)
         // plus no-progress detection via LoopGuard.
-        let mut guard = LoopGuard::new();
+        let mut guard = LoopGuard::new(self.max_turns);
         let mut turn: u32 = 0;
         // Number of times a Stop hook has blocked the session end. Handoff caps this at 2.
         let mut stop_blocks: u32 = 0;

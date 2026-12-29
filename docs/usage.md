@@ -594,6 +594,7 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
   - 資料目錄 `~/.ommd/plugins/data/<id>/`：第一次執行該外掛的 command hook 時建立（權限 0700）；沒有外掛 hook 時不建立。`<id>` 為已安裝外掛的登記名稱，命令列指定的外掛為 `<名稱>-inline`；英數、`_`、`-` 以外的字元換成 `-`。`plugin uninstall` 刪除該目錄（符號連結只移除連結）；`plugin update` 保留。
   - 外掛目錄不存在、命令含 `${user_config.…}`（ommd 尚不支援外掛設定值）時，hook 不執行，依 `onFailure` 處理。
   - 失敗（非 0／2 的結束碼、無法啟動、逾時）預設不阻擋；hook 設 `"onFailure": "block"` 時阻擋。`Stop` 與 `Interrupt` 忽略 `onFailure`。
+  - `Stop` hook 的腳本檔不存在時只警告、不擋下：stderr 含 `No such file` 或 `can't open`、stdout 為空、exit 2，印 `warning: Stop hook failed` 並繼續下一個 hook（v0.12.0 起）。`PreToolUse` 的腳本遺失仍一律擋下。
   - `-p` 不顯示非阻擋的 hook 失敗（也不送進模型）；互動模式會顯示。需要確保擋下時，請設 `"onFailure": "block"`。
   - 不執行外掛 hook 的情況：`disableAllHooks`、`allowManagedHooksOnly`、`--bare`、`--safe-mode`（包括 `--plugin-dir` 指定的外掛）。ommd 尚未支援 managed 設定強制啟用外掛。
   - 停用方式：`ommd plugin disable <名稱>` 或解除安裝；進行中的會話不受影響，新會話生效。
@@ -1056,7 +1057,7 @@ ommd 依下表決定伺服器的類型，`type` 不分大小寫：
   - host 含 `*` 且沒寫 port 時比對所有 port；有寫 port 時只比對該 port。
   - 更早的版本中，同一伺服器換一種網址寫法可能不會被隱藏。需要確實阻擋時，請另加 `serverName` 或 `serverCommand` 規則。
 - `{"serverCommand": [...]}`（v0.10.0-rc.1 起，D-094）：隱藏以該命令啟動的 stdio 伺服器。陣列是完整的命令加參數，每個元素與順序都要完全相同才算符合；不比對環境變數。v0.11.0 起，規則適用於所有會啟動該命令的伺服器。v0.10.0 以前（含），部分 stdio 伺服器可能不會被隱藏；需要確實阻擋時，請另加 `serverName` 規則（D-207）。
-- `serverUrl` 與 `serverCommand` 可用 `${VAR}`、`${VAR:-預設值}`；`serverName` 不展開變數。v0.11.0 起依序採用 managed 設定的 `env`、啟動時的環境變數、預設值、使用者設定的 `env`；專案設定的 `env` 不參與。變數都沒有值時保留 `${VAR}` 原文，不當成空字串；空字串算已設定。
+- `serverUrl` 與 `serverCommand` 可用 `${VAR}`、`${VAR:-預設值}`；`serverName` 不展開變數。v0.11.0 起依序採用 managed 設定的 `env`、啟動時的環境變數、預設值、使用者設定的 `env`；專案設定的 `env` 不參與。變數都沒有值時保留 `${VAR}` 原文，不當成空字串；空字串算已設定。v0.12.0 起，`serverUrl` 的主機變數是空字串時（例如 `https://${V}/*`），會禁止該 scheme 的所有主機。
 - 伺服器端的值與實際連線相同，所以遠端 `url` 中的憑證類變數以空值比對。`serverUrl` 規則引用憑證類變數時，實際值與空值都比對。
 - 三種寫法可並存，都生效；每個元素只能寫其中一種。
 - 各層取聯集：下層（例如 project 的 `.claude/settings.json`）只能再加禁止項，無法解除 managed 層的禁止。
@@ -1078,6 +1079,62 @@ ommd 依下表決定伺服器的類型，`type` 不分大小寫：
 修好檔案後重新啟動 ommd 即恢復。`.json` 設定檔必須是有效的 JSON，不可含註解或結尾逗號。
 
 （對應 SA-124 / D-094 / D-179 / REQ-115）
+
+### allowedMcpServers：只允許清單內的 MCP 伺服器（v0.12.0 起）
+
+在設定檔加 `allowedMcpServers` 陣列後，只有符合清單的 MCP 伺服器才會啟動。沒有設定時不限制；設成空陣列時全部不啟動。
+
+**升級注意：** v0.12.0 以前會忽略這個設定。設定檔中已經有 `allowedMcpServers` 時，升級後不在清單內的伺服器會停止載入，請先確認清單完整。
+
+```json
+{
+  "allowedMcpServers": [
+    { "serverUrl": "https://mcp.example.com/*" },
+    { "serverCommand": ["python", "/usr/local/bin/approved-server.py"] }
+  ]
+}
+```
+
+每個項目只能寫下列其中一種：
+
+| 寫法 | 允許的伺服器 |
+|---|---|
+| `{"serverUrl": "..."}` | 網址符合的遠端伺服器，可用 `*` 萬用字元 |
+| `{"serverCommand": [...]}` | 命令與參數完全相同（含順序）的 stdio 伺服器；不比對環境變數 |
+| `{"serverName": "..."}` | 名稱完全相同的伺服器；只能含英數字、`-`、`_` |
+
+- 清單中有 `serverUrl` 項目時，遠端伺服器必須符合其中一項，只有名稱相符不算；`serverCommand` 對 stdio 伺服器也一樣。清單中沒有該類項目時才比對 `serverName`。
+- 名稱可由使用者自行取，不能當作安全控制。要確實限制時，請用 `serverUrl` 與 `serverCommand`。
+- `serverUrl` 會區分結尾的 `/` 與查詢字串：`https://a.test/mcp` 不允許 `https://a.test/mcp/`，也不允許 `https://a.test/mcp?x=1`。規則以 `*` 結尾涵蓋到，或沒寫路徑時，兩者都允許。
+- 先檢查 `deniedMcpServers`，再檢查 `allowedMcpServers`，兩者都通過才會啟動。`.mcp.json`、`--mcp-config` 與外掛提供的伺服器也受限制。
+- 各層設定檔的清單會合併。managed 設定 `allowManagedMcpServersOnly: true` 時，只採用 managed 的清單。尚未信任的資料夾，其專案設定中的清單不採用。
+- `ommd mcp add`、`ommd mcp add-json` 新增不符合清單的伺服器時會報錯，結束碼 1，不寫入設定檔。
+- 項目格式錯誤時，ommd 啟動即報錯並結束（結束碼 1），訊息指出檔案與第幾項。
+- 修改設定後需重新啟動 ommd 才生效。
+
+**在規則中使用變數**
+
+`serverUrl` 與 `serverCommand` 可用 `${VAR}`、`${VAR:-預設值}`。變數值只取自 managed 設定的 `env` 與啟動時的環境變數，都沒有時用預設值；其他設定檔的 `env` 不採用。
+
+下列情況該項目無效，不允許任何伺服器：
+
+- 變數沒有值，也沒有預設值。
+- `serverUrl` 的變數值含 `*`、`#` 或 `?`。
+- `serverUrl` 的變數值超出它所在的那一段，例如主機位置的值含 `/`，或路徑位置的值含 `..`。整個網址放在一個變數也無效。
+- `serverUrl` 的同一個變數同時含 IPv4 位址與 port。請把 port 寫在規則裡：
+
+| 規則 | `H` 的值 | 結果 |
+|---|---|---|
+| `http://${H}:8080/*` | `127.0.0.1` | 有效 |
+| `http://${H}/*` | `127.0.0.1:8080` | 無效 |
+| `http://${H}/*` | `localhost:8080` | 有效 |
+
+無效的項目仍算清單中有這一類項目，所以不會改為比對 `serverName`。預設值視同直接寫在規則中，不受上述 `serverUrl` 限制。
+
+**查看伺服器為什麼沒有載入**
+
+- 設環境變數 `OMMD_DEBUG=1`：stderr 會列出 `[mcp] server '<名稱>' hidden by policy: not in allowedMcpServers`。
+- 加上 `--debug=mcp`：列出因變數而無效的項目與變數名稱，不顯示變數值。
 
 ### stdio MCP 伺服器實際呼叫（D-036 / REQ-005）
 
@@ -1162,20 +1219,22 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 > 優先序：managed > `--agents` > 專案 > 使用者 > 內建。同一目錄同名時採用路徑排序最後的檔案並警告一次。檔名與子資料夾不影響代理名稱（名稱取 frontmatter `name`）。
 >
 > 欄位：`name`、`description`（必填）、`tools`、`disallowedTools`、`model`。內文是系統提示。
-> - 解析後保存、目前不生效（每檔警告一次）：`effort`、`maxTurns`
-> - 尚未支援，忽略並警告一次：`permissionMode`（沿用主會話的權限模式，不會放寬）、`hooks`（**不會執行**）、`mcpServers`（**不會執行**）、`skills`、`memory`、`background`、`omitClaudeMd`、`isolation`、`initialPrompt`、`color`、`autoCompactWindow`、`experimental`
+> - 解析後保存、目前不生效（每檔警告一次）：`effort`
+> - `maxTurns`（v0.12.0 起）：子代理的回合上限。與既有上限取較小者；`-p` 預設沒有回合上限，此時採用代理的值。
+> - `permissionMode`（v0.12.0 起）：子代理執行時的權限模式。專案代理檔的 `acceptEdits`、`auto` 只在資料夾本身已受信任時生效，否則沿用主會話的模式並警告一次；使用者層的代理檔與 `--agents` 不受此限。`accept` 是無效值。
+> - 尚未支援，忽略並警告一次：`hooks`（**不會執行**）、`mcpServers`（**不會執行**）、`skills`、`memory`、`background`、`omitClaudeMd`、`isolation`、`initialPrompt`、`color`、`autoCompactWindow`、`experimental`
 >
 > 略過：沒有 frontmatter 或沒有 `name` 的檔案視為說明文件，靜默略過；`name` 以 `-` 開頭、含 `:`、超過 256 字元，`description` 缺漏，YAML 無法解析，單檔超過 1 MB 等，只略過該檔，其他代理照常載入。`ommd doctor` 的 `Agent files` 區段列出略過的檔案與原因。
 >
 > 工具：`tools` 全部無法解析，或套用 `tools` 與 `disallowedTools` 後沒有任何可用工具，呼叫時回工具錯誤 `would be spawned with zero tools`，不送子代理請求。
 >
+> 適用入口：互動模式、`-p`；v0.12.0 起 `ommd agent-prompt`、`ommd subagent create` 也會載入代理檔。
+>
 > 權限與停用：`Agent(<名稱>)` deny 規則（設定檔或 `--disallowed-tools`）擋下的代理不列入清單；呼叫時回 `Agent type '<名稱>' has been denied by permission rule 'Agent(<名稱>)'.`（訊息不附規則來源）。`--bare` 與 `--safe-mode` 不載入代理檔；`--setting-sources` 未含 `user` 或 `project` 時不載入該層。
 >
 > 已知限制：
-> - 以 `--allowed-tools`、`--disallowed-tools` 限制主會話時，子代理目前仍可能有比主會話更多的工具（主會話工具集合同步待 SA-381 第 1b 段）。
-> - `effort`、`maxTurns` 尚未套用到模型請求。
-> - 代理檔的 `permissionMode`、`hooks`、`mcpServers` 與 REQ-165 的 agents 鎖定尚未支援。
-> - `ommd agent-prompt`、`ommd subagent create` 目前不載入代理檔，只用 `--agents`；以代理檔為名稱時請用 `-p` 或互動模式。
+> - `effort` 尚未套用到模型請求。
+> - 代理檔的 `hooks`、`mcpServers` 與 REQ-165 的 agents 鎖定尚未支援。
 
 ```bash
 ommd --agents '{"doc-reader":{"description":"只讀文件並摘要","prompt":"你負責閱讀文件並列出重點。"}}' \
@@ -1387,8 +1446,9 @@ v0.11.0 起，確定只讀取工作目錄內檔案的 Bash 命令直接執行，
 - 新會話建立失敗時顯示 `could not start a new conversation`，並留在原對話。
 - `--no-session-persistence` 時同樣清空，不寫任何會話檔（`<name>` 沒有作用）。
 - `/resume` 與 `/teleport` 使用同一條切換路徑，切換後上述項目都改用目標會話。
+- `/resume <會話 id>`：v0.12.0 起可用。id 先以 UUID 解析，該會話存在則切換過去；不存在則以名稱精確比對。大小寫皆可。
 
-（對應 D-124）
+（對應 D-124、D-311）
 
 ### session list 列出前台／非互動 session（D-008）
 
@@ -1814,6 +1874,31 @@ CLAUDE_CODE_AUTO_MODE_MODEL=<模型> ommd --permission-mode auto
 > **版本差異：** 使用者設定與 managed 設定的 `env`，以及只用 `--model` 選主模型時的預設值，v0.11.0 起才正確生效。更早的版本請用 shell 環境變數指定。
 
 auto mode 的適用版本與安全限制，見「auto mode 分類器必須明確回覆 allow 才放行（D-128）」。
+
+### auto 模式的判定順序（v0.12.0 起）
+
+v0.11.x 以前，auto 模式除了唯讀動作，幾乎每次工具呼叫都送分類器。v0.12.0 起與 Claude Code 相同，依下表由上往下判定，先符合的為準：
+
+| 順序 | 情況 | 結果 |
+|---|---|---|
+| 1 | 符合 `deny` 規則 | 拒絕 |
+| 2 | 符合 `ask` 規則 | 詢問；`-p` 拒絕 |
+| 3 | 以 `rm`、`rmdir` 刪除關鍵路徑：`/`、根目錄第一層、家目錄、工作目錄與其上層，或含變數、無法確定的目標 | 詢問；`-p` 拒絕。`allow` 規則不能核准 |
+| 4 | 經由符號連結寫到工作目錄外或受保護路徑 | 詢問；`-p` 拒絕 |
+| 5 | 寫入受保護路徑，例如 `.git`、`.claude`、`.ommd`、`.mcp.json` | 送分類器，即使符合 `allow` 規則 |
+| 6 | 符合有效的 `allow` 規則 | 直接執行 |
+| 7 | 唯讀動作；在工作目錄內編輯檔案；`mkdir`、`touch`、`mv`、`cp`、`rm`、`rmdir`、`sed`、`ln` 的路徑都在工作目錄內 | 直接執行 |
+| 8 | 其他 | 送分類器 |
+
+**升級注意：** 工作目錄內的檔案編輯與上表第 7 列的命令不再經過分類器。需要逐次確認時，請加 `ask` 規則，或改用 Manual 模式。
+
+**範圍過大的 `allow` 規則在 auto 模式不生效**，符合的命令仍送分類器；其他模式照常生效。例如：
+
+- 整個工具：`Bash`、`Bash(*)`；所有 `Agent` 規則。
+- 以萬用字元開頭：`Bash(* --version)`。
+- 可執行任意程式：`Bash(python3 *)`、`Bash(bash *)`、`Bash(npx *)`、`Bash(npm run *)`。請寫出完整的腳本，例如 `Bash(python3 x.py *)`。
+
+工作目錄內的複合命令與重新導向，例如 `sh -c 'touch a'`，仍送分類器。
 
 （對應 SA-180 / REQ-180 / FR-180-01～09、NFR-180-04）
 
@@ -3923,6 +4008,8 @@ ommd -p "/permissions" --allowed-tools "Bash(git *) Edit" --disallowedTools Writ
 
 settings 各層（user→project→local→CLI→managed）以逐鍵深合併，managed 層最高；`OMMD_SETTINGS_FILE`（CLI／自訂設定層）納入 `layer_merge::load_file_layers`，經 `candidate_settings_paths` 併入後壓在檔案層頂端。各層分段解析並以 `strip_failed` 剔除壞欄位；整檔語法錯誤 fail-closed 僅略過該層；`fallbackModel` 整體取代；`settings.local.json` 為 `local` 層，受 `OMMD_SETTING_SOURCES` 的 `local` 控制；safe mode 照常合併各層，只移除自訂項目（見下節）。
 
+v0.12.0 起，較高層的 `model` 寫成字串時只換模型名稱，較低層以物件設定的 `endpoint` 與 `api_key` 會保留。先前版本會把整個 `model` 取代，端點與金鑰一起消失，啟動時顯示 `no API key configured`。
+
 互動模式的 `/permissions` 開頭兩行會列出允許與拒絕清單，並逐層顯示所有 settings 層；`ommd -p "/permissions" …` 在本機印出清單與規則，不送出模型請求。
 
 （對應 D-096）
@@ -5143,3 +5230,12 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 - **不重送：** `tools/call` 在任何情況下都不重送。
 - **結束：** `/exit`、Ctrl+C 與 `-p` 完成時不等待仍在連線或重試的伺服器；子行程不殘留。
 - **尚未連上的伺服器：** `ReadMcpResourceTool` 會立即回錯，說明伺服器仍在啟動或啟動失敗。
+
+### MCP 推送通知、回應接續與斷線重連（v0.12.0 起，SA-359）
+
+以下只適用 HTTP 伺服器（`type: "http"`），不需要設定。
+
+- **工具清單更新：** 連上後會保持一條接收通知的連線。伺服器通知工具清單有變更時，下一個模型請求就使用新的清單，不必重新啟動。伺服器不提供這條連線時（例如回 405），其他功能照常。
+- **回應中斷時接續：** 伺服器以串流回應、中途斷線，而且先前送過事件 `id` 時，會從中斷處接回同一個回應，不重新執行工具。連續 5 次沒有新進度就放棄，該次呼叫回報錯誤；整個過程仍受該次呼叫的逾時限制。伺服器沒有送過事件 `id` 時不接續，直接回報錯誤。
+- **會話中斷線：** 伺服器拒絕連線時（例如正在重新啟動），在背景重新連線，最多 5 次，各次之前等待 1、2、4、8、16 秒。等待期間可以繼續輸入；這段期間的工具呼叫照常送出，連不上就回報錯誤。重新連上後會再取得一次工具清單。
+- **重新連線失敗之後：** 5 次都失敗，或伺服器回 401、403 時，停止背景重試。之後每次使用該伺服器的工具時會先重新連線一次；仍失敗時，錯誤訊息會說明伺服器已斷線，且下次呼叫會再試。

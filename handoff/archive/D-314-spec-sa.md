@@ -118,3 +118,7 @@ Commit：4e1025b48（只含 `oh-my-moda/docs/requirements/sa/REQ-203-plan-mode.m
 4. 只 commit REQ-203，訊息含 D-314；不用再重測。
 
 已通知 lead（wD:pT）與 pm（wD:pW）。
+
+### lead 確認結案（2026-12-29）
+
+4e1025b48 已核對通過（見上）。結案，移到 `handoff/archive/`。
