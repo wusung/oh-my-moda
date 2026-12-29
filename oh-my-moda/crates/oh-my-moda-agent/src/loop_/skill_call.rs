@@ -10,7 +10,7 @@ use crate::history::HistoryEntry;
 use crate::tool::skill::{self, SkillLaunch, SkillTool, SKILL_TOOL_NAME};
 use oh_my_moda_config::permission::{decide_with_hook, Decision, ToolClass};
 use oh_my_moda_config::permission_rules::RuleDecision;
-use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts};
+use oh_my_moda_config::settings::PermissionPrompts;
 use oh_my_moda_config::skill_rules::{evaluate, SkillRuleTarget};
 use oh_my_moda_model::traits::Generation;
 use serde_json::Value;
@@ -56,7 +56,7 @@ impl AgenticLoop {
         match decision {
             Decision::Deny { reason } => ToolPermission::Deny(reason),
             Decision::HookAsk => hook.ask_permission(settings, prompts, answerable),
-            Decision::Allow if mode == PermissionMode::Auto && rule == RuleDecision::Unmatched => {
+            Decision::Classifier => {
                 self.classifier_permission(prompts, interactive, SKILL_TOOL_NAME, tool_args).await
             }
             Decision::Allow | Decision::HookAllow | Decision::ReadOnlyAllow => ToolPermission::Allow,

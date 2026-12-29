@@ -161,7 +161,8 @@ fn run(debug_file: bool, replies: &[Reply], user_msg: &str) -> Outcome {
     )
     .unwrap();
     let target = root.path().join("proj/executed.txt");
-    let (port, seen) = start_stub(format!("touch {}", target.display()), replies.to_vec());
+    // 工作目錄內的 `touch` 不經分類器（D-133），所以包一層 `sh -c`。
+    let (port, seen) = start_stub(format!("sh -c 'touch {}'", target.display()), replies.to_vec());
     let mut cmd = command_for(root.path(), port, debug_file, user_msg);
     let out = cmd.stdin(Stdio::null()).output().expect("spawn ommd");
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
