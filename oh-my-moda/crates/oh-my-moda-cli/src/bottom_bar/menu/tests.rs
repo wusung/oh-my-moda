@@ -2,7 +2,7 @@ use super::*;
 
 fn view(question: &str, options: &[&str], cursor: Option<usize>) -> View {
     let shown = cursor.map_or(Shown::Drafting, Shown::Cursor);
-    View { menu: Menu { question: question.into(), options: options.iter().map(|o| o.to_string()).collect() }, shown }
+    View { menu: Menu { question: question.into(), options: options.iter().map(|o| o.to_string()).collect(), back_tab: None }, shown }
 }
 
 fn rows(view: &View, width: usize, max: usize) -> Vec<String> {

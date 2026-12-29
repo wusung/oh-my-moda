@@ -23,7 +23,7 @@ impl AgentTool {
 
     /// 建立 subagent 執行用的 Agent：採用父會話的權限模式，並移除計畫模式工具。
     pub(crate) fn new_subagent(&self, model: Arc<dyn Model>, settings: Arc<Settings>) -> Agent {
-        let mut exec_agent = Agent::new(model, settings);
+        let mut exec_agent = self.new_agent(model, settings);
         if let Some(mode) = self.parent_plan_mode.lock().unwrap().clone() {
             exec_agent.plan_mode = mode;
         }

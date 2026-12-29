@@ -878,7 +878,11 @@ v0.11.0 起，模式列與 API 錯誤的文字也有改變（D-216）：
 - `mcp add <name> <command> [args...]`：註冊新 MCP 伺服器；`--client-secret` 經 `resolve_client_secret` 依序以 CLI、`MCP_CLIENT_SECRET` 環境變數、互動提示取得；非互動且未提供時明確報錯，client_secret 絕不寫入設定檔或日誌（NFR-066-01）。
 - `mcp add-json <json>`：以 JSON 字串批次註冊 MCP 伺服器，複用同一 `resolve_client_secret` 邏輯。
 - `mcp add --web <name>`：透過 `register_claude_ai_connector` 註冊 Claude AI connector；401/403 時明確回報未登入 claude.ai 或非付費方案。
-- `mcp list`：列出所有已註冊 MCP 伺服器；執行 5 秒逾時健康檢查，逾時顯示不可達不阻塞命令。
+- `mcp list`：列出所有已註冊 MCP 伺服器；對已核准的伺服器執行 5 秒逾時健康檢查，逾時顯示不可達不阻塞命令。
+  - v0.12.0 起健康檢查與 `-p` 使用同一個連線程式：完成 `initialize` 與 `notifications/initialized` 才算可達（stdio 同樣要求完成交握，檢查後子行程結束）。
+  - 200 但內容是 HTML → 不可達，訊息寫出內容類型。
+  - 401，或沒有設定 `Authorization` 時的 403 → `需要登入（HTTP 401）`，並說明可在 `headers` 設定 `Authorization`；已設定 `Authorization` 仍被拒 → 說明設定的標頭被拒（不顯示設定值）。
+  - JSON-RPC 錯誤 → 顯示 `code`，`mcp get` 另顯示 Server message。
 - `mcp get <name>`：顯示指定 MCP 伺服器詳情，同樣執行健康檢查。
 - `mcp login`：實作 OAuth 授權 URL 與貼回 redirect URL 解析／換取 token（FR-066-02）。
 - `mcp serve`：啟動 TCP JSON-RPC 接聽，供 MCP Client 連接。
@@ -897,8 +901,9 @@ $ ommd mcp get deny
 ```
 
 - 健康檢查列保留 JSON-RPC 錯誤碼；HTTP 狀態非 200（例如 403）但本體是 JSON-RPC 錯誤時同樣顯示。錯誤的 `data` 欄位不顯示。
+- v0.12.0 起，HTTP 401 與 403 的本體若是 JSON-RPC 錯誤，同樣顯示：狀態行仍為「需要登入（HTTP 401／403）」或「設定的 Authorization 標頭被拒」，並在其後附上錯誤碼與 Server message。
 - 伺服器正常回應時不顯示這一列；伺服器恢復正常後再查，也不會殘留之前的訊息。
-- 非 JSON-RPC 的失敗（例如 HTTP 401）只顯示 HTTP 狀態，例如 `不可達（HTTP 401 Unauthorized）`，不顯示 Server message。
+- 非 JSON-RPC 的失敗（例如 HTTP 401）只顯示 HTTP 狀態，例如 `不可達（需要登入（HTTP 401）：可在 headers 設定 Authorization）`，不顯示 Server message。
 - 這一列只是顯示：不重新連線、不重試，也不改變 `.mcp.json` 等的核准狀態。
 - 訊息超過 1000 字元會截斷並標示 `…（已截斷，超過 1000 字元）`；ESC、CR、BEL 等控制字元會去除，不會在終端機執行控制序列。
 
@@ -1014,7 +1019,7 @@ ommd 依下表決定伺服器的類型，`type` 不分大小寫：
 
 **核准專案的 `.mcp.json`：** 核准畫面顯示設定的原文（含預設值）與引用的變數，並標示哪些是金鑰。核准後，stdio 伺服器就能取得它引用的金鑰，請先看清楚。核准之後 `.mcp.json` 若被修改，**不會重新詢問**，請自行留意版本變動，例如 `git pull` 之後檢查這個檔案。
 
-**重新導向：** 健康檢查帶有 `headers` 時，只跟隨同一來源的重新導向；導向另一台主機會顯示不可達。
+**重新導向：** 健康檢查與會話一律只跟隨同來源的 307、308，不論有沒有 `headers`（v0.12.0 起）；導向另一台主機會顯示不可達，且新主機不會收到任何請求。
 
 （對應 D-151）
 
@@ -1088,7 +1093,7 @@ ommd 依下表決定伺服器的類型，`type` 不分大小寫：
   - 需要登入的伺服器：回 401 或 403 時，若設定了 `Authorization` 會說明該標頭被拒；沒有設定時會提示在 `headers` 設定 `Authorization`。`ommd mcp login` 存下的 token 要到之後的版本才會使用。
   - 網址只接受 `http`、`https`。代理與 `NO_PROXY` 照常生效。
   - 尚未支援 `type: "sse"`（舊式 SSE），會話啟動時回報 `SSE MCP transport not yet supported`。
-  - 尚未支援推送串流（GET）、連線重試與斷線接續；這些與閒置逾時、`timeout` 設定會在後續版本加入。
+  - 尚未支援推送串流（GET）、連線重試與斷線接續；這些會在後續版本加入。閒置逾時與伺服器 `timeout` 已於 v0.12.0 加入（見下表）。
 
 逾時可用環境變數調整（毫秒）：
 
@@ -1096,8 +1101,17 @@ ommd 依下表決定伺服器的類型，`type` 不分大小寫：
 |---|---|---|
 | `MCP_TIMEOUT` | 30000 | 啟動後交握（initialize）的上限 |
 | `MCP_TOOL_TIMEOUT` | 600000 | 單次工具／資源請求的上限 |
+| `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` | 300000 | HTTP：沒有任何回應或進度（含 SSE 註解）的上限，v0.12.0 起。`0` 停用；1～999 以 1000 計；無效值用預設。`initialize` 與 `tools/list` 不套用 |
 
-逾時錯誤訊息會列出伺服器名稱、方法與對應的環境變數名稱。
+工具呼叫的總時間，優先順序為伺服器設定的 `timeout`（毫秒，v0.12.0 起）→ `MCP_TOOL_TIMEOUT` → 10 分鐘。`timeout` 只套用於 `tools/call`，小於 1000、不是正整數或型別錯誤時忽略該值並在 stderr 警告一次，伺服器照常載入：
+
+```json
+{ "mcpServers": { "slow": { "type": "http", "url": "https://mcp.example.invalid/mcp", "timeout": 120000 } } }
+```
+
+逾時、閒置上限到時或使用者中斷時，HTTP 伺服器會收到 `notifications/cancelled`（v0.12.0 起）；`initialize` 與 `ommd` 結束時的中止不送。`tools/call` 逾時後不會重送，訊息會寫明結果不明（工具可能已執行）。stdio 伺服器不送取消通知。
+
+逾時錯誤訊息會列出伺服器名稱、方法與實際生效的來源（環境變數名稱，或伺服器的 `timeout` 設定）。
 
 ```bash
 MCP_TOOL_TIMEOUT=900000 ommd --mcp-config ./mcp.json -p "用 t 伺服器的 echo 工具回 hi"
@@ -1449,7 +1463,7 @@ Linux 與 WSL2 上，啟用後模型執行的 Bash 命令（含子代理的）�
 - `filesystem.denyWrite`：優先於所有可寫範圍。路徑還不存在時，命令也不能建立它。
 - `filesystem.denyRead`：命令看到的是空目錄，或無法讀取的檔案；優先於 `allowWrite`。工作目錄與 `$TMPDIR` 本身例外，即使上層列入 `denyRead` 仍可使用。命令文字直接寫出該路徑時，執行前就會拒絕，`enabled` 為 `false` 時也一樣。
 - 路徑可用絕對路徑、`~/` 或相對於工作目錄的寫法，不支援萬用字元。
-- 以下設定檔不開放命令寫入，但仍有已知限制，請不要當成保證：各層的 ommd 設定檔、`.mcp.json`、`~/.ommd.json` 與資料夾信任清單；以及可寫目錄內已存在的 `.git/config`、`.git/hooks`、`.claude/commands`、`.claude/agents`、`.claude/skills`、`.vscode`、`.idea`、`.bashrc` 等。因此沙箱內的 `git config`（寫入 repo 設定）會失敗。
+- 以下設定檔不開放命令寫入，但仍有已知限制，請不要當成保證：各層的 ommd 設定檔、`.mcp.json`、`~/.ommd.json` 與資料夾信任清單；以及可寫目錄內已存在的 `.claude/commands`、`.claude/agents`、`.claude/skills`、`.vscode`、`.idea`、`.bashrc` 等；`.git` 內的受保護位置見下方「Git 目錄」（v0.12.0 起不論是否存在都保護，並涵蓋 `commondir`、`modules/`、`worktrees/` 等）。因此沙箱內的 `git config`（寫入 repo 設定）會失敗。
 - 上述設定檔、`denyRead`／`denyWrite` 的路徑，或可寫目錄若經由符號連結指定，命令不能永久改變這些連結：
   - 命令結束後會還原連結，並在結果中說明。命令換上的檔案或目錄移到 `~/.local/state/ommd/sandbox/replaced/`，位置會印在 stderr，不會自動刪除；無法移到該處時，就地改名為 `<名稱>.sandbox-<uuid>`。
   - 連結被換掉的期間，其他 ommd 工作階段仍使用原本的目標。ommd 異常結束時，由下一個 ommd 還原。
@@ -1518,12 +1532,34 @@ ommd 啟動時會實際試跑一次 `bwrap`：
 
 試跑成功、之後個別命令才無法建立沙箱時，該命令會失敗，不會改在沙箱外執行。
 
+**Git 目錄（v0.12.0 起）**
+
+沙箱內可以提交與操作分支，但不能改動會讓 git 執行其他程式的設定。
+
+- 可用（工作目錄是 repo 或 linked worktree 的根目錄時）：`git add`、`git commit`、`git branch`、`git checkout -b`、`git tag`、`git stash`、`git gc`、`git status`。
+- 因此失敗：`git config`、`git remote add`、`git branch -m`、`git worktree add`，以及子模組內的 `git config`、首次 `git submodule update --init`。錯誤訊息會指出該位置，並說明要在沙箱外執行。
+- 受保護的位置（沙箱內唯讀，`allowWrite` 不會開放）：`.git` 內的 `config`、`config.worktree`、`commondir`、`gitdir`、`hooks`、`worktrees/`、`modules/`，以及 `objects/info/alternates`；子模組工作目錄的 `.git` 檔。`hooks`、`worktrees`、`modules` 不存在時也受保護。
+- 從子目錄啟動（工作目錄不是 repo 或 worktree 的根目錄）時，`.git` 整個唯讀，`git commit` 失敗，錯誤訊息會指出 `.git` 路徑。請從根目錄啟動，或把該路徑加入 `sandbox.filesystem.allowWrite`。
+- 以 `sandbox.filesystem.denyWrite` 列入 `.git`，整個 `.git` 唯讀，`git commit` 隨之失敗。這個設定有效的原因：命令要改寫的 `.git/index` 與新建巢狀 repo 的索引都位於 `.git` 之下，列入後這些寫入都被拒絕。
+- **兩條擋不住的途徑**（沙箱外執行時仍會生效）：
+  - 命令可以改寫 `rebase-merge/git-rebase-todo`，之後在沙箱外執行 `git rebase --continue` 會執行其中的命令。擋下這個檔案會使 rebase 無法使用，因此不以唯讀位置防止。`denyWrite` 列入 `.git` 也能防範。
+  - 命令可以建立新的巢狀 repo 並加入索引，之後在沙箱外執行 `git status` 會執行該 repo 設定的程式。無法以唯讀位置防止；不信任的內容請以 `denyWrite` 列入 `.git`。
+- **效能**：每個命令都要確認巢狀 repo 的保護位置（每個巢狀 repo 固定 4 個唯讀覆蓋，`config.worktree`、`worktrees` 存在時再加 2 個）。下表是在負載約 7 的機器上，以 `bwrap … -- true` 量測的中位數（20 次），為近似值：
+
+  | 巢狀 repo 數 | 每個命令的沙箱啟動（中位數） | 相對於沒有巢狀 repo |
+  |---|---|---|
+  | 0 | 約 21 毫秒 | — |
+  | 20 | 約 78 毫秒 | 約多 57 毫秒 |
+  | 200 | 約 1.3 秒 | 約多 1.3 秒 |
+
+  第一個命令會掃描整個工作目錄（只在會話第一次），近似值：約 227 個 worktree 的目錄約 7.5 秒，整個 `~/Workspace` 約 43 秒。建議在專案目錄啟動，不要在 home 或 `~/Workspace` 這類大目錄啟動。
+
 **與未啟用沙箱時的差異**
 
 - 命令結束時，留在背景的行程（`nohup … &`、`setsid`）會一併結束。
 - 看不到也不能終止沙箱外的行程。
-- 在 git worktree 中，主 repo 的 `.git` 位於工作目錄外，`git commit` 等寫入會失敗；需要時請把主 repo 的 `.git` 加入 `allowWrite`，但這也會開放其中內部檔案的寫入。
-- 每個命令要多花時間建立沙箱，實測約 15～60 毫秒，機器忙碌時更久。
+- v0.11.x 的限制：在 git worktree 中，主 repo 的 `.git` 位於工作目錄外，`git commit` 等寫入會失敗；加入 `allowWrite` 會開放其中內部檔案的寫入。v0.12.0 起 linked worktree 的 `commit` 可用，見上方「Git 目錄」。
+- 每個命令要多花時間建立沙箱，實測約 15～60 毫秒，機器忙碌時更久。巢狀 repo 愈多，每個命令愈慢，見上方「Git 目錄」的效能說明。
 
 以下不在沙箱內執行：hooks、`statusLine`、skill 內嵌的命令、MCP 伺服器、plugin 安裝、互動模式的 `/run`，以及 Read、Write、Edit 等工具。
 
@@ -1540,7 +1576,7 @@ ommd 啟動時會實際試跑一次 `bwrap`：
 - 專案設定檔也能設定 `excludedCommands`、`enabled: false` 等鍵來放寬沙箱。開啟不信任的專案前，請先檢查它的設定檔。
 - `allowUnsandboxedCommands` 目前沒有作用：會載入並顯示在 `ommd sandbox`，但不影響命令執行。被沙箱擋下的命令不會改在沙箱外重試。
 - 憑證遮罩（`certificateMasking`）尚未實作，不會保護憑證內容。
-- 沙箱內的命令仍可能改寫 `.git` 內的部分檔案，之後在沙箱外執行 git 時，可能執行其中指定的程式。處理不信任的內容時，請把 `.git` 加入 `filesystem.denyWrite`；加入後，沙箱內無法提交。
+- 沙箱內的命令仍可能改寫 `rebase-merge/git-rebase-todo`，或建立新的巢狀 repo 並加入索引；之後在沙箱外執行 git 時，可能執行其中指定的程式。兩者擋不住，處理不信任的內容時，請見「Git 目錄」的防範說明。
 - 沙箱未啟用時，ommd 不會還原命令換掉的符號連結，也不處理這對下一個工作階段的影響，例如載入的設定檔或附加目錄的實際位置可能改變（D-226）。
 - `allowWrite` 或 `permissions.additionalDirectories` 只要有一個路徑讀不到，沙箱內的命令就全部拒絕執行；Claude Code 只是不開放該路徑。請從設定移除讀不到的路徑，或恢復它的權限後重新啟動 ommd（D-237）。
 - `allowWrite` 與附加目錄會跟隨啟動時的符號連結，連結若已被換掉，可寫範圍可能落在預期以外的位置。請填寫實際路徑，不要使用途中有符號連結的路徑（D-237）。
@@ -4977,6 +5013,26 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 - 子代理結束（完成／失敗／中斷）：停止該子代理啟動的背景任務；主對話啟動的不受影響。
 - `-p` 印出結果後：等待主對話啟動的背景任務結束或到期，再離開；等待中 Ctrl-C 立即停止全部。
 - ommd 結束（含 Ctrl-C、SIGTERM、SIGHUP）：兜底對各行程群組送 SIGTERM，最多等 2 秒，還在的送 SIGKILL。
+
+## 核准選單的「不再詢問」與切換模式（v0.12.0 起）
+
+核准選單的第 2 項依工具不同：
+
+| 工具 | 第 2 項 | 效果 |
+|---|---|---|
+| WebFetch | `Yes, and don't ask again for <主機>` | 存為 `WebFetch(domain:<主機>)` |
+| MCP 工具 | `Yes, and don't ask again for this tool in this project` | 存為 `mcp__<伺服器>__<工具>` |
+| write、edit | `Yes, and switch to accept edits for this session (shift+tab)` | 本次會話切換為 accept edits，不寫檔 |
+| read（工作目錄外） | `Yes, allow reading from <目錄> during this session` | 本次會話允許讀取該目錄，不寫檔 |
+
+- 只有加入規則後同一個呼叫會被放行時才會出現第 2 項；`deny`、`ask` 規則、受保護路徑、fail-closed、沙箱鎖定、內容省略、子代理的詢問都不會出現。
+- 沙箱鎖定時不提供 WebFetch 的第 2 項（會被移除，不會存下）。
+- `WebFetch(domain:…)` 規則開始生效（含 `deny`、`ask`）：`domain:x.com` 只符合該主機，`domain:*.x.com` 只符合子網域，`domain:*` 符合所有主機；規則寫入路徑、連接埠或使用者資訊時視為無效。
+- WebFetch 不再自動跟到其他主機：重新導向到不同主機時不連線，會回傳目標網址，由模型以該網址重新呼叫（再經過權限判斷）。
+- 存檔位置：`.claude/settings.local.json`（worktree 使用主 checkout；不在 git 內使用工作目錄）。只改 `permissions.allow`，其他欄位保留；原檔不是有效 JSON 或型別不符時不覆寫。寫入失敗時規則仍在本次會話有效，並顯示未存檔的警告。
+- **會修改全域忽略檔：** 新建 `.claude/settings.local.json` 且 git 沒有忽略它時，會把 `**/.claude/settings.local.json` 加入使用者的全域忽略檔（`core.excludesFile`，未設定時為 `~/.config/git/ignore`），已有相同行時不重複加入。
+- 本次會話的規則只在記憶體中，重新啟動後消失；子代理與主會話共用同一份。
+- 尚未涵蓋：Bash 的「不再詢問」與「切換 auto 模式」（B2b）、「修改規則」與「tab to amend」（B3）、`allowManagedPermissionRulesOnly`（程式中未實作）。
 
 ## 主會話代理：`--agent` 與設定 `agent`（SA-035，v0.12.0 起）
 

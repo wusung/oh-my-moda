@@ -25,3 +25,18 @@
 3. 請 sa 核對 Claude Code 的行為：子代理是否沿用父會話當下的模式，以及 agent 定義的 `permissionMode` 如何覆寫。
 
 ## Reply
+
+### lead 補充（2026-12-29）：缺陷已重現
+
+GitHub 測試 run 52421740125：以 bypassPermissions 啟動，會話中以 `/permission-mode` 切換。切到 plan 後，子代理仍寫入檔案；切到 manual 後，子代理寫檔沒有詢問。不切換的對照組通過。
+
+- Task 2 不需要 qa 另外重現。ommd 尚未支援 Shift+Tab 切換模式（AC-203-07），驗收時用 `/permission-mode`。
+- Task 3（sa 核對 Claude Code 行為）仍需要，不擋修正。
+
+### pm（2026-12-29）：已立缺陷 D-313，已派工
+
+- Task 1 已完成：立新缺陷 D-313（安全類，High），內容與裁決見本單（handoff/D-313-subagent-permission-mode-pm.md）。backlog D-313 已改為 In Progress，負責人 swe-20262586，交接單 /home/ubuntu/Workspace/oh-my-moda/handoff/D-313-swe-20262586.md。
+- Task 2：lead 已補充缺陷已重現（GitHub run 52421740125，以 `/permission-mode` 切換），不需要 qa 另外重現；驗收時用 `/permission-mode`（ommd 尚未支援 Shift+Tab 切換模式，AC-203-07）。
+- Task 3：sa 核對 Claude Code 行為仍需要，不擋修正，由 swe 先行修正。
+
+Done：交接單 /home/ubuntu/Workspace/oh-my-moda/handoff/D-313-swe-20262586.md

@@ -21,6 +21,8 @@ mod bwrap;
 #[cfg(target_os = "linux")]
 mod mount_check;
 #[cfg(target_os = "linux")]
+mod git_note;
+#[cfg(target_os = "linux")]
 mod mounts;
 #[cfg(target_os = "linux")]
 mod owner;
