@@ -14,3 +14,4 @@ mod d244_message_stop;
 #[path = "../../../oh-my-moda-config/tests/it/isolated.rs"]
 mod isolated;
 mod sa261_tls_ca_policy;
+mod sa332_api_timeout;

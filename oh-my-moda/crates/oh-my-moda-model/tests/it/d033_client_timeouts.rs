@@ -22,6 +22,7 @@ fn model(addr: std::net::SocketAddr) -> AnthropicModel {
         ClientTimeouts {
             connect: Duration::from_secs(1),
             read: READ_TIMEOUT,
+            ..Default::default()
         },
     )
     .with_default_max_tokens(32_000) // D-060：固定預設，不抓模型清單（stub 只收一個請求）
@@ -164,6 +165,7 @@ async fn describe_reveals_error_source_chain() {
     let timeouts = ClientTimeouts {
         connect: Duration::from_secs(10),
         read: Duration::from_secs(120),
+        ..Default::default()
     };
     let err = reqwest::Client::new()
         .get("http://127.0.0.1:1/")

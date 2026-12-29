@@ -14,6 +14,7 @@ mod detail;
 pub use detail::ErrorDetail;
 
 use crate::anthropic::sse_error::StreamApiError;
+use crate::client_timeouts::ClientTimeouts;
 use reqwest::header::HeaderMap;
 use serde_json::Value;
 
@@ -79,10 +80,10 @@ impl RetryHints {
 
 impl HttpStatusError {
     /// 由非 2xx 回應建立：先從完整本文取出 [`RetryHints`] 與 [`ErrorDetail`]，再截斷成摘要。
-    pub(crate) async fn from_response(host: String, response: reqwest::Response) -> Self {
+    pub(crate) async fn from_response(host: String, response: reqwest::Response, timeouts: &ClientTimeouts) -> Self {
         let status = response.status().as_u16();
         let headers = response.headers().clone();
-        let body = response.text().await.unwrap_or_default();
+        let body = timeouts.idle("response read from", &host, response.text()).await.unwrap_or_default();
         Self {
             host,
             status,

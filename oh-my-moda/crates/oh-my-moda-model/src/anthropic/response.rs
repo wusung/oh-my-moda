@@ -29,12 +29,9 @@ impl AnthropicModel {
         if stream {
             request = request.header("accept", "text/event-stream");
         }
-        let response = crate::custom_headers::apply(request.json(payload))?
-            .send()
-            .await
-            .map_err(|e| self.timeouts.describe_request(&host, &e))?;
+        let response = self.timeouts.send(&host, crate::custom_headers::apply(request.json(payload))?).await?;
         if !response.status().is_success() {
-            return Err(crate::error::HttpStatusError::from_response(host, response).await.into());
+            return Err(crate::error::HttpStatusError::from_response(host, response, &self.timeouts).await.into());
         }
         Ok(response)
     }

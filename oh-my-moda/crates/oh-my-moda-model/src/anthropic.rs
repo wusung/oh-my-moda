@@ -343,7 +343,7 @@ impl AnthropicModel {
 
         let status = response.status();
         if !status.is_success() {
-            let body = response.text().await.unwrap_or_default();
+            let body = self.timeouts.idle("model list read from", &host, response.text()).await.unwrap_or_default();
             let snippet: String = body.chars().take(200).collect();
             return Err(anyhow::anyhow!(
                 "model endpoint {} returned HTTP {} for /v1/models: {}",
@@ -353,8 +353,9 @@ impl AnthropicModel {
             ));
         }
 
-        let json: Value = response
-            .json()
+        let json: Value = self
+            .timeouts
+            .idle("model list read from", &host, response.json())
             .await
             .map_err(|e| anyhow::anyhow!("failed to parse model list from {}: {}", host, e))?;
         match json.get("data").and_then(Value::as_array) {
