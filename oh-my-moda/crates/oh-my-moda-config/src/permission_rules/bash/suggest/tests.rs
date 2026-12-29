@@ -1,11 +1,13 @@
 //! 規則表每一格一例（AC-316-11）：候選規則的文字；不提供的類別回 `None`。
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::{candidates, suggest};
 use crate::bash_script::ShellKind;
-use crate::permission_rules::bash::judge;
+use crate::path_rules::Roots;
+use crate::permission_rules::bash::{judge, Place};
 use crate::permission_rules::RuleDecision;
+use crate::settings::PermissionsSettings;
 
 const CWD: &str = "/work/project";
 const HOME: &str = "/home/tester";
@@ -22,9 +24,13 @@ fn rules(command: &str) -> Option<Vec<String>> {
     candidates(command, ShellKind::Bash, cwd(), home())
 }
 
-/// 以真正的 Bash 判定當作效果檢查：`rules` 全部加入後，原命令是否放行。
+/// 以真正的 Bash 判定當作效果檢查：`rules` 全部加入後，原命令是否放行。判定需要 `Place`（工作目錄與根目錄），
+/// 外部目錄的 `cd` 才會看 `Read` 規則。
 fn allowed_by(command: &str, rules: &[String]) -> bool {
-    matches!(judge(ShellKind::Bash, rules, &[], &[], command, None).decision, RuleDecision::Allow(_))
+    let permissions = PermissionsSettings { allow: rules.to_vec(), ..PermissionsSettings::default() };
+    let roots = Roots { start: PathBuf::from(CWD), home: home().map(Path::to_path_buf), ..Roots::default() };
+    let place = Place { permissions: &permissions, cwd: cwd(), roots: &roots, accept_edits: false };
+    matches!(judge(ShellKind::Bash, rules, &[], &[], command, Some(&place)).decision, RuleDecision::Allow(_))
 }
 
 fn one(rule: &str) -> Option<Vec<String>> {
@@ -113,9 +119,6 @@ fn program_only_list_ignores_arguments() {
 fn argument_with_slash_is_not_stored() {
     // 審查 5：引數不含 `/`；程式名稱可以含 `/`
     assert_eq!(rules("mytool dir/x"), one("Bash(mytool *)"));
-    // 寫檔判定只看程式：`sort`（有 -o）與 `uniq`（可帶輸出檔）整個程式都不提供，否則 `程式 *` 會涵蓋寫檔用法
-    assert_eq!(rules("sort f"), None);
-    assert_eq!(rules("uniq f"), None);
     assert_eq!(rules("./s.sh dir/x"), one("Bash(./s.sh *)"));
 }
 
@@ -160,6 +163,8 @@ fn refused_categories() {
         "dd if=a of=b",
         "install a b",
         "chmod +x f",
+        "sort f",
+        "uniq f",
         "uniq a b",
         "xxd a b",
         "sort -o out in",
@@ -235,4 +240,17 @@ fn every_kept_rule_is_needed_with_fixed_expectations() {
             assert!(!allows(&fewer), "多餘的規則：{command} 去掉 {}", kept[i]);
         }
     }
+}
+
+#[test]
+fn stored_rules_do_not_allow_writing_variants() {
+    // 寫死「有沒有提供」：`uniq`、`sort` 程式本身會寫檔，整個不提供；`find` 提供，但規則 `find . *` 不得放行 `-delete`
+    assert_eq!(rules("uniq f"), None);
+    assert_eq!(rules("uniq f out"), None);
+    assert_eq!(rules("sort f"), None);
+    assert_eq!(rules("sort f -o out"), None);
+    let kept = rules("find . -name x").expect("find . -name x 應提供");
+    assert_eq!(kept, vec!["Bash(find . *)".to_string()]);
+    assert!(allowed_by("find . -name y", &kept), "對照組：唯讀的 find 仍放行");
+    assert!(!allowed_by("find . -delete", &kept), "規則不得放行 -delete");
 }
