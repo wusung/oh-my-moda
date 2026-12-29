@@ -2677,10 +2677,13 @@ ommd forward-subagent --subagent-type explore --prompt "列出 src 目錄" \
 `agent loop 對齊` 使 ommd 的代理循環行為與 Claude Code 保持一致，包括互動模式、工具呼叫與回應呈現等方面。
 
 - `-p` 也套用 `--append-system-prompt`（之前只在互動模式生效）。system prompt 的組成順序為：基本提示 → AGENTS.md → `--append-system-prompt` 內容。
+- `--append-system-prompt-file <路徑>`（v0.12.0 起）從檔案讀取要附加的文字，相對路徑以啟動目錄為準。與 `--append-system-prompt` 併用時，檔案內容在前、文字在後，與參數順序無關。檔案不存在或讀不到時以結束碼 1 結束，不送出請求。
+- 同一個附加旗標重複指定時，採用最後一個（v0.12.0 起；之前會報錯）。
 - `OMMD_DEBUG=1`：每個回合在 stderr 印一行實際送給模型的工具清單，依名稱排序；`-p` 與互動模式一致。`OMMD_DEBUG` 必須設為非空值才會生效。
 
 ```bash
 ommd -p --append-system-prompt "回答一律使用繁體中文" "說明這個 repo"
+ommd --append-system-prompt-file ./style.md
 OMMD_DEBUG=1 ommd -p "列出檔案" 2>&1 >/dev/null | head
 ```
 

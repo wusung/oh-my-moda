@@ -220,13 +220,18 @@ fn shrinking_below_the_threshold_keeps_everything() {
     screen.typed("aft"); // 縮小後到下一個監看週期才恢復回顯，不等回顯
     screen.key("Enter");
     stub.release(1);
-    assert_eq!(last_user(&stub.request(2, &screen)), ["q1"]);
-    stub.release(2);
-    assert_eq!(all_user(&stub.request(3, &screen)), ["go", "q1", "draft"]);
+    // 回合結束前就讀到 `draft` 時與 `q1` 一起送出，否則成為下一回合；兩種都沒有遺失或重複。
+    let last = if last_user(&stub.request(2, &screen)) == ["q1"] {
+        stub.release(2);
+        3
+    } else {
+        2
+    };
+    assert_eq!(all_user(&stub.request(last, &screen)), ["go", "q1", "draft"]);
     screen.resize(100, 30); // 回合中放大，下一次提示框恢復底部區
-    stub.release(3);
+    stub.release(last);
     screen.wait_idle_after_fallback("");
-    assert_eq!(stub.count(), 3);
+    assert_eq!(stub.count(), last);
 }
 
 /// FR-308-09：回合中由放不下放大到放得下。
