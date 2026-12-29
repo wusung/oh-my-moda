@@ -499,7 +499,9 @@ impl Drop for Turn {
             b.load_input();
             b.paint();
         }
-        term::set_echo(true);
+        // SA-303 A.6（AC-285-04）：底部區仍在用時 ECHO 維持關閉。完成列與提示框之間、閒置讀鍵開始之前，
+        // 打的字不得由終端回顯；與 `sync_echo` 相同，只有底部區不在用時才恢復。
+        term::set_echo(!active());
         emit("\x1b[?25h");
     }
 }
