@@ -222,6 +222,8 @@ fn d119_classifier_masks_secret_in_user_message() {
     assert_eq!(o.classifier.len(), 1, "分類器請求數");
     let prompt = classifier_prompt(&o);
     assert!(!prompt.contains("sk-"), "假機密不得出現在分類器請求：{prompt}");
+    // 對照：同一則訊息確實已送進分類器，只有機密被遮罩
+    assert!(prompt.contains("to deploy"), "使用者訊息應出現在分類器請求：{prompt}");
     // 訊息本體（資料）仍應出現在 <recent_conversation>，但機密值已遮罩
     assert!(prompt.contains("<recent_conversation>"), "prompt 缺 <recent_conversation> 區段：{prompt}");
 }
