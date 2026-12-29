@@ -21,7 +21,8 @@ fn enabled() -> Value {
 
 /// default 模式，允許 Bash 與 `rules`。
 fn allow(rules: &[&str]) -> Value {
-    json!({"allow": [&["Bash"][..], rules].concat()})
+    let rules = [&["Bash"][..], rules].concat();
+    json!({"allow": rules})
 }
 
 /// 執行一次 `curl`：允許時收到 1 次；`refused` 為擋下時結果必須包含的文字，並收到 0 次。
