@@ -3501,6 +3501,26 @@ OMMD_MODEL_READ_TIMEOUT_SECS=300 ommd -p "分析這個大型檔案"   # 慢速�
 
 （對應 D-033）
 
+### 模型請求加上自訂標頭（SA-332）
+
+適用於 v0.12.0 起（尚未出版）。
+
+經過公司代理或閘道時，可用環境變數 `OMMD_CUSTOM_HEADERS` 替送往模型端點的請求加上標頭。每行一個，格式為 `名稱: 值`。未設定時改用 `ANTHROPIC_CUSTOM_HEADERS`，並顯示一次棄用警告。
+
+```bash
+export OMMD_CUSTOM_HEADERS=$'X-Department: rd\nX-Cost-Center: 1234'
+ommd -p "hi"
+```
+
+- 適用於所有模型請求（含子代理、分類器與壓縮）、模型清單與 `--file` 下載。WebFetch、MCP、更新檢查等其他連線不會帶上。
+- 名稱不分大小寫，重複時以最後一個為準。空行與沒有冒號的行會忽略；後者會在除錯記錄寫下行號。
+- 可以取代 `x-api-key`、`Host`、`anthropic-version` 等標頭。ommd 已用 `Authorization` 送出金鑰時，自訂的 `Authorization` 不生效。`Content-Length`、`Transfer-Encoding`、`Connection` 一律忽略。
+- 名稱或值含有標頭不允許的字元（例如彎引號、中文）時，不送出請求並報錯，`-p` 的結束碼為 1。訊息只寫第幾個標頭，不顯示內容。
+- 也可以寫在使用者設定檔、managed 設定或 `--settings` 的 `env`。專案設定檔的 `env` 目前不生效。
+- 這個變數會傳給 Bash、hook 等子程序。值含有憑證時請留意。
+
+（對應 SA-332）
+
 ### 模型端點重新導向到其他主機時不跟隨（D-115）
 
 適用於 v0.11.0 起。

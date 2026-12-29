@@ -1,6 +1,7 @@
 pub mod anthropic;
 pub mod client_timeouts;
 pub mod context_overflow;
+pub mod custom_headers;
 pub mod error;
 pub mod max_tokens;
 pub mod moda;

@@ -7,6 +7,7 @@ use serde_json::Value;
 use std::path::Path;
 
 pub(crate) mod auto_mode_notice;
+pub(crate) mod custom_headers;
 pub(crate) mod endpoint_trust; // D-113：未信任專案指定的 endpoint，在送出任何請求前結束
 pub(crate) mod gate_notice;
 pub(crate) mod model_unset; // D-064：未設定模型時列出可用模型並報錯

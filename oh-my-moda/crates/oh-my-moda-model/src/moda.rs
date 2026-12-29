@@ -141,11 +141,12 @@ impl Attempt for ChatAttempt<'_> {
     async fn send(&mut self) -> Result<Value, AttemptError> {
         let ModaModel { client, endpoint, timeouts, .. } = self.model;
         let host = endpoint_host(endpoint);
-        let response = client
+        let request = client
             .post(format!("{endpoint}/chat/completions"))
             .header("Authorization", format!("Bearer {}", self.api_key))
             .header("Content-Type", "application/json")
-            .body(self.body.to_string())
+            .body(self.body.to_string());
+        let response = crate::custom_headers::apply(request)?
             .send()
             .await
             .map_err(|e| timeouts.describe_request(&host, &e))?;
