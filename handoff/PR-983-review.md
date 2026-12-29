@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-983-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 4ecfdc22672c2780e001b46715d76dc27e38817a
+**Review：** PASS
+
+D-281 判定：遠端允許清單已移除 `/context`（oh-my-moda/crates/oh-my-moda-cli/src/remote_control/slash.rs:42），遠端輸入 `/context`、`/context all` 皆回拒絕訊息並以 exit code 1 結束，未送給模型（sa047 新增測試 remote_context_does_not_read_local_sessions）；本機 `/context` 不變，以本機 `ommd context all` 讀會話檔作為對照。文件（docs/usage.md、docs/notes/swe/D-281.md）與單元測試（slash/tests.rs）已同步更新。驗收條件皆達成：遠端 `/context` / `/context all` 拒絕＋exit 1＋不送模型；本機不受影響。未見正確性缺陷、刪除既有行為、與任務無關的改動、憑證或衝突標記。CI 在 head 4ecfdc2267 上 sa047_ 10 項通過，不以測試失敗為由判 FAIL。
