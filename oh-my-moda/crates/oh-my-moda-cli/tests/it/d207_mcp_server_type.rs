@@ -88,12 +88,30 @@ fn await_web_line(tui: &Tui) {
     }
 }
 
+/// 等伺服器 `name` 啟動（上限 30 秒）。
+fn await_started(sb: &Sandbox, name: &str) {
+    let start = std::time::Instant::now();
+    while !sb.started(name) {
+        assert!(start.elapsed() < std::time::Duration::from_secs(30), "等不到 {name} 啟動");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
 /// 執行一次會話，回傳啟動過的伺服器與畫面（或 stderr）。
 fn session(sb: &Sandbox, tui: bool, extra: &[&str]) -> (Vec<&'static str>, String) {
+    session_waiting(sb, tui, extra, true)
+}
+
+/// `web_line`：互動模式是否等 `'web'` 出現（`web` 連線失敗時）；`web` 被規則擋下時不會出現，改等 `plain` 啟動。
+fn session_waiting(sb: &Sandbox, tui: bool, extra: &[&str], web_line: bool) -> (Vec<&'static str>, String) {
     let text = if tui {
         let (tui, _model) = interactive(sb);
         tui.wait_for("❯ ");
-        await_web_line(&tui);
+        if web_line {
+            await_web_line(&tui);
+        } else {
+            await_started(sb, "plain");
+        }
         tui.raw()
     } else {
         let (run, seen) = sb.print(extra, &[]);
@@ -151,7 +169,7 @@ fn n2_url_rules_hide_every_type() {
         let mut all = servers(&remote);
         all["odd"] = both("odd", Some("ws"), &remote);
         sb.user(all);
-        let (ran, text) = session(&sb, tui, &[]);
+        let (ran, text) = session_waiting(&sb, tui, &[], false);
         assert_eq!(ran, ["plain"], "互動={tui}");
         assert!(!text.contains("'web'") && !text.contains("'odd'"), "{text}");
         let run = sb.list();

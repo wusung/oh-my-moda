@@ -65,6 +65,8 @@ fn late_server_tools_arrive_on_a_later_request_of_the_same_turn() {
     assert!(bash_result["is_error"] != json!(true), "bash 應成功: {bash_result}");
     let last = out.requests.last().expect("last model request");
     assert!(offers(last, "mcp__late__echo"), "連上後的請求必須含工具: {}", out.all());
+    // 其他來源只等 2 秒，超過時不印（仍在背景連線）。
+    assert!(!out.stderr.contains("timed out"), "{}", out.stderr);
     let echo = tool_result(last, "toolu_mcp").expect("mcp tool_result in the last request");
     assert!(echo["is_error"] != json!(true), "工具呼叫應成功: {echo}");
     assert!(echo.to_string().contains("hi"), "echo 應回 hi: {echo}");
@@ -109,6 +111,9 @@ fn never_answering_flagged_server_stops_the_wait_at_mcp_timeout() {
     let elapsed = started.elapsed();
     assert!(out.ok, "結束碼必須是 0: {}", out.all());
     assert!(elapsed >= Duration::from_secs(3) && elapsed < Duration::from_secs(20), "{elapsed:?}");
+    // 必須等的伺服器沒有在上限內完成：stderr 有一行，而且只有一行。
+    assert_eq!(out.stderr.matches("startup timed out").count(), 1, "{}", out.stderr);
+    assert!(out.stderr.contains("MCP server 'silent' startup timed out after 3000ms"), "{}", out.stderr);
     let first = out.requests.first().expect("first model request");
     assert!(!offers(first, "mcp__silent__echo"), "{}", out.all());
 }

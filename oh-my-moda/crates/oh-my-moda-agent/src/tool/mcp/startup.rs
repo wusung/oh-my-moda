@@ -9,6 +9,7 @@
 //!   Both limits count from the start. A server that misses its deadline keeps
 //!   connecting in the background.
 
+use super::catalog::report;
 use super::McpSession;
 use futures::future::join_all;
 use oh_my_moda_config::mcp::McpServer;
@@ -64,27 +65,31 @@ impl McpSession {
         let startup = self.pool.timeouts().startup;
         let now = Instant::now();
         join_all(started.into_iter().map(|(name, done)| {
-            let flagged = self.config.server(&name).is_some_and(McpServer::is_flag);
-            let limit = if flagged || permission_server.as_deref() == Some(name.as_str()) {
-                startup
-            } else {
-                OTHER_SERVER_WAIT
-            };
-            wait_done(done, Some(now + limit))
+            let must_wait = self.config.server(&name).is_some_and(McpServer::is_flag)
+                || permission_server.as_deref() == Some(name.as_str());
+            let limit = if must_wait { startup } else { OTHER_SERVER_WAIT };
+            let name = name.clone();
+            async move {
+                let finished = wait_done(done, Some(now + limit)).await;
+                // 必須等的伺服器沒有在上限內完成：印一行（之後的失敗仍各自印出原因）。其他伺服器只是仍在背景連線。
+                if !finished && must_wait {
+                    report(&format!("MCP server '{name}' startup timed out after {}ms; continuing without it", limit.as_millis()));
+                }
+            }
         }))
         .await;
     }
 }
 
-/// Wait until the server's task finishes, or until `deadline`. A dropped task counts as finished.
-async fn wait_done(mut done: watch::Receiver<bool>, deadline: Option<Instant>) {
+/// Wait until the server's task finishes, or until `deadline`; returns whether it finished in time.
+/// A dropped task counts as finished.
+async fn wait_done(mut done: watch::Receiver<bool>, deadline: Option<Instant>) -> bool {
     let finished = done.wait_for(|finished| *finished);
     match deadline {
-        Some(deadline) => {
-            let _ = tokio::time::timeout_at(deadline, finished).await;
-        }
+        Some(deadline) => tokio::time::timeout_at(deadline, finished).await.is_ok(),
         None => {
             let _ = finished.await;
+            true
         }
     }
 }
