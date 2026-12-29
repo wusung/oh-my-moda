@@ -33,3 +33,5 @@
 - cli 整合測試：`d243_`（含 1 小時快取寫入與接回會話）、`sa100_`、`d124_`、`sa377_`、`sa012_`、`sa347_`
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1001 a419f6e69b0892540585543d91627dc8e7303423（pr_merge.py）

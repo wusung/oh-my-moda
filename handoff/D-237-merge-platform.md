@@ -36,3 +36,5 @@ AC-073-42 例 (a) 的連結指向專案內，與 FR-073-21、AC-073-45 矛盾。
 結果：在第一個 commit（`989a6dd26`）全部執行，只有 `d226_` 失敗 1 項，由第二個 commit（`3c116780c`）修正。修正後重跑 `sandbox::`、`d226_`（3 次）、`d237_`、`sa314`、`sa340_`、`sa353_`、`sa317_`、`d256_sandbox`、`d235_`，全部通過；其餘組別由本 PR 的 CI 在最後版本上執行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1002 b47398ad14cdc2cebe8c994324d6470652477476（pr_merge.py）
