@@ -8,16 +8,16 @@ use tempfile::TempDir;
 /// Isolate HOME so a developer's real ~/.claude/AGENTS.md never leaks into
 /// these tests (REQ-008 injection happens at Agent::new time). The `TempDir` is
 /// held by the caller until the test function ends, then auto-`remove_dir_all`s.
-pub(super) static HOME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub(crate) static HOME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-pub(super) fn isolated_home() -> TempDir {
+pub(crate) fn isolated_home() -> TempDir {
     tempfile::Builder::new()
         .prefix("ommd-agent-test-home-")
         .tempdir()
         .expect("create isolated home")
 }
 
-pub(super) fn set_home(dir: &std::path::Path) {
+pub(crate) fn set_home(dir: &std::path::Path) {
     // SAFETY: tests hold HOME_LOCK; the value is identical across calls.
     unsafe { std::env::set_var("HOME", dir) };
 }
@@ -367,4 +367,27 @@ fn bare_system_prompt_parts() {
     assert!(parts.contains("Date:"));
     assert!(!parts.contains("scratchpad"), "裸模式不注入 scratchpad 說明段");
     assert!(!parts.contains("Output style"), "裸模式不注入輸出風格");
+}
+
+/// SA-355 c-2b／c-2a 審查：子代理的 Agent（build_exec_agent）看得到父代理的「不再詢問」規則；對照組：父代理沒有規則。
+#[test]
+fn exec_agent_for_subagents_sees_the_parent_session_rules() {
+    struct Quiet;
+    #[async_trait::async_trait]
+    impl Model for Quiet {
+        async fn generate(&self, _: &str, _: Option<Vec<serde_json::Value>>) -> anyhow::Result<Generation> {
+            anyhow::bail!("unused")
+        }
+        async fn stream(&self, _: &str, _: Option<Vec<serde_json::Value>>) -> anyhow::Result<Pin<Box<dyn futures::Stream<Item = anyhow::Result<oh_my_moda_model::traits::GenerationChunk>> + Send>>> {
+            anyhow::bail!("unused")
+        }
+    }
+    let seen = |parent: &Agent| {
+        parent.build_exec_agent("general-purpose").session_rules.applied_to(&Settings::default())
+            .is_some_and(|s| s.permissions.allow.iter().any(|r| r == "WebFetch(domain:x.com)"))
+    };
+    let parent = Agent::new(Arc::new(Quiet), Arc::new(Settings::default()));
+    assert!(!seen(&parent), "對照組：沒有規則時子代理的 Agent 沒有規則");
+    parent.session_rules.add("WebFetch(domain:x.com)");
+    assert!(seen(&parent), "父代理的規則應在建出的子代理 Agent 看得到");
 }

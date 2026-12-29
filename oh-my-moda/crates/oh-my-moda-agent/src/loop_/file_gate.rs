@@ -26,6 +26,11 @@ pub(super) fn bash_command(tool_name: &str, args: &Value) -> Option<String> {
     (tool_name == "bash").then(|| args.get("command").and_then(Value::as_str).map(str::to_string)).flatten()
 }
 
+/// `webfetch` 的網址（主參數）；其他工具為 `None`。SA-355 c-2a：`WebFetch(domain:…)` 規則以它的主機比對。
+pub(super) fn webfetch_url(tool_name: &str, args: &Value) -> Option<String> {
+    tool_name.eq_ignore_ascii_case("webfetch").then(|| args.get("url")?.as_str().map(str::to_string)).flatten()
+}
+
 /// 無法解析的路徑（SA-321），以及寫入 `rm` 的攔截程式（REQ-328 FR-328-14）。
 fn fixed_denial(target: &FileTarget) -> Option<String> {
     path_rules::unresolvable(target.access().path).or_else(|| rm_denial(target))

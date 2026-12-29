@@ -14,6 +14,7 @@ pub mod env;
 pub mod idp;
 pub mod inline_settings;
 pub mod link_registry;
+pub mod local_rules;
 pub mod managed_path;
 pub mod mcp;
 pub mod mcp_events;

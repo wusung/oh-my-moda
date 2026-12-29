@@ -41,3 +41,5 @@ ee234b2ee D-315: 先寫測試：403／401＋JSON-RPC 錯誤應顯示 Server mess
 ```
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #954 72a7d47987b7dec19e63b22bcbf5af3e252ee791（pr_merge.py）

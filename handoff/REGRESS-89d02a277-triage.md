@@ -28,7 +28,7 @@ git: 60d9994c5，AGENTS.md: 46 行
 **不需修：** SA-035 已知退步（舊格式 --agents 陣列不登記自訂代理類型）；stage 2 分支 swe-20262556 已修尚未合入，不另立 defect、不派 rel-swe（見 lead 裁決 2026-12-29）。
 
 ### D-071
-背景會話建立後找不到 .moda/background-sessions JSON 檔案，stop/kill/respawn 均回「Session not found」。屬背景會話持久化產品缺陷，派 rel-swe-89d02a277-d071 從 main 修。
+**不需修：** 受測版本 89d02a277 不含 D-118（#945）合入，腳本（73f27dbbf）改找 `backgrounded · <ID>`（D-118 新輸出），舊版只印單獨 ID 行，故抓不到。產物可證會話確實建立（有 `a977f102`）。上一輪 356c8b7fe 此項 PASS。不登錄缺陷，不派 rel-swe；待下一輪含 #945 的版本回歸後再判定。
 
 ### D-092
 **不需修：** 畫面輸出包含 session cleanup sweep 與 scratchpad 除錯訊息，屬腳本畫面預期值過時，非產品缺陷。
@@ -37,7 +37,7 @@ git: 60d9994c5，AGENTS.md: 46 行
 **不需修：** Bash 工具子行程殘留 PATH 環境變數，屬腳本／環境隔離問題，非產品缺陷。
 
 ### D-127
---bg 未印出會話 ID，導致其後續條件無法驗。屬背景模式旗標輸出產品缺陷，派 rel-swe-89d02a277-d127 從 main 修。
+**不需修：** --bg 未印出會話 ID，腳本（7e0ad853b）改找 `backgrounded · <ID>`（D-118 新輸出），舊版只印單獨 ID 行，故抓不到。產物可證會話確實建立。上一輪 356c8b7fe 此項 PASS。不登錄缺陷，不派 rel-swe；待下一輪含 #945 的版本回歸後再判定。
 
 ### D-244
 **不需修：** message_stop 之前斷線時 exit=1 已符合「非零退出」預期；回覆顯示與 stderr 訊息屬腳本預期值問題，非產品缺陷。
@@ -46,7 +46,7 @@ git: 60d9994c5，AGENTS.md: 46 行
 **不需修：** 本機與 GitHub 均找不到 tag v0.0.0-main.g89d02a277，屬 CI 基礎設施／標記問題，非 ommd 產品缺陷。
 
 ### SA-040
---from-pr 123 只恢復第二則提示（SECOND），未將第一則（FIRST）併入最後請求；--from-pr <PR_URL> rc=0 但未恢復前次對話亦未呼叫模型。屬 session restore 產品缺陷，派 rel-swe-89d02a277-sa040 從 main 修。
+**不需修：** 受測版本 89d02a277 不含 PR #944（SA-040），此功能尚未合入。不登錄缺陷，不派 rel-swe；待下一輪含 #944 的版本回歸後再判定。
 
 ### SA-058
 **不需修：** --bare --max-tokens 77 導致 max_tokens/system/tools 差異並執行 google-chrome，屬腳本測試預期值問題，非產品缺陷。
@@ -58,7 +58,7 @@ git: 60d9994c5，AGENTS.md: 46 行
 **不需修：** editorMode 查詢／切換不符，屬腳本測試預期值問題，非產品缺陷。
 
 ### SA-104
-背景會話 rm/respawn/attach 均回「background session \"\" not found」（空 session ID）。屬背景會話管理產品缺陷，派 rel-swe-89d02a277-sa104 從 main 修。
+**不需修：** 受測版本 89d02a277 不含 D-118（#945）合入，背景會話輸出格式為舊版（單獨 ID 行），腳本改找 `backgrounded · <ID>` 而抓不到空 session ID。產物可證會話確實建立。上一輪 356c8b7fe 此項 PASS。不登錄缺陷，不派 rel-swe；待下一輪含 #945 的版本回歸後再判定。
 
 ### SA-113
 **不需修：** 設 0 後未顯示 /compact 提示，腳本期望 autocompact 發出 /compact 提示但實作不發出（lead 裁決：腳本期望值過時），非產品缺陷。
@@ -77,3 +77,14 @@ git: 60d9994c5，AGENTS.md: 46 行
 
 ### SA-250
 **不需修：** SA-035 已知退步（agent-prompt 自訂類型因舊格式 --agents 未登記）；stage 2 分支 swe-20262556 已修尚未合入，不另立 defect、不派 rel-swe（見 lead 裁決 2026-12-29）。
+
+### lead 更正（2026-12-29）：D-071、D-127、SA-104、SA-040 不是產品缺陷，不派 rel-swe
+
+受測版本 `89d02a277` 不含 PR #944（SA-040）與 #945（D-118），已以 `git merge-base --is-ancestor` 核對；驗收腳本則已先改成新行為。
+
+- **D-071、D-127、SA-104：** 腳本（`73f27dbbf`、`7e0ad853b`）改找 `backgrounded · <ID>`，這是 D-118 才有的輸出。舊版印的是單獨一行 ID，所以抓不到。產物可證：`/home/ubuntu/Workspace/ommd-sandbox/20261229-063227/acc-D-127-408958/a/out-1798499788559066787.txt` 有 `a977f102`，會話確實建立了；上一輪 `356c8b7fe` 這三項都是 PASS。
+- **SA-040：** 受測版本還沒有這個功能。
+
+不登錄缺陷，不派工。以含 #944、#945 的版本（下一輪回歸）結果為準；屆時仍失敗再判定。
+
+判定「產品缺陷」之前，先核對兩件事：受測版本是否含該任務的合入 commit、腳本是否在上一輪之後改過。

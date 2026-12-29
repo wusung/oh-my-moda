@@ -93,3 +93,10 @@ CI 與腳本不可直接 commit 到 main，請現在處理，不要等 review �
 1. 兩個分支都還沒有 PR，這是檔案一直留著的原因。請依流程開 PR，先開 `pr/quick-test-socat`。`pr/swe-ommd-redo-hold`、`pr/regress-dedup-ticket` 也還沒有 PR，一併開。
 2. PR 合入前，確認主 tree 的這些檔案不會擋住本機 main 同步。內容仍與分支相同時，才可以由你還原成 HEAD，讓合併帶入。
 3. PR 編號寫在本單 Reply。
+
+### lead 裁決：主 working tree 的 7 個檔（2026-12-29 10:1x）
+
+- **`oh-my-moda/docs/bootstrap/regress-89d02a277.md`：已提交（`e13af394e`）。** 當初自動 commit 失敗是 gitleaks 把 D-280 腳本印出的測試假值當成金鑰。報告中的該值已改為 `<假值>`，D-280 腳本也改為不印該值；沒有改 gitleaks 規則。
+- **其餘 6 個檔維持不動：** 以 `git hash-object` 核對，內容與分支相同。`scripts/pump.sh` 對應 `pr/pump-acc-stale`（2db89b039），另 5 個的對應見前一節。執行中的推進器正在使用，還原會改回舊行為。
+- 阻礙不變：5 個 `pr/*` 分支都等 coordinator 以一般 `claude` 啟動後開 PR，須由使用者操作。
+- **可改進：** `regress-acceptance.sh` 第 135 行把 commit 的錯誤訊息丟到 `/dev/null`，失敗時沒有人知道原因。請改為把訊息寫進 patrol log（併入既有的流程 PR）。
