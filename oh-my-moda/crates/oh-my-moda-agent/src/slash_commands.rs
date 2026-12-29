@@ -24,6 +24,7 @@ pub mod output_style;
 pub mod permission_mode;
 pub mod registry;
 pub mod tasks;
+mod top_level_skill;
 
 /// 清除畫面並把游標移到左上角（`/clear`）。
 pub const CLEAR_SCREEN: &str = "\x1b[2J\x1b[1;1H";
@@ -42,6 +43,8 @@ pub struct SkillManager {
     plugin_skills: Vec<SkillDefinition>,
     /// Configuration for skill loading.
     pub config: oh_my_moda_config::settings::SkillsSettings,
+    /// 頂層 `/<名稱>` 是否查使用者與專案的技能、命令；`--disable-slash-commands` 與 safe mode 為 false（D-320）。
+    pub discover: bool,
     /// 背景執行中的 `/code-review`／`/review` 與完成通知。
     pub background_reviews: BackgroundReviews,
 }
@@ -53,6 +56,7 @@ impl SkillManager {
             loaded_skills: HashMap::new(),
             plugin_skills: Vec::new(),
             config,
+            discover: true,
             background_reviews: BackgroundReviews::default(),
         }
     }
@@ -732,22 +736,5 @@ impl SlashCommandHandler {
             Some(r) => Ok(r),
             None => Err(format!("Unknown slash command: {}", input).into()),
         }
-    }
-
-    /// 互動模式（D-102）：頂層 `/<名稱>` 不在判定表內且為已載入或外掛技能時，回傳技能內文，
-    /// 由呼叫端當作使用者訊息送進模型。其餘情況回 `None`，交給 `handle_command`。
-    pub async fn top_level_skill_prompt(&self, command: &str) -> Option<String> {
-        let parts: Vec<&str> = command.split_whitespace().collect();
-        if parts.is_empty() || !parts[0].starts_with('/') || registry::find(parts[0]).is_some() {
-            return None;
-        }
-        let name = parts[0].trim_start_matches('/');
-        // 鎖只在取得定義時持有，執行技能前即釋放（不跨 await）。
-        let definition = self.agent.lock().expect("Failed to lock agent").skill_manager.resolve_skill(name)?;
-        let args: Vec<String> = parts[1..].iter().map(|s| s.to_string()).collect();
-        Some(match skills::execute_skill(&definition, &args).await {
-            Ok(output) => output,
-            Err(e) => format!("Skill '{name}' failed: {e}"),
-        })
     }
 }

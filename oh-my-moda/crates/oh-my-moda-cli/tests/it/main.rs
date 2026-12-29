@@ -219,6 +219,7 @@ mod d314_plan_mode_mcp;
 mod d314_plan_mode_tui;
 mod d315_mcp_denied_message;
 mod d316_no_persistence_memory;
+mod d320_slash_skills;
 mod doctor;
 mod fork_session;
 mod from_pr;
