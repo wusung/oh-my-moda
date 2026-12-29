@@ -512,7 +512,7 @@ impl Agent {
     }
 
     /// REQ-071: build a throwaway Agent to execute a forwarded subagent prompt.
-    fn build_exec_agent(&self, subagent_type: &str) -> Agent {
+    pub(crate) fn build_exec_agent(&self, subagent_type: &str) -> Agent {
         let settings = self.settings.as_ref().clone();
         let model = self.model.clone();
         let mut exec_agent = Agent::new(model, Arc::new(settings));
