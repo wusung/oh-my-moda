@@ -2810,10 +2810,11 @@ ommd install 2.1.352  # 安裝指定版本號
 - 失敗（請求錯誤、空回覆、只有工具呼叫、超過長度且無法再縮減）時對話與會話紀錄不變。`-p` 的錯誤印在 stdout，結束碼仍為 0。
 - 沒有對話時顯示 `Error: No messages to compact`，不送請求。
 - `-p` 輸出：text 成功時為一個空行；`json` 的 `result` 為空字串；`stream-json` 依序輸出 `status: "compacting"`、`compact_result`、`compact_boundary`、摘要訊息與 `result`。
-- **進度與排隊（互動模式）**：壓縮期間顯示 `Compacting conversation…` 與經過時間。期間可以繼續輸入，按 Enter 的訊息會排隊，壓縮完成後送出。完成時顯示 `Compacted`。
+- **進度與排隊（互動模式）**：壓縮期間顯示 `Compacting conversation…` 與經過時間。期間可以繼續輸入，按 Enter 的訊息會排隊，壓縮完成後送出。完成時顯示 `Compacted (ctrl+o to see full summary)`。
+- **查看摘要（互動模式）**：在輸入列按 Ctrl+O，會在對話區顯示 `Compact summary` 與最近一次壓縮的摘要全文，不送請求，打到一半的文字保留。自動壓縮之後，以及用 `-c`、`--resume` 接續壓縮過的會話時也可以使用。處理回合期間，或終端機太小而沒有固定的輸入區時，不能使用；後者只顯示 `Compacted`。
 - **中止（互動模式）**：按 Esc 或 Ctrl+C 中止壓縮，對話與會話紀錄不變，剛才的 `/compact <指示>` 會放回輸入列，可以修改後重送。已經輸入其他文字、有排隊的訊息，或終端機太小而沒有固定的輸入區時，不放回。
 - `DISABLE_COMPACT=1`：`/compact`（互動與 `-p`）回 `/compact isn't available in this environment.`，不送請求；自動壓縮也一併關閉（v0.12.0 起）。
-- 尚未包含：以 Ctrl+O 查看摘要全文、`PreCompact`／`SessionStart` hook、技能與待辦的附回。自動壓縮見下節 `/autocompact`。
+- 尚未包含：`PreCompact`／`SessionStart` hook、技能與待辦的附回。自動壓縮見下節 `/autocompact`。
 
 ### /autocompact 自動壓縮視窗（對應 SA-347 / REQ-310 批次 2a、REQ-094 訂正，v0.12.0 起）
 

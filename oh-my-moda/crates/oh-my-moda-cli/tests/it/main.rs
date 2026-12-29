@@ -332,6 +332,7 @@ mod sa341_http_hook;
 mod sa347_autocompact;
 mod sa347_compact;
 mod sa347_compact_interactive;
+mod sa347_compact_summary;
 mod sa347_compact_ui;
 mod sa347_context_window;
 mod sa347_history_budget;

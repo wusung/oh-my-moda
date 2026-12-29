@@ -15,6 +15,7 @@ mod auto_recap;
 mod background_review;
 mod bar_input;
 mod compact_command;
+mod compact_summary;
 mod goal_command;
 mod goal_loop;
 mod plugins;
@@ -184,7 +185,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                 stdin_pre_typed,
                 &mut paste_session,
                 &mut paste_state,
-                (&mut recap, current.id, &slash_handler.background_reviews), // REQ-092：監看終端焦點；D-088：背景審查完成
+                (&mut recap, current.id, &slash_handler.background_reviews, &agent), // REQ-092：監看終端焦點；D-088：背景審查完成
             )
             .map(|raws| raws.into_iter().map(Unit::typed).collect())
         };
@@ -247,7 +248,7 @@ fn read_stdin_units(
     stdin_pre_typed: bool,
     paste_session: &mut Option<(String, String, usize)>,
     paste_state: &mut PasteState,
-    (recap, active_session, reviews): (&mut AutoRecap, Option<Uuid>, &BackgroundReviews),
+    (recap, active_session, reviews, agent): (&mut AutoRecap, Option<Uuid>, &BackgroundReviews, &Arc<std::sync::Mutex<Agent>>),
 ) -> Option<Vec<String>> {
     let _leave = oh_my_moda_cli::statusline::LeavePromptOnDrop; // REQ-076：讀到輸入即停止就地改寫狀態列
     // SA-074 / REQ-016 AC-016-01：初始 prompt（含 `--run --print "<p>"`）一律送出，不只回顯。
@@ -258,7 +259,7 @@ fn read_stdin_units(
     // REQ-016 FR-016-03：等待提示列輸入期間接管 Ctrl+C（第一次提示、第二次正常結束 rc 0）。
     let sigint = crate::prompt_sigint::PromptSigint::install(is_interactive);
     // SA-210：固定底部區自行讀鍵並重繪輸入列；未啟用時照一般讀行。
-    match bar_input::read(recap, active_session, reviews) {
+    match bar_input::read(recap, active_session, reviews, agent) {
         bar_input::Read::Unused => {}
         bar_input::Read::Wake => return Some(vec![]),
         bar_input::Read::Eof => return None,
