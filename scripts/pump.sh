@@ -424,11 +424,23 @@ if [ -n "$bt" ]; then
   # qa-start.sh 在寫 .qa-accept-ids 之後幾秒才 touch .qa-started：容許 120 秒誤差（2026-12-06 09:07 SA-059 差 6 秒，qa tab 閒置 10 小時沒關、規則 6 因此不再派驗收）
   if [ -s "$COORD/.qa-accept-ids" ] && [ "$(stat -c %Y "$COORD/.qa-accept-ids")" -ge $(( st - 120 )) ]; then
     # 驗收實測（規則 6 派的）：指派的 Task ID 都有驗收檔 commit 到 main 才關 tab；閒置但還有缺 → 推 qa 繼續
-    left=$(while read -r i; do accepted "$i" || printf '%s ' "$i"; done < "$COORD/.qa-accept-ids")
-    if [ -z "$left" ] && is_idle "$btp"; then
+    stale_ids=""; left=""
+    while read -r i; do
+      if acc_stale "$i"; then
+        stale_ids+="$i "
+      elif ! on_main "docs/acceptance/$i.md"; then
+        left+="$i "
+      fi
+    done < "$COORD/.qa-accept-ids"
+    if [ -z "$stale_ids" ] && [ -z "$left" ] && is_idle "$btp"; then
       herdr tab close "$bt" >/dev/null 2>&1 && { log pump "qa 驗收實測全數 commit → tab close"; : > "$COORD/.qa-accept-ids"; touch -d "1 hour ago" "$COORD/.qa-accept-ids"; }   # 清空會更新 mtime，退回時間以免規則 6 白等 10 分鐘
-    elif [ -n "$left" ] && is_idle "$btp"; then
-      push "qa-accept-left-${left// /_}" 900 "$btp" "推進器（事實核對）：以下 Task ID 的驗收檔還沒 commit 到 main：$left。請繼續執行 $HANDOFF_DIR/ACCEPT-procedure-qa.md，每完成一項就 commit 該檔。$NS"
+    elif [ -n "$stale_ids" ] || [ -n "$left" ]; then
+      if is_idle "$btp"; then
+        msg="推進器（事實核對）："
+        [ -n "$stale_ids" ] && msg+="驗收已過期，需要重驗：${stale_ids% }; "
+        [ -n "$left" ] && msg+="驗收檔還沒 commit 到 main：${left% }; "
+        push "qa-accept-left-${stale_ids}${left// /_}" 900 "$btp" "${msg}請執行 $HANDOFF_DIR/ACCEPT-procedure-qa.md，每完成一項就 commit 該檔。$NS"
+      fi
     fi
   elif [ "${rt:-0}" -gt "$st" ] && is_idle "$btp"; then
     herdr tab close "$bt" >/dev/null 2>&1 && log pump "qa 本輪報告已 commit → tab close"
