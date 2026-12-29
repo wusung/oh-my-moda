@@ -2,9 +2,9 @@
 **PR:** #1013 https://github.com/wusung/oh-my-moda/pull/1013
 **分支：** SA-346-swe-20262662
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-346-swe-20262662
-**Head：** 3d3bbf85a0e65d23e0dc23ab5667ef7b85b32f43
+**Head：** c79e0777b71104dc0498676c17205bfc368fb0ec
 **標題：** PreToolUse hook 的 matcher 改用 Claude Code 規則
-**開立：** task_pr.py 2026-12-30 05:27:54（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-30 05:59:26（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## 摘要（SA-346 批次 1a，REQ-309 FR-309-02、AC-309-01 的 `PreToolUse` 部分）
