@@ -76,16 +76,24 @@ pub fn decision(mode: PermissionMode, class: &ToolClass) -> Option<Decision> {
         }
         _ => return None,
     };
-    let reason = match hit {
-        Hit::ProtectedWrite(p) => format!("writes to protected path {}; allow rules cannot approve this", p.display()),
-        Hit::CriticalRemoval(p) => format!("removes critical path {}; allow rules cannot approve this", p.display()),
-        // 照一般規則判定，與沒有命中時相同
+    let (is_protected_write, reason) = match hit {
+        Hit::ProtectedWrite(p) => (true, format!("writes to protected path {}; allow rules cannot approve this", p.display())),
+        Hit::CriticalRemoval(p) => (false, format!("removes critical path {}; allow rules cannot approve this", p.display())),
         Hit::UnknownRemoval(_) => return None,
     };
     match mode {
         PermissionMode::DontAsk => Some(Decision::Deny { reason: format!("permission denied: DontAsk mode: {reason}") }),
-        PermissionMode::Manual | PermissionMode::Accept | PermissionMode::AcceptEdits => Some(Decision::Prompt { reason }),
-        PermissionMode::Plan | PermissionMode::Auto | PermissionMode::BypassPermissions => None,
+        PermissionMode::Manual | PermissionMode::Accept | PermissionMode::AcceptEdits | PermissionMode::Plan => {
+            Some(Decision::Prompt { reason })
+        }
+        PermissionMode::BypassPermissions => {
+            if is_protected_write {
+                Some(Decision::Allow)
+            } else {
+                Some(Decision::Prompt { reason })
+            }
+        }
+        PermissionMode::Auto => None,
     }
 }
 
