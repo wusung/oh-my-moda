@@ -759,11 +759,13 @@ fn subagents_are_sandboxed() {
     assert!(!env.at("esc").exists());
 }
 
-/// 網路仍是文字檢查（SA-336 取代前不得變弱）。
+/// SA-336：命令文字中的網址不再在執行前判定（舊的文字檢查已移除；網路由 bwrap 的命名空間與 proxy 判斷，
+/// 見 sa336_sandbox_net.rs）。`curl` 在舊碼會被 `is_network_command` 擋下，所以用它證明文字檢查已移除；
+/// 假 bwrap 直接 `exit 0`，不會連線。
 #[test]
-fn network_text_check_is_kept() {
+fn url_in_command_text_is_not_refused_before_running() {
     let env = with_fake_bwrap(enabled(), "#!/bin/sh\nexit 0\n");
-    let run = run(&env, &["curl https://example.com"]);
-    assert_failed(&run, 0);
-    assert!(run.result(0).0.contains("sandbox.network.allowedDomains"), "{}", run.result(0).0);
+    let run = run(&env, &["curl https://evil.test/x"]);
+    assert_ok(&run, 0);
+    assert!(!run.result(0).0.contains("allowedDomains"), "{}", run.result(0).0);
 }

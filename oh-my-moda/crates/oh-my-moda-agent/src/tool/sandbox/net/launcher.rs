@@ -46,13 +46,14 @@ fn run(args: &[OsString]) -> Result<Infallible, String> {
     let fd = |i: usize| -> Result<RawFd, String> {
         args.get(i).and_then(|a| a.to_str()).and_then(|a| a.parse().ok()).ok_or_else(|| "啟動參數錯誤".to_string())
     };
-    let (c, e) = (fd(0)?, fd(1)?);
+    let c = fd(0)?;
+    fd(1)?; // E 的編號只檢查格式；E 與其他多餘的 fd 由 close_fds_except 一併關閉
     if args.get(2).map(OsString::as_os_str) != Some(OsStr::new("--")) {
         return Err("啟動參數錯誤".to_string());
     }
     let program = args.get(3).ok_or("缺少要執行的命令")?;
-    // SAFETY: 這些 fd 由 ommd 在啟動前設為可繼承，只在此行程中使用一次。
-    unsafe { libc::close(e) };
+    // 關閉除 C 以外的所有 fd（含 E 與 bwrap 繼承下來的 pipe）：沙箱內的命令不得看到它們（AC-073-12）。
+    close_fds_except(c)?;
     let listener = TcpListener::bind("127.0.0.1:0").map_err(|err| format!("無法建立本機 listener：{err}"))?;
     let port = listener.local_addr().map_err(|err| format!("無法讀取 listener 位址：{err}"))?.port();
     send_listener(c, listener.as_raw_fd()).map_err(|err| format!("無法把 listener 傳回 ommd：{err}"))?;
@@ -68,6 +69,51 @@ fn run(args: &[OsString]) -> Result<Infallible, String> {
     }
     cmd.env("NO_PROXY", NO_PROXY).env("no_proxy", NO_PROXY);
     Err(format!("無法執行命令：{}", cmd.exec()))
+}
+
+/// 關閉 `keep` 以外的所有 fd（3 以上）。優先用 `close_range`（兩段：`3..keep`、`keep+1..=u32::MAX`）；
+/// 核心回 `ENOSYS` 時改為列出 `/proc/self/fd` 逐一關閉。任何一種失敗都回錯誤，呼叫端不得執行命令。
+fn close_fds_except(keep: RawFd) -> Result<(), String> {
+    if keep < 3 {
+        return Err("啟動參數錯誤：C 的編號小於 3".to_string());
+    }
+    let keep = keep as u32;
+    for (first, last) in [(3, keep - 1), (keep + 1, u32::MAX)] {
+        if first > last {
+            continue;
+        }
+        // SAFETY: close_range 只關閉指定範圍的 fd，不讀寫記憶體。
+        if unsafe { libc::syscall(libc::SYS_close_range, first as libc::c_uint, last as libc::c_uint, 0 as libc::c_uint) } == 0 {
+            continue;
+        }
+        let err = io::Error::last_os_error();
+        if err.raw_os_error() != Some(libc::ENOSYS) {
+            return Err(format!("無法關閉多餘的 fd，命令未執行：{err}"));
+        }
+        return close_listed_fds(keep as RawFd);
+    }
+    Ok(())
+}
+
+/// `close_range` 不可用時的後備：先收集 `/proc/self/fd` 的編號（關閉目錄本身之前），再逐一關閉。
+fn close_listed_fds(keep: RawFd) -> Result<(), String> {
+    let numbers: Vec<RawFd> = std::fs::read_dir("/proc/self/fd")
+        .map_err(|e| format!("無法列出 /proc/self/fd，命令未執行：{e}"))?
+        .flatten()
+        .filter_map(|entry| entry.file_name().to_str().and_then(|s| s.parse().ok()))
+        .collect();
+    for fd in numbers {
+        if fd >= 3 && fd != keep {
+            // SAFETY: 每個編號只關閉一次；列舉時已是開著的 fd，EBADF 表示已關閉，忽略。
+            if unsafe { libc::close(fd) } == -1 {
+                let err = io::Error::last_os_error();
+                if err.raw_os_error() != Some(libc::EBADF) {
+                    return Err(format!("無法關閉 fd {fd}，命令未執行：{err}"));
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// 以 `SCM_RIGHTS` 送出一個 fd，附帶一個位元組的資料。
