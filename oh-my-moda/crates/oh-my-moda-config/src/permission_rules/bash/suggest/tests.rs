@@ -38,7 +38,7 @@ fn one(rule: &str) -> Option<Vec<String>> {
 }
 
 /// 規則表（AC-316-11、AC-316-13）：命令與它應產生的規則。新增類別時加一列，測試會逐列驗放行與反例。
-const OFFERED: [(&str, &[&str]); 24] = [
+const OFFERED: [(&str, &[&str]); 23] = [
     ("mytool sub1 --flag v", &["Bash(mytool sub1 *)"]),
     ("npm run build", &["Bash(npm run *)"]),
     ("npm install", &["Bash(npm install *)"]),
@@ -62,7 +62,6 @@ const OFFERED: [(&str, &[&str]); 24] = [
     ("FOO=bar mytool x", &["Bash(FOO=bar mytool x *)"]),
     ("mytool x && othertool y", &["Bash(mytool x *)", "Bash(othertool y *)"]),
     ("npx foo bar", &["Bash(npx foo *)"]),
-    ("ls && mytool x", &["Bash(mytool x *)"]),
 ];
 
 #[test]
@@ -242,8 +241,10 @@ fn cd_to_root_is_refused() {
 #[test]
 fn every_kept_rule_is_needed_with_fixed_expectations() {
     // 審查 10：預期結果寫死；每條保留的規則都必要
-    let cases: [(&str, Vec<&str>); 2] = [
+    let cases: [(&str, Vec<&str>); 3] = [
         ("mytool a && mytool a", vec!["Bash(mytool a *)"]),
+        // 唯讀的子命令本來就放行，效果檢查會去掉它的規則。
+        ("ls && mytool x", vec!["Bash(mytool x *)"]),
         ("mytool x && cd /opt/data && othertool y", vec!["Bash(mytool x *)", "Bash(cd /opt/data)", "Bash(othertool y *)"]),
     ];
     for (command, want) in cases {
