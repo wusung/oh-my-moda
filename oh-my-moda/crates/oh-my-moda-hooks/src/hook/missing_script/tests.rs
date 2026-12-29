@@ -40,7 +40,8 @@ fn pretooluse_never_missing_script() {
 #[test]
 fn stdout_not_empty_is_false() {
     assert!(!is_missing_script("Stop", false, "some output", "No such file"));
-    assert!(!is_missing_script("Stop", false, "  \n  ", "can't open"));
+    // 只有空白視為空。
+    assert!(is_missing_script("Stop", false, "  \n  ", "can't open"));
 }
 
 #[test]
