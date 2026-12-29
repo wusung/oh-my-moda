@@ -17,3 +17,5 @@
 測試（GitHub Actions）：cli `sa347_` 65、`d316_` 10、`sa210_` 26、`d217_` 13、`req285_` 33、`sa100_` 5，全部通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #990 6ecf7daf571fd1a50bd068becb6e2da066e2eddb（pr_merge.py）

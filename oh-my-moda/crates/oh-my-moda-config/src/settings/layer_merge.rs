@@ -32,6 +32,7 @@ pub(super) use model_origins::Origin;
 pub(super) fn managed_only(managed: &Settings) -> Settings {
     let mut out = managed.clone();
     out.sandbox.trusted = sandbox::managed_trusted(&managed.sandbox, &managed.layer_keys);
+    sandbox::collect_network_rules(&mut out.sandbox.trusted, &managed.permissions, true);
     out
 }
 
@@ -139,6 +140,7 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
         worktree: "worktree",
     }
     sandbox::overlay(&mut base.sandbox, &managed.sandbox, &managed.layer_keys); // SA-317：逐鍵，不整段取代
+    sandbox::collect_network_rules(&mut base.sandbox.trusted, &managed.permissions, true); // SA-336
     overlay_gate(&mut base.disable_auto_mode, &managed.disable_auto_mode);
     base.auto_mode.append(&managed.auto_mode); // D-192：串接，不取代
     if managed.layer_keys.has("providers") || managed.providers != def.providers {
@@ -436,13 +438,13 @@ fn merge_candidates(
         let mut obj = obj;
         super::hook_on_failure::drop_invalid(&mut obj); // 失敗已由 from_obj 回報
         strip_failed(&mut obj, &parsed.failures);
-        sandbox::collect_trusted(&mut trusted, guard.is_project_file(&layer, &path), &obj); // SA-340：解析失敗已先移除
+        let is_project = guard.is_project_file(&layer, &path);
+        sandbox::collect_layer(&mut trusted, is_project, sandbox_locked, &obj, &parsed.settings.permissions); // 解析失敗已先移除
         super::http_hook::drop_null_limits(&mut obj); // D-203
         obj.remove("autoMode"); // D-192：不經 deep_merge，避免去重
         auto_mode.append(&parsed.settings.auto_mode);
         bare_model.prepare(&merged, &mut obj);
-        let project = guard.is_project_file(&layer, &path);
-        origins.record(&obj, &Origin { layer: layer.clone(), path: origins.workspace.join(&path), project });
+        origins.record(&obj, &Origin { layer: layer.clone(), path: origins.workspace.join(&path), project: is_project });
         merge_layer(&mut merged, obj);
         origins.retain_present(&merged);
         sources.push(SettingsSource { layer: layer.clone(), path: path.clone() });

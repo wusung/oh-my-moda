@@ -385,6 +385,10 @@ impl Model for AnthropicModel {
         crate::traits::tool_name_limit::ANTHROPIC_MESSAGES
     }
 
+    fn thinking_enabled(&self) -> bool {
+        !self.omit_thinking && crate::thinking::configured_budget(self.default_thinking_budget).is_some()
+    }
+
     /// D-049：一律以串流請求累積完整結果（丟棄事件），長生成不會在等回應標頭時
     /// 觸發閒置讀取逾時；錯誤處理與 [`Model::generate_with_events`] 相同（D-048）。
     async fn generate(

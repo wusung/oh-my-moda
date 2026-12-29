@@ -212,7 +212,9 @@ fn sandbox_lock_drops_main_checkout_widening_rules() {
     trust_dir(&e, &main);
     let locked = r#"{"sandbox":{"enabled":true,"allowUnsandboxedCommands":false}}"#;
     let s = load_with(&e, &sub, locked, None).settings;
-    assert!(!s.permissions.allow.iter().any(|r| r == "WebFetch(domain:x.example)"), "{:?}", s.permissions.allow);
+    // SA-336：規則保留給 WebFetch 工具，但不得放寬沙箱網路。
+    assert!(!s.sandbox.trusted.network_allow.iter().any(|d| d == "x.example"), "{:?}", s.sandbox.trusted.network_allow);
+    assert!(s.permissions.allow.iter().any(|r| r == "WebFetch(domain:x.example)"), "{:?}", s.permissions.allow);
     assert!(s.permissions.allow.iter().any(|r| r == "mcp__a__b"));
 }
 
@@ -224,6 +226,7 @@ fn sandbox_control_keeps_main_checkout_widening_rules_when_not_locked() {
     write_main_local(&main, r#"{"permissions":{"allow":["WebFetch(domain:x.example)","mcp__a__b"]}}"#);
     trust_dir(&e, &main);
     let s = load_in(&e, &sub);
+    assert!(s.sandbox.trusted.network_allow.iter().any(|d| d == "x.example"), "對照：沒有鎖定時會放寬沙箱網路");
     assert!(s.permissions.allow.iter().any(|r| r == "WebFetch(domain:x.example)"));
     assert!(s.permissions.allow.iter().any(|r| r == "mcp__a__b"));
 }

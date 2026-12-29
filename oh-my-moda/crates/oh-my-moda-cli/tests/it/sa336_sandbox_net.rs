@@ -28,7 +28,7 @@ fn probe_bwrap() -> Result<(), String> {
     }
 }
 
-fn available(test: &str) -> bool {
+pub(crate) fn available(test: &str) -> bool {
     let Err(reason) = probe_bwrap() else { return true };
     assert!(std::env::var_os("OMMD_TEST_REQUIRE_BWRAP").is_none(), "{reason}");
     let _ = std::io::Write::write_all(&mut std::io::stderr(), format!("SKIPPED（未驗證）{test}：{reason}\n").as_bytes());
@@ -44,12 +44,12 @@ macro_rules! require_bwrap {
 }
 
 /// 本機 HTTP stub：每個連線計數一次，回應 200。
-struct Stub {
-    port: u16,
+pub(crate) struct Stub {
+    pub(crate) port: u16,
     hits: Arc<AtomicUsize>,
 }
 
-fn stub() -> Stub {
+pub(crate) fn stub() -> Stub {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let hits = Arc::new(AtomicUsize::new(0));
@@ -69,7 +69,7 @@ fn hits(s: &Stub) -> usize {
     s.hits.load(Ordering::SeqCst)
 }
 
-fn env(sandbox: Value, permissions: Value) -> Env {
+pub(crate) fn env(sandbox: Value, permissions: Value) -> Env {
     Env::new()
         .setting("sandbox", sandbox)
         .setting("permissions", permissions)
@@ -84,11 +84,11 @@ fn bypass() -> Value {
     json!({"allow": ["Bash"], "defaultMode": "bypassPermissions"})
 }
 
-fn mode(name: &str) -> Value {
+pub(crate) fn mode(name: &str) -> Value {
     json!({"allow": ["Bash"], "defaultMode": name})
 }
 
-fn run(env: &Env, commands: &[String]) -> Run {
+pub(crate) fn run(env: &Env, commands: &[String]) -> Run {
     env.print(&[], commands.iter().map(|c| bash(c)).collect())
 }
 
@@ -98,12 +98,12 @@ fn curl_stub(port: u16) -> String {
     format!("curl -f --noproxy '' -s -m 5 http://127.0.0.1:{port}/ >/dev/null && echo OK || echo FAIL")
 }
 
-fn text(run: &Run, i: usize) -> String {
+pub(crate) fn text(run: &Run, i: usize) -> String {
     run.result(i).0
 }
 
 /// 工具結果必須含 `needle`；不含時以 `assert_eq!` 印出實際輸出（前 240 字元）。
-fn must_contain(t: &str, needle: &str) {
+pub(crate) fn must_contain(t: &str, needle: &str) {
     if !t.contains(needle) {
         let shown: String = t.chars().take(240).collect();
         assert_eq!(shown, format!("<應含 {needle}>"), "工具結果不含預期文字");
@@ -119,7 +119,7 @@ fn must_not_contain(t: &str, needle: &str) {
 }
 
 /// 計數必須等於 `want`；不等時以 `assert_eq!` 印出兩邊的值。
-fn must_hits(s: &Stub, want: usize, what: &str) {
+pub(crate) fn must_hits(s: &Stub, want: usize, what: &str) {
     assert_eq!(hits(s), want, "{what}");
 }
 
@@ -154,17 +154,15 @@ fn plan_mode_runs_the_command_and_refuses_unlisted_host() {
     must_hits(&s, 0, "plan");
 }
 
-/// auto 模式：分類器是批次 2；批次 1 未列入的主機一律拒絕。GitHub 實跑（run 52424655209）確認命令會執行、
-/// 被網路規則擋下（不是分類器）。
+/// auto 模式：未列入的主機由分類器判斷，測試端點一律回 allow。拒絕與失敗見 `sa336_network_rules`。
 #[test]
-fn auto_mode_runs_the_command_and_refuses_unlisted_host() {
-    require_bwrap!("auto_mode_runs_the_command_and_refuses_unlisted_host");
+fn auto_mode_lets_the_classifier_decide_unlisted_hosts() {
+    require_bwrap!("auto_mode_lets_the_classifier_decide_unlisted_hosts");
     let s = stub();
     let out = run(&env(json!({"enabled": true}), mode("auto")), &[curl_stub(s.port)]);
     let t = text(&out, 0);
-    must_contain(&t, "沙箱網路擋下");
-    must_contain(&t, "FAIL");
-    must_hits(&s, 0, "auto");
+    must_contain(&t, "OK");
+    must_hits(&s, 1, "auto：分類器允許未列入主機，stub 收到 1 次");
 }
 
 #[test]

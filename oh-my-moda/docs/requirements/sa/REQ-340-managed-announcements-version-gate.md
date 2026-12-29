@@ -51,6 +51,7 @@
 - CC 的 `minimumVersion`（只阻止降級，不阻止啟動）：未在本 REQ，需另案。
 - 桌面 App 的自動更新與其版本上限（CC 桌面端行為，ommd 無桌面 App）。
 - `claudeMdExcludes`（CC 另一鍵，未在本輪判定，見 OQ-4）。
+- `ommd install` 安裝的是 Claude Code 而非 ommd，版本過高時的說明不建議使用它；要不要列入移除說明清單，請與 sa 依 Claude Code 行為決定（轉 sa 補充，2026-12-30 lead 指示）。
 
 # 開放問題
 - **OQ-1（claudeMd 來源）：** `claudeMd` 只接受 managed 來源（CC 規定），與 ommd 的設定層級規則（REQ-011）是否一致？SA 建議一致，由 PM 裁決。

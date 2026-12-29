@@ -12,6 +12,7 @@ mod address;
 mod allowlist;
 mod client;
 mod headers;
+pub(crate) use headers::warn_once;
 mod proxy;
 mod response;
 #[cfg(test)]

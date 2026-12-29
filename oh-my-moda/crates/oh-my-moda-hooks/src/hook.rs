@@ -6,8 +6,8 @@
 //! A hook group's `matcher` is a regular expression applied with **search**
 //! semantics to the (Claude Code mapped) tool name — `Write|Edit` matches
 //! `Edit`, `*` or a missing matcher matches everything. An invalid regex is
-//! reported on stderr and the group matches nothing. Matchers only apply to
-//! `PreToolUse`; `Stop` hooks always run.
+//! reported on stderr and the group matches nothing. For `Interrupt` the matcher is
+//! compared with `source`, see `interrupt.rs`; `Stop` hooks always run.
 //!
 //! # PreToolUse
 //! The hook receives this JSON on stdin:
@@ -294,14 +294,14 @@ impl Hooks {
     }
 
     /// Collect the hooks matching `event`: 設定檔在前（同層去重），外掛依載入順序在後（只在同一外掛內去重，
-    /// 設定檔與外掛、外掛與外掛之間不去重）。`PreToolUse` 套用 matcher 到 `tool_name`。
+    /// 設定檔與外掛、外掛與外掛之間不去重）。`target` 是 matcher 比對的對象，見 [`group_applies`]。
     /// 外掛 hook 只在 [`HookScope::All`] 時執行（FR-311-19）。
-    pub(crate) fn matching_hooks(&self, event: &str, tool_name: &str) -> Vec<Matched> {
+    pub(crate) fn matching_hooks(&self, event: &str, target: &str) -> Vec<Matched> {
         let mut out: Vec<Matched> = Vec::new();
         if let Some(groups) = self.settings.hooks.hooks.get(event) {
             let mut hooks = Vec::new();
             for group in groups {
-                if event == "PreToolUse" && !matcher_matches(&group.matcher, tool_name) {
+                if !group_applies(event, &group.matcher, target) {
                     continue;
                 }
                 hooks.extend(group.hooks.iter().cloned());
@@ -313,7 +313,7 @@ impl Hooks {
                 // 同一外掛內跨 matcher 去重（`Bash` 與 `*` 寫同一個 hook 只執行一次）；外掛之間不去重。
                 let mut hooks = Vec::new();
                 for (group_event, group) in &plugin.groups {
-                    if group_event != event || (event == "PreToolUse" && !matcher_matches(&group.matcher, tool_name)) {
+                    if group_event != event || !group_applies(event, &group.matcher, target) {
                         continue;
                     }
                     hooks.extend(group.hooks.iter().cloned());
@@ -322,7 +322,7 @@ impl Hooks {
             }
         }
         oh_my_moda_config::debug::log_with("hooks", || {
-            format!("{event}: {} matching hook command(s) for {tool_name:?}", out.len())
+            format!("{event}: {} matching hook command(s) for {target:?}", out.len())
         });
         out
     }
@@ -340,7 +340,16 @@ fn dedup(hooks: Vec<HookCommand>) -> Vec<HookCommand> {
     out
 }
 
-fn matcher_matches(matcher: &str, tool_name: &str) -> bool {
+/// 一組 hook 的 matcher 是否符合：`PreToolUse` 比對工具名稱，`Interrupt` 比對中斷來源，其他事件不套用 matcher。
+fn group_applies(event: &str, matcher: &str, target: &str) -> bool {
+    match event {
+        "PreToolUse" => matcher_matches(matcher, target),
+        "Interrupt" => crate::interrupt::source_matches(matcher, target),
+        _ => true,
+    }
+}
+
+pub(crate) fn matcher_matches(matcher: &str, tool_name: &str) -> bool {
     let m = matcher.trim();
     if m.is_empty() || m == "*" {
         return true;

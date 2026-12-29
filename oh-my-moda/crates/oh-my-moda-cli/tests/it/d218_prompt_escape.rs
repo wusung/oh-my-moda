@@ -191,7 +191,7 @@ fn other_answers_and_terminal_modes_are_unchanged() {
     }
 }
 
-/// AC-316-07：`Interrupt` 執行一次，值與工作中按 Esc 相同；`Stop` 不執行。
+/// AC-316-07：`Interrupt` 執行一次，`reason` 為拒絕權限（REQ-109，D-188）；`Stop` 不執行。
 #[test]
 fn interrupt_hook_runs_once_and_stop_does_not() {
     let sb = Sandbox::new();
@@ -208,7 +208,8 @@ fn interrupt_hook_runs_once_and_stop_does_not() {
     let lines = std::fs::read_to_string(log).unwrap();
     let events: Vec<Value> = lines.lines().filter(|l| !l.is_empty()).map(|l| serde_json::from_str(l).unwrap()).collect();
     assert_eq!(events.len(), 1, "{lines}");
-    assert_eq!(events[0]["source"], json!({"type": "person", "channel": "keyboard"}));
+    let value = |key: &str| events[0][key].as_str().unwrap_or_default();
+    assert_eq!((value("source"), value("reason"), value("via")), ("user", "permission_denied", "terminal"), "{lines}");
     assert!(!stop.exists());
 }
 

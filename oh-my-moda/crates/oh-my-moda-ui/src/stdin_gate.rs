@@ -15,6 +15,7 @@ mod answer;
 #[cfg(unix)]
 mod esc_key;
 pub mod menu;
+pub mod permission;
 mod prompt;
 
 pub use prompt::ask_line;

@@ -97,6 +97,20 @@ fn await_started(sb: &Sandbox, name: &str) {
     }
 }
 
+/// 等遠端收到第一個請求（上限 30 秒），並要求請求都來自 `/web`。
+fn await_web_request(remote: &Remote) {
+    let start = std::time::Instant::now();
+    let targets = loop {
+        let targets: Vec<String> = remote.take().into_iter().map(|r| r.target).collect();
+        if !targets.is_empty() {
+            break targets;
+        }
+        assert!(start.elapsed() < std::time::Duration::from_secs(30), "http 型核准後沒有連線");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    assert!(targets.iter().all(|t| t == "/web"), "{targets:?}");
+}
+
 /// 執行一次會話，回傳啟動過的伺服器與畫面（或 stderr）。
 fn session(sb: &Sandbox, tui: bool, extra: &[&str]) -> (Vec<&'static str>, String) {
     session_waiting(sb, tui, extra, true)
@@ -224,9 +238,14 @@ fn n4_approval_shows_what_will_run() {
         assert!(shown.contains(vars), "{name}：{shown}");
         assert!(remote.take().is_empty(), "{name}：核准前不得連線");
         tui.send("y\n");
-        tui.wait_for("❯ ");
-        assert_eq!(sb.started(name), actual == "stdio", "{name}");
-        assert_only_web_traffic(&remote, name);
+        // 互動模式在背景啟動伺服器（FR-319-18），提示字元出現時不一定已啟動：先等到啟動或連線再檢查。
+        if actual == "stdio" {
+            await_started(&sb, name);
+            assert_only_web_traffic(&remote, name);
+        } else {
+            await_web_request(&remote);
+            assert!(!sb.started(name), "{name}：http 型不得執行 command");
+        }
     }
     assert_only_web_traffic(&remote, "只有 http 型 web 可以連線");
 }

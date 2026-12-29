@@ -38,6 +38,7 @@ mod fallback;
 mod from_file;
 mod hooks_settings;
 mod inspect;
+pub mod interrupt_matcher;
 mod keybindings_settings;
 mod local_main;
 mod merge;

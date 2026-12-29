@@ -1,15 +1,18 @@
 //! 固定底部區的閒置輸入（SA-210）：cbreak 讀鍵，輸入列由 `bottom_bar` 重繪。
 //!
 //! 每 100ms 檢查一次終端大小、背景審查（D-088）與第一次 Ctrl+C 的提示；
-//! 自動 recap 的焦點監看（REQ-092）在具資格時一併進行；剛顯示 `/usage` 時接受 d／w／r（REQ-081）。
+//! 自動 recap 的焦點監看（REQ-092）在具資格時一併進行；剛顯示 `/usage` 時接受 d／w／r（REQ-081）；
+//! Ctrl+O 顯示壓縮摘要全文（REQ-310）。
 
 use super::auto_recap::{self, AutoRecap, FocusEvent};
 use super::usage_view;
 use crate::commands::usage::Window;
 use oh_my_moda_agent::code_review::background::BackgroundReviews;
+use oh_my_moda_agent::Agent;
 use oh_my_moda_cli::bottom_bar::{self, edit::{Editor, Fed}, BUSY};
 use oh_my_moda_ui::stdin_gate;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
 /// 一次閒置等待的結果。
@@ -44,12 +47,12 @@ pub(super) fn keep_typed_ahead() {
 pub(super) fn keep_typed_ahead() {}
 
 #[cfg(not(unix))]
-pub(super) fn read(_: &mut AutoRecap, _: Option<Uuid>, _: &BackgroundReviews) -> Read {
+pub(super) fn read(_: &mut AutoRecap, _: Option<Uuid>, _: &BackgroundReviews, _: &Arc<Mutex<Agent>>) -> Read {
     Read::Unused
 }
 
 #[cfg(unix)]
-pub(super) fn read(recap: &mut AutoRecap, session: Option<Uuid>, reviews: &BackgroundReviews) -> Read {
+pub(super) fn read(recap: &mut AutoRecap, session: Option<Uuid>, reviews: &BackgroundReviews, agent: &Arc<Mutex<Agent>>) -> Read {
     let enabled = oh_my_moda_config::session_recap::enabled();
     if !bottom_bar::active() {
         if usage_view::watching() {
@@ -67,7 +70,7 @@ pub(super) fn read(recap: &mut AutoRecap, session: Option<Uuid>, reviews: &Backg
         auto_recap::set_focus_reporting(true);
     }
     let usage = usage_view::set_shown(None);
-    let mut waiter = Waiter { recap, watch, reviews, enabled, away: false, editor: Editor::default(), usage, ctrl_d_at: None };
+    let mut waiter = Waiter { recap, watch, reviews, agent, enabled, away: false, editor: Editor::default(), usage, ctrl_d_at: None };
     let out = waiter.run(&keys);
     if matches!(out, Read::Wake | Read::Unused) {
         usage_view::set_shown(waiter.usage); // 還沒有輸入：重顯提示列後繼續監看
@@ -118,6 +121,7 @@ struct Waiter<'a> {
     /// 監看焦點時的會話 id。
     watch: Option<Uuid>,
     reviews: &'a BackgroundReviews,
+    agent: &'a Arc<Mutex<Agent>>,
     enabled: bool,
     away: bool,
     editor: Editor,
@@ -181,6 +185,10 @@ impl Waiter<'_> {
             };
             if self.focus_returned(&events) {
                 return Read::Wake;
+            }
+            if let Some(summary) = super::compact_summary::requested(&bytes, self.agent) {
+                bottom_bar::note(&summary);
+                continue;
             }
             // 第一個輸入不是快捷鍵就結束監看（只有焦點事件時 `bytes` 是空的）。
             if let Some(shown) = self.usage.take_if(|_| !bytes.is_empty()) {

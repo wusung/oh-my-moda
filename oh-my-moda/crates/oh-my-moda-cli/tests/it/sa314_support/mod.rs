@@ -93,18 +93,35 @@ fn results(request: &Value) -> Vec<ToolResult> {
 
 /// 每輪一個工具呼叫；`script` 回 `None` 時以純文字 `DONE` 結束。
 fn start_stub(script: impl Fn(usize, &[ToolResult]) -> Option<Call> + Send + 'static) -> (u16, Requests) {
+    let (port, requests, _) = start_judged_stub(script, |_| Some("allow")); // auto 模式的分類器：一律允許
+    (port, requests)
+}
+
+/// 同 [`start_stub`]；分類器請求以 `classify`（引數為提示全文）回覆，`None` 為 HTTP 500。另回傳收到的提示。
+fn start_judged_stub(
+    script: impl Fn(usize, &[ToolResult]) -> Option<Call> + Send + 'static,
+    classify: impl Fn(&str) -> Option<&'static str> + Send + 'static,
+) -> (u16, Requests, Arc<Mutex<Vec<String>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind stub");
     let port = listener.local_addr().unwrap().port();
     let requests = Requests::default();
     let log = Arc::clone(&requests);
+    let prompts = Arc::new(Mutex::new(Vec::new()));
+    let asked = Arc::clone(&prompts);
     std::thread::spawn(move || {
         for mut stream in listener.incoming().flatten() {
             let (status, reply) = match read_request(&stream) {
                 None => ("404 Not Found", json!({})),
-                // auto 模式的分類器：一律允許，不計入對話
+                // 分類器請求不計入對話
                 Some(request) if request.to_string().contains(CLASSIFIER) => {
-                    ("200 OK", json!({"id":"m","type":"message","role":"assistant","model":"moda","content":[{"type":"text","text":"allow"}],
-                        "stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}))
+                    let prompt = prompt_text(&request);
+                    let answer = classify(&prompt);
+                    asked.lock().unwrap().push(prompt);
+                    match answer {
+                        Some(text) => ("200 OK", json!({"id":"m","type":"message","role":"assistant","model":"moda","content":[{"type":"text","text":text}],
+                            "stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}})),
+                        None => ("500 Internal Server Error", json!({"type":"error","error":{"type":"api_error","message":"stub failure"}})),
+                    }
                 }
                 Some(request) => {
                     let done = results(&request);
@@ -122,7 +139,22 @@ fn start_stub(script: impl Fn(usize, &[ToolResult]) -> Option<Call> + Send + 'st
             let _ = write!(stream, "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}", reply.len());
         }
     });
-    (port, requests)
+    (port, requests, prompts)
+}
+
+/// 最後一則訊息的文字。
+fn prompt_text(request: &Value) -> String {
+    let content = request["messages"].as_array().and_then(|m| m.last()).map(|m| m["content"].clone()).unwrap_or_default();
+    let blocks = content.as_array().into_iter().flatten().filter_map(|b| b["text"].as_str());
+    content.as_str().map(String::from).unwrap_or_else(|| blocks.collect())
+}
+
+/// 指定分類器回覆的一次執行。
+pub struct Judged {
+    pub run: Run,
+    pub status: ExitStatus,
+    /// 分類器收到的提示，依序。
+    pub prompts: Vec<String>,
 }
 
 pub struct Run {
@@ -296,13 +328,26 @@ impl Env {
     pub fn print_with(&self, args: &[&str], script: impl Fn(usize, &[ToolResult]) -> Option<Call> + Send + 'static) -> Run {
         let (port, requests) = start_stub(script);
         let args: Vec<&str> = args.iter().copied().chain(["-p", "go"]).collect();
-        let mut child = self.start(&args, port);
+        let (run, status) = self.finish(&args, port, &requests);
+        assert!(status.success(), "{args:?}: {status:?}\n{}", run.stderr);
+        run
+    }
+
+    /// `ommd -p go`，依序呼叫 `calls`；分類器請求以 `classify` 回覆（`None` 為 HTTP 500）。不檢查結束碼。
+    pub fn print_judged(&self, calls: Vec<Call>, classify: impl Fn(&str) -> Option<&'static str> + Send + 'static) -> Judged {
+        let (port, requests, prompts) = start_judged_stub(move |turn, _| calls.get(turn).cloned(), classify);
+        let (run, status) = self.finish(&["-p", "go"], port, &requests);
+        let prompts = prompts.lock().unwrap().clone();
+        Judged { run, status, prompts }
+    }
+
+    fn finish(&self, args: &[&str], port: u16, requests: &Requests) -> (Run, ExitStatus) {
+        let mut child = self.start(args, port);
         let status = child.wait();
         let stderr = std::fs::read_to_string(self.at("log/stderr")).unwrap_or_default();
-        assert!(status.success(), "{args:?}: {status:?}\n{stderr}");
         let requests = requests.lock().unwrap().clone();
         let results = requests.last().map(results).unwrap_or_default();
-        Run { results, requests, stdout: child.stdout(), stderr }
+        (Run { results, requests, stdout: child.stdout(), stderr }, status)
     }
 
     pub fn print(&self, args: &[&str], calls: Vec<Call>) -> Run {
