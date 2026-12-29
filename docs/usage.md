@@ -3835,6 +3835,33 @@ ommd 讀取 AGENTS.md 而非 CLAUDE.md 作為專案指令依據，依使用者�
 - 某層存在但讀不到（例如該路徑是目錄、無權限）時，stderr 印 `ommd: warning: cannot read AGENTS.md layer '<層>' at <路徑>: <錯誤>`，其餘層照常載入；警告不含檔案內容。
 - 不再讀取 CLAUDE.md／CLAUDE.local.md。
 
+#### 用 `@路徑` 匯入其他檔案（v0.12.0 起，尚未出版；SA-349）
+
+指示檔中的 `@路徑` 會把該檔案的內容一併送給模型，寫法與 Claude Code 相同：
+
+```markdown
+提交前先讀 @docs/git-instructions.md。
+- 個人偏好：@~/.claude/my-preferences.md
+```
+
+- **寫法**：`@` 要在行首或空白之後。相對路徑以寫著它的檔案所在目錄為準，也可以用 `~/` 與絕對路徑；路徑中的空白寫成 `\ `。程式碼、HTML 註解與連結網址中的 `@` 不算，要避免匯入可寫成 `` `@名稱` ``。
+- **內容**：指示檔原文不變，被匯入的檔案緊接在後，以 `<!-- project import: <路徑> -->` 之類的標記包覆。Markdown 檔開頭的 frontmatter 會移除。
+- **層數與重複**：被匯入的檔案可以再匯入，最多四層。同一個檔案只載入一次。
+- **類型**：文字檔都可以，單檔上限 4 MiB。圖片、PDF、`.svg`、`.docx`、`.ipynb` 與二進位檔不載入。
+- **權限**：`Read` 的 deny 規則擋下的檔案不載入。
+- **專案外的檔案**：使用者層（`~/.claude/AGENTS.md`）可以匯入任何位置。專案層與 local 層只能匯入專案內的檔案，其他位置要在 `~/.ommd/settings.json` 或 managed settings 核准；寫在專案的設定檔無效，網路路徑（`/net/`、`/Network/`）一律不載入。
+
+  ```json
+  {"trustedExternalRules": ["/opt/team-rules/", "/home/me/notes/style.md"]}
+  ```
+
+  元素是絕對路徑；以 `/` 結尾代表該目錄下的所有檔案。
+- **訊息**：專案外未核准、沒有讀取權限或超過大小時，stderr 各印一行警告，不含檔案內容。檔案不存在時只寫入 debug log（`--debug=imports`），因為 `@名稱` 也可能只是提及某人。
+- **停用**：`--safe-mode` 不載入。`--bare` 只載入 `--add-dir` 目錄的指示檔，其匯入以該目錄為範圍。
+- **查看用量**：`/context all` 逐一列出載入的指示檔與匯入的檔案。
+- **注意**：既有指示檔中符合寫法的 `@路徑` 會開始帶入內容，token 用量因此增加。
+- **尚未支援**：`/code-review` 的審查代理與子目錄的 `AGENTS.md` 不展開匯入。
+
 （對應 SA-008）
 
 ### Vim mode 編輯引擎（SA-097）

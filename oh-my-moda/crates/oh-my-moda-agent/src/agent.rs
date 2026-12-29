@@ -228,7 +228,7 @@ impl Agent {
         if bare {
             // 裸模式不載入自動探索的 CLAUDE.md／AGENTS.md（專案／使用者層），
             // 只保留 --add-dir 明確指定的指令檔（REQ-015）。
-            system_prompt_parts::write_claude_md(&self.claude_md, claude_md_load::load_session_block(true));
+            system_prompt_parts::write_claude_md(&self.claude_md, claude_md_load::load_session_block(true, &self.settings));
             // FR-021-07：裸模式內建工具上限為 Bash、Edit、Read；--tools 只能再縮小。
             self.tools.retain(|name, _| matches!(name.as_str(), "bash" | "read" | "edit"));
             // FR-021-01：兩個變數皆設為 1，讓子程序與 hook 環境可觀察（AC-021-08／09）。
@@ -718,7 +718,9 @@ impl Agent {
     /// one-line stderr warning (never containing file content) and loading
     /// continues. Injection happens in `run()` as part of the system prompt.
     fn load_claude_md(&self) {
-        system_prompt_parts::write_claude_md(&self.claude_md, claude_md_load::load_session_block(self.bare));
+        // 建構時還沒呼叫 `with_bare`，以設定判斷；否則 `--bare` 會為不載入的檔案印匯入警告。
+        let bare = self.bare || self.settings.bare;
+        system_prompt_parts::write_claude_md(&self.claude_md, claude_md_load::load_session_block(bare, &self.settings));
     }
 
     /// 切換本會話的輸出風格，下一次請求起生效。只改風格，不動其他設定（D-159）。

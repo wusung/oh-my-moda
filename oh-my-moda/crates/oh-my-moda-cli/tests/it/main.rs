@@ -372,6 +372,7 @@ mod sa348_run_hooks;
 mod sa348_subagent;
 mod sa348_trust;
 mod sa348_validate_hooks;
+mod sa349_imports;
 mod sa351_mcp_instructions;
 mod sa351_support;
 mod sa353_sandbox_git;
