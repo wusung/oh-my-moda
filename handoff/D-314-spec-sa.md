@@ -99,3 +99,9 @@ results.md 的 P1～P3 仍沒有送出目標工具，P4、P8 是逾時，都不�
 2. MCP 改為實測結果：`readOnlyHint: true` 的工具依一般權限規則（`allow` 執行、其餘詢問）；其他 MCP 工具在 plan mode 一律擋下，`allow` 也不能略過。沒有宣告 `readOnlyHint` 的視為非唯讀（未實測，採較嚴格的一邊）。
 3. 補工具結果文字：`Cannot write to <路徑> while in plan mode.`、`Cannot call <工具> while in plan mode.`。
 4. 只 commit REQ-203，訊息含 `D-314`，完成後通知 lead 與 pm。不用再重測。
+
+### lead 核對：4e1025b48（REQ-203，2026-12-29）
+
+**通過，不需重測。** FR-203-01 與 AC-203-01 a～h 和實測 README 一致，未實測的項目（互動核准、子代理、未宣告 `readOnlyHint`）都有標明。
+
+下次修訂 REQ-203 時順帶更正，不單獨提交：變更紀錄寫「`allow`＋`deny` 時工具直接移除」，實測中那是 `Write`；Bash 的 `allow Bash`＋`deny Bash(touch:*)` 是執行時被拒絕（FR 內文正確）。

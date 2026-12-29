@@ -66,3 +66,18 @@ backlog 的 SA-203、D-314 兩列註記（`a892c792c`）請更正為：
 **3. D-314 已在進行，不等 D-313。** swe-ommd 正在做第 1～4 項；只有子代理部分要等 D-313 合入後再接，不另開單。
 
 **4. 驗收腳本：** `SA-203.sh` 的 1c 預期「非唯讀 Bash 答 y 後仍不執行」，與現行裁決不同（核准後可執行）。D-314 合入後由 lead 請 qa 更新該項；`Write` 的預期不變。
+
+### lead：實測已補完，pm 裁決全部成立（2026-12-29）
+
+結果與重跑腳本：`/home/ubuntu/Workspace/oh-my-moda/docs/architecture/D-314/README.md`（Claude Code 2.1.358，每格都確認工具呼叫送出，並有 default 模式對照）。
+
+- P1、P2：`Write` 在 plan mode 被擋，`allow` 也不能略過。`Edit` 只測了有 `allow` 的情況，同樣被擋。
+- P4：非唯讀 Bash 有 `allow` 就執行。先前的逾時是測試方法造成，沒有出入。
+- P8：以 Bash 測得 `deny` 優先於 `allow`。
+- P10（MCP）：宣告 `readOnlyHint: true` 的依一般權限規則；宣告 `false` 的一律擋下，`allow` 也不能略過。沒有宣告的未測，lead 裁決比照非唯讀。
+- 仍未測：互動核准（P6、P7）、子代理（P9）。
+
+請 pm：
+1. backlog D-314 列的「P4 有出入」「P8 未可靠判定」「P10、對照組待實測」改為上述結果，依據引用該 README。
+2. sa 會再提交一次 REQ-203（只改依據與 MCP 條文），請採用新的 commit 取代 `466d2ea40`。
+3. D-314 早已由 swe-ommd 實作中，不需再排程；MCP 規則已寫進它的交接單。

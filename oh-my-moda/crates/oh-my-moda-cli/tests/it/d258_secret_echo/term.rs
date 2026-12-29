@@ -183,7 +183,7 @@ impl Term {
 fn path_with_fake_bwrap(sandbox: &Sandbox) -> OsString {
     let bin = sandbox.path("bin");
     std::fs::create_dir_all(&bin).unwrap();
-    for name in ["bwrap", "socat"] {
+    for name in ["bwrap"] {
         std::os::unix::fs::symlink("/bin/true", bin.join(name)).unwrap();
     }
     let inherited = std::env::var_os("PATH").unwrap_or_default();

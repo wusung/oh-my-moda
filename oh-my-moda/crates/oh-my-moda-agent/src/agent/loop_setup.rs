@@ -12,6 +12,7 @@ impl Agent {
         let claude_md = self.claude_md.clone();
         let system_prompt = parts.render(read_claude_md(&claude_md).as_deref());
         let model = self.model_shared_with_subagents();
+        self.sync_parent_plan_mode(); // D-313：subagent 沿用父會話當下的權限模式
         let mut loop_ = AgenticLoop::with_system_prompt(model, tools, self.settings.clone(), system_prompt);
         // 保留分段，壓縮後重新載入指示檔時只換中間那段（REQ-310 裁決 12）。
         loop_.system_prompt_source = Some(SystemPromptSource { parts, claude_md, bare: self.bare });

@@ -49,7 +49,7 @@ pub(super) fn collect(roots: &SkillRoots, warnings: &mut Vec<String>) -> Vec<Ski
 }
 
 /// 起始目錄往上到 repo 根（含 `.git` 者），近的在前；不在 repo 內時只有起始目錄。
-fn project_dirs(cwd: &Path) -> Vec<PathBuf> {
+pub(crate) fn project_dirs(cwd: &Path) -> Vec<PathBuf> {
     let up: Vec<PathBuf> = cwd.ancestors().map(Path::to_path_buf).collect();
     let end = up.iter().position(|d| d.join(".git").exists()).unwrap_or(0);
     up.into_iter().take(end + 1).collect()

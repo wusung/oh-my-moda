@@ -58,3 +58,5 @@ e1ae35de4 D-313: 測試 (g) 子代理無計畫模式工具、(h) 子代理斜線
 ```
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #955 4884f44ed71d3813478ae458ce728b8bd89c4af7（pr_merge.py）

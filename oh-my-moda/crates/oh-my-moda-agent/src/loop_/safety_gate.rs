@@ -44,8 +44,8 @@ pub(super) fn bash_pre_deny_checks(
             )));
         }
     }
-    // REQ-073：沙箱不可用而須拒絕，或命令文字含未允許的網域。檔案存取由作業系統限制。
-    if let Some(reason) = bash_deny_reason(cmd, &settings.sandbox) {
+    // REQ-073：沙箱不可用而須拒絕。網路與檔案存取由沙箱（作業系統與 proxy）限制。
+    if let Some(reason) = bash_deny_reason(&settings.sandbox) {
         return Some(ToolPermission::Deny(format!("permission denied by settings: {reason}")));
     }
     // REQ-248 / SA-254：系統破壞指令預設拒絕（hard boundary，FR-248-03）。

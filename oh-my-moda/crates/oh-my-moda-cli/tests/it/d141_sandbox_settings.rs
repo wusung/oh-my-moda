@@ -137,7 +137,7 @@ impl Env {
             }
         }
         if os_tools {
-            for tool in ["bwrap", "socat"] {
+            for tool in ["bwrap"] {
                 let p = root.join("bin").join(tool);
                 std::fs::write(&p, "#!/bin/sh\nfor a; do last=$a; done\n[ \"$last\" = true ]\n").unwrap();
                 std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -377,7 +377,7 @@ fn status_shows_all_four_keys_in_both_spellings() {
         "allowUnsandboxedCommands: true",
         "excludedCommands: docker",
         "certificateMasking.paths: /fake/cert",
-        "網路尚未隔離，只檢查命令文字",
+        "網路只能經 ommd 的 proxy 連線",
     ] {
         assert!(camel.contains(want), "缺少 {want}：{camel}");
     }

@@ -517,6 +517,8 @@ impl Agent {
         let settings = self.settings.as_ref().clone();
         let model = self.model.clone();
         let mut exec_agent = Agent::new(model, Arc::new(settings));
+        exec_agent.plan_mode = self.plan_mode.clone(); // D-313：與父會話共用權限模式
+        exec_agent.strip_plan_mode_tools(); // D-313：subagent 不得改變父會話的模式
         exec_agent.subagent_manager = self.subagent_manager.clone(); // D-084：認得自訂類型
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
         exec_agent.is_subagent = true; exec_agent.session_rules = self.session_rules.clone(); // 子代理共用規則（SA-355 c-2a）
@@ -753,4 +755,4 @@ mod session_prompt;
 pub(crate) mod system_prompt_parts;
 use system_prompt_parts::SystemPromptParts;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

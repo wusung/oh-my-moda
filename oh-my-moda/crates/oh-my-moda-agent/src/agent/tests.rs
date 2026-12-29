@@ -8,16 +8,16 @@ use tempfile::TempDir;
 /// Isolate HOME so a developer's real ~/.claude/AGENTS.md never leaks into
 /// these tests (REQ-008 injection happens at Agent::new time). The `TempDir` is
 /// held by the caller until the test function ends, then auto-`remove_dir_all`s.
-pub(super) static HOME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub(crate) static HOME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-pub(super) fn isolated_home() -> TempDir {
+pub(crate) fn isolated_home() -> TempDir {
     tempfile::Builder::new()
         .prefix("ommd-agent-test-home-")
         .tempdir()
         .expect("create isolated home")
 }
 
-pub(super) fn set_home(dir: &std::path::Path) {
+pub(crate) fn set_home(dir: &std::path::Path) {
     // SAFETY: tests hold HOME_LOCK; the value is identical across calls.
     unsafe { std::env::set_var("HOME", dir) };
 }
