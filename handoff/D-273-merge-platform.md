@@ -22,3 +22,5 @@
 測試（GitHub Actions）：cli `d273_` 8、`d268_` 16、`sa013_` 9、`d145_` 68、`d114_` 63、`sa073_` 2、`d060_` 5、`sa217_` 10，全部通過。`setup/config_file/tests.rs` 的 2 項單元測試由本 PR 的 CI 執行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #991 03d4e8d6305003767b10da5f36089ead59a47383（pr_merge.py）

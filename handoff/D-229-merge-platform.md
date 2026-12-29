@@ -21,3 +21,5 @@
 測試（GitHub Actions）：cli `d229_` 4、`remote_control` 27、`sa047_` 10、`sa093_` 25、`d114_remote` 2；agent 單元測試 `sandbox` 201，全部通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #989 def5d868c4cc933fd1f5ebd5db4730f4465778e9（pr_merge.py）
