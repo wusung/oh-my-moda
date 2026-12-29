@@ -106,7 +106,7 @@ fn serve(stream: TcpStream, seen: &Mutex<Seen>, row: &Row) -> Option<()> {
         _ => ("404 Not Found", json!({})),
     };
     let (reply, stream) = (reply.to_string(), reader.get_mut());
-    write!(stream, "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}", reply.len()).ok()
+    write!(stream, "HTTP/1.1 {status}\r\ncontent-type: application/json\r\nx-should-retry: false\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}", reply.len()).ok()
 }
 
 fn reply(request: Value, seen: &Mutex<Seen>, row: &Row) -> (&'static str, Value) {
@@ -171,7 +171,7 @@ fn command(root: &Path, port: u16, row: &Row) -> Command {
         .env("OMMD_MODEL", "stub")
         .env("OMMD_TRUST_WORKSPACE", "1")
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
-        .env("CLAUDE_CODE_MAX_RETRIES", "0")
+        .env("CLAUDE_CODE_MAX_RETRIES", "1")
         .env("TERM", "dumb") // 文字詢問
         .env("NO_COLOR", "1")
         .args(&row.args);
