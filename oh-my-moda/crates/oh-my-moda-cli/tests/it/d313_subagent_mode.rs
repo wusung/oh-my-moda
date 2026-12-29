@@ -79,6 +79,10 @@ fn d313_subagent_refused_in_plan_switched_mid_session() {
         vec![agent_call(), tool("write", json!({"path": target.to_str().unwrap(), "content": "x"})), say("sub-done"), say(DONE)],
     );
     tui.send("go\r");
+    std::thread::sleep(std::time::Duration::from_secs(25)); // 診斷用
+    let raw = tui.raw();
+    let tail: String = raw.chars().rev().take(1500).collect::<Vec<_>>().into_iter().rev().collect();
+    assert_eq!(format!("{tail:?}"), "", "DIAG");
     tui.wait_for(DONE);
     assert!(!target.exists(), "plan 模式下子代理不應寫入");
     // 第 3 個請求＝子代理送回 Write 的結果（第 1 個主會話、第 2 個子代理）。
