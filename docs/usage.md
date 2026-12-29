@@ -567,19 +567,31 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
   - 清單檔存在但讀不到（沒有權限、連結目標不存在、是目錄）時是錯誤。
   - 外掛根目錄的 `bin/`（含子目錄）只要有任何檔案（符號連結也算），stderr 會印 `warning: <外掛名稱>: bin/ directory contains files (<bin 路徑>); claude.ai rejects plugins with bin/ contents`；外掛名稱取 `.claude-plugin/plugin.json` 的 `name`，沒有就用目錄名稱。只檢查是否存在，不讀、不執行 bin/ 內的檔案。沒有 `bin/` 或 `bin/` 是空的不警告。
   - `--strict`：有任何 warning 就以結束代碼 1 退出（未加時 warning 不影響結束代碼，仍為 0）。例：`ommd plugin validate ./my-plugin --strict`（對應 SA-142 / REQ-133）。
-  - hook（v0.12.0 起，SA-348 / REQ-311 FR-311-26）：目前只檢查，ommd 還不會執行外掛附的 hook；驗證通過不代表 hook 會生效，不要靠外掛的 hook 把關。檢查 `hooks/hooks.json` 與清單的 `hooks`。只有 hook、沒有技能也沒有清單的外掛會通過；有 `hooks/hooks.json` 時，不會因為沒有技能而報錯。
+  - hook（v0.12.0 起，SA-348 / REQ-311 FR-311-26）：ommd 會執行外掛附的 hook（SA-348 批次 1b）；驗證只檢查格式與類型，不檢查 hook 的內容是否正確。檢查 `hooks/hooks.json` 與清單的 `hooks`。只有 hook、沒有技能也沒有清單的外掛會通過；有 `hooks/hooks.json` 時，不會因為沒有技能而報錯。
     - 錯誤（結束碼 1）：JSON 語法錯誤（附行與欄）；最外層不是物件、沒有 `hooks` 鍵、`hooks` 不是物件；清單的行內物件寫成 `{"hooks": {...}}`（事件表不包這一層）；不明事件名稱（只有大小寫不同時附正確名稱）；事件的值不是陣列、項目不是物件或沒有 `hooks` 陣列、hook 不是物件；`type` 不是字串或不明；`command` 類型沒有非空白的 `command`；`http` 類型沒有合法的 `url`；`onFailure` 不是 `continue` 或 `block`；`command` 的 `args` 不是字串陣列（含 `null`）；清單路徑不以 `./` 開頭、不存在、不是一般檔案，或解析符號連結後在外掛目錄外。`hooks/hooks.json` 本身指向外部的符號連結時照常檢查內容。
     - 警告（結束碼不變，`--strict` 時為 1）：Claude Code 有、ommd 不支援的事件或 `type`（這些 hook 不會執行）；`timeout` 不合法（改用預設值）；沒有 `args` 的 `command` 中，`${CLAUDE_PLUGIN_ROOT}` 沒有加引號（路徑含空白時會被切開）。
     - 訊息只列檔案、事件名稱、第幾項與原因，不印出 `command`、`url`、`args`、`headers` 的內容。
     - 直接指定 `plugin.json` 檔案時只檢查行內事件表與路徑是否以 `./` 開頭，不開啟其他檔案。
-- 外掛 hook 的載入（SA-348 批次 1a，REQ-311）：`--plugin-dir`、`--plugin-url` 與已安裝並啟用的外掛，會解析 `hooks/hooks.json` 與清單的 `hooks`，但**不執行**，外掛的 hook 目前不會生效。
+- 外掛 hook 會執行（v0.12.0 起，SA-348，REQ-311）：`--plugin-dir`、`--plugin-url` 與已安裝並啟用的外掛，載入 `hooks/hooks.json` 與清單的 `hooks`，`PreToolUse`、`Stop`、`Interrupt` 的 hook 在主會話、子代理與背景工作中執行。**升級後，已安裝外掛的 hook 會開始執行**；見下方「執行」。
+  - `.zip` 解壓縮後保留執行權限，去除 setuid、setgid，擁有者可讀寫。
+  - 尚未支援的 `if` 欄位會被忽略（載入時警告，hook 照常執行）：帶 `if` 條件的 hook 會對所有符合 matcher 的呼叫執行，條件不生效。請勿依賴 `if` 限縮 hook 的範圍。
   - 合併順序：先 `hooks/hooks.json`，後清單中第一個有 `hooks` 鍵的清單。同一檔只讀一次；同事件、同 matcher、內容完全相同的 hook 只留第一個。
   - 整個外掛不載入：`PreToolUse`／`PermissionRequest` 的格式或類型錯誤、這兩個事件寫在 `hooks` 鍵之外、清單的 `hooks` 型別錯誤、清單路徑沒有 `./` 開頭。`--plugin-dir`、`--plugin-url` 結束碼 1；`plugin install` 失敗且不寫入登錄檔；已安裝的外掛印警告後略過，會話繼續。
   - 只略過該筆並警告：JSON 語法錯誤的檔、路徑不存在或在外掛目錄外、不明事件、其他事件的格式或類型錯誤、`args` 不合法（不會改為只執行 `command`）。
-  - 警告印到 stderr，含外掛名稱、檔案、原因與「它的 hook 沒有執行」，不含 `command`、`url`、`args`、`headers` 的內容。外掛附有 hook 時另有一則警告說明 ommd 不執行外掛 hook。
+  - 警告印到 stderr，含外掛名稱、檔案、原因與「它的 hook 沒有執行」，不含 `command`、`url`、`args`、`headers` 的內容。不支援的事件略過並警告。已知但 ommd 尚未支援的類型（`prompt`、`agent`、`mcp_tool`）略過並警告，**但 PreToolUse 且 `onFailure` 為 `block` 的會保留，執行時擋下符合的工具呼叫**（不可因此放行）。不明類型：`PreToolUse`／`PermissionRequest` 整個外掛不載入，其他事件略過該筆。尚未支援的 `if`、`async` 欄位警告後照常執行。
   - 技能同名：只略過衝突的那一個技能（已載入者優先），其他技能與 hook 照常載入，每個被略過的技能警告一次。
-  - `.zip` 解壓縮後保留執行權限，去除 setuid、setgid，擁有者可讀寫。
-  - 尚未支援的事件、類型與 `if`、`async` 欄位目前照常載入、不執行；逐項警告將於後續批次補上。
+- 執行：
+  - 來源順序：設定檔的 hook 在前，外掛依載入順序在後。同名外掛只執行先載入者的 hook（命令列指定的外掛先於已安裝的外掛）。
+  - 設定檔與外掛、外掛與外掛之間的相同 hook 都會執行；同一外掛內跨 matcher 的相同 hook 只執行一次。
+  - `PreToolUse` 的 exit 2 擋下工具呼叫，理由為 `PreToolUse:<工具> hook error: [<命令>]: <stderr>`，空一行後 `This hook comes from the <外掛名稱> plugin.`。`ask` 的詢問畫面標示 `[plugin:<名稱>]`。
+  - 變數（以環境變數提供）：`CLAUDE_PLUGIN_ROOT`（外掛目錄）、`CLAUDE_PLUGIN_DATA`（資料目錄）、`CLAUDE_PROJECT_DIR`（專案目錄）。以 `args` 執行時，`${CLAUDE_PLUGIN_ROOT}`、`${CLAUDE_PLUGIN_DATA}`、`${CLAUDE_PROJECT_DIR}` 在參數中代換；shell 寫法的路徑不代換進命令字串，請用引號包住變數：`"$CLAUDE_PLUGIN_ROOT/check.sh"`。
+  - 資料目錄 `~/.ommd/plugins/data/<id>/`：第一次執行該外掛的 command hook 時建立（權限 0700）；沒有外掛 hook 時不建立。`<id>` 為已安裝外掛的登記名稱，命令列指定的外掛為 `<名稱>-inline`；英數、`_`、`-` 以外的字元換成 `-`。`plugin uninstall` 刪除該目錄（符號連結只移除連結）；`plugin update` 保留。
+  - 外掛目錄不存在、命令含 `${user_config.…}`（ommd 尚不支援外掛設定值）時，hook 不執行，依 `onFailure` 處理。
+  - 失敗（非 0／2 的結束碼、無法啟動、逾時）預設不阻擋；hook 設 `"onFailure": "block"` 時阻擋。`Stop` 與 `Interrupt` 忽略 `onFailure`。
+  - `-p` 不顯示非阻擋的 hook 失敗（也不送進模型）；互動模式會顯示。需要確保擋下時，請設 `"onFailure": "block"`。
+  - 不執行外掛 hook 的情況：`disableAllHooks`、`allowManagedHooksOnly`、`--bare`、`--safe-mode`（包括 `--plugin-dir` 指定的外掛）。ommd 尚未支援 managed 設定強制啟用外掛。
+  - 停用方式：`ommd plugin disable <名稱>` 或解除安裝；進行中的會話不受影響，新會話生效。
+- 告知：`plugin install`、`update` 列出 hook 的事件與數量，並說明會以使用者權限執行；`install --json` 增加 `hooks` 欄位（事件 → 數量）。升級後第一次啟動，已啟用、含 hook 的外掛在 stderr 顯示一次告知，之後登錄檔記錄為已告知。`ommd hooks` 列出已啟用外掛的 hook；`plugin details` 列出事件、matcher、命令（http hook 只列網址）。
 - `ommd plugin uninstall <name>`：移除外掛註冊，並同步刪除 `~/.claude/skills/<plugin>/` 技能目錄。
 - `ommd plugin install <plugin>[@marketplace] --json`（SA-121 / REQ-121）：以 JSON 輸出單一物件，含 `commandPrinted`、`commandFailed` 兩個布林欄位。無 install 命令時兩欄皆 false；安裝命令向 stderr 寫入至少一個位元組即設 commandPrinted=true（不緩存內容）；非零退出、訊號終止、逾時 kill 設 commandFailed=true；commandFailed=true 時仍輸出合法 JSON，整體 exit code 與既有錯誤處理一致，失敗僅以 JSON 欄位回報。
 - `ommd plugin install <名稱>` 在 marketplace 找不到外掛時會報錯並以結束碼 1 結束，不會登記為已安裝。v0.10.0 以前（含）會誤登記，可用 `ommd plugin uninstall <名稱>` 移除（D-093）。
@@ -1133,8 +1145,7 @@ ommd --agents ./agents.json -p "用 doc-reader 代理摘要 docs/ 的內容"   #
 - `--agents` 的定義只存在於本次會話，不寫檔；同名時 `--agents` 優先覆蓋內建代理。
 - 驗證錯誤時 exit 1，stderr 第一行 `Error: Invalid --agents configuration:`，之後每個問題一行 `<名>.<欄位>: Invalid input: expected <型別>, received <型別>`；超過 20 行時印前 20 行並加 `…and N more`。JSON 解析失敗時第二行以 `invalid JSON:` 開頭。
 - `-p` 的 stream-json `system/init` 會以 `agents` 欄位列出所有已登記代理名稱（內建＋自訂）。
-- 舊 ommd 格式（物件陣列，或含 `name` 的單一物件）已棄用：使用時 stderr 印一次 deprecation，exit 0，不登記代理；下一個 minor 版本移除（改為 exit 1）。
-
+- 舊 ommd 格式（物件陣列，或含 `name` 的單一物件）已棄用：使用時 stderr 印一次 deprecation，exit 0，代理照常登記；下一個 minor 版本移除（改為 exit 1）。
 - 內建類型：`general-purpose`、`default`、`explorer`、`plan`、`code-review`、`claude-code-guide`。另外，用 `--agents` 載入的自訂類型也會出現在清單中，並且可以建立。
 - 未指定 `subagent_type` 時，預設使用 `general-purpose`（對齊 Claude Code）。
 - 已移除：`fork`、`claude`、`explore`、`statusline-setup`。這些類型原本列在清單上，選了卻會失敗。
@@ -2601,6 +2612,17 @@ ommd install 2.1.352  # 安裝指定版本號
 
 （對應 SA-102 / REQ-102）
 
+### /compact [指示] 以模型摘要壓縮對話（對應 SA-347 / REQ-310 批次 1，v0.12.0 起）
+
+- 互動模式與 `-p` 都可用：`/compact` 或 `/compact <指示>`。指示會附在摘要請求最後（`Additional Instructions:`）。
+- 摘要請求使用目前會話的模型、相同的 system prompt、工具清單與完整對話，只要求回覆純文字 `<summary>`；回覆中的工具呼叫不會執行。
+- 成功後：會話紀錄追加 `compact_boundary` 與 `compact_summary` 兩行（原訊息不刪除）；之後的請求改送摘要與之後的訊息。`-c`、`--resume`、`--fork-session` 會使用最後一次的摘要。
+- 失敗（請求錯誤、空回覆、只有工具呼叫、超過長度且無法再縮減）時對話與會話紀錄不變。`-p` 的錯誤印在 stdout，結束碼仍為 0。
+- 沒有對話時顯示 `Error: No messages to compact`，不送請求。
+- `-p` 輸出：text 成功時為一個空行；`json` 的 `result` 為空字串；`stream-json` 依序輸出 `status: "compacting"`、`compact_result`、`compact_boundary`、摘要訊息與 `result`。
+- 互動模式中按 Esc 或 Ctrl+C 可中止摘要請求；對話與會話紀錄不變，原輸入可繼續使用。
+- 本批次尚未包含：自動壓縮、門檻與 `DISABLE_COMPACT` 等開關、壓縮中輸入的排隊與完整的壓縮畫面（Ctrl+O 看摘要）、`PreCompact`／`SessionStart` hook、技能與待辦的附回。
+
 ### /autocompact 自動壓縮視窗（對應 SA-107 / REQ-107）
 
 `/autocompact` 在建立訊息前將超過閾值的較舊對話壓縮為單一摘要條目並保留最近區段，避免長會話撞上 context window 上限。
@@ -2813,13 +2835,15 @@ warning: /work/.claude/settings.json: hooks.pretooluse: unknown hook event (poss
 - 涵蓋使用者、專案、local、`--settings` 與 managed 設定檔。`--safe-mode` 或 `--setting-sources` 排除的設定檔，以及被 `disableAllHooks`、`allowManagedHooksOnly` 停用的 hook，都不警告。
 - 同檔的其他 hook 與 `permissions` 照常生效。
 
-**外掛附的 hook 一律不執行**，包含 `PreToolUse`。載入這類外掛時會警告一次，外掛的技能仍可使用：
+**外掛附的 hook：** v0.12.0 起會執行，支援的事件與上表相同（SA-348）；載入條件、執行方式與警告見「plugin 指令族（SA-083）」一節的「外掛 hook 會執行」。
+
+v0.11.x 不執行外掛附的 hook（包含 `PreToolUse`），載入這類外掛時會警告一次：
 
 ```
 Warning: plugin "my-plugin": ommd does not run plugin hooks; its hooks will not run (2 hook(s)).
 ```
 
-需要其中 `PreToolUse`、`Stop`、`Interrupt` 的 hook 時，請把內容複製到設定檔，並將 `${CLAUDE_PLUGIN_ROOT}` 改成實際路徑。
+**升級到 v0.12.0 時請檢查設定檔：** 若曾依舊版說明把外掛的 hook 複製到設定檔，請刪除複製的那一份。設定檔與外掛的相同 hook 都會執行，保留會執行兩次。
 
 > v0.10.0 以前（含）沒有這些警告，不支援的事件與外掛的 hook 會無聲略過。
 
@@ -4895,6 +4919,37 @@ ommd --add-dir ../shared-lib --print "/permissions"       # 列出目前的額�
 
 （對應 SA-015）
 
+### --agent：選擇主會話代理（SA-035 / REQ-035）
+
+`--agent <名稱>` 選擇主會話代理，優先於設定鍵 `agent`。代理定義須先透過 `--agents` 登記（CC record 格式 `{<名>: {...}}`）。代理名不存在時 exit 1，stderr 印 `--agent '<名稱>' not found. Available agents: …`，不送任何模型請求。
+
+```bash
+# 行內 JSON 定義代理，再選用
+ommd -p "review this" --agents '{"reviewer":{"prompt":"You are a code reviewer.","tools":["Read","Grep"]}}' --agent reviewer
+
+# 專案設定的 agent 預設值（--agent 覆蓋）
+ommd -p "review this" --agents '{"reviewer":{"prompt":"..."}}'
+```
+
+代理套用到主會話後（`-p` 與互動模式共用，NFR-035-04）：
+
+- **系統提示**：代理 `prompt` 非空且代理非內建（`is_builtin`）時，取代整段預設系統提示（與 `--system-prompt` 相同範圍）；空 prompt 不變；未選代理時不加任何 `You are running as agent type` 區塊（AC-035-20）。
+- **工具**：`tools` 非空時只保留清單內工具（用 `tool_filter::apply` 處理 canonical 名稱對照、`fs` 替換、未知工具警告）；`disallowedTools` 從預設工具移除。兩者皆給時先套 `tools` 再移除 `disallowedTools`。
+- **模型**：代理 `model` 提供模型（`--model` 未給時）。`model` 為 `inherit` 時沿用主會話模型；先解析 ommd 別名（opus/sonnet/haiku）；對不到模型時 exit 1 並列出可用模型（只在代理被用且未給 `--model` 時檢查）。
+- **initialPrompt**：代理的 `initialPrompt` 前置於使用者 prompt（`<initialPrompt>\n\n<prompt>`）；--resume 接回既有會話時不再送。
+
+內建代理（`default`、`plan`、`explorer`、`code-review`、`general-purpose`、`claude-code-guide`）作為主會話時只限制工具，不改系統提示與模型（FR-035-06）。以 `--agents` 覆寫同名內建代理時標記為非內建，照常取代系統提示。
+
+設定鍵 `agent`（`settings.json` 的 `{"agent": "<名稱>"}`）為專案預設主會話代理；`--agent` 優先於設定。managed / user / project / local 四層依正常覆蓋順序解析。
+
+--resume 續接時（OQ-6）：
+- 原代理仍可用：自動沿用該代理的提示、工具與模型，不必再給 `--agent`，無警告。
+- 原代理不在了：exit 0，stderr 印一行 `This session was running agent '<name>', which is no longer available …`，工具改回預設；模型與系統提示沿用該會話原本的值。
+- 行內 `--agents` 無效（JSON 壞掉或欄位錯）：視為沒給，exit 0。
+- `--agents` 指向的檔案無效：exit 1，不送請求。
+
+（對應 SA-035 / REQ-035 FR-035-05/06/07/09、AC-035-02/10~16/20、OQ-2/3/6）
+
 ## Bash 背景執行（run_in_background，v0.12.0 起，第 1 段）
 
 Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{task_id, output_file}`，不等候命令結束；模型可讀取輸出檔查看進度。輸出（stdout 與 stderr）依到達順序寫入輸出檔。
@@ -4934,3 +4989,12 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 - 子代理結束（完成／失敗／中斷）：停止該子代理啟動的背景任務；主對話啟動的不受影響。
 - `-p` 印出結果後：等待主對話啟動的背景任務結束或到期，再離開；等待中 Ctrl-C 立即停止全部。
 - ommd 結束（含 Ctrl-C、SIGTERM、SIGHUP）：兜底對各行程群組送 SIGTERM，最多等 2 秒，還在的送 SIGKILL。
+
+## 主會話代理：`--agent` 與設定 `agent`（SA-035，v0.12.0 起）
+
+自 v0.12.0 起可用。
+
+- `--agent <名稱>`：以代理定義套用到主會話（`-p` 與互動模式）。代理的 `prompt` 會成為系統提示開頭，`tools` 限制可用工具，`model` 指定模型（`--model` 優先於代理 `model`）。
+- 設定鍵 `agent`：`--agent` 未給時採用；設定層順序為 user → project → local，`--settings`／`OMMD_SETTINGS_FILE` 為最高。`--safe-mode` 不套用設定的代理。
+- 工具條件同時套用到 MCP 工具：代理 `tools` 未列出的 MCP 工具不會出現在 init 與送往模型的請求中；`disallowedTools` 中的工具一律移除。
+- 代理未指定 `model` 且沒有預設模型時，仍會依代理設定執行；沒有任何模型時，送出訊息會提示設定 `OMMD_MODEL`。

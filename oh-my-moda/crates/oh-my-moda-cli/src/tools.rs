@@ -51,12 +51,20 @@ pub(crate) async fn register_mcp_tools(
 /// stream-json `system/init` 的 `tools`：與送往模型的工具相同（SA-017 L6）。
 /// 內建工具排序後接 MCP 工具；`Agent` 顯示為 `Task`（REQ-016 OQ-4，只在這裡對應，工具名稱不變）。
 pub(crate) fn init_tool_names(agent: &Agent) -> Vec<String> {
+    // SA-035 P2：主會話的 tools／disallowedTools 同時套用到內建與 MCP 工具。
     let mut builtin: Vec<String> = agent
         .tools
         .keys()
+        .filter(|n| agent.tool_allowed(n))
         .map(|n| if n == "Agent" { "Task".to_string() } else { n.clone() })
         .collect();
-    let mcp: Vec<String> = agent.mcp.iter().flat_map(|m| m.tools()).map(|t| t.name()).collect();
+    let mcp: Vec<String> = agent
+        .mcp
+        .iter()
+        .flat_map(|m| m.tools())
+        .map(|t| t.name())
+        .filter(|n| agent.tool_allowed(n))
+        .collect();
     let mut names: Vec<String> = builtin.into_iter().chain(mcp).collect();
     names.sort();
     names.dedup(); // MCP 會話的資源工具同時出現在兩處；送往模型的清單每個工具只一筆

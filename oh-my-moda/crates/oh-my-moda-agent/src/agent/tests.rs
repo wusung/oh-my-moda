@@ -8,16 +8,16 @@ use tempfile::TempDir;
 /// Isolate HOME so a developer's real ~/.claude/AGENTS.md never leaks into
 /// these tests (REQ-008 injection happens at Agent::new time). The `TempDir` is
 /// held by the caller until the test function ends, then auto-`remove_dir_all`s.
-static HOME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub(super) static HOME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-fn isolated_home() -> TempDir {
+pub(super) fn isolated_home() -> TempDir {
     tempfile::Builder::new()
         .prefix("ommd-agent-test-home-")
         .tempdir()
         .expect("create isolated home")
 }
 
-fn set_home(dir: &std::path::Path) {
+pub(super) fn set_home(dir: &std::path::Path) {
     // SAFETY: tests hold HOME_LOCK; the value is identical across calls.
     unsafe { std::env::set_var("HOME", dir) };
 }
@@ -75,7 +75,8 @@ async fn agent_run_sends_system_prompt_as_first_message() {
     let msgs = payload.as_array().expect("messages must be an array");
     assert_eq!(msgs[0]["role"], "system");
     let sys = msgs[0]["content"].as_str().unwrap();
-    assert!(sys.contains("You are running as agent type"));
+    // SA-035 FR-035-06／AC-035-20：主會話代理不加「You are running as agent type」前綴。
+    assert!(!sys.contains("You are running as agent type"));
     assert!(sys.contains("You only reply in uppercase"));
     assert_eq!(msgs[1]["role"], "user");
     assert_eq!(msgs[1]["content"], "Hello");

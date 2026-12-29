@@ -7,7 +7,7 @@
 use super::auto_recap::AutoRecap;
 use super::{goal_command, goal_loop};
 use crate::args::validate_session_name;
-use crate::session_helpers::{attach_history, persist_session_name, pick_session_interactive};
+use crate::session_helpers::{attach_history, persist_session_agent, persist_session_name, pick_session_interactive};
 use oh_my_moda_agent::cli_session_store::{SessionError, SessionStore};
 use oh_my_moda_agent::slash_commands::{SlashCommandHandler, CLEAR_SCREEN};
 use oh_my_moda_agent::tool::worktree_access::state;
@@ -125,6 +125,14 @@ impl Switch<'_> {
     fn create_next(&self, old_name: &str) -> Result<Uuid, SessionError> {
         let store = SessionStore::with_default_dir();
         let id = Uuid::new_v4();
+        // OQ-6：新會話（/clear 產生）沿用原會話的代理欄位，代理仍在使用中。
+        let (original_agent, original_agent_prompt, original_agent_model) =
+            self.current.id.and_then(|old| {
+                // 唯讀讀取：/clear 只是取得舊會話的代理欄位，不代表使用舊會話（不累計 runs）。
+                store.read_existing(&old).ok().flatten().map(|r| {
+                    (r.agent, r.agent_prompt, r.agent_model)
+                })
+            }).unwrap_or_default();
         let named = store.load_or_create(id).and_then(|_| match (&self.current.id, old_name) {
             (Some(old), "") => match stored_name(old) {
                 Some(name) => persist_session_name(&store, &id, &name),
@@ -133,6 +141,15 @@ impl Switch<'_> {
             (Some(old), name) => persist_session_name(&store, old, name),
             (None, _) => Ok(()),
         });
+        if let Some(agent) = original_agent.as_deref() {
+            let _ = persist_session_agent(
+                &store,
+                &id,
+                agent,
+                original_agent_prompt.as_deref(),
+                original_agent_model.as_deref(),
+            );
+        }
         if named.is_err() {
             let _ = std::fs::remove_file(store.record_path(&id));
         }

@@ -289,3 +289,56 @@ fn fork_session_without_resume_warns_and_does_not_fork() {
         "expected warning; stderr: {stderr}"
     );
 }
+
+/// C：--fork-session 後新會話紀錄沿用原會話的代理。
+#[test]
+fn fork_session_carries_agent() {
+    let fx = fixture("fork-agent");
+    let id = "123e4567-e89b-12d3-a456-426655440060";
+
+    // 建立會話並套用代理 reviewer（model="claude-opus-5"）。
+    let agents = r#"{"reviewer":{"description":"Reviews code","prompt":"REVIEW-P","tools":["Read"],"model":"claude-opus-5"}}"#;
+    let (port1, _r1) = start_scripted_mock(vec![text_response("REPLY_A")]);
+    let out1 = base_command(&fx, &format!("http://127.0.0.1:{port1}"))
+        .args([
+            "--session-id", id, "--print", "prompt A",
+            "--agents", agents, "--agent", "reviewer",
+        ])
+        .output()
+        .expect("spawn seed with agent");
+    assert!(
+        out1.status.success(),
+        "seed with agent failed: {}",
+        String::from_utf8_lossy(&out1.stderr)
+    );
+
+    // Fork：新會話紀錄應沿用 reviewer。
+    let (port2, _r2) = start_scripted_mock(vec![text_response("REPLY_B")]);
+    let out2 = base_command(&fx, &format!("http://127.0.0.1:{port2}"))
+        .args(["--resume", id, "--fork-session", "--print", "prompt B"])
+        .output()
+        .expect("spawn fork");
+    assert!(
+        out2.status.success(),
+        "fork failed: exit {:?}; stderr: {}",
+        out2.status.code(),
+        String::from_utf8_lossy(&out2.stderr)
+    );
+
+    // 檢查分叉後的新紀錄含 agent。
+    let records = session_records(&fx.sessions);
+    let forked = records
+        .iter()
+        .find(|r| r["id"].as_str() != Some(id))
+        .expect("expected a second session record");
+    assert_eq!(
+        forked["agent"].as_str(),
+        Some("reviewer"),
+        "forked session should carry agent: {forked:?}"
+    );
+    assert_eq!(
+        forked["agent_model"].as_str(),
+        Some("claude-opus-5"),
+        "forked session should carry agent_model: {forked:?}"
+    );
+}

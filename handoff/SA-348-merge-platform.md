@@ -2,66 +2,44 @@
 **PR:** #948 https://github.com/wusung/oh-my-moda/pull/948
 **分支：** SA-348-swe-20262577
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-348-swe-20262577
-**Head：** e393da919f828894f38200b2a171e945553e5eae
+**Head：** 58a430ca154960f127503d4d272d53883e226904
 **標題：** SA-348: 執行外掛附的 hook（批次 1b）
-**開立：** task_pr.py 2026-12-29 07:00:40（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-29 08:07:04（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-## 摘要
+**Task ID：** SA-348
+**分支：** SA-348-swe-20262577
+**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-348-swe-20262577
+**交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-348-swe-20262582.md
 
-REQ-311 批次 1b：外掛附的 hook 會執行（PreToolUse、Stop、Interrupt），與設定檔 hook 共用同一套執行端。
+**本次變更**
+- `eeef0cc70`：`sa134_plugin_install_git::https_and_ssh_install_with_json` 的整段比對補上 `,"hooks":{}`（裁決 10）。產品碼未改。
+- `58a430ca1`：merge main（SA-347 合入）。衝突兩處：
+  - `crates/oh-my-moda-agent/src/agent.rs`：採 main 的 `self.new_loop(&session_id, &scratchpad)`。
+  - `crates/oh-my-moda-cli/tests/it/main.rs`：`sa347_` 與 `sa348_` 模組依字母序並列。
+- `crates/oh-my-moda-agent/src/agent/loop_setup.rs`：`new_loop` 補上 `loop_.set_plugin_hooks(self.plugin_hooks())`，使外掛 hook 經 `/compact` 與 `run_prompts` 共用的唯一建立點執行。`new_loop` 是唯一建立點（`remote_control.rs` 無工具，不需要外掛 hook）。
 
-**行為變更（給 changelog）：升級後，已安裝外掛的 hook 會開始執行。** 升級後第一次啟動，已啟用且含 hook 的外掛會在 stderr 顯示一次告知（名稱、事件與數量、停用指令），之後登錄檔記錄為已告知。
+**前次 review FAIL 的裁決**（`handoff/SA-348-verify-fail.md` 第一段）：退回理由不成立（輸入外層還有一層 `hooks`，事件名為 `hooks`），不改 `check.rs`。刪除 d201 端對端測試與加註解已在 `2e926f653`。
 
-## 裁決對照（handoff/SA-348-1b-lead.md）
+**`git log --oneline main..HEAD`**：`58a430ca1`、`eeef0cc70`、`e393da919` 起共 31 個 commit。
 
-- 裁決 1 一套執行端；子代理無條件沿用外掛（不依賴 Skill 工具）；解壓縮目錄 `Arc<TempDir>` 共用。
-- 裁決 2 只在 `HookScope::All` 執行；`--bare`、`--safe-mode`、`disableAllHooks`、`allowManagedHooksOnly` 不執行（managed 強制啟用外掛未做，見下）。
-- 裁決 3 同名外掛只執行先載入者。
-- 裁決 4 資料目錄 `~/.ommd/plugins/data/<id>/`（0700，第一次執行時建立）；uninstall 刪除（符號連結只移除連結）；update 保留。
-- 裁決 5 `${user_config.` 不執行。裁決 6 外掛目錄不存在依 onFailure。
-- 裁決 7 不支援項目：**不支援的事件**（如 SessionStart、UserPromptSubmit）略過並警告；**已知但不支援的類型**（prompt、agent、mcp_tool）略過並警告，但 **PreToolUse 且 `onFailure: "block"` 會保留並擋下符合的工具呼叫**（不可放行）；**不明類型**：PreToolUse／PermissionRequest 整個外掛不載入，其他事件略過該筆；`if`、`async` 警告後照常執行（忽略 `if`，帶 `if` 的 hook 會對所有符合 matcher 的呼叫執行）。D-201 的整體警告已移除。
-- 裁決 8 exit 2 理由：`PreToolUse:<工具> hook error: [<命令>]: <stderr>` + 空行 + `This hook comes from the <名稱> plugin.`
-- 裁決 9 `ommd hooks` 列出已啟用外掛的 hook；`plugin details` 列出事件、matcher、命令（http 只列網址）。
-- 裁決 10 install／update 列出事件與數量；`install --json` 增加 `hooks`；啟用、停用、解除安裝說明進行中會話不受影響。
-- 裁決 11 登錄檔選用欄位 `hooks_notified`（缺少時會話啟動告知一次並寫回，保留未知欄位；政策不允許時不顯示、不寫回）。
-- 裁決 12 互動模式未信任時不執行外掛 hook（E9 驗證）；本批沒有新的信任機制。
-- 裁決 13 HTTP hook 沿用既有網址與變數清單限制。
+**測試（GitHub quick_test，同一分支 `58a430ca1`）**
+- `cli sa348_`：53 passed（run 52413324003）
+- `cli sa347_`：18 passed（run 52413571984）
+- `agent --lib plugin`：69 passed（run 52413817816）
+- `agent --lib hooks::check`：22 passed（run 52411971551，於 merge 前的 `eeef0cc70`；merge 只改 agent.rs、loop_setup.rs，`hooks::check` 不受影響）
+- `cli sa134_`、`d201_`、`d177_`：6／9／12 passed（run 52409944366／52410591698／52410883238，於 merge 前；merge 後未重跑）
 
-## E1～E13 對應的測試（crates/oh-my-moda-cli/tests/it/）
+**已知未通過項：`cli plugin` 4 項（quick runner 缺 socat）**
+- `d263_plugin_placeholders::validate::manifest_from_plugin_init_passes`
+- `d267_plugin_validate::root_manifest_is_checked_with_a_location_warning`
+- `d267_plugin_validate::root_manifest_is_ignored_when_the_standard_one_exists`
+- `d267_plugin_validate::valid_values_pass_silently`
 
-- E1 宣告形式、zip、已安裝外掛的新會話：`sa348_install.rs`、`sa348_run_hooks.rs`
-- E2 三個變數、0700、`$(touch evil)` 與引號：`sa348_run_hooks.rs`（shell 與 args 兩種寫法）
-- E3 exit 2 理由送進模型、ask 的 `[plugin:g]`、allow／deny 合併、同命令計數：`sa348_run_hooks.rs`、`sa348_ask.rs`
-- E4 無執行權限、會話中移走目錄、載入期目錄不存在：`sa348_run_hooks.rs`、`sa348_install.rs`；**失敗的畫面顯示**：`sa348_pty.rs`（互動模式）
-- E5 `--bare`、`--safe-mode`、`disableAllHooks`、`allowManagedHooksOnly`，對照組：`sa348_run_hooks.rs`
-- E6 告知先於執行、stdout 不變、唯讀登錄檔：`sa348_notice.rs`
-- E7 環境不含金鑰、逐項警告各一次、http 允許清單：`sa348_run_hooks.rs`、`sa348_load_hooks.rs`
-- E8 子代理（matcher Bash、exit 2 與 exit 0 對照）、.zip 腳本在子代理中執行、同名外掛只執行一個：`sa348_subagent.rs`
-- E9 未信任不執行（pty，`sb.hits()==0`）、停用後同會話仍執行、新會話不觸發：`sa348_trust.rs`
-- E10 Interrupt 的外掛 hook（SIGINT）：`sa348_interrupt.rs`
-- E11 uninstall 刪除資料目錄、符號連結只移除連結：`sa348_install.rs`
-- E12 `${user_config.}` 不執行；block 擋下，理由含 user_config：`sa348_run_hooks.rs`、`sa348_pty.rs`
-- 另：`sa348_model.rs` 是測試共用的 stub（跳過 GET /v1/models，依序回覆）。
+原因：quick runner 沒有 socat，stderr 多出 `ommd: warning: sandbox unavailable … 找不到 socat` 一行，這 4 項斷言 stderr 為空。run 52411212129 的 stderr 只多出該警告行。同樣 4 項在 PR #948 前一版 `e393da919` 的完整 CI 全部 PASS（該環境有 socat）。依 lead 裁決接受為 quick runner 環境問題，不修改 d263／d267。以完整 CI 判定。
 
-## 測試結果
-
-- `sa348_` 整組（final head `e393da919`）：quick run **52403832438**，53 passed、0 failed、**0 SKIPPED**（log 已檢查）。
-- 先前在 `8ec60c784` 跑的五組：hooks lib hook（run 52400939379，79 passed）、agent lib plugin（run 52401178876，69 passed）。`e393da919` 之後只改 `sa348_*` 測試，依 lead 指示不重跑其餘組。
-- `cli d201_`、`cli d177_`、`cli plugin` 三組在 `8ec60c784` 之後沒有在最終 head 重跑；`cli plugin` 在更早的一次 run 失敗於 git safe directory 的環境訊息（與本單的測試無關，但尚未在最終 head 確認）。
-
-## 已知限制與未做項目
-
-- **批次 4（FR-311-14）、`/reload-plugins`、managed 強制啟用外掛：未做**（裁決 14）。
-- `-p` 不顯示非阻擋的 hook 失敗、也不送進模型（D-075 既有規則）；需要擋下時請設 `onFailure: "block"`（已寫進 usage.md）。
-- `if` 欄位被忽略（警告，但照常執行）；`if` 的語意之後實作。
-- 外掛 hook 的 `Interrupt` 只驗證 SIGINT 管道（E10）；timeout 與 `ommd stop` 管道未測。
-- 測試環境沒有 socat（沙箱不可用，Bash 無沙箱執行）；測試以 `sandbox unavailable` 警告的方式仍可通過。
-
-## 測試中發現並修正的寫法問題（非產品缺陷）
-
-- d214 stub 把 GET /v1/models 也算進回覆順序（改用 `sa348_model.rs`）。
-- sa341 stub 的回覆計數跟著 Env 走（每個形式獨立 Env）。
-- 本機路徑安裝的登錄名稱是目錄名稱，manifest 的 name 不同（e9 的停用指令改用登錄名稱）。
+**未做項目**：批次 4（FR-311-14）、`/reload-plugins`、managed 強制啟用外掛；`if` 欄位忽略（警告）；外掛 hook 的 `Interrupt` 只驗證 SIGINT 管道。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #948 9c81bfc58b441aec5611a4818d44b29061f0cc4b（pr_merge.py）

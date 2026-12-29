@@ -315,7 +315,7 @@ fn heartbeat_send_writes_progress_only() {
 async fn heartbeat_enabled_runs_short_command() {
     let hook = hb_hook("exit 0");
     let context = json!({});
-    match run_hook_command("PreToolUse", &hook, &context, true).await {
+    match run_hook_command("PreToolUse", &hook, &context, true, None).await {
         HookOutcome::Success { stdout } => assert!(stdout.is_empty()),
         other => panic!("short command should succeed, got {other:?}"),
     }
@@ -326,7 +326,7 @@ async fn heartbeat_enabled_runs_short_command() {
 async fn heartbeat_disabled_runs_short_command() {
     let hook = hb_hook("exit 0");
     let context = json!({});
-    match run_hook_command("PreToolUse", &hook, &context, false).await {
+    match run_hook_command("PreToolUse", &hook, &context, false, None).await {
         HookOutcome::Success { stdout } => assert!(stdout.is_empty()),
         other => panic!("short command should succeed, got {other:?}"),
     }
@@ -353,7 +353,7 @@ fn identical_hooks_are_collected_once() {
     ]});
     let settings = Settings { hooks: serde_json::from_value(groups).unwrap(), ..Default::default() };
     let found = Hooks::new(settings).matching_hooks("PreToolUse", "Bash");
-    let kinds: Vec<_> = found.iter().map(|h| (h.kind.as_str(), h.on_failure)).collect();
+    let kinds: Vec<_> = found.iter().map(|h| (h.hook.kind.as_str(), h.hook.on_failure)).collect();
     use oh_my_moda_config::settings::HookOnFailure::{Block, Continue};
     assert_eq!(kinds, [("command", Continue), ("http", Continue), ("command", Block)]);
 }

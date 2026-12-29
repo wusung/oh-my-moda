@@ -153,6 +153,7 @@ impl Settings {
             checkpoint,
             auto_mode,
             output_style, bash_output_max_chars: section!("bashOutputMaxChars", Option<BashOutputMaxChars>),
+            agent: section!("agent", Option<String>), // SA-035 / FR-035-05：設定鍵 `agent`（主會話代理）
             vim,
             statusline: section!("statusLine", statusline::StatusLineSettings), // REQ-076 / SA-096
             permissions_fail_closed: fail_closed,
@@ -172,3 +173,6 @@ impl Settings {
         ParsedSettings { settings, failures, fail_closed, fallback }
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -9,21 +9,49 @@
 //!   衝突時只略過該技能（[`Agent::load_plugin_from`] 內處理），其餘技能與 hook 照常載入。
 //! - `OMMD_DEBUG=1` 時每個載入成功的外掛印一行 `[debug]` 至 stderr。
 
+use crate::commands::plugin::hook_notice;
 use crate::commands::plugin::state::{load_registry, PluginRegistry};
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_config::printable::printable;
+use oh_my_moda_config::settings::hook_policy::HookScope;
 
 /// 會話啟動時載入 `~/.ommd/plugins/registry.json` 中已啟用的外掛。
 pub(crate) fn load_installed_plugins(agent: &mut Agent, safe_mode: bool, bare: bool) {
     if safe_mode || bare {
         return;
     }
-    let warnings = match load_registry() {
-        Ok(reg) => load_from_registry(agent, &reg),
-        Err(e) => vec![format!("略過已安裝外掛的自動載入：{e}")],
-    };
-    for w in warnings {
-        eprintln!("Warning: {}", printable(&w));
+    match load_registry() {
+        Ok(reg) => {
+            for w in load_from_registry(agent, &reg) {
+                eprintln!("Warning: {}", printable(&w));
+            }
+            notify_hook_upgrades(agent, &reg);
+        }
+        Err(e) => eprintln!("Warning: {}", printable(&format!("略過已安裝外掛的自動載入：{e}"))),
+    }
+}
+
+/// 升級告知（SA-348 裁決 11）：已啟用、含 hook、缺少 `hooks_notified` 的外掛在 stderr 顯示一次，
+/// 之後寫回已告知。政策不允許執行 hook（非 `HookScope::All`）時不顯示也不寫回；寫回失敗不影響會話。
+/// 會在任何外掛 hook 執行前呼叫（會話啟動時）。
+fn notify_hook_upgrades(agent: &Agent, reg: &PluginRegistry) {
+    if agent.settings.hook_policy.scope() != HookScope::All {
+        return;
+    }
+    let mut notified = Vec::new();
+    for plugin in reg.plugins.iter().filter(|p| p.enabled && p.hooks_notified.is_none()) {
+        let Some(path) = plugin.path.as_deref() else {
+            continue;
+        };
+        let counts = hook_notice::counts_at(path);
+        if counts.is_empty() {
+            continue;
+        }
+        eprintln!("{}", hook_notice::upgrade_notice(&plugin.name, &counts));
+        notified.push(plugin.name.clone());
+    }
+    if !notified.is_empty() {
+        let _ = hook_notice::mark_notified(&notified);
     }
 }
 
@@ -40,7 +68,7 @@ pub(crate) fn load_from_registry(agent: &mut Agent, reg: &PluginRegistry) -> Vec
             continue;
         };
         // 技能同名只略過該技能（已載入者優先），其餘技能與 hook 照常載入（REQ-311 FR-311-03）。
-        match agent.load_plugin_from(path, &plugin.name) {
+        match agent.load_installed_plugin(path, &plugin.name) {
             Ok(n) if debug => {
                 eprintln!("[debug] plugins: 已自動載入 '{}'（{n} 個元件，{}）", printable(&plugin.name), printable(path));
             }

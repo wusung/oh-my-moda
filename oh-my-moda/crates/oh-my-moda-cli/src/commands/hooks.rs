@@ -4,6 +4,7 @@
 //! 事件分派。設定範例見 `settings.json` 的 `hooks` 欄位。
 
 use crate::*;
+use oh_my_moda_config::printable::printable;
 
 /// CLI entry point for `ommd hooks`：列出所有可註冊的 hook 事件。
 pub(crate) fn run() {
@@ -18,6 +19,41 @@ pub(crate) fn run() {
     for line in HTTP_HOOKS.iter().chain(INTERRUPT_SOURCES) {
         println!("{line}");
     }
+    let plugin_lines = plugin_hook_lines();
+    if !plugin_lines.is_empty() {
+        println!();
+        println!("Plugin hooks (enabled plugins; they run only when hooks are enabled):");
+        for line in plugin_lines {
+            println!("{line}");
+        }
+    }
+}
+
+/// 已啟用外掛的 hook（SA-348 裁決 9）：外掛名稱、事件、matcher、來源檔。沒有時回傳空清單。
+fn plugin_hook_lines() -> Vec<String> {
+    let Ok(reg) = crate::commands::plugin::state::load_registry() else {
+        return Vec::new();
+    };
+    let mut lines = Vec::new();
+    for plugin in reg.plugins.iter().filter(|p| p.enabled) {
+        let Some(path) = plugin.path.as_deref() else {
+            continue;
+        };
+        let Ok(loaded) = oh_my_moda_agent::plugin::discover_loadable(std::path::Path::new(path)) else {
+            continue;
+        };
+        for hook in &loaded.hooks {
+            let commands = hook.group.hooks.len();
+            lines.push(format!(
+                "  {:<16} {:<16} matcher={} hooks={commands} source={}",
+                printable(&plugin.name),
+                hook.event,
+                printable(&hook.group.matcher),
+                printable(&hook.source)
+            ));
+        }
+    }
+    lines
 }
 
 /// `type: "http"` 的範例與失敗行為（REQ-305 FR-305-14）。

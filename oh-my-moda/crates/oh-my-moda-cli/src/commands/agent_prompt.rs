@@ -42,11 +42,15 @@ pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, _mcp_con
                         agent.subagent_manager.register_agent_type(def);
                     }
                 }
-                oh_my_moda_agent::subagent::definitions::AgentsLoad::Deprecated => {
-                    eprintln!("Warning: failed to load agent types: deprecated --agents format");
+                oh_my_moda_agent::subagent::definitions::AgentsLoad::Deprecated(defs) => {
+                    for def in defs {
+                        agent.subagent_manager.register_agent_type(def);
+                    }
+                    eprintln!("{}", oh_my_moda_agent::subagent::definitions::DEPRECATION_NOTICE);
                 }
                 oh_my_moda_agent::subagent::definitions::AgentsLoad::Failed(e) => {
-                    eprintln!("Warning: failed to load agent types: {}", e.render());
+                    eprintln!("{}", e.render());
+                    std::process::exit(1);
                 }
             }
         }

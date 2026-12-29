@@ -49,24 +49,11 @@ fn fork_copy_history(
 ) -> Vec<oh_my_moda_agent::history::HistoryEntry> {
     let original_path = store.messages_path(original_id);
     let new_path = store.messages_path(new_id);
-    let entries = match oh_my_moda_agent::history::read_history(&original_path) {
-        Ok(entries) => entries,
-        Err(e) => {
-            eprintln!("Warning: could not read session history {}: {}", original_path.display(), e);
-            Vec::new()
-        }
-    };
-    let payload: String = entries
-        .iter()
-        .map(|entry| serde_json::to_string(entry).unwrap_or_default())
-        .collect::<Vec<_>>()
-        .join("\n");
-    if payload.is_empty() {
-        let _ = std::fs::File::create(&new_path);
-    } else {
-        let _ = std::fs::write(&new_path, format!("{payload}\n"));
+    // REQ-310 FR-310-28：原樣複製（含 compact_boundary／compact_summary 兩行），分支不會回到壓縮前。
+    if let Err(e) = oh_my_moda_agent::history::copy_conversation_lines(&original_path, &new_path) {
+        eprintln!("Warning: could not copy session history {}: {}", original_path.display(), e);
     }
-    entries
+    oh_my_moda_agent::history::read_active_history(&new_path).map(|a| a.entries).unwrap_or_default()
 }
 
 /// REQ-061 / FR-061-02..03: `--fork-session` 與 `--resume <id|name>` / `--continue`
@@ -88,6 +75,8 @@ fn fork_session(store: &SessionStore, original_id: Uuid, task_override: Option<&
         .map(|p| p.to_string_lossy().into_owned());
     let cwd_task = cwd.as_deref().and_then(|c| task_from_cwd(Path::new(c)));
     let task = task_override.or(cwd_task.as_deref()).map(|t| t.to_string());
+    // B.8：fork_session 的 agent 沿用原會話的值（OQ-6）。
+    let original_record = store.load_existing(&original_id).ok().flatten();
     let new_record = oh_my_moda_agent::cli_session_store::SessionRecord {
         id: new_id.to_string(),
         created_unix: now,
@@ -97,6 +86,9 @@ fn fork_session(store: &SessionStore, original_id: Uuid, task_override: Option<&
         name: None,
         cwd,
         task,
+        agent: original_record.as_ref().and_then(|r| r.agent.clone()),
+        agent_prompt: original_record.as_ref().and_then(|r| r.agent_prompt.clone()),
+        agent_model: original_record.as_ref().and_then(|r| r.agent_model.clone()),
         todos: None,
     };
     let serialized = serde_json::to_string_pretty(&new_record)

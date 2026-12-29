@@ -12,8 +12,10 @@ use oh_my_moda_cli::welcome;
 mod auto_recap;
 mod background_review;
 mod bar_input;
+mod compact_command;
 mod goal_command;
 mod goal_loop;
+mod plugins;
 mod queued;
 mod session_switch;
 mod turn_error;
@@ -24,9 +26,9 @@ use queued::Unit;
 use session_switch::{Current, Switch};
 use oh_my_moda_agent::code_review::background::BackgroundReviews;
 /// REQ-249: welcome box (FR-249-02/03); no suggestion list (FR-249-04).
-pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str) {
+pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str, agent_name: Option<&str>) {
     let ascii = oh_my_moda_agent::bullet_glyph() != "●";
-    println!("{}", welcome::welcome_box(current_dir, model_name, ascii));
+    println!("{}", welcome::welcome_box(current_dir, model_name, agent_name, ascii));
     let _ = io::stdout().flush();
 }
 
@@ -45,7 +47,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let mut pretype_gate = render::PretypeGate::new();
     oh_my_moda_cli::line_input::enable_iutf8(); // D-020: best-effort, failure ignored
     // REQ-037: process --file specs before entering interactive loop
-
     // Handle VS Code Insiders built-in editor mode
     if args.vscode_insiders {
         // Use first positional argument as file path if provided
@@ -81,56 +82,47 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let model_name = args.model.clone().unwrap_or_else(|| settings.model_name());
 
     let mut current_model = model_name.clone();
-    let initial_model = std::sync::Arc::new(build_model(&settings, Some(&model_name)));
-    let mut paste_state = PasteState::new(
-        args.paste_cache_dir.clone().unwrap_or_else(default_cache_dir),
-    );
+    // 先用 settings 模型建立 agent（可能為空），代理解析後再確定最終模型（OQ-3）。
+    let initial_model = std::sync::Arc::new(build_model(&settings, None));
+    let mut paste_state = PasteState::new(args.paste_cache_dir.clone().unwrap_or_else(default_cache_dir));
     let mut agent = Agent::new(initial_model, settings.clone()).with_bare(args.bare).with_mid_turn_inbox(oh_my_moda_cli::input_queue::mid_turn_inbox(&paste_state));
     // REQ-197-01：session 啟動時建立 scratchpad（session-id 與 ~/.moda/sessions/<id> 一致）。
     if let Some(id) = active_session { agent.init_scratchpad(&id); }
     crate::tools::register_mcp_tools(&mut agent, &*settings, &mcp_config, strict_mcp_config, args.restricted).await;
     agent.prompt_suggestions = args.prompt_suggestions;
-    display_welcome_screen(&current_dir, &model_name);
-    // Load custom agent types from --agents/--agents-file (REQ-006 / FR-002)
-    // before `set_default_agent_type` validates --agent against registered types.
-    load_custom_agent_types(&mut agent, &args);
-    agent.set_default_agent_type(args.agent.clone());
+    // REQ-035：--agent / 設定 `agent` 套用到主會話（-p 與互動模式共用 session_agent）。
+    let session_agent::ApplyResult { agent: sa, model_name, initial_prompt: agent_initial_prompt } =
+        crate::session_agent::apply_cli_session_agent(
+            &mut agent,
+            &settings,
+            &args,
+            &active_session,
+            true,
+        )
+        .await;
+    // initialPrompt 前置於使用者 prompt（`<initialPrompt>\n\n<prompt>`）；--resume 接回時不再送（OQ-6 point 9）。
+    let mut pending_initial_prompt = match (&agent_initial_prompt, &initial_prompt) {
+        (Some(ip), Some(pp)) => Some(format!("{ip}\n\n{pp}")),
+        _ => agent_initial_prompt.clone().or(initial_prompt.clone()),
+    };
+    current_model = model_name.clone();
+    agent.model = std::sync::Arc::new(build_model(&settings, Some(&model_name)));
+    // 歡迎畫面：在代理與模型解析後顯示，以正確顯示最終模型與 @<name>（FR-035-09）。
+    display_welcome_screen(&current_dir, &current_model, sa.as_ref().map(|s| s.name.as_str()));
     agent.system_prompt_append = args.append_system_prompt.clone();
-    // FR-044-02/03/04: load plugins into the session before entering the loop.
-    // REQ-051 / FR-051-02: plugins are disabled in safe mode.
-    if !args.safe_mode {
-        if let Some(plugin_dir) = args.plugin_dir.as_deref() {
-            match agent.load_plugin_dir(plugin_dir) {
-                Ok(n) => eprintln!("Loaded {n} plugin(s) from {plugin_dir}"),
-                Err(e) => {
-                    eprintln!("Error: --plugin-dir {plugin_dir}: {e}");
-                    std::process::exit(1);
-                }
-            }
-        }
-    }
+    plugins::load_interactive_plugins(&mut agent, &args, plugin_zip.as_ref());
     oh_my_moda_cli::statusline::init(oh_my_moda_cli::statusline::SessionInfo::new(active_session, ommd_version(), args.name.clone()), settings.statusline.clone(), !args.safe_mode); // REQ-076（SA-096）
-    // FR-045-02/03/04: load the plugin archive downloaded from --plugin-url.
-    if !args.safe_mode {
-        if let Some(zip) = plugin_zip {
-        let path = zip.path().to_string_lossy().into_owned();
-        let source = args.plugin_url.as_deref().unwrap_or(path.as_str());
-        match agent.load_plugin_from(&path, source) {
-            Ok(n) => eprintln!("Loaded {n} plugin(s) from {source}"),
-            Err(e) => {
-                eprintln!("Error: --plugin-url {source}: {e}");
-                std::process::exit(1);
-            }
-        }
-        // Extracted files live in the agent-owned temp dir; drop the downloaded archive now.
-        }
-    }
     crate::session_plugins::load_installed_plugins(&mut agent, args.safe_mode, args.bare); // D-092：在 --plugin-dir/--plugin-url 之後，明確指定者優先
+    // 工具過濾須在 MCP 與外掛登記之後（A.2）。
+    if let Some(ref sa) = sa {
+        oh_my_moda_agent::subagent::session_agent::apply_to_agent(&mut agent, sa);
+    }
     // REQ-200: render tool calls/results and intermediate model text in the
     // interactive session only. --print / --output-format never enable this,
     // keeping their output byte-identical (FR-200-07).
     agent.render_tool_events = true;
-    attach_history(&mut agent, active_session, is_teleport, oh_my_moda_agent::tool::worktree_access::state::bind); crate::tools::apply_skill_flags(&mut agent, &args); // REQ-291
+    attach_history(&mut agent, active_session, is_teleport, oh_my_moda_agent::tool::worktree_access::state::bind);
+    crate::tools::apply_skill_flags(&mut agent, &args); // REQ-291
     let agent = Arc::new(std::sync::Mutex::new(crate::tools::drop_denied_tools(agent))); // REQ-013：裸名 deny 的工具自模型移除
 
     // Initialize SlashCommandHandler
@@ -145,7 +137,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
 
     let mut recap = AutoRecap::new();
     let mut current = Current::at_startup(active_session, args.name.clone());
-    let mut pending_prompt = initial_prompt;
+    let mut pending_prompt = pending_initial_prompt.take();
     // REQ-201 FR-201-02：啟用 bracketed paste（DECSET 2004），讓終端將貼上包裝在
     // ESC[200~ … ESC[201~ 內；僅在互動 TTY 下啟用，離開迴圈時恢復。
     let bracketed_enabled = render::interactive();
@@ -176,17 +168,24 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             goal_command::repl_bottom_prompt(&agent, current.shown_name(), pending_prompt.is_some());
         }
         // D-198：先處理排隊的訊息，處理完才顯示提示框等待輸入；命令列的初始 prompt 最先送出。
-        let queued = if pending_prompt.is_none() { queued::take(&mut paste_state, &mut pretype_gate) } else { None };
+        let queued = if pending_prompt.is_none() {
+            queued::take(&mut paste_state, &mut pretype_gate)
+        } else {
+            None
+        };
 
         // REQ-201：收集本次讀取產生的輸入單元（FR-201-02）。
-        let read = || read_stdin_units(
-            &mut pending_prompt,
-            render::interactive(),
-            stdin_pre_typed,
-            &mut paste_session,
-            &mut paste_state,
-            (&mut recap, current.id, &slash_handler.background_reviews), // REQ-092：監看終端焦點；D-088：背景審查完成
-        ).map(|raws| raws.into_iter().map(Unit::typed).collect());
+        let read = || {
+            read_stdin_units(
+                &mut pending_prompt,
+                render::interactive(),
+                stdin_pre_typed,
+                &mut paste_session,
+                &mut paste_state,
+                (&mut recap, current.id, &slash_handler.background_reviews), // REQ-092：監看終端焦點；D-088：背景審查完成
+            )
+            .map(|raws| raws.into_iter().map(Unit::typed).collect())
+        };
         let Some(inputs) = queued.or_else(read) else {
             restore_bracketed();
             println!("Goodbye!");
@@ -235,24 +234,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         }
         if !should_continue {
             break 'repl;
-        }
-    }
-}
-
-/// REQ-051 FR-051-02：safe mode 下 --agents 忽略，不讀取、不驗證，內容錯誤亦不結束。
-/// REQ-035：--agents 無效時互動模式亦 exit 1（與 -p 相同），不送任何模型請求。
-fn load_custom_agent_types(agent: &mut Agent, args: &Args) {
-    if args.safe_mode {
-        return;
-    }
-    if let Some(agents_input) = &args.agents {
-        if !oh_my_moda_agent::subagent::definitions::apply_agents_load(
-            agent,
-            agents_input,
-            args.agents_file,
-            true,
-        ) {
-            std::process::exit(1);
         }
     }
 }
@@ -394,6 +375,9 @@ async fn handle_input_line(
     }
     if input == "/autocompact" || input.starts_with("/autocompact ") {
         return commands::autocompact::handle(input, agent);
+    }
+    if input == "/compact" || input.starts_with("/compact ") {
+        return compact_command::command(input, agent, active_session).await;
     }
 
     if usage_view::command(input, slash_handler, agent).await { return true; } // REQ-081

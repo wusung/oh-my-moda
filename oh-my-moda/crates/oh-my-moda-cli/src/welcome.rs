@@ -40,15 +40,19 @@ fn fit(s: &str, width: usize) -> String {
 }
 
 /// Render the welcome box (no trailing newline).
-pub fn welcome_box(current_dir: &str, model_name: &str, ascii: bool) -> String {
+/// `agent_name` 是 `Some` 時額外顯示 `@<name>`（FR-035-09）。
+pub fn welcome_box(current_dir: &str, model_name: &str, agent_name: Option<&str>, ascii: bool) -> String {
     let g = if ascii { &ASCII } else { &UTF8 };
     let rule = g.h.repeat(INNER_WIDTH + 2);
-    let rows = [
+    let mut rows: Vec<String> = vec![
         format!("Welcome to {PRODUCT_NAME}!"),
         String::new(),
         format!("Current directory: {current_dir}"),
         format!("Model: {}", if model_name.is_empty() { "(not set)" } else { model_name }), // D-064
     ];
+    if let Some(name) = agent_name {
+        rows.push(format!("@{name}"));
+    }
     let mut out = format!("{}{rule}{}", g.tl, g.tr);
     for row in rows {
         out.push_str(&format!("\n{} {} {}", g.v, fit(&row, INNER_WIDTH), g.v));

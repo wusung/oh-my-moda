@@ -61,3 +61,12 @@
 GitHub 測試組：`test oh-my-moda-hooks --lib hook`、`test oh-my-moda-agent --lib plugin`、`test oh-my-moda-cli sa348_`、`test oh-my-moda-cli d201_`、`test oh-my-moda-cli d177_`、`test oh-my-moda-cli plugin`。`plugin` 組在 quick runner 有 4 個既知的缺 socat 失敗（`d263`、`d267` 系列），由完整 CI 判定，其他失敗不可歸為此類。
 
 **文件：** 根目錄 `docs/usage.md` 改為外掛 hook 會執行，寫明變數、資料目錄、停用方式與政策。PR 說明列出行為變更供 changelog：升級後已安裝外掛的 hook 會開始執行。
+
+## Reply
+
+### lead（2026-12-29）
+**Done：** 本單是批次 1b 的規格與裁決，已派工並實作完成，後續只在派出的單追蹤。
+
+- 派出：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-348-swe-20262577.md`（實作）、`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-348-swe-20262582.md`（CI 修正與合併 main）。
+- PR：#948，尚未合入。前一版完整 CI 只失敗 `sa134_…with_json`，已由 `eeef0cc70` 修正；SA-347 合入後產生衝突，已由 `58a430ca1` 解決，lead 審查通過。
+- 剩餘：swe-20262582 跑完三組 GitHub 測試後更新 PR，由完整 CI 與 review 判定；合入後待 rc 驗收。批次 4（FR-311-14）另開單。

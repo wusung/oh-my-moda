@@ -12,6 +12,7 @@ mod events;
 mod fallback_exhausted;
 pub(crate) use fallback_exhausted::FallbackExhausted;
 mod file_gate;
+mod compact_request;
 mod generate;
 mod interrupted;
 mod loop_guard;
@@ -57,6 +58,8 @@ pub struct AgenticLoop {
     pub tools: HashMap<String, Arc<dyn Tool>>,
     /// MCP servers whose tool lists may change during the session.
     pub mcp: Option<Arc<crate::tool::McpSession>>,
+    /// 主會話代理的工具條件（SA-035 P2）：每次請求前 `offer_in` 之後套用。
+    pub(crate) tool_filter: crate::subagent::tool_filter::ToolFilter,
     /// Pending tool call IDs from the last assistant message, to be matched with tool result messages.
     pending_tool_call_ids: Vec<String>,
     /// Application settings
@@ -126,6 +129,7 @@ impl AgenticLoop {
             model,
             tools,
             mcp: None,
+            tool_filter: Default::default(),
             settings,
             plan_mode,
             pending_tool_call_ids: Vec::new(),
@@ -151,6 +155,11 @@ impl AgenticLoop {
     pub fn set_scratchpad_dir(&mut self, dir: PathBuf) {
         self.scratchpad_dir = Some(dir);
     }
+    /// 設定本回合可執行的外掛 hook（SA-348）；與設定檔 hook 共用 `Hooks` 的執行端。
+    pub fn set_plugin_hooks(&mut self, plugins: Vec<oh_my_moda_hooks::PluginHooks>) {
+        self.hooks.set_plugins(plugins);
+    }
+
     /// Override the session id (e.g. CLI-provided id for output events).
     pub fn set_session_id(&mut self, session_id: String) {
         self.session_id = session_id;

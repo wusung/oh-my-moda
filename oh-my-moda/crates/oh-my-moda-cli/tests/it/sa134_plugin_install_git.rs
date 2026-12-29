@@ -111,7 +111,7 @@ fn https_and_ssh_install_with_json() {
     sb.ommd(&["plugin", "install", "--json", "https://github.com/owner/demo.git"])
         .success()
         .stdout(predicate::str::contains(
-            r#"{"plugin":"demo","source":"https://github.com/owner/demo.git","version":"","commandPrinted":false,"commandFailed":false}"#,
+            r#"{"plugin":"demo","source":"https://github.com/owner/demo.git","version":"","commandPrinted":false,"commandFailed":false,"hooks":{}}"#,
         ));
     sb.ommd(&["plugin", "install", "git@github.com:owner/demo.git"]).success();
     assert!(sb.installed_dir("demo").join("SKILL.md").is_file());

@@ -57,6 +57,7 @@ fn record(name: &str, version: &str) -> anyhow::Result<String> {
         .unwrap_or(0)
         .to_string();
     let old = std::mem::replace(&mut entry.version, version.to_string());
+    entry.hooks_notified = Some(true); // 更新時已告知（SA-348 裁決 11）
     save_registry(&reg)?;
     Ok(old)
 }
