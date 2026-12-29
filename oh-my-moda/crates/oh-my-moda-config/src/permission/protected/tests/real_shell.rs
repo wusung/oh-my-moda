@@ -206,7 +206,9 @@ fn certain_values_match_the_real_shell() {
 
     let mut random = Random { seed: 0x0D19_4E4E_0D19_4E4E, sudo: sudo.to_str().unwrap().to_string() };
     let commands: Vec<String> = (0..COMMANDS).map(|i| random.script(1 + i % 3)).collect();
-    assert!(commands.iter().all(|c| !c.contains("rm")));
+    // 暫存目錄的隨機後綴可能含 `rm`，sudo 的完整路徑會寫進命令；檢查前去掉 sudo 路徑（檢查本身保留）。
+    let sudo_path = sudo.to_str().unwrap();
+    assert!(commands.iter().all(|c| !c.replace(sudo_path, "").contains("rm")));
     let tallies: Vec<Tally> = std::thread::scope(|scope| {
         let parts: Vec<_> = commands.chunks(COMMANDS.div_ceil(2)).map(|part| scope.spawn(|| compare(part, &cwd, &home))).collect();
         parts.into_iter().map(|part| part.join().unwrap()).collect()

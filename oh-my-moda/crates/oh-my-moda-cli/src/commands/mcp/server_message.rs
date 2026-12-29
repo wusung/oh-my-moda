@@ -33,7 +33,8 @@ pub(crate) fn format_server_message(message: &str) -> String {
 pub(crate) fn render_health(health: &HealthStatus) -> (String, Option<String>) {
     match health {
         HealthStatus::Ok => ("可達".to_string(), None),
-        HealthStatus::Unreachable(reason) => (format!("不可達（{reason}）"), None),
+        // 原因可能含 stdio 伺服器的 stderr 與伺服器回傳的文字：與 Server message 相同，去除控制字元並截斷（FR-122-06）。
+        HealthStatus::Unreachable(reason) => (format!("不可達（{}）", format_server_message(reason)), None),
         HealthStatus::JsonRpcError { code, message } => (
             format!("不可達（JSON-RPC 錯誤 {code}）"),
             Some(format_server_message(message)),

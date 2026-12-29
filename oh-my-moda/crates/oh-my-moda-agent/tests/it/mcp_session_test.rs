@@ -13,7 +13,7 @@ const FAKE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../oh-my-moda-mcp/tests
 
 async fn session(servers: Value, strict: bool, restricted: bool) -> Arc<McpSession> {
     let config = McpConfig::from_str(&json!({"mcpServers": servers}).to_string()).unwrap();
-    let timeouts = McpTimeouts { startup: Duration::from_secs(20), request: Duration::from_secs(20) };
+    let timeouts = McpTimeouts { startup: Duration::from_secs(20), request: Duration::from_secs(20), ..McpTimeouts::default() };
     let session = Arc::new(McpSession::with_timeouts(Arc::default(), config, strict, restricted, 128, timeouts));
     session.discover().await;
     session

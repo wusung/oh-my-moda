@@ -22,7 +22,7 @@ fn config(mode: &str, sub_log: &std::path::Path) -> McpConfig {
 }
 
 fn timeouts() -> McpTimeouts {
-    McpTimeouts { startup: Duration::from_secs(10), request: Duration::from_secs(10) }
+    McpTimeouts { startup: Duration::from_secs(10), request: Duration::from_secs(10), ..McpTimeouts::default() }
 }
 
 fn collector() -> (McpEventSink, Arc<Mutex<Vec<McpEvent>>>) {
