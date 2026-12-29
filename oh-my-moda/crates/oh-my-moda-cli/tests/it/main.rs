@@ -226,6 +226,7 @@ mod permissions_rules;
 mod purge;
 mod remote_control;
 mod remote_control_client;
+mod req285_turn_end_echo;
 mod resume;
 mod sa012_output_format;
 mod sa013_tool_allowlist;
