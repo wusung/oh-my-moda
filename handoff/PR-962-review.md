@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-962-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 4bef21452ca73c0362a402bbd6085d17e846f82b
+**Review：** PASS
+
+判定摘要：D-314（PR #962）將 plan 模式判定從僅在 `run_streaming` 呼叫，統一移至 `loop_/plan_gate.rs`，由 `gate_sync` 在 deny 規則之後、allow 規則與使用者詢問之前呼叫（deny→plan→詢問，避免「問了又不執行」）。plan mode 下 Write/Edit 一律回 `Cannot write to <路徑> while in plan mode.`，allow 規則不能略過；唯讀工具與唯讀 Bash 正常執行；非唯讀 Bash 依一般權限規則（互動詢問、`-p` 拒絕）；MCP 工具依 `readOnlyHint` 判定，未宣告或非布林視為非唯讀而擋下；唯本會話計畫檔（`<session_id>-<N>.md`，非符號連結、plansDirectory 內）與 scratchpad 可寫，寫入其他路徑一律拒絕。刪除了 `streaming.rs` 中重複的 plan 短路（`skipped_in_plan_mode`）；`prompt_answer` 在 plan mode 下不以 `--permission-prompts auto` 代替使用者核准（D-162）。新增 `d314_plan_mode`、`d314_plan_mode_mcp`、`d314_plan_mode_tui` 整合測試，並更新 `d313_subagent_mode`、`pre_tool_hook`、`protected_paths` 測試；根目錄與內層 `docs/usage.md` 計畫模式說明已同步更新（v0.12.0 起 D-314/D-162）。合併單所列 9 組回歸 CI 皆 QUICK PASS（run 52446327097～52448195214），module_lint OK 1261，baseline 未調高。
+
+無可重現缺陷、無未達成的本 PR 驗收條件、無安全或資料遺失問題、無流程腳本會讀錯的文件內容（無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無備份暫存檔、無 crates/ 外 .rs）。
+
+**備註：**
+- docs/notes/swe/D-314.md 註明：互動核准、子代理、未宣告 readOnlyHint 三項未於 Claude Code 實測，依 pm／lead 裁決；文件與測試未標示「已實測」，符合規定。
+- 根目錄 docs/usage.md 計畫模式段未出現 REQ-203 連結（連結已在 oh-my-moda/docs/usage.md；AC-203-08 文件條目已由內層文件滿足，不列為 FAIL）。
