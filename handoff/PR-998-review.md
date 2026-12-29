@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-998-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 6051ef6674ae2ae4c149b4121888c7af22609e6d
+**Review：** PASS
+
+SA-030：PR #998 僅實作 REQ-030 第 1 部分（`--append-system-prompt-file`、重複旗標取最後一個、附加段以檔案在前、文字在後且與參數順序無關）；`--system-prompt[-file]` 與 FR-030-07 劃入第 2 部分，PR 說明已明確列為「不在本 PR」，不以此列為缺失。diff 與新增 `sa030_append_system_prompt.rs` 已覆查 AC-030-05／07／08／09：檔案不存在時 exit 1、不發請求且不建立會話；檔案內容先於文字並以 `\n\n` 連接；重複旗標後者覆蓋、不報錯；空檔不加空行。`-p` 與互動模式皆套用（FR-030-06）；錯誤訊息僅帶路徑，不外洩內容（NFR-030-02）；`hide = true` 使 `-file` 形式不出現在 `--help`。`d198_queue_edges` 修改為測試端改動，仍斷言順序、內容與不重複，無產品程式碼改動。自動檢查無例外（無 crates/ 外 .rs、無巢狀目錄、無備份暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無憑證）。
+
+**備註：**
+- 第 2 部分（`--system-prompt[-file]`、FR-030-07、CLAUDE.md 在取代時移至使用者訊息）另立 PR，不在此單判定範圍。
+- `d198` 放寬僅容忍「回合結束前讀到 `draft` 與 `q1` 一起送出」，對應 FR-308-09，不視為驗收退步。
