@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-985-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** dc31ba6d3de29e614e6dc544c9ccd51374d1d400
+**Review：** PASS
+
+**備註：**
+- 僅放寬 `grep` 的 `--include=`、`--exclude=`、`--exclude-dir=` 三個選項的未加引號萬用字元（`wild_values`），其餘選項與命令維持 `fixed()` 拒絕，未刪除既有行為，無與任務無關的改動。
+- `check_wild` 中 `keeps` 選項的展開結果即使以 `-` 開頭也不拒絕（仍是同一個選項），但 `scope.expand` 後的 `scope.content`/`scope.path` 路徑檢查仍照常執行，Read 規則（FR-304-19）不受影響。
+- `docs/notes/swe/D-271.md` 與 `docs/usage.md` 已同步記錄行為變更與 `POSIXLY_CORRECT` 已知限制；未新增平台測試/QA 報告（checks.md 列為 platform 產物，非本判定阻礙）。
+- CI build/test/lint 由平台腳本另行判定，本判定未以「測試可能失敗」作為 FAIL 理由。
