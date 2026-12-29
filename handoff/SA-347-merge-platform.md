@@ -2,9 +2,9 @@
 **PR:** #974 https://github.com/wusung/oh-my-moda/pull/974
 **分支：** SA-347-swe-20262614
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-347-swe-20262614
-**Head：** 3322be4cdee1e4c73c51a5a424bf942f229f9d1d
+**Head：** eaba13f86bba42c3c6b44792305483567e5d4467
 **標題：** SA-347: 上下文超限時壓縮並重送一次
-**開立：** task_pr.py 2026-12-29 18:05:55（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-29 18:25:16（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 SA-347 批次 3：上下文超限後壓縮並重送一次；`/goal` 共用判斷（REQ-310）
