@@ -1,161 +1,104 @@
-//! HTTP SSE 接續（REQ-319 FR-319-22）：回應串流中斷時，以 GET 加 `Last-Event-ID` 接回，
-//! 不重送 `tools/call`。總時間由 [`HttpConnection::request`] 的現有 timeout 控管。
+//! 回應串流接續（REQ-319 FR-319-22）：串流中斷時以 GET 加 `Last-Event-ID` 接回，不重送請求。
+//! 總時間由 [`HttpConnection::request`] 的逾時限制。
 
-use super::{sse, Failure, HttpConnection};
-use super::error::with_outcome;
 use super::headers::media_type;
-use super::idle::within_idle;
+use super::idle::{within_idle, Stall};
 use super::session::Session;
+use super::{sse, Failure, HttpConnection};
 use crate::reader::Reply;
-use anyhow::anyhow;
-use reqwest::header::CONTENT_TYPE;
-use serde_json::Value;
+use reqwest::header::{HeaderValue, CONTENT_TYPE};
 use std::time::Duration;
 
 /// 連續幾次接續都沒有收到新的事件 id 就放棄。
-const MAX_CONSECUTIVE_NO_NEW_ID: usize = 5;
-/// 沒有 `retry` 欄位時預設等候一秒。
+const MAX_WITHOUT_NEW_ID: usize = 5;
+/// 伺服器沒有給 `retry` 時的等待（毫秒）。
 const DEFAULT_RETRY_MS: u64 = 1_000;
-/// `retry` 的下限與上限（毫秒）。
 const MIN_RETRY_MS: u64 = 100;
 const MAX_RETRY_MS: u64 = 30_000;
 
+/// 接續位置：已完成事件中最近一次的 `id` 與 `retry`。
+#[derive(Default)]
+pub(super) struct Cursor {
+    pub(super) last_id: Option<String>,
+    retry_ms: Option<u64>,
+}
+
+impl Cursor {
+    /// 事件沒有 `id` 或 `retry` 時保留先前的值。
+    pub(super) fn update(&mut self, event: &sse::Event) {
+        if event.id.is_some() {
+            self.last_id.clone_from(&event.id);
+        }
+        self.retry_ms = event.retry.or(self.retry_ms);
+    }
+
+    fn delay(&self) -> Duration {
+        Duration::from_millis(self.retry_ms.unwrap_or(DEFAULT_RETRY_MS).clamp(MIN_RETRY_MS, MAX_RETRY_MS))
+    }
+}
+
 impl HttpConnection {
-    /// SSE 串流正常結束或讀取錯誤、尚未收到回應且有上次事件 id 時，以 GET 加
-    /// `Last-Event-ID` 接續。放棄時一律回傳 `Failure::Other(no_answer)`，不回傳
-    /// `Failure::Status(404, …)`（否則 `send_with_session` 會重新初始化並重送
-    /// `tools/call`）。
-    ///
-    /// `idle` 僅用於初始 POST 的閒置上限；接續期間不另套用，總長由 `request()` 的
-    /// `timeout` 控管。
+    /// 反覆以 GET 接續，直到收到同 `id` 的回應。放棄時一律回 `no_answer`，不可以回
+    /// `Failure::Status(404, …)`：`send_with_session` 會因此重新初始化並重送，工具就會執行兩次。
     pub(super) async fn resume_sse(
         &self,
         method: &str,
         id: u64,
         session: &Session,
-        _idle: Option<Duration>,
-        mut last_event_id: String,
-        mut last_retry: Option<u64>,
+        idle: Option<Duration>,
+        mut cursor: Cursor,
     ) -> Result<Reply, Failure> {
-        let mut retry_ms = last_retry.unwrap_or(DEFAULT_RETRY_MS).clamp(MIN_RETRY_MS, MAX_RETRY_MS);
-        let mut consecutive_no_new_id: usize = 0;
-
-        loop {
-            // 等待 retry 後才發 GET（伺服器可藉此節流重新連線的頻率）。
-            tokio::time::sleep(Duration::from_millis(retry_ms)).await;
-
-            let mut resp = match self.get_sse(session, &last_event_id).send().await {
-                Ok(r) => r,
-                // 連線失敗：算一次失敗，繼續。
-                Err(_) => {
-                    consecutive_no_new_id += 1;
-                    if consecutive_no_new_id >= MAX_CONSECUTIVE_NO_NEW_ID {
-                        return Err(Failure::Other(self.no_answer(method)));
-                    }
-                    continue;
-                }
-            };
-
-            if !resp.status().is_success() {
-                // 5xx、429：算一次失敗，繼續；其他非 2xx：立刻放棄。
-                match resp.status().as_u16() {
-                    500..=599 | 429 => {
-                        consecutive_no_new_id += 1;
-                        if consecutive_no_new_id >= MAX_CONSECUTIVE_NO_NEW_ID {
-                            return Err(Failure::Other(self.no_answer(method)));
-                        }
-                        continue;
-                    }
-                    _ => return Err(Failure::Other(self.no_answer(method))),
-                }
-            }
-
-            let content_type = resp
-                .headers()
-                .get(CONTENT_TYPE)
-                .and_then(|v| v.to_str().ok())
-                .unwrap_or_default();
-            if media_type(content_type) != "text/event-stream" {
-                return Err(Failure::Other(self.no_answer(method)));
-            }
-
-            // 解析 SSE，直到收到回應或串流結束。
-            let (got_new_id, got_reply) = self
-                .poll_sse_stream(&mut resp, id, session, &mut last_event_id, &mut retry_ms, method)
-                .await?;
-            if let Some(reply) = got_reply {
+        let mut without_new_id = 0;
+        while without_new_id < MAX_WITHOUT_NEW_ID {
+            tokio::time::sleep(cursor.delay()).await;
+            let before = cursor.last_id.clone();
+            if let Some(reply) = self.resume_once(method, id, session, idle, &mut cursor).await? {
                 return Ok(reply);
             }
-
-            // 串流結束、沒收到回應。
-            if got_new_id {
-                consecutive_no_new_id = 0; // 收到新 id，重新計數
-                continue;
-            }
-            consecutive_no_new_id += 1;
-            if consecutive_no_new_id >= MAX_CONSECUTIVE_NO_NEW_ID {
-                return Err(Failure::Other(self.no_answer(method)));
-            }
+            // 伺服器可以刻意分段關閉串流；有新的 id 就是有進度，重新計數。
+            without_new_id = if cursor.last_id == before { without_new_id + 1 } else { 0 };
         }
+        Err(Failure::Other(self.no_answer(method)))
     }
 
-    /// 讀取一組 SSE 串流直到收到回覆或串流結束。
-    /// 傳回 (是否收到新的事件 id、收到的回覆)。16 MB 以上視為失敗。
-    async fn poll_sse_stream(
+    /// 一次接續。`Ok(None)` 表示可以再試；`Err` 表示放棄。
+    async fn resume_once(
         &self,
-        resp: &mut reqwest::Response,
+        method: &str,
         id: u64,
         session: &Session,
-        last_event_id: &mut String,
-        retry_ms: &mut u64,
-        method: &str,
-    ) -> Result<(bool, Option<Reply>), Failure> {
+        idle: Option<Duration>,
+        cursor: &mut Cursor,
+    ) -> Result<Option<Reply>, Failure> {
+        let give_up = || Failure::Other(self.no_answer(method));
+        // 事件 id 由伺服器決定，可能含不能放進標頭的字元。
+        let last_id = cursor.last_id.as_deref().unwrap_or_default();
+        let last_id = HeaderValue::from_bytes(last_id.as_bytes()).map_err(|_| give_up())?;
+        let get = self.with_headers(self.client.get(self.url.as_str()), "text/event-stream", session);
+        let mut resp = match within_idle(idle, get.header("Last-Event-ID", last_id).send()).await {
+            Ok(resp) => resp,
+            Err(Stall::Http(_)) => return Ok(None),
+            Err(stall) => return Err(self.stall(method, stall)),
+        };
+        let status = resp.status();
+        if status.is_server_error() || status.as_u16() == 429 {
+            return Ok(None);
+        }
+        let content_type = resp.headers().get(CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
+        if !status.is_success() || media_type(content_type) != "text/event-stream" {
+            return Err(give_up());
+        }
         let mut parser = sse::Parser::default();
-        let mut got_new_id = false;
-        let mut got_reply: Option<Reply> = None;
         loop {
-            let chunk = match within_idle(None, resp.chunk()).await {
-                Ok(Some(c)) => c,
-                Ok(None) | Err(_) => break,
-            };
-            let events = parser.feed(&chunk).map_err(|e| {
-                let msg = format!("MCP server '{}': {e}; the call was stopped.", self.server);
-                Failure::Other(anyhow!(with_outcome(msg, method)))
-            })?;
-            for event in events {
-                // 只有「新」的事件 id（不同於上次已送的 Last-Event-ID）才重新計數。
-                if let Some(event_id) = &event.id {
-                    if event_id != last_event_id {
-                        *last_event_id = event_id.clone();
-                        got_new_id = true;
+            match within_idle(idle, resp.chunk()).await {
+                Ok(Some(chunk)) => {
+                    if let Some(reply) = self.feed_sse(&mut parser, &chunk, method, id, session, cursor)? {
+                        return Ok(Some(reply));
                     }
                 }
-                if let Some(retry) = event.retry {
-                    *retry_ms = retry.clamp(MIN_RETRY_MS, MAX_RETRY_MS);
-                }
-                let Ok(value) = serde_json::from_str::<Value>(&event.data) else { continue };
-                for frame in super::response::frames(value) {
-                    if let Some(reply) = self.handle_frame(&frame, Some(id), session) {
-                        got_reply = Some(reply);
-                        break;
-                    }
-                }
-                if got_reply.is_some() {
-                    break;
-                }
-            }
-            if got_reply.is_some() {
-                break;
+                Ok(None) | Err(Stall::Http(_)) => return Ok(None),
+                Err(stall) => return Err(self.stall(method, stall)),
             }
         }
-        Ok((got_new_id, got_reply))
-    }
-
-    /// 建立 SSE 接續用的 GET 請求，標頭與 POST 共用 `request_headers`，並加 `Accept: text/event-stream`
-    /// 與 `Last-Event-ID`。
-    fn get_sse(&self, session: &Session, last_event_id: &str) -> reqwest::RequestBuilder {
-        self.client
-            .get(self.url.as_str())
-            .headers(self.request_headers(session, "text/event-stream", Some(last_event_id)))
     }
 }

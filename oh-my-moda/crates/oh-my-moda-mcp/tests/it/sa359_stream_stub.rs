@@ -1,5 +1,5 @@
 //! SA-359 批次 2b（REQ-319 FR-319-21～23）：可分段寫 SSE、保持連線、記錄 GET/POST 與
-//! 每次請求時間的本機串流 stub，並可停掉後在同一埠重新啟動。
+//! 每次請求時間的本機串流 stub。
 //! 不改既有 `sa359_mcp_http` 的 `Stub` 行為。
 
 use serde_json::Value;
@@ -35,7 +35,7 @@ impl StreamReq {
 pub enum StreamResp {
     /// SSE：依序寫入每段（每段寫完 flush），段與段之間休息 `delay`，最後關閉連線。
     Sse { segments: Vec<String>, delay: Duration },
-    /// 保持連線開啟不送內容（由外部或超時關閉）。
+    /// 保持連線開啟不送內容（直到用戶端關閉）。
     Hold,
     /// 一般回應（status, content-type, body, 額外標頭），連線隨即關閉。
     Plain { status: u16, content_type: &'static str, body: String, extra: Vec<(&'static str, &'static str)> },
@@ -81,21 +81,6 @@ impl StreamStub {
     pub fn count_get(&self) -> usize {
         self.seen().iter().filter(|r| r.method == "GET").count()
     }
-
-    pub fn count_post(&self) -> usize {
-        self.seen().iter().filter(|r| r.method == "POST").count()
-    }
-
-    /// 所有 GET 請求的時間點。
-    pub fn get_instants(&self) -> Vec<Instant> {
-        self.seen().iter().filter(|r| r.method == "GET").map(|r| r.instant).collect()
-    }
-
-    /// 所有 POST 請求的時間點。
-    pub fn post_instants(&self) -> Vec<Instant> {
-        self.seen().iter().filter(|r| r.method == "POST").map(|r| r.instant).collect()
-    }
-
 }
 
 fn read_request(stream: &TcpStream) -> Option<StreamReq> {
@@ -103,7 +88,7 @@ fn read_request(stream: &TcpStream) -> Option<StreamReq> {
     let mut line = String::new();
     reader.read_line(&mut line).ok()?;
     let parts: Vec<&str> = line.split_whitespace().collect();
-    let method = parts.get(0)?.to_string();
+    let method = parts.first()?.to_string();
     let target = parts.get(1)?.to_string();
     let mut headers = Vec::new();
     let mut len = 0;
@@ -137,7 +122,7 @@ fn respond(stream: &mut TcpStream, resp: &StreamResp) {
     match resp {
         StreamResp::Sse { segments, delay } => {
             // 無 content-length，依 connection: close 與 EOF 結束；讓 reqwest 以 chunked/直到關閉讀取。
-            let mut head = "HTTP/1.1 200 STUB\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n".to_string();
+            let head = "HTTP/1.1 200 STUB\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
             let _ = stream.write_all(head.as_bytes());
             for seg in segments {
                 let _ = stream.write_all(seg.as_bytes());
@@ -146,8 +131,8 @@ fn respond(stream: &mut TcpStream, resp: &StreamResp) {
             }
         }
         StreamResp::Hold => {
-            // 保持連線開啟，阻塞直到超時或連線被外部關閉。
-            std::thread::sleep(Duration::from_secs(30));
+            // 不回應，直到用戶端關閉連線。
+            let _ = stream.read(&mut [0u8; 1]);
         }
         StreamResp::Plain { status, content_type, body, extra } => {
             let mut head = format!(

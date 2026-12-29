@@ -78,3 +78,11 @@ fn id_only_without_blank_line_is_not_dispatched() {
     assert_eq!(got.len(), 1);
     assert_eq!(got[0].id.as_deref(), Some("e1"));
 }
+
+/// 只有 `retry` 的事件也要派送，接續的等待時間才會更新；後面的事件沿用先前的 `id`。
+#[test]
+fn retry_only_event_and_id_carry_over() {
+    let got = events(&[b"id: e1\ndata: {}\n\nretry: 250\n\n: comment\n\n"]);
+    assert_eq!(got.len(), 2, "只有註解時不派送：{got:?}");
+    assert_eq!((got[1].id.as_deref(), got[1].retry), (Some("e1"), Some(250)));
+}

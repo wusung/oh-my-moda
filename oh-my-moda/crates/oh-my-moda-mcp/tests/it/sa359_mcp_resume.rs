@@ -26,7 +26,7 @@ async fn connect_to(url: &str, request_ms: u64, idle_ms: Option<u64>) -> anyhow:
 
 /// `initialize` 回應（帶 session）。
 fn init_resp(req: &StreamReq) -> StreamResp {
-    let id = req.rpc()["id"].to_string();
+    let id = req.rpc()["id"].clone();
     StreamResp::Plain {
         status: 200,
         content_type: "application/json",
@@ -52,7 +52,7 @@ fn result_sse(call_id: u64) -> String {
 fn last_call(reqs: &[StreamReq]) -> Option<(u64, Instant)> {
     reqs.iter()
         .filter(|r| r.method == "POST" && r.rpc_method() == "tools/call")
-        .last()
+        .next_back()
         .map(|r| (r.rpc()["id"].as_u64().unwrap_or(0), r.instant))
 }
 
@@ -119,8 +119,8 @@ async fn no_id_no_get_outcome_unknown() {
                 "notifications/initialized" => notif_resp(),
                 "tools/call" => {
                     cc.fetch_add(1, Ordering::SeqCst);
-                    // 直接斷線，不送 id。
-                    StreamResp::Close
+                    // 串流已開始但沒有 id，隨即斷線（對照：#1 只多了 id）。
+                    StreamResp::Sse { segments: vec!["retry: 300\ndata: {}\n\n".into()], delay: Duration::ZERO }
                 }
                 _ => StreamResp::Plain { status: 200, content_type: "application/json", body: json!({}).to_string(), extra: vec![] },
             },
@@ -265,7 +265,11 @@ async fn resume_timeout_sends_cancelled() {
         }
     });
     let client = connect_to(&stub.url("/mcp"), 1_500, None).await.expect("connect");
+    let started = Instant::now();
     let err = client.call_tool("echo", json!({})).await.err().expect("timeout");
+    let elapsed = started.elapsed();
+    assert!(elapsed >= Duration::from_millis(1_400) && elapsed < Duration::from_secs(5), "應準時失敗：{elapsed:?}");
+    assert_eq!(stub.count_get(), 1, "逾時應發生在接續期間");
     let msg = format!("{err:#}");
     assert!(msg.contains("timed out"), "{msg}");
     assert_eq!(call_count.load(Ordering::SeqCst), 1, "tools/call 只送一次");
@@ -279,4 +283,60 @@ async fn resume_timeout_sends_cancelled() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert!(found, "應送出 notifications/cancelled");
+}
+
+/// 工具呼叫回 `call`（SSE 一段後關閉）、接續的 GET 回 `get` 的 stub。
+fn stub_with(call: impl Fn(u64) -> String + Send + Sync + 'static, get: impl Fn(u64) -> StreamResp + Send + Sync + 'static) -> StreamStub {
+    let call_id = AtomicUsize::new(0);
+    StreamStub::start(move |req: &StreamReq| match (req.method.as_str(), req.rpc_method().as_str()) {
+        ("GET", _) => get(call_id.load(Ordering::SeqCst) as u64),
+        (_, "initialize") => init_resp(req),
+        (_, "tools/call") => {
+            let id = req.rpc()["id"].as_u64().unwrap();
+            call_id.store(id as usize, Ordering::SeqCst);
+            StreamResp::Sse { segments: vec![call(id)], delay: Duration::ZERO }
+        }
+        _ => notif_resp(),
+    })
+}
+
+fn sse_body(body: String) -> StreamResp {
+    StreamResp::Plain { status: 200, content_type: "text/event-stream", body, extra: vec![] }
+}
+
+/// 事件 id 含不能放進標頭的控制字元：不接續、不 panic；對照：非 ASCII 的 id 可以接續。
+#[tokio::test]
+async fn event_id_that_cannot_be_a_header_gives_up() {
+    let bad = stub_with(|_| "id: a\u{1}b\nretry: 100\n\n".into(), |id| sse_body(result_sse(id)));
+    let client = connect_to(&bad.url("/mcp"), 10_000, None).await.expect("connect");
+    let msg = format!("{:#}", client.call_tool("echo", json!({})).await.unwrap_err());
+    assert!(msg.contains("The outcome is unknown"), "{msg}");
+    assert_eq!(bad.count_get(), 0);
+
+    let good = stub_with(|_| "id: 事件\nretry: 100\n\n".into(), |id| sse_body(result_sse(id)));
+    let client = connect_to(&good.url("/mcp"), 10_000, None).await.expect("connect");
+    client.call_tool("echo", json!({})).await.expect("resumed");
+    assert_eq!(good.count_get(), 1);
+}
+
+/// 接續的 GET 沒有回應時也受閒置上限限制，不會一直等到工具逾時。
+#[tokio::test]
+async fn resume_is_limited_by_idle_timeout() {
+    let stub = stub_with(|_| "id: e1\nretry: 100\n\n".into(), |_| StreamResp::Hold);
+    let client = connect_to(&stub.url("/mcp"), 30_000, Some(500)).await.expect("connect");
+    let msg = format!("{:#}", client.call_tool("echo", json!({})).await.unwrap_err());
+    assert!(msg.contains("sent no response or progress for 500 ms"), "{msg}");
+    assert_eq!(stub.count_get(), 1);
+}
+
+/// 同一段資料中，回應後面的 `list_changed` 不能漏掉；對照：沒有通知時旗標為假。
+#[tokio::test]
+async fn notification_after_the_reply_in_one_chunk_is_kept() {
+    const CHANGED: &str = "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/tools/list_changed\"}\n\n";
+    for (tail, expected) in [(CHANGED, true), ("", false)] {
+        let stub = stub_with(move |id| result_sse(id) + tail, |_| StreamResp::Close);
+        let client = connect_to(&stub.url("/mcp"), 10_000, None).await.expect("connect");
+        client.call_tool("echo", json!({})).await.expect("reply");
+        assert_eq!(client.take_tools_changed(), expected, "tail={tail:?}");
+    }
 }

@@ -1,5 +1,5 @@
 //! Streamable HTTP 傳輸（REQ-319 第一批，FR-319-01～07、10～12、14）。
-//! 每則 JSON-RPC 訊息一個 POST；回應可為 JSON 或 SSE。GET 推送串流、重試、接續、OAuth 不在本批。
+//! 每則 JSON-RPC 訊息一個 POST；回應可為 JSON 或 SSE。回應串流中斷時以 GET 接續（`resume.rs`）。
 
 mod cancel;
 mod error;
@@ -332,29 +332,20 @@ impl HttpConnection {
         Err(Failure::Status(status.as_u16(), text.unwrap_or_default(), None))
     }
 
-    /// 每個請求共用的標頭：設定的 `headers`、`Accept`、協定版本、session。`last_event_id` 只用於 SSE 接續的 GET。
-    fn request_headers(&self, session: &Session, accept: &str, last_event_id: Option<&str>) -> reqwest::header::HeaderMap {
-        let mut map = self.headers.clone();
-        map.insert(ACCEPT, accept.parse().unwrap());
+    /// 每個請求共用的標頭：設定的 `headers`、`Accept`、協定版本、session。
+    fn with_headers(&self, req: reqwest::RequestBuilder, accept: &str, session: &Session) -> reqwest::RequestBuilder {
+        let mut req = req.headers(self.headers.clone()).header(ACCEPT, accept);
         if let Some(version) = &session.version {
-            map.insert(reqwest::header::HeaderName::from_static("MCP-Protocol-Version"), version.as_str().parse().unwrap());
+            req = req.header("MCP-Protocol-Version", version.as_str());
         }
         if let Some(id) = &session.id {
-            map.insert(reqwest::header::HeaderName::from_static("Mcp-Session-Id"), id.as_str().parse().unwrap());
+            req = req.header("Mcp-Session-Id", id.as_str());
         }
-        if let Some(last) = last_event_id {
-            map.insert(reqwest::header::HeaderName::from_static("Last-Event-ID"), last.parse().unwrap());
-        }
-        map
+        req
     }
 
-    /// 每個請求共用的標頭：設定的 `headers`、`Accept`、協定版本、session。
     fn post(&self, body: &Value, session: &Session) -> reqwest::RequestBuilder {
-        let mut req = self.client
-            .post(self.url.as_str())
-            .headers(self.request_headers(session, ACCEPT_VALUE, None))
-            .json(body);
-        req
+        self.with_headers(self.client.post(self.url.as_str()), ACCEPT_VALUE, session).json(body)
     }
 
     /// 等待失敗轉為 [`Failure`]：閒置上限到時另成一類，其餘為連線或送出錯誤。

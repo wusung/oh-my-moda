@@ -2,6 +2,7 @@
 
 use super::error::with_outcome;
 use super::idle::{within_idle, Stall};
+use super::resume::Cursor;
 use super::session::Session;
 use super::{sse, Failure, HttpConnection, MAX_RESPONSE_BYTES};
 use crate::reader::Reply;
@@ -34,7 +35,7 @@ pub(super) async fn read_capped(resp: &mut reqwest::Response, cap: usize, idle: 
 }
 
 /// 一個 JSON 值可能是單一訊息或批次（陣列）；展開成逐則處理。
-pub(super) fn frames(value: Value) -> Vec<Value> {
+fn frames(value: Value) -> Vec<Value> {
     match value {
         Value::Array(items) => items,
         single => vec![single],
@@ -103,42 +104,52 @@ impl HttpConnection {
         idle: Option<Duration>,
     ) -> Result<Reply, Failure> {
         let mut parser = sse::Parser::default();
-        // 最近一次看到的事件 id（接續用）與最近一次的 retry。
-        let mut last_id: Option<String> = None;
-        let mut last_retry: Option<u64> = None;
-        loop {
+        let mut cursor = Cursor::default();
+        let failure = loop {
             match within_idle(idle, resp.chunk()).await {
                 Ok(Some(chunk)) => {
-                    let events = parser.feed(&chunk).map_err(|e| {
-                        let msg = format!("MCP server '{}': {e}; the call was stopped.", self.server);
-                        Failure::Other(anyhow!(with_outcome(msg, method)))
-                    })?;
-                    for event in events {
-                        last_id = event.id.clone();
-                        if event.retry.is_some() {
-                            last_retry = event.retry;
-                        }
-                        let Ok(value) = serde_json::from_str::<Value>(&event.data) else { continue };
-                        for frame in frames(value) {
-                            if let Some(reply) = self.handle_frame(&frame, Some(id), session) {
-                                return Ok(reply);
-                            }
-                        }
+                    if let Some(reply) = self.feed_sse(&mut parser, &chunk, method, id, session, &mut cursor)? {
+                        return Ok(reply);
                     }
                 }
-                Ok(None) => break, // 串流正常結束
-                Err(Stall::Idle(_limit)) => return Err(Failure::Idle(idle.unwrap_or(Duration::ZERO))), // 閒置逾時：不接續
-                Err(Stall::Http(_)) => break, // 讀取錯誤：有 id 時接續
+                Ok(None) => break Failure::Other(self.no_answer(method)),
+                Err(stall @ Stall::Http(_)) => break self.stall(method, stall),
+                // 閒置逾時不接續。
+                Err(stall @ Stall::Idle(_)) => return Err(self.stall(method, stall)),
+            }
+        };
+        // `initialize` 不接續；伺服器沒有給過事件 id 就無法接續，維持原本的錯誤。
+        if method == "initialize" || cursor.last_id.is_none() {
+            return Err(failure);
+        }
+        self.resume_sse(method, id, session, idle, cursor).await
+    }
+
+    /// 解析一段 SSE 並處理其中所有事件（回應後面的通知也不能漏掉），同時更新接續位置。
+    pub(super) fn feed_sse(
+        &self,
+        parser: &mut sse::Parser,
+        chunk: &[u8],
+        method: &str,
+        id: u64,
+        session: &Session,
+        cursor: &mut Cursor,
+    ) -> Result<Option<Reply>, Failure> {
+        let events = parser.feed(chunk).map_err(|e| {
+            let msg = format!("MCP server '{}': {e}; the call was stopped.", self.server);
+            Failure::Other(anyhow!(with_outcome(msg, method)))
+        })?;
+        let mut found = None;
+        for event in events {
+            cursor.update(&event);
+            let Ok(value) = serde_json::from_str::<Value>(&event.data) else { continue };
+            for frame in frames(value) {
+                if let Some(reply) = self.handle_frame(&frame, Some(id), session) {
+                    found.get_or_insert(reply);
+                }
             }
         }
-        // 尚未收到回應。initialize 不接續；沒有 id 時維持現在的錯誤；否則以 GET 加 Last-Event-ID 接續。
-        if method == "initialize" {
-            return Err(Failure::Other(self.no_answer(method)));
-        }
-        let Some(last_id) = last_id else {
-            return Err(Failure::Other(self.no_answer(method)));
-        };
-        self.resume_sse(method, id, session, idle, last_id, last_retry).await
+        Ok(found)
     }
 
     /// 回覆伺服器請求（FR-319-04）。在背景送出，不讓等待中的呼叫卡住；失敗或逾時只寫 debug log（不含方法名與本文）。
