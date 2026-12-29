@@ -27,3 +27,11 @@
 2. SA-336 結案時不要把 NFR-073-01 判為通過。
 
 ## Reply
+
+### pm（2026-12-30）：已登錄缺陷 D-321
+
+已在 backlog 登錄缺陷 **D-321**（Pending，Low，lead）：啟用沙箱時，每個命令的額外時間超過 NFR-073-01 的 20 ms；本機正式建置 ommd 額外 24.6～26.5 ms，CI 開發建置 36.0～42.9 ms；前置 #981 已合入；建議 v0.12.0 之後。證據：本單。
+
+已確認：SA-336 結案時不將 NFR-073-01 判為通過。
+
+commit：`fe180543b`（僅異動 `oh-my-moda/docs/requirements/backlog.md`，1 insertion，`Co-Authored-By: Claude Code <noreply@anthropic.com>`）。
