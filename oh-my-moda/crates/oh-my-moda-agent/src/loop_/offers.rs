@@ -46,7 +46,9 @@ impl AgenticLoop {
             let with = with_allow(settings, rules);
             matches!(self.gate_sync(ctx, &with, mode, prompts), SyncOutcome::Ready(ToolPermission::Allow))
         };
-        let save_rule = save_rule_text(ctx.tool_name, &ctx.tool_args).filter(|rule| allows(std::slice::from_ref(&rule.rule)));
+        // 沙箱鎖定時 WebFetch 的規則會被 FR-073-09 移除，不提供（c-2a 審查：重構時掉了這個檢查）。
+        let locked_webfetch = settings.sandbox_locked && ctx.tool_name.eq_ignore_ascii_case("webfetch");
+        let save_rule = if locked_webfetch { None } else { save_rule_text(ctx.tool_name, &ctx.tool_args).filter(|rule| allows(std::slice::from_ref(&rule.rule))) };
         Offers { save_rule, ..Offers::default() }
     }
 

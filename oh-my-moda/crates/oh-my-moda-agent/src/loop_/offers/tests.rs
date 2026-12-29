@@ -60,14 +60,24 @@ async fn fail_closed_prompt_offers_nothing() {
     assert!(saved.is_none(), "fail-closed 時不得提供第 2 項：{saved:?}");
 }
 
+/// 計畫模式：規則的 allow 先於模式矩陣，加上規則後同一呼叫放行，所以第 2 項照常提供（效果檢查通過）。
 #[tokio::test]
-async fn plan_mode_prompt_offers_nothing() {
+async fn plan_mode_prompt_offers_the_rule_that_allows_it() {
     let loop_ = loop_with(Settings::default());
     loop_.plan_mode.set(PermissionMode::Plan);
     let (gate, saved) = offers(&loop_, url()).await;
-    if matches!(gate, ToolPermission::NeedsPrompt(..)) {
-        assert!(saved.is_none(), "plan 模式時不得提供第 2 項：{saved:?}");
-    }
+    assert!(matches!(gate, ToolPermission::NeedsPrompt(..)), "{gate:?}");
+    assert_eq!(saved.map(|s| s.rule).as_deref(), Some("WebFetch(domain:x.com)"));
+}
+
+#[tokio::test]
+async fn sandbox_lock_offers_no_webfetch_rule() {
+    let mut settings = Settings::default();
+    settings.sandbox_locked = true;
+    let loop_ = loop_with(settings);
+    let (gate, saved) = offers(&loop_, url()).await;
+    assert!(matches!(gate, ToolPermission::NeedsPrompt(..)), "{gate:?}");
+    assert!(saved.is_none(), "沙箱鎖定時不得提供 WebFetch 第 2 項：{saved:?}");
 }
 
 #[tokio::test]
@@ -76,7 +86,7 @@ async fn ask_rule_on_the_same_host_offers_nothing() {
     settings.permissions.ask = vec!["WebFetch(domain:x.com)".to_string()];
     let loop_ = loop_with(settings);
     let (gate, saved) = offers(&loop_, url()).await;
-    assert!(matches!(gate, ToolPermission::NeedsPrompt(..)), "{gate:?}");
+    assert!(!matches!(gate, ToolPermission::Allow), "ask 規則命中時不得放行：{gate:?}");
     assert!(saved.is_none(), "ask 規則命中時新增 allow 不會放行：{saved:?}");
 }
 

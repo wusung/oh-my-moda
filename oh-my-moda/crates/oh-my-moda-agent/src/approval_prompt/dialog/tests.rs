@@ -97,15 +97,16 @@ fn second_option_follows_the_offer_and_no_stays_last() {
 }
 
 /// FR-316-11：內容完整顯示時才可能提供第 2 項；有省略時不提供（呼叫端依 `omits` 判定）。
+/// 省略只發生在 `push_limited` 的參數值（例：notebook_edit 的 source 超過 VALUE_LINES 行）。
 #[test]
-fn omission_is_reported_only_when_content_is_cut() {
-    let args = json!({"command": "echo ok"});
-    let request = Request { tool: "bash", args: &args, about: "", reason: "why", change: None };
-    let small = Screen { width: 80, height: 40 };
+fn omission_is_reported_only_when_a_value_is_cut() {
+    let screen = Screen { width: 80, height: 40 };
+    let small = json!({"cell": 2, "source": "a\nb"});
+    let request = Request { tool: "notebook_edit", args: &small, about: "", reason: "why", change: None };
+    assert!(!Dialog::new(&request, &Offers::default()).omits(LABEL, &request, screen), "完整內容不算省略");
+    let long = json!({"cell": 2, "source": (0..200).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n")});
+    let request = Request { tool: "notebook_edit", args: &long, about: "", reason: "why", change: None };
     let dialog = Dialog::new(&request, &Offers::default());
-    assert!(!dialog.omits(LABEL, &request, small), "完整內容不算省略");
-    let long = json!({"command": (0..200).map(|i| format!("echo {i}")).collect::<Vec<_>>().join("\n")});
-    let request = Request { tool: "bash", args: &long, about: "", reason: "why", change: None };
-    let tiny = Screen { width: 80, height: 8 };
-    assert!(Dialog::new(&request, &Offers::default()).omits(LABEL, &request, tiny), "超過畫面的內容應標示省略");
+    assert!(dialog.content(LABEL, &request, screen).contains("not shown"), "應實際省略");
+    assert!(dialog.omits(LABEL, &request, screen), "超過 VALUE_LINES 的值應標示省略");
 }

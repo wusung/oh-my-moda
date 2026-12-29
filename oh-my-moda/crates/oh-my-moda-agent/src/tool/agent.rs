@@ -25,6 +25,8 @@ pub struct AgentTool {
     settings: Option<Arc<Settings>>,
     /// Manager for creating and tracking subagents.
     subagent_manager: Arc<SubagentManager>,
+    /// 主會話的「不再詢問」規則（SA-355 c-2a）。
+    session_rules: crate::session_rules::SessionRules,
     /// Model used to execute the subagent's prompt. D-037：預設依 settings 建
     /// `AnthropicModel`（與主 agent 同協定）；父 agent 每次 `run()` 以
     /// `set_model` 同步成父 agent 當下的 model（含 `/model` 切換）。
@@ -64,6 +66,7 @@ impl AgentTool {
         Self {
             settings: Some(Arc::new(settings.clone())),
             subagent_manager,
+            session_rules: crate::session_rules::SessionRules::default(),
             model,
             forward_subagent_text: false,
             event_forwarder: None,
@@ -77,6 +80,19 @@ impl AgentTool {
     }
 
     /// REQ-175 FR-175-11：攜帶 settings 的建構子，供正式 agent 組裝使用。
+    /// 子代理與主會話共用「不再詢問」規則（SA-355 c-2a）。
+    pub fn with_session_rules(mut self, rules: crate::session_rules::SessionRules) -> Self {
+        self.session_rules = rules;
+        self
+    }
+
+    /// 子代理的 Agent：與主會話共用 [`crate::session_rules::SessionRules`]。
+    fn new_agent(&self, model: Arc<dyn Model>, settings: Arc<Settings>) -> Agent {
+        let mut agent = Agent::new(model, settings);
+        agent.session_rules = self.session_rules.clone();
+        agent
+    }
+
     pub fn with_settings(
         subagent_manager: Arc<SubagentManager>,
         settings: Arc<Settings>,
@@ -86,6 +102,7 @@ impl AgentTool {
             settings: Some(settings.clone()),
             subagent_manager,
             model,
+            session_rules: crate::session_rules::SessionRules::default(),
             forward_subagent_text: false,
             event_forwarder: None,
             parent_tool_use_id: Arc::new(Mutex::new(None)),
@@ -356,7 +373,7 @@ impl Tool for AgentTool {
             // 父模型（D-037），設定的模型仍須通過 availableModels／deniedModels。
             let settings = self.settings.as_ref().unwrap().clone();
             let model = subagent_model(&self.subagent_manager, &subagent_type, self.model.lock().unwrap().clone(), &settings)?;
-            let mut exec_agent = Agent::new(model, settings);
+            let mut exec_agent = self.new_agent(model, settings);
             exec_agent.subagent_manager = self.subagent_manager.clone();
             exec_agent.set_default_agent_type(Some(subagent_type.clone()));
             exec_agent.is_subagent = true;
