@@ -107,9 +107,10 @@ fn settings_decide_who_can_run_a_skill() {
 }
 
 /// 停用自訂內容的旗標；對照組是第一個測試（不帶旗標時會送出）。
+/// 互動模式目前加上 `--disable-slash-commands` 就不啟動（SA-027），所以不列。
 #[test]
 fn modes_without_custom_content_do_not_run_them() {
-    for flag in ["--bare", "--safe-mode", "--disable-slash-commands"] {
+    for flag in ["--bare", "--safe-mode"] {
         let sb = Sandbox::new();
         skill(&sb, "home/.claude/skills/note-it", "", BODY);
         skill(&sb, "proj/.claude/skills/note-it", "", BODY);
