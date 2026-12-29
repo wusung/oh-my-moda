@@ -27,6 +27,8 @@
 //! `@path` in a layer imports another file (REQ-312, see `imports`): the layer itself stays
 //! verbatim and each imported file follows it in its own `<class> import` block.
 //!
+//! Rule files (`.claude/rules/**/*.md`, REQ-182, see `rules`) follow the five layers.
+//!
 //! Injected content is the raw file content (UTF-8 decoded, byte-for-byte,
 //! no truncation, no summarization — NFR-008-03).
 
@@ -34,6 +36,7 @@ use oh_my_moda_config::settings::Settings;
 use std::path::{Path, PathBuf};
 
 mod imports;
+pub(crate) mod rules;
 
 /// One layer of the AGENTS.md hierarchy, in injection order.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -112,6 +115,8 @@ pub struct ClaudeMdInjection {
     pub warnings: Vec<String>,
     /// Every loaded file, in injection order.
     pub files: Vec<LoadedFile>,
+    /// Rules with `paths`, sent once a matching file is used (REQ-182).
+    pub scoped: Vec<rules::ScopedRule>,
 }
 
 /// Load the hierarchy and build the injection block, without expanding imports (code review rules).
@@ -122,9 +127,12 @@ pub fn load_injection(cwd: &Path, home: &Path) -> ClaudeMdInjection {
     load_layers(hierarchy(cwd, home), None)
 }
 
-/// Like [`load_injection`], and expands the `@path` imports of every layer (REQ-312).
+/// Like [`load_injection`], and expands the `@path` imports of every layer (REQ-312) and loads the rule files (REQ-182).
 pub fn load_with_imports(cwd: &Path, home: &Path, settings: &Settings) -> ClaudeMdInjection {
-    load_layers(hierarchy(cwd, home), Some(imports::Importer::new(settings, cwd, home)))
+    let mut importer = imports::Importer::new(settings, cwd, home);
+    let mut out = load_layers(hierarchy(cwd, home), Some(&mut importer));
+    rules::append(&mut out, &mut importer, cwd, home);
+    out
 }
 
 /// REQ-015 FR-015-04: instruction files of the `--add-dir` directories (used with
@@ -149,10 +157,10 @@ pub fn load_add_dirs(dirs: &[PathBuf], cwd: &Path, home: &Path, settings: &Setti
             }
         }
     }
-    load_layers(layers, Some(imports::Importer::new(settings, cwd, home)))
+    load_layers(layers, Some(&mut imports::Importer::new(settings, cwd, home)))
 }
 
-fn load_layers(layers: Vec<ClaudeMdLayer>, mut importer: Option<imports::Importer>) -> ClaudeMdInjection {
+fn load_layers(layers: Vec<ClaudeMdLayer>, mut importer: Option<&mut imports::Importer>) -> ClaudeMdInjection {
     let mut blocks = Vec::new();
     let mut out = ClaudeMdInjection::default();
     for layer in layers {

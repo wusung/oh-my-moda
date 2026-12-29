@@ -15,6 +15,7 @@ use crate::settings::PermissionsSettings;
 use crate::tool_names;
 
 pub mod advice;
+mod globs;
 mod legacy;
 mod links;
 mod matcher;
@@ -22,6 +23,7 @@ pub mod normalize;
 mod parse;
 mod restrictions;
 
+pub use globs::Globs;
 pub use links::unresolvable;
 use links::Places;
 use matcher::PathPattern;

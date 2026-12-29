@@ -32,6 +32,7 @@ mod prompt_answer;
 mod protected_paths;
 mod offers;
 mod rule_decision;
+mod rule_files;
 pub use max_turns::{configure_print_mode, DEFAULT_MAX_ITERATIONS_INTERACTIVE, LIMIT_PRECEDENCE};
 mod safety_gate;
 mod skill_call;
@@ -125,6 +126,8 @@ pub struct AgenticLoop {
     pub(crate) pending_amend: std::sync::Mutex<Vec<String>>,
     /// PreToolUse hook 的 `additionalContext`，待該批工具結果全部加入後送出（D-202）。
     hook_contexts: std::sync::Mutex<Vec<String>>,
+    /// 該批工具碰到的檔案，用來附上有 `paths` 的規則（REQ-182）。
+    touched_files: std::sync::Mutex<Vec<PathBuf>>,
     /// 代理定義的 `maxTurns`：子代理上限取 min(既有上限, maxTurns)（SA-381 裁決 7）。
     pub max_turns: Option<u32>,
 }
@@ -178,6 +181,7 @@ impl AgenticLoop {
             mid_turn_inbox: None,
             pending_amend: std::sync::Mutex::new(Vec::new()),
             hook_contexts: std::sync::Mutex::new(Vec::new()),
+            touched_files: Default::default(),
             max_turns: None,
         }
     }
