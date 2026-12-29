@@ -342,6 +342,9 @@ fn tool_blocks(request: &Value) -> (usize, usize) {
     (count("id"), count("tool_use_id"))
 }
 
+/// 中途壓縮時接續內容最後的指示。
+const MID_TURN: &str = "Continue the original task directly from where it stopped.";
+
 // ==== #8：回合中途，工具結果之後的主請求超限 ====
 
 #[test]
@@ -365,11 +368,14 @@ fn t8_mid_turn_overflow_after_tool_result() {
     // 只看 messages 的內容區塊；工具定義也含工具名稱，不能對整個請求比對。
     assert_eq!(tool_blocks(&run.requests[1]), (1, 1), "{:#}", run.requests[1]["messages"]);
     assert!(run.requests[1]["messages"].to_string().contains("notes content"), "{:#}", run.requests[1]["messages"]);
+    // 提問已有工具結果回應，所以和工具呼叫一起進摘要；重送時只剩摘要與接續指示（FR-310-16）。
     assert!(is_summary_request(&run.requests[2]), "request 2 is the summary");
-    let resend = run.requests[3].to_string();
-    assert!(resend.contains("SUMMARY-E") && resend.contains("second-turn-question"), "resend has summary + new prompt");
-    let (calls, results) = tool_blocks(&run.requests[3]);
-    assert_eq!(calls, results, "{:#}", run.requests[3]["messages"]);
+    assert!(run.requests[2].to_string().contains("second-turn-question"), "提問在摘要請求內");
+    assert_eq!(tool_blocks(&run.requests[2]), (1, 1), "{:#}", run.requests[2]["messages"]);
+    let resend = run.requests[3]["messages"].to_string();
+    assert!(resend.contains("SUMMARY-E") && resend.contains(MID_TURN), "{resend}");
+    assert!(!resend.contains("second-turn-question"), "{resend}");
+    assert_eq!(tool_blocks(&run.requests[3]), (0, 0), "{resend}");
 }
 
 // ==== #9：只有一則使用者訊息就超限，nothing to compact ====
@@ -419,7 +425,7 @@ fn t10_disable_auto_compact_overflow() {
     assert!(is_summary_request(&run.requests[1]), "request 1 is summary");
 }
 
-// ==== #11：摘要請求回 500 ====
+// ==== #11：摘要請求失敗（400，不是超限；500 會自動重試）====
 
 #[test]
 fn t11_summary_failure_keeps_full_history() {
@@ -427,7 +433,7 @@ fn t11_summary_failure_keeps_full_history() {
     first_turn(&env);
     let run = second_turn(&env, vec![
         http_error(400, "prompt is too long: 250000 tokens > 200000 maximum"),
-        http_error(500, "internal error"),
+        http_error(400, "invalid request"),
     ]);
     assert_eq!(run.out.status.code(), Some(1), "stderr: {}", stderr(&run));
     let out = format!("{}{}", stdout(&run), stderr(&run));
