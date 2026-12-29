@@ -42,7 +42,7 @@ const CAMEL: [(&str, PermissionMode); 6] = [
 fn a_camel_case_values_parse() {
     crate::isolated::isolated!();
     for (v, want) in CAMEL {
-        let r = mode_of("mode", v);
+        let r = mode_of("defaultMode", v);
         assert!(r.warnings.is_empty(), "{v}: warnings={:?}", r.warnings);
         assert_eq!(r.settings.permissions.mode, want, "{v}");
     }
@@ -54,7 +54,7 @@ fn b_legacy_pascal_case_values_still_parse() {
     let legacy = [
         ("Manual", PermissionMode::Manual),
         ("Plan", PermissionMode::Plan),
-        ("Accept", PermissionMode::Accept),
+        ("Accept", PermissionMode::AcceptEdits),
         ("AcceptEdits", PermissionMode::AcceptEdits),
         ("Auto", PermissionMode::Auto),
         ("BypassPermissions", PermissionMode::BypassPermissions),
@@ -62,7 +62,7 @@ fn b_legacy_pascal_case_values_still_parse() {
     ];
     for (v, want) in legacy {
         let r = mode_of("mode", v);
-        assert!(r.warnings.is_empty(), "{v}: warnings={:?}", r.warnings);
+        assert!(r.warnings.len() == 1 && r.warnings[0].contains("已棄用"), "{v}: warnings={:?}", r.warnings); // SA-307
         assert_eq!(r.settings.permissions.mode, want, "{v}");
     }
 }
@@ -77,7 +77,7 @@ fn c_default_mode_and_mode_keys_both_accepted() {
     assert_eq!(r.settings.permissions.mode, PermissionMode::Plan);
     // 兩者並存：以 Claude Code 鍵名 defaultMode 為準
     let r = load(r#"{"permissions":{"mode":"plan","defaultMode":"dontAsk"}}"#);
-    assert!(r.warnings.is_empty(), "warnings={:?}", r.warnings);
+    assert_eq!(r.warnings.len(), 1, "warnings={:?}", r.warnings); // SA-307：舊鍵警告一次
     assert_eq!(r.settings.permissions.mode, PermissionMode::DontAsk);
 }
 
@@ -100,7 +100,7 @@ fn e_cli_value_parser_accepts_bypass_permissions() {
     // ommd `--permission-mode` 的 value_parser（args.rs parse_permission_mode）直接委派 from_str_value。
     assert_eq!(PermissionMode::from_str_value("bypassPermissions"), Ok(PermissionMode::BypassPermissions));
     assert_eq!(PermissionMode::from_str_value("manual"), Ok(PermissionMode::Manual));
-    assert_eq!(PermissionMode::from_str_value("accept"), Ok(PermissionMode::Accept));
+    assert_eq!(PermissionMode::from_str_value("accept"), Ok(PermissionMode::AcceptEdits));
 }
 
 #[test]

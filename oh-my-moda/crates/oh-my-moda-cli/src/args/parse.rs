@@ -23,7 +23,18 @@ pub(crate) fn parse_permission_prompt_tool(s: &str) -> Result<String, String> {
     }
 }
 
-/// Parse the --permission-mode value. Returns an error listing valid values on failure.
+/// Parse the --permission-mode value; old spellings print one deprecation line on stderr (SA-307).
+/// Invalid values exit 1 with the allowed choices (CC parity; clap's own usage errors exit 2).
 pub(crate) fn parse_permission_mode(s: &str) -> Result<PermissionMode, String> {
-    PermissionMode::from_str_value(s)
+    let mode = PermissionMode::from_str_value(s).unwrap_or_else(|_| {
+        eprintln!(
+            "error: option '--permission-mode <mode>' argument '{s}' is invalid. \
+             Allowed choices are acceptEdits, auto, bypassPermissions, manual, dontAsk, plan."
+        );
+        std::process::exit(1);
+    });
+    if let Some(note) = PermissionMode::flag_deprecation(s) {
+        eprintln!("{note}");
+    }
+    Ok(mode)
 }

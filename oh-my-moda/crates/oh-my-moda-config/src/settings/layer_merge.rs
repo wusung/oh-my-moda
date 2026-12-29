@@ -310,6 +310,7 @@ pub(super) fn read_managed(path: &Path, safe_mode: bool, warnings: &mut Vec<Stri
         super::safe_mode::strip_disabled("managed", &mut obj);
     }
     warnings.extend(super::sandbox::legacy_key_warnings(path, &obj));
+    warnings.extend(crate::permission_mode::settings_deprecation(path, &obj)); // SA-307
     warnings.extend(tools_key_warning("managed", path, &obj)); // REQ-016 OQ-5
     if let Some(Value::Object(model)) = obj.get_mut("model")
         && FIELDS.iter().any(|k| model.contains_key(*k))
@@ -405,7 +406,7 @@ fn merge_candidates(
                 if !project_allow && guard.is_project_file(&layer, &path) {
                     project_allow::strip(&mut obj); // D-114；說明由 CLI 啟動時印一次
                 }
-                warnings.extend(super::sandbox::legacy_key_warnings(&path, &obj)); // D-142
+                warnings.extend(super::sandbox::legacy_key_warnings(&path, &obj).into_iter().chain(crate::permission_mode::settings_deprecation(&path, &obj))); // D-142、SA-307
                 warnings.extend(tools_key_warning(&layer, &path, &obj)); // REQ-016 OQ-5
                 let obj = super::sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj));
                 let mut obj = super::worktree::normalize_keys(obj); // D-152

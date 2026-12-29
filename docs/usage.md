@@ -520,7 +520,7 @@ ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
 
 - `/plan` 的輸出與 Claude Code 相同：進入時顯示 `Enabled plan mode. …`，離開時顯示 `Exited plan mode. …`。
 - 計畫檔存放於 `plansDirectory`（預設 `~/.moda/plans`，目錄權限 0700、檔案權限 0600，檔名為 `<session-id>-<seq>.md`）。非 TTY 環境下不顯示核准選單，也不會卡住等待輸入。
-- 設定檔可用 `permissions.mode`（或 `permissions.defaultMode`，見 D-058）設為 `plan`。
+- 設定檔可用 `permissions.defaultMode` 設為 `plan`（D-058）。
 - 不支援 Shift+Tab 循環切換模式，請改用 `/plan` 或 `--permission-mode`。
 - `-p` 不提供 `EnterPlanMode`、`ExitPlanMode`；模型仍呼叫時會收到錯誤，不會切換模式。需要計畫模式時，請以 `--permission-mode plan` 啟動（D-065）。
 - `ommd --help` 的 `PLAN MODE` 段落列出上述用法，以及 EnterPlanMode／ExitPlanMode 的 hook matcher 說明。
@@ -4694,9 +4694,14 @@ ommd --permission-mode bypassPermissions -p "..."
 ```
 
 - settings 用 Claude Code 的鍵名 `permissions.defaultMode`；舊的 `permissions.mode` 仍可用，兩者並存時以 `defaultMode` 為準。
+- v0.12.0 起（尚未出版），下列舊寫法照常生效，但會在 stderr 警告一行並附正式寫法，之後的版本會移除（SA-307）：
+  - 設定鍵 `permissions.mode`。
+  - 大小寫與上表第一欄不同的值，例如 `BypassPermissions`。`manual` 是正式寫法，不警告。
+  - `accept`：等同 `acceptEdits`。
+- v0.12.0 起，`--permission-mode` 的值無效時以狀態碼 1 結束（之前是 2），訊息列出可用的值。
 - 寫回設定時一律輸出 camelCase（例：`default`、`acceptEdits`）。
 - 不合法的值會報錯並列出合法值：`invalid permission mode "<值>": expected one of 'default', 'acceptEdits', 'plan', 'bypassPermissions', 'dontAsk', 'auto'`。
-- v0.12.0 起，互動模式的 `/permission-mode <模式>` 接受 `default`（同 `manual`）、`acceptEdits`、`plan`、`auto`，以及 ommd 專有的 `accept`，不分大小寫。v0.11.0 以前只接受 manual／plan／accept／auto。
+- v0.12.0 起，互動模式的 `/permission-mode <模式>` 接受 `default`（同 `manual`）、`acceptEdits`、`plan`、`auto`，以及舊值 `accept`，不分大小寫。v0.11.0 以前只接受 manual／plan／accept／auto。
   - `bypassPermissions` 與 `dontAsk` 不能在會話中切換，請在啟動時以 `--permission-mode` 指定。
   - 設定停用 auto 模式（`disableAutoMode`）時，不能切換到 `auto`，訊息會說明是哪個設定檔停用的。
   - 不能切換時，目前的模式不變。
