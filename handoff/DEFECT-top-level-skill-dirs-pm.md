@@ -43,3 +43,7 @@ backlog 中不存在同一項缺陷，已登錄新缺陷 **D-320**：
 | 註記 | 2026-12-29 PM 登錄；證據 handoff/DEFECT-top-level-skill-dirs-pm.md、GitHub 測試 run 52531198358（c49ff7886） |
 
 已以 `git commit -- docs/requirements/backlog.md handoff/DEFECT-top-level-skill-dirs-pm.md` 只提交這兩個檔案（未碰 `tests/acceptance/SA-051.sh`）。
+
+### pm（2026-12-30）：work_audit 最終確認，本單已結案
+
+Reply 已寫登錄 D-320 結果（Pending，Medium，lead，已派給 swe-20262624，交接單 /home/ubuntu/Workspace/oh-my-moda/handoff/D-320-swe-20262624.md）。D-320 PR #982 已合入 main（a1c092916），維持 In Progress，等候選版驗收。無進一步動作，維持結案。

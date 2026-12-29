@@ -56,3 +56,5 @@ d667eb7e2 D-186: 端點錯誤、session logs 與 critique 輸出過濾終端控�
 - 六組共 55 項測試，0 失敗，D186-TESTS ALL PASS
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #986 df587a9f5bcaef188b5bce6e286004267c7f36d3（pr_merge.py）

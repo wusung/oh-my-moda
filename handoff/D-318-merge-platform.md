@@ -15,3 +15,5 @@
 測試（GitHub Actions）：cli `d318_` 1、`d320_` 6、`d159_` 2；agent `d102_` 7，全部通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #988 d14dcbc9293586b78d730cc912ec4aea28b57ce6（pr_merge.py）
