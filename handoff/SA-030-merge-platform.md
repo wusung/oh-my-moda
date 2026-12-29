@@ -2,9 +2,9 @@
 **PR:** #998 https://github.com/wusung/oh-my-moda/pull/998
 **分支：** SA-030-swe-20262644
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-030-swe-20262644
-**Head：** 6051ef6674ae2ae4c149b4121888c7af22609e6d
+**Head：** da0786203cd93721483f1e00cf45001982bed5db
 **標題：** system prompt 附加文字可從檔案讀取
-**開立：** task_pr.py 2026-12-30 02:37:39（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-30 02:55:10（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## 摘要（SA-030 第 1 部分，REQ-030）
