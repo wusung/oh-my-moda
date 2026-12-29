@@ -2,15 +2,16 @@
 //! 一律檢查送給模型的請求，不看模型的回答。
 #![cfg(unix)]
 
+use crate::d114_support::wait_for;
 use crate::sa047_remote_control_reply::{Fixture, KEY, SLOW, WAIT};
 use crate::sa395_remote_conversation::{ask, last_request, message, ALPHA};
 use oh_my_moda_cli::remote_conversations::greeting::{self, Origin};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
 
 const RESUMED: &str = "已重新連線，接回原對話。";
 const LOST: &str = "無法接回原對話，已開新對話。";
@@ -21,6 +22,8 @@ struct Network {
     addr: String,
     /// 每條連線的（用戶端側、伺服器側）。
     links: Arc<Mutex<Vec<(TcpStream, TcpStream)>>>,
+    /// 最近轉送給用戶端的資料是否以回覆結束標示結尾。
+    reply_ended: Arc<AtomicBool>,
 }
 
 impl Network {
@@ -29,6 +32,8 @@ impl Network {
         let addr = listener.local_addr().unwrap().to_string();
         let (links, server) = (Arc::new(Mutex::new(Vec::new())), server.to_string());
         let accepted = Arc::clone(&links);
+        let reply_ended = Arc::new(AtomicBool::new(false));
+        let ended = Arc::clone(&reply_ended);
         std::thread::spawn(move || {
             for client in listener.incoming().flatten() {
                 let Ok(upstream) = TcpStream::connect(&server) else { continue };
@@ -37,14 +42,12 @@ impl Network {
                 let (mut from, mut to) = pair();
                 // 用戶端側中斷時不通知伺服器，與真實的網路中斷相同。
                 std::thread::spawn(move || std::io::copy(&mut from, &mut to));
-                let (mut to, mut from) = pair();
-                std::thread::spawn(move || {
-                    let _ = std::io::copy(&mut from, &mut to);
-                    let _ = to.shutdown(Shutdown::Both);
-                });
+                let (to, from) = pair();
+                let ended = Arc::clone(&ended);
+                std::thread::spawn(move || forward_replies(from, to, &ended));
             }
         });
-        Self { addr, links }
+        Self { addr, links, reply_ended }
     }
 
     /// 切斷最近一條連線的用戶端側，回傳仍然連著的伺服器側。
@@ -54,9 +57,26 @@ impl Network {
         server
     }
 
+    /// 等目前的回覆完整送達用戶端，再切斷兩側。
     fn cut(&self) {
+        wait_for("回覆結束", || self.reply_ended.load(Ordering::SeqCst));
+        self.reply_ended.store(false, Ordering::SeqCst);
         self.cut_client_side().shutdown(Shutdown::Both).unwrap();
     }
+}
+
+fn forward_replies(mut from: TcpStream, mut to: TcpStream, ended: &AtomicBool) {
+    let (mut buf, mut tail) = ([0; 4096], Vec::new());
+    while let Ok(n @ 1..) = from.read(&mut buf) {
+        ended.store(false, Ordering::SeqCst); // 用戶端先印出文字時，不得看到上一則回覆的狀態
+        if to.write_all(&buf[..n]).is_err() {
+            break;
+        }
+        tail.extend_from_slice(&buf[..n]);
+        ended.store(tail.ends_with(b"\n\x04\n"), Ordering::SeqCst);
+        tail.drain(..tail.len().saturating_sub(3));
+    }
+    let _ = to.shutdown(Shutdown::Both);
 }
 
 /// 讀 stderr 直到出現 `line`；回傳途中的其他行。
@@ -259,11 +279,7 @@ fn reconnecting_during_a_reply_stops_the_old_turn() {
     let mut client = f.interactive_via(&network.addr);
     let notices = client.notices();
     client.send(SLOW);
-    let limit = Instant::now() + WAIT;
-    while f.requests.lock().unwrap().is_empty() {
-        assert!(Instant::now() < limit, "模型沒有收到請求");
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
+    wait_for("模型收到請求", || !f.requests.lock().unwrap().is_empty());
     let mut old = network.cut_client_side();
     wait_notice(&notices, RESUMED);
     wait_notice(&notices, INCOMPLETE);
