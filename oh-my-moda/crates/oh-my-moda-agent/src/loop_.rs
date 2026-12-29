@@ -34,6 +34,7 @@ mod rule_decision;
 pub use max_turns::{configure_print_mode, DEFAULT_MAX_ITERATIONS_INTERACTIVE, LIMIT_PRECEDENCE};
 mod safety_gate;
 mod skill_call;
+mod stop_hook;
 mod streaming;
 mod terminal_prompt;
 mod tool_call;
@@ -52,7 +53,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::path::PathBuf;
 #[cfg(test)] use serde_json::Value; // 同上
-use oh_my_moda_hooks::{Hooks, StopDecision};
+use oh_my_moda_hooks::Hooks;
 use generate::TurnFallback;
 #[cfg(test)] use generate::format_fallback_notice;
 use loop_guard::LoopGuard;
@@ -235,8 +236,7 @@ impl AgenticLoop {
         // plus no-progress detection via LoopGuard.
         let mut guard = LoopGuard::new(self.max_turns);
         let mut turn: u32 = 0;
-        // Number of times a Stop hook has blocked the session end. Handoff caps this at 2.
-        let mut stop_blocks: u32 = 0;
+        let mut stop = stop_hook::StopState::default();
         // FR-168-28：文字-only 斷線後自動續寫次數（-p、subagent，每回合最多 3 次）。
         let mut text_continues: u32 = 0;
         // REQ-174：turn 範圍的 fallback 狀態；每次 run/run_streaming 重建（FR-174-08）。
@@ -274,6 +274,7 @@ impl AgenticLoop {
 
             // If the model returned tool calls, we execute them and add the results to the messages.
             if !generation.tool_calls.is_empty() {
+                stop.tool_called();
                 // FR-168-28：斷線保留的已完成工具會在此執行（恰好 1 次，未完成的不執行）。
                 // 通知已於上方 show_preserved_notice 統一顯示，不寫進對話歷史、不影響 -p stdout。
                 // Add the assistant's message with tool calls
@@ -301,11 +302,9 @@ impl AgenticLoop {
                 self.compact_mid_turn(&mut messages).await?;
             } else {
                 // No tool calls, we assume the model has returned a final answer.
-                if self.handle_stop_hook(&generation, &mut messages, &mut stop_blocks, turn).await? {
-                    continue;
+                if let Some(answer) = self.finish_turn(&generation, &mut messages, &mut stop).await {
+                    return Ok(answer);
                 }
-                self.record_assistant(&generation);
-                return Ok(generation.text);
             }
         }
     }
@@ -422,44 +421,6 @@ impl AgenticLoop {
             spinner.stop().await;
         }
         gen_result
-    }
-
-    /// 執行 Stop hook；若阻擋（Block）則將原因寫入 messages 並繼續下一輪，
-    /// 最多阻擋 2 次後強制停止（Handoff 上限）。回傳 true 表示應 continue。
-    async fn handle_stop_hook(
-        &mut self,
-        generation: &Generation,
-        messages: &mut Vec<Generation>,
-        stop_blocks: &mut u32,
-        _turn: u32,
-    ) -> Result<bool, anyhow::Error> {
-        let _hook_cwd = crate::exec_cwd::current()
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        match self
-            .hooks
-            .run_stop(&self.session_id, &_hook_cwd, self.scratchpad_dir.as_deref())
-            .await
-        {
-            StopDecision::Block(reason) => {
-                if *stop_blocks >= 2 {
-                    eprintln!(
-                        "warning: Stop hook blocked the stop {} times (limit 2); forcing stop",
-                        *stop_blocks + 1
-                    );
-                    return Ok(false);
-                }
-                *stop_blocks += 1;
-                messages.push(Generation {
-                    thinking: Vec::new(),
-                    usage: None,
-                    text: reason,
-                    tool_calls: Vec::new(),
-                });
-                Ok(true)
-            }
-            StopDecision::Allow => Ok(false),
-        }
     }
 }
 #[cfg(test)]

@@ -1,5 +1,5 @@
 //! D-112（REQ-004 AC-004-05）：hook 逾時。設定一律由 JSON 載入，連同解析一起驗證。
-use crate::{Hooks, InterruptDecision, InterruptSource, PreToolUseDecision, StopDecision};
+use crate::{Hooks, InterruptDecision, InterruptSource, PreToolUseDecision, StopInput, StopOutcome};
 use oh_my_moda_config::settings::{HookCommand, Settings};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -72,7 +72,7 @@ async fn dropped_hook_future_kills_hook_tree() {
     let dir = tempfile::tempdir().unwrap();
     let pid_file = dir.path().join("pid");
     let hooks = hooks_from("Stop", json!({"command": sleeping_command(&pid_file)}));
-    let run = hooks.run_stop("s", "/tmp", None);
+    let run = hooks.run_stop(StopInput { session_id: "s", cwd: "/tmp", ..Default::default() });
     assert!(tokio::time::timeout(Duration::from_millis(500), run).await.is_err());
     assert_child_gone(&pid_file);
 }
@@ -114,6 +114,6 @@ async fn stop_timeout_discards_output_and_allows() {
     let command = r#"echo '{"decision":"block","reason":"no"}'; sleep 5"#;
     let hooks = hooks_from("Stop", json!({"command": command, "timeout": 0.5}));
     let start = Instant::now();
-    assert_eq!(hooks.run_stop("s", "/tmp", None).await, StopDecision::Allow);
+    assert_eq!(hooks.run_stop(StopInput { session_id: "s", cwd: "/tmp", ..Default::default() }).await, StopOutcome::default());
     assert!(start.elapsed() < Duration::from_secs(3), "{:?}", start.elapsed());
 }
