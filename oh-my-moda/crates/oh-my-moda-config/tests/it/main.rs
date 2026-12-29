@@ -20,3 +20,4 @@ mod d280_command_guard;
 mod isolated;
 mod permission_gate;
 mod sa333_git_fuzz;
+mod sa355_local_rules;

@@ -25,6 +25,7 @@ mod preserved;
 mod pre_tool_hook;
 mod prompt_answer;
 mod protected_paths;
+mod offers;
 mod rule_decision;
 pub use max_turns::{configure_print_mode, DEFAULT_MAX_ITERATIONS_INTERACTIVE, LIMIT_PRECEDENCE};
 mod safety_gate;
@@ -66,6 +67,10 @@ pub struct AgenticLoop {
     pub settings: Arc<Settings>,
     /// Mutable plan-mode override shared with EnterPlanMode/ExitPlanMode tools.
     pub plan_mode: PlanModeState,
+    /// 本次會話內「不再詢問」產生的規則（SA-355 c-2a）。
+    pub session_rules: crate::session_rules::SessionRules,
+    /// 子代理的回合：不提供「不再詢問」的第 2 項（SA-355 c-2a）。
+    pub is_subagent: bool,
     /// Hooks manager
     hooks: Hooks,
     /// Optional system prompt to be sent as the first message with role="system"
@@ -132,6 +137,8 @@ impl AgenticLoop {
             tool_filter: Default::default(),
             settings,
             plan_mode,
+            session_rules: crate::session_rules::SessionRules::default(),
+            is_subagent: false,
             pending_tool_call_ids: Vec::new(),
             hooks,
             system_prompt,

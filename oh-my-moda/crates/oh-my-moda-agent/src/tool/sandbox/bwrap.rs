@@ -256,6 +256,7 @@ impl SandboxRun {
         if failed && self.refused.is_none() {
             let text = format!("{}\n{}", output.stdout_text(), stderr);
             notes.extend(failure_note(&text, &self.hidden));
+            notes.extend(super::git_note::note(&text));
         }
         if !restored.is_empty() {
             let list = |paths: Vec<&PathBuf>| paths.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("、");

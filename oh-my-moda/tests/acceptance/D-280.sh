@@ -249,7 +249,7 @@ mcp_explicit = "OMMD_API_KEY=explicit-key" in menv
 mcp_no_inherited = ("OMMD_AUTH_TOKEN=fake-" not in menv) and ("OMMD_API_KEY=fake-" not in menv)
 mcp_other_keys = any(x in menv for x in VARS if x!="OMMD_API_KEY")
 rec("D-mcp-env", rd.returncode in (0,1) and mcp_explicit and mcp_no_inherited and not mcp_other_keys,
-    "MCP OMMD_API_KEY=explicit-key=%s 無繼承值=%s 無其他金鑰=%s rc=%d mcpenv=%r" % (mcp_explicit, mcp_no_inherited, not mcp_other_keys, rd.returncode, menv.strip()[:120]))
+    "MCP 明確設定的假金鑰有傳入=%s 無繼承值=%s 無其他金鑰=%s rc=%d mcpenv=%r" % (mcp_explicit, mcp_no_inherited, not mcp_other_keys, rd.returncode, menv.strip().replace("explicit-key", "<假值>")[:120]))
 dstub.server_close()
 
 # =========================================================

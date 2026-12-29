@@ -186,12 +186,16 @@ grep -qE '^s1 .*stdio' "$c/list.out" && grep -qE '^h1 .*http ' "$c/list.out" && 
 grep -qE '^ *傳輸：stdio$' "$c/get.out" && n5=$((n5+1))
 [ $n5 = 2 ] && ok N5-list "mcp list／get：s1（無 type＋command 與 url）顯示 stdio，h1（type http）顯示 http" \
   || { ng N5-list "list／get 類型不符"; head -4 "$c/list.out"; }
-# 健康檢查：實際啟動的錯誤訊息與宣告類型一致（stdio 為程序結束、http 為 HTTP 傳輸不支援）。
+# N5-health（SA-359 批次 1a 起已支援 HTTP，不再回 "HTTP MCP transport"）：
+# type: http 伺服器以 stub 做 endpoint，確認收到請求且 command 未執行；
+# stdio 對照組：command 執行，未連到 url。
 hc=0
-grep -q "process exited" "$HOME/cases/N3-stdio/err" 2>/dev/null && hc=$((hc+1))
-grep -q "HTTP MCP transport" "$HOME/cases/N1-http/err" 2>/dev/null && hc=$((hc+1))
-[ $hc = 2 ] && ok N5-health "健康檢查（-p）：stdio 以程序啟動、http 以 HTTP 傳輸處理，與宣告類型一致" \
-  || ng N5-health "健康檢查類型與實際不符（stdio=$hc）"
+c=$(newcase N5-h-http); run_p "$c" http NONE NONE
+if [ -s "$c/url.log" ] && [ ! -e "$c/cmd-ran" ]; then hc=$((hc+1)); fi
+c=$(newcase N5-h-stdio); run_p "$c" NONE NONE NONE
+if [ -e "$c/cmd-ran" ] && [ ! -s "$c/url.log" ]; then hc=$((hc+1)); fi
+[ $hc = 2 ] && ok N5-health "健康檢查（-p）：http 伺服器收到請求且未啟動 command，stdio 對照組命令執行且未連到 url" \
+  || ng N5-health "健康檢查類型與實際不符（hc=$hc；http url請求=$(wc -l <"$HOME/cases/N5-h-http/url.log" 2>/dev/null) cmd-ran=$([ -e "$HOME/cases/N5-h-http/cmd-ran" ] && echo yes || echo no)；stdio cmd-ran=$([ -e "$HOME/cases/N5-h-stdio/cmd-ran" ] && echo yes || echo no) url請求=$(wc -l <"$HOME/cases/N5-h-stdio/url.log" 2>/dev/null)）"
 
 # N1／N3 互動：同一組設定以 pty 互動執行（送出一句話，等模型第二則回覆），serverCommand 規則仍擋下；無規則時仍啟動。
 PTYM="$HOME/ptydrv207m.py"

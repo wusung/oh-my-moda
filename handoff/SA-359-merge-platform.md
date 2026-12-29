@@ -76,3 +76,5 @@ b76a33013 SA-359: d151 測試樁的 initialize 回傳協定版本
 **CI 紀錄：** PR #951 在 `1319ad76b` 的 CI（run 52415558550）有 2 項既有測試偶發失敗（sa047、real_shell，見上）；在 `c3619e33e` 的 CI（run 52418235665）有 1 項既有測試偶發失敗（`sa104_background_flow::the_supervisor_registers_its_working_directory`，見上）。三項均已修正，其餘測試通過。
 
 **純文件：** 否　**純設定：** 否　**大量刪除：** 否（crates 淨增約 710 行）
+
+**已合入：** PR #951 737315d10d947e2982e13503ef05d0f9723e909c（pr_merge.py）

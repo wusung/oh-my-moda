@@ -104,7 +104,7 @@ async fn permission_deny_instead_of_prompting_manual_write_denied_without_prompt
         loop_
             .permission_gate("write", &json!({"path": "/tmp/x"}))
             .await,
-        ToolPermission::NeedsPrompt(_)
+        ToolPermission::NeedsPrompt(..)
     ));
 }
 
