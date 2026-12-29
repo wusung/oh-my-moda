@@ -716,7 +716,7 @@ ommd 於 system prompt 中加入 `git_pr_flow()` Git PR flow 引導區塊（與 
 
 `--debug` 啟用命令列除錯輸出；`--debug-file <路徑>` 將除錯記錄寫入指定檔案，供 troubleshooting 使用。
 
-- `-d, --debug [filter]`：除錯訊息寫到 stderr，格式為 `<時間> [DEBUG] [<類別>] <訊息>`。目前的類別有 `startup`、`hooks`、`mcp`、`settings`。
+- `-d, --debug [filter]`：除錯訊息寫到 stderr，格式為 `<時間> [DEBUG] [<類別>] <訊息>`。目前的類別有 `startup`、`hooks`、`interrupt`、`mcp`、`settings`。
 - 只看指定類別：`--debug=hooks,mcp`。排除指定類別：`--debug='!hooks,!mcp'`。同時混用包含與排除時，會顯示警告並列出全部類別。
 - `--debug-file <路徑>`：除錯訊息改為附加寫入檔案、不寫 stderr，並自動啟用除錯模式；上層目錄會自動建立。檔案無法開啟時以 exit 1 結束。auto mode 分類器的除錯紀錄也會寫入同一檔案。
 - `/debug`（互動模式）或 `ommd -p "/debug"`：顯示目前是否啟用、過濾條件與輸出位置，不送出模型請求。
@@ -2994,20 +2994,67 @@ v0.11.0 起，PreToolUse hook 收到的 Read、Write、Edit 路徑欄位是 `too
 
 `ommd hooks` 列出支援的 hook 事件與其語義：`Interrupt`、`PreToolUse`、`Stop`。其他事件的 hook 不會執行，見「支援的 hook 事件」。
 
-- Interrupt：表示會話被中斷的 hook 事件。payload 欄位 source.type 為 person/session/system，並依情境帶入 channel、source_session、reason；缺欠時以「unknown」填補，不偽造資料。
-- Fail-open 語義：hook 失敗時只記錄警告、一律回傳 Allow，不恢復已中斷的 turn（FR-109-07）。
-- `ommd hooks` 列出 Interrupt 與其語義，符合 AC-109-06 的等效說明。
+**Interrupt hook** 在執行中的 turn 被中斷時執行，每次中斷一次。turn 先停止（進行中的工具與 Bash 行程群組一併終止），再執行 hook；hook 的輸出與結束碼不影響結果。互動模式、`/goal` 迴圈與 `-p` 都適用。turn 正常完成時執行的是 `Stop` hook，不是 `Interrupt`；被中斷的 turn 不執行 `Stop` hook。
 
-觸發時機：turn 執行中被中斷時觸發。turn 先停止（進行中的工具與 Bash 行程群組一併終止），再執行 Interrupt hook。turn 正常完成時不觸發。互動模式、`/goal` 迴圈與 `-p` 都適用。
+v0.12.0 起，hook 從 stdin 收到的 JSON 與 Claude Code 相同（D-188）。**這是不相容變更，舊版的寫法見下方「從 v0.11.0 以前升級」。**
 
-| 中斷方式 | source.type | 其他欄位 |
-|---|---|---|
-| 互動模式按 Esc | `person` | `channel: "keyboard"`；畫面顯示 `Interrupted · by user (keyboard)` 後回到提示列 |
-| Ctrl+C／SIGINT | `person` | `channel: "signal"` |
-| 另一個 session 執行 `ommd stop <id>`（只適用於停止互動會話中執行的 turn） | `session` | `source_session` 取要求方的 `OMMD_SESSION_ID`，取不到時為 `"unknown"` |
-| 以 `ommd stop <id>` 停止 `--bg` 背景工作 | `system` | `reason: "shutdown"` |
-| 超過 `OMMD_TURN_TIMEOUT_SECS` 秒 | `system` | `reason: "timeout"` |
-| SIGTERM | `system` | `reason: "shutdown"` |
+```json
+{"hook_event_name": "Interrupt", "session_id": "<id>", "cwd": "/work/app", "source": "user", "reason": "stop", "via": "terminal"}
+```
+
+| 中斷方式 | `source` | `reason` | 其他欄位 |
+|---|---|---|---|
+| 互動模式按 Esc 或 Ctrl+C | `user` | `stop` | `via: "terminal"` |
+| 權限提示出現時按 Esc、Ctrl+C，或選擇拒絕而結束 turn | `user` | `permission_denied` | `via: "terminal"` |
+| 另一個 session 執行 `ommd stop <id>`，停止互動會話中的 turn | `session` | `stop` | `ommd_source_session`：要求方的 `OMMD_SESSION_ID` |
+| 同上，但要求方沒有設定 `OMMD_SESSION_ID` | `user` | `stop` | 無 |
+| 超過 `OMMD_TURN_TIMEOUT_SECS` 秒（含 `-p` 與背景工作） | `system` | `other` | `ommd_reason: "timeout"` |
+
+`ommd_` 開頭的欄位是 ommd 自訂的，Claude Code 沒有。
+
+下列情況不執行 Interrupt hook，因為 ommd 正在結束：
+
+- 收到 SIGTERM 或 SIGHUP（例如關閉終端機視窗）。
+- `-p` 執行中按 Ctrl+C。
+- 以 `ommd stop` 或 `ommd respawn` 停止 `--bg` 背景工作。
+
+需要在結束時清理的工作，請不要放在 Interrupt hook。
+
+**用 `matcher` 篩選來源**（v0.12.0 起）。`matcher` 比對 `source` 的值：
+
+| 寫法 | 執行時機 |
+|---|---|
+| 省略、`""` 或 `"*"` | 每次中斷 |
+| `"user"` | 只有使用者中斷 |
+| `"user\|system"` 或 `"user, system"` | 清單中任何一個；須完整相符，區分大小寫 |
+| 含其他符號，例如 `"^us"` | 視為正規表示式，部分相符即可 |
+
+```json
+{"hooks": {"Interrupt": [{"matcher": "user", "hooks": [{"type": "command", "command": "jq -c '{source, reason}' >> ~/interrupts.log"}]}]}}
+```
+
+清單中有 `user`、`session`、`system` 以外的名稱時，啟動時印出警告，那個名稱永遠不會相符。正規表示式無效時，那一組 hook 不執行，並警告一次。
+
+**hook 失敗、逾時或以非 0 結束時，畫面不顯示訊息**，turn 仍保持中斷。要查原因，請加上 `--debug=interrupt`，或以 `--debug-file <檔案>` 記錄。
+
+**從 v0.11.0 以前升級**：`source` 由物件改為字串，請依下表修改 hook。
+
+| v0.11.0 以前 | v0.12.0 起 |
+|---|---|
+| `source.type` 為 `person` | `source` 為 `user` |
+| `source.channel`（`keyboard`、`signal`） | 已移除；由終端機中斷時 `via` 為 `terminal` |
+| `source.type` 為 `session`，加上 `source.source_session` | `source` 為 `session`，加上 `ommd_source_session` |
+| `source.source_session` 為 `unknown` | `source` 為 `user` |
+| `source.type` 為 `system`，`source.reason` 為 `timeout` | `source` 為 `system`，`ommd_reason` 為 `timeout` |
+| `source.type` 為 `system`，`source.reason` 為 `shutdown` | 不再執行 hook |
+
+同一個 hook 要在新舊版本都能用時，以這個指令取得來源，結果一律是 `user`、`session` 或 `system`：
+
+```bash
+jq -r '.source | if type == "object" then (if .type == "person" then "user" else .type end) else . end'
+```
+
+舊版會忽略 Interrupt hook 的 `matcher`，每次中斷都執行。
 
 **中斷後的對話歷史（D-217，v0.11.0 起）。** 中斷後可以直接繼續對話，模型會看到中斷前的內容：
 
@@ -3018,24 +3065,19 @@ v0.11.0 起，PreToolUse hook 收到的 Read、Write、Edit 路徑欄位是 `too
 
 更早的版本中斷後可能缺少工具結果，模型端點可能因此拒絕後續請求。
 
-- 執行中 turn 的 id 可在 `~/.moda/interrupts/*.running` 查到（`OMMD_INTERRUPT_DIR` 可改目錄）。對不存在、也沒有在執行的 id 執行 `ommd stop`，仍回 not found。
-- hook 以非 0 結束時，stderr 顯示 `Interrupt hook failed`，turn 仍保持中斷。
-- `-p` 執行 Interrupt hook 時再按一次 Ctrl+C，會終止 hook 並立即結束 ommd，結束狀態為被 SIGINT 終止（shell 顯示 130）。v0.9.0、v0.10.0 有時會以結束碼 1 結束；以結束碼判斷是否被中斷的腳本，在這些版本請同時處理 1 與 130。v0.11.0 起修正（D-156）。
+- `ommd stop <id>` 可使用執行中 turn 的 session id。這些 id 可在 `~/.moda/interrupts/*.running` 查到（`OMMD_INTERRUPT_DIR` 可改目錄）。對不存在、也沒有在執行的 id 執行時，回 not found。
+- `-p` 執行中按 Ctrl+C，結束狀態為被 SIGINT 終止（shell 顯示 130）。v0.9.0、v0.10.0 有時會以結束碼 1 結束；以結束碼判斷是否被中斷的腳本，在這些版本請同時處理 1 與 130（D-156）。
 
-與 Claude Code 的差異（D-188，v0.11.0 起改為一致）：
-
-- 停止 `--bg` 背景工作時，ommd 仍會執行 Interrupt hook；Claude Code 不執行。不要用 `system`／`shutdown` 判斷是否為系統關機。
-- ommd 的 `source` 是物件，使用者中斷時 `type` 為 `person`；Claude Code 的 `source` 是字串，使用者中斷時為 `user`。沿用 Claude Code 的 hook 時，請改讀 `.source.type`。
-- v0.9.0、v0.10.0 不能用 `matcher` 篩選中斷來源。
+與 Claude Code 的差異：Interrupt hook 執行期間，互動模式要等 hook 結束才處理下一句輸入；Claude Code 不等。hook 應儘快結束。
 
 使用範例：
 ```bash
-ommd hooks                          # 列出 Interrupt、payload 範例與三種來源說明
+ommd hooks                          # 列出事件、payload 範例與各種中斷來源
 OMMD_TURN_TIMEOUT_SECS=60 ommd -p "長時間任務"
 OMMD_SESSION_ID=my-session ommd stop <id>
 ```
 
-（對應 SA-118 / REQ-109）
+（對應 SA-118、D-188 / REQ-109）
 
 ### 各層 hook 的合併與停用（對應 D-177 / REQ-167）
 
@@ -3197,7 +3239,7 @@ v0.11.0 起，PreToolUse hook 在權限判定**之前**執行，可以擋下、�
 |---|---|---|
 | `PreToolUse` | 600 秒 | 預設不阻擋，工具照常走權限流程，互動模式顯示 `hook timed out after <秒數>s`；設 `"onFailure": "block"` 時阻擋（見下節） |
 | `Stop` | 600 秒 | 印警告，允許結束 |
-| `Interrupt` | 30 秒 | 印警告，turn 仍保持中斷 |
+| `Interrupt` | 30 秒 | 只寫入除錯紀錄，turn 仍保持中斷 |
 
 - 逾時的 hook 連同它啟動的子程序一併終止，已輸出的內容捨棄。
 - `timeout` 必須是大於 0 的數字，可用小數（例：`0.5`）。其他值（0、負數、字串等）會被忽略並改用預設值，啟動時印一行 `warning`；其餘設定不受影響。
