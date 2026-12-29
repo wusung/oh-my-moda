@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-975-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 56ffec0bcd12fade5099d09013ded4af6a531173
+**Review：** PASS
+
+任務 SA-355（PR #975）只改 B3 附加說明與修改規則（REQ-316 FR-316-21／22；AC-316-19／20），與合併單所載一致。diff 全讀，未發現可重現的缺陷、未達成驗收條件、資料遺失或與任務無關的改動；未碰 scripts／hooks，無備份暫存檔、無巢狀重複目錄、無憑證。
+
+- docs/usage.md 與 docs/notes/swe/SA-355.md 均只追加內容，已移除「尚未涵蓋：修改規則／tab to amend」，與「B3 已完成」相符。
+- 整合測試 sa355_amend.rs 與 sa355_edit_rule.rs（diff 內）分別驗證 AC-316-19（說明接工具結果後送給模型、No 附說明回合繼續）與 AC-316-20（規則存檔前語法檢查、清空只核准一次、語法無效留在詢問）。
+- 自動檢查列出的項目均無問題；head 與 CI（build-test、lint、windows-build，run 52502035300，依 SA-355.md 記載）已顯示 PASS，不以「測試會失敗」列為 FAIL 理由。
+
+**備註：**
+- 合併單與 PR 說明引用 REQ-316；需求目錄下 GREP `REQ-316` 命中 REQ-316-approval-dialog.md（無 REQ-355 檔名），與合併單「REQ-316 FR-316-12、21、22」相符。
+- 僅靜態核對，未執行 cargo build/test；編輯中收到單獨 ESC 是否中斷詢問（stdin_gate/menu.rs editor.is_some() 時進入 edit() 迴路）未實際驗證，寫在備註而不列 FAIL。
