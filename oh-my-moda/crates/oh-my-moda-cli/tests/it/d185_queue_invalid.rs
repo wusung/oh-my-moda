@@ -24,7 +24,9 @@ fn queued_then_command(first_invalid: bool) {
 
     stub.release(2);
     // 命令不在佇列、回合與命令都已處理完，才會回到閒置。
-    screen.wait_idle("");
+    let rows = screen.wait_idle("");
+    let bar = Bar::parse(&rows).expect("閒置時底部區應可解析");
+    assert!(bar.queue.is_empty(), "結束後排隊區應為空：{:?}", bar.queue);
     let history = screen.history();
     assert_eq!(history.iter().filter(|l| l.contains(WARNING)).count(), usize::from(first_invalid), "{}", history.join("\n"));
     assert_eq!(history.iter().filter(|l| l.as_str() == "❯ /status").count(), 1, "/status 應自動執行一次：\n{}", history.join("\n"));
