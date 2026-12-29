@@ -58,16 +58,30 @@ pub fn settings_path(cwd: &Path) -> PathBuf {
 
 /// 把 `rule` 加入 `path` 的 `permissions.allow`。規則先經 [`check_rule_in`] 驗證，無效時完全不寫。
 pub fn add_allow(path: &Path, rule: &str) -> Result<SaveOutcome, SaveError> {
-    check_rule_in(rule, RuleList::Allow).map_err(SaveError::Rule)?;
+    add_allows(path, &[rule.to_string()])
+}
+
+/// 把 `rules` 一次加入 `path` 的 `permissions.allow`（SA-355 B2b）。全部先驗證，只寫入一次：要嘛全部存入，要嘛都沒存。
+/// 已存在的規則不重複；全部都已存在時檔案不改動。
+pub fn add_allows(path: &Path, rules: &[String]) -> Result<SaveOutcome, SaveError> {
+    for rule in rules {
+        check_rule_in(rule, RuleList::Allow).map_err(SaveError::Rule)?;
+    }
     let dir = path.parent().ok_or_else(|| SaveError::Io(format!("無效的路徑：{}", path.display())))?;
     reject_links(dir, path)?;
     let existed = std::fs::symlink_metadata(path).is_ok();
     let mut root = if existed { read_object(path)? } else { Map::new() };
     let allow = allow_list(&mut root)?;
-    if allow.iter().any(|v| v.as_str() == Some(rule)) {
+    let mut added = false;
+    for rule in rules {
+        if !allow.iter().any(|v| v.as_str() == Some(rule.as_str())) {
+            allow.push(Value::String(rule.clone()));
+            added = true;
+        }
+    }
+    if !added {
         return Ok(SaveOutcome::AlreadyPresent);
     }
-    allow.push(Value::String(rule.to_string()));
     write_atomic(dir, path, &root)?;
     Ok(SaveOutcome::Added { created: !existed })
 }

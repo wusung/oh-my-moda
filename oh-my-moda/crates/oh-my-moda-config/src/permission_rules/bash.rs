@@ -21,6 +21,7 @@ mod inner;
 mod prefix;
 mod restrict;
 mod segment;
+pub mod suggest;
 mod targets;
 pub(crate) mod variants;
 mod writes;

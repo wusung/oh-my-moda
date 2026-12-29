@@ -329,6 +329,8 @@ mod sa353_sandbox_git;
 mod sa353_sandbox_worktree;
 mod sa355_accept_edits;
 mod sa355_approval_menu;
+mod sa355_auto_mode;
+mod sa355_bash_rules;
 mod sa355_session_rules;
 mod sa359_mcp_health;
 mod sa359_mcp_http;
