@@ -31,6 +31,11 @@ pub fn writes_operands(name: &str) -> bool {
     commands::find(name).is_some_and(|row| matches!(row.operands, commands::Operands::Write | commands::Operands::Filter) || !row.writes.is_empty())
 }
 
+/// 命令表中唯讀的程式（Operands::Read / List）：不產生「不再詢問」規則，因為原本就不詢問。
+pub fn read_only(name: &str) -> bool {
+    commands::find(name).is_some_and(|row| matches!(row.operands, commands::Operands::Read | commands::Operands::List))
+}
+
 use commands::{Operands, Row};
 
 /// 命令存取的一個檔案：`raw` 是命令中的寫法，`path` 是絕對路徑。
