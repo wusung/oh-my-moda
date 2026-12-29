@@ -74,10 +74,13 @@ impl McpSession {
     pub(super) async fn connect_one(pool: &McpClientPool, catalog: &Mutex<Catalog>, name: &str) {
         let client = match pool.client(name).await {
             Ok(client) => client,
+            // 結束時由 ommd 停掉的伺服器不算失敗。
+            Err(_) if oh_my_moda_mcp::is_exiting() => return,
             Err(e) => return report(&format!("MCP server '{name}' failed to start: {e:#}")),
         };
         let tools = match client.list_tools_with_retry().await {
             Ok(tools) => tools,
+            Err(_) if oh_my_moda_mcp::is_exiting() => return,
             Err(e) => {
                 report(&format!("MCP server '{name}' tools/list failed: {e:#}"));
                 Vec::new()
