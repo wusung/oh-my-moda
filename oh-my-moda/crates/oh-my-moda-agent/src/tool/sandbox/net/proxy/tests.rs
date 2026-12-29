@@ -37,7 +37,7 @@ fn upstream_userinfo_becomes_basic_auth_and_is_hidden_in_debug_and_errors() {
     // 錯誤訊息不得含輸入（含密碼）。
     let err = Upstream::parse("https://secret-user:secret-pass@proxy.test:443").unwrap_err();
     assert!(!err.contains("secret"), "{err}");
-    let policy = Policy { rules: rules::Rules::default(), mode: PermissionMode::Manual, upstream: Some(up), no_proxy: vec![] };
+    let policy = Policy { rules: rules::Rules::default(), mode: PermissionMode::Manual, upstream: Some(up), no_proxy: vec![], resolve: Arc::new(|_, _| Vec::new()) };
     assert!(!format!("{policy:?}").contains("p@ss"), "Policy 的 Debug 不含密碼");
 }
 
@@ -218,6 +218,7 @@ fn policy(allowed: &[&str], mode: PermissionMode) -> Arc<Policy> {
         mode,
         upstream: None,
         no_proxy: Vec::new(),
+        resolve: Arc::new(proxy::real_resolve),
     })
 }
 
@@ -231,6 +232,7 @@ fn via_upstream(allowed: &[&str], port: u16, auth: Option<&str>, no_proxy: &[&st
         mode: PermissionMode::Manual,
         upstream: Some(Upstream::parse(&raw).unwrap()),
         no_proxy: no_proxy.iter().map(|s| s.to_string()).collect(),
+        resolve: Arc::new(proxy::real_resolve),
     })
 }
 
@@ -348,6 +350,97 @@ fn name_that_resolves_only_to_loopback_is_refused_for_listed_name() {
     let host = rules::normalize_host("evil.invalid").unwrap();
     let verdict = rules::decide(&r, PermissionMode::Manual, &host, 80, &[IpAddr::V4(Ipv4Addr::LOCALHOST)]);
     assert_eq!(verdict, Verdict::Deny(Reason::LoopbackName));
+}
+
+/// 可計數的解析函式：每次呼叫都遞增計數，不做真實 DNS 查詢。
+fn counting_resolve() -> (ResolveFn, Arc<AtomicUsize>) {
+    let count = Arc::new(AtomicUsize::new(0));
+    let f: ResolveFn = {
+        let c = Arc::clone(&count);
+        Arc::new(move |_, _| {
+            c.fetch_add(1, Ordering::SeqCst);
+            Vec::new()
+        })
+    };
+    (f, count)
+}
+
+#[tokio::test]
+async fn denied_host_does_not_resolve_dns() {
+    let (resolve, count) = counting_resolve();
+    let policy = Arc::new(Policy {
+        rules: rules::Rules { denied: vec!["evil.test".into()], ..Default::default() },
+        mode: PermissionMode::Manual,
+        upstream: None,
+        no_proxy: Vec::new(),
+        resolve,
+    });
+    let _ = decide(&policy, &StdMutex::new(Vec::new()), "evil.test", 443).await;
+    assert_eq!(count.load(Ordering::SeqCst), 0, "被拒絕的主機不應查 DNS");
+}
+
+#[tokio::test]
+async fn unlisted_host_does_not_resolve_dns() {
+    let (resolve, count) = counting_resolve();
+    let policy = Arc::new(Policy {
+        rules: rules::Rules::default(),
+        mode: PermissionMode::Manual,
+        upstream: None,
+        no_proxy: Vec::new(),
+        resolve,
+    });
+    let _ = decide(&policy, &StdMutex::new(Vec::new()), "stub.test", 443).await;
+    assert_eq!(count.load(Ordering::SeqCst), 0, "未列入的主機不應查 DNS");
+}
+
+#[tokio::test]
+async fn strict_allowlist_does_not_resolve_dns() {
+    let mut r = rules::Rules::default();
+    r.strict = true;
+    let (resolve, count) = counting_resolve();
+    let policy = Arc::new(Policy {
+        rules: r,
+        mode: PermissionMode::Manual,
+        upstream: None,
+        no_proxy: Vec::new(),
+        resolve,
+    });
+    let _ = decide(&policy, &StdMutex::new(Vec::new()), "stub.test", 443).await;
+    assert_eq!(count.load(Ordering::SeqCst), 0, "strictAllowlist 下未列入的主機不應查 DNS");
+}
+
+#[tokio::test]
+async fn allowed_host_resolves_once() {
+    let (resolve, count) = counting_resolve();
+    let policy = Arc::new(Policy {
+        rules: rules::Rules { allowed: vec!["allowed.test".into()], ..Default::default() },
+        mode: PermissionMode::Manual,
+        upstream: None,
+        no_proxy: Vec::new(),
+        resolve,
+    });
+    let _ = decide(&policy, &StdMutex::new(Vec::new()), "allowed.test", 443).await;
+    assert_eq!(count.load(Ordering::SeqCst), 1, "允許的主機應查 1 次 DNS");
+}
+
+#[tokio::test]
+async fn allowed_host_resolving_to_loopback_is_loopback_name() {
+    let count = Arc::new(AtomicUsize::new(0));
+    let c = Arc::clone(&count);
+    let resolve: ResolveFn = Arc::new(move |_, _| {
+        c.fetch_add(1, Ordering::SeqCst);
+        vec![std::net::SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 443)]
+    });
+    let policy = Arc::new(Policy {
+        rules: rules::Rules { allowed: vec!["evil.test".into()], ..Default::default() },
+        mode: PermissionMode::Manual,
+        upstream: None,
+        no_proxy: Vec::new(),
+        resolve,
+    });
+    let verdict = decide(&policy, &StdMutex::new(Vec::new()), "evil.test", 443).await;
+    assert_eq!(count.load(Ordering::SeqCst), 1, "允許的主機應查 1 次 DNS");
+    assert!(matches!(verdict, Err(refusal) if refusal.status == 403), "解析到回送位址仍應拒絕");
 }
 
 // ---- 上游 proxy（只連本機 stub）----

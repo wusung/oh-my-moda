@@ -17,7 +17,6 @@ pub mod seccomp;
 pub mod setup;
 
 /// 一個命令的網路政策快照（命令啟動時固定；會話中切換權限模式不影響已啟動的命令）。
-#[derive(Debug, Clone)]
 pub struct Policy {
     pub rules: rules::Rules,
     pub mode: PermissionMode,
@@ -25,6 +24,32 @@ pub struct Policy {
     pub upstream: Option<proxy::Upstream>,
     /// `NO_PROXY` 的項目（小寫）；符合者直接連線。
     pub no_proxy: Vec<String>,
+    /// 可在測試中替換的解析函式；預設為真實的 DNS 查詢。
+    pub resolve: proxy::ResolveFn,
+}
+
+impl Clone for Policy {
+    fn clone(&self) -> Self {
+        Self {
+            rules: self.rules.clone(),
+            mode: self.mode,
+            upstream: self.upstream.clone(),
+            no_proxy: self.no_proxy.clone(),
+            resolve: self.resolve.clone(),
+        }
+    }
+}
+
+impl std::fmt::Debug for Policy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Policy")
+            .field("rules", &self.rules)
+            .field("mode", &self.mode)
+            .field("upstream", &self.upstream)
+            .field("no_proxy", &self.no_proxy)
+            .field("resolve", &"<fn>")
+            .finish()
+    }
 }
 
 impl Policy {
@@ -41,7 +66,13 @@ impl Policy {
         let no_proxy = env_first(&["NO_PROXY", "no_proxy"])
             .map(|(_, v)| v.split(',').map(|s| s.trim().to_ascii_lowercase()).filter(|s| !s.is_empty()).collect())
             .unwrap_or_default();
-        Ok(Arc::new(Self { rules: rules::Rules::from_settings(settings), mode, upstream, no_proxy }))
+        Ok(Arc::new(Self {
+            rules: rules::Rules::from_settings(settings),
+            mode,
+            upstream,
+            no_proxy,
+            resolve: Arc::new(proxy::real_resolve),
+        }))
     }
 
     /// 目標是否直接連線（不經上游 proxy）：沒有上游、localhost 類名稱、回送位址，或符合 `NO_PROXY`。
