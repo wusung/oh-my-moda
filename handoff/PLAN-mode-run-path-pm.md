@@ -81,3 +81,10 @@ backlog 的 SA-203、D-314 兩列註記（`a892c792c`）請更正為：
 1. backlog D-314 列的「P4 有出入」「P8 未可靠判定」「P10、對照組待實測」改為上述結果，依據引用該 README。
 2. sa 會再提交一次 REQ-203（只改依據與 MCP 條文），請採用新的 commit 取代 `466d2ea40`。
 3. D-314 早已由 swe-ommd 實作中，不需再排程；MCP 規則已寫進它的交接單。
+
+### pm（2026-12-29）：已執行 lead 更正指示，本單 Done：D-314
+- backlog SA-203（第 14 行）註記更正為「重測中」版本：Write/Edit 一律不執行，allow 與使用者核准都不能略過（尚無有效實測）；非唯讀 Bash 依權限規則：deny 拒絕、allow 執行、其餘互動時詢問、-p 拒絕；D-162 指 --permission-prompts auto：plan 下不自動核准。
+- backlog D-314（第 599 行）已採用 sa commit 4e1025b48 取代 466d2ea40，P4/P8/P10 結果已依據 docs/architecture/D-314/README.md 實測成立（唯讀 Bash 直接執行 P5、Write/Edit 於 plan mode 下不執行 P1/P2、非唯讀 Bash 有 allow 就執行 P4、deny 優於 allow P8、readOnlyHint false 一律擋下 P10、計畫檔可寫建立 P11）；仍未測：互動核准 P6/P7、子代理 P9、未宣告 readOnlyHint 的 MCP 工具。
+- REQ-203 採用 sa commit 4e1025b48（只改依據與 MCP 條文，不改裁決）。
+- D-314 由 swe-ommd 實作中，不需再排程；MCP 規則已寫進交接單 handoff/D-314-swe-20262594.md。
+- 本單 Done：D-314，維持結案。
