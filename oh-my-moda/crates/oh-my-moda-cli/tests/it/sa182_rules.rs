@@ -107,7 +107,7 @@ fn sa182_scoped_rules_return_after_compaction() {
     let sb = sandbox(&[("proj/.claude/rules/api.md", SCOPED), ("proj/src/api/x.ts", "x\n")]);
     let again = |id: &str| Reply::Sse(vec![read(id, "src/api/x.ts")]);
     let end = |t: &str| Reply::Sse(vec![text(t)]);
-    let (stub, port) = Stub::start(vec![again("t1"), end("FIRST-END"), end("SUMMARY"), again("t2"), end("SECOND-END")]);
+    let (stub, port) = Stub::start(vec![again("t1"), end("FIRST-END"), end("<summary>SUMMARY</summary>"), again("t2"), end("SECOND-END")]);
     let mut tui = Tui::start(&sb, port, BAR, &["--permission-mode", "bypassPermissions"]);
     let idle = |tui: &Tui, shown: &str| {
         tui.wait(&format!("{shown} 與閒置的輸入區"), || {

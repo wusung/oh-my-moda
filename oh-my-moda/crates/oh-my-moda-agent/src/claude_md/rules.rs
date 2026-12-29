@@ -160,9 +160,6 @@ impl Scan<'_> {
             let is_rule = path.extension().is_some_and(|ext| ext == "md");
             let is_link = path.is_symlink();
             // 連結先確認位置，再查種類：不碰網路路徑。
-            if is_link && !is_rule && path.extension().is_some() {
-                continue;
-            }
             if is_link || is_rule {
                 let Some((real, external)) = self.locate(&path) else { continue };
                 if real.is_dir() {
