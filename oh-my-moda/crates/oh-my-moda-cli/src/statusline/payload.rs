@@ -1,7 +1,7 @@
 //! statusLine stdin JSON（REQ-076 FR-076-02）：欄位名與 Claude Code 相同，
 //! 現有使用者腳本可直接沿用。ommd 沒有資料來源的欄位以 0／`null` 表示。
 
-use crate::pricing::{model_cost, ModelUsage};
+use oh_my_moda_config::price_table::{model_cost, ModelUsage};
 use oh_my_moda_agent::history::{estimate_tokens, entry_tokens, HistoryEntry};
 use oh_my_moda_config::model_pricing::ModelPricing;
 use oh_my_moda_model::traits::Usage;
