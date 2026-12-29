@@ -726,7 +726,14 @@ impl SlashCommandHandler {
 
         // Delegate to the temporary agent's handle_slash_command method.
         let style = temp_agent.settings.output_style.clone();
-        let result = temp_agent.handle_slash_command(input).await?;
+        let loaded = temp_agent.skill_manager.list_loaded_skills();
+        let result = temp_agent.handle_slash_command(input).await;
+        // D-318：`/skill load`、`/skill remove` 改的是暫存 agent，有變動時寫回主會話；命令失敗也一樣。
+        if temp_agent.skill_manager.list_loaded_skills() != loaded {
+            let mut live = agent_clone.lock().expect("Failed to lock agent");
+            live.skill_manager.loaded_skills = std::mem::take(&mut temp_agent.skill_manager.loaded_skills);
+        }
+        let result = result?;
         // D-159：`/output-style` 改的是暫存 agent，選定的風格要寫回主會話；鎖不跨 await。
         if temp_agent.settings.output_style != style {
             let mut live = agent_clone.lock().expect("Failed to lock agent");
