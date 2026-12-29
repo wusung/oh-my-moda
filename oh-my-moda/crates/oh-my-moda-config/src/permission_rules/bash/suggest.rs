@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use super::prefix::find_wrapper;
 use super::segment::{assignment, base_name, readings, text_from};
 use crate::bash_script::{is_shell, Item, Reading, ShellKind, Simple, Token};
-use crate::permission::bash_files::{read_only, writes_operands};
+use crate::permission::bash_files::writes_operands;
 use crate::path_rules::normalize;
 
 #[cfg(test)]
@@ -128,10 +128,6 @@ fn command_rules(cmd: &Simple, cwd: &Path, home: Option<&Path>) -> Option<Vec<St
     let name = base_name(program);
     if REFUSED.contains(&name) || writes_operands(name) || EXTRA_WRITERS.contains(&name) {
         return None;
-    }
-    // 唯讀命令（ls、cat 等）原本就不詢問，不產生「不再詢問」規則。
-    if read_only(name) {
-        return Some(Vec::new());
     }
     if name == "find" && super::targets::find_action(&words[at..]).is_some() {
         return None;
