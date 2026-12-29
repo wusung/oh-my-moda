@@ -13,3 +13,12 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+### SA-359（PR #965）收尾結果
+
+1. CI 判定：PASS（run=52457070443，base=52440096640，known=0；無 FAILED、無 BASEFAIL）。詳見 docs/test-reports/SA-359.md 與 docs/qa/SA-359.md。
+2. 報告：將 `## PR #965` 段落追加至 `docs/test-reports/SA-359.md` 與 `docs/qa/SA-359.md`，並以 `git commit -m "PR-965 SA-359: 合入收尾報告"` 提交（commit d2ecf04cb；僅提交這兩個檔，未 `git add ./-A/-u`，未 `-c user.name`）。
+3. 清理：worktree `SA-359-swe-20262600` 已 `worktree remove --force`；分支 `SA-359-swe-20262600` 已 `git branch -d` 成功（已完全合併）。
+4. 通知：herdr 已對 lead（wD:pT）發送一行通知，未通知 coordinator。未本機 build／test（CI 已判定）。
+
+**收尾完成：** 2026-12-29 14:07:54
