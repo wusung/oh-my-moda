@@ -40,3 +40,5 @@
 以上全部通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1010 aa031bbf7e65bcf74d34003f0db72cc8e011d059（pr_merge.py）

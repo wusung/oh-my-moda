@@ -34,3 +34,5 @@
 子代理的 `${CLAUDE_SESSION_ID}` 沿用主會話 ID，這一點沒有端到端測試。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1011 9e99d7714971416b3523da7dedd2df04979a33b7（pr_merge.py）
