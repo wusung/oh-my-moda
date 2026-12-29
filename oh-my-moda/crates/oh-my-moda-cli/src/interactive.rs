@@ -20,6 +20,7 @@ mod goal_loop;
 mod plugins;
 mod queued;
 mod session_switch;
+mod slash_disabled;
 mod slash_output;
 mod turn_error;
 mod usage_view;
@@ -136,7 +137,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         subagent_manager.clone(),
         agent.clone(),
         active_session,
-    );
+    ); slash_handler.commands_disabled = args.disable_slash_commands; // REQ-027
 
     let mut recap = AutoRecap::new();
     let mut current = Current::at_startup(active_session, args.name.clone());
@@ -207,7 +208,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             if args.replay_user_messages && !render::interactive() {
                 println!("{}", input);
             }
-            if input.is_empty() {
+            if input.is_empty() || slash_disabled::report(args.disable_slash_commands, input) {
                 continue;
             }
             if input == "/model" || input.starts_with("/model ") {
@@ -390,9 +391,10 @@ async fn handle_input_line(
     if usage_view::command(input, slash_handler, agent).await { return true; } // REQ-081
     let original = earlier.iter().map(String::as_str).chain([input]).collect::<Vec<_>>().join("\n");
     // D-102：頂層 /<技能> 取得技能內文後與一般訊息相同，送進模型（與 /skill <名稱> 同一查找路徑）。
-    let skill_prompt = if input.starts_with('/') { slash_handler.top_level_skill_prompt(input).await } else { None };
+    let is_command = input.starts_with('/') && !slash_handler.commands_disabled;
+    let skill_prompt = if is_command { slash_handler.top_level_skill_prompt(input).await } else { None };
     let input = skill_prompt.as_deref().unwrap_or(input);
-    if skill_prompt.is_none() && input.starts_with('/') {
+    if skill_prompt.is_none() && is_command {
         slash_output::print(input, slash_handler.handle_command(input).await);
         return !is_exit;
     }

@@ -262,13 +262,12 @@ fn ac19_folder_name_is_escaped() {
 
 #[test]
 fn ac20_argument_errors_come_first() {
-    let cases: [&[&str]; 6] = [
+    let cases: [&[&str]; 5] = [
         &["--max-turns", "1", "hi"],
         &["--output-format", "stream-json", "hi"],
         &["--continue", "--resume", "x"],
         &["--pr", "12"],
         &["--session-id", "nope"],
-        &["--disable-slash-commands"],
     ];
     for args in cases {
         let sb = Sandbox::new();
