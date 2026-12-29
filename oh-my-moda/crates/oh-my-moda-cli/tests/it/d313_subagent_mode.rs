@@ -85,6 +85,10 @@ fn d313_subagent_refused_in_plan_switched_mid_session() {
     assert!(prompt.unfolded().contains("Plan mode: write operations require approval"), "詢問應說明 plan 模式：{:?}", prompt.0);
     assert!(!target.exists(), "回答前不應寫入");
     tui.send("n\r"); // 拒絕
+    std::thread::sleep(std::time::Duration::from_secs(20)); // 診斷用
+    let raw = tui.raw();
+    let tail: String = raw.chars().rev().take(1200).collect::<Vec<_>>().into_iter().rev().collect();
+    assert_eq!(format!("{tail:?}"), "", "DIAG");
     tui.wait_for(DONE);
     assert!(!target.exists(), "拒絕後不應寫入");
     // 第 3 個請求＝子代理送回 Write 的結果（第 1 個主會話、第 2 個子代理）。
