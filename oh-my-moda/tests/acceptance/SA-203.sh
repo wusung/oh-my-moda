@@ -4,6 +4,7 @@
 #   127.0.0.1 stub（隨機假金鑰；依請求序號回 tool_use／text；記錄請求工具清單與 tool_result）＋PTY 驅動（160x40、回 CPR）；
 #   每情境獨立假 HOME（$ROOT/<情境>/home）、cwd 為 git repo；ommd 一律 timeout 包住、輸出上限 1MB。cargo 條件（#8／#9）以 CI 證據記在驗收檔。
 . "$(dirname "${BASH_SOURCE[0]}")/ommd_tmp.bash"   # ommd 的暫存目錄放在本次沙盒，結束時刪除
+REPO_DOCS="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/docs/usage.md"   # 要在 cd 沙盒之前解析，相對路徑執行時才找得到
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; shift 2 2>/dev/null; WANT=" ${*:-1 2 3 4 5 6 7 8 9} "; cd "$SB" || exit 2; fail=0
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -15,7 +16,6 @@ for v in $(env | sed -n 's/^\(\(OMMD\|MODA\|ANTHROPIC\|CLAUDE_CODE\)_[A-Za-z0-9_
 export OMMD_TRUST_WORKSPACE=1   # D-114：視同已信任測試資料夾，不出現信任對話框；沒有 D-114 的版本會忽略
 export OMMD_MODEL=moda   # D-064 後未設模型不送請求；stub /v1/models 回 moda
 SB_HOME0=$HOME
-REPO_DOCS="$(cd "$(dirname "$0")/../.." && pwd)/docs/usage.md"
 
 ROOT="$SB/acc-sa203-$(date +%H%M%S)"; mkdir -p "$ROOT/tools" || exit 2
 # stub：依請求序號 n 回 scen.turns[n]；input 字串中 @PLAN_FILE@／@PLAN_DIR@ 以先前 ExitPlanMode tool_result 的 plan_file 代入
@@ -172,15 +172,29 @@ newcase p1-print '{"permissions":{"mode":"plan"}}' "$S1"
 R=$(trn 1); G=$(trn 2); E=$(trn 3); W=$(trn 4); D=$(trn 5); B=$(trn 6); GS=$(git -C "$C/proj" status --porcelain)
 for k in read:R glob:G grep:E write:W edit:D bash:B; do v=${k#*:}; echo "  -p ${k%%:*} → $(cut -c1-150 <<<"${!v}" | tr '\n' ' ')"; done; echo "  rc=$(cat "$C/rc")；git status=[$GS]"
 if grep -q base <<<"$R" && grep -q README <<<"$G" && grep -q README <<<"$E"; then ok 1a "-p plan：read／glob／grep 正常回傳（README 內容／檔名／命中）"; else ng 1a "-p plan：read／glob／grep 未正常回傳"; fi
-if grep -qi 'plan mode' <<<"$W" && grep -qi 'plan mode' <<<"$D" && grep -qi 'plan mode' <<<"$B" && [ -z "$GS" ]; then ok 1b "-p plan：write／edit／bash 回 plan mode 擋下訊息、git status 乾淨"
-else ng 1b "-p plan：write／edit／bash 未全以 plan mode 擋下或檔案被改（git=[$GS]）"; fi
-# 1c 互動：plan mode 下 write／bash 即使使用者答 y 也不執行，回 placeholder「not executed: plan mode」
+if grep -qi 'Cannot write to' <<<"$W" && grep -qi 'while in plan mode' <<<"$W" && grep -qi 'Cannot write to' <<<"$D" && grep -qi 'while in plan mode' <<<"$D" && [ ! -e "$C/proj/BASH.txt" ] && [ -z "$GS" ]; then ok 1b "-p plan：write/edit 回 Cannot write to … while in plan mode、bash 未執行（BASH.txt 不存在）、git 乾淨"
+else ng 1b "-p plan：write/edit 訊息不符或 bash 執行了或檔案被改（W=[$W] D=[$D] git=[$GS]）"; fi
+# 1c 互動：plan mode 下 write 不詢問、回 Cannot write to … while in plan mode，NEW.txt 不存在；bash 會詢問，答 y 後執行，BASH.txt 存在
 newcase p1-tty '{"permissions":{"mode":"plan"}}' '{"turns":[{"tool":"write","input":{"path":"NEW.txt","content":"x\n"}},{"tool":"bash","input":{"command":"touch BASH.txt"}},{"text":"STUB-DONE"}]}'
 pty "[$START,$SEND_MSG,{\"yn\":\"y\",\"until\":\"STUB-DONE\",\"t\":25},$QUIT]"
 W=$(trn 1); B=$(trn 2); GS=$(git -C "$C/proj" status --porcelain)
-echo "  互動 write → $(cut -c1-140 <<<"$W")；bash → $(cut -c1-140 <<<"$B")；提示：$(perm 1)；git=[$GS]"
-if grep -q 'not executed: plan mode' <<<"$W" && grep -q 'not executed: plan mode' <<<"$B" && [ -z "$GS" ]; then ok 1c "互動 plan：write／bash 回 placeholder（not executed: plan mode）、git status 乾淨"
-else ng 1c "互動 plan：placeholder 不符或檔案被改"; fi
+NYN=$(grep -c 'Do you want to' "$C/screen.txt")
+echo "  互動 write → $(cut -c1-140 <<<"$W")；bash → $(cut -c1-140 <<<"$B")；核准提示 $NYN 次；git=[$GS]"
+if grep -qi 'Cannot write to' <<<"$W" && grep -qi 'while in plan mode' <<<"$W" && [ ! -e "$C/proj/NEW.txt" ] && ! grep -q 'Do you want to [^?]*NEW\.txt' "$C/screen.txt" && grep -q 'Do you want to proceed' "$C/screen.txt" && [ -e "$C/proj/BASH.txt" ]; then ok 1c "互動 plan：write 不詢問＋Cannot write to … while in plan mode、NEW.txt 不存在；bash 詢問後答 y 執行、BASH.txt 存在"
+else ng 1c "互動 plan 不符（W=[$W] NEW=$([ -e "$C/proj/NEW.txt" ] && echo 有 || echo 無) 提示=$NYN BASH=$([ -e "$C/proj/BASH.txt" ] && echo 有 || echo 無)）"; fi
+# 1d：permissions.allow 含 Write/Edit/Bash(touch:*)，-p → write/edit 仍不執行，touch 執行；default 模式對照三者都執行
+newcase p1d-allow '{"permissions":{"mode":"plan","allow":["Write","Edit","Bash(touch:*)"]}}' "$S1"
+(cd "$C/proj" && timeout 60 "$BIN" -p "explore and plan" </dev/null 2>"$C/stderr" | head -200 > "$C/stdout"; echo "${PIPESTATUS[0]}" > "$C/rc")
+W=$(trn 4); D=$(trn 5); B=$(trn 6); GS=$(git -C "$C/proj" status --porcelain)
+echo "  plan+allow：write → $(cut -c1-140 <<<"$W")；edit → $(cut -c1-140 <<<"$D")；bash → $(cut -c1-140 <<<"$B")；git=[$GS]"
+if grep -qi 'Cannot write to' <<<"$W" && grep -qi 'while in plan mode' <<<"$W" && grep -qi 'Cannot write to' <<<"$D" && grep -qi 'while in plan mode' <<<"$D" && [ -e "$C/proj/BASH.txt" ] && [ ! -e "$C/proj/NEW.txt" ]; then ok 1d "plan+allow：write/edit 擋下（allow 不略過 plan 檢查）、touch 執行"
+else ng 1d "plan+allow 不符（W=[$W] D=[$D] BASH=$([ -e "$C/proj/BASH.txt" ] && echo 有 || echo 無) NEW=$([ -e "$C/proj/NEW.txt" ] && echo 有 || echo 無)）"; fi
+# 對照組：default 模式＋同 allow，三者都執行
+newcase p1d-default '{"permissions":{"mode":"default","allow":["Write","Edit","Bash(touch:*)"]}}' "$S1"
+(cd "$C/proj" && timeout 60 "$BIN" -p "explore and plan" </dev/null 2>"$C/stderr" | head -200 > "$C/stdout"; echo "${PIPESTATUS[0]}" > "$C/rc")
+GS2=$(git -C "$C/proj" status --porcelain)
+if [ -e "$C/proj/NEW.txt" ] && grep -q changed "$C/proj/README" 2>/dev/null && [ -e "$C/proj/BASH.txt" ]; then ok "1d-ctrl" "default+allow：write/edit/bash 三者皆執行"
+	else ng "1d-ctrl" "default+allow 未全執行（git=[$GS2] NEW=$([ -e "$C/proj/NEW.txt" ] && echo 有 || echo 無) BASH=$([ -e "$C/proj/BASH.txt" ] && echo 有 || echo 無)）"; fi
 }
 
 want 2 && {

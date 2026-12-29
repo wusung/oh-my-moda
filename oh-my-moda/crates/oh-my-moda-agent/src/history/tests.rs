@@ -188,3 +188,19 @@ fn messages_sent_together_are_dropped_or_kept_together() {
     let kept = truncate_to_budget(&entries, 60).kept;
     assert_eq!(kept, entries[2..]);
 }
+
+#[test]
+fn in_memory_recorder_keeps_conversation_and_writes_nothing() {
+    // D-316：不保存的會話只在記憶體保留對話；沒有會話檔路徑，寫檔與壓縮都不碰磁碟。
+    let rec = HistoryRecorder::in_memory();
+    rec.record(user("u1"));
+    rec.record(assistant("a1"));
+    rec.record_raw(&serde_json::json!({"type": "goal"}));
+    assert_eq!(rec.full_snapshot().len(), 2);
+    assert!(rec.transcript_path().is_none());
+    assert!(rec.commit_compaction("S".to_string(), serde_json::json!({"type": "system"})).is_ok());
+    assert_eq!(rec.compaction_state().summary.as_deref(), Some("S"));
+    let snap = rec.snapshot();
+    assert!(matches!(snap.first(), Some(HistoryEntry::Injected { .. })), "{snap:?}");
+    assert_eq!(snap.len(), 1, "壓縮後只剩摘要：{snap:?}");
+}

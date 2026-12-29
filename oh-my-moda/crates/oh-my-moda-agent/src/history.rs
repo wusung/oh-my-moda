@@ -318,6 +318,20 @@ impl HistoryRecorder {
         }
     }
 
+    /// 只存在記憶體的紀錄器（D-316）：`--no-session-persistence` 的會話用，對話保留在記憶體、結束即丟棄。
+    /// `file_ok` 為 false，所以不建立任何目錄、不寫任何檔案（寫檔函式與 `transcript_path` 皆依它判斷）。
+    pub fn in_memory() -> Self {
+        Self {
+            path: PathBuf::new(),
+            entries: Arc::default(),
+            live: Arc::default(),
+            compacted_at: Arc::default(),
+            compaction: Arc::default(),
+            file_ok: false,
+            record_keeper: None,
+        }
+    }
+
     /// Recreate the session record if it is gone when a line is appended (FR-069-12 (e)).
     pub fn with_record_keeper(mut self, keeper: session_record::RecordKeeper) -> Self {
         self.record_keeper = Some(keeper);

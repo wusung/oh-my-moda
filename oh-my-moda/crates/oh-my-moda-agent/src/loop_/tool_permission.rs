@@ -9,6 +9,7 @@ use crate::tool::file_access::FileTarget;
 use crate::tool::Loss;
 use crate::approval_prompt::dialog::Offers;
 use oh_my_moda_config::permission::ToolClass;
+use oh_my_moda_config::permission_rules::RuleDecision;
 use oh_my_moda_config::settings::Settings;
 use std::path::PathBuf;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts};
@@ -91,12 +92,6 @@ impl AgenticLoop {
         hook.loss = self.tools.get(tool_name).and_then(|t| t.loss(tool_args));
         self.gate_target(tool_name, tool_args, self.file_target(tool_name, tool_args).as_ref(), &hook).await
     }
-    /// plan 模式不執行的工具：不是唯讀，而且需要權限。免權限工具會造成損失的呼叫由權限閘門詢問（D-095）。
-    pub(super) fn skipped_in_plan_mode(&self, tool_name: &str) -> bool {
-        self.plan_mode.get() == PermissionMode::Plan
-            && !is_readonly_tool(tool_name)
-            && self.tools.get(tool_name).is_some_and(|t| t.requires_permission())
-    }
     /// 權限閘門（SA-153）：評估規則＋模式矩陣；deny 於所有模式生效；fail_closed 鉗制放行。
     /// `target` 是本次呼叫已正規化的檔案（D-148），放行後工具以同一個路徑執行；`hook` 是 PreToolUse hook 的決策。
     pub(super) async fn gate_target(&self, tool_name: &str, tool_args: &Value, target: Option<&FileTarget>, hook: &pre_tool_hook::HookGate) -> ToolPermission {
@@ -143,9 +138,18 @@ impl AgenticLoop {
         if let Some(reason) = self.hard_denial(tool_name, tool_args, target, mode).or_else(|| hook.worktree_denial(tool_name, tool_args, settings)) {
             return SyncOutcome::Ready(ToolPermission::Deny(reason));
         }
-        // REQ-197-02：scratchpad 內路徑免權限提示（deny 規則仍優先）；SA-314：本會話存檔的工具輸出可讀。
-        let own_file = (crate::scratchpad::exempts_permission(self.scratchpad_dir.as_deref(), &rule, tool_name, tool_args, &ctx.cwd)
-            && !protected_paths::overrides_scratchpad(mode, &class)) || crate::tool::output_limit::exempts_permission(&rule, tool_name, tool_args, &ctx.cwd);
+        // D-314：plan 模式不執行寫入類工具；先於 allow 規則與詢問，命中 deny 規則時照 deny 處理。
+        let plan = matches!(mode, PermissionMode::Plan) && !matches!(rule, RuleDecision::Deny(_));
+        // REQ-197-02：scratchpad 內路徑免權限提示，plan 模式也可寫入（deny 規則仍優先）；它被換成指向受保護路徑的連結時，plan 模式不豁免。
+        let in_scratchpad = crate::scratchpad::exempts_permission(self.scratchpad_dir.as_deref(), &rule, tool_name, tool_args, &ctx.cwd);
+        let plan_exempt = in_scratchpad && !protected_paths::overrides_scratchpad(PermissionMode::Manual, &class);
+        if let Some(reason) = (plan && !plan_exempt).then(|| self.plan_denial(tool_name, target)).flatten() {
+            return SyncOutcome::Ready(ToolPermission::Deny(reason));
+        }
+        // SA-314：本會話存檔的工具輸出可讀。
+        let own_file = (in_scratchpad && !protected_paths::overrides_scratchpad(mode, &class))
+            || crate::tool::output_limit::exempts_permission(&rule, tool_name, tool_args, &ctx.cwd);
+        let own_file = own_file || (plan && !is_readonly_tool(tool_name) && target.is_some_and(|t| self.is_own_plan_file(t)));
         let permission = match oh_my_moda_config::permission::decide_with_hook(
             mode,
             prompts,

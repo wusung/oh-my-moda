@@ -97,7 +97,11 @@ pub(crate) fn attach_history(
     if let Some(warning) = switch_worktree(session) {
         eprintln!("Warning: {warning}");
     }
-    let Some(id) = session else { return };
+    let Some(id) = session else {
+        // 不保存（`--no-session-persistence` 或建立會話檔失敗）：對話只存在記憶體，不寫檔（D-316）。
+        agent.history_recorder = Some(oh_my_moda_agent::history::HistoryRecorder::in_memory());
+        return;
+    };
     let store = SessionStore::with_default_dir();
     let path = store.messages_path(&id);
     let active = match oh_my_moda_agent::history::read_active_history(&path) {

@@ -15,7 +15,7 @@
 ### 計畫模式下的行為
 
 - 唯讀工具（Read / Glob / Grep / Fs 讀操作）照常執行，供模型探索程式庫。
-- 寫入工具（Write / Edit / Bash 非唯讀）不執行，回傳結構化 placeholder，引導模型以 `ExitPlanMode` 提交計畫審批。
+- 寫入工具（Write / Edit）不執行也不詢問，本會話的計畫檔與暫存目錄（scratchpad）除外；非唯讀的 Bash 依一般權限規則。完整說明見根目錄 `docs/usage.md` 的「計畫模式（SA-203）」（v0.12.0 起，D-314）。
 
 ### 提交計畫與核准
 

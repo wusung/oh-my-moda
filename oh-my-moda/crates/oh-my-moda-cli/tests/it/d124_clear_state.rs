@@ -138,6 +138,9 @@ fn no_persistence_clears_without_writing_files() {
     let env = Env::new();
     let mut pty = env.start(&["--no-session-persistence"]);
     pty.turn("first-msg");
+    pty.turn("second-msg");
+    // 對照（D-316）：清除前第二回合確實含第一回合，否則下面「不含」的斷言是空驗。
+    assert!(env.last_request().contains("first-msg"), "{}", env.last_request());
     pty.clear("/clear some-name");
     pty.turn("second-msg");
     assert!(!env.last_request().contains("first-msg"));

@@ -493,7 +493,7 @@ ommd 新增 `--fork-session` 旗標，搭配 `--resume` 或 `--continue` 使用�
 
 ### 計畫模式（SA-203）
 
-> **安全提醒：plan 模式不要同時使用 `--permission-prompts auto`。** 同時使用時，命令與寫檔會直接執行，畫面仍顯示 plan 模式；以這個旗標啟動後再輸入 `/plan` 也一樣。需要 plan 模式時，請移除這個已棄用的旗標。v0.8.0～v0.11.0 都受影響，尚無修正版（D-162）。
+> **安全提醒：v0.11.0 以前（含），plan 模式不要同時使用 `--permission-prompts auto`。** 同時使用時，命令與寫檔會直接執行，畫面仍顯示 plan 模式；以這個旗標啟動後再輸入 `/plan` 也一樣。v0.12.0 起修正：plan 模式下這個旗標不會代替使用者核准（D-162）。
 
 > **安全提醒：v0.8.0 候選版（到 v0.8.0-rc.18 為止）在會話中切換權限模式沒有作用。** `/plan`、`/permission-mode` 會顯示切換成功，但命令仍依啟動時的模式處理。請換到 v0.8.0-rc.19，或改用啟動旗標 `--permission-mode` 指定模式，例如 `--permission-mode plan`。v0.8.0-rc.19 已修正；v0.9.0、v0.10.0 不受影響（D-160）。
 
@@ -501,9 +501,13 @@ ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
 
 - `/plan` 斜線命令：切換計畫模式的開啟與關閉。
 - `--permission-mode plan` 啟動選項：在啟動時直接進入計畫模式。
-- 在計畫模式下：
-  * 只讀工具（Read、WebFetch）正常執行。
-  * 非只讀工具（Bash、Write、Edit）將回傳規劃訊息而不是實際執行。
+- 在計畫模式下（v0.12.0 起，D-314；互動、`-p` 與子代理相同）：
+  * 唯讀工具（例：Read）與唯讀的 Bash 命令（例：`cat`）正常執行。
+  * Write、Edit 不執行，也不詢問；模型會收到 `Cannot write to <路徑> while in plan mode.`。`allow` 規則不能略過。例外只有本會話的計畫檔與暫存目錄（scratchpad）。
+  * 其他 Bash 命令依一般權限規則：有 `allow` 就執行，沒有就詢問；`-p` 無法詢問，所以拒絕。
+  * MCP 工具：伺服器宣告 `readOnlyHint: true` 的依一般權限規則；其他一律不執行，模型會收到 `Cannot call <工具> while in plan mode.`。
+  * `deny` 規則一律優先。
+  * v0.11.0 以前（含）：寫入類工具會改為詢問，有 `allow` 規則時直接執行。
 - 退出計畫模式時，可使用 `/plan` 再次切換，或使用 `ExitPlanMode` 工具（透過 Agent SDK）生成計畫檔案並提供核准選項（accept-auto, accept-manual, keep-planning；不建議選 accept-auto，原因見下方說明）。
 
 - `/plan` 的輸出與 Claude Code 相同：進入時顯示 `Enabled plan mode. …`，離開時顯示 `Exited plan mode. …`。
@@ -2671,6 +2675,15 @@ ommd install 2.1.352  # 安裝指定版本號
 
 （對應 SA-102 / REQ-102）
 
+### `--no-session-persistence` 不保存會話（D-316，v0.12.0 起）
+
+- 只停止寫入磁碟。會話期間的對話保留在記憶體，行為與一般會話相同：每回合都帶先前的使用者訊息與模型回覆。
+- 結束即丟棄：不建立會話檔、不建立會話目錄；`--continue`、`--resume` 找不到這段對話。
+- `/clear` 清空記憶體中的對話。
+- `/compact`、`/copy`、`/context`、自動壓縮（互動與 `-p`）與 Esc 中斷，都以記憶體中的對話運作。
+- 會話檔建立失敗（顯示 `could not create session … continuing without persistence`）時，同樣只保存在記憶體。
+- 沒有會話檔，因此壓縮摘要不列出檔案路徑。
+
 ### /compact [指示] 以模型摘要壓縮對話（對應 SA-347 / REQ-310 批次 1，v0.12.0 起）
 
 - 互動模式與 `-p` 都可用：`/compact` 或 `/compact <指示>`。指示會附在摘要請求最後（`Additional Instructions:`）。
@@ -2730,7 +2743,6 @@ ommd --autocompact 0
 
 **已知限制（SA-347 批次 2a）**
 
-- 以 `--no-session-persistence` 執行時沒有會話紀錄，不會自動壓縮（D-316，既有缺陷，另單處理）。
 - 回合中途的背景任務停止通知與 Stop hook 的 `reason` 沒有寫入會話紀錄，壓縮後不會出現在之後的請求中。
 - v0.12.0 起主請求送出全部歷史，不再截斷到 32,000 token。要自訂上限，設 `OMMD_HISTORY_BUDGET=<token 數>`：超過時省略較舊的訊息，並在 stderr 說明。沒有設定、`0` 或無效的值都是不限制；無效的值另印警告。
 - 回合開始的估算不含 `@路徑` 附件。
