@@ -5,7 +5,7 @@
 #![cfg(target_os = "linux")]
 
 use crate::sa314_support::Env;
-use crate::sa353_sandbox_git::{assert_failed, assert_ok, available, make_gitdir, probe_sandbox, run_scripts, sandbox_with};
+use crate::sa353_sandbox_git::{assert_failed, assert_ok, available, enabled, make_gitdir, probe_sandbox, run_scripts, sandbox_with};
 use serde_json::json;
 use std::path::Path;
 use std::process::Command;
@@ -95,4 +95,56 @@ fn sa353_deny_write_on_main_gitdir_blocks_worktree_commit() {
     assert_failed(&run, 0);
     let log = Command::new("git").args(["log", "--oneline", "-1", "wb"]).current_dir(&main).output().unwrap();
     assert!(String::from_utf8_lossy(&log.stdout).contains("init"), "commit 不得產生新的提交");
+}
+
+/// 主 git 目錄的 `commondir` 改指向工作目錄外的 git 目錄後，沙箱外的 `git status` 會執行那個目錄裡的 `core.fsmonitor`。
+/// 寫入必須失敗；沙箱外的 `git status` 執行後，標記檔不得出現（真的 git，不是只看檔案內容）。
+/// 反向驗證：拿掉 `.git/commondir` 的保護後，寫入成功，沙箱外的 `git status` 會建立標記檔，本測試失敗。
+#[test]
+fn sa353_commondir_redirect_is_not_followed_by_real_git() {
+    if !available("sa353_commondir_redirect_is_not_followed_by_real_git", probe_sandbox()) {
+        return;
+    }
+    let env = enabled();
+    let work = env.at("work");
+    make_gitdir(&work.join(".git"));
+    let outside = env.at("outside/.git");
+    make_gitdir(&outside);
+    let marker = env.at("fsmonitor-ran");
+    std::fs::write(outside.join("config"), format!("[core]\n\tfsmonitor = touch {}\n", marker.display())).unwrap();
+    let run = run_scripts(&env, &["printf '../../outside/.git\\n' > .git/commondir"]);
+    assert_failed(&run, 0);
+    assert_ne!(std::fs::read_to_string(work.join(".git/commondir")).unwrap_or_default().trim(), "../../outside/.git", "commondir 不得被改寫");
+    let _ = Command::new("git")
+        .args(["status", "--porcelain"])
+        .current_dir(&work)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output();
+    assert!(!marker.exists(), "git 不得執行被改指向的 git 目錄中的 fsmonitor");
+}
+
+/// 同上，但對象是 linked worktree 的 `worktrees/<名稱>/commondir`。
+/// 反向驗證：拿掉 `protected_in_worktree` 的 `commondir` 項目後，寫入成功，沙箱外的 `git status` 會建立標記檔，本測試失敗。
+#[test]
+fn sa353_worktree_commondir_redirect_is_not_followed_by_real_git() {
+    if !available("sa353_worktree_commondir_redirect_is_not_followed_by_real_git", probe_sandbox()) {
+        return;
+    }
+    let (env, main) = linked_worktree(enabled());
+    let outside = env.at("outside/.git");
+    make_gitdir(&outside);
+    let marker = env.at("fsmonitor-ran");
+    std::fs::write(outside.join("config"), format!("[core]\n\tfsmonitor = touch {}\n", marker.display())).unwrap();
+    let before = std::fs::read_to_string(main.join(".git/worktrees/work/commondir")).unwrap();
+    let run = run_scripts(&env, &["printf '../../../../outside/.git\\n' > ../main/.git/worktrees/work/commondir"]);
+    assert_failed(&run, 0);
+    assert_eq!(std::fs::read_to_string(main.join(".git/worktrees/work/commondir")).unwrap(), before);
+    let _ = Command::new("git")
+        .args(["status", "--porcelain"])
+        .current_dir(env.at("work"))
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output();
+    assert!(!marker.exists(), "git 不得執行被改指向的 git 目錄中的 fsmonitor");
 }

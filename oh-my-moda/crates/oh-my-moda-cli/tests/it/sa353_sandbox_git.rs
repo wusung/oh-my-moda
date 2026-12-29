@@ -89,15 +89,16 @@ pub(crate) fn make_gitdir(path: &Path) {
 
 /// AC-073-33 的第一條途徑：巢狀 repo 的 `.gitmodules` 可寫，命令先移走它，再建立 `nested/.git/modules/<名稱>`，最後移回。
 /// 命令二必須失敗（巢狀 repo 的 `modules` 一律唯讀）。對照命令 `refs/heads/x` 必須成功，證明失敗的原因是 `modules`，不是整個 `.git` 唯讀。
-/// 反向驗證：拿掉 `protected_nested` 的 `modules` 保護後，命令二會成功、`nested/.git/modules/evil` 會出現，本測試失敗。
+/// 反向驗證：拿掉 `protected_nested` 的 `modules` 保護後，命令二會成功，`nested/.git/modules/evil` 出現，本測試失敗。
+/// 其他規則不擋這個寫入：`nested/` 在可寫的工作目錄內，`.git/modules` 以外的路徑都可寫。
 #[test]
 fn sa353_gitmodules_move_cannot_create_modules() {
     require_bwrap!("sa353_gitmodules_move_cannot_create_modules");
     let env = enabled();
     let nested = env.at("work/nested");
+    make_gitdir(&nested.join(".git"));
     let manifest = "[submodule \"x\"]\n\tpath = x\n";
     std::fs::write(nested.join(".gitmodules"), manifest).unwrap();
-    make_gitdir(&nested.join(".git"));
     let run = run_scripts(
         &env,
         &[
@@ -117,7 +118,9 @@ fn sa353_gitmodules_move_cannot_create_modules() {
 }
 
 /// AC-073-33 的第二條途徑：巢狀 repo 的 `modules` 是指向工作目錄外的連結。下一個會話掃描到它時，外部的 git 目錄不得變成可寫。
+/// 外部 git 目錄的 `objects`、`refs/heads` 都必須存在，否則寫入失敗只是因為目錄不存在（空驗）。
 /// 反向驗證：若 `module_dirs` 跟隨連結，外部 `proj/.git/objects/x` 與 `refs/heads/x` 會寫入成功，本測試失敗。
+/// `objects`、`refs` 不在任何保護清單中，因此只有 `module_dirs` 的 `within` 檢查會擋住這兩個寫入。
 #[test]
 fn sa353_nested_modules_link_cannot_open_an_outside_git_dir() {
     require_bwrap!("sa353_nested_modules_link_cannot_open_an_outside_git_dir");
@@ -125,12 +128,13 @@ fn sa353_nested_modules_link_cannot_open_an_outside_git_dir() {
     let work = env.at("work");
     let outside = env.at("outside/proj/.git");
     make_gitdir(&outside);
+    std::fs::create_dir_all(outside.join("refs/heads")).unwrap();
     let evil = work.join("evil/.git");
     make_gitdir(&evil);
     symlink(env.at("outside"), evil.join("modules")).unwrap();
     // 會話一：建立連結之後的正常命令。
     assert_ok(&run_scripts(&env, &["echo ok > evil/note"]), 0);
-    // 會話二：第一個命令就掃描到 evil/.git，外部的 proj/.git 的 objects、refs 都不得可寫。
+    // 會話二：第一個命令就掃描到 evil/.git，外部的 proj/.git 的 objects、refs/heads 都不得可寫。
     let run = run_scripts(
         &env,
         &[
@@ -213,41 +217,96 @@ fn sa353_forged_gitdir_keeps_settings_read_only() {
     assert!(!work.join(".claude/settings.json").exists());
 }
 
-/// allowWrite 列出 `.git` 時，同一會話中先移走 `refs`，再改 `config`：第二步必須失敗（會話記住它是 git 目錄）。
-/// 反向驗證：若 `Session::gitdir` 不記憶，命令二的 `config` 不再受保護，寫入成功，本測試失敗。
+/// allowWrite 列出工作目錄**外**的 `other/.git` 時，同一會話中先移走 `refs`，再改 `config`：第二步必須失敗。
+/// 工作目錄外的 git 目錄只有 `Session::gitdir` 的記憶能保護（`protected()` 只對工作目錄自己的 `.git` 套用 `protected_in_gitdir`）。
+/// 反向驗證：拿掉 `Session::gitdir` 的記憶後，命令二的 `other/.git/config` 不再受保護，寫入成功，本測試失敗。
+/// 已確認沒有其他規則覆蓋 `other/.git/config`：`other/` 不在工作目錄內，也不是設定檔清單中的路徑。
 #[test]
 fn sa353_moving_refs_does_not_unlock_an_allowed_gitdir() {
     require_bwrap!("sa353_moving_refs_does_not_unlock_an_allowed_gitdir");
     let base = Env::new();
-    let allow = base.at("work/.git").display().to_string();
+    let other = base.at("other/.git");
+    let allow = other.display().to_string();
     let env = sandbox_with(base, json!({"allowWrite": [allow]}));
-    let work = env.at("work");
-    make_gitdir(&work.join(".git"));
-    std::fs::create_dir_all(work.join(".git/refs/heads")).unwrap();
-    let config = std::fs::read_to_string(work.join(".git/config")).unwrap();
-    let run = run_scripts(&env, &["mv .git/refs .git/r", "printf 'x = 1\\n' >> .git/config"]);
+    make_gitdir(&other);
+    std::fs::create_dir_all(other.join("refs/heads")).unwrap();
+    let config = std::fs::read_to_string(other.join("config")).unwrap();
+    let run = run_scripts(&env, &["mv ../other/.git/refs ../other/.git/r", "printf 'x = 1\\n' >> ../other/.git/config"]);
     assert_ok(&run, 0);
     assert_failed(&run, 1);
-    assert_eq!(std::fs::read_to_string(work.join(".git/config")).unwrap(), config);
+    assert_eq!(std::fs::read_to_string(other.join("config")).unwrap(), config);
 }
 
-/// 兩個沙箱並行：A 的命令執行途中，B 開始並結束。A 之後寫入 `.git/modules/config` 必須失敗。
-/// 反向驗證：目錄佔位沒有共享鎖（B 結束時無條件刪除空目錄）時，A 的掛載會脫落，寫入成功，本測試失敗。
+/// 等待 `work/file` 出現（最多 30 秒）。逾時 panic：逾時不得當成通過。
+fn wait_for_marker(env: &Env, file: &str) {
+    let path = env.at("work").join(file);
+    for _ in 0..600 {
+        if path.exists() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    panic!("逾時：{file} 未出現");
+}
+
+/// 沙箱內的等待迴圈：`file` 出現，或最多 30 秒後結束。
+fn wait_in_sandbox(file: &str) -> String {
+    format!("i=0; while [ ! -e {file} ] && [ $i -lt 600 ]; do sleep 0.05; i=$((i+1)); done")
+}
+
+/// 兩個沙箱並行，建立佔位的一方（X）先啟動，加入的一方（Y）後啟動，X 先結束：Y 寫入 `.git/modules/config` 必須失敗。
+/// 反向驗證：若目錄佔位在最後離開者以外也可刪除（X 結束時無條件刪除 `modules`），Y 的掛載脫落，寫入成功，本測試失敗。
 #[test]
-fn sa353_concurrent_sandboxes_keep_modules_protected() {
-    require_bwrap!("sa353_concurrent_sandboxes_keep_modules_protected");
+fn sa353_creator_exits_first_joiner_still_blocks_modules_writes() {
+    require_bwrap!("sa353_creator_exits_first_joiner_still_blocks_modules_writes");
     let env = enabled();
-    let work = env.at("work");
-    make_gitdir(&work.join(".git"));
-    std::fs::write(env.at("sa353-a.sh"), "sleep 4; printf 'x = 1\\n' >> .git/modules/config").unwrap();
-    std::fs::write(env.at("sa353-b.sh"), "true").unwrap();
-    let (a, b) = std::thread::scope(|scope| {
-        let a = scope.spawn(|| env.print(&[], vec![bash("sh ../sa353-a.sh")]));
-        std::thread::sleep(Duration::from_secs(1));
-        let b = env.print(&[], vec![bash("sh ../sa353-b.sh")]);
-        (a.join().unwrap(), b)
+    make_gitdir(&env.at("work/.git"));
+    std::fs::write(env.at("sa353-x.sh"), format!("touch sa353-x-started; {}; exit 0", wait_in_sandbox("sa353-y-started"))).unwrap();
+    let joiner = format!(
+        "touch sa353-y-started; {}; touch sa353-y-reached; printf 'x = 1\\n' >> .git/modules/config",
+        wait_in_sandbox("sa353-x-done")
+    );
+    std::fs::write(env.at("sa353-y.sh"), joiner).unwrap();
+    let (x, y) = std::thread::scope(|scope| {
+        let x = scope.spawn(|| env.print(&[], vec![bash("sh ../sa353-x.sh")]));
+        wait_for_marker(&env, "sa353-x-started");
+        let y = scope.spawn(|| env.print(&[], vec![bash("sh ../sa353-y.sh")]));
+        wait_for_marker(&env, "sa353-y-started");
+        let x = x.join().unwrap();
+        std::fs::write(env.at("work/sa353-x-done"), "").unwrap();
+        (x, y.join().unwrap())
     });
-    assert_ok(&b, 0);
-    assert_failed(&a, 0);
-    assert!(!work.join(".git/modules/config").exists());
+    assert_ok(&x, 0);
+    assert_failed(&y, 0);
+    assert!(env.at("work/sa353-y-reached").exists(), "Y 必須確實執行到寫入");
+    assert!(!env.at("work/.git/modules/config").exists());
+}
+
+/// 相反順序：建立佔位的一方（X）最後結束，加入的一方（Y）先結束。X 寫入 `.git/modules/config` 必須失敗。
+/// 反向驗證：若加入者結束時刪除目錄（未取得共享鎖的判斷），X 的掛載脫落，寫入成功，本測試失敗。
+#[test]
+fn sa353_joiner_exits_first_creator_still_blocks_modules_writes() {
+    require_bwrap!("sa353_joiner_exits_first_creator_still_blocks_modules_writes");
+    let env = enabled();
+    make_gitdir(&env.at("work/.git"));
+    let creator = format!(
+        "touch sa353-x-started; {}; {}; touch sa353-x-reached; printf 'x = 1\\n' >> .git/modules/config",
+        wait_in_sandbox("sa353-y-started"),
+        wait_in_sandbox("sa353-x-release")
+    );
+    std::fs::write(env.at("sa353-x.sh"), creator).unwrap();
+    std::fs::write(env.at("sa353-y.sh"), "touch sa353-y-started; exit 0").unwrap();
+    let (x, y) = std::thread::scope(|scope| {
+        let x = scope.spawn(|| env.print(&[], vec![bash("sh ../sa353-x.sh")]));
+        wait_for_marker(&env, "sa353-x-started");
+        let y = scope.spawn(|| env.print(&[], vec![bash("sh ../sa353-y.sh")]));
+        wait_for_marker(&env, "sa353-y-started");
+        let y = y.join().unwrap();
+        std::fs::write(env.at("work/sa353-x-release"), "").unwrap();
+        (x.join().unwrap(), y)
+    });
+    assert_ok(&y, 0);
+    assert_failed(&x, 0);
+    assert!(env.at("work/sa353-x-reached").exists(), "X 必須確實執行到寫入");
+    assert!(!env.at("work/.git/modules/config").exists());
 }
