@@ -100,6 +100,7 @@ pub(crate) fn attach_history(
     let Some(id) = session else {
         // 不保存（`--no-session-persistence` 或建立會話檔失敗）：對話只存在記憶體，不寫檔（D-316）。
         agent.history_recorder = Some(oh_my_moda_agent::history::HistoryRecorder::in_memory());
+        oh_my_moda_agent::run_budget::bind_session(None, Default::default());
         return;
     };
     let store = SessionStore::with_default_dir();
@@ -117,6 +118,7 @@ pub(crate) fn attach_history(
     let keeper = oh_my_moda_agent::history::session_record::RecordKeeper::new(&store, &id);
     let recorder = oh_my_moda_agent::history::HistoryRecorder::open(path, active.entries).with_record_keeper(keeper);
     recorder.restore_compaction(active.compaction);
+    oh_my_moda_agent::run_budget::bind_session(Some(recorder.clone()), active.requests); // SA-034
     agent.history_recorder = Some(recorder);
     // D-063：todowrite 注入會話 context、bash 子程序匯出 OMMD_SESSION_ID。
     agent.bind_session(SessionStore::default_dir(), &id);

@@ -2,16 +2,17 @@
 //!
 //! 主代理、子代理與自動壓縮都在同一個行程內送出請求，因此統計是整個行程共用的一份。
 //! 只有 [`configure`] 呼叫過（`-p`）才統計；互動模式不統計，也不受上限影響（FR-034-08）。
+//! 每次請求的用量另寫入會話紀錄檔，互動模式也寫；接回會話時計入總額，不計入上限（FR-034-07）。
 //!
 //! 檢查的時點：送出請求之前、收到主請求的回應之後、執行工具的前後。達到上限時以 [`BudgetExceeded`]
 //! 結束迴圈，由 `-p` 的輸出端轉成結果。
 
+use crate::history::request_usage::SessionUsage;
+use crate::history::HistoryRecorder;
 use crate::request_cost::request_usage;
 use oh_my_moda_config::model_pricing::{self, ModelPricing};
-use oh_my_moda_config::price_table::ModelUsage;
 use oh_my_moda_config::run_cost::{run_cost_usd, CostBasis};
 use oh_my_moda_model::traits::Usage;
-use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 /// 尚未執行的工具呼叫在會話紀錄中的結果。
@@ -42,7 +43,7 @@ impl std::fmt::Display for BudgetExceeded {
 
 impl std::error::Error for BudgetExceeded {}
 
-/// 一個模型在本次執行的花費。
+/// 一個模型的花費。
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModelSpend {
     pub model: String,
@@ -54,27 +55,42 @@ pub struct ModelSpend {
 struct Spend {
     limit: Option<Limit>,
     pricing: ModelPricing,
-    models: BTreeMap<String, ModelUsage>,
+    /// 本次執行；上限只看這一份。
+    run: SessionUsage,
+    /// 整段會話，含接回之前的執行。
+    session: SessionUsage,
 }
 
 impl Spend {
     fn record(&mut self, model: &str, usage: &Usage) {
         if usage.has_tokens() {
-            self.models.entry(model.to_string()).or_default().add_request(&request_usage(usage));
+            for total in [&mut self.run, &mut self.session] {
+                total.entry(model.to_string()).or_default().add_request(&request_usage(usage));
+            }
         }
     }
 
+    /// 帶入會話先前的花費。
+    fn carry(&mut self, earlier: SessionUsage) {
+        self.session = earlier;
+    }
+
     fn models(&self) -> Vec<ModelSpend> {
-        let spend = |(model, usage): (&String, &ModelUsage)| {
+        self.price(&self.session)
+    }
+
+    fn price(&self, usage: &SessionUsage) -> Vec<ModelSpend> {
+        let spend = |(model, usage)| {
+            let model: &String = model;
             let (cost_usd, basis) = run_cost_usd(model, usage, &self.pricing);
             ModelSpend { model: model.clone(), cost_usd, basis }
         };
-        self.models.iter().map(spend).collect()
+        usage.iter().map(spend).collect()
     }
 
     fn check(&self) -> Result<(), BudgetExceeded> {
         let Some(limit) = &self.limit else { return Ok(()) };
-        let spent: f64 = self.models().iter().map(|m| m.cost_usd).sum();
+        let spent: f64 = self.price(&self.run).iter().map(|m| m.cost_usd).sum();
         if spent >= limit.usd { Err(BudgetExceeded { amount: limit.text.clone() }) } else { Ok(()) }
     }
 }
@@ -82,20 +98,39 @@ impl Spend {
 /// `None`：不是 `-p`，不統計。
 static RUN: Mutex<Option<Spend>> = Mutex::new(None);
 
+/// 目前會話的紀錄檔；`None`：沒有會話，或會話不保存。
+static SESSION: Mutex<Option<HistoryRecorder>> = Mutex::new(None);
+
+fn lock<T>(shared: &'static Mutex<T>) -> MutexGuard<'static, T> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 fn run() -> MutexGuard<'static, Option<Spend>> {
-    RUN.lock().unwrap_or_else(PoisonError::into_inner)
+    lock(&RUN)
 }
 
 /// `-p` 進入點呼叫一次，在送出任何請求之前。
 pub fn configure(limit: Option<Limit>) {
     let (pricing, _warnings) = model_pricing::load_managed();
-    *run() = Some(Spend { limit, pricing, models: BTreeMap::new() });
+    *run() = Some(Spend { limit, pricing, ..Default::default() });
+}
+
+/// 開始或切換會話時呼叫：之後的用量寫入 `recorder`；`earlier` 是這段會話先前的用量。
+pub fn bind_session(recorder: Option<HistoryRecorder>, earlier: SessionUsage) {
+    *lock(&SESSION) = recorder;
+    if let Some(spend) = run().as_mut() {
+        spend.carry(earlier);
+    }
 }
 
 /// 計入一次回應的用量；端點沒有回報時不計。
 pub(crate) fn record(model: &str, usage: Option<&Usage>) {
-    if let (Some(spend), Some(usage)) = (run().as_mut(), usage) {
+    let Some(usage) = usage.filter(|usage| usage.has_tokens()) else { return };
+    if let Some(spend) = run().as_mut() {
         spend.record(model, usage);
+    }
+    if let Some(recorder) = lock(&SESSION).as_ref() {
+        recorder.record_request_usage(model, usage);
     }
 }
 
@@ -104,7 +139,7 @@ pub(crate) fn check() -> Result<(), BudgetExceeded> {
     run().as_ref().map_or(Ok(()), Spend::check)
 }
 
-/// 本次執行各模型的花費，依名稱排序。
+/// 整段會話各模型的花費（含接回之前的執行），依名稱排序。
 pub fn models() -> Vec<ModelSpend> {
     run().as_ref().map_or_else(Vec::new, Spend::models)
 }

@@ -1,6 +1,7 @@
 //! 只測 `Spend`：行程共用的 `RUN` 會影響同時執行的其他測試，由 cli 整合測試涵蓋。
 
 use super::*;
+use oh_my_moda_config::price_table::ModelUsage;
 
 fn usage(output_tokens: u64) -> Usage {
     Usage { output_tokens, ..Default::default() }
@@ -50,4 +51,17 @@ fn ignores_usage_without_tokens() {
     let mut run = spend(Some(0.01));
     run.record("moda", &Usage { api_duration_ms: 5, ..Default::default() });
     assert!(run.models().is_empty());
+}
+
+/// 先前執行的花費計入總額，不計入本次的上限。
+#[test]
+fn earlier_spend_counts_toward_the_total_but_not_the_limit() {
+    let mut run = spend(Some(0.01));
+    let earlier = ModelUsage { output_tokens: 1_000_000, ..Default::default() };
+    run.carry([("moda".to_string(), earlier)].into());
+    run.record("moda", &usage(499));
+    assert_eq!(run.check(), Ok(()));
+    assert!((run.models()[0].cost_usd - 20.00998).abs() < 1e-9, "{:?}", run.models());
+    run.record("moda", &usage(1));
+    assert!(run.check().is_err());
 }
