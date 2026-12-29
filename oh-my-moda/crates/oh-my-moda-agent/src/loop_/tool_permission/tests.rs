@@ -79,14 +79,18 @@ async fn no_auto_ask_keeps_auto_classifier_path() {
     assert!(matches!(gate, ToolPermission::ClassifierFailed(_)), "{gate:?}");
 }
 
+/// 以 `settings` 判定一次 Bash 呼叫；分類器端點關閉。
+pub(in crate::loop_) async fn gate_with(mut settings: Settings, args: Value) -> ToolPermission {
+    settings.model.endpoint = "http://127.0.0.1:9".to_string();
+    AgenticLoop::new(Arc::new(NoModel), HashMap::new(), Arc::new(settings)).permission_gate("bash", &args).await
+}
+
 /// 分類器端點關閉：`ClassifierFailed` 表示送了分類器，`Allow` 表示沒有送。
 async fn bash_gate(mode: PermissionMode, allow: &[&str], command: &str) -> ToolPermission {
     let mut settings = Settings::default();
     settings.permissions.mode = mode;
     settings.permissions.allow = allow.iter().map(|rule| rule.to_string()).collect();
-    settings.model.endpoint = "http://127.0.0.1:9".to_string();
-    let loop_ = AgenticLoop::new(Arc::new(NoModel), HashMap::new(), Arc::new(settings));
-    loop_.permission_gate("bash", &json!({ "command": command })).await
+    gate_with(settings, json!({ "command": command })).await
 }
 
 /// FR-289-05 b：過寬的規則視為不存在。複合命令只要有一段靠過寬的規則，就要送分類器。

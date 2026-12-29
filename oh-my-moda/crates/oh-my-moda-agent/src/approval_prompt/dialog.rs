@@ -3,10 +3,12 @@
 //! 內容印在對話區，縮排規則同 [`super`]：標題在行首，原因縮排 1 格，不可信的內容從 4 格開始，因此無法冒充它們。
 //! 問題、選項與按鍵提示由固定底部區畫出，不在內容可到達的位置。
 
+use crate::tool::sandbox::unsandboxed;
 use super::body::{Body, CONTINUATION};
 use super::{finish, FileChange, Request, Screen};
 use crate::prompt_text::{fold_rows, visible_inline, INDENT};
-use oh_my_moda_ui::stdin_gate::menu::Menu;
+use oh_my_moda_config::permission_rules::bash::typed_rule;
+use oh_my_moda_ui::stdin_gate::menu::{Chosen, Input, Menu};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -46,6 +48,21 @@ pub(crate) struct SaveRule {
     pub rules: Vec<String>,
 }
 
+/// 選項可以輸入的文字：Yes 與 No 是附加說明；只存一條 Bash 規則時可以修改規則（FR-316-21、22）。
+fn input_for(answer: &Answer) -> Input {
+    match answer {
+        Answer::Yes | Answer::No => Input::Amend(String::new()),
+        Answer::SaveRule(rules) => match rules.as_slice() {
+            [rule] => rule.strip_prefix("Bash(").and_then(|s| s.strip_suffix(')')).map_or(Input::None, |text| Input::Rule {
+                prefix: "Yes, and don't ask again for: ".to_string(),
+                text: text.to_string(),
+            }),
+            _ => Input::None,
+        },
+        _ => Input::None,
+    }
+}
+
 /// 一次核准詢問的選單。
 pub(crate) struct Dialog {
     title: &'static str,
@@ -74,13 +91,24 @@ impl Dialog {
         choices.push(("No".to_string(), Answer::No));
         let back_tab = choices.iter().position(|(_, answer)| *answer == Answer::AcceptEdits);
         let options = choices.iter().map(|(label, _)| label.clone()).collect();
+        let inputs = choices.iter().map(|(_, answer)| input_for(answer)).collect();
         let answers = choices.into_iter().map(|(_, answer)| answer).collect();
-        Self { title, menu: Menu { question, options, back_tab }, answers }
+        Self { title, menu: Menu { question, options, back_tab, inputs, ..Menu::default() }, answers }
     }
 
     /// 第 `chosen` 項的意義；沒有這一項時視為拒絕。
     pub fn answer(&self, chosen: usize) -> Answer {
         self.answers.get(chosen).cloned().unwrap_or(Answer::No)
+    }
+
+    /// 選定項目的意義與附加說明。修改過的規則就是要存的規則，不當成說明；清空時只核准這一次。
+    pub fn resolve(&self, chosen: Chosen) -> (Answer, Option<String>) {
+        if !matches!(self.menu.inputs.get(chosen.item), Some(Input::Rule { .. })) {
+            return (self.answer(chosen.item), chosen.text);
+        }
+        // 選單送出前已用 `typed_rule` 檢查過；仍然無效時不存檔。
+        let rule = chosen.text.and_then(|text| typed_rule(&text).ok());
+        (rule.map_or(Answer::Yes, |rule| Answer::SaveRule(vec![rule])), None)
     }
 
     /// 選單上方的內容是否沒有完整顯示（有省略）。省略時不提供「不再詢問」（FR-316-11、D-184）。
@@ -136,6 +164,7 @@ fn heading(request: &Request) -> (&'static str, String) {
         return (change.action(), question);
     }
     match request.tool {
+        "bash" if unsandboxed::requested(request.tool, request.args) => ("Bash command · unsandboxed", PROCEED.to_string()),
         "bash" => ("Bash command", PROCEED.to_string()),
         "read" => ("Read file", PROCEED.to_string()),
         "webfetch" => ("Fetch", "Do you want to allow the model to fetch this content?".to_string()),

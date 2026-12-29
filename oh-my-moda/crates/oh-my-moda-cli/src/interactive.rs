@@ -381,6 +381,10 @@ async fn handle_input_line(
     if input == "/compact" || input.starts_with("/compact ") {
         return compact_command::command(input, agent, active_session).await;
     }
+    if let Some(refusal) = slash_handler.top_level_skill_refusal(input) {
+        println!("{refusal}");
+        return true;
+    }
 
     if usage_view::command(input, slash_handler, agent).await { return true; } // REQ-081
     let original = earlier.iter().map(String::as_str).chain([input]).collect::<Vec<_>>().join("\n");

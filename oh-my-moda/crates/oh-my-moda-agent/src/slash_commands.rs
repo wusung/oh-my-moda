@@ -21,8 +21,10 @@ pub mod login;
 pub mod logout;
 mod mcp;
 pub mod output_style;
+pub mod permission_mode;
 pub mod registry;
 pub mod tasks;
+mod top_level_skill;
 
 /// 清除畫面並把游標移到左上角（`/clear`）。
 pub const CLEAR_SCREEN: &str = "\x1b[2J\x1b[1;1H";
@@ -41,6 +43,8 @@ pub struct SkillManager {
     plugin_skills: Vec<SkillDefinition>,
     /// Configuration for skill loading.
     pub config: oh_my_moda_config::settings::SkillsSettings,
+    /// 頂層 `/<名稱>` 是否查使用者與專案的技能、命令；`--disable-slash-commands` 與 safe mode 為 false（D-320）。
+    pub discover: bool,
     /// 背景執行中的 `/code-review`／`/review` 與完成通知。
     pub background_reviews: BackgroundReviews,
 }
@@ -52,6 +56,7 @@ impl SkillManager {
             loaded_skills: HashMap::new(),
             plugin_skills: Vec::new(),
             config,
+            discover: true,
             background_reviews: BackgroundReviews::default(),
         }
     }
@@ -195,7 +200,7 @@ impl SkillManager {
             "/mcp" => Ok(Some(mcp::handle(agent))),
             "/logout" => Ok(Some(logout::handle(&parts))),
             "/output-style" => self.handle_output_style(parts, agent).await,
-            "/permission-mode" => self.handle_permission_mode(parts, agent).await,
+            "/permission-mode" => permission_mode::handle_permission_mode(parts, agent).await,
             "/plan" => self.handle_plan(parts, agent).await,
             "/permissions" => self.handle_permissions(parts, agent).await,
             // 互動模式由 CLI 的 session_switch 先處理（切換會話）；這裡只有清畫面。
@@ -299,27 +304,6 @@ impl SkillManager {
         }
     }
 
-    /// Handle the /permission-mode command.
-    async fn handle_permission_mode(&self, parts: Vec<&str>, agent: &mut Agent) -> anyhow::Result<Option<String>> {
-        if parts.len() == 1 {
-            // Get current permission mode
-            Ok(Some(format!("Current permission mode: {:?}", agent.plan_mode.get())))
-        } else if parts.len() == 2 {
-            // Set permission mode
-            let new_mode = match parts[1].to_lowercase().as_str() {
-                "manual" => PermissionMode::Manual,
-                "plan" => PermissionMode::Plan,
-                "accept" => PermissionMode::Accept,
-                "auto" => PermissionMode::Auto,
-                _ => return Err(anyhow::anyhow!("Invalid permission mode: {}", parts[1])),
-            };
-            agent.plan_mode.set(new_mode);
-            Ok(Some(format!("Permission mode set to: {:?}", new_mode)))
-        } else {
-            Ok(Some("Too many arguments for /permission-mode".to_string()))
-        }
-    }
-
     /// Handle the /output-style command (REQ-075 / FR-075-02).
     /// No args: list available styles, marking the current one.
     /// With arg: switch style (case-insensitive), persist to .claude/settings.local.json.
@@ -332,10 +316,7 @@ impl SkillManager {
             Ok(name) => name,
             Err(msg) => return Ok(Some(msg)),
         };
-        let mut settings = (*agent.settings).clone();
-        settings.output_style = Some(name.clone());
-        agent.settings = Arc::new(settings);
-        agent.output_styles.set_selected(Some(name.clone()));
+        agent.set_output_style(Some(name.clone()));
         if let Err(e) = output_style::write_output_style_local_settings(&name) {
             eprintln!("warning: failed to persist output style to .claude/settings.local.json: {e}");
         }
@@ -744,27 +725,16 @@ impl SlashCommandHandler {
         }
 
         // Delegate to the temporary agent's handle_slash_command method.
+        let style = temp_agent.settings.output_style.clone();
         let result = temp_agent.handle_slash_command(input).await?;
+        // D-159：`/output-style` 改的是暫存 agent，選定的風格要寫回主會話；鎖不跨 await。
+        if temp_agent.settings.output_style != style {
+            let mut live = agent_clone.lock().expect("Failed to lock agent");
+            live.set_output_style(temp_agent.settings.output_style.clone());
+        }
         match result {
             Some(r) => Ok(r),
             None => Err(format!("Unknown slash command: {}", input).into()),
         }
-    }
-
-    /// 互動模式（D-102）：頂層 `/<名稱>` 不在判定表內且為已載入或外掛技能時，回傳技能內文，
-    /// 由呼叫端當作使用者訊息送進模型。其餘情況回 `None`，交給 `handle_command`。
-    pub async fn top_level_skill_prompt(&self, command: &str) -> Option<String> {
-        let parts: Vec<&str> = command.split_whitespace().collect();
-        if parts.is_empty() || !parts[0].starts_with('/') || registry::find(parts[0]).is_some() {
-            return None;
-        }
-        let name = parts[0].trim_start_matches('/');
-        // 鎖只在取得定義時持有，執行技能前即釋放（不跨 await）。
-        let definition = self.agent.lock().expect("Failed to lock agent").skill_manager.resolve_skill(name)?;
-        let args: Vec<String> = parts[1..].iter().map(|s| s.to_string()).collect();
-        Some(match skills::execute_skill(&definition, &args).await {
-            Ok(output) => output,
-            Err(e) => format!("Skill '{name}' failed: {e}"),
-        })
     }
 }

@@ -22,6 +22,7 @@ fn titles_and_questions_follow_the_tool() {
     let new = dir.path().join("n.txt");
     for (tool, args, title, question) in [
         ("bash", json!({"command": "ls"}), "Bash command", PROCEED),
+        ("bash", json!({"command": "ls", "dangerouslyDisableSandbox": true}), "Bash command · unsandboxed", PROCEED),
         ("write", json!({"path": new, "content": "x"}), "Create file", "Do you want to create n.txt?"),
         ("write", json!({"path": old, "content": "x"}), "Overwrite file", "Do you want to overwrite old.txt?"),
         ("edit", json!({"path": old, "old_string": "a", "new_string": "b"}), "Edit file", "Do you want to make this edit to old.txt?"),
@@ -109,4 +110,44 @@ fn omission_is_reported_only_when_a_value_is_cut() {
     let dialog = Dialog::new(&request, &Offers::default());
     assert!(dialog.content(LABEL, &request, screen).contains("not shown"), "應實際省略");
     assert!(dialog.omits(LABEL, &request, screen), "超過 VALUE_LINES 的值應標示省略");
+}
+
+/// 第 2 項存 `rules` 時的選單。
+fn saving(rules: &[&str]) -> Dialog {
+    let args = json!({"command": "./mytool x a"});
+    let request = Request { tool: "bash", args: &args, about: "", reason: "why", change: None };
+    let rules = rules.iter().map(|rule| rule.to_string()).collect();
+    let save_rule = Some(SaveRule { label: "label".into(), rules });
+    Dialog::new(&request, &Offers { save_rule, ..Offers::default() })
+}
+
+fn chosen(item: usize, text: Option<&str>) -> Chosen {
+    Chosen { item, text: text.map(str::to_string) }
+}
+
+/// FR-316-22：只有單一的 Bash 規則可以修改；WebFetch、MCP、Read 與多條規則不行，選了就存原本的規則。
+#[test]
+fn only_a_single_bash_rule_is_editable() {
+    let dialog = saving(&["Bash(./mytool x *)"]);
+    let expected = Input::Rule { prefix: "Yes, and don't ask again for: ".into(), text: "./mytool x *".into() };
+    assert_eq!(dialog.menu.inputs, [Input::Amend(String::new()), expected, Input::Amend(String::new())]);
+    for rules in [&["WebFetch(domain:example.com)"][..], &["mcp__s__t"], &["Read(//srv/**)"], &["Bash(a *)", "Bash(b *)"]] {
+        let dialog = saving(rules);
+        assert_eq!(dialog.menu.inputs[1], Input::None, "{rules:?}");
+        let rules = rules.iter().map(|rule| rule.to_string()).collect();
+        assert_eq!(dialog.resolve(chosen(1, None)), (Answer::SaveRule(rules), None));
+    }
+}
+
+/// 修改過的規則就是要存的規則，不會當成附加說明；清空時只核准這一次。
+#[test]
+fn an_edited_rule_replaces_the_offered_one() {
+    let dialog = saving(&["Bash(./mytool x *)"]);
+    let saved = |rule: &str| (Answer::SaveRule(vec![rule.to_string()]), None);
+    assert_eq!(dialog.resolve(chosen(1, Some("./mytool x *"))), saved("Bash(./mytool x *)"));
+    assert_eq!(dialog.resolve(chosen(1, Some("./mytool"))), saved("Bash(./mytool)"));
+    assert_eq!(dialog.resolve(chosen(1, None)), (Answer::Yes, None));
+    assert_eq!(dialog.resolve(chosen(1, Some("a), Read(/**"))), (Answer::Yes, None));
+    assert_eq!(dialog.resolve(chosen(0, Some("also z"))), (Answer::Yes, Some("also z".to_string())));
+    assert_eq!(dialog.resolve(chosen(2, Some("use y"))), (Answer::No, Some("use y".to_string())));
 }

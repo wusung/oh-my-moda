@@ -410,7 +410,11 @@ fn l5_missing_original_directory_falls_back_to_the_main_tree() {
 #[test]
 fn l5_deleted_worktree_returns_to_the_original_directory() {
     let r = Repos::new();
-    let out = r.session("proj", &[], vec![enter("n1"), bash("rm -r ../worktree-n1; echo gone"), exit(), pwd(), exit()]);
+    // 直接 `rm` 目前目錄會被擋（AC-153-13），改由腳本刪除，模擬其他程式刪掉 worktree。
+    r.write("gone.sh", "rm -r \"$PWD\"; echo gone\n");
+    let remove = bash(&format!("sh '{}'", r.str("gone.sh")));
+    let out = r.session("proj", &[], vec![enter("n1"), remove, exit(), pwd(), exit()]);
+    assert!(out.ok(1).contains("gone"), "{:?}", out.results);
     assert!(!r.exists(N1));
     assert!(out.ok(2).contains("nothing was removed"), "{:?}", out.results);
     out.at(3, &r, "proj");

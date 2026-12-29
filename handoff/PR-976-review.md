@@ -30,3 +30,5 @@
 - CI（head 已跑完）：check 28/11，d159_ 2，d161_ 3，d313_ 7，style 26 全部 QUICK PASS，不以測試為 FAIL 理由。
 - 無 crates/ 外 .rs、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無憑證、無刪除既有行為。
 - 文件小錯：docs/notes/swe/D-159.md 表格將 `/permission-mode` 的寫回目標誤標為 `agent.plan_mode`（實為 permission mode），純文件敘述，不影響實作，不列為 FAIL。
+
+**沿用判定：** 舊 head 8a3e3c963bd003797dd1565acd64f22125f1c3f5 的 PASS 沿用於新 head 1c6f456593a47005fdaf12a3d72391a7dca39c9d（新 head 只比舊 head 多併入 origin/main 的合併 commit，每個合併 tree 與自動合併相同；未重審，CI 照常在新 head 執行）。

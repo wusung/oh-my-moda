@@ -37,3 +37,43 @@
 ### lead 審查：0f5b4d036（2026-12-29）
 
 **通過。** `launcher.rs` 改用 `sensitive_command` 後補回目前環境，註解清楚，沒有增加例外。module_lint OK 1242。GitHub 的 `d280_`、`sa336_` 通過後就以 `task_pr.py open SA-336` 更新 PR #958，`**暫緩合併：**` 那一行保留。
+
+## 重驗：PR #981 CI FAIL（run 52543539224）（head 8d50be3b882990fde43bfc75d1fcdbec8beb7623）
+**來源：** 任務分支 `SA-336-swe-20262615` 的 PR #981 CI FAIL（run 52543539224）（head 8d50be3b882990fde43bfc75d1fcdbec8beb7623），PR https://github.com/wusung/oh-my-moda/pull/981
+**失敗項目**：CI FAIL（run 52543539224）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 6 d292_subagent_mcp_test::subagent_offers_parent_mcp_tools,d292_subagent_mcp_test::subagent_type_whitelist_still_blocks_mcp_tools,d293_agent_depth_limit::recursive_agent_calls_stop_at_depth_limit,sa355_local_rules::sandbox_lock_drops_main_checkout_widening_rules,subagent_tool_exec_test::s
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-336` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+### lead 修正步驟：PR #981 的 6 項失敗（2026-12-29，head 8d50be3b8）
+
+兩類原因，都不是不穩定測試：
+
+1. agent 5 項（`d292_` 2 項、`d293_` 1 項、`subagent_tool_exec_test` 2 項）堆疊溢位。推測是 `block_gate.rs::invoke_fenced` 把整份套用後的 `Settings` 與巢狀 future 留在 async 狀態裡，子代理一層層疊上去。修法：模式計算移到同步函式，工具執行的 future 放到堆上。以下列測試確認。
+2. config 1 項 `sa355_local_rules::sandbox_lock_drops_main_checkout_widening_rules`：預期過時。SA-336 已裁決規則保留給 WebFetch 工具、只是不進沙箱網域清單，測試改為斷言這一點，並在未鎖定的測試加對照。
+
+逐步執行（worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-336-swe-20262615`，每步貼輸出）：
+
+1. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-336-swe-20262615 merge --no-edit main`（已預查沒有衝突）
+2. Bash：`python3 -I /tmp/lead-336/fix_ci.py /home/ubuntu/Workspace/oh-my-moda-wt/SA-336-swe-20262615`，應印 `SA336-CI OK`。只執行一次；失敗就停下回報，不要手改。
+3. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-336-swe-20262615 status --short`，應只有 `block_gate.rs` 與 `sa355_local_rules.rs`。`git add` 這兩個檔的明確路徑後 commit，訊息「SA-336: 工具執行的 future 放到堆上，更新沙箱鎖定測試的預期」。
+4. 在 worktree 內用 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> <過濾字>` 跑下列各組，每組都要 QUICK PASS 且不是 0 項：
+   - `oh-my-moda-agent`：`d292_`、`d293_`、`subagent_tool_exec_test`
+   - `oh-my-moda-config`：`sa355_`
+   - `oh-my-moda-cli`：`sa336_`
+5. 全部通過即**可以開 PR**：`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-336`（更新 PR #981，沿用原說明）。仍有堆疊溢位就停下，貼輸出並通知 lead。
+
+## 重驗：PR #981 review agent FAIL（head 8d50be3b882990fde43bfc75d1fcdbec8beb7623）
+**來源：** 任務分支 `SA-336-swe-20262615` 的 PR #981 review agent FAIL（head 8d50be3b882990fde43bfc75d1fcdbec8beb7623），PR https://github.com/wusung/oh-my-moda/pull/981
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-336｜實作缺陷｜oh-my-moda-agent/src/tool/sandbox/judge.rs:85 `Judge::ask` 呼叫 `OnceCell::get_or_init(|| (self.send)(json!({"host": host, "port": port, "command": self.command})))`，閉包回傳 `BoxFuture<'static, Answer>`，但 `get_or_init` 要求 `FnOnce() -> Answer`；隨後又對 `Answer`（並非 `Future`）套用 `.await`。`cargo build -p oh-my-moda-agent` 無法編譯，SA-336 的所有測試無法建置與執行。輸入/狀態:執行 `cargo build -p oh-my-moda-agent`；錯誤結果:`judge.rs:85` 型別錯誤（期望 `Answer`，實得 `BoxFuture<'static, Answer>`；`.await` 對非 Future 型別）。
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-336` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

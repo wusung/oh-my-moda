@@ -258,6 +258,7 @@ pub fn session() -> Session {
         term::arm();
         oh_my_moda_agent::live_reply::set_live_reply(crate::live_reply::on_event);
         oh_my_moda_agent::set_marker_repaint(repaint_marker);
+        oh_my_moda_agent::set_user_echo(echo_user);
         terminal_output::set_printer(live::print_above);
         stdin_gate::set_prompt_hook(on_prompt);
         stdin_gate::menu::set_menu_host(menu::host());

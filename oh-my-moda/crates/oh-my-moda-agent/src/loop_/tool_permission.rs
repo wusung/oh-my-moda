@@ -3,10 +3,11 @@
 use super::loop_guard::LoopGuard;
 use super::{
     accepted_program_gate, d009_manual_reason, file_gate, pre_tool_hook, prompt_answer, protected_paths, rule_decision,
-    safety_gate, AgenticLoop,
+    safety_gate, unsandboxed_gate, AgenticLoop,
 };
 use crate::tool::file_access::FileTarget;
 use crate::tool::Loss;
+use crate::tool::sandbox::unsandboxed;
 use crate::approval_prompt::dialog::Offers;
 use oh_my_moda_config::permission::ToolClass;
 use oh_my_moda_config::permission_rules::RuleDecision;
@@ -106,6 +107,8 @@ impl AgenticLoop {
         }
         let (mode, prompts) = oh_my_moda_config::permission_gate::apply_gate(self.plan_mode.get(), settings.permissions.prompts, &settings.disable_bypass_gate, &settings.disable_auto_gate); // REQ-173: gate before decide()
         match self.gate_sync(&ctx, settings, mode, prompts) {
+            // FR-073-20：沙箱外執行不提供「不再詢問」。
+            SyncOutcome::Ready(permission @ ToolPermission::NeedsPrompt(..)) if unsandboxed::requested(tool_name, tool_args) => permission,
             SyncOutcome::Ready(ToolPermission::NeedsPrompt(reason, _)) => {
                 let offers = self.offers_for(&ctx, settings, mode, prompts);
                 ToolPermission::NeedsPrompt(reason, offers)
@@ -119,17 +122,25 @@ impl AgenticLoop {
     /// 回傳 [`SyncOutcome::Classify`] 表示還需要權限分類器（auto 模式）。
     pub(super) fn gate_sync(&self, ctx: &GateCtx, settings: &Settings, mode: PermissionMode, prompts: PermissionPrompts) -> SyncOutcome {
         let (tool_name, tool_args, target, hook) = (ctx.tool_name, &ctx.tool_args, ctx.target, ctx.hook);
+        let requested = unsandboxed::requested(tool_name, tool_args);
         // FR-289-05 b：auto 模式先移除過寬的 allow 規則再判定，不能等命中後才檢查。
         let narrowed = if mode == PermissionMode::Auto { oh_my_moda_config::permission::auto_rules::without_broad_rules(settings) } else { None };
         let settings = narrowed.as_ref().unwrap_or(settings);
+        // SA-354（FR-073-20）：要求沙箱外執行時，過寬的 allow 規則不算數；規則以 Manual 判定，acceptEdits 不得放行檔案指令。
+        // 最後的決定仍用實際的 `mode`。
+        let outside = if requested { unsandboxed_gate::without_broad_rules(settings) } else { None };
+        let settings = outside.as_ref().unwrap_or(settings);
+        let rule_mode = if requested { PermissionMode::Manual } else { mode };
         let arg = ctx.arg.as_deref();
         let rule = accepted_program_gate::apply(
             tool_name,
             tool_args,
             &ctx.cwd,
-            rule_decision::evaluate(tool_name, tool_args, settings, self.tools.get(tool_name), mode, arg, target),
+            rule_decision::evaluate(tool_name, tool_args, settings, self.tools.get(tool_name), rule_mode, arg, target),
         );
+        let rule = if requested { unsandboxed_gate::restrict(rule, settings) } else { rule };
         let class = self.classify_for(mode, tool_name, tool_args, &ctx.cwd, ctx.home.as_deref(), hook.loss.as_ref());
+        let class = if requested { unsandboxed_gate::class(class) } else { class };
         // FR-189-13 `auto` 欄（REGRESS-37f7cf48f Q3）：7e、7f 一律詢問本機使用者，不經分類器；deny 規則仍先於此判定。
         let auto_ask = if matches!(mode, PermissionMode::Auto) { self.tools.get(tool_name).and_then(|t| t.auto_ask(tool_args)) } else { None };
         // `--permission-prompts auto` 不能代替使用者核准，auto 模式也不能因此略過分類器。
@@ -142,11 +153,14 @@ impl AgenticLoop {
             return SyncOutcome::Ready(ToolPermission::Deny(reason));
         }
         // D-314：plan 模式不執行寫入類工具；先於 allow 規則與詢問，命中 deny 規則時照 deny 處理。
+        // 受保護路徑與關鍵路徑（D-135 / D-136）不由 plan_denial 攔截，而是交給
+        // protected::decision 處理：Plan 與 BypassPermissions 皆詢問（互動可核准），-p 則拒絕。
         let plan = matches!(mode, PermissionMode::Plan) && !matches!(rule, RuleDecision::Deny(_));
+        let plan_guarded = matches!(class, ToolClass::Guarded { .. });
         // REQ-197-02：scratchpad 內路徑免權限提示，plan 模式也可寫入（deny 規則仍優先）；它被換成指向受保護路徑的連結時，plan 模式不豁免。
         let in_scratchpad = crate::scratchpad::exempts_permission(self.scratchpad_dir.as_deref(), &rule, tool_name, tool_args, &ctx.cwd);
         let plan_exempt = in_scratchpad && !protected_paths::overrides_scratchpad(PermissionMode::Manual, &class);
-        if let Some(reason) = (plan && !plan_exempt).then(|| self.plan_denial(tool_name, target)).flatten() {
+        if let Some(reason) = (plan && !plan_exempt && !plan_guarded).then(|| self.plan_denial(tool_name, target)).flatten() {
             return SyncOutcome::Ready(ToolPermission::Deny(reason));
         }
         // SA-314：本會話存檔的工具輸出可讀。
@@ -164,7 +178,7 @@ impl AgenticLoop {
             settings.fail_closed_source.as_deref(),
             &ctx.shown,
         ) {
-            oh_my_moda_config::permission::Decision::Deny { reason } => rule_decision::noted(ToolPermission::Deny(rule_decision::explained_call(reason, settings, &rule, target, file_gate::bash_command(tool_name, tool_args))), &rule, tool_name, arg, settings, mode),
+            oh_my_moda_config::permission::Decision::Deny { reason } => rule_decision::noted(ToolPermission::Deny(rule_decision::explained_call(reason, settings, &rule, target, file_gate::bash_command(tool_name, tool_args))), &rule, tool_name, arg, settings, rule_mode),
             // 先於 own_file：scratchpad 與存檔的工具輸出也要詢問（FR-004-08）。
             oh_my_moda_config::permission::Decision::HookAsk => hook.ask_permission(settings, prompts, answerable),
             _ if auto_ask.is_some() => auto_ask.map_or(ToolPermission::Deny(String::new()), ToolPermission::AutoAsk),
@@ -176,10 +190,10 @@ impl AgenticLoop {
             oh_my_moda_config::permission::Decision::Classifier => return SyncOutcome::Classify(prompts, interactive),
             oh_my_moda_config::permission::Decision::Prompt { mut reason } => {
                 reason += &oh_my_moda_config::path_rules::advice::ask_origin(&rule);
-                rule_decision::noted(d009_manual_reason::on_prompt_permission(mode, prompts, settings.permissions.deny_instead_of_prompting, &ctx.mapped, &reason), &rule, tool_name, arg, settings, mode)
+                rule_decision::noted(d009_manual_reason::on_prompt_permission(mode, prompts, settings.permissions.deny_instead_of_prompting, &ctx.mapped, &reason), &rule, tool_name, arg, settings, rule_mode)
             }
         };
-        SyncOutcome::Ready(permission)
+        SyncOutcome::Ready(if requested { unsandboxed_gate::labelled(permission) } else { permission })
     }
     /// 拒絕一次呼叫：記入進度摘要、顯示、回傳 (tool_result, is_error)。
     pub(super) fn refuse(&self, call: &ToolCall, outcome: &str, msg: String, guard: &mut LoopGuard, tool_results: &mut Vec<String>, show: bool) -> (String, bool) {
@@ -193,5 +207,5 @@ impl AgenticLoop {
 }
 
 #[cfg(all(test, unix))]
-mod tests;
+pub(super) mod tests;
 
