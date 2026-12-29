@@ -29,3 +29,5 @@ Task ID：D-133（REQ-289 FR-289-05、AC-289-07）
 - cli `sa381_` 28（run 52477214654）、`d249_` 40（run 52477427144）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #970 12ff5477a13d9c87bcf79930ff2e7739fe3720d4（pr_merge.py）
