@@ -2695,7 +2695,7 @@ ommd --autocompact 0
 
 - 以 `--no-session-persistence` 執行時沒有會話紀錄，不會自動壓縮（D-316，既有缺陷，另單處理）。
 - 回合中途的背景任務停止通知與 Stop hook 的 `reason` 沒有寫入會話紀錄，壓縮後不會出現在之後的請求中。
-- 歷史超過 32,000 token 時主請求仍只送截斷後的內容（預算另於批次 2b 處理），摘要則使用全部歷史。
+- 歷史超過 32,000 token 時主請求仍只送截斷後的內容（預算於批次 2b 處理），摘要則使用全部歷史。要送出較長的歷史，設 `OMMD_HISTORY_BUDGET=<token 數>`（`0` 為不限）。
 - 回合開始的估算不含 `@路徑` 附件。
 
 （對應 SA-347 / REQ-310 批次 2a）
@@ -2721,7 +2721,7 @@ ommd recap --session-id <uuid>
 `ommd autocompact [VALUE]` 顯示或設定自動壓縮視窗 `autoCompactWindow`（settings 頂層鍵），於下一次 compaction 生效。
 
 - `ommd autocompact`（無參數）：顯示目前視窗大小，不寫檔。
-- `ommd autocompact <VALUE>`：寫入 settings `context.autoCompactWindow`。支援 `tokens:<N>`（例如 `tokens:200000`）、純數字、`50%` 百分比、`0`（關閉）、`auto`（還原預設：整個上下文窗口）。非法值拒絕且不變更既有設定。
+- `ommd autocompact <VALUE>`：寫入頂層 settings `autoCompactWindow`。支援 `tokens:<N>`（例如 `tokens:200000`）、純數字、`50%` 百分比、`0`（關閉）、`auto`（還原預設：整個上下文窗口）。非法值拒絕且不變更既有設定。
 - 生效順序：即時指令 > 啟動旗標 `--autocompact` > 環境變數 `CLAUDE_CODE_AUTOCOMPACT_WINDOW` > settings `autoCompactWindow` > 舊鍵 `context.autoCompactWindow` > 預設 `auto`（整個上下文窗口）。
 
 使用範例：
