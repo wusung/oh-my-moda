@@ -47,6 +47,7 @@ impl AgenticLoop {
         loop {
             // REQ-196：達上限 → wrap-up（計入上限）後以 error_max_turns 結束。
             turn += 1;
+            self.pending_amend.lock().unwrap().clear(); // SA-355 commit 2
             if guard.limit_reached(turn) {
                 return Err(self.stop_at_turn_limit(&mut messages, &mut turn_fallback, &guard, turn).await);
             }
@@ -158,6 +159,8 @@ impl AgenticLoop {
                     self.record_tool_result(&tool_call_id.clone(), &result_string, is_error);
                     callback(format!("{}{}\n{}", prefix, tool_call_id.clone(), result_string)).await;
                 }
+                // SA-355 commit 2：核准附加說明合併成一則使用者訊息，接在全部工具結果之後。
+                self.flush_pending_amend(&mut messages);
                 self.compact_mid_turn(&mut messages).await?;
             } else {
                 // No tool calls, we assume the model has returned a final answer.

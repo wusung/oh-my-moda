@@ -133,8 +133,8 @@ impl AgenticLoop {
             );
             return Ok(denied());
         }
-        let answer = self.ask_in_terminal_with("Permission required for: ", call, arguments, reason, &offers).await?;
-        Ok(self.apply_answer(answer, &denied))
+        let (answer, text) = self.ask_in_terminal_with("Permission required for: ", call, arguments, reason, &offers).await?;
+        Ok(self.apply_answer(answer, text, &denied))
     }
 
     /// REQ-180 FR-180-05(a)：分類器失敗時的強制詢問。不看 `permissions.prompts`（不會因 `auto` 自動
@@ -162,10 +162,10 @@ impl AgenticLoop {
         arguments: Option<&Value>,
         reason: &str,
     ) -> Result<bool, anyhow::Error> {
-        Ok(self.ask_in_terminal_with(label, call, arguments, reason, &Offers::default()).await? == Answer::Yes)
+        Ok(self.ask_in_terminal_with(label, call, arguments, reason, &Offers::default()).await?.0 == Answer::Yes)
     }
 
-    /// 同 [`Self::ask_in_terminal`]，回傳選定的意義（SA-355 c-2a）。
+    /// 同 [`Self::ask_in_terminal`]，回傳選定的意義與附加說明（SA-355 commit 2）。
     pub(super) async fn ask_in_terminal_with(
         &self,
         label: &str,
@@ -173,7 +173,7 @@ impl AgenticLoop {
         arguments: Option<&Value>,
         reason: &str,
         offers: &Offers,
-    ) -> Result<Answer, anyhow::Error> {
+    ) -> Result<(Answer, Option<String>), anyhow::Error> {
         let merged = merge_global_args(&call.args, arguments);
         // 路徑換成工具會開啟的絕對路徑：write、edit 一律換，其他工具只在寫法不同（`~/`、`..`）時換。
         let args = match self.file_target(&call.name, &merged) {
@@ -188,7 +188,14 @@ impl AgenticLoop {
         // 第 2 項的規則必須與畫面上的參數一致（c-2a 審查第 5 點）。
         let shown_target = self.file_target(&call.name, &args);
         let offers = super::offers::consistent_with(offers.clone(), &call.name, &args, shown_target.as_ref());
-        terminal_prompt::ask(label, &request, &offers).await
+        let (answer, text) = terminal_prompt::ask(label, &request, &offers).await?;
+        // SA-355 commit 2：核准時的附加說明暫存於 AgenticLoop，於該批工具結果後送為使用者訊息。
+        if matches!(&answer, Answer::Yes) {
+            if let Some(t) = &text {
+                self.pending_amend.lock().unwrap().push(t.clone());
+            }
+        }
+        Ok((answer, text))
     }
 
     /// 呼叫 `--permission-prompt-tool`（經本 session 的 MCP 連線，沿用 `--mcp-config` allow-list）。

@@ -6,7 +6,7 @@
 use super::body::{Body, CONTINUATION};
 use super::{finish, FileChange, Request, Screen};
 use crate::prompt_text::{fold_rows, visible_inline, INDENT};
-use oh_my_moda_ui::stdin_gate::menu::Menu;
+use oh_my_moda_ui::stdin_gate::menu::{Input, Menu};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -74,8 +74,13 @@ impl Dialog {
         choices.push(("No".to_string(), Answer::No));
         let back_tab = choices.iter().position(|(_, answer)| *answer == Answer::AcceptEdits);
         let options = choices.iter().map(|(label, _)| label.clone()).collect();
+        // Yes 與 No 可輸入附加說明；其餘項目不可（SA-355 commit 2）。
+        let inputs = choices.iter().map(|(_, answer)| match answer {
+            Answer::Yes | Answer::No => Input::Amend(String::new()),
+            _ => Input::None,
+        }).collect();
         let answers = choices.into_iter().map(|(_, answer)| answer).collect();
-        Self { title, menu: Menu { question, options, back_tab, ..Menu::default() }, answers }
+        Self { title, menu: Menu { question, options, back_tab, inputs, ..Menu::default() }, answers }
     }
 
     /// 第 `chosen` 項的意義；沒有這一項時視為拒絕。

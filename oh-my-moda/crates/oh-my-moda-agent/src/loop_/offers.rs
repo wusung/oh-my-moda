@@ -150,7 +150,8 @@ impl AgenticLoop {
     }
 
     /// 把選定的意義換成回答：accept edits 切換本次會話的模式；讀取目錄加入會話規則；兩者都不寫檔。
-    pub(super) fn apply_answer(&self, answer: Answer, denied: &dyn Fn() -> PromptAnswer) -> PromptAnswer {
+    /// `No` 帶附加說明時，將說明接在拒絕訊息之後（`\nThe user said: <文字>`），不中斷回合（SA-355 commit 2）。
+    pub(super) fn apply_answer(&self, answer: Answer, text: Option<String>, denied: &dyn Fn() -> PromptAnswer) -> PromptAnswer {
         match answer {
             Answer::Yes => PromptAnswer::Allow(None),
             Answer::SaveRule(rules) => {
@@ -169,7 +170,16 @@ impl AgenticLoop {
                 self.session_rules.add(&read_dir_rule(&dir));
                 PromptAnswer::Allow(None)
             }
-            Answer::No => denied(),
+            Answer::No => {
+                if let Some(t) = &text {
+                    match denied() {
+                        PromptAnswer::Deny(msg) => PromptAnswer::Deny(format!("{msg}\nThe user said: {t}")),
+                        other => other,
+                    }
+                } else {
+                    denied()
+                }
+            }
         }
     }
 

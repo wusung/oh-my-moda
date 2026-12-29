@@ -117,6 +117,8 @@ pub struct AgenticLoop {
     skill_launches: Vec<crate::tool::skill::SkillLaunch>,
     /// 工具執行期間排入的使用者訊息來源（D-199）；`None` 時不送。
     pub mid_turn_inbox: Option<MidTurnInbox>,
+    /// 核准時附加的說明，待該批工具結果全部加入後再合併成一則使用者訊息（SA-355 commit 2）。
+    pub(crate) pending_amend: std::sync::Mutex<Vec<String>>,
 }
 impl AgenticLoop {
     /// Create a new AgenticLoop with the given model, tools, and settings.
@@ -166,6 +168,7 @@ impl AgenticLoop {
             parent_tool_use_id: None,
             skill_launches: Vec::new(),
             mid_turn_inbox: None,
+            pending_amend: std::sync::Mutex::new(Vec::new()),
         }
     }
     /// REQ-197-06：設定 session scratchpad 絕對路徑。
@@ -236,6 +239,7 @@ impl AgenticLoop {
         loop {
             // REQ-196：達上限 → wrap-up（計入上限）後以 error_max_turns 結束。
             turn += 1;
+            self.pending_amend.lock().unwrap().clear(); // SA-355 commit 2：新回合不攜帶舊說明
             if guard.limit_reached(turn) {
                 return Err(self.stop_at_turn_limit(&mut messages, &mut turn_fallback, &guard, turn).await);
             }
@@ -295,6 +299,8 @@ impl AgenticLoop {
                     };
                     self.push_tool_result(&mut messages, &tool_call_id.clone(), result_string, is_error);
                 }
+                // SA-355 commit 2：核准附加說明合併成一則使用者訊息，接在全部工具結果之後，不插在中間。
+                self.flush_pending_amend(&mut messages);
                 self.compact_mid_turn(&mut messages).await?;
             } else {
                 // No tool calls, we assume the model has returned a final answer.
@@ -304,6 +310,16 @@ impl AgenticLoop {
                 self.record_assistant(&generation);
                 return Ok(generation.text);
             }
+        }
+    }
+
+    /// SA-355 commit 2：把待送的附加說明合併成一則使用者訊息，接在該批工具結果之後。
+    /// 不插在兩個工具結果之間；送出後清空，避免下一回合殘留。
+    pub(super) fn flush_pending_amend(&mut self, messages: &mut Vec<Generation>) {
+        let texts = std::mem::take(&mut *self.pending_amend.lock().unwrap());
+        if !texts.is_empty() {
+            let text = texts.join("\n");
+            self.push_user_message(messages, text);
         }
     }
 
