@@ -602,7 +602,9 @@ fn on_prompt(phase: PromptPhase) {
             }
         }
         drop(b);
-        term::set_echo(!active()); // SA-303 A.6：詢問結束後依底部區是否在用決定回顯
+        if busy {
+            term::set_echo(!active()); // SA-303 A.6：回合中詢問結束後依底部區是否在用決定回顯；回合外維持開啟，同一命令的下一個詢問才看得到輸入
+        }
     }
 }
 
