@@ -69,3 +69,19 @@ head `88e853686` 的完整 CI 全過（5827 passed，`sa355_` 39、`d174_` 24、
 **建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-355` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+### lead 裁決：#975 的 review 退回不成立，不要改程式（2026-12-29）
+
+head `f0e19b9c5`，lead 已核對原始碼：
+
+1. `pre_tool_hook.rs` 的 `answer_hook_ask` 沒有 `denied_msg`；結尾是 `Ok(PromptAnswer::Deny(with_said(message, said)))`。review 引用的是 diff 中被刪除的行。
+2. `approval_menu.rs` 的 `&|_| Ok(())` 會依 `RuleCheck` 推導為 `Result<(), String>`，型別相符。
+3. 同一 head 的 CI（run 52502035300）`build-test`、`lint`、`windows-build` 全部成功，「編譯失敗」與事實不符。
+
+接手者只做以下步驟，**不改任何 `.rs`**：
+
+1. 用 Edit 修改 `/home/ubuntu/Workspace/oh-my-moda-wt/SA-355-swe-20262610/docs/notes/swe/SA-355.md`：檔尾追加 `## 2026-12-29 swe-20262621`，寫明「B3（修改規則、附加說明）已完成，前文的『未做：B3』已過時；#975 的 review 退回經 lead 核對不成立，程式未改」。
+2. commit `SA-355: 更新筆記`，`git status --short` 須是空的。
+3. 用 Bash 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-355-swe-20262610 merge --no-edit main`。有衝突就停下，把檔名貼給 lead。
+4. 執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda-wt/SA-355-swe-20262610/scripts/py/module_lint.py --repo /home/ubuntu/Workspace/oh-my-moda-wt/SA-355-swe-20262610`，須為 `MODULE-LINT OK`。
+5. 在該 worktree 執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-355`（不帶 `--body-file`，沿用原說明），看到 `TASKPR OPEN` 就結束。不用另跑 quick_test，完整測試由 PR CI 執行。
