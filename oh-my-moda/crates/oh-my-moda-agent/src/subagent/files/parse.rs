@@ -110,15 +110,16 @@ pub(super) fn parse_file(path: &Path, raw: &str) -> Outcome {
 }
 
 /// `permissionMode` 的值；沒有設定或為 `bypassPermissions`（一律忽略）時為 `None`，無效時回傳原值。
-/// ommd 專有的 `accept` 不是代理檔的合法值，與 `--agents` 相同。
+/// 舊值 `accept` 不是代理檔的合法值，與 `--agents` 相同。
 fn permission_mode(front: &Map<String, Value>) -> Result<Option<PermissionMode>, String> {
     let value = match front.get("permissionMode") {
         None | Some(Value::Null) => return Ok(None),
         Some(value) => value,
     };
-    match value.as_str().map(PermissionMode::from_str_value) {
+    let text = value.as_str().filter(|text| !text.eq_ignore_ascii_case("accept"));
+    match text.map(PermissionMode::from_str_value) {
         Some(Ok(PermissionMode::BypassPermissions)) => Ok(None),
-        Some(Ok(mode)) if mode != PermissionMode::Accept => Ok(Some(mode)),
+        Some(Ok(mode)) => Ok(Some(mode)),
         _ => Err(value.to_string()),
     }
 }

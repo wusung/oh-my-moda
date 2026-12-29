@@ -55,8 +55,8 @@ async fn switchable_modes_change_mode() {
         ("ACCEPTEDITS", PermissionMode::AcceptEdits),
         ("plan", PermissionMode::Plan),
         ("auto", PermissionMode::Auto),
-        ("accept", PermissionMode::Accept),
-        ("ACCEPT", PermissionMode::Accept),
+        ("accept", PermissionMode::AcceptEdits),
+        ("ACCEPT", PermissionMode::AcceptEdits),
     ] {
         let mut agent = make_agent();
         let msg = set_mode(&mut agent, arg).await;

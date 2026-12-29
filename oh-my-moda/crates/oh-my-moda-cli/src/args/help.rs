@@ -3,7 +3,7 @@
 pub(crate) const AFTER_LONG_HELP: &str = r#"PERMISSIONS (SA-153 / REQ-153)
 
   --permission-prompts and the permission mode are two ORTHOGONAL axes:
-    - --permission-mode / permissions.mode selects the approval policy matrix
+    - --permission-mode / permissions.defaultMode selects the policy matrix
       (default / acceptEdits / plan / auto / dontAsk / bypassPermissions):
       it decides WHETHER a tool call needs a prompt.
     - --permission-prompts selects WHO answers a prompt with --print
@@ -88,7 +88,7 @@ SESSION SCRATCHPAD (REQ-197)
 PLAN MODE (REQ-203)
 
   Plan mode lets the model research and propose a plan before editing.
-  - Enter: `--permission-mode plan`, `permissions.mode: "plan"` in settings,
+  - Enter: `--permission-mode plan`, `permissions.defaultMode: "plan"`,
     the `/plan` slash command (toggles plan <-> manual), or the model's
     EnterPlanMode tool.
   - In plan mode read-only tools (Read/Glob/Grep) run normally; Write/Edit and
