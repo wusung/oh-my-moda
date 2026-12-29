@@ -366,8 +366,7 @@ impl Tool for AgentTool {
             // 父模型（D-037），設定的模型仍須通過 availableModels／deniedModels。
             let settings = self.settings.as_ref().unwrap().clone();
             let model = subagent_model(&self.subagent_manager, &subagent_type, self.model.lock().unwrap().clone(), &settings)?;
-            let mut exec_agent = Agent::new(model, settings);
-            self.adopt_parent_plan_mode(&mut exec_agent); // D-313
+            let mut exec_agent = self.new_subagent(model, settings); // D-313：沿用父模式、無計畫模式工具
             exec_agent.subagent_manager = self.subagent_manager.clone();
             exec_agent.set_default_agent_type(Some(subagent_type.clone()));
             exec_agent.is_subagent = true;

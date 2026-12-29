@@ -8,6 +8,9 @@
 use super::AgentTool;
 use crate::agent::Agent;
 use crate::plan_mode::PlanModeState;
+use oh_my_moda_config::settings::Settings;
+use oh_my_moda_model::traits::Model;
+use std::sync::Arc;
 
 /// subagent 不得持有的工具：只能由父會話改變權限模式。
 const PLAN_MODE_TOOLS: [&str; 2] = ["EnterPlanMode", "ExitPlanMode"];
@@ -18,12 +21,14 @@ impl AgentTool {
         *self.parent_plan_mode.lock().unwrap() = Some(mode);
     }
 
-    /// 讓 subagent 採用父會話的權限模式，並移除計畫模式工具。
-    pub(crate) fn adopt_parent_plan_mode(&self, exec_agent: &mut Agent) {
+    /// 建立 subagent 執行用的 Agent：採用父會話的權限模式，並移除計畫模式工具。
+    pub(crate) fn new_subagent(&self, model: Arc<dyn Model>, settings: Arc<Settings>) -> Agent {
+        let mut exec_agent = Agent::new(model, settings);
         if let Some(mode) = self.parent_plan_mode.lock().unwrap().clone() {
             exec_agent.plan_mode = mode;
         }
         exec_agent.strip_plan_mode_tools();
+        exec_agent
     }
 }
 
