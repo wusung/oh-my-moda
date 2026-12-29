@@ -17,3 +17,5 @@ D-166、D-169
 測試（GitHub Actions）：cli `d166_` 7、`d169_` 4、`d084_` 11、`d313_` 7、`sa035_` 55、`subagent` 77；agent `subagent` 整合 52、單元 75，全部通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #984 0bffdf5c1a4defea445106b37faca6403bb9ab8d（pr_merge.py）
