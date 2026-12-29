@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-987-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 6a653eeb6261260e794203cb4e47c181713b4f16
+**Review：** PASS
+
+**備註：**
+- AC-109-12 / FR-109-13（Interrupt hook 執行期間可送出下一句）：本 PR 明確留給第 2 張 PR，未含對應測試；docs/usage.md 已註記與 Claude Code 的差異（互動模式會等 hook 結束）。不列為 FAIL，判 PASS。

@@ -6,3 +6,33 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow、rust-build-hygiene，查流程規則時可讀）；重現：`cd <新沙盒> && bash /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/<TaskID>.sh <沙盒> ommd`。
 
 ## Reply
+
+### 新出現失敗彙整（PASS→FAIL，相對 regress-80dd1e665.md 基準）
+
+| 任務 | AC | 失敗內容 | 根因判定 | 歸類 | 處置 |
+|------|-----|---------|---------|------|------|
+| SA-077 | AC-020-02 | 未給 `--interactive` 時 `ommd -p "test"` 仍進入互動模式（輸出含 "Ready for commands"，rc=0） | `--interactive` 旗標未被尊重，CLI 預設進入互動模式；疑似 SA-355（e3420b7ef）對 `stdin_gate`/`terminal_prompt` 的改動導致 | 產品缺陷 | 派 rel-swe-e3420b7ef-sa077 從 main 修 |
+| SA-216 | AC-214-05 | rc=124 `Interrupted · by system (shutdown)`，未觀察到 stream_event 工具進度 | 系統中斷（shutdown）導致測試逾時，非代碼缺陷；MCP 伺服器亦未載入（非互動模式未詢問） | 環境中斷 | **不需修：** 環境中斷，非產品缺陷 |
+| SA-272 | AC-266-02 | ask 參數級規則互動模式未提示確認，工具在詢問前已被呼叫（asked=0 went=0 回答前已呼叫=[]） | ask 規則未在工具調用前觸發確認提示；疑似 SA-355（e3420b7ef）對 `approval_prompt/dialog.rs` 的改動導致 | 產品缺陷 | 派 rel-swe-e3420b7ef-sa272 從 main 修 |
+
+### 派工指示（由 推進器 執行）
+
+1. **SA-077 → rel-swe-e3420b7ef-sa077**：`bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-fix-start.sh SA-077 --rel`，修正分支命名 `REGRESS-e3420b7ef-sa077`，從 main 開 worktree，修復 `--interactive` 旗標語義（未給 `--interactive` 時不得進入互動模式）。驗證：`cd <新沙盒> && bash oh-my-moda/tests/acceptance/SA-077.sh <沙盒> ommd`，AC-020-02 須 PASS。
+
+2. **SA-272 → rel-swe-e3420b7ef-sa272**：`bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-fix-start.sh SA-272 --rel`，修正分支命名 `REGRESS-e3420b7ef-sa272`，從 main 開 worktree，修復 ask 參數級規則在互動模式下於工具調用前必須提示確認。驗證：`cd <新沙盒> && bash oh-my-moda/tests/acceptance/SA-272.sh <沙盒> ommd`，AC-266-02 須 PASS。
+
+3. **SA-216**：**不需修**。`Interrupted · by system (shutdown)` rc=124 為環境中斷，非代碼缺陷。不派 rel-swe，不登錄 defect。
+
+### rel-pm 缺陷登錄
+
+請 rel-pm 針對 SA-077 與 SA-272 登錄 defect（同步登錄，不等 PM）：
+- Source=defect，優先度最高（擋部署）
+- 依據：`/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-e3420b7ef-triage.md`
+- SA-077：`--interactive` 旗標未被尊重，未給 `--interactive` 時 CLI 仍進入互動模式（AC-020-02）
+- SA-272：ask 參數級規則互動模式未在工具調用前提示確認（AC-266-02）
+
+### 交接單路徑
+
+- 本單：`/home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-e3420b7ef-triage.md`
+- SA-077 swe 交接單：由 `swe-fix-start.sh SA-077 --rel` 自動建立於 `handoff/`
+- SA-272 swe 交接單：由 `swe-fix-start.sh SA-272 --rel` 自動建立於 `handoff/`

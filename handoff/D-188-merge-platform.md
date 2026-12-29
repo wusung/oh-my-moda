@@ -2,9 +2,9 @@
 **PR:** #987 https://github.com/wusung/oh-my-moda/pull/987
 **分支：** D-188-swe-20262626
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-188-swe-20262626
-**Head：** 6a653eeb6261260e794203cb4e47c181713b4f16
+**Head：** 2e1ae2ddedb01b48d5613e5e025ea01eeba4ca59
 **標題：** Interrupt hook 與 Claude Code 對齊
-**開立：** task_pr.py 2026-12-30 00:24:19（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-30 00:46:51（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 D-188
