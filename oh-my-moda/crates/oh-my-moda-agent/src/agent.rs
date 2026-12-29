@@ -518,7 +518,7 @@ impl Agent {
         let mut exec_agent = Agent::new(model, Arc::new(settings));
         exec_agent.subagent_manager = self.subagent_manager.clone(); // D-084：認得自訂類型
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
-        exec_agent.is_subagent = true;
+        exec_agent.is_subagent = true; exec_agent.session_rules = self.session_rules.clone(); // 子代理共用規則（SA-355 c-2a）
         exec_agent.inherit_skills(self.tools.contains_key("Skill").then(|| self.loaded_plugins.clone()));
         crate::subagent::tool_filter::apply(&mut exec_agent);
         exec_agent

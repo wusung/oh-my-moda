@@ -22,3 +22,6 @@ impl Agent {
         self.model.clone()
     }
 }
+
+#[cfg(test)]
+mod tests;

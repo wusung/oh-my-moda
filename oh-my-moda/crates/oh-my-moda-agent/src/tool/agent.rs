@@ -84,6 +84,12 @@ impl AgentTool {
         *self.session_rules.lock().unwrap() = rules;
     }
 
+    /// 測試用：工具目前持有的會話規則。
+    #[cfg(test)]
+    pub(crate) fn session_rules_for_test(&self) -> crate::session_rules::SessionRules {
+        self.session_rules.lock().unwrap().clone()
+    }
+
     /// 子代理的 Agent：與主會話共用 [`crate::session_rules::SessionRules`]（取得同步後的目前值）。
     fn new_agent(&self, model: Arc<dyn Model>, settings: Arc<Settings>) -> Agent {
         let mut agent = Agent::new(model, settings);
