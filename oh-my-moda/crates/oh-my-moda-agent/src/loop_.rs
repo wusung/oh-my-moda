@@ -19,6 +19,7 @@ mod claude_md_reload;
 mod generate;
 mod hook_context;
 mod interrupted;
+mod local_approval;
 mod loop_guard;
 mod max_turns;
 mod mcp_alias;
@@ -134,6 +135,8 @@ pub struct AgenticLoop {
     hook_contexts: std::sync::Mutex<Vec<String>>,
     /// 代理定義的 `maxTurns`：子代理上限取 min(既有上限, maxTurns)（SA-381 裁決 7）。
     pub max_turns: Option<u32>,
+    /// 設定後，每次工具呼叫都要由它核准，閘門只能拒絕（REQ-047 FR-047-11）。子代理不沿用，因此不要同時提供 Agent 工具。
+    pub local_approver: Option<Arc<dyn crate::local_approval::LocalApprover>>,
 }
 impl AgenticLoop {
     /// Create a new AgenticLoop with the given model, tools, and settings.
@@ -188,6 +191,7 @@ impl AgenticLoop {
             pending_amend: std::sync::Mutex::new(Vec::new()),
             hook_contexts: std::sync::Mutex::new(Vec::new()),
             max_turns: None,
+            local_approver: None,
         }
     }
     /// REQ-197-06：設定 session scratchpad 絕對路徑。

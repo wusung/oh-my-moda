@@ -51,10 +51,14 @@ impl AgenticLoop {
         let target = self.file_target(&call.name, &call.args);
         let mut approved = prepared.hook.loss.clone();
         // SA-153：settings deny 優先序已併入 gate_target（deny > ask > allow）。
-        let answer = match self.registered_target_gate(&call.name, &call.args, target.as_ref(), &prepared.hook).await.with_loss(approved.as_ref()) {
+        let permission = self.registered_target_gate(&call.name, &call.args, target.as_ref(), &prepared.hook).await.with_loss(approved.as_ref());
+        // REQ-047：有本機核准者時，閘門的放行與詢問都改由它決定；拒絕不變。
+        let local = if matches!(permission, ToolPermission::Deny(_)) { None } else { self.ask_local_approver(call, arguments, &permission).await };
+        let answer = match permission {
             ToolPermission::Deny(msg) => {
                 return Ok(self.refuse(tool_call, &format!("denied: {msg}"), msg, guard, tool_results, show_denial));
             }
+            _ if local.is_some() => local.unwrap_or_else(|| prompt_answer::PromptAnswer::Deny(String::new())),
             ToolPermission::NeedsPrompt(reason, _) if approved.as_ref().is_some_and(|l| l.always_ask) => self.answer_always_ask(call, arguments, &reason).await?,
             ToolPermission::AutoAsk(asked) => {
                 let answer = self.answer_always_ask(call, arguments, &asked.text).await?;

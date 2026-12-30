@@ -185,7 +185,7 @@ ommd --cloud https://claude.ai/code/3f2b...-uuid -p "繼續"   # 以 URL 附加
 - 帶 positional prompt 時，prompt 經協議送給伺服器；加 `-p`／`--print` 則印出完整回覆後結束。多行 prompt 會逐行送出，每行各得到一則回覆。
 - 不加 `-p` 進入互動模式，每輸入一行就送給伺服器；伺服器斷線時在 stderr 提示後正常結束（v0.12.0 起先自動重連，見下方）。
 - v0.12.0 起（尚未出版）：`-p` 收到錯誤回覆，或回覆完成前斷線時，以結束碼 1 結束。
-- v0.12.0 起（尚未出版）：遠端會話沒有任何工具。斜線指令只能使用 `/help`、`/mcp`、`/debug`、`/skill-doctor`、`/clear`（`/new`、`/reset`）與 `/exit`（`/quit`）；`/run`、`/skill`、`/config` 等其他指令會被拒絕，請在本機的 `ommd` 執行。`/context` 也會被拒絕，因為它會讀取主機上的會話紀錄（D-281）。
+- v0.12.0 起（尚未出版）：遠端會話預設沒有任何工具，由伺服器前的使用者開放，並逐次核准，見下方「在遠端會話使用工具」。斜線指令只能使用 `/help`、`/mcp`、`/debug`、`/skill-doctor`、`/clear`（`/new`、`/reset`）與 `/exit`（`/quit`）；`/run`、`/skill`、`/config` 等其他指令會被拒絕，請在本機的 `ommd` 執行。`/context` 也會被拒絕，因為它會讀取主機上的會話紀錄（D-281）。
 - v0.12.0 起（尚未出版）：同一條連線的訊息屬於同一段對話，模型看得到先前的訊息與回覆；太長時與本機互動模式一樣自動壓縮。`/clear`（`/new`、`/reset`）開始新的對話。不同連線互相看不到對方的對話。對話只存在伺服器的記憶體，不寫入會話紀錄；`-p` 每次都是新的對話（SA-395）。
 - v0.12.0 起（尚未出版）：互動模式斷線後自動重連，並接回原對話（SA-395）。
   - 網路中斷時持續重試，最長 10 分鐘；主機連得到但沒有伺服器在監聽時，約 15 秒後放棄並正常結束。金鑰被拒時立即結束。約 30 秒沒有回應視為斷線。
@@ -203,6 +203,41 @@ ommd --remote-control-client 10.0.0.5:16000 "hello"      # 指定 port
 ommd --remote-control-client '[::1]:15001'               # IPv6，互動模式
 ```
 （對應 SA-212 / REQ-208）
+
+#### 在遠端會話使用工具
+v0.12.0 起（尚未出版）。工具在執行 `--remote-control` 的主機上執行，一律由坐在主機終端機前的使用者決定；遠端送來的文字不能開放工具，也不能核准。
+
+在主機的終端機啟動伺服器後，直接在同一個終端機輸入：
+
+| 指令 | 作用 |
+|---|---|
+| `allow <連線編號>` | 讓這條連線可以要求使用工具，從下一則訊息開始 |
+| `y <請求編號>` | 執行這一次 |
+| `n <請求編號>` | 拒絕這一次 |
+| `stop <連線編號>` | 關閉工具，並停止進行中的回覆與命令 |
+| `list`、`help` | 列出連線與等待中的請求；列出指令 |
+
+```
+[#1] 10.0.0.8:51234 connected. Tools are off. Type "allow 1" to let it ask to use tools.
+allow 1
+[#1] 10.0.0.8:51234 can ask to use tools, starting with its next message. You approve each call. Type "stop 1" to turn tools off.
+
+Request 1 from [#1] 10.0.0.8:51234
+    message: 建立 build 資料夾
+Bash command
+    mkdir build
+ Manual mode: per-call approval required
+Type "y 1" to run it once or "n 1" to refuse.
+```
+
+- 可用的工具是 Bash、Edit、Glob、Grep、Read、Write。Bash 不能在背景執行。MCP、Skill、Agent、WebFetch 等其他工具尚未支援。
+- 每次呼叫都要核准，讀取檔案也一樣。`allow` 規則、`acceptEdits`、`auto`、`bypassPermissions`、`--permission-prompts auto` 與 hook 的 `allow` 都不能略過核准。
+- `deny` 規則、受管設定、hook 的拒絕、`plan`、`dontAsk`、`--tools`、`--disallowed-tools`、`--restricted` 與沙箱照常生效；被擋下的呼叫不會詢問。設定在連線時讀取，修改後要重新連線。
+- 5 分鐘內沒有回答就不執行。斷線、對話被另一條連線接管，或輸入 `stop` 時，等待中的請求會取消。
+- 開放只對這條連線的這段對話有效。重新連線、`/clear`（`/new`、`/reset`）或伺服器重新啟動之後，都要重新 `allow`。`-p` 每次都是新的連線，只送一則訊息，因此不能使用工具。
+- 伺服器的標準輸入或輸出不是終端機時（例如以服務方式執行），沒有人能核准，工具一律不執行。以 `&` 放到背景時，要先回到前景才能回答。在終端機按 Ctrl+D 會關閉所有連線的工具，直到伺服器重新啟動。
+- 核准的命令以執行伺服器的帳號執行，結果會送回遠端。連線沒有加密，請只在信任的網路使用。
+（對應 SA-395 / REQ-047）
 
 ### --teleport <SESSION-ID>
 載入指定的會話（需先透過 `ommd --teleport` 建立新會話或環境變數 `OMMD_TELEPORT_KEY` 驗證）。此功能用於在終端機間傳遞會話狀態。

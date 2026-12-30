@@ -91,7 +91,10 @@ impl AgenticLoop {
     }
 
     /// 命令沒有放行時的原因。
-    fn shell_refusal(&self, settings: &Settings, command: &str) -> Option<String> {
+    pub(super) fn shell_refusal(&self, settings: &Settings, command: &str) -> Option<String> {
+        if self.local_approver.is_some() {
+            return Some(NEEDS_APPROVAL.into()); // 內嵌命令不逐次詢問，不能略過本機核准者（REQ-047）
+        }
         let Some(bash) = self.tools.get(BASH) else { return Some(tool_error::missing_tool_message("Bash")) };
         let args = json!({ "command": command });
         let mut hook = HookGate::default();

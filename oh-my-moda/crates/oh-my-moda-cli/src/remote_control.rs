@@ -6,16 +6,21 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 use anyhow::{Context, Result};
 use log::{error, info};
+use oh_my_moda_cli::remote_console::{terminal, Console};
 use oh_my_moda_cli::remote_conversations::Conversations;
 use std::sync::Arc;
 use std::time::Duration;
 
+mod approver;
 mod client;
+mod host_tools;
+mod input;
 mod keepalive;
 mod protocol;
 mod session;
 mod slash;
 pub use client::RemoteControlClient;
+pub use host_tools::HostTools;
 
 /// 多久清除一次過期的對話。
 const SWEEP_EVERY: Duration = Duration::from_secs(60);
@@ -63,6 +68,7 @@ pub struct RemoteControlServer {
     authorized_keys: Vec<String>,
     session_name: String,
     conversations: Arc<Conversations>,
+    host_tools: Arc<HostTools>,
 }
 
 impl RemoteControlServer {
@@ -70,6 +76,7 @@ impl RemoteControlServer {
         bind_addr: SocketAddr,
         authorized_keys: Vec<String>,
         session_name: String,
+        host_tools: HostTools,
     ) -> Result<Self> {
         anyhow::ensure!(
             !authorized_keys.is_empty(),
@@ -84,10 +91,12 @@ impl RemoteControlServer {
             authorized_keys,
             session_name,
             conversations: Arc::default(),
+            host_tools: Arc::new(host_tools),
         })
     }
 
     pub async fn run(&self) -> Result<()> {
+        let console = terminal::start();
         let mut sweep = tokio::time::interval(SWEEP_EVERY);
         loop {
             let (socket, addr) = tokio::select! {
@@ -103,9 +112,10 @@ impl RemoteControlServer {
             let authorized_keys = self.authorized_keys.clone();
             let session_name = self.session_name.clone();
             let conversations = Arc::clone(&self.conversations);
+            let (console, host_tools) = (console.clone(), Arc::clone(&self.host_tools));
 
             tokio::spawn(async move {
-                if let Err(e) = handle_connection(socket, authorized_keys, session_name, &conversations).await {
+                if let Err(e) = handle_connection(socket, addr, authorized_keys, session_name, &conversations, console, host_tools).await {
                     error!("Error handling connection: {}", e);
                 }
             });
@@ -116,9 +126,12 @@ impl RemoteControlServer {
 /// Handle a single connection: authenticate first, then interact with agent.
 async fn handle_connection(
     socket: TcpStream,
+    peer: SocketAddr,
     authorized_keys: Vec<String>,
     session_name: String,
     conversations: &Arc<Conversations>,
+    console: Option<Arc<Console>>,
+    host_tools: Arc<HostTools>,
 ) -> Result<()> {
     let (reader, mut writer) = socket.into_split();
     let mut reader = BufReader::new(reader);
@@ -144,11 +157,12 @@ async fn handle_connection(
     writer.write_all(format!("OK {}\n", session_name).as_bytes()).await?;
     // --- Authenticated: agent interaction loop ---
     // Load settings and create agent for this connection
-    let report = oh_my_moda_config::settings::Settings::load_with_report(false);
+    let report = host_tools.load();
     let mut warnings = [report.warning_lines_once(), project_allow::ignored_lines_once(), startup_warnings()].concat();
     warnings.extend(crate::setup::sandbox_notice::once(report.settings.sandbox.enabled)); // D-229：啟動後才啟用沙箱
     for line in warnings {
         eprintln!("{line}");
     }
-    session::serve(reader, writer, Arc::new(report.settings), conversations).await
+    let host = session::Host { session: console.map(|console| Arc::new(console.connect(&peer.to_string()))), tools: host_tools };
+    session::serve(reader, writer, Arc::new(report.settings), conversations, &host).await
 }
