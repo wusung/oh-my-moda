@@ -426,6 +426,7 @@ mod sa381_agent_files;
 mod sa381_agent_limits;
 mod sa381_permission_mode;
 mod sa383_unsupported_components;
+mod sa390_agent_skills;
 mod sa390_agent_startup;
 mod sa395_remote_conversation;
 mod sa395_remote_reconnect;
