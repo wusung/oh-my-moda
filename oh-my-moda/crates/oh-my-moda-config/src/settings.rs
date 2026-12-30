@@ -290,6 +290,7 @@ impl Settings {
                     }
                     sources.push(SettingsSource { layer: layer.clone(), path: path.clone() });
                     hook_layers.add(&layer, &path, &parsed.settings);
+                    warnings.extend(parsed.notices.iter().cloned());
                     managed = Some((layer, path, parsed.settings, parsed.fallback));
                 }
                 Err(e) => {

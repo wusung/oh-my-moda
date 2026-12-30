@@ -71,7 +71,9 @@ pub fn parse_providers_section(value: Option<&Value>) -> ProviderLayerParse {
     let mut notices = Vec::new();
 
     let Some(Value::Object(map)) = value else {
-        notices.push("providers：必須是 JSON 物件".into());
+        if value.is_some() {
+            notices.push("providers：必須是 JSON 物件".into());
+        }
         return ProviderLayerParse { providers, disabled, notices };
     };
 
@@ -124,7 +126,16 @@ fn parse_provider_entry(
             continue;
         }
         match key.as_str() {
-            "apiKey" => ps.api_key = value_string(key, value)?,
+            "apiKey" => {
+                if id == definition::DEFAULT_PROVIDER {
+                    match value_string(key, value) {
+                        Ok(v) => ps.api_key = v,
+                        Err(reason) => notices.push(format!("providers.{id}：{reason}")),
+                    }
+                } else {
+                    ps.api_key = value_string(key, value)?;
+                }
+            }
             "baseURL" => ps.base_url = value_string(key, value)?,
             "name" => ps.name = value_string(key, value)?,
             "env" => ps.env = value_env(key, value)?,
@@ -249,7 +260,7 @@ fn parse_input(
                     "image" => Ok(definition::InputType::Image),
                     _ => Err(format!("{provider_id}.capabilities.input[{i}]：未認得的輸入類型")),
                 },
-                _ => Err(format!("{provider_id}.capabilities.input 必須是陣列")),
+                _ => Err(format!("capabilities.input[{i}] 必須是字串")),
             })
             .collect::<Result<Vec<definition::InputType>, String>>(),
         _ => Err(format!("{provider_id}.capabilities.input 必須是陣列")),
@@ -330,11 +341,11 @@ fn parse_models(
     for (model_key, model_value) in map {
         if model_key.contains('#') {
             // FR-323-09：模型名稱不得含 `#`；寫在 models 時警告並略過該條目。
-            notices.push(format!("providers.{key}：模型名稱 `{model_key}` 含 `#`，已略過"));
+            notices.push(format!("providers.{provider_id}.models.{model_key}：模型名稱 `{model_key}` 含 `#`，已略過"));
             continue;
         }
         let Value::Object(map) = model_value else {
-            return Err(format!("{key}.{model_key} 必須是 JSON 物件"));
+            return Err(format!("providers.{provider_id}.models.{model_key} 必須是 JSON 物件"));
         };
         let mut entry = definition::ProviderModel::default();
         for (k, v) in map {
@@ -347,7 +358,7 @@ fn parse_models(
                 "capabilities" => {
                     entry.capabilities = Some(parse_capabilities(provider_id, &format!("{key}.{model_key}"), v, notices)?)
                 }
-                _ => notices.push(format!("providers.{key}.models.{model_key}：不認得的鍵 {k}")),
+                _ => notices.push(format!("providers.{provider_id}.models.{model_key}：不認得的鍵 {k}")),
             }
         }
         models.insert(model_key.clone(), entry);
@@ -356,14 +367,14 @@ fn parse_models(
 }
 
 fn parse_limit(
-    provider_key: &str,
+    provider_id: &str,
     model_key: &str,
     key: &str,
     value: &Value,
     notices: &mut Vec<String>,
 ) -> Result<definition::ModelLimit, String> {
     let Value::Object(map) = value else {
-        return Err(format!("{provider_key}.models.{model_key}.limit 必須是 JSON 物件"));
+        return Err(format!("limit 必須是 JSON 物件"));
     };
     let mut limit = definition::ModelLimit::default();
     for (k, v) in map {
@@ -372,25 +383,25 @@ fn parse_limit(
                 Value::Number(n) => {
                     let Some(n) = n.as_u64().and_then(|n| u32::try_from(n).ok()) else {
                         return Err(format!(
-                            "{provider_key}.models.{model_key}.limit.context：必須是 0 以上 4294967295 以下的整數"
+                            "limit.context：必須是 0 以上 4294967295 以下的整數"
                         ));
                     };
                     limit.context = Some(n);
                 }
-                _ => return Err(format!("{provider_key}.models.{model_key}.limit.context 必須是整數")),
+                _ => return Err(format!("limit.context 必須是整數")),
             },
             "output" => match v {
                 Value::Number(n) => {
                     let Some(n) = n.as_u64().and_then(|n| u32::try_from(n).ok()) else {
                         return Err(format!(
-                            "{provider_key}.models.{model_key}.limit.output：必須是 0 以上 4294967295 以下的整數"
+                            "limit.output：必須是 0 以上 4294967295 以下的整數"
                         ));
                     };
                     limit.output = Some(n);
                 }
-                _ => return Err(format!("{provider_key}.models.{model_key}.limit.output 必須是整數")),
+                _ => return Err(format!("limit.output 必須是整數")),
             },
-            _ => notices.push(format!("providers.{provider_key}.models.{model_key}.limit：不認得的鍵 {k}")),
+            _ => notices.push(format!("providers.{provider_id}.models.{model_key}.limit：不認得的鍵 {k}")),
         }
     }
     Ok(limit)

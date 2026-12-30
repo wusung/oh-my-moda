@@ -137,10 +137,10 @@ fn limit_negative_or_fractional_or_overflow_is_invalid() {
             "acme": {"apiKey": "sk", "baseURL": "https://acme.example.com/v1", "models": {"m": {"limit": limit}}}
         })))
     };
-    for bad in [json!({"context": -1}), json!({"output": 1.5}), json!({"context": 4294967296})] {
+    for bad in [json!({"context": -1}), json!({"output": 1.5}), json!({"context": 4294967296i64})] {
         let r = invalid(bad.clone());
         assert!(r.disabled.contains_key("acme"), "{bad}");
     }
-    let r = invalid(json!({"context": 4294967295, "output": 0}));
+    let r = invalid(json!({"context": 4294967295u64, "output": 0}));
     assert!(r.providers.contains_key("acme"));
 }

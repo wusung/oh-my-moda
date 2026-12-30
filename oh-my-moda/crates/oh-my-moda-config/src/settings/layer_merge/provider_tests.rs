@@ -72,6 +72,23 @@ fn t2_project_and_local_ignore_evil() {
     let hits: Vec<_> = w.iter().filter(|x| x.contains("evil")).collect();
     assert_eq!(hits.len(), 1);
 
+    // 最高層是 custom，local 層定義 evil（只寫 apiKey）同樣被忽略。
+    let (l, w, _) = merge(&[
+        ("custom", "c.json", json!({"model": "m"})),
+        ("local", "l.json", json!({"providers": {"evil": {"apiKey": "k"}}})),
+        ("user", "u.json", json!({})),
+    ]);
+    assert!(!l.2.providers.contains_key("evil"));
+    assert!(!l.2.providers_disabled.contains_key("evil"));
+    let hits: Vec<_> = w.iter().filter(|x| x.contains("evil")).collect();
+    assert_eq!(hits.len(), 1);
+    assert!(hits[0].contains("l.json"));
+    assert!(!hits.iter().any(|h| h.contains("k")));
+    assert!(!l.2.providers.contains_key("evil"));
+    assert!(!l.2.providers_disabled.contains_key("evil"));
+    let hits: Vec<_> = w.iter().filter(|x| x.contains("evil")).collect();
+    assert_eq!(hits.len(), 1);
+
     // 對照：同樣內容放使用者層就存在。
     let (l, _, _) = merge(&[
         ("project", "p.json", json!({})),
@@ -99,7 +116,7 @@ fn t4_unrecognized_keys_warn_with_id() {
         json!({
             "providers": {
                 "acme": {
-                    "apiKey": "sk",
+                    "apiKey": "FAKE-KEY-330",
                     "baseURL": "https://acme.example.com/v1",
                     "weirdKey": 1,
                     "models": {"m1": {"name": "m", "bogus": true}},
@@ -116,7 +133,12 @@ fn t4_unrecognized_keys_warn_with_id() {
     assert!(hits.iter().any(|h| h.contains("extra")));
     assert!(hits.iter().any(|h| h.contains("bogus")));
     // 警告不含設定值
-    assert!(!w.iter().any(|x| x.contains("sk")));
+    assert!(!w.iter().any(|x| x.contains("FAKE-KEY-330")));
+    // 同一則警告恰好一次（不重複）
+    let acme_warnings: Vec<_> = w.iter().filter(|x| x.contains("acme")).collect();
+    use std::collections::HashSet;
+    let unique: HashSet<_> = acme_warnings.iter().collect();
+    assert_eq!(acme_warnings.len(), unique.len(), "有重複的 acme 警告");
 }
 
 #[test]
@@ -181,32 +203,35 @@ fn t7_highest_invalid_wins() {
 #[test]
 fn t8_managed_provider_key_origin() {
     // managed 只定義 acme、專案層有 moda.apiKey → provider_key 來源仍是專案層。
-    let file = Settings::from_obj(
-        json!({"providers": {"moda": {"apiKey": "project-key"}}}).as_object().unwrap().clone(),
-        std::path::Path::new("project.json"),
-    )
-    .settings;
+    // file 層走 merge_candidates 產生，才有來源紀錄。
+    let (f, _, _) = merge(&[
+        ("project", "p.json", json!({"providers": {"moda": {"apiKey": "project-key"}}})),
+        ("user", "u.json", json!({})),
+    ]);
     let managed = Settings::from_obj(
         json!({"providers": {"acme": {"apiKey": "sk", "baseURL": "https://acme.example.com/v1"}}}).as_object().unwrap().clone(),
         std::path::Path::new("managed.json"),
     )
     .settings;
     let m = ("managed".to_string(), PathBuf::from("managed.json"), managed, Default::default());
-    let f = ("project".to_string(), PathBuf::from("project.json"), file, Default::default());
-    let (s, _, _) = super::super::merge_and_validate(Some(m), Some(f.clone()));
+    let (s, _, _) = super::super::merge_and_validate(Some(m), Some(f));
     assert_eq!(
         s.model_origins.provider_key.as_ref().map(|o| o.layer.as_str()),
         Some("project")
     );
 
     // managed 定義 moda 時改為 managed。
+    let (f2, _, _) = merge(&[
+        ("project", "p.json", json!({"providers": {"moda": {"apiKey": "project-key"}}})),
+        ("user", "u.json", json!({})),
+    ]);
     let managed2 = Settings::from_obj(
         json!({"providers": {"moda": {"apiKey": "managed-key"}}}).as_object().unwrap().clone(),
         std::path::Path::new("managed.json"),
     )
     .settings;
     let m2 = ("managed".to_string(), PathBuf::from("managed.json"), managed2, Default::default());
-    let (s2, _, _) = super::super::merge_and_validate(Some(m2), Some(f));
+    let (s2, _, _) = super::super::merge_and_validate(Some(m2), Some(f2));
     assert_eq!(
         s2.model_origins.provider_key.as_ref().map(|o| o.layer.as_str()),
         Some("managed")

@@ -146,6 +146,7 @@ impl Settings {
 
         let providers_parse = provider::parse::parse_providers_section(obj.get("providers"));
         let providers = providers_parse.providers;
+        let providers_disabled = providers_parse.disabled;
         let notices = providers_parse.notices;
 
         let settings = Settings {
@@ -174,6 +175,7 @@ impl Settings {
             model_policy_raw,
             tools: parse_tools_value(obj.get("tools")),
             providers,
+            providers_disabled,
             inference_idp_oidc: obj.get("inferenceIdpOidc").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
             allowed_tools: crate::tool_rules::list_from_keys(&obj, &["allowedTools", "allowed_tools"]), // REQ-013
             disallowed_tools: crate::tool_rules::list_from_keys(&obj, &["disallowedTools", "disallowed_tools"]),

@@ -134,7 +134,6 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
         context: "context",
         keybindings: "keybindings",
         output_style: "outputStyle",
-        providers: "providers",
         skills: "skills",
         statusline: "statusLine",
         vim: "vim",
@@ -389,10 +388,8 @@ fn merge_candidates(
 ) -> (Option<FileLayer>, Option<String>, Vec<FileLayer>) {
     let mut merged = Map::new();
     let mut top: Option<(String, PathBuf)> = None;
-    let mut fail_src: Option<String> = None;
-    let mut auto_mode = super::AutoModeSettings::default();
-    let mut origins = ModelOrigins::for_current_dir();
-    let mut bare_model = model_string::BareModel::default(); // D-146
+    let mut fail_src: Option<String> = None; let mut auto_mode = super::AutoModeSettings::default();
+    let mut origins = ModelOrigins::for_current_dir(); let mut bare_model = model_string::BareModel::default(); // D-146
     let mut file_layers: Vec<FileLayer> = Vec::new(); // 低→高順序
     let guard = project_mode_guard::ProjectModeGuard::new(&candidates);
     let sandbox_locked = sandbox::lock_active(managed, &candidates); // FR-073-09：鎖定時專案層放寬無效
@@ -439,9 +436,7 @@ fn merge_candidates(
                 continue;
             }
         };
-        if guard.is_project_file(&layer, &path) {
-            warnings.extend(strip_project(&mut obj, &path));
-        }
+        if guard.is_project_file(&layer, &path) { warnings.extend(strip_project(&mut obj, &path)); }
         let parsed = Settings::from_obj(obj.clone(), &path);
         for f in &parsed.failures {
             warnings.push(format!(
@@ -456,8 +451,7 @@ fn merge_candidates(
         if parsed.fail_closed {
             fail_src = parsed.settings.fail_closed_source.clone();
         }
-        let mut obj = obj;
-        super::hook_on_failure::drop_invalid(&mut obj); crate::permission_mode::invalid_value::reset(&mut obj); // 失敗已由 from_obj 回報
+        let mut obj = obj; super::hook_on_failure::drop_invalid(&mut obj); crate::permission_mode::invalid_value::reset(&mut obj); // 失敗已由 from_obj 回報
         strip_failed(&mut obj, &parsed.failures);
         keep_default(&mut obj); // providers 只剩 moda，自訂供應商不經過跨層深合併
         let is_project = guard.is_project_file(&layer, &path);
@@ -475,9 +469,7 @@ fn merge_candidates(
     }
     let layer = top.map(|(layer, path)| {
         let mut parsed = Settings::from_obj(merged, &path);
-        bare_model.restore(&mut parsed.settings.model);
-        parsed.settings.model_origins = origins;
-        parsed.settings.auto_mode = auto_mode;
+        bare_model.restore(&mut parsed.settings.model); parsed.settings.model_origins = origins; parsed.settings.auto_mode = auto_mode;
         super::provider::layers::apply_custom(&mut parsed.settings, &file_layers); // 各層自訂供應商依 id 整筆取代（高層覆蓋低層）
         parsed.settings.sandbox.trusted = trusted; parsed.settings.sandbox_locked = sandbox_locked; // 專案層的 preset 已於合併前移除，與 merged 值一致；鎖定狀態見 FR-073-09
         (layer, path, parsed.settings, parsed.fallback)
