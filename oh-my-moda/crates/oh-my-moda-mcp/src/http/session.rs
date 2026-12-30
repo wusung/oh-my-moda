@@ -25,6 +25,8 @@ pub(crate) struct Session {
     pub(crate) generation: u64,
     /// 伺服器協商為 MCP 2026-07-28：無 session、無 GET 接續、請求帶 _meta 三欄。
     pub(crate) modern: bool,
+    /// 伺服器在 `capabilities.tools.listChanged` 宣告支援工具清單變動通知（新版）。
+    pub(crate) list_changed: bool,
 }
 
 #[cfg(test)]

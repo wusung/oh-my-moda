@@ -105,11 +105,19 @@ impl HttpConnection {
 
     /// 採用新版：沒有 session id，伺服器給了也不使用。
     fn adopt_modern(&self, reply: Reply) -> Value {
-        let next = modern_session(self.snapshot().generation + 1);
+        let discover = reply.unwrap_or_else(|_| json!({}));
+        let list_changed = discover
+            .get("capabilities")
+            .and_then(|c| c.get("tools"))
+            .and_then(|t| t.get("listChanged"))
+            .and_then(Value::as_bool)
+            == Some(true);
+        let mut next = modern_session(self.snapshot().generation + 1);
+        next.list_changed = list_changed;
         *self.session.lock().unwrap() = next;
         EraTable::instance().set(self.era_key.clone(), ServerEra::Modern);
         // `-32022` 的清單也可能含新版；那時沒有 `DiscoverResult`，與 stdio 相同以空的結果處理。
-        init_result(&reply.unwrap_or_else(|_| json!({})))
+        init_result(&discover)
     }
 
     /// `initialize`（不帶 session）→ `notifications/initialized`（已帶新 session）→ 才公開新 session 與世代加一。
@@ -133,7 +141,7 @@ impl HttpConnection {
         if let Some(sid) = &new_id {
             self.clean.add_secret(sid);
         }
-        let next = Session { id: new_id, version: Some(version), generation: self.snapshot().generation + 1, modern: false };
+        let next = Session { id: new_id, version: Some(version), generation: self.snapshot().generation + 1, modern: false, list_changed: false };
         let note = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
         self.send_plain("notifications/initialized", &note, &next)
             .await
@@ -144,7 +152,7 @@ impl HttpConnection {
 }
 
 fn modern_session(generation: u64) -> Session {
-    Session { id: None, version: Some(NEW_PROTOCOL_VERSION.to_string()), generation, modern: true }
+    Session { id: None, version: Some(NEW_PROTOCOL_VERSION.to_string()), generation, modern: true, list_changed: false }
 }
 
 /// 錯誤回應本體的 JSON-RPC `error` 與它的 `code`；保留 `data`，版本清單在裡面。
