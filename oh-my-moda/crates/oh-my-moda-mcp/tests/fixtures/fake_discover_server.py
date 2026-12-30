@@ -184,7 +184,7 @@ for line in sys.stdin:
 
         if MODE == "discover_ok_old":
             send({"jsonrpc": "2.0", "id": mid, "result": {"supportedVersions": ["2025-06-18"]}})
-        elif MODE in ("discover_ok_new", "discover_new_input_required", "discover_slow_new"):
+        elif MODE in ("discover_ok_new", "discover_new_input_required", "discover_slow_new", "discover_no_meta"):
             send({
                 "jsonrpc": "2.0",
                 "id": mid,

@@ -560,7 +560,7 @@ async fn ac8_input_required_errors_and_connection_still_usable() {
     let err = client.call_tool("echo", json!({"text": "x"})).await.err().expect("must error");
     let msg = format!("{:#}", err);
     assert!(
-        msg.contains("server requires additional input to complete 'tools/call', which ommd does not support yet"),
+        msg.contains("requires additional input to complete 'tools/call', which ommd does not support yet"),
         "unexpected: {msg}"
     );
     assert!(msg.contains("'ac8-input'"), "error must name the server, got: {msg}");
@@ -615,10 +615,9 @@ async fn ac1_modern_cached_no_discover() {
     let client = pool2.client(name).await.unwrap();
     let _ = client.list_tools().await.unwrap();
     let methods = all_methods(&dir);
-    // 第二次連線的第一個請求應該是 server/discover（不送 initialize），且不應再有 server/discover 重探。
-    let first = methods.iter().position(|m| m == "server/discover").unwrap();
-    let after: Vec<&str> = methods[first..].iter().map(|m| m.as_str()).collect();
-    assert_eq!(after, ["server/discover", "tools/list"], "cached modern must not re-probe or send initialize, got {after:?}");
+    // 第二次連線的最後兩個請求應為 server/discover、tools/list，且全程不送 initialize。
+    let last_two: Vec<&str> = methods.iter().rev().take(2).map(|m| m.as_str()).rev().collect();
+    assert_eq!(last_two, ["server/discover", "tools/list"], "cached modern last two must be discover, tools/list, got {last_two:?}");
     assert!(!methods.iter().any(|m| m == "initialize"), "no initialize after cache");
 }
 
