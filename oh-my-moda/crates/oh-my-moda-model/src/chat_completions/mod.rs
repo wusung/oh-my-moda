@@ -4,6 +4,7 @@
 //! 只有 `oh-my-moda-model` 的新檔；`moda.rs` 不改。
 
 pub mod config;
+pub mod events;
 pub mod headers;
 pub mod models;
 pub mod request;
