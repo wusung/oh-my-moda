@@ -130,7 +130,7 @@ pub fn before_prompt(agent: &Agent) {
     if configured {
         let immediate = !rt.started.swap(true, Ordering::SeqCst);
         let payload = snapshot_payload(agent, &rt.info.lock().unwrap_or_else(|e| e.into_inner()));
-        let target = git_watch::Target {
+        let target = git_info::Target {
             cwd: payload::current_dir().into(),
             worktree: state::current().map(|s| (s.worktree, s.original_dir)),
         };
