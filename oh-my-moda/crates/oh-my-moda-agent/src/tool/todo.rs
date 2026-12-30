@@ -42,6 +42,13 @@ impl TodoWrite {
         TodoWrite { context: Some(context) }
     }
 
+    /// 目前會話的待辦清單；讀取失敗時回 `None`，不導致壓縮失敗（lead 裁決 6）。
+    pub(crate) fn current(&self) -> Option<Vec<TodoItem>> {
+        let (store, session_uid) = self.resolve_session().ok()?;
+        let list = load_todos_for_session(&store, &session_uid).ok()?;
+        Some(list.items().to_vec())
+    }
+
     /// 解析本次呼叫使用的會話儲存區與 session id。
     fn resolve_session(&self) -> anyhow::Result<(SessionStore, Uuid)> {
         let (store, session_id) = match &self.context {

@@ -17,6 +17,7 @@ mod auto_compact;
 mod overflow_retry;
 mod compact_request;
 mod claude_md_reload;
+mod compact_carry;
 mod generate;
 mod hook_context;
 mod interrupted;

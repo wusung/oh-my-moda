@@ -5,6 +5,7 @@
 
 pub mod auto;
 pub mod commit;
+pub mod carry;
 pub mod events;
 mod prompt;
 mod response;

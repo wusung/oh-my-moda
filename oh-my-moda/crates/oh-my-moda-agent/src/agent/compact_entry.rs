@@ -28,7 +28,8 @@ impl Agent {
         let base = loop_.compaction_base_tokens();
         let budget = SummaryBudget::new(window, base, auto::measure(&entries, 0, base).scale());
         let summary = compact::summarize(entries, instructions, &budget, &mut loop_).await?;
-        let done = commit_summary(&recorder, &summary, pre_tokens, started, "manual", false, 0)?;
+        let carried = loop_.carried(&recorder, window);
+        let done = commit_summary(&recorder, &summary, pre_tokens, started, "manual", false, 0, carried)?;
         Ok(CompactOutcome {
             summary: summary.text,
             pre_tokens: done.pre_tokens,
