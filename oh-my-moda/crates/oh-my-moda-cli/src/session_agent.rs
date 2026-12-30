@@ -8,6 +8,7 @@
 
 use crate::Args;
 use oh_my_moda_agent::agent::Agent;
+use oh_my_moda_agent::model_access;
 use oh_my_moda_agent::cli_session_store::{SessionRecord, SessionStore};
 use oh_my_moda_agent::subagent::definitions;
 use oh_my_moda_agent::subagent::files::{self, AgentDirs};
@@ -119,25 +120,37 @@ pub async fn apply_agent_to_session(
                 } else if !sa.is_builtin {
                     // 內建代理不換模型（FR-035-06）；先解析 ommd 別名。
                     let resolved = oh_my_moda_config::model_policy::resolve_alias_str(model);
-                    // 對不到模型時 exit 1 並列出可用模型（只在代理被使用、且沒給 --model 時檢查）。
-                    let probe = crate::setup::build_model(settings, Some(&resolved));
-                    match probe.list_models().await {
-                        Ok(models) => {
-                            if !models.iter().any(|m| m == &resolved) {
-                                model_unavailable(&resolved, &models, settings);
-                                std::process::exit(1);
-                            }
-                            // 端點有該模型，但被 availableModels／deniedModels 擋下時也要 exit 1。
-                            if !settings.model_allowed(&resolved) {
-                                model_unavailable(&resolved, &models, settings);
-                                std::process::exit(1);
-                            }
+                    // 自訂供應商不查 moda 清單，回「尚未支援」，結束碼 1（REQ-323 第 1a 批）。
+                    match model_access::route(settings, &resolved) {
+                        Ok(model_access::Route::Custom(u)) => {
+                            eprintln!(
+                                "ommd: {}",
+                                oh_my_moda_agent::terminal_text::for_stderr(&u.to_string())
+                            );
+                            std::process::exit(1);
                         }
-                        Err(_) => {
-                            // 端點無法聯繫，無法判定模型是否存在，繼續使用該模型名稱。
+                        Ok(model_access::Route::Moda(_)) | Err(_) => {
+                            // 對不到模型時 exit 1 並列出可用模型（只在代理被使用、且沒給 --model 時檢查）。
+                            let probe = model_access::anthropic(settings, resolved.to_string());
+                            match probe.list_models().await {
+                                Ok(models) => {
+                                    if !models.iter().any(|m| m == &resolved) {
+                                        model_unavailable(&resolved, &models, settings);
+                                        std::process::exit(1);
+                                    }
+                                    // 端點有該模型，但被 availableModels／deniedModels 擋下時也要 exit 1。
+                                    if !settings.model_allowed(&resolved) {
+                                        model_unavailable(&resolved, &models, settings);
+                                        std::process::exit(1);
+                                    }
+                                }
+                                Err(_) => {
+                                    // 端點無法聯繫，無法判定模型是否存在，繼續使用該模型名稱。
+                                }
+                            }
                         }
                     }
-                    agent.model = std::sync::Arc::new(crate::setup::build_model(settings, Some(&resolved)));
+                    agent.model = crate::setup::build_model(settings, Some(&resolved));
                     final_model = Some(resolved);
                 }
             }

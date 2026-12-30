@@ -21,7 +21,11 @@ pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, _mcp_con
     let mut settings = crate::tools::with_tool_rules(settings, &args.allowed_tools, &args.disallowed_tools); // REQ-013：--allowed-tools／--disallowed-tools
     crate::tools::apply_tool_selection(&mut settings, &args); // SA-017：工具清單只在此決定一次
     let settings = Arc::new(settings);
-    let model = Arc::new(model_access::moda(&settings));
+    let model = model_access::model_for(
+        &*settings,
+        &settings.resolved_model().unwrap_or_default(),
+        |name| Arc::new(model_access::moda_with_model(&*settings, name)),
+    );
     let mut agent = Agent::new(model, settings.clone());
     crate::tools::remove_denied_tools(&mut agent); // REQ-013／REQ-016 FR-016-06：裸名 deny 的內建工具不送往模型
     agent.set_default_agent_type(args.agent.clone());

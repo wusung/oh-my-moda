@@ -5,7 +5,9 @@ use crate::classifier::Classifier;
 use oh_my_moda_config::credentials::ProviderSettings;
 use oh_my_moda_config::settings::{Endpoint, EndpointSource, Settings};
 use oh_my_moda_model::traits::Model;
+use super::route::Route;
 use std::path::Path;
+use std::sync::Arc;
 
 fn blocked_settings() -> Settings {
     let mut s = Settings::default();
@@ -56,4 +58,128 @@ fn resolver_blocks_moda_keys_for_anthropic_base_url() {
         let allowed = super::resolver(&s, endpoint(EndpointSource::OmmdBaseUrl), with_setup_token);
         assert_eq!(allowed().unwrap().as_deref(), Some("fake-moda-key"));
     }
+}
+
+fn with_acme() -> Settings {
+    let mut s = Settings::default();
+    s.providers.insert(
+        "acme".into(),
+        oh_my_moda_config::settings::ProviderSettings {
+            base_url: "http://acme.test/v1".into(),
+            ..Default::default()
+        },
+    );
+    s
+}
+
+/// REQ-323：route 依名稱決定供應商。
+#[test]
+fn route_custom_supplier() {
+    let s = with_acme();
+    match super::route(&s, "acme/m1").unwrap() {
+        Route::Custom(u) => {
+            assert_eq!(u.name, "acme/m1");
+            assert!(u.reason.contains("acme"));
+            assert!(u.reason.contains("not supported yet"));
+        }
+        r => panic!("expected Custom, got {r:?}"),
+    }
+}
+
+#[test]
+fn route_moda_plain_name() {
+    let s = Settings::default(); // 沒有定義任何自訂供應商
+    match super::route(&s, "m1").unwrap() {
+        Route::Moda(name) => assert_eq!(name, "m1"),
+        r => panic!("expected Moda, got {r:?}"),
+    }
+}
+
+#[test]
+fn route_moda_prefix_with_custom_defined() {
+    let s = with_acme(); // 已定義 acme，moda/m1 的 m1 屬於 moda
+    match super::route(&s, "moda/m1").unwrap() {
+        Route::Moda(name) => assert_eq!(name, "m1"),
+        r => panic!("expected Moda, got {r:?}"),
+    }
+}
+
+#[test]
+fn route_custom_model_hash_is_error() {
+    let s = with_acme();
+    let err = super::route(&s, "acme/m1#high").unwrap_err();
+    assert!(err.contains("#"), "{err}");
+}
+
+#[test]
+fn route_disabled_supplier_lists_reason() {
+    let mut s = with_acme();
+    s.providers_disabled.insert("acme".into(), "baseURL 無效".into());
+    match super::route(&s, "acme/m1").unwrap() {
+        Route::Custom(u) => {
+            assert!(u.reason.contains("acme"));
+            assert!(u.reason.contains("已停用"));
+            assert!(u.reason.contains("baseURL 無效"));
+        }
+        r => panic!("expected Custom, got {r:?}"),
+    }
+}
+
+/// model_for：自訂供應商回 UnsupportedModel，不發請求；generate 回錯誤。
+#[tokio::test]
+async fn model_for_custom_is_unsupported() {
+    let s = with_acme();
+    let m = super::model_for(&s, "acme/m1", |name| {
+        Arc::new(super::anthropic(&s, name))
+    });
+    assert_eq!(m.model_name().as_deref(), Some("acme/m1"));
+    let err = m.generate("hi", None).await.unwrap_err().to_string();
+    assert!(err.contains("acme"), "{err}");
+    assert!(err.contains("not supported yet"), "{err}");
+    assert!(m.with_model("x").is_none());
+}
+
+/// model_for：resolve_provider 錯誤也回 UnsupportedModel，錯誤文字原文。
+#[tokio::test]
+async fn model_for_route_error_is_unsupported() {
+    let s = with_acme();
+    let m = super::model_for(&s, "acme/m1#high", |name| {
+        Arc::new(super::anthropic(&s, name))
+    });
+    let err = m.generate("hi", None).await.unwrap_err().to_string();
+    assert!(err.contains("#"), "{err}");
+}
+
+/// switch：moda 對 moda 用 with_model；moda 對自訂供應商回 None；自訂對 moda 重新建立。
+#[test]
+fn switch_moda_to_moda() {
+    let s = Settings::default();
+    let session: Arc<dyn Model> = Arc::new(super::moda(&s));
+    let switched = super::switch(&session, &s, "m2").unwrap();
+    assert_eq!(switched.model_name().as_deref(), Some("m2"));
+}
+
+#[test]
+fn switch_moda_to_custom_is_none() {
+    let s = with_acme();
+    let session: Arc<dyn Model> = Arc::new(super::moda(&s));
+    assert!(super::switch(&session, &s, "acme/m1").is_none());
+}
+
+#[test]
+fn switch_custom_to_moda() {
+    let s = with_acme();
+    let session: Arc<dyn Model> = Arc::new(super::UnsupportedModel::new(
+        "acme/m1".into(),
+        "供應商 `acme` 的模型尚未支援（not supported yet）".into(),
+    ));
+    let switched = super::switch(&session, &s, "m2").unwrap();
+    assert_eq!(switched.model_name().as_deref(), Some("m2"));
+}
+
+#[test]
+fn switch_model_hash_is_none() {
+    let s = with_acme();
+    let session: Arc<dyn Model> = Arc::new(super::moda(&s));
+    assert!(super::switch(&session, &s, "acme/m1#high").is_none());
 }

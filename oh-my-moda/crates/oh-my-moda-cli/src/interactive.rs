@@ -91,7 +91,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
 
     let mut current_model = model_name.clone();
     // 先用 settings 模型建立 agent（可能為空），代理解析後再確定最終模型（OQ-3）。
-    let initial_model = std::sync::Arc::new(build_model(&settings, None));
+    let initial_model = build_model(&settings, None);
     let mut paste_state = PasteState::new(args.paste_cache_dir.clone().unwrap_or_else(default_cache_dir));
     let mut agent = Agent::new(initial_model, settings.clone()).with_bare(args.bare).with_mid_turn_inbox(oh_my_moda_cli::input_queue::mid_turn_inbox(&paste_state));
     // REQ-197-01：session 啟動時建立 scratchpad（session-id 與 ~/.moda/sessions/<id> 一致）。
@@ -114,7 +114,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         _ => agent_initial_prompt.clone().or(initial_prompt.clone()),
     };
     current_model = model_name.clone();
-    agent.model = std::sync::Arc::new(build_model(&settings, Some(&model_name)));
+    agent.model = build_model(&settings, Some(&model_name));
     // 歡迎畫面：在代理與模型解析後顯示，以正確顯示最終模型與 @<name>（FR-035-09）。
     display_welcome_screen(&current_dir, &current_model, sa.as_ref().map(|s| s.name.as_str()));
     (agent.system_prompt_append, agent.system_prompt_replace) = (args.append_system_prompt.clone(), args.system_prompt.clone());
@@ -697,52 +697,88 @@ async fn handle_model_command(
         }
         return;
     }
-    let probe = model_access::anthropic(settings, current_model.clone());
-    match probe.list_models().await {
-        Ok(models) => {
-            if requested.is_empty() {
-                if models.is_empty() {
-                    println!("The endpoint returned an empty model list.");
-                } else {
-                    let visible: Vec<&String> = models
-                        .iter()
-                        .filter(|m| settings.model_allowed(m))
-                        .collect();
-                    if visible.is_empty() {
+    if !requested.is_empty() {
+        // /model <name>：自訂供應商不查 moda 清單，回「尚未支援」並維持原模型（REQ-323 第 1a 批）。
+        match model_access::route(settings, requested) {
+            Ok(model_access::Route::Custom(u)) => {
+                eprintln!(
+                    "ommd: {}",
+                    oh_my_moda_agent::terminal_text::for_stderr(&u.to_string())
+                );
+                return;
+            }
+            Ok(model_access::Route::Moda(name)) => {
+                let probe = model_access::anthropic(settings, current_model.clone());
+                match probe.list_models().await {
+                    Ok(models) if models.iter().any(|m| m == &name) => {
+                        *current_model = requested.to_string();
+                        agent.lock().unwrap().model = build_model(&settings, Some(requested));
                         println!(
-                            "No models available: every endpoint model is excluded by the configured model policy (availableModels/deniedModels)."
+                            "Model switched to {}",
+                            oh_my_moda_agent::terminal_text::for_stdout(requested)
                         );
-                    } else {
-                        println!("Available models (* = current):");
-                        for m in visible {
-                            if m.as_str() == current_model.as_str() {
-                                println!("* {}", oh_my_moda_agent::terminal_text::for_stdout(m));
-                            } else {
-                                println!("  {}", oh_my_moda_agent::terminal_text::for_stdout(m));
+                    }
+                    Ok(models) => {
+                        // requested passed the policy gate above, so the
+                        // failure is "not at this endpoint", not a policy deny.
+                        eprintln!(
+                            "ommd: model '{}' is not available at this endpoint. Available models:",
+                            oh_my_moda_agent::terminal_text::for_stderr(requested)
+                        );
+                        let visible: Vec<&String> = models
+                            .iter()
+                            .filter(|m| settings.model_allowed(m))
+                            .collect();
+                        if visible.is_empty() {
+                            eprintln!("  (no allowed models at this endpoint)");
+                        } else {
+                            for m in visible {
+                                eprintln!(
+                                    "  {}",
+                                    oh_my_moda_agent::terminal_text::for_stderr(m)
+                                );
                             }
                         }
                     }
+                    Err(e) => eprintln!(
+                        "ommd: {}",
+                        oh_my_moda_agent::terminal_text::for_stderr(&e.to_string())
+                    ),
                 }
-            } else if models.iter().any(|m| m == requested) {
-                *current_model = requested.to_string();
-                agent.lock().unwrap().model = Arc::new(build_model(&settings, Some(requested)));
-                println!("Model switched to {}", oh_my_moda_agent::terminal_text::for_stdout(requested));
-            } else {
-                // requested passed the policy gate above, so the
-                // failure is "not at this endpoint", not a policy deny.
+            }
+            Err(e) => {
                 eprintln!(
-                    "ommd: model '{}' is not available at this endpoint. Available models:",
-                    oh_my_moda_agent::terminal_text::for_stderr(requested)
+                    "ommd: {}",
+                    oh_my_moda_agent::terminal_text::for_stderr(&e.to_string())
                 );
+            }
+        }
+        return;
+    }
+
+    // 空請求：列出端點模型（標示目前者），行為不變。
+    let probe = model_access::anthropic(settings, current_model.clone());
+    match probe.list_models().await {
+        Ok(models) => {
+            if models.is_empty() {
+                println!("The endpoint returned an empty model list.");
+            } else {
                 let visible: Vec<&String> = models
                     .iter()
                     .filter(|m| settings.model_allowed(m))
                     .collect();
                 if visible.is_empty() {
-                    eprintln!("  (no allowed models at this endpoint)");
+                    println!(
+                        "No models available: every endpoint model is excluded by the configured model policy (availableModels/deniedModels)."
+                    );
                 } else {
+                    println!("Available models (* = current):");
                     for m in visible {
-                        eprintln!("  {}", oh_my_moda_agent::terminal_text::for_stderr(m));
+                        if m.as_str() == current_model.as_str() {
+                            println!("* {}", oh_my_moda_agent::terminal_text::for_stdout(m));
+                        } else {
+                            println!("  {}", oh_my_moda_agent::terminal_text::for_stdout(m));
+                        }
                     }
                 }
             }

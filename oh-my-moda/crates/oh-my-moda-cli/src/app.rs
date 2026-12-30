@@ -1,6 +1,7 @@
 use crate::*;
 pub(crate) use commands::dispatch::run_command;
 use crate::session_helpers::*;
+use oh_my_moda_agent::model_access;
 use oh_my_moda_agent::session_task::{
     task_compatible, task_from_cwd, validate_task_correspondence,
 };
@@ -238,7 +239,7 @@ pub(crate) async fn async_main(mut args: Args) {
     // BOOT-1b: --list-models fetches the endpoint's model list and exits.
     if args.list_models {
         let settings = load_cli_settings(&args, args.permission_prompts); // D-057
-        endpoint_trust::exit_if_blocked(&settings); let client = build_model(&settings, None);
+        endpoint_trust::exit_if_blocked(&settings); let client = model_access::anthropic(&settings, settings.model_name());
         match client.list_models().await {
             Ok(models) => {
                 for m in models {
