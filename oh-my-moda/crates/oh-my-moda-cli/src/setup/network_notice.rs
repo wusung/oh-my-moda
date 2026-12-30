@@ -1,19 +1,13 @@
 //! SA-376（REQ-327 FR-327-07～10、OQ-1）：啟動時的代理與 TLS 提示。
 //!
-//! 每則一行印到 stderr，每次啟動只印一次。訊息一律不含變數的值。
+//! 每則一行印到 stderr。訊息一律不含變數的值。
 
 use std::ffi::OsString;
-use std::sync::atomic::{AtomicBool, Ordering};
 
-static SHOWN: AtomicBool = AtomicBool::new(false);
-
-/// 回傳啟動提示（每行已含 `ommd: warning: ` 前綴），同一行程至多一次。
-pub(crate) fn network_notice(env: fn(&str) -> Option<OsString>) -> Option<String> {
-    if SHOWN.swap(true, Ordering::Relaxed) {
-        return None;
-    }
+/// 回傳啟動提示（每行已含 `ommd: warning: ` 前綴）。
+pub(crate) fn notices(env: impl Fn(&str) -> Option<OsString>) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
-    if let Some(name) = oh_my_moda_model::tls::skipped_all_proxy(env) {
+    if let Some(name) = oh_my_moda_model::tls::skipped_all_proxy(&env) {
         lines.push(format!(
             "ommd: warning: {name} uses an unsupported proxy protocol and is ignored; only http:// and https:// proxies are supported"
         ));
@@ -29,11 +23,7 @@ pub(crate) fn network_notice(env: fn(&str) -> Option<OsString>) -> Option<String
                 .to_string(),
         );
     }
-    if lines.is_empty() {
-        None
-    } else {
-        Some(lines.join("\n"))
-    }
+    lines
 }
 
 #[cfg(test)]

@@ -165,6 +165,13 @@ fn no_proxy_recombination() {
         _ => None,
     };
     assert_eq!(no_proxy(&env), Some("lower.test".to_string()));
+    // `no_proxy` 為空白時，改看 `NO_PROXY`
+    let env = |name: &str| match name {
+        "no_proxy" => Some(" ".into()),
+        "NO_PROXY" => Some("a.test".into()),
+        _ => None,
+    };
+    assert_eq!(no_proxy(&env), Some("a.test".to_string()));
 }
 
 /// 每個變數有自己的主機名稱，錯誤可從 `reqwest` 取回。兩種原因都跑。

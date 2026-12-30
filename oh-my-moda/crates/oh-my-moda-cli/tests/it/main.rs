@@ -417,6 +417,7 @@ mod sa359_mcp_http;
 mod sa359_mcp_stream;
 mod sa359_mcp_timeout;
 mod sa359_support;
+mod sa376_proxy;
 mod sa377_statusline_fields;
 mod sa377_statusline_git;
 mod sa381_agent_files;
