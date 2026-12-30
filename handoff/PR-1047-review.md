@@ -19,3 +19,20 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1047-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 24b1e4c795b691c479f706279f491f08ade825ba
+**Review：** PASS
+
+判定摘要：D-041 四項改動（docs/notes/swe/D-041.md 新增筆記；docs/usage.md 增一條 v0.12.0 說明；print_output_style.rs 行為改動；sa095_print_output_style.rs 新增 4 項測試）全部讀完，並與 REQ-075 FR-075-07 及合併單行為描述交叉核對：
+- `-p` 無參數：列表改用 `OutputStyleSet::builtin_only()`，僅列五個內建風格，自訂風格不列（crates/oh-my-moda-config/src/output_style.rs:91；crates/oh-my-moda-agent/src/slash_commands/output_style.rs:9）。
+- `-p /output-style <自訂>`：`resolve_output_style` 對 builtin_only 失敗，且 `agent.output_styles.find` 能找到時，回報「Output style '<name>' is a custom style. Only built-in styles can be selected in non-interactive mode. Run /output-style to list them.」，rc=1，不寫 `.claude/settings.local.json`，不送模型（print_output_style.rs:63-95）。
+- 未知風格：維持 `Unknown output style: …`，rc=1，不帶「custom style」（print_output_style.rs:86）。
+- 自訂與內建同名：內建解析先成功，rc=0，寫設定（與合併單「同名仍可選」一致）。
+- 互動路徑（slash_commands/output_style.rs、config/output_style.rs）未改動，互動模式行為不變。
+- 簽名皆已核：list_output_styles(&OutputStyleSet, &str)（output_style.rs:9）、resolve_output_style(&OutputStyleSet, &str)（:20）、write_output_style_local_settings(&str)（:27）、find(&self, &str)（config output_style.rs:118）、builtin_only()（:91）。
+
+CI：合併單所列 commit `3fd0146a3`，oh-my-moda-cli sa095_ 9 項、sa031_ 27 項、sa027_ 4 項、d159_ 2 項皆 0 失敗；不以「測試會失敗」作為 FAIL 理由。
+
+自動檢查項目皆無異常：無 scripts／hooks／.claude／.github／AGENTS.md 改動；無巢狀重複目錄；無備份／暫存檔；無衝突標記；無疑似憑證（docs/coordination/.review/PR-1047/checks.md）。
+
+備註：
+- docs/notes/swe/D-041.md 為新檔，內容為 swe 筆記，非驗收條件的一部分，不影響合入。
