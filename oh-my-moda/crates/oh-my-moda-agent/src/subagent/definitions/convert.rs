@@ -3,7 +3,7 @@
 use serde_json::Value;
 
 use oh_my_moda_config::settings::PermissionMode;
-use super::super::AgentType;
+use super::super::{AgentType, startup::Instructions};
 
 /// 將 `validate_agents_json` 解析出的 `(name, value)` 項目轉為 `AgentType`。
 /// 失敗時回傳 `Vec<String>` 問題，由呼叫方以 `AgentsError::Schema` 包裝。
@@ -74,6 +74,19 @@ pub fn convert_items(
                     .and_then(|s| PermissionMode::from_str_value(s).ok())
                     // bypassPermissions 一律轉為 None（不可越過主會話，裁決 1）。
                     .filter(|m| *m != PermissionMode::BypassPermissions),
+                skills: def
+                    .get("skills")
+                    .and_then(|v| v.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|v| v.as_str().map(String::from))
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                instructions: match def.get("omitClaudeMd").and_then(|v| v.as_bool()) {
+                    Some(true) => Instructions::None,
+                    _ => Instructions::All,
+                },
                 is_builtin: false,
             });
         }

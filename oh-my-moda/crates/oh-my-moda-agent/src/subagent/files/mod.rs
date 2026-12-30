@@ -9,7 +9,7 @@ use crate::skill_catalog::project_dirs;
 use oh_my_moda_config::printable::is_unprintable;
 use oh_my_moda_config::settings::PermissionMode;
 use oh_my_moda_config::trust::{self, TrustLevel};
-use crate::subagent::{AgentType, SubagentManager};
+use crate::subagent::{AgentType, SubagentManager, startup::Instructions};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -102,6 +102,11 @@ pub fn register_into(manager: &SubagentManager, dirs: &AgentDirs) -> Vec<String>
     let loaded = load(dirs);
     let mut warnings = loaded.warnings.clone();
     for mut winner in select(&loaded, &agents_names) {
+        // FR-332-16：managed 目錄的代理設了 omitClaudeMd 時為 Instructions::None。
+        // parse 階段已依 frontmatter 設定；此處針對 managed 層再次確認。
+        if winner.layer == Layer::Managed && winner.agent.instructions == Instructions::None {
+            winner.agent.instructions = Instructions::None;
+        }
         warnings.extend(restrict_mode(&mut winner, trust::level));
         manager.register_agent_type(winner.agent);
     }

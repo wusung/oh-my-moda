@@ -5,7 +5,7 @@
 //! （含 `--agents` 載入的使用者自訂類型），不另建寫死陣列。
 //! 清單一行一筆、依名稱字母序。
 
-use super::{AgentType, IsolationMode};
+use super::{AgentType, IsolationMode, startup::Instructions};
 
 /// 未指定 `subagent_type` 時使用的類型（對標 Claude Code）。
 pub const DEFAULT_SUBAGENT_TYPE: &str = "general-purpose";
@@ -29,6 +29,8 @@ fn builtin(name: &str, description: &str, prompt: &str, tools: &[&str]) -> Agent
         effort: None,
         max_turns: None,
         permission_mode: None,
+        skills: Vec::new(),
+        instructions: Instructions::All,
     }
 }
 

@@ -20,6 +20,8 @@ fn zt() -> AgentType {
         max_turns: None,
         permission_mode: None,
         is_builtin: false,
+        skills: Default::default(),
+        instructions: Default::default(),
     }
 }
 

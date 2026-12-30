@@ -5,7 +5,7 @@
 
 use super::clean;
 use crate::subagent::definitions::definition_to_agent;
-use crate::subagent::AgentType;
+use crate::subagent::{AgentType, startup::Instructions};
 use oh_my_moda_config::printable::is_unprintable;
 use oh_my_moda_config::settings::PermissionMode;
 use oh_my_moda_config::tool_rules::split_tool_list;
@@ -18,17 +18,15 @@ const MAX_NAME_CHARS: usize = 256;
 /// 1a 不生效的欄位，每檔各警告一則（FR-332-07）。`effort` 已解析保存但不套用（lead 裁決）；
 /// `maxTurns` 已套用到子代理上限（SA-381 裁決 7）；`permissionMode` 已由 parse_file 分別處理
 ///（有效則套用，無效則警告並忽略，不略過整檔）。
+/// `skills`、`omitClaudeMd`、`initialPrompt` 已由 parse_file 分別解析（不在此列）。
 /// 其餘忽略。`hooks`、`mcpServers` 另加「不會執行」。
 const UNSUPPORTED: &[&str] = &[
     "effort",
-    "skills",
     "hooks",
     "mcpServers",
     "memory",
     "background",
-    "omitClaudeMd",
     "isolation",
-    "initialPrompt",
     "color",
     "autoCompactWindow",
     "experimental",
@@ -105,6 +103,54 @@ pub(super) fn parse_file(path: &Path, raw: &str) -> Outcome {
             path.display(),
             oh_my_moda_config::permission_mode::VALID_PERMISSION_MODES
         )),
+    }
+    // skills：逗號字串或 YAML 清單，元素須全為字串，否則整欄無效（警告，不略過整檔）。
+    if let Some(v) = front.get("skills") {
+        let names = names_value(v);
+        if let Some(arr) = names.as_array() {
+            let mut skills: Vec<String> = Vec::new();
+            let mut valid = true;
+            for item in arr {
+                match item {
+                    Value::String(s) => skills.push(s.clone()),
+                    _ => valid = false,
+                }
+            }
+            if valid {
+                agent.skills = skills;
+            } else {
+                warnings.push(format!(
+                    "warning: 代理檔 {} 的 skills 欄位型別無效，已忽略（元素須為字串）",
+                    path.display()
+                ));
+            }
+        } else {
+            warnings.push(format!(
+                "warning: 代理檔 {} 的 skills 欄位型別無效，已忽略",
+                path.display()
+            ));
+        }
+    }
+    // omitClaudeMd：布林；true → Instructions::None，false → Instructions::All。
+    if let Some(v) = front.get("omitClaudeMd") {
+        match v.as_bool() {
+            Some(true) => agent.instructions = Instructions::None,
+            Some(false) => agent.instructions = Instructions::All,
+            None => warnings.push(format!(
+                "warning: 代理檔 {} 的 omitClaudeMd 欄位型別無效，已忽略（須為布林）",
+                path.display()
+            )),
+        }
+    }
+    // initialPrompt：字串；非字串則警告，不設定。
+    if let Some(v) = front.get("initialPrompt") {
+        match v.as_str() {
+            Some(s) => agent.initial_prompt = Some(s.to_string()),
+            None => warnings.push(format!(
+                "warning: 代理檔 {} 的 initialPrompt 欄位型別無效，已忽略（須為字串）",
+                path.display()
+            )),
+        }
     }
     Outcome::Agent { agent, warnings }
 }

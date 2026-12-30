@@ -24,6 +24,8 @@ fn mock_agent_types() -> Vec<AgentType> {
             effort: None,
             max_turns: None,
             permission_mode: None,
+            skills: Default::default(),
+            instructions: Default::default(),
         },
         AgentType {
             name: "lead".to_string(),
@@ -38,6 +40,8 @@ fn mock_agent_types() -> Vec<AgentType> {
             effort: None,
             max_turns: None,
             permission_mode: None,
+            skills: Default::default(),
+            instructions: Default::default(),
         },
         AgentType {
             name: "security-reviewer".to_string(),
@@ -52,6 +56,8 @@ fn mock_agent_types() -> Vec<AgentType> {
             effort: None,
             max_turns: None,
             permission_mode: None,
+            skills: Default::default(),
+            instructions: Default::default(),
         },
     ]
 }

@@ -1,5 +1,4 @@
 use crate::agent::Agent;
-use crate::agent::system_prompt_parts::write_claude_md;
 use crate::plugin::LoadedPluginSet;
 use crate::subagent::{AgentType, ForwardTarget, SubagentManager, DEFAULT_SUBAGENT_TYPE};
 use crate::tool::bash::tasks;
@@ -459,21 +458,14 @@ impl AgentTool {
         let session = self.model.lock().unwrap().clone();
         let model = child_model::child_model(model, defined.as_deref(), session, &settings);
         let mut exec_agent = self.new_subagent(model, settings.clone()); // D-313：沿用父模式、無計畫模式工具；SA-355：沿用父 session_rules
-        // SA-381：套用代理檔的 permission_mode（與 agent.rs::build_exec_agent 共用 agent_mode::apply_permission_mode）。
+        // SA-381：套用代理檔的 permission_mode、max_turns、指示檔範圍（與 agent.rs::build_exec_agent 共用 startup::apply）。
+        // 內建的 explorer、plan 視為 Instructions::None，不載入 AGENTS.md（startup::apply 處理）。
         if let Some(def) = self.subagent_manager.get_agent_type(subagent_type) {
-            crate::subagent::agent_mode::apply_permission_mode(&mut exec_agent, &def, &settings);
-            exec_agent.max_turns = def.max_turns; // SA-381 裁決 7：子代理上限取 min(既有上限, maxTurns)
+            crate::subagent::startup::apply(&mut exec_agent, &def, &settings);
         }
         exec_agent.subagent_manager = self.subagent_manager.clone();
         exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
         exec_agent.is_subagent = true;
-        // D-169：內建的 explorer、plan 不載入 AGENTS.md。以 is_builtin 判斷，
-        // 不只比對名稱：使用者自訂同名代理依自訂類型處理（照常載入）。
-        if let Some(def) = self.subagent_manager.get_agent_type(subagent_type) {
-            if def.is_builtin && (subagent_type == "explorer" || subagent_type == "plan") {
-                write_claude_md(&exec_agent.claude_md, None);
-            }
-        }
         exec_agent.render_tool_events = self.render_events.load(std::sync::atomic::Ordering::Relaxed);
         let parent_session = self.parent_session_id.lock().unwrap().clone();
         exec_agent.inherit_skills(self.parent_plugins.lock().unwrap().clone(), *self.parent_has_skill.lock().unwrap(), parent_session);
