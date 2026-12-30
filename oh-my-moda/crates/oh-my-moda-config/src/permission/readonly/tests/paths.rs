@@ -176,7 +176,7 @@ fn d271_expanded_filters_are_still_checked_as_paths() {
     let fx = Fx::new().deny("Read(./sub/c.txt)");
     fx.asks(&["grep -r --include=*.rs L1 .", "grep -r --exclude=*.txt L1 sub"]);
     fx.read_only(&["grep --include=*.rs L1 a.txt"]);
-    let fx = Fx::new().deny("Read(!x)");
+    let fx = Fx::new().deny("Read(!../x)");
     fx.asks(&["grep --include=*.rs L1 a.txt"]);
     fx.read_only(&["grep --include='*.rs' L1 a.txt"]);
 }

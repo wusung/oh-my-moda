@@ -28,10 +28,15 @@ pub fn store(json: &str) -> io::Result<PathBuf> {
     imp::create(&dir, json).map_err(located)
 }
 
+/// `path` 是 [`store`] 存的檔案；它的位置與使用者無關。
+pub(crate) fn is_stored(path: &Path) -> bool {
+    dir().is_ok_and(|dir| path.parent() == Some(&dir))
+}
+
 /// `OMMD_SETTINGS_FILE` 是上層行程存的檔案時，本行程結束前都不讓它被清掉。
 pub fn hold_inherited() {
     let Some(file) = crate::env::lookup_env("OMMD_SETTINGS_FILE").map(PathBuf::from) else { return };
-    if dir().is_ok_and(|dir| file.parent() == Some(&dir)) {
+    if is_stored(&file) {
         imp::hold(&file);
     }
 }

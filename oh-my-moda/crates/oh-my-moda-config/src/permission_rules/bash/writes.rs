@@ -30,7 +30,7 @@ pub(super) fn edit_rules(permissions: &PermissionsSettings) -> PermissionsSettin
         rules.iter().filter(|r| !parse_rule_parts(r).is_some_and(|(tool, _)| only_read(&tool))).cloned().collect()
     };
     let (allow, ask, deny) = (list(&permissions.allow), list(&permissions.ask), list(&permissions.deny));
-    PermissionsSettings { allow, ask, deny, ..Default::default() }
+    PermissionsSettings { allow, ask, deny, sources: permissions.sources.clone(), ..Default::default() }
 }
 
 /// acceptEdits 可直接編輯：在工作目錄內，而且要求的路徑與實際路徑都不受保護。

@@ -307,7 +307,9 @@ impl Settings {
         let (bypass_gate, auto_gate) = permission_gate::eval_gates(&managed, &file_layers, &mut warnings); // REQ-173：merge 取走各層前評估
         let skill_shell_disabled = hook_layers.skill_shell_disabled(&mut warnings);
         let hook_policy = hook_layers.apply(&mut managed, &mut file_layer, &mut warnings, bare); // D-177：合併前套用
+        let rule_sources = crate::path_rules::RuleSources::from_layers(managed.iter().chain(&file_layers).map(|(l, p, s, _)| (l.as_str(), p.as_path(), s))); // SA-322
         let (mut settings, issues, policy_warnings) = merge_and_validate(managed, file_layer); // 彙總 fallback（前）與 policy（後）警告
+        settings.permissions.sources = rule_sources;
         (settings.permissions_fail_closed, settings.hook_policy) = (fail_closed, hook_policy);
         settings.skill_shell_disabled = skill_shell_disabled;
         settings.fail_closed_source = fail_closed_source;

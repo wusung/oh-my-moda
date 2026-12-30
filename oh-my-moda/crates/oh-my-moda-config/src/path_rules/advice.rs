@@ -1,9 +1,10 @@
-//! 規則寫法的警告、建議寫法與來源（FR-298-05、06，NFR-298-05）。
+//! 規則寫法的警告、建議寫法與來源（FR-298-05、06、12，NFR-298-05）。
 
 use std::path::Path;
 use std::sync::OnceLock;
 
 use super::normalize;
+use super::sources::{known_suspect, suspect_in_file};
 use super::parse::{has_parent_dir, is_single_slash, parse, Form, TEXT_ONLY_TOOLS};
 use crate::permission_rules::{bash::compound_allow_note, parse_rule_parts, RuleDecision, RuleList};
 use crate::tool_names::canonical;
@@ -24,6 +25,9 @@ pub fn suggestion(rule: &str) -> Option<String> {
 
 /// 單一斜線與含 `..` 的路徑改寫成 `//` 絕對路徑，其餘照原樣。
 fn comparable(pattern: &str) -> String {
+    if pattern.starts_with('!') {
+        return pattern.to_string();
+    }
     if has_parent_dir(pattern) {
         let cwd = std::env::current_dir().unwrap_or_default();
         let home = dirs::home_dir();
@@ -43,9 +47,6 @@ pub(crate) fn inert_reason(rule: &str, list: RuleList) -> Option<String> {
     let pattern = pattern.filter(|p| p != "*")?;
     let tool = canonical(&tool);
     let is_path_rule = matches!(tool.as_str(), "read" | "edit");
-    if is_path_rule && pattern.starts_with('!') {
-        return Some(format!("permissions.{list} 尚不支援 '!' 例外"));
-    }
     let hint = suggestion(rule).map(|s| format!("；請改用 {s}")).unwrap_or_default();
     if TEXT_ONLY_TOOLS.contains(&tool.as_str()) {
         // Grep、Glob、fs 改版前只有 `**` 會生效；Write、NotebookEdit 的 deny、ask 保留字串比對。
@@ -64,17 +65,24 @@ pub fn text_only_note(rule: &str, list: RuleList) -> Option<String> {
     let tool = canonical(&parse_rule_parts(rule)?.0);
     match parse(rule, list) {
         Form::OwnText if TEXT_ONLY_TOOLS.contains(&tool.as_str()) => {}
-        Form::Path { text: Some(_), .. } => {}
+        Form::Path { pattern: None, text: Some(_), .. } => {}
         _ => return None, // 含 Bash、Skill 等本來就比對文字的工具
     }
     let hint = suggestion(rule).map(|s| format!("；請改用 {s}")).unwrap_or_default();
     Some(format!("只比對文字，換一種路徑寫法可能擋不住{hint}"))
 }
 
+/// 疑似絕對路徑的單一斜線規則（FR-298-12）：說明實際的起點 `start` 與改寫方式。
+pub(crate) fn suspect_note(rule: &str, list: RuleList, start: &Path) -> String {
+    let hint = suggestion(rule).unwrap_or_default();
+    let kept = if list == RuleList::Allow { "，不放行該絕對路徑" } else { "；目前也擋該絕對路徑" };
+    format!("單一斜線以 {} 為起點{kept}。要指絕對路徑，請改用 {hint}", start.display())
+}
+
 /// 規則 → 設定檔；啟動時建立一次。
 static SOURCES: OnceLock<Vec<(RuleList, String, String)>> = OnceLock::new();
 
-/// 啟動時呼叫：記下每條規則的設定檔，並回傳沿用字串比對的規則警告（每條一行）。
+/// 啟動時呼叫：記下每條規則的設定檔，並回傳沿用字串比對、疑似絕對路徑等規則的警告（每條一行）。
 pub fn startup_warnings() -> Vec<String> {
     let cwd = std::env::current_dir().unwrap_or_default();
     let rules = crate::settings::inspect_permission_rules().rules;
@@ -83,7 +91,11 @@ pub fn startup_warnings() -> Vec<String> {
     for r in rules.iter().filter(|r| r.error.is_none()) {
         let text_only = text_only_note(&r.rule, r.list).map(|note| ("matches text only", note));
         let compound = || compound_allow_note(&r.rule, r.list).map(|note| ("allows nothing", note));
-        let Some((problem, note)) = text_only.or_else(compound) else { continue };
+        let suspect = || {
+            let start = suspect_in_file(r.list, &r.rule, &r.layer, Path::new(&r.source))?;
+            Some(("may be an absolute path", suspect_note(&r.rule, r.list, &start)))
+        };
+        let Some((problem, note)) = text_only.or_else(suspect).or_else(compound) else { continue };
         let line = format!(
             "warning: permission rule {problem}: '{}' (permissions.{}, layer: {}, source: {}): {note}",
             r.rule, r.list, r.layer, locate(&r.source)
@@ -125,6 +137,8 @@ pub fn explain(decision: &RuleDecision) -> String {
     parts.extend(origin(list, rule));
     if text_only_note(rule, list).is_some() {
         parts.extend(suggestion(rule).map(|s| format!("這條規則只比對文字，請改用 {s}")));
+    } else if known_suspect(rule) {
+        parts.extend(suggestion(rule).map(|s| format!("這條規則可能是絕對路徑，請改用 {s}")));
     }
     if parts.is_empty() { String::new() } else { format!("（{}）", parts.join("；")) }
 }
