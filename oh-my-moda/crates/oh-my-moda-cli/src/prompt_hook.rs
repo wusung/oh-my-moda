@@ -34,6 +34,14 @@ pub enum Notice {
     System(String),
 }
 
+impl Notice {
+    pub fn text(&self) -> &str {
+        match self {
+            Self::Failure(text) | Self::Warning(text) | Self::System(text) => text,
+        }
+    }
+}
+
 /// 在回合之外檢查一則訊息，期間可中斷。
 /// 回合還沒開始，所以中斷不觸發 `Interrupt` hook（同 `/compact`）。
 pub async fn check(hooks: &PromptHooks, prompt: &str, cfg: &TurnInterruptConfig, show: &(dyn Fn(Notice) + Send + Sync)) -> Checked {

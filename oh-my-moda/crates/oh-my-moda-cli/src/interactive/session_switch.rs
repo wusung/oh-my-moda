@@ -5,7 +5,7 @@
 //! 舊會話保留可續接；`/clear <name>` 為舊會話命名，不帶參數則新會話沿用原名稱。
 
 use super::auto_recap::AutoRecap;
-use super::{goal_command, goal_loop, network_consent, replay};
+use super::{goal_command, goal_loop, network_consent, queued, replay};
 use crate::args::validate_session_name;
 use crate::session_helpers::{attach_history, persist_session_agent, persist_session_name, pick_session_interactive};
 use oh_my_moda_agent::cli_session_store::{SessionError, SessionStore};
@@ -59,6 +59,12 @@ pub(crate) fn command(input: &str, ctx: &mut Switch<'_>) -> bool {
     true
 }
 
+/// 會話剛開始：顯示先前的對話（SA-335），並設定排隊訊息的檢查（SA-346）。
+pub(crate) fn opened(agent: &Arc<Mutex<Agent>>, id: Option<Uuid>) {
+    replay::show(agent);
+    queued::install_checks(agent, id);
+}
+
 impl Switch<'_> {
     /// 換到既有的會話 `id`，worktree 狀態改用該會話自己的。呼叫前須確認會話已存在。
     pub(super) fn activate(&mut self, id: Option<Uuid>) {
@@ -91,9 +97,7 @@ impl Switch<'_> {
             let _ = std::io::stdout().flush();
         }
         *self.current = Current { id, name, resumed_name: None };
-        // SA-346：換會話後以新會話的 hook 檢查之後排入的訊息。
-        let hooks = self.agent.lock().unwrap_or_else(|e| e.into_inner()).prompt_hooks(id.map(|id| id.to_string()).unwrap_or_default(), None);
-        oh_my_moda_cli::input_queue::checks::install(hooks);
+        queued::install_checks(self.agent, id); // SA-346：之後排入的訊息用新會話的 hook 檢查
     }
 
     fn clear(&mut self, old_name: &str) {

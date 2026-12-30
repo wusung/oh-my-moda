@@ -22,7 +22,7 @@ fn start(sb: &Sandbox) -> (Arc<Stub>, Term) {
     (stub, term)
 }
 
-fn wait_text(term: &Term, needle: &str) {
+pub fn wait_text(term: &Term, needle: &str) {
     term.wait(needle, |s| s.all().iter().any(|l| l.contains(needle)));
 }
 
@@ -33,7 +33,7 @@ fn input_row(s: &Screen) -> String {
     at.and_then(|i| lines.get(i + 1)).cloned().unwrap_or_default()
 }
 
-fn wait_input(term: &Term, text: &str) {
+pub fn wait_input(term: &Term, text: &str) {
     term.wait(&format!("輸入列是 {text}"), |s| input_row(s).trim_end() == format!("❯ {text}"));
 }
 
