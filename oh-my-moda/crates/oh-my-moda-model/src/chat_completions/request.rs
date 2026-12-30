@@ -195,21 +195,22 @@ fn convert_non_user(msg: &Value) -> Value {
 
 fn convert_assistant(msg: &Value) -> Value {
     let content = text_content(msg).unwrap_or_default();
-    let has_text = !content.is_empty();
+    let has_tool_calls = msg
+        .get("tool_calls")
+        .and_then(Value::as_array)
+        .is_some_and(|c| !c.is_empty());
     let mut result = serde_json::Map::new();
     result.insert("role".to_string(), json!("assistant"));
-    if has_text {
-        result.insert("content".to_string(), json!(content));
-    } else {
+    if has_tool_calls {
         result.insert("content".to_string(), Value::Null);
+    } else {
+        result.insert("content".to_string(), json!(content));
     }
-    if let Some(calls) = msg.get("tool_calls").and_then(Value::as_array) {
-        if !calls.is_empty() {
-            result.insert(
-                "tool_calls".to_string(),
-                json!(calls.iter().map(convert_tool_call).collect::<Vec<_>>()),
-            );
-        }
+    if has_tool_calls {
+        result.insert(
+            "tool_calls".to_string(),
+            json!(msg.get("tool_calls").unwrap().as_array().unwrap().iter().map(convert_tool_call).collect::<Vec<_>>()),
+        );
     }
     Value::Object(result)
 }
@@ -235,10 +236,18 @@ fn convert_tool_call(call: &Value) -> Value {
     )
 }
 
-/// 工具參數務必是字串：缺少／null／空字串送 `"{}"`；物件轉 JSON 字串；字串原樣送。
+/// 工具參數務必是字串：缺少／null／空字串（或字串 `"null"`）送 `"{}"`；
+/// 物件轉 JSON 字串；字串原樣送。
 fn tool_arguments(args: Value) -> Value {
     match args {
-        Value::String(s) if !s.is_empty() => json!(s),
+        Value::String(s) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() || trimmed == "null" {
+                json!("{}")
+            } else {
+                json!(s)
+            }
+        }
         Value::Object(_) => json!(args.to_string()),
         _ => json!("{}"),
     }
@@ -301,10 +310,9 @@ fn convert_tool_def(tool: &Value) -> Value {
     }
     let mut function = serde_json::Map::new();
     function.insert("name".to_string(), tool.get("name").cloned().unwrap_or(Value::Null));
-    function.insert(
-        "description".to_string(),
-        tool.get("description").cloned().unwrap_or(Value::Null),
-    );
+    if let Some(desc) = tool.get("description").cloned() {
+        function.insert("description".to_string(), desc);
+    }
     function.insert(
         "parameters".to_string(),
         tool.get("input_schema").cloned().unwrap_or(json!({"type": "object"})),

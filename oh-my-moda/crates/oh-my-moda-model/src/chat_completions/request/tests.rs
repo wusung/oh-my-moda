@@ -1,7 +1,7 @@
 use crate::chat_completions::config::{ChatConfig, MaxTokensField};
 use crate::chat_completions::headers::ExtraHeaders;
 use super::build_request;
-use serde_json::json;
+use serde_json::{json, Value};
 
 fn base_config() -> ChatConfig {
     ChatConfig {
@@ -172,4 +172,124 @@ fn output_limit_not_sent_by_default() {
     let req = build_request(&cfg, "hi", None);
     assert!(!req.as_object().unwrap().contains_key("max_tokens"));
     assert!(!req.as_object().unwrap().contains_key("max_completion_tokens"));
+}
+
+#[test]
+fn limit_output_with_both_field_names() {
+    let mut cfg = base_config();
+    cfg.limit_output = Some(100);
+    let req = build_request(&cfg, "hi", None);
+    assert_eq!(req["max_tokens"], 100);
+    assert!(!req.as_object().unwrap().contains_key("max_completion_tokens"));
+
+    let mut cfg = base_config();
+    cfg.max_tokens_field = MaxTokensField::MaxCompletionTokens;
+    cfg.limit_output = Some(100);
+    let req = build_request(&cfg, "hi", None);
+    assert_eq!(req["max_completion_tokens"], 100);
+    assert!(!req.as_object().unwrap().contains_key("max_tokens"));
+}
+
+#[test]
+fn effort_in_and_not_in_levels() {
+    let mut cfg = base_config();
+    cfg.effort = Some("high".into());
+    cfg.effort_levels = vec!["low".into(), "high".into()];
+    let req = build_request(&cfg, "hi", None);
+    assert_eq!(req["reasoning_effort"], "high");
+
+    let mut cfg = base_config();
+    cfg.effort = Some("high".into());
+    cfg.effort_levels = vec!["low".into()];
+    let req = build_request(&cfg, "hi", None);
+    assert!(!req.as_object().unwrap().contains_key("reasoning_effort"));
+}
+
+#[test]
+fn assistant_no_text_no_tools_content_empty_string() {
+    let cfg = base_config();
+    let prompt = json!([{"role": "assistant", "content": ""}]).to_string();
+    let req = build_request(&cfg, &prompt, None);
+    assert_eq!(req["messages"][0]["content"], "");
+}
+
+#[test]
+fn assistant_with_tool_calls_content_null() {
+    let cfg = base_config();
+    let prompt = json!([{
+        "role": "assistant",
+        "content": "",
+        "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "t", "arguments": "{}"}}]
+    }])
+    .to_string();
+    let req = build_request(&cfg, &prompt, None);
+    assert_eq!(req["messages"][0]["content"], Value::Null);
+    assert!(req["messages"][0].as_object().unwrap().contains_key("tool_calls"));
+}
+
+#[test]
+fn tool_arguments_null_string_and_empty_become_empty_object() {
+    // tool_arguments 是內部函式，透過 build_request 驗證。
+    let cfg = base_config();
+    let prompt = json!([{
+        "role": "assistant",
+        "content": "",
+        "tool_calls": [
+            {"id": "c1", "type": "function", "function": {"name": "t1", "arguments": "null"}},
+            {"id": "c2", "type": "function", "function": {"name": "t2", "arguments": ""}},
+            {"id": "c3", "type": "function", "function": {"name": "t3", "arguments": "  "}},
+        ]
+    }])
+    .to_string();
+    let req = build_request(&cfg, &prompt, None);
+    let calls = req["messages"][0]["tool_calls"].as_array().unwrap();
+    for call in calls {
+        assert_eq!(call["function"]["arguments"], "{}");
+    }
+}
+
+#[test]
+fn is_error_content_already_prefixed_not_doubled() {
+    let cfg = base_config();
+    let prompt = json!([{
+        "role": "tool",
+        "tool_call_id": "c1",
+        "content": "Error: boom",
+        "is_error": true
+    }])
+    .to_string();
+    let req = build_request(&cfg, &prompt, None);
+    assert_eq!(req["messages"][0]["content"], "Error: boom");
+    assert!(!req["messages"][0].as_object().unwrap().contains_key("is_error"));
+}
+
+#[test]
+fn tool_def_without_description_omits_key() {
+    let cfg = base_config();
+    let tools = vec![json!({
+        "name": "t",
+        "input_schema": {"type": "object"}
+    })];
+    let req = build_request(&cfg, "hi", Some(&tools));
+    let f = &req["tools"][0]["function"];
+    assert!(!f.as_object().unwrap().contains_key("description"));
+    assert_eq!(f["name"], "t");
+}
+
+#[test]
+fn adjacent_user_one_with_image_merges_to_array() {
+    let cfg = base_config();
+    let prompt = json!([
+        {"role": "user", "content": "a"},
+        {"role": "user", "content": [{"type": "image_url", "image_url": {"url": "x"}}]}
+    ])
+    .to_string();
+    let req = build_request(&cfg, &prompt, None);
+    assert_eq!(
+        req["messages"][0]["content"],
+        json!([
+            {"type": "text", "text": "a"},
+            {"type": "image_url", "image_url": {"url": "x"}}
+        ])
+    );
 }
