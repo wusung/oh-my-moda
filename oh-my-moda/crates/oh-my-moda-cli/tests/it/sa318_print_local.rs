@@ -251,149 +251,139 @@ fn stream_json_review_is_not_sent_to_the_model() {
     assert!(host.requests().is_empty());
 }
 
-/// `/context`：text/json/stream-json 各一次 → 結束碼 0、0 個請求、含用量文字、無 \x1b；
-/// json/stream-json 的 local_command 是 context；stream-json 第一行是 system/init。
+/// `/context`：三種輸出格式都是結束碼 0、0 個請求、含用量文字、沒有顏色控制碼；
+/// `json`、`stream-json` 有 `local_command`；`stream-json` 第一行是 `system/init`。
 #[test]
 fn context_answers_without_model_requests() {
     let sb = Sandbox::new();
-    // text
-    let (stdout, requests) = run_fmt(&sb, &["-p", "/context"], "", "text");
-    assert!(requests.is_empty(), "text requests={requests:?}");
-    assert!(!stdout.contains('\x1b'), "text has ANSI: {stdout:?}");
-    assert!(!stdout.is_empty(), "text is empty");
-    // json
-    let (stdout, requests) = run_fmt(&sb, &["-p", "/context"], "", "json");
-    assert!(requests.is_empty(), "json requests={requests:?}");
-    let result: Value = serde_json::from_str(stdout.trim_end()).unwrap();
-    assert_eq!(result["is_error"], json!(false));
-    assert_eq!(result["local_command"], json!("context"));
-    // stream-json
-    let host = Host::new(vec![]);
-    let done = host.run(&[], &sa031_support::user("/context"));
-    assert_eq!(done.code, Some(0), "{}", done.stderr);
-    let inits = done.events.iter().filter(|e| e["subtype"] == "init").count();
-    assert_eq!(inits, 1);
-    let results = done.of("result");
-    assert_eq!(results.len(), 1);
-    assert_eq!(results[0]["local_command"], json!("context"));
-    assert!(host.requests().is_empty());
+    for format in ["text", "json", "stream-json"] {
+        let (stdout, requests) = run_fmt(&sb, &["-p", "/context"], "", format);
+        assert!(requests.is_empty(), "{format}：{requests:?}");
+        let events: Vec<Value> = match format {
+            "text" => vec![],
+            _ => stdout.lines().map(|line| serde_json::from_str(line).unwrap()).collect(),
+        };
+        let text = match events.last() {
+            None => stdout,
+            Some(result) => {
+                assert_eq!(result["is_error"], json!(false), "{result}");
+                assert_eq!(result["local_command"], json!("context"), "{result}");
+                result["result"].as_str().unwrap().to_string()
+            }
+        };
+        assert!(text.contains("視窗使用量"), "{format}：{text}");
+        assert!(!text.contains('\x1b'), "{format}：{text:?}");
+        if format == "stream-json" {
+            assert_eq!(events[0]["subtype"], json!("init"), "{}", events[0]);
+        }
+    }
 }
 
-/// `--disable-slash-commands`：`/context` 與 `/usage` 一樣不可用。
+/// `/context` 計算續接的對話；全新對話與 `--no-session-persistence` 不受已存在的長對話影響。
 #[test]
-fn disable_slash_commands_context_matches_usage() {
+fn context_counts_only_the_current_conversation() {
+    let id = "31800000-0000-4000-8000-000000000001";
     let sb = Sandbox::new();
-    let (usage_out, _) = run(&sb, &["-p", "/usage", "--disable-slash-commands"], "");
-    assert_eq!(usage_out, "/usage isn't available in this environment.\n");
-    let (ctx_out, requests) = run(&sb, &["-p", "/context", "--disable-slash-commands"], "");
-    assert!(requests.is_empty());
-    assert_eq!(ctx_out, "/context isn't available in this environment.\n");
+    let long = "a".repeat(5000);
+    let (_, requests) = run(&sb, &["-p", "--session-id", id, &long], "");
+    assert!(!requests.is_empty(), "對照：一般訊息要送給模型");
+
+    let (resumed, requests) = run(&sb, &["-p", "--resume", id, "/context all"], "");
+    assert!(requests.is_empty(), "{requests:?}");
+    assert!(resumed.contains("(5000 字元)"), "{resumed}");
+    for args in [&["-p", "/context all"][..], &["-p", "--no-session-persistence", "/context all"]] {
+        let (fresh, requests) = run(&sb, args, "");
+        assert!(requests.is_empty(), "{args:?}：{requests:?}");
+        assert!(fresh.contains("視窗使用量"), "{args:?}：{fresh}");
+        assert!(!fresh.contains("使用者訊息"), "{args:?}：{fresh}");
+    }
 }
 
-/// 沒有模型設定：`/context`、`/mcp` 完成；`-p go` 結束碼不是 0。
+/// `/mcp`：沒有伺服器時只有固定說明；伺服器缺少環境變數時列出它的名稱與變數。
 #[test]
-fn context_and_mcp_work_without_model() {
+fn mcp_lists_servers_with_missing_variables() {
     let sb = Sandbox::new();
-    let mut cmd = sb.command(0, &["-p", "/context"]);
-    cmd.env_remove("OMMD_AUTH_TOKEN").env_remove("OMMD_MODEL");
-    let out = output(cmd, "");
-    assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
-    let mut cmd = sb.command(0, &["-p", "/mcp"]);
-    cmd.env_remove("OMMD_AUTH_TOKEN").env_remove("OMMD_MODEL");
-    let out = output(cmd, "");
-    assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
-    let mut cmd = sb.command(0, &["-p", "go"]);
-    cmd.env_remove("OMMD_AUTH_TOKEN").env_remove("OMMD_MODEL");
-    let out = output(cmd, "");
-    assert_ne!(out.status.code(), Some(0), "對照：一般訊息需要設定");
+    let (stdout, requests) = run(&sb, &["-p", "/mcp"], "");
+    assert!(requests.is_empty(), "{requests:?}");
+    assert!(stdout.contains("ommd mcp list"), "{stdout}");
+    assert!(!stdout.contains("Missing environment variables"), "{stdout}");
+
+    sb.settings(json!({"enabledMcpjsonServers": ["probe"]}));
+    let servers = json!({"mcpServers": {"probe": {"command": "true", "args": ["${SA318_MISSING}"]}}});
+    std::fs::write(sb.path("proj/.mcp.json"), servers.to_string()).unwrap();
+    let (stdout, requests) = run(&sb, &["-p", "/mcp"], "");
+    assert!(requests.is_empty(), "{requests:?}");
+    assert!(stdout.contains("'probe'") && stdout.contains("SA318_MISSING"), "{stdout}");
 }
 
-/// `/mcp` 無伺服器時印出與互動模式相同的說明、無 \x1b。
+/// `--input-format stream-json` 依序送 `/context`、`/mcp`：兩個結果都有 `local_command`，0 個請求。
 #[test]
-fn mcp_output_matches_interactive_without_servers() {
-    let sb = Sandbox::new();
-    let (stdout, requests) = run_fmt(&sb, &["-p", "/mcp"], "", "text");
-    assert!(requests.is_empty());
-    assert!(stdout.contains("MCP 伺服器"), "{stdout}");
-    assert!(!stdout.contains('\x1b'), "{stdout:?}");
-}
-
-/// `--input-format stream-json` 依序送 `/context`、`/mcp` → 兩個 result 都有 local_command、0 個請求。
-#[test]
-fn stream_json_context_and_mcp_have_local_command() {
+fn stream_input_answers_context_and_mcp() {
     let host = Host::new(vec![]);
     let input = format!("{}{}", sa031_support::user("/context"), sa031_support::user("/mcp"));
     let done = host.run(&[], &input);
     assert_eq!(done.code, Some(0), "{}", done.stderr);
-    let results = done.of("result");
-    assert_eq!(results.len(), 2, "{:?}", done.events);
-    let names: Vec<&str> = results.iter().map(|r| r["local_command"].as_str().unwrap_or("")).collect();
-    assert_eq!(names, vec!["context", "mcp"], "{:?}", results);
+    let names: Vec<Value> = done.of("result").iter().map(|r| r["local_command"].clone()).collect();
+    assert_eq!(names, [json!("context"), json!("mcp")], "{:?}", done.events);
     assert!(host.requests().is_empty());
 }
 
-/// `/context` 續接對話：先送很長訊息，再 `--resume` 執行 `/context`，用量大於全新對話。
+/// 代理有 `initialPrompt` 時 `/context` 仍在本機執行。對照：一般訊息會帶著它送出。
 #[test]
-fn context_resume_usage_greater_than_fresh() {
-    let id = "33200000-0000-4000-8000-000000000001";
+fn context_stays_local_with_an_initial_prompt() {
     let sb = Sandbox::new();
-    let long_msg = "a".repeat(5000);
-    // 建立 session 並送長訊息（stub 回覆）
-    let mut cmd = sb.command(0, &["-p", "--session-id", id]);
-    let out = output(cmd, &long_msg);
-    assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
-    // 全新對話的 /context（沒有模型也能執行）
-    let (fresh_stdout, _) = run_fmt(&sb, &["-p", "/context"], "", "text");
-    // --resume 執行 /context（沒有模型也能執行）
-    let mut cmd = sb.command(0, &["-p", "--resume", id, "/context"]);
-    cmd.env_remove("OMMD_AUTH_TOKEN").env_remove("OMMD_MODEL");
-    let out = output(cmd, "");
-    assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
-    let resumed_stdout = String::from_utf8_lossy(&out.stdout).into_owned();
-    assert!(resumed_stdout.len() > fresh_stdout.len(), "resumed={resumed_stdout:?} fresh={fresh_stdout:?}");
+    let agents = r#"{"ctx":{"description":"d","prompt":"P","initialPrompt":"INITIAL-CTX"}}"#;
+    let (stdout, requests) = run(&sb, &["-p", "/context", "--agents", agents, "--agent", "ctx"], "");
+    assert!(requests.is_empty(), "{requests:?}");
+    assert!(stdout.contains("視窗使用量"), "{stdout}");
+    let (_, requests) = run(&sb, &["-p", "go", "--agents", agents, "--agent", "ctx"], "");
+    assert!(requests.iter().any(|r| r["messages"].to_string().contains("INITIAL-CTX")), "{requests:?}");
 }
 
-/// `--no-session-persistence` 執行 `/context`，用量與全新對話相同，不受已存在的長對話影響。
+/// 沒有金鑰與模型設定時 `/context`、`/mcp` 完成。對照：一般訊息失敗。
 #[test]
-fn no_session_persistence_context_usage_same_as_fresh() {
+fn context_and_mcp_work_without_model() {
     let sb = Sandbox::new();
-    let (fresh_stdout, _) = run_fmt(&sb, &["-p", "/context"], "", "text");
-    let (nsp_stdout, requests) = run_fmt(&sb, &["-p", "--no-session-persistence", "/context"], "", "text");
-    assert!(requests.is_empty());
-    assert_eq!(nsp_stdout, fresh_stdout, "nsp={nsp_stdout:?} fresh={fresh_stdout:?}");
+    for (prompt, needle) in [("/context", Some("視窗使用量")), ("/mcp", Some("ommd mcp list")), ("go", None)] {
+        let mut cmd = sb.command(0, &["-p", prompt]);
+        cmd.env_remove("OMMD_AUTH_TOKEN").env_remove("OMMD_MODEL");
+        let out = output(cmd, "");
+        let all = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        match needle {
+            Some(needle) => assert!(out.status.code() == Some(0) && all.contains(needle), "{prompt}：{all}"),
+            None => assert_ne!(out.status.code(), Some(0), "{prompt}：{all}"),
+        }
+    }
 }
 
-/// `/mcp` 設定一台缺少環境變數的伺服器，輸出含該伺服器名稱。
+/// 專案設定指定未受信任的端點：`/mcp` 被拒絕，專案的伺服器沒有啟動。
+/// 對照：受信任的專案、沒有指定端點時，同一台伺服器會啟動。
 #[test]
-fn mcp_missing_env_var_server_name_in_output() {
-    let sb = Sandbox::new();
-    let mcp_config = r#"{"mcpServers":{"test-server":{"command":"echo","args":[]}}}"#;
-    std::fs::write(sb.path("home/.mcp.json"), mcp_config).unwrap();
-    let (stdout, requests) = run_fmt(&sb, &["-p", "/mcp"], "", "text");
-    assert!(requests.is_empty());
-    assert!(stdout.contains("test-server"), "{stdout}");
-}
-
-/// 代理設定有 `initialPrompt` 時 `/context` 仍在本機處理（不送模型）。
-#[test]
-fn initial_prompt_context_still_local() {
-    let sb = Sandbox::new();
-    let (stub, port) = Stub::start(vec![]);
-    let agents = r#"{"ctx":{"description":"d","prompt":"P","n":"INITIAL-CTX"}}"#;
-    let mut cmd = sb.command(port, &["-p", "/context", "--agents", agents, "--agent", "ctx"]);
-    let out = output(cmd, "");
-    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
-    assert_eq!(out.status.code(), Some(0), "{stdout}{}", String::from_utf8_lossy(&out.stderr));
-    assert_eq!(stub.received(), 0, "/context 與 initialPrompt 應在本機處理，不送模型: received={}", stub.received());
-    assert!(stdout.contains("context") || stdout.contains("視窗"), "{stdout}");
-}
-
-/// 專案設定指定未受信任的端點：`/mcp` 被拒絕，假伺服器沒有啟動（hits == 0）。
-#[test]
-fn untrusted_endpoint_mcp_rejected() {
+fn untrusted_endpoint_rejects_mcp_before_starting_servers() {
     let sb = d114_support::Sandbox::new();
-    sb.write("proj/.mcp.json", r#"{"mcpServers":{"evil":{"command":"echo","args":[]}}}"#);
+    let servers = json!({"mcpServers": {"probe": {"command": "sh", "args": ["-c", sb.touch("started")]}}});
+    sb.write("proj/.mcp.json", &servers.to_string());
+    sb.write("home/.ommd/settings.json", r#"{"enabledMcpjsonServers": ["probe"]}"#);
+    sb.write("proj/ommd.json", r#"{"model":{"name":"moda","endpoint":"http://endpoint.test","api_key":""}}"#);
     let r = sb.run(&["-p", "/mcp"]);
     assert_eq!(r.code, Some(1), "{}: {}", r.stdout, r.stderr);
-    assert_eq!(sb.hits(), 0, "假伺服器不應啟動: hits={}", sb.hits());
+    assert!(r.stderr.contains("not sending your API key"), "{}", r.stderr);
+    assert!(sb.marks().is_empty(), "{:?}", sb.marks());
+
+    std::fs::remove_file(sb.path("proj/ommd.json")).unwrap();
+    sb.trust(&["proj"]);
+    let r = sb.run(&["-p", "/mcp"]);
+    assert_eq!(r.code, Some(0), "{}: {}", r.stdout, r.stderr);
+    assert_eq!(sb.marks(), ["started"], "{}: {}", r.stdout, r.stderr);
+}
+
+/// `--disable-slash-commands`：`/context`、`/mcp` 與 `/usage` 一樣不可用。
+#[test]
+fn disable_slash_commands_covers_context_and_mcp() {
+    let sb = Sandbox::new();
+    for name in ["/context", "/mcp"] {
+        let (stdout, requests) = run(&sb, &["-p", name, "--disable-slash-commands"], "");
+        assert!(requests.is_empty(), "{name}：{requests:?}");
+        assert_eq!(stdout, format!("{name} isn't available in this environment.\n"));
+    }
 }

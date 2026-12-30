@@ -13,6 +13,7 @@ use oh_my_moda_agent::context_command;
 use oh_my_moda_agent::goal;
 use oh_my_moda_agent::slash_commands::mcp;
 use oh_my_moda_agent::slash_commands::registry::{self, PrintKind};
+use oh_my_moda_agent::terminal_text::strip_terminal_controls;
 use oh_my_moda_config::permission_rules::writable_settings_path;
 use serde_json::Value;
 use std::io::Write;
@@ -33,7 +34,8 @@ pub(super) async fn answer(prompt: &str, agent: &Agent, session: Option<Uuid>) -
     let text = match command.name {
         "/context" => {
             let all = prompt.split_whitespace().nth(1) == Some("all");
-            context_command::agent_context_output(agent, all)
+            // 互動模式的版面含顏色控制碼；`-p` 的輸出給腳本讀，一律去掉。
+            strip_terminal_controls(&context_command::agent_context_output(agent, all))
         }
         "/mcp" => mcp::handle(agent),
         "/usage" | "/cost" | "/stats" => {
