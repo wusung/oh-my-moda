@@ -1,186 +1,125 @@
-//! D-307 AC-9：stdio 伺服器工具清單變動訂閱（subscriptions/listen）。
-//! 假 server discover_listen：宣告 capabilities.tools.listChanged: true；
-//! 收到 subscriptions/listen 後回 notifications/subscriptions/acknowledged；
-//! 第一次 tools/call 之後發送 notifications/tools/list_changed，之後
-//! tools/list 會多出 "extra" 工具。
+//! D-307 AC-9：新版 stdio 伺服器的工具清單變動訂閱（`subscriptions/listen`）。
+//!
+//! 假 server 在第一次 `tools/call` 的回覆**之後**才送 `notifications/tools/list_changed`，
+//! 所以變動要輪詢，不能只查一次。每個情境用自己的目錄，紀錄才不會混在一起。
 
-use crate::d307_support::{all_methods, config};
-use oh_my_moda_mcp::{McpClientPool, McpTimeouts};
-use serde_json::json;
-use std::path::Path;
-use std::time::{Duration, Instant};
+use crate::d307_support::{all_lines, all_methods, pool, pool_with_request_timeout};
+use oh_my_moda_mcp::McpClient;
+use serde_json::{json, Value};
+use std::time::Duration;
 
-const FAKE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/fake_discover_server.py");
+const META_KEYS: [&str; 3] = [
+    "io.modelcontextprotocol/protocolVersion",
+    "io.modelcontextprotocol/clientCapabilities",
+    "io.modelcontextprotocol/clientInfo",
+];
 
-fn pool_listen(
-    name: &str,
-    mode: &str,
-    dir: &tempfile::TempDir,
-    startup_ms: u64,
-    stderr: bool,
-) -> McpClientPool {
-    let spawn_log = dir.path().join("spawn.log");
-    let line_log = dir.path().join("lines.log");
-    let stderr_log = if stderr { Some(dir.path().join("stderr.log")) } else { None };
-    let pid_log = Some(dir.path().join("pid.log"));
-    let count_log: Option<&Path> = None;
-    McpClientPool::new(
-        config(
-            name,
-            mode,
-            Some(&spawn_log),
-            Some(&line_log),
-            stderr_log.as_deref(),
-            pid_log.as_deref(),
-            count_log.as_deref(),
-        ),
-        McpTimeouts { startup: Duration::from_millis(startup_ms), ..McpTimeouts::default() },
-    )
+async fn tool_names(client: &McpClient) -> Vec<String> {
+    let tools = client.list_tools().await.unwrap();
+    tools.iter().map(|t| t["name"].as_str().unwrap().to_string()).collect()
 }
 
-/// AC-9：新版 server 宣告 tools.listChanged=true，ommd 送一次 subscriptions/listen；
-/// 收到 notifications/tools/list_changed 後重新取得清單；與舊版行為相同。
+async fn echo(client: &McpClient, text: &str) {
+    let result = client.call_tool("echo", json!({"text": text})).await.unwrap();
+    assert_eq!(result["content"][0]["text"], json!(text));
+}
+
+/// 等到清單變動；上限 5 秒。
+async fn wait_for_change(client: &McpClient) -> bool {
+    for _ in 0..250 {
+        if client.take_tools_changed() {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    false
+}
+
+/// 假 server 收到的訂閱請求。
+fn listens(dir: &tempfile::TempDir) -> Vec<Value> {
+    all_lines(dir)
+        .iter()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|message| message["method"] == "subscriptions/listen")
+        .collect()
+}
+
 #[tokio::test]
 async fn ac9_subscribes_once_and_sees_changes() {
-    let name = "ac9-subscribe";
     let dir = tempfile::tempdir().unwrap();
-    let pool = pool_listen(name, "discover_listen", &dir, 10_000, false);
-    let client = pool.client(name).await.unwrap();
+    let pool = pool("ac9-subscribe", "discover_listen", &dir, 10_000, false, false);
+    let client = pool.client("ac9-subscribe").await.unwrap();
+    assert_eq!(tool_names(&client).await, ["echo"]);
+    assert_eq!(all_methods(&dir), ["server/discover", "subscriptions/listen", "tools/list"]);
+    assert!(!client.take_tools_changed(), "呼叫工具前清單沒有變動");
 
-    // 第一次連線：server/discover → subscriptions/listen → tools/list
-    let tools = client.list_tools().await.unwrap();
-    let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, vec!["echo"]);
+    echo(&client, "hi").await;
+    assert!(wait_for_change(&client).await, "呼叫工具後應收到清單變動");
+    assert_eq!(tool_names(&client).await, ["echo", "extra"]);
 
-    let methods = all_methods(&dir);
-    assert_eq!(
-        methods[..3],
-        ["server/discover", "subscriptions/listen", "tools/list"],
-        "第一次連線方法順序：{:?}", methods
-    );
-
-    // 呼叫前 take_tools_changed() 應為 false
-    assert!(!client.take_tools_changed(), "第一次呼叫前 take_tools_changed 應為 false");
-
-    // 呼叫 tools/call：伺服器應在回覆之後送 notifications/tools/list_changed
-    client.call_tool("echo", json!({"text": "hi"})).await.unwrap();
-
-    // 呼叫後 take_tools_changed() 應為 true
-    assert!(client.take_tools_changed(), "呼叫後 take_tools_changed 應為 true");
-
-    // 再次 list_tools：應有 extra 工具
-    let tools2 = client.list_tools().await.unwrap();
-    let names2: Vec<&str> = tools2.iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names2, vec!["echo", "extra"]);
+    let listens = listens(&dir);
+    assert_eq!(listens.len(), 1, "{listens:?}");
+    assert!(!listens[0]["id"].is_null(), "訂閱是請求，要有 id：{}", listens[0]);
+    let params = &listens[0]["params"];
+    assert_eq!(params["notifications"], json!({"toolsListChanged": true}));
+    for key in META_KEYS {
+        assert!(!params["_meta"][key].is_null(), "缺少 {key}：{params}");
+    }
 }
 
-/// AC-9：宣告 tools.listChanged: false 的新版 server 與舊版 server
-/// 都不應該送 subscriptions/listen。
+/// 對照：[`ac9_subscribes_once_and_sees_changes`] 只差伺服器宣告 `listChanged: true`，就會訂閱。
 #[tokio::test]
 async fn ac9_not_subscribed_without_capability() {
-    let dir = tempfile::tempdir().unwrap();
-
-    // discover_ok_new：tools: {}（沒有 listChanged）
-    {
-        let name = "ac9-no-sub-1";
-        let pool = pool_listen("ac9-no-sub-1", "discover_ok_new", &dir, 10_000, false);
-        let client = pool.client(name).await.unwrap();
-        let _ = client.list_tools().await.unwrap();
-        let methods = all_methods(&dir);
-        assert!(
-            !methods.iter().any(|m| m == "subscriptions/listen"),
-            "舊版伺服器（listChanged:false）不應該送 subscriptions/listen: {:?}", methods
-        );
-    }
-
-    // discover_listen_false：tools.listChanged = false
-    {
-        let name = "ac9-no-sub-2";
-        let pool = pool_listen("ac9-no-sub-2", "discover_listen_false", &dir, 10_000, false);
-        let client = pool.client(name).await.unwrap();
-        let _ = client.list_tools().await.unwrap();
-        let methods = all_methods(&dir);
-        assert!(
-            !methods.iter().any(|m| m == "subscriptions/listen"),
-            "listChanged:false 伺服器不應該送 subscriptions/listen: {:?}", methods
-        );
+    // 新版沒有宣告、新版宣告 false、舊版。
+    for mode in ["discover_ok_new", "discover_listen_false", "discover_err_method"] {
+        let dir = tempfile::tempdir().unwrap();
+        let pool = pool("ac9-none", mode, &dir, 10_000, false, false);
+        let client = pool.client("ac9-none").await.unwrap();
+        assert_eq!(tool_names(&client).await, ["echo"], "{mode}");
+        echo(&client, "hi").await;
+        assert!(listens(&dir).is_empty(), "{mode}：{:?}", all_methods(&dir));
     }
 }
 
-/// AC-9：訂閱失敗或伺服器宣告 complete 時，工具仍可用，只訂閱一次。
+/// 伺服器拒絕訂閱，或立即結束訂閱：工具照常可用，也不重新訂閱。
 #[tokio::test]
 async fn ac9_failed_or_closed_subscription_keeps_tools() {
-    let dir = tempfile::tempdir().unwrap();
-
-    // discover_listen_error：訂閱回 -32601，工具仍可用
-    {
-        let name = "ac9-error";
-        let pool = pool_listen("ac9-error", "discover_listen_error", &dir, 10_000, false);
-        let client = pool.client(name).await.unwrap();
-        let tools = client.list_tools().await.unwrap();
-        let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-        assert_eq!(names, vec!["echo"]);
-        let res = client.call_tool("echo", json!({"text": "hi"})).await.unwrap();
-        assert_eq!(res["content"][0]["text"], json!("hi"));
-        let methods = all_methods(&dir);
-        // 應該只訂閱一次（即使失敗也不重試）
-        let listen_count = methods.iter().filter(|m| *m == "subscriptions/listen").count();
-        assert_eq!(listen_count, 1, "訂閱失敗不應重試，次數={}", listen_count);
-    }
-
-    // discover_listen_closed：訂閱立即回 resultType: complete，工具仍可用
-    {
-        let name = "ac9-closed";
-        let pool = pool_listen("ac9-closed", "discover_listen_closed", &dir, 10_000, false);
-        let client = pool.client(name).await.unwrap();
-        let tools = client.list_tools().await.unwrap();
-        let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-        assert_eq!(names, vec!["echo"]);
-        let res = client.call_tool("echo", json!({"text": "hi"})).await.unwrap();
-        assert_eq!(res["content"][0]["text"], json!("hi"));
-        let methods = all_methods(&dir);
-        let listen_count = methods.iter().filter(|m| *m == "subscriptions/listen").count();
-        assert_eq!(listen_count, 1, "訂閱關閉後不應重試，次數={}", listen_count);
+    for mode in ["discover_listen_error", "discover_listen_closed"] {
+        let dir = tempfile::tempdir().unwrap();
+        let pool = pool("ac9-ended", mode, &dir, 10_000, false, false);
+        let client = pool.client("ac9-ended").await.unwrap();
+        assert_eq!(tool_names(&client).await, ["echo"], "{mode}");
+        echo(&client, "one").await;
+        echo(&client, "two").await;
+        assert_eq!(listens(&dir).len(), 1, "{mode}：{:?}", all_methods(&dir));
     }
 }
 
-/// AC-9：訂閱不應延遲工具呼叫。
-/// tool_call 逾時設 500ms，訂閱持續開著，等超過 500ms 後工具仍可用。
-/// shutdown() 在伺服器寬限時間內完成，行程已結束。
+/// 訂閱一直沒有回應，不受 `MCP_TOOL_TIMEOUT` 限制，也不影響之後的呼叫與關閉。
+#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn ac9_subscription_does_not_delay() {
-    let name = "ac9-no-delay";
     let dir = tempfile::tempdir().unwrap();
-    let pool = pool_listen(name, "discover_listen", &dir, 10_000, false);
-    let client = pool.client(name).await.unwrap();
+    let pool = pool_with_request_timeout("ac9-open", "discover_listen", &dir, 10_000, false, false, 500);
+    let client = pool.client("ac9-open").await.unwrap();
+    assert_eq!(tool_names(&client).await, ["echo"]);
+    assert_eq!(listens(&dir).len(), 1, "訂閱要持續開著");
 
-    // 首先呼叫一次 tools/call，觸發訂閱通知
-    let _ = client.call_tool("echo", json!({"text": "hi"})).await.unwrap();
+    // 超過 500ms 的呼叫逾時後，連線仍可用，變動通知也收得到。
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    echo(&client, "after").await;
+    assert!(wait_for_change(&client).await, "超過逾時後仍應收到清單變動");
 
-    // 設定較短的 tool_call 逾時
-    let start = Instant::now();
-    let result = client.call_tool("echo", json!({"text": "delay-test"})).await;
-    let elapsed = start.elapsed();
+    let pids = std::fs::read_to_string(dir.path().join("pid.log")).unwrap();
+    let pids: Vec<&str> = pids.lines().collect();
+    assert_eq!(pids.len(), 1, "不應重新啟動伺服器：{pids:?}");
+    assert!(alive(pids[0]), "對照：關閉前行程存在");
+    tokio::time::timeout(Duration::from_secs(10), pool.shutdown()).await.expect("關閉不應等待訂閱");
+    assert!(!alive(pids[0]), "關閉後行程應已結束");
+}
 
-    // 工具應該在 500ms 內回應，不應該因為訂閱通知而延遲
-    assert!(
-        elapsed < Duration::from_millis(500),
-        "tool_call 應在 500ms 內回應，實際耗時 {:?}", elapsed
-    );
-    assert!(result.is_ok(), "工具呼叫應成功，錯誤：{:?}", result.err());
-
-    // pool.shutdown() 應在伺服器寬限時間內完成，行程已結束
-    pool.shutdown().await;
-    let pid_content = std::fs::read_to_string(dir.path().join("pid.log")).unwrap_or_default();
-    let pids: Vec<&str> = pid_content.lines().collect();
-    assert!(!pids.is_empty(), "應該有記錄的 pid");
-    for pid in &pids {
-        let exists = std::process::Command::new("kill")
-            .arg("-0")
-            .arg(pid)
-            .output()
-            .map(|o| o.status.success())
-            .unwrap_or(false);
-        assert!(!exists, "pid {} 應該已結束", pid);
-    }
+/// `/proc/<pid>/stat` 不存在或狀態為 `Z` 才算結束。
+#[cfg(target_os = "linux")]
+fn alive(pid: &str) -> bool {
+    std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| stat.split_whitespace().nth(2) != Some("Z"))
 }
