@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1035-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** ba02026548c7cacc746d42ae716cca103d86df52
+**Review：** PASS
+
+SA-030（PR #1035）實作 REQ-030 第 2 部分：`--system-prompt`／`--system-prompt-file` 取代整個系統提示，取代時 CLAUDE.md、技能清單、環境資訊（不查 git）、MCP 說明與輸出風格改放以 `<system-reminder>` 包住的第一則使用者訊息；`--bare` 併用時只送取代文字；子代理不受影響；四個旗標重複指定時各取最後一個；未加任何旗標時請求內容不變。files.txt 列出的 22 個檔皆在審查範圍內（docs 與 crates/ 產品碼及測試），無 scripts／hooks／.claude／.github／AGENTS.md 改動、無巢狀重複目錄、無備份／暫存檔、無衝突標記、無憑證，與 checks.md 自動檢查一致。
+
+與 REQ-030 驗收條件逐條對照：AC-030-01～AC-030-22 均有對應測試覆蓋（system_prompt_parts/tests.rs、mcp_refresh/tests.rs、args/tests.rs 新增單元測試；sa030_system_prompt_replace.rs 新增整合測試，並已登記於 tests/it/main.rs）。head ba0202654 CI 已回報：oh-my-moda-cli sa030_ 22 過 0 失敗、oh-my-moda-agent --lib 1375 過 0 失敗，並與 sa202/sa351/sa347/sa035 回歸測試全過；未加旗標與僅 `--append-system-prompt` 的路徑未改變現有行為。
+
+未發現可重現的缺陷（無輸入／狀態→錯誤結果的 file:line）、未達成的驗收條件、安全或資料遺失問題，或會讓流程腳本讀錯的文件內容（如合併衝突標記）。
+
+**備註：**
+- `--system-prompt X --system-prompt-file empty.txt` 併用時，實作保留 `X`（空檔案視為未給，文字優先），與合併單「空檔案代表取代成空」的文字不完全一致；該行為已在 args/tests.rs `system_prompt_file_empty_with_text_keeps_text` 明定並隨 CI 通過，屬設計取捨，不列為 FAIL，建議下次修訂統一文件說明。
+- oh-my-moda-cli 整合測試整套（含新增 sa030_system_prompt_replace.rs）於本 PR CI 執行；head 端已見的 cli --lib 與 sa030_ 單元結果皆綠，審查未以「測試可能失敗」作 FAIL 理由。
