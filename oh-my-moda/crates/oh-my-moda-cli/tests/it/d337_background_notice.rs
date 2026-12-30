@@ -3,7 +3,7 @@
 //! 互動測試的背景命令等到測試建立 `proj/go` 才結束，不依賴時間。
 #![cfg(target_os = "linux")]
 
-use crate::d214_support::{idle, Term};
+use crate::d214_support::Term;
 use crate::d217_support::stub::{bash, blocks, text, Reply, Stub};
 use crate::d217_support::Sandbox;
 use serde_json::{json, Value};
@@ -153,8 +153,11 @@ fn half_typed_text_survives_the_notice() {
 fn after_clear_the_result_is_only_shown() {
     let sb = Sandbox::new();
     let (stub, mut term) = start(&sb, UNTIL_GO, vec![]);
+    // 模擬終端不支援清除整個畫面，改看送出的控制序列。
+    let clears = |term: &Term| term.raw().windows(4).filter(|w| w == b"\x1b[2J").count();
+    let before = clears(&term);
     term.send("/clear\r");
-    term.wait("清除畫面", |s| idle(s) && !s.lines().iter().any(|l| l.contains("started")));
+    term.wait("清除畫面", |_| clears(&term) > before);
     finish(&sb);
     wait_text(&term, "not added to this one");
     wait_text(&term, "completed (exit code 0)");
