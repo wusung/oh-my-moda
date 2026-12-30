@@ -338,3 +338,7 @@ ommd 沒有對應工具的（Monitor、TaskStop、AskUserQuestion、WebSearch、
 6. 每個檔的修訂紀錄加一行：`2026-12-31：依 STUDY-cc-prompt-guidance 與 D-336-prompt-text 修訂（D-336）。`
 
 **完成**：Bash 執行 `git -C /home/ubuntu/Workspace/oh-my-moda diff --stat -- oh-my-moda/docs/requirements/sa`，應該只有這五個檔；只 commit 這五個檔，在本單用 `###` 標題寫 commit hash 與 `**Done：**`，通知 lead。
+
+### Done（2026-12-31）
+
+commit `1b47c715f`：五個 REQ 檔已修訂（REQ-237、REQ-240、REQ-241、REQ-242、REQ-243），不改任何程式、測試或驗收腳本。`git diff --stat -- oh-my-moda/docs/requirements/sa` 確認只動這五個檔。

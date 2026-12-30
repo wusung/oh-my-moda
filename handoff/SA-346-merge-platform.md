@@ -1,48 +1,27 @@
 **Task ID:** SA-346
-**PR:** #1034 https://github.com/wusung/oh-my-moda/pull/1034
-**分支：** SA-346-swe-20262690
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-346-swe-20262690
-**Head：** 7a20f087067e835bd64d4f9099da1f2ca3f28a93
-**標題：** hook 可結束回合、改寫工具結果並顯示訊息
-**開立：** task_pr.py 2026-12-30 13:28:25（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #1052 https://github.com/wusung/oh-my-moda/pull/1052
+**分支：** SA-346-swe-20262699
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-346-swe-20262699
+**Head：** 6363ad7791a6c5385373686a7f8f6d2aeb7c5578
+**標題：** UserPromptSubmit hook：訊息送給模型前可擋下、附加內容或命名會話
+**開立：** task_pr.py 2026-12-31 02:04:55（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-Task ID: SA-346
-分支: SA-346-swe-20262690
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-346-swe-20262690
-交接單與審查紀錄: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-346-swe-20262690.md
+SA-346 第 2 批：支援 `UserPromptSubmit` hook（REQ-309）。使用者的訊息送給模型之前執行，互動模式、`-p`、stream-json 輸入、工作中排入的訊息與遠端控制都適用。
 
-## 範圍
+行為變更：
+- hook 可以擋下訊息（`decision: "block"` 或 exit 2）、停止（`continue: false`）、附加內容（`additionalContext` 或純文字 stdout）、命名會話（`sessionTitle`）。
+- 先前設定的 `UserPromptSubmit` hook 只會得到「不支援」警告，現在會實際執行。逾時或失敗預設放行；用來把關時要設 `onFailure: "block"`。
+- `-p` 的訊息被擋下時，stdout 印出說明，結束碼 0，不送出請求。
 
-REQ-309 批次 1c。1a（#1013）與 1b（#1025）已合入。第 2 批（`prompt_id`、`effort` 等輸入欄位與其餘事件）未做，所以合入後 SA-346 維持 In Progress。
+與 Claude Code 的差異：`continue: false` 不保留原文；`/goal` 被擋下時不設定目標；工作中排入的技能在取出時才檢查。
 
-## 改動
+測試（GitHub Actions；未註明 crate 者為 oh-my-moda-cli）：
+- `sa346_` 79 項通過（run 52802965333，commit `564b05215`）。前一次在 `8f881b89e` 有 1 項失敗（run 52801771144），原因是測試預期寫錯。
+- commit `cef7fd667`（只改一行測試斷言）：`d201_` 9 項（run 52804381012）、`sa348_` 60 項（run 52804677938）、`sa335_` 10 項（run 52805008969）、`--lib` 305 項（run 52806091055）、oh-my-moda-config `--lib` 1227 項（run 52805342969）、oh-my-moda-agent `--lib` 1381 項（run 52805755413）通過。`d201_` 前一次在 `564b05215` 有 1 項失敗（run 52803565483），原因是 `ommd hooks` 的事件清單斷言沒有更新。
+- 較早的 commit `7ff513a82`：`d198_` 26 項（run 52786003101）、`d217_` 13 項（run 52786368468）通過。
+- `input_queue` 等 bin 之外的單元測試含在 `--lib`；`src/interactive/` 的單元測試由 PR 的完整 CI 執行。
 
-- **`PreToolUse` 的 `continue: false`／`stopReason`：** 同一次回覆的工具都處理完後結束回合，不再請求模型，也不執行 `Stop` hook。不影響該工具是否執行；搭配 `ask` 時，核准才會結束。理由寫入會話紀錄。`-p` 與互動模式都適用。
-- **`updatedToolOutput`／`updatedMCPToolOutput`：** `PostToolUse` 可以換掉模型看到的工具結果，例如遮蔽機密。必要欄位缺少或型別錯誤時不採用，並在 stderr 警告。
-- **`systemMessage`：** `PreToolUse`、`PostToolUse`、`PostToolUseFailure`、`Stop` 可以顯示訊息給使用者。互動模式顯示在畫面，stream-json 輸出 `informational` 事件；不送給模型，也不寫入會話紀錄。
-- `docs/usage.md` 補上三項說明，標為 v0.12.0 起。
-
-## 已知限制（已寫入使用說明）
-
-- 工具輸出過長而存成檔案時，hook 收到的是檔案路徑與開頭一段。只取代部分文字會留下檔案路徑，模型仍可讀到完整輸出。
-- Agent、Skill 等工具不支援取代結果。
-- 互動模式的畫面仍顯示原本的結果，只有模型、會話紀錄與 stream-json 使用取代後的內容。
-
-## 測試（GitHub Actions）
-
-| 測試 | commit | 結果 |
-|---|---|---|
-| `oh-my-moda-cli sa346_` | `7a20f0870`（本 PR 的 head） | 42 過、0 失敗（run 52682885816） |
-| `oh-my-moda-hooks --lib` | `7a20f0870` | 163 過、0 失敗（run 52683289703） |
-| `oh-my-moda-agent` 整合測試 | `7a20f0870` | 294 過、0 失敗（run 52683488988） |
-| `oh-my-moda-agent --lib` | `09744a521` | 1356 過、0 失敗（run 52681958031） |
-| `oh-my-moda-cli` 整合測試整套 | `7a20f0870` | 2977 過、0 失敗、5 略過（run 52683792308） |
-
-`7a20f0870` 只改測試輔助函式 `d196_support/mod.rs`，所以 agent 的單元測試沿用 `09744a521` 的結果。
-
-`09744a521` 上 `sa346_` 曾有 1 項失敗（run 52682256369）：測試輔助函式不允許 `PreToolUse` 結束回合時沒有工具結果，`7a20f0870` 已修正。run 52683120300 失敗是因為 `oh-my-moda-hooks` 沒有整合測試目標，指令用錯。
+`docs/usage.md` 已更新。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-**已合入：** PR #1034 3e772d3efebe5516d826a15447871a2a52285bf4（pr_merge.py）
