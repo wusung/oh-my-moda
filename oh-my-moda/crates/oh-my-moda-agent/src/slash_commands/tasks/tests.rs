@@ -18,6 +18,7 @@ fn entry(id: &str, command: &str, status: Status) -> Entry {
         cwd: PathBuf::from("/tmp"),
         starter: Starter::Main,
         notified: false,
+        detached: false,
     }
 }
 

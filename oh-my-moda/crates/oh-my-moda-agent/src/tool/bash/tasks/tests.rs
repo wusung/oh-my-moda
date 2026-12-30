@@ -1,6 +1,6 @@
 use super::*;
 
-fn make_entry(task_id: &str, status: Status) -> Entry {
+pub(super) fn make_entry(task_id: &str, status: Status) -> Entry {
     Entry {
         task_id: task_id.to_string(),
         // 不存在的群組（超過 pid_max）。不可用 1：killpg(1) 會停掉使用者的所有行程（2026-12-28 事故）。
@@ -16,6 +16,7 @@ fn make_entry(task_id: &str, status: Status) -> Entry {
         cwd: std::env::temp_dir(),
         starter: Starter::Main,
         notified: false,
+        detached: false,
     }
 }
 

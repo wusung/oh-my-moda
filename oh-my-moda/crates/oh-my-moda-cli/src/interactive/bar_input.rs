@@ -5,6 +5,7 @@
 //! Ctrl+O 顯示壓縮摘要全文（REQ-310）。
 
 use super::auto_recap::{self, AutoRecap, FocusEvent};
+use super::background_review::{pending, ready};
 use super::{network_consent, usage_view};
 use crate::commands::usage::Window;
 use oh_my_moda_agent::code_review::background::BackgroundReviews;
@@ -62,7 +63,7 @@ pub(super) fn read(recap: &mut AutoRecap, session: Option<Uuid>, reviews: &Backg
             return Read::Unused; // 由 `usage_view::watch` 等按鍵
         }
         // 已有打到一半的字時，下面兩種監看都會直接交給阻塞的讀行，不會發現終端放大。
-        if stdin_gate::has_pending() || (session.is_none_or(|_| !recap.armed(enabled)) && !reviews.is_running()) {
+        if stdin_gate::has_pending() || (session.is_none_or(|_| !recap.armed(enabled)) && !pending(reviews)) {
             return wait_for_space();
         }
         return Read::Unused; // 焦點監看與背景審查各有自己的等待迴圈
@@ -190,7 +191,7 @@ impl Waiter<'_> {
                 return Read::Unused;
             }
             self.asking.show();
-            if self.reviews.has_ready() {
+            if ready(self.reviews) {
                 stdin_gate::push_pending(&self.editor.to_bytes());
                 return Read::Wake;
             }
