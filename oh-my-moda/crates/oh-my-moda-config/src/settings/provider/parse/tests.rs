@@ -130,7 +130,7 @@ fn api_non_chat_completions_disabled() {
 }
 
 #[test]
-fn models_with_hash_are_skipped() {
+fn models_with_hash_disables_provider() {
     let result = parse_providers_section(Some(&json!({
         "acme": {
             "apiKey": "sk",
@@ -139,13 +139,37 @@ fn models_with_hash_are_skipped() {
                 "good-model": { "name": "good" },
                 "bad#model": { "name": "bad" }
             }
+        },
+        "beta": { "apiKey": "sk2", "baseURL": "https://beta.example.com/v1" }
+    })));
+    // 含 # 的模型鍵使該供應商停用，不在 providers 裡
+    assert!(!result.providers.contains_key("acme"));
+    assert!(result.disabled.contains_key("acme"));
+    assert!(result.disabled["acme"].contains("bad#model"));
+    assert!(result.disabled["acme"].contains("#"));
+    // 原因不含設定值
+    for n in &result.notices {
+        assert!(!n.contains("sk"));
+    }
+    // 同一份設定裡另一個正常的供應商仍可用
+    assert!(result.providers.contains_key("beta"));
+}
+
+#[test]
+fn valid_model_entry_is_parsed() {
+    let result = parse_providers_section(Some(&json!({
+        "acme": {
+            "apiKey": "sk",
+            "baseURL": "https://acme.example.com/v1",
+            "models": {
+                "good-model": { "name": "good" }
+            }
         }
     })));
     assert!(result.providers.contains_key("acme"));
     let models = &result.providers["acme"].models;
     assert!(models.contains_key("good-model"));
-    assert!(!models.contains_key("bad#model"));
-    assert!(result.notices.iter().any(|n| n.contains("`#`")));
+    assert_eq!(models["good-model"].name, "good");
 }
 
 #[test]

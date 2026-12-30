@@ -34,13 +34,16 @@ pub struct ProviderRef {
 ///
 /// 停用的 id 仍算已定義（FR-323-06）：此處回傳該供應商，不退回預設供應商；
 /// 選用時由呼叫處依停用原因回錯、結束碼 1。
-pub fn resolve_provider(settings: &Settings, model: &str) -> ProviderRef {
+///
+/// FR-323-07：前段是已定義的自訂供應商（不含 `moda`），且後段模型名稱含 `#` 時回錯；
+/// `moda/x#y`、`x#y`、未定義的 `openai/x#y` 不受此限。
+pub fn resolve_provider(settings: &Settings, model: &str) -> Result<ProviderRef, String> {
     let Some(i) = model.find('/') else {
-        return ProviderRef {
+        return Ok(ProviderRef {
             provider: DEFAULT_PROVIDER.to_string(),
             model: model.to_string(),
             endpoint: None,
-        };
+        });
     };
     let (prefix, rest) = model.split_at(i);
     let rest = &rest[1..]; // 去掉 `/`
@@ -56,19 +59,25 @@ pub fn resolve_provider(settings: &Settings, model: &str) -> ProviderRef {
                 .iter()
                 .any(|(id, _)| id != DEFAULT_PROVIDER);
         if !has_custom {
-            return ProviderRef {
+            return Ok(ProviderRef {
                 provider: DEFAULT_PROVIDER.to_string(),
                 model: model.to_string(),
                 endpoint: None,
-            };
+            });
         }
-        return ProviderRef {
+        return Ok(ProviderRef {
             provider: prefix.to_string(),
             model: rest.to_string(),
             endpoint: None,
-        };
+        });
     }
     if settings.provider_defined(prefix) {
+        // FR-323-07：已定義自訂供應商的模型名稱不得含 `#`；停用中的供應商也算已定義。
+        if rest.contains('#') {
+            return Err(format!(
+                "模型 `{model}`：供應商 `{prefix}` 的模型名稱不得含 `#`"
+            ));
+        }
         // `moda` 的端點仍用 `model.endpoint`（FR-323-02）；停用的自訂供應商不設端點，
         // 選用時由呼叫處回錯。
         let endpoint = if prefix == DEFAULT_PROVIDER {
@@ -79,18 +88,18 @@ pub fn resolve_provider(settings: &Settings, model: &str) -> ProviderRef {
                 .get(prefix)
                 .and_then(|p| (!p.base_url.is_empty()).then_some(p.base_url.clone()))
         };
-        return ProviderRef {
+        return Ok(ProviderRef {
             provider: prefix.to_string(),
             model: rest.to_string(),
             endpoint,
-        };
+        });
     }
     // 前段不是已定義供應商：照現行方式當作預設供應商的模型名稱。
-    ProviderRef {
+    Ok(ProviderRef {
         provider: DEFAULT_PROVIDER.to_string(),
         model: model.to_string(),
         endpoint: None,
-    }
+    })
 }
 
 #[cfg(test)]

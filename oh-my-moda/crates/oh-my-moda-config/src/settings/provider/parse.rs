@@ -333,9 +333,10 @@ fn parse_models(
     let mut models = BTreeMap::new();
     for (model_key, model_value) in map {
         if model_key.contains('#') {
-            // FR-323-09：模型名稱不得含 `#`；寫在 models 時警告並略過該條目。
-            notices.push(format!("providers.{provider_id}.models.{model_key}：模型名稱 `{model_key}` 含 `#`，已略過"));
-            continue;
+            // FR-323-07：模型名稱不得含 `#`；選用或寫在 models 時報錯。
+            return Err(format!(
+                "providers.{provider_id}.models.{model_key}：模型名稱 `{model_key}` 不得含 `#`"
+            ));
         }
         let Value::Object(map) = model_value else {
             return Err(format!("providers.{provider_id}.models.{model_key} 必須是 JSON 物件"));

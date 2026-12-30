@@ -241,7 +241,7 @@ fn t8_managed_provider_key_origin() {
 fn t9_resolve_provider_moda_prefix() {
     // 沒有自訂供應商時，moda/x 的模型仍是 moda/x（不切開）。
     let s = Settings::default();
-    let r = resolve_provider(&s, "moda/x");
+    let r = resolve_provider(&s, "moda/x").unwrap();
     assert_eq!(r.provider, "moda");
     assert_eq!(r.model, "moda/x");
 
@@ -251,7 +251,7 @@ fn t9_resolve_provider_moda_prefix() {
         "acme".to_string(),
         ProviderSettings { base_url: "https://acme.example.com/v1".to_string(), ..Default::default() },
     );
-    let r = resolve_provider(&s2, "moda/x");
+    let r = resolve_provider(&s2, "moda/x").unwrap();
     assert_eq!(r.provider, "moda");
     assert_eq!(r.model, "x");
 }
