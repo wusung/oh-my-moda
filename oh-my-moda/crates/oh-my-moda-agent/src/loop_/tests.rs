@@ -1032,13 +1032,6 @@ fn format_messages_for_openai_reminder_first() {
 #[test]
 fn format_messages_for_openai_section_slot_no_extra_message() {
     // 提醒只有 SECTION_SLOT（無 MCP 說明）→ context_reminder_text 為 None → 訊息數不變。
-    let loop_ = AgenticLoop::new(
-        Arc::new(MockModel { responses: vec![], call_count: AtomicUsize::new(0) }),
-        HashMap::new(),
-        Arc::new(Settings::default()),
-    );
-    // 需要可變的 loop_ 來設 context_reminder，但 format_messages_for_openai 是 &self。
-    // 用另一個建構。
     let mut l = AgenticLoop::new(
         Arc::new(MockModel { responses: vec![], call_count: AtomicUsize::new(0) }),
         HashMap::new(),

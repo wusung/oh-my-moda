@@ -2864,9 +2864,9 @@ ommd forward-subagent --subagent-type explore --prompt "列出 src 目錄" \
 
 - `-p` 也套用 `--append-system-prompt`（之前只在互動模式生效）。system prompt 的組成順序為：基本提示 → AGENTS.md → `--append-system-prompt` 內容。
 - `--append-system-prompt-file <路徑>`（v0.12.0 起）從檔案讀取要附加的文字，相對路徑以啟動目錄為準。與 `--append-system-prompt` 併用時，檔案內容在前、文字在後，與參數順序無關。檔案不存在或讀不到時以結束碼 1 結束，不送出請求。
-- `--system-prompt <文字>`（v0.12.0 起，尚未出版）取代整個系統提示，優先於 `--agent` 與 `session_prompt`。取代後不再有內建的工具與安全指引；CLAUDE.md、技能清單、環境資訊、MCP 說明與輸出風格改放第一則使用者訊息（`<system-reminder>`），每次請求插入，不寫入會話紀錄。git 狀態不送。`--bare` 併用時，system 只有取代文字，沒有 `CWD:`/`Date:`，使用者訊息也不送 CLAUDE.md、技能清單與環境資訊。
+- `--system-prompt <文字>`（v0.12.0 起，尚未出版）取代整個系統提示，優先於 `--agent`。取代後不再有內建的工具與安全指引；CLAUDE.md、技能清單、環境資訊、MCP 說明與輸出風格改放第一則使用者訊息（`<system-reminder>`），每次請求插入，不寫入會話紀錄。git 狀態不送。`--bare` 併用時，system 只有取代文字，沒有 `CWD:`/`Date:`，使用者訊息也不送 CLAUDE.md、技能清單與環境資訊。
 - `--system-prompt-file <路徑>`（v0.12.0 起，尚未出版）從檔案讀取取代系統提示的文字，相對路徑以啟動目錄為準。空檔案取代成空（不送 system 段）。`-file` 旗標不列在 `--help` 清單，只在 `--bare` 說明中提到。
-- 同一個附加旗標重複指定時，採用最後一個（v0.12.0 起；之前會報錯）。
+- `--system-prompt`、`--append-system-prompt` 與兩個 `-file` 旗標重複指定時，各自採用最後一個（v0.12.0 起；之前會報錯）。
 - `OMMD_DEBUG=1`：每個回合在 stderr 印一行實際送給模型的工具清單，依名稱排序；`-p` 與互動模式一致。`OMMD_DEBUG` 必須設為非空值才會生效。
 
 ```bash
