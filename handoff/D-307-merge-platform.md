@@ -2,9 +2,9 @@
 **PR:** #1038 https://github.com/wusung/oh-my-moda/pull/1038
 **分支：** D-307-swe-20262684
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-307-swe-20262684
-**Head：** b9353e9c3a09976f13702779ea51717d3a4644d5
+**Head：** a275a14c998d08109b75e3dc73c46316937f3536
 **標題：** stdio MCP 伺服器支援 2026-07-28 協定，自動判斷新舊版
-**開立：** task_pr.py 2026-12-30 16:32:14（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-30 17:09:21（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: D-307
@@ -20,7 +20,7 @@ MCP 2026-07-28 移除 `initialize`，改用 `server/discover` 協商版本。omm
 ## 行為變更
 
 - stdio 伺服器先送 `server/discover` 判斷新舊版：新版伺服器的每個請求都帶 `_meta` 三個欄位，不再送 `initialize`；舊版伺服器照常握手。同一次執行中會記住判斷結果。
-- 不回應未知方法的舊版伺服器，第一次連線會多等，上限為 5 秒與 `MCP_TIMEOUT` 一半取小者；總時間仍不超過 `MCP_TIMEOUT`。因探測而結束的伺服器會重新啟動一次，直接用舊版握手。
+- 不回應未知方法的舊版伺服器，第一次連線會多等，上限為 5 秒與 `MCP_TIMEOUT` 一半取小者；總時間仍不超過 `MCP_TIMEOUT`。因探測而結束的伺服器會重新啟動一次，直接用舊版握手；ommd 正在結束時不重新啟動。
 - 新版伺服器宣告 `tools.listChanged` 時，訂閱工具清單變動，變動後使用新的清單。
 - 伺服器只支援 ommd 不支援的版本時報錯，列出雙方版本。
 - 新版伺服器回 `input_required` 時，該次呼叫失敗並說明尚未支援。
@@ -46,6 +46,12 @@ MCP 2026-07-28 移除 `initialize`，改用 `server/discover` 協商版本。omm
 | `oh-my-moda-cli d307_` | `5c412076e` | 1 過，0 失敗（run 52710834751） |
 | `oh-my-moda-cli d307_` | `e6b9856b5`（較早版本） | 編譯失敗（run 52708240713）：匯入誤刪，之後已還原 |
 
-最後一個 commit 只改文件，沒有重跑測試。
+第一次 PR CI（`b9353e9c3`，run 52712335318）有 1 項失敗：`d145_env_background::respawn_reapplies_the_current_settings`。原因是 ommd 收到結束訊號時會先關閉 MCP 伺服器，還在探測的連線誤判成伺服器自行結束而再啟動一次。`a275a14c9` 修正，並新增測試 `d307_servers_are_not_restarted_while_exiting`。修正後重跑：
+
+| 套件與過濾 | commit | 結果 |
+|---|---|---|
+| `oh-my-moda-mcp` 整合測試 | `a275a14c9` | 131 過，0 失敗（run 52716571627） |
+| `oh-my-moda-cli d307_` | `a275a14c9` | 2 過，0 失敗（run 52717125715） |
+| `oh-my-moda-cli d145_` | `a275a14c9` | 68 過，0 失敗（run 52717595169） |
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

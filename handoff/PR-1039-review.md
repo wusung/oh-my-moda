@@ -19,3 +19,17 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1039-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 3c8dfbd670106ad300fd7dab2ab547fa24ad48e7
+**Review：** PASS
+
+判定摘要：PR #1039（SA-318-swe-20262696，head 3c8dfbd670106ad300fd7dab2ab547fa24ad48e7）實作 REQ-296 第 1、2 批，符合該任務合併單與 REQ-296 驗收條件：`-p` 下 19 個指令（/agent /copy /exit /help /keybindings /login /logout /permission-mode /permissions /plan /quit /resume /run /skill /skill-doctor /statusline /tasks /teleport /usage-credits）印 `/<名稱> isn't available in this environment.`、結束碼 0、不執行、不送模型；`json`/`stream-json` 的 `result` 為同一句、`is_error` false、無 `local_command`；前面有空白、大小寫不符、未知名稱（`/nosuch`、`/pr-comments`、`/COST`、`/ hello`、`  /help`）仍當成一般訊息送模型，參數與後續行不影響判斷，`/run` 的命令不執行；`/permissions`、`/usage-credits` 改為不可用（PM 裁決 OQ-1），刪除 `print_permissions.rs`，`print_disabled.rs` 並入 `print_unavailable.rs`，`--disable-slash-commands` 由同一模組處理（審查指令仍視為技能、原文送模型）；尚未支援名稱寫進 `registry/unsupported.rs`，同名自訂命令／技能優先、safe mode 不看使用者定義；`usage.rs` `run_usage_credits()`/`usage_credits_output()` 移除 `-p` 參數，互動模式呼叫同步調整；`endpoint_trust` 以原文判斷並放行不可用指令，`-p` 的 `/usage`、`/cost`、`/stats` 仍在本機回答。
+
+驗收條件核對：AC-296-01～AC-296-10 皆由新增 `tests/it/sa318_print_unavailable.rs`（測試表 1～12）與既有測試（sa027_、sa013_、d015_、d114_、sa100_、usage/tests.rs、registry tests）涵蓋；CI 於 head 3c8dfbd67 顯示 oh-my-moda-cli --lib 301 過 0 失（run 52714711767）、sa318_ 10 過 0 失（run 52711818436）、sa027_ 4 過 0 失（run 52714014837）、sa013_ 9 過（run 52712080832）、d015_ 5 過（run 52712429976）、d114_ 63 過（run 52713079633）、sa100_ 5 過（run 52712782273）、sa031_ 27 過（run 52714391108）、oh-my-moda-agent --lib 1376 過 0 失（run 52711405281）；先前失敗（172b7c63d agent、40a0c0424 sa027）係舊斷言，已隨本 PR 更新並重跑綠燈。
+
+自動檢查（checks.md）：無 crates/ 外的 .rs、無巢狀重複目錄、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無資源類／策略面路徑、無憑證；`docs/notes/swe/SA-318.md` 與 `docs/usage.md` 為任務相關文件，內容與 diff 一致。
+
+備註：
+- 結束碼與「不送模型」之判定參考 PR 記載的 CI 執行編號；本 tab 無網路工具，未獨立重跑 GitHub Actions，若推進器偵測到相關 CI 非綠，請以 CI 實況為準重判。
+- `stream-json` 路徑不豁免於 `check_session_start` 的設定／端點載入，故無金鑰時 `ommd -p "/help" --output-format stream-json` 仍會先以結束碼 1 結束；text/json 路徑則不需金鑰即完成（符合 AC-296-09 與 NFR-296-01 的文字/json 路徑）。這是既有 stream-json init 行為，非 SA-318 退步。
+- REQ-296 第 3 批（技能與自訂命令展開、FR-296-02 本機執行的其餘指令）屬後續批次，不在本任務範圍，不列為缺陷。
