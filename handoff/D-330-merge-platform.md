@@ -2,9 +2,9 @@
 **PR:** #1043 https://github.com/wusung/oh-my-moda/pull/1043
 **分支：** D-330-swe-20262698
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-330-swe-20262698
-**Head：** 0e7e055f2fffc3fa7d920d7cf1c1ca97dbf1db21
+**Head：** af409e9f5b3e91e8c5559b120cdbec1c125a9b01
 **標題：** 自訂供應商接上 Chat Completions 用戶端
-**開立：** task_pr.py 2026-12-30 18:50:24（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-30 19:35:24（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: D-330

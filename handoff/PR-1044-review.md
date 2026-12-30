@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1044-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 98e23e5b4b1a04c9e994a294c373423d1176171f
+**Review：** PASS
+
+D-335 所有驗收條件（REQ-250 §5.3：FR-250-03-01/02/03、AC-250-03-01/02/03）皆有對應實作與測試：`replace_all` 解析與正規化（edit.rs）、不唯一／不找到訊息附行號且不含檔案內容（locate.rs）、核准提示／PostToolUse 傳入同一 `replace_all` 值（file_change.rs、response.rs）、PreToolUse 字串→布林正規化（pre_tool_hook.rs）；新增單元測試與整合測試 d335_edit_replace_all，既有 boot2/d215 斷言已同步新訊息。CI 記錄：head 98e23e5b4b1a04c9e994a294c373423d1176171f 於 9fa124004 執行，d335_ 4/4、boot2_ 4/4、d215_ 9/9、d184_ 31（1 略過）、sa346_ 42、agent --lib 1404，皆 0 失敗；本 tab 權限僅讀，未獨立重跑，以平台文件記錄為準。
+
+**備註：**
+- 驗收腳本 SA-209-swe-ommd-edit-failure-defect.sh 仍比對舊訊息，由 qa 更新；D-335.md「沒做的項目」與 checks.md 已列為預期，不算本單缺失，不列為 FAIL。
+- post_tool_hook／file_preview／file_change 對非法 replace_all 字串採 unwrap_or(false) 僅影響顯示層，實際執行在 edit.invoke 以 `?` 報錯；設計取捨，非缺陷。
