@@ -2938,6 +2938,7 @@ OMMD_DEBUG=1 ommd -p "列出檔案" 2>&1 >/dev/null | head
 - 輸出包含目前模型的 context window 大小與剩餘 token 數。v0.12.0 起使用模型端點回報的大小，切換模型後改用新模型的；端點還沒有回報時（例如送出第一則訊息之前，或在 shell 執行 `ommd context`）以 128,000 計算，並註明「視窗大小為假設值：端點尚未回報」。之前的版本固定以 128,000 計算。
 - token 計數僅以本地 tokenizer 估算，不發起 API 請求，執行時間 < 200ms；與 API 回報的 usage 誤差 < 5%（同一 tokenizer）。
 - 輸出渲染不破壞既有對話渲染（grid 以 ANSI/字元繪製）。
+- v0.12.0 起（尚未出版）網格每行固定 62 欄，長建議與 `/context all` 的長路徑會換行，不截斷。
 
 使用範例：
 ```bash
@@ -5965,6 +5966,31 @@ ommd -p --permission-prompts none "整理程式碼"   # 需要核准的呼叫直
 舊值仍可用但已淘汰，stderr 會印一行 `ommd: warning: --permission-prompts <值> is deprecated …` 並附替代寫法：`user`＝`host`；`deny`＝`none`；`auto`（自動核准）請改用 `--permission-mode bypassPermissions`。`ommd --help` 也已移除 `~ CC dontAsk`／`~ CC bypassPermissions` 對照字樣。
 
 （對應 SA-043）
+
+### `-p` 輸出中的權限拒絕紀錄（SA-171；v0.12.0 起，尚未出版）
+
+`--output-format json` 與 `stream-json` 的 `result` 有 `permission_denials` 陣列，列出這個回合中被拒絕的工具呼叫；沒有拒絕時是 `[]`。
+
+```json
+"permission_denials": [
+  {"tool_name": "bash", "tool_use_id": "toolu_1", "tool_input": {"command": "git push"}, "decision_reason_type": "default_deny"}
+]
+```
+
+| `decision_reason_type` | 情況 |
+|---|---|
+| `permission_gate` | deny 規則、權限模式、auto mode 分類器或執行前檢查拒絕 |
+| `hook` | `PreToolUse` hook 拒絕，或 hook 要求詢問而沒有人能回答 |
+| `user_prompt` | 使用者或 `--permission-prompt-tool` 拒絕 |
+| `default_deny` | 需要核准，但沒有人能回答（例如 `-p` 沒有設定 `--permission-prompt-tool`） |
+
+- `stream-json` 在拒絕當時另外輸出一行 `{"type":"system","subtype":"permission_denied",…}`，欄位有 `tool_name`、`tool_use_id`、`decision_reason_type`、`message`、`uuid`、`session_id`。判斷有哪些拒絕時以 `result` 的陣列為準：子代理的拒絕一定列在陣列，事件不一定輸出。
+- `--input-format stream-json` 有多個回合時，每個 `result` 只列該回合的拒絕。
+- `tool_input` 是模型原本的參數，不是 hook 改寫後的內容。**它不會遮蔽，可能含命令中的 token，請妥善保管輸出。**
+- 模型的參數不是有效 JSON 時屬於呼叫錯誤，不列入。
+- `--output-format text` 的輸出不變。
+
+（對應 SA-171）
 
 ### auto mode 分類器看得到完整工具參數（D-082）
 
