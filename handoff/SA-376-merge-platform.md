@@ -6,6 +6,8 @@
 **標題：** 代理選擇與 CA 憑證來源（SA-376 commit 1+2）
 **開立：** task_pr.py 2026-12-30 17:34:11（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
+**暫緩合併：** 三個 commit 只做了一部分，第 2 個 commit 審查不通過；三個 commit 都通過後由 lead 刪除本行。
+
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-376
 **分支:** SA-376-swe-20262700
