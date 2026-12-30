@@ -697,27 +697,17 @@ async fn handle_model_command(
         }
         return;
     }
-    // /model <name>：自訂供應商或名稱錯誤時不查 moda 清單，印出原因並維持原模型（REQ-323 第 1a 批）。
-    let moda_name = if !requested.is_empty() {
-        match model_access::route(settings, requested) {
-            Ok(model_access::Route::Moda(name)) => Some(name),
-            Ok(model_access::Route::Custom(u)) => {
-                eprintln!(
-                    "ommd: {}",
-                    oh_my_moda_agent::terminal_text::for_stderr(&u.to_string())
-                );
-                return;
-            }
-            Err(e) => {
-                eprintln!(
-                    "ommd: {}",
-                    oh_my_moda_agent::terminal_text::for_stderr(&e.to_string())
-                );
-                return;
-            }
+    // 自訂供應商或名稱錯誤時不查 moda 的清單，維持原模型（FR-323-10）。
+    let name = match model_access::route(settings, requested) {
+        Ok(model_access::Route::Moda(name)) => name,
+        Ok(model_access::Route::Custom(model)) => {
+            eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&model.to_string()));
+            return;
         }
-    } else {
-        None
+        Err(e) => {
+            eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&e));
+            return;
+        }
     };
     let probe = model_access::anthropic(settings, current_model.clone());
     match probe.list_models().await {
@@ -745,35 +735,28 @@ async fn handle_model_command(
                         }
                     }
                 }
-            } else if let Some(name) = moda_name.as_deref() {
-                if models.iter().any(|m| m == name) {
-                    *current_model = requested.to_string();
-                    agent.lock().unwrap().model = build_model(&settings, Some(requested));
-                    println!(
-                        "Model switched to {}",
-                        oh_my_moda_agent::terminal_text::for_stdout(requested)
-                    );
+            } else if models.iter().any(|m| *m == name) {
+                *current_model = requested.to_string();
+                agent.lock().unwrap().model = build_model(&settings, Some(requested));
+                println!("Model switched to {}", oh_my_moda_agent::terminal_text::for_stdout(requested));
+            } else {
+                // requested passed the policy gate above, so the
+                // failure is "not at this endpoint", not a policy deny.
+                eprintln!(
+                    "ommd: model '{}' is not available at this endpoint. Available models:",
+                    oh_my_moda_agent::terminal_text::for_stderr(requested)
+                );
+                let visible: Vec<&String> = models
+                    .iter()
+                    .filter(|m| settings.model_allowed(m))
+                    .collect();
+                if visible.is_empty() {
+                    eprintln!("  (no allowed models at this endpoint)");
                 } else {
-                    // requested passed the policy gate above, so the
-                    // failure is "not at this endpoint", not a policy deny.
-                    eprintln!(
-                        "ommd: model '{}' is not available at this endpoint. Available models:",
-                        oh_my_moda_agent::terminal_text::for_stderr(requested)
-                    );
-                    let visible: Vec<&String> = models
-                        .iter()
-                        .filter(|m| settings.model_allowed(m))
-                        .collect();
-                    if visible.is_empty() {
-                        eprintln!("  (no allowed models at this endpoint)");
-                    } else {
-                        for m in visible {
-                            eprintln!("  {}", oh_my_moda_agent::terminal_text::for_stderr(m));
-                        }
+                    for m in visible {
+                        eprintln!("  {}", oh_my_moda_agent::terminal_text::for_stderr(m));
                     }
                 }
-            } else {
-                unreachable!();
             }
         }
         Err(e) => eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&e.to_string())),

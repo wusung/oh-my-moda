@@ -52,10 +52,7 @@ fn build_agent(args: &Args) -> Agent {
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
     let settings = Arc::new(settings);
     let model = model_access::moda_session(&*settings);
-    let mut agent = Agent::new(
-        model,
-        settings.clone(),
-    );
+    let mut agent = Agent::new(model, settings.clone());
     agent.register_tool(BashTool::new().with_sandbox_status(sandbox_status(&settings)));
     agent.register_tool(ReadTool::new());
     agent.register_tool(WriteTool::new());

@@ -28,11 +28,6 @@ impl UnsupportedModel {
         Self { name, provider, reason }
     }
 
-    /// 由 `resolve_provider` 的原文錯誤建立（例如 `#` 錯誤）。
-    pub fn new(name: String, reason: String) -> Self {
-        Self { name, provider: "unknown".to_string(), reason }
-    }
-
     /// 已停用的供應商：`provider '<id>' is disabled: <原因>`。
     pub fn disabled(provider: String, name: String, reason: String) -> Self {
         let msg = format!("provider '{provider}' is disabled: {reason}");

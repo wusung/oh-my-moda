@@ -361,17 +361,13 @@ pub(crate) fn build_model(settings: &Settings, model_override: Option<&str>) -> 
 
 /// 送給 moda 的模型名稱。自訂供應商或名稱錯誤時印出原因，以結束碼 1 結束，不送請求。
 pub(crate) fn moda_name_or_exit(settings: &Settings, requested: &str) -> String {
-    match model_access::route(settings, requested) {
-        Ok(model_access::Route::Moda(name)) => name,
-        Ok(model_access::Route::Custom(model)) => {
-            eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&model.to_string()));
-            std::process::exit(1)
-        }
-        Err(e) => {
-            eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&e));
-            std::process::exit(1)
-        }
-    }
+    let reason = match model_access::route(settings, requested) {
+        Ok(model_access::Route::Moda(name)) => return name,
+        Ok(model_access::Route::Custom(model)) => model.to_string(),
+        Err(e) => e,
+    };
+    eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&reason));
+    std::process::exit(1)
 }
 
 /// Fail-fast validation for an explicit `--model` flag: the requested model
@@ -382,12 +378,7 @@ pub(crate) async fn validate_model_override(settings: &Settings, requested: &str
     // 自訂供應商或名稱錯誤時不查 moda 清單，直接回錯誤並以結束碼 1 結束（FR-323-10）。
     let name = moda_name_or_exit(settings, requested);
     endpoint_trust::exit_if_blocked(settings);
-    // REQ-221 FR-221-08：每次請求重新解析，setup-token 作為最後的憑證來源。
-    let probe = model_access::anthropic_or_setup_token(settings, name.clone())
-        .with_default_thinking_budget(
-            oh_my_moda_config::always_thinking::enabled()
-                .then_some(oh_my_moda_model::thinking::DEFAULT_BUDGET_TOKENS),
-        );
+    let probe = model_access::anthropic_or_setup_token(settings, name.clone());
     match probe.list_models().await {
         Ok(models) => {
             if !models.iter().any(|m| m == &name) {
@@ -406,10 +397,7 @@ pub(crate) async fn validate_model_override(settings: &Settings, requested: &str
             }
         }
         Err(e) => {
-            eprintln!(
-                "ommd: {}",
-                oh_my_moda_agent::terminal_text::for_stderr(&e.to_string())
-            );
+            eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&e.to_string()));
             std::process::exit(1);
         }
     }

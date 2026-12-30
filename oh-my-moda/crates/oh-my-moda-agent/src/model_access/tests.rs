@@ -169,10 +169,7 @@ fn switch_moda_to_custom_is_none() {
 #[test]
 fn switch_custom_to_moda() {
     let s = with_acme();
-    let session: Arc<dyn Model> = Arc::new(super::UnsupportedModel::new(
-        "acme/m1".into(),
-        "供應商 `acme` 的模型尚未支援（not supported yet）".into(),
-    ));
+    let session: Arc<dyn Model> = Arc::new(super::UnsupportedModel::not_supported("acme".into(), "acme/m1".into()));
     let switched = super::switch(&session, &s, "m2").unwrap();
     assert_eq!(switched.model_name().as_deref(), Some("m2"));
 }
