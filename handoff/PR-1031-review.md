@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1031-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 0c064e3149047f93d246414936dfa55ab69fee75
+**Review：** PASS
+
+D-330（PR #1031，head 0c064e314）：19 個檔案，限於 docs/notes/swe/D-330.md 與 oh-my-moda/crates/oh-my-moda-config/（含 CLI 整合測試 d330_providers.rs 與 tests/it/main.rs 模組註冊），未觸碰 scripts／hooks／.claude／.github／AGENTS.md，無巢狀重複目錄、備份／暫存檔、衝突標記或憑證，全部 .rs 位於 crates/ 內，與任務範圍（REQ-323 第 1a 批：供應商定義、設定層合併、provider/model 名稱解析）相符。
+
+逐條核對 REQ-323 驗收條件：FR-323-02 id 格式與保留 id（provider/definition.rs）；逐一解析，一筆無效只停用該筆，moda 永不進 disabled（provider/parse.rs）；baseURL 必填、https、http 僅限本機、無帳號／查詢／片段／變數（provider/url_check.rs）；跨層依 id 整筆取代、專案／local 層非 `moda` 者忽略並警告（settings/layer_merge.rs、provider/layers.rs）；providers_disabled 與 provider_defined／disabled_reason（settings.rs、settings/from_file.rs）；模型名稱含 `#`：resolve_provider 回 Err、models 含 `#` 鍵使該供應商停用並列出原因（FR-323-07、AC-41）；Debug 不印金鑰與標頭值（NFR-323-01）。先前 lead 審查要求的修正（providers_disabled 回填、None 不發 notice、overlay_managed 不再整段替換 providers、keep_default 移除空 providers、url_check 改用 Url::host() 判斷本機、無自訂供應商時 moda/x 不切開）皆已納入此 head。
+
+CI（head 0c064e314）：oh-my-moda-config --lib 1214 過、0 失敗、2 略過（run 52691491211）；oh-my-moda-cli d330_ 1 過、0 失敗（run 52691942469），與合併單記載一致，不以測試失敗列為 FAIL。
+
+備註：
+- AC-41 端對端部分（`--model acme/m1#high` 選用時 acme 收到 0 個請求）由後續批次接上，本 PR 僅以單元測試驗證 resolve_provider 與 parse_models；PR 說明已註明此一分工。
