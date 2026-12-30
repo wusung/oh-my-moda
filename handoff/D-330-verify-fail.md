@@ -270,3 +270,33 @@ fn push_parse_warnings(path: &Path, parsed: &ParsedSettings, warnings: &mut Vec<
 - **新的一項 `t11`**：`beta` 寫在 `project` 層，依 FR-323-03 專案層的自訂供應商本來就會被忽略，所以不在結果裡是正確行為。把整段 `providers`（`beta` 與 `moda`）移到 `("user", "u.json", …)`，`project` 層改成 `{}`，斷言不變。
 
 與上一節 6 點一起改在同一個 commit。
+
+### lead 審查 `6e1a2053b`：剩一處，補一行就好（2026-12-30）
+
+第 2～6 點逐檔核對正確。第 1 點**沒有做完**：commit 訊息寫「`provider/layers.rs` 加 `#[cfg(test)] mod tests`」，但 diff 裡沒有這一行，所以 `provider/layers/tests.rs` 的 4 個 `keep_default` 測試不會編譯也不會執行（`check` 與 `test` 照樣會成功）。
+
+1. `provider/layers.rs` 檔尾加：
+   ```rust
+
+   #[cfg(test)]
+   mod tests;
+   ```
+2. 正在跑的 `oh-my-moda-config --lib` 先讓它跑完，記下結果；期間不要 commit。
+3. `quick_test.py check oh-my-moda-config` 成功、module_lint OK → commit → `git show HEAD` 確認有這一行。
+4. 依序跑 `quick_test.py test oh-my-moda-config --lib`、`quick_test.py test oh-my-moda-cli d330_`。前者的輸出要看得到 `settings::provider::layers::tests::keep_default_` 開頭的 4 項；輸出沒有列出測試名稱時，改用總數核對：要比上一次多 4 項。
+5. 貼 hash、兩個 run 編號與輸出後停下，不執行 `task_pr.py`。其他檔案不要再改。
+
+### lead 補充（同一個 commit 一起做）：漏掛的測試檔共三個，不是一個（2026-12-30）
+
+lead 前幾輪審查也沒有發現。下列三個檔案的檔尾都要加 `#[cfg(test)]` 與 `mod tests;` 兩行（各自前面空一行）：
+
+| 檔案（`oh-my-moda-config/src/settings/provider/`） | 沒有執行的測試 |
+|---|---|
+| `layers.rs` | `layers/tests.rs` 4 項 |
+| `definition.rs` | `definition/tests.rs` 7 項 |
+| `url_check.rs` | `url_check/tests.rs` 7 項（含「http 只准本機」、網址不得含帳號密碼） |
+
+- 加完後 `oh-my-moda-config --lib` 的總數要比 `6e1a2053b` 那次**多 18 項**（取代上一節的「多 4 項」）。
+- 這 14 項舊測試是第一次真正執行。若有失敗，**不要改斷言，也不要改產品程式**，貼出失敗訊息後停下，由 lead 判定。
+- commit 前執行下列指令，每個 `tests.rs` 都要對得到一行 `mod tests;`（共 5 行：`provider.rs`、`parse.rs` 與上表三個），輸出貼在回報裡：
+  `grep -n 'mod tests;' /home/ubuntu/Workspace/oh-my-moda-wt/D-330-swe-20262686/oh-my-moda/crates/oh-my-moda-config/src/settings/provider.rs /home/ubuntu/Workspace/oh-my-moda-wt/D-330-swe-20262686/oh-my-moda/crates/oh-my-moda-config/src/settings/provider/*.rs`
