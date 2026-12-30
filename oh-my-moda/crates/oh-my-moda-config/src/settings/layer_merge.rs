@@ -388,8 +388,10 @@ fn merge_candidates(
 ) -> (Option<FileLayer>, Option<String>, Vec<FileLayer>) {
     let mut merged = Map::new();
     let mut top: Option<(String, PathBuf)> = None;
-    let mut fail_src: Option<String> = None; let mut auto_mode = super::AutoModeSettings::default();
-    let mut origins = ModelOrigins::for_current_dir(); let mut bare_model = model_string::BareModel::default(); // D-146
+    let mut fail_src: Option<String> = None;
+    let mut auto_mode = super::AutoModeSettings::default();
+    let mut origins = ModelOrigins::for_current_dir();
+    let mut bare_model = model_string::BareModel::default(); // D-146
     let mut file_layers: Vec<FileLayer> = Vec::new(); // 低→高順序
     let guard = project_mode_guard::ProjectModeGuard::new(&candidates);
     let sandbox_locked = sandbox::lock_active(managed, &candidates); // FR-073-09：鎖定時專案層放寬無效
@@ -436,22 +438,16 @@ fn merge_candidates(
                 continue;
             }
         };
-        if guard.is_project_file(&layer, &path) { warnings.extend(strip_project(&mut obj, &path)); }
-        let parsed = Settings::from_obj(obj.clone(), &path);
-        for f in &parsed.failures {
-            warnings.push(format!(
-                "settings 區段無法解析（fail-closed: {}）：{}：{}",
-                if parsed.fail_closed { "是" } else { "否" },
-                path.display(),
-                f
-            ));
+        if guard.is_project_file(&layer, &path) {
+            warnings.extend(strip_project(&mut obj, &path));
         }
+        let parsed = Settings::from_obj(obj.clone(), &path);
+        push_parse_warnings(&path, &parsed, warnings);
         hook_layers.add(&layer, &path, &parsed.settings); // D-177
-        warnings.extend(parsed.notices.iter().cloned()); // 逐層解析的 providers 警告，每則一次
         if parsed.fail_closed {
             fail_src = parsed.settings.fail_closed_source.clone();
         }
-        let mut obj = obj; super::hook_on_failure::drop_invalid(&mut obj); crate::permission_mode::invalid_value::reset(&mut obj); // 失敗已由 from_obj 回報
+        super::hook_on_failure::drop_invalid(&mut obj); crate::permission_mode::invalid_value::reset(&mut obj); // 失敗已由 from_obj 回報
         strip_failed(&mut obj, &parsed.failures);
         keep_default(&mut obj); // providers 只剩 moda，自訂供應商不經過跨層深合併
         let is_project = guard.is_project_file(&layer, &path);
@@ -469,12 +465,31 @@ fn merge_candidates(
     }
     let layer = top.map(|(layer, path)| {
         let mut parsed = Settings::from_obj(merged, &path);
-        bare_model.restore(&mut parsed.settings.model); parsed.settings.model_origins = origins; parsed.settings.auto_mode = auto_mode;
-        super::provider::layers::apply_custom(&mut parsed.settings, &file_layers); // 各層自訂供應商依 id 整筆取代（高層覆蓋低層）
-        parsed.settings.sandbox.trusted = trusted; parsed.settings.sandbox_locked = sandbox_locked; // 專案層的 preset 已於合併前移除，與 merged 值一致；鎖定狀態見 FR-073-09
+        bare_model.restore(&mut parsed.settings.model);
+        parsed.settings.model_origins = origins;
+        parsed.settings.auto_mode = auto_mode;
+        apply_custom(&mut parsed.settings, &file_layers); // 各層自訂供應商依 id 整筆取代（高層覆蓋低層）
+        parsed.settings.sandbox.trusted = trusted;
+        parsed.settings.sandbox_locked = sandbox_locked; // 專案層的 preset 已於合併前移除，與 merged 值一致；鎖定狀態見 FR-073-09
         (layer, path, parsed.settings, parsed.fallback)
     });
     (layer, fail_src, file_layers)
+}
+
+/// 顯示單一設定檔的解析失敗與 providers 警告；每則一次。
+/// notices 前面加檔案路徑，方便看出是哪個檔案。
+fn push_parse_warnings(path: &Path, parsed: &ParsedSettings, warnings: &mut Vec<String>) {
+    for f in &parsed.failures {
+        warnings.push(format!(
+            "settings 區段無法解析（fail-closed: {}）：{}：{}",
+            if parsed.fail_closed { "是" } else { "否" },
+            path.display(),
+            f
+        ));
+    }
+    for n in &parsed.notices {
+        warnings.push(format!("{}：{}", path.display(), n));
+    }
 }
 
 #[cfg(test)]

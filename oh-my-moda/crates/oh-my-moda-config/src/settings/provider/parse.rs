@@ -155,13 +155,6 @@ fn parse_provider_entry(
         }
         url_check::check_base_url(&ps.base_url).map_err(|reason| format!("baseURL：{reason}"))?;
     }
-    // 第 1 期僅認得 chat-completions；未設時預設為 chat-completions（FR-323-01）。
-    if let Some(api) = &ps.api {
-        if api != definition::API_CHAT_COMPLETIONS {
-            return Err("api：未認得的協定值（第 1 期僅支援 chat-completions）".into());
-        }
-    }
-
     Ok(ps)
 }
 
@@ -190,7 +183,7 @@ fn value_env(key: &str, value: &Value) -> Result<Vec<String>, String> {
 fn value_api(key: &str, value: &Value) -> Result<String, String> {
     let api = value_string(key, value)?;
     if api != definition::API_CHAT_COMPLETIONS {
-        return Err(format!("{key}：未認得的協定值 `{api}`"));
+        return Err(format!("{key}：未認得的協定值（第 1 期僅支援 chat-completions）"));
     }
     Ok(api)
 }
@@ -237,7 +230,7 @@ fn parse_capabilities(
     let mut caps = definition::Capabilities::default();
     for (k, v) in map {
         match k.as_str() {
-            "input" => caps.input = parse_input(provider_id, key, v)?,
+            "input" => caps.input = parse_input(key, v)?,
             "reasoning" => caps.reasoning = Some(parse_reasoning(provider_id, key, v, notices)?),
             _ => notices.push(format!("providers.{provider_id}.{key}：不認得的鍵 {k}")),
         }
@@ -246,7 +239,6 @@ fn parse_capabilities(
 }
 
 fn parse_input(
-    provider_id: &str,
     key: &str,
     value: &Value,
 ) -> Result<Vec<definition::InputType>, String> {
@@ -258,12 +250,12 @@ fn parse_input(
                 Value::String(text) => match text.as_str() {
                     "text" => Ok(definition::InputType::Text),
                     "image" => Ok(definition::InputType::Image),
-                    _ => Err(format!("{provider_id}.capabilities.input[{i}]：未認得的輸入類型")),
+                    _ => Err(format!("{key}.input[{i}]：未認得的輸入類型")),
                 },
-                _ => Err(format!("capabilities.input[{i}] 必須是字串")),
+                _ => Err(format!("{key}.input[{i}] 必須是字串")),
             })
             .collect::<Result<Vec<definition::InputType>, String>>(),
-        _ => Err(format!("{provider_id}.capabilities.input 必須是陣列")),
+        _ => Err(format!("{key}.input 必須是陣列")),
     }
 }
 
@@ -274,28 +266,29 @@ fn parse_reasoning(
     notices: &mut Vec<String>,
 ) -> Result<definition::ReasoningCapability, String> {
     let Value::Object(map) = value else {
-        return Err(format!("{provider_id}.capabilities.reasoning 必須是 JSON 物件"));
+        return Err(format!("{key}.reasoning 必須是 JSON 物件"));
     };
     let mut reasoning = definition::ReasoningCapability::default();
     for (k, v) in map {
         match k.as_str() {
             "supported" => match v {
                 Value::Bool(b) => reasoning.supported = *b,
-                _ => return Err(format!("{provider_id}.capabilities.reasoning.supported 必須是布林值")),
+                _ => return Err(format!("{key}.reasoning.supported 必須是布林值")),
             },
             "effort" => match v {
                 Value::Array(arr) => {
                     reasoning.effort = arr
                         .iter()
-                        .map(|e| match e {
+                        .enumerate()
+                        .map(|(i, e)| match e {
                             Value::String(text) => Ok(text.clone()),
-                            _ => Err(format!("{provider_id}.capabilities.reasoning.effort 陣列項必須是字串")),
+                            _ => Err(format!("{key}.reasoning.effort[{i}] 必須是字串")),
                         })
                         .collect::<Result<Vec<String>, String>>()?;
                 }
-                _ => return Err(format!("{provider_id}.capabilities.reasoning.effort 必須是陣列")),
+                _ => return Err(format!("{key}.reasoning.effort 必須是陣列")),
             },
-            _ => notices.push(format!("providers.{provider_id}：不認得的鍵 capabilities.reasoning.{k}")),
+            _ => notices.push(format!("providers.{provider_id}：不認得的鍵 {key}.reasoning.{k}")),
         }
     }
     Ok(reasoning)
@@ -312,7 +305,7 @@ fn parse_headers(
     };
     let mut headers = std::collections::BTreeMap::new();
     for (name, val) in map {
-        let string_val = value_string(name, val)?;
+        let string_val = value_string(&format!("{key}.{name}"), val)?;
         if name.is_empty() || !name.chars().all(is_token_char) {
             return Err(format!("{key}：標頭名稱 `{name}` 無效"));
         }
@@ -351,12 +344,12 @@ fn parse_models(
         for (k, v) in map {
             match k.as_str() {
                 "name" => entry.name = value_string(k, v)?,
-                "limit" => entry.limit = Some(parse_limit(provider_id, model_key, k, v, notices)?),
+                "limit" => entry.limit = Some(parse_limit(provider_id, model_key, v, notices)?),
                 "compatibility" => {
-                    entry.compatibility = Some(parse_compatibility(provider_id, &format!("{key}.{model_key}"), v, notices)?)
+                    entry.compatibility = Some(parse_compatibility(provider_id, &format!("{key}.{model_key}.compatibility"), v, notices)?)
                 }
                 "capabilities" => {
-                    entry.capabilities = Some(parse_capabilities(provider_id, &format!("{key}.{model_key}"), v, notices)?)
+                    entry.capabilities = Some(parse_capabilities(provider_id, &format!("{key}.{model_key}.capabilities"), v, notices)?)
                 }
                 _ => notices.push(format!("providers.{provider_id}.models.{model_key}：不認得的鍵 {k}")),
             }
@@ -369,12 +362,11 @@ fn parse_models(
 fn parse_limit(
     provider_id: &str,
     model_key: &str,
-    key: &str,
     value: &Value,
     notices: &mut Vec<String>,
 ) -> Result<definition::ModelLimit, String> {
     let Value::Object(map) = value else {
-        return Err(format!("limit 必須是 JSON 物件"));
+        return Err(format!("models.{model_key}.limit 必須是 JSON 物件"));
     };
     let mut limit = definition::ModelLimit::default();
     for (k, v) in map {
@@ -383,23 +375,23 @@ fn parse_limit(
                 Value::Number(n) => {
                     let Some(n) = n.as_u64().and_then(|n| u32::try_from(n).ok()) else {
                         return Err(format!(
-                            "limit.context：必須是 0 以上 4294967295 以下的整數"
+                            "models.{model_key}.limit.context：必須是 0 以上 4294967295 以下的整數"
                         ));
                     };
                     limit.context = Some(n);
                 }
-                _ => return Err(format!("limit.context 必須是整數")),
+                _ => return Err(format!("models.{model_key}.limit.context 必須是整數")),
             },
             "output" => match v {
                 Value::Number(n) => {
                     let Some(n) = n.as_u64().and_then(|n| u32::try_from(n).ok()) else {
                         return Err(format!(
-                            "limit.output：必須是 0 以上 4294967295 以下的整數"
+                            "models.{model_key}.limit.output：必須是 0 以上 4294967295 以下的整數"
                         ));
                     };
                     limit.output = Some(n);
                 }
-                _ => return Err(format!("limit.output 必須是整數")),
+                _ => return Err(format!("models.{model_key}.limit.output 必須是整數")),
             },
             _ => notices.push(format!("providers.{provider_id}.models.{model_key}.limit：不認得的鍵 {k}")),
         }

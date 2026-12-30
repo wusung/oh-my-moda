@@ -256,3 +256,33 @@ fn t9_resolve_provider_moda_prefix() {
     assert_eq!(r.provider, "moda");
     assert_eq!(r.model, "x");
 }
+
+#[test]
+fn t10_no_providers_key_no_warning() {
+    // 沒有 providers 鍵的設定檔不應有任何含 providers 的警告。
+    let (l, w, _) = merge(&[
+        ("user", "u.json", json!({"model": "x"})),
+    ]);
+    assert!(l.2.providers.is_empty());
+    assert!(!w.iter().any(|x| x.contains("providers")));
+}
+
+#[test]
+fn t11_managed_acme_file_beta_and_moda_all_present() {
+    // managed 只定義 acme、file 層有 beta 與 moda.apiKey → 三個都在。
+    let (f, _, _) = merge(&[
+        ("project", "p.json", json!({"providers": {"beta": {"apiKey": "sk-beta", "baseURL": "https://beta.example.com/v1"}, "moda": {"apiKey": "mk"}} })),
+        ("user", "u.json", json!({})),
+    ]);
+    let managed = Settings::from_obj(
+        json!({"providers": {"acme": {"apiKey": "sk", "baseURL": "https://acme.example.com/v1"}}}).as_object().unwrap().clone(),
+        std::path::Path::new("managed.json"),
+    )
+    .settings;
+    let m = ("managed".to_string(), PathBuf::from("managed.json"), managed, Default::default());
+    let (s, _, _) = super::super::merge_and_validate(Some(m), Some(f));
+    assert!(s.providers.contains_key("acme"));
+    assert!(s.providers.contains_key("beta"));
+    assert!(s.providers.contains_key("moda"));
+    assert_eq!(s.providers["moda"].api_key, "mk");
+}

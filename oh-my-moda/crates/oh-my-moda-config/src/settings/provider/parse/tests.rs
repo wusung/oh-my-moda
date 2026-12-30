@@ -18,7 +18,16 @@ fn none_value_returns_empty() {
     let result = parse_providers_section(None);
     assert!(result.providers.is_empty());
     assert!(result.disabled.is_empty());
-    assert!(!result.notices.is_empty());
+    assert!(result.notices.is_empty());
+}
+
+#[test]
+fn some_non_object_returns_one_notice() {
+    let result = parse_providers_section(Some(&json!([])));
+    assert!(result.providers.is_empty());
+    assert!(result.disabled.is_empty());
+    assert_eq!(result.notices.len(), 1);
+    assert!(result.notices[0].contains("必須是 JSON 物件"));
 }
 
 #[test]
@@ -59,6 +68,19 @@ fn invalid_base_url_is_disabled() {
     })));
     assert!(result.providers.is_empty());
     assert!(result.disabled.contains_key("acme"));
+}
+
+#[test]
+fn invalid_api_is_disabled_without_value() {
+    let result = parse_providers_section(Some(&json!({
+        "acme": { "apiKey": "sk", "baseURL": "https://acme.example.com/v1", "api": "FAKE-API-330" }
+    })));
+    assert!(result.providers.is_empty());
+    assert!(result.disabled.contains_key("acme"));
+    // 原因不含設定值
+    for n in &result.notices {
+        assert!(!n.contains("FAKE-API-330"));
+    }
 }
 
 #[test]

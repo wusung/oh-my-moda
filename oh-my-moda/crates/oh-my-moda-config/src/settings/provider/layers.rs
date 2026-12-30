@@ -34,16 +34,11 @@ pub(crate) fn strip_project(obj: &mut Map<String, Value>, path: &Path) -> Vec<St
 /// 將 `providers` 縮成只剩 `moda` 的 `apiKey`（字串時）；否則移除整個 `providers`。
 /// 這樣 `provider_key` 的來源紀錄維持現行結果，且自訂供應商不經過跨層深合併。
 pub(crate) fn keep_default(obj: &mut Map<String, Value>) {
-    let Some(Value::Object(providers)) = obj.get_mut("providers") else {
+    let Some(providers) = obj.remove("providers") else {
         return;
     };
-    let keep = providers.get("moda").and_then(|m| m.get("apiKey").and_then(Value::as_str));
-    match keep {
-        Some(ak) => {
-            *providers = serde_json::from_value(serde_json::json!({"moda": {"apiKey": ak}}))
-                .expect("固定 JSON 物件");
-        }
-        None => providers.clear(),
+    if let Some(key) = providers.pointer("/moda/apiKey").and_then(Value::as_str) {
+        obj.insert("providers".into(), serde_json::json!({"moda": {"apiKey": key}}));
     }
 }
 
