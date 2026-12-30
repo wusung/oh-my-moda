@@ -43,3 +43,5 @@
 - 執行版本：config `settings::`、agent 的 `--lib skill`、`--lib bash`、`sa331_`、`d102`、`sa191_` 在 `0825f1ed7` 通過；最終 commit `24a60ae7e` 只改一個 cli 測試檔，cli 整套（2844 項）與 `sa331_` 兩次都通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1020 a6d231a554bc30e123f30873e4148f804d1afd34（pr_merge.py）

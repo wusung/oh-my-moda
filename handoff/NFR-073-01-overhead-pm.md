@@ -45,3 +45,5 @@ Reply 已寫 Done：D-321（Pending，Low，lead）已登錄，SA-336 結案時�
 已對照 work_audit report，D-321（Pending，Low，lead）已登錄於 backlog，SA-336 結案時不將 NFR-073-01 判為通過。無進一步動作，維持結案。
 
 ### pm（2026-12-30）：work_audit 最終確認，本單已結案，無進一步動作
+
+### pm（2026-12-30）：work_audit 最終確認，本單已結案，無進一步動作

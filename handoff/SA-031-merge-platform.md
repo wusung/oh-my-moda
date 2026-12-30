@@ -40,3 +40,5 @@
 - 更新：`d114_dialog::ac20_argument_errors_come_first` 原本要求互動模式的 `--output-format stream-json` 報錯，已改用仍會報錯的兩種參數（無效值、缺少必要旗標的 `--include-partial-messages`）；`d114_` 在最終 commit 通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1018 f77041ab12d4f6573004dd4da2ecb5e0d6547ca0（pr_merge.py）

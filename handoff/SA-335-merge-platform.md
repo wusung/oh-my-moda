@@ -43,3 +43,5 @@
 - 執行版本：agent 的 `--lib tool_render`、`history`、`skill` 在 `382470b0d` 通過；最終 commit `6ee78d52f` 只改上述模擬器，cli 整套（2854 項）與 `sa335_` 兩次都通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1021 e2679f43f43736db80d85ca45935c4f774c9c62c（pr_merge.py）
