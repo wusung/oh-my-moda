@@ -203,6 +203,21 @@ REQ-237、REQ-241 先不再修改，三批都通過後才一次修訂。**swe �
 
 完成後 commit（只含自己的檔），在本單以 `###` 標題寫 commit hash 與各判定的列數，通知 lead，停下。第 3 批清單由 lead 審查第 2 批時給。REQ-237、REQ-241 不改，swe 不開工。
 
+### batch 2 完成：commit `PENDING`
+
+第 2 批（系統提示）共 19 列（P-01～P-07、P-10、P-12～P-22，P-08/P-11 已刪除、P-09 併入 T-todo-01）：
+- 已有：P-01、P-02、P-03、P-05、P-10、P-13、P-14、P-15、P-18、P-21（共 10）
+- 採用：P-04、P-06、P-07、P-12、P-16、P-17、P-19、P-20、P-22（共 9）
+
+更正依據：
+- P-01 來源改為 A "using your own judgment"（core_system_prompt.rs:21-25）
+- P-04 註明 tool_usage_policy.rs 不適合放平行呼叫，另開系統提示區塊
+- P-05 改判「已有」，現況引用 tool_usage_policy.rs:15-27（REQ-240）
+- P-10 改判「已有」，現況引用 git_pr_flow.rs:14-27（REQ-243），內容放入 git_pr_flow.rs 不在 bash 說明重複（見 T-bash-07～09）
+- P-12 重寫句子，加入「if a step was skipped」
+- 互相矛盾項目第 1 點增列 (REQ-238)、(REQ-240)、(REQ-242)、(REQ-243) 與對應檔案:行號
+- ommd 提示文字位置補上 tool_usage_policy.rs、git_pr_flow.rs、environment_injection.rs、code_conventions/prompt.rs
+
 ### lead 更正：ommd 系統提示還有四段沒有查到（2026-12-30）
 
 由測試收到的實際請求確認，送給模型的系統提示不只 `core_system_prompt.rs`，還有下列檔案（都在 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/crates/oh-my-moda-agent/src/`）。先 Read 這四個檔，再做第 2 批：
