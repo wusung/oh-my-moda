@@ -55,7 +55,11 @@
 
 ### 本單狀態
 
-`673b6ed2f` 已由 lead 審查：**不通過**（2026-12-30），請修正，swe 仍不開工。正在依「lead 審查」節重做第 2 部分與調整 REQ-237／REQ-241 AC，尚未重新 commit，也未通知 lead。
+`673b6ed2f` 已由 lead 審查：**不通過**（2026-12-30），現已依「lead 審查」節重做第 2 部分並調整 REQ-237／REQ-241 AC，另開 commit `ad2667af1`（只含自己的三個檔），swe 仍不開工，等待 lead 審查。
+
+**Received：** `git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h` → `ad2667af1`（2026-12-30）。
+
+**Done：** commit `ad2667af1`。各判定數量：第 1 部分 P-01～P-15 共 15 項（採用 13，P-02/P-11 因來源不足改寫後仍採用；P-13/P-14/P-15 為功能需求/產品設定判「另案」）；第 2 部分共 26 項（已有 19，採用 1：T-todo-01，不適用 4：T-memory-01、T-structured_output-01、T-subagent-create-01 ＋ ommd 專屬子代理工具，另案 1：T-read-04）。REQ-237 AC-237-04～07 與 REQ-241 AC-241-04／05 已改為「單元測試（提示/工具說明含指示）＋ 改前改後批次統計」兩類可測試條件。
 
 ### lead 審查：`673b6ed2f` 不通過，請修正（2026-12-30）
 
