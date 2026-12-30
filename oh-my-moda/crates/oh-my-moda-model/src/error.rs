@@ -138,8 +138,9 @@ pub fn http_status_of(err: &anyhow::Error) -> Option<u16> {
     None
 }
 
-/// 供應商 HTTP 錯誤訊息：含供應商 id、主機、狀態碼、本文摘要、金鑰來源；
-/// 不含金鑰值與標頭值（NFR-323-01）。由 chat_completions 與 anthropic 兩條路徑共用。
+/// 供應商 HTTP 錯誤訊息：含供應商 id、主機、狀態碼、本文摘要；
+/// 只有 401 才附金鑰來源，沒有狀態碼時不附（避免被誤以為金鑰問題）。
+/// 不含金鑰值與標頭值（NFR-323-01）。由 chat_completions 的對話與模型清單共用。
 pub(crate) fn provider_http_error(
     host: &str,
     provider_id: &str,
@@ -147,18 +148,18 @@ pub(crate) fn provider_http_error(
     detail: &str,
     key_source: &Option<String>,
 ) -> String {
-    let key_source_msg = match key_source {
-        Some(src) => format!("(key source: {src})"),
-        None => "(no key configured)".to_string(),
-    };
     match status {
         Some(401) => {
+            let key_source_msg = match key_source {
+                Some(src) => format!("(key source: {src})"),
+                None => "(no key configured)".to_string(),
+            };
             format!("provider {provider_id} model endpoint {host} returned HTTP 401: {detail} {key_source_msg}")
         }
         Some(code) => {
             format!("provider {provider_id} model endpoint {host} returned HTTP {code}: {detail}")
         }
-        None => format!("provider {provider_id} model endpoint {host}: {detail} {key_source_msg}"),
+        None => format!("provider {provider_id} model endpoint {host}: {detail}"),
     }
 }
 

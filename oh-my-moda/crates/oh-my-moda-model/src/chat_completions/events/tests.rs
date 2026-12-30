@@ -195,10 +195,10 @@ fn b_message_source_two_tools_delta_source_one_tool() {
 
 #[test]
 fn b_first_delta_role_and_tool_then_continuation_one_tool() {
-    // 第一個 delta 帶 role + 工具，下一片段同一 index 的後續參數 → 一個工具
+    // role 與 tool_calls 同層放在 delta（不是放在工具裡），兩段參數接成 {"a": 1} → 一個工具
     let (events, generation) = run(&[
-        chunk(json!({"tool_calls": [{"index": 0, "id": "call_h", "role": "assistant", "function": {"name": "H", "arguments": "{\"a\":1}"}}]})),
-        last(json!({"tool_calls": [{"index": 0, "function": {"name": "H", "arguments": "\"c\""}}]}), "stop"),
+        chunk(json!({"role": "assistant", "tool_calls": [{"index": 0, "id": "call_h", "function": {"name": "H", "arguments": "{\"a\":"}}]})),
+        last(json!({"tool_calls": [{"index": 0, "function": {"name": "H", "arguments": "1}"}}]}), "stop"),
     ]);
     let tool_starts: Vec<_> = events.iter().filter(|e| e["type"] == "content_block_start" && e["content_block"]["type"] == "tool_use").collect();
     assert_eq!(tool_starts.len(), 1);
@@ -206,6 +206,7 @@ fn b_first_delta_role_and_tool_then_continuation_one_tool() {
     let generation = generation.expect("應成功");
     assert_eq!(generation.tool_calls.len(), 1);
     assert_eq!(generation.tool_calls[0].id, "call_h");
+    assert_eq!(generation.tool_calls[0].args, json!({"a": 1}));
 }
 
 #[test]

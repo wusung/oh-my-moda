@@ -69,11 +69,6 @@ impl ChatCompletionsModel {
         self
     }
 
-    /// 回傳「有下一個 fallback 模型」的複本（FR-168-24）。
-    pub fn with_fallback_next(mut self) -> Self {
-        self.retry.fallback_next = true;
-        self
-    }
 }
 
 #[async_trait]
@@ -126,13 +121,12 @@ impl Model for ChatCompletionsModel {
     ) -> Result<Generation, anyhow::Error> {
         // 金鑰只在開頭解析一次：無解析器或 Ok(None) → 不帶 Authorization；
         // Err → 直接回錯，不送請求。
-        let api_key = match &self.key_resolver {
-            None => None,
-            Some(resolver) => match resolver()? {
-                Some(k) => Some(k),
-                None => None,
-            },
-        };
+        let api_key = self
+            .key_resolver
+            .as_ref()
+            .map(|resolve| resolve())
+            .transpose()?
+            .flatten();
         let attempt = ChatAttempt {
             model: self,
             api_key: api_key.as_deref(),
@@ -265,35 +259,42 @@ impl ChatCompletionsModel {
             buf.extend_from_slice(&bytes);
             while let Some(pos) = buf.iter().position(|b| *b == b'\n') {
                 let line: Vec<u8> = buf.drain(..=pos).collect();
-                self.feed_sse_line(&line, chat, acc, sink)?;
+                if self.feed_sse_line(&line, chat, acc, sink)? {
+                    return Ok(());
+                }
             }
         }
-        if !buf.is_empty() {
-            self.feed_sse_line(&buf, chat, acc, sink)?;
+        if !buf.is_empty() && self.feed_sse_line(&buf, chat, acc, sink)? {
+            return Ok(());
         }
         Ok(())
     }
 
+    /// 收到 `[DONE]` 回傳 `true`，呼叫端應停止讀取；否則 `false`。
     fn feed_sse_line(
         &self,
         line: &[u8],
         chat: &mut ChatStream,
         acc: &mut SseAccumulator,
         sink: &mut (dyn FnMut(Value) + Send + '_),
-    ) -> Result<(), anyhow::Error> {
+    ) -> Result<bool, anyhow::Error> {
         let text = String::from_utf8_lossy(line);
         let Some(data) = text.strip_prefix("data:") else {
-            return Ok(());
+            return Ok(false);
         };
         let data = data.trim();
-        if data.is_empty() || data == "[DONE]" {
-            return Ok(());
+        if data.is_empty() {
+            return Ok(false);
+        }
+        if data == "[DONE]" {
+            return Ok(true);
         }
         let Ok(event) = serde_json::from_str::<Value>(data) else {
-            return Ok(());
+            return Ok(false);
         };
         let events = chat.feed(&event);
-        self.emit(events, acc, sink)
+        self.emit(events, acc, sink)?;
+        Ok(false)
     }
 
     /// JSON 本體：讀完後整份交給 `chat.feed` 再 `emit`。`{"error": …}` 會由
@@ -347,16 +348,22 @@ impl ChatCompletionsModel {
         acc.finish(max_tokens)
     }
 
-    /// 用 `error.context(…)` 加上供應商 id，訊息本身含原錯誤文字；401 另列
-    /// `key_source`。保留原錯誤型別於鏈中（不可用 `anyhow!("{error}")`，否則重試失效）。
+    /// 用 `error.context(…)` 加上供應商 id；HTTP 錯誤只附本文摘要（避免
+    /// `error.to_string()` 與摘要重複），保留原錯誤型別於鏈中（不可用
+    /// `anyhow!("{error}")`，否則重試失效）。
     fn with_provider(&self, error: anyhow::Error) -> anyhow::Error {
         let host = endpoint_host(&self.config.base_url);
         let status = crate::error::http_status_of(&error);
+        let detail = if let Some(e) = error.downcast_ref::<crate::error::HttpStatusError>() {
+            e.snippet.clone()
+        } else {
+            error.to_string()
+        };
         let message = provider_http_error(
             &host,
             &self.config.provider_id,
             status,
-            &error.to_string(),
+            &detail,
             &self.config.key_source,
         );
         Result::<Generation, anyhow::Error>::Err(error)
@@ -364,6 +371,3 @@ impl ChatCompletionsModel {
             .unwrap_err()
     }
 }
-
-#[cfg(test)]
-mod tests {}
