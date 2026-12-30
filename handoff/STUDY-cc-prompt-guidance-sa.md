@@ -117,3 +117,47 @@
 第 1 批的開頭先寫一段：你 session 內實際有哪些工具（名稱清單），不要抄官方清單。
 
 REQ-237、REQ-241 先不再修改，三批都通過後才一次修訂。**swe 在三批都通過前不開工。**
+
+### lead 審查：`df501acb3` 第 1 批不通過，來源拿錯（2026-12-30）
+
+**缺陷：33 列的「來源 A」都是 ommd 自己的說明，不是 Claude Code 的。** 證據：
+- 文件寫工具清單「來自 `crates/oh-my-moda-agent/src/tool/mod.rs`」，那是 ommd 的原始碼。
+- 關鍵字 `Prefer over bash cat`、`PARTIAL view notice`、`256 KB`、`Prefer over bash redirection/tee` 都出自 `read.rs`、`write.rs`；Claude Code 的說明沒有這些句子。
+- Claude Code 的 Read、Edit、Write 參數叫 `file_path`，文件寫 `path`。
+
+拿 ommd 與 ommd 比，必然全部「已有」。`description()`、`input_schema` 是 ommd 的 Rust 函式名稱；**你的 session 工具定義在你收到的工具清單裡，不在 repo 的任何檔案中**。
+
+**第 1 批改用下表。** 這是 lead 從自己 session 的工具定義逐句整理的。請刪除 T-bash、T-read、T-edit、T-write 全部舊列，照下表一列寫一列。每列做三件事：
+1. 在你自己 session 的工具定義中找關鍵字；找不到就在該列註明「sa session 未見，lead session 有」，不要刪列。
+2. Read ommd 的檔案與實際行為，填「ommd 現況」。標「先查」的，要寫出查到的檔案:行號。
+3. 寫出 ommd 的英文句子（自己的寫法），並判定。
+
+| 列 | 指引 | 關鍵字 | lead 初判 |
+|---|---|---|---|
+| T-bash-01 | 用絕對路徑，不靠 `cd` | `Prefer absolute paths` | 採用。ommd 每個命令都是新 shell，更需要 |
+| T-bash-02 | 命令輸出是給模型看的，使用者不一定看得到；需要的結果要寫在回覆 | `not reliably to the user` | 採用 |
+| T-bash-03 | 說明前景逾時的預設與上限 | `for a foreground command` | 先查 ommd 前景逾時的實際值；採用，寫實際值 |
+| T-bash-04 | 背景命令結束時會通知，不要反覆讀輸出檔 | `do not poll its output file` | 先查 ommd 是否會通知。會 → 採用，並改掉現有「can read the output file to check progress」 |
+| T-bash-05 | 不用長時間的前景 `sleep` 等待 | `not a long foreground` | 採用 |
+| T-bash-06 | 不用 git 的互動式旗標（`-i`） | `Interactive flags` | 採用 |
+| T-bash-07 | GitHub 操作用 `gh` | `for GitHub operations` | 採用 |
+| T-bash-08 | 使用者要求時才 commit 或 push；在預設分支時先開分支 | `only when the user asks` | 採用 |
+| T-bash-09 | 不 commit 可能含機密的檔案；使用者指定時先警告 | `likely contain secrets` | 採用 |
+| T-bash-10 | `description` 參數：用白話說明命令 | `in active voice` | 不適用（ommd 沒有此參數），列為另案 |
+| T-read-01 | 路徑用絕對路徑 | `must be an absolute path` | 先查相對路徑是否可用；可用則寫「prefer」 |
+| T-read-02 | 已知需要哪一段時只讀那一段 | `only read that part` | 採用，但要同時寫「一次讀足，不要分成許多小段」（D-336 (3)；近 7 天 `limit` 中位數只有 25） |
+| T-read-03 | 剛編輯過的檔案不必重讀確認 | `Do NOT re-read a file` | 採用；先查 Edit 失敗時確實會回錯誤 |
+| T-read-04 | 圖片、PDF、notebook 的讀法 | `presents them visually` | 先查 ommd 支援哪些；不支援 → 不適用 |
+| T-read-05 | 讀目錄、不存在或空的檔案時得到錯誤或提示 | `an error or system reminder` | 先查 |
+| T-edit-01 | 編輯前必須先讀過該檔 | `must Read the file` | 先查 ommd 是否強制（`read_fence.rs`、`edit/`） |
+| T-edit-02 | `old_string` 要完全相符，含縮排 | `including indentation` | 採用；ommd 只寫 verbatim，沒有提縮排 |
+| T-edit-03 | 不唯一時會失敗；用 `replace_all` 取代每一處 | `replaces every occurrence` | 已有 |
+| T-edit-04 | 去掉讀檔結果的行號前綴 | `Strip the Read line prefix` | 已有 |
+| T-write-01 | 用於新檔或整份取代；部分修改用 Edit | `For partial changes` | 採用 |
+| T-write-02 | 覆寫沒讀過的既有檔案會失敗 | `Overwriting an existing file` | 先查 ommd 是否強制 |
+
+「lead 初判」與你查到的不同時，以查到的為準並寫出依據。**這一批的判定不應該全部相同。**
+
+完成後 commit（只含自己的檔），以 `###` 標題寫結果與 commit hash，通知 lead，停下等審查。第 2 批由 lead 審查時一併給同樣的清單，先不要做。REQ-237、REQ-241 不改，swe 不開工。
+
+另外，P-04 等第 1 部分的列這次不再改；P-01～P-03 的「來源」也寫成 ommd 的句子（`You are ommd`），第 2 批一起更正。
