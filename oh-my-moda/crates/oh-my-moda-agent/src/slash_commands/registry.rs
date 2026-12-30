@@ -55,7 +55,7 @@ pub const COMMANDS: &[SlashCommand] = &[
     cmd("/new", Unchanged),
     cmd("/output-style", Unchanged),
     cmd("/permission-mode", Unavailable),
-    cmd("/permissions", Unchanged),
+    cmd("/permissions", Unavailable),
     cmd("/plan", Unavailable),
     cmd("/quit", Unavailable),
     cmd("/recap", Unchanged),
@@ -70,7 +70,7 @@ pub const COMMANDS: &[SlashCommand] = &[
     cmd("/tasks", Unavailable),
     cmd("/teleport", Unavailable),
     cmd("/usage", Unchanged),
-    cmd("/usage-credits", Unchanged),
+    cmd("/usage-credits", Unavailable),
 ];
 
 /// 依名稱（含 `/`，大小寫須相符）查表。

@@ -1,6 +1,8 @@
 //! SA-015（REQ-015）：`ommd --add-dir` 端到端。127.0.0.1 stub Messages API＋假 token；
 //! HOME、cwd 與額外目錄皆為 tempdir。
 
+use crate::d214_support::Term;
+use crate::d217_support::{stub::Stub, Sandbox};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -167,12 +169,17 @@ fn bare_loads_instructions_from_added_directory() {
     assert!(!system.contains("MARK-CLAUDE-MD"), "{system}");
 }
 
-/// AC-015-05：`/permissions` 列出額外工作目錄，不送模型。
+/// AC-015-05：互動模式 `/permissions` 列出額外工作目錄，不送模型（`-p` 下 `/permissions` 已改為 `Unavailable`，REQ-296 第 2 批）。
 #[test]
 fn permissions_lists_added_directories() {
     let env = Env::new();
     let dir = env.path("extra1").canonicalize().unwrap();
-    let run = env.run(&["--add-dir", s(&dir), "--print", "/permissions"], vec![]);
-    assert!(run.stdout().contains(&format!("額外工作目錄（--add-dir）：{}", dir.display())), "{}", run.stdout());
-    assert!(run.requests.is_empty());
+    let sb = Sandbox::new();
+    let (stub, port) = Stub::start(vec![]);
+    let mut term = Term::start(&sb, port, (120, 60), &["--add-dir", s(&dir)]);
+    term.send("/permissions\r");
+    term.wait("額外工作目錄", |s| {
+        s.lines().iter().any(|l| l.contains(&format!("額外工作目錄（--add-dir）：{}", dir.display())))
+    });
+    assert_eq!(stub.received(), 0, "/permissions must not call the model");
 }

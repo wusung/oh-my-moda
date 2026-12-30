@@ -181,9 +181,6 @@ impl Stream<'_> {
         if let Some(window) = usage::parse_slash(command) {
             return Some(Ok(usage::report(self.session, self.model, Some(window)).await));
         }
-        if command.trim_end() == "/usage-credits" {
-            return Some(Ok(usage::usage_credits_output(true)));
-        }
         if let Some(answer) = print_local::answer(command, agent) {
             return Some(answer);
         }

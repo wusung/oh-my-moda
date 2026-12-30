@@ -218,7 +218,7 @@ fn interactive_usage_shows_plan_breakdown_and_aliases() {
     for alias in ["/cost\n", "/stats\n"] {
         assert_eq!(body(&pty.send(alias, HINT)), body(&usage), "{alias}");
     }
-    assert!(pty.send("/usage-credits\n", "Usage credits").contains("管理超額用量額度"));
+    assert!(pty.send("/usage-credits\n", "/usage-credits isn't available").contains("/usage-credits isn't available"));
     assert_eq!(env.stub.posts.load(Ordering::SeqCst), posts, "用量指令不得送模型請求");
 }
 
@@ -291,7 +291,7 @@ fn print_mode_handles_aliases_without_model_requests() {
         let out = env.ommd().args(["-p", prompt]).stdin(Stdio::null()).output().unwrap();
         let text = String::from_utf8_lossy(&out.stdout);
         let want = match prompt {
-            "/usage-credits" => "Usage credits",
+            "/usage-credits" => "/usage-credits isn't available in this environment.",
             "/usage w" => "近 7 天",
             _ => "近 24 小時",
         };
