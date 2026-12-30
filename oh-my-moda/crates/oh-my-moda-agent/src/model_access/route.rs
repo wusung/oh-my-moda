@@ -94,7 +94,7 @@ pub fn destination_notice(settings: &Settings, from: &str, to: &str) -> Option<S
         return None;
     }
     let (id, url) = match route(settings, to).ok()? {
-        Route::Moda(_) => ("moda".to_string(), settings.model.endpoint.clone()),
+        Route::Moda(_) => ("moda".to_string(), settings.endpoint().url),
         Route::Custom(target) => {
             let url = settings.providers.get(&target.provider)?.base_url.clone();
             (target.provider, url)

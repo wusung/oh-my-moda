@@ -202,10 +202,14 @@ fn destination_notice_only_when_the_provider_changes() {
         format!("notice: the conversation is now sent to provider 'acme' ({acme_host})")
     );
 
-    // acme/m1 → m2：換回 moda。
+    // acme/m1 → m2：換回 moda；不含空 ()，且含 endpoint_host(&s.endpoint().url)。
     let notice = super::destination_notice(&s, "acme/m1", "m2").unwrap();
+    assert!(!notice.contains("()"), "{notice}");
     assert!(
-        notice.starts_with("notice: the conversation is now sent to provider 'moda' ("),
+        notice.contains(&format!(
+            "notice: the conversation is now sent to provider 'moda' ({})",
+            endpoint_host(&s.endpoint().url)
+        )),
         "{notice}"
     );
 
