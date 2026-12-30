@@ -25,3 +25,5 @@ SA-346 第 2 批：支援 `UserPromptSubmit` hook（REQ-309）。使用者的訊
 `docs/usage.md` 已更新。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1052 8c9c0deb4baf0cf722c8309bd61bfc76f8db6fe6（pr_merge.py）
