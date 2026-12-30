@@ -834,6 +834,7 @@ stdin 關閉後，結束碼依最後一個回合：成功為 0，失敗為 1；�
 - 用 `--continue`／`--resume` 接回時，`total_cost_usd` 與 `modelUsage` 包含這段會話先前的花費，互動模式的回合也計入；`--fork-session` 的新會話沿用原會話的花費。`usage` 與 `--max-budget-usd` 只看本次執行。
   - 先前的花費以現在的單價計算。舊版 ommd 沒有留下這項紀錄，那時的花費不計入。
   - 為此，會話紀錄檔（`<會話 ID>.messages.jsonl`）每次請求多一行 `"type":"request_usage"`，只含模型名稱與用量。自行解析這個檔案的程式請略過不認得的 `type`。
+  - 會話紀錄檔的每一行都有 `timestamp`（UTC、毫秒、`Z` 結尾，例如 `2026-12-30T09:35:10.123Z`，與 Claude Code 相同）；目標（`/goal`）事件例外，它的 `timestamp` 是 Unix 秒數。較舊的紀錄可能沒有這個欄位。（v0.12.0 起，尚未出版）
 
 ### Agentic loop 回合上限（D-019／SA-196／REQ-196）
 
@@ -1322,6 +1323,14 @@ ommd 依下表決定伺服器的類型，`type` 不分大小寫：
   - 尚未支援 `type: "sse"`（舊式 SSE），會話啟動時回報 `SSE MCP transport not yet supported`。
   - 尚未支援推送串流（GET）、連線重試與斷線接續；這些會在後續版本加入。閒置逾時與伺服器 `timeout` 已於 v0.12.0 加入（見下表）。
 
+**支援 MCP 2026-07-28 的 stdio 伺服器（v0.12.0 起，尚未出版；D-307）：** ommd 自動判斷伺服器使用新版或舊版協定，不需要設定。
+
+- 舊版伺服器照常使用。收到不認得的請求時不回應的舊版伺服器，第一次連線會多等一段時間，上限為 5 秒與 `MCP_TIMEOUT` 一半中較短者；同一次執行中再連線不再等待。
+- 新版伺服器宣告會通知工具清單變動時，ommd 會自動訂閱，變動後模型就能使用新的清單。
+- 伺服器只支援 ommd 不支援的版本時，連線失敗，錯誤訊息列出雙方支援的版本。
+- 新版伺服器要求補充輸入時，該次呼叫失敗，訊息為 `MCP server '<名稱>' requires additional input to complete '<方法>', which ommd does not support yet`。
+- 尚未支援：遠端（HTTP）伺服器的新版協定，仍以舊版協定連線；新版伺服器的資源變動通知。
+
 逾時可用環境變數調整（毫秒）：
 
 | 環境變數 | 預設 | 意義 |
@@ -1718,6 +1727,25 @@ v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，ommd 預設不提供自動更新
 - 不是完整版號的值（例如 `"abc"`、`"0.12"`）會忽略。寫在使用者、專案設定或 `--settings` 沒有作用，也不警告。
 
 （對應 SA-403 / REQ-340 FR-340-03～05）
+
+### 組織指示與公告（SA-403，v0.12.0 起，尚未出版）
+
+管理者可在 managed 設定檔（`/etc/oh-my-moda/managed-settings.json`）寫入給模型的組織指示，以及啟動時顯示給使用者的公告：
+
+```json
+{
+  "claudeMd": "# 組織指示\n所有會話請使用繁體中文。",
+  "companyAnnouncements": ["新進人員請先閱讀內部開發規範", "系統維護公告：週六 02:00～04:00"]
+}
+```
+
+- `claudeMd`：只從 managed 來源讀取，作為 managed 記憶項目，排在使用者與專案 CLAUDE.md 之前。其他設定層的 `claudeMd` 不生效，也不警告。文字中的 `@路徑` 不展開，原文送出。
+- `companyAnnouncements`：字串陣列，合併所有設定檔的項目（managed 在前，其餘依設定檔的優先順序），去掉重複、空白與非字串項目。每次啟動互動模式顯示一則，前面加上 `Announcement: `：第一次固定顯示第一則，之後每次隨機挑選，可能重複。是否為第一次以 `~/.config/ommd/announcements-shown` 是否存在判斷，刪除該檔就會重新從第一則開始。
+- `--safe-mode`：不載入 `claudeMd`；`companyAnnouncements` 只讀 managed。
+- `--bare`：不載入 `claudeMd`；公告照常顯示。
+- `-p`（text/json/stream-json）不顯示公告，stdout 與 stderr 都不會出現公告文字，也不建立標記檔。
+
+（對應 SA-403 / REQ-340 FR-340-01、02、AC-340-01、02）
 
 ### ommd sandbox 子命令（SA-093 / REQ-073）
 

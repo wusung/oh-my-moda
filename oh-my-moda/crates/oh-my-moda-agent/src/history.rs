@@ -33,6 +33,7 @@ pub mod live_turn;
 mod compaction;
 mod repair;
 pub mod request_usage;
+mod timestamp;
 
 pub use compaction::{ActiveHistory, CompactionState, boundary_line, copy_conversation_lines, read_active_history};
 pub mod replay;
@@ -416,7 +417,7 @@ impl HistoryRecorder {
             guard.push(entry.clone());
         }
         if let Ok(line) = serde_json::to_string(&entry) {
-            self.append_line(&line);
+            self.append_line(&timestamp::stamp(&line));
         }
         self.live().recorded(&entry);
     }
@@ -456,7 +457,7 @@ impl HistoryRecorder {
             value["stop_reason"] = u.stop_reason.map(|r| r.as_str()).into();
             value["usage"] = u.to_api_json();
         }
-        self.append_line(&value.to_string());
+        self.append_line(&timestamp::stamp(&value.to_string()));
     }
 }
 
