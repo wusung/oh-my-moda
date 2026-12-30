@@ -192,3 +192,14 @@ fn push_parse_warnings(path: &Path, parsed: &ParsedSettings, warnings: &mut Vec<
 - 加一項：`api` 為 `FAKE-API-330` 時停用，原因不含這個值。
 
 **步驟：** 正在跑的 `oh-my-moda-config --lib` 跑完，先把有沒有失敗記下來 → 修改 → `quick_test.py check oh-my-moda-config`、`quick_test.py check oh-my-moda-cli` 都成功且沒有新警告 → module_lint OK → commit → 依序 `quick_test.py test oh-my-moda-config --lib`、`quick_test.py test oh-my-moda-cli d330_`。貼 hash、run 編號與輸出，並逐點寫出一～四各改在哪一行；**沒做的寫「沒做」，不要寫「已完成」**。然後停下，不執行 `task_pr.py`。
+
+### lead 判定 run 52676288926 的 5 項失敗：都是測試寫法，產品程式不用為此修改（2026-12-30）
+
+`882e528b4` 的 `oh-my-moda-config --lib`：1184 過、5 失敗。與上一節的修改一起改在同一個 commit：
+
+1. `provider/parse/tests.rs` 的 `unrecognized_key_warns_but_provider_still_usable`、`api_only_chat_completions_accepted`、`models_with_hash_are_skipped`：`acme` 沒有寫 `baseURL`，而它是必填，所以被停用。三處都加上 `"baseURL": "https://acme.example.com/v1"`，斷言不變。
+2. 同檔 `none_value_returns_empty`：最後一行改為 `assert!(result.notices.is_empty());`（A2 改了行為，這就是要補的 `None` 測試）；另加 `Some([])` 恰好一則 notice。
+3. 同檔 `api_non_chat_completions_disabled`、`invalid_provider_id_is_disabled`：前者也沒有 `baseURL`，現在即使 `api` 檢查壞掉也會通過；加上 `baseURL`，並斷言 `disabled["acme"]` 含 `api`。
+4. `layer_merge/provider_tests.rs` 的 `t8`：managed 的來源紀錄由 `read_managed` 建立，`Settings::from_obj` 不會有。兩處 managed 都改成寫入暫存檔後用 `read_managed(&path, false, &mut Vec::new())` 讀取，做法照 `layer_merge/model_origins/tests.rs` 的 `managed_overlay_updates_only_the_keys_it_sets`。斷言不變。
+
+測試已經跑完，現在就可以開始修改。
