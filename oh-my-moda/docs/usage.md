@@ -329,3 +329,43 @@ v0.11.0 起，ommd 專有的 `fs` 工具已移除，主會話與子代理都不�
 **這不是安全邊界。** 需要隔離時，請使用 Bash 沙箱（見上方「Bash 沙箱」一節）。
 
 **注意：** 在不信任的目錄不要用 `-p`。repo 的 `.git/config` 可以設定 `core.fsmonitor`、`diff.<名稱>.textconv`、`filter.<名稱>.clean` 等外部程式，`git status`、`diff`、`log -p`、`show`、`grep`、`blame` 都可能執行它，而且不會詢問。
+
+## 多供應商設定（v0.12.0 起，尚未出版）
+
+ommd 可定義多個模型供應商，並以 `provider/model`（例如 `acme/m1`）選用。對話內容、讀取的檔案、命令輸出、`CLAUDE.md` 等指示檔都會送到所選的供應商，並適用該供應商的條款與資料保留政策。用 `/model` 切換供應商後，先前的對話也會送到新的供應商。
+
+### 目前狀態
+
+第 1a 批僅完成供應商定義與名稱解析。選用自訂供應商（非 moda）時，ommd 會回「尚未支援」，不會將請求送到該供應商，也不會送到 moda。只有定義了供應商但未實際接線時才會這樣；沒有定義供應商時，模型名稱照舊整個送往 moda，行與未設定供應商前完全相同。
+
+### 設定範例
+
+```json
+{
+  "providers": {
+    "openai": {
+      "apiKey": "${OPENAI_API_KEY}",
+      "baseURL": "https://api.openai.com/v1",
+      "env": ["OPENAI_API_KEY"]
+    },
+    "openrouter": {
+      "apiKey": "${OPENROUTER_API_KEY}",
+      "baseURL": "https://openrouter.ai/api/v1",
+      "env": ["OPENROUTER_API_KEY"]
+    },
+    "ollama": {
+      "apiKey": "",
+      "baseURL": "http://localhost:11434/v1",
+      "env": []
+    }
+  }
+}
+```
+
+- `apiKey` 金鑰順序：該供應商的 `apiKey` → 憑證庫中同 id 的憑證 → `env` 列出的第一個非空變數。沒有任何來源時不帶 `Authorization` 標頭照常送出（本機位址例外，照常送出）。
+- `http` 只限本機與 SSH 通道：遠端網址未設定時結束碼 1；本機位址 `env` 未設定時正常回覆。
+- 可寫的設定層：供應商定義只能寫在使用者層設定檔（`~/.ommd/settings.*` 優先、`~/.claude/settings.*` 後援）。專案層與 local 層（`.claude/settings.json`、`.claude/settings.local.json`）的 `env` 不得設定供應商 `env` 清單列出的變數，也不能用來換供應商；專案層決定模型的變數會換供應商時會被忽略並警告。
+- 供應商金鑰變數不會交給子程序：Bash、hooks、`statusLine`、stdio MCP、MCP 健康檢查與外掛安裝命令都收不到 `env` 列出的變數與 `OMMD_API_KEY`。MCP 伺服器設定的 `env` 明確給值時照給。
+- HTTP hook 標頭與 MCP 變數展開也把供應商金鑰變數當金鑰處理，不洩漏給子程序。
+- 尚未實測的供應商須在設定或說明中標明「未實測」。
+

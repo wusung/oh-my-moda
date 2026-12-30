@@ -30,6 +30,19 @@ impl AgenticLoop {
         tool_results: &mut Vec<String>,
         render_tool_events: bool,
     ) -> Result<(String, bool), anyhow::Error> {
+        // FR-323-20：oh-my-moda-model 把無效 JSON 的參數放進 `{"_raw_arguments": <raw>}`。
+        // 參數物件只有這個鍵時表示參數無效：不執行工具、不觸發 PreToolUse 與權限詢問，
+        // 直接回該工具的錯誤給模型。
+        if is_invalid_json_arguments(&tool_call.args) {
+            return Ok(self.refuse(
+                tool_call,
+                "invalid JSON arguments",
+                format!("invalid JSON arguments for tool {}", tool_call.name),
+                guard,
+                tool_results,
+                render_tool_events,
+            ));
+        }
         // D-005: no-progress detection — abort before executing a
         // tool call identical (name + args) to the previous N-1 calls.
         if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
@@ -217,4 +230,10 @@ impl AgenticLoop {
         tool_results.push(denied_msg.clone());
         Ok(Some(denied_msg))
     }
+}
+
+/// FR-323-20：參數物件只有 `_raw_arguments` 一個鍵，表示 oh-my-moda-model 把
+/// 無效 JSON 的原始文字放進來，此時工具不應執行。
+fn is_invalid_json_arguments(args: &Value) -> bool {
+    matches!(args, Value::Object(m) if m.len() == 1 && m.contains_key("_raw_arguments"))
 }
