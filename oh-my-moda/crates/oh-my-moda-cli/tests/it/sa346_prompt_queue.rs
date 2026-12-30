@@ -3,7 +3,7 @@
 #![cfg(target_os = "linux")]
 
 use crate::d198_support::{bash, Stub};
-use crate::d214_support::Term;
+use crate::d214_support::{idle, Term};
 use crate::d217_support::{Sandbox, ESC, STEP};
 use crate::sa346_prompt_interactive::{wait_input, wait_text};
 use crate::sa346_prompt_support::{block, context, hook_texts, inputs, user_texts};
@@ -90,8 +90,9 @@ impl Case {
     }
 }
 
+/// 請求中有使用者訊息 `text`。回合中途送達的訊息前面有一行說明，所以逐行比對。
 fn has(body: &Value, text: &str) -> bool {
-    user_texts(body).iter().any(|t| t == text)
+    user_texts(body).iter().any(|t| t.lines().any(|line| line == text))
 }
 
 /// 第 23 列：排入後立即檢查，不等回合結束；送出時不再執行一次。
@@ -137,7 +138,7 @@ fn the_prompt_returns_when_every_queued_message_is_blocked() {
     case.stub.release(ALL);
     wait_text(&case.term, "BLOCK-ME 1");
     case.term.wait("兩則的理由", |s| s.all().iter().filter(|l| l.contains(REFUSED)).count() == 2);
-    wait_input(&case.term, "");
+    case.term.wait("回到提示框", idle);
     case.term.send("after\r");
     let body = case.body(2);
     assert!(has(&body, "after") && !body.to_string().contains("BLOCK-ME"), "{body}");
