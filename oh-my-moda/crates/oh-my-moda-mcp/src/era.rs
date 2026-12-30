@@ -7,25 +7,24 @@
 //!
 //! 第 1 批僅處理 stdio；HTTP 不動。新版 server 在第 1 批遇到時先沿用
 //! `initialize`，不得報錯（新版握手由 `modern.rs` 第 2 批實作）。
+//!
+//! 快取為行程層級靜態表，鍵為伺服器名稱 + **未展開**的設定內容
+//! (`server.entry()`)，不放入展開後的金鑰（AC-7）。
 
 use crate::client::{CLIENT_NAME, PROTOCOL_VERSION};
 use crate::connection::StdioConnection;
 use crate::events::McpEventSink;
 use crate::timeouts::McpTimeouts;
 use anyhow::{bail, Result};
-use oh_my_moda_config::mcp::McpServer;
+use oh_my_moda_config::mcp::{McpServer, McpServerEntry};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 /// MCP 2026-07-28 協定版本（ommd 支援的最新版本）。
 pub const NEW_PROTOCOL_VERSION: &str = "2026-07-28";
-/// 舊版 MCP 協定版本（ommd 現行預設）。
-const LEGACY_PROTOCOL_VERSION: &str = "2025-06-18";
-
-/// ommd 可握手的協定版本集合（第 1 批以 2025-06-18 握手；2026-07-28 由
-/// `modern.rs` 第 2 批實作，此處先列為已知版本，免誤判為不支援）。
+/// ommd 可握手的協定版本（錯誤訊息中列出）。
 const SUPPORTED_VERSIONS: &[&str] = &["2026-07-28", "2025-06-18"];
 
 /// `server/discover` 的錯誤碼（JSON-RPC 2.0）。
@@ -33,7 +32,7 @@ const ERR_METHOD_NOT_FOUND: i64 = -32601;
 const ERR_INVALID_PARAMS: i64 = -32602;
 const ERR_UNSUPPORTED_VERSION: i64 = -32022;
 
-/// `server/discover` 探測的上限：5 秒與 `startup` 一半取小者（AC-4）。
+/// `server/discover` 探測的上限：5 秒與剩餘時間一半取小者（AC-4）。
 const PROBE_CAP_MS: u64 = 5_000;
 
 /// 伺服器時代。
@@ -45,27 +44,134 @@ pub enum ServerEra {
     Modern,
 }
 
-/// 時代快取（記憶體，不寫檔）。key = server 名稱（一個 pool 內同名只有一組設定）。
-pub struct EraCache {
-    entries: Mutex<HashMap<String, ServerEra>>,
+/// `server/discover` 判斷結果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Decision {
+    /// 視為舊版，走 `initialize`。
+    Legacy,
+    /// 視為新版（本批先沿用 `initialize`，不報錯）。
+    Modern,
+    /// 伺服器不支援 ommd 任何版本，報錯，不送 `initialize`。
+    Incompatible(Vec<String>),
 }
 
-impl EraCache {
-    pub fn new() -> Self {
-        Self { entries: Mutex::new(HashMap::new()) }
+/// 行程層級時代快取（記憶體，不寫檔）。
+pub struct EraTable {
+    entries: Mutex<HashMap<(String, String), ServerEra>>,
+}
+
+impl EraTable {
+    pub fn instance() -> &'static Self {
+        static INSTANCE: OnceLock<EraTable> = OnceLock::new();
+        INSTANCE.get_or_init(|| Self { entries: Mutex::new(HashMap::new()) })
     }
 
-    pub fn get(&self, name: &str) -> Option<ServerEra> {
-        self.entries.lock().unwrap().get(name).copied()
+    /// 快取鍵：伺服器名稱 + 未展開的設定內容（不放展開後的金鑰）。
+    pub fn key(name: &str, server: &McpServer) -> (String, String) {
+        (name.to_string(), entry_key(server.entry()))
     }
 
-    pub fn set(&self, name: &str, era: ServerEra) {
-        self.entries.lock().unwrap().insert(name.to_string(), era);
+    pub fn get(&self, key: &(String, String)) -> Option<ServerEra> {
+        self.entries.lock().unwrap().get(key).copied()
     }
 
-    pub fn clear(&self, name: &str) {
-        self.entries.lock().unwrap().remove(name);
+    pub fn set(&self, key: (String, String), era: ServerEra) {
+        self.entries.lock().unwrap().insert(key, era);
     }
+
+    pub fn clear(&self, key: &(String, String)) {
+        self.entries.lock().unwrap().remove(key);
+    }
+}
+
+/// 從未展開的 `McpServerEntry` 建構決定性快取鍵。
+fn entry_key(entry: &McpServerEntry) -> String {
+    let mut parts = Vec::new();
+    parts.push(format!("command={:?}", entry.command));
+    parts.push(format!("args={:?}", entry.args));
+    parts.push(format!("env={:?}", entry.env));
+    parts.push(format!("url={:?}", entry.url));
+    parts.push(format!("headers={:?}", entry.headers));
+    parts.push(format!("allowed_commands={:?}", entry.allowed_commands));
+    parts.push(format!("timeout={:?}", entry.timeout));
+    parts.join("\0")
+}
+
+/// 探測上限：5 秒與剩餘時間一半取小者。
+fn probe_timeout(remaining: Duration) -> Duration {
+    let half = remaining / 2;
+    if half < Duration::from_millis(PROBE_CAP_MS) {
+        half
+    } else {
+        Duration::from_millis(PROBE_CAP_MS)
+    }
+}
+
+fn remaining(deadline: Instant) -> Duration {
+    deadline.saturating_duration_since(Instant::now())
+}
+
+/// 判斷 `server/discover` 回應（結果或錯誤）的時代（純函式，供單元測試）。
+///
+/// 官方規格 `basic/versioning.md`：`-32022` 的版本清單在 `error.data.supported`；
+/// `supportedVersions` 只用在 `DiscoverResult` 成功結果。
+pub fn decide(reply: &Result<Value, Value>) -> Decision {
+    match &*reply {
+        Ok(result) => {
+            // JSON-RPC 回應：result 欄位才是實際內容（DiscoverResult.supportedVersions）。
+            let body = result.get("result").unwrap_or(result);
+            decide_from_versions(parse_supported(body))
+        }
+        Err(rpc_error) => {
+            // JSON-RPC 回應：`error` 欄位才是實際錯誤物件。
+            let error_obj = rpc_error.get("error").unwrap_or(rpc_error);
+            let code = error_obj.get("code").and_then(Value::as_i64).unwrap_or(0);
+            match code {
+                ERR_METHOD_NOT_FOUND | ERR_INVALID_PARAMS => Decision::Legacy,
+                ERR_UNSUPPORTED_VERSION => {
+                    // `-32022`：版本清單在 `error.data.supported`（官方 spec）。
+                    decide_from_versions(parse_supported(
+                        error_obj.get("data").unwrap_or(&Value::Null),
+                    ))
+                }
+                // 不是已知新版錯誤，視為舊版（lead 定案：不是已知新版錯誤的一律視為舊版）。
+                _ => Decision::Legacy,
+            }
+        }
+    }
+}
+
+fn decide_from_versions(supported: Vec<String>) -> Decision {
+    if supported.contains(&NEW_PROTOCOL_VERSION.to_string()) {
+        return Decision::Modern;
+    }
+    // 任何早於 2026-07-28 的版本（YYYY-MM-DD，直接比較字串）=> initialize。
+    if supported.iter().any(|v| v.as_str() < NEW_PROTOCOL_VERSION) {
+        return Decision::Legacy;
+    }
+    // 清單空的、缺少或不是陣列 => initialize（不視為不相容）。
+    if supported.is_empty() {
+        return Decision::Legacy;
+    }
+    // 只有晚於 2026-07-28 的版本 => 報錯，不送 initialize。
+    Decision::Incompatible(supported)
+}
+
+/// 從 JSON-RPC 結果或 `data` 欄位解析版本清單。
+/// `DiscoverResult` 用 `supportedVersions`；`-32022` 錯誤用 `data.supported`。
+fn parse_supported(value: &Value) -> Vec<String> {
+    if let Some(arr) = value.get("supportedVersions").and_then(|v| v.as_array()) {
+        return arr.iter().filter_map(|v| v.as_str().map(String::from)).collect();
+    }
+    value
+        .get("supported")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// 判斷 stdio 伺服器時代並完成握手，回傳（連線、initialize 結果形狀的 `Value`）。
@@ -73,146 +179,137 @@ impl EraCache {
 /// 第 1 批邏輯（AC-3～AC-7）：
 /// - 已知為舊版 → 直接送 `initialize`（不探測，AC-7）。
 /// - 否則送 `server/discover`（不帶新版 `_meta` 三欄）：
-///   - 成功且 `supportedVersions` 含 `2026-07-28` → 視為新版，第 1 批先沿用 `initialize`，不報錯。
-///   - 成功且只支援舊版 → `initialize`。
-///   - 成功且無 ommd 支援的版本 → 報錯，不送 `initialize`（AC-6b）。
-///   - 錯誤 -32601/-32602 → `initialize`（AC-3）。
-///   - 錯誤 -32022：支援版本只有舊版 → `initialize`；無 ommd 支援版本 → 報錯（AC-6a/b）。
+///   - 決策為 Modern → 第 1 批先沿用 `initialize`，不報錯。
+///   - 決策為 Legacy → `initialize`。
+///   - 決策為 Incompatible → 報錯，不送 `initialize`（AC-6b）。
+///   - 錯誤 -32601/-32602/-32000 → `initialize`（AC-3）。
 ///   - 不回應 → 探測上限後送 `initialize`（AC-4）。
-///   - 收到探測就結束行程 → 重新啟動一次直接送 `initialize`；第二次仍結束才報錯（AC-5）。
+///   - 連線在探測或 `initialize` 完成前結束行程 → 重新啟動一次直接送 `initialize`；
+///     第二次失敗才報錯（AC-5、A.4）。重新啟動前先 `shutdown()` 舊連線。
+///   - 所有 `initialize` 失敗都清快取紀錄，下次重新探測（AC-7、A.5）。
+///   - 探測、`initialize`、重新啟動後的 `initialize` 共用從開始時算的 deadline，
+///     總時間不超過 `MCP_TIMEOUT`（A.3）。
 pub async fn detect_stdio(
     name: &str,
     server: &McpServer,
     sink: Option<McpEventSink>,
     timeouts: McpTimeouts,
-    cache: &EraCache,
 ) -> Result<(StdioConnection, Value)> {
+    let key = EraTable::key(name, server);
+    let deadline = Instant::now() + timeouts.startup;
+
     // AC-7：已知為舊版，直接握手，不探測。
-    if cache.get(name) == Some(ServerEra::Legacy) {
-        return handshake_legacy(spawn_stdio(name, server, sink)?, timeouts).await;
+    if EraTable::instance().get(&key) == Some(ServerEra::Legacy) {
+        return direct_legacy(name, server, sink, remaining(deadline), &key).await;
     }
 
+    // 新連線：先送 `server/discover` 探測（第 1 批不帶新版 `_meta` 三欄）。
     let conn = spawn_stdio(name, server, sink.clone())?;
-    let probe_timeout = probe_timeout(timeouts.startup);
-
-    // 送 `server/discover` 探測（第 1 批不帶新版 `_meta` 三欄）。
+    let probe_timeout = probe_timeout(remaining(deadline));
     let reply = conn
         .request_raw("server/discover", json!({}), probe_timeout, "MCP_TIMEOUT")
         .await;
 
-    // AC-5：伺服器在探測期間結束行程（第一行不是 initialize 就退出）→ 重新啟動一次直接送 initialize。
+    // A.4：連線在探測期間結束行程 → 重新啟動一次直接送 initialize。
     if conn.is_closed() {
-        return restart_and_handshake_legacy(name, server, sink, timeouts, cache).await;
+        conn.shutdown().await;
+        return restart_direct_legacy(name, server, sink, remaining(deadline), &key).await;
     }
 
-    match reply {
-        // 伺服器回 `server/discover` 結果。
-        Ok(Ok(result)) => {
-            handle_discover_result(name, server, sink, timeouts, cache, conn, result).await
-        }
-        // 伺服器回 JSON-RPC 錯誤。
-        Ok(Err(rpc_error)) => {
-            let code = rpc_error.get("code").and_then(Value::as_i64).unwrap_or(0);
-            match code {
-                ERR_METHOD_NOT_FOUND | ERR_INVALID_PARAMS => {
-                    let (conn, init) = handshake_legacy(conn, timeouts).await?;
-                    cache.set(name, ServerEra::Legacy);
-                    Ok((conn, init))
+    let decision = match &reply {
+        Ok(reply) => decide(reply),
+        Err(_) => Decision::Legacy,
+    };
+
+    match decision {
+        Decision::Modern | Decision::Legacy => {
+            match handshake_legacy(&conn, remaining(deadline)).await {
+                Ok(init) => {
+                    EraTable::instance().set(key, ServerEra::Legacy);
+                    return Ok((conn, init));
                 }
-                ERR_UNSUPPORTED_VERSION => {
-                    handle_unsupported(name, server, sink, timeouts, cache, conn, &rpc_error)
-                        .await
-                }
-                // 不是已知新版錯誤，視為舊版（lead 定案：不是已知新版錯誤的一律視為舊版）。
-                _ => {
-                    let (conn, init) = handshake_legacy(conn, timeouts).await?;
-                    cache.set(name, ServerEra::Legacy);
-                    Ok((conn, init))
+                Err(e) => {
+                    // initialize 失敗：連線若已結束，重新啟動一次；否則錯誤並清快取。
+                    if conn.is_closed() {
+                        conn.shutdown().await;
+                        return restart_direct_legacy(name, server, sink, remaining(deadline), &key).await;
+                    }
+                    EraTable::instance().clear(&key);
+                    return Err(e);
                 }
             }
         }
-        // 探測逾時或傳輸錯誤：舊版 server 可能完全不回應（AC-4）。
-        Err(_) => {
-            let (conn, init) = handshake_legacy(conn, timeouts).await?;
-            cache.set(name, ServerEra::Legacy);
-            Ok((conn, init))
+        Decision::Incompatible(versions) => {
+            bail!(
+                "MCP server '{}' does not support any protocol version ommd supports (ommd: {:?}, server: {:?})",
+                name,
+                SUPPORTED_VERSIONS,
+                versions
+            );
         }
     }
 }
 
-/// 處理 `server/discover` 成功結果。
-///
-/// 第 1 批：新版 server（含 `2026-07-28`）先沿用 `initialize`，不報錯；
-/// 只有舊版且 ommd 支援 → `initialize`；無 ommd 支援版本 → 報錯（AC-6b）。
-async fn handle_discover_result(
+/// 直接送舊版握手（不探測），失敗時清快取。
+async fn direct_legacy(
     name: &str,
     server: &McpServer,
     sink: Option<McpEventSink>,
-    timeouts: McpTimeouts,
-    cache: &EraCache,
-    conn: StdioConnection,
-    result: Value,
+    remaining: Duration,
+    key: &(String, String),
 ) -> Result<(StdioConnection, Value)> {
-    let supported = parse_supported(&result);
-
-    if supported.contains(&NEW_PROTOCOL_VERSION.to_string()) {
-        // 新版 server：第 1 批先沿用 initialize，不報錯（新版握手由 modern.rs 第 2 批實作）。
-        return handshake_legacy_and_cache(name, cache, conn, timeouts).await;
+    let conn = spawn_stdio(name, server, sink.clone())?;
+    match handshake_legacy(&conn, remaining).await {
+        Ok(init) => {
+            EraTable::instance().set(key.clone(), ServerEra::Legacy);
+            Ok((conn, init))
+        }
+        Err(e) => {
+            EraTable::instance().clear(key);
+            Err(e)
+        }
     }
-
-    if supports_any(&supported) {
-        // 只支援舊版（AC-6a）：走 initialize。
-        return handshake_legacy_and_cache(name, cache, conn, timeouts).await;
-    }
-
-    // 支援版本中沒有 ommd 支援的版本（AC-6b）：報錯，不送 initialize。
-    bail!(
-        "MCP server '{}' does not support any protocol version ommd supports (ommd: {:?}, server: {:?})",
-        name,
-        SUPPORTED_VERSIONS,
-        supported
-    );
 }
 
-/// `server/discover` 回 `-32022`：伺服器列出支援版本（AC-6）。
-async fn handle_unsupported(
+/// 重新啟動一次直接送 `initialize`（A.4：探測過的連線結束行程後）。第二次失敗才報錯。
+async fn restart_direct_legacy(
     name: &str,
     server: &McpServer,
     sink: Option<McpEventSink>,
-    timeouts: McpTimeouts,
-    cache: &EraCache,
-    conn: StdioConnection,
-    rpc_error: &Value,
+    remaining: Duration,
+    key: &(String, String),
 ) -> Result<(StdioConnection, Value)> {
-    let supported = parse_supported(rpc_error.get("data").unwrap_or(&Value::Null));
-
-    if supported.contains(&NEW_PROTOCOL_VERSION.to_string()) {
-        // 伺服器支援新版：第 1 批先沿用 initialize，不報錯。
-        return handshake_legacy_and_cache(name, cache, conn, timeouts).await;
+    let conn = spawn_stdio(name, server, sink.clone())?;
+    match handshake_legacy(&conn, remaining).await {
+        Ok(init) => {
+            EraTable::instance().set(key.clone(), ServerEra::Legacy);
+            Ok((conn, init))
+        }
+        Err(e) => {
+            EraTable::instance().clear(key);
+            Err(e)
+        }
     }
-
-    if supports_any(&supported) {
-        // 支援版本只有舊版（AC-6a）：走 initialize。
-        return handshake_legacy_and_cache(name, cache, conn, timeouts).await;
-    }
-
-    // 無 ommd 支援版本（AC-6b）：報錯，不送 initialize。
-    bail!(
-        "MCP server '{}' does not support any protocol version ommd supports (ommd: {:?}, server: {:?})",
-        name,
-        SUPPORTED_VERSIONS,
-        supported
-    );
 }
 
-/// 探測上限：5 秒與 `startup` 一半取小者（AC-4）。
-fn probe_timeout(startup: Duration) -> Duration {
-    let half = startup / 2;
-    if half < Duration::from_millis(PROBE_CAP_MS) {
-        half
-    } else {
-        Duration::from_millis(PROBE_CAP_MS)
+/// 舊版握手：`initialize`（2025-06-18）→ `notifications/initialized`，用剩餘時間。
+async fn handshake_legacy(
+    conn: &StdioConnection,
+    remaining: Duration,
+) -> Result<Value> {
+    if remaining.is_zero() {
+        bail!(
+            "MCP server timed out after handshake deadline (override with MCP_TIMEOUT in milliseconds)"
+        );
     }
+    let params = json!({
+        "protocolVersion": PROTOCOL_VERSION,
+        "capabilities": {},
+        "clientInfo": {"name": CLIENT_NAME, "version": env!("CARGO_PKG_VERSION")},
+    });
+    let init = conn.request("initialize", params, remaining, "MCP_TIMEOUT").await?;
+    conn.notify("notifications/initialized", None).await?;
+    Ok(init)
 }
 
 /// spawn 一個 stdio 連線。
@@ -224,67 +321,5 @@ fn spawn_stdio(
     StdioConnection::spawn(name, server, sink)
 }
 
-/// 舊版握手：`initialize`（2025-06-18）→ `notifications/initialized`。
-async fn handshake_legacy(conn: StdioConnection, timeouts: McpTimeouts) -> Result<(StdioConnection, Value)> {
-    let params = json!({
-        "protocolVersion": PROTOCOL_VERSION,
-        "capabilities": {},
-        "clientInfo": {"name": CLIENT_NAME, "version": env!("CARGO_PKG_VERSION")},
-    });
-    let init = conn.request("initialize", params, timeouts.startup, "MCP_TIMEOUT").await?;
-    conn.notify("notifications/initialized", None).await?;
-    Ok((conn, init))
-}
-
-/// 送舊版握手並把時代記為舊版（AC-7）。
-async fn handshake_legacy_and_cache(
-    name: &str,
-    cache: &EraCache,
-    conn: StdioConnection,
-    timeouts: McpTimeouts,
-) -> Result<(StdioConnection, Value)> {
-    let (conn, init) = handshake_legacy(conn, timeouts).await?;
-    cache.set(name, ServerEra::Legacy);
-    Ok((conn, init))
-}
-
-/// 伺服器收到探測就結束行程：重新啟動一次直接送 initialize（AC-5）。
-async fn restart_and_handshake_legacy(
-    name: &str,
-    server: &McpServer,
-    sink: Option<McpEventSink>,
-    timeouts: McpTimeouts,
-    cache: &EraCache,
-) -> Result<(StdioConnection, Value)> {
-    let conn = spawn_stdio(name, server, sink)?;
-    let result = handshake_legacy(conn, timeouts).await;
-    match result {
-        Ok((conn, init)) => {
-            cache.set(name, ServerEra::Legacy);
-            Ok((conn, init))
-        }
-        Err(e) => {
-            // initialize 失敗才清掉紀錄，下次重新探測（AC-7）。
-            cache.clear(name);
-            Err(e)
-        }
-    }
-}
-
-/// 從 JSON-RPC 結果或 `data` 欄位解析 `supportedVersions` 陣列。
-fn parse_supported(value: &Value) -> Vec<String> {
-    value
-        .get("supportedVersions")
-        .and_then(|v| v.as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| v.as_str().map(String::from))
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// 伺服器支援的版本中是否有 ommd 可握手的版本。
-fn supports_any(supported: &[String]) -> bool {
-    supported.iter().any(|v| SUPPORTED_VERSIONS.contains(&v.as_str()))
-}
+#[cfg(test)]
+mod tests;

@@ -137,28 +137,9 @@ impl StdioConnection {
         timeout: Duration,
         timeout_var: &str,
     ) -> Result<Value> {
-        if self.is_closed() {
-            bail!("MCP server '{}' is not running (its process exited earlier); cannot send '{}'", self.server, method);
-        }
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        let msg = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
-        let outcome = tokio::time::timeout(timeout, self.exchange(id, &msg)).await;
-        self.pending.lock().unwrap().waiters.remove(&id);
-        match outcome {
-            Ok(Ok(Ok(result))) => Ok(result),
-            Ok(Ok(Err(rpc_error))) => Err(self.rpc_error(method, &rpc_error)),
-            Ok(Err(io_error)) => Err(self.exited(method, io_error).await),
-            // 結果不明的說明與 HTTP 相同（FR-319-10）：逾時後伺服器可能已執行工具。
-            Err(_) => bail!(crate::outcome::with_outcome(
-                format!(
-                    "MCP server '{}' timed out after {} ms waiting for '{}' (override with {} in milliseconds)",
-                    self.server,
-                    timeout.as_millis(),
-                    method,
-                    timeout_var
-                ),
-                method
-            )),
+        match self.request_raw(method, params, timeout, timeout_var).await? {
+            Ok(result) => Ok(result),
+            Err(rpc_error) => Err(self.rpc_error(method, &rpc_error)),
         }
     }
 
