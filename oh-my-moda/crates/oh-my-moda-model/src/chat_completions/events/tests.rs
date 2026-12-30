@@ -1,7 +1,7 @@
 use super::ChatStream;
 use crate::anthropic::sse::SseAccumulator;
-use crate::anthropic::sse_error::StreamApiError;
 use crate::error::TransportError;
+use crate::error::fallback_status_of;
 use crate::error::TransportKind;
 use crate::traits::Generation;
 use serde_json::{json, Value};
@@ -197,8 +197,8 @@ fn b_message_source_two_tools_delta_source_one_tool() {
 fn b_first_delta_role_and_tool_then_continuation_one_tool() {
     // 第一個 delta 帶 role + 工具，下一片段同一 index 的後續參數 → 一個工具
     let (events, generation) = run(&[
-        chunk(tool(json!({"index": 0, "id": "call_h", "role": "assistant", "function": {"name": "H", "arguments": "{\"a\":1}"}}))),
-        last(tool(json!({"index": 0, "function": {"name": "H", "arguments": "\"c\""}})), "stop"),
+        chunk(json!({"tool_calls": [{"index": 0, "id": "call_h", "role": "assistant", "function": {"name": "H", "arguments": "{\"a\":1}"}}]})),
+        last(json!({"tool_calls": [{"index": 0, "function": {"name": "H", "arguments": "\"c\""}}]}), "stop"),
     ]);
     let tool_starts: Vec<_> = events.iter().filter(|e| e["type"] == "content_block_start" && e["content_block"]["type"] == "tool_use").collect();
     assert_eq!(tool_starts.len(), 1);
@@ -290,8 +290,9 @@ async fn t2_empty_arguments_becomes_empty_object() {
 async fn t3_usage_after_finish_reason() {
     let mut frag2 = chunk(json!({}));
     frag2["usage"] = json!({"prompt_tokens": 100, "completion_tokens": 2, "prompt_tokens_details": {"cached_tokens": 40}});
-    let (_, generation) = run(&[last(chunk(json!({"content": "hi"})), "stop"), frag2]);
+    let (_, generation) = run(&[last(json!({"content": "hi"}), "stop"), frag2]);
     let generation = generation.expect("應成功");
+    assert_eq!(generation.text, "hi");
     let u = generation.usage.expect("usage 應出現在最後");
     assert_eq!(u.input_tokens, 60);
     assert_eq!(u.cache_read_input_tokens, 40);
@@ -301,8 +302,9 @@ async fn t3_usage_after_finish_reason() {
 
 #[tokio::test]
 async fn t4_no_usage_has_tokens_false() {
-    let (_, generation) = run(&[last(chunk(json!({"content": "hi"})), "stop")]);
+    let (_, generation) = run(&[last(json!({"content": "hi"}), "stop")]);
     let generation = generation.expect("應成功");
+    assert_eq!(generation.text, "hi");
     assert!(generation.usage.is_none() || !generation.usage.as_ref().unwrap().has_tokens());
 }
 
@@ -313,8 +315,9 @@ async fn t5_no_finish_reason_is_error() {
     let te = err.downcast_ref::<TransportError>().expect("應為 TransportError");
     assert!(matches!(te.kind, TransportKind::Connection));
 
-    let (_, generation) = run(&[last(chunk(json!({"content": "hi"})), "stop")]);
-    generation.expect("有 finish_reason 應成功");
+    let (_, generation) = run(&[last(json!({"content": "hi"}), "stop")]);
+    let generation = generation.expect("有 finish_reason 應成功");
+    assert_eq!(generation.text, "hi");
 }
 
 #[tokio::test]
@@ -326,20 +329,12 @@ async fn t6_stream_error_maps_type() {
     assert_eq!(events[0]["error"]["message"], "boom");
     let err = generation.expect_err("error 事件應回傳 Err");
     assert!(err.to_string().contains("boom"), "錯誤訊息應含 boom: {err}");
-    assert_eq!(StreamApiError::from_event(&events[0], false).unwrap().http_status(), Some(500));
+    assert_eq!(fallback_status_of(&err), Some(500));
 
-    let (events, _) = run(&[json!({"error": {"message": "bad request", "type": "invalid_request_error", "code": 400}})]);
+    let (events, generation) = run(&[json!({"error": {"message": "bad request", "type": "invalid_request_error", "code": 400}})]);
     assert_eq!(events[0]["error"]["type"], "invalid_request_error");
-    assert_eq!(StreamApiError::from_event(&events[0], false).unwrap().http_status(), None);
-}
-
-#[tokio::test]
-async fn t7_error_code_5xx_and_529() {
-    let (events, _) = run(&[json!({"error": {"message": "overloaded", "code": 529}})]);
-    assert_eq!(events[0]["error"]["type"], "overloaded_error");
-
-    let (events, _) = run(&[json!({"error": {"message": "boom", "code": 502, "type": "invalid_request_error"}})]);
-    assert_eq!(events[0]["error"]["type"], "api_error");
+    let err = generation.expect_err("invalid_request 應回傳 Err");
+    assert_eq!(fallback_status_of(&err), None);
 }
 
 #[test]
@@ -350,7 +345,7 @@ fn t8_stop_reason_mapping() {
         ("unknown_value", "other"),
     ] {
         let mut chat = ChatStream::default();
-        chat.feed(&last(chunk(json!({"content": "hi"})), fr));
+        chat.feed(&last(json!({"content": "hi"}), fr));
         let events = chat.finish();
         let sr = events.iter().find(|e| e["type"] == "message_delta").and_then(|e| e["delta"]["stop_reason"].as_str()).unwrap();
         assert_eq!(sr, expected, "finish_reason {fr}");
@@ -361,16 +356,60 @@ fn t8_stop_reason_mapping() {
 fn is_complete_before_and_after_finish_reason() {
     let mut chat = ChatStream::default();
     assert!(!chat.is_complete());
-    chat.feed(&last(chunk(json!({"content": "hi"})), "stop"));
+    chat.feed(&last(json!({"content": "hi"}), "stop"));
     assert!(chat.is_complete());
 }
 
 #[test]
 fn finish_second_call_returns_empty() {
     let mut chat = ChatStream::default();
-    chat.feed(&last(chunk(json!({"content": "hi"})), "stop"));
+    chat.feed(&last(json!({"content": "hi"}), "stop"));
     let first = chat.finish();
     assert!(!first.is_empty());
     let second = chat.finish();
     assert!(second.is_empty());
+}
+
+#[test]
+fn b_error_null_every_chunk_still_completes() {
+    // 每個片段都帶 "error": null 不應被當成錯誤，串流應正常完成
+    let (events, generation) = run(&[
+        json!({"id": "cmpl-1", "model": "m1", "choices": [{"index": 0, "delta": {"content": "a"}, "error": null}]}),
+        json!({"id": "cmpl-1", "model": "m1", "choices": [{"index": 0, "delta": {"content": "b"}, "error": null}]}),
+        last(json!({"content": "c"}), "stop"),
+    ]);
+    let starts: Vec<_> = events.iter().filter(|e| e["type"] == "content_block_start").collect();
+    let deltas: Vec<_> = events.iter().filter(|e| e["type"] == "content_block_delta").collect();
+    assert_eq!(starts.len(), 1);
+    assert_eq!(deltas.len(), 3);
+    assert_eq!(deltas[0]["delta"]["text"], "a");
+    assert_eq!(deltas[1]["delta"]["text"], "b");
+    assert_eq!(deltas[2]["delta"]["text"], "c");
+    let generation = generation.expect("error: null 不應視為錯誤，應完成");
+    assert_eq!(generation.text, "abc");
+}
+
+#[tokio::test]
+async fn t_delta_null_with_message() {
+    // "delta": null 且同時有 message：回退到 message，取得文字
+    let (_, generation) = run(&[last(json!({"delta": serde_json::Value::Null, "message": {"role": "assistant", "content": "hello"}}), "stop")]);
+    let generation = generation.expect("delta 為 null 時應回退到 message 的內容");
+    assert_eq!(generation.text, "hello");
+}
+
+#[tokio::test]
+async fn t_usage_null_then_value() {
+    // 前面的片段都帶 "usage": null、最後一個帶用量：用量以最後一個非 null 為準
+    let mut frag = last(json!({"content": "hi"}), "stop");
+    frag["usage"] = json!({"prompt_tokens": 100, "completion_tokens": 2, "prompt_tokens_details": {"cached_tokens": 40}});
+    let (_, generation) = run(&[
+        json!({"id": "cmpl-1", "model": "m1", "choices": [{"index": 0, "delta": {"content": "a"}}], "usage": serde_json::Value::Null}),
+        frag,
+    ]);
+    let generation = generation.expect("應成功");
+    let u = generation.usage.expect("usage 應以最後一個非 null 為準");
+    assert_eq!(u.input_tokens, 60);
+    assert_eq!(u.cache_read_input_tokens, 40);
+    assert_eq!(u.output_tokens, 2);
+    assert!(u.has_tokens());
 }

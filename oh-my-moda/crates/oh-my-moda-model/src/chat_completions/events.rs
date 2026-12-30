@@ -35,7 +35,7 @@ impl ChatStream {
     pub(crate) fn feed(&mut self, chunk: &Value) -> Vec<Value> {
         let mut events: Vec<Value> = Vec::new();
 
-        if let Some(err) = chunk.get("error") {
+        if let Some(err) = chunk.get("error").filter(|e| !e.is_null()) {
             events.push(self.error_event(err));
             return events;
         }
@@ -68,7 +68,7 @@ impl ChatStream {
         let (delta_source, from_message) = match choices {
             Some(c) if !c.is_empty() => {
                 let first = &c[0];
-                if first.get("delta").is_some() {
+                if first.get("delta").filter(|d| d.is_object()).is_some() {
                     (first.get("delta"), false)
                 } else {
                     (first.get("message"), true)
