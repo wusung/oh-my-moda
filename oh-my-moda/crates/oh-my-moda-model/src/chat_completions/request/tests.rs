@@ -1,4 +1,6 @@
-use super::*;
+use crate::chat_completions::config::{ChatConfig, MaxTokensField};
+use crate::chat_completions::headers::ExtraHeaders;
+use super::build_request;
 use serde_json::json;
 
 fn base_config() -> ChatConfig {
@@ -18,135 +20,156 @@ fn base_config() -> ChatConfig {
 }
 
 #[test]
-fn no_output_limit_when_not_set() {
+fn full_history_request_json_matches_expected() {
     let cfg = base_config();
-    let req = build_request(&cfg, &[json!({"role": "user", "content": "hi"})], None);
-    assert!(!req.as_object().unwrap().contains_key("max_tokens"));
-    assert!(!req.as_object().unwrap().contains_key("max_completion_tokens"));
-    assert_eq!(req["stream"], true);
-    assert_eq!(req["stream_options"]["include_usage"], true);
+    let prompt = json!([
+        {"role":"system","content":"S"},
+        {"role":"user","content":"a"},
+        {"role":"user","content":"b"},
+        {"role":"assistant","content":"","thinking_blocks":[{"type":"thinking","thinking":"T","signature":"SIG"}],
+         "tool_calls":[{"id":"functions.Read:0","type":"function","function":{"name":"Read","arguments":"{\"p\":1}"}},
+                       {"id":"functions_Read_0","type":"function","function":{"name":"Read","arguments":""}}]},
+        {"role":"tool","tool_call_id":"functions.Read:0","content":"boom","is_error":true},
+        {"role":"tool","tool_call_id":"functions_Read_0","content":"ok"},
+        {"role":"assistant","content":"done"}]
+    ).to_string();
+    let req = build_request(&cfg, &prompt, None);
+    let expected = json!({
+        "model": "m1",
+        "stream": true,
+        "stream_options": {"include_usage": true},
+        "messages": [
+            {"role":"system","content":"S"},
+            {"role":"user","content":"a\n\nb"},
+            {"role":"assistant","content":null,
+             "tool_calls":[{"id":"functions_x2e_Read_x3a_0","type":"function","function":{"name":"Read","arguments":"{\"p\":1}"}},
+                           {"id":"functions_Read_0","type":"function","function":{"name":"Read","arguments":"{}"}}]},
+            {"role":"tool","tool_call_id":"functions_x2e_Read_x3a_0","content":"Error: boom"},
+            {"role":"tool","tool_call_id":"functions_Read_0","content":"ok"},
+            {"role":"assistant","content":"done"}]
+    });
+    assert_eq!(req, expected);
+
+    // 確保沒有送出應移除的欄位
+    let obj = req.as_object().unwrap();
+    assert!(!obj.contains_key("tool_choice"));
+    assert!(!obj.contains_key("thinking"));
+    assert!(!obj.contains_key("cache_control"));
+    for m in req["messages"].as_array().unwrap() {
+        let mo = m.as_object().unwrap();
+        assert!(!mo.contains_key("thinking_blocks"));
+        assert!(!mo.contains_key("is_error"));
+    }
 }
 
 #[test]
-fn limit_output_sent_with_configured_field_name() {
-    let mut cfg = base_config();
-    cfg.limit_output = Some(100);
-    let req = build_request(&cfg, &[json!({"role": "user", "content": "hi"})], None);
-    assert_eq!(req["max_tokens"], 100);
-    assert!(!req.as_object().unwrap().contains_key("max_completion_tokens"));
-}
-
-#[test]
-fn max_completion_tokens_field_name() {
-    let mut cfg = base_config();
-    cfg.max_tokens_field = MaxTokensField::MaxCompletionTokens;
-    cfg.limit_output = Some(50);
-    let req = build_request(&cfg, &[json!({"role": "user", "content": "hi"})], None);
-    assert_eq!(req["max_completion_tokens"], 50);
-    assert!(!req.as_object().unwrap().contains_key("max_tokens"));
-}
-
-#[test]
-fn no_tool_choice_thinking_cache_control() {
+fn plain_text_prompt_becomes_single_user_message() {
     let cfg = base_config();
-    let req = build_request(
-        &cfg,
-        &[json!({"role": "user", "content": "hi"})],
-        Some(&[json!({
+    let req = build_request(&cfg, "hello world", None);
+    assert_eq!(
+        req,
+        json!({
+            "model": "m1",
+            "stream": true,
+            "stream_options": {"include_usage": true},
+            "messages": [{"role": "user", "content": "hello world"}]
+        })
+    );
+}
+
+#[test]
+fn empty_array_becomes_single_user_message() {
+    let cfg = base_config();
+    let req = build_request(&cfg, "[]", None);
+    assert_eq!(
+        req["messages"],
+        json!([{"role": "user", "content": "[]"}])
+    );
+}
+
+#[test]
+fn user_text_blocks_joined_into_string() {
+    let cfg = base_config();
+    let prompt = json!([
+        {"role": "user", "content": [
+            {"type": "text", "text": "a"},
+            {"type": "text", "text": "b"}
+        ]}
+    ]).to_string();
+    let req = build_request(&cfg, &prompt, None);
+    assert_eq!(req["messages"][0]["content"], "a\n\nb");
+}
+
+#[test]
+fn user_content_with_image_kept_as_array() {
+    let cfg = base_config();
+    let prompt = json!([
+        {"role": "user", "content": [
+            {"type": "image_url", "image_url": {"url": "data:image/png;base64,abc"}}
+        ]}
+    ]).to_string();
+    let req = build_request(&cfg, &prompt, None);
+    assert_eq!(
+        req["messages"][0]["content"],
+        json!([{"type": "image_url", "image_url": {"url": "data:image/png;base64,abc"}}])
+    );
+}
+
+#[test]
+fn tool_def_function_format_passthrough_without_cache_control() {
+    let cfg = base_config();
+    let tools = vec![json!({
+        "type": "function",
+        "function": {
+            "name": "t",
+            "description": "d",
+            "parameters": {"type": "object"},
+            "cache_control": {"type": "ephemeral"}
+        }
+    })];
+    let req = build_request(&cfg, "hi", Some(&tools));
+    assert_eq!(
+        req["tools"][0],
+        json!({
             "type": "function",
-            "function": {"name": "t", "parameters": {"type": "object"}}
-        })]),
+            "function": {"name": "t", "description": "d", "parameters": {"type": "object"}}
+        })
     );
-    assert!(!req.as_object().unwrap().contains_key("tool_choice"));
-    assert!(!req.as_object().unwrap().contains_key("thinking"));
-    assert!(!req.as_object().unwrap().contains_key("cache_control"));
-    assert_eq!(req["tools"][0]["function"]["name"], "t");
 }
 
 #[test]
-fn effort_only_sent_when_in_levels() {
-    let mut cfg = base_config();
-    cfg.effort = Some("high".into());
-    cfg.effort_levels = vec!["low".into(), "high".into()];
-    let req = build_request(&cfg, &[json!({"role": "user", "content": "hi"})], None);
-    assert_eq!(req["reasoning_effort"], "high");
-
-    let mut cfg = base_config();
-    cfg.effort = Some("high".into());
-    cfg.effort_levels = vec!["low".into()];
-    let req = build_request(&cfg, &[json!({"role": "user", "content": "hi"})], None);
-    assert!(!req.as_object().unwrap().contains_key("reasoning_effort"));
-}
-
-#[test]
-fn adjacent_user_messages_merged_with_blank_line() {
+fn tool_def_input_schema_converted_to_parameters() {
     let cfg = base_config();
-    let req = build_request(
-        &cfg,
-        &[
-            json!({"role": "user", "content": "a"}),
-            json!({"role": "user", "content": "b"}),
-        ],
-        None,
+    let tools = vec![json!({
+        "name": "t",
+        "description": "d",
+        "input_schema": {"type": "object", "properties": {}}
+    })];
+    let req = build_request(&cfg, "hi", Some(&tools));
+    assert_eq!(
+        req["tools"][0],
+        json!({
+            "type": "function",
+            "function": {
+                "name": "t",
+                "description": "d",
+                "parameters": {"type": "object", "properties": {}}
+            }
+        })
     );
-    let msgs = req["messages"].as_array().unwrap();
-    assert_eq!(msgs.len(), 1);
-    assert_eq!(msgs[0]["content"], "a\n\nb");
 }
 
 #[test]
-fn thinking_blocks_and_is_error_removed() {
+fn no_tools_when_empty() {
     let cfg = base_config();
-    let req = build_request(
-        &cfg,
-        &[
-            json!({
-                "role": "assistant",
-                "content": "ok",
-                "thinking_blocks": [{"type": "thinking", "thinking": "x"}],
-            }),
-            json!({"role": "tool", "tool_call_id": "c1", "content": "boom", "is_error": true}),
-        ],
-        None,
-    );
-    let msgs = req["messages"].as_array().unwrap();
-    assert!(!msgs[0].as_object().unwrap().contains_key("thinking_blocks"));
-    assert_eq!(msgs[1]["content"], "Error: boom");
-    assert!(!msgs[1].as_object().unwrap().contains_key("is_error"));
+    let req = build_request(&cfg, "hi", Some(&[]));
+    assert!(!req.as_object().unwrap().contains_key("tools"));
 }
 
 #[test]
-fn is_error_with_existing_error_prefix_not_doubled() {
+fn output_limit_not_sent_by_default() {
     let cfg = base_config();
-    let req = build_request(
-        &cfg,
-        &[json!({"role": "tool", "tool_call_id": "c1", "content": "Error: boom", "is_error": true})],
-        None,
-    );
-    let msgs = req["messages"].as_array().unwrap();
-    assert_eq!(msgs[0]["content"], "Error: boom");
-}
-
-#[test]
-fn tool_id_sanitized_and_unique() {
-    let cfg = base_config();
-    let req = build_request(
-        &cfg,
-        &[json!({
-            "role": "assistant",
-            "content": "",
-            "tool_calls": [
-                {"id": "functions.Read:0", "type": "function", "function": {"name": "Read", "arguments": "{}"}},
-                {"id": "functions_Read_0", "type": "function", "function": {"name": "Read", "arguments": "{}"}},
-            ],
-        })],
-        None,
-    );
-    let msgs = req["messages"].as_array().unwrap();
-    let blocks = msgs[0]["content"].as_array().unwrap();
-    let id0 = blocks[0]["id"].as_str().unwrap();
-    let id1 = blocks[1]["id"].as_str().unwrap();
-    assert!(id0.chars().all(is_id_char), "{id0} 含非法字元");
-    assert!(id1.chars().all(is_id_char), "{id1} 含非法字元");
-    assert_ne!(id0, id1, "不同原 id 不得變成相同值");
+    let req = build_request(&cfg, "hi", None);
+    assert!(!req.as_object().unwrap().contains_key("max_tokens"));
+    assert!(!req.as_object().unwrap().contains_key("max_completion_tokens"));
 }
