@@ -37,10 +37,8 @@ impl AgenticLoop {
         }
         let mut prepared = match prepared { Some(p) => p, None => self.prepare_call(tool_call).await };
         let call = &prepared.call;
-        // SA-346 批次 1c：非 `ask` 的 `{"continue": false}` 先登記結束回合（`ask` 遞延到核准後）。
-        if prepared.hook.vote != HookVote::Ask {
-            self.hold_hook_stop(prepared.hook_end.take(), &call.id);
-        }
+        // SA-346 批次 1c：非 `ask` 的 continue: false 先登記結束回合（ask 遞延到核准後）。
+        if prepared.hook.vote != HookVote::Ask { self.hold_hook_stop(prepared.hook_end.take(), &call.id); }
         // FR-200-01: one header line per tool call, before any
         // permission prompt or execution. 顯示生效參數。
         if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_call(&call.name, &call.args); }
