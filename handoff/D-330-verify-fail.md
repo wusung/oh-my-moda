@@ -317,3 +317,21 @@ lead 前幾輪審查也沒有發現。下列三個檔案的檔尾都要加 `#[cf
 **建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-330` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+### lead 裁決（2026-12-30）：審查判定成立，照下列做法修（本節優先於上面的「建議修正點」）
+
+FR-323-07 規定自訂供應商的模型名稱不得含 `#`，「選用或寫在 `models` 時報錯」。lead 前幾輪審查漏看這一條。範圍只有下列兩個檔案與它們的測試，路徑都在 `/home/ubuntu/Workspace/oh-my-moda-wt/D-330-swe-20262686/oh-my-moda/crates/oh-my-moda-config/src/settings/` 之下。原派工單第 2～5 個 commit 不要做；`headers` 維持現狀。
+
+1. `provider.rs` 的 `resolve_provider`：回傳型別改為 `Result<ProviderRef, String>`。
+   - 只有「前段是已定義的**自訂**供應商，而且後段含 `#`」回 `Err`，訊息：``模型 `{model}`：供應商 `{prefix}` 的模型名稱不得含 `#` ``。停用中的供應商也算已定義，同樣回 `Err`。
+   - 其他情況一律 `Ok(…)`，內容與現在相同。`moda/x#y`、`x#y`、未定義的 `openai/x#y` 都不受限。
+   - 函式說明補一句：自訂供應商的模型名稱含 `#` 時回錯（FR-323-07）。
+2. `provider/parse.rs` 的 `parse_models`：鍵含 `#` 時不再「警告並略過」，改為 `return Err(...)`，訊息含 `providers.{provider_id}.models.{model_key}` 與「模型名稱不得含 `#`」。結果是該供應商停用並列出原因，其他供應商照常（FR-323-06）。註解的 `FR-323-09` 是錯的，改為 `FR-323-07`。
+3. 測試：
+   - 既有呼叫 `resolve_provider(…)` 的測試（`provider/tests.rs` 5 處、`layer_merge/provider_tests.rs` 2 處）只加 `.unwrap()`，斷言不動。
+   - `provider/tests.rs` 新增一項：定義 `acme` 後，`acme/m1#high` → `Err`，訊息含 `acme` 與 `#`；`acme/m1` → `Ok`（對照）；`moda/m1#high`、`m1#high`、`openai/m1#high` → `Ok`，供應商都是 `moda`，模型名稱保留 `#high`。
+   - `provider/tests.rs` 再新增一項：`acme` 在 `providers_disabled` 時，`acme/m1#high` → `Err`。
+   - `provider/parse/tests.rs` 含 `bad#model` 的那一項改成：該供應商在停用清單，原因含 `bad#model` 與 `#`；同一份設定裡另一個正常的供應商仍可用。該測試原本驗證的其他模型欄位若因此沒有測到，拆成另一項保留。
+4. 順序：`quick_test.py check oh-my-moda-config` 與 `quick_test.py check oh-my-moda-cli` 都成功 → module_lint OK → commit（訊息以 `D-330:` 開頭）→ `quick_test.py test oh-my-moda-config --lib` → `quick_test.py test oh-my-moda-cli d330_` → 貼 commit hash、run 編號與輸出，用 `herdr agent prompt` 通知 lead 後**停下**。
+
+**不要自行執行 `task_pr.py open`。** 重推由 lead 審查通過後，在本單寫「可以開 PR」才做；自動交接單第 4 步要求重推的部分以本節為準。
