@@ -43,3 +43,25 @@ triage（因 PR #1040 的 CI 失敗）已執行 `apply2.sh`，commit 是 `30de32
 
 - triage：把第 2 步剩下的測試跑完（含 `d116_`、`d267_`），結果寫在本檔最後。**不要重推、不要改程式**；PR 仍暫緩合併。
 - 之後接手的 swe：HEAD 是 `30de32a02` 時，**跳過第 1 步**，第 2 步只補還沒有結果的項目，直接做第 4 步（`docs/usage.md` 與 `docs/notes/swe/SA-376.md`）後停下等審查。
+
+### lead 更正（2026-12-30，取代上一節）：由 swe-20262705 接手
+
+- **triage 停止處理本任務**：目前這項測試跑完就停，不要再啟動新的（同一分支同時跑會互相取消）。
+- **swe-20262705**：HEAD 是 `30de32a02`，跳過第 1 步。已通過：model `--lib` 153、`sa376_` 22（52729054289）、model `sa261_` 8（52729613242）。等 triage 停下後，依序跑 `d244_`、`d245_`、`d145_`、`d116_`、`d267_`，再做第 4 步的文件，只 commit，停下等審查。
+- review 說 `anyhow::Error` 沒有 `.context` 方法是**誤判**：這是 `anyhow::Error` 自己的方法，不需要匯入 `anyhow::Context`，而且 CI 已編譯成功。**不要為此改程式。**
+- lead 寫「可以重推」之前不要執行 `task_pr.py open`。
+
+### 測試結果（triage 已完成，2026-12-30；由 swe-20262705 接手後續）
+
+triage 依 `apply2.sh`（commit `30de32a02`）已跑完以下項目，其餘由 swe-20262705 續跑：
+
+| 測試 | 項數 | 結果 | run 編號 |
+|------|------|------|----------|
+| oh-my-moda-model `--lib` | 153 passed | QUICK PASS | 52728753126 |
+| oh-my-moda-cli `sa376_` | 22 passed | QUICK PASS | 52729054289 |
+| oh-my-moda-model `sa261_` | 8 passed | QUICK PASS | 52729613242 |
+| oh-my-moda-cli `d244_` | 5 passed | QUICK PASS | 52729973284 |
+
+未跑（留給 swe-20262705）：`d245_`、`d145_`、`d116_`、`d267_`。
+
+**不重推、不改程式。** PR #1040 仍暫緩合併。
