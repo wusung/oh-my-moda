@@ -231,7 +231,9 @@ pub async fn detect_stdio(
                     // 第二次失敗才報錯（AC-5、A.4）。重新啟動前先 shutdown() 舊連線。
                     if conn.is_closed() {
                         conn.shutdown().await;
-                        return direct_legacy(name, server, sink, timeouts.startup, remaining(deadline), &key).await;
+                        // 重新啟動的恢復嘗試使用完整的 startup 預算（不受先前探測與
+                        // initialize 耗時影響；第二次失敗才報錯，AC-5、A.4）。
+                        return direct_legacy(name, server, sink, timeouts.startup, timeouts.startup, &key).await;
                     }
                     EraTable::instance().clear(&key);
                     return Err(e);
