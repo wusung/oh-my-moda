@@ -41,10 +41,11 @@
 
 # 功能需求（FR）
 - **FR-296-01 判定**：prompt（參數或 stdin）的第一個字元是 `/` 時，取到第一個空白或換行為止作為名稱，大小寫須相符。前面有空白、名稱是路徑，或 CC 與 ommd 都沒有這個名稱（FR-296-06）時，當成一般訊息原文送模型。文字、`json`、`stream-json` 三種輸出格式的判定相同。
-- **FR-296-02 本機執行**：`/cost`、`/usage`、`/stats`、`/context`、`/config`、`/mcp`、`/model`、`/output-style`、`/autocompact`、`/compact`、`/clear`、`/goal`（無參數）、`/debug`。
+- **FR-296-02 本機執行**：`/cost`、`/usage`、`/stats`、`/context`、`/mcp`、`/output-style`、`/autocompact`、`/compact`、`/clear`、`/goal`（無參數）、`/debug`。
   - 不送對話請求；`/context` 可以送 token 計數請求。
-  - 輸出內容與互動模式相同，不開選單、不等待輸入。`/config`、`/mcp` 依 REQ-286。
-  - `/model <名稱>` 只影響這次執行，不寫入設定檔。
+  - 輸出內容與互動模式相同，不開選單、不等待輸入。`/mcp` 依 REQ-286。
+  - `/config`：D-339（`/config` 會原樣顯示金鑰）修好之前不在 `-p` 開放；不列入本條的本機執行清單。
+  - `/model`：延後到 SA-365 合入之後再做；不列入本條的本機執行清單。
   - `/debug` 顯示偵錯狀態是 ommd 現有行為（REQ-016 FR-016-06），維持不變。
 - **FR-296-03 不可用**：印 `/<名稱> isn't available in this environment.`，不送模型、不產生任何副作用。
   - 照 CC：`/help`、`/exit`、`/quit`、`/login`、`/logout`、`/plan`、`/permissions`、`/copy`、`/keybindings`、`/statusline`、`/teleport`、`/usage-credits`、`/resume`。

@@ -64,36 +64,37 @@ FR-261-06（D-098）：事件到達時以通知送回主對話。
 
 FR-261-07（D-098）：McpEvents 與 MCP server 之間的請求、回應與通知採 JSON-RPC 2.0 封裝，由 MCP transport 承載。
 
-- 方法名稱（CC 2.1.358 binary 字串，lead 2026-12-26 讀取；params 與 result 欄位細節未查_to，不推測）：
+- 方法名稱（CC 2.1.358 binary 字串，lead 2026-12-26 讀取；params 與 result 欄位細節見下方規格欄位）：
   - 請求：`events/list`（列出 server 提供的事件類型）、`events/stream`（訂閱事件）、`events/poll`（輪詢事件）。
   - 通知：`notifications/events/active`、`notifications/events/event`、`notifications/events/error`、`notifications/events/terminated`、`notifications/events/list_changed`。
   - 相關字串：協定版本 2026-07-28 的 `subscriptions/listen`、`server/discover`；`events/stream` 協定含 heartbeat；`MCP event cursors`。
-- 規格欄位與錯誤碼（依 `io.modelcontextprotocol/events` 規格，/tmp/lead-098/events-spec.md）：
+- 規格欄位與錯誤碼（依 `io.modelcontextprotocol/events` 規格，SEP-3415 Beta：https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/seps/3415-events-extension.md）：
   - 擴充代號：`io.modelcontextprotocol/events`（Extension Identifier / Capability Negotiation 節）。
-  - 能力宣告：server/discover 回傳的 `capabilities.extensions["io.modelcontextprotocol/events"]`，成員 `listChanged`（boolean，預設 false）（Capability Negotiation 節，線 42–59）。
-  - `events/list` 欄位：name、title（選填）、description、delivery（poll/push/webhook 的非空子集）、inputSchema（訂閱參數的 JSON Schema）、payloadSchema（事件資料的 JSON Schema）、_meta（選填）；回應帶 events[] 與 nextCursor 分頁（Listing Available Events 節，線 90–162）。
-  - 三種遞送方式，由事件類型的 delivery 欄位廣告：events/poll（輪詢）、events/stream（push、長連線）、events/subscribe（webhook、TTL 訂閱）（Delivery Modes 節，線 80–86）。
-  - 事件發生（EventOccurrence）欄位：eventId、name、timestamp、data、cursor（選）、_meta（選）（Event Occurrences 節，線 213–221）。
-  - `events/poll`：params 含 name、arguments、cursor、maxAgeMs、maxEvents；回應含 events[]、cursor、truncated、hasMore、nextPollMs（Poll-Based Delivery 節，線 241–288）。
-  - `events/stream`：params 含 name、arguments、cursor、maxAgeMs、heartbeatMs；server 先以 notifications/events/active 確認，再以 notifications/events/event 傳事件、notifications/events/error 傳暫存錯誤、以 StreamEventsResult 做最終框（Push-Based Delivery 節，線 319–371）。
-  - `events/subscribe`：params 含 name、arguments、delivery（mode/url/secret）、cursor、maxAgeMs、ttlMs；回應 id、refreshBefore、cursor、truncated（Webhook-Based Delivery 節，線 411–444）。
-  - 錯誤碼（Error Handling 節，線 782–793）：InvalidParams -32602、NotFound -32023、Forbidden -32024、ResourceExhausted -32025、Unsupported -32026、CallbackEndpointError -32027。
-  - 伺服器未宣告 events 能力：用戶端不得送 `events/*`；伺服器以 `-32601`（Method not found）回答；此為預期行為，不視為錯誤（Fallback，線 78）。
+  - 能力宣告：server/discover 回傳的 `capabilities.extensions["io.modelcontextprotocol/events"]`，成員 `listChanged`（boolean，預設 false）（Capability Negotiation 節）。
+  - `events/list` 欄位：name、title（選填）、description、delivery（poll/push/webhook 的非空子集）、inputSchema（訂閱參數的 JSON Schema）、payloadSchema（事件資料的 JSON Schema）、_meta（選填）；回應帶 events[] 與 nextCursor 分頁（Listing Available Events 節），回應範例 `{"resultType":"complete","events":[…]}`。
+  - 三種遞送方式，由事件類型的 delivery 欄位廣告：events/poll（輪詢）、events/stream（push、長連線）、events/subscribe（webhook、TTL 訂閱）（Delivery Modes 節）。
+  - 事件發生（EventOccurrence）欄位：eventId、name、timestamp、data、cursor（選）、_meta（選）（Event Occurrences 節）。
+  - `events/poll`：params 含 name、arguments、cursor、maxAgeMs、maxEvents；回應含 events[]、cursor、truncated、hasMore、nextPollMs（Poll-Based Delivery 節）。
+  - `events/stream`：params 含 name、arguments、cursor、maxAgeMs、heartbeatMs；server 先以 notifications/events/active 確認，再以 notifications/events/event 傳事件、notifications/events/error 傳暫存錯誤、以 StreamEventsResult 做最終框（Push-Based Delivery 節）。
+  - `events/subscribe`：params 含 name、arguments、delivery（mode/url/secret）、cursor、maxAgeMs、ttlMs；回應 id、refreshBefore、cursor、truncated（Webhook-Based Delivery 節）。
+  - 錯誤碼（Error Handling 節）：InvalidParams -32602、NotFound -32023、Forbidden -32024、ResourceExhausted -32025、Unsupported -32026、CallbackEndpointError -32027。
+  - 伺服器未宣告 events 能力：用戶端不得送 `events/*`；伺服器以 `-32601`（Method not found）回答；此為預期行為，不視為錯誤（Fallback 節）。
 - 封裝（ommd 既有 MCP stub 測試使用 `{"jsonrpc":"2.0","id":...,"method":...}` 請求與 `{"jsonrpc":"2.0","id":...,"result":...}` 回應；通知無 `id`）：
-  - 請求範例（來源：CC binary 方法名 + ommd JSON-RPC 2.0 封裝慣例；params 欄位未查_to）：
+  - 請求範例（來源：CC binary 方法名 + ommd JSON-RPC 2.0 封裝慣例）：
     ```json
     {"jsonrpc":"2.0","id":1,"method":"events/list","params":{}}
     ```
-  - 回應範例（result 欄位細節未查_to）：
+  - 回應範例（result 欄位細節見上方規格欄位）：
     ```json
-    {"jsonrpc":"2.0","id":1,"result":{}}
+    {"jsonrpc":"2.0","id":1,"result":{"resultType":"complete","events":[…]}}
     ```
-  - 通知範例（server 主動推送；params 欄位細節未查_to）：
+  - 通知範例（server 主動推送；params 欄位細節見上方規格欄位）：
     ```json
     {"jsonrpc":"2.0","method":"notifications/events/event","params":{}}
     ```
 - 來源：
   - 方法名稱：Claude Code 2.1.358 執行檔字串（lead，2026-12-26，/home/ubuntu/.local/share/claude/versions/2.1.358，只有名稱、沒有欄位）。
+  - 事件規格欄位與錯誤碼：SEP-3415 Beta，https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/seps/3415-events-extension.md。
   - 協定版本需求：https://code.claude.com/docs/en/mcp（2026-12-26 讀取，「Subscribe to events from an MCP server」，要求 protocol revision 2026-07-28）。
   - JSON-RPC 2.0 封裝：ommd 既有 MCP stub 測試（tests/acceptance/D-036.sh、D-184.sh，`protocolVersion` `2025-06-18`）。
   - MCP 官方規格 2026-07-28（https://modelcontextprotocol.io/specification/2026-07-28/）：已發布，移除 `initialize`/`notifications/initialized` 握手，每個請求在 `_meta` 帶 `io.modelcontextprotocol/protocolVersion` 與 `io.modelcontextprotocol/clientCapabilities`；新增 `server/discover`；版本不符回 `UnsupportedProtocolVersionError`（-32022）（2026-12-30 讀取 changelog 與 basic/index）。
