@@ -150,14 +150,17 @@ fn ac332_17_initial_prompt_main_session() {
         &json!({}),
         vec![text("end")],
     );
-    let main_req = &sole_request(&r).to_string();
-    assert!(
-        main_req.contains("INITP\n\ngo"),
-        "主會話應前置 initialPrompt：{main_req}"
-    );
-    // --agent 主會話不委派子代理，系統提示放代理 prompt（含 SENTINEL），不算子代理請求。
+    let main_req = &sole_request(&r);
+    // --agent 主會話不委派子代理，只有一次請求；系統提示放代理 prompt（含 SENTINEL）。
     assert_eq!(r.requests.len(), 1);
-    assert!(main_req.contains(SENTINEL));
+    assert!(main_req.to_string().contains(SENTINEL));
+    // 使用者訊息為 INITP\n\ngo（JSON 序列化會把換行轉成 \n）。
+    let user_text = main_req["messages"]
+        .as_array()
+        .and_then(|m| m.first())
+        .and_then(|m| m["content"][0]["text"].as_str())
+        .unwrap_or("");
+    assert_eq!(user_text, "INITP\n\ngo", "使用者訊息應為 initialPrompt＋提示：{user_text}");
 }
 
 #[test]
