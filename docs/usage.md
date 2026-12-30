@@ -5908,6 +5908,24 @@ ommd -p --permission-prompts none "整理程式碼"   # 需要核准的呼叫直
 
 （對應 SA-043）
 
+### v0.12.0 起，尚未出版：結構化拒絕資訊（SA-171 / REQ-171）
+
+`--output-format json` 與 `--output-format stream-json` 的最終 `result` 必須包含 `permission_denials` 陣列；無拒絕時為空陣列 `[]`，欄位不得省略、不得為 `null`。每個元素只有四個鍵：`tool_name`、`tool_use_id`、`tool_input`、`decision_reason_type`。`stream-json` 會在每次拒絕時額外輸出一行 `{"type":"system","subtype":"permission_denied",…}` 事件（欄位含 `tool_name`、`tool_use_id`、`decision_reason_type`、`message`、`uuid`、`session_id`）；result 的 `permission_denials` 為權威紀錄，事件為 best-effort，事件缺漏不得導致 result 陣列缺漏。
+
+四種 `decision_reason_type`：
+- `permission_gate`：權限閘門拒絕（deny 規則、模式、分類器判定、worktree 限制、執行前檢查）。
+- `user_prompt`：使用者在終端拒絕、`--permission-prompt-tool` 拒絕、本機核准者拒絕。
+- `hook`：PreToolUse hook 拒絕，或 hook 要求詢問而沒有人能回答。
+- `default_deny`：需要核准，但沒有人能回答（`-p` 沒有 prompt tool、`--permission-prompts none`、stdin 不是終端）。
+
+以回合為單位：`--input-format stream-json` 有多個回合時，每個 `result` 只列該回合的拒絕。子代理的拒絕也列入主會話的 `result`（只有在子代理事件有轉送時才輸出事件，沒有事件不算缺陷，陣列才是權威紀錄）。
+
+`tool_input` 用模型原本的呼叫（與同一個 `tool_use` 區塊相同），不是 hook 改寫後的參數。`tool_input` 不遮蔽，可能含命令中的 token，使用者自行保管輸出。
+
+`--output-format text` 輸出完全不變，不新增任何 `permission_denials`/`permission_denied` 文字行。
+
+（對應 SA-171）
+
 ### auto mode 分類器看得到完整工具參數（D-082）
 
 `--permission-mode auto` 時，權限分類器原本只收到參數的鍵名（Bash 只看到 `{command}`），`git push --force`、`rm -rf /` 與 `ls` 在分類器眼中完全相同。現在分類器會收到完整參數，能依實際命令判斷放行或拒絕：
