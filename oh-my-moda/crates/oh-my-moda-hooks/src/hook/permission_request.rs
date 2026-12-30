@@ -7,8 +7,9 @@
 //! 除錯紀錄只寫判定種類，不寫 `message` 與輸入（NFR-309-02）。
 
 use crate::PostToolSession;
+use super::decision::parse_stdout_json;
 use super::failure::{display_name, HookFailure};
-use super::stop::{first_time, is_mixed_block};
+use super::stop::first_time;
 use super::{HookOutcome, Hooks, tool_input};
 use oh_my_moda_config::settings::{HookCommand, HookOnFailure};
 use serde_json::{Value, json};
@@ -159,13 +160,10 @@ fn judge(hook: &HookCommand, outcome: HookOutcome, from_plugin: bool) -> HookVer
             },
         },
         Ok(None) => match code {
-            Some(0) | Some(1) | Some(2) => HookVerdict::default(),
+            Some(0) | Some(2) => HookVerdict::default(),
             _ => failure_verdict(hook, HookFailure::Failed { code, stderr: String::new() }),
         },
-        Err(problem) => match code {
-            Some(0) | Some(1) | Some(2) => text_verdict(hook, &stdout),
-            _ => failure_verdict(hook, HookFailure::InvalidOutput(problem)),
-        },
+        Err(problem) => failure_verdict(hook, HookFailure::InvalidOutput(problem)),
     }
 }
 
@@ -192,9 +190,13 @@ fn failure_verdict(hook: &HookCommand, failure: HookFailure) -> HookVerdict {
     }
 }
 
-/// 純文字（或非 JSON 物件）的輸出：不給決策；前後夾雜文字時警告一次。
+/// 純文字（或非 JSON 物件）的輸出：不給決策；前後夾雜 JSON 片段時警告一次。
 fn text_verdict(hook: &HookCommand, stdout: &str) -> HookVerdict {
-    let warning = is_mixed_block(stdout).then(|| {
+    let whole_is_json_object = serde_json::from_str::<Value>(stdout.trim())
+        .map(|v| v.is_object())
+        .unwrap_or(false);
+    let has_json_fragment = parse_stdout_json(stdout).is_some();
+    let warning = (!whole_is_json_object && has_json_fragment).then(|| {
         let name = display_name(hook);
         format!(
             "warning: {EVENT} hook [{name}]: the output is not a single JSON object; \
