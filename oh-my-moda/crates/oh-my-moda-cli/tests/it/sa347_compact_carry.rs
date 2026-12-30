@@ -314,7 +314,7 @@ fn manual_compact_carries_files_skills_todos_command_but_not_contents() {
     assert!(!last.contains("AAAA-contents-of-a"), "不應含 a.txt 內容：\n{last}");
     assert!(!last.contains("BBBB-contents-of-b"), "不應含 b.txt 內容：\n{last}");
     // 壓縮前的請求含檔案內容（對照）。
-    let earlier = stub.nth(1).to_string();
+    let earlier = stub.nth(2).to_string();
     assert!(earlier.contains("AAAA-contents-of-a"), "壓縮前的請求應含檔案內容：\n{earlier}");
 }
 
