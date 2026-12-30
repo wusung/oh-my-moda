@@ -30,9 +30,14 @@ fn ac21_available_and_denied_models_block_custom_provider() {
     let env = Env::new(pong, json!({"availableModels": ["opus"]}));
     env.assert_refused(&["--model", "acme/m1", "-p", "hi"], &[], "不在 availableModels");
 
-    // deniedModels: ["m1"] → --model acme/m1 → 結束碼 1，acme 收到 0 個請求
-    let env = Env::new(pong, json!({"deniedModels": ["m1"]}));
+    // deniedModels 只在 managed 設定生效：["m1"] → 結束碼 1，兩邊都收到 0 個請求
+    let env = Env::new(pong, json!({}));
+    std::fs::write(env.sb.path("managed.json"), json!({"deniedModels": ["m1"]}).to_string()).unwrap();
     env.assert_refused(&["--model", "acme/m1", "-p", "hi"], &[], "被 deniedModels");
+    // 對照：managed 沒有這個設定 → 由 acme 回答
+    std::fs::write(env.sb.path("managed.json"), "{}").unwrap();
+    let out = env.run(&["--model", "acme/m1", "-p", "hi"], &[], "");
+    assert_eq!((out.code, env.acme.models()), (Some(0), vec!["m1".to_string()]), "{}", out.all);
 
     // 對照 availableModels: ["acme/m1"] → 成功，acme 收到請求，moda 0
     let env = Env::new(pong, json!({"availableModels": ["acme/m1"]}));
