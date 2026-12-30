@@ -530,7 +530,7 @@ fn purge_plan_names_remaining_user_files() {
         let mut term = Term::spawn(sb.command(case.args), "");
         term.wait_for(case.asks[0]);
         let screen = term.screen();
-        for place in ["~/.ommd.json", "~/.config/ommd/trusted-folders", "~/.claude/usage-data", "OMMD_USAGE_DATA_DIR"] {
+        for place in ["~/.moda/checkpoints", "~/.claude/usage-data", "OMMD_USAGE_DATA_DIR"] {
             assert!(screen.contains(place), "{:?} 計畫缺 {place}：{screen}", case.args);
         }
         assert_eq!(answer(&mut term, case.asks, case.refuse), Some(case.refuse_code));
