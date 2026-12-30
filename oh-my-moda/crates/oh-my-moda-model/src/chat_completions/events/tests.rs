@@ -372,10 +372,10 @@ fn finish_second_call_returns_empty() {
 
 #[test]
 fn b_error_null_every_chunk_still_completes() {
-    // 每個片段都帶 "error": null 不應被當成錯誤，串流應正常完成
+    // 每個片段最上層都帶 "error": null 不應被當成錯誤，串流應正常完成
     let (events, generation) = run(&[
-        json!({"id": "cmpl-1", "model": "m1", "choices": [{"index": 0, "delta": {"content": "a"}, "error": null}]}),
-        json!({"id": "cmpl-1", "model": "m1", "choices": [{"index": 0, "delta": {"content": "b"}, "error": null}]}),
+        json!({"id": "cmpl-1", "model": "m1", "choices": [{"index": 0, "delta": {"content": "a"}}], "error": serde_json::Value::Null}),
+        json!({"id": "cmpl-1", "model": "m1", "choices": [{"index": 0, "delta": {"content": "b"}}], "error": serde_json::Value::Null}),
         last(json!({"content": "c"}), "stop"),
     ]);
     let starts: Vec<_> = events.iter().filter(|e| e["type"] == "content_block_start").collect();
@@ -391,15 +391,15 @@ fn b_error_null_every_chunk_still_completes() {
 
 #[tokio::test]
 async fn t_delta_null_with_message() {
-    // "delta": null 且同時有 message：回退到 message，取得文字
-    let (_, generation) = run(&[last(json!({"delta": serde_json::Value::Null, "message": {"role": "assistant", "content": "hello"}}), "stop")]);
+    // "delta": null 且同時有 message：回退到 message，取得文字（delta 與 message 在 choices[0] 同層，不用 last 包裝）
+    let (_, generation) = run(&[json!({"id": "cmpl-1", "model": "m1", "choices": [{"index": 0, "delta": serde_json::Value::Null, "message": {"role": "assistant", "content": "hello"}, "finish_reason": "stop"}]})]);
     let generation = generation.expect("delta 為 null 時應回退到 message 的內容");
     assert_eq!(generation.text, "hello");
 }
 
 #[tokio::test]
 async fn t_usage_null_then_value() {
-    // 前面的片段都帶 "usage": null、最後一個帶用量：用量以最後一個非 null 為準
+    // 前面的片段最上層帶 "usage": null、最後一個帶用量：用量以最後一個非 null 為準
     let mut frag = last(json!({"content": "hi"}), "stop");
     frag["usage"] = json!({"prompt_tokens": 100, "completion_tokens": 2, "prompt_tokens_details": {"cached_tokens": 40}});
     let (_, generation) = run(&[
