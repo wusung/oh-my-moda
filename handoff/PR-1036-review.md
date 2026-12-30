@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1036-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** b74085ccaa0722604c1a64f71a7840d8a5f64353
+**Review：** PASS
+
+判定摘要：D-329（PR #1036）的 7 個檔案全部與合併單／行為變更一致：損壞的 registry 會在任何來源取得外掛前以 PLG_INSTALL_REGISTRY_READ 結束碼 1 停止且不寫檔；檔案不存在仍視為空紀錄；安裝途中把紀錄弄壞的 install 命令會在寫入前被攔截，`.zip` 透過 placed 還原舊版，其餘來源不寫檔並結束碼 1。install/archive.rs 中移除的重複檢查已遷移至 install.rs 的寫入前重讀，未留下未用匯入或行為縮減；load_registry 對缺失檔回傳空註冊，與「正常安裝」相符。CI 在 head b74085cca 的 d329_（4/0）、d276_（14/0）、plugin（157/0）、sa348_（60/0）皆顯示通過，未以測試結果作為 FAIL 理由。未發現正確性缺陷、刪除既有行為、與任務無關改動、scripts/hooks 變更、備份暫存檔、巢狀重複目錄、crates/ 外 .rs 或憑證；本任務無 REQ 編號需另行核對。
