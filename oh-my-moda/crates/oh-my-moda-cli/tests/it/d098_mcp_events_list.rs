@@ -1,358 +1,202 @@
-//! D-098 第 8 點：CLI 層的 `McpEvents` 工具（列出事件，互動模式）。
+//! D-098（REQ-261 FR-261-02、04、08）：互動會話以 `McpEvents` 列出 MCP 伺服器提供的事件。
 //!
-//! 在 PTY 上執行真正的 ommd；模型由 stub 控制，第一個回合由 stub 指令模型呼叫
-//! McpEvents（或不呼叫），從第二個請求開始斷言工具結果。會改變行程環境變數，
-//! 每個測試第一行寫 `isolated!();`。
-//!
-//! 三台伺服器：ev（宣告事件，two_pages）、noev（新版不宣告擴充）、
-//! err（宣告但 events/list 失敗）。
-
+//! 互動模式不等 MCP 連線，所以先送一則暖身訊息，從第二則訊息的請求開始檢查。
+//! 「沒有工具」的情境都檢查伺服器自己的工具仍在，並以 `d098_lists_events` 為對照。
 #![cfg(target_os = "linux")]
 
-use crate::d214_support::stub::{Reply, Step, Stub};
-use crate::d214_support::*;
+use crate::d214_support::Term;
+use crate::d217_support::stub::{blocks, text, Reply, Stub};
 use crate::d217_support::{Sandbox, STEP};
 use serde_json::{json, Value};
-use std::fs;
-use std::path::PathBuf;
-use std::thread;
+use std::process::Command;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-const SERVER: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../oh-my-moda-mcp/tests/fixtures/d098_events_server.py"
-);
+const SERVER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../oh-my-moda-mcp/tests/fixtures/d098_events_server.py");
+const SWITCH: &str = "CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS";
 const SIZE: (u16, u16) = (100, 30);
 
-/// 三台伺服器的 mcp.json；每台寫自己的紀錄檔（argv[2]）。
-fn config(sb: &Sandbox) -> PathBuf {
-    let log_ev = sb.path("tmp/ev.log");
-    let log_noev = sb.path("tmp/noev.log");
-    let log_err = sb.path("tmp/err.log");
-    let config = serde_json::json!({
-        "mcpServers": {
-            "ev": {"command": "python3", "args": ["-I", SERVER, "two_pages", log_ev.to_str().unwrap()], "env": {}},
-            "noev": {"command": "python3", "args": ["-I", SERVER, "no_ext", log_noev.to_str().unwrap()], "env": {}},
-            "err": {"command": "python3", "args": ["-I", SERVER, "events_error", log_err.to_str().unwrap()], "env": {}},
-        }
-    });
-    let path = sb.path("mcp.json");
-    fs::write(&path, config.to_string()).unwrap();
-    path
+/// `(伺服器名稱, 假伺服器的行為)`。
+type Servers<'a> = &'a [(&'a str, &'a str)];
+
+fn command(sb: &Sandbox, port: u16, servers: Servers, args: &[&str]) -> Command {
+    let entry = |name: &str, mode: &str| {
+        let log = sb.path(&format!("tmp/{name}.log"));
+        json!({"command": "python3", "args": ["-I", SERVER, mode, log.to_str().unwrap()], "env": {}})
+    };
+    let servers: serde_json::Map<_, _> = servers.iter().map(|(name, mode)| (name.to_string(), entry(name, mode))).collect();
+    let config = sb.path("mcp.json");
+    std::fs::write(&config, json!({"mcpServers": servers}).to_string()).unwrap();
+    let mut cmd = sb.command(port, &[args, &["--mcp-config", config.to_str().unwrap()]].concat());
+    cmd.env(SWITCH, "1");
+    cmd
 }
 
-/// 等假伺服器紀錄檔出現 tools/list（代表連線並完成工具清單探測）。
-fn wait_tools_list(sb: &Sandbox, server: &str) {
-    let log = sb.path(&format!("tmp/{server}.log"));
-    let start = Instant::now();
-    loop {
-        if fs::read_to_string(&log)
-            .unwrap_or_default()
-            .lines()
-            .any(|l| l.contains("\"method\":\"tools/list\""))
-        {
-            return;
-        }
-        assert!(start.elapsed() < STEP, "{server} 沒有送出 tools/list");
-        thread::sleep(Duration::from_millis(5));
-    }
-}
-
-/// 讀取伺服器紀錄檔中所有 method。
+/// 伺服器收到的方法，依序。
 fn methods(sb: &Sandbox, server: &str) -> Vec<String> {
-    fs::read_to_string(sb.path(&format!("tmp/{server}.log")))
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
-        .filter_map(|v| v.get("method").and_then(Value::as_str).map(String::from))
-        .collect()
+    let log = std::fs::read_to_string(sb.path(&format!("tmp/{server}.log"))).unwrap_or_default();
+    let method = |line: &str| Some(serde_json::from_str::<Value>(line).ok()?["method"].as_str()?.to_string());
+    log.lines().filter_map(method).collect()
 }
 
-/// 有沒有任何 events/ 開頭的方法。
-fn has_events_method(sb: &Sandbox) -> bool {
-    ["ev", "noev", "err"].iter().any(|server| {
-        methods(sb, server)
-            .iter()
-            .any(|m| m.starts_with("events/"))
-    })
+fn event_methods(sb: &Sandbox, server: &str) -> Vec<String> {
+    methods(sb, server).into_iter().filter(|m| m.starts_with("events/")).collect()
 }
 
-/// 找請求 `turn`（0 起算）中最晚的 tool_result 內容。
-fn tool_result(requests: &[Value], turn: usize) -> Option<Value> {
-    let Some(messages) = requests.get(turn).and_then(|r| r.get("messages")).and_then(|m| m.as_array()) else {
-        return None;
-    };
-    for m in messages.iter().rev() {
-        let Some(blocks) = m.get("content").and_then(|c| c.as_array()) else { continue };
-        for b in blocks.iter().rev() {
-            if b.get("type").and_then(Value::as_str) == Some("tool_result") {
-                return b.get("content").cloned();
-            }
-        }
+fn tools(request: &Value) -> Vec<String> {
+    request["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect()
+}
+
+fn has(tools: &[String], name: &str) -> bool {
+    tools.iter().any(|t| t == name)
+}
+
+fn say(t: &str) -> Reply {
+    Reply::Sse(vec![text(t)])
+}
+
+struct Session {
+    sb: Sandbox,
+    stub: Arc<Stub>,
+    term: Term,
+}
+
+/// 啟動互動會話，等所有伺服器連上並完成暖身訊息。`call` 是第二則訊息時模型對 `McpEvents` 的呼叫。
+fn session(sb: Sandbox, servers: Servers, switch: bool, call: Option<Value>) -> Session {
+    let mut replies = vec![say("WARM")];
+    replies.extend(call.map(|input| Reply::Sse(vec![json!({"type": "tool_use", "id": "ev1", "name": "McpEvents", "input": input})])));
+    replies.push(say("DONE"));
+    let (stub, port) = Stub::start(replies);
+    let mut cmd = command(&sb, port, servers, &["--interactive"]);
+    if !switch {
+        cmd.env_remove(SWITCH);
     }
-    None
-}
-
-/// 請求 `turn` 所提供的工具名稱清單。
-fn tool_names(requests: &[Value], turn: usize) -> Vec<String> {
-    let Some(tools) = requests.get(turn).and_then(|r| r.get("tools")).and_then(|t| t.as_array()) else {
-        return Vec::new();
-    };
-    tools.iter().filter_map(|t| t.get("name").and_then(Value::as_str).map(String::from)).collect()
-}
-
-fn start(sb: &Sandbox, port: u16, extra_args: &[&str], envs: &[(&str, &str)]) -> Term {
-    let path = config(sb);
-    let path_str = path.to_str().unwrap();
-    let mut args: Vec<&str> = vec!["--interactive", "--mcp-config", path_str];
-    args.extend_from_slice(extra_args);
-    let mut cmd = sb.command(port, &args);
-    cmd.envs(envs.iter().copied());
-    Term::spawn(cmd, SIZE)
-}
-
-fn ready(term: &Term) {
-    term.wait("輸入提示", |s| crate::d214_support::idle(s));
-}
-
-/// 送第一則訊息並等回合結束，回傳 stub 收到的全部請求。
-fn first_turn(term: &mut Term, stub: &Stub, port: u16) -> Vec<Value> {
-    term.send("go\r");
-    term.wait_done(1);
-    stub.requests()
-}
-
-/// 8-1：CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1 → tools 有 McpEvents；呼叫 McpEvents({})
-/// → 工具結果含伺服器名稱、build.finished、說明、inputSchema 與 payloadSchema 內各一個
-/// 獨特的屬性名稱；純 webhook 事件不在結果中。
-#[test]
-fn t1_env_var_1_lists_events() {
-    crate::isolated::isolated!();
-    let sb = Sandbox::new();
-    let (_stub_api, port) = Stub::start(vec![
-        Reply::Stream(vec![Step::Tool(json!({"name": "McpEvents", "input": {}}))]),
-        Reply::Whole("done".into()),
-    ]);
-    let mut term = start(&sb, port, &[], &[("CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS", "1")]);
-    wait_tools_list(&sb, "ev");
-    ready(&term);
-    let requests = first_turn(&mut term, &_stub_api, port);
-
-    // tools 有 McpEvents（第一個請求）
-    assert!(
-        tool_names(&requests, 0).iter().any(|n| n == "McpEvents"),
-        "McpEvents 應在工具清單：{requests:?}"
-    );
-    // 工具結果（第二個請求）：含伺服器名稱、build.finished、說明、兩個 schema 的獨特屬性
-    let result = tool_result(&requests, 1).expect("應有 tool_result");
-    let s = result.to_string();
-    assert!(s.contains("ev"), "結果應含伺服器名稱：{s}");
-    assert!(s.contains("build.finished"), "結果應含 build.finished：{s}");
-    assert!(s.contains("A build finished"), "結果應含說明：{s}");
-    assert!(s.contains("branch"), "inputSchema 應含 branch：{s}");
-    assert!(s.contains("ok"), "payloadSchema 應含 ok：{s}");
-    assert!(!s.contains("webhook.only"), "純 webhook 事件不應在結果中：{s}");
-    // 紀錄：呼叫前沒有 events/，呼叫後有 events/list
-    assert!(!has_events_method(&sb), "呼叫前不應有 events/ 方法");
-    assert!(methods(&sb, "ev").iter().any(|m| m == "events/list"), "應送 events/list");
-}
-
-/// 8-2：還沒呼叫工具時紀錄沒有 events/；呼叫後有 events/list（對照）。
-#[test]
-fn t2_no_events_method_before_call() {
-    crate::isolated::isolated!();
-    let sb = Sandbox::new();
-    let (_stub_api, port) = Stub::start(vec![
-        Reply::Stream(vec![Step::Tool(json!({"name": "McpEvents", "input": {}}))]),
-        Reply::Whole("done".into()),
-    ]);
-    let mut term = start(&sb, port, &[], &[("CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS", "1")]);
-    wait_tools_list(&sb, "ev");
-    ready(&term);
-    assert!(!has_events_method(&sb), "呼叫前不應有 events/ 方法");
-    let _requests = first_turn(&mut term, &_stub_api, port);
-    assert!(methods(&sb, "ev").iter().any(|m| m == "events/list"), "呼叫後應有 events/list");
-}
-
-/// 8-3：沒有環境變數 → 沒有 McpEvents（以情境 1 為對照，mcp__ 工具仍在）。
-#[test]
-fn t3_no_env_no_mcp_events() {
-    crate::isolated::isolated!();
-    let sb = Sandbox::new();
-    let (_stub_api, port) = Stub::start(vec![Reply::Whole("done".into())]);
-    let mut term = start(&sb, port, &[], &[]);
-    wait_tools_list(&sb, "ev");
-    ready(&term);
-    let requests = first_turn(&mut term, &_stub_api, port);
-    let names = tool_names(&requests, 0);
-    assert!(!names.iter().any(|n| n == "McpEvents"), "沒有開關時不應有 McpEvents：{names:?}");
-    assert!(
-        names.iter().any(|n| n.starts_with("mcp__")),
-        "伺服器工具仍在，證明已連線：{names:?}"
-    );
-}
-
-/// 8-3b：伺服器沒有宣告事件 → 沒有 McpEvents（以情境 1 為對照，mcp__ 工具仍在）。
-#[test]
-fn t3b_server_no_events_no_mcp_events() {
-    crate::isolated::isolated!();
-    let sb = Sandbox::new();
-    let (_stub_api, port) = Stub::start(vec![Reply::Whole("done".into())]);
-    // 只連 noev（不宣告事件），log 路徑與三台伺服器設定不同，避免碰撞
-    let path = sb.path("mcp.json");
-    let log = sb.path("tmp/noev_only.log");
-    fs::write(
-        &path,
-        json!({"mcpServers": {"noev": {"command": "python3", "args": ["-I", SERVER, "no_ext", log.to_str().unwrap()], "env": {}}}}).to_string(),
-    )
-    .unwrap();
-    let mut cmd = sb.command(port, &["--interactive", "--mcp-config", path.to_str().unwrap()]);
-    cmd.env("CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS", "1");
     let mut term = Term::spawn(cmd, SIZE);
-    let started = Instant::now();
-    loop {
-        if fs::read_to_string(&log).unwrap_or_default().contains("tools/list") {
-            break;
+    let deadline = Instant::now() + STEP;
+    for (name, _) in servers {
+        while !methods(&sb, name).iter().any(|m| m == "tools/list") {
+            assert!(Instant::now() < deadline, "{name} 沒有連上：{:?}", methods(&sb, name));
+            std::thread::sleep(Duration::from_millis(10));
         }
-        assert!(started.elapsed() < STEP, "noev 沒有連線");
-        thread::sleep(Duration::from_millis(5));
     }
-    ready(&term);
-    let requests = first_turn(&mut term, &_stub_api, port);
-    let names = tool_names(&requests, 0);
-    assert!(!names.iter().any(|n| n == "McpEvents"), "伺服器不宣告事件時不應有 McpEvents：{names:?}");
-    assert!(
-        names.iter().any(|n| n.starts_with("mcp__")),
-        "伺服器工具仍在：{names:?}"
-    );
+    term.send("warm\r");
+    term.wait_done(1);
+    Session { sb, stub, term }
 }
 
-/// 8-3c：deny McpEvents → 沒有 McpEvents（以情境 1 為對照，mcp__ 工具仍在）。
-#[test]
-fn t3c_deny_mcp_events() {
-    crate::isolated::isolated!();
-    let sb = Sandbox::new();
-    let (_stub_api, port) = Stub::start(vec![Reply::Whole("done".into())]);
-    let mut term = start(
-        &sb,
-        port,
-        &["--disallowed-tools", "McpEvents"],
-        &[("CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS", "1")],
-    );
-    wait_tools_list(&sb, "ev");
-    ready(&term);
-    let requests = first_turn(&mut term, &_stub_api, port);
-    let names = tool_names(&requests, 0);
-    assert!(!names.iter().any(|n| n == "McpEvents"), "被 deny 時不應有 McpEvents：{names:?}");
-    assert!(
-        names.iter().any(|n| n.starts_with("mcp__")),
-        "伺服器工具仍在：{names:?}"
-    );
+impl Session {
+    /// 送第二則訊息，回傳該訊息的第一個請求。
+    fn go(&mut self) -> Value {
+        self.term.send("go\r");
+        self.term.wait_done(2);
+        self.stub.request(2)
+    }
+
+    /// 送第二則訊息，回傳 `McpEvents` 的結果文字與是否為錯誤。
+    fn result(&mut self) -> (String, bool) {
+        self.go();
+        let found: Vec<_> = blocks(&self.stub.request(3)).into_iter().filter(|(_, b)| b["tool_use_id"] == "ev1").collect();
+        assert_eq!(found.len(), 1, "{found:?}");
+        let block = &found[0].1;
+        let output = match &block["content"] {
+            Value::String(s) => s.clone(),
+            parts => parts[0]["text"].as_str().unwrap_or_else(|| panic!("{block}")).to_string(),
+        };
+        (output, block["is_error"] == true)
+    }
 }
 
-/// 8-4：-p 加環境變數 → 沒有 McpEvents，mcp__ 工具仍在。
+/// 列出的事件沒有只支援 webhook 的，也沒有 `delivery`、`_meta`；模型呼叫之前不查詢伺服器。
 #[test]
-fn t4_print_mode_no_mcp_events() {
+fn d098_lists_events() {
     crate::isolated::isolated!();
-    let sb = Sandbox::new();
-    let (_stub_api, port) = Stub::start(vec![Reply::Whole("done".into())]);
-    let path = config(&sb);
-    let mut cmd = sb.command(port, &["-p", "go", "--mcp-config", path.to_str().unwrap()]);
-    cmd.env("CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS", "1");
-    let out = cmd.output().unwrap();
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(!stdout.contains("McpEvents"), "-p 模式不應有 McpEvents：{stdout}");
-    assert!(stdout.contains("mcp__"), "-p 模式伺服器工具仍在：{stdout}");
+    let mut s = session(Sandbox::new(), &[("ev", "webhook")], true, Some(json!({})));
+    assert!(event_methods(&s.sb, "ev").is_empty(), "模型呼叫之前不查詢事件");
+    let (output, error) = s.result();
+    let offered = tools(&s.stub.request(2));
+    assert!(has(&offered, "McpEvents") && has(&offered, "mcp__ev__echo"), "{offered:?}");
+    assert!(!error, "{output}");
+    let output: Value = serde_json::from_str(&output).unwrap();
+    let expected = json!({"events": [{
+        "server": "ev",
+        "name": "build.finished",
+        "title": "Build finished",
+        "description": "A build has completed",
+        "inputSchema": {"type": "object", "properties": {"branch_filter": {"type": "string"}}},
+        "payloadSchema": {"type": "object", "properties": {"exit_status": {"type": "integer"}}},
+    }]});
+    assert_eq!(output, expected);
+    assert_eq!(event_methods(&s.sb, "ev"), ["events/list"]);
 }
 
-/// 8-5a：McpEvents({"server": "nope"}) → 錯誤（伺服器未設定）。
+/// 沒有開關、伺服器沒有宣告、舊版伺服器、被 deny：都沒有這個工具，伺服器的工具仍在。
 #[test]
-fn t5a_unknown_server_error() {
+fn d098_tool_is_absent_without_its_conditions() {
     crate::isolated::isolated!();
-    let sb = Sandbox::new();
-    let (_stub_api, port) = Stub::start(vec![
-        Reply::Stream(vec![Step::Tool(json!({"name": "McpEvents", "input": {"server": "nope"}}))]),
-        Reply::Whole("done".into()),
-    ]);
-    let mut term = start(&sb, port, &[], &[("CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS", "1")]);
-    wait_tools_list(&sb, "ev");
-    ready(&term);
-    let requests = first_turn(&mut term, &_stub_api, port);
-    let result = tool_result(&requests, 1).expect("應有 tool_result");
-    let s = result.to_string();
-    assert!(
-        s.contains("not configured") || s.contains("nope"),
-        "未設定伺服器應回錯誤：{s}"
-    );
-    assert!(!has_events_method(&sb), "不應送 events/stream");
+    for (case, mode, switch, deny) in [
+        ("沒有開關", "webhook", false, false),
+        ("沒有宣告", "no_ext", true, false),
+        ("舊版", "old", true, false),
+        ("deny", "webhook", true, true),
+    ] {
+        let sb = Sandbox::new();
+        if deny {
+            sb.settings(json!({"permissions": {"deny": ["McpEvents"]}}));
+        }
+        let mut s = session(sb, &[("ev", mode)], switch, None);
+        let offered = tools(&s.go());
+        assert!(!has(&offered, "McpEvents"), "{case}：{offered:?}");
+        assert!(has(&offered, "mcp__ev__echo"), "{case}：{offered:?}");
+        assert!(event_methods(&s.sb, "ev").is_empty(), "{case}");
+    }
 }
 
-/// 8-5b：兩台伺服器中沒有宣告事件的那台（noev） → 錯誤 does not offer events。
 #[test]
-fn t5b_no_events_server_error() {
+fn d098_tool_is_absent_in_print_mode() {
     crate::isolated::isolated!();
     let sb = Sandbox::new();
-    let (_stub_api, port) = Stub::start(vec![
-        Reply::Stream(vec![Step::Tool(json!({"name": "McpEvents", "input": {"server": "noev"}}))]),
-        Reply::Whole("done".into()),
-    ]);
-    let mut term = start(&sb, port, &[], &[("CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS", "1")]);
-    wait_tools_list(&sb, "ev");
-    ready(&term);
-    let requests = first_turn(&mut term, &_stub_api, port);
-    let result = tool_result(&requests, 1).expect("應有 tool_result");
-    let s = result.to_string();
-    assert!(
-        s.contains("does not offer events"),
-        "不宣告事件的伺服器應回 does not offer events：{s}"
-    );
+    let (stub, port) = Stub::start(vec![Reply::Json(vec![text("DONE")])]);
+    let out = command(&sb, port, &[("ev", "webhook")], &["-p", "go"]).stdin(std::process::Stdio::null()).output().unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let offered = tools(&stub.request(1));
+    assert!(!has(&offered, "McpEvents"), "{offered:?}");
+    assert!(has(&offered, "mcp__ev__echo"), "{offered:?}");
 }
 
-/// 8-5c：McpEvents({"server": …, "event": "build.finished"}) → 錯誤（訂閱尚未開放）。
+/// 未設定的伺服器、沒有提供事件的伺服器、想要訂閱：都是錯誤，不查詢任何伺服器。
 #[test]
-fn t5c_event_param_error() {
+fn d098_bad_calls_are_errors() {
     crate::isolated::isolated!();
-    let sb = Sandbox::new();
-    let (_stub_api, port) = Stub::start(vec![
-        Reply::Stream(vec![Step::Tool(json!({
-            "name": "McpEvents",
-            "input": {"server": "ev", "event": "build.finished"}
-        }))]),
-        Reply::Whole("done".into()),
-    ]);
-    let mut term = start(&sb, port, &[], &[("CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS", "1")]);
-    wait_tools_list(&sb, "ev");
-    ready(&term);
-    let requests = first_turn(&mut term, &_stub_api, port);
-    let result = tool_result(&requests, 1).expect("應有 tool_result");
-    let s = result.to_string();
-    assert!(
-        s.contains("subscribing to MCP events is not available yet"),
-        "帶 event 應回訂閱尚未開放錯誤：{s}"
-    );
-    assert!(!has_events_method(&sb), "不應送 events/stream");
+    for (input, expected) in [
+        (json!({"server": "nope"}), "MCP server 'nope' is not configured"),
+        (json!({"server": "plain"}), "MCP server 'plain' does not offer events"),
+        (json!({"server": "ev", "event": "build.finished"}), "subscribing to MCP events is not available yet"),
+    ] {
+        let mut s = session(Sandbox::new(), &[("ev", "webhook"), ("plain", "no_ext")], true, Some(input.clone()));
+        let (output, error) = s.result();
+        assert!(error, "{input}：{output}");
+        assert!(output.contains(expected), "{input}：{output}");
+        for server in ["ev", "plain"] {
+            assert!(event_methods(&s.sb, server).is_empty(), "{input}：{server}");
+        }
+    }
 }
 
-/// 8-6：兩台伺服器，一台的 events/list 失敗（err）→ 另一台（ev）的事件仍列出，
-/// 失敗的在 unavailable（server、reason）。
+/// 一台失敗不影響另一台；沒有提供事件的伺服器不查詢，也不算失敗。
 #[test]
-fn t6_one_server_failure_still_lists() {
+fn d098_one_failing_server_does_not_hide_the_others() {
     crate::isolated::isolated!();
-    let sb = Sandbox::new();
-    let (_stub_api, port) = Stub::start(vec![
-        Reply::Stream(vec![Step::Tool(json!({"name": "McpEvents", "input": {}}))]),
-        Reply::Whole("done".into()),
-    ]);
-    let mut term = start(&sb, port, &[], &[("CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS", "1")]);
-    wait_tools_list(&sb, "ev");
-    ready(&term);
-    let requests = first_turn(&mut term, &_stub_api, port);
-    let result = tool_result(&requests, 1).expect("應有 tool_result");
-    let s = result.to_string();
-    assert!(s.contains("build.finished"), "ev 的事件仍應列出：{s}");
-    assert!(
-        s.contains("unavailable") && s.contains("err"),
-        "失敗的伺服器應列在 unavailable：{s}"
-    );
-    assert!(methods(&sb, "err").iter().any(|m| m == "events/list"), "err 也送了 events/list 並失敗");
+    let servers = [("bad", "events_error"), ("ev", "webhook"), ("plain", "no_ext")];
+    let mut s = session(Sandbox::new(), &servers, true, Some(json!({})));
+    let (output, error) = s.result();
+    assert!(!error, "{output}");
+    let output: Value = serde_json::from_str(&output).unwrap();
+    let events = output["events"].as_array().unwrap();
+    assert_eq!(events.len(), 1, "{output}");
+    assert_eq!((&events[0]["server"], &events[0]["name"]), (&json!("ev"), &json!("build.finished")));
+    let unavailable = output["unavailable"].as_array().unwrap();
+    assert_eq!(unavailable.len(), 1, "{output}");
+    assert_eq!(unavailable[0]["server"], "bad");
+    assert!(unavailable[0]["reason"].as_str().unwrap().contains("Method not found"), "{output}");
+    assert!(event_methods(&s.sb, "plain").is_empty());
 }

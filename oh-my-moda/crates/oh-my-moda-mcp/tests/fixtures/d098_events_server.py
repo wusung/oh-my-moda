@@ -1,140 +1,73 @@
-"""Fake stdio MCP server for D-098 events/list tests.
+"""D-098 測試用的 stdio MCP 伺服器。
 
-argv[1] mode:
-  "two_pages"    - events/list: 第一頁回一個事件並帶 nextCursor，第二頁（cursor=c2）再回一個事件；兩頁都帶 _meta
-  "no_ext"       - 新版，capabilities.extensions 不含 io.modelcontextprotocol/events
-  "old"          - server/discover 回 -32601；initialize 的 capabilities.extensions 仍含事件擴充（舊版）
-  "events_error" - 新版並宣告事件，但 events/list 回 -32601
-argv[2] 紀錄檔路徑：把收到的每個 method 逐行寫入（完整 JSON-RPC 行）
+argv[1] 行為：
+  two_pages     新版，宣告事件；events/list 分兩頁，各一個事件
+  webhook       新版，宣告事件；一頁兩個事件，其中一個只有 webhook
+  no_ext        新版，沒有宣告事件
+  old           舊版（server/discover 回 -32601），initialize 仍列出事件擴充
+  events_error  新版，宣告事件，但 events/list 回 -32601
+argv[2] 紀錄檔：收到的每個請求與通知各一行 JSON（method、params）
 """
 import json
 import sys
 
-MODE = sys.argv[1] if len(sys.argv) > 1 else "two_pages"
-LOG = sys.argv[2] if len(sys.argv) > 2 else None
+MODE, LOG = sys.argv[1], sys.argv[2]
+EVENTS = {"io.modelcontextprotocol/events": {}}
+
+BUILD = {
+    "name": "build.finished",
+    "title": "Build finished",
+    "description": "A build has completed",
+    "inputSchema": {"type": "object", "properties": {"branch_filter": {"type": "string"}}},
+    "payloadSchema": {"type": "object", "properties": {"exit_status": {"type": "integer"}}},
+    "delivery": ["push", "webhook"],
+    "_meta": {"hidden": True},
+}
+DEPLOY = {"name": "deploy.started", "description": "A deploy has started", "delivery": ["poll"]}
+WEBHOOK = {"name": "webhook.only", "description": "Needs a public URL", "delivery": ["webhook"]}
 
 
-def send(obj):
-    sys.stdout.write(json.dumps(obj) + "\n")
-    sys.stdout.flush()
+def events_list(params):
+    """events/list 的結果；`None` 表示回錯誤。"""
+    if MODE == "webhook":
+        return {"events": [BUILD, WEBHOOK]}
+    if MODE == "two_pages" and params.get("cursor") is None:
+        return {"events": [BUILD], "nextCursor": "page-2"}
+    if MODE == "two_pages" and params["cursor"] == "page-2":
+        return {"events": [DEPLOY]}
+    return None
 
 
-def log(method, params=None):
-    if LOG:
-        line = {"method": method}
-        if params is not None:
-            line["params"] = params
-        with open(LOG, "a") as f:
-            f.write(json.dumps(line) + "\n")
+def answer(method, params):
+    if method == "server/discover" and MODE != "old":
+        extensions = {} if MODE == "no_ext" else EVENTS
+        return {"supportedVersions": ["2026-07-28"], "capabilities": {"tools": {}, "extensions": extensions}}
+    if method == "initialize" and MODE == "old":
+        return {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {"tools": {}, "extensions": EVENTS},
+            "serverInfo": {"name": "old", "version": "1"},
+        }
+    if method == "tools/list":
+        return {"tools": [{"name": "echo", "description": "Echo", "inputSchema": {"type": "object"}}]}
+    if method == "events/list":
+        return events_list(params)
+    return None
 
 
 for line in sys.stdin:
-    line = line.strip()
-    if not line:
+    if not line.strip():
         continue
-    msg = json.loads(line)
-    mid = msg.get("id")
-    method = msg.get("method")
-    params = msg.get("params") or {}
-    log(method, params)
-    if mid is None:
+    message = json.loads(line)
+    method, params = message.get("method"), message.get("params") or {}
+    with open(LOG, "a") as log:
+        log.write(json.dumps({"method": method, "params": params}) + "\n")
+    if "id" not in message:
         continue
-    if method == "server/discover":
-        if MODE == "old":
-            send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "Method not found"}})
-        else:
-            ext = {} if MODE == "no_ext" else {"io.modelcontextprotocol/events": {}}
-            send({
-                "jsonrpc": "2.0",
-                "id": mid,
-                "result": {
-                    "resultType": "complete",
-                    "supportedVersions": ["2026-07-28"],
-                    "capabilities": {"extensions": ext},
-                    "instructions": "INSTR",
-                    "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "d098-fake", "version": "1"}},
-                },
-            })
-    elif method == "initialize":
-        # 舊版伺服器：握手時 capabilities.extensions 仍含事件擴充名稱
-        ext = {"io.modelcontextprotocol/events": {}}
-        send({
-            "jsonrpc": "2.0",
-            "id": mid,
-            "result": {
-                "protocolVersion": "2025-06-18",
-                "capabilities": {"extensions": ext},
-                "serverInfo": {"name": "d098-old", "version": "1"},
-            },
-        })
-    elif method == "events/list":
-        if MODE == "events_error":
-            send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "Method not found"}})
-        elif MODE == "two_pages":
-            cursor = params.get("cursor")
-            if cursor is None:
-                send({
-                    "jsonrpc": "2.0",
-                    "id": mid,
-                    "result": {
-                        "resultType": "complete",
-                        "events": [{
-                            "name": "build.finished",
-                            "title": "Build finished",
-                            "description": "A build finished",
-                            "inputSchema": {"type": "object", "properties": {"branch": {"type": "string"}}},
-                            "payloadSchema": {"type": "object", "properties": {"ok": {"type": "boolean"}}},
-                            "delivery": ["push"],
-                        }],
-                        "nextCursor": "c2",
-                    },
-                })
-            else:
-                assert cursor == "c2", f"第二頁 cursor 應為 c2，實際 {cursor!r}"
-                send({
-                    "jsonrpc": "2.0",
-                    "id": mid,
-                    "result": {
-                        "resultType": "complete",
-                        "events": [{
-                            "name": "deploy.started",
-                            "title": "Deploy started",
-                            "description": "",
-                            "inputSchema": {"type": "object", "properties": {"env": {"type": "string"}}},
-                            "payloadSchema": {"type": "object", "properties": {"url": {"type": "string"}}},
-                            "delivery": ["poll"],
-                        }],
-                    },
-                })
-        else:
-            # page 1: build.finished (push) + webhook.only (純 webhook，應被過濾掉)
-            send({
-                "jsonrpc": "2.0",
-                "id": mid,
-                "result": {
-                    "resultType": "complete",
-                    "events": [
-                        {
-                            "name": "build.finished",
-                            "title": "Build finished",
-                            "description": "A build finished",
-                            "inputSchema": {"type": "object", "properties": {"branch": {"type": "string"}}},
-                            "payloadSchema": {"type": "object", "properties": {"ok": {"type": "boolean"}}},
-                            "delivery": ["push"],
-                        },
-                        {
-                            "name": "webhook.only",
-                            "title": "Webhook only",
-                            "description": "Only webhook delivery",
-                            "inputSchema": {"type": "object"},
-                            "payloadSchema": {"type": "object"},
-                            "delivery": ["webhook"],
-                        },
-                    ],
-                    "nextCursor": "c2",
-                },
-            })
-        else:
-            send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "Method not found"}})
+    reply = {"jsonrpc": "2.0", "id": message["id"]}
+    result = answer(method, params)
+    if result is None:
+        reply["error"] = {"code": -32601, "message": "Method not found"}
     else:
-        send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "Method not found"}})
+        reply["result"] = {"resultType": "complete", **result}
+    print(json.dumps(reply), flush=True)

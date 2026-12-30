@@ -1,154 +1,109 @@
-//! D-098 第 7 點：mcp crate 的 `offers_events()` 與 `list_events()`（stdio + HTTP）。
-//! 每個「沒有」的斷言都有只變一個條件的對照組。
+//! D-098（REQ-261 FR-261-08）：`offers_events` 與 `list_events`。
+//!
+//! 「沒有送出 `events/list`」的情境都以 `lists_every_page` 為對照（只差伺服器的行為）。
 
+use super::sa359_stream_stub::{StreamReq, StreamResp, StreamStub};
 use oh_my_moda_config::mcp::McpConfig;
-use oh_my_moda_mcp::{McpClientPool, McpTimeouts};
+use oh_my_moda_mcp::{McpClient, McpTimeouts};
 use serde_json::{json, Value};
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
-const FAKE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/d098_events_server.py");
-const LOG_KEY: &str = "D098_LOG";
-
-fn config(name: &str, mode: &str, dir: &tempfile::TempDir) -> McpConfig {
-    let log = dir.path().join(format!("{name}.log"));
-    let mut env = serde_json::Map::new();
-    env.insert(LOG_KEY.into(), json!(log.to_str().unwrap()));
-    McpConfig::from_str(
-        &json!({"mcpServers": {name: {"command": "python3", "args": ["-I", FAKE, mode], "env": env}}}).to_string(),
-    )
-    .unwrap()
-}
+const SERVER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/d098_events_server.py");
 
 fn timeouts() -> McpTimeouts {
-    McpTimeouts {
-        startup: Duration::from_millis(10_000),
-        request: Duration::from_millis(10_000),
-        ..McpTimeouts::default()
-    }
+    McpTimeouts { startup: Duration::from_secs(10), request: Duration::from_secs(10), idle: None }
 }
 
-fn pool(name: &str, mode: &str, dir: &tempfile::TempDir) -> McpClientPool {
-    McpClientPool::new(config(name, mode, dir), timeouts())
+async fn connect(entry: Value) -> McpClient {
+    let config = McpConfig::from_str(&json!({"mcpServers": {"ev": entry}}).to_string()).unwrap();
+    McpClient::connect("ev", config.server("ev").unwrap(), timeouts(), None).await.expect("連線")
 }
 
-/// 讀取假伺服器紀錄檔，回傳每一行解析後的 JSON 值。
-fn received(dir: &tempfile::TempDir, name: &str) -> Vec<Value> {
-    let content = std::fs::read_to_string(dir.path().join(format!("{name}.log"))).unwrap_or_default();
-    content
-        .lines()
-        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
-        .collect()
+async fn stdio(mode: &str, log: &Path) -> McpClient {
+    connect(json!({"command": "python3", "args": ["-I", SERVER, mode, log.to_str().unwrap()], "env": {}})).await
 }
 
-/// 收到的 `events/list` 請求（連 params）。
-fn list_requests(dir: &tempfile::TempDir, name: &str) -> Vec<Value> {
-    received(dir, name)
-        .into_iter()
-        .filter(|v| v["method"] == "events/list")
-        .collect()
+/// 伺服器收到的 `events/*` 請求；紀錄中一定有其他請求，證明紀錄有寫入。
+fn event_requests(log: &Path) -> Vec<Value> {
+    let lines = std::fs::read_to_string(log).expect("伺服器的紀錄檔");
+    let all: Vec<Value> = lines.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    assert!(!all.is_empty(), "伺服器沒有收到任何請求");
+    all.into_iter().filter(|r| r["method"].as_str().is_some_and(|m| m.starts_with("events/"))).collect()
 }
 
-/// 7-1：新版並宣告事件：兩頁各一個事件；第二頁用第一頁的 nextCursor；兩個請求都有 `_meta`。
+fn names(events: &[Value]) -> Vec<&str> {
+    events.iter().map(|e| e["name"].as_str().unwrap()).collect()
+}
+
 #[tokio::test]
-async fn new_server_declares_events_returns_two_pages() {
+async fn d098_lists_every_page() {
     let dir = tempfile::tempdir().unwrap();
-    let pool = pool("d098-pages", "two_pages", &dir);
-    let client = pool.client("d098-pages").await.expect("connect");
-    let events = client.list_events().await.expect("list_events 成功");
-    assert_eq!(
-        events.iter().map(|e| e["name"].as_str().unwrap()).collect::<Vec<_>>(),
-        vec!["build.finished", "webhook.only", "deploy.started"],
-        "{events:?}"
-    );
-    let reqs = list_requests(&dir, "d098-pages");
-    assert_eq!(reqs.len(), 2, "兩頁都要請求 events/list");
-    assert_eq!(reqs[1]["params"]["cursor"], "c2", "第二頁以第一頁的 nextCursor 做為 cursor");
-    for r in reqs {
-        assert!(
-            r["params"]["_meta"].is_object(),
-            "events/list 請求必須帶 _meta 三欄，got {:?}",
-            r
-        );
-    }
-}
-
-/// 7-2：新版但沒有宣告事件擴充 → 空清單，紀錄中沒有 events/list。
-#[tokio::test]
-async fn new_server_without_extension_returns_empty() {
-    let dir = tempfile::tempdir().unwrap();
-    let pool = pool("d098-noext", "no_ext", &dir);
-    let client = pool.client("d098-noext").await.expect("connect");
-    assert!(!client.offers_events(), "沒宣告擴充時 offers_events() 應為假");
-    let events = client.list_events().await.expect("list_events 成功");
-    assert!(events.is_empty(), "{events:?}");
-    assert!(list_requests(&dir, "d098-noext").is_empty(), "不應送 events/list");
-}
-
-/// 7-3：舊版（server/discover 回 -32601，initialize capabilities.extensions 仍含事件名稱）
-/// → offers_events() 為假，沒有 events/list。
-#[tokio::test]
-async fn old_server_does_not_offer_events() {
-    let dir = tempfile::tempdir().unwrap();
-    let pool = pool("d098-old", "old", &dir);
-    let client = pool.client("d098-old").await.expect("connect");
-    assert!(!client.offers_events(), "舊版連線一律視為不提供事件");
-    let events = client.list_events().await.expect("list_events 成功");
-    assert!(events.is_empty());
-    assert!(list_requests(&dir, "d098-old").is_empty());
-}
-
-/// 7-4：宣告了但 events/list 回 -32601 → list_events 是錯誤。
-#[tokio::test]
-async fn declared_but_events_list_fails_is_error() {
-    let dir = tempfile::tempdir().unwrap();
-    let pool = pool("d098-error", "events_error", &dir);
-    let client = pool.client("d098-error").await.expect("connect");
+    let log = dir.path().join("log");
+    let client = stdio("two_pages", &log).await;
     assert!(client.offers_events());
-    let err = client.list_events().await.err().expect("events/list 失敗應回錯誤");
-    let msg = format!("{err:#}");
-    assert!(msg.contains("-32601") || msg.contains("Method not found"), "unexpected: {msg}");
+    assert!(event_requests(&log).is_empty(), "連線時不查詢事件");
+    let events = client.list_events().await.expect("列出事件");
+    assert_eq!(names(&events), ["build.finished", "deploy.started"]);
+    let requests = event_requests(&log);
+    assert_eq!(requests.len(), 2, "{requests:?}");
+    assert!(requests.iter().all(|r| r["method"] == "events/list"), "{requests:?}");
+    assert!(requests[0]["params"].get("cursor").is_none(), "{requests:?}");
+    assert_eq!(requests[1]["params"]["cursor"], "page-2");
+    for request in &requests {
+        assert!(request["params"]["_meta"].is_object(), "新版請求都有 _meta：{request}");
+    }
 }
 
-/// 7-5（HTTP）：請求標頭 Mcp-Method 是 events/list，回一個事件 → 取得一個。
+/// 沒有宣告的伺服器與舊版連線都不會收到 `events/*`；舊版即使列出同一個擴充名稱也一樣。
 #[tokio::test]
-async fn http_server_returns_one_event() {
-    use super::sa359_stream_stub::{StreamResp, StreamStub};
-    use oh_my_moda_mcp::McpClient;
+async fn d098_undeclared_and_old_servers_are_not_asked() {
+    for mode in ["no_ext", "old"] {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("log");
+        let client = stdio(mode, &log).await;
+        assert!(!client.offers_events(), "{mode}");
+        assert!(client.list_events().await.expect("空清單").is_empty(), "{mode}");
+        assert!(event_requests(&log).is_empty(), "{mode}");
+    }
+}
 
-    let stub = StreamStub::start(move |req| {
-        if req.rpc_method() == "events/list" && req.header("Mcp-Method").is_some() {
-            StreamResp::Plain {
-                status: 200,
-                content_type: "application/json",
-                body: json!({"jsonrpc": "2.0", "id": req.rpc()["id"], "result": {
-                    "resultType": "complete",
-                    "events": [{
-                        "name": "build.finished",
-                        "description": "build finished",
-                        "inputSchema": {"type": "object"},
-                        "payloadSchema": {"type": "object"},
-                    }],
-                }}).to_string(),
-                extra: vec![],
-            }
-        } else {
-            StreamResp::Plain {
-                status: 400,
-                content_type: "application/json",
-                body: json!({"jsonrpc": "2.0", "id": req.rpc()["id"], "error": {"code": -32601, "message": "not found"}}).to_string(),
-                extra: vec![],
-            }
+#[tokio::test]
+async fn d098_server_error_is_reported() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("log");
+    let client = stdio("events_error", &log).await;
+    assert!(client.offers_events());
+    let error = client.list_events().await.expect_err("events/list 失敗");
+    assert!(format!("{error:#}").contains("Method not found"), "{error:#}");
+    assert_eq!(event_requests(&log).len(), 1);
+}
+
+#[tokio::test]
+async fn d098_http_sends_the_method_header() {
+    let stub: Arc<_> = StreamStub::start(|req: &StreamReq| {
+        let result = match req.rpc_method().as_str() {
+            "server/discover" => json!({
+                "supportedVersions": ["2026-07-28"],
+                "capabilities": {"extensions": {"io.modelcontextprotocol/events": {}}},
+            }),
+            "events/list" => json!({"events": [{"name": "build.finished"}]}),
+            _ => json!({}),
+        };
+        StreamResp::Plain {
+            status: 200,
+            content_type: "application/json",
+            body: json!({"jsonrpc": "2.0", "id": req.rpc()["id"], "result": result}).to_string(),
+            extra: vec![],
         }
-    });
-
-    let entry = json!({"type": "http", "url": stub.url("/mcp")});
-    let config = McpConfig::from_str(&json!({"mcpServers": {"web": entry}}).to_string()).unwrap();
-    let client = McpClient::connect("web", config.server("web").unwrap(), timeouts(), None)
-        .await
-        .expect("connect");
+    })
+    .into();
+    let client = connect(json!({"type": "http", "url": stub.url("/mcp")})).await;
     assert!(client.offers_events());
-    let events = client.list_events().await.expect("list_events 成功");
-    assert_eq!(events.len(), 1, "{events:?}");
-    assert_eq!(events[0]["name"], "build.finished");
+    assert_eq!(names(&client.list_events().await.expect("列出事件")), ["build.finished"]);
+    let seen = stub.seen();
+    let headers: Vec<_> = seen.iter().filter(|r| r.method != "GET" && r.rpc_method() == "events/list").map(|r| r.header("Mcp-Method")).collect();
+    assert_eq!(headers.len(), 1);
+    assert_eq!(headers[0].as_deref(), Some("events/list"));
 }
