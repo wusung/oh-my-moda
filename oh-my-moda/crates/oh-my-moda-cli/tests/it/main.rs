@@ -238,6 +238,7 @@ mod d320_slash_skills;
 mod d325_resize_enter;
 mod d329_damaged_registry;
 mod d330_providers;
+mod d333_mcp_http;
 mod doctor;
 mod fork_session;
 mod from_pr;

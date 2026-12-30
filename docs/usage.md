@@ -68,6 +68,15 @@ Bash command
 
 適用於工具權限、auto mode 分類器、進入或移除 worktree、plan mode 選單，以及啟動時的專案 MCP 伺服器核准。
 
+### HTTP MCP 伺服器（MCP 2026-07-28）
+
+HTTP 傳輸的 MCP 伺服器（`--mcp-config` 中 `type: "http"`）會自動判斷新舊版協定：
+
+- **新舊版判斷**：首次連線時先以 `server/discover` 探測，並將每個請求的 `_meta` 帶上 `io.modelcontextprotocol/protocolVersion` 與 `io.modelcontextprotocol/clientCapabilities`。伺服器若支援 `2026-07-28`，即採用新版；否則退回舊版 `initialize` 握手。舊版伺服器的行為除了多一次探測之外完全不變。
+- **探測上限**：探測最多等待 5 秒與剩餘連線時間一半（取較小者）；逾時後改送 `initialize`。整體連線仍受 `MCP_TIMEOUT` 限制。
+- **快取**：判斷結果保留於同一 ommd 行程內（以伺服器名稱與未展開的設定內容為鍵），同名伺服器重新連線時不重複探測；`initialize` 失敗才清除快取、重新探測。
+- **新版限制**：新版伺服器沒有 session、沒有 GET 接續端點，伺服器主動請求（有 `id` 的 `method`）不回覆，通知不加 `_meta`；`subscriptions/listen` 用於工具清單變動訂閱。
+
 **核准提示會顯示實際要執行的內容（D-184，v0.11.0 起）。** 主代理、子代理與分類器失敗後的詢問都相同：
 
 | 工具 | 提示顯示的內容 |
