@@ -52,3 +52,5 @@ HTTP MCP 伺服器支援 MCP 2026-07-28（REQ-261 FR-261-09）。stdio 已由 D-
 第一次 PR CI（run 52741035489）有 4 項失敗，都在 `commands::mcp::health::tests`：假伺服器的回應把 `id` 寫死為 1，`initialize` 現在是第二個請求，因此對不上。已改為回覆請求的 `id`，斷言與產品碼不變。這些是執行檔的單元測試，快速測試跑不到，由本 PR 的 CI 驗證。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1045 50c5877378f1a5a4ad4b1438ffee37adf3d19e1d（pr_merge.py）
