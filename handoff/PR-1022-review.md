@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1022-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 3233f9cbfff678fff723224723efeea912df6624
+**Review：** PASS
+
+D-326：子進程結束後最多再等 500 ms 讀完 stderr（`connection.rs:224` 呼叫 `self.stderr.drained().await`；`stderr_tail.rs` 新增 `drained()` 與 `watch` 通知，上限 `DRAIN = 500ms`），三筆測試分別覆蓋「退出後才印的 stderr 仍被回報」、「連續 50 次都有原因」、「留下的子程序不會拖住錯誤訊息（耗時必須小於 10 秒）」，與任務驗收描述及 commit 說明一致。diff 未觸碰 scripts／hooks／.claude／.github／AGENTS.md、無巢狀重複目錄、無備份／暫存檔、無衝突標記、無憑證；`tests/it/main.rs` 的 mod 宣告保持字母序。CI 紀錄依合併單註記：全部在 head `3233f9cbf` 上通過，d326_ 跑了兩次；CI 最終門檻由合併腳本另行確認，本審查未發現程式碼層級缺陷，不以「測試可能失敗」列為 FAIL。
+
+**備註：**
+- `drained()` 只等一次、上限 500 ms：若伺服器在退出後超過 500 ms 才寫 stderr，該訊息仍會遺失，符合「留下的子程序不可無限等待」的設計，非本 PR 缺陷。
+- D-326 無關聯 REQ 編號，故未另核 REQ 驗收條件；驗收以 merge-platform 任務標題與 commit 說明為準。
