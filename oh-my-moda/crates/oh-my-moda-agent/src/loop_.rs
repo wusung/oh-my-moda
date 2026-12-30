@@ -31,7 +31,7 @@ mod plan_gate;
 mod post_tool_hook;
 mod pre_tool_hook;
 mod prompt_answer;
-mod prompt_hook;
+pub mod prompt_hook;
 mod protected_paths;
 mod offers;
 mod rule_decision;
@@ -61,7 +61,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::path::PathBuf;
 #[cfg(test)] use serde_json::Value; // 同上
-use oh_my_moda_hooks::{Hooks, PromptContext};
+use oh_my_moda_hooks::Hooks;
+pub use oh_my_moda_hooks::PromptContext;
 use generate::TurnFallback;
 #[cfg(test)] use generate::format_fallback_notice;
 use loop_guard::LoopGuard;

@@ -12,6 +12,24 @@ use oh_my_moda_agent::goal::{
 use oh_my_moda_agent::terminal_text::for_stdout;
 use oh_my_moda_cli::{bottom_bar, input_queue, render, statusline};
 
+/// 判斷 `/goal <input>` 是否會設定新目標（參數非空、不是 clear/stop/off/reset/none/cancel、
+/// 且沒有 session_hooks_blocked），供 `UserPromptSubmit` hook 決定是否執行。
+pub fn sets_goal(input: &str, agent: &std::sync::Arc<std::sync::Mutex<Agent>>) -> bool {
+    let guard = match agent.lock() {
+        Ok(g) => g,
+        Err(_) => return false,
+    };
+    let rest = input["/goal".len()..].trim();
+    if rest.is_empty() {
+        return false;
+    }
+    let sub = rest.split_whitespace().next().unwrap_or("");
+    if matches!(sub, "clear" | "stop" | "off" | "reset" | "none" | "cancel") {
+        return false;
+    }
+    guard.settings.hook_policy.session_hooks_blocked().is_none()
+}
+
 /// REQ-091: handle `/goal` (set / show / clear) on the live agent.
 ///
 /// - `/goal` (no args): show condition, status, elapsed, rounds, tokens, reason.

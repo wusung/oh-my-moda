@@ -12,6 +12,7 @@ use oh_my_moda_agent::slash_commands::SlashCommandHandler;
 use oh_my_moda_agent::tool::output_limit::{self, store::ToolResults, OutputContext};
 use oh_my_moda_cli::remote_console::Session;
 use oh_my_moda_cli::remote_conversations::{greeting, Conversations, Slot};
+use crate::interactive::submission::{Origin, Submission};
 use oh_my_moda_config::settings::Settings;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,6 +21,7 @@ use std::time::Duration;
 use tokio::io::{AsyncWriteExt, BufReader};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::Mutex as TokioMutex;
+use uuid::Uuid;
 
 pub(super) type SharedWriter = Arc<TokioMutex<OwnedWriteHalf>>;
 type Lines = Input<BufReader<OwnedReadHalf>>;
@@ -131,7 +133,11 @@ async fn serve_messages(
                 Some(_) => toolbox.get_or_insert_with(|| host.tools.toolbox(model.clone(), &settings)).give_to(&mut agentic_loop),
                 None => agentic_loop.tools.clear(),
             }
-            approver.begin(input);
+            // SA-346：在 approver.begin 之前執行 UserPromptSubmit hook。
+            if check_and_maybe_block(input, &agent, &writer, &session_id).await? {
+                continue;
+            }
+            lock(&agent).inject_history(&mut agentic_loop);
             lock(&agent).inject_history(&mut agentic_loop);
             let recorder = slot.recorder();
             recorder.begin_turn(&[input.to_string()]);
@@ -160,6 +166,32 @@ async fn serve_messages(
         protocol::write_end(&mut *writer, ok).await.context("writing to client")?;
     }
 }
+
+/// SA-346：在 approver.begin 之前執行 UserPromptSubmit hook。
+/// 被擋下時寫回用戶端並回傳 true（呼叫端應 continue）；否則把 hook 附上的內容暫存到 agent 並回傳 false。
+async fn check_and_maybe_block(
+    input: &str,
+    agent: &Arc<Mutex<Agent>>,
+    writer: &SharedWriter,
+    session_id: &str,
+) -> Result<bool> {
+    let session = Uuid::parse_str(session_id).ok();
+    let mut sub = Submission {
+        earlier: Vec::new(),
+        contexts: Vec::new(),
+        origin: Origin::Typed,
+    };
+    if crate::interactive::submission::check(input, input, &mut sub, agent, session).await.is_err() {
+        // 被擋下或中斷：把完整訊息當作回覆送回用戶端（成功），不呼叫 begin_turn。
+        let mut w = writer.lock().await;
+        protocol::write_text(&mut *w, &format!("UserPromptSubmit operation blocked by hook: input refused.")).await.context("writing to client")?;
+        protocol::write_end(&mut *w, true).await.context("writing to client")?;
+        return Ok(true);
+    }
+    lock(agent).hold_prompt_contexts(std::mem::take(&mut sub.contexts));
+    Ok(false)
+}
+
 
 /// 一個回合如何結束。
 enum TurnEnd {
