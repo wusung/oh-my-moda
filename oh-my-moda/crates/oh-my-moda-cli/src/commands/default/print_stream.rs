@@ -7,7 +7,6 @@ use super::structured_output::{run_turns, StructuredOutput};
 use super::{compaction_usage, print_code_review, print_compact, print_local, print_unavailable, turn_report, PrintStats};
 use super::{make_print_result, setup_print_event_sink, stream_json_init};
 use crate::args::Args;
-use crate::commands::usage;
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::compact::CompactError;
 use oh_my_moda_agent::terminal_text::for_stderr;
@@ -144,12 +143,19 @@ impl Stream<'_> {
         };
         if let Some(answer) = self.local(agent, &messages[0], &stats, &make_result).await {
             let between = Between::begin();
-            let (failed, text) = match answer {
-                Ok(text) => (false, text),
-                Err(reason) => (true, reason),
+            let (failed, text, name) = match answer {
+                Ok(answer) => (false, answer.text, Some(answer.name)),
+                Err(reason) => (true, reason, None),
             };
             let subtype = if failed { "error_during_execution" } else { "success" };
-            println!("{}", make_result(failed, subtype, text.trim_end()));
+            let mut result = make_result(failed, subtype, text.trim_end());
+            if let Some(name) = name.filter(|n| !n.is_empty()) {
+                result
+                    .as_object_mut()
+                    .unwrap()
+                    .insert("local_command".to_string(), Value::String(name.to_string()));
+            }
+            println!("{}", result);
             return Done { failed, stop: false, between };
         }
         self.echo()(&messages);
@@ -184,9 +190,11 @@ impl Stream<'_> {
         message: &Message,
         stats: &Mutex<PrintStats>,
         make_result: &dyn Fn(bool, &str, &str) -> Value,
-    ) -> Option<Result<String, String>> {
+    ) -> Option<Result<print_local::Answer, String>> {
         match &message.content {
-            Content::Blank => return Some(Ok(BLANK.to_string())),
+            Content::Blank => {
+                return Some(Ok(print_local::Answer { text: BLANK.to_string(), name: "" }))
+            }
             Content::Unsupported(kind) => {
                 return Some(Err(format!("This message was not sent: ommd accepts only text content blocks, but it contains '{kind}'.")));
             }
@@ -194,28 +202,28 @@ impl Stream<'_> {
         }
         let command = message.command()?;
         if let Some(text) = print_unavailable::answer(command, self.args.disable_slash_commands, self.args.safe_mode, agent) {
-            return Some(Ok(text));
+            return Some(Ok(print_local::Answer { text, name: "" }));
         }
         if self.args.disable_slash_commands {
             return None;
         }
-        if let Some(window) = usage::parse_slash(command) {
-            return Some(Ok(usage::report(self.session, self.model, Some(window)).await));
-        }
-        if let Some(answer) = print_local::answer(command, agent) {
-            return Some(answer);
+        if let Some(answer) = print_local::answer(command, agent, self.session).await {
+            return Some(Ok(answer));
         }
         if let Some(outcome) = print_compact::run(command, agent, FORMAT, self.session_id, stats).await {
             if matches!(outcome, Err(CompactError::Interrupted)) {
                 println!("{}", make_result(true, "error_during_execution", &CompactError::Interrupted.to_string()));
                 exit(true);
             }
-            return Some(Ok(outcome.unwrap_or_else(|e| e.to_string())));
+            return Some(Ok(print_local::Answer {
+                text: outcome.unwrap_or_else(|e| e.to_string()),
+                name: "",
+            }));
         }
         let output = print_code_review::Output { format: FORMAT, session_id: self.session_id, make_result };
         let mut between = Between::begin();
         tokio::select! {
-            review = print_code_review::run(command, agent, &output) => review,
+            _ = print_code_review::run(command, agent, &output) => None,
             _ = between.interrupted() => exit(true),
         }
     }

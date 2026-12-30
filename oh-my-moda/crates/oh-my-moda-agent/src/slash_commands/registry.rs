@@ -10,9 +10,11 @@ pub enum PrintKind {
     ForegroundReview,
     /// 手動壓縮對話（REQ-310 FR-310-03）：由 `-p` 的 `print_compact` 處理。
     Compact,
+    /// 在 `-p` 下在本機執行、不送模型（REQ-296 FR-296-02）。
+    Local,
     /// 在 `-p` 下不可用：印「不可用」，不執行，也不送模型（REQ-296 FR-296-03）。
     Unavailable,
-    /// 維持現況：由 `-p` 既有的個別攔截處理，沒有攔截的原文送模型（種類由 SA-318 填）。
+    /// 維持現況：由 `-p` 既有的個別攔截處理，沒有攔截的原文送模型。
     Unchanged,
 }
 
@@ -30,46 +32,46 @@ const fn cmd(name: &'static str, print: PrintKind) -> SlashCommand {
 
 pub mod unsupported;
 
-use PrintKind::{Compact, ForegroundReview, Unavailable, Unchanged};
+use PrintKind::{Compact, ForegroundReview, Local, Unavailable, Unchanged};
 
 /// 全部斜線指令，依字母序。
 pub const COMMANDS: &[SlashCommand] = &[
     cmd("/agent", Unavailable),
-    cmd("/autocompact", Unchanged),
-    cmd("/clear", Unchanged),
+    cmd("/autocompact", Local),
+    cmd("/clear", Local),
     cmd("/code-review", ForegroundReview),
     cmd("/compact", Compact),
-    cmd("/config", Unchanged),
+    cmd("/config", Unavailable),
     cmd("/context", Unchanged),
     cmd("/copy", Unavailable),
-    cmd("/cost", Unchanged),
-    cmd("/debug", Unchanged),
+    cmd("/cost", Local),
+    cmd("/debug", Local),
     cmd("/exit", Unavailable),
-    cmd("/goal", Unchanged),
+    cmd("/goal", Local),
     cmd("/help", Unavailable),
     cmd("/keybindings", Unavailable),
     cmd("/login", Unavailable),
     cmd("/logout", Unavailable),
     cmd("/mcp", Unchanged),
-    cmd("/model", Unchanged),
-    cmd("/new", Unchanged),
-    cmd("/output-style", Unchanged),
+    cmd("/model", Unavailable),
+    cmd("/new", Local),
+    cmd("/output-style", Local),
     cmd("/permission-mode", Unavailable),
     cmd("/permissions", Unavailable),
     cmd("/plan", Unavailable),
     cmd("/quit", Unavailable),
-    cmd("/recap", Unchanged),
-    cmd("/reset", Unchanged),
+    cmd("/recap", Local),
+    cmd("/reset", Local),
     cmd("/resume", Unavailable),
     cmd("/review", ForegroundReview),
     cmd("/run", Unavailable),
     cmd("/skill", Unavailable),
     cmd("/skill-doctor", Unavailable),
-    cmd("/stats", Unchanged),
+    cmd("/stats", Local),
     cmd("/statusline", Unavailable),
     cmd("/tasks", Unavailable),
     cmd("/teleport", Unavailable),
-    cmd("/usage", Unchanged),
+    cmd("/usage", Local),
     cmd("/usage-credits", Unavailable),
 ];
 
