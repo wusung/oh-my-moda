@@ -112,7 +112,7 @@ pub fn run_command(
 }
 
 /// 讀取 pipe 至 EOF；只保留前 `max` bytes，其餘讀出後丟棄（避免寫端阻塞）。
-fn spawn_reader<R: Read + Send + 'static>(src: Option<R>, max: usize) -> mpsc::Receiver<Vec<u8>> {
+pub(super) fn spawn_reader<R: Read + Send + 'static>(src: Option<R>, max: usize) -> mpsc::Receiver<Vec<u8>> {
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
         let mut kept = Vec::new();
@@ -132,7 +132,7 @@ fn spawn_reader<R: Read + Send + 'static>(src: Option<R>, max: usize) -> mpsc::R
 }
 
 /// 終止腳本與其 process group（`sh -c` 底下的 `sleep` 等子行程一併終止）。
-fn kill_group(child: &mut Child) {
+pub(super) fn kill_group(child: &mut Child) {
     #[cfg(unix)]
     unsafe {
         libc::kill(-(child.id() as libc::pid_t), libc::SIGKILL);

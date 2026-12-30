@@ -10,6 +10,8 @@ use oh_my_moda_model::traits::Usage;
 use serde_json::{json, Value};
 use std::time::Instant;
 
+use super::git_info::{GitFields, Target};
+
 /// 會話層級、啟動後不變的資訊。
 #[derive(Debug, Clone)]
 pub struct SessionInfo {
@@ -174,6 +176,32 @@ pub fn build_payload(info: &SessionInfo, snap: &Snapshot, pricing: &ModelPricing
         }
     }
     payload
+}
+
+/// 寫入 git 欄位；沒有值的鍵移除，不送 `null`（裁決 7）。不執行 git。
+/// `worktree` 只在會話進入 worktree 時存在（`target.worktree`）。
+pub fn set_git(payload: &mut Value, target: &Target, fields: &GitFields) {
+    let repo = fields.repo.as_ref().map(|r| json!({"host": r.host, "owner": r.owner, "name": r.name}));
+    let workspace = &mut payload["workspace"];
+    put(workspace, "git_worktree", fields.git_worktree.as_ref().map(|name| json!(name)));
+    put(workspace, "repo", repo);
+    let worktree = target.worktree.as_ref().map(|(path, original)| {
+        let mut entry = json!({"path": path.to_string_lossy(), "original_cwd": original.to_string_lossy()});
+        put(&mut entry, "name", path.file_name().map(|name| json!(name.to_string_lossy())));
+        put(&mut entry, "branch", fields.branch.as_ref().map(|name| json!(name)));
+        put(&mut entry, "original_branch", fields.original_branch.as_ref().map(|name| json!(name)));
+        entry
+    });
+    put(payload, "worktree", worktree);
+}
+
+fn put(object: &mut Value, key: &str, value: Option<Value>) {
+    match value {
+        Some(value) => object[key] = value,
+        None => {
+            object.as_object_mut().and_then(|map| map.remove(key));
+        }
+    }
 }
 
 #[cfg(test)]
