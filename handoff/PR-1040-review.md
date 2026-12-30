@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1040-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 54b1c548ebf2fcd17c13864edfdb56ecc111d592
+**Review：** FAIL
+- SA-376｜實作缺陷｜oh-my-moda/crates/oh-my-moda-model/src/tls/proxy_guard.rs `request_error`（新第 114 行）：`anyhow::Error::new(error).context(desc)` —— `anyhow::Error` 沒有 `.context` 方法（該方法來自 `anyhow::Context`，且僅對 `Result<T, E>` 實作），而該檔案 import 區（第 7～13 行）未匯入 `anyhow::Context`，diff 亦未補 → `cargo check -p oh-my-moda-model` 編譯失敗，未達成驗收條件「cargo check -p oh-my-moda-model 通過（無錯誤，僅 workspace 未使用 dependency 警告）」。
+
+其餘改動（代理選擇由 ommd 統一做出，不分端點協定；NO_PROXY 以逗號或空白分隔，`*` 表示全部；socks* 判定為協定不支援並封鎖，不回退至其他變數，不改為直接連線；CLAUDE_CODE_CERT_STORE／NODE_EXTRA_CA_CERTS CA 來源；NODE_TLS_REJECT_UNAUTHORIZED=0 只警告不解除驗證；ca_hint 沿 error 鏈偵測 UnknownIssuer 並加提示）已依 REQ-327 FR-327-03/04、07～11 與 OQ-1 實作，單元測試與 sa376_proxy 整合測試亦已依新 API 改寫；checks.md 自動檢查無巢狀重複目錄、備份暫存檔、衝突標記、scripts／hooks／.claude／.github／AGENTS.md 改動與可疑憑證。因上述編譯錯誤，未能確認測試通過，d245_（17 列）／d145_（68 列）／sa261_（TLS CA 政策）等 AC 項須待編譯修正後以 CI 結果為準。
+
+**備註：**
+- roots.rs 呼叫 `CertificateDer::pem_slice_iter(&bytes)` 與 `webpki::anchor_from_trusted_cert(&der)`；本端無 Rust toolchain，無法以 `cargo check -p oh-my-moda-model` 驗證這兩個 API 在 rustls 0.23.49 / 已鎖定版本中是否存在，建議重推前先確認編譯通過。
+- proxy_guard.rs `Resolver::resolve` 對每次 DNS 解析都會以 `all_invalid_proxies()`（16 組無效代理）比對，屬效能取捨，非缺陷。
