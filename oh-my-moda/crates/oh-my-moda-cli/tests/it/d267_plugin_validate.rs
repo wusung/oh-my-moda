@@ -123,7 +123,7 @@ fn dangling_manifest_link_is_an_error() {
 /// 新會話是否自動載入 `name`。
 fn assert_loaded(s: &Sandbox, name: &str, case: &str) {
     let (url, _requests) = stub::start();
-    let vars = [("OMMD_BASE_URL", url.as_str()), ("HTTP_PROXY", ""), ("OMMD_DEBUG", "1")];
+    let vars = [("OMMD_BASE_URL", url.as_str()), ("NO_PROXY", "127.0.0.1"), ("OMMD_DEBUG", "1")];
     let run = s.ommd_with(&["-p", "go"], &vars).code(0);
     assert!(run.stderr.contains(&format!("已自動載入 '{name}'")), "{case}：{}", run.stderr);
 }

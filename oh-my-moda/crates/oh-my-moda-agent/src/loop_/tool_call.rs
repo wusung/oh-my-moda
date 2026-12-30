@@ -45,7 +45,7 @@ impl AgenticLoop {
         if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_call(&call.name, &call.args); }
         self.show_hook_output(&prepared, render_tool_events);
         if let Some(msg) = &prepared.denied {
-            return Ok(self.refuse(tool_call, Source::Hook, &format!("denied by hook: {msg}"), msg.clone(), guard, tool_results, render_tool_events));
+            return Ok(self.refuse(tool_call, Source::Hook, &format!("denied: {msg}"), msg.clone(), guard, tool_results, render_tool_events));
         }
         let show_denial = render_tool_events && self.settings.permissions.prompts != PermissionPrompts::Auto;
         // hook 可能改變檔案系統，所以在 hook 之後才解析。

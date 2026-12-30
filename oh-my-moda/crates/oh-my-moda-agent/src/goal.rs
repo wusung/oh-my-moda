@@ -12,6 +12,7 @@
 //! persists/restores it across sessions (REQ-038 resume).
 
 use crate::history::HistoryEntry;
+use oh_my_moda_config::settings::Settings;
 use oh_my_moda_model::traits::Model;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -306,6 +307,7 @@ pub fn drop_goal(goal: &mut Option<GoalState>) -> Option<String> {
 pub async fn evaluate(
     goal: &mut Option<GoalState>,
     conversation: &str,
+    settings: &Settings,
     model: &Arc<dyn Model>,
 ) -> Option<String> {
     let g = match goal.as_mut() {
@@ -316,7 +318,7 @@ pub async fn evaluate(
     let prompt = build_evaluation_prompt(&condition, conversation);
     // FR-091-14：評估走 small fast model（OMMD_DEFAULT_HAIKU_MODEL 可覆寫），
     // 評估器不帶任何工具（FR-091-04）。
-    let evaluator = evaluator::evaluator_model(model);
+    let evaluator = evaluator::evaluator_model(settings, model);
     match evaluator.generate(&prompt, None).await {
         Ok(generation) => {
             let (verdict, reason) = parse_verdict(&generation.text);

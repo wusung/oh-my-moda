@@ -18,6 +18,8 @@ FR-241-01：ommd 必須提供一種機制來維護待辦事項列表（todo list
 FR-241-02：使用者必須能透過對話新增待辦事項（例如說「我需要先做 X」）。
 FR-241-03：當使用者標記任務為完成時，ommd 必須更新待辦事項列表，將該項目標記為完成。
 FR-241-04：ommd 必須在適當時主動建議使用者標記待辦事項為完成（例如在完成一個步驟後）。
+FR-241-05（使用時機）：todowrite 只用於複雜的多步驟任務；單一步驟、簡單修改或純問答不要使用。
+FR-241-06（呼叫方式）：更新清單的呼叫與下一步的工具呼叫放在同一次回應；`operation` 每次都要帶；`mark_complete`、`remove` 要帶 `create` 結果中的 `id`。
 
 ## 非功能需求 (NFR)
 NFR-241-01：待辦事項列表的儲存不得依賴於外部服務，必須儲存在會話狀態中。
@@ -28,6 +30,8 @@ NFR-241-03：現有測試（`cargo test --workspace`）必須全綠；本 REQ �
 AC-241-01：在互動會話中，使用者說「我需要先建立一個檔案」，ommd 必須在待辦事項列表中保留「建立一個檔案」項目。
 AC-241-02：當使用者完成建立檔案後說「我已完成建立檔案」，ommd 必須更新待辦事項列表，將該項目標記為完成。
 AC-241-03：當使用者完成一個步驟後，ommd 必須在合適時機建議使用者標記待辦事項為完成。
+AC-241-04：針對單一步驟、簡單修改或純問答，ommd 不得使用 todowrite。
+AC-241-05：todowrite 的 `mark_complete` 與 `remove` 必須帶 `create` 結果中的 `id`；缺少 `operation` 參數時必須報錯。
 
 ## 相依
 - REQ-010-session-resume.md（會話識別與 resume 行為，用於保持狀態）
@@ -53,3 +57,4 @@ graph TD
 
 ## 變更紀錄
 - 2026-12-12：重寫，以官方公開文件為來源（how-claude-code-works、tools-reference），標註「system prompt 中維護 todo 列表」為未證實，補充可測驗收條件與優先序。
+- 2026-12-30：依 STUDY-cc-prompt-guidance（T-todo-01）補充 todowrite 使用時機與呼叫方式，新增 FR-241-05／06 與 AC-241-04／05（參照 handoff/OMMD-fewer-model-calls-lead.md 要點 e）。

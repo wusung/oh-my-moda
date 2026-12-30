@@ -41,7 +41,7 @@ pub(super) struct Prepared {
     /// `args` 是生效參數；其餘與模型的呼叫相同。
     pub call: ToolCall,
     pub hook: HookGate,
-    /// hook 擋下，或 `updatedInput` 無效；內容是給模型的完整訊息。
+    /// hook 擋下、參數不是有效 JSON，或 `updatedInput` 無效；內容是給模型的完整訊息。
     pub denied: Option<String>,
     /// 不阻擋的 hook 失敗（D-075）。
     notices: Vec<String>,
@@ -112,6 +112,13 @@ impl AgenticLoop {
     pub(super) async fn prepare_call(&self, call: &ToolCall) -> Prepared {
         let mut prepared = Prepared { call: call.clone(), hook: HookGate::default(), denied: None, notices: Vec::new(), hook_end: None, system_messages: Vec::new() };
         let Some(tool) = self.tools.get(&call.name) else { return prepared };
+        // 參數不是有效 JSON：不執行 hook、不詢問、不執行工具（FR-323-20）。`StructuredOutput` 由工具自己計入不符次數。
+        if call.name != crate::tool::structured_output::STRUCTURED_OUTPUT_TOOL_NAME {
+            prepared.denied = crate::tool::invalid_args::error(&call.name, &call.args);
+            if prepared.denied.is_some() {
+                return prepared;
+            }
+        }
         let cwd = crate::exec_cwd::current().unwrap_or_default();
         let sent = self.file_target(&call.name, &call.args).map_or_else(|| call.args.clone(), |t| t.gate_args(&call.args));
         let outcome = self
@@ -150,6 +157,8 @@ impl AgenticLoop {
         }
         // SA-354：先去掉沒有作用的 `dangerouslyDisableSandbox`；之後的權限、詢問、分類器與執行只看 `unsandboxed::requested`。
         unsandboxed::normalize(&prepared.call.name, &mut prepared.call.args, &self.settings.sandbox);
+        // 模型把 `replace_all` 寫成字串時換成布林值，之後的檢查與 PostToolUse hook 才會一致。
+        crate::tool::edit::normalize(&prepared.call.name, &mut prepared.call.args);
         prepared.system_messages = outcome.system_messages;
         prepared.hook.loss = tool.loss(&prepared.call.args);
         prepared

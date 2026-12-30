@@ -179,7 +179,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         let print_settings = std::sync::Arc::new(print_settings);
         // BOOT-2: wire the tool loop based on effective tools configuration
         // 先用 settings 模型建立 agent（可能為空），代理解析後再確定最終模型（OQ-3：--model ＞ 代理 model ＞ 設定）。
-        let mut print_agent = Agent::new(std::sync::Arc::new(build_model(&print_settings, None)), print_settings.clone()).with_bare(args.bare);
+        let mut print_agent = Agent::new(build_model(&print_settings, None), print_settings.clone()).with_bare(args.bare);
         if let Some(id) = active_session { print_agent.init_scratchpad(&id); } // REQ-197-01：與逐字稿同 id
         print_local::handle(&prompt_text, args.disable_slash_commands, &print_agent); // REQ-016 FR-016-06；REQ-075 FR-075-07；REQ-013 FR-013-05
         apply_print_background_tool(&mut print_agent, args.bare, &active_session, stream_input.is_none());
@@ -213,7 +213,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
             }
         };
         // 確保 agent.model 與最終模型一致（apply_session_agent 可能已設定代理 model）。
-        print_agent.model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
+        print_agent.model = build_model(&print_settings, Some(&model_name));
         print_agent.system_prompt_append = args.append_system_prompt.clone(); // REQ-202 FR-202-06／AC-202-03：-p 同樣疊加
         print_agent.system_prompt_replace = args.system_prompt.clone(); // FR-030-01／02：-p 同樣取代
         // MCP allow-list already resolved once in async_main (D-052: no second resolve／notice).

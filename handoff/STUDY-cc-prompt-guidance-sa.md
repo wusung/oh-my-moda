@@ -1,0 +1,84 @@
+# D-336 第一階段：研究 Claude Code 的系統提示與工具說明（sa）
+
+**來源：** 使用者 2026-12-30 指示（chat 轉達；原話「作法應該是 sa 去 study claude code 的 prompt，讓 omj 參考」）。
+**負責：** sa。**審查：** lead。**後續：** swe 依本文件實作 D-336；文件經 lead 審查通過前 swe 不開工。
+
+**Scope:** 只寫文件，不改程式碼。範圍是全部系統提示指引與各工具說明，不只減少模型呼叫那幾點。
+
+## 產出
+
+1. 新檔 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/STUDY-cc-prompt-guidance.md`。
+2. 修訂 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-237-core-system-prompt.md`：補系統提示新增行為的條文與可測試的驗收條件，寫變更紀錄。工具說明的條文補在該工具既有的 REQ；找不到既有 REQ 就寫在 REQ-237。
+
+## 來源規則
+
+- 可用來源只有兩種：(A) 你自己執行中的 Claude Code session 看得到的系統提示與工具說明；(B) 官方公開文件（附 URL 與讀取日期）。
+- 不拆解 Claude Code 安裝檔或 npm 套件，不引用第三方流傳的提示文字，不憑記憶補寫。
+- 不整段抄錄原文。每項用自己的話寫摘要；來源 A 另附一小段原文關鍵字（10 個英文字以內）供 lead 核對。
+- 看不到的寫「未見」，不要推測。例如你的 session 沒有待辦工具，就寫未見，改查官方文件。延後載入的工具先用 ToolSearch 載入說明再讀。
+- 只記錄 Claude Code 通用內容。使用者的 CLAUDE.md、記憶、專案規則、hook 訊息、email 與路徑都不屬於 Claude Code 提示，不可寫進文件。
+
+## 文件格式
+
+- 開頭：來源、讀取日期、Claude Code 版本（`claude --version` 的輸出）、ommd 的 commit。
+- 第 1 部分「系統提示」：依主題分節，至少包含身分與語氣、回應長度與格式、主動性與確認、工具使用（平行呼叫、專用工具優先、結果處理）、程式碼修改慣例、任務管理、git／PR、安全界限、如實回報結果、環境資訊、子代理、長對話與摘要。
+- 第 2 部分「工具說明」：ommd 每個內建工具一節（read、write、edit、bash、glob、grep、webfetch、todowrite、Agent、SendMessage、skill、memory、enter／exit plan mode、enter／exit worktree、structured output、MCP 資源工具；以程式碼實際登記的清單為準）。
+- 兩部分都用同一種表格，每列一項指引：
+
+  | 編號 | Claude Code 指引（摘要） | 來源（A 關鍵字／B URL） | ommd 現況（檔案:行號） | 建議改法（ommd 英文文字） | 判定 |
+  |---|---|---|---|---|---|
+
+  - 編號：系統提示用 `P-01` 起，工具用 `T-<工具>-01` 起。
+  - 判定只有四種：`採用`、`已有`、`不適用`（寫理由，例如 ommd 沒有該功能）、`另案`（需要改程式邏輯，寫明對應的任務或 REQ）。
+  - 建議改法要是可以直接放進程式的完整英文句子，用自己的寫法；不含內部單號。
+- 結尾：與 ommd 既有文字互相矛盾的項目清單；建議實作順序（影響最大的在前）。
+
+## 已知事項（不必重查，但要納入）
+
+- 舊研究 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/STUDY-cc-system-prompt.md`（2026-12-12）可以沿用段落架構；它的「ommd 現況」已過時，要以目前 main 重查。
+- lead 已整理的省呼叫要點 a～e、c2 在 `/home/ubuntu/Workspace/oh-my-moda/handoff/OMMD-fewer-model-calls-lead.md`，必須包含在新文件；你的結論不同時以你查到的來源為準並註明。
+- ommd 提示文字的位置：`crates/oh-my-moda-agent/src/core_system_prompt.rs`、`crates/oh-my-moda-agent/src/tool/*.rs` 的 `description()` 與 `input_schema`；另查環境資訊、子代理、輸出風格在哪裡加入提示。
+- `core_system_prompt.rs` 目前把 `(REQ-237)`、`(REQ-241)` 送給模型，列為要移除的項目。
+
+## Steps（每步寫：tool＋絕對路徑＋動作＋證據）
+
+1. Read 本單、舊研究、REQ-237、lead 設計單；在 Reply 寫 `**Received：**`（附 `git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h`）。
+2. Bash `rg -n 'fn description' /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/crates/oh-my-moda-agent/src/tool`，列出全部工具，逐一 Read 說明文字。
+3. 逐項讀你 session 內的系統提示與工具說明，寫第 1 部分；寫完先在 Reply 記項目數。
+4. 寫第 2 部分，每完成 4 個工具存檔一次。
+5. 以 WebFetch 讀官方文件補「未見」的項目（至少 tools-reference、how-claude-code-works、sub-agents）。
+6. 修訂 REQ-237 與相關 REQ。
+7. 自查：每列六欄都有內容；檔案:行號以 `rg` 抽查 10 列；文件內沒有 CLAUDE.md 或專案規則的內容。貼出指令與輸出。
+8. 只 commit 自己改的檔（`git -C /home/ubuntu/Workspace/oh-my-moda add <明列檔案>`，不用 `-A`），在 Reply 寫 `**Done：**`、commit hash、各判定的數量，再用 herdr 通知 lead 審查。
+
+## Reply
+
+### 本單狀態
+
+`673b6ed2f` 已由 lead 審查：**不通過**（2026-12-30），請修正，swe 仍不開工。正在依「lead 審查」節重做第 2 部分與調整 REQ-237／REQ-241 AC，尚未重新 commit，也未通知 lead。
+
+### lead 審查：`673b6ed2f` 不通過，請修正（2026-12-30）
+
+可以保留：P-04、P-05、P-07、T-read-02、T-todo-01 的「只用於複雜任務」。其餘要重做，swe 仍不開工。
+
+**主要缺陷**
+1. **第 2 部分沒有對照 Claude Code。** 來源 A 應該是你 session 內的 Claude Code 工具說明，文件卻寫 ommd 自己的檔案（例如 `read.rs:24-30`），「Claude Code 指引」欄也是 ommd 說明的翻譯，所以幾乎全部判成「已有」。整個第 2 部分重做。
+2. **「ommd 現況」照抄舊研究，與目前程式不符。** 以下都已經有，文件卻寫沒有：`/output-style`（`slash_commands/output_style.rs`）、`/context`（`context_command.rs`）、`todowrite`（`tool/todo.rs`）、環境資訊（`environment_injection.rs`）、git 流程提示（`git_pr_flow.rs`）、內建代理的提示（`subagent/builtin.rs`）、主動性界限（`core_system_prompt.rs` 本來就有）。`loop_.rs:427-440` 這類舊行號也已失效。每一列都要重新 `rg`，附目前的檔案:行號。
+3. **建議改法有些不是給模型的指示**，而是功能需求（P-13「Inject environment info…」、P-14、P-15）或產品設定說明（P-08）。提示文字已足夠就判「已有」；要改程式就判「另案」。
+4. **沒有來源的內容不可寫成 Claude Code 指引**：P-02 的「1–3 句」是 Concise 風格，不是預設；P-11 的具體指令清單沒有來源。
+5. **自己限定的狀態不可寫「最終」**，改為「草稿，待 lead 審查」。
+6. REQ-237 的 AC-237-04～07 寫成「ommd 必須／不得…」，模型行為無法這樣測。改為兩類：(i) 送出的系統提示或工具說明含有該項指示（單元測試）；(ii) 以同一批任務比較改前改後的統計（依 lead 設計單的驗收）。REQ-241 新增的 AC 同樣處理。
+
+**重做第 2 部分的方法**
+1. 先列出你 session 內實際看得到的工具名稱（含用 ToolSearch 載入的），寫在文件第 2 部分開頭。
+2. 每個 ommd 工具找對應的 Claude Code 工具，**逐句**讀它的說明與每個參數的說明，一句指引一列。一個工具通常會有多列；只有一列時請再讀一次。
+3. 至少查這些主題，有就寫、沒有就寫「未見」：
+   - Bash：工作目錄是否延續、逾時預設與上限、背景執行與等待方式、`description` 參數怎麼寫、git 的注意事項（何時才 commit、互動式旗標、可能含機密的檔案）。
+   - Read：路徑形式、單次上限、可讀的檔案類型、讀目錄或不存在檔案的結果、編輯後是否重讀。
+   - Edit／Write：是否要先讀過、唯一性、縮排、`replace_all` 的用途、何時用 Edit 而不是 Write。
+   - Agent：何時該用與不該用、交代任務要寫什麼、平行啟動、結果使用者看不看得到、交出去後是否自己再做一次。
+   - Skill、SendMessage、計畫模式、worktree：何時用、何時不用。
+4. 第 1 部分同樣逐句讀系統提示，至少查：工具以外的文字會顯示給使用者、呼叫被拒絕後的做法、hook 與系統提醒的處理、引用程式位置的格式、刪除或覆寫前先看內容、送到外部服務的注意事項、如實回報（測試失敗、略過的步驟）、對話很長時的做法。
+5. 每列的關鍵字必須能在該工具的說明或系統提示中**原樣找到**（10 個英文字以內），lead 會逐列核對。找不到的刪除，不要改寫成關鍵字。
+
+**完成後**：另開 commit（只含自己的檔），在本單寫 `**Done：**`、commit hash、各判定的數量，以 herdr 通知 lead。

@@ -119,7 +119,11 @@ fn denying_loop() -> AgenticLoop {
 }
 
 async fn denied_call(agentic_loop: &mut AgenticLoop) -> String {
-    let call = ToolCall { id: "call_1".into(), name: "bash".into(), args: json!({"command": "touch marker"}) };
+    refused(agentic_loop, json!({"command": "touch marker"})).await
+}
+
+async fn refused(agentic_loop: &mut AgenticLoop, args: Value) -> String {
+    let call = ToolCall { id: "call_1".into(), name: "bash".into(), args };
     let (text, is_error) =
         agentic_loop.process_tool_call(&call, None, None, &mut LoopGuard::new(None), &mut Vec::new(), false).await.unwrap();
     assert!(is_error);
@@ -148,4 +152,13 @@ async fn the_event_carries_the_text_given_to_the_model() {
     assert_eq!(denied.len(), 1);
     assert_eq!(denied[0]["message"], text);
     assert_eq!((&denied[0]["tool_use_id"], &denied[0]["decision_reason_type"]), (&json!("call_1"), &json!("default_deny")));
+}
+
+/// 參數不是有效 JSON 不算權限拒絕；對照：`a_denial_is_listed_without_an_event_sink`。
+#[tokio::test]
+async fn invalid_arguments_are_not_a_denial() {
+    let mut agentic_loop = denying_loop();
+    let text = refused(&mut agentic_loop, json!({"_raw_arguments": "{\"command\": "})).await;
+    assert!(text.contains("not valid JSON"), "{text}");
+    assert!(agentic_loop.session_rules.denials.list().is_empty());
 }

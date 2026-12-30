@@ -203,7 +203,7 @@ pub struct Request {
     pub body: String,
 }
 
-/// 健康檢查與會話都先送 `initialize`，再送 `notifications/initialized`（REQ-319 FR-319-01）；
+/// 健康檢查與會話都先以 `server/discover` 探測，再送 `initialize` 與 `notifications/initialized`（REQ-319 FR-319-01）；
 /// 計數「連線次數」時只看 `initialize`。
 pub fn initializes(seen: &[Request]) -> Vec<&Request> {
     seen.iter().filter(|r| r.body.contains("\"method\":\"initialize\"")).collect()
@@ -270,16 +270,17 @@ impl Remote {
         std::thread::spawn(move || {
             for mut stream in listener.incoming().flatten() {
                 let Some(req) = read_request(&mut stream) else { continue };
+                // `initialize` 不一定是第一個請求（之前先送 `server/discover`），要回覆它自己的 id。
+                let id = match serde_json::from_str::<Value>(&req.body) {
+                    Ok(body) if body["method"] == "initialize" => body["id"].clone(),
+                    _ => json!(1),
+                };
+                let result = json!({"jsonrpc": "2.0", "id": id, "result": {"protocolVersion": "2025-11-25", "capabilities": {}}});
                 sink.lock().unwrap().push(req);
                 match &redirect {
                     Some(to) => respond(&mut stream, "307 Temporary Redirect", &format!("location: {to}\r\n"), ""),
                     // 健康檢查與會話都要求 initialize 回傳協定版本（REQ-319 FR-319-01）。
-                    None => respond(
-                        &mut stream,
-                        "200 OK",
-                        "",
-                        r#"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25","capabilities":{}}}"#,
-                    ),
+                    None => respond(&mut stream, "200 OK", "", &result.to_string()),
                 }
             }
         });

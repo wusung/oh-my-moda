@@ -209,7 +209,7 @@ impl Settings {
 
 /// 主機是否為 loopback：只有 `localhost`、`127.0.0.0/8`、`::1`。
 /// 與 reqwest 使用同一個 URL 解析器，不做字串比對，也不查 DNS。
-fn is_loopback(url: &url::Url) -> bool {
+pub(super) fn is_loopback(url: &url::Url) -> bool {
     match url.host() {
         Some(url::Host::Domain(name)) => name == "localhost",
         Some(url::Host::Ipv4(ip)) => ip.is_loopback(),

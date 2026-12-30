@@ -84,11 +84,12 @@ impl super::Tool for StructuredOutputTool {
     }
 
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
-        let mismatch = self.validator.validate(&args).err().map(|e| {
+        let invalid = super::invalid_args::error(STRUCTURED_OUTPUT_TOOL_NAME, &args);
+        let mismatch = invalid.or_else(|| self.validator.validate(&args).err().map(|e| {
             let path = e.instance_path().to_string();
             let path = if path.is_empty() { "/" } else { path.as_str() };
             format!("Output does not match required schema: {path}: {e}")
-        });
+        }));
         let mut state = self.result.state();
         let Some(mismatch) = mismatch else {
             state.output = Some(args);

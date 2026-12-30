@@ -74,7 +74,7 @@ async fn serve_messages(
     slot: &Slot,
     host: &Host,
 ) -> Result<()> {
-    let model = Arc::new(oh_my_moda_agent::model_access::moda(&settings));
+    let model = oh_my_moda_agent::model_access::moda_session(&*settings);
     let approver = Arc::new(HostApprover::new(host.session.clone(), Arc::clone(writer)));
     let session_id = uuid::Uuid::new_v4().to_string();
     let new_loop = || {

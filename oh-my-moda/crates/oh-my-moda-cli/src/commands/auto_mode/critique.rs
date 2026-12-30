@@ -2,6 +2,7 @@ use crate::args::Args;
 use oh_my_moda_config::auto_mode::CustomRules;
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_model::Model;
+use std::sync::Arc;
 
 /// `ommd auto-mode critique` 引數。
 #[derive(Debug, clap::Args)]
@@ -33,8 +34,9 @@ pub(crate) async fn run(args: CritiqueArgs, cli_args: &Args) -> anyhow::Result<(
     // D-048：critique 回覆較長、推理模型的 thinking 也佔預算，預設上限提高為
     // CRITIQUE_MAX_TOKENS（--max-tokens／OMMD_MAX_TOKENS 仍優先）；截斷或空回覆回錯誤（非 0 結束）。
     // D-060 Redo：固定預設，不讀 CLAUDE_CODE_MAX_OUTPUT_TOKENS、不套用模型清單（rc.11 行為）。
-    let model = oh_my_moda_agent::model_access::anthropic(&settings, model_name.clone())
-        .with_default_max_tokens(CRITIQUE_MAX_TOKENS);
+    let model = oh_my_moda_agent::model_access::model_for(&settings, &model_name, |name| {
+        Arc::new(oh_my_moda_agent::model_access::anthropic(&settings, name).with_default_max_tokens(CRITIQUE_MAX_TOKENS))
+    });
 
     // 建構評估提示詞。
     let prompt = build_critique_prompt(&custom);

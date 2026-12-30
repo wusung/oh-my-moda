@@ -97,7 +97,7 @@ const ENDPOINTS: &[&str] = &[
 pub(super) fn is_credential(name: &str) -> bool {
     let name = name.to_ascii_uppercase();
     let matches = |(prefix, suffix): &(&str, &str)| name.strip_prefix(prefix).is_some_and(|rest| rest.ends_with(suffix));
-    NAMES.contains(&name.as_str()) || PATTERNS.iter().any(matches)
+    crate::env::supplier::is_supplier_key(&name) || NAMES.contains(&name.as_str()) || PATTERNS.iter().any(matches)
 }
 
 pub(super) fn is_endpoint(name: &str) -> bool {

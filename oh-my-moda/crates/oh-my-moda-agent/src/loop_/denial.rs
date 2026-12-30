@@ -17,6 +17,10 @@ impl AgenticLoop {
     /// 記錄一次拒絕：先進入累積器，再送事件。兩件事互不依賴。
     /// `event_sink` 是 `None` 時不組事件，但累積器仍會寫入（AC-171-10）。
     pub(super) fn report_denial(&mut self, source: Source, call: &ToolCall, message: &str) {
+        // 參數不是有效 JSON 是模型的錯誤，不是權限拒絕（FR-323-20）。
+        if crate::tool::invalid_args::error(&call.name, &call.args).is_some() {
+            return;
+        }
         self.session_rules.denials.add(source, call);
         let Some(sink) = self.event_sink.as_mut() else { return };
         sink(json!({
