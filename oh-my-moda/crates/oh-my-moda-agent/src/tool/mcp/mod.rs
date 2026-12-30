@@ -6,6 +6,7 @@
 //! - `result_limit`: size limits for tool results (REQ-294)
 //! - `resources`: `ListMcpResourcesTool`／`ReadMcpResourceTool`
 //! - `catalog`: discovering the servers' tools and following `list_changed`
+//! - `events`: `McpEvents` 工具：列出已連線伺服器提供的事件（REQ-261，只做「列出」）
 //! - `instructions`: the servers' usage instructions in the system prompt (REQ-314)
 //!
 //! [`McpSession`] is also the enforcement point for `--strict-mcp-config`
