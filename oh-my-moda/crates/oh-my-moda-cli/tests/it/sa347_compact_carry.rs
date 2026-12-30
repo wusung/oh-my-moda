@@ -114,13 +114,6 @@ fn wait_shown(term: &Tui, needle: &str) {
     });
 }
 
-/// 等 ommd 處理完剛剛送的輸入，輸入列回到提示符 `❯ `。
-fn wait_round(term: &Tui) {
-    let before = term.count("❯ ");
-    term.wait(&format!("輸入列再次出現（第 {} 次 ❯）", before + 1), move || {
-        term.count("❯ ") > before
-    });
-}
 
 /// -p 路徑的環境（參照 sa347_autocompact.rs）：自建 stub，隔離 HOME 與 project。
 struct PEnv {
@@ -291,8 +284,8 @@ fn manual_compact_carries_files_skills_todos_command_but_not_contents() {
     let mut term = Tui::start(&sb, port, Some(SIZE), &["--session-id", SESSION, "--permission-mode", "bypassPermissions"]);
 
     term.send("請讀 a.txt 與 b.txt，建立待辦 fix the bug，並啟動背景命令 sleep 300\r");
-    stub.wait_len(3);
-    wait_round(&term);
+    stub.wait_len(4);
+    wait_shown(&term, "done");
 
     term.send("/compact\r");
     stub.wait_len(5);
@@ -306,12 +299,11 @@ fn manual_compact_carries_files_skills_todos_command_but_not_contents() {
 
     term.send("next-question\r");
     stub.wait_len(6);
-    wait_round(&term);
 
     let last = stub.nth(6);
     // 壓縮後的請求含搭附標題、摘要、兩檔案路徑、技能內文、待辦、背景命令
     assert!(last.contains("The conversation above was summarized"), "應有搭附標題：\n{last}");
-    let state = last.split("The conversation above was summarized").nth(1).unwrap_or(&last);
+    let state = last.split("The conversation above was summarized").nth(1).expect("應有附回的狀態");
     assert!(state.contains("a.txt") && state.contains("b.txt"), "state 應含兩檔案路徑：\n{state}");
     assert!(state.contains("SKILL-BODY-347"), "state 應含技能內文：\n{state}");
     assert!(state.contains("fix the bug"), "state 應含待辦內容：\n{state}");
@@ -479,8 +471,8 @@ fn skill_with_embedded_command_is_not_re_executed_after_compaction() {
     let mut term = Tui::start(&sb, port, Some(SIZE), &["--session-id", SESSION, "--permission-mode", "bypassPermissions"]);
 
     term.send("go\r");
-    stub.wait_len(1);
-    wait_round(&term);
+    stub.wait_len(2);
+    wait_shown(&term, "done");
 
     // 壓縮前：內嵌命令已執行，marker.txt 內容為 "x\n"。
     let before = std::fs::read_to_string(&marker).unwrap();
@@ -496,10 +488,9 @@ fn skill_with_embedded_command_is_not_re_executed_after_compaction() {
 
     term.send("next-question\r");
     stub.wait_len(4);
-    wait_round(&term);
 
     let last = stub.nth(4);
     assert!(last.contains("SUMMARY-5"), "壓縮後請求應含摘要：{last}");
-    let state = last.split("The conversation above was summarized").nth(1).unwrap_or(&last);
+    let state = last.split("The conversation above was summarized").nth(1).expect("應有附回的狀態");
     assert!(state.contains("SKILL-BODY-5"), "state 應附回技能：\n{state}");
 }
