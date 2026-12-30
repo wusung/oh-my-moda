@@ -1,6 +1,7 @@
 //! REQ-221 FR-221-08 優先順序單元測試（不讀真實憑證檔；憑證庫以閉包注入）。
 use super::*;
 use crate::settings::EndpointSource;
+use crate::settings::provider::definition::ProviderSettings as ProviderSettings;
 
 fn store_with(key: &'static str) -> impl FnOnce(&str) -> Option<(String, String)> {
     move |p: &str| (p == DEFAULT_PROVIDER).then(|| (key.to_string(), "ApiKey".to_string()))
