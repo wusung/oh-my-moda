@@ -1,7 +1,16 @@
 # D-336：ommd 系統提示與工具說明：減少模型呼叫（lead 設計單）
 
 **來源：** 使用者 2026-12-30 指示（chat 轉達），已同意派工。swe 用 NIM（`moda`）。
-**狀態：** 已登錄為 D-336；設計完成；swe 名額 4／4，排在下一個空出的名額，優先於 SA-365 第 2 批。
+**狀態：** 已登錄為 D-336。**swe 尚不可開工**，等第一階段的研究文件經 lead 審查通過。
+
+## 做法（使用者 2026-12-30 調整，取代原本「直接派 swe」）
+
+1. **研究（sa）：** 研究 Claude Code 的系統提示與各工具說明，範圍不限於省呼叫的幾點。產出 `oh-my-moda/docs/requirements/sa/STUDY-cc-prompt-guidance.md`，逐項列 Claude Code 指引、ommd 現況、建議改法。交接單：`/home/ubuntu/Workspace/oh-my-moda/handoff/STUDY-cc-prompt-guidance-sa.md`。
+2. **審查（lead）：** 對照自己 session 可見的內容抽查，確認採用項目，並把本單的「範圍」與「測試」改為引用文件的編號。
+3. **實作（swe，NIM）：** 只依審查通過的文件實作，排在當時下一個空出的名額，優先於 SA-365 第 2 批。項目多時分批，省呼叫的項目先做。
+4. **驗收（lead）：** 依本單「驗收」。
+
+來源限於執行中的 Claude Code session 可見的內容與官方公開文件；ommd 的文字用自己的寫法。下面的對照表與範圍是 lead 的初稿，供 sa 參考，以研究文件為準。
 
 ## 依據
 
@@ -36,7 +45,7 @@ todowrite 至少 120 次失敗，最多的是 `mark_complete` 沒帶 `id`（62 �
   - 原 (4)「git 查詢併成一個指令」：可見的 Claude Code 指引沒有這項要求，git 查詢適用 a（分開呼叫、同一次回應送出）。改為依 a，不要求用 `&&` 串接。
   - 原 (3)「不切 20～30 行小段」：改為 c 的寫法，不寫行數限制。
 
-## 範圍
+## 範圍（初稿；研究文件通過後更新）
 
 1. `crates/oh-my-moda-agent/src/core_system_prompt.rs`：在 Proactivity 之前加一段（a、b、d）：
 
