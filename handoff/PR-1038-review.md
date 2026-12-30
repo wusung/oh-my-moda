@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1038-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** b9353e9c3a09976f13702779ea51717d3a4644d5
+**Review：** PASS
+
+備註：
+- 最後一個 commit b9353e9c3 僅改文件（docs/usage.md、docs/notes/swe/D-307.md），未重跑測試，但前述各 commit CI 已全綠（mcp lib 43/0、mcp it 131/0、cli mcp 226/0、cli d307_ 1/0），不影響判定。
+- `d307_subscriptions.rs` 說 AC-9 五組測試，實際為四個測試函數（含 ac9_not_subscribed_without_capability 三情境、ac9_failed_or_closed_subscription_keeps_tools 兩情境），涵蓋訂閱／不訂閱／訂閱失敗或立即結束／訂閱不延遲呼叫，未構成缺陷。
+- 無 crates/ 外 .rs、無備份暫存檔、無巢狀重複目錄、無衝突標記、無 scripts/hooks/.claude/.github/AGENTS.md 改動、無資源類策略路徑、無憑證，與 checks.md 自動檢查一致。
