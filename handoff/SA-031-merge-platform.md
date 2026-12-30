@@ -1,44 +1,54 @@
 **Task ID:** SA-031
-**PR:** #1018 https://github.com/wusung/oh-my-moda/pull/1018
-**分支：** SA-031-swe-20262668
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-031-swe-20262668
-**Head：** 04cb4e59617de9f8bdf133f6803d90ce85bd1ea8
-**標題：** -p 把位置參數與 stdin 一起送出，--output-format 無效值 exit 1
-**開立：** task_pr.py 2026-12-30 07:30:01（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #1028 https://github.com/wusung/oh-my-moda/pull/1028
+**分支：** SA-031-swe-20262681
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-031-swe-20262681
+**Head：** b1f4226df269269856194ce67d4d5725e7bdd9c3
+**標題：** -p 支援 --input-format stream-json 多輪輸入
+**開立：** task_pr.py 2026-12-30 09:23:51（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-## 摘要（SA-031 第 1 批，REQ-031 FR-031-02、06、07）
+## 摘要（SA-031 第 2 批，REQ-031 FR-031-01、03～05）
 
-`ommd -p` 現在把位置參數與 stdin 一起送給模型，與 Claude Code 相同。以前有位置參數時，管線的內容會被默默丟掉，`git diff | ommd -p "review this"` 只送出「review this」。
+`ommd -p` 新增 `--input-format text|stream-json`。`stream-json` 讓其他程式以一個行程進行多輪對話：stdin 每行一則使用者訊息，每個回合輸出 `system/init`、過程事件與一個 `result`。
 
-- 位置參數在前，換行後接 stdin 原文。
-- 管線開著但 3 秒內沒有資料時不再等待，stderr 印一行警告；沒有位置參數時結束碼為 1。收到第一筆資料之後讀到結束，沒有上限。
-- `--output-format` 的值無效時結束碼為 1，訊息與 Claude Code 相同；互動模式忽略這個旗標。
+- 收到一則就開始處理，不等 stdin 關閉。所有回合屬於同一個會話；用量只計該回合，`total_cost_usd` 累計。
+- 回合進行中送達的訊息會排隊：執行工具期間的併入該回合，其餘在回合結束後合併成下一個回合。
+- 無法解析的一行立即以結束碼 1 結束，包括回合進行中；其他情況的結束碼依最後一個回合。
+- `/usage`、`/compact`、`/code-review` 等指令以 `result` 回覆，不結束執行。
+- `--replay-user-messages` 在這個模式輸出帶有 `uuid` 的事件。
+- 沒有進行中的回合時，SIGINT 以最後一個回合的結束碼結束；SIGTERM 仍以訊號結束。
 
-## 不相容變更（需列入 v0.12.0 changelog）
+行為依 Claude Code 2.1.358 的本機實測（隔離 HOME、假金鑰、無外網）。
 
-- 有位置參數時，stdin 的內容會一併送出。不需要時請加 `< /dev/null`。
-- `while read` 迴圈內的 `ommd -p` 會讀走迴圈剩下的輸入，請加 `< /dev/null`。
-- 很慢才輸出的命令以管線接給沒有位置參數的 `ommd -p`，會從成功變成結束碼 1。請先存成檔案，再以 `< 檔案` 傳入。
-- `--output-format` 無效值的結束碼由 2 改為 1；沒有 `-p` 時不再報錯。
+## 與需求文件不同、以 Claude Code 為準
 
-## 規格沒寫、這次決定的
+- **`result` 可能少於訊息數量。** REQ 寫「每則一個 `result`」；Claude Code 會合併排隊中的訊息。兩則一起送時仍是兩個。
+- **結束碼依最後一個回合。** REQ 寫「任一輪失敗即非 0」；Claude Code 在失敗後又成功時為 0。
 
-- `/usage` 等在本機處理的指令不讀 stdin。它們略過端點的信任檢查，併入 stdin 後會變成送給模型的訊息，等於繞過檢查。
-- 斜線指令只由 stdin 傳入時去掉前後空白，否則結尾換行會讓比對失敗。
+## 與 Claude Code 不同
+
+- SIGINT 中止回合後結束碼為 1（Claude Code 為 0），與 ommd 現有的 `-p` 一致（AC-168-29）。
+- 圖片等非文字區塊不送出，以 `is_error` 的 `result` 說明：ommd 目前只能送文字。
+- 控制請求一律回覆不支援。Agent SDK 啟動時會送 `initialize`，因此還不能用它驅動 ommd。
+- 不處理 `assistant` 訊息、`shouldQuery`、`priority`，也不依 `uuid` 去除重複。
+
+## 不相容變更
+
+沒有。未使用 `--input-format` 時，行為不變。
 
 ## 不在這個 PR
 
-`--input-format` 與 stream-json 多輪輸入（FR-031-01、03～05），以及 `stream-json` 未加 `--verbose` 的提示（REQ-012 FR-012-10）。
+控制協定（REQ-043）；`stream-json` 未加 `--verbose` 的提示（REQ-012 FR-012-10），目前不加也能執行。
+
+## 重構
+
+`-p` 的本機指令與回合結果原本印完就結束行程，現在拆成「回傳結果」與「印出並結束」，單次執行與多輪共用。單次執行的輸出與結束碼不變，由既有測試確認。
 
 ## 測試（GitHub Actions）
 
-- 單元測試：等待上限、跨次讀取的 UTF-8、合併規則。
-- 端到端 `sa031_`：以送給模型的請求判定，涵蓋 AC-031-01、02、11、12（以非終端啟動代替）、14、15、17～19 與本機指令。
-- 既有測試：`sa012_`、`sa049_`、`d167_`、`d008_`、`d138_`、`sa034_`、`sa043_`、`d242_`、`boot1`、`boot2`、`resume`、`sa133_`。`sa012_` 兩項與 `sa049_` 的模型 stub 隨新行為更新。
-- 執行版本：`sa012_`、`sa031_` 在最終 commit 重跑通過；其餘各組在 `80f2e6a6a` 上通過，之後只改測試檔並併入 main。
-- 更新：`d114_dialog::ac20_argument_errors_come_first` 原本要求互動模式的 `--output-format stream-json` 報錯，已改用仍會報錯的兩種參數（無效值、缺少必要旗標的 `--include-partial-messages`）；`d114_` 在最終 commit 通過。
+- 單元測試 `stream_input`：解析、錯誤訊息、合併規則、不等 EOF。
+- 端到端 `sa031_stream_input`、`sa031_stream_errors`：涵蓋 AC-031-03～10、13、20、AC-034-07，以及中斷、接回會話、`/compact`、`--json-schema`、排隊與合併。
+- `oh-my-moda-agent` 與 `oh-my-moda-cli`：`--lib` 與整合測試整套。
+- `oh-my-moda-cli` 的 `main.rs` 底下的單元測試（例如 `args/tests.rs`），開 PR 前的快速測試跑不到，只由本 PR 的 CI 執行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-**已合入：** PR #1018 f77041ab12d4f6573004dd4da2ecb5e0d6547ca0（pr_merge.py）
