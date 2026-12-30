@@ -6,37 +6,28 @@
 use crate::d217_support::stub::{bash, text, Reply, Stub};
 use crate::d217_support::Sandbox;
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 const AUTO: &[&str] = &["--permission-prompts", "auto"];
 
-/// 沙盒內唯一的 `.messages.jsonl`。
+/// 沙盒內唯一的 `.messages.jsonl`（複用 d217_support 已有的 `transcript()`）。
 fn transcript(sb: &Sandbox) -> PathBuf {
-    let mut files: Vec<PathBuf> = std::fs::read_dir(sb.path("sessions"))
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .filter(|p| p.extension().map(|e| e == "messages.jsonl").unwrap_or(false))
-        .collect();
-    files.sort();
-    assert_eq!(files.len(), 1, "{files:?}");
-    files.remove(0)
+    sb.transcript()
 }
 
-/// 會話目錄內唯一的 session 記錄（`.json`），回傳其 `id`。
+/// 沙盒內唯一 session 記錄檔的 id（從檔名取得，不讀 session 紀錄內容）。
 fn session_id(sb: &Sandbox) -> String {
-    let mut files: Vec<PathBuf> = std::fs::read_dir(sb.path("sessions"))
+    let name = transcript(sb)
+        .file_name()
         .unwrap()
-        .map(|e| e.unwrap().path())
-        .filter(|p| p.extension().map(|e| e == "json").unwrap_or(false))
-        .collect();
-    files.sort();
-    assert_eq!(files.len(), 1, "{files:?}");
-    let v: Value = serde_json::from_str(&std::fs::read_to_string(&files[0]).unwrap()).unwrap();
-    v["id"].as_str().unwrap().to_string()
+        .to_str()
+        .unwrap()
+        .to_string();
+    name.strip_suffix(".messages.jsonl").unwrap().to_string()
 }
 
 /// 檔案內的全部非空行。
-fn lines_of(path: &Path) -> Vec<String> {
+fn lines_of(path: &PathBuf) -> Vec<String> {
     std::fs::read_to_string(path)
         .unwrap()
         .lines()
@@ -51,9 +42,10 @@ fn stamp_of(line: &str) -> String {
     let v: Value = serde_json::from_str(line).unwrap();
     let ts = v["timestamp"]
         .as_str()
-        .expect("行應有字串形式的 timestamp：{line}")
+        .unwrap_or_else(|| panic!("行應有字串形式的 timestamp：{line}"))
         .to_string();
-    chrono::DateTime::parse_from_rfc3339(&ts).expect("timestamp 應為 RFC3339：{ts}");
+    chrono::DateTime::parse_from_rfc3339(&ts)
+        .unwrap_or_else(|_| panic!("timestamp 應為 RFC3339：{ts}"));
     assert!(ts.ends_with('Z'), "timestamp 應以 Z 結尾：{ts}");
     ts
 }
@@ -151,21 +143,26 @@ fn d334_resume_and_fork_keep_old_lines() {
         "resume 後舊行不得改寫；\n前：{before}\n後：{after}"
     );
 
-    // --fork-session：新檔的舊行保留原時間戳（逐字出現）
+    // --fork-session：新檔只保證對話行逐字保留（request_usage 行不是對話）。
     let id = session_id(&sb);
     assert!(sb.print(port, &["--resume", &id, "--fork-session", "-p", "forked"], &[]));
     let _ = request_messages(&stub, 3);
     let all: Vec<PathBuf> = std::fs::read_dir(sb.path("sessions"))
         .unwrap()
         .map(|e| e.unwrap().path())
-        .filter(|p| p.extension().map(|e| e == "messages.jsonl").unwrap_or(false))
+        .filter(|p| p.to_string_lossy().ends_with(".messages.jsonl"))
         .collect();
     let forked = all
         .iter()
-        .find(|p| p != &before_path)
+        .find(|p| p.as_path() != before_path.as_path())
         .expect("應產生分叉後的新紀錄檔");
     let forked_text = std::fs::read_to_string(forked).unwrap();
-    for line in before.lines() {
+    let kept: Vec<&str> = before
+        .lines()
+        .filter(|l| !l.contains(r#""type":"request_usage""#))
+        .collect();
+    assert!(kept.len() >= 2, "至少有 user 與 assistant：{before}");
+    for line in kept {
         assert!(
             forked_text.lines().any(|l| l == line),
             "forked 紀錄應保留原行：{line}"
@@ -184,6 +181,7 @@ fn d334_stripped_timestamps_send_same_messages() {
     let (stub_a, port_a) = Stub::start(vec![Reply::Sse(vec![text("hello-reply")])]);
     run_print(&sb_a, port_a, &["-p", "hello"]);
     let original = std::fs::read_to_string(&transcript(&sb_a)).unwrap();
+    assert!(original.contains("\"timestamp\""), "原始紀錄應有 timestamp：{original}");
 
     // 沙盒 B：同一份紀錄，每行移除 timestamp。
     let sb_b = Sandbox::new();
@@ -195,12 +193,13 @@ fn d334_stripped_timestamps_send_same_messages() {
             let trimmed = line.trim();
             match trimmed.rfind(",\"timestamp\":\"") {
                 Some(pos) if trimmed.ends_with('}') => format!("{}}}", &trimmed[..pos]),
-                None => trimmed.to_string(),
+                _ => trimmed.to_string(),
             }
         })
         .collect::<Vec<_>>()
         .join("\n")
         + "\n";
+    assert!(!stripped.contains("\"timestamp\""), "移除後不應有 timestamp：{stripped}");
     let path_b = transcript(&sb_b);
     std::fs::write(&path_b, &stripped).unwrap();
 

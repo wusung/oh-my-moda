@@ -12,7 +12,7 @@ fn ts_of(line: &str) -> String {
     let v: Value = serde_json::from_str(line).unwrap();
     v["timestamp"]
         .as_str()
-        .expect("行應含字串形式的 timestamp：{line}")
+        .unwrap_or_else(|| panic!("行應含字串形式的 timestamp：{line}"))
         .to_string()
 }
 
