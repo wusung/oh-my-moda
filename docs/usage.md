@@ -2846,7 +2846,12 @@ COLUMNS=60 ommd context all > context.txt   # 以 60 欄寬輸出列表形式
   - `workspace.added_dirs` 列出 `--add-dir` 與 `permissions.additionalDirectories` 的目錄，沒有時是 `[]`。以前固定是空陣列。
   - 以 `--resume`、`--continue` 接回有名稱的會話時，`session_name` 是原本的名稱。
   - **不相容變更：** 沒有值的 `session_name`、`session_id`、`transcript_path`、`agent` 整個省略，不再送 `null`；也不再送 `hook_event_name`。腳本請用 `jq` 的 `//` 處理缺少的欄位，例如 `.session_name // "未命名"`。
-  - 尚未提供：`prompt_id`、`effort`、`vim`、`prompt_cache`、`pr`、`worktree`、`workspace.repo`、`workspace.git_worktree`。
+  - 尚未提供：`prompt_id`、`effort`、`vim`、`prompt_cache`、`pr`。
+- git 欄位（v0.12.0 起，尚未出版；SA-377）。沒有值時整個省略：
+  - `workspace.repo.{host,owner,name}`：取自 `origin` 的網址，不含帳號與密碼。`owner` 可含斜線（GitLab 子群組）。沒有 `origin`，或 `origin` 是本機路徑時省略。
+  - `workspace.git_worktree`：目前目錄屬於 `git worktree add` 建立的工作樹時，是它在 git 中的名稱；主工作樹省略。
+  - `worktree.{name,path,original_cwd,branch,original_branch}`：只有以 `--worktree` 啟動，或以 `EnterWorktree` 工具進入 worktree 時才有。`HEAD` 不在分支上時省略對應的分支。
+  - git 在背景查詢，不延遲提示框：剛啟動或剛切換目錄時，第一次傳入的 JSON 可能還沒有這些欄位，查到後會再執行一次腳本。查詢最多 2 秒，逾時就省略。
 - 上下文用量（v0.12.0 起，尚未出版；D-243）：`context_window` 只看主對話**最近一次**模型回應，不累加，也不含子代理。
   - `total_input_tokens` 是該次的輸入，含寫入與讀取快取的 token；`total_output_tokens` 是該次的輸出；`current_usage` 是端點回報的四個原始欄位。
   - `used_percentage` 的分母是有效視窗（預設為模型的整個上下文窗口，見 `/autocompact`）；自動壓縮關閉時是 `context_window_size`。`remaining_percentage` 為 100 減去它。
@@ -2869,7 +2874,7 @@ jq -r '"[\(.model.display_name)] \(.context_window.used_percentage // "--")%"'
 限制：
 - **上下文用量不準確，不要依百分比判斷是否該壓縮（D-243，目標 v0.12.0 修正）。** v0.11.0 起把每一回合回報的用量累加，對話愈長愈高估：三個回合的輸入用量為 1,000、2,000、3,000 時，依序顯示約 1,000、3,000、6,000。v0.9.0、v0.10.0 只依對話文字估算（與 `/context` 同源），不含系統提示與工具定義，也不採用端點回報的用量，通常低估。
 - `cost.total_cost_usd` 從 v0.11.0 起才會計算，無法取得模型單價時為 0；v0.11.x 的數字偏高，v0.12.0 起修正（D-279）；v0.10.0 以前固定為 0。`cost.total_lines_added`、`cost.total_lines_removed` 各版都固定為 0。
-- `rate_limits.*`、`prompt_cache.*`、`vim`、`pr`、`worktree` 欄位尚未提供。
+- `rate_limits.*`、`prompt_cache.*`、`vim`、`pr` 欄位尚未提供；`worktree` 從 v0.12.0 起提供。
 - 腳本若把背景子行程留著（例：`sleep 30 & echo x`），會等到逾時，輸出為空。
 - 輸入超過一行時，就地更新可能偏移一行，下一個提示框會恢復正常。
 
