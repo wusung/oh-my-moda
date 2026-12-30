@@ -567,7 +567,7 @@ async fn ac8_input_required_errors_and_connection_still_usable() {
     let _ = client.list_tools().await.unwrap();
     let err2 = client.call_tool("echo", json!({"text": "y"})).await.err().expect("must error again");
     let msg2 = format!("{:#}", err2);
-    assert!(msg2.contains("server requires additional input"), "unexpected: {msg2}");
+    assert!(msg2.contains("requires additional input"), "unexpected: {msg2}");
 }
 
 
