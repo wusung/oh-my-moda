@@ -36,6 +36,16 @@ async fn run(hooks: Vec<HookCommand>) -> PermissionRequestOutcome {
     Hooks::new(settings).run_permission_request(session(), call).await
 }
 
+/// 有 tokio 執行緒的 `run`：`run_permission_request` 會啟動行程並 `tokio::spawn`
+/// 寫 stdin，必須在執行緒上跑。
+fn run_blocking(hooks: Vec<HookCommand>) -> PermissionRequestOutcome {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    rt.block_on(run(hooks))
+}
+
 /// 單一 hook 的判定（繞過行程啟動，直接驗證 judge 邏輯）。
 fn one(outcome: HookOutcome, block: bool) -> HookVerdict {
     judge(&hook("check", block), outcome, false)
@@ -159,11 +169,11 @@ fn message_must_be_a_string() {
 
 #[test]
 fn multiple_allow_take_the_last_updated_input() {
-    let out = futures::executor::block_on(run(vec![
+    let out = run_blocking(vec![
         hook(r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":"allow","updatedInput":{"command":"m1"}}}"#, false),
         hook(r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":"allow","updatedInput":{"command":"m2"}}}"#, false),
         hook(r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":"allow","updatedInput":{"command":"m3"}}}"#, false),
-    ]));
+    ]);
     assert_eq!(
         out.answer,
         Some(PermissionAnswer::Allow { updated_input: Some(json!({"command": "m3"})) })
@@ -174,7 +184,7 @@ fn multiple_allow_take_the_last_updated_input() {
 /// `deny` 優先於 `allow`（不等慢的 hook；整合測試再驗證總時間小於 10 秒）。
 #[test]
 fn deny_wins_over_an_allow_hook() {
-    let out = futures::executor::block_on(run(vec![
+    let out = run_blocking(vec![
         hook(r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":"allow"}}"#, false),
         hook(r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":"deny","message":"blocked"}}"#, false),
     ]));
@@ -190,7 +200,11 @@ fn no_matching_hook_means_no_decision() {
     let mut settings = Settings::default();
     settings.hooks.hooks.insert("PostToolUse".to_string(), vec![HookMatcher { hooks: vec![hook("cat", false)], ..Default::default() }]);
     let call = PermissionRequestInput { tool: "Bash", input: &json!({"command": "touch m1"}) };
-    let out = futures::executor::block_on(Hooks::new(settings).run_permission_request(session(), call));
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let out = rt.block_on(Hooks::new(settings).run_permission_request(session(), call));
     assert_eq!(out.answer, None);
     assert!(out.failures.is_empty() && out.warnings.is_empty() && out.system_messages.is_empty());
 }
