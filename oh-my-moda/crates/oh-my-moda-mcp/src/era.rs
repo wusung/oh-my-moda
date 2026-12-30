@@ -227,7 +227,7 @@ pub async fn detect_stdio(
     // A.4：連線在探測期間結束行程 → 重新啟動一次直接送 legacy initialize。
     if conn.is_closed() {
         conn.shutdown().await;
-        return direct_legacy(name, server, sink, timeouts.startup, remaining(deadline), &key).await;
+        return restart_legacy(name, server, sink, timeouts.startup, remaining(deadline), &key).await;
     }
 
     let decision = probe.as_ref().map_or(Decision::Legacy, decide);
@@ -250,7 +250,7 @@ pub async fn detect_stdio(
 
     if conn.is_closed() {
         conn.shutdown().await;
-        return direct_legacy(name, server, sink, timeouts.startup, remaining(deadline), &key).await;
+        return restart_legacy(name, server, sink, timeouts.startup, remaining(deadline), &key).await;
     }
 
     // 啟動慢的新版 server：探測逾時，`initialize` 被拒絕。同一條連線再問一次。
@@ -266,6 +266,22 @@ pub async fn detect_stdio(
 
     EraTable::instance().clear(&key);
     Err(error)
+}
+
+/// 探測或握手期間伺服器結束，重新啟動一次。
+/// ommd 正在結束時，伺服器是由 ommd 關閉的，不可再啟動：伺服器的啟動動作會多執行一次。
+async fn restart_legacy(
+    name: &str,
+    server: &McpServer,
+    sink: Option<McpEventSink>,
+    startup: Duration,
+    remaining: Duration,
+    key: &(String, String),
+) -> Result<(StdioConnection, Value)> {
+    if crate::child_registry::is_exiting() {
+        bail!("MCP server '{name}' was stopped because ommd is exiting");
+    }
+    direct_legacy(name, server, sink, startup, remaining, key).await
 }
 
 /// 直接送舊版握手（不探測），失敗時清快取。用於 AC-7 已知舊版與 A.4 重新啟動。
