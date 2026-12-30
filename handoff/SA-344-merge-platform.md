@@ -42,3 +42,5 @@ SA-344 第 2 批：`ommd purge` 移除 `~/.ommd.json` 的專案條目、資料�
 - `purge/` 之下的單元測試（`claude_json`、`sessions`、`background`）與 `mcp` 的單元測試屬於 `ommd` 執行檔（`main.rs`），`quick_test.py` 跑不到，只有 CI 會跑。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1029 703da75300fc88fc41524f2b3734fe1b41339de4（pr_merge.py）
