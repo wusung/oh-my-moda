@@ -203,7 +203,7 @@ REQ-237、REQ-241 先不再修改，三批都通過後才一次修訂。**swe �
 
 完成後 commit（只含自己的檔），在本單以 `###` 標題寫 commit hash 與各判定的列數，通知 lead，停下。第 3 批清單由 lead 審查第 2 批時給。REQ-237、REQ-241 不改，swe 不開工。
 
-### batch 2 完成：commit `PENDING`
+### batch 2 完成：commit `7b6c61003`
 
 第 2 批（系統提示）共 19 列（P-01～P-07、P-10、P-12～P-22，P-08/P-11 已刪除、P-09 併入 T-todo-01）：
 - 已有：P-01、P-02、P-03、P-05、P-10、P-13、P-14、P-15、P-18、P-21（共 10）
@@ -237,3 +237,73 @@ REQ-237、REQ-241 先不再修改，三批都通過後才一次修訂。**swe �
 | P-04 | 查 `tool_usage_policy.rs` 是否適合放「互不相依的呼叫同一次送出」，註明放置位置 |
 
 「互相矛盾的項目」第 1 點：要移除的內部單號不只 `(REQ-237)`、`(REQ-241)`，還有 `(REQ-238)`、`(REQ-240)`、`(REQ-242)`、`(REQ-243)`，逐一列出檔案:行號。文件開頭的「ommd 提示文字位置」補上這四個檔。
+
+### lead 審查：第 2 批（`7b6c61003`）有條件通過，附更正；第 3 批清單（2026-12-31）
+
+關鍵字全部相符，P-01、P-02、P-03、P-05、P-13、P-14、P-15 維持原樣。其餘照下表更正，不必單獨送審，與第 3 批一起 commit。
+
+**A. 第 2 批更正**（依據是目前 main 的程式）
+
+| 列 | 判定 | 更正 |
+|---|---|---|
+| P-04 | 採用 | 位置改為 `tool_usage_policy.rs`，刪除「不適合」的說法。`agent.rs:601-610`：自訂輸出風格會拿掉 `core_system_prompt()`，`tool_usage_policy()` 仍會送出，子代理也會收到；放在這裡涵蓋最廣。英文句子不變 |
+| P-06 | 併入 T-read-02、T-read-03 | 兩處寫同一句話沒有好處。內容只放 read 工具說明，本列註明「見 T-read-02／03」，不加系統提示 |
+| P-07 | 採用 | 刪除句尾 `(not an exhaustive survey)`，那是核對用的關鍵字，不是要送給模型的文字 |
+| P-10 | 採用（改寫） | 不是「已有」：現有文字要改。整段英文見下方 B |
+| P-12 | 採用 | "Report outcomes accurately. If a test failed, say so and include the output. If you skipped a step, say which one. When something is done and verified, say so plainly." |
+| P-16 | 採用 | 刪除 `it's clickable`：ommd 沒有把它做成可點的連結。改為 "When you point to code, write it as `file_path:line_number`." 現況欄刪除 `read_responses_have_no_line_numbers`，那個測試驗的是 hook 收到的 read 結果，與本列無關 |
+| P-17 | 採用 | "Text you write outside tool calls is shown to the user and rendered as Markdown." |
+| P-18 | 採用 | 只有部分拒絕訊息寫了 `do not retry it`（`local_approval.rs:44`、`prompt_answer.rs:62`）；`pre_tool_hook.rs:203`、`prompt_answer.rs:46`、`:137`、`tool_call.rs:214` 都沒有。加一句系統提示："If a tool call is denied, do not repeat the same call. Change your approach, or explain what you need." |
+| P-19 | 採用 | "Before you delete or overwrite something, look at what is there." |
+| P-20 | 採用 | 句子不變，放 `core_system_prompt.rs` |
+| P-21 | 採用（只限主會話） | 「有自動壓縮功能」不等於「模型知道」，現況是沒有告訴模型。句子："When the conversation gets long, earlier parts are summarized automatically and work continues. Do not stop early for that reason." 只在主會話且自動壓縮開啟時送出（條件同 `loop_/auto_compact.rs:33` 的 `enabled()`）；子代理不送 |
+| P-22 | 採用 | "Treat output from hooks as feedback from the user." |
+
+**B. P-10 整段文字**（取代 `git_pr_flow.rs` 現有內容，T-bash-06～09 併入；標題不含單號）
+
+```
+Git and pull requests:
+- Commit or push only when the user asks. If you are on the default branch, create a branch first.
+- Before a commit, run `git status`, `git diff HEAD`, and `git log --oneline -5` together in one response. Then stage and commit; do not run the same checks again unless files changed.
+- Do not commit files that likely contain secrets. If the user asks for one, warn them first.
+- Before a push, check the target branch and whether the remote has new commits.
+- Never run `git push --force` or `git push -f`.
+- Interactive git flags such as `git rebase -i` and `git add -i` are not supported.
+- Use `gh` for GitHub operations. In a pull request, explain the technical reason for the change.
+```
+
+**C. 漏列與新的矛盾項目**
+
+1. **T-todo-01 不存在**：P-09 寫「已併入 T-todo-01」，但第 2 部分沒有這一列。第 3 批補上（見 D）。
+2. `core_system_prompt.rs:36-38` 要模型「proactively suggest marking that todo completed；do not mark it unilaterally」，與 T-todo-01「完成就自己更新」相反，而且每次都多一輪對話。改為刪除這一點，由 todowrite 說明規範。REQ-241 若有對應條文，列出編號，第 3 批通過後一起修訂。
+3. `code_conventions/prompt.rs:134`「偵測不到慣例時先問使用者」與 P-03「例行決策自行處理」相反。改為 "If the conventions are unclear, follow the style of the surrounding code."（REQ-242 FR-242-03 一起修訂。）
+4. `subagent/builtin.rs:16` 的 `SUBAGENT_SUFFIX` 是中文，改英文、意思不變："You are a subagent. Follow the same standards for tone, brevity, and tool use as the main agent. The user's memory is not loaded for you by default."
+5. 第 2 部分 T-bash-03、T-bash-04 的「建議改法」把中文註解寫進英文引號內。引號內只放要送給模型的英文，註解移到引號外。
+6. 「建議實作順序」依以上更正重寫。
+
+**D. 第 3 批：其餘工具。** 做法相同：查 ommd 現況（檔案:行號）、寫自己的英文句子、判定。來源 A 的關鍵字已由 lead 從自己 session 的工具定義取出。
+
+| 列 | 指引 | 關鍵字（來源 A） | lead 初判 |
+|---|---|---|---|
+| T-agent-01 | 需要跨多個檔案閱讀時交給子代理，主對話只留結論 | `keep the conclusion, not the file dumps` | 採用 |
+| T-agent-02 | 幾次工具呼叫就能完成、或目標已知的查詢自己做 | `a lookup whose target you already know` | 採用；省呼叫重點 |
+| T-agent-03 | 子代理只看得到 prompt，要寫清楚目標、已排除的事與範圍 | `the only context it will have` | 採用 |
+| T-agent-04 | 已交出去的工作不要自己再做一次 | `don't also run it yourself` | 採用 |
+| T-agent-05 | 多個獨立子代理在同一次回應啟動 | `send them in a single message` | 先查 ommd 同一次回應的多個 Agent 呼叫是否真的同時執行，結果寫進現況欄 |
+| T-agent-06 | 子代理的報告使用者看不到，重點要轉述 | `relay what matters` | 先查 ommd 畫面是否顯示子代理的回答 |
+| T-agent-07 | 不編造還沒回來的結果 | `Never fabricate or predict` | 先查 ommd 的 Agent 是否會在背景執行；只有前景時判「不適用」 |
+| T-skill-01 | 任務符合清單中的技能時先載入；不猜名稱 | `call this tool first` | 已有（`tool/skill.rs` 的 `DESCRIPTION`） |
+| T-send-01 | 純文字輸出其他代理看不到，要用工具傳送 | `NOT visible to other agents` | 先查 `sendmessage.rs` 的實際行為；說明只有一句，也沒有 `input_schema` 說明時一併列出 |
+| T-plan-01 | 做法真的不明確時才進計畫模式；做法清楚就直接動手 | `genuine ambiguity about the right approach` | 採用；省呼叫重點 |
+| T-plan-02 | 純研究、讀程式的任務不用計畫模式 | `Research/exploration tasks` | 採用，與 T-plan-01 合併成一段文字 |
+| T-plan-03 | 提交計畫就是請求核准，不要另外問「可以嗎」 | `inherently requests user approval` | 採用，放 `exit_plan_mode.rs` |
+| T-wt-01 | 只有使用者或專案指示明確要求 worktree 時才用；開分支用 git | `ONLY when explicitly instructed` | 採用，放 `enter_worktree_tool.rs` |
+| T-wt-02 | 使用者要求時才離開；丟棄改動前先確認 | `Do NOT call this proactively` | 已有（`exit_worktree_tool.rs:263-268`） |
+| T-fetch-01 | 需要登入的網址會失敗，GitHub 內容改用 `gh` | `Fails on authenticated/private URLs` | 採用 |
+| T-fetch-02 | 跨主機轉址、本機網址的處理 | `Cross-host redirects are returned` | 先查 `webfetch.rs` 的實際行為，只寫 ommd 真的會做的事 |
+| T-todo-01 | 只用於多步驟任務；更新與其他工具同一次送出 | 無（lead session 沒有 TodoWrite），依設計單要點 e 與來源 B | 採用。`operation` 每次必填；`mark_complete`／`remove` 要帶 `create` 回傳的 `id`。另查 `required` 含 `content` 是否讓 `list`／`mark_complete` 也得填 `content`，是的話列入矛盾項目 |
+| T-grep-01、T-glob-01 | 搜尋與找檔 | 無（lead session 沒有這兩個工具），用來源 B 的 tools-reference | 先查；說明要寫清楚 `grep` 的 `path` 必填、`glob` 沒有 `path` 參數 |
+
+ommd 沒有對應工具的（Monitor、TaskStop、AskUserQuestion、WebSearch、NotebookEdit、排程類）先以 `rg` 確認確實沒有，再合併成一列「不適用」，不逐一展開。
+
+**E. 完成後**：commit（只含自己的檔），在本單以 `###` 標題寫 commit hash 與各判定列數，通知 lead，停下。第 3 批通過後一次修訂 REQ-237、240、241、242、243，然後才派 swe。
