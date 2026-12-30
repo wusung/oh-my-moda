@@ -23,6 +23,10 @@ struct Position {
 
 /// 啟動背景工作；`shutdown()` 與 `Drop` 以存下的 `AbortHandle` 中止它。
 pub(crate) fn start(conn: &Arc<HttpConnection>) {
+    // 新版連線：不開 GET 推送串流（commit 3 再處理訂閱）。
+    if conn.session.lock().unwrap().modern {
+        return;
+    }
     let task = tokio::spawn(push_loop(Arc::downgrade(conn), conn.link.subscribe()));
     if let Some(old) = conn.push_abort.lock().unwrap().replace(task.abort_handle()) {
         old.abort();

@@ -87,7 +87,7 @@ impl Transport {
     pub(crate) fn is_modern(&self) -> bool {
         match self {
             Self::Stdio(conn) => conn.is_modern(),
-            Self::Http(_) => false,
+            Self::Http(conn) => conn.session.lock().unwrap().modern,
         }
     }
 }

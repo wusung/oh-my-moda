@@ -55,6 +55,10 @@ impl HttpConnection {
     /// `id` 為 `None` 時不比對回應 id（推送串流用）；伺服器請求（有 method）照常處理。
     pub(super) fn handle_frame(&self, frame: &Value, id: Option<u64>, session: &Session) -> Option<Reply> {
         if let Some(method) = frame.get("method") {
+            // 新版連線：串流中的伺服器請求（有 method 又有 id）忽略，不回覆。
+            if session.modern {
+                return None;
+            }
             match frame.get("id") {
                 Some(req_id) => self.spawn_answer(req_id, method.as_str().unwrap_or_default(), session),
                 None => self.notifications.deliver(method, frame),
@@ -118,8 +122,8 @@ impl HttpConnection {
                 Err(stall @ Stall::Idle(_)) => return Err(self.stall(method, stall)),
             }
         };
-        // `initialize` 不接續；伺服器沒有給過事件 id 就無法接續，維持原本的錯誤。
-        if method == "initialize" || cursor.last_id.is_none() {
+        // `initialize` 不接續；新版連線無 GET 接續端點；伺服器沒有給過事件 id 就無法接續，維持原本的錯誤。
+        if method == "initialize" || session.modern || cursor.last_id.is_none() {
             return Err(failure);
         }
         self.resume_sse(method, id, session, idle, cursor).await

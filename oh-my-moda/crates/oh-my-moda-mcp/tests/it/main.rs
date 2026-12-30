@@ -5,6 +5,7 @@ mod d307_stdio_era;
 mod d307_subscriptions;
 mod d307_support;
 mod d326_stderr_at_exit;
+mod d333_http_era;
 mod event_subscription_test;
 mod sa359_mcp_http;
 mod sa359_mcp_push;

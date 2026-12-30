@@ -3,8 +3,10 @@
 
 mod cancel;
 mod error;
+mod era;
 mod headers;
 mod idle;
+mod mirror;
 pub(crate) mod push;
 mod reconnect;
 mod response;
@@ -12,7 +14,9 @@ mod resume;
 mod session;
 mod sse;
 
+use crate::era::EraTable;
 use crate::events::McpEventSink;
+use crate::modern::with_meta;
 use crate::reader::{Notifications, Reply};
 use crate::retry::{self, Cause};
 use crate::server_error::McpServerError;
@@ -66,7 +70,8 @@ pub(crate) struct HttpConnection {
     idle: Option<Duration>,
     /// `roots/list` 回覆的工作目錄（`file://` 網址）。
     roots_uri: String,
-    session: StdMutex<Session>,
+    /// 目前 session；`pub(crate)` 供 transport::is_modern 讀取 modern。
+    pub(crate) session: StdMutex<Session>,
     /// 同一時間只允許一個重新初始化；只包住 `initialize`，不包住一般請求。
     reinit: Mutex<()>,
     next_id: AtomicU64,
@@ -81,6 +86,8 @@ pub(crate) struct HttpConnection {
     startup: Duration,
     /// 會話中的連線狀態與重連工作（FR-319-23）。
     link: Link,
+    /// MCP 2026-07-28 新舊版判斷快取鍵（name + 未展開設定內容）。
+    era_key: (String, String),
 }
 
 impl HttpConnection {
@@ -136,6 +143,7 @@ impl HttpConnection {
             push_abort: StdMutex::new(None),
             startup: timeouts.startup,
             link: Link::default(),
+            era_key: EraTable::key(name, config),
         };
         let init = match tokio::time::timeout(timeouts.startup, conn.handshake()).await {
             Ok(result) => result?,
@@ -150,37 +158,6 @@ impl HttpConnection {
             }
         };
         Ok((conn, init))
-    }
-
-    /// `initialize`（不帶 session）→ `notifications/initialized`（已帶新 session）→ 才公開新 session 與世代加一。
-    /// 首次連線與 404 後的重新初始化共用。
-    async fn handshake(&self) -> Result<Value> {
-        let params = json!({
-            "protocolVersion": session::PROTOCOL_VERSION,
-            "capabilities": {"roots": {}},
-            "clientInfo": {"name": crate::CLIENT_NAME, "version": env!("CARGO_PKG_VERSION")},
-        });
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        let body = json!({"jsonrpc": "2.0", "id": id, "method": "initialize", "params": params});
-        // `initialize` 不受閒置上限限制（由 MCP_TIMEOUT 限制），也不送取消（MCP 規格禁止）。
-        let (reply, new_id) = self
-            .exchange("initialize", id, &body, &Session::default(), None)
-            .await
-            .map_err(|f| self.failure("initialize", f))?;
-        let result = reply.map_err(|e| self.rpc_error("initialize", &e))?;
-        let version = session::negotiated(result["protocolVersion"].as_str().unwrap_or_default()).map_err(|e| {
-            anyhow!("MCP server '{}': {}", self.server, truncate(&self.clean.clean(&e), SHOWN_CHARS))
-        })?;
-        if let Some(sid) = &new_id {
-            self.clean.add_secret(sid);
-        }
-        let next = Session { id: new_id, version: Some(version), generation: self.snapshot().generation + 1 };
-        let note = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
-        self.send_plain("notifications/initialized", &note, &next)
-            .await
-            .map_err(|f| self.failure("notifications/initialized", f))?;
-        *self.session.lock().unwrap() = next;
-        Ok(result)
     }
 
     pub(crate) fn is_closed(&self) -> bool {
@@ -217,6 +194,9 @@ impl HttpConnection {
             bail!("MCP server '{}' is not running (it was shut down); cannot send '{}'", self.server, method);
         }
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        // 新版請求：params 經 with_meta（send_with_session 取得 session 後才確定 modern，此處用 snapshot 預判）。
+        let session = self.snapshot();
+        let params = if session.modern { with_meta(params) } else { params };
         let body = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
         // `tools/list` 與 `initialize` 不套用閒置上限（FR-319-09）。
         let idle = if method == "tools/list" { None } else { self.idle };
@@ -366,7 +346,28 @@ impl HttpConnection {
     }
 
     fn post(&self, body: &Value, session: &Session) -> reqwest::RequestBuilder {
-        self.with_headers(self.client.post(self.url.as_str()), ACCEPT_VALUE, session).json(body)
+        let mut req = self.with_headers(self.client.post(self.url.as_str()), ACCEPT_VALUE, session);
+        if session.modern {
+            if let Some(method) = body.get("method").and_then(Value::as_str) {
+                req = req.header("Mcp-Method", mirror::encode(method));
+                if let Some(params) = body.get("params") {
+                    match method {
+                        "tools/call" | "prompts/get" => {
+                            if let Some(name) = params.get("name").and_then(Value::as_str) {
+                                req = req.header("Mcp-Name", mirror::encode(name));
+                            }
+                        }
+                        "resources/read" => {
+                            if let Some(uri) = params.get("uri").and_then(Value::as_str) {
+                                req = req.header("Mcp-Name", mirror::encode(uri));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        req.json(body)
     }
 
     /// 等待失敗轉為 [`Failure`]：閒置上限到時另成一類，其餘為連線或送出錯誤。
@@ -476,6 +477,17 @@ impl HttpConnection {
             method: method.to_string(),
             code: err.get("code").and_then(Value::as_i64),
             // 與舊的顯示相同：遮蔽、移除控制字元、截斷（伺服器提供的文字）。
+            message: truncate(&self.clean.clean(message), SHOWN_CHARS),
+        })
+    }
+
+    /// 帶 `error.data` 的 RPC 錯誤（-32020/-32021 需保留 data）。
+    fn rpc_error_with_data(&self, method: &str, code: i64, data: &Value) -> anyhow::Error {
+        let message = data.get("message").and_then(Value::as_str).unwrap_or("unknown error");
+        anyhow::Error::new(McpServerError::RpcError {
+            server: self.server.clone(),
+            method: method.to_string(),
+            code: Some(code),
             message: truncate(&self.clean.clean(message), SHOWN_CHARS),
         })
     }

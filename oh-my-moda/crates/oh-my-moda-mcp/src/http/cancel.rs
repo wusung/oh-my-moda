@@ -17,7 +17,9 @@ pub(super) struct Cancel<'a> {
 
 impl<'a> Cancel<'a> {
     pub(super) fn new(conn: &'a HttpConnection, id: u64) -> Self {
-        Self { conn, id, reason: "the request was abandoned by the client", armed: true }
+        // 新版連線：關閉串流即取消，不送 notifications/cancelled。
+        let modern = conn.session.lock().unwrap().modern;
+        Self { conn, id, reason: "the request was abandoned by the client", armed: !modern }
     }
 
     /// 請求已有結果（成功、錯誤回應或關閉），不再送取消。

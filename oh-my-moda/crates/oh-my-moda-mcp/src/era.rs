@@ -105,8 +105,8 @@ fn entry_key(entry: &McpServerEntry) -> String {
     parts.join("\0")
 }
 
-/// 探測上限：5 秒與剩餘時間一半取小者。
-fn probe_timeout(remaining: Duration) -> Duration {
+/// 探測上限：5 秒與剩餘時間一半取小者。HTTP 與 stdio 共用。
+pub(crate) fn probe_timeout(remaining: Duration) -> Duration {
     let half = remaining / 2;
     if half < Duration::from_millis(PROBE_CAP_MS) {
         half
