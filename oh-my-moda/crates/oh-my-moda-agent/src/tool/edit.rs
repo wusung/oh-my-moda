@@ -103,6 +103,16 @@ pub(crate) fn replace_all(args: &Value) -> anyhow::Result<bool> {
     }
 }
 
+/// 模型把 `replace_all` 寫成字串時換成布林值，之後的檢查與 hook 才會一致。
+pub(crate) fn normalize(tool: &str, args: &mut Value) {
+    if tool != "edit" || !args.get("replace_all").is_some_and(Value::is_string) {
+        return;
+    }
+    if let Ok(value) = replace_all(args) {
+        args["replace_all"] = Value::Bool(value);
+    }
+}
+
 /// 讀取檔案並算出替換後的內容，不寫入。執行與核准提示共用，提示顯示的才會是實際寫入的內容；
 /// `read` 是讀檔方式。
 pub(crate) fn plan(
@@ -118,36 +128,29 @@ pub(crate) fn plan(
     if old_string.is_empty() {
         return Err(anyhow::anyhow!("'old_string' must not be empty"));
     }
+    // 兩字串在換行正規化後相同，在讀檔前即判斷（規則 4）。
+    let old_string = normalize_line_endings(old_string);
+    let new_string = normalize_line_endings(new_string);
+    if old_string == new_string {
+        return Err(anyhow::anyhow!("No changes to make: old_string and new_string are exactly the same."));
+    }
     let bytes = read(path)?;
     let bom = detect_bom(&bytes);
     let before = String::from_utf8(strip_bom(&bytes))?;
     let content = normalize_line_endings(&before);
 
-    // old_string / new_string 與檔案內容做相同的換行正規化（AGENTS.md §4.1 B.2：
-    // 逐字複製 Read 輸出（含 \r\n）作為 old_string 時，仍須能比對成功）。
-    let old_string = normalize_line_endings(old_string);
-    let new_string = normalize_line_endings(new_string);
-
     // Count occurrences: 0 -> not found, 1 -> single replace, >1 -> replace all only when replace_all.
     match content.matches(&old_string).count() {
-        0 => Err(anyhow::anyhow!("String not found in file: {}", old_string)),
-        1 => {
-            let updated = content.replacen(&old_string, &new_string, 1);
+        0 => Err(anyhow::anyhow!("{}", locate::not_found(&content, &old_string))),
+        n if n > 1 && !replace_all => Err(anyhow::anyhow!("{}", locate::not_unique(&content, &old_string))),
+        _ => {
+            let updated = if replace_all {
+                content.replace(&old_string, &new_string)
+            } else {
+                content.replacen(&old_string, &new_string, 1)
+            };
             let after = if before.contains("\r\n") { updated.replace('\n', "\r\n") } else { updated };
             Ok(EditPlan { bom, before, after })
-        }
-        n => {
-            if replace_all {
-                let updated = content.replace(&old_string, &new_string);
-                let after = if before.contains("\r\n") { updated.replace('\n', "\r\n") } else { updated };
-                Ok(EditPlan { bom, before, after })
-            } else {
-                Err(anyhow::anyhow!(
-                    "String not unique in file: '{}' occurs {} times; provide a longer, unique old_string",
-                    old_string,
-                    n
-                ))
-            }
         }
     }
 }
@@ -184,6 +187,8 @@ fn strip_bom(bytes: &[u8]) -> Vec<u8> {
     }
     bytes.to_vec()
 }
+
+mod locate;
 
 #[cfg(test)]
 mod tests;
