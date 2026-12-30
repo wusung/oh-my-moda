@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1023-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** b4ed2cd2902b6eefcd92d9ead7bcc20fd537b9ed
+**Review：** PASS
+
+SA-322 單一斜線起點與 `!` 例外（REQ-298 FR-298-08／09／12，AC-298-40～44）實作審查完畢：
+
+- 起點依來源：`path_rules/sources.rs` 記錄每層設定檔的規則與順序（專案／local／managed／命令列／會話新增為啟動目錄，使用者層／`--settings` 為設定檔所在目錄），`path_rules/uses.rs` 依來源分別比對；未記錄來源的規則以啟動目錄為起點，deny／ask 同時擋絕對路徑。
+- `!` 例外：`path_rules/matcher/exceptions.rs` 照 gitignore 逐層重新開放，僅對同一來源同一清單中排在前面的相對規則生效；`/`、`~/`、`//` 開頭規則不受影響；allow 取較窄一邊，被排除目錄內的檔案不放行。
+- 疑似絕對路徑：`sources.rs` 的 `is_suspect` 以根目錄與起點連續層數判定（載入時判定一次並快取），managed／命令列／會話新增的 deny／ask 根目錄有一層存在即警告並保留舊比對，其他來源依一般判準，allow 從不放行絕對路徑。
+- 驗收條件覆蓋：e2e `sa322_path_rule_sources.rs` 逐條對應 AC-298-40～44（起點、allow 起點、例外、疑似絕對路徑 deny／ask、同名目錄、判定快取）；config 單元 `sources/tests.rs` 覆蓋 AC-298-44；既有測試中 `Read(!x)` 已改為 `Read(!../x)` 與新規格一致。
+- 自動檢查無誤：無 crates/ 外 .rs、無巢狀重複目錄、無備份暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 變更、無憑證。
+
+未發現可重現缺陷或未達成的驗收條件，判定 PASS，可合入 main。
