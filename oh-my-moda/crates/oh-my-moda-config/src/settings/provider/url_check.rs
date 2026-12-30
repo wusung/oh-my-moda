@@ -38,3 +38,6 @@ pub fn check_base_url(url: &str) -> Result<(), String> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

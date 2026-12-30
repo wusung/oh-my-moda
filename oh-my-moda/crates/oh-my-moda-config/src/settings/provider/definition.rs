@@ -157,3 +157,6 @@ impl fmt::Debug for ProviderSettings {
             .finish()
     }
 }
+
+#[cfg(test)]
+mod tests;

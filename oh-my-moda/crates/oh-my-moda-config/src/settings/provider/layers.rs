@@ -11,6 +11,9 @@ use serde_json::{Map, Value};
 use super::definition::{ProviderSettings, ProvidersSettings};
 use crate::settings::Settings;
 
+#[cfg(test)]
+mod tests;
+
 /// 移除 project/local 層非 `moda` 的供應商定義（FR-323-03）。
 /// 每個被移除的 id 回傳一則含檔案路徑與 id（不含值）的警告。
 /// 呼叫條件由 `guard.is_project_file` 決定，而非層名稱（在家目錄執行時，
