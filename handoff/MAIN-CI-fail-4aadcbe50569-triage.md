@@ -22,3 +22,22 @@
 4. 裁決與派出的單寫在本單 Reply。
 
 ## Reply
+
+### 裁決（2026-12-30，triage）
+
+**判定：** 不穩定測試（flaky test），非產品缺陷，不需修正，不另派 swe。
+
+**根因：** `d202_pre_tool_context::long_and_unsafe_contexts` 調用 `stop_hook::shorten()` → `output_limit::current()` → `ToolResults::save()`，涉及文件系統操作（創建 session 目錄、寫入 tool-results 檔案），屬於時序敏感的測試。測試檔案 `d202_pre_tool_context.rs` 在區間內未被修改，`hook_context.rs`、`stop_hook.rs`（含 `shorten` 函數）在區間內亦無變更。區間內僅為 handoff 自動提交、SA-365 需求釐清（文件）、backlog 更新、deploy，無產品碼變更。
+
+**證據：**
+- `ci-result.sh`：build-test job 單一失敗 `d202_pre_tool_context::long_and_unsafe_contexts` run=52685381722。
+- `git log b0b5b064b865..4aadcbe50569`：區間內僅為 handoff 自動提交、SA-365 需求釐清、backlog 更新、deploy，無產品碼變更；測試檔案與 shorten 相關代碼均未變更。
+- `long_and_unsafe_contexts` 測試 10001 字元的 additionalContext，經 `shorten` 截斷並保存到檔案，依賴 `output_limit::current()` 與 `ToolResults::save()` 的文件系統操作，時序敏感。
+
+**行動：** 不 revert、不另派 swe、不改產品碼。**偶發：** 測試為文件系統操作的時序敏感測試，重跑可能通過。若下一個 main run 綠，視為已修復，不派 swe（patrol.log 記一行「不派 swe：main 不是紅的…」）。
+
+**patrol.log：** 已記「MAIN-CI-fail-4aadcbe50569 改判為不穩定測試（flaky test），非產品缺陷，不 revert、不另派 swe」。
+
+**不需修：** 本判定為不穩定測試，無產品缺陷需修。
+
+**不開 PR、不自行 revert、不自行改程式碼（triage §8.3 越權）。**

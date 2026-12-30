@@ -19,3 +19,22 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1034-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 7a20f087067e835bd64d4f9099da1f2ca3f28a93
+**Review：** PASS
+
+SA-346（PR #1034，head 7a20f087067e835bd64d4f9099da1f2ca3f28a93）實現 REQ-309 批次 1c：PreToolUse continue: false／stopReason、updatedToolOutput／updatedMCPToolOutput、systemMessage。三項功能的實作與驗收條件對應如下：
+
+- continue: false／stopReason（FR-309-06，AC-309-06）：pre_tool_hook.rs:682-685 依 verdict.stop 登記 hook_end；非 ask 路徑在 tool_call.rs:806 與 streaming.rs:751 立即登記，ask 路徑於使用者核准後才登記（tool_call.rs:820-824）；同一批全部工具執行完才結束，之後不請求模型、不執行 Stop hook；deny／exit 2 時工具不執行，exit 0/1 時照常執行，理由寫入 hold_hook_text（tool_call.rs:833-838）。
+- 取代工具結果（FR-309-12，AC-309-07）：post_tool_hook/rewrite.rs（agent）依工具驗證必要欄位與型別，最後一個有效的取代生效，結構不符或非 hookSpecificOutput 位置時不採用並每次警告（警告不含欄位值）；取代只影響模型、會話紀錄、stream-json，互動畫面仍顯示原始結果，長度上限與存檔套用（bash/output.rs:896-906，read/page.rs:1059-1070）；MCP 接受任意字串／內容區塊，updatedMCPToolOutput 只對 MCP 工具，Agent／Skill 不支援；PostToolUseFailure 不取代（post_tool.rs:858-883）。
+- systemMessage（FR-309-06）：PreToolUse／PostToolUse／PostToolUseFailure／Stop 各顯示一則，依設定順序；互動模式印 `<來源> says: <訊息>`（控制碼已移除）、stream-json 送 informational 事件（events.rs:226-241、stop_hook.rs:727）；不送模型、不寫會話紀錄；空白或非字串不顯示，有效的 deny 不因此失效（decision.rs:583-596、609-613）；exit 1 僅有 systemMessage 時仍算失敗，onFailure: block 照常生效。
+- 合併層：merge.rs:691-694 在 swap_remove 之前彙整 end／stop_reason／system_messages，避免勝出 hook 被拿走而遺漏；system_messages 保留每個 hook 並依設定順序。
+
+新增測試皆已納入：CLI sa346_hook_output、sa346_streaming_stop、sa346_system_message、sa346_updated_output；agent sa346_streaming_stop；agent 與 hooks 的 rewrite 單元測試。CI（head 7a20f0870）：cli sa346_ 42 過／0 失，hooks --lib 163 過／0 失，agent 整合 294 過／0 失，cli 整合 2977 過／0 失／5 略過，皆綠。
+
+未做：prompt_id、effort 等第 2 批輸入欄位與其餘事件，已在 docs/notes/swe/SA-346.md 註明「還沒做」，合入後 SA-346 維持 In Progress，不屬本 PR 缺陷。
+
+備註：
+- docs/usage.md 已補三項說明並標註 v0.12.0 起（尚未出版），與實作一致；含「輸出過長時的限制」等已知限制。
+- systemMessage 僅實作 PreToolUse／PostToolUse／PostToolUseFailure／Stop；PreCompact／SessionEnd 不在本批次，FR-309-06 規定捨訊息，無須改動。
+- PostToolUse 結構不符時警告不含欄位值，符合 REQ-309 OQ-1 裁決；畫面與 model／紀錄內容分離的設計差異已在 docs/usage.md 註明。
