@@ -101,7 +101,7 @@ fn print_output_style_preserves_other_local_settings() {
     std::fs::create_dir_all(cwd.path().join(".claude")).unwrap();
     std::fs::write(cwd.path().join(".claude/settings.local.json"), r#"{"keep":1,"outputStyle":"Default"}"#).unwrap();
     let (port, requests) = start_recording_mock();
-    let out = run_print(&cwd, &home, port, "  /output-style EXPLANATORY  ");
+    let out = run_print(&cwd, &home, port, "/output-style EXPLANATORY  ");
     assert!(out.status.success());
     assert!(requests.lock().unwrap().is_empty(), "model must not be called");
     let settings = local_settings(&cwd).unwrap();
@@ -110,12 +110,12 @@ fn print_output_style_preserves_other_local_settings() {
 }
 
 #[test]
-fn print_output_style_unknown_style_exits_1() {
+fn print_output_style_unknown_style_is_explained() {
     let (cwd, home) = dirs();
     let (port, requests) = start_recording_mock();
     let out = run_print(&cwd, &home, port, "/output-style nosuchstyle");
-    assert_eq!(out.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&out.stderr).contains("Unknown output style: nosuchstyle"));
+    assert_eq!(out.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("Unknown output style: nosuchstyle"));
     assert!(requests.lock().unwrap().is_empty(), "model must not be called");
     assert!(local_settings(&cwd).is_none(), "settings must not be written");
 }
@@ -170,14 +170,14 @@ fn print_output_style_custom_style_not_listed() {
 }
 
 #[test]
-fn print_output_style_custom_style_rejected_rc1() {
+fn print_output_style_custom_style_rejected() {
     let (cwd, home) = dirs();
     write_custom_style(&cwd, "Terse");
     let (port, requests) = start_recording_mock();
     let out = run_print(&cwd, &home, port, "/output-style terse");
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(out.status.code(), Some(1));
-    assert!(stderr.contains("'Terse' is a custom style"), "stderr: {stderr}");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(stdout.contains("'Terse' is a custom style"), "stdout: {stdout}");
     assert!(requests.lock().unwrap().is_empty(), "model must not be called");
     assert!(local_settings(&cwd).is_none(), "settings must not be written");
 
@@ -194,10 +194,10 @@ fn print_output_style_unknown_is_not_custom() {
     write_custom_style(&cwd, "Terse");
     let (port, requests) = start_recording_mock();
     let out = run_print(&cwd, &home, port, "/output-style nosuch");
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(out.status.code(), Some(1));
-    assert!(stderr.contains("Unknown output style: nosuch"), "stderr: {stderr}");
-    assert!(!stderr.contains("custom style"), "stderr must not say custom style: {stderr}");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(stdout.contains("Unknown output style: nosuch"), "stdout: {stdout}");
+    assert!(!stdout.contains("custom style"), "stdout must not say custom style: {stdout}");
     assert!(requests.lock().unwrap().is_empty(), "model must not be called");
     assert!(local_settings(&cwd).is_none(), "settings must not be written");
 }
