@@ -10,10 +10,14 @@ impl Agent {
         let tools = self.tools_for_run();
         let parts = self.system_prompt_parts(scratchpad, self.skill_listing(&tools).await);
         let claude_md = self.claude_md.clone();
-        let system_prompt = parts.render(read_claude_md(&claude_md).as_deref());
+        let claude_md_text = read_claude_md(&claude_md).as_deref();
+        let system_prompt = parts.render(claude_md_text);
+        // FR-030-07：取代時 CLAUDE.md 與動態段落改放第一則使用者訊息，每次請求插入。
+        let context_reminder = parts.render_reminder(claude_md_text);
         let model = self.model_shared_with_subagents();
         self.sync_parent_plan_mode(); // D-313：subagent 沿用父會話當下的權限模式
         let mut loop_ = AgenticLoop::with_system_prompt(model, tools, self.settings.clone(), system_prompt);
+        loop_.context_reminder = context_reminder;
         // 保留分段，壓縮後重新載入指示檔時只換中間那段（REQ-310 裁決 12）。
         loop_.system_prompt_source = Some(SystemPromptSource { parts, claude_md, bare: self.bare });
         // Share the Agent's PlanModeState so EnterPlanMode/ExitPlanMode writes

@@ -12,8 +12,10 @@ impl AgenticLoop {
     pub(crate) fn reload_claude_md(&mut self) {
         let Some(source) = &self.system_prompt_source else { return };
         load_into(&source.claude_md, source.bare, &self.settings);
-        let rendered = source.parts.render(read_claude_md(&source.claude_md).as_deref());
-        self.system_prompt = rendered;
+        let claude_md_text = read_claude_md(&source.claude_md).as_deref();
+        self.system_prompt = source.parts.render(claude_md_text);
+        // FR-030-07：重新載入後下一次請求用新內容。
+        self.context_reminder = source.parts.render_reminder(claude_md_text);
     }
 
     /// 測試用：目前迴圈的系統提示文字。

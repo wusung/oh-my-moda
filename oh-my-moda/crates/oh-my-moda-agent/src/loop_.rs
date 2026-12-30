@@ -92,6 +92,9 @@ pub struct AgenticLoop {
     hook_stop: Option<post_tool_hook::HookStop>,
     /// Optional system prompt to be sent as the first message with role="system"
     system_prompt: Option<String>,
+    /// FR-030-07：`--system-prompt[-file]` 取代時，CLAUDE.md 與動態段落改放第一則使用者訊息。
+    /// 每次請求在 `format_messages_for_openai` 中插入；不寫入會話紀錄。
+    context_reminder: Option<String>,
     /// 系統提示的分段來源（REQ-310 裁決 12）；`None` 時不能重新載入指示檔。
     pub(crate) system_prompt_source: Option<crate::agent::system_prompt_parts::SystemPromptSource>,
     /// REQ-310：本回合的自動壓縮狀態（反覆壓縮計數）；每回合開始時重設。
@@ -175,6 +178,7 @@ impl AgenticLoop {
             hooks,
             hook_stop: None,
             system_prompt,
+            context_reminder: None,
             system_prompt_source: None,
             auto_turn: Default::default(),
             session_id: uuid::Uuid::new_v4().to_string(),

@@ -47,6 +47,8 @@ pub struct Agent {
     pub tool_arguments: serde_json::Value,
     /// Custom text to append to the system prompt
     pub system_prompt_append: Option<String>,
+    /// FR-030-01／02：`--system-prompt[-file]` 取代系統提示；內容改放使用者訊息。
+    pub system_prompt_replace: Option<String>,
     /// OQ-6：原代理不在時沿用的代理提示，取代系統提示（不附加）。
     pub session_prompt: Option<String>,
     /// Agent type selected via --agent (None means unset).
@@ -304,6 +306,7 @@ impl Agent {
             claude_md: system_prompt_parts::new_claude_md_cell(None),
             tool_arguments: serde_json::Value::Null,
             system_prompt_append: None,
+            system_prompt_replace: None,
             session_prompt: None,
             default_agent_type: None,
             max_turns: None,
@@ -565,10 +568,12 @@ impl Agent {
         Some(format!("Output style ({}):\n{}", style.name, style.content))
     }
 
-    /// REQ-075: 組裝每個 session 的系統提示片段（不含使用者輸入）。
-    /// 包含核心提示、工具使用政策、代理類型區塊、AGENTS.md、環境內容、
-    /// scratchpad 說明段與選中的輸出風格。
+    /// REQ-075: 組裝系統提示片段：核心提示、工具使用政策、代理類型、AGENTS.md、環境、輸出風格。
     fn system_prompt_parts(&self, scratchpad: &Scratchpad, skill_listing: Option<String>) -> SystemPromptParts {
+        if let Some(parts) = system_prompt_override::replace_parts(self, scratchpad, skill_listing) {
+            return parts;
+        }
+
         // FR-021-08：裸模式系統提示只含身分句、CWD、Date，再疊加 --append-system-prompt；
         // 不加 scratchpad、輸出風格、工具使用指引、環境區塊等其他段落。
         if self.bare {
@@ -584,11 +589,10 @@ impl Agent {
                 format!("Date: {}", date),
             ];
             let after = self.system_prompt_append.iter().cloned().collect();
-            return SystemPromptParts { before, after };
+            return SystemPromptParts { before, after, reminder: None };
         }
         let mut system_parts: Vec<String> = Vec::new();
         if let Some(prompt) = self.replacement_prompt() {
-            // 主會話代理 prompt 非空且非內建：整段取代系統提示，不加前綴（FR-035-06、AC-035-20）。
             system_parts.push(prompt);
         } else {
             // 未選代理或內建代理：使用預設系統提示。
@@ -635,7 +639,7 @@ impl Agent {
         if let Some(append_text) = &self.system_prompt_append {
             after.push(append_text.clone());
         }
-        SystemPromptParts { before: system_parts, after }
+        SystemPromptParts { before: system_parts, after, reminder: None }
     }
 
     /// 目前 session 的系統提示文字（含最新的指示檔區塊）；與 `new_loop` 組出的內容相同。
@@ -789,6 +793,7 @@ mod history_injection;
 mod loop_setup;
 mod session_prompt;
 mod skill_prompt;
+mod system_prompt_override;
 pub(crate) mod system_prompt_parts;
 use system_prompt_parts::SystemPromptParts;
 #[cfg(test)]

@@ -1,6 +1,8 @@
 //! 模型請求的組成與 fallback 模型鏈（REQ-174）。
 
 use super::{AgenticLoop, FallbackExhausted};
+use crate::system_reminder;
+use crate::tool::mcp::fill_section;
 use oh_my_moda_model::traits::{Generation, Model};
 use oh_my_moda_model::{error::fallback_status_of, thinking};
 use serde_json::{json, Value};
@@ -108,6 +110,23 @@ impl AgenticLoop {
                 }
 
                 openai_messages.push(json!(message));
+            }
+        }
+
+        // FR-030-07：取代系統提示時，把 CLAUDE.md、技能清單、環境資訊、MCP 說明、
+        // 輸出風格以 <system-reminder> 夾帶為第一則 user 訊息。不改 messages 本身，
+        // 避免影響 i == 0 的判斷；不寫入會話紀錄。
+        if let Some(reminder) = &self.context_reminder {
+            let mcp_section = self.mcp.as_ref().and_then(|mcp| mcp.instructions_section());
+            let filled = fill_section(reminder, mcp_section.as_deref());
+            let wrapped = system_reminder::wrap(&filled);
+            if !wrapped.trim().is_empty() {
+                let mut message = serde_json::Map::new();
+                message.insert("role".to_string(), json!("user"));
+                message.insert("content".to_string(), json!(wrapped));
+                let has_system = openai_messages.first().and_then(|m| m["role"].as_str()) == Some("system");
+                let insert_at = if has_system { 1 } else { 0 };
+                openai_messages.insert(insert_at, json!(message));
             }
         }
 

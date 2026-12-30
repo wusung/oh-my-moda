@@ -88,7 +88,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     // Anthropic Messages API model. --model selects the session's initial model.
     // D-056：與 -p 共用 settings.model_name()；ANTHROPIC_MODEL 只當舊名，見 settings.rs。
     let model_name = args.model.clone().unwrap_or_else(|| settings.model_name());
-
     let mut current_model = model_name.clone();
     // 先用 settings 模型建立 agent（可能為空），代理解析後再確定最終模型（OQ-3）。
     let initial_model = std::sync::Arc::new(build_model(&settings, None));
@@ -118,6 +117,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     // 歡迎畫面：在代理與模型解析後顯示，以正確顯示最終模型與 @<name>（FR-035-09）。
     display_welcome_screen(&current_dir, &current_model, sa.as_ref().map(|s| s.name.as_str()));
     agent.system_prompt_append = args.append_system_prompt.clone();
+    agent.system_prompt_replace = args.system_prompt.clone();
     plugins::load_interactive_plugins(&mut agent, &args, plugin_zip.as_ref());
     let mut current = Current::at_startup(active_session, args.name.clone());
     oh_my_moda_cli::statusline::init(oh_my_moda_cli::statusline::SessionInfo::new(active_session, ommd_version(), current.shown_name().map(str::to_string)).with_agent(sa.as_ref().map(|s| s.name.clone())), settings.statusline.clone(), !args.safe_mode); // REQ-076（SA-096）

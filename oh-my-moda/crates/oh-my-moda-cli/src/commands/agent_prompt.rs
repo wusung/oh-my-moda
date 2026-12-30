@@ -26,6 +26,7 @@ pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, _mcp_con
     crate::tools::remove_denied_tools(&mut agent); // REQ-013／REQ-016 FR-016-06：裸名 deny 的內建工具不送往模型
     agent.set_default_agent_type(args.agent.clone());
     agent.system_prompt_append = args.append_system_prompt;
+    agent.system_prompt_replace = args.system_prompt;
     agent.prompt_suggestions = args.prompt_suggestions;
 
     // Load custom agent types from --agents（REQ-035：safe mode 忽略；載入失敗時不提前
