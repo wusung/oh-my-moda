@@ -175,6 +175,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         let mut print_settings = crate::tools::with_tool_rules(print_settings, &args.allowed_tools, &args.disallowed_tools);
         crate::tools::apply_tool_selection(&mut print_settings, &args); // SA-017：工具清單只在此決定一次
         let print_settings = std::sync::Arc::new(print_settings);
+        oh_my_moda_agent::run_budget::set_providers(&print_settings);
         // BOOT-2: wire the tool loop based on effective tools configuration
         // 先用 settings 模型建立 agent（可能為空），代理解析後再確定最終模型（OQ-3：--model ＞ 代理 model ＞ 設定）。
         let mut print_agent = Agent::new(build_model(&print_settings, None), print_settings.clone()).with_bare(args.bare);

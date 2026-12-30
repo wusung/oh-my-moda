@@ -12,7 +12,7 @@ use crate::settings::{resolve_model, Settings};
 use serde_json::{Map, Value};
 
 impl Settings {
-    fn has_custom_provider(&self) -> bool {
+    pub fn has_custom_provider(&self) -> bool {
         self.providers.keys().chain(self.providers_disabled.keys()).any(|id| id != DEFAULT_PROVIDER)
     }
 

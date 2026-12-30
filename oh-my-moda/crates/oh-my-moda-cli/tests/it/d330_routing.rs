@@ -5,62 +5,8 @@
 #![cfg(target_os = "linux")]
 
 use crate::d214_support::Term;
-use crate::d217_support::Sandbox;
-use crate::d330_support::{pong, text, tool, Answer, Stub};
+use crate::d330_support::{ACME_KEY, Env, Out, pong, text, tool, Answer, Stub};
 use serde_json::{json, Value};
-use std::time::Duration;
-
-const ACME_KEY: &str = "FAKE-D330-ROUTE-ACME";
-
-struct Out {
-    code: Option<i32>,
-    /// stdout 與 stderr。
-    all: String,
-}
-
-struct Env {
-    sb: Sandbox,
-    moda: Stub,
-    acme: Stub,
-}
-
-impl Env {
-    /// 使用者設定檔定義了 `acme`，另加上 `extra` 的鍵。
-    fn new(answer: Answer, extra: Value) -> Self {
-        let env = Self { sb: Sandbox::new(), moda: Stub::start(answer), acme: Stub::chat(answer) };
-        let mut settings = json!({"providers": {"acme": {
-            "apiKey": ACME_KEY, "baseURL": format!("http://127.0.0.1:{}/v1", env.acme.port)}}});
-        settings.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
-        env.sb.settings(settings);
-        env
-    }
-
-    /// 執行到結束。`envs` 的值為 `None` 時移除該變數。金鑰不得出現在輸出。
-    #[track_caller]
-    fn run(&self, args: &[&str], envs: &[(&str, Option<&str>)], stdin: &str) -> Out {
-        let mut cmd = self.sb.command(self.moda.port, args);
-        cmd.env("CLAUDE_CODE_MAX_RETRIES", "1");
-        for (name, value) in envs {
-            match value {
-                Some(value) => cmd.env(name, value),
-                None => cmd.env_remove(name),
-            };
-        }
-        let out = assert_cmd::Command::from_std(cmd).write_stdin(stdin).timeout(Duration::from_secs(60)).output().unwrap();
-        let all = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-        assert!(!all.contains(ACME_KEY), "輸出含金鑰：{all}");
-        Out { code: out.status.code(), all }
-    }
-
-    /// 結束碼 1、說明含 `reason`，兩邊都沒有收到請求。
-    #[track_caller]
-    fn assert_refused(&self, args: &[&str], envs: &[(&str, Option<&str>)], reason: &str) {
-        let out = self.run(args, envs, "");
-        assert_eq!(out.code, Some(1), "{args:?} {envs:?}：{}", out.all);
-        assert!(out.all.contains(reason), "{args:?} {envs:?}：{}", out.all);
-        assert_eq!((self.moda.hits(), self.acme.hits()), (0, 0), "{args:?} {envs:?}：{}", out.all);
-    }
-}
 
 /// 第 1 列（AC-323-01）：以旗標、環境變數、設定檔選用，送到 acme，moda 收到 0 個請求。對照：選 `m1` 時相反。
 #[test]

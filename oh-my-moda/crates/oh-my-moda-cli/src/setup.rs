@@ -258,10 +258,7 @@ pub(crate) fn collect_startup_warnings(
             warnings.push(format!("warning: {w}"));
         }
         if let Some(chain) = chain {
-            let (kept, removed) = oh_my_moda_config::model_policy::filter_fallback_chain(
-                &chain,
-                &settings.model_policy,
-            );
+            let (kept, removed) = settings.filter_fallbacks(&chain);
             if removed > 0 {
                 warnings.push(format!(
                     "warning: fallbackModel：{removed} 個條目被模型政策移除"

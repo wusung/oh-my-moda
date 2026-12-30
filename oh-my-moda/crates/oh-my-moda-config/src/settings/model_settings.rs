@@ -118,11 +118,6 @@ impl Settings {
         }
     }
 
-    /// REQ-175：模型是否可被選用／執行（deny 優先於 allow；未設清單視為全可用）。
-    pub fn model_allowed(&self, model: &str) -> bool {
-        self.model_policy.is_allowed(model)
-    }
-
     fn policy_detail(&self) -> String {
         format!(
             "允許清單：{}；deniedModels：{}",
@@ -134,7 +129,7 @@ impl Settings {
     /// REQ-175 FR-175-08(a)／FR-175-05(b)(c)：模型不合規時的拒絕訊息
     /// （含允許清單與被 deny 者，不含憑證）。`None` 代表該模型可用。
     pub fn model_reject_message(&self, model: &str) -> Option<String> {
-        if self.model_policy.is_allowed(model) {
+        if self.model_allowed(model) {
             return None;
         }
         Some(format!(

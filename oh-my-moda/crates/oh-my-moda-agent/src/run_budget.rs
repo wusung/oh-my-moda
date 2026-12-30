@@ -10,8 +10,11 @@
 use crate::history::request_usage::SessionUsage;
 use crate::history::HistoryRecorder;
 use crate::request_cost::request_usage;
+use oh_my_moda_config::credentials::DEFAULT_PROVIDER;
 use oh_my_moda_config::model_pricing::{self, ModelPricing};
+use oh_my_moda_config::price_table::effective_price;
 use oh_my_moda_config::run_cost::{run_cost_usd, CostBasis};
+use oh_my_moda_config::settings::Settings;
 use oh_my_moda_model::traits::Usage;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -113,6 +116,28 @@ fn run() -> MutexGuard<'static, Option<Spend>> {
 pub fn configure(limit: Option<Limit>) {
     let (pricing, _warnings) = model_pricing::load_managed();
     *run() = Some(Spend { limit, pricing, ..Default::default() });
+}
+
+/// 載入設定後呼叫：將 `providers` / `providers_disabled` 中的自訂供應商寫入花費表，
+/// 並印 `--max-budget-usd` 對自訂供應主模型無單價時的啟動警告。
+pub fn set_providers(settings: &Settings) {
+    let (pricing, _warnings) = model_pricing::load_managed();
+    let pricing = pricing.with_providers(settings);
+    let limit_set = run().as_ref().map_or(false, |s| s.limit.is_some());
+    if let Some(spend) = run().as_mut() {
+        spend.pricing = pricing.clone();
+    }
+    if limit_set {
+        let main_model = settings.model_name();
+        let is_custom = oh_my_moda_config::settings::resolve_provider(settings, &main_model)
+            .map(|r| r.provider != oh_my_moda_config::credentials::DEFAULT_PROVIDER)
+            .unwrap_or(false);
+        if is_custom && effective_price(&main_model, &pricing).is_none() {
+            eprintln!(
+                "warning: no price is configured for '{main_model}'; --max-budget-usd uses an estimated default price"
+            );
+        }
+    }
 }
 
 /// 開始或切換會話時呼叫：之後的用量寫入 `recorder`；`earlier` 是這段會話先前的用量。

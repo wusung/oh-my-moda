@@ -138,7 +138,7 @@ impl AgenticLoop {
         // FR-174-13／FR-175-10：使用點再依模型政策過濾（防禦非 load_settings 路徑建構的 Settings）。
         // removed > 0 → 一行 stderr 警告；過濾後為空視同未設（鏈為空 → 無候選，原 5xx 行為不變）。
         let raw = self.settings.fallback_model.clone().unwrap_or_default();
-        let (mut kept, removed) = oh_my_moda_config::model_policy::filter_fallback_chain(&raw, &self.settings.model_policy);
+        let (mut kept, removed) = self.settings.filter_fallbacks(&raw);
         if removed > 0 {
             eprintln!("warning: fallbackModel：{removed} 個條目被模型政策移除");
         }

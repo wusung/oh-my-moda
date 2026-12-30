@@ -424,6 +424,7 @@ mod sa359_mcp_http;
 mod sa359_mcp_stream;
 mod sa359_mcp_timeout;
 mod sa359_support;
+mod sa365_policy;
 mod sa376_ca;
 mod sa376_proxy;
 mod sa376_support;
