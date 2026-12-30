@@ -16,6 +16,7 @@ fn make_entry(task_id: &str, status: Status) -> Entry {
         cwd: std::env::temp_dir(),
         starter: Starter::Main,
         notified: false,
+        detached: false,
     }
 }
 

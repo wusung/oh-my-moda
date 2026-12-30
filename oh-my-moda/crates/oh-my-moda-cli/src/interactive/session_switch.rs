@@ -10,6 +10,7 @@ use crate::args::validate_session_name;
 use crate::session_helpers::{attach_history, persist_session_agent, persist_session_name, pick_session_interactive};
 use oh_my_moda_agent::cli_session_store::{SessionError, SessionStore};
 use oh_my_moda_agent::slash_commands::{SlashCommandHandler, CLEAR_SCREEN};
+use oh_my_moda_agent::tool::bash::tasks::detach_main;
 use oh_my_moda_agent::tool::worktree_access::state;
 use oh_my_moda_agent::Agent;
 use std::io::Write;
@@ -81,6 +82,7 @@ impl Switch<'_> {
         }
         self.handler.set_session(id);
         self.handler.background_reviews.detach();
+        detach_main();
         *self.recap = AutoRecap::new();
         goal_loop::set_session(id);
         goal_loop::forget_deferred();

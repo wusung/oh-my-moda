@@ -64,6 +64,7 @@ pub(crate) async fn spawn_background(
         cwd,
         starter,
         notified: false,
+        detached: false,
     };
     let entry_cwd = entry.cwd.clone();
     if let Err(e) = tasks::register(entry) {
@@ -85,7 +86,7 @@ pub(crate) async fn spawn_background(
     Ok(json!({
         "task_id": task_id,
         "output_file": output_file.to_string_lossy(),
-        "message": format!("Background command started. Read output file {} for progress.", output_file.to_string_lossy()),
+        "message": "Background command started. Read output file for progress; you are notified when it finishes.",
     }))
 }
 

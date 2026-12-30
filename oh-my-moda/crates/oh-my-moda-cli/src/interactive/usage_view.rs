@@ -6,6 +6,7 @@
 //! 固定底部區（SA-210）啟用時由 `bar_input` 讀鍵並呼叫 [`shortcut`]；逐行輸出時由 [`watch`] 讀鍵。
 
 use super::auto_recap::WatchOutcome;
+use super::background_review::ready;
 use crate::commands::usage::{self, Window};
 use oh_my_moda_agent::code_review::background::BackgroundReviews;
 use oh_my_moda_agent::slash_commands::SlashCommandHandler;
@@ -88,7 +89,7 @@ fn watch_keys(shown: Window, reviews: &BackgroundReviews) -> Option<WatchOutcome
     let mut edit = LineEdit::default();
     let mut interrupts = Interrupts::new();
     loop {
-        if edit.is_empty() && reviews.has_ready() {
+        if edit.is_empty() && ready(reviews) {
             set_shown(Some(shown)); // 通知顯示後繼續監看
             return Some(WatchOutcome::Proceed);
         }
