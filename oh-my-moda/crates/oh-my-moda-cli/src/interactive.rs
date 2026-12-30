@@ -27,7 +27,7 @@ mod session_switch;
 mod skill_prompt;
 mod slash_disabled;
 mod slash_output;
-pub mod submission;
+mod submission;
 mod turn_error;
 mod usage_view;
 use auto_recap::{AutoRecap, WatchOutcome};
@@ -231,7 +231,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             }
             let is_paste_input = unit.raw.starts_with("[Pasted text");
             let mut quiet = false;
-            if !handle_input_line(input, Submission { earlier: unit.earlier, contexts: Vec::new(), origin: Origin::Typed }, &slash_handler, &agent, current.id, &mut recap, &mut quiet).await
+            if !handle_input_line(input, Submission::new(Origin::Typed, unit.earlier), &slash_handler, &agent, current.id, &mut recap, &mut quiet).await
             {
                 restore_bracketed();
                 queued::report_unsent();
@@ -395,16 +395,10 @@ async fn handle_input_line(
     }
 
     if usage_view::command(input, slash_handler, agent).await { return true; } // REQ-081
-    // SA-346：送到模型前執行 UserPromptSubmit hook（只有 Typed、Background 來源；非命令或頂層技能）。
     let is_command = input.starts_with('/') && !slash_handler.commands_disabled;
-    let should_check = !is_exit && (!is_command || slash_handler.is_top_level_skill(input));
-    if should_check {
-        if submission::check(input, input, &mut sub, agent, active_session).await.is_err() {
-            return true; // 沒有送出，原因已顯示，回到輸入
-        }
-        // 將 hook 附上的內容暫存，供該回合送給模型時附上（SA-346 item 10）。
-        agent.lock().unwrap().hold_prompt_contexts(std::mem::take(&mut sub.contexts));
-    }
+    // SA-346：會送到模型的內容先執行 UserPromptSubmit hook；必須在展開技能之前，否則內嵌命令會先執行。
+    let to_model = !is_exit && (!is_command || slash_handler.is_top_level_skill(input));
+    if to_model && submission::check(input, &mut sub, agent, active_session).await.is_err() { return true; }
     let original = sub.earlier.iter().map(String::as_str).chain([input]).collect::<Vec<_>>().join("\n");
     // D-102：頂層 /<技能> 取得技能內文後與一般訊息相同，送進模型（與 /skill <名稱> 同一查找路徑）。
     let skill_prompt = if is_command { skill_prompt::expand(input, slash_handler, agent, active_session).await } else { Ok(None) };
@@ -418,7 +412,8 @@ async fn handle_input_line(
         return false;
     }
     if crate::setup::model_unset::block_unset_turn(agent).await { return true; } // D-064：未設模型不送請求
-    let prompts: Vec<String> = std::mem::take(&mut sub.earlier).into_iter().chain([input.to_string()]).collect();
+    agent.lock().unwrap().hold_prompt_contexts(sub.contexts);
+    let prompts: Vec<String> = sub.earlier.into_iter().chain([input.to_string()]).collect();
     let result = goal_loop::run_turn(agent, prompts.clone(), &original, active_session).await; // SA-118：可中斷
     if result.is_err() {
         *model_err = true;

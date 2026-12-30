@@ -67,11 +67,7 @@ impl SlashCommandHandler {
 
     /// `/<名稱>` 是否為頂層技能（不展開、不執行，只判斷是否存在）。
     pub fn is_top_level_skill(&self, input: &str) -> bool {
-        let (name, _) = match parse(input) {
-            Some(p) => p,
-            None => return false,
-        };
-        self.find_top_level(name).is_some()
+        parse(input).is_some_and(|(name, _)| self.find_top_level(name).is_some())
     }
 
     /// 頂層 `/<名稱>` 不是內建命令而是技能或自訂命令時，回傳展開後的內容，

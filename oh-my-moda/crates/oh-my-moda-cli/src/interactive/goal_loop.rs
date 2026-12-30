@@ -16,7 +16,7 @@ use oh_my_moda_agent::subagent::SubAgentStatus;
 use oh_my_moda_agent::Agent;
 use oh_my_moda_cli::{bottom_bar, dialogue, input_queue, render, turn_status};
 use oh_my_moda_cli::turn_interrupt::{self, TurnInterrupted, TurnOutcome};
-use crate::interactive::submission::{Origin, Submission};
+use super::submission::{self, Origin, Submission};
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
@@ -86,20 +86,15 @@ fn session_key() -> String {
 
 /// `/goal` 指令：處理設定／查詢／清除；設定成功時立即開始第一回合（FR-091-01）。
 pub async fn command(input: &str, agent: &Arc<Mutex<Agent>>) -> bool {
-    // SA-346：/goal 設定新目標前執行 UserPromptSubmit hook；被擋下時目標不可設定。
+    let mut sub = Submission::new(Origin::Typed, Vec::new());
     if super::goal_command::sets_goal(input, agent) {
         let session = *SESSION.lock().unwrap_or_else(|e| e.into_inner());
-        let mut sub = Submission {
-            earlier: Vec::new(),
-            contexts: Vec::new(),
-            origin: Origin::Typed,
-        };
-        if crate::interactive::submission::check(input, input, &mut sub, agent, session).await.is_err() {
-            return true; // 被擋下或中斷，目標不可設定
+        if submission::check(input, &mut sub, agent, session).await.is_err() {
+            return true; // SA-346：hook 擋下時不設定目標
         }
-        agent.lock().unwrap().hold_prompt_contexts(std::mem::take(&mut sub.contexts));
     }
     if let Some(prompt) = super::goal_command::handle_goal_command(input, agent) {
+        agent.lock().unwrap().hold_prompt_contexts(sub.contexts);
         turn_status::begin();
         let result = turn(agent, vec![prompt.clone()], true).await;
         drive(agent, vec![prompt], result).await;

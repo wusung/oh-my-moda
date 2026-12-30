@@ -3,6 +3,7 @@
 use super::approver::HostApprover;
 use super::host_tools::HostTools;
 use super::input::Input;
+use super::prompt_gate::{self, Gate};
 use super::{protocol, slash};
 use anyhow::{bail, Context, Result};
 use log::info;
@@ -12,7 +13,6 @@ use oh_my_moda_agent::slash_commands::SlashCommandHandler;
 use oh_my_moda_agent::tool::output_limit::{self, store::ToolResults, OutputContext};
 use oh_my_moda_cli::remote_console::Session;
 use oh_my_moda_cli::remote_conversations::{greeting, Conversations, Slot};
-use crate::interactive::submission::{Origin, Submission};
 use oh_my_moda_config::settings::Settings;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,7 +21,6 @@ use std::time::Duration;
 use tokio::io::{AsyncWriteExt, BufReader};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::Mutex as TokioMutex;
-use uuid::Uuid;
 
 pub(super) type SharedWriter = Arc<TokioMutex<OwnedWriteHalf>>;
 type Lines = Input<BufReader<OwnedReadHalf>>;
@@ -117,7 +116,13 @@ async fn serve_messages(
         if input.is_empty() {
             continue;
         }
-        let result = if input.starts_with('/') {
+        let gate = gate(input, &agent, &session_id, lines, host).await;
+        if matches!(gate, Gate::Disconnected) {
+            return Ok(());
+        }
+        let result = if let Gate::Refused(message) = gate {
+            Ok(message)
+        } else if input.starts_with('/') {
             let reply = run_slash(&slash_handler, input).await;
             if reply.is_ok() && slash::starts_new_conversation(input) {
                 slot.clear();
@@ -133,11 +138,7 @@ async fn serve_messages(
                 Some(_) => toolbox.get_or_insert_with(|| host.tools.toolbox(model.clone(), &settings)).give_to(&mut agentic_loop),
                 None => agentic_loop.tools.clear(),
             }
-            // SA-346：在 approver.begin 之前執行 UserPromptSubmit hook。
-            if check_and_maybe_block(input, &agent, &writer, &session_id).await? {
-                continue;
-            }
-            lock(&agent).inject_history(&mut agentic_loop);
+            approver.begin(input);
             lock(&agent).inject_history(&mut agentic_loop);
             let recorder = slot.recorder();
             recorder.begin_turn(&[input.to_string()]);
@@ -167,31 +168,16 @@ async fn serve_messages(
     }
 }
 
-/// SA-346：在 approver.begin 之前執行 UserPromptSubmit hook。
-/// 被擋下時寫回用戶端並回傳 true（呼叫端應 continue）；否則把 hook 附上的內容暫存到 agent 並回傳 false。
-async fn check_and_maybe_block(
-    input: &str,
-    agent: &Arc<Mutex<Agent>>,
-    writer: &SharedWriter,
-    session_id: &str,
-) -> Result<bool> {
-    let session = Uuid::parse_str(session_id).ok();
-    let mut sub = Submission {
-        earlier: Vec::new(),
-        contexts: Vec::new(),
-        origin: Origin::Typed,
-    };
-    if crate::interactive::submission::check(input, input, &mut sub, agent, session).await.is_err() {
-        // 被擋下或中斷：把完整訊息當作回覆送回用戶端（成功），不呼叫 begin_turn。
-        let mut w = writer.lock().await;
-        protocol::write_text(&mut *w, &format!("UserPromptSubmit operation blocked by hook: input refused.")).await.context("writing to client")?;
-        protocol::write_end(&mut *w, true).await.context("writing to client")?;
-        return Ok(true);
+/// 一般訊息送出前執行 `UserPromptSubmit` hook（SA-346）；斜線命令不送到模型，不執行。
+/// 工具未開放時不看斷線，理由同 [`watch_turn`]。
+async fn gate(input: &str, agent: &Mutex<Agent>, session_id: &str, lines: &mut Lines, host: &Host) -> Gate {
+    if input.starts_with('/') {
+        return Gate::Passed;
     }
-    lock(agent).hold_prompt_contexts(std::mem::take(&mut sub.contexts));
-    Ok(false)
+    let watch = host.session.as_deref().is_some_and(Session::allowed);
+    let closed = async { if watch { lines.closed().await } else { std::future::pending().await } };
+    prompt_gate::check(input, agent, session_id, closed).await
 }
-
 
 /// 一個回合如何結束。
 enum TurnEnd {

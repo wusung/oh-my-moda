@@ -41,7 +41,7 @@ pub(crate) async fn deliver(
             continue;
         }
         let mut model_error = false;
-        super::handle_input_line(&note.to_prompt(), Submission { earlier: Vec::new(), contexts: Vec::new(), origin: Origin::Background }, handler, agent, active_session, recap, &mut model_error).await;
+        super::handle_input_line(&note.to_prompt(), Submission::new(Origin::Background, Vec::new()), handler, agent, active_session, recap, &mut model_error).await;
     }
 }
 

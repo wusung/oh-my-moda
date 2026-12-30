@@ -12,22 +12,16 @@ use oh_my_moda_agent::goal::{
 use oh_my_moda_agent::terminal_text::for_stdout;
 use oh_my_moda_cli::{bottom_bar, input_queue, render, statusline};
 
-/// 判斷 `/goal <input>` 是否會設定新目標（參數非空、不是 clear/stop/off/reset/none/cancel、
-/// 且沒有 session_hooks_blocked），供 `UserPromptSubmit` hook 決定是否執行。
+/// `/goal` 的參數是否為清除目標。
+fn clears(rest: &str) -> bool {
+    matches!(rest.split_whitespace().next(), Some("clear" | "stop" | "off" | "reset" | "none" | "cancel"))
+}
+
+/// `input` 是否會設定新目標；只有這種 `/goal` 會送到模型（SA-346）。
 pub fn sets_goal(input: &str, agent: &std::sync::Arc<std::sync::Mutex<Agent>>) -> bool {
-    let guard = match agent.lock() {
-        Ok(g) => g,
-        Err(_) => return false,
-    };
     let rest = input["/goal".len()..].trim();
-    if rest.is_empty() {
-        return false;
-    }
-    let sub = rest.split_whitespace().next().unwrap_or("");
-    if matches!(sub, "clear" | "stop" | "off" | "reset" | "none" | "cancel") {
-        return false;
-    }
-    guard.settings.hook_policy.session_hooks_blocked().is_none()
+    let valid = !rest.is_empty() && !clears(rest) && rest.chars().count() <= GOAL_MAX_CONDITION_CHARS;
+    valid && agent.lock().expect("agent lock poisoned").settings.hook_policy.session_hooks_blocked().is_none()
 }
 
 /// REQ-091: handle `/goal` (set / show / clear) on the live agent.
@@ -74,8 +68,7 @@ pub fn handle_goal_command(input: &str, agent: &std::sync::Arc<std::sync::Mutex<
         return None;
     }
 
-    let sub = rest.split_whitespace().next().unwrap_or("");
-    if matches!(sub, "clear" | "stop" | "off" | "reset" | "none" | "cancel") {
+    if clears(rest) {
         match drop_goal(&mut guard.goal) {
             Some(condition) => {
                 transcript::record(guard.history_recorder.as_ref(), GoalEvent::Cleared, &condition, None, &None);

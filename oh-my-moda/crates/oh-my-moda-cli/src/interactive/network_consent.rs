@@ -50,7 +50,7 @@ pub(super) async fn deliver(handler: &SlashCommandHandler, agent: &Arc<Mutex<Age
     let notices = rules(agent).asks.take_notices();
     for notice in notices {
         let mut model_error = false;
-        super::handle_input_line(&notice, Submission { earlier: Vec::new(), contexts: Vec::new(), origin: Origin::Notice }, handler, agent, session, recap, &mut model_error).await;
+        super::handle_input_line(&notice, Submission::new(Origin::Notice, Vec::new()), handler, agent, session, recap, &mut model_error).await;
     }
 }
 
