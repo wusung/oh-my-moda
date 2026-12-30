@@ -1,6 +1,6 @@
 //! SA-376（REQ-327 FR-327-07～10、OQ-1）：啟動時的代理與 TLS 提示。
 //!
-//! 每則一行印到 stderr。訊息一律不含變數的值。
+//! 每則一行印到 stderr，並寫到 debug log。代理的訊息不含變數的值（可能有帳號密碼）；CA 的訊息含檔案路徑。
 
 use std::ffi::OsString;
 
@@ -25,6 +25,9 @@ pub(crate) fn notices(env: impl Fn(&str) -> Option<OsString>) -> Vec<String> {
     }
     for warning in oh_my_moda_model::tls::root_warnings() {
         lines.push(format!("ommd: warning: {warning}"));
+    }
+    for line in oh_my_moda_model::tls::root_summary().iter().chain(&lines) {
+        oh_my_moda_config::debug::log("network", line);
     }
     lines
 }

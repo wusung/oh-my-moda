@@ -2,9 +2,9 @@
 //!
 //! 對標 Claude Code 2.1.347「TLS refuses trusted root and intermediate certificates
 //! that aren't marked as a certificate authority, or that are limited to another use」。
-//! 一律以 rustls 連線（不再用 native-tls／OpenSSL），信任錨沿用系統憑證庫
-//! （`rustls-native-certs`，含 `SSL_CERT_FILE`／`SSL_CERT_DIR`），並套用
-//! [`verifier`] 的 CA 憑證政策。新增 HTTP client 時一律用 [`client_builder`]／[`client`]，
+//! 一律以 rustls 連線（不再用 native-tls／OpenSSL），信任錨來自系統憑證庫
+//! （`rustls-native-certs`，含 `SSL_CERT_FILE`／`SSL_CERT_DIR`）、附帶憑證與
+//! `NODE_EXTRA_CA_CERTS`（[`roots`]，SA-376），並套用 [`verifier`] 的 CA 憑證政策。新增 HTTP client 時一律用 [`client_builder`]／[`client`]，
 //! 不直接呼叫 `reqwest::Client::builder()`／`Client::new()`。
 //! 帶模型金鑰的請求改用 [`model_client_builder`]／[`model_client`]（D-115：不跟隨跨主機重新導向）。
 
@@ -25,7 +25,7 @@ pub use redirect::{
     McpRedirectRefused, RedirectRefused, mcp_client_builder, mcp_redirect_refused, model_client, model_client_builder,
     redirect_refused,
 };
-pub use roots::root_warnings;
+pub use roots::{root_summary, root_warnings};
 
 use std::sync::{Arc, OnceLock};
 
@@ -42,9 +42,7 @@ pub fn client_builder() -> reqwest::ClientBuilder {
 pub fn client_config() -> Arc<ClientConfig> {
     static SYSTEM: OnceLock<Arc<ClientConfig>> = OnceLock::new();
     SYSTEM.get_or_init(|| {
-        let settings = roots::root_settings();
-        let roots = settings.roots(system_roots);
-        Arc::new(config_with_roots(roots))
+        Arc::new(config_with_roots(roots::root_settings().roots(system_roots)))
     })
     .clone()
 }

@@ -17,12 +17,11 @@ futures = { workspace = true }
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "ring"] }
 rustls-native-certs = "0.8"
 rustls-webpki = { version = "0.103", default-features = false, features = ["std"] }
+# SA-376（REQ-327）：附帶的 CA 憑證；要完整 DER 才能套用 REQ-255 的檢查
 webpki-root-certs = "1"
 x509-parser = "0.18"
 # D-245（REQ-327）：以 reqwest 的解析規則檢查代理網址（tls::proxy_guard）
 http = "1"
-# SA-376：偵錯 log（tls::roots）
-tracing = { workspace = true }
 
 [dev-dependencies]
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }
