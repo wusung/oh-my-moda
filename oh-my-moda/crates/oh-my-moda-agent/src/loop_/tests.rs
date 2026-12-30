@@ -1,5 +1,7 @@
 use super::*;
 mod recent_context;
+use crate::system_reminder;
+use crate::tool::mcp::SECTION_SLOT;
 use oh_my_moda_model::traits::{Generation, Model, ToolCall};
 use serde_json::{json, Value};
 use async_trait::async_trait;
@@ -981,15 +983,74 @@ fn context_reminder_text_none_when_no_content() {
 }
 
 #[test]
-fn context_reminder_text_some_when_reminder_set() {
-    // 有 context_reminder 時，回填入 MCP 說明後 wrap 的內容。
+fn context_reminder_text_section_slot_none_without_mcp() {
+    // context_reminder 只有 SECTION_SLOT 且沒有 MCP 說明 → filled 空白 → None。
+    let mut loop_ = AgenticLoop::new(
+        Arc::new(MockModel { responses: vec![], call_count: AtomicUsize::new(0) }),
+        HashMap::new(),
+        Arc::new(Settings::default()),
+    );
+    loop_.context_reminder = Some(SECTION_SLOT.to_string());
+    assert_eq!(loop_.context_reminder_text(), None);
+}
+
+#[test]
+fn context_reminder_text_exact_wrap() {
+    // 有內容時，恰好等於 system_reminder::wrap("REMINDER")。
     let mut loop_ = AgenticLoop::new(
         Arc::new(MockModel { responses: vec![], call_count: AtomicUsize::new(0) }),
         HashMap::new(),
         Arc::new(Settings::default()),
     );
     loop_.context_reminder = Some("REMINDER".to_string());
-    let text = loop_.context_reminder_text();
-    assert!(text.is_some());
-    assert!(text.unwrap().contains("REMINDER"));
+    assert_eq!(loop_.context_reminder_text(), Some(system_reminder::wrap("REMINDER")));
+}
+
+#[test]
+fn format_messages_for_openai_reminder_first() {
+    // 有提醒時，第一則 user 訊息是提醒，原本的 user 訊息在後面。
+    let mut loop_ = AgenticLoop::new(
+        Arc::new(MockModel { responses: vec![], call_count: AtomicUsize::new(0) }),
+        HashMap::new(),
+        Arc::new(Settings::default()),
+    );
+    loop_.context_reminder = Some("REMINDER".to_string());
+    let messages = vec![
+        Generation { text: "user query".to_string(), ..Default::default() },
+    ];
+    let formatted = loop_.format_messages_for_openai(&messages);
+    let parsed: Value = serde_json::from_str(&formatted).unwrap();
+    let arr = parsed.as_array().unwrap();
+    assert_eq!(arr.len(), 2);
+    assert_eq!(arr[0]["role"], "user");
+    assert!(arr[0]["content"].as_str().unwrap().contains("REMINDER"));
+    assert!(arr[0]["content"].as_str().unwrap().contains("<system-reminder>"));
+    assert_eq!(arr[1]["role"], "user");
+    assert_eq!(arr[1]["content"], "user query");
+}
+
+#[test]
+fn format_messages_for_openai_section_slot_no_extra_message() {
+    // 提醒只有 SECTION_SLOT（無 MCP 說明）→ context_reminder_text 為 None → 訊息數不變。
+    let loop_ = AgenticLoop::new(
+        Arc::new(MockModel { responses: vec![], call_count: AtomicUsize::new(0) }),
+        HashMap::new(),
+        Arc::new(Settings::default()),
+    );
+    // 需要可變的 loop_ 來設 context_reminder，但 format_messages_for_openai 是 &self。
+    // 用另一個建構。
+    let mut l = AgenticLoop::new(
+        Arc::new(MockModel { responses: vec![], call_count: AtomicUsize::new(0) }),
+        HashMap::new(),
+        Arc::new(Settings::default()),
+    );
+    l.context_reminder = Some(SECTION_SLOT.to_string());
+    let messages = vec![
+        Generation { text: "user query".to_string(), ..Default::default() },
+    ];
+    let formatted = l.format_messages_for_openai(&messages);
+    let parsed: Value = serde_json::from_str(&formatted).unwrap();
+    let arr = parsed.as_array().unwrap();
+    assert_eq!(arr.len(), 1);
+    assert_eq!(arr[0]["content"], "user query");
 }

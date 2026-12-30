@@ -24,8 +24,7 @@ impl AgenticLoop {
         let reminder = self.context_reminder.as_deref()?;
         let section = self.mcp.as_ref().and_then(|mcp| mcp.instructions_section());
         let filled = fill_section(reminder, section.as_deref());
-        let wrapped = system_reminder::wrap(&filled);
-        (!wrapped.trim().is_empty()).then_some(wrapped)
+        (!filled.trim().is_empty()).then(|| system_reminder::wrap(&filled))
     }
 
     /// Update the system message at the head of `messages` to [`Self::system_text`].

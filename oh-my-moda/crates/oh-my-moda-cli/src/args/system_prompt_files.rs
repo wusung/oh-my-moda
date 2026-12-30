@@ -5,10 +5,13 @@ use crate::Args;
 use oh_my_moda_config::link_registry;
 use std::path::{Path, PathBuf};
 
+const REPLACE_MISSING: &str = "System prompt file not found";
+const APPEND_MISSING: &str = "Append system prompt file not found";
+
 /// 只確認檔案存在；內容由 [`load`] 讀取一次，因此也能指定管線（例：`<(…)`）。
 pub(super) fn check(args: &Args, base: &Path) -> Result<(), String> {
-    check_file_flag(base, &args.system_prompt_file, "System prompt file not found")?;
-    check_file_flag(base, &args.append_system_prompt_file, "Append system prompt file not found")?;
+    check_file_flag(base, &args.system_prompt_file, REPLACE_MISSING)?;
+    check_file_flag(base, &args.append_system_prompt_file, APPEND_MISSING)?;
     Ok(())
 }
 
@@ -23,33 +26,25 @@ fn check_file_flag(base: &Path, path: &Option<PathBuf>, msg: &str) -> Result<(),
 }
 
 /// 檔案內容在前、旗標文字在後，中間空一行，與參數順序無關。只有檔案時保留檔尾換行。
-///
-/// 取代旗標（`--system-prompt[-file]`）：空檔案時結果必須是 `Some("")`（取代成空）。
-/// 附加旗標（`--append-system-prompt[-file]`）：空檔案時維持現狀（不動既有文字）。
-///
-/// 取代與附加的差別只有「檔案是空的而且沒有旗標文字」時，前者為 `Some("")`、後者為 `None`。
+/// 空檔案視為沒有檔案（保留既有 `text`；取代旗標的空檔案在 `load` 中另行設為 `Some("")`）。
 fn join(path: Option<PathBuf>, text: Option<String>, base: &Path, missing: &str) -> Result<Option<String>, String> {
     let Some(path) = path else { return Ok(text) };
-    let bytes = std::fs::read(base.join(&path)).map_err(|_| format!("{}: {}", missing, path.display()))?;
+    let bytes = std::fs::read(base.join(&path)).map_err(|_| format!("{missing}: {}", path.display()))?;
     let file = String::from_utf8_lossy(&bytes);
-    let trimmed = file.trim_end_matches(['\r', '\n']);
-    match (trimmed.is_empty(), text) {
-        (true, None) => Ok(None),
-        (true, Some(t)) => Ok(Some(t)),
-        (false, None) => Ok(Some(trimmed.to_string())),
-        (false, Some(t)) => Ok(Some(format!("{trimmed}\n\n{t}"))),
-    }
+    Ok(match text {
+        text if file.is_empty() => text,
+        Some(text) => Some(format!("{}\n\n{text}", file.trim_end_matches(['\r', '\n']))),
+        None => Some(file.into_owned()),
+    })
 }
 
 pub(super) fn load(args: &mut Args, base: &Path) -> Result<(), String> {
-    // --system-prompt-file：取代系統提示
-    match join(args.system_prompt_file.take(), args.system_prompt.take(), base, "System prompt file not found")? {
-        Some(result) => args.system_prompt = Some(result),
-        None => args.system_prompt = Some(String::new()),
+    let replaced_by_file = args.system_prompt_file.is_some();
+    args.system_prompt = join(args.system_prompt_file.take(), args.system_prompt.take(), base, REPLACE_MISSING)?;
+    if replaced_by_file {
+        // 空的取代檔＝取代成空，不是沿用預設提示。
+        args.system_prompt.get_or_insert_with(String::new);
     }
-    // --append-system-prompt-file：附加到系統提示末尾
-    if let Some(result) = join(args.append_system_prompt_file.take(), args.append_system_prompt.take(), base, "Append system prompt file not found")? {
-        args.append_system_prompt = Some(result);
-    }
+    args.append_system_prompt = join(args.append_system_prompt_file.take(), args.append_system_prompt.take(), base, APPEND_MISSING)?;
     Ok(())
 }
