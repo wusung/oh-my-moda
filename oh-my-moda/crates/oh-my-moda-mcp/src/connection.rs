@@ -129,6 +129,21 @@ impl StdioConnection {
         self.modern = true;
     }
 
+    pub(crate) fn is_modern(&self) -> bool {
+        self.modern
+    }
+
+    /// 送出 `subscriptions/listen`（不登記等待者、不等回應），因此不受 `MCP_TOOL_TIMEOUT` 限制。
+    /// 寫入失敗只略過，不影響連線（AC-9）。
+    pub(crate) async fn listen_for_tool_changes(&self) {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        let mut params = json!({"notifications": {"toolsListChanged": true}});
+        let params = with_meta(params);
+        let msg = json!({"jsonrpc": "2.0", "id": id, "method": "subscriptions/listen", "params": params});
+        // 不登記等待者、不等回應；寫入失敗只略過，不影響連線
+        let _ = write_line(&self.stdin, &msg).await;
+    }
+
     pub(crate) fn is_closed(&self) -> bool {
         self.closed.load(Ordering::SeqCst)
     }

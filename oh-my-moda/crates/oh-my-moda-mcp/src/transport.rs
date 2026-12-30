@@ -83,4 +83,11 @@ impl Transport {
             Self::Http(conn) => conn.redact_value(value),
         }
     }
+
+    pub(crate) fn is_modern(&self) -> bool {
+        match self {
+            Self::Stdio(conn) => conn.is_modern(),
+            Self::Http(_) => false,
+        }
+    }
 }

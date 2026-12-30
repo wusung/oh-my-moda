@@ -9,6 +9,7 @@ argv[1] mode:
   "discover_err_unsupported_2025_11_25"  - ... ["2025-11-25"]
   "discover_err_unsupported_2027_01_01"  - ... ["2027-01-01"] (incompatible)
   "discover_err_unsupported_none"  - ... []
+  "discover_err_unsupported_new"  - server/discover -> -32022, data.supported ["2026-07-28"] (new version)
   "discover_hang"       - never answers server/discover (timeout -> legacy)
   "hang_all"            - never answers any request (AC-4 error)
   "discover_exit"       - exits on first request that is not initialize (AC-5)
@@ -20,6 +21,9 @@ argv[1] mode:
   "discover_slow_start" - sleeps 1s at startup; first request must be initialize else exit (A.4 legacy slow start)
   "discover_slow_new"   - sleeps 2.5s at startup; initialize returns -32601, server/discover returns 2026-07-28 (A.4 modern slow start)
   "discover_slow_new_second" - like discover_slow_new, but sleeps 2.5s only on 2nd spawn (AC-7 cached Modern full startup time)
+  "discover_listen"     - server/discover -> {"tools": {"listChanged": true}}; on subscriptions/listen -> notifications/subscriptions/acknowledged, then on first tools/call -> notifications/tools/list_changed with subscriptionId; tools/list adds "extra"
+  "discover_listen_error" - server/discover -> listChanged: true; on subscriptions/listen -> -32601
+  "discover_listen_closed" - server/discover -> listChanged: true, resultType: "complete"; on subscriptions/listen -> resultType: "complete"
   "discover_no_meta"    - requests without params._meta (except server/discover) get -32602 (AC-2)
   "hang_init_by_spawn"  - by cross-process spawn count: 1st normal, 2nd never answers initialize, 3rd normal (cache clear)
 FAKE_MCP_SPAWN_LOG env: one line per process start.
@@ -49,11 +53,11 @@ spawn_count_file = os.environ.get("FAKE_MCP_SPAWN_COUNT_FILE")
 discover_exit_first = True
 discover_late_pending_id = None
 discover_slow_start_first = True
+call_count = 0
 
 def send(obj):
     sys.stdout.write(json.dumps(obj) + "\n")
     sys.stdout.flush()
-
 
 def write_stderr(text):
     if stderr_log:
@@ -61,7 +65,6 @@ def write_stderr(text):
             f.write(text + "\n")
     sys.stderr.write(text + "\n")
     sys.stderr.flush()
-
 
 def next_spawn_count():
     if not spawn_count_file:
@@ -81,14 +84,12 @@ def next_spawn_count():
         pass
     return count
 
-
 current_spawn_count = next_spawn_count()
 
-if MODE == "discover_slow_new":
+if MODE == "discover_slow_new" and current_spawn_count == 1:
     time.sleep(2.5)
 if MODE == "discover_slow_new_second" and current_spawn_count == 2:
     time.sleep(2.5)
-
 
 def has_meta(params):
     return (
@@ -98,7 +99,6 @@ def has_meta(params):
         and "io.modelcontextprotocol/clientCapabilities" in params["_meta"]
         and "io.modelcontextprotocol/clientInfo" in params["_meta"]
     )
-
 
 for line in sys.stdin:
     line = line.strip()
@@ -162,10 +162,23 @@ for line in sys.stdin:
         continue
 
     if method == "tools/list":
-        send({"jsonrpc": "2.0", "id": mid, "result": {"tools": [{"name": "echo", "inputSchema": {"type": "object"}}]}})
+        if MODE == "discover_listen":
+            send({
+                "jsonrpc": "2.0",
+                "id": mid,
+                "result": {
+                    "tools": [
+                        {"name": "echo", "inputSchema": {"type": "object"}},
+                        {"name": "extra", "inputSchema": {"type": "object"}},
+                    ]
+                },
+            })
+        else:
+            send({"jsonrpc": "2.0", "id": mid, "result": {"tools": [{"name": "echo", "inputSchema": {"type": "object"}}]}})
         continue
 
     if method == "tools/call":
+        call_count += 1
         name = params.get("name")
         args = params.get("arguments") or {}
         text = args.get("text", "")
@@ -192,13 +205,7 @@ for line in sys.stdin:
 
         if MODE == "discover_ok_old":
             send({"jsonrpc": "2.0", "id": mid, "result": {"supportedVersions": ["2025-06-18"]}})
-        elif MODE in (
-            "discover_ok_new",
-            "discover_new_input_required",
-            "discover_slow_new",
-            "discover_slow_new_second",
-            "discover_no_meta",
-        ):
+        elif MODE in ("discover_ok_new", "discover_new_input_required", "discover_slow_new", "discover_slow_new_second", "discover_listen", "discover_listen_error", "discover_listen_closed", "discover_no_meta"):
             send({
                 "jsonrpc": "2.0",
                 "id": mid,
@@ -220,39 +227,43 @@ for line in sys.stdin:
             send({
                 "jsonrpc": "2.0",
                 "id": mid,
-                "error": {"code": -32022, "message": "Unsupported protocol version",
-                          "data": {"supported": ["2025-06-18"]}},
+                "error": {"code": -32022, "message": "Unsupported protocol version", "data": {"supported": ["2025-06-18"]}},
             })
         elif MODE == "discover_err_unsupported_2025_11_25":
             send({
                 "jsonrpc": "2.0",
                 "id": mid,
-                "error": {"code": -32022, "message": "Unsupported protocol version",
-                          "data": {"supported": ["2025-11-25"]}},
+                "error": {"code": -32022, "message": "Unsupported protocol version", "data": {"supported": ["2025-11-25"]}},
             })
         elif MODE == "discover_err_unsupported_2027_01_01":
             send({
                 "jsonrpc": "2.0",
                 "id": mid,
-                "error": {"code": -32022, "message": "Unsupported protocol version",
-                          "data": {"supported": ["2027-01-01"]}},
+                "error": {"code": -32022, "message": "Unsupported protocol version", "data": {"supported": ["2027-01-01"]}},
             })
         elif MODE == "discover_err_unsupported_none":
             send({
                 "jsonrpc": "2.0",
                 "id": mid,
-                "error": {"code": -32022, "message": "Unsupported protocol version",
-                          "data": {"supported": []}},
+                "error": {"code": -32022, "message": "Unsupported protocol version", "data": {"supported": []}},
             })
         elif MODE == "discover_err_unsupported_new":
             send({
                 "jsonrpc": "2.0",
                 "id": mid,
-                "error": {"code": -32022, "message": "Unsupported protocol version",
-                          "data": {"supported": ["2026-07-28"]}},
+                "error": {"code": -32022, "message": "Unsupported protocol version", "data": {"supported": ["2026-07-28"]}},
             })
         elif MODE == "hang_all":
             pass
+        continue
+
+    if method == "subscriptions/listen":
+        if MODE == "discover_listen":
+            send({"jsonrpc": "2.0", "id": mid, "result": {"subscriptions/listen": "acknowledged"}})
+        elif MODE == "discover_listen_error":
+            send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "Method not found"}})
+        elif MODE == "discover_listen_closed":
+            send({"jsonrpc": "2.0", "id": mid, "result": {"resultType": "complete"}})
         continue
 
     if MODE == "discover_exit":

@@ -67,15 +67,28 @@ pub(crate) fn check_result_type(server: &str, method: &str, result: &Value) -> R
 }
 
 /// 採用新版：標記連線、快取記 `Modern`、回傳合成的 `initialize` 結果。
-pub(crate) fn adopt_modern(
+/// 若 `DiscoverResult.capabilities.tools.listChanged` 為 `true`，每條連線訂閱一次
+/// `subscriptions/listen`（AC-9）。這個時間點早於第一次 `tools/list`，不會漏掉中間的變動。
+pub(crate) async fn adopt_modern(
     mut conn: StdioConnection,
     probe: Reply,
     key: &(String, String),
     era_table: &EraTable,
-) -> Result<(StdioConnection, Value)> {
+) -> (StdioConnection, Value) {
     let discover = probe.unwrap_or_else(|_| json!({}));
     conn.set_modern();
     era_table.set(key.clone(), ServerEra::Modern);
+
+    if discover
+        .get("capabilities")
+        .and_then(|c| c.get("tools"))
+        .and_then(|t| t.get("listChanged"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+    {
+        conn.listen_for_tool_changes().await;
+    }
+
     Ok((conn, init_result(&discover)))
 }
 
