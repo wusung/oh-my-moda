@@ -71,6 +71,16 @@ impl HookGate {
         worktree_access::deny_message(tool_name, args, settings)
     }
 
+    /// 這個訊息是否為此 hook 的拒絕理由（`ask.reason`）。用於區分 `Hook` 與 `Gate` 來源。
+    pub(super) fn is_hook_reason(&self, msg: &str) -> bool {
+        !self.ask.reason.is_empty() && msg == self.ask.reason
+    }
+
+    #[cfg(test)]
+    pub(super) fn asking(reason: &str) -> Self {
+        Self { vote: HookVote::Ask, ask: HookAsk { reason: reason.into(), source: "[settings]".into() }, loss: None }
+    }
+
     /// `ask` 的處理（FR-004-08）：沒有使用者或核准工具能回答時，以 hook 的理由拒絕。
     /// `answerable` 是 `prompt_answer::decide_interactive()` 的結果。
     pub(super) fn ask_permission(&self, settings: &Settings, prompts: PermissionPrompts, answerable: bool) -> ToolPermission {
