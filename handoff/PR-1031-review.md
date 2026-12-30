@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1031-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 727516764bd970fb7d4cfc0d99516566418202f4
+**Review：** FAIL
+- D-330｜實作缺陷｜AC-41 規定 `--model acme/m1#high`（acme 已定義）須報錯且 acme 收到 0 個請求；但 `oh-my-moda/crates/oh-my-moda-config/src/settings/provider.rs:37-94` `resolve_provider` 不檢查 `#`，會解析為供應商 `acme`、模型 `m1#high` 並送出請求；同樣，`oh-my-moda/crates/oh-my-moda-config/src/settings/provider/parse.rs:1477-1480` `models.<key>` 含 `#` 僅警告略過該條目、供應商仍可用，未「時報錯」（FR-323-07、AC-41）。
+
+**備註：**
+- FR-323-40（1b 批）內容提前於 1a 實作：`oh-my-moda/crates/oh-my-moda-config/src/settings/provider/parse.rs:1287` 將 `headers` 列為認得鍵並驗證，REQ-323 規定 1a 單獨合入時 `headers` 應為不認得鍵（忽略並警告）；實作未洩漏標頭值（Debug 僅列名稱），不阻塞本批，建議與 PM／1b 對齊。
+- CI 結果以合併單宣稱為準（oh-my-moda-config --lib 1211 過、0 失敗；oh-my-moda-cli d330_ 1 過、0 失敗），build／test／lint 仍由合併腳本另判；未以測試結果作為唯一 FAIL 依據。
+- 其餘改動（供應商定義欄位與 id 驗證、逐筆停用、跨層依 id 合併、專案／local 層非 moda 忽略並警告、provider/model 名稱解析、moda 金鑰不洩漏）與 REQ-323 第 1a 批及 D-330 合併單說明相符；測試覆蓋較完整（parse/layers/definition/url_check/provider 及 d330 整合測試）。
