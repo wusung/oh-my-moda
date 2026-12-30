@@ -90,7 +90,7 @@ fn not_found_more_than_half_attached() {
     let content = "match-here\nother\nunrelated\nunrelated\n";
     let old = "match-here\nother\nother\nother\n";
     let msg = not_found(content, old);
-    assert!(msg.contains("The closest text is at lines 1-4; line 3 of old_string does not match."));
+    assert!(msg.contains("The closest text is at lines 1-4; lines 3, 4 of old_string do not match."));
 }
 
 #[test]
