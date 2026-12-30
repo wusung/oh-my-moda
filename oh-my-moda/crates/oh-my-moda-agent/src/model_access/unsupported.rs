@@ -1,4 +1,4 @@
-//! `UnsupportedModel`：選用尚未支援的供應商（REQ-323 第 1a 批，FR-323-14）。
+//! `UnsupportedModel`：選用不能使用的供應商或名稱（停用、設定無效、解析錯誤；REQ-323 FR-323-06）。
 //!
 //! `generate`／`stream` 都回錯誤，不發任何 HTTP 請求，因此也不會洩漏
 //! 金鑰或標頭；`model_name` 回完整名稱；`with_model` 回 `None`。
@@ -10,7 +10,7 @@ use serde_json::Value;
 use std::pin::Pin;
 use std::sync::Arc;
 
-/// 尚未支援的供應商模型。
+/// 不能使用的模型：每個請求都回 `reason`。
 #[derive(Debug)]
 pub struct UnsupportedModel {
     /// 使用者給的完整模型名稱（例如 `acme/m1`）。
@@ -22,12 +22,6 @@ pub struct UnsupportedModel {
 }
 
 impl UnsupportedModel {
-    /// 尚未支援的供應商：`provider '<id>' is not supported yet (model '<name>')`。
-    pub fn not_supported(provider: String, name: String) -> Self {
-        let reason = format!("provider '{provider}' is not supported yet (model '{name}')");
-        Self { name, provider, reason }
-    }
-
     /// 已停用的供應商：`provider '<id>' is disabled: <原因>`。
     pub fn disabled(provider: String, name: String, reason: String) -> Self {
         let msg = format!("provider '{provider}' is disabled: {reason}");

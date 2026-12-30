@@ -5999,16 +5999,21 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 
 除了 moda，也可以在設定檔定義其他相容 OpenAI Chat Completions 的供應商，以 `<供應商>/<模型>` 選用，例如 `--model openrouter/qwen/qwen3-coder`。
 
-**目前還不能送出請求。** 設定會讀取並檢查，但選用自訂供應商時會顯示 `provider 'openrouter' is not supported yet (model 'openrouter/qwen/qwen3-coder')`，以結束碼 1 結束，不會改送 moda。
+可用 `--model`、`OMMD_MODEL`、設定檔的 `model`、子代理的 `model`、`CLAUDE_CODE_AUTO_MODE_MODEL` 與 `OMMD_DEFAULT_HAIKU_MODEL` 選用。使用自訂供應商時，對話不需要 moda 的金鑰，也不會改送 moda。
+
+目前的限制：
+
+- 會話中不能以 `/model` 換到自訂供應商，請以 `--model` 重新啟動。
+- `fallbackModel` 中的自訂供應商會略過。
+- 啟動時不檢查模型名稱是否存在，寫錯時由供應商在第一次請求回報錯誤。
 
 ### 資料會送到哪裡
 
 - 對話內容、讀取的檔案、命令輸出、`CLAUDE.md` 等指示檔，都會送到所選的供應商，並適用該供應商的條款與資料保留政策。
-- 會話中以 `/model` 切換供應商後，先前的對話也會送到新的供應商。
 
 ### 設定範例
 
-寫在 `~/.ommd/settings.json`。三個範例都**未實測**：格式已檢查，沒有連線到實際的服務。
+寫在 `~/.ommd/settings.json`。三個範例都**未實測**：只以本機的假伺服器驗證過，沒有連線到實際的服務。
 
 ```json
 {
@@ -6035,6 +6040,8 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 | `env` | 存放金鑰的環境變數名稱，依序採用第一個有值的 |
 | `apiKey` | 直接寫金鑰。不支援 `${變數}`，要用環境變數時請寫 `env` |
 | `models` | 補充模型的資料，例如 context 長度。不是允許清單 |
+| `compatibility.maxTokensField` | 輸出上限的欄位名稱：`max_tokens` 或 `max_completion_tokens`。`api.openai.com` 預設後者，其他預設前者；也可寫在 `models` 的個別模型內 |
+| `headers` | 每個請求額外附上的 HTTP 標頭，只送給這個供應商。不能設定 `Authorization`、`Content-Type`、`User-Agent` 等由 ommd 管理的標頭 |
 
 - 供應商的 id 只能使用小寫英文字母、數字、`-`、`_`、`.`，以英文字母或數字開頭。`moda` 是內建的供應商，在這裡只接受 `apiKey`；`chatgpt` 與 `github-copilot` 是保留名稱，不能使用。
 - 只有第一個 `/` 之前的文字與已定義的 id 完全相同時，才視為供應商；否則整個名稱都當作 moda 的模型。

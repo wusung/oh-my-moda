@@ -359,11 +359,13 @@ pub(crate) fn build_model(settings: &Settings, model_override: Option<&str>) -> 
     })
 }
 
-/// 送給 moda 的模型名稱。自訂供應商或名稱錯誤時印出原因，以結束碼 1 結束，不送請求。
-pub(crate) fn moda_name_or_exit(settings: &Settings, requested: &str) -> String {
+/// 送給 moda 的模型名稱；`None` 表示由自訂供應商提供，不查 moda 的清單。
+/// 供應商停用或名稱錯誤時印出原因，以結束碼 1 結束，不送請求。
+pub(crate) fn moda_name_or_exit(settings: &Settings, requested: &str) -> Option<String> {
     let reason = match model_access::route(settings, requested) {
-        Ok(model_access::Route::Moda(name)) => return name,
-        Ok(model_access::Route::Custom(model)) => model.to_string(),
+        Ok(model_access::Route::Moda(name)) => return Some(name),
+        Ok(model_access::Route::Custom(_)) => return None,
+        Ok(model_access::Route::Unavailable(model)) => model.to_string(),
         Err(e) => e,
     };
     eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&reason));
@@ -375,8 +377,7 @@ pub(crate) fn moda_name_or_exit(settings: &Settings, requested: &str) -> String 
 /// stderr message (including the available list, or the fetch failure reason)
 /// otherwise. Error messages carry the endpoint host only, never credentials.
 pub(crate) async fn validate_model_override(settings: &Settings, requested: &str) {
-    // 自訂供應商或名稱錯誤時不查 moda 清單，直接回錯誤並以結束碼 1 結束（FR-323-10）。
-    let name = moda_name_or_exit(settings, requested);
+    let Some(name) = moda_name_or_exit(settings, requested) else { return };
     endpoint_trust::exit_if_blocked(settings);
     let probe = model_access::anthropic_or_setup_token(settings, name.clone());
     match probe.list_models().await {

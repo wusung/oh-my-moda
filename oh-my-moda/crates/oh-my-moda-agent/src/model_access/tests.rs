@@ -77,11 +77,7 @@ fn with_acme() -> Settings {
 fn route_custom_supplier() {
     let s = with_acme();
     match super::route(&s, "acme/m1").unwrap() {
-        Route::Custom(u) => {
-            assert_eq!(u.name, "acme/m1");
-            assert!(u.reason.contains("acme"));
-            assert!(u.reason.contains("not supported yet"));
-        }
+        Route::Custom(target) => assert_eq!((target.provider.as_str(), target.model.as_str()), ("acme", "m1")),
         r => panic!("expected Custom, got {r:?}"),
     }
 }
@@ -116,27 +112,32 @@ fn route_disabled_supplier_lists_reason() {
     let mut s = with_acme();
     s.providers_disabled.insert("acme".into(), "baseURL 無效".into());
     match super::route(&s, "acme/m1").unwrap() {
-        Route::Custom(u) => {
+        Route::Unavailable(u) => {
             assert!(u.reason.contains("acme"));
             assert!(u.reason.contains("is disabled"));
             assert!(u.reason.contains("baseURL 無效"));
         }
-        r => panic!("expected Custom, got {r:?}"),
+        r => panic!("expected Unavailable, got {r:?}"),
     }
 }
 
-/// model_for：自訂供應商回 UnsupportedModel，不發請求；generate 回錯誤。
-#[tokio::test]
-async fn model_for_custom_is_unsupported() {
+/// model_for：自訂供應商用自己的用戶端，名稱是完整的 `provider/model`；不能就地換模型。
+#[test]
+fn model_for_custom_keeps_the_full_name() {
     let s = with_acme();
-    let m = super::model_for(&s, "acme/m1", |name| {
-        Arc::new(super::anthropic(&s, name))
-    });
+    let m = super::model_for(&s, "acme/m1", |_| panic!("不得建立 moda 的用戶端"));
     assert_eq!(m.model_name().as_deref(), Some("acme/m1"));
-    let err = m.generate("hi", None).await.unwrap_err().to_string();
-    assert!(err.contains("acme"), "{err}");
-    assert!(err.contains("not supported yet"), "{err}");
     assert!(m.with_model("x").is_none());
+}
+
+/// 停用的供應商回錯誤，不改用 moda。
+#[tokio::test]
+async fn model_for_disabled_is_an_error() {
+    let mut s = with_acme();
+    s.providers_disabled.insert("acme".into(), "baseURL 無效".into());
+    let m = super::model_for(&s, "acme/m1", |_| panic!("不得建立 moda 的用戶端"));
+    let err = m.generate("hi", None).await.unwrap_err().to_string();
+    assert!(err.contains("provider 'acme' is disabled: baseURL 無效"), "{err}");
 }
 
 /// model_for：resolve_provider 錯誤也回 UnsupportedModel，錯誤文字原文。
@@ -169,7 +170,7 @@ fn switch_moda_to_custom_is_none() {
 #[test]
 fn switch_custom_to_moda() {
     let s = with_acme();
-    let session: Arc<dyn Model> = Arc::new(super::UnsupportedModel::not_supported("acme".into(), "acme/m1".into()));
+    let session: Arc<dyn Model> = super::model_for(&s, "acme/m1", |_| panic!("不得建立 moda 的用戶端"));
     let switched = super::switch(&session, &s, "m2").unwrap();
     assert_eq!(switched.model_name().as_deref(), Some("m2"));
 }

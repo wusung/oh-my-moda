@@ -700,7 +700,12 @@ async fn handle_model_command(
     // 自訂供應商或名稱錯誤時不查 moda 的清單，維持原模型（FR-323-10）。
     let name = match model_access::route(settings, requested) {
         Ok(model_access::Route::Moda(name)) => name,
-        Ok(model_access::Route::Custom(model)) => {
+        Ok(model_access::Route::Custom(target)) => {
+            let provider = &target.provider;
+            eprintln!("ommd: switching to provider '{provider}' during a session is not supported yet; start ommd with --model {requested}");
+            return;
+        }
+        Ok(model_access::Route::Unavailable(model)) => {
             eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&model.to_string()));
             return;
         }

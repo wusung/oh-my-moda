@@ -239,6 +239,7 @@ mod d329_damaged_registry;
 mod d330_providers;
 mod d330_repo_limits;
 mod d330_routing;
+mod d330_support;
 mod doctor;
 mod fork_session;
 mod from_pr;

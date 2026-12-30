@@ -15,6 +15,7 @@ use oh_my_moda_model::moda::ModaModel;
 use oh_my_moda_model::traits::Model;
 use std::sync::Arc;
 
+mod custom;
 pub mod route;
 pub mod unsupported;
 pub use route::{model_for, route, switch, Route};

@@ -7,7 +7,7 @@
 
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_model::traits::Model;
-use crate::model_access::{route, switch, Route, UnsupportedModel};
+use crate::model_access::{model_for, route, switch, Route};
 use std::sync::Arc;
 
 /// 覆寫評估模型的環境變數。
@@ -20,8 +20,7 @@ pub fn pick_evaluator(settings: &Settings, session: &Arc<dyn Model>, override_na
         Some(n) => match route(settings, n) {
             // 傳原名稱：`switch` 會自己去掉 `moda/`，先去掉會把 `moda/acme/x` 誤認成 acme。
             Ok(Route::Moda(_)) => switch(session, settings, n).unwrap_or_else(|| session.clone()),
-            Ok(Route::Custom(m)) => Arc::new(m),
-            Err(e) => Arc::new(UnsupportedModel::from_resolve_error(n.to_string(), e)),
+            _ => model_for(settings, n, |_| session.clone()),
         },
         None => session.clone(),
     }

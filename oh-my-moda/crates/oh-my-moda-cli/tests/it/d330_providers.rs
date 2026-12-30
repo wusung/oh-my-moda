@@ -7,6 +7,7 @@ mod support;
 
 use serde_json::{json, Value};
 use crate::d217_support::stub::Stub;
+use crate::d330_support;
 use support::Sandbox;
 
 #[test]
@@ -38,30 +39,42 @@ fn documented_example() -> Value {
     serde_json::from_str(block).unwrap()
 }
 
-/// 文件的範例原樣可用：每個供應商都認得，沒有任何設定警告。
-/// 對照：把 `baseURL` 拿掉，同一個供應商就會停用並警告。
+/// AC-323-30：文件的範例可用。只把 `baseURL` 換成本機假伺服器，請求照範例的金鑰與輸出上限送出，
+/// 沒有任何設定警告。對照：把 `baseURL` 拿掉，同一個供應商就會停用並警告。
 #[test]
-fn documented_example_is_accepted() {
+fn documented_example_works() {
     let mut ids: Vec<String> = documented_example()["providers"].as_object().unwrap().keys().cloned().collect();
     ids.sort();
     assert_eq!(ids, ["ollama", "openai", "openrouter"]);
     for id in ids {
         for broken in [false, true] {
+            let acme = d330_support::Stub::chat(d330_support::pong);
             let mut settings = documented_example();
+            let provider = settings["providers"][&id].as_object_mut().unwrap();
             if broken {
-                settings["providers"][&id].as_object_mut().unwrap().remove("baseURL");
+                provider.remove("baseURL");
+            } else {
+                provider["baseURL"] = json!(format!("http://127.0.0.1:{}/v1", acme.port));
             }
+            let variable = provider.get("env").map(|names| names[0].as_str().unwrap().to_string());
             let sb = crate::d217_support::Sandbox::new();
             sb.settings(settings);
             let (stub, port) = Stub::start(vec![]);
-            let model = format!("{id}/vendor/model");
-            let out = sb.command(port, &["--model", &model, "-p", "hi"]).stdin(std::process::Stdio::null()).output().unwrap();
+            let model = format!("{id}/qwen/qwen3-coder");
+            let mut cmd = sb.command(port, &["--model", &model, "-p", "hi"]);
+            cmd.stdin(std::process::Stdio::null()).envs(variable.iter().map(|name| (name, "FAKE-D330-DOC")));
+            let out = cmd.output().unwrap();
             let stderr = String::from_utf8_lossy(&out.stderr);
-            let unsupported = format!("provider '{id}' is not supported yet (model '{model}')");
-            assert_eq!(out.status.code(), Some(1), "{stderr}");
-            assert_eq!(stderr.contains(&unsupported), !broken, "{stderr}");
+            assert_eq!(out.status.code(), Some(i32::from(broken)), "{stderr}");
             assert_eq!(stderr.contains(&format!("providers.{id}")), broken, "{stderr}");
             assert_eq!(stub.received(), 0, "改送到 moda");
+            assert_eq!(acme.models(), vec!["qwen/qwen3-coder"; usize::from(!broken)], "{stderr}");
+            if !broken {
+                let head = acme.heads().concat();
+                assert_eq!(head.contains("Bearer FAKE-D330-DOC"), variable.is_some(), "{id}");
+                let limit = if id == "openrouter" { json!(65536) } else { Value::Null };
+                assert_eq!(acme.posts()[0]["max_tokens"], limit, "{id}");
+            }
         }
     }
 }

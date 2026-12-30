@@ -128,26 +128,7 @@ pub async fn apply_agent_to_session(
                 } else if !sa.is_builtin {
                     // 內建代理不換模型（FR-035-06）；先解析 ommd 別名。
                     let resolved = oh_my_moda_config::model_policy::resolve_alias_str(model);
-                    // 自訂供應商或名稱錯誤時不查 moda 清單，直接回錯誤並以結束碼 1 結束（FR-323-10）。
-                    let name = crate::setup::moda_name_or_exit(settings, &resolved);
-                    // 對不到模型時 exit 1 並列出可用模型（只在代理被使用、且沒給 --model 時檢查）。
-                    let probe = model_access::anthropic_or_setup_token(settings, name.clone());
-                    match probe.list_models().await {
-                        Ok(models) => {
-                            if !models.iter().any(|m| m == &name) {
-                                model_unavailable(&name, &models, settings);
-                                std::process::exit(1);
-                            }
-                            // 端點有該模型，但被 availableModels／deniedModels 擋下時也要 exit 1。
-                            if !settings.model_allowed(&name) {
-                                model_unavailable(&name, &models, settings);
-                                std::process::exit(1);
-                            }
-                        }
-                        Err(_) => {
-                            // 端點無法聯繫，無法判定模型是否存在，繼續使用該模型名稱。
-                        }
-                    }
+                    exit_if_unavailable(settings, &resolved).await;
                     agent.model = crate::setup::build_model(settings, Some(&resolved));
                     final_model = Some(resolved);
                 }
@@ -172,6 +153,24 @@ pub async fn apply_agent_to_session(
 }
 
 /// 「模型不可用」的單一錯誤訊息（模型不存在或被 deniedModels 擋下）。
+/// 代理檔的模型不能使用時印出原因，以結束碼 1 結束（只在代理被使用、且沒給 `--model` 時檢查）。
+async fn exit_if_unavailable(settings: &Settings, requested: &str) {
+    let Some(name) = crate::setup::moda_name_or_exit(settings, requested) else {
+        // 自訂供應商：不查 moda 的清單，只檢查 availableModels／deniedModels。
+        if let Some(reason) = settings.model_reject_message(requested) {
+            eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&reason));
+            std::process::exit(1);
+        }
+        return;
+    };
+    // 端點無法聯繫時不能判定模型是否存在，繼續使用該名稱。
+    let Ok(models) = model_access::anthropic_or_setup_token(settings, name.clone()).list_models().await else { return };
+    if !models.iter().any(|m| m == &name) || !settings.model_allowed(&name) {
+        model_unavailable(&name, &models, settings);
+        std::process::exit(1);
+    }
+}
+
 fn model_unavailable(model: &str, models: &[String], settings: &Settings) {
     eprintln!("ommd: model '{}' is not available at this endpoint. Available models:", oh_my_moda_agent::terminal_text::for_stderr(model));
     if models.is_empty() {
