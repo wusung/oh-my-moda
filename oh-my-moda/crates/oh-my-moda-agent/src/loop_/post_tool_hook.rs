@@ -4,9 +4,11 @@
 //! hook 的內容與 PreToolUse 的 `additionalContext` 一樣，等整批工具結果都加入後才送出（見 `hook_context.rs`）。
 
 mod response;
+mod rewrite;
 
 use super::stop_hook::{self, StopState};
 use super::{updated_input, AgenticLoop};
+use rewrite::rewrite_tool_output;
 use crate::terminal_text::strip_terminal_controls;
 use crate::tool::bash::tasks::{current_starter, Starter};
 use crate::tool::file_access::FileTarget;
@@ -69,7 +71,7 @@ impl AgenticLoop {
     }
 
     /// 工具執行完後呼叫 hook，保留要送給模型的內容。
-    pub(super) async fn run_post_tool_hooks(&mut self, call: &ToolCall, finished: Finished, render: bool) {
+    pub(super) async fn run_post_tool_hooks(&mut self, call: &ToolCall, finished: Finished, render: bool) -> Option<Value> {
         let cwd = crate::exec_cwd::current().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
         let transcript = self.history_recorder.as_ref().and_then(|r| r.transcript_path());
         let mode = serde_json::to_value(self.plan_mode.get()).ok();
@@ -100,8 +102,8 @@ impl AgenticLoop {
         if let Some(reason) = outcome.stop {
             let reason = strip_terminal_controls(&reason);
             self.hold_hook_text(&format!("{source} hook stopped continuation (tool call {}): {reason}", call.id));
-            self.hook_stop.get_or_insert(HookStop { source, reason });
-            return;
+            self.hook_stop.get_or_insert(HookStop::new(source, reason));
+            return None;
         }
         for block in &outcome.blocks {
             let shown = stop_hook::shorten(&strip_terminal_controls(block));
@@ -114,6 +116,26 @@ impl AgenticLoop {
             let shown = stop_hook::shorten(context);
             self.hold_hook_text(&format!("{source} hook additional context (tool call {}): {shown}", call.id));
         }
+
+        // 改寫後的結果：用於模型訊息、會話紀錄、tool_result 事件、重複呼叫的判斷（規則 5）。
+        // 結構不符或不支援的工具時警告，並用原始結果（規則 4）。
+        let rewritten = if let Some(updated) = outcome.updated_output {
+            match result.ok().and_then(|original| rewrite_tool_output(&call.name, original, &updated)) {
+                Some(rw) => Some(rw),
+                None => {
+                    let warning = format!(
+                        "warning: {} hook [{}]: updatedToolOutput is not supported by ommd yet; the model receives the original tool output",
+                        event_name(result.is_err()),
+                        claude_tool_name(&call.name)
+                    );
+                    eprintln!("{}", strip_terminal_controls(&warning));
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        rewritten
     }
 
     pub(super) fn hold_hook_text(&self, text: &str) {

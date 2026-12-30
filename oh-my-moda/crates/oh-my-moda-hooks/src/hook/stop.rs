@@ -34,6 +34,8 @@ pub struct StopOutcome {
     pub reasons: Vec<String>,
     /// `additionalContext`。
     pub contexts: Vec<String>,
+    /// `updatedToolOutput` / `updatedMCPToolOutput` 的原始值（SA-346 批次 1c）。
+    pub updated_output: Option<Value>,
 }
 
 impl StopOutcome {
@@ -74,7 +76,7 @@ impl Hooks {
             for warning in warnings(input.session_id, &matched.hook, &verdict) {
                 eprintln!("{warning}");
             }
-            let StopOutcome { end, stop_reason, reasons, contexts } = verdict.outcome;
+            let StopOutcome { end, stop_reason, reasons, contexts, .. } = verdict.outcome;
             merged.end |= end;
             merged.stop_reason = merged.stop_reason.or(stop_reason);
             merged.reasons.extend(reasons);
@@ -158,12 +160,20 @@ pub(super) fn parse(event: &str, stdout: &str) -> Result<StopOutcome, String> {
         Some(Value::String(d)) if d == "block" => vec![reason.unwrap_or_else(|| format!("blocked by {event} hook"))],
         Some(other) => return Err(format!("invalid decision {other}: expected one of \"approve\"|\"block\"")),
     };
-    let contexts = match output.get("hookSpecificOutput") {
-        None | Some(Value::Null) => Vec::new(),
-        Some(Value::Object(fields)) => additional_context(event, fields)?.into_iter().collect(),
+    let (contexts, updated_output) = match output.get("hookSpecificOutput") {
+        None | Some(Value::Null) => (Vec::new(), None),
+        Some(Value::Object(fields)) => {
+            let contexts = additional_context(event, fields)?.into_iter().collect();
+            // 兩個欄位都有時採用 `updatedToolOutput`（SA-346 批次 1c）。
+            let updated_output = fields
+                .get("updatedToolOutput")
+                .or(fields.get("updatedMCPToolOutput"))
+                .cloned();
+            (contexts, updated_output)
+        }
         Some(_) => return Err("hookSpecificOutput: expected an object".to_string()),
     };
-    Ok(StopOutcome { end, stop_reason: stop_reason.filter(|_| end), reasons, contexts })
+    Ok(StopOutcome { end, stop_reason: stop_reason.filter(|_| end), reasons, contexts, updated_output })
 }
 
 /// `hookSpecificOutput` 的 `additionalContext`；`hookEventName` 須與事件相同（FR-004-13）。

@@ -54,6 +54,8 @@ pub struct PostToolOutcome {
     pub failures: Vec<String>,
     /// 要印到 stderr 的警告，每個 hook 每個會話只有一次。
     pub warnings: Vec<String>,
+    /// `updatedToolOutput` / `updatedMCPToolOutput` 的原始值；依設定順序，最後一個有效的改寫生效（SA-346 批次 1c）。
+    pub updated_output: Option<Value>,
 }
 
 #[derive(Debug, Default)]
@@ -104,6 +106,9 @@ impl Hooks {
             merged.contexts.extend(outcome.contexts);
             merged.failures.extend(failure.map(|detail| format!("{event}:{tool} hook failed\n{detail}")));
             merged.warnings.extend(warning.filter(|text| stop::first_time(session.session_id, hook, text)));
+            if let Some(updated) = outcome.updated_output.clone() {
+                merged.updated_output = Some(updated);
+            }
         }
         merged
     }

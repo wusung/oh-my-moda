@@ -168,13 +168,19 @@ impl AgenticLoop {
         }
         self.touch_file(&tool_call.name, target, is_error);
         // Add tool result as a tool message
-        let result_string = self.tool_result_text(&tool_call.name, result);
-        if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_result(&result_string, is_error, file); }
+        let mut result_string = self.tool_result_text(&tool_call.name, result);
+        if let Some(finished) = finished {
+            // 改寫後的內容用於模型訊息、會話紀錄、tool_result 事件、重複呼叫的判斷（SA-346 規則 5）。
+            if let Some(rewritten) = self.run_post_tool_hooks(tool_call, finished, render_tool_events).await {
+                result_string = self.tool_result_text(&tool_call.name, rewritten);
+            }
+        }
+        if render_tool_events {
+            self.erase_parent_spinner();
+            crate::tool_render::render_tool_result(&result_string, is_error, file);
+        }
         guard.record(&tool_call.name, &tool_call.args, &if is_error { format!("error: {result_string}") } else { result_string.clone() });
         tool_results.push(format!("Tool {} executed", tool_call.name));
-        if let Some(finished) = finished {
-            self.run_post_tool_hooks(tool_call, finished, render_tool_events).await;
-        }
         Ok((result_string, is_error))
     }
 
