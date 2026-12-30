@@ -16,6 +16,7 @@ use crate::settings::PermissionsSettings;
 use crate::tool_names;
 
 pub mod advice;
+mod globs;
 mod legacy;
 mod links;
 mod matcher;
@@ -25,6 +26,7 @@ mod restrictions;
 mod sources;
 mod uses;
 
+pub use globs::Globs;
 pub use links::unresolvable;
 use links::{matches_split, Places};
 use matcher::PathPattern;

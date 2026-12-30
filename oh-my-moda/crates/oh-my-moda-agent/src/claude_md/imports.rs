@@ -70,6 +70,21 @@ impl<'a> Importer<'a> {
         layer.canonicalize().is_ok_and(|real| self.imported.contains(&real))
     }
 
+    /// `real`（解析符號連結後）已載入，不論是指示檔、規則檔或匯入的檔案。
+    pub fn already_loaded(&self, real: &Path) -> bool {
+        self.layers.contains(real) || self.imported.contains(real)
+    }
+
+    pub fn mark_loaded(&mut self, real: &Path) {
+        self.layers.insert(real.to_path_buf());
+    }
+
+    /// 從目前的狀態另外展開；結果不影響 `self` 的重複判斷。
+    pub fn separate(&self) -> Self {
+        let (layers, imported) = (self.layers.clone(), self.imported.clone());
+        Self { settings: self.settings, cwd: self.cwd, home: self.home, roots: self.roots.clone(), trusted: None, layers, imported }
+    }
+
     /// 展開一個剛載入的指示檔。
     pub fn expand_layer(&mut self, path: &Path, content: &str, scope: &Scope, out: &mut ClaudeMdInjection, blocks: &mut Vec<String>) {
         self.layers.extend(path.canonicalize());
@@ -104,7 +119,7 @@ impl<'a> Importer<'a> {
             return warn("network paths are never loaded");
         }
         let real = path.canonicalize().or_else(unreadable)?;
-        if self.layers.contains(&real) || self.imported.contains(&real) {
+        if self.already_loaded(&real) {
             return quiet("already loaded");
         }
         if self.denied(path) || self.denied(&real) {

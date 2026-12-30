@@ -1,5 +1,6 @@
 //! 專案指示檔的載入（REQ-008、REQ-015、REQ-021、REQ-312）：Agent 建構、`--bare`、壓縮後重新載入與 `/context` 共用。
 
+use super::system_prompt_parts::{write_claude_md, ClaudeMdCell};
 use crate::claude_md::{load_add_dirs, load_with_imports, ClaudeMdInjection};
 use oh_my_moda_config::settings::Settings;
 use std::collections::HashSet;
@@ -9,15 +10,16 @@ use std::sync::{LazyLock, Mutex};
 /// 已印過的警告。每建立一個 Agent（含子代理）都會載入一次，同一則只印一次。
 static SHOWN: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Mutex::default);
 
-/// 本次 session 應注入的指示檔區塊；警告印到 stderr。
-pub(crate) fn load_session_block(bare: bool, settings: &Settings) -> Option<String> {
+/// 載入本次 session 的指示檔與規則並存入 `cell`；警告印到 stderr。
+pub(crate) fn load_into(cell: &ClaudeMdCell, bare: bool, settings: &Settings) {
     let loaded = load_session(bare, settings);
     for warning in loaded.warnings {
         if SHOWN.lock().unwrap_or_else(|e| e.into_inner()).insert(warning.clone()) {
             oh_my_moda_config::terminal_output::print(|| eprintln!("{warning}"));
         }
     }
-    loaded.block
+    write_claude_md(cell, loaded.block);
+    cell.set_scoped(loaded.scoped);
 }
 
 /// 載入本次 session 的指示檔，不印警告。

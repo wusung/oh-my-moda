@@ -162,6 +162,11 @@ impl PathPattern {
         }
     }
 
+    /// `names` 是相對於起點的各層名稱（規則檔的 `paths`，REQ-182）。
+    pub(super) fn matches_relative(&self, names: &[Cow<str>], is_dir: bool) -> bool {
+        self.matches_names(names, self.any_depth, is_dir)
+    }
+
     fn matches_names(&self, names: &[Cow<str>], floating: bool, include_dir: bool) -> bool {
         let n = names.len();
         let Some(at) = self.reach(names, floating) else { return false };

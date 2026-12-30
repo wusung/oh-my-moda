@@ -154,6 +154,7 @@ impl AgenticLoop {
         if let Some(spinner) = tool_spinner {
             spinner.stop().await;
         }
+        self.touch_file(&tool_call.name, target, is_error);
         // Add tool result as a tool message
         let result_string = self.tool_result_text(&tool_call.name, result);
         if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_result(&result_string, is_error, file); }
