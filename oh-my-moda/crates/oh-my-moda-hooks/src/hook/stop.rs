@@ -6,7 +6,6 @@ use super::failure::display_name;
 use super::{HookOutcome, Hooks, format_hook_failure, missing_script, non_empty, timeout_detail};
 use oh_my_moda_config::settings::HookCommand;
 use serde_json::{Map, Value, json};
-use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -136,11 +135,21 @@ fn warnings(session_id: &str, hook: &HookCommand, verdict: &Verdict) -> Vec<Stri
     out
 }
 
+/// 清單中沒有相等項目時才加入，回傳是否新加入。以 `PartialEq` 比對，
+/// 不把未遮蔽的內容另外組成字串當鍵。
+pub(super) fn insert_new<T: PartialEq>(list: &mut Vec<T>, item: T) -> bool {
+    if list.iter().any(|x| x == &item) {
+        return false;
+    }
+    list.push(item);
+    true
+}
+
 /// 這個 hook 在這個會話中是否第一次出現這則警告。
 pub(super) fn first_time(session_id: &str, hook: &HookCommand, text: &str) -> bool {
-    static WARNED: Mutex<Option<HashSet<(String, String)>>> = Mutex::new(None);
+    static WARNED: Mutex<Option<Vec<(String, HookCommand, String)>>> = Mutex::new(None);
     let mut warned = WARNED.lock().unwrap_or_else(|e| e.into_inner());
-    warned.get_or_insert_with(HashSet::new).insert((session_id.to_string(), format!("{hook:?} {text}")))
+    insert_new(warned.get_or_insert_with(Vec::new), (session_id.to_string(), hook.clone(), text.to_string()))
 }
 
 /// 純文字沒有判定；`Err` 為欄位型別錯誤的原因，整份輸出無效。工具執行後的事件（`post_tool.rs`）共用。

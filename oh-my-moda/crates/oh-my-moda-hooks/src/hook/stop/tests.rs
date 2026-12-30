@@ -1,7 +1,7 @@
-use super::{Verdict, judge, warnings};
+use super::{Verdict, first_time, judge, warnings};
 use crate::hook::HookOutcome;
 use crate::{Hooks, StopInput, StopOutcome};
-use oh_my_moda_config::settings::{HookCommand, HookMatcher, Settings};
+use oh_my_moda_config::settings::{HookCommand, HookMatcher, HttpHookFields, Settings};
 use serde_json::{Value, json};
 
 const BLOCK: &str = r#"echo '{"decision":"block","reason":"RB"}'"#;
@@ -90,6 +90,27 @@ fn additional_context_needs_the_event_name() {
     for output in ignored {
         assert_eq!(judged(&output).outcome, StopOutcome::default(), "{output}");
     }
+}
+
+/// 遮蔽後網址相同、標頭值不同的兩個 HTTP hook 仍是不同的鍵：同一個
+/// 會話中兩者都算第一次；同一個 hook 第二次不是；換會話又是第一次。
+#[test]
+fn http_hook_warning_keeps_distinct_hooks() {
+    let hook = |headers: &[(&str, &str)]| HookCommand {
+        http: HttpHookFields {
+            url: "http://127.0.0.1:9/hook".to_string(),
+            headers: headers.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+            allowed_env_vars: Vec::new(),
+        },
+        ..Default::default()
+    };
+    let a = hook(&[("X-D339-Header", "one")]);
+    let b = hook(&[("X-D339-Header", "two")]);
+    assert!(first_time("d339-stop-s1", &a, "w"), "a 第一次應為 true");
+    assert!(!first_time("d339-stop-s1", &a, "w"), "a 第二次應為 false");
+    assert!(first_time("d339-stop-s1", &b, "w"), "標頭值不同的 b 仍應為 true");
+    assert!(!first_time("d339-stop-s1", &b, "w"), "b 第二次應為 false");
+    assert!(first_time("d339-stop-s2", &a, "w"), "換會話 a 又應為 true");
 }
 
 /// 欄位型別錯誤時整份輸出無效，並有警告。
