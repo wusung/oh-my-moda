@@ -13,7 +13,7 @@ use tokio::time::timeout;
 
 mod json_body;
 mod response;
-mod sse;
+pub(crate) mod sse;
 mod sse_end;
 pub mod sse_error;
 
