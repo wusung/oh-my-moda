@@ -11,14 +11,21 @@ fn https_url(endpoint: &Stub) -> String {
     endpoint.url().replace("http://", "https://")
 }
 
-/// 斷言：exit 1，stdout 空，stderr 含變數名與格式，兩個 stub 都沒有連線。
+/// `https` 端點經代理：stub 拒絕 `CONNECT`，所以 exit 1；代理的每個連線都是 `CONNECT`。
 #[track_caller]
-fn assert_blocked(name: &str, out: &Output, stubs: [&Stub; 2]) {
-    assert_eq!(out.code, Some(1), "{name}：{}", out.stderr);
-    assert!(out.stdout.is_empty(), "{name}：{}", out.stdout);
-    for stub in stubs {
-        assert!(stub.seen().is_empty(), "{name}：{:?}", stub.seen());
-    }
+fn assert_connect(what: &str, out: &Output, proxy: &Stub) {
+    assert_eq!(out.code, Some(1), "{what}：{}", out.stderr);
+    let seen = proxy.seen();
+    assert!(!seen.is_empty(), "{what}：代理沒有連線；{}", out.stderr);
+    assert!(seen.iter().all(|head| head.starts_with("CONNECT 127.0.0.1:")), "{what}：{seen:?}");
+}
+
+/// 請求成功，而且 `stub` 收到模型請求。
+#[track_caller]
+fn assert_served(what: &str, out: &Output, stub: &Stub) {
+    assert_eq!(out.code, Some(0), "{what}：{}", out.stderr);
+    assert!(out.stdout.contains(REPLY), "{what}：{}", out.stdout);
+    assert!(stub.seen().iter().any(|head| head.starts_with("POST ")), "{what}：{:?}", stub.seen());
 }
 
 /// 第 1 列（P1）：`https` 端點，只設 `HTTP_PROXY` → 代理收到 `CONNECT`，端點 0 連線，exit 1。
@@ -27,10 +34,8 @@ fn p1_https_only_http_proxy() {
     let (endpoint, proxy) = (Stub::start(), Stub::start());
     let sandbox = Sandbox::new(&https_url(&endpoint)).with("HTTP_PROXY", &proxy.url());
     let out = sandbox.run(&["-p", "go"]);
-    assert_eq!(out.code, Some(1), "{}", out.stderr);
+    assert_connect("P1", &out, &proxy);
     assert!(endpoint.seen().is_empty(), "endpoint：{:?}", endpoint.seen());
-    assert!(!proxy.seen().is_empty(), "proxy 應收到 CONNECT");
-    assert!(proxy.seen()[0].starts_with("CONNECT 127.0.0.1:"), "{:?}", proxy.seen());
 }
 
 /// 第 2 列（P2）：`http` 端點，只設 `HTTPS_PROXY` → exit 0，只有代理收到。
@@ -48,17 +53,19 @@ fn p2_http_only_https_proxy() {
 /// 第 3 列（P3）：兩個都設，指向不同代理；`http`、`https` 端點各一次 → 只有 `HTTPS_PROXY` 的代理收到。
 #[test]
 fn p3_both_different_proxies() {
-    let cases: &[(&str, &str)] = &[("http", "http"), ("https", "https")];
-    for (scheme, _) in cases {
+    for https in [false, true] {
         let (endpoint, proxy_http, proxy_https) = (Stub::start(), Stub::start(), Stub::start());
-        let url = if *scheme == "https" { https_url(&endpoint) } else { endpoint.url() };
+        let url = if https { https_url(&endpoint) } else { endpoint.url() };
         let sandbox = Sandbox::new(&url)
             .with("HTTP_PROXY", &proxy_http.url())
             .with("HTTPS_PROXY", &proxy_https.url());
         let out = sandbox.run(&["-p", "go"]);
-        let what = format!("{scheme} 端點");
-        assert_eq!(out.code, Some(0), "{what}：{}", out.stderr);
-        assert!(proxy_https.seen().iter().any(|s| !s.is_empty()), "{what}：{:?}", proxy_https.seen());
+        let what = format!("https 端點={https}");
+        if https {
+            assert_connect(&what, &out, &proxy_https);
+        } else {
+            assert_served(&what, &out, &proxy_https);
+        }
         assert!(proxy_http.seen().is_empty(), "{what}：{:?}", proxy_http.seen());
         assert!(endpoint.seen().is_empty(), "{what}：{:?}", endpoint.seen());
     }
@@ -92,8 +99,7 @@ fn l3_all_proxy_and_http_proxy_https() {
         .with("ALL_PROXY", &proxy_all.url())
         .with("HTTP_PROXY", &proxy_http.url());
     let out = sandbox.run(&["-p", "go"]);
-    assert_eq!(out.code, Some(0), "{}", out.stderr);
-    assert!(proxy_http.seen().iter().any(|s| !s.is_empty()), "{:?}", proxy_http.seen());
+    assert_connect("L3", &out, &proxy_http);
     assert!(proxy_all.seen().is_empty(), "{:?}", proxy_all.seen());
     assert!(endpoint.seen().is_empty(), "{:?}", endpoint.seen());
 }
@@ -112,13 +118,9 @@ fn p4_no_proxy_forms() {
         let sandbox = Sandbox::new(&endpoint.url()).with("HTTP_PROXY", &proxy.url()).with("NO_PROXY", no_proxy);
         let out = sandbox.run(&["-p", "go"]);
         let what = format!("NO_PROXY={no_proxy:?}");
-        assert_eq!(out.code, Some(0), "{what}：{}", out.stderr);
-        if expect_proxy {
-            assert!(!proxy.seen().is_empty(), "{what}：{:?}", proxy.seen());
-        } else {
-            assert!(proxy.seen().is_empty(), "{what}：{:?}", proxy.seen());
-        }
-        assert!(endpoint.seen().is_empty(), "{what}：{:?}", endpoint.seen());
+        let (used, unused) = if expect_proxy { (&proxy, &endpoint) } else { (&endpoint, &proxy) };
+        assert_served(&what, &out, used);
+        assert!(unused.seen().is_empty(), "{what}：{:?}", unused.seen());
     }
 }
 
@@ -129,8 +131,8 @@ fn l1_localhost_no_proxy() {
     let (endpoint, proxy) = (Stub::start(), Stub::start());
     let sandbox = Sandbox::new(&format!("http://localhost:{}", endpoint.port)).with("HTTP_PROXY", &proxy.url());
     let out = sandbox.run(&["-p", "go"]);
-    assert_eq!(out.code, Some(0), "{}", out.stderr);
-    assert!(!proxy.seen().is_empty(), "{:?}", proxy.seen());
+    assert_served("沒有 NO_PROXY", &out, &proxy);
+    assert!(endpoint.seen().is_empty(), "{:?}", endpoint.seen());
 
     // 有 NO_PROXY=localhost → 代理 0 個
     let (endpoint2, proxy2) = (Stub::start(), Stub::start());
@@ -139,7 +141,7 @@ fn l1_localhost_no_proxy() {
         .with("HTTP_PROXY", &proxy2.url())
         .with("NO_PROXY", "localhost");
     let out2 = sandbox2.run(&["-p", "go"]);
-    assert_eq!(out2.code, Some(0), "{}", out2.stderr);
+    assert_served("NO_PROXY=localhost", &out2, &endpoint2);
     assert!(proxy2.seen().is_empty(), "{:?}", proxy2.seen());
 }
 
@@ -148,20 +150,17 @@ fn l1_localhost_no_proxy() {
 #[test]
 fn k1_k2_k10_unsupported_protocol_ignored() {
     for (name, value) in [("ALL_PROXY", "socks5://p:1080"), ("all_proxy", "SOCKS5://p:1080"), ("ALL_PROXY", "ftp://p:21")] {
-        let (endpoint, proxy) = (Stub::start(), Stub::start());
+        let endpoint = Stub::start();
         let sandbox = Sandbox::new(&endpoint.url()).with(name, value);
         let out = sandbox.run(&["-p", "go"]);
         let what = format!("{name}={value}");
-        assert_eq!(out.code, Some(0), "{what}：{}", out.stderr);
-        assert!(out.stdout.contains(REPLY), "{what}：{}", out.stdout);
-        assert!(endpoint.seen().iter().any(|s| !s.is_empty()), "{what}：{:?}", endpoint.seen());
-        assert!(proxy.seen().is_empty(), "{what}：{:?}", proxy.seen());
+        assert_served(&what, &out, &endpoint);
         // stderr 恰好一行警告，含變數名
         let warning_lines: Vec<&str> = out.stderr.lines().filter(|l| l.contains("warning")).collect();
         assert_eq!(warning_lines.len(), 1, "{what}：{:?}", warning_lines);
         assert!(warning_lines[0].contains(name), "{what}：{:?}", warning_lines);
         // 訊息不含變數的值
-        assert!(!out.stderr.contains("socks5://p:1080") && !out.stderr.contains("SOCKS5://p:1080") && !out.stderr.contains("ftp://p:21"), "{what}：{}", out.stderr);
+        assert!(!out.stderr.contains(value), "{what}：{}", out.stderr);
     }
 }
 
@@ -184,12 +183,17 @@ fn k4_all_proxy_socks_plus_http_proxy() {
 #[test]
 fn k6_k8_k11_all_socks5_fails() {
     for (name, value) in [
+        ("https_proxy", "socks5://p:1080"),
+        ("https_proxy", "SOCKS5://p:1080"),
         ("HTTPS_PROXY", "socks5://p:1080"),
+        ("HTTPS_PROXY", "SOCKS5://p:1080"),
+        ("http_proxy", "socks5://p:1080"),
+        ("http_proxy", "SOCKS5://p:1080"),
+        ("HTTP_PROXY", "socks5://p:1080"),
         ("HTTP_PROXY", "SOCKS5://p:1080"),
     ] {
         let (endpoint, proxy_all) = (Stub::start(), Stub::start());
-        let url = https_url(&endpoint);
-        let sandbox = Sandbox::new(&url)
+        let sandbox = Sandbox::new(&endpoint.url())
             .with(name, value)
             .with("ALL_PROXY", &proxy_all.url());
         let out = sandbox.run(&["-p", "go"]);
@@ -208,14 +212,12 @@ fn k6_k8_k11_all_socks5_fails() {
 #[test]
 fn k7_no_proxy_covers_endpoint() {
     let (endpoint, proxy_all) = (Stub::start(), Stub::start());
-    let url = https_url(&endpoint);
-    let sandbox = Sandbox::new(&url)
+    let sandbox = Sandbox::new(&endpoint.url())
         .with("HTTPS_PROXY", "socks5://p:1080")
         .with("ALL_PROXY", &proxy_all.url())
         .with("NO_PROXY", "127.0.0.1");
     let out = sandbox.run(&["-p", "go"]);
-    assert_eq!(out.code, Some(0), "{}", out.stderr);
-    assert!(endpoint.seen().iter().any(|s| !s.is_empty()), "{:?}", endpoint.seen());
+    assert_served("K7", &out, &endpoint);
     assert!(proxy_all.seen().is_empty(), "{:?}", proxy_all.seen());
 }
 
@@ -228,7 +230,7 @@ fn k12_https_proxy_socks5_version_and_interactive() {
     assert_eq!(out.code, Some(0), "{}", out.stderr);
 
     // 互動模式啟動到提示框，不報錯
-    let (endpoint, _) = (Stub::start(), Stub::start());
+    let endpoint = Stub::start();
     let sandbox = Sandbox::new(&endpoint.url()).with("HTTPS_PROXY", "socks5://p:1080");
     let mut session = Session::start(&sandbox);
     session.wait_prompt();
@@ -241,7 +243,7 @@ fn k12_https_proxy_socks5_version_and_interactive() {
 #[test]
 fn k13_node_tls_reject_unauthorized() {
     for (value, expect_warning) in [("0", true), ("1", false)] {
-        let (endpoint, _) = (Stub::start(), Stub::start());
+        let endpoint = Stub::start();
         let sandbox = Sandbox::new(&endpoint.url()).with("NODE_TLS_REJECT_UNAUTHORIZED", value);
         let out = sandbox.run(&["-p", "go"]);
         let what = format!("NODE_TLS_REJECT_UNAUTHORIZED={value}");
@@ -261,10 +263,8 @@ fn l4_user_env_http_proxy_https() {
     let (endpoint, proxy) = (Stub::start(), Stub::start());
     let url = https_url(&endpoint);
     let sandbox = Sandbox::new(&url);
-    let path = sandbox.write("home/.claude/settings.json", json!({"env": {"HTTP_PROXY": proxy.url()}}));
-    let out = sandbox.run(&["--settings", path.to_str().unwrap(), "-p", "go"]);
-    assert_eq!(out.code, Some(0), "{}", out.stderr);
-    assert!(!proxy.seen().is_empty(), "{:?}", proxy.seen());
-    assert!(proxy.seen()[0].starts_with("CONNECT 127.0.0.1:"), "{:?}", proxy.seen());
+    sandbox.write("home/.ommd/settings.json", json!({"env": {"HTTP_PROXY": proxy.url()}}));
+    let out = sandbox.run(&["-p", "go"]);
+    assert_connect("L4", &out, &proxy);
     assert!(endpoint.seen().is_empty(), "{:?}", endpoint.seen());
 }
