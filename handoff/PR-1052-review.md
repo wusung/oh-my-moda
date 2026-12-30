@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1052-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 6363ad7791a6c5385373686a7f8f6d2aeb7c5578
+**Review：** PASS
+
+審查摘要：PR #1052（SA-346-swe-20262699，head 6363ad7791a6c5385373686a7f8f6d2aeb7c5578）實作 REQ-309 批次 2 `UserPromptSubmit` hook：使用者訊息送給模型前執行，支援 `block`／exit 2 擋下、`continue: false` 停止、`additionalContext`／純文字附加內容、`sessionTitle` 命名會話，適用互動模式、`-p`、stream-json 輸入、工作中排入的訊息與遠端控制；預設逾時 30 秒且預設放行，必須設 `onFailure: "block"` 才擋下；`-p` 被擋下時印出說明並以結束碼 0 不送出請求；`/goal` 被擋下時不設定目標；技能在取出時才檢查。實作新增 `oh-my-moda/crates/oh-my-moda-hooks/src/hook/user_prompt.rs`（執行、判定與合併）、`oh-my-moda/crates/oh-my-moda-cli/src/prompt_hook.rs`（`-p`、互動與遠端控制共用入口）、`oh-my-moda/crates/oh-my-moda-agent/src/loop_/prompt_hook.rs`（回合中附加 hook 內容）、`oh-my-moda/crates/oh-my-moda-cli/src/input_queue/checks.rs`（排隊背景檢查）、`oh-my-moda/crates/oh-my-moda-cli/src/interactive/submission.rs`（互動送出前檢查）、`oh-my-moda/crates/oh-my-moda-cli/src/remote_control/prompt_gate.rs`（遠端控制），並將中途訊息信箱改為非同步以於取出時檢查；另新增 `cli_session_store::set_name`、將 `UserPromptSubmit` 從不支援事件移至支援清單（hook_events.rs）、更新 `docs/usage.md` 與 `docs/notes/swe/SA-346.md`。測試新增 `sa346_prompt_interactive/policy/print/queue/remote/stream/support` 六支整合測試、`hooks/user_prompt/tests.rs`、`input_queue/tests.rs` 檢查案例，並修正 `d201_hook_events.rs` 的不支援事件範例；與合併單引用的 CI run 結果一致。未發現可重現的缺陷、未達成的驗收條件、刪除既有行為、資料遺失或安全問題；亦無與任務無關的改動、對 scripts／hooks／.claude／.github／AGENTS.md 的變動、備份暫存檔或巢狀重複目錄。
+
+**備註：**
+- 多個 hook 同時設定 `sessionTitle` 時，若較後的 hook 未給標題，會保留較早的標題（文件僅概括說「最後一個生效」）。
+- `-p` 一般輸出模式下，hook 執行失敗的 Notice 不印到 stdout（以 refusal 訊息作為回傳結果），與文件「失敗不顯示」一致。
+- 單一控制字元（如 BEL）的 `sessionTitle` 會被 `strip_terminal_controls` 剝除後判為空白而拒絕，與 `sa346_prompt_policy.rs` 的 `session_title_names_the_session` 預期一致。
+- CI 的 build／test／lint 與 merge-guard 由合併腳本另行判定，本審查不過問；以交接單引用之 run 結果為參考。
