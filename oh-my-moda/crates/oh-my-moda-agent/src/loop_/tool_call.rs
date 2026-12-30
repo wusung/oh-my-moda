@@ -123,7 +123,7 @@ impl AgenticLoop {
     }
 
     /// SA-346 批次 1c：`{"continue": false}` 登記結束回合；`ask` 由呼叫端在核准後再呼叫。
-    fn hold_hook_stop(&mut self, stop: Option<post_tool_hook::HookStop>, call_id: &str) {
+    pub(super) fn hold_hook_stop(&mut self, stop: Option<post_tool_hook::HookStop>, call_id: &str) {
         if let Some(stop) = stop {
             self.hold_hook_text(&format!("{} hook stopped continuation (tool call {call_id}): {}", stop.source, stop.reason));
             self.hook_stop.get_or_insert(stop);
