@@ -34,3 +34,5 @@ git log --oneline main..HEAD:
 - 第 1a 批單獨合入時，選用自訂供應商回「尚未支援」，不送到 moda（由 segment 2 的 model_for 實作）
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**暫緩合併：** swe 未等 lead 審查就開了 PR，說明只有 cargo check、沒有測試結果。lead 審查 7d70af833 完成、必要修正進分支並有測試證據後，由 lead 刪除本行。

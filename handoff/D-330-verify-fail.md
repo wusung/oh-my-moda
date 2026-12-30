@@ -1,0 +1,95 @@
+**Task ID:** D-330
+**來源：** lead 逐行審查 PR #1031 的 `7d70af833`（2026-12-30）。swe 沒有等「可以開 PR」就開了 PR；PR 紀錄已寫「暫緩合併」，由 lead 解除。
+**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/D-330-swe-20262686（沿用同一分支與 PR，不另開）
+**原派工單：** /home/ubuntu/Workspace/oh-my-moda/handoff/D-330-swe-20262686.md（裁決 1～4、10 與「規則」一節仍有效）
+
+## 範圍裁決
+
+PR #1031 只含**第 1 個 commit 的範圍**（定義、檢查、設定層）。原單第 2～5 個 commit 在本 PR 合入後另外派工，**本次不要做**。
+
+## 必須修正
+
+路徑都在 `/home/ubuntu/Workspace/oh-my-moda-wt/D-330-swe-20262686/oh-my-moda/crates/oh-my-moda-config/src/` 之下。以下由讀程式得知；修改前先寫出會失敗的測試。
+
+1. **有專案設定檔時，使用者定義的供應商會全部消失。** `settings/layer_merge.rs` 的 `merge_candidates` 最後以 `Settings::from_obj(merged, &path, &layer)` 重新解析，`layer` 是最高的那一層。最高層是 `project`／`local` 時，使用者層的 `acme` 也被當成專案層的內容忽略，之後 `acme/m1` 會被當成 moda 的模型。
+2. **警告會讓供應商消失。** 警告與停用原因都放進 `failures`，而 `strip_failed` 會把 `failures` 中列出的路徑從設定移除：
+   - `acme` 多寫一個不認得的鍵 → 整個 `acme` 被移除（應照常可用）。
+   - `acme` 定義無效 → 被移除，不再算「已定義」，選用時退回 moda（應報錯）。
+   - `providers.moda` 多寫 `baseURL` → 連 `apiKey` 一起被移除。這是現行版本沒有的退步。
+   - id 含 `.`（例 `wafer.ai`）時路徑會切錯，結果又不同。
+3. **同一 id 仍逐欄合併。** `merge_layer` 對原始 JSON 做深合併，會產生「使用者層的金鑰＋`--settings` 的網址」，違反 FR-323-04。`merge_providers_across_layers` 沒有任何呼叫處，註解卻寫已套用。
+4. **managed 只定義 `acme` 時，`providers.moda.apiKey` 的來源紀錄會被清掉。** `overlay_managed` 改為依 id 取代後，`model_origins.provider_key` 的條件沒有跟著改；專案提供的金鑰會失去「來自專案」的標記。
+5. **`http://[::1]/v1` 被拒絕。** `host_part` 以 `:` 切開，得到 `[`。你寫的兩個測試都會因此失敗，表示測試沒有跑過。
+6. `baseURL` 是必填（REQ 第一節的表），缺少時沒有停用。
+7. `resolve_provider`：沒有定義任何自訂供應商時，`moda/x` 現在會被切成 `x`，違反 NFR-323-03。
+8. `limit.context`／`limit.output` 是負數、小數或超過上限時被靜默忽略，應視為定義無效。
+9. 型別重複：`credentials.rs` 仍保留舊的 `ProviderSettings`、`ProvidersSettings`，與 `definition.rs` 的同名型別並存。
+
+## 修法（照做；認為不可行時先通知 lead）
+
+**A. 還原 `layer` 參數。** `from_file`、`from_obj`、`local_main::parse` 恢復原本的參數，`hook_policy.rs`、`inspect.rs`、`layer_merge/sandbox.rs`、`local_main.rs` 與只為補參數而改的測試檔全部還原成和 main 相同。專案層限制改在合併時處理（C）。
+
+**B. `parse.rs`：** 簽名改為 `parse_providers_section(value: Option<&Value>) -> ProviderLayerParse { providers, disabled, notices }`，不接收 `failures`。
+- `ParsedSettings` 新增 `notices: Vec<String>`，只用來顯示警告，**不可**傳給 `strip_failed`。停用原因也寫一則 notice。
+- 警告只在逐層解析時顯示，每則一次；最後重新解析合併結果時的 `notices` 不顯示。
+- `providers` 不是物件時寫一則 notice。`moda` 永遠不進 `disabled`：`apiKey` 型別錯誤時寫 notice 並略過該鍵。
+- 巢狀欄位的警告要含供應商 id（目前 `providers.compatibility：…` 看不出是哪一個），例：`providers.acme.compatibility：不認得的鍵 foo`。
+- 錯誤與警告只寫鍵名，不印設定值（目前 `api`、`maxTokensField`、`input` 會印出值）。
+- 保留 id（`chatgpt`、`github-copilot`）用自己的原因文字，不要說成「格式無效」。
+- 標頭名稱只接受 HTTP token 字元（英數與 ``!#$%&'*+-.^_`|~``），值不得含控制字元。
+- 刪除沒有使用的 `use std::path::Path`。
+
+**C. `layers.rs` 三個函式，由 `merge_candidates` 呼叫：**
+1. `strip_project(obj: &mut Map<String, Value>, path: &Path) -> Vec<String>`：移除 `moda` 以外的供應商，每個 id 回傳一則含檔案路徑與 id 的警告。在 `Settings::from_obj` **之前**呼叫，條件用 `guard.is_project_file(&layer, &path)`，**不要用層名稱判斷**：在家目錄執行時，使用者的設定檔也會以 `project` 層出現。
+2. `keep_default(obj: &mut Map<String, Value>)`：`strip_failed` 之後、`origins.record` 之前呼叫，把 `obj["providers"]` 縮成只剩 `{"moda": {"apiKey": <字串>}}`；沒有字串型別的 `apiKey` 就移除整個 `providers`。這樣 `provider_key` 的來源紀錄維持現行結果，自訂供應商不經過深合併。
+3. `apply_custom(settings: &mut Settings, file_layers: &[FileLayer])`：在最後的 `from_obj(merged, …)` 之後呼叫，由低到高把各層的自訂供應商（與停用紀錄）依 id 整筆放入；不處理 `moda`。取代 `merge_providers_across_layers`。
+
+**D. managed：** `overlay_managed` 的逐 id 取代保留；`provider_key` 的條件改為 `managed.providers.contains_key("moda")`。managed 的 `notices` 也要顯示。
+
+**E. `url_check.rs`：** 先檢查原字串的 `${`、`{env:`，再用本 crate 已有的 `url::Url` 解析，以 `Url::host()` 的 `Host::Domain`／`Ipv4`／`Ipv6` 判斷本機；帳密、query、fragment 用 `username()`、`password()`、`query()`、`fragment()`。不要自己切字串。
+
+**F. `resolve_provider`：** 前綴是 `moda` 時，只有在至少定義了一個自訂供應商（含停用的）才切開。
+
+**G. 型別：** 刪除 `credentials.rs` 的兩個舊型別，改為 `pub use crate::settings::{ProviderSettings, ProvidersSettings};`；`credentials/tests.rs` 的 `DefProviderSettings` 改名還原。
+
+**H. 刪除 `project_limits.rs` 與其測試。** 沒有呼叫處，屬於原單第 3 個 commit。
+
+## 測試（每項都要實際跑過）
+
+單元測試走**合併流程**：用 `settings/layer_merge/tests.rs` 已有的 `merge(&[("project","p.json",json!(…)), …])`，新檔放 `settings/layer_merge/provider_tests.rs`。
+
+1. 使用者層定義 `acme`、專案層只寫 `{"model":"x"}` → `acme` 仍在，網址正確。
+2. 專案層與 local 層定義 `evil`（含只寫 `apiKey`、只寫 `models`）→ 不在 `providers` 也不在 `providers_disabled`；警告各一則，含檔案路徑與 id，不含金鑰。最高層是 `custom` 時也一樣。對照：同樣內容放使用者層就存在。
+3. 使用者層 `acme` 有 `apiKey`，`custom` 層的 `acme` 只有 `baseURL` → 結果沒有 `apiKey`。
+4. `acme` 有不認得的鍵（供應商層、模型層、`compatibility`、`capabilities` 各一）→ `acme` 可用，警告含 id 與鍵名、不含值。
+5. `acme` 無效、`beta` 有效、`moda.apiKey` 有值 → `acme` 停用且 `provider_defined("acme")` 為真，另外兩個正常。`wafer.ai` 無效時同樣停用。
+6. `providers.moda` 同時寫 `apiKey` 與 `baseURL` → 金鑰仍在，警告一則。
+7. 低層 `acme` 有效、高層 `acme` 無效 → 停用，不退回低層的定義；反過來則可用。
+8. managed 只定義 `acme`、專案層有 `moda.apiKey` → `provider_key` 的來源仍是專案層。managed 定義 `moda` 時改為 managed。
+9. 沒有自訂供應商時 `resolve_provider("moda/x")` 的模型仍是 `moda/x`；有 `acme` 時為 `x`。
+10. 「必須修正」第 5、6、8 項的網址、必填與 `limit` 檢查；網址另加 `http://localhost.evil.com`、`http://127.0.0.1.evil.com`（拒絕）與 `HTTP://LOCALHOST/v1`（接受）。
+
+端到端測試 `oh-my-moda-cli/tests/it/d330_providers.rs` 改為真正啟動 `ommd`；目前的內容只呼叫函式庫，移到上述單元測試。用暫存 HOME、假金鑰、本機 stub：使用者設定含無效的 `acme` 與有效的 `moda.apiKey`，執行 `-p hi` → stub 收到帶 moda 金鑰的請求，stderr 中 `providers.acme` 的警告恰好 1 則，輸出不含任何金鑰。
+
+## 完成步驟
+
+1. `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py check oh-my-moda-config`，成功後再跑 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py check oh-my-moda-cli`；都成功且沒有新的警告。`python3 -I /home/ubuntu/Workspace/oh-my-moda-wt/D-330-swe-20262686/scripts/py/module_lint.py` 為 OK。
+2. `git add` 指定檔案後 commit（訊息以 `D-330:` 開頭，照實寫）。
+3. 依序執行，每次等上一個結束：`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-config --lib`（整套）、`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test oh-my-moda-cli d330_`。須為 QUICK PASS 且測試數大於 0。
+4. 在本檔 Reply 之後貼 commit hash、真實的 `test result` 行，以及上面 1～10 項各由哪個測試涵蓋；用 `herdr agent prompt` 通知 lead 後停下。**本檔沒有 lead 寫的「可以重推」之前，不要執行 `task_pr.py`**；推進器催開 PR 不用理。
+5. 不在本機跑 `cargo test`、`cargo build`；不 amend、不 rebase、不改 `oh-my-moda-model`。
+
+**分類：** 實作缺陷
+
+## Reply
+
+## 重驗：PR #1031 CI FAIL（run 52670338743）（head 7d70af8331017e980ade22aa865e1d34a34eea74）
+**來源：** 任務分支 `D-330-swe-20262686` 的 PR #1031 CI FAIL（run 52670338743）（head 7d70af8331017e980ade22aa865e1d34a34eea74），PR https://github.com/wusung/oh-my-moda/pull/1031
+**失敗項目**：CI FAIL（run 52670338743）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI FAIL 52670338743 build cargo test 失敗但 log 沒有失敗測試或中止目標（測試編譯失敗？）
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-330` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
