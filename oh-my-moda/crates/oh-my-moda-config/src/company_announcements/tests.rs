@@ -1,35 +1,24 @@
 use super::*;
-use std::env;
 
-#[test]
-fn load_merges_managed_first_then_user_layer() {
+/// 每個元素是一層設定檔的內容，由高至低。
+fn merged(layers: &[&str]) -> Vec<String> {
     let dir = tempfile::tempdir().unwrap();
-    let managed = dir.path().join("managed.json");
-    std::fs::write(&managed, r#"{"companyAnnouncements": ["M1", "M2"]}"#).unwrap();
-    unsafe { env::set_var("OMMD_MANAGED_SETTINGS_FILE", &managed) };
-
-    let home = dir.path().join("home");
-    std::fs::create_dir_all(home.join(".claude")).unwrap();
-    std::fs::write(
-        home.join(".claude/settings.json"),
-        r#"{"companyAnnouncements": ["U1", "M1", "  "]}"#,
-    ).unwrap();
-    unsafe { env::set_var("HOME", &home) };
-
-    let got = load();
-    // managed 在前：M1, M2；user 層：U1（M1 重複被去掉，"  " 空白被去掉）
-    assert_eq!(got, vec!["M1", "M2", "U1"]);
+    let files = layers.iter().enumerate().map(|(i, content)| {
+        let file = dir.path().join(format!("{i}.json"));
+        std::fs::write(&file, content).unwrap();
+        (format!("layer{i}"), file)
+    });
+    merge(files.collect::<Vec<_>>())
 }
 
 #[test]
-fn non_array_value_and_non_string_items_are_skipped() {
-    let dir = tempfile::tempdir().unwrap();
-    let managed = dir.path().join("managed.json");
-    std::fs::write(&managed, r#"{"companyAnnouncements": 7}"#).unwrap();
-    unsafe { env::set_var("OMMD_MANAGED_SETTINGS_FILE", &managed) };
-    assert_eq!(load(), Vec::<String>::new());
+fn layers_are_joined_in_order_without_duplicates() {
+    let layers = [r#"{"companyAnnouncements": ["M1", "M2"]}"#, r#"{"companyAnnouncements": ["U1", "M1", "  "]}"#];
+    assert_eq!(merged(&layers), ["M1", "M2", "U1"]);
+}
 
-    std::fs::write(&managed, r#"{"companyAnnouncements": ["S", 5, true, "T"]}"#).unwrap();
-    unsafe { env::set_var("OMMD_MANAGED_SETTINGS_FILE", &managed) };
-    assert_eq!(load(), vec!["S", "T"]);
+#[test]
+fn unusable_values_are_skipped() {
+    let layers = [r#"{"companyAnnouncements": 7}"#, "not json", "{}", r#"{"companyAnnouncements": ["S", 5, true, "T"]}"#];
+    assert_eq!(merged(&layers), ["S", "T"]);
 }

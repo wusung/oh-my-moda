@@ -1711,14 +1711,14 @@ v0.8.0-rc.17、v0.9.0-rc.7、v0.10.0-rc.3 起，ommd 預設不提供自動更新
 ```json
 {
   "claudeMd": "# 組織指示\n所有會話請使用繁體中文。",
-  "companyAnnouncements": ["歡迎使用 oh my jet", "系統維護公告：週六 02:00～04:00"]
+  "companyAnnouncements": ["新進人員請先閱讀內部開發規範", "系統維護公告：週六 02:00～04:00"]
 }
 ```
 
 - `claudeMd`：只從 managed 來源讀取，作為 managed 記憶項目，排在使用者與專案 CLAUDE.md 之前。其他設定層的 `claudeMd` 不生效，也不警告。文字中的 `@路徑` 不展開，原文送出。
-- `companyAnnouncements`：字串陣列，合併 managed 與各設定層（managed 在前，然後依 `candidate_settings_paths()` 順序），去掉重複、空白與非字串項目。互動模式啟動時顯示公告；第一次固定顯示第一則，之後隨機挑選一則。已顯示過的公告不再重複顯示（標記檔 `~/.config/ommd/announcements-shown`）。
+- `companyAnnouncements`：字串陣列，合併所有設定檔的項目（managed 在前，其餘依設定檔的優先順序），去掉重複、空白與非字串項目。每次啟動互動模式顯示一則，前面加上 `Announcement: `：第一次固定顯示第一則，之後每次隨機挑選，可能重複。是否為第一次以 `~/.config/ommd/announcements-shown` 是否存在判斷，刪除該檔就會重新從第一則開始。
 - `--safe-mode`：不載入 `claudeMd`；`companyAnnouncements` 只讀 managed。
-- `--bare`：不載入 `claudeMd`、`companyAnnouncements`（`--bare` 本來就不載入指示檔）。
+- `--bare`：不載入 `claudeMd`；公告照常顯示。
 - `-p`（text/json/stream-json）不顯示公告，stdout 與 stderr 都不會出現公告文字，也不建立標記檔。
 
 （對應 SA-403 / REQ-340 FR-340-01、02、AC-340-01、02）

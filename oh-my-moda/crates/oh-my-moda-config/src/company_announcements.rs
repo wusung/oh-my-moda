@@ -5,7 +5,7 @@
 
 use serde_json::Value;
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::PathBuf;
 
 use crate::managed_path::resolve_managed_settings;
 use crate::safe_mode;
@@ -16,32 +16,23 @@ use crate::settings::candidate_settings_paths;
 /// 去掉重複、空白與非字串項目；鍵的值不是陣列就略過該層。都不警告。
 /// `--safe-mode` 時只讀 managed。
 pub fn load() -> Vec<String> {
+    let others = if safe_mode::active() { Vec::new() } else { candidate_settings_paths() };
+    merge(resolve_managed_settings().into_iter().chain(others))
+}
+
+fn merge(layers: impl IntoIterator<Item = (String, PathBuf)>) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
-
-    if let Some((layer, path)) = resolve_managed_settings() {
-        push_layer(&mut out, &mut seen, &layer, &path);
-    }
-    if !safe_mode::active() {
-        for (layer, path) in candidate_settings_paths() {
-            push_layer(&mut out, &mut seen, &layer, &path);
+    for (layer, path) in layers {
+        let LayerFile::Object(settings) = read_layer_file(&layer, &path) else { continue };
+        let Some(Value::Array(items)) = settings.get("companyAnnouncements") else { continue };
+        for text in items.iter().filter_map(Value::as_str).filter(|text| !text.trim().is_empty()) {
+            if seen.insert(text.to_string()) {
+                out.push(text.to_string());
+            }
         }
     }
     out
-}
-
-fn push_layer(out: &mut Vec<String>, seen: &mut HashSet<String>, layer: &str, path: &Path) {
-    let LayerFile::Object(settings) = read_layer_file(layer, path) else { return };
-    let Some(Value::Array(items)) = settings.get("companyAnnouncements") else { return };
-    for item in items {
-        let Value::String(text) = item else { continue };
-        if text.trim().is_empty() {
-            continue;
-        }
-        if seen.insert(text.clone()) {
-            out.push(text.clone());
-        }
-    }
 }
 
 #[cfg(test)]

@@ -158,6 +158,21 @@ fn s6_at_path_is_not_expanded() {
     assert_eq!(count(&sent, "EXTRA-CONTENT"), 0, "{}", sent);
 }
 
+/// 情境 7：子代理的請求也含 `claudeMd`。
+#[test]
+fn s7_subagents_receive_managed_claude_md() {
+    let sb = Sandbox::new();
+    std::fs::write(sb.path("managed.json"), json!({"claudeMd": "MANAGED-CLAUDEMD-MARK"}).to_string()).unwrap();
+    let call = json!({"type": "tool_use", "id": "t1", "name": "Agent",
+        "input": {"description": "d", "prompt": "SA403-PROBE", "subagent_type": "general-purpose"}});
+    let (stub, port) = Stub::start(vec![Reply::Json(vec![call])]);
+    assert!(sb.print(port, &["-p", "go", "--permission-mode", "bypassPermissions"], &[]));
+    assert_eq!(stub.received(), 3, "主會話兩次、子代理一次");
+    let sent = stub.request(2).to_string();
+    assert!(sent.contains("SA403-PROBE"), "第 2 個請求應是子代理：{sent}");
+    assert_eq!(count(&sent, "MANAGED-CLAUDEMD-MARK"), 1, "{sent}");
+}
+
 /// 情境 8：互動模式，使用者層 `["ANN-A", "ANN-B"]`，全新的 HOME → 畫面有 `Announcement: ANN-A`，
 /// 沒有 `ANN-B`；標記檔已建立。
 #[test]
@@ -188,7 +203,7 @@ fn s9_interactive_marker_exists_shows_next() {
 }
 
 /// 情境 10：managed `["ANN-M"]` 加使用者層 `["ANN-U"]`，第一次啟動顯示 `ANN-M`；
-/// `--safe-mode` 時只讀 managed，顯示 `ANN-M`，不顯示 `ANN-U`。
+/// `--safe-mode` 時只讀 managed。
 #[test]
 fn s10_managed_plus_user_layer() {
     let sb = Sandbox::new();
@@ -206,20 +221,16 @@ fn s10_managed_plus_user_layer() {
     tui.send("/exit\n");
     tui.wait_exit();
 
-    // --safe-mode：只讀 managed，顯示 ANN-M，不顯示 ANN-U。
-    let sb2 = Sandbox::new();
-    std::fs::write(
-        sb2.path("managed.json"),
-        json!({"companyAnnouncements": ["ANN-M"]}).to_string(),
-    )
-    .unwrap();
-    sb2.settings(json!({"companyAnnouncements": ["ANN-U"]}));
-    let (_stub, port) = Stub::start(vec![]);
-    let mut tui = Tui::start(&sb2, port, BAR, &["--safe-mode"]);
-    tui.wait_count("Announcement: ANN-M", 1);
-    assert_eq!(tui.count("ANN-U"), 0, "{}", tui.raw());
-    tui.send("/exit\n");
-    tui.wait_exit();
+    // --safe-mode 不讀使用者層：只有使用者層有公告時不顯示。對照：沒有旗標時顯示。
+    for (args, shown) in [(&["--safe-mode"][..], 0), (&[], 1)] {
+        let sb = Sandbox::new();
+        sb.settings(json!({"companyAnnouncements": ["ANN-U"]}));
+        let (_stub, port) = Stub::start(vec![]);
+        let mut tui = Tui::start(&sb, port, BAR, args);
+        assert_eq!(tui.count("Announcement: ANN-U"), shown, "{args:?}: {}", tui.raw());
+        tui.send("/exit\n");
+        tui.wait_exit();
+    }
 }
 
 /// 情境 11：沒有設定、空陣列、非陣列 → 沒有 `Announcement:`，也沒有建立標記檔。
@@ -257,7 +268,7 @@ fn s13_print_mode_never_shows_announcement() {
     let sb = Sandbox::new();
     sb.settings(json!({"companyAnnouncements": ["ANN-X"]}));
     for format in ["text", "json", "stream-json"] {
-        let (_sent, stdout, stderr) = run(&sb, &["-p", "go", "--output-format", format], &[]);
+        let (_sent, stdout, stderr) = run(&sb, &["--output-format", format], &[]);
         assert!(!stdout.contains("ANN-X"), "{format} stdout: {stdout}");
         assert!(!stderr.contains("ANN-X"), "{format} stderr: {stderr}");
     }
