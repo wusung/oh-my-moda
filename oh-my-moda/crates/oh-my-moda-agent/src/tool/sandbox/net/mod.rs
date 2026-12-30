@@ -9,7 +9,9 @@ use std::sync::Arc;
 use oh_my_moda_config::settings::sandbox::SandboxSettings;
 use oh_my_moda_config::settings::PermissionMode;
 
+use super::consent::Consent;
 use super::judge::Judge;
+use crate::network_asks::Ticket;
 
 pub mod launcher;
 pub mod proxy;
@@ -29,12 +31,14 @@ pub struct Policy {
     pub no_proxy: Vec<String>,
     /// auto 模式下判斷未列入的主機；沒有時一律拒絕。
     pub judge: Option<Judge>,
+    /// 登記回合結束後要詢問的主機；沒有時直接拒絕（SA-336 批次 2b）。
+    pub ticket: Option<Ticket>,
 }
 
 impl Policy {
     /// 由設定與當下的權限模式建立。`sandbox.network.proxy` 優先，其次是 ommd 的 `HTTPS_PROXY`、`HTTP_PROXY`。
     /// 設定或環境變數有值但無法解析時回錯誤（命令不執行，SA-336 審查 3）；錯誤訊息不含設定值（可能含密碼）。
-    pub fn new(settings: &SandboxSettings, mode: PermissionMode, judge: Option<Judge>) -> Result<Arc<Self>, String> {
+    pub fn new(settings: &SandboxSettings, mode: PermissionMode, judge: Option<Judge>, consent: Consent) -> Result<Arc<Self>, String> {
         let upstream = match settings.network.proxy.as_deref() {
             Some(raw) => Some(proxy::Upstream::parse(raw).map_err(|e| format!("sandbox.network.proxy：{e}"))?),
             None => match env_first(&["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"]) {
@@ -45,7 +49,8 @@ impl Policy {
         let no_proxy = env_first(&["NO_PROXY", "no_proxy"])
             .map(|(_, v)| v.split(',').map(|s| s.trim().to_ascii_lowercase()).filter(|s| !s.is_empty()).collect())
             .unwrap_or_default();
-        Ok(Arc::new(Self { rules: rules::Rules::from_settings(settings), mode, upstream, no_proxy, judge }))
+        let rules = rules::Rules { granted: consent.granted, ..rules::Rules::from_settings(settings) };
+        Ok(Arc::new(Self { rules, mode, upstream, no_proxy, judge, ticket: consent.ticket }))
     }
 
     /// 目標是否直接連線（不經上游 proxy）：沒有上游、localhost 類名稱、回送位址，或符合 `NO_PROXY`。

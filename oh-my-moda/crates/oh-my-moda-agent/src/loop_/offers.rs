@@ -9,8 +9,7 @@ use super::tool_permission::{GateCtx, SyncOutcome, ToolPermission};
 use super::{file_gate, rule_decision, AgenticLoop};
 use crate::approval_prompt::dialog::{Answer, Offers, SaveRule};
 use crate::tool::file_access::FileTarget;
-use crate::session_rules::with_allow;
-use oh_my_moda_config::local_rules::{self, SaveOutcome};
+use crate::session_rules::{save_in_project, with_allow};
 use oh_my_moda_config::permission_rules::bash::suggest;
 use oh_my_moda_config::permission_rules::web_fetch::host_of;
 use oh_my_moda_config::permission_rules::RuleDecision;
@@ -189,17 +188,8 @@ impl AgenticLoop {
             self.session_rules.add(rule);
         }
         let cwd = std::env::current_dir().unwrap_or_default();
-        let path = local_rules::settings_path(&cwd);
-        match local_rules::add_allows(&path, rules) {
-            Ok(SaveOutcome::Added { created: true }) => {
-                if let Some(root) = path.parent().and_then(Path::parent) {
-                    if let Err(warning) = local_rules::after_create(root) {
-                        eprintln!("{warning}");
-                    }
-                }
-            }
-            Ok(_) => {}
-            Err(e) => eprintln!("規則只在本次會話有效，未存檔（{}）：{e}", path.display()),
+        if let Ok(Some(warning)) | Err(warning) = save_in_project(&cwd, rules) {
+            eprintln!("{warning}");
         }
     }
 }

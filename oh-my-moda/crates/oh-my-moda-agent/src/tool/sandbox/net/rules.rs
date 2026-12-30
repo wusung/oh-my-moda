@@ -1,7 +1,7 @@
 //! 網路規則（SA-336，FR-073-03）：主機正規化與允許判斷。純函式，不做 IO。
 //!
 //! 判斷順序（先符合者為準）：拒絕清單 → 允許清單 → `strictAllowlist`／`allowManagedDomainsOnly` 拒絕
-//! → bypassPermissions 放行 → 其餘拒絕。名稱解析到回送或未指定位址時，除 localhost 類名稱與 bypassPermissions 外一律拒絕。
+//! → 使用者在本次會話的同意 → 依權限模式。名稱解析到回送或未指定位址時，除 localhost 類名稱與 bypassPermissions 外一律拒絕。
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::str::FromStr;
@@ -17,6 +17,8 @@ pub struct Rules {
     /// `permissions.deny` 中的 `SandboxNetworkAccess(domain:…)` / `WebFetch(domain:…)` 拒絕樣式，
     /// 等同 `deniedDomains`，優先於任何允許（SA-336 B-4）。
     pub permission_denied: Vec<String>,
+    /// 使用者在本次會話中同意的網域。排在 `strict`、`managed_only` 之後判斷，不能越過它們（SA-336 批次 2b）。
+    pub granted: Vec<String>,
     /// 生效的 `strictAllowlist`（只採用信任層，見 `SandboxTrusted`）。
     pub strict: bool,
     /// 生效的 `allowManagedDomainsOnly`。
@@ -35,6 +37,7 @@ impl Rules {
                 .collect(),
             denied: settings.network.denied_domains.clone(),
             permission_denied: settings.trusted.network_deny.clone(),
+            granted: Vec::new(),
             strict: settings.trusted.strict_allowlist,
             managed_only: settings.trusted.managed_domains_only,
         }
@@ -54,8 +57,10 @@ pub struct Host {
 pub enum Reason {
     /// 符合 `network.deniedDomains`。
     Denied,
-    /// 未列入 `network.allowedDomains`（非 bypassPermissions）。
+    /// 未列入 `network.allowedDomains`（非 bypassPermissions），也不會詢問。
     NotAllowed,
+    /// 未列入 `network.allowedDomains`；回合結束後詢問使用者。
+    AwaitingUser,
     /// `network.strictAllowlist` 為 true，不詢問。
     Strict,
     /// `network.allowManagedDomainsOnly` 為 true，只承認 managed 的項目。
@@ -75,7 +80,9 @@ impl Reason {
     pub fn key(self) -> &'static str {
         match self {
             Self::Denied => "sandbox.network.deniedDomains",
-            Self::NotAllowed | Self::LoopbackName | Self::ClassifierDenied | Self::ClassifierUnavailable => "sandbox.network.allowedDomains",
+            Self::NotAllowed | Self::AwaitingUser | Self::LoopbackName | Self::ClassifierDenied | Self::ClassifierUnavailable => {
+                "sandbox.network.allowedDomains"
+            }
             Self::Strict => "sandbox.network.strictAllowlist",
             Self::ManagedOnly => "sandbox.network.allowManagedDomainsOnly",
             Self::PermissionDenied => "permissions.deny",
@@ -87,6 +94,7 @@ impl Reason {
         match self {
             Self::Denied => "host is on the deny list",
             Self::NotAllowed => "host is not on the allow list",
+            Self::AwaitingUser => "host is not on the allow list; waiting for the user to decide",
             Self::Strict => "host is not on the allow list (strictAllowlist)",
             Self::ManagedOnly => "host is not on the managed allow list (allowManagedDomainsOnly)",
             Self::PermissionDenied => "host is blocked by permissions.deny",
@@ -103,6 +111,8 @@ pub enum Verdict {
     Deny(Reason),
     /// auto 模式下未列入的主機，由呼叫端詢問分類器。
     Judge,
+    /// 未列入的主機，可以詢問使用者；呼叫端一律先拒絕這次連線。
+    Ask,
 }
 
 /// 主機名稱的長度上限（DNS 的完整名稱上限；超過者拒絕，避免工具結果被長名稱塞滿，SA-336 審查 2）。
@@ -299,9 +309,13 @@ pub fn decide(rules: &Rules, mode: PermissionMode, host: &Host, port: u16, resol
     if rules.managed_only {
         return Verdict::Deny(Reason::ManagedOnly);
     }
+    if rules.granted.iter().any(|p| pattern_matches(p, host, port)) {
+        return Verdict::Allow; // 解析後的回送檢查由呼叫端另外進行（`check_loopback_after_allow`）
+    }
     match mode {
         PermissionMode::BypassPermissions => Verdict::Allow,
         PermissionMode::Auto => Verdict::Judge,
+        PermissionMode::Manual | PermissionMode::Accept | PermissionMode::AcceptEdits | PermissionMode::Plan => Verdict::Ask,
         _ => Verdict::Deny(Reason::NotAllowed),
     }
 }

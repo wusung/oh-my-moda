@@ -5,7 +5,7 @@
 //! Ctrl+O 顯示壓縮摘要全文（REQ-310）。
 
 use super::auto_recap::{self, AutoRecap, FocusEvent};
-use super::usage_view;
+use super::{network_consent, usage_view};
 use crate::commands::usage::Window;
 use oh_my_moda_agent::code_review::background::BackgroundReviews;
 use oh_my_moda_agent::Agent;
@@ -55,6 +55,9 @@ pub(super) fn read(_: &mut AutoRecap, _: Option<Uuid>, _: &BackgroundReviews, _:
 pub(super) fn read(recap: &mut AutoRecap, session: Option<Uuid>, reviews: &BackgroundReviews, agent: &Arc<Mutex<Agent>>) -> Read {
     let enabled = oh_my_moda_config::session_recap::enabled();
     if !bottom_bar::active() {
+        if network_consent::explain_unasked(agent) {
+            return Read::Wake; // 說明蓋掉了提示列
+        }
         if usage_view::watching() {
             return Read::Unused; // 由 `usage_view::watch` 等按鍵
         }
@@ -70,11 +73,12 @@ pub(super) fn read(recap: &mut AutoRecap, session: Option<Uuid>, reviews: &Backg
         auto_recap::set_focus_reporting(true);
     }
     let usage = usage_view::set_shown(None);
-    let mut waiter = Waiter { recap, watch, reviews, agent, enabled, away: false, editor: Editor::default(), usage, ctrl_d_at: None };
+    let mut waiter = Waiter { recap, watch, reviews, agent, enabled, away: false, editor: Editor::default(), usage, ctrl_d_at: None, asking: network_consent::Asking::start(agent) };
     let out = waiter.run(&keys);
     if matches!(out, Read::Wake | Read::Unused) {
         usage_view::set_shown(waiter.usage); // 還沒有輸入：重顯提示列後繼續監看
     }
+    drop(waiter); // 收回詢問
     if watch.is_some() {
         auto_recap::set_focus_reporting(false);
     }
@@ -141,6 +145,8 @@ struct Waiter<'a> {
     usage: Option<Window>,
     /// 空輸入第一次按 Ctrl+D 的時間（AC-285-07）；800 ms 內再按才結束。
     ctrl_d_at: Option<std::time::Instant>,
+    /// 沙箱擋下的主機（SA-336）。
+    asking: network_consent::Asking,
 }
 
 /// Ctrl+D 第二次按下的有效時限（對標 CC，REQ-285 FR-285-07）。
@@ -183,6 +189,7 @@ impl Waiter<'_> {
                 stdin_gate::push_pending(&self.editor.to_bytes());
                 return Read::Unused;
             }
+            self.asking.show();
             if self.reviews.has_ready() {
                 stdin_gate::push_pending(&self.editor.to_bytes());
                 return Read::Wake;
@@ -197,6 +204,14 @@ impl Waiter<'_> {
             };
             if self.focus_returned(&events) {
                 return Read::Wake;
+            }
+            match self.asking.press(&bytes) {
+                network_consent::Press::Pass => {}
+                network_consent::Press::Used => continue,
+                network_consent::Press::Allowed => {
+                    stdin_gate::push_pending(&self.editor.to_bytes());
+                    return Read::Wake;
+                }
             }
             if let Some(summary) = super::compact_summary::requested(&bytes, self.agent) {
                 bottom_bar::note(&summary);

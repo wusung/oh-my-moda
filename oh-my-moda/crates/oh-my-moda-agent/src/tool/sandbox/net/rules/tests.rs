@@ -12,6 +12,7 @@ fn rules(allowed: &[&str], denied: &[&str]) -> Rules {
         allowed: allowed.iter().map(|s| s.to_string()).collect(),
         denied: denied.iter().map(|s| s.to_string()).collect(),
         permission_denied: vec![],
+        granted: vec![],
         strict: false,
         managed_only: false,
     }
@@ -133,18 +134,37 @@ fn listed_host_allowed_in_every_mode() {
 }
 
 #[test]
-fn unlisted_host_denied_except_bypass() {
+fn unlisted_host_follows_the_mode() {
     let r = rules(&[], &[]);
     for mode in [
         PermissionMode::Manual,
         PermissionMode::Plan,
         PermissionMode::AcceptEdits,
         PermissionMode::Accept,
-        PermissionMode::DontAsk,
     ] {
-        assert_eq!(decide_with(&r, mode, "stub.test", &[]), Verdict::Deny(Reason::NotAllowed), "{mode:?}");
+        assert_eq!(decide_with(&r, mode, "stub.test", &[]), Verdict::Ask, "{mode:?}");
     }
+    assert_eq!(decide_with(&r, PermissionMode::DontAsk, "stub.test", &[]), Verdict::Deny(Reason::NotAllowed));
     assert_eq!(decide_with(&r, PermissionMode::BypassPermissions, "stub.test", &[]), Verdict::Allow);
+}
+
+/// 使用者的同意在各模式都有效，但不能越過拒絕清單、strict 與 managed 的限制。
+#[test]
+fn consent_never_overrides_a_restriction() {
+    let granted = || Rules { granted: vec!["stub.test".to_string()], ..rules(&[], &[]) };
+    let blocked = |r: &Rules, reason| {
+        for mode in [PermissionMode::Manual, PermissionMode::BypassPermissions] {
+            assert_eq!(decide_with(r, mode, "stub.test", &[]), Verdict::Deny(reason), "{mode:?}");
+        }
+    };
+    for mode in [PermissionMode::Manual, PermissionMode::Plan, PermissionMode::Auto, PermissionMode::DontAsk] {
+        assert_eq!(decide_with(&granted(), mode, "stub.test", &[]), Verdict::Allow, "{mode:?}");
+        assert_ne!(decide_with(&granted(), mode, "sub.stub.test", &[]), Verdict::Allow, "只含這一台主機");
+    }
+    blocked(&Rules { denied: vec!["stub.test".to_string()], ..granted() }, Reason::Denied);
+    blocked(&Rules { permission_denied: vec!["stub.test".to_string()], ..granted() }, Reason::PermissionDenied);
+    blocked(&Rules { strict: true, ..granted() }, Reason::Strict);
+    blocked(&Rules { managed_only: true, ..granted() }, Reason::ManagedOnly);
 }
 
 /// auto 模式只有未列入的主機交給分類器；拒絕清單、strict、managed 的限制先判斷。

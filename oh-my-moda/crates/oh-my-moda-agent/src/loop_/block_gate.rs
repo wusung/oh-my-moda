@@ -1,9 +1,10 @@
 //! REQ-172：working-directory 圍欄與工具執行的銜接。
 use super::AgenticLoop;
+use crate::tool::sandbox::consent::Consent;
 use crate::tool::{memory, output_limit, read_fence, sandbox};
 use oh_my_moda_config::block::{self, BlockContext};
 use oh_my_moda_config::permission_gate::apply_gate;
-use oh_my_moda_config::settings::{PermissionMode, Settings};
+use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use serde_json::Value;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -70,7 +71,7 @@ impl AgenticLoop {
         let judged = mode == PermissionMode::Auto && tool_name == "bash" && self.settings.sandbox.enabled;
         let judge = judged.then(|| Arc::new(self.network_judge()));
         // 放在堆上：子代理的工具在這裡巢狀執行，狀態不內嵌才不會用盡堆疊。
-        Box::pin(sandbox::scope(Arc::clone(&self.settings), mode, judge, read_fence::scope(fence, call))).await
+        Box::pin(sandbox::scope(Arc::clone(&self.settings), mode, judge, self.network_consent(tool_name), read_fence::scope(fence, call))).await
     }
 
     /// 套用 disableBypassPermissionsMode／disableAutoMode 後的實際模式（與 tool_permission.rs 相同）。
@@ -78,6 +79,18 @@ impl AgenticLoop {
     fn current_network_mode(&self) -> PermissionMode {
         let applied = self.session_rules.applied_to(&self.settings);
         network_mode(self.plan_mode.get(), applied.as_ref().unwrap_or(&self.settings))
+    }
+
+    /// 使用者對沙箱網路的同意，以及能否在回合結束後詢問（SA-336 批次 2b）。
+    /// 子代理、`-p`、`--permission-prompts none` 不詢問；沒有互動介面的迴圈（遠端會話）沒有啟用詢問。
+    fn network_consent(&self, tool_name: &str) -> Consent {
+        if tool_name != "bash" || !self.settings.sandbox.enabled {
+            return Consent::default();
+        }
+        let perms = &self.settings.permissions;
+        let can_ask = !self.is_subagent && !perms.headless && perms.prompts != PermissionPrompts::Deny;
+        let ticket = self.session_rules.asks.ticket().filter(|_| can_ask);
+        Consent { granted: self.session_rules.network_domains(), ticket }
     }
 
     fn network_judge(&self) -> sandbox::judge::Context {
@@ -90,5 +103,7 @@ impl AgenticLoop {
     }
 }
 
+#[cfg(test)]
+mod ask_tests;
 #[cfg(test)]
 mod tests;

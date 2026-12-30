@@ -13,7 +13,7 @@ fn nothing_blocked_means_no_note() {
 
 #[test]
 fn each_reason_gets_its_own_hint_and_setting_key() {
-    for reason in [Reason::Denied, Reason::NotAllowed, Reason::Strict, Reason::ManagedOnly, Reason::LoopbackName] {
+    for reason in [Reason::Denied, Reason::NotAllowed, Reason::AwaitingUser, Reason::Strict, Reason::ManagedOnly, Reason::LoopbackName] {
         let text = note(&[blocked("a.test", reason)]).unwrap();
         assert!(text.contains(reason.key()), "{reason:?}: {text}");
         assert!(text.contains(hint(reason)), "{reason:?}: {text}");

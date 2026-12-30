@@ -10,6 +10,7 @@ fn auto(answer: Option<Answer>) -> Arc<Policy> {
         upstream: None,
         no_proxy: Vec::new(),
         judge: answer.map(|answer| Judge::with("curl x", move |_| Box::pin(async move { answer }))),
+        ticket: None,
     })
 }
 

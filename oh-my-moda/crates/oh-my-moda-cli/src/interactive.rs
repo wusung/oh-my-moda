@@ -18,6 +18,7 @@ mod compact_command;
 mod compact_summary;
 mod goal_command;
 mod goal_loop;
+mod network_consent;
 mod plugins;
 mod queued;
 mod replay;
@@ -128,7 +129,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     // REQ-200: render tool calls/results and intermediate model text in the
     // interactive session only. --print / --output-format never enable this,
     // keeping their output byte-identical (FR-200-07).
-    agent.render_tool_events = true;
+    agent.render_tool_events = true; network_consent::enable(&agent); // SA-336
     attach_history(&mut agent, active_session, is_teleport, oh_my_moda_agent::tool::worktree_access::state::bind);
     crate::tools::apply_skill_flags(&mut agent, &args); // REQ-291
     let agent = Arc::new(std::sync::Mutex::new(crate::tools::drop_denied_tools(agent))); // REQ-013：裸名 deny 的工具自模型移除
@@ -168,7 +169,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     // REQ-201：貼上的單一提交在模型呼叫失敗後，省略下一輪提示符（AC-201-05 只顯示一次提交）。
     let mut skip_next_prompt = false;
     'repl: loop {
-        background_review::deliver(&slash_handler, &agent, current.id, &mut recap).await; // D-088
+        background_review::deliver(&slash_handler, &agent, current.id, &mut recap).await; network_consent::deliver(&slash_handler, &agent, current.id, &mut recap).await; // D-088、SA-336
         goal_loop::resume(&agent).await; // D-198：排隊訊息處理完後才決定是否接續 goal
         // 貼上後模型錯誤時省略逐行提示符（AC-201-05）；固定底部區（REQ-207 FR-207-14）一律顯示。
         if !std::mem::take(&mut skip_next_prompt) || bottom_bar::active() {
@@ -206,7 +207,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         for unit in inputs {
             unit.echo();
             let Some(input) = queued::submit(&unit.raw, &paste_state, &mut pretype_gate) else { continue };
-            let input = input.as_str();
+            let input = network_consent::on_message(input.as_str(), &agent);
             // The TTY already echoed the line (D-018); replay needs its own copy on non-TTY stdin.
             if args.replay_user_messages && !render::interactive() {
                 println!("{}", input);
