@@ -8,7 +8,7 @@ use std::time::Duration;
 
 const FAKE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/fake_discover_server.py");
 
-fn config(
+pub fn config(
     name: &str,
     mode: &str,
     spawn_log: Option<&Path>,
