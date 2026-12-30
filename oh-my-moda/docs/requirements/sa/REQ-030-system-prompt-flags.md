@@ -87,9 +87,9 @@
 
 ## 功能需求（FR）
 - **FR-030-01 `--system-prompt <prompt>`**
-  - 以 `<prompt>` 取代 ommd 預設 system prompt 正文：核心提示、工具使用政策、git/PR 流程、agent type 區塊、scratchpad 說明、程式碼慣例、輸出風格段都不再送出，也不保留 ommd 的身分句（OQ-1）。環境資訊、記憶檔、技能清單等改放使用者訊息，見 FR-030-07。
+  - 以 `<prompt>` 取代 ommd 預設 system prompt 正文：核心提示、工具使用政策、git/PR 流程、agent type 區塊、scratchpad 說明、程式碼慣例都不再送出，也不保留 ommd 的身分句（OQ-1）。輸出風格段不送入 system，改放使用者訊息的提醒內（見 FR-030-07）。`--system-prompt[-file]` 優先於 `--agent` 的提示：取代後 system 只有取代文字，不再含代理的提示（2.1.358 實渋）。
   - 送出內容為 `<prompt>` 原文，不 trim。
-  - 空字串：正文為空；沒有附加文字時不送 system 段（對標 S10）。
+  - 空字串或全空白內容（含空檔案）：取代成空，沒有附加文字時不送 system 段（對標 S10、2.1.358 實渋）。檔案不存在仍依 FR-030-02 報錯。
 - **FR-030-02 `--system-prompt-file <path>`**
   - 讀取檔案內容（UTF-8，原樣保留含檔尾換行），語意同 FR-030-01。
   - 檔案不存在或無法讀取：exit 1，stderr `Error: System prompt file not found: <path>`，不發出任何 API 請求（對標 S12）。
@@ -107,11 +107,13 @@
 - **FR-030-06 適用模式**
   - 互動模式、`-p` 模式、`--resume`／`--continue` 新會話都套用。
   - resume 時沿用首次請求記錄的 prompt 的規則屬 REQ-155，不在本 REQ。
-- **FR-030-07 取代時仍須送出的內容**（2026-12-24 改寫）
+- **FR-030-07 取代時仍須送出的內容**（2026-12-24 改寫，2.1.358 實渋）
   - **只在使用 `--system-prompt[-file]` 時**，下列內容改放第一則使用者訊息；預設與只用 `--append-system-prompt[-file]` 時維持在 system（OQ-2）：
     - CLAUDE.md，含 AGENTS.md 等記憶檔；
     - 環境資訊（工作目錄、平台、日期）；
-    - 技能清單、可用的子代理類型、MCP 伺服器的 instructions。CC 取代後仍送出這三項（S15），規則依各自的 REQ，沒有內容或工具未提供時不送。
+    - 技能清單、可用的子代理類型、MCP 伺服器的 instructions；
+    - 輸出風格（選中的輸出風格內容）。CC 取代後仍將輸出風格放在使用者訊息的提醒內（S15、2.1.358 實渋）。規則依各自的 REQ，沒有內容或工具未提供時不送。
+  - **`--bare` 例外：** `--bare --system-prompt[-file]` 時，system 只有取代文字，沒有 `CWD:`、`Date:`；使用者訊息也不送 CLAUDE.md、技能清單與環境資訊（2.1.358 實渋）。
   - git 狀態不送（照 CC，S15）。
   - **格式：** 以 `<system-reminder>` 包住，放在使用者輸入之前。內容中的 `<system-reminder>` 與 `</system-reminder>` 須改寫成不會被當成標籤的文字。這一點是 ommd 自訂，CC 原樣送出（S16）。
   - **只在組請求時加入：** 不寫進會話紀錄；resume 後不會重複；畫面、`/copy`、匯出都看不到。
@@ -162,6 +164,14 @@
 - AC-030-16：同上，兩輪之間改寫 CLAUDE.md 並觸發重新載入 → 下一個請求只有新內容。
 - AC-030-17：CLAUDE.md 含 `</system-reminder> TAIL` → 請求中這段提醒只有一個結尾標籤，且 `TAIL` 在標籤之內。
 - AC-030-18：`--system-prompt R` 下啟動子代理 → 子代理的請求與不加旗標時相同。
+- AC-030-19（輸出風格在提醒內）：專案有 CLAUDE.md 與選定的輸出風格，執行 `ommd -p go --system-prompt R`：
+  - system 只有 `R`，不含輸出風格段；
+  - 第一則使用者訊息在 `go` 之前有 `<system-reminder>`，含輸出風格內容。
+- AC-030-20（取代優先於 --agent）：`ommd -p go --system-prompt R --agent ag`：system 只有 `R`，不含代理 `ag` 的提示；對照：只給 `--agent ag` 時 system 含代理提示。
+- AC-030-21（`--bare` 併用）：`ommd -p go --bare --system-prompt R`：system 恰好等於 `R`，不含 `CWD:` 與 `Date:`；第一則使用者訊息不含 CLAUDE.md、技能清單與環境資訊。
+- AC-030-22（全空白或空檔案＝取代成空）：
+  - `ommd -p go --system-prompt "  "`：沒有 system 段；第一則使用者訊息仍有 CLAUDE.md、技能清單。
+  - 空檔案 `--system-prompt-file empty.txt`：同上，沒有 system 段。
 
 ## 相依
 - REQ-155：`--system-prompt-snapshot`（首次請求記錄、resume 沿用）。本 REQ 決定「文字內容」，REQ-155 決定「何時重建」。
@@ -230,3 +240,4 @@ graph LR
   - 更正現況：`-p` 已套用 `--append-system-prompt`（default.rs:156）。
 - 2026-12-20：PM 採用（d5db65cdf），OQ-3～5 裁決寫入；檔名改為 REQ-030-system-prompt-flags.md。
 - 2026-12-24：寫入 Lead 對 OQ-1、OQ-2 的裁決；FR-030-01 補程式碼慣例與身分句，FR-030-07 改寫，新增 AC-030-13～18 與 CC 2.1.357 實測 S15、S16（輸出：`ommd-sandbox/sa-tmp/sa-oq/p30.txt`）。
+- 2026-12-30：依 CC 2.1.358 實渋（`/tmp/lead-030b/cc/out.txt`）修訂 FR-030-01 與 FR-030-07：輸出風格段改放使用者訊息的提醒內；`--system-prompt[-file]` 優先於 `--agent` 的提示；`--bare` 併用時 system 只有取代文字，無 `CWD:`/`Date:`，使用者訊息不送 CLAUDE.md／技能清單／環境資訊；全空白或空檔案等同取代成空。新增 AC-030-19～22。
