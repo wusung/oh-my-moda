@@ -63,7 +63,7 @@ fn sa365_alias_expansion_blocked_by_policy() {
 /// 加 --max-budget-usd 5 時 stderr 印警告；moda 模型沒有這行。
 #[test]
 fn ac20_custom_provider_cost_basis_unknown_and_budget_warning() {
-    let env = Env::new(pong, json!({}));
+    let env = Env::with_acme(pong, json!({"models": {"claude-opus-5": {}}}));
     let out = env.run(
         &["-p", "--output-format", "json", "--model", "acme/claude-opus-5"],
         &[],
