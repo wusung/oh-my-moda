@@ -24,7 +24,7 @@ fn lock_cwd() -> std::sync::MutexGuard<'static, ()> {
 #[test]
 fn no_install_command_yields_both_false() {
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
-    let (printed, failed) = rt.block_on(run_install_commands(&[test_skill(None)]));
+    let (printed, failed, _) = rt.block_on(run_install_commands(&[test_skill(None)]));
     assert!(!printed, "commandPrinted 應為 false");
     assert!(!failed, "commandFailed 應為 false");
 }
@@ -32,7 +32,7 @@ fn no_install_command_yields_both_false() {
 #[test]
 fn multiple_skills_without_install_command_yields_both_false() {
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
-    let (printed, failed) = rt.block_on(run_install_commands(&[
+    let (printed, failed, _failed) = rt.block_on(run_install_commands(&[
         test_skill(None),
         test_skill(None),
     ]));
@@ -116,7 +116,7 @@ fn install_command_exit_zero_no_stderr_both_false() {
 fn run_install_commands_aggregates_any_failure() {
     let _cwd = lock_cwd();
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
-    let (printed, failed) = rt.block_on(run_install_commands(&[
+    let (printed, failed, _) = rt.block_on(run_install_commands(&[
         test_skill(Some("exit 0".to_string())),
         test_skill(Some("exit 1".to_string())),
     ]));
@@ -128,7 +128,7 @@ fn run_install_commands_aggregates_any_failure() {
 fn run_install_commands_aggregates_any_printed() {
     let _cwd = lock_cwd();
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
-    let (printed, failed) = rt.block_on(run_install_commands(&[
+    let (printed, failed, _) = rt.block_on(run_install_commands(&[
         test_skill(Some("echo noise >&2".to_string())),
         test_skill(None),
     ]));

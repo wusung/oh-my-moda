@@ -33,14 +33,23 @@ struct Fetched {
     version: Option<String>,
     command_printed: bool,
     command_failed: bool,
+    /// 安裝命令失敗時的命令列表（D-276 需求 4：install 命令失敗列印至 stderr）。
+    failed_commands: Vec<String>,
 }
 
 impl Fetched {
     /// 執行 `path` 的外掛宣告的 install 命令。
     async fn install(path: String, skills: &[SkillDefinition]) -> Self {
         let version = oh_my_moda_agent::plugin::version(Path::new(&path));
-        let (command_printed, command_failed) = run_install_commands(skills).await;
-        Self { path, version, command_printed, command_failed }
+        let (command_printed, command_failed, failed_commands) =
+            run_install_commands(skills).await;
+        Self {
+            path,
+            version,
+            command_printed,
+            command_failed,
+            failed_commands,
+        }
     }
 }
 
@@ -87,9 +96,17 @@ pub(crate) async fn run(
     let fetched = if let Some(g) = &git {
         Some(git_install::install_from_git(g, json).await)
     } else if plugin.starts_with("http://") || plugin.starts_with("https://") {
-        Some(install_from_url(&plugin, json).await)
+        Some(install_from_archive(&plugin, true, json).await)
     } else if plugin_path.exists() {
-        Some(install_from_path(&plugin, json).await)
+        if plugin_path.is_file()
+            && plugin_path
+                .extension()
+                .map_or(false, |e| e.eq_ignore_ascii_case("zip"))
+        {
+            Some(install_from_archive(&plugin, false, json).await)
+        } else {
+            Some(install_from_path(&plugin, json).await)
+        }
     } else {
         // 純外掛名稱：先查已註冊的 marketplace，查無則報錯並以 rc=1 結束，不寫 registry。
         // name@marketplace 已明確指定來源，保留既定行為（直接註冊）。
@@ -109,7 +126,17 @@ pub(crate) async fn run(
     let version = version.or_else(|| fetched.as_ref()?.version.clone()).unwrap_or_default();
     // 沒有 install 命令時兩個結果都是 false。
     let (command_printed, command_failed) = fetched.as_ref().map_or((false, false), |f| (f.command_printed, f.command_failed));
-    let installed_from = fetched.map(|f| f.path);
+    let installed_from = fetched.as_ref().map(|f| f.path.clone());
+
+    // D-276 需求 4：install 命令失敗時，在 stderr 列出失敗的命令（與 plugin update 相同）；
+    // 結束碼與 --json 欄位不變（REQ-121：commandFailed 僅以 JSON 欄位回報）。
+    if let Some(f) = fetched.as_ref() {
+        if f.command_failed {
+            for cmd in &f.failed_commands {
+                eprintln!("{cmd}");
+            }
+        }
+    }
 
     // 寫入註冊（冪等：同名外掛重複安裝會更新）
     let mut reg = load_registry().unwrap_or_default();
@@ -118,8 +145,6 @@ pub(crate) async fn run(
         version.clone(),
         source.clone(),
         installed_from.as_deref(),
-        git.is_some(),
-        &plugin,
     );
     persist_plugin_entry(&mut reg, entry, force, json, &name);
 
@@ -149,11 +174,9 @@ pub(crate) async fn run(
     );
 }
 
-/// 新會話自動載入用的安裝路徑：URL 下載安裝（暫存檔）不記錄；git 與本機路徑取絕對路徑（D-092）。
-fn persistent_path(is_git: bool, plugin: &str, installed_from: Option<&str>) -> Option<String> {
-    if !is_git && (plugin.starts_with("http://") || plugin.starts_with("https://")) {
-        return None;
-    }
+/// 新會話自動載入用的安裝路徑：git 與本機路徑取絕對路徑（D-092）；
+/// 網址／本機 zip 安裝記錄受管理安裝目錄的最終路徑。
+fn persistent_path(installed_from: Option<&str>) -> Option<String> {
     let path = Path::new(installed_from?);
     let abs = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     Some(abs.to_string_lossy().into_owned())
@@ -182,15 +205,12 @@ fn build_plugin_entry(
     version: String,
     source: String,
     installed_from: Option<&str>,
-    is_git: bool,
-    plugin: &str,
 ) -> InstalledPlugin {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0)
         .to_string();
-    // URL 安裝的下載檔是暫存檔，不持久化；本機路徑與 git 安裝記錄絕對路徑（D-092）。
     InstalledPlugin {
         name: display_name,
         version,
@@ -199,7 +219,7 @@ fn build_plugin_entry(
         installed_at: now,
         options: Default::default(),
         redirected_to: None,
-        path: persistent_path(is_git, plugin, installed_from),
+        path: persistent_path(installed_from),
         hooks_notified: Some(true), // 安裝時已告知（SA-348 裁決 11）
     }
 }
@@ -236,37 +256,6 @@ fn emit_install_report(
     }
 }
 
-/// 從 URL 下載並驗證外掛，並執行其宣告的 install 命令。
-/// 驗證失敗會直接離開程序（既有行為保留）；install 命令失敗只記錄為命令結果，
-/// 不改變安裝本身的退出碼語義（REQ-121 開放問題：commandFailed 僅以 JSON 欄位回報）。
-async fn install_from_url(plugin: &str, json: bool) -> Fetched {
-    match oh_my_moda_agent::plugin::download_plugin_url(plugin).await {
-        Ok(temp_file) => {
-            let plugin_path_str = temp_file.path().to_string_lossy().to_string();
-            match oh_my_moda_agent::plugin::discover(Path::new(&plugin_path_str)) {
-                Ok((skills, _tempdir)) => {
-                    if !json {
-                        println!(
-                            "✓ 已從 URL 下載並驗證外掛：{} ({} 個元件)",
-                            printable(plugin),
-                            skills.len()
-                        );
-                    }
-                    Fetched::install(plugin_path_str, &skills).await
-                }
-                Err(e) => {
-                    eprintln!("Error: PLG_INSTALL_VALIDATE_DOWNLOAD validate 下載的外掛失敗：{}", printable(&e.to_string()));
-                    std::process::exit(1);
-                }
-            }
-        }
-        Err(e) => {
-            eprintln!("Error: PLG_INSTALL_DOWNLOAD 下載外掛失敗 {}：{}", printable(plugin), printable(&e.to_string()));
-            std::process::exit(1);
-        }
-    }
-}
-
 /// 驗證本地外掛目錄，並執行其宣告的 install 命令。
 async fn install_from_path(plugin: &str, json: bool) -> Fetched {
     match oh_my_moda_agent::plugin::discover(Path::new(plugin)) {
@@ -290,9 +279,9 @@ async fn install_from_path(plugin: &str, json: bool) -> Fetched {
 /// 執行所有外掛宣告的 install 命令，並彙整兩個布林結果。
 /// 無 install 命令時兩欄皆 false；任一命令寫入 stderr 則 command_printed=true；
 /// 任一命令非零退出、被訊號終止或逾時 kill 則 command_failed=true。
-async fn run_install_commands(skills: &[SkillDefinition]) -> (bool, bool) {
+async fn run_install_commands(skills: &[SkillDefinition]) -> (bool, bool, Vec<String>) {
     let (command_printed, failed) = run_each_install_command(skills).await;
-    (command_printed, !failed.is_empty())
+    (command_printed, !failed.is_empty(), failed)
 }
 
 /// 依序執行所有 install 命令，失敗後仍繼續；回傳（是否有輸出, 失敗的命令）。
@@ -385,10 +374,12 @@ fn parse_plugin_spec(spec: &str) -> (String, String) {
     }
 }
 
+pub(super) mod archive;
 pub(super) mod git_install;
 pub(super) mod git_source;
 pub(super) mod known_marketplace;
 
+use archive::install_from_archive;
 use known_marketplace::is_plugin_in_marketplace;
 
 #[cfg(test)]

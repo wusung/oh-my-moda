@@ -126,7 +126,7 @@ fn is_zip_path(path: &Path) -> bool {
 }
 
 /// Reject archive entries whose name could escape the extraction directory.
-fn safe_enclosed_name(name: &str) -> Option<PathBuf> {
+pub fn safe_enclosed_name(name: &str) -> Option<PathBuf> {
     let p = Path::new(name);
     if p.is_absolute() {
         return None;
@@ -192,6 +192,51 @@ fn extract_zip(zip_path: &Path) -> anyhow::Result<(tempfile::TempDir, PathBuf)> 
         }
     }
     Ok((tmp, dest))
+}
+
+/// 安全地將 zip 解壓縮到指定目錄 `dest_dir`（項目名經 `safe_enclosed_name`
+/// 檢查，拒絕 `..`、絕對路徑與非一般目錄項目，避免逃出解壓目錄）。
+/// 回傳解壓後的根目錄（即 `dest_dir`）。
+pub fn extract_zip_into(zip_path: &Path, dest_dir: &Path) -> anyhow::Result<PathBuf> {
+    let file = std::fs::File::open(zip_path)
+        .map_err(|e| anyhow::anyhow!("cannot open zip file {}: {e}", zip_path.display()))?;
+    let mut archive = zip::ZipArchive::new(file)
+        .map_err(|e| anyhow::anyhow!("cannot read zip archive {}: {e}", zip_path.display()))?;
+    for i in 0..archive.len() {
+        let mut entry = archive
+            .by_index(i)
+            .map_err(|e| anyhow::anyhow!("cannot read zip entry #{i} in {}: {e}", zip_path.display()))?;
+        let Ok(name) = entry.name() else {
+            continue;
+        };
+        let Some(rel) = safe_enclosed_name(&name) else {
+            // Skip entries that would escape the extraction directory.
+            continue;
+        };
+        let out_path = dest_dir.join(&rel);
+        if entry.is_dir() {
+            std::fs::create_dir_all(&out_path)
+                .map_err(|e| anyhow::anyhow!("cannot create {}: {e}", out_path.display()))?;
+            continue;
+        }
+        if let Some(parent) = out_path.parent().map(Path::to_path_buf) {
+            std::fs::create_dir_all(&parent)
+                .map_err(|e| anyhow::anyhow!("cannot create {}: {e}", parent.display()))?;
+        }
+        #[cfg(unix)]
+        let mode = entry.unix_mode();
+        let mut out = std::fs::File::create(&out_path)
+            .map_err(|e| anyhow::anyhow!("cannot write {}: {e}", out_path.display()))?;
+        let mut reader = entry;
+        std::io::copy(&mut reader, &mut out)
+            .map_err(|e| anyhow::anyhow!("cannot copy {}: {e}", rel.display()))?;
+        #[cfg(unix)]
+        if let Some(mode) = mode.filter(|m| m & 0o170000 != 0o120000) {
+            apply_entry_mode(&out_path, mode)
+                .map_err(|e| anyhow::anyhow!("cannot set permissions on {}: {e}", rel.display()))?;
+        }
+    }
+    Ok(dest_dir.to_path_buf())
 }
 
 /// Collect the plugin root to scan: either the directory itself or a fresh
