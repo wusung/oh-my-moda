@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1049-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** f666fd9a9b4091ce8c903bb50b1af4adfb8c88dd
+**Review：** FAIL
+- SA-390｜實作缺陷｜oh-my-moda/crates/oh-my-moda-agent/src/agent/claude_md_load.rs `load_into`：移除了 `write_claude_md(cell, loaded.block)`（主分支第 21 行；新貼文 `load_into` 內無此行），指示檔 `block` 不再寫入 `cell`，`read_claude_md` 永遠為 `None` → 主會話與子代理皆失去 CLAUDE.md／managed claudeMd 文字；屬刪除既有行為，且直接使 AC-332-16（子代理僅保留 managed 指示文字）無法達成。
+- SA-390｜實作缺陷｜oh-my-moda/crates/oh-my-moda-agent/src/tool/agent.rs `run_subagent`：`run_delegated(exec_agent, queued_prompt.to_string())` 缺少 `&`，而 `preload.rs` 簽名為 `run_delegated(agent: &Agent, prompt: String)` → 型別不相符，無法編譯；CI build/test 通不過，不符合合併必要規範（`agent.rs` 同一呼叫已正確傳 `&exec_agent`）。
+
+**備註：**
+- 引用的 CI run 號碼（lib a95fcb750；CLI sa390_ 39c496e6d）非最終 head f666fd9a9，且此環境僅允許 Read/Grep/Glob/Edit 本單，未執行 cargo build/test；上述兩處為靜態讀碼判定，修正後須回最終 head 重跑 CI。
+- C1～C7、FR-332-15～17 與 AC-332-13～17 的整合／單元測試已依 AC 補全；`skills`/`omitClaudeMd`/`initialPrompt` 已從 UNSUPPORTED 移除、parse.rs 新增 `startup_fields`、preload／startup 兩新模組、managed 代理的 `instructions` 降為 `None` 等與 REQ-332 一致，不列為缺陷。
+- `one_skill_listed_under_two_names_is_sent_once` 是否通過視 `catalog.resolve` 是否以 frontmatter `name` 解析（REQ-291），此環境未實測，列為待驗證，不列 FAIL。
