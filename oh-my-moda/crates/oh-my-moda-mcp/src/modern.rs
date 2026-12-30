@@ -79,17 +79,12 @@ pub(crate) async fn adopt_modern(
     conn.set_modern();
     era_table.set(key.clone(), ServerEra::Modern);
 
-    if discover
-        .get("capabilities")
-        .and_then(|c| c.get("tools"))
-        .and_then(|t| t.get("listChanged"))
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false)
-    {
+    if discover["capabilities"]["tools"]["listChanged"] == true {
         conn.listen_for_tool_changes().await;
     }
 
-    (conn, init_result(&discover))}
+    (conn, init_result(&discover))
+}
 
 #[cfg(test)]
 mod tests;
