@@ -84,7 +84,7 @@ pub fn convert_items(
                     })
                     .unwrap_or_default(),
                 instructions: match def.get("omitClaudeMd").and_then(|v| v.as_bool()) {
-                    Some(true) => Instructions::None,
+                    Some(true) => Instructions::ManagedOnly,
                     _ => Instructions::All,
                 },
                 is_builtin: false,

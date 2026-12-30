@@ -137,17 +137,7 @@ pub fn load_with_imports(cwd: &Path, home: &Path, settings: &Settings) -> Claude
     let mut importer = imports::Importer::new(settings, cwd, home);
     let mut out = ClaudeMdInjection::default();
 
-    // A. managed claudeMd 放在最前面（不經 ClaudeMdExcludes、`--setting-sources` 不影響；
-    //    `--safe-mode` 不載入並寫 debug log；`--bare` 走 `load_add_dirs`，本來就不會載入）。
-    // 與 `claude_md_load::load_session_with_scope` 的 ManagedOnly 範圍共用此函式。
-    let (block, file) = load_managed_claude_md();
-    if let Some(b) = block {
-        out.block = Some(b);
-    }
-    if let Some(f) = file {
-        out.files.push(f);
-    }
-
+    load_managed(&mut out);
     load_layers(hierarchy(cwd, home), Some(&mut importer), Some(&excludes), &mut out);
     rules::append(&mut out, &mut importer, cwd, home, &excludes);
     if add_dirs_enabled() {
@@ -156,21 +146,16 @@ pub fn load_with_imports(cwd: &Path, home: &Path, settings: &Settings) -> Claude
     out
 }
 
-/// 載入 managed claudeMd 為 block 與 LoadedFile（`load_with_imports` 與
-/// `claude_md_load::load_session_with_scope` 的 ManagedOnly 範圍共用）。
-/// `--safe-mode` 時不載入並寫 debug log；沒有 managed 檔案時兩者皆為 None。
-pub(crate) fn load_managed_claude_md() -> (Option<String>, Option<LoadedFile>) {
-    if let Some((path, text)) = oh_my_moda_config::managed_claude_md::load() {
-        if oh_my_moda_config::safe_mode::active() {
-            oh_my_moda_config::debug::log("safe-mode", format!("skipped managed claudeMd: {}", path.display()));
-            (None, None)
-        } else {
-            let file = LoadedFile::new("managed claudeMd", &path, &text);
-            (Some(render_layer("managed claudeMd", &path, &text)), Some(file))
-        }
-    } else {
-        (None, None)
+/// managed `claudeMd` 放在最前面（不經 ClaudeMdExcludes、`--setting-sources` 不影響；
+/// `--safe-mode` 不載入並寫 debug log；`--bare` 走 `load_add_dirs`，本來就不會載入）。
+pub(crate) fn load_managed(out: &mut ClaudeMdInjection) {
+    let Some((path, text)) = oh_my_moda_config::managed_claude_md::load() else { return };
+    if oh_my_moda_config::safe_mode::active() {
+        oh_my_moda_config::debug::log("safe-mode", format!("skipped managed claudeMd: {}", path.display()));
+        return;
     }
+    out.block = Some(render_layer("managed claudeMd", &path, &text));
+    out.files.push(LoadedFile::new("managed claudeMd", &path, &text));
 }
 
 /// `--add-dir` 目錄的指示檔，依載入順序。`*.local.md` 只在 [`ADD_DIR_ENV`] 開啟時載入。

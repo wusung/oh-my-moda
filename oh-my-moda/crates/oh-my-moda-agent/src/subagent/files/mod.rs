@@ -80,7 +80,11 @@ pub fn load(dirs: &AgentDirs) -> Loaded {
     for (layer, root) in roots(dirs) {
         let folder = root.ancestors().nth(2).unwrap_or(&root).to_path_buf();
         let found = load_root(&root, &mut out);
-        for (name, (path, agent)) in found {
+        for (name, (path, mut agent)) in found {
+            // FR-332-16：managed 目錄的代理連 managed 的 `claudeMd` 也不載入。
+            if layer == Layer::Managed && agent.instructions == Instructions::ManagedOnly {
+                agent.instructions = Instructions::None;
+            }
             if seen.insert(name) {
                 out.winners.push(Winner { layer, path, folder: folder.clone(), agent });
             }
@@ -102,11 +106,6 @@ pub fn register_into(manager: &SubagentManager, dirs: &AgentDirs) -> Vec<String>
     let loaded = load(dirs);
     let mut warnings = loaded.warnings.clone();
     for mut winner in select(&loaded, &agents_names) {
-        // FR-332-16：managed 目錄的代理設了 omitClaudeMd 時為 Instructions::None。
-        // parse 階段已依 frontmatter 設定；此處針對 managed 層再次確認。
-        if winner.layer == Layer::Managed && winner.agent.instructions == Instructions::None {
-            winner.agent.instructions = Instructions::None;
-        }
         warnings.extend(restrict_mode(&mut winner, trust::level));
         manager.register_agent_type(winner.agent);
     }

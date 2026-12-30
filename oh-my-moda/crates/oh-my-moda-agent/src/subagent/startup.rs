@@ -32,3 +32,6 @@ pub(crate) fn apply(agent: &mut Agent, def: &AgentType, settings: &Settings) {
     };
     crate::agent::claude_md_load::restrict(&agent.claude_md, scope, agent.bare, settings);
 }
+
+#[cfg(test)]
+mod tests;

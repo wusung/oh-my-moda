@@ -104,55 +104,33 @@ pub(super) fn parse_file(path: &Path, raw: &str) -> Outcome {
             oh_my_moda_config::permission_mode::VALID_PERMISSION_MODES
         )),
     }
-    // skills：逗號字串或 YAML 清單，元素須全為字串，否則整欄無效（警告，不略過整檔）。
-    if let Some(v) = front.get("skills") {
-        let names = names_value(v);
-        if let Some(arr) = names.as_array() {
-            let mut skills: Vec<String> = Vec::new();
-            let mut valid = true;
-            for item in arr {
-                match item {
-                    Value::String(s) => skills.push(s.clone()),
-                    _ => valid = false,
-                }
-            }
-            if valid {
-                agent.skills = skills;
-            } else {
-                warnings.push(format!(
-                    "warning: 代理檔 {} 的 skills 欄位型別無效，已忽略（元素須為字串）",
-                    path.display()
-                ));
-            }
-        } else {
-            warnings.push(format!(
-                "warning: 代理檔 {} 的 skills 欄位型別無效，已忽略",
-                path.display()
-            ));
-        }
-    }
-    // omitClaudeMd：布林；true → Instructions::None，false → Instructions::All。
-    if let Some(v) = front.get("omitClaudeMd") {
-        match v.as_bool() {
-            Some(true) => agent.instructions = Instructions::None,
-            Some(false) => agent.instructions = Instructions::All,
-            None => warnings.push(format!(
-                "warning: 代理檔 {} 的 omitClaudeMd 欄位型別無效，已忽略（須為布林）",
-                path.display()
-            )),
-        }
-    }
-    // initialPrompt：字串；非字串則警告，不設定。
-    if let Some(v) = front.get("initialPrompt") {
-        match v.as_str() {
-            Some(s) => agent.initial_prompt = Some(s.to_string()),
-            None => warnings.push(format!(
-                "warning: 代理檔 {} 的 initialPrompt 欄位型別無效，已忽略（須為字串）",
-                path.display()
-            )),
-        }
-    }
+    startup_fields(path, &front, &mut agent, &mut warnings);
     Outcome::Agent { agent, warnings }
+}
+
+/// `skills`、`omitClaudeMd`、`initialPrompt`（FR-332-15～17）。型別錯誤時只忽略該欄並警告；空值視為沒有設定。
+fn startup_fields(path: &Path, front: &Map<String, Value>, agent: &mut AgentType, warnings: &mut Vec<String>) {
+    let mut invalid = |key: &str, expected: &str| {
+        warnings.push(clean(&format!("warning: 代理檔 {} 的 {key} 無效，已忽略（須為{expected}）", path.display())));
+    };
+    let field = |key: &str| front.get(key).filter(|v| !v.is_null());
+    if let Some(value) = field("skills") {
+        // 有任何一個元素不是字串時，整欄無效。
+        match serde_json::from_value(names_value(value)) {
+            Ok(names) => agent.skills = names,
+            Err(_) => invalid("skills", "逗號分隔的字串或字串清單"),
+        }
+    }
+    match field("omitClaudeMd") {
+        Some(Value::Bool(true)) => agent.instructions = Instructions::ManagedOnly,
+        None | Some(Value::Bool(false)) => {}
+        Some(_) => invalid("omitClaudeMd", " true 或 false"),
+    }
+    match field("initialPrompt") {
+        Some(Value::String(text)) => agent.initial_prompt = Some(text.clone()).filter(|t| !t.trim().is_empty()),
+        None => {}
+        Some(_) => invalid("initialPrompt", "字串"),
+    }
 }
 
 /// `permissionMode` 的值；沒有設定或為 `bypassPermissions`（一律忽略）時為 `None`，無效時回傳原值。

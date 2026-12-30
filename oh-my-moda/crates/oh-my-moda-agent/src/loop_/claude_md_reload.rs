@@ -11,8 +11,7 @@ impl AgenticLoop {
     /// 重新讀取指示檔並重組系統提示。沒有分段來源（例如直接以字串建立的迴圈）時不做任何事。
     pub(crate) fn reload_claude_md(&mut self) {
         let Some(source) = &self.system_prompt_source else { return };
-        let scope = source.claude_md.scope();
-        load_into(&source.claude_md, scope, source.bare, &self.settings);
+        load_into(&source.claude_md, source.bare, &self.settings);
         let claude_md_block = read_claude_md(&source.claude_md);
         let claude_md_text = claude_md_block.as_deref();
         self.system_prompt = source.parts.render(claude_md_text);

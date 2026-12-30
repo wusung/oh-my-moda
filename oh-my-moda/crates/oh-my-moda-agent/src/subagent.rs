@@ -15,7 +15,7 @@ pub mod definitions;
 pub mod files;
 pub(crate) mod agent_mode;
 pub mod session_agent;
-pub(crate) mod startup;
+pub mod startup;
 pub(crate) mod tool_filter;
 pub use builtin::{builtin_agent_types, DEFAULT_SUBAGENT_TYPE};
 
@@ -78,7 +78,7 @@ pub struct AgentType {
     #[serde(skip)]
     pub skills: Vec<String>,
     /// 子代理載入哪些指示檔（REQ-332 FR-332-16）。
-    /// `#[serde(skip)]`：`--agents` JSON 不收此欄；managed 目錄的代理設 `omitClaudeMd: true` → `None`。
+    /// `#[serde(skip)]`：`--agents` JSON 不收此欄；`omitClaudeMd: true` → `ManagedOnly`，managed 目錄的代理 → `None`。
     #[serde(skip)]
     pub instructions: Instructions,
     /// 內建代理標記（不參與反序列化）。內建代理作為主會話時只限制工具，
