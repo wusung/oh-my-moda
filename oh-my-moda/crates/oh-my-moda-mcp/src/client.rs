@@ -15,6 +15,8 @@ use std::time::Duration;
 pub const PROTOCOL_VERSION: &str = "2025-06-18";
 /// `clientInfo.name` sent in `initialize`.
 pub const CLIENT_NAME: &str = "ommd";
+/// MCP 事件擴充的能力識別碼（io.modelcontextprotocol/events）。
+pub const EVENTS_EXTENSION: &str = "io.modelcontextprotocol/events";
 
 /// A connected (handshaken) MCP server.
 pub struct McpClient {
@@ -159,6 +161,14 @@ impl McpClient {
             return false;
         }
         self.initialize_result["capabilities"]["resources"]["subscribe"].as_bool() == Some(true)
+    }
+
+    /// Whether the server offers MCP events: a modern (2026-07-28) connection
+    /// whose `capabilities.extensions["io.modelcontextprotocol/events"]` is an
+    /// object (an empty object also counts). Old connections never offer events.
+    pub fn offers_events(&self) -> bool {
+        self.conn.is_modern()
+            && self.initialize_result["capabilities"]["extensions"][EVENTS_EXTENSION].is_object()
     }
 
     /// Close the server's stdin, wait the grace period, kill it if still
