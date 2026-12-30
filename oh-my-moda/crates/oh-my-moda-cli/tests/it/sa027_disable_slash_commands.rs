@@ -96,7 +96,9 @@ fn print_reports_built_in_commands_as_unavailable() {
         print(&sb, port, &["-p", prompt, FLAG]);
         assert!(!local.exists(), "{prompt}");
         let out = print(&sb, port, &["-p", prompt]);
-        assert!(!String::from_utf8_lossy(&out.stdout).contains("isn't available"), "{prompt}");
+        // SA-318：這兩個指令在 `-p` 一律不能使用，與旗標無關。
+        let always = ["/permissions", "/usage-credits"].contains(&name);
+        assert_eq!(String::from_utf8_lossy(&out.stdout).contains("isn't available"), always, "{prompt}");
         assert_eq!(local.exists(), name == "/output-style", "{prompt}");
     }
 }
