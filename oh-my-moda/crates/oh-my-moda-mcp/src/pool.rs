@@ -72,7 +72,7 @@ impl McpClientPool {
                 if let Some(client) = slot.lock().await.as_ref() {
                     client.shutdown().await;
                 }
-            }))
+            }));
         }
         for task in tasks {
             let _ = task.await;
