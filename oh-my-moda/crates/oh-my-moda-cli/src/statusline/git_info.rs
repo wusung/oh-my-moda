@@ -6,13 +6,13 @@
 //! 整次查詢逾時 2 秒，逾時終止 git 整個行程群組並省略欄位；沒有值的欄位一律省略
 //! （裁決 7）。背景執行緒的啟動與 JSON 欄位組裝在另一個 commit 完成（裁決 2、6）。
 
-use std::path::Path;
+use std::path::{Component, Path};
 use std::process::Stdio;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use oh_my_moda_agent::repo_git;
 use super::exec::{kill_group, spawn_reader};
+use oh_my_moda_agent::repo_git;
 
 /// 整次 git 查詢的上限；逾時終止 git 行程，呼叫端省略欄位。
 pub const GIT_TIMEOUT: Duration = Duration::from_secs(2);
@@ -35,7 +35,7 @@ pub fn git_worktree_name(dir: &Path, deadline: Instant) -> Option<String> {
     if Instant::now() >= deadline {
         return None;
     }
-    // 一次查出 git-dir 與 common-dir，輸出兩行，各自已無換行（--path-format=absolute）。
+    // 一次查出 git-dir 與 common-dir，輸出兩行，逐行取出（名稱不含換行）。
     let output = run_git(
         dir,
         &["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"],
@@ -51,12 +51,10 @@ pub fn git_worktree_name(dir: &Path, deadline: Instant) -> Option<String> {
 /// 才回傳 `<名稱>`；主工作樹、非 git 目錄、submodule 皆回 `None`。
 pub(super) fn linked_name(git_dir: &Path, common_dir: &Path) -> Option<String> {
     let relative = git_dir.strip_prefix(common_dir).ok()?;
-    let mut segments = relative.components();
-    match (segments.next(), segments.next(), segments.next()) {
-        (Some(std::path::Component::Normal(dir)), Some(std::path::Component::Normal(name)), None)
-            if dir == "worktrees" && !name.as_os_str().is_empty() =>
-        {
-            Some(name.as_os_str().to_string_lossy().into_owned())
+    let mut parts = relative.components();
+    match (parts.next(), parts.next(), parts.next()) {
+        (Some(Component::Normal(dir)), Some(Component::Normal(name)), None) if dir == "worktrees" => {
+            Some(name.to_string_lossy().into_owned())
         }
         _ => None,
     }
@@ -88,7 +86,6 @@ fn run_git(dir: &Path, args: &[&str], deadline: Instant) -> Option<String> {
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
-                let _ = child.wait();
                 if !status.success() {
                     return None;
                 }
@@ -160,8 +157,7 @@ fn parse_scheme_url(rest: &str) -> Option<RepoInfo> {
     }
     // authority 取最後一個 '@' 之後（去掉 userinfo），再解析 host。
     let hostpart = authority.rsplit_once('@').map_or(authority, |(_, after)| after);
-    let host = host_of(hostpart);
-    from_parts(host, path)
+    from_parts(host_of(hostpart)?, path)
 }
 
 /// 解析 scp-like 語法 `git@host:path`。
@@ -186,21 +182,18 @@ fn parse_scp_like(url: &str) -> Option<RepoInfo> {
     from_parts(host, path)
 }
 
-/// 從 `authority`（`host:port` 或 `[::1]:port`）取出 host。
-/// 帶方括號的 IPv6 保留方括號；沒有 `]` 時整個省略。
+/// 從 `host:port` 或 `[::1]:port` 取出 host，不含連接埠。
+/// IPv6 保留方括號；沒有 `]` 時省略。
 fn host_of(authority: &str) -> Option<&str> {
-    let rest = authority.strip_prefix('[')?;
-    let host = rest.split(']').next()?;
-    if host.is_empty() {
-        return None;
+    if authority.starts_with('[') {
+        return authority.find(']').map(|end| &authority[..=end]);
     }
-    Some(host)
+    authority.split(':').next()
 }
 
 /// 由 `host` 與路徑片段組成 `RepoInfo`；路徑需至少 `owner/name` 兩段，
 /// `name` 只去掉一次結尾的 `.git`。
-fn from_parts(host: Option<&str>, path: &str) -> Option<RepoInfo> {
-    let host = host?;
+fn from_parts(host: &str, path: &str) -> Option<RepoInfo> {
     if host.is_empty() {
         return None;
     }
