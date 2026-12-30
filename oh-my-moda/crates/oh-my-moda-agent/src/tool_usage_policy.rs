@@ -47,7 +47,7 @@ pub fn main_session_notes(auto_compact: bool) -> String {
 pub(crate) fn sections(is_subagent: bool) -> String {
     let mut text = tool_usage_policy();
     if !is_subagent {
-        text.push_str("\n\n");
+        text.push('\n');
         text.push_str(&main_session_notes(crate::loop_::enabled()));
     }
     text

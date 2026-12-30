@@ -148,7 +148,7 @@ G1='Commit or push only when the user asks. If you are on the default branch, cr
 G2='Before you stage or commit, run `git status`, `git diff HEAD`, and `git log --oneline -5`'
 G3='Do not run `git push --force` or `git push -f` on your own'
 G4='Before `git push`, check the target branch and whether the remote has new commits'
-G5='When suggesting to create a PR, explain the specific technical reason for the change'
+G5='In a PR, explain the technical reason for the change.'
 has() { tr -s ' \n' ' ' <<<"$1" | grep -qF -- "$2"; }
 
 # run_p <tag> <提示>：-p 一輪（stub 回純文字 SA253-<tag>-DONE），回 RC、OUT

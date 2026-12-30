@@ -89,3 +89,14 @@ fn core_system_prompt_no_todo_auto_suggestion_point() {
     assert!(!prompt.contains("proactively suggest marking"));
     assert!(!prompt.contains("(REQ-241)"));
 }
+
+#[test]
+fn every_title_is_on_its_own_line() {
+    let prompt = core_system_prompt();
+    for title in ["Tone", "Length and format", "Proactivity", "Working on a task"] {
+        assert!(
+            prompt.contains(&format!("\n{title}\n- ")),
+            "標題 {title} 應獨佔一行，後面接一個 -\n: {prompt}"
+        );
+    }
+}

@@ -79,8 +79,9 @@ fn sections_subagent_is_just_policy() {
 fn sections_main_session_includes_conversation() {
     let sections = sections(false);
     assert!(
-        sections.contains("Conversation:\n- Text you write outside tool calls is shown to the user and rendered as Markdown.")
+        sections.contains("\n\nConversation:\n- Text you write outside tool calls is shown to the user and rendered as Markdown.")
     );
+    assert!(!sections.contains("\n\n\n"), "不應出現兩個連續空行：{sections}");
 }
 
 #[test]
