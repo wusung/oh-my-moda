@@ -163,6 +163,13 @@ fn decide_from_versions(supported: Vec<String>) -> Decision {
     Decision::Incompatible(supported)
 }
 
+/// 沒有共同版本的錯誤；stdio 與 HTTP 共用。
+pub(crate) fn incompatible(server: &str, versions: &[String]) -> anyhow::Error {
+    anyhow::anyhow!(
+        "MCP server '{server}' does not support any protocol version ommd supports (ommd: {SUPPORTED_VERSIONS:?}, server: {versions:?})"
+    )
+}
+
 /// 從 JSON-RPC 結果或 `data` 欄位解析版本清單。
 /// `DiscoverResult` 用 `supportedVersions`；`-32022` 錯誤用 `data.supported`。
 fn parse_supported(value: &Value) -> Vec<String> {
@@ -229,12 +236,7 @@ pub async fn detect_stdio(
             let reply = probe.unwrap();
             return Ok(adopt_modern(conn, reply, &key, &EraTable::instance()).await);
         }
-        Decision::Incompatible(versions) => bail!(
-            "MCP server '{}' does not support any protocol version ommd supports (ommd: {:?}, server: {:?})",
-            name,
-            SUPPORTED_VERSIONS,
-            versions
-        ),
+        Decision::Incompatible(versions) => return Err(incompatible(name, &versions)),
         Decision::Legacy => {}
     }
 

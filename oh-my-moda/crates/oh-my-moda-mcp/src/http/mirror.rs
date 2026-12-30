@@ -1,10 +1,24 @@
-//! 標頭值編碼（Mcp-Method / Mcp-Name / Mcp-Param-*，D-333 commit 1）。
+//! 新版請求把本文的部分內容重複寫在標頭（D-333；規格 `basic/transports/streamable-http`）。
 //!
-//! 規格 `basic_transports_streamable-http.md`「Encoding examples」：
+//! 值的編碼照「Encoding examples」：
 //! 只含 0x20～0x7E 與 tab、前後沒有空白、也不是 `=?base64?…?=` 形式時照原文；
 //! 否則 `=?base64?<UTF-8 標準 base64>?=`。
 
 use reqwest::header::HeaderValue;
+use serde_json::Value;
+
+/// `Mcp-Method`，以及有對應欄位時的 `Mcp-Name`。
+pub(super) fn standard(body: &Value) -> Vec<(&'static str, HeaderValue)> {
+    let Some(method) = body["method"].as_str() else { return Vec::new() };
+    let name = match method {
+        "tools/call" | "prompts/get" => body["params"]["name"].as_str(),
+        "resources/read" => body["params"]["uri"].as_str(),
+        _ => None,
+    };
+    let mut headers = vec![("Mcp-Method", encode(method))];
+    headers.extend(name.map(|name| ("Mcp-Name", encode(name))));
+    headers
+}
 
 /// 編碼標頭值。符合原文條件時照原文，否則 base64 包裝。
 pub(super) fn encode(value: &str) -> HeaderValue {
