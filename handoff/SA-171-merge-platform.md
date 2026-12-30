@@ -31,3 +31,5 @@ SA-171：`-p` 的 JSON 輸出列出被拒絕的工具呼叫（REQ-171）。
 `docs/usage.md` 已更新。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1048 1b434768916518d762568b26c1e03941ff771254（pr_merge.py）

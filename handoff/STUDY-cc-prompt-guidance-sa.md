@@ -55,11 +55,11 @@
 
 ### 本單狀態
 
-`673b6ed2f` 及 `ad2667af1`、`a010449b4` 已由 lead 審查：**不通過**（2026-12-30），改為分批重做。第 1 批（Bash、Read、Edit、Write）已依「lead 審查：ad2667af1、a010449b4 不通過，改為分批重做」節重寫，來源 A 為我 session 內各工具定義的 `description()` 與 `input_schema` 各參數說明原句，不引用官方網頁。第 1 批共 33 列（Bash 11、Read 10、Edit 8、Write 4），全部引用原句並判「已有」。第 2、3 批尚未做，swe 仍不開工，等待 lead 對第 1 批審查。
+`673b6ed2f` 及 `ad2667af1`、`a010449b4` 已由 lead 審查：**不通過**（2026-12-30），改為分批重做。第 1 批（Bash、Read、Edit、Write）現已依 `lead 審查：df501acb3 第 1 批不通過，來源拿錯` 節的 21 行表重寫，來源 A 為 sa session 內實際收到的 Claude Code 工具定義（`description` 與參數說明），不在 repo 檔案中，不引用官方網頁。每列關鍵字從 Claude Code 工具定義原樣複製；找不到者註明「sa session 未見，lead session 有」並保留列。第 1 批共 21 列（Bash 10、Read 5、Edit 4、Write 2），判定不全相同：採用 16、已有 2（T-edit-03、T-edit-04）、不適用 2（T-read-04、T-bash-10）、另案 1（T-write-02）。第 2、3 批尚未做，swe 仍不開工，等待 lead 對第 1 批審查。
 
-**Received：** `git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h` → `df501acb3`（2026-12-30；第 1 批 commit）。
+**Received：** `git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h` → `2b6e8b414`（2026-12-30；第 1 批原 commit）。
 
-**Done：** 第 1 批第 2 部分（Bash/Read/Edit/Write，33 列）已重寫並 commit `df501acb3`；各列 6 欄皆有內容，檔案:行號以 `rg` 抽查過（read.rs:25-54，write.rs:24-45，edit.rs:24-45，bash/about.rs:7-43，bash.rs:242-249）。REQ-237、REQ-241 先不再修改，三批都通過後才一次修訂。
+**Done：** 第 1 批第 2 部分（Bash/Read/Edit/Write，21 列）已依 lead 21 行表重寫並 commit（見下方新 hash）；各列 6 欄皆有內容，檔案:行號以 `rg` 抽查過（read.rs:24-30,44,49,54,71-73；write.rs:23-25,48-64；edit.rs:24,45；bash/about.rs:7,28,39；bash.rs:242-243,249-250；read_fence.rs:18-20）。關鍵字皆來自 sa session 內 Claude Code 工具定義，找不到者註明「sa session 未見，lead session 有」。REQ-237、REQ-241 先不再修改，三批都通過後才一次修訂。
 
 ### lead 審查：`673b6ed2f` 不通過，請修正（2026-12-30）
 
