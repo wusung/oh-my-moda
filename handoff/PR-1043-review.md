@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1043-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** af409e9f5b3e91e8c5559b120cdbec1c125a9b01
+**Review：** PASS
+
+D-330 PR #1043 實作「自訂供應商接上 Chat Completions 用戶端」，涵蓋 REQ-323 第 1a 批與部分 1b 批：供應商路由（route/model_for/switch）、自訂供應商 ChatCompletions 用戶端（custom.rs）、停用供應商回錯（unsupported.rs）、金鑰順序 apiKey→憑證庫→env（key.rs）、子程序與 HTTP hook 不外洩供應商 env（FR-323-18）、禁止的 env 變數名（parse.rs）、專案層不能換供應商（repo_model.rs、session_agent.rs、child_model.rs、generate.rs）、`/model` 不跨供應商（interactive.rs）、無效 JSON 參數不執行工具與 hook（pre_tool_hook.rs、invalid_args.rs）、goal 評估與分類器走同一供應商（goal/evaluator.rs、classifier.rs）、agent-prompt 與 remote_control 對自訂供應商送請求（setup.rs、agent_prompt.rs、remote_control/session.rs）。全部 76 個檔案的變更皆與 D-330 任務相關，無 crates/ 外的 .rs、無備份暫存檔、無衝突標記、無 scripts/hooks/.claude/.github/AGENTS.md 變更、無憑證。CI 在 head `33416f53c` 已顯示全部測試 0 失敗（後續 commit 只改 docs/notes/swe/D-330.md）。驗收條件 AC-01/02/06/07/08/09/12/18/29/30/41 皆有對應測試覆蓋；留給 SA-365 段三的項目（/model 換供應商、模型清單查詢、effort、計價、availableModels、恢復會話）已在 PR 說明與 docs/notes/swe/D-330.md 註明，不列為 FAIL。
+
+**備註：**
+- FR-323-10（查詢 {baseURL}/models 驗證模型是否存在）與 FR-323-11（模型清單顯示）未在此 PR 實作，PR 說明已註明留給 SA-365 段三，不列為 FAIL。
+- `docs/usage.md` 中三個供應商範例標註「未實測」，僅以本地假伺服器驗證，符合 FR-323-31。
+- `session_agent.rs` 的 `exit_if_unavailable` 對使用者層代理檔的自訂供應商不查 moda 清單，僅檢查 model_reject_message，行為符合 FR-323-10。
+- part-01 與 part-02 diff 有重疊區段（ultrareview.rs 以降），僅為分割工具產生的重疊，實際變更無重複。

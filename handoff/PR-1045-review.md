@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1045-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 1664a5c7786ef987d54874c9c46c5fbf0bc12a5e
+**Review：** PASS
+
+審查摘要：D-333（PR #1045）實作 HTTP MCP 伺服器的 MCP 2026-07-28 支援，對應 REQ-261 FR-261-09 Batch 2。全部 31 個檔、1771 個新增／90 個刪除行的 diff 已逐一讀完；改動限於 `crates/oh-my-moda-mcp`（HTTP transport、era、param_headers、mirror、push/listen 及其測試）與 `crates/oh-my-moda-cli` 的 MCP 測試，文件為 `docs/usage.md` 與新增 `docs/notes/swe/D-333.md`。與驗收條件相符：連線先送 `server/discover`，非新版伺服器退回 `initialize`；新版請求帶 `_meta` 與 `MCP-Protocol-Version: 2026-07-28`、`Mcp-Method`/`Mcp-Name`、不使用 session 與 GET、回應中斷不接續；`x-mcp-header` 參數轉 `Mcp-Param-*` 標頭，不合規格的工具移除並寫 debug log；伺服器回 `-32020` 時重新列出工具後重試一次；`tools.listChanged` 以 `subscriptions/listen` 訂閱；設定的 `headers` 不得覆寫 `Mcp-Method`/`Mcp-Name`/`Mcp-Param-*`。stdio 與既有舊版伺服器行為不變（Batch 1 stdio 由 D-307 完成，本單不碰 HTTP 外的行為）。另一併修正 `ommd respawn` 在伺服器先於 ommd 結束時重複啟動的問題（`era.rs` 結束訊號前等 300 ms）。
+
+未現可重現缺陷、未刪除既有行為、無與任務無關改動、無 scripts／hooks／.claude／AGENTS.md 變更、無備份暫存檔、無巢狀重複目錄、無 crates/ 外的 .rs、無憑證、無合併衝突標記。CI：PR 說明列出的 mcp lib、mcp 整合測試與 CLI d114_/d307_/d145_/mcp/d333_ 各組皆 PASS（2d391431e 與 2c89a7ec9，head 的前序提交），不以「測試會失敗」作為 FAIL 理由。
+
+備註：
+- PR 說明與 docs/notes/swe/D-333.md 已說明未做項目：`events/*` 與 `notifications/events/*` 屬 D-098，本單不做；CLI `-p` 端到端僅驗證工具呼叫（`subscriptions/listen` 由 crate 級 `d333_subscriptions` 涵蓋）。非本 PR 缺陷，列為審查備註。
+- `client.rs` `is_header_mismatch` 同時比對 `RpcError` 與 `HttpStatus` 的 `code == -32020`：`HttpStatus` 欄位為 `status` 與 `code`，兩種伺服器回應形式皆可觸發 `-32020` 重試，屬防禦性寫法，未影響判定。
+- `era.rs` 擷取出的 `incompatible()` 與 `probe_timeout()` 由 stdio 與 HTTP 共用，與既有 `detect_stdio` 行為一致。
