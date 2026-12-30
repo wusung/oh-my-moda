@@ -4,10 +4,12 @@
 //! 直接在原始 JSON 上只動那一條；其他條目（含 ommd 不認得的欄位）與檔內其他鍵原樣保留。
 //! 設定檔與 Claude Code 共用，不得提供「以整個 map 覆寫 `mcpServers`」的函式。
 //! 檔案不是合法 JSON、或路徑上任一層不是物件時回錯誤，檔案不變。
+//! 從讀取到寫回都持有 `file_update::lock`，同時執行的 ommd（含 `ommd purge`）不會蓋掉彼此的更新（SA-344）。
 
 use super::entry_format::StoredEntry;
 use super::{config_path_for_scope, local_store, old_user_config_path, McpServerConfig, Scope};
 use anyhow::{bail, Context, Result};
+use oh_my_moda_config::file_update;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 use std::fs;
@@ -61,6 +63,7 @@ pub(crate) fn add_entries(
         return Ok(());
     }
     let target = Target::for_scope(scope, cwd);
+    let _lock = file_update::lock(&target.path)?;
     let mut root = read_root(&target.path)?.unwrap_or_default();
     let servers = object_at(&mut root, &target.keys, &target.path)?;
     for (name, cfg) in new {
@@ -84,6 +87,7 @@ pub(in crate::commands::mcp) fn edit_state_project(
         forced_mode: Some(PRIVATE),
         new_mode: None,
     };
+    let _lock = file_update::lock(&target.path)?;
     let mut root = read_root(&target.path)?.unwrap_or_default();
     edit(object_at(&mut root, &target.keys, &target.path)?);
     write_root(&target, root)
@@ -100,6 +104,7 @@ pub(crate) fn remove_old_user_entry(name: &str) -> Result<bool> {
 }
 
 fn remove_from(target: &Target, name: &str) -> Result<bool> {
+    let _lock = file_update::lock(&target.path)?;
     let Some(mut root) = read_root(&target.path)? else {
         return Ok(false);
     };

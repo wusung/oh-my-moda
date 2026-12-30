@@ -11,6 +11,7 @@ pub mod credentials;
 pub mod debug;
 pub mod denied_mcp;
 pub mod env;
+pub mod file_update;
 pub mod idp;
 pub mod inline_settings;
 pub mod link_registry;

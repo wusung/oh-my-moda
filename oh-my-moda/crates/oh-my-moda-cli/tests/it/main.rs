@@ -360,6 +360,10 @@ mod sa340_credentials;
 mod sa341_hook_type_warnings;
 mod sa341_http_hook;
 mod sa344_purge_background;
+mod sa344_purge_entries;
+mod sa344_purge_tool_results;
+#[cfg(unix)]
+mod sa344_support;
 mod sa346_matcher;
 mod sa346_post_tool;
 mod sa347_autocompact;

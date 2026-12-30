@@ -11,7 +11,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
-const DIR_NAME: &str = "tool-results";
+pub mod purge;
+
+pub const DIR_NAME: &str = "tool-results";
 
 /// 一份存檔。
 #[derive(Debug)]
@@ -124,10 +126,20 @@ pub fn has_results(session_dir: &Path) -> bool {
     is_own_dir(session_dir) && is_own_dir(&session_dir.join(DIR_NAME))
 }
 
-/// 刪除 `sessions_dir` 中一個 session 的存檔（保留期清理與 `ommd purge` 共用），回傳是否刪除了任何檔案或目錄。
+/// 保留期清理：刪除 `sessions_dir` 中一個 session 的存檔，回傳是否刪除了任何檔案或目錄。`ommd purge` 用 [`purge::remove`]。
 ///
 /// 只刪 ommd 建立的檔案，之後移除已空的 `tool-results` 與 `<id>`；不跟隨符號連結，不認得的內容保留。
 pub fn remove_session_results(sessions_dir: &Path, id: &str) -> io::Result<bool> {
+    remove_matching(sessions_dir, id, is_own_file)
+}
+
+/// [`ToolResults::save`] 建立的一般檔案。
+fn is_own_file(entry: &fs::DirEntry) -> io::Result<bool> {
+    Ok(entry.file_type()?.is_file() && entry.file_name().to_str().is_some_and(is_result_name))
+}
+
+/// 移除 `tool-results` 中符合 `matches` 的檔案或連結（不含目錄），之後移除已空的目錄。
+fn remove_matching(sessions_dir: &Path, id: &str, matches: impl Fn(&fs::DirEntry) -> io::Result<bool>) -> io::Result<bool> {
     let session_dir = sessions_dir.join(id);
     // `id` 必須是單一目錄名稱，不能指向 sessions 目錄本身或外部。
     if Path::new(id).file_name() != Some(id.as_ref()) || !has_results(&session_dir) {
@@ -137,7 +149,7 @@ pub fn remove_session_results(sessions_dir: &Path, id: &str) -> io::Result<bool>
     let mut removed = false;
     for entry in fs::read_dir(&dir)? {
         let entry = entry?;
-        if entry.file_type()?.is_file() && entry.file_name().to_str().is_some_and(is_result_name) {
+        if matches(&entry)? {
             removed |= ignore_missing(fs::remove_file(entry.path()))?;
         }
     }

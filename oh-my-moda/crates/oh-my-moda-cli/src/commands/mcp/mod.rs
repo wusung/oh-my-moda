@@ -24,6 +24,8 @@ mod server_message;
 mod serve;
 pub(crate) mod session_load;
 
+pub(crate) use config::local_store::state_path as ommd_state_path;
+
 #[cfg(test)]
 mod tests;
 
