@@ -9,7 +9,7 @@ use std::path::Path;
 use serde_json::{Map, Value};
 
 use super::definition::{ProviderSettings, ProvidersSettings};
-use crate::settings::{Settings, layer_merge::FileLayer};
+use crate::settings::Settings;
 
 /// 移除 project/local 層非 `moda` 的供應商定義（FR-323-03）。
 /// 每個被移除的 id 回傳一則含檔案路徑與 id（不含值）的警告。
@@ -44,7 +44,10 @@ pub(crate) fn keep_default(obj: &mut Map<String, Value>) {
 
 /// 由低到高把各層的自訂供應商（與停用紀錄）依 id 整筆放入 `settings`；
 /// 不處理 `moda`。取代 `merge_providers_across_layers`。
-pub(crate) fn apply_custom(settings: &mut Settings, file_layers: &[FileLayer]) {
+pub(crate) fn apply_custom(
+    settings: &mut Settings,
+    file_layers: &[crate::settings::layer_merge::FileLayer],
+) {
     for (_, _, layer_settings, _) in file_layers {
         for (id, provider) in &layer_settings.providers {
             if id == "moda" {
@@ -62,4 +65,3 @@ pub(crate) fn apply_custom(settings: &mut Settings, file_layers: &[FileLayer]) {
         }
     }
 }
-

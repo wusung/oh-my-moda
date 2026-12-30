@@ -343,7 +343,7 @@ fn parse_models(
         let mut entry = definition::ProviderModel::default();
         for (k, v) in map {
             match k.as_str() {
-                "name" => entry.name = value_string(k, v)?,
+                "name" => entry.name = value_string(&format!("{key}.{model_key}.{k}"), v)?,
                 "limit" => entry.limit = Some(parse_limit(provider_id, model_key, v, notices)?),
                 "compatibility" => {
                     entry.compatibility = Some(parse_compatibility(provider_id, &format!("{key}.{model_key}.compatibility"), v, notices)?)

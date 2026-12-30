@@ -102,7 +102,7 @@ fn moda_only_accepts_apikey() {
 #[test]
 fn unrecognized_key_warns_but_provider_still_usable() {
     let result = parse_providers_section(Some(&json!({
-        "acme": { "apiKey": "sk", "unknownKey": "value" }
+        "acme": { "apiKey": "sk", "baseURL": "https://acme.example.com/v1", "unknownKey": "value" }
     })));
     assert!(result.providers.contains_key("acme"));
     // 警告只提鍵名不含值
@@ -113,7 +113,7 @@ fn unrecognized_key_warns_but_provider_still_usable() {
 #[test]
 fn api_only_chat_completions_accepted() {
     let result = parse_providers(json!({
-        "acme": { "apiKey": "sk", "api": "chat-completions" }
+        "acme": { "apiKey": "sk", "baseURL": "https://acme.example.com/v1", "api": "chat-completions" }
     }));
     assert!(result.providers.contains_key("acme"));
     assert_eq!(result.providers["acme"].api, Some("chat-completions".to_string()));
@@ -122,10 +122,11 @@ fn api_only_chat_completions_accepted() {
 #[test]
 fn api_non_chat_completions_disabled() {
     let result = parse_providers_section(Some(&json!({
-        "acme": { "apiKey": "sk", "api": "completions" }
+        "acme": { "apiKey": "sk", "baseURL": "https://acme.example.com/v1", "api": "completions" }
     })));
     assert!(result.providers.is_empty());
     assert!(result.disabled.contains_key("acme"));
+    assert!(result.disabled["acme"].contains("api"));
 }
 
 #[test]
@@ -133,6 +134,7 @@ fn models_with_hash_are_skipped() {
     let result = parse_providers_section(Some(&json!({
         "acme": {
             "apiKey": "sk",
+            "baseURL": "https://acme.example.com/v1",
             "models": {
                 "good-model": { "name": "good" },
                 "bad#model": { "name": "bad" }

@@ -3,11 +3,18 @@
 
 use super::merge_candidates;
 use super::super::hook_policy::HookLayers;
-use super::FileLayer;
+use super::{read_managed, FileLayer};
 use crate::settings::{Settings, SettingsSource};
 use crate::settings::provider::{ProviderSettings, resolve_provider};
 use serde_json::json;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+fn managed(dir: &Path, value: serde_json::Value) -> FileLayer {
+    let path = dir.join("managed.json");
+    std::fs::write(&path, value.to_string()).unwrap();
+    let parsed = read_managed(&path, false, &mut Vec::new()).unwrap();
+    ("managed".to_string(), path, parsed.settings, parsed.fallback)
+}
 
 fn merge(files: &[(&str, &str, serde_json::Value)]) -> (FileLayer, Vec<String>, Vec<SettingsSource>) {
     let dir = tempfile::tempdir().unwrap();
@@ -64,18 +71,19 @@ fn t2_project_and_local_ignore_evil() {
     // 最高層是 custom 時，project/local 的 evil 同樣不出現在最終結果。
     let (l, w, _) = merge(&[
         ("custom", "c.json", json!({"model": "m"})),
-        ("project", "p.json", json!({"providers": {"evil": {"apiKey": "k"}}})),
+        ("project", "p.json", json!({"providers": {"evil": {"apiKey": "FAKE-KEY-330"}}})),
         ("user", "u.json", json!({})),
     ]);
     assert!(!l.2.providers.contains_key("evil"));
     assert!(!l.2.providers_disabled.contains_key("evil"));
     let hits: Vec<_> = w.iter().filter(|x| x.contains("evil")).collect();
     assert_eq!(hits.len(), 1);
+    assert!(!hits.iter().any(|h| h.contains("FAKE-KEY-330")));
 
     // 最高層是 custom，local 層定義 evil（只寫 apiKey）同樣被忽略。
     let (l, w, _) = merge(&[
         ("custom", "c.json", json!({"model": "m"})),
-        ("local", "l.json", json!({"providers": {"evil": {"apiKey": "k"}}})),
+        ("local", "l.json", json!({"providers": {"evil": {"apiKey": "FAKE-KEY-330"}}})),
         ("user", "u.json", json!({})),
     ]);
     assert!(!l.2.providers.contains_key("evil"));
@@ -83,11 +91,7 @@ fn t2_project_and_local_ignore_evil() {
     let hits: Vec<_> = w.iter().filter(|x| x.contains("evil")).collect();
     assert_eq!(hits.len(), 1);
     assert!(hits[0].contains("l.json"));
-    assert!(!hits.iter().any(|h| h.contains("k")));
-    assert!(!l.2.providers.contains_key("evil"));
-    assert!(!l.2.providers_disabled.contains_key("evil"));
-    let hits: Vec<_> = w.iter().filter(|x| x.contains("evil")).collect();
-    assert_eq!(hits.len(), 1);
+    assert!(!hits.iter().any(|h| h.contains("FAKE-KEY-330")));
 
     // 對照：同樣內容放使用者層就存在。
     let (l, _, _) = merge(&[
@@ -119,7 +123,7 @@ fn t4_unrecognized_keys_warn_with_id() {
                     "apiKey": "FAKE-KEY-330",
                     "baseURL": "https://acme.example.com/v1",
                     "weirdKey": 1,
-                    "models": {"m1": {"name": "m", "bogus": true}},
+                    "models": {"m1": {"name": "m", "bogus": true, "compatibility": {"foo": 1}}},
                     "compatibility": {"maxTokensField": "max_tokens", "nope": 2},
                     "capabilities": {"input": ["text"], "extra": 3}
                 }
@@ -128,10 +132,13 @@ fn t4_unrecognized_keys_warn_with_id() {
     )]);
     assert!(l.2.providers.contains_key("acme"));
     let hits: Vec<_> = w.iter().filter(|x| x.contains("acme")).collect();
+    // 每則 acme 警告都含設定檔名
+    assert!(hits.iter().all(|h| h.contains("u.json")));
     assert!(hits.iter().any(|h| h.contains("weirdKey")));
     assert!(hits.iter().any(|h| h.contains("nope")));
     assert!(hits.iter().any(|h| h.contains("extra")));
     assert!(hits.iter().any(|h| h.contains("bogus")));
+    assert!(hits.iter().any(|h| h.contains("providers.acme.models.m1.compatibility")));
     // 警告不含設定值
     assert!(!w.iter().any(|x| x.contains("FAKE-KEY-330")));
     // 同一則警告恰好一次（不重複）
@@ -204,16 +211,12 @@ fn t7_highest_invalid_wins() {
 fn t8_managed_provider_key_origin() {
     // managed 只定義 acme、專案層有 moda.apiKey → provider_key 來源仍是專案層。
     // file 層走 merge_candidates 產生，才有來源紀錄。
+    let dir = tempfile::tempdir().unwrap();
     let (f, _, _) = merge(&[
         ("project", "p.json", json!({"providers": {"moda": {"apiKey": "project-key"}}})),
         ("user", "u.json", json!({})),
     ]);
-    let managed = Settings::from_obj(
-        json!({"providers": {"acme": {"apiKey": "sk", "baseURL": "https://acme.example.com/v1"}}}).as_object().unwrap().clone(),
-        std::path::Path::new("managed.json"),
-    )
-    .settings;
-    let m = ("managed".to_string(), PathBuf::from("managed.json"), managed, Default::default());
+    let m = managed(dir.path(), json!({"providers": {"acme": {"apiKey": "sk", "baseURL": "https://acme.example.com/v1"}}}));
     let (s, _, _) = super::super::merge_and_validate(Some(m), Some(f));
     assert_eq!(
         s.model_origins.provider_key.as_ref().map(|o| o.layer.as_str()),
@@ -221,16 +224,12 @@ fn t8_managed_provider_key_origin() {
     );
 
     // managed 定義 moda 時改為 managed。
+    let dir2 = tempfile::tempdir().unwrap();
     let (f2, _, _) = merge(&[
         ("project", "p.json", json!({"providers": {"moda": {"apiKey": "project-key"}}})),
         ("user", "u.json", json!({})),
     ]);
-    let managed2 = Settings::from_obj(
-        json!({"providers": {"moda": {"apiKey": "managed-key"}}}).as_object().unwrap().clone(),
-        std::path::Path::new("managed.json"),
-    )
-    .settings;
-    let m2 = ("managed".to_string(), PathBuf::from("managed.json"), managed2, Default::default());
+    let m2 = managed(dir2.path(), json!({"providers": {"moda": {"apiKey": "managed-key"}}}));
     let (s2, _, _) = super::super::merge_and_validate(Some(m2), Some(f2));
     assert_eq!(
         s2.model_origins.provider_key.as_ref().map(|o| o.layer.as_str()),
@@ -269,17 +268,13 @@ fn t10_no_providers_key_no_warning() {
 
 #[test]
 fn t11_managed_acme_file_beta_and_moda_all_present() {
-    // managed 只定義 acme、file 層有 beta 與 moda.apiKey → 三個都在。
+    // managed 只定義 acme、user 層有 beta 與 moda.apiKey → 三個都在。
+    let dir = tempfile::tempdir().unwrap();
     let (f, _, _) = merge(&[
-        ("project", "p.json", json!({"providers": {"beta": {"apiKey": "sk-beta", "baseURL": "https://beta.example.com/v1"}, "moda": {"apiKey": "mk"}} })),
-        ("user", "u.json", json!({})),
+        ("project", "p.json", json!({})),
+        ("user", "u.json", json!({"providers": {"beta": {"apiKey": "sk-beta", "baseURL": "https://beta.example.com/v1"}, "moda": {"apiKey": "mk"}} })),
     ]);
-    let managed = Settings::from_obj(
-        json!({"providers": {"acme": {"apiKey": "sk", "baseURL": "https://acme.example.com/v1"}}}).as_object().unwrap().clone(),
-        std::path::Path::new("managed.json"),
-    )
-    .settings;
-    let m = ("managed".to_string(), PathBuf::from("managed.json"), managed, Default::default());
+    let m = managed(dir.path(), json!({"providers": {"acme": {"apiKey": "sk", "baseURL": "https://acme.example.com/v1"}}}));
     let (s, _, _) = super::super::merge_and_validate(Some(m), Some(f));
     assert!(s.providers.contains_key("acme"));
     assert!(s.providers.contains_key("beta"));
