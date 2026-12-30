@@ -58,12 +58,8 @@ static RENAMED: Mutex<Option<(String, String)>> = Mutex::new(None);
 
 /// 取出與 `session_id` 相符的重新命名結果；代號不同則清掉並回 `None`。
 pub fn take_renamed(session_id: &str) -> Option<String> {
-    let mut renamed = RENAMED.lock().unwrap_or_else(|e| e.into_inner());
-    match renamed.take() {
-        Some((id, name)) if id == session_id => Some(name),
-        Some(_) => None,
-        None => None,
-    }
+    let renamed = RENAMED.lock().unwrap_or_else(|e| e.into_inner()).take();
+    renamed.filter(|(id, _)| id == session_id).map(|(_, name)| name)
 }
 
 /// 在進行中的回合內檢查一則訊息。中斷由該回合處理，這裡不可再登記一次。
@@ -74,17 +70,12 @@ pub async fn check_in_turn(hooks: &PromptHooks, prompt: &str, show: &(dyn Fn(Not
     for text in &outcome.system_messages {
         show(Notice::System(format!("UserPromptSubmit says: {}", strip_terminal_controls(text))));
     }
-    // 被擋下時不改名（outcome.title 已是 None）；只有放行且有 sessionTitle 時才改名。
-    if outcome.refusal.is_none() {
-        if let Some(title) = outcome.title {
-            let cleaned = strip_terminal_controls(&title.replace('\n', " "));
-            match hooks.rename_session(&cleaned) {
-                Ok(Some(name)) => {
-                    RENAMED.lock().unwrap_or_else(|e| e.into_inner()).replace((hooks.session_id().to_string(), name));
-                }
-                Ok(None) => {}
-                Err(reason) => show(Notice::Warning(format!("UserPromptSubmit hook sessionTitle ignored: {reason}"))),
-            }
+    // 被擋下時 `title` 已是 `None`。
+    if let Some(title) = outcome.title {
+        match hooks.rename_session(&strip_terminal_controls(&title.replace('\n', " "))) {
+            Ok(Some(name)) => *RENAMED.lock().unwrap_or_else(|e| e.into_inner()) = Some((hooks.session_id().to_string(), name)),
+            Ok(None) => {}
+            Err(reason) => show(Notice::Warning(format!("UserPromptSubmit hook sessionTitle ignored: {reason}"))),
         }
     }
     match outcome.refusal {

@@ -15,6 +15,9 @@ use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 use uuid::Uuid;
 
+/// hook 的 `sessionTitle` 最多幾個字元。
+const MAX_TITLE: usize = 300;
+
 /// 一則使用者訊息與它的 hook 內容。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct UserMessage {
@@ -79,20 +82,22 @@ impl PromptHooks {
         &self.session_id
     }
 
-    /// 將會話名稱寫入紀錄；沒有會話紀錄時回 `Ok(None)`；標題去掉前後空白後為空，
-    /// 或超過 300 個字元回 `Err(原因)`；否則 `set_name`，回 `Ok(Some(名稱))`。
+    /// 把會話命名為 `title`（去掉前後空白），回傳寫入的名稱；沒有存檔的會話不處理，回 `Ok(None)`。
     pub fn rename_session(&self, title: &str) -> Result<Option<String>, String> {
-        let Some(id) = Uuid::parse_str(&self.session_id).ok() else { return Ok(None); };
+        let Some(id) = Uuid::parse_str(&self.session_id).ok() else { return Ok(None) };
         let store = SessionStore::with_default_dir();
         if store.read_existing(&id).map_err(|e| e.to_string())?.is_none() {
             return Ok(None);
         }
-        let trimmed = title.trim();
-        if trimmed.is_empty() || trimmed.chars().count() > 300 {
-            return Err(format!("session title too long or empty: {title}"));
+        let name = title.trim();
+        if name.is_empty() {
+            return Err("it is empty".to_string());
         }
-        store.set_name(&id, trimmed).map_err(|e| e.to_string())?;
-        Ok(Some(trimmed.to_string()))
+        if name.chars().count() > MAX_TITLE {
+            return Err(format!("it is longer than {MAX_TITLE} characters"));
+        }
+        store.set_name(&id, name).map_err(|e| e.to_string())?;
+        Ok(Some(name.to_string()))
     }
 
     /// 對一則訊息執行全部 hook。從會話紀錄讀目前名稱放入 `session_title`。

@@ -3390,13 +3390,14 @@ ommd 只執行下列事件的 hook，名稱區分大小寫：
 | `PostToolUseFailure` | 工具執行失敗之後，可提供說明給模型（v0.12.0 起，尚未出版） |
 | `Stop` | 回合結束時，可要求模型繼續 |
 | `Interrupt` | 執行中的回合被中斷時 |
+| `UserPromptSubmit` | 使用者的訊息送給模型之前，可擋下或附加內容（v0.12.0 起，尚未出版） |
 
-**設在其他事件的 hook 不會執行，等於沒有檢查。** 例如用 `UserPromptSubmit` 過濾輸入，在 ommd 沒有作用。需要擋下工具時，請用 `PreToolUse`；`PostToolUse` 執行時工具已經完成，無法撤銷。
+**設在其他事件的 hook 不會執行，等於沒有檢查。** 例如在 `SessionEnd` 設定清理工作，在 ommd 沒有作用。需要擋下工具時，請用 `PreToolUse`；`PostToolUse` 執行時工具已經完成，無法撤銷。
 
 v0.11.0 起，啟動時會列出不會執行的事件。每個設定檔的每個事件印一次，並附 hook 數量：
 
 ```
-warning: /home/me/.claude/settings.json: hooks.UserPromptSubmit: ommd does not support this event; its hooks will not run (1 hook(s)).
+warning: /home/me/.claude/settings.json: hooks.SessionEnd: ommd does not support this event; its hooks will not run (1 hook(s)).
 warning: /work/.claude/settings.json: hooks.pretooluse: unknown hook event (possible typo); its hooks will not run (1 hook(s)). Did you mean "PreToolUse"?
 ```
 
@@ -3447,6 +3448,30 @@ Warning: plugin "my-plugin": ommd does not run plugin hooks; its hooks will not 
 > v0.10.0 以前（含）沒有這些警告，不支援的事件與外掛的 hook 會無聲略過。
 
 （對應 D-201）
+
+### 送出訊息前的檢查：`UserPromptSubmit`（v0.12.0 起，尚未出版）
+
+使用者的訊息送給模型之前執行，互動模式、`-p` 與遠端控制都適用。不支援 `matcher`。hook 從 stdin 收到 `prompt`，會話有名稱時另有 `session_title`。
+
+擋下訊息：
+
+```json
+{"decision": "block", "reason": "訊息含有客戶資料", "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "suppressOriginalPrompt": true}}
+```
+
+| 寫法 | 結果 |
+|---|---|
+| `"decision": "block"`，或 exit 2（理由取 stderr） | 不送給模型，畫面顯示理由與原文 |
+| `hookSpecificOutput.suppressOriginalPrompt: true` | 擋下時不顯示原文 |
+| `"continue": false` | 不送給模型，畫面顯示 `stopReason` |
+| `hookSpecificOutput.additionalContext`，或 stdout 印出純文字 | 附加在訊息之後，一起送給模型 |
+| `hookSpecificOutput.sessionTitle` | 把會話改成這個名稱，最多 300 個字元；訊息被擋下時不改名 |
+
+- **逾時或失敗預設會放行。** 用來把關的 hook 要設 `"onFailure": "block"`。預設逾時是 30 秒，可用 `timeout` 調整。
+- stdout 是語法錯誤的 JSON 時，會當成純文字附加給模型，不會擋下。請先以 `jq` 確認輸出。
+- `-p` 的訊息被擋下時，stdout 印出說明，結束碼 0，不送出請求。
+
+（對應 SA-346）
 
 ### PreToolUse hook 的決策（對應 D-196 / REQ-004 FR-004-07～10）
 

@@ -30,15 +30,22 @@ impl Current {
         Self { id, name, resumed_name }
     }
 
-    /// 上分隔線顯示的名稱（FR-207-15）。會被 hook 的 `sessionTitle` 重新命名時，以新名稱更新。
+    /// 上分隔線顯示的名稱（FR-207-15）。hook 以 `sessionTitle` 改過名稱時，先更新狀態列與終端標題。
     pub(crate) fn shown_name(&mut self) -> Option<&str> {
-        if let Some(id) = self.id {
-            if let Some(name) = oh_my_moda_cli::prompt_hook::take_renamed(&id.to_string()) {
-                oh_my_moda_cli::statusline::rename(&name);
-                self.name = Some(name);
-            }
+        if let Some(name) = self.id.and_then(|id| oh_my_moda_cli::prompt_hook::take_renamed(&id.to_string())) {
+            oh_my_moda_cli::statusline::rename(&name);
+            show_title(&name);
+            self.name = Some(name);
         }
         self.name.as_deref().or(self.resumed_name.as_deref())
+    }
+}
+
+/// 更新終端標題。
+fn show_title(name: &str) {
+    if oh_my_moda_cli::render::interactive() {
+        print!("\x1b]0;{name}\x1b\\");
+        let _ = std::io::stdout().flush();
     }
 }
 
@@ -98,9 +105,8 @@ impl Switch<'_> {
         goal_loop::forget_deferred();
         network_consent::forget_session(self.agent);
         oh_my_moda_cli::statusline::switch_session(id, name.clone());
-        if name != self.current.name && oh_my_moda_cli::render::interactive() {
-            print!("\x1b]0;{}\x1b\\", name.as_deref().unwrap_or("ommd"));
-            let _ = std::io::stdout().flush();
+        if name != self.current.name {
+            show_title(name.as_deref().unwrap_or("ommd"));
         }
         *self.current = Current { id, name, resumed_name: None };
         queued::install_checks(self.agent, id); // SA-346：之後排入的訊息用新會話的 hook 檢查
