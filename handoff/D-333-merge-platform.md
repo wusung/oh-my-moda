@@ -2,9 +2,9 @@
 **PR:** #1045 https://github.com/wusung/oh-my-moda/pull/1045
 **分支：** D-333-swe-20262701
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-333-swe-20262701
-**Head：** f228a1f233c359f6cabe231c9f05a2238aa584a7
+**Head：** 7fad8fa4b8680db4408a614c5d4e68cff5569fe0
 **標題：** HTTP MCP 伺服器支援 MCP 2026-07-28
-**開立：** task_pr.py 2026-12-30 20:01:34（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-30 20:16:49（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: D-333
