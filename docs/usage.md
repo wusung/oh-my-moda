@@ -5964,6 +5964,80 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 - `-p` 印出結果後：等待主對話啟動的背景任務結束或到期，再離開；等待中 Ctrl-C 立即停止全部。
 - ommd 結束（含 Ctrl-C、SIGTERM、SIGHUP）：兜底對各行程群組送 SIGTERM，最多等 2 秒，還在的送 SIGKILL。
 
+## 自訂模型供應商：`providers`（v0.12.0 起，尚未出版）
+
+除了 moda，也可以在設定檔定義其他相容 OpenAI Chat Completions 的供應商，以 `<供應商>/<模型>` 選用，例如 `--model openrouter/qwen/qwen3-coder`。
+
+**目前還不能送出請求。** 設定會讀取並檢查，但選用自訂供應商時會顯示 `provider 'openrouter' is not supported yet (model 'openrouter/qwen/qwen3-coder')`，以結束碼 1 結束，不會改送 moda。
+
+### 資料會送到哪裡
+
+- 對話內容、讀取的檔案、命令輸出、`CLAUDE.md` 等指示檔，都會送到所選的供應商，並適用該供應商的條款與資料保留政策。
+- 會話中以 `/model` 切換供應商後，先前的對話也會送到新的供應商。
+
+### 設定範例
+
+寫在 `~/.ommd/settings.json`。三個範例都**未實測**：格式已檢查，沒有連線到實際的服務。
+
+```json
+{
+  "providers": {
+    "openai": {
+      "baseURL": "https://api.openai.com/v1",
+      "env": ["OPENAI_API_KEY"]
+    },
+    "openrouter": {
+      "baseURL": "https://openrouter.ai/api/v1",
+      "env": ["OPENROUTER_API_KEY"],
+      "models": {
+        "qwen/qwen3-coder": { "limit": { "context": 262144, "output": 65536 } }
+      }
+    },
+    "ollama": { "baseURL": "http://127.0.0.1:11434/v1" }
+  }
+}
+```
+
+| 鍵 | 說明 |
+|---|---|
+| `baseURL` | 必填，要包含版本路徑，例如 `/v1` |
+| `env` | 存放金鑰的環境變數名稱，依序採用第一個有值的 |
+| `apiKey` | 直接寫金鑰。不支援 `${變數}`，要用環境變數時請寫 `env` |
+| `models` | 補充模型的資料，例如 context 長度。不是允許清單 |
+
+- 供應商的 id 只能使用小寫英文字母、數字、`-`、`_`、`.`，以英文字母或數字開頭。`moda` 是內建的供應商，在這裡只接受 `apiKey`；`chatgpt` 與 `github-copilot` 是保留名稱，不能使用。
+- 只有第一個 `/` 之前的文字與已定義的 id 完全相同時，才視為供應商；否則整個名稱都當作 moda 的模型。
+- 自訂供應商的模型名稱不能包含 `#`。
+- 某個供應商的設定有誤時，只停用該供應商，並在啟動時說明原因。
+
+### 可以寫在哪裡
+
+只接受使用者設定檔、`--settings` 與 managed 設定。同一個 id 出現在多處時，整筆採用優先順序最高的那一份，不會混合。
+
+專案內的設定檔（`ommd.json`、`.claude/settings.json`、`.claude/settings.local.json`）有以下限制，已信任的資料夾也一樣：
+
+- `providers` 中 `moda` 以外的項目會被忽略，並顯示警告。
+- `model`、`fallbackModel`，以及專案或外掛提供的子代理的 `model`，不能換到另一個供應商；會換供應商的值會被忽略，並顯示警告。
+
+### 金鑰
+
+金鑰依序取自該供應商的 `apiKey`、`ommd auth login --provider <id>` 儲存的憑證、`env` 列出的變數。moda 的金鑰與自訂供應商的金鑰不會互相使用。
+
+都沒有金鑰時：
+
+- 有寫 `env`：報錯並列出變數名稱，不送出請求。`baseURL` 是本機位址時例外，照常送出。
+- 沒有寫 `env`：照常送出，不帶 `Authorization` 標頭，適用不需要金鑰的本機服務。
+
+`env` 列出的變數不會交給 Bash、hooks、`statusLine`、stdio MCP 伺服器等子程序。因此把 `GITHUB_TOKEN` 這類共用的變數列入後，Bash 內的 `gh` 也讀不到它。MCP 伺服器確實需要時，請在該伺服器的 `env` 明確設定。
+
+### `http` 只能用於本機
+
+`baseURL` 必須是 `https`。`http` 只接受 `localhost`、`127.0.0.0/8` 與 `[::1]`，區域網路位址也不接受。服務在另一台主機而且只有 `http` 時，請用 SSH 通道轉到本機，再把 `baseURL` 設為 `http://127.0.0.1:11434/v1`：
+
+```bash
+ssh -N -L 11434:127.0.0.1:11434 user@server
+```
+
 ## 核准選單的「不再詢問」與切換模式（v0.12.0 起）
 
 核准選單的第 2 項依工具不同：
