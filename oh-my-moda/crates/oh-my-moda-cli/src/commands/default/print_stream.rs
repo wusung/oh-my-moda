@@ -4,8 +4,7 @@
 //! `total_cost_usd` 累計。stdin 結束後以最後一個回合的結果決定結束碼，與 Claude Code 相同。
 
 use super::structured_output::{run_turns, StructuredOutput};
-use super::{compaction_usage, print_code_review, print_compact, print_local, turn_report, PrintStats};
-use super::print_unavailable;
+use super::{compaction_usage, print_code_review, print_compact, print_local, print_unavailable, turn_report, PrintStats};
 use super::{make_print_result, setup_print_event_sink, stream_json_init};
 use crate::args::Args;
 use crate::commands::usage;
@@ -118,7 +117,7 @@ impl Stream<'_> {
         let (started, stats) = (std::time::Instant::now(), Arc::new(Mutex::new(PrintStats::default())));
         self.structured.reset();
         println!("{}", stream_json_init(self.session_id, self.model, agent));
-        let (structured, _, session_id) = (self.structured, self.model, self.session_id);
+        let (structured, model, session_id) = (self.structured, self.model, self.session_id);
         let make_result = |is_error: bool, subtype: &str, text: &str| -> Value {
             structured.decorate(make_print_result(started, &stats, session_id, is_error, subtype, text))
         };

@@ -43,8 +43,7 @@ fn fail(message: &str) -> ! {
 fn merge(positional: &str, piped: String) -> String {
     match (positional.is_empty(), piped.trim()) {
         (true, "") => String::new(),
-        // 斜線指令由 stdin 傳入時，檢查沒有去空白的 `piped`：前面有空白（如 "  /help\n"）
-        // 不當成指令，原文不變（FR-296-04）；內容用 trim_end() 去掉結尾換行。
+        // 斜線指令由 stdin 傳入時，結尾換行不是參數的一部分；斜線前有空白時是一般訊息，原文不變
         (true, _) if piped.starts_with('/') => piped.trim_end().to_string(),
         (true, _) => piped,
         (false, _) if piped.is_empty() => positional.to_string(),

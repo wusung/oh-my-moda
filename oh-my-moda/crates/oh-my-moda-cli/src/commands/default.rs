@@ -12,13 +12,13 @@ mod print_budget;
 mod print_code_review;
 mod print_compact;
 mod print_debug;
-mod print_unavailable;
 mod print_failure;
 mod print_local;
 mod print_output_style;
 mod print_permissions;
 mod print_prompts;
 mod print_stream;
+mod print_unavailable;
 mod structured_output;
 mod turn_report;
 mod unchecked_action;
@@ -168,8 +168,6 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
             .unwrap_or_else(|| Uuid::new_v4().to_string());
         let stats = std::sync::Arc::new(std::sync::Mutex::new(PrintStats::default()));
         let started = std::time::Instant::now();
-        // SA-318：`make_result` 供 `print_unavailable`、`print_code_review`、`print_compact` 與
-        // `turn_report` 共用；去掉 `_model_name`（花費由 run_budget 依請求模型計算）。
         let make_result = |is_error: bool, subtype: &str, result_text: &str| -> serde_json::Value {
             structured.decorate(make_print_result(started, &stats, &session_id_out, is_error, subtype, result_text))
         };
@@ -188,17 +186,9 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         // D-101：`-p`/`--print`（含 stream-json）亦載入 `--plugin-dir`/`--plugin-url`（CC parity）
         load_print_plugins(&mut print_agent, &args, &downloaded_plugin);
         crate::session_plugins::load_installed_plugins(&mut print_agent, args.safe_mode, args.bare); // D-092：已安裝並啟用的外掛
-        // SA-318：`-p` 下不可用的斜線指令。外掛技能已載入，尚未檢查模型、啟動 MCP，
-        // 所以沒有金鑰或模型設定也能完成（NFR-296-01）。
-        if !args.disable_slash_commands {
-            if let Some(text) = print_unavailable::answer(&prompt_text, false, args.safe_mode, &print_agent) {
-                match output_format {
-                    "json" | "stream-json" => println!("{}", make_result(false, "success", &text)),
-                    _ => println!("{text}"),
-                }
-                let _ = std::io::stdout().flush();
-                std::process::exit(0);
-            }
+        if output_format != "stream-json" {
+            // 外掛技能已載入，還沒有檢查模型或啟動 MCP：不需要金鑰與模型（NFR-296-01）。
+            print_unavailable::handle(&prompt_text, &args, &print_agent, &make_result);
         }
         // REQ-035：--agent / 設定 `agent` 套用到主會話（-p 與互動模式共用 session_agent）。
         let session_agent::ApplyResult { agent: sa, model_name, initial_prompt } =
@@ -247,7 +237,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
             println!("{}", init); oh_my_moda_agent::retry_event::enable(); // D-110
         }
         let review_output = print_code_review::Output { format: output_format, session_id: &session_id_out, make_result: &make_result };
-        print_disabled::handle(&prompt_text, args.disable_slash_commands, output_format, &make_result); // REQ-027
+        print_unavailable::handle(&prompt_text, &args, &print_agent, &make_result); // stream-json：在 `system/init` 之後
         print_code_review::handle(&prompt_text, args.disable_slash_commands, &print_agent, review_output).await; // D-138
         print_compact::handle(&prompt_text, args.disable_slash_commands, &print_agent, output_format, &session_id_out, &stats, &make_result).await; // REQ-310 FR-310-03
         let compaction_mark = compaction_usage::mark(&print_agent);
@@ -422,18 +412,13 @@ fn read_prompt(args: &Args) -> String {
 /// 本機處理的用量指令不讀 stdin：它略過了端點的信任檢查，不得變成送給模型的訊息。
 fn print_prompt_text(args: &Args, stdin_consumed: bool, stdin_input: &str) -> String {
     let joined = args.prompt.join(" ");
-    // 前面有空白的斜線文字（如 "  /help"）只去掉結尾空白，與 Claude Code 行為一致（FR-296-04）；
-    // 其餘文字照舊 trim()，不把前面有空白的斜線文字當成指令。
-    let positional = if joined.trim_start().starts_with('/') {
-        // 只去掉結尾空白，保留前面空白（如 "  /help" 不變），故不當成指令。
-        joined.trim_end().to_string()
-    } else {
-        joined.trim().to_string()
-    };
-    if !args.disable_slash_commands && endpoint_trust::is_local_print(&positional, &args.output_format) {
-        return positional;
+    let trimmed = joined.trim();
+    if !args.disable_slash_commands && endpoint_trust::is_local_print(trimmed, &args.output_format) {
+        return trimmed.to_string();
     }
-    oh_my_moda_cli::piped_prompt::resolve(&positional, stdin_consumed.then_some(stdin_input))
+    // 斜線前有空白時是一般訊息，不是指令，要保留空白（FR-296-01）。
+    let positional = if trimmed.starts_with('/') { joined.trim_end() } else { trimmed };
+    oh_my_moda_cli::piped_prompt::resolve(positional, stdin_consumed.then_some(stdin_input))
 }
 
 /// 非互動 `-p` 下的 `/usage`／`/cost`／`/stats`／`/usage-credits` 在本機攔截，

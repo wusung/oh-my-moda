@@ -28,6 +28,8 @@ const fn cmd(name: &'static str, print: PrintKind) -> SlashCommand {
     SlashCommand { name, print }
 }
 
+pub mod unsupported;
+
 use PrintKind::{Compact, ForegroundReview, Unavailable, Unchanged};
 
 /// 全部斜線指令，依字母序。
@@ -85,8 +87,6 @@ pub fn prompt_name(prompt: &str) -> Option<&str> {
 pub fn from_prompt(prompt: &str) -> Option<&'static SlashCommand> {
     prompt_name(prompt).and_then(find)
 }
-
-pub mod unsupported;
 
 #[cfg(test)]
 mod tests;

@@ -4,10 +4,10 @@
 //! 只有設定 `skills.paths` 與外掛中附腳本的技能維持原本的執行方式；`.claude/skills` 的腳本不執行。
 
 use super::{registry, SlashCommandHandler};
-use crate::Agent;
 use crate::skill_catalog::SkillEntry;
 use crate::skills::{self, SkillDefinition};
 use crate::tool::skill::launch::Launch;
+use crate::Agent;
 use oh_my_moda_config::settings::SkillOverride;
 
 enum Found {
@@ -38,33 +38,26 @@ fn parse(input: &str) -> Option<(&str, &str)> {
     registry::find(command).is_none().then_some((name, args.trim()))
 }
 
-/// 判斷名稱是否有可供頂層 `/<名稱>` 使用的使用者定義項目（技能或自訂命令）。
-/// 與 [`SlashCommandHandler::find_top_level`] 共用同一份查找邏輯，不另寫一套。
-fn has_user_defined(agent: &Agent, name: &str) -> bool {
-    let registered = agent.skill_manager.resolve_skill(name).is_some();
+/// 名稱對應的已登記技能，以及技能目錄中的技能或自訂命令。
+fn lookup(agent: &Agent, name: &str) -> (Option<SkillDefinition>, Option<SkillEntry>) {
     let entry = (agent.skill_manager.discover && !agent.bare)
         .then(|| agent.load_skill_catalog().resolve(name).cloned())
         .flatten()
         .filter(|e| e.skill_override != SkillOverride::Off);
-    registered || entry.is_some()
+    (agent.skill_manager.resolve_skill(name), entry)
 }
 
-/// 頂層 `/<名稱>` 是否為使用者定義的技能或自訂命令（`name` 不含 `/`）。
-/// 判斷與 [`find_top_level`] 相同：`skill_manager.resolve_skill` 找得到，
-/// 或（`discover` 而且不是 `bare`）技能目錄找得到，而且 `skill_override` 不是 `Off`。
+/// 使用者是否有這個名稱（不含 `/`）的技能或自訂命令。
 pub fn is_user_defined(agent: &Agent, name: &str) -> bool {
-    has_user_defined(agent, name)
+    let (registered, entry) = lookup(agent, name);
+    registered.is_some() || entry.is_some()
 }
 
 impl SlashCommandHandler {
     fn find_top_level(&self, name: &str) -> Option<Found> {
         // 鎖只在取得定義時持有，執行技能前即釋放（不跨 await）。
         let agent = self.agent.lock().expect("Failed to lock agent");
-        let registered = agent.skill_manager.resolve_skill(name);
-        let entry = (agent.skill_manager.discover && !agent.bare)
-            .then(|| agent.load_skill_catalog().resolve(name).cloned())
-            .flatten()
-            .filter(|e| e.skill_override != SkillOverride::Off);
+        let (registered, entry) = lookup(&agent, name);
         let Some(entry) = entry else { return registered.map(Found::Registered) };
         let same_dir = |d: &SkillDefinition| d.dir.canonicalize().is_ok_and(|dir| dir == entry.dir);
         match registered {

@@ -1,297 +1,181 @@
-//! SA-318（REQ-296 第 1 批）：`-p` 下不可用的斜線指令（FR-296-03、06；AC-296-02、03、04 部分、07、09、10）。
-//! 沙盒寫法照 `sa027_disable_slash_commands.rs`（`d217_support::{Sandbox, stub::Stub}`）。
-//! 每個「沒有送出請求」都用 `stub.received() == 0`。
+//! SA-318（REQ-296）：`-p` 不可用的斜線指令印出說明、結束碼 0，不執行也不送給模型。
+//!
+//! 「沒有送出」以 stub 收到的請求數判斷；隔離 HOME、假金鑰。
 
-use crate::d217_support::stub::Stub;
+use crate::d114_support;
+use crate::d217_support::stub::{blocks, Stub};
 use crate::d217_support::Sandbox;
-use crate::sa031_support::{Host, STREAM};
+use crate::sa031_support::{self, Host};
 use serde_json::{json, Value};
 use std::io::Write;
-use std::process::{Output, Stdio};
-use std::thread;
+use std::process::{Command, Output, Stdio};
 
-/// 專案有自訂命令 `help`、技能目錄 `proj/.claude/skills/init`（需開啟 skills.paths）。
-fn sandbox() -> Sandbox {
-    let sb = Sandbox::new();
-    for (file, body) in [
-        ("proj/.claude/commands/help.md", "---\ndescription: HELP-CMD\n---\nHELPBODY"),
-        ("proj/.claude/skills/init/SKILL.md", "---\ndescription: INIT-SKILL\n---\nINITBODY"),
-    ] {
-        let path = sb.path("").join(file);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, body).unwrap();
-    }
-    // 開啟 skills.paths，讓 `is_user_defined` 能解析專案內的技能。
-    sb.settings(json!({"skills": {"paths": ["proj/.claude/skills"]}}));
-    sb
+fn unavailable(name: &str) -> String {
+    format!("{name} isn't available in this environment.")
 }
 
-fn print(sb: &Sandbox, port: u16, args: &[&str]) -> Output {
-    sb.command(port, args).stdin(Stdio::null()).output().unwrap()
+/// 在 `proj/.claude/` 寫入檔案。
+fn define(sb: &Sandbox, file: &str, text: &str) {
+    let path = sb.path("proj/.claude").join(file);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
 }
 
-/// 無金鑰／無模型設定的環境（覆蓋 d217 預設的 `OMMD_MODEL`／`OMMD_AUTH_TOKEN`）。
-fn print_no_model(sb: &Sandbox, port: u16, args: &[&str]) -> Output {
-    sb.command(port, args)
-        .env("OMMD_MODEL", "")
-        .env("OMMD_AUTH_TOKEN", "")
-        .stdin(Stdio::null())
-        .output()
-        .unwrap()
-}
-
-/// 以 stdin 傳入純文字（`-p` 文字模式，非 stream-json 的 JSONL）；寫完 stdin 後關閉，等 ommd 結束。
-fn print_stdin(sb: &Sandbox, port: u16, args: &[&str], stdin: &str) -> Output {
-    let mut child = sb
-        .command(port, args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let stdin = child.stdin.take().unwrap();
-    thread::spawn(move || {
-        let _ = stdin.write_all(stdin.as_bytes());
-    });
+fn output(mut command: Command, stdin: &str) -> Output {
+    let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    // 用量指令等不讀 stdin 的情況會先結束，寫入失敗不影響判斷。
+    let _ = child.stdin.take().unwrap().write_all(stdin.as_bytes());
     child.wait_with_output().unwrap()
 }
 
-fn last_user(request: &Value) -> String {
-    let messages = request["messages"].as_array().unwrap();
-    messages.iter().rev().find(|m| m["role"] == "user").unwrap()["content"].to_string()
+/// 執行後的 stdout 與送出的請求；結束碼必須是 0。
+#[track_caller]
+fn run(sb: &Sandbox, args: &[&str], stdin: &str) -> (String, Vec<Value>) {
+    let (stub, port) = Stub::start(vec![]);
+    let out = output(sb.command(port, args), stdin);
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(out.status.code(), Some(0), "{args:?}: {stdout}{}", String::from_utf8_lossy(&out.stderr));
+    (stdout, (1..=stub.received()).map(|n| stub.request(n)).collect())
 }
 
-/// 17 個不可用的指令，text／json／stream-json → 文字完全相同、結束碼 0、0 個請求；json 沒有 local_command。
+/// 不可用：只印說明，沒有請求。
+#[track_caller]
+fn assert_unavailable(sb: &Sandbox, args: &[&str], stdin: &str, name: &str) {
+    let (stdout, requests) = run(sb, args, stdin);
+    assert_eq!(stdout, format!("{}\n", unavailable(name)), "{args:?} {stdin:?}");
+    assert!(requests.is_empty(), "{args:?} {stdin:?}");
+}
+
+/// 原文送給模型一次。
+#[track_caller]
+fn assert_sent(sb: &Sandbox, args: &[&str], stdin: &str, text: &str) {
+    let (stdout, requests) = run(sb, args, stdin);
+    assert_eq!((stdout.trim(), requests.len()), ("END", 1), "{args:?} {stdin:?}");
+    let sent: Vec<String> = blocks(&requests[0]).iter().filter(|(role, _)| role == "user").filter_map(|(_, b)| b["text"].as_str().map(str::to_string)).collect();
+    assert!(sent.iter().any(|t| t.trim_end() == text), "{text:?}: {sent:?}");
+}
+
 #[test]
-fn unavailable_instructions_return_same_text_and_zero_requests() {
-    let three_formats = ["/help", "/exit", "/run"];
-    let text_only = [
-        "/agent", "/copy", "/keybindings", "/login", "/logout", "/permission-mode", "/plan",
-        "/quit", "/resume", "/skill", "/skill-doctor", "/statusline", "/tasks", "/teleport",
-    ];
-    let cases: Vec<(&str, &[&str])] = three_formats
-        .iter()
-        .map(|n| (*n, &["text", "json", "stream-json"][..]))
-        .chain(text_only.iter().map(|n| (*n, &["text"][..])))
-        .collect();
-    for (name, formats) in cases {
-        let expected = format!("/{name} isn't available in this environment.");
-        for format in formats {
-            let sb = sandbox();
-            let (stub, port) = Stub::start(vec![]);
-            let out = print(&sb, port, &["-p", name, "--output-format", format]);
-            assert!(out.status.success(), "{name} {format}: {}", String::from_utf8_lossy(&out.stderr));
-            assert_eq!(out.status.code(), Some(0), "{name} {format}");
-            assert_eq!(stub.received(), 0, "{name} {format}");
-            let stdout = String::from_utf8(out.stdout).unwrap();
-            if format == "text" {
-                assert_eq!(stdout, format!("{expected}\n"), "{name} {format}");
-            } else {
-                let lines: Vec<Value> = stdout.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
-                let result = lines.last().unwrap();
-                assert_eq!(
-                    (&result["result"], &result["is_error"]),
-                    (&json!(expected), &json!(false)),
-                    "{name} {format}"
-                );
-                assert_eq!(result["subtype"], "success", "{name} {format}");
-                assert!(result.get("local_command").is_none(), "{name} {format} 應無 local_command");
-            }
+fn unavailable_commands_print_the_same_text_in_every_format() {
+    let sb = Sandbox::new();
+    for name in [
+        "/agent", "/copy", "/exit", "/help", "/keybindings", "/login", "/logout", "/permission-mode", "/plan",
+        "/quit", "/resume", "/run", "/skill", "/skill-doctor", "/statusline", "/tasks", "/teleport",
+    ] {
+        assert_unavailable(&sb, &["-p", name], "", name);
+    }
+    for name in ["/help", "/exit", "/run"] {
+        for format in ["json", "stream-json"] {
+            let (stdout, requests) = run(&sb, &["-p", name, "--output-format", format], "");
+            assert!(requests.is_empty(), "{name} {format}");
+            let events: Vec<Value> = stdout.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+            let result = events.last().unwrap();
+            assert_eq!((&result["type"], &result["subtype"]), (&json!("result"), &json!("success")), "{name} {format}");
+            assert_eq!((&result["result"], &result["is_error"]), (&json!(unavailable(name)), &json!(false)), "{name} {format}");
+            assert!(result.get("local_command").is_none(), "{name} {format}");
+            let inits = events.iter().filter(|e| e["subtype"] == "init").count();
+            assert_eq!(inits, usize::from(format == "stream-json"), "{name} {format}");
         }
     }
 }
 
-/// `/run touch m1` 不建立檔案，0 個請求（AC-296-03）。
+/// 參數與後面的行都不影響判斷，`/run` 的命令也不執行。
 #[test]
-fn run_does_not_create_file() {
-    let sb = sandbox();
-    let (stub, port) = Stub::start(vec![]);
-    let m1 = sb.path("proj/m1");
-    let out = print(&sb, port, &["-p", "/run touch m1"]);
-    assert!(out.status.success());
-    assert_eq!(stub.received(), 0);
-    assert!(!m1.exists());
+fn arguments_are_ignored() {
+    let sb = Sandbox::new();
+    assert_unavailable(&sb, &["-p", "/help extra"], "", "/help");
+    assert_unavailable(&sb, &["-p", "/help\nmore"], "", "/help");
+    assert_unavailable(&sb, &["-p", "/run touch m1"], "", "/run");
+    assert!(!sb.ran("m1"));
 }
 
-/// 帶參數、第二行有文字：與 `/help` 相同（不可用，0 個請求）。
 #[test]
-fn extra_argument_and_second_line_treated_as_help() {
-    for prompt in ["/help extra", "/help\nmore"] {
-        let sb = sandbox();
-        let (stub, port) = Stub::start(vec![]);
-        let out = print(&sb, port, &["-p", prompt]);
-        assert_eq!(out.status.code(), Some(0), "{prompt:?}");
-        assert_eq!(stub.received(), 0, "{prompt:?}");
-        assert_eq!(
-            String::from_utf8(out.stdout).unwrap(),
-            "/help isn't available in this environment.\n",
-            "{prompt:?}"
-        );
+fn other_text_is_sent_unchanged() {
+    let sb = Sandbox::new();
+    for prompt in ["/nosuch hello", "/pr-comments", "/tmp/foo.txt is a file", "/ hello", "/HELP", "  /help", "please run /help"] {
+        assert_sent(&sb, &["-p", prompt], "", prompt);
     }
 }
 
-/// 各 1 個請求，使用者訊息是原文（含前面的空白）（AC-296-04）。
 #[test]
-fn unknown_names_sent_as_is() {
-    for prompt in [
-        "/nosuch hello",
-        "/pr-comments",
-        "/tmp/foo.txt is a file",
-        "/ hello",
-        "/HELP",
-        "  /help",
-        "please run /help",
-    ] {
-        let sb = sandbox();
-        let (stub, port) = Stub::start(vec![]);
-        let out = print(&sb, port, &["-p", prompt]);
-        assert_eq!(out.status.code(), Some(0), "{prompt:?}");
-        assert_eq!(stub.received(), 1, "{prompt:?}");
-        let request = stub.request(1);
-        assert!(
-            last_user(&request).contains(prompt),
-            "{prompt:?}: {}",
-            last_user(&request)
-        );
+fn stdin_follows_the_same_rules() {
+    let sb = Sandbox::new();
+    assert_unavailable(&sb, &["-p"], "/help\n", "/help");
+    assert_sent(&sb, &["-p"], "  /help\n", "  /help");
+}
+
+/// 尚未支援的名稱：沒有同名自訂時不可用；有的話以使用者的為準，safe mode 不看使用者的。
+#[test]
+fn unsupported_names_yield_to_user_definitions() {
+    let sb = Sandbox::new();
+    for (prompt, name) in [("/memory", "/memory"), ("/hooks", "/hooks"), ("/effort high", "/effort"), ("/init", "/init")] {
+        assert_unavailable(&sb, &["-p", prompt], "", name);
+    }
+    define(&sb, "commands/memory.md", "---\ndescription: d\n---\nCMDBODY");
+    define(&sb, "skills/init/SKILL.md", "---\ndescription: d\n---\nSKILLBODY");
+    for (prompt, name) in [("/memory a", "/memory"), ("/init", "/init")] {
+        assert_sent(&sb, &["-p", prompt], "", prompt);
+        assert_unavailable(&sb, &["-p", prompt, "--safe-mode"], "", name);
     }
 }
 
-/// stdin：`/help\n` → 不可用，0 個請求；`"  /help\n"` → 1 個請求，原文不變（AC-296-07）。
+/// ommd 已有的指令一律以內建為準。
 #[test]
-fn stdin_help_and_indented_help() {
-    let sb = sandbox();
-    let (stub, port) = Stub::start(vec![]);
-    let out = print_stdin(&sb, port, &["-p"], "/help\n");
-    assert_eq!(out.status.code(), Some(0));
-    assert_eq!(stub.received(), 0);
-    assert_eq!(
-        String::from_utf8(out.stdout).unwrap(),
-        "/help isn't available in this environment.\n"
-    );
-
-    let sb = sandbox();
-    let (stub, port) = Stub::start(vec![]);
-    let out = print_stdin(&sb, port, &["-p"], "  /help\n");
-    assert_eq!(out.status.code(), Some(0));
-    assert_eq!(stub.received(), 1);
-    let request = stub.request(1);
-    assert!(last_user(&request).contains("  /help"), "{}", last_user(&request));
+fn built_in_names_win_over_user_definitions() {
+    let sb = Sandbox::new();
+    define(&sb, "commands/help.md", "---\ndescription: d\n---\nHELPBODY");
+    define(&sb, "commands/other.md", "---\ndescription: d\n---\nOTHERBODY");
+    assert_unavailable(&sb, &["-p", "/help"], "", "/help");
+    // 對照：同一個目錄的命令有被讀到。
+    let (_, requests) = run(&sb, &["-p", "go"], "");
+    assert!(requests[0].to_string().contains("other"), "{}", requests[0]);
 }
 
-/// `/memory`、`/hooks`、`/effort high`、`/init` → 不可用，0 個請求（AC-296-10 前半：沒有同名自訂時）。
 #[test]
-fn unsupported_names_unavailable_without_user_defined() {
-    for name in ["/memory", "/hooks", "/effort high", "/init"] {
-        let sb = sandbox();
-        let (stub, port) = Stub::start(vec![]);
-        let out = print(&sb, port, &["-p", name]);
-        assert_eq!(out.status.code(), Some(0), "{name}");
-        assert_eq!(stub.received(), 0, "{name}");
-        assert_eq!(
-            String::from_utf8(out.stdout).unwrap(),
-            format!("{name} isn't available in this environment.\n"),
-            "{name}"
-        );
+fn no_key_or_model_is_needed() {
+    let sb = Sandbox::new();
+    let (stub, port) = Stub::start(vec![]);
+    let run = |prompt: &str| {
+        let mut command = sb.command(port, &["-p", prompt]);
+        command.env_remove("OMMD_AUTH_TOKEN").env_remove("OMMD_MODEL");
+        output(command, "")
+    };
+    let out = run("/help");
+    assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(String::from_utf8_lossy(&out.stdout), format!("{}\n", unavailable("/help")));
+    assert_ne!(run("go").status.code(), Some(0), "對照：一般訊息需要設定");
+    assert_eq!(stub.received(), 0);
+}
+
+/// 專案指定的端點未受信任：一定不送出的指令可以完成，可能送出的照樣拒絕。
+#[test]
+fn untrusted_endpoint_only_allows_commands_that_never_reach_the_model() {
+    let sb = d114_support::Sandbox::new();
+    sb.write("proj/ommd.json", r#"{"model":{"name":"moda","endpoint":"http://endpoint.test","api_key":""}}"#);
+    let r = sb.run(&["-p", "/help"]);
+    assert_eq!((r.code, r.stdout.trim()), (Some(0), unavailable("/help").as_str()), "{}", r.stderr);
+    for args in [&["-p", "/memory"][..], &["-p", "  /help"], &["-p", "/help", "--output-format", "stream-json"]] {
+        let r = sb.run(args);
+        assert_eq!(r.code, Some(1), "{args:?}: {}", r.stdout);
+        assert!(r.stderr.contains("not sending your API key"), "{args:?}: {}", r.stderr);
     }
 }
 
-/// 有同名自訂技能 `init` 時，`/init` → 1 個請求（自訂蓋過「尚未支援」）；
-/// `--safe-mode` 時不看自訂 → `/init` 不可用（AC-296-10 後半）。
+/// `--disable-slash-commands`：內建指令不可用，內建技能的名稱原文送出。
 #[test]
-fn user_defined_skill_overrides_unsupported_name() {
-    let sb = sandbox();
-    let (stub, port) = Stub::start(vec![]);
-    let out = print(&sb, port, &["-p", "/init"]);
-    assert_eq!(out.status.code(), Some(0), "/init");
-    assert_eq!(stub.received(), 1, "/init");
-    let request = stub.request(1);
-    assert!(last_user(&request).contains("INITBODY"), "{}", last_user(&request));
-
-    let sb = sandbox();
-    let (stub, port) = Stub::start(vec![]);
-    let out = print(&sb, port, &["-p", "/init", "--safe-mode"]);
-    assert_eq!(out.status.code(), Some(0));
-    assert_eq!(stub.received(), 0);
-    assert_eq!(
-        String::from_utf8(out.stdout).unwrap(),
-        "/init isn't available in this environment.\n"
-    );
+fn disable_slash_commands_covers_unsupported_commands() {
+    let sb = Sandbox::new();
+    assert_unavailable(&sb, &["-p", "/memory", "--disable-slash-commands"], "", "/memory");
+    assert_sent(&sb, &["-p", "/init", "--disable-slash-commands"], "", "/init");
 }
 
-/// 自訂命令 `help` 存在時，`/help` 仍是不可用（`registry::COMMANDS` 內建指令一律以內建為準）。
 #[test]
-fn built_in_command_takes_precedence_over_user_command() {
-    let sb = sandbox();
-    let (stub, port) = Stub::start(vec![]);
-    let out = print(&sb, port, &["-p", "/help"]);
-    assert_eq!(out.status.code(), Some(0));
-    assert_eq!(stub.received(), 0);
-    assert_eq!(
-        String::from_utf8(out.stdout).unwrap(),
-        "/help isn't available in this environment.\n"
-    );
-}
-
-/// 移除金鑰與模型設定後，`/help` → 結束碼 0；對照 `-p go` → 結束碼不是 0（AC-296-09）。
-#[test]
-fn help_works_without_key_and_model() {
-    let sb = sandbox();
-    let (stub, port) = Stub::start(vec![]);
-    // 無金鑰／無模型：`/help` 不送模型，結束碼 0。
-    let out = print_no_model(&sb, port, &["-p", "/help"]);
-    assert_eq!(out.status.code(), Some(0));
-    assert_eq!(stub.received(), 0);
-    // 對照：`-p go` 在無模型環境下結束碼不是 0，證明環境真的沒有設定。
-    let out = print_no_model(&sb, port, &["-p", "go"]);
-    assert_ne!(out.status.code(), Some(0));
-}
-
-/// `--disable-slash-commands`：`/memory` → 不可用；`/init` → 1 個請求，原文。
-#[test]
-fn disable_slash_commands_behavior() {
-    // `/memory` 在 unsupported::COMMANDS，disabled 時不可用。
-    let sb = sandbox();
-    let (stub, port) = Stub::start(vec![]);
-    let out = print(&sb, port, &["-p", "/memory", "--disable-slash-commands"]);
-    assert_eq!(out.status.code(), Some(0));
-    assert_eq!(stub.received(), 0);
-    assert_eq!(
-        String::from_utf8(out.stdout).unwrap(),
-        "/memory isn't available in this environment.\n"
-    );
-
-    // `/init` 在 unsupported::SKILLS，disabled 時「其他」→ 原文送模型，1 個請求。
-    let sb = sandbox();
-    let (stub, port) = Stub::start(vec![]);
-    let out = print(&sb, port, &["-p", "/init", "--disable-slash-commands"]);
-    assert_eq!(out.status.code(), Some(0));
-    assert_eq!(stub.received(), 1);
-    let request = stub.request(1);
-    assert!(last_user(&request).contains("/init"), "{}", last_user(&request));
-}
-
-/// `--input-format stream-json`：第一則 `/help` 得到不可用的 `result`，第二則一般訊息照常送出 1 個請求。
-#[test]
-fn stream_json_first_help_then_normal_message() {
+fn stream_json_input_answers_and_continues() {
     let host = Host::new(vec![]);
-    let input = format!("{}\n{}", user_msg("/help"), user_msg("hello again"));
-    let done = host.run(&STREAM, &input);
+    let done = host.run(&[], &format!("{}{}", sa031_support::user("/help"), sa031_support::user("hello again")));
     assert_eq!(done.code, Some(0), "{}", done.stderr);
-    let results: Vec<_> = done.of("result").collect();
-    assert_eq!(results.len(), 2, "{:?}", done.events);
-    // 第一則：不可用，success，無 local_command，0 個請求。
-    assert_eq!((&results[0]["subtype"], &results[0]["is_error"]), (&json!("success"), &json!(false)));
-    assert_eq!(
-        results[0]["result"].as_str(),
-        Some("/help isn't available in this environment.")
-    );
-    assert!(results[0].get("local_command").is_none());
-    assert_eq!(host.requests().len(), 0);
-    // 第二則：一般訊息照常送出 1 個請求。
-    assert_eq!(host.requests().len(), 1);
-    assert!(last_user(&host.requests()[0]).contains("hello again"));
-}
-
-fn user_msg(text: &str) -> String {
-    format!("{}\n", json!({"type":"user","message":{"role":"user","content":text}}))
+    assert_eq!(done.answers(), [unavailable("/help"), "END".to_string()]);
+    let requests = host.requests();
+    assert_eq!(requests.len(), 1);
+    assert!(requests[0].to_string().contains("hello again"));
 }
