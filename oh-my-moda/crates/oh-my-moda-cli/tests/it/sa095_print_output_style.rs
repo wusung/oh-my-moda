@@ -144,11 +144,11 @@ fn print_other_prompt_still_reaches_model() {
     assert!(!requests.lock().unwrap().is_empty(), "non-command prompt must reach the model");
 }
 
-fn write_custom_style(cwd: &TempDir, file: &str, name: &str) {
+fn write_custom_style(cwd: &TempDir, name: &str) {
     std::fs::create_dir_all(cwd.path().join(".claude/output-styles")).unwrap();
     std::fs::write(
-        cwd.path().join(format!(".claude/output-styles/{file}")),
-        format!("---name: {name}\n---\ncustom {name} content\n"),
+        cwd.path().join(".claude/output-styles/my-style.md"),
+        format!("---\nname: {name}\n---\ncustom {name} content\n"),
     )
     .unwrap();
 }
@@ -156,7 +156,7 @@ fn write_custom_style(cwd: &TempDir, file: &str, name: &str) {
 #[test]
 fn print_output_style_custom_style_not_listed() {
     let (cwd, home) = dirs();
-    write_custom_style(&cwd, "Terse.md", "Terse");
+    write_custom_style(&cwd, "Terse");
     let (port, requests) = start_recording_mock();
     let out = run_print(&cwd, &home, port, "/output-style");
     let stdout = String::from_utf8_lossy(&out.stdout);
@@ -172,7 +172,7 @@ fn print_output_style_custom_style_not_listed() {
 #[test]
 fn print_output_style_custom_style_rejected_rc1() {
     let (cwd, home) = dirs();
-    write_custom_style(&cwd, "Terse.md", "Terse");
+    write_custom_style(&cwd, "Terse");
     let (port, requests) = start_recording_mock();
     let out = run_print(&cwd, &home, port, "/output-style terse");
     let stderr = String::from_utf8_lossy(&out.stderr);
@@ -191,7 +191,7 @@ fn print_output_style_custom_style_rejected_rc1() {
 #[test]
 fn print_output_style_unknown_is_not_custom() {
     let (cwd, home) = dirs();
-    write_custom_style(&cwd, "Terse.md", "Terse");
+    write_custom_style(&cwd, "Terse");
     let (port, requests) = start_recording_mock();
     let out = run_print(&cwd, &home, port, "/output-style nosuch");
     let stderr = String::from_utf8_lossy(&out.stderr);
@@ -205,7 +205,7 @@ fn print_output_style_unknown_is_not_custom() {
 #[test]
 fn print_output_style_custom_same_name_as_builtin() {
     let (cwd, home) = dirs();
-    write_custom_style(&cwd, "Concise.md", "Concise");
+    write_custom_style(&cwd, "Concise");
     let (port, requests) = start_recording_mock();
     let out = run_print(&cwd, &home, port, "/output-style");
     let stdout = String::from_utf8_lossy(&out.stdout);

@@ -3944,6 +3944,7 @@ echo "/code-review main...HEAD" | ommd -p --output-format json
 - v0.12.0 起，互動模式切換後，下一則訊息就套用新風格。v0.11.0 以前只寫入設定檔，重新啟動後才生效。
 - 未知風格回 `Unknown output style: <名稱>. Run /output-style to list available styles.`。
 - `-p` 模式下提示內容（去頭尾空白）若是 `/output-style [風格]`，直接在本機處理、不送模型：成功 exit 0，未知風格或寫檔失敗 exit 1（錯誤寫 stderr）。
+- v0.12.0 起（尚未出版），`-p` 模式只列出與接受內建風格；選擇自訂風格以結束碼 1 結束且不寫設定檔。要在 `-p` 使用自訂風格，請在設定檔寫 `outputStyle`。
 
 ```bash
 ommd -p "/output-style"             # 列出風格

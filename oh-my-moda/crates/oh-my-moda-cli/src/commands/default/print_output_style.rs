@@ -42,6 +42,6 @@ pub(super) fn answer(prompt: &str, agent: &Agent) -> Option<Result<String, Strin
     Some(
         output_style::write_output_style_local_settings(&name)
             .map(|_| format!("Output style set to {name}. Saved to .claude/settings.local.json.\n"))
-            .map_err(|e| e.to_string()),
+            .map_err(|e| format!("failed to persist output style to .claude/settings.local.json: {e}")),
     )
 }
