@@ -173,7 +173,7 @@
 | 後三項加 `onFailure: "block"` | 0 個請求 |
 
   被擋下後以 `-c` 繼續 → 請求不含被擋下的原文。技能含內嵌命令而被擋下 → 內嵌命令沒有執行。
-- **AC-309-05（`UserPromptSubmit`，互動）：** 擋下 → 顯示理由，之後可繼續輸入。hook 執行 4 秒，期間按 Esc → 沒有請求，文字回到輸入列。工作中排入兩則 → 各觸發一次，且在排入時。
+- **AC-309-05（`UserPromptSubmit`，互動）：** 擋下 → 顯示理由，之後可繼續輸入。hook 執行 4 秒，期間按 Esc → 沒有請求，文字回到輸入列。工作中排入兩則 → 各觸發一次，且在取出時觸發（D5，排入時不觸發）。
 - **AC-309-06（`PostToolUse`）：** `echo ORIG`：`additionalContext`、`block`、exit 2、`onFailure: "block"` 加 exit 1 → 下一次請求在工具結果後有對應內容，且保留 `ORIG`；`continue: false`、同上加 exit 2 → 沒有下一次請求；純文字 → 沒有送出。命令被權限拒絕、工具不存在 → 不觸發。
 - **AC-309-07（`updatedToolOutput`）：** Bash 完整結構、Read 完整結構、MCP 字串 → 模型只看到新內容。字串、缺少欄位、`null` 用於 Bash → 模型看到原始結果，每次都有警告，警告不含工具結果。兩個 hook 改寫，先設定者延遲 1 秒 → 採用後設定者。
 - **AC-309-08（`PostToolUseFailure`）：** `exit 3` → `error` 第一行為 `Exit code 3`；`additionalContext`、`block`、exit 2 都送達；`continue: false` → 回合繼續。Read 不存在的檔案 → 觸發。
@@ -207,8 +207,8 @@
 
 | 批次 | 內容 | 前置 | 理由 |
 |---|---|---|---|
-| 1 | 共通部分（FR-309-01～08）＋`PostToolUse`、`PostToolUseFailure` | D-196、D-202 | 與 `PreToolUse` 同一條執行路徑，用來建立共通部分 |
-| 2 | `UserPromptSubmit` | 批次 1；與 D-198、D-199 同改輸入流程，建議排在其後 | 常用於把關 |
+| 1 | 共通部分（FR-309-01～08）＋`PostToolUse`、`PostToolUseFailure`，已合入（1a PR #1013、1b PR #1025、1c PR #1034） | D-196、D-202 | 與 `PreToolUse` 同一條執行路徑，用來建立共通部分 |
+| 2 | `UserPromptSubmit`，已合入（PR #1052） | 批次 1；與 D-198、D-199 同改輸入流程，建議排在其後 | 常用於把關 |
 | 3 | `PermissionRequest` | 批次 1 | 涉及權限，單獨審查；`updatedPermissions` 可再拆一張 |
 | 4 | `SessionStart`、`SessionEnd` | 批次 1 | 都接在會話切換的唯一路徑（`session_switch.rs`） |
 | 5 | `SubagentStop` | 批次 1、D-202 | 沿用 `Stop` 的判定 |
