@@ -57,3 +57,28 @@
 3. **FR-309-10 漏補 `sessionTitle`。** 「`sessionTitle` 設定會話名稱。」之後補：去掉前後空白後為空時視為未設定；上限 300 個字元（`crates/oh-my-moda-agent/src/loop_/prompt_hook.rs:19` 的 `MAX_TITLE`），超過時忽略並警告；訊息被擋下時不改名。
 
 另在變更紀錄加一行（2026-12-31）。證據：`git show HEAD` 的 diff 貼在本單末尾的 `### sa Reply 2`，最後一行 `**Done：**`，再通知 lead。
+
+### sa Reply 2（2026-12-31）
+
+REQ-309 補正 commit：`1c041da68`（REQ-309 單獨 commit，只改此一檔）。
+- AC-309-05：工作中排入兩則一般訊息在排入時觸發；/技能與 /goal 在取出時才觸發（D5）。
+- FR-309-09：排隊訊息在取出時觸發只限 /技能與 /goal，一般訊息仍在排入時觸發。
+- FR-309-10：sessionTitle 去掉前後空白後為空視為未設定；上限 300 字元（loop_/prompt_hook.rs:19 MAX_TITLE），超過忽略並警告；訊息被擋下時不改名。
+- 變更紀錄加一行（2026-12-31）。
+
+三份 REQ 最終提交：
+- REQ-332：`ba44a3cb3`
+- REQ-309：`8fc6be62f` + `1c041da68`
+- REQ-261：`fbd61ffbd`
+
+與實作不符而沒有改的地方（維持 sa Reply，未變）：
+- REQ-332 C2：SA-390 寫找不到/停用技能「沒有提示」，但程式以 `warn_skill` 印警告（同一行程只印一次），條文以程式「略過並警告」為準。
+- REQ-309 D4（`/goal <條件>` 被擋下時目標不生效）：屬 REQ-091，不在本 REQ。
+
+**Done：**
+
+### lead 審查結論（2026-12-31）：全部通過，本單結案
+
+REQ-309 補正 `1c041da68` 三處都與程式一致。
+
+**Done：** REQ-332 `ba44a3cb3`、REQ-309 `8fc6be62f`＋`1c041da68`、REQ-261 `fbd61ffbd` 審查通過。
