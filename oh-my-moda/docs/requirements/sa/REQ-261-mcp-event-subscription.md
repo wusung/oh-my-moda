@@ -68,6 +68,17 @@ FR-261-07（D-098）：McpEvents 與 MCP server 之間的請求、回應與通�
   - 請求：`events/list`（列出 server 提供的事件類型）、`events/stream`（訂閱事件）、`events/poll`（輪詢事件）。
   - 通知：`notifications/events/active`、`notifications/events/event`、`notifications/events/error`、`notifications/events/terminated`、`notifications/events/list_changed`。
   - 相關字串：協定版本 2026-07-28 的 `subscriptions/listen`、`server/discover`；`events/stream` 協定含 heartbeat；`MCP event cursors`。
+- 規格欄位與錯誤碼（依 `io.modelcontextprotocol/events` 規格，/tmp/lead-098/events-spec.md）：
+  - 擴充代號：`io.modelcontextprotocol/events`（Extension Identifier / Capability Negotiation 節）。
+  - 能力宣告：server/discover 回傳的 `capabilities.extensions["io.modelcontextprotocol/events"]`，成員 `listChanged`（boolean，預設 false）（Capability Negotiation 節，線 42–59）。
+  - `events/list` 欄位：name、title（選填）、description、delivery（poll/push/webhook 的非空子集）、inputSchema（訂閱參數的 JSON Schema）、payloadSchema（事件資料的 JSON Schema）、_meta（選填）；回應帶 events[] 與 nextCursor 分頁（Listing Available Events 節，線 90–162）。
+  - 三種遞送方式，由事件類型的 delivery 欄位廣告：events/poll（輪詢）、events/stream（push、長連線）、events/subscribe（webhook、TTL 訂閱）（Delivery Modes 節，線 80–86）。
+  - 事件發生（EventOccurrence）欄位：eventId、name、timestamp、data、cursor（選）、_meta（選）（Event Occurrences 節，線 213–221）。
+  - `events/poll`：params 含 name、arguments、cursor、maxAgeMs、maxEvents；回應含 events[]、cursor、truncated、hasMore、nextPollMs（Poll-Based Delivery 節，線 241–288）。
+  - `events/stream`：params 含 name、arguments、cursor、maxAgeMs、heartbeatMs；server 先以 notifications/events/active 確認，再以 notifications/events/event 傳事件、notifications/events/error 傳暫存錯誤、以 StreamEventsResult 做最終框（Push-Based Delivery 節，線 319–371）。
+  - `events/subscribe`：params 含 name、arguments、delivery（mode/url/secret）、cursor、maxAgeMs、ttlMs；回應 id、refreshBefore、cursor、truncated（Webhook-Based Delivery 節，線 411–444）。
+  - 錯誤碼（Error Handling 節，線 782–793）：InvalidParams -32602、NotFound -32023、Forbidden -32024、ResourceExhausted -32025、Unsupported -32026、CallbackEndpointError -32027。
+  - 伺服器未宣告 events 能力：用戶端不得送 `events/*`；伺服器以 `-32601`（Method not found）回答；此為預期行為，不視為錯誤（Fallback，線 78）。
 - 封裝（ommd 既有 MCP stub 測試使用 `{"jsonrpc":"2.0","id":...,"method":...}` 請求與 `{"jsonrpc":"2.0","id":...,"result":...}` 回應；通知無 `id`）：
   - 請求範例（來源：CC binary 方法名 + ommd JSON-RPC 2.0 封裝慣例；params 欄位未查_to）：
     ```json
@@ -90,6 +101,7 @@ FR-261-07（D-098）：McpEvents 與 MCP server 之間的請求、回應與通�
 
 FR-261-08（D-098）：server 不支援事件時的行為。
 - server initialize 回應的 capabilities 未宣告 events，或 `events/list` 拒絕／不回應：ommd 不提供訂閱，不報錯，與未開啟事件訂閱時行為相同。
+  - 規格依據（Fallback 節，線 78）：伺服器未宣告 `io.modelcontextprotocol/events` 時，用戶端不得送 `events/*`；伺服器以 `-32601`（Method not found）回答；與「不提供訂閱、不報錯」一致。
 - 訂閱後 server 斷線或停用：以通知告知模型，訊息比照 CC：`[Subscription stopped: ...]`。
 
 FR-261-09（D-098）：協定版本（MCP 2026-07-28，分兩批）。
@@ -130,6 +142,7 @@ AC-261-03（FR-261-04，D-098）：列出與訂閱。
 - 模型呼叫 `McpEvents({server, event:"build.finished", arguments:{branch:"main"}, description:"builds of main"})` 並經使用者核准：stub server 收到帶 `{branch:"main"}` 的訂閱請求（method `events/stream`；method 名自 CC 2.1.358 binary 字串，與操作的對應及 params 欄位細節未查_to）。
 - 缺 `description` 時：tool_result 為錯誤，含 `needs server and description`，stub 沒收到請求。
 AC-261-04（FR-261-05，D-098）：核准流程。
+- 列出事件（McpEvents 不帶 `event` 參數）不需要使用者核准（第 1 張 PR #1051 的實作）；訂閱（帶 `event` 參數）必須經使用者核准。
 - 互動模式下，訂閱呼叫跳出含 `Claude wants to subscribe to` 的提示，畫面顯示 server、event、arguments 與 description。
   - 選拒絕：stub 沒收到 subscribe 請求，tool_result 為拒絕。
 - `bypassPermissions` 下呼叫訂閱：直接拒絕，tool_result 含 `cannot subscribe to MCP events in bypassPermissions mode`，stub 沒收到請求。
@@ -211,3 +224,4 @@ graph TD
 - 2026-12-20：OQ-3 標為已裁決（Lead，backlog D-098 列）：不開放推送／輪詢參數，固定採 CC 預設；FR-261-04 補一行說明。
 - 2026-12-30：依 D-307 lead 裁決修訂 FR-261-09 與第 88 行。MCP 2026-07-28 已發布並移除 initialize/notifications/initialized，改為每個請求在 _meta 帶 protocolVersion 與 clientCapabilities；新增 server/discover 與 UnsupportedProtocolVersionError（-32022）。events/* 與 notifications/events/* 非核心規格（CC 擴充），與 core 的 subscriptions/listen 為不同機制，屬 D-098 範圍的部分移出本條。
 - 2026-12-30：依 D-307 lead 審查與定案重寫 FR-261-09：新舊 server 判定依據四點（UnsupportedProtocolVersionError 即新版、stdio 逾時視為舊版、判斷結果保留至行程/origin 結束、不可只認單一錯誤碼）；分兩批（Batch 1 stdio 且不動 HTTP、Batch 2 HTTP 另立單）；events/* 兩批都不做，屬 D-098。
+- 2026-12-31：依 lead 裁決補 FR-261-07 規格欄位與錯誤碼（io.modelcontextprotocol/events、capabilities.extensions、events/list 欄位與分頁、events/poll/stream/subscribe 三遞送方式、Error Handling 錯誤碼、-32601 Fallback）、FR-261-08 Fallback 依據，以及 AC-261-04「列出不需核准、訂閱需核准」（第 1 張 PR #1051 實作）。
