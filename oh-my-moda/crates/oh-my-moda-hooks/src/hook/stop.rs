@@ -166,18 +166,8 @@ pub(super) fn parse(event: &str, stdout: &str) -> Result<StopOutcome, String> {
         Some(Value::Object(fields)) => additional_context(event, fields)?.into_iter().collect(),
         Some(_) => return Err("hookSpecificOutput: expected an object".to_string()),
     };
-    let system_messages = match output.get("systemMessage") {
-        None | Some(Value::Null) => Vec::new(),
-        Some(Value::String(s)) => system_message(s),
-        Some(other) => return Err(format!("invalid systemMessage {other}: expected a string")),
-    };
+    let system_messages = text(&output, "systemMessage")?.into_iter().collect();
     Ok(StopOutcome { end, stop_reason: stop_reason.filter(|_| end), reasons, contexts, system_messages })
-}
-
-/// 頂層 `systemMessage` 的字串；空白視同沒有（SA-346 批次 1c）。
-pub(super) fn system_message(value: &str) -> Vec<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() { Vec::new() } else { vec![value.to_string()] }
 }
 
 /// `hookSpecificOutput` 的 `additionalContext`；`hookEventName` 須與事件相同（FR-004-13）。
@@ -187,7 +177,7 @@ pub(super) fn additional_context(event: &str, fields: &Map<String, Value>) -> Re
 }
 
 /// 選用的字串欄位；空白視同沒有。
-fn text(fields: &Map<String, Value>, key: &str) -> Result<Option<String>, String> {
+pub(super) fn text(fields: &Map<String, Value>, key: &str) -> Result<Option<String>, String> {
     match fields.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(s)) => Ok(Some(s.clone()).filter(|s| !s.trim().is_empty())),

@@ -20,9 +20,10 @@ pub(super) struct Merged {
 /// 同類有多個時取最後一個。任何 hook 的 `continue: false` 都要求結束回合。
 pub(super) fn merge(mut verdicts: Vec<HookVerdict>) -> Merged {
     let Some(top) = verdicts.iter().map(|v| v.decision.rank()).max() else { return Merged::default() };
-    // `end` 與 `stop_reason` 必須在 swap_remove 之前計算，否則勝出的那個 hook 永遠不列入（SA-346 批次 1c）。
+    // 這三項必須在 swap_remove 之前計算，否則勝出的那個 hook 永遠不列入（SA-346 批次 1c）。
     let end = verdicts.iter().any(|v| v.end);
     let stop_reason = verdicts.iter().filter(|v| v.end).find_map(|v| v.stop_reason.clone());
+    let system_messages = verdicts.iter_mut().filter_map(|v| v.system_message.take()).collect();
     let winner = verdicts.iter().position(|v| v.decision.rank() == top).unwrap_or_default();
     let rewrite = |same: bool| {
         verdicts.iter().rposition(|v| v.updated_input.is_some() && (v.decision.rank() == top) == same)
@@ -32,8 +33,6 @@ pub(super) fn merge(mut verdicts: Vec<HookVerdict>) -> Merged {
     let HookVerdict { decision, source, by_failure, .. } = verdicts.swap_remove(winner);
     // 擋下時沒有東西可執行。
     let updated_input = updated_input.filter(|_| !matches!(decision, PreToolUseDecision::Deny(_)));
-    // 每個 hook 的 systemMessage 各保留一則，依設定順序。
-    let system_messages: Vec<String> = verdicts.iter().filter_map(|v| v.system_message.clone()).collect();
     Merged { decision, updated_input, source, by_failure, end, stop_reason, system_messages }
 }
 

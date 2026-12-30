@@ -1,166 +1,154 @@
-//! SA-346 批次 1c（REQ-309，規則 10）：`systemMessage` 在 `PreToolUse`、`PostToolUse`、
-//! `PostToolUseFailure`、`Stop` 事件中顯示；exit 0、1、2 都有效。
-//! 檢查送給模型的請求、會話紀錄、stream-json 事件與畫面；每個「沒有出現」都有會出現的對照。
+//! SA-346 批次 1c（REQ-309 FR-309-12）：hook 的 `systemMessage` 只給使用者看。
+//! stream-json 讀 stdout 的事件，互動模式讀 PTY 畫面，並核對送給模型的請求與會話紀錄都沒有。
 #![cfg(target_os = "linux")]
 
-use crate::d196_support::{Case, Run};
+use crate::d196_support::{Case, Run, each};
+use crate::d214_support::Term;
+use crate::d214_support::stub::{Reply, Step, Stub};
+use crate::d217_support::Sandbox;
+use crate::d217_support::stub::bash;
 use serde_json::{Value, json};
 
 const BYPASS: &str = "bypassPermissions";
+const MARK: &str = "SYSMSG";
+/// （事件, matcher, 模型呼叫的命令, 顯示的來源）
+const EVENTS: [(&str, &str, &str, &str); 4] = [
+    ("PreToolUse", "*", "echo hi", "PreToolUse:Bash"),
+    ("PostToolUse", "*", "echo hi", "PostToolUse:Bash"),
+    ("PostToolUseFailure", "*", "exit 3", "PostToolUseFailure:Bash"),
+    ("Stop", "", "echo hi", "Stop"),
+];
 
-fn system_message(value: &str) -> Value {
-    json!({"systemMessage": value})
+fn message(text: &str) -> Value {
+    json!({"systemMessage": text})
 }
 
-/// 執行 stream-json 模式，回傳 stdout 中的所有 system 事件。
-fn stream_json(case: Case) -> (Run, Vec<Value>) {
-    let case = case.args(&["--output-format", "stream-json"]);
-    let run = case.run();
-    let events: Vec<Value> = run.requests.iter().filter_map(|r| {
-        let s = r.to_string();
-        if s.contains("\"type\":\"system\"") {
-            serde_json::from_str(&s).ok()
-        } else {
-            None
+fn case(event: &str, matcher: &str, command: &str) -> Case {
+    Case::new(BYPASS).event(event, matcher).call("bash", json!({"command": command}))
+}
+
+fn output_format(case: Case, format: &str) -> Case {
+    case.args(&["--output-format", format])
+}
+
+fn stdout_events(run: &Run) -> Vec<Value> {
+    run.stdout.lines().map(|line| serde_json::from_str(line).unwrap_or_else(|e| panic!("{e}：{line}"))).collect()
+}
+
+/// stdout 的 `informational` 事件。
+fn informational(run: &Run) -> Vec<Value> {
+    stdout_events(run).into_iter().filter(|e| e["type"] == "system" && e["subtype"] == "informational").collect()
+}
+
+fn contents(run: &Run) -> Vec<String> {
+    informational(run).iter().map(|e| e["content"].as_str().unwrap().to_string()).collect()
+}
+
+/// 會話目錄內所有檔案的內容。
+fn session_files(case: &Case) -> String {
+    let files = std::fs::read_dir(case.path("sessions")).unwrap().map(|e| e.unwrap().path());
+    files.filter(|p| p.is_file()).map(|p| String::from_utf8_lossy(&std::fs::read(p).unwrap()).into_owned()).collect()
+}
+
+#[test]
+fn sa346_system_message_is_a_stream_json_event_only() {
+    each(&EVENTS, |(event, matcher, command, source)| {
+        let stream = output_format(case(event, matcher, command).hook(&message(MARK)), "stream-json");
+        let run = stream.run();
+        let events = informational(&run);
+        assert_eq!(events.len(), 1, "{event}：{}", run.stdout);
+        assert_eq!(events[0]["content"], format!("{source} says: {MARK}"));
+        assert_eq!(events[0]["level"], "notice");
+        assert!(events[0]["uuid"].as_str().is_some_and(|id| !id.is_empty()), "{}", events[0]);
+        let all = stdout_events(&run);
+        let init = all.iter().find(|e| e["subtype"] == "init").unwrap();
+        assert_eq!(events[0]["session_id"], init["session_id"], "{event}");
+        // 模型與會話紀錄都沒有；對照：會話紀錄有模型的回答。
+        assert!(!json!(run.requests).to_string().contains(MARK), "{event}");
+        let saved = session_files(&stream);
+        assert!(saved.contains("END") && !saved.contains(MARK), "{event}：{saved}");
+
+        // 同一設定的其他輸出格式都沒有。
+        for format in ["text", "json"] {
+            let run = output_format(case(event, matcher, command).hook(&message(MARK)), format).run();
+            assert!(run.stdout.contains("END"), "{event} {format}：{}", run.stdout);
+            assert!(!run.stdout.contains(MARK) && !run.stderr.contains(MARK), "{event} {format}：{}{}", run.stdout, run.stderr);
         }
-    }).collect();
-    (run, events)
+    });
 }
 
-/// 找出 content 欄位等於期望訊息的 system 事件。
-fn find_system_event<'a>(events: &'a [Value], content: &'a str) -> Option<&'a Value> {
-    events.iter().find(|e| {
-        e.get("content").and_then(Value::as_str) == Some(content)
-    })
-}
-
-/// `PreToolUse` 的 `systemMessage`：互動模式（-p）沒有 stdout/stderr；stream-json 有事件。
+/// 其他結束碼照樣顯示；結束碼 1 不因訊息而變成成功，`onFailure: "block"` 仍擋下。
 #[test]
-fn sa346_pre_tool_use_system_message() {
-    let content = "PreToolUse:Bash says: SYSMSG";
-    // -p：stdout、stderr 都沒有
-    let case = Case::new(BYPASS)
-        .event("PreToolUse", "*")
-        .hook(&system_message("SYSMSG"))
-        .call("bash", json!({"command": "echo hi"}));
-    let run = case.run();
-    assert!(!run.stdout.contains("SYSMSG"), "stdout 應沒有 systemMessage：{}", run.stdout);
-    assert!(!run.stderr.contains("SYSMSG"), "stderr 應沒有 systemMessage：{}", run.stderr);
-    // 模型請求與會話紀錄沒有這段文字
-    let reqs = run.requests.iter().map(|r| r.to_string()).collect::<Vec<_>>().join("\n");
-    assert!(!reqs.contains("SYSMSG"), "模型請求不應含 systemMessage：{reqs}");
-
-    // stream-json：有 system 事件
-    let (run, events) = stream_json(Case::new(BYPASS)
-        .event("PreToolUse", "*")
-        .hook(&system_message("SYSMSG"))
-        .call("bash", json!({"command": "echo hi"})));
-    assert!(find_system_event(&events, content).is_some(), "stream-json 應有 system 事件：{events:?}");
+fn sa346_system_message_with_other_exit_codes() {
+    let cases = [("PreToolUse", 1, "continue", true), ("PreToolUse", 1, "block", false), ("PreToolUse", 2, "continue", false),
+        ("PostToolUse", 1, "continue", true), ("PostToolUse", 1, "block", true), ("PostToolUse", 2, "continue", true)];
+    each(&cases, |(event, exit, on_failure, ran)| {
+        let case = case(event, "*", "touch m1").hook_with(&message(MARK).to_string(), *exit, json!({"onFailure": on_failure}));
+        let case = output_format(case, "stream-json");
+        let run = case.run();
+        assert_eq!(contents(&run), [format!("{event}:Bash says: {MARK}")], "{event} {exit} {on_failure}：{}", run.stderr);
+        assert_eq!(case.exists("m1"), *ran, "{event} {exit} {on_failure}");
+    });
 }
 
-/// `PostToolUse` 的 `systemMessage`：stream-json 有事件。
+/// 每個 hook 各一則，依設定順序，包含決定結果的那個；結束回合時也顯示。
 #[test]
-fn sa346_post_tool_use_system_message() {
-    let content = "PostToolUse:Bash says: SYSMSG";
-    let (run, events) = stream_json(Case::new(BYPASS)
-        .event("PostToolUse", "*")
-        .hook(&system_message("SYSMSG"))
-        .call("bash", json!({"command": "echo hi"})));
-    assert!(find_system_event(&events, content).is_some(), "stream-json 應有 system 事件：{events:?}");
-}
-
-/// `PostToolUseFailure` 的 `systemMessage`：stream-json 有事件。
-#[test]
-fn sa346_post_tool_use_failure_system_message() {
-    let content = "PostToolUseFailure:Bash says: SYSMSG";
-    let (run, events) = stream_json(Case::new(BYPASS)
-        .event("PostToolUseFailure", "*")
-        .hook(&system_message("SYSMSG"))
-        .call("bash", json!({"command": "exit 1"})));
-    assert!(find_system_event(&events, content).is_some(), "stream-json 應有 system 事件：{events:?}");
-}
-
-/// `Stop` 的 `systemMessage`：stream-json 有事件。
-#[test]
-fn sa346_stop_system_message() {
-    let content = "Stop says: SYSMSG";
-    let (run, events) = stream_json(Case::new(BYPASS)
-        .event("PreToolUse", "*")
-        .hook(&json!({}))
-        .call("bash", json!({"command": "echo hi"})));
-    // Stop hook 需要第二輪請求；先讓模型回工具，再回文字以觸發 Stop。
-    let case = Case::new(BYPASS)
-        .event("PreToolUse", "*")
-        .hook(&json!({}))
-        .event("Stop", "")
-        .hook(&system_message("SYSMSG"))
-        .replies(vec![json!([
-            {"type": "tool_use", "id": "t1", "name": "bash", "input": {"command": "echo hi"}},
-            {"type": "text", "text": "done"}
-        ])]);
-    let (run, events) = stream_json(case);
-    assert!(find_system_event(&events, content).is_some(), "stream-json 應有 system 事件：{events:?}");
-}
-
-/// `systemMessage` 型別不是字串（數字）：整份輸出無效，不顯示。
-#[test]
-fn sa346_system_message_invalid_type() {
-    // -p：不顯示
-    let case = Case::new(BYPASS)
-        .event("PreToolUse", "*")
-        .hook(&json!({"systemMessage": 42}))
-        .call("bash", json!({"command": "echo hi"}));
-    let run = case.run();
-    assert!(!run.stdout.contains("42"), "stdout 應沒有無效 systemMessage：{}", run.stdout);
-    assert!(!run.stderr.contains("42"), "stderr 應沒有無效 systemMessage：{}", run.stderr);
-    // 同一份輸出的 permissionDecision: "deny" 照輸出無效規則處理（擋下工具）
-    let case = Case::new(BYPASS)
-        .event("PreToolUse", "*")
-        .hook(&json!({"systemMessage": 42, "hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "R"}}))
-        .call("bash", json!({"command": "echo hi"}));
-    let run = case.run();
-    assert!(!case.exists("m1"), "無效輸出的 deny 應擋下工具：{}", run.stderr);
-}
-
-/// `systemMessage` 空字串或全空白：視為沒有，不顯示。
-#[test]
-fn sa346_system_message_empty() {
-    for value in ["", "   "] {
-        let (run, events) = stream_json(Case::new(BYPASS)
-            .event("PreToolUse", "*")
-            .hook(&json!({"systemMessage": value}))
-            .call("bash", json!({"command": "echo hi"})));
-        assert!(run.stdout.is_empty() || !run.stdout.contains(value), "空白 systemMessage 不應出現在 stdout：{}", run.stdout);
-        assert!(!events.iter().any(|e| e.get("content").and_then(Value::as_str) == Some(value)),
-            "空白 systemMessage 不應產生 stream-json 事件：{events:?}");
+fn sa346_every_hook_shows_its_message() {
+    let deny = json!({"decision": "block", "reason": "R", "systemMessage": "B"});
+    for (first, second, want) in [(message("A"), deny.clone(), ["A", "B"]), (deny, message("A"), ["B", "A"])] {
+        let case = output_format(case("PreToolUse", "*", "touch m1").hook(&first).hook(&second), "stream-json");
+        let run = case.run();
+        assert_eq!(contents(&run), want.map(|text| format!("PreToolUse:Bash says: {text}")));
+        assert!(!case.exists("m1"));
+    }
+    let end = json!({"continue": false, "stopReason": "SR", "systemMessage": MARK});
+    for event in ["PreToolUse", "PostToolUse"] {
+        let run = output_format(case(event, "*", "echo hi").hook(&end), "stream-json").run();
+        assert_eq!(contents(&run), [format!("{event}:Bash says: {MARK}")]);
+        assert_eq!(run.requests.len(), 1, "{event}");
     }
 }
 
-/// 訊息含終端控制碼：interactive 畫面沒有控制碼，stream-json 內容已 strip。
 #[test]
-fn sa346_system_message_control_chars() {
-    let content = "PreToolUse:Bash says: SYSMSG";
-    let (run, events) = stream_json(Case::new(BYPASS)
-        .event("PreToolUse", "*")
-        .hook(&system_message("SYSMSG\u{1b}[31mRED"))
-        .call("bash", json!({"command": "echo hi"})));
-    // stdout 應不含控制碼（-p 模式不輸出 systemMessage）
-    assert!(!run.stdout.contains("\u{1b}[31m"), "stdout 應不含控制碼：{}", run.stdout);
-    // stream-json 內容已 strip 掉控制碼
-    assert!(find_system_event(&events, content).is_some(), "stream-json 應有 stripped system 事件：{events:?}");
-    assert!(!events.iter().any(|e| e.get("content").and_then(Value::as_str) == Some("SYSMSG\u{1b}[31mRED")),
-        "stream-json 內容應不含控制碼：{events:?}");
+fn sa346_invalid_or_blank_system_message() {
+    let cases = [
+        (json!({"systemMessage": 42}), true),
+        (json!({"systemMessage": "  "}), true),
+        // 有效的 deny 不因訊息的型別錯誤而變成放行。
+        (json!({"systemMessage": 42, "decision": "block", "reason": "R"}), false),
+    ];
+    each(&cases, |(output, ran)| {
+        let case = output_format(case("PreToolUse", "*", "touch m1").hook(output), "stream-json");
+        let run = case.run();
+        assert_eq!(contents(&run), Vec::<String>::new(), "{output}");
+        assert_eq!(case.exists("m1"), *ran, "{output}：{}", run.stderr);
+    });
 }
 
-/// exit 1 與 exit 2 也有效：systemMessage 仍被解析並顯示。
+/// 互動模式走另一條迴圈：放行與拒絕都恰好顯示一次，而且沒有訊息裡的控制碼。
 #[test]
-fn sa346_system_message_exit_codes() {
-    for exit in [1, 2] {
-        let (run, events) = stream_json(Case::new(BYPASS)
-            .event("PreToolUse", "*")
-            .hook_with(&json!({"systemMessage": "SYSMSG"}).to_string(), exit, json!({}))
-            .call("bash", json!({"command": "echo hi"})));
-        assert!(find_system_event(&events, "PreToolUse:Bash says: SYSMSG").is_some(),
-            "exit {exit} 也應解析 systemMessage：{events:?}");
+fn sa346_interactive_system_message() {
+    let text = format!("{MARK}\u{1b}[31mRED");
+    let deny = json!({"decision": "block", "reason": "R", "systemMessage": text});
+    for (output, denied) in [(message(&text), false), (deny, true)] {
+        let sb = Sandbox::new();
+        let group = |matcher: &str, output: &Value| {
+            let command = format!("cat > /dev/null; printf '%s' '{output}'");
+            json!([{"matcher": matcher, "hooks": [{"type": "command", "command": command, "timeout": 20}]}])
+        };
+        sb.settings(json!({"hooks": {
+            "PreToolUse": group("Bash", &output), "PostToolUse": group("Bash", &message(&text)), "Stop": group("", &message(&text)),
+        }}));
+        let (stub, port) = Stub::start(vec![Reply::Stream(vec![Step::Tool(bash("t1", "echo one"))])]);
+        let mut term = Term::start(&sb, port, (120, 40), &["--permission-mode", BYPASS]);
+        term.send("go\r");
+        term.wait_done(1);
+        let shown = term.screen().all().join("\n");
+        for (source, times) in [("PreToolUse:Bash", 1), ("PostToolUse:Bash", usize::from(!denied)), ("Stop", 1)] {
+            assert_eq!(shown.matches(&format!("{source} says: {MARK}RED")).count(), times, "{source}：{shown}");
+        }
+        let raw = String::from_utf8_lossy(&term.raw()).into_owned();
+        assert!(!raw.contains("\u{1b}[31mRED"), "{raw}");
+        assert!(!json!(stub.requests()).to_string().contains(MARK));
     }
 }

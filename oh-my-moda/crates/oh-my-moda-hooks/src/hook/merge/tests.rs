@@ -92,3 +92,12 @@ fn end_flag_false_when_none_end() {
     assert!(!m.end);
     assert_eq!(m.stop_reason, None);
 }
+
+/// 每個 hook 的訊息都保留，包含勝出的那個，順序同設定。
+#[test]
+fn system_messages_keep_every_hook_in_order() {
+    let with = |decision, text: &str| HookVerdict { system_message: Some(text.into()), ..verdict(decision, None) };
+    assert_eq!(merge(vec![with(Unset, "A")]).system_messages, ["A"]);
+    let mixed = vec![with(Deny("d".into()), "A"), verdict(Allow, None), with(Unset, "B"), with(Allow, "C")];
+    assert_eq!(merge(mixed).system_messages, ["A", "B", "C"]);
+}

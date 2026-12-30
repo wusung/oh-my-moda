@@ -102,6 +102,7 @@ impl AgenticLoop {
             self.erase_parent_spinner();
             outcome.failures.iter().for_each(|notice| tool_render::render_notice(notice));
         }
+        self.show_system_messages(&outcome.system_messages, &source, render);
         if let Some(reason) = outcome.stop {
             let reason = strip_terminal_controls(&reason);
             self.hold_hook_text(&format!("{source} hook stopped continuation (tool call {}): {reason}", call.id));
@@ -119,7 +120,6 @@ impl AgenticLoop {
             let shown = stop_hook::shorten(context);
             self.hold_hook_text(&format!("{source} hook additional context (tool call {}): {shown}", call.id));
         }
-        self.show_system_messages(&outcome.system_messages, &source, render);
         rewritten
     }
 
@@ -127,28 +127,22 @@ impl AgenticLoop {
         self.hook_contexts.lock().unwrap().push(system_reminder::wrap(text));
     }
 
-    /// 顯示 hook 的 `systemMessage`：互動模式印 `<來源> says: <訊息>`；
-    /// `-p --output-format stream-json` 送出 system 事件。`-p` 純文字不輸出。
-    /// 不送給模型，不寫進會話紀錄（SA-346 批次 1c，規則 10）。
-    pub(super) fn show_system_messages(&mut self, messages: &[String], source: &str, render_tool_events: bool) {
-        if messages.is_empty() {
-            return;
-        }
-        let session_id: String = self.session_id().to_string();
-        for msg in messages {
-            let shown = format!("{} says: {}", source, strip_terminal_controls(msg));
-            if render_tool_events {
-                tool_render::render_hook_note(&shown);
+    /// 顯示 hook 的 `systemMessage`：互動模式印 `<來源> says: <訊息>`，stream-json 送出事件，
+    /// `-p` 的純文字與 json 輸出沒有。不送給模型，不寫進會話紀錄。
+    pub(super) fn show_system_messages(&mut self, messages: &[String], source: &str, render: bool) {
+        for message in messages {
+            let content = format!("{source} says: {}", strip_terminal_controls(message));
+            if render {
+                tool_render::render_hook_note(&content);
             }
-            if let Some(sink) = self.event_sink.as_mut() {
-                sink(json!({
-                    "type": "system",
-                    "subtype": "informational",
-                    "content": shown,
-                    "level": "notice",
-                    "session_id": session_id.clone(),
-                }));
-            }
+            self.emit(json!({
+                "type": "system",
+                "subtype": "informational",
+                "content": content,
+                "level": "notice",
+                "uuid": uuid::Uuid::new_v4().to_string(),
+                "session_id": self.session_id,
+            }));
         }
     }
 

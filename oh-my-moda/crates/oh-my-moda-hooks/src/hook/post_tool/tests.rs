@@ -160,3 +160,18 @@ fn sa346_payload_has_only_known_fields() {
     assert_eq!(failed["is_interrupt"], false);
     assert!(failed.get("tool_response").is_none(), "{failed}");
 }
+
+#[test]
+fn sa346_system_message_is_kept_and_other_exit_codes_still_fail() {
+    let output = json!({"systemMessage": "M"});
+    for (code, on_failure) in [(0, false), (1, false), (1, true), (2, false)] {
+        let verdict = judge(SUCCESS, &hook(on_failure), exited(code, &output));
+        assert_eq!(verdict.outcome.system_messages, ["M"], "{code}");
+        assert_eq!(verdict.failure.is_some(), code == 1 && !on_failure, "{code}");
+        assert_eq!(verdict.outcome.reasons.is_empty(), code != 2 && !on_failure, "{code}");
+    }
+    let invalid = judge(SUCCESS, &hook(false), exited(0, &json!({"systemMessage": 42})));
+    assert!(invalid.failure.is_some() && invalid.outcome.system_messages.is_empty());
+    let blank = judge(SUCCESS, &hook(false), exited(0, &json!({"systemMessage": " "})));
+    assert!(blank.failure.is_none() && blank.outcome.system_messages.is_empty());
+}

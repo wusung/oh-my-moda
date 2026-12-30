@@ -7,7 +7,6 @@ use super::stop_hook::StopState;
 use super::tool_permission::{should_show_permission_notification, ToolPermission};
 use super::{empty_response, prompt_answer, AgenticLoop};
 use oh_my_moda_config::permission::HookVote;
-use oh_my_moda_hooks::claude_tool_name;
 use oh_my_moda_model::traits::Generation;
 use std::future::Future;
 use std::pin::Pin;
@@ -93,8 +92,6 @@ impl AgenticLoop {
                     }
                     // hook 只在這裡執行一次；process_tool_call() 沿用同一份結果與生效參數（D-196）。
                     let mut prepared = self.prepare_call(&tool_call).await;
-                    let source = format!("PreToolUse:{}", claude_tool_name(&tool_call.name));
-                    self.show_system_messages(&prepared.system_messages, &source, self.render_tool_events);
                     let permission = self.prepared_gate(&prepared).await;
                     // 拒絕的分支不會進 process_tool_call()，所以在這裡登記結束回合；ask 仍等核准後（SA-346）。
                     if prepared.hook.vote != HookVote::Ask {
@@ -102,7 +99,7 @@ impl AgenticLoop {
                     }
                     match permission {
                         ToolPermission::Deny(msg) => {
-                            prepared.show_notices(self.render_tool_events);
+                            self.show_hook_output(&prepared, self.render_tool_events);
                             guard.record(&tool_call.name, &tool_call.args, &format!("denied: {msg}"));
                             messages.push(tool_result_message(&tool_call_id, msg.clone(), true));
                             self.record_tool_result(&tool_call_id, &msg, true);
@@ -117,6 +114,7 @@ impl AgenticLoop {
                                 // 只回一次 y 就卡住（ac200_07；DEVELOP-REGRESS-37237a7）。
                             } else {
                                 // Minimize permission notifications: automatically deny in auto/accept/dontAsk mode
+                                self.show_hook_output(&prepared, self.render_tool_events);
                                 let denied_msg = prompt_answer::auto_denied_message(self.settings.permissions.prompts, &tool_call.name, &prepared.call.args, &reason);
                                 guard.record(&tool_call.name, &tool_call.args, &denied_msg);
                                 messages.push(tool_result_message(&tool_call_id, denied_msg.clone(), true));
@@ -132,6 +130,7 @@ impl AgenticLoop {
                             if let Some(denied_msg) = self.classifier_failed_denied(
                                 &prepared.call, arguments.as_ref(), &msg, &mut guard, &mut tool_results, self.render_tool_events,
                             ).await? {
+                                self.show_hook_output(&prepared, self.render_tool_events);
                                 messages.push(tool_result_message(&tool_call_id, denied_msg.clone(), true));
                                 self.record_tool_result(&tool_call_id, &denied_msg, true);
                                 tool_results.push(denied_msg.clone());

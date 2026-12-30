@@ -3487,6 +3487,19 @@ v0.12.0 起，hook 可以在工具執行後提供說明給模型：
 - 超過 10,000 字元時，完整內容存入會話目錄，送給模型的是檔案路徑與開頭 2,000 字元。
 - 內容寫入會話紀錄，恢復會話時照樣送出，不重新執行 hook。
 
+### PreToolUse hook 結束回合：`continue: false`（對應 SA-346 / REQ-309）
+
+v0.12.0 起支援（尚未出版），可搭配任何決策：
+
+```json
+{"continue": false, "stopReason": "請先開維護單"}
+```
+
+- 不影響這次工具是否執行：沒有決策或 `allow` 時工具照常執行，`deny` 或 exit 2 時不執行；同一次回覆的其他工具都處理完才結束，不再請求模型，也不執行 `Stop` hook。
+- 搭配 `ask` 時，使用者核准才會結束；拒絕或沒有人能回答時不結束，模型會收到拒絕的理由並繼續。
+- 沒有 `stopReason` 時，理由是 `Execution stopped by PreToolUse hook`。
+- `-p` 不輸出回答，結束碼 0。理由寫入會話紀錄，恢復會話後模型看得到。在子代理中只結束子代理。
+
 ### 工具執行後的 hook：`PostToolUse`、`PostToolUseFailure`（對應 SA-346 / REQ-309）
 
 v0.12.0 起支援（尚未出版）。工具成功後執行 `PostToolUse`，失敗後執行 `PostToolUseFailure`，例如修改檔案後執行格式檢查，把問題告訴模型：
@@ -3512,7 +3525,7 @@ v0.12.0 起支援（尚未出版）。工具成功後執行 `PostToolUse`，失�
 - 符合的 hook 同時執行，全部完成後才繼續；結果依設定順序排列。
 - `continue: false` 時，同一次回覆的其他工具仍會執行完，之後不再請求模型，也不執行 `Stop` hook。`-p` 不輸出回答，結束碼 0，並在 stderr 說明原因。在子代理中只結束子代理。
 - 結束碼不是 0 或 2 時，合法的 JSON 照樣採用。其他失敗在互動模式顯示 `PostToolUse:<工具> hook failed`，`-p` 不提示，都不送給模型；設 `"onFailure": "block"` 時，失敗說明會送給模型。
-- **尚未支援 `updatedToolOutput` 與 `updatedMCPToolOutput`**：模型仍會收到原本的結果，並在 stderr 警告。請勿用它遮蔽機密。
+- 以 `updatedToolOutput` 取代模型看到的結果，見下方「取代工具的結果」。
 
 hook 的輸入：
 
@@ -3539,6 +3552,32 @@ hook 的輸入：
 
 Bash 的 `stdout` 與 `stderr` 分開提供；Claude Code 把兩者合併在 `stdout`。
 
+**取代工具的結果：** `PostToolUse` 可以換掉模型看到的內容，例如遮蔽機密。v0.12.0 起支援（尚未出版）：
+
+```json
+{"hookSpecificOutput": {
+  "hookEventName": "PostToolUse",
+  "updatedToolOutput": {"stdout": "[已遮蔽]", "stderr": "", "interrupted": false, "isImage": false}
+}}
+```
+
+| 工具 | `updatedToolOutput` 的必要欄位 |
+|---|---|
+| Bash | `stdout`、`stderr`、`interrupted` |
+| Read | `type`（`"text"`）、`file.filePath`、`file.content`、`file.numLines`、`file.startLine` |
+| Write | `type`、`filePath`、`content` |
+| Edit | `filePath`、`oldString`、`newString` |
+| Glob、Grep | `filenames`、`numFiles`；Grep 另需 `content` |
+| MCP 工具 | 任何內容：字串與內容區塊原樣採用，物件與數字轉成 JSON 文字 |
+| 其他（Agent、Skill 等） | 不支援 |
+
+- 最簡單的寫法是讀入 `tool_response`，改掉內容後整個寫回。
+- **欄位缺少或型別錯誤時不採用**，模型收到原本的結果，並在 stderr 警告。用來遮蔽機密時，請確認沒有這個警告。
+- 多個 hook 都取代時，採用設定順序最後一個有效的。每個 hook 收到的都是原本的結果。
+- 取代後的內容用於模型、會話紀錄與 stream-json；互動模式的畫面仍顯示原本的結果。
+- `updatedMCPToolOutput` 只適用 MCP 工具；兩者都有時採用 `updatedToolOutput`。
+- **輸出過長時的限制：** 原本的輸出已存成檔案，hook 收到的是檔案路徑與開頭一段。要遮蔽內容時請整段換掉；只取代部分文字會留下檔案路徑，模型仍可讀到完整的輸出。
+
 ### Stop hook 的決策（對應 D-202 / REQ-004 FR-004-11～13、15）
 
 v0.12.0 起與 Claude Code 相同。模型給出最終回答時執行全部 `Stop` hook，再合併結果：
@@ -3563,6 +3602,25 @@ v0.12.0 起與 Claude Code 相同。模型給出最終回答時執行全部 `Sto
 - 只因 `additionalContext` 而繼續時，各次回答直接相接，中間沒有分隔。
 - `continue: false` 搭配 `block` 或 exit 2 時不輸出回答（JSON 的 `result` 為空字串），結束碼 0，並在 stderr 說明。
 - 回答結尾已有換行時，不再多補一個。
+
+### hook 顯示訊息給使用者：`systemMessage`（對應 SA-346 / REQ-309）
+
+v0.12.0 起支援（尚未出版），適用 `PreToolUse`、`PostToolUse`、`PostToolUseFailure`、`Stop`：
+
+```json
+{"systemMessage": "這個目錄下週會搬移"}
+```
+
+| 模式 | 結果 |
+|---|---|
+| 互動 | 顯示 `PreToolUse:Bash says: 這個目錄下週會搬移`；`Stop` 為 `Stop says: …` |
+| `-p --output-format stream-json` | 事件 `{"type": "system", "subtype": "informational", "content": "PreToolUse:Bash says: …", "level": "notice"}`，另有 `uuid`、`session_id` |
+| `-p` 的 `text`、`json` | 不輸出 |
+
+- 只給使用者看，不送給模型，也不寫入會話紀錄。要告訴模型請用 `additionalContext`。
+- 每個 hook 各顯示一則，依設定順序；終端控制碼會移除。空白視同沒有。
+- 可搭配其他輸出，exit 0、1、2 都有效。exit 1 只有 `systemMessage` 時仍算 hook 失敗，`"onFailure": "block"` 照樣生效。
+- 必須是字串，否則整份輸出無效；但 `PreToolUse` 有效的 `deny` 仍會擋下。
 
 ### Hook 逾時（`timeout` 欄位，對應 D-112 / REQ-004 FR-004-06）
 

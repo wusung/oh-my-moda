@@ -54,7 +54,7 @@ pub(super) struct Prepared {
 
 impl Prepared {
     /// 互動模式顯示 hook 失敗；`-p` 不提示，一律不送給模型。
-    pub(super) fn show_notices(&self, render_tool_events: bool) {
+    fn show_notices(&self, render_tool_events: bool) {
         for notice in self.notices.iter().filter(|_| render_tool_events) {
             crate::tool_render::render_notice(notice);
         }
@@ -143,6 +143,14 @@ impl AgenticLoop {
         prepared.system_messages = outcome.system_messages;
         prepared.hook.loss = tool.loss(&prepared.call.args);
         prepared
+    }
+
+    /// 顯示 hook 的失敗提示與 `systemMessage`。每次工具呼叫只顯示一次：
+    /// 在 `process_tool_call`，或在 streaming 提早拒絕的分支。
+    pub(super) fn show_hook_output(&mut self, prepared: &Prepared, render: bool) {
+        prepared.show_notices(render);
+        let source = format!("PreToolUse:{}", claude_tool_name(&prepared.call.name));
+        self.show_system_messages(&prepared.system_messages, &source, render);
     }
 
     /// 依 hook 的結果與生效參數判定權限。

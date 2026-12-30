@@ -3,7 +3,6 @@
 #![cfg(target_os = "linux")]
 
 use crate::d196_support::{Case, run_marker, tool};
-const APPROVER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/d183_approver.py");
 use serde_json::{Value, json};
 
 const BYPASS: &str = "bypassPermissions";

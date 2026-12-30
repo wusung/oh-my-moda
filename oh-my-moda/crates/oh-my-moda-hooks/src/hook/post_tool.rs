@@ -112,7 +112,7 @@ impl Hooks {
             merged.contexts.extend(outcome.contexts);
             merged.failures.extend(failure.map(|detail| format!("{event}:{tool} hook failed\n{detail}")));
             merged.warnings.extend(warning.filter(|text| stop::first_time(session.session_id, hook, text)));
-            merged.system_messages.extend(outcome.system_messages.iter().cloned());
+            merged.system_messages.extend(outcome.system_messages);
             match rewrite {
                 Some((field, Ok(value))) => merged.rewrites.push(OutputRewrite { hook: display_name(hook), field, value }),
                 Some((field, Err(problem))) => {
@@ -187,7 +187,10 @@ fn judge(event: &str, hook: &HookCommand, outcome: HookOutcome) -> Verdict {
             let decided = outcome.end || !outcome.reasons.is_empty();
             let empty = outcome.contexts.is_empty() && !matches!(rewrite, Some((_, Ok(_))));
             if !decided && (empty || failure.blocking_detail(hook).is_some()) {
-                return Verdict { rewrite, ..failed(hook, failure) };
+                // `systemMessage` 不算判定：照樣顯示，也照樣回報失敗。
+                let mut verdict = Verdict { rewrite, ..failed(hook, failure) };
+                verdict.outcome.system_messages = outcome.system_messages;
+                return verdict;
             }
             outcome
         }
