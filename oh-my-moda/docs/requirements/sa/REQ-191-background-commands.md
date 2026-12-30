@@ -36,6 +36,7 @@ omd 現況：Bash 工具僅有前景逾時（`bash_timeout_secs()`，env 可調�
 - FR-191-10（記憶體上限）：`CLAUDE_CODE_TOOL_MEMORY_LIMIT`（bytes 或 K/M/G/T 後綴；`0`/`off`/`false`/`no`/`none` 關閉；其餘無法解析值忽略）對 Bash＋Monitor（REQ-190）指令以 cgroup（Linux/WSL）套用 session 級共用上限；cgroup 建立失敗 → 不限制＋debug log；行程首次啟動後設定即固定；核心 OOM kill 不在結果中標示。僅 Linux/WSL；其他平台忽略此變數。
 - FR-191-11（排除清單）：`CLAUDE_CODE_TOOL_MEMORY_CGROUP_EXCLUDE`：逗號分隔種類（`mcp`/`lsp`/`hooks`/`plugin`/`helper`/`agent`）；`none`＝全納入；`all-new`＝僅 Bash/Monitor；未知名稱忽略；未設定時採內建預設集合；權限閘門 hook 及其 MCP server 永遠排除。
 - FR-191-12（輸出落檔）：背景指令 stdout/stderr 寫入 session 暫存檔（路徑隨啟動結果回傳），供 `/tasks` 檢視與除錯；session 結束清理（或依 `CLAUDE_CODE_SESSION_RETENTION`，見 REQ-176）。
+- FR-191-13（背景命令完成通知）：背景指令結束（Exited／Stopped）時，模型在下一回合（互動會話閒置時自成一回合）收到一則 `<task-notification>` 通知；每則含 `<task-id>`、`<output-file>`、`<status>`（completed／failed／killed）與 `<summary>`。`summary` 結尾：Exited 碼 0 → `completed (exit code 0)`；Exited 碼 n → `failed with exit code n`；無結束碼 → `was terminated by a signal`；Stopped → 沿用 `StopReason::message` 現有文字。描述取命令第一行，換行換空白，`<`、`>`、`&` 轉為 `&lt;`、`&gt;`、`&amp;`；不放輸出內容，只給檔案路徑。只通知主對話；子代理啟動的項目不出現在主對話；已脫離（detached）、使用者主動停止（User）、離開（Leave）、SubagentEnd 不通知。`-p` 模式只在回合進行中通知，回答印出後不再多送。
 
 # 非功能需求
 
@@ -65,6 +66,11 @@ omd 現況：Bash 工具僅有前景逾時（`bash_timeout_secs()`，env 可調�
 - AC-191-09：Linux/WSL：`CLAUDE_CODE_TOOL_MEMORY_LIMIT=256M`，背景指令配置 512MB → 被核心 kill；失敗時 debug log 載明 cgroup 未生效（模擬注入）。
 - AC-191-10：`CLAUDE_CODE_TOOL_MEMORY_CGROUP_EXCLUDE="mcp,hooks"` → MCP server 與權限閘門 hook 不受上限；未知名稱 `bogus` 被忽略不報錯。
 - AC-191-11：foreground subagent 啟動背景指令後 subagent 結束 → 指令被停止；主對話啟動者不受影響。
+- AC-191-12：背景命令正常結束（exit code 0）→ 下一回合收到 `<task-notification>`，`status=completed`，`summary` 結尾 `completed (exit code 0)`，並含 output-file 路徑。
+- AC-191-13：背景命令失敗（exit code n）→ `status=failed`，`summary` 為 `failed with exit code n`。
+- AC-191-14：信號終止（無結束碼）→ `status=failed`，`summary` 為 `was terminated by a signal`。
+- AC-191-15：Stopped（被停止）→ `status=killed`，`summary` 為 `StopReason::message`。
+- AC-191-16：子代理啟動的背景命令不出現在主對話通知；detached、User、Leave、SubagentEnd 不觸發通知；`-p` 回答印出後不再多送。
 
 # 開放問題
 
@@ -72,7 +78,7 @@ omd 現況：Bash 工具僅有前景逾時（`bash_timeout_secs()`，env 可調�
 - OQ-2【Lead】：cgroup v1 與無 cgroup 環境（部分容器）的降級策略——文件僅說「cgroup 建立失敗則不限制」，ommd 沿用即可？
 - OQ-3【Lead】：FR-191-09（背景 subagent 指令 3 分鐘移入）是否納入 v1？建議：納入但可由旗標關閉，與 CC 一致。
 - OQ-4【PM】：`-p` 純文字 prompt 的 10 分鐘預設是否對 ommd 直接適用（ommd 的 `-p` 語義是否與 CC 一致，REQ-012／REQ-021）？
-- OQ-5【Lead】：背景任務完成時是否主動注入通知（類似 Monitor 事件）？CC 行為為「下次互動時可見」；建議 v1 不主動打斷，僅 `/tasks` 可查。
+- OQ-5【Lead】：已由 D-337 取代。背景任務完成時主動注入 `<task-notification>` 通知模型，對齊 Claude Code「下次互動時可見」並擴展為互動閒置時自成一回合；不再僅 `/tasks` 可查（見 FR-191-13、AC-191-12～16）。
 
 # 相依
 
@@ -86,3 +92,4 @@ omd 現況：Bash 工具僅有前景逾時（`bash_timeout_secs()`，env 可調�
 # 變更紀錄
 
 - 2026-12-05：初版。來源：使用者指示巡檢並挑選未有 REQ 的功能區。CC 行為依 code.claude.com/docs/en/tools-reference（Background commands 節：run_in_background、/tasks、subagent 歸屬、-p 語義、時限 30 分／2 小時／-p 文字 10 分、v2.1.285/v2.1.288、BASH_DEFAULT_TIMEOUT_MS／BASH_MAX_TIMEOUT_MS、前景逾時自動移入背景與 sleep 例外、CLAUDE_CODE_DISABLE_BACKGROUND_TASKS、bare mode、cwd 不延續訊息、CLAUDE_CODE_TOOL_MEMORY_LIMIT（v2.1.233+）與 CLAUDE_CODE_TOOL_MEMORY_CGROUP_EXCLUDE（v2.1.246+、種類清單、權限閘門 hook 永遠排除）、2026-12-05 讀取）。ommd 現況：bash.rs 僅前景逾時；無背景任務註冊表；無 cgroup 上限；REQ-036 為 --background daemon（不同語義）；REQ-158 僅涉及 subagent 背景限制。
+- 2026-12-31：依 D-337 導覽節「lead 補充：範圍、設計與測試」補充 FR-191-13（背景命令完成通知）與 AC-191-12～16，取代 OQ-5「v1 不主動打斷」建議，對齊 Claude Code 完成即通知。
