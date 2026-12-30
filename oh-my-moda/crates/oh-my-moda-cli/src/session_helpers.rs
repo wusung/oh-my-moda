@@ -166,16 +166,7 @@ pub(crate) fn ensure_active_session(resolved: Option<Uuid>, no_persistence: bool
 
 /// D-022: store `name` on the existing session record `id` (no-op when unchanged).
 pub(crate) fn persist_session_name(store: &SessionStore, id: &Uuid, name: &str) -> Result<(), SessionError> {
-    let invalid = |e: serde_json::Error| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e));
-    let path = store.record_path(id);
-    let raw = std::fs::read_to_string(&path).map_err(SessionError::Io)?;
-    let mut record: oh_my_moda_agent::cli_session_store::SessionRecord =
-        serde_json::from_str(&raw).map_err(invalid)?;
-    if record.name.as_deref() == Some(name) {
-        return Ok(());
-    }
-    record.name = Some(name.to_string());
-    atomic_write(&path, &serde_json::to_string_pretty(&record).map_err(invalid)?)
+    store.set_name(id, name)
 }
 
 /// OQ-6：store `agent`（及其 prompt 與 model）on the existing session record `id` (no-op when unchanged).

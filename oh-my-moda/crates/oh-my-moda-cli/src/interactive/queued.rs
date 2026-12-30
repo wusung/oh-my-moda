@@ -73,7 +73,7 @@ pub(super) fn submit(raw: &str, paste: &PasteState, gate: &mut PretypeGate) -> O
 
 /// 之後排入的訊息以 `session` 的 hook 檢查。
 pub(super) fn install_checks(agent: &Arc<Mutex<Agent>>, session: Option<Uuid>) {
-    let hooks = agent.lock().unwrap_or_else(|e| e.into_inner()).prompt_hooks(turn_interrupt::session_key(session), None);
+    let hooks = agent.lock().unwrap_or_else(|e| e.into_inner()).prompt_hooks(turn_interrupt::session_key(session));
     checks::install(hooks);
 }
 

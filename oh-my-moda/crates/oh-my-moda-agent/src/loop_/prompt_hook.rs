@@ -4,6 +4,7 @@
 
 use super::{stop_hook, user_messages::MidTurnInbox, AgenticLoop};
 use crate::agent::Agent;
+use crate::cli_session_store::SessionStore;
 use crate::history::{HistoryEntry, HistoryRecorder};
 use crate::plan_mode::PlanModeState;
 use crate::system_reminder;
@@ -12,6 +13,7 @@ use oh_my_moda_model::traits::Generation;
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
+use uuid::Uuid;
 
 /// 一則使用者訊息與它的 hook 內容。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -40,7 +42,6 @@ impl PromptInputs {
 pub struct PromptHooks {
     hooks: Hooks,
     session_id: String,
-    session_title: Option<String>,
     scratchpad_dir: Option<PathBuf>,
     recorder: Option<HistoryRecorder>,
     /// 與 agent 共用，因此 `/plan` 切換後讀到的是目前的模式。
@@ -49,12 +50,11 @@ pub struct PromptHooks {
 
 impl Agent {
     /// 沒有設定這個 hook 時為 `None`。`session_id` 只在 agent 自己沒有會話代號時使用，與其他 hook 的值一致。
-    pub fn prompt_hooks(&self, session_id: String, session_title: Option<String>) -> Option<PromptHooks> {
+    pub fn prompt_hooks(&self, session_id: String) -> Option<PromptHooks> {
         let hooks = Hooks::new(self.settings.as_ref().clone()).with_plugins(self.plugin_hooks());
         hooks.has_user_prompt().then(|| PromptHooks {
             hooks,
             session_id: self.event_session_id.clone().or_else(|| self.session_id.map(|id| id.to_string())).unwrap_or(session_id),
-            session_title,
             scratchpad_dir: self.scratchpad_dir.clone(),
             recorder: self.history_recorder.clone(),
             plan_mode: self.plan_mode.clone(),
@@ -79,18 +79,39 @@ impl PromptHooks {
         &self.session_id
     }
 
-    /// 對一則訊息執行全部 hook。
+    /// 將會話名稱寫入紀錄；沒有會話紀錄時回 `Ok(None)`；標題去掉前後空白後為空，
+    /// 或超過 300 個字元回 `Err(原因)`；否則 `set_name`，回 `Ok(Some(名稱))`。
+    pub fn rename_session(&self, title: &str) -> Result<Option<String>, String> {
+        let Some(id) = Uuid::parse_str(&self.session_id).ok() else { return Ok(None); };
+        let store = SessionStore::with_default_dir();
+        if store.read_existing(&id).map_err(|e| e.to_string())?.is_none() {
+            return Ok(None);
+        }
+        let trimmed = title.trim();
+        if trimmed.is_empty() || trimmed.chars().count() > 300 {
+            return Err(format!("session title too long or empty: {title}"));
+        }
+        store.set_name(&id, trimmed).map_err(|e| e.to_string())?;
+        Ok(Some(trimmed.to_string()))
+    }
+
+    /// 對一則訊息執行全部 hook。從會話紀錄讀目前名稱放入 `session_title`。
     pub async fn check(&self, prompt: &str) -> UserPromptOutcome {
         let cwd = crate::exec_cwd::current().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
         let transcript = self.recorder.as_ref().and_then(HistoryRecorder::transcript_path);
         let mode = serde_json::to_value(self.plan_mode.get()).ok();
+        let session_title = Uuid::parse_str(&self.session_id)
+            .ok()
+            .and_then(|id| SessionStore::with_default_dir().read_existing(&id).ok())
+            .flatten()
+            .and_then(|record| record.name);
         let input = UserPromptInput {
             session_id: &self.session_id,
             cwd: &cwd,
             permission_mode: mode.as_ref().and_then(Value::as_str).unwrap_or("default"),
             scratchpad_dir: self.scratchpad_dir.as_deref(),
             transcript_path: transcript.as_deref(),
-            session_title: self.session_title.as_deref(),
+            session_title: session_title.as_deref(),
             prompt,
         };
         self.hooks.run_user_prompt(input).await

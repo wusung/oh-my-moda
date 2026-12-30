@@ -58,7 +58,7 @@ pub(super) fn start_input() -> Arc<StreamInput> {
 pub(super) async fn run(mut stream: Stream<'_>, mut agent: Agent) -> ! {
     oh_my_moda_agent::retry_event::enable(); // D-110
     let (inbox, echo) = (Arc::clone(&stream.input), stream.echo());
-    let hooks = agent.prompt_hooks(stream.session_id.to_string(), None).map(Arc::new);
+    let hooks = agent.prompt_hooks(stream.session_id.to_string()).map(Arc::new);
     agent = agent.with_mid_turn_inbox(move || {
         let messages = inbox.take_plain();
         echo(&messages);

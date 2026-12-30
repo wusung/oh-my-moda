@@ -30,8 +30,14 @@ impl Current {
         Self { id, name, resumed_name }
     }
 
-    /// 上分隔線顯示的名稱（FR-207-15）。
-    pub(crate) fn shown_name(&self) -> Option<&str> {
+    /// 上分隔線顯示的名稱（FR-207-15）。會被 hook 的 `sessionTitle` 重新命名時，以新名稱更新。
+    pub(crate) fn shown_name(&mut self) -> Option<&str> {
+        if let Some(id) = self.id {
+            if let Some(name) = oh_my_moda_cli::prompt_hook::take_renamed(&id.to_string()) {
+                oh_my_moda_cli::statusline::rename(&name);
+                self.name = Some(name);
+            }
+        }
         self.name.as_deref().or(self.resumed_name.as_deref())
     }
 }

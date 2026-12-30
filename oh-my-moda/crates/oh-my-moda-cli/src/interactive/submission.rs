@@ -49,7 +49,7 @@ pub(super) async fn check(prompt: &str, sub: &mut Submission, agent: &Arc<Mutex<
         return Ok(());
     }
     let key = turn_interrupt::session_key(session);
-    let hooks = agent.lock().unwrap().prompt_hooks(key.clone(), None); // 執行 hook 時不持有 agent 的鎖
+    let hooks = agent.lock().unwrap().prompt_hooks(key.clone()); // 執行 hook 時不持有 agent 的鎖
     let Some(hooks) = hooks else { return Ok(()) };
     if crate::setup::model_unset::block_unset_turn(agent).await {
         return Err(Stopped); // 沒有模型可送，不先執行 hook

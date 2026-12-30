@@ -17,7 +17,7 @@ pub(super) enum Gate {
 
 /// 檢查一則訊息。`closed` 完成表示用戶端已斷線，執行中的 hook 隨之終止。
 pub(super) async fn check(input: &str, agent: &Mutex<Agent>, session_id: &str, closed: impl Future<Output = ()>) -> Gate {
-    let hooks = agent.lock().unwrap_or_else(PoisonError::into_inner).prompt_hooks(session_id.to_string(), None);
+    let hooks = agent.lock().unwrap_or_else(PoisonError::into_inner).prompt_hooks(session_id.to_string());
     let Some(hooks) = hooks else { return Gate::Passed };
     let checked = tokio::select! {
         biased;

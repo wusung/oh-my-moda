@@ -373,6 +373,7 @@ mod sa346_hook_output;
 mod sa346_matcher;
 mod sa346_post_tool;
 mod sa346_prompt_interactive;
+mod sa346_prompt_policy;
 mod sa346_prompt_print;
 mod sa346_prompt_queue;
 mod sa346_prompt_remote;

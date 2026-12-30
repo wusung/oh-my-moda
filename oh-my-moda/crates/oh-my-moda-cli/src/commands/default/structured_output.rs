@@ -88,7 +88,7 @@ pub(super) async fn run_turns(
 
 /// 逐則執行 `UserPromptSubmit` hook（SA-346），回傳可以送出的訊息；全部被擋下時為 `Err`，內容是最後一則的說明。
 async fn check_prompts(agent: &Agent, prompts: Vec<String>, session_id: &str) -> anyhow::Result<Result<Vec<String>, String>> {
-    let Some(hooks) = agent.prompt_hooks(session_id.to_string(), None) else { return Ok(Ok(prompts)) };
+    let Some(hooks) = agent.prompt_hooks(session_id.to_string()) else { return Ok(Ok(prompts)) };
     let mut cfg = TurnInterruptConfig::for_session(session_id.to_string(), false);
     cfg.print = true;
     let show = |notice| prompt_hook::print_notice(notice, hooks.session_id()).into_iter().for_each(|event| agent.emit_event(event));
