@@ -788,6 +788,7 @@ mod compact_entry;
 mod history_injection;
 mod loop_setup;
 mod session_prompt;
+mod skill_prompt;
 pub(crate) mod system_prompt_parts;
 use system_prompt_parts::SystemPromptParts;
 #[cfg(test)]

@@ -5,7 +5,7 @@
 //! 到暫存 agent，否則 `/skill <外掛技能名稱>` 會找不到技能。
 
 use oh_my_moda_agent::agent::Agent;
-use oh_my_moda_agent::slash_commands::SlashCommandHandler;
+use oh_my_moda_agent::slash_commands::{SkillPrompt, SlashCommandHandler};
 use oh_my_moda_agent::subagent::SubagentManager;
 use oh_my_moda_model::traits::{Generation, GenerationChunk, Model};
 use oh_my_moda_config::settings::Settings;
@@ -178,7 +178,9 @@ async fn top_level_skill_prompt_returns_body_d102() {
     write_skill(tmp.path(), "greet-plugin", "Reply QA-greet-plugin.");
     let handler = make_handler(make_agent_with_plugin(tmp.path()));
 
-    let body = handler.top_level_skill_prompt("/greet-plugin").await.expect("plugin skill should resolve");
+    let Some(SkillPrompt::Text(body)) = handler.top_level_skill_prompt("/greet-plugin").await else {
+        panic!("plugin skill should resolve");
+    };
     assert!(body.contains("Reply QA-greet-plugin."), "skill body should be returned, got: {body}");
     assert!(handler.top_level_skill_prompt("/greet-plugin extra args").await.is_some());
 }

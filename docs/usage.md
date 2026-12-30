@@ -4570,7 +4570,39 @@ arguments: [issue, branch]
 - 其他名稱保留原文，包括 `$HOME` 與 `${CLAUDE_EFFORT}`（ommd 沒有 effort 設定）。大括號不可省略。
 - 要顯示占位符本身，請在前面加 `\`，例如 `\$0`。
 - 參數值中的 `$0`、`${CLAUDE_SKILL_DIR}` 等文字不會再代換。
-- 尚不支援在內文中以 `` !`命令` `` 執行命令。
+
+**在技能內文執行命令**（v0.12.0 起，尚未出版）
+
+技能送給模型之前，ommd 先執行內文中的命令，並換成它的輸出：
+
+````markdown
+---
+description: 審查目前的改動
+allowed-tools: Bash(git diff *), Bash(npm test *)
+---
+目前分支：!`git branch --show-current`
+
+```!
+git diff --stat
+npm test --silent
+```
+````
+
+- **寫法**：行內用 `` !`命令` ``，`!` 必須在行首或空白之後；多行用 ` ```! ` 區塊，整塊是一個命令。其他寫法保留原文。
+- **參數**：`$ARGUMENTS`、`$0` 等先代入命令再執行，所以參數可以改變命令的內容。權限以代入後的命令判定。參數值與輸出裡的 `` !`…` `` 只是文字，不會執行。
+- **權限**：與模型執行 Bash 時相同，另外計入該技能 `allowed-tools` 的規則；`deny` 與 `ask` 優先。這裡不會詢問你：有任何一個命令需要核准，整個技能就中止，所有命令都不執行。`auto` 模式也是如此。
+- **失敗**：結束碼不是 0 或逾時（同 Bash 工具，`OMMD_BASH_TIMEOUT_SECS`），整個技能中止。`grep`、`diff` 等命令以 1 結束不算失敗。
+- **中止時**：你輸入的 `/<名稱>` 不會送給模型，畫面顯示原因；模型以 `Skill` 載入時，模型收到同樣的錯誤訊息，會話繼續。執行期間按 Esc 可以中止。
+- **PreToolUse hook** 不會對這些命令觸發。
+- `allowed-tools` 可以使用上表的變數，例如 `Bash(${CLAUDE_SKILL_DIR}/check.sh *)`。目錄名稱含 `*`、`?`、`[`、`(`、`)`、`\`、`$` 時，該條規則無效。
+
+以設定 `disableSkillShellExecution` 停用。停用後每個命令換成 `[shell command execution disabled by policy]`，技能照常送出：
+
+```json
+{ "disableSkillShellExecution": true }
+```
+
+判定順序：managed 設為 `true` 就停用；否則以 `--settings`、`.claude/settings.local.json` 的值為準；都沒有設定時，使用者層或專案層任一為 `true` 就停用。專案層不能取消使用者的設定。
 
 （對應 SA-331）
 
