@@ -84,7 +84,7 @@ pub(super) async fn handle(
     let Some(answer) = answer(prompt, agent, session).await else { return };
     match output_format {
         "json" | "stream-json" => {
-            let mut result = make_result(false, "success", &answer.text);
+            let mut result = make_result(false, "success", answer.text.trim_end());
             result
                 .as_object_mut()
                 .unwrap()

@@ -66,12 +66,13 @@ fn sends_requests(args: &Args) -> bool {
     if args.startup_download || args.plugin_url.is_some() || !args.file.is_empty() {
         return true;
     }
-    if args.print && !args.disable_slash_commands && args.output_format == "text" {
-        // 本機或不可用的斜線指令不送模型請求；僅決定是否在啟動時驗證代理。
-        if registry::from_prompt(&args.prompt.join(" ")).is_some_and(|c| {
-            matches!(c.print, PrintKind::Local | PrintKind::Unavailable)
-        }) {
-            return plan::configured_endpoint().is_some();
+    if args.print && !args.disable_slash_commands && args.output_format != "stream-json" {
+        let prompt = args.prompt.join(" ");
+        if registry::answers_locally(&prompt) {
+            return plan::configured_endpoint().is_some(); // 用量指令可能查詢方案端點
+        }
+        if registry::from_prompt(&prompt).is_some_and(|c| c.print == PrintKind::Unavailable) {
+            return false;
         }
     }
     !args.ide && !args.vscode_insiders

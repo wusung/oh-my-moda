@@ -25,15 +25,11 @@ pub(crate) fn check_session_start(args: &Args) {
         && !args.run
         && args.output_format != "stream-json"
         && registry::from_prompt(&prompt).is_some_and(|c| c.print == PrintKind::Unavailable);
-    // 本機執行、不送模型：text/json 在此放行、stream-json 在 print_stream 階段處理。
-    // `/goal <條件>` 會送給模型，不可在此放行。
+    // 在本機回答、不送模型。`stream-json` 的訊息可能來自 stdin，不在此放行。
     let local = commands
         && !args.run
         && args.output_format != "stream-json"
-        && registry::from_prompt(&prompt).is_some_and(|c| {
-            c.print == PrintKind::Local
-                && (c.name != "/goal" || prompt[c.name.len()..].trim().is_empty())
-        });
+        && registry::answers_locally(&prompt);
     let no_model = args.startup_download || args.ide || args.vscode_insiders;
     if no_model || unavailable || local {
         return;

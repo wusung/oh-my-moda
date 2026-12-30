@@ -223,7 +223,9 @@ impl Stream<'_> {
         let output = print_code_review::Output { format: FORMAT, session_id: self.session_id, make_result };
         let mut between = Between::begin();
         tokio::select! {
-            _ = print_code_review::run(command, agent, &output) => None,
+            review = print_code_review::run(command, agent, &output) => {
+                review.map(|r| r.map(|text| print_local::Answer { text, name: "" }))
+            }
             _ = between.interrupted() => exit(true),
         }
     }

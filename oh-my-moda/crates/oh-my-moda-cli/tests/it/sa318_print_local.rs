@@ -41,14 +41,14 @@ fn output(mut command: Command, stdin: &str) -> Output {
 }
 
 /// 本機指令：結束碼 0、無對話請求；text 印於 stdout；json 的 `local_command` 是名稱、
-// `is_error` 為 false、文字包含 needle（name 為 /clear 等空內容時 stdout 恰為一個換行）。
+/// `is_error` 為 false、文字包含 needle（name 為 /clear 等空內容時 stdout 恰為一個換行）。
 #[track_caller]
 fn assert_local(sb: &Sandbox, args: &[&str], stdin: &str, name: &str, needle: &str) {
     for format in ["text", "json"] {
         let (stdout, requests) = run_fmt(sb, args, stdin, format);
         assert!(requests.is_empty(), "{args:?} {format}: requests={requests:?}");
         if format == "json" {
-            let result: Value = serde_json::from_str(stdout.trim_end()).expect("{args:?} json: {stdout}");
+            let result: Value = serde_json::from_str(stdout.trim_end()).unwrap_or_else(|e| panic!("{args:?} {e}: {stdout}"));
             assert_eq!(result["is_error"], json!(false), "{args:?} {stdout}");
             assert_eq!(result["local_command"], json!(name), "{args:?} {stdout}");
             if needle.is_empty() {
@@ -89,7 +89,7 @@ fn local_commands_answer_without_model_requests() {
         ("debug", "Debug mode"),
         ("output-style", "Output styles"),
         ("autocompact", "自動壓縮視窗"),
-        ("recap", "尚無可摘要的會話"),
+        ("recap", "尚未有對話紀錄"),
         ("goal", "No goal set."),
         ("clear", ""),
         ("new", ""),
@@ -214,7 +214,7 @@ fn disable_slash_commands_makes_local_unavailable() {
     assert!(requests.is_empty());
     assert_eq!(stdout, "/usage isn't available in this environment.\n");
 
-    let (stdout, requests) = run_fmt(&sb, &["-p", "/usage", "--disable-slash-commands", "--output-format", "json"], "", "json");
+    let (stdout, requests) = run_fmt(&sb, &["-p", "/usage", "--disable-slash-commands"], "", "json");
     assert!(requests.is_empty());
     let result: Value = serde_json::from_str(stdout.trim_end()).unwrap();
     assert_eq!(result["is_error"], json!(false));
@@ -227,14 +227,26 @@ fn disable_slash_commands_makes_local_unavailable() {
 fn config_and_model_are_unavailable() {
     let sb = Sandbox::new();
     for prompt in ["/config", "/model x"] {
-        let name = prompt.split_whitespace().next().unwrap().trim_start_matches('/');
+        let name = prompt.split_whitespace().next().unwrap();
         let (stdout, requests) = run(&sb, &["-p", prompt], "");
         assert!(requests.is_empty(), "{prompt:?}");
         assert_eq!(stdout, format!("{name} isn't available in this environment.\n"), "{prompt:?}");
-        let (stdout, requests) = run_fmt(&sb, &["-p", prompt, "--output-format", "json"], "", "json");
+        let (stdout, requests) = run_fmt(&sb, &["-p", prompt], "", "json");
         assert!(requests.is_empty(), "{prompt:?}");
         let result: Value = serde_json::from_str(stdout.trim_end()).unwrap();
         assert_eq!(result["is_error"], json!(false));
         assert!(result.get("local_command").is_none(), "{prompt:?}");
     }
+}
+
+/// stream-json 的 `/code-review`：參數錯誤只回報錯誤，原文不會再送給模型。
+#[test]
+fn stream_json_review_is_not_sent_to_the_model() {
+    let host = Host::new(vec![]);
+    let done = host.run(&[], &sa031_support::user("/code-review --nosuch"));
+    let results = done.of("result");
+    assert_eq!(results.len(), 1, "{}", done.stderr);
+    assert_eq!(results[0]["is_error"], json!(true), "{}", results[0]);
+    assert!(results[0].get("local_command").is_none(), "{}", results[0]);
+    assert!(host.requests().is_empty());
 }

@@ -255,7 +255,7 @@ pub fn goal_state(goal: &Option<GoalState>) -> Option<&GoalState> {
     goal.as_ref()
 }
 
-/// `/goal` 無參數時的顯示文字（互動模式與 `-p` 共用，FR-091-03）。
+/// `/goal` 無參數時的顯示文字，結尾沒有換行（互動模式與 `-p` 共用，FR-091-03）。
 pub fn goal_show_text(goal: &Option<GoalState>) -> String {
     let mut out = String::new();
     match goal_state(goal) {
@@ -278,6 +278,7 @@ pub fn goal_show_text(goal: &Option<GoalState>) -> String {
         }
         None => out.push_str("No goal set."),
     }
+    out.truncate(out.trim_end_matches('\n').len());
     out
 }
 

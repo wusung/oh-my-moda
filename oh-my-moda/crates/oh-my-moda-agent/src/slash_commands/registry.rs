@@ -90,5 +90,11 @@ pub fn from_prompt(prompt: &str) -> Option<&'static SlashCommand> {
     prompt_name(prompt).and_then(find)
 }
 
+/// `-p` 是否在本機回答這個 prompt、不送給模型。`/goal <條件>` 要送給模型，不算。
+pub fn answers_locally(prompt: &str) -> bool {
+    from_prompt(prompt)
+        .is_some_and(|c| c.print == PrintKind::Local && (c.name != "/goal" || prompt[c.name.len()..].trim().is_empty()))
+}
+
 #[cfg(test)]
 mod tests;
