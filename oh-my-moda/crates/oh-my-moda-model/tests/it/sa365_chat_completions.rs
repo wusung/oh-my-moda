@@ -149,7 +149,8 @@ async fn read_request(sock: &mut TcpStream) -> Option<Recorded> {
                     headers.push((name, value));
                 }
             }
-            let mut body = Vec::new();
+            // 本文可能和標頭在同一次讀取中到達，不可丟棄已讀到的內容。
+            let mut body = buf[pos + 4..].to_vec();
             while body.len() < content_length {
                 let need = content_length - body.len();
                 let take = need.min(tmp.len());
