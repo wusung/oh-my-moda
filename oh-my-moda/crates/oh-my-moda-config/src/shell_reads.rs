@@ -28,51 +28,82 @@ pub fn files_read(command: &str, cwd: &Path, home: Option<&Path>) -> Result<Vec<
     if parsed.is_err() {
         return Err("parse-failed");
     }
-    // `!` 與 `time` 作為保留字會被解析器去掉：原命令中以空白與 `;&(){}` 切開
-    // 出來的 `!`/`time` 片段數，必須等於所有命令的 `written.words.raw` 中對應片段數；
-    // 原命令較多表示有些被當保留字去掉，一律不計入（`! cat f`、`time cat f`）。
+    // 解析器會去掉保留字 `!`、`time`；原命令中的片段比所有命令的字詞多，表示有被去掉的，不計入。
     if count_reserved_words(command) > count_reserved_words_in_items(&items) {
         return Err("reserved-word");
     }
-    let is_compound = items.iter().any(|i| {
-        matches!(
-            i,
-            Item::Op(_) | Item::Group(_) | Item::Brace | Item::Close | Item::Open | Item::Branch
-        )
-    }) || items.iter().filter(|i| matches!(i, Item::Command(_))).count() > 1;
-    let mut reads = Vec::new();
-    for item in &items {
-        match item {
-            Item::Command(cmd) => check_command(cmd, cwd, home, is_compound, &mut reads)?,
-            Item::Op(op) => match op {
-                Op::Seq | Op::And => {}
-                Op::Or | Op::Pipe => return Err("unsupported-operator"),
-                Op::Background => {
-                    // 只允許結尾單獨一個 `&`（`cat f &`）；`cat f & cat g` 不計入。
-                    if !items.last().is_some_and(|last| std::mem::discriminant(last)
-                        == std::mem::discriminant(&Item::Op(Op::Background)))
-                    {
-                        return Err("unsupported-operator");
-                    }
-                }
-            },
-            Item::Group(inner) => {
-                for inner_item in inner {
-                    match inner_item {
-                        Item::Command(cmd) => check_command(cmd, cwd, home, true, &mut reads)?,
-                        Item::Op(op) => match op {
-                            Op::Seq | Op::And => {}
-                            _ => return Err("unsupported-operator"),
-                        },
-                        _ => return Err("unsupported-structure"),
-                    }
-                }
-            }
-            Item::Brace | Item::Close => {}
-            Item::Open | Item::Branch | Item::Coproc | Item::Function => return Err("unsupported-structure"),
-        }
+    let grouped = items.iter().any(|item| matches!(item, Item::Group(_) | Item::Brace));
+    let mut scan = Scan { cwd, home, compound: grouped || count_commands(&items) > 1, reads: Vec::new() };
+    scan.items(&items, true)?;
+    if scan.reads.is_empty() {
+        return Err("no-file"); // 只有 `echo` 之類不讀檔的命令
     }
-    Ok(reads)
+    Ok(scan.reads)
+}
+
+/// 含群組內的命令數。
+fn count_commands(items: &[Item]) -> usize {
+    let count = |item: &Item| match item {
+        Item::Command(_) => 1,
+        Item::Group(inner) => count_commands(inner),
+        _ => 0,
+    };
+    items.iter().map(count).sum()
+}
+
+struct Scan<'a> {
+    cwd: &'a Path,
+    home: Option<&'a Path>,
+    /// 複合命令；`grep`、`rg` 只在單獨執行時計入。
+    compound: bool,
+    reads: Vec<FileRead>,
+}
+
+impl Scan<'_> {
+    /// `top`：不在 `( )` 內。
+    fn items(&mut self, items: &[Item], top: bool) -> Result<(), &'static str> {
+        for (i, item) in items.iter().enumerate() {
+            match item {
+                Item::Command(cmd) => self.command(cmd)?,
+                Item::Group(inner) => self.items(inner, false)?,
+                Item::Op(Op::Seq | Op::And) | Item::Brace | Item::Close => {}
+                // 只接受整個命令結尾的 `&`；後面可以有換行。
+                Item::Op(Op::Background) if top && items[i + 1..].iter().all(|next| *next == Item::Op(Op::Seq)) => {}
+                Item::Op(_) => return Err("unsupported-operator"),
+                Item::Open | Item::Branch | Item::Coproc | Item::Function => return Err("unsupported-structure"),
+            }
+        }
+        Ok(())
+    }
+
+    fn command(&mut self, cmd: &Simple) -> Result<(), &'static str> {
+        if !cmd.subs.is_empty() || cmd.written.heading.is_some() {
+            return Err("command-substitution");
+        }
+        if !cmd.reads.is_empty() || !cmd.writes.is_empty() || !cmd.written.redirects.is_empty() {
+            return Err("redirect");
+        }
+        let (name, rest) = split_env_and_name(cmd)?;
+        if rest.iter().any(ShellWord::is_unknown) {
+            return Err("variable-or-substitution");
+        }
+        let (word, first_line) = match name.as_str() {
+            "echo" | "printf" | "true" => return Ok(()),
+            "cat" | "bat" => (plain_file(rest, &["-n"])?, None),
+            "nl" => (plain_file(rest, &[])?, None),
+            "head" | "tail" => (head_tail_file(rest)?, None),
+            "sed" => {
+                let (word, line) = sed_file(rest)?;
+                (word, Some(line))
+            }
+            "grep" | "egrep" | "fgrep" | "rg" if self.compound => return Err("grep-in-compound"),
+            "grep" | "egrep" | "fgrep" => (pattern_file(rest, grep_is_option)?, None),
+            "rg" => (pattern_file(rest, rg_is_option)?, None),
+            _ => return Err("unsupported-command"),
+        };
+        self.reads.push(FileRead { path: resolve_path(word, self.cwd, self.home)?, first_line });
+        Ok(())
+    }
 }
 
 /// 以空白與 `;&(){}` 切開字串，計算恰好是 `!` 或 `time` 的片段數。
@@ -146,211 +177,100 @@ fn is_env_assignment(word: &ShellWord) -> bool {
     word.0[..eq].iter().all(|c| c.bare)
 }
 
-fn check_command(
-    cmd: &Simple,
-    cwd: &Path,
-    home: Option<&Path>,
-    is_compound: bool,
-    reads: &mut Vec<FileRead>,
-) -> Result<(), &'static str> {
-    // 命令替換、複合標題等任何展開一律不計入（A.3）。
-    if !cmd.subs.is_empty() || cmd.written.heading.is_some() {
-        return Err("command-substitution");
-    }
-    // 任何重新導向（`<`、`>`、`2>&1` 等）一律不計入。
-    if !cmd.reads.is_empty() || !cmd.writes.is_empty() || !cmd.written.redirects.is_empty() {
-        return Err("redirect");
-    }
-    let (name, rest) = split_env_and_name(cmd)?;
-    // 引數中的任何展開（`$x`、`$(…)` 等）一律不計入。
-    if rest.iter().any(|w| w.is_unknown()) {
-        return Err("variable-or-substitution");
-    }
-    match name.as_str() {
-        "echo" | "printf" | "true" => {
-            // 複合命令中合法的段落，不讀檔；單獨執行也不讀檔。
-            Ok(())
-        }
-        "cat" | "bat" => check_plain_options(cwd, home, rest, reads, &["-n"]),
-        "head" | "tail" => check_head_tail(cwd, home, rest, reads),
-        "sed" => check_sed(cwd, home, rest, reads),
-        "nl" => check_plain_options(cwd, home, rest, reads, &[]),
-        "grep" | "egrep" | "fgrep" => {
-            if is_compound {
-                return Err("grep-in-compound");
-            }
-            check_pattern_file(cwd, home, rest, reads, &grep_is_option)
-        }
-        "rg" => {
-            if is_compound {
-                return Err("grep-in-compound");
-            }
-            check_pattern_file(cwd, home, rest, reads, &rg_is_option)
-        }
-        _ => Err("unsupported-command"),
+/// 記下唯一的檔案引數。
+fn set_file<'w>(file: &mut Option<&'w ShellWord>, word: &'w ShellWord) -> Result<(), &'static str> {
+    match file.replace(word) {
+        None => Ok(()),
+        Some(_) => Err("multiple-files"),
     }
 }
 
-/// 無選項或指定選項的單一檔案命令（`cat`、`bat`、`nl`）。
-fn check_plain_options(
-    cwd: &Path,
-    home: Option<&Path>,
-    rest: &[ShellWord],
-    reads: &mut Vec<FileRead>,
-    allowed: &[&str],
-) -> Result<(), &'static str> {
+/// 沒有選項，或只有 `allowed` 的選項（`cat`、`bat`、`nl`）。
+fn plain_file<'w>(rest: &'w [ShellWord], allowed: &[&str]) -> Result<&'w ShellWord, &'static str> {
     let mut file = None;
     for word in rest {
         let text = word.text();
-        if allowed.iter().any(|o| *o == text) {
+        if allowed.contains(&text.as_str()) {
             continue;
         }
-        if text.starts_with('-') || text.starts_with('+') {
+        if text.starts_with('-') {
             return Err("unsupported-option");
         }
-        if file.is_some() {
-            return Err("multiple-files");
-        }
-        file = Some(resolve_path(word, cwd, home)?);
+        set_file(&mut file, word)?;
     }
-    let path = file.ok_or("no-file")?;
-    reads.push(FileRead { path, first_line: None });
-    Ok(())
+    file.ok_or("no-file")
 }
 
-/// `head` / `tail`：`-n 5`、`-n5`、`-5`、`--lines=5`、`--lines 5`，數字為正整數，單一檔案。
-fn check_head_tail(
-    cwd: &Path,
-    home: Option<&Path>,
-    rest: &[ShellWord],
-    reads: &mut Vec<FileRead>,
-) -> Result<(), &'static str> {
+/// `head`、`tail`：`-n 5`、`-n5`、`-5`、`--lines=5`、`--lines 5`。
+fn head_tail_file(rest: &[ShellWord]) -> Result<&ShellWord, &'static str> {
     let mut file = None;
-    let mut i = 0;
-    while i < rest.len() {
-        let word = &rest[i];
+    let mut words = rest.iter();
+    while let Some(word) = words.next() {
         let text = word.text();
-        if text == "--lines" {
-            i += 1;
-            let Some(num_word) = rest.get(i) else {
-                return Err("missing-number");
-            };
-            parse_positive_int(num_word.text().as_str())?;
-        } else if let Some(rest_s) = text.strip_prefix("--lines=") {
-            parse_positive_int(rest_s)?;
-        } else if text == "-n" {
-            i += 1;
-            let Some(num_word) = rest.get(i) else {
-                return Err("missing-number");
-            };
-            parse_positive_int(num_word.text().as_str())?;
-        } else if let Some(num_s) = text.strip_prefix("-n") {
-            parse_positive_int(num_s)?;
-        } else if let Some(num_s) = text.strip_prefix('-') {
-            if num_s.is_empty() {
-                return Err("unsupported-option");
-            }
-            parse_positive_int(num_s)?;
-        } else if text.starts_with('-') || text.starts_with('+') {
+        let number = if text == "-n" || text == "--lines" {
+            words.next().ok_or("unsupported-option")?.text()
+        } else if let Some(number) = ["--lines=", "-n", "-"].iter().find_map(|lead| text.strip_prefix(lead)) {
+            number.to_string()
+        } else if text.starts_with('+') {
             return Err("unsupported-option");
         } else {
-            if file.is_some() {
-                return Err("multiple-files");
-            }
-            file = Some(resolve_path(word, cwd, home)?);
+            set_file(&mut file, word)?;
+            continue;
+        };
+        if !is_number(&number) || number.chars().all(|c| c == '0') {
+            return Err("unsupported-option");
         }
-        i += 1;
     }
-    let path = file.ok_or("no-file")?;
-    reads.push(FileRead { path, first_line: None });
-    Ok(())
+    file.ok_or("no-file")
 }
 
-/// `sed`：需 `-n`（或 `--quiet`），可加 `-E`；短選項中 `e` 只能是最後一個字元且要有 `n`；
-/// 腳本為 `5p` 或 `1,5p`；分開寫的 `-e` 不接受。
-fn check_sed(
-    cwd: &Path,
-    home: Option<&Path>,
-    rest: &[ShellWord],
-    reads: &mut Vec<FileRead>,
-) -> Result<(), &'static str> {
-    let mut has_n = false;
-    let mut script = None;
-    let mut file = None;
-    let mut i = 0;
-    while i < rest.len() {
-        let word = &rest[i];
+/// `sed`：須有 `-n` 或 `--quiet`，可加 `-E`，可寫成 `-ne 腳本`；分開寫的 `-e` 不接受。回傳檔案與起始行號。
+fn sed_file(rest: &[ShellWord]) -> Result<(&ShellWord, u64), &'static str> {
+    let (mut quiet, mut line, mut file) = (false, None, None);
+    let mut words = rest.iter();
+    while let Some(word) = words.next() {
         let text = word.text();
         if text == "--quiet" {
-            has_n = true;
-        } else if let Some(rest_s) = text.strip_prefix('-') {
-            if rest_s.is_empty() {
+            quiet = true;
+        } else if let Some(flags) = text.strip_prefix('-') {
+            let script_follows = flags.ends_with('e');
+            let letters = flags.strip_suffix('e').unwrap_or(flags);
+            if flags.is_empty() || !letters.chars().all(|c| matches!(c, 'n' | 'E')) {
                 return Err("unsupported-option");
             }
-            let mut seen_n = false;
-            let mut seen_e = false;
-            for (idx, ch) in rest_s.chars().enumerate() {
-                match ch {
-                    'n' => seen_n = true,
-                    'E' => {}
-                    'e' => {
-                        if idx != rest_s.len() - 1 {
-                            return Err("unsupported-option");
-                        }
-                        seen_e = true;
-                    }
-                    _ => return Err("unsupported-option"),
+            quiet |= letters.contains('n');
+            if script_follows {
+                if !letters.contains('n') || line.is_some() {
+                    return Err("unsupported-option");
                 }
+                line = Some(sed_first_line(&words.next().ok_or("unsupported-sed-script")?.text())?);
             }
-            if seen_e && !seen_n {
-                return Err("sed-without-n");
-            }
-            if seen_n {
-                has_n = true;
-            }
-        } else if script.is_none() {
-            if !is_sed_script(&text) {
-                return Err("unsupported-sed-script");
-            }
-            script = Some(text.to_string());
-        } else if file.is_none() {
-            file = Some(resolve_path(word, cwd, home)?);
+        } else if line.is_none() {
+            line = Some(sed_first_line(&text)?);
         } else {
-            return Err("too-many-arguments");
+            set_file(&mut file, word)?;
         }
-        i += 1;
     }
-    if !has_n {
+    if !quiet {
         return Err("sed-without-n");
     }
-    let script = script.ok_or("no-sed-script")?;
-    let path = file.ok_or("no-file")?;
-    let first_line = parse_sed_first_line(&script)?;
-    reads.push(FileRead { path, first_line: Some(first_line) });
-    Ok(())
+    Ok((file.ok_or("no-file")?, line.ok_or("unsupported-sed-script")?))
 }
 
-fn is_sed_script(s: &str) -> bool {
-    let Some(s) = s.strip_suffix('p') else { return false };
-    let mut parts = s.split(',');
-    let Some(first) = parts.next() else { return false };
-    if first.is_empty() || !first.chars().all(|c| c.is_ascii_digit()) {
-        return false;
+/// 腳本只能是 `5p` 或 `1,5p`；回傳起始行號。
+fn sed_first_line(script: &str) -> Result<u64, &'static str> {
+    const ERROR: &str = "unsupported-sed-script";
+    let range = script.strip_suffix('p').ok_or(ERROR)?;
+    let (first, last) = range.split_once(',').unwrap_or((range, range));
+    if !is_number(first) || !is_number(last) {
+        return Err(ERROR);
     }
-    match parts.next() {
-        None => true,
-        Some(second) => {
-            !second.is_empty()
-                && second.chars().all(|c| c.is_ascii_digit())
-                && parts.next().is_none()
-        }
-    }
+    first.parse().map_err(|_| ERROR)
 }
 
-fn parse_sed_first_line(script: &str) -> Result<u64, &'static str> {
-    let script = script.strip_suffix('p').ok_or("no-sed-script")?;
-    let first = script.split(',').next().unwrap_or(script);
-    first.parse::<u64>().map_err(|_| "no-sed-script")
+/// 只有 ASCII 數字；`+3` 不算。
+fn is_number(text: &str) -> bool {
+    !text.is_empty() && text.chars().all(|c| c.is_ascii_digit())
 }
 
 /// `grep` / `egrep` / `fgrep` 的選項判定。
@@ -389,85 +309,48 @@ fn rg_is_option(text: &str) -> bool {
     false
 }
 
-/// `grep` / `rg`：樣式加檔案；短選項可合併；樣式不含 `\|`；以 `-` 開頭又非列舉選項一律 `Err`。
-fn check_pattern_file(
-    cwd: &Path,
-    home: Option<&Path>,
-    rest: &[ShellWord],
-    reads: &mut Vec<FileRead>,
-    is_option: &dyn Fn(&str) -> bool,
-) -> Result<(), &'static str> {
-    let mut pattern = None;
-    let mut file = None;
-    let mut i = 0;
-    while i < rest.len() {
-        let word = &rest[i];
+/// `grep`、`rg`：樣式加檔案；樣式不含 `\|`。
+fn pattern_file(rest: &[ShellWord], is_option: fn(&str) -> bool) -> Result<&ShellWord, &'static str> {
+    let (mut pattern, mut file) = (None, None);
+    let mut words = rest.iter();
+    while let Some(word) = words.next() {
         let text = word.text();
         if is_option(&text) {
-            if matches!(text.as_str(), "-A" | "-B" | "-C") {
-                i += 1;
-                let Some(num_word) = rest.get(i) else {
-                    return Err("missing-number");
-                };
-                let digits = num_word.text();
-                if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
-                    return Err("invalid-number");
-                }
+            if matches!(text.as_str(), "-A" | "-B" | "-C") && !words.next().is_some_and(|n| is_number(&n.text())) {
+                return Err("unsupported-option");
             }
         } else if text.starts_with('-') {
             return Err("unsupported-option");
         } else if pattern.is_none() {
-            pattern = Some(text.to_string());
-        } else if file.is_none() {
-            file = Some(resolve_path(word, cwd, home)?);
+            if word.is_wild() {
+                return Err("wildcard"); // 可能展開成多個檔名
+            }
+            if text.contains("\\|") {
+                return Err("unsupported-pattern");
+            }
+            pattern = Some(text);
         } else {
-            return Err("too-many-arguments");
+            set_file(&mut file, word)?;
         }
-        i += 1;
     }
-    let pattern = pattern.ok_or("no-pattern")?;
-    if pattern.contains("\\|") {
-        return Err("pattern-contains-pipe");
-    }
-    let path = file.ok_or("no-file")?;
-    reads.push(FileRead { path, first_line: None });
-    Ok(())
+    file.ok_or("no-file")
 }
 
-/// 正整數（不含 0、負數、帶符號；`"+3"` 不接受）。
-fn parse_positive_int(s: &str) -> Result<u64, &'static str> {
-    if s.is_empty() || !s.chars().all(|c| c.is_ascii_digit()) {
-        return Err("not-positive-integer");
-    }
-    let n: u64 = s.parse().map_err(|_| "not-positive-integer")?;
-    if n == 0 {
-        return Err("not-positive-integer");
-    }
-    Ok(n)
-}
-
-/// 解析單一檔案引數：不含展開或未加引號的萬用字元；`~/` 僅首字元為 bare `~` 時展開。
+/// 檔案引數的絕對路徑；只有沒加引號的 `~/` 會展開。
 fn resolve_path(word: &ShellWord, cwd: &Path, home: Option<&Path>) -> Result<PathBuf, &'static str> {
-    if word.is_unknown() {
-        return Err("variable-or-substitution");
-    }
     if word.is_wild() {
         return Err("wildcard");
     }
-    let text = word.text();
-    if text.starts_with('~') {
-        let bare = word.0.first().is_some_and(|c| c.c == '~' && c.bare);
-        if bare {
-            if text.len() == 1 || text.as_bytes()[1] == b'/' {
-                let home = home.ok_or("no-home")?;
-                return Ok(path_rules::normalize::absolute(text.as_str(), cwd, Some(home)));
+    let home = match word.0.as_slice() {
+        [tilde, rest @ ..] if tilde.c == '~' && tilde.bare => {
+            if rest.first().is_some_and(|next| next.c != '/' || !next.bare) {
+                return Err("tilde-user");
             }
-            return Err("tilde-user"); // `~user/f`
+            Some(home.ok_or("no-home")?)
         }
-        // 引號內的 `~` 不展開（例如 `cat "~/f"`）：當成一般相對路徑。
-        return Ok(path_rules::normalize::absolute(text.as_str(), cwd, None));
-    }
-    Ok(path_rules::normalize::absolute(text.as_str(), cwd, home))
+        _ => None,
+    };
+    Ok(path_rules::normalize::absolute(&word.text(), cwd, home))
 }
 
 #[cfg(test)]

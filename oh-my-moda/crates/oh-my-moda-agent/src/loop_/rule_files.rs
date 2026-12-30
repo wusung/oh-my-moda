@@ -9,7 +9,7 @@ use crate::tool::file_access::FileTarget;
 use oh_my_moda_config::{debug, shell_reads, tool_names::canonical};
 use oh_my_moda_model::traits::Generation;
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 impl AgenticLoop {
     /// 記下工具碰到的檔案。讀取不論成敗都算；寫入與修改要成功（Claude Code 2.1.358 實測）。
@@ -24,53 +24,32 @@ impl AgenticLoop {
         }
     }
 
-    /// 記下 Bash 命令讀取的檔案（REQ-182 FR-182-04）。
-    /// 僅決定是否附上規則，不影響唯讀判定或權限結果。
-    /// 只有結果的 `status` 恰好為數字 `0` 才計入（背景執行、逾時、中斷皆不計入）。
-    pub(super) fn touch_command(
-        &self,
-        command: &str,
-        result: &Value,
-        cwd: &Path,
-        home: Option<&Path>,
-    ) {
-        // 目前沒有任何帶 `paths` 的規則時直接返回，不解析。
-        let scoped = self
-            .system_prompt_source
-            .as_ref()
-            .and_then(|s| Some(s.claude_md.scoped()));
-        let Some(_scoped) = scoped.filter(|s| !s.is_empty()) else { return };
-        let status_zero = result.get("status").is_some_and(|v| v.as_u64() == Some(0));
-        match shell_reads::files_read(command, cwd, home) {
-            Ok(reads) if status_zero => {
-                let mut touched = self.touched_files.lock().unwrap();
-                for read in reads {
-                    if !read.path.try_exists().unwrap_or(false) {
-                        debug::log("rules", &format!("bash-read-nomatch file-not-exists"));
-                        continue;
-                    }
-                    if let Some(n) = read.first_line {
-                        // 以位元組計算行數：最後一行沒有換行也算一行（非 UTF-8 不會漏判）。
-                        let line_count = std::fs::read(&read.path).map_or(0, |bytes| {
-                            let nl = bytes.iter().filter(|&&b| b == b'\n').count() as u64;
-                            let last_newline = bytes.last().is_some_and(|&b| b == b'\n');
-                            nl + u64::from(!last_newline && !bytes.is_empty())
-                        });
-                        if n > line_count {
-                            debug::log("rules", &format!("bash-read-nomatch sed-first-line-out-of-range"));
-                            continue;
-                        }
-                    }
-                    debug::log("rules", &format!("bash-read-match {}", read.path.display()));
-                    touched.push(read.path);
-                }
-            }
-            Ok(_reads) => {
-                // 結束碼不是 0，或在背景執行／逾時／中斷（無 `status` 欄位）。
-                debug::log("rules", "bash-read-nomatch exit-status");
-            }
-            Err(reason) => {
-                debug::log("rules", &format!("bash-read-nomatch {reason}"));
+    /// 記下 Bash 命令讀取的檔案（REQ-182 FR-182-04）；只決定是否附上規則，不影響權限。
+    /// `command` 是實際執行的命令，其他工具為 `None`。
+    pub(super) fn touch_command(&self, command: Option<&str>, result: &Value) {
+        let Some(command) = command else { return };
+        if self.system_prompt_source.as_ref().is_none_or(|source| source.claude_md.scoped().is_empty()) {
+            return;
+        }
+        let Ok(cwd) = crate::exec_cwd::current() else { return };
+        let home = oh_my_moda_config::settings_env::command_home();
+        let nomatch = |reason: &str| debug::log("rules", &format!("bash-read-nomatch {reason}"));
+        let reads = match shell_reads::files_read(command, &cwd, home.as_deref()) {
+            Ok(reads) => reads,
+            Err(reason) => return nomatch(reason),
+        };
+        // 背景執行、逾時與中斷的結果沒有 `status`。
+        if result.get("status").and_then(Value::as_i64) != Some(0) {
+            return nomatch("exit-status");
+        }
+        for read in reads {
+            if !read.path.is_file() {
+                nomatch("not-a-file");
+            } else if read.first_line.is_some_and(|first| first > line_count(&read.path)) {
+                nomatch("sed-range");
+            } else {
+                debug::log("rules", &format!("bash-read-match {}", read.path.display()));
+                self.touched_files.lock().unwrap().push(read.path);
             }
         }
     }
@@ -96,4 +75,11 @@ impl AgenticLoop {
             }
         }
     }
+}
+
+/// 行數；最後一行沒有換行也算一行。以位元組計算，不要求 UTF-8。
+fn line_count(path: &Path) -> u64 {
+    let bytes = std::fs::read(path).unwrap_or_default();
+    let newlines = bytes.iter().filter(|b| **b == b'\n').count() as u64;
+    newlines + u64::from(bytes.last().is_some_and(|b| *b != b'\n'))
 }

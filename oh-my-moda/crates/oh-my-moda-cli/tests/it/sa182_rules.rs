@@ -210,208 +210,114 @@ fn sa182_debug_log_lists_each_rule() {
     assert!(!log.contains("-RULE"), "{log}");
 }
 
-/// AC-182-05 表 1：計入讀取的 Bash 命令會附上規則（每次 `== 1`）。
-#[test]
-fn sa182_bash_read_triggers() {
-    let cases = [
-        "cat f",
-        "head -n 5 f",
-        "head --lines=5 f",
-        "head --lines 5 f",
-        r#"sed -n '1,5p' f"#,
-        "sed --quiet 5p f",
-        "grep -n x f",
-        "grep time f",
-    ];
-    for command in cases {
-        let sb = sandbox(&[
-            ("proj/.claude/rules/f.md", "---\npaths: [\"f\"]\n---\nF-RULE"),
-            ("proj/f", "x\n"),
-        ]);
-        let sent = print(&sb, vec![vec![call("t1", "bash", json!({"command": command}))]], &[]);
-        assert_eq!(count(&sent[1], "F-RULE"), 1, "{command}\n{sent:?}");
-    }
-    // `FOO=bar cat f`：環境變數前綴去掉後計入。
-    {
-        let sb = sandbox(&[
-            ("proj/.claude/rules/f.md", "---\npaths: [\"f\"]\n---\nF-RULE"),
-            ("proj/f", "x\n"),
-        ]);
-        let sent = print(
-            &sb,
-            vec![vec![call("t1", "bash", json!({"command": "FOO=bar cat f"}))]],
-            &[],
-        );
-        assert_eq!(count(&sent[1], "F-RULE"), 1, "{sent:?}");
-    }
-    // `cat f &`：結尾單獨的 `&` 計入（agent 端再以 `status` 判定背景）。
-    {
-        let sb = sandbox(&[
-            ("proj/.claude/rules/f.md", "---\npaths: [\"f\"]\n---\nF-RULE"),
-            ("proj/f", "x\n"),
-        ]);
-        let sent = print(
-            &sb,
-            vec![vec![call("t1", "bash", json!({"command": "cat f &"}))]],
-            &[],
-        );
-        assert_eq!(count(&sent[1], "F-RULE"), 1, "{sent:?}");
-    }
-    // 巢狀群組遞迴。
-    {
-        let sb = sandbox(&[
-            ("proj/.claude/rules/f.md", "---\npaths: [\"f\"]\n---\nF-RULE"),
-            ("proj/.claude/rules/g.md", "---\npaths: [\"g\"]\n---\nG-RULE"),
-            ("proj/f", "x\n"),
-            ("proj/g", "x\n"),
-        ]);
-        let sent = print(
-            &sb,
-            vec![vec![call("t1", "bash", json!({"command": "(cat f; { cat g; })"}))]],
-            &[],
-        );
-        assert_eq!(count(&sent[1], "F-RULE"), 1, "{sent:?}");
-        assert_eq!(count(&sent[1], "G-RULE"), 1, "{sent:?}");
-    }
+fn bash(id: &str, command: &str) -> Value {
+    call(id, "bash", json!({"command": command}))
 }
 
-/// AC-182-05 表 1（最後一例）：`cat f && cat g` 會附上兩份規則。
-#[test]
-fn sa182_bash_read_two_files() {
-    let sb = sandbox(&[
+/// `f`、`g` 各有 12 行（都含 `x`）與自己的規則。
+fn two_files() -> Sandbox {
+    let lines = "x\n".repeat(12);
+    sandbox(&[
         ("proj/.claude/rules/f.md", "---\npaths: [\"f\"]\n---\nF-RULE"),
         ("proj/.claude/rules/g.md", "---\npaths: [\"g\"]\n---\nG-RULE"),
-        ("proj/f", "x\n"),
-        ("proj/g", "x\n"),
-    ]);
-    let sent = print(&sb, vec![vec![call("t1", "bash", json!({"command": "cat f && cat g"}))]], &[]);
-    assert_eq!(count(&sent[1], "F-RULE"), 1, "{}", sent[1]);
-    assert_eq!(count(&sent[1], "G-RULE"), 1, "{}", sent[1]);
+        ("proj/f", &lines),
+        ("proj/g", &lines),
+    ])
 }
 
-/// AC-182-05 表 2：不在列舉內的寫法、語法或結果不符，不附上規則。
-/// 每個案例同一次執行中加 `cat g` 做對照：G 的規則要出現，F 的不出現。
+/// `F-RULE`、`G-RULE` 在請求中的次數。
+fn both(request: &Value) -> [usize; 2] {
+    ["F-RULE", "G-RULE"].map(|rule| count(request, rule))
+}
+
+/// AC-182-05：計入讀取的命令；寫法的窮舉在 config 的 `shell_reads` 單元測試。
 #[test]
-fn sa182_bash_read_no_trigger() {
+fn sa182_bash_reads_attach_rules() {
     let cases = [
-        "less f",
-        "cat f | head",
-        "cat f; false",
-        "grep nomatch f",
-        r#"sed -n '100,200p' f"#,
-        "! cat f",
-        "time cat f",
-        "cat f & cat g",
+        ("cat f", [1, 0]),
+        ("head -n 5 f", [1, 0]),
+        ("head --lines=5 f", [1, 0]),
+        ("sed -n '1,5p' f", [1, 0]),
+        ("sed -n 12p f", [1, 0]),
+        ("grep -n x f", [1, 0]),
+        ("FOO=bar cat f", [1, 0]),
+        ("cat \"$PWD/f\"", [0, 0]),
+        ("cat f; echo x", [1, 0]),
+        ("cat f && cat g", [1, 1]),
+        ("(cat f; { cat g; })", [1, 1]),
     ];
-    for command in cases {
-        let sb = sandbox(&[
-            ("proj/.claude/rules/f.md", "---\npaths: [\"f\"]\n---\nF-RULE"),
-            ("proj/.claude/rules/g.md", "---\npaths: [\"g\"]\n---\nG-RULE"),
-            ("proj/f", "x\n"),
-            ("proj/g", "x\n"),
-        ]);
-        let sent = print(&sb, vec![vec![call("t1", "bash", json!({"command": command}))]], &[]);
-        assert_eq!(count(&sent[1], "F-RULE"), 0, "{command}\n{sent:?}");
-        assert_eq!(count(&sent[1], "G-RULE"), 0, "{command}\n{sent:?}");
+    for (command, expected) in cases {
+        let sent = print(&two_files(), vec![vec![bash("t1", command)]], &[]);
+        assert_eq!((both(&sent[0]), both(&sent[1])), ([0, 0], expected), "{command}");
+        assert_complete(&sent[1]);
     }
 }
 
-/// AC-182-05 表 3：相對路徑與子目錄。
-/// ommd 的 Bash 工具每次都在會話目錄執行，前一次的 `cd` 不會保留：
-/// 先 `cd sub`，再 `cat f`；`proj/f`、`sub/f` 各有一份規則，只出現 `proj/f` 的那一份。
+/// AC-182-05：不計入的命令。對照：同一個會話接著執行 `cat g`，G 的規則會出現。
 #[test]
-fn sa182_bash_read_subdir() {
-    let sb = sandbox(&[
-        ("proj/.claude/rules/f.md", "---\npaths: [\"f\"]\n---\nF-RULE"),
-        ("proj/.claude/rules/sub.md", "---\npaths: [\"sub/f\"]\n---\nSUB-RULE"),
-        ("proj/f", "x\n"),
-        ("proj/sub/f", "x\n"),
-    ]);
-    let sent = print(
-        &sb,
-        vec![
-            vec![call("t1", "bash", json!({"command": "cd sub"}))],
-            vec![call("t2", "bash", json!({"command": "cat f"}))],
-        ],
-        &[],
-    );
-    assert_eq!(count(&sent[1], "F-RULE"), 0, "{}", sent[1]);
-    assert_eq!(count(&sent[2], "F-RULE"), 1, "{}", sent[2]);
-    assert_eq!(count(&sent[2], "SUB-RULE"), 0, "{}", sent[2]);
+fn sa182_other_bash_commands_do_not_attach_rules() {
+    let mut cases: Vec<Value> = ["less f", "cat f | head", "cat f; false", "grep nomatch f", "sed -n '100,200p' f", "sed -n 13p f", "! cat f", "time cat f", "cat f & cat g"]
+        .map(|command| json!({"command": command}))
+        .into();
+    cases.push(json!({"command": "cat f", "run_in_background": true}));
+    for input in cases {
+        let sent = print(&two_files(), vec![vec![call("t1", "bash", input.clone())], vec![bash("t2", "cat g")]], &[]);
+        assert_eq!((both(&sent[1]), both(&sent[2])), ([0, 0], [0, 1]), "{input}");
+    }
 }
 
-/// AC-182-05 表 4：每會話每檔案只注入一次。
-/// 第一次用 `read` 工具，之後才用 `cat f`，規則總共一份。
+/// Bash 工具每次都在會話目錄執行，前一次的 `cd` 不影響相對路徑。
 #[test]
-fn sa182_bash_read_sent_once() {
-    let sb = sandbox(&[
-        ("proj/.claude/rules/f.md", "---\npaths: [\"f\"]\n---\nF-RULE"),
-        ("proj/f", "x\n"),
-    ]);
-    let sent = print(
-        &sb,
-        vec![
-            vec![call("t1", "read", json!({"path": "f"}))],
-            vec![call("t2", "bash", json!({"command": "cat f"}))],
-            vec![call("t3", "bash", json!({"command": "cat f"}))],
-        ],
-        &[],
-    );
-    let counts: Vec<usize> = sent.iter().map(|r| count(r, "F-RULE")).collect();
-    assert_eq!(counts, [1, 1, 1]);
+fn sa182_bash_reads_use_the_session_directory() {
+    let sb = two_files();
+    write(&sb, "proj/.claude/rules/sub.md", "---\npaths: [\"sub/f\"]\n---\nSUB-RULE");
+    write(&sb, "proj/sub/f", "x\n");
+    let sent = print(&sb, vec![vec![bash("t1", "cd sub")], vec![bash("t2", "cat f")], vec![bash("t3", "cat sub/f")]], &[]);
+    let counts: Vec<_> = sent.iter().map(|r| (count(r, "F-RULE"), count(r, "SUB-RULE"))).collect();
+    assert_eq!(counts, [(0, 0), (0, 0), (1, 0), (1, 1)]);
 }
 
-/// AC-182-05 表 5：`--debug` 有一行 `bash-read-match` 與一行 `bash-read-nomatch`，不含命令內容。
+/// 不論由哪個工具觸發，每個會話只附上一次。
 #[test]
-fn sa182_bash_debug_log() {
-    let sb = sandbox(&[
-        ("proj/.claude/rules/f.md", "---\npaths: [\"f\"]\n---\nF-RULE"),
-        ("proj/f", "x\n"),
-    ]);
+fn sa182_bash_and_read_share_the_once_per_conversation_limit() {
+    let sent = print(&two_files(), vec![vec![read("t1", "f")], vec![bash("t2", "cat f")], vec![bash("t3", "cat g")]], &[]);
+    assert_eq!(sent.iter().map(both).collect::<Vec<_>>(), [[0, 0], [1, 0], [1, 0], [1, 1]]);
+}
+
+/// FR-182-04 第 8 項：每次判定一行，不含命令內容。
+#[test]
+fn sa182_bash_decisions_are_in_the_debug_log() {
+    let sb = two_files();
     let file = sb.path("debug.log");
-    let _ = print(
-        &sb,
-        vec![
-            vec![call("t1", "bash", json!({"command": "cat f"}))],
-            vec![call("t2", "bash", json!({"command": "less f"}))],
-        ],
-        &["--debug=rules", "--debug-file", file.to_str().unwrap()],
-    );
-    let log = std::fs::read_to_string(&file).unwrap();
-    assert!(
-        log.lines()
-            .any(|l| l.contains("bash-read-match") && l.contains("proj/f")),
-        "{log}"
-    );
-    assert!(log.lines().any(|l| l.contains("bash-read-nomatch")), "{log}");
-    assert!(
-        !log.lines().any(|l| l.contains("cat f") || l.contains("less f")),
-        "{log}"
-    );
+    let commands = ["cat f # SECRET-NOTE", "less f", "grep nomatch f"];
+    let replies = commands.iter().enumerate().map(|(i, c)| vec![bash(&format!("t{i}"), c)]).collect();
+    print(&sb, replies, &["--debug=rules", "--debug-file", file.to_str().unwrap()]);
+    let log = std::fs::read_to_string(file).unwrap();
+    let found = |tail: &str| log.lines().filter(|line| line.ends_with(tail)).count();
+    let matched = format!("bash-read-match {}", sb.path("proj/f").display());
+    for tail in [matched.as_str(), "bash-read-nomatch unsupported-command", "bash-read-nomatch exit-status"] {
+        assert_eq!(found(tail), 1, "{tail}：{log}");
+    }
+    assert!(!log.contains("SECRET-NOTE") && !log.contains("less f"), "{log}");
 }
 
-/// AC-182-05 表 6：有規則與沒有規則時，同一個命令的權限結果相同。
-/// 用 `-p`（不帶 `bypassPermissions`），分別測會放行的 `cat f` 與會拒絕的 `touch x`。
+/// 有沒有規則不影響權限：放行與拒絕的工具結果都相同。
 #[test]
-fn sa182_bash_read_permission_unchanged() {
-    let with_rule = sandbox(&[
-        ("proj/.claude/rules/f.md", "---\npaths: [\"f\"]\n---\nF-RULE"),
-        ("proj/f", "x\n"),
-    ]);
-    let without_rule = sandbox(&[("proj/f", "x\n")]);
-    for sb in [&with_rule, &without_rule] {
-        let sent = print(
-            sb,
-            vec![
-                vec![call("t1", "bash", json!({"command": "cat f"}))],
-                vec![call("t2", "bash", json!({"command": "touch x"}))],
-            ],
-            &[],
-        );
-        let r1 = sent[1].get("stdout").and_then(|v| v.as_str()).unwrap_or("");
-        let r2 = sent[2].get("stdout").and_then(|v| v.as_str()).unwrap_or("");
-        // `cat f` 放行（有 stdout 與 status 0），`touch x` 被權限擋下（error）。
-        assert!(!r1.is_empty(), "cat f 應放行：{sent:?}");
-        assert!(r2.contains("denied") || r2.contains("Permission"), "touch x 應拒絕：{sent:?}");
-    }
+fn sa182_rules_do_not_change_bash_permissions() {
+    let results = |sb: &Sandbox| {
+        let replies = [vec![bash("t1", "cat f")], vec![bash("t2", "touch made")]];
+        let (stub, port) = Stub::start(replies.into_iter().map(Reply::Json).collect());
+        sb.print(port, &["-p", PROMPT], &[]);
+        assert!(!sb.ran("made"), "預設模式不可執行 touch");
+        let last = stub.request(3);
+        let blocks = last["messages"].as_array().unwrap().iter().filter_map(|m| m["content"].as_array()).flatten();
+        let results: Vec<String> = blocks.filter(|b| b["type"] == "tool_result").map(|b| b["content"].to_string()).collect();
+        assert_eq!(results.len(), 2, "{last:#}");
+        (count(&last, "F-RULE"), results.join("\n").replace(&sb.path("").display().to_string(), "ROOT/"))
+    };
+    let (with, without) = (two_files(), two_files());
+    std::fs::remove_dir_all(without.path("proj/.claude/rules")).unwrap();
+    let (with, without) = (results(&with), results(&without));
+    assert_eq!((with.0, without.0), (1, 0), "規則只在其中一邊");
+    assert_eq!(with.1, without.1);
 }

@@ -84,10 +84,16 @@ fn read_does_not_trigger() {
     expect_err("sed -en 1p f");
     expect_err("sed -e 1p f");
     expect_err("sed -E 5p f");
+    expect_err("sed -ne -E 1p f");
+    expect_err("sed -n 1,+3p f");
     expect_err("grep -c f");
     expect_err("grep -v f");
     expect_err("grep -- f");
-    expect_err("grep f g");
+    expect_err("grep -c x f");
+    expect_err("grep -l x f");
+    expect_err("grep x f g");
+    expect_err("grep x* f");
+    expect_err(r#"grep "a\|b" f"#);
     expect_err("less f");
     expect_err("more f");
     expect_err("awk 1 f");
@@ -107,12 +113,19 @@ fn read_does_not_trigger() {
     expect_err("cat f; ls");
     expect_err("cat f && grep x g");
     expect_err("grep -n x f; echo x");
-    expect_err("grep nomatch f");
     expect_err("cat f; false");
     expect_err("x=$(ls) cat f");
     expect_err("! cat f");
     expect_err("time cat f");
     expect_err("cat f & cat g");
+    expect_err("cat f & cat g &");
+    expect_err("cat f & cat g;");
+    expect_err("(cat f & cat g)");
+    expect_err("(grep x f)");
+    expect_err("echo x");
+    expect_err("echo x; true");
+    expect_err(r#"grep "$x" f"#);
+    expect_err("if true; then cat f; fi");
     expect_err("cat f | cat");
     expect_err("bash -c 'cat f'");
     expect_err("echo $(cat f)");
@@ -125,7 +138,12 @@ fn extra_cases() {
     expect_reads(r#"cat "a b.txt""#, &[("/tmp/cwd/a b.txt", None)]);
     expect_reads(r#"cat a\ b.txt"#, &[("/tmp/cwd/a b.txt", None)]);
     expect_reads(r#"{ cat f; }"#, &[("/tmp/cwd/f", None)]);
-    expect_reads("cat f &", &[("/tmp/cwd/f", None)]); // 結尾單獨的 `&` 不影響判定
+    // 結尾的 `;`、`&` 與換行不影響判定。
+    for end in [" &", " &\n", ";", "\n"] {
+        expect_reads(&format!("cat f{end}"), &[("/tmp/cwd/f", None)]);
+        expect_reads(&format!("grep x f{end}"), &[("/tmp/cwd/f", None)]);
+    }
+    expect_reads("( (cat f); (cat g; (cat h)))", &[("/tmp/cwd/f", None), ("/tmp/cwd/g", None), ("/tmp/cwd/h", None)]);
 }
 
 #[test]
@@ -137,5 +155,7 @@ fn command_too_long_and_control_character() {
 
 #[test]
 fn home_is_none_when_expansion_needed() {
-    expect_err("cat ~/f");
+    assert_eq!(files_read("cat ~/f", &cwd(), None), Err("no-home"));
+    // 對照：不需要展開時不受影響。
+    assert!(files_read("cat f", &cwd(), None).is_ok());
 }
