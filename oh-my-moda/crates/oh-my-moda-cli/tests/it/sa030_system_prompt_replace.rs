@@ -36,9 +36,13 @@ fn write(path: &Path, content: &str) {
     std::fs::write(path, content).unwrap();
 }
 
+/// 有一個 commit 的 repo；沒有 commit 時取不到分支，環境資訊不會有 `- git:`。
 fn git_init(dir: &Path) {
-    let status = Command::new("git").args(["init", "-q"]).current_dir(dir).env("GIT_CONFIG_GLOBAL", "/dev/null").status();
-    assert!(status.unwrap().success());
+    let commit = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "init"];
+    for args in [&["init", "-q"][..], &commit] {
+        let status = Command::new("git").args(args).current_dir(dir).env("GIT_CONFIG_GLOBAL", "/dev/null").status();
+        assert!(status.unwrap().success(), "git {args:?}");
+    }
 }
 
 fn run(sb: &Sandbox, port: u16, args: &[&str]) -> Output {
