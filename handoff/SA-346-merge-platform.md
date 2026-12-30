@@ -44,3 +44,5 @@ REQ-309 批次 1c。1a（#1013）與 1b（#1025）已合入。第 2 批（`promp
 `09744a521` 上 `sa346_` 曾有 1 項失敗（run 52682256369）：測試輔助函式不允許 `PreToolUse` 結束回合時沒有工具結果，`7a20f0870` 已修正。run 52683120300 失敗是因為 `oh-my-moda-hooks` 沒有整合測試目標，指令用錯。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1034 3e772d3efebe5516d826a15447871a2a52285bf4（pr_merge.py）
