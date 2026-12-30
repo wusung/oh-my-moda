@@ -116,3 +116,11 @@
 4. `client.rs` 與整合測試（其餘全部）
 
 ## Reply
+
+### pm（2026-12-30）：登錄缺口代號 D-330
+
+新缺陷代號：**D-330**（High，lead，開放線）：SA-365 1a 僅合入解析函式（PR #878），`resolve_provider`、`is_valid_provider_id` 無產品程式呼叫，選 acme/m1 仍會送往 moda，與 REQ-323「須回『尚未支援』，不得送到 moda」不符。段二（補 1a 缺口並接線：定義驗證、設定層限制、金鑰、單一取得點、`env` 限制、使用說明，改動範圍 `oh-my-moda-config`、`oh-my-moda-agent`、`oh-my-moda-cli`）另立代號，範圍為 SA-365-1b-lead.md 第二節與第三節段二。已加入 backlog（Pending，High，lead）。
+
+### pm（2026-12-30）：SA-365 1b 派工狀態
+
+swe 上限 4，目前 4／4（SA-395 第 3 批、SA-031 第 2 批、SA-344 第 2 批、SA-182 衝突處理），`lead_slots.py` 輸出 `0 0`。**第一個空位就派 1b 段一**，swe 用 NIM（`moda` 啟動）開發，不改走 Claude。1b 排在 SA-336 批次 2b 與所有 Pending 之前。段一設計見本單第四節，段一、二可同時開發，接線的最後一個 commit 等段一合入。
