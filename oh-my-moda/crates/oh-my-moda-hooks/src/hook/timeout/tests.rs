@@ -50,6 +50,7 @@ fn defaults_match_claude_code() {
     assert_eq!(default_secs("PreToolUse"), 600);
     assert_eq!(default_secs("Stop"), 600);
     assert_eq!(default_secs("Interrupt"), 30);
+    assert_eq!(default_secs("UserPromptSubmit"), 30);
 }
 
 #[test]

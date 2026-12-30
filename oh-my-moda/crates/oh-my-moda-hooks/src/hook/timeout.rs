@@ -5,6 +5,7 @@ use std::time::Duration;
 /// 事件專屬預設（秒），優先於 [`TYPE_DEFAULTS`]。依字母序。
 const EVENT_DEFAULTS: &[(&str, u64)] = &[
     ("Interrupt", 30),
+    ("UserPromptSubmit", 30),
 ];
 
 /// hook 類型預設（秒）。依字母序；新增類型只加一筆。
