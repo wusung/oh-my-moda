@@ -134,12 +134,11 @@ impl StdioConnection {
     }
 
     /// 送出 `subscriptions/listen`（不登記等待者、不等回應），因此不受 `MCP_TOOL_TIMEOUT` 限制。
-    /// 寫入失敗只略過，不影響連線（AC-9）。
+    /// 每條連線只有一個訂閱，不需要用 `subscriptionId` 分辨。
     pub(crate) async fn listen_for_tool_changes(&self) {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let params = with_meta(json!({"notifications": {"toolsListChanged": true}}));
         let msg = json!({"jsonrpc": "2.0", "id": id, "method": "subscriptions/listen", "params": params});
-        // 不登記等待者、不等回應；寫入失敗只略過，不影響連線
         let _ = write_line(&self.stdin, &msg).await;
     }
 
