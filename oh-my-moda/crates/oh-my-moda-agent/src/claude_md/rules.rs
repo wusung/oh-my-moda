@@ -1,7 +1,7 @@
 //! 規則檔 `.claude/rules/**/*.md`（REQ-182）。
 //!
 //! 沒有 `paths` 的規則與指示檔一起在啟動時送給模型；有 `paths` 的規則先編譯好，
-//! 等 Read、Write、Edit 碰到符合的檔案時才由 `loop_::rule_files` 附上。
+//! 等 Read、Write、Edit 或 Bash 讀取碰到符合的檔案時才由 `loop_::rule_files` 附上。
 //! 使用者自己放的連結可以指向任何位置；專案的連結只能指向專案內，或 `trustedExternalRules` 核准的位置。
 
 use super::imports::{Importer, Scope};
@@ -38,9 +38,12 @@ impl ScopedRule {
     }
 }
 
+/// `--add-dir` 目錄的類別。
+const ADD_DIR: &str = "add-dir";
+
 /// 一個規則目錄。
 struct Source<'a> {
-    /// `user` 或 `project`。
+    /// `user`、`project` 或 [`ADD_DIR`]。
     class: &'static str,
     dir: PathBuf,
     /// `paths` 的起點。
@@ -50,13 +53,7 @@ struct Source<'a> {
 }
 
 /// 把規則接在指示檔之後：先使用者層，再專案層，各依路徑排序。
-pub(super) fn append(
-    out: &mut ClaudeMdInjection,
-    importer: &mut Importer,
-    cwd: &Path,
-    home: &Path,
-    excludes: &ClaudeMdExcludes,
-) {
+pub(super) fn append(out: &mut ClaudeMdInjection, importer: &mut Importer, cwd: &Path, home: &Path, excludes: &ClaudeMdExcludes) {
     let root = super::find_project_root(cwd);
     let user = Source { class: "user", dir: home.join(".claude/rules"), base: cwd, inside: None };
     let project = Source { class: "project", dir: root.join(".claude/rules"), base: &root, inside: Some(&root) };
@@ -76,12 +73,16 @@ pub(super) fn append(
     }
 }
 
-fn load(
-    source: &Source,
-    importer: &mut Importer,
-    out: &mut ClaudeMdInjection,
-    excludes: &ClaudeMdExcludes,
-) {
+/// `--add-dir` 目錄的規則；連結不得離開該目錄。帶 `paths` 的不載入，與 Claude Code 相同。
+pub(super) fn append_add_dir(out: &mut ClaudeMdInjection, importer: &mut Importer, dir: &Path, excludes: &ClaudeMdExcludes) {
+    let Ok(root) = dir.canonicalize() else { return };
+    let source = Source { class: ADD_DIR, dir: dir.join(".claude/rules"), base: &root, inside: Some(&root) };
+    if !safe_mode::active() && source.dir.symlink_metadata().is_ok() {
+        load(&source, importer, out, excludes);
+    }
+}
+
+fn load(source: &Source, importer: &mut Importer, out: &mut ClaudeMdInjection, excludes: &ClaudeMdExcludes) {
     let mut found = Scan { source, trusted: None, dirs: HashSet::new(), files: Vec::new() };
     found.walk(&source.dir);
     found.files.sort_by(|a, b| a.path.cmp(&b.path));
@@ -93,7 +94,7 @@ fn load(
             log("already-loaded", &file.path);
             continue;
         }
-        // 先判斷排除：連結路徑與解析後的路徑任一符合就不載入，不印警告（裁決 9、10）。
+        // 在讀取之前判斷，不會有讀取失敗的警告。
         if excludes.excludes(&file.path, Some(&file.real)) {
             log("excluded", &file.path);
             continue;
@@ -111,6 +112,7 @@ fn load(
             log(&format!("frontmatter-error: {e}"), &file.path);
         }
         match patterns::expand(&parsed.paths) {
+            Some(_) if source.class == ADD_DIR => log("add-dir-scoped", &file.path),
             // 帶 `paths` 的專案外規則恆不載入（FR-182-08）。
             Some(_) if file.external => log("external-scoped", &file.path),
             Some(patterns) => {
@@ -224,47 +226,6 @@ pub(crate) fn log(outcome: &str, path: &Path) {
 
 fn one_line(text: &str) -> String {
     text.replace(char::is_control, "?")
-}
-
-/// 掃描 `dir/.claude/rules/**/*.md`：回傳應載入為指示層的無 `paths` 規則路徑。
-/// 帶 `paths` 的規則記錄 `rule loaded (add-dir-scoped)` 並略載（裁決 14）；
-/// 被 `claudeMdExcludes` 排除的記錄 `rule loaded (excluded)` 並略載（裁決 16）。
-pub(crate) fn add_dir_rule_files(dir: &Path, excludes: &ClaudeMdExcludes) -> Vec<PathBuf> {
-    let rules_dir = dir.join(".claude").join("rules");
-    let mut out = Vec::new();
-    if !rules_dir.is_dir() {
-        return out;
-    }
-    let mut files = Vec::new();
-    collect_md(&rules_dir, &mut files);
-    files.sort_by(|a, b| a.cmp(b));
-    for path in files {
-        let Ok(real) = path.canonicalize() else { continue };
-        if excludes.excludes(&path, Some(&real)) {
-            log("excluded", &path);
-            continue;
-        }
-        let Ok(text) = link_registry::read_to_string(&real) else { continue };
-        let parsed = frontmatter::parse(&text);
-        if patterns::expand(&parsed.paths).is_some() {
-            log("add-dir-scoped", &path);
-        } else {
-            out.push(path);
-        }
-    }
-    out
-}
-
-fn collect_md(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            collect_md(&path, out);
-        } else if path.extension().is_some_and(|ext| ext == "md") {
-            out.push(path);
-        }
-    }
 }
 
 #[cfg(all(test, unix))]

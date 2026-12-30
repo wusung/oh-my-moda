@@ -1,16 +1,19 @@
-//! SA-182 第 2 批整合測試（表 7～12）：`claudeMdExcludes` 與 `--add-dir`。
-//! 以送給模型的請求判斷；每個「不載入」的斷言都有會出現的對照。
-
+//! SA-182 第 2 批（REQ-182 FR-182-10）：`claudeMdExcludes` 與 `--add-dir` 目錄的指示檔。以送給模型的請求判斷。
 #![cfg(target_os = "linux")]
 
 use crate::d217_support::stub::*;
 use crate::d217_support::*;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::os::unix::fs::symlink;
 
-const PROMPT: &str = "SA182-BATCH2";
-const RULE_TEXT: &str = "PROJ-RULE";
-const RULE_REL: &str = ".claude/rules/p.md";
+const ENV: (&str, &str) = ("CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD", "1");
+const RULE: &str = "proj/.claude/rules/p.md";
+
+fn write(sb: &Sandbox, rel: &str, text: &str) {
+    let path = sb.path(rel);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
 
 fn sandbox(files: &[(&str, &str)]) -> Sandbox {
     let sb = Sandbox::new();
@@ -21,248 +24,173 @@ fn sandbox(files: &[(&str, &str)]) -> Sandbox {
     sb
 }
 
-fn write(sb: &Sandbox, rel: &str, text: &str) {
-    let path = sb.path(rel);
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, text).unwrap();
+fn excludes(sb: &Sandbox, rel: &str) -> Value {
+    json!({"claudeMdExcludes": [sb.path(rel)]})
 }
 
-fn call(id: &str, name: &str, input: Value) -> Value {
-    json!({"type": "tool_use", "id": id, "name": name, "input": input})
-}
-
-fn read(id: &str, path: &str) -> Value {
-    call(id, "read", json!({"path": path}))
-}
-
-/// 如 `crate::sa182_rules::print`，但可傳入環境變數（--settings、--add-dir 閘門）。
+/// 執行 `ommd -p`；`reads` 不為空時模型先讀取這些檔案。回傳最後一次請求與 stderr。
 #[track_caller]
-fn print_with_env(
-    sb: &Sandbox,
-    replies: Vec<Vec<Value>>,
-    args: &[&str],
-    envs: &[(&str, &str)],
-) -> Vec<Value> {
-    let total = replies.len() + 1;
-    let (stub, port) = Stub::start(replies.into_iter().map(Reply::Json).collect());
-    assert!(
-        sb.print(
-            port,
-            &[&["-p", PROMPT, "--permission-mode", "bypassPermissions"], args].concat(),
-            envs
-        ),
-        "{args:?}"
-    );
-    (1..=total).map(|n| stub.request(n)).collect()
+fn run(sb: &Sandbox, reads: &[&str], args: &[&str], envs: &[(&str, &str)]) -> (String, String) {
+    let calls: Vec<Value> = reads.iter().enumerate().map(|(i, path)| json!({"type": "tool_use", "id": format!("t{i}"), "name": "read", "input": {"path": path}})).collect();
+    let replies = if calls.is_empty() { vec![] } else { vec![Reply::Json(calls)] };
+    let last = replies.len() + 1;
+    let (stub, port) = Stub::start(replies);
+    let mut command = sb.command(port, &[&["-p", "go", "--permission-mode", "bypassPermissions"], args].concat());
+    let out = command.envs(envs.iter().copied()).stdin(std::process::Stdio::null()).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(out.status.success(), "{args:?}: {stderr}");
+    assert_eq!(stub.received(), last, "{args:?}: {stderr}");
+    (stub.request(last).to_string(), stderr)
 }
 
-fn rule_abs(sb: &Sandbox) -> String {
-    sb.path(RULE_REL).to_string_lossy().to_string()
+/// `texts` 各出現幾次。
+#[track_caller]
+fn assert_counts<const N: usize>(sent: &str, texts: [&str; N], expected: [usize; N], what: &str) {
+    assert_eq!(texts.map(|text| sent.matches(text).count()), expected, "{what} {texts:?}");
 }
 
-/// `text` 在請求序列化後出現的次數。
-fn count(request: &Value, text: &str) -> usize {
-    request.to_string().matches(text).count()
-}
-
-/// 對照：不設定 claudeMdExcludes 時，專案規則會載入於啟動請求。
-fn baseline_loaded(sb: &Sandbox) -> bool {
-    count(&print_with_env(sb, vec![], &[], &[])[0], RULE_TEXT) > 0
-}
-
-/// 表 7：claudeMdExcludes 分別放在使用者、專案、local、managed、`--settings`，
-/// 規則都不載入；對照：不設定時有。
 #[test]
-fn sa182_claude_md_excludes_all_layers() {
-    // 對照：不設定
-    {
-        let sb = sandbox(&[(RULE_REL, RULE_TEXT), ("src/api/x.ts", "x\n")]);
-        assert!(baseline_loaded(&sb), "不設定時規則應載入");
-    }
-    // 使用者層
-    {
-        let sb = sandbox(&[(RULE_REL, RULE_TEXT), ("src/api/x.ts", "x\n")]);
-        sb.settings(json!({"claudeMdExcludes": [rule_abs(&sb)]}));
-        let sent = print_with_env(&sb, vec![], &[], &[]);
-        assert_eq!(count(&sent[0], RULE_TEXT), 0, "使用者層應排除");
-    }
-    // 專案層
-    {
-        let sb = sandbox(&[(RULE_REL, RULE_TEXT), ("src/api/x.ts", "x\n")]);
-        write(&sb, "ommd.json", &json!({"claudeMdExcludes": [rule_abs(&sb)]}).to_string());
-        let sent = print_with_env(&sb, vec![], &[], &[]);
-        assert_eq!(count(&sent[0], RULE_TEXT), 0, "專案層應排除");
-    }
-    // local 層
-    {
-        let sb = sandbox(&[(RULE_REL, RULE_TEXT), ("src/api/x.ts", "x\n")]);
-        write(
-            &sb,
-            ".claude/settings.local.json",
-            &json!({"claudeMdExcludes": [rule_abs(&sb)]}).to_string(),
-        );
-        let sent = print_with_env(&sb, vec![], &[], &[]);
-        assert_eq!(count(&sent[0], RULE_TEXT), 0, "local 層應排除");
-    }
-    // managed 層
-    {
-        let sb = sandbox(&[(RULE_REL, RULE_TEXT), ("src/api/x.ts", "x\n")]);
-        write(&sb, "managed.json", &json!({"claudeMdExcludes": [rule_abs(&sb)]}).to_string());
-        let sent = print_with_env(&sb, vec![], &[], &[]);
-        assert_eq!(count(&sent[0], RULE_TEXT), 0, "managed 層應排除");
-    }
-    // --settings（custom 層）
-    {
-        let sb = sandbox(&[(RULE_REL, RULE_TEXT), ("src/api/x.ts", "x\n")]);
-        let settings_path = sb.path("custom.json");
-        std::fs::write(
-            &settings_path,
-            json!({"claudeMdExcludes": [rule_abs(&sb)]}).to_string(),
-        )
-        .unwrap();
-        let sent = print_with_env(
-            &sb,
-            vec![],
-            &[],
-            &[("OMMD_SETTINGS_FILE", settings_path.to_str().unwrap())],
-        );
-        assert_eq!(count(&sent[0], RULE_TEXT), 0, "--settings 應排除");
+fn sa182_excludes_apply_from_every_settings_layer() {
+    let cases = [
+        (None, 1),
+        (Some("home/.ommd/settings.json"), 0),
+        (Some("proj/.claude/settings.json"), 0),
+        (Some("proj/.claude/settings.local.json"), 0),
+        (Some("managed.json"), 0),
+        (Some("custom.json"), 0),
+    ];
+    for (file, expected) in cases {
+        let sb = sandbox(&[(RULE, "PROJ-RULE"), ("home/.claude/rules/u.md", "USER-RULE")]);
+        if let Some(file) = file {
+            write(&sb, file, &excludes(&sb, RULE).to_string());
+        }
+        let custom = sb.path("custom.json");
+        let args = ["--settings", custom.to_str().unwrap()];
+        let (sent, stderr) = run(&sb, &[], if file == Some("custom.json") { &args } else { &[] }, &[]);
+        assert_counts(&sent, ["PROJ-RULE", "USER-RULE"], [expected, 1], &format!("{file:?}"));
+        assert!(!stderr.contains("rule"), "{file:?}: {stderr}");
     }
 }
 
-/// 表 8：規則是符號連結，以連結路徑、以目標路徑各一次，都不載入。
+/// 讀不到的檔案會警告；排除之後連警告也沒有。
 #[test]
-fn sa182_claude_md_excludes_symlink() {
-    // 以連結路徑排除
-    {
-        let sb = sandbox(&[("out/rule.md", "RULE")]);
-        symlink(sb.path("out/rule.md"), sb.path(".claude/rules/link.md")).unwrap();
-        sb.settings(json!({"claudeMdExcludes": [sb.path(".claude/rules/link.md").to_string_lossy().to_string()]}));
-        let sent = print_with_env(&sb, vec![], &[], &[]);
-        assert_eq!(count(&sent[0], "RULE"), 0, "連結路徑應排除");
-    }
-    // 以目標路徑排除
-    {
-        let sb = sandbox(&[("out/rule.md", "RULE")]);
-        symlink(sb.path("out/rule.md"), sb.path(".claude/rules/link.md")).unwrap();
-        sb.settings(json!({"claudeMdExcludes": [sb.path("out/rule.md").to_string_lossy().to_string()]}));
-        let sent = print_with_env(&sb, vec![], &[], &[]);
-        assert_eq!(count(&sent[0], "RULE"), 0, "目標路徑應排除");
+fn sa182_excluded_files_are_not_read() {
+    for (listed, warnings) in [(false, 1), (true, 0)] {
+        let sb = sandbox(&[]);
+        std::fs::create_dir_all(sb.path("proj/.claude/rules")).unwrap();
+        std::fs::write(sb.path(RULE), [0xff, 0xfe]).unwrap();
+        if listed {
+            sb.settings(excludes(&sb, RULE));
+        }
+        let (_, stderr) = run(&sb, &[], &[], &[]);
+        assert_eq!(stderr.matches("cannot read rule file").count(), warnings, "{stderr}");
     }
 }
 
-/// 表 9：排除專案的 `AGENTS.md`，該檔有 `@inc.md`，兩者都不載入，使用者層照常。
+/// 專案內的連結：以連結路徑或目標路徑都能排除。
 #[test]
-fn sa182_claude_md_excludes_agents_md_with_import() {
-    let sb = sandbox(&[
-        ("AGENTS.md", "PROJ-AGENTS @inc.md"),
-        ("inc.md", "INC"),
-        ("home/.claude/AGENTS.md", "USER-AGENTS"),
-        ("src/api/x.ts", "x\n"),
-    ]);
-    sb.settings(json!({"claudeMdExcludes": [sb.path("AGENTS.md").to_string_lossy().to_string()]}));
-    let sent = print_with_env(&sb, vec![], &[], &[]);
-    let launch = sent[0].to_string();
-    assert!(!launch.contains("PROJ-AGENTS"), "被排除的 AGENTS.md 不載入");
-    assert!(!launch.contains("INC"), "其匯入的 inc.md 也不載入");
-    assert!(launch.contains("USER-AGENTS"), "使用者層照常");
-}
-
-/// 表 10：`claudeMdExcludes: 5`（型別錯誤，略過）、`[5, "<有效路徑>"]`（有效項目生效）。
-#[test]
-fn sa182_claude_md_excludes_type_errors() {
-    // 型別錯誤：整個項目略過，不影響其他設定，規則照常載入
-    {
-        let sb = sandbox(&[(RULE_REL, RULE_TEXT), ("src/api/x.ts", "x\n")]);
-        sb.settings(json!({"claudeMdExcludes": 5}));
-        let sent = print_with_env(&sb, vec![], &[], &[]);
-        assert!(count(&sent[0], RULE_TEXT) > 0, "型別錯誤時規則應照常載入");
-    }
-    // 陣列中混入非字串：數字略過，有效路徑生效
-    {
-        let sb = sandbox(&[(RULE_REL, RULE_TEXT), ("home/.claude/rules/u.md", "USER-RULE"), ("src/api/x.ts", "x\n")]);
-        let abs = rule_abs(&sb);
-        sb.settings(json!({"claudeMdExcludes": [5, abs]}));
-        let sent = print_with_env(&sb, vec![], &[], &[]);
-        let launch = sent[0].to_string();
-        assert_eq!(count(&sent[0], RULE_TEXT), 0, "有效路徑應被排除");
-        assert!(launch.contains("USER-RULE"), "其他規則照常");
+fn sa182_excludes_match_the_link_or_its_target() {
+    for (listed, expected) in [(None, 1), (Some("proj/.claude/rules/link.md"), 0), (Some("proj/shared/r.md"), 0)] {
+        let sb = sandbox(&[(RULE, "PROJ-RULE"), ("proj/shared/r.md", "LINKED-RULE")]);
+        symlink(sb.path("proj/shared/r.md"), sb.path("proj/.claude/rules/link.md")).unwrap();
+        if let Some(listed) = listed {
+            sb.settings(excludes(&sb, listed));
+        }
+        let (sent, _) = run(&sb, &[], &[], &[]);
+        assert_counts(&sent, ["LINKED-RULE", "PROJ-RULE"], [expected, 1], &format!("{listed:?}"));
     }
 }
 
-/// 表 11：`--add-dir dir2` 加環境變數；不加環境變數。
-/// 有：指示檔與沒有 `paths` 的規則載入；帶 `paths` 的即使讀取符合檔案也沒有。
-/// 無：全都沒有。
 #[test]
-fn sa182_add_dir_with_env_var() {
-    let sb = sandbox(&[
-        ("dir2/CLAUDE.md", "DIR2-CLAUDE"),
-        ("dir2/.claude/rules/nop.md", "NOP-RULE"),
-        ("dir2/.claude/rules/scoped.md", "---\npaths: [\"match.txt\"]\n---\nSCOPED-RULE"),
-        ("dir2/match.txt", "match"),
-    ]);
-    let dir2 = sb.path("dir2").to_string_lossy().to_string();
-
-    // 開啟環境變數
-    let sent = print_with_env(
-        &sb,
-        vec![vec![read("t1", "dir2/match.txt")]],
-        &["--add-dir", &dir2],
-        &[("CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD", "1")],
-    );
-    let launch = sent[0].to_string();
-    let followed = sent[1].to_string();
-    assert!(launch.contains("DIR2-CLAUDE"), "加-dir 指示檔應載入");
-    assert!(launch.contains("NOP-RULE"), "無 paths 規則應載入");
-    assert!(!launch.contains("SCOPED-RULE"), "有 paths 規則不應載入");
-    assert!(!followed.contains("SCOPED-RULE"), "讀取符合檔案後，有 paths 規則仍不應載入");
-
-    // 不開啟環境變數：全都沒有
-    let sent = print_with_env(
-        &sb,
-        vec![vec![read("t1", "dir2/match.txt")]],
-        &["--add-dir", &dir2],
-        &[],
-    );
-    let launch = sent[0].to_string();
-    let followed = sent[1].to_string();
-    assert!(!launch.contains("DIR2-CLAUDE"), "未開啟時指示檔不應載入");
-    assert!(!launch.contains("NOP-RULE"));
-    assert!(!launch.contains("SCOPED-RULE"));
-    assert!(!followed.contains("SCOPED-RULE"));
+fn sa182_excluding_an_instruction_file_drops_its_imports() {
+    for (listed, expected) in [(false, 1), (true, 0)] {
+        let sb = sandbox(&[("proj/AGENTS.md", "PROJ-AGENTS @inc.md"), ("proj/inc.md", "PROJ-IMPORT"), ("home/.claude/AGENTS.md", "USER-AGENTS")]);
+        if listed {
+            sb.settings(excludes(&sb, "proj/AGENTS.md"));
+        }
+        let (sent, _) = run(&sb, &[], &[], &[]);
+        assert_counts(&sent, ["PROJ-AGENTS", "PROJ-IMPORT", "USER-AGENTS"], [expected, expected, 1], &format!("{listed}"));
+    }
 }
 
-/// 表 12：`--bare --add-dir dir2`，有無環境變數，請求相同，與 main 的行為一致。
+/// 型別錯誤的項目略過，其他項目與其他設定照常。
 #[test]
-fn sa182_add_dir_bare_env_var() {
-    let sb = sandbox(&[("dir2/CLAUDE.md", "DIR2-CLAUDE")]);
-    let dir2 = sb.path("dir2").to_string_lossy().to_string();
+fn sa182_invalid_excludes_are_skipped() {
+    for (valid, expected) in [(false, 1), (true, 0)] {
+        let sb = sandbox(&[(RULE, "PROJ-RULE")]);
+        let list = if valid { json!([5, sb.path(RULE)]) } else { json!(5) };
+        sb.settings(json!({"claudeMdExcludes": list, "env": {"SA182_SEEN": "yes"}, "permissions": {"deny": ["Read"]}}));
+        let (sent, _) = run(&sb, &[], &[], &[]);
+        assert_counts(&sent, ["PROJ-RULE", "\"name\":\"read\"", "\"name\":\"write\""], [expected, 0, 1], &format!("{valid}"));
+    }
+}
 
-    let with_env = print_with_env(
-        &sb,
-        vec![],
-        &["--bare", "--add-dir", &dir2],
-        &[("CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD", "1")],
-    );
-    let without_env = print_with_env(
-        &sb,
-        vec![],
-        &["--bare", "--add-dir", &dir2],
-        &[],
-    );
-    let main_mode = print_with_env(
-        &sb,
-        vec![],
-        &["--add-dir", &dir2],
-        &[("CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD", "1")],
-    );
+const ADDED: [(&str, &str); 6] = [
+    ("extra/CLAUDE.md", "DIR-MAIN"),
+    ("extra/CLAUDE.local.md", "DIR-LOCAL"),
+    ("extra/.claude/rules/plain.md", "DIR-RULE"),
+    ("extra/.claude/rules/scoped.md", "---\npaths: [\"*.txt\"]\n---\nDIR-SCOPED"),
+    ("extra/x.txt", "x"),
+    ("proj/AGENTS.md", "PROJ-AGENTS"),
+];
 
-    let with = with_env[0].to_string();
-    let without = without_env[0].to_string();
-    let main_req = main_mode[0].to_string();
+/// AC-182-14：帶 `paths` 的規則不載入，讀到符合的檔案也一樣。
+#[test]
+fn sa182_added_directories_load_only_with_the_variable() {
+    let sb = sandbox(&ADDED);
+    let (extra, file) = (sb.path("extra"), sb.path("extra/x.txt"));
+    let args = ["--add-dir", extra.to_str().unwrap()];
+    let texts = ["PROJ-AGENTS", "DIR-MAIN", "DIR-LOCAL", "DIR-RULE", "DIR-SCOPED"];
+    let ommd = ("OMMD_ADDITIONAL_DIRECTORIES_CLAUDE_MD", "1");
+    let off = ("CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD", "0");
+    for (envs, expected) in [(&[ENV][..], [1, 1, 1, 1, 0]), (&[ommd], [1, 1, 1, 1, 0]), (&[off], [1, 0, 0, 0, 0]), (&[], [1, 0, 0, 0, 0])] {
+        let (sent, _) = run(&sb, &[file.to_str().unwrap()], &args, envs);
+        assert_counts(&sent, texts, expected, &format!("{envs:?}"));
+    }
+    let (sent, _) = run(&sb, &[], &args, &[ENV]);
+    let order: Vec<usize> = texts[..4].iter().map(|text| sent.find(text).unwrap()).collect();
+    assert!(order.is_sorted(), "{order:?}");
+}
 
-    assert_eq!(with, without, "裸模式有無環境變數請求應相同");
-    assert!(with.contains("DIR2-CLAUDE"), "裸模式應載入 --add-dir 指示檔");
-    assert!(main_req.contains("DIR2-CLAUDE"), "非裸模式開啟環境變數時亦應載入");
-    assert_eq!(with, main_req, "裸模式行為應與 main 一致");
+#[test]
+fn sa182_added_directories_follow_excludes_and_safe_mode() {
+    let sb = sandbox(&ADDED);
+    let extra = sb.path("extra");
+    let args = ["--add-dir", extra.to_str().unwrap()];
+    let texts = ["DIR-MAIN", "DIR-LOCAL", "DIR-RULE"];
+    let (sent, _) = run(&sb, &[], &[&args[..], &["--safe-mode"]].concat(), &[ENV]);
+    assert_counts(&sent, texts, [0, 0, 0], "safe mode");
+    sb.settings(excludes(&sb, "extra/.claude/rules/**"));
+    let (sent, _) = run(&sb, &[], &args, &[ENV]);
+    assert_counts(&sent, texts, [1, 1, 0], "排除規則");
+    sb.settings(excludes(&sb, "extra/CLAUDE.md"));
+    let (sent, _) = run(&sb, &[], &args, &[ENV]);
+    assert_counts(&sent, texts, [0, 1, 1], "排除指示檔");
+}
+
+/// 連結不得離開加入的目錄；循環的連結會停止；專案本身的檔案不重複載入。
+#[test]
+fn sa182_added_rules_stay_inside_the_directory() {
+    let sb = sandbox(&ADDED);
+    write(&sb, "out/x.md", "OUTSIDE-RULE");
+    let rules = sb.path("extra/.claude/rules");
+    symlink(sb.path("out/x.md"), rules.join("out.md")).unwrap();
+    symlink(&rules, rules.join("loop")).unwrap();
+    let (extra, proj) = (sb.path("extra"), sb.path("proj"));
+    let (sent, _) = run(&sb, &[], &["--add-dir", extra.to_str().unwrap(), proj.to_str().unwrap()], &[ENV]);
+    assert_counts(&sent, ["DIR-RULE", "OUTSIDE-RULE", "PROJ-AGENTS"], [1, 0, 1], "連結");
+}
+
+/// `--bare` 只載入四個指示檔，與變數無關。
+#[test]
+fn sa182_bare_mode_is_unchanged() {
+    let sb = sandbox(&ADDED);
+    let extra = sb.path("extra");
+    let instructions = |envs: &[(&str, &str)]| {
+        let (sent, _) = run(&sb, &[], &["--bare", "--add-dir", extra.to_str().unwrap()], envs);
+        assert_counts(&sent, ["DIR-MAIN", "DIR-LOCAL", "DIR-RULE", "PROJ-AGENTS"], [1, 0, 0, 0], &format!("{envs:?}"));
+        let end = "<!-- /add-dir CLAUDE.md -->";
+        sent[sent.find("<!-- add-dir").unwrap()..sent.rfind(end).unwrap() + end.len()].to_string()
+    };
+    assert_eq!(instructions(&[ENV]), instructions(&[]));
 }
