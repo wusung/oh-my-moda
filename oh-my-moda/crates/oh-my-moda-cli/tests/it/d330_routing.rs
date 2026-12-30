@@ -155,7 +155,7 @@ impl Env {
 fn main_model_is_not_sent_to_moda() {
     for (model, refused) in [("acme/m1", true), ("m1", false)] {
         for source in ["flag", "env", "settings"] {
-            let extra = if source == "settings" { json!({"model": {"name": model}}) } else { json!({}) };
+            let extra = if source == "settings" { json!({"model": model}) } else { json!({}) };
             let env = Env::new(pong, extra);
             let (args, envs): (&[&str], &[_]) = match source {
                 "flag" => (&["--model", model, "-p", "hi"], &[]),
@@ -261,7 +261,7 @@ fn subagent_is_not_sent_to_moda() {
 }
 
 fn is_classifier(body: &Value) -> bool {
-    body.to_string().contains("permission classifier")
+    body.to_string().contains("You are a permission classifier")
 }
 
 /// 第 7 列：分類器模型是 `acme/m1` 時工具不執行，也不改用 moda 判定。對照：`m2` 允許後執行。
