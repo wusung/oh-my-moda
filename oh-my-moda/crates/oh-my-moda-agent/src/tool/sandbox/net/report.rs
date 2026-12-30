@@ -14,6 +14,7 @@ pub fn hint(reason: Reason) -> &'static str {
     match reason {
         Reason::Denied => "主機在 sandbox.network.deniedDomains 中，拒絕清單優先；要允許就從 deniedDomains 移除",
         Reason::NotAllowed => "把主機加入 sandbox.network.allowedDomains",
+        Reason::AwaitingUser => "The user is asked once your turn ends, and you are told if they allow it. Do not retry it outside the sandbox or look for another way around. Continue with what does not need it; if you need it, end your turn with one line asking the user to answer the sandbox prompt",
         Reason::Strict => "sandbox.network.strictAllowlist 為 true，只採用使用者層、managed、--settings 的允許清單；請在這些設定層加入 allowedDomains",
         Reason::ManagedOnly => "sandbox.network.allowManagedDomainsOnly 為 true，只承認 managed 設定的 allowedDomains；需要時由管理員把主機加入 managed 設定",
         Reason::PermissionDenied => "主機在 permissions.deny 的 SandboxNetworkAccess / WebFetch(domain:) 規則中，拒絕清單優先；請從 permissions.deny 移除對應規則",

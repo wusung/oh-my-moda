@@ -1,6 +1,6 @@
 //! 底部區各列的內容（純函式，不碰終端）。
 
-use super::{divider, menu, queue};
+use super::{divider, menu, question, queue};
 use crate::dialogue;
 use console::{measure_text_width, strip_ansi_codes, truncate_str};
 use oh_my_moda_ui::theme::{Color, ColorDepth};
@@ -31,6 +31,8 @@ pub(super) struct Content {
     pub asking: bool,
     /// 核准選單；顯示期間沒有進度列。
     pub menu: Option<menu::View>,
+    /// 閒置時的詢問（SA-336）；有選單時不顯示。
+    pub question: Option<question::Question>,
     pub status: Vec<String>,
     pub mode: String,
     /// 工作中：由底部區自己畫游標（實際游標在對話區）。
@@ -43,6 +45,8 @@ pub(super) struct Content {
 pub(super) struct Layout {
     pub rows: Vec<String>,
     pub caret: (u16, u16),
+    /// 詢問完整顯示在畫面上。
+    pub asked: bool,
 }
 
 /// 終端大小是否放得下底部區。
@@ -68,6 +72,11 @@ pub(super) fn compose(c: &Content, (cols, rows): (u16, u16)) -> Layout {
         max_input = (1 + spare).saturating_sub(status.len() + shown.len() - 2).max(1);
         shown
     });
+    // 詢問優先於輸入列的多列與排隊區，但保留最少的對話區。
+    let room = (rows as usize).saturating_sub(CONTENT_WITH_MENU + BASE_ROWS as usize + status.len().saturating_sub(1));
+    let question = c.question.as_ref().filter(|_| menu.is_none()).map(|q| question::rows(q, width, room, c.depth));
+    let (question, asked) = question.unwrap_or_default();
+    max_input = max_input.saturating_sub(question.len()).max(1);
     let (input, caret) = if c.input.is_empty() && !c.queue.is_empty() {
         let indent = measure_text_width(&c.label);
         let hint = queue::hint(width.saturating_sub(indent + 1), c.draw_caret, c.depth);
@@ -91,13 +100,14 @@ pub(super) fn compose(c: &Content, (cols, rows): (u16, u16)) -> Layout {
         Some(menu) => out.extend(menu),
         None => out.push(fit(&progress, width)),
     }
+    out.extend(question);
     out.push(divider(c.name.as_deref()));
     let caret = (out.len() as u16 + caret.0, caret.1);
     out.extend(input);
     out.push(divider(None));
     out.extend(status);
     out.push(fit(&c.mode, width));
-    Layout { rows: out, caret }
+    Layout { rows: out, caret, asked }
 }
 
 /// 暫時區的文字列數上限；`bar` 是底部區的列數。
@@ -118,7 +128,7 @@ pub(super) fn preview(all: &[String], (cols, rows): (u16, u16), bar: usize) -> V
     gap.iter().chain(&text[skip..]).map(|row| truncate_str(row, cols as usize, "").into_owned()).collect()
 }
 
-fn fit(s: &str, width: usize) -> String {
+pub(super) fn fit(s: &str, width: usize) -> String {
     truncate_str(s, width.saturating_sub(1), "…").into_owned()
 }
 

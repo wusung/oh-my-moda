@@ -154,7 +154,7 @@ fn spawn_child(
     session_id: Option<&str>,
     unsandboxed: bool,
 ) -> anyhow::Result<(Child, Option<SandboxRun>)> {
-    let (mut cmd, sandbox) = crate::tool::sandbox::shell_command(command, unsandboxed)?;
+    let (mut cmd, sandbox) = crate::tool::sandbox::without_asking(|| crate::tool::sandbox::shell_command(command, unsandboxed))?;
     cmd.current_dir(cwd);
     let mut cmd = tokio::process::Command::from(cmd);
     // SA-333：唯讀的 git 不搶索引鎖（FR-304-13）

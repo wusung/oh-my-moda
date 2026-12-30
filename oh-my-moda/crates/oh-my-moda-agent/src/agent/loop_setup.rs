@@ -20,6 +20,9 @@ impl Agent {
         // are observed by the loop's plan-mode short-circuit (FR-203-02/03).
         loop_.plan_mode = self.plan_mode.clone();
         loop_.session_rules = self.session_rules.clone(); // SA-355 c-2a：會話內「不再詢問」規則跨回合
+        if !self.is_subagent {
+            self.session_rules.asks.begin_turn(); // SA-336：本回合的沙箱命令可以登記要詢問的主機
+        }
         loop_.mcp = self.mcp.clone();
         // SA-035 第 2 段：主會話代理的 tools／disallowedTools 套用到 MCP 工具（ToolFilter）。
         loop_.tool_filter = self.tool_filter.clone();

@@ -292,6 +292,11 @@ where
         Verdict::Allow => None,
         Verdict::Deny(reason) => Some(reason),
         Verdict::Judge => judged(policy, &normalized.name, port).await,
+        // 不等待回答：先拒絕這次連線，回合結束後才詢問，其他連線不受影響（SA-336 批次 2b）。
+        Verdict::Ask => Some(match &policy.ticket {
+            Some(ticket) if ticket.offer(&normalized.name) => Reason::AwaitingUser,
+            _ => Reason::NotAllowed,
+        }),
     };
     if let Some(reason) = refused {
         record(blocked, host, port, reason);

@@ -1721,16 +1721,33 @@ v0.12.0 起（尚未出版），沙箱啟用時，沙箱內的命令與其子行
 **網路（v0.12.0 起，SA-336）**
 
 - **隔離方式**：沙箱命令在獨立的網路命名空間內執行，只能經 ommd 的 proxy 連線。ommd 設定 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`（大小寫都設），`NO_PROXY` 為 `localhost,127.0.0.1,::1`。proxy 在連線時依下列順序判斷每個主機，先符合者為準：拒絕清單（`network.deniedDomains` 與下述 deny 規則）→ 允許清單（`network.allowedDomains` 與下述 allow 規則）→ `strictAllowlist`／`allowManagedDomainsOnly` 拒絕 → 依權限模式。被拒絕的主機不會送出 DNS 查詢。
-- **依權限模式**：兩份清單都沒有列入的主機，處理方式如下。目前不會詢問是否允許連線，需要時請加入允許清單。
+- **依權限模式**：兩份清單都沒有列入的主機，處理方式如下。
 
   | 權限模式 | 未列入的主機 |
   |---|---|
-  | `default`、`acceptEdits`、`dontAsk` | 拒絕 |
-  | `plan` | 拒絕；以 `bypassPermissions` 啟動後切換到 plan 時直接連線 |
+  | `default`、`acceptEdits` | 先拒絕，回合結束後詢問（見下方「詢問」） |
+  | `plan` | 同上；以 `bypassPermissions` 啟動後切換到 plan 時直接連線 |
+  | `dontAsk` | 拒絕 |
   | `auto` | 由分類器決定 |
   | `bypassPermissions` | 直接連線 |
 
   設定停用 `bypassPermissions` 或 `auto` 模式時，依停用後實際生效的模式處理。
+- **詢問（v0.12.0 起，尚未出版）**：互動模式中，沙箱命令連到未列入的主機時，該連線立即失敗，命令不等待回答。回合結束後，輸入列上方顯示 `Allow <主機> in the sandbox?`，按鍵如下：
+
+  | 按鍵 | 作用 |
+  |---|---|
+  | `ctrl+x y` | 永久允許：在專案的 `.claude/settings.local.json` 加入 `SandboxNetworkAccess(domain:<主機>)` |
+  | `ctrl+x o` | 本次會話允許：不寫檔，換到另一個會話（`/clear`、`/resume` 等）後失效 |
+  | `ctrl+x d` | 拒絕；重新執行命令時會再詢問 |
+
+  - 允許後會自動開始新回合，告知模型可以重試；拒絕則不會。執行中的命令不受影響，要重新執行。
+  - 允許的範圍是這一台主機的所有連接埠，不含子網域。大小寫與結尾的 `.` 不同視為同一台主機；IP 位址的各種寫法換成標準寫法。只要開放特定連接埠時，請改在 `allowedDomains` 寫 `主機:連接埠`。
+  - 目標是 `localhost` 時，顯示 `Allow all local ports in the sandbox?`，允許後可連到這台機器上以 `localhost` 為名的所有連接埠；`127.0.0.1` 與 `[::1]` 分別詢問。
+  - 有多台主機時逐一詢問，最近的在前，最多 20 台，超過的直接拒絕。
+  - 沒有逾時，不回答就維持拒絕。送出訊息或中斷回合會放棄詢問。
+  - 以下情況不詢問，直接拒絕：`-p`、遠端會話、子代理、背景命令、`--permission-prompts none`，以及終端不支援或放不下固定底部區。子代理與背景命令可以使用已允許的主機。
+  - 拒絕清單、`strictAllowlist` 與 `allowManagedDomainsOnly` 優先於這裡的同意，符合時也不會詢問。管理員鎖定沙箱（`allowUnsandboxedCommands: false`）時，專案設定的 allow 規則沒有作用，因此不提供永久允許。
+  - 無法寫入設定檔時，只在本次會話允許，並顯示原因。
 - **`auto` 模式的分類器**：分類器看得到主機、連接埠與執行的命令。允許才連線；拒絕、請求失敗或逾時都不連線，`-p` 遇到分類器無法使用時以非零碼結束。同一個命令對同一主機與連接埠只判斷一次，最多判斷 20 個不同目標，超過的一律拒絕。已列入允許清單或拒絕清單的主機不經過分類器。
 - **以權限規則設定網域**：`permissions.allow` 與 `permissions.deny` 的 `SandboxNetworkAccess(domain:<網域>)` 只影響沙箱網路；`WebFetch(domain:<主機>)` 同時影響 WebFetch 工具與沙箱網路。網域的寫法與 `allowedDomains` 相同。
 

@@ -17,11 +17,13 @@ mod legacy;
 mod live;
 mod menu;
 pub mod mode_line;
+mod question;
 mod queue;
 mod resize;
 mod term;
 
 pub(crate) use live::{can_show_live, finish_live};
+pub use question::set_question;
 pub use resize::{can_return, leave_lines};
 pub use term::{emergency_restore, set_bracketed_paste, KeyMode};
 
@@ -76,6 +78,7 @@ impl Bar {
             queue_full: false,
             asking: false,
             menu: None,
+            question: None,
             status: Vec::new(),
             mode: String::new(),
             draw_caret: false,

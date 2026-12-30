@@ -18,6 +18,7 @@ pub mod availability;
 pub mod credentials;
 #[cfg(target_os = "linux")]
 mod bwrap;
+pub(crate) mod consent;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) mod judge;
 #[cfg(target_os = "linux")]
@@ -47,6 +48,7 @@ mod bwrap;
 pub(crate) mod unsandboxed;
 
 use availability::Availability;
+use consent::Consent;
 pub use bwrap::SandboxRun;
 
 tokio::task_local! {
@@ -55,11 +57,20 @@ tokio::task_local! {
     static MODE: PermissionMode;
     /// 未列入的主機交給分類器判斷所需的資料；只有 auto 模式的 Bash 才有（SA-336 D）。
     static JUDGE: Option<Arc<judge::Context>>;
+    /// 使用者對沙箱網路的同意（SA-336 批次 2b）。
+    static CONSENT: Consent;
 }
 
 /// 在 `settings` 的沙箱設定與權限模式 `mode` 下執行工具。`judge` 為 `None` 時，未列入的主機不詢問分類器。
-pub(crate) async fn scope<F: Future>(settings: Arc<Settings>, mode: PermissionMode, judge: Option<Arc<judge::Context>>, run: F) -> F::Output {
-    SETTINGS.scope(settings, MODE.scope(mode, JUDGE.scope(judge, run))).await
+/// `consent` 為使用者已同意的主機，以及能否在回合結束後詢問。
+pub(crate) async fn scope<F: Future>(settings: Arc<Settings>, mode: PermissionMode, judge: Option<Arc<judge::Context>>, consent: Consent, run: F) -> F::Output {
+    SETTINGS.scope(settings, MODE.scope(mode, JUDGE.scope(judge, CONSENT.scope(consent, run)))).await
+}
+
+/// 執行 `prepare`，其中建立的命令不能詢問使用者：背景命令直接拒絕未列入的主機。
+pub(crate) fn without_asking<T>(prepare: impl FnOnce() -> T) -> T {
+    let granted = CONSENT.try_with(|consent| consent.granted.clone()).unwrap_or_default();
+    CONSENT.sync_scope(Consent { granted, ticket: None }, prepare)
 }
 
 /// 上游 proxy 設定的顯示文字：帳密隱藏；無法解析時不印原值（SA-336 審查 1）。
@@ -225,7 +236,7 @@ pub fn shell_command(command: &str, unsandboxed: bool) -> anyhow::Result<(std::p
             }
             if let Some(bwrap) = availability.bwrap().filter(|_| !is_command_excluded(command, &sandbox.excluded_commands)) {
                 let judge = JUDGE.try_with(Clone::clone).ok().flatten().map(|context| judge::Judge::new(context, command));
-                let (cmd, run) = bwrap::prepare(bwrap, command, sandbox, mode, judge)?;
+                let (cmd, run) = bwrap::prepare(bwrap, command, sandbox, mode, judge, CONSENT.try_with(Clone::clone).unwrap_or_default())?;
                 return Ok((cmd, Some(run)));
             }
         }

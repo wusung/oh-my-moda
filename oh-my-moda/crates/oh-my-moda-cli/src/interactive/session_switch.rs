@@ -5,7 +5,7 @@
 //! 舊會話保留可續接；`/clear <name>` 為舊會話命名，不帶參數則新會話沿用原名稱。
 
 use super::auto_recap::AutoRecap;
-use super::{goal_command, goal_loop, replay};
+use super::{goal_command, goal_loop, network_consent, replay};
 use crate::args::validate_session_name;
 use crate::session_helpers::{attach_history, persist_session_agent, persist_session_name, pick_session_interactive};
 use oh_my_moda_agent::cli_session_store::{SessionError, SessionStore};
@@ -84,6 +84,7 @@ impl Switch<'_> {
         *self.recap = AutoRecap::new();
         goal_loop::set_session(id);
         goal_loop::forget_deferred();
+        network_consent::forget_session(self.agent);
         oh_my_moda_cli::statusline::switch_session(id, name.clone());
         if name != self.current.name && oh_my_moda_cli::render::interactive() {
             print!("\x1b]0;{}\x1b\\", name.as_deref().unwrap_or("ommd"));

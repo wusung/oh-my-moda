@@ -20,6 +20,7 @@ pub mod loop_;
 pub mod live_reply;
 pub mod mentions;
 pub mod model_access;
+pub mod network_asks;
 pub mod plan_mode;
 mod session_rules;
 pub mod classifier;
