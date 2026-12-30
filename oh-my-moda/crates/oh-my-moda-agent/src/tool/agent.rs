@@ -457,9 +457,10 @@ impl AgentTool {
     /// 並設定子代理相關屬性（D-313、SA-381、D-084、D-292）。
     fn build_exec_subagent(&self, subagent_type: &str, model: Option<&str>) -> Result<Agent, Error> {
         let settings = self.settings.as_ref().unwrap().clone();
-        let defined = self.subagent_manager.get_agent_type(subagent_type).and_then(|t| t.model);
+        let agent_type = self.subagent_manager.get_agent_type(subagent_type);
+        let defined = agent_type.as_ref().map(|t| child_model::Defined { model: t.model.as_deref(), from_repo: t.from_repo }).unwrap_or_default();
         let session = self.model.lock().unwrap().clone();
-        let model = child_model::child_model(model, defined.as_deref(), session, &settings);
+        let model = child_model::child_model(model, defined, session, &settings);
         let mut exec_agent = self.new_subagent(model, settings.clone()); // D-313：沿用父模式、無計畫模式工具；SA-355：沿用父 session_rules
         // SA-381：套用代理檔的 permission_mode（與 agent.rs::build_exec_agent 共用 agent_mode::apply_permission_mode）。
         if let Some(def) = self.subagent_manager.get_agent_type(subagent_type) {

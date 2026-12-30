@@ -15,6 +15,7 @@ pub use url_check::check_base_url;
 pub mod definition;
 pub mod layers;
 pub mod parse;
+pub(crate) mod repo_model;
 pub mod url_check;
 
 /// 解析出的供應商參照：供應商 id、要送給該供應商的模型名稱、該供應商的端點。

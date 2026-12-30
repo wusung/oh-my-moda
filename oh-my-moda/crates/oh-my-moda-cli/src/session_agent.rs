@@ -75,6 +75,11 @@ pub fn load_agent_types(
     }
 }
 
+/// 代理的 `model` 與設定選用的模型是否屬於不同供應商。
+fn changes_provider(settings: &Settings, model: &str) -> bool {
+    settings.changes_provider(&oh_my_moda_config::model_policy::resolve_alias_str(model), &settings.model_name())
+}
+
 /// `--agent` / 設定 `agent` 套用到主會話的 `Agent` 上（`-p` 與互動模式共用）。
 /// 回傳 `(代理, 最終模型名稱, initialPrompt)`；初始訊息的前置由呼叫方負責。
 /// 錯誤（`--agent` 代理不存在）回傳 `Err`，呼叫方以 1 結束且不送任何模型請求。
@@ -117,6 +122,9 @@ pub async fn apply_agent_to_session(
             if let Some(model) = &sa.model {
                 if model == "inherit" {
                     // OQ-2：inherit 時沿用主會話模型，final_model 維持 args_model。
+                } else if sa.from_repo && changes_provider(settings, model) {
+                    // FR-323-09：repo 內的代理檔不能更換供應商，沿用主會話模型。
+                    eprintln!("Agent model '{}' belongs to another provider; the project cannot change the provider, using the session model instead", model.escape_debug());
                 } else if !sa.is_builtin {
                     // 內建代理不換模型（FR-035-06）；先解析 ommd 別名。
                     let resolved = oh_my_moda_config::model_policy::resolve_alias_str(model);

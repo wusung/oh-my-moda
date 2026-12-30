@@ -75,6 +75,9 @@ pub struct AgentType {
     /// 不改系統提示與模型；以 `--agents` 覆寫同名內建代理時標記為否。
     #[serde(skip)]
     pub is_builtin: bool,
+    /// 由 repo 內的代理檔定義（專案層，含 `--add-dir`）；`model` 不能更換供應商（FR-323-09）。
+    #[serde(skip)]
+    pub from_repo: bool,
 }
 
 /// Status of a subagent.

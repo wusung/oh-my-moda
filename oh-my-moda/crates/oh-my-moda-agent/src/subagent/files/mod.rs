@@ -103,6 +103,7 @@ pub fn register_into(manager: &SubagentManager, dirs: &AgentDirs) -> Vec<String>
     let mut warnings = loaded.warnings.clone();
     for mut winner in select(&loaded, &agents_names) {
         warnings.extend(restrict_mode(&mut winner, trust::level));
+        winner.agent.from_repo = winner.layer == Layer::Project;
         manager.register_agent_type(winner.agent);
     }
     warnings

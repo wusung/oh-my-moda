@@ -266,7 +266,7 @@ pub(crate) fn collect_startup_warnings(
                     "warning: fallbackModel：{removed} 個條目被模型政策移除"
                 ));
             }
-            settings.fallback_model = if kept.is_empty() { None } else { Some(kept) };
+            settings.override_fallback((!kept.is_empty()).then_some(kept));
         }
         // chain is None：parse-stage 空值，視同未指定，settings 鏈保留（FR-174-05）。
     }

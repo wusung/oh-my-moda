@@ -133,6 +133,27 @@ impl AgenticLoop {
             .unwrap_or_else(|| self.settings.model_name())
     }
 
+    /// 目前可用的備援清單。
+    fn usable_fallbacks(&self, primary: &str) -> Vec<String> {
+        // FR-174-13／FR-175-10：使用點再依模型政策過濾（防禦非 load_settings 路徑建構的 Settings）。
+        // removed > 0 → 一行 stderr 警告；過濾後為空視同未設（鏈為空 → 無候選，原 5xx 行為不變）。
+        let raw = self.settings.fallback_model.clone().unwrap_or_default();
+        let (mut kept, removed) = oh_my_moda_config::model_policy::filter_fallback_chain(&raw, &self.settings.model_policy);
+        if removed > 0 {
+            eprintln!("warning: fallbackModel：{removed} 個條目被模型政策移除");
+        }
+        // FR-323-09：專案設定的清單不能換供應商。以目前的模型判斷，`--model` 與 `/model` 才會算進去。
+        if self.settings.fallback_from_repo() {
+            let before = kept.len();
+            kept.retain(|name| !self.settings.changes_provider(name, primary));
+            if kept.len() < before {
+                static WARNED: std::sync::Once = std::sync::Once::new();
+                WARNED.call_once(|| eprintln!("warning: fallbackModel：專案設定不能更換供應商，已忽略 {} 個條目", before - kept.len()));
+            }
+        }
+        kept
+    }
+
     /// REQ-174：以 fallback 鏈呼叫模型。
     ///
     /// 依 `turn.sticky_chain_index`（若有）從鏈中該位置開始；否則先 primary、
@@ -145,19 +166,7 @@ impl AgenticLoop {
         turn: &mut TurnFallback,
     ) -> Result<Generation, anyhow::Error> {
         let primary = self.primary_model_name();
-        // FR-174-13／FR-175-10：使用點再依模型政策過濾（防禦非 load_settings 路徑建構的 Settings）。
-        // removed > 0 → 一行 stderr 警告；過濾後為空視同未設（鏈為空 → 無候選，原 5xx 行為不變）。
-        let chain = {
-            let raw = self.settings.fallback_model.clone().unwrap_or_default();
-            let (kept, removed) = oh_my_moda_config::model_policy::filter_fallback_chain(
-                &raw,
-                &self.settings.model_policy,
-            );
-            if removed > 0 {
-                eprintln!("warning: fallbackModel：{removed} 個條目被模型政策移除");
-            }
-            kept
-        };
+        let chain = self.usable_fallbacks(&primary);
 
         // 候選集：(名稱, 模型實例, 鏈索引)。sticky 時略過 primary 與先前已排除的條目。
         let mut candidates: Vec<(String, Option<Arc<dyn Model>>, Option<usize>)> = Vec::new();
