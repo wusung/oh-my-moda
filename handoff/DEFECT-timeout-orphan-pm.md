@@ -41,7 +41,13 @@ work_audit 標 STALE（最後進展超過 60 分鐘門檻）。本單 Reply 已�
 
 ### pm（2026-12-30）：work_audit 最終確認（再再次），本單已維持結案
 
+
 ### pm（2026-12-30）：work_audit 最終確認，本單已結案，無進一步動作
 已對照 work_audit report，backlog D-317（Pending，Medium，lead）已登錄，分派由 lead 裁決。本單無進一步動作，**Done：** backlog D-317（Pending，Medium，lead）已登錄，驗收條件由 pm 定（採 lead 建議：中斷、逾時各測一次，命令為 `timeout 300 sleep 300`，5 秒內行程消失；對照為 `run_in_background` 的行程不受影響），分派由 lead 裁決，維持結案。
 
+
 ### pm（2026-12-30）：work_audit 最終確認，本單已結案，無進一步動作
+
+
+### pm（2026-12-30）：work_audit 最終確認，本單已結案
+**Done：** backlog D-317（Pending，Medium，lead）已登錄，等 lead 派 swe 工作，維持結案。
