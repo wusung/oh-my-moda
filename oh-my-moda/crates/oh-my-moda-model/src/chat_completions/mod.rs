@@ -6,7 +6,9 @@
 pub mod config;
 pub mod headers;
 pub mod models;
+pub mod request;
 
 pub use config::ChatConfig;
 pub use headers::{ExtraHeaders, HeaderRejected};
 pub use models::list_models;
+pub use request::{build_request, ToolCall, ToolDef};
