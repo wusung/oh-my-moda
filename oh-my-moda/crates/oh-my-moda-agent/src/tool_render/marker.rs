@@ -38,9 +38,18 @@ fn painted(color: Color, depth: ColorDepth) -> String {
 
 /// 印出一列標頭；`text` 接在標記之後。
 pub(super) fn print_header(text: &str, repaintable: bool) {
+    print(text, Color::Muted, repaintable);
+}
+
+/// 印出已結束的呼叫的標頭（重播）；`failed` 為 `None` 表示沒有結果。
+pub(super) fn print_finished(text: &str, failed: Option<bool>) {
+    print(text, failed.map_or(Color::Muted, |failed| if failed { Color::Error } else { Color::Success }), false);
+}
+
+fn print(text: &str, marker: Color, repaintable: bool) {
     let mut state = state();
     let gap = if state.after_tool { "\n" } else { "" };
-    println!("{gap}{} {text}", painted(Color::Muted, ColorDepth::for_stdout()));
+    println!("{gap}{} {text}", painted(marker, ColorDepth::for_stdout()));
     let printed = terminal_output::note();
     *state = State { running: repaintable.then_some(printed), after_tool: true };
 }

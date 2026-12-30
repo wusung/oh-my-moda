@@ -14,6 +14,7 @@
 mod file_preview;
 mod header;
 mod marker;
+mod replay;
 mod result;
 mod text;
 
@@ -27,6 +28,7 @@ pub(crate) use file_preview::FilePreview;
 pub(crate) use header::{display_name, render_tool_call, truncate_chars};
 pub use marker::{set_marker_repaint, set_user_echo, user_message_shown, user_echo};
 pub(crate) use marker::turn;
+pub use replay::{replay_assistant_text, replay_tool_call};
 pub(crate) use result::{render_notice, render_refusal, render_tool_result};
 
 const ELLIPSIS_UTF8: &str = "…";

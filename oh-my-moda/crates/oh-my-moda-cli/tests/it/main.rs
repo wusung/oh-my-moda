@@ -349,6 +349,7 @@ mod sa332_custom_headers;
 mod sa333_readonly_git;
 mod sa333_readonly_modes;
 mod sa334_safe_mode;
+mod sa335_replay_history;
 mod sa336_network_rules;
 mod sa336_sandbox_net;
 mod sa340_credentials;
