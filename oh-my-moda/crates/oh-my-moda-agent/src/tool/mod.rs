@@ -24,6 +24,7 @@ pub mod enter_worktree_tool;
 pub mod exit_plan_mode;
 pub mod exit_worktree_tool;
 pub mod file_access;
+pub(crate) mod invalid_args;
 #[cfg(test)]
 pub(crate) mod test_cwd;
 pub mod worktree_access;

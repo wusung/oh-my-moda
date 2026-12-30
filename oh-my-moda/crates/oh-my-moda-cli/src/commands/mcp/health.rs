@@ -31,6 +31,8 @@ pub(crate) async fn check(name: &str, cfg: &McpServerConfig, origin: &str) -> He
     let Some(entry) = to_entry(cfg) else {
         return HealthStatus::Unreachable("缺少 command 或 url".to_string());
     };
+    // 載入設定才會登記供應商的金鑰變數（FR-323-18），須在展開變數與啟動伺服器之前。
+    let _ = oh_my_moda_config::settings::Settings::load();
     let server = McpServer::new(name, entry, &server_vars(), origin);
     match server.expanded().transport() {
         McpTransport::Sse => return HealthStatus::Unreachable("SSE MCP transport not yet supported".to_string()),
