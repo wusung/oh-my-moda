@@ -17,7 +17,7 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use tempfile::tempdir;
 
-struct CounterState { calls: usize, done: bool, ran: PathBuf }
+struct CounterState { calls: usize, ran: PathBuf }
 struct Counter(Arc<Mutex<CounterState>>);
 
 #[async_trait]
@@ -25,11 +25,10 @@ impl Model for Counter {
     async fn generate(&self, _: &str, _: Option<Vec<Value>>) -> anyhow::Result<Generation> {
         let mut s = self.0.lock().unwrap();
         s.calls += 1;
-        let call = if !s.done {
-            s.done = true;
-            // 工具是否真的執行：touch 一個暫存檔，呼叫端事後檢查。
-            let _ = std::process::Command::new("touch").arg(&s.ran).status();
-            Some(ToolCall { id: "c1".into(), name: "Bash".into(), args: json!({"command": "echo hi"}) })
+        let call = if s.calls == 1 {
+            // 工具呼叫的參數由 BashTool 真正執行：touch 一個暫存檔，
+            // 呼叫端事後檢查該檔案是否存在，以判斷工具是否執行。
+            Some(ToolCall { id: "c1".into(), name: "Bash".into(), args: json!({"command": format!("touch '{}'", s.ran.display())}) })
         } else {
             None
         };
@@ -46,7 +45,8 @@ impl Model for Counter {
     }
 }
 
-/// PreToolUse hook 輸出：只接受 `approve`/`block` 做為 `permissionDecision`。
+/// PreToolUse hook 輸出：頂層 `decision` 才是 `approve`/`block`，`permissionDecision`
+/// 是 `allow`/`deny`/`ask`。此處用 `permissionDecision: "deny"` 搭配 `continue: false`。
 fn deny_output() -> String {
     r#"{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"R"},"continue":false,"stopReason":"SR"}"#.into()
 }
@@ -67,8 +67,12 @@ fn settings_with_hook(output: &str) -> Settings {
     s
 }
 
-async fn run_once(streaming: bool, output: &str, ran: &PathBuf) -> (usize, bool) {
-    let state = Arc::new(Mutex::new(CounterState { calls: 0, done: false, ran: ran.clone() }));
+/// 執行一次，回傳 (模型請求數, Bash 工具是否執行)。每輪自己建 tempdir，
+/// 避免上一輪留下的檔案干擾。
+async fn run_once(streaming: bool, output: &str) -> (usize, bool) {
+    let dir = tempdir().unwrap();
+    let ran = dir.path().join("ran");
+    let state = Arc::new(Mutex::new(CounterState { calls: 0, ran: ran.clone() }));
     let tools: HashMap<String, Arc<dyn Tool>> = HashMap::from([("Bash".into(), Arc::new(BashTool::new()) as Arc<dyn Tool>)]);
     let mut agent = AgenticLoop::new(Arc::new(Counter(state.clone())), tools, Arc::new(settings_with_hook(output)));
     if streaming {
@@ -84,10 +88,8 @@ async fn run_once(streaming: bool, output: &str, ran: &PathBuf) -> (usize, bool)
 #[tokio::test]
 async fn deny_with_continue_false_ends_turn_after_one_request() {
     crate::isolated::isolated!();
-    let dir = tempdir().unwrap();
-    let ran = dir.path().join("ran");
     for streaming in [false, true] {
-        let (calls, existed) = run_once(streaming, &deny_output(), &ran).await;
+        let (calls, existed) = run_once(streaming, &deny_output()).await;
         assert_eq!((calls, existed), (1, false), "streaming={streaming}: deny+continue:false 應在一個請求後結束且不執行工具");
     }
 }
@@ -96,10 +98,8 @@ async fn deny_with_continue_false_ends_turn_after_one_request() {
 #[tokio::test]
 async fn continue_false_ends_turn_after_one_request() {
     crate::isolated::isolated!();
-    let dir = tempdir().unwrap();
-    let ran = dir.path().join("ran");
     for streaming in [false, true] {
-        let (calls, existed) = run_once(streaming, &continue_false_only(), &ran).await;
+        let (calls, existed) = run_once(streaming, &continue_false_only()).await;
         assert_eq!((calls, existed), (1, true), "streaming={streaming}: continue:false 應在一個請求後結束且執行工具");
     }
 }
@@ -108,10 +108,8 @@ async fn continue_false_ends_turn_after_one_request() {
 #[tokio::test]
 async fn deny_without_continue_keeps_turn_for_second_request() {
     crate::isolated::isolated!();
-    let dir = tempdir().unwrap();
-    let ran = dir.path().join("ran");
     for streaming in [false, true] {
-        let (calls, existed) = run_once(streaming, &deny_no_continue(), &ran).await;
+        let (calls, existed) = run_once(streaming, &deny_no_continue()).await;
         assert_eq!((calls, existed), (2, false), "streaming={streaming}: deny 無 continue 應有第二次請求且不執行工具");
     }
 }
