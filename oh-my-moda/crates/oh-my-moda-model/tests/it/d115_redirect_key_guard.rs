@@ -1,6 +1,8 @@
 //! D-115（REQ-292 FR-292-10、AC-292-18）：帶模型金鑰的請求不跟隨跨主機／跨埠重新導向。
 //! anthropic、moda、模型清單三條路徑都以本機 stub 驗證；金鑰為假值。
 
+use oh_my_moda_model::anthropic::KeyResolver;
+use oh_my_moda_model::chat_completions::{ChatCompletionsModel, ChatConfig, ExtraHeaders, MaxTokensField};
 use oh_my_moda_model::tls::{self, RedirectRefused};
 use oh_my_moda_model::traits::Model;
 use oh_my_moda_model::{AnthropicModel, ModaModel, model_limits};
@@ -179,5 +181,41 @@ async fn default_client_still_follows_cross_host_redirect() {
         let status = tls::client().get(&base).send().await.expect("follow").status();
         assert!(status.is_success());
         assert_eq!(second.lock().unwrap().len(), 1);
+    }
+}
+
+fn chat(base: &str) -> ChatCompletionsModel {
+    let key = KEY.to_string();
+    let resolver: KeyResolver = Arc::new(move || Ok(Some(key.clone())));
+    let config = ChatConfig {
+        provider_id: "acme".into(),
+        base_url: base.to_string(),
+        model: "m".into(),
+        version: "0.1.0".into(),
+        headers: ExtraHeaders::new(),
+        max_tokens_field: MaxTokensField::default(),
+        limit_output: None,
+        limit_context: None,
+        effort: None,
+        effort_levels: Vec::new(),
+        key_source: None,
+    };
+    ChatCompletionsModel::new(config, Some(resolver))
+}
+
+#[tokio::test]
+async fn chat_completions_does_not_follow_cross_host_redirect() {
+    for (base, first, target, second) in cross_targets().await {
+        let err = chat(&base).generate("hi", None).await.expect_err("must fail");
+        assert_refused(&err, &target, &second);
+        assert_eq!(count(&first, "POST"), 1, "不得重試");
+        let err = chat(&base).list_models().await.expect_err("must fail");
+        assert_refused(&err, &target, &second);
+        assert_eq!(count(&first, "GET"), 1, "不得重試");
+        let seen = first.lock().unwrap().clone();
+        assert!(
+            seen.iter().any(|r| r.contains(KEY)),
+            "第一個伺服器須收到金鑰：{seen:?}"
+        );
     }
 }
