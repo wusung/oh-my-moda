@@ -14,6 +14,7 @@ mod fallback_exhausted;
 pub(crate) use fallback_exhausted::FallbackExhausted;
 mod file_gate;
 mod auto_compact;
+pub(crate) use auto_compact::enabled;
 mod overflow_retry;
 mod compact_request;
 mod claude_md_reload;

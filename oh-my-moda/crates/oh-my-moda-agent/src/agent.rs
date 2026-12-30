@@ -606,7 +606,7 @@ impl Agent {
             if include_builtin {
                 system_parts.push(crate::core_system_prompt::core_system_prompt());
             }
-            system_parts.push(crate::tool_usage_policy::tool_usage_policy());
+            system_parts.push(crate::tool_usage_policy::sections(self.is_subagent));
             system_parts.push(crate::git_pr_flow::git_pr_flow());
             // 子代理：疊加代理 prompt（含 SUBAGENT_SUFFIX）；主代理未選代理時不加代理區塊。
             if self.is_subagent {

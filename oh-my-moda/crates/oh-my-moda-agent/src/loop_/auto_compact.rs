@@ -30,7 +30,7 @@ impl AutoCompactTurn {
 }
 
 /// 自動壓縮是否開啟：`DISABLE_AUTO_COMPACT`、`DISABLE_COMPACT`（兩者都關，FR-310-10）與頂層 `autoCompactEnabled: false` 都會關閉。
-pub(super) fn enabled() -> bool {
+pub(crate) fn enabled() -> bool {
     let env_off = ["DISABLE_AUTO_COMPACT", "DISABLE_COMPACT"].iter().any(|name| {
         oh_my_moda_config::env::lookup_env(name).is_some_and(|v| crate::unchecked_action::is_truthy(Some(&v)))
     });

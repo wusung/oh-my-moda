@@ -36,3 +36,63 @@ fn tool_usage_policy_allows_bash_for_build_test_git_package() {
     assert!(policy.contains("package"));
     assert!(policy.contains("bash"));
 }
+
+#[test]
+fn tool_usage_policy_sends_independent_calls_together() {
+    let policy = tool_usage_policy();
+    // P-04: independent calls go in one response
+    assert!(policy.contains(
+        "Send tool calls that do not depend on each other together in one response: file reads, searches, and git queries such as status, diff, and log. Wait for a result only when a later call needs it."
+    ));
+}
+
+#[test]
+fn tool_usage_policy_denied_call_is_not_repeated() {
+    let policy = tool_usage_policy();
+    // P-18
+    assert!(policy.contains(
+        "If a tool call is denied, do not repeat the same call. Change your approach, or explain what you need."
+    ));
+}
+
+#[test]
+fn tool_usage_policy_hook_output_is_feedback() {
+    let policy = tool_usage_policy();
+    // P-22
+    assert!(policy.contains("Treat output from hooks as feedback from the user."));
+}
+
+#[test]
+fn tool_usage_policy_title_has_no_internal_id() {
+    let policy = tool_usage_policy();
+    assert!(policy.starts_with("Tool usage policy:"));
+    assert!(!policy.contains("(REQ-240)"));
+}
+
+#[test]
+fn sections_subagent_is_just_policy() {
+    assert_eq!(sections(true), tool_usage_policy());
+    assert!(!sections(true).contains("Conversation:"));
+}
+
+#[test]
+fn sections_main_session_includes_conversation() {
+    let sections = sections(false);
+    assert!(
+        sections.contains("Conversation:\n- Text you write outside tool calls is shown to the user and rendered as Markdown.")
+    );
+}
+
+#[test]
+fn main_session_notes_without_auto_compact() {
+    let notes = main_session_notes(false);
+    assert!(notes.contains("Conversation:"));
+    assert!(!notes.contains("summarized automatically"));
+}
+
+#[test]
+fn main_session_notes_with_auto_compact() {
+    let notes = main_session_notes(true);
+    assert!(notes.contains("summarized automatically"));
+    assert!(notes.contains("Do not stop early for that reason."));
+}

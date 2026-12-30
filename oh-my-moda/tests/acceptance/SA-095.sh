@@ -140,7 +140,7 @@ name: Terse
 ---
 每次回答只用一句話，且必須以 TERSE: 開頭。QA-TERSE-NEST
 EOF
-SWE='Tone (REQ-237)'   # 內建 SWE 指令區段（core system prompt）標記
+SWE='Tone'   # 內建 SWE 指令區段（core system prompt）標記
 
 # ---- 擷取案例 ----
 setstyle "";            cap none        "$SB" "說明什麼是 git rebase"

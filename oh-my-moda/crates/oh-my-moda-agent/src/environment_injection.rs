@@ -109,7 +109,7 @@ fn capitalize(s: &str) -> String {
 /// report.
 pub fn render(info: &EnvironmentInfo) -> String {
     let mut lines: Vec<String> = Vec::with_capacity(5);
-    lines.push("## Environment (REQ-238)".to_string());
+    lines.push("## Environment".to_string());
     if let Some(cwd) = &info.cwd {
         lines.push(format!("- cwd: {cwd}"));
     }

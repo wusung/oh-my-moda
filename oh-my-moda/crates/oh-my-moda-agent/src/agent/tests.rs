@@ -244,7 +244,7 @@ async fn system_prompt_sent_to_model_contains_environment_block() {
         serde_json::from_str(&captured[0]).expect("prompt must be valid JSON");
     let sys = payload[0]["content"].as_str().expect("system content");
     assert_eq!(payload[0]["role"], "system");
-    let env_idx = sys.find("## Environment (REQ-238)").expect("環境段落缺失");
+    let env_idx = sys.find("## Environment").expect("環境段落缺失");
     let base_idx = sys.find("You are ommd").expect("base prompt 缺失");
     assert!(base_idx < env_idx, "環境段落必須位於 base prompt 之後");
     let cwd_line = sys.lines().find(|l| l.starts_with("- cwd: ")).expect("cwd 缺失");
@@ -259,7 +259,7 @@ async fn system_prompt_sent_to_model_contains_environment_block() {
 #[test]
 fn main_agent_system_prompt_without_subagent_suffix() {
     // D-085：主代理（default_agent_type 未設，回退 "default"）的 system prompt
-    // 不得附加 SUBAGENT_SUFFIX（"你是子代理…"）。
+    // 不得附加 SUBAGENT_SUFFIX（" You are a subagent…"）。
     let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let _home = isolated_home();
     set_home(_home.path());
@@ -273,7 +273,7 @@ fn main_agent_system_prompt_without_subagent_suffix() {
         .system_prompt_text(&Scratchpad::default(), None)
         .expect("主代理 system prompt 不得為空");
     assert!(
-        !parts.contains("你是子代理"),
+        !parts.contains("You are a subagent"),
         "主代理 system prompt 不得含子代理後綴：{parts}"
     );
 }
@@ -297,7 +297,7 @@ fn subagent_system_prompt_contains_subagent_suffix() {
         .system_prompt_text(&Scratchpad::default(), None)
         .expect("子代理 system prompt 不得為空");
     assert!(
-        parts.contains("你是子代理"),
+        parts.contains("You are a subagent"),
         "子代理 system prompt 應含子代理後綴：{parts}"
     );
     assert!(parts.contains("You are running as agent type 'code-review'"));
