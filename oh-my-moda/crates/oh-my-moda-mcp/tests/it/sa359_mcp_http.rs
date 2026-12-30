@@ -181,9 +181,9 @@ async fn json_response_uses_the_c1_order_and_c2_headers() {
     let client = connect_to(json!({"type": "http", "url": stub.url("/mcp")})).await.unwrap();
     let out = client.call_tool("echo", json!({})).await.unwrap();
     assert_eq!(out["content"][0]["text"], "hi");
-    assert_eq!(stub.methods(), ["initialize", "notifications/initialized", "tools/call"]);
+    assert_eq!(stub.methods(), ["server/discover", "initialize", "notifications/initialized", "tools/call"]);
     let seen = stub.seen();
-    let call = &seen[2];
+    let call = &seen[3];
     assert_eq!(call.header("MCP-Protocol-Version"), Some("2025-11-25"));
     assert_eq!(call.header("Mcp-Session-Id"), Some("sess-1"));
     assert!(call.header("Accept").unwrap_or_default().contains("text/event-stream"));
@@ -230,7 +230,7 @@ async fn negotiated_version_is_used_later_and_unknown_versions_fail() {
     let stub = Stub::start(server_with_version("2025-03-26"));
     let client = connect_to(json!({"type": "http", "url": stub.url("/mcp")})).await.unwrap();
     client.call_tool("echo", json!({})).await.unwrap();
-    assert_eq!(stub.seen()[2].header("MCP-Protocol-Version"), Some("2025-03-26"));
+    assert_eq!(stub.seen()[3].header("MCP-Protocol-Version"), Some("2025-03-26"));
 }
 
 #[tokio::test]

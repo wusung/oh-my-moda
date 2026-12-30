@@ -97,7 +97,7 @@ async fn retry_after_http_date_in_the_past_retries_without_waiting_for_the_backo
 async fn unauthorized_is_not_retried() {
     let stub = Stub::start(always(401));
     let err = connect_pooled(&stub.url("/mcp")).await.err().expect("expected an error");
-    assert_eq!(stub.count("initialize"), 1);
+    assert_eq!(stub.methods(), ["server/discover"]);
     assert!(matches!(err.downcast_ref::<McpServerError>(), Some(McpServerError::Unauthorized { .. })), "{err:?}");
 }
 

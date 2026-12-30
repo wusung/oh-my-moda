@@ -29,11 +29,12 @@ fn d307_model_sees_tools_added_during_the_session() {
 }
 
 /// ommd 在探測期間收到 SIGTERM：伺服器因此結束，不會被當成自行結束而再啟動一次。
-/// 重複的那次啟動與行程結束競爭，所以執行多次。
+/// 訊號只送給 ommd，或送給整個行程群組（`ommd respawn` 的做法）。重複的那次啟動與行程結束競爭，所以執行多次。
 #[cfg(unix)]
 #[test]
 fn d307_servers_are_not_restarted_while_exiting() {
-    for round in 0..10 {
+    for round in 0..20 {
+        let group = round % 2 == 1;
         let sandbox = Sandbox::new();
         let log = sandbox.path("starts");
         // 不回應任何請求，stdin 關閉時結束。
@@ -42,17 +43,19 @@ fn d307_servers_are_not_restarted_while_exiting() {
         std::fs::write(sandbox.path("home/.claude.json"), json!({"mcpServers": {"t": server}}).to_string()).unwrap();
         let (_stub, port) = Stub::start(vec![]);
         let mut cmd = sandbox.command(port, &["-p", "go"]);
+        std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
         let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
         let deadline = Instant::now() + STEP;
         while std::fs::read_to_string(&log).unwrap_or_default().is_empty() {
             assert!(Instant::now() < deadline, "第 {round} 次：伺服器沒有啟動");
             std::thread::sleep(Duration::from_millis(5));
         }
-        assert!(Command::new("kill").arg(child.id().to_string()).status().unwrap().success());
+        let target = if group { format!("-{}", child.id()) } else { child.id().to_string() };
+        assert!(Command::new("kill").args(["-TERM", "--", &target]).status().unwrap().success());
         while child.try_wait().unwrap().is_none() {
             assert!(Instant::now() < deadline, "第 {round} 次：ommd 沒有結束");
             std::thread::sleep(Duration::from_millis(5));
         }
-        assert_eq!(std::fs::read_to_string(&log).unwrap(), "start\n", "第 {round} 次");
+        assert_eq!(std::fs::read_to_string(&log).unwrap(), "start\n", "第 {round} 次，group={group}");
     }
 }
