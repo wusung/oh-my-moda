@@ -138,6 +138,31 @@ pub fn http_status_of(err: &anyhow::Error) -> Option<u16> {
     None
 }
 
+/// 供應商 HTTP 錯誤訊息：含供應商 id、主機、狀態碼、本文摘要；
+/// 只有 401 才附金鑰來源，沒有狀態碼時不附（避免被誤以為金鑰問題）。
+/// 不含金鑰值與標頭值（NFR-323-01）。由 chat_completions 的對話與模型清單共用。
+pub(crate) fn provider_http_error(
+    host: &str,
+    provider_id: &str,
+    status: Option<u16>,
+    detail: &str,
+    key_source: &Option<String>,
+) -> String {
+    match status {
+        Some(401) => {
+            let key_source_msg = match key_source {
+                Some(src) => format!("(key source: {src})"),
+                None => "(no key configured)".to_string(),
+            };
+            format!("provider {provider_id} model endpoint {host} returned HTTP 401: {detail} {key_source_msg}")
+        }
+        Some(code) => {
+            format!("provider {provider_id} model endpoint {host} returned HTTP {code}: {detail}")
+        }
+        None => format!("provider {provider_id} model endpoint {host}: {detail}"),
+    }
+}
+
 /// fallback 鏈切換用的狀態碼（REQ-174、FR-168-24）：HTTP 回應的狀態碼，或尚未輸出內容時
 /// 串流中的 `overloaded_error`（529）／`api_error`（500）。已輸出內容的串流錯誤回 `None`，
 /// 避免換模型後重複輸出。
