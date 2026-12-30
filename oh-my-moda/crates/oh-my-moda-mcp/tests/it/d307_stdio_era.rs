@@ -149,10 +149,12 @@ async fn legacy_server_discover_error_falls_back_to_initialize() {
         }
         // 完整方法順序（含通知）：server/discover、initialize、notifications/initialized、之後的請求。
         let methods = all_methods(&dir);
-        let discover_idx = methods.iter().position(|m| m == "server/discover").expect("{mode} must have server/discover");
-        let init_idx = methods.iter().position(|m| m == "initialize").expect("{mode} must have initialize");
-        assert!(discover_idx < init_idx, "{mode} server/discover must precede initialize");
-        assert!(methods.iter().any(|m| m == "notifications/initialized"), "{mode} must send notifications/initialized");
+        assert_eq!(
+            &methods[..3],
+            ["server/discover", "initialize", "notifications/initialized"],
+            "{mode} first three methods must be discover, initialize, notifications/initialized, got {:?}",
+            &methods[..3]
+        );
     }
 }
 
@@ -198,7 +200,7 @@ async fn fully_unresponsive_server_errors_within_timeout() {
 async fn late_probe_response_still_uses_initialize() {
     let name = "ac4-late";
     let dir = tempfile::tempdir().unwrap();
-    let pool = pool(name, "discover_late", &dir, 10_000, false, false);
+    let pool = pool(name, "discover_late", &dir, 10_000, true, false);
     let client = pool.client(name).await.unwrap_or_else(|e| {
         panic!("late-probe server should still handshake, got {e:#}")
     });
@@ -211,6 +213,12 @@ async fn late_probe_response_still_uses_initialize() {
     let discover_idx = reqs.iter().position(|r| r.method == "server/discover").expect("must probe");
     let init_idx = reqs.iter().position(|r| r.method == "initialize").expect("must initialize");
     assert!(init_idx < discover_idx + 2, "initialize must not wait for late discover response");
+    // 假 server 必須在收到 initialize 後立即送出探測的晚到回應。
+    assert!(
+        stderr_text(&dir).contains("discover_late answered"),
+        "late probe response must be sent after initialize, stderr={:?}",
+        stderr_text(&dir)
+    );
 }
 
 /// AC-5：舊版伺服器收到探測（非 initialize 第一行）就結束行程 → 重新啟動一次
@@ -249,10 +257,9 @@ async fn two_consecutive_exits_errors_with_stderr() {
         msg.contains("exited") || msg.contains("process exited"),
         "error should report process exit, got: {msg}"
     );
-    let stderr = stderr_text(&dir);
     assert!(
-        stderr.contains("fixed stderr message"),
-        "error should contain server stderr, got: {stderr:?}"
+        msg.contains("fixed stderr message"),
+        "error should contain server stderr message, got: {msg}"
     );
 }
 
@@ -341,18 +348,22 @@ async fn known_legacy_skips_discover_on_reconnect() {
 async fn initialize_failure_clears_cache_reprobes() {
     let name = "ac7-reprobe";
     let dir = tempfile::tempdir().unwrap();
+    // 每次連線後記錄目前累積的請求數，做為分段點。
+    let mut cuts: Vec<usize> = Vec::new();
     // 第 1 次：正常，會探測 discover 並留下 Legacy 紀錄。
     {
         let pool = pool(name, "hang_init_by_spawn", &dir, 10_000, false, true);
         let client = pool.client(name).await.unwrap();
         let _ = client.call_tool("echo", json!({"text": "ok"})).await.unwrap();
         pool.shutdown().await;
+        cuts.push(request_lines(&dir).len());
     }
-    // 第 2 次：同一設定，但伺服器不回 initialize → initialize 失敗，清快取。
+    // 第 2 次：同一設定，但伺服器不回 initialize → initialize 失敗，清快取。（startup 1000 避免白等 10 秒）
     {
-        let pool = pool(name, "hang_init_by_spawn", &dir, 10_000, false, true);
+        let pool = pool(name, "hang_init_by_spawn", &dir, 1_000, false, true);
         let err = pool.client(name).await.err().expect("second connection must fail");
         let _ = err;
+        cuts.push(request_lines(&dir).len());
     }
     // 第 3 次：同一設定，快取已清，應再次探測 server/discover（然後正常握手，因為 count==3 會回答 initialize）。
     {
@@ -360,17 +371,34 @@ async fn initialize_failure_clears_cache_reprobes() {
         let client = pool.client(name).await.unwrap();
         let _ = client.call_tool("echo", json!({"text": "ok"})).await.unwrap();
         pool.shutdown().await;
+        cuts.push(request_lines(&dir).len());
     }
     let reqs = request_lines(&dir);
-    // 第 1 次有 discover、第 2 次無 discover（快取命中）、第 3 次有 discover（清快取重新探測）。
-    let discover_indices: Vec<usize> = reqs.iter().enumerate().filter(|(_, r)| r.method == "server/discover").map(|(i, _)| i).collect();
-    assert!(discover_indices.len() >= 2, "initialize failure must clear cache and re-probe, discover_indices={discover_indices:?}");
-    // 第 2 次連線（介於第 1 次與第 3 次 discover 之間）不應有 server/discover。
-    let between = &reqs[discover_indices[0] + 1..discover_indices[1]];
+    let segs: Vec<Vec<&str>> = reqs
+        .iter()
+        .enumerate()
+        .fold(vec![Vec::new(); 3], |mut segs, (i, r)| {
+            let s = cuts.iter().position(|c| i < *c).unwrap_or(2);
+            segs[s].push(r.method.as_str());
+            segs
+        });
+    // 第 1 段含 server/discover；第 2 段恰好只含 initialize；第 3 段第一個是 server/discover。
     assert!(
-        !between.iter().any(|r| r.method == "server/discover"),
-        "cached legacy must not re-probe between: {:?}",
-        between.iter().map(|r| r.method.as_str()).collect::<Vec<_>>()
+        segs[0].iter().any(|m| *m == "server/discover"),
+        "1st connection must probe discover, seg0={:?}",
+        segs[0]
+    );
+    assert_eq!(
+        segs[1],
+        vec!["initialize"],
+        "2nd connection (cached legacy) must not re-probe, seg1={:?}",
+        segs[1]
+    );
+    assert_eq!(
+        segs[2].first().copied(),
+        Some("server/discover"),
+        "3rd connection after cache clear must probe discover again, seg2={:?}",
+        segs[2]
     );
 }
 
@@ -403,32 +431,66 @@ async fn different_config_reprobes() {
 async fn slow_start_restart_once() {
     let name = "ac4-slow";
     let dir = tempfile::tempdir().unwrap();
-    let pool = pool(name, "discover_slow_start", &dir, 1600, false, false);
+    let startup_ms = 1_600;
+    let pool = pool(name, "discover_slow_start", &dir, startup_ms, false, true);
+    let started = Instant::now();
     let client = pool.client(name).await.unwrap_or_else(|e| {
         panic!("slow-start server should restart and initialize, got {e:#}")
     });
+    let elapsed = started.elapsed();
+    assert!(elapsed < Duration::from_millis(startup_ms), "total must be < MCP_TIMEOUT={startup_ms}ms, took {elapsed:?}");
     let res = client.call_tool("echo", json!({"text": "x"})).await.unwrap();
     assert_eq!(res["content"][0]["text"], json!("x"));
     assert_eq!(spawn_count(&dir), 2, "slow start must spawn exactly twice");
 }
 
 /// 殘留行程：AC-5 兩項與 pool 關閉後，假 server pid 都不存在。
+/// 改讀 /proc/<pid>/stat：檔案不存在或狀態為 Z 才算結束。
+#[cfg(target_os = "linux")]
 #[tokio::test]
 async fn no_lingering_processes() {
     let name = "ac5-nolinger";
     let dir = tempfile::tempdir().unwrap();
-    // AC-5：discover_exit 兩次結束後 pid 應不存在。
+    fn pid_alive(pid: &str) -> bool {
+        match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+            Ok(content) => content.split_whitespace().nth(2) != Some("Z"),
+            Err(_) => false,
+        }
+    }
+    // 對照：shutdown 之前，目前連線的 pid（最後一個）要存在；第一個已在重新啟動時結束。
     {
         let pool = pool(name, "discover_exit", &dir, 10_000, true, false);
         let client = pool.client(name).await.unwrap();
         let _ = client.call_tool("echo", json!({"text": "x"})).await.unwrap();
+        let pid_content = std::fs::read_to_string(dir.path().join("pid.log")).unwrap_or_default();
+        let pids: Vec<&str> = pid_content.lines().collect();
+        assert_eq!(pids.len(), 2, "discover_exit should spawn exactly twice, pids={pids:?}");
+        assert!(
+            pid_alive(pids[1]),
+            "current connection pid should be alive before shutdown, pids={pids:?}"
+        );
         pool.shutdown().await;
     }
-    let pid_content = std::fs::read_to_string(dir.path().join("pid.log")).unwrap_or_default();
-    let pids: Vec<&str> = pid_content.lines().collect();
-    assert!(!pids.is_empty(), "fake server should have recorded pids");
-    for pid in &pids {
-        let exists = std::process::Command::new("kill").arg("-0").arg(pid).output().map(|o| o.status.success()).unwrap_or(false);
-        assert!(!exists, "pid {pid} should not be alive after pool shutdown");
+    // AC-5：discover_exit 兩次結束後 pid 應不存在（2 個 pid）。
+    {
+        let pid_content = std::fs::read_to_string(dir.path().join("pid.log")).unwrap_or_default();
+        let pids: Vec<&str> = pid_content.lines().collect();
+        assert_eq!(pids.len(), 2, "discover_exit should spawn exactly twice, pids={pids:?}");
+        for pid in &pids {
+            assert!(!pid_alive(pid), "pid {pid} should not be alive after pool shutdown");
+        }
+    }
+    // AC-5：discover_exit_with_stderr 連線失敗後，pid 要有 2 個且都不存在。
+    {
+        let pool = pool(name, "discover_exit_with_stderr", &dir, 10_000, true, false);
+        let err = pool.client(name).await.err().expect("two exits must error");
+        let _ = err;
+        let pid_content = std::fs::read_to_string(dir.path().join("pid.log")).unwrap_or_default();
+        let pids: Vec<&str> = pid_content.lines().collect();
+        assert_eq!(pids.len(), 4, "discover_exit_with_stderr should spawn 4 total, pids={pids:?}");
+        // 最後兩個（這次連線的）都不應存活。
+        for pid in pids.iter().skip(2) {
+            assert!(!pid_alive(pid), "pid {pid} should not be alive after failed connection");
+        }
     }
 }

@@ -52,7 +52,7 @@ discover_exit_first = True
 discover_late_pending_id = None
 # discover_slow_start: sleep once at startup before reading; first request must be initialize else exit.
 discover_slow_start_first = True
-if MODE == "discover_slow_start":
+if MODE == "discover_slow_start" and current_spawn_count == 1:
     time.sleep(1)
 
 
@@ -122,15 +122,7 @@ for line in sys.stdin:
     # Notifications have no id.
     if mid is None:
         if method == "notifications/initialized":
-            if MODE == "discover_late" and discover_late_pending_id is not None:
-                # Answer the pending server/discover after initialized.
-                send({
-                    "jsonrpc": "2.0",
-                    "id": discover_late_pending_id,
-                    "result": {"supportedVersions": ["2025-06-18"]},
-                })
-                discover_late_pending_id = None
-        continue
+            continue
 
     # discover_slow_start: first request must be initialize else exit.
     if MODE == "discover_slow_start" and discover_slow_start_first:
@@ -153,8 +145,15 @@ for line in sys.stdin:
                     "serverInfo": {"name": "discover-fake", "version": "0"},
                 },
             })
-            if MODE == "discover_late":
-                discover_late_pending_id = None  # no pending discover anymore
+            if MODE == "discover_late" and discover_late_pending_id is not None:
+                # Answer the pending server/discover immediately after initialize.
+                send({
+                    "jsonrpc": "2.0",
+                    "id": discover_late_pending_id,
+                    "result": {"supportedVersions": ["2025-06-18"]},
+                })
+                write_stderr("discover_late answered")
+                discover_late_pending_id = None
         continue
 
     if method == "tools/list":

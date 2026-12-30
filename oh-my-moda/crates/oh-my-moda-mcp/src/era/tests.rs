@@ -31,6 +31,13 @@ fn decide_discover_result_only_old_is_legacy() {
     assert!(matches!(decide(&reply_ok(&[])), Decision::Legacy));
 }
 
+/// 沒有版本清單（`Ok({})`）→ 判為舊版（lead 審查三）。
+#[test]
+fn decide_discover_result_no_versions_is_legacy() {
+    assert!(matches!(decide(&reply_ok(&[])), Decision::Legacy));
+    assert!(matches!(decide(&Ok(json!({}))), Decision::Legacy));
+}
+
 #[test]
 fn decide_discover_result_only_future_is_incompatible() {
     match decide(&reply_ok(&["2027-01-01"])) {
