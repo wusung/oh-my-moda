@@ -10,7 +10,7 @@ const GIT_OPTIONS_WITH_VALUE: [&str; 8] =
     ["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--attr-source"];
 
 /// 結果是否有效；管線與複合命令以最後一個命令判定，無法解析時視為失敗。
-pub(super) fn is_valid(command: &str, status: Option<i32>) -> bool {
+pub(crate) fn is_valid(command: &str, status: Option<i32>) -> bool {
     match status {
         Some(0) => true,
         Some(1) => one_is_valid(command).unwrap_or(false),

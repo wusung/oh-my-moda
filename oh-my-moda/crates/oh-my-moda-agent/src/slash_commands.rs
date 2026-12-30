@@ -25,6 +25,7 @@ pub mod permission_mode;
 pub mod registry;
 pub mod tasks;
 mod top_level_skill;
+pub use top_level_skill::{ShellSkill, SkillPrompt};
 
 /// 清除畫面並把游標移到左上角（`/clear`）。
 pub const CLEAR_SCREEN: &str = "\x1b[2J\x1b[1;1H";

@@ -35,6 +35,7 @@ mod rule_decision;
 pub use max_turns::{configure_print_mode, DEFAULT_MAX_ITERATIONS_INTERACTIVE, LIMIT_PRECEDENCE};
 mod safety_gate;
 mod skill_call;
+mod skill_shell;
 mod stop_hook;
 mod streaming;
 mod terminal_prompt;

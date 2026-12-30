@@ -14,41 +14,55 @@ use slot::Slot;
 
 const ALL: &str = "$ARGUMENTS";
 
-pub(super) fn expand(body: &str, args: &str, names: Names) -> String {
-    let words = split_words(args);
-    let mut out = String::with_capacity(body.len() + args.len());
-    let mut used = false;
-    let mut rest = body;
-    while let Some(pos) = rest.find('$') {
-        let (before, token) = rest.split_at(pos);
-        out.push_str(before);
-        let Some((len, slot)) = slot::find(token, names) else {
-            out.push('$');
-            rest = &token[1..];
-            continue;
-        };
-        let backslashes = before.len() - before.trim_end_matches('\\').len();
-        let value = match slot {
-            Slot::All => Some(args),
-            Slot::Index(i) => words.get(i).map(String::as_str),
-            Slot::Variable(value) => Some(value),
-        };
-        if backslashes == 1 {
-            out.pop();
-            out.push_str(&token[..len]);
-        } else if let Some(value) = value {
-            out.push_str(value);
-            used |= !matches!(slot, Slot::Variable(_));
-        } else {
-            out.push_str(&token[..len]);
+/// 依序展開技能內文的各段；各段共用「參數是否用過」的判斷。
+pub(super) struct Expander<'a> {
+    args: &'a str,
+    words: Vec<String>,
+    names: Names<'a>,
+    used: bool,
+}
+
+impl<'a> Expander<'a> {
+    pub(super) fn new(args: &'a str, names: Names<'a>) -> Self {
+        Self { args, words: split_words(args), names, used: false }
+    }
+
+    pub(super) fn expand(&mut self, text: &str) -> String {
+        let mut out = String::with_capacity(text.len() + self.args.len());
+        let mut rest = text;
+        while let Some(pos) = rest.find('$') {
+            let (before, token) = rest.split_at(pos);
+            out.push_str(before);
+            let Some((len, slot)) = slot::find(token, self.names) else {
+                out.push('$');
+                rest = &token[1..];
+                continue;
+            };
+            let backslashes = before.len() - before.trim_end_matches('\\').len();
+            let value = match slot {
+                Slot::All => Some(self.args),
+                Slot::Index(i) => self.words.get(i).map(String::as_str),
+                Slot::Variable(value) => Some(value),
+            };
+            if backslashes == 1 {
+                out.pop();
+                out.push_str(&token[..len]);
+            } else if let Some(value) = value {
+                out.push_str(value);
+                self.used |= !matches!(slot, Slot::Variable(_));
+            } else {
+                out.push_str(&token[..len]);
+            }
+            rest = &token[len..];
         }
-        rest = &token[len..];
+        out.push_str(rest);
+        out
     }
-    out.push_str(rest);
-    if !used && !args.is_empty() {
-        out.push_str(&format!("\n\nARGUMENTS: {args}"));
+
+    /// 有參數但沒有任何占位符收到參數時，要附加在最後的文字。
+    pub(super) fn unused_arguments(&self) -> Option<String> {
+        (!self.used && !self.args.is_empty()).then(|| format!("\n\nARGUMENTS: {}", self.args))
     }
-    out
 }
 
 /// `s` 開頭的占位符：(長度, 索引；`None`＝全部參數)。

@@ -26,6 +26,7 @@ pub mod tasks;
 mod time_limit;
 
 pub(crate) use background::{running_in, Task};
+pub(crate) use exit_meaning::is_valid as exit_is_valid;
 pub(crate) use output::Finished;
 pub(crate) use spawn_background::spawn_background;
 pub(crate) use tasks::{
@@ -61,6 +62,7 @@ pub fn sandbox_status(settings: &oh_my_moda_config::settings::Settings) -> Sandb
 }
 
 /// 執行 Bash 命令的工具；給模型的說明見 `about`。
+#[derive(Clone)]
 pub struct BashTool {
     /// D-063：目前會話 id；設定時以 `Command::env` 匯出 `OMMD_SESSION_ID` 給子程序。
     session_id: Option<String>,
@@ -121,6 +123,11 @@ impl BashTool {
     pub fn with_bare(mut self) -> Self {
         self.bare = true;
         self
+    }
+
+    /// 只在前景執行的複本：逾時就停止，不移入背景（SA-331）。
+    pub(crate) fn foreground_only(&self) -> Self {
+        self.clone().with_bare()
     }
 
     /// SA-354：設定沙箱外執行對模型的可用性（比照 `with_bare`）。
