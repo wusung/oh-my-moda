@@ -1,60 +1,87 @@
-//! `UserPromptSubmit` hook 檢查（-p 與互動模式，SA-346；REQ-309）。
+//! 使用者訊息送出之前執行 `UserPromptSubmit` hook（SA-346 第 2 批；REQ-309）。
+//! `-p`、互動模式與遠端控制共用。
 
-use oh_my_moda_agent::PromptHooks;
-use oh_my_moda_agent::UserMessage;
-use crate::turn_interrupt::{run as run_turn, TurnInterruptConfig, TurnOutcome};
-use oh_my_moda_hooks::{Hooks, InterruptSource};
+use crate::turn_interrupt::{self, TurnInterruptConfig, TurnOutcome};
+use oh_my_moda_agent::terminal_text::strip_terminal_controls;
+use oh_my_moda_agent::{PromptHooks, UserMessage};
 use oh_my_moda_config::settings::Settings;
+use oh_my_moda_hooks::{Hooks, InterruptSource};
+use serde_json::{json, Value};
 
-/// Hook 執行後的分派結果。
+/// 一則訊息的檢查結果。
 pub enum Checked {
-    /// 可送出：原始提示與 hook 附上的內容。
+    /// 可以送出：原文與 hook 附上的內容。
     Send(UserMessage),
-    /// 被擋下：`message` 為完整拒絕訊息，`restore` 為真時可放回輸入列。
-    Refused { message: String, restore: bool },
-    /// 檢查期間被中斷。
+    Refused(Refused),
+    /// 檢查期間被中斷；訊息沒有送出。
     Interrupted(InterruptSource),
 }
 
-/// 執行期間的通知：失敗、警告、`systemMessage`。
+/// 沒有送出的訊息。
+pub struct Refused {
+    /// 給使用者看的完整說明。
+    pub message: String,
+    /// 原文可以放回輸入列。
+    pub restore: bool,
+}
+
+/// 檢查期間要告知使用者的事。
 pub enum Notice {
+    /// 不影響送出的 hook 失敗；只在互動模式顯示。
     Failure(String),
     Warning(String),
+    /// hook 的 `systemMessage`，已加上來源。
     System(String),
 }
 
-/// 執行 `UserPromptSubmit` hook，期間可中斷；`show` 收到失敗、警告與 `systemMessage`。
-pub async fn check(
-    hooks: &PromptHooks,
-    prompt: &str,
-    cfg: &TurnInterruptConfig,
-    show: &(dyn Fn(Notice) + Send + Sync),
-) -> Checked {
-    // 不觸發 `Interrupt` hook（照 compact_run.rs）：Interrupt 用空的 Hooks。
-    let interrupt_hooks = Hooks::new(Settings::default());
-    match run_turn(hooks.check(prompt), &interrupt_hooks, cfg).await {
+/// 在回合之外檢查一則訊息，期間可中斷。
+/// 回合還沒開始，所以中斷不觸發 `Interrupt` hook（同 `/compact`）。
+pub async fn check(hooks: &PromptHooks, prompt: &str, cfg: &TurnInterruptConfig, show: &(dyn Fn(Notice) + Send + Sync)) -> Checked {
+    match turn_interrupt::run(check_in_turn(hooks, prompt, show), &Hooks::new(Settings::default()), cfg).await {
+        TurnOutcome::Completed(Ok(message)) => Checked::Send(message),
+        TurnOutcome::Completed(Err(refused)) => Checked::Refused(refused),
         TurnOutcome::Interrupted(source) => Checked::Interrupted(source),
-        TurnOutcome::Completed(outcome) => {
-            for warning in outcome.warnings {
-                show(Notice::Warning(warning));
-            }
-            for failure in outcome.failures {
-                show(Notice::Failure(failure));
-            }
-            for system in outcome.system_messages {
-                show(Notice::System(system));
-            }
-            if let Some(refusal) = outcome.refusal {
-                Checked::Refused {
-                    message: refusal,
-                    restore: outcome.restore,
-                }
-            } else {
-                Checked::Send(UserMessage {
-                    text: prompt.to_string(),
-                    contexts: outcome.contexts,
-                })
-            }
-        }
     }
+}
+
+/// 在進行中的回合內檢查一則訊息。中斷由該回合處理，這裡不可再登記一次。
+pub async fn check_in_turn(hooks: &PromptHooks, prompt: &str, show: &(dyn Fn(Notice) + Send + Sync)) -> Result<UserMessage, Refused> {
+    let outcome = hooks.check(prompt).await;
+    outcome.warnings.iter().for_each(|text| show(Notice::Warning(strip_terminal_controls(text))));
+    outcome.failures.iter().for_each(|text| show(Notice::Failure(strip_terminal_controls(text))));
+    for text in &outcome.system_messages {
+        show(Notice::System(format!("UserPromptSubmit says: {}", strip_terminal_controls(text))));
+    }
+    match outcome.refusal {
+        Some(message) => Err(Refused { message: strip_terminal_controls(&message), restore: outcome.restore }),
+        None => Ok(UserMessage { text: prompt.to_string(), contexts: outcome.contexts }),
+    }
+}
+
+/// `-p` 的顯示方式：警告印到 stderr；`systemMessage` 回傳為 stream-json 事件，由呼叫端送出；失敗不顯示。
+pub fn print_notice(notice: Notice, session_id: &str) -> Option<Value> {
+    match notice {
+        Notice::Warning(text) => {
+            eprintln!("{text}");
+            None
+        }
+        Notice::Failure(_) => None,
+        Notice::System(text) => Some(event(&text, "notice", session_id)),
+    }
+}
+
+/// 訊息沒有送出時的 stream-json 事件。
+pub fn refused_event(refused: &Refused, session_id: &str) -> Value {
+    event(&refused.message, "warning", session_id)
+}
+
+fn event(content: &str, level: &str, session_id: &str) -> Value {
+    json!({
+        "type": "system",
+        "subtype": "informational",
+        "content": content,
+        "level": level,
+        "uuid": uuid::Uuid::new_v4().to_string(),
+        "session_id": session_id,
+    })
 }

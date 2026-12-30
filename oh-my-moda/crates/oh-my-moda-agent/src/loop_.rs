@@ -51,7 +51,7 @@ mod unsandboxed_gate;
 mod updated_input;
 mod user_messages;
 pub(crate) use user_messages::MID_TURN_NOTE;
-pub use user_messages::MidTurnInbox;
+pub use user_messages::{InboxFuture, MidTurnInbox};
 pub use prompt_hook::{PromptHooks, PromptInputs, UserMessage};
 use oh_my_moda_config::settings::Settings;
 use crate::history::HistoryEntry;

@@ -9,19 +9,17 @@ use super::{make_print_result, setup_print_event_sink, stream_json_init};
 use crate::args::Args;
 use crate::commands::usage;
 use oh_my_moda_agent::agent::Agent;
-use oh_my_moda_agent::PromptHooks;
-use oh_my_moda_agent::UserMessage;
 use oh_my_moda_agent::compact::CompactError;
-use oh_my_moda_agent::terminal_text::{for_stderr, strip_terminal_controls};
+use oh_my_moda_agent::terminal_text::for_stderr;
 use oh_my_moda_agent::tool::bash::tasks;
-use oh_my_moda_cli::prompt_hook::{check, Checked, Notice};
+use oh_my_moda_agent::{PromptHooks, UserMessage};
+use oh_my_moda_cli::prompt_hook;
 use oh_my_moda_cli::stream_input::{texts, Content, Message, Next, StreamInput};
-use oh_my_moda_cli::turn_interrupt::{Between, TurnInterruptConfig, TurnInterrupted};
+use oh_my_moda_cli::turn_interrupt::{Between, TurnInterrupted};
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_hooks::InterruptSource;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::io::Write;
-use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 
@@ -59,15 +57,13 @@ pub(super) fn start_input() -> Arc<StreamInput> {
 /// 處理訊息直到 stdin 結束，然後結束行程。
 pub(super) async fn run(mut stream: Stream<'_>, mut agent: Agent) -> ! {
     oh_my_moda_agent::retry_event::enable(); // D-110
-    let inbox = Arc::clone(&stream.input);
-    let session_id = stream.session_id.to_string();
-    let on = stream.args.replay_user_messages;
-    let prompt_hooks = agent.prompt_hooks(session_id.clone(), None).map(Arc::new);
-    let mut cfg = TurnInterruptConfig::for_session(session_id.clone(), false);
-    cfg.print = true;
-    agent = agent.with_mid_turn_inbox(mid_turn_hook(
-        inbox, session_id, on, prompt_hooks, cfg,
-    ));
+    let (inbox, echo) = (Arc::clone(&stream.input), stream.echo());
+    let hooks = agent.prompt_hooks(stream.session_id.to_string(), None).map(Arc::new);
+    agent = agent.with_mid_turn_inbox(move || {
+        let messages = inbox.take_plain();
+        echo(&messages);
+        Box::pin(check_mid_turn(hooks.clone(), texts(&messages)))
+    });
     // 回合之間由這裡處理 SIGINT；回合期間由 `turn_interrupt` 接管。
     let mut between = Between::begin();
     let (mut failed, mut after_turn) = (false, false);
@@ -102,81 +98,22 @@ pub(super) async fn run(mut stream: Stream<'_>, mut agent: Agent) -> ! {
     exit(failed)
 }
 
-/// 建立 `with_mid_turn_inbox` 的 closure：取出中途訊息、執行 `UserPromptSubmit` hook 檢查，
-/// 被擋下的訊息以 stream-json 事件印出並移除。
-fn mid_turn_hook(
-    inbox: Arc<StreamInput>,
-    session_id: String,
-    on: bool,
-    prompt_hooks: Option<Arc<PromptHooks>>,
-    cfg: TurnInterruptConfig,
-) -> impl Fn() -> Pin<Box<dyn Future<Output = Vec<UserMessage>> + Send>> + Send + Sync + 'static {
-    move || {
-        let session_id = session_id.clone();
-        let prompt_hooks = prompt_hooks.clone();
-        let cfg = cfg.clone();
-        let inbox = Arc::clone(&inbox);
-        let on = on;
-        let echo_session_id = session_id.clone();
-        Box::pin(async move {
-            let messages = inbox.take_plain();
-            if on {
-                for m in &messages {
-                    println!("{}", m.replay_event(&echo_session_id));
-                }
-            }
-            let all_texts: Vec<String> = texts(&messages);
-            let mut result = Vec::new();
-            if let Some(hooks) = &prompt_hooks {
-                for text in all_texts {
-                    let show_session = session_id.clone();
-                    match check(hooks, &text, &cfg, &move |notice| {
-                        match notice {
-                            Notice::Warning(w) => {
-                                eprintln!("{}", strip_terminal_controls(&w));
-                            }
-                            Notice::Failure(_) => {
-                                // -p 模式（cfg.print = true）：不於 stderr 顯示失敗訊息
-                            }
-                            Notice::System(s) => {
-                                let s = strip_terminal_controls(&s);
-                                let event = json!({
-                                    "type": "system",
-                                    "subtype": "informational",
-                                    "content": format!("UserPromptSubmit says: {}", s),
-                                    "level": "warning",
-                                    "uuid": Uuid::new_v4(),
-                                    "session_id": show_session.clone(),
-                                });
-                                println!("{}", event);
-                            }
-                        }
-                    }).await {
-                        Checked::Send(um) => {
-                            result.push(um);
-                        }
-                        Checked::Refused { message, restore: _ } => {
-                            let event = json!({
-                                "type": "system",
-                                "subtype": "informational",
-                                "content": message,
-                                "level": "warning",
-                                "uuid": Uuid::new_v4(),
-                                "session_id": session_id.clone(),
-                            });
-                            println!("{}", event);
-                        }
-                        Checked::Interrupted(_) => {}
-                    }
-                }
-            } else {
-                for text in all_texts {
-                    result.push(UserMessage { text, contexts: Vec::new() });
-                }
-            }
-            result
-        })
+/// 工具執行期間送達的訊息：逐則執行 `UserPromptSubmit` hook，回傳可以送出的。沒有 hook 時全部送出。
+async fn check_mid_turn(hooks: Option<Arc<PromptHooks>>, texts: Vec<String>) -> Vec<UserMessage> {
+    let mut kept = Vec::new();
+    for text in texts {
+        let Some(hooks) = &hooks else {
+            kept.push(UserMessage { text, contexts: Vec::new() });
+            continue;
+        };
+        let session_id = hooks.session_id();
+        let show = |notice| prompt_hook::print_notice(notice, session_id).iter().for_each(|event| println!("{event}"));
+        match prompt_hook::check_in_turn(hooks, &text, &show).await {
+            Ok(message) => kept.push(message),
+            Err(refused) => println!("{}", prompt_hook::refused_event(&refused, session_id)),
+        }
     }
+    kept
 }
 
 /// 輸入有誤：原因印在 stderr，以 1 結束。

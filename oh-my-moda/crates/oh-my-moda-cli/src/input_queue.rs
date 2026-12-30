@@ -11,10 +11,8 @@ use crate::bottom_bar::edit::{plain_text, shown_text, Editor, Fed, Item as Key, 
 use crate::paste::{fold_paste, strip_zero_width, PasteState};
 use crate::render::PRETYPE_BUFFER_MAX;
 use oh_my_moda_agent::terminal_text::strip_terminal_controls;
-use oh_my_moda_agent::UserMessage;
+use oh_my_moda_agent::{InboxFuture, UserMessage};
 use oh_my_moda_ui::stdin_gate;
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -275,26 +273,24 @@ fn absorb_between(alone: bool) {
 
 /// D-199：工具批次結束時由 `Agent` 呼叫的函式。取走排隊中的一般訊息，印到對話區（長貼上折疊）並回傳全文；
 /// 命令留在佇列。
-pub fn mid_turn_inbox(paste: &PasteState) -> impl Fn() -> Pin<Box<dyn Future<Output = Vec<UserMessage>> + Send>> + Send + Sync + 'static {
+pub fn mid_turn_inbox(paste: &PasteState) -> impl Fn() -> InboxFuture + Send + Sync + 'static {
     let paste = paste.clone();
     move || {
-        let paste = paste.clone();
-        Box::pin(async move {
-            // D-185：含不合法 UTF-8 的項目警告並丟棄，不送給模型（與 `queued::take` 一致）。
-            let (items, invalid): (Vec<Item>, Vec<Item>) = queue().take_mid_turn().into_iter().partition(|i| !i.is_invalid());
-            for item in &invalid {
-                bottom_bar::note(&crate::line_input::invalid_utf8_warning(item.shown()));
-            }
-            if !invalid.is_empty() && items.is_empty() {
-                bottom_bar::refresh_queue();
-            }
-            if !items.is_empty() {
-                let shown: Vec<String> = items.iter().map(|item| item.folded(&mut paste.clone())).collect();
-                bottom_bar::refresh_queue();
-                bottom_bar::echo_queued(&shown);
-            }
-            items.into_iter().map(|item| UserMessage { text: item.text, contexts: Vec::new() }).collect()
-        })
+        // D-185：含不合法 UTF-8 的項目警告並丟棄，不送給模型（與 `queued::take` 一致）。
+        let (items, invalid): (Vec<Item>, Vec<Item>) = queue().take_mid_turn().into_iter().partition(|i| !i.is_invalid());
+        for item in &invalid {
+            bottom_bar::note(&crate::line_input::invalid_utf8_warning(item.shown()));
+        }
+        if !invalid.is_empty() && items.is_empty() {
+            bottom_bar::refresh_queue();
+        }
+        if !items.is_empty() {
+            let shown: Vec<String> = items.iter().map(|item| item.folded(&mut paste.clone())).collect();
+            bottom_bar::refresh_queue();
+            bottom_bar::echo_queued(&shown);
+        }
+        let messages = items.into_iter().map(|item| UserMessage { text: item.text, contexts: Vec::new() }).collect();
+        Box::pin(std::future::ready(messages))
     }
 }
 

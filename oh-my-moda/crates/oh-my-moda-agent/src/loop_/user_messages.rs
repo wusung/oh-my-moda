@@ -13,14 +13,16 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 /// 工作中送來的一般訊息來源（D-199／REQ-308 FR-308-10）。每次呼叫取走目前排隊的訊息，取走後不再回傳。
-pub type MidTurnInbox = Arc<dyn Fn() -> Pin<Box<dyn Future<Output = Vec<UserMessage>> + Send>> + Send + Sync>;
+pub type MidTurnInbox = Arc<dyn Fn() -> InboxFuture + Send + Sync>;
+/// 取件的結果；取件時會執行 `UserPromptSubmit` hook，所以是非同步。
+pub type InboxFuture = Pin<Box<dyn Future<Output = Vec<UserMessage>> + Send>>;
 
 /// FR-308-10：說明文字由 ommd 自訂，每則訊息各附一次。
 pub(crate) const MID_TURN_NOTE: &str = "（以下是使用者在工作中送來的新訊息，請在繼續時處理）";
 
 impl crate::agent::Agent {
     /// D-199：工具執行期間排入的一般訊息由 `inbox` 取得，在該批工具結束後送給模型（同一回合）。
-    pub fn with_mid_turn_inbox(mut self, inbox: impl Fn() -> Pin<Box<dyn Future<Output = Vec<UserMessage>> + Send>> + Send + Sync + 'static) -> Self {
+    pub fn with_mid_turn_inbox(mut self, inbox: impl Fn() -> InboxFuture + Send + Sync + 'static) -> Self {
         self.prompt_inputs.inbox = Some(Arc::new(inbox));
         self
     }
@@ -56,11 +58,11 @@ impl AgenticLoop {
     /// 先寫入全部訊息，再寫入全部 hook 內容；訊息只進入對話，不參與權限判定（核准詢問在工具執行時已完成）。
     pub(super) async fn push_mid_turn_messages(&self, messages: &mut Vec<Generation>) {
         let Some(inbox) = &self.mid_turn_inbox else { return };
-        let user_messages = inbox().await;
-        for um in &user_messages {
-            self.push_user_message(messages, format!("{MID_TURN_NOTE}\n{}", um.text));
+        let mut contexts: Vec<PromptContext> = Vec::new();
+        for message in inbox().await {
+            self.push_user_message(messages, format!("{MID_TURN_NOTE}\n{}", message.text));
+            contexts.extend(message.contexts);
         }
-        let contexts: Vec<_> = user_messages.into_iter().flat_map(|um| um.contexts).collect();
         self.push_prompt_contexts(messages, contexts);
     }
 }

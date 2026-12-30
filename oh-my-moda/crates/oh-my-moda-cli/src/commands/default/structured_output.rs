@@ -2,12 +2,10 @@
 //! 在 result 加上 `structured_output`。沒有 `--json-schema` 時每個函式都不改變行為。
 
 use oh_my_moda_agent::agent::Agent;
-use oh_my_moda_agent::terminal_text::strip_terminal_controls;
 use oh_my_moda_agent::tool::structured_output::{AttemptsExhausted, StructuredOutputTool, StructuredResult};
-use oh_my_moda_cli::prompt_hook::{check, Checked, Notice};
+use oh_my_moda_cli::prompt_hook::{self, Checked};
 use oh_my_moda_cli::turn_interrupt::{run_print_turn, session_key, TurnInterruptConfig, TurnInterrupted};
 use serde_json::{json, Value};
-use uuid::Uuid;
 
 /// 與 Claude Code 逐字相同。
 const ENFORCE: &str = "[structured-output-enforce] You MUST call the StructuredOutput tool to complete this request. Call this tool now.";
@@ -76,66 +74,43 @@ pub(super) async fn run_turns(
     reset_sink: impl Fn(&mut Agent),
 ) -> anyhow::Result<String> {
     let session_id = session_key(session);
-    if let Some(hooks) = agent.prompt_hooks(session_id.clone(), None) {
-        let mut cfg = TurnInterruptConfig::for_session(session_id.clone(), false);
-        cfg.print = true;
-        let mut remaining: Vec<String> = Vec::new();
-        let mut last_full = String::new();
-        for prompt in prompts {
-            match check(&hooks, &prompt, &cfg, &|notice| {
-                match notice {
-                    Notice::Warning(w) => {
-                        eprintln!("{}", strip_terminal_controls(&w));
-                    }
-                    Notice::Failure(_) => {
-                        // -p 模式（cfg.print = true）：不於 stderr 顯示失敗訊息
-                    }
-                    Notice::System(s) => {
-                        let s = strip_terminal_controls(&s);
-                        let event = serde_json::json!({
-                            "type": "system",
-                            "subtype": "informational",
-                            "content": format!("UserPromptSubmit says: {}", s),
-                            "level": "warning",
-                            "uuid": Uuid::new_v4(),
-                            "session_id": session_id.clone(),
-                        });
-                        agent.emit_event(event);
-                    }
-                }
-            }).await {
-                Checked::Send(um) => {
-                    remaining.push(um.text);
-                    agent.hold_prompt_contexts(um.contexts);
-                }
-                Checked::Refused { message, restore: _ } => {
-                    last_full = message;
-                    // 被擋下的提示移除：不加入 remaining
-                }
-                Checked::Interrupted(source) => {
-                    return Err(TurnInterrupted(source).into());
-                }
-            }
-        }
-        if remaining.is_empty() {
-            // 全部被擋下：既有流程會印到 stdout、結束碼 0、is_error: false
-            return Ok(last_full);
-        }
-        // 第二回合的 ENFORCE 不檢查 hook
-        let turn = run_print_turn(agent, remaining, session_id.clone()).await;
-        if !structured.needs_reminder(&turn) {
-            return turn;
-        }
-        reset_sink(agent);
-        run_print_turn(agent, vec![ENFORCE.to_string()], session_id).await
-    } else {
-        let turn = run_print_turn(agent, prompts, session_key(session)).await;
-        if !structured.needs_reminder(&turn) {
-            return turn;
-        }
-        reset_sink(agent);
-        run_print_turn(agent, vec![ENFORCE.to_string()], session_key(session)).await
+    let prompts = match check_prompts(agent, prompts, &session_id).await? {
+        Ok(prompts) => prompts,
+        Err(refusal) => return Ok(refusal),
+    };
+    let turn = run_print_turn(agent, prompts, session_id.clone()).await;
+    if !structured.needs_reminder(&turn) {
+        return turn;
     }
+    reset_sink(agent);
+    run_print_turn(agent, vec![ENFORCE.to_string()], session_id).await
+}
+
+/// 逐則執行 `UserPromptSubmit` hook（SA-346），回傳可以送出的訊息；全部被擋下時為 `Err`，內容是最後一則的說明。
+async fn check_prompts(agent: &Agent, prompts: Vec<String>, session_id: &str) -> anyhow::Result<Result<Vec<String>, String>> {
+    let Some(hooks) = agent.prompt_hooks(session_id.to_string(), None) else { return Ok(Ok(prompts)) };
+    let mut cfg = TurnInterruptConfig::for_session(session_id.to_string(), false);
+    cfg.print = true;
+    let show = |notice| prompt_hook::print_notice(notice, hooks.session_id()).into_iter().for_each(|event| agent.emit_event(event));
+    let (mut kept, mut contexts, mut refusal) = (Vec::new(), Vec::new(), String::new());
+    for prompt in &prompts {
+        match prompt_hook::check(&hooks, prompt, &cfg, &show).await {
+            Checked::Send(message) => {
+                kept.push(message.text);
+                contexts.extend(message.contexts);
+            }
+            Checked::Refused(refused) => {
+                agent.emit_event(prompt_hook::refused_event(&refused, hooks.session_id()));
+                refusal = refused.message;
+            }
+            Checked::Interrupted(source) => return Err(TurnInterrupted(source).into()),
+        }
+    }
+    if kept.is_empty() {
+        return Ok(Err(refusal));
+    }
+    agent.hold_prompt_contexts(contexts);
+    Ok(Ok(kept))
 }
 
 /// 不符 schema 的次數用完：印出 result 或錯誤（FR-019-06）。其他錯誤回傳 `false`，由呼叫端處理。

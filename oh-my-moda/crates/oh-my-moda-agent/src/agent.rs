@@ -70,7 +70,7 @@ pub struct Agent {
     /// `run()` and moved into the agentic loop; receives `assistant`/`user`
     /// events (and `stream_event` wrappers when partial messages are enabled).
     pub event_sink: std::sync::Mutex<Option<Box<dyn FnMut(serde_json::Value) + Send + Sync>>>,
-    /// 下一個回合要附上的 `UserPromptSubmit` hook 內容與回合中送來的一般訊息來源。
+    /// 工作中送來的訊息來源（D-199），以及下一個回合要附上的 `UserPromptSubmit` hook 內容（SA-346）。
     pub prompt_inputs: crate::loop_::PromptInputs,
     /// SA-012: wrap raw model SSE events as `stream_event` in the sink (requires the sink).
     pub event_include_partial_messages: bool,
