@@ -17,7 +17,7 @@ use serde_json::{json, Value};
 const META_PROTOCOL_VERSION: &str = "io.modelcontextprotocol/protocolVersion";
 const META_CLIENT_CAPABILITIES: &str = "io.modelcontextprotocol/clientCapabilities";
 const META_CLIENT_INFO: &str = "io.modelcontextprotocol/clientInfo";
-/// `serverInfo` 放在 `result._meta.serverInfo`（server_discover.md）。
+/// `serverInfo` 取自 `result._meta["io.modelcontextprotocol/serverInfo"]`（server_discover.md）。
 const META_SERVER_INFO: &str = "io.modelcontextprotocol/serverInfo";
 
 /// `input_required`（MRTR）錯誤訊息（AC-8）。
@@ -58,13 +58,12 @@ pub(crate) fn init_result(discover: &Value) -> Value {
     init
 }
 
-/// 檢查結果的 `resultType`：`input_required`（MRTR）→ 回 AC-8 錯誤；`complete` 或缺欄位 → 正常。
+/// 檢查結果的 `resultType`：`input_required`（MRTR）→ 回 AC-8 錯誤；否則正常。
 pub(crate) fn check_result_type(server: &str, method: &str, result: &Value) -> Result<()> {
-    match result.get("resultType").and_then(Value::as_str) {
-        Some("input_required") => bail!("{}", input_required_error(server, method)),
-        Some("complete") | None => Ok(()),
-        Some(_) => Ok(()),
+    if result.get("resultType").and_then(Value::as_str) == Some("input_required") {
+        bail!("{}", input_required_error(server, method));
     }
+    Ok(())
 }
 
 /// 採用新版：標記連線、快取記 `Modern`、回傳合成的 `initialize` 結果。
@@ -74,10 +73,7 @@ pub(crate) fn adopt_modern(
     key: &(String, String),
     era_table: &EraTable,
 ) -> Result<(StdioConnection, Value)> {
-    let discover = match probe {
-        Ok(result) => result,
-        Err(_) => bail!("modern probe: unexpected discover response"),
-    };
+    let discover = probe.unwrap_or_else(|_| json!({}));
     conn.set_modern();
     era_table.set(key.clone(), ServerEra::Modern);
     Ok((conn, init_result(&discover)))

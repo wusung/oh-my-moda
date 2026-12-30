@@ -18,7 +18,8 @@ argv[1] mode:
   "discover_new_input_required" - like discover_ok_new; tools/call echo returns input_required (AC-8)
   "discover_late"       - answers initialize first, then the pending server/discover (AC-4 late probe)
   "discover_slow_start" - sleeps 1s at startup; first request must be initialize else exit (A.4 legacy slow start)
-  "discover_slow_new"   - sleeps 1s at startup; initialize returns -32601, server/discover returns 2026-07-28 (A.4 modern slow start)
+  "discover_slow_new"   - sleeps 2.5s at startup; initialize returns -32601, server/discover returns 2026-07-28 (A.4 modern slow start)
+  "discover_slow_new_second" - like discover_slow_new, but sleeps 2.5s only on 2nd spawn (AC-7 cached Modern full startup time)
   "discover_no_meta"    - requests without params._meta (except server/discover) get -32602 (AC-2)
   "hang_init_by_spawn"  - by cross-process spawn count: 1st normal, 2nd never answers initialize, 3rd normal (cache clear)
 FAKE_MCP_SPAWN_LOG env: one line per process start.
@@ -50,7 +51,9 @@ discover_late_pending_id = None
 discover_slow_start_first = True
 
 if MODE == "discover_slow_new":
-    time.sleep(1)
+    time.sleep(2.5)
+if MODE == "discover_slow_new_second" and current_spawn_count == 2:
+    time.sleep(2.5)
 
 
 def send(obj):
@@ -89,7 +92,13 @@ current_spawn_count = next_spawn_count()
 
 
 def has_meta(params):
-    return isinstance(params, dict) and isinstance(params.get("_meta"), dict)
+    return (
+        isinstance(params, dict)
+        and isinstance(params.get("_meta"), dict)
+        and "io.modelcontextprotocol/protocolVersion" in params["_meta"]
+        and "io.modelcontextprotocol/clientCapabilities" in params["_meta"]
+        and "io.modelcontextprotocol/clientInfo" in params["_meta"]
+    )
 
 
 for line in sys.stdin:
@@ -189,10 +198,11 @@ for line in sys.stdin:
                 "jsonrpc": "2.0",
                 "id": mid,
                 "result": {
+                    "resultType": "complete",
                     "supportedVersions": ["2026-07-28"],
                     "capabilities": {"tools": {}},
                     "instructions": "INSTRUCTIONS-D307",
-                    "_meta": {"serverInfo": {"name": "discover-fake-new", "version": "1"}},
+                    "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "discover-fake-new", "version": "1"}},
                 },
             })
         elif MODE == "discover_err_method":

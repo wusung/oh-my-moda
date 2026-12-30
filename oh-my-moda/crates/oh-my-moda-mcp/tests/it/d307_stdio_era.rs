@@ -513,6 +513,7 @@ async fn ac1_new_server_discover_first_no_initialize() {
     assert_eq!(names, vec!["echo"]);
     let res = client.call_tool("echo", json!({"text": "hi"})).await.unwrap();
     assert_eq!(res["content"][0]["text"], json!("hi"));
+    assert_eq!(client.instructions(), Some("INSTRUCTIONS-D307"));
     let methods = all_methods(&dir);
     assert_eq!(
         &methods[..2],
@@ -559,31 +560,49 @@ async fn ac8_input_required_errors_and_connection_still_usable() {
     let client = pool.client(name).await.unwrap();
     let err = client.call_tool("echo", json!({"text": "x"})).await.err().expect("must error");
     let msg = format!("{:#}", err);
-    assert!(
-        msg.contains("requires additional input to complete 'tools/call', which ommd does not support yet"),
+    assert_eq!(
+        msg,
+        format!(
+            "MCP server 'ac8-input' requires additional input to complete 'tools/call', which ommd does not support yet"
+        ),
         "unexpected: {msg}"
     );
-    assert!(msg.contains("'ac8-input'"), "error must name the server, got: {msg}");
     let _ = client.list_tools().await.unwrap();
     let err2 = client.call_tool("echo", json!({"text": "y"})).await.err().expect("must error again");
     let msg2 = format!("{:#}", err2);
-    assert!(msg2.contains("requires additional input"), "unexpected: {msg2}");
+    assert_eq!(
+        msg2,
+        format!(
+            "MCP server 'ac8-input' requires additional input to complete 'tools/call', which ommd does not support yet"
+        ),
+        "unexpected: {msg2}"
+    );
+    // 假 server 紀錄：每次呼叫只送出一次 tools/call，共兩次。
+    let reqs = request_lines(&dir);
+    assert_eq!(
+        reqs.iter().filter(|r| r.method == "tools/call").count(),
+        2,
+        "tools/call must be sent once per call, got {:?}",
+        reqs.iter().filter(|r| r.method == "tools/call").collect::<Vec<_>>()
+    );
 }
 
 
-/// 啟動慢的新版伺服器：啟動後睡到超過探測上限才開始讀，對 `initialize` 回 `-32601`。
+/// 啟動慢的新版伺服器：啟動後睡 2.5 秒到超過探測上限才開始讀，對 `initialize` 回 `-32601`。
+/// `startup` 用 4000ms（探測上限 2 秒），第一個連線會在 `initialize` 送出後結束。
 /// 預期：連線成功、工具可用、啟動次數為 1、方法順序為 `server/discover`、`initialize`、`server/discover`。
 #[tokio::test]
 async fn ac1_modern_slow_start() {
     let name = "ac1-slow-new";
     let dir = tempfile::tempdir().unwrap();
-    let pool = pool(name, "discover_slow_new", &dir, 1600, false, true);
+    let startup_ms = 4_000;
+    let pool = pool(name, "discover_slow_new", &dir, startup_ms, false, true);
     let started = std::time::Instant::now();
     let client = pool.client(name).await.unwrap_or_else(|e| {
         panic!("slow-start new server should connect, got {e:#}")
     });
     let elapsed = started.elapsed();
-    assert!(elapsed < std::time::Duration::from_millis(1600), "total must be < MCP_TIMEOUT=1600ms, took {elapsed:?}");
+    assert!(elapsed < Duration::from_millis(startup_ms), "total must be < MCP_TIMEOUT={startup_ms}ms, took {elapsed:?}");
     let tools = client.list_tools().await.unwrap();
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     assert_eq!(names, vec!["echo"]);
@@ -596,10 +615,10 @@ async fn ac1_modern_slow_start() {
         "method order must be discover, initialize, discover, got {seq:?}");
 }
 
-/// 快取為 `Modern`：第二次連線啟動時間超過探測上限、小於 `MCP_TIMEOUT` → 成功，
-/// 而且沒有送 `initialize`。
+/// 快取為 `Modern`：第二次啟動時間超過探測上限、小於 `MCP_TIMEOUT` → 成功，
+/// 而且沒有送 `initialize`。假 server 第 2 次啟動才睡 2.5 秒，驗證不套用較短的探測上限。
 #[tokio::test]
-async fn ac1_modern_cached_no_discover() {
+async fn ac1_modern_cached_uses_full_startup_time() {
     let name = "ac1-cached";
     let dir = tempfile::tempdir().unwrap();
     // 第一次：普通新版 server，會探測 discover 並快取 Modern。
@@ -610,8 +629,8 @@ async fn ac1_modern_cached_no_discover() {
         pool.shutdown().await;
     }
     // 第二次：同一設定，快取為 Modern，探測用全部剩餘時間；啟動時間 > 探測上限但 < MCP_TIMEOUT 也成功，
-    // 且不送 initialize。
-    let pool2 = pool(name, "discover_ok_new", &dir, 10_000, false, false);
+    // 且不送 `initialize`。
+    let pool2 = pool(name, "discover_slow_new_second", &dir, 4000, false, true);
     let client = pool2.client(name).await.unwrap();
     let _ = client.list_tools().await.unwrap();
     let methods = all_methods(&dir);
@@ -620,4 +639,3 @@ async fn ac1_modern_cached_no_discover() {
     assert_eq!(last_two, ["server/discover", "tools/list"], "cached modern last two must be discover, tools/list, got {last_two:?}");
     assert!(!methods.iter().any(|m| m == "initialize"), "no initialize after cache");
 }
-

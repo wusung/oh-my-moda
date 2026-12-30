@@ -57,7 +57,7 @@ pub enum ServerEra {
 pub enum Decision {
     /// 視為舊版，走 `initialize`。
     Legacy,
-    /// 視為新版（本批先沿用 `initialize`，不報錯）。
+    /// 視為新版。
     Modern,
     /// 伺服器不支援 ommd 任何版本，報錯，不送 `initialize`。
     Incompatible(Vec<String>),

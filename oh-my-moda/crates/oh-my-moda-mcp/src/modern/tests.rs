@@ -49,7 +49,7 @@ fn init_result_from_discover_result() {
         "supportedVersions": ["2026-07-28"],
         "capabilities": {"tools": {}},
         "instructions": "INSTRUCTIONS-D307",
-        "_meta": {"serverInfo": {"name": "discover-fake-new", "version": "1"}},
+        "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "discover-fake-new", "version": "1"}},
     });
     let init = init_result(&discover);
     assert_eq!(init["protocolVersion"], json!("2026-07-28"));
@@ -64,8 +64,8 @@ fn init_result_omits_missing_fields() {
     let init = init_result(&discover);
     assert_eq!(init["protocolVersion"], json!("2026-07-28"));
     assert_eq!(init["capabilities"], json!({}));
-    assert!(!init.get("instructions").is_none());
-    assert!(!init.get("serverInfo").is_none());
+    assert!(init.get("instructions").is_none());
+    assert!(init.get("serverInfo").is_none());
 }
 
 #[test]
@@ -74,11 +74,11 @@ fn init_result_omits_null_fields() {
         "supportedVersions": ["2026-07-28"],
         "capabilities": {"tools": {}},
         "instructions": null,
-        "_meta": {"serverInfo": null},
+        "_meta": {"io.modelcontextprotocol/serverInfo": null},
     });
     let init = init_result(&discover);
     assert_eq!(init["protocolVersion"], json!("2026-07-28"));
     assert_eq!(init["capabilities"], json!({"tools": {}}));
-    assert!(!init.get("instructions").is_none());
-    assert!(!init.get("serverInfo").is_none());
+    assert!(init.get("instructions").is_none());
+    assert!(init.get("serverInfo").is_none());
 }
