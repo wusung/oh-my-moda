@@ -360,12 +360,6 @@ fn grid_row_odd_boundary_fullwidth_still_62_cols() {
 /// render_grid 輸出的每一行顯示寬度必須剛好 62 欄（框線、標題、類別、
 /// 狀態、建議、逐項明細皆然），涵蓋正常、達 80%、超過 100%、assumed_window
 /// 與某類別佔 100%（百分比不得被截斷）的情況；也以 all = true 跑一次。
-
-
-
-
-
-
 #[test]
 fn render_grid_all_lines_are_62_cols() {
     let scenarios: Vec<ContextReport> = vec![
@@ -424,8 +418,87 @@ fn render_grid_all_lines_are_62_cols() {
     assert!(bar_widths.iter().all(|&w| w == first));
 }
 
+/// `/context all` 明細名稱超過 38 欄時不截斷、每行 62 欄、接回完整路徑、數字仍在；
+/// 短名稱則名稱與數字同行。
+#[test]
+fn render_grid_detail_rows_wrapped_no_ellipsis() {
+    let long_name = format!("{}{}", "a".repeat(76), "/UNIQUE-TAIL.md"); // 90 字元
+    let mut report = make_report(7_000);
+    report.all_items = vec![
+        AllItem { name: long_name.clone(), tokens: 5000, category: "history" },
+        AllItem { name: "短名稱".to_string(), tokens: 100, category: "history" },
+    ];
+    let out = render_grid(&report, true);
+    assert!(!out.contains("…"), "長路徑不得出現省略號：{out}");
+    // 每行 62 欄
+    for line in out.lines() {
+        assert_eq!(
+            console::measure_text_width(line),
+            62,
+            "line not 62 cols: {:?}",
+            line
+        );
+    }
+    // 短名稱：名稱與數字同行
+    assert!(
+        out.lines().any(|l| l.contains("短名稱") && l.contains("100")),
+        "短名稱行：{out}"
+    );
+    // 數字行存在
+    assert!(out.contains("5000"), "長路徑數字行：{out}");
+    // 接回長路徑：從 UNIQUE-TAIL.md 所在行起至純數字行止，去框線與空白後相接
+    let mut parts = Vec::new();
+    let mut started = false;
+    for line in out.lines() {
+        let inner = line
+            .strip_prefix("║")
+            .and_then(|s| s.strip_suffix("║"))
+            .unwrap_or(line);
+        let trimmed = inner.trim();
+        if trimmed.contains("逐項明細") {
+            started = true;
+            continue;
+        }
+        if !started {
+            continue;
+        }
+        if trimmed.is_empty()
+            || trimmed.chars().all(|c| c.is_ascii_digit())
+            || trimmed.starts_with("╚")
+            || trimmed.starts_with("╠")
+            || trimmed.starts_with("•")
+        {
+            break;
+        }
+        parts.push(trimmed);
+    }
+    assert_eq!(
+        parts.concat(),
+        long_name,
+        "完整路徑應被保留：{} vs {}",
+        parts.concat(),
+        long_name
+    );
+}
+
 /// 長建議完整保留、換行、不出現省略號 `…`；把換行後的內容接回來，
 /// 應能比對到完整建議文字。
+
+
+#[test]
+fn debug_detail_rows() {
+    let long_name = format!("{}{}", "a".repeat(76), "/UNIQUE-TAIL.md");
+    eprintln!("DEBUG long_name len={}: {:?}", long_name.len(), long_name);
+    let mut out = String::new();
+    let item = AllItem { name: long_name.clone(), tokens: 5000, category: "history" };
+    super::detail_rows(&mut out, &item);
+    for line in out.lines() {
+        let inner = line.strip_prefix("║").and_then(|s| s.strip_suffix("║")).unwrap_or(line);
+        eprintln!("DEBUG line w={}: {:?}", console::measure_text_width(line), inner);
+    }
+    assert!(true);
+}
+
 #[test]
 fn render_grid_long_suggestion_wrapped_no_ellipsis() {
     let suggestion: &str = "這是一個非常長的最佳化建議內容，用來驗證換行行為，絕對不會被省略號截斷，確保使用者能看到完整建議內容";
@@ -465,7 +538,3 @@ fn render_grid_long_suggestion_wrapped_no_ellipsis() {
     }
     assert_eq!(joined, suggestion, "完整建議應被保留：{joined} vs {suggestion}");
 }
-
-
-
-

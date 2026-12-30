@@ -249,6 +249,27 @@ fn category_row(c: &UsageCategory, window: u64) -> String {
     row(&content)
 }
 
+/// `/context all` 逐項明細：名稱顯示寬度 ≤ 38 欄為一行；超過則以 60 欄換行，
+/// 再輸出一行只有數字的行，避免 `pad_cell` 截斷長路徑。
+fn detail_rows(out: &mut String, item: &AllItem) {
+    let name_w = console::measure_text_width(&item.name);
+    if name_w <= 38 {
+        let content = format!("  {} {:>7}", pad_cell(&item.name, 38), item.tokens);
+        let _ = writeln!(out, "{}", row(&content));
+        return;
+    }
+    let mut wrapped = String::new();
+    push_wrapped(&mut wrapped, &item.name, "  ", 60);
+    for line in wrapped.lines() {
+        let _ = writeln!(out, "{}", row(line));
+    }
+    let _ = writeln!(
+        out,
+        "{}",
+        row(&format!("  {} {:>7}", " ".repeat(38), item.tokens))
+    );
+}
+
 /// 彩色網格渲染。每一行顯示寬度固定 62 欄（GRID_WIDTH）。
 fn render_grid(report: &ContextReport, all: bool) -> String {
     let mut out = String::new();
@@ -261,7 +282,7 @@ fn render_grid(report: &ContextReport, all: bool) -> String {
     let title = format!("{} /context — 視窗使用量 ({} tokens){}", C_BOLD, report.window, C_RESET);
     let _ = writeln!(out, "{}", row_center(&title));
     if report.assumed_window {
-        let _ = writeln!(out, "{}", row(ASSUMED_NOTE));
+        let _ = writeln!(out, "{}", row(&format!(" {ASSUMED_NOTE}")));
     }
     let _ = writeln!(out, "╠════════════════════════════════════════════════════════════╣");
 
@@ -327,16 +348,13 @@ fn render_grid(report: &ContextReport, all: bool) -> String {
         let _ = writeln!(out, "╠════════════════════════════════════════════════════════════╣");
         let _ = writeln!(out, "{}", row(" /context all — 逐項明細："));
         for item in &report.all_items {
-            // 逐項明細的名稱過長時才用 `…` 截斷（pad_cell），使 `│` 與後續欄位對齊。
-            let content = format!("  {} {:>7}", pad_cell(&item.name, 38), item.tokens);
-            let _ = writeln!(out, "{}", row(&content));
+            detail_rows(&mut out, item);
         }
     }
 
     let _ = writeln!(out, "╚════════════════════════════════════════════════════════════╝");
     out
 }
-
 
 /// 列表模式渲染（終端寬度 < 網格寬度）；每行顯示寬度不超過 `width`。
 fn render_list(report: &ContextReport, all: bool, width: usize) -> String {
@@ -457,7 +475,6 @@ fn compact_suggestion(compact_disabled: bool) -> &'static str {
 
 #[cfg(test)]
 mod tests;
-
 
 /// 目前模型的視窗大小；端點尚未回報時為 `None`。只讀 `model_limits` 的快取，
 /// 不發請求（NFR-080-01），`/context` 與狀態列共用。

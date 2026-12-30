@@ -23,7 +23,7 @@ pub(super) fn row_center(content: &str) -> String {
 }
 
 /// 依顯示寬度左對齊並截斷到 `width` 欄（超過以 `…` 結尾），供欄位內
-/// 對齊使用（如類別 label 20 欄、逐項明細名稱 38 欄），使 `│` 與
+/// 對齊使用（如類別 label 17 欄、逐項明細名稱 38 欄），使 `│` 與
 /// 後續欄位在 CJK 環境下仍對齊。
 pub(super) fn pad_cell(text: &str, width: usize) -> String {
     fit(text, width, Alignment::Left)
