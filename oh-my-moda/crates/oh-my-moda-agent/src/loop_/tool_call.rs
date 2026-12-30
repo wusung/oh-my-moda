@@ -1,5 +1,6 @@
 //! 單一工具呼叫的執行流程：hook、權限、執行與結果。
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::loop_guard::LoopGuard;
@@ -142,6 +143,11 @@ impl AgenticLoop {
         // D-111：主對話工具執行期間送 `tool_progress` 心跳；subagent 內部工具由轉送端濾除。
         let watched = self.watch_tool(tool.as_ref(), &tool_call.name, &merged_args, target);
         let mut sink = self.event_sink.take();
+        // REQ-182：實際執行的命令參數（hook/詢問可能已改寫 `tool_call.args`）。
+        let command = merged_args
+            .get("command")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_owned());
         let work = self.run_tool(tool, &tool_call.name, merged_args, target, approved);
         let output = tool_progress::Heartbeat::new(tool_call, &self.session_id).during(&mut sink, work).await;
         self.event_sink = sink;
@@ -155,6 +161,17 @@ impl AgenticLoop {
             spinner.stop().await;
         }
         self.touch_file(&tool_call.name, target, is_error);
+        // REQ-182 FR-182-04：Bash 命令讀取的檔案，附上對應的 path-scoped 規則。
+        // `cwd`、`home` 與 `status` 判斷由 `rule_files::touch_command` 負責；這裡只留一行呼叫。
+        if let Some(command) = &command {
+            if tool_call.name == "bash" {
+                let cwd = crate::exec_cwd::current().unwrap_or_else(|_| {
+                    std::env::current_dir().unwrap_or_default()
+                });
+                let home = oh_my_moda_config::settings_env::command_home();
+                self.touch_command(command, &result, &cwd, home.as_deref());
+            }
+        }
         // Add tool result as a tool message
         let result_string = self.tool_result_text(&tool_call.name, result);
         if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_result(&result_string, is_error, file); }
