@@ -19,3 +19,18 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1038-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** a275a14c998d08109b75e3dc73c46316937f3536
+**Review：** PASS
+
+判定摘要：PR #1038（D-307，head a275a14c9）實作 stdio MCP 伺服器 2026-07-28 協定自動判斷新舊版，對應 REQ-261 FR-261-09 Batch 1。全部改動位於 oh-my-moda-mcp 與 oh-my-moda-cli 測試檔、docs/usage.md 與 docs/notes/swe/D-307.md；未碰 scripts／hooks／.claude／.github／AGENTS.md，亦無重複巢狀目錄、備份暫存檔、衝突標記或憑證。
+
+CI 結果（本單所載 head a275a14c9）：oh-my-moda-mcp 整合測試 131 過 0 失（run 52716571627）、oh-my-moda-cli d307_ 2 過 0 失（run 52717125715）、oh-my-moda-cli d145_ 68 過 0 失（run 52717595169）。先前失敗的 d145_env_background::respawn_reapplies_the_current_settings 已於 a275a14c9 修正並新增 d307_servers_are_not_restarted_while_exiting 驗證。驗收條件 AC-1～AC-9 均有對應測試並通過。
+
+未發現可重現的缺陷、未達成的驗收條件、安全或資料遺失問題，或會讓流程腳本讀錯的文件內容。
+
+**備註：**
+- era.rs `detect_stdio()` 判定為 `Incompatible` 並回錯時，連線物件依賴 Drop 釋放子行程，未在錯誤路徑中顯式呼叫 shutdown；未在測試中觀察到殘留行程，屬設計取捨，非阻塞缺陷。
+- `listen_for_tool_changes()` 共用 `next_id` 與一般請求但不登記等待者（依設計故意），訂閱請求帶 `_meta` 三欄，與 AC-2「每個請求」相符。
+- Modern 快取後的重連仍會送 `server/discover` 以取得 capabilities 與 instructions，但不再送 `initialize`，亦不套用較短探測上限；此為 AC-7 文件所述的有意行為，非缺失。
+- HTTP 傳輸的新版協定與 events/* 機制明確不在本次範圍（D-333、D-098），未動。

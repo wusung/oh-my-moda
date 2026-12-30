@@ -54,3 +54,5 @@ REQ-296 後續批次：其餘指令在 `-p` 的本機執行、技能與自訂命
 `40a0c0424` 與 `3c8dfbd67` 只差 `sa027_` 的一個斷言。過程中的失敗：`oh-my-moda-agent --lib` 在 `172b7c63d` 失敗 1 項（run 52710947475），`sa027_` 在 `40a0c0424` 失敗 1 項（run 52713405213）；兩者都是舊測試仍預期 `/permissions`、`/usage-credits` 可用，已更新。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1039 370190a12312f75a9221b40b80fe3915c42a170c（pr_merge.py）
