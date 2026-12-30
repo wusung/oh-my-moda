@@ -5,13 +5,8 @@
 //!
 //! 每個測試使用獨立伺服器名稱，避免 `era.rs` 行程層級 `EraTable` 在測試間污染。
 
-use d307_support::{
-    all_methods, pool, request_lines, spawn_count_pub, stderr_text,
-};
-use oh_my_moda_config::mcp::McpConfig;
-use oh_my_moda_mcp::{McpClientPool, McpTimeouts};
-use serde_json::{json, Value};
-use std::path::Path;
+use crate::d307_support::{all_methods, pool, request_lines, spawn_count, stderr_text};
+use serde_json::json;
 use std::time::{Duration, Instant};
 
 /// AC-3：舊版伺服器對 `server/discover` 回錯誤（-32601 / -32602 / -32000 / -32022 僅舊版），

@@ -4,11 +4,11 @@ use oh_my_moda_config::mcp::McpConfig;
 use oh_my_moda_mcp::{McpClientPool, McpTimeouts};
 use serde_json::{json, Value};
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 const FAKE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/fake_discover_server.py");
 
-pub fn config(
+fn config(
     name: &str,
     mode: &str,
     spawn_log: Option<&Path>,
@@ -37,7 +37,7 @@ pub fn config(
     McpConfig::from_str(&cfg.to_string()).unwrap()
 }
 
-pub fn timeouts(startup_ms: u64) -> McpTimeouts {
+fn timeouts(startup_ms: u64) -> McpTimeouts {
     McpTimeouts { startup: Duration::from_millis(startup_ms), ..McpTimeouts::default() }
 }
 

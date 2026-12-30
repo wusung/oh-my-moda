@@ -2,6 +2,7 @@
 //! 每個 mod 宣告對應 tests/it/ 下的一個測試檔，依字母序排列。
 
 mod d307_stdio_era;
+mod d307_support;
 mod d326_stderr_at_exit;
 mod event_subscription_test;
 mod sa359_mcp_http;
