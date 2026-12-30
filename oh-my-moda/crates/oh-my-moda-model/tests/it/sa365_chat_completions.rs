@@ -43,8 +43,9 @@ enum Act {
     Sse(Vec<Value>),
     /// SSE 本體，但 `content-length` 誤寫大於實體，寫完立即關閉連線（模擬中斷）。
     SseThenDrop(Vec<Value>),
-    /// SSE 本體，寫完不寫 `content-length`、不關閉連線（模擬伺服器保持連線）。
-    SseKeepAlive(Vec<Value>),
+    /// 原樣寫出 `body`（不自動加 `data:` 前綴），標頭不含 `content-length`；
+    /// `keep_open` 為真時寫完後保持連線不關閉。
+    SseRaw { body: String, keep_open: bool },
 }
 
 #[derive(Clone)]
@@ -65,8 +66,9 @@ impl Stub {
         self.records.lock().unwrap().clone()
     }
 
+    /// base URL 含 `/v1`（依 REQ-323，ommd 不自動補 `/v1`；模型清單與對話都用此網址）。
     fn url(&self) -> String {
-        format!("http://{}", self.addr)
+        format!("http://{}/v1", self.addr)
     }
 }
 
@@ -206,15 +208,17 @@ async fn respond(sock: &mut TcpStream, act: &Act) -> bool {
             let _ = sock.write_all(body.as_bytes()).await;
             false
         }
-        Act::SseKeepAlive(events) => {
-            let body: String = events.iter().map(|e| format!("data: {e}\n\n")).collect();
+        Act::SseRaw { body, keep_open } => {
             let head = format!(
-                "HTTP/1.1 200 X\r\ncontent-type: text/event-stream\r\ncontent-length: {}\r\n\r\n",
-                body.len()
+                "HTTP/1.1 200 X\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n"
             );
             let _ = sock.write_all(head.as_bytes()).await;
             let _ = sock.write_all(body.as_bytes()).await;
-            true
+            if *keep_open {
+                // 保持連線不關閉，模擬伺服器回覆後不斷線的情況。
+                std::future::pending::<()>().await;
+            }
+            false
         }
     };
     let _ = sock.flush().await;
@@ -267,9 +271,9 @@ fn sse_events_no_finish() -> Vec<Value> {
     vec![json!({"id": "cmpl-1", "model": "m1", "choices": [{"index": 0, "delta": {"content": "hello"}}]})]
 }
 
-/// 僅 `[DONE]`、沒內容的片段。
-fn sse_done_only() -> Vec<Value> {
-    vec![json!({"id": "cmpl-1", "model": "m1", "choices": [{"index": 0, "delta": {}}]})]
+/// `delta: {}`、`finish_reason: "length"`、沒內容的片段（設計單測試 7）。
+fn sse_length() -> Vec<Value> {
+    vec![serde_json::from_str(r#"{"id": "cmpl-1", "model": "m1", "choices": [{"index": 0, "delta": {}, "finish_reason": "length"}]}"#).unwrap()]
 }
 
 /// Anthropic 格式的成功回應（供 ModaModel 對照用）。
@@ -387,7 +391,7 @@ async fn sse_with_finish_reason_succeeds_one_request() {
     assert_eq!(stub.records().len(), 1, "有 finish_reason 應只送 1 個請求");
     let records = stub.records();
     let r = &records[0];
-    assert_eq!(r.path, "/chat/completions");
+    assert_eq!(r.path, "/v1/chat/completions");
     assert_eq!(r.method, "POST");
     assert_eq!(
         header_of(&records, "authorization"),
@@ -402,13 +406,13 @@ async fn sse_with_finish_reason_succeeds_one_request() {
 
 #[tokio::test]
 async fn sse_no_finish_reason_is_error() {
-    // 沒 finish_reason 就中斷 → 錯誤（max_retries: 0，不重試）
+    // 沒 finish_reason 就中斷 → 錯誤（max_retries: 0，不重試；訊息含 acme，不含 finish_reason）
     let stub = start_stub(vec![Act::SseThenDrop(sse_events_no_finish())]).await;
     let m = model(&stub.url(), Arc::new(|| Ok(Some(FAKE_KEY.to_string()))))
         .with_retry_policy(RetryPolicy { max_retries: 0, base_delay: Duration::ZERO });
     let err = m.generate("hi", None).await.unwrap_err();
     assert_eq!(stub.records().len(), 1, "中斷前不應重試：{}", stub.records().len());
-    assert!(err.to_string().contains("finish_reason"), "訊息：{err}");
+    assert!(err.to_string().contains("acme"), "訊息應含 acme：{err}");
 }
 
 #[tokio::test]
@@ -424,18 +428,32 @@ async fn sse_finish_reason_then_interruption_succeeds() {
 
 #[tokio::test]
 async fn sse_done_only_is_error() {
-    // 只有 [DONE]、沒內容 → 錯誤
-    let stub = start_stub(vec![Act::Sse(sse_done_only())]).await;
-    let m = model(&stub.url(), Arc::new(|| Ok(Some(FAKE_KEY.to_string()))));
+    // 只有 [DONE]、沒內容 → 錯誤（可重試的中斷，max_retries: 0 斷言 1 個請求）
+    let stub = start_stub(vec![Act::SseRaw {
+        body: "data: [DONE]\n\n".to_string(),
+        keep_open: false,
+    }])
+    .await;
+    let m = model(&stub.url(), Arc::new(|| Ok(Some(FAKE_KEY.to_string()))))
+        .with_retry_policy(RetryPolicy { max_retries: 0, base_delay: Duration::ZERO });
     let err = m.generate("hi", None).await.unwrap_err();
     assert_eq!(stub.records().len(), 1, "不應重試：{}", stub.records().len());
-    let _ = err;
+    assert!(err.to_string().contains("acme"), "訊息應含 acme：{err}");
 }
 
 #[tokio::test]
 async fn sse_done_keep_alive_succeeds_within_5s() {
     // 收到 [DONE] 後伺服器保持連線：客戶端不應等到閒置逾時，5 秒內成功
-    let stub = start_stub(vec![Act::SseKeepAlive(sse_events("stop"))]).await;
+    let done_body = format!(
+        "data: {}\n\ndata: [DONE]\n\n",
+        sse_events("stop")[0]
+    );
+    let no_done_body = format!("data: {}\n\n", sse_events_no_finish()[0]);
+    let stub = start_stub(vec![
+        Act::SseRaw { body: done_body.clone(), keep_open: true },
+        Act::SseRaw { body: no_done_body, keep_open: true },
+    ])
+    .await;
     let m = model(&stub.url(), Arc::new(|| Ok(Some(FAKE_KEY.to_string()))));
     let out = tokio::time::timeout(Duration::from_secs(5), m.generate("hi", None))
         .await
@@ -443,6 +461,10 @@ async fn sse_done_keep_alive_succeeds_within_5s() {
         .expect("應成功");
     assert_eq!(out.text, "hello");
     assert_eq!(stub.records().len(), 1);
+
+    // 對照：同樣保持連線但沒有 [DONE]，應逾時（證明回覆是因為 [DONE] 才結束）
+    let err = tokio::time::timeout(Duration::from_secs(1), m.generate("hi", None)).await;
+    assert!(err.is_err(), "沒有 [DONE] 時應逾時而非成功");
 }
 
 #[tokio::test]
@@ -507,7 +529,7 @@ async fn resolver_err_sends_no_request() {
 async fn status_length_no_limit_error() {
     // 設計單測試 7：回覆 finish_reason: "length" 且沒內容
     // 沒有上限 → 錯誤含 provider's output token limit、不含 0 output token 與 no key configured，1 個請求
-    let stub = start_stub(vec![Act::Sse(sse_events("length"))]).await;
+    let stub = start_stub(vec![Act::Sse(sse_length())]).await;
     let m = model(&stub.url(), Arc::new(|| Ok(Some(FAKE_KEY.to_string()))));
     let err = m.generate("hi", None).await.unwrap_err();
     let msg = err.to_string();
@@ -519,22 +541,24 @@ async fn status_length_no_limit_error() {
 
 #[tokio::test]
 async fn status_length_with_limit_error() {
-    // limit_output: 50 → 錯誤，1 個請求
-    let stub = start_stub(vec![Act::Sse(sse_events("length"))]).await;
+    // limit_output: 50 → 錯誤含 50 output token maximum、不含 provider's output token limit，1 個請求
+    let stub = start_stub(vec![Act::Sse(sse_length())]).await;
     let m = ChatCompletionsModel::new(config_with_limit(&stub.url(), 50), Some(Arc::new(|| Ok(Some(FAKE_KEY.to_string())))))
         .with_retry_timer(Arc::new(NoWait));
     let err = m.generate("hi", None).await.unwrap_err();
-    assert!(err.to_string().contains("provider's output token limit"), "訊息：{}", err);
+    let msg = err.to_string();
+    assert!(msg.contains("50 output token maximum"), "訊息：{msg}");
+    assert!(!msg.contains("provider's output token limit"), "不應含 provider's output token limit：{msg}");
     assert_eq!(stub.records().len(), 1, "1 個請求：{}", stub.records().len());
 }
 
 #[tokio::test]
 async fn json_body_normal_and_error() {
-    // content-type: application/json 的正常回覆取得文字
+    // content-type: application/json 的正常回覆（message 格式）取得文字
     let stub = start_stub(vec![Act::Http(
         200,
         Vec::new(),
-        json!({"id": "cmpl-1", "model": "m1", "choices": [{"index": 0, "delta": {"content": "hi"}, "finish_reason": "stop"}]}).to_string(),
+        json!({"id": "cmpl-1", "model": "m1", "choices": [{"index": 0, "message": {"role": "assistant", "content": "hi"}, "finish_reason": "stop"}]}).to_string(),
     )])
     .await;
     let m = model(&stub.url(), Arc::new(|| Ok(Some(FAKE_KEY.to_string()))));
@@ -660,9 +684,9 @@ async fn custom_headers_not_sent_by_chat_completions() {
         Some("ommd/9.8.7-test")
     );
 
-    // ModaModel 對照：同一行程內會送 custom_headers 標頭
+    // ModaModel 對照：同一行程內會送 custom_headers 標頭（網址不帶 /v1）
     let stub2 = start_stub(vec![Act::Http(200, Vec::new(), anthropic_ok().to_string())]).await;
-    let moda = ModaModel::new(stub2.url().to_string(), Some(FAKE_KEY.to_string()));
+    let moda = ModaModel::new(format!("http://{}", stub2.addr), Some(FAKE_KEY.to_string()));
     let _ = moda.generate("hi", None).await.expect("Moda 應成功");
     let records2 = stub2.records();
     assert_eq!(header_of(&records2, "x-custom-header").as_deref(), Some("custom-value"));

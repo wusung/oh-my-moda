@@ -68,7 +68,6 @@ impl ChatCompletionsModel {
         self.retry.timer = timer;
         self
     }
-
 }
 
 #[async_trait]
