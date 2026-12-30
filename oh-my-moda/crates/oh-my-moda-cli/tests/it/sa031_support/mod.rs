@@ -194,8 +194,12 @@ impl Session {
     }
 
     pub fn interrupt(&self) {
+        self.signal(libc::SIGINT);
+    }
+
+    pub fn signal(&self, signal: libc::c_int) {
         // SAFETY: 只對本測試啟動、尚未回收的子行程送訊號。
-        assert_eq!(unsafe { libc::kill(self.child.id() as libc::pid_t, libc::SIGINT) }, 0);
+        assert_eq!(unsafe { libc::kill(self.child.id() as libc::pid_t, signal) }, 0);
     }
 
     /// 關閉 stdin 並等到結束。

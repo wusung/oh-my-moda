@@ -162,7 +162,11 @@ fn each_turn_needs_its_own_structured_output() {
     let schema = r#"{"type":"object","properties":{"n":{"type":"integer"}},"required":["n"]}"#;
     let output = |n: u32| Reply::Call("StructuredOutput", json!({"n": n}));
     let host = Host::new(vec![output(1), Reply::Say("T1"), Reply::Say("T2"), output(2), Reply::Say("T3")]);
-    let done = host.run(&["--json-schema", schema], &(user("M1") + &user("M2")));
+    let mut session = host.start(&["--json-schema", schema]);
+    session.write(&user("M1"));
+    session.wait_results(1); // 工具執行期間送達的訊息會併入第一個回合
+    session.write(&user("M2"));
+    let done = session.finish();
     let outputs: Vec<Value> = done.of("result").iter().map(|r| r["structured_output"].clone()).collect();
     assert_eq!((done.code, outputs), (Some(0), vec![json!({"n": 1}), json!({"n": 2})]), "{}", done.stderr);
     let reminded: Vec<bool> = host.requests().iter().map(|r| said(r).last().unwrap().starts_with("[structured-output-enforce]")).collect();

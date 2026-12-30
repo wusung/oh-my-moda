@@ -13,7 +13,7 @@ use oh_my_moda_agent::compact::CompactError;
 use oh_my_moda_agent::terminal_text::for_stderr;
 use oh_my_moda_agent::tool::bash::tasks;
 use oh_my_moda_cli::stream_input::{texts, Content, Message, Next, StreamInput};
-use oh_my_moda_cli::turn_interrupt::TurnInterrupted;
+use oh_my_moda_cli::turn_interrupt::{Between, TurnInterrupted};
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_hooks::InterruptSource;
 use serde_json::Value;
@@ -43,6 +43,8 @@ struct Done {
     failed: bool,
     /// 使用者以 SIGINT 中斷，不再處理之後的訊息。
     stop: bool,
+    /// 印出 `result` 之前就接管訊號：主控端收到結果後可能立刻送出 SIGINT。
+    between: Between,
 }
 
 /// 開始讀取 stdin；控制請求的回覆直接印到 stdout。
@@ -60,20 +62,23 @@ pub(super) async fn run(mut stream: Stream<'_>, mut agent: Agent) -> ! {
         texts(&messages)
     });
     // 回合之間由這裡處理 SIGINT；回合期間由 `turn_interrupt` 接管。
-    let mut interrupted = std::pin::pin!(interrupt());
+    let mut between = Between::begin();
     let (mut failed, mut after_turn) = (false, false);
     loop {
         let next = tokio::select! {
             biased;
-            _ = &mut interrupted => exit(failed),
+            _ = between.interrupted() => exit(failed),
             next = stream.input.next(after_turn) => next,
         };
         match next {
             Next::End => break,
             Next::Invalid(reason) => reject(&reason),
             Next::Turn(messages) => {
+                if between.end() {
+                    exit(failed);
+                }
                 let done = stream.turn(&mut agent, messages).await;
-                failed = done.failed;
+                (failed, between) = (done.failed, done.between);
                 if done.stop {
                     exit(failed);
                 }
@@ -83,18 +88,11 @@ pub(super) async fn run(mut stream: Stream<'_>, mut agent: Agent) -> ! {
     }
     if !failed {
         tokio::select! {
-            _ = &mut interrupted => {}
+            _ = between.interrupted() => {}
             _ = tasks::wait_main_background_tasks() => {} // SA-191
         }
     }
     exit(failed)
-}
-
-/// 收到 SIGINT 時完成；無法登記時永遠不完成。
-async fn interrupt() {
-    if tokio::signal::ctrl_c().await.is_err() {
-        std::future::pending::<()>().await;
-    }
 }
 
 /// 輸入有誤：原因印在 stderr，以 1 結束。
@@ -124,13 +122,14 @@ impl Stream<'_> {
             structured.decorate(make_print_result(started, &stats, model, session_id, is_error, subtype, text))
         };
         if let Some(answer) = self.local(agent, &messages[0], &stats, &make_result).await {
+            let between = Between::begin();
             let (failed, text) = match answer {
                 Ok(text) => (false, text),
                 Err(reason) => (true, reason),
             };
             let subtype = if failed { "error_during_execution" } else { "success" };
             println!("{}", make_result(failed, subtype, text.trim_end()));
-            return Done { failed, stop: false };
+            return Done { failed, stop: false, between };
         }
         self.echo()(&messages);
         let mut prompts = texts(&messages);
@@ -150,10 +149,11 @@ impl Stream<'_> {
             agent.history_recorder.iter().for_each(|r| r.finish_interrupted());
             reject(&reason)
         });
+        let between = Between::begin();
         compaction_usage::add_since(agent, mark, &stats);
         let stop = result.as_ref().is_err_and(by_user);
         let failed = turn_report::print(result, FORMAT, self.settings, structured, &make_result);
-        Done { failed, stop }
+        Done { failed, stop, between }
     }
 
     /// 不送主模型的訊息：在本機回答的指令、只有空白或無法送出的內容。其他訊息回傳 `None`。
@@ -192,9 +192,10 @@ impl Stream<'_> {
             return Some(Ok(outcome.unwrap_or_else(|e| e.to_string())));
         }
         let output = print_code_review::Output { format: FORMAT, session_id: self.session_id, make_result };
+        let mut between = Between::begin();
         tokio::select! {
             review = print_code_review::run(command, agent, &output) => review,
-            _ = interrupt() => exit(true),
+            _ = between.interrupted() => exit(true),
         }
     }
 }

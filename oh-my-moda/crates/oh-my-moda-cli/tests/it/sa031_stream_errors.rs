@@ -1,7 +1,7 @@
 //! SA-031 第 2 批（REQ-031 FR-031-01、03～05）：`--input-format` 的錯誤輸入、失敗的回合與中斷。
 #![cfg(unix)]
 
-use crate::sa031_support::{user, Host, Reply, STREAM};
+use crate::sa031_support::{user, Host, Reply};
 use serde_json::json;
 use std::process::Stdio;
 
@@ -136,7 +136,25 @@ fn control_requests_are_refused() {
     assert_eq!((&replies[0]["response"]["request_id"], &replies[0]["response"]["subtype"]), (&json!("r1"), &json!("error")));
 }
 
-/// SIGINT 中止進行中的回合並結束，不處理排隊中的訊息；沒有回合時直接以 0 結束。
+/// 沒有進行中的回合時，SIGINT 以最後一個回合的結束碼結束；對照：SIGTERM 仍以訊號結束。
+#[test]
+fn signals_between_turns_end_the_run() {
+    for (signal, reply, code) in [
+        (libc::SIGINT, Reply::Say("R1"), Some(0)),
+        (libc::SIGINT, Reply::Fail, Some(1)),
+        (libc::SIGTERM, Reply::Say("R1"), None),
+    ] {
+        let host = Host::new(vec![reply]);
+        let mut session = host.start(&[]);
+        session.write(&user("M1"));
+        session.wait_results(1);
+        session.signal(signal);
+        let done = session.ended();
+        assert_eq!((done.code, done.of("result").len()), (code, 1), "{signal}：{}", done.stderr);
+    }
+}
+
+/// SIGINT 中止進行中的回合並結束，不處理排隊中的訊息。
 #[test]
 fn sigint_ends_the_run() {
     let host = Host::new(vec![Reply::Held("R1")]);
@@ -150,12 +168,4 @@ fn sigint_ends_the_run() {
     let results = done.of("result");
     assert_eq!((done.code, results.len(), host.requests().len()), (Some(1), 1, 1), "{}", done.stderr);
     assert_eq!((&results[0]["subtype"], &results[0]["is_error"]), (&json!("error_during_execution"), &json!(true)));
-
-    let host = Host::new(vec![Reply::Say("R1")]);
-    let mut session = host.spawn(STREAM);
-    session.write(&user("M1"));
-    session.wait_results(1);
-    session.interrupt();
-    let done = session.ended();
-    assert_eq!((done.code, done.answers()), (Some(0), vec!["R1".to_string()]), "{}", done.stderr);
 }
