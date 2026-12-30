@@ -1413,7 +1413,13 @@ v0.10.0-rc.1 起，模型經 Agent 工具委派給 `--agents` 自訂的代理類
 > - 解析後保存、目前不生效（每檔警告一次）：`effort`
 > - `maxTurns`（v0.12.0 起）：子代理的回合上限。與既有上限取較小者；`-p` 預設沒有回合上限，此時採用代理的值。
 > - `permissionMode`（v0.12.0 起）：子代理執行時的權限模式。專案代理檔的 `acceptEdits`、`auto` 只在資料夾本身已受信任時生效，否則沿用主會話的模式並警告一次；使用者層的代理檔與 `--agents` 不受此限。`accept` 是無效值。
-> - 尚未支援，忽略並警告一次：`hooks`（**不會執行**）、`mcpServers`（**不會執行**）、`skills`、`memory`、`background`、`omitClaudeMd`、`isolation`、`initialPrompt`、`color`、`autoCompactWindow`、`experimental`
+> - `skills`（v0.12.0 起，尚未出版）：作為子代理執行時，啟動前載入這些技能的全文，接在委派內容之後。可寫成清單或以逗號分隔，最多 32 個；代理沒有 `Skill` 工具也會載入。
+>   - 以下技能略過並警告，代理照常啟動：找不到、設定了 `disable-model-invocation`、已停用、被 `Skill` deny 規則擋下（最後一項與 Claude Code 不同）。
+>   - 技能含內嵌命令（`` !`命令` ``）而命令沒有獲准或執行失敗時，代理不啟動，`Agent` 工具回傳原因。代理的 `tools` 沒有 `Bash` 時也是如此。
+>   - 技能的 `allowed-tools` 不會放寬子代理的權限。
+> - `omitClaudeMd`（v0.12.0 起，尚未出版）：`true` 時子代理不載入使用者、專案與 local 層的指示檔及規則，managed 層仍會載入。以 `--agent` 作為主會話執行時不受影響。
+> - `initialPrompt`（v0.12.0 起，尚未出版）：以 `--agent` 作為主會話執行時，自動放在第一則使用者訊息之前；恢復會話時不再送出；作為子代理執行時不使用。`-p` 目前不展開其中的斜線命令，互動模式會展開。
+> - 尚未支援，忽略並警告一次：`hooks`（**不會執行**）、`mcpServers`（**不會執行**）、`memory`、`background`、`isolation`、`color`、`autoCompactWindow`、`experimental`
 >
 > 略過：沒有 frontmatter 或沒有 `name` 的檔案視為說明文件，靜默略過；`name` 以 `-` 開頭、含 `:`、超過 256 字元，`description` 缺漏，YAML 無法解析，單檔超過 1 MB 等，只略過該檔，其他代理照常載入。`ommd doctor` 的 `Agent files` 區段列出略過的檔案與原因。
 >
@@ -2938,6 +2944,7 @@ OMMD_DEBUG=1 ommd -p "列出檔案" 2>&1 >/dev/null | head
 - 輸出包含目前模型的 context window 大小與剩餘 token 數。v0.12.0 起使用模型端點回報的大小，切換模型後改用新模型的；端點還沒有回報時（例如送出第一則訊息之前，或在 shell 執行 `ommd context`）以 128,000 計算，並註明「視窗大小為假設值：端點尚未回報」。之前的版本固定以 128,000 計算。
 - token 計數僅以本地 tokenizer 估算，不發起 API 請求，執行時間 < 200ms；與 API 回報的 usage 誤差 < 5%（同一 tokenizer）。
 - 輸出渲染不破壞既有對話渲染（grid 以 ANSI/字元繪製）。
+- v0.12.0 起（尚未出版）網格每行固定 62 欄，長建議與 `/context all` 的長路徑會換行，不截斷。
 
 使用範例：
 ```bash
@@ -3440,13 +3447,14 @@ ommd 只執行下列事件的 hook，名稱區分大小寫：
 | `PostToolUseFailure` | 工具執行失敗之後，可提供說明給模型（v0.12.0 起，尚未出版） |
 | `Stop` | 回合結束時，可要求模型繼續 |
 | `Interrupt` | 執行中的回合被中斷時 |
+| `UserPromptSubmit` | 使用者的訊息送給模型之前，可擋下或附加內容（v0.12.0 起，尚未出版） |
 
-**設在其他事件的 hook 不會執行，等於沒有檢查。** 例如用 `UserPromptSubmit` 過濾輸入，在 ommd 沒有作用。需要擋下工具時，請用 `PreToolUse`；`PostToolUse` 執行時工具已經完成，無法撤銷。
+**設在其他事件的 hook 不會執行，等於沒有檢查。** 例如在 `SessionEnd` 設定清理工作，在 ommd 沒有作用。需要擋下工具時，請用 `PreToolUse`；`PostToolUse` 執行時工具已經完成，無法撤銷。
 
 v0.11.0 起，啟動時會列出不會執行的事件。每個設定檔的每個事件印一次，並附 hook 數量：
 
 ```
-warning: /home/me/.claude/settings.json: hooks.UserPromptSubmit: ommd does not support this event; its hooks will not run (1 hook(s)).
+warning: /home/me/.claude/settings.json: hooks.SessionEnd: ommd does not support this event; its hooks will not run (1 hook(s)).
 warning: /work/.claude/settings.json: hooks.pretooluse: unknown hook event (possible typo); its hooks will not run (1 hook(s)). Did you mean "PreToolUse"?
 ```
 
@@ -3497,6 +3505,30 @@ Warning: plugin "my-plugin": ommd does not run plugin hooks; its hooks will not 
 > v0.10.0 以前（含）沒有這些警告，不支援的事件與外掛的 hook 會無聲略過。
 
 （對應 D-201）
+
+### 送出訊息前的檢查：`UserPromptSubmit`（v0.12.0 起，尚未出版）
+
+使用者的訊息送給模型之前執行，互動模式、`-p` 與遠端控制都適用。不支援 `matcher`。hook 從 stdin 收到 `prompt`，會話有名稱時另有 `session_title`。
+
+擋下訊息：
+
+```json
+{"decision": "block", "reason": "訊息含有客戶資料", "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "suppressOriginalPrompt": true}}
+```
+
+| 寫法 | 結果 |
+|---|---|
+| `"decision": "block"`，或 exit 2（理由取 stderr） | 不送給模型，畫面顯示理由與原文 |
+| `hookSpecificOutput.suppressOriginalPrompt: true` | 擋下時不顯示原文 |
+| `"continue": false` | 不送給模型，畫面顯示 `stopReason` |
+| `hookSpecificOutput.additionalContext`，或 stdout 印出純文字 | 附加在訊息之後，一起送給模型 |
+| `hookSpecificOutput.sessionTitle` | 把會話改成這個名稱，最多 300 個字元；訊息被擋下時不改名 |
+
+- **逾時或失敗預設會放行。** 用來把關的 hook 要設 `"onFailure": "block"`。預設逾時是 30 秒，可用 `timeout` 調整。
+- stdout 是語法錯誤的 JSON 時，會當成純文字附加給模型，不會擋下。請先以 `jq` 確認輸出。
+- `-p` 的訊息被擋下時，stdout 印出說明，結束碼 0，不送出請求。
+
+（對應 SA-346）
 
 ### PreToolUse hook 的決策（對應 D-196 / REQ-004 FR-004-07～10）
 
@@ -4515,6 +4547,12 @@ CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1 ommd -p "啟用 MCP 事件訂閱"
 - 資源訂閱：伺服器的 capabilities 宣告 `resources.subscribe` 時，第一次讀取某個資源（read_resource）後，會對該 URI 送一次 `resources/subscribe`；伺服器沒宣告就不訂閱。訂閱失敗不重試。
 - 事件只寫 stderr，`-p` 模式的 stdout 只有回答，可安全接管線。摘要會去除控制字元，最長 240 字。
 - 關閉時（預設）行為與先前相同：不送 subscribe，伺服器推送的通知直接丟棄。
+
+#### 列出事件（v0.12.0 起，尚未出版）
+
+開啟開關的互動會話中，模型可用 `McpEvents({})` 列出已連線伺服器提供的事件。條件：`CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1`、互動會話、且至少一台伺服器支援 MCP 2026-07-28 並宣告事件擴充（`capabilities.extensions["io.modelcontextprotocol/events"]` 為物件，空物件也算）。舊版連線或未宣告事件的伺服器不列出，不送任何 `events/*` 請求。`-p` 與外掛命令不提供這個工具。
+
+每筆結果含伺服器名稱、事件名稱、標題（有才放）、說明、`inputSchema`（訂閱參數的 JSON Schema）與 `payloadSchema`（事件資料的 JSON Schema）；缺的欄位省略，不輸出 `delivery`、`_meta`。僅支援 webhook 交付的事件不列出。目前只能列出，訂閱、核准與事件通知屬之後的版本（未出版）。列出時不詢問；不想提供這個工具時，在 `permissions.deny` 加 `"McpEvents"`。
 
 ### Bash 工具逾時終止整個行程群組（D-051）
 

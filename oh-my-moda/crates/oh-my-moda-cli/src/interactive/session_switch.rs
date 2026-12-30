@@ -5,7 +5,7 @@
 //! 舊會話保留可續接；`/clear <name>` 為舊會話命名，不帶參數則新會話沿用原名稱。
 
 use super::auto_recap::AutoRecap;
-use super::{goal_command, goal_loop, network_consent, replay};
+use super::{goal_command, goal_loop, network_consent, queued, replay};
 use crate::args::validate_session_name;
 use crate::session_helpers::{attach_history, persist_session_agent, persist_session_name, pick_session_interactive};
 use oh_my_moda_agent::cli_session_store::{SessionError, SessionStore};
@@ -31,9 +31,22 @@ impl Current {
         Self { id, name, resumed_name }
     }
 
-    /// 上分隔線顯示的名稱（FR-207-15）。
-    pub(crate) fn shown_name(&self) -> Option<&str> {
+    /// 上分隔線顯示的名稱（FR-207-15）。hook 以 `sessionTitle` 改過名稱時，先更新狀態列與終端標題。
+    pub(crate) fn shown_name(&mut self) -> Option<&str> {
+        if let Some(name) = self.id.and_then(|id| oh_my_moda_cli::prompt_hook::take_renamed(&id.to_string())) {
+            oh_my_moda_cli::statusline::rename(&name);
+            show_title(&name);
+            self.name = Some(name);
+        }
         self.name.as_deref().or(self.resumed_name.as_deref())
+    }
+}
+
+/// 更新終端標題。
+fn show_title(name: &str) {
+    if oh_my_moda_cli::render::interactive() {
+        print!("\x1b]0;{name}\x1b\\");
+        let _ = std::io::stdout().flush();
     }
 }
 
@@ -58,6 +71,12 @@ pub(crate) fn command(input: &str, ctx: &mut Switch<'_>) -> bool {
         _ => return false,
     }
     true
+}
+
+/// 會話剛開始：顯示先前的對話（SA-335），並設定排隊訊息的檢查（SA-346）。
+pub(crate) fn opened(agent: &Arc<Mutex<Agent>>, id: Option<Uuid>) {
+    replay::show(agent);
+    queued::install_checks(agent, id);
 }
 
 impl Switch<'_> {
@@ -88,11 +107,11 @@ impl Switch<'_> {
         goal_loop::forget_deferred();
         network_consent::forget_session(self.agent);
         oh_my_moda_cli::statusline::switch_session(id, name.clone());
-        if name != self.current.name && oh_my_moda_cli::render::interactive() {
-            print!("\x1b]0;{}\x1b\\", name.as_deref().unwrap_or("ommd"));
-            let _ = std::io::stdout().flush();
+        if name != self.current.name {
+            show_title(name.as_deref().unwrap_or("ommd"));
         }
         *self.current = Current { id, name, resumed_name: None };
+        queued::install_checks(self.agent, id); // SA-346：之後排入的訊息用新會話的 hook 檢查
     }
 
     fn clear(&mut self, old_name: &str) {

@@ -145,7 +145,21 @@ fn sa349_context_lists_imported_files() {
     let run = sb.run(&["context", "all"]);
     assert_eq!(run.code, Some(0), "{}", run.stderr);
     let row = |text: &str| run.stdout.lines().find(|line| line.contains(text)).unwrap_or_else(|| panic!("沒有 {text}：{}", run.stdout));
-    assert!(row(&format!("project import: {}", sb.path("proj/c1.md").display())).contains("1000"), "{}", run.stdout);
-    assert!(row("project AGENTS.md: ").contains(" 3"), "{}", run.stdout);
+    // 一筆明細：名稱過長時換行，token 數在最後一行（D-042）。
+    let entry = |text: &str| {
+        let lines = run.stdout.lines().skip_while(|line| !line.contains(text)).map(|l| l.trim_matches(|c| c == '║' || c == ' '));
+        let mut joined = Vec::new();
+        for line in lines {
+            joined.push(line);
+            if line.rsplit(' ').next().is_some_and(|n| n.parse::<u64>().is_ok()) {
+                break;
+            }
+        }
+        joined.join(" ")
+    };
+    let import = entry("project import:");
+    assert!(import.starts_with(&format!("project import: {} ", sb.path("proj/c1.md").display())) && import.ends_with(" 1000"), "{}", run.stdout);
+    let main = entry("project AGENTS.md:");
+    assert!(main.starts_with(&format!("project AGENTS.md: {} ", sb.path("proj/AGENTS.md").display())) && main.ends_with(" 3"), "{}", run.stdout);
     assert!(row("記憶／AGENTS.md").contains("1003"), "{}", run.stdout);
 }

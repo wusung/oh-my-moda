@@ -24,3 +24,5 @@ D-042：修正 `/context` 網格模式框線沒有對齊（REQ-080）。
 `docs/usage.md` 已更新。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1050 549cc60f9bebc8d445fca497ff09f63a783508b1（pr_merge.py）

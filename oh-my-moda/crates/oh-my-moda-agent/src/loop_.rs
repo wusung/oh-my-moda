@@ -32,6 +32,7 @@ mod plan_gate;
 mod post_tool_hook;
 mod pre_tool_hook;
 mod prompt_answer;
+mod prompt_hook;
 mod protected_paths;
 mod offers;
 mod rule_decision;
@@ -51,7 +52,8 @@ mod unsandboxed_gate;
 mod updated_input;
 mod user_messages;
 pub(crate) use user_messages::MID_TURN_NOTE;
-pub use user_messages::MidTurnInbox;
+pub use user_messages::{InboxFuture, MidTurnInbox};
+pub use prompt_hook::{PromptHooks, PromptInputs, UserMessage};
 use oh_my_moda_config::settings::Settings;
 use crate::history::HistoryEntry;
 #[cfg(test)] use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts}; // 供測試模組的 `use super::*`
@@ -60,7 +62,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::path::PathBuf;
 #[cfg(test)] use serde_json::Value; // 同上
-use oh_my_moda_hooks::Hooks;
+use oh_my_moda_hooks::{Hooks, PromptContext};
 use generate::TurnFallback;
 #[cfg(test)] use generate::format_fallback_notice;
 use loop_guard::LoopGuard;
@@ -134,6 +136,8 @@ pub struct AgenticLoop {
     skill_launches: Vec<crate::tool::skill::SkillLaunch>,
     /// 工具執行期間排入的使用者訊息來源（D-199）；`None` 時不送。
     pub mid_turn_inbox: Option<MidTurnInbox>,
+    /// `UserPromptSubmit` hook 送達的內容，待本回合送給模型前附上（SA-346）。
+    pub(crate) prompt_contexts: Vec<PromptContext>,
     /// 核准時附加的說明，待該批工具結果全部加入後再合併成一則使用者訊息（SA-355 commit 2）。
     pub(crate) pending_amend: std::sync::Mutex<Vec<String>>,
     /// PreToolUse hook 的 `additionalContext`，待該批工具結果全部加入後送出（D-202）。
@@ -196,6 +200,7 @@ impl AgenticLoop {
             parent_tool_use_id: None,
             skill_launches: Vec::new(),
             mid_turn_inbox: None,
+            prompt_contexts: Vec::new(),
             pending_amend: std::sync::Mutex::new(Vec::new()),
             hook_contexts: std::sync::Mutex::new(Vec::new()),
             touched_files: Default::default(),

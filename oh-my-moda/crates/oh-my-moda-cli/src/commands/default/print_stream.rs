@@ -12,6 +12,8 @@ use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::compact::CompactError;
 use oh_my_moda_agent::terminal_text::for_stderr;
 use oh_my_moda_agent::tool::bash::tasks;
+use oh_my_moda_agent::{PromptHooks, UserMessage};
+use oh_my_moda_cli::prompt_hook;
 use oh_my_moda_cli::stream_input::{texts, Content, Message, Next, StreamInput};
 use oh_my_moda_cli::turn_interrupt::{Between, TurnInterrupted};
 use oh_my_moda_config::settings::Settings;
@@ -56,10 +58,11 @@ pub(super) fn start_input() -> Arc<StreamInput> {
 pub(super) async fn run(mut stream: Stream<'_>, mut agent: Agent) -> ! {
     oh_my_moda_agent::retry_event::enable(); // D-110
     let (inbox, echo) = (Arc::clone(&stream.input), stream.echo());
+    let hooks = agent.prompt_hooks(stream.session_id.to_string()).map(Arc::new);
     agent = agent.with_mid_turn_inbox(move || {
         let messages = inbox.take_plain();
         echo(&messages);
-        texts(&messages)
+        Box::pin(check_mid_turn(hooks.clone(), texts(&messages)))
     });
     // 回合之間由這裡處理 SIGINT；回合期間由 `turn_interrupt` 接管。
     let mut between = Between::begin();
@@ -93,6 +96,24 @@ pub(super) async fn run(mut stream: Stream<'_>, mut agent: Agent) -> ! {
         }
     }
     exit(failed)
+}
+
+/// 工具執行期間送達的訊息：逐則執行 `UserPromptSubmit` hook，回傳可以送出的。沒有 hook 時全部送出。
+async fn check_mid_turn(hooks: Option<Arc<PromptHooks>>, texts: Vec<String>) -> Vec<UserMessage> {
+    let mut kept = Vec::new();
+    for text in texts {
+        let Some(hooks) = &hooks else {
+            kept.push(UserMessage { text, contexts: Vec::new() });
+            continue;
+        };
+        let session_id = hooks.session_id();
+        let show = |notice| prompt_hook::print_notice(notice, session_id).iter().for_each(|event| println!("{event}"));
+        match prompt_hook::check_in_turn(hooks, &text, &show).await {
+            Ok(message) => kept.push(message),
+            Err(refused) => println!("{}", prompt_hook::refused_event(&refused, session_id)),
+        }
+    }
+    kept
 }
 
 /// 輸入有誤：原因印在 stderr，以 1 結束。

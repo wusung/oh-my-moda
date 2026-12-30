@@ -3,13 +3,13 @@
 //! refresh after `list_changed` (FR-287-11).
 
 use super::naming::{assign, original_name, NamedTool};
-use super::{ListMcpResourcesTool, McpServerTool, McpSession, ReadMcpResourceTool};
+use super::{ListMcpResourcesTool, McpEventsTool, McpServerTool, McpSession, ReadMcpResourceTool};
 use crate::tool::Tool;
 use oh_my_moda_config::debug;
 use oh_my_moda_config::tool_rules::builtin_fully_denied;
 use oh_my_moda_mcp::McpClientPool;
 use serde_json::Value;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 pub(super) struct Catalog {
@@ -18,6 +18,8 @@ pub(super) struct Catalog {
     tools: Vec<NamedTool>,
     /// What the servers sent as `instructions` when they connected (first connection wins).
     pub(super) instructions: BTreeMap<String, String>,
+    /// 已連線並宣告事件擴充的伺服器（REQ-261 FR-261-04）。
+    pub(super) events: BTreeSet<String>,
     /// Naming problems already reported in this session.
     reported: HashSet<String>,
     /// Longest tool name the model endpoint accepts.
@@ -30,6 +32,7 @@ impl Catalog {
             servers: BTreeMap::new(),
             tools: Vec::new(),
             instructions: BTreeMap::new(),
+            events: BTreeSet::new(),
             reported: HashSet::new(),
             name_limit,
         }
@@ -98,7 +101,12 @@ impl McpSession {
                 }
                 _ => None,
             };
-            (catalog.set_server(name, tools), first_length)
+            let problems = catalog.set_server(name, tools);
+            // REQ-261 FR-261-01：伺服器宣告事件擴充時登記，供 McpEvents 工具判斷。
+            if client.offers_events() {
+                catalog.events.insert(name.to_string());
+            }
+            (problems, first_length)
         };
         if let Some(length) = first_length {
             debug::log("mcp", format!("MCP server {name:?} instructions: {length} characters"));
@@ -151,6 +159,10 @@ impl McpSession {
             }
             if self.builtin_listed("ReadMcpResourceTool") {
                 tools.push(Arc::new(ReadMcpResourceTool(self.clone())));
+            }
+            // REQ-261 FR-261-04：互動會話、開關開啟、至少一台伺服器提供事件、`--tools` 列在清單內時才提供。
+            if self.offer_events && !catalog.events.is_empty() && self.builtin_listed("McpEvents") {
+                tools.push(Arc::new(McpEventsTool(self.clone())));
             }
         }
         for tool in catalog.tools.iter().filter(|t| self.command_allowed(&t.server, t.original())) {

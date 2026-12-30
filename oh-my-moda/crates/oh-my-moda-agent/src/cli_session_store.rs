@@ -142,6 +142,19 @@ impl SessionStore {
         Ok(Some(record))
     }
 
+    /// D-022: store `name` on the existing session record `id` (no-op when unchanged).
+    pub fn set_name(&self, id: &Uuid, name: &str) -> Result<(), SessionError> {
+        let invalid = |e: serde_json::Error| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e));
+        let path = self.record_path(id);
+        let raw = std::fs::read_to_string(&path).map_err(SessionError::Io)?;
+        let mut record: SessionRecord = serde_json::from_str(&raw).map_err(invalid)?;
+        if record.name.as_deref() == Some(name) {
+            return Ok(());
+        }
+        record.name = Some(name.to_string());
+        atomic_write(&path, &serde_json::to_string_pretty(&record).map_err(invalid)?)
+    }
+
     /// Load the session with `id`, marking it used. Returns `Ok(None)` when it does not exist.
     pub fn load_existing(&self, id: &Uuid) -> Result<Option<SessionRecord>, SessionError> {
         env::ensure_dir_700(&self.dir).map_err(SessionError::Io)?;
