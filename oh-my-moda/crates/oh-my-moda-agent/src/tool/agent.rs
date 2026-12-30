@@ -405,7 +405,7 @@ impl Tool for AgentTool {
                         return;
                     }
                     let mut event = event;
-                    if let Some(msg) = event.get_mut("message") {
+                    if let Some(msg) = event.get_mut("message").filter(|m| m.is_object()) {
                         msg["parent_tool_use_id"] = json!(parent);
                     }
                     // SA-039：對標 Claude Code SDK 訊息，parent_tool_use_id 在事件頂層。

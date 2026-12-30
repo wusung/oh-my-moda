@@ -5,6 +5,7 @@ use super::{
     accepted_program_gate, d009_manual_reason, file_gate, pre_tool_hook, prompt_answer, protected_paths, rule_decision,
     safety_gate, unsandboxed_gate, AgenticLoop,
 };
+use crate::denials::Source;
 use crate::tool::file_access::FileTarget;
 use crate::tool::Loss;
 use crate::tool::sandbox::unsandboxed;
@@ -196,7 +197,9 @@ impl AgenticLoop {
         SyncOutcome::Ready(if requested { unsandboxed_gate::labelled(permission) } else { permission })
     }
     /// 拒絕一次呼叫：記入進度摘要、顯示、回傳 (tool_result, is_error)。
-    pub(super) fn refuse(&self, call: &ToolCall, outcome: &str, msg: String, guard: &mut LoopGuard, tool_results: &mut Vec<String>, show: bool) -> (String, bool) {
+    /// `source` 是拒絕來源，會記入 `session_rules.denials` 並送事件。
+    pub(super) fn refuse(&mut self, call: &ToolCall, source: Source, outcome: &str, msg: String, guard: &mut LoopGuard, tool_results: &mut Vec<String>, show: bool) -> (String, bool) {
+        self.report_denial(source, call, &msg);
         guard.record(&call.name, &call.args, outcome);
         if self.render_tool_events {
             crate::tool_render::render_refusal(&msg, show);

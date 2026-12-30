@@ -4,13 +4,15 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/work-time-timestamp
 **Head：** fc56dfa0110e41388079dc0c5bfa786175ea8eab
 **標題：** work_time.py 支援 D-334 時間戳耗時算法
-**開立：** task_pr.py 2026-12-30 20:27:57（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-30 22:43:12（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-334
 **分支:** D-334-work-time
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/work-time-timestamp
 **派工單:** handoff/D-334-design-lead.md（流程腳本，由 coordinator 修改）
+
+**純設定：** 是
 
 `git log --oneline main..HEAD`:
 fc56dfa01 flow: work_time.py 支援 D-334 時間戳耗時算法（coordinator 流程腳本）
@@ -23,3 +25,5 @@ fc56dfa01 flow: work_time.py 支援 D-334 時間戳耗時算法（coordinator �
 - collect/report 執行正常，WORK-TIME OK
 - 舊紀錄（無 timestamp）仍用 legacy 算法；新紀錄（有 timestamp）用 timestamp 算法；結果分開標示
 - goal 事件的 timestamp 是數字，另外處理（跳過間隔計算）
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

@@ -9,6 +9,7 @@ use crate::tool::{Loss, Tool};
 use crate::run_budget;
 use crate::tool::file_access::FileTarget;
 use crate::tool::structured_output::AttemptsExhausted;
+use crate::denials::Source;
 use oh_my_moda_config::permission::HookVote;
 use oh_my_moda_config::settings::PermissionPrompts;
 use oh_my_moda_model::traits::ToolCall;
@@ -44,7 +45,7 @@ impl AgenticLoop {
         if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_call(&call.name, &call.args); }
         self.show_hook_output(&prepared, render_tool_events);
         if let Some(msg) = &prepared.denied {
-            return Ok(self.refuse(tool_call, &format!("denied: {msg}"), msg.clone(), guard, tool_results, render_tool_events));
+            return Ok(self.refuse(tool_call, Source::Hook, &format!("denied: {msg}"), msg.clone(), guard, tool_results, render_tool_events));
         }
         let show_denial = render_tool_events && self.settings.permissions.prompts != PermissionPrompts::Auto;
         // hook 可能改變檔案系統，所以在 hook 之後才解析。
@@ -54,9 +55,10 @@ impl AgenticLoop {
         let permission = self.registered_target_gate(&call.name, &call.args, target.as_ref(), &prepared.hook).await.with_loss(approved.as_ref());
         // REQ-047：有本機核准者時，閘門的放行與詢問都改由它決定；拒絕不變。
         let local = if matches!(permission, ToolPermission::Deny(_)) { None } else { self.ask_local_approver(call, arguments, &permission).await };
+        let source = self.denial_source(&permission, &prepared.hook, local.is_some()); // `permission` 會被 match 移走
         let answer = match permission {
             ToolPermission::Deny(msg) => {
-                return Ok(self.refuse(tool_call, &format!("denied: {msg}"), msg, guard, tool_results, show_denial));
+                return Ok(self.refuse(tool_call, source, &format!("denied: {msg}"), msg, guard, tool_results, show_denial));
             }
             _ if local.is_some() => local.unwrap_or_else(|| prompt_answer::PromptAnswer::Deny(String::new())),
             ToolPermission::NeedsPrompt(reason, _) if approved.as_ref().is_some_and(|l| l.always_ask) => self.answer_always_ask(call, arguments, &reason).await?,
@@ -68,14 +70,13 @@ impl AgenticLoop {
             ToolPermission::NeedsPrompt(reason, offers) => self.answer_prompt(call, arguments, &reason, offers).await?,
             ToolPermission::HookAsk(ask) => self.answer_hook_ask(call, arguments, &ask).await?,
             ToolPermission::Allow => prompt_answer::PromptAnswer::Allow(None),
-            ToolPermission::ClassifierFailed(msg) => {
-                if let Some(denied_msg) =
-                    self.classifier_failed_denied(call, arguments, &msg, guard, tool_results, render_tool_events).await?
-                {
-                    return Ok((denied_msg, true));
+            ToolPermission::ClassifierFailed(msg) => match self.classifier_failed_denied(call, arguments, &msg, guard, tool_results, render_tool_events).await? {
+                Some(msg) => {
+                    self.report_denial(source, tool_call, &msg); // 用模型原本的參數，不是 hook 改寫後的
+                    return Ok((msg, true));
                 }
-                prompt_answer::PromptAnswer::Allow(None)
-            }
+                None => prompt_answer::PromptAnswer::Allow(None),
+            },
         };
         // REQ-043：`updated` 是 prompt tool 的 updatedInput；不重跑 hook。
         let updated = match answer {
@@ -85,7 +86,7 @@ impl AgenticLoop {
                 updated
             }
             prompt_answer::PromptAnswer::Deny(msg) => {
-                return Ok(self.refuse(tool_call, &msg.clone(), msg, guard, tool_results, show_denial));
+                return Ok(self.refuse(tool_call, source, &msg.clone(), msg, guard, tool_results, show_denial));
             }
         };
         let merged_args = merge_args::merge_global_args(updated.as_ref().unwrap_or(&call.args), arguments);
@@ -93,7 +94,7 @@ impl AgenticLoop {
         // 核准後、執行前的檢查：檔案工具重驗 deny（D-148）、worktree 隔離（REQ-189）。
         let target = match self.check_before_run(&call.name, &call.args, &merged_args, target) {
             Ok(target) => target,
-            Err(msg) => return Ok(self.refuse(tool_call, &format!("denied: {msg}"), msg, guard, tool_results, render_tool_events)),
+            Err(msg) => return Ok(self.refuse(tool_call, Source::Gate, &format!("denied: {msg}"), msg, guard, tool_results, render_tool_events)),
         };
         if let Some(tool) = self.tools.get(&tool_call.name) {
             let tool = tool.clone();

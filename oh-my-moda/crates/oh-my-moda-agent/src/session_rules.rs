@@ -2,6 +2,7 @@
 //!
 //! 只存在記憶體，不寫檔。判定時每次都讀取目前的內容，所以下一個呼叫就生效；deny 與 ask 仍優先。
 
+use crate::denials::Denials;
 use crate::network_asks::NetworkAsks;
 use oh_my_moda_config::local_rules::{self, SaveOutcome};
 use oh_my_moda_config::settings::Settings;
@@ -14,6 +15,8 @@ pub struct SessionRules {
     inner: Arc<Mutex<Vec<String>>>,
     /// 沙箱擋下、等待使用者決定的主機（SA-336）。
     pub asks: NetworkAsks,
+    /// 被拒絕的工具呼叫（REQ-171）。預設不收集，由 CLI 的 PrintStats 設為 recording() 時啟用。
+    pub denials: Denials,
 }
 
 impl SessionRules {

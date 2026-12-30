@@ -24,3 +24,5 @@ D-041：非互動模式的 `/output-style` 只列出與接受內建風格（REQ-
 `docs/usage.md` 已更新。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1047 116538182b12842445022b50a08c7ef62d5de648（pr_merge.py）
