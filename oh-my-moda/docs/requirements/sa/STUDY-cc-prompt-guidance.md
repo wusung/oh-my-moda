@@ -70,7 +70,7 @@ ommd 提示文字位置：
 
 | 編號 | Claude Code 指引（摘要） | 來源（A 關鍵字／B URL） | ommd 現況（檔案:行號） | 建議改法（ommd 英文文字） | 判定 |
 |---|---|---|---|---|---|
-| P-08 | CLAUDE.md 儲存專案特定的指令、慣例與脈絡，讓代理每個會話都知道；自訂輸出風格可設 `keep-coding-instructions: true` 保留內建軟體工程指令；格式化由 hook 處理，而非輸出風格保證。 | B https://code.claude.com/docs/en/how-claude-code-works；https://code.claude.com/docs/en/memory；https://code.claude.com/docs/en/output-styles | 無程式碼慣例偵測；無 lint／format 感知；AGENTS.md 載入機制參照 REQ-008（ommd 故意讀 AGENTS.md 而非 CLAUDE.md，產品例外）。 | "Follow the project's existing code conventions (indentation, naming) when suggesting code changes. Do not auto-format; formatting is handled by hooks or user commands. Ask the user when unsure." | 採用（參照 REQ-242） |
+| P-08 | CLAUDE.md 儲存專案特定的指令、慣例與脈絡，讓代理每個會話都知道；自訂輸出風格可設 `keep-coding-instructions: true` 保留內建軟體工程指令；格式化由 hook 處理，而非輸出風格保證。 | B https://code.claude.com/docs/en/how-claude-code-works；https://code.claude.com/docs/en/memory；https://code.claude.com/docs/en/output-styles | 無程式碼慣例偵測；無 lint／format 感知；AGENTS.md 載入機制參照 REQ-008（ommd 故意讀 AGENTS.md 而非 CLAUDE.md，產品例外）。 | "Follow the project's existing code conventions (indentation, naming) when suggesting code changes. Do not auto-format; formatting is handled by hooks or user commands. Ask the user when unsure." | 另案（需要改程式：程式碼慣例偵測與 lint/format 感知，非純提示文字；對應 REQ-242） |
 
 ### 任務管理（P-09）
 
@@ -100,19 +100,19 @@ ommd 提示文字位置：
 
 | 編號 | Claude Code 指引（摘要） | 來源（A 關鍵字／B URL） | ommd 現況（檔案:行號） | 建議改法（ommd 英文文字） | 判定 |
 |---|---|---|---|---|---|
-| P-13 | system prompt 中嵌入每使用者／每機段落（cwd、環境資訊、memory paths、git status、auto memory 位置）；`--exclude-dynamic-system-prompt-sections` 將這些段落移入第一則 user message，僅於預設 system prompt 適用。 | B https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts；https://code.claude.com/docs/en/cli-reference | 無環境資訊注入機制；`cwd` 僅於 `permission_gate` 用於 deny_read 比對（`loop_.rs:422`）；無平台／日期／git 狀態注入。 | "Inject environment info at session start: absolute cwd, platform (OS/arch), current date, git status (branch/uncommitted changes). Optionally move these into the first user message via `--exclude-dynamic-system-prompt-sections`." | 採用（參照 REQ-238、REQ-144/155） |
+| P-13 | system prompt 中嵌入每使用者／每機段落（cwd、環境資訊、memory paths、git status、auto memory 位置）；`--exclude-dynamic-system-prompt-sections` 將這些段落移入第一則 user message，僅於預設 system prompt 適用。 | B https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts；https://code.claude.com/docs/en/cli-reference | 無環境資訊注入機制；`cwd` 僅於 `permission_gate` 用於 deny_read 比對（`loop_.rs:422`）；無平台／日期／git 狀態注入。 | "Inject environment info at session start: absolute cwd, platform (OS/arch), current date, git status (branch/uncommitted changes). Optionally move these into the first user message via `--exclude-dynamic-system-prompt-sections`." | 另案（需要改程式：環境資訊注入機制，非純提示文字；對應 REQ-238） |
 
 ### 子代理（P-14）
 
 | 編號 | Claude Code 指引（摘要） | 來源（A 關鍵字／B URL） | ommd 現況（檔案:行號） | 建議改法（ommd 英文文字） | 判定 |
 |---|---|---|---|---|---|
-| P-14 | 子代理在獨立內容視窗中執行，有自訂 system prompt、特定工具存取、與主會話的權限規則；子代理收到自己的 system prompt 加上基本環境細節（如工作目錄），而非主代理 system prompt；fork 子代理繼承父對話與 system prompt；非 fork 子代理不看對話歷史、已載入技能、已讀檔案。 | B https://code.claude.com/docs/en/sub-agents | 內建代理類型 `default`，prompt `"You are a helpful AI assistant."`，`tools: vec![]`，`default_isolation: None`（`crates/oh-my-moda-agent/src/subagent.rs:134-140`）；`Agent` 工具 schema 有 `isolation: worktree` 但 `worktree_path` 從未被設定（REQ-189）。 | "Subagent system prompt: consistent with the main agent (tone, conciseness, tool-use policy) but explicitly marked as a subagent. Subagents do not inherit user memory context by default unless passed explicitly. Tools and permissions inherit the main session." | 採用（參照 REQ-239） |
+| P-14 | 子代理在獨立內容視窗中執行，有自訂 system prompt、特定工具存取、與主會話的權限規則；子代理收到自己的 system prompt 加上基本環境細節（如工作目錄），而非主代理 system prompt；fork 子代理繼承父對話與 system prompt；非 fork 子代理不看對話歷史、已載入技能、已讀檔案。 | B https://code.claude.com/docs/en/sub-agents | 內建代理類型 `default`，prompt `"You are a helpful AI assistant."`，`tools: vec![]`，`default_isolation: None`（`crates/oh-my-moda-agent/src/subagent.rs:134-140`）；`Agent` 工具 schema 有 `isolation: worktree` 但 `worktree_path` 從未被設定（REQ-189）。 | "Subagent system prompt: consistent with the main agent (tone, conciseness, tool-use policy) but explicitly marked as a subagent. Subagents do not inherit user memory context by default unless passed explicitly. Tools and permissions inherit the main session." | 另案（需要改程式：子代理提示與工具存取，非純提示文字；對應 REQ-239） |
 
 ### 長對話與摘要（P-15）
 
 | 編號 | Claude Code 指引（摘要） | 來源（A 關鍵字／B URL） | ommd 現況（檔案:行號） | 建議改法（ommd 英文文字） | 判定 |
 |---|---|---|---|---|---|
-| P-15 | 內容視窗滿時自動壓縮成摘要；詳細指令從早期對話可能遺失；持久規則放在 CLAUDE.md；`/context` 查看視窗使用；compact 後可重新載入內容。 | B https://code.claude.com/docs/en/how-claude-code-works；https://code.claude.com/docs/en/context-window | ommd 無自動壓縮摘要機制（參照 REQ-310）；無 `/context`。 | "When context fills up, summarize the conversation keeping requests and key code snippets; early detailed instructions may be lost. Put persistent rules in CLAUDE.md." | 採用（參照 REQ-310） |
+| P-15 | 內容視窗滿時自動壓縮成摘要；詳細指令從早期對話可能遺失；持久規則放在 CLAUDE.md；`/context` 查看視窗使用；compact 後可重新載入內容。 | B https://code.claude.com/docs/en/how-claude-code-works；https://code.claude.com/docs/en/context-window | ommd 無自動壓縮摘要機制（參照 REQ-310）；無 `/context`。 | "When context fills up, summarize the conversation keeping requests and key code snippets; early detailed instructions may be lost. Put persistent rules in CLAUDE.md." | 另案（需要改程式：自動壓縮摘要／context 使用，非純提示文字；對應 REQ-310） |
 
 ## 第 2 部分：工具說明
 
