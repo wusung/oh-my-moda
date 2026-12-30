@@ -1,6 +1,7 @@
 use crate::events::McpEventSink;
 use crate::http::{push, ReconnectDelays, SERVER_TIMEOUT_SOURCE};
 use crate::retry;
+use crate::server_error::McpServerError;
 use crate::timeouts::McpTimeouts;
 use crate::transport::Transport;
 use anyhow::Result;
@@ -111,14 +112,27 @@ impl McpClient {
         let arguments = if arguments.is_null() { json!({}) } else { arguments };
         let params = json!({"name": tool, "arguments": arguments});
         // 伺服器設定的 `timeout` 優先於 MCP_TOOL_TIMEOUT（FR-319-09）。
-        let mut result = match self.tool_timeout {
-            Some(limit) => self.request_within("tools/call", params, limit, SERVER_TIMEOUT_SOURCE).await?,
-            None => self.request("tools/call", params).await?,
+        let mut result = match self.send_tool_call(params.clone()).await {
+            // 工具的標頭標註已改變，伺服器沒有執行這次呼叫：重新列出工具後再送一次（只有一次）。
+            Err(error) if self.conn.is_modern() && is_header_mismatch(&error) => {
+                if self.list_tools().await.is_err() {
+                    return Err(error);
+                }
+                self.send_tool_call(params).await?
+            }
+            other => other?,
         };
         if result["isError"].as_bool() == Some(true) {
             self.conn.redact_value(&mut result);
         }
         Ok(result)
+    }
+
+    async fn send_tool_call(&self, params: Value) -> Result<Value> {
+        match self.tool_timeout {
+            Some(limit) => self.request_within("tools/call", params, limit, SERVER_TIMEOUT_SOURCE).await,
+            None => self.request("tools/call", params).await,
+        }
     }
 
     /// `resources/read` result (`{"contents": [...]}`). With event
@@ -178,4 +192,12 @@ impl McpClient {
     ) -> Result<Value> {
         self.conn.request(method, params, limit, limit_var).await
     }
+}
+
+/// 伺服器回 `HeaderMismatch`（`-32020`）；規格規定以 HTTP 400 回覆，兩種形式都接受。
+fn is_header_mismatch(error: &anyhow::Error) -> bool {
+    matches!(
+        error.downcast_ref::<McpServerError>(),
+        Some(McpServerError::RpcError { code: Some(-32020), .. } | McpServerError::HttpStatus { code: Some(-32020), .. })
+    )
 }

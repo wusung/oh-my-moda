@@ -44,7 +44,7 @@ impl Drop for Cancel<'_> {
             "params": {"requestId": self.id, "reason": self.reason},
         });
         // 以目前的 session 送出（404 後重新初始化時即新的 session）。
-        let request = self.conn.post(&body, &self.conn.snapshot(), &[]);
+        let request = self.conn.post(&body, &self.conn.snapshot());
         let server = self.conn.server.clone();
         handle.spawn(async move {
             let problem = match tokio::time::timeout(REPLY_TIMEOUT, request.send()).await {

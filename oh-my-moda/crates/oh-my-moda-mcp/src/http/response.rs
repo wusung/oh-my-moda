@@ -161,7 +161,7 @@ impl HttpConnection {
             "roots/list" => json!({"jsonrpc": "2.0", "id": id, "result": {"roots": [{"uri": self.roots_uri, "name": "workspace"}]}}),
             _ => json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": "Method not found"}}),
         };
-        let request = self.post(&reply, session, &[]);
+        let request = self.post(&reply, session);
         let server = self.server.clone();
         tokio::spawn(async move {
             let problem = match tokio::time::timeout(REPLY_TIMEOUT, request.send()).await {

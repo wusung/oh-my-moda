@@ -1,246 +1,165 @@
-//! D-333 commit 2：工具參數標頭（`Mcp-Param-*`）與 `-32020` 重試。
-//! 使用 `sa359_stream_stub::StreamStub` 作為本機 HTTP stub；不連外部網路。
+//! D-333（REQ-261，HTTP 部分）：工具參數標頭 `Mcp-Param-*`、不合規格的工具，以及 `-32020` 重試。
+//!
+//! 標註規則的逐條測試在 `src/http/param_headers/tests.rs`。不連外部網路。
 
+use super::sa359_stream_stub::{StreamReq, StreamResp, StreamStub};
 use oh_my_moda_config::mcp::McpConfig;
 use oh_my_moda_mcp::{McpClient, McpTimeouts};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
 use std::time::Duration;
 
-use super::sa359_stream_stub::{StreamResp, StreamStub};
-
-fn http_entry(url: &str) -> Value {
-    json!({"type": "http", "url": url})
+fn reply(req: &StreamReq, status: u16, mut body: Value) -> StreamResp {
+    body["jsonrpc"] = json!("2.0");
+    body["id"] = req.rpc()["id"].clone();
+    StreamResp::Plain { status, content_type: "application/json", body: body.to_string(), extra: vec![] }
 }
 
-async fn connect_to(url: &str) -> McpClient {
-    let config = McpConfig::from_str(&json!({"mcpServers": {"web": http_entry(url)}}).to_string()).unwrap();
-    let server = config.server("web").unwrap();
-    let timeouts = McpTimeouts { startup: Duration::from_secs(10), request: Duration::from_secs(10), ..McpTimeouts::default() };
-    McpClient::connect("web", server, timeouts, None).await.unwrap()
+fn tool(name: &str, properties: Value) -> Value {
+    json!({"name": name, "inputSchema": {"type": "object", "properties": properties}})
 }
 
-/// `server/discover` 回新版；`tools/list` 回兩個工具：
-/// - `echo`：`inputSchema.properties.region` 帶 `x-mcp-header: "Region"`
-/// - `plain`：沒有 `x-mcp-header`
-fn header_server() -> StreamStub {
-    StreamStub::start(move |req: &super::sa359_stream_stub::StreamReq| {
-        let id = req.rpc()["id"].clone();
-        match req.rpc_method().as_str() {
-            "server/discover" => StreamResp::Plain {
-                status: 200,
-                content_type: "application/json",
-                body: json!({"jsonrpc": "2.0", "id": id, "result": {
-                    "capabilities": {"tools": {"listChanged": false}},
-                    "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "stub", "version": "1"}}
-                }}).to_string(),
-                extra: vec![],
-            },
-            "tools/list" => StreamResp::Plain {
-                status: 200,
-                content_type: "application/json",
-                body: json!({"jsonrpc": "2.0", "id": id, "result": {
-                    "tools": [
-                        {"name": "echo", "inputSchema": {"type": "object", "properties": {
-                            "region": {"type": "string", "x-mcp-header": "Region"},
-                            "query": {"type": "string"}
-                        }}},
-                        {"name": "plain", "inputSchema": {"type": "object", "properties": {}}}
-                    ]
-                }}).to_string(),
-                extra: vec![],
-            },
-            "tools/call" => StreamResp::Plain {
-                status: 200,
-                content_type: "application/json",
-                body: json!({"jsonrpc": "2.0", "id": id, "result": {"content": [{"type": "text", "text": "ok"}], "isError": false}}).to_string(),
-                extra: vec![],
-            },
-            _ => StreamResp::Plain {
-                status: 400,
-                content_type: "application/json",
-                body: json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": "method not found"}}).to_string(),
-                extra: vec![],
-            },
+fn region(header: &str) -> Value {
+    json!({"region": {"type": "string", "x-mcp-header": header}})
+}
+
+/// `tools/list`、`tools/call` 由參數決定；`modern` 為 false 時只認得 `initialize`。
+fn server(
+    modern: bool,
+    list: impl Fn(&StreamReq) -> Value + Send + Sync + 'static,
+    call: impl Fn(&StreamReq) -> StreamResp + Send + Sync + 'static,
+) -> StreamStub {
+    StreamStub::start(move |req| match req.rpc_method().as_str() {
+        "server/discover" if modern => reply(req, 200, json!({"result": {"supportedVersions": ["2026-07-28"], "capabilities": {"tools": {}}}})),
+        "initialize" if !modern => reply(req, 200, json!({"result": {"protocolVersion": "2025-11-25", "capabilities": {"tools": {}}}})),
+        "tools/list" => reply(req, 200, json!({"result": list(req)})),
+        "tools/call" => call(req),
+        method if method.starts_with("notifications/") => {
+            StreamResp::Plain { status: 202, content_type: "text/plain", body: String::new(), extra: vec![] }
         }
+        _ => reply(req, 200, json!({"error": {"code": -32601, "message": "Method not found"}})),
     })
 }
 
-/// `tools/call echo` 第一次回 `-32020`，之後回成功（用於「重試一次成功」）。
-fn mismatch_server() -> StreamStub {
-    let count = Arc::new(AtomicUsize::new(0));
-    let count_c = count.clone();
-    StreamStub::start(move |req: &super::sa359_stream_stub::StreamReq| {
-        let id = req.rpc()["id"].clone();
-        match req.rpc_method().as_str() {
-            "server/discover" => StreamResp::Plain {
-                status: 200,
-                content_type: "application/json",
-                body: json!({"jsonrpc": "2.0", "id": id, "result": {
-                    "capabilities": {"tools": {"listChanged": false}},
-                    "_meta": {}
-                }}).to_string(),
-                extra: vec![],
-            },
-            "tools/list" => StreamResp::Plain {
-                status: 200,
-                content_type: "application/json",
-                body: json!({"jsonrpc": "2.0", "id": id, "result": {
-                    "tools": [{"name": "echo", "inputSchema": {"type": "object", "properties": {
-                        "region": {"type": "string", "x-mcp-header": "Region"}
-                    }}}]
-                }}).to_string(),
-                extra: vec![],
-            },
-            "tools/call" => {
-                let n = count_c.fetch_add(1, Ordering::SeqCst);
-                if n == 0 {
-                    StreamResp::Plain {
-                        status: 400,
-                        content_type: "application/json",
-                        body: json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32020, "message": "header mismatch"}}).to_string(),
-                        extra: vec![],
-                    }
-                } else {
-                    StreamResp::Plain {
-                        status: 200,
-                        content_type: "application/json",
-                        body: json!({"jsonrpc": "2.0", "id": id, "result": {"content": [{"type": "text", "text": "ok"}], "isError": false}}).to_string(),
-                        extra: vec![],
-                    }
-                }
-            }
-            _ => StreamResp::Plain {
-                status: 400,
-                content_type: "application/json",
-                body: json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": "method not found"}}).to_string(),
-                extra: vec![],
-            },
-        }
-    })
+fn called(req: &StreamReq) -> StreamResp {
+    reply(req, 200, json!({"result": {"content": [{"type": "text", "text": "ok"}], "isError": false}}))
 }
 
-/// `tools/call echo` 每次都回 `-32020`（用於「第二次失敗不再重試」）。
-fn mismatch_always_server() -> StreamStub {
-    StreamStub::start(move |req: &super::sa359_stream_stub::StreamReq| {
-        let id = req.rpc()["id"].clone();
-        match req.rpc_method().as_str() {
-            "server/discover" => StreamResp::Plain {
-                status: 200,
-                content_type: "application/json",
-                body: json!({"jsonrpc": "2.0", "id": id, "result": {
-                    "capabilities": {"tools": {"listChanged": false}},
-                    "_meta": {}
-                }}).to_string(),
-                extra: vec![],
-            },
-            "tools/list" => StreamResp::Plain {
-                status: 200,
-                content_type: "application/json",
-                body: json!({"jsonrpc": "2.0", "id": id, "result": {
-                    "tools": [{"name": "echo", "inputSchema": {"type": "object", "properties": {
-                        "region": {"type": "string", "x-mcp-header": "Region"}
-                    }}}]
-                }}).to_string(),
-                extra: vec![],
-            },
-            "tools/call" => StreamResp::Plain {
-                status: 400,
-                content_type: "application/json",
-                body: json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32020, "message": "header mismatch"}}).to_string(),
-                extra: vec![],
-            },
-            _ => StreamResp::Plain {
-                status: 400,
-                content_type: "application/json",
-                body: json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": "method not found"}}).to_string(),
-                extra: vec![],
-            },
-        }
-    })
+fn mismatch(req: &StreamReq, status: u16) -> StreamResp {
+    reply(req, status, json!({"error": {"code": -32020, "message": "header mismatch"}}))
 }
 
-fn last_req(stub: &StreamStub) -> super::sa359_stream_stub::StreamReq {
-    let seen = stub.seen();
-    seen.last().expect("至少應有一個請求").clone()
+async fn connect(stub: &StreamStub) -> McpClient {
+    let config = json!({"mcpServers": {"web": {"type": "http", "url": stub.url("/mcp")}}}).to_string();
+    let config = McpConfig::from_str(&config).unwrap();
+    let limit = Duration::from_secs(10);
+    let timeouts = McpTimeouts { startup: limit, request: limit, idle: None };
+    McpClient::connect("web", config.server("web").unwrap(), timeouts, None).await.unwrap()
 }
 
-fn header_val(headers: &[(String, String)], name: &str) -> Option<String> {
-    headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.clone())
+async fn names(client: &McpClient) -> Vec<String> {
+    let tools = client.list_tools().await.unwrap();
+    tools.iter().map(|tool| tool["name"].as_str().unwrap().to_string()).collect()
 }
 
+/// 每次 `tools/call` 的 `Mcp-Param-*` 標頭（名稱小寫、已排序）。
+fn param_headers(stub: &StreamStub) -> Vec<Vec<(String, String)>> {
+    let calls = stub.seen().into_iter().filter(|req| req.rpc_method() == "tools/call");
+    let params = |req: StreamReq| {
+        let lower = req.headers.into_iter().map(|(name, value)| (name.to_ascii_lowercase(), value));
+        let mut found: Vec<_> = lower.filter(|(name, _)| name.starts_with("mcp-param-")).collect();
+        found.sort();
+        found
+    };
+    calls.map(params).collect()
+}
+
+fn pair(name: &str, value: &str) -> (String, String) {
+    (name.to_string(), value.to_string())
+}
+
+/// 字串、整數、布林、巢狀屬性都寫進標頭；沒有值與 `null` 不寫，沒有標註的參數與工具也不寫。
 #[tokio::test]
-async fn mcp_param_headers_are_added_for_tools_call() {
-    let stub = header_server();
-    let client = connect_to(&stub.url("/mcp")).await;
-    let out = client.call_tool("echo", json!({"region": "us-west1", "query": "select 1"})).await.unwrap();
-    assert_eq!(out["content"][0]["text"], "ok");
-
-    let call = last_req(&stub);
-    assert_eq!(header_val(&call.headers, "Mcp-Method"), Some("tools/call".to_string()));
-    assert_eq!(header_val(&call.headers, "Mcp-Name"), Some("echo".to_string()));
-    assert_eq!(header_val(&call.headers, "Mcp-Param-Region"), Some("us-west1".to_string()));
-    assert!(header_val(&call.headers, "Mcp-Session-Id").is_none());
+async fn annotated_parameters_are_sent_as_headers() {
+    let tools = json!([
+        tool("query", json!({
+            "region": {"type": "string", "x-mcp-header": "Region"},
+            "limit": {"type": "integer", "x-mcp-header": "Limit"},
+            "options": {"type": "object", "properties": {"dry": {"type": "boolean", "x-mcp-header": "Dry-Run"}}},
+            "sql": {"type": "string"},
+        })),
+        tool("plain", json!({"region": {"type": "string"}})),
+    ]);
+    let stub = server(true, move |_| json!({"tools": tools}), called);
+    let client = connect(&stub).await;
+    assert_eq!(names(&client).await, ["query", "plain"]);
+    let all = json!({"region": "世界", "limit": 5, "options": {"dry": true}, "sql": "select 1"});
+    for (tool, arguments) in [("query", all), ("query", json!({"region": null, "sql": "x"})), ("plain", json!({"region": "us"}))] {
+        client.call_tool(tool, arguments).await.unwrap();
+    }
+    let expected = vec![pair("mcp-param-dry-run", "true"), pair("mcp-param-limit", "5"), pair("mcp-param-region", "=?base64?5LiW55WM?=")];
+    assert_eq!(param_headers(&stub), [expected, vec![], vec![]]);
 }
 
+/// 標註分散在兩頁時都有效；不合規格的工具不在清單，其他工具照常使用。
 #[tokio::test]
-async fn mcp_param_header_encoding_non_ascii() {
-    let stub = header_server();
-    let client = connect_to(&stub.url("/mcp")).await;
-    let _ = client.call_tool("echo", json!({"region": "Hello, 世界", "query": "q"})).await.unwrap();
-    let call = last_req(&stub);
-    assert_eq!(header_val(&call.headers, "Mcp-Param-Region"), Some("=?base64?SGVsbG8sIOS4lueVjA==?=".to_string()));
+async fn invalid_tools_are_left_out_of_every_page() {
+    let list = |req: &StreamReq| match req.rpc()["params"]["cursor"].as_str() {
+        None => json!({"tools": [tool("first", region("Region")), tool("bad", region("a b"))], "nextCursor": "2"}),
+        Some(_) => json!({"tools": [tool("second", region("Zone"))]}),
+    };
+    let stub = server(true, list, called);
+    let client = connect(&stub).await;
+    assert_eq!(names(&client).await, ["first", "second"]);
+    for tool in ["first", "second"] {
+        client.call_tool(tool, json!({"region": "us"})).await.unwrap();
+    }
+    assert_eq!(param_headers(&stub), [[pair("mcp-param-region", "us")], [pair("mcp-param-zone", "us")]]);
 }
 
+/// 舊版伺服器不受影響：工具都在，呼叫不加標頭，也不因 `-32020` 重試。
 #[tokio::test]
-async fn null_and_missing_argument_omit_header() {
-    let stub = header_server();
-    let client = connect_to(&stub.url("/mcp")).await;
-    let _ = client.call_tool("echo", json!({"region": Value::Null, "query": "q"})).await.unwrap();
-    let call = last_req(&stub);
-    assert!(header_val(&call.headers, "Mcp-Param-Region").is_none(), "null 不應加標頭: {call:?}");
-
-    let _ = client.call_tool("echo", json!({"query": "q"})).await.unwrap();
-    let call = last_req(&stub);
-    assert!(header_val(&call.headers, "Mcp-Param-Region").is_none(), "缺值不應加標頭: {call:?}");
+async fn legacy_servers_are_unaffected() {
+    let list = |_: &StreamReq| json!({"tools": [tool("first", region("Region")), tool("bad", region("a b"))]});
+    let stub = server(false, list, |req| mismatch(req, 200));
+    let client = connect(&stub).await;
+    assert_eq!(names(&client).await, ["first", "bad"]);
+    client.call_tool("first", json!({"region": "us"})).await.unwrap_err();
+    assert_eq!(param_headers(&stub), [vec![]]);
+    let list_or_call = stub.seen().into_iter().filter(|req| req.rpc_method().starts_with("tools/"));
+    assert!(list_or_call.into_iter().all(|req| req.header("Mcp-Method").is_none()));
 }
 
+/// 標註改變後第一次呼叫被拒：重新列出工具，以新的標頭再送一次。
 #[tokio::test]
-async fn tool_without_x_mcp_header_not_affected() {
-    let stub = header_server();
-    let client = connect_to(&stub.url("/mcp")).await;
-    let _ = client.call_tool("plain", json!({})).await.unwrap();
-    let call = last_req(&stub);
-    assert_eq!(header_val(&call.headers, "Mcp-Method"), Some("tools/call".to_string()));
-    assert_eq!(header_val(&call.headers, "Mcp-Name"), Some("plain".to_string()));
-    assert!(header_val(&call.headers, "Mcp-Param-Region").is_none());
+async fn header_mismatch_lists_the_tools_again_and_retries_once() {
+    for status in [400, 200] {
+        let lists = AtomicUsize::new(0);
+        let list = move |_: &StreamReq| {
+            let name = if lists.fetch_add(1, Ordering::SeqCst) == 0 { "Old" } else { "New" };
+            json!({"tools": [tool("query", region(name))]})
+        };
+        let call = move |req: &StreamReq| if req.header("Mcp-Param-New").is_some() { called(req) } else { mismatch(req, status) };
+        let stub = server(true, list, call);
+        let client = connect(&stub).await;
+        names(&client).await;
+        let out = client.call_tool("query", json!({"region": "us"})).await.unwrap();
+        assert_eq!(out["content"][0]["text"], "ok", "HTTP {status}");
+        assert_eq!(param_headers(&stub), [[pair("mcp-param-old", "us")], [pair("mcp-param-new", "us")]], "HTTP {status}");
+        assert_eq!(stub.count_rpc("tools/list"), 2, "HTTP {status}");
+    }
 }
 
+/// 第二次仍被拒就回報，不再重試；其他錯誤完全不重試。
 #[tokio::test]
-async fn mismatch_minus_32020_retries_once_then_succeeds() {
-    let stub = mismatch_server();
-    let client = connect_to(&stub.url("/mcp")).await;
-    let out = client.call_tool("echo", json!({"region": "us-west1"})).await.unwrap();
-    assert_eq!(out["content"][0]["text"], "ok");
-
-    let calls = stub.count_rpc("tools/call");
-    let lists = stub.count_rpc("tools/list");
-    assert_eq!(calls, 2, "tools/call 應重試一次：{calls}");
-    assert!(lists >= 2, "tools/list 應重新取得：{lists}");
-    let seen = stub.seen();
-    let tool_calls: Vec<&super::sa359_stream_stub::StreamReq> = seen.iter().filter(|r| r.rpc_method() == "tools/call").collect();
-    let last_call = tool_calls.last().expect("應有 tools/call");
-    assert_eq!(header_val(&last_call.headers, "Mcp-Param-Region"), Some("us-west1".to_string()));
-}
-
-#[tokio::test]
-async fn second_mismatch_does_not_retry_again() {
-    let stub = mismatch_always_server();
-    let client = connect_to(&stub.url("/mcp")).await;
-    let err = client.call_tool("echo", json!({"region": "us-west1"})).await.unwrap_err();
-    let msg = format!("{:#}", err);
-    assert!(msg.contains("-32020") || msg.contains("header mismatch"), "錯誤應回報：{msg}");
-    let calls = stub.count_rpc("tools/call");
-    assert_eq!(calls, 2, "第二次失敗時不應再重試：{calls}");
+async fn retries_only_once_and_only_for_header_mismatch() {
+    for (code, calls) in [(-32020, 2), (-32602, 1)] {
+        let call = move |req: &StreamReq| reply(req, 400, json!({"error": {"code": code, "message": "stub says no"}}));
+        let stub = server(true, |_| json!({"tools": [tool("query", region("Region"))]}), call);
+        let client = connect(&stub).await;
+        names(&client).await;
+        let error = client.call_tool("query", json!({"region": "us"})).await.unwrap_err();
+        assert!(error.to_string().contains("stub says no"), "{code}：{error}");
+        assert_eq!((stub.count_rpc("tools/call"), stub.count_rpc("tools/list")), (calls, calls), "{code}");
+    }
 }

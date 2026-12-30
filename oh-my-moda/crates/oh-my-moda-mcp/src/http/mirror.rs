@@ -6,83 +6,18 @@
 
 use reqwest::header::HeaderValue;
 use serde_json::Value;
-use std::collections::BTreeSet;
 
 /// `Mcp-Method`，以及有對應欄位時的 `Mcp-Name`。
-pub(super) fn standard(body: &Value) -> Vec<(String, HeaderValue)> {
+pub(super) fn standard(body: &Value) -> Vec<(&'static str, HeaderValue)> {
     let Some(method) = body["method"].as_str() else { return Vec::new() };
     let name = match method {
         "tools/call" | "prompts/get" => body["params"]["name"].as_str(),
         "resources/read" => body["params"]["uri"].as_str(),
         _ => None,
     };
-    let mut headers = vec![("Mcp-Method".to_string(), encode(method))];
-    headers.extend(name.map(|name| ("Mcp-Name".to_string(), encode(name))));
+    let mut headers = vec![("Mcp-Method", encode(method))];
+    headers.extend(name.map(|name| ("Mcp-Name", encode(name))));
     headers
-}
-
-/// 從 `inputSchema` 取出 `x-mcp-header` 標頭清單，依 Schema Extension 驗證。
-/// 回傳 `(標頭名, 屬性路徑)`；路徑為從 schema root 經 `properties` 到達的鍵鏈。
-/// 不合格的工具定義回 `Err(原因)`，呼叫者應從 `tools/list` 移除該工具。
-pub(super) fn param_headers(schema: &Value) -> Result<Vec<(String, Vec<String>)>, String> {
-    let mut out = Vec::new();
-    let mut seen = BTreeSet::new();
-    walk_schema(schema, &mut Vec::new(), &mut out, &mut seen)?;
-    Ok(out)
-}
-
-/// 遞迴走 schema，只沿 `properties` 鍵下行（靜態可達）。
-fn walk_schema(
-    schema: &Value,
-    path: &mut Vec<String>,
-    out: &mut Vec<(String, Vec<String>)>,
-    seen: &mut BTreeSet<String>,
-) -> Result<(), String> {
-    if let Some(header) = schema.get("x-mcp-header").and_then(Value::as_str) {
-        validate_header(header, seen)?;
-        let r#type = schema.get("type").and_then(Value::as_str);
-        match r#type {
-            Some("string") | Some("integer") | Some("boolean") => {}
-            _ => return Err(format!("x-mcp-header '{header}' is not on a primitive type")),
-        }
-        out.push((header.to_string(), path.clone()));
-    }
-    if let Some(props) = schema.get("properties").and_then(Value::as_object) {
-        for (key, value) in props {
-            path.push(key.clone());
-            walk_schema(value, path, out, seen)?;
-            path.pop();
-        }
-    }
-    // items、oneOf/anyOf/allOf/not、if/then/else、$ref 不進入：經過它們的 x-mcp-header
-    // 不屬靜態可達，此處不走，若有則不列入清單（工具不因而整體失效，但該標頭不產生）。
-    Ok(())
-}
-
-fn validate_header(header: &str, seen: &mut BTreeSet<String>) -> Result<(), String> {
-    if header.is_empty() {
-        return Err("x-mcp-header must not be empty".to_string());
-    }
-    if header.bytes().any(|b| b < 0x20 || b == 0x7F) {
-        return Err(format!("x-mcp-header '{header}' contains a control character"));
-    }
-    if !header.bytes().all(is_tchar) {
-        return Err(format!("x-mcp-header '{header}' is not an HTTP field-name token"));
-    }
-    let lower = header.to_ascii_lowercase();
-    if !seen.insert(lower) {
-        return Err(format!("x-mcp-header '{header}' is not case-insensitively unique"));
-    }
-    Ok(())
-}
-
-/// RFC 9110 Section 5.1 `1*tchar`。
-fn is_tchar(b: u8) -> bool {
-    matches!(
-        b,
-        b'!' | b'#' | b'$' | b'%' | b'&' | b'\'' | b'*' | b'+' | b'-' | b'.' | b'^' | b'_'
-            | b'`' | b'|' | b'~' | b'0'..=b'9' | b'A'..=b'Z' | b'a'..=b'z'
-    )
 }
 
 /// 編碼標頭值。符合原文條件時照原文，否則 base64 包裝。
