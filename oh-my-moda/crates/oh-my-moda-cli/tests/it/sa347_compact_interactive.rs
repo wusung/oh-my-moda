@@ -294,7 +294,8 @@ fn sigint_disposition_is_unchanged_by_compaction() {
     }
     // 第二個行程以 --resume 啟動，等到出現輸入提示且尚無任何回合時取基準。
     let (mut child, out, mut master) = env.spawn_with(&["--resume", SESSION], None, &[]);
-    wait_screen(&out, "❯ ");
+    // 第一個 `❯ ` 是重播的使用者訊息（SA-335）
+    wait_until("input prompt", || screen(&out).matches("❯ ").count() >= 2);
     let before = signal_masks(child.id());
     type_line(&mut master, "/compact");
     wait_screen(&out, "Compacted");

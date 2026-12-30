@@ -117,10 +117,14 @@ pub(crate) fn render_tool_call(tool_name: &str, args: &Value) {
     if !interactive_tty() {
         return;
     }
+    marker::print_header(&header_line(tool_name, args), !prints_by_itself(tool_name, args));
+}
+
+/// 標記之後的一列文字，含樣式。
+pub(super) fn header_line(tool_name: &str, args: &Value) -> String {
     let (name, summary) = header_text(tool_name, args, terminal_width());
     let bold = Style { bold: true, ..Style::default() };
-    let text = format!("{}{summary}", bold.paint(&name, ColorDepth::for_stdout()));
-    marker::print_header(&text, !prints_by_itself(tool_name, args));
+    format!("{}{summary}", bold.paint(&name, ColorDepth::for_stdout()))
 }
 
 /// 執行時可能自己寫終端、而且無從得知的呼叫：子代理的警告，以及直接開啟終端的命令。

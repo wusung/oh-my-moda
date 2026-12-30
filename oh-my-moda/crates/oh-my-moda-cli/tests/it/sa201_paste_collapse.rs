@@ -508,7 +508,12 @@ fn sa201_ac08_resume_after_cache_deleted_keeps_full_paste() {
     );
     assert!(second.wait_for("❯ ", Duration::from_secs(10)), "prompt never appeared; output: {:?}", second.text());
     second.write_all(b"next-question\n");
-    assert!(second.wait_for("MOCK_ANSWER", Duration::from_secs(15)), "model answer never arrived; output: {:?}", second.text());
+    // 畫面會重播上一段的 MOCK_ANSWER（SA-335），所以等請求而不是等文字。
+    let start = Instant::now();
+    while bodies2.lock().expect("lock").is_empty() {
+        assert!(start.elapsed() < Duration::from_secs(15), "resumed request never arrived; output: {:?}", second.text());
+        std::thread::sleep(Duration::from_millis(20));
+    }
     let bodies = bodies2.lock().expect("lock").clone();
     let body = bodies.last().expect("resumed request");
     assert!(body.contains("line10"), "resumed history must carry the full paste (AC-201-08): {body}");
