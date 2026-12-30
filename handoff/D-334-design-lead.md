@@ -32,3 +32,9 @@
 ## 流程腳本（不在 swe 範圍）
 
 `scripts/py/work_time.py` 改用時間戳計算 ommd 的模型與工具耗時，由 **coordinator** 修改（流程腳本），等含本任務的 ommd 版本部署後再做。舊紀錄沒有時間戳，仍用現在的算法；兩種算法的結果要分開標示，不可混在同一欄比較。
+
+## Reply
+
+### 結案（lead，2026-12-30）
+
+**Done：** 設計已由 /home/ubuntu/Workspace/oh-my-moda/handoff/D-334-swe-20262703.md 實作，PR #1042 合入 main（`f83617562c53`），報告 docs/test-reports/D-334.md。D-334 維持 In Progress，等 v0.12.0 候選版驗收。`scripts/py/work_time.py` 改用時間戳由 coordinator 在部署後處理。
