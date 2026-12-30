@@ -24,6 +24,10 @@ pub(crate) fn exit_if_invalid(args: &Args) {
         eprintln!("ommd: {error}");
         std::process::exit(1);
     }
+    // 代理選擇通過後，印出啟動提示（只有會送請求的命令才提示；每次啟動至多一次）。
+    if let Some(notice) = super::network_notice::network_notice(|name| std::env::var_os(name)) {
+        eprintln!("{notice}");
+    }
 }
 
 /// `respawn` 在終止舊行程之前呼叫：以工作階段自己的 `--settings`、`--setting-sources` 檢查。

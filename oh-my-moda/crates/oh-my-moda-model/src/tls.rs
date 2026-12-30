@@ -15,7 +15,8 @@ mod verifier;
 
 pub use policy::{CertPolicyError, CertRole, Violation};
 pub use proxy_guard::{
-    InvalidProxy, STARTUP_PROXY_VARS, describe_error, invalid_proxy, invalid_startup_proxy, request_error,
+    InvalidProxy, Reason, STARTUP_PROXY_VARS, describe_error, invalid_proxy, invalid_startup_proxy, request_error,
+    skipped_all_proxy,
 };
 pub use redirect::{
     McpRedirectRefused, RedirectRefused, mcp_client_builder, mcp_redirect_refused, model_client, model_client_builder,
