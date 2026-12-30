@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1024-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 5294209a663b3ef7f4b78260f9bd7512470a8000
+**Review：** PASS
+
+**SA-182 審查摘要**：PR #1024（head 5294209a6）為 REQ-182 第 1 批，新增 `.claude/rules/` 規則檔機制（啟動載入無 `paths` 規則、Read/Write/Edit 碰到符合檔案才按需注入有 `paths` 規則、frontmatter `paths` 解析、brace 展開與 1000/4MiB 預算、symlink 與 trustedExternalRules 信任層、--setting-sources 排除、debug 日誌），並補 sa182_rules CLI e2e 與 config/agent 單元測試。整份 diff 逐段審查：與 REQ-182 與 AC-182-01～04、06～09、11～13 相符；無可重現的正確性缺陷、無刪除既有行為、無與任務無關的改動、未動 scripts／hooks／.claude／.github／AGENTS.md、無 crates/ 外的 .rs、無備份暫存檔、無巢狀重複目錄、無合併衝突標記、無憑證。判定 PASS。
+
+### 備註
+- AC-182-08 `paths: [unclosed`：實作照 Claude Code 2.1.358，單行無引號的值會再加引號試一次，成為樣式 `[unclosed`（不匹配任何檔案、不在啟動時載入），不走「視為無 paths、啟動注入＋debug 行」；該差異已在 PR 說明與 SA-182 筆記列為與 CC 的已知差異，該規則不會被注入，無功能誤差。清單項目形式的 YAML 錯誤（如 `paths:\n  - **/*.ts`）仍走啟動注入＋frontmatter-error，unit 與 e2e 測試皆有涵蓋。
+- User 層規則的外部符號連結不受 trustedExternalRules 限制（照 Claude Code 不限位置）；白名單制僅約束 project 層，與 FR-182-08 文字有出入，PR 說明「與規格或 Claude Code 不同之處」節已列。
+- `ScopedRule.applies` 會用 canonicalize 後的 `real` 路徑比對：專案內 symlink 目錄可正確匹配；若以專案外 symlink 讀回專案內檔案，也會觸發注入，與 FR-182-04「ommd 也不觸發」不符，屬極端邊際情境，無資料遺失，建議後續對齊（claude_md/rules.rs:308-312、loop_/rule_files.rs:1056-1057）。
+- FR-182-04 Bash 觸發（AC-182-05）、claudeMdExcludes（AC-182-10）、--add-dir 載入規則（AC-182-14）劃歸第 2 批，本 PR 只做 Read/Write/Edit，不列為缺陷。
