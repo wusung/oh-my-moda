@@ -83,7 +83,7 @@ impl HttpConnection {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let body = json!({"jsonrpc": "2.0", "id": id, "method": DISCOVER, "params": with_meta(json!({}))});
         let session = modern_session(0);
-        match tokio::time::timeout(limit, self.exchange(DISCOVER, id, &body, &session, None)).await {
+        match tokio::time::timeout(limit, self.exchange(DISCOVER, id, &body, &session, None, &[])).await {
             Err(_) => Probe::Legacy { timed_out: true },
             Ok(Ok((reply, _))) => Probe::Reply(reply),
             Ok(Err(failure)) => self.classify(failure),
@@ -123,7 +123,7 @@ impl HttpConnection {
         let body = json!({"jsonrpc": "2.0", "id": id, "method": "initialize", "params": params});
         // `initialize` 不受閒置上限限制（由 MCP_TIMEOUT 限制），也不送取消（MCP 規格禁止）。
         let (reply, new_id) = self
-            .exchange("initialize", id, &body, &Session::default(), None)
+            .exchange("initialize", id, &body, &Session::default(), None, &[])
             .await
             .map_err(|f| self.failure("initialize", f))?;
         let result = reply.map_err(|e| self.rpc_error("initialize", &e))?;

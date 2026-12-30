@@ -25,16 +25,18 @@ use anyhow::{anyhow, bail, Result};
 use cancel::Cancel;
 use error::{truncate, with_outcome, Sanitizer, SHOWN_CHARS};
 use idle::{within_idle, Stall};
+use oh_my_moda_config::debug::log;
 use oh_my_moda_config::mcp::McpServer;
 use oh_my_moda_config::mcp_expand::without_defaults;
 use oh_my_moda_model::tls::{describe_error, mcp_client_builder, mcp_redirect_refused};
-use reqwest::header::{HeaderMap, ACCEPT, CONTENT_TYPE, RETRY_AFTER};
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue, ACCEPT, CONTENT_TYPE, RETRY_AFTER};
 use reqwest::Url;
 use reconnect::Link;
 pub(crate) use reconnect::{ReconnectDelays, RECONNECT_DELAYS};
 use response::read_capped;
 use serde_json::{json, Value};
 use session::Session;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
@@ -87,6 +89,8 @@ pub(crate) struct HttpConnection {
     link: Link,
     /// [`EraTable`] 的鍵。
     era_key: (String, String),
+    /// 新版連線：工具名 → 合格的 `(Mcp-Param-<名稱>, 屬性路徑)` 清單（來自 `tools/list` 的 `inputSchema`）。
+    tool_headers: StdMutex<HashMap<String, Vec<(String, Vec<String>)>>>,
 }
 
 impl HttpConnection {
@@ -143,6 +147,7 @@ impl HttpConnection {
             startup: timeouts.startup,
             link: Link::default(),
             era_key: EraTable::key(name, config),
+            tool_headers: StdMutex::new(HashMap::new()),
         };
         let init = match tokio::time::timeout(timeouts.startup, conn.handshake()).await {
             Ok(result) => result?,
@@ -193,57 +198,97 @@ impl HttpConnection {
     }
 
     /// 送出請求並等待同 `id` 的回應，整體受 `timeout` 限制。
+    ///
+    /// `tools/call` 收到 `-32020`（HeaderMismatch）時，重新取得 `tools/list`
+    /// 後再送一次，只重試一次；其他錯誤不重試。
     pub(crate) async fn request(&self, method: &str, params: Value, timeout: Duration, timeout_var: &str) -> Result<Value> {
         if self.is_closed() {
             bail!("MCP server '{}' is not running (it was shut down); cannot send '{}'", self.server, method);
         }
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        // `tools/list` 與 `initialize` 不套用閒置上限（FR-319-09）。
-        let idle = if method == "tools/list" { None } else { self.idle };
-        // 逾時、閒置或本 future 被丟棄時送取消（FR-319-09）；結束時已有結果則解除。
-        let mut cancel = Cancel::new(self, id);
-        let stopped = self.stop.notified();
-        let outcome = tokio::select! {
-            r = tokio::time::timeout(timeout, self.send_with_session(method, id, &params, idle)) => r,
-            _ = stopped => {
-                // shutdown 造成的中止不送取消（NFR-319-04）。
-                cancel.disarm();
-                bail!("MCP server '{}' was shut down while '{}' was in progress", self.server, method)
-            }
-        };
-        match outcome {
-            Err(_elapsed) => {
-                cancel.set_reason("timeout");
-                bail!(with_outcome(
-                    format!(
-                        "MCP server '{}' timed out after {} ms waiting for '{}' (override with {} in milliseconds)",
-                        self.server,
-                        timeout.as_millis(),
-                        method,
-                        timeout_var
-                    ),
-                    method
-                ))
-            }
-            Ok(Ok(Ok(result))) => {
-                cancel.disarm();
-                if self.is_modern() {
-                    check_result_type(&self.server, method, &result)?;
+        let result = self.send_request_once(method, params, timeout, timeout_var).await?;
+        if self.is_modern() {
+            check_result_type(&self.server, method, &result)?;
+        }
+        if method == "tools/list" {
+            self.refresh_tool_headers(&result);
+        }
+        Ok(result)
+    }
+
+    /// 單次送出（不對外公開）。`-32020` 時重新取得 `tools/list` 後再送一次，只重試一次；
+    /// 不經 [`Self::request`]，避免 async 遞迴。
+    async fn send_request_once(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+        timeout_var: &str,
+    ) -> Result<Value> {
+        let mut retried = false;
+        loop {
+            let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+            // `tools/list` 與 `initialize` 不套用閒置上限（FR-319-09）。
+            let idle = if method == "tools/list" { None } else { self.idle };
+            // 參數標頭（Mcp-Method、Mcp-Name、Mcp-Param-*）。
+            let extra = self.request_headers(method, &params);
+            // 逾時、閒置或本 future 被丟棄時送取消（FR-319-09）；結束時已有結果則解除。
+            let mut cancel = Cancel::new(self, id);
+            let stopped = self.stop.notified();
+            let outcome = tokio::select! {
+                r = tokio::time::timeout(timeout, self.send_with_session(method, id, &params, idle, &extra)) => r,
+                _ = stopped => {
+                    // shutdown 造成的中止不送取消（NFR-319-04）。
+                    cancel.disarm();
+                    bail!("MCP server '{}' was shut down while '{}' was in progress", self.server, method)
                 }
-                Ok(result)
+            };
+            match outcome {
+                Err(_elapsed) => {
+                    cancel.set_reason("timeout");
+                    bail!(with_outcome(
+                        format!(
+                            "MCP server '{}' timed out after {} ms waiting for '{}' (override with {} in milliseconds)",
+                            self.server,
+                            timeout.as_millis(),
+                            method,
+                            timeout_var
+                        ),
+                        method
+                    ))
+                }
+                Ok(Ok(Ok(result))) => {
+                    cancel.disarm();
+                    return Ok(result);
+                }
+                Ok(Ok(Err(rpc_error))) => {
+                    cancel.disarm();
+                    let code = rpc_error.get("code").and_then(Value::as_i64);
+                    // `-32020` HeaderMismatch：重新取得 `tools/list` 後再送一次，只重試一次。
+                    if code == Some(-32020) && method == "tools/call" && !retried {
+                        retried = true;
+                        self.refresh_tools_list(timeout, timeout_var).await;
+                        continue;
+                    }
+                    return Err(self.rpc_error(method, &rpc_error));
+                }
+                Ok(Err(failure @ Failure::Idle(_))) => {
+                    cancel.set_reason("idle timeout");
+                    return Err(self.failure(method, failure));
+                }
+                Ok(Err(failure)) => {
+                    cancel.disarm();
+                    return Err(self.failure(method, failure));
+                }
             }
-            Ok(Ok(Err(rpc_error))) => {
-                cancel.disarm();
-                Err(self.rpc_error(method, &rpc_error))
-            }
-            Ok(Err(failure @ Failure::Idle(_))) => {
-                cancel.set_reason("idle timeout");
-                Err(self.failure(method, failure))
-            }
-            Ok(Err(failure)) => {
-                cancel.disarm();
-                Err(self.failure(method, failure))
-            }
+        }
+    }
+
+    /// 重新取得 `tools/list` 並重建 `tool_headers`（`-32020` 重試用；不檢查版本類型，也不對外公開）。
+    async fn refresh_tools_list(&self, timeout: Duration, _timeout_var: &str) {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        let extra = self.request_headers("tools/list", &json!({}));
+        if let Ok(Ok(reply)) = self.send_with_session("tools/list", id, &json!({}), None, &extra).await {
+            self.refresh_tool_headers(&reply);
         }
     }
 
@@ -261,7 +306,14 @@ impl HttpConnection {
     }
 
     /// 請求；遇到帶 session 的 404 時重新初始化並重送一次（FR-319-05、FR-319-10）。
-    async fn send_with_session(&self, method: &str, id: u64, params: &Value, idle: Option<Duration>) -> Result<Reply, Failure> {
+    async fn send_with_session(
+        &self,
+        method: &str,
+        id: u64,
+        params: &Value,
+        idle: Option<Duration>,
+        extra: &[(String, HeaderValue)],
+    ) -> Result<Reply, Failure> {
         // 重連已放棄：先恢復連線才送出（這次呼叫還沒有送出過，不違反 FR-319-10）。
         self.restore_if_failed().await.map_err(Failure::Other)?;
         let session = self.snapshot();
@@ -271,11 +323,11 @@ impl HttpConnection {
             let params = if session.modern { with_meta(params.clone()) } else { params.clone() };
             json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params})
         };
-        match self.exchange(method, id, &body(&session), &session, idle).await {
+        match self.exchange(method, id, &body(&session), &session, idle, extra).await {
             Err(Failure::Status(404, ..)) if session.id.is_some() => {
                 self.reinitialize(seen).await.map_err(Failure::Other)?;
                 let session = self.snapshot();
-                match self.exchange(method, id, &body(&session), &session, idle).await {
+                match self.exchange(method, id, &body(&session), &session, idle, extra).await {
                     Err(Failure::Status(404, ..)) => {
                         Err(Failure::Other(anyhow!("MCP server '{}' session expired", self.server)))
                     }
@@ -301,6 +353,37 @@ impl HttpConnection {
         self.session.lock().unwrap().clone()
     }
 
+    /// 依 `tools/list` 的結果重建 `tool_headers`：每個工具的 `inputSchema` 經
+    /// Schema Extension 驗證，合格的以工具名為鍵儲存，不合格的移除並寫 debug log。
+    fn refresh_tool_headers(&self, result: &Value) {
+        let mut map = HashMap::new();
+        if let Some(tools) = result.get("tools").and_then(Value::as_array) {
+            for tool in tools {
+                let name = match tool.get("name").and_then(Value::as_str) {
+                    Some(n) => n.to_string(),
+                    None => continue,
+                };
+                let schema = tool.get("inputSchema").unwrap_or(&Value::Null);
+                match mirror::param_headers(schema) {
+                    Ok(specs) if !specs.is_empty() => {
+                        map.insert(name, specs);
+                    }
+                    Ok(_) => {}
+                    Err(reason) => {
+                        log(
+                            "mcp",
+                            format!(
+                                "MCP server '{}': dropping tool '{}' from tools/list: {reason}",
+                                self.server, name
+                            ),
+                        );
+                    }
+                }
+            }
+        }
+        *self.tool_headers.lock().unwrap() = map;
+    }
+
     /// POST 一則請求，讀取回應（JSON 或 SSE）直到同 `id` 的回應到達。
     async fn exchange(
         &self,
@@ -309,9 +392,10 @@ impl HttpConnection {
         body: &Value,
         session: &Session,
         idle: Option<Duration>,
+        extra: &[(String, HeaderValue)],
     ) -> Result<(Reply, Option<String>), Failure> {
         // 等待回應標頭也受閒置上限限制（FR-319-09：不另設 60 秒標頭上限）。
-        let mut resp = within_idle(idle, self.post(body, session).send()).await.map_err(|s| self.stall(method, s))?;
+        let mut resp = within_idle(idle, self.post(body, session, extra).send()).await.map_err(|s| self.stall(method, s))?;
         let new_session = resp.headers().get("mcp-session-id").and_then(|v| v.to_str().ok()).map(str::to_string);
         let status = resp.status();
         if !status.is_success() {
@@ -333,7 +417,7 @@ impl HttpConnection {
 
     /// 送出不需要回應內容的 POST（通知）；任何 2xx 都算成功。
     async fn send_plain(&self, method: &str, body: &Value, session: &Session) -> Result<(), Failure> {
-        let mut resp = self.post(body, session).send().await.map_err(|e| Failure::Other(self.send_error(method, e)))?;
+        let mut resp = self.post(body, session, &[]).send().await.map_err(|e| Failure::Other(self.send_error(method, e)))?;
         let status = resp.status();
         if status.is_success() {
             return Ok(());
@@ -354,12 +438,68 @@ impl HttpConnection {
         req
     }
 
-    fn post(&self, body: &Value, session: &Session) -> reqwest::RequestBuilder {
-        let mut req = self.with_headers(self.client.post(self.url.as_str()), ACCEPT_VALUE, session);
-        if session.modern {
-            for (name, value) in mirror::standard(body) {
-                req = req.header(name, value);
+    /// 組裝 Mcp-Method、Mcp-Name 與 Mcp-Param-* 標頭（新版連線的 `tools/call` 會加上參數標頭）。
+    fn request_headers(&self, method: &str, params: &Value) -> Vec<(String, HeaderValue)> {
+        let mut headers = mirror::standard(&json!({"method": method, "params": params}));
+        if method == "tools/call" {
+            let session = self.snapshot();
+            if session.modern {
+                if let Some(name) = params.get("name").and_then(Value::as_str) {
+                    if let Some(specs) = self.tool_headers.lock().unwrap().get(name) {
+                        if let Some(arguments) = params.get("arguments") {
+                            for (header_name, path) in specs {
+                                if let Some(value) = Self::path_get(arguments, path) {
+                                    if let Some(encoded) = Self::encode_param(value) {
+                                        headers.push((format!("Mcp-Param-{header_name}"), encoded));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
+        }
+        headers
+    }
+
+    /// 沿 `properties` 鍵鏈取值；中途缺欄位回 None。
+    fn path_get<'a>(value: &'a Value, path: &[String]) -> Option<&'a Value> {
+        let mut cur = value;
+        for key in path {
+            cur = cur.get(key)?;
+        }
+        Some(cur)
+    }
+
+    /// 依規格編碼參數值：字串照原文、整數十進位、布林 `true`/`false`；
+    /// `null`、型別不符、或整數超出 JavaScript safe range 時不加標頭。
+    fn encode_param(value: &Value) -> Option<HeaderValue> {
+        match value {
+            Value::String(s) => Some(mirror::encode(s)),
+            Value::Number(n) => {
+                if let Some(i) = n.as_i64() {
+                    (-9007199254740991..=9007199254740991).contains(&i).then(|| {
+                        HeaderValue::from_str(&i.to_string()).expect("i64 header value is valid")
+                    })
+                } else if let Some(u) = n.as_u64() {
+                    (u <= 9007199254740991).then(|| {
+                        HeaderValue::from_str(&u.to_string()).expect("u64 header value is valid")
+                    })
+                } else {
+                    None
+                }
+            }
+            Value::Bool(b) => {
+                HeaderValue::from_str(if *b { "true" } else { "false" }).ok()
+            }
+            _ => None,
+        }
+    }
+
+    fn post(&self, body: &Value, session: &Session, extra: &[(String, HeaderValue)]) -> reqwest::RequestBuilder {
+        let mut req = self.with_headers(self.client.post(self.url.as_str()), ACCEPT_VALUE, session);
+        for (name, value) in extra {
+            req = req.header(name.as_str(), value.clone());
         }
         req.json(body)
     }
