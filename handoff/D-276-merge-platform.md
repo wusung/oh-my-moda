@@ -2,9 +2,9 @@
 **PR:** #1026 https://github.com/wusung/oh-my-moda/pull/1026
 **分支：** D-276-swe-20262670
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-276-swe-20262670
-**Head：** f43a70a12169e59117f512599a768f20ed193b19
+**Head：** e4f72cf1d5eec6c254a6c3d48778fe2f5715d944
 **標題：** zip 外掛安裝到受管理的目錄，下一個會話可以載入
-**開立：** task_pr.py 2026-12-30 09:11:13（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-30 09:46:02（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## 摘要（D-276）
@@ -34,5 +34,9 @@
 - `d276_plugin_archive`：以下一個會話送給模型的請求確認技能已載入；涵蓋刪除原檔、重裝、同名來源、`...zip`、逃出目錄的項目、各種失敗與還原、帳密不外露、install 命令失敗。每個「沒有發生」都有對照。
 - 單元測試 `install/archive/tests.rs`：目錄名稱、來源雜湊、登錄名稱、位置檢查。這些測試與 `install/tests.rs` 在 `main.rs` 底下，開 PR 前的快速測試跑不到，只由本 PR 的 CI 執行。
 - `oh-my-moda-agent` 與 `oh-my-moda-cli`：`--lib` 與整合測試整套。
+
+## 審查提到的暫存目錄
+
+安裝紀錄寫入失敗時不會留下 `.staging-*`：`Placed::roll_back(self)` 取得所有權，返回時就刪除暫存目錄，早於呼叫端的 `process::exit(1)`。`unwritable_registry_rolls_back` 以同樣的步驟（把 `registry.json.tmp` 建成目錄再重裝）確認沒有殘留，已通過。最後一個 commit 只加上說明這點的註解，行為不變；上列整套測試在前一個 commit `f43a70a12` 執行，之後重跑 `d276_`（13 項通過）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

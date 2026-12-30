@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1028-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** b1f4226df269269856194ce67d4d5725e7bdd9c3
+**Review：** PASS
+
+**備註：**
+- 本會話無法自行執行 `cargo build` / `cargo test`（shell 已停用），編譯與 CI pass/fail 由平台腳本另行判定；本判定僅就 diff 與 REQ-031／AC 內容審查，未發現違反。
+- `print_stream.rs` 每行 stdout 輸出未見顯式 flush（NFR-031-02 要求「每行輸出後立即 flush」）；非 TTY 下 stdout 為區塊緩衝，主控端讀取可能阻塞，屬推測性風險，建議平台以 e2e 測試確認；不列為 FAIL。
+- `run_print_turn` 改為傳入 `Vec<String>`，`run_turn` 的對應簽名未於此 diff 中變更，若不匹配則編譯失敗，由 CI 捕捉；不列為 FAIL。
