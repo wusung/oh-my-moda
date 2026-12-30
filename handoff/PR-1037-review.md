@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1037-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 50145eec326de7ca1cb2bffb238509b77e9c9e12
+**Review：** PASS
+
+SA-182 三項變更均已實作並對應驗收條件：Bash 讀取觸發 path-scoped 規則（`shell_reads.rs` 正面列舉，`rule_files.rs`／`tool_call.rs` 在 Bash 結束碼為 0 後附上規則、`claude_md.rs` 與 `rules.rs` 套用 `claudeMdExcludes`、`--add-dir` 僅在環境變數為真時載入並以同一 `rules::load` 走連結範圍與循環檢查）。AC-182-05／AC-182-10／AC-182-14 的 cli 整合測試（`sa182_rules.rs`、`sa182_rules_batch2.rs`）與 config 單元測試已覆蓋觸發／不觸發／複合命令／會話目錄／去重上限／debug 行／各設定層排除／連結路徑與目標排除／safe-mode／--bare 不變。CI 在 head 50145eec3 五組皆顯示 0 失敗（oh-my-moda-config --lib 1187、oh-my-moda-agent --lib 1368、cli sa182_ 23、sa349_ 7、d015 5），未以測試失敗作為 FAIL 理由。自動檢查確認：無 scripts／hooks／.claude／.github／AGENTS.md 改動，無備份暫存檔、巢狀重複目錄、衝突標記、憑證，所有 .rs 均在 crates/ 內。
+
+**備註：**
+- claudeMdExcludes 將所有設定層清單合併後統一比對，未針對 managed 層 CLAUDE.md 單獨保護「不可排除」（REQ-182 FR-182-10 文字要求），無對應測試；列為設計取捨，不列為 FAIL。
+- `sed -n -E 1p f` 會觸發規則注入，符合 FR-182-04 表格（`-n` 可加 `-E`），未列於 AC-182-05 不觸發案例，實作與規格一致。
