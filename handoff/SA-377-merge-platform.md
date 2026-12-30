@@ -29,3 +29,5 @@
 - cli `sa377_` 8、`sa096_` 5、`d243_` 19 passed
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1032 7d71a8516c19fd6c4456d6fc642ed7a86d1d85be（pr_merge.py）
