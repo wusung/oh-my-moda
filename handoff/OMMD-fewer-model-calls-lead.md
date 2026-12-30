@@ -1,7 +1,7 @@
 # D-336：ommd 系統提示與工具說明：減少模型呼叫（lead 設計單）
 
 **來源：** 使用者 2026-12-30 指示（chat 轉達），已同意派工。swe 用 NIM（`moda`）。
-**狀態：** 已登錄為 D-336。**swe 尚不可開工**，等第一階段的研究文件經 lead 審查通過。
+**狀態：** 研究文件三批都已審查通過（2026-12-31）。REQ 修訂完成、有名額時派 swe。
 
 ## 做法（使用者 2026-12-30 調整，取代原本「直接派 swe」）
 
@@ -45,39 +45,14 @@ todowrite 至少 120 次失敗，最多的是 `mark_complete` 沒帶 `id`（62 �
   - 原 (4)「git 查詢併成一個指令」：可見的 Claude Code 指引沒有這項要求，git 查詢適用 a（分開呼叫、同一次回應送出）。改為依 a，不要求用 `&&` 串接。
   - 原 (3)「不切 20～30 行小段」：改為 c 的寫法，不寫行數限制。
 
-## 範圍（初稿；研究文件通過後更新）
+## 範圍
 
-1. `crates/oh-my-moda-agent/src/core_system_prompt.rs`：在 Proactivity 之前加一段（a、b、d）：
-
-   ```text
-   Working efficiently:
-   - Send tool calls that do not depend on each other together in one response: file reads,
-     searches, and git queries such as status, diff, and log. Wait for a result only when a
-     later call needs it.
-   - When a dedicated tool fits the job, use it instead of a shell command.
-   - Once you know enough to act, act. Do not work out again what the conversation has already
-     established, or reopen a decision the user has made.
-   ```
-
-   「先確認才能刪除資料或改動共用系統」的既有段落不變，仍然優先。
-2. `crates/oh-my-moda-agent/src/tool/read.rs` 的 `description()`（c、c2）：保留既有內容，加上「已知需要哪一段時才指定 offset 與 limit，否則讀整檔」與「剛用 edit 或 write 改過的檔不必重讀來確認，失敗時工具會回報」。
-3. `crates/oh-my-moda-agent/src/tool/todo.rs` 的 `description()`（e），改為下列意思（英文）：
-   - 只用於複雜的多步驟任務；單一步驟、簡單修改或純問答不要使用。
-   - 更新清單的呼叫與下一步的工具呼叫放在同一次回應；一次建立多項時也在同一次回應送出。
-   - `operation` 每次都要帶；`mark_complete`、`remove` 要帶 `create` 結果中的 `id`。
-   - 同檔 `input_schema` 的四段說明改為英文，意思不變；`required`、`enum` 與執行邏輯都不改。
-4. 說明文字與標記不得含內部單號（例如 `REQ-241`）；系統提示既有段落的文字不改。
+逐字文字、放置位置與測試都在 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/D-336-prompt-text.md`，三個 commit、同一張 PR。
 
 ## 不在範圍
 
 - Edit 錯誤訊息列出各處行號：D-335（PR #1044）已完成。
 - todowrite 改為一次更新整份清單、可改為進行中：屬 SA-195。現在一次呼叫只能處理一項，本單只能讓多個呼叫併在同一次回應；todowrite 的呼叫「次數」不一定下降。
-
-## 測試
-
-- `core_system_prompt/tests.rs`：新段落的三點各一個斷言；既有斷言不改。
-- `tool/todo/tests.rs`、`tool/read` 的單元測試：說明含上述重點，且不含 `REQ-`。
-- 先以 `rg` 找出斷言系統提示或工具說明全文、長度的既有測試（例如 `context` 相關），再改字。
 
 ## 驗收（lead 執行，候選版部署後）
 
@@ -91,3 +66,9 @@ todowrite 至少 120 次失敗，最多的是 `mark_complete` 沒帶 `id`（62 �
 ### D-336
 
 缺陷代號：D-336。標題：ommd 系統提示與工具說明：減少模型呼叫。狀態 Pending、High、負責 lead。設計單：本檔（handoff/OMMD-fewer-model-calls-lead.md）。範圍：互不相依的呼叫（含 git 查詢）同一次回應送出、專用工具優先於 shell、read 預設讀整檔且編輯後不必重讀、資訊足夠就動手、todowrite 只用於複雜多步驟任務；不含 D-335 的 Edit 項目與 SA-195 清單更新；提示文字參考 Claude Code，衝突時以 Claude Code 為準；排在下一個空出的 swe 名額，優先於 SA-365 第 2 批；請勿另派。REQ-237 需由 sa 補對應條文。已登錄至 backlog D-336 列。
+
+### 2026-12-31 lead：研究審查完成
+
+- 衍生單：`/home/ubuntu/Workspace/oh-my-moda/handoff/STUDY-cc-prompt-guidance-sa.md`。三批研究已提交（`240938140`、`7b6c61003`、`330c51b51`），lead 審查通過並更正 5 列。
+- 實作定稿：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/D-336-prompt-text.md`。
+- 下一步：sa 修訂 REQ-237、240、241、242、243（指示寫在衍生單末段）；完成後，下一個空出的 swe 名額派 D-336。目前 swe 4／4，已滿。

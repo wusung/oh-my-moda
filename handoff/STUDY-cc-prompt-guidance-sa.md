@@ -307,3 +307,34 @@ Git and pull requests:
 ommd 沒有對應工具的（Monitor、TaskStop、AskUserQuestion、WebSearch、NotebookEdit、排程類）先以 `rg` 確認確實沒有，再合併成一列「不適用」，不逐一展開。
 
 **E. 完成後**：commit（只含自己的檔），在本單以 `###` 標題寫 commit hash 與各判定列數，通知 lead，停下。第 3 批通過後一次修訂 REQ-237、240、241、242、243，然後才派 swe。
+
+### lead：三批審查通過；最後一步是修訂五份 REQ（2026-12-31）
+
+研究文件由 lead 更正 5 列後定稿，不必再改。送給模型的英文文字以 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/D-336-prompt-text.md`（下稱「定稿」）為準。
+
+**只改下列五個 REQ 檔，不改任何程式、測試或驗收腳本。** 檔案都在 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/`。用 Edit 逐條替換，保留原編號：
+
+1. `REQ-237-core-system-prompt.md`
+   - AC-237-04、05、06、07 的 (i)：引號內的中文句子改為「含定稿對應段落的英文文字」。(ii) 不變。
+   - 新增 FR-237-08（系統提示補充）：系統提示包含定稿中 P-12、P-16、P-17、P-18、P-19、P-20、P-22 的指引；P-21（對話會自動摘要）只在主會話且自動壓縮開啟時出現。
+   - 新增 AC-237-08：單元測試核對 FR-237-08 各句；子代理的系統提示不含 `Conversation:` 段落；自動壓縮關閉時不含 `summarized automatically`。
+   - 新增 NFR-237-04：送給模型的系統提示與工具說明不含內部單號（`REQ-`、`D-`、`SA-`）。
+2. `REQ-240-tool-usage-policy.md`
+   - 新增 FR-240-08：政策段落也適用於子代理，不受輸出風格影響，並包含「互不相依的呼叫同一次回應送出」（FR-237-04）。
+   - 新增 AC-240-06：單元測試核對主會話與子代理的系統提示都含該句。
+3. `REQ-241-task-management.md`
+   - FR-241-04 改為：「（廢止，2026-12-31）不再要求模型主動建議使用者標記待辦為完成；由模型依 FR-241-06 自行更新。理由：對標 Claude Code，且多一次來回。」
+   - AC-241-03 改為：「（廢止，隨 FR-241-04）系統提示不含要求主動建議標記待辦的文字。」
+   - AC-241-04、05 的 (i)：同第 1 點，改為「含定稿 T-todo-01 的英文文字」。
+4. `REQ-242-code-conventions.md`
+   - FR-242-03 改為：「若偵測不到專案慣例，ommd 依周邊程式碼的風格撰寫，不為此詢問使用者。」並新增 AC-242-04：單元測試核對該段英文文字。
+5. `REQ-243-git-pr-flow.md`
+   - FR-243-01 改為：「暫存或 commit 之前，模型在同一次回應執行 `git status`、`git diff HEAD`、`git log --oneline -5` 檢視變更。」
+   - FR-243-02 改為：「檢視後直接 `git add` 與 `git commit`；檔案沒有再變更時不重複檢查。只有使用者要求時才 commit 或 push；在預設分支時先開分支。」
+   - FR-243-04 改為：「`git push` 之前，模型先檢查目標分支與遠端是否有新的 commit。」
+   - AC-243-01、02、04 配合改為「先執行上述檢查」，不再寫「先建議」。
+   - 新增 FR-243-06：不 commit 可能含機密的檔案，使用者指定時先警告；不使用互動式 git 旗標；GitHub 操作用 `gh`。
+   - **FR-243-03 與 AC-243-03（force push）不改。**
+6. 每個檔的修訂紀錄加一行：`2026-12-31：依 STUDY-cc-prompt-guidance 與 D-336-prompt-text 修訂（D-336）。`
+
+**完成**：Bash 執行 `git -C /home/ubuntu/Workspace/oh-my-moda diff --stat -- oh-my-moda/docs/requirements/sa`，應該只有這五個檔；只 commit 這五個檔，在本單用 `###` 標題寫 commit hash 與 `**Done：**`，通知 lead。
