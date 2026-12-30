@@ -6,6 +6,7 @@
 use oh_my_moda_config::settings::{resolve_provider, Settings};
 use oh_my_moda_model::traits::Model;
 use crate::model_access::unsupported::UnsupportedModel;
+use super::anthropic;
 use std::sync::Arc;
 
 /// 路由結果：送往 moda，或尚未支援的自訂供應商。
@@ -22,24 +23,20 @@ pub enum Route {
 /// 停用的 id 仍算已定義（FR-323-06）：此處回傳該供應商，不退回預設供應商；
 /// 選用時由 `model_for`/`switch` 回錯、結束碼 1。
 pub fn route(settings: &Settings, name: &str) -> Result<Route, String> {
-    match resolve_provider(settings, name) {
-        Ok(ref_) => {
-            if ref_.provider == "moda" {
-                Ok(Route::Moda(ref_.model))
-            } else {
-                let reason = settings
-                    .disabled_reason(&ref_.provider)
-                    .map(|r| format!("供應商 `{}` 已停用：{}", ref_.provider, r))
-                    .unwrap_or_else(|| {
-                        format!(
-                            "供應商 `{}` 的模型尚未支援（not supported yet）",
-                            ref_.provider
-                        )
-                    });
-                Ok(Route::Custom(UnsupportedModel::new(name.to_string(), reason)))
-            }
-        }
-        Err(e) => Err(e),
+    let ref_ = resolve_provider(settings, name)?;
+    if ref_.provider == "moda" {
+        return Ok(Route::Moda(ref_.model));
+    }
+    match settings.disabled_reason(&ref_.provider) {
+        Some(reason) => Ok(Route::Custom(UnsupportedModel::disabled(
+            ref_.provider.clone(),
+            name.to_string(),
+            reason.to_string(),
+        ))),
+        None => Ok(Route::Custom(UnsupportedModel::not_supported(
+            ref_.provider.clone(),
+            name.to_string(),
+        ))),
     }
 }
 
@@ -56,7 +53,7 @@ pub fn model_for(
     match route(settings, name) {
         Ok(Route::Moda(m)) => moda(m),
         Ok(Route::Custom(u)) => Arc::new(u),
-        Err(e) => Arc::new(UnsupportedModel::new(name.to_string(), e)),
+        Err(e) => Arc::new(UnsupportedModel::from_resolve_error(name.to_string(), e)),
     }
 }
 
@@ -80,7 +77,7 @@ pub fn switch(
             if current_is_moda {
                 session.with_model(&target)
             } else {
-                Some(Arc::new(super::anthropic(settings, target)))
+                Some(Arc::new(anthropic(settings, target)))
             }
         }
         _ => None,

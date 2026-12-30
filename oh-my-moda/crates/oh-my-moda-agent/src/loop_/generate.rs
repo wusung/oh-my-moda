@@ -164,13 +164,13 @@ impl AgenticLoop {
         match turn.sticky_chain_index {
             Some(start) => {
                 for (i, entry) in chain.iter().enumerate().skip(start) {
-                    candidates.push((entry.clone(), self.model.with_model(entry), Some(i)));
+                    candidates.push((entry.clone(), crate::model_access::switch(&self.model, &*self.settings, entry), Some(i)));
                 }
             }
             None => {
                 candidates.push((primary.clone(), Some(self.model.clone()), None));
                 for (i, entry) in chain.iter().enumerate() {
-                    candidates.push((entry.clone(), self.model.with_model(entry), Some(i)));
+                    candidates.push((entry.clone(), crate::model_access::switch(&self.model, &*self.settings, entry), Some(i)));
                 }
             }
         }
@@ -200,7 +200,7 @@ impl AgenticLoop {
                     // REQ-245：保險絲標記失敗時，原始錯誤寫入 turn.failures；鏈非空則 continue，空則 return Err(原始錯誤)。
                     if chain_index.is_none() {
                         if let Some(to) = oh_my_moda_model::safeguard::detect_switch(&err, &name) {
-                            if let Some(alt_model) = self.model.with_model(&to) {
+                            if let Some(alt_model) = crate::model_access::switch(&self.model, &*self.settings, &to) {
                                 eprintln!("notice: model-safeguard-switch from={name} to={to}");
                                 match self.generate_once(&retry_scope(alt_model, Some(i) < last_usable), formatted_prompt, tool_definitions).await {
                                     Ok(generation) => return Ok(generation),

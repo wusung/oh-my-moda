@@ -51,12 +51,9 @@ fn build_agent(args: &Args) -> Agent {
     let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref(), false);
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
     let settings = Arc::new(settings);
+    let model = model_access::moda_session(&*settings);
     let mut agent = Agent::new(
-        model_access::model_for(
-            &*settings,
-            &settings.resolved_model().unwrap_or_default(),
-            |name| Arc::new(model_access::moda_with_model(&*settings, name)),
-        ),
+        model,
         settings.clone(),
     );
     agent.register_tool(BashTool::new().with_sandbox_status(sandbox_status(&settings)));

@@ -41,7 +41,9 @@ pub(super) fn child_model(parameter: Option<&str>, defined: Option<&str>, sessio
     let name = session.model_name().filter(|name| !name.is_empty());
     match choose(parameter, defined, name.as_deref(), settings) {
         Choice::Session => session,
-        Choice::Named(model) => Arc::new(crate::model_access::anthropic(settings, model)),
+        Choice::Named(model) => crate::model_access::model_for(settings, &model, |name| {
+            Arc::new(crate::model_access::anthropic(settings, name))
+        }),
         Choice::Refused(refused) => {
             eprintln!("{}", warning(&refused, name.as_deref()));
             session

@@ -5,23 +5,29 @@
 //! 切到該模型；未設定或 provider 不支援切換時沿用 session 模型。
 //! 注意：此變數同時影響 haiku alias 等所有 small-fast 用途。
 
+use oh_my_moda_config::settings::Settings;
 use oh_my_moda_model::traits::Model;
+use crate::model_access::{self, route, switch, Route, UnsupportedModel};
 use std::sync::Arc;
 
 /// 覆寫評估模型的環境變數。
 pub const GOAL_EVALUATOR_MODEL_ENV: &str = "OMMD_DEFAULT_HAIKU_MODEL";
 
 /// 依覆寫名稱挑選評估模型（純函式，便於測試）。
-pub fn pick_evaluator(session: &Arc<dyn Model>, override_name: Option<&str>) -> Arc<dyn Model> {
-    override_name
-        .map(str::trim)
-        .filter(|n| !n.is_empty())
-        .and_then(|n| session.with_model(n))
-        .unwrap_or_else(|| session.clone())
+pub fn pick_evaluator(settings: &Settings, session: &Arc<dyn Model>, override_name: Option<&str>) -> Arc<dyn Model> {
+    let name = override_name.map(str::trim).filter(|n| !n.is_empty());
+    match name {
+        Some(n) => match route(settings, n) {
+            Ok(Route::Moda(target)) => switch(session, settings, &target).unwrap_or_else(|| session.clone()),
+            Ok(Route::Custom(m)) => Arc::new(m),
+            Err(e) => Arc::new(UnsupportedModel::from_resolve_error(n.to_string(), e)),
+        },
+        None => session.clone(),
+    }
 }
 
 /// 取得評估模型。
-pub fn evaluator_model(session: &Arc<dyn Model>) -> Arc<dyn Model> {
+pub fn evaluator_model(settings: &Settings, session: &Arc<dyn Model>) -> Arc<dyn Model> {
     let name = oh_my_moda_config::env::lookup_env(GOAL_EVALUATOR_MODEL_ENV);
-    pick_evaluator(session, name.as_deref())
+    pick_evaluator(settings, session, name.as_deref())
 }

@@ -236,6 +236,7 @@ mod d318_skill_load;
 mod d320_slash_skills;
 mod d325_resize_enter;
 mod d330_providers;
+mod d330_routing;
 mod doctor;
 mod fork_session;
 mod from_pr;

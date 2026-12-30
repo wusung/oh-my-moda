@@ -118,7 +118,7 @@ fn route_disabled_supplier_lists_reason() {
     match super::route(&s, "acme/m1").unwrap() {
         Route::Custom(u) => {
             assert!(u.reason.contains("acme"));
-            assert!(u.reason.contains("已停用"));
+            assert!(u.reason.contains("is disabled"));
             assert!(u.reason.contains("baseURL 無效"));
         }
         r => panic!("expected Custom, got {r:?}"),

@@ -15,13 +15,33 @@ use std::sync::Arc;
 pub struct UnsupportedModel {
     /// 使用者給的完整模型名稱（例如 `acme/m1`）。
     pub name: String,
-    /// 錯誤原因：含供應商 id 與「not supported yet」，或停用供應商的停用原因。
+    /// 供應商 id（用於組織錯誤訊息）。
+    pub provider: String,
+    /// 顯示給使用者的錯誤訊息（英文）。
     pub reason: String,
 }
 
 impl UnsupportedModel {
+    /// 尚未支援的供應商：`provider '<id>' is not supported yet (model '<name>')`。
+    pub fn not_supported(provider: String, name: String) -> Self {
+        let reason = format!("provider '{provider}' is not supported yet (model '{name}')");
+        Self { name, provider, reason }
+    }
+
+    /// 由 `resolve_provider` 的原文錯誤建立（例如 `#` 錯誤）。
     pub fn new(name: String, reason: String) -> Self {
-        Self { name, reason }
+        Self { name, provider: "unknown".to_string(), reason }
+    }
+
+    /// 已停用的供應商：`provider '<id>' is disabled: <原因>`。
+    pub fn disabled(provider: String, name: String, reason: String) -> Self {
+        let msg = format!("provider '{provider}' is disabled: {reason}");
+        Self { name, provider, reason: msg }
+    }
+
+    /// 由 `resolve_provider` 的原文錯誤建立（例如 `#` 錯誤）。
+    pub fn from_resolve_error(name: String, reason: String) -> Self {
+        Self { name, provider: "unknown".to_string(), reason }
     }
 }
 

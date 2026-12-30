@@ -359,48 +359,58 @@ pub(crate) fn build_model(settings: &Settings, model_override: Option<&str>) -> 
     })
 }
 
+/// 送給 moda 的模型名稱。自訂供應商或名稱錯誤時印出原因，以結束碼 1 結束，不送請求。
+pub(crate) fn moda_name_or_exit(settings: &Settings, requested: &str) -> String {
+    match model_access::route(settings, requested) {
+        Ok(model_access::Route::Moda(name)) => name,
+        Ok(model_access::Route::Custom(model)) => {
+            eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&model.to_string()));
+            std::process::exit(1)
+        }
+        Err(e) => {
+            eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&e));
+            std::process::exit(1)
+        }
+    }
+}
+
 /// Fail-fast validation for an explicit `--model` flag: the requested model
 /// must appear in the endpoint's `/v1/models` list. Exits with code 1 and a
 /// stderr message (including the available list, or the fetch failure reason)
 /// otherwise. Error messages carry the endpoint host only, never credentials.
 pub(crate) async fn validate_model_override(settings: &Settings, requested: &str) {
+    // 自訂供應商或名稱錯誤時不查 moda 清單，直接回錯誤並以結束碼 1 結束（FR-323-10）。
+    let name = moda_name_or_exit(settings, requested);
     endpoint_trust::exit_if_blocked(settings);
-    // 自訂供應商不查 moda 清單，直接回「尚未支援」，結束碼 1（FR-323-10 / REQ-323 第 1a 批）。
-    match model_access::route(settings, requested) {
-        Ok(model_access::Route::Custom(u)) => {
-            eprintln!(
-                "ommd: {}",
-                oh_my_moda_agent::terminal_text::for_stderr(&u.to_string())
-            );
-            std::process::exit(1);
-        }
-        Ok(model_access::Route::Moda(_)) | Err(_) => {
-            let probe = model_access::anthropic(settings, requested.to_string());
-            match probe.list_models().await {
-                Ok(models) => {
-                    if !models.iter().any(|m| m == requested) {
-                        eprintln!(
-                            "ommd: model '{}' is not available at this endpoint. Available models:",
-                            oh_my_moda_agent::terminal_text::for_stderr(requested)
-                        );
-                        if models.is_empty() {
-                            eprintln!("  (the endpoint returned an empty model list)");
-                        } else {
-                            for m in &models {
-                                eprintln!("  {}", oh_my_moda_agent::terminal_text::for_stderr(m));
-                            }
-                        }
-                        std::process::exit(1);
+    // REQ-221 FR-221-08：每次請求重新解析，setup-token 作為最後的憑證來源。
+    let probe = model_access::anthropic_or_setup_token(settings, name.clone())
+        .with_default_thinking_budget(
+            oh_my_moda_config::always_thinking::enabled()
+                .then_some(oh_my_moda_model::thinking::DEFAULT_BUDGET_TOKENS),
+        );
+    match probe.list_models().await {
+        Ok(models) => {
+            if !models.iter().any(|m| m == &name) {
+                eprintln!(
+                    "ommd: model '{}' is not available at this endpoint. Available models:",
+                    oh_my_moda_agent::terminal_text::for_stderr(requested)
+                );
+                if models.is_empty() {
+                    eprintln!("  (the endpoint returned an empty model list)");
+                } else {
+                    for m in &models {
+                        eprintln!("  {}", oh_my_moda_agent::terminal_text::for_stderr(m));
                     }
                 }
-                Err(e) => {
-                    eprintln!(
-                        "ommd: {}",
-                        oh_my_moda_agent::terminal_text::for_stderr(&e.to_string())
-                    );
-                    std::process::exit(1);
-                }
+                std::process::exit(1);
             }
+        }
+        Err(e) => {
+            eprintln!(
+                "ommd: {}",
+                oh_my_moda_agent::terminal_text::for_stderr(&e.to_string())
+            );
+            std::process::exit(1);
         }
     }
 }

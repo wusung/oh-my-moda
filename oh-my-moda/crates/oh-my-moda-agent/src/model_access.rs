@@ -12,6 +12,7 @@
 use oh_my_moda_config::settings::{Endpoint, Settings};
 use oh_my_moda_model::anthropic::{AnthropicModel, KeyResolver};
 use oh_my_moda_model::moda::ModaModel;
+use oh_my_moda_model::traits::Model;
 use std::sync::Arc;
 
 pub mod route;
@@ -45,16 +46,24 @@ fn anthropic_with(settings: &Settings, model: String, with_setup_token: bool) ->
 }
 
 /// OpenAI 相容協定（`/chat/completions`），使用指定的模型名稱（供 `model_for` 使用）。
-pub fn moda_with_model(settings: &Settings, model: String) -> ModaModel {
+pub fn moda_with_model(settings: &Settings, model: Option<String>) -> ModaModel {
     let endpoint = settings.endpoint();
     ModaModel::new(endpoint.url.clone(), None)
         .with_key_resolver(resolver(settings, endpoint, false))
-        .with_default_model(Some(model))
+        .with_default_model(model)
 }
 
 /// OpenAI 相容協定（`/chat/completions`），使用設定的主模型。
 pub fn moda(settings: &Settings) -> ModaModel {
-    moda_with_model(settings, settings.resolved_model().unwrap_or_default())
+    moda_with_model(settings, settings.resolved_model())
+}
+
+/// 設定的主模型，走 `/chat/completions`。沒有設定模型時照舊由 `ModaModel` 決定。
+pub fn moda_session(settings: &Settings) -> Arc<dyn Model> {
+    match settings.resolved_model() {
+        Some(name) => model_for(settings, &name, |name| Arc::new(moda_with_model(settings, Some(name)))),
+        None => Arc::new(moda(settings)),
+    }
 }
 
 #[cfg(test)]

@@ -64,7 +64,9 @@ pub struct AgentTool {
 /// 來源，走 Anthropic Messages 協定（原 `ModaModel` 打 `/chat/completions`，
 /// 解析不到 Anthropic 回應，tool_use 被吞成空 output）。
 pub(crate) fn default_model(settings: &Settings) -> Arc<dyn Model> {
-    Arc::new(crate::model_access::anthropic(settings, settings.model_name()))
+    crate::model_access::model_for(settings, &settings.model_name(), |name| {
+        Arc::new(crate::model_access::anthropic(settings, name))
+    })
 }
 
 impl AgentTool {
