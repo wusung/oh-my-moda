@@ -8,19 +8,11 @@ use serde_json::{json, Value};
 type Reply = Result<Value, Value>;
 
 fn reply_ok(versions: &[&str]) -> Reply {
-    Ok(json!({
-        "jsonrpc": "2.0",
-        "id": 1,
-        "result": {"supportedVersions": versions}
-    }))
+    Ok(json!({"supportedVersions": versions}))
 }
 
 fn reply_err(code: i64, data: Option<Value>) -> Reply {
-    Err(json!({
-        "jsonrpc": "2.0",
-        "id": 1,
-        "error": {"code": code, "message": "x", "data": data}
-    }))
+    Err(json!({"code": code, "message": "x", "data": data}))
 }
 
 #[test]

@@ -113,25 +113,23 @@ fn remaining(deadline: Instant) -> Duration {
 
 /// 判斷 `server/discover` 回應（結果或錯誤）的時代（純函式，供單元測試）。
 ///
+/// `Reply` (`Result<Value, Value>`) 已經是 JSON-RPC `result`/`error` 欄位的
+/// 內容，不是整個 JSON-RPC 物件：`Ok(result)` 是 `result`，`Err(err)` 是
+/// `error`（含 `code` 與 `data`）。
+///
 /// 官方規格 `basic/versioning.md`：`-32022` 的版本清單在 `error.data.supported`；
 /// `supportedVersions` 只用在 `DiscoverResult` 成功結果。
 pub fn decide(reply: &Result<Value, Value>) -> Decision {
-    match &*reply {
-        Ok(result) => {
-            // JSON-RPC 回應：result 欄位才是實際內容（DiscoverResult.supportedVersions）。
-            let body = result.get("result").unwrap_or(result);
-            decide_from_versions(parse_supported(body))
-        }
+    match reply {
+        Ok(result) => decide_from_versions(parse_supported(result)),
         Err(rpc_error) => {
-            // JSON-RPC 回應：`error` 欄位才是實際錯誤物件。
-            let error_obj = rpc_error.get("error").unwrap_or(rpc_error);
-            let code = error_obj.get("code").and_then(Value::as_i64).unwrap_or(0);
+            let code = rpc_error.get("code").and_then(Value::as_i64).unwrap_or(0);
             match code {
                 ERR_METHOD_NOT_FOUND | ERR_INVALID_PARAMS => Decision::Legacy,
                 ERR_UNSUPPORTED_VERSION => {
                     // `-32022`：版本清單在 `error.data.supported`（官方 spec）。
                     decide_from_versions(parse_supported(
-                        error_obj.get("data").unwrap_or(&Value::Null),
+                        rpc_error.get("data").unwrap_or(&Value::Null),
                     ))
                 }
                 // 不是已知新版錯誤，視為舊版（lead 定案：不是已知新版錯誤的一律視為舊版）。
@@ -200,7 +198,7 @@ pub async fn detect_stdio(
 
     // AC-7：已知為舊版，直接握手，不探測。
     if EraTable::instance().get(&key) == Some(ServerEra::Legacy) {
-        return direct_legacy(name, server, sink, remaining(deadline), &key).await;
+        return direct_legacy(name, server, sink, timeouts.startup, remaining(deadline), &key).await;
     }
 
     // 新連線：先送 `server/discover` 探測（第 1 批不帶新版 `_meta` 三欄）。
@@ -213,7 +211,7 @@ pub async fn detect_stdio(
     // A.4：連線在探測期間結束行程 → 重新啟動一次直接送 initialize。
     if conn.is_closed() {
         conn.shutdown().await;
-        return restart_direct_legacy(name, server, sink, remaining(deadline), &key).await;
+        return direct_legacy(name, server, sink, timeouts.startup, remaining(deadline), &key).await;
     }
 
     let decision = match &reply {
@@ -223,16 +221,17 @@ pub async fn detect_stdio(
 
     match decision {
         Decision::Modern | Decision::Legacy => {
-            match handshake_legacy(&conn, remaining(deadline)).await {
+            match handshake_legacy(name, &conn, timeouts.startup, remaining(deadline)).await {
                 Ok(init) => {
                     EraTable::instance().set(key, ServerEra::Legacy);
                     return Ok((conn, init));
                 }
                 Err(e) => {
-                    // initialize 失敗：連線若已結束，重新啟動一次；否則錯誤並清快取。
+                    // initialize 失敗：連線若已結束，重新啟動一次直接送 initialize；
+                    // 第二次失敗才報錯（AC-5、A.4）。重新啟動前先 shutdown() 舊連線。
                     if conn.is_closed() {
                         conn.shutdown().await;
-                        return restart_direct_legacy(name, server, sink, remaining(deadline), &key).await;
+                        return direct_legacy(name, server, sink, timeouts.startup, remaining(deadline), &key).await;
                     }
                     EraTable::instance().clear(&key);
                     return Err(e);
@@ -250,16 +249,17 @@ pub async fn detect_stdio(
     }
 }
 
-/// 直接送舊版握手（不探測），失敗時清快取。
+/// 直接送舊版握手（不探測），失敗時清快取。用於 AC-7 已知舊版與 A.4 重新啟動。
 async fn direct_legacy(
     name: &str,
     server: &McpServer,
     sink: Option<McpEventSink>,
+    startup: Duration,
     remaining: Duration,
     key: &(String, String),
 ) -> Result<(StdioConnection, Value)> {
     let conn = spawn_stdio(name, server, sink.clone())?;
-    match handshake_legacy(&conn, remaining).await {
+    match handshake_legacy(name, &conn, startup, remaining).await {
         Ok(init) => {
             EraTable::instance().set(key.clone(), ServerEra::Legacy);
             Ok((conn, init))
@@ -271,35 +271,21 @@ async fn direct_legacy(
     }
 }
 
-/// 重新啟動一次直接送 `initialize`（A.4：探測過的連線結束行程後）。第二次失敗才報錯。
-async fn restart_direct_legacy(
-    name: &str,
-    server: &McpServer,
-    sink: Option<McpEventSink>,
-    remaining: Duration,
-    key: &(String, String),
-) -> Result<(StdioConnection, Value)> {
-    let conn = spawn_stdio(name, server, sink.clone())?;
-    match handshake_legacy(&conn, remaining).await {
-        Ok(init) => {
-            EraTable::instance().set(key.clone(), ServerEra::Legacy);
-            Ok((conn, init))
-        }
-        Err(e) => {
-            EraTable::instance().clear(key);
-            Err(e)
-        }
-    }
-}
 
-/// 舊版握手：`initialize`（2025-06-18）→ `notifications/initialized`，用剩餘時間。
+/// 舊版握手：`initialize`（2025-06-18）→ `notifications/initialized`。
+/// 實際等待受 `remaining` 限制（總時間不超過 `MCP_TIMEOUT`，A.3），但逾時訊息
+/// 顯示使用者設定的 `startup`（`MCP_TIMEOUT`）並含 server 名稱。
 async fn handshake_legacy(
+    name: &str,
     conn: &StdioConnection,
+    startup: Duration,
     remaining: Duration,
 ) -> Result<Value> {
     if remaining.is_zero() {
         bail!(
-            "MCP server timed out after handshake deadline (override with MCP_TIMEOUT in milliseconds)"
+            "MCP server '{}' timed out after {} ms waiting for 'initialize' (override with MCP_TIMEOUT in milliseconds)",
+            name,
+            startup.as_millis()
         );
     }
     let params = json!({
@@ -307,7 +293,24 @@ async fn handshake_legacy(
         "capabilities": {},
         "clientInfo": {"name": CLIENT_NAME, "version": env!("CARGO_PKG_VERSION")},
     });
-    let init = conn.request("initialize", params, remaining, "MCP_TIMEOUT").await?;
+    // `conn.request` 以 `startup` 當作訊息中的逾時數字；外層以 `remaining` 限制實際等待，
+    // 讓總時間不超過 `MCP_TIMEOUT`（A.3）。
+    let init = match tokio::time::timeout(
+        remaining,
+        conn.request("initialize", params, startup, "MCP_TIMEOUT"),
+    )
+    .await
+    {
+        Ok(Ok(init)) => init,
+        Ok(Err(e)) => return Err(e),
+        Err(_) => {
+            bail!(
+                "MCP server '{}' timed out after {} ms waiting for 'initialize' (override with MCP_TIMEOUT in milliseconds)",
+                name,
+                startup.as_millis()
+            );
+        }
+    };
     conn.notify("notifications/initialized", None).await?;
     Ok(init)
 }

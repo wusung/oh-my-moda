@@ -162,16 +162,19 @@ impl StdioConnection {
         match outcome {
             Ok(Ok(reply)) => Ok(reply),
             Ok(Err(io_error)) => Err(self.exited(method, io_error).await),
-            Err(_) => bail!(crate::outcome::with_outcome(
-                format!(
-                    "MCP server '{}' timed out after {} ms waiting for '{}' (override with {} in milliseconds)",
-                    self.server,
-                    timeout.as_millis(),
-                    method,
-                    timeout_var
-                ),
-                method
-            )),
+            Err(_) => {
+                // 結果不明的說明與 HTTP 相同（FR-319-10）：逾時後伺服器可能已執行工具。
+                bail!(crate::outcome::with_outcome(
+                    format!(
+                        "MCP server '{}' timed out after {} ms waiting for '{}' (override with {} in milliseconds)",
+                        self.server,
+                        timeout.as_millis(),
+                        method,
+                        timeout_var
+                    ),
+                    method
+                ))
+            }
         }
     }
 
