@@ -558,25 +558,14 @@ async fn ac8_input_required_errors_and_connection_still_usable() {
     let dir = tempfile::tempdir().unwrap();
     let pool = pool(name, "discover_new_input_required", &dir, 10_000, false, false);
     let client = pool.client(name).await.unwrap();
+    let expected = "MCP server 'ac8-input' requires additional input to complete 'tools/call', which ommd does not support yet";
     let err = client.call_tool("echo", json!({"text": "x"})).await.err().expect("must error");
     let msg = format!("{:#}", err);
-    assert_eq!(
-        msg,
-        format!(
-            "MCP server 'ac8-input' requires additional input to complete 'tools/call', which ommd does not support yet"
-        ),
-        "unexpected: {msg}"
-    );
+    assert_eq!(msg, expected, "unexpected: {msg}");
     let _ = client.list_tools().await.unwrap();
     let err2 = client.call_tool("echo", json!({"text": "y"})).await.err().expect("must error again");
     let msg2 = format!("{:#}", err2);
-    assert_eq!(
-        msg2,
-        format!(
-            "MCP server 'ac8-input' requires additional input to complete 'tools/call', which ommd does not support yet"
-        ),
-        "unexpected: {msg2}"
-    );
+    assert_eq!(msg2, expected, "unexpected: {msg2}");
     // 假 server 紀錄：每次呼叫只送出一次 tools/call，共兩次。
     let reqs = request_lines(&dir);
     assert_eq!(
@@ -589,8 +578,8 @@ async fn ac8_input_required_errors_and_connection_still_usable() {
 
 
 /// 啟動慢的新版伺服器：啟動後睡 2.5 秒到超過探測上限才開始讀，對 `initialize` 回 `-32601`。
-/// `startup` 用 4000ms（探測上限 2 秒），第一個連線會在 `initialize` 送出後結束。
-/// 預期：連線成功、工具可用、啟動次數為 1、方法順序為 `server/discover`、`initialize`、`server/discover`。
+/// `startup` 用 4000ms（探測上限 2 秒）。預期：連線成功、工具可用、啟動次數為 1、
+/// 方法順序為 `server/discover`、`initialize`、`server/discover`。
 #[tokio::test]
 async fn ac1_modern_slow_start() {
     let name = "ac1-slow-new";
@@ -623,7 +612,7 @@ async fn ac1_modern_cached_uses_full_startup_time() {
     let dir = tempfile::tempdir().unwrap();
     // 第一次：普通新版 server，會探測 discover 並快取 Modern。
     {
-        let pool = pool(name, "discover_ok_new", &dir, 10_000, false, false);
+        let pool = pool(name, "discover_slow_new_second", &dir, 4000, false, true);
         let client = pool.client(name).await.unwrap();
         let _ = client.list_tools().await.unwrap();
         pool.shutdown().await;
@@ -634,8 +623,35 @@ async fn ac1_modern_cached_uses_full_startup_time() {
     let client = pool2.client(name).await.unwrap();
     let _ = client.list_tools().await.unwrap();
     let methods = all_methods(&dir);
-    // 第二次連線的最後兩個請求應為 server/discover、tools/list，且全程不送 initialize。
-    let last_two: Vec<&str> = methods.iter().rev().take(2).map(|m| m.as_str()).rev().collect();
-    assert_eq!(last_two, ["server/discover", "tools/list"], "cached modern last two must be discover, tools/list, got {last_two:?}");
-    assert!(!methods.iter().any(|m| m == "initialize"), "no initialize after cache");
+    // 全程（兩次連線）的方法順序，過濾掉 notifications/ 開頭的項目。
+    let filtered: Vec<&str> = methods
+        .iter()
+        .map(|m| m.as_str())
+        .filter(|m| !m.starts_with("notifications/"))
+        .collect();
+    assert_eq!(
+        filtered,
+        ["server/discover", "tools/list", "server/discover", "tools/list"],
+        "cached modern must not send initialize or re-probe, got {filtered:?}",
+    );
+}
+
+/// AC-1：`-32022` 但 `data.supported` 含 `2026-07-28` → 視為 Modern，連線成功、不送 `initialize`。
+#[tokio::test]
+async fn ac1_unsupported_error_listing_new_version_is_modern() {
+    let name = "ac1-unsupported-new";
+    let dir = tempfile::tempdir().unwrap();
+    let pool = pool(name, "discover_err_unsupported_new", &dir, 10_000, false, false);
+    let client = pool.client(name).await.unwrap();
+    let tools = client.list_tools().await.unwrap();
+    let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
+    assert_eq!(names, vec!["echo"]);
+    assert!(client.instructions().is_none(), "modern server instructions should be None");
+    // 全程不得送 initialize。
+    let methods = all_methods(&dir);
+    assert!(
+        !methods.iter().any(|m| m == "initialize"),
+        "must not send initialize for unsupported-but-listing-new-version server, got {:?}",
+        methods
+    );
 }

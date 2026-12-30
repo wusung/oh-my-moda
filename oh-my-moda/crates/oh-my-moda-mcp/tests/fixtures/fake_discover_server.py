@@ -50,12 +50,6 @@ discover_exit_first = True
 discover_late_pending_id = None
 discover_slow_start_first = True
 
-if MODE == "discover_slow_new":
-    time.sleep(2.5)
-if MODE == "discover_slow_new_second" and current_spawn_count == 2:
-    time.sleep(2.5)
-
-
 def send(obj):
     sys.stdout.write(json.dumps(obj) + "\n")
     sys.stdout.flush()
@@ -89,6 +83,11 @@ def next_spawn_count():
 
 
 current_spawn_count = next_spawn_count()
+
+if MODE == "discover_slow_new":
+    time.sleep(2.5)
+if MODE == "discover_slow_new_second" and current_spawn_count == 2:
+    time.sleep(2.5)
 
 
 def has_meta(params):
@@ -140,7 +139,7 @@ for line in sys.stdin:
             pass
         elif MODE == "hang_init_by_spawn" and current_spawn_count == 2:
             pass
-        elif MODE == "discover_slow_new":
+        elif MODE in ("discover_slow_new", "discover_slow_new_second"):
             send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "Method not found"}})
         else:
             send({
@@ -193,7 +192,13 @@ for line in sys.stdin:
 
         if MODE == "discover_ok_old":
             send({"jsonrpc": "2.0", "id": mid, "result": {"supportedVersions": ["2025-06-18"]}})
-        elif MODE in ("discover_ok_new", "discover_new_input_required", "discover_slow_new", "discover_no_meta"):
+        elif MODE in (
+            "discover_ok_new",
+            "discover_new_input_required",
+            "discover_slow_new",
+            "discover_slow_new_second",
+            "discover_no_meta",
+        ):
             send({
                 "jsonrpc": "2.0",
                 "id": mid,
@@ -238,6 +243,13 @@ for line in sys.stdin:
                 "id": mid,
                 "error": {"code": -32022, "message": "Unsupported protocol version",
                           "data": {"supported": []}},
+            })
+        elif MODE == "discover_err_unsupported_new":
+            send({
+                "jsonrpc": "2.0",
+                "id": mid,
+                "error": {"code": -32022, "message": "Unsupported protocol version",
+                          "data": {"supported": ["2026-07-28"]}},
             })
         elif MODE == "hang_all":
             pass
