@@ -47,3 +47,5 @@ ommd 現在讀取 `.claude/rules/` 的規則檔。以前只讀五個固定位置
 - cli 整合：2907 項通過、1 項失敗，失敗的是 `d252_resize::output_from_another_thread_right_after_a_resize`（縮放視窗時 MCP 事件印出後有殘字）。本 PR 沒有改終端機程式；同一 commit 重跑 `d252_` 三次都通過（各 9 項），已另行登錄為既有缺陷。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1024 bcb92f32077cc5af2fd88c23eb61729673ddc7a9（pr_merge.py）
