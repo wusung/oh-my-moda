@@ -28,43 +28,35 @@ pub struct Stub {
     pub port: u16,
     /// 每個請求的標頭區（第一行是請求行）與本文；沒有本文時為 `null`。
     log: Arc<Mutex<Vec<(String, Value)>>>,
-    answer: Answer,
-    models_answer: Answer,
-    chat: bool,
+    /// `GET /models` 的狀態碼與內容。
+    models: Arc<Mutex<(u16, Value)>>,
 }
 
 impl Stub {
-    /// Anthropic 格式，扮演 moda。`/models` 預設回 `{"data": [stub, m1, m2]}`。
+    /// Anthropic 格式，扮演 moda。
     pub fn start(answer: Answer) -> Self {
-        Self::serve(answer, default_models_answer, false)
+        Self::serve(answer, false)
     }
 
-    /// Chat Completions 格式，扮演自訂供應商。`/models` 預設回 `{"data": [stub, m1, m2]}`。
+    /// Chat Completions 格式，扮演自訂供應商。
     pub fn chat(answer: Answer) -> Self {
-        Self::serve(answer, default_models_answer, true)
+        Self::serve(answer, true)
     }
 
-    /// 如 `start`，但可指定 `/models` 的狀態碼與內容（SA-365）。
-    pub fn start_with_models(answer: Answer, models_answer: Answer) -> Self {
-        Self::serve(answer, models_answer, false)
-    }
-
-    /// 如 `chat`，但可指定 `/models` 的狀態碼與內容（SA-365）。
-    pub fn chat_with_models(answer: Answer, models_answer: Answer) -> Self {
-        Self::serve(answer, models_answer, true)
-    }
-
-    fn serve(answer: Answer, models_answer: Answer, chat: bool) -> Self {
+    fn serve(answer: Answer, chat: bool) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let stub = Self { port: listener.local_addr().unwrap().port(), log: Arc::default(), answer, models_answer, chat };
+        let stub = Self {
+            port: listener.local_addr().unwrap().port(),
+            log: Arc::default(),
+            models: Arc::new(Mutex::new((200, json!({"data": [{"id": "stub"}, {"id": "m1"}, {"id": "m2"}]})))),
+        };
         let log = Arc::clone(&stub.log);
+        let models = Arc::clone(&stub.models);
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 let log = Arc::clone(&log);
-                let answer = answer;
-                let models_answer = models_answer;
-                let chat = chat;
-                std::thread::spawn(move || respond(stream, &log, answer, models_answer, chat));
+                let models = Arc::clone(&models);
+                std::thread::spawn(move || respond(stream, &log, answer, chat, &models));
             }
         });
         stub
@@ -87,45 +79,11 @@ impl Stub {
     pub fn models(&self) -> Vec<String> {
         self.posts().iter().map(|body| body["model"].as_str().unwrap_or_default().to_string()).collect()
     }
-}
 
-impl Env {
-    /// 如 `new`，但 moda 的 `/models` 使用指定的狀態碼與內容（SA-365）。
-    pub fn start_with_models(answer: Answer, models_answer: Answer, extra: Value) -> Self {
-        let env = Self {
-            sb: Sandbox::new(),
-            moda: Stub::start_with_models(answer, models_answer),
-            acme: Stub::chat(answer),
-        };
-        let mut settings = json!({"providers": {"acme": {
-            "apiKey": ACME_KEY, "baseURL": format!("http://127.0.0.1:{}/v1", env.acme.port)
-        }}});
-        settings.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
-        env.sb.settings(settings);
-        env
+    /// 之後的 `GET /models` 都回這個狀態碼與內容。
+    pub fn set_models(&self, status: u16, body: Value) {
+        *self.models.lock().unwrap() = (status, body);
     }
-
-    /// 如 `new`，但 acme 的 `/models` 使用指定的狀態碼與內容（SA-365）。
-    pub fn chat_with_models(answer: Answer, models_answer: Answer, extra: Value) -> Self {
-        let env = Self {
-            sb: Sandbox::new(),
-            moda: Stub::start(answer),
-            acme: Stub::chat_with_models(answer, models_answer),
-        };
-        let mut settings = json!({"providers": {"acme": {
-            "apiKey": ACME_KEY, "baseURL": format!("http://127.0.0.1:{}/v1", env.acme.port)
-        }}});
-        settings.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
-        env.sb.settings(settings);
-        env
-    }
-}
-
-/// SA-365 與 D-330 共用：自訂供應商 `acme` 的測試金鑰、輸出與環境。
-
-/// `/models` 預設回應：200 與 stub、m1、m2。
-fn default_models_answer(_: &Value) -> (u16, Value) {
-    (200, json!({"data": [{"id": "stub"}, {"id": "m1"}, {"id": "m2"}]}))
 }
 
 fn read_request(stream: &mut TcpStream) -> Option<(String, Value)> {
@@ -156,19 +114,10 @@ fn completion(content: &Value) -> Value {
         "choices": [{"index": 0, "message": message, "finish_reason": reason}]})
 }
 
-fn respond(
-    mut stream: TcpStream,
-    log: &Mutex<Vec<(String, Value)>>,
-    answer: Answer,
-    models_answer: Answer,
-    chat: bool,
-) {
+fn respond(mut stream: TcpStream, log: &Mutex<Vec<(String, Value)>>, answer: Answer, chat: bool, models: &Mutex<(u16, Value)>) {
     let Some((line, body)) = read_request(&mut stream) else { return };
-    let (status, reply) = if line.starts_with("GET /models") {
-        let (status, reply) = models_answer(&body);
-        (status, reply)
-    } else if line.starts_with("GET ") {
-        (200, json!({"data": [{"id": "stub"}, {"id": "m1"}, {"id": "m2"}]}))
+    let (status, reply) = if line.starts_with("GET ") {
+        models.lock().unwrap().clone()
     } else {
         let (status, content) = answer(&body);
         let stop = if content[0]["type"] == "tool_use" { "tool_use" } else { "end_turn" };
@@ -208,6 +157,15 @@ impl Env {
             "apiKey": ACME_KEY, "baseURL": format!("http://127.0.0.1:{}/v1", env.acme.port)}}});
         settings.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
         env.sb.settings(settings);
+        env
+    }
+
+    /// 與 `new` 相同，另把 `extra` 的鍵併入 `providers.acme`。
+    pub fn with_acme(answer: Answer, extra: Value) -> Self {
+        let env = Self::new(answer, json!({}));
+        let mut acme = json!({"apiKey": ACME_KEY, "baseURL": format!("http://127.0.0.1:{}/v1", env.acme.port)});
+        acme.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        env.sb.settings(json!({"providers": {"acme": acme}}));
         env
     }
 
