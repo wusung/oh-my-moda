@@ -46,3 +46,5 @@ Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/D-329-swe-20262697
 | `d329_` | `6c026bb28`（較早版本） | 2 過，2 失敗（run 52700630173）：測試沒有重設紀錄、比對沒有考慮換行，之後已修正 |
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1036 8d291e535fb1974a83ed9301ffcb8c7862d1215a（pr_merge.py）
