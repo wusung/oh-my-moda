@@ -11,6 +11,7 @@ use std::io::{self, BufRead};
 use std::env;
 use oh_my_moda_cli::welcome;
 // REQ-091：`/goal` 指令處理已拆到 goal_command.rs（interactive.rs 單檔行數上限）。
+mod announcement;
 mod auto_recap;
 mod background_review;
 mod bar_input;
@@ -38,6 +39,7 @@ pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str, agent_
     let ascii = oh_my_moda_agent::bullet_glyph() != "●";
     println!("{}", welcome::welcome_box(current_dir, model_name, agent_name, ascii));
     let _ = io::stdout().flush();
+    announcement::show();
 }
 
 /// Interactive loop for handling slash commands.
