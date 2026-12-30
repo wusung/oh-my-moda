@@ -4,6 +4,7 @@
 //! 壓縮後重新載入時只換中間那一段，不做字串搜尋。
 
 use crate::claude_md::rules::ScopedRule;
+use crate::subagent::startup::Instructions;
 use std::sync::{Arc, RwLock};
 
 /// 專案指示檔區塊的共用儲存。`Agent` 與各迴圈共用，因此 `&self` 即可更新，供後續回合使用。
@@ -14,6 +15,8 @@ pub(crate) struct ClaudeMdStore {
     block: RwLock<Option<String>>,
     /// 有 `paths` 的規則，碰到符合的檔案時才送出（REQ-182）。
     scoped: RwLock<Arc<Vec<ScopedRule>>>,
+    /// 子代理指示檔範圍（REQ-332 FR-332-16）：壓縮後重新載入時自動沿用。
+    scope: RwLock<Instructions>,
 }
 
 impl ClaudeMdStore {
@@ -23,6 +26,14 @@ impl ClaudeMdStore {
 
     pub(crate) fn set_scoped(&self, rules: Vec<ScopedRule>) {
         *self.scoped.write().unwrap_or_else(|e| e.into_inner()) = Arc::new(rules);
+    }
+
+    pub(crate) fn scope(&self) -> Instructions {
+        *self.scope.read().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub(crate) fn set_scope(&self, scope: Instructions) {
+        *self.scope.write().unwrap_or_else(|e| e.into_inner()) = scope;
     }
 }
 

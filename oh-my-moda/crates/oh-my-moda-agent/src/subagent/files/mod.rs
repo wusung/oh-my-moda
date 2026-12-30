@@ -9,7 +9,7 @@ use crate::skill_catalog::project_dirs;
 use oh_my_moda_config::printable::is_unprintable;
 use oh_my_moda_config::settings::PermissionMode;
 use oh_my_moda_config::trust::{self, TrustLevel};
-use crate::subagent::{AgentType, SubagentManager};
+use crate::subagent::{AgentType, SubagentManager, startup::Instructions};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -80,7 +80,11 @@ pub fn load(dirs: &AgentDirs) -> Loaded {
     for (layer, root) in roots(dirs) {
         let folder = root.ancestors().nth(2).unwrap_or(&root).to_path_buf();
         let found = load_root(&root, &mut out);
-        for (name, (path, agent)) in found {
+        for (name, (path, mut agent)) in found {
+            // FR-332-16：managed 目錄的代理連 managed 的 `claudeMd` 也不載入。
+            if layer == Layer::Managed && agent.instructions == Instructions::ManagedOnly {
+                agent.instructions = Instructions::None;
+            }
             if seen.insert(name) {
                 out.winners.push(Winner { layer, path, folder: folder.clone(), agent });
             }
