@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 fn layer(name: &str, v: Value) -> (String, PathBuf, Settings, FallbackParse) {
     let path = PathBuf::from(format!("{name}.json"));
-    let parsed = Settings::from_obj(v.as_object().unwrap().clone(), &path);
+    let parsed = Settings::from_obj(v.as_object().unwrap().clone(), &path, name);
     (name.to_string(), path, parsed.settings, parsed.fallback)
 }
 

@@ -133,11 +133,25 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
         context: "context",
         keybindings: "keybindings",
         output_style: "outputStyle",
-        providers: "providers",
         skills: "skills",
         statusline: "statusLine",
         vim: "vim",
         worktree: "worktree",
+    }
+    // providers：依 id 逐筆取代（FR-323-03/04），不整段取代。managed 有設定時，
+    // 其各 id 覆蓋同 id 的 file 層值；file 層獨有的 id 保留。providers_disabled 同樣依 id 合併。
+    if managed.layer_keys.has("providers")
+        || managed.providers != def.providers
+        || !managed.providers_disabled.is_empty()
+    {
+        for (id, provider) in &managed.providers {
+            base.providers.insert(id.clone(), provider.clone());
+            base.providers_disabled.remove(id);
+        }
+        for (id, reason) in &managed.providers_disabled {
+            base.providers.remove(id);
+            base.providers_disabled.insert(id.clone(), reason.clone());
+        }
     }
     sandbox::overlay(&mut base.sandbox, &managed.sandbox, &managed.layer_keys); // SA-317：逐鍵，不整段取代
     sandbox::collect_network_rules(&mut base.sandbox.trusted, &managed.permissions, true); // SA-336
@@ -423,7 +437,7 @@ fn merge_candidates(
                 continue;
             }
         };
-        let parsed = Settings::from_obj(obj.clone(), &path);
+        let parsed = Settings::from_obj(obj.clone(), &path, &layer);
         for f in &parsed.failures {
             warnings.push(format!(
                 "settings 區段無法解析（fail-closed: {}）：{}：{}",
@@ -453,7 +467,7 @@ fn merge_candidates(
         top = Some((layer, path));
     }
     let layer = top.map(|(layer, path)| {
-        let mut parsed = Settings::from_obj(merged, &path);
+        let mut parsed = Settings::from_obj(merged, &path, &layer);
         bare_model.restore(&mut parsed.settings.model);
         parsed.settings.model_origins = origins;
         parsed.settings.auto_mode = auto_mode;

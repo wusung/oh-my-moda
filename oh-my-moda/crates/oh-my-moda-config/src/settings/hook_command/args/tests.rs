@@ -41,7 +41,7 @@ fn invalid_args_warn_without_dropping_settings() {
         }
     });
     std::fs::write(&path, body.to_string()).unwrap();
-    let parsed = Settings::from_file(&path).unwrap();
+    let parsed = Settings::from_file(&path, "user").unwrap();
     assert!(parsed.failures.is_empty() && !parsed.fail_closed, "{:?}", parsed.failures);
     assert_eq!(parsed.settings.permissions.deny, ["Read"]);
     assert_eq!(parsed.settings.hooks.hooks["Stop"][0].hooks.len(), 2);

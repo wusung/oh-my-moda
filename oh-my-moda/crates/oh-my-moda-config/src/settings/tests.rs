@@ -661,7 +661,7 @@ fn fail_closed_parse_failure_yields_no_allow_effect() {
     std::fs::create_dir_all(&base).unwrap();
     let file = base.join("bad.json");
     std::fs::write(&file, r#"{"permissions": {"allow": 123}}"#).unwrap();
-    let parsed = Settings::from_file(&file).expect("整檔仍是合法 JSON，應走 section 級降級");
+    let parsed = Settings::from_file(&file, "user").expect("整檔仍是合法 JSON，應走 section 級降級");
     assert!(parsed.fail_closed);
     assert!(parsed.settings.permissions.allow.is_empty());
     assert!(parsed.failures.iter().any(|f| f.starts_with("permissions：")));

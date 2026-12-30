@@ -4,7 +4,7 @@ use super::*;
 use std::path::Path;
 
 fn parse(v: serde_json::Value) -> ParsedSettings {
-    Settings::from_obj(v.as_object().unwrap().clone(), Path::new("/x"))
+    Settings::from_obj(v.as_object().unwrap().clone(), Path::new("/x"), "user")
 }
 
 #[test]

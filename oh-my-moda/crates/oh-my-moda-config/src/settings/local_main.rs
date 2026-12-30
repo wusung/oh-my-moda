@@ -55,8 +55,8 @@ pub(super) fn reduce(mut obj: Map<String, Value>) -> Map<String, Value> {
 }
 
 /// `/permissions` 用：讀取並縮減後解析。
-pub(super) fn parse(path: &Path) -> anyhow::Result<super::from_file::ParsedSettings> {
-    Ok(Settings::from_obj(reduce(layer_merge::read_obj(path)?), path))
+pub(super) fn parse(path: &Path, layer: &str) -> anyhow::Result<super::from_file::ParsedSettings> {
+    Ok(Settings::from_obj(reduce(layer_merge::read_obj(path)?), path, layer))
 }
 
 /// 與 cwd 的 `.claude/settings.local.json` 是同一個檔案。

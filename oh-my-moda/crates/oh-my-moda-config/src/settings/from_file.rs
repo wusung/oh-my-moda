@@ -5,10 +5,10 @@ use serde::Deserialize;
 use std::path::Path;
 use super::policy_layers::take_policy_keys;
 use super::{
-    hook_on_failure, hook_policy, layer_merge, parse_fallback_value, sandbox, skill_shell, skills, statusline, worktree,
-    BashOutputMaxChars, CheckpointSettings, ContextSettings, FallbackParse, HooksSettings, HttpHookLimits,
-    KeybindingsSettings, ModelSettings, PermissionsSettings, PluginRedirectsSettings, Settings,
-    SkillListingSettings, SkillsSettings, VimSettings, WorktreeSettings,
+    hook_on_failure, hook_policy, layer_merge, parse_fallback_value, provider, sandbox, skill_shell, skills, statusline,
+    worktree, BashOutputMaxChars, CheckpointSettings, ContextSettings, FallbackParse, HooksSettings, HttpHookLimits,
+    KeybindingsSettings, ModelSettings, PermissionsSettings, PluginRedirectsSettings, Settings, SkillListingSettings,
+    SkillsSettings, VimSettings, WorktreeSettings,
 };
 
 pub(super) fn deserialize_tools<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::Error>
@@ -96,13 +96,18 @@ pub(super) fn sanitize_parse_error(msg: &str) -> String {
 
 impl Settings {
     /// 分段解析 settings 檔（FR-153-12/13/15）：各 section 獨立解析；permissions/sandbox 失敗 → `fail_closed`；整檔不可讀 → `Err`。
-    pub(super) fn from_file<P: AsRef<Path>>(path: P) -> Result<ParsedSettings> {
+    pub(super) fn from_file<P: AsRef<Path>>(path: P, layer: &str) -> Result<ParsedSettings> {
         let path = path.as_ref();
-        Ok(Self::from_obj(layer_merge::read_obj(path)?, path))
+        Ok(Self::from_obj(layer_merge::read_obj(path)?, path, layer))
     }
 
-    /// 分段解析已讀入的頂層物件（`path` 僅供 fail-closed 來源標示）。
-    pub(super) fn from_obj(obj: serde_json::Map<String, serde_json::Value>, path: &Path) -> ParsedSettings {
+    /// 分段解析已讀入的頂層物件（`path` 僅供 fail-closed 來源標示；`layer` 用於 `providers`
+    /// 區段的專案/local 層限制，FR-323-03）。
+    pub(super) fn from_obj(
+        obj: serde_json::Map<String, serde_json::Value>,
+        path: &Path,
+        layer: &str,
+    ) -> ParsedSettings {
         let mut obj = worktree::normalize_keys(sandbox::normalize_keys(crate::permission_mode::normalize_default_mode(obj))); // D-058：permissions.defaultMode；D-142：sandbox 鍵名；D-152：worktree.baseRef
         let mut failures = hook_on_failure::drop_invalid(&mut obj); // SA-311：須在解析各區段之前
         failures.extend(crate::permission_mode::invalid_value::reset(&mut obj)); // SA-307
@@ -139,6 +144,10 @@ impl Settings {
         let fail_closed_source = hook_policy::fail_closed_source(&failures, path);
         let fail_closed = fail_closed_source.is_some();
 
+        let providers_parse = provider::parse::parse_providers_section(obj.get("providers"), layer, &mut failures);
+        let providers = providers_parse.providers;
+        let providers_disabled = providers_parse.disabled;
+
         let settings = Settings {
             model,
             permissions,
@@ -164,7 +173,8 @@ impl Settings {
             disable_auto_mode: obj.get("disableAutoMode").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
             model_policy_raw,
             tools: parse_tools_value(obj.get("tools")),
-            providers: section!("providers", crate::credentials::ProvidersSettings),
+            providers,
+            providers_disabled,
             inference_idp_oidc: obj.get("inferenceIdpOidc").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
             allowed_tools: crate::tool_rules::list_from_keys(&obj, &["allowedTools", "allowed_tools"]), // REQ-013
             disallowed_tools: crate::tool_rules::list_from_keys(&obj, &["disallowedTools", "disallowed_tools"]),

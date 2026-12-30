@@ -17,7 +17,7 @@ fn merged(managed: Option<Value>, layers: &[(&str, Value)]) -> Settings {
             (layer.to_string(), path)
         })
         .collect();
-    let managed = managed.map(|v| Settings::from_obj(v.as_object().unwrap().clone(), Path::new("managed.json")).settings);
+    let managed = managed.map(|v| Settings::from_obj(v.as_object().unwrap().clone(), Path::new("managed.json"), "managed").settings);
     let (mut warnings, mut sources, mut hooks) = (Vec::new(), Vec::new(), HookLayers::default());
     let (file, _, _) = merge_candidates(candidates, managed.as_ref(), false, true, &mut warnings, &mut sources, &mut hooks);
     let file = file.expect("至少一層").2;
@@ -272,7 +272,7 @@ fn managed_only_fills_trusted_from_managed() {
     // SA-340：只有 managed 層時，信任清單也由 managed 自己填入。
     use crate::settings::sandbox::CredentialsPreset;
     let obj = json!({"sandbox": {"filesystem": {"allowRead": ["~/.aws"]}, "credentials": {"preset": "none"}}});
-    let managed = Settings::from_obj(obj.as_object().unwrap().clone(), Path::new("managed.json")).settings;
+    let managed = Settings::from_obj(obj.as_object().unwrap().clone(), Path::new("managed.json"), "managed").settings;
     let s = super::super::managed_only(&managed);
     assert_eq!(s.sandbox.trusted.allow_read, ["~/.aws"]);
     assert_eq!(s.sandbox.trusted.preset, Some(CredentialsPreset::Off));
@@ -354,7 +354,7 @@ fn network_allow_rules_respect_the_allowlist_policy() {
 #[test]
 fn managed_alone_supplies_network_rules_and_flags() {
     let obj = with_sandbox(network_rules("managed"), json!({"network": {"strictAllowlist": true, "allowManagedDomainsOnly": true}}));
-    let managed = Settings::from_obj(obj.as_object().unwrap().clone(), Path::new("managed.json")).settings;
+    let managed = Settings::from_obj(obj.as_object().unwrap().clone(), Path::new("managed.json"), "managed").settings;
     let trusted = super::super::managed_only(&managed).sandbox.trusted;
     assert_eq!((trusted.network_allow, trusted.network_deny), (allowed_by(&["managed"]), vec!["deny-managed.test".to_string()]));
     assert!(trusted.strict_allowlist && trusted.managed_domains_only);

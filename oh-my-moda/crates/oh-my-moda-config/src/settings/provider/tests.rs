@@ -1,5 +1,5 @@
 use super::*;
-use crate::credentials::ProviderSettings;
+use crate::settings::provider::definition::ProviderSettings;
 
 fn provider_settings(base_url: &str) -> ProviderSettings {
     ProviderSettings { base_url: base_url.to_string(), ..Default::default() }
@@ -68,4 +68,25 @@ fn provider_without_base_url_has_no_endpoint() {
     assert_eq!(r.provider, "ollama");
     assert_eq!(r.model, "llama3");
     assert_eq!(r.endpoint, None);
+}
+
+#[test]
+fn provider_defined_true_for_moda_and_known() {
+    let s = Settings::default();
+    assert!(s.provider_defined("moda"));
+    assert!(!s.provider_defined("acme"));
+
+    let mut s2 = Settings::default();
+    s2.providers.insert("acme".to_string(), ProviderSettings::default());
+    assert!(s2.provider_defined("acme"));
+    assert!(s2.provider_defined("moda"));
+}
+
+#[test]
+fn provider_defined_true_for_disabled() {
+    let mut s = Settings::default();
+    s.providers_disabled.insert("acme".to_string(), "test".to_string());
+    assert!(s.provider_defined("acme"));
+    assert_eq!(s.disabled_reason("acme"), Some("test"));
+    assert_eq!(s.disabled_reason("nonexistent"), None);
 }

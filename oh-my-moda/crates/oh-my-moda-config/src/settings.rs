@@ -1,5 +1,6 @@
 use anyhow::Result;
 use serde::Deserialize;
+use std::collections::BTreeMap;
 #[cfg(test)] use std::env; // settings/tests.rs 經 `use super::*` 使用
 #[cfg(test)] use std::fs; // 同上
 use std::path::PathBuf;
@@ -11,8 +12,8 @@ pub mod layer_merge;
 mod model_access; // D-113：endpoint 與金鑰的單一取得函式
 pub(crate) use model_access::key_policy;
 pub use model_access::{AccessDenied, Endpoint, EndpointBlocked, EndpointSource, ModaKeyBlocked, ModelAccess};
-mod provider; // REQ-323 第 1a 批：供應商定義與 `provider/model` 名稱解析
-pub use provider::{ProviderRef, resolve_provider};
+pub(crate) mod provider; // REQ-323 第 1a 批：供應商定義與 `provider/model` 名稱解析
+pub use provider::{check_base_url, ProviderRef, ProviderSettings, ProvidersSettings, resolve_provider};
 #[cfg(test)] mod managed_file_tests;
 mod safe_mode;
 pub mod keybindings;
@@ -33,6 +34,7 @@ pub use skills::{listing_budget_from_env, SkillListingSettings, SkillOverride, S
 pub use crate::settings::vim::{EditorMode, VimSettings};
 pub use crate::settings::checkpoint::CheckpointSettings;
 pub use worktree::WorktreeSettings;
+use crate::credentials::DEFAULT_PROVIDER;
 use crate::model_policy::{DefaultResolution, ModelPolicy};
 use crate::permission_gate;
 mod fallback;
@@ -171,7 +173,10 @@ pub struct Settings {
     pub disable_bypass_gate: permission_gate::GateState,
     #[serde(skip)]
     pub disable_auto_gate: permission_gate::GateState,
-    #[serde(default)] pub providers: crate::credentials::ProvidersSettings, // REQ-221 FR-221-08 `providers.<id>.apiKey`
+    #[serde(default)] pub providers: ProvidersSettings, // REQ-221 FR-221-08 `providers.<id>.apiKey`
+    /// 因定義無效而停用的供應商：id → 停用原因。停用的 id 仍算已定義，
+    /// 選用時報錯並列出原因，不退回 `moda`（FR-323-06）。
+    #[serde(skip)] pub providers_disabled: BTreeMap<String, String>,
     /// REQ-252 FR-252-01：IdP OIDC 識別碼（`inferenceIdpOidc`）；僅 managed settings 生效。
     #[serde(default, rename = "inferenceIdpOidc")]
     pub inference_idp_oidc: Option<String>,
@@ -213,6 +218,7 @@ impl Default for Settings {
                 disable_bypass_gate: permission_gate::GateState::default(),
                 disable_auto_gate: permission_gate::GateState::default(),
                 providers: Default::default(),
+                providers_disabled: Default::default(),
                 inference_idp_oidc: None,
         }
     }
@@ -327,6 +333,21 @@ impl Settings {
         warnings.extend(policy_warnings);
         warnings.extend(hook_command::field_warnings(&settings.hooks));
         SettingsReport { settings, issues, warnings, sources }
+    }
+}
+
+impl Settings {
+    /// 供應商是否已定義：`moda` 永遠已定義；自訂供應商即便因定義無效而停用，
+    /// 仍算已定義（FR-323-06：選用時報錯，不退回 `moda`）。
+    pub fn provider_defined(&self, id: &str) -> bool {
+        id == DEFAULT_PROVIDER
+            || self.providers.contains_key(id)
+            || self.providers_disabled.contains_key(id)
+    }
+
+    /// 已停用供應商的停用原因（不含金鑰值），供選用時回錯與顯示用。
+    pub fn disabled_reason(&self, id: &str) -> Option<&str> {
+        self.providers_disabled.get(id).map(String::as_str)
     }
 }
 

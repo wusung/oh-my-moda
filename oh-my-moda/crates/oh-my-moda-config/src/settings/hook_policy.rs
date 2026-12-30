@@ -205,7 +205,7 @@ pub(super) fn parse_managed(mut obj: Map<String, Value>, path: &Path) -> ParsedS
     if matches!(switches.disable_all, Some(Err(_))) {
         obj.remove(DISABLE_ALL);
     }
-    let mut parsed = Settings::from_obj(obj, path);
+    let mut parsed = Settings::from_obj(obj, path, "managed");
     parsed.settings.hook_switches = switches;
     parsed
 }
