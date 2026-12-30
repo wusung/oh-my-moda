@@ -126,7 +126,7 @@ impl Env {
     #[track_caller]
     fn run(&self, args: &[&str], envs: &[(&str, Option<&str>)], stdin: &str) -> Out {
         let mut cmd = self.sb.command(self.moda.port, args);
-        cmd.env("CLAUDE_CODE_MAX_RETRIES", "0");
+        cmd.env("CLAUDE_CODE_MAX_RETRIES", "1");
         for (name, value) in envs {
             match value {
                 Some(value) => cmd.env(name, value),
