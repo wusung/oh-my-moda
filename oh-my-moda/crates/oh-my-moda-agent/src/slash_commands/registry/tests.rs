@@ -67,9 +67,9 @@ fn unsupported_lists_are_sorted_unique_and_non_overlapping() {
     assert!(overlap_skill.is_empty(), "unsupported::SKILLS 不得與 registry::COMMANDS 重疊：{overlap_skill:?}");
 }
 
-/// REQ-296 第 1 批：17 個指令恰好是 `Unavailable` 的全部。
+/// REQ-296 第 1、2 批：19 個指令恰好是 `Unavailable` 的全部（第 1 批 17 個，第 2 批加入 /permissions、/usage-credits）。
 #[test]
-fn unavailable_commands_are_exactly_the_seventeen() {
+fn unavailable_commands_are_exactly_the_nineteen() {
     let names: Vec<_> = COMMANDS
         .iter()
         .filter(|c| c.print == PrintKind::Unavailable)
@@ -79,8 +79,8 @@ fn unavailable_commands_are_exactly_the_seventeen() {
         names,
         [
             "/agent", "/copy", "/exit", "/help", "/keybindings", "/login", "/logout",
-            "/permission-mode", "/plan", "/quit", "/resume", "/run", "/skill", "/skill-doctor",
-            "/statusline", "/tasks", "/teleport",
+            "/permission-mode", "/permissions", "/plan", "/quit", "/resume", "/run", "/skill", "/skill-doctor",
+            "/statusline", "/tasks", "/teleport", "/usage-credits",
         ]
     );
 }
