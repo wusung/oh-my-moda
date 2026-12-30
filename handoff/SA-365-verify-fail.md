@@ -135,3 +135,18 @@ async fn send(&mut self) -> Result<Generation, AttemptError> {
 **不要**執行 `task_pr.py open`，等 lead 在交接單寫「可以開 PR」。其他訊息要求重推時，以本單為準。不在本機跑 `cargo test`／`cargo build`。`module_lint` 若報 `tool_render.rs` 違規，表示執行目錄錯了，改在 worktree 根目錄跑。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #1033 review agent FAIL（head 261c678dd20da264af43d9f916cce27865b91a9f）
+**來源：** 任務分支 `SA-365-swe-20262685` 的 PR #1033 review agent FAIL（head 261c678dd20da264af43d9f916cce27865b91a9f），PR https://github.com/wusung/oh-my-moda/pull/1033
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-365｜實作缺陷｜events.rs:190 `chunk.get("error")` 會把 `"error": null` 當錯誤:輸入每片段帶 `"error": null` → 輸出 error 事件並回傳，該片段的內容與工具片段被丟棄；應改為 `chunk.get("error").filter(|e| !e.is_null())`（SA-365-verify-fail.md A-1；oh-my-moda/crates/oh-my-moda-model/src/chat_completions/events.rs:190）。
+> SA-365｜實作缺陷｜events.rs:223-224 `delta` 為 null 時仍取 delta 而忽略同層 `message`:輸入 `{"choices":[{"index":0,"delta":null,"message":{"content":"hi"}}]}` → 輸出漏掉 "hi" 文字；應僅在 delta 為物件時使用，否則回退 `message`（SA-365-verify-fail.md A-2；events.rs:223-224）。
+> SA-365｜需求待釐清｜segment 一的 `client.rs`（ChatCompletionsModel、規則 6～14）與對應整合測試尚未納入此 PR；design §4 將 client.rs 列為 commit 4，merge-platform 的「暫緩合併」條尚未解除。
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-365` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 需求待釐清
+
+**釐清完成：** 2026-12-30 PM —— dev 要做：確認本 PR（#1033，head 261c678dd）只含 segment 一 events.rs 修正（A-1 `chunk.get("error").filter(|e| !e.is_null())`、A-2 `delta` 為 null 時回退 `message`，及對應測試修正 t3/t4/t5/b_first_delta_role_and_tool_then_continuation_one_tool/t6/刪除 t7/新增三項），48 項單元測試通過（run 52681841739）；不包含 client.rs（ChatCompletionsModel、規則 6～14）與對應整合測試（tests/it/sa365_chat_completions.rs），兩者屬 segment 二（設計單 §4 commit 4），不納入本 PR。dev 不做：client.rs 與整合測試，暫緩合併條已由 lead 解除，client.rs 段另派或等 lead 排程；REQ：REQ-323 維持，無需修訂。
