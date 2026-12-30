@@ -23,7 +23,9 @@ impl MaxTokensField {
 }
 
 /// Chat Completions 協定的請求設定；不含任何金鑰值。
-#[derive(Debug, Clone)]
+///
+/// `Debug` 只列欄位名稱，標頭只列名稱不列值（NFR-323-01）。
+#[derive(Clone, Default)]
 pub struct ChatConfig {
     /// 供應商 id（與 settings 中的 `providers.<id>` 相同）。
     pub provider_id: String,
@@ -49,21 +51,21 @@ pub struct ChatConfig {
     pub key_source: Option<String>,
 }
 
-impl Default for ChatConfig {
-    fn default() -> Self {
-        Self {
-            provider_id: String::new(),
-            base_url: String::new(),
-            model: String::new(),
-            version: String::new(),
-            headers: ExtraHeaders::new(),
-            max_tokens_field: MaxTokensField::default(),
-            limit_output: None,
-            limit_context: None,
-            effort: None,
-            effort_levels: Vec::new(),
-            key_source: None,
-        }
+impl std::fmt::Debug for ChatConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ChatConfig")
+            .field("provider_id", &self.provider_id)
+            .field("base_url", &self.base_url)
+            .field("model", &self.model)
+            .field("version", &self.version)
+            .field("headers", &self.headers)
+            .field("max_tokens_field", &self.max_tokens_field)
+            .field("limit_output", &self.limit_output)
+            .field("limit_context", &self.limit_context)
+            .field("effort", &self.effort)
+            .field("effort_levels", &self.effort_levels)
+            .field("key_source", &self.key_source)
+            .finish()
     }
 }
 

@@ -4,6 +4,7 @@
 //! 禁用的標頭名稱、無效名稱與含換行的名稱/值一律拒絕；錯誤訊息與 `Debug`
 //! 不含標頭值（NFR-323-01）。
 
+use reqwest::header::{HeaderName, HeaderValue};
 use reqwest::RequestBuilder;
 
 /// 禁用的標頭名稱（小寫），送往自訂供應商時一律不得設定（FR-323-40）。
@@ -43,10 +44,20 @@ impl std::fmt::Display for HeaderRejected {
 impl std::error::Error for HeaderRejected {}
 
 /// 只送給單一供應商的額外標頭，與 `User-Agent`。
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+///
+/// `Debug` 只列名稱，不列值（NFR-323-01）。
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct ExtraHeaders {
     /// 小寫名稱 → 值（已驗證過）。
     inner: Vec<(String, String)>,
+}
+
+impl std::fmt::Debug for ExtraHeaders {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_set()
+            .entries(self.inner.iter().map(|(name, _)| name.as_str()))
+            .finish()
+    }
 }
 
 impl ExtraHeaders {
@@ -62,10 +73,15 @@ impl ExtraHeaders {
         Ok(this)
     }
 
-    /// 加入一組標頭（名稱小寫化後儲存）。
+    /// 加入一組標頭（名稱小寫化後儲存）。同名標頭（不分大小寫）以後加入的值取代。
     pub fn insert(&mut self, name: &str, value: &str) -> Result<(), HeaderRejected> {
         check_header(name, value)?;
-        self.inner.push((name.to_ascii_lowercase(), value.to_string()));
+        let lower = name.to_ascii_lowercase();
+        if let Some(entry) = self.inner.iter_mut().find(|(n, _)| *n == lower) {
+            entry.1 = value.to_string();
+        } else {
+            self.inner.push((lower, value.to_string()));
+        }
         Ok(())
     }
 
@@ -100,18 +116,17 @@ fn check_header(name: &str, value: &str) -> Result<(), HeaderRejected> {
             reason: "forbidden header name",
         });
     }
-    if name.is_empty() || !name.chars().all(is_name_char) {
-        return Err(HeaderRejected {
+    HeaderName::from_bytes(name.as_bytes())
+        .map_err(|_| HeaderRejected {
             name: name.to_string(),
             reason: "invalid header name",
-        });
-    }
+        })?;
+    HeaderValue::from_str(value)
+        .map_err(|_| HeaderRejected {
+            name: name.to_string(),
+            reason: "invalid header value",
+        })?;
     Ok(())
-}
-
-/// HTTP 標頭名稱可用的字元（RFC 9110 token）。
-fn is_name_char(c: char) -> bool {
-    c.is_ascii_alphanumeric() || "!#$%&'*+-.^_`|~".contains(c)
 }
 
 #[cfg(test)]

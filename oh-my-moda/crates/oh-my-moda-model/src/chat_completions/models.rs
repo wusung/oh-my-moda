@@ -1,11 +1,14 @@
 //! Chat Completions 協定的模型清單（REQ-323 FR-323-11、FR-323-40）。
 //!
 //! `GET {base_url}/models`，只去掉結尾的 `/`，不補 `/v1`。
+//! 錯誤訊息含供應商 id、主機、狀態碼；401 另列金鑰來源；不含金鑰與標頭值。
 
-use reqwest::Client;
+use crate::anthropic::KeyResolver;
+use crate::client_timeouts::ClientTimeouts;
+use crate::error::{HttpStatusError, endpoint_host};
 use serde_json::Value;
 
-use super::headers::ExtraHeaders;
+use super::config::ChatConfig;
 
 /// 模型清單網址：只去掉結尾的 `/`，不補 `/v1`。
 pub(crate) fn models_url(base_url: &str) -> String {
@@ -13,32 +16,53 @@ pub(crate) fn models_url(base_url: &str) -> String {
 }
 
 /// 取得供應商的模型清單，回傳原始 JSON（呼叫端自行解析 `data[*].id`）。
+///
+/// `key`：沒有解析器或回 `Ok(None)` 時不帶 `Authorization`；`Ok(Some(k))` 時
+/// 帶 `Authorization: Bearer <k>`；`Err` 時回錯且不送請求。
 pub async fn list_models(
-    client: &Client,
-    base_url: &str,
-    headers: &ExtraHeaders,
-    version: &str,
+    client: &reqwest::Client,
+    config: &ChatConfig,
+    key: Option<&KeyResolver>,
 ) -> Result<Value, anyhow::Error> {
-    let url = models_url(base_url);
-    let request = client.get(&url);
-    let request = headers.apply(request, version);
-    let response = request
-        .send()
-        .await
-        .map_err(|e| anyhow::anyhow!("failed to send model list request to {url}: {e}"))?;
+    let url = models_url(&config.base_url);
+    let host = endpoint_host(&config.base_url);
+    let timeouts = ClientTimeouts::from_env();
+
+    let mut request = client.get(&url);
+    request = config.headers.apply(request, &config.version);
+    match key {
+        None => {}
+        Some(resolver) => match resolver()? {
+            Some(k) => request = request.header("Authorization", format!("Bearer {k}")),
+            None => {}
+        },
+    }
+
+    let response = timeouts.send(&host, request).await?;
     let status = response.status();
     if !status.is_success() {
-        let body = response.text().await.unwrap_or_default();
-        let snippet: String = body.chars().take(200).collect();
-        return Err(anyhow::anyhow!(
-            "model endpoint returned HTTP {} for /models: {snippet}",
-            status.as_u16()
-        ));
+        let code = status.as_u16();
+        let err = HttpStatusError::from_response(host, response, &timeouts).await;
+        let snippet = err.snippet.clone();
+        let message = if code == 401 {
+            format!(
+                "provider {} model endpoint {} returned HTTP 401: {snippet} (key_source: {:?})",
+                config.provider_id, err.host, config.key_source
+            )
+        } else {
+            format!(
+                "provider {} model endpoint {} returned HTTP {code}: {snippet}",
+                config.provider_id, err.host
+            )
+        };
+        return Err(anyhow::anyhow!("{message}"));
     }
-    response
-        .json::<Value>()
+
+    let body = timeouts
+        .idle("response read from", &host, response.text())
         .await
-        .map_err(|e| anyhow::anyhow!("failed to parse model list from {url}: {e}"))
+        .map_err(|e| anyhow::anyhow!("failed to read model list from {url}: {e}"))?;
+    serde_json::from_str(&body).map_err(|e| anyhow::anyhow!("failed to parse model list from {url}: {e}"))
 }
 
 #[cfg(test)]
