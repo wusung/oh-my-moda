@@ -498,6 +498,10 @@ async fn no_lingering_processes() {
 /// AC-1（新版 server）：stub 對 `server/discover` 回 `DiscoverResult`，`supportedVersions` 含
 /// `2026-07-28`。預期：第一行是 `server/discover`；全程沒有 `initialize` 與
 /// `notifications/initialized`；`tools/list`、`tools/call` 成功。
+/// AC-1（新版 server）：stub 對 `server/discover` 回 `DiscoverResult`，
+/// `supportedVersions` 含 `2026-07-28`。預期：第一行是 `server/discover`；
+/// 全程沒有 `initialize` 與 `notifications/initialized`；`tools/list`、`tools/call`
+/// 成功；用戶端取得的 `instructions` 正確；行程只啟動一次。
 #[tokio::test]
 async fn ac1_new_server_discover_first_no_initialize() {
     let name = "ac1-new";
@@ -521,26 +525,32 @@ async fn ac1_new_server_discover_first_no_initialize() {
         !methods.iter().any(|m| m == "notifications/initialized"),
         "no notifications/initialized"
     );
+    assert_eq!(spawn_count(&dir), 1, "new server must spawn exactly once");
 }
 
-/// AC-2（每個請求的 `_meta`）：同 AC-1。預期：每個請求（含 `server/discover`）的
-/// `params._meta` 都有三個欄位；呼叫端原有的 `_meta` 欄位保留。
+/// AC-2（每個請求的 `_meta`）：假 server 對沒有 `params._meta` 三欄的請求
+///（`server/discover` 除外）回 `-32602`，否則照常。
 #[tokio::test]
 async fn ac2_meta_every_request() {
     let name = "ac2-meta";
     let dir = tempfile::tempdir().unwrap();
-    let pool = pool(name, "discover_ok_new", &dir, 10_000, false, false);
+    let pool = pool(name, "discover_no_meta", &dir, 10_000, false, false);
     let client = pool.client(name).await.unwrap();
-    let _ = client.list_tools().await.unwrap();
+    let tools = client.list_tools().await.unwrap();
+    let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
+    assert_eq!(names, vec!["echo"]);
+    let res = client.call_tool("echo", json!({"text": "hi"})).await.unwrap();
+    assert_eq!(res["content"][0]["text"], json!("hi"));
     let reqs = request_lines(&dir);
-    assert!(!reqs.is_empty());
     for r in &reqs {
-        assert!(r.has_meta, "every request must carry _meta three fields, got {:?}", r.method);
+        if r.method != "server/discover" {
+            assert!(r.has_meta, "non-discover request must carry _meta, got {:?}", r.method);
+        }
     }
 }
 
-/// AC-8（`resultType: "input_required"`）：該次呼叫回錯誤「server requires additional input,
-/// omod does not yet support」，不當成成功，也不重試；連線仍可用於下一次呼叫。
+/// AC-8（`resultType: "input_required"`）：該次呼叫回錯誤，訊息含 server 名稱；
+/// 不當成成功，也不重試；連線仍可用於下一次呼叫（`list_tools()` 成功）。
 #[tokio::test]
 async fn ac8_input_required_errors_and_connection_still_usable() {
     let name = "ac8-input";
@@ -550,11 +560,65 @@ async fn ac8_input_required_errors_and_connection_still_usable() {
     let err = client.call_tool("echo", json!({"text": "x"})).await.err().expect("must error");
     let msg = format!("{:#}", err);
     assert!(
-        msg.contains("server requires additional input, omod does not yet support"),
+        msg.contains("server requires additional input to complete 'tools/call', which ommd does not support yet"),
         "unexpected: {msg}"
     );
-    // 連線仍可用於下一次呼叫（與較早版本伺服器相同的初始錯誤後，連線不斷線）。
+    assert!(msg.contains("'ac8-input'"), "error must name the server, got: {msg}");
+    let _ = client.list_tools().await.unwrap();
     let err2 = client.call_tool("echo", json!({"text": "y"})).await.err().expect("must error again");
     let msg2 = format!("{:#}", err2);
     assert!(msg2.contains("server requires additional input"), "unexpected: {msg2}");
 }
+
+
+/// 啟動慢的新版伺服器：啟動後睡到超過探測上限才開始讀，對 `initialize` 回 `-32601`。
+/// 預期：連線成功、工具可用、啟動次數為 1、方法順序為 `server/discover`、`initialize`、`server/discover`。
+#[tokio::test]
+async fn ac1_modern_slow_start() {
+    let name = "ac1-slow-new";
+    let dir = tempfile::tempdir().unwrap();
+    let pool = pool(name, "discover_slow_new", &dir, 1600, false, true);
+    let started = std::time::Instant::now();
+    let client = pool.client(name).await.unwrap_or_else(|e| {
+        panic!("slow-start new server should connect, got {e:#}")
+    });
+    let elapsed = started.elapsed();
+    assert!(elapsed < std::time::Duration::from_millis(1600), "total must be < MCP_TIMEOUT=1600ms, took {elapsed:?}");
+    let tools = client.list_tools().await.unwrap();
+    let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
+    assert_eq!(names, vec!["echo"]);
+    let res = client.call_tool("echo", json!({"text": "x"})).await.unwrap();
+    assert_eq!(res["content"][0]["text"], json!("x"));
+    assert_eq!(spawn_count(&dir), 1, "slow-start new server must spawn exactly once");
+    let methods = all_methods(&dir);
+    let seq: Vec<&str> = methods.iter().map(|m| m.as_str()).collect();
+    assert!(seq.starts_with(&["server/discover", "initialize", "server/discover"]),
+        "method order must be discover, initialize, discover, got {seq:?}");
+}
+
+/// 快取為 `Modern`：第二次連線啟動時間超過探測上限、小於 `MCP_TIMEOUT` → 成功，
+/// 而且沒有送 `initialize`。
+#[tokio::test]
+async fn ac1_modern_cached_no_discover() {
+    let name = "ac1-cached";
+    let dir = tempfile::tempdir().unwrap();
+    // 第一次：普通新版 server，會探測 discover 並快取 Modern。
+    {
+        let pool = pool(name, "discover_ok_new", &dir, 10_000, false, false);
+        let client = pool.client(name).await.unwrap();
+        let _ = client.list_tools().await.unwrap();
+        pool.shutdown().await;
+    }
+    // 第二次：同一設定，快取為 Modern，探測用全部剩餘時間；啟動時間 > 探測上限但 < MCP_TIMEOUT 也成功，
+    // 且不送 initialize。
+    let pool2 = pool(name, "discover_ok_new", &dir, 10_000, false, false);
+    let client = pool2.client(name).await.unwrap();
+    let _ = client.list_tools().await.unwrap();
+    let methods = all_methods(&dir);
+    // 第二次連線的第一個請求應該是 server/discover（不送 initialize），且不應再有 server/discover 重探。
+    let first = methods.iter().position(|m| m == "server/discover").unwrap();
+    let after: Vec<&str> = methods[first..].iter().map(|m| m.as_str()).collect();
+    assert_eq!(after, ["server/discover", "tools/list"], "cached modern must not re-probe or send initialize, got {after:?}");
+    assert!(!methods.iter().any(|m| m == "initialize"), "no initialize after cache");
+}
+

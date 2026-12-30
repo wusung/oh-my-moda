@@ -4,24 +4,23 @@ argv[1] mode:
   "discover_ok_old"     - server/discover -> supportedVersions ["2025-06-18"] (legacy)
   "discover_err_method" - server/discover -> -32601 method not found (legacy)
   "discover_err_params" - server/discover -> -32602 invalid params (legacy)
-  "discover_err_unknown" - server/discover -> -32000 generic error (legacy, AC-3)
-  "discover_err_unsupported_old"
-                        - server/discover -> -32022 with data.supported ["2025-06-18"] (legacy)
-  "discover_err_unsupported_2025_11_25"
-                        - server/discover -> -32022 with data.supported ["2025-11-25"] (legacy: old version)
-  "discover_err_unsupported_2027_01_01"
-                        - server/discover -> -32022 with data.supported ["2027-01-01"] (incompatible: only future)
-  "discover_err_unsupported_none"
-                        - server/discover -> -32022 with data.supported [] (incompatible: empty, no initialize)
+  "discover_err_unknown" - server/discover -> -32000 generic error (legacy)
+  "discover_err_unsupported_old"  - server/discover -> -32022 data.supported ["2025-06-18"]
+  "discover_err_unsupported_2025_11_25"  - ... ["2025-11-25"]
+  "discover_err_unsupported_2027_01_01"  - ... ["2027-01-01"] (incompatible)
+  "discover_err_unsupported_none"  - ... []
   "discover_hang"       - never answers server/discover (timeout -> legacy)
-  "hang_all"            - never answers any request (probe and initialize both time out, AC-4 error)
+  "hang_all"            - never answers any request (AC-4 error)
   "discover_exit"       - exits on first request that is not initialize (AC-5)
   "discover_exit_always" - exits on any request (two consecutive exits -> error, AC-5)
   "discover_exit_with_stderr" - like discover_exit_always, writes fixed stderr before exit
-  "discover_ok_new"     - server/discover -> supportedVersions ["2026-07-28"] (modern, batch 1 uses initialize)
+  "discover_ok_new"     - server/discover -> full DiscoverResult with 2026-07-28 (modern)
+  "discover_new_input_required" - like discover_ok_new; tools/call echo returns input_required (AC-8)
   "discover_late"       - answers initialize first, then the pending server/discover (AC-4 late probe)
-  "discover_slow_start" - sleeps 1 s at startup before reading; first non-initialize request ends process (A.4 slow start)
-  "hang_init_by_spawn"  - by cross-process spawn count file: 1st normal, 2nd never answers initialize, 3rd normal (cache clear)
+  "discover_slow_start" - sleeps 1s at startup; first request must be initialize else exit (A.4 legacy slow start)
+  "discover_slow_new"   - sleeps 1s at startup; initialize returns -32601, server/discover returns 2026-07-28 (A.4 modern slow start)
+  "discover_no_meta"    - requests without params._meta (except server/discover) get -32602 (AC-2)
+  "hang_init_by_spawn"  - by cross-process spawn count: 1st normal, 2nd never answers initialize, 3rd normal (cache clear)
 FAKE_MCP_SPAWN_LOG env: one line per process start.
 FAKE_MCP_LINE_LOG env: each received full JSON line is appended (one per line).
 FAKE_MCP_PID_FILE env: writes its pid at start (one per line).
@@ -46,12 +45,12 @@ if pid_file:
 stderr_log = os.environ.get("FAKE_MCP_STDERR_LOG")
 spawn_count_file = os.environ.get("FAKE_MCP_SPAWN_COUNT_FILE")
 
-# discover_exit: first request that is not initialize ends the process.
 discover_exit_first = True
-# discover_late: remember pending server/discover id; answer initialize first, then it.
 discover_late_pending_id = None
-# discover_slow_start: sleep once at startup before reading; first request must be initialize else exit.
 discover_slow_start_first = True
+
+if MODE == "discover_slow_new":
+    time.sleep(1)
 
 
 def send(obj):
@@ -68,7 +67,6 @@ def write_stderr(text):
 
 
 def next_spawn_count():
-    """跨行程的啟動次數計數（用於 hang_init_by_spawn）。"""
     if not spawn_count_file:
         return 0
     count = 0
@@ -89,9 +87,9 @@ def next_spawn_count():
 
 current_spawn_count = next_spawn_count()
 
-# discover_slow_start: sleep once at startup before reading; first request must be initialize else exit.
-if MODE == "discover_slow_start" and current_spawn_count == 1:
-    time.sleep(1)
+
+def has_meta(params):
+    return isinstance(params, dict) and isinstance(params.get("_meta"), dict)
 
 
 for line in sys.stdin:
@@ -104,38 +102,37 @@ for line in sys.stdin:
     msg = json.loads(line)
     method = msg.get("method")
     mid = msg.get("id")
+    params = msg.get("params") or {}
 
-    # discover_exit_always / discover_exit_with_stderr: any request ends the process.
     if MODE in ("discover_exit_always", "discover_exit_with_stderr"):
         if MODE == "discover_exit_with_stderr":
             write_stderr("fake server fixed stderr message before exit")
         sys.exit(3)
 
-    # AC-5: first request that is not initialize ends the process.
     if discover_exit_first:
         discover_exit_first = False
         if MODE == "discover_exit" and method != "initialize":
             sys.exit(3)
 
-    # hang_init_by_spawn: second connection never answers initialize.
-    if MODE == "hang_init_by_spawn" and current_spawn_count == 2 and method == "initialize":
-        pass  # never respond
-
-    # Notifications have no id.
-    if mid is None:
-        continue
-
-    # discover_slow_start: first request must be initialize else exit.
     if MODE == "discover_slow_start" and discover_slow_start_first:
         discover_slow_start_first = False
         if method != "initialize":
             sys.exit(3)
 
+    if MODE == "discover_no_meta" and method != "server/discover" and not has_meta(params):
+        send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": "Invalid params"}})
+        continue
+
+    if mid is None:
+        continue
+
     if method == "initialize":
         if MODE == "hang_all":
-            pass  # never respond
+            pass
         elif MODE == "hang_init_by_spawn" and current_spawn_count == 2:
-            pass  # second connection: never answer initialize
+            pass
+        elif MODE == "discover_slow_new":
+            send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "Method not found"}})
         else:
             send({
                 "jsonrpc": "2.0",
@@ -147,7 +144,6 @@ for line in sys.stdin:
                 },
             })
             if MODE == "discover_late" and discover_late_pending_id is not None:
-                # Answer the pending server/discover immediately after initialize.
                 send({
                     "jsonrpc": "2.0",
                     "id": discover_late_pending_id,
@@ -162,8 +158,8 @@ for line in sys.stdin:
         continue
 
     if method == "tools/call":
-        name = (msg.get("params") or {}).get("name")
-        args = (msg.get("params") or {}).get("arguments") or {}
+        name = params.get("name")
+        args = params.get("arguments") or {}
         text = args.get("text", "")
         if name == "echo":
             if MODE == "discover_new_input_required":
@@ -183,13 +179,22 @@ for line in sys.stdin:
 
     if method == "server/discover":
         if MODE == "discover_late":
-            # Remember the pending id; answer it after initialize arrives.
             discover_late_pending_id = mid
-            pass  # never respond yet
             continue
 
         if MODE == "discover_ok_old":
             send({"jsonrpc": "2.0", "id": mid, "result": {"supportedVersions": ["2025-06-18"]}})
+        elif MODE in ("discover_ok_new", "discover_new_input_required", "discover_slow_new"):
+            send({
+                "jsonrpc": "2.0",
+                "id": mid,
+                "result": {
+                    "supportedVersions": ["2026-07-28"],
+                    "capabilities": {"tools": {}},
+                    "instructions": "INSTRUCTIONS-D307",
+                    "_meta": {"serverInfo": {"name": "discover-fake-new", "version": "1"}},
+                },
+            })
         elif MODE == "discover_err_method":
             send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "Method not found"}})
         elif MODE == "discover_err_params":
@@ -224,15 +229,10 @@ for line in sys.stdin:
                 "error": {"code": -32022, "message": "Unsupported protocol version",
                           "data": {"supported": []}},
             })
-        elif MODE == "discover_ok_new":
-            send({"jsonrpc": "2.0", "id": mid, "result": {"supportedVersions": ["2026-07-28"]}})
-        elif MODE == "discover_new_input_required":
-            send({"jsonrpc": "2.0", "id": mid, "result": {"supportedVersions": ["2026-07-28"]}})
         elif MODE == "hang_all":
-            pass  # never answer server/discover either
+            pass
         continue
 
-    # Unknown method.
     if MODE == "discover_exit":
         sys.exit(3)
     send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "Method not found"}})
