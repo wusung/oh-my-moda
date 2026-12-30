@@ -47,3 +47,13 @@
 - FR-309-09 已反映 D5（排隊訊息在取出時才觸發），無需改動。
 
 **Done：**
+
+### lead 審查（2026-12-31）：REQ-332、REQ-261 通過；REQ-309 要補一個 commit
+
+用 Edit 改 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-309-hook-events.md`，三處：
+
+1. **AC-309-05 改錯了。** 「工作中排入兩則 → 各觸發一次，且在取出時觸發（D5，排入時不觸發）」改為：「工作中排入兩則一般訊息 → 各觸發一次，在排入時觸發；工作中排入的 `/技能`、`/goal` → 取出時才觸發（D5）」。依據：pm 的 D5 裁決只涵蓋排隊的 `/技能` 與 `/goal`；程式在 `crates/oh-my-moda-cli/src/interactive/queued.rs` 的 `install_checks`（「之後排入的訊息以 session 的 hook 檢查」），取出時以 `wait_for_check` 等檢查結束。
+2. **FR-309-09** 若有「工作中排隊的訊息在取出時才觸發」這類不分種類的句子，改成只限 `/技能` 與 `/goal`，與同一條的「一般訊息仍在排入時觸發」一致。
+3. **FR-309-10 漏補 `sessionTitle`。** 「`sessionTitle` 設定會話名稱。」之後補：去掉前後空白後為空時視為未設定；上限 300 個字元（`crates/oh-my-moda-agent/src/loop_/prompt_hook.rs:19` 的 `MAX_TITLE`），超過時忽略並警告；訊息被擋下時不改名。
+
+另在變更紀錄加一行（2026-12-31）。證據：`git show HEAD` 的 diff 貼在本單末尾的 `### sa Reply 2`，最後一行 `**Done：**`，再通知 lead。
