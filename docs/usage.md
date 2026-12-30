@@ -2147,7 +2147,7 @@ To use this endpoint with ommd, set OMMD_BASE_URL, or model.endpoint in ~/.ommd/
   - `HTTP_PROXY`、`HTTPS_PROXY`（含小寫）：會連線的命令在送出任何請求前以結束碼 1 結束，並指出是哪個變數；`NO_PROXY` 包含端點時也一樣。`ommd --version` 等不連線的命令不受影響。使用者設定檔與 `--settings` 的 `env` 也會檢查這些變數，訊息會寫出是哪個檔案。v0.11.0 只檢查格式，不使用設定檔的代理（見上一項）。v0.12.0 起（尚未出版），`ommd respawn` 停止舊行程之前，也會檢查該工作階段 `--settings` 的代理。
   - `ALL_PROXY`（含小寫）：照常啟動，要經過它的請求才會失敗。`NO_PROXY` 包含的主機仍直接連線；另外設了可用的 `HTTP_PROXY` 或 `HTTPS_PROXY` 時改用該代理。
   - 省略 `http://` 的 `主機:連接埠` 視為 `http://`；空白的值視為沒有設定。錯誤訊息不會顯示變數的值。
-- **代理網址的協定寫成大寫 `SOCKS5://` 時，ommd 會直接連線，沒有提示（SA-376，v0.8.0 起，目標 v0.12.0 修正）。** `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 都一樣。ommd 不支援 SOCKS 代理，請改用小寫 `http://` 開頭的 HTTP 代理，並確認代理端有收到請求。
+- **v0.11.0 以前：代理網址的協定寫成大寫 `SOCKS5://` 時，ommd 會直接連線，沒有提示（SA-376）。** `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 都一樣。ommd 不支援 SOCKS 代理，請改用小寫 `http://` 開頭的 HTTP 代理，並確認代理端有收到請求。v0.12.0 起（尚未出版）的行為見「企業網路：代理與自訂 CA」。
 - **v0.9.0、v0.10.0：端點送完回覆後直接關閉 TLS 連線時，ommd 不顯示回覆，只顯示讀取失敗（D-244）。** `-p` 會以結束碼 1 結束。經過 TLS 檢查設備，或端點會直接關閉連線時，可能遇到這個問題，沒有設定可以避開。v0.11.0 起，收到完整回覆就會顯示，不等連線關閉；回覆中途斷線仍會回報錯誤。
 
 互動模式斜線命令（對應 Claude Code `/login`／`/logout`）：
@@ -4424,9 +4424,42 @@ MCP 伺服器可以在連線時提供一段使用說明（`instructions`），�
 
 （對應 SA-273 / REQ-267）
 
+### 企業網路：代理與自訂 CA（SA-376，v0.12.0 起，尚未出版）
+
+```bash
+export HTTPS_PROXY=http://proxy.example.com:8080
+export NO_PROXY=localhost,127.0.0.1,.internal.example.com
+export NODE_EXTRA_CA_CERTS=/path/to/ca.pem
+```
+
+這些變數也可以寫在使用者設定檔的 `env`。
+
+**代理。** 規則與 Claude Code 相同，v0.12.0 起有三項改變：
+
+- **`http` 與 `https` 端點使用同一個代理。** 依 `https_proxy`、`HTTPS_PROXY`、`http_proxy`、`HTTP_PROXY` 的順序，使用第一個有值的變數；都沒有時才看 `all_proxy`、`ALL_PROXY`。以前 `HTTPS_PROXY` 不用於 `http://` 端點，現在會。
+- **本機端點也會經過代理。** 端點是 `localhost` 或 `127.0.0.1`（例如本機的 LiteLLM）而且設了代理時，請把它列入 `NO_PROXY`。
+- **`NO_PROXY` 可用逗號或空白分隔**，`*` 表示全部直接連線；每一項涵蓋該網域與子網域。
+
+代理只支援 `http://` 與 `https://`。使用其他協定（例如 `socks5://`，不分大小寫）時：
+
+- 在 `HTTPS_PROXY`、`HTTP_PROXY`：照常啟動，但要經過代理的請求會失敗，訊息指出是哪個變數。`NO_PROXY` 包含的主機仍直接連線。
+- 在 `ALL_PROXY`：啟動時警告並忽略該變數；**沒有其他可用的代理變數時會直接連線**。
+
+**自訂 CA。** 連線因憑證不受信任而失敗時，錯誤訊息會提示 `NODE_EXTRA_CA_CERTS`。
+
+| 變數 | 說明 |
+|---|---|
+| `NODE_EXTRA_CA_CERTS` | PEM 檔案路徑，可含多張憑證；加入信任清單，不取代其他來源。讀不到檔案或憑證無法解析時警告並略過 |
+| `CLAUDE_CODE_CERT_STORE` | 以逗號分隔的 `system`（系統憑證庫）與 `bundled`（隨 ommd 附帶的 Mozilla 憑證），預設兩者都用。只選 `system` 而系統沒有可用的憑證時，改用 `bundled`。無法辨識的值會警告並略過 |
+
+- 自訂的 CA 憑證同樣要符合下一節的規定，例如必須標示為 CA。
+- 不支援 `NODE_TLS_REJECT_UNAUTHORIZED=0`：啟動時警告，憑證照常驗證。
+- 採用了哪些來源、檔案與憑證張數，寫在 debug log（`--debug=network`）。
+- 尚未支援：用戶端憑證（mTLS）、在 `/status` 顯示代理與憑證設定。
+
 ### TLS 拒絕非 CA／限定其他用途的根與中繼憑證（SA-261 / REQ-255，breaking）
 
-對標 Claude Code 2.1.347。ommd 所有 HTTPS 連線（模型端點、WebFetch、plugin／install／update 下載、MCP OAuth 與健康檢查）改由 rustls 驗證憑證（不再使用 OpenSSL），信任錨仍取自系統憑證庫（含 `SSL_CERT_FILE`／`SSL_CERT_DIR`），並額外拒絕：
+對標 Claude Code 2.1.347。ommd 所有 HTTPS 連線（模型端點、WebFetch、plugin／install／update 下載、MCP OAuth 與健康檢查）改由 rustls 驗證憑證（不再使用 OpenSSL），信任錨取自系統憑證庫（含 `SSL_CERT_FILE`／`SSL_CERT_DIR`；v0.12.0 起加上隨 ommd 附帶的 Mozilla 憑證與 `NODE_EXTRA_CA_CERTS`），並額外拒絕：
 
 - 受信根憑證或中繼憑證未標示為 CA（缺 `basicConstraints CA:TRUE`）→ 拒絕連線（內部原因為 `certificate is not a CA`）；
 - 根或中繼憑證帶 `keyUsage` 但不含 `keyCertSign`，或帶 `extendedKeyUsage` 但不含 `serverAuth`（限定其他用途）→ 拒絕連線（內部原因為 `certificate not valid for this usage`）。
