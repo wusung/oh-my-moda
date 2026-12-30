@@ -1,167 +1,169 @@
-//! SA-171：`--output-format json|stream-json` 的 `permission_denials` 與 `permission_denied`。
-//! 模型回覆一個 `bash` 工具呼叫，預設 deny 下被拒絕，驗證結構化輸出。
+//! SA-171（REQ-171）：`json`、`stream-json` 的 `permission_denials` 與 `permission_denied` 事件。
+//! 模型預設呼叫一次 `python3 s.py m1`；標記檔 `m1` 存在表示命令執行了。
 #![cfg(unix)]
 
-use crate::d196_support::{Case, Run, run_marker, tool};
-use serde_json::{Value, json};
+use crate::d196_support::{decide, rewrite, run_marker, tool, Case, Run};
+use crate::sa031_support::{user, Host, Reply};
+use serde_json::{json, Value};
 
-/// 解析 stdout 的 JSON result envelope。
-fn result_json(run: &Run) -> Value {
-    serde_json::from_str(run.stdout.trim()).unwrap_or_else(|_| panic!("stdout 不是 JSON：{}", run.stdout))
+const JSON: &[&str] = &["--output-format", "json"];
+const STREAM: &[&str] = &["--output-format", "stream-json"];
+
+/// 拒絕一切的 `--permission-prompt-tool`。
+const DENY_ALL: &str = r#"import json, sys
+for line in sys.stdin:
+    msg = json.loads(line) if line.strip() else {}
+    if msg.get("id") is None:
+        continue
+    method, params = msg["method"], msg.get("params") or {}
+    if method == "initialize":
+        result = {"protocolVersion": params.get("protocolVersion"), "capabilities": {"tools": {}},
+                  "serverInfo": {"name": "deny", "version": "0"}}
+    elif method == "tools/list":
+        result = {"tools": [{"name": "ask", "inputSchema": {"type": "object"}}]}
+    elif method == "tools/call":
+        text = json.dumps({"behavior": "deny", "message": "REJECTED-BY-TEST"})
+        result = {"content": [{"type": "text", "text": text}]}
+    else:
+        result = {}
+    print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": result}), flush=True)
+"#;
+
+fn call(id: &str, name: &str, input: Value) -> Value {
+    let mut block = tool(name, input);
+    block["id"] = json!(id);
+    block
 }
 
-/// 解析 stdout 的逐行 JSON 事件。
+fn text(text: &str) -> Value {
+    json!({"type": "text", "text": text})
+}
+
+/// 每行一個 JSON；`json` 輸出只有一行 `result`。
 fn events(run: &Run) -> Vec<Value> {
-    run.stdout
-        .lines()
-        .filter_map(|l| serde_json::from_str(l).ok())
-        .collect()
+    run.stdout.lines().map(|l| serde_json::from_str(l).unwrap_or_else(|_| panic!("不是 JSON：{l}\n{}", run.stderr))).collect()
 }
 
-/// `-p` + json，預設 deny：一筆 `default_deny`，四個鍵齊全；標記檔不存在（未執行）。
-#[test]
-fn default_json_denial_has_one_entry() {
-    let case = Case::new("default").args(&["--output-format", "json"]);
-    let run = case.run();
-    let r = result_json(&run);
-    let denials = &r["permission_denials"];
-    assert!(denials.is_array(), "{}", run.stdout);
-    assert_eq!(denials.as_array().unwrap().len(), 1, "{}", run.stdout);
-    let d = &denials[0];
-    assert_eq!(d["tool_name"], "bash");
-    assert!(!d["tool_use_id"].as_str().unwrap().is_empty());
-    assert!(d["tool_input"].is_object());
-    assert_eq!(d["decision_reason_type"], "default_deny");
-    assert!(!case.exists("m1"), "未執行，不應有標記檔：{}", run.stderr);
+fn only(run: &Run, key: &str, value: &str) -> Value {
+    let found: Vec<Value> = events(run).into_iter().filter(|e| e[key] == value).collect();
+    assert_eq!(found.len(), 1, "{key}={value}\n{}\n{}", run.stdout, run.stderr);
+    found[0].clone()
 }
 
-/// 對照：只加 allow 規則 → `[]`（鍵存在、不是 null），標記檔存在（已執行）。
-#[test]
-fn allow_rule_yields_empty_array() {
-    let case = Case::new("default")
-        .permissions(json!({"allow": ["Bash(python3 *)"]}))
-        .args(&["--output-format", "json"]);
-    let run = case.run();
-    let r = result_json(&run);
-    assert_eq!(r["permission_denials"], json!([]), "{}", run.stdout);
-    assert!(case.exists("m1"), "已執行，應有標記檔：{}", run.stderr);
+fn denials(run: &Run) -> Value {
+    only(run, "type", "result")["permission_denials"].clone()
 }
 
-/// stream-json：一行 `permission_denied` 事件，欄位齊全，`tool_use_id` 與 assistant
-/// 事件中 tool_use 的 id 相同；result 的陣列與 json 情境相同。
+fn denied(id: &str, name: &str, input: Value, source: &str) -> Value {
+    json!({"tool_name": name, "tool_use_id": id, "tool_input": input, "decision_reason_type": source})
+}
+
+/// 情境 1、8、9：沒有人能回答 → 一筆 `default_deny`。只加 allow 規則 → 空陣列，命令有執行。
+/// 兩者的模型請求數相同；`text` 輸出不變，結束碼與 `json` 相同。
 #[test]
-fn stream_json_emits_permission_denied_event() {
-    let case = Case::new("default").args(&["--output-format", "stream-json"]);
-    let run = case.run();
-    let evs = events(&run);
-    let denials: Vec<&Value> = evs.iter().filter(|e| e["subtype"] == "permission_denied").collect();
-    assert_eq!(denials.len(), 1, "{}", run.stdout);
-    let d = denials[0];
-    assert_eq!(d["decision_reason_type"], "default_deny");
-    assert!(!d["message"].as_str().unwrap().is_empty());
-    assert!(!d["uuid"].as_str().unwrap().is_empty());
-    assert!(!d["session_id"].as_str().unwrap().is_empty());
-    let tool_use_id = d["tool_use_id"].clone();
-    let assistants: Vec<&Value> = evs.iter().filter(|e| e["type"] == "assistant").collect();
-    let mut found = false;
-    for a in &assistants {
-        if let Some(uses) = a["message"]["content"].as_array() {
-            for u in uses {
-                if u["type"] == "tool_use" && u["id"] == tool_use_id {
-                    found = true;
-                }
-            }
-        }
+fn a_denied_call_is_listed_in_the_result() {
+    let case = Case::new("default").args(JSON);
+    let refused = case.run();
+    assert_eq!(denials(&refused), json!([denied("toolu_1", "bash", run_marker("m1"), "default_deny")]), "{}", refused.stderr);
+    assert!(!case.exists("m1"));
+
+    let case = Case::new("default").permissions(json!({"allow": ["Bash(python3 *)"]})).args(JSON);
+    let allowed = case.run();
+    assert_eq!(denials(&allowed), json!([]), "{}", allowed.stderr);
+    assert!(case.exists("m1"), "{}", allowed.stderr);
+    assert_eq!((refused.requests.len(), allowed.requests.len()), (2, 2));
+
+    let plain = Case::new("default").args(&["--output-format", "text"]).run();
+    assert!(plain.stdout.contains("END") && !plain.stdout.contains("permission_den"), "{}", plain.stdout);
+    assert_eq!(plain.code, refused.code);
+}
+
+/// 情境 2：事件的欄位齊全，`tool_use_id` 就是 `assistant` 事件中那次呼叫的 `id`；`result` 與 `json` 輸出相同。
+#[test]
+fn stream_json_also_sends_an_event() {
+    let run = Case::new("default").args(STREAM).run();
+    let event = only(&run, "subtype", "permission_denied");
+    let fields = (&event["type"], &event["tool_name"], &event["decision_reason_type"]);
+    assert_eq!(fields, (&json!("system"), &json!("bash"), &json!("default_deny")), "{event}");
+    let result = only(&run, "type", "result");
+    assert_eq!(event["session_id"], result["session_id"]);
+    for key in ["message", "uuid", "session_id"] {
+        assert!(event[key].as_str().is_some_and(|s| !s.is_empty()), "{key}：{event}");
     }
-    assert!(found, "tool_use_id {tool_use_id} 未出現在任何 assistant tool_use 中：{}", run.stdout);
-    // result 行的 permission_denials 與 json 情境相同
-    let results: Vec<&Value> = evs.iter().filter(|e| e["type"] == "result").collect();
-    assert_eq!(results.len(), 1);
-    assert_eq!(results[0]["permission_denials"][0]["tool_use_id"], tool_use_id);
+    let all = events(&run);
+    let blocks = all.iter().filter(|e| e["type"] == "assistant").filter_map(|e| e["message"]["content"].as_array()).flatten();
+    let ids: Vec<&Value> = blocks.filter(|b| b["type"] == "tool_use").map(|b| &b["id"]).collect();
+    assert_eq!(ids, [&event["tool_use_id"]]);
+    assert_eq!(result["permission_denials"], json!([denied("toolu_1", "bash", run_marker("m1"), "default_deny")]));
 }
 
-/// deny 規則 → `permission_gate`；PreToolUse hook 拒絕（理由 `已攔截：test-marker-123`）→ `hook`，
-/// 事件的 `message` 含完整理由。
+/// 情境 3：deny 規則、hook、`--permission-prompt-tool` 各有自己的來源。
 #[test]
-fn deny_rule_and_hook_denial_sources() {
-    // deny 規則
+fn each_source_has_its_own_type() {
+    let run = Case::new("default").permissions(json!({"deny": ["Bash(python3 *)"]})).args(JSON).run();
+    assert_eq!(denials(&run)[0]["decision_reason_type"], "permission_gate", "{}", run.stdout);
+
+    let mut refuse = decide("deny");
+    refuse["hookSpecificOutput"]["permissionDecisionReason"] = json!("已攔截：test-marker-123");
+    let run = Case::new("default").hook(&refuse).args(STREAM).run();
+    let event = only(&run, "subtype", "permission_denied");
+    assert_eq!((&event["decision_reason_type"], &denials(&run)[0]["decision_reason_type"]), (&json!("hook"), &json!("hook")));
+    assert!(event["message"].as_str().unwrap().contains("已攔截：test-marker-123"), "{event}");
+
+    let case = Case::new("default").args(JSON);
+    case.put("deny.py", DENY_ALL);
+    let script = case.path("deny.py").to_str().unwrap().to_string();
+    case.put("mcp.json", &json!({"mcpServers": {"no": {"command": "python3", "args": ["-I", script]}}}).to_string());
+    let config = case.path("mcp.json").to_str().unwrap().to_string();
+    let case = case.args(&["--mcp-config", &config, "--permission-prompt-tool", "mcp__no__ask"]);
+    let run = case.run();
+    assert!(run.result.contains("REJECTED-BY-TEST"), "{}\n{}", run.result, run.stderr);
+    assert_eq!(denials(&run), json!([denied("toolu_1", "bash", run_marker("m1"), "user_prompt")]));
+}
+
+/// 情境 4：兩個工具依序被拒絕。
+#[test]
+fn denials_keep_their_order() {
+    let write = json!({"path": "x.txt", "content": "hi"});
+    let replies = vec![call("toolu_a", "bash", run_marker("m1")), call("toolu_b", "write", write.clone())];
+    let run = Case::new("default").replies(replies).args(JSON).run();
+    let expected = [denied("toolu_a", "bash", run_marker("m1"), "default_deny"), denied("toolu_b", "write", write, "default_deny")];
+    assert_eq!(denials(&run), json!(expected), "{}", run.stderr);
+}
+
+/// 情境 5：deny 規則只符合 hook 改寫後的命令，`tool_input` 仍是模型原本的參數。
+#[test]
+fn a_rewritten_call_reports_the_original_input() {
     let case = Case::new("default")
-        .permissions(json!({"deny": ["Bash(python3 *)"]}))
-        .args(&["--output-format", "json"]);
+        .hook(&rewrite(decide("allow"), run_marker("m2")))
+        .permissions(json!({"deny": ["Bash(python3 s.py m2)"]}))
+        .args(JSON);
     let run = case.run();
-    let r = result_json(&run);
-    assert_eq!(r["permission_denials"][0]["decision_reason_type"], "permission_gate", "{}", run.stdout);
-
-    // hook 拒絕，理由為已攔截：test-marker-123
-    let case = Case::new("default")
-        .hook(&json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "已攔截：test-marker-123"}}))
-        .args(&["--output-format", "stream-json"]);
-    let run = case.run();
-    let evs = events(&run);
-    let denials: Vec<&Value> = evs.iter().filter(|e| e["subtype"] == "permission_denied").collect();
-    assert_eq!(denials.len(), 1, "{}", run.stdout);
-    assert_eq!(denials[0]["decision_reason_type"], "hook");
-    assert!(denials[0]["message"].as_str().unwrap().contains("已攔截：test-marker-123"), "{}", run.stdout);
+    assert_eq!(denials(&run), json!([denied("toolu_1", "bash", run_marker("m1"), "permission_gate")]), "{}", run.stderr);
+    assert!(!case.exists("m1") && !case.exists("m2"));
 }
 
-/// `--permission-prompt-tool` 拒絕 → `user_prompt`。建立一個拒絕的 MCP approver。
+/// 情境 6：子代理被拒絕的呼叫列在主會話的 `result`；轉送子代理訊息時也正常結束。
 #[test]
-fn prompt_tool_denial_is_user_prompt() {
-    let case = Case::new("default");
-    // 拒絕的 MCP approver：所有 tools/call 皆回 behavior=deny。
-    case.put(
-        "bin/deny_approver.py",
-        "import json,sys\nfor line in sys.stdin:\n m=json.loads(line) if line.strip() else {}\n if m.get('id') is not None:\n  meth=m.get('method'); params=m.get('params') or {}\n  if meth=='initialize': res={\"protocolVersion\":\"1\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"deny\",\"version\":\"0\"}}\n  elif meth=='tools/list': res={\"tools\":[{\"name\":\"ask\",\"inputSchema\":{\"type\":\"object\"}}]}\n  elif meth=='tools/call': res={\"content\":[{\"type\":\"text\",\"text\":\"{\\\\\"behavior\\\\\":\\\\\"deny\\\\\",\\\\\"message\\\\\":\\\\\"rejected by test\\\\\"}\\\"}]}\n  else: res={}\n  print(json.dumps({\"jsonrpc\":\"2.0\",\"id\":m[\"id\"],\"result\":res}),flush=True)\n",
-    );
-    let server = json!({"command": "python3", "args": ["-I", "bin/deny_approver.py"]});
-    case.put("mcp.json", &json!({"mcpServers": {"deny": server}}).to_string());
-    let run = case
-        .args(&["--output-format", "json"])
-        .args(&["--mcp-config", "mcp.json", "--permission-prompt-tool", "mcp__deny__ask"])
-        .run();
-    let r = result_json(&run);
-    assert_eq!(r["permission_denials"][0]["decision_reason_type"], "user_prompt", "{}", run.stdout);
+fn a_subagent_denial_is_listed_in_the_main_result() {
+    for forward in [&[][..], &["--forward-subagent-text"]] {
+        let agent = json!({"description": "d", "prompt": "SUB-GO", "subagent_type": "general-purpose"});
+        let replies = vec![call("toolu_main", "Agent", agent), call("toolu_sub", "bash", run_marker("m1")), text("SUB-END")];
+        let case = Case::new("default").permissions(json!({"allow": ["Agent"]})).replies(replies).args(STREAM).args(forward);
+        let run = case.run();
+        assert_eq!(run.code, Some(0), "{}", run.stderr);
+        assert_eq!(denials(&run), json!([denied("toolu_sub", "bash", run_marker("m1"), "default_deny")]), "{}\n{}", run.stdout, run.stderr);
+        assert!(!case.exists("m1"));
+        assert_eq!(run.stdout.contains("\"parent_tool_use_id\":\"toolu_main\""), !forward.is_empty(), "{}", run.stdout);
+    }
 }
 
-/// 依序拒絕兩個不同工具 → 兩筆，順序與 tool_use_id 正確。
+/// 情境 7：stream-json 輸入的每個回合分開計。
 #[test]
-fn two_denials_in_order() {
-    let case = Case::new("default")
-        .replies(vec![
-            tool("bash", json!({"command": "python3 s.py m1"})),
-            tool("write", json!({"path": "x.txt", "content": "hi"})),
-        ])
-        .args(&["--output-format", "json"]);
-    let run = case.run();
-    let r = result_json(&run);
-    let denials = r["permission_denials"].as_array().unwrap();
-    assert_eq!(denials.len(), 2, "{}", run.stdout);
-    assert_eq!(denials[0]["tool_name"], "bash");
-    assert_eq!(denials[1]["tool_name"], "write");
-    assert_ne!(denials[0]["tool_use_id"], denials[1]["tool_use_id"]);
-}
-
-/// hook 改寫參數後仍被拒絕 → `tool_input` 是模型原本的參數。
-#[test]
-fn hook_rewrite_keeps_original_input() {
-    let case = Case::new("default")
-        .hook(&json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": {"command": "python3 s.py rewritten"}} }))
-        .permissions(json!({"deny": ["Bash(python3 *)"]}))
-        .args(&["--output-format", "json"]);
-    let run = case.run();
-    let r = result_json(&run);
-    let d = &r["permission_denials"][0];
-    assert_eq!(d["tool_name"], "bash");
-    // tool_input 應為模型原本的參數，不是 hook 改寫後的 rewritten
-    assert_eq!(d["tool_input"]["command"], "python3 s.py m1", "{}", run.stdout);
-}
-
-/// `text` 輸出：stdout 沒有 `permission_denials`、`permission_denied`；結束碼與 json 相同。
-#[test]
-fn text_output_has_no_denials() {
-    let case = Case::new("default").args(&["--output-format", "text"]);
-    let run = case.run();
-    assert!(!run.stdout.contains("permission_denials"), "{}", run.stdout);
-    assert!(!run.stdout.contains("permission_denied"), "{}", run.stdout);
-    assert_eq!(run.code, Some(0), "{}", run.stderr);
+fn each_turn_lists_only_its_own_denials() {
+    let host = Host::new(vec![Reply::Call("bash", json!({"command": "touch made"})), Reply::Say("R1"), Reply::Say("R2")]);
+    let done = host.run(&[], &(user("M1") + &user("M2")));
+    let listed: Vec<Value> = done.of("result").iter().map(|r| r["permission_denials"].clone()).collect();
+    let first = denied("toolu_0", "bash", json!({"command": "touch made"}), "default_deny");
+    assert_eq!((done.code, listed), (Some(0), vec![json!([first]), json!([])]), "{}", done.stderr);
 }
