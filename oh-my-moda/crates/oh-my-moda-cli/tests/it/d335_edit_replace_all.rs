@@ -73,10 +73,10 @@ fn prompt_shows_all_three_changes() {
         &prompt.0[1..7],
         [
             "    1 - foo",
-            "    1 + bar",
             "    2 - foo",
-            "    2 + bar",
             "    3 - foo",
+            "    1 + bar",
+            "    2 + bar",
             "    3 + bar",
         ],
         "{}",
