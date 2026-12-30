@@ -27,11 +27,14 @@ NFR-241-02：待辦事項列表的更新不得導致顯著延遲。
 NFR-241-03：現有測試（`cargo test --workspace`）必須全綠；本 REQ 之實作不得破壞現有功能。
 
 ## 驗收條件（可測試）
+
+每條 AC 分兩類：(i) 單元測試——送出的系統提示或工具說明文字含有該項指示（斷言提示/說明文本包含關鍵語句，不含 `REQ-` 內部單號）；(ii) 統計驗收——以同一批 6 個任務，改前與改後執行檔各跑 3 次，用 `docs/notes/model-call-stat.py` 比較（參照 handoff/OMMD-fewer-model-calls-lead.md「驗收」）。
+
 AC-241-01：在互動會話中，使用者說「我需要先建立一個檔案」，ommd 必須在待辦事項列表中保留「建立一個檔案」項目。
 AC-241-02：當使用者完成建立檔案後說「我已完成建立檔案」，ommd 必須更新待辦事項列表，將該項目標記為完成。
 AC-241-03：當使用者完成一個步驟後，ommd 必須在合適時機建議使用者標記待辦事項為完成。
-AC-241-04：針對單一步驟、簡單修改或純問答，ommd 不得使用 todowrite。
-AC-241-05：todowrite 的 `mark_complete` 與 `remove` 必須帶 `create` 結果中的 `id`；缺少 `operation` 參數時必須報錯。
+AC-241-04（使用時機）：(i) todowrite 工具說明文字含「只用於複雜的多步驟任務；單一步驟、簡單修改或純問答不要使用」；(ii) 改前改後同一批任務，只有 todowrite 的回應數不上升。
+AC-241-05（呼叫方式）：(i) todowrite 工具說明文字含「更新清單的呼叫與下一步的工具呼叫放在同一次回應；`operation` 每次都要帶；`mark_complete`、`remove` 要帶 `create` 結果中的 `id`」；(ii) `mark_complete`/`remove` 缺少 `id` 與缺少 `operation` 的錯誤次數不上升。
 
 ## 相依
 - REQ-010-session-resume.md（會話識別與 resume 行為，用於保持狀態）
