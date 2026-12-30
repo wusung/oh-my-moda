@@ -2,7 +2,7 @@
 use super::proxy::basic_auth;
 use super::text::{Secrets, strip_controls};
 use hyper::header::{AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue, USER_AGENT};
-use oh_my_moda_config::env::SENSITIVE_ENV_VARS;
+use oh_my_moda_config::env::{supplier::is_supplier_key, SENSITIVE_ENV_VARS};
 use oh_my_moda_config::settings::{HttpHookFields, HttpHookLimits};
 use std::collections::BTreeSet;
 use std::sync::Mutex;
@@ -71,7 +71,7 @@ fn lookup(var: &str, fields: &HttpHookFields, limits: &HttpHookLimits, vars: fn(
         return String::new();
     }
     // Windows 的變數名稱不分大小寫，換個寫法仍會讀到同一個憑證。
-    if SENSITIVE_ENV_VARS.iter().any(|s| s.eq_ignore_ascii_case(var)) {
+    if SENSITIVE_ENV_VARS.iter().any(|s| s.eq_ignore_ascii_case(var)) || is_supplier_key(var) {
         warn_once(format!("{var} is never sent by HTTP hooks; it is replaced with an empty string"));
         return String::new();
     }

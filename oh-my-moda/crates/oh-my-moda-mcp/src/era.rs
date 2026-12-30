@@ -105,8 +105,8 @@ fn entry_key(entry: &McpServerEntry) -> String {
     parts.join("\0")
 }
 
-/// 探測上限：5 秒與剩餘時間一半取小者。
-fn probe_timeout(remaining: Duration) -> Duration {
+/// 探測上限：5 秒與剩餘時間一半取小者。HTTP 與 stdio 共用。
+pub(crate) fn probe_timeout(remaining: Duration) -> Duration {
     let half = remaining / 2;
     if half < Duration::from_millis(PROBE_CAP_MS) {
         half
@@ -161,6 +161,13 @@ fn decide_from_versions(supported: Vec<String>) -> Decision {
     }
     // 只有晚於 2026-07-28 的版本 => 報錯，不送 initialize。
     Decision::Incompatible(supported)
+}
+
+/// 沒有共同版本的錯誤；stdio 與 HTTP 共用。
+pub(crate) fn incompatible(server: &str, versions: &[String]) -> anyhow::Error {
+    anyhow::anyhow!(
+        "MCP server '{server}' does not support any protocol version ommd supports (ommd: {SUPPORTED_VERSIONS:?}, server: {versions:?})"
+    )
 }
 
 /// 從 JSON-RPC 結果或 `data` 欄位解析版本清單。
@@ -229,12 +236,7 @@ pub async fn detect_stdio(
             let reply = probe.unwrap();
             return Ok(adopt_modern(conn, reply, &key, &EraTable::instance()).await);
         }
-        Decision::Incompatible(versions) => bail!(
-            "MCP server '{}' does not support any protocol version ommd supports (ommd: {:?}, server: {:?})",
-            name,
-            SUPPORTED_VERSIONS,
-            versions
-        ),
+        Decision::Incompatible(versions) => return Err(incompatible(name, &versions)),
         Decision::Legacy => {}
     }
 
@@ -266,6 +268,9 @@ pub async fn detect_stdio(
     Err(error)
 }
 
+/// 結束訊號送給整個行程群組時（例如 `ommd respawn`），伺服器可能比 ommd 先結束；等 ommd 也處理到訊號。
+const EXIT_SETTLE: Duration = Duration::from_millis(300);
+
 /// 探測或握手期間伺服器結束，重新啟動一次。
 /// ommd 正在結束時，伺服器是由 ommd 關閉的，不可再啟動：伺服器的啟動動作會多執行一次。
 async fn restart_legacy(
@@ -276,10 +281,12 @@ async fn restart_legacy(
     remaining: Duration,
     key: &(String, String),
 ) -> Result<(StdioConnection, Value)> {
+    let deadline = Instant::now() + remaining;
+    tokio::time::sleep(EXIT_SETTLE.min(remaining)).await;
     if crate::child_registry::is_exiting() {
         bail!("MCP server '{name}' was stopped because ommd is exiting");
     }
-    direct_legacy(name, server, sink, startup, remaining, key).await
+    direct_legacy(name, server, sink, startup, self::remaining(deadline), key).await
 }
 
 /// 直接送舊版握手（不探測），失敗時清快取。用於 AC-7 已知舊版與 A.4 重新啟動。

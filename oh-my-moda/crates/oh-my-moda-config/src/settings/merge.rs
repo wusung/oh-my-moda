@@ -34,6 +34,7 @@ pub(super) fn merge_and_validate(
         .or_else(|| file_layer.as_ref().and_then(|f| effective_chain(&f.3)))
         .map(|chain| expand_fallback_defaults(chain, &settings.model_name()));
     settings.fallback_model = effective;
+    if managed.as_ref().is_some_and(|m| effective_chain(&m.3).is_some()) { settings.model_origins.fallback = None; } // 由 managed 提供
     let mut issues = Vec::new();
     let mut valid_allow = Vec::new();
     let mut valid_deny = Vec::new();

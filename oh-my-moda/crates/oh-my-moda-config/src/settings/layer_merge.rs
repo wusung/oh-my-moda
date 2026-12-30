@@ -9,7 +9,7 @@ use super::broken_files::{read_layer_file, LayerFile};
 use super::hook_policy::HookLayers;
 use super::sandbox::SandboxTrusted;
 use super::{FallbackParse, ParsedSettings, PermissionsSettings, Settings, SettingsSource};
-use super::provider::layers::{apply_custom, keep_default, strip_project};
+use super::provider::layers::{apply_custom, keep_default, overlay_custom, strip_project};
 use crate::credentials::{config_key, DEFAULT_PROVIDER};
 use crate::permission_gate::GateValue;
 use anyhow::{Context, Result};
@@ -27,7 +27,7 @@ mod project_mode_guard;
 mod sandbox;
 pub(crate) use disallowed::merge_disallowed;
 pub use model_origins::ModelOrigins;
-pub(super) use model_origins::Origin;
+pub(crate) use model_origins::Origin;
 
 /// 只有 managed 層時的結果（SA-340）：與 [`overlay_managed`] 的信任清單規則相同，但不需要 file 層。
 pub(super) fn managed_only(managed: &Settings) -> Settings {
@@ -38,7 +38,7 @@ pub(super) fn managed_only(managed: &Settings) -> Settings {
 }
 
 /// 合併後的非 managed 層：(最高已載入層的 layer 標籤, 路徑, settings, fallback)。
-pub(super) type FileLayer = (String, PathBuf, Settings, FallbackParse);
+pub(crate) type FileLayer = (String, PathBuf, Settings, FallbackParse);
 
 /// 頂層鍵中整體取代、不串接的陣列鍵。
 const REPLACE_KEYS: &[&str] = &["fallbackModel"];
@@ -145,14 +145,7 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
         || managed.providers != def.providers
         || !managed.providers_disabled.is_empty()
     {
-        for (id, provider) in &managed.providers {
-            base.providers.insert(id.clone(), provider.clone());
-            base.providers_disabled.remove(id);
-        }
-        for (id, reason) in &managed.providers_disabled {
-            base.providers.remove(id);
-            base.providers_disabled.insert(id.clone(), reason.clone());
-        }
+        overlay_custom(&mut base, managed);
     }
     sandbox::overlay(&mut base.sandbox, &managed.sandbox, &managed.layer_keys); // SA-317：逐鍵，不整段取代
     sandbox::collect_network_rules(&mut base.sandbox.trusted, &managed.permissions, true); // SA-336
@@ -386,12 +379,11 @@ fn merge_candidates(
     sources: &mut Vec<SettingsSource>,
     hook_layers: &mut HookLayers,
 ) -> (Option<FileLayer>, Option<String>, Vec<FileLayer>) {
-    let mut merged = Map::new();
+    let mut pending: Vec<(Map<String, Value>, Origin)> = Vec::new(); // 低→高，尚未合併
     let mut top: Option<(String, PathBuf)> = None;
     let mut fail_src: Option<String> = None;
     let mut auto_mode = super::AutoModeSettings::default();
     let mut origins = ModelOrigins::for_current_dir();
-    let mut bare_model = model_string::BareModel::default(); // D-146
     let mut file_layers: Vec<FileLayer> = Vec::new(); // 低→高順序
     let guard = project_mode_guard::ProjectModeGuard::new(&candidates);
     let sandbox_locked = sandbox::lock_active(managed, &candidates); // FR-073-09：鎖定時專案層放寬無效
@@ -455,14 +447,13 @@ fn merge_candidates(
         super::http_hook::drop_null_limits(&mut obj); // D-203
         obj.remove("autoMode"); // D-192：不經 deep_merge，避免去重
         auto_mode.append(&parsed.settings.auto_mode);
-        bare_model.prepare(&merged, &mut obj);
-        origins.record(&obj, &Origin { layer: layer.clone(), path: origins.workspace.join(&path), project: is_project });
-        merge_layer(&mut merged, obj);
-        origins.retain_present(&merged);
+        pending.push((obj, Origin { layer: layer.clone(), path: origins.workspace.join(&path), project: is_project }));
         sources.push(SettingsSource { layer: layer.clone(), path: path.clone() });
         file_layers.push((layer.clone(), path.clone(), parsed.settings, parsed.fallback));
         top = Some((layer, path));
     }
+    super::provider::repo_model::strip_models(&mut pending, &file_layers, managed, warnings); // FR-323-09
+    let (merged, bare_model) = merge_pending(pending, &mut origins);
     let layer = top.map(|(layer, path)| {
         let mut parsed = Settings::from_obj(merged, &path);
         bare_model.restore(&mut parsed.settings.model);
@@ -474,6 +465,19 @@ fn merge_candidates(
         (layer, path, parsed.settings, parsed.fallback)
     });
     (layer, fail_src, file_layers)
+}
+
+/// 由低至高合併各層，並記錄模型相關設定的來源。
+fn merge_pending(pending: Vec<(Map<String, Value>, Origin)>, origins: &mut ModelOrigins) -> (Map<String, Value>, model_string::BareModel) {
+    let mut merged = Map::new();
+    let mut bare_model = model_string::BareModel::default(); // D-146
+    for (mut obj, origin) in pending {
+        bare_model.prepare(&merged, &mut obj);
+        origins.record(&obj, &origin);
+        merge_layer(&mut merged, obj);
+        origins.retain_present(&merged);
+    }
+    (merged, bare_model)
 }
 
 /// 顯示單一設定檔的解析失敗與 providers 警告；每則一次。

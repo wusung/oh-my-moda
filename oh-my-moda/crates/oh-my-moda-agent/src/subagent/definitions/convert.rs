@@ -88,6 +88,7 @@ pub fn convert_items(
                     _ => Instructions::All,
                 },
                 is_builtin: false,
+                from_repo: false,
             });
         }
     }

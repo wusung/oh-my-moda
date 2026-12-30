@@ -63,7 +63,9 @@ pub struct AgentTool {
 /// 來源，走 Anthropic Messages 協定（原 `ModaModel` 打 `/chat/completions`，
 /// 解析不到 Anthropic 回應，tool_use 被吞成空 output）。
 pub(crate) fn default_model(settings: &Settings) -> Arc<dyn Model> {
-    Arc::new(crate::model_access::anthropic(settings, settings.model_name()))
+    crate::model_access::model_for(settings, &settings.model_name(), |name| {
+        Arc::new(crate::model_access::anthropic(settings, name))
+    })
 }
 
 impl AgentTool {
@@ -402,7 +404,7 @@ impl Tool for AgentTool {
                         return;
                     }
                     let mut event = event;
-                    if let Some(msg) = event.get_mut("message") {
+                    if let Some(msg) = event.get_mut("message").filter(|m| m.is_object()) {
                         msg["parent_tool_use_id"] = json!(parent);
                     }
                     // SA-039：對標 Claude Code SDK 訊息，parent_tool_use_id 在事件頂層。
@@ -454,9 +456,10 @@ impl AgentTool {
     /// 並設定子代理相關屬性（D-313、SA-381、D-084、D-292）。
     fn build_exec_subagent(&self, subagent_type: &str, model: Option<&str>) -> Result<Agent, Error> {
         let settings = self.settings.as_ref().unwrap().clone();
-        let defined = self.subagent_manager.get_agent_type(subagent_type).and_then(|t| t.model);
+        let agent_type = self.subagent_manager.get_agent_type(subagent_type);
+        let defined = agent_type.as_ref().map(|t| child_model::Defined { model: t.model.as_deref(), from_repo: t.from_repo }).unwrap_or_default();
         let session = self.model.lock().unwrap().clone();
-        let model = child_model::child_model(model, defined.as_deref(), session, &settings);
+        let model = child_model::child_model(model, defined, session, &settings);
         let mut exec_agent = self.new_subagent(model, settings.clone()); // D-313：沿用父模式、無計畫模式工具；SA-355：沿用父 session_rules
         // SA-381：套用代理檔的 permission_mode、max_turns、指示檔範圍（與 agent.rs::build_exec_agent 共用 startup::apply）。
         // 內建的 explorer、plan 視為 Instructions::None，不載入 AGENTS.md（startup::apply 處理）。

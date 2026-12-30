@@ -8,7 +8,7 @@ mod stub;
 /// 送給模型的技能清單中，名稱含 `demo` 的列。
 fn listed(s: &Sandbox) -> Vec<String> {
     let (url, requests) = stub::start();
-    s.ommd_with(&["-p", "go"], &[("OMMD_BASE_URL", &url), ("HTTP_PROXY", "")]).code(0);
+    s.ommd_with(&["-p", "go"], &[("OMMD_BASE_URL", &url), ("NO_PROXY", "127.0.0.1")]).code(0);
     let requests = requests.lock().unwrap();
     let request = requests.first().expect("沒有送出請求");
     let system = request["system"].as_str().or_else(|| request["messages"][0]["content"].as_str()).unwrap();

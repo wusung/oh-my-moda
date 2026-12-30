@@ -22,6 +22,7 @@ fn zt() -> AgentType {
         is_builtin: false,
         skills: Default::default(),
         instructions: Default::default(),
+        from_repo: false,
     }
 }
 

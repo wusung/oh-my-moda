@@ -3,7 +3,9 @@ use crate::args::Args;
 use oh_my_moda_agent::repo_git;
 use oh_my_moda_agent::tool::worktree_access::{location, state};
 use oh_my_moda_config::settings::layer_merge::project_allow;
+use oh_my_moda_model::traits::Model;
 use std::path::Path;
+use std::sync::Arc;
 
 pub(crate) mod auto_mode_notice;
 pub(crate) mod config_file; // REQ-022：`--config`
@@ -11,6 +13,7 @@ pub(crate) mod custom_headers;
 pub(crate) mod endpoint_trust; // D-113：未信任專案指定的 endpoint，在送出任何請求前結束
 pub(crate) mod gate_notice;
 pub(crate) mod model_unset; // D-064：未設定模型時列出可用模型並報錯
+pub(crate) mod network_notice; // SA-376：啟動時的代理與 TLS 提示
 pub(crate) mod proxy_check; // D-245：代理網址無法解析時，在送出任何請求前結束
 pub(crate) mod safe_mode_notice;
 pub(crate) mod sandbox_notice;
@@ -264,7 +267,7 @@ pub(crate) fn collect_startup_warnings(
                     "warning: fallbackModel：{removed} 個條目被模型政策移除"
                 ));
             }
-            settings.fallback_model = if kept.is_empty() { None } else { Some(kept) };
+            settings.override_fallback((!kept.is_empty()).then_some(kept));
         }
         // chain is None：parse-stage 空值，視同未指定，settings 鏈保留（FR-174-05）。
     }
@@ -339,18 +342,35 @@ pub(crate) fn load_cli_settings(args: &Args, prompts: Option<PermissionPrompts>)
 /// credentials and model name come from the settings fallback chain (see
 /// `Settings::model_access` / `model_name`), with an
 /// explicit `--model` flag taking precedence over all of them.
-pub(crate) fn build_model(settings: &Settings, model_override: Option<&str>) -> AnthropicModel {
+pub(crate) fn build_model(settings: &Settings, model_override: Option<&str>) -> Arc<dyn Model> {
     let model = model_override
         .map(str::to_string)
         .unwrap_or_else(|| settings.model_name());
     // REQ-221 FR-221-08：每次請求重新解析（設定檔 > 憑證庫 > env），`auth login`／`/login`／
     // `/logout` 在同一 session 立即生效。FR-079-01／AC-079-03：都沒有時以已儲存的長效
     // setup-token 作為憑證（不以明文寫入日誌，NFR-079-04；網路交換僅 TLS，NFR-079-03）。
-    model_access::anthropic_or_setup_token(settings, model)
-    .with_default_thinking_budget(
-        oh_my_moda_config::always_thinking::enabled()
-            .then_some(oh_my_moda_model::thinking::DEFAULT_BUDGET_TOKENS),
-    )
+    model_access::model_for(settings, &model, |name| {
+        Arc::new(
+            model_access::anthropic_or_setup_token(settings, name)
+                .with_default_thinking_budget(
+                    oh_my_moda_config::always_thinking::enabled()
+                        .then_some(oh_my_moda_model::thinking::DEFAULT_BUDGET_TOKENS),
+                ),
+        )
+    })
+}
+
+/// 送給 moda 的模型名稱；`None` 表示由自訂供應商提供，不查 moda 的清單。
+/// 供應商停用或名稱錯誤時印出原因，以結束碼 1 結束，不送請求。
+pub(crate) fn moda_name_or_exit(settings: &Settings, requested: &str) -> Option<String> {
+    let reason = match model_access::route(settings, requested) {
+        Ok(model_access::Route::Moda(name)) => return Some(name),
+        Ok(model_access::Route::Custom(_)) => return None,
+        Ok(model_access::Route::Unavailable(model)) => model.to_string(),
+        Err(e) => e,
+    };
+    eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&reason));
+    std::process::exit(1)
 }
 
 /// Fail-fast validation for an explicit `--model` flag: the requested model
@@ -358,11 +378,12 @@ pub(crate) fn build_model(settings: &Settings, model_override: Option<&str>) -> 
 /// stderr message (including the available list, or the fetch failure reason)
 /// otherwise. Error messages carry the endpoint host only, never credentials.
 pub(crate) async fn validate_model_override(settings: &Settings, requested: &str) {
+    let Some(name) = moda_name_or_exit(settings, requested) else { return };
     endpoint_trust::exit_if_blocked(settings);
-    let probe = build_model(settings, Some(requested));
+    let probe = model_access::anthropic_or_setup_token(settings, name.clone());
     match probe.list_models().await {
         Ok(models) => {
-            if !models.iter().any(|m| m == requested) {
+            if !models.iter().any(|m| m == &name) {
                 eprintln!(
                     "ommd: model '{}' is not available at this endpoint. Available models:",
                     oh_my_moda_agent::terminal_text::for_stderr(requested)

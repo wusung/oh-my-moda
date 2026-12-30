@@ -7,6 +7,7 @@ mod auto_gate;
 mod block_gate;
 mod d009_manual_reason;
 mod debug_tools;
+mod denial;
 mod empty_response;
 mod events;
 mod fallback_exhausted;
