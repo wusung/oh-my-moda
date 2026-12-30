@@ -29,7 +29,7 @@ pub(super) fn watching() -> bool {
 /// 處理用量指令；不是這類指令時回傳 `false`。
 pub(crate) async fn command(input: &str, handler: &SlashCommandHandler, agent: &Arc<Mutex<Agent>>) -> bool {
     if input == "/usage-credits" {
-        usage::run_usage_credits(false);
+        usage::run_usage_credits();
         return true;
     }
     let Some(window) = usage::parse_slash(input) else { return false };

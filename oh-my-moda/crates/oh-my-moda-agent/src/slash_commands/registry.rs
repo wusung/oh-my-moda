@@ -10,6 +10,8 @@ pub enum PrintKind {
     ForegroundReview,
     /// 手動壓縮對話（REQ-310 FR-310-03）：由 `-p` 的 `print_compact` 處理。
     Compact,
+    /// 在 `-p` 下不可用：印「不可用」，不執行，也不送模型（REQ-296 FR-296-03）。
+    Unavailable,
     /// 維持現況：由 `-p` 既有的個別攔截處理，沒有攔截的原文送模型（種類由 SA-318 填）。
     Unchanged,
 }
@@ -26,47 +28,49 @@ const fn cmd(name: &'static str, print: PrintKind) -> SlashCommand {
     SlashCommand { name, print }
 }
 
-use PrintKind::{Compact, ForegroundReview, Unchanged};
+pub mod unsupported;
+
+use PrintKind::{Compact, ForegroundReview, Unavailable, Unchanged};
 
 /// 全部斜線指令，依字母序。
 pub const COMMANDS: &[SlashCommand] = &[
-    cmd("/agent", Unchanged),
+    cmd("/agent", Unavailable),
     cmd("/autocompact", Unchanged),
     cmd("/clear", Unchanged),
     cmd("/code-review", ForegroundReview),
     cmd("/compact", Compact),
     cmd("/config", Unchanged),
     cmd("/context", Unchanged),
-    cmd("/copy", Unchanged),
+    cmd("/copy", Unavailable),
     cmd("/cost", Unchanged),
     cmd("/debug", Unchanged),
-    cmd("/exit", Unchanged),
+    cmd("/exit", Unavailable),
     cmd("/goal", Unchanged),
-    cmd("/help", Unchanged),
-    cmd("/keybindings", Unchanged),
-    cmd("/login", Unchanged),
-    cmd("/logout", Unchanged),
+    cmd("/help", Unavailable),
+    cmd("/keybindings", Unavailable),
+    cmd("/login", Unavailable),
+    cmd("/logout", Unavailable),
     cmd("/mcp", Unchanged),
     cmd("/model", Unchanged),
     cmd("/new", Unchanged),
     cmd("/output-style", Unchanged),
-    cmd("/permission-mode", Unchanged),
-    cmd("/permissions", Unchanged),
-    cmd("/plan", Unchanged),
-    cmd("/quit", Unchanged),
+    cmd("/permission-mode", Unavailable),
+    cmd("/permissions", Unavailable),
+    cmd("/plan", Unavailable),
+    cmd("/quit", Unavailable),
     cmd("/recap", Unchanged),
     cmd("/reset", Unchanged),
-    cmd("/resume", Unchanged),
+    cmd("/resume", Unavailable),
     cmd("/review", ForegroundReview),
-    cmd("/run", Unchanged),
-    cmd("/skill", Unchanged),
-    cmd("/skill-doctor", Unchanged),
+    cmd("/run", Unavailable),
+    cmd("/skill", Unavailable),
+    cmd("/skill-doctor", Unavailable),
     cmd("/stats", Unchanged),
-    cmd("/statusline", Unchanged),
-    cmd("/tasks", Unchanged),
-    cmd("/teleport", Unchanged),
+    cmd("/statusline", Unavailable),
+    cmd("/tasks", Unavailable),
+    cmd("/teleport", Unavailable),
     cmd("/usage", Unchanged),
-    cmd("/usage-credits", Unchanged),
+    cmd("/usage-credits", Unavailable),
 ];
 
 /// 依名稱（含 `/`，大小寫須相符）查表。
@@ -74,9 +78,14 @@ pub fn find(name: &str) -> Option<&'static SlashCommand> {
     COMMANDS.iter().find(|c| c.name == name)
 }
 
+/// 從 prompt 取出指令名稱（到第一個空白或換行為止），不做大小寫或內建判斷。
+pub fn prompt_name(prompt: &str) -> Option<&str> {
+    prompt.split(char::is_whitespace).next()
+}
+
 /// 從 prompt 判定指令（FR-296-01）：第一個字元是 `/`，名稱取到第一個空白或換行為止。
 pub fn from_prompt(prompt: &str) -> Option<&'static SlashCommand> {
-    find(prompt.split(char::is_whitespace).next()?)
+    prompt_name(prompt).and_then(find)
 }
 
 #[cfg(test)]

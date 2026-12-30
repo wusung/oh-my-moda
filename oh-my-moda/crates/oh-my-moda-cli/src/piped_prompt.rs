@@ -43,8 +43,8 @@ fn fail(message: &str) -> ! {
 fn merge(positional: &str, piped: String) -> String {
     match (positional.is_empty(), piped.trim()) {
         (true, "") => String::new(),
-        // 斜線指令由 stdin 傳入時，結尾換行不是參數的一部分
-        (true, text) if text.starts_with('/') => text.to_string(),
+        // 斜線指令由 stdin 傳入時，結尾換行不是參數的一部分；斜線前有空白時是一般訊息，原文不變
+        (true, _) if piped.starts_with('/') => piped.trim_end().to_string(),
         (true, _) => piped,
         (false, _) if piped.is_empty() => positional.to_string(),
         (false, _) => format!("{positional}\n{piped}"),
