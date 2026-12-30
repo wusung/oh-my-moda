@@ -10,26 +10,25 @@ const MAX_MATCH_LINES: usize = 10;
 /// 最多列出幾個不符行號。
 const MAX_MISMATCH_LINES: usize = 5;
 
-/// 不唯一的完整訊息。
+/// 不唯一的完整訊息（一次掃描，不重複從開頭數行）。
 pub(super) fn not_unique(content: &str, old: &str) -> String {
-    let count = content.matches(old).count();
-    let mut msg = format!(
-        "Found {count} matches of the string to replace, but replace_all is false. To replace all occurrences, set replace_all to true. To replace only one occurrence, please provide more context to uniquely identify the instance.\nString: {old}"
-    );
-    let mut lines: Vec<usize> = content
-        .match_indices(old)
-        .map(|(byte, _)| line_number(content, byte))
-        .collect();
-    lines.dedup();
-    let shown: Vec<usize> = lines.iter().take(MAX_MATCH_LINES).cloned().collect();
-    let more = lines.len().saturating_sub(shown.len());
-    let listed = shown
-        .iter()
-        .map(|n| n.to_string())
-        .collect::<Vec<_>>()
-        .join(", ");
+    let (mut count, mut line, mut last) = (0, 1, 0);
+    let mut lines: Vec<usize> = Vec::new();
+    for (at, _) in content.match_indices(old) {
+        count += 1;
+        line += content[last..at].matches('\n').count();
+        last = at;
+        if lines.last() != Some(&line) {
+            lines.push(line);
+        }
+    }
+    let listed: Vec<String> = lines.iter().take(MAX_MATCH_LINES).map(usize::to_string).collect();
+    let more = lines.len().saturating_sub(MAX_MATCH_LINES);
     let tail = if more > 0 { format!(" and {more} more") } else { String::new() };
-    format!("{msg}\nMatches start at lines {listed}{tail}.")
+    format!(
+        "Found {count} matches of the string to replace, but replace_all is false. To replace all occurrences, set replace_all to true. To replace only one occurrence, please provide more context to uniquely identify the instance.\nString: {old}\nMatches start at lines {}{tail}.",
+        listed.join(", ")
+    )
 }
 
 /// 找不到的完整訊息。
@@ -55,11 +54,6 @@ pub(super) fn not_found(content: &str, old: &str) -> String {
     }
 
     msg
-}
-
-/// 檔案中位置（行號，從 1 起算）：相符處之前的 `\n` 個數加 1。
-fn line_number(content: &str, byte: usize) -> usize {
-    content[..byte].matches('\n').count() + 1
 }
 
 /// 最接近的連續區段。相符的非空白行少於一半時回傳 None。
@@ -100,7 +94,7 @@ fn closest_text(content: &str, old: &str) -> Option<String> {
             if ct == cc {
                 match_count += 1;
             } else {
-                mismatches.push(offset + 1); // old_string 原本行，從 1 起算
+                mismatches.push(offset); // 核心區段內的位置，從 0 起算
             }
         }
         if match_count > best_match {

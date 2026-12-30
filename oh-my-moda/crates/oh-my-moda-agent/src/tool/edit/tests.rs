@@ -228,7 +228,10 @@ async fn replace_all_string_true_and_false() {
         .invoke(json!({"path": path.to_str().unwrap(), "old_string": "foo", "new_string": "bar", "replace_all": "false"}))
         .await
         .expect_err("replace_all false string must still refuse ambiguous");
-    assert!(err.to_string().contains("not unique"), "unexpected: {err}");
+    assert!(
+        err.to_string().contains("matches of the string to replace"),
+        "unexpected: {err}"
+    );
 }
 
 #[tokio::test]

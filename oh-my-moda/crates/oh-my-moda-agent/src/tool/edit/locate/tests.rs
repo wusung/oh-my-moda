@@ -6,11 +6,10 @@ fn not_unique_lists_match_lines() {
     let content = "a\nb\na\nb\na\nb\n";
     let msg = not_unique(content, "a");
     assert!(msg.contains("Found 3 matches of the string to replace, but replace_all is false."));
-    assert!(msg.contains("Matches start at lines 1, 3, 5."));
     assert!(msg.contains("String: a"));
-    // 訊息只含 old_string 與行號，不含檔案內容。
+    assert!(msg.contains("Matches start at lines 1, 3, 5."));
+    // 訊息不含檔案內容（規則 6）。
     assert!(!msg.contains("b\n"));
-    assert!(!msg.contains("UNIQUE_STRING_NOT_IN_MESSAGE"));
 }
 
 #[test]
@@ -33,12 +32,14 @@ fn not_found_plain_no_location() {
 }
 
 #[test]
-fn not_found_unique_string_not_in_message() {
-    let content = "alpha beta gamma\n";
-    let msg = not_found(content, "delta");
-    let unique = "UNIQUE_STRING_NOT_IN_MESSAGE_ZZ";
-    assert!(!msg.contains(unique));
-    assert!(!msg.contains("delta"));
+fn file_content_is_not_in_the_message() {
+    // 檔案真的含獨有字串，走「附加位置」那條路，但訊息不得含檔案內容（規則 6）。
+    let content = "a\nSECRET-IN-FILE\nc\n";
+    let msg = not_found(content, "a\nb\nc");
+    assert!(msg.contains("lines 1-3; line 2 of old_string does not match"), "{msg}");
+    assert!(!msg.contains("SECRET-IN-FILE"), "{msg}");
+    let msg = not_unique("x SECRET-IN-FILE\nx\n", "x");
+    assert!(msg.contains("lines 1, 2.") && !msg.contains("SECRET-IN-FILE"), "{msg}");
 }
 
 #[test]
@@ -49,6 +50,15 @@ fn not_found_closest_one_line_different() {
     assert!(msg.contains(
         "The closest text is at lines 1-3; line 2 of old_string does not match. Read those lines again before retrying."
     ));
+}
+
+#[test]
+/// old_string 開頭有空白行：行號以 old_string 原本行計，相符起點是舊檔案的第 1 行。
+fn not_found_old_starts_with_blank_line() {
+    let content = "a\nX\nc\n";
+    let old = "\na\nb\nc";
+    let msg = not_found(content, old);
+    assert!(msg.contains("lines 1-3; line 3 of old_string does not match"), "{msg}");
 }
 
 #[test]
