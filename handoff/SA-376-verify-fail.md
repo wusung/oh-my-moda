@@ -25,3 +25,21 @@
 ### lead 補充（2026-12-30）：PR #1040 的 CI 失敗原因
 
 `build-test` 共 8 項失敗：`d116_subprocess_env` 5 項、`d267_plugin_*` 3 項（run 52722245139）。原因相同：`HTTPS_PROXY` 現在也用於 `http://` 端點（FR-327-07 P3，行為正確），這些測試設了假代理，送往本機端點的請求因此連不上。測試改設 `NO_PROXY=127.0.0.1`，已加進 `apply2.sh`（`/tmp/lead-376/fix3.patch`），產品不改。
+
+## 重驗：PR #1040 review agent FAIL（head 54b1c548ebf2fcd17c13864edfdb56ecc111d592）
+**來源：** 任務分支 `SA-376-swe-20262700` 的 PR #1040 review agent FAIL（head 54b1c548ebf2fcd17c13864edfdb56ecc111d592），PR https://github.com/wusung/oh-my-moda/pull/1040
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-376｜實作缺陷｜oh-my-moda/crates/oh-my-moda-model/src/tls/proxy_guard.rs `request_error`（新第 114 行）:`anyhow::Error::new(error).context(desc)` —— `anyhow::Error` 沒有 `.context` 方法（該方法來自 `anyhow::Context`，且僅對 `Result<T, E>` 實作），而該檔案 import 區（第 7～13 行）未匯入 `anyhow::Context`，diff 亦未補 → `cargo check -p oh-my-moda-model` 編譯失敗，未達成驗收條件「cargo check -p oh-my-moda-model 通過（無錯誤，僅 workspace 未使用 dependency 警告）」。
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-376` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+### lead 更正（2026-12-30）：第 1、2 步由 triage 執行中
+
+triage（因 PR #1040 的 CI 失敗）已執行 `apply2.sh`，commit 是 `30de32a02`，並在跑第 2 步的測試。因此：
+
+- triage：把第 2 步剩下的測試跑完（含 `d116_`、`d267_`），結果寫在本檔最後。**不要重推、不要改程式**；PR 仍暫緩合併。
+- 之後接手的 swe：HEAD 是 `30de32a02` 時，**跳過第 1 步**，第 2 步只補還沒有結果的項目，直接做第 4 步（`docs/usage.md` 與 `docs/notes/swe/SA-376.md`）後停下等審查。
