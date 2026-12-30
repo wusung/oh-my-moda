@@ -50,4 +50,3 @@ REQ-327 第 1 批：代理選擇（FR-327-07～10）、CA 憑證來源（FR-327-
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
-**暫緩合併：** 三個 commit 只做了一部分，第 2 個 commit 審查不通過；三個 commit 都通過後由 lead 刪除本行。

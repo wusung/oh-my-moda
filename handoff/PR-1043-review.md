@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1043-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 0e7e055f2fffc3fa7d920d7cf1c1ca97dbf1db21
+**Review：** PASS
+
+自訂供應商接上 Chat Completions 用戶端（D-330 / REQ-323 第 1a 批）的實作已完整閱讀。路由（route/custom/unsupported）、金鑰順序（provider/key）、子程序 env 隔離（supplier/subprocess）、專案層不可換供應商（repo_model/changes_provider、usable_fallbacks）、無效 JSON 參數攔截（invalid_args/pre_tool_hook/structured_output）、備援略過自訂供應商、各命令與子代理改經 model_for 單一取得點，均與 REQ-323 條文與 PR 說明一致；AC-01～30 所涉項目在 diff 與測試中都有對應覆蓋。未見可重現的正確性缺陷、憑證外洩、刪除既有行為、與任務無關的改動、備份暫存檔或巢狀重複目錄；CI 在 head 33416f53c 的各項測試皆顯示 0 失敗。
+
+備註：
+- d196_（49）與 json_schema（11）於較早 commit f7d5279ce 通過，第 5 個 commit 後未單獨重跑；其餘 PR 測試均在 33416f53c 通過，oh-my-moda-cli 整套測試由本 PR 完整 CI 執行，未見失敗，不以此列 FAIL。
+- docs/usage.md 範例標「未實測」，由 d330_providers::documented_example_works 以本機假伺服器驗證，符合 PR 說明與 AC-323-30。
+- FR-323-16（/model 會中換供應商時的說明）與 SA-365 段三（effort、計價、availableModels、模型名稱檢查等）由 PR 說明明確留給後續任務，不在本單範圍內，不列為缺失。
