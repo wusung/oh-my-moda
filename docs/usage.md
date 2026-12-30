@@ -2938,6 +2938,7 @@ OMMD_DEBUG=1 ommd -p "列出檔案" 2>&1 >/dev/null | head
 - 輸出包含目前模型的 context window 大小與剩餘 token 數。v0.12.0 起使用模型端點回報的大小，切換模型後改用新模型的；端點還沒有回報時（例如送出第一則訊息之前，或在 shell 執行 `ommd context`）以 128,000 計算，並註明「視窗大小為假設值：端點尚未回報」。之前的版本固定以 128,000 計算。
 - token 計數僅以本地 tokenizer 估算，不發起 API 請求，執行時間 < 200ms；與 API 回報的 usage 誤差 < 5%（同一 tokenizer）。
 - 輸出渲染不破壞既有對話渲染（grid 以 ANSI/字元繪製）。
+- v0.12.0 起（尚未出版）網格每行固定 62 欄，長建議與 `/context all` 的長路徑會換行，不截斷。
 
 使用範例：
 ```bash
