@@ -55,3 +55,5 @@ MCP 2026-07-28 移除 `initialize`，改用 `server/discover` 協商版本。omm
 | `oh-my-moda-cli d145_` | `a275a14c9` | 68 過，0 失敗（run 52717595169） |
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1038 9e4dc2e2a9487e8e1f0c1442407ef0beae64e0f5（pr_merge.py）
