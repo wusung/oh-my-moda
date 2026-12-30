@@ -161,3 +161,44 @@ REQ-237、REQ-241 先不再修改，三批都通過後才一次修訂。**swe �
 完成後 commit（只含自己的檔），以 `###` 標題寫結果與 commit hash，通知 lead，停下等審查。第 2 批由 lead 審查時一併給同樣的清單，先不要做。REQ-237、REQ-241 不改，swe 不開工。
 
 另外，P-04 等第 1 部分的列這次不再改；P-01～P-03 的「來源」也寫成 ommd 的句子（`You are ommd`），第 2 批一起更正。
+
+### lead 審查：第 1 批（`240938140`）有條件通過，附更正；第 2 批清單（2026-12-30）
+
+21 列的關鍵字 lead 已逐一對過自己 session 的工具定義，全部相符。第 1 批照下面更正後即通過，不必再送審，與第 2 批一起 commit。
+
+**A. 來源寫法**：文件第 2 部分開頭寫「來源 A 為我 session 內收到的 Claude Code 工具定義」，但各列又註明「sa session 未見」，而且列出的工具名稱（`todowrite`、`create_subagent`…）是 ommd 的。改寫為：「來源 A 為 lead session 收到的 Claude Code 工具定義，關鍵字由 lead 核對；ommd 現況由 sa 查證。」並刪除那段工具名稱清單。各列的「sa session 未見，lead session 有。」可一併刪除。
+
+**B. 第 1 批各列的更正**（沒列的維持原樣；依據都是 lead 查過的目前程式）：
+
+| 列 | 判定 | 英文句子或理由 |
+|---|---|---|
+| T-bash-03 | 採用 | 原句是給人看的提醒，不是給模型的說明。`bash.rs:92-105`：前景預設 30 秒；`bash/migrate.rs:116`：逾時會移入背景，不會終止。改為："A command that runs longer than 30 seconds by default (OMMD_BASH_TIMEOUT_SECS) is moved to the background; the result then gives its task_id and output file." 裸模式與停用背景工作時會直接停止，實作時依模式選用說明 |
+| T-bash-04 | 另案（功能缺口） | `loop_.rs` 的 `inject_stopped_background_messages` 只在 `Stopped` 時告知模型，正常結束（`Exited`）沒有通知。寫「會通知」是錯的。本次改為："There is no notice when a background command finishes. Continue with other work and read its output file when you need the result." 通知功能由 pm 另立代號，完成後再改這句 |
+| T-bash-05 | 採用 | "To wait for a condition, use one command that loops until it holds, instead of checking again in separate calls. A command that starts with `sleep` is stopped at the timeout."（依據：usage.md「不移入、照舊停止的情況」） |
+| T-bash-06 | 採用 | `git -i` 不是正確的命令。改為："Interactive git flags such as `git rebase -i` and `git add -i` are not supported." |
+| T-read-02 | 採用 | 兩句互相衝突。改為："Read the whole file in one call. When you already know which section you need, read that section in one call instead of many small ranges." |
+| T-read-05 | 已有 | `read/page.rs:46-47` 目錄回錯誤、`:116` 空檔有提示、`read.rs:71` 不存在回錯誤。行為已有，不必再占說明字數 |
+| T-edit-01 | 採用（只加文字） | 句子保留。`read_fence.rs` 是 `blockReads` 的圍欄，與「先讀再改」無關，刪除該引用。「強制先讀」與 T-write-02 是同一個行為缺口，合併成一個另案，不在 D-336 做 |
+| T-write-01 | 採用 | 工具名稱用 ommd 的小寫："Use write for new files or full replacement; use edit for partial changes." |
+
+**C. 第 2 批：系統提示。** 同樣一列寫一列：查 ommd 現況（檔案:行號）、寫自己的英文句子、判定。與第 1 部分既有列重複時，更新既有列，不另開一列。
+
+| 列 | 指引 | 關鍵字（來源 A，lead session） | lead 初判 |
+|---|---|---|---|
+| P-01 | 身分：與使用者一起達成目標的代理，過程中自行判斷 | `using your own judgment` | 更正來源；現況「已有」 |
+| P-02 | 回應長度 | 無，維持來源 B | 已有 |
+| P-03 | 主動性 | 無，維持來源 B | 已有 |
+| P-07 | 補一句：比較選項時給建議，不列出所有可能 | `not an exhaustive survey` | 採用，併入 P-07 |
+| P-10 | commit 與 PR | 已由 T-bash-07～09 涵蓋 | 併入 T-bash，刪除本列 |
+| P-12 | 如實回報：測試失敗就附輸出說明，略過的步驟要說，已驗證的直接說完成 | `if a step was skipped` | 採用，重寫句子 |
+| P-16 | 引用程式位置用 `檔案:行號` | `file_path:line_number` | 先查 |
+| P-17 | 工具以外的文字會顯示給使用者，格式是 Markdown | `Github-flavored markdown` | 先查 |
+| P-18 | 使用者拒絕工具呼叫時調整做法，不原樣重試 | `don't retry verbatim` | 先查拒絕時回給模型的文字是否已說明 |
+| P-19 | 刪除或覆寫前先看目標內容 | `look at the target` | 採用；與現有「刪除資料前確認」並存，不取代 |
+| P-20 | 送到外部服務等於公開，刪除後仍可能留存 | `may be cached or indexed` | 採用 |
+| P-21 | 對話變長時會自動摘要並繼續，不必提早收尾 | `wrap up early` | 先查 ommd 自動壓縮在互動、`-p`、子代理的實際情況；子代理不會自動壓縮，句子不可對它成立 |
+| P-22 | hook 的輸出視為使用者的回饋 | `treat hook output as user feedback` | 先查 |
+
+「建議實作順序」與「互相矛盾的項目」兩節依更正後的結果重寫。寫入文件的英文句子就是 swe 要用的文字，所以每句都要是完整、可以直接送給模型的句子。
+
+完成後 commit（只含自己的檔），在本單以 `###` 標題寫 commit hash 與各判定的列數，通知 lead，停下。第 3 批清單由 lead 審查第 2 批時給。REQ-237、REQ-241 不改，swe 不開工。
