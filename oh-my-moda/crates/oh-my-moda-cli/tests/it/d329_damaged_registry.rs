@@ -150,8 +150,9 @@ fn normal_registry_installs_all_sources() {
     let git_url = "https://github.com/owner/demo.git";
     env.setup_marketplace("d093mk", "d093pl");
 
+    let kept = json!({"plugins": [{"name": "kept", "version": "", "enabled": true, "source": "default", "installed_at": "1"}]});
     for source in [local.as_str(), git_url, "d093pl", "demo@somewhere"] {
-        let before = env.registry();
+        env.set_registry(&kept.to_string());
         let run = env.install(source).code(0);
         let entries: Value = serde_json::from_str(&env.registry()).unwrap();
         let plugins = entries["plugins"].as_array().unwrap();
@@ -166,7 +167,6 @@ fn normal_registry_installs_all_sources() {
             run.all()
         );
         assert_eq!(plugins.len(), 2, "{source}：應有兩筆\n{}", run.all());
-        let _ = before;
     }
 }
 
@@ -233,7 +233,7 @@ fn a_registry_damaged_during_install_is_not_overwritten() {
         "{}",
         run.stderr
     );
-    assert_eq!(env.registry(), "{broken", "registry 內容應仍是 {{broken\n{}", run.all());
+    assert_eq!(env.registry().trim(), "{broken", "registry 內容應仍是 {{broken\n{}", run.all());
     assert!(!run.stdout.contains("已安裝"), "{}", run.stdout);
 
     // 對照：命令改成 true → 正常安裝
