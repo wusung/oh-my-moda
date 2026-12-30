@@ -93,10 +93,10 @@ fn core_system_prompt_no_todo_auto_suggestion_point() {
 #[test]
 fn every_title_is_on_its_own_line() {
     let prompt = core_system_prompt();
-    for title in ["Tone", "Length and format", "Proactivity", "Working on a task"] {
+    for title in ["Tone:", "Length and format:", "Proactivity:", "Working on a task:"] {
         assert!(
             prompt.contains(&format!("\n{title}\n- ")),
-            "標題 {title} 應獨佔一行，後面接一個 -\n: {prompt}"
+            "標題 {title} 應獨佔一行：{prompt}"
         );
     }
 }
