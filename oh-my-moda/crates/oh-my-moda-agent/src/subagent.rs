@@ -16,6 +16,7 @@ pub mod files;
 pub(crate) mod agent_mode;
 pub mod session_agent;
 pub mod startup;
+pub mod preload;
 pub(crate) mod tool_filter;
 pub use builtin::{builtin_agent_types, DEFAULT_SUBAGENT_TYPE};
 

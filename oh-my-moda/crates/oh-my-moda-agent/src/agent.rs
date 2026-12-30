@@ -452,7 +452,8 @@ impl Agent {
             self.install_forward_event_sink(&mut exec_agent, parent_tool_use_id.clone());
 
             // Execute the prompt to get the subagent's output
-            let agent_output = exec_agent.run(queued_prompt.to_string(), None).await?;
+            let agent_output =
+                crate::subagent::preload::run_delegated(&exec_agent, queued_prompt.to_string()).await?;
             eprintln!("Agent output: {}", crate::terminal_text::for_stderr(&agent_output));
 
             // Forward the output based on forward_target (if specified)
