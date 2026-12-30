@@ -15,6 +15,7 @@ fn the_main_model_goes_to_its_provider() {
         for source in ["flag", "env", "settings"] {
             let extra = if source == "settings" { json!({"model": model}) } else { json!({}) };
             let env = Env::new(pong, extra);
+            env.acme.set_models(200, json!({"data": [{"id": "org/m1"}]}));
             let (args, envs): (&[&str], &[_]) = match source {
                 "flag" => (&["--model", model, "-p", "hi"], &[]),
                 "env" => (&["-p", "hi"], &[("OMMD_MODEL", Some(model))]),
