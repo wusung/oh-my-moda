@@ -159,20 +159,10 @@ fn stats_from_history_estimates_replies_without_tokens() {
     assert!(build_usage_section(&stats, &ModelPricing::default()).contains("（部分為本地估算）"));
 }
 
-/// FR-081-06：`/usage-credits` 於非互動模式（-p）下不發任何網路請求，僅列印提示。
-#[test]
-fn usage_credits_print_mode_only_print_hint() {
-    let out = usage_credits_output(true);
-    assert!(out.contains("非互動模式"));
-    assert!(out.contains("不發送任何網路請求"));
-    assert!(!out.contains("http"));
-    assert!(!out.contains("reqwest"));
-}
-
-/// 互動模式下同樣不發請求，僅給出查看/申請額度的指引。
+/// 不發請求，僅給出查看/申請額度的指引。
 #[test]
 fn usage_credits_interactive_mode_only_print_hint() {
-    let out = usage_credits_output(false);
+    let out = usage_credits_output();
     assert!(out.contains("管理超額用量額度"));
     assert!(out.contains("不發送任何網路請求"));
     assert!(!out.contains("http"));

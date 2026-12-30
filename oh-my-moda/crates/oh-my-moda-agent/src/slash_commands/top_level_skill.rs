@@ -7,6 +7,7 @@ use super::{registry, SlashCommandHandler};
 use crate::skill_catalog::SkillEntry;
 use crate::skills::{self, SkillDefinition};
 use crate::tool::skill::launch::Launch;
+use crate::Agent;
 use oh_my_moda_config::settings::SkillOverride;
 
 enum Found {
@@ -37,15 +38,26 @@ fn parse(input: &str) -> Option<(&str, &str)> {
     registry::find(command).is_none().then_some((name, args.trim()))
 }
 
+/// 名稱對應的已登記技能，以及技能目錄中的技能或自訂命令。
+fn lookup(agent: &Agent, name: &str) -> (Option<SkillDefinition>, Option<SkillEntry>) {
+    let entry = (agent.skill_manager.discover && !agent.bare)
+        .then(|| agent.load_skill_catalog().resolve(name).cloned())
+        .flatten()
+        .filter(|e| e.skill_override != SkillOverride::Off);
+    (agent.skill_manager.resolve_skill(name), entry)
+}
+
+/// 使用者是否有這個名稱（不含 `/`）的技能或自訂命令。
+pub fn is_user_defined(agent: &Agent, name: &str) -> bool {
+    let (registered, entry) = lookup(agent, name);
+    registered.is_some() || entry.is_some()
+}
+
 impl SlashCommandHandler {
     fn find_top_level(&self, name: &str) -> Option<Found> {
         // 鎖只在取得定義時持有，執行技能前即釋放（不跨 await）。
         let agent = self.agent.lock().expect("Failed to lock agent");
-        let registered = agent.skill_manager.resolve_skill(name);
-        let entry = (agent.skill_manager.discover && !agent.bare)
-            .then(|| agent.load_skill_catalog().resolve(name).cloned())
-            .flatten()
-            .filter(|e| e.skill_override != SkillOverride::Off);
+        let (registered, entry) = lookup(&agent, name);
         let Some(entry) = entry else { return registered.map(Found::Registered) };
         let same_dir = |d: &SkillDefinition| d.dir.canonicalize().is_ok_and(|dir| dir == entry.dir);
         match registered {

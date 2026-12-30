@@ -97,7 +97,7 @@ async fn dispatch(mut args: Args, mcp_config: McpConfig, resolved_session: Optio
             commands::usage::run(usage_args, args.session_id.clone()).await;
         }
         Some(Commands::UsageCredits) => {
-            commands::usage::run_usage_credits(args.print);
+            commands::usage::run_usage_credits();
         }
         Some(Commands::Update) => commands::update::run().await,
     }

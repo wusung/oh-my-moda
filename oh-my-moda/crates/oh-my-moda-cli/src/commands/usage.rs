@@ -206,17 +206,13 @@ fn build_usage_output(stats: Option<&SessionStats>, pricing: &ModelPricing) -> S
 
 /// `ommd usage-credits` — 管理超額用量額度（REQ-081 FR-081-06）。
 ///
-/// 非互動模式（`-p` / `--print`）下不發任何網路請求，僅印出提示並結束。
-pub(crate) fn run_usage_credits(is_print_mode: bool) {
-    print!("{}", usage_credits_output(is_print_mode));
+/// 不發任何網路請求，只印出說明。`-p` 的 `/usage-credits` 是不可用的指令，不會到這裡。
+pub(crate) fn run_usage_credits() {
+    print!("{}", usage_credits_output());
 }
 
 /// 建構 `usage-credits` 輸出文字（純函式，方便單元測試；不發任何網路請求）。
-pub(crate) fn usage_credits_output(is_print_mode: bool) -> String {
-    if is_print_mode {
-        // FR-081-06：非互動模式下不送出請求，印出提示即止。
-        return "Usage credits：非互動模式（-p）下不發送任何網路請求，僅列印提示。\n請在互動模式下執行 /usage-credits 以查看或申請超額用量額度。\n".to_string();
-    }
+pub(crate) fn usage_credits_output() -> String {
     "Usage credits：管理超額用量額度。\n本指令於非互動模式下不發送任何網路請求。\n請在互動模式下使用 /usage-credits 查看或申請額度。\n".to_string()
 }
 

@@ -344,6 +344,7 @@ mod sa316_denied_empty_host;
 mod sa316_mcp_add_allowlist;
 mod sa317_managed_sandbox;
 mod sa317_sandbox_e2e;
+mod sa318_print_unavailable;
 mod sa321_symlink_rules;
 mod sa322_path_rule_sources;
 mod sa323_bash_file_rules;
