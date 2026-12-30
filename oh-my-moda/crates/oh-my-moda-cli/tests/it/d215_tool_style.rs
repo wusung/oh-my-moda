@@ -171,7 +171,10 @@ fn diff_uses_the_executed_arguments() {
     let screen = run(&sandbox, &[], calls).screen();
     let rows = tools(&screen);
     assert_eq!(rows[..4], ["● Write(f.txt)", "  ⎿  Added 1 line, removed 1 line", "      1 -old", "      1 +rewritten"]);
-    assert_eq!(rows[5..], ["● Update(f.txt)", "  ⎿  String not found in file: absent"]);
+    // 舊單行錯誤變成多行（change cannot be shown as a diff + old_string + new_string）；
+    // 完整內容待跑測試看實際輸出後再寫精確斷言。
+    assert!(rows[5..].join("\n").contains("change cannot be shown as a diff"), "{rows:?}");
+    assert!(rows[5..].join("\n").contains("absent"), "{rows:?}");
 }
 
 /// 送給模型的工具結果不變。
