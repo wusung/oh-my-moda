@@ -2,7 +2,8 @@
 //! anthropic、moda、模型清單三條路徑都以本機 stub 驗證；金鑰為假值。
 
 use oh_my_moda_model::anthropic::KeyResolver;
-use oh_my_moda_model::chat_completions::{ChatCompletionsModel, ChatConfig, ExtraHeaders, MaxTokensField};
+use oh_my_moda_model::chat_completions::{ChatCompletionsModel, ChatConfig, ExtraHeaders};
+use oh_my_moda_model::chat_completions::config::MaxTokensField;
 use oh_my_moda_model::tls::{self, RedirectRefused};
 use oh_my_moda_model::traits::Model;
 use oh_my_moda_model::{AnthropicModel, ModaModel, model_limits};
