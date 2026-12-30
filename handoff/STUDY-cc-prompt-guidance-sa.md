@@ -342,3 +342,11 @@ ommd 沒有對應工具的（Monitor、TaskStop、AskUserQuestion、WebSearch、
 ### Done（2026-12-31）
 
 commit `1b47c715f`：五個 REQ 檔已修訂（REQ-237、REQ-240、REQ-241、REQ-242、REQ-243），不改任何程式、測試或驗收腳本。`git diff --stat -- oh-my-moda/docs/requirements/sa` 確認只動這五個檔。
+
+### lead 續審：五份 REQ 通過（2026-12-31）
+
+`1b47c715f` 只改指定的五個檔，內容與指示一致；FR-243-03、AC-243-03（force push）沒有改動。D-336 已派 swe-20262715。
+
+下一項：REQ-191 補 D-337 的條文（取代 OQ-5），依據是 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-337-swe-20262714.md` 末段 lead 寫的範圍與設計。只改 REQ-191 一個檔，commit 後通知 lead。
+
+**Done：** 研究與 REQ 修訂全部完成。
