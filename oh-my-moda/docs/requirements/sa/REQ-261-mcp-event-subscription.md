@@ -140,7 +140,7 @@ AC-261-01（FR-261-02，D-097）：開關。
 AC-261-03（FR-261-04，D-098）：列出與訂閱。
 - stub server 提供事件類型 `build.finished`，含 `inputSchema` 與 `payloadSchema`。
 - 模型呼叫 `McpEvents({})`：tool_result 列出該 server、`build.finished`、說明，以及兩個 schema。
-- 模型呼叫 `McpEvents({server, event:"build.finished", arguments:{branch:"main"}, description:"builds of main"})` 並經使用者核准：stub server 收到帶 `{branch:"main"}` 的訂閱請求（method `events/stream`；method 名自 CC 2.1.358 binary 字串，與操作的對應及 params 欄位細節未查_to）。
+- 模型呼叫 `McpEvents({server, event:"build.finished", arguments:{branch:"main"}, description:"builds of main"})` 並經使用者核准：stub server 收到帶 `{branch:"main"}` 的訂閱請求（method `events/stream`；params 與 result 欄位細節見 FR-261-07 規格欄位）。
 - 缺 `description` 時：tool_result 為錯誤，含 `needs server and description`，stub 沒收到請求。
 AC-261-04（FR-261-05，D-098）：核准流程。
 - 列出事件（McpEvents 不帶 `event` 參數）不需要使用者核准（第 1 張 PR #1051 的實作）；訂閱（帶 `event` 參數）必須經使用者核准。
@@ -152,7 +152,7 @@ AC-261-04（FR-261-05，D-098）：核准流程。
 - 已核准的訂閱在會話切換到 `bypassPermissions` 後被停止，模型收到 `[Subscription stopped: the session has switched to a mode that bypasses permissions, and it was approved under one that asks.]`。
 AC-261-02：訂閱後，MCP 伺服器推送的事件能在 Claude Code 會話中可見。
 - D-098 後的驗法：stub server 在訂閱核准後推送一個 `build.finished` 事件。
-- 下一筆主對話請求含事件通知（method `notifications/events/event`；method 名自 CC 2.1.358 binary 字串，通知 params 欄位細節未查_to），內容包含 server、事件類型與資料。
+- 下一筆主對話請求含事件通知（method `notifications/events/event`；method 名自 CC 2.1.358 binary 字串，params 欄位細節見 FR-261-07 規格欄位），內容包含 server、事件類型與資料。
 - 主模型自動再回應一次。
 - 推送之前，主模型沒有為了等事件而反覆呼叫 `McpEvents`。
 
