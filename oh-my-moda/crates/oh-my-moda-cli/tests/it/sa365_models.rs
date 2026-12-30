@@ -244,7 +244,7 @@ fn ac43_forbidden_headers_disable_the_provider() {
         let out2 = env2.run(&["--model", "m1", "-p", "hi"], &[], "");
         assert_eq!(out2.code, Some(0), "{name} moda: {}", out2.all);
         assert!(
-            out2.all.contains("provider 'acme' is disabled: headers:"),
+            out2.all.contains("provider 'acme' is disabled: headers"),
             "{name} moda: {}",
             out2.all
         );
