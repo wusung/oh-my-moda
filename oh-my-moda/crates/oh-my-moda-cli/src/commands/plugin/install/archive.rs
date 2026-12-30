@@ -7,7 +7,6 @@
 //! 失敗一律以 `Err` 回傳到 [`Archive::install`] 才結束程序：`process::exit` 不執行 `Drop`，
 //! 提早呼叫會留下暫存目錄與下載檔。
 
-use super::super::state::load_registry;
 use super::git_install::{plugins_root, swap_into_place, Placed};
 use super::Fetched;
 use oh_my_moda_agent::plugin::{discover, display_url, download_plugin_url, extract_zip_into};
@@ -56,9 +55,8 @@ impl Archive {
     }
 
     /// 取得、驗證並換入；回傳外掛目錄與可還原的換版結果。
+    /// 安裝紀錄損壞時的檢查已由 install.rs 第 1 點取代，此處不重複。
     async fn fetch_and_place(&self, json: bool) -> Result<(PathBuf, Placed), String> {
-        // 安裝紀錄損壞時先停下，否則寫入時會蓋掉其他外掛的紀錄。
-        load_registry().map_err(|e| format!("Error: PLG_INSTALL_REGISTRY_READ 讀取外掛註冊失敗：{}", printable(&e.to_string())))?;
         let shown = self.shown();
         match self {
             Self::Url(url) => {

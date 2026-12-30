@@ -87,6 +87,11 @@ pub(crate) async fn run(
         name.clone()
     };
 
+    // D-329 第 1 點：取得外掛之前先讀一次安裝紀錄；讀取失敗即停止，不 clone、下載、搬檔或執行 install。
+    if let Err(e) = load_registry() {
+        registry_read_failed(None, e);
+    }
+
     let fetched = if let Some(g) = &git {
         Some(git_install::install_from_git(g, json).await)
     } else if let Some(archive) = Archive::parse(&plugin) {
@@ -115,8 +120,12 @@ pub(crate) async fn run(
     let command_failed = !failed_commands.is_empty();
     let (installed_from, placed) = fetched.map_or((None, None), |f| (Some(f.path), f.placed));
 
-    // 寫入註冊（冪等：同名外掛重複安裝會更新）
-    let mut reg = load_registry().unwrap_or_default();
+    // D-329 第 2 點：寫入前重讀安裝紀錄（外掛的 install 命令可能已改過，不可沿用第 1 點的舊內容）。
+    // 讀取失敗時停止、不寫檔、結束碼 1；有 `placed` 時先還原，與 persist_plugin_entry 寫入失敗時相同。
+    let mut reg = match load_registry() {
+        Ok(reg) => reg,
+        Err(e) => registry_read_failed(placed, e),
+    };
     let entry = build_plugin_entry(
         display_name.clone(),
         version.clone(),
@@ -158,6 +167,21 @@ fn persistent_path(installed_from: Option<&str>) -> Option<String> {
     let path = Path::new(installed_from?);
     let abs = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     Some(abs.to_string_lossy().into_owned())
+}
+
+/// D-329 共用：安裝紀錄讀取失敗時，印錯誤、還原 `placed`（若有）、以結束碼 1 結束。
+/// 錯誤文字與 `persist_plugin_entry` 寫入失敗時的訊息格式相同。
+fn registry_read_failed(placed: Option<Placed>, e: anyhow::Error) -> ! {
+    eprintln!(
+        "Error: PLG_INSTALL_REGISTRY_READ 讀取外掛註冊失敗：{}",
+        printable(&e.to_string())
+    );
+    if let Some(placed) = placed {
+        if let Err(rollback) = placed.roll_back() {
+            eprintln!("{rollback}");
+        }
+    }
+    std::process::exit(1);
 }
 
 /// 將外掛條目寫入／更新註冊（冪等：同名外掛重複安裝會更新）；寫入失敗則離開程序。
