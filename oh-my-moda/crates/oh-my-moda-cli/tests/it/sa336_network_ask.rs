@@ -116,8 +116,11 @@ fn this_session_is_not_saved_and_ends_with_the_conversation() {
     must_hits(&target, 1, "本次會話允許之後");
     term.wait_done(2);
     assert_eq!(saved(&sb), None);
+    // `Screen` 不分 `ESC[2J` 與 `ESC[J`，舊紀錄會留在模擬的畫面上，所以看原始輸出。
+    let clears = |t: &Term| t.raw().windows(4).filter(|w| w == b"\x1b[2J").count();
+    let before = clears(&term);
     term.send("/clear\r");
-    term.wait("新的對話", |s| !has(s, "for this session"));
+    term.wait("新的對話", |_| clears(&term) > before);
     term.send("again\r");
     must_contain(&last_message(&model, 6), "REFUSED");
     wait_question(&term);
