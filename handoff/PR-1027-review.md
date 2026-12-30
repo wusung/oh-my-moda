@@ -19,3 +19,21 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1027-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 781f3c4d99f280b02d2d783265a1f91b8755a264
+**Review：** PASS
+
+SA-395 第 3 批（`--remote-control` 會話的工具由主機前使用者逐次核准，REQ-047 FR-047-05～11）：判定為 PASS。
+
+實作已覆蓋驗收條件與所有相依條文：預設唯觀看（FR-047-10／AC-047-09）、本機終端唯一核准者且閘門只拒不放（FR-047-06、FR-047-11）、自動核准路徑（allow 規則／acceptEdits／bypassPermissions／hook allow）在遠端會話一律失效（only_ask），deny 照常有效且不詢問（FR-047-11）、headless／逾時／斷線／stop／Ctrl-D 均 fail-closed（FR-047-08）、控制字元可見化與縮排（FR-047-06 顯示安全）、編號不重複使用、開放僅對單連線單對話有效（FR-047-10）。測試以「檔案是否建立」作為有無執行的斷言並附本機對照，符合 PR 說明與步驟 5 對「沒有執行」斷言的要求。
+
+CI：步驟 5 要求以「測試會失敗」作為 FAIL 理由前先查同一 head 的 CI 結果。此處未以測試失敗為 FAIL 理由，故不必等 CI；CI 結果若顯示該測試 PASS，更不得以此為 FAIL（規則本條已滿足，因未主張測試失敗）。
+
+改動範圍純粹屬 SA-395，無與任務無關的改動、無 scripts／hooks／備份暫存檔、無 crates/ 外 .rs、無憑證、無巢狀重複目錄、無衝突標記（checks.md 已確認）。ci 路徑未碰 scripts/py/pr_policy.py，非資源類／策略面，PASS 後由 platform 腳本 merge commit 即可。
+
+**備註：**
+- `remote_console/terminal.rs` `ignore_background_stop()` 僅有 `#[cfg(unix)]` 實作，非 Unix 平台為空函式；SIGTTIN 防護在 Windows 上不生效，屬已知平台差異，不阻塞合併（非可重現缺陷，僅記錄）。
+- `remote_control/session.rs` 仍保留 `use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};`，其中 `AsyncBufReadExt` 於移除 `next_line` 後似已無直接使用（`read_line` 仍透過該 trait 呼叫，實際仍被使用），編譯時若出現 unused import 警告僅屬衛生問題，不列為 FAIL。
+- `host_tools.rs` `AVAILABLE` 以工具內部名稱（`bash`…）比對，而 `local_approval`/`shell_refusal` 傳入 `claude_tool_name` 轉換後的名稱（`Bash`…），兩端大小寫不一致但未見誤判邏輯（`toolbox` 僅依名稱保留工具，不影響核准閘門），屬設計取捨，不列為 FAIL。
+- `local_approval.rs` `reason()` 的 `Self::Allow` 分支固定回傳 "Every tool call from a remote session needs approval"，與實際 cause（deny/ask/hook）可能不符，僅影響核准者看到的原因文字，不影響 fail-closed 行為，不列為 FAIL。
+- 文件 `docs/usage.md` 第 26 行與第 27 行並列：第 26 行為舊句（遠端會話沒有任何工具）、第 27 行為新句（預設沒有任何工具，由使用者開放），內容重複；建議後續合併，不影響功能，不列為 FAIL。
