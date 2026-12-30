@@ -444,14 +444,16 @@ async fn sse_done_only_is_error() {
 #[tokio::test]
 async fn sse_done_keep_alive_succeeds_within_5s() {
     // 收到 [DONE] 後伺服器保持連線：客戶端不應等到閒置逾時，5 秒內成功
-    let done_body = format!(
+    // 第一段：有 finish_reason 後再送 [DONE]，客戶端應成功；伺服器保持連線。
+    let first_body = format!(
         "data: {}\n\ndata: [DONE]\n\n",
         sse_events("stop")[0]
     );
-    let no_done_body = format!("data: {}\n\n", sse_events_no_finish()[0]);
+    // 對照：與第一段相同，只少 [DONE]，伺服器保持連線 → 應逾時（證明回覆是因為 [DONE] 才結束）。
+    let no_done_body = format!("data: {}\n\n", sse_events("stop")[0]);
     let stub = start_stub(vec![
-        Act::SseRaw { body: done_body.clone(), keep_open: true },
-        Act::SseRaw { body: no_done_body, keep_open: true },
+        Act::SseRaw { body: first_body.clone(), keep_open: true },
+        Act::SseRaw { body: no_done_body.clone(), keep_open: true },
     ])
     .await;
     let m = model(&stub.url(), Arc::new(|| Ok(Some(FAKE_KEY.to_string()))));
@@ -462,7 +464,7 @@ async fn sse_done_keep_alive_succeeds_within_5s() {
     assert_eq!(out.text, "hello");
     assert_eq!(stub.records().len(), 1);
 
-    // 對照：同樣保持連線但沒有 [DONE]，應逾時（證明回覆是因為 [DONE] 才結束）
+    // 對照：同樣保持連線但沒有 [DONE]，應逾時。
     let err = tokio::time::timeout(Duration::from_secs(1), m.generate("hi", None)).await;
     assert!(err.is_err(), "沒有 [DONE] 時應逾時而非成功");
 }
