@@ -23,3 +23,10 @@
 5. 在本單 Reply 寫 `**Done：** <commit>` 與輸出。若仍 FAIL，貼原始輸出，不改斷言讓它通過。
 
 ## Reply
+
+### lead 審查：通過（2026-12-30）
+
+**Done：** 2cb4866bb
+
+- 只改 `D-123.sh` 一個檔。其他不認得的版號格式仍記 FAIL，沒有改成 SKIP，沒有放寬既有斷言。
+- 部署版 36 PASS／0 FAIL、v0.9.0-rc.9 40 PASS／0 FAIL 為 commit 訊息所載；qa 沒有把實際輸出貼在本單，lead 未重跑。

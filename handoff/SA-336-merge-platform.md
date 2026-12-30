@@ -51,3 +51,5 @@
 失敗的一項是測試的等待條件有誤：測試用的終端機模擬不處理「清整個畫面」，舊文字一直留著。改為檢查原始輸出，產品程式沒有改動；「`/clear` 之後重新擋下並重新詢問」的斷言不變。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1030 036c12938466700f3741c6445856c1781bf1599e（pr_merge.py）
