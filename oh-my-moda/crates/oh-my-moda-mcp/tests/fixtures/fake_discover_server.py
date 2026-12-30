@@ -50,6 +50,8 @@ spawn_count_file = os.environ.get("FAKE_MCP_SPAWN_COUNT_FILE")
 discover_exit_first = True
 # discover_late: remember pending server/discover id; answer initialize first, then it.
 discover_late_pending_id = None
+# discover_slow_start: sleep once at startup before reading; first request must be initialize else exit.
+discover_slow_start_first = True
 
 
 def send(obj):
@@ -122,6 +124,12 @@ for line in sys.stdin:
     # Notifications have no id.
     if mid is None:
         continue
+
+    # discover_slow_start: first request must be initialize else exit.
+    if MODE == "discover_slow_start" and discover_slow_start_first:
+        discover_slow_start_first = False
+        if method != "initialize":
+            sys.exit(3)
 
     if method == "initialize":
         if MODE == "hang_all":
