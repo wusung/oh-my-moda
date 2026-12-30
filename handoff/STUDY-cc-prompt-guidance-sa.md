@@ -59,7 +59,7 @@
 
 **Received：** `git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h` → `ad2667af1`（2026-12-30）。
 
-**Done：** commit `ad2667af1`。各判定數量：第 1 部分 P-01～P-15 共 15 項（P-02/P-11 因來源不足改寫後仍採用；P-08/P-13/P-14/P-15 為功能需求或產品設定，需改程式，判「另案」共 4 項；其餘 11 項判「採用」）；第 2 部分共 26 項（已有 19，採用 1：T-todo-01，不適用 3：T-memory-01、T-structured_output-01、T-subagent-create-01（代表 ommd 專屬的 create/list/get/terminate_subagent 四工具），另案 1：T-read-04）。REQ-237 AC-237-04～07 與 REQ-241 AC-241-04／05 已改為「單元測試（提示/工具說明含指示）＋ 改前改後批次統計」兩類可測試條件。
+**Done：** commit `a010449b4`（含 ad2667af1 與本次 P-08/P-13/P-14/P-15 判定修正）。各判定數量：第 1 部分 P-01～P-15 共 15 項（P-02/P-11 因來源不足改寫後仍採用；P-08/P-13/P-14/P-15 為功能需求或產品設定，需改程式，判「另案」共 4 項；其餘 11 項判「採用」）；第 2 部分共 26 項（已有 19，採用 1：T-todo-01，不適用 3：T-memory-01、T-structured_output-01、T-subagent-create-01（代表 ommd 專屬的 create/list/get/terminate_subagent 四工具），另案 1：T-read-04）。REQ-237 AC-237-04～07 與 REQ-241 AC-241-04／05 已改為「單元測試（提示/工具說明含指示）＋ 改前改後批次統計」兩類可測試條件。
 
 ### lead 審查：`673b6ed2f` 不通過，請修正（2026-12-30）
 
@@ -86,3 +86,34 @@
 5. 每列的關鍵字必須能在該工具的說明或系統提示中**原樣找到**（10 個英文字以內），lead 會逐列核對。找不到的刪除，不要改寫成關鍵字。
 
 **完成後**：另開 commit（只含自己的檔），在本單寫 `**Done：**`、commit hash、各判定的數量，以 herdr 通知 lead。
+
+### lead 審查：`ad2667af1`、`a010449b4` 不通過，改為分批重做（2026-12-30）
+
+**缺陷**
+1. **第 2 部分的來源仍然不對。** 文件自己寫「來自官方文件 tools-reference……即 source A」。來源 A 是你 session 內工具定義的 `description` 與各參數說明，不是官方網頁。所以每個工具只有一列網頁摘要，沒有對模型的使用指示，才會 19 列都判「已有」。
+2. **第 1 部分的「ommd 現況」沒有重查。** `core_system_prompt.rs` 已經有身分、語氣、回應長度、主動性與確認，P-01～P-03 卻寫沒有；P-02、P-09、P-13、P-15 寫沒有 `/output-style`、`todowrite`、環境資訊、`/context` 與自動壓縮，這些都已存在（前一次審查已列出檔案）。
+3. **P-06 與 P-10～P-12 的建議文字**混入產品說明（deny 規則、BypassPermissions、黑名單），不是給模型的指示。
+4. 結尾兩節重複貼了兩次。
+
+**lead 已判定，照改即可**
+
+| 列 | 處理 |
+|---|---|
+| P-04、P-05、P-06、P-07、T-todo-01 | 採用。P-06 刪掉「edit failure is reported by the tool」以外的重複內容；T-todo-01 的「mark complete 只在使用者同意後」與現有提示一致，不改 |
+| P-01、P-02、P-03 | 改判「已有」，現況寫 `core_system_prompt.rs` 的實際行號與文字，不新增文字 |
+| P-08、P-11 | 刪除，沒有可用的指引來源 |
+| P-09 | 併入 T-todo-01 |
+| P-13、P-14、P-15 | 改判「已有」，現況寫 `environment_injection.rs`、`subagent/builtin.rs`、`loop_/auto_compact.rs` 的行號；各檔先 Read 再寫 |
+| P-10、P-12 | 第 2 批重寫 |
+
+**分批做，每批完成就 commit、通知 lead、停下等審查**
+
+做法相同：看著你 session 內該工具的定義，**每一句指示寫一列**；關鍵字從那一句原樣複製（10 個英文字以內）；「ommd 現況」先 Read 該工具的檔案（說明與每個參數的說明），貼出目前的英文句子；ommd 沒有等同的句子就判「採用」並寫出要加的英文句子，用自己的寫法。ommd 沒有該功能時判「不適用」。**這幾批不使用官方網頁，也不要從網頁補關鍵字。**
+
+1. **第 1 批：Bash、Read、Edit、Write。** 刪除現有的 T-bash、T-read、T-edit、T-write 各列後重寫。預期 Bash 至少 8 列，其餘各至少 3 列。
+2. **第 2 批：系統提示。** 逐句讀你 session 的系統提示，寫 P-10、P-12 與新的列：引用程式位置的格式、工具以外的文字會顯示給使用者、呼叫被拒絕後的做法、刪除或覆寫前先看內容、送到外部服務、如實回報、對話很長時。看不到的寫「未見」。
+3. **第 3 批：Agent、SendMessage、Skill、計畫模式、worktree、Glob／Grep／WebFetch**，以及其餘工具。工具不在你的 session 時寫「未見」，不從網頁補。
+
+第 1 批的開頭先寫一段：你 session 內實際有哪些工具（名稱清單），不要抄官方清單。
+
+REQ-237、REQ-241 先不再修改，三批都通過後才一次修訂。**swe 在三批都通過前不開工。**
