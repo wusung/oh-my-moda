@@ -37,20 +37,33 @@ pub(crate) async fn run(settings: &oh_my_moda_config::settings::Settings) {
 
     let mut any_ok = false;
 
-    // 先列 moda：沒有金鑰或被拒絕時不送請求（list_models 會在解析金鑰時失敗），
+    // 先列 moda：沒有金鑰或被 model_access_or_setup_token 拒絕時不送請求，
     // 在 stderr 說明，繼續列出自訂供應商。
-    let moda_client = model_access::anthropic_or_setup_token(settings, settings.model_name());
-    match moda_client.list_models().await {
-        Ok(models) => {
-            for m in models {
-                if settings.model_allowed(&m) {
-                    println!(
-                        "{}",
-                        oh_my_moda_agent::terminal_text::for_stdout(&m)
+    match settings.model_access_or_setup_token() {
+        Ok(access) if access.api_key.is_some() => {
+            let client = model_access::anthropic_or_setup_token(settings, settings.model_name());
+            match client.list_models().await {
+                Ok(models) => {
+                    for m in models {
+                        if settings.model_allowed(&m) {
+                            println!(
+                                "{}",
+                                oh_my_moda_agent::terminal_text::for_stdout(&m)
+                            );
+                        }
+                    }
+                    any_ok = true;
+                }
+                Err(e) => {
+                    eprintln!(
+                        "ommd: moda: {}",
+                        oh_my_moda_agent::terminal_text::for_stderr(&e.to_string())
                     );
                 }
             }
-            any_ok = true;
+        }
+        Ok(_) => {
+            eprintln!("ommd: moda: no API key configured, skipping");
         }
         Err(e) => {
             eprintln!(
