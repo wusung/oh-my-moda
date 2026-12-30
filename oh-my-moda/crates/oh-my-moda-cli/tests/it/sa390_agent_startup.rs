@@ -19,12 +19,9 @@ fn sub_system(run: &Run) -> Option<String> {
         .and_then(|q| q["system"].as_str().map(str::to_string))
 }
 
-/// 主會話請求的系統提示文字。
-fn main_system(run: &Run) -> Option<String> {
-    run.requests
-        .iter()
-        .find(|q| !is_sub(q))
-        .and_then(|q| q["system"].as_str().map(str::to_string))
+/// 唯一請求（`--agent` 主會話不委派子代理時只有一次模型請求）。
+fn sole_request(run: &Run) -> &Value {
+    &run.requests[0]
 }
 
 /// 任一請求是否含 needle（以整個請求 JSON 判斷，涵蓋系統提示與訊息）。
@@ -123,7 +120,10 @@ fn ac332_16_omit_claude_md_agent_main_session_all_four() {
         extra,
     );
 
-    let main_sys = main_system(&r).expect("應有主會話請求");
+    let main_sys = sole_request(&r)["system"]
+        .as_str()
+        .expect("唯一請求應有系統提示")
+        .to_string();
     assert!(main_sys.contains("MANAGED-MARK"), "{main_sys}");
     assert!(main_sys.contains("USER-MARK"), "{main_sys}");
     assert!(main_sys.contains("PROJECT-MARK"), "{main_sys}");
@@ -144,16 +144,14 @@ fn ac332_17_initial_prompt_main_session() {
         &json!({}),
         vec![text("end")],
     );
-    let main_req = r
-        .requests
-        .iter()
-        .find(|q| !is_sub(q))
-        .expect("應有主會話請求");
+    let main_req = &sole_request(&r).to_string();
     assert!(
-        main_req.to_string().contains("INITP\n\ngo"),
-        "主會話應前置 initialPrompt：{main_req:#?}"
+        main_req.contains("INITP\n\ngo"),
+        "主會話應前置 initialPrompt：{main_req}"
     );
-    assert!(!any_contains(&r, SENTINEL), "主會話不應含子代理內文：{main_req:#?}");
+    // --agent 主會話不委派子代理，系統提示放代理 prompt（含 SENTINEL），不算子代理請求。
+    assert_eq!(r.requests.len(), 1);
+    assert!(main_req.contains(SENTINEL));
 }
 
 #[test]
