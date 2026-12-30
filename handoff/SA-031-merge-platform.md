@@ -52,3 +52,5 @@
 - `oh-my-moda-cli` 的 `main.rs` 底下的單元測試（例如 `args/tests.rs`），開 PR 前的快速測試跑不到，只由本 PR 的 CI 執行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1028 36370773fcd8f36749216b1c217747a8cc32ea8e（pr_merge.py）

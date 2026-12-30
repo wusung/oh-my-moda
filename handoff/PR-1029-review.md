@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1029-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** d422e05d58fd0fc249d4db49ab072b2d76347bd2
+**Review：** PASS
+
+判定摘要：PR #1029（SA-344 第 2 批，head d422e05d）實作 `ommd purge` 移除 `~/.ommd.json` 專案條目、`~/.config/ommd/trusted-folders` 信任紀錄與會話 `tool-results` 存檔，對應 REQ-069 FR-069-16、17；AC-069-18 註明「需 SA-314 先合入」為需求文件註解，不影響本 PR 程式碼正確性，且 `sa344_purge_tool_results` 已完整涵蓋該驗收條件的測試。新增 `purge/stores.rs`（三檔案統一介面，條目按路徑完全比對、不含子目錄、值不印出）、`purge/target.rs`（路徑不存在仍可以原路徑清除，僅 truly 不可解析時報錯）、`purge/tool_results.rs`、`store/purge.rs`（只刪 ommd 自有檔案與連結，不跟隨連結目標、不動非自有內容，刪除順序在紀錄檔之前）、`trust/forget.rs`（以 `split_inclusive` 逐位元組保留註解／空行／非 UTF-8，`replace_if_unchanged(None)` 設 0600）、`config/file_update.rs`（以目錄而非檔案加鎖、同一行程不可重入、10 秒逾時、`replace_if_unchanged` 寫回前比對內容），並將 `mcp add/remove`、`~/.claude.json`、`trusted-folders` 納入鎖保護。28 個檔案、1429 插入／208 刪除；新增 sa344_purge_entries、sa344_purge_tool_results、sa344_support 整合測試，涵蓋路徑寫法、--all、-i、無效檔案、寫入失敗、已刪除目錄、worktree、等待鎖、並行 mcp add、連結與非自有內容保留。未發現可重現的缺陷（無輸入／狀態→錯誤結果的 file:line）、未達成的驗收條件、安全或資料遺失問題；亦無改動 scripts/hooks/.claude/.github、無備份暫存檔、無巢狀重複目錄、無衝突標記、無憑證（測試用 FAKE-KEY-MARKER 為假金鑰）。判 PASS。
+
+備註：
+- AC-069-18（工具輸出存檔）標註「需 SA-314 先合入」，屬需求文件註解，不影響本 PR。
+- `trust/forget.rs` 以 permissions=None 寫入會將 trusted-folders 設為 0600，符合 FR-069-16(b)「權限維持 0600」。

@@ -35,3 +35,5 @@ SA-395 第 3 批：`--remote-control` 的會話可以使用工具，由主機終
 - 「沒有執行」的斷言以檔案是否建立為準，並附上會執行的對照。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1027 b6569dcb9eedd8f8af21ff292943401144cef876（pr_merge.py）
