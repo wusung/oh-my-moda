@@ -14,33 +14,16 @@ fn parse(prompt: &str) -> Option<Option<&str>> {
     Some(rest.split_whitespace().next())
 }
 
-/// 若 prompt 為 `/output-style` 指令則本地處理後結束行程（不送模型）；否則直接返回。
-/// 無參數：列出風格，exit 0。已知風格：寫入 `.claude/settings.local.json`、stdout 確認，exit 0。
-/// 未知風格或寫檔失敗：stderr 報錯，exit 1。
-pub(super) fn handle(prompt: &str, agent: &Agent) {
-    let Some(arg) = parse(prompt) else { return };
-    let Some(requested) = arg else {
+/// prompt 為 `/output-style` 指令時在本地處理（不送模型）；否則回傳 `None`。
+/// 無參數：列出風格。已知風格：寫入 `.claude/settings.local.json` 並確認。未知風格或寫檔失敗：`Err`。
+pub(super) fn answer(prompt: &str, agent: &Agent) -> Option<Result<String, String>> {
+    let Some(requested) = parse(prompt)? else {
         let current = agent.settings.output_style.as_deref().unwrap_or(DEFAULT_STYLE);
-        print!("{}", output_style::list_output_styles(&agent.output_styles, current));
-        exit(0);
+        return Some(Ok(output_style::list_output_styles(&agent.output_styles, current)));
     };
-    let name = match output_style::resolve_output_style(&agent.output_styles, requested) {
-        Ok(name) => name,
-        Err(msg) => {
-            eprintln!("ommd: {msg}");
-            exit(1);
-        }
-    };
-    if let Err(e) = output_style::write_output_style_local_settings(&name) {
-        eprintln!("ommd: failed to persist output style to .claude/settings.local.json: {e}");
-        exit(1);
-    }
-    println!("Output style set to {name}. Saved to .claude/settings.local.json.");
-    exit(0);
-}
-
-fn exit(code: i32) -> ! {
-    use std::io::Write;
-    let _ = std::io::stdout().flush();
-    std::process::exit(code);
+    Some(output_style::resolve_output_style(&agent.output_styles, requested).and_then(|name| {
+        output_style::write_output_style_local_settings(&name)
+            .map(|_| format!("Output style set to {name}. Saved to .claude/settings.local.json.\n"))
+            .map_err(|e| format!("failed to persist output style to .claude/settings.local.json: {e}"))
+    }))
 }

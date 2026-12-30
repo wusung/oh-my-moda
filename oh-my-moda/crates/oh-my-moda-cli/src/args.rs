@@ -24,6 +24,7 @@ use std::path::{Path, PathBuf};
 
 mod apply;
 mod help;
+pub(crate) mod input_format;
 mod instance;
 pub(crate) mod launch_paths;
 mod marketplace;
@@ -114,6 +115,10 @@ pub struct Args {
     /// Maximum tokens the model may generate (REQ-015).
     #[arg(long, value_name = "N", allow_negative_numbers = true)]
     pub(crate) max_tokens: Option<String>,
+    /// Input format (only works with --print): text (default), or stream-json (one JSON user message
+    /// per line on stdin, several turns in one session; requires --output-format stream-json)
+    #[arg(long, value_name = "FORMAT", default_value = "text")]
+    pub(crate) input_format: String,
     /// Output format (only works with --print): text (default), json (single result), or stream-json (JSONL events)
     #[arg(long, value_name = "FORMAT", default_value = "text")]
     pub(crate) output_format: String,

@@ -767,6 +767,40 @@ ommd -p "go" < /dev/null            # 只送位置參數
 - 很慢才輸出的命令以管線接給沒有位置參數的 `ommd -p`，會從成功變成結束碼 1。請先存成檔案，再以 `< 檔案` 傳入。
 - `--output-format` 的值無效時，結束碼由 2 改為 1；沒有 `-p` 時不再報錯。
 
+### `-p` 多輪輸入 `--input-format stream-json`（SA-031／REQ-031，v0.12.0 起，尚未出版）
+
+讓其他程式以一個 `ommd` 行程進行多輪對話：stdin 每行一個 JSON 訊息，stdout 每行一個 JSON 事件。
+
+```bash
+printf '%s\n' \
+  '{"type":"user","message":{"role":"user","content":"列出這個專案的模組"}}' \
+  '{"type":"user","message":{"role":"user","content":"哪一個最大？"}}' |
+  ommd -p --input-format stream-json --output-format stream-json --verbose
+```
+
+- 必須搭配 `--output-format stream-json`，否則以結束碼 1 結束。`--input-format` 只有 `text`（預設）與 `stream-json`，其他值的結束碼為 1。stdin 不是終端時可以省略 `-p`。
+- `content` 是字串，或文字區塊的陣列。不使用位置參數。
+- 收到一則就開始處理，不需要關閉 stdin，也沒有 3 秒的等待上限；關閉 stdin 後，處理完已送出的訊息才結束。
+- 每個回合依序輸出 `system/init`、過程事件與一個 `result`，全部屬於同一個會話。`usage`、`num_turns`、`duration_ms` 只計該回合，`total_cost_usd` 累計。
+- **`result` 的數量可能少於訊息數量。** 回合進行中送達的訊息會排隊：執行工具期間送達的併入該回合；其餘在回合結束後合併成下一個回合。需要逐則對應時，請等到 `result` 再送下一則。
+- `--replay-user-messages` 會把送給模型的訊息連同 `uuid` 印回 stdout（`"isReplay": true`），可用來確認訊息已被採用。
+- `/usage`、`/compact`、`/code-review` 等可用於 `-p` 的指令以 `result` 回覆，之後繼續處理下一則。
+
+**錯誤與結束碼：**
+
+| 情況 | 行為 |
+|---|---|
+| 一行不是 JSON，或 `user` 訊息的 `role`、`content` 不正確 | 立即結束，結束碼 1，原因在 stderr。進行中的回合會中止，沒有 `result` |
+| 不認得的 `type`、空行 | 略過 |
+| `control_request` | 回覆 `control_response`，內容為不支援 |
+| 內容只有空白 | 不送給模型，以 `result` 說明 |
+| 內容含圖片等非文字區塊 | 不送給模型，`result` 的 `is_error` 為 `true` |
+| 某個回合失敗 | `result` 的 `is_error` 為 `true`，繼續處理下一則 |
+| 達到 `--max-budget-usd` | 之後的每個回合都回報 `error_max_budget_usd`，不送出請求 |
+| SIGINT（Ctrl+C） | 中止進行中的回合並結束，結束碼 1；沒有進行中的回合時依最後一個回合 |
+
+stdin 關閉後，結束碼依最後一個回合：成功為 0，失敗為 1；沒有任何訊息時為 0。
+
 ### 花費上限 `--max-budget-usd`（SA-034／REQ-034，v0.12.0 起，尚未出版）
 
 `ommd -p "<提示>" --max-budget-usd 2`：本次執行的預估花費達到 2 美元時停止，結束碼為 1。值必須大於 0。

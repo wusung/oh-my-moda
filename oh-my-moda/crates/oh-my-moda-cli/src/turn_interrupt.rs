@@ -13,6 +13,7 @@
 //!
 //! 正常完成的 turn 不觸發（`select!` 以 turn 優先）；hook 結果一律不改變中斷（FR-109-07）。
 
+mod between;
 mod esc_watch;
 mod signals;
 mod stop_request;
@@ -24,6 +25,7 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
+pub use between::Between;
 pub use stop_request::{default_dir as default_stop_dir, request_stop};
 
 /// turn 逾時（秒，可帶小數）；未設或 ≤0 表示不限。用於 AC-109-03 的系統中斷。
@@ -247,10 +249,10 @@ pub async fn run_restorable_turn(
 }
 
 /// `-p` 的 turn：SIGINT 之後行程就結束，不執行 `Interrupt` hook（FR-109-10）。
-pub async fn run_print_turn(agent: &Agent, prompt: String, session_id: String) -> anyhow::Result<String> {
+pub async fn run_print_turn(agent: &Agent, prompts: Vec<String>, session_id: String) -> anyhow::Result<String> {
     let (hooks, mut cfg) = agent_interrupt_config(agent, session_id, false);
     cfg.print = true;
-    run_turn(agent, vec![prompt], true, &hooks, &cfg, None).await
+    run_turn(agent, prompts, true, &hooks, &cfg, None).await
 }
 
 async fn run_turn(

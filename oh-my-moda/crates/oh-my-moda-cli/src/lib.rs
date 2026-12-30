@@ -24,6 +24,7 @@ pub mod restore_input;
 pub mod session;
 pub mod startup;
 pub mod statusline;
+pub mod stream_input;
 pub mod turn_interrupt;
 pub mod turn_status;
 pub mod validate;
