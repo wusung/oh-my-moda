@@ -1,11 +1,14 @@
 use super::super::loop_guard::LoopGuard;
 use super::*;
 use crate::denials::Denials;
+use crate::tool::bash::BashTool;
+use crate::tool::Tool;
 use async_trait::async_trait;
 use futures::stream::Stream;
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_model::traits::{Generation, GenerationChunk, Model};
 use serde_json::Value;
+use std::collections::HashMap;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
@@ -108,7 +111,9 @@ fn a_classifier_failure_asks_in_the_terminal_even_with_prompts_none() {
 fn denying_loop() -> AgenticLoop {
     let mut settings = Settings::default();
     settings.permissions.prompts = PermissionPrompts::Deny;
-    let mut agentic_loop = AgenticLoop::new(Arc::new(NoModel), Default::default(), Arc::new(settings));
+    // 沒有註冊的工具不經過權限判定。
+    let tools: HashMap<String, Arc<dyn Tool>> = HashMap::from([("bash".to_string(), Arc::new(BashTool::new()) as _)]);
+    let mut agentic_loop = AgenticLoop::new(Arc::new(NoModel), tools, Arc::new(settings));
     agentic_loop.session_rules.denials = Denials::recording();
     agentic_loop
 }
