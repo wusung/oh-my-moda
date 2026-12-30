@@ -38,3 +38,5 @@ REQ-323 第 1b 批的第一段：在 `oh-my-moda-model` 新增 Chat Completions 
 整合測試以本機假伺服器執行，沒有連到真實供應商。`2bbb9acda` 的整合測試檔曾編譯失敗（run 52685815865），已修正。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1033 d4f1a58fadc286d2f3aa9676e86ced6b743266fb（pr_merge.py）
