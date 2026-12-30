@@ -139,7 +139,11 @@ impl McpClient {
     }
 
     /// Whether the server declared `capabilities.resources.subscribe: true`.
+    /// 新版連線不送 `resources/subscribe`，視為沒有訂閱。
     pub fn supports_subscribe(&self) -> bool {
+        if self.conn.is_modern() {
+            return false;
+        }
         self.initialize_result["capabilities"]["resources"]["subscribe"].as_bool() == Some(true)
     }
 

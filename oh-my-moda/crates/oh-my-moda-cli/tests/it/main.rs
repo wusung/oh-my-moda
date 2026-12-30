@@ -224,6 +224,7 @@ mod d273_settings_sources;
 mod d276_plugin_archive;
 mod d291_plugin_details_path;
 mod d297_resume_name;
+mod d307_mcp_subscriptions;
 mod d311_resume_id;
 mod d313_subagent_mode;
 mod d314_plan_mode;
