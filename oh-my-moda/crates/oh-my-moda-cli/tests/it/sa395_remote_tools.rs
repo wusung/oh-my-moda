@@ -247,7 +247,9 @@ fn waiting_calls_are_cancelled() {
     s.pty.send(b"\x04"); // Ctrl-D
     s.pty.wait_text("Input closed.");
     next.reply();
-    assert!(next.ask("hi").contains("result: hi"), "伺服器仍可對話");
+    // 模型收到的是中斷說明加上新訊息（相鄰的使用者訊息合併成一則）
+    let reply = next.ask("hi");
+    assert!(reply.contains("result: [Request interrupted by user for tool use]hi"), "伺服器仍可對話：{reply}");
     assert_eq!(s.place.offered(), Vec::<String>::new());
     for name in ["dropped", "taken", "stopped", "closed"] {
         assert!(!s.place.file(name).exists(), "{name}");
