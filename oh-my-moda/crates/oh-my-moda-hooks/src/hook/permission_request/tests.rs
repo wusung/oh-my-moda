@@ -36,16 +36,6 @@ async fn run(hooks: Vec<HookCommand>) -> PermissionRequestOutcome {
     Hooks::new(settings).run_permission_request(session(), call).await
 }
 
-/// 有 tokio 執行緒的 `run`：`run_permission_request` 會啟動行程並 `tokio::spawn`
-/// 寫 stdin，必須在執行緒上跑。
-fn run_blocking(hooks: Vec<HookCommand>) -> PermissionRequestOutcome {
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
-    rt.block_on(run(hooks))
-}
-
 /// 單一 hook 的判定（繞過行程啟動，直接驗證 judge 邏輯）。
 fn one(outcome: HookOutcome, block: bool) -> HookVerdict {
     judge(&hook("check", block), outcome, false)
@@ -53,7 +43,7 @@ fn one(outcome: HookOutcome, block: bool) -> HookVerdict {
 
 #[test]
 fn allow_runs_on_exit_0_1_2() {
-    let allow = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":"allow"}}"#;
+    let allow = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}"#;
     for code in [0, 1, 2] {
         let verdict = one(exited(code, allow), false);
         assert_eq!(
@@ -67,7 +57,7 @@ fn allow_runs_on_exit_0_1_2() {
 
 #[test]
 fn deny_gives_default_message() {
-    let deny = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":"deny"}}"#;
+    let deny = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny"}}}"#;
     let verdict = one(exited(0, deny), false);
     assert_eq!(
         verdict.answer,
@@ -78,7 +68,7 @@ fn deny_gives_default_message() {
 
 #[test]
 fn deny_uses_hook_message_and_interrupt() {
-    let deny = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":"deny","message":"nope","interrupt":true}}"#;
+    let deny = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"nope","interrupt":true}}}"#;
     let verdict = one(exited(5, deny), false); // 非 0 結束碼，合法的 deny 仍生效
     assert_eq!(
         verdict.answer,
@@ -90,7 +80,7 @@ fn deny_uses_hook_message_and_interrupt() {
 #[test]
 fn no_decision_outputs_are_ignored() {
     for stdout in [
-        r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":"ALLOW"}}"#,
+        r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"ALLOW"}}}"#,
         r#"{"decision":"approve"}"#,
         r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","permissionDecision":"allow"}}"#,
         r#"{"hookSpecificOutput":{"decision":"deny"}}"#,
@@ -102,8 +92,28 @@ fn no_decision_outputs_are_ignored() {
 }
 
 #[test]
-fn mixed_text_is_not_a_decision_and_is_warned_once() {
-    let verdict = one(exited(0, "note {\"decision\":\"deny\"}"), false);
+fn old_string_decision_is_a_failure() {
+    // 舊的 `"decision":"allow"` 字串格式：decision 非物件 → 型別錯誤，失敗、沒有決策。
+    let stdout = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":"allow"}}"#;
+    let verdict = one(exited(0, stdout), false);
+    assert_eq!(verdict.answer, None);
+    assert!(verdict.failure.is_some(), "{:?}", verdict.failure);
+}
+
+#[test]
+fn mixed_text_general_text_no_warning() {
+    let verdict = one(exited(0, "just plain text"), false);
+    assert_eq!(verdict.answer, None);
+    assert!(verdict.failure.is_none());
+    assert!(verdict.warning.is_none());
+}
+
+#[test]
+fn mixed_text_with_decision_is_warned() {
+    let verdict = one(
+        exited(0, r#"note {"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny"}}}"#),
+        false,
+    );
     assert_eq!(verdict.answer, None);
     assert!(verdict.failure.is_none());
     assert!(verdict.warning.unwrap().contains("is not a single JSON object"));
@@ -124,6 +134,14 @@ fn non_zero_exit_without_decision_is_a_failure() {
 }
 
 #[test]
+fn failures_contain_stderr() {
+    let verdict = one(exited(1, "plain text"), false);
+    let detail = verdict.failure.unwrap();
+    assert!(detail.contains("exit code 1"), "{detail}");
+    assert!(detail.contains("ERR"), "{detail}");
+}
+
+#[test]
 fn timed_out_is_a_failure() {
     let verdict = one(HookOutcome::TimedOut(Duration::from_secs(1)), false);
     assert_eq!(verdict.answer, None);
@@ -132,7 +150,7 @@ fn timed_out_is_a_failure() {
 
 #[test]
 fn exit_3_allows_without_block() {
-    let allow = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":"allow"}}"#;
+    let allow = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}"#;
     let verdict = one(exited(3, allow), false);
     assert_eq!(verdict.answer, Some(PermissionAnswer::Allow { updated_input: None }));
     assert!(verdict.failure.is_none());
@@ -140,7 +158,7 @@ fn exit_3_allows_without_block() {
 
 #[test]
 fn exit_3_allows_denied_with_block() {
-    let allow = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":"allow"}}"#;
+    let allow = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}"#;
     let verdict = one(exited(3, allow), true);
     assert!(matches!(verdict.answer, Some(PermissionAnswer::Deny { .. })));
     assert!(verdict.failure.is_none());
@@ -148,32 +166,84 @@ fn exit_3_allows_denied_with_block() {
 
 #[test]
 fn exit_3_deny_still_denies() {
-    let deny = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":"deny","message":"blocked"}}"#;
+    let deny = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"blocked"}}}"#;
     let verdict = one(exited(3, deny), false);
     assert_eq!(verdict.answer, Some(PermissionAnswer::Deny { message: "blocked".to_string(), interrupt: false }));
 }
 
 #[test]
 fn updated_input_must_be_an_object() {
-    let verdict = one(exited(0, r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":"allow","updatedInput":"nope"}}"#), false);
+    let verdict = one(
+        exited(0, r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow","updatedInput":"nope"}}}"#),
+        false,
+    );
     assert_eq!(verdict.answer, None);
     assert!(verdict.failure.is_some(), "{:?}", verdict.failure);
 }
 
 #[test]
 fn message_must_be_a_string() {
-    let verdict = one(exited(0, r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":"deny","message":123}}"#), false);
+    let verdict = one(
+        exited(0, r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":123}}}"#),
+        false,
+    );
     assert_eq!(verdict.answer, None);
     assert!(verdict.failure.is_some());
 }
 
 #[test]
-fn multiple_allow_take_the_last_updated_input() {
-    let out = run_blocking(vec![
-        hook(r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":"allow","updatedInput":{"command":"m1"}}}"#, false),
-        hook(r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":"allow","updatedInput":{"command":"m2"}}}"#, false),
-        hook(r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":"allow","updatedInput":{"command":"m3"}}}"#, false),
-    ]);
+fn system_message_is_recorded() {
+    let stdout = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}},"systemMessage":"hi"}"#;
+    let verdict = one(exited(0, stdout), false);
+    assert_eq!(verdict.system_message.as_deref(), Some("hi"));
+}
+
+#[test]
+fn system_message_type_error_is_a_failure() {
+    let stdout = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny"}},"systemMessage":123}"#;
+    let verdict = one(exited(0, stdout), false);
+    assert_eq!(verdict.answer, None);
+    assert!(verdict.failure.is_some(), "{:?}", verdict.failure);
+}
+
+#[test]
+fn exited_none_with_block_is_deny() {
+    // 被訊號終止（code None）：直接算失敗，不看 stdout；onFailure block 時拒絕。
+    let stdout = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}"#;
+    let verdict = judge(
+        &hook("check", true),
+        HookOutcome::Exited { code: None, stdout: stdout.to_string(), stderr: "killed".to_string() },
+        false,
+    );
+    assert!(matches!(verdict.answer, Some(PermissionAnswer::Deny { .. })));
+    assert!(verdict.failure.is_none());
+}
+
+#[test]
+fn exit2_missing_script_not_applied_to_permission_request() {
+    // PermissionRequest 的 exit2 不會被 missing_script 擋下；stdout 空 → 無決策、不失敗。
+    let verdict = judge(
+        &hook("check", false),
+        HookOutcome::Exit2 {
+            stdout: String::new(),
+            stderr: "python3: can't open file 'x.py': No such file or directory".to_string(),
+        },
+        false,
+    );
+    assert_eq!(verdict.answer, None);
+    assert!(verdict.failure.is_none(), "{:?}", verdict.failure);
+}
+
+#[tokio::test]
+async fn multiple_allow_take_the_last_updated_input() {
+    let m1 = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow","updatedInput":{"command":"m1"}}}}"#;
+    let m2 = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow","updatedInput":{"command":"m2"}}}}"#;
+    let m3 = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow","updatedInput":{"command":"m3"}}}}"#;
+    let out = run(vec![
+        hook(&format!("printf '%s' '{m1}'"), false),
+        hook(&format!("printf '%s' '{m2}'"), false),
+        hook(&format!("printf '%s' '{m3}'"), false),
+    ]).await;
     assert_eq!(
         out.answer,
         Some(PermissionAnswer::Allow { updated_input: Some(json!({"command": "m3"})) })
@@ -181,13 +251,19 @@ fn multiple_allow_take_the_last_updated_input() {
     assert!(out.failures.is_empty(), "{:?}", out.failures);
 }
 
-/// `deny` 優先於 `allow`（不等慢的 hook；整合測試再驗證總時間小於 10 秒）。
-#[test]
-fn deny_wins_over_an_allow_hook() {
-    let out = run_blocking(vec![
-        hook(r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":"allow"}}"#, false),
-        hook(r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":"deny","message":"blocked"}}"#, false),
-    ]));
+/// `deny` 優先於 `allow`（不等慢的 hook：sleep 30 的 allow 尚未完成時 deny 已回來，
+/// 整合後總時間必須小於 10 秒）。
+#[tokio::test]
+async fn deny_wins_over_an_allow_hook() {
+    let allow = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}"#;
+    let deny = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"blocked"}}}"#;
+    let start = std::time::Instant::now();
+    let out = run(vec![
+        hook(&format!("sleep 30; printf '%s' '{allow}'"), false),
+        hook(&format!("printf '%s' '{deny}'"), false),
+    ]).await;
+    let elapsed = start.elapsed();
+    assert!(elapsed < Duration::from_secs(10), "took {elapsed:?}");
     assert_eq!(
         out.answer,
         Some(PermissionAnswer::Deny { message: "blocked".to_string(), interrupt: false })
@@ -195,16 +271,33 @@ fn deny_wins_over_an_allow_hook() {
     assert!(out.failures.is_empty());
 }
 
-#[test]
-fn no_matching_hook_means_no_decision() {
+#[tokio::test]
+async fn no_matching_hook_means_no_decision() {
     let mut settings = Settings::default();
     settings.hooks.hooks.insert("PostToolUse".to_string(), vec![HookMatcher { hooks: vec![hook("cat", false)], ..Default::default() }]);
     let call = PermissionRequestInput { tool: "Bash", input: &json!({"command": "touch m1"}) };
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
-    let out = rt.block_on(Hooks::new(settings).run_permission_request(session(), call));
+    let out = Hooks::new(settings).run_permission_request(session(), call).await;
     assert_eq!(out.answer, None);
     assert!(out.failures.is_empty() && out.warnings.is_empty() && out.system_messages.is_empty());
+}
+
+#[tokio::test]
+async fn mixed_text_warned_once_only() {
+    let stdout = r#"note {"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny"}}}"#;
+    let out1 = run(vec![hook(&format!("printf '%s' '{stdout}'"), false)]).await;
+    assert!(out1.warnings.iter().any(|w| w.contains("is not a single JSON object")), "{:?}", out1.warnings);
+    // 同一會話第二次：first_time 已過，不再警告。
+    let out2 = run(vec![hook(&format!("printf '%s' '{stdout}'"), false)]).await;
+    assert!(out2.warnings.is_empty(), "{:?}", out2.warnings);
+}
+
+#[tokio::test]
+async fn updated_permissions_warned_every_time() {
+    let stdout = r#"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow","updatedPermissions":["x"]}}}"#;
+    let out1 = run(vec![hook(&format!("printf '%s' '{stdout}'"), false)]).await;
+    assert_eq!(out1.answer, Some(PermissionAnswer::Allow { updated_input: None }));
+    assert_eq!(out1.warnings, vec!["updatedPermissions is not supported yet and was ignored"]);
+    // 不經過 first_time：每次都警告。
+    let out2 = run(vec![hook(&format!("printf '%s' '{stdout}'"), false)]).await;
+    assert_eq!(out2.warnings, vec!["updatedPermissions is not supported yet and was ignored"]);
 }
