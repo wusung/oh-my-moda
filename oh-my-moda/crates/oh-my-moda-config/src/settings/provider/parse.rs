@@ -57,6 +57,14 @@ fn is_token_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || "!#$%&'*+-.^_`|~".contains(c)
 }
 
+/// `env` 不接受的變數名（FR-323-18）：移除後子程序無法運作，視為定義無效。
+const BANNED_ENV_VARS: &[&str] = &["PATH", "HOME", "SHELL", "USER", "LANG", "TMPDIR"];
+
+/// 供應商 `env` 變數名是否被禁止（精確比對，或 `LD_` 開頭）。
+fn banned_env_var(name: &str) -> bool {
+    BANNED_ENV_VARS.iter().any(|&b| b.eq_ignore_ascii_case(name)) || name.starts_with("LD_")
+}
+
 /// 單一層的解析結果：可用的供應商、停用的供應商（id → 原因）、顯示警告（不含值）。
 pub struct ProviderLayerParse {
     pub providers: ProvidersSettings,
@@ -155,6 +163,14 @@ fn parse_provider_entry(
         }
         url_check::check_base_url(&ps.base_url).map_err(|reason| format!("baseURL：{reason}"))?;
     }
+
+    // FR-323-18：`env` 不接受會讓子程序無法運作的變數名（AC-29）。
+    for name in &ps.env {
+        if banned_env_var(name) {
+            return Err(format!("env：禁止的變數名 {name}"));
+        }
+    }
+
     Ok(ps)
 }
 

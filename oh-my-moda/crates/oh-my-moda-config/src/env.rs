@@ -6,14 +6,25 @@
 //!   訊息不含任何實際值（避免洩漏金鑰）。
 //! - 全新名稱：見 [`LEGACY_NAMES`] 的第一欄。
 
+use std::collections::HashSet;
 use std::env;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::OnceLock;
 
 pub mod subprocess;
 
 static LEGACY_ENV_WARNED: AtomicBool = AtomicBool::new(false);
 static CLAUDE_SETTINGS_WARNED: AtomicBool = AtomicBool::new(false);
 static IGNORED_KEY_WARNED: AtomicBool = AtomicBool::new(false);
+
+/// 載入設定時登記的供應商 `env` 變數名（由 `settings.rs` 在載入後填入）。
+/// `remove_inherited_credentials` 會一併移除這些變數，避免供應商金鑰洩漏給子程序（FR-323-18）。
+pub(crate) static SUPPLIER_ENV_VARS: OnceLock<HashSet<String>> = OnceLock::new();
+
+/// 登記已定義供應商的 `env` 變數名。載入設定時呼叫一次；之後不可覆寫。
+pub(crate) fn register_supplier_env_vars(vars: impl IntoIterator<Item = String>) {
+    let _ = SUPPLIER_ENV_VARS.set(vars.into_iter().collect());
+}
 
 /// 新名 → 舊名（依序後備）。順序僅影響同名碰撞時的優先序，各新名的舊名互不重疊。
 /// `ANTHROPIC_*` 的金鑰變數不在這裡：能否使用取決於端點，只由 `key_policy` 判斷（D-242）。

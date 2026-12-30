@@ -1,6 +1,7 @@
 use anyhow::Result;
 use serde::Deserialize;
 use std::collections::BTreeMap;
+use crate::env::register_supplier_env_vars; // FR-323-18：登記供應商 env 變數供子程序移除
 #[cfg(test)] use std::env; // settings/tests.rs 經 `use super::*` 使用
 #[cfg(test)] use std::fs; // 同上
 use std::path::PathBuf;
@@ -333,6 +334,14 @@ impl Settings {
         }
         warnings.extend(policy_warnings);
         warnings.extend(hook_command::field_warnings(&settings.hooks));
+        // FR-323-18：登記所有供應商的 `env` 變數，讓子程序移除函式一併移除，
+        // 避免供應商金鑰洩漏給 Bash、hook、MCP 等子程序。
+        let supplier_vars: Vec<String> = settings
+            .providers
+            .values()
+            .flat_map(|p| p.env.iter().cloned())
+            .collect();
+        register_supplier_env_vars(supplier_vars);
         SettingsReport { settings, issues, warnings, sources }
     }
 }
