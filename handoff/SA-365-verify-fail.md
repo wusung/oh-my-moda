@@ -149,4 +149,11 @@ async fn send(&mut self) -> Result<Generation, AttemptError> {
 
 **分類：** 需求待釐清
 
-**釐清完成：** 2026-12-30 PM —— dev 要做：確認本 PR（#1033，head 261c678dd）只含 segment 一 events.rs 修正（A-1 `chunk.get("error").filter(|e| !e.is_null())`、A-2 `delta` 為 null 時回退 `message`，及對應測試修正 t3/t4/t5/b_first_delta_role_and_tool_then_continuation_one_tool/t6/刪除 t7/新增三項），48 項單元測試通過（run 52681841739）；不包含 client.rs（ChatCompletionsModel、規則 6～14）與對應整合測試（tests/it/sa365_chat_completions.rs），兩者屬 segment 二（設計單 §4 commit 4），不納入本 PR。dev 不做：client.rs 與整合測試，暫緩合併條已由 lead 解除，client.rs 段另派或等 lead 排程；REQ：REQ-323 維持，無需修訂。
+**釐清完成：** 2026-12-30 PM —— dev 要做：PR #1033（head 261c678dd，段一全部）包含 events.rs、client.rs 與整合測試；client.rs 已在本分支開發（2bbb9acda），由 swe-20262694 繼續，不另派；48 項單元測試通過（run 52681841739）。dev 不做：無（段一全部納入本 PR）。暫緩合併未解除，仍寫在 handoff/SA-365-merge-platform.md 第 9 行，審查通過後由 lead 刪除；REQ：REQ-323 維持，無需修訂（需求無待釐清部分）。
+
+### lead 更正（2026-12-30）：上面的「釐清完成」不適用，以本節為準
+
+- PR #1033 的範圍是段一**全部**：`events.rs`、`client.rs` 與整合測試。`client.rs` 已在本分支開發（`2bbb9acda`），由 swe-20262694 繼續，**不另派**。
+- 「暫緩合併」**沒有解除**，仍寫在 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-365-merge-platform.md` 第 9 行，審查通過後由 lead 刪除。
+- 理由：使用者 2026-12-30 指示段一要讓第 2 批與 SA-366 能接著做，兩者都需要 `ChatCompletionsModel`。只合入 `events.rs` 沒有呼叫端，達不到目的。
+- 需求沒有待釐清的部分，REQ-323 不需修訂。
