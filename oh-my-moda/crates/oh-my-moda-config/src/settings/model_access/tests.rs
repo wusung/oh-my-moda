@@ -60,7 +60,7 @@ fn same_file_key_is_allowed_and_two_project_files_are_not() {
 fn provider_key_origin_wins_over_model_key_origin() {
     let mut s = settings("http://endpoint.test");
     s.model_origins.api_key = origin(FILE, true);
-    let provider = crate::settings::provider::definition::ProviderSettings { api_key: "fake-provider-key".into(), ..Default::default() };
+    let provider = credentials::ProviderSettings { api_key: "fake-provider-key".into(), ..Default::default() };
     s.providers.insert(DEFAULT_PROVIDER.into(), provider);
     s.model_origins.provider_key = origin("/home/x/.ommd/settings.json", false);
     assert!(s.model_access().is_err());

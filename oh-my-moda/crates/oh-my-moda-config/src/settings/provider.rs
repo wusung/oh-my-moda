@@ -1,7 +1,7 @@
 //! 供應商定義與 `provider/model` 名稱解析（REQ-323 第 1a 批，FR-323-01～18）。
 //!
 //! 欄位驗證在 `definition`、逐一解析在 `parse`、網址檢查在 `url_check`、
-//! 設定層合併在 `layers`；專案不能換供應商的輔助在 `project_limits`。
+//! 設定層合併在 `layers`。
 //! 實際送請求（Chat Completions 串流與對應）在第 1b 批；
 //! 第 1a 批單獨合入時，選用自訂供應商回「尚未支援」，不送到 moda。
 
@@ -9,15 +9,12 @@ use super::Settings;
 use crate::settings::provider::definition::DEFAULT_PROVIDER;
 
 pub use definition::{is_valid_provider_id, MAX_PROVIDER_ID_LEN, ProviderSettings, ProvidersSettings};
-pub(crate) use layers::merge_providers_across_layers;
 pub use parse::parse_providers_section;
-pub use project_limits::provider_of;
 pub use url_check::check_base_url;
 
 pub mod definition;
 pub mod layers;
 pub mod parse;
-pub mod project_limits;
 pub mod url_check;
 
 /// 解析出的供應商參照：供應商 id、要送給該供應商的模型名稱、該供應商的端點。
@@ -47,6 +44,30 @@ pub fn resolve_provider(settings: &Settings, model: &str) -> ProviderRef {
     };
     let (prefix, rest) = model.split_at(i);
     let rest = &rest[1..]; // 去掉 `/`
+    if prefix == DEFAULT_PROVIDER {
+        // NFR-323-03：沒有定義任何自訂供應商（含停用的）時，`moda/x` 整個當作
+        // 預設供應商的模型名稱，不切開；只有至少定義了一個自訂供應商時才切開。
+        let has_custom = settings
+            .providers
+            .iter()
+            .any(|(id, _)| id != DEFAULT_PROVIDER)
+            || settings
+                .providers_disabled
+                .iter()
+                .any(|(id, _)| id != DEFAULT_PROVIDER);
+        if !has_custom {
+            return ProviderRef {
+                provider: DEFAULT_PROVIDER.to_string(),
+                model: model.to_string(),
+                endpoint: None,
+            };
+        }
+        return ProviderRef {
+            provider: prefix.to_string(),
+            model: rest.to_string(),
+            endpoint: None,
+        };
+    }
     if settings.provider_defined(prefix) {
         // `moda` 的端點仍用 `model.endpoint`（FR-323-02）；停用的自訂供應商不設端點，
         // 選用時由呼叫處回錯。

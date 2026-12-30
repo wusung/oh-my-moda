@@ -120,7 +120,7 @@ fn only_null_limits_are_dropped() {
 #[test]
 fn managed_layer_merges_like_other_arrays() {
     let with = |v: Value| {
-        let mut settings = Settings::from_obj(v.as_object().unwrap().clone(), Path::new("/x"), "user").settings;
+        let mut settings = Settings::from_obj(v.as_object().unwrap().clone(), Path::new("/x")).settings;
         settings.permissions_fail_closed = false;
         settings
     };

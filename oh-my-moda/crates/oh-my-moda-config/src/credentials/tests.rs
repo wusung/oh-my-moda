@@ -1,7 +1,7 @@
 //! REQ-221 FR-221-08 優先順序單元測試（不讀真實憑證檔；憑證庫以閉包注入）。
 use super::*;
 use crate::settings::EndpointSource;
-use crate::settings::provider::definition::ProviderSettings as DefProviderSettings;
+use crate::settings::provider::definition::ProviderSettings as ProviderSettings;
 
 fn store_with(key: &'static str) -> impl FnOnce(&str) -> Option<(String, String)> {
     move |p: &str| (p == DEFAULT_PROVIDER).then(|| (key.to_string(), "ApiKey".to_string()))
@@ -16,7 +16,7 @@ fn resolve(s: &Settings, store: impl FnOnce(&str) -> Option<(String, String)>) -
 #[test]
 fn providers_api_key_beats_store() {
     let mut s = Settings::default();
-    s.providers.insert("moda".into(), DefProviderSettings { api_key: "cfg-key".into(), ..Default::default() });
+    s.providers.insert("moda".into(), ProviderSettings { api_key: "cfg-key".into(), ..Default::default() });
     let r = resolve(&s, |_| panic!("前面已有金鑰時不讀憑證庫"));
     assert_eq!(r.value, "cfg-key");
     assert_eq!(r.source, KeySource::ProviderConfig);
@@ -40,7 +40,7 @@ fn store_used_when_no_config_key() {
 #[test]
 fn other_provider_config_is_ignored() {
     let mut s = Settings::default();
-    s.providers.insert("other".into(), DefProviderSettings { api_key: "x".into(), ..Default::default() });
+    s.providers.insert("other".into(), ProviderSettings { api_key: "x".into(), ..Default::default() });
     let r = resolve(&s, store_with("store-key"));
     assert_eq!(r.value, "store-key");
 }
@@ -80,7 +80,7 @@ fn non_moda_provider_does_not_fall_back_to_model_api_key() {
     s.model.api_key = "model-key".into();
     s.providers.insert(
         "openai".into(),
-        DefProviderSettings { api_key: "openai-key".into(), ..Default::default() },
+        ProviderSettings { api_key: "openai-key".into(), ..Default::default() },
     );
     let endpoint = Endpoint { url: "https://api.openai.com/v1".into(), source: EndpointSource::Settings };
     let r = resolve_with(&s, &endpoint, "openai", |_| None, || None).unwrap().key.unwrap();
@@ -120,7 +120,7 @@ fn undefined_provider_env_keys_are_not_used() {
     let mut s = Settings::default();
     s.providers.insert(
         "openai".into(),
-        DefProviderSettings { env: vec!["OPENAI_API_KEY".into()], ..Default::default() },
+        ProviderSettings { env: vec!["OPENAI_API_KEY".into()], ..Default::default() },
     );
     // `openai` 雖寫了 env，但 provider 參數是 `moda`（未定義時回退），不會讀 openai 的 env。
     let endpoint = Endpoint { url: "https://llm.example.com/v1".into(), source: EndpointSource::OmmdBaseUrl };

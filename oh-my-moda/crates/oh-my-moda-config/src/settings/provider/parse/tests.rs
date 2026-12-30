@@ -1,36 +1,35 @@
 use super::*;
 use serde_json::json;
 
-fn parse_providers(value: serde_json::Value, layer: &str) -> ProviderLayerParse {
-    parse_providers_section(Some(&value), layer, &mut Vec::new())
+fn parse_providers(value: serde_json::Value) -> ProviderLayerParse {
+    parse_providers_section(Some(&value))
 }
 
 #[test]
 fn empty_providers_section_returns_empty() {
-    let result = parse_providers(json!({}), "user");
+    let result = parse_providers(json!({}));
     assert!(result.providers.is_empty());
     assert!(result.disabled.is_empty());
+    assert!(result.notices.is_empty());
 }
 
 #[test]
 fn none_value_returns_empty() {
-    let result = parse_providers_section(None, "user", &mut Vec::new());
+    let result = parse_providers_section(None);
     assert!(result.providers.is_empty());
     assert!(result.disabled.is_empty());
+    assert!(!result.notices.is_empty());
 }
 
 #[test]
 fn valid_custom_provider_is_parsed() {
-    let result = parse_providers(
-        json!({
-            "acme": {
-                "apiKey": "sk-test",
-                "baseURL": "https://acme.example.com/v1",
-                "name": "Acme"
-            }
-        }),
-        "user",
-    );
+    let result = parse_providers(json!({
+        "acme": {
+            "apiKey": "sk-test",
+            "baseURL": "https://acme.example.com/v1",
+            "name": "Acme"
+        }
+    }));
     assert!(result.providers.contains_key("acme"));
     assert!(result.disabled.is_empty());
     let ps = &result.providers["acme"];
@@ -41,158 +40,107 @@ fn valid_custom_provider_is_parsed() {
 
 #[test]
 fn invalid_provider_id_is_disabled() {
-    let mut failures = Vec::new();
-    let result = parse_providers_section(
-        Some(&json!({
-            "OpenAI": { "apiKey": "sk" }
-        })),
-        "user",
-        &mut failures,
-    );
+    let result = parse_providers_section(Some(&json!({
+        "OpenAI": { "apiKey": "sk" }
+    })));
     assert!(result.providers.is_empty());
     assert!(result.disabled.contains_key("OpenAI"));
-    assert!(!failures.is_empty());
+    assert!(!result.notices.is_empty());
     // 訊息不含金鑰值
-    for f in &failures {
-        assert!(!f.contains("sk"));
+    for n in &result.notices {
+        assert!(!n.contains("sk"));
     }
 }
 
 #[test]
 fn invalid_base_url_is_disabled() {
-    let mut failures = Vec::new();
-    let result = parse_providers_section(
-        Some(&json!({
-            "acme": { "apiKey": "sk", "baseURL": "http://evil.com/v1" }
-        })),
-        "user",
-        &mut failures,
-    );
+    let result = parse_providers_section(Some(&json!({
+        "acme": { "apiKey": "sk", "baseURL": "http://evil.com/v1" }
+    })));
     assert!(result.providers.is_empty());
     assert!(result.disabled.contains_key("acme"));
 }
 
 #[test]
 fn moda_only_accepts_apikey() {
-    let mut failures = Vec::new();
-    let result = parse_providers_section(
-        Some(&json!({
-            "moda": { "apiKey": "sk", "baseURL": "https://x.com/v1" }
-        })),
-        "user",
-        &mut failures,
-    );
+    let result = parse_providers_section(Some(&json!({
+        "moda": { "apiKey": "sk", "baseURL": "https://x.com/v1" }
+    })));
     // moda 的 baseURL 被忽略，只保留 apiKey
     assert!(result.providers.contains_key("moda"));
     assert_eq!(result.providers["moda"].api_key, "sk");
     assert!(result.providers["moda"].base_url.is_empty());
-    // baseURL 被忽略產生警告（在 failures 中）
-    assert!(failures.iter().any(|f| f.contains("baseURL")));
+    // baseURL 被忽略產生一則 notice
+    assert_eq!(
+        result.notices.iter().filter(|n| n.contains("baseURL")).count(),
+        1
+    );
 }
 
 #[test]
 fn unrecognized_key_warns_but_provider_still_usable() {
-    let mut failures = Vec::new();
-    let result = parse_providers_section(
-        Some(&json!({
-            "acme": { "apiKey": "sk", "unknownKey": "value" }
-        })),
-        "user",
-        &mut failures,
-    );
+    let result = parse_providers_section(Some(&json!({
+        "acme": { "apiKey": "sk", "unknownKey": "value" }
+    })));
     assert!(result.providers.contains_key("acme"));
     // 警告只提鍵名不含值
-    assert!(failures.iter().any(|f| f.contains("unknownKey")));
-    assert!(!failures.iter().any(|f| f.contains("value")));
+    assert!(result.notices.iter().any(|n| n.contains("unknownKey")));
+    assert!(!result.notices.iter().any(|n| n.contains("value")));
 }
 
 #[test]
 fn api_only_chat_completions_accepted() {
-    let result = parse_providers(
-        json!({
-            "acme": { "apiKey": "sk", "api": "chat-completions" }
-        }),
-        "user",
-    );
+    let result = parse_providers(json!({
+        "acme": { "apiKey": "sk", "api": "chat-completions" }
+    }));
     assert!(result.providers.contains_key("acme"));
     assert_eq!(result.providers["acme"].api, Some("chat-completions".to_string()));
 }
 
 #[test]
 fn api_non_chat_completions_disabled() {
-    let mut failures = Vec::new();
-    let result = parse_providers_section(
-        Some(&json!({
-            "acme": { "apiKey": "sk", "api": "completions" }
-        })),
-        "user",
-        &mut failures,
-    );
+    let result = parse_providers_section(Some(&json!({
+        "acme": { "apiKey": "sk", "api": "completions" }
+    })));
     assert!(result.providers.is_empty());
     assert!(result.disabled.contains_key("acme"));
 }
 
 #[test]
-fn project_layer_ignores_non_moda() {
-    let mut failures = Vec::new();
-    let result = parse_providers_section(
-        Some(&json!({
-            "acme": { "apiKey": "sk", "baseURL": "https://acme.example.com/v1" }
-        })),
-        "project",
-        &mut failures,
-    );
-    assert!(result.providers.is_empty());
-    assert!(failures.iter().any(|f| f.contains("project 層忽略非")));
-}
-
-#[test]
-fn local_layer_ignores_non_moda() {
-    let mut failures = Vec::new();
-    let result = parse_providers_section(
-        Some(&json!({
-            "acme": { "apiKey": "sk", "baseURL": "https://acme.example.com/v1" }
-        })),
-        "local",
-        &mut failures,
-    );
-    assert!(result.providers.is_empty());
-    assert!(failures.iter().any(|f| f.contains("local 層忽略非")));
-}
-
-#[test]
-fn project_layer_keeps_moda() {
-    let mut failures = Vec::new();
-    let result = parse_providers_section(
-        Some(&json!({
-            "moda": { "apiKey": "sk" }
-        })),
-        "project",
-        &mut failures,
-    );
-    assert!(result.providers.contains_key("moda"));
-    assert_eq!(result.providers["moda"].api_key, "sk");
-}
-
-#[test]
 fn models_with_hash_are_skipped() {
-    let mut failures = Vec::new();
-    let result = parse_providers_section(
-        Some(&json!({
-            "acme": {
-                "apiKey": "sk",
-                "models": {
-                    "good-model": { "name": "good" },
-                    "bad#model": { "name": "bad" }
-                }
+    let result = parse_providers_section(Some(&json!({
+        "acme": {
+            "apiKey": "sk",
+            "models": {
+                "good-model": { "name": "good" },
+                "bad#model": { "name": "bad" }
             }
-        })),
-        "user",
-        &mut failures,
-    );
+        }
+    })));
     assert!(result.providers.contains_key("acme"));
     let models = &result.providers["acme"].models;
     assert!(models.contains_key("good-model"));
     assert!(!models.contains_key("bad#model"));
-    assert!(failures.iter().any(|f| f.contains("`#`")));
+    assert!(result.notices.iter().any(|n| n.contains("`#`")));
+}
+
+#[test]
+fn missing_base_url_is_disabled() {
+    let result = parse_providers_section(Some(&json!({"acme": {"apiKey": "sk"}})));
+    assert!(result.disabled.contains_key("acme"));
+}
+
+#[test]
+fn limit_negative_or_fractional_or_overflow_is_invalid() {
+    let invalid = |limit: serde_json::Value| {
+        parse_providers_section(Some(&json!({
+            "acme": {"apiKey": "sk", "baseURL": "https://acme.example.com/v1", "models": {"m": {"limit": limit}}}
+        })))
+    };
+    for bad in [json!({"context": -1}), json!({"output": 1.5}), json!({"context": 4294967296})] {
+        let r = invalid(bad.clone());
+        assert!(r.disabled.contains_key("acme"), "{bad}");
+    }
+    let r = invalid(json!({"context": 4294967295, "output": 0}));
+    assert!(r.providers.contains_key("acme"));
 }

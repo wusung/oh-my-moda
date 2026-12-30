@@ -42,7 +42,7 @@ fn invalid_timeout_warns_without_dropping_settings() {
         }
     });
     std::fs::write(&path, body.to_string()).unwrap();
-    let parsed = Settings::from_file(&path, "user").unwrap();
+    let parsed = Settings::from_file(&path).unwrap();
     assert!(parsed.failures.is_empty(), "{:?}", parsed.failures);
     assert!(!parsed.fail_closed);
     assert_eq!(parsed.settings.permissions.deny, vec!["Read".to_string()]);

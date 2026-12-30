@@ -77,7 +77,7 @@ fn managed_wins_over_merged_file_layers() {
         ("user", "u.json", json!({"permissions": {"deny": ["Bash(rm *)"]}})),
     ]);
     let managed_obj = json!({"tools": ["Grep"], "permissions": {"deny": ["WebFetch"]}});
-    let managed = Settings::from_obj(managed_obj.as_object().unwrap().clone(), Path::new("m.json"), "managed");
+    let managed = Settings::from_obj(managed_obj.as_object().unwrap().clone(), Path::new("m.json"));
     let m = ("managed".to_string(), PathBuf::from("m.json"), managed.settings, managed.fallback);
     let (s, _, _) = super::super::merge_and_validate(Some(m), Some(l));
     assert_eq!(s.tools, Some(vec!["Grep".to_string()]));
@@ -194,7 +194,7 @@ fn non_object_sections_fail_closed_in_every_layer() {
     for section in ["permissions", "sandbox"] {
         std::fs::write(&path, json!({ section: [] }).to_string()).unwrap();
         let managed = |safe_mode| read_managed(&path, safe_mode, &mut Vec::new()).unwrap();
-        for parsed in [managed(false), managed(true), Settings::from_file(&path, "user").unwrap()] {
+        for parsed in [managed(false), managed(true), Settings::from_file(&path).unwrap()] {
             assert!(parsed.fail_closed, "{section}");
             assert!(!parsed.settings.layer_keys.has(section), "{section}");
         }

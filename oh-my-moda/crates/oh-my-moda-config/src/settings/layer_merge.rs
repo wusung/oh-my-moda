@@ -9,6 +9,7 @@ use super::broken_files::{read_layer_file, LayerFile};
 use super::hook_policy::HookLayers;
 use super::sandbox::SandboxTrusted;
 use super::{FallbackParse, ParsedSettings, PermissionsSettings, Settings, SettingsSource};
+use super::provider::layers::{apply_custom, keep_default, strip_project};
 use crate::credentials::{config_key, DEFAULT_PROVIDER};
 use crate::permission_gate::GateValue;
 use anyhow::{Context, Result};
@@ -133,6 +134,7 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
         context: "context",
         keybindings: "keybindings",
         output_style: "outputStyle",
+        providers: "providers",
         skills: "skills",
         statusline: "statusLine",
         vim: "vim",
@@ -157,7 +159,7 @@ pub(super) fn overlay_managed(file: &Settings, managed: &Settings) -> Settings {
     sandbox::collect_network_rules(&mut base.sandbox.trusted, &managed.permissions, true); // SA-336
     overlay_gate(&mut base.disable_auto_mode, &managed.disable_auto_mode);
     base.auto_mode.append(&managed.auto_mode); // D-192：串接，不取代
-    if managed.layer_keys.has("providers") || managed.providers != def.providers {
+    if managed.providers.contains_key("moda") {
         base.model_origins.provider_key = managed.model_origins.provider_key.clone();
     }
     base.hooks = super::hook_policy::merge(&base.hooks, &managed.hooks); // D-177
@@ -409,7 +411,7 @@ fn merge_candidates(
         if super::is_user_claude_settings(&path) {
             crate::env::warn_claude_settings_once();
         }
-        let obj = match file {
+        let mut obj = match file {
             LayerFile::Absent => continue,
             LayerFile::Object(mut obj) => {
                 warnings.extend(guard.strip(&layer, &path, &mut obj)); // D-117
@@ -437,7 +439,10 @@ fn merge_candidates(
                 continue;
             }
         };
-        let parsed = Settings::from_obj(obj.clone(), &path, &layer);
+        if guard.is_project_file(&layer, &path) {
+            warnings.extend(strip_project(&mut obj, &path));
+        }
+        let parsed = Settings::from_obj(obj.clone(), &path);
         for f in &parsed.failures {
             warnings.push(format!(
                 "settings 區段無法解析（fail-closed: {}）：{}：{}",
@@ -447,12 +452,14 @@ fn merge_candidates(
             ));
         }
         hook_layers.add(&layer, &path, &parsed.settings); // D-177
+        warnings.extend(parsed.notices.iter().cloned()); // 逐層解析的 providers 警告，每則一次
         if parsed.fail_closed {
             fail_src = parsed.settings.fail_closed_source.clone();
         }
         let mut obj = obj;
         super::hook_on_failure::drop_invalid(&mut obj); crate::permission_mode::invalid_value::reset(&mut obj); // 失敗已由 from_obj 回報
         strip_failed(&mut obj, &parsed.failures);
+        keep_default(&mut obj); // providers 只剩 moda，自訂供應商不經過跨層深合併
         let is_project = guard.is_project_file(&layer, &path);
         sandbox::collect_layer(&mut trusted, is_project, sandbox_locked, &obj, &parsed.settings.permissions); // 解析失敗已先移除
         super::http_hook::drop_null_limits(&mut obj); // D-203
@@ -467,10 +474,11 @@ fn merge_candidates(
         top = Some((layer, path));
     }
     let layer = top.map(|(layer, path)| {
-        let mut parsed = Settings::from_obj(merged, &path, &layer);
+        let mut parsed = Settings::from_obj(merged, &path);
         bare_model.restore(&mut parsed.settings.model);
         parsed.settings.model_origins = origins;
         parsed.settings.auto_mode = auto_mode;
+        super::provider::layers::apply_custom(&mut parsed.settings, &file_layers); // 各層自訂供應商依 id 整筆取代（高層覆蓋低層）
         parsed.settings.sandbox.trusted = trusted; parsed.settings.sandbox_locked = sandbox_locked; // 專案層的 preset 已於合併前移除，與 merged 值一致；鎖定狀態見 FR-073-09
         (layer, path, parsed.settings, parsed.fallback)
     });
@@ -481,5 +489,7 @@ fn merge_candidates(
 mod invalid_mode_tests;
 #[cfg(test)]
 mod managed_tests;
+#[cfg(test)]
+mod provider_tests;
 #[cfg(test)]
 mod tests;

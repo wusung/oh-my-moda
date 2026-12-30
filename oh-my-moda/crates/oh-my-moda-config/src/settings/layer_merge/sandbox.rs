@@ -148,7 +148,7 @@ pub(super) fn allowlist_flags(managed: Option<&Settings>, candidates: &[(String,
             continue;
         }
         if let LayerFile::Object(obj) = read_layer_file(layer, path) {
-            let parsed = Settings::from_obj(normalize_keys(obj), path, &layer).settings;
+            let parsed = Settings::from_obj(normalize_keys(obj), path).settings;
             strict |= parsed.sandbox.network.strict_allow_list;
         }
     }
@@ -182,7 +182,7 @@ pub(super) fn lock_active(managed: Option<&Settings>, candidates: &[(String, Pat
             continue;
         }
         if let LayerFile::Object(obj) = read_layer_file(layer, path) {
-            tiers.push((user, Settings::from_obj(normalize_keys(obj), path, &layer).settings));
+            tiers.push((user, Settings::from_obj(normalize_keys(obj), path).settings));
         }
     }
     let enabled = tiers
@@ -233,7 +233,7 @@ pub(super) fn admin_disallows_unsandboxed(candidates: &[(String, PathBuf)]) -> b
             continue;
         }
         if let LayerFile::Object(obj) = read_layer_file(layer, path) {
-            let parsed = Settings::from_obj(normalize_keys(obj), path, &layer);
+            let parsed = Settings::from_obj(normalize_keys(obj), path);
             if parsed.settings.layer_keys.has("sandbox.allowUnsandboxedCommands") {
                 return !parsed.settings.sandbox.allow_unsandboxed_commands;
             }
