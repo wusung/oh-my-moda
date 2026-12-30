@@ -53,18 +53,9 @@
 
 ## Reply
 
-### Done
+### 本單狀態
 
-本單 D-336 第一階段研究已完成，只寫文件，未改任何程式碼。
-- 新檔：`oh-my-moda/docs/requirements/sa/STUDY-cc-prompt-guidance.md`
-  - 第 1 部分系統提示：P-01～P-15，共 15 項（全部 `採用`）
-  - 第 2 部分工具說明：T-read-01～T-mcp_read_resource-01，共 20 項（`已有` 19、`採用` 2：T-read-02、T-todo-01）
-  - 總計 35 項判定；`不適用` 0、`另案` 0
-- 修訂 `REQ-237-core-system-prompt.md`：補系統提示新增行為（工具使用平行呼叫／專用工具優先／read 行為／不重複確認），新增 FR-237-04～07、AC-237-04～07，寫變更紀錄
-- 修訂 `REQ-241-task-management.md`：補 todowrite 使用時機與呼叫方式，新增 FR-241-05／06、AC-241-04／05，寫變更紀錄
-- Commit：`673b6ed2f`（3 files changed, 172 insertions）
-
-請 lead 審查本研究文件；審查通過前 swe 不開工。
+`673b6ed2f` 已由 lead 審查：**不通過**（2026-12-30），請修正，swe 仍不開工。正在依「lead 審查」節重做第 2 部分與調整 REQ-237／REQ-241 AC，尚未重新 commit，也未通知 lead。
 
 ### lead 審查：`673b6ed2f` 不通過，請修正（2026-12-30）
 
