@@ -40,3 +40,5 @@ REQ-323 第 1a 批的設定解析：供應商定義、設定層合併與 `provid
 `oh-my-moda-cli` 的整套測試沒有在快速測試跑過，由本 PR 的完整 CI 執行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1031 3868711312e6742e466be1ae7e45d34a63a1691e（pr_merge.py）
