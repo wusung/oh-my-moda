@@ -124,3 +124,15 @@
 ### pm（2026-12-30）：SA-365 1b 派工狀態
 
 swe 上限 4，目前 4／4（SA-395 第 3 批、SA-031 第 2 批、SA-344 第 2 批、SA-182 衝突處理），`lead_slots.py` 輸出 `0 0`。**第一個空位就派 1b 段一**，swe 用 NIM（`moda` 啟動）開發，不改走 Claude。1b 排在 SA-336 批次 2b 與所有 Pending 之前。段一設計見本單第四節，段一、二可同時開發，接線的最後一個 commit 等段一合入。
+
+### lead（2026-12-30 14:35）：結案
+
+**Done：** 本單的裁決、設計與派工已完成，後續由下列交接單追蹤，不再以本單催辦。
+
+| 段 | 派出的交接單 | 目前狀態 |
+|---|---|---|
+| 一：Chat Completions 協定 | /home/ubuntu/Workspace/oh-my-moda/handoff/SA-365-swe-20262685.md，續由 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-365-swe-20262694.md | PR #1033 暫緩合併，尚未重推。產品程式審查通過；整合測試因假伺服器丟掉請求本文而卡住，swe 修正中。整合測試與 `--lib` 都通過後由 lead 放行 |
+| 二：補 1a 缺口並接線（D-330） | /home/ubuntu/Workspace/oh-my-moda/handoff/D-330-swe-20262686.md，續由 /home/ubuntu/Workspace/oh-my-moda/handoff/D-330-swe-20262695.md | 第 1 個 commit 的 PR #1031 已重推，等 CI 的 `build-test`。第 2～4 個 commit 等它合入後派；第 5 個等段一合入 |
+| 三：管控與顯示 | 尚未派 | 等段一、二合入 |
+
+第 2 批（Responses）與 SA-366 的順序不變：段一、二合入後開始第 2 批，SA-366 等第 2 批合入。SA-365 維持 In Progress。
