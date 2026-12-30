@@ -6,38 +6,29 @@
 //! `SseAccumulator::finish` 會回「串流中斷」錯誤）。
 
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
 
 #[derive(Default)]
 pub(crate) struct ChatStream {
     id: Option<String>,
     model: String,
     started: bool,
-    /// 目前開著的區塊索引（最多一個，文字或 thinking）。
-    open_block: Option<i64>,
-    thinking: Option<BlockState>,
-    text: Option<BlockState>,
-    /// 工具區塊，以片段中的 `index` 為 key。
-    tools: BTreeMap<i64, ToolState>,
-    next_tool_index: i64,
-    tool_id_to_key: BTreeMap<String, i64>,
+    finished: bool,
+    /// 目前開著的單一區塊：索引與種類（"thinking"、"text"）。
+    open_block: Option<(i64, String)>,
     next_block_index: i64,
+    /// 工具區塊，保持到達順序；有 `index` 的以 index 排序後送出。
+    tools: Vec<ToolState>,
+    tool_id_to_pos: Vec<(String, usize)>,
     finish_reason: Option<String>,
     usage: Option<Value>,
 }
 
-#[derive(Default)]
-struct BlockState {
-    index: i64,
-    started: bool,
-    text: String,
-}
-
 struct ToolState {
-    index: i64,
+    index: Option<i64>,
     id: String,
     name: String,
     args: String,
+    started: bool,
 }
 
 impl ChatStream {
@@ -47,6 +38,10 @@ impl ChatStream {
 
         if let Some(err) = chunk.get("error") {
             events.push(self.error_event(err));
+            return events;
+        }
+
+        if self.finished {
             return events;
         }
 
@@ -70,44 +65,35 @@ impl ChatStream {
             }));
         }
 
-        if let Some(delta) = self.delta_source(chunk) {
-            // thinking：reasoning_content 優先，沒有才用 reasoning
-            if let Some(reasoning) = reasoning_text(delta) {
-                let index = self.open_thinking(&mut events);
-                self.thinking.as_mut().unwrap().text.push_str(&reasoning);
-                events.push(json!({
-                    "type": "content_block_delta",
-                    "index": index,
-                    "delta": {"type": "thinking_delta", "thinking": reasoning}
-                }));
-            }
-
-            // text
-            if let Some(content) = text_content(delta) {
-                if !content.is_empty() {
-                    let index = self.open_text(&mut events);
-                    self.text.as_mut().unwrap().text.push_str(&content);
-                    events.push(json!({
-                        "type": "content_block_delta",
-                        "index": index,
-                        "delta": {"type": "text_delta", "text": content}
-                    }));
+        let choices = chunk.get("choices").and_then(Value::as_array);
+        let delta_source = match choices {
+            Some(c) if !c.is_empty() => {
+                let first = &c[0];
+                if first.get("delta").is_some() {
+                    first.get("delta")
+                } else {
+                    first.get("message")
                 }
             }
+            _ => None,
+        };
 
-            // tool_calls：先存起來，不立即送出；第一個工具片段到達時結束開著的區塊
-            if let Some(calls) = delta.get("tool_calls").and_then(Value::as_array) {
-                if self.open_block.is_some() {
-                    let idx = self.open_block.take().unwrap();
-                    events.push(json!({"type": "content_block_stop", "index": idx}));
-                }
-                for call in calls {
-                    self.accumulate_tool(call);
+        if let Some(delta) = delta_source {
+            self.accumulate_delta(delta, &mut events);
+        }
+
+        // finish_reason：優先讀 choices[0]，否則讀 chunk 最上層；不在 delta 裡面。
+        if let Some(c) = choices {
+            if !c.is_empty() {
+                if let Some(fr) = c[0].get("finish_reason").and_then(Value::as_str) {
+                    if !fr.is_empty() {
+                        self.finish_reason = Some(fr.to_string());
+                    }
                 }
             }
-
-            // finish_reason：記下，不立即送出結尾事件
-            if let Some(fr) = delta.get("finish_reason").and_then(Value::as_str) {
+        }
+        if self.finish_reason.is_none() {
+            if let Some(fr) = chunk.get("finish_reason").and_then(Value::as_str) {
                 if !fr.is_empty() {
                     self.finish_reason = Some(fr.to_string());
                 }
@@ -124,26 +110,166 @@ impl ChatStream {
         events
     }
 
+    fn accumulate_delta(&mut self, delta: &Value, events: &mut Vec<Value>) {
+        // reasoning_content 優先，沒有才用 reasoning
+        if let Some(reasoning) = reasoning_text(delta) {
+            let index = self.open_block_type(events, "thinking");
+            events.push(json!({
+                "type": "content_block_start",
+                "index": index,
+                "content_block": {"type": "thinking", "thinking": "", "signature": ""}
+            }));
+            events.push(json!({
+                "type": "content_block_delta",
+                "index": index,
+                "delta": {"type": "thinking_delta", "thinking": reasoning}
+            }));
+        }
+
+        // text 區塊補上 "text": ""
+        if let Some(content) = text_content(delta) {
+            if !content.is_empty() {
+                let index = self.open_block_type(events, "text");
+                events.push(json!({
+                    "type": "content_block_start",
+                    "index": index,
+                    "content_block": {"type": "text", "text": ""}
+                }));
+                events.push(json!({
+                    "type": "content_block_delta",
+                    "index": index,
+                    "delta": {"type": "text_delta", "text": content}
+                }));
+            }
+        }
+
+        // tool_calls：第一個工具片段到達時，結束目前開著的區塊。
+        if let Some(calls) = delta.get("tool_calls").and_then(Value::as_array) {
+            if self.tools.is_empty() {
+                if let Some((idx, _)) = self.open_block.take() {
+                    events.push(json!({"type": "content_block_stop", "index": idx}));
+                }
+            }
+            let from_message = delta.get("role").is_some();
+            for call in calls {
+                self.accumulate_tool(call, from_message);
+            }
+        }
+    }
+
+    /// 結束目前開著的區塊（若有），以新種類開新區塊，回傳新區塊的 index。
+    fn open_block_type(&mut self, events: &mut Vec<Value>, kind: &str) -> i64 {
+        if let Some((idx, cur_kind)) = self.open_block.take() {
+            if cur_kind == kind {
+                self.open_block = Some((idx, kind.to_string()));
+                return idx;
+            }
+            // 種類改變：結束舊區塊
+            events.push(json!({"type": "content_block_stop", "index": idx}));
+        }
+        let index = self.next_block_index;
+        self.next_block_index += 1;
+        self.open_block = Some((index, kind.to_string()));
+        index
+    }
+
+    fn accumulate_tool(&mut self, call: &Value, from_message: bool) {
+        let index_opt = call.get("index").and_then(Value::as_i64);
+        let id = call.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+        let name = call
+            .get("function")
+            .and_then(|f| f.get("name").and_then(Value::as_str))
+            .unwrap_or("")
+            .to_string();
+        let args_str = match call.get("function").and_then(|f| f.get("arguments")) {
+            Some(Value::String(s)) => s.clone(),
+            Some(Value::Object(_)) => call.get("function").unwrap().get("arguments").unwrap().to_string(),
+            _ => String::new(),
+        };
+
+        let pos = match index_opt {
+            Some(i) => {
+                self.tools.iter().position(|t| t.index == Some(i))
+            }
+            None => {
+                if !id.is_empty() {
+                    self.tool_id_to_pos
+                        .iter()
+                        .find(|(existing_id, _)| *existing_id == id)
+                        .map(|(_, pos)| *pos)
+                } else {
+                    None
+                }
+            }
+        };
+
+        match pos {
+            Some(pos) => {
+                let t = &mut self.tools[pos];
+                if t.id.is_empty() && !id.is_empty() {
+                    t.id = id.clone();
+                }
+                if t.name.is_empty() && !name.is_empty() {
+                    t.name = name.clone();
+                }
+                t.args.push_str(&args_str);
+            }
+            None => {
+                let index = index_opt;
+                self.tool_id_to_pos
+                    .push((id.clone(), self.tools.len()));
+                self.tools.push(ToolState {
+                    index,
+                    id,
+                    name,
+                    args: args_str,
+                    started: false,
+                });
+            }
+        }
+
+        // message 來源：每一項都是完整呼叫，一律新增，不接到前一筆
+        let _ = from_message;
+    }
+
     /// `[DONE]` 或連線結束時呼叫一次。沒收到 `finish_reason` 時回空陣列。
+    /// 第二次呼叫回空陣列。
     pub(crate) fn finish(&mut self) -> Vec<Value> {
+        if self.finished {
+            return Vec::new();
+        }
+        self.finished = true;
         let mut events: Vec<Value> = Vec::new();
         if self.finish_reason.is_none() {
             return events;
         }
 
         // 結束開著的區塊
-        if let Some(idx) = self.open_block.take() {
+        if let Some((idx, _)) = self.open_block.take() {
             events.push(json!({"type": "content_block_stop", "index": idx}));
         }
 
-        // 每個工具依 index 順序；區塊 index 從 0 連續編號
-        for (_key, tool) in &self.tools {
+        // 每個工具依 index 排序；沒有 index 的保持到達順序（排在有 index 的後面）
+        let mut with_index: Vec<&ToolState> = self.tools.iter().filter(|t| t.index.is_some()).collect();
+        with_index.sort_by_key(|t| t.index.unwrap());
+        let without_index: Vec<&ToolState> = self
+            .tools
+            .iter()
+            .filter(|t| t.index.is_none())
+            .collect();
+        let ordered: Vec<&ToolState> = with_index
+            .into_iter()
+            .chain(without_index.into_iter())
+            .collect();
+
+        for tool in &ordered {
             let index = self.next_block_index;
             self.next_block_index += 1;
+            let input: Value = serde_json::from_str(&tool.args).unwrap_or(Value::Object(serde_json::Map::new()));
             events.push(json!({
                 "type": "content_block_start",
                 "index": index,
-                "content_block": {"type": "tool_use", "id": tool.id, "name": tool.name, "input": {}}
+                "content_block": {"type": "tool_use", "id": tool.id, "name": tool.name, "input": input}
             }));
             if !tool.args.is_empty() {
                 events.push(json!({
@@ -175,148 +301,6 @@ impl ChatStream {
         self.finish_reason.is_some()
     }
 
-    fn delta_source<'a>(&self, chunk: &'a Value) -> Option<&'a Value> {
-        let choices = chunk.get("choices").and_then(Value::as_array)?;
-        if choices.is_empty() {
-            return None;
-        }
-        let first = &choices[0];
-        if let Some(delta) = first.get("delta") {
-            if !delta.is_null() {
-                return Some(delta);
-            }
-        }
-        first.get("message")
-    }
-
-    fn open_thinking(&mut self, events: &mut Vec<Value>) -> i64 {
-        if self.thinking.is_none() {
-            self.close_open_block(events);
-            let index = self.next_block_index;
-            self.next_block_index += 1;
-            self.thinking = Some(BlockState { index, started: true, text: String::new() });
-            self.open_block = Some(index);
-            events.push(json!({
-                "type": "content_block_start",
-                "index": index,
-                "content_block": {"type": "thinking", "thinking": "", "signature": ""}
-            }));
-            index
-        } else {
-            self.open_block = Some(self.thinking.as_ref().unwrap().index);
-            self.thinking.as_ref().unwrap().index
-        }
-    }
-
-    fn open_text(&mut self, events: &mut Vec<Value>) -> i64 {
-        if self.text.is_none() {
-            self.close_open_block(events);
-            let index = self.next_block_index;
-            self.next_block_index += 1;
-            self.text = Some(BlockState { index, started: true, text: String::new() });
-            self.open_block = Some(index);
-            events.push(json!({
-                "type": "content_block_start",
-                "index": index,
-                "content_block": {"type": "text"}
-            }));
-            index
-        } else {
-            self.open_block = Some(self.text.as_ref().unwrap().index);
-            self.text.as_ref().unwrap().index
-        }
-    }
-
-    fn close_open_block(&mut self, events: &mut Vec<Value>) {
-        if let Some(idx) = self.open_block.take() {
-            events.push(json!({"type": "content_block_stop", "index": idx}));
-        }
-    }
-
-    fn accumulate_tool(&mut self, call: &Value) {
-        let index = call.get("index").and_then(Value::as_i64);
-        let id = call.get("id").and_then(Value::as_str).unwrap_or("");
-        let name = call
-            .get("function")
-            .and_then(|f| f.get("name").and_then(Value::as_str))
-            .unwrap_or("")
-            .to_string();
-        let args_str = match call.get("function").and_then(|f| f.get("arguments")) {
-            Some(Value::String(s)) => s.clone(),
-            Some(Value::Object(_)) => call.get("function").unwrap().get("arguments").unwrap().to_string(),
-            _ => String::new(),
-        };
-
-        let key = match index {
-            Some(i) => i,
-            None => {
-                if !id.is_empty() {
-                    if let Some(&k) = self.tool_id_to_key.get(id) {
-                        k
-                    } else {
-                        let k = self.next_tool_index;
-                        self.next_tool_index += 1;
-                        self.tool_id_to_key.insert(id.to_string(), k);
-                        k
-                    }
-                } else {
-                    self.tools
-                        .keys()
-                        .last()
-                        .copied()
-                        .unwrap_or_else(|| {
-                            let k = self.next_tool_index;
-                            self.next_tool_index += 1;
-                            k
-                        })
-                }
-            }
-        };
-
-        let entry = self.tools.entry(key).or_insert_with(|| ToolState {
-            index: key,
-            id: id.to_string(),
-            name: name.clone(),
-            args: String::new(),
-        });
-        if entry.id.is_empty() && !id.is_empty() {
-            entry.id = id.to_string();
-        }
-        if entry.name.is_empty() && !name.is_empty() {
-            entry.name = name.clone();
-        }
-        entry.args.push_str(&args_str);
-    }
-
-    fn error_event(&self, err: &Value) -> Value {
-        let etype = err
-            .get("type")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
-        let code = err.get("code").and_then(Value::as_str).unwrap_or("");
-        let message: String = err
-            .get("message")
-            .and_then(Value::as_str)
-            .map(str::to_string)
-            .unwrap_or_else(|| err.to_string());
-        let t = if code == "5xx"
-            || etype == "server_error"
-            || etype == "internal_server_error"
-            || etype == "service_unavailable"
-            || etype == "529"
-        {
-            "api_error"
-        } else if etype.contains("overloaded") || etype == "overloaded_error" {
-            "overloaded_error"
-        } else if etype.is_empty() {
-            "api_error"
-        } else {
-            etype.as_str()
-        };
-        json!({"type": "error", "error": {"type": t, "message": message}})
-    }
-
     fn stop_reason_str(&self) -> &str {
         match self.finish_reason.as_deref() {
             Some("stop") => {
@@ -331,6 +315,22 @@ impl ChatStream {
             Some("content_filter") => "refusal",
             _ => "other",
         }
+    }
+
+    fn error_event(&self, err: &Value) -> Value {
+        let etype = err
+            .get("type")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let code = err.get("code").and_then(Value::as_str).unwrap_or("");
+        let message: String = err
+            .get("message")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .unwrap_or_else(|| err.to_string());
+        let t = classify_error(code, &etype);
+        json!({"type": "error", "error": {"type": t, "message": message}})
     }
 }
 
@@ -349,19 +349,40 @@ fn text_content(delta: &Value) -> Option<String> {
 }
 
 /// 組裝 message_delta.usage：input_tokens = prompt_tokens - cached_tokens（最小 0）、
-/// cache_read_input_tokens、output_tokens。
+/// cache_read_input_tokens、output_tokens（= completion_tokens）。
 fn build_usage(u: &Value) -> Value {
     let mut usage = serde_json::Map::new();
     let prompt = u.get("prompt_tokens").and_then(Value::as_u64).unwrap_or(0);
-    let cached = u.get("cached_tokens").and_then(Value::as_u64).unwrap_or(0);
+    let cached = u
+        .get("prompt_tokens_details")
+        .and_then(|d| d.get("cached_tokens").and_then(Value::as_u64))
+        .unwrap_or(0);
     usage.insert("input_tokens".to_string(), json!(prompt.saturating_sub(cached)));
     if let Some(cr) = u.get("cache_read_input_tokens") {
         usage.insert("cache_read_input_tokens".to_string(), cr.clone());
+    } else if cached > 0 {
+        usage.insert("cache_read_input_tokens".to_string(), json!(cached));
     }
-    if let Some(o) = u.get("output_tokens") {
+    if let Some(o) = u.get("completion_tokens") {
         usage.insert("output_tokens".to_string(), o.clone());
     }
     Value::Object(usage)
+}
+
+/// 依 code / type 分類錯誤類型。
+fn classify_error(code: &str, etype: &str) -> String {
+    let code_num: Option<u16> = code.parse().ok();
+    match code_num {
+        Some(529) => return "overloaded_error".to_string(),
+        Some(n) if (500..=599).contains(&n) => return "api_error".to_string(),
+        _ => {}
+    }
+    match etype {
+        "server_error" | "internal_server_error" | "service_unavailable" => "api_error".to_string(),
+        t if t.contains("overloaded") || t == "overloaded_error" => "overloaded_error".to_string(),
+        "" => "api_error".to_string(),
+        t => t.to_string(),
+    }
 }
 
 #[cfg(test)]
