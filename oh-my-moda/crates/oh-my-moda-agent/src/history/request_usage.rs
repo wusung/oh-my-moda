@@ -17,7 +17,7 @@ pub type SessionUsage = BTreeMap<String, ModelUsage>;
 
 impl HistoryRecorder {
     pub(crate) fn record_request_usage(&self, model: &str, usage: &Usage) {
-        self.append_line(&json!({"type": LINE_TYPE, "model": model, "usage": usage}).to_string());
+        self.append_line(&super::timestamp::stamp(&json!({"type": LINE_TYPE, "model": model, "usage": usage}).to_string()));
     }
 }
 
