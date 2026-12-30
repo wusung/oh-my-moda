@@ -137,23 +137,25 @@ pub fn load_with_imports(cwd: &Path, home: &Path, settings: &Settings) -> Claude
     let mut importer = imports::Importer::new(settings, cwd, home);
     let mut out = ClaudeMdInjection::default();
 
-    // A. managed claudeMd 放在最前面（不經 ClaudeMdExcludes、`--setting-sources` 不影響；
-    //    `--safe-mode` 不載入並寫 debug log；`--bare` 走 `load_add_dirs`，本來就不會載入）。
-    if let Some((path, text)) = oh_my_moda_config::managed_claude_md::load() {
-        if oh_my_moda_config::safe_mode::active() {
-            oh_my_moda_config::debug::log("safe-mode", format!("skipped managed claudeMd: {}", path.display()));
-        } else {
-            out.block = Some(render_layer("managed claudeMd", &path, &text));
-            out.files.push(LoadedFile::new("managed claudeMd", &path, &text));
-        }
-    }
-
+    load_managed(&mut out);
     load_layers(hierarchy(cwd, home), Some(&mut importer), Some(&excludes), &mut out);
     rules::append(&mut out, &mut importer, cwd, home, &excludes);
     if add_dirs_enabled() {
         append_add_dirs(oh_my_moda_config::add_dir::cli_dirs(), true, &mut importer, &excludes, &mut out);
     }
     out
+}
+
+/// managed `claudeMd` 放在最前面（不經 ClaudeMdExcludes、`--setting-sources` 不影響；
+/// `--safe-mode` 不載入並寫 debug log；`--bare` 走 `load_add_dirs`，本來就不會載入）。
+pub(crate) fn load_managed(out: &mut ClaudeMdInjection) {
+    let Some((path, text)) = oh_my_moda_config::managed_claude_md::load() else { return };
+    if oh_my_moda_config::safe_mode::active() {
+        oh_my_moda_config::debug::log("safe-mode", format!("skipped managed claudeMd: {}", path.display()));
+        return;
+    }
+    out.block = Some(render_layer("managed claudeMd", &path, &text));
+    out.files.push(LoadedFile::new("managed claudeMd", &path, &text));
 }
 
 /// `--add-dir` 目錄的指示檔，依載入順序。`*.local.md` 只在 [`ADD_DIR_ENV`] 開啟時載入。

@@ -5,7 +5,7 @@
 
 use super::clean;
 use crate::subagent::definitions::definition_to_agent;
-use crate::subagent::AgentType;
+use crate::subagent::{AgentType, startup::Instructions};
 use oh_my_moda_config::printable::is_unprintable;
 use oh_my_moda_config::settings::PermissionMode;
 use oh_my_moda_config::tool_rules::split_tool_list;
@@ -18,17 +18,15 @@ const MAX_NAME_CHARS: usize = 256;
 /// 1a 不生效的欄位，每檔各警告一則（FR-332-07）。`effort` 已解析保存但不套用（lead 裁決）；
 /// `maxTurns` 已套用到子代理上限（SA-381 裁決 7）；`permissionMode` 已由 parse_file 分別處理
 ///（有效則套用，無效則警告並忽略，不略過整檔）。
+/// `skills`、`omitClaudeMd`、`initialPrompt` 已由 parse_file 分別解析（不在此列）。
 /// 其餘忽略。`hooks`、`mcpServers` 另加「不會執行」。
 const UNSUPPORTED: &[&str] = &[
     "effort",
-    "skills",
     "hooks",
     "mcpServers",
     "memory",
     "background",
-    "omitClaudeMd",
     "isolation",
-    "initialPrompt",
     "color",
     "autoCompactWindow",
     "experimental",
@@ -106,7 +104,33 @@ pub(super) fn parse_file(path: &Path, raw: &str) -> Outcome {
             oh_my_moda_config::permission_mode::VALID_PERMISSION_MODES
         )),
     }
+    startup_fields(path, &front, &mut agent, &mut warnings);
     Outcome::Agent { agent, warnings }
+}
+
+/// `skills`、`omitClaudeMd`、`initialPrompt`（FR-332-15～17）。型別錯誤時只忽略該欄並警告；空值視為沒有設定。
+fn startup_fields(path: &Path, front: &Map<String, Value>, agent: &mut AgentType, warnings: &mut Vec<String>) {
+    let mut invalid = |key: &str, expected: &str| {
+        warnings.push(clean(&format!("warning: 代理檔 {} 的 {key} 無效，已忽略（須為{expected}）", path.display())));
+    };
+    let field = |key: &str| front.get(key).filter(|v| !v.is_null());
+    if let Some(value) = field("skills") {
+        // 有任何一個元素不是字串時，整欄無效。
+        match serde_json::from_value(names_value(value)) {
+            Ok(names) => agent.skills = names,
+            Err(_) => invalid("skills", "逗號分隔的字串或字串清單"),
+        }
+    }
+    match field("omitClaudeMd") {
+        Some(Value::Bool(true)) => agent.instructions = Instructions::ManagedOnly,
+        None | Some(Value::Bool(false)) => {}
+        Some(_) => invalid("omitClaudeMd", " true 或 false"),
+    }
+    match field("initialPrompt") {
+        Some(Value::String(text)) => agent.initial_prompt = Some(text.clone()).filter(|t| !t.trim().is_empty()),
+        None => {}
+        Some(_) => invalid("initialPrompt", "字串"),
+    }
 }
 
 /// `permissionMode` 的值；沒有設定或為 `bypassPermissions`（一律忽略）時為 `None`，無效時回傳原值。

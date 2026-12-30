@@ -61,10 +61,12 @@ mod spawn;
 mod stop;
 mod timeout;
 pub mod tool_input;
+mod user_prompt;
 
 pub use decision::{HookSource, PreToolUseDecision};
 pub use plugin::PluginHooks;
 pub use stop::{StopInput, StopOutcome};
+pub use user_prompt::{PromptContext, UserPromptInput, UserPromptOutcome};
 pub(crate) use decision::{invalid_permission_decision, parse_pre_tool_use_deny};
 pub(crate) use failure::timeout_detail;
 pub(crate) use timeout::effective_timeout;

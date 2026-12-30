@@ -169,7 +169,7 @@ impl AgenticLoop {
     /// 回合中途：先檢查自動壓縮，再加入中途訊息；中途訊息在壓縮之後加入，所以逐字保留且只出現一次（裁決 2）。
     pub(crate) async fn compact_mid_turn(&mut self, messages: &mut Vec<Generation>) -> Result<(), anyhow::Error> {
         self.auto_compact_before_request(messages, None, true).await?;
-        self.push_mid_turn_messages(messages);
+        self.push_mid_turn_messages(messages).await;
         Ok(())
     }
 

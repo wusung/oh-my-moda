@@ -2,9 +2,9 @@
 **PR:** #1049 https://github.com/wusung/oh-my-moda/pull/1049
 **分支：** SA-390-swe-20262707
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-390-swe-20262707
-**Head：** f666fd9a9b4091ce8c903bb50b1af4adfb8c88dd
+**Head：** ce41e6c7d09dbd33a21abca63657fade6a524a97
 **標題：** 代理定義檔的 skills、omitClaudeMd、initialPrompt 生效
-**開立：** task_pr.py 2026-12-31 00:20:11（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-31 01:39:36（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 SA-390：代理定義檔的 `skills`、`omitClaudeMd`、`initialPrompt` 生效（REQ-332）。
@@ -33,6 +33,12 @@ SA-390：代理定義檔的 `skills`、`omitClaudeMd`、`initialPrompt` 生效�
 
 併入 main 時解了 `tool/agent/listing/tests.rs` 一處衝突（兩邊新增的欄位都保留）。合併後的完整測試由本 PR 的 CI 執行。
 
+對 head `f666fd9a9` 審查意見的查證（程式未改，只併入 main）：
+- 「`load_into` 移除了 `write_claude_md`」：該呼叫仍在 `agent/claude_md_load.rs` 第 22 行。`omit_claude_md_leaves_only_managed_instructions` 在該 head 的 CI 通過。
+- 「`run_delegated(exec_agent, …)` 缺少 `&`，無法編譯」：這裡的 `exec_agent` 是函式參數，型別本來就是參考（呼叫端傳 `&mut exec_agent`）。該 head 的 build-test 通過，7729 項測試全部通過。
+
 `docs/usage.md` 已更新。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1049 92ea8168166049e20c17fee5f798a4608d0365cf（pr_merge.py）

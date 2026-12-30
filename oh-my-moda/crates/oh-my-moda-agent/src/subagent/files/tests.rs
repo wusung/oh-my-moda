@@ -212,7 +212,7 @@ fn parse_warns_once_for_unsupported_fields_and_names_hooks_as_not_run() {
     assert!(w.contains("hooks（不會執行）"), "{w}");
     assert!(w.contains("mcpServers（不會執行）"), "{w}");
     assert!(!w.contains("permissionMode"), "已支援的欄位不列入：{w}");
-    assert!(w.contains("skills"), "{w}");
+    assert!(!w.contains("skills"), "已支援的欄位不列入：{w}");
 }
 
 #[test]
@@ -570,4 +570,47 @@ fn trust_folder_is_the_one_holding_dot_claude() {
     let loaded = load(&dirs);
     let folder = |name: &str| loaded.winners.iter().find(|w| w.agent.name == name).unwrap().folder.clone();
     assert_eq!((folder("one"), folder("two")), (work, extra));
+}
+
+/// 三個啟動欄位的值；`line` 為 frontmatter 的一行。
+fn startup(line: &str) -> (Vec<String>, Instructions, Option<String>, Vec<String>) {
+    let (agent, warnings) = parse_ok(&format!("---\nname: a\ndescription: d\n{line}\n---\nbody\n"));
+    (agent.skills, agent.instructions, agent.initial_prompt, warnings)
+}
+
+#[test]
+fn startup_fields_are_read_without_warnings() {
+    let names = vec!["s1".to_string(), "s2".to_string()];
+    for line in ["skills: s1, s2", "skills: [s1, s2]"] {
+        assert_eq!(startup(line), (names.clone(), Instructions::All, None, vec![]), "{line}");
+    }
+    assert_eq!(startup("omitClaudeMd: true").1, Instructions::ManagedOnly);
+    assert_eq!(startup("omitClaudeMd: false").1, Instructions::All);
+    assert_eq!(startup("initialPrompt: hello").2.as_deref(), Some("hello"));
+    for line in ["skills:", "omitClaudeMd:", "initialPrompt:"] {
+        assert_eq!(startup(line), (vec![], Instructions::All, None, vec![]), "空值視為沒有設定：{line}");
+    }
+}
+
+#[test]
+fn a_startup_field_of_the_wrong_type_is_ignored_with_a_warning() {
+    for (key, line) in [("skills", "skills: [s1, 3]"), ("skills", "skills: 3"), ("omitClaudeMd", "omitClaudeMd: \"true\""), ("initialPrompt", "initialPrompt: [x]")] {
+        let (skills, instructions, prompt, warnings) = startup(line);
+        assert_eq!((skills, instructions, prompt), (vec![], Instructions::All, None), "{line}");
+        assert_eq!(warnings.len(), 1, "{line}");
+        assert!(warnings[0].contains(&format!("的 {key} 無效")), "{warnings:?}");
+    }
+}
+
+#[test]
+fn only_managed_agents_also_omit_the_managed_instructions() {
+    let tmp = tempfile::tempdir().unwrap();
+    let text = "---\nname: a\ndescription: d\nomitClaudeMd: true\n---\nbody\n";
+    let mut dirs = dirs(tmp.path());
+    write(&tmp.path().join(".claude/agents/a.md"), text);
+    assert_eq!(load(&dirs).winners[0].agent.instructions, Instructions::ManagedOnly);
+    let managed = tmp.path().join("managed/.claude/agents");
+    write(&managed.join("a.md"), text);
+    dirs.managed = Some(managed);
+    assert_eq!(load(&dirs).winners[0].agent.instructions, Instructions::None);
 }

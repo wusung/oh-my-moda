@@ -31,7 +31,7 @@ fn unknown(path: &str, event: &str, n: usize) -> String {
 #[test]
 fn every_loaded_source_warns_with_its_path() {
     let env = Env::new();
-    let user = env.user(&hooks("UserPromptSubmit", 2));
+    let user = env.user(&hooks("Setup", 2));
     let project = env.project(&hooks("SessionEnd", 1));
     let local = env.put("work/.claude/settings.local.json", &hooks("PermissionRequest", 1));
     let custom = env.put("custom.json", &hooks("SessionStart", 1));
@@ -43,7 +43,7 @@ fn every_loaded_source_warns_with_its_path() {
         assert!(!got.stderr.contains(MARK), "{}", got.stderr);
         assert_eq!(got.code, Some(0), "{}", got.stderr);
     };
-    let from_user = unsupported(&user, "UserPromptSubmit", 2);
+    let from_user = unsupported(&user, "Setup", 2);
     let from_managed = unsupported(&managed, "PreCompact", 1);
     let from_custom = unsupported(&custom, "SessionStart", 1);
     check(&[], vec![
@@ -66,7 +66,7 @@ fn print_output_and_exit_code_are_unchanged() {
             env.user(settings);
             print(&env, &[], &["--output-format", format, "--verbose"])
         };
-        let (plain, warned) = (run(&json!({})), run(&hooks("UserPromptSubmit", 1)));
+        let (plain, warned) = (run(&json!({})), run(&hooks("SessionEnd", 1)));
         assert!(plain.warnings().is_empty(), "{format}: {}", plain.stderr);
         assert_eq!(warned.warnings().len(), 1, "{format}: {}", warned.stderr);
         assert_eq!((plain.code, warned.code), (Some(0), Some(0)), "{format}");
@@ -85,12 +85,12 @@ fn print_output_and_exit_code_are_unchanged() {
 #[test]
 fn interactive_mode_shows_each_warning_once() {
     let env = Env::new();
-    let user = env.user(&hooks("UserPromptSubmit", 1));
+    let user = env.user(&hooks("SessionEnd", 1));
     let plugin = plugin(&env, "d201-plugin", &hooks("PreToolUse", 1), None);
     let args = ["--permission-mode", "bypassPermissions", "--plugin-dir", &plugin];
     let screen = env.interactive(&args, &[("go", "reply-2"), ("again", "reply-3"), ("more", "reply-4")]);
     // 外掛 PreToolUse 會執行（SA-348 裁決 7），不再有外掛的 D-201 警告。
-    let line = unsupported(&user, "UserPromptSubmit", 1);
+    let line = unsupported(&user, "SessionEnd", 1);
     assert_eq!(screen.matches(&line).count(), 1, "{line}\n{screen}");
     assert!(!screen.contains("ommd does not run plugin hooks"), "{screen}");
 }
@@ -123,8 +123,8 @@ fn unknown_names_are_reported_safely() {
 #[test]
 fn supported_or_empty_events_do_not_warn() {
     let env = Env::new();
-    let mut settings = json!({"hooks": {"UserPromptSubmit": [], "Typo": [{"matcher": "x", "hooks": []}]}});
-    for event in ["PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop", "Interrupt"] {
+    let mut settings = json!({"hooks": {"SessionEnd": [], "Typo": [{"matcher": "x", "hooks": []}]}});
+    for event in ["PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop", "Interrupt", "UserPromptSubmit"] {
         settings["hooks"][event] = json!([{"hooks": [{"type": "command", "command": "true"}]}]);
     }
     env.user(&settings);
@@ -145,8 +145,8 @@ fn unsupported_event_is_not_also_reported_by_type() {
 #[test]
 fn supported_event_and_permissions_in_the_same_file_still_apply() {
     let env = Env::new();
-    let mut settings = hooks("UserPromptSubmit", 1);
-    settings["hooks"]["Typo"] = settings["hooks"]["UserPromptSubmit"].clone();
+    let mut settings = hooks("SessionEnd", 1);
+    settings["hooks"]["Typo"] = settings["hooks"]["SessionEnd"].clone();
     settings["hooks"]["PreToolUse"] = json!([{"matcher": "Bash", "hooks": [{"command": "echo no >&2; exit 2"}]}]);
     env.user(&settings);
     let got = print(&env, &[], &[]);
@@ -154,7 +154,7 @@ fn supported_event_and_permissions_in_the_same_file_still_apply() {
     assert!(!got.ran, "PreToolUse 要擋下：{}", got.stderr);
 
     let env = Env::new();
-    let mut settings = hooks("UserPromptSubmit", 1);
+    let mut settings = hooks("SessionEnd", 1);
     settings["permissions"] = json!({"deny": ["Bash(touch *)"]});
     env.user(&settings);
     let got = print(&env, &[], &[]);
@@ -217,5 +217,5 @@ fn hooks_command_lists_supported_events() {
         .take_while(|l| !l.is_empty())
         .map(|l| l.split_whitespace().next().unwrap())
         .collect();
-    assert_eq!(names, ["Interrupt", "PostToolUse", "PostToolUseFailure", "PreToolUse", "Stop"], "{text}");
+    assert_eq!(names, ["Interrupt", "PostToolUse", "PostToolUseFailure", "PreToolUse", "Stop", "UserPromptSubmit"], "{text}");
 }

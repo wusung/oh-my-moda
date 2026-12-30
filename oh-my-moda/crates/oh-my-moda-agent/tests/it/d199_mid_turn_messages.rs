@@ -5,6 +5,7 @@ use async_trait::async_trait;
 use futures::Stream;
 use oh_my_moda_agent::tool::{FileUse, Tool};
 use oh_my_moda_agent::AgenticLoop;
+use oh_my_moda_agent::UserMessage;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use oh_my_moda_model::traits::{Generation, GenerationChunk, Model, ToolCall};
 use serde_json::{json, Value};
@@ -102,7 +103,15 @@ impl Inbox {
     }
     fn source(&self) -> oh_my_moda_agent::MidTurnInbox {
         let inner = self.0.clone();
-        Arc::new(move || std::mem::take(&mut *inner.lock().unwrap()))
+        Arc::new(move || {
+            let inner = inner.clone();
+            Box::pin(async move {
+                std::mem::take(&mut *inner.lock().unwrap())
+                    .into_iter()
+                    .map(|text| UserMessage { text, contexts: Vec::new() })
+                    .collect()
+            })
+        })
     }
 }
 
