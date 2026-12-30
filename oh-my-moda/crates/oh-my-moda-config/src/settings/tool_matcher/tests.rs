@@ -62,3 +62,11 @@ fn claude_code_names_refer_to_the_ommd_tool() {
         assert!(!is_tool(name, tool), "{name}");
     }
 }
+
+#[test]
+fn sa346_every_tool_event_is_checked() {
+    let group = json!([{"matcher": "Ba", "hooks": [{"command": "x"}]}]);
+    let got = warn(json!({"PreToolUse": group, "PostToolUse": group, "PostToolUseFailure": group, "Stop": group}));
+    let events: Vec<_> = got.iter().map(|line| line.split(": ").nth(1).unwrap()).collect();
+    assert_eq!(events, ["hooks.PostToolUse", "hooks.PostToolUseFailure", "hooks.PreToolUse"], "{got:?}");
+}

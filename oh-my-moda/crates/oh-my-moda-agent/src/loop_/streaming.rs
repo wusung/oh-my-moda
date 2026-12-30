@@ -149,10 +149,9 @@ impl AgenticLoop {
                     self.record_tool_result(&tool_call_id.clone(), &result_string, is_error);
                     callback(format!("{}{}\n{}", prefix, tool_call_id.clone(), result_string)).await;
                 }
-                self.flush_hook_contexts(&mut messages);
-                // SA-355 commit 2：核准附加說明合併成一則使用者訊息，接在全部工具結果之後。
-                self.flush_pending_amend(&mut messages);
-                self.compact_mid_turn(&mut messages).await?;
+                if let Some(answer) = self.finish_tool_batch(&mut messages, &generation.text, &stop).await? {
+                    return Ok(format!("{prompt}\n{answer}"));
+                }
             } else {
                 // No tool calls, we assume the model has returned a final answer.
                 if let Some(answer) = self.finish_turn(&generation, &mut messages, &mut stop).await {

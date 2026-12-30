@@ -78,8 +78,8 @@ SESSION SCRATCHPAD (REQ-197)
   - OMMD_TMPDIR overrides the root. If the root is not writable, or a directory
     in the path is a symlink or owned by another user, ommd prints one warning
     and the session continues without a scratchpad.
-  - Hooks: PreToolUse/Stop stdin JSON includes "scratchpad_dir"; Bash tool
-    subprocesses get OMMD_SCRATCHPAD_DIR=<path>.
+  - Hooks: PreToolUse/PostToolUse/PostToolUseFailure/Stop stdin JSON includes
+    "scratchpad_dir"; Bash tool subprocesses get OMMD_SCRATCHPAD_DIR=<path>.
   - `--bare`: omits the scratchpad notice from the system prompt only; the
     mechanism (directory, env, hook field, permission exemption) still runs.
     The model does not know the path in this mode: give it in your own prompt,

@@ -27,6 +27,7 @@ mod mention_files;
 mod merge_args;
 mod preserved;
 mod plan_gate;
+mod post_tool_hook;
 mod pre_tool_hook;
 mod prompt_answer;
 mod protected_paths;
@@ -79,10 +80,14 @@ pub struct AgenticLoop {
     pub plan_mode: PlanModeState,
     /// 本次會話內「不再詢問」產生的規則（SA-355 c-2a）。
     pub session_rules: crate::session_rules::SessionRules,
+    /// 子代理的類型，送給 hook 的 `agent_type`（SA-346）。
+    pub agent_type: Option<String>,
     /// 子代理的回合：不提供「不再詢問」的第 2 項（SA-355 c-2a）。
     pub is_subagent: bool,
     /// Hooks manager
     hooks: Hooks,
+    /// 這一批工具的 PostToolUse hook 要求結束回合（SA-346）。
+    hook_stop: Option<post_tool_hook::HookStop>,
     /// Optional system prompt to be sent as the first message with role="system"
     system_prompt: Option<String>,
     /// 系統提示的分段來源（REQ-310 裁決 12）；`None` 時不能重新載入指示檔。
@@ -158,9 +163,11 @@ impl AgenticLoop {
             settings,
             plan_mode,
             session_rules: crate::session_rules::SessionRules::default(),
+            agent_type: None,
             is_subagent: false,
             pending_tool_call_ids: Vec::new(),
             hooks,
+            hook_stop: None,
             system_prompt,
             system_prompt_source: None,
             auto_turn: Default::default(),
@@ -303,10 +310,9 @@ impl AgenticLoop {
                     };
                     self.push_tool_result(&mut messages, &tool_call_id.clone(), result_string, is_error);
                 }
-                self.flush_hook_contexts(&mut messages);
-                // SA-355 commit 2：核准附加說明合併成一則使用者訊息，接在全部工具結果之後，不插在中間。
-                self.flush_pending_amend(&mut messages);
-                self.compact_mid_turn(&mut messages).await?;
+                if let Some(answer) = self.finish_tool_batch(&mut messages, &generation.text, &stop).await? {
+                    return Ok(answer);
+                }
             } else {
                 // No tool calls, we assume the model has returned a final answer.
                 if let Some(answer) = self.finish_turn(&generation, &mut messages, &mut stop).await {

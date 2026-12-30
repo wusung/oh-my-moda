@@ -4,10 +4,10 @@
 //! - 其他：不錨定的正規表示式。無效時該組不執行，每個行程只警告一次。
 use oh_my_moda_config::settings::{hook_events, tool_matcher};
 
-/// `target` 是 `PreToolUse` 的工具名稱或 `Interrupt` 的中斷來源；其他事件不套用 matcher。
+/// `target` 是工具事件的工具名稱或 `Interrupt` 的中斷來源；其他事件不套用 matcher。
 pub(super) fn applies(event: &str, matcher: &str, target: &str) -> bool {
     match event {
-        "PreToolUse" => matches(event, matcher, target, tool_matcher::is_tool),
+        event if tool_matcher::is_tool_event(event) => matches(event, matcher, target, tool_matcher::is_tool),
         "Interrupt" => matches(event, matcher, target, |name, source| name == source),
         _ => true,
     }

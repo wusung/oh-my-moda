@@ -1,10 +1,10 @@
 //! Claude Code-compatible hook execution.
 //!
-//! Supported events: `PreToolUse`, `Stop` and `Interrupt`.
+//! Supported events: `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop` and `Interrupt`.
 //!
 //! # Matcher semantics
 //! Same as Claude Code, see `hook/matcher.rs`: a list of full names (`Write|Edit`), or an
-//! unanchored regular expression when it has any other character (`^Web`). `PreToolUse` compares
+//! unanchored regular expression when it has any other character (`^Web`). The tool events compare
 //! the (Claude Code mapped) tool name and `Interrupt` the `source`; `Stop` hooks always run.
 //!
 //! # PreToolUse
@@ -24,6 +24,11 @@
 //!   With `"onFailure": "block"` on the hook the failure denies the call instead,
 //!   see `hook/failure.rs` (SA-311). `Stop` and `Interrupt` ignore `onFailure`;
 //! - `additionalContext` is returned for the model whatever the decision (D-202).
+//!
+//! # PostToolUse and PostToolUseFailure
+//! Run after a tool was executed, see `hook/post_tool.rs` (SA-346). They cannot undo the call:
+//! `additionalContext`, `block`, exit 2 and a failure with `"onFailure": "block"` send text to the
+//! model, and `{"continue":false}` from `PostToolUse` ends the turn. Matching hooks run in parallel.
 //!
 //! # Stop
 //! Every hook runs before the answers are merged, see `hook/stop.rs` (D-202):
@@ -49,6 +54,7 @@ mod matcher;
 mod merge;
 mod missing_script;
 mod plugin;
+pub mod post_tool;
 mod process_tree;
 mod spawn;
 mod stop;
