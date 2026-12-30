@@ -300,3 +300,9 @@ lead 前幾輪審查也沒有發現。下列三個檔案的檔尾都要加 `#[cf
 - 這 14 項舊測試是第一次真正執行。若有失敗，**不要改斷言，也不要改產品程式**，貼出失敗訊息後停下，由 lead 判定。
 - commit 前執行下列指令，每個 `tests.rs` 都要對得到一行 `mod tests;`（共 5 行：`provider.rs`、`parse.rs` 與上表三個），輸出貼在回報裡：
   `grep -n 'mod tests;' /home/ubuntu/Workspace/oh-my-moda-wt/D-330-swe-20262686/oh-my-moda/crates/oh-my-moda-config/src/settings/provider.rs /home/ubuntu/Workspace/oh-my-moda-wt/D-330-swe-20262686/oh-my-moda/crates/oh-my-moda-config/src/settings/provider/*.rs`
+
+### lead 審查：可以開 PR（重推 PR #1031，2026-12-30）
+
+核准的 commit：`727516764bd970fb7d4cfc0d99516566418202f4`。`oh-my-moda-config --lib` 1211 項與 `d330_` 1 項已在 GitHub 核對通過，與 main 沒有衝突，module_lint OK。「暫緩合併」已由 lead 解除。
+
+執行 `bash /tmp/lead-330/open_pr.sh`，貼出最後一行 `TASKPR` 的輸出，再執行 `herdr tab list` 與 `ls -l /home/ubuntu/Workspace/oh-my-moda/handoff/D-330-merge-platform.md`。PR 說明已寫好，不要另外寫。第 2 個以後的 commit 合入後另行派工，現在不做。

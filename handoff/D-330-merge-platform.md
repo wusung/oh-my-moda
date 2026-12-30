@@ -2,37 +2,40 @@
 **PR:** #1031 https://github.com/wusung/oh-my-moda/pull/1031
 **分支：** D-330-swe-20262686
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-330-swe-20262686
-**Head：** 7d70af8331017e980ade22aa865e1d34a34eea74
-**標題：** D-330: REQ-323 第 1a 批供應商定義與 provider/model 名稱解析
-**開立：** task_pr.py 2026-12-30 11:22:02（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** 727516764bd970fb7d4cfc0d99516566418202f4
+**標題：** 供應商定義逐筆解析、依 id 合併設定層與 provider/model 名稱解析
+**開立：** task_pr.py 2026-12-30 12:49:01（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: D-330
 分支: D-330-swe-20262686
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/D-330-swe-20262686/oh-my-moda
-交換單: /home/ubuntu/Workspace/oh-my-moda/handoff/D-330-swe-20262686.md
+Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/D-330-swe-20262686
+交接單: /home/ubuntu/Workspace/oh-my-moda/handoff/D-330-swe-20262686.md
+審查紀錄: /home/ubuntu/Workspace/oh-my-moda/handoff/D-330-verify-fail.md
 
-git log --oneline main..HEAD:
-7d70af833 D-330: REQ-323 第 1a 批：供應商定義、provider/model 名稱解析、設定層合併
+## 範圍
 
-改了哪些檔與原因：
-- 新增 crates/oh-my-moda-config/src/settings/provider/definition.rs：ProviderSettings/ProvidersSettings、is_valid_provider_id (FR-323-02)，Debug 隱藏 api_key 與 headers 值 (NFR-323-01)
-- 新增 crates/oh-my-moda-config/src/settings/provider/url_check.rs：check_base_url (FR-323-05)
-- 新增 crates/oh-my-moda-config/src/settings/provider/parse.rs：parse_providers_section 逐一解析，錯誤僅停用該筆 (FR-323-06)
-- 新增 crates/oh-my-moda-config/src/settings/provider/layers.rs：cross-layer 依 id 合併，專案/local 忽略非 moda (FR-323-03/04)
-- 新增 crates/oh-my-moda-config/src/settings/provider/project_limits.rs：provider_of() 與 MODEL_ENV_VARS (FR-323-09/29/30)
-- 修改 crates/oh-my-moda-config/src/settings/provider/provider.rs：僅保留 mod 與 resolve_provider() 名稱解析
-- 修改 crates/oh-my-moda-config/src/settings.rs：新增 providers_disabled 欄位、provider_defined()、disabled_reason() 方法
-- 修改 crates/oh-my-moda-config/src/settings/from_file.rs：使用 parse_providers_section 解析 providers 區段
-- 修改 crates/oh-my-moda-config/src/settings/layer_merge.rs：overlay_managed 對 providers 改依 id 逐筆取代
-- 新增各模組單元測試與整合測試 d330_providers.rs
+REQ-323 第 1a 批的設定解析：供應商定義、設定層合併與 `provider/model` 名稱解析。**不含**把請求送到自訂供應商；選用自訂供應商時的行為由後續批次實作，所以 D-330 合入後維持 In Progress。
 
-驗收條件：
-- cargo check -p oh-my-moda-config -p oh-my-moda-cli 通過
-- cargo check --tests -p oh-my-moda-config -p oh-my-moda-cli 通過
-- module_lint.py 唯一違規為預先存在的 tool_render.rs (未由本 commit 觸碰)
-- 第 1a 批單獨合入時，選用自訂供應商回「尚未支援」，不送到 moda（由 segment 2 的 model_for 實作）
+## 改動（`oh-my-moda-config`）
 
-Co-Authored-By: Claude Code <noreply@anthropic.com>
+- `settings/provider/definition.rs`：`providers.<id>` 的欄位與 id 規則；`Debug` 不印金鑰與標頭值。
+- `settings/provider/parse.rs`：逐筆解析。一筆無效只停用那一筆並警告，警告含設定檔路徑與欄位，不含設定值；其他供應商與 `moda` 金鑰照常使用。
+- `settings/provider/url_check.rs`：`baseURL` 須為 https，http 只准本機；不得含帳號密碼、查詢字串、片段或變數。
+- `settings/provider/layers.rs`、`settings/layer_merge.rs`：自訂供應商依 id 整筆取代，managed 優先；專案層與 local 層的自訂供應商忽略並警告，`moda` 不受影響。
+- `settings.rs`：`providers_disabled`、`provider_defined()`、`disabled_reason()`。停用的 id 仍算已定義，不退回 `moda`。
+- `settings/provider.rs`：沒有定義自訂供應商時，`moda/x` 整個視為模型名稱，行為與之前相同。
+- `credentials.rs`：`ProviderSettings` 移到 `settings`，原路徑保留 re-export。
 
-**暫緩合併：** swe 未等 lead 審查就開了 PR，說明只有 cargo check、沒有測試結果。lead 審查 7d70af833 完成、必要修正進分支並有測試證據後，由 lead 刪除本行。
+## 測試（GitHub Actions）
+
+| 測試 | commit | 結果 |
+|---|---|---|
+| `oh-my-moda-config --lib` | `727516764`（本 PR 的 head） | 1211 過、0 失敗（run 52681037440） |
+| `oh-my-moda-cli d330_`（真正啟動 ommd） | `727516764` | 1 過、0 失敗（run 52681367990） |
+
+較早的 commit 曾失敗：`882e528b4` 5 項（run 52676288926）、`7def07510` 6 項（run 52678439911），原因都是測試寫法，已修正。`727516764` 補上三個漏掛的測試模組，其中 18 項是第一次執行。
+
+`oh-my-moda-cli` 的整套測試沒有在快速測試跑過，由本 PR 的完整 CI 執行。
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
