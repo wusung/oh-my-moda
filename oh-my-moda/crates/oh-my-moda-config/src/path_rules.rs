@@ -2,6 +2,7 @@
 //!
 //! deny、ask、allow 與所有檔案工具共用這一份：
 //! - `parse`：規則文字 → 規則形式；`normalize`：路徑與起點；`matcher`：gitignore 比對。
+//! - `sources`：每條規則來自哪個設定檔；`uses`：依來源決定起點與 `!` 例外（FR-298-08、09、12）。
 //! - `links`：符號連結——要求的路徑與實際路徑都要比對（FR-298-07）。
 //! - `legacy`：改版前的字串比對，只給 deny、ask 使用（FR-298-06）。
 //! - `restrictions`：一次判定多個檔案（Bash 命令，FR-298-10）。
@@ -22,14 +23,18 @@ mod matcher;
 pub mod normalize;
 mod parse;
 mod restrictions;
+mod sources;
+mod uses;
 
 pub use globs::Globs;
 pub use links::unresolvable;
-use links::Places;
+use links::{matches_split, Places};
 use matcher::PathPattern;
 pub use normalize::{set_session_root, Roots};
 use parse::{Form, Subject};
 pub use restrictions::{has_unclear_read_rule, is_read_rule, CommandUse, Restrictions};
+pub use sources::RuleSources;
+use uses::{Use, Uses};
 
 /// 工具對路徑做的事。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,14 +62,17 @@ pub fn evaluate(permissions: &PermissionsSettings, tool: &str, access: &FileAcce
         return RuleDecision::Unmatched;
     }
     let places = Places::new(access.path, roots);
-    let find = |rules: &[String], list| rules.iter().find(|r| restricts(r, list, tool, access, &places)).cloned();
-    if let Some(r) = find(&permissions.deny, RuleList::Deny) {
+    let find = |list| {
+        let uses = Uses::new(permissions, list);
+        uses.rules.iter().find(|r| restricts(r, &uses, tool, access, &places)).cloned()
+    };
+    if let Some(r) = find(RuleList::Deny) {
         return RuleDecision::Deny(r);
     }
-    if let Some(r) = find(&permissions.ask, RuleList::Ask) {
+    if let Some(r) = find(RuleList::Ask) {
         return RuleDecision::Ask(r);
     }
-    allowing_rule(&permissions.allow, tool, access, &places).map_or(RuleDecision::Unmatched, RuleDecision::Allow)
+    allowing_rule(&Uses::new(permissions, RuleList::Allow), tool, access, &places).map_or(RuleDecision::Unmatched, RuleDecision::Allow)
 }
 
 /// 沒有路徑可比對的呼叫（非檔案工具，或檔案工具缺路徑參數）：沿用一般規則。
@@ -73,40 +81,43 @@ pub fn evaluate_without_path(permissions: &PermissionsSettings, tool: &str, arg:
 }
 
 /// deny、ask 規則是否生效：任一位置符合即可。
-fn restricts(rule: &str, list: RuleList, tool: &str, access: &FileAccess, places: &Places) -> bool {
-    match &*parse::parsed(rule, list) {
+fn restricts(rule: &str, uses: &Uses, tool: &str, access: &FileAccess, places: &Places) -> bool {
+    let (list, form) = (uses.list, parse::parsed(rule, uses.list));
+    match &*form {
         Form::Bare(name) => bare_applies(name, list, tool, access.kind),
-        form @ Form::Path { subject, .. } => {
-            subject_applies(*subject, list, tool, access.kind) && path_hits(form, access, |p| places.any_hit(p, list, access.kind))
+        Form::Path { subject, .. } => {
+            let hit = |u: &Use| places.any_hit(u, list, access.kind) || text_hits(u, access);
+            subject_applies(*subject, list, tool, access.kind) && uses.of(rule, &form).iter().any(hit)
         }
         Form::OwnText => legacy::rule_matches_as_before(rule, tool, access),
-        Form::Inert => false,
+        Form::Exception { .. } | Form::Inert => false,
     }
 }
 
-/// 帶路徑的 deny、ask 規則是否符合這個檔案，不看規則適用哪些存取；`hit` 判斷路徑是否符合。
-fn path_hits(form: &Form, access: &FileAccess, hit: impl Fn(&PathPattern) -> bool) -> bool {
-    let Form::Path { pattern, text, .. } = form else { return false };
-    pattern.as_ref().is_some_and(hit) || text.as_ref().is_some_and(|t| legacy::text_matches(t, access))
+/// 沿用改版前文字比對的規則是否符合（FR-298-06、12）。
+fn text_hits(usage: &Use, access: &FileAccess) -> bool {
+    usage.text().is_some_and(|t| legacy::text_matches(t, access))
 }
 
 /// 每個位置都有 allow 規則涵蓋時放行，不必是同一條（CC C31）；回傳涵蓋要求路徑的那一條。
-fn allowing_rule(rules: &[String], tool: &str, access: &FileAccess, places: &Places) -> Option<String> {
+fn allowing_rule(uses: &Uses, tool: &str, access: &FileAccess, places: &Places) -> Option<String> {
     if !places.resolved {
         return None;
     }
-    let mut covering = places.paths.iter().map(|p| rules.iter().find(|r| covers(r, tool, access, p, places)));
+    let mut covering = places.paths.iter().map(|p| uses.rules.iter().find(|r| covers(r, uses, tool, access, p, places)));
     let first = covering.next()??;
     covering.all(|r| r.is_some()).then(|| first.clone())
 }
 
 /// allow 規則是否涵蓋 `path`（`places` 中的一個位置）。
-fn covers(rule: &str, tool: &str, access: &FileAccess, path: &Path, places: &Places) -> bool {
-    let applies = match &*parse::parsed(rule, RuleList::Allow) {
+fn covers(rule: &str, uses: &Uses, tool: &str, access: &FileAccess, path: &Path, places: &Places) -> bool {
+    let form = parse::parsed(rule, RuleList::Allow);
+    let applies = match &*form {
         Form::Bare(name) => return bare_applies(name, RuleList::Allow, tool, access.kind) && !leads_to_protected(access, path),
-        Form::Path { subject, pattern: Some(pattern), .. } => {
-            subject_applies(*subject, RuleList::Allow, tool, access.kind)
-                && links::matches(pattern, path, &places.roots, RuleList::Allow, access.kind)
+        Form::Path { subject, .. } => {
+            let names = matcher::names(path);
+            let hit = |u: &Use| u.hits(&names, &places.roots, RuleList::Allow, access.kind);
+            subject_applies(*subject, RuleList::Allow, tool, access.kind) && uses.of(rule, &form).iter().any(hit)
         }
         _ => false,
     };
@@ -156,8 +167,8 @@ fn leads_to_protected(access: &FileAccess, path: &Path) -> bool {
 /// 搜尋與列出時要略過的檔案：命中 deny `Read(路徑)` 者。規則與起點只準備一次，逐檔比對。
 #[derive(Debug, Default)]
 pub struct HiddenPaths {
-    /// （規則與它經過連結後的實際位置, 舊字串比對）。
-    rules: Vec<(Vec<PathPattern>, Option<String>)>,
+    /// （規則, 它經過連結後的實際位置）。
+    rules: Vec<(Use, Vec<PathPattern>)>,
     start: PathBuf,
     roots: Vec<Roots>,
     dirs: links::DirCache,
@@ -165,20 +176,20 @@ pub struct HiddenPaths {
 
 impl HiddenPaths {
     pub fn new(permissions: &PermissionsSettings, roots: &Roots) -> Self {
-        let rules = permissions.deny.iter().filter_map(|r| match parse::parse(r, RuleList::Deny) {
-            Form::Path { subject: Subject::Read, pattern, text } => Some((Vec::from_iter(pattern), text)),
-            _ => None,
-        });
-        let mut rules: Vec<_> = rules.collect();
+        let uses = Uses::new(permissions, RuleList::Deny);
+        let reads = uses.rules.iter().map(|r| (r, parse::parsed(r, RuleList::Deny)));
+        let reads = reads.filter(|(_, form)| matches!(**form, Form::Path { subject: Subject::Read, .. }));
+        let rules: Vec<Use> = reads.flat_map(|(r, form)| uses.of(r, &form)).collect();
         if rules.is_empty() {
             return Self::default(); // 沒有規則時不解析任何路徑
         }
         let views = roots.views();
         let dirs = links::DirCache::default();
-        for (patterns, _) in &mut rules {
-            let moved: Vec<_> = patterns.iter().flat_map(|p| links::through_links(p, &views, &dirs, |_| true)).collect();
-            patterns.extend(moved);
-        }
+        let with_moved = |u: Use| {
+            let moved = u.moved(&views, &dirs, |_| true);
+            (u, moved)
+        };
+        let rules = rules.into_iter().map(with_moved).collect();
         Self { rules, start: roots.start.clone(), roots: views, dirs }
     }
 
@@ -191,8 +202,7 @@ impl HiddenPaths {
         let asked = normalize::absolute(&path.to_string_lossy(), &self.start, None);
         let raw = asked.to_string_lossy();
         let access = FileAccess { kind: AccessKind::Read, raw: &raw, path: &asked };
-        let by_text = |t: &Option<String>| t.as_deref().is_some_and(|t| legacy::text_matches(t, &access));
-        if self.hit(&asked) || self.rules.iter().any(|(_, text)| by_text(text)) {
+        if self.hit(&asked) || self.rules.iter().any(|(u, _)| text_hits(u, &access)) {
             return true;
         }
         // 解析原本的 `path`：先去掉 `..` 會略過它前面的連結。
@@ -200,8 +210,10 @@ impl HiddenPaths {
     }
 
     fn hit(&self, path: &Path) -> bool {
-        let mut patterns = self.rules.iter().flat_map(|(patterns, _)| patterns);
-        patterns.any(|p| links::matches(p, path, &self.roots, RuleList::Deny, AccessKind::Read))
+        let names = matcher::names(path);
+        let moved_hit = |p: &PathPattern| matches_split(p, &names, &self.roots, RuleList::Deny, AccessKind::Read);
+        let hit = |u: &Use| u.hits(&names, &self.roots, RuleList::Deny, AccessKind::Read);
+        self.rules.iter().any(|(u, moved)| hit(u) || moved.iter().any(moved_hit))
     }
 }
 

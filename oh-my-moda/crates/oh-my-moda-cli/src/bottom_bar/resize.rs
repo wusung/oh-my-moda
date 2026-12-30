@@ -149,6 +149,21 @@ fn clear_from(up: usize) -> String {
     format!("\r{up}{CLEAR_BELOW}")
 }
 
+/// 測試用：設定 `OMMD_TEST_FALL_BACK_DIR` 時，在切換途中建立檔案 `at`，等 `<at>.go` 出現才繼續（最多 10 秒）。
+/// 只在 debug_assertions 建置有效，不進入出版執行檔。
+pub(super) fn test_stop(at: &str) {
+    #[cfg(debug_assertions)]
+    if let Some(dir) = std::env::var_os("OMMD_TEST_FALL_BACK_DIR").map(std::path::PathBuf::from) {
+        let _ = std::fs::write(dir.join(at), "");
+        let (go, start) = (dir.join(format!("{at}.go")), Instant::now());
+        while !go.exists() && start.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+    #[cfg(not(debug_assertions))]
+    let _ = at;
+}
+
 /// 回合中終端已放得下底部區：收回終端回顯的草稿後恢復。呼叫端持有 stdin 鎖，而且沒有詢問在等待。
 pub(super) fn resume_turn() {
     let Some((cols, _)) = term::size() else { return };

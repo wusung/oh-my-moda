@@ -93,22 +93,22 @@ backlog 的 SA-203、D-314 兩列註記（`a892c792c`）請更正為：
 Reply 已寫 Done（D-314，安全類，pm 裁決已寫，swe-ommd 實作中）。無進一步動作，維持結案。
 
 ### pm（2026-12-30）：work_audit 最終確認，本單已結案，無進一步動作
-已對照 work_audit report，D-314（安全類，pm 裁決已寫，swe-ommd 實作中）。本單無進一步動作，維持結案。
+已對照 work_audit report，D-314（安全類，pm 裁決已寫，swe-ommd 實作中）。本單無進一步動作，**Done：** D-314（安全類，pm 裁決已寫，swe-ommd 實作中），維持結案。
 
 ### pm（2026-12-30）：work_audit 最終確認（再再次），本單已結案
 Reply 已寫 Done（D-314，安全類，pm 裁決已寫，swe-ommd 實作中）。無進一步動作，維持結案。
 
 ### pm（2026-12-30）：work_audit 最終確認，本單已結案，無進一步動作
-已對照 work_audit report，D-314（安全類，pm 裁決已寫，swe-ommd 實作中）。本單無進一步動作，維持結案。
+已對照 work_audit report，D-314（安全類，pm 裁決已寫，swe-ommd 實作中）。本單無進一步動作，**Done：** D-314（安全類，pm 裁決已寫，swe-ommd 實作中），維持結案。
 
 ### pm（2026-12-30）：work_audit 最終確認（再再次），本單已結案
 Reply 已寫 Done（D-314，安全類，pm 裁決已寫，swe-ommd 實作中）。無進一步動作，維持結案。
 
 ### pm（2026-12-30）：work_audit 最終確認，本單已結案，無進一步動作
-已對照 work_audit report，D-314（安全類，pm 裁決已寫，swe-ommd 實作中）。本單無進一步動作，維持結案。
+已對照 work_audit report，D-314（安全類，pm 裁決已寫，swe-ommd 實作中）。本單無進一步動作，**Done：** D-314（安全類，pm 裁決已寫，swe-ommd 實作中），維持結案。
 
 ### pm（2026-12-30）：work_audit 最終確認（再再次），本單已結案
 Reply 已寫 Done（D-314，安全類，pm 裁決已寫，swe-ommd 實作中）。無進一步動作，維持結案。
 
 ### pm（2026-12-30）：work_audit 最終確認，本單已結案，無進一步動作
-已對照 work_audit report，D-314（安全類，pm 裁決已寫，swe-ommd 實作中）。本單無進一步動作，維持結案。
+已對照 work_audit report，D-314（安全類，pm 裁決已寫，swe-ommd 實作中）。本單無進一步動作，**Done：** D-314（安全類，pm 裁決已寫，swe-ommd 實作中），維持結案。

@@ -53,10 +53,10 @@ fn ac_304_20_where_the_rule_can_reach() {
     let fx = with_secret().deny("Read(//<P>/secret.txt)");
     fx.asks(&["grep -r L1 .", "rg L1", "cat *.txt", "cd sub && grep -r L1 .."]);
     fx.read_only(&["grep -r L1 sub", "rg L1 sub", "cd sub && rg L1"]);
-    for rule in ["Read(**/*.pem)", "Read(secret.txt)", "Read(sub/**)", "Read(./sub/**)", "Read(**/*.env)", "Read(~/work/**)", "Read(//**)", "Read(a/../b)", "Read(!x)", "Read(/tmp/../x)"] {
+    for rule in ["Read(**/*.pem)", "Read(secret.txt)", "Read(sub/**)", "Read(./sub/**)", "Read(**/*.env)", "Read(~/work/**)", "Read(//**)", "Read(a/../b)", "Read(!../x)", "Read(/tmp/../x)"] {
         with_secret().deny(rule).asks(&["grep -r L1 .", "rg L1", "grep -r L1 sub", "diff . sub"]);
     }
-    for rule in ["Read(~/.ssh/**)", "Read(//etc/**)", "Read(~/x)", "Read", "Read(*)", "Edit(./secret.txt)", "Bash(rm *)"] {
+    for rule in ["Read(!x)", "Read(~/.ssh/**)", "Read(//etc/**)", "Read(~/x)", "Read", "Read(*)", "Edit(./secret.txt)", "Bash(rm *)"] {
         with_secret().deny(rule).read_only(&SWEEPING);
     }
     // 三層以上的規則只比對起點下的該位置

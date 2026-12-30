@@ -125,6 +125,12 @@ impl AgenticLoop {
     pub(super) fn next_request(&mut self, messages: &mut Vec<Generation>) -> String {
         self.auto_turn.main_request_sent(); // REQ-310 裁決 8：主請求計數
         self.refresh_system_message(messages); // MCP instructions of servers connected since the last request
+        self.push_skill_contents(messages);
+        self.format_messages_for_openai(messages)
+    }
+
+    /// 送出暫存的技能內容並寫入會話紀錄；hook 在這一批之後結束回合時也要呼叫，否則內容會遺失。
+    pub(super) fn push_skill_contents(&mut self, messages: &mut Vec<Generation>) {
         for launch in std::mem::take(&mut self.skill_launches) {
             let text = follow_up(&launch, messages);
             self.record_history(HistoryEntry::Injected { text: text.clone() });
@@ -133,7 +139,6 @@ impl AgenticLoop {
         if let Some(recorder) = &self.history_recorder {
             recorder.skills_sent();
         }
-        self.format_messages_for_openai(messages)
     }
 }
 

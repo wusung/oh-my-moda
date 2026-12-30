@@ -1,4 +1,4 @@
-//! 唯讀命令清單（FR-304-09）。新增命令：依字母序加一筆。
+//! 唯讀命令清單（FR-304-09）。新增命令：依字母序加一筆；macOS 另有一份（`macos`），沒列入的在 macOS 會詢問。
 //!
 //! 選項依 GNU 手冊列出不會寫檔、執行程式，也不會從檔案讀入路徑或選項的；沒列出的一律詢問。
 
@@ -7,6 +7,8 @@ use super::git;
 use super::options::{Parsed, Spec};
 use super::{ps, special, Checked};
 use crate::bash_script::ShellWord;
+
+pub(super) mod macos;
 
 pub(super) enum Args {
     /// 引數不是路徑，也沒有會寫檔的選項。
@@ -226,6 +228,6 @@ pub(super) const COMMANDS: &[Row] = &[
     free("whoami"),
 ];
 
-pub(super) fn find(name: &str) -> Option<&'static Row> {
-    COMMANDS.iter().find(|row| row.name == name)
+pub(super) fn find(name: &str, macos: bool) -> Option<&'static Row> {
+    if macos { macos::find(name) } else { COMMANDS.iter().find(|row| row.name == name) }
 }

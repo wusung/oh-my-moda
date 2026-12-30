@@ -1,7 +1,13 @@
-use super::Names;
+use super::{Expander, Names};
+
+fn expand_with(body: &str, args: &str, names: Names) -> String {
+    let mut expander = Expander::new(args, names);
+    let text = expander.expand(body);
+    text + &expander.unused_arguments().unwrap_or_default()
+}
 
 fn expand(body: &str, args: &str) -> String {
-    super::expand(body, args, Names::default())
+    expand_with(body, args, Names::default())
 }
 
 /// AC-302-10（S15、S16）：具名參數與變數。
@@ -19,9 +25,9 @@ fn named_arguments_and_variables() {
         ("$issue", "'$a' b", "$a"),
     ];
     for (body, args, want) in cases {
-        assert_eq!(super::expand(body, args, names), want, "{body} / {args}");
+        assert_eq!(expand_with(body, args, names), want, "{body} / {args}");
     }
-    let appended = super::expand("${CLAUDE_SKILL_DIR}", "x", names);
+    let appended = expand_with("${CLAUDE_SKILL_DIR}", "x", names);
     assert_eq!(appended, "/s/$0\n\nARGUMENTS: x", "變數不算收到參數");
 }
 

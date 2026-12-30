@@ -1,7 +1,8 @@
 //! D-196 測試用：`ommd -p` 在暫存的 HOME 與專案執行，模型是 127.0.0.1 stub，金鑰是假的。
 //!
 //! 模型只呼叫一次工具，預設為 `python3 s.py m1`；`s.py` 建立以參數命名的標記檔，
-//! 因此看標記檔就知道執行了哪個命令。每個 hook 執行一次就在自己的計數檔加一行。
+//! 因此看標記檔就知道執行了哪個命令。hook 預設設在 `PreToolUse`，以 `event()` 改變之後加入的 hook。
+//!每個 hook 執行一次就在自己的計數檔加一行。
 #![allow(dead_code)] // 各測試檔各用一部分
 
 use serde_json::{Value, json};
@@ -42,7 +43,10 @@ pub fn tool(name: &str, input: Value) -> Value {
 /// 一次執行的設定；`Case::new()` 之後以鏈式方法調整。
 pub struct Case {
     root: tempfile::TempDir,
-    hooks: Vec<Value>,
+    /// 設定中 `hooks` 的（事件, 該事件的一組 hook）。
+    hooks: Vec<(String, Value)>,
+    /// 之後加入的 hook 的（事件, matcher）。
+    place: (String, String),
     permissions: Value,
     args: Vec<String>,
     replies: Vec<Value>,
@@ -55,6 +59,7 @@ pub struct Run {
     pub result: String,
     pub stdout: String,
     pub stderr: String,
+    pub code: Option<i32>,
     /// 分類器收到的請求數。
     pub classified: usize,
     /// 主對話的請求。
@@ -71,6 +76,7 @@ impl Case {
         Self {
             root,
             hooks: Vec::new(),
+            place: ("PreToolUse".into(), "*".into()),
             permissions: json!({}),
             args: vec!["--permission-mode".into(), mode.into()],
             replies: vec![tool("bash", run_marker("m1"))],
@@ -97,22 +103,36 @@ impl Case {
         self.path("work").join(name).exists()
     }
 
+    /// 之後加入的 hook 設在 `event`，工具符合 `matcher` 時執行。
+    pub fn event(mut self, event: &str, matcher: &str) -> Self {
+        self.place = (event.into(), matcher.into());
+        self
+    }
+
+    /// 加一個 handler，內容原樣寫入設定。
+    pub fn handler(mut self, handler: Value) -> Self {
+        let group = json!({"matcher": self.place.1, "hooks": [handler]});
+        self.hooks.push((self.place.0.clone(), group));
+        self
+    }
+
     /// 加一個 command hook：印出 `output`，以 `exit` 結束；`extra` 是其他 handler 欄位。
-    pub fn hook_with(mut self, output: &str, exit: i32, extra: Value) -> Self {
+    pub fn hook_with(self, output: &str, exit: i32, extra: Value) -> Self {
         let n = self.hooks.len();
         self.put(&format!("hooks/{n}.out"), output);
         let base = self.path("hooks").join(n.to_string()).display().to_string();
         let delay = extra["delay"].as_u64().unwrap_or(0);
         let command = format!(
-            "cat > '{base}.in'; echo run >> '{base}.count'; sleep {delay}; cat '{base}.out'; \
+            "cat > '{base}.in'; (cat '{base}.in'; echo) >> '{base}.all'; echo run >> '{base}.count'; sleep {delay}; cat '{base}.out'; \
              [ {exit} != 2 ] || echo STDERR-2 >&2; exit {exit}"
         );
         let mut handler = json!({"type": "command", "command": command, "timeout": 20});
-        if let Some(block) = extra.get("onFailure") {
-            handler["onFailure"] = block.clone();
+        for key in ["onFailure", "timeout"] {
+            if let Some(value) = extra.get(key) {
+                handler[key] = value.clone();
+            }
         }
-        self.hooks.push(handler);
-        self
+        self.handler(handler)
     }
 
     pub fn hook(self, output: &Value) -> Self {
@@ -120,7 +140,7 @@ impl Case {
     }
 
     /// 加一個 HTTP hook，回應 `output`。
-    pub fn http_hook(mut self, output: &Value) -> Self {
+    pub fn http_hook(self, output: &Value) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://127.0.0.1:{}/hook", listener.local_addr().unwrap().port());
         let (body, count) = (output.to_string(), self.path("hooks").join(format!("{}.count", self.hooks.len())));
@@ -132,8 +152,7 @@ impl Case {
                 respond(&mut stream, "200 OK", &body);
             }
         });
-        self.hooks.push(json!({"type": "http", "url": url, "timeout": 20}));
-        self
+        self.handler(json!({"type": "http", "url": url, "timeout": 20}))
     }
 
     /// 第 `n` 個 hook 執行的次數。
@@ -144,6 +163,12 @@ impl Case {
     /// 第 `n` 個 hook 最後一次收到的輸入。
     pub fn input(&self, n: usize) -> Value {
         serde_json::from_str(&std::fs::read_to_string(self.path(&format!("hooks/{n}.in"))).unwrap()).unwrap()
+    }
+
+    /// 第 `n` 個 hook 每次收到的輸入，依執行順序。
+    pub fn inputs(&self, n: usize) -> Vec<Value> {
+        let all = std::fs::read_to_string(self.path(&format!("hooks/{n}.all"))).unwrap_or_default();
+        serde_json::Deserializer::from_str(&all).into_iter().map(|v| v.unwrap()).collect()
     }
 
     pub fn permissions(mut self, permissions: Value) -> Self {
@@ -193,7 +218,13 @@ impl Case {
     }
 
     pub fn run(&self) -> Run {
-        let hooks = json!({"PreToolUse": [{"matcher": "*", "hooks": self.hooks}]});
+        let mut hooks = json!({"PreToolUse": []});
+        for (event, group) in &self.hooks {
+            match hooks[event].as_array_mut() {
+                Some(groups) => groups.push(group.clone()),
+                None => hooks[event] = json!([group]),
+            }
+        }
         self.put("home/.claude/settings.json", &json!({"hooks": hooks, "permissions": self.permissions}).to_string());
         let seen = Arc::new(Mutex::new(Vec::new()));
         let port = serve(self.replies.clone(), seen.clone());
@@ -240,8 +271,12 @@ impl Case {
         let last = requests.last().unwrap_or_else(|| panic!("沒有模型請求：{stderr}"));
         let blocks = last["messages"].as_array().unwrap().iter().filter_map(|m| m["content"].as_array()).flatten();
         let result = blocks.filter(|b| b["type"] == "tool_result").last().map(|b| b.to_string());
-        let result = result.unwrap_or_else(|| panic!("沒有 tool_result：{stderr}"));
-        Run { result, stdout, stderr, classified: classifier.len(), requests }
+        // hook 結束回合時沒有下一次請求。
+        let result = result.unwrap_or_else(|| {
+            assert!(self.hooks.iter().any(|(event, _)| event == "PostToolUse"), "沒有 tool_result：{stderr}");
+            String::new()
+        });
+        Run { result, stdout, stderr, code: child.wait().unwrap().code(), classified: classifier.len(), requests }
     }
 
     /// 執行，並核對 `m1`～`m3` 中只有 `want` 存在。

@@ -20,7 +20,9 @@ mod goal_command;
 mod goal_loop;
 mod plugins;
 mod queued;
+mod replay;
 mod session_switch;
+mod skill_prompt;
 mod slash_disabled;
 mod slash_output;
 mod turn_error;
@@ -162,8 +164,8 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         }
     };
     let _bar = bottom_bar::session(); // SA-210：離開迴圈（含 panic）時還原捲動區域
-    // REQ-201：貼上單一提交後模型呼叫失敗時，省略下一輪提示符（避免 AC-201-05
-    // 的「僅提交一次」觀感被額外的 `> ` 破壞）。僅對貼上輸入生效。
+    replay::show(&agent); // SA-335：恢復的會話先顯示先前的對話
+    // REQ-201：貼上的單一提交在模型呼叫失敗後，省略下一輪提示符（AC-201-05 只顯示一次提交）。
     let mut skip_next_prompt = false;
     'repl: loop {
         background_review::deliver(&slash_handler, &agent, current.id, &mut recap).await; // D-088
@@ -393,7 +395,8 @@ async fn handle_input_line(
     let original = earlier.iter().map(String::as_str).chain([input]).collect::<Vec<_>>().join("\n");
     // D-102：頂層 /<技能> 取得技能內文後與一般訊息相同，送進模型（與 /skill <名稱> 同一查找路徑）。
     let is_command = input.starts_with('/') && !slash_handler.commands_disabled;
-    let skill_prompt = if is_command { slash_handler.top_level_skill_prompt(input).await } else { None };
+    let skill_prompt = if is_command { skill_prompt::expand(input, slash_handler, agent, active_session).await } else { Ok(None) };
+    let Ok(skill_prompt) = skill_prompt else { return true }; // 內嵌命令沒有放行、失敗或被中止（SA-331）
     let input = skill_prompt.as_deref().unwrap_or(input);
     if skill_prompt.is_none() && is_command {
         slash_output::print(input, slash_handler.handle_command(input).await);

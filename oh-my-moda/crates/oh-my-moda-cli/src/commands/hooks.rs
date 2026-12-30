@@ -10,7 +10,7 @@ use oh_my_moda_config::printable::printable;
 pub(crate) fn run() {
     println!("Supported hook events (register under `hooks` in settings.json):");
     for (name, desc) in oh_my_moda_config::settings::hook_events::SUPPORTED {
-        println!("  {name:<16} {desc}");
+        println!("  {name:<18} {desc}");
     }
     println!();
     println!("Setting example:");

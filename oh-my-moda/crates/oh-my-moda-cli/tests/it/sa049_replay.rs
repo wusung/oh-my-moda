@@ -75,7 +75,7 @@ fn start_echo_mock() -> u16 {
     port
 }
 
-/// 從訊息本文擷取最後一則使用者訊息文字；失敗則原樣回傳（測試只需非空回答）。
+/// 從訊息本文擷取最後一則使用者訊息的第一行（位置參數；其後是併入的 stdin，SA-031）；失敗則原樣回傳（測試只需非空回答）。
 fn extract_last_user_text(body: &[u8]) -> String {
     let text = String::from_utf8_lossy(body).trim().to_string();
     serde_json::from_str::<serde_json::Value>(&text)
@@ -97,6 +97,7 @@ fn extract_last_user_text(body: &[u8]) -> String {
                     _ => None,
                 })
         })
+        .map(|sent| sent.lines().next().unwrap_or_default().to_string())
         .unwrap_or(text)
 }
 

@@ -2,6 +2,7 @@
 
 use super::{rule_decision, AgenticLoop};
 use crate::tool::file_access::FileTarget;
+use crate::tool::skill::SKILL_TOOL_NAME;
 use crate::tool::{worktree_access, HiddenPaths, Loss, Tool};
 use oh_my_moda_config::path_rules::{self, AccessKind, Roots};
 use oh_my_moda_config::permission_rules::RuleDecision;
@@ -108,6 +109,9 @@ impl AgenticLoop {
         approved: Option<&Loss>,
     ) -> anyhow::Result<Value> {
         self.mark_tool_started();
+        if name == SKILL_TOOL_NAME {
+            return self.invoke_fenced(name, &args, self.load_skill(tool, &args)).await;
+        }
         let Some(target) = target else {
             let result = self.invoke_fenced(name, &args, tool.invoke_approved(args.clone(), approved)).await;
             crate::loop_helpers::wait_if_escaped().await; // 工具自己的詢問（worktree、plan mode）按了 Esc

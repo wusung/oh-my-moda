@@ -221,6 +221,7 @@ impl StdioConnection {
         let status = match tokio::time::timeout(Duration::from_millis(500), child.wait()).await {
             Ok(Ok(s)) => {
                 child_registry::unregister(self.pid);
+                self.stderr.drained().await;
                 format!(" ({})", s)
             }
             _ => String::new(),

@@ -96,7 +96,7 @@ fn judge(outcome: HookOutcome, from_plugin: bool) -> Verdict {
         HookOutcome::Failed { code, stderr } => return failed(code, stderr),
         HookOutcome::TimedOut(limit) => return failed(None, timeout_detail(limit)),
     };
-    let (mut outcome, problem) = match parse(&stdout) {
+    let (mut outcome, problem) = match parse(EVENT, &stdout) {
         Ok(outcome) => (outcome, None),
         Err(problem) => (StopOutcome::default(), Some(format!("(invalid output): {problem}"))),
     };
@@ -120,22 +120,28 @@ fn failed(code: Option<i32>, stderr: String) -> Verdict {
 
 /// 要印給使用者的警告；夾雜文字的警告每個 hook 每個會話只有一次。
 fn warnings(session_id: &str, hook: &HookCommand, verdict: &Verdict) -> Vec<String> {
-    static WARNED: Mutex<Option<HashSet<(String, String)>>> = Mutex::new(None);
     let mut out: Vec<String> = verdict.failure.iter().map(|f| format!("warning: Stop hook failed {f}; ignoring")).collect();
     if verdict.mixed_block {
-        let mut warned = WARNED.lock().unwrap_or_else(|e| e.into_inner());
-        if warned.get_or_insert_with(HashSet::new).insert((session_id.to_string(), format!("{hook:?}"))) {
-            out.push(format!(
-                "warning: Stop hook [{}]: the output is not a single JSON object; its \"block\" decision is ignored",
-                display_name(hook)
-            ));
+        let text = format!(
+            "warning: Stop hook [{}]: the output is not a single JSON object; its \"block\" decision is ignored",
+            display_name(hook)
+        );
+        if first_time(session_id, hook, &text) {
+            out.push(text);
         }
     }
     out
 }
 
-/// 純文字沒有判定；`Err` 為欄位型別錯誤的原因，整份輸出無效。
-fn parse(stdout: &str) -> Result<StopOutcome, String> {
+/// 這個 hook 在這個會話中是否第一次出現這則警告。
+pub(super) fn first_time(session_id: &str, hook: &HookCommand, text: &str) -> bool {
+    static WARNED: Mutex<Option<HashSet<(String, String)>>> = Mutex::new(None);
+    let mut warned = WARNED.lock().unwrap_or_else(|e| e.into_inner());
+    warned.get_or_insert_with(HashSet::new).insert((session_id.to_string(), format!("{hook:?} {text}")))
+}
+
+/// 純文字沒有判定；`Err` 為欄位型別錯誤的原因，整份輸出無效。工具執行後的事件（`post_tool.rs`）共用。
+pub(super) fn parse(event: &str, stdout: &str) -> Result<StopOutcome, String> {
     let Ok(Value::Object(output)) = serde_json::from_str::<Value>(stdout.trim()) else {
         return Ok(StopOutcome::default());
     };
@@ -149,12 +155,12 @@ fn parse(stdout: &str) -> Result<StopOutcome, String> {
     let reasons = match output.get("decision") {
         None | Some(Value::Null) => Vec::new(),
         Some(Value::String(d)) if d == "approve" => Vec::new(),
-        Some(Value::String(d)) if d == "block" => vec![reason.unwrap_or_else(|| "blocked by Stop hook".to_string())],
+        Some(Value::String(d)) if d == "block" => vec![reason.unwrap_or_else(|| format!("blocked by {event} hook"))],
         Some(other) => return Err(format!("invalid decision {other}: expected one of \"approve\"|\"block\"")),
     };
     let contexts = match output.get("hookSpecificOutput") {
         None | Some(Value::Null) => Vec::new(),
-        Some(Value::Object(fields)) => additional_context(EVENT, fields)?.into_iter().collect(),
+        Some(Value::Object(fields)) => additional_context(event, fields)?.into_iter().collect(),
         Some(_) => return Err("hookSpecificOutput: expected an object".to_string()),
     };
     Ok(StopOutcome { end, stop_reason: stop_reason.filter(|_| end), reasons, contexts })
@@ -175,7 +181,8 @@ fn text(fields: &Map<String, Value>, key: &str) -> Result<Option<String>, String
     }
 }
 
-fn is_mixed_block(stdout: &str) -> bool {
+/// `block` 前後夾雜文字，因此沒有採用。
+pub(super) fn is_mixed_block(stdout: &str) -> bool {
     serde_json::from_str::<Value>(stdout.trim()).is_err()
         && parse_stdout_json(stdout).is_some_and(|v| v.get("decision").and_then(Value::as_str) == Some("block"))
 }

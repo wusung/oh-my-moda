@@ -127,9 +127,10 @@ struct HookFile {
     path: PathBuf,
     switches: HookSwitches,
     hooks: HooksSettings,
+    skill_shell: super::skill_shell::Switch,
 }
 
-/// 本次載入的設定檔中與 hook 有關的內容；加入順序為 managed，再來是其他層低→高。
+/// 本次載入的設定檔中與 hook、技能內嵌命令有關的內容；加入順序為 managed，再來是其他層低→高。
 #[derive(Default)]
 pub(super) struct HookLayers(Vec<HookFile>);
 
@@ -140,7 +141,14 @@ impl HookLayers {
             path: path.to_path_buf(),
             switches: settings.hook_switches.clone(),
             hooks: settings.hooks.clone(),
+            skill_shell: settings.skill_shell,
         });
+    }
+
+    /// 技能的內嵌命令是否停用（SA-331）。
+    pub(super) fn skill_shell_disabled(&self, warnings: &mut Vec<String>) -> bool {
+        let layers: Vec<_> = self.0.iter().map(|f| (f.layer.as_str(), f.path.as_path(), f.skill_shell)).collect();
+        super::skill_shell::disabled(&layers, warnings)
     }
 
     /// 求值，並從合併前的兩層移除不會執行的 hook。警告只針對會執行的層：

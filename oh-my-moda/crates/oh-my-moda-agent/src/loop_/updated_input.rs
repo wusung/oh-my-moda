@@ -16,6 +16,11 @@ pub(super) fn apply(tool: &dyn Tool, name: &str, sent: &Value, updated: Value, c
     })
 }
 
+/// 參數是否符合工具的 schema；schema 本身不能用時視為符合。
+pub(super) fn fits(schema: &Value, args: &Value) -> bool {
+    jsonschema::validator_for(schema).is_err() || validated(schema, args.clone()).is_ok()
+}
+
 /// 通過驗證的參數；schema 不接受的多餘欄位移除，不算錯誤。
 fn validated(schema: &Value, mut args: Value) -> Result<Value, String> {
     let validator = jsonschema::validator_for(schema).map_err(|e| format!("the tool schema cannot be used: {e}"))?;

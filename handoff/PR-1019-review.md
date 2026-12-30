@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1019-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 2268e5f5d8e4b1148126a9b949be78db2520eaa5
+**Review：** PASS
+
+SA-034 第 2 批（PR #1019）：接回會話時 `total_cost_usd`/`modelUsage` 累計先前花費。核對符合 REQ-034 FR-034-07 與 AC-034-14：`run_budget::check()`（run_budget.rs:260-265）僅以本次執行的 `run` 用量與上限比較，先前花費不計入本次上限；`models()`（run_budget.rs:316-318）以整段會話 `session` 用量計價，`-p` 結果的 `total_cost_usd` 含接回之前執行。cli/tests/it/sa034_max_budget.rs 新增 `resumed_sessions_add_earlier_spend_to_the_total_only` 逐條覆 AC-034-14（上限 3、每次花費 2，`--continue` 兩次皆 success、總額 2/4/6），並覆分支沿用、新會話歸零、上限超出。`--fork-session` 經 `copy_conversation_lines` 攜帶 `request_usage` 行（compaction.rs:97）並由 `bind_session` 攜入 `active.requests`（session_helpers.rs:165），兩端隨後分別累計，符合合併單「分支沿用原會話花費；之後兩邊各自累計」。子代理、自動壓縮、互動模式回合透過共用 `run_budget::record` 同時更新 `run`/`session` 並寫 `request_usage` 紀錄檔行（run_budget.rs:299-307）；`--max-budget-usd` 與 `usage` 仍只看本次執行。文件（docs/notes/swe/SA-034.md、docs/usage.md）已同步，含自行解析紀錄檔的程式請略過不認得 `type` 的提示；新增 history/request_usage/tests 與 run_budget/tests 單元測試。未改動 scripts／hooks／.claude/.github/AGENTS.md，無巢狀重複目錄、備份暫存檔、衝突標記或憑證（與 checks.md/files.txt 一致）。組建與 CI 判定（build/test/lint/merge-guard）由平台腳本另行判定，本審查不以「測試可能失敗」推測為 FAIL；如 CI 回報編譯或測試失敗，以 CI 結果為準退回修正。
+
+**備註：**
+- `bind_session` 的 `carry(earlier)` 需在 `configure` 之後呼叫才會載入先前花費：main.rs:126 的 args 套用早於 commands/default.rs:240 的 attach_history，順序正確；若平台日後調整呼叫順序，請同步檢查。
+- `copy_conversation_lines` 僅複製 `request_usage::parse` 成功（含 `usage` 欄位）的行，損毀或缺欄位的 `request_usage` 行在讀取時皆被略過，不影響加總正確性。

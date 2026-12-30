@@ -7,6 +7,11 @@ use super::HistoryEntry;
 
 const UNKNOWN: &str = "No result was recorded for this tool call because the session stopped before it finished. It is unknown whether the tool ran; it may have taken partial or full effect. Check the current state before retrying.";
 
+/// 是否為 [`fill_missing_results`] 補上的結果；會話檔中沒有這一筆。
+pub(super) fn is_filled(entry: &HistoryEntry) -> bool {
+    matches!(entry, HistoryEntry::ToolResult { content, is_error: true, .. } if content == UNKNOWN)
+}
+
 /// `entries[at]` 的工具呼叫中，緊接其後沒有結果的 id（依呼叫順序），以及這些結果應插入的位置。
 fn missing_after(entries: &[HistoryEntry], at: usize) -> (Vec<String>, usize) {
     let HistoryEntry::Assistant { tool_calls, .. } = &entries[at] else { return (Vec::new(), at + 1) };

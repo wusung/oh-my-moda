@@ -500,6 +500,25 @@ ommd --from-pr 123 -p "接續第一輪"
 ommd --from-pr https://github.com/foo/bar/pull/123 -p "同一會話"
 ```
 
+### 恢復會話時顯示先前的對話（SA-335）
+
+> v0.12.0 起，尚未出版。
+
+互動模式以 `--resume`、`--continue`、`--session-id <既有 id>`、`--from-pr`、`--fork-session` 或 `/resume` 恢復會話時，會先在畫面印出先前的對話，再等你輸入。格式與進行中相同，但沒有耗時列。更早的版本只印 `Session: <id> (loaded)`。
+
+- 只顯示最後 200 筆訊息；你的訊息、模型的回覆、工具結果各算一筆。這只影響畫面，不影響送給模型的內容。
+- 壓縮過的會話從最後一次壓縮之後開始，前面有一行 `Conversation compacted` 與會話紀錄檔的路徑。
+- 工具失敗時以錯誤樣式顯示。沒有結果的工具呼叫顯示 `Interrupted`，不會重新執行。
+- `/resume` 選定會話後會先清除畫面。取消或找不到會話時，畫面不變。
+- 顯示時不送出請求，也不執行工具與相關 hook。文字中的控制字元與顏色碼會移除。
+- `-p`，以及輸入或輸出不是終端時，不顯示先前的對話。
+
+限制：
+
+- `Write`、`Edit` 顯示工具的結果文字，不顯示差異。
+- 以 `/<技能>` 送出的訊息只顯示技能目錄那一行。
+- `/goal` 自動接續的提示會顯示成你的訊息。
+
 ### --fork-session 旗標
 
 ommd 新增 `--fork-session` 旗標，搭配 `--resume` 或 `--continue` 使用時，在恢復工作階段（session）的同時建立一個新的 session ID，而不沿用原會話的 ID。原會話維持不變，新會話完整繼承原會話的對話歷史，之後兩個會話各自獨立演進。等同於「從當前對話分叉出一條新分支」。
@@ -594,7 +613,7 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
     - 警告（結束碼不變，`--strict` 時為 1）：Claude Code 有、ommd 不支援的事件或 `type`（這些 hook 不會執行）；`timeout` 不合法（改用預設值）；沒有 `args` 的 `command` 中，`${CLAUDE_PLUGIN_ROOT}` 沒有加引號（路徑含空白時會被切開）。
     - 訊息只列檔案、事件名稱、第幾項與原因，不印出 `command`、`url`、`args`、`headers` 的內容。
     - 直接指定 `plugin.json` 檔案時只檢查行內事件表與路徑是否以 `./` 開頭，不開啟其他檔案。
-- 外掛 hook 會執行（v0.12.0 起，SA-348，REQ-311）：`--plugin-dir`、`--plugin-url` 與已安裝並啟用的外掛，載入 `hooks/hooks.json` 與清單的 `hooks`，`PreToolUse`、`Stop`、`Interrupt` 的 hook 在主會話、子代理與背景工作中執行。**升級後，已安裝外掛的 hook 會開始執行**；見下方「執行」。
+- 外掛 hook 會執行（v0.12.0 起，SA-348，REQ-311）：`--plugin-dir`、`--plugin-url` 與已安裝並啟用的外掛，載入 `hooks/hooks.json` 與清單的 `hooks`，`PreToolUse`、`PostToolUse`、`PostToolUseFailure`、`Stop`、`Interrupt` 的 hook 在主會話、子代理與背景工作中執行。**升級後，已安裝外掛的 hook 會開始執行**；見下方「執行」。
   - `.zip` 解壓縮後保留執行權限，去除 setuid、setgid，擁有者可讀寫。
   - 尚未支援的 `if` 欄位會被忽略（載入時警告，hook 照常執行）：帶 `if` 條件的 hook 會對所有符合 matcher 的呼叫執行，條件不生效。請勿依賴 `if` 限縮 hook 的範圍。
   - 合併順序：先 `hooks/hooks.json`，後清單中第一個有 `hooks` 鍵的清單。同一檔只讀一次；同事件、同 matcher、內容完全相同的 hook 只留第一個。
@@ -692,6 +711,27 @@ ommd 依下列順序判斷結構，採用第一個符合的：
 
 - 此次重構僅將內部測試從源碼文件移至獨立的測試文件，對使用者指令及行為無任何影響。
 
+### `-p` 與 stdin 合併（SA-031／REQ-031，v0.12.0 起，尚未出版）
+
+`ommd -p` 把位置參數與 stdin 一起送給模型，與 Claude Code 相同：位置參數在前，換行後接 stdin 原文。
+
+```bash
+git diff | ommd -p "review this"    # 送出「review this」與 diff
+cat prompt.txt | ommd -p            # 只送 stdin 的內容
+ommd -p "go" < /dev/null            # 只送位置參數
+```
+
+- 管線開著但 3 秒內沒有任何資料時不再等待，在 stderr 印一行警告：有位置參數就只送位置參數，沒有就以結束碼 1 結束。收到第一筆資料之後會一直讀到結束，沒有時間上限。
+- `/usage`、`/usage-credits` 等在本機處理的指令不讀 stdin。
+- `--output-format` 的值無效時結束碼為 1；互動模式忽略這個旗標。
+
+**不相容變更，升級前請檢查腳本：**
+
+- 有位置參數時，之前會忽略 stdin，現在會一併送出。不需要時請加 `< /dev/null`。
+- `while read` 迴圈內的 `ommd -p` 會讀走迴圈剩下的輸入，迴圈只會執行一次。請加 `< /dev/null`。
+- 很慢才輸出的命令以管線接給沒有位置參數的 `ommd -p`，會從成功變成結束碼 1。請先存成檔案，再以 `< 檔案` 傳入。
+- `--output-format` 的值無效時，結束碼由 2 改為 1；沒有 `-p` 時不再報錯。
+
 ### 花費上限 `--max-budget-usd`（SA-034／REQ-034，v0.12.0 起，尚未出版）
 
 `ommd -p "<提示>" --max-budget-usd 2`：本次執行的預估花費達到 2 美元時停止，結束碼為 1。值必須大於 0。
@@ -706,7 +746,9 @@ ommd 依下列順序判斷結構，採用第一個符合的：
 - 單價依序取自 managed settings 的 `modelPricing`、內建價格表、預設價。預設價每 1M tokens 為 input 4、output 20、快取讀取 0.20、快取寫入 5（保留 1 小時的為 8）美元。端點沒有回報用量的回應不計。
 - `-p` 結果的 `total_cost_usd` 用同樣的方式計算；`modelUsage.<模型>` 列出各模型的 `costUSD` 與單價來源 `costBasis`：`managed`、`list` 或 `unknown`（預設價）。`usage` 也包含快取 token。
 - `/usage` 會再乘 1.1，而且不估算沒有單價的模型，所以兩邊的數字可能不同。
-- 用 `--continue`／`--resume` 接回時，`total_cost_usd` 目前只含本次執行的花費。
+- 用 `--continue`／`--resume` 接回時，`total_cost_usd` 與 `modelUsage` 包含這段會話先前的花費，互動模式的回合也計入；`--fork-session` 的新會話沿用原會話的花費。`usage` 與 `--max-budget-usd` 只看本次執行。
+  - 先前的花費以現在的單價計算。舊版 ommd 沒有留下這項紀錄，那時的花費不計入。
+  - 為此，會話紀錄檔（`<會話 ID>.messages.jsonl`）每次請求多一行 `"type":"request_usage"`，只含模型名稱與用量。自行解析這個檔案的程式請略過不認得的 `type`。
 
 ### Agentic loop 回合上限（D-019／SA-196／REQ-196）
 
@@ -821,6 +863,8 @@ ommd --debug=hooks,mcp -p "/debug"             # Debug mode: enabled／Filter: o
 - **進度列**：顯示這一輪經過的時間與輸出 token 數，結束後清空。格式見「進度列與完成列」。
 
 Windows 一律逐行輸出。Linux 與 macOS 在終端小於 20 欄 x 10 列、無法取得大小，或 `TERM` 未設定或為 `dumb` 時，也改用逐行輸出。放大終端後會恢復固定底部區。
+
+v0.12.0 起（尚未出版），縮小終端而改用逐行輸出的瞬間按下的 Enter 照常送出。之前偶爾會卡在輸入列，要再按一次 Enter（D-325）。
 
 恢復的時機依版本不同：
 
@@ -1433,7 +1477,11 @@ v0.11.0 起，確定只讀取工作目錄內檔案的 Bash 命令直接執行，
 
 已知限制：
 
-- 免詢問的選項只在 Linux 核對過。macOS 內建的 `ls`、`grep`、`stat` 等程式選項不同，可能有不該免詢問的寫法直接執行（D-272）。在 macOS 上請設定 `"ask": ["Bash"]`。
+- v0.12.0 起（尚未出版），macOS 使用另一份較短的清單，因為內建的 `ls`、`grep`、`stat` 等程式選項與 Linux 不同（D-272）：
+  - 只有手冊中確定唯讀的短選項免詢問；`--color` 等長選項、`base64`、`diff`、`ps` 等沒有列入的命令會詢問。
+  - 選項要寫在檔案之前：`head -n 5 a.txt` 免詢問，`head a.txt -n 5` 會詢問。
+  - 清單依手冊整理，尚未在 macOS 實機核對。
+- v0.11.0 的清單只在 Linux 核對過，在 macOS 可能有不該免詢問的寫法直接執行。請設定 `"ask": ["Bash"]`。
 - 下列寫法在 Claude Code 不詢問，ommd 會詢問：`[[ 1 -eq 1 ]]` 這類 `[[ … ]]`、`printf "$HOME"`。
 
 （對應 D-172 / REQ-304）
@@ -3084,7 +3132,7 @@ v0.11.0 起，PreToolUse hook 收到的 Read、Write、Edit 路徑欄位是 `too
 >
 > v0.10.0 與更早的版本用 hook 檢查讀寫時，另外要在 `permissions.deny` 加入 `"fs"`，見「權限提示與自動允許清單」（D-182）。
 
-`ommd hooks` 列出支援的 hook 事件與其語義：`Interrupt`、`PreToolUse`、`Stop`。其他事件的 hook 不會執行，見「支援的 hook 事件」。
+`ommd hooks` 列出支援的 hook 事件與其語義：`Interrupt`、`PostToolUse`、`PostToolUseFailure`、`PreToolUse`、`Stop`。其他事件的 hook 不會執行，見「支援的 hook 事件」。
 
 **Interrupt hook** 在執行中的 turn 被中斷時執行，每次中斷一次。turn 先停止（進行中的工具與 Bash 行程群組一併終止），再執行 hook；hook 的輸出與結束碼不影響結果。互動模式、`/goal` 迴圈與 `-p` 都適用。turn 正常完成時執行的是 `Stop` hook，不是 `Interrupt`；被中斷的 turn 不執行 `Stop` hook。
 
@@ -3238,10 +3286,12 @@ ommd 只執行下列事件的 hook，名稱區分大小寫：
 | 事件 | 觸發時機 |
 |---|---|
 | `PreToolUse` | 執行工具之前，可擋下工具 |
+| `PostToolUse` | 工具成功之後，可提供說明給模型或結束回合（v0.12.0 起，尚未出版） |
+| `PostToolUseFailure` | 工具執行失敗之後，可提供說明給模型（v0.12.0 起，尚未出版） |
 | `Stop` | 回合結束時，可要求模型繼續 |
 | `Interrupt` | 執行中的回合被中斷時 |
 
-**設在其他事件的 hook 不會執行，等於沒有檢查。** 例如用 `UserPromptSubmit` 過濾輸入、用 `PostToolUse` 檢查結果，在 ommd 都沒有作用。需要擋下工具時，請改用 `PreToolUse`。
+**設在其他事件的 hook 不會執行，等於沒有檢查。** 例如用 `UserPromptSubmit` 過濾輸入，在 ommd 沒有作用。需要擋下工具時，請用 `PreToolUse`；`PostToolUse` 執行時工具已經完成，無法撤銷。
 
 v0.11.0 起，啟動時會列出不會執行的事件。每個設定檔的每個事件印一次，並附 hook 數量：
 
@@ -3255,7 +3305,7 @@ warning: /work/.claude/settings.json: hooks.pretooluse: unknown hook event (poss
 - 涵蓋使用者、專案、local、`--settings` 與 managed 設定檔。`--safe-mode` 或 `--setting-sources` 排除的設定檔，以及被 `disableAllHooks`、`allowManagedHooksOnly` 停用的 hook，都不警告。
 - 同檔的其他 hook 與 `permissions` 照常生效。
 
-**用 `matcher` 選擇工具（`PreToolUse`）。** v0.12.0 起與 Claude Code 相同（尚未出版）：
+**用 `matcher` 選擇工具（`PreToolUse`、`PostToolUse`、`PostToolUseFailure`）。** v0.12.0 起與 Claude Code 相同（尚未出版）：
 
 | 寫法 | 符合的工具 |
 |---|---|
@@ -3361,6 +3411,58 @@ v0.12.0 起，hook 可以在工具執行後提供說明給模型：
 - 超過 10,000 字元時，完整內容存入會話目錄，送給模型的是檔案路徑與開頭 2,000 字元。
 - 內容寫入會話紀錄，恢復會話時照樣送出，不重新執行 hook。
 
+### 工具執行後的 hook：`PostToolUse`、`PostToolUseFailure`（對應 SA-346 / REQ-309）
+
+v0.12.0 起支援（尚未出版）。工具成功後執行 `PostToolUse`，失敗後執行 `PostToolUseFailure`，例如修改檔案後執行格式檢查，把問題告訴模型：
+
+```json
+{"hooks": {"PostToolUse": [{"matcher": "Write|Edit", "hooks": [
+  {"type": "command", "command": "./lint.sh"}
+]}]}}
+```
+
+**升級前請檢查設定。** 以前的版本不執行這兩個事件的 hook；原本為 Claude Code 寫的 hook 升級後會開始執行。
+
+| hook 的輸出 | 結果 |
+|---|---|
+| `{"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": "…"}}` | 內容送給模型；`hookEventName` 必須是觸發的事件 |
+| `{"decision": "block", "reason": "…"}`，或 exit 2（stderr 為理由） | 理由送給模型；工具已執行，不會撤銷 |
+| `{"continue": false, "stopReason": "…"}` | 只限 `PostToolUse`：結束回合，優先於其他輸出 |
+| 其他 | 不影響對話 |
+
+- 內容接在同一次回覆的全部工具結果之後，標明事件、工具名稱與呼叫代號，並寫入會話紀錄；恢復會話時不重新執行 hook。超過 10,000 字元時改存檔案，只送路徑與開頭 2,000 字元。
+- 只有真正執行過的工具會觸發。被拒絕、工具不存在、參數不正確、`Edit` 找不到要取代的字串，都不觸發。
+- Bash 以非 0 結束時是失敗；`grep` 沒有找到、`diff` 有差異等以 1 結束的情況算成功。
+- 符合的 hook 同時執行，全部完成後才繼續；結果依設定順序排列。
+- `continue: false` 時，同一次回覆的其他工具仍會執行完，之後不再請求模型，也不執行 `Stop` hook。`-p` 不輸出回答，結束碼 0，並在 stderr 說明原因。在子代理中只結束子代理。
+- 結束碼不是 0 或 2 時，合法的 JSON 照樣採用。其他失敗在互動模式顯示 `PostToolUse:<工具> hook failed`，`-p` 不提示，都不送給模型；設 `"onFailure": "block"` 時，失敗說明會送給模型。
+- **尚未支援 `updatedToolOutput` 與 `updatedMCPToolOutput`**：模型仍會收到原本的結果，並在 stderr 警告。請勿用它遮蔽機密。
+
+hook 的輸入：
+
+| 欄位 | 內容 |
+|---|---|
+| `hook_event_name`、`session_id`、`cwd`、`permission_mode` | 事件、會話、工作目錄、權限模式 |
+| `transcript_path`、`scratchpad_dir` | 會話紀錄檔與暫存目錄；沒有時省略 |
+| `tool_name`、`tool_input`、`tool_use_id` | 實際執行的呼叫；`tool_input` 是 `PreToolUse` 改寫後的參數 |
+| `duration_ms` | 工具執行的毫秒數，不含詢問權限與 hook |
+| `tool_response` | 只在 `PostToolUse`：工具的結果，見下表 |
+| `error`、`is_interrupt` | 只在 `PostToolUseFailure`：錯誤文字（Bash 為 `Exit code <n>` 加上輸出）；`is_interrupt` 一律是 `false` |
+| `agent_id`、`agent_type` | 只在子代理中 |
+
+| 工具 | `tool_response` 的欄位 |
+|---|---|
+| Bash | `stdout`、`stderr`、`interrupted`、`isImage`；背景執行時另有 `backgroundTaskId`、`backgroundOutputPath` |
+| Read | `file.filePath`、`file.content`（不含行號）、`file.numLines`、`file.startLine`；讀取整個檔案時另有 `file.totalLines` |
+| Write | `type`（`create` 或 `update`）、`filePath`、`content`、`originalFile`、`structuredPatch` |
+| Edit | `filePath`、`oldString`、`newString`、`originalFile`、`structuredPatch` |
+| Glob、Grep | `filenames`、`numFiles`；Grep 的比對結果在 `content` |
+| Agent | `status`、`prompt`、`agentId`、`agentType`、`content` |
+| MCP 工具 | 工具回傳的 `content`；有 `structuredContent` 時為它的 JSON 字串 |
+| 其他 | ommd 原本的結果 |
+
+Bash 的 `stdout` 與 `stderr` 分開提供；Claude Code 把兩者合併在 `stdout`。
+
 ### Stop hook 的決策（對應 D-202 / REQ-004 FR-004-11～13、15）
 
 v0.12.0 起與 Claude Code 相同。模型給出最終回答時執行全部 `Stop` hook，再合併結果：
@@ -3399,6 +3501,7 @@ v0.12.0 起與 Claude Code 相同。模型給出最終回答時執行全部 `Sto
 | 事件 | 未設 `timeout` 時的預設 | 逾時後 |
 |---|---|---|
 | `PreToolUse` | 600 秒 | 預設不阻擋，工具照常走權限流程，互動模式顯示 `hook timed out after <秒數>s`；設 `"onFailure": "block"` 時阻擋（見下節） |
+| `PostToolUse`、`PostToolUseFailure` | 600 秒 | 不影響對話，互動模式顯示逾時；設 `"onFailure": "block"` 時把逾時說明送給模型 |
 | `Stop` | 600 秒 | 印警告，允許結束 |
 | `Interrupt` | 30 秒 | 只寫入除錯紀錄，turn 仍保持中斷 |
 
@@ -3426,6 +3529,7 @@ v0.12.0 起與 Claude Code 相同。模型給出最終回答時執行全部 `Sto
 - 失敗包括：無法啟動、腳本不存在、逾時、exit code 不是 0 或 2、`permissionDecision` 不是 `allow`／`deny`／`ask`／`defer`、不支援的 `type`。
 - exit 2 是阻擋決定，不是失敗，設 `"continue"` 也照樣阻擋。exit 0 搭配純文字輸出不算失敗。
 - 欄位要寫在每個 hook 上；寫在 `matcher` 那一層無效，也沒有全域預設值。
+- 對 `PostToolUse`、`PostToolUseFailure` hook，`"block"` 只把失敗說明送給模型，不會撤銷工具。
 - 對 `Stop`、`Interrupt` hook 無效。
 - 其他值不合法：該 hook 不載入，啟動時印 `warning`，內容含檔案路徑、欄位路徑與允許值。若是 PreToolUse hook，同一個設定檔的 `permissions` 也不套用；該檔有 `permissions` 時，需要權限的呼叫一律拒絕（互動模式改為逐次詢問），直到修正為止。其他設定檔的規則仍會載入。
 
@@ -3487,7 +3591,7 @@ v0.11.0 起，hook 可以把事件以 HTTP POST 送到指定網址，由服務�
 | 回應 | 結果 |
 |---|---|
 | 2xx，沒有內容 | 成功，沒有決策 |
-| 2xx，JSON 物件 | 依決策欄位處理：PreToolUse 見「PreToolUse hook 的決策」；Stop 見「Stop hook 的決策」 |
+| 2xx，JSON 物件 | 依決策欄位處理：PreToolUse 見「PreToolUse hook 的決策」；PostToolUse 與 PostToolUseFailure 見「工具執行後的 hook」；Stop 見「Stop hook 的決策」 |
 | 2xx，其他內容或不合格式的 JSON | hook 失敗 |
 | 其他狀態碼（含轉址，不會跟隨） | hook 失敗，不採用內容 |
 | 連線失敗、逾時、內容超過 1 MiB | hook 失敗 |
@@ -4577,7 +4681,39 @@ arguments: [issue, branch]
 - 其他名稱保留原文，包括 `$HOME` 與 `${CLAUDE_EFFORT}`（ommd 沒有 effort 設定）。大括號不可省略。
 - 要顯示占位符本身，請在前面加 `\`，例如 `\$0`。
 - 參數值中的 `$0`、`${CLAUDE_SKILL_DIR}` 等文字不會再代換。
-- 尚不支援在內文中以 `` !`命令` `` 執行命令。
+
+**在技能內文執行命令**（v0.12.0 起，尚未出版）
+
+技能送給模型之前，ommd 先執行內文中的命令，並換成它的輸出：
+
+````markdown
+---
+description: 審查目前的改動
+allowed-tools: Bash(git diff *), Bash(npm test *)
+---
+目前分支：!`git branch --show-current`
+
+```!
+git diff --stat
+npm test --silent
+```
+````
+
+- **寫法**：行內用 `` !`命令` ``，`!` 必須在行首或空白之後；多行用 ` ```! ` 區塊，整塊是一個命令。其他寫法保留原文。
+- **參數**：`$ARGUMENTS`、`$0` 等先代入命令再執行，所以參數可以改變命令的內容。權限以代入後的命令判定。參數值與輸出裡的 `` !`…` `` 只是文字，不會執行。
+- **權限**：與模型執行 Bash 時相同，另外計入該技能 `allowed-tools` 的規則；`deny` 與 `ask` 優先。這裡不會詢問你：有任何一個命令需要核准，整個技能就中止，所有命令都不執行。`auto` 模式也是如此。
+- **失敗**：結束碼不是 0 或逾時（同 Bash 工具，`OMMD_BASH_TIMEOUT_SECS`），整個技能中止。`grep`、`diff` 等命令以 1 結束不算失敗。
+- **中止時**：你輸入的 `/<名稱>` 不會送給模型，畫面顯示原因；模型以 `Skill` 載入時，模型收到同樣的錯誤訊息，會話繼續。執行期間按 Esc 可以中止。
+- **PreToolUse hook** 不會對這些命令觸發。
+- `allowed-tools` 可以使用上表的變數，例如 `Bash(${CLAUDE_SKILL_DIR}/check.sh *)`。目錄名稱含 `*`、`?`、`[`、`(`、`)`、`\`、`$` 時，該條規則無效。
+
+以設定 `disableSkillShellExecution` 停用。停用後每個命令換成 `[shell command execution disabled by policy]`，技能照常送出：
+
+```json
+{ "disableSkillShellExecution": true }
+```
+
+判定順序：managed 設為 `true` 就停用；否則以 `--settings`、`.claude/settings.local.json` 的值為準；都沒有設定時，使用者層或專案層任一為 `true` 就停用。專案層不能取消使用者的設定。
 
 （對應 SA-331）
 
@@ -4775,12 +4911,42 @@ v0.11.0 起，ommd 專有的 `fs` 工具已移除，主會話與子代理都不�
 | `Read(secrets/**)` | 整個目錄。`deny`、`ask` 比對任何深度的 `secrets`；`allow` 只比對啟動目錄下的 |
 | `Read(~/.ssh/**)` | 家目錄下 |
 | `Read(//etc/hosts)` | 絕對路徑，以**兩個**斜線開頭 |
+| `Read(/src/**)` | 單一斜線**不是絕對路徑**，起點由規則所在的設定檔決定，見「單一斜線與 `!` 例外」。v0.12.0 起，尚未出版 |
+| `Read(!ok.txt)` | 排除前面的規則所比對的檔案，見「單一斜線與 `!` 例外」。v0.12.0 起，尚未出版 |
 | `Read(//**/secret.txt)` | 任何位置的這個檔名 |
 
 - `*` 不跨越 `/`，`**` 才會；`?`、`[…]` 是萬用字元，`{a,b}` 是一般文字。
 - **相對規則只涵蓋啟動目錄**，在 `deny`、`ask` 中另含附加目錄（`--add-dir`、`additionalDirectories`），不擋其他位置的檔案。要擋所有位置，請用 `Read(//**/檔名)`；要擋所有檔案，請用 `Read(//**)`、`Edit(//**)`。
 - **不分大小寫**，Linux 也是。`allow` 的 `Edit(X.txt)` 也會放行 `x.txt`。
 - `allow` 規則不會讓模型免核准寫入 `.git`、`.claude`、`.bashrc` 等受保護路徑，經由符號連結也不行。v0.10.0 以前仍可能放行，見「受保護路徑與關鍵路徑必須核准（D-135）」一節。
+
+#### 單一斜線與 `!` 例外（SA-322）
+
+> v0.12.0 起，尚未出版。**與 v0.11.0 不相容：`allow` 的 `Edit(/home/u/p/**)` 不再放行該絕對路徑，請改用 `Edit(//home/u/p/**)`。**
+
+單一斜線開頭的規則與 Claude Code 相同，起點由規則所在的位置決定：
+
+| 規則的來源 | `/src/**` 的起點 |
+|---|---|
+| 專案層、local 層、managed 設定、`--allowed-tools`、`--disallowed-tools` | 啟動目錄 |
+| 使用者層 | 該設定檔所在的目錄，即 `~/.ommd` 或 `~/.claude` |
+| `--settings <檔案>`、`OMMD_SETTINGS_FILE` | 該檔所在的目錄。以 `--settings '<JSON>'` 直接寫內容時，為啟動目錄 |
+
+- 只比對起點下的這個路徑：不比對更深的 `src`，也不含附加目錄。要在使用者層限制專案內的檔案，請用相對規則。
+- **疑似絕對路徑的規則會有啟動警告**，例如專案沒有 `etc` 目錄時的 `Read(/etc/**)`。`deny`、`ask` 仍會擋該絕對路徑；`allow` 只放行起點下的路徑。請依警告改用 `//`。
+- **專案有同名目錄時**（例如專案內也有 `etc/`），專案層、local 層、使用者層與 `--settings` 的 `Read(/etc/**)` 可能只擋起點下的目錄，而且沒有警告。要擋系統目錄，請一律用 `Read(//etc/**)`。managed 設定與命令列的 `deny`、`ask` 則兩邊都擋，並警告。
+
+`!` 開頭的規則排除前面的規則所比對的檔案：
+
+```json
+{ "permissions": { "deny": ["Read(*.env)", "Read(!example.env)"] } }
+```
+
+- 只對同一個設定檔、同一個清單中**排在前面**的相對規則有效。不能排除 `/`、`~/`、`//` 開頭的規則。
+- 整個目錄被擋時，不能重新開放其中的子目錄：`Read(secrets/**)` 加上 `Read(!secrets/public/**)`，`secrets/public` 仍擋下。請改寫成 `Read(secrets/*)` 加上 `Read(!secrets/public)`。
+- `!/src/ok.txt` 以啟動目錄為起點，放在使用者層也是。
+- `allow` 也可以用 `!`，被排除的檔案不會自動放行。
+- `Read` 的例外不影響 `Edit` 規則，反之亦然。
 
 #### 符號連結（SA-321）
 
@@ -4830,9 +4996,9 @@ v0.11.0 起，`Read(路徑)`、`Edit(路徑)` 的 `deny` 與 `ask` 也適用 Bas
 | `Write(路徑)`、`NotebookEdit(路徑)` | `allow` 不生效；`deny`、`ask` 只比對文字 | `Edit(路徑)` |
 | `Grep(路徑)`、`Glob(路徑)` | 不生效（`deny`、`ask` 的 `**` 除外） | `Read(路徑)` |
 | `fs(路徑)` | 不生效；`fs` 工具已移除 | `Read(路徑)` 或 `Edit(路徑)` |
-| `Read(/絕對路徑)`（單一斜線） | `deny`、`ask` 照舊生效 | `Read(//絕對路徑)` |
+| `Read(/絕對路徑)`（單一斜線） | v0.11.0：`deny`、`ask` 照舊生效。v0.12.0 起（尚未出版）只警告疑似絕對路徑的規則，見「單一斜線與 `!` 例外」 | `Read(//絕對路徑)` |
 | 含 `..` 的路徑 | `allow` 不生效；`deny`、`ask` 只比對文字 | `//` 開頭的絕對路徑 |
-| `Read(!路徑)` | 尚不支援，不生效 | — |
+| `Read(!路徑)` | v0.11.0 不支援，不生效。v0.12.0 起（尚未出版）可以使用，不再警告 | — |
 
 「只比對文字」表示模型換一種路徑寫法就可能擋不住，請依警告改寫。
 
@@ -5332,7 +5498,7 @@ v0.12.0 起（尚未出版），ommd 執行的命令以名稱執行 `rm` 時，�
 
 ### 不自動重新格式化既有程式碼（SA-252）
 
-ommd 在建議或套用程式碼變更時，不會順手重新格式化既有檔案；格式化交由 hook（例如 `Stop` 執行 `cargo fmt`、`prettier`；ommd 尚未支援 `PostToolUse`）或使用者自己下指令處理。需要特定風格時，請寫在 `CLAUDE.md`／`AGENTS.md`，模型會依專案說明遵循。
+ommd 在建議或套用程式碼變更時，不會順手重新格式化既有檔案；格式化交由 hook（例如 `Stop` 執行 `cargo fmt`、`prettier`；v0.12.0 起也可用 `PostToolUse`）或使用者自己下指令處理。需要特定風格時，請寫在 `CLAUDE.md`／`AGENTS.md`，模型會依專案說明遵循。
 
 v0.9.0-rc.5 起，ommd 會從目前目錄取樣 git 管理的原始碼檔（最多 20 個），偵測縮排型別與寬度、Rust 函式的命名慣例（snake_case／camelCase／PascalCase），並把結果寫進 system prompt，讓模型沿用專案既有風格。不需要任何設定；使用 `--bare` 或目前目錄不是 git 專案時不會偵測。
 

@@ -6,11 +6,13 @@
 mod arguments;
 mod binding;
 mod cli_commands;
+pub(crate) mod launch;
 mod messages;
 
-pub(crate) use messages::{already_loaded, needs_approval, BLOCKED_BY_RULES};
+pub(crate) use messages::{already_loaded, needs_approval, BLOCKED_BY_RULES, CONTENT_PREFIX};
 
 use crate::skill_catalog::{SkillCatalog, SkillEntry};
+use self::launch::Launch;
 use crate::skill_listing::ListingCache;
 use crate::tool::Tool;
 use async_trait::async_trait;
@@ -41,6 +43,13 @@ pub(crate) struct SkillCall {
     pub skill: SkillEntry,
     pub invoked: String,
     pub args: String,
+}
+
+impl SkillCall {
+    /// 工具結果；`content` 是送給模型的全文。
+    pub(crate) fn loaded(&self, content: String) -> Value {
+        json!({"skill": self.skill.name, "args": self.args, "content": content})
+    }
 }
 
 /// 目錄由 `Agent::tools_for_run` 於每次執行前更新。
@@ -95,12 +104,6 @@ impl SkillTool {
     }
 }
 
-/// 展開參數後送給模型的全文；`Skill` 工具與頂層 `/<名稱>` 共用。
-pub(crate) fn launch_content(skill: &SkillEntry, args: &str) -> String {
-    let names = arguments::Names { arguments: &skill.arguments, variables: &skill.variables };
-    messages::skill_content(&skill.dir, &arguments::expand(&skill.body, args, names))
-}
-
 /// 從 [`SkillTool::invoke`] 的結果取回載入內容。
 pub(crate) fn launch_from_result(result: &Value) -> Option<SkillLaunch> {
     let field = |key: &str| result.get(key).and_then(Value::as_str).map(str::to_string);
@@ -139,10 +142,10 @@ impl Tool for SkillTool {
         })
     }
 
+    /// 在 agent 之外呼叫時不執行內嵌命令，保留原文；agent 用 `AgenticLoop::load_skill`。
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
         let call = self.resolve_call(&args).map_err(anyhow::Error::msg)?;
-        let content = launch_content(&call.skill, &call.args);
-        Ok(json!({"skill": call.skill.name, "args": call.args, "content": content}))
+        Ok(call.loaded(Launch::new(&call.skill, &call.args).literal()))
     }
 
     fn as_any(&self) -> &(dyn Any + 'static) {

@@ -1,6 +1,7 @@
 //! 本 crate 的整合測試只編成這一個執行檔。會改變環境變數、目前目錄或全域狀態的測試用 `isolated!()`。
 //! 每個 mod 宣告對應 tests/it/ 下的一個測試檔，依字母序排列。
 
+mod d326_stderr_at_exit;
 mod event_subscription_test;
 mod sa359_mcp_http;
 mod sa359_mcp_push;

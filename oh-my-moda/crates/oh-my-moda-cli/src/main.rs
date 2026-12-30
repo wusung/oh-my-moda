@@ -117,6 +117,7 @@ fn main() { oh_my_moda_agent::tool::sandbox::net_launcher_entry(); // SA-336：�
         println!("{} (oh my jet)", ommd_version());
         std::process::exit(0);
     }
+    args::output_format::check(&args.output_format);
     setup::version_gate::exit_if_not_allowed(&args); // REQ-036 FR-036-03：`--bg` 與 `-p`/`--print` 不能併用（結束碼 1），早於信任判定與 worktree。
     commands::background::conflict::exit_on_bg_print_conflict(&args);
     oh_my_moda_cli::proc_privacy::register_cwd(); // D-187：--help 已由 clap 結束，--version 已於上方結束，兩者都不登記
@@ -129,10 +130,6 @@ fn main() { oh_my_moda_agent::tool::sandbox::net_launcher_entry(); // SA-336：�
     }
     if args.include_partial_messages && args.output_format != "stream-json" {
         eprintln!("--include-partial-messages requires --output-format stream-json");
-        std::process::exit(2);
-    }
-    if args.output_format != "text" && !args.print {
-        eprintln!("--output-format requires --print");
         std::process::exit(2);
     }
     if args.forward_subagent_text && !(args.print && args.output_format == "stream-json") {

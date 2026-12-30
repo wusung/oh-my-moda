@@ -17,6 +17,7 @@ pub use provider::{ProviderRef, resolve_provider};
 mod safe_mode;
 pub mod keybindings;
 pub mod sandbox;
+mod skill_shell;
 mod skills;
 pub mod plugin_redirects;
 pub mod checkpoint;
@@ -81,6 +82,8 @@ pub struct Settings {
     #[serde(default, rename = "skillOverrides")]
     pub skill_overrides: SkillOverrides,
     #[serde(skip)] pub hook_switches: hook_policy::HookSwitches, #[serde(skip)] pub hook_policy: hook_policy::HookPolicy, // D-177：單層的兩個鍵；合併後的結果
+    /// `disableSkillShellExecution`：單一設定檔的值；各層判定的結果（SA-331）。
+    #[serde(skip)] pub skill_shell: skill_shell::Switch, #[serde(skip)] pub skill_shell_disabled: bool,
     /// `--bare` 或 `OMMD_SIMPLE`/`CLAUDE_CODE_SIMPLE` 啟用的最小模式：不載入 CLAUDE.md／skills／命令／子代理、
     /// 不跑非 managed hooks、工具上限 Bash/Edit/Read、system prompt 精簡（REQ-021 / SA-021）。
     #[serde(skip)] pub bare: bool,
@@ -180,6 +183,7 @@ impl Default for Settings {
             permissions: PermissionsSettings::default(),
             keybindings: KeybindingsSettings::default(),
             hooks: HooksSettings::default(), hook_switches: Default::default(), hook_policy: Default::default(), bare: false,
+            skill_shell: None, skill_shell_disabled: false,
             skills: SkillsSettings::default(),
             skill_overrides: SkillOverrides::new(),
             skill_listing: SkillListingSettings::default(), http_hooks: HttpHookLimits::default(),
@@ -301,9 +305,13 @@ impl Settings {
             fail_closed_source.get_or_insert(src);
         }
         let (bypass_gate, auto_gate) = permission_gate::eval_gates(&managed, &file_layers, &mut warnings); // REQ-173：merge 取走各層前評估
+        let skill_shell_disabled = hook_layers.skill_shell_disabled(&mut warnings);
         let hook_policy = hook_layers.apply(&mut managed, &mut file_layer, &mut warnings, bare); // D-177：合併前套用
+        let rule_sources = crate::path_rules::RuleSources::from_layers(managed.iter().chain(&file_layers).map(|(l, p, s, _)| (l.as_str(), p.as_path(), s))); // SA-322
         let (mut settings, issues, policy_warnings) = merge_and_validate(managed, file_layer); // 彙總 fallback（前）與 policy（後）警告
+        settings.permissions.sources = rule_sources;
         (settings.permissions_fail_closed, settings.hook_policy) = (fail_closed, hook_policy);
+        settings.skill_shell_disabled = skill_shell_disabled;
         settings.fail_closed_source = fail_closed_source;
         settings.bare = bare;
         permission_gate::apply_gates_to_settings(&mut settings, bypass_gate, auto_gate, &mut warnings);
