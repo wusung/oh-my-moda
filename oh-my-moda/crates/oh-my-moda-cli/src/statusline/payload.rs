@@ -7,8 +7,10 @@ use oh_my_moda_agent::history::{entry_tokens, HistoryEntry};
 use oh_my_moda_agent::request_cost::{history_requests, request_usage};
 use oh_my_moda_config::model_pricing::ModelPricing;
 use oh_my_moda_model::traits::Usage;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::time::Instant;
+
+use super::git_info::{GitFields, Target};
 
 /// 會話層級、啟動後不變的資訊。
 #[derive(Debug, Clone)]
@@ -174,6 +176,52 @@ pub fn build_payload(info: &SessionInfo, snap: &Snapshot, pricing: &ModelPricing
         }
     }
     payload
+}
+
+/// 寫入或移除 git 欄位。有值時寫入，沒有值時移除該鍵，不送 `null`（裁決 7）。
+/// 不執行 git，不改 `build_payload` 的其他欄位。
+pub fn set_git(payload: &mut Value, target: &Target, fields: &GitFields) {
+    let obj = payload.as_object_mut().expect("statusline payload is an object");
+    let workspace = obj.entry("workspace").or_insert_with(|| json!({}));
+    let workspace_obj = workspace.as_object_mut().expect("workspace is an object");
+    match &fields.git_worktree {
+        Some(gw) => {
+            workspace_obj.insert("git_worktree".to_string(), json!(gw));
+        }
+        None => {
+            workspace_obj.remove("git_worktree");
+        }
+    }
+    match &fields.repo {
+        Some(repo) => {
+            workspace_obj.insert(
+                "repo".to_string(),
+                json!({"host": repo.host, "owner": repo.owner, "name": repo.name}),
+            );
+        }
+        None => {
+            workspace_obj.remove("repo");
+        }
+    }
+    if target.worktree.is_some() {
+        let mut wt = Map::new();
+        if let Some((wt_dir, _)) = &target.worktree {
+            wt.insert(
+                "name".to_string(),
+                json!(wt_dir.file_name().expect("worktree has a name").to_string_lossy()),
+            );
+            wt.insert("path".to_string(), json!(wt_dir.to_string_lossy().to_string()));
+        }
+        if let Some(b) = &fields.branch {
+            wt.insert("branch".to_string(), json!(b));
+        }
+        if let Some(ob) = &fields.original_branch {
+            wt.insert("original_branch".to_string(), json!(ob));
+        }
+        obj.insert("worktree".to_string(), Value::Object(wt));
+    } else {
+        obj.remove("worktree");
+    }
 }
 
 #[cfg(test)]

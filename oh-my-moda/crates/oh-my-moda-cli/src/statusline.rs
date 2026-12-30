@@ -13,6 +13,7 @@ pub mod default_line;
 pub mod display;
 pub mod exec;
 pub mod git_info;
+pub mod git_watch;
 pub mod payload;
 pub mod sanitize;
 pub mod worker;
@@ -21,6 +22,7 @@ pub mod worker;
 mod tests;
 
 use oh_my_moda_agent::Agent;
+use oh_my_moda_agent::tool::worktree_access::state;
 use oh_my_moda_config::settings::statusline::StatusLineSettings;
 use oh_my_moda_config::settings::Settings;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -34,6 +36,7 @@ struct Runtime {
     display: Arc<display::Display>,
     info: Mutex<SessionInfo>,
     cfg: Mutex<StatusLineSettings>,
+    git: git_watch::GitWatch,
     reload: bool,
     started: AtomicBool,
 }
@@ -54,7 +57,8 @@ pub fn init(info: SessionInfo, cfg: StatusLineSettings, reload: bool) {
         Arc::new(display::term_size),
         Arc::new(move |out: String| sink_display.on_output(&out)),
     );
-    let _ = RUNTIME.set(Runtime { tx, display, info: Mutex::new(info), cfg: Mutex::new(cfg), reload, started: AtomicBool::new(false) });
+    let git = git_watch::GitWatch::spawn(tx.clone(), Arc::new(git_watch::query_git));
+    let _ = RUNTIME.set(Runtime { tx, display, info: Mutex::new(info), cfg: Mutex::new(cfg), git, reload, started: AtomicBool::new(false) });
 }
 
 /// D-124：切換會話後呼叫；會話 id、名稱、transcript 與時長改為新會話，下次提示框立即更新。
@@ -126,7 +130,11 @@ pub fn before_prompt(agent: &Agent) {
     if configured {
         let immediate = !rt.started.swap(true, Ordering::SeqCst);
         let payload = snapshot_payload(agent, &rt.info.lock().unwrap_or_else(|e| e.into_inner()));
-        let _ = rt.tx.send(worker::Msg::Trigger { payload, immediate });
+        let target = git_watch::Target {
+            cwd: payload::current_dir().into(),
+            worktree: state::current().map(|s| (s.worktree, s.original_dir)),
+        };
+        rt.git.submit(target, payload, immediate);
     }
     if crate::bottom_bar::active() && !configured {
         let payload = snapshot_payload(agent, &rt.info.lock().unwrap_or_else(|e| e.into_inner()));

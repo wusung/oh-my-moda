@@ -6,7 +6,7 @@
 //! 整次查詢逾時 2 秒，逾時終止 git 整個行程群組並省略欄位；沒有值的欄位一律省略
 //! （裁決 7）。背景執行緒的啟動與 JSON 欄位組裝在另一個 commit 完成（裁決 2、6）。
 
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 use std::process::Stdio;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -68,6 +68,14 @@ pub fn repo_info(dir: &Path, deadline: Instant) -> Option<RepoInfo> {
     }
     let url = run_git(dir, &["remote", "get-url", "origin"], deadline)?;
     parse_origin(url.trim())
+}
+
+/// 目前目錄的分支；detached 或查不到時回傳 `None`（裁決 6）。
+pub fn branch(dir: &Path, deadline: Instant) -> Option<String> {
+    if Instant::now() >= deadline {
+        return None;
+    }
+    run_git(dir, &["symbolic-ref", "--quiet", "--short", "HEAD"], deadline)
 }
 
 /// 執行只讀取 metadata 的 git 子命令，回傳 stdout 內容（不含尾部換行）；逾時
@@ -215,6 +223,23 @@ fn from_parts(host: &str, path: &str) -> Option<RepoInfo> {
         owner: segments[..segments.len() - 1].join("/"),
         name: name.to_string(),
     })
+}
+
+/// 背景 git 查詢的對象，也是快取的鍵。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Target {
+    pub cwd: PathBuf,
+    /// (worktree 路徑, 進入 worktree 前的原目錄)
+    pub worktree: Option<(PathBuf, PathBuf)>,
+}
+
+/// 背景 git 查詢的結果；全部 `None` 表示沒有 git 欄位。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct GitFields {
+    pub git_worktree: Option<String>,
+    pub repo: Option<RepoInfo>,
+    pub branch: Option<String>,
+    pub original_branch: Option<String>,
 }
 
 #[cfg(test)]
