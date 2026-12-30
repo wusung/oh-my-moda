@@ -2,7 +2,7 @@
 //!
 //! 一次工具呼叫只呼叫一次 [`AgenticLoop::prepare_call`]；之後的判定、詢問與執行都用 [`Prepared`]。
 use super::prompt_answer::PromptAnswer;
-use super::{updated_input, AgenticLoop, ToolPermission};
+use super::{updated_input, AgenticLoop, ToolPermission, post_tool_hook};
 use crate::tool::{worktree_access, Loss};
 use crate::tool::sandbox::unsandboxed;
 use oh_my_moda_config::permission::HookVote;
@@ -47,7 +47,7 @@ pub(super) struct Prepared {
     notices: Vec<String>,
     /// `PreToolUse` 的 `{"continue": false}`：結束回合的理由與來源。
     /// `ask` 需使用者先回答，核准後才登記，否則拒絕時不結束（SA-346 批次 1c）。
-    pub hook_end: Option<(String, String)>,
+    pub hook_end: Option<post_tool_hook::HookStop>,
 }
 
 impl Prepared {
@@ -128,7 +128,7 @@ impl AgenticLoop {
         // `ask` 需使用者先回答，登記遞延到核准後（見 tool_call.rs）；其餘決策在此先登記。
         if let Some(reason) = outcome.stop {
             let source = format!("PreToolUse:{}", claude_tool_name(&call.name));
-            prepared.hook_end = Some((source, reason));
+            prepared.hook_end = Some(post_tool_hook::HookStop::new(source, reason));
         }
         if let Some(updated) = outcome.updated_input {
             match updated_input::apply(tool.as_ref(), &call.name, &sent, updated, &cwd) {

@@ -42,8 +42,8 @@ pub(super) struct Finished {
 /// 要求結束回合的 hook。
 pub(super) struct HookStop {
     /// `PostToolUse:<工具>` 或 `PreToolUse:<工具>`。
-    source: String,
-    reason: String,
+    pub(super) source: String,
+    pub(super) reason: String,
 }
 
 impl HookStop {

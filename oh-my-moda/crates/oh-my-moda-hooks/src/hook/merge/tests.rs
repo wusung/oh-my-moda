@@ -46,3 +46,49 @@ fn source_follows_the_winner() {
     let plugin = HookVerdict { source: HookSource::Plugin("p".into()), ..verdict(Ask("a".into()), None) };
     assert_eq!(merge(vec![verdict(Allow, None), plugin]).source, HookSource::Plugin("p".into()));
 }
+
+/// SA-346 批次 1c：單一 hook 的 `end` 與 `stop_reason` 都會生效。
+#[test]
+fn end_flag_of_single_hook() {
+    let mut v = verdict(Deny("d".into()), None);
+    v.end = true;
+    v.stop_reason = Some("sr".into());
+    let m = merge(vec![v]);
+    assert!(m.end);
+    assert_eq!(m.stop_reason, Some("sr".into()));
+}
+
+/// 勝出的 hook 不結束，較後的 hook 結束時，以較後的 hook 為準。
+#[test]
+fn end_flag_of_second_hook_when_first_wins() {
+    let mut a = verdict(Deny("d".into()), None);
+    let mut b = verdict(Allow, None);
+    b.end = true;
+    b.stop_reason = Some("sr".into());
+    let m = merge(vec![a, b]);
+    assert!(m.end);
+    assert_eq!(m.stop_reason, Some("sr".into()));
+}
+
+/// 多個 hook 結束時，取第一個給出 `stopReason` 的理由（依設定順序）。
+#[test]
+fn end_reason_takes_first_ending_hook() {
+    let mut a = verdict(Allow, None);
+    let mut b = verdict(Allow, None);
+    b.end = true;
+    b.stop_reason = Some("first".into());
+    let mut c = verdict(Allow, None);
+    c.end = true;
+    c.stop_reason = Some("second".into());
+    let m = merge(vec![a, b, c]);
+    assert!(m.end);
+    assert_eq!(m.stop_reason, Some("first".into()));
+}
+
+/// 對照：沒有任何 hook 結束時，`end` 為假且無理由。
+#[test]
+fn end_flag_false_when_none_end() {
+    let m = merge(vec![verdict(Deny("d".into()), None), verdict(Allow, None)]);
+    assert!(!m.end);
+    assert_eq!(m.stop_reason, None);
+}

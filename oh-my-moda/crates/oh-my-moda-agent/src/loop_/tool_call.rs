@@ -38,7 +38,9 @@ impl AgenticLoop {
         let mut prepared = match prepared { Some(p) => p, None => self.prepare_call(tool_call).await };
         let call = &prepared.call;
         // SA-346 批次 1c：非 `ask` 的 `{"continue": false}` 先登記結束回合（`ask` 遞延到核准後）。
-        self.register_pre_tool_hook_end(&mut prepared.hook_end, &prepared.hook.vote, &call.id);
+        if prepared.hook.vote != HookVote::Ask {
+            self.hold_hook_stop(prepared.hook_end.take(), &call.id);
+        }
         // FR-200-01: one header line per tool call, before any
         // permission prompt or execution. 顯示生效參數。
         if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_call(&call.name, &call.args); }
@@ -81,7 +83,7 @@ impl AgenticLoop {
         let updated = match answer {
             prompt_answer::PromptAnswer::Allow(updated) => {
                 // `ask` ＋ `{"continue": false}`：使用者核准後執行並結束回合（SA-346 批次 1c）。
-                self.register_ask_hook_end(&mut prepared.hook_end, &call.id);
+                self.hold_hook_stop(prepared.hook_end.take(), &call.id);
                 updated
             }
             prompt_answer::PromptAnswer::Deny(msg) => {
@@ -122,21 +124,11 @@ impl AgenticLoop {
         Ok((error_msg, true))
     }
 
-    /// SA-346 批次 1c：非 `ask` 的 `{"continue": false}` 先登記結束回合；拒絕時不取消。
-    fn register_pre_tool_hook_end(&mut self, hook_end: &mut Option<(String, String)>, vote: &HookVote, call_id: &str) {
-        if *vote != HookVote::Ask {
-            if let Some((source, reason)) = hook_end.take() {
-                self.hold_hook_text(&format!("{source} hook stopped continuation (tool call {call_id}): {reason}"));
-                self.hook_stop.get_or_insert(post_tool_hook::HookStop::new(source, reason));
-            }
-        }
-    }
-
-    /// `ask` ＋ `{"continue": false}`：使用者核准後執行並結束回合（SA-346 批次 1c）。
-    fn register_ask_hook_end(&mut self, hook_end: &mut Option<(String, String)>, call_id: &str) {
-        if let Some((source, reason)) = hook_end.take() {
-            self.hold_hook_text(&format!("{source} hook stopped continuation (tool call {call_id}): {reason}"));
-            self.hook_stop.get_or_insert(post_tool_hook::HookStop::new(source, reason));
+    /// SA-346 批次 1c：`{"continue": false}` 登記結束回合；`ask` 由呼叫端在核准後再呼叫。
+    fn hold_hook_stop(&mut self, stop: Option<post_tool_hook::HookStop>, call_id: &str) {
+        if let Some(stop) = stop {
+            self.hold_hook_text(&format!("{} hook stopped continuation (tool call {call_id}): {}", stop.source, stop.reason));
+            self.hook_stop.get_or_insert(stop);
         }
     }
 

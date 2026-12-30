@@ -3,6 +3,7 @@
 #![cfg(target_os = "linux")]
 
 use crate::d196_support::{Case, run_marker, tool};
+const APPROVER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/d183_approver.py");
 use serde_json::{Value, json};
 
 const BYPASS: &str = "bypassPermissions";
@@ -102,6 +103,22 @@ fn sa346_continue_false_with_ask_does_not_end_turn_in_print_mode() {
 }
 
 #[test]
+fn sa346_continue_false_with_ask_allowed_ends_turn() {
+    // 加 `ask` ＋ `continue: false`，permission prompt tool 回 allow：工具執行，之後結束（請求數 1）。
+    let mut output = cont("ASK-END-ALLOW");
+    output["hookSpecificOutput"] = json!({"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": "WHY-ask"});
+    let case = Case::new(BYPASS)
+        .event("PreToolUse", "*")
+        .hook_with(&output.to_string(), 0, json!({}))
+        .approver_setting(json!({}));
+    let run = case.run();
+    assert!(case.exists("m1"), "prompt tool 核准後工具應執行：{}", run.stderr);
+    assert_eq!(run.requests.len(), 1, "核准後結束，不得再請求模型：{}", run.stderr);
+    assert_eq!(run.code, Some(0));
+    assert!(run.stderr.contains("PreToolUse:Bash hook ended the turn: ASK-END-ALLOW"), "{}", run.stderr);
+}
+
+#[test]
 fn sa346_two_tools_all_run_before_turn_ends() {
     // 同一批兩個工具：兩個都執行完才結束。
     let case = noop_post_tool(
@@ -119,7 +136,7 @@ fn sa346_two_tools_all_run_before_turn_ends() {
 
 #[test]
 fn sa346_continue_wrong_type_does_not_end_turn() {
-    // `continue: "no"` 型別錯誤：工具執行，不結束；對照是合法的 `false` 會結束。
+    // `continue: "no"` 型別錯誤：工具執行，不結束；合法的 `false` 對照在第一項測試。
     let case = Case::new(BYPASS).event("PreToolUse", "*").hook_with(&json!({"continue": "no"}).to_string(), 0, json!({}));
     let run = case.run();
     assert!(case.exists("m1"), "{}", run.stderr);
