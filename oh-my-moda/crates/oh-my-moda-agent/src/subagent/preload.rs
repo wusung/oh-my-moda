@@ -128,3 +128,7 @@ fn warn_skill(agent: &str, name: &str, reason: &str) {
         oh_my_moda_config::terminal_output::print(|| eprintln!("{line}"));
     }
 }
+
+#[cfg(test)]
+mod tests;
+
