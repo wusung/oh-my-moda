@@ -36,6 +36,7 @@ fn config_debug_lists_names_not_values() {
     assert!(debug.contains("x-team"), "Debug 應列出標頭名稱：{debug}");
     assert!(!debug.contains("sentinel-7f3a"), "Debug 不得印出標頭值：{debug}");
     assert!(!debug.contains("https://example.com/v1"), "Debug 不得印出 base_url 值：{debug}");
+    assert!(debug.contains("example.com"), "Debug 應印出 base_url 主機：{debug}");
 }
 
 #[test]

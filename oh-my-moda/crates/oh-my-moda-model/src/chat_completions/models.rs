@@ -3,6 +3,7 @@
 //! `GET {base_url}/models`，只去掉結尾的 `/`，不補 `/v1`。
 //! 錯誤訊息含供應商 id、主機、狀態碼；401 另列金鑰來源；不含金鑰與標頭值。
 
+use anyhow::Context as _;
 use crate::anthropic::KeyResolver;
 use crate::client_timeouts::ClientTimeouts;
 use crate::error::{HttpStatusError, endpoint_host};
@@ -33,7 +34,7 @@ pub async fn list_models(
     match key {
         None => {}
         Some(resolver) => match resolver()? {
-            Some(k) => request = request.header("Authorization", format!("Bearer {k}")),
+            Some(k) => request = request.bearer_auth(k),
             None => {}
         },
     }
@@ -44,10 +45,14 @@ pub async fn list_models(
         let code = status.as_u16();
         let err = HttpStatusError::from_response(host, response, &timeouts).await;
         let snippet = err.snippet.clone();
+        let key_source_msg = match &config.key_source {
+            Some(src) => format!("(key source: {src})"),
+            None => "(no key configured)".to_string(),
+        };
         let message = if code == 401 {
             format!(
-                "provider {} model endpoint {} returned HTTP 401: {snippet} (key_source: {:?})",
-                config.provider_id, err.host, config.key_source
+                "provider {} model endpoint {} returned HTTP 401: {snippet} {key_source_msg}",
+                config.provider_id, err.host
             )
         } else {
             format!(
@@ -55,14 +60,16 @@ pub async fn list_models(
                 config.provider_id, err.host
             )
         };
-        return Err(anyhow::anyhow!("{message}"));
+        // 保留 HttpStatusError 型別於鏈中，讓 http_status_of 取得到狀態碼。
+        return Err(
+            Result::<Value, HttpStatusError>::Err(err)
+                .context(message)
+                .unwrap_err(),
+        );
     }
 
-    let body = timeouts
-        .idle("response read from", &host, response.text())
-        .await
-        .map_err(|e| anyhow::anyhow!("failed to read model list from {url}: {e}"))?;
-    serde_json::from_str(&body).map_err(|e| anyhow::anyhow!("failed to parse model list from {url}: {e}"))
+    // 只印主機，不印整個網址；保留可重試的錯誤型別。
+    timeouts.read_json(&host, response).await
 }
 
 #[cfg(test)]

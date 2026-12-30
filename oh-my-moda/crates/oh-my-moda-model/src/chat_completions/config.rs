@@ -55,7 +55,7 @@ impl std::fmt::Debug for ChatConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ChatConfig")
             .field("provider_id", &self.provider_id)
-            .field("base_url", &self.base_url)
+            .field("base_url", &crate::error::endpoint_host(&self.base_url))
             .field("model", &self.model)
             .field("version", &self.version)
             .field("headers", &self.headers)

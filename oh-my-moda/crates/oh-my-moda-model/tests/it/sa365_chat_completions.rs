@@ -13,6 +13,7 @@ use oh_my_moda_model::chat_completions::{list_models, ChatConfig, ExtraHeaders};
 use oh_my_moda_model::chat_completions::config::MaxTokensField;
 
 const VERSION: &str = "9.8.7-test";
+const SENTINEL: &str = "sentinel-7f3a";
 
 #[derive(Clone)]
 struct Act(u16, Vec<(String, String)>, String);
@@ -25,24 +26,24 @@ struct Recorded {
     body: String,
 }
 
-pub struct Stub {
-    pub addr: SocketAddr,
+struct Stub {
+    addr: SocketAddr,
     records: Arc<Mutex<Vec<Recorded>>>,
 }
 
 impl Stub {
-    pub fn records(&self) -> Vec<Recorded> {
+    fn records(&self) -> Vec<Recorded> {
         self.records.lock().unwrap().clone()
     }
 
-    pub fn url(&self) -> String {
+    fn url(&self) -> String {
         format!("http://{}", self.addr)
     }
 }
 
 fn config(base_url: &str) -> ChatConfig {
     let mut headers = ExtraHeaders::new();
-    headers.insert("X-Team", "sentinel-7f3a").unwrap();
+    headers.insert("X-Team", SENTINEL).unwrap();
     ChatConfig {
         provider_id: "acme".into(),
         base_url: base_url.to_string(),
@@ -117,16 +118,6 @@ async fn read_request(sock: &mut TcpStream) -> Option<Recorded> {
     }
 }
 
-async fn respond(sock: &mut TcpStream, body: &str) {
-    let head = format!(
-        "HTTP/1.1 200 X\r\ncontent-type: application/json\r\nconnection: close\r\ncontent-length: {}\r\n\r\n",
-        body.len()
-    );
-    let _ = sock.write_all(head.as_bytes()).await;
-    let _ = sock.write_all(body.as_bytes()).await;
-    let _ = sock.flush().await;
-}
-
 async fn respond_status(sock: &mut TcpStream, status: u16, body: &str) {
     let head = format!(
         "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\nconnection: close\r\ncontent-length: {}\r\n\r\n",
@@ -149,9 +140,9 @@ async fn stub(script: VecDeque<Act>) -> Stub {
             let records = server_records.clone();
             let script = server_script.clone();
             tokio::spawn(async move {
-                if let Some(recorded) = read_request(&mut sock).await {
+                let _ = read_request(&mut sock).await.map(|recorded| {
                     records.lock().unwrap().push(recorded);
-                }
+                });
                 let act = script.lock().unwrap().pop_front();
                 match act {
                     Some(Act(code, headers, body)) => {
@@ -189,8 +180,9 @@ async fn list_models_sends_bearer_and_custom_headers() {
     .await;
     let base_url = format!("{}/v1/", stub.url());
     let resolver: KeyResolver = Arc::new(|| Ok(Some("fake-key".to_string())));
-    let result = list_models(&reqwest::Client::new(), &config(&base_url), Some(&resolver)).await;
-    let value = result.expect("list_models 應成功");
+    let value = list_models(&reqwest::Client::new(), &config(&base_url), Some(&resolver))
+        .await
+        .expect("list_models 應成功");
     let m1 = value
         .get("data")
         .and_then(|d| d.as_array())
@@ -205,7 +197,7 @@ async fn list_models_sends_bearer_and_custom_headers() {
     assert_eq!(r.method, "GET");
     assert_eq!(r.path, "/v1/models");
     assert_eq!(header_of(&records, "user-agent").as_deref(), Some("ommd/9.8.7-test"));
-    assert!(header_of(&records, "x-team").is_some());
+    assert_eq!(header_of(&records, "x-team").as_deref(), Some(SENTINEL));
     assert_eq!(
         header_of(&records, "authorization").as_deref(),
         Some("Bearer fake-key")
@@ -231,6 +223,23 @@ async fn list_models_resolver_none_omits_authorization() {
         header_of(&records, "user-agent").as_deref(),
         Some("ommd/9.8.7-test")
     );
+}
+
+#[tokio::test]
+async fn list_models_resolver_ok_none_omits_authorization() {
+    let stub = stub(VecDeque::from([Act(
+        200,
+        Vec::new(),
+        json!({"data": []}).to_string(),
+    )]))
+    .await;
+    let base_url = format!("{}/v1/", stub.url());
+    let resolver: KeyResolver = Arc::new(|| Ok(None));
+    let result = list_models(&reqwest::Client::new(), &config(&base_url), Some(&resolver)).await;
+    result.expect("list_models 應成功");
+    let records = stub.records();
+    assert_eq!(records.len(), 1);
+    assert!(header_of(&records, "authorization").is_none());
 }
 
 #[tokio::test]
@@ -268,7 +277,12 @@ async fn list_models_401_reports_provider_host_status_key_source() {
     assert!(msg.contains("acme"), "須含供應商 id：{msg}");
     assert!(msg.contains("127.0.0.1"), "須含主機：{msg}");
     assert!(msg.contains("401"), "須含狀態碼：{msg}");
-    assert!(msg.contains("env"), "401 須列金鑰來源：{msg}");
+    assert!(msg.contains("key source: env"), "須列金鑰來源：{msg}");
     assert!(!msg.contains("fake-key"), "不得洩漏金鑰：{msg}");
-    assert!(!msg.contains("sentinel-7f3a"), "不得洩漏標頭值：{msg}");
+    assert!(!msg.contains(SENTINEL), "不得洩漏標頭值：{msg}");
+    assert_eq!(
+        oh_my_moda_model::error::http_status_of(&err),
+        Some(401),
+        "錯誤應保留 HttpStatusError 型別"
+    );
 }

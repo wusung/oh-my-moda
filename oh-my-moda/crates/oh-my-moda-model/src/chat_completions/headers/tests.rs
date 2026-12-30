@@ -39,9 +39,10 @@ fn newline_in_name_or_value_is_rejected_without_leaking_value() {
     assert_eq!(err.name, "X\nKey");
     assert!(!format!("{err:?}").contains(SENTINEL));
 
-    let err = ExtraHeaders::parse("X-Key", "a\r\nb").unwrap_err();
+    let err = ExtraHeaders::parse("X-Key", &format!("a\r\n{SENTINEL}")).unwrap_err();
     assert_eq!(err.name, "X-Key");
     assert!(!format!("{err:?}").contains(SENTINEL));
+    assert!(!format!("{err}").contains(SENTINEL));
 }
 
 #[test]
@@ -55,10 +56,11 @@ fn invalid_name_and_value_are_rejected() {
     assert_eq!(err.name, "");
     assert_eq!(err.reason, "invalid header name");
 
-    let err = ExtraHeaders::parse("X-Key", "a\tb").unwrap_err();
+    let err = ExtraHeaders::parse("X-Key", &format!("a\u{7f}{SENTINEL}")).unwrap_err();
     assert_eq!(err.name, "X-Key");
     assert_eq!(err.reason, "invalid header value");
     assert!(!format!("{err:?}").contains(SENTINEL));
+    assert!(!format!("{err}").contains(SENTINEL));
 }
 
 #[test]
@@ -76,8 +78,14 @@ fn duplicate_name_replaces_value_case_insensitive() {
     let mut h = ExtraHeaders::new();
     h.insert("X-One", "1").unwrap();
     h.insert("x-one", "2").unwrap();
-    h.insert("X_ONE", "3").unwrap();
+    h.insert("X-ONE", "3").unwrap();
     assert_eq!(h.inner, vec![("x-one".into(), "3".into())]);
+
+    // X_ONE 與 x-one 是不同名稱（底線與連字不同），是獨立的一筆。
+    h.insert("X_ONE", "4").unwrap();
+    assert_eq!(h.inner.len(), 2);
+    assert!(h.inner.contains(&("x-one".into(), "3".into())));
+    assert!(h.inner.contains(&("x_one".into(), "4".into())));
 }
 
 #[test]
