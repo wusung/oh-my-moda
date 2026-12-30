@@ -39,3 +39,5 @@ Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-403-swe-20262702
 過程中的失敗：config `--lib` 在 `ee7b572fc` 失敗 3 項（run 52720824965），原因是新的單元測試修改環境變數而互相干擾；已改成不碰環境變數。`oh-my-moda-cli` 的執行檔單元測試（公告挑選）由本 PR 的完整 CI 執行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1041 36d4d1c8c4be842e82a6500c6056e9980596887f（pr_merge.py）

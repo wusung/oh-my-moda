@@ -335,3 +335,19 @@ FR-323-07 規定自訂供應商的模型名稱不得含 `#`，「選用或寫在
 4. 順序：`quick_test.py check oh-my-moda-config` 與 `quick_test.py check oh-my-moda-cli` 都成功 → module_lint OK → commit（訊息以 `D-330:` 開頭）→ `quick_test.py test oh-my-moda-config --lib` → `quick_test.py test oh-my-moda-cli d330_` → 貼 commit hash、run 編號與輸出，用 `herdr agent prompt` 通知 lead 後**停下**。
 
 **不要自行執行 `task_pr.py open`。** 重推由 lead 審查通過後，在本單寫「可以開 PR」才做；自動交接單第 4 步要求重推的部分以本節為準。
+
+## 重驗：PR #1043 與 main 衝突（head 0e7e055f2fffc3fa7d920d7cf1c1ca97dbf1db21）
+**來源：** 推進器（pr_pump.py scan）：分支 `D-330-swe-20262698` 的 PR #1043 與 main 衝突（head 0e7e055f2fffc3fa7d920d7cf1c1ca97dbf1db21），GitHub 無法合併；沒有開著的 swe tab 負責此分支
+**退回原因：** 衝突
+
+**建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/D-330-swe-20262698 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-330-swe-20262698 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑）），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-330-swe-20262698 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-330` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷
+
+### lead 補充：只剩合併衝突，照下列步驟做（2026-12-30）
+
+PR #1043 的 head `0e7e055f2` 已審查通過、CI 全過。衝突只有 `tests/it/main.rs` 的相鄰登記行（D-334 合入造成）。程式碼、測試、文件都不要改。本檔較早的章節都已處理完，不要照做。
+
+1. Bash `bash /tmp/lead-330/merge_main.sh`（timeout 600000），貼完整輸出。它會併入 main、解衝突、跑檢查與 `d330_`。印出「停止」或有失敗時停下回報，不要自行解決。
+2. 最後一行是「全部通過，可以重推」時執行 `bash /tmp/lead-330/repush.sh`，貼完整輸出。不必再等 lead。
+3. 執行 `herdr tab list`，貼實際輸出。
