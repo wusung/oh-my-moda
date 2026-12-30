@@ -19,3 +19,20 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1046-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** fc56dfa0110e41388079dc0c5bfa786175ea8eab
+**Review：** PASS
+
+改動僅觸及 scripts/py/work_time.py（75＋／22－），與 D-334 驗收條件一致：
+- epoch() 收受數字 timestamp（goal 事件直接回傳 float(ts)）與 ISO 字串，解析失敗回 None，不再對非字串/數字拋出例外；
+- ommd_sessions() 自動偵測 messages.jsonl 是否有 timestamp：無則沿用舊 api_duration_ms＋patrol.log overlap 並標 ts_method＝legacy；有則用相鄰間隔算法（assistant→模型，tool_result→工具）並標 ts_method＝timestamp；
+- goal 事件（數字 timestamp）經 epoch() 回 None 後 continue，不參與間隔且不更新 prev，符合「跳過間隔計算」。
+- merge() 依 ts_method 分組，同一任務混用兩種算法標 mixed；report() 表頭新增「算法」欄，按 timestamp／legacy 分開列出，--list 同步輸出 ts_method；分隔列欄位數與表頭一致（11）。
+- 未刪既有行為、無 scripts／hooks／.claude／.github／AGENTS.md 以外改動、無備份暫存檔、無巢狀重複目錄、無衝突標記、無憑證；PR.diff 與 worktree 改動一致（scripts/py/work_time.py 唯一檔）。
+
+註：本審查 tab 權限僅 Read／Grep／Glob／Edit，py_compile 與 collect/report 實執由平台 CI／merge-guard 腳本另判；此處僅完成逐行語法與邏輯核對。
+
+**備註：**
+- ommd session 無 messages.jsonl 時，新 code 以全零列（calls＝0）仍寫入 out，舊行為是略過該 session；ts_method 預設 legacy、model 為空，比較表會因 model＝"" 被篩出，--list 會出現零值列。是否為意圖建議確認；不影響驗收條件。
+- report() 僅列出 timestamp／legacy 兩欄，ts_method＝mixed 的任務不出現在比較表（--list 仍列出），符合「不可混在同一欄比較」。
+- epoch() 對 bool 鍵值會回傳 1.0/0.0（bool 是 int 子類），屬極端邊界，實務上不發生。
