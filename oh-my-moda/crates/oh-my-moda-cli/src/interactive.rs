@@ -167,10 +167,9 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         }
     };
     let _bar = bottom_bar::session(); // SA-210：離開迴圈（含 panic）時還原捲動區域
-    replay::show(&agent); // SA-335：恢復的會話先顯示先前的對話
+    replay::show(&agent); oh_my_moda_cli::input_queue::checks::install(agent.lock().unwrap().prompt_hooks(current.id.map(|id| id.to_string()).unwrap_or_default(), None)); queued::settle(&agent, current.id).await; // SA-335/346：恢復對話，安裝排隊檢查 hook，等待佇列穩定
     // REQ-201：貼上的單一提交在模型呼叫失敗後，省略下一輪提示符（AC-201-05 只顯示一次提交）。
-    let mut skip_next_prompt = false;
-    'repl: loop {
+    let mut skip_next_prompt = false; 'repl: loop {
         background_review::deliver(&slash_handler, &agent, current.id, &mut recap).await; network_consent::deliver(&slash_handler, &agent, current.id, &mut recap).await; // D-088、SA-336
         goal_loop::resume(&agent).await; // D-198：排隊訊息處理完後才決定是否接續 goal
         // 貼上後模型錯誤時省略逐行提示符（AC-201-05）；固定底部區（REQ-207 FR-207-14）一律顯示。
@@ -231,7 +230,8 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             }
             let is_paste_input = unit.raw.starts_with("[Pasted text");
             let mut quiet = false;
-            if !handle_input_line(input, Submission::new(Origin::Typed, unit.earlier), &slash_handler, &agent, current.id, &mut recap, &mut quiet).await
+            let mut sub = Submission::new(if unit.checked { Origin::Checked } else { Origin::Typed }, unit.earlier); sub.contexts = unit.contexts;
+            if !handle_input_line(input, sub, &slash_handler, &agent, current.id, &mut recap, &mut quiet).await
             {
                 restore_bracketed();
                 queued::report_unsent();

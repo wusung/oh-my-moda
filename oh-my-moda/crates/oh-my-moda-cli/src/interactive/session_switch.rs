@@ -91,6 +91,9 @@ impl Switch<'_> {
             let _ = std::io::stdout().flush();
         }
         *self.current = Current { id, name, resumed_name: None };
+        // SA-346：換會話後以新會話的 hook 檢查之後排入的訊息。
+        let hooks = self.agent.lock().unwrap_or_else(|e| e.into_inner()).prompt_hooks(id.map(|id| id.to_string()).unwrap_or_default(), None);
+        oh_my_moda_cli::input_queue::checks::install(hooks);
     }
 
     fn clear(&mut self, old_name: &str) {

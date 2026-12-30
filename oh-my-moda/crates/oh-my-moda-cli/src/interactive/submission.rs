@@ -16,6 +16,8 @@ pub(super) enum Origin {
     Background,
     /// 網路同意等系統訊息：不執行 hook。
     Notice,
+    /// 已在排隊階段完成 UserPromptSubmit 檢查，這裡直接放行，由 Unit 攜帶的 contexts 送給模型。
+    Checked,
 }
 
 /// 一次送出所帶的資料。
@@ -43,7 +45,7 @@ pub(super) struct Stopped;
 
 /// 依序檢查 `sub.earlier` 與 `prompt`。`earlier` 中被擋下的移除，其餘照送；`prompt` 被擋下時整次都不送出。
 pub(super) async fn check(prompt: &str, sub: &mut Submission, agent: &Arc<Mutex<Agent>>, session: Option<Uuid>) -> Result<(), Stopped> {
-    if matches!(sub.origin, Origin::Notice) {
+    if matches!(sub.origin, Origin::Notice) || matches!(sub.origin, Origin::Checked) {
         return Ok(());
     }
     let key = turn_interrupt::session_key(session);
