@@ -149,13 +149,21 @@ fn apply_entry_mode(path: &Path, mode: u32) -> std::io::Result<()> {
     std::fs::set_permissions(path, std::fs::Permissions::from_mode((mode & 0o777) | 0o600))
 }
 
+/// 解壓縮到新的暫存目錄（載入 `.zip` 時使用）。
 fn extract_zip(zip_path: &Path) -> anyhow::Result<(tempfile::TempDir, PathBuf)> {
+    let tmp = tempfile::tempdir().map_err(|e| anyhow::anyhow!("cannot create temp dir: {e}"))?;
+    let dest = tmp.path().to_path_buf();
+    extract_zip_into(zip_path, &dest)?;
+    Ok((tmp, dest))
+}
+
+/// 解壓縮到 `dest`；`dest` 須為呼叫端剛建立的空目錄。絕對路徑與含 `..` 的項目略過；
+/// 符號連結項目寫成內容為目標路徑的一般檔案，不建立連結，因此後面的項目無法經由它寫到 `dest` 外。
+pub fn extract_zip_into(zip_path: &Path, dest: &Path) -> anyhow::Result<()> {
     let file = std::fs::File::open(zip_path)
         .map_err(|e| anyhow::anyhow!("cannot open zip file {}: {e}", zip_path.display()))?;
     let mut archive = zip::ZipArchive::new(file)
         .map_err(|e| anyhow::anyhow!("cannot read zip archive {}: {e}", zip_path.display()))?;
-    let tmp = tempfile::tempdir().map_err(|e| anyhow::anyhow!("cannot create temp dir: {e}"))?;
-    let dest = tmp.path().to_path_buf();
     for i in 0..archive.len() {
         let entry = archive
             .by_index(i)
@@ -191,7 +199,7 @@ fn extract_zip(zip_path: &Path) -> anyhow::Result<(tempfile::TempDir, PathBuf)> 
                 .map_err(|e| anyhow::anyhow!("cannot set permissions on {}: {e}", rel.display()))?;
         }
     }
-    Ok((tmp, dest))
+    Ok(())
 }
 
 /// Collect the plugin root to scan: either the directory itself or a fresh
@@ -213,6 +221,17 @@ fn resolve_root(path: &Path) -> anyhow::Result<(PathBuf, Option<tempfile::TempDi
 /// Largest plugin archive accepted over the network (NFR-045-03).
 const MAX_PLUGIN_URL_BYTES: u64 = 50 * 1024 * 1024; // 50 MiB
 
+/// 可顯示的網址：去掉帳號、密碼、查詢字串與片段（可能含金鑰或簽章）。
+pub fn display_url(url: &reqwest::Url) -> String {
+    let mut shown = url.clone();
+    // 不能帶帳密的網址（例：`mailto:`）會回傳 Err，本來就沒有可移除的內容。
+    let _ = shown.set_username("");
+    let _ = shown.set_password(None);
+    shown.set_query(None);
+    shown.set_fragment(None);
+    shown.to_string()
+}
+
 /// Download a plugin .zip from `url` into a temporary file (REQ-045,
 /// FR-045-02).
 ///
@@ -222,11 +241,13 @@ const MAX_PLUGIN_URL_BYTES: u64 = 50 * 1024 * 1024; // 50 MiB
 /// The caller owns the temp file; deleting it (drop) removes it from disk.
 /// Note: this only downloads and type-checks nothing — pass the result to
 /// `validate_plugin_dir` / `Agent::load_plugin_dir` to verify contents.
+/// 錯誤訊息中的網址一律經 [`display_url`]。
 pub async fn download_plugin_url(url: &str) -> anyhow::Result<tempfile::NamedTempFile> {
     use std::io::Write;
 
     let parsed = reqwest::Url::parse(url)
-        .map_err(|e| anyhow::anyhow!("invalid URL '{url}': {e}"))?;
+        .map_err(|e| anyhow::anyhow!("invalid URL: {e}"))?;
+    let url = display_url(&parsed);
     match parsed.scheme() {
         "http" | "https" => {}
         scheme => anyhow::bail!(
@@ -242,7 +263,7 @@ pub async fn download_plugin_url(url: &str) -> anyhow::Result<tempfile::NamedTem
         .get(parsed)
         .send()
         .await
-        .map_err(|e| anyhow::anyhow!("failed to download plugin from '{url}': {}", oh_my_moda_model::tls::describe_error(&e)))?;
+        .map_err(|e| anyhow::anyhow!("failed to download plugin from '{url}': {}", oh_my_moda_model::tls::describe_error(&e.without_url())))?;
     let status = response.status();
     if !status.is_success() {
         anyhow::bail!("failed to download plugin from '{url}': HTTP {status}");
@@ -257,7 +278,7 @@ pub async fn download_plugin_url(url: &str) -> anyhow::Result<tempfile::NamedTem
     let bytes = response
         .bytes()
         .await
-        .map_err(|e| anyhow::anyhow!("failed to read response body from '{url}': {e}"))?;
+        .map_err(|e| anyhow::anyhow!("failed to read response body from '{url}': {}", e.without_url()))?;
     if bytes.len() as u64 > MAX_PLUGIN_URL_BYTES {
         anyhow::bail!(
             "plugin archive from '{url}' is too large ({} bytes, max {MAX_PLUGIN_URL_BYTES} bytes)",
