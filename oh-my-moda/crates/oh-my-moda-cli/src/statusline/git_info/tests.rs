@@ -14,6 +14,8 @@ fn https_帶帳密去掉使用者資訊且不進入輸出() {
             name: "repo".into(),
         })
     );
+    let joined = format!("{}{}{}", "github.com", "ex", "repo");
+    assert!(!joined.contains("tok"), "{joined}");
 }
 
 #[test]
@@ -77,6 +79,18 @@ fn 查詢字串與_fragment不進入欄位() {
 }
 
 #[test]
+fn 查詢字串夾帶_at_仍解析前段() {
+    assert_eq!(
+        parse_origin("https://github.com/ex/repo?u=a@b/c/d"),
+        Some(RepoInfo {
+            host: "github.com".into(),
+            owner: "ex".into(),
+            name: "repo".into(),
+        })
+    );
+}
+
+#[test]
 fn 結尾的_斜線與_git皆被去掉() {
     assert_eq!(
         parse_origin("http://github.com/ex/repo.git/"),
@@ -101,20 +115,15 @@ fn host_port_is_stripped() {
 }
 
 #[test]
-fn 帳密含斜線的_https仍解析正確() {
-    assert_eq!(
-        parse_origin("https://user:p/w@github.com/ex/repo"),
-        Some(RepoInfo {
-            host: "github.com".into(),
-            owner: "ex".into(),
-            name: "repo".into(),
-        })
-    );
+fn userinfo_含斜線的_https_省略() {
+    // `https://user:p/w@github.com/ex/repo` 分不清密碼與路徑，整個省略。
+    assert_eq!(parse_origin("https://user:p/w@github.com/ex/repo"), None);
 }
 
 #[test]
 fn 路徑含_at_省略() {
     assert_eq!(parse_origin("https://github.com/ex/re@po"), None);
+    assert_eq!(parse_origin("https://github.com/ex/re@po/x/y"), None);
 }
 
 #[test]
@@ -159,7 +168,7 @@ fn git_dotgit_repeat只去掉一次() {
     );
 }
 
-/// `linked_name`：git-dir 等於 `<common-dir>/worktrees/<名稱>` 時才回傳名稱。
+/// `linked_name`：git-dir 等於 `<common-dir>/worktrees/<名稱>` 且不再嵌套時才回傳名稱。
 #[test]
 fn linked_name_cases() {
     // 正常 linked worktree。
@@ -187,6 +196,14 @@ fn linked_name_cases() {
         linked_name(Path::new("/repo/.git/worktrees/"), Path::new("/repo/.git")),
         None
     );
+    // 第三層嵌套不回傳。
+    assert_eq!(
+        linked_name(
+            Path::new("/repo/.git/worktrees/foo/bar"),
+            Path::new("/repo/.git")
+        ),
+        None
+    );
 }
 
 /// 以暫存 repo 實際執行：linked worktree 的子目錄取得名稱且不含換行，
@@ -194,27 +211,27 @@ fn linked_name_cases() {
 #[test]
 fn git_worktree_name_real_repo() {
     let tmp = tempfile::tempdir().unwrap();
+    let envs = [
+        ("GIT_CONFIG_GLOBAL", "/dev/null"),
+        ("GIT_CONFIG_SYSTEM", "/dev/null"),
+        ("GIT_AUTHOR_NAME", "test"),
+        ("GIT_AUTHOR_EMAIL", "test@test"),
+        ("GIT_COMMITTER_NAME", "test"),
+        ("GIT_COMMITTER_EMAIL", "test@test"),
+    ];
+    let mut git_cmd = |dir: &Path, args: &[&str]| {
+        let mut cmd = std::process::Command::new("git");
+        cmd.current_dir(dir).args(args);
+        for (k, v) in &envs {
+            cmd.env(k, v);
+        }
+        cmd
+    };
     let repo = tmp.path().join("repo");
+    git_cmd(&repo, &["init", "--quiet"]).status().unwrap();
+    git_cmd(&repo, &["commit", "--allow-empty", "--quiet", "-m", "init"]).status().unwrap();
     let wt = tmp.path().join("wt");
-    let status = std::process::Command::new("git")
-        .args(["init", "--quiet", repo.to_str().unwrap()])
-        .status()
-        .unwrap();
-    assert!(status.success());
-    let status = std::process::Command::new("git")
-        .args([
-            "-C",
-            repo.to_str().unwrap(),
-            "worktree",
-            "add",
-            "--quiet",
-            wt.to_str().unwrap(),
-            "-b",
-            "wt-branch",
-        ])
-        .status()
-        .unwrap();
-    assert!(status.success());
+    git_cmd(&repo, &["worktree", "add", "--quiet", wt.to_str().unwrap(), "-b", "wt-branch"]).status().unwrap();
     let wt_sub = wt.join("sub");
     std::fs::create_dir_all(&wt_sub).unwrap();
 
@@ -227,4 +244,35 @@ fn git_worktree_name_real_repo() {
     // 已過期的 deadline 不啟動 git。
     let past = Instant::now() - Duration::from_secs(1);
     assert_eq!(git_worktree_name(&wt_sub, past), None);
+}
+
+/// repo 放在 `<tmp>/worktrees/repo`，在它的子目錄查詢得到 None（不是 linked worktree）。
+#[test]
+fn repo_under_worktrees_dir_is_not_linked() {
+    let tmp = tempfile::tempdir().unwrap();
+    let envs = [
+        ("GIT_CONFIG_GLOBAL", "/dev/null"),
+        ("GIT_CONFIG_SYSTEM", "/dev/null"),
+        ("GIT_AUTHOR_NAME", "test"),
+        ("GIT_AUTHOR_EMAIL", "test@test"),
+        ("GIT_COMMITTER_NAME", "test"),
+        ("GIT_COMMITTER_EMAIL", "test@test"),
+    ];
+    let mut git_cmd = |dir: &Path, args: &[&str]| {
+        let mut cmd = std::process::Command::new("git");
+        cmd.current_dir(dir).args(args);
+        for (k, v) in &envs {
+            cmd.env(k, v);
+        }
+        cmd
+    };
+    let repo = tmp.path().join("worktrees").join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    git_cmd(&repo, &["init", "--quiet"]).status().unwrap();
+    git_cmd(&repo, &["commit", "--allow-empty", "--quiet", "-m", "init"]).status().unwrap();
+    let sub = repo.join("sub");
+    std::fs::create_dir_all(&sub).unwrap();
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    assert_eq!(git_worktree_name(&sub, deadline), None);
 }

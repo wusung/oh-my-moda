@@ -6,7 +6,6 @@
 //! 整次查詢逾時 2 秒，逾時終止 git 整個行程群組並省略欄位；沒有值的欄位一律省略
 //! （裁決 7）。背景執行緒的啟動與 JSON 欄位組裝在另一個 commit 完成（裁決 2、6）。
 
-use std::io::Read;
 use std::path::Path;
 use std::process::Stdio;
 use std::thread;
@@ -48,21 +47,19 @@ pub fn git_worktree_name(dir: &Path, deadline: Instant) -> Option<String> {
     linked_name(git_dir, common_dir)
 }
 
-/// 純函式：git-dir 等於 `<common-dir>/worktrees/<名稱>` 時才回傳 `<名稱>`，
-/// 其他一律 `None`（主工作樹、非 git 目錄、submodule）。
+/// 純函式：git-dir 等於 `<common-dir>/worktrees/<名稱>` 且不再往下嵌套時
+/// 才回傳 `<名稱>`；主工作樹、非 git 目錄、submodule 皆回 `None`。
 pub(super) fn linked_name(git_dir: &Path, common_dir: &Path) -> Option<String> {
     let relative = git_dir.strip_prefix(common_dir).ok()?;
-    let segments: Vec<&str> = relative
-        .to_string_lossy()
-        .split('/')
-        .filter(|segment| !segment.is_empty())
-        .collect();
-    let len = segments.len();
-    if len < 2 || segments[len - 2] != "worktrees" {
-        return None;
+    let mut segments = relative.components();
+    match (segments.next(), segments.next(), segments.next()) {
+        (Some(std::path::Component::Normal(dir)), Some(std::path::Component::Normal(name)), None)
+            if dir == "worktrees" && !name.as_os_str().is_empty() =>
+        {
+            Some(name.as_os_str().to_string_lossy().into_owned())
+        }
+        _ => None,
     }
-    let name = segments[len - 1];
-    (!name.is_empty()).then_some(name.to_string())
 }
 
 /// 從 `origin` 解析 `workspace.repo`；沒有 `origin`、本機路徑、`file://` 或
@@ -88,7 +85,6 @@ fn run_git(dir: &Path, args: &[&str], deadline: Instant) -> Option<String> {
     let mut child = cmd.spawn().ok()?;
     let stdout = child.stdout.take()?;
     let rx = spawn_reader(Some(stdout), 64 * 1024);
-    let started = Instant::now();
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
@@ -96,7 +92,9 @@ fn run_git(dir: &Path, args: &[&str], deadline: Instant) -> Option<String> {
                 if !status.success() {
                     return None;
                 }
-                let remaining = deadline.saturating_duration_since(started).max(Duration::from_millis(50));
+                let remaining = deadline
+                    .saturating_duration_since(Instant::now())
+                    .max(Duration::from_millis(50));
                 match rx.recv_timeout(remaining) {
                     Ok(out) => {
                         return String::from_utf8(out)
@@ -111,7 +109,7 @@ fn run_git(dir: &Path, args: &[&str], deadline: Instant) -> Option<String> {
                 }
             }
             Ok(None) => {
-                if started.elapsed() >= GIT_TIMEOUT || Instant::now() >= deadline {
+                if Instant::now() >= deadline {
                     kill_group(&mut child);
                     return None;
                 }
@@ -137,11 +135,11 @@ fn parse_origin(url: &str) -> Option<RepoInfo> {
     parse_scp_like(url)
 }
 
-/// `scheme://` 之後的內容：已剝離使用者資訊，只保留 `host:port/path`。
-fn strip_scheme(url: &str) -> Option<String> {
+/// `scheme://` 之後的內容，不剝離使用者資訊（由 `parse_scheme_url` 處理）。
+fn strip_scheme(url: &str) -> Option<&str> {
     let (scheme, rest) = url.split_once("://")?;
     match scheme {
-        "https" | "http" | "ssh" => Some(rest.to_string()),
+        "https" | "http" | "ssh" => Some(rest),
         _ => None,
     }
 }
@@ -150,19 +148,19 @@ fn strip_scheme(url: &str) -> Option<String> {
 fn parse_scheme_url(rest: &str) -> Option<RepoInfo> {
     // fragment 與查詢字串絕不進入 JSON、日誌或錯誤，這裡直接捨棄。
     let rest = rest.split('#').next().unwrap_or(rest);
-    // 先剝離使用者資訊：最後一個 '@' 之前的為 userinfo，不保留。
-    let hostpath = rest.rsplit_once('@').map_or(rest, |(_, after)| after);
-    // 以第一個 '/' 分出 authority 與路徑。
-    let (authority, path) = match hostpath.find('/') {
-        Some(i) => (&hostpath[..i], &hostpath[i + 1..]),
-        None => (hostpath, ""),
+    let rest = rest.split('?').next().unwrap_or(rest);
+    // 用第一個 '/' 分成 authority 與路徑。
+    let (authority, path) = match rest.find('/') {
+        Some(i) => (&rest[..i], &rest[i + 1..]),
+        None => (rest, ""),
     };
-    let path = path.split('?').next().unwrap_or(path);
     // 路徑含 '@' 時無法判斷歸屬，整個省略。
     if path.contains('@') {
         return None;
     }
-    let host = host_of(authority);
+    // authority 取最後一個 '@' 之後（去掉 userinfo），再解析 host。
+    let hostpart = authority.rsplit_once('@').map_or(authority, |(_, after)| after);
+    let host = host_of(hostpart);
     from_parts(host, path)
 }
 
@@ -188,18 +186,21 @@ fn parse_scp_like(url: &str) -> Option<RepoInfo> {
     from_parts(host, path)
 }
 
-/// 從 `authority`（`host:port` 或 `[::1]:port`）取出 host，不含連接埠。
-fn host_of(authority: &str) -> &str {
-    if let Some(rest) = authority.strip_prefix('[') {
-        rest.split(']').next().unwrap_or(rest)
-    } else {
-        authority.split(':').next().unwrap_or(authority)
+/// 從 `authority`（`host:port` 或 `[::1]:port`）取出 host。
+/// 帶方括號的 IPv6 保留方括號；沒有 `]` 時整個省略。
+fn host_of(authority: &str) -> Option<&str> {
+    let rest = authority.strip_prefix('[')?;
+    let host = rest.split(']').next()?;
+    if host.is_empty() {
+        return None;
     }
+    Some(host)
 }
 
 /// 由 `host` 與路徑片段組成 `RepoInfo`；路徑需至少 `owner/name` 兩段，
 /// `name` 只去掉一次結尾的 `.git`。
-fn from_parts(host: &str, path: &str) -> Option<RepoInfo> {
+fn from_parts(host: Option<&str>, path: &str) -> Option<RepoInfo> {
+    let host = host?;
     if host.is_empty() {
         return None;
     }
