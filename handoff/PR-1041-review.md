@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1041-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 190882f29d1607d79ffd6ce0203a92db75123aae
+**Review：** PASS
+
+SA-403 第 2 批（PR #1041，head 190882f29）只改 docs 與 config/agent/cli 的 managed claudeMd 與 companyAnnouncements，與 REQ-340 FR-340-01／02 及 AC-340-01／02 對應：managed_claude_md::load 僅讀 managed 來源，非字串或空白回 None 且不警告；claude_md.rs 將 managed claudeMd 置於 out.block 最前，不經 claudeMdExcludes／--setting-sources，--safe-mode 不載入並寫 debug log；company_announcements 合併 managed 與各設定層、去重複、空白與非字串項目，--safe-mode 僅讀 managed；announcement.rs 純函式 pick，首次以標記檔 announcements-shown 判定並固定顯示第一則，之後隨機挑選，顯示後建立標記檔、寫入失敗不報錯，輸出經 for_stdout 過濾控制字元；interactive.rs 僅在互動模式歡迎畫面呼叫 show，故 -p 列印模式不出現公告亦不建立標記檔。新增單元測試與整合測試 s1～s13 分別覆蓋 managed 順序、僅 managed 生效、非法值略過、claudeMdExcludes 不影響、safe-mode／bare／--setting-sources 對照、@路徑不展開、子代理亦受 managed claudeMd、公告首次／隨機／標記檔／managed＋使用者層、無公告時不建立標記、控制字元過濾、-p 不顯示；CI 在此 head 已顯示 config --lib、sa403_、agent --lib 等過，0 失敗。檢查項目（巢狀目錄、備份暫存檔、衝突標記、scripts／hooks／.claude／.github／AGENTS.md、資源類策略路徑、憑證）皆無；13 檔 510 行全為新增，無刪除既有行與無任務外改動。
+
+**備註：**
+- announcement::show() 用 trust::list_path(&home).parent().unwrap() 定標記檔目錄；list_path 固定回傳 $HOME/.config/ommd/trusted-folders，parent 一定存在，實務不會 panic，屬觀察而非缺陷。
+- pick 的隨機索引用 gen_range(0..usize::MAX) % 長度，有極微小模組偏差，不影響 AC-340-02 的隨機驗證。
