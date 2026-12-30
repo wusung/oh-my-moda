@@ -13,7 +13,8 @@ impl AgenticLoop {
     pub(crate) fn compaction_base_tokens(&self) -> u64 {
         let system = self.system_text().map_or(0, |s| estimate_tokens(&s));
         let tools = serde_json::to_string(&self.tool_definitions()).map_or(0, |s| estimate_tokens(&s));
-        system + tools
+        let reminder = self.context_reminder_text().map_or(0, |s| estimate_tokens(&s));
+        system + tools + reminder
     }
 
     /// 送出摘要請求。歷史由 `entries` 傳入，不改 `self.history`、`skill_launches`、`LoopGuard`、

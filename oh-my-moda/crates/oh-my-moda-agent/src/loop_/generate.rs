@@ -111,6 +111,18 @@ impl AgenticLoop {
             }
         }
 
+        // FR-030-07：取代系統提示時，把 CLAUDE.md、技能清單、環境資訊、MCP 說明、
+        // 輸出風格以 <system-reminder> 夾帶為第一則 user 訊息。不改 messages 本身，
+        // 避免影響 i == 0 的判斷；不寫入會話紀錄。
+        if let Some(wrapped) = self.context_reminder_text() {
+            let mut message = serde_json::Map::new();
+            message.insert("role".to_string(), json!("user"));
+            message.insert("content".to_string(), json!(wrapped));
+            let has_system = openai_messages.first().and_then(|m| m["role"].as_str()) == Some("system");
+            let insert_at = if has_system { 1 } else { 0 };
+            openai_messages.insert(insert_at, json!(message));
+        }
+
         serde_json::to_string(&openai_messages).unwrap_or_else(|_| "[]".to_string())
     }
 

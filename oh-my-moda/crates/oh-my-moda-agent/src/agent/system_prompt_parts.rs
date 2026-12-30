@@ -43,19 +43,36 @@ pub(crate) fn write_claude_md(cell: &ClaudeMdCell, block: Option<String>) {
 pub(crate) struct SystemPromptParts {
     pub before: Vec<String>,
     pub after: Vec<String>,
+    /// FR-030-01／02：`--system-prompt[-file]` 取代系統提示時，CLAUDE.md 與動態段落
+    /// 改放第一則使用者訊息。`None` 表示現行行為（指示檔放進 system）。
+    pub reminder: Option<Vec<String>>,
 }
 
 impl SystemPromptParts {
     /// 組成系統提示：`before ++ [指示檔] ++ after`，以 `\n\n` 連接；全空白時為 `None`。
+    /// `reminder` 為 `Some` 時不把指示檔放進 system（已放進 reminder）。
     pub(crate) fn render(&self, claude_md: Option<&str>) -> Option<String> {
-        let joined = self
-            .before
-            .iter()
-            .map(String::as_str)
-            .chain(claude_md)
-            .chain(self.after.iter().map(String::as_str))
-            .collect::<Vec<_>>()
-            .join("\n\n");
+        let mut elements: Vec<&str> = self.before.iter().map(String::as_str).collect();
+        if self.reminder.is_none() {
+            if let Some(md) = claude_md {
+                elements.push(md);
+            }
+        }
+        elements.extend(self.after.iter().map(String::as_str));
+        let joined = elements.join("\n\n");
+        (!joined.trim().is_empty()).then_some(joined)
+    }
+
+    /// 組成第一則使用者訊息的提醒內容：指示檔在最前，接 `reminder` 各段，以 `\n\n` 連接；
+    /// 全空白時回 `None`。
+    pub(crate) fn render_reminder(&self, claude_md: Option<&str>) -> Option<String> {
+        let Some(reminder) = &self.reminder else { return None };
+        let mut elements: Vec<&str> = Vec::new();
+        if let Some(md) = claude_md {
+            elements.push(md);
+        }
+        elements.extend(reminder.iter().map(String::as_str));
+        let joined = elements.join("\n\n");
         (!joined.trim().is_empty()).then_some(joined)
     }
 }
