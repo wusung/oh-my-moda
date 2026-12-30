@@ -3,7 +3,7 @@
 //! 假 server 在第一次 `tools/call` 的回覆**之後**才送 `notifications/tools/list_changed`，
 //! 所以變動要輪詢，不能只查一次。每個情境用自己的目錄，紀錄才不會混在一起。
 
-use crate::d307_support::{all_lines, all_methods, pool, pool_with_request_timeout};
+use crate::d307_support::{all_methods, pool, request_lines};
 use oh_my_moda_mcp::McpClient;
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -81,7 +81,7 @@ async fn ac9_not_subscribed_without_capability() {
     }
 }
 
-/// 伺服器拒絕訂閱，或立即結束訂閱：工具照常可用，也不重新訂閱。
+/// 伺服器拒絕訂閱，或立即結束訂閱：工具仍可用，不重新訂閱。
 #[tokio::test]
 async fn ac9_failed_or_closed_subscription_keeps_tools() {
     for mode in ["discover_listen_error", "discover_listen_closed"] {
