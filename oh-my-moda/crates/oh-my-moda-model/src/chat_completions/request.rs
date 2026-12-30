@@ -195,21 +195,23 @@ fn convert_non_user(msg: &Value) -> Value {
 
 fn convert_assistant(msg: &Value) -> Value {
     let content = text_content(msg).unwrap_or_default();
-    let has_tool_calls = msg
-        .get("tool_calls")
-        .and_then(Value::as_array)
-        .is_some_and(|c| !c.is_empty());
+    let has_text = !content.is_empty();
+    let calls = msg.get("tool_calls").and_then(Value::as_array);
+    let has_tool_calls = calls.is_some_and(|c| !c.is_empty());
     let mut result = serde_json::Map::new();
     result.insert("role".to_string(), json!("assistant"));
-    if has_tool_calls {
-        result.insert("content".to_string(), Value::Null);
-    } else {
-        result.insert("content".to_string(), json!(content));
-    }
+    result.insert(
+        "content".to_string(),
+        if has_tool_calls && !has_text {
+            Value::Null
+        } else {
+            json!(content)
+        },
+    );
     if has_tool_calls {
         result.insert(
             "tool_calls".to_string(),
-            json!(msg.get("tool_calls").unwrap().as_array().unwrap().iter().map(convert_tool_call).collect::<Vec<_>>()),
+            json!(calls.unwrap().iter().map(convert_tool_call).collect::<Vec<_>>()),
         );
     }
     Value::Object(result)

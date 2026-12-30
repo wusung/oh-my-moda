@@ -31,7 +31,9 @@ fn full_history_request_json_matches_expected() {
                        {"id":"functions_Read_0","type":"function","function":{"name":"Read","arguments":""}}]},
         {"role":"tool","tool_call_id":"functions.Read:0","content":"boom","is_error":true},
         {"role":"tool","tool_call_id":"functions_Read_0","content":"ok"},
-        {"role":"assistant","content":"done"}]
+        {"role":"assistant","content":"look",
+         "tool_calls":[{"id":"functions.Write:1","type":"function","function":{"name":"Write","arguments":"{}"}}]},
+        {"role":"tool","tool_call_id":"functions.Write:1","content":"wrote"}]
     ).to_string();
     let req = build_request(&cfg, &prompt, None);
     let expected = json!({
@@ -46,7 +48,9 @@ fn full_history_request_json_matches_expected() {
                            {"id":"functions_Read_0","type":"function","function":{"name":"Read","arguments":"{}"}}]},
             {"role":"tool","tool_call_id":"functions_x2e_Read_x3a_0","content":"Error: boom"},
             {"role":"tool","tool_call_id":"functions_Read_0","content":"ok"},
-            {"role":"assistant","content":"done"}]
+            {"role":"assistant","content":"look",
+             "tool_calls":[{"id":"functions_x2e_Write_x3a_1","type":"function","function":{"name":"Write","arguments":"{}"}}]},
+            {"role":"tool","tool_call_id":"functions_x2e_Write_x3a_1","content":"wrote"}]
     });
     assert_eq!(req, expected);
 
