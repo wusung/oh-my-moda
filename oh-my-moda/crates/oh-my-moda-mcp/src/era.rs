@@ -268,6 +268,9 @@ pub async fn detect_stdio(
     Err(error)
 }
 
+/// 結束訊號送給整個行程群組時（例如 `ommd respawn`），伺服器可能比 ommd 先結束；等 ommd 也處理到訊號。
+const EXIT_SETTLE: Duration = Duration::from_millis(300);
+
 /// 探測或握手期間伺服器結束，重新啟動一次。
 /// ommd 正在結束時，伺服器是由 ommd 關閉的，不可再啟動：伺服器的啟動動作會多執行一次。
 async fn restart_legacy(
@@ -278,10 +281,12 @@ async fn restart_legacy(
     remaining: Duration,
     key: &(String, String),
 ) -> Result<(StdioConnection, Value)> {
+    let deadline = Instant::now() + remaining;
+    tokio::time::sleep(EXIT_SETTLE.min(remaining)).await;
     if crate::child_registry::is_exiting() {
         bail!("MCP server '{name}' was stopped because ommd is exiting");
     }
-    direct_legacy(name, server, sink, startup, remaining, key).await
+    direct_legacy(name, server, sink, startup, self::remaining(deadline), key).await
 }
 
 /// 直接送舊版握手（不探測），失敗時清快取。用於 AC-7 已知舊版與 A.4 重新啟動。
