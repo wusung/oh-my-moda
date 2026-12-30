@@ -55,11 +55,11 @@
 
 ### 本單狀態
 
-`673b6ed2f` 已由 lead 審查：**不通過**（2026-12-30），現已依「lead 審查」節重做第 2 部分並調整 REQ-237／REQ-241 AC，另開 commit `ad2667af1`（只含自己的三個檔），swe 仍不開工，等待 lead 審查。
+`673b6ed2f` 及 `ad2667af1`、`a010449b4` 已由 lead 審查：**不通過**（2026-12-30），改為分批重做。第 1 批（Bash、Read、Edit、Write）已依「lead 審查：ad2667af1、a010449b4 不通過，改為分批重做」節重寫，來源 A 為我 session 內各工具定義的 `description()` 與 `input_schema` 各參數說明原句，不引用官方網頁。第 1 批共 33 列（Bash 11、Read 10、Edit 8、Write 4），全部引用原句並判「已有」。第 2、3 批尚未做，swe 仍不開工，等待 lead 對第 1 批審查。
 
-**Received：** `git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h` → `ad2667af1`（2026-12-30）。
+**Received：** `git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h` → `<commit-hash-pending>`（2026-12-30；第 1 批待 commit）。
 
-**Done：** commit `a010449b4`（含 ad2667af1 與本次 P-08/P-13/P-14/P-15 判定修正）。各判定數量：第 1 部分 P-01～P-15 共 15 項（P-02/P-11 因來源不足改寫後仍採用；P-08/P-13/P-14/P-15 為功能需求或產品設定，需改程式，判「另案」共 4 項；其餘 11 項判「採用」）；第 2 部分共 26 項（已有 19，採用 1：T-todo-01，不適用 3：T-memory-01、T-structured_output-01、T-subagent-create-01（代表 ommd 專屬的 create/list/get/terminate_subagent 四工具），另案 1：T-read-04）。REQ-237 AC-237-04～07 與 REQ-241 AC-241-04／05 已改為「單元測試（提示/工具說明含指示）＋ 改前改後批次統計」兩類可測試條件。
+**Done：** 第 1 批第 2 部分（Bash/Read/Edit/Write，33 列）已重寫完畢，待 commit 後填入 hash；各列 6 欄皆有內容，檔案:行號以 `rg` 抽查過（read.rs:25-54，write.rs:24-45，edit.rs:24-45，bash/about.rs:7-43，bash.rs:242-249）。REQ-237、REQ-241 先不再修改，三批都通過後才一次修訂。
 
 ### lead 審查：`673b6ed2f` 不通過，請修正（2026-12-30）
 
