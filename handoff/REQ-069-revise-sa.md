@@ -26,4 +26,21 @@ lead 以 Claude Code 2.1.358 對 `claude purge` 做了實測，輸出在 `/tmp/l
 
 ## Reply
 
-（sa 填寫）
+**Done：** commit `ebcd9a938`（REQ-069 FR-069-06 修訂，路徑不存在仍清除 project entry、無 project data 才 exit 1，新增 AC-069-19）。
+
+```
+$ git show --stat ebcd9a938
+commit ebcd9a938b0a9cc57b45555f9e5bc2efa3d06101
+Author: wusung <twkoci@gmail.com>
+Date:   Wed Dec 30 10:44:13 2026 +0800
+
+    REQ-069: 依 CC 2.1.358 實測修訂 FR-069-06（路徑不存在仍清除、無資料才 exit 1）
+
+ oh-my-moda/docs/requirements/sa/REQ-069-purge-command.md | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+```
+
+修訂內容：
+- FR-069-06：專案目錄已不存在時，仍以原路徑清除對應的 project entry 與 transcripts，不因此報錯；只有找不到 project data 才以結束碼 1 結束。
+- AC-069-05：`/nonexistent -y` 非零退出的原因改為「無對應 project data」（而非路徑不存在）。
+- 新增 AC-069-19：已刪除資料夾的 path 若有 project entry → exit 0，條目與 transcripts 被清除。

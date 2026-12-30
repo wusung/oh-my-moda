@@ -27,4 +27,20 @@ lead 以 Claude Code 2.1.358 對 `ommd -p --input-format stream-json --output-fo
 
 ## Reply
 
-（sa 填寫）
+**Done：** commit `5c79291db`（REQ-031 FR-031-05 修訂，結束碼依最後一個回合、result 數可能少於 stdin 訊息數，新增 AC-031-21）。
+
+```
+$ git show --stat 5c79291db
+commit 5c79291dbdb408d3363993d6d49c006a66e65893
+Author: wusung <twkoci@gmail.com>
+Date:   Wed Dec 30 10:43:37 2026 +0800
+
+    REQ-031: 依 CC 2.1.358 實測修訂 FR-031-05（多輪合併、結束碼依最後一輪）
+
+ oh-my-moda/docs/requirements/sa/REQ-031-io-format.md | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+```
+
+修訂內容：
+- FR-031-05：多則 user 訊息可能批次合併為同一輪，`result` 數可能少於 stdin 訊息數；結束碼依最後一個回合（最後一輪成功則 exit 0，即使前面有失敗）。
+- 新增 AC-031-21：4 輪 400 error 後第 5 輪成功 → exit 0。
