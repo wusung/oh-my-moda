@@ -40,3 +40,5 @@
 安裝紀錄寫入失敗時不會留下 `.staging-*`：`Placed::roll_back(self)` 取得所有權，返回時就刪除暫存目錄，早於呼叫端的 `process::exit(1)`。`unwritable_registry_rolls_back` 以同樣的步驟（把 `registry.json.tmp` 建成目錄再重裝）確認沒有殘留，已通過。最後一個 commit 只加上說明這點的註解，行為不變；上列整套測試在前一個 commit `f43a70a12` 執行，之後重跑 `d276_`（13 項通過）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1026 ac43c2b1d24ddc2bbce5ab18d943c1c4100ecbd3（pr_merge.py）
