@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1026-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** e4f72cf1d5eec6c254a6c3d48778fe2f5715d944
+**Review：** PASS
+
+**備註：**
+- `archive.rs` `fetch_and_place` 對 URL 來源會先 `download_plugin_url(url)` 再 `Url::parse(url)` 解析一次，屬多餘解析，不影響正確性。
+- `parse_plugin_spec` 對 URL 來源直接回傳 `(url_name(spec), "default")`，source 欄位固定為 `"default"`，與 merge 平台單「登錄名稱去掉帳密與查詢字串」一致。
+- `docs/usage.md` 中舊版 D-276 已知限制（v0.8.0～v0.11.0）保留，新增 v0.12.0 行為描述，屬文件遞增更新。
