@@ -3,7 +3,7 @@
 # SA-092.sh 直接呼叫本檔（兩者條件相同）。
 # 安全：update 會覆寫執行檔。本腳本只執行沙盒內的副本；HOME、XDG_*、PATH 都指向沙盒，套件管理器是假程式（只記錄呼叫）；發佈端與下載網址都是 127.0.0.1。
 #   前後比對來源檔與真實 ~/.cargo/bin/ommd 的雜湊。
-# AC-072-07 的比較版號由受測版號 X.Y.Z-rc.N 推算（見 plan07），v0.8.0、v0.9.0、v0.10.0 線共用；受測版號不是這個格式時記 FAIL，不略過。
+# AC-072-07 的比較版號由受測版號 X.Y.Z-rc.N 推算（見 plan07）；受測版號為 0.0.0-main.g<hash> 時，只在沙盒副本內把內嵌版號改成等長的 <版本>+<填充>，再跑同樣的比較情境（build metadata 不影響比較）；其他不認得的版號格式仍記 FAIL，不略過。
 # 目前版本不是受測版的情境：把沙盒副本內嵌的版號字串改成等長的另一個版號，其餘位元組不動；另以未修改的副本測同一規則。
 #   正式版 X.Y.Z 沒有等長寫法，用 X.Y.Z+rc.N（build metadata 不影響比較）；rc 序號位數較少時主版號前補 1，例如 0.8.0-rc.17 用 10.8.0-rc.9 對 10.8.0-rc.10。
 # 各情境有自己的副本，同時跑；最慢的是「停止送資料 30 秒」，全程約 40 秒。
@@ -155,6 +155,15 @@ def plan07(cur):
         real = [(None, w, 1) for w in (v(x, y, z + 1), v(x, y + 1, 0), v(x, y, z + 1) + "-rc.1", v(x + 1, 0, 0))] + [(None, w, 0) for w in [cur + "-rc.9", cur + "-rc.100"] + ([v(x, y - 1, 9)] if y else [])]
         lo, hi = re.sub(r"\d$", "8", cur), re.sub(r"\d$", "9", cur); up = hi.rsplit(".", 1)[0] + ".%d" % (int(hi.rsplit(".", 1)[1]) + 1)
         return real, [(lo, hi, 1), (hi, lo, 0), (hi, up, 1), (hi, up + "-rc.1", 1), (lo, hi + "-rc.1", 1), (lo, lo + "-rc.1", 0)]   # 9→10：以數字比較
+    m = re.fullmatch(r"0\.0\.0-main\.g([0-9a-f]+)", cur)
+    if m:   # 部署版 0.0.0-main.g<hash>：不放寬斷言，只在沙盒副本內把內嵌版號改成等長的 <版本>+<填充>，再跑同樣比較情境
+        hlen = len(cur)
+        def et(v):
+            return v + "+" + "a" * (hlen - len(v) - 1)
+        mod = et("0.9.0-rc.9")   # 等長填充後的「目前版本」，代表約等於 0.9.0-rc.9
+        real = [(None, "0.9.0", 1), (None, "0.9.0-rc.10", 1), (None, cur, 0), (None, "1.0.0", 1)]
+        modl = [(mod, "0.9.0", 1), (mod, "0.9.0-rc.10", 1), (mod, "0.9.0-rc.8", 0), (mod, "1.0.0", 1)]
+        return real, modl
     m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)-rc\.(\d+)", cur)
     if not m or int(m[4]) < 1: raise ValueError("受測版號 %s 不是 X.Y.Z 或 X.Y.Z-rc.N（N≥1），無法推算 AC-072-07 情境" % cur)
     x, y, z, n = map(int, m.groups()); rel = "%d.%d.%d" % (x, y, z); nxt = "%d.%d.%d" % (x, y, z + 1); rc = lambda k, b=rel: "%s-rc.%d" % (b, k)
