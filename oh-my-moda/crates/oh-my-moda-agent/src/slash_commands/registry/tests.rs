@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::HashSet;
 
 #[test]
 fn names_are_sorted_and_unique() {
@@ -35,4 +36,51 @@ fn every_dispatched_command_is_listed() {
         seen += 1;
     }
     assert!(seen > 20, "只找到 {seen} 個分派分支");
+}
+
+/// REQ-296 FR-296-06：`unsupported::COMMANDS` 與 `unsupported::SKILLS` 一行一個、依字母序、
+/// 沒有重複，且互相不重疊，也不與 `registry::COMMANDS` 重疊（只給 `-p` 使用）。
+#[test]
+fn unsupported_lists_are_sorted_unique_and_non_overlapping() {
+    for list in [unsupported::COMMANDS, unsupported::SKILLS] {
+        for pair in list.windows(2) {
+            assert!(pair[0] < pair[1], "{} 應排在 {} 之後", pair[0], pair[1]);
+        }
+        let unique: HashSet<_> = list.iter().collect();
+        assert_eq!(unique.len(), list.len(), "{list:?} 不得有重複名稱");
+    }
+    let overlap: Vec<_> = unsupported::COMMANDS
+        .iter()
+        .filter(|n| unsupported::SKILLS.contains(n))
+        .collect();
+    assert!(overlap.is_empty(), "COMMANDS 與 SKILLS 不得重疊：{overlap:?}");
+    let cmd_names: Vec<&str> = COMMANDS.iter().map(|c| c.name).collect();
+    let overlap_cmd: Vec<_> = unsupported::COMMANDS
+        .iter()
+        .filter(|n| cmd_names.contains(n))
+        .collect();
+    assert!(overlap_cmd.is_empty(), "unsupported::COMMANDS 不得與 registry::COMMANDS 重疊：{overlap_cmd:?}");
+    let overlap_skill: Vec<_> = unsupported::SKILLS
+        .iter()
+        .filter(|n| cmd_names.contains(n))
+        .collect();
+    assert!(overlap_skill.is_empty(), "unsupported::SKILLS 不得與 registry::COMMANDS 重疊：{overlap_skill:?}");
+}
+
+/// REQ-296 第 1 批：17 個指令恰好是 `Unavailable` 的全部。
+#[test]
+fn unavailable_commands_are_exactly_the_seventeen() {
+    let names: Vec<_> = COMMANDS
+        .iter()
+        .filter(|c| c.print == PrintKind::Unavailable)
+        .map(|c| c.name)
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "/agent", "/copy", "/exit", "/help", "/keybindings", "/login", "/logout",
+            "/permission-mode", "/plan", "/quit", "/resume", "/run", "/skill", "/skill-doctor",
+            "/statusline", "/tasks", "/teleport",
+        ]
+    );
 }

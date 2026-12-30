@@ -4,6 +4,7 @@
 //! 只有設定 `skills.paths` 與外掛中附腳本的技能維持原本的執行方式；`.claude/skills` 的腳本不執行。
 
 use super::{registry, SlashCommandHandler};
+use crate::Agent;
 use crate::skill_catalog::SkillEntry;
 use crate::skills::{self, SkillDefinition};
 use crate::tool::skill::launch::Launch;
@@ -35,6 +36,24 @@ fn parse(input: &str) -> Option<(&str, &str)> {
     let (command, args) = input.split_once(char::is_whitespace).unwrap_or((input, ""));
     let name = command.strip_prefix('/').filter(|n| !n.is_empty())?;
     registry::find(command).is_none().then_some((name, args.trim()))
+}
+
+/// 判斷名稱是否有可供頂層 `/<名稱>` 使用的使用者定義項目（技能或自訂命令）。
+/// 與 [`SlashCommandHandler::find_top_level`] 共用同一份查找邏輯，不另寫一套。
+fn has_user_defined(agent: &Agent, name: &str) -> bool {
+    let registered = agent.skill_manager.resolve_skill(name).is_some();
+    let entry = (agent.skill_manager.discover && !agent.bare)
+        .then(|| agent.load_skill_catalog().resolve(name).cloned())
+        .flatten()
+        .filter(|e| e.skill_override != SkillOverride::Off);
+    registered || entry.is_some()
+}
+
+/// 頂層 `/<名稱>` 是否為使用者定義的技能或自訂命令（`name` 不含 `/`）。
+/// 判斷與 [`find_top_level`] 相同：`skill_manager.resolve_skill` 找得到，
+/// 或（`discover` 而且不是 `bare`）技能目錄找得到，而且 `skill_override` 不是 `Off`。
+pub fn is_user_defined(agent: &Agent, name: &str) -> bool {
+    has_user_defined(agent, name)
 }
 
 impl SlashCommandHandler {

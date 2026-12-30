@@ -4,6 +4,7 @@
 //! 這裡只負責及早報錯；真正的把關在 `Settings::model_access`，漏掉的入口在請求時仍會被拒絕。
 
 use crate::args::Args;
+use oh_my_moda_agent::slash_commands::registry::{self, PrintKind};
 use oh_my_moda_config::settings::Settings;
 
 /// 會被拒絕時印出原因並以結束碼 1 結束。
@@ -21,9 +22,17 @@ pub(crate) fn is_local_print(input: &str, output_format: &str) -> bool {
 
 /// 互動模式與 `-p` 啟動時的檢查；不使用模型的模式略過。
 pub(crate) fn check_session_start(args: &Args) {
-    let local_command = args.print && !args.disable_slash_commands && is_local_print(args.prompt.join(" ").trim(), &args.output_format);
+    let prompt = args.prompt.join(" ").trim();
+    let local_command = args.print && !args.disable_slash_commands && is_local_print(prompt, &args.output_format);
+    // SA-318：`PrintKind::Unavailable` 的指令一定不會送到模型，故放行（不看 endpoint 信任）。
+    // 格式不是 stream-json、沒有 `--disable-slash-commands`；只用判定表判斷。
+    // 「尚未支援的名稱」不在 `registry::COMMANDS` 內，不會在此放行（可能被同名自訂蓋過）。
+    let unavailable_print = args.print
+        && !args.disable_slash_commands
+        && args.output_format != "stream-json"
+        && registry::from_prompt(prompt).map_or(false, |c| c.print == PrintKind::Unavailable);
     let no_model = args.startup_download || args.ide || args.vscode_insiders;
-    if no_model || local_command {
+    if no_model || local_command || unavailable_print {
         return;
     }
     // 警告由之後的正式載入印出，這裡不重複。
