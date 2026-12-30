@@ -45,3 +45,5 @@ Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/D-335-swe-20262704
 驗收腳本 `SA-209-swe-ommd-edit-failure-defect.sh` 仍比對舊訊息，由 qa 更新。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1044 4e19f3035742082c061a624e00c122f62b899a9b（pr_merge.py）

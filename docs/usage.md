@@ -2153,7 +2153,7 @@ To use this endpoint with ommd, set OMMD_BASE_URL, or model.endpoint in ~/.ommd/
   - `HTTP_PROXY`、`HTTPS_PROXY`（含小寫）：會連線的命令在送出任何請求前以結束碼 1 結束，並指出是哪個變數；`NO_PROXY` 包含端點時也一樣。`ommd --version` 等不連線的命令不受影響。使用者設定檔與 `--settings` 的 `env` 也會檢查這些變數，訊息會寫出是哪個檔案。v0.11.0 只檢查格式，不使用設定檔的代理（見上一項）。v0.12.0 起（尚未出版），`ommd respawn` 停止舊行程之前，也會檢查該工作階段 `--settings` 的代理。
   - `ALL_PROXY`（含小寫）：照常啟動，要經過它的請求才會失敗。`NO_PROXY` 包含的主機仍直接連線；另外設了可用的 `HTTP_PROXY` 或 `HTTPS_PROXY` 時改用該代理。
   - 省略 `http://` 的 `主機:連接埠` 視為 `http://`；空白的值視為沒有設定。錯誤訊息不會顯示變數的值。
-- **代理網址的協定寫成大寫 `SOCKS5://` 時，ommd 會直接連線，沒有提示（SA-376，v0.8.0 起，目標 v0.12.0 修正）。** `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 都一樣。ommd 不支援 SOCKS 代理，請改用小寫 `http://` 開頭的 HTTP 代理，並確認代理端有收到請求。
+- **v0.11.0 以前：代理網址的協定寫成大寫 `SOCKS5://` 時，ommd 會直接連線，沒有提示（SA-376）。** `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 都一樣。ommd 不支援 SOCKS 代理，請改用小寫 `http://` 開頭的 HTTP 代理，並確認代理端有收到請求。v0.12.0 起（尚未出版）的行為見「企業網路：代理與自訂 CA」。
 - **v0.9.0、v0.10.0：端點送完回覆後直接關閉 TLS 連線時，ommd 不顯示回覆，只顯示讀取失敗（D-244）。** `-p` 會以結束碼 1 結束。經過 TLS 檢查設備，或端點會直接關閉連線時，可能遇到這個問題，沒有設定可以避開。v0.11.0 起，收到完整回覆就會顯示，不等連線關閉；回覆中途斷線仍會回報錯誤。
 
 互動模式斜線命令（對應 Claude Code `/login`／`/logout`）：
@@ -3964,6 +3964,17 @@ ommd -p "/output-style concise"     # 輸出：Output style set to Concise. Save
 
 （對應 D-025）
 
+### Edit 工具一次取代全部，以及失敗時的行號（D-335，v0.12.0 起，尚未出版）
+
+- `old_string` 在檔案中出現多次時，Edit 預設失敗，檔案不變。設 `replace_all` 為 `true` 就取代全部；核准提示會列出每一處改動。
+- 失敗訊息會附上位置，讓模型知道要重讀哪幾行：
+  - 出現多次：列出各處的起始行號，最多 10 個。
+  - 找不到，但檔案中有一段內容至少一半的行相同：列出那一段的行號，以及 `old_string` 中不符的行。
+  - `old_string` 把換行寫成字面的 `\n`：提示改用真正的換行。
+- 附加的位置只有行號，不含檔案內容。Edit 不會自行猜測要改哪裡。
+
+（對應 D-335）
+
 ### Edit 工具處理 BOM／CRLF 檔案（SA-209-swe-ommd-edit-failure-defect）
 
 Edit 可直接編輯帶 UTF-8 BOM 或使用 CRLF（Windows）換行的檔案，不需要先轉檔：
@@ -4430,9 +4441,42 @@ MCP 伺服器可以在連線時提供一段使用說明（`instructions`），�
 
 （對應 SA-273 / REQ-267）
 
+### 企業網路：代理與自訂 CA（SA-376，v0.12.0 起，尚未出版）
+
+```bash
+export HTTPS_PROXY=http://proxy.example.com:8080
+export NO_PROXY=localhost,127.0.0.1,.internal.example.com
+export NODE_EXTRA_CA_CERTS=/path/to/ca.pem
+```
+
+這些變數也可以寫在使用者設定檔的 `env`。
+
+**代理。** 規則與 Claude Code 相同，v0.12.0 起有三項改變：
+
+- **`http` 與 `https` 端點使用同一個代理。** 依 `https_proxy`、`HTTPS_PROXY`、`http_proxy`、`HTTP_PROXY` 的順序，使用第一個有值的變數；都沒有時才看 `all_proxy`、`ALL_PROXY`。以前 `HTTPS_PROXY` 不用於 `http://` 端點，現在會。
+- **本機端點也會經過代理。** 端點是 `localhost` 或 `127.0.0.1`（例如本機的 LiteLLM）而且設了代理時，請把它列入 `NO_PROXY`。
+- **`NO_PROXY` 可用逗號或空白分隔**，`*` 表示全部直接連線；每一項涵蓋該網域與子網域。
+
+代理只支援 `http://` 與 `https://`。使用其他協定（例如 `socks5://`，不分大小寫）時：
+
+- 在 `HTTPS_PROXY`、`HTTP_PROXY`：照常啟動，但要經過代理的請求會失敗，訊息指出是哪個變數。`NO_PROXY` 包含的主機仍直接連線。
+- 在 `ALL_PROXY`：啟動時警告並忽略該變數；**沒有其他可用的代理變數時會直接連線**。
+
+**自訂 CA。** 連線因憑證不受信任而失敗時，錯誤訊息會提示 `NODE_EXTRA_CA_CERTS`。
+
+| 變數 | 說明 |
+|---|---|
+| `NODE_EXTRA_CA_CERTS` | PEM 檔案路徑，可含多張憑證；加入信任清單，不取代其他來源。讀不到檔案或憑證無法解析時警告並略過 |
+| `CLAUDE_CODE_CERT_STORE` | 以逗號分隔的 `system`（系統憑證庫）與 `bundled`（隨 ommd 附帶的 Mozilla 憑證），預設兩者都用。只選 `system` 而系統沒有可用的憑證時，改用 `bundled`。無法辨識的值會警告並略過 |
+
+- 自訂的 CA 憑證同樣要符合下一節的規定，例如必須標示為 CA。
+- 不支援 `NODE_TLS_REJECT_UNAUTHORIZED=0`：啟動時警告，憑證照常驗證。
+- 採用了哪些來源、檔案與憑證張數，寫在 debug log（`--debug=network`）。
+- 尚未支援：用戶端憑證（mTLS）、在 `/status` 顯示代理與憑證設定。
+
 ### TLS 拒絕非 CA／限定其他用途的根與中繼憑證（SA-261 / REQ-255，breaking）
 
-對標 Claude Code 2.1.347。ommd 所有 HTTPS 連線（模型端點、WebFetch、plugin／install／update 下載、MCP OAuth 與健康檢查）改由 rustls 驗證憑證（不再使用 OpenSSL），信任錨仍取自系統憑證庫（含 `SSL_CERT_FILE`／`SSL_CERT_DIR`），並額外拒絕：
+對標 Claude Code 2.1.347。ommd 所有 HTTPS 連線（模型端點、WebFetch、plugin／install／update 下載、MCP OAuth 與健康檢查）改由 rustls 驗證憑證（不再使用 OpenSSL），信任錨取自系統憑證庫（含 `SSL_CERT_FILE`／`SSL_CERT_DIR`；v0.12.0 起加上隨 ommd 附帶的 Mozilla 憑證與 `NODE_EXTRA_CA_CERTS`），並額外拒絕：
 
 - 受信根憑證或中繼憑證未標示為 CA（缺 `basicConstraints CA:TRUE`）→ 拒絕連線（內部原因為 `certificate is not a CA`）；
 - 根或中繼憑證帶 `keyUsage` 但不含 `keyCertSign`，或帶 `extendedKeyUsage` 但不含 `serverAuth`（限定其他用途）→ 拒絕連線（內部原因為 `certificate not valid for this usage`）。
@@ -6028,6 +6072,87 @@ Bash 工具支援 `run_in_background`：設為 `true` 時命令立即回傳 `{ta
 - 子代理結束（完成／失敗／中斷）：停止該子代理啟動的背景任務；主對話啟動的不受影響。
 - `-p` 印出結果後：等待主對話啟動的背景任務結束或到期，再離開；等待中 Ctrl-C 立即停止全部。
 - ommd 結束（含 Ctrl-C、SIGTERM、SIGHUP）：兜底對各行程群組送 SIGTERM，最多等 2 秒，還在的送 SIGKILL。
+
+## 自訂模型供應商：`providers`（v0.12.0 起，尚未出版）
+
+除了 moda，也可以在設定檔定義其他相容 OpenAI Chat Completions 的供應商，以 `<供應商>/<模型>` 選用，例如 `--model openrouter/qwen/qwen3-coder`。
+
+可用 `--model`、`OMMD_MODEL`、設定檔的 `model`、子代理的 `model`、`CLAUDE_CODE_AUTO_MODE_MODEL` 與 `OMMD_DEFAULT_HAIKU_MODEL` 選用。使用自訂供應商時，對話不需要 moda 的金鑰，也不會改送 moda。
+
+目前的限制：
+
+- 會話中不能以 `/model` 換到自訂供應商，請以 `--model` 重新啟動。
+- `fallbackModel` 中的自訂供應商會略過。
+- 啟動時不檢查模型名稱是否存在，寫錯時由供應商在第一次請求回報錯誤。
+
+### 資料會送到哪裡
+
+- 對話內容、讀取的檔案、命令輸出、`CLAUDE.md` 等指示檔，都會送到所選的供應商，並適用該供應商的條款與資料保留政策。
+
+### 設定範例
+
+寫在 `~/.ommd/settings.json`。三個範例都**未實測**：只以本機的假伺服器驗證過，沒有連線到實際的服務。
+
+```json
+{
+  "providers": {
+    "openai": {
+      "baseURL": "https://api.openai.com/v1",
+      "env": ["OPENAI_API_KEY"]
+    },
+    "openrouter": {
+      "baseURL": "https://openrouter.ai/api/v1",
+      "env": ["OPENROUTER_API_KEY"],
+      "models": {
+        "qwen/qwen3-coder": { "limit": { "context": 262144, "output": 65536 } }
+      }
+    },
+    "ollama": { "baseURL": "http://127.0.0.1:11434/v1" }
+  }
+}
+```
+
+| 鍵 | 說明 |
+|---|---|
+| `baseURL` | 必填，要包含版本路徑，例如 `/v1` |
+| `env` | 存放金鑰的環境變數名稱，依序採用第一個有值的 |
+| `apiKey` | 直接寫金鑰。不支援 `${變數}`，要用環境變數時請寫 `env` |
+| `models` | 補充模型的資料，例如 context 長度。不是允許清單 |
+| `compatibility.maxTokensField` | 輸出上限的欄位名稱：`max_tokens` 或 `max_completion_tokens`。`api.openai.com` 預設後者，其他預設前者；也可寫在 `models` 的個別模型內 |
+| `headers` | 每個請求額外附上的 HTTP 標頭，只送給這個供應商。不能設定 `Authorization`、`Content-Type`、`User-Agent` 等由 ommd 管理的標頭 |
+
+- 供應商的 id 只能使用小寫英文字母、數字、`-`、`_`、`.`，以英文字母或數字開頭。`moda` 是內建的供應商，在這裡只接受 `apiKey`；`chatgpt` 與 `github-copilot` 是保留名稱，不能使用。
+- 只有第一個 `/` 之前的文字與已定義的 id 完全相同時，才視為供應商；否則整個名稱都當作 moda 的模型。
+- 自訂供應商的模型名稱不能包含 `#`。
+- 某個供應商的設定有誤時，只停用該供應商，並在啟動時說明原因。
+
+### 可以寫在哪裡
+
+只接受使用者設定檔、`--settings` 與 managed 設定。同一個 id 出現在多處時，整筆採用優先順序最高的那一份，不會混合。
+
+專案內的設定檔（`ommd.json`、`.claude/settings.json`、`.claude/settings.local.json`）有以下限制，已信任的資料夾也一樣：
+
+- `providers` 中 `moda` 以外的項目會被忽略，並顯示警告。
+- `model`、`fallbackModel`，以及專案或外掛提供的子代理的 `model`，不能換到另一個供應商；會換供應商的值會被忽略，並顯示警告。
+
+### 金鑰
+
+金鑰依序取自該供應商的 `apiKey`、`ommd auth login --provider <id>` 儲存的憑證、`env` 列出的變數。moda 的金鑰與自訂供應商的金鑰不會互相使用。
+
+都沒有金鑰時：
+
+- 有寫 `env`：報錯並列出變數名稱，不送出請求。`baseURL` 是本機位址時例外，照常送出。
+- 沒有寫 `env`：照常送出，不帶 `Authorization` 標頭，適用不需要金鑰的本機服務。
+
+`env` 列出的變數不會交給 Bash、hooks、`statusLine`、stdio MCP 伺服器等子程序。因此把 `GITHUB_TOKEN` 這類共用的變數列入後，Bash 內的 `gh` 也讀不到它。MCP 伺服器確實需要時，請在該伺服器的 `env` 明確設定。
+
+### `http` 只能用於本機
+
+`baseURL` 必須是 `https`。`http` 只接受 `localhost`、`127.0.0.0/8` 與 `[::1]`，區域網路位址也不接受。服務在另一台主機而且只有 `http` 時，請用 SSH 通道轉到本機，再把 `baseURL` 設為 `http://127.0.0.1:11434/v1`：
+
+```bash
+ssh -N -L 11434:127.0.0.1:11434 user@server
+```
 
 ## 核准選單的「不再詢問」與切換模式（v0.12.0 起）
 

@@ -63,7 +63,8 @@ impl FilePreview {
                 },
             }
         } else {
-            match edit::plan(path, text("old_string")?, text("new_string")?, |path| read_regular(path, MAX_EXISTING)) {
+            let replace_all = edit::replace_all(args).unwrap_or(false);
+            match edit::plan(path, text("old_string")?, text("new_string")?, replace_all, |path| read_regular(path, MAX_EXISTING)) {
                 Ok(plan) => Content::Known { old: plan.before, new: plan.after },
                 Err(_) => Content::Edited,
             }

@@ -569,7 +569,7 @@ pub(super) fn allow_bash_settings() -> Arc<Settings> {
     Arc::new(s)
 }
 
-fn repeated_tool_call_model(tool_name: &str, args: Value, repeats: usize) -> MockModel {
+pub(super) fn repeated_tool_call_model(tool_name: &str, args: Value, repeats: usize) -> MockModel {
     let responses = (0..repeats)
         .map(|i| Generation {
             thinking: Vec::new(), usage: None,

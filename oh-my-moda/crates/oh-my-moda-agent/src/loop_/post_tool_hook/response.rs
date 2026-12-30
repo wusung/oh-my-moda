@@ -36,8 +36,11 @@ impl FileBefore {
                     .and_then(|bytes| String::from_utf8(bytes).ok())
                     .map_or(Self::Unknown, Self::Existing),
             },
-            "edit" => edit::plan(path, text("old_string"), text("new_string"), |path| read_regular(path, u64::MAX))
-                .map_or(Self::EditRefused, Self::Edit),
+            "edit" => {
+                let replace_all = edit::replace_all(args).unwrap_or(false);
+                edit::plan(path, text("old_string"), text("new_string"), replace_all, |path| read_regular(path, u64::MAX))
+                    .map_or(Self::EditRefused, Self::Edit)
+            }
             _ => Self::Unknown,
         }
     }
@@ -147,8 +150,9 @@ fn write(input: &Value, before: &FileBefore) -> Value {
 }
 
 fn edit(input: &Value, before: &FileBefore) -> Value {
+    let replace_all = edit::replace_all(input).unwrap_or(false);
     let mut out = json!({"filePath": input["path"], "oldString": input["old_string"], "newString": input["new_string"],
-        "userModified": false, "replaceAll": false});
+        "userModified": false, "replaceAll": replace_all});
     if let FileBefore::Edit(plan) = before {
         out["originalFile"] = json!(plan.before);
         out["structuredPatch"] = json!(patch(&plan.before, &plan.after));

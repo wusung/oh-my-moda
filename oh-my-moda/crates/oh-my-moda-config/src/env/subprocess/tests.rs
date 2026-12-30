@@ -4,9 +4,10 @@ use std::ffi::OsStr;
 #[test]
 fn removes_only_the_listed_variables() {
     let mut cmd = Command::new("true");
-    remove_inherited_credentials(&mut cmd);
+    remove_keys(&mut cmd, &BTreeSet::from(["ACME_KEY".to_string()]));
     let mut removed: Vec<_> = cmd.get_envs().map(|(k, v)| (k.to_owned(), v.is_none())).collect();
-    let mut expected: Vec<_> = SENSITIVE_ENV_VARS.iter().map(|k| (OsStr::new(k).to_owned(), true)).collect();
+    let names = SENSITIVE_ENV_VARS.iter().chain(&["ACME_KEY"]);
+    let mut expected: Vec<_> = names.map(|k| (OsStr::new(k).to_owned(), true)).collect();
     removed.sort();
     expected.sort();
     assert_eq!(removed, expected);

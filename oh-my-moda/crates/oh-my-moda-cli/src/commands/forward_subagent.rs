@@ -16,7 +16,7 @@ pub(crate) async fn run(subagent_type: String, prompt: String, task_id: Option<S
     endpoint_trust::exit_if_blocked(&settings);
     // SA-039：與 `-p` 主路徑相同走 build_model（Anthropic Messages，D-037），
     // 原 ModaModel 打 /chat/completions，子代理在 Anthropic 端點上無法執行。
-    let model = Arc::new(build_model(&settings, args.model.as_deref()));
+    let model = build_model(&settings, args.model.as_deref());
     let mut agent = Agent::new(model, settings.clone());
     crate::tools::remove_denied_tools(&mut agent); // REQ-013／REQ-016 FR-016-06：裸名 deny 的內建工具不送往模型
     agent.set_default_agent_type(args.agent.clone());
