@@ -6,6 +6,7 @@
 
 use super::imports::{Importer, Scope};
 use super::{render_layer, ClaudeMdInjection, LoadedFile};
+use oh_my_moda_config::claude_md_excludes::ClaudeMdExcludes;
 use oh_my_moda_config::path_rules::Globs;
 use oh_my_moda_config::trusted_rules::{self, TrustedRules};
 use oh_my_moda_config::{debug, env, link_registry, safe_mode};
@@ -49,7 +50,13 @@ struct Source<'a> {
 }
 
 /// 把規則接在指示檔之後：先使用者層，再專案層，各依路徑排序。
-pub(super) fn append(out: &mut ClaudeMdInjection, importer: &mut Importer, cwd: &Path, home: &Path) {
+pub(super) fn append(
+    out: &mut ClaudeMdInjection,
+    importer: &mut Importer,
+    cwd: &Path,
+    home: &Path,
+    excludes: &ClaudeMdExcludes,
+) {
     let root = super::find_project_root(cwd);
     let user = Source { class: "user", dir: home.join(".claude/rules"), base: cwd, inside: None };
     let project = Source { class: "project", dir: root.join(".claude/rules"), base: &root, inside: Some(&root) };
@@ -64,12 +71,17 @@ pub(super) fn append(out: &mut ClaudeMdInjection, importer: &mut Importer, cwd: 
         } else if sources.as_deref().is_some_and(|list| !list.split(',').any(|name| name.trim() == source.class)) {
             debug::log("rules", format!("skipped {} rules: excluded by --setting-sources", source.class));
         } else {
-            load(&source, importer, out);
+            load(&source, importer, out, excludes);
         }
     }
 }
 
-fn load(source: &Source, importer: &mut Importer, out: &mut ClaudeMdInjection) {
+fn load(
+    source: &Source,
+    importer: &mut Importer,
+    out: &mut ClaudeMdInjection,
+    excludes: &ClaudeMdExcludes,
+) {
     let mut found = Scan { source, trusted: None, dirs: HashSet::new(), files: Vec::new() };
     found.walk(&source.dir);
     found.files.sort_by(|a, b| a.path.cmp(&b.path));
@@ -79,6 +91,11 @@ fn load(source: &Source, importer: &mut Importer, out: &mut ClaudeMdInjection) {
         // 同一個檔案可能有多個名稱，或已由指示檔匯入。
         if importer.already_loaded(&file.real) {
             log("already-loaded", &file.path);
+            continue;
+        }
+        // 先判斷排除：連結路徑與解析後的路徑任一符合就不載入，不印警告（裁決 9、10）。
+        if excludes.excludes(&file.path, Some(&file.real)) {
+            log("excluded", &file.path);
             continue;
         }
         let text = match read(&file.real) {
@@ -207,6 +224,47 @@ pub(crate) fn log(outcome: &str, path: &Path) {
 
 fn one_line(text: &str) -> String {
     text.replace(char::is_control, "?")
+}
+
+/// 掃描 `dir/.claude/rules/**/*.md`：回傳應載入為指示層的無 `paths` 規則路徑。
+/// 帶 `paths` 的規則記錄 `rule loaded (add-dir-scoped)` 並略載（裁決 14）；
+/// 被 `claudeMdExcludes` 排除的記錄 `rule loaded (excluded)` 並略載（裁決 16）。
+pub(crate) fn add_dir_rule_files(dir: &Path, excludes: &ClaudeMdExcludes) -> Vec<PathBuf> {
+    let rules_dir = dir.join(".claude").join("rules");
+    let mut out = Vec::new();
+    if !rules_dir.is_dir() {
+        return out;
+    }
+    let mut files = Vec::new();
+    collect_md(&rules_dir, &mut files);
+    files.sort_by(|a, b| a.cmp(b));
+    for path in files {
+        let Ok(real) = path.canonicalize() else { continue };
+        if excludes.excludes(&path, Some(&real)) {
+            log("excluded", &path);
+            continue;
+        }
+        let Ok(text) = link_registry::read_to_string(&real) else { continue };
+        let parsed = frontmatter::parse(&text);
+        if patterns::expand(&parsed.paths).is_some() {
+            log("add-dir-scoped", &path);
+        } else {
+            out.push(path);
+        }
+    }
+    out
+}
+
+fn collect_md(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_md(&path, out);
+        } else if path.extension().is_some_and(|ext| ext == "md") {
+            out.push(path);
+        }
+    }
 }
 
 #[cfg(all(test, unix))]

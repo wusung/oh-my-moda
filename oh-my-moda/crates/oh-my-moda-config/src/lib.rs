@@ -6,6 +6,7 @@ pub mod autocompact_window;
 pub mod bash_script;
 pub mod bash_words;
 pub mod block;
+pub mod claude_md_excludes;
 pub mod command_path;
 pub mod credentials;
 pub mod debug;

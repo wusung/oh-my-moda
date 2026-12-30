@@ -32,6 +32,7 @@
 //! Injected content is the raw file content (UTF-8 decoded, byte-for-byte,
 //! no truncation, no summarization — NFR-008-03).
 
+use oh_my_moda_config::claude_md_excludes::ClaudeMdExcludes;
 use oh_my_moda_config::settings::Settings;
 use std::path::{Path, PathBuf};
 
@@ -124,46 +125,124 @@ pub struct ClaudeMdInjection {
 /// Missing files are skipped silently. Unreadable files produce exactly
 /// one warning line each; the remaining layers are still loaded.
 pub fn load_injection(cwd: &Path, home: &Path) -> ClaudeMdInjection {
-    load_layers(hierarchy(cwd, home), None)
+    // code_review：不套用 claudeMdExcludes（裁決 11）。
+    load_layers(hierarchy(cwd, home), None, None)
 }
 
 /// Like [`load_injection`], and expands the `@path` imports of every layer (REQ-312) and loads the rule files (REQ-182).
+/// 環境變數 `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD`（後援 `OMMD_ADDITIONAL_DIRECTORIES_CLAUDE_MD`）
+/// 只有 `1`、`true` 算開啟（裁決 12）；遵循 `tool/mcp/instructions.rs` 的 `LIMIT_ENV` 寫法。
+fn add_dir_claude_md_enabled() -> bool {
+    let value = |name: &str| std::env::var(name).ok();
+    ["CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD", "OMMD_ADDITIONAL_DIRECTORIES_CLAUDE_MD"]
+        .iter()
+        .find_map(|name| value(name))
+        .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true"))
+}
+
+/// 把 `--add-dir` 載入的結果併進 `out`（區塊、警告、檔案去重、scoped 規則）。
+fn merge_add_dir(out: &mut ClaudeMdInjection, add: ClaudeMdInjection) {
+    if let Some(block) = add.block {
+        out.block = Some(match &out.block {
+            Some(b) => format!("{b}\n\n{block}"),
+            None => block,
+        });
+    }
+    out.warnings.extend(add.warnings);
+    for f in add.files {
+        if !out.files.iter().any(|existing| existing.path == f.path) {
+            out.files.push(f);
+        }
+    }
+    out.scoped.extend(add.scoped);
+}
+
 pub fn load_with_imports(cwd: &Path, home: &Path, settings: &Settings) -> ClaudeMdInjection {
+    let excludes = ClaudeMdExcludes::load();
     let mut importer = imports::Importer::new(settings, cwd, home);
-    let mut out = load_layers(hierarchy(cwd, home), Some(&mut importer));
-    rules::append(&mut out, &mut importer, cwd, home);
+    let mut out = load_layers(hierarchy(cwd, home), Some(&mut importer), Some(&excludes));
+    rules::append(&mut out, &mut importer, cwd, home, &excludes);
+    // 非 bare 模式、環境變數開啟時：接在專案規則之後載入 --add-dir 目錄（裁決 13）。
+    if add_dir_claude_md_enabled() {
+        let add = load_add_dirs(
+            oh_my_moda_config::add_dir::cli_dirs(),
+            cwd,
+            settings,
+            &mut importer,
+            &excludes,
+        );
+        merge_add_dir(&mut out, add);
+    }
     out
 }
 
-/// REQ-015 FR-015-04: instruction files of the `--add-dir` directories (used with
-/// `--bare`), in flag order. A file reachable by several names (e.g. `CLAUDE.md`
-/// symlinked to `AGENTS.md`) is loaded once.
-/// Imports are expanded; files outside the added directory need approval.
-pub fn load_add_dirs(dirs: &[PathBuf], cwd: &Path, home: &Path, settings: &Settings) -> ClaudeMdInjection {
+/// REQ-015 FR-015-04: instruction files of the `--add-dir` directories, in flag order.
+/// A file reachable by several names (e.g. `CLAUDE.md` symlinked to `AGENTS.md`) is loaded once.
+/// `.claude/rules/**/*.md` 規則也一起掃描：無 `paths` 的載入為指示，帶 `paths` 的僅記錄並略載（裁決 14）。
+/// `claudeMdExcludes` 亦適用（裁決 16）。
+/// bare 模式：載入 `--add-dir` 目錄的指示檔（不套用 env 閘門，行維持既有；裁決 15）。
+/// `claudeMdExcludes` 同樣適用（裁決 16）。
+pub(crate) fn load_add_dir_session(cwd: &Path, home: &Path, settings: &Settings) -> ClaudeMdInjection {
+    let excludes = ClaudeMdExcludes::load();
+    let mut importer = imports::Importer::new(settings, cwd, home);
+    load_add_dirs(oh_my_moda_config::add_dir::cli_dirs(), cwd, settings, &mut importer, &excludes)
+}
+
+pub fn load_add_dirs(
+    dirs: &[PathBuf],
+    cwd: &Path,
+    settings: &Settings,
+    importer: &mut imports::Importer,
+    excludes: &ClaudeMdExcludes,
+) -> ClaudeMdInjection {
     let mut seen: Vec<PathBuf> = Vec::new();
     let mut layers = Vec::new();
     for dir in dirs {
+        let Ok(dir_real) = dir.canonicalize() else { continue };
         for (tag, rel) in [
             ("add-dir CLAUDE.md", "CLAUDE.md"),
             ("add-dir .claude/CLAUDE.md", ".claude/CLAUDE.md"),
             ("add-dir AGENTS.md", "AGENTS.md"),
             ("add-dir .claude/AGENTS.md", ".claude/AGENTS.md"),
+            ("add-dir CLAUDE.local.md", "CLAUDE.local.md"),
+            ("add-dir AGENTS.local.md", "AGENTS.local.md"),
         ] {
             let path = dir.join(rel);
             let Ok(canon) = path.canonicalize() else { continue };
             if !seen.contains(&canon) {
                 seen.push(canon);
-                layers.push(ClaudeMdLayer { tag, path, root: dir.canonicalize().ok() });
+                layers.push(ClaudeMdLayer { tag, path, root: Some(dir_real.clone()) });
+            }
+        }
+        for path in rules::add_dir_rule_files(dir, excludes) {
+            let Ok(real) = path.canonicalize() else { continue };
+            if !seen.contains(&real) {
+                seen.push(real);
+                layers.push(ClaudeMdLayer {
+                    tag: "add-dir rule",
+                    path,
+                    root: Some(dir_real.clone()),
+                });
             }
         }
     }
-    load_layers(layers, Some(&mut imports::Importer::new(settings, cwd, home)))
+    load_layers(layers, Some(importer), Some(excludes))
 }
 
-fn load_layers(layers: Vec<ClaudeMdLayer>, mut importer: Option<&mut imports::Importer>) -> ClaudeMdInjection {
+fn load_layers(
+    layers: Vec<ClaudeMdLayer>,
+    mut importer: Option<&mut imports::Importer>,
+    excludes: Option<&ClaudeMdExcludes>,
+) -> ClaudeMdInjection {
     let mut blocks = Vec::new();
     let mut out = ClaudeMdInjection::default();
     for layer in layers {
+        if let Some(excludes) = excludes
+            && excludes.excludes(&layer.path, layer.path.canonicalize().ok().as_deref())
+        {
+            rules::log("excluded", &layer.path);
+            continue;
+        }
         if !oh_my_moda_config::link_registry::exists(&layer.path) {
             continue;
         }

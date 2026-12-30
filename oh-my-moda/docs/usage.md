@@ -193,6 +193,57 @@ v0.11.0 起，ommd 專有的 `fs` 工具已移除，主會話與子代理都不�
 - **符號連結**：v0.11.0 起同時比對連結路徑與實際位置；v0.10.0 以前（含）只比對連結的名稱。
 - **Bash 指令**：v0.11.0 起，`deny` 與 `ask` 也適用常用的檔案指令與重新導向，但不是隔離機制；v0.10.0 以前（含）完全不檢查。請另外限制 Bash 工具，或使用作業系統的檔案權限。詳見 [主文件的「檔案路徑的權限規則」](../../docs/usage.md)。
 
+## 規則檔 `.claude/rules/`
+
+> v0.12.0 起。ommd 與 Claude Code 行為不一致時以 Claude Code 為目標。
+
+### 發現與啟動載入
+
+會話建立時，自 `<root>/.claude/rules/`（`<root>`＝最近含 `.git` 之祖先，沿用 `find_project_root`）與 `~/.claude/rules/` 遞迴掃描副檔名為 `.md` 的檔案。user 層規則先載入，project 層規則後載入，各依路徑字典序；每個檔案每會話最多載入一次，以標記包覆（`<!-- user rule: <絕對路徑> -->` / `<!-- project rule: <絕對路徑> -->`），區塊接在 `.claude/CLAUDE.md`（local 層）之後。無 `paths` frontmatter 的規則於啟動時一併注入；帶 `paths` 的規則不於啟動載入，改在 Read/Write/Edit 碰到匹配檔案時按需注入（見下方「Bash 觸發」）。
+
+單一規則檔讀取失敗（不可讀、非 UTF-8）→ 一行警告（不含內容）、其餘檔案照常載入。符號連結的規則檔照常載入；循環連結偵測後跳過；指向網路路徑的連結不跟隨。
+
+### Bash 觸發（path-scoped 規則）
+
+帶 `paths` 的規則在下列情況將該檔案全文注入當前上下文（每會話每檔一次）：
+
+- Read／Write／Edit 工具操作的目標路徑（絕對化後）匹配任一 pattern。
+- Bash 工具執行「計入讀取的命令」，且其讀取的檔案匹配。正面列舉，未列出的命令、選項、語法一律不計入：
+
+| 命令 | 計入的寫法 |
+|---|---|
+| `cat` | 沒有選項，或 `-n` |
+| `head`、`tail` | 沒有選項，或 `-n 5`、`-n5`、`-5`、`--lines=5`、`--lines 5`（數字須為正整數） |
+| `sed` | 有 `-n`（或 `--quiet`），可加 `-E`，可寫成 `-ne`；腳本只能是單一的 `5p` 或 `1,5p` |
+| `nl` | 沒有選項 |
+| `bat` | 沒有選項，或 `-n` |
+| `grep`、`egrep`、`fgrep` | 樣式加檔案；選項限 `-n`、`-i`、`-w`、`-E`、`-F`、`-H`、`-h`、`-A`、`-B`、`-C`（加數字）、`--line-number`、`--ignore-case`、`--color=never`，短選項可合併；樣式不含 `\|` |
+| `rg` | 樣式加檔案；選項限 `-n`、`-i`、`-A`（加數字）；樣式不含 `\|` |
+
+命令必須直接寫名稱（`/bin/cat`、`command`、`timeout`、`time`、`!`、`xargs`、`bash -c` 之後不計入）；引號與跳脫照常解析；`~/` 展開為家目錄，相對路徑以執行時目錄解析。含變數、命令替換、未加引號的萬用字元、管線、`||`、任何重新導向、或 `if` 等控制結構一律不計入。`echo`、`printf`、`true` 僅在複合命令中做為合法段落，本身不讀檔。
+
+整個命令的結束碼必須為 0，且非背景執行、無逾時或中斷；`sed` 的起始行號大於檔案行數時不算。`cat` 空檔算。符合者以檔案絕對路徑做 path-scoped 匹配；`--debug` 對每個檔案印 `bash-read-match <絕對路徑>`，不計入者印 `bash-read-nomatch <原因類別>`，兩者皆不含命令內容。
+
+### `claudeMdExcludes` 排除
+
+settings 鍵 `claudeMdExcludes`：字串陣列，元素為絕對路徑或 glob 樣式（用既有的 `path_rules::Globs`，支援 `/abs/proj/.claude/rules/**`、`/abs/proj/AGENTS.md`、`**/other/AGENTS.md`；開頭的 `/` 不跨越不同根目錄）。所有設定層合併（managed、使用者、專案、local、`--settings`），`!` 開頭的項目與非字串項目皆略過，不影響其他設定。
+
+比對絕對路徑；連結路徑與解析後的路徑任一符合就排除。先判斷排除，再判斷位置與讀取，被排除的檔案不印任何警告，其匯入的 `@<路徑>` 檔案也不載入。`code_review` 使用的 `load_injection` 不套用排除。
+
+```json
+{ "claudeMdExcludes": ["/home/user/monorepo/other-team/.claude/rules/**", "/home/user/proj/AGENTS.md"] }
+```
+
+### `--add-dir` 指示檔
+
+環境變數 `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`（後援 `OMMD_ADDITIONAL_DIRECTORIES_CLAUDE_MD`，兩者均只有 `1`、`true` 算開啟）才生效。一般模式（非 `--bare`）開啟時，接在專案規則之後，依 `--add-dir` 旗標順序載入每個目錄的 `CLAUDE.md`、`.claude/CLAUDE.md`、`AGENTS.md`、`.claude/AGENTS.md`、`CLAUDE.local.md`、`AGENTS.local.md`，以及 `.claude/rules/**/*.md`；同一檔案不重複載入。帶 `paths` 的規則不載入，debug 記錄 `rule loaded (add-dir-scoped): <路徑>`。
+
+`--bare` 行為不變；未開啟變數時，請求內容逐位元組不變。`claudeMdExcludes` 同樣適用；safe mode 不載入。
+
+```sh
+CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1 ommd --add-dir /path/to/dir -p "..."
+```
+
 ## 互動模式的 markdown 顯示
 
 > v0.11.0 起。
