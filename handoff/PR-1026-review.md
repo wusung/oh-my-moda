@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1026-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** f43a70a12169e59117f512599a768f20ed193b19
+**Review：** FAIL
+- D-276｜實作缺陷｜安裝紀錄寫入失敗後，雖可還原舊版並以結束碼 1 結束，但 `.staging-` 暫存目錄（含被拒的新版）殘留於 `~/.ommd/plugins/`，違反驗收條件「失敗時不留暫存目錄與下載檔」。可複現：建立 `~/.ommd/plugins/registry.json.tmp` 為目錄（封鎖原子寫入），再以同一來源重裝 `.zip` → 換版已完成、寫入失敗、舊版已還原，但 `plugins/.staging-<隨機>/rejected` 與空的 `new/` 不被刪除。原因：`install.rs:176-180` `persist_plugin_entry` 在 `placed.map(Placed::roll_back)` 之後呼叫 `std::process::exit(1)`；`process::exit` 不執行 Drop，`Placed.staging: TempDir` 不會被清除。git 路徑同樣透過 `git_install.rs:130-136` 將 `placed` 傳入同一函數，故同樣受影響。
+
+**備註：**
+- 其餘驗收條件已核對符合合併單：兩來源皆先解壓到 `archive/<來源雜湊>/<名稱>` 再登記；同一來源重裝取代、不同來源同名不互相覆蓋；下載／驗證／換版失敗結束碼 1 與紀錄不變；zip 內 `..`、絕對路徑與符號連結不會寫出 `archive/` 外（`safe_enclosed_name`、`ensure_inside`、`extract_zip_into` 以一般檔案寫入連結目標內容）；網址登錄名與訊息去掉帳密與查詢字串（查詢字串時加 `#<雜湊>`）；安裝紀錄損壞時 `.zip` 安裝停止並不覆寫；install 命令失敗以 `warn_failed_commands` 與 `plugin update` 相同寫法列至 stderr，結束碼與 `--json` 欄位不變。
+- diff 內無 scripts／hooks／.claude／.github／AGENTS.md 變更、無備份暫存檔、無巢狀重複目錄、無衝突標記、無可疑憑證；`crates/` 外無會編譯的 `.rs`。
+- 本審查為靜態程式碼審查，未自行執行 CI；上述缺陷為可靜態複現的程式碼缺陷與驗收條件違背，判定不依賴 CI 結果。
