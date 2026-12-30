@@ -2104,7 +2104,7 @@ To use this endpoint with ommd, set OMMD_BASE_URL, or model.endpoint in ~/.ommd/
   - `HTTP_PROXY`、`HTTPS_PROXY`（含小寫）：會連線的命令在送出任何請求前以結束碼 1 結束，並指出是哪個變數；`NO_PROXY` 包含端點時也一樣。`ommd --version` 等不連線的命令不受影響。使用者設定檔與 `--settings` 的 `env` 也會檢查這些變數，訊息會寫出是哪個檔案。v0.11.0 只檢查格式，不使用設定檔的代理（見上一項）。v0.12.0 起（尚未出版），`ommd respawn` 停止舊行程之前，也會檢查該工作階段 `--settings` 的代理。
   - `ALL_PROXY`（含小寫）：照常啟動，要經過它的請求才會失敗。`NO_PROXY` 包含的主機仍直接連線；另外設了可用的 `HTTP_PROXY` 或 `HTTPS_PROXY` 時改用該代理。
   - 省略 `http://` 的 `主機:連接埠` 視為 `http://`；空白的值視為沒有設定。錯誤訊息不會顯示變數的值。
-- **代理網址的協定寫成大寫 `SOCKS5://` 時，ommd 會直接連線，沒有提示（SA-376，v0.8.0 起，目標 v0.12.0 修正）。** `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 都一樣。ommd 不支援 SOCKS 代理，請改用小寫 `http://` 開頭的 HTTP 代理，並確認代理端有收到請求。
+- **v0.11.0 以前：代理網址的協定寫成大寫 `SOCKS5://` 時，ommd 會直接連線，沒有提示（SA-376）。** `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 都一樣。v0.12.0 起（尚未出版），代理協定只接受 `http://` 與 `https://`，大寫 `SOCKS5://` 等不支援的協定會被阻塞並印出變數名警告，不會改為直接連線。ommd 不支援 SOCKS 代理，請改用小寫 `http://` 開頭的 HTTP 代理，並確認代理端有收到請求。
 - **v0.9.0、v0.10.0：端點送完回覆後直接關閉 TLS 連線時，ommd 不顯示回覆，只顯示讀取失敗（D-244）。** `-p` 會以結束碼 1 結束。經過 TLS 檢查設備，或端點會直接關閉連線時，可能遇到這個問題，沒有設定可以避開。v0.11.0 起，收到完整回覆就會顯示，不等連線關閉；回覆中途斷線仍會回報錯誤。
 
 互動模式斜線命令（對應 Claude Code `/login`／`/logout`）：
@@ -4363,6 +4363,19 @@ MCP 伺服器可以在連線時提供一段使用說明（`instructions`），�
 - 未列入對應的外掛不受影響。
 
 （對應 SA-273 / REQ-267）
+
+### 企業網路：代理與自訂 CA（SA-376，v0.12.0 起，尚未出版）
+
+代理變數以 `HTTPS_PROXY`、`HTTP_PROXY`（大小寫皆設時用小寫）、`all_proxy`/`ALL_PROXY` 順序判斷；`NO_PROXY` 以逗號或空白分隔，loopback 無例外。`https` 端點只設 `HTTP_PROXY` 時改為經過代理；兩個代理變數都設時一律用 `HTTPS_PROXY`。
+
+不支援的代理協定（如 `SOCKS5://`）會被阻塞並印出變數名警告，不會繞過代理直接連線。`NODE_EXTRA_CA_CERTS` 指向 PEM 檔案可信任自訂 CA；`CLAUDE_CODE_CERT_STORE` 可選 `bundled`、`system`。不支援 `NODE_TLS_REJECT_UNAUTHORIZED=0`（改為設定 `NODE_EXTRA_CA_CERTS`）。
+
+設定範例：
+
+```
+export HTTPS_PROXY=http://proxy.example.com:8080
+export NODE_EXTRA_CA_CERTS=/path/to/ca.pem
+```
 
 ### TLS 拒絕非 CA／限定其他用途的根與中繼憑證（SA-261 / REQ-255，breaking）
 
