@@ -672,6 +672,7 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
 - `ommd plugin uninstall <name>`：移除外掛註冊，並同步刪除 `~/.claude/skills/<plugin>/` 技能目錄。
 - `ommd plugin install <plugin>[@marketplace] --json`（SA-121 / REQ-121）：以 JSON 輸出單一物件，含 `commandPrinted`、`commandFailed` 兩個布林欄位。無 install 命令時兩欄皆 false；安裝命令向 stderr 寫入至少一個位元組即設 commandPrinted=true（不緩存內容）；非零退出、訊號終止、逾時 kill 設 commandFailed=true；commandFailed=true 時仍輸出合法 JSON，整體 exit code 與既有錯誤處理一致，失敗僅以 JSON 欄位回報。
 - `ommd plugin install <名稱>` 在 marketplace 找不到外掛時會報錯並以結束碼 1 結束，不會登記為已安裝。v0.10.0 以前（含）會誤登記，可用 `ommd plugin uninstall <名稱>` 移除（D-093）。
+- 安裝紀錄 `~/.ommd/plugins/registry.json` 損壞時，`plugin install` 以結束碼 1 停止，不改動該檔。修正或移走該檔後再安裝；移走後其他外掛需要重新安裝（v0.12.0 起，尚未出版；D-329）。
 - 已知限制：`ommd plugin install <名稱>@<marketplace>` 會顯示已安裝，實際沒有取得外掛；請改由本機路徑安裝（SA-083）。
 - `ommd plugin eval`、`test`、`configure`、`restore-set-aside`、`tag`：尚未支援。v0.11.0 起一律以結束碼 1 結束，並在 stderr 說明（D-263）。要檢查外掛內容請用 `ommd plugin validate`。
 - `ommd plugin prune`：ommd 不會自動安裝相依的外掛，因此沒有可移除的項目，結束碼 0。
@@ -746,6 +747,21 @@ ommd 依下列順序判斷結構，採用第一個符合的：
 
 - 此次重構僅將內部測試從源碼文件移至獨立的測試文件，對使用者指令及行為無任何影響。
 
+### `-p` 不可用的斜線指令（SA-318／REQ-296，v0.12.0 起，尚未出版）
+
+有些斜線指令只能在互動模式使用。以 `-p` 執行時，ommd 印出說明後以結束碼 0 結束，不執行指令，也不送出模型請求：
+
+```bash
+ommd -p "/help"    # 輸出：/help isn't available in this environment.
+```
+
+- 內建指令：`/agent`、`/copy`、`/exit`、`/help`、`/keybindings`、`/login`、`/logout`、`/permission-mode`、`/permissions`、`/plan`、`/quit`、`/resume`、`/run`、`/skill`、`/skill-doctor`、`/statusline`、`/tasks`、`/teleport`、`/usage-credits`。有同名的自訂命令時仍以內建為準。
+- Claude Code 有、ommd 尚未提供的指令（例如 `/memory`、`/hooks`、`/init`）也一樣。有同名的自訂命令或技能時，以使用者的為準；加 `--safe-mode` 時不看使用者的命令與技能。
+- `--output-format json` 與 `stream-json` 的 `result` 欄位是同一句說明，`is_error` 為 `false`。
+- 指令必須在開頭，大小寫相符。前面有空白（例如 `"  /help"`）或 ommd 不認得的名稱，都當成一般訊息送給模型。
+
+**不相容變更：** `ommd -p "/permissions"` 與 `ommd -p "/usage-credits"` 之前會印出內容，現在不可用，請改在互動模式執行。`/help`、`/run` 等指令之前會把文字送給模型。
+
 ### `-p` 與 stdin 合併（SA-031／REQ-031，v0.12.0 起，尚未出版）
 
 `ommd -p` 把位置參數與 stdin 一起送給模型，與 Claude Code 相同：位置參數在前，換行後接 stdin 原文。
@@ -757,7 +773,7 @@ ommd -p "go" < /dev/null            # 只送位置參數
 ```
 
 - 管線開著但 3 秒內沒有任何資料時不再等待，在 stderr 印一行警告：有位置參數就只送位置參數，沒有就以結束碼 1 結束。收到第一筆資料之後會一直讀到結束，沒有時間上限。
-- `/usage`、`/usage-credits` 等在本機處理的指令不讀 stdin。
+- `/usage`、`/cost`、`/stats` 等在本機處理的指令不讀 stdin。
 - `--output-format` 的值無效時結束碼為 1；互動模式忽略這個旗標。
 
 **不相容變更，升級前請檢查腳本：**
@@ -3027,7 +3043,7 @@ jq -r '"[\(.model.display_name)] \(.context_window.used_percentage // "--")%"'
   - Haiku 5.5 逐次請求判斷：提示（含快取）超過 100,000 tokens 時用較高的單價。
   - 價格表沒有的模型（例如 `moda-opus`）標示「無 list price，未計入」，狀態列的花費為 0，不再依名稱中的 opus、sonnet、haiku 推測。要計價請設定 `modelPricing`。
 - `/usage` 不發送新的計費 API 請求（僅讀本機統計與 rate-limit 端點），開啟時間 < 300ms（快取命中時）。
-- `/usage-credits` 在非互動模式（`-p`）不送出請求，僅印出提示。
+- `/usage-credits` 只能在互動模式使用；`-p` 顯示不可用（v0.12.0 起，尚未出版）。
 
 CLI 設定（`ommd usage`／`ommd cost`／`ommd stats`）：
 - Token 數採用模型端點回報的數字（v0.11.0 起）；v0.10.0 以前（含）只以文字長度估算（D-081）。
@@ -4195,7 +4211,24 @@ API 一律回傳 JSON 錯誤格式。
 - **未受信任的資料夾**：`-p` 照常載入專案規則，與 `AGENTS.md` 相同。
 - **停用**：`--setting-sources` 沒有列出 `project` 或 `user` 時，不載入該層的規則。`--bare` 與 `--safe-mode` 都不載入。
 - **查看**：`/context all` 列出啟動時載入的規則；`--debug=rules` 記錄每個規則的處理結果。
-- **尚未支援**：以 Bash 命令（例如 `cat`）讀取檔案時不會觸發；沒有 `claudeMdExcludes` 設定；`--add-dir` 目錄中的規則不載入。
+- **以 Bash 讀取檔案**：下列命令執行成功時，視同讀取該檔案，也會載入符合的規則。沒有列出的命令與選項都不觸發。
+
+  | 命令 | 會觸發的寫法 |
+  |---|---|
+  | `cat`、`nl`、`bat` | 直接加檔案；`cat`、`bat` 可加 `-n` |
+  | `head`、`tail` | 可加行數，例如 `-n 5`、`-5`、`--lines=5` |
+  | `sed` | `-n` 加單一範圍，例如 `sed -n '1,5p' 檔案` |
+  | `grep`、`egrep`、`fgrep`、`rg` | 樣式加檔案，只用常見選項（例如 `-n`、`-i`） |
+
+  含變數、萬用字元、管線、`||`、重新導向或背景執行的命令不觸發；`cat a && cat b` 這類串接可以。
+- **排除檔案**：設定 `claudeMdExcludes`，列出不要載入的指示檔與規則檔。任何設定檔都可以寫，各檔的清單會合併：
+
+  ```json
+  { "claudeMdExcludes": ["/home/me/monorepo/other-team/.claude/rules/**", "**/legacy/AGENTS.md"] }
+  ```
+
+  樣式比對絕對路徑，必須以 `/` 或 `**` 開頭，其他寫法沒有作用；寫目錄等於排除其下所有檔案，不支援 `!` 與大括號。符號連結以連結路徑或目標路徑都能排除。被排除的檔案不會再帶入它匯入的檔案。`/code-review` 的審查代理不套用。
+- **`--add-dir` 的目錄**：預設不載入其中的指示檔。設定環境變數 `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`（或 `OMMD_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`）後，依序載入每個目錄的 `CLAUDE.md`、`AGENTS.md`（含 `.claude/` 之下的）、`CLAUDE.local.md`、`AGENTS.local.md`，以及 `.claude/rules/` 中沒有 `paths` 的規則。`--bare` 不受這個變數影響。
 
 （對應 SA-008）
 
@@ -4627,7 +4660,6 @@ ommd --model other-model          # --model 優先
 ```bash
 ommd -p "整理 git 狀態" --allowed-tools "Bash(git *) Edit"
 ommd -p "..." --disallowed-tools Bash          # 模型完全看不到 Bash 工具
-ommd -p "/permissions" --allowed-tools "Bash(git *) Edit" --disallowedTools Write
 ```
 
 - 每個項目都是權限規則：`--allowed-tools` 併入 `permissions.allow`，`--disallowed-tools` 併入 `permissions.deny`，在工具執行前套用，優先順序為 deny > ask > allow。`Bash(git *)` 用來放行以 `git` 開頭的命令；v0.10.0 以前（含）可能放行其他命令，見上方已知限制。
@@ -4651,7 +4683,7 @@ ommd -p "/permissions" --allowed-tools "Bash(git *) Edit" --disallowedTools Writ
 >
 > v0.9.0、v0.10.0 請把要禁用的工具全部寫進 managed 的 `disallowedTools`。三個版本都可以改用 `permissions.deny`，它會合併 managed 與其他層的規則。
 
-- 查看目前清單：互動模式的 `/permissions` 開頭兩行會列出允許與拒絕清單；`ommd -p "/permissions" …` 在本機印出清單與規則，不送出模型請求。
+- 查看目前清單：互動模式的 `/permissions` 開頭兩行會列出允許與拒絕清單。v0.12.0 起（尚未出版），`-p` 不能使用 `/permissions`。
 - `/permissions` 會逐層列出所有 settings 層（user→project→local→CLI→managed），由 D-096 設定各層逐鍵深合併後呈現；managed 層最高，各層分段解析並剔除壞欄位，整檔語法錯誤 fail-closed 僅略過該層。
 
 （對應 SA-013）
@@ -4662,7 +4694,7 @@ settings 各層（user→project→local→CLI→managed）以逐鍵深合併，
 
 v0.12.0 起，較高層的 `model` 寫成字串時只換模型名稱，較低層以物件設定的 `endpoint` 與 `api_key` 會保留。先前版本會把整個 `model` 取代，端點與金鑰一起消失，啟動時顯示 `no API key configured`。
 
-互動模式的 `/permissions` 開頭兩行會列出允許與拒絕清單，並逐層顯示所有 settings 層；`ommd -p "/permissions" …` 在本機印出清單與規則，不送出模型請求。
+互動模式的 `/permissions` 開頭兩行會列出允許與拒絕清單，並逐層顯示所有 settings 層。
 
 （對應 D-096）
 
@@ -5875,7 +5907,6 @@ ommd -p --permission-prompts none "整理程式碼"   # 需要核准的呼叫直
 ```bash
 ommd --add-dir ../shared-lib                              # 互動模式，多開放一個目錄
 ommd --add-dir ../shared-lib /srv/docs --print "比較兩邊的 README"   # 一次多個目錄
-ommd --add-dir ../shared-lib --print "/permissions"       # 列出目前的額外工作目錄
 ```
 
 - 一個 `--add-dir` 可接多個目錄，也可以重複使用旗標。它會把後面的值都當成目錄，因此提示文字前要隔一個旗標（如上例的 `--print`）。
@@ -5884,7 +5915,7 @@ ommd --add-dir ../shared-lib --print "/permissions"       # 列出目前的額�
 - 目錄不存在或無法讀取時略過，stderr 印一行 `ommd: warning: --add-dir: ignoring '<目錄>': …`，其餘目錄照常生效。
 - 範圍內的檔案仍受權限模式與 deny 規則限制。
 - 搭配 `--bare` 時，另外載入這些目錄的 `CLAUDE.md`、`AGENTS.md`（含 `.claude/` 下的同名檔）；沒有 `--bare` 時不載入。
-- `/permissions` 會分別列出來自 `--add-dir` 與 `additionalDirectories` 的目錄。
+- 互動模式的 `/permissions` 會分別列出來自 `--add-dir` 與 `additionalDirectories` 的目錄。
 
 已知限制：
 

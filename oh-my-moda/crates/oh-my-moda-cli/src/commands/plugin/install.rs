@@ -88,6 +88,11 @@ pub(crate) async fn run(
         name.clone()
     };
 
+    // 取得外掛之前先確認安裝紀錄可讀；損壞時停止，還沒有 clone、下載、搬檔或執行 install 命令（D-329）。
+    if let Err(e) = load_registry() {
+        registry_read_failed(None, e);
+    }
+
     let fetched = if let Some(g) = &git {
         Some(git_install::install_from_git(g, json).await)
     } else if let Some(archive) = Archive::parse(&plugin) {
@@ -116,8 +121,11 @@ pub(crate) async fn run(
     let command_failed = !failed_commands.is_empty();
     let (installed_from, placed) = fetched.map_or((None, None), |f| (Some(f.path), f.placed));
 
-    // 寫入註冊（冪等：同名外掛重複安裝會更新）
-    let mut reg = load_registry().unwrap_or_default();
+    // 寫入前重讀：外掛的 install 命令可能改過安裝紀錄，不可沿用前面讀到的內容（D-329）。
+    let mut reg = match load_registry() {
+        Ok(reg) => reg,
+        Err(e) => registry_read_failed(placed, e),
+    };
     let entry = build_plugin_entry(
         display_name.clone(),
         version.clone(),
@@ -161,6 +169,20 @@ fn persistent_path(installed_from: Option<&str>) -> Option<String> {
     Some(abs.to_string_lossy().into_owned())
 }
 
+/// 安裝紀錄讀取失敗：不寫檔，以結束碼 1 結束（D-329）。
+fn registry_read_failed(placed: Option<Placed>, e: anyhow::Error) -> ! {
+    stop(placed, &format!("Error: PLG_INSTALL_REGISTRY_READ 讀取外掛註冊失敗：{}", printable(&e.to_string())))
+}
+
+/// 印出錯誤、把 `placed` 還原成舊版，以結束碼 1 結束。
+fn stop(placed: Option<Placed>, message: &str) -> ! {
+    eprintln!("{message}");
+    if let Some(Err(rollback)) = placed.map(Placed::roll_back) {
+        eprintln!("{rollback}");
+    }
+    std::process::exit(1);
+}
+
 /// 將外掛條目寫入／更新註冊（冪等：同名外掛重複安裝會更新）；寫入失敗則離開程序。
 /// `json` 為 true 時 stdout 必須保留純 JSON（--force 重新安裝訊息不印至 stdout）。
 /// `placed` 在寫入成功後釋放（刪除舊版），寫入失敗時還原成舊版。
@@ -174,11 +196,7 @@ fn persist_plugin_entry(reg: &mut PluginRegistry, entry: InstalledPlugin, force:
         reg.plugins.push(entry);
     }
     if let Err(e) = save_registry(reg) {
-        eprintln!("Error: PLG_INSTALL_REGISTRY_WRITE 寫入外掛註冊失敗：{e}");
-        if let Some(Err(rollback)) = placed.map(Placed::roll_back) {
-            eprintln!("{rollback}");
-        }
-        std::process::exit(1);
+        stop(placed, &format!("Error: PLG_INSTALL_REGISTRY_WRITE 寫入外掛註冊失敗：{e}"));
     }
 }
 

@@ -11,7 +11,7 @@ use crate::traits::Generation;
 use serde_json::Value;
 
 /// 回應的 Content-Type 為 JSON（非 `text/event-stream`）。
-pub(super) fn is_json_response(response: &reqwest::Response) -> bool {
+pub(crate) fn is_json_response(response: &reqwest::Response) -> bool {
     response
         .headers()
         .get(reqwest::header::CONTENT_TYPE)

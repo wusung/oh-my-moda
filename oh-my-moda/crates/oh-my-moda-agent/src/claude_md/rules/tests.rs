@@ -1,6 +1,7 @@
 //! 規則檔的探索與載入。信任、設定層與實際請求見 cli 的 `sa182_rules`。
 
 use super::*;
+use oh_my_moda_config::claude_md_excludes::ClaudeMdExcludes;
 use oh_my_moda_config::settings::Settings;
 use std::os::unix::fs::symlink;
 
@@ -41,8 +42,9 @@ impl Fixture {
         let mut out = ClaudeMdInjection { block: Some("AGENTS".into()), ..Default::default() };
         let user = Source { class: "user", dir: home.join(".claude/rules"), base: &repo, inside: None };
         let project = Source { class: "project", dir: repo.join(".claude/rules"), base: &repo, inside: Some(&repo) };
+        let excludes = ClaudeMdExcludes::default();
         for source in [user, project] {
-            load(&source, &mut importer, &mut out);
+            load(&source, &mut importer, &mut out, &excludes);
         }
         out
     }

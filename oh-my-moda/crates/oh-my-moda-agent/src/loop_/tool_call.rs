@@ -154,6 +154,7 @@ impl AgenticLoop {
         // D-111：主對話工具執行期間送 `tool_progress` 心跳；subagent 內部工具由轉送端濾除。
         let watched = self.watch_tool(tool.as_ref(), &tool_call.name, &merged_args, target);
         let mut sink = self.event_sink.take();
+        let command = super::file_gate::bash_command(&tool_call.name, &merged_args);
         let work = self.run_tool(tool, &tool_call.name, merged_args, target, approved);
         let output = tool_progress::Heartbeat::new(tool_call, &self.session_id).during(&mut sink, work).await;
         self.event_sink = sink;
@@ -167,6 +168,7 @@ impl AgenticLoop {
             spinner.stop().await;
         }
         self.touch_file(&tool_call.name, target, is_error);
+        self.touch_command(command.as_deref(), &result);
         // Add tool result as a tool message
         let mut result_string = self.tool_result_text(&tool_call.name, result);
         if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_result(&result_string, is_error, file); }

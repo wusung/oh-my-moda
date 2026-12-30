@@ -12,13 +12,12 @@ mod print_budget;
 mod print_code_review;
 mod print_compact;
 mod print_debug;
-mod print_disabled;
 mod print_failure;
 mod print_local;
 mod print_output_style;
-mod print_permissions;
 mod print_prompts;
 mod print_stream;
+mod print_unavailable;
 mod structured_output;
 mod turn_report;
 mod unchecked_action;
@@ -168,6 +167,9 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
             .unwrap_or_else(|| Uuid::new_v4().to_string());
         let stats = std::sync::Arc::new(std::sync::Mutex::new(PrintStats::default()));
         let started = std::time::Instant::now();
+        let make_result = |is_error: bool, subtype: &str, result_text: &str| -> serde_json::Value {
+            structured.decorate(make_print_result(started, &stats, &session_id_out, is_error, subtype, result_text))
+        };
         // REQ-043：--print 預設 host（CC 預設）；無 --permission-prompt-tool 時需要核准的呼叫直接拒絕。D-057：-p 套用 --permission-mode。
         let print_settings = print_prompts::apply(load_cli_settings(&args, args.permission_prompts), args.permission_prompt_tool.as_deref(), &mcp_config);
         let mut print_settings = crate::tools::with_tool_rules(print_settings, &args.allowed_tools, &args.disallowed_tools);
@@ -183,6 +185,10 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         // D-101：`-p`/`--print`（含 stream-json）亦載入 `--plugin-dir`/`--plugin-url`（CC parity）
         load_print_plugins(&mut print_agent, &args, &downloaded_plugin);
         crate::session_plugins::load_installed_plugins(&mut print_agent, args.safe_mode, args.bare); // D-092：已安裝並啟用的外掛
+        if output_format != "stream-json" {
+            // 外掛技能已載入，還沒有檢查模型或啟動 MCP：不需要金鑰與模型（NFR-296-01）。
+            print_unavailable::handle(&prompt_text, &args, &print_agent, &make_result);
+        }
         // REQ-035：--agent / 設定 `agent` 套用到主會話（-p 與互動模式共用 session_agent）。
         let session_agent::ApplyResult { agent: sa, model_name, initial_prompt } =
             crate::session_agent::apply_cli_session_agent(
@@ -230,9 +236,8 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
             let init = stream_json_init(&session_id_out, &model_name, &print_agent);
             println!("{}", init); oh_my_moda_agent::retry_event::enable(); // D-110
         }
-        let make_result = |is_error: bool, subtype: &str, result_text: &str| -> serde_json::Value { structured.decorate(make_print_result(started, &stats, &model_name, &session_id_out, is_error, subtype, result_text)) };
         let review_output = print_code_review::Output { format: output_format, session_id: &session_id_out, make_result: &make_result };
-        print_disabled::handle(&prompt_text, args.disable_slash_commands, output_format, &make_result); // REQ-027
+        print_unavailable::handle(&prompt_text, &args, &print_agent, &make_result); // stream-json：在 `system/init` 之後
         print_code_review::handle(&prompt_text, args.disable_slash_commands, &print_agent, review_output).await; // D-138
         print_compact::handle(&prompt_text, args.disable_slash_commands, &print_agent, output_format, &session_id_out, &stats, &make_result).await; // REQ-310 FR-310-03
         let compaction_mark = compaction_usage::mark(&print_agent);
@@ -336,7 +341,6 @@ fn load_print_plugins(
 fn make_print_result(
     started: std::time::Instant,
     stats: &std::sync::Arc<std::sync::Mutex<PrintStats>>,
-    _model_name: &str, // 花費改由 `run_budget` 依各請求的模型計算
     session_id_out: &str,
     is_error: bool,
     subtype: &str,
@@ -408,14 +412,16 @@ fn read_prompt(args: &Args) -> String {
 /// 本機處理的用量指令不讀 stdin：它略過了端點的信任檢查，不得變成送給模型的訊息。
 fn print_prompt_text(args: &Args, stdin_consumed: bool, stdin_input: &str) -> String {
     let joined = args.prompt.join(" ");
-    let positional = joined.trim();
-    if !args.disable_slash_commands && endpoint_trust::is_local_print(positional, &args.output_format) {
-        return positional.to_string();
+    let trimmed = joined.trim();
+    if !args.disable_slash_commands && endpoint_trust::is_local_print(trimmed, &args.output_format) {
+        return trimmed.to_string();
     }
+    // 斜線前有空白時是一般訊息，不是指令，要保留空白（FR-296-01）。
+    let positional = if trimmed.starts_with('/') { joined.trim_end() } else { trimmed };
     oh_my_moda_cli::piped_prompt::resolve(positional, stdin_consumed.then_some(stdin_input))
 }
 
-/// 非互動 `-p` 下的 `/usage`／`/cost`／`/stats`／`/usage-credits` 在本機攔截，
+/// 非互動 `-p` 下的 `/usage`／`/cost`／`/stats` 在本機攔截，
 /// 不送模型請求，輸出與互動斜線指令相同（AC-081-05）。
 /// 命中則執行並回傳 `true`，否則回傳 `false`。
 async fn intercept_print_usage(
@@ -427,10 +433,7 @@ async fn intercept_print_usage(
     if !endpoint_trust::is_local_print(input, output_format) {
         return false;
     }
-    let Some(window) = commands::usage::parse_slash(input) else {
-        commands::usage::run_usage_credits(true);
-        return true;
-    };
+    let Some(window) = commands::usage::parse_slash(input) else { return false };
     let args = commands::usage::UsageArgs { detail: true, window: Some(window) };
     commands::usage::run(args, active_session.map(|u| u.to_string())).await;
     true

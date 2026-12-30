@@ -2,35 +2,41 @@
 **PR:** #1033 https://github.com/wusung/oh-my-moda/pull/1033
 **分支：** SA-365-swe-20262685
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-365-swe-20262685
-**Head：** 261c678dd20da264af43d9f916cce27865b91a9f
-**標題：** SA-365: 移除 events.rs DEBUG 印刷並修正工具累積測試 double-wrap 問題
-**開立：** task_pr.py 2026-12-30 12:52:23（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
-
-**暫緩合併：** 段一還缺 client.rs 與整合測試，events.rs 有 2 處要修（見 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-365-verify-fail.md）。swe 未經放行就開了 PR；lead 審查通過後由 lead 刪除本行。
+**Head：** ccf2f407caa05f80e803e6e112fb23217f5b685c
+**標題：** 新增 Chat Completions 模型用戶端（串流、重試與錯誤處理）
+**開立：** task_pr.py 2026-12-30 14:54:33（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-365
-Branch: SA-365-swe-20262685
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-365-swe-20262685/oh-my-moda
-Handoff: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-365-swe-20262685.md
+分支: SA-365-swe-20262685
+Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-365-swe-20262685
+交接單與審查紀錄: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-365-swe-20262685.md 、 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-365-swe-20262694.md
 
-## 提交紀錄 (main..HEAD)
-261c678dd SA-365: 移除 DEBUG 印刷並修正工具累積測試 double-wrap 問題
-dc896a57a SA-365: fix events.rs compile errors and test expectations
-20157748d SA-365: add chat_completions events stream converter (segment 2, item 2)
-5ac1f8807 SA-365: fix assistant text dropped when tool calls present
-f5d251c72 SA-365: request.rs small fixes per lead review of ea58ad94e
-ea58ad94e SA-365: rewrite chat_completions request body builder per lead review
-29783f8bc SA-365: add chat_completions request body builder (segment 2, item 1)
-1c29f6448 SA-365: fix chat_completions per lead review of 2nd commit (e0a0cb08a)
-e0a0cb08a SA-365: fix chat_completions headers/config/models per lead review (segment 1)
-e246fe0d9 SA-365: add chat_completions config/headers/models module (segment 1)
+## 範圍
 
-## 改動檔與原因
-- crates/oh-my-moda-model/src/chat_completions/events.rs：移除 feed()、accumulate_delta()、finish() 中的 DEBUG eprintln；從 choices[0] 讀 finish_reason；build_usage 不讀 cache_read_input_tokens 欄位；classify_error 同時接受 code 數字與字串；finish() 工具 id 為空時用 call_<訊息 id>_<index>；content_block_start 的 input 固定為 {}，參數只由 input_json_delta 送出；second finish() 回空陣列
-- crates/oh-my-moda-model/src/chat_completions/events/tests.rs：移除 DEBUG eprintln；修正 tool()/last()/chunk() double-wrap 問題（b_tool_index_and_no_index_mixed_two_tools、b_message_source_two_tools_delta_source_one_tool、t1_two_tools_interleaved_params）；t2 事件變數改為 _events
+REQ-323 第 1b 批的第一段：在 `oh-my-moda-model` 新增 Chat Completions 用戶端模組。**還沒有接到 CLI**，使用者不能選用，現有行為不變。接到設定與選用流程、以及第 2 批（Responses）由後續 PR 完成，所以合入後 SA-365 維持 In Progress。
 
-## 驗收條件
-- cargo test -p oh-my-moda-model --lib chat_completions::events：20 通過，0 失敗
-- quick_test.py test oh-my-moda-model --lib chat_completions：GitHub run 52681841739，QUICK PASS，48 passed 0 failed
-- module_lint：events.rs / events/tests.rs 無違規（既有 tool_render.rs 與本次無關）
+## 改動（`oh-my-moda-model/src/chat_completions/`）
+
+- `config.rs`、`headers.rs`：供應商設定與自訂標頭；`Debug` 不印標頭值。`User-Agent` 固定為 `ommd/<版本>`。
+- `request.rs`：把 ommd 的對話與工具轉成 Chat Completions 請求。
+- `events.rs`：把串流片段轉成 ommd 既有的事件格式，含工具呼叫累積、推理文字、用量與錯誤分類。
+- `client.rs`：送出請求、讀取 SSE 或 JSON 回覆、重試。收到 `[DONE]` 就結束讀取；停止原因之後才斷線時視為完整回覆；不跟隨重新導向。
+- `models.rs`：`GET {baseURL}/models`，不自動補 `/v1`。
+- `src/error.rs`：新增 `provider_http_error`。供應商錯誤訊息含供應商 id、主機與狀態碼；只有 401 列出金鑰來源，不含金鑰與標頭值。
+- `anthropic.rs` 與 `anthropic/` 的三個檔只放寬可見性，供共用，行為不變。
+
+## 測試（GitHub Actions）
+
+| 測試 | commit | 結果 |
+|---|---|---|
+| `oh-my-moda-model` 整合測試（全部） | `ccf2f407c` | 120 過，0 失敗（run 52697915718） |
+| `oh-my-moda-model --lib`（全部） | `ccf2f407c` | 140 過，0 失敗（run 52698120769） |
+| `oh-my-moda-model` 整合測試（全部） | `790646e61` | 119 過，1 失敗（run 52696296450）：`custom_headers_not_sent_by_chat_completions` 的對照段沒有設定模型名稱，已在 `ccf2f407c` 修正 |
+| 整合測試，過濾 `sa365_chat_completions` | `286957a4c` | 5 過，17 失敗（run 52693414601）：假伺服器丟掉與標頭同時到達的本文，已在 `790646e61` 修正 |
+
+整合測試以本機假伺服器執行，沒有連到真實供應商。`2bbb9acda` 的整合測試檔曾編譯失敗（run 52685815865），已修正。
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1033 d4f1a58fadc286d2f3aa9676e86ced6b743266fb（pr_merge.py）

@@ -1,51 +1,45 @@
 **Task ID:** SA-182
-**PR:** #1024 https://github.com/wusung/oh-my-moda/pull/1024
-**分支：** SA-182-swe-20262675
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-182-swe-20262675
-**Head：** a4477fe7e22b6272861632e944dfd0c3841034ef
-**標題：** 支援 .claude/rules 規則檔
-**開立：** task_pr.py 2026-12-30 09:40:33（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #1037 https://github.com/wusung/oh-my-moda/pull/1037
+**分支：** SA-182-swe-20262693
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-182-swe-20262693
+**Head：** 50145eec326de7ca1cb2bffb238509b77e9c9e12
+**標題：** 以 Bash 讀取檔案也載入規則，並支援 claudeMdExcludes 與 --add-dir
+**開立：** task_pr.py 2026-12-30 16:04:50（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-## 摘要（SA-182 第 1 批，REQ-182）
+Task ID: SA-182（第 2 批；第 1 批為 PR #1024）
+分支: SA-182-swe-20262693
+Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-182-swe-20262693
+交接單與審查紀錄: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-182-swe-20262693.md
+需求: REQ-182（FR-182-04、FR-182-10；AC-182-05、10、14）
 
-ommd 現在讀取 `.claude/rules/` 的規則檔。以前只讀五個固定位置的指示檔，大型專案的指示只能放在同一份檔案。
+## 行為變更
 
-- 沒有 `paths` 的規則在啟動時載入，接在指示檔之後，先使用者層、再專案層。
-- 有 `paths` 的規則等模型用 Read、Write、Edit 處理符合的檔案時才送出，每段對話一次；壓縮後可再次送出，恢復會話時不重複。
-- 規則檔可以用 `@路徑` 匯入其他檔案（REQ-312 AC-312-07）。
-- `--setting-sources` 沒有列出的層不載入；`--bare` 與 `--safe-mode` 都不載入。
-- `--debug=rules` 記錄每個規則的處理結果，不含內容。
+- **以 Bash 讀取檔案也會載入規則**：`cat`、`head`、`tail`、`sed -n`、`nl`、`bat`、`grep`、`rg` 等命令執行成功時，視同讀取該檔案，附上 `paths` 符合的規則。只認列舉的寫法；含變數、萬用字元、管線、`||`、重新導向或背景執行的命令不觸發。權限判斷不變。
+- **`claudeMdExcludes`**：列出不要載入的指示檔與規則檔，所有設定層的清單合併。樣式比對絕對路徑，須以 `/` 或 `**` 開頭；連結路徑或目標路徑任一符合即排除。被排除的檔案不讀取、不警告，也不帶入它匯入的檔案。`/code-review` 的審查代理不套用。
+- **`--add-dir` 的目錄**：設定 `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`（或 `OMMD_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`）後，載入其中的指示檔與沒有 `paths` 的規則。沒有設定時與先前相同；`--bare` 載入的檔案種類不變，`claudeMdExcludes` 同樣適用。
 
-涵蓋 FR-182-01～03、05～09、11～13，以及 FR-182-04 的 Read、Write、Edit。
+## 改動
 
-## 安全
+- `oh-my-moda-config`：新增 `shell_reads.rs`（判斷命令讀了哪些檔案）、`claude_md_excludes.rs`。
+- `oh-my-moda-agent`：`loop_/rule_files.rs`、`loop_/tool_call.rs` 在 Bash 執行後記錄讀取的檔案；`claude_md.rs`、`claude_md/rules.rs` 套用排除並載入 `--add-dir` 目錄。`--add-dir` 的規則與專案規則走同一個載入函式，連結範圍與循環檢查相同。
+- 測試：`sa182_rules.rs`、新檔 `sa182_rules_batch2.rs`，以及各模組的單元測試。
+- `docs/usage.md`、`docs/notes/swe/SA-182.md`。
 
-- 專案規則的符號連結（含連結目錄）解析後必須在專案內，或由使用者層、managed 的 `trustedExternalRules` 核准；帶 `paths` 的專案外規則一律不載入。網路路徑不跟隨。
-- `-p` 在未受信任的資料夾照常載入專案規則，與 `AGENTS.md` 及 Claude Code 2.1.358 相同。
+## 測試（GitHub Actions，都在最終 commit `50145eec3`）
 
-## 與規格或 Claude Code 不同之處
+| crate 與過濾 | 結果 |
+|---|---|
+| `oh-my-moda-config --lib` | 1187 過，0 失敗（run 52706563636） |
+| `oh-my-moda-agent --lib` | 1368 過，0 失敗（run 52706892744） |
+| `oh-my-moda-cli sa182_` | 23 過，0 失敗（run 52707163385） |
+| `oh-my-moda-cli sa349_` | 7 過，0 失敗（run 52707392545） |
+| `oh-my-moda-cli d015` | 5 過，0 失敗（run 52708015003） |
 
-- **使用者層的外部連結**：FR-182-08 要求核准；實測 Claude Code 直接載入，包括帶 `paths` 的規則，這裡照 Claude Code。
-- **`paths: [unclosed`**：AC-182-08 要求改在啟動時載入；實測 Claude Code 把單行的值當成文字，規則不載入，這裡照 Claude Code。清單項目的 YAML 錯誤仍在啟動時載入。
+其餘既有的指示檔測試（例如 `claudemd_injection`、`d169_subagent_instructions`）沒有單獨跑，由本 PR 的完整 CI 執行。
 
-## 行為變更（需列入 v0.12.0 changelog）
-
-- 已有 `.claude/rules/` 的專案，規則會開始送給模型，token 用量因此增加。
-
-## 留給第 2 批
-
-- Bash 讀取檔案時觸發（FR-182-04 的命令列舉、AC-182-05）。
-- `claudeMdExcludes`（AC-182-10）。
-- `--add-dir` 搭配 `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`（AC-182-14）。
-
-## 測試（GitHub Actions）
-
-- 單元測試：樣式比對、大括號與預算、frontmatter、連結、重複、匯入。
-- 端到端 `sa182_`：AC-182-01～04、09、11、12，以及未信任資料夾與 debug 記錄。AC-182-06、07、13 由單元測試涵蓋。
-- 併入 main（含 SA-322）後，在 commit `a4477fe7e` 上重跑：config 單元 1168 項與整合 127 項、agent 單元 1341 項與整合 291 項、cli 單元 253 項全過。
-- cli 整合：2907 項通過、1 項失敗，失敗的是 `d252_resize::output_from_another_thread_right_after_a_resize`（縮放視窗時 MCP 事件印出後有殘字）。本 PR 沒有改終端機程式；同一 commit 重跑 `d252_` 三次都通過（各 9 項），已另行登錄為既有缺陷。
+較早的 commit `1f221c7dc` 曾有 1 項單元測試失敗（run 52704942447），是測試的斷言不符 gitignore 規則，已改寫。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
-**已合入：** PR #1024 bcb92f32077cc5af2fd88c23eb61729673ddc7a9（pr_merge.py）
+**已合入：** PR #1037 400bee5bb2b88eb6894fccdf75f55ee777f4bbe7（pr_merge.py）

@@ -49,7 +49,7 @@ impl SseAccumulator {
     /// 目前收到的內容（決定可否重試，FR-168-18）：thinking 與文字／tool_use 分開判斷。
     /// 沒有文字也沒有 tool_use → 有 thinking 回 `Thinking`（可重送，最多 2 次），否則 `None`；
     /// 有文字或 tool_use → 有任一區塊完成回 `Started`（不得重送），否則 `PartialText`（連線中斷可重送，FR-168-27）。
-    fn output(&self) -> Output {
+    pub(crate) fn output(&self) -> Output {
         if self.text.is_empty() && self.tool_blocks.is_empty() {
             if !self.thinking_blocks.is_empty() {
                 return Output::Thinking;
