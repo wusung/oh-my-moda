@@ -273,7 +273,8 @@ impl Case {
         let result = blocks.filter(|b| b["type"] == "tool_result").last().map(|b| b.to_string());
         // hook 結束回合時沒有下一次請求。
         let result = result.unwrap_or_else(|| {
-            assert!(self.hooks.iter().any(|(event, _)| event == "PostToolUse"), "沒有 tool_result：{stderr}");
+            let ended = stderr.contains("hook ended the turn");
+            assert!(ended || self.hooks.iter().any(|(event, _)| event == "PostToolUse"), "沒有 tool_result：{stderr}");
             String::new()
         });
         Run { result, stdout, stderr, code: child.wait().unwrap().code(), classified: classifier.len(), requests }
