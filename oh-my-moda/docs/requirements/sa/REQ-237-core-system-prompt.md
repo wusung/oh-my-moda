@@ -9,6 +9,8 @@ ommd 的 system prompt 必須定義代理的身分與語氣、回應長度與格
 - 身分：Claude Code 是「在終端機執行的代理助理，擅長寫程式，也能處理任何可從命令列完成的工作」【來源：https://code.claude.com/docs/en/how-claude-code-works（2026-12-12 讀取）】。`claude_code` 預設提示詞包含工具使用指引與安全規則【來源：https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts（2026-12-12 讀取）】。
 - 語氣：Default 輸出風格是「為軟體工程工作撰寫的標準 system prompt」；公開文件未逐字規定預設語氣，語氣由輸出風格（Proactive／Concise／Explanatory／Learning）改變【來源：https://code.claude.com/docs/en/output-styles（2026-12-12 讀取）】。
 - 主動性：Proactive 風格下「收到任務就立即實作，對例行決策做合理假設，不詢問」；刪除資料或變更共用／生產系統前仍會先確認，且此確認與權限提示獨立【來源：https://code.claude.com/docs/en/output-styles（2026-12-12 讀取）】。
+- 工具使用：互不相依的工具呼叫全部放在同一次回應；需要前一個結果的呼叫才等待。有合適的專用工具時，優先於 shell 指令。Read 預設讀整檔；已知需要哪一段時才指定 offset 與 limit；剛編輯過的檔不必重讀來確認，失敗時工具會回報錯誤。【來源：A claude session system prompt（關鍵字：independent tool calls same response、dedicated tool instead of shell、read whole file offset limit）；B https://code.claude.com/docs/en/how-claude-code-works、https://code.claude.com/docs/en/tools-reference】
+- 資訊足夠就動手：不重推對話中已確認的事，不重新討論使用者已決定的事。【來源：A claude session system prompt（關鍵字：already established decision）】
 
 ## 使用者故事
 作為開發者，我希望 ommd 的回應使用簡潔、直接、專業的技術語氣；預設簡潔、僅在要求時給詳細說明；例行決策可自行處理，但刪除或變更共用／生產系統前先確認，讓協助體驗可預測且安全。
@@ -17,6 +19,10 @@ ommd 的 system prompt 必須定義代理的身分與語氣、回應長度與格
 FR-237-01（身分與語氣）：ommd 的回應必須使用簡潔、直接、專業的技術語氣，避免多餘的客套與情感化表達。
 FR-237-02（回應長度與格式）：ommd 的回應預設必須簡潔；僅在使用者明確要求詳細解釋時才提供完整說明；安全／錯誤資訊仍必須完整輸出。
 FR-237-03（主動性界限）：ommd 對例行決策可自行處理；刪除資料或變更共用／生產系統前，必須先向使用者確認，且此確認與權限模式（Manual／Auto／BypassPermissions）正交，不因權限模式而略過。
+FR-237-04（工具使用：平行呼叫）：互不相依的工具呼叫必須全部放在同一次模型回應中發送；只有需要前一個呼叫結果的工具呼叫才等待。
+FR-237-05（工具使用：專用工具優先）：當有合適的專用工具能完成工作時，必須優先使用該工具，而非對應的 shell 指令。
+FR-237-06（read 行為）：Read 預設讀取整個檔案；只在已知需要哪一段時才指定 offset 與 limit；剛以 edit 或 write 修改過的檔案，不必重新讀取來確認，編輯失敗時工具會回報錯誤。
+FR-237-07（不重複確認）：當資訊足夠採取行動時必須動手；不得重複推敲對話中已確認的事，也不得重新討論使用者已決定的事。
 
 ## 非功能需求 (NFR)
 NFR-237-01：身分與語氣規範不得改變權限模式（語氣 ≠ 權限模式）。
@@ -27,6 +33,10 @@ NFR-237-03：現有測試（`cargo test --workspace`）必須全綠；本 REQ �
 AC-237-01：針對標準技術問題（不要求詳細），ommd 回應不得包含無關的祝福語或情感化表達，且語氣為簡潔直接。
 AC-237-02：未要求詳細說明時，ommd 回應字數不得超過必要長度的 150%；要求詳細時，才提供完整技術細節。
 AC-237-03：模擬「刪除資料」或「變更共用／生產系統」的請求時，ommd 必須先發出確認並等待使用者回應，不得直接執行破壞性操作。
+AC-237-04：針對互不相依的工具呼叫（例如多個唯讀檔案讀取、多個 git 查詢），ommd 必須在同一次模型回應中發送，不得逐一等待。
+AC-237-05：當存在專用檔案／搜尋工具（Read／Write／Edit／Glob／Grep／WebFetch）時，ommd 必須優先使用該工具，而非對應的 shell 指令（cat／sed／grep／find／curl）。
+AC-237-06：Read 預設必須讀取整個檔案；只有在已知需要哪一段時才指定 offset 與 limit；剛以 edit 或 write 修改過的檔案，不得重新讀取來確認，編輯失敗時必須呈現工具回報的錯誤。
+AC-237-07：對使用者已決定或對話中已確認的事項，ommd 不得重新提問或重複討論，資訊足夠時必須直接採取行動。
 
 ## 相依
 - REQ-075-output-style（輸出風格切換，提供 Concise／Explanatory 等實作載體）
@@ -52,3 +62,4 @@ graph TD
 
 ## 變更紀錄
 - 2026-12-12：重寫，以官方公開文件為來源，拆分為身分與語氣／回應長度與格式／主動性界限三段，補充可測驗收條件與優先序。
+- 2026-12-30：依 STUDY-cc-prompt-guidance 補充系統提示新增行為（工具使用平行呼叫／專用工具優先／read 行為／不重複確認），新增 FR-237-04～07 與 AC-237-04～07（參照 handoff/OMMD-fewer-model-calls-lead.md 省呼叫要點 a～e、c2）。
