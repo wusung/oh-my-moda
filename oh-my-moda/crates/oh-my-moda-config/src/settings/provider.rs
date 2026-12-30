@@ -2,19 +2,20 @@
 //!
 //! 欄位驗證在 `definition`、逐一解析在 `parse`、網址檢查在 `url_check`、
 //! 設定層合併在 `layers`。
-//! 實際送請求（Chat Completions 串流與對應）在第 1b 批；
-//! 第 1a 批單獨合入時，選用自訂供應商回「尚未支援」，不送到 moda。
+//! 金鑰在 `key`；用戶端由 agent 的 `model_access` 建立。
 
 use super::Settings;
 use crate::settings::provider::definition::DEFAULT_PROVIDER;
 
-pub use definition::{is_valid_provider_id, MAX_PROVIDER_ID_LEN, ProviderSettings, ProvidersSettings};
+pub use definition::{is_valid_provider_id, MaxTokensField as ProviderMaxTokensField, MAX_PROVIDER_ID_LEN, ProviderSettings, ProvidersSettings};
 pub use parse::parse_providers_section;
 pub use url_check::check_base_url;
 
 pub mod definition;
+mod key;
 pub mod layers;
 pub mod parse;
+pub(crate) mod repo_model;
 pub mod url_check;
 
 /// 解析出的供應商參照：供應商 id、要送給該供應商的模型名稱、該供應商的端點。

@@ -4,11 +4,22 @@
 //!（登入／登出同一 session 立即生效，REQ-221），因此每次請求也都重新檢查。
 //! 被拒絕時請求回錯誤，不會改用其他金鑰，也不會送出不帶金鑰的請求。
 //! endpoint 只在建立時解析一次，解析器針對同一個 endpoint 決定金鑰（D-242）。
+//!
+//! 供應商接線（REQ-323）：見 `model_access/route.rs`（`route`/`model_for`/`switch`）與
+//! `model_access/unsupported.rs`（`UnsupportedModel`）。現有 `anthropic`／`moda` 函式保留，
+//! 呼叫處逐一改經 `model_for` 建立，選用自訂供應商時不得仍送到 moda。
 
 use oh_my_moda_config::settings::{Endpoint, Settings};
 use oh_my_moda_model::anthropic::{AnthropicModel, KeyResolver};
 use oh_my_moda_model::moda::ModaModel;
+use oh_my_moda_model::traits::Model;
 use std::sync::Arc;
+
+mod custom;
+pub mod route;
+pub mod unsupported;
+pub use route::{model_for, route, switch, Route};
+pub use unsupported::UnsupportedModel;
 
 fn resolver(settings: &Settings, endpoint: Endpoint, with_setup_token: bool) -> KeyResolver {
     let settings = settings.clone();
@@ -35,12 +46,25 @@ fn anthropic_with(settings: &Settings, model: String, with_setup_token: bool) ->
         .with_key_resolver(resolver(settings, endpoint, with_setup_token))
 }
 
-/// OpenAI 相容協定（`/chat/completions`），使用設定的主模型。
-pub fn moda(settings: &Settings) -> ModaModel {
+/// OpenAI 相容協定（`/chat/completions`），使用指定的模型名稱（供 `model_for` 使用）。
+pub fn moda_with_model(settings: &Settings, model: Option<String>) -> ModaModel {
     let endpoint = settings.endpoint();
     ModaModel::new(endpoint.url.clone(), None)
         .with_key_resolver(resolver(settings, endpoint, false))
-        .with_default_model(settings.resolved_model())
+        .with_default_model(model)
+}
+
+/// OpenAI 相容協定（`/chat/completions`），使用設定的主模型。
+pub fn moda(settings: &Settings) -> ModaModel {
+    moda_with_model(settings, settings.resolved_model())
+}
+
+/// 設定的主模型，走 `/chat/completions`。沒有設定模型時照舊由 `ModaModel` 決定。
+pub fn moda_session(settings: &Settings) -> Arc<dyn Model> {
+    match settings.resolved_model() {
+        Some(name) => model_for(settings, &name, |name| Arc::new(moda_with_model(settings, Some(name)))),
+        None => Arc::new(moda(settings)),
+    }
 }
 
 #[cfg(test)]

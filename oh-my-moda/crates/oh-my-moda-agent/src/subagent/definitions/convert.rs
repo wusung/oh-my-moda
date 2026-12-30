@@ -75,6 +75,7 @@ pub fn convert_items(
                     // bypassPermissions 一律轉為 None（不可越過主會話，裁決 1）。
                     .filter(|m| *m != PermissionMode::BypassPermissions),
                 is_builtin: false,
+                from_repo: false,
             });
         }
     }

@@ -8,6 +8,7 @@
 
 use crate::Args;
 use oh_my_moda_agent::agent::Agent;
+use oh_my_moda_agent::model_access;
 use oh_my_moda_agent::cli_session_store::{SessionRecord, SessionStore};
 use oh_my_moda_agent::subagent::definitions;
 use oh_my_moda_agent::subagent::files::{self, AgentDirs};
@@ -74,6 +75,11 @@ pub fn load_agent_types(
     }
 }
 
+/// 代理的 `model` 與設定選用的模型是否屬於不同供應商。
+fn changes_provider(settings: &Settings, model: &str) -> bool {
+    settings.changes_provider(&oh_my_moda_config::model_policy::resolve_alias_str(model), &settings.model_name())
+}
+
 /// `--agent` / 設定 `agent` 套用到主會話的 `Agent` 上（`-p` 與互動模式共用）。
 /// 回傳 `(代理, 最終模型名稱, initialPrompt)`；初始訊息的前置由呼叫方負責。
 /// 錯誤（`--agent` 代理不存在）回傳 `Err`，呼叫方以 1 結束且不送任何模型請求。
@@ -116,28 +122,14 @@ pub async fn apply_agent_to_session(
             if let Some(model) = &sa.model {
                 if model == "inherit" {
                     // OQ-2：inherit 時沿用主會話模型，final_model 維持 args_model。
+                } else if sa.from_repo && changes_provider(settings, model) {
+                    // FR-323-09：repo 內的代理檔不能更換供應商，沿用主會話模型。
+                    eprintln!("Agent model '{}' belongs to another provider; the project cannot change the provider, using the session model instead", model.escape_debug());
                 } else if !sa.is_builtin {
                     // 內建代理不換模型（FR-035-06）；先解析 ommd 別名。
                     let resolved = oh_my_moda_config::model_policy::resolve_alias_str(model);
-                    // 對不到模型時 exit 1 並列出可用模型（只在代理被使用、且沒給 --model 時檢查）。
-                    let probe = crate::setup::build_model(settings, Some(&resolved));
-                    match probe.list_models().await {
-                        Ok(models) => {
-                            if !models.iter().any(|m| m == &resolved) {
-                                model_unavailable(&resolved, &models, settings);
-                                std::process::exit(1);
-                            }
-                            // 端點有該模型，但被 availableModels／deniedModels 擋下時也要 exit 1。
-                            if !settings.model_allowed(&resolved) {
-                                model_unavailable(&resolved, &models, settings);
-                                std::process::exit(1);
-                            }
-                        }
-                        Err(_) => {
-                            // 端點無法聯繫，無法判定模型是否存在，繼續使用該模型名稱。
-                        }
-                    }
-                    agent.model = std::sync::Arc::new(crate::setup::build_model(settings, Some(&resolved)));
+                    exit_if_unavailable(settings, &resolved).await;
+                    agent.model = crate::setup::build_model(settings, Some(&resolved));
                     final_model = Some(resolved);
                 }
             }
@@ -161,6 +153,24 @@ pub async fn apply_agent_to_session(
 }
 
 /// 「模型不可用」的單一錯誤訊息（模型不存在或被 deniedModels 擋下）。
+/// 代理檔的模型不能使用時印出原因，以結束碼 1 結束（只在代理被使用、且沒給 `--model` 時檢查）。
+async fn exit_if_unavailable(settings: &Settings, requested: &str) {
+    let Some(name) = crate::setup::moda_name_or_exit(settings, requested) else {
+        // 自訂供應商：不查 moda 的清單，只檢查 availableModels／deniedModels。
+        if let Some(reason) = settings.model_reject_message(requested) {
+            eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&reason));
+            std::process::exit(1);
+        }
+        return;
+    };
+    // 端點無法聯繫時不能判定模型是否存在，繼續使用該名稱。
+    let Ok(models) = model_access::anthropic_or_setup_token(settings, name.clone()).list_models().await else { return };
+    if !models.iter().any(|m| m == &name) || !settings.model_allowed(&name) {
+        model_unavailable(&name, &models, settings);
+        std::process::exit(1);
+    }
+}
+
 fn model_unavailable(model: &str, models: &[String], settings: &Settings) {
     eprintln!("ommd: model '{}' is not available at this endpoint. Available models:", oh_my_moda_agent::terminal_text::for_stderr(model));
     if models.is_empty() {
