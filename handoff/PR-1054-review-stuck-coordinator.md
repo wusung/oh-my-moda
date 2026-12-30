@@ -53,3 +53,14 @@
 3. 決定與理由寫在 Reply 區，結案寫「**Done：** …」。
 
 ## Reply
+
+### 處理決定（2026-12-31）
+
+**1. 卡住原因：** PR #1054（head a2ca935bf）的審查因 `nim/nemotron-3.5-super-120b` 上游從 04:38 起回 404，review pane 無法載入模型，連續 2 次被回收。非啟動參數或審查單問題，也非程式缺陷。模型於 07:24 恢復，連續三次測試回 200。
+
+**2. 重新開放自動審查：** 已刪除 `/home/ubuntu/Workspace/oh-my-moda/docs/coordination/.pump/review-abort-1054-a2ca935bfb85`（第 2 步）。推進器下一輪會重開 review tab。
+
+**3. PR #1054 狀態：** CI 全過（run 52749925250），審查因模型 404 中斷未判定。模型恢復後審查會重新啟動，無需 coordinator 自行開 review tab。
+
+**結案：** review-abort 標記已移除，自動審查已重新開放；PR #1054 審查將隨模型恢復重新啟動，coordinator 範圍內無未處理項目。
+**Done：** review-abort-1054 標記已刪除，自動審查重新開放（2026-12-31 coordinator）。
