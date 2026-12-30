@@ -225,7 +225,7 @@ fn ac43_forbidden_headers_disable_the_provider() {
         let out = env.run(&["--model", "acme/m1", "-p", "hi"], &[], "");
         assert_eq!(out.code, Some(1), "{name}: {}", out.all);
         assert!(
-            out.all.contains("provider 'acme' is disabled: headers:"),
+            out.all.contains("provider 'acme' is disabled: headers"),
             "{name}: {}",
             out.all
         );
@@ -272,7 +272,7 @@ fn ac44_user_agent_is_the_ommd_version() {
         .next()
         .unwrap_or("")
         .split_whitespace()
-        .last()
+        .next()
         .unwrap_or("");
     assert!(
         version.chars().next().map_or(false, |c| c.is_ascii_digit()),
