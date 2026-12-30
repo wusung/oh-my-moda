@@ -1,35 +1,31 @@
 **Task ID:** SA-377
-**PR:** #992 https://github.com/wusung/oh-my-moda/pull/992
-**分支：** SA-377-swe-20262638
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-377-swe-20262638
-**Head：** d2101565ee9beef7b9a720a0dc660674aef10bf6
-**標題：** 狀態列 JSON 欄位對齊 Claude Code，沒有值時省略
-**開立：** task_pr.py 2026-12-30 01:22:22（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #1032 https://github.com/wusung/oh-my-moda/pull/1032
+**分支：** SA-377-swe-20262689
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-377-swe-20262689
+**Head：** dba61e179f2171f35c7e814ffcbb37078ae5e472
+**標題：** 狀態列 JSON 補上 git 與 worktree 欄位
+**開立：** task_pr.py 2026-12-30 11:51:28（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-## 摘要（SA-377 第 1 批）
+## 摘要（SA-377 第 2 批）
 
-狀態列命令收到的 JSON 欄位改成與 Claude Code 相同。
+狀態列命令收到的 JSON 補上 git 欄位，沒有值時整個省略。
 
-- 新增 `thinking.enabled`、`fast_mode`（尚未支援，固定為 `false`）、`agent.name`。
-- `workspace.added_dirs` 列出 `--add-dir` 與 `permissions.additionalDirectories` 的目錄，以前固定是空陣列。
-- 以 `--resume`、`--continue` 接回有名稱的會話時，`session_name` 是原本的名稱。
+- `workspace.repo.{host,owner,name}`：取自 `origin` 的網址，不含帳號與密碼。
+- `workspace.git_worktree`：目前目錄屬於 linked worktree 時的名稱。
+- `worktree.{name,path,original_cwd,branch,original_branch}`：以 `--worktree` 啟動或以 `EnterWorktree` 進入時才有。
+- git 在背景查詢，不延遲提示框；查到後再執行一次狀態列腳本。最多 2 秒，逾時就終止 git 並省略欄位。
 - 使用說明更新在 `docs/usage.md`。
 
-## 不相容變更
-
-沒有值的 `session_name`、`session_id`、`transcript_path`、`agent` 整個省略，不再送 `null`；也不再送 `hook_event_name`。與 Claude Code 相同。讀取這些欄位的狀態列腳本要處理欄位不存在的情況，寫法見 `docs/usage.md`。
+剛啟動或剛切換目錄時，第一次傳入的 JSON 可能還沒有這些欄位。
 
 ## 尚未包含
 
-`prompt_id`（隨 SA-346）、`vim`（SA-097）、`effort`、`prompt_cache`、`pr`、`worktree`、`workspace.repo`、`workspace.git_worktree`（後續批次）。
+`prompt_id`、`effort`、`vim`、`prompt_cache`、`pr`（後續批次）。
 
-## 測試（GitHub Actions，commit `d2101565e`）
+## 測試（GitHub Actions，commit `3b54a6613`；之後的 commit 只改 `docs/notes/swe/SA-377.md`）
 
-- cli：`sa377_` 3、`d243_` 15、`sa096_` 5、`d124_` 16、`d195_` 10、`d256_` 30（1 ignored）、`sa210_` 26 passed
-- cli `--lib statusline`：23 passed
-- model `--lib thinking`：9 passed
+- cli `--lib`：280 passed、3 ignored（這 3 項由其他測試以子行程執行，各 1 passed）
+- cli `sa377_` 8、`sa096_` 5、`d243_` 19 passed
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-**已合入：** PR #992 7235e75cfd7cadf95482e181f3b1cb06a881539b（pr_merge.py）
