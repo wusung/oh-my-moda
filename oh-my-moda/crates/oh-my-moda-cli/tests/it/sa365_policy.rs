@@ -8,10 +8,15 @@
 use crate::d330_support::{ACME_KEY, Env, Answer, Out, pong, text};
 use serde_json::{json, Value};
 
-/// 斷言 `modelUsage.<model>.costBasis` 為預期值，並回傳 stdout 解析後的 JSON。
+/// 從 stdout 找第一行以 `{` 開頭的內容並解析 JSON，回傳 `modelUsage.<model>.costBasis`。
 fn cost_basis_of(out: &Out, model: &str) -> String {
-    let value: Value = serde_json::from_str(&out.all)
-        .unwrap_or_else(|e| panic!("輸出不是 JSON：{e}\n{all}", all = out.all));
+    let line = out
+        .all
+        .lines()
+        .find(|l| l.trim_start().starts_with('{'))
+        .unwrap_or_else(|| panic!("輸出沒有 JSON 行：{}", out.all));
+    let value: Value = serde_json::from_str(line)
+        .unwrap_or_else(|e| panic!("輸出不是 JSON：{e}\n{line}", line = line));
     value["modelUsage"][model]["costBasis"]
         .as_str()
         .unwrap_or("")
@@ -85,10 +90,20 @@ fn ac20_custom_provider_cost_basis_unknown_and_budget_warning() {
     // 金鑰不得出現在輸出
     assert!(!out.all.contains(ACME_KEY), "{}", out.all);
 
-    // 對照：moda 的模型沒有這行警告
+    // 對照：--model m1（moda 的模型，有單價）加 --max-budget-usd 5，沒有警告
     let env = Env::new(pong, json!({}));
     let out = env.run(
-        &["-p", "--output-format", "json", "--model", "claude-opus-5"],
+        &["-p", "--output-format", "json", "--model", "m1", "--max-budget-usd", "5"],
+        &[],
+        "hi",
+    );
+    assert_eq!(out.code, Some(0), "{}", out.all);
+    assert!(!out.all.contains("warning: no price is configured"), "{}", out.all);
+
+    // 設定檔 model: acme/claude-opus-5，但 --model m1 → 送出 m1（moda），不應有警告
+    let env = Env::new(pong, json!({"model": "acme/claude-opus-5"}));
+    let out = env.run(
+        &["-p", "--output-format", "json", "--model", "m1", "--max-budget-usd", "5"],
         &[],
         "hi",
     );

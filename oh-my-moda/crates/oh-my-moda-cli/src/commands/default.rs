@@ -213,6 +213,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         };
         // 確保 agent.model 與最終模型一致（apply_session_agent 可能已設定代理 model）。
         print_agent.model = build_model(&print_settings, Some(&model_name));
+        oh_my_moda_agent::run_budget::warn_unpriced(&print_settings, &model_name);
         print_agent.system_prompt_append = args.append_system_prompt.clone(); // REQ-202 FR-202-06／AC-202-03：-p 同樣疊加
         print_agent.system_prompt_replace = args.system_prompt.clone(); // FR-030-01／02：-p 同樣取代
         // MCP allow-list already resolved once in async_main (D-052: no second resolve／notice).

@@ -46,21 +46,27 @@ fn sa365_model_allowed_custom_provider() {
 #[test]
 fn sa365_model_allowed_control_without_custom_provider() {
     // 沒有定義 acme 時，結果與修改前相同（等於 model_policy.is_allowed(model)）。
-    let mut base = Settings::default();
-    base.model_policy = ModelPolicy {
-        available: Some(vec!["acme/m1".to_string()]),
-        denied: vec![],
-        match_mode: MatchMode::Prefix,
-        enforce: false,
-    };
-    assert_eq!(
-        base.model_allowed("acme/m1"),
-        base.model_policy.is_allowed("acme/m1")
-    );
-    // 加入 acme provider 後，同一 policy 下 acme/m1 仍允許（完整名稱 exact match）
-    let mut s = with_acme(base.clone());
-    assert!(s.model_allowed("acme/m1"));
-    assert_eq!(s.model_allowed("acme/m1"), true);
+    for (available, denied) in [
+        (Some(vec!["opus"]), vec![]),
+        (Some(vec!["m1"]), vec![]),
+        (None, vec!["m1"]),
+    ] {
+        let mut base = Settings::default();
+        base.model_policy = ModelPolicy {
+            available: available.clone().map(|v| v.into_iter().map(String::from).collect()),
+            denied: denied.iter().copied().map(String::from).collect(),
+            match_mode: MatchMode::Prefix,
+            enforce: false,
+        };
+        let s = base.clone();
+        assert_eq!(
+            s.model_allowed("acme/m1"),
+            base.model_policy.is_allowed("acme/m1"),
+            "available={:?} denied={:?}",
+            available,
+            denied
+        );
+    }
 }
 
 #[test]
@@ -71,5 +77,14 @@ fn sa365_filter_fallbacks() {
     assert_eq!(removed, 1);
     let (kept, removed) = s.filter_fallbacks(&["x".to_string()]);
     assert!(kept.is_empty());
+    assert_eq!(removed, 1);
+}
+
+/// 自訂供應商的鏈：availableModels: ["opus", "acme/m1"] → acme/m1 保留、acme/claude-opus-5 移除。
+#[test]
+fn sa365_filter_fallbacks_custom_provider() {
+    let s = with_acme(settings_with_policy(Some(vec!["opus", "acme/m1"]), vec![]));
+    let (kept, removed) = s.filter_fallbacks(&["acme/m1".to_string(), "acme/claude-opus-5".to_string()]);
+    assert_eq!(kept, vec!["acme/m1".to_string()]);
     assert_eq!(removed, 1);
 }
