@@ -17,3 +17,10 @@
 
 1. Bash `bash /tmp/lead-333/repush9.sh`（timeout 600000），貼完整輸出。它會套用修正、commit、跑 `check`、重推 PR #1045。印出「停止」或失敗時停下回報，不要自行解決。
 2. 最後一行是 `TASKPR OPEN` 就完成。不合併、不移除 worktree。
+
+### lead 補充：D-330 合入後又與 main 衝突，再重推一次（2026-12-30）
+
+上一節已完成（head `f228a1f23`），不要重做。衝突只有 `tests/it/main.rs` 的相鄰登記行。程式碼、測試、文件都不要改，不寫筆記。
+
+1. Bash `bash /tmp/lead-333/repush10.sh`（timeout 600000），貼完整輸出。印出「停止」或失敗時停下回報，不要自行解決。
+2. 最後一行是 `TASKPR OPEN` 就完成。不合併、不移除 worktree。
