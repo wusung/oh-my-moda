@@ -1,12 +1,28 @@
 use super::ChatStream;
 use crate::anthropic::sse::SseAccumulator;
 use crate::anthropic::sse_error::StreamApiError;
+use crate::error::TransportError;
+use crate::error::TransportKind;
 use crate::traits::Generation;
 use serde_json::{json, Value};
 
-/// 把片段依序送進 `ChatStream`，將產生的事件以 `SseAccumulator::feed_line`
-/// 累積，再呼叫 `finish`；回傳（收到的事件陣列、`finish` 產生的 Generation）。
-/// feed_line 回 Err 時（error 事件）將該錯誤當結果回傳，不 unwrap。
+/// 一個串流片段（id 與 model 固定，避免手寫多層括號）。
+fn chunk(delta: Value) -> Value {
+    json!({"id": "cmpl-1", "model": "m1", "choices": [{"index": 0, "delta": delta}]})
+}
+
+/// 帶 `finish_reason` 的片段；`finish_reason` 在 `choices[0]`，與 `delta` 同層。
+fn last(delta: Value, reason: &str) -> Value {
+    let mut out = chunk(delta);
+    out["choices"][0]["finish_reason"] = json!(reason);
+    out
+}
+
+/// 只有一個工具片段的 `delta`。
+fn tool(call: Value) -> Value {
+    json!({"tool_calls": [call]})
+}
+
 fn run(fragments: &[Value]) -> (Vec<Value>, Result<Generation, anyhow::Error>) {
     let mut chat = ChatStream::default();
     let mut collected: Vec<Value> = Vec::new();
@@ -34,34 +50,183 @@ fn events_array(json_value: Value) -> Vec<Value> {
     serde_json::from_value::<Vec<Value>>(json_value).unwrap()
 }
 
+#[test]
+fn b_three_content_fragments_one_start() {
+    let (events, _) = run(&[
+        chunk(json!({"content": "a"})),
+        chunk(json!({"content": "b"})),
+        last(json!({"content": "c"}), "stop"),
+    ]);
+    let starts: Vec<_> = events.iter().filter(|e| e["type"] == "content_block_start").collect();
+    let deltas: Vec<_> = events.iter().filter(|e| e["type"] == "content_block_delta").collect();
+    assert_eq!(starts.len(), 1);
+    assert_eq!(deltas.len(), 3);
+    assert_eq!(deltas[0]["delta"]["text"], "a");
+    assert_eq!(deltas[1]["delta"]["text"], "b");
+    assert_eq!(deltas[2]["delta"]["text"], "c");
+}
+
+#[test]
+fn b_three_reasoning_fragments_one_start() {
+    let (events, generation) = run(&[
+        chunk(json!({"reasoning_content": "r1"})),
+        chunk(json!({"reasoning_content": "r2"})),
+        last(json!({"reasoning_content": "r3"}), "stop"),
+    ]);
+    let starts: Vec<_> = events.iter().filter(|e| e["type"] == "content_block_start").collect();
+    let deltas: Vec<_> = events.iter().filter(|e| e["type"] == "content_block_delta").collect();
+    assert_eq!(starts.len(), 1);
+    assert_eq!(deltas.len(), 3);
+    assert_eq!(starts[0]["content_block"]["type"], "thinking");
+    assert_eq!(deltas[0]["delta"]["thinking"], "r1");
+    assert_eq!(deltas[1]["delta"]["thinking"], "r2");
+    assert_eq!(deltas[2]["delta"]["thinking"], "r3");
+    let generation = generation.expect("應成功");
+    let thinking_value = serde_json::to_value(&generation.thinking).unwrap();
+    assert_eq!(
+        thinking_value,
+        json!([{"type": "thinking", "thinking": "r1r2r3", "signature": ""}])
+    );
+}
+
+#[test]
+fn b_text_thinking_text_three_blocks() {
+    let (events, _) = run(&[
+        chunk(json!({"content": "hello"})),
+        chunk(json!({"reasoning_content": "think"})),
+        last(json!({"content": "world"}), "stop"),
+    ]);
+    let starts: Vec<_> = events.iter().filter(|e| e["type"] == "content_block_start").collect();
+    let stops: Vec<_> = events.iter().filter(|e| e["type"] == "content_block_stop").collect();
+    assert_eq!(starts.len(), 3);
+    assert_eq!(starts[0]["index"], 0);
+    assert_eq!(starts[0]["content_block"]["type"], "text");
+    assert_eq!(starts[1]["index"], 1);
+    assert_eq!(starts[1]["content_block"]["type"], "thinking");
+    assert_eq!(starts[2]["index"], 2);
+    assert_eq!(starts[2]["content_block"]["type"], "text");
+    assert_eq!(stops.len(), 3);
+    let types: Vec<&str> = events.iter().map(|e| e["type"].as_str().unwrap()).collect();
+    assert_eq!(
+        types,
+        [
+            "message_start",
+            "content_block_start", "content_block_delta", "content_block_stop",
+            "content_block_start", "content_block_delta", "content_block_stop",
+            "content_block_start", "content_block_delta", "content_block_stop",
+            "message_delta", "message_stop"
+        ]
+    );
+}
+
+#[test]
+fn b_tool_no_id_uses_call_message_id_index() {
+    // 訊息 id 為 cmpl-9，index 為 0，整個串流沒有工具 id
+    let mut frag = last(tool(json!({"index": 0, "function": {"name": "Read", "arguments": "{\"p\":1}"}})), "stop");
+    frag["id"] = json!("cmpl-9");
+    let (events, _) = run(&[frag]);
+    let tool_starts: Vec<_> = events.iter().filter(|e| e["type"] == "content_block_start" && e["content_block"]["type"] == "tool_use").collect();
+    assert_eq!(tool_starts.len(), 1);
+    assert_eq!(tool_starts[0]["content_block"]["id"], "call_cmpl-9_0");
+}
+
+#[test]
+fn b_tool_id_no_index_then_no_id_no_index_one_tool() {
+    // 第一片段有 id 沒有 index，後兩片段兩者都沒有；參數串接到同一工具
+    let mut frag1 = last(tool(json!({"id": "call_x", "function": {"name": "A", "arguments": "hello"}})), "stop");
+    frag1["id"] = json!("cmpl-e");
+    let (events, generation) = run(&[
+        frag1,
+        chunk(tool(json!({"function": {"name": "A", "arguments": " world"}}))),
+        last(tool(json!({"function": {"name": "A", "arguments": "!"}})), "stop"),
+    ]);
+    let tool_starts: Vec<_> = events.iter().filter(|e| e["type"] == "content_block_start" && e["content_block"]["type"] == "tool_use").collect();
+    assert_eq!(tool_starts.len(), 1);
+    assert_eq!(tool_starts[0]["content_block"]["id"], "call_x");
+    let generation = generation.expect("應成功");
+    assert_eq!(generation.tool_calls.len(), 1);
+    assert_eq!(generation.tool_calls[0].args, json!({"_raw_arguments": "hello world!"}));
+}
+
+#[test]
+fn b_tool_index_and_no_index_mixed_two_tools() {
+    // 有 index 與沒有 index 的工具混合，兩個工具，參數不混在一起
+    // 先只用一個 fragment 確認兩個工具都能正確建立
+    let mut frag1 = last(json!({"tool_calls": [
+        {"index": 0, "id": "call_i", "function": {"name": "I", "arguments": "aaa"}},
+        {"id": "call_n", "function": {"name": "N", "arguments": "bbb"}}
+    ]}), "stop");
+    frag1["id"] = json!("cmpl-f");
+    let (events, generation) = run(&[frag1]);
+    let tool_starts: Vec<_> = events.iter().filter(|e| e["type"] == "content_block_start" && e["content_block"]["type"] == "tool_use").collect();
+    assert_eq!(tool_starts.len(), 2);
+    assert_eq!(tool_starts[0]["content_block"]["id"], "call_i");
+    assert_eq!(tool_starts[1]["content_block"]["id"], "call_n");
+    let generation = generation.expect("應成功");
+    assert_eq!(generation.tool_calls.len(), 2);
+    assert_eq!(generation.tool_calls[0].args, json!({"_raw_arguments": "aaa"}));
+    assert_eq!(generation.tool_calls[1].args, json!({"_raw_arguments": "bbb"}));
+}
+
+#[test]
+fn b_message_source_two_tools_delta_source_one_tool() {
+    // 來源是 message：兩個 tool_calls 都沒有 id 與 index → 兩個工具
+    // finish_reason 在 choices[0]，與 message 同層
+    let mut frag = json!({"id": "cmpl-g", "model": "m1", "choices": [{"index": 0, "message": {"role": "assistant", "tool_calls": []}}]});
+    frag["choices"][0]["finish_reason"] = json!("stop");
+    frag["choices"][0]["message"]["tool_calls"] = json!([
+        {"function": {"name": "A", "arguments": "{}"}},
+        {"function": {"name": "B", "arguments": "{}"}}
+    ]);
+    let (events, _) = run(&[frag]);
+    let tool_starts: Vec<_> = events.iter().filter(|e| e["type"] == "content_block_start" && e["content_block"]["type"] == "tool_use").collect();
+    assert_eq!(tool_starts.len(), 2);
+
+    // 對照：同樣內容放在 delta 時是一個工具
+    let mut frag2 = last(json!({"tool_calls": [
+        {"function": {"name": "A", "arguments": "{}"}},
+        {"function": {"name": "B", "arguments": "{}"}}
+    ]}), "stop");
+    frag2["id"] = json!("cmpl-g2");
+    let (events2, _) = run(&[frag2]);
+    let tool_starts2: Vec<_> = events2.iter().filter(|e| e["type"] == "content_block_start" && e["content_block"]["type"] == "tool_use").collect();
+    assert_eq!(tool_starts2.len(), 1);
+}
+
+#[test]
+fn b_first_delta_role_and_tool_then_continuation_one_tool() {
+    // 第一個 delta 帶 role + 工具，下一片段同一 index 的後續參數 → 一個工具
+    let (events, generation) = run(&[
+        chunk(tool(json!({"index": 0, "id": "call_h", "role": "assistant", "function": {"name": "H", "arguments": "{\"a\":1}"}}))),
+        last(tool(json!({"index": 0, "function": {"name": "H", "arguments": "\"c\""}})), "stop"),
+    ]);
+    let tool_starts: Vec<_> = events.iter().filter(|e| e["type"] == "content_block_start" && e["content_block"]["type"] == "tool_use").collect();
+    assert_eq!(tool_starts.len(), 1);
+    assert_eq!(tool_starts[0]["content_block"]["id"], "call_h");
+    let generation = generation.expect("應成功");
+    assert_eq!(generation.tool_calls.len(), 1);
+    assert_eq!(generation.tool_calls[0].id, "call_h");
+}
+
+#[test]
+fn b_error_code_529_and_502_with_invalid_type() {
+    let (events, _) = run(&[json!({"error": {"message": "overloaded", "code": 529}})]);
+    assert_eq!(events[0]["error"]["type"], "overloaded_error");
+
+    let (events, _) = run(&[json!({"error": {"message": "boom", "code": 502, "type": "invalid_request_error"}})]);
+    assert_eq!(events[0]["error"]["type"], "api_error");
+}
+
 #[tokio::test]
 async fn t18_thinking_text_two_tools_full_array() {
-    let fragments = vec![
-        json!({
-            "id": "cmpl-1",
-            "model": "m1",
-            "choices": [{"index": 0, "delta": {"reasoning_content": "thinking"}}]
-        }),
-        json!({
-            "choices": [{"index": 0, "delta": {"content": "hello"}}]
-        }),
-        json!({
-            "choices": [{"index": 0, "delta": {
-                "tool_calls": [{"index": 0, "id": "call_1", "function": {"name": "Read", "arguments": "{\"p\":1}"}}]
-            }}]
-        }),
-        json!({
-            "choices": [{"index": 0, "delta": {
-                "tool_calls": [{"index": 1, "id": "call_2", "function": {"name": "Write", "arguments": "{}"}}]
-            }, "finish_reason": "tool_calls"}],
-            "usage": {
-                "prompt_tokens": 100,
-                "completion_tokens": 10,
-                "prompt_tokens_details": {"cached_tokens": 40}
-            }
-        }),
-    ];
-    let (events, generation) = run(&fragments);
+    let mut last_frag = last(tool(json!({"index": 1, "id": "call_2", "function": {"name": "Write", "arguments": "{}"}})), "tool_calls");
+    last_frag["usage"] = json!({"prompt_tokens": 100, "completion_tokens": 10, "prompt_tokens_details": {"cached_tokens": 40}});
+    let (events, generation) = run(&[
+        chunk(json!({"reasoning_content": "thinking"})),
+        chunk(json!({"content": "hello"})),
+        chunk(tool(json!({"index": 0, "id": "call_1", "function": {"name": "Read", "arguments": "{\"p\":1}"}}))),
+        last_frag,
+    ]);
     let expected = events_array(json!([
         {"type": "message_start", "message": {"id": "cmpl-1", "type": "message", "role": "assistant", "model": "m1", "content": []}},
         {"type": "content_block_start", "index": 0, "content_block": {"type": "thinking", "thinking": "", "signature": ""}},
@@ -70,7 +235,7 @@ async fn t18_thinking_text_two_tools_full_array() {
         {"type": "content_block_start", "index": 1, "content_block": {"type": "text", "text": ""}},
         {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": "hello"}},
         {"type": "content_block_stop", "index": 1},
-        {"type": "content_block_start", "index": 2, "content_block": {"type": "tool_use", "id": "call_1", "name": "Read", "input": {"p": 1}}},
+        {"type": "content_block_start", "index": 2, "content_block": {"type": "tool_use", "id": "call_1", "name": "Read", "input": {}}},
         {"type": "content_block_delta", "index": 2, "delta": {"type": "input_json_delta", "partial_json": "{\"p\":1}"}},
         {"type": "content_block_stop", "index": 2},
         {"type": "content_block_start", "index": 3, "content_block": {"type": "tool_use", "id": "call_2", "name": "Write", "input": {}}},
@@ -98,52 +263,24 @@ async fn t18_thinking_text_two_tools_full_array() {
 
 #[tokio::test]
 async fn t1_two_tools_interleaved_params() {
-    let fragments = vec![
-        json!({
-            "id": "cmpl-2",
-            "model": "m1",
-            "choices": [{"index": 0, "delta": {
-                "tool_calls": [{"index": 0, "id": "call_a", "function": {"name": "A", "arguments": "{\"a\":"}}]
-            }}]
-        }),
-        json!({
-            "choices": [{"index": 0, "delta": {
-                "tool_calls": [{"index": 1, "id": "call_b", "function": {"name": "B", "arguments": "{\"b\":"}}]
-            }}]
-        }),
-        json!({
-            "choices": [{"index": 0, "delta": {
-                "tool_calls": [{"index": 0, "id": "call_a", "function": {"name": "A", "arguments": "\"c\"}"}}]
-            }}]
-        }),
-        json!({
-            "choices": [{"index": 0, "delta": {
-                "tool_calls": [{"index": 1, "id": "call_b", "function": {"name": "B", "arguments": "\"d\"}"}}]
-            }, "finish_reason": "stop"}]
-        }),
-    ];
-    let (events, generation) = run(&fragments);
-    // 無 text/thinking，只有工具；stop 但有工具呼叫 → tool_use
-    let stop_reason = events.iter().find(|e| e["type"] == "message_delta")
-        .and_then(|e| e["delta"]["stop_reason"].as_str())
-        .unwrap();
+    // 兩個工具的參數交錯送達，但各自拼接不混在一起
+    let (events, generation) = run(&[
+        chunk(tool(json!({"index": 0, "id": "call_a", "function": {"name": "A", "arguments": "aaa"}}))),
+        chunk(tool(json!({"index": 1, "id": "call_b", "function": {"name": "B", "arguments": "bbb"}}))),
+        chunk(tool(json!({"index": 0, "id": "call_a", "function": {"name": "A", "arguments": "111"}}))),
+        last(tool(json!({"index": 1, "id": "call_b", "function": {"name": "B", "arguments": "222"}})), "stop"),
+    ]);
+    let stop_reason = events.iter().find(|e| e["type"] == "message_delta").and_then(|e| e["delta"]["stop_reason"].as_str()).unwrap();
     assert_eq!(stop_reason, "tool_use");
     let generation = generation.expect("應成功");
     assert_eq!(generation.tool_calls.len(), 2);
-    assert_eq!(generation.tool_calls[0].args, json!({"a": "c"}));
-    assert_eq!(generation.tool_calls[1].args, json!({"b": "d"}));
+    assert_eq!(generation.tool_calls[0].args, json!({"_raw_arguments": "aaa111"}));
+    assert_eq!(generation.tool_calls[1].args, json!({"_raw_arguments": "bbb222"}));
 }
 
 #[tokio::test]
 async fn t2_empty_arguments_becomes_empty_object() {
-    let fragments = vec![json!({
-        "id": "cmpl-2",
-        "model": "m1",
-        "choices": [{"index": 0, "delta": {
-            "tool_calls": [{"index": 0, "id": "call_a", "function": {"name": "A", "arguments": ""}}]}}],
-        "finish_reason": "stop"}
-    )];
-    let (_, generation) = run(&fragments);
+    let (_events, generation) = run(&[last(tool(json!({"index": 0, "id": "call_a", "function": {"name": "A", "arguments": ""}})), "stop")]);
     let generation = generation.expect("應成功");
     assert_eq!(generation.tool_calls.len(), 1);
     assert_eq!(generation.tool_calls[0].args, json!({}));
@@ -151,23 +288,9 @@ async fn t2_empty_arguments_becomes_empty_object() {
 
 #[tokio::test]
 async fn t3_usage_after_finish_reason() {
-    // 用量在 finish_reason 之後的片段，100/40 → 輸入 60、快取讀取 40
-    let fragments = vec![
-        json!({
-            "id": "cmpl-3",
-            "model": "m1",
-            "choices": [{"index": 0, "delta": {"content": "hi"}, "finish_reason": "stop"}]
-        }),
-        json!({
-            "choices": [{"index": 0, "delta": {}}],
-            "usage": {
-                "prompt_tokens": 100,
-                "completion_tokens": 2,
-                "prompt_tokens_details": {"cached_tokens": 40}
-            }
-        }),
-    ];
-    let (_, generation) = run(&fragments);
+    let mut frag2 = chunk(json!({}));
+    frag2["usage"] = json!({"prompt_tokens": 100, "completion_tokens": 2, "prompt_tokens_details": {"cached_tokens": 40}});
+    let (_, generation) = run(&[last(chunk(json!({"content": "hi"})), "stop"), frag2]);
     let generation = generation.expect("應成功");
     let u = generation.usage.expect("usage 應出現在最後");
     assert_eq!(u.input_tokens, 60);
@@ -178,79 +301,45 @@ async fn t3_usage_after_finish_reason() {
 
 #[tokio::test]
 async fn t4_no_usage_has_tokens_false() {
-    let fragments = vec![json!({
-        "id": "cmpl-4",
-        "model": "m1",
-        "choices": [{"index": 0, "delta": {"content": "hi"}, "finish_reason": "stop"}]
-    })];
-    let (_, generation) = run(&fragments);
+    let (_, generation) = run(&[last(chunk(json!({"content": "hi"})), "stop")]);
     let generation = generation.expect("應成功");
     assert!(generation.usage.is_none() || !generation.usage.as_ref().unwrap().has_tokens());
 }
 
 #[tokio::test]
 async fn t5_no_finish_reason_is_error() {
-    let fragments = vec![json!({
-        "id": "cmpl-5",
-        "model": "m1",
-        "choices": [{"index": 0, "delta": {"content": "hi"}}]
-    })];
-    let (_, generation) = run(&fragments);
+    let (_, generation) = run(&[chunk(json!({"content": "hi"}))]);
     let err = generation.expect_err("沒 finish_reason 應錯誤");
-    let te = err.downcast_ref::<crate::error::TransportError>().expect("應為 TransportError");
-    assert!(matches!(te.kind, crate::error::TransportKind::Connection));
+    let te = err.downcast_ref::<TransportError>().expect("應為 TransportError");
+    assert!(matches!(te.kind, TransportKind::Connection));
 
-    // 對照：有 finish_reason 但沒 [DONE] → 成功
-    let fragments = vec![json!({
-        "id": "cmpl-5b",
-        "model": "m1",
-        "choices": [{"index": 0, "delta": {"content": "hi"}, "finish_reason": "stop"}]
-    })];
-    let (_, generation) = run(&fragments);
+    let (_, generation) = run(&[last(chunk(json!({"content": "hi"})), "stop")]);
     generation.expect("有 finish_reason 應成功");
 }
 
 #[tokio::test]
 async fn t6_stream_error_maps_type() {
-    let fragments = vec![json!({
-        "error": {"message": "boom", "type": "server_error"}
-    })];
-    let (events, _) = run(&fragments);
+    let (events, generation) = run(&[json!({"error": {"message": "boom", "type": "server_error"}})]);
     assert_eq!(events.len(), 1);
     assert_eq!(events[0]["type"], "error");
     assert_eq!(events[0]["error"]["type"], "api_error");
     assert_eq!(events[0]["error"]["message"], "boom");
-    let err: anyhow::Error = anyhow::anyhow!(
-        StreamApiError::from_event(&events[0], false).expect("type is error")
-    );
-    assert_eq!(crate::error::fallback_status_of(&err), Some(500));
+    let err = generation.expect_err("error 事件應回傳 Err");
+    assert!(err.to_string().contains("boom"), "錯誤訊息應含 boom: {err}");
+    assert_eq!(StreamApiError::from_event(&events[0], false).unwrap().http_status(), Some(500));
 
-    let fragments = vec![json!({
-        "error": {"message": "bad request", "type": "invalid_request_error", "code": 400}
-    })];
-    let (events, _) = run(&fragments);
+    let (events, _) = run(&[json!({"error": {"message": "bad request", "type": "invalid_request_error", "code": 400}})]);
     assert_eq!(events[0]["error"]["type"], "invalid_request_error");
-    let err: anyhow::Error = anyhow::anyhow!(
-        StreamApiError::from_event(&events[0], false).expect("type is error")
-    );
-    assert_eq!(crate::error::fallback_status_of(&err), None);
+    assert_eq!(StreamApiError::from_event(&events[0], false).unwrap().http_status(), None);
 }
 
 #[tokio::test]
 async fn t7_error_code_5xx_and_529() {
-    // code 為數字 500～599 → api_error
-    let fragments = vec![json!({
-        "error": {"message": "boom", "code": 502}
-    })];
-    let (events, _) = run(&fragments);
-    assert_eq!(events[0]["error"]["type"], "api_error");
-
-    // code 為 "529" 字串 → overloaded_error
-    let fragments = vec![json!({
-        "error": {"message": "overloaded", "code": "529"}
-    })];
-    let (events, _) = run(&fragments);
+    let (events, _) = run(&[json!({"error": {"message": "overloaded", "code": 529}})]);
     assert_eq!(events[0]["error"]["type"], "overloaded_error");
+
+    let (events, _) = run(&[json!({"error": {"message": "boom", "code": 502, "type": "invalid_request_error"}})]);
+    assert_eq!(events[0]["error"]["type"], "api_error");
 }
 
 #[test]
@@ -261,15 +350,9 @@ fn t8_stop_reason_mapping() {
         ("unknown_value", "other"),
     ] {
         let mut chat = ChatStream::default();
-        chat.feed(&json!({
-            "id": "cmpl",
-            "model": "m1",
-            "choices": [{"index": 0, "delta": {"content": "hi"}, "finish_reason": fr}]
-        }));
+        chat.feed(&last(chunk(json!({"content": "hi"})), fr));
         let events = chat.finish();
-        let sr = events.iter().find(|e| e["type"] == "message_delta")
-            .and_then(|e| e["delta"]["stop_reason"].as_str())
-            .unwrap();
+        let sr = events.iter().find(|e| e["type"] == "message_delta").and_then(|e| e["delta"]["stop_reason"].as_str()).unwrap();
         assert_eq!(sr, expected, "finish_reason {fr}");
     }
 }
@@ -278,22 +361,14 @@ fn t8_stop_reason_mapping() {
 fn is_complete_before_and_after_finish_reason() {
     let mut chat = ChatStream::default();
     assert!(!chat.is_complete());
-    chat.feed(&json!({
-        "id": "cmpl",
-        "model": "m1",
-        "choices": [{"index": 0, "delta": {"content": "hi"}, "finish_reason": "stop"}]
-    }));
+    chat.feed(&last(chunk(json!({"content": "hi"})), "stop"));
     assert!(chat.is_complete());
 }
 
 #[test]
 fn finish_second_call_returns_empty() {
     let mut chat = ChatStream::default();
-    chat.feed(&json!({
-        "id": "cmpl",
-        "model": "m1",
-        "choices": [{"index": 0, "delta": {"content": "hi"}, "finish_reason": "stop"}]
-    }));
+    chat.feed(&last(chunk(json!({"content": "hi"})), "stop"));
     let first = chat.finish();
     assert!(!first.is_empty());
     let second = chat.finish();

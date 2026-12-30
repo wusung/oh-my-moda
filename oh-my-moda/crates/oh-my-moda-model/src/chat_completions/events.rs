@@ -18,17 +18,16 @@ pub(crate) struct ChatStream {
     next_block_index: i64,
     /// 工具區塊，保持到達順序；有 `index` 的以 index 排序後送出。
     tools: Vec<ToolState>,
-    tool_id_to_pos: Vec<(String, usize)>,
     finish_reason: Option<String>,
     usage: Option<Value>,
 }
 
+#[derive(Debug)]
 struct ToolState {
     index: Option<i64>,
     id: String,
     name: String,
     args: String,
-    started: bool,
 }
 
 impl ChatStream {
@@ -66,36 +65,29 @@ impl ChatStream {
         }
 
         let choices = chunk.get("choices").and_then(Value::as_array);
-        let delta_source = match choices {
+        let (delta_source, from_message) = match choices {
             Some(c) if !c.is_empty() => {
                 let first = &c[0];
                 if first.get("delta").is_some() {
-                    first.get("delta")
+                    (first.get("delta"), false)
                 } else {
-                    first.get("message")
+                    (first.get("message"), true)
                 }
             }
-            _ => None,
+            _ => (None, false),
         };
 
         if let Some(delta) = delta_source {
-            self.accumulate_delta(delta, &mut events);
+            self.accumulate_delta(delta, &mut events, from_message);
         }
 
-        // finish_reason：優先讀 choices[0]，否則讀 chunk 最上層；不在 delta 裡面。
+        // finish_reason 在 choices[0]，不在 delta 裡面，也不在 chunk 最上層。
         if let Some(c) = choices {
             if !c.is_empty() {
                 if let Some(fr) = c[0].get("finish_reason").and_then(Value::as_str) {
                     if !fr.is_empty() {
                         self.finish_reason = Some(fr.to_string());
                     }
-                }
-            }
-        }
-        if self.finish_reason.is_none() {
-            if let Some(fr) = chunk.get("finish_reason").and_then(Value::as_str) {
-                if !fr.is_empty() {
-                    self.finish_reason = Some(fr.to_string());
                 }
             }
         }
@@ -110,15 +102,14 @@ impl ChatStream {
         events
     }
 
-    fn accumulate_delta(&mut self, delta: &Value, events: &mut Vec<Value>) {
+    fn accumulate_delta(&mut self, delta: &Value, events: &mut Vec<Value>, from_message: bool) {
         // reasoning_content 優先，沒有才用 reasoning
         if let Some(reasoning) = reasoning_text(delta) {
-            let index = self.open_block_type(events, "thinking");
-            events.push(json!({
-                "type": "content_block_start",
-                "index": index,
-                "content_block": {"type": "thinking", "thinking": "", "signature": ""}
-            }));
+            let index = self.open_block_type(
+                events,
+                "thinking",
+                json!({"type": "thinking", "thinking": "", "signature": ""}),
+            );
             events.push(json!({
                 "type": "content_block_delta",
                 "index": index,
@@ -129,12 +120,11 @@ impl ChatStream {
         // text 區塊補上 "text": ""
         if let Some(content) = text_content(delta) {
             if !content.is_empty() {
-                let index = self.open_block_type(events, "text");
-                events.push(json!({
-                    "type": "content_block_start",
-                    "index": index,
-                    "content_block": {"type": "text", "text": ""}
-                }));
+                let index = self.open_block_type(
+                    events,
+                    "text",
+                    json!({"type": "text", "text": ""}),
+                );
                 events.push(json!({
                     "type": "content_block_delta",
                     "index": index,
@@ -150,7 +140,6 @@ impl ChatStream {
                     events.push(json!({"type": "content_block_stop", "index": idx}));
                 }
             }
-            let from_message = delta.get("role").is_some();
             for call in calls {
                 self.accumulate_tool(call, from_message);
             }
@@ -158,7 +147,8 @@ impl ChatStream {
     }
 
     /// 結束目前開著的區塊（若有），以新種類開新區塊，回傳新區塊的 index。
-    fn open_block_type(&mut self, events: &mut Vec<Value>, kind: &str) -> i64 {
+    /// 只有真的開新區塊時才送 content_block_start；同種類則不送。
+    fn open_block_type(&mut self, events: &mut Vec<Value>, kind: &str, content_block: Value) -> i64 {
         if let Some((idx, cur_kind)) = self.open_block.take() {
             if cur_kind == kind {
                 self.open_block = Some((idx, kind.to_string()));
@@ -170,6 +160,11 @@ impl ChatStream {
         let index = self.next_block_index;
         self.next_block_index += 1;
         self.open_block = Some((index, kind.to_string()));
+        events.push(json!({
+            "type": "content_block_start",
+            "index": index,
+            "content_block": content_block
+        }));
         index
     }
 
@@ -187,16 +182,20 @@ impl ChatStream {
             _ => String::new(),
         };
 
+        // 來源是 message：每一項都是完整呼叫，一律新增，不接到前一筆
+        if from_message {
+            self.tools.push(ToolState { index: index_opt, id, name, args: args_str });
+            return;
+        }
+
         let pos = match index_opt {
-            Some(i) => {
-                self.tools.iter().position(|t| t.index == Some(i))
-            }
+            Some(i) => self.tools.iter().position(|t| t.index == Some(i)),
             None => {
                 if !id.is_empty() {
-                    self.tool_id_to_pos
-                        .iter()
-                        .find(|(existing_id, _)| *existing_id == id)
-                        .map(|(_, pos)| *pos)
+                    self.tools.iter().position(|t| t.id == id)
+                } else if !self.tools.is_empty() {
+                    // 沒有 index 也沒有 id：接到最後一筆
+                    Some(self.tools.len() - 1)
                 } else {
                     None
                 }
@@ -215,21 +214,9 @@ impl ChatStream {
                 t.args.push_str(&args_str);
             }
             None => {
-                let index = index_opt;
-                self.tool_id_to_pos
-                    .push((id.clone(), self.tools.len()));
-                self.tools.push(ToolState {
-                    index,
-                    id,
-                    name,
-                    args: args_str,
-                    started: false,
-                });
+                self.tools.push(ToolState { index: index_opt, id, name, args: args_str });
             }
         }
-
-        // message 來源：每一項都是完整呼叫，一律新增，不接到前一筆
-        let _ = from_message;
     }
 
     /// `[DONE]` 或連線結束時呼叫一次。沒收到 `finish_reason` 時回空陣列。
@@ -250,7 +237,11 @@ impl ChatStream {
         }
 
         // 每個工具依 index 排序；沒有 index 的保持到達順序（排在有 index 的後面）
-        let mut with_index: Vec<&ToolState> = self.tools.iter().filter(|t| t.index.is_some()).collect();
+        let mut with_index: Vec<&ToolState> = self
+            .tools
+            .iter()
+            .filter(|t| t.index.is_some())
+            .collect();
         with_index.sort_by_key(|t| t.index.unwrap());
         let without_index: Vec<&ToolState> = self
             .tools
@@ -262,14 +253,19 @@ impl ChatStream {
             .chain(without_index.into_iter())
             .collect();
 
-        for tool in &ordered {
+        for (tool_pos, tool) in ordered.into_iter().enumerate() {
             let index = self.next_block_index;
             self.next_block_index += 1;
-            let input: Value = serde_json::from_str(&tool.args).unwrap_or(Value::Object(serde_json::Map::new()));
+            // 整個串流都沒有工具 id 時用 call_<訊息 id>_<位置>
+            let tool_id = if tool.id.is_empty() {
+                format!("call_{}_{}", self.id.as_deref().unwrap_or(""), tool_pos)
+            } else {
+                tool.id.clone()
+            };
             events.push(json!({
                 "type": "content_block_start",
                 "index": index,
-                "content_block": {"type": "tool_use", "id": tool.id, "name": tool.name, "input": input}
+                "content_block": {"type": "tool_use", "id": tool_id, "name": tool.name, "input": json!({})}
             }));
             if !tool.args.is_empty() {
                 events.push(json!({
@@ -323,7 +319,7 @@ impl ChatStream {
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string();
-        let code = err.get("code").and_then(Value::as_str).unwrap_or("");
+        let code = err.get("code").unwrap_or(&Value::Null);
         let message: String = err
             .get("message")
             .and_then(Value::as_str)
@@ -349,7 +345,7 @@ fn text_content(delta: &Value) -> Option<String> {
 }
 
 /// 組裝 message_delta.usage：input_tokens = prompt_tokens - cached_tokens（最小 0）、
-/// cache_read_input_tokens、output_tokens（= completion_tokens）。
+/// cache_read_input_tokens（cached > 0 時）、output_tokens（= completion_tokens）。
 fn build_usage(u: &Value) -> Value {
     let mut usage = serde_json::Map::new();
     let prompt = u.get("prompt_tokens").and_then(Value::as_u64).unwrap_or(0);
@@ -358,9 +354,7 @@ fn build_usage(u: &Value) -> Value {
         .and_then(|d| d.get("cached_tokens").and_then(Value::as_u64))
         .unwrap_or(0);
     usage.insert("input_tokens".to_string(), json!(prompt.saturating_sub(cached)));
-    if let Some(cr) = u.get("cache_read_input_tokens") {
-        usage.insert("cache_read_input_tokens".to_string(), cr.clone());
-    } else if cached > 0 {
+    if cached > 0 {
         usage.insert("cache_read_input_tokens".to_string(), json!(cached));
     }
     if let Some(o) = u.get("completion_tokens") {
@@ -369,9 +363,12 @@ fn build_usage(u: &Value) -> Value {
     Value::Object(usage)
 }
 
-/// 依 code / type 分類錯誤類型。
-fn classify_error(code: &str, etype: &str) -> String {
-    let code_num: Option<u16> = code.parse().ok();
+/// 依 code / type 分類錯誤類型。code 可能是數字或字串。
+fn classify_error(code: &Value, etype: &str) -> String {
+    let code_num: Option<u16> = code
+        .as_str()
+        .and_then(|s| s.parse().ok())
+        .or_else(|| code.as_u64().and_then(|n| u16::try_from(n).ok()));
     match code_num {
         Some(529) => return "overloaded_error".to_string(),
         Some(n) if (500..=599).contains(&n) => return "api_error".to_string(),
