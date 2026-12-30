@@ -13,6 +13,7 @@
 //! reachable; strict mode differs in the wording of the refusal.
 
 mod catalog;
+mod events;
 mod instructions;
 mod naming;
 mod resources;
@@ -23,6 +24,7 @@ mod startup;
 pub use startup::StartMode;
 pub(crate) use instructions::{fill_section, SECTION_SLOT};
 
+pub use events::McpEventsTool;
 pub use resources::{ListMcpResourcesTool, ReadMcpResourceTool};
 pub use server_tool::McpServerTool;
 
@@ -30,6 +32,7 @@ use crate::Agent;
 use anyhow::{anyhow, Result};
 use catalog::Catalog;
 use oh_my_moda_config::mcp::{McpConfig, McpServerEntry};
+use oh_my_moda_config::mcp_events;
 use oh_my_moda_config::mcp_names::{normalize, split_configured};
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_mcp::{McpClientPool, McpTimeouts};
@@ -46,6 +49,8 @@ pub struct McpSession {
     strict: bool,
     /// Whether `--restricted` was passed (enforces `allowedCommands`).
     restricted: bool,
+    /// `McpEvents` 工具可提供：互動會話且事件訂閱開關開啟（attach_mcp 設定，never after start）。
+    offer_events: bool,
     pool: Arc<McpClientPool>,
     /// Shared with the background connection tasks (`startup`).
     catalog: Arc<Mutex<Catalog>>,
@@ -70,7 +75,7 @@ impl McpSession {
         let pool = Arc::new(McpClientPool::new(config.clone(), timeouts).with_event_sink(super::mcp_events::session_sink()));
         let catalog = Arc::new(Mutex::new(Catalog::new(name_limit)));
         let tasks = Mutex::new(Vec::new());
-        Self { settings, config, strict, restricted, pool, catalog, tasks }
+        Self { settings, config, strict, restricted, offer_events: false, pool, catalog, tasks }
     }
 
     /// The configured entry of `name`, or why the server is refused.
@@ -132,7 +137,9 @@ impl McpSession {
 
 impl Agent {
     /// Start the session's MCP servers and offer their tools to the model.
-    pub async fn attach_mcp(&mut self, session: McpSession, mode: StartMode) {
+    pub async fn attach_mcp(&mut self, mut session: McpSession, mode: StartMode) {
+        // REQ-261 FR-261-04：互動會話（Background）且開關開啟時才提供 McpEvents；-p 與外掛命令不提供。
+        session.offer_events = mode == StartMode::Background && mcp_events::enabled();
         let session = Arc::new(session);
         match mode {
             StartMode::Background => drop(session.start_all()),
