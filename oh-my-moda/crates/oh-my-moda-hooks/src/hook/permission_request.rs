@@ -9,7 +9,6 @@
 use crate::PostToolSession;
 use super::decision::parse_stdout_json;
 use super::failure::{display_name, HookFailure};
-use super::missing_script::is_missing_script;
 use super::stop::first_time;
 use super::{HookOutcome, Hooks, tool_input};
 use oh_my_moda_config::settings::{HookCommand, HookOnFailure};
@@ -94,13 +93,13 @@ impl Hooks {
             let context = context.clone();
             futures.push(async move {
                 let outcome = self.run_handler(EVENT, &m, &context, self.heartbeat_enabled).await;
-                (index, m.hook.clone(), outcome, m.plugin.is_some())
+                (index, m.hook.clone(), outcome)
             });
         }
         let mut merged = PermissionRequestOutcome::default();
         let mut collected: Vec<(usize, HookCommand, HookVerdict)> = Vec::new();
-        while let Some((index, hook, outcome, from_plugin)) = futures.next().await {
-            let verdict = judge(&hook, outcome, from_plugin);
+        while let Some((index, hook, outcome)) = futures.next().await {
+            let verdict = judge(&hook, outcome);
             log(&hook, &verdict);
             if matches!(&verdict.answer, Some(PermissionAnswer::Deny { .. })) {
                 // `deny` 優先：立即拒絕，其餘 hook 被丟棄（process_tree 終止子行程）。
@@ -144,107 +143,39 @@ fn merge_verdict(
     }
 }
 
-/// 把一個 hook 的執行結果換成判定；`from_plugin` 表示來源是否為外掛。
-fn judge(hook: &HookCommand, outcome: HookOutcome, from_plugin: bool) -> HookVerdict {
-    match outcome {
-        HookOutcome::Success { stdout } => {
-            let parsed = match parse_decision(&stdout) {
-                Ok(p) => p,
-                Err(problem) => return failure_verdict(hook, HookFailure::InvalidOutput(problem)),
-            };
-            match parsed.decision {
-                Some(Decision::Deny { message, interrupt }) => HookVerdict {
-                    answer: Some(PermissionAnswer::Deny { message, interrupt }),
-                    system_message: parsed.system_message,
-                    ..Default::default()
-                },
-                Some(Decision::Allow { updated_input, updated_permissions_warning }) => HookVerdict {
-                    answer: Some(PermissionAnswer::Allow { updated_input }),
-                    system_message: parsed.system_message,
-                    updated_permissions_warning,
-                    ..Default::default()
-                },
-                None => HookVerdict {
-                    system_message: parsed.system_message,
-                    ..text_verdict(hook, &stdout)
-                },
-            }
-        }
-        HookOutcome::Exit2 { stdout, stderr } if is_missing_script(EVENT, from_plugin, &stdout, &stderr) => {
-            return failure_verdict(hook, HookFailure::Failed { code: Some(2), stderr });
-        }
-        HookOutcome::Exit2 { stdout, .. } => {
-            let parsed = match parse_decision(&stdout) {
-                Ok(p) => p,
-                Err(problem) => return failure_verdict(hook, HookFailure::InvalidOutput(problem)),
-            };
-            match parsed.decision {
-                Some(Decision::Deny { message, interrupt }) => HookVerdict {
-                    answer: Some(PermissionAnswer::Deny { message, interrupt }),
-                    system_message: parsed.system_message,
-                    ..Default::default()
-                },
-                Some(Decision::Allow { updated_input, updated_permissions_warning }) => HookVerdict {
-                    answer: Some(PermissionAnswer::Allow { updated_input }),
-                    system_message: parsed.system_message,
-                    updated_permissions_warning,
-                    ..Default::default()
-                },
-                None => HookVerdict {
-                    system_message: parsed.system_message,
-                    ..text_verdict(hook, &stdout)
-                },
-            }
-        }
-        HookOutcome::Exited { code: Some(code), stdout, stderr } => {
-            let parsed = match parse_decision(&stdout) {
-                Ok(p) => p,
-                Err(problem) => return failure_verdict(hook, HookFailure::InvalidOutput(problem)),
-            };
-            match parsed.decision {
-                Some(Decision::Deny { message, interrupt }) => HookVerdict {
-                    answer: Some(PermissionAnswer::Deny { message, interrupt }),
-                    system_message: parsed.system_message,
-                    ..Default::default()
-                },
-                Some(Decision::Allow { updated_input, updated_permissions_warning }) => match code {
-                    0 | 1 | 2 => HookVerdict {
-                        answer: Some(PermissionAnswer::Allow { updated_input }),
-                        system_message: parsed.system_message,
-                        updated_permissions_warning,
-                        ..Default::default()
-                    },
-                    code if hook.on_failure == HookOnFailure::Block => {
-                        let message = HookFailure::Failed { code: Some(code), stderr }
-                            .blocking_detail(hook)
-                            .unwrap_or_else(|| "Permission denied by hook".to_string());
-                        HookVerdict {
-                            answer: Some(PermissionAnswer::Deny { message, interrupt: false }),
-                            system_message: parsed.system_message,
-                            ..Default::default()
-                        }
-                    }
-                    code => HookVerdict {
-                        answer: Some(PermissionAnswer::Allow { updated_input }),
-                        system_message: parsed.system_message,
-                        updated_permissions_warning,
-                        ..Default::default()
-                    },
-                },
-                None => return failure_verdict(hook, HookFailure::Failed { code: Some(code), stderr }),
-            }
-        }
+/// 把一個 hook 的執行結果換成判定。
+fn judge(hook: &HookCommand, outcome: HookOutcome) -> HookVerdict {
+    let (code, stdout, stderr) = match outcome {
+        HookOutcome::Success { stdout } => (0, stdout, String::new()),
+        HookOutcome::Exit2 { stdout, stderr } => (2, stdout, stderr),
+        HookOutcome::Exited { code: Some(code), stdout, stderr } => (code, stdout, stderr),
+        // 被訊號終止：不看 stdout。
         HookOutcome::Exited { code: None, stderr, .. } => {
-            // 被訊號終止：直接算失敗，不看 stdout。
             return failure_verdict(hook, HookFailure::Failed { code: None, stderr });
         }
-        HookOutcome::Failed { code, stderr } => {
-            return failure_verdict(hook, HookFailure::Failed { code, stderr });
+        HookOutcome::Failed { code, stderr } => return failure_verdict(hook, HookFailure::Failed { code, stderr }),
+        HookOutcome::TimedOut(limit) => return failure_verdict(hook, HookFailure::TimedOut(limit)),
+    };
+    let parsed = match parse_decision(&stdout) {
+        Ok(parsed) => parsed,
+        Err(problem) => return failure_verdict(hook, HookFailure::InvalidOutput(problem)),
+    };
+    let verdict = match parsed.decision {
+        Some(Decision::Deny { message, interrupt }) => {
+            HookVerdict { answer: Some(PermissionAnswer::Deny { message, interrupt }), ..Default::default() }
         }
-        HookOutcome::TimedOut(limit) => {
-            return failure_verdict(hook, HookFailure::TimedOut(limit));
+        Some(Decision::Allow { .. }) if !(0..=2).contains(&code) && hook.on_failure == HookOnFailure::Block => {
+            failure_verdict_block(hook, HookFailure::Failed { code: Some(code), stderr })
         }
-    }
+        Some(Decision::Allow { updated_input, updated_permissions_warning }) => HookVerdict {
+            answer: Some(PermissionAnswer::Allow { updated_input }),
+            updated_permissions_warning,
+            ..Default::default()
+        },
+        None if matches!(code, 0 | 2) => text_verdict(hook, &stdout),
+        None => failure_verdict(hook, HookFailure::Failed { code: Some(code), stderr }),
+    };
+    HookVerdict { system_message: parsed.system_message, ..verdict }
 }
 
 /// `onFailure: "block"` 時的拒絕；訊息用 `blocking_detail`（含 stderr）。

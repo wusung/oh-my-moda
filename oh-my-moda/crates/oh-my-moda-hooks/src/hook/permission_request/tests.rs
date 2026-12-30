@@ -38,7 +38,7 @@ async fn run(hooks: Vec<HookCommand>) -> PermissionRequestOutcome {
 
 /// 單一 hook 的判定（繞過行程啟動，直接驗證 judge 邏輯）。
 fn one(outcome: HookOutcome, block: bool) -> HookVerdict {
-    judge(&hook("check", block), outcome, false)
+    judge(&hook("check", block), outcome)
 }
 
 #[test]
@@ -213,25 +213,36 @@ fn exited_none_with_block_is_deny() {
     let verdict = judge(
         &hook("check", true),
         HookOutcome::Exited { code: None, stdout: stdout.to_string(), stderr: "killed".to_string() },
-        false,
     );
     assert!(matches!(verdict.answer, Some(PermissionAnswer::Deny { .. })));
     assert!(verdict.failure.is_none());
 }
 
 #[test]
-fn exit2_missing_script_not_applied_to_permission_request() {
-    // PermissionRequest 的 exit2 不會被 missing_script 擋下；stdout 空 → 無決策、不失敗。
+fn exit_2_with_only_stderr_is_not_a_failure() {
+    // exit 2 沒有決策：不算失敗，不給決策（與 PreToolUse 不同，PermissionRequest 不採 missing_script）。
     let verdict = judge(
         &hook("check", false),
         HookOutcome::Exit2 {
             stdout: String::new(),
             stderr: "python3: can't open file 'x.py': No such file or directory".to_string(),
         },
-        false,
     );
     assert_eq!(verdict.answer, None);
     assert!(verdict.failure.is_none(), "{:?}", verdict.failure);
+}
+
+#[test]
+fn exit_1_no_decision_with_system_message_is_failure() {
+    // 結束碼 1、沒有決策：失敗；system_message（最外層）仍有值。
+    let stdout = r#"{"systemMessage":"hook died","hookSpecificOutput":{"hookEventName":"PermissionRequest"}}"#;
+    let verdict = judge(
+        &hook("check", false),
+        HookOutcome::Exited { code: Some(1), stdout: stdout.to_string(), stderr: "ERR".to_string() },
+    );
+    assert_eq!(verdict.answer, None);
+    assert!(verdict.failure.is_some(), "{:?}", verdict.failure);
+    assert_eq!(verdict.system_message.as_deref(), Some("hook died"));
 }
 
 #[tokio::test]
