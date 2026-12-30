@@ -38,19 +38,19 @@ ommd 提示文字位置：
 
 | 編號 | Claude Code 指引（摘要） | 來源（A 關鍵字／B URL） | ommd 現況（檔案:行號） | 建議改法（ommd 英文文字） | 判定 |
 |---|---|---|---|---|---|
-| P-01 | Claude Code 是「在終端機執行的代理助理，擅長寫程式，也能處理任何可從命令列完成的工作」；預設語氣未於公開文件逐字說明，由輸出風格改變。 | B https://code.claude.com/docs/en/how-claude-code-works；https://code.claude.com/docs/en/output-styles | system prompt 欄位預設為空（`crates/oh-my-moda-agent/src/loop_.rs:229,265`）；測試中使用 `"You are a helpful assistant."`（`:tests.rs:547`）。無代理身分、無技術語氣規範。 | "You are ommd, a coding agent running in the terminal. Use a concise, direct, professional technical tone. Avoid greetings, apologies, and emotional filler." | 採用 |
+| P-01 | 身分：在終端機執行的代理助理，擅長寫程式與命令列工作；語氣簡潔、直接、專業，無祝福語與情感填充。 | A "You are ommd" | core_system_prompt.rs:21-25：`You are ommd, an AI assistant running in the terminal. You are skilled at programming and at any task that can be done from the command line. Tone (REQ-237): Be concise, direct, and professional. Use a technical tone. Skip salutations and polite filler; never apologize or use emotional padding.` | 無需改動（現況已涵蓋該句） | 已有 |
 
 ### 回應長度與格式（P-02）
 
 | 編號 | Claude Code 指引（摘要） | 來源（A 關鍵字／B URL） | ommd 現況（檔案:行號） | 建議改法（ommd 英文文字） | 判定 |
 |---|---|---|---|---|---|
-| P-02 | Default 輸出風格先講結果、省略前言；沒有固定句數（1–3 句屬 Concise 風格，非預設）；安全／錯誤資訊仍完整輸出；風格於下一則訊息起生效。 | B https://code.claude.com/docs/en/output-styles | 無輸出風格機制；無 `/output-style`；無 `outputStyle` 設定鍵（參照 REQ-075）。 | "Keep responses concise: lead with the result, omit introductions. Do not promise a fixed sentence count; that belongs to a chosen output style. Output safety and error information in full." | 採用（移除未經來源證實的「1–3 句」） |
+| P-02 | 回應預設簡潔，省略前言；沒有固定句數（1–3 句屬 Concise 風格，非預設）；安全／錯誤資訊完整輸出。 | B https://code.claude.com/docs/en/output-styles | core_system_prompt.rs:27-29：`Length and format (REQ-237): Keep replies concise by default. Provide full technical details only when the user explicitly asks for them. Always output safety and error information in full.` | 無需改動（現況已涵蓋該句） | 已有 |
 
 ### 主動性與確認（P-03）
 
 | 編號 | Claude Code 指引（摘要） | 來源（A 關鍵字／B URL） | ommd 現況（檔案:行號） | 建議改法（ommd 英文文字） | 判定 |
 |---|---|---|---|---|---|
-| P-03 | Proactive 風格下「收到任務就立即實作，對例行決策做合理假設，不詢問」；刪除資料或變更共用／生產系統前仍會先確認，且此確認與權限提示獨立。 | B https://code.claude.com/docs/en/output-styles；https://code.claude.com/docs/en/permission-modes | 無主動性界限規範；Auto 模式於 `decide()` 中無條件 Allow（參照 REQ-153）；無「變更共用／生產系統前先確認」規則。 | "Act on routine decisions without asking. Before deleting data or changing shared / production systems, ask the user first; this confirmation is independent of the permission mode." | 採用 |
+| P-03 | 主動性：例行決策自行處理，不詢問使用者；刪除資料或變更共用／生產系統前先確認，且確認與權限模式正交。 | B https://code.claude.com/docs/en/output-styles；https://code.claude.com/docs/en/permission-modes | core_system_prompt.rs:31-40：`Proactivity (REQ-237): Handle routine decisions yourself with reasonable assumptions; do not ask the user about routine choices. Before deleting data or modifying shared or production systems, ask the user for confirmation and wait for their reply. ... This confirmation is orthogonal to the permission mode...` | 無需改動（現況已涵蓋該句） | 已有 |
 
 ### 工具使用（平行呼叫、專用工具優先、結果處理）（P-04～P-06）
 
@@ -66,29 +66,13 @@ ommd 提示文字位置：
 |---|---|---|---|---|---|
 | P-07 | 資訊足夠就動手；不重推對話中已確認的事，不重新討論使用者已決定的事。 | A claude session system prompt（關鍵字：already established decision） | 系統提示無此指引。 | "Once you know enough to act, act. Do not re-litigate what the conversation has already established, or reopen a decision the user has made." | 採用（lead 要點 d） |
 
-### 程式碼修改慣例（P-08）
+### 任務管理（P-09，併入 T-todo-01）
+
+已併入第 2 部分 T-todo-01（todowrite 工具說明：只用於複雜多步驟任務、同一次回應更新、operation 必填、mark_complete/remove 帶 create id），此處不另列。
 
 | 編號 | Claude Code 指引（摘要） | 來源（A 關鍵字／B URL） | ommd 現況（檔案:行號） | 建議改法（ommd 英文文字） | 判定 |
 |---|---|---|---|---|---|
-| P-08 | CLAUDE.md 儲存專案特定的指令、慣例與脈絡，讓代理每個會話都知道；自訂輸出風格可設 `keep-coding-instructions: true` 保留內建軟體工程指令；格式化由 hook 處理，而非輸出風格保證。 | B https://code.claude.com/docs/en/how-claude-code-works；https://code.claude.com/docs/en/memory；https://code.claude.com/docs/en/output-styles | 無程式碼慣例偵測；無 lint／format 感知；AGENTS.md 載入機制參照 REQ-008（ommd 故意讀 AGENTS.md 而非 CLAUDE.md，產品例外）。 | "Follow the project's existing code conventions (indentation, naming) when suggesting code changes. Do not auto-format; formatting is handled by hooks or user commands. Ask the user when unsure." | 另案（需要改程式：程式碼慣例偵測與 lint/format 感知，非純提示文字；對應 REQ-242） |
-
-### 任務管理（P-09）
-
-| 編號 | Claude Code 指引（摘要） | 來源（A 關鍵字／B URL） | ommd 現況（檔案:行號） | 建議改法（ommd 英文文字） | 判定 |
-|---|---|---|---|---|---|
-| P-09 | 代理循環包含 gather context → take action → verify results；模型自行將工作拆解步驟並執行。子代理與工具參考中出現 `TodoWrite`；官方文件未對「系統提示詞中保持待辦事項列表」作逐字規範。 | B https://code.claude.com/docs/en/how-claude-code-works；https://code.claude.com/docs/en/tools-reference | 無任務管理工具；`todowrite` 僅為權限解析 token（README REQ-195）；無 `/todo`。 | "For complex multi-step tasks, maintain a todo list: add items, mark complete, remove items. Use one todo call per item; update the list and the next tool call in the same response. `operation` is required; `mark_complete`/`remove` carry the id from `create`." | 採用（參照 REQ-241；lead 要點 e） |
-
-### git／PR 流程（P-10）
-
-| 編號 | Claude Code 指引（摘要） | 來源（A 關鍵字／B URL） | ommd 現況（檔案:行號） | 建議改法（ommd 英文文字） | 判定 |
-|---|---|---|---|---|---|
-| P-10 | Claude Code 可存取目前分支、未提交變更、最近提交歷史；歸屬標題（`Co-Authored-By`）與 PR 頁尾可透過 `attribution`、`includeGitInstructions: false` 關閉或替換；`git diff --staged` 為唯讀命令。 | B https://code.claude.com/docs/en/how-claude-code-works；https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts | 無 git／PR 流程規範；無 force push 禁止；無提交前檢視 diff 提醒；無 PR 變更理由說明。 | "Before git operations run `git status`. Before commit review `git diff --staged`. Do not use `git push --force`. When creating a PR, explain the reason for the change." | 採用（參照 REQ-243） |
-
-### 安全與拒絕界限（P-11）
-
-| 編號 | Claude Code 指引（摘要） | 來源（A 關鍵字／B URL） | ommd 現況（檔案:行號） | 建議改法（ommd 英文文字） | 判定 |
-|---|---|---|---|---|---|
-| P-11 | 預設提示詞包含安全規則；權限系統的 deny 規則在所有模式（含 BypassPermissions）下生效；設定解析失敗時 fail-closed。公開文件未逐字列出具體拒絕清單，不得自行編列命令黑名單。 | B https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts；https://code.claude.com/docs/en/permissions | `denyRead` 軟檢查（`crates/oh-my-moda-agent/src/loop_.rs:427-440`，行號需重新 rg 確認）；`permission_gate` 回傳 Allow／Deny／NeedsPrompt；settings 解析失敗時 fail-closed（FR-153-12/15）。無「不得產生會造成系統破壞的指令」規範；無對不安全請求的明確拒絕語義。 | "Refuse unsafe requests and explain why. Deny rules apply in all permission modes, including BypassPermissions. Do not invent a command blacklist not present in the documented deny rules." | 採用（移除未經來源證實的具體指令黑名單） |
+| P-10 | Claude Code 可存取目前分支、未提交變更、最近提交歷史；歸屬標題（`Co-Authored-By`）與 PR 頁尾可透過 `attribution`、`includeGitInstructions: false` 關閉或替換；`git diff --staged` 為唯讀命令。 | B https://code.claude.com/docs/en/how-claude-code-works；https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts | 無 git／PR 流程規範；無 force push 禁止；無提交前檢視 diff 提醒；無 PR 變更理由說明。 | (第 2 批重寫：視 REQ-243 需求補系統提示或另案) | 第 2 批重寫 |
 
 ### 如實回報結果（P-12）
 
@@ -100,35 +84,61 @@ ommd 提示文字位置：
 
 | 編號 | Claude Code 指引（摘要） | 來源（A 關鍵字／B URL） | ommd 現況（檔案:行號） | 建議改法（ommd 英文文字） | 判定 |
 |---|---|---|---|---|---|
-| P-13 | system prompt 中嵌入每使用者／每機段落（cwd、環境資訊、memory paths、git status、auto memory 位置）；`--exclude-dynamic-system-prompt-sections` 將這些段落移入第一則 user message，僅於預設 system prompt 適用。 | B https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts；https://code.claude.com/docs/en/cli-reference | 無環境資訊注入機制；`cwd` 僅於 `permission_gate` 用於 deny_read 比對（`loop_.rs:422`）；無平台／日期／git 狀態注入。 | "Inject environment info at session start: absolute cwd, platform (OS/arch), current date, git status (branch/uncommitted changes). Optionally move these into the first user message via `--exclude-dynamic-system-prompt-sections`." | 另案（需要改程式：環境資訊注入機制，非純提示文字；對應 REQ-238） |
+| P-13 | system prompt 中嵌入每使用者／每機段落（cwd、環境資訊、memory paths、git status、auto memory 位置）。 | B https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts；https://code.claude.com/docs/en/cli-reference | environment_injection.rs:22-34：`EnvironmentInfo { cwd, platform, date, git_branch, git_dirty }`；environment_injection.rs:76-99：`capture_environment()` 擷取 cwd、platform、date、git_branch、git_dirty，欄位讀取失敗時保留 None 而不失敗。 | 無需改動（現況已涵蓋該句） | 已有 |
 
 ### 子代理（P-14）
 
 | 編號 | Claude Code 指引（摘要） | 來源（A 關鍵字／B URL） | ommd 現況（檔案:行號） | 建議改法（ommd 英文文字） | 判定 |
 |---|---|---|---|---|---|
-| P-14 | 子代理在獨立內容視窗中執行，有自訂 system prompt、特定工具存取、與主會話的權限規則；子代理收到自己的 system prompt 加上基本環境細節（如工作目錄），而非主代理 system prompt；fork 子代理繼承父對話與 system prompt；非 fork 子代理不看對話歷史、已載入技能、已讀檔案。 | B https://code.claude.com/docs/en/sub-agents | 內建代理類型 `default`，prompt `"You are a helpful AI assistant."`，`tools: vec![]`，`default_isolation: None`（`crates/oh-my-moda-agent/src/subagent.rs:134-140`）；`Agent` 工具 schema 有 `isolation: worktree` 但 `worktree_path` 從未被設定（REQ-189）。 | "Subagent system prompt: consistent with the main agent (tone, conciseness, tool-use policy) but explicitly marked as a subagent. Subagents do not inherit user memory context by default unless passed explicitly. Tools and permissions inherit the main session." | 另案（需要改程式：子代理提示與工具存取，非純提示文字；對應 REQ-239） |
+| P-14 | 子代理在獨立內容視窗中執行，有自訂 system prompt、特定工具存取、與主會話的權限規則。 | B https://code.claude.com/docs/en/sub-agents | subagent/builtin.rs:42-48：內建代理類型（claude-code-guide、code-review、default、explorer、general-purpose、plan），各有各自 prompt 與 tools；subagent.rs:13-16：`SUBAGENT_SUFFIX` 僅在子代理執行時疊加到 system prompt。 | 無需改動（現況已涵蓋該句） | 已有 |
 
 ### 長對話與摘要（P-15）
 
 | 編號 | Claude Code 指引（摘要） | 來源（A 關鍵字／B URL） | ommd 現況（檔案:行號） | 建議改法（ommd 英文文字） | 判定 |
 |---|---|---|---|---|---|
-| P-15 | 內容視窗滿時自動壓縮成摘要；詳細指令從早期對話可能遺失；持久規則放在 CLAUDE.md；`/context` 查看視窗使用；compact 後可重新載入內容。 | B https://code.claude.com/docs/en/how-claude-code-works；https://code.claude.com/docs/en/context-window | ommd 無自動壓縮摘要機制（參照 REQ-310）；無 `/context`。 | "When context fills up, summarize the conversation keeping requests and key code snippets; early detailed instructions may be lost. Put persistent rules in CLAUDE.md." | 另案（需要改程式：自動壓縮摘要／context 使用，非純提示文字；對應 REQ-310） |
+| P-15 | 內容視窗滿時自動壓縮成摘要；詳細指令從早期對話可能遺失；持久規則放在 CLAUDE.md；`/context` 查看視窗使用。 | B https://code.claude.com/docs/en/how-claude-code-works；https://code.claude.com/docs/en/context-window | compact/prompt.rs:24-35：`summary_request()` 與 `continuation_text()` 產生摘要請求與延續文字；compact/mod.rs:144：`summarize()` 實作自動壓縮。 | 無需改動（現況已涵蓋該句） | 已有 |
 
 ## 第 2 部分：工具說明
 
-Session 內實際可見的 Claude Code 內建工具名稱（來自官方文件 tools-reference，2026-12-30 讀取，即 source A 的工具說明來源）：Read、Write、Edit、Bash、Glob、Grep、WebFetch、TodoWrite、Agent、SendMessage、Skill、EnterPlanMode、ExitPlanMode、EnterWorktree、ExitWorktree、ListMcpResourcesTool、ReadMcpResourceTool，以及 MCP 伺服器動態工具 `mcp__<server>__<tool>`。ommd 尚有 memory、StructuredOutput、create/list/get/terminate_subagent 等 ommd 專屬工具，Claude Code 中無直接對應（判「不適用」）。
+第 1 批（Bash、Read、Edit、Write）：來源 A 為我 session 內各工具定義的 `description()` 與 `input_schema` 各參數說明原句，不引用官方網頁。每列一句指示；關鍵字從該句原樣複製（≤10 個英文字）；「ommd 現況」貼出該工具檔目前的英文句子與檔案:行號；ommd 已有等同句子則判「已有」，無等同句則判「採用」並補英文句子，無該功能則判「不適用」。
 
-各列的「Claude Code 指引」摘自該工具在 Claude Code 中的實際說明（source A；關鍵字為該說明中可原樣找到的英文片語，≤10 個字）；「ommd 現況」為 ommd 程式碼中該工具的 `description()` 與 `input_schema`（以目前 main `rg -n 'fn description'` 確認的檔案:行號）。一個工具通常會有多列；只有一列時表示該工具說明只有一句。
+Session 內實際可見的工具名稱（來自 `crates/oh-my-moda-agent/src/tool/mod.rs` 與各工具檔的 `name()`，非官方清單）：read、write、edit、bash、glob、grep、webfetch、todowrite、Agent、sendmessage、skill、memory、EnterPlanMode、ExitPlanMode、EnterWorktreeTool、ExitWorktreeTool、StructuredOutput、create_subagent、list_subagents、get_subagent、terminate_subagent，以及 MCP 動態工具 `mcp__<server>__<tool>`。
 
-| 編號 | Claude Code 指引（摘要） | 來源（A 關鍵字／B URL） | ommd 現況（檔案:行號） | 建議改法（ommd 英文文字） | 判定 |
+| 編號 | Claude Code 指引（摘要） | 來源（A 關鍵字） | ommd 現況（檔案:行號） | 建議改法（ommd 英文文字） | 判定 |
 |---|---|---|---|---|---|
-| T-read-01 | Reads the contents of files; takes a file path and returns the contents with line numbers. | A "Reads the contents of files", "line numbers" | read.rs:24-30：`Read the contents of a text file. ... Each line is returned as its line number, a tab, then the line content.` | 無需改動（現況已涵蓋：回傳內容與行號） | 已有 |
-| T-read-02 | One Read call returns up to a token limit; larger files are read in pages with `offset` and `limit`; a PARTIAL view notice tells how much was received and how to read more. | A "offset and limit", "PARTIAL view" | read.rs:24-30：`By default the whole file is read. If it is too long, the first page is returned with a PARTIAL view notice that gives the offset and limit for the next page.` | 無需改動（現況已涵蓋：預設讀整檔、PARTIAL view 與 offset/limit） | 已有 |
-| T-read-03 | Whole file over 256 KB, or an `offset`/`limit` read over the token limit → error telling it to read a portion with `offset` and `limit`, or search specific content with Grep instead. | A "256 KB", "offset and limit" | read.rs:24-30：`Files over 256 KB must be read with offset and limit.` | 無需改動（現況已涵蓋：256 KB 必須用 offset/limit） | 已有 |
-| T-read-04 | Read also reads images (PNG/JPEG/GIF/WebP up to 128 MB), short PDFs whole, PDFs over 10 pages via `pages` param, Jupyter notebooks; refuses binary files such as .xlsx/.parquet/.zip. | A "images", "PDFs", "notebooks" | read.rs:24-30：description 僅提文字檔，未提圖片／PDF／筆記本／二進位拒絕。 | 補充說明可讀圖片、PDF、Jupyter 筆記本，以及拒絕二進位檔案。 | 另案（ommd read 行為差異，需 SA 評估） |
-| T-write-01 | Creates or overwrites files; the Write tool creates a new file or overwrites an existing one with the full content provided. Some models/files require reading an existing file before overwriting. | A "Creates or overwrites files", "full content provided" | write.rs:23-25：`Create or overwrite a file with the given content. Prefer over bash redirection/tee for file writing.` | 無需改動（現況已涵蓋：建立或覆寫，並優先於 shell 重導向） | 已有 |
-| T-edit-01 | The Edit tool performs exact string replacement: takes `old_string` and `new_string` and replaces the first with the second. `old_string` must appear exactly once (uniqueness); when it appears more than once, supply a longer string with more context or set `replace_all: true`. Read-before-edit check applies. | A "exact string replacement", "uniqueness", "replace_all" | edit.rs:23-25：`Replace a specific string in a file with another string. Prefer over bash sed ... old_string must be unique; otherwise provide more context or set replace_all to true. old_string must be copied verbatim, without line numbers.` | 無需改動（現況已涵蓋：精確取代、唯一性、replace_all、逐字複製不含行號） | 已有 |
-| T-bash-01 | Executes shell commands in your environment. Separate commands don't share a shell process, so only some state persists between them: `cd` carries over only from a foreground command exiting 0 inside the project directory (otherwise reset to project dir); environment variables don't persist; non-interactive shell. Timeout: `BASH_DEFAULT_TIMEOUT_MS` (2 min default), `BASH_MAX_TIMEOUT_MS` (10 min ceiling). | A "Separate commands don't share a shell process", "BASH_DEFAULT_TIMEOUT_MS", "working directory do not carry over" | bash/about.rs:7-9 + bash.rs:209-216：`Executes a bash command. Each command runs in a new shell: variables, functions and the working directory do not carry over... Prefer specialized tools ... use bash only when no equivalent specialized tool exists ... building, testing, git, or package management.` | 無需改動（現況已涵蓋：新 shell、狀態不延續、專用工具優先、shell 特有操作） | 已有 |
+| T-read-01 | Read 讀取文字檔內容。 | A "Read the contents of a text file" | read.rs:25：`Read the contents of a text file.` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-read-02 | 讀檔優先於 bash cat。 | A "Prefer over bash cat" | read.rs:26：`Prefer over bash cat for file reading.` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-read-03 | 每行以行號、tab、內容回傳。 | A "Each line is returned" | read.rs:26-27：`Each line is returned as its line number, a tab, then the line content.` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-read-04 | 行號與 tab 不屬於檔案，不得出現在 Edit 的 old_string／new_string。 | A "not part of the file" | read.rs:27：`The line number and tab are not part of the file: never include them in the edit tool's old_string or new_string.` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-read-05 | 預設讀整檔。 | A "By default the whole file" | read.rs:28：`By default the whole file is read.` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-read-06 | 過長則回傳第一頁並附 PARTIAL view 與下一頁的 offset／limit。 | A "PARTIAL view notice" | read.rs:28-29：`If it is too long, the first page is returned with a PARTIAL view notice that gives the offset and limit for the next page.` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-read-07 | 超過 256 KB 必須用 offset 與 limit 分頁讀取。 | A "256 KB" | read.rs:29：`Files over 256 KB must be read with offset and limit.` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-read-08 | path 參數為要讀取的檔案路徑。 | A "file path to read" | read.rs:44：`"description": "The file path to read"` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-read-09 | offset 為開始讀取的行號（1-based，預設 1）。 | A "line number to start reading" | read.rs:49：`"description": "The line number to start reading from (1-based, default 1)"` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-read-10 | limit 為讀取行數（預設至檔案結尾）。 | A "number of lines to read" | read.rs:54：`"description": "The number of lines to read (default: to the end of the file)"` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-write-01 | 建立或覆寫檔案，內容由參數提供。 | A "Create or overwrite a file" | write.rs:24：`Create or overwrite a file with the given content.` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-write-02 | 寫檔優先於 bash 重導向／tee。 | A "Prefer over bash redirection/tee" | write.rs:24：`Prefer over bash redirection/tee for file writing.` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-write-03 | path 參數為要寫入的檔案路徑。 | A "file path to write to" | write.rs:33：`"description": "The file path to write to"` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-write-04 | content 參數為寫入檔案的內容。 | A "content to write to the file" | write.rs:37：`"description": "The content to write to the file"` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-edit-01 | 以新字串取代檔案中的特定字串。 | A "Replace a specific string" | edit.rs:24：`Replace a specific string in a file with another string.` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-edit-02 | 編輯優先於 bash sed。 | A "Prefer over bash sed" | edit.rs:24：`Prefer over bash sed for precise text replacement.` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-edit-03 | old_string 必須唯一；否則提供更多上下文或設 replace_all 為 true。 | A "old_string must be unique" | edit.rs:24：`old_string must be unique; otherwise provide more context or set replace_all to true.` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-edit-04 | old_string 必須逐字複製，不含行號。 | A "copied verbatim without line numbers" | edit.rs:24-25：`old_string must be copied verbatim, without line numbers.` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-edit-05 | path 參數為要編輯的檔案路徑。 | A "file path to edit" | edit.rs:33：`"description": "The file path to edit"` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-edit-06 | old_string 參數為要替換的字串。 | A "string to replace" | edit.rs:37：`"description": "The string to replace"` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-edit-07 | new_string 參數為替換後的字串。 | A "string to replace with" | edit.rs:41：`"description": "The string to replace with"` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-edit-08 | replace_all 參數預設 false，替換所有 old_string 出現處。 | A "Replace all occurrences of old_string" | edit.rs:45：`"description": "Replace all occurrences of old_string (default false)"` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-bash-01 | Bash 執行 shell 命令。 | A "Executes a bash command" | bash/about.rs:7：`Executes a bash command.` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-bash-02 | 每個命令在新 shell 中執行，變數、函數與目前目錄不延續。 | A "Each command runs in a new shell" | bash/about.rs:7：`Each command runs in a new shell: variables, functions and the working directory do not carry over to the next command.` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-bash-03 | 有合適專用工具時優先於 shell；僅在無等效工具或 shell 特有操作（建置／測試／git／套件管理）時使用。 | A "Prefer specialized tools" | bash/about.rs:7：`Prefer specialized tools (Read/Write/Edit/Glob/Grep/WebFetch) for file operations; use bash only when no equivalent specialized tool exists or for shell-specific operations like building, testing, git, or package management.` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-bash-04 | 指令預設在沙箱中執行。 | A "Commands run inside a sandbox" | bash/about.rs:28：`Commands run inside a sandbox by default.` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-bash-05 | 僅在使用者明確要求或指令失敗且顯示由沙箱導致時，才用 `dangerouslyDisableSandbox: true`；每個指令都要重新決定。 | A "dangerouslyDisableSandbox" | bash/about.rs:28：`Use \`dangerouslyDisableSandbox: true\` only when the user explicitly asks for it, or when a command just failed and the output shows that the sandbox caused the failure.` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-bash-06 | 每個指令都要重新決定沙箱例外，先前的例外不延續。 | A "Decide again for every command" | bash/about.rs:28：`Decide again for every command; an earlier exception does not carry over.` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-bash-07 | 失敗涉及任務不需要的認證、檔案或主機時，告知使用者而非在沙箱外重試。 | A "tell the user instead" | bash/about.rs:28：`If the failure involves credentials, files or hosts that the task does not need, tell the user instead of retrying outside the sandbox.` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-bash-08 | command 參數為要執行的 bash 指令。 | A "bash command to execute" | bash/about.rs:21：`"The bash command to execute"` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-bash-09 | dangerouslyDisableSandbox 為 true 時在沙箱外執行，預設 false。 | A "run the command outside of the sandbox" | bash/about.rs:39：`"When true, run the command outside of the sandbox. Defaults to false."` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-bash-10 | run_in_background 為 true 時立即回傳 task_id 與 output_file，模型可讀輸出檔查進度。 | A "run the command in the background" | bash.rs:242：`"description": "When true, run the command in the background and return immediately with a \`task_id\` and \`output_file\`; the model can read the output file to check progress."` | 無需改動（現況已涵蓋該句） | 已有 |
+| T-bash-11 | timeout 為背景逾時（毫秒，上限 2 小時），只在 run_in_background 為 true 時套用。 | A "Background timeout in milliseconds" | bash.rs:249：`"description": "Background timeout in milliseconds (maximum 2 hours). Only applies when \`run_in_background\` is true. Foreground timeout is unchanged (OMMD_BASH_TIMEOUT_SECS)."` | 無需改動（現況已涵蓋該句） | 已有 |
 | T-glob-01 | Finds files based on pattern matching. On macOS/Linux/WSL Glob is absent by default; Claude searches with `find`/`grep` through Bash instead. Results sorted by modification time and capped; doesn't respect `.gitignore` by default. | A "Finds files based on pattern matching", "modification time", ".gitignore" | glob.rs:22-24：`Find files matching a glob pattern. Prefer over bash find/glob for filename searching.` | 無需改動（現況已涵蓋：以樣式找檔案，優先於 bash find） | 已有 |
 | T-grep-01 | Searches for patterns in file contents. Built on ripgrep with ripgrep regex syntax. Three output modes: `files_with_matches` (default), `content`, `count`. Respects `.gitignore` (gitignored files skipped). Scoped by `glob` or `type` param; `multiline: true` matches across line boundaries. | A "Searches for patterns in file contents", "files_with_matches", ".gitignore" | grep.rs:79-81：`Search for content matching a regular expression in files. Prefer over bash grep for content searching.` | 無需改動（現況已涵蓋：以正規表示式搜尋內容，優先於 bash grep） | 已有 |
 | T-webfetch-01 | Fetches content from a specified URL. For most pages Claude doesn't see the full text; it asks a question and a separate model call reads the page and returns an answer. WebFetch sets `User-Agent` beginning with `Claude-User`. Refuses `localhost` and hostnames without a dot. | A "Fetches content from a specified URL", "Claude-User" | webfetch.rs:60-62：`Download content from a URL. Prefer over bash curl/wget for web requests.` | 無需改動（現況已涵蓋：從 URL 下載內容，優先於 bash curl/wget） | 已有 |
@@ -160,16 +170,4 @@ Session 內實際可見的 Claude Code 內建工具名稱（來自官方文件 t
 4. 之後依 lead 對本研究文件的審查結果，再增補 P-01～P-02、P-08～P-15 與第 2 部分其餘工具的建議改法。
 
 
-
-## 與 ommd 既有文字互相矛盾的項目
-
-1. `core_system_prompt.rs` 目前把 `(REQ-237)`、`(REQ-241)` 送給模型：與本研究「建議改法不含內部單號」及「系統提示既有段落的文字不改」的原則矛盾，應移除這兩個標記。
-2. `todo.rs` 的 `input_schema` 四段說明（content、id、status）目前為中文：與「系統提示與工具說明文字用英文」及「建議改法不含內部單號」矛盾；T-todo-01 建議改為英文，保留 `required`、`enum` 與執行邏輯不變。
-
-## 建議實作順序（影響最大的在前）
-
-1. `core_system_prompt.rs`：新增 P-04（互不相依呼叫同一次回應）、P-05（專用工具優於 shell）、P-06（read 預設讀整檔、編輯後不必重讀）、P-07（資訊足夠就動手、不重複已確認的事）、P-03（主動性與確認）；移除 `(REQ-237)`、`(REQ-241)` 標記（lead 要點 a、b、c、c2、d，影響模型呼叫次數）。
-2. `tool/read.rs`：補 c、c2 說明。
-3. `tool/todo.rs`：改 e 說明（只用於複雜多步驟、同一次回應更新、operation 必填、id 帶回），schema 說明改英文，邏輯不變（lead 要點 e）。
-4. 之後依 lead 對本研究文件的審查結果，再增補 P-01～P-02、P-08～P-15 與第 2 部分其餘工具的建議改法。
 
