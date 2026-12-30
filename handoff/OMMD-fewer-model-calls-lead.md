@@ -78,3 +78,7 @@ todowrite 至少 120 次失敗，最多的是 `mark_complete` 沒帶 `id`（62 �
 - 候選版也含其他改動，報告要列出兩個執行檔的 commit。
 
 ## Reply
+
+### D-336
+
+缺陷代號：D-336。標題：ommd 系統提示與工具說明：減少模型呼叫。狀態 Pending、High、負責 lead。設計單：本檔（handoff/OMMD-fewer-model-calls-lead.md）。範圍：互不相依的呼叫（含 git 查詢）同一次回應送出、專用工具優先於 shell、read 預設讀整檔且編輯後不必重讀、資訊足夠就動手、todowrite 只用於複雜多步驟任務；不含 D-335 的 Edit 項目與 SA-195 清單更新；提示文字參考 Claude Code，衝突時以 Claude Code 為準；排在下一個空出的 swe 名額，優先於 SA-365 第 2 批；請勿另派。REQ-237 需由 sa 補對應條文。已登錄至 backlog D-336 列。
