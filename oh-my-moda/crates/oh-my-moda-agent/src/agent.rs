@@ -573,7 +573,6 @@ impl Agent {
         if let Some(text) = &self.system_prompt_replace {
             return system_prompt_override::parts(self, text, skill_listing);
         }
-
         // FR-021-08：裸模式系統提示只含身分句、CWD、Date，再疊加 --append-system-prompt；
         // 不加 scratchpad、輸出風格、工具使用指引、環境區塊等其他段落。
         if self.bare {

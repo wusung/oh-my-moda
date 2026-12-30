@@ -53,3 +53,6 @@ impl AgenticLoop {
         definitions
     }
 }
+
+#[cfg(test)]
+mod tests;
