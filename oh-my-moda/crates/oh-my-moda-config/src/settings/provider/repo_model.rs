@@ -4,6 +4,8 @@
 //! 子代理的 `model` 要看當下使用的模型（`--model`、`/model` 會改變），由使用處以
 //! [`Settings::changes_provider`] 判斷。專案層的 `env` 目前整段不生效（SA-320）。
 
+use std::collections::BTreeSet;
+
 use super::definition::DEFAULT_PROVIDER;
 use super::layers::{apply_custom, overlay_custom};
 use crate::model_policy::resolve_alias_str;
@@ -14,6 +16,17 @@ use serde_json::{Map, Value};
 impl Settings {
     pub fn has_custom_provider(&self) -> bool {
         self.providers.keys().chain(self.providers_disabled.keys()).any(|id| id != DEFAULT_PROVIDER)
+    }
+
+    /// 已定義的自訂供應商 id（含停用的），合併、去掉 `moda`、排序、不重複。
+    pub fn custom_provider_ids(&self) -> Vec<String> {
+        let mut ids = BTreeSet::new();
+        for id in self.providers.keys().chain(self.providers_disabled.keys()) {
+            if id != DEFAULT_PROVIDER {
+                ids.insert(id.clone());
+            }
+        }
+        ids.into_iter().collect()
     }
 
     fn provider_of<'a>(&self, model: &'a str) -> &'a str {

@@ -16,19 +16,21 @@ pub async fn models(settings: &Settings, id: &str) -> (Vec<String>, Option<Strin
     if let Some(reason) = settings.disabled_reason(id) {
         return (vec![], Some(reason.to_string()));
     }
-    if let Err(e) = settings.provider_key(id) {
-        return (vec![], Some(e));
-    }
     let provider = match settings.providers.get(id) {
         Some(p) => p,
         None => return (vec![], Some(format!("provider '{id}' is not defined"))),
     };
+    // 先建立含設定檔 `models` 鍵的集合，再檢查金鑰。
+    // 沒有金鑰時不查詢：回傳（這些鍵, 金鑰錯誤）。
     let mut set: BTreeSet<String> = provider
         .models
         .keys()
         .cloned()
         .map(|m| format!("{id}/{m}"))
         .collect();
+    if let Err(e) = settings.provider_key(id) {
+        return (set.into_iter().collect(), Some(e));
+    }
     let mut query_err: Option<String> = None;
     match super::custom::build(
         settings,
@@ -44,13 +46,11 @@ pub async fn models(settings: &Settings, id: &str) -> (Vec<String>, Option<Strin
                     set.insert(format!("{id}/{m}"));
                 }
             }
-            Err(e) => query_err = Some(e.to_string()),
+            Err(e) => query_err = Some(format!("{e:#}")),
         },
-        Err(e) => query_err = Some(e),
+        Err(e) => query_err = Some(format!("{e:#}")),
     }
-    let mut list: Vec<String> = set.into_iter().collect();
-    list.sort();
-    (list, query_err)
+    (set.into_iter().collect(), query_err)
 }
 
 /// 檢查 `target` 模型能否送往自訂供應商。
@@ -62,11 +62,19 @@ pub async fn check(settings: &Settings, target: &ProviderRef) -> Result<(), Stri
     if id == DEFAULT_PROVIDER {
         return Ok(());
     }
+    // 停用的供應商直接回停用原因。
+    if let Some(reason) = settings.disabled_reason(id) {
+        return Err(reason.to_string());
+    }
     // 寫在 models 內：不送請求。
     if let Some(provider) = settings.providers.get(id) {
         if provider.models.contains_key(&target.model) {
             return Ok(());
         }
+    }
+    // 沒有金鑰時直接回該錯誤，不要包成 `is not available at provider`。
+    if let Err(e) = settings.provider_key(id) {
+        return Err(e);
     }
     let (list, reason) = models(settings, id).await;
     let full = format!("{id}/{}", target.model);
@@ -82,3 +90,6 @@ pub async fn check(settings: &Settings, target: &ProviderRef) -> Result<(), Stri
         target.model
     ))
 }
+
+#[cfg(test)]
+mod tests;

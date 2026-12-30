@@ -8,25 +8,17 @@ use std::fmt::Write;
 use oh_my_moda_agent::model_access::key_label;
 use oh_my_moda_model::error::endpoint_host;
 
-const DEFAULT_PROVIDER: &str = "moda";
-
 pub(crate) fn providers_section(settings: &oh_my_moda_config::settings::Settings) -> String {
     let mut out = String::new();
-    let mut ids: Vec<&String> = settings
-        .providers
-        .keys()
-        .filter(|id| **id != DEFAULT_PROVIDER)
-        .collect();
-    ids.sort();
-    for id in ids {
-        let provider = &settings.providers[id];
-        let host = endpoint_host(&provider.base_url);
-        if let Some(reason) = settings.disabled_reason(id) {
+    for id in settings.custom_provider_ids() {
+        if let Some(reason) = settings.disabled_reason(&id) {
             writeln!(out, "- {id}: disabled — {reason}").unwrap();
             continue;
         }
-        let key = match settings.provider_key(id) {
-            Ok(Some((_, source))) => key_label(id, &source),
+        let Some(provider) = settings.providers.get(&id) else { continue };
+        let host = endpoint_host(&provider.base_url);
+        let key = match settings.provider_key(&id) {
+            Ok(Some((_, source))) => key_label(&id, &source),
             Ok(None) | Err(_) => "none".to_string(),
         };
         writeln!(out, "- {id}: {host}, key: {key}").unwrap();

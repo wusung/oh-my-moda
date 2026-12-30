@@ -7,8 +7,6 @@
 use oh_my_moda_agent::model_access;
 use oh_my_moda_model::traits::Model;
 
-const DEFAULT_PROVIDER: &str = "moda";
-
 /// 列出模型並結束程序。
 pub(crate) async fn run(settings: &oh_my_moda_config::settings::Settings) {
     // 沒有自訂供應商：行為與輸出和現在相同，包含 exit_if_blocked。
@@ -74,16 +72,13 @@ pub(crate) async fn run(settings: &oh_my_moda_config::settings::Settings) {
     }
 
     // 再依 id 排序列出各自訂供應商。
-    let mut ids: Vec<&String> = settings
-        .providers
-        .keys()
-        .filter(|id| **id != DEFAULT_PROVIDER)
-        .collect();
-    ids.sort();
-    for id in ids {
-        let (list, reason) = model_access::models(settings, id).await;
+    for id in settings.custom_provider_ids() {
+        let (list, reason) = model_access::models(settings, id.as_str()).await;
         if let Some(r) = &reason {
-            eprintln!("ommd: {id}: {r}");
+            eprintln!(
+                "ommd: {id}: {}",
+                oh_my_moda_agent::terminal_text::for_stderr(r)
+            );
         } else {
             any_ok = true;
         }

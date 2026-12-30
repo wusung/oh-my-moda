@@ -377,16 +377,14 @@ pub(crate) fn moda_name_or_exit(settings: &Settings, requested: &str) -> Option<
 /// 當模型不在 moda 清單且名稱含 `/`，列出已定義的自訂供應商（依 id 排序，不含 `moda`）。
 /// 回傳 `None` 時不顯示此行。
 pub(crate) fn defined_providers_line(settings: &Settings) -> Option<String> {
-    let mut ids: Vec<&str> = settings
-        .providers
-        .keys()
-        .map(|id| id.as_str())
-        .filter(|id| *id != oh_my_moda_config::credentials::DEFAULT_PROVIDER)
+    let mut ids: Vec<String> = settings
+        .custom_provider_ids()
+        .into_iter()
+        .filter(|id| settings.disabled_reason(id).is_none())
         .collect();
     if ids.is_empty() {
         return None;
     }
-    ids.sort();
     Some(format!("Defined providers: {}", ids.join(", ")))
 }
 
