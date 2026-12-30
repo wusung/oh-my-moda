@@ -150,10 +150,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
             handle_ide_mode("Hello from IDE mode!".to_string()).await;
         }
     } else if args.print && !args.run {
-        // REQ-012: --print is non-interactive. The prompt comes from positional
-        // args, or from stdin when no positional prompt is given and stdin is
-        // not a terminal (`cat prompt.txt | ommd -p`).
-        // Handle --replay-user-messages; with a prompt from args, stdin is not needed for the prompt text.
+        // REQ-012、REQ-031：提示詞是位置參數，加上不是終端的 stdin。
         let mut stdin_input = String::new();
         let mut stdin_consumed = false;
         if args.replay_user_messages {
@@ -165,13 +162,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         //（REQ-049 FR-049-02 / AC-049-01）；讀端提前關閉的斷管靜默忽略
         //（NFR-049-02，不因此中斷作業）。
         let _ = io::stdout().flush();
-        let mut prompt_text = match print_prompt_text(&args, stdin_consumed, &stdin_input) {
-            Ok(text) => text,
-            Err(e) => {
-                eprintln!("ommd: error: failed to read stdin as UTF-8: {e}");
-                std::process::exit(1);
-            }
-        };
+        let mut prompt_text = print_prompt_text(&args, stdin_consumed, &stdin_input);
         if prompt_text.is_empty() {
             eprintln!("ommd: --print requires a prompt (positional argument, or stdin when it is not a terminal)");
             std::process::exit(2);
@@ -413,24 +404,15 @@ fn setup_print_event_sink(
     }));
 }
 
-/// `--print` 時的提示詞文字：位置參數優先；無參數且 stdin 非終端時從 stdin 讀取。
-/// 已透過 `--replay-user-messages` 讀過的 stdin 直接複用，避免重複讀取（REQ-049）。
-/// stdin 非 UTF-8 時回傳錯誤，由 caller 印出編碼錯誤並以非零結束碼退出，
-/// 不誤報「沒有提供 prompt」。
-fn print_prompt_text(args: &Args, stdin_consumed: bool, stdin_input: &str) -> Result<String, io::Error> {
-    let joined = args.prompt.join(" ").trim().to_string();
-    if !joined.is_empty() {
-        return Ok(joined);
+/// `--print` 的提示詞（REQ-031 FR-031-02）。已由 `--replay-user-messages` 讀過的 stdin 直接使用（REQ-049）。
+/// 本機處理的用量指令不讀 stdin：它略過了端點的信任檢查，不得變成送給模型的訊息。
+fn print_prompt_text(args: &Args, stdin_consumed: bool, stdin_input: &str) -> String {
+    let joined = args.prompt.join(" ");
+    let positional = joined.trim();
+    if !args.disable_slash_commands && endpoint_trust::is_local_print(positional, &args.output_format) {
+        return positional.to_string();
     }
-    if !io::stdin().is_terminal() {
-        if stdin_consumed {
-            return Ok(stdin_input.trim().to_string());
-        }
-        let mut buf = String::new();
-        io::stdin().read_to_string(&mut buf)?;
-        return Ok(buf.trim().to_string());
-    }
-    Ok(String::new())
+    oh_my_moda_cli::piped_prompt::resolve(positional, stdin_consumed.then_some(stdin_input))
 }
 
 /// 非互動 `-p` 下的 `/usage`／`/cost`／`/stats`／`/usage-credits` 在本機攔截，

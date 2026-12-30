@@ -28,6 +28,7 @@ mod instance;
 pub(crate) mod launch_paths;
 mod marketplace;
 pub(crate) mod max_budget;
+pub(crate) mod output_format;
 mod parse;
 mod plugin;
 mod subagent;
@@ -88,7 +89,7 @@ pub struct Args {
 /// Deprecated: interactive mode is now the default. Kept as an alias (Claude Code parity)
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) interactive: bool,
-    /// Print the response to stdout and exit (non-interactive); prompt from PROMPT arguments or stdin when none given and stdin is not a terminal. `--print <value>` deprecated (warning); non-interactive: permission prompts are answered by `--permission-prompt-tool` or denied (`--permission-prompts host`, default); paste collapsing disabled (REQ-201 OQ-4).
+    /// Print the response to stdout and exit (non-interactive); the prompt is the PROMPT arguments followed by stdin when stdin is not a terminal. `--print <value>` deprecated (warning); non-interactive: permission prompts are answered by `--permission-prompt-tool` or denied (`--permission-prompts host`, default); paste collapsing disabled (REQ-201 OQ-4).
     #[arg(short = 'p', long, action = clap::ArgAction::SetTrue)]
     pub(crate) print: bool,
     /// JSON Schema for structured output validation (only works with --print). Example:
@@ -113,8 +114,8 @@ pub struct Args {
     /// Maximum tokens the model may generate (REQ-015).
     #[arg(long, value_name = "N", allow_negative_numbers = true)]
     pub(crate) max_tokens: Option<String>,
-    /// Output format for --print mode: text (default), json, or stream-json (JSONL events)
-    #[arg(long, value_name = "FORMAT", default_value = "text", value_parser = ["text", "json", "stream-json"])]
+    /// Output format (only works with --print): text (default), json (single result), or stream-json (JSONL events)
+    #[arg(long, value_name = "FORMAT", default_value = "text")]
     pub(crate) output_format: String,
     /// Include raw SSE stream_event events in stream-json output (requires --output-format stream-json)
     #[arg(long, action = clap::ArgAction::SetTrue)]
