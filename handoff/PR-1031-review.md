@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1031-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 7d70af8331017e980ade22aa865e1d34a34eea74
+**Review：** FAIL
+- D-330｜實作缺陷｜FR-323-04／AC-04 未達成：同一供應商 id 跨 user 與 `--settings`（custom）層時，`merge_candidates` 對 `providers` 用 `deep_merge` 做欄位層合併（低層的 `apiKey` 會與高層的 `baseURL` 混在一起），未做「整筆採用優先順序最高的那一層、不逐欄合併」；`layers.rs:49-67` 的 `merge_providers_across_layers` 定義了卻從未被呼叫，正好是此用。反例：使用者層 acme={apiKey, baseURL}，`--settings` 只寫 baseURL 時，預期捨棄使用者層 apiKey，實作仍會沿用。
+- D-330｜實作缺陷｜`url_check` 的 `host_part` 不去除 IPv6 方括號：輸入 `http://[::1]/v1` 會回 `Err`，違反 FR-323-05（http 端點允許 [::1]），並會導致 `url_check/tests.rs:331` 與 `d330_providers.rs:90` 的斷言失敗（url_check.rs:44-56）。
+
+**備註：**
+- docs/usage.md 未於本 PR 更新（FR-323-31／AC-30：須說明資料送往所選供應商與其條款、`/model` 切換後先前對話亦送往新供應商、OpenAI／OpenRouter／Ollama 範例、`providers` 僅可寫於哪些設定層、金鑰取得順序、http 僅限本機與 SSH 通道）。本 PR 列出的驗收條件未含此項，列為待補，不改變上述 FAIL。
+- `headers` 在 1a 解析時被當作認得鍵；REQ-323 FR-323-40 指 1a 單獨合入時 `headers` 屬不認得鍵、應忽略並警告。無對應驗收條件，行為為超集，建議下一輪對齊。
+- `merge_providers_across_layers` 與 `is_restricted_layer` 僅定義未被呼叫（前者與 FAIL-1 同根；後者 `parse.rs` 已以 inline `matches!(layer, "project" | "local")` 實作）。

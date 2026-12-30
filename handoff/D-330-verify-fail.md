@@ -93,3 +93,20 @@ PR #1031 只含**第 1 個 commit 的範圍**（定義、檢查、設定層）�
 **建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-330` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+### lead 說明（2026-12-30）：以本檔前半的審查意見為準
+
+- 上面「重驗」段的 CI 失敗原因是測試編譯失敗。本機 `cargo check` 沒有發現，照「完成步驟」第 1 點用 `quick_test.py check` 驗證。
+- 先完成「必須修正」1～9 與「修法」A～H，再測試。**兩組測試通過後停下等 lead，不要自行執行 `task_pr.py`**；這一點優先於上面「重驗」段的重推說明。
+
+## 重驗：PR #1031 review agent FAIL（head 7d70af8331017e980ade22aa865e1d34a34eea74）
+**來源：** 任務分支 `D-330-swe-20262686` 的 PR #1031 review agent FAIL（head 7d70af8331017e980ade22aa865e1d34a34eea74），PR https://github.com/wusung/oh-my-moda/pull/1031
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-330｜實作缺陷｜FR-323-04／AC-04 未達成:同一供應商 id 跨 user 與 `--settings`（custom）層時，`merge_candidates` 對 `providers` 用 `deep_merge` 做欄位層合併（低層的 `apiKey` 會與高層的 `baseURL` 混在一起），未做「整筆採用優先順序最高的那一層、不逐欄合併」；`layers.rs:49-67` 的 `merge_providers_across_layers` 定義了卻從未被呼叫，正好是此用。反例:使用者層 acme={apiKey, baseURL}，`--settings` 只寫 baseURL 時，預期捨棄使用者層 apiKey，實作仍會沿用。
+> D-330｜實作缺陷｜`url_check` 的 `host_part` 不去除 IPv6 方括號:輸入 `http://[::1]/v1` 會回 `Err`，違反 FR-323-05（http 端點允許 [::1]），並會導致 `url_check/tests.rs:331` 與 `d330_providers.rs:90` 的斷言失敗（url_check.rs:44-56）。
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-330` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
