@@ -33,6 +33,9 @@ impl Placed {
     }
 
     /// 撤回換版：移走新版並放回舊版。
+    ///
+    /// 取得 `self` 的所有權：返回時（成功或失敗）`staging` 即被丟棄並刪除，所以呼叫端之後可以直接
+    /// `process::exit`，不會留下暫存目錄（測試 `unwritable_registry_rolls_back`）。
     pub fn roll_back(self) -> Result<(), String> {
         let error = |e| format!("Error: {}_ROLLBACK 無法還原 {}：{e}", self.code, self.dest.display());
         std::fs::rename(&self.dest, self.staging.path().join("rejected")).map_err(error)?;
