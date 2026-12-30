@@ -1,50 +1,46 @@
 **Task ID:** SA-346
-**PR:** #1025 https://github.com/wusung/oh-my-moda/pull/1025
-**分支：** SA-346-swe-20262678
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-346-swe-20262678
-**Head：** d100c63aa43ae4da8aa378953ec30b8de2ebdee0
-**標題：** 支援 PostToolUse 與 PostToolUseFailure hook
-**開立：** task_pr.py 2026-12-30 08:16:28（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #1034 https://github.com/wusung/oh-my-moda/pull/1034
+**分支：** SA-346-swe-20262690
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-346-swe-20262690
+**Head：** 7a20f087067e835bd64d4f9099da1f2ca3f28a93
+**標題：** hook 可結束回合、改寫工具結果並顯示訊息
+**開立：** task_pr.py 2026-12-30 13:28:25（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-## 摘要（SA-346 批次 1b，REQ-309）
+Task ID: SA-346
+分支: SA-346-swe-20262690
+Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-346-swe-20262690
+交接單與審查紀錄: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-346-swe-20262690.md
 
-ommd 現在執行 `PostToolUse` 與 `PostToolUseFailure` hook。以前設在這兩個事件的 hook 不會執行，啟動時只印警告。
+## 範圍
 
-- 工具成功後執行 `PostToolUse`，失敗後執行 `PostToolUseFailure`。matcher、`onFailure`、`timeout`、HTTP hook、外掛 hook 與 `PreToolUse` 共用同一套機制，子代理內也適用。
-- hook 可用 `additionalContext`、`decision: "block"` 或 exit 2 把說明送給模型。內容接在同一批的全部工具結果之後，並寫入會話紀錄。
-- `PostToolUse` 的 `continue: false` 結束回合：同一批的其他工具執行完後不再請求模型。
-- `tool_response` 換成 Claude Code 的欄位（Bash、Read、Write、Edit、Glob、Grep、Agent、Skill、MCP）。
-- 只有真正執行過的工具會觸發；沒有符合的 hook 時不讀檔、不準備輸入。
+REQ-309 批次 1c。1a（#1013）與 1b（#1025）已合入。第 2 批（`prompt_id`、`effort` 等輸入欄位與其餘事件）未做，所以合入後 SA-346 維持 In Progress。
 
-## 與規格或 Claude Code 不同之處
+## 改動
 
-行為以 Claude Code 2.1.358 實測為準。以下與它不同：
+- **`PreToolUse` 的 `continue: false`／`stopReason`：** 同一次回覆的工具都處理完後結束回合，不再請求模型，也不執行 `Stop` hook。不影響該工具是否執行；搭配 `ask` 時，核准才會結束。理由寫入會話紀錄。`-p` 與互動模式都適用。
+- **`updatedToolOutput`／`updatedMCPToolOutput`：** `PostToolUse` 可以換掉模型看到的工具結果，例如遮蔽機密。必要欄位缺少或型別錯誤時不採用，並在 stderr 警告。
+- **`systemMessage`：** `PreToolUse`、`PostToolUse`、`PostToolUseFailure`、`Stop` 可以顯示訊息給使用者。互動模式顯示在畫面，stream-json 輸出 `informational` 事件；不送給模型，也不寫入會話紀錄。
+- `docs/usage.md` 補上三項說明，標為 v0.12.0 起。
 
-- 多個 hook 的內容依設定順序排列（FR-309-03）；Claude Code 依完成順序。
-- 送給模型的文字多了呼叫代號，並行呼叫時才對得到結果。
-- Bash 的 `stdout`、`stderr` 分開提供；Claude Code 合併在 `stdout`。`grep` 沒有找到等情況的 `returnCodeInterpretation` 文字不同。
-- Read 的 `content` 沒有結尾換行，只讀部分內容時沒有 `totalLines`。
-- 輸入沒有 `prompt_id`（批次 2）、`effort`、`model`、`context_window`、`mcp_server`。
+## 已知限制（已寫入使用說明）
 
-## 行為變更（需列入 v0.12.0 changelog）
-
-- 設定檔與外掛中已有的 `PostToolUse`、`PostToolUseFailure` hook 升級後會開始執行，包括原本為 Claude Code 寫的。
-- 這兩個事件的 matcher 寫了不存在的工具名稱時，啟動時會警告。
-- hook 回傳 `updatedToolOutput` 或 `updatedMCPToolOutput` 時會警告：模型仍收到原本的結果，不能用來遮蔽機密。
-
-## 不在本次（批次 1c）
-
-- `updatedToolOutput`、`updatedMCPToolOutput`、`systemMessage`。
-- `PreToolUse` 的 `continue: false`。
+- 工具輸出過長而存成檔案時，hook 收到的是檔案路徑與開頭一段。只取代部分文字會留下檔案路徑，模型仍可讀到完整輸出。
+- Agent、Skill 等工具不支援取代結果。
+- 互動模式的畫面仍顯示原本的結果，只有模型、會話紀錄與 stream-json 使用取代後的內容。
 
 ## 測試（GitHub Actions）
 
-- 單元測試：hook 結果的判定與合併、輸入欄位、`tool_response` 與差異的轉換、matcher 與警告。
-- 端到端 `sa346_`：觸發與不觸發的對照、輸入內容、檔案工具的結果、三種回饋、失敗與逾時、提早結束與恢復會話、並行、HTTP、外掛、子代理、互動模式。
-- 既有測試中把 `PostToolUse` 當成「不支援的事件」的例子，改用 `SessionStart`、`SessionEnd`。
-- 都在本 PR 的 commit `d100c63aa` 上執行並通過：`sa346_` 17 項跑兩次；config lib 1152、hooks lib 151、agent lib 1317、agent 整合 290、cli 整合 2863 項。
+| 測試 | commit | 結果 |
+|---|---|---|
+| `oh-my-moda-cli sa346_` | `7a20f0870`（本 PR 的 head） | 42 過、0 失敗（run 52682885816） |
+| `oh-my-moda-hooks --lib` | `7a20f0870` | 163 過、0 失敗（run 52683289703） |
+| `oh-my-moda-agent` 整合測試 | `7a20f0870` | 294 過、0 失敗（run 52683488988） |
+| `oh-my-moda-agent --lib` | `09744a521` | 1356 過、0 失敗（run 52681958031） |
+| `oh-my-moda-cli` 整合測試整套 | `7a20f0870` | 2977 過、0 失敗、5 略過（run 52683792308） |
+
+`7a20f0870` 只改測試輔助函式 `d196_support/mod.rs`，所以 agent 的單元測試沿用 `09744a521` 的結果。
+
+`09744a521` 上 `sa346_` 曾有 1 項失敗（run 52682256369）：測試輔助函式不允許 `PreToolUse` 結束回合時沒有工具結果，`7a20f0870` 已修正。run 52683120300 失敗是因為 `oh-my-moda-hooks` 沒有整合測試目標，指令用錯。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-**已合入：** PR #1025 52ae0b79ea6d319902e239f4791a4e123b392c1b（pr_merge.py）
