@@ -159,8 +159,7 @@ fn stats_from_history_estimates_replies_without_tokens() {
     assert!(build_usage_section(&stats, &ModelPricing::default()).contains("（部分為本地估算）"));
 }
 
-
-/// 互動模式下同樣不發請求，僅給出查看/申請額度的指引。
+/// 不發請求，僅給出查看/申請額度的指引。
 #[test]
 fn usage_credits_interactive_mode_only_print_hint() {
     let out = usage_credits_output();

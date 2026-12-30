@@ -161,6 +161,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
             std::process::exit(2);
         }
         let output_format = args.output_format.as_str();
+        if !args.disable_slash_commands && intercept_print_usage(&prompt_text, output_format, &active_session).await { return; }
         let session_id_out = active_session
             .map(|u| u.to_string())
             .unwrap_or_else(|| Uuid::new_v4().to_string());
@@ -417,6 +418,24 @@ fn print_prompt_text(args: &Args, stdin_consumed: bool, stdin_input: &str) -> St
     // 斜線前有空白時是一般訊息，不是指令，要保留空白（FR-296-01）。
     let positional = if trimmed.starts_with('/') { joined.trim_end() } else { trimmed };
     oh_my_moda_cli::piped_prompt::resolve(positional, stdin_consumed.then_some(stdin_input))
+}
+
+/// 非互動 `-p` 下的 `/usage`／`/cost`／`/stats` 在本機攔截，
+/// 不送模型請求，輸出與互動斜線指令相同（AC-081-05）。
+/// 命中則執行並回傳 `true`，否則回傳 `false`。
+async fn intercept_print_usage(
+    prompt_text: &str,
+    output_format: &str,
+    active_session: &Option<Uuid>,
+) -> bool {
+    let input = prompt_text.trim();
+    if !endpoint_trust::is_local_print(input, output_format) {
+        return false;
+    }
+    let Some(window) = commands::usage::parse_slash(input) else { return false };
+    let args = commands::usage::UsageArgs { detail: true, window: Some(window) };
+    commands::usage::run(args, active_session.map(|u| u.to_string())).await;
+    true
 }
 
 /// REQ-037: process `--file` specs before any other work.

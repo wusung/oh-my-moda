@@ -16,7 +16,6 @@ pub(crate) fn exit_if_blocked(settings: &Settings) {
 }
 
 /// `-p` 的用量指令（`/usage`、`/cost`、`/stats` 與其期間參數）：在本機處理，不送模型請求。
-/// `/usage-credits` 已改為 `Unavailable`（REQ-296 第 2 批），由 `print_unavailable` 處理，不在此。
 pub(crate) fn is_local_print(input: &str, output_format: &str) -> bool {
     output_format == "text" && crate::commands::usage::parse_slash(input).is_some()
 }

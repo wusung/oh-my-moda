@@ -2,7 +2,7 @@
 //!
 //! 對標 Claude Code：清單項目即權限規則；allow 命中免提示放行，deny 優先於 allow，
 //! 裸名 deny 的工具自送給模型的工具清單移除；無效工具名 stderr 警告後繼續執行；
-//! `--print "/permissions"` 本地列出目前清單（不送模型）。
+//! 互動模式的 `/permissions` 列出目前清單（不送模型）。
 //!
 //! 一律使用 127.0.0.1 scripted mock 與隔離 HOME／settings，不碰真實端點或金鑰。
 
@@ -189,7 +189,7 @@ fn ac_013_04_invalid_tool_warns_and_continues() {
     assert!(stdout(&r).contains("FINAL"));
 }
 
-/// AC-013-05：互動模式 `/permissions` 列出目前的允許／拒絕清單，不送模型（`-p` 下 `/permissions` 已改為 `Unavailable`，REQ-296 第 2 批）。
+/// AC-013-05：互動模式 `/permissions` 列出目前的允許／拒絕清單，不送模型（`-p` 不可用，見 `sa318_print_unavailable.rs`）。
 #[test]
 fn ac_013_05_permissions_lists_current_rules() {
     let sb = Sandbox::new();

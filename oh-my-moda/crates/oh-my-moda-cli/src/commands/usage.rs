@@ -206,7 +206,7 @@ fn build_usage_output(stats: Option<&SessionStats>, pricing: &ModelPricing) -> S
 
 /// `ommd usage-credits` — 管理超額用量額度（REQ-081 FR-081-06）。
 ///
-/// 僅供互動模式使用；`-p` 下 `/usage-credits` 已改為 `Unavailable`（REQ-296 第 2 批）。
+/// 不發任何網路請求，只印出說明。`-p` 的 `/usage-credits` 是不可用的指令，不會到這裡。
 pub(crate) fn run_usage_credits() {
     print!("{}", usage_credits_output());
 }

@@ -218,7 +218,7 @@ fn interactive_usage_shows_plan_breakdown_and_aliases() {
     for alias in ["/cost\n", "/stats\n"] {
         assert_eq!(body(&pty.send(alias, HINT)), body(&usage), "{alias}");
     }
-    assert!(pty.send("/usage-credits\n", "/usage-credits isn't available").contains("/usage-credits isn't available"));
+    assert!(pty.send("/usage-credits\n", "Usage credits").contains("管理超額用量額度"));
     assert_eq!(env.stub.posts.load(Ordering::SeqCst), posts, "用量指令不得送模型請求");
 }
 

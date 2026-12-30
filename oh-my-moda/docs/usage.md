@@ -329,21 +329,3 @@ v0.11.0 起，ommd 專有的 `fs` 工具已移除，主會話與子代理都不�
 **這不是安全邊界。** 需要隔離時，請使用 Bash 沙箱（見上方「Bash 沙箱」一節）。
 
 **注意：** 在不信任的目錄不要用 `-p`。repo 的 `.git/config` 可以設定 `core.fsmonitor`、`diff.<名稱>.textconv`、`filter.<名稱>.clean` 等外部程式，`git status`、`diff`、`log -p`、`show`、`grep`、`blame` 都可能執行它，而且不會詢問。
-
-## `-p` 下不可用的斜線指令（v0.12.0 起，尚未出版）
-
-`ommd -p "/<指令>"` 對下列指令不執行、不送模型，僅印出說明並以結束碼 0 結束：
-
-- `/agent`, `/copy`, `/exit`, `/help`, `/keybindings`, `/login`, `/logout`, `/permission-mode`, `/permissions`, `/plan`, `/quit`, `/resume`, `/run`, `/skill`, `/skill-doctor`, `/statusline`, `/tasks`, `/teleport`, `/usage-credits`
-
-輸出格式：
-
-- 文字（預設）：`/<名稱> isn't available in this environment.`，印在 stdout，結束碼 0。
-- `json` / `stream-json`：`result` 欄位為上述文字，`subtype: "success"`、`is_error: false`，無 `local_command`。
-
-規則：
-
-- 這些指令都在 `registry::COMMANDS` 內，一律以內建為準；即使專案有同名自訂命令，也仍不可用。
-- 「尚未支援的名稱」（如 `/memory`、`/init`）若有同名自訂命令或技能，則以使用者的為準（原文送模型）；加 `--safe-mode` 時不看使用者的，視為不可用。
-- 斜線前有空白（如 `"  /help"`）時視為一般訊息，原文送模型，不當成指令。
-- `--disable-slash-commands` 時，上述 `registry::COMMANDS` 內建指令與「尚未支援的命令」清單內的名稱不可用；「尚未支援的技能」名稱則原文送模型。

@@ -1,11 +1,10 @@
-//! `-p` 在本機回答、不送模型的斜線指令：`/debug`、`/output-style`、`/permissions`。
+//! `-p` 在本機回答、不送模型的斜線指令：`/debug`、`/output-style`。
 
 use super::{print_debug, print_output_style};
 use oh_my_moda_agent::agent::Agent;
 use std::io::Write;
 
 /// 指令的輸出（`Err` 為失敗原因）；不是這些指令時回傳 `None`。
-/// `/permissions` 已改為 `Unavailable`（REQ-296 第 2 批），不在此處理。
 pub(super) fn answer(prompt: &str, agent: &Agent) -> Option<Result<String, String>> {
     print_debug::answer(prompt)
         .map(Ok)

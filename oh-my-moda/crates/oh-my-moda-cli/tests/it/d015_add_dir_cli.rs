@@ -169,7 +169,7 @@ fn bare_loads_instructions_from_added_directory() {
     assert!(!system.contains("MARK-CLAUDE-MD"), "{system}");
 }
 
-/// AC-015-05：互動模式 `/permissions` 列出額外工作目錄，不送模型（`-p` 下 `/permissions` 已改為 `Unavailable`，REQ-296 第 2 批）。
+/// AC-015-05：互動模式 `/permissions` 列出額外工作目錄，不送模型（`-p` 不可用，見 `sa318_print_unavailable.rs`）。
 #[test]
 fn permissions_lists_added_directories() {
     let env = Env::new();
