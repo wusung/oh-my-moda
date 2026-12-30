@@ -56,7 +56,7 @@ def epoch(ts):
 
 def claude_session(path):
     """→ dict（branch、start、end、model_s、tool_s、calls、tools、out、models）｜None。"""
-    prev, r = None, dict(branch="", start=0, end=0, model_s=0.0, tool_s=0.0, calls=0, tools=0, out=0, models=set())
+    prev, r = None, dict(branch="", start=0, end=0, model_s=0.0, tool_s=0.0, calls=0, tools=0, out=0, models=set(), ts_method="legacy")
     seen = set()
     for d in rows(path):
         if d.get("type") not in ("assistant", "user") or d.get("isSidechain") or not d.get("timestamp"):
