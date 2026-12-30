@@ -2,9 +2,9 @@
 **PR:** #1024 https://github.com/wusung/oh-my-moda/pull/1024
 **分支：** SA-182-swe-20262675
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-182-swe-20262675
-**Head：** 5294209a663b3ef7f4b78260f9bd7512470a8000
+**Head：** a4477fe7e22b6272861632e944dfd0c3841034ef
 **標題：** 支援 .claude/rules 規則檔
-**開立：** task_pr.py 2026-12-30 08:10:57（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-30 09:40:33（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## 摘要（SA-182 第 1 批，REQ-182）
@@ -43,6 +43,7 @@ ommd 現在讀取 `.claude/rules/` 的規則檔。以前只讀五個固定位置
 
 - 單元測試：樣式比對、大括號與預算、frontmatter、連結、重複、匯入。
 - 端到端 `sa182_`：AC-182-01～04、09、11、12，以及未信任資料夾與 debug 記錄。AC-182-06、07、13 由單元測試涵蓋。
-- 全部在最終 commit `5294209a6` 上通過：`sa182_` 兩次（8 項）、config 單元 1147 項與整合 127 項、agent 單元 1322 項與整合 290 項、cli 整套 2854 項。
+- 併入 main（含 SA-322）後，在 commit `a4477fe7e` 上重跑：config 單元 1168 項與整合 127 項、agent 單元 1341 項與整合 291 項、cli 單元 253 項全過。
+- cli 整合：2907 項通過、1 項失敗，失敗的是 `d252_resize::output_from_another_thread_right_after_a_resize`（縮放視窗時 MCP 事件印出後有殘字）。本 PR 沒有改終端機程式；同一 commit 重跑 `d252_` 三次都通過（各 9 項），已另行登錄為既有缺陷。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
