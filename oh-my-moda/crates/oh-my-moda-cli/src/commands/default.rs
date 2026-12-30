@@ -14,10 +14,13 @@ mod print_compact;
 mod print_debug;
 mod print_disabled;
 mod print_failure;
+mod print_local;
 mod print_output_style;
 mod print_permissions;
 mod print_prompts;
+mod print_stream;
 mod structured_output;
+mod turn_report;
 mod unchecked_action;
 
 /// REQ-071: configure Agent tool for subagent text forwarding in `--print` mode.
@@ -151,19 +154,10 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         }
     } else if args.print && !args.run {
         // REQ-012、REQ-031：提示詞是位置參數，加上不是終端的 stdin。
-        let mut stdin_input = String::new();
-        let mut stdin_consumed = false;
-        if args.replay_user_messages {
-            // Replay the stdin user message back to stdout (--replay-user-messages, REQ-049).
-            stdin_consumed = read_stdin_replay(&mut stdin_input);
-        }
-        // 將重播的使用者訊息刷新到 stdout：管線下 stdout 是全緩衝，而後續
-        // std::process::exit 不會刷新緩衝區，不刷新會導致重播內容遺失
-        //（REQ-049 FR-049-02 / AC-049-01）；讀端提前關閉的斷管靜默忽略
-        //（NFR-049-02，不因此中斷作業）。
-        let _ = io::stdout().flush();
-        let mut prompt_text = print_prompt_text(&args, stdin_consumed, &stdin_input);
-        if prompt_text.is_empty() {
+        // `--input-format stream-json` 的訊息由 print_stream 逐則處理，位置參數不使用（FR-031-04）。
+        let stream_input = (args.input_format == "stream-json").then(print_stream::start_input);
+        let mut prompt_text = if stream_input.is_some() { String::new() } else { read_prompt(&args) };
+        if prompt_text.is_empty() && stream_input.is_none() {
             eprintln!("ommd: --print requires a prompt (positional argument, or stdin when it is not a terminal)");
             std::process::exit(2);
         }
@@ -183,12 +177,8 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         // 先用 settings 模型建立 agent（可能為空），代理解析後再確定最終模型（OQ-3：--model ＞ 代理 model ＞ 設定）。
         let mut print_agent = Agent::new(std::sync::Arc::new(build_model(&print_settings, None)), print_settings.clone()).with_bare(args.bare);
         if let Some(id) = active_session { print_agent.init_scratchpad(&id); } // REQ-197-01：與逐字稿同 id
-        if !args.disable_slash_commands {
-            print_debug::handle(&prompt_text);
-            print_output_style::handle(&prompt_text, &print_agent);
-            print_permissions::handle(&prompt_text, &print_agent); // REQ-016 FR-016-06；REQ-075 FR-075-07；REQ-013 FR-013-05
-        }
-        apply_print_background_tool(&mut print_agent, args.bare, &active_session, true);
+        print_local::handle(&prompt_text, args.disable_slash_commands, &print_agent); // REQ-016 FR-016-06；REQ-075 FR-075-07；REQ-013 FR-013-05
+        apply_print_background_tool(&mut print_agent, args.bare, &active_session, stream_input.is_none());
         print_agent.set_forward_subagent_text(args.forward_subagent_text);
         // D-101：`-p`/`--print`（含 stream-json）亦載入 `--plugin-dir`/`--plugin-url`（CC parity）
         load_print_plugins(&mut print_agent, &args, &downloaded_plugin);
@@ -229,6 +219,11 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         crate::tools::apply_skill_flags(&mut print_agent, &args); // REQ-013；REQ-291
         structured.register(&mut print_agent); // 在所有工具過濾之後（SA-310）
         attach_history(&mut print_agent, active_session, false, oh_my_moda_agent::tool::worktree_access::state::bind);
+        if let Some(input) = stream_input {
+            let (args, settings, structured, model, session_id) = (&args, &*print_settings, &structured, model_name.as_str(), session_id_out.as_str());
+            let stream = print_stream::Stream { input, args, settings, structured, session: active_session, session_id, model, initial: initial_prompt };
+            print_stream::run(stream, print_agent).await;
+        }
         setup_print_event_sink(&mut print_agent, &stats, &model_name, &session_id_out, output_format, args.include_partial_messages);
         if output_format == "stream-json" {
             let init = stream_json_init(&session_id_out, &model_name, &print_agent);
@@ -240,19 +235,14 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         print_code_review::handle(&prompt_text, args.disable_slash_commands, &print_agent, review_output).await; // D-138
         print_compact::handle(&prompt_text, args.disable_slash_commands, &print_agent, output_format, &session_id_out, &stats, &make_result).await; // REQ-310 FR-310-03
         let compaction_mark = compaction_usage::mark(&print_agent);
-        let turn_result = structured_output::run_turns(&mut print_agent, prompt_text, active_session, &structured, |agent| setup_print_event_sink(agent, &stats, &model_name, &session_id_out, output_format, args.include_partial_messages)).await;
+        let turn_result = structured_output::run_turns(&mut print_agent, vec![prompt_text], active_session, &structured, |agent| setup_print_event_sink(agent, &stats, &model_name, &session_id_out, output_format, args.include_partial_messages)).await;
         compaction_usage::add_since(&print_agent, compaction_mark, &stats); // REQ-310 裁決 13
-        match turn_result {
-            Ok(answer) => {
-                unchecked_action::finish(output_format, &structured.answer(answer), &make_result).await; // REQ-124（等 Main 背景任務後再 exit）
-            }
-            Err(e) => {
-                structured_output::exit_if_exhausted(&e, output_format, &make_result);
-                let msg = crate::commands::setup_token::describe_model_error(&e, &print_settings);
-                print_failure::print_failure(output_format, &e, &msg, &make_result);
-                std::process::exit(1);
-            }
+        let answered = turn_result.is_ok();
+        let failed = turn_report::print(turn_result, output_format, &print_settings, &structured, &make_result);
+        if answered {
+            tasks::wait_main_background_tasks().await; // SA-191：等 Main 的背景任務結束或到期；失敗時由 atexit 停止
         }
+        std::process::exit(i32::from(failed));
     } else {
         // Claude Code parity (BOOT-1): bare `ommd` / `ommd "<prompt>"` enters
         // interactive mode. No prompt and stdin not a TTY → exit 2 (avoids hanging scripts).
@@ -402,6 +392,15 @@ fn setup_print_event_sink(
             println!("{}", event);
         }
     }));
+}
+
+/// `--input-format text` 的提示詞；`--replay-user-messages` 先把 stdin 印回 stdout（REQ-049）。
+fn read_prompt(args: &Args) -> String {
+    let mut stdin_input = String::new();
+    let stdin_consumed = args.replay_user_messages && read_stdin_replay(&mut stdin_input);
+    // 後續的 std::process::exit 不會刷新緩衝區；讀端提前關閉時忽略（NFR-049-02）。
+    let _ = io::stdout().flush();
+    print_prompt_text(args, stdin_consumed, &stdin_input)
 }
 
 /// `--print` 的提示詞（REQ-031 FR-031-02）。已由 `--replay-user-messages` 讀過的 stdin 直接使用（REQ-049）。

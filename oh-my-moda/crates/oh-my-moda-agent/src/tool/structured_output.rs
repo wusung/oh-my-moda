@@ -31,6 +31,11 @@ impl StructuredResult {
     pub fn get(&self) -> Option<Value> {
         self.state().output.clone()
     }
+
+    /// 開始新的回合：清除上一個回合的結果與不符次數。
+    pub fn reset(&self) {
+        *self.state() = State::default();
+    }
 }
 
 /// 不符 schema 的次數已達 [`MAX_ATTEMPTS`]；這個回合立即結束。

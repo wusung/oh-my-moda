@@ -24,16 +24,25 @@ pub(super) struct Output<'a> {
 
 /// prompt 是審查指令時執行審查並結束行程；否則（或 `disabled`：`--disable-slash-commands`）直接返回。
 pub(super) async fn handle(prompt: &str, disabled: bool, agent: &Agent, out: Output<'_>) {
-    let is_review = registry::from_prompt(prompt).is_some_and(|c| c.print == PrintKind::ForegroundReview);
-    if disabled || !is_review {
+    if disabled {
         return;
     }
+    match run(prompt, agent, &out).await {
+        Some(Ok(findings)) => out.succeed(&findings),
+        Some(Err(reason)) => out.fail(&reason),
+        None => {}
+    }
+}
+
+/// prompt 是審查指令時執行審查，回傳 findings 或失敗原因；否則回傳 `None`。
+pub(super) async fn run(prompt: &str, agent: &Agent, out: &Output<'_>) -> Option<Result<String, String>> {
+    registry::from_prompt(prompt).filter(|c| c.print == PrintKind::ForegroundReview)?;
     let mut words = prompt.split_whitespace();
     let name = words.next().unwrap_or_default();
     let tokens: Vec<&str> = words.collect();
     // 參數錯誤時審查沒有開始，不輸出 task 事件。
     if let Err(e) = command::validate(&tokens) {
-        out.fail(&e.to_string());
+        return Some(Err(e.to_string()));
     }
 
     let task_id = Uuid::new_v4().to_string();
@@ -61,10 +70,7 @@ pub(super) async fn handle(prompt: &str, disabled: bool, agent: &Agent, out: Out
         "summary": format!("Agent \"{name}\" {verb}"),
         "session_id": out.session_id,
     }));
-    match result {
-        Ok(findings) => out.succeed(&findings),
-        Err(e) => out.fail(&e.to_string()),
-    }
+    Some(result.map_err(|e| e.to_string()))
 }
 
 impl Output<'_> {

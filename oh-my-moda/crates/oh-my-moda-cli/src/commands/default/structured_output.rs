@@ -37,6 +37,13 @@ impl StructuredOutput {
         }
     }
 
+    /// 開始新的回合（stream-json 多輪輸入）。
+    pub(super) fn reset(&self) {
+        if let Some(r) = &self.0 {
+            r.result.reset();
+        }
+    }
+
     /// 回合正常結束但還沒有結果，需要再提醒模型一次（FR-019-05）。
     fn needs_reminder(&self, turn: &anyhow::Result<String>) -> bool {
         turn.is_ok() && self.0.as_ref().is_some_and(|r| r.result.get().is_none())
@@ -60,22 +67,22 @@ impl StructuredOutput {
 /// 執行 `-p` 的回合；沒有交出結果時再提醒一次。事件輸出每回合被取走，`reset_sink` 為第二個回合重新設定。
 pub(super) async fn run_turns(
     agent: &mut Agent,
-    prompt: String,
+    prompts: Vec<String>,
     session: Option<uuid::Uuid>,
     structured: &StructuredOutput,
     reset_sink: impl Fn(&mut Agent),
 ) -> anyhow::Result<String> {
-    let turn = run_print_turn(agent, prompt, session_key(session)).await;
+    let turn = run_print_turn(agent, prompts, session_key(session)).await;
     if !structured.needs_reminder(&turn) {
         return turn;
     }
     reset_sink(agent);
-    run_print_turn(agent, ENFORCE.to_string(), session_key(session)).await
+    run_print_turn(agent, vec![ENFORCE.to_string()], session_key(session)).await
 }
 
-/// 不符 schema 的次數用完：印出 result 或錯誤，以 1 結束（FR-019-06）。其他錯誤不處理。
-pub(super) fn exit_if_exhausted(error: &anyhow::Error, format: &str, make_result: &dyn Fn(bool, &str, &str) -> Value) {
-    let Some(exhausted) = error.downcast_ref::<AttemptsExhausted>() else { return };
+/// 不符 schema 的次數用完：印出 result 或錯誤（FR-019-06）。其他錯誤回傳 `false`，由呼叫端處理。
+pub(super) fn print_exhausted(error: &anyhow::Error, format: &str, make_result: &dyn Fn(bool, &str, &str) -> Value) -> bool {
+    let Some(exhausted) = error.downcast_ref::<AttemptsExhausted>() else { return false };
     let message = exhausted.to_string();
     if matches!(format, "json" | "stream-json") {
         let mut result = make_result(true, "error_max_structured_output_retries", &message);
@@ -85,5 +92,5 @@ pub(super) fn exit_if_exhausted(error: &anyhow::Error, format: &str, make_result
         eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&message));
     }
     let _ = std::io::Write::flush(&mut std::io::stdout());
-    std::process::exit(1);
+    true
 }

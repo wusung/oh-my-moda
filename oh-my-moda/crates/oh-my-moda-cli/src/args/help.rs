@@ -107,8 +107,8 @@ PLAN MODE (REQ-203)
 NON-INTERACTIVE (-p / --print, REQ-012)
 
   ommd -p "your question" runs non-interactively: the prompt is assembled from
-  positional arguments (or stdin when no positional prompt is given and stdin
-  is not a terminal) and the response is printed to stdout.
+  positional arguments followed by stdin (when stdin is not a terminal) and the
+  response is printed to stdout.
 
   -p / --print is a boolean flag. The legacy form `--print <value>` still
   works but is DEPRECATED: it prints a warning on stderr and will be removed
@@ -120,6 +120,15 @@ NON-INTERACTIVE (-p / --print, REQ-012)
                   is_error, subtype, num_turns, duration_ms, usage, ...
       stream-json newline-delimited JSON events: system (init) ->
                   assistant/user/stream_event* -> result (final).
+
+  --input-format <text|stream-json>   (default: text)
+      stream-json reads one JSON message per line from stdin until it closes:
+          {"type":"user","message":{"role":"user","content":"..."}}
+      All messages belong to one session. Each turn prints system (init) ->
+      events -> result. Messages that arrive while a turn is running are joined
+      into the next turn (or into the running turn, after its tool calls).
+      Positional arguments are ignored. Requires --output-format stream-json.
+      The exit code reflects the last turn.
 
   --include-partial-messages
       Also emit raw SSE stream_event events. Only valid with

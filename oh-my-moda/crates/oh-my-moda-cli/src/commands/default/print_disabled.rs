@@ -5,11 +5,15 @@ use oh_my_moda_agent::slash_commands::registry::{self, PrintKind};
 use serde_json::Value;
 use std::io::Write;
 
+/// prompt 是內建命令時回傳說明；否則回傳 `None`。
+pub(super) fn answer(prompt: &str) -> Option<String> {
+    let command = registry::from_prompt(prompt).filter(|c| c.print != PrintKind::ForegroundReview)?;
+    Some(format!("{} isn't available in this environment.", command.name))
+}
+
 /// prompt 是內建命令而且 `disabled` 時輸出說明並結束行程（結束碼 0）；否則直接返回。
 pub(super) fn handle(prompt: &str, disabled: bool, format: &str, make_result: &dyn Fn(bool, &str, &str) -> Value) {
-    let command = registry::from_prompt(prompt).filter(|c| disabled && c.print != PrintKind::ForegroundReview);
-    let Some(command) = command else { return };
-    let text = format!("{} isn't available in this environment.", command.name);
+    let Some(text) = answer(prompt).filter(|_| disabled) else { return };
     match format {
         "json" | "stream-json" => println!("{}", make_result(false, "success", &text)),
         _ => println!("{text}"),

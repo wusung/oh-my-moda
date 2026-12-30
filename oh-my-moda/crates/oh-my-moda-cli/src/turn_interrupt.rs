@@ -247,10 +247,10 @@ pub async fn run_restorable_turn(
 }
 
 /// `-p` 的 turn：SIGINT 之後行程就結束，不執行 `Interrupt` hook（FR-109-10）。
-pub async fn run_print_turn(agent: &Agent, prompt: String, session_id: String) -> anyhow::Result<String> {
+pub async fn run_print_turn(agent: &Agent, prompts: Vec<String>, session_id: String) -> anyhow::Result<String> {
     let (hooks, mut cfg) = agent_interrupt_config(agent, session_id, false);
     cfg.print = true;
-    run_turn(agent, vec![prompt], true, &hooks, &cfg, None).await
+    run_turn(agent, prompts, true, &hooks, &cfg, None).await
 }
 
 async fn run_turn(

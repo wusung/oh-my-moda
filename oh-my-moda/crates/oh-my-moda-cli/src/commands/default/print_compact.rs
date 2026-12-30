@@ -6,7 +6,7 @@
 
 use super::PrintStats;
 use oh_my_moda_agent::agent::Agent;
-use oh_my_moda_agent::compact::events;
+use oh_my_moda_agent::compact::{events, CompactError};
 use oh_my_moda_agent::slash_commands::registry::{self, PrintKind};
 use serde_json::Value;
 use std::io::Write;
@@ -22,10 +22,27 @@ pub(super) async fn handle(
     stats: &Mutex<PrintStats>,
     make_result: &dyn Fn(bool, &str, &str) -> Value,
 ) {
-    let is_compact = registry::from_prompt(prompt).is_some_and(|c| c.print == PrintKind::Compact);
-    if disabled || !is_compact {
+    if disabled {
         return;
     }
+    let Some(outcome) = run(prompt, agent, format, session_id, stats).await else { return };
+    let text = outcome.unwrap_or_else(|e| e.to_string());
+    match format {
+        "json" | "stream-json" => println!("{}", make_result(false, "success", &text)),
+        _ => println!("{}", oh_my_moda_agent::terminal_text::for_stdout(&text)),
+    }
+    std::process::exit(0)
+}
+
+/// prompt 是 `/compact` 時執行，回傳 `result` 的文字（成功為空字串）；否則回傳 `None`。過程事件直接輸出。
+pub(super) async fn run(
+    prompt: &str,
+    agent: &Agent,
+    format: &str,
+    session_id: &str,
+    stats: &Mutex<PrintStats>,
+) -> Option<Result<String, CompactError>> {
+    registry::from_prompt(prompt).filter(|c| c.print == PrintKind::Compact)?;
     let stream = format == "stream-json";
     let event = |v: Value| {
         if stream {
@@ -45,18 +62,11 @@ pub(super) async fn handle(
             event(events::result(session_id, true));
             event(events::boundary(session_id, "manual", out.pre_tokens, out.post_tokens, out.duration_ms));
             event(events::summary(session_id, &out.summary));
-            match format {
-                "json" | "stream-json" => println!("{}", make_result(false, "success", "")),
-                _ => println!(),
-            }
+            Some(Ok(String::new()))
         }
         Err(e) => {
             event(events::result(session_id, false));
-            match format {
-                "json" | "stream-json" => println!("{}", make_result(false, "success", &e.to_string())),
-                _ => println!("{}", oh_my_moda_agent::terminal_text::for_stdout(&e.to_string())),
-            }
+            Some(Err(e))
         }
     }
-    std::process::exit(0)
 }
