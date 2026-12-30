@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1033-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** ccf2f407caa05f80e803e6e112fb23217f5b685c
+**Review：** PASS
+
+本 PR 為 REQ-323 第 1b 批第一段，在 oh-my-moda-model 新增 `chat_completions` 用戶端模組（config/headers/request/events/client/models），並放寬 anthropic/ 三模組可見性與在 error.rs 新增 `provider_http_error`，供 chat_completions 共用。未接 CLI，現有 moda／anthropic 路徑與行為不變，未碰 scripts／hooks／.claude／.github／AGENTS.md，無巢狀重複目錄、備份暫存檔、衝突標記或憑證。CI 在 head ccf2f407c 顯示整合測試 120 過 0 失敗、lib 測試 140 過 0 失敗。
+
+逐項核對 REQ-323 驗收條件（1b 批）：串流片段轉 Anthropic 格式事件、工具依 index 組合、收到 finish_reason 才視為完成、`length` 且無上限時不重試並說明輸出上限、HTTP／串流錯誤帶供應商 id 與主機與狀態碼且不洩漏金鑰（401 另列 key 來源）、`headers` 僅加於該供應商請求且拒絕禁用／含換行名稱、所有請求帶 `User-Agent: ommd/<版本>`、模型清單 `GET {baseURL}/models` 不自動補 `/v1`、不轉送 custom_headers。符合 FR-323-19／20／21／22／40／41 與 NFR-323-01／02／03。未發現可重現的正確性缺陷、刪除既有行為或超出範圍的改動。
+
+**備註：**
+- `Model::stream` 回傳 "Streaming not implemented"；本段僅實作事件式 `generate_with_events`，raw Stream 介面留待後續（非缺陷，本段 scope 外）。
+- `request.rs` 將無效 JSON 工具參數（如 `"{bad"`）原樣轉送，不在 ommd 端轉成工具錯誤；FR-323-20 的「回錯給模型」行為由供應商決定，非本段缺陷。
