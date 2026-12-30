@@ -140,6 +140,8 @@ impl AgenticLoop {
         }
         // SA-354：先去掉沒有作用的 `dangerouslyDisableSandbox`；之後的權限、詢問、分類器與執行只看 `unsandboxed::requested`。
         unsandboxed::normalize(&prepared.call.name, &mut prepared.call.args, &self.settings.sandbox);
+        // 模型把 `replace_all` 寫成字串時換成布林值，之後的檢查與 PostToolUse hook 才會一致。
+        crate::tool::edit::normalize(&prepared.call.name, &mut prepared.call.args);
         prepared.system_messages = outcome.system_messages;
         prepared.hook.loss = tool.loss(&prepared.call.args);
         prepared

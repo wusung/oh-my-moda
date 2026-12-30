@@ -78,7 +78,11 @@ fn empty_and_unchanged_content_is_stated() {
     assert_eq!(Dir::with("a\n").write(""), ["    new content: (empty)", "    1 - a"]);
     assert_eq!(Dir::with("a\n").write("a\n"), ["    (no changes)"]);
     assert_eq!(Dir::with("").write(""), ["    (no changes)"]);
-    assert_eq!(Dir::with("a\n").edit("a", "a"), ["    (no changes)"]);
+    // 兩字串相同現在視為沒有變更，回錯誤而顯示兩個字串（rule 4）。
+    assert_eq!(
+        Dir::with("a\n").edit("a", "a"),
+        ["    change cannot be shown as a diff", "    old_string: a", "    new_string: a"]
+    );
     // 內容寫著同樣的文字時，仍有行號。
     assert_eq!(Dir::new().write("(empty)\n"), ["    1 + (empty)"]);
 }
