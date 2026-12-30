@@ -6,8 +6,10 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+mod forget;
 mod git_root;
 mod session;
+pub use forget::{folders, forget, trusted_without};
 pub use session::{project_allow_applies, rebind, session_level, start, TrustLevel};
 
 /// 單次信任的環境變數；只認 `1`，只讀啟動時的行程環境（任何設定檔的 `env` 都無效）。
@@ -92,13 +94,18 @@ pub fn is_listed(home: &Path, dir: &Path) -> bool {
 fn listed_level(home: &Path, dir: &Path) -> TrustLevel {
     let Ok(dir) = dir.canonicalize() else { return TrustLevel::Untrusted };
     let Ok(text) = crate::link_registry::read(&list_path(home)) else { return TrustLevel::Untrusted };
-    let entries = parse_entries(home, &text);
-    if covered(&entries, &dir) {
+    level_in_list(home, &text, &dir)
+}
+
+/// 內容為 `text` 的清單對 `dir`（實際路徑）的判定。
+fn level_in_list(home: &Path, text: &[u8], dir: &Path) -> TrustLevel {
+    let entries = parse_entries(home, text);
+    if covered(&entries, dir) {
         // repo 內：`covered` 不會越過 repo 根目錄，該項目必在信任單位之內。
-        let exact = entries.contains(&dir) || dir.ancestors().any(git_root::is_root);
+        let exact = entries.iter().any(|entry| entry == dir) || dir.ancestors().any(git_root::is_root);
         return if exact { TrustLevel::Exact } else { TrustLevel::Parent };
     }
-    match git_root::main_checkout(&dir) {
+    match git_root::main_checkout(dir) {
         Some(main) if covered(&entries, &main) => TrustLevel::Exact,
         _ => TrustLevel::Untrusted,
     }
@@ -161,6 +168,8 @@ pub fn remember(home: &Path, dir: &Path) -> io::Result<bool> {
     if let Some(parent) = path.parent() {
         crate::env::ensure_dir_700(parent)?;
     }
+    // `ommd purge` 會整份換掉清單：不持鎖的話，附加的行可能寫進已被換掉的舊檔。
+    let _lock = crate::file_update::lock(&path)?;
     // 既有檔案最後一行可能沒有換行，直接附加會黏成另一個路徑。
     let unterminated = std::fs::read(&path).is_ok_and(|text| text.last().is_some_and(|b| *b != b'\n'));
     let mut line = if unterminated { vec![b'\n'] } else { Vec::new() };

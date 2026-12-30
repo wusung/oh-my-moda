@@ -1,3 +1,4 @@
+use super::super::stores::is_project;
 use super::*;
 use serde_json::json;
 use tempfile::{TempDir, tempdir};
@@ -7,6 +8,10 @@ fn setup(content: &Value) -> (TempDir, PathBuf) {
     let path = home.path().join(".claude.json");
     fs::write(&path, content.to_string()).unwrap();
     (home, path)
+}
+
+fn remove_project(path: &Path, project: &Path) -> Result<Option<PathBuf>, String> {
+    update(path, |key| is_project(key.as_ref(), project))
 }
 
 fn read(path: &Path) -> Value {
@@ -39,7 +44,7 @@ fn nothing_to_remove_leaves_file_alone_without_backup() {
 #[test]
 fn clear_removes_entries_for_paths_that_no_longer_exist() {
     let (_home, path) = setup(&json!({"a": [1], "projects": {"/gone": {}, "relative": {}}}));
-    clear_projects(&path).unwrap();
+    update(&path, |_| true).unwrap();
     assert_eq!(read(&path), json!({"a": [1], "projects": {}}));
 }
 
@@ -77,16 +82,5 @@ fn failed_write_keeps_original() {
     assert!(result.unwrap_err().contains("failed to write"));
     assert_eq!(fs::read(&real).unwrap(), before);
     assert_eq!(fs::read_dir(link_dir.path()).unwrap().count(), 1, "redundant backup left behind");
-    assert_eq!(fs::read_dir(home.path()).unwrap().count(), 1);
-}
-
-/// Replacing the file fails at the rename step: the temporary file is removed.
-#[test]
-fn failed_rename_removes_temporary_file() {
-    let home = tempdir().unwrap();
-    let target = home.path().join("dir");
-    fs::create_dir(&target).unwrap();
-    let permissions = fs::metadata(&target).unwrap().permissions();
-    assert!(replace_file(&target, b"{}", permissions).is_err());
     assert_eq!(fs::read_dir(home.path()).unwrap().count(), 1);
 }
