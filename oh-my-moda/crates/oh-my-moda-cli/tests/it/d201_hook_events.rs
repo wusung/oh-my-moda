@@ -217,5 +217,5 @@ fn hooks_command_lists_supported_events() {
         .take_while(|l| !l.is_empty())
         .map(|l| l.split_whitespace().next().unwrap())
         .collect();
-    assert_eq!(names, ["Interrupt", "PostToolUse", "PostToolUseFailure", "PreToolUse", "Stop"], "{text}");
+    assert_eq!(names, ["Interrupt", "PostToolUse", "PostToolUseFailure", "PreToolUse", "Stop", "UserPromptSubmit"], "{text}");
 }
