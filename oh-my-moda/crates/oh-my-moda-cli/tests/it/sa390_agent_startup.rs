@@ -68,8 +68,14 @@ fn ac332_16_omit_claude_md_subagent_only_managed() {
     let script = vec![agent_call("zt"), text("sub-ok"), text("end")];
     let r = run_with_env(&[], home.path(), work.path(), &json!({}), script, extra);
 
-    // 主會話請求：四個都有（主會話不受代理的 omitClaudeMd 影響）
-    let main_sys = main_system(&r).expect("應有主會話請求");
+    // 主會話請求：四個都有（主會話不受代理的 omitClaudeMd 影響）。
+    // 子代理請求內文含 SENTINEL，與主會話請求不同；主會話請求以非子代理判斷。
+    let main_reqs: Vec<_> = r.requests.iter().filter(|q| !is_sub(q)).collect();
+    assert!(!main_reqs.is_empty());
+    let main_sys = main_reqs[0]["system"]
+        .as_str()
+        .expect("主會話請求應有系統提示")
+        .to_string();
     assert!(main_sys.contains("MANAGED-MARK"), "主會話應有 managed：{main_sys}");
     assert!(main_sys.contains("USER-MARK"), "主會話應有 user：{main_sys}");
     assert!(main_sys.contains("PROJECT-MARK"), "主會話應有 project：{main_sys}");
