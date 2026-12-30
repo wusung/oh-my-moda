@@ -12,6 +12,7 @@ mod api_timeout;
 pub use api_timeout::{API_TIMEOUT_ENV, ApiTimeout};
 
 use crate::error::{TransportError, TransportKind};
+use crate::tls::ca_hint;
 use reqwest::Client;
 use serde_json::Value;
 use std::time::Duration;
@@ -81,7 +82,7 @@ impl ClientTimeouts {
         if let Some(invalid) = crate::tls::invalid_proxy(e) {
             return anyhow::Error::new(invalid);
         }
-        let message = if e.is_timeout() && e.is_connect() {
+        let mut message = if e.is_timeout() && e.is_connect() {
             format!(
                 "{} {} failed: connect timeout after {}s ({}): {}",
                 action,
@@ -102,6 +103,9 @@ impl ClientTimeouts {
         } else {
             format!("{} {} failed: {}", action, host, error_chain(e))
         };
+        if let Some(hint) = ca_hint(&*e) {
+            message = format!("{message}; {hint}");
+        }
         anyhow::Error::new(TransportError { kind: TransportKind::of(e), message, header_timeout: None })
     }
 

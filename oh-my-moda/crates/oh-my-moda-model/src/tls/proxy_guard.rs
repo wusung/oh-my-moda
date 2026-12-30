@@ -92,14 +92,28 @@ pub fn invalid_proxy(error: &reqwest::Error) -> Option<InvalidProxy> {
     None
 }
 
-/// 顯示用的錯誤文字：代理網址無效時只說明原因，其他錯誤維持 `reqwest` 的訊息。
+/// 顯示用的錯誤文字：代理網址無效時只說明原因，其他錯誤維持 `reqwest` 的訊息；
+/// 憑證驗證失敗（UnknownIssuer）時加上 CA 提示。
 pub fn describe_error(error: &reqwest::Error) -> String {
-    invalid_proxy(error).map_or_else(|| error.to_string(), |invalid| invalid.to_string())
+    let base = invalid_proxy(error).map_or_else(|| error.to_string(), |invalid| invalid.to_string());
+    if let Some(hint) = super::ca_hint::ca_hint(error) {
+        format!("{base}: invalid peer certificate: UnknownIssuer; {hint}")
+    } else {
+        base
+    }
 }
 
-/// 代理網址無效時回 [`InvalidProxy`]（可 downcast），其他錯誤原樣轉換。
+/// 代理網址無效時回 [`InvalidProxy`]（可 downcast），其他錯誤原樣轉換；
+/// 憑證驗證失敗時保留可 downcast 的原錯誤並加上 CA 提示。
 pub fn request_error(error: reqwest::Error) -> anyhow::Error {
-    invalid_proxy(&error).map_or_else(|| error.into(), anyhow::Error::new)
+    if let Some(invalid) = invalid_proxy(&error) {
+        return anyhow::Error::new(invalid);
+    }
+    if super::ca_hint::ca_hint(&error).is_some() {
+        let desc = describe_error(&error);
+        return anyhow::Error::new(error).context(desc);
+    }
+    error.into()
 }
 
 #[derive(Debug, PartialEq)]

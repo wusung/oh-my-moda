@@ -23,6 +23,9 @@ pub(crate) fn notices(env: impl Fn(&str) -> Option<OsString>) -> Vec<String> {
                 .to_string(),
         );
     }
+    for warning in oh_my_moda_model::tls::root_warnings() {
+        lines.push(format!("ommd: warning: {warning}"));
+    }
     lines
 }
 
