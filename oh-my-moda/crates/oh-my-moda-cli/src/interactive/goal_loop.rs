@@ -201,9 +201,10 @@ async fn after_success(agent: &Arc<Mutex<Agent>>, input: &str, answer: &str) -> 
         None => (format!("使用者：{input}\n助手：{answer}\n"), None),
     };
     let model = guard.model.clone();
+    let settings = guard.settings.clone();
     // D-106：評估請求也會等待重試，須與回合一樣可中斷（中斷時 goal 保留）。
     let (hooks, cfg) = turn_interrupt::agent_interrupt_config(&guard, session_key(), render::interactive());
-    let evaluation = goal::evaluate(&mut guard.goal, &conversation, &model);
+    let evaluation = goal::evaluate(&mut guard.goal, &conversation, &settings, &model);
     let bar = if render::interactive() { bottom_bar::begin_turn() } else { None }; // 評估期間進度列保留
     let outcome = turn_interrupt::run(evaluation, &hooks, &cfg).await;
     drop(bar);

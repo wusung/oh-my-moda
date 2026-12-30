@@ -2,9 +2,12 @@
 //! 每則 JSON-RPC 訊息一個 POST；回應可為 JSON 或 SSE。回應串流中斷時以 GET 接續（`resume.rs`）。
 
 mod cancel;
+mod era;
 mod error;
 mod headers;
 mod idle;
+mod mirror;
+mod param_headers;
 pub(crate) mod push;
 mod reconnect;
 mod response;
@@ -12,7 +15,9 @@ mod resume;
 mod session;
 mod sse;
 
+use crate::era::EraTable;
 use crate::events::McpEventSink;
+use crate::modern::{check_result_type, with_meta};
 use crate::reader::{Notifications, Reply};
 use crate::retry::{self, Cause};
 use crate::server_error::McpServerError;
@@ -21,11 +26,13 @@ use anyhow::{anyhow, bail, Result};
 use cancel::Cancel;
 use error::{truncate, with_outcome, Sanitizer, SHOWN_CHARS};
 use idle::{within_idle, Stall};
+use oh_my_moda_config::debug::log;
 use oh_my_moda_config::mcp::McpServer;
 use oh_my_moda_config::mcp_expand::without_defaults;
 use oh_my_moda_model::tls::{describe_error, mcp_client_builder, mcp_redirect_refused};
 use reqwest::header::{HeaderMap, ACCEPT, CONTENT_TYPE, RETRY_AFTER};
 use reqwest::Url;
+use param_headers::ToolHeaders;
 use reconnect::Link;
 pub(crate) use reconnect::{ReconnectDelays, RECONNECT_DELAYS};
 use response::read_capped;
@@ -81,6 +88,10 @@ pub(crate) struct HttpConnection {
     startup: Duration,
     /// 會話中的連線狀態與重連工作（FR-319-23）。
     link: Link,
+    /// [`EraTable`] 的鍵。
+    era_key: (String, String),
+    /// 新版連線的工具參數標頭。
+    tool_headers: ToolHeaders,
 }
 
 impl HttpConnection {
@@ -136,6 +147,8 @@ impl HttpConnection {
             push_abort: StdMutex::new(None),
             startup: timeouts.startup,
             link: Link::default(),
+            era_key: EraTable::key(name, config),
+            tool_headers: ToolHeaders::default(),
         };
         let init = match tokio::time::timeout(timeouts.startup, conn.handshake()).await {
             Ok(result) => result?,
@@ -152,39 +165,13 @@ impl HttpConnection {
         Ok((conn, init))
     }
 
-    /// `initialize`（不帶 session）→ `notifications/initialized`（已帶新 session）→ 才公開新 session 與世代加一。
-    /// 首次連線與 404 後的重新初始化共用。
-    async fn handshake(&self) -> Result<Value> {
-        let params = json!({
-            "protocolVersion": session::PROTOCOL_VERSION,
-            "capabilities": {"roots": {}},
-            "clientInfo": {"name": crate::CLIENT_NAME, "version": env!("CARGO_PKG_VERSION")},
-        });
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        let body = json!({"jsonrpc": "2.0", "id": id, "method": "initialize", "params": params});
-        // `initialize` 不受閒置上限限制（由 MCP_TIMEOUT 限制），也不送取消（MCP 規格禁止）。
-        let (reply, new_id) = self
-            .exchange("initialize", id, &body, &Session::default(), None)
-            .await
-            .map_err(|f| self.failure("initialize", f))?;
-        let result = reply.map_err(|e| self.rpc_error("initialize", &e))?;
-        let version = session::negotiated(result["protocolVersion"].as_str().unwrap_or_default()).map_err(|e| {
-            anyhow!("MCP server '{}': {}", self.server, truncate(&self.clean.clean(&e), SHOWN_CHARS))
-        })?;
-        if let Some(sid) = &new_id {
-            self.clean.add_secret(sid);
-        }
-        let next = Session { id: new_id, version: Some(version), generation: self.snapshot().generation + 1 };
-        let note = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
-        self.send_plain("notifications/initialized", &note, &next)
-            .await
-            .map_err(|f| self.failure("notifications/initialized", f))?;
-        *self.session.lock().unwrap() = next;
-        Ok(result)
-    }
-
     pub(crate) fn is_closed(&self) -> bool {
         self.closed.load(Ordering::SeqCst)
+    }
+
+    /// 伺服器使用 MCP 2026-07-28。
+    pub(crate) fn is_modern(&self) -> bool {
+        self.session.lock().unwrap().modern
     }
 
     pub(crate) fn take_tools_changed(&self) -> bool {
@@ -217,14 +204,13 @@ impl HttpConnection {
             bail!("MCP server '{}' is not running (it was shut down); cannot send '{}'", self.server, method);
         }
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        let body = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
         // `tools/list` 與 `initialize` 不套用閒置上限（FR-319-09）。
         let idle = if method == "tools/list" { None } else { self.idle };
         // 逾時、閒置或本 future 被丟棄時送取消（FR-319-09）；結束時已有結果則解除。
         let mut cancel = Cancel::new(self, id);
         let stopped = self.stop.notified();
         let outcome = tokio::select! {
-            r = tokio::time::timeout(timeout, self.send_with_session(method, id, &body, idle)) => r,
+            r = tokio::time::timeout(timeout, self.send_with_session(method, id, &params, idle)) => r,
             _ = stopped => {
                 // shutdown 造成的中止不送取消（NFR-319-04）。
                 cancel.disarm();
@@ -245,8 +231,14 @@ impl HttpConnection {
                     method
                 ))
             }
-            Ok(Ok(Ok(result))) => {
+            Ok(Ok(Ok(mut result))) => {
                 cancel.disarm();
+                if self.is_modern() {
+                    check_result_type(&self.server, method, &result)?;
+                    if method == "tools/list" {
+                        self.accept_tools(&mut result);
+                    }
+                }
                 Ok(result)
             }
             Ok(Ok(Err(rpc_error))) => {
@@ -264,6 +256,14 @@ impl HttpConnection {
         }
     }
 
+    /// 移除 `x-mcp-header` 不合規格的工具（規格要求），其他工具照常使用。
+    fn accept_tools(&self, page: &mut Value) {
+        for (tool, reason) in self.tool_headers.accept_page(page) {
+            let text = self.clean.clean(&format!("ignored tool '{tool}': {reason}"));
+            log("mcp", format!("MCP server '{}' {}", self.server, truncate(&text, SHOWN_CHARS)));
+        }
+    }
+
     /// 送出通知；任何 2xx 都算成功。
     pub(crate) async fn notify(&self, method: &str, params: Option<Value>) -> Result<()> {
         if self.is_closed() {
@@ -278,15 +278,21 @@ impl HttpConnection {
     }
 
     /// 請求；遇到帶 session 的 404 時重新初始化並重送一次（FR-319-05、FR-319-10）。
-    async fn send_with_session(&self, method: &str, id: u64, body: &Value, idle: Option<Duration>) -> Result<Reply, Failure> {
+    async fn send_with_session(&self, method: &str, id: u64, params: &Value, idle: Option<Duration>) -> Result<Reply, Failure> {
         // 重連已放棄：先恢復連線才送出（這次呼叫還沒有送出過，不違反 FR-319-10）。
         self.restore_if_failed().await.map_err(Failure::Other)?;
         let session = self.snapshot();
         let seen = session.generation;
-        match self.exchange(method, id, body, &session, idle).await {
+        // 本文依當時的 session 組成：重新初始化後可能換成另一個協定版本。
+        let body = |session: &Session| {
+            let params = if session.modern { with_meta(params.clone()) } else { params.clone() };
+            json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+        };
+        match self.exchange(method, id, &body(&session), &session, idle).await {
             Err(Failure::Status(404, ..)) if session.id.is_some() => {
                 self.reinitialize(seen).await.map_err(Failure::Other)?;
-                match self.exchange(method, id, body, &self.snapshot(), idle).await {
+                let session = self.snapshot();
+                match self.exchange(method, id, &body(&session), &session, idle).await {
                     Err(Failure::Status(404, ..)) => {
                         Err(Failure::Other(anyhow!("MCP server '{}' session expired", self.server)))
                     }
@@ -366,7 +372,16 @@ impl HttpConnection {
     }
 
     fn post(&self, body: &Value, session: &Session) -> reqwest::RequestBuilder {
-        self.with_headers(self.client.post(self.url.as_str()), ACCEPT_VALUE, session).json(body)
+        let mut req = self.with_headers(self.client.post(self.url.as_str()), ACCEPT_VALUE, session);
+        if session.modern {
+            for (name, value) in mirror::standard(body) {
+                req = req.header(name, value);
+            }
+            for (name, value) in self.tool_headers.for_request(body) {
+                req = req.header(name, value);
+            }
+        }
+        req.json(body)
     }
 
     /// 等待失敗轉為 [`Failure`]：閒置上限到時另成一類，其餘為連線或送出錯誤。

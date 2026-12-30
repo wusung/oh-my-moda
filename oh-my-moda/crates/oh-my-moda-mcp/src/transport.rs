@@ -1,7 +1,7 @@
 //! 傳輸層：stdio 與 HTTP 各一個分支（REQ-319 NFR-319-03）。
 //! `McpClient` 只透過這裡的方法與連線溝通，其他方法不分傳輸類型。
+//! stdio 的新舊版判斷由 `era` 模組內的行程層級表處理，此處只負責分派。
 
-use crate::client::{CLIENT_NAME, PROTOCOL_VERSION};
 use crate::connection::StdioConnection;
 use crate::events::McpEventSink;
 use crate::http::HttpConnection;
@@ -9,7 +9,7 @@ use crate::timeouts::McpTimeouts;
 use anyhow::{bail, Result};
 use oh_my_moda_config::mcp::McpServer;
 use oh_my_moda_config::mcp_transport::McpTransport;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,7 +19,7 @@ pub(crate) enum Transport {
 }
 
 impl Transport {
-    /// 依傳輸類型連線並完成 `initialize`，回傳連線與 `initialize` 結果。
+    /// 依傳輸類型連線並完成握手，回傳連線與 `initialize` 結果形狀的 `Value`。
     pub(crate) async fn connect(
         name: &str,
         server: &McpServer,
@@ -28,14 +28,7 @@ impl Transport {
     ) -> Result<(Self, Value)> {
         match server.expanded().transport() {
             McpTransport::Stdio => {
-                let conn = StdioConnection::spawn(name, server, sink)?;
-                let params = json!({
-                    "protocolVersion": PROTOCOL_VERSION,
-                    "capabilities": {},
-                    "clientInfo": {"name": CLIENT_NAME, "version": env!("CARGO_PKG_VERSION")},
-                });
-                let init = conn.request("initialize", params, timeouts.startup, "MCP_TIMEOUT").await?;
-                conn.notify("notifications/initialized", None).await?;
+                let (conn, init) = crate::era::detect_stdio(name, server, sink, timeouts).await?;
                 Ok((Self::Stdio(conn), init))
             }
             McpTransport::Http => {
@@ -88,6 +81,13 @@ impl Transport {
         match self {
             Self::Stdio(conn) => conn.redact_value(value),
             Self::Http(conn) => conn.redact_value(value),
+        }
+    }
+
+    pub(crate) fn is_modern(&self) -> bool {
+        match self {
+            Self::Stdio(conn) => conn.is_modern(),
+            Self::Http(conn) => conn.is_modern(),
         }
     }
 }

@@ -8,17 +8,16 @@ fn env(vars: &Vars) -> impl Fn(&str) -> Option<OsString> {
     move |name| vars.iter().find(|(n, _)| *n == name).map(|(_, v)| v.into())
 }
 
-/// (http 端點, https 端點) 的選擇。
-fn pick(vars: &Vars) -> (Choice, Choice) {
-    (choose(HTTP, &env(vars)), choose(HTTPS, &env(vars)))
+fn use_url(url: &str, var: &'static str) -> Choice {
+    Choice::Use(Url::parse(url).unwrap(), var)
 }
 
-fn both(url: &str) -> (Choice, Choice) {
-    (Choice::Use(Url::parse(url).unwrap()), Choice::Use(Url::parse(url).unwrap()))
+fn blocked_url(name: &'static str) -> Choice {
+    Choice::Blocked(InvalidProxy { name, reason: Reason::Url })
 }
 
-fn blocked(name: &'static str) -> Choice {
-    Choice::Blocked(InvalidProxy(name))
+fn blocked_proto(name: &'static str) -> Choice {
+    Choice::Blocked(InvalidProxy { name, reason: Reason::Protocol })
 }
 
 #[test]
@@ -55,80 +54,170 @@ fn a_value_that_is_not_utf8_is_rejected() {
     assert_eq!(parse(Some(OsStr::from_bytes(b"http://p\xff"))), Value::Invalid);
 }
 
-/// 讀得懂時不接手，選擇規則維持 `reqwest` 的現況。
+/// `choose` 的表格測試，涵蓋 P1、P2、P3、P8、L3、K4、K5c、K6、K8、K9、K11、
+/// SOCKS5:// 大寫、all_proxy=socks5:// 加 ALL_PROXY=http://、all_proxy 無效加可用的 ALL_PROXY、
+/// ALL_PROXY=ftp:// → Direct。
 #[test]
-fn takes_over_only_when_reqwest_would_misread() {
-    let reads = |vars: &Vars| reqwest_reads_all(&env(vars));
-    for value in ["", " ", "p", "p:8080", "http://u:s@p:8080", "https://p/", "socks5://p:1080"] {
-        assert!(reads(&[("HTTP_PROXY", value)]), "{value:?}");
+fn choose_table() {
+    let cases: &[(&[(&str, &str)], Choice)] = &[
+        // P1：https 端點，只設 HTTP_PROXY
+        (&[("HTTP_PROXY", "http://p:8080")], use_url("http://p:8080/", "HTTP_PROXY")),
+        // P2：http 端點，只設 HTTPS_PROXY
+        (&[("HTTPS_PROXY", "http://p:8080")], use_url("http://p:8080/", "HTTPS_PROXY")),
+        // P3：兩個都設，指向不同代理 → HTTPS_PROXY 勝
+        (&[("HTTP_PROXY", "http://h:1"), ("HTTPS_PROXY", "http://s:2")], use_url("http://s:2/", "HTTPS_PROXY")),
+        // P8：大小寫都設 → 小寫勝
+        (&[("http_proxy", "http://l:1"), ("HTTP_PROXY", "http://u:2")], use_url("http://l:1/", "http_proxy")),
+        // L3：ALL_PROXY 與 HTTP_PROXY 都設，https 端點 → HTTP_PROXY
+        (&[("ALL_PROXY", "http://a:1"), ("HTTP_PROXY", "http://h:2")], use_url("http://h:2/", "HTTP_PROXY")),
+        // K4：ALL_PROXY=socks5://，另設 HTTP_PROXY → HTTP_PROXY
+        (&[("ALL_PROXY", "socks5://p:1080"), ("HTTP_PROXY", "http://h:2")], use_url("http://h:2/", "HTTP_PROXY")),
+        // K5c：ALL_PROXY 無效，另設可用的 HTTP_PROXY → HTTP_PROXY
+        (&[("ALL_PROXY", "http://a:port"), ("HTTP_PROXY", "http://h:2")], use_url("http://h:2/", "HTTP_PROXY")),
+        // K6：HTTPS_PROXY=socks5:// → Blocked(Protocol)
+        (&[("HTTPS_PROXY", "socks5://p:1080")], blocked_proto("HTTPS_PROXY")),
+        // K8：HTTPS_PROXY=socks5://，另設可用的 ALL_PROXY → Blocked(Protocol)，不改用 ALL_PROXY
+        (&[("HTTPS_PROXY", "socks5://p:1080"), ("ALL_PROXY", "http://a:1")], blocked_proto("HTTPS_PROXY")),
+        // K9：all_proxy 與 ALL_PROXY 都設 → 小寫
+        (&[("all_proxy", "http://l:1"), ("ALL_PROXY", "http://u:2")], use_url("http://l:1/", "all_proxy")),
+        // K11：HTTP_PROXY=socks5:// → Blocked(Protocol)
+        (&[("HTTP_PROXY", "socks5://p:1080")], blocked_proto("HTTP_PROXY")),
+        // SOCKS5:// 大寫
+        (&[("HTTP_PROXY", "SOCKS5://p:1080")], blocked_proto("HTTP_PROXY")),
+        // all_proxy=socks5://，另設可用的 ALL_PROXY=http:// → 用 ALL_PROXY
+        (&[("all_proxy", "socks5://p:1080"), ("ALL_PROXY", "http://a:1")], use_url("http://a:1/", "ALL_PROXY")),
+        // all_proxy 無效，另設可用的 ALL_PROXY → 用 ALL_PROXY
+        (&[("all_proxy", "http://a:port"), ("ALL_PROXY", "http://a:1")], use_url("http://a:1/", "ALL_PROXY")),
+        // ALL_PROXY=ftp:// → Direct（協定不支援，略過）
+        (&[("ALL_PROXY", "ftp://p:21")], Choice::Direct),
+        // 沒有設定 → Direct
+        (&[], Choice::Direct),
+    ];
+    for (vars, expected) in cases {
+        assert_eq!(choose(&env(vars)), *expected, "{vars:?}");
     }
-    assert!(reads(&[("HTTPS_PROXY", "http://a:1"), ("https_proxy", ""), ("ALL_PROXY", "http://b:2")]));
-    for value in [" http://p:80", "p:8080/", "http://u:a b@p:80", "http://u:a@b@p:80", "http://p:port", "ftp://p:21"] {
-        assert!(!reads(&[("all_proxy", value)]), "{value:?}");
-    }
-    assert!(!reads(&[("HTTP_PROXY", ""), ("http_proxy", "http://p:80")]), "大寫為空值時仍要使用小寫");
 }
 
+/// 空值與只有空白視為沒有設定；STARTUP_PROXY_VARS 的第一個非空值勝，ALL_PROXY 被忽略。
 #[test]
 fn own_variable_wins_over_all_proxy() {
-    let proxy = |url: &str| Choice::Use(Url::parse(url).unwrap());
-    assert_eq!(pick(&[]), (Choice::Direct, Choice::Direct));
-    assert_eq!(pick(&[("ALL_PROXY", "http://a:1"), ("http_proxy", "http://h:2")]), (proxy("http://h:2"), proxy("http://a:1")));
-    assert_eq!(pick(&[("HTTPS_PROXY", " http://s:1 ")]), (Choice::Direct, proxy("http://s:1")));
-    assert_eq!(pick(&[("HTTP_PROXY", "http://")]), (blocked("HTTP_PROXY"), Choice::Direct));
-    assert_eq!(pick(&[("ALL_PROXY", "http://a:1"), ("all_proxy", "http://")]), both("http://a:1"));
+    assert_eq!(choose(&env(&[])), Choice::Direct);
+    assert_eq!(
+        choose(&env(&[("ALL_PROXY", "http://a:1"), ("http_proxy", "http://h:2")])),
+        use_url("http://h:2/", "http_proxy")
+    );
+    assert_eq!(
+        choose(&env(&[("HTTPS_PROXY", " http://s:1 ")])),
+        use_url("http://s:1/", "HTTPS_PROXY")
+    );
+    assert_eq!(choose(&env(&[("HTTP_PROXY", "http://")])), blocked_url("HTTP_PROXY"));
+    assert_eq!(
+        choose(&env(&[("ALL_PROXY", "http://a:1"), ("all_proxy", "http://")])),
+        use_url("http://a:1/", "ALL_PROXY")
+    );
 }
 
 /// `ALL_PROXY` 無法解析時依 FR-327-07 的順序，不分端點的協定。
 #[test]
 fn invalid_all_proxy_falls_back_in_order() {
     const BAD: (&str, &str) = ("ALL_PROXY", "http://a:port");
-    assert_eq!(pick(&[BAD]), (blocked("ALL_PROXY"), blocked("ALL_PROXY")));
-    assert_eq!(pick(&[("all_proxy", "http://")]), (blocked("all_proxy"), blocked("all_proxy")));
-    assert_eq!(pick(&[BAD, ("HTTP_PROXY", "http://h:1")]), both("http://h:1"));
-    assert_eq!(pick(&[BAD, ("HTTP_PROXY", "http://h:1"), ("HTTPS_PROXY", "http://s:2")]), both("http://s:2"));
-    assert_eq!(pick(&[BAD, ("HTTPS_PROXY", " "), ("http_proxy", "http://h:1")]), both("http://h:1"));
-    assert_eq!(pick(&[BAD, ("http_proxy", "http://")]), (blocked("http_proxy"), blocked("http_proxy")));
+    assert_eq!(choose(&env(&[BAD])), blocked_url("ALL_PROXY"));
+    assert_eq!(choose(&env(&[("all_proxy", "http://")])), blocked_url("all_proxy"));
+    assert_eq!(choose(&env(&[BAD, ("HTTP_PROXY", "http://h:1")])), use_url("http://h:1/", "HTTP_PROXY"));
+    assert_eq!(
+        choose(&env(&[BAD, ("HTTP_PROXY", "http://h:1"), ("HTTPS_PROXY", "http://s:2")])),
+        use_url("http://s:2/", "HTTPS_PROXY")
+    );
+    assert_eq!(
+        choose(&env(&[BAD, ("HTTPS_PROXY", " "), ("http_proxy", "http://h:1")])),
+        use_url("http://h:1/", "http_proxy")
+    );
+    assert_eq!(choose(&env(&[BAD, ("http_proxy", "http://")])), blocked_url("http_proxy"));
 }
 
-/// 讀得懂但會被 `reqwest` 略過的協定，不得變成直接連線；`socks5` 交給它回報不支援。
+/// 讀得懂但會被 `reqwest` 略過的協定（socks* 等），不得變成直接連線；封鎖。
 #[test]
 fn ignored_schemes_are_blocked() {
-    assert_eq!(pick(&[("ALL_PROXY", "ftp://p:21")]).0, blocked("ALL_PROXY"));
-    assert_eq!(pick(&[("HTTP_PROXY", "socks5://p:1080")]).0, Choice::Use(Url::parse("socks5://p:1080").unwrap()));
+    assert_eq!(choose(&env(&[("ALL_PROXY", "ftp://p:21")])), Choice::Direct);
+    assert_eq!(choose(&env(&[("HTTP_PROXY", "socks5://p:1080")])), blocked_proto("HTTP_PROXY"));
 }
 
-/// 每個變數有自己的主機名稱，錯誤可從 `reqwest` 取回。
+/// `NO_PROXY` 的重組：以逗號或任何空白分隔，去掉空項目後以 `,` 重組。
+#[test]
+fn no_proxy_recombination() {
+    let cases: &[(&str, Option<&str>)] = &[
+        ("a.test 127.0.0.1", Some("a.test,127.0.0.1")),
+        ("a.test,127.0.0.1", Some("a.test,127.0.0.1")),
+        ("a.test , 127.0.0.1", Some("a.test,127.0.0.1")),
+        ("a.test\n127.0.0.1", Some("a.test,127.0.0.1")),
+        ("*", Some("*")),
+        ("", None),
+        ("   ", None),
+    ];
+    for (value, expected) in cases {
+        let env = |name: &str| if name == "NO_PROXY" { Some(value.into()) } else { None };
+        assert_eq!(no_proxy(&env), expected.map(|s| s.to_string()), "{value:?}");
+    }
+    // 小寫 no_proxy 優先
+    let env = |name: &str| match name {
+        "no_proxy" => Some("lower.test".into()),
+        "NO_PROXY" => Some("UPPER.test".into()),
+        _ => None,
+    };
+    assert_eq!(no_proxy(&env), Some("lower.test".to_string()));
+    // `no_proxy` 為空白時，改看 `NO_PROXY`
+    let env = |name: &str| match name {
+        "no_proxy" => Some(" ".into()),
+        "NO_PROXY" => Some("a.test".into()),
+        _ => None,
+    };
+    assert_eq!(no_proxy(&env), Some("a.test".to_string()));
+}
+
+/// 每個變數有自己的主機名稱，錯誤可從 `reqwest` 取回。兩種原因都跑。
 #[tokio::test]
 async fn blocked_requests_report_the_variable() {
     for name in STARTUP_PROXY_VARS.into_iter().chain(ALL_VARS) {
+        // Reason::Url
         for (scheme, build) in [("http", Proxy::http as fn(String) -> _), ("https", Proxy::https)] {
             let client = reqwest::Client::builder()
                 .use_preconfigured_tls(crate::tls::client_config().as_ref().clone())
                 .dns_resolver(Arc::new(Resolver::default()))
-                .proxy(blocked(name).proxy(build).unwrap())
+                .proxy(blocked_url(name).proxy(build).unwrap())
                 .build()
                 .unwrap();
             let error = client.get(format!("{scheme}://127.0.0.1:9/")).send().await.unwrap_err();
-            assert_eq!(invalid_proxy(&error), Some(InvalidProxy(name)), "{scheme} {error:?}");
+            assert_eq!(invalid_proxy(&error), Some(InvalidProxy { name, reason: Reason::Url }), "{scheme} {error:?}");
+            assert!(describe_error(&error).starts_with(name));
+        }
+        // Reason::Protocol
+        for (scheme, build) in [("http", Proxy::http as fn(String) -> _), ("https", Proxy::https)] {
+            let client = reqwest::Client::builder()
+                .use_preconfigured_tls(crate::tls::client_config().as_ref().clone())
+                .dns_resolver(Arc::new(Resolver::default()))
+                .proxy(blocked_proto(name).proxy(build).unwrap())
+                .build()
+                .unwrap();
+            let error = client.get(format!("{scheme}://127.0.0.1:9/")).send().await.unwrap_err();
+            assert_eq!(
+                invalid_proxy(&error),
+                Some(InvalidProxy { name, reason: Reason::Protocol }),
+                "{scheme} {error:?}"
+            );
             assert!(describe_error(&error).starts_with(name));
         }
     }
 }
 
 /// D-290：格式正確、但代理主機無法解析（DNS 失敗）時，錯誤要含變數名與格式、不含主機與帳號密碼，
-/// 並且不是 `TransportError`，因此不進入重試。這裡走「明確設定代理」的分支；`reqwest` 自行讀取環境變數的
-/// 分支（ALL_PROXY 格式正確時）由 CLI 測試 `d245_invalid_all_proxy` 端到端驗證。
+/// 並且不是 `TransportError`，因此不進入重試。改為只設該變數（不再靠無效的 HTTP_PROXY 觸發）。
 #[tokio::test]
 async fn unresolvable_proxy_host_is_reported_without_retry() {
     // 主機名稱含大寫：`Url` 會正規化為小寫，reqwest 傳入的仍是原大小寫（D-290 退回原因）。
     const PROXY: &str = "http://fakeuser:fakepass@NoHost-D290.invalid:3128";
-    // `HTTP_PROXY` 無效使 `reqwest` 讀不懂，改由這裡選擇代理；https 端點只會用到第一個變數。
-    for (name, vars) in [
-        ("ALL_PROXY", [("ALL_PROXY", PROXY), ("HTTP_PROXY", "http://")]),
-        ("HTTPS_PROXY", [("HTTPS_PROXY", PROXY), ("HTTP_PROXY", "http://")]),
-    ] {
+    for name in ["ALL_PROXY", "HTTPS_PROXY"] {
         let endpoint = "https://127.0.0.1:9/";
+        let vars = [(name, PROXY)];
         let client = apply_with(
             reqwest::Client::builder().use_preconfigured_tls(crate::tls::client_config().as_ref().clone()),
             &env(&vars),
@@ -137,7 +226,7 @@ async fn unresolvable_proxy_host_is_reported_without_retry() {
         .unwrap();
         let error = client.get(endpoint).send().await.unwrap_err();
         let what = format!("{name} {endpoint}");
-        assert_eq!(invalid_proxy(&error), Some(InvalidProxy(name)), "{what}");
+        assert_eq!(invalid_proxy(&error), Some(InvalidProxy { name, reason: Reason::Url }), "{what}");
         let message = describe_error(&error);
         assert!(message.contains(name) && message.contains("http://proxy.example.com:8080"), "{what}：{message}");
         let lower = message.to_lowercase();

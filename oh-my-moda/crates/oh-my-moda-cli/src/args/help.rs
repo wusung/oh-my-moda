@@ -140,13 +140,12 @@ NON-INTERACTIVE (-p / --print, REQ-012)
   NOTE (--print default & answer trustworthiness):
   With the default `--permission-prompts host` and no --permission-prompt-tool,
   tool calls that need approval are rejected without prompting; the model may still emit an answer, but it may be UNVERIFIED
-  by any tool. ommd currently reports denials only as human-readable text
-  on stderr; consumers can only string-match. Neither --output-format json
-  (result envelope: type/subtype/is_error/result/session_id/usage/...) nor
-  stream-json carries structured denial information — a denied tool call
-  appears only as a tool_result with is_error: true and human-readable
-  text. Structured denial surfacing (e.g. Claude Code's permission_denials)
-  is a new feature tracked as a separate REQ and is NOT available today.
+  by any tool. `--output-format json` and `--output-format stream-json` carry
+  `permission_denials` in the result (every denied tool call, with `tool_name`,
+  `tool_use_id`, `tool_input`, `decision_reason_type`) and `permission_denied`
+  system events in stream-json; the result array is the authoritative record.
+  Denials also appear as human-readable text on stderr. The model's answer may
+  still be UNVERIFIED by any tool.
 
   Environment: OMMD_NONINTERACTIVE=1 is set in the environment of the
   non-interactive run (visible to tool subprocesses).

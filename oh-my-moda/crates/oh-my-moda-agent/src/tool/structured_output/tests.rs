@@ -45,3 +45,18 @@ fn the_model_gets_plain_text() {
     assert_eq!(result_text(&json!({"error": "bad \"n\""})), "bad \"n\"");
     assert_eq!(result_text(&json!("ok")), "ok");
 }
+
+/// 參數不是有效 JSON 時計入不符次數；沒有限制的 schema 也不接受（FR-323-20）。
+#[tokio::test]
+async fn invalid_json_counts_as_a_mismatch() {
+    let schema = json!({"type": "object"});
+    let result = StructuredResult::default();
+    let tool = StructuredOutputTool::new(schema.clone(), jsonschema::validator_for(&schema).unwrap(), result.clone());
+    for n in 1..=MAX_ATTEMPTS {
+        let error = tool.invoke(json!({"_raw_arguments": "{bad"})).await.unwrap_err();
+        assert!(error.to_string().contains("not valid JSON"), "{error}");
+        assert_eq!(error.is::<AttemptsExhausted>(), n == MAX_ATTEMPTS);
+    }
+    assert_eq!(result.get(), None);
+    assert!(tool.invoke(json!({"n": 1})).await.is_ok());
+}

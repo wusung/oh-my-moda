@@ -38,3 +38,5 @@ lead 已自行裁決：被 `block` 時把原文放回輸入列（照 Claude Code
 lead 已自行裁決：被 `block` 時把原文放回輸入列（照 Claude Code，排隊中的不放回）；`prompt_id` 與背景任務停止通知列為後續。
 
 請 sa 依上述裁決修訂 REQ-309（FR-309-09 D5、AC-309-04 D3），並加入變更紀錄。本單以此為裁決結案。
+
+**Done：** SA-346 第 2 批（UserPromptSubmit）pm 裁決已寫入本單 Reply（D1/D4/D5/D3 核准，D3 AC-309-04「非法 JSON」改為「欄位型別錯誤」並補語法錯誤→1 個請求）。REQ-309 FR-309-09、AC-309-04 與變更紀錄已修訂（commit e8e1f6efe），backlog SA-346 已補註記 REQ-309 已修訂。本單結案。

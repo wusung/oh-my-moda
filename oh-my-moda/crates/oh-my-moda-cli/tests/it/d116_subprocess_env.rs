@@ -116,6 +116,7 @@ impl Fixture {
             .envs(self.plain_env())
             .envs(keys.iter().map(|k| (*k, fake(k))))
             .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
+            .env("NO_PROXY", "127.0.0.1") // `HTTPS_PROXY` 也用於 http 端點（REQ-327 FR-327-07）
             .env("OMMD_MODEL", "moda")
             .env("OMMD_MEMORY_DIR", self.root.path().join("memory"))
             .env("OMMD_SESSIONS_DIR", self.root.path().join("sessions"))

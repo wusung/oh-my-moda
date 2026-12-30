@@ -12,6 +12,7 @@ use std::io::{self, BufRead};
 use std::env;
 use oh_my_moda_cli::welcome;
 // REQ-091：`/goal` 指令處理已拆到 goal_command.rs（interactive.rs 單檔行數上限）。
+mod announcement;
 mod auto_recap;
 mod background_review;
 mod bar_input;
@@ -40,6 +41,7 @@ pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str, agent_
     let ascii = oh_my_moda_agent::bullet_glyph() != "●";
     println!("{}", welcome::welcome_box(current_dir, model_name, agent_name, ascii));
     let _ = io::stdout().flush();
+    announcement::show();
 }
 
 /// Interactive loop for handling slash commands.
@@ -93,7 +95,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
 
     let mut current_model = model_name.clone();
     // 先用 settings 模型建立 agent（可能為空），代理解析後再確定最終模型（OQ-3）。
-    let initial_model = std::sync::Arc::new(build_model(&settings, None));
+    let initial_model = build_model(&settings, None);
     let mut paste_state = PasteState::new(args.paste_cache_dir.clone().unwrap_or_else(default_cache_dir));
     let mut agent = Agent::new(initial_model, settings.clone()).with_bare(args.bare).with_mid_turn_inbox(oh_my_moda_cli::input_queue::mid_turn_inbox(&paste_state));
     // REQ-197-01：session 啟動時建立 scratchpad（session-id 與 ~/.moda/sessions/<id> 一致）。
@@ -116,7 +118,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         _ => agent_initial_prompt.clone().or(initial_prompt.clone()),
     };
     current_model = model_name.clone();
-    agent.model = std::sync::Arc::new(build_model(&settings, Some(&model_name)));
+    agent.model = build_model(&settings, Some(&model_name));
     // 歡迎畫面：在代理與模型解析後顯示，以正確顯示最終模型與 @<name>（FR-035-09）。
     display_welcome_screen(&current_dir, &current_model, sa.as_ref().map(|s| s.name.as_str()));
     (agent.system_prompt_append, agent.system_prompt_replace) = (args.append_system_prompt.clone(), args.system_prompt.clone());
@@ -703,6 +705,23 @@ async fn handle_model_command(
         }
         return;
     }
+    // 自訂供應商或名稱錯誤時不查 moda 的清單，維持原模型（FR-323-10）。
+    let name = match model_access::route(settings, requested) {
+        Ok(model_access::Route::Moda(name)) => name,
+        Ok(model_access::Route::Custom(target)) => {
+            let provider = &target.provider;
+            eprintln!("ommd: switching to provider '{provider}' during a session is not supported yet; start ommd with --model {requested}");
+            return;
+        }
+        Ok(model_access::Route::Unavailable(model)) => {
+            eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&model.to_string()));
+            return;
+        }
+        Err(e) => {
+            eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&e));
+            return;
+        }
+    };
     let probe = model_access::anthropic(settings, current_model.clone());
     match probe.list_models().await {
         Ok(models) => {
@@ -729,9 +748,9 @@ async fn handle_model_command(
                         }
                     }
                 }
-            } else if models.iter().any(|m| m == requested) {
+            } else if models.iter().any(|m| *m == name) {
                 *current_model = requested.to_string();
-                agent.lock().unwrap().model = Arc::new(build_model(&settings, Some(requested)));
+                agent.lock().unwrap().model = build_model(&settings, Some(requested));
                 println!("Model switched to {}", oh_my_moda_agent::terminal_text::for_stdout(requested));
             } else {
                 // requested passed the policy gate above, so the

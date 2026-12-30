@@ -22,6 +22,8 @@ pub struct SessionAgent {
     pub initial_prompt: Option<String>,
     /// 內建代理標記：內建代理作為主會話時只限制工具，不改系統提示與模型（FR-035-06）。
     pub is_builtin: bool,
+    /// 由 repo 內的代理檔定義；`model` 不能更換供應商（FR-323-09）。
+    pub from_repo: bool,
 }
 
 impl SessionAgent {
@@ -34,6 +36,7 @@ impl SessionAgent {
             model: at.model.clone(),
             initial_prompt: at.initial_prompt.clone(),
             is_builtin: at.is_builtin,
+            from_repo: at.from_repo,
         }
     }
 }

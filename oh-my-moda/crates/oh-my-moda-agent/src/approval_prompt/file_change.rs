@@ -40,8 +40,8 @@ enum Content {
     /// 既有檔案無法顯示；只有新內容。
     Unreadable(String),
     Diff { old: String, new: String, changes: Vec<Change> },
-    /// `edit` 算不出結果；只有兩個參數。
-    Strings { old: Value, new: Value },
+    /// `edit` 算不出結果；只有兩個參數（replace_all 為 true 時一併顯示）。
+    Strings { old: Value, new: Value, replace_all: bool },
 }
 
 impl FileChange {
@@ -52,8 +52,9 @@ impl FileChange {
         let (known, (action, content)): (&[&str], _) = match tool {
             "write" => (&["path", "content"], written(Path::new(path), text("content")?)),
             "edit" => {
-                let content = edited(Path::new(path), text("old_string")?, text("new_string")?);
-                (&["path", "old_string", "new_string"], ("Edit file", content))
+                let replace_all = edit::replace_all(args).unwrap_or(false);
+                let content = edited(Path::new(path), text("old_string")?, text("new_string")?, replace_all);
+                (&["path", "old_string", "new_string", "replace_all"], ("Edit file", content))
             }
             _ => return None,
         };
@@ -99,10 +100,13 @@ impl FileChange {
                 }
                 body.push_limited(diff_rows(&lines(old), &lines(new), changes, body.width));
             }
-            Content::Strings { old, new } => {
+            Content::Strings { old, new, replace_all } => {
                 body.note("change cannot be shown as a diff");
                 body.parameter("old_string", old);
                 body.parameter("new_string", new);
+                if *replace_all {
+                    body.parameter("replace_all", &Value::Bool(true));
+                }
             }
         }
     }
@@ -124,14 +128,14 @@ fn written(path: &Path, content: &str) -> (&'static str, Content) {
     })
 }
 
-fn edited(path: &Path, old_string: &str, new_string: &str) -> Content {
+fn edited(path: &Path, old_string: &str, new_string: &str, replace_all: bool) -> Content {
     // 不限制大小：`edit` 可能改到其他行的換行，只顯示兩個參數會漏掉這些改變。
-    match edit::plan(path, old_string, new_string, |path| read_regular(path, u64::MAX)) {
+    match edit::plan(path, old_string, new_string, replace_all, |path| read_regular(path, u64::MAX)) {
         Ok(plan) => {
             let bom = if plan.bom.is_some() { "\u{feff}" } else { "" };
             compare(format!("{bom}{}", plan.before), format!("{bom}{}", plan.after))
         }
-        Err(_) => Content::Strings { old: old_string.into(), new: new_string.into() },
+        Err(_) => Content::Strings { old: old_string.into(), new: new_string.into(), replace_all },
     }
 }
 

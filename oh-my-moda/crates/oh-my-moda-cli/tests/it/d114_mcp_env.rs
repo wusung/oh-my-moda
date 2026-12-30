@@ -60,7 +60,12 @@ fn untrusted_project_servers_are_not_started_connected_or_expanded() {
     pty.send(b"a\n");
     pty.wait_text(READY);
     wait_for("伺服器以展開後的值啟動", || sb.marks() == [VALUE]);
-    remote.take();
+    // 會話在背景連線：等它的 `initialize` 送達再清空紀錄，否則會算進後面的 `mcp list`。
+    let mut session = Vec::new();
+    wait_for("會話連到遠端伺服器", || {
+        session.extend(remote.take());
+        !initializes(&session).is_empty()
+    });
     let list = sb.run(&["mcp", "list"]);
     let all = remote.take();
     assert_eq!(initializes(&all).len(), 1, "核准後 mcp list 應連線：{}{}", list.stdout, list.stderr);

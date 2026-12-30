@@ -4,7 +4,7 @@
 //! `total_cost_usd` 累計。stdin 結束後以最後一個回合的結果決定結束碼，與 Claude Code 相同。
 
 use super::structured_output::{run_turns, StructuredOutput};
-use super::{compaction_usage, print_code_review, print_compact, print_disabled, print_local, turn_report, PrintStats};
+use super::{compaction_usage, print_code_review, print_compact, print_local, print_unavailable, turn_report, PrintStats};
 use super::{make_print_result, setup_print_event_sink, stream_json_init};
 use crate::args::Args;
 use crate::commands::usage;
@@ -140,7 +140,7 @@ impl Stream<'_> {
         println!("{}", stream_json_init(self.session_id, self.model, agent));
         let (structured, model, session_id) = (self.structured, self.model, self.session_id);
         let make_result = |is_error: bool, subtype: &str, text: &str| -> Value {
-            structured.decorate(make_print_result(started, &stats, model, session_id, is_error, subtype, text))
+            structured.decorate(make_print_result(started, &stats, session_id, is_error, subtype, text))
         };
         if let Some(answer) = self.local(agent, &messages[0], &stats, &make_result).await {
             let between = Between::begin();
@@ -193,14 +193,14 @@ impl Stream<'_> {
             Content::Text(_) => {}
         }
         let command = message.command()?;
+        if let Some(text) = print_unavailable::answer(command, self.args.disable_slash_commands, self.args.safe_mode, agent) {
+            return Some(Ok(text));
+        }
         if self.args.disable_slash_commands {
-            return print_disabled::answer(command).map(Ok);
+            return None;
         }
         if let Some(window) = usage::parse_slash(command) {
             return Some(Ok(usage::report(self.session, self.model, Some(window)).await));
-        }
-        if command.trim_end() == "/usage-credits" {
-            return Some(Ok(usage::usage_credits_output(true)));
         }
         if let Some(answer) = print_local::answer(command, agent) {
             return Some(answer);

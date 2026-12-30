@@ -172,6 +172,8 @@ fn local_usage_commands_work_with_untrusted_endpoint() {
     for prompt in ["/usage", "/cost", "/stats", "/usage d", "/usage w", "/usage-credits"] {
         let r = sb.run(&["-p", prompt]);
         assert!(!r.stderr.contains("not sending your API key"), "{prompt}: {}", r.stderr);
+        let unavailable = r.stdout.contains("/usage-credits isn't available in this environment.");
+        assert_eq!(unavailable, prompt == "/usage-credits", "{prompt}: {}", r.stdout);
     }
     let r = sb.run(&["-p", "/usage", "--output-format", "json"]); // 只有 text 格式在本機處理
     assert_eq!(r.code, Some(1));

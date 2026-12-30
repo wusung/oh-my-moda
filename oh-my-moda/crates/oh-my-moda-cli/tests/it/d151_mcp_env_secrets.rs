@@ -208,7 +208,9 @@ fn headers_do_not_follow_cross_origin_redirects() {
     let sb = Sandbox::new().var("MY_TOKEN", "FAKE-D");
     sb.user(json!({"web": http(&first.base(), json!({"X-T": "${MY_TOKEN}"}))}));
     let run = sb.list();
-    assert_eq!(first.take().len(), 1);
+    // 探測與 `initialize` 各一次，兩次都停在重新導向。
+    let seen = first.take();
+    assert_eq!((seen.len(), initializes(&seen).len()), (2, 1), "{seen:?}");
     assert_eq!(other.take().len(), 0, "不得跟隨到另一個來源");
     assert!(run.stdout.contains("不可達"), "{}", run.stdout);
     // 沒有標頭時也不跟隨跨來源的重新導向（FR-319-07：跨來源一律停止，與會話相同）。

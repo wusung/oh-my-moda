@@ -68,7 +68,12 @@ impl HistoryRecorder {
                 keeper.ensure();
             }
             let summary_line = serde_json::json!({"type": "compact_summary", "isCompactSummary": true, "text": summary});
-            let payload = format!("{boundary}\n{summary_line}\n");
+            // boundary 與 summary 兩行各自蓋戳（D-334），boundary 本身不改，下方仍用它取用量。
+            let payload = format!(
+                "{}\n{}\n",
+                super::timestamp::stamp(&boundary.to_string()),
+                super::timestamp::stamp(&summary_line.to_string()),
+            );
             append_payload(&self.path, &payload)?;
         }
         let usage = boundary.get("usage").and_then(|u| serde_json::from_value::<Usage>(u.clone()).ok());
