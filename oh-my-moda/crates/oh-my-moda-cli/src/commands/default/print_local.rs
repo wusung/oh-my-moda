@@ -9,7 +9,9 @@ use super::{print_debug, print_output_style};
 use crate::commands::{autocompact, recap, usage};
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::cli_session_store::SessionStore;
+use oh_my_moda_agent::context_command;
 use oh_my_moda_agent::goal;
+use oh_my_moda_agent::slash_commands::mcp;
 use oh_my_moda_agent::slash_commands::registry::{self, PrintKind};
 use oh_my_moda_config::permission_rules::writable_settings_path;
 use serde_json::Value;
@@ -25,10 +27,15 @@ pub(super) struct Answer {
 /// 本機回答的斜線指令。不是本機指令（或 `/goal <條件>`）時回傳 `None`。
 pub(super) async fn answer(prompt: &str, agent: &Agent, session: Option<Uuid>) -> Option<Answer> {
     let command = registry::from_prompt(prompt)?;
-    if command.print != PrintKind::Local {
+    if command.print != PrintKind::Local && command.print != PrintKind::LocalSession {
         return None;
     }
     let text = match command.name {
+        "/context" => {
+            let all = prompt.split_whitespace().nth(1) == Some("all");
+            context_command::agent_context_output(agent, all)
+        }
+        "/mcp" => mcp::handle(agent),
         "/usage" | "/cost" | "/stats" => {
             let window = usage::parse_slash(prompt);
             usage::report(session, &agent.settings.model_name(), window).await

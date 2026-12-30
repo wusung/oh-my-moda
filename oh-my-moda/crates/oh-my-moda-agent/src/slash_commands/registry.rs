@@ -12,7 +12,7 @@ pub enum PrintKind {
     Compact,
     /// 在 `-p` 下在本機執行、不送模型（REQ-296 FR-296-02）。
     Local,
-    /// 在 `-p` 下在本機執行，但要等 MCP 登記之後（第 2 個 commit 才使用）。
+    /// 在 `-p` 下在本機執行，但要等 MCP 登記之後。
     LocalSession,
     /// 在 `-p` 下不可用：印「不可用」，不執行，也不送模型（REQ-296 FR-296-03）。
     Unavailable,
@@ -96,6 +96,11 @@ pub fn from_prompt(prompt: &str) -> Option<&'static SlashCommand> {
 pub fn answers_locally(prompt: &str) -> bool {
     from_prompt(prompt)
         .is_some_and(|c| c.print == PrintKind::Local && (c.name != "/goal" || prompt[c.name.len()..].trim().is_empty()))
+}
+
+/// `-p` 沒有設定模型時，是否仍可在本機執行：`LocalSession` 指令不需模型（NFR-296-01）。
+pub fn is_local_session(prompt: &str) -> bool {
+    from_prompt(prompt).is_some_and(|c| c.print == PrintKind::LocalSession)
 }
 
 #[cfg(test)]

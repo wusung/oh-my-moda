@@ -182,7 +182,8 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         let mut print_agent = Agent::new(build_model(&print_settings, None), print_settings.clone()).with_bare(args.bare);
         if let Some(id) = active_session { print_agent.init_scratchpad(&id); } // REQ-197-01：與逐字稿同 id
         // REQ-296 FR-296-02：text/json 的本機斜線指令在此處理；stream-json 在 print_unavailable 之後。
-        if output_format != "stream-json" {
+        // `answers_locally` 只命中 `PrintKind::Local`，`LocalSession`（/context、/mcp）留到 attach_history 之後再處理。
+        if output_format != "stream-json" && registry::answers_locally(&prompt_text) {
             print_local::handle(&prompt_text, output_format, args.disable_slash_commands, &print_agent, active_session, &make_result).await;
         }
         apply_print_background_tool(&mut print_agent, args.bare, &active_session, stream_input.is_none());
@@ -205,24 +206,22 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
             )
             .await;
         // initialPrompt 前置於使用者 prompt；--resume 時不再送（OQ-6 point 9）。
+        // 保存原文：後面的 LocalSession 指令判斷要用原文，不能用接上 initialPrompt 後的 prompt_text。
+        let raw_prompt = prompt_text.clone();
         if let Some(initial) = &initial_prompt {
             prompt_text = format!("{initial}\n\n{prompt_text}");
         }
-        // REQ-296 第 2 批：`/context`、`/mcp` 在本機執行，不送模型（PrintKind::LocalSession）。
-        // 放在 model_name 檢查之前，使沒有設定模型時這兩個指令仍能完成。
-        // 已處理則印出結果並 exit(0)，不會回到此處。
-        handle_local_session_command(
-            &prompt_text,
-            output_format,
-            args.disable_slash_commands,
-            &print_agent,
-            &make_result,
-        );
         let model_name = match model_name {
             m if !m.is_empty() => m,
             _ => {
-                eprintln!("{}", oh_my_moda_agent::terminal_text::for_stderr(&crate::setup::model_unset::unset_model_message(&print_settings).await));
-                std::process::exit(1);
+                // LocalSession 指令（/context、/mcp）不需模型，可在沒有設定模型時完成（NFR-296-01）。
+                if !args.disable_slash_commands && registry::is_local_session(&raw_prompt) {
+                    // 繼續使用空模型名稱，後續 LocalSession 分支會在本機處理並 exit(0)。
+                    String::new()
+                } else {
+                    eprintln!("{}", oh_my_moda_agent::terminal_text::for_stderr(&crate::setup::model_unset::unset_model_message(&print_settings).await));
+                    std::process::exit(1);
+                }
             }
         };
         // 確保 agent.model 與最終模型一致（apply_session_agent 可能已設定代理 model）。
@@ -254,7 +253,8 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         let review_output = print_code_review::Output { format: output_format, session_id: &session_id_out, make_result: &make_result };
         print_unavailable::handle(&prompt_text, &args, &print_agent, &make_result); // stream-json：在 `system/init` 之後
         // REQ-296 FR-296-02：stream-json 的本機斜線指令在 system/init 之後處理。
-        print_local::handle(&prompt_text, output_format, args.disable_slash_commands, &print_agent, active_session, &make_result).await;
+        // 用原文（raw_prompt）判斷，避免 initialPrompt 接在前面後認不出 /context 與 /mcp。
+        print_local::handle(&raw_prompt, output_format, args.disable_slash_commands, &print_agent, active_session, &make_result).await;
         print_code_review::handle(&prompt_text, args.disable_slash_commands, &print_agent, review_output).await; // D-138
         print_compact::handle(&prompt_text, args.disable_slash_commands, &print_agent, output_format, &session_id_out, &stats, &make_result).await; // REQ-310 FR-310-03
         let compaction_mark = compaction_usage::mark(&print_agent);
@@ -320,49 +320,6 @@ fn idle_or_exit(args: &Args) -> bool {
     }
     eprintln!("ommd: no prompt given and stdin is not a terminal; run ommd in a terminal for interactive mode, or use --print \"<prompt>\" for non-interactive output");
     std::process::exit(2);
-}
-
-/// REQ-296 第 2 批：`/context`、`/mcp` 在本機執行，不送模型（PrintKind::LocalSession）。
-/// 已處理則印出結果並 exit(0)，不會回到呼叫端；未處理則直接回傳。
-fn handle_local_session_command(
-    prompt_text: &str,
-    output_format: &str,
-    disable_slash_commands: bool,
-    print_agent: &Agent,
-    make_result: &impl Fn(bool, &str, &str) -> serde_json::Value,
-) {
-    if disable_slash_commands {
-        return;
-    }
-    let Some(command) = registry::from_prompt(prompt_text) else {
-        return;
-    };
-    if command.print != PrintKind::LocalSession {
-        return;
-    }
-    let text = match command.name {
-        "/context" => {
-            let all = prompt_text.split_whitespace().nth(1) == Some("all");
-            oh_my_moda_agent::context_command::agent_context_output(print_agent, all)
-        }
-        "/mcp" => oh_my_moda_agent::slash_commands::mcp::handle(print_agent),
-        _ => unreachable!(),
-    };
-    match output_format {
-        "json" | "stream-json" => {
-            let mut result = make_result(false, "success", &text);
-            result
-                .as_object_mut()
-                .unwrap()
-                .insert("local_command".to_string(), Value::String(command.name[1..].into()));
-            println!("{}", result);
-        }
-        _ => {
-            println!("{}", oh_my_moda_agent::terminal_text::for_stdout(&text));
-        }
-    }
-    let _ = std::io::stdout().flush();
-    std::process::exit(0);
 }
 
 /// D-101：`-p`/`--print`（含 stream-json）亦載入 `--plugin-dir`/`--plugin-url`
