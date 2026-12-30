@@ -12,6 +12,7 @@
 pub mod default_line;
 pub mod display;
 pub mod exec;
+pub mod git_info;
 pub mod payload;
 pub mod sanitize;
 pub mod worker;
