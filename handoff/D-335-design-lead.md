@@ -44,3 +44,9 @@
 ## 成效量測
 
 部署後 7 天用同一支統計（`/home/ubuntu/Workspace/oh-my-moda/docs/notes/edit-failure-stat.py`，`python3 -I` 執行，只讀紀錄）重算失敗率，只比較同一個模型的前後。
+
+## Reply
+
+### 結案（lead，2026-12-30）
+
+**Done：** 設計已由 /home/ubuntu/Workspace/oh-my-moda/handoff/D-335-swe-20262704.md 實作，PR #1044 合入 main（`4e19f3035`）。D-335 維持 In Progress，等 v0.12.0 候選版驗收。部署後 7 天由 lead 重跑 `/home/ubuntu/Workspace/oh-my-moda/docs/notes/edit-failure-stat.py`，只比較同一個模型的前後。

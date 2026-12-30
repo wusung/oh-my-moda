@@ -27,10 +27,9 @@ fn ac01_tool_result_reaches_the_model() {
     assert!(out.ok && out.stdout.contains(DONE), "{}", out.all());
     let result = out.requests[1]["messages"].to_string();
     assert!(result.contains("tool_result") && result.contains("hi"), "{result}");
-    // ommd 會列出工具（可能不止一次）；只檢查協定步驟的順序與是否包含 server/discover。
+    // ommd 會列出工具（可能不止一次）；只檢查協定步驟的順序。先以 server/discover 探測一次（D-333）。
     let steps: Vec<String> = methods(&stub).into_iter().filter(|m| m != "tools/list" && !m.is_empty()).collect();
-    assert_eq!(steps, ["initialize", "notifications/initialized", "tools/call"]);
-    assert!(!methods(&stub).iter().any(|m| m == "server/discover"));
+    assert_eq!(steps, ["server/discover", "initialize", "notifications/initialized", "tools/call"]);
 }
 
 /// AC-319-03：分頁的工具可呼叫、`ReadMcpResourceTool` 取得內容、deny 規則擋下時沒有 `tools/call`、instructions 進入模型請求。

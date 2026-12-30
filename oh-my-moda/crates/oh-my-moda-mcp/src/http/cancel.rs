@@ -33,7 +33,8 @@ impl<'a> Cancel<'a> {
 impl Drop for Cancel<'_> {
     fn drop(&mut self) {
         // 關閉後不送取消（shutdown 造成的中止，NFR-319-04），即使請求未被再次輪詢。
-        if !self.armed || self.conn.is_closed() {
+        // 新版以關閉串流表示取消，不送通知。
+        if !self.armed || self.conn.is_closed() || self.conn.is_modern() {
             return;
         }
         let Ok(handle) = Handle::try_current() else { return };

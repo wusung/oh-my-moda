@@ -20,6 +20,7 @@ fn zt() -> AgentType {
         max_turns: None,
         permission_mode: None,
         is_builtin: false,
+        from_repo: false,
     }
 }
 

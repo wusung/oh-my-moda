@@ -68,3 +68,15 @@ pub(crate) fn apply_custom(
         }
     }
 }
+
+/// managed 的供應商與停用紀錄依 id 取代 `base` 的同名項目。
+pub(crate) fn overlay_custom(base: &mut Settings, managed: &Settings) {
+    for (id, provider) in &managed.providers {
+        base.providers.insert(id.clone(), provider.clone());
+        base.providers_disabled.remove(id);
+    }
+    for (id, reason) in &managed.providers_disabled {
+        base.providers.remove(id);
+        base.providers_disabled.insert(id.clone(), reason.clone());
+    }
+}

@@ -192,3 +192,17 @@ fn limit_negative_or_fractional_or_overflow_is_invalid() {
     let r = invalid(json!({"context": 4294967295u64, "output": 0}));
     assert!(r.providers.contains_key("acme"));
 }
+
+/// AC-323-29：移除後子程序無法運作的變數不能列在 `env`。對照：名稱相近的變數可以。
+#[test]
+fn variables_needed_by_subprocesses_disable_the_provider() {
+    let parse = |name: &str| parse_providers(json!({"acme": {"baseURL": "https://acme.example.com/v1", "env": ["ACME_KEY", name]}}));
+    for name in ["PATH", "HOME", "SHELL", "USER", "LANG", "TMPDIR", "LD_PRELOAD", "LD_LIBRARY_PATH"] {
+        let result = parse(name);
+        assert!(result.providers.is_empty() && result.disabled["acme"].contains(name), "{name}：{:?}", result.disabled);
+    }
+    for name in ["ACME_PATH", "LDAP_KEY", "LANGUAGE_KEY"] {
+        let result = parse(name);
+        assert!(result.disabled.is_empty() && result.providers.contains_key("acme"), "{name}：{:?}", result.disabled);
+    }
+}

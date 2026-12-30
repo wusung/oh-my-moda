@@ -50,3 +50,5 @@ REQ-327 第 1 批：代理選擇（FR-327-07～10）、CA 憑證來源（FR-327-
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
+
+**已合入：** PR #1040 7f15559abee5c24e5fa90decd8f6c0acb42d266f（pr_merge.py）

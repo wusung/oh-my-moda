@@ -107,7 +107,7 @@ impl std::fmt::Display for HttpStatusError {
 impl std::error::Error for HttpStatusError {}
 
 /// 端點的 host（錯誤訊息用，不含憑證）；無法解析時回去掉結尾 `/` 的原字串。
-pub(crate) fn endpoint_host(endpoint: &str) -> String {
+pub fn endpoint_host(endpoint: &str) -> String {
     let base = endpoint.trim_end_matches('/');
     reqwest::Url::parse(base)
         .ok()

@@ -147,9 +147,11 @@ impl Classifier {
     pub fn new(settings: &Settings, model_name: &str) -> Option<Self> {
         let model_name = model_name.to_string();
         // FR-180-15：`MAX_THINKING_TOKENS` 只影響主對話。
-        let model = crate::model_access::anthropic(settings, model_name.clone()).without_thinking();
+        let model = crate::model_access::model_for(settings, &model_name, |name| {
+            Arc::new(crate::model_access::anthropic(settings, name).without_thinking())
+        });
         Some(Self {
-            model: Arc::new(model),
+            model,
             model_name,
             debug: global_debug_sink(),
             timeout: Self::default_timeout(),
