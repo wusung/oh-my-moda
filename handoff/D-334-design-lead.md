@@ -38,3 +38,7 @@
 ### 結案（lead，2026-12-30）
 
 **Done：** 設計已由 /home/ubuntu/Workspace/oh-my-moda/handoff/D-334-swe-20262703.md 實作，PR #1042 合入 main（`f83617562c53`），報告 docs/test-reports/D-334.md。D-334 維持 In Progress，等 v0.12.0 候選版驗收。`scripts/py/work_time.py` 改用時間戳由 coordinator 在部署後處理。
+
+### 部署後核對（lead，2026-12-30 19:43）
+
+部署版 f83617562 已含 D-334。實測 ~/.moda/sessions/*.messages.jsonl：換版前的行沒有 timestamp，換版後的第一行（user）有，格式為 UTC、毫秒、Z 結尾。scripts/py/work_time.py 可以改用時間戳，由 coordinator 處理：舊紀錄仍用現在的算法，兩種算法的結果分開標示；goal 事件的 timestamp 是數字，要另外處理。
