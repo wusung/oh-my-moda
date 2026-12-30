@@ -143,3 +143,78 @@ fn print_other_prompt_still_reaches_model() {
     assert!(String::from_utf8_lossy(&out.stdout).contains("MOCK-REPLY"));
     assert!(!requests.lock().unwrap().is_empty(), "non-command prompt must reach the model");
 }
+
+fn write_custom_style(cwd: &TempDir, file: &str, name: &str) {
+    std::fs::create_dir_all(cwd.path().join(".claude/output-styles")).unwrap();
+    std::fs::write(
+        cwd.path().join(format!(".claude/output-styles/{file}")),
+        format!("---name: {name}\n---\ncustom {name} content\n"),
+    )
+    .unwrap();
+}
+
+#[test]
+fn print_output_style_custom_style_not_listed() {
+    let (cwd, home) = dirs();
+    write_custom_style(&cwd, "Terse.md", "Terse");
+    let (port, requests) = start_recording_mock();
+    let out = run_print(&cwd, &home, port, "/output-style");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success());
+    for name in ["Default", "Proactive", "Concise", "Explanatory", "Learning"] {
+        assert!(stdout.contains(name), "missing {name} in: {stdout}");
+    }
+    assert!(!stdout.contains("Terse"), "custom style must not be listed: {stdout}");
+    assert!(requests.lock().unwrap().is_empty(), "model must not be called");
+    assert!(local_settings(&cwd).is_none());
+}
+
+#[test]
+fn print_output_style_custom_style_rejected_rc1() {
+    let (cwd, home) = dirs();
+    write_custom_style(&cwd, "Terse.md", "Terse");
+    let (port, requests) = start_recording_mock();
+    let out = run_print(&cwd, &home, port, "/output-style terse");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(stderr.contains("'Terse' is a custom style"), "stderr: {stderr}");
+    assert!(requests.lock().unwrap().is_empty(), "model must not be called");
+    assert!(local_settings(&cwd).is_none(), "settings must not be written");
+
+    // 同一目錄再執行內建風格：對照組，應成功並寫入設定。
+    let out = run_print(&cwd, &home, port, "/output-style concise");
+    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    let settings = local_settings(&cwd).expect("settings.local.json written");
+    assert_eq!(settings["outputStyle"], "Concise");
+}
+
+#[test]
+fn print_output_style_unknown_is_not_custom() {
+    let (cwd, home) = dirs();
+    write_custom_style(&cwd, "Terse.md", "Terse");
+    let (port, requests) = start_recording_mock();
+    let out = run_print(&cwd, &home, port, "/output-style nosuch");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(stderr.contains("Unknown output style: nosuch"), "stderr: {stderr}");
+    assert!(!stderr.contains("custom style"), "stderr must not say custom style: {stderr}");
+    assert!(requests.lock().unwrap().is_empty(), "model must not be called");
+    assert!(local_settings(&cwd).is_none(), "settings must not be written");
+}
+
+#[test]
+fn print_output_style_custom_same_name_as_builtin() {
+    let (cwd, home) = dirs();
+    write_custom_style(&cwd, "Concise.md", "Concise");
+    let (port, requests) = start_recording_mock();
+    let out = run_print(&cwd, &home, port, "/output-style");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success());
+    assert_eq!(stdout.matches("Concise").count(), 1, "Concise must appear exactly once in: {stdout}");
+    assert!(requests.lock().unwrap().is_empty(), "model must not be called");
+
+    let out = run_print(&cwd, &home, port, "/output-style Concise");
+    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    let settings = local_settings(&cwd).expect("settings.local.json written");
+    assert_eq!(settings["outputStyle"], "Concise");
+}
