@@ -9,10 +9,12 @@ use crate::tool::{Loss, Tool};
 use crate::run_budget;
 use crate::tool::file_access::FileTarget;
 use crate::tool::structured_output::AttemptsExhausted;
+use crate::denials::Source;
 use oh_my_moda_config::permission::HookVote;
 use oh_my_moda_config::settings::PermissionPrompts;
 use oh_my_moda_model::traits::ToolCall;
 use serde_json::{json, Value};
+use std::io::IsTerminal;
 
 impl AgenticLoop {
     /// Process a single tool call, handling permissions, hooks, and execution.
@@ -44,7 +46,7 @@ impl AgenticLoop {
         if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_call(&call.name, &call.args); }
         self.show_hook_output(&prepared, render_tool_events);
         if let Some(msg) = &prepared.denied {
-            return Ok(self.refuse(tool_call, &format!("denied by hook: {msg}"), msg.clone(), guard, tool_results, render_tool_events));
+            return Ok(self.refuse(tool_call, Source::Hook, &format!("denied by hook: {msg}"), msg.clone(), guard, tool_results, render_tool_events));
         }
         let show_denial = render_tool_events && self.settings.permissions.prompts != PermissionPrompts::Auto;
         // hook 可能改變檔案系統，所以在 hook 之後才解析。
@@ -54,9 +56,17 @@ impl AgenticLoop {
         let permission = self.registered_target_gate(&call.name, &call.args, target.as_ref(), &prepared.hook).await.with_loss(approved.as_ref());
         // REQ-047：有本機核准者時，閘門的放行與詢問都改由它決定；拒絕不變。
         let local = if matches!(permission, ToolPermission::Deny(_)) { None } else { self.ask_local_approver(call, arguments, &permission).await };
+        // `permission` 會被 match 移走，拒絕來源需先算好。
+        let deny_source = match &permission {
+            ToolPermission::Deny(msg) => {
+                if prepared.hook.is_hook_reason(msg) { Some(Source::Hook) } else { Some(Source::Gate) }
+            }
+            _ => None,
+        };
+        let prompt_deny_source = self.answer_source(&permission, local.is_some());
         let answer = match permission {
             ToolPermission::Deny(msg) => {
-                return Ok(self.refuse(tool_call, &format!("denied: {msg}"), msg, guard, tool_results, show_denial));
+                return Ok(self.refuse(tool_call, deny_source.unwrap(), &format!("denied: {msg}"), msg, guard, tool_results, show_denial));
             }
             _ if local.is_some() => local.unwrap_or_else(|| prompt_answer::PromptAnswer::Deny(String::new())),
             ToolPermission::NeedsPrompt(reason, _) if approved.as_ref().is_some_and(|l| l.always_ask) => self.answer_always_ask(call, arguments, &reason).await?,
@@ -85,7 +95,7 @@ impl AgenticLoop {
                 updated
             }
             prompt_answer::PromptAnswer::Deny(msg) => {
-                return Ok(self.refuse(tool_call, &msg.clone(), msg, guard, tool_results, show_denial));
+                return Ok(self.refuse(tool_call, prompt_deny_source, &msg.clone(), msg, guard, tool_results, show_denial));
             }
         };
         let merged_args = merge_args::merge_global_args(updated.as_ref().unwrap_or(&call.args), arguments);
@@ -93,7 +103,7 @@ impl AgenticLoop {
         // 核准後、執行前的檢查：檔案工具重驗 deny（D-148）、worktree 隔離（REQ-189）。
         let target = match self.check_before_run(&call.name, &call.args, &merged_args, target) {
             Ok(target) => target,
-            Err(msg) => return Ok(self.refuse(tool_call, &format!("denied: {msg}"), msg, guard, tool_results, render_tool_events)),
+            Err(msg) => return Ok(self.refuse(tool_call, Source::Gate, &format!("denied: {msg}"), msg, guard, tool_results, render_tool_events)),
         };
         if let Some(tool) = self.tools.get(&tool_call.name) {
             let tool = tool.clone();
@@ -196,7 +206,7 @@ impl AgenticLoop {
     /// 互動時強制詢問使用者；使用者拒絕、非 TTY 或 stdin 關閉時回傳拒絕訊息（Some），供呼叫端
     /// 作為 tool_result 回傳給模型；使用者核准時回傳 None，呼叫端繼續執行該工具。
     pub(super) async fn classifier_failed_denied(
-        &self,
+        &mut self,
         tool_call: &ToolCall,
         arguments: Option<&Value>,
         msg: &str,
@@ -217,6 +227,12 @@ impl AgenticLoop {
             crate::tool_render::render_refusal(&denied_msg, true);
         }
         tool_results.push(denied_msg.clone());
+        let source = if self.local_approver.is_some() || std::io::stdin().is_terminal() {
+            Source::User
+        } else {
+            Source::Default
+        };
+        self.report_denial(source, tool_call, &denied_msg);
         Ok(Some(denied_msg))
     }
 }

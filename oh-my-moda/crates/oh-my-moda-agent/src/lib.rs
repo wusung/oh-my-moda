@@ -11,6 +11,7 @@ pub mod context_command;
 pub mod core_system_prompt;
 pub mod goal;
 pub mod device_code_flow;
+pub mod denials;
 pub mod environment_injection;
 pub mod exec_cwd;
 pub mod git_pr_flow;
