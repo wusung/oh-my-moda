@@ -106,23 +106,11 @@ pub(crate) struct Run {
 
 /// `ommd -p go --output-format stream-json <args>`；HOME 與 settings 隔離，cwd 為 `work`。
 pub(crate) fn run(args: &[&str], home: &Path, work: &Path, settings: &Value, script: Vec<Value>) -> Run {
-    run_with_env(args, home, work, settings, script, Vec::new())
-}
-
-/// 同上，並加入額外的環境變數（原本的 `run` 呼叫不變）。
-pub(crate) fn run_with_env(
-    args: &[&str],
-    home: &Path,
-    work: &Path,
-    settings: &Value,
-    script: Vec<Value>,
-    extra_env: Vec<(&str, &str)>,
-) -> Run {
     let settings_file = home.join("settings.json");
     std::fs::write(&settings_file, settings.to_string()).unwrap();
     let (port, requests) = start_stub(script);
-    let mut cmd = Command::new(BIN);
-    cmd.args(["-p", "go", "--output-format", "stream-json"])
+    let out = Command::new(BIN)
+        .args(["-p", "go", "--output-format", "stream-json"])
         .args(args)
         .env("HOME", home)
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
@@ -131,11 +119,9 @@ pub(crate) fn run_with_env(
         .env("OMMD_SETTINGS_FILE", &settings_file)
         .env_remove("OMMD_API_KEY")
         .current_dir(work)
-        .stdin(Stdio::null());
-    for (k, v) in extra_env {
-        cmd.env(k, v);
-    }
-    let out = cmd.output().expect("spawn ommd -p");
+        .stdin(Stdio::null())
+        .output()
+        .expect("spawn ommd -p");
     Run {
         requests: requests.lock().unwrap().clone(),
         stderr: String::from_utf8_lossy(&out.stderr).into_owned(),

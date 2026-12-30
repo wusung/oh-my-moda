@@ -1,185 +1,135 @@
-//! REQ-332 第 3a 段整合測試（AC-332-16、AC-332-17；FR-332-15～17）。
-//!
-//! 隔離 HOME、本機 scripted stub、假權杖；以 stub 收到的請求判定。
-//! 子代理請求 = 系統提示含代理內文（SENTINEL）的請求。
-//! managed 設定以 `OMMD_MANAGED_SETTINGS_FILE` 指向暫存檔（不碰真實 /etc）。
+//! SA-390（REQ-332 FR-332-16、17）：代理檔的 `omitClaudeMd` 與 `initialPrompt`。以送給模型的請求判定。
+#![cfg(unix)]
 
+use crate::d217_support::stub::{blocks, text, Reply, Stub};
+use crate::d217_support::{Sandbox, Tui, BAR};
 use serde_json::{json, Value};
-use std::path::{Path, PathBuf};
+use std::process::{Output, Stdio};
 
-use crate::sa381_agent_files::{
-    agent_call, dirs, is_sub, project_agent, run, run_with_env, text, Run, SENTINEL,
-};
+/// 代理檔的內文，只出現在該代理的系統提示。
+const BODY: &str = "AGENT-BODY";
+const MARKS: [&str; 4] = ["MANAGED-MARK", "USER-MARK", "PROJECT-MARK", "LOCAL-MARK"];
+const RULE: &str = "RULE-MARK";
 
-/// 子代理請求的系統提示文字。
-fn sub_system(run: &Run) -> Option<String> {
-    run.requests
-        .iter()
-        .find(|q| is_sub(q))
-        .and_then(|q| q["system"].as_str().map(str::to_string))
-}
-
-/// 唯一請求（`--agent` 主會話不委派子代理時只有一次模型請求）。
-fn sole_request(run: &Run) -> &Value {
-    &run.requests[0]
-}
-
-/// 任一請求是否含 needle（以整個請求 JSON 判斷，涵蓋系統提示與訊息）。
-fn any_contains(run: &Run, needle: &str) -> bool {
-    run.requests.iter().any(|q| q.to_string().contains(needle))
-}
-
-/// 子代理請求是否含 needle。
-fn sub_contains(run: &Run, needle: &str) -> bool {
-    run.requests.iter().any(|q| is_sub(q) && q.to_string().contains(needle))
-}
-
-fn managed_settings(home: &Path) -> PathBuf {
-    let p = home.join("managed-settings.json");
-    std::fs::write(&p, r#"{"claudeMd":"MANAGED-MARK"}"#).unwrap();
-    p
-}
-
-/// 四個層各放一個標記：user、project（CLAUDE.md）、local（AGENTS.local.md）、managed。
-fn lay_marks(home: &Path, work: &Path) {
-    write_file(&home.join(".claude/AGENTS.md"), "USER-MARK\n");
-    write_file(&work.join(".claude/AGENTS.md"), "PROJECT-MARK\n");
-    write_file(&work.join("AGENTS.local.md"), "LOCAL-MARK\n");
-}
-
-fn write_file(path: &Path, content: &str) {
+fn write(sb: &Sandbox, rel: &str, content: &str) {
+    let path = sb.path(rel);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, content).unwrap();
 }
 
-// ---------- AC-332-16：omitClaudeMd ---------
-
-#[test]
-fn ac332_16_omit_claude_md_subagent_only_managed() {
-    let (home, work) = dirs();
-    lay_marks(home.path(), work.path());
-    let managed = managed_settings(home.path());
-    // omitClaudeMd: true → 子代理只有 managed 的標記
-    project_agent(work.path(), "zt", "tools: Read\nomitClaudeMd: true\n");
-    // 對照：不設 omitClaudeMd → 四個都有
-    project_agent(work.path(), "zt2", "tools: Read\n");
-
-    let extra = vec![("OMMD_MANAGED_SETTINGS_FILE", managed.to_str().unwrap())];
-    let script = vec![agent_call("zt"), text("sub-ok"), text("end")];
-    let r = run_with_env(&[], home.path(), work.path(), &json!({}), script, extra);
-
-    // 主會話請求：四個都有（主會話不受代理的 omitClaudeMd 影響）。
-    // 子代理請求內文含 SENTINEL，與主會話請求不同；主會話請求以非子代理判斷。
-    let main_reqs: Vec<_> = r.requests.iter().filter(|q| !is_sub(q)).collect();
-    assert!(!main_reqs.is_empty());
-    let main_sys = main_reqs[0]["system"]
-        .as_str()
-        .expect("主會話請求應有系統提示")
-        .to_string();
-    assert!(main_sys.contains("MANAGED-MARK"), "主會話應有 managed：{main_sys}");
-    assert!(main_sys.contains("USER-MARK"), "主會話應有 user：{main_sys}");
-    assert!(main_sys.contains("PROJECT-MARK"), "主會話應有 project：{main_sys}");
-    assert!(main_sys.contains("LOCAL-MARK"), "主會話應有 local：{main_sys}");
-
-    // 子代理請求：只有 managed
-    let sub_sys = sub_system(&r).expect("應有子代理請求");
-    assert!(sub_sys.contains("MANAGED-MARK"), "子代理應有 managed：{sub_sys}");
-    assert!(!sub_sys.contains("USER-MARK"), "子代理不應有 user：{sub_sys}");
-    assert!(!sub_sys.contains("PROJECT-MARK"), "子代理不應有 project：{sub_sys}");
-    assert!(!sub_sys.contains("LOCAL-MARK"), "子代理不應有 local：{sub_sys}");
+/// 專案代理 `zt`，`fields` 是額外的 frontmatter 行。
+fn agent(fields: &str) -> Sandbox {
+    let sb = Sandbox::new();
+    write(&sb, "proj/.claude/agents/zt.md", &format!("---\nname: zt\ndescription: d\n{fields}---\n{BODY}\n"));
+    sb
 }
 
-#[test]
-fn ac332_16_omit_claude_md_false_all_four() {
-    let (home, work) = dirs();
-    lay_marks(home.path(), work.path());
-    let managed = managed_settings(home.path());
-    project_agent(work.path(), "zt2", "tools: Read\nomitClaudeMd: false\n");
-
-    let extra = vec![("OMMD_MANAGED_SETTINGS_FILE", managed.to_str().unwrap())];
-    let script = vec![agent_call("zt2"), text("sub-ok"), text("end")];
-    let r = run_with_env(&[], home.path(), work.path(), &json!({}), script, extra);
-
-    let sub_sys = sub_system(&r).expect("應有子代理請求");
-    assert!(sub_sys.contains("MANAGED-MARK"), "{sub_sys}");
-    assert!(sub_sys.contains("USER-MARK"), "{sub_sys}");
-    assert!(sub_sys.contains("PROJECT-MARK"), "{sub_sys}");
-    assert!(sub_sys.contains("LOCAL-MARK"), "{sub_sys}");
+/// 四層各一個標記，加上一條只在讀到 `src/` 的檔案時送出的規則。
+fn with_instructions(fields: &str) -> Sandbox {
+    let sb = agent(fields);
+    write(&sb, "managed.json", &json!({"claudeMd": "MANAGED-MARK"}).to_string());
+    write(&sb, "home/.claude/AGENTS.md", "USER-MARK\n");
+    write(&sb, "proj/.claude/AGENTS.md", "PROJECT-MARK\n");
+    write(&sb, "proj/AGENTS.local.md", "LOCAL-MARK\n");
+    write(&sb, "proj/.claude/rules/src.md", &format!("---\npaths: [\"src/**\"]\n---\n{RULE}\n"));
+    write(&sb, "proj/src/a.txt", "FILE-TEXT\n");
+    sb
 }
 
-#[test]
-fn ac332_16_omit_claude_md_agent_main_session_all_four() {
-    // 以 --agent 作為主會話：主會話請求四個都有（C7 的對照）。
-    let (home, work) = dirs();
-    lay_marks(home.path(), work.path());
-    let managed = managed_settings(home.path());
-    project_agent(work.path(), "zt", "tools: Read\nomitClaudeMd: true\n");
-
-    let extra = vec![("OMMD_MANAGED_SETTINGS_FILE", managed.to_str().unwrap())];
-    let script = vec![text("end")];
-    let r = run_with_env(
-        &["--agent", "zt"],
-        home.path(),
-        work.path(),
-        &json!({}),
-        script,
-        extra,
-    );
-
-    let main_sys = sole_request(&r)["system"]
-        .as_str()
-        .expect("唯一請求應有系統提示")
-        .to_string();
-    assert!(main_sys.contains("MANAGED-MARK"), "{main_sys}");
-    assert!(main_sys.contains("USER-MARK"), "{main_sys}");
-    assert!(main_sys.contains("PROJECT-MARK"), "{main_sys}");
-    assert!(main_sys.contains("LOCAL-MARK"), "{main_sys}");
+fn call(id: &str, name: &str, input: Value) -> Value {
+    json!({"type": "tool_use", "id": id, "name": name, "input": input})
 }
 
-// ---------- AC-332-17：initialPrompt ----------
-
-#[test]
-fn ac332_17_initial_prompt_main_session() {
-    let (home, work) = dirs();
-    project_agent(work.path(), "zt3", "tools: Read\ninitialPrompt: INITP\n");
-    // --agent 作為主會話：使用者訊息為 INITP\n\ngo
-    let r = run(
-        &["--agent", "zt3", "go"],
-        home.path(),
-        work.path(),
-        &json!({}),
-        vec![text("end")],
-    );
-    let main_req = &sole_request(&r);
-    // --agent 主會話不委派子代理，只有一次請求；系統提示放代理 prompt（含 SENTINEL）。
-    assert_eq!(r.requests.len(), 1);
-    assert!(main_req.to_string().contains(SENTINEL));
-    // 使用者訊息為 INITP\n\ngo（JSON 序列化會把換行轉成 \n）。
-    let user_text = main_req["messages"]
-        .as_array()
-        .and_then(|m| m.first())
-        .and_then(|m| m["content"][0]["text"].as_str())
-        .unwrap_or("");
-    assert_eq!(user_text, "INITP\n\ngo", "使用者訊息應為 initialPrompt＋提示：{user_text}");
+fn delegate() -> Value {
+    call("toolu_main", "Agent", json!({"description": "d", "prompt": "SUB-GO", "subagent_type": "zt"}))
 }
 
+/// 執行 `ommd -p go`，模型依序回覆 `replies`；回傳全部請求。
+#[track_caller]
+fn print(sb: &Sandbox, args: &[&str], replies: Vec<Value>) -> (Vec<Value>, Output) {
+    let total = replies.len();
+    let (stub, port) = Stub::start(replies.into_iter().map(|block| Reply::Json(vec![block])).collect());
+    let out = sb.command(port, &[&["-p", "go"], args].concat()).stdin(Stdio::null()).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    assert_eq!(stub.received(), total, "{stderr}");
+    ((1..=total).map(|n| stub.request(n)).collect(), out)
+}
+
+fn has(request: &Value, needle: &str) -> bool {
+    request.to_string().contains(needle)
+}
+
+fn marks(request: &Value) -> Vec<&'static str> {
+    MARKS.into_iter().filter(|m| has(request, m)).collect()
+}
+
+/// 請求中最後一則使用者訊息的文字。
+fn last_user(request: &Value) -> String {
+    let texts = blocks(request).into_iter().filter(|(role, b)| role == "user" && b["type"] == "text");
+    texts.last().unwrap().1["text"].as_str().unwrap().to_string()
+}
+
+/// AC-332-16：`true` 時子代理只有 managed 的指示，讀到符合的檔案也不送規則；`false` 時都有。
+/// 主會話的請求不受影響。
 #[test]
-fn ac332_17_initial_prompt_not_for_subagent() {
-    let (home, work) = dirs();
-    project_agent(work.path(), "zt3", "tools: Read\ninitialPrompt: INITP\n");
-    // 同一代理作為子代理：請求中沒有 INITP，使用者的提示為 go
-    let r = run(
-        &[],
-        home.path(),
-        work.path(),
-        &json!({}),
-        vec![agent_call("zt3"), text("sub-end"), text("end")],
-    );
-    let sub = sub_system(&r).expect("應有子代理請求");
-    assert!(!sub.contains("INITP"), "子代理不應含 initialPrompt：{sub}");
-    // 子代理請求內文含 SENTINEL（代理內文），訊息為 go
-    assert!(
-        sub_contains(&r, SENTINEL),
-        "子代理請求應含代理內文：{sub}"
-    );
+fn omit_claude_md_leaves_only_managed_instructions() {
+    for (omit, expected) in [(true, &MARKS[..1]), (false, &MARKS[..])] {
+        let sb = with_instructions(&format!("tools: Read\nomitClaudeMd: {omit}\n"));
+        let read = call("toolu_sub", "read", json!({"path": "src/a.txt"}));
+        let (requests, _) = print(&sb, &[], vec![delegate(), read, text("SUB-END"), text("END")]);
+        let sub: Vec<bool> = requests.iter().map(|r| has(r, BODY)).collect();
+        assert_eq!(sub, [false, true, true, false], "omit={omit}");
+        for (n, request) in requests.iter().enumerate() {
+            let want = if sub[n] { expected } else { &MARKS[..] };
+            assert_eq!(marks(request), want, "omit={omit}，第 {} 個請求", n + 1);
+        }
+        assert!(has(&requests[2], "FILE-TEXT"), "子代理沒有讀到檔案：{:#}", requests[2]);
+        assert_eq!((has(&requests[1], RULE), has(&requests[2], RULE)), (false, !omit), "omit={omit}");
+    }
+}
+
+/// C7：以 `--agent` 作為主會話時，`omitClaudeMd` 沒有作用。
+#[test]
+fn omit_claude_md_does_not_apply_to_the_main_session() {
+    let sb = with_instructions("omitClaudeMd: true\n");
+    let (requests, _) = print(&sb, &["--agent", "zt"], vec![text("END")]);
+    assert!(has(&requests[0], BODY), "--agent 沒有生效");
+    assert_eq!(marks(&requests[0]), MARKS);
+}
+
+/// AC-332-17：`initialPrompt` 只加在 `--agent` 主會話的提示之前，作為子代理時不使用。
+#[test]
+fn initial_prompt_applies_only_to_the_main_session() {
+    let sb = agent("initialPrompt: INITP\n");
+    let (requests, _) = print(&sb, &["--agent", "zt"], vec![text("END")]);
+    assert!(has(&requests[0], BODY), "--agent 沒有生效");
+    assert_eq!(last_user(&requests[0]), "INITP\n\ngo");
+
+    let (requests, _) = print(&sb, &[], vec![delegate(), text("SUB-END"), text("END")]);
+    assert!(has(&requests[1], BODY) && has(&requests[1], "SUB-GO"));
+    assert!(requests.iter().all(|r| !has(r, "INITP")), "{requests:#?}");
+}
+
+/// AC-332-17：互動模式的 `initialPrompt` 可以是技能，使用者的提示成為參數。
+#[test]
+fn an_initial_prompt_can_run_a_skill_interactively() {
+    let sb = agent("initialPrompt: /s1\n");
+    write(&sb, "home/.claude/skills/s1/SKILL.md", "---\ndescription: d\n---\nS1-TEXT [$ARGUMENTS]\n");
+    let (stub, port) = Stub::start(vec![]);
+    let _tui = Tui::spawn(sb.command(port, &["--interactive", "--agent", "zt", "TASK-ARG"]), BAR);
+    let sent = last_user(&stub.request(1));
+    assert!(sent.contains("Base directory for this skill") && sent.contains("S1-TEXT [TASK-ARG]"), "{sent}");
+}
+
+/// 三個欄位都支援，不再警告；對照：`memory` 還不支援。
+#[test]
+fn the_fields_no_longer_warn() {
+    let fields = "skills: []\nomitClaudeMd: true\ninitialPrompt: INITP\n";
+    for (extra, warns) in [("", false), ("memory: user\n", true)] {
+        let (_, out) = print(&agent(&format!("{fields}{extra}")), &[], vec![text("END")]);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(stderr.contains("欄位目前不會生效：memory"), warns, "{stderr}");
+        assert!(["skills", "omitClaudeMd", "initialPrompt"].iter().all(|f| !stderr.contains(f)), "{stderr}");
+    }
 }
