@@ -107,10 +107,12 @@ fn sa346_continue_false_with_ask_allowed_ends_turn() {
     // 加 `ask` ＋ `continue: false`，permission prompt tool 回 allow：工具執行，之後結束（請求數 1）。
     let mut output = cont("ASK-END-ALLOW");
     output["hookSpecificOutput"] = json!({"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": "WHY-ask"});
-    let case = Case::new(BYPASS)
-        .event("PreToolUse", "*")
-        .hook_with(&output.to_string(), 0, json!({}))
-        .approver_setting(json!({}));
+    let case = noop_post_tool(
+        Case::new(BYPASS)
+            .event("PreToolUse", "*")
+            .hook_with(&output.to_string(), 0, json!({}))
+            .approver_setting(json!({})),
+    );
     let run = case.run();
     assert!(case.exists("m1"), "prompt tool 核准後工具應執行：{}", run.stderr);
     assert_eq!(run.requests.len(), 1, "核准後結束，不得再請求模型：{}", run.stderr);
@@ -125,7 +127,7 @@ fn sa346_two_tools_all_run_before_turn_ends() {
         Case::new(BYPASS)
             .event("PreToolUse", "*")
             .hook_with(&cont("TWO").to_string(), 0, json!({}))
-            .replies(vec![bash_call("t1", "m1"), bash_call("t2", "m2")]),
+            .replies(vec![json!([bash_call("t1", "m1"), bash_call("t2", "m2")])]),
     );
     let run = case.run();
     assert!(case.exists("m1") && case.exists("m2"), "{}", run.stderr);
