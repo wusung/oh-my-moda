@@ -85,16 +85,21 @@ FR-261-07（D-098）：McpEvents 與 MCP server 之間的請求、回應與通�
   - 方法名稱：Claude Code 2.1.358 執行檔字串（lead，2026-12-26，/home/ubuntu/.local/share/claude/versions/2.1.358，只有名稱、沒有欄位）。
   - 協定版本需求：https://code.claude.com/docs/en/mcp（2026-12-26 讀取，「Subscribe to events from an MCP server」，要求 protocol revision 2026-07-28）。
   - JSON-RPC 2.0 封裝：ommd 既有 MCP stub 測試（tests/acceptance/D-036.sh、D-184.sh，`protocolVersion` `2025-06-18`）。
-  - MCP 官方規格（https://spec.modelcontextprotocol.io/）：不公開記錄 events/* 與 protocolVersion 2026-07-28（2026-12-26 讀取；2025-06-18 為當前公開版本）。
+  - MCP 官方規格 2026-07-28（https://modelcontextprotocol.io/specification/2026-07-28/）：已發布，移除 `initialize`/`notifications/initialized` 握手，每個請求在 `_meta` 帶 `io.modelcontextprotocol/protocolVersion` 與 `io.modelcontextprotocol/clientCapabilities`；新增 `server/discover`；版本不符回 `UnsupportedProtocolVersionError`（-32022）（2026-12-30 讀取 changelog 與 basic/index）。
   - CC 文件「Subscribe to events from an MCP server」：https://code.claude.com/docs/en/mcp（2026-12-26 讀取；只有高階行為，無欄位細節）。
 
 FR-261-08（D-098）：server 不支援事件時的行為。
 - server initialize 回應的 capabilities 未宣告 events，或 `events/list` 拒絕／不回應：ommd 不提供訂閱，不報錯，與未開啟事件訂閱時行為相同。
 - 訂閱後 server 斷線或停用：以通知告知模型，訊息比照 CC：`[Subscription stopped: ...]`。
 
-FR-261-09（D-098）：協定版本。
+FR-261-09（D-098）：協定版本（MCP 2026-07-28）。
 - ommd 目前 MCP initialize 送出 `protocolVersion: "2025-06-18"`（ommd 既有 MCP stub 測試，tests/acceptance/D-036.sh、SA-305.sh）。
-- MCP 事件要求 protocol revision `2026-07-28`（CC 文件）。`2025-06-18` 不足，列為前置項目：實作前須將 ommd 的 initialize protocolVersion 升至 `2026-07-28`，並確認 D-036 stdio transport 可承載 events/* 與 notifications/events/*。
+- MCP 2026-07-28 已移除 `initialize`/`notifications/initialized` 握手；每個請求須在 `_meta` 帶 `io.modelcontextprotocol/protocolVersion: "2026-07-28"` 與 `io.modelcontextprotocol/clientCapabilities`（官方規格 basic/index `_meta` 節）。
+- ommd 必須將 protocolVersion 升至 `2026-07-28`；不得再透過 initialize 協商版本。改為先呼叫 `server/discover` 偵測伺服器支援的版本，或直接發現不支援新版時的 `UnsupportedProtocolVersionError`（官方規格 changelog、basic/index）。
+- 與舊版 server（仍使用 initialize）互通：ommd 嘗試現代請求，收到 `400 Bad Request` 且回應不是現代 JSON-RPC 錯誤時，回退至 initialize 握手與 `2025-06-18`（官方規格 Streamable HTTP backward compatibility）。
+- `resultType` 欄位：2026-07-28 結果必須帶 `resultType`（`"complete"`/`"input_required"`）；來自較早版本伺服器、缺該欄位的結果，ommd 須視為 `"complete"`（官方規格 basic/index 結果回應節）。
+- `UnsupportedProtocolVersionError`（-32022）處理：伺服器不支援請求的 protocolVersion 時，回傳其支援的版本清單，ommd 應據此選擇可用版本或拒絕連線（官方規格 streamable-http server validation）。
+- events/*（events/list、events/stream、events/poll）與 notifications/events/*：不屬 MCP 2026-07-28 核心規格，為 CC 事件訂閱擴充；與核心規格的 `subscriptions/listen` 是不同機制。屬於 D-098 範圍的部分移出本項，不列為本條前置。
 
 ## 非功能需求 (NFR)
 NFR-261-01：事件訂閱不得影響現有 MCP 工具呼叫的正常運作。
@@ -192,3 +197,4 @@ graph TD
   - AC-261-01 改寫，新增 AC-261-03／04，AC-261-02 補 D-098 後的驗法。
   - 新增 OQ-3（推送或輪詢參數的鍵名）。
 - 2026-12-20：OQ-3 標為已裁決（Lead，backlog D-098 列）：不開放推送／輪詢參數，固定採 CC 預設；FR-261-04 補一行說明。
+- 2026-12-30：依 D-307 lead 裁決修訂 FR-261-09 與第 88 行。MCP 2026-07-28 已發布並移除 initialize/notifications/initialized，改為每個請求在 _meta 帶 protocolVersion 與 clientCapabilities；新增 server/discover 與 UnsupportedProtocolVersionError（-32022）。events/* 與 notifications/events/* 非核心規格（CC 擴充），與 core 的 subscriptions/listen 為不同機制，屬 D-098 範圍的部分移出本條。
