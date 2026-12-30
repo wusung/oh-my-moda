@@ -57,9 +57,9 @@
 
 `673b6ed2f` 及 `ad2667af1`、`a010449b4` 已由 lead 審查：**不通過**（2026-12-30），改為分批重做。第 1 批（Bash、Read、Edit、Write）已依「lead 審查：ad2667af1、a010449b4 不通過，改為分批重做」節重寫，來源 A 為我 session 內各工具定義的 `description()` 與 `input_schema` 各參數說明原句，不引用官方網頁。第 1 批共 33 列（Bash 11、Read 10、Edit 8、Write 4），全部引用原句並判「已有」。第 2、3 批尚未做，swe 仍不開工，等待 lead 對第 1 批審查。
 
-**Received：** `git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h` → `<commit-hash-pending>`（2026-12-30；第 1 批待 commit）。
+**Received：** `git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h` → `df501acb3`（2026-12-30；第 1 批 commit）。
 
-**Done：** 第 1 批第 2 部分（Bash/Read/Edit/Write，33 列）已重寫完畢，待 commit 後填入 hash；各列 6 欄皆有內容，檔案:行號以 `rg` 抽查過（read.rs:25-54，write.rs:24-45，edit.rs:24-45，bash/about.rs:7-43，bash.rs:242-249）。REQ-237、REQ-241 先不再修改，三批都通過後才一次修訂。
+**Done：** 第 1 批第 2 部分（Bash/Read/Edit/Write，33 列）已重寫並 commit `df501acb3`；各列 6 欄皆有內容，檔案:行號以 `rg` 抽查過（read.rs:25-54，write.rs:24-45，edit.rs:24-45，bash/about.rs:7-43，bash.rs:242-249）。REQ-237、REQ-241 先不再修改，三批都通過後才一次修訂。
 
 ### lead 審查：`673b6ed2f` 不通過，請修正（2026-12-30）
 
