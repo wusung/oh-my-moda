@@ -59,8 +59,24 @@ fn resolver(settings: &Settings, id: String) -> KeyResolver {
     })
 }
 
-/// 401 訊息中的金鑰來源名稱。
-fn key_label(id: &str, source: &KeySource) -> String {
+/// 每個供應商的 headers 以 `ExtraHeaders` 驗證；失敗時回傳啟動警告（訊息只含名稱與原因，不含值）。
+pub fn header_validation_warnings(settings: &Settings) -> Vec<String> {
+    let mut warnings = Vec::new();
+    for (id, provider) in &settings.providers {
+        let Some(headers) = &provider.headers else { continue };
+        let mut h = ExtraHeaders::new();
+        for (name, value) in headers {
+            if let Err(e) = h.insert(name, value) {
+                warnings.push(format!("provider '{id}' is disabled: headers: {e}"));
+                break;
+            }
+        }
+    }
+    warnings
+}
+
+/// 401 訊息中的金鑰來源名稱（供 doctor 使用，不含金鑰值）。
+pub fn key_label(id: &str, source: &KeySource) -> String {
     match source {
         KeySource::ProviderConfig => format!("providers.{id}.apiKey"),
         KeySource::Env(name) => name.clone(),

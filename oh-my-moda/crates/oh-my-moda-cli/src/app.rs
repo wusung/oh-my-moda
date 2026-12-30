@@ -239,19 +239,7 @@ pub(crate) async fn async_main(mut args: Args) {
     // BOOT-1b: --list-models fetches the endpoint's model list and exits.
     if args.list_models {
         let settings = load_cli_settings(&args, args.permission_prompts); // D-057
-        endpoint_trust::exit_if_blocked(&settings); let client = model_access::anthropic_or_setup_token(&settings, settings.model_name());
-        match client.list_models().await {
-            Ok(models) => {
-                for m in models {
-                    println!("{}", oh_my_moda_agent::terminal_text::for_stdout(&m));
-                }
-                std::process::exit(0);
-            }
-            Err(e) => {
-                eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&e.to_string()));
-                std::process::exit(1);
-            }
-        }
+        commands::list_models::run(&settings).await;
     }
     // BOOT-1b: an explicit --model must exist in the endpoint's model list.
     if let Some(requested) = args.model.as_deref() {

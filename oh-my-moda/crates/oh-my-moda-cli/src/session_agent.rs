@@ -13,7 +13,7 @@ use oh_my_moda_agent::cli_session_store::{SessionRecord, SessionStore};
 use oh_my_moda_agent::subagent::definitions;
 use oh_my_moda_agent::subagent::files::{self, AgentDirs};
 use oh_my_moda_agent::subagent::session_agent;
-use oh_my_moda_config::settings::Settings;
+use oh_my_moda_config::settings::{resolve_provider, Settings};
 use serde_json::Value;
 use std::path::PathBuf;
 use uuid::Uuid;
@@ -156,8 +156,20 @@ pub async fn apply_agent_to_session(
 /// 代理檔的模型不能使用時印出原因，以結束碼 1 結束（只在代理被使用、且沒給 `--model` 時檢查）。
 async fn exit_if_unavailable(settings: &Settings, requested: &str) {
     let Some(name) = crate::setup::moda_name_or_exit(settings, requested) else {
-        // 自訂供應商：不查 moda 的清單，只檢查 availableModels／deniedModels。
+        // 自訂供應商：不查 moda 的清單，只檢查 availableModels／deniedModels，
+        // 並檢查模型是否在供應商的 models 清單內（否則查詢供應商）。
         if let Some(reason) = settings.model_reject_message(requested) {
+            eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&reason));
+            std::process::exit(1);
+        }
+        let target = match resolve_provider(settings, requested) {
+            Ok(t) => t,
+            Err(e) => {
+                eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&e));
+                std::process::exit(1);
+            }
+        };
+        if let Err(reason) = model_access::check(settings, &target).await {
             eprintln!("ommd: {}", oh_my_moda_agent::terminal_text::for_stderr(&reason));
             std::process::exit(1);
         }
@@ -180,6 +192,11 @@ fn model_unavailable(model: &str, models: &[String], settings: &Settings) {
             if settings.model_allowed(m) {
                 eprintln!("  {}", oh_my_moda_agent::terminal_text::for_stderr(m));
             }
+        }
+    }
+    if model.contains('/') {
+        if let Some(line) = crate::setup::defined_providers_line(settings) {
+            eprintln!("{}", line);
         }
     }
 }

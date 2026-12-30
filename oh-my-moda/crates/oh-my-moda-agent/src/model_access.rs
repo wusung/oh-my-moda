@@ -15,9 +15,12 @@ use oh_my_moda_model::moda::ModaModel;
 use oh_my_moda_model::traits::Model;
 use std::sync::Arc;
 
-mod custom;
+pub mod catalog;
+pub mod custom;
 pub mod route;
 pub mod unsupported;
+pub use catalog::{check, models};
+pub use custom::{header_validation_warnings, key_label};
 pub use route::{model_for, route, switch, Route};
 pub use unsupported::UnsupportedModel;
 
