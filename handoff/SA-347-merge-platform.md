@@ -25,3 +25,5 @@ SA-347 批次 5a（REQ-310 FR-310-18～20）：壓縮對話之後，附回壓縮
 - 之後只改文件，並併入 main。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1054 a73e260e52215617f402cb4e758ae44b205ef1ce（pr_merge.py）
