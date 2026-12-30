@@ -54,7 +54,30 @@ pub fn pool(
     let stderr_log = if stderr { Some(dir.path().join("stderr.log")) } else { None };
     let pid_log = Some(dir.path().join("pid.log"));
     let count_log = if count { Some(dir.path().join("count.log")) } else { None };
-    McpClientPool::new(config(name, mode, Some(&spawn_log), Some(&line_log), stderr_log.as_deref(), pid_log.as_deref(), count_log.as_deref()), timeouts(startup_ms))
+    let timeouts = timeouts(startup_ms);
+    McpClientPool::new(config(name, mode, Some(&spawn_log), Some(&line_log), stderr_log.as_deref(), pid_log.as_deref(), count_log.as_deref()), timeouts)
+}
+
+pub fn pool_with_request_timeout(
+    name: &str,
+    mode: &str,
+    dir: &tempfile::TempDir,
+    startup_ms: u64,
+    stderr: bool,
+    count: bool,
+    request_ms: u64,
+) -> McpClientPool {
+    let spawn_log = dir.path().join("spawn.log");
+    let line_log = dir.path().join("lines.log");
+    let stderr_log = if stderr { Some(dir.path().join("stderr.log")) } else { None };
+    let pid_log = Some(dir.path().join("pid.log"));
+    let count_log = if count { Some(dir.path().join("count.log")) } else { None };
+    let timeouts = McpTimeouts {
+        startup: Duration::from_millis(startup_ms),
+        request: Duration::from_millis(request_ms),
+        ..McpTimeouts::default()
+    };
+    McpClientPool::new(config(name, mode, Some(&spawn_log), Some(&line_log), stderr_log.as_deref(), pid_log.as_deref(), count_log.as_deref()), timeouts)
 }
 
 /// 已解析的請求行（method 與是否帶新版三欄 `_meta`）。
