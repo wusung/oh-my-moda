@@ -4,7 +4,7 @@
 //! `oh_my_moda_agent::repo_git::command`，不直接用 `Command::new("git")`（裁決 3）。
 //!
 //! 整次查詢逾時 2 秒，逾時終止 git 整個行程群組並省略欄位；沒有值的欄位一律省略
-//! （裁決 7）。背景執行緒的啟動與 JSON 欄位組裝在另一個 commit 完成（裁決 2、6）。
+//! （裁決 7）。背景執行緒與快取在 `git_watch.rs`（裁決 2、6）。
 
 use std::path::{Component, Path, PathBuf};
 use std::process::Stdio;
@@ -70,7 +70,7 @@ pub fn repo_info(dir: &Path, deadline: Instant) -> Option<RepoInfo> {
     parse_origin(url.trim())
 }
 
-/// 目前目錄的分支；detached 或查不到時回傳 `None`（裁決 6）。
+/// `dir` 所在的分支；detached 或查不到時回傳 `None`（裁決 6）。
 pub fn branch(dir: &Path, deadline: Instant) -> Option<String> {
     if Instant::now() >= deadline {
         return None;
@@ -227,7 +227,7 @@ fn from_parts(host: &str, path: &str) -> Option<RepoInfo> {
 
 /// 背景 git 查詢的對象，也是快取的鍵。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Target {
+pub struct Target {
     pub cwd: PathBuf,
     /// (worktree 路徑, 進入 worktree 前的原目錄)
     pub worktree: Option<(PathBuf, PathBuf)>,
@@ -235,7 +235,7 @@ pub(crate) struct Target {
 
 /// 背景 git 查詢的結果；全部 `None` 表示沒有 git 欄位。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct GitFields {
+pub struct GitFields {
     pub git_worktree: Option<String>,
     pub repo: Option<RepoInfo>,
     pub branch: Option<String>,

@@ -1,208 +1,169 @@
-//! SA-377 第 2 批單元測試：GitWatch 背景查詢與快取（假的 query，不啟動 git；用
-//! gate 控制 query 何時完成，不用 sleep 猜時間）。
+//! `GitWatch` 的排程與快取。查詢換成假函式：每次開始時回報 target，等測試給結果才返回，
+//! 因此先後順序由測試決定，不靠等待時間。
 
+use super::super::git_info::RepoInfo;
 use super::*;
-use super::worker::Msg;
-use crate::statusline::git_info::{GitFields, Target};
-use std::path::PathBuf;
-use std::sync::{Arc, Condvar, Mutex};
+use serde_json::json;
+use std::sync::mpsc::{channel, Receiver};
 use std::time::Duration;
+
+const WAIT: Duration = Duration::from_secs(20);
+
+struct Harness {
+    watch: GitWatch,
+    updates: Receiver<Msg>,
+    started: Receiver<Target>,
+    results: Sender<GitFields>,
+}
+
+impl Harness {
+    fn new() -> Self {
+        let (tx, updates) = channel();
+        let (started_tx, started) = channel();
+        let (results, results_rx) = channel::<GitFields>();
+        let io = Mutex::new((started_tx, results_rx));
+        let query = move |target: &Target| {
+            let io = io.lock().unwrap();
+            io.0.send(target.clone()).unwrap();
+            // 測試結束時通道關閉，執行緒不必再回傳有意義的結果。
+            io.1.recv().unwrap_or_default()
+        };
+        Self { watch: GitWatch::spawn(tx, Arc::new(query)), updates, started, results }
+    }
+
+    fn submit(&self, target: &Target, seq: u32) {
+        self.watch.submit(target.clone(), json!({"seq": seq, "workspace": {}}), false);
+    }
+
+    /// 下一次更新的 (seq, git_worktree)。
+    fn update(&self) -> (u64, Option<String>) {
+        let Msg::Trigger { payload, .. } = self.updates.recv_timeout(WAIT).expect("沒有更新") else {
+            panic!("預期 Trigger");
+        };
+        let name = payload["workspace"].get("git_worktree").map(|v| v.as_str().expect("不可為 null").to_string());
+        (payload["seq"].as_u64().unwrap(), name)
+    }
+
+    fn query_started(&self) -> Target {
+        self.started.recv_timeout(WAIT).expect("沒有開始查詢")
+    }
+
+    /// 給出結果，並等背景執行緒處理完（快取與更新在同一次鎖定內寫入）。
+    fn finish_query(&self, fields: GitFields) {
+        self.watch.shared.lock().cache = None;
+        self.results.send(fields).unwrap();
+        let start = Instant::now();
+        while self.watch.shared.lock().cache.is_none() {
+            assert!(start.elapsed() < WAIT, "查詢結果沒有處理");
+            std::thread::yield_now();
+        }
+    }
+
+    /// 處理完之後沒有多送更新，也沒有多查一次：下一個開始的查詢與下一次更新都屬於新的目錄。
+    fn assert_idle(&self) {
+        let end = target("/end");
+        self.submit(&end, 99);
+        assert_eq!(self.query_started(), end, "多查了一次");
+        assert_eq!(self.update().0, 99, "多送了一次更新");
+    }
+}
 
 fn target(cwd: &str) -> Target {
     Target { cwd: cwd.into(), worktree: None }
 }
 
-fn fields(gw: &str) -> GitFields {
-    GitFields { git_worktree: Some(gw.to_string()), ..Default::default() }
+fn named(name: &str) -> GitFields {
+    GitFields { git_worktree: Some(name.into()), ..GitFields::default() }
 }
 
-/// 假的查詢函式：呼叫時記錄 target，然後等待 gate 打開才回傳結果。
-struct Fake {
-    targets: Mutex<Vec<Target>>,
-    gate: Arc<(Mutex<bool>, Condvar)>,
-    result: Mutex<GitFields>,
-}
-
-impl Fake {
-    fn new() -> Self {
-        Self {
-            targets: Mutex::new(Vec::new()),
-            gate: Arc::new((Mutex::new(false), Condvar::new())),
-            result: Mutex::new(GitFields::default()),
-        }
-    }
-    fn query(&self, target: &Target) -> GitFields {
-        self.targets.lock().unwrap().push(target.clone());
-        let (lock, cvar) = &*self.gate;
-        let mut started = lock.lock().unwrap();
-        while !*started {
-            started = cvar.wait(started).unwrap();
-        }
-        self.result.lock().unwrap().clone()
-    }
-    fn open(&self) {
-        let (lock, cvar) = &*self.gate;
-        *lock.lock().unwrap() = true;
-        cvar.notify_all();
-    }
-    fn close(&self) {
-        let (lock, _) = &*self.gate;
-        *lock.lock().unwrap() = false;
-    }
-    fn set_result(&self, r: GitFields) {
-        *self.result.lock().unwrap() = r;
-    }
-    fn calls(&self) -> Vec<Target> {
-        self.targets.lock().unwrap().clone()
-    }
-}
-
-/// 啟動 GitWatch，回傳 (watch, receiver, fake)。
-fn harness(fake: &Arc<Fake>) -> (GitWatch, std::sync::mpsc::Receiver<Msg>) {
-    let (tx, rx) = std::sync::mpsc::channel();
-    let fake_clone = Arc::clone(fake);
-    let query: Arc<dyn Fn(&Target) -> GitFields + Send + Sync> =
-        Arc::new(move |t| fake_clone.query(t));
-    let watch = GitWatch::spawn(tx, query);
-    (watch, rx)
-}
-
-/// 取出 Msg::Trigger 的 payload。
-fn payload_of(m: Msg) -> Value {
-    match m {
-        Msg::Trigger { payload, .. } => payload,
-        Msg::Config(_) => panic!("unexpected Config message"),
-    }
-}
-
-/// git_worktree 欄位是否存在。
-fn has_git_worktree(v: &Value) -> bool {
-    v["workspace"].get("git_worktree").is_some()
-}
-
-/// 第一次 submit：立刻收到沒有 git 欄位的 Trigger；查詢完成後收到第二個，有欄位。
 #[test]
-fn first_submit_omits_git_then_query_adds_it() {
-    let fake = Arc::new(Fake::new());
-    fake.close();
-    let (watch, rx) = harness(&fake);
-    let t = target("/a");
-    watch.submit(t.clone(), json!({}), false);
-    let v = payload_of(rx.recv_timeout(Duration::from_secs(5)).unwrap());
-    assert!(!has_git_worktree(&v), "{v}");
-    fake.set_result(fields("wt"));
-    fake.open();
-    let v = payload_of(rx.recv_timeout(Duration::from_secs(5)).unwrap());
-    assert!(has_git_worktree(&v), "{v}");
-    assert_eq!(v["workspace"]["git_worktree"], "wt");
+fn first_update_does_not_wait_for_git() {
+    let (h, a) = (Harness::new(), target("/a"));
+    h.submit(&a, 1);
+    assert_eq!(h.query_started(), a);
+    // 查詢還沒結束，狀態列已更新。
+    assert_eq!(h.update(), (1, None));
+    h.results.send(named("wt")).unwrap();
+    assert_eq!(h.update(), (1, Some("wt".into())));
 }
 
-/// 相同 target 再次 submit、結果不變：嵌入欄位取快取，query 只呼叫一次後不再重複。
 #[test]
-fn same_target_unchanged_result_uses_cache() {
-    let fake = Arc::new(Fake::new());
-    fake.close();
-    let (watch, rx) = harness(&fake);
-    let t = target("/a");
-    watch.submit(t.clone(), json!({}), false);
-    let v = payload_of(rx.recv_timeout(Duration::from_secs(5)).unwrap());
-    assert!(!has_git_worktree(&v), "{v}");
-    fake.set_result(fields("wt"));
-    fake.open();
-    let v = payload_of(rx.recv_timeout(Duration::from_secs(5)).unwrap());
-    assert_eq!(v["workspace"]["git_worktree"], "wt");
-    // 再次 submit 相同 target：embedded 取快取 fields("wt")，送一個有欄位的 Trigger；
-    // 背景查詢回傳 fields("wt") 與 embedded 相同，不再送。
-    watch.submit(t.clone(), json!({}), false);
-    let v = payload_of(rx.recv_timeout(Duration::from_secs(5)).unwrap());
-    assert_eq!(v["workspace"]["git_worktree"], "wt");
-    assert_eq!(fake.calls().len(), 2, "{:?}", fake.calls());
-    // 再沒有額外的 Trigger。
-    assert_eq!(
-        rx.recv_timeout(Duration::from_secs(1)),
-        Err(std::sync::mpsc::RecvTimeoutError::Timeout)
-    );
+fn unchanged_result_comes_from_the_cache_without_a_second_update() {
+    let (h, a) = (Harness::new(), target("/a"));
+    h.submit(&a, 1);
+    h.results.send(named("wt")).unwrap();
+    assert_eq!((h.update(), h.update()), ((1, None), (1, Some("wt".into()))));
+    h.query_started();
+    h.submit(&a, 2);
+    assert_eq!(h.update(), (2, Some("wt".into())));
+    h.query_started();
+    h.finish_query(named("wt"));
+    h.assert_idle();
 }
 
-/// 查詢進行中連續 submit 三次：之後只再查詢一次；最後一個 Trigger 的內容屬於
-/// 最後一次 submit。
 #[test]
-fn continuous_submit_during_query_queries_once_last_wins() {
-    let fake = Arc::new(Fake::new());
-    fake.close();
-    let (watch, rx) = harness(&fake);
-    let t = target("/a");
-    watch.submit(t.clone(), json!({"seq": 1}), false);
-    let v = payload_of(rx.recv_timeout(Duration::from_secs(5)).unwrap());
-    assert_eq!(v["seq"], 1);
-    assert!(!has_git_worktree(&v), "{v}");
-    watch.submit(t.clone(), json!({"seq": 2}), false);
-    let v = payload_of(rx.recv_timeout(Duration::from_secs(5)).unwrap());
-    assert_eq!(v["seq"], 2);
-    watch.submit(t.clone(), json!({"seq": 3}), false);
-    let v = payload_of(rx.recv_timeout(Duration::from_secs(5)).unwrap());
-    assert_eq!(v["seq"], 3);
-    fake.set_result(fields("wt"));
-    fake.open();
-    let v = payload_of(rx.recv_timeout(Duration::from_secs(5)).unwrap());
-    assert_eq!(v["seq"], 3, "{v}");
-    assert_eq!(v["workspace"]["git_worktree"], "wt");
-    // 再沒有額外的 Trigger。
-    assert_eq!(
-        rx.recv_timeout(Duration::from_secs(1)),
-        Err(std::sync::mpsc::RecvTimeoutError::Timeout)
-    );
-    // query 只被呼叫 1 次（取最後一次 submit 的 target）。
-    let calls = fake.calls();
-    assert_eq!(calls.len(), 1, "{:?}", calls);
-    assert_eq!(calls[0].cwd, "/a");
+fn submits_during_a_query_collapse_into_the_last_one() {
+    let (h, a) = (Harness::new(), target("/a"));
+    h.submit(&a, 1);
+    h.query_started();
+    for seq in 2..=4 {
+        h.submit(&a, seq);
+    }
+    for seq in 1..=4 {
+        assert_eq!(h.update(), (seq, None));
+    }
+    h.results.send(named("old")).unwrap();
+    // 第一次的結果已過期，不送；之後只再查一次，內容屬於最後一次。
+    h.query_started();
+    h.finish_query(named("new"));
+    assert_eq!(h.update(), (4, Some("new".into())));
+    h.assert_idle();
 }
 
-/// 換 target：第一個 Trigger 沒有舊目錄的欄位；查詢只針對新 target。
 #[test]
-fn switch_target_no_stale_fields() {
-    let fake = Arc::new(Fake::new());
-    fake.close();
-    let (watch, rx) = harness(&fake);
-    let ta = target("/a");
-    let tb = target("/b");
-    watch.submit(ta.clone(), json!({}), false);
-    let v = payload_of(rx.recv_timeout(Duration::from_secs(5)).unwrap());
-    assert!(!has_git_worktree(&v), "{v}");
-    watch.submit(tb.clone(), json!({}), false);
-    let v = payload_of(rx.recv_timeout(Duration::from_secs(5)).unwrap());
-    assert!(!has_git_worktree(&v), "{v}");
-    fake.set_result(fields("wtb"));
-    fake.open();
-    let v = payload_of(rx.recv_timeout(Duration::from_secs(5)).unwrap());
-    assert_eq!(v["workspace"]["git_worktree"], "wtb");
-    assert_eq!(v["cwd"], "/b");
-    let calls = fake.calls();
-    assert_eq!(calls.len(), 1, "{:?}", calls);
-    assert_eq!(calls[0].cwd, "/b");
+fn changing_directory_never_shows_the_previous_directory() {
+    let (h, a, b) = (Harness::new(), target("/a"), target("/b"));
+    h.submit(&a, 1);
+    h.results.send(named("in-a")).unwrap();
+    assert_eq!((h.update(), h.update()), ((1, None), (1, Some("in-a".into()))));
+    assert_eq!(h.query_started(), a);
+    h.submit(&b, 2);
+    assert_eq!(h.update(), (2, None));
+    assert_eq!(h.query_started(), b);
+    h.results.send(named("in-b")).unwrap();
+    assert_eq!(h.update(), (2, Some("in-b".into())));
 }
 
-/// 結果由有值變成沒有值：第二個 Trigger 沒有該鍵。
 #[test]
-fn result_from_some_to_none_removes_key() {
-    let fake = Arc::new(Fake::new());
-    fake.close();
-    let (watch, rx) = harness(&fake);
-    let t = target("/a");
-    watch.submit(t.clone(), json!({}), false);
-    let v = payload_of(rx.recv_timeout(Duration::from_secs(5)).unwrap());
-    assert!(!has_git_worktree(&v), "{v}");
-    fake.set_result(fields("wt"));
-    fake.open();
-    let v = payload_of(rx.recv_timeout(Duration::from_secs(5)).unwrap());
-    assert_eq!(v["workspace"]["git_worktree"], "wt");
-    // 再次 submit：embedded 取快取 fields("wt")，送有欄位的 Trigger；背景查詢回傳
-    // default（無值）後移除欄位。
-    fake.close();
-    watch.submit(t.clone(), json!({}), false);
-    let v = payload_of(rx.recv_timeout(Duration::from_secs(5)).unwrap());
-    assert_eq!(v["workspace"]["git_worktree"], "wt");
-    fake.open();
-    let v = payload_of(rx.recv_timeout(Duration::from_secs(5)).unwrap());
-    assert!(!has_git_worktree(&v), "{v}");
+fn a_value_that_disappears_is_removed() {
+    let (h, a) = (Harness::new(), target("/a"));
+    h.submit(&a, 1);
+    h.results.send(named("wt")).unwrap();
+    assert_eq!((h.update(), h.update()), ((1, None), (1, Some("wt".into()))));
+    h.submit(&a, 2);
+    assert_eq!(h.update(), (2, Some("wt".into())));
+    h.results.send(GitFields::default()).unwrap();
+    assert_eq!(h.update(), (2, None));
+}
+
+#[test]
+fn set_git_writes_every_field_and_removes_missing_ones() {
+    let inside = Target { cwd: "/r/wt/sub".into(), worktree: Some(("/r/wt".into(), "/r/src".into())) };
+    let fields = GitFields {
+        git_worktree: Some("wt".into()),
+        repo: Some(RepoInfo { host: "h".into(), owner: "g/sub".into(), name: "n".into() }),
+        branch: Some("topic".into()),
+        original_branch: Some("main".into()),
+    };
+    let mut payload = json!({"cwd": "/r", "workspace": {"added_dirs": []}});
+    set_git(&mut payload, &inside, &fields);
+    let worktree = json!({"name": "wt", "path": "/r/wt", "original_cwd": "/r/src", "branch": "topic", "original_branch": "main"});
+    assert_eq!(payload["worktree"], worktree);
+    let repo = json!({"host": "h", "owner": "g/sub", "name": "n"});
+    assert_eq!(payload["workspace"], json!({"added_dirs": [], "git_worktree": "wt", "repo": repo}));
+    // 查不到分支（例：detached）時只省略分支。
+    set_git(&mut payload, &inside, &GitFields::default());
+    assert_eq!(payload["worktree"], json!({"name": "wt", "path": "/r/wt", "original_cwd": "/r/src"}));
+    set_git(&mut payload, &target("/r"), &GitFields::default());
+    assert_eq!(payload, json!({"cwd": "/r", "workspace": {"added_dirs": []}}));
 }
