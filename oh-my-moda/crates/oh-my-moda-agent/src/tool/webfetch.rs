@@ -58,7 +58,7 @@ impl Tool for WebFetchTool {
     }
 
     fn description(&self) -> String {
-        "Download content from a URL. Prefer over bash curl/wget for web requests.".to_string()
+        "Download content from a URL. Prefer over bash curl/wget for web requests. Pages that need a login will fail; use gh for GitHub content. A redirect to another host is returned to you instead of being followed.".to_string()
     }
 
     fn input_schema(&self) -> Value {

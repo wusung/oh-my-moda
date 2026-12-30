@@ -21,7 +21,7 @@ impl Tool for EditTool {
     }
 
     fn description(&self) -> String {
-        "Replace a specific string in a file with another string. Prefer over bash sed for precise text replacement. old_string must be unique; otherwise provide more context or set replace_all to true. old_string must be copied verbatim, without line numbers.".to_string()
+        "Replace a specific string in a file with another string. Prefer over bash sed for precise text replacement. old_string must be unique; otherwise provide more context or set replace_all to true. old_string must be copied verbatim, including indentation, without line numbers. Read the file before you edit it.".to_string()
     }
 
     fn input_schema(&self) -> Value {
