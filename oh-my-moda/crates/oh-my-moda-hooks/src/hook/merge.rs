@@ -8,10 +8,14 @@ pub(super) struct Merged {
     pub updated_input: Option<Value>,
     pub source: HookSource,
     pub by_failure: bool,
+    /// 任何一個 hook 的 `{"continue": false}` 都要求結束回合（SA-346 批次 1c）。
+    pub end: bool,
+    /// 理由取自第一個要求結束並給出 `stopReason` 的 hook（依設定順序）。
+    pub stop_reason: Option<String>,
 }
 
 /// 決策取最嚴格的，同級取第一個。`updatedInput` 先取決策與結果同級的 hook，沒有才取其他 hook；
-/// 同類有多個時取最後一個。
+/// 同類有多個時取最後一個。任何 hook 的 `continue: false` 都要求結束回合。
 pub(super) fn merge(mut verdicts: Vec<HookVerdict>) -> Merged {
     let Some(top) = verdicts.iter().map(|v| v.decision.rank()).max() else { return Merged::default() };
     let winner = verdicts.iter().position(|v| v.decision.rank() == top).unwrap_or_default();
@@ -23,7 +27,9 @@ pub(super) fn merge(mut verdicts: Vec<HookVerdict>) -> Merged {
     let HookVerdict { decision, source, by_failure, .. } = verdicts.swap_remove(winner);
     // 擋下時沒有東西可執行。
     let updated_input = updated_input.filter(|_| !matches!(decision, PreToolUseDecision::Deny(_)));
-    Merged { decision, updated_input, source, by_failure }
+    let end = verdicts.iter().any(|v| v.end);
+    let stop_reason = verdicts.iter().filter(|v| v.end).find_map(|v| v.stop_reason.clone());
+    Merged { decision, updated_input, source, by_failure, end, stop_reason }
 }
 
 #[cfg(test)]

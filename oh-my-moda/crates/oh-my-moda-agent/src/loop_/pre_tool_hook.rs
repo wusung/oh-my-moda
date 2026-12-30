@@ -45,6 +45,9 @@ pub(super) struct Prepared {
     pub denied: Option<String>,
     /// 不阻擋的 hook 失敗（D-075）。
     notices: Vec<String>,
+    /// `PreToolUse` 的 `{"continue": false}`：結束回合的理由與來源。
+    /// `ask` 需使用者先回答，核准後才登記，否則拒絕時不結束（SA-346 批次 1c）。
+    pub hook_end: Option<(String, String)>,
 }
 
 impl Prepared {
@@ -95,7 +98,7 @@ impl ToolPermission {
 impl AgenticLoop {
     /// 執行符合的 hook。不在工具清單的工具不執行 hook（FR-004-07 第 1 步），由執行端回報找不到工具。
     pub(super) async fn prepare_call(&self, call: &ToolCall) -> Prepared {
-        let mut prepared = Prepared { call: call.clone(), hook: HookGate::default(), denied: None, notices: Vec::new() };
+        let mut prepared = Prepared { call: call.clone(), hook: HookGate::default(), denied: None, notices: Vec::new(), hook_end: None };
         let Some(tool) = self.tools.get(&call.name) else { return prepared };
         let cwd = crate::exec_cwd::current().unwrap_or_default();
         let sent = self.file_target(&call.name, &call.args).map_or_else(|| call.args.clone(), |t| t.gate_args(&call.args));
@@ -120,6 +123,12 @@ impl AgenticLoop {
             }
             // `defer` 尚未支援（REQ-169），照沒有決策處理。
             PreToolUseDecision::Unset | PreToolUseDecision::Defer => {}
+        }
+        // SA-346 批次 1c：`{"continue": false}` 要求結束回合，理由預設「Execution stopped by PreToolUse hook」。
+        // `ask` 需使用者先回答，登記遞延到核准後（見 tool_call.rs）；其餘決策在此先登記。
+        if let Some(reason) = outcome.stop {
+            let source = format!("PreToolUse:{}", claude_tool_name(&call.name));
+            prepared.hook_end = Some((source, reason));
         }
         if let Some(updated) = outcome.updated_input {
             match updated_input::apply(tool.as_ref(), &call.name, &sent, updated, &cwd) {

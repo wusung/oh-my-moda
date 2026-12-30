@@ -41,9 +41,15 @@ pub(super) struct Finished {
 
 /// 要求結束回合的 hook。
 pub(super) struct HookStop {
-    /// `PostToolUse:<工具>`。
+    /// `PostToolUse:<工具>` 或 `PreToolUse:<工具>`。
     source: String,
     reason: String,
+}
+
+impl HookStop {
+    pub(super) fn new(source: String, reason: String) -> Self {
+        Self { source, reason }
+    }
 }
 
 impl AgenticLoop {
@@ -110,7 +116,7 @@ impl AgenticLoop {
         }
     }
 
-    fn hold_hook_text(&self, text: &str) {
+    pub(super) fn hold_hook_text(&self, text: &str) {
         self.hook_contexts.lock().unwrap().push(system_reminder::wrap(text));
     }
 

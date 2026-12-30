@@ -4,11 +4,12 @@ use std::sync::Arc;
 
 use super::loop_guard::LoopGuard;
 use super::tool_permission::ToolPermission;
-use super::{auto_gate, merge_args, pre_tool_hook, prompt_answer, tool_error, tool_progress, AgenticLoop};
+use super::{auto_gate, merge_args, post_tool_hook, pre_tool_hook, prompt_answer, tool_error, tool_progress, AgenticLoop};
 use crate::tool::{Loss, Tool};
 use crate::run_budget;
 use crate::tool::file_access::FileTarget;
 use crate::tool::structured_output::AttemptsExhausted;
+use oh_my_moda_config::permission::HookVote;
 use oh_my_moda_config::settings::PermissionPrompts;
 use oh_my_moda_model::traits::ToolCall;
 use serde_json::{json, Value};
@@ -34,11 +35,10 @@ impl AgenticLoop {
         if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
             return Err(guard.no_progress_abort(&tool_call.name, count));
         }
-        let prepared = match prepared {
-            Some(prepared) => prepared,
-            None => self.prepare_call(tool_call).await,
-        };
+        let mut prepared = match prepared { Some(p) => p, None => self.prepare_call(tool_call).await };
         let call = &prepared.call;
+        // SA-346 批次 1c：非 `ask` 的 `{"continue": false}` 先登記結束回合（`ask` 遞延到核准後）。
+        self.register_pre_tool_hook_end(&mut prepared.hook_end, &prepared.hook.vote, &call.id);
         // FR-200-01: one header line per tool call, before any
         // permission prompt or execution. 顯示生效參數。
         if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_call(&call.name, &call.args); }
@@ -79,7 +79,11 @@ impl AgenticLoop {
         };
         // REQ-043：`updated` 是 prompt tool 的 updatedInput；不重跑 hook。
         let updated = match answer {
-            prompt_answer::PromptAnswer::Allow(updated) => updated,
+            prompt_answer::PromptAnswer::Allow(updated) => {
+                // `ask` ＋ `{"continue": false}`：使用者核准後執行並結束回合（SA-346 批次 1c）。
+                self.register_ask_hook_end(&mut prepared.hook_end, &call.id);
+                updated
+            }
             prompt_answer::PromptAnswer::Deny(msg) => {
                 return Ok(self.refuse(tool_call, &msg.clone(), msg, guard, tool_results, show_denial));
             }
@@ -116,6 +120,24 @@ impl AgenticLoop {
         }
         tool_results.push(error_msg.clone());
         Ok((error_msg, true))
+    }
+
+    /// SA-346 批次 1c：非 `ask` 的 `{"continue": false}` 先登記結束回合；拒絕時不取消。
+    fn register_pre_tool_hook_end(&mut self, hook_end: &mut Option<(String, String)>, vote: &HookVote, call_id: &str) {
+        if *vote != HookVote::Ask {
+            if let Some((source, reason)) = hook_end.take() {
+                self.hold_hook_text(&format!("{source} hook stopped continuation (tool call {call_id}): {reason}"));
+                self.hook_stop.get_or_insert(post_tool_hook::HookStop::new(source, reason));
+            }
+        }
+    }
+
+    /// `ask` ＋ `{"continue": false}`：使用者核准後執行並結束回合（SA-346 批次 1c）。
+    fn register_ask_hook_end(&mut self, hook_end: &mut Option<(String, String)>, call_id: &str) {
+        if let Some((source, reason)) = hook_end.take() {
+            self.hold_hook_text(&format!("{source} hook stopped continuation (tool call {call_id}): {reason}"));
+            self.hook_stop.get_or_insert(post_tool_hook::HookStop::new(source, reason));
+        }
     }
 
     /// D-111：單一工具呼叫的執行與結果上報；主對話送 `tool_progress` 心跳，

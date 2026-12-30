@@ -80,6 +80,10 @@ pub(super) struct HookVerdict {
     pub loose: Option<String>,
     /// `additionalContext`（FR-004-14）：只提供資訊，不影響決策；擋下時也要送達。
     pub context: Option<String>,
+    /// `{"continue": false}`：執行完（或被擋下）後結束回合（SA-346 批次 1c）。
+    pub end: bool,
+    /// `stopReason`；只在 `end` 時有意義。
+    pub stop_reason: Option<String>,
 }
 
 /// 把一個 hook 的執行結果換成決策；`tool` 是 Claude Code 工具名稱，`plugin` 是來源外掛名稱（設定檔為 `None`）。
@@ -95,8 +99,10 @@ pub(super) fn judge(tool: &str, hook: &HookCommand, outcome: HookOutcome, plugin
                 None => non_empty(stderr).unwrap_or_else(|| "denied by PreToolUse hook (exit 2)".to_string()),
                 Some(name) => plugin_exit2_reason(tool, hook, &stderr, name),
             };
-            let context = parse(&stdout).ok().and_then(|verdict| verdict.context);
-            return HookVerdict { decision: PreToolUseDecision::Deny(reason), context, ..Default::default() };
+            let parsed = parse(&stdout).ok();
+            let context = parsed.as_ref().and_then(|verdict| verdict.context.clone());
+            let (end, stop_reason) = parsed.map_or((false, None), |verdict| (verdict.end, verdict.stop_reason));
+            return HookVerdict { decision: PreToolUseDecision::Deny(reason), context, end, stop_reason, ..Default::default() };
         }
         // 合法的決策 JSON 照樣採用；設了 `"block"` 時一律擋下。
         HookOutcome::Exited { code, stdout, stderr } => {
@@ -135,7 +141,10 @@ fn plugin_exit2_reason(tool: &str, hook: &HookCommand, stderr: &str, plugin: &st
 
 impl HookVerdict {
     fn decides(&self) -> bool {
-        self.decision != PreToolUseDecision::Unset || self.updated_input.is_some() || self.context.is_some()
+        self.decision != PreToolUseDecision::Unset
+            || self.updated_input.is_some()
+            || self.context.is_some()
+            || self.end
     }
 }
 
@@ -152,7 +161,25 @@ fn parse(stdout: &str) -> Result<HookVerdict, String> {
     invalid_permission_decision(stdout).map_or_else(|| Ok(HookVerdict::default()), Err)
 }
 
+/// 頂層 `continue`：`false` 要求結束回合，`stopReason` 是理由（SA-346 批次 1c）。
+/// 型別錯誤視為沒有這個決策；`stopReason` 在非 `false` 時不生效。
+fn continue_decision(output: &Map<String, Value>) -> (bool, Option<String>) {
+    let end = match output.get("continue") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(go_on)) => !go_on,
+        Some(_) => false,
+    };
+    let stop_reason = output
+        .get("stopReason")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .map(str::to_string)
+        .filter(|_| end);
+    (end, stop_reason)
+}
+
 fn parse_object(output: &Map<String, Value>) -> Result<HookVerdict, String> {
+    let (end, stop_reason) = continue_decision(output);
     let top = top_level(output);
     let specific = match output.get("hookSpecificOutput") {
         None | Some(Value::Null) => Ok(HookVerdict::default()),
@@ -162,15 +189,21 @@ fn parse_object(output: &Map<String, Value>) -> Result<HookVerdict, String> {
     // 有效的 deny 不因另一種寫法有誤而變成放行。
     let deny = |verdict: &HookVerdict| matches!(verdict.decision, PreToolUseDecision::Deny(_));
     match (top, specific) {
-        (_, Ok(verdict)) if deny(&verdict) => Ok(verdict),
+        (_, Ok(mut verdict)) if deny(&verdict) => {
+            verdict.end = end;
+            verdict.stop_reason = stop_reason;
+            Ok(verdict)
+        }
         (Ok(decision @ PreToolUseDecision::Deny(_)), specific) => {
             let context = specific.ok().and_then(|verdict| verdict.context);
-            Ok(HookVerdict { decision, context, ..Default::default() })
+            Ok(HookVerdict { decision, context, end, stop_reason, ..Default::default() })
         }
         (Ok(top), Ok(mut verdict)) => {
             if top.rank() > verdict.decision.rank() {
                 verdict.decision = top;
             }
+            verdict.end = end;
+            verdict.stop_reason = stop_reason;
             Ok(verdict)
         }
         (Err(problem), _) | (_, Err(problem)) => Err(problem),
