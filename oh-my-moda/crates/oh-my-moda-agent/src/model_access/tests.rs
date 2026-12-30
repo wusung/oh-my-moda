@@ -4,6 +4,7 @@
 use crate::classifier::Classifier;
 use oh_my_moda_config::credentials::ProviderSettings;
 use oh_my_moda_config::settings::{Endpoint, EndpointSource, Settings};
+use oh_my_moda_model::error::endpoint_host;
 use oh_my_moda_model::traits::Model;
 use super::route::Route;
 use std::path::Path;
@@ -151,7 +152,7 @@ async fn model_for_route_error_is_unsupported() {
     assert!(err.contains("#"), "{err}");
 }
 
-/// switch：moda 對 moda 用 with_model；moda 對自訂供應商回 None；自訂對 moda 重新建立。
+/// switch：moda 對 moda 用 with_model；moda 對自訂供應商建立其用戶端；自訂對 moda 重新建立。
 #[test]
 fn switch_moda_to_moda() {
     let s = Settings::default();
@@ -161,10 +162,16 @@ fn switch_moda_to_moda() {
 }
 
 #[test]
-fn switch_moda_to_custom_is_none() {
+fn switch_moda_to_custom() {
     let s = with_acme();
     let session: Arc<dyn Model> = Arc::new(super::moda(&s));
-    assert!(super::switch(&session, &s, "acme/m1").is_none());
+    assert_eq!(
+        super::switch(&session, &s, "acme/m1")
+            .unwrap()
+            .model_name()
+            .as_deref(),
+        Some("acme/m1")
+    );
 }
 
 #[test]
@@ -180,4 +187,33 @@ fn switch_model_hash_is_none() {
     let s = with_acme();
     let session: Arc<dyn Model> = Arc::new(super::moda(&s));
     assert!(super::switch(&session, &s, "acme/m1#high").is_none());
+}
+
+/// destination_notice：只有換供應商時才回說明；只含主機，不含路徑與金鑰。
+#[test]
+fn destination_notice_only_when_the_provider_changes() {
+    let s = with_acme();
+    let acme_host = endpoint_host("http://acme.test/v1");
+
+    // moda → acme/m1：換供應商，回說明。
+    let notice = super::destination_notice(&s, "m1", "acme/m1").unwrap();
+    assert_eq!(
+        notice,
+        format!("notice: the conversation is now sent to provider 'acme' ({acme_host})")
+    );
+
+    // acme/m1 → m2：換回 moda。
+    let notice = super::destination_notice(&s, "acme/m1", "m2").unwrap();
+    assert!(
+        notice.starts_with("notice: the conversation is now sent to provider 'moda' ("),
+        "{notice}"
+    );
+
+    // 同一供應商內：None。
+    assert!(super::destination_notice(&s, "m1", "m2").is_none());
+    assert!(super::destination_notice(&s, "acme/m1", "acme/m2").is_none());
+
+    // 沒有自訂供應商：None。
+    let s0 = Settings::default();
+    assert!(super::destination_notice(&s0, "m1", "acme/m1").is_none());
 }

@@ -21,7 +21,7 @@ pub mod route;
 pub mod unsupported;
 pub use catalog::{check, models};
 pub use custom::{header_validation_warnings, key_label};
-pub use route::{model_for, route, switch, Route};
+pub use route::{destination_notice, model_for, route, switch, Route};
 pub use unsupported::UnsupportedModel;
 
 fn resolver(settings: &Settings, endpoint: Endpoint, with_setup_token: bool) -> KeyResolver {
