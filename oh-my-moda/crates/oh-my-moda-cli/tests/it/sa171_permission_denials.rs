@@ -162,7 +162,11 @@ fn a_subagent_denial_is_listed_in_the_main_result() {
 #[test]
 fn each_turn_lists_only_its_own_denials() {
     let host = Host::new(vec![Reply::Call("bash", json!({"command": "touch made"})), Reply::Say("R1"), Reply::Say("R2")]);
-    let done = host.run(&[], &(user("M1") + &user("M2")));
+    let mut session = host.start(&[]);
+    session.write(&user("M1"));
+    session.wait_results(1); // 工具執行期間送達的訊息會併入同一回合
+    session.write(&user("M2"));
+    let done = session.finish();
     let listed: Vec<Value> = done.of("result").iter().map(|r| r["permission_denials"].clone()).collect();
     let first = denied("toolu_0", "bash", json!({"command": "touch made"}), "default_deny");
     assert_eq!((done.code, listed), (Some(0), vec![json!([first]), json!([])]), "{}", done.stderr);
