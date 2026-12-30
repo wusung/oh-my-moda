@@ -42,3 +42,5 @@ ommd 的會話紀錄（`<會話>.messages.jsonl`）沒有時間，無法量測�
 其餘測試由本 PR 的完整 CI 執行。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #1042 f83617562c53b64e21a8c9a2e931265b0429e25b（pr_merge.py）
