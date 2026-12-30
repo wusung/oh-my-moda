@@ -4,6 +4,7 @@
 //! hook 的內容與 PreToolUse 的 `additionalContext` 一樣，等整批工具結果都加入後才送出（見 `hook_context.rs`）。
 
 mod response;
+mod rewrite;
 
 use super::stop_hook::{self, StopState};
 use super::{updated_input, AgenticLoop};
@@ -17,7 +18,8 @@ use oh_my_moda_hooks::hook::post_tool::event_name;
 use oh_my_moda_hooks::{claude_tool_name, FinishedTool, PostToolSession};
 use oh_my_moda_model::traits::{Generation, ToolCall};
 use response::FileBefore;
-use serde_json::Value;
+use rewrite::{Kept, Rewritten};
+use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
 /// 執行前保留的內容；只在有 hook 可能符合時建立（NFR-309-01）。
@@ -37,13 +39,20 @@ pub(super) struct Finished {
     input: Value,
     duration: Duration,
     result: Result<Value, String>,
+    kept: Kept,
 }
 
 /// 要求結束回合的 hook。
 pub(super) struct HookStop {
-    /// `PostToolUse:<工具>`。
-    source: String,
-    reason: String,
+    /// `PostToolUse:<工具>` 或 `PreToolUse:<工具>`。
+    pub(super) source: String,
+    pub(super) reason: String,
+}
+
+impl HookStop {
+    pub(super) fn new(source: String, reason: String) -> Self {
+        Self { source, reason }
+    }
 }
 
 impl AgenticLoop {
@@ -62,8 +71,8 @@ impl AgenticLoop {
         Some(Watched { input, opened, file, invalid, started: Instant::now() })
     }
 
-    /// 工具執行完後呼叫 hook，保留要送給模型的內容。
-    pub(super) async fn run_post_tool_hooks(&mut self, call: &ToolCall, finished: Finished, render: bool) {
+    /// 工具執行完後呼叫 hook，保留要送給模型的內容。`Some` 是取代工具結果的內容。
+    pub(super) async fn run_post_tool_hooks(&mut self, call: &ToolCall, finished: Finished, render: bool) -> Option<Rewritten> {
         let cwd = crate::exec_cwd::current().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
         let transcript = self.history_recorder.as_ref().and_then(|r| r.transcript_path());
         let mode = serde_json::to_value(self.plan_mode.get()).ok();
@@ -79,23 +88,26 @@ impl AgenticLoop {
             permission_mode: mode.as_ref().and_then(Value::as_str).unwrap_or("default"),
             agent: agent_id.as_deref().map(|id| (id, self.agent_type.as_deref().unwrap_or("default"))),
         };
-        let Finished { input, duration, result } = finished;
+        let Finished { input, duration, result, kept } = finished;
         let result = result.as_ref().map_err(String::as_str);
         let done = FinishedTool { name: &call.name, input: &input, id: &call.id, duration, result };
         let outcome = self.hooks.run_post_tool(session, done).await;
-        for warning in &outcome.warnings {
+        let (accepted, refused) = rewrite::select(&call.name, outcome.rewrites);
+        for warning in outcome.warnings.iter().chain(&refused) {
             eprintln!("{}", strip_terminal_controls(warning));
         }
+        let rewritten = accepted.map(|value| rewrite::build(self.tools.get(&call.name).map(|t| t.as_ref()), &call.name, &value, &kept));
         let source = format!("{}:{}", event_name(result.is_err()), claude_tool_name(&call.name));
         if render {
             self.erase_parent_spinner();
             outcome.failures.iter().for_each(|notice| tool_render::render_notice(notice));
         }
+        self.show_system_messages(&outcome.system_messages, &source, render);
         if let Some(reason) = outcome.stop {
             let reason = strip_terminal_controls(&reason);
             self.hold_hook_text(&format!("{source} hook stopped continuation (tool call {}): {reason}", call.id));
-            self.hook_stop.get_or_insert(HookStop { source, reason });
-            return;
+            self.hook_stop.get_or_insert(HookStop::new(source, reason));
+            return rewritten;
         }
         for block in &outcome.blocks {
             let shown = stop_hook::shorten(&strip_terminal_controls(block));
@@ -108,10 +120,30 @@ impl AgenticLoop {
             let shown = stop_hook::shorten(context);
             self.hold_hook_text(&format!("{source} hook additional context (tool call {}): {shown}", call.id));
         }
+        rewritten
     }
 
-    fn hold_hook_text(&self, text: &str) {
+    pub(super) fn hold_hook_text(&self, text: &str) {
         self.hook_contexts.lock().unwrap().push(system_reminder::wrap(text));
+    }
+
+    /// 顯示 hook 的 `systemMessage`：互動模式印 `<來源> says: <訊息>`，stream-json 送出事件，
+    /// `-p` 的純文字與 json 輸出沒有。不送給模型，不寫進會話紀錄。
+    pub(super) fn show_system_messages(&mut self, messages: &[String], source: &str, render: bool) {
+        for message in messages {
+            let content = format!("{source} says: {}", strip_terminal_controls(message));
+            if render {
+                tool_render::render_hook_note(&content);
+            }
+            self.emit(json!({
+                "type": "system",
+                "subtype": "informational",
+                "content": content,
+                "level": "notice",
+                "uuid": uuid::Uuid::new_v4().to_string(),
+                "session_id": self.session_id,
+            }));
+        }
     }
 
     /// 一批工具結果都已加入 `messages` 後呼叫：依序附上 hook 的內容與核准時的說明（SA-355 commit 2），
@@ -151,10 +183,11 @@ impl Watched {
         if self.invalid && is_error {
             return None;
         }
+        let kept = Kept::new(result);
         let result = match response::failure(name, &self.input, result, is_error) {
             Some(error) => Err(error),
             None => Ok(response::success(name, &self.opened, result, &self.file)),
         };
-        Some(Finished { input: self.input, duration, result })
+        Some(Finished { input: self.input, duration, result, kept })
     }
 }

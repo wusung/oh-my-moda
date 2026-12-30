@@ -136,5 +136,18 @@ impl Finished {
     }
 }
 
+/// hook 改寫後的輸出（SA-346）：上限、存檔內容與有效結果相同，超過時合併到 stdout。
+pub(crate) fn limit_text(stdout: String, stderr: String) -> (String, String) {
+    let Some(context) = output_limit::current() else { return (stdout, stderr) };
+    let env = std::env::var(MAX_LENGTH_ENV).ok();
+    let max = limits::resolve(context.settings.bash_output_max_chars, env.as_deref()).valid;
+    if stdout.chars().count() + stderr.chars().count() <= max {
+        return (stdout, stderr);
+    }
+    let separator = if stderr.is_empty() { "".into() } else { String::from_utf8_lossy(STDERR_SEPARATOR) };
+    let text = format!("{stdout}{separator}{stderr}");
+    (output_limit::save_excerpt(&context.results, "bash", &text, max), String::new())
+}
+
 #[cfg(all(test, unix))]
 mod tests;

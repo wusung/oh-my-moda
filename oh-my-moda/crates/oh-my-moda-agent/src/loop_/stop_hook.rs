@@ -46,7 +46,7 @@ impl StopState {
 
 impl AgenticLoop {
     /// 模型給出最終回答後呼叫。`Some` 是回合的輸出；`None` 表示已把 hook 的回饋加入 `messages`，要再請求一次。
-    pub(super) async fn finish_turn(&self, generation: &Generation, messages: &mut Vec<Generation>, state: &mut StopState) -> Option<String> {
+    pub(super) async fn finish_turn(&mut self, generation: &Generation, messages: &mut Vec<Generation>, state: &mut StopState) -> Option<String> {
         let cwd = crate::exec_cwd::current().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
         let input = StopInput {
             session_id: self.session_id(),
@@ -57,6 +57,8 @@ impl AgenticLoop {
         };
         let outcome = self.hooks.run_stop(input).await;
         self.record_assistant(generation);
+        // systemMessage：互動模式顯示，stream-json 送出事件，-p 純文字不輸出。
+        self.show_system_messages(&outcome.system_messages, "Stop", self.tool_events_visible());
         if outcome.end {
             return Some(self.end_by_hook(generation, outcome, state));
         }

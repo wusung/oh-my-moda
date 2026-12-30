@@ -18,7 +18,7 @@ pub(super) fn tool_result_message(tool_call_id: &str, content: String, is_error:
 
 impl AgenticLoop {
     /// Emit a raw event to the registered sink, if any (SA-012).
-    fn emit(&mut self, event: serde_json::Value) {
+    pub(super) fn emit(&mut self, event: serde_json::Value) {
         if let Some(sink) = self.event_sink.as_mut() {
             sink(event);
         }

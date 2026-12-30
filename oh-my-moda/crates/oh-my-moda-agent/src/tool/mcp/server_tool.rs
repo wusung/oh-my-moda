@@ -25,6 +25,11 @@ impl McpServerTool {
     pub fn server(&self) -> &str {
         &self.tool.server
     }
+
+    /// 套用這個工具的輸出上限；hook 改寫後的結果也使用（SA-346）。
+    pub(crate) fn limit(&self, result: Value) -> Value {
+        limit_success(&self.tool.name, &self.tool.definition, result)
+    }
 }
 
 #[async_trait]
@@ -49,7 +54,7 @@ impl Tool for McpServerTool {
 
     async fn invoke(&self, args: Value) -> Result<Value> {
         let result = self.session.call(&self.tool.server, self.tool.original(), args).await?;
-        Ok(limit_success(&self.tool.name, &self.tool.definition, result))
+        Ok(self.limit(result))
     }
 
     fn as_any(&self) -> &(dyn Any + 'static) {

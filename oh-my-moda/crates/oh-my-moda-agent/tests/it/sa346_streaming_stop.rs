@@ -1,0 +1,113 @@
+//! SA-346 批次 1c（規則 8）：`run_streaming`（遠端控制）在 `PreToolUse` 給 `deny`/`allow` 加
+//! `continue: false` 時，必須登記結束回合，不再請求模型。`run` 走
+//! `process_tool_call()` 登記，兩條路徑都要有效。
+//! 測試的 stdin 不是終端，需要詢問的呼叫一律視為拒絕。
+#![cfg(unix)]
+
+use async_trait::async_trait;
+use futures::Stream;
+use oh_my_moda_agent::tool::{BashTool, Tool};
+use oh_my_moda_agent::AgenticLoop;
+use oh_my_moda_config::settings::{HookCommand, HookMatcher, PermissionMode, Settings};
+use oh_my_moda_model::traits::{Generation, GenerationChunk, Model, ToolCall};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex};
+use tempfile::tempdir;
+
+struct CounterState { calls: usize, ran: PathBuf }
+struct Counter(Arc<Mutex<CounterState>>);
+
+#[async_trait]
+impl Model for Counter {
+    async fn generate(&self, _: &str, _: Option<Vec<Value>>) -> anyhow::Result<Generation> {
+        let mut s = self.0.lock().unwrap();
+        s.calls += 1;
+        let call = if s.calls == 1 {
+            // 工具呼叫的參數由 BashTool 真正執行：touch 一個暫存檔，
+            // 呼叫端事後檢查該檔案是否存在，以判斷工具是否執行。
+            Some(ToolCall { id: "c1".into(), name: "bash".into(), args: json!({"command": format!("touch '{}'", s.ran.display())}) })
+        } else {
+            None
+        };
+        let text = if call.is_some() { String::new() } else { "done".into() };
+        Ok(Generation { thinking: Vec::new(), usage: None, text, tool_calls: call.into_iter().collect() })
+    }
+
+    async fn stream(
+        &self,
+        _: &str,
+        _: Option<Vec<Value>>,
+    ) -> anyhow::Result<Pin<Box<dyn Stream<Item = anyhow::Result<GenerationChunk>> + Send>>> {
+        anyhow::bail!("not used")
+    }
+}
+
+/// PreToolUse hook 輸出：頂層 `decision` 才是 `approve`/`block`，
+/// `permissionDecision` 是 `allow`/`deny`/`ask`。
+fn deny_output() -> String {
+    r#"{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"R"},"continue":false,"stopReason":"SR"}"#.into()
+}
+fn deny_no_continue() -> String {
+    r#"{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"R"}}"#.into()
+}
+fn continue_false_only() -> String {
+    r#"{"continue":false,"stopReason":"SR"}"#.into()
+}
+
+fn settings_with_hook(output: &str) -> Settings {
+    let mut s = Settings::default();
+    s.permissions.mode = PermissionMode::BypassPermissions;
+    let hook = HookCommand { kind: "command".into(), command: format!("echo '{output}'"), ..Default::default() };
+    s.hooks.hooks.insert("PreToolUse".into(), vec![HookMatcher { matcher: "*".into(), hooks: vec![hook] }]);
+    s
+}
+
+/// 執行一次，回傳 (模型請求數, Bash 工具是否執行)。每輪自己建 tempdir，
+/// 避免上一輪留下的檔案干擾。
+async fn run_once(streaming: bool, output: &str) -> (usize, bool) {
+    let dir = tempdir().unwrap();
+    let ran = dir.path().join("ran");
+    let state = Arc::new(Mutex::new(CounterState { calls: 0, ran: ran.clone() }));
+    let tools: HashMap<String, Arc<dyn Tool>> = HashMap::from([("bash".into(), Arc::new(BashTool::new()) as Arc<dyn Tool>)]);
+    let mut agent = AgenticLoop::new(Arc::new(Counter(state.clone())), tools, Arc::new(settings_with_hook(output)));
+    if streaming {
+        agent.run_streaming("go".into(), None, |_| Box::pin(async {})).await.unwrap();
+    } else {
+        agent.run("go".into(), None).await.unwrap();
+    }
+    let calls = state.lock().unwrap().calls;
+    (calls, ran.exists())
+}
+
+/// `deny`＋`continue: false`：工具不執行，回合結束，模型只請求一次（run 與 streaming 都一樣）。
+#[tokio::test]
+async fn deny_with_continue_false_ends_turn_after_one_request() {
+    crate::isolated::isolated!();
+    for streaming in [false, true] {
+        let (calls, existed) = run_once(streaming, &deny_output()).await;
+        assert_eq!((calls, existed), (1, false), "streaming={streaming}: deny+continue:false 應在一個請求後結束且不執行工具");
+    }
+}
+
+/// 只有 `continue: false`：工具執行，回合結束，模型只請求一次（run 與 streaming 都一樣）。
+#[tokio::test]
+async fn continue_false_ends_turn_after_one_request() {
+    crate::isolated::isolated!();
+    for streaming in [false, true] {
+        let (calls, existed) = run_once(streaming, &continue_false_only()).await;
+        assert_eq!((calls, existed), (1, true), "streaming={streaming}: continue:false 應在一個請求後結束且執行工具");
+    }
+}
+
+/// 對照：`deny`、沒有 `continue`，回合不結束，模型會請求第二次，工具不執行。
+#[tokio::test]
+async fn deny_without_continue_keeps_turn_for_second_request() {
+    crate::isolated::isolated!();
+    for streaming in [false, true] {
+        let (calls, existed) = run_once(streaming, &deny_no_continue()).await;
+        assert_eq!((calls, existed), (2, false), "streaming={streaming}: deny 無 continue 應有第二次請求且不執行工具");
+    }
+}

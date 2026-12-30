@@ -34,6 +34,8 @@ pub struct StopOutcome {
     pub reasons: Vec<String>,
     /// `additionalContext`。
     pub contexts: Vec<String>,
+    /// 頂層 `systemMessage` 的內容；每個 hook 各顯示一則，依設定順序（SA-346 批次 1c）。
+    pub system_messages: Vec<String>,
 }
 
 impl StopOutcome {
@@ -74,11 +76,12 @@ impl Hooks {
             for warning in warnings(input.session_id, &matched.hook, &verdict) {
                 eprintln!("{warning}");
             }
-            let StopOutcome { end, stop_reason, reasons, contexts } = verdict.outcome;
+            let StopOutcome { end, stop_reason, reasons, contexts, system_messages } = verdict.outcome;
             merged.end |= end;
             merged.stop_reason = merged.stop_reason.or(stop_reason);
             merged.reasons.extend(reasons);
             merged.contexts.extend(contexts);
+            merged.system_messages.extend(system_messages);
         }
         merged
     }
@@ -163,7 +166,8 @@ pub(super) fn parse(event: &str, stdout: &str) -> Result<StopOutcome, String> {
         Some(Value::Object(fields)) => additional_context(event, fields)?.into_iter().collect(),
         Some(_) => return Err("hookSpecificOutput: expected an object".to_string()),
     };
-    Ok(StopOutcome { end, stop_reason: stop_reason.filter(|_| end), reasons, contexts })
+    let system_messages = text(&output, "systemMessage")?.into_iter().collect();
+    Ok(StopOutcome { end, stop_reason: stop_reason.filter(|_| end), reasons, contexts, system_messages })
 }
 
 /// `hookSpecificOutput` 的 `additionalContext`；`hookEventName` 須與事件相同（FR-004-13）。
@@ -173,7 +177,7 @@ pub(super) fn additional_context(event: &str, fields: &Map<String, Value>) -> Re
 }
 
 /// 選用的字串欄位；空白視同沒有。
-fn text(fields: &Map<String, Value>, key: &str) -> Result<Option<String>, String> {
+pub(super) fn text(fields: &Map<String, Value>, key: &str) -> Result<Option<String>, String> {
     match fields.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(s)) => Ok(Some(s.clone()).filter(|s| !s.trim().is_empty())),

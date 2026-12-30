@@ -4,11 +4,12 @@ use std::sync::Arc;
 
 use super::loop_guard::LoopGuard;
 use super::tool_permission::ToolPermission;
-use super::{auto_gate, merge_args, pre_tool_hook, prompt_answer, tool_error, tool_progress, AgenticLoop};
+use super::{auto_gate, merge_args, post_tool_hook, pre_tool_hook, prompt_answer, tool_error, tool_progress, AgenticLoop};
 use crate::tool::{Loss, Tool};
 use crate::run_budget;
 use crate::tool::file_access::FileTarget;
 use crate::tool::structured_output::AttemptsExhausted;
+use oh_my_moda_config::permission::HookVote;
 use oh_my_moda_config::settings::PermissionPrompts;
 use oh_my_moda_model::traits::ToolCall;
 use serde_json::{json, Value};
@@ -34,15 +35,14 @@ impl AgenticLoop {
         if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
             return Err(guard.no_progress_abort(&tool_call.name, count));
         }
-        let prepared = match prepared {
-            Some(prepared) => prepared,
-            None => self.prepare_call(tool_call).await,
-        };
+        let mut prepared = match prepared { Some(p) => p, None => self.prepare_call(tool_call).await };
         let call = &prepared.call;
+        // SA-346 批次 1c：非 `ask` 的 continue: false 先登記結束回合（ask 遞延到核准後）。
+        if prepared.hook.vote != HookVote::Ask { self.hold_hook_stop(prepared.hook_end.take(), &call.id); }
         // FR-200-01: one header line per tool call, before any
         // permission prompt or execution. 顯示生效參數。
         if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_call(&call.name, &call.args); }
-        prepared.show_notices(render_tool_events);
+        self.show_hook_output(&prepared, render_tool_events);
         if let Some(msg) = &prepared.denied {
             return Ok(self.refuse(tool_call, &format!("denied by hook: {msg}"), msg.clone(), guard, tool_results, render_tool_events));
         }
@@ -79,7 +79,11 @@ impl AgenticLoop {
         };
         // REQ-043：`updated` 是 prompt tool 的 updatedInput；不重跑 hook。
         let updated = match answer {
-            prompt_answer::PromptAnswer::Allow(updated) => updated,
+            prompt_answer::PromptAnswer::Allow(updated) => {
+                // `ask` ＋ `{"continue": false}`：使用者核准後執行並結束回合（SA-346 批次 1c）。
+                self.hold_hook_stop(prepared.hook_end.take(), &call.id);
+                updated
+            }
             prompt_answer::PromptAnswer::Deny(msg) => {
                 return Ok(self.refuse(tool_call, &msg.clone(), msg, guard, tool_results, show_denial));
             }
@@ -118,6 +122,14 @@ impl AgenticLoop {
         Ok((error_msg, true))
     }
 
+    /// SA-346 批次 1c：`{"continue": false}` 登記結束回合；`ask` 由呼叫端在核准後再呼叫。
+    pub(super) fn hold_hook_stop(&mut self, stop: Option<post_tool_hook::HookStop>, call_id: &str) {
+        if let Some(stop) = stop {
+            self.hold_hook_text(&format!("{} hook stopped continuation (tool call {call_id}): {}", stop.source, stop.reason));
+            self.hook_stop.get_or_insert(stop);
+        }
+    }
+
     /// D-111：單一工具呼叫的執行與結果上報；主對話送 `tool_progress` 心跳，
     /// subagent 內部工具由轉送端濾除（見 agent.rs 與 tool/agent.rs 的 forwarder）。
     async fn exec_single_tool(
@@ -145,7 +157,7 @@ impl AgenticLoop {
         let work = self.run_tool(tool, &tool_call.name, merged_args, target, approved);
         let output = tool_progress::Heartbeat::new(tool_call, &self.session_id).during(&mut sink, work).await;
         self.event_sink = sink;
-        let (result, is_error) = match output {
+        let (result, mut is_error) = match output {
             Ok(res) => { let failed = tool_error::invoke_result_failed(&res); (res, failed) }
             Err(e) if e.is::<AttemptsExhausted>() => return Err(e), // 只發生在 `-p`，沒有動畫列要停（SA-310）
             Err(e) => (json!({"error": format!("{:#}", e)}), true),
@@ -156,13 +168,17 @@ impl AgenticLoop {
         }
         self.touch_file(&tool_call.name, target, is_error);
         // Add tool result as a tool message
-        let result_string = self.tool_result_text(&tool_call.name, result);
+        let mut result_string = self.tool_result_text(&tool_call.name, result);
         if render_tool_events { self.erase_parent_spinner(); crate::tool_render::render_tool_result(&result_string, is_error, file); }
+        // 畫面顯示原本的結果；模型訊息、會話紀錄、事件與進度摘要用 hook 改寫後的（SA-346）。
+        if let Some(finished) = finished {
+            if let Some(rewritten) = self.run_post_tool_hooks(tool_call, finished, render_tool_events).await {
+                result_string = rewritten.text;
+                is_error |= rewritten.aborted;
+            }
+        }
         guard.record(&tool_call.name, &tool_call.args, &if is_error { format!("error: {result_string}") } else { result_string.clone() });
         tool_results.push(format!("Tool {} executed", tool_call.name));
-        if let Some(finished) = finished {
-            self.run_post_tool_hooks(tool_call, finished, render_tool_events).await;
-        }
         Ok((result_string, is_error))
     }
 

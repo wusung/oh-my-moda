@@ -152,3 +152,34 @@ fn invalid_additional_context() {
     let deny = parse(&specific(json!({"permissionDecision": "deny", "additionalContext": 1}))).unwrap();
     assert!(matches!(deny.decision, Deny(_)) && deny.context.is_none());
 }
+
+#[test]
+fn system_message_is_kept_for_every_exit_code_but_is_not_a_decision() {
+    let hook = |on_failure| HookCommand { command: "x".into(), on_failure, ..Default::default() };
+    let (go, block) = (hook(HookOnFailure::Continue), hook(HookOnFailure::Block));
+    let stdout = r#"{"systemMessage":"M"}"#.to_string();
+    let exited = |code| HookOutcome::Exited { code, stdout: stdout.clone(), stderr: String::new() };
+    let message = |hook, outcome| judge("Bash", hook, outcome, None).system_message;
+    assert_eq!(message(&go, HookOutcome::Success { stdout: stdout.clone() }).as_deref(), Some("M"));
+    assert_eq!(message(&go, HookOutcome::Exit2 { stdout: stdout.clone(), stderr: String::new() }).as_deref(), Some("M"));
+    assert_eq!(message(&go, exited(Some(1))).as_deref(), Some("M"));
+    assert_eq!(message(&go, exited(None)), None);
+    // 仍算失敗：`onFailure: "block"` 照樣擋下。
+    assert!(judge("Bash", &go, exited(Some(1)), None).failure.is_some());
+    let blocked = judge("Bash", &block, exited(Some(1)), None);
+    assert!(matches!(blocked.decision, Deny(_)) && blocked.system_message.as_deref() == Some("M"));
+}
+
+/// 型別錯誤時輸出無效，但有效的 deny 仍然擋下。
+#[test]
+fn invalid_system_message() {
+    assert_eq!(parse(r#"{"systemMessage":"  "}"#).unwrap().system_message, None);
+    assert!(parse(r#"{"systemMessage":42}"#).unwrap_err().contains("systemMessage"));
+    assert!(parse(r#"{"systemMessage":42,"decision":"approve"}"#).is_err());
+    let mut nested: Value = serde_json::from_str(&specific(json!({"permissionDecision": "deny"}))).unwrap();
+    nested["systemMessage"] = json!(42);
+    for output in [nested.to_string(), r#"{"systemMessage":42,"decision":"block"}"#.to_string()] {
+        let verdict = parse(&output).unwrap();
+        assert!(matches!(verdict.decision, Deny(_)) && verdict.system_message.is_none(), "{output}");
+    }
+}

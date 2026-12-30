@@ -367,8 +367,11 @@ mod sa344_purge_entries;
 mod sa344_purge_tool_results;
 #[cfg(unix)]
 mod sa344_support;
+mod sa346_hook_output;
 mod sa346_matcher;
 mod sa346_post_tool;
+mod sa346_system_message;
+mod sa346_updated_output;
 mod sa347_autocompact;
 mod sa347_compact;
 mod sa347_compact_interactive;

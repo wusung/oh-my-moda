@@ -2,18 +2,19 @@
 //!
 //! 工具已經執行完，hook 不能撤銷，只能把內容送給模型，或（`PostToolUse`）結束回合。
 //! 符合的 hook 並行執行，全部完成後依設定順序合併。輸出的解析與 Stop 相同，見 `stop.rs`。
+mod rewrite;
+
 use super::failure::{HookFailure, display_name};
 use super::stop::{self, StopOutcome};
 use super::{HookOutcome, Hooks, claude_tool_name, non_empty, tool_input};
 use oh_my_moda_config::settings::HookCommand;
+pub use rewrite::OutputRewrite;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::time::Duration;
 
 const SUCCESS: &str = "PostToolUse";
 const FAILURE: &str = "PostToolUseFailure";
-/// Claude Code 有、ommd 尚未支援的輸出欄位（SA-346 批次 1c）。無聲忽略會讓遮蔽用的 hook 看似有效。
-const UNSUPPORTED_OUTPUT: [&str; 2] = ["updatedToolOutput", "updatedMCPToolOutput"];
 
 /// 執行 hook 的環境；同一會話的每次呼叫都相同。
 #[derive(Debug, Clone, Copy, Default)]
@@ -52,15 +53,22 @@ pub struct PostToolOutcome {
     pub contexts: Vec<String>,
     /// 不送給模型的失敗，格式同 `PreToolUse`；由呼叫端顯示。
     pub failures: Vec<String>,
-    /// 要印到 stderr 的警告，每個 hook 每個會話只有一次。
+    /// 要印到 stderr 的警告。
     pub warnings: Vec<String>,
+    /// 取代工具結果的內容；最後一個符合工具結構的生效，與 `stop`、`blocks` 無關。
+    pub rewrites: Vec<OutputRewrite>,
+    /// 頂層 `systemMessage` 的內容；每個 hook 各顯示一則，依設定順序（SA-346 批次 1c）。
+    pub system_messages: Vec<String>,
 }
 
 #[derive(Debug, Default)]
 struct Verdict {
     outcome: StopOutcome,
     failure: Option<String>,
+    /// 每個 hook 每個會話只顯示一次。
     warning: Option<String>,
+    /// 取代結果的欄位與內容；`Err` 是不採用的原因，每次都警告。
+    rewrite: Option<(&'static str, Result<Value, String>)>,
 }
 
 /// 成功或失敗時觸發的事件。
@@ -92,7 +100,7 @@ impl Hooks {
         let mut merged = PostToolOutcome::default();
         for (matched, outcome) in matched.iter().zip(futures::future::join_all(runs).await) {
             let hook = &matched.hook;
-            let Verdict { outcome, failure, warning } = judge(event, hook, outcome);
+            let Verdict { outcome, failure, warning, rewrite } = judge(event, hook, outcome);
             oh_my_moda_config::debug::log_with("hooks", || {
                 format!("{event}:{tool} hook {:?}: {outcome:?}, failure: {failure:?}", display_name(hook))
             });
@@ -104,6 +112,14 @@ impl Hooks {
             merged.contexts.extend(outcome.contexts);
             merged.failures.extend(failure.map(|detail| format!("{event}:{tool} hook failed\n{detail}")));
             merged.warnings.extend(warning.filter(|text| stop::first_time(session.session_id, hook, text)));
+            merged.system_messages.extend(outcome.system_messages);
+            match rewrite {
+                Some((field, Ok(value))) => merged.rewrites.push(OutputRewrite { hook: display_name(hook), field, value }),
+                Some((field, Err(problem))) => {
+                    merged.warnings.push(rewrite::ignored(event, &display_name(hook), field, &problem));
+                }
+                None => {}
+            }
         }
         merged
     }
@@ -152,28 +168,34 @@ fn judge(event: &str, hook: &HookCommand, outcome: HookOutcome) -> Verdict {
         HookOutcome::TimedOut(limit) => return failed(hook, HookFailure::TimedOut(limit)),
     };
     let parsed = stop::parse(event, &stdout);
+    let rewrite = rewrite::find(event, &stdout);
     if let Some(stderr) = exit2 {
         // stdout 有合法的 `block` 時採用它的理由，不用 stderr（同 Claude Code）。
         let mut outcome = parsed.unwrap_or_default();
         if outcome.reasons.is_empty() {
             outcome.reasons.push(non_empty(stderr).unwrap_or_else(|| "No stderr output".to_string()));
         }
-        return Verdict { outcome, warning: warning(event, hook, &stdout), ..Default::default() };
+        return Verdict { outcome, warning: warning(event, hook, &stdout), rewrite, failure: None };
     }
     let outcome = match (parsed, failure) {
-        (Err(problem), None) => return failed(hook, HookFailure::InvalidOutput(problem)),
-        (Err(_), Some(failure)) => return failed(hook, failure),
+        (Err(problem), None) => return Verdict { rewrite, ..failed(hook, HookFailure::InvalidOutput(problem)) },
+        (Err(_), Some(failure)) => return Verdict { rewrite, ..failed(hook, failure) },
         (Ok(outcome), None) => outcome,
         (Ok(outcome), Some(failure)) => {
-            // 其他結束碼：合法的判定照樣採用；設了 `onFailure: "block"` 時，只有 `additionalContext` 仍算失敗。
-            let only_context = !outcome.end && outcome.reasons.is_empty();
-            if only_context && (outcome.contexts.is_empty() || failure.blocking_detail(hook).is_some()) {
-                return failed(hook, failure);
+            // 其他結束碼：合法的判定照樣採用；設了 `onFailure: "block"` 時，只有 `additionalContext` 或取代的結果仍算失敗。
+            // 算失敗時仍取代結果，否則遮蔽用的 hook 會洩漏原本的內容。
+            let decided = outcome.end || !outcome.reasons.is_empty();
+            let empty = outcome.contexts.is_empty() && !matches!(rewrite, Some((_, Ok(_))));
+            if !decided && (empty || failure.blocking_detail(hook).is_some()) {
+                // `systemMessage` 不算判定：照樣顯示，也照樣回報失敗。
+                let mut verdict = Verdict { rewrite, ..failed(hook, failure) };
+                verdict.outcome.system_messages = outcome.system_messages;
+                return verdict;
             }
             outcome
         }
     };
-    Verdict { warning: warning(event, hook, &stdout), outcome, failure: None }
+    Verdict { warning: warning(event, hook, &stdout), outcome, failure: None, rewrite }
 }
 
 /// 設了 `onFailure: "block"` 時把失敗說明送給模型，否則只給使用者看。
@@ -186,17 +208,12 @@ fn failed(hook: &HookCommand, failure: HookFailure) -> Verdict {
     }
 }
 
-/// 輸出看似有作用、實際沒有採用的地方。
+/// `block` 前後夾雜文字，因此沒有採用。
 fn warning(event: &str, hook: &HookCommand, stdout: &str) -> Option<String> {
-    let problem = if stop::is_mixed_block(stdout) {
-        "the output is not a single JSON object; its \"block\" decision is ignored".to_string()
-    } else {
-        let output = serde_json::from_str::<Value>(stdout.trim()).ok()?;
-        let fields = output.get("hookSpecificOutput").filter(|f| f["hookEventName"] == event && event == SUCCESS)?;
-        let field = UNSUPPORTED_OUTPUT.iter().find(|key| fields.get(**key).is_some_and(|v| !v.is_null()))?;
-        format!("{field} is not supported by ommd yet; the model receives the original tool output")
-    };
-    Some(format!("warning: {event} hook [{}]: {problem}", display_name(hook)))
+    stop::is_mixed_block(stdout).then(|| {
+        let hook = display_name(hook);
+        format!("warning: {event} hook [{hook}]: the output is not a single JSON object; its \"block\" decision is ignored")
+    })
 }
 
 #[cfg(test)]

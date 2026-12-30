@@ -2,7 +2,7 @@
 //!
 //! 一次工具呼叫只呼叫一次 [`AgenticLoop::prepare_call`]；之後的判定、詢問與執行都用 [`Prepared`]。
 use super::prompt_answer::PromptAnswer;
-use super::{updated_input, AgenticLoop, ToolPermission};
+use super::{updated_input, AgenticLoop, ToolPermission, post_tool_hook};
 use crate::tool::{worktree_access, Loss};
 use crate::tool::sandbox::unsandboxed;
 use oh_my_moda_config::permission::HookVote;
@@ -45,11 +45,16 @@ pub(super) struct Prepared {
     pub denied: Option<String>,
     /// 不阻擋的 hook 失敗（D-075）。
     notices: Vec<String>,
+    /// `PreToolUse` 的 `{"continue": false}`：結束回合的理由與來源。
+    /// `ask` 需使用者先回答，核准後才登記，否則拒絕時不結束（SA-346 批次 1c）。
+    pub hook_end: Option<post_tool_hook::HookStop>,
+    /// 頂層 `systemMessage` 的內容；每個 hook 各顯示一則，依設定順序（SA-346 批次 1c）。
+    pub system_messages: Vec<String>,
 }
 
 impl Prepared {
     /// 互動模式顯示 hook 失敗；`-p` 不提示，一律不送給模型。
-    pub(super) fn show_notices(&self, render_tool_events: bool) {
+    fn show_notices(&self, render_tool_events: bool) {
         for notice in self.notices.iter().filter(|_| render_tool_events) {
             crate::tool_render::render_notice(notice);
         }
@@ -95,7 +100,7 @@ impl ToolPermission {
 impl AgenticLoop {
     /// 執行符合的 hook。不在工具清單的工具不執行 hook（FR-004-07 第 1 步），由執行端回報找不到工具。
     pub(super) async fn prepare_call(&self, call: &ToolCall) -> Prepared {
-        let mut prepared = Prepared { call: call.clone(), hook: HookGate::default(), denied: None, notices: Vec::new() };
+        let mut prepared = Prepared { call: call.clone(), hook: HookGate::default(), denied: None, notices: Vec::new(), hook_end: None, system_messages: Vec::new() };
         let Some(tool) = self.tools.get(&call.name) else { return prepared };
         let cwd = crate::exec_cwd::current().unwrap_or_default();
         let sent = self.file_target(&call.name, &call.args).map_or_else(|| call.args.clone(), |t| t.gate_args(&call.args));
@@ -121,6 +126,12 @@ impl AgenticLoop {
             // `defer` 尚未支援（REQ-169），照沒有決策處理。
             PreToolUseDecision::Unset | PreToolUseDecision::Defer => {}
         }
+        // SA-346 批次 1c：`{"continue": false}` 要求結束回合，理由預設「Execution stopped by PreToolUse hook」。
+        // `ask` 需使用者先回答，登記遞延到核准後（見 tool_call.rs）；其餘決策在此先登記。
+        if let Some(reason) = outcome.stop {
+            let source = format!("PreToolUse:{}", claude_tool_name(&call.name));
+            prepared.hook_end = Some(post_tool_hook::HookStop::new(source, reason));
+        }
         if let Some(updated) = outcome.updated_input {
             match updated_input::apply(tool.as_ref(), &call.name, &sent, updated, &cwd) {
                 Ok(args) => prepared.call.args = args,
@@ -129,8 +140,17 @@ impl AgenticLoop {
         }
         // SA-354：先去掉沒有作用的 `dangerouslyDisableSandbox`；之後的權限、詢問、分類器與執行只看 `unsandboxed::requested`。
         unsandboxed::normalize(&prepared.call.name, &mut prepared.call.args, &self.settings.sandbox);
+        prepared.system_messages = outcome.system_messages;
         prepared.hook.loss = tool.loss(&prepared.call.args);
         prepared
+    }
+
+    /// 顯示 hook 的失敗提示與 `systemMessage`。每次工具呼叫只顯示一次：
+    /// 在 `process_tool_call`，或在 streaming 提早拒絕的分支。
+    pub(super) fn show_hook_output(&mut self, prepared: &Prepared, render: bool) {
+        prepared.show_notices(render);
+        let source = format!("PreToolUse:{}", claude_tool_name(&prepared.call.name));
+        self.show_system_messages(&prepared.system_messages, &source, render);
     }
 
     /// 依 hook 的結果與生效參數判定權限。

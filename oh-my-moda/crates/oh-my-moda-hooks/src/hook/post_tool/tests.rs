@@ -82,12 +82,57 @@ fn sa346_contexts_need_the_name_of_the_event() {
 #[test]
 fn sa346_ignored_output_is_warned_about() {
     let warn = |event: &str, stdout: &str| warning(event, &hook(false), stdout);
-    let replaced = json!({"hookSpecificOutput": {"hookEventName": SUCCESS, "updatedToolOutput": "x"}}).to_string();
-    assert!(warn(SUCCESS, &replaced).unwrap().contains("updatedToolOutput is not supported by ommd yet"));
     assert!(warn(SUCCESS, "note {\"decision\":\"block\"}").unwrap().contains("is ignored"));
-    assert_eq!(warn(FAILURE, &replaced), None);
     assert_eq!(warn(SUCCESS, &context(SUCCESS).to_string()), None);
     assert_eq!(warn(SUCCESS, "plain text"), None);
+}
+
+/// 取代的結果在任何結束碼都保留；只有它時 exit 1 不算失敗，設了 `onFailure: "block"` 則另外送出失敗說明。
+#[test]
+fn sa346_rewrites_survive_every_exit_code() {
+    let output = json!({"hookSpecificOutput": {"hookEventName": SUCCESS, "updatedToolOutput": "NEW"}});
+    let want = Some(("updatedToolOutput", Ok(json!("NEW"))));
+    for (code, on_failure, reasons) in [(0, false, 0), (1, false, 0), (2, false, 1), (0, true, 0), (1, true, 1), (2, true, 1)] {
+        let verdict = judge(SUCCESS, &hook(on_failure), exited(code, &output));
+        assert_eq!(verdict.rewrite, want, "{code} {on_failure}");
+        assert_eq!((verdict.outcome.reasons.len(), verdict.failure), (reasons, None), "{code} {on_failure}");
+    }
+    let mut invalid = output;
+    invalid["continue"] = json!("no");
+    for code in [0, 1, 2] {
+        assert!(matches!(judge(SUCCESS, &hook(false), exited(code, &invalid)).rewrite, Some((_, Err(_)))), "{code}");
+    }
+}
+
+/// 依設定順序保留每個取代的結果；不採用的每次都警告。
+#[tokio::test]
+async fn sa346_rewrites_keep_the_configured_order() {
+    let output = |fields: Value| {
+        let mut fields = fields;
+        fields["hookEventName"] = json!(SUCCESS);
+        json!({"continue": false, "hookSpecificOutput": fields})
+    };
+    let command = |delay: &str, output: Value| HookCommand { command: format!("sleep {delay}; echo '{output}'"), ..Default::default() };
+    let hooks = vec![
+        command("0.3", output(json!({"updatedToolOutput": "A"}))),
+        command("0", output(json!({"updatedMCPToolOutput": "B"}))),
+        command("0", json!({"updatedToolOutput": "SECRET"})),
+    ];
+    let mut settings = oh_my_moda_config::settings::Settings::default();
+    let group = oh_my_moda_config::settings::HookMatcher { hooks, ..Default::default() };
+    settings.hooks.hooks.insert(SUCCESS.to_string(), vec![group]);
+    let hooks = Hooks::new(settings);
+    let session = PostToolSession { session_id: "rewrites", cwd: "/tmp", permission_mode: "default", ..Default::default() };
+    let (input, response) = (json!({}), json!("ORIG"));
+    for _ in 0..2 {
+        let call = FinishedTool { name: "bash", input: &input, id: "t1", duration: Duration::ZERO, result: Ok(&response) };
+        let merged = hooks.run_post_tool(session, call).await;
+        assert!(merged.stop.is_some());
+        let got: Vec<_> = merged.rewrites.iter().map(|r| (r.value.as_str().unwrap(), r.mcp_only())).collect();
+        assert_eq!(got, [("A", false), ("B", true)]);
+        assert_eq!(merged.warnings.len(), 1, "{:?}", merged.warnings);
+        assert!(merged.warnings[0].contains("inside hookSpecificOutput"), "{:?}", merged.warnings);
+    }
 }
 
 #[test]
@@ -114,4 +159,19 @@ fn sa346_payload_has_only_known_fields() {
     }
     assert_eq!(failed["is_interrupt"], false);
     assert!(failed.get("tool_response").is_none(), "{failed}");
+}
+
+#[test]
+fn sa346_system_message_is_kept_and_other_exit_codes_still_fail() {
+    let output = json!({"systemMessage": "M"});
+    for (code, on_failure) in [(0, false), (1, false), (1, true), (2, false)] {
+        let verdict = judge(SUCCESS, &hook(on_failure), exited(code, &output));
+        assert_eq!(verdict.outcome.system_messages, ["M"], "{code}");
+        assert_eq!(verdict.failure.is_some(), code == 1 && !on_failure, "{code}");
+        assert_eq!(verdict.outcome.reasons.is_empty(), code != 2 && !on_failure, "{code}");
+    }
+    let invalid = judge(SUCCESS, &hook(false), exited(0, &json!({"systemMessage": 42})));
+    assert!(invalid.failure.is_some() && invalid.outcome.system_messages.is_empty());
+    let blank = judge(SUCCESS, &hook(false), exited(0, &json!({"systemMessage": " "})));
+    assert!(blank.failure.is_none() && blank.outcome.system_messages.is_empty());
 }

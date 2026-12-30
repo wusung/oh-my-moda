@@ -28,7 +28,8 @@
 //! # PostToolUse and PostToolUseFailure
 //! Run after a tool was executed, see `hook/post_tool.rs` (SA-346). They cannot undo the call:
 //! `additionalContext`, `block`, exit 2 and a failure with `"onFailure": "block"` send text to the
-//! model, and `{"continue":false}` from `PostToolUse` ends the turn. Matching hooks run in parallel.
+//! model, and `{"continue":false}` from `PostToolUse` ends the turn. `updatedToolOutput` replaces the result
+//! the model sees, see `hook/post_tool/rewrite.rs`. Matching hooks run in parallel.
 //!
 //! # Stop
 //! Every hook runs before the answers are merged, see `hook/stop.rs` (D-202):
@@ -114,6 +115,10 @@ pub struct PreToolUseOutcome {
     /// `additionalContext` of every hook in configuration order, whatever the decision
     /// (D-202, REQ-004 FR-004-14).
     pub contexts: Vec<String>,
+    /// `{"continue": false}`：結束回合的理由；沒有 `stopReason` 時用預設值（SA-346 批次 1c）。
+    pub stop: Option<String>,
+    /// 頂層 `systemMessage` 的內容；每個 hook 各顯示一則，依設定順序（SA-346 批次 1c）。
+    pub system_messages: Vec<String>,
 }
 
 /// Hooks manager.
@@ -220,8 +225,13 @@ impl Hooks {
             contexts.extend(verdict.context.take());
             verdicts.push(verdict);
         }
-        let merge::Merged { decision, updated_input, source, by_failure } = merge::merge(verdicts);
-        PreToolUseOutcome { decision, source, updated_input, warnings, failures, denied_by_failure: by_failure, contexts }
+        let merge::Merged { decision, updated_input, source, by_failure, end, stop_reason, system_messages } = merge::merge(verdicts);
+        let stop = if end {
+            stop_reason.or_else(|| Some("Execution stopped by PreToolUse hook".to_string()))
+        } else {
+            None
+        };
+        PreToolUseOutcome { decision, source, updated_input, warnings, failures, denied_by_failure: by_failure, contexts, stop, system_messages }
     }
 
     /// Run one hook with the executor for its type.

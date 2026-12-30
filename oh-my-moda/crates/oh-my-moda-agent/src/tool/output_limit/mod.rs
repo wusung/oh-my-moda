@@ -10,11 +10,13 @@ pub mod store;
 
 use oh_my_moda_config::permission_rules::RuleDecision;
 use oh_my_moda_config::settings::Settings;
+use excerpt::{saved_message, unsaved_message, PREVIEW_CHARS};
 use serde_json::Value;
 use std::future::Future;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use store::ToolResults;
+use store::{Saved, ToolResults};
 
 /// 一次 agent 執行的設定與存檔位置。
 #[derive(Clone)]
@@ -34,6 +36,22 @@ pub async fn scope<F: Future>(context: OutputContext, run: F) -> F::Output {
 
 pub fn current() -> Option<OutputContext> {
     CONTEXT.try_with(Clone::clone).ok()
+}
+
+/// 每份存檔保留的量，與 Bash 相同。
+const MAX_STORED_BYTES: usize = 64 * 1024 * 1024;
+
+/// 已在記憶體中的過長文字：存檔並換成大小、路徑與預覽；無法存檔時給不超過 `max_chars` 的頭尾摘錄。
+/// `name` 是工具名稱，用於檔名。
+pub fn save_excerpt(results: &ToolResults, name: &str, text: &str, max_chars: usize) -> String {
+    let stored = &text.as_bytes()[..text.len().min(MAX_STORED_BYTES)];
+    match results.save(name, |file| file.write_all(stored)) {
+        Ok(path) => {
+            let saved = Saved { path, total_bytes: text.len() as u64, stored_bytes: stored.len() as u64 };
+            saved_message(&saved, text, PREVIEW_CHARS.min(max_chars))
+        }
+        Err(e) => unsaved_message(text.len() as u64, text.chars().count() as u64, &e, text, text, max_chars),
+    }
 }
 
 /// 可免核准讀取存檔的工具（FR-294-07）。
