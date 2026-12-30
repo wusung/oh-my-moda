@@ -55,7 +55,6 @@ impl Archive {
     }
 
     /// 取得、驗證並換入；回傳外掛目錄與可還原的換版結果。
-    /// 安裝紀錄損壞時的檢查已由 install.rs 第 1 點取代，此處不重複。
     async fn fetch_and_place(&self, json: bool) -> Result<(PathBuf, Placed), String> {
         let shown = self.shown();
         match self {

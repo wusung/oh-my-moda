@@ -3,13 +3,13 @@
 //! HOME、暫存目錄與設定檔都在沙盒內；不使用真實 HOME。
 #![cfg(target_os = "linux")]
 
+#[allow(dead_code)]
 #[path = "d263_plugin_placeholders/harness.rs"]
 mod harness;
 
 use harness::{Run, Sandbox};
 use serde_json::{json, Value};
 use std::fs;
-use std::path::PathBuf;
 
 struct Env {
     s: Sandbox,
@@ -141,18 +141,15 @@ fn every_source_leaves_a_damaged_registry_alone() {
 fn normal_registry_installs_all_sources() {
     let env = Env::new();
 
-    env.set_registry(
-        &json!({"plugins": [{"name": "kept", "version": "", "enabled": true, "source": "default", "installed_at": "1"}]}).to_string(),
-    );
+    let kept = json!({"plugins": [{"name": "kept", "version": "", "enabled": true, "source": "default", "installed_at": "1"}]}).to_string();
 
     let local = env.plugin("demo-local");
     env.s.publish("demo", "v1");
     let git_url = "https://github.com/owner/demo.git";
     env.setup_marketplace("d093mk", "d093pl");
 
-    let kept = json!({"plugins": [{"name": "kept", "version": "", "enabled": true, "source": "default", "installed_at": "1"}]});
     for source in [local.as_str(), git_url, "d093pl", "demo@somewhere"] {
-        env.set_registry(&kept.to_string());
+        env.set_registry(&kept);
         let run = env.install(source).code(0);
         let entries: Value = serde_json::from_str(&env.registry()).unwrap();
         let plugins = entries["plugins"].as_array().unwrap();
@@ -209,6 +206,11 @@ fn nothing_runs_when_the_registry_is_damaged() {
         run.stderr
     );
     assert!(!git_dir.exists(), "損壞時 git 安裝目錄不應建立\n{}", run.all());
+
+    // 對照：紀錄正常 → 有 clone
+    env.set_registry(&json!({"plugins": []}).to_string());
+    let run = env.install("https://github.com/owner/demo-git.git").code(0);
+    assert!(git_dir.exists(), "正常時 git 安裝目錄應建立\n{}", run.all());
 }
 
 /// 外掛的 install 命令把安裝紀錄改寫成 `{broken`：寫入前重讀應攔截，registry 內容不變。
@@ -224,7 +226,7 @@ fn a_registry_damaged_during_install_is_not_overwritten() {
 
     // 安裝命令會把紀錄寫成 {broken（絕對路徑，YAML 值以 serde_json::to_string 產生）
     let command =
-        serde_json::to_string(&format!("echo '{{broken' > {}", registry_path.display())).unwrap();
+        serde_json::to_string(&format!("printf '{{broken' > {}", registry_path.display())).unwrap();
     let plugin = env.plugin_with_install("demo", &command);
 
     let run = env.install(&plugin).code(1);
@@ -233,7 +235,7 @@ fn a_registry_damaged_during_install_is_not_overwritten() {
         "{}",
         run.stderr
     );
-    assert_eq!(env.registry().trim(), "{broken", "registry 內容應仍是 {{broken\n{}", run.all());
+    assert_eq!(env.registry(), "{broken", "registry 內容應仍是 {{broken\n{}", run.all());
     assert!(!run.stdout.contains("已安裝"), "{}", run.stdout);
 
     // 對照：命令改成 true → 正常安裝

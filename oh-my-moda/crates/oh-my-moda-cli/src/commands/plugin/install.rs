@@ -87,7 +87,7 @@ pub(crate) async fn run(
         name.clone()
     };
 
-    // D-329 第 1 點：取得外掛之前先讀一次安裝紀錄；讀取失敗即停止，不 clone、下載、搬檔或執行 install。
+    // 取得外掛之前先確認安裝紀錄可讀；損壞時停止，還沒有 clone、下載、搬檔或執行 install 命令（D-329）。
     if let Err(e) = load_registry() {
         registry_read_failed(None, e);
     }
@@ -120,8 +120,7 @@ pub(crate) async fn run(
     let command_failed = !failed_commands.is_empty();
     let (installed_from, placed) = fetched.map_or((None, None), |f| (Some(f.path), f.placed));
 
-    // D-329 第 2 點：寫入前重讀安裝紀錄（外掛的 install 命令可能已改過，不可沿用第 1 點的舊內容）。
-    // 讀取失敗時停止、不寫檔、結束碼 1；有 `placed` 時先還原，與 persist_plugin_entry 寫入失敗時相同。
+    // 寫入前重讀：外掛的 install 命令可能改過安裝紀錄，不可沿用前面讀到的內容（D-329）。
     let mut reg = match load_registry() {
         Ok(reg) => reg,
         Err(e) => registry_read_failed(placed, e),
@@ -169,17 +168,16 @@ fn persistent_path(installed_from: Option<&str>) -> Option<String> {
     Some(abs.to_string_lossy().into_owned())
 }
 
-/// D-329 共用：安裝紀錄讀取失敗時，印錯誤、還原 `placed`（若有）、以結束碼 1 結束。
-/// 錯誤文字與 `persist_plugin_entry` 寫入失敗時的訊息格式相同。
+/// 安裝紀錄讀取失敗：不寫檔，以結束碼 1 結束（D-329）。
 fn registry_read_failed(placed: Option<Placed>, e: anyhow::Error) -> ! {
-    eprintln!(
-        "Error: PLG_INSTALL_REGISTRY_READ 讀取外掛註冊失敗：{}",
-        printable(&e.to_string())
-    );
-    if let Some(placed) = placed {
-        if let Err(rollback) = placed.roll_back() {
-            eprintln!("{rollback}");
-        }
+    stop(placed, &format!("Error: PLG_INSTALL_REGISTRY_READ 讀取外掛註冊失敗：{}", printable(&e.to_string())))
+}
+
+/// 印出錯誤、把 `placed` 還原成舊版，以結束碼 1 結束。
+fn stop(placed: Option<Placed>, message: &str) -> ! {
+    eprintln!("{message}");
+    if let Some(Err(rollback)) = placed.map(Placed::roll_back) {
+        eprintln!("{rollback}");
     }
     std::process::exit(1);
 }
@@ -197,11 +195,7 @@ fn persist_plugin_entry(reg: &mut PluginRegistry, entry: InstalledPlugin, force:
         reg.plugins.push(entry);
     }
     if let Err(e) = save_registry(reg) {
-        eprintln!("Error: PLG_INSTALL_REGISTRY_WRITE 寫入外掛註冊失敗：{e}");
-        if let Some(Err(rollback)) = placed.map(Placed::roll_back) {
-            eprintln!("{rollback}");
-        }
-        std::process::exit(1);
+        stop(placed, &format!("Error: PLG_INSTALL_REGISTRY_WRITE 寫入外掛註冊失敗：{e}"));
     }
 }
 

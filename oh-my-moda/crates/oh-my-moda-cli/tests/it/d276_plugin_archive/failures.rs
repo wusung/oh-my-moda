@@ -109,24 +109,22 @@ fn damaged_registry_is_left_alone() {
 #[test]
 fn registry_damaged_by_the_install_command_rolls_back() {
     let env = Env::new();
-    let zip = env.zip("demo.zip", &plugin_zip("demo", "OLD-VERSION"));
     env.stub.serve("/demo.zip", plugin_zip("demo", "OLD-VERSION"));
     let url = env.stub.url("/demo.zip");
     env.install(&url).code(0);
-    let before = env.registry();
+    let before = env.registry().unwrap();
 
-    // 同一個 zip 路徑換成 NEW-VERSION，install 命令把紀錄寫成 {broken
+    // 同一個網址換成 NEW-VERSION，install 命令把紀錄寫成 {broken
     let registry_path = env.s.root.join("home/.ommd/plugins/registry.json");
-    let command = serde_json::to_string(&format!("echo '{{broken' > {}", registry_path.display())).unwrap();
+    let command = serde_json::to_string(&format!("printf '{{broken' > {}", registry_path.display())).unwrap();
     let new_zip = zip_of(
         &[(
             "skills/demo/SKILL.md",
-            &format!("---\nname: demo\ndescription: d\ninstall: {command}\n---\nbody"),
+            &format!("---\nname: demo\ndescription: NEW-VERSION\ninstall: {command}\n---\nbody"),
         )],
         &[],
     );
-    env.stub.serve("/demo.zip", new_zip.clone());
-    env.zip("demo.zip", &new_zip);
+    env.stub.serve("/demo.zip", new_zip);
 
     let run = env.install(&url).code(1);
     assert!(
@@ -137,23 +135,22 @@ fn registry_damaged_by_the_install_command_rolls_back() {
     assert_eq!(env.registry().as_deref(), Some("{broken"), "registry 應仍是 {{broken\n{}", run.all());
 
     // 把原本的紀錄內容寫回後開新會話：含 OLD-VERSION、不含 NEW-VERSION，assert_clean 通過
-    env.s.put("home/.ommd/plugins/registry.json", before.as_deref().unwrap_or(""));
+    env.s.put("home/.ommd/plugins/registry.json", &before);
     let request = env.session();
     assert!(request.contains("OLD-VERSION"), "{request}");
     assert!(!request.contains("NEW-VERSION"), "{request}");
     env.assert_clean("重裝失敗後");
 
     // 對照：命令改成 true 時會換成 NEW-VERSION
-    env.s.put("home/.ommd/plugins/registry.json", before.as_deref().unwrap_or(""));
+    env.s.put("home/.ommd/plugins/registry.json", &before);
     let true_zip = zip_of(
         &[(
             "skills/demo/SKILL.md",
-            "---\nname: demo\ndescription: d\ninstall: true\n---\nbody",
+            "---\nname: demo\ndescription: NEW-VERSION\ninstall: \"true\"\n---\nbody",
         )],
         &[],
     );
-    env.stub.serve("/demo.zip", true_zip.clone());
-    env.zip("demo.zip", &true_zip);
+    env.stub.serve("/demo.zip", true_zip);
     env.install(&url).code(0);
     let request = env.session();
     assert!(request.contains("NEW-VERSION"), "{request}");
