@@ -439,46 +439,15 @@ fn render_grid_detail_rows_wrapped_no_ellipsis() {
             line
         );
     }
+    let rows: Vec<&str> = out.lines().map(|l| l.trim_matches(|c| c == '║' || c == ' ')).collect();
     // 短名稱：名稱與數字同行
-    assert!(
-        out.lines().any(|l| l.contains("短名稱") && l.contains("100")),
-        "短名稱行：{out}"
-    );
-    // 數字行存在
-    assert!(out.contains("5000"), "長路徑數字行：{out}");
-    // 接回長路徑：從 UNIQUE-TAIL.md 所在行起至純數字行止，去框線與空白後相接
-    let mut parts = Vec::new();
-    let mut started = false;
-    for line in out.lines() {
-        let inner = line
-            .strip_prefix("║")
-            .and_then(|s| s.strip_suffix("║"))
-            .unwrap_or(line);
-        let trimmed = inner.trim();
-        if trimmed.contains("逐項明細") {
-            started = true;
-            continue;
-        }
-        if !started {
-            continue;
-        }
-        if trimmed.is_empty()
-            || trimmed.chars().all(|c| c.is_ascii_digit())
-            || trimmed.starts_with("╚")
-            || trimmed.starts_with("╠")
-            || trimmed.starts_with("•")
-        {
-            break;
-        }
-        parts.push(trimmed);
-    }
-    assert_eq!(
-        parts.concat(),
-        long_name,
-        "完整路徑應被保留：{} vs {}",
-        parts.concat(),
-        long_name
-    );
+    assert!(rows.iter().any(|l| l.starts_with("短名稱") && l.ends_with(" 100")), "{out}");
+    // 長名稱：接回各行是完整路徑，數字接在最後一行
+    let start = rows.iter().position(|l| l.contains("逐項明細")).unwrap() + 1;
+    let end = start + rows[start..].iter().position(|l| l.ends_with(" 5000")).unwrap();
+    assert!(end > start, "長路徑應換行：{out}");
+    let tail = rows[end].strip_suffix("5000").unwrap().trim_end();
+    assert_eq!([&rows[start..end], &[tail]].concat().concat(), long_name);
 }
 
 /// 長建議完整保留、換行、不出現省略號 `…`；把換行後的內容接回來，

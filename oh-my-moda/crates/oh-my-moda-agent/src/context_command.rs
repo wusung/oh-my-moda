@@ -249,25 +249,17 @@ fn category_row(c: &UsageCategory, window: u64) -> String {
     row(&content)
 }
 
-/// `/context all` 逐項明細：名稱顯示寬度 ≤ 38 欄為一行；超過則以 60 欄換行，
-/// 再輸出一行只有數字的行，避免 `pad_cell` 截斷長路徑。
+/// `/context all` 逐項明細：名稱過長時換行，token 數一律接在名稱的最後一行。
 fn detail_rows(out: &mut String, item: &AllItem) {
-    let name_w = console::measure_text_width(&item.name);
-    if name_w <= 38 {
-        let content = format!("  {} {:>7}", pad_cell(&item.name, 38), item.tokens);
-        let _ = writeln!(out, "{}", row(&content));
-        return;
-    }
     let mut wrapped = String::new();
-    push_wrapped(&mut wrapped, &item.name, "  ", 60);
-    for line in wrapped.lines() {
-        let _ = writeln!(out, "{}", row(line));
+    push_wrapped(&mut wrapped, &item.name, "", 50); // 60 欄扣掉縮排 2、間隔 1、數字 7
+    let mut lines: Vec<&str> = wrapped.lines().collect();
+    let last = lines.pop().unwrap_or_default();
+    for line in lines {
+        let _ = writeln!(out, "{}", row(&format!("  {line}")));
     }
-    let _ = writeln!(
-        out,
-        "{}",
-        row(&format!("  {} {:>7}", " ".repeat(38), item.tokens))
-    );
+    let name = pad_cell(last, console::measure_text_width(last).max(38));
+    let _ = writeln!(out, "{}", row(&format!("  {name} {:>7}", item.tokens)));
 }
 
 /// 彩色網格渲染。每一行顯示寬度固定 62 欄（GRID_WIDTH）。
