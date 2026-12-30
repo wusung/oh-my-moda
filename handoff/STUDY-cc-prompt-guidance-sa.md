@@ -202,3 +202,23 @@ REQ-237、REQ-241 先不再修改，三批都通過後才一次修訂。**swe �
 「建議實作順序」與「互相矛盾的項目」兩節依更正後的結果重寫。寫入文件的英文句子就是 swe 要用的文字，所以每句都要是完整、可以直接送給模型的句子。
 
 完成後 commit（只含自己的檔），在本單以 `###` 標題寫 commit hash 與各判定的列數，通知 lead，停下。第 3 批清單由 lead 審查第 2 批時給。REQ-237、REQ-241 不改，swe 不開工。
+
+### lead 更正：ommd 系統提示還有四段沒有查到（2026-12-30）
+
+由測試收到的實際請求確認，送給模型的系統提示不只 `core_system_prompt.rs`，還有下列檔案（都在 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/crates/oh-my-moda-agent/src/`）。先 Read 這四個檔，再做第 2 批：
+
+- `tool_usage_policy.rs`：`Tool usage policy (REQ-240)`，逐項要求用專用工具取代 bash
+- `git_pr_flow.rs`：`Git/PR flow (REQ-243)`，暫存、commit、push、PR 的流程，並禁止 force push
+- `environment_injection.rs`：`Environment (REQ-238)`
+- `code_conventions/prompt.rs`：`Code conventions (REQ-242)`
+
+因此更正以下各列（取代上一節的同名列）：
+
+| 列 | 更正 |
+|---|---|
+| P-05 | 改判「已有」，現況引用 `tool_usage_policy.rs`。不要再加一句相同的話 |
+| P-10 | 不刪除。「無 git／PR 流程規範」是錯的，現況引用 `git_pr_flow.rs`。建議改法是改寫這一段：每次都要先「suggest」執行 `git status`、檢視 diff、確認目標分支，會增加來回；改為把 `git status`、`git diff`、`git log` 放在同一次回應查完。保留禁止 force push |
+| T-bash-07～09 | 內容放進 `git_pr_flow.rs` 那一段，不在 bash 說明重複。判定仍是「採用」，在「建議改法」註明放置位置 |
+| P-04 | 查 `tool_usage_policy.rs` 是否適合放「互不相依的呼叫同一次送出」，註明放置位置 |
+
+「互相矛盾的項目」第 1 點：要移除的內部單號不只 `(REQ-237)`、`(REQ-241)`，還有 `(REQ-238)`、`(REQ-240)`、`(REQ-242)`、`(REQ-243)`，逐一列出檔案:行號。文件開頭的「ommd 提示文字位置」補上這四個檔。
