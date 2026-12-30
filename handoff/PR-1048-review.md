@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1048-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 8845b72d8c7f23f3f281c5513a689cc6fadddb16
+**Review：** PASS
+
+**備註：**
+- `agent.rs` 與 `tool/agent.rs` 各加一處 `.filter(|m| m.is_object())` 防禦（避免 `message` 欄位非物件時索引 panic），與 SA-171 核心無直接關係，但不改變既有行為，`--lib` 1450 項已通過，不列為缺陷。
+- 文件已補齊：`docs/usage.md` 新增 `-p` 輸出中的權限拒絕紀錄小節、`docs/notes/swe/SA-171.md` 新增筆記、`args/help.rs` NOTE 文字更新為 `permission_denials`/`permission_denied` 現況。
