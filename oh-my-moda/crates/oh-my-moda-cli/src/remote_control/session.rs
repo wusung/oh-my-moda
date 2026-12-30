@@ -3,6 +3,7 @@
 use super::approver::HostApprover;
 use super::host_tools::HostTools;
 use super::input::Input;
+use super::prompt_gate::{self, Gate};
 use super::{protocol, slash};
 use anyhow::{bail, Context, Result};
 use log::info;
@@ -115,7 +116,13 @@ async fn serve_messages(
         if input.is_empty() {
             continue;
         }
-        let result = if input.starts_with('/') {
+        let gate = gate(input, &agent, &session_id, lines, host).await;
+        if matches!(gate, Gate::Disconnected) {
+            return Ok(());
+        }
+        let result = if let Gate::Refused(message) = gate {
+            Ok(message)
+        } else if input.starts_with('/') {
             let reply = run_slash(&slash_handler, input).await;
             if reply.is_ok() && slash::starts_new_conversation(input) {
                 slot.clear();
@@ -159,6 +166,17 @@ async fn serve_messages(
         protocol::write_text(&mut *writer, &text).await.context("writing to client")?;
         protocol::write_end(&mut *writer, ok).await.context("writing to client")?;
     }
+}
+
+/// 一般訊息送出前執行 `UserPromptSubmit` hook（SA-346）；斜線命令不送到模型，不執行。
+/// 工具未開放時不看斷線，理由同 [`watch_turn`]。
+async fn gate(input: &str, agent: &Mutex<Agent>, session_id: &str, lines: &mut Lines, host: &Host) -> Gate {
+    if input.starts_with('/') {
+        return Gate::Passed;
+    }
+    let watch = host.session.as_deref().is_some_and(Session::allowed);
+    let closed = async { if watch { lines.closed().await } else { std::future::pending().await } };
+    prompt_gate::check(input, agent, session_id, closed).await
 }
 
 /// 一個回合如何結束。

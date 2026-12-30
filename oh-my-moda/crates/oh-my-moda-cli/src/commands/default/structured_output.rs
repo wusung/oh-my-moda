@@ -3,7 +3,8 @@
 
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::tool::structured_output::{AttemptsExhausted, StructuredOutputTool, StructuredResult};
-use oh_my_moda_cli::turn_interrupt::{run_print_turn, session_key};
+use oh_my_moda_cli::prompt_hook::{self, Checked};
+use oh_my_moda_cli::turn_interrupt::{run_print_turn, session_key, TurnInterruptConfig, TurnInterrupted};
 use serde_json::{json, Value};
 
 /// 與 Claude Code 逐字相同。
@@ -72,12 +73,44 @@ pub(super) async fn run_turns(
     structured: &StructuredOutput,
     reset_sink: impl Fn(&mut Agent),
 ) -> anyhow::Result<String> {
-    let turn = run_print_turn(agent, prompts, session_key(session)).await;
+    let session_id = session_key(session);
+    let prompts = match check_prompts(agent, prompts, &session_id).await? {
+        Ok(prompts) => prompts,
+        Err(refusal) => return Ok(refusal),
+    };
+    let turn = run_print_turn(agent, prompts, session_id.clone()).await;
     if !structured.needs_reminder(&turn) {
         return turn;
     }
     reset_sink(agent);
-    run_print_turn(agent, vec![ENFORCE.to_string()], session_key(session)).await
+    run_print_turn(agent, vec![ENFORCE.to_string()], session_id).await
+}
+
+/// 逐則執行 `UserPromptSubmit` hook（SA-346），回傳可以送出的訊息；全部被擋下時為 `Err`，內容是最後一則的說明。
+async fn check_prompts(agent: &Agent, prompts: Vec<String>, session_id: &str) -> anyhow::Result<Result<Vec<String>, String>> {
+    let Some(hooks) = agent.prompt_hooks(session_id.to_string()) else { return Ok(Ok(prompts)) };
+    let mut cfg = TurnInterruptConfig::for_session(session_id.to_string(), false);
+    cfg.print = true;
+    let show = |notice| prompt_hook::print_notice(notice, hooks.session_id()).into_iter().for_each(|event| agent.emit_event(event));
+    let (mut kept, mut contexts, mut refusal) = (Vec::new(), Vec::new(), String::new());
+    for prompt in &prompts {
+        match prompt_hook::check(&hooks, prompt, &cfg, &show).await {
+            Checked::Send(message) => {
+                kept.push(message.text);
+                contexts.extend(message.contexts);
+            }
+            Checked::Refused(refused) => {
+                agent.emit_event(prompt_hook::refused_event(&refused, hooks.session_id()));
+                refusal = refused.message;
+            }
+            Checked::Interrupted(source) => return Err(TurnInterrupted(source).into()),
+        }
+    }
+    if kept.is_empty() {
+        return Ok(Err(refusal));
+    }
+    agent.hold_prompt_contexts(contexts);
+    Ok(Ok(kept))
 }
 
 /// 不符 schema 的次數用完：印出 result 或錯誤（FR-019-06）。其他錯誤回傳 `false`，由呼叫端處理。

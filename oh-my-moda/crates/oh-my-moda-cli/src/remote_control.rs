@@ -16,6 +16,7 @@ mod client;
 mod host_tools;
 mod input;
 mod keepalive;
+mod prompt_gate;
 mod protocol;
 mod session;
 mod slash;
