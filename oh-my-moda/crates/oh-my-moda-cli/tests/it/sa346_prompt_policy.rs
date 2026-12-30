@@ -87,6 +87,7 @@ fn session_title_names_the_session() {
         (title("Two\nlines"), json!("Two lines")),
         (title(&max), json!(max)),
         (json!({}), Value::Null),
+        (title(" \n "), Value::Null), // 只有空白等於沒有設定
     ] {
         let (out, seen) = titles(&output);
         assert_eq!(seen, [Value::Null, expected], "{output}");
@@ -100,7 +101,7 @@ fn session_title_names_the_session() {
     assert!(out.stdout.contains("WHY"), "{}", out.stdout);
     assert_eq!(seen, [Value::Null, Value::Null]);
 
-    for (output, reason) in [(title(&"名".repeat(301)), "it is longer than 300 characters"), (title(" \n "), "it is empty")] {
+    for (output, reason) in [(title(&"名".repeat(301)), "it is longer than 300 characters"), (title("\u{7}"), "it is empty")] {
         let (out, seen) = titles(&output);
         assert!(out.stderr.contains(&format!("UserPromptSubmit hook sessionTitle ignored: {reason}")), "{}", out.stderr);
         assert_eq!(seen, [Value::Null, Value::Null]);
