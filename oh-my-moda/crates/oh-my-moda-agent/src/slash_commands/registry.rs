@@ -12,6 +12,8 @@ pub enum PrintKind {
     Compact,
     /// 在 `-p` 下在本機執行、不送模型（REQ-296 FR-296-02）。
     Local,
+    /// 在 `-p` 下在本機執行，但要等 MCP 登記之後（第 2 個 commit 才使用）。
+    LocalSession,
     /// 在 `-p` 下不可用：印「不可用」，不執行，也不送模型（REQ-296 FR-296-03）。
     Unavailable,
     /// 維持現況：由 `-p` 既有的個別攔截處理，沒有攔截的原文送模型。
@@ -32,7 +34,7 @@ const fn cmd(name: &'static str, print: PrintKind) -> SlashCommand {
 
 pub mod unsupported;
 
-use PrintKind::{Compact, ForegroundReview, Local, Unavailable, Unchanged};
+use PrintKind::{Compact, ForegroundReview, Local, LocalSession, Unavailable, Unchanged};
 
 /// 全部斜線指令，依字母序。
 pub const COMMANDS: &[SlashCommand] = &[
@@ -42,7 +44,7 @@ pub const COMMANDS: &[SlashCommand] = &[
     cmd("/code-review", ForegroundReview),
     cmd("/compact", Compact),
     cmd("/config", Unavailable),
-    cmd("/context", Unchanged),
+    cmd("/context", LocalSession),
     cmd("/copy", Unavailable),
     cmd("/cost", Local),
     cmd("/debug", Local),
@@ -52,7 +54,7 @@ pub const COMMANDS: &[SlashCommand] = &[
     cmd("/keybindings", Unavailable),
     cmd("/login", Unavailable),
     cmd("/logout", Unavailable),
-    cmd("/mcp", Unchanged),
+    cmd("/mcp", LocalSession),
     cmd("/model", Unavailable),
     cmd("/new", Local),
     cmd("/output-style", Local),

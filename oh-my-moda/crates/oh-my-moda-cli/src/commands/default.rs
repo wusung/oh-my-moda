@@ -1,7 +1,7 @@
 use crate::*;
 use crate::commands::background::note_worker_conversation;
 use oh_my_moda_agent::denials::Denials;
-use oh_my_moda_agent::slash_commands::registry;
+use oh_my_moda_agent::slash_commands::registry::{self, PrintKind};
 use oh_my_moda_agent::tool::{BashTool, Tool};
 use oh_my_moda_agent::tool::bash::{sandbox_status, tasks};
 use oh_my_moda_config::model_pricing::ModelPricing;
@@ -208,6 +208,16 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
         if let Some(initial) = &initial_prompt {
             prompt_text = format!("{initial}\n\n{prompt_text}");
         }
+        // REQ-296 第 2 批：`/context`、`/mcp` 在本機執行，不送模型（PrintKind::LocalSession）。
+        // 放在 model_name 檢查之前，使沒有設定模型時這兩個指令仍能完成。
+        // 已處理則印出結果並 exit(0)，不會回到此處。
+        handle_local_session_command(
+            &prompt_text,
+            output_format,
+            args.disable_slash_commands,
+            &print_agent,
+            &make_result,
+        );
         let model_name = match model_name {
             m if !m.is_empty() => m,
             _ => {
@@ -310,6 +320,49 @@ fn idle_or_exit(args: &Args) -> bool {
     }
     eprintln!("ommd: no prompt given and stdin is not a terminal; run ommd in a terminal for interactive mode, or use --print \"<prompt>\" for non-interactive output");
     std::process::exit(2);
+}
+
+/// REQ-296 第 2 批：`/context`、`/mcp` 在本機執行，不送模型（PrintKind::LocalSession）。
+/// 已處理則印出結果並 exit(0)，不會回到呼叫端；未處理則直接回傳。
+fn handle_local_session_command(
+    prompt_text: &str,
+    output_format: &str,
+    disable_slash_commands: bool,
+    print_agent: &Agent,
+    make_result: &impl Fn(bool, &str, &str) -> serde_json::Value,
+) {
+    if disable_slash_commands {
+        return;
+    }
+    let Some(command) = registry::from_prompt(prompt_text) else {
+        return;
+    };
+    if command.print != PrintKind::LocalSession {
+        return;
+    }
+    let text = match command.name {
+        "/context" => {
+            let all = prompt_text.split_whitespace().nth(1) == Some("all");
+            oh_my_moda_agent::context_command::agent_context_output(print_agent, all)
+        }
+        "/mcp" => oh_my_moda_agent::slash_commands::mcp::handle(print_agent),
+        _ => unreachable!(),
+    };
+    match output_format {
+        "json" | "stream-json" => {
+            let mut result = make_result(false, "success", &text);
+            result
+                .as_object_mut()
+                .unwrap()
+                .insert("local_command".to_string(), Value::String(command.name[1..].into()));
+            println!("{}", result);
+        }
+        _ => {
+            println!("{}", oh_my_moda_agent::terminal_text::for_stdout(&text));
+        }
+    }
+    let _ = std::io::stdout().flush();
+    std::process::exit(0);
 }
 
 /// D-101：`-p`/`--print`（含 stream-json）亦載入 `--plugin-dir`/`--plugin-url`
