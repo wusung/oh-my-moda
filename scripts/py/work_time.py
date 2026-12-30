@@ -43,7 +43,15 @@ def rows(path):
 
 
 def epoch(ts):
-    return datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+    """ISO 字串 → epoch；數字（goal 事件）→ 直接回傳；無法解析 → None。"""
+    if isinstance(ts, (int, float)):
+        return float(ts)
+    if isinstance(ts, str):
+        try:
+            return datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            return None
+    return None
 
 
 def claude_session(path):
@@ -126,14 +134,51 @@ def ommd_sessions(sessions, log, since):
         end = metas[i + 1][0] if i + 1 < len(metas) else time.time()
         r = dict(branch=branch, start=a, end=used, model_s=0.0, tool_s=0.0, calls=0, tools=0, out=0, models={ommd_model(p.stem)} - {""})
         msgs = p.with_name(p.stem + ".messages.jsonl")
-        for d in rows(msgs) if msgs.is_file() else ():
-            u = d.get("usage") or {}
-            if d.get("type") == "assistant":
-                r["calls"] += 1
-                r["model_s"] += (u.get("api_duration_ms") or 0) / 1000
-                r["out"] += u.get("output_tokens") or 0
-            r["tools"] += d.get("type") == "tool_result"
-        r["tool_s"] = max(0.0, overlap(spans, a, end) - r["model_s"])
+        if not msgs.is_file():
+            out.append(r)
+            continue
+        rows_list = list(rows(msgs))
+        has_ts = any(isinstance(d, dict) and "timestamp" in d for d in rows_list)
+        if not has_ts:
+            # 舊算法：api_duration_ms ＋ patrol.log overlap（舊紀錄無 timestamp）
+            for d in rows_list:
+                u = d.get("usage") or {}
+                if d.get("type") == "assistant":
+                    r["calls"] += 1
+                    r["model_s"] += (u.get("api_duration_ms") or 0) / 1000
+                    r["out"] += u.get("output_tokens") or 0
+                r["tools"] += d.get("type") == "tool_result"
+            r["tool_s"] = max(0.0, overlap(spans, a, end) - r["model_s"])
+            r["ts_method"] = "legacy"
+        else:
+            # 新算法：用 messages.jsonl 的 timestamp 相鄰間隔計算（D-334）
+            prev, seen = None, set()
+            for d in rows_list:
+                if not isinstance(d, dict):
+                    continue
+                t = epoch(d.get("timestamp"))
+                if t is None:
+                    continue  # goal 事件（數字 timestamp）等無法解析的行，不參與間隔
+                typ = d.get("type")
+                gap = max(0.0, t - prev) if prev else 0.0
+                if typ == "assistant":
+                    msg = d.get("message") or {}
+                    u = d.get("usage") or {}
+                    model = msg.get("model") or ""
+                    if model != "<synthetic>":
+                        r["models"].add(model)
+                        r["model_s"] += gap
+                    if msg.get("id") not in seen:   # 一次回覆拆成多行（thinking／text／tool_use），用量重複
+                        seen.add(msg.get("id"))
+                        r["calls"] += 1
+                        r["out"] += u.get("output_tokens") or 0
+                elif typ == "tool_result":
+                    r["tools"] += 1
+                    r["tool_s"] += gap
+                # user / injected / request_usage / compact_*：只更新 prev，不計入耗時
+                prev = t
+            r["tool_s"] = max(0.0, r["tool_s"])
+            r["ts_method"] = "timestamp"
         if r["calls"]:
             out.append(r)
     return out
@@ -157,12 +202,17 @@ def merge(agent, sess):
     out = {}
     for r in sess:
         o = out.setdefault(r["branch"], dict(agent=agent, task=r["branch"], start=r["start"], end=r["end"], sessions=0,
-                                             model_s=0.0, tool_s=0.0, calls=0, tools=0, out=0, models=set()))
+                                             model_s=0.0, tool_s=0.0, calls=0, tools=0, out=0, models=set(), ts_methods=set()))
         o["start"], o["end"] = min(o["start"], r["start"]), max(o["end"], r["end"])
         o["sessions"] += 1
         o["models"] |= r["models"]
+        o["ts_methods"].add(r.get("ts_method", "legacy"))
         for k in ("model_s", "tool_s", "calls", "tools", "out"):
             o[k] += r[k]
+    # 同一任務若混用兩種算法，ts_method 標示為 mixed
+    for o in out.values():
+        methods = o.pop("ts_methods")
+        o["ts_method"] = "mixed" if len(methods) > 1 else next(iter(methods), "legacy")
     return out
 
 
@@ -197,21 +247,24 @@ def med(xs):
 def report(a):
     data = [o for o in load().values() if o["start"] >= time.time() - a.days * 86400]
     models = sorted({o["model"] for o in data if o["agent"] == "ommd" and o["model"] not in ("", "mixed")})
-    print("| 模型 | agent | 任務數 | 已開 PR | 已合併 | 工作時間中位數（分） | 模型（分） | 工具與其他（分） | 每次模型呼叫（秒） | 每次工具（秒） |")
-    print("|---|---|---|---|---|---|---|---|---|---|")
+    print("| 算法 | 模型 | agent | 任務數 | 已開 PR | 已合併 | 工作時間中位數（分） | 模型（分） | 工具與其他（分） | 每次模型呼叫（秒） | 每次工具（秒） |")
+    print("|---|---|---|---|---|---|---|---|---|---|---|")
     for model in models:
-        for agent in ("ommd", "claude"):
-            g = [o for o in data if o["agent"] == agent and o["model"] == model]
-            done = [o for o in g if o.get("pr")]   # 還沒開 PR＝沒做完，不拿來比時間
-            calls, tools = sum(o["calls"] for o in done), sum(o["tools"] for o in done)
-            t = [med([o["model_s"] + o["tool_s"] for o in done]), med([o["model_s"] for o in done]), med([o["tool_s"] for o in done])]
-            cells = [f"{x / 60:.0f}" for x in t] if done else ["—"] * 3
-            cells += [f"{sum(o['model_s'] for o in done) / calls:.1f}" if calls else "—", f"{sum(o['tool_s'] for o in done) / tools:.1f}" if tools else "—"]
-            few = "（樣本不足）" if len(done) < MIN_N else ""
-            print(f"| {model} | {agent} | {len(g)}{few} | {len(done)} | {sum(o.get('pr_state') == 'MERGED' for o in done)} | " + " | ".join(cells) + " |")
+        for method in ("timestamp", "legacy"):
+            for agent in ("ommd", "claude"):
+                g = [o for o in data if o["agent"] == agent and o["model"] == model and o.get("ts_method") == method]
+                if not g:
+                    continue
+                done = [o for o in g if o.get("pr")]
+                calls, tools = sum(o["calls"] for o in done), sum(o["tools"] for o in done)
+                t = [med([o["model_s"] + o["tool_s"] for o in done]), med([o["model_s"] for o in done]), med([o["tool_s"] for o in done])]
+                cells = [f"{x / 60:.0f}" for x in t] if done else ["—"] * 3
+                cells += [f"{sum(o['model_s'] for o in done) / calls:.1f}" if calls else "—", f"{sum(o['tool_s'] for o in done) / tools:.1f}" if tools else "—"]
+                few = "（樣本不足）" if len(done) < MIN_N else ""
+                print(f"| {method} | {model} | {agent} | {len(g)}{few} | {len(done)} | {sum(o.get('pr_state') == 'MERGED' for o in done)} | " + " | ".join(cells) + " |")
     if a.list:
         for o in sorted(data, key=lambda x: x["start"]):
-            print(f"{o['agent']}\t{o['task']}\t{o['model']}\t模型 {o['model_s'] / 60:.0f} 分\t工具與其他 {o['tool_s'] / 60:.0f} 分\t呼叫 {o['calls']}\t工具 {o['tools']}\tPR {o.get('pr') or '—'} {o.get('pr_state') or ''}")
+            print(f"{o['agent']}\t{o['task']}\t{o['model']}\t{o.get('ts_method','legacy')}\t模型 {o['model_s'] / 60:.0f} 分\t工具與其他 {o['tool_s'] / 60:.0f} 分\t呼叫 {o['calls']}\t工具 {o['tools']}\tPR {o.get('pr') or '—'} {o.get('pr_state') or ''}")
     return f"OK {len(data)}"
 
 
