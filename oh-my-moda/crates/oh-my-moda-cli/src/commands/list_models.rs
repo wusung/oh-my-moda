@@ -75,9 +75,8 @@ pub(crate) async fn run(settings: &oh_my_moda_config::settings::Settings) {
             any_ok = true;
         }
         for full in &list {
-            let name = full.strip_prefix(&format!("{id}/")).unwrap_or(full);
             if settings.model_allowed(full) {
-                println!("{}", oh_my_moda_agent::terminal_text::for_stdout(name));
+                println!("{}", oh_my_moda_agent::terminal_text::for_stdout(full));
             }
         }
     }

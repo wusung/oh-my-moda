@@ -176,7 +176,7 @@ fn respond(
             "stop_reason": stop, "usage": {"input_tokens": 1, "output_tokens": 1}}) };
         (status, body)
     };
-    log.lock().unwrap().push((line, reply.clone()));
+    log.lock().unwrap().push((line, body));
     let reply = reply.to_string();
     let _ = write!(
         stream,

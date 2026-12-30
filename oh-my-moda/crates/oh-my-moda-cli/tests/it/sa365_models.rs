@@ -68,9 +68,17 @@ fn list_models_lists_moda_and_custom_providers() {
     );
     let out = env.run(&["--list-models"], &[], "");
     assert_eq!(out.code, Some(0), "{}", out.all);
-    // 兩邊同名的 m1 各一行（moda 的 m1、acme 的 m1 → 印 m1）。
-    let m1_count = out.all.lines().filter(|l| l.trim() == "m1").count();
-    assert!(m1_count >= 2, "m1 應出現至少兩次：{:?}", out.all.lines().collect::<Vec<_>>());
+    // moda 的 m1 印 m1、acme 的 m1 印完整的 acme/m1。
+    assert!(
+        out.all.lines().any(|l| l.trim() == "m1"),
+        "moda 應列出 m1：{}",
+        out.all
+    );
+    assert!(
+        out.all.lines().any(|l| l.trim() == "acme/m1"),
+        "acme 應列出完整的 acme/m1：{}",
+        out.all
+    );
 
     // acme 回 500 → moda 仍列出、stderr 有 acme、結束碼 0。
     let env = Env::start_with_models(pong, |_| models_json(500, &[]), json!({}));
