@@ -95,6 +95,11 @@ impl ListSubagentsTool {
     pub fn new(subagent_manager: Arc<SubagentManager>) -> Self {
         Self { subagent_manager }
     }
+
+    /// 供 `AgenticLoop::carried` 讀取子代理註冊表（lead 裁決 9）。
+    pub(crate) fn subagent_manager(&self) -> &Arc<SubagentManager> {
+        &self.subagent_manager
+    }
 }
 
 #[async_trait]
