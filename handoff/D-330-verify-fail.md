@@ -306,3 +306,14 @@ lead 前幾輪審查也沒有發現。下列三個檔案的檔尾都要加 `#[cf
 核准的 commit：`727516764bd970fb7d4cfc0d99516566418202f4`。`oh-my-moda-config --lib` 1211 項與 `d330_` 1 項已在 GitHub 核對通過，與 main 沒有衝突，module_lint OK。「暫緩合併」已由 lead 解除。
 
 執行 `bash /tmp/lead-330/open_pr.sh`，貼出最後一行 `TASKPR` 的輸出，再執行 `herdr tab list` 與 `ls -l /home/ubuntu/Workspace/oh-my-moda/handoff/D-330-merge-platform.md`。PR 說明已寫好，不要另外寫。第 2 個以後的 commit 合入後另行派工，現在不做。
+
+## 重驗：PR #1031 review agent FAIL（head 727516764bd970fb7d4cfc0d99516566418202f4）
+**來源：** 任務分支 `D-330-swe-20262686` 的 PR #1031 review agent FAIL（head 727516764bd970fb7d4cfc0d99516566418202f4），PR https://github.com/wusung/oh-my-moda/pull/1031
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> D-330｜實作缺陷｜AC-41 規定 `--model acme/m1#high`（acme 已定義）須報錯且 acme 收到 0 個請求；但 `oh-my-moda/crates/oh-my-moda-config/src/settings/provider.rs:37-94` `resolve_provider` 不檢查 `#`，會解析為供應商 `acme`、模型 `m1#high` 並送出請求；同樣，`oh-my-moda/crates/oh-my-moda-config/src/settings/provider/parse.rs:1477-1480` `models.<key>` 含 `#` 僅警告略過該條目、供應商仍可用，未「時報錯」（FR-323-07、AC-41）。
+
+**建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-330` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

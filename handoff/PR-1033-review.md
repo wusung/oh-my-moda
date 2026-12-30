@@ -19,3 +19,18 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-1033-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 261c678dd20da264af43d9f916cce27865b91a9f
+**Review：** FAIL
+
+段一設計（SA-365-1b-lead.md §4）尚未完整交付：`client.rs` 與完整整合測試（測試 5～10、12～15、18）屬 commit B，仍「還沒做」（SA-365-verify-fail.md §B）；合併單已標「暫緩合併」，本 PR 僅含模型清單整合測試，不足以代表 segment 一完成。
+
+- SA-365｜實作缺陷｜events.rs:190 `chunk.get("error")` 會把 `"error": null` 當錯誤：輸入每片段帶 `"error": null` → 輸出 error 事件並回傳，該片段的內容與工具片段被丟棄；應改為 `chunk.get("error").filter(|e| !e.is_null())`（SA-365-verify-fail.md A-1；oh-my-moda/crates/oh-my-moda-model/src/chat_completions/events.rs:190）。
+- SA-365｜實作缺陷｜events.rs:223-224 `delta` 為 null 時仍取 delta 而忽略同層 `message`：輸入 `{"choices":[{"index":0,"delta":null,"message":{"content":"hi"}}]}` → 輸出漏掉 "hi" 文字；應僅在 delta 為物件時使用，否則回退 `message`（SA-365-verify-fail.md A-2；events.rs:223-224）。
+- SA-365｜需求待釐清｜segment 一的 `client.rs`（ChatCompletionsModel、規則 6～14）與對應整合測試尚未納入此 PR；design §4 將 client.rs 列為 commit 4，merge-platform 的「暫緩合併」條尚未解除。
+
+**備註：**
+- AC 數字已符合：events 單元測試現有 20 項（AC-1 20 通過 0 失敗），quick_test.py run 52681841739 48 通過 0 失敗（AC-2），module_lint 無違規（checks.md），故不以「測試會失敗」列為 FAIL（CI 已顯示 PASS）。
+- events/tests.rs 仍有可修正的測試層問題，建議併入修正 commit：6 處 `last(chunk(...))` 雙重包裝（t3、t4、t5、t8；A-3）、t6 應用 `crate::error::fallback_status_of` 而非 `from_event`（A-5）、t7 與 b_error_code_529_and_502_with_invalid_type 重複（A-6）、應補 3 項新測試（A-7）；修正後測試數會變動，AC-1「20 項」需與 lead 對齊。
+- Commit 訊息宣稱「修正工具累積測試 double-wrap 問題」，但 events/tests.rs 仍含雙重包裝呼叫，建議修正 commit 時確實完成或調整訊息。
+- 與現有行為無衝突：僅新增 crates/oh-my-moda-model/src/chat_completions/ 與 lib.rs 註冊，anthropic.rs 僅把 `mod sse;` 放寬為 `pub(crate) mod sse;`，符合設計單 §4 segment 一允許範圍；未改 scripts／hooks、未見憑證、無巢狀重複目錄與備份檔（checks.md）。
