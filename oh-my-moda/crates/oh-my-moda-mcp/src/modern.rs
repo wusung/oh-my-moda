@@ -89,8 +89,7 @@ pub(crate) async fn adopt_modern(
         conn.listen_for_tool_changes().await;
     }
 
-    Ok((conn, init_result(&discover)))
-}
+    (conn, init_result(&discover))}
 
 #[cfg(test)]
 mod tests;

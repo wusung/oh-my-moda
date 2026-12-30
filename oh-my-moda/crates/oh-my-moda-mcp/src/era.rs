@@ -180,8 +180,17 @@ fn parse_supported(value: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// 判斷 stdio 伺服器時代並完成握手，回傳（連線、initialize 結果形狀的 `Value`）。
-///   再送一次 `server/discover`；結果是新版就採用，否則回報原本錯誤。
+/// 判斷 stdio 伺服器時代並完成握手，回傳（連線、initialize 結果形狀的 Value）。
+///
+/// 第 2 批邏輯（AC-1/AC-2/AC-8）：
+/// - 已知為舊版 → 直接送 initialize（不探測，AC-7）。
+/// - 已知為新版 → 探測用全部剩餘時間；否則較短上限。
+/// - 送 server/discover（帶 params._meta 三欄）：
+///   - 決策為 Modern → 採用新版（adopt_modern）。
+///   - 決策為 Incompatible → 報錯，不送 initialize（AC-6b）。
+///   - 決策為 Legacy → 送 initialize；失敗時重新啟動並清快取（AC-5、AC-7）。
+/// - 探測逾時（舊版 server 不回應，AC-4）或 initialize 被新版拒絕時，同一條連線
+///   再送一次 server/discover；結果是新版就採用，否則回報原本錯誤。
 pub async fn detect_stdio(
     name: &str,
     server: &McpServer,
@@ -214,8 +223,12 @@ pub async fn detect_stdio(
         return direct_legacy(name, server, sink, timeouts.startup, remaining(deadline), &key).await;
     }
 
-    match probe.as_ref().map_or(Decision::Legacy, decide) {
-        Decision::Modern => return Ok(adopt_modern(conn, probe, &key, &EraTable::instance()).await),
+    let decision = probe.as_ref().map_or(Decision::Legacy, decide);
+    match decision {
+        Decision::Modern => {
+            let reply = probe.unwrap();
+            return Ok(adopt_modern(conn, reply, &key, &EraTable::instance()).await);
+        }
         Decision::Incompatible(versions) => bail!(
             "MCP server '{}' does not support any protocol version ommd supports (ommd: {:?}, server: {:?})",
             name,
@@ -245,7 +258,7 @@ pub async fn detect_stdio(
             .await;
         if again.as_ref().is_ok_and(|r| decide(r) == Decision::Modern) {
             let reply = again.unwrap();
-            return adopt_modern(conn, reply, &key, &EraTable::instance());
+            return Ok(adopt_modern(conn, reply, &key, &EraTable::instance()).await);
         }
     }
 

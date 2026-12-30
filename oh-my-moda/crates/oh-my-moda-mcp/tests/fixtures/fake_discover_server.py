@@ -21,9 +21,10 @@ argv[1] mode:
   "discover_slow_start" - sleeps 1s at startup; first request must be initialize else exit (A.4 legacy slow start)
   "discover_slow_new"   - sleeps 2.5s at startup; initialize returns -32601, server/discover returns 2026-07-28 (A.4 modern slow start)
   "discover_slow_new_second" - like discover_slow_new, but sleeps 2.5s only on 2nd spawn (AC-7 cached Modern full startup time)
-  "discover_listen"     - server/discover -> {"tools": {"listChanged": true}}; on subscriptions/listen -> notifications/subscriptions/acknowledged, then on first tools/call -> notifications/tools/list_changed with subscriptionId; tools/list adds "extra"
+  "discover_listen"     - server/discover -> {\"tools\": {\"listChanged\": true}}; on subscriptions/listen -> notifications/subscriptions/acknowledged, then on first tools/call -> notifications/tools/list_changed with subscriptionId; tools/list adds \"extra\"
+  "discover_listen_false" - server/discover -> {\"tools\": {\"listChanged\": false}}; no subscriptions/listen
   "discover_listen_error" - server/discover -> listChanged: true; on subscriptions/listen -> -32601
-  "discover_listen_closed" - server/discover -> listChanged: true, resultType: "complete"; on subscriptions/listen -> resultType: "complete"
+  "discover_listen_closed" - server/discover -> listChanged: true, resultType: \"complete\"; on subscriptions/listen -> resultType: \"complete\"
   "discover_no_meta"    - requests without params._meta (except server/discover) get -32602 (AC-2)
   "hang_init_by_spawn"  - by cross-process spawn count: 1st normal, 2nd never answers initialize, 3rd normal (cache clear)
 FAKE_MCP_SPAWN_LOG env: one line per process start.
@@ -41,12 +42,12 @@ MODE = sys.argv[1] if len(sys.argv) > 1 else "discover_ok_old"
 log = os.environ.get("FAKE_MCP_SPAWN_LOG")
 if log:
     with open(log, "a") as f:
-        f.write("spawn\n")
+        f.write("spawn\\n")
 line_log = os.environ.get("FAKE_MCP_LINE_LOG")
 pid_file = os.environ.get("FAKE_MCP_PID_FILE")
 if pid_file:
     with open(pid_file, "a") as f:
-        f.write(str(os.getpid()) + "\n")
+        f.write(str(os.getpid()) + "\\n")
 stderr_log = os.environ.get("FAKE_MCP_STDERR_LOG")
 spawn_count_file = os.environ.get("FAKE_MCP_SPAWN_COUNT_FILE")
 
@@ -56,14 +57,14 @@ discover_slow_start_first = True
 call_count = 0
 
 def send(obj):
-    sys.stdout.write(json.dumps(obj) + "\n")
+    sys.stdout.write(json.dumps(obj) + "\\n")
     sys.stdout.flush()
 
 def write_stderr(text):
     if stderr_log:
         with open(stderr_log, "a") as f:
-            f.write(text + "\n")
-    sys.stderr.write(text + "\n")
+            f.write(text + "\\n")
+    sys.stderr.write(text + "\\n")
     sys.stderr.flush()
 
 def next_spawn_count():
@@ -106,7 +107,7 @@ for line in sys.stdin:
         continue
     if line_log:
         with open(line_log, "a") as f:
-            f.write(line + "\n")
+            f.write(line + "\\n")
     msg = json.loads(line)
     method = msg.get("method")
     mid = msg.get("id")
@@ -192,6 +193,10 @@ for line in sys.stdin:
                         "inputRequests": [{"name": "extra", "prompt": "please provide more"}],
                     },
                 })
+            elif MODE == "discover_listen" and call_count == 1:
+                # First tools/call: send notifications/tools/list_changed
+                send({"jsonrpc": "2.0", "method": "notifications/tools/list_changed", "params": {"subscriptionId": mid}})
+                send({"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": text}], "isError": False}})
             else:
                 send({"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": text}], "isError": False}})
         else:
@@ -205,7 +210,7 @@ for line in sys.stdin:
 
         if MODE == "discover_ok_old":
             send({"jsonrpc": "2.0", "id": mid, "result": {"supportedVersions": ["2025-06-18"]}})
-        elif MODE in ("discover_ok_new", "discover_new_input_required", "discover_slow_new", "discover_slow_new_second", "discover_listen", "discover_listen_error", "discover_listen_closed", "discover_no_meta"):
+        elif MODE in ("discover_ok_new", "discover_new_input_required", "discover_slow_new", "discover_slow_new_second", "discover_listen_false", "discover_no_meta"):
             send({
                 "jsonrpc": "2.0",
                 "id": mid,
@@ -213,6 +218,18 @@ for line in sys.stdin:
                     "resultType": "complete",
                     "supportedVersions": ["2026-07-28"],
                     "capabilities": {"tools": {}},
+                    "instructions": "INSTRUCTIONS-D307",
+                    "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "discover-fake-new", "version": "1"}},
+                },
+            })
+        elif MODE == "discover_listen":
+            send({
+                "jsonrpc": "2.0",
+                "id": mid,
+                "result": {
+                    "resultType": "complete",
+                    "supportedVersions": ["2026-07-28"],
+                    "capabilities": {"tools": {"listChanged": true}},
                     "instructions": "INSTRUCTIONS-D307",
                     "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "discover-fake-new", "version": "1"}},
                 },
@@ -259,7 +276,9 @@ for line in sys.stdin:
 
     if method == "subscriptions/listen":
         if MODE == "discover_listen":
-            send({"jsonrpc": "2.0", "id": mid, "result": {"subscriptions/listen": "acknowledged"}})
+            # First subscriptions/listen -> acknowledgment notification; also record subscription id
+            send({"jsonrpc": "2.0", "method": "notifications/subscriptions/acknowledged", "params": {"subscriptionId": mid}})
+            discover_late_pending_id = mid
         elif MODE == "discover_listen_error":
             send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "Method not found"}})
         elif MODE == "discover_listen_closed":
