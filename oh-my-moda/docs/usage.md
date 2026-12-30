@@ -329,16 +329,3 @@ v0.11.0 起，ommd 專有的 `fs` 工具已移除，主會話與子代理都不�
 **這不是安全邊界。** 需要隔離時，請使用 Bash 沙箱（見上方「Bash 沙箱」一節）。
 
 **注意：** 在不信任的目錄不要用 `-p`。repo 的 `.git/config` 可以設定 `core.fsmonitor`、`diff.<名稱>.textconv`、`filter.<名稱>.clean` 等外部程式，`git status`、`diff`、`log -p`、`show`、`grep`、`blame` 都可能執行它，而且不會詢問。
-
-## Bash 背景命令完成通知（v0.12.0 起，尚未出版）
-
-Bash 命令使用 `run_in_background: true` 移入背景後，ommd 會在命令結束時自動通知模型，無須反覆讀輸出檔或 `sleep` 等待。
-
-- 啟動時立即回傳 `task_id` 與 `output_file`；命令結束後，模型會在下一個請求收到 `<task-notification>`，內含 `task-id`、`output-file`、`status`（`completed`／`failed`／`killed`）與 `summary`。
-- 正常結束（exit code 0）：`status` 為 `completed`，`summary` 結尾為 `completed (exit code 0)`。
-- 非零結束碼：`status` 為 `failed`，`summary` 結尾為 `failed with exit code n`。
-- 被訊號終止：`status` 為 `failed`，`summary` 為 `was terminated by a signal`。
-- 被停止（`Stopped`）：`status` 為 `killed`，`summary` 使用停止原因的說明文字。
-- 互動會話閒置時，通知自成一個回合送給模型；`-p` 模式只在回合進行中通知，回答印出後不再額外送請求。
-- 使用者自行停止（`/tasks`）、`/clear` 後脫離的任務，不會自動喚醒閒置會話，通知會在下一則使用者訊息時一併送給模型。
-- 子代理啟動的背景任務不會通知給主對話。

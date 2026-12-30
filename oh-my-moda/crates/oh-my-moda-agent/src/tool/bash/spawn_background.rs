@@ -86,7 +86,7 @@ pub(crate) async fn spawn_background(
     Ok(json!({
         "task_id": task_id,
         "output_file": output_file.to_string_lossy(),
-        "message": "Background command started. Read output file for progress; you are notified when it finishes.",
+        "message": format!("Background command started. Its output is written to {}. You are notified when it finishes, so do not poll the file or sleep to wait for it.", output_file.to_string_lossy()),
     }))
 }
 

@@ -37,9 +37,6 @@ impl AgenticLoop {
         self.compact_turn_start(&mut messages, &prompt).await?;
         self.start_user_turn(&mut messages, prompt.clone()).await?;
 
-        // SA-191：將到期/停止的背景任務訊息以 user 訊息注入下一次模型請求（lead 督導 A）。
-        self.push_background_notices(&mut messages);
-
         // REQ-196: turn limit (--max-turns > OMMD_MAX_ITERATIONS > mode default)
         // plus no-progress detection via LoopGuard.
         let mut guard = LoopGuard::new(self.max_turns);
@@ -54,6 +51,7 @@ impl AgenticLoop {
             if guard.limit_reached(turn) {
                 return Err(self.stop_at_turn_limit(&mut messages, &mut turn_fallback, &guard, turn).await);
             }
+            self.push_background_notices(&mut messages);
             let (generation, notice) = self.request_generation(&mut messages, self.tool_events_visible(), &mut turn_fallback).await?;
             if !generation.text.is_empty() {
                 callback(generation.text.clone()).await;

@@ -279,7 +279,6 @@ impl AgenticLoop {
             if guard.limit_reached(turn) {
                 return Err(self.stop_at_turn_limit(&mut messages, &mut turn_fallback, &guard, turn).await);
             }
-            // SA-191：將到期/停止的背景任務訊息以 user 訊息注入下一次模型請求（lead 督導 A）。
             self.push_background_notices(&mut messages);
             let spinner = self.render_tool_events && !self.suppress_spinner;
             let (generation, notice) = self.request_generation(&mut messages, spinner, &mut turn_fallback).await?;

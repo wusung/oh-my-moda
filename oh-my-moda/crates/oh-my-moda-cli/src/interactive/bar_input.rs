@@ -5,7 +5,8 @@
 //! Ctrl+O 顯示壓縮摘要全文（REQ-310）。
 
 use super::auto_recap::{self, AutoRecap, FocusEvent};
-use super::{background_review::pending, network_consent, usage_view};
+use super::background_review::{pending, ready};
+use super::{network_consent, usage_view};
 use crate::commands::usage::Window;
 use oh_my_moda_agent::code_review::background::BackgroundReviews;
 use oh_my_moda_agent::Agent;
@@ -190,7 +191,7 @@ impl Waiter<'_> {
                 return Read::Unused;
             }
             self.asking.show();
-            if self.reviews.has_ready() {
+            if ready(self.reviews) {
                 stdin_gate::push_pending(&self.editor.to_bytes());
                 return Read::Wake;
             }

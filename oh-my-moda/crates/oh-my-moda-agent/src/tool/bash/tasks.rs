@@ -17,9 +17,9 @@ use uuid::Uuid;
 use libc;
 use tokio::runtime::Handle;
 
-pub mod notice;
-pub use notice::{has_finished_main, notification_text, running_main, take_finished};
-pub(crate) use notice::background_notice_messages;
+mod notice;
+pub(crate) use notice::take_for_model;
+pub use notice::{detach_main, running_main, take_main, wakes_main, Finished};
 
 /// 等待 `Starter::Main` 的所有背景任務結束或到期（供 CLI `-p` 路徑用，由 `finish` 呼叫）。
 /// 不設上限：每個任務到期由 `monitor_child` 處理，這裡等到沒有 `Main` 的 `Running`／`Stopping`
@@ -49,14 +49,14 @@ pub(crate) const OUTPUT_LIMIT_BYTES: u64 = 1 << 30;
 
 /// 啟動者：主對話或子代理。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Starter {
+pub(crate) enum Starter {
     Main,
     Subagent(Uuid),
 }
 
 /// 任務狀態。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Status {
+pub(crate) enum Status {
     Running,
     /// 已送停止訊號，等待行程結束後確定為 Stopped（lead 督導 A-1）。
     Stopping,
@@ -66,7 +66,7 @@ pub enum Status {
 
 /// 停止原因（lead 督導 A-5：不以字串比對判斷訊息內容）。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum StopReason {
+pub(crate) enum StopReason {
     /// 到達背景時限（lead 裁決 6 原文）。
     Timeout,
     /// 輸出超過 1 GiB 上限。
@@ -105,7 +105,7 @@ impl StopReason {
 
 /// 註冊表的一筆。
 #[derive(Debug, Clone)]
-pub struct Entry {
+pub(crate) struct Entry {
     pub task_id: String,
     /// 命令所在行程群組 id（spawn 時取得，停止時送訊號用）。
     pub pgid: u32,
@@ -120,9 +120,9 @@ pub struct Entry {
     pub output_file: PathBuf,
     pub cwd: PathBuf,
     pub starter: Starter,
-    /// 是否已將到期/停止訊息注入模型請求（避免重複）。
+    /// 結束後已通知過（避免重複）。
     pub notified: bool,
-    /// 對話已切換，此項目只顯示不送模型（D-124）。
+    /// 啟動後對話已切換：結束時只顯示，不送給模型（D-124）。
     pub detached: bool,
 }
 
@@ -269,25 +269,6 @@ pub(crate) fn mark_stopping(task_id: &str, reason: StopReason) {
     if let Some(e) = tasks.iter_mut().find(|e| e.task_id == task_id && matches!(e.status, Status::Running)) {
         e.status = Status::Stopping;
         e.stop_reason = Some(reason);
-    }
-}
-
-/// 標記任務已通知到期/停止訊息（loop_.rs 用，避免重複注入）。
-pub(crate) fn mark_notified(task_id: &str) {
-    let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(e) = tasks.iter_mut().find(|e| e.task_id == task_id) {
-        e.notified = true;
-    }
-}
-
-/// 把主對話（Starter::Main）的所有項目標為已脫離。脫離的項目不送模型，
-/// 僅在畫面摘要顯示（lead 裁導 A-3、D-124）。
-pub fn detach_main() {
-    let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
-    for e in tasks.iter_mut() {
-        if e.starter == Starter::Main {
-            e.detached = true;
-        }
     }
 }
 

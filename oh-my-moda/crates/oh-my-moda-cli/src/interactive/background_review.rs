@@ -9,29 +9,32 @@ use oh_my_moda_agent::code_review::background::BackgroundReviews;
 use oh_my_moda_agent::slash_commands::SlashCommandHandler;
 use oh_my_moda_agent::terminal_text::for_stdout;
 use oh_my_moda_agent::Agent;
-use oh_my_moda_agent::tool::bash::tasks::{has_finished_main, notification_text, running_main, take_finished, Starter};
+use oh_my_moda_agent::tool::bash::tasks;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
+
+/// 附在先前對話的結果之後。
+const EARLIER: &str = " (from a previous conversation; not added to this one)";
 
 /// 結束等待的原因。
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Wake {
     /// stdin 可讀（或沒有需要等的審查）：照常讀行。
     Input,
-    /// 有審查完成。
+    /// 有審查完成或背景命令結束。
     Review,
     /// 終端已放得下固定底部區。
     Space,
 }
 
-/// 背景命令或審查是否有可喚醒的項目（lead 裁導 B-5）。
+/// 有審查完成，或有背景命令結束而要喚醒閒置的對話。
 pub(crate) fn ready(reviews: &BackgroundReviews) -> bool {
-    reviews.has_ready() || has_finished_main()
+    reviews.has_ready() || tasks::wakes_main()
 }
 
-/// 背景命令或審查是否有正在執行的項目（lead 裁導 B-5）。
+/// 有審查或背景命令還在執行。
 pub(crate) fn pending(reviews: &BackgroundReviews) -> bool {
-    reviews.is_running() || running_main()
+    reviews.is_running() || tasks::running_main()
 }
 
 /// 交付所有已完成的審查：顯示結果並各觸發一次主模型回應。
@@ -46,7 +49,7 @@ pub(crate) async fn deliver(
             print!("\r\x1b[2K"); // 蓋掉等待中的提示列
         }
         // D-124：前一段對話開始的審查只顯示給使用者，不送進目前對話。
-        let origin = if note.detached { " (from a previous conversation; not added to this one)" } else { "" };
+        let origin = if note.detached { EARLIER } else { "" };
         println!("{}{origin}\n{}", for_stdout(&note.headline()), for_stdout(note.body()));
         if note.detached {
             continue;
@@ -55,29 +58,27 @@ pub(crate) async fn deliver(
         super::handle_input_line(&note.to_prompt(), Submission::new(Origin::Background, Vec::new()), handler, agent, active_session, recap, &mut model_error).await;
     }
 
-    // B-6：交付主對話的背景命令完成通知。只有有可喚醒項目時才取出。
-    if !has_finished_main() {
+    deliver_commands(handler, agent, active_session, recap).await;
+}
+
+/// 顯示已結束的背景命令，並把通知合成一個回合送給主模型（REQ-191 FR-191-13）。
+async fn deliver_commands(handler: &SlashCommandHandler, agent: &Arc<Mutex<Agent>>, active_session: Option<Uuid>, recap: &mut AutoRecap) {
+    if !tasks::wakes_main() {
         return;
     }
-    let finished = take_finished(Starter::Main);
     let mut prompts = Vec::new();
-    for entry in finished {
-        let text = notification_text(&entry);
-        if entry.detached {
-            // 已脫離的只顯示摘要，不送模型。
-            println!("{}", for_stdout(&text));
-            continue;
+    for command in tasks::take_main() {
+        if oh_my_moda_cli::render::interactive() {
+            print!("\r\x1b[2K"); // 蓋掉等待中的提示列
         }
-        println!("{}", for_stdout(&text));
-        prompts.push(text);
+        let origin = if command.prompt.is_none() { EARLIER } else { "" };
+        println!("{}{origin}", for_stdout(&command.summary));
+        prompts.extend(command.prompt);
     }
-    if prompts.is_empty() {
-        return;
+    if !prompts.is_empty() {
+        let sub = Submission::new(Origin::Background, Vec::new());
+        super::handle_input_line(&prompts.join("\n"), sub, handler, agent, active_session, recap, &mut false).await;
     }
-    // 多則通知以換行接成一個 prompt，走一次回合。
-    let combined = prompts.join("\n");
-    let mut model_error = false;
-    super::handle_input_line(&combined, Vec::new(), handler, agent, active_session, recap, &mut model_error).await;
 }
 
 /// 有審查執行中時，等到 stdin 可讀或審查完成；沒有審查時立即返回。

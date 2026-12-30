@@ -1,114 +1,94 @@
-//! 背景任務完成通知（SA-191；lead 裁導 A）。
+//! 背景命令結束的通知（REQ-191 FR-191-13）。
 //!
-//! 在主對話下一次模型請求前，把已結束／已停止的背景任務以
-//! `<task-notification>` 注入使用者訊息，並記入會話紀錄。
+//! 每個命令只通知一次：取出與標記在同一次取得鎖之內完成。
 
-use super::{Entry, Starter, Status, StopReason};
-use crate::history::HistoryEntry;
-use oh_my_moda_model::traits::Generation;
+use super::{Entry, Starter, Status, StopReason, BACKGROUND_TASKS};
 
-use super::BACKGROUND_TASKS;
+/// 主對話的一筆背景命令已結束。
+pub struct Finished {
+    /// 顯示在畫面上的一行。
+    pub summary: String,
+    /// 送給模型的通知；命令屬於先前的對話時為 `None`。
+    pub prompt: Option<String>,
+}
 
-/// 在同一次取得鎖之內，取出啟動器為 `starter`、狀態為 `Exited`／`Stopped`、
-/// 且 `notified == false` 的項目，並標為已通知（避免重複注入）。
-/// 不可先 `list()` 再逐筆 `mark_notified`。
-pub fn take_finished(starter: Starter) -> Vec<Entry> {
+/// `starter` 啟動的命令已結束而且還沒通知。因離開或子代理結束而停止的不通知。
+fn due(entry: &Entry, starter: &Starter) -> bool {
+    entry.starter == *starter
+        && !entry.notified
+        && matches!(entry.status, Status::Exited | Status::Stopped)
+        && !matches!(entry.stop_reason, Some(StopReason::Leave | StopReason::SubagentEnd))
+}
+
+fn take(wanted: impl Fn(&Entry) -> bool) -> Vec<Entry> {
     let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
-    let mut finished = Vec::new();
-    for e in tasks.iter_mut() {
-        if e.starter == starter
-            && !e.notified
-            && matches!(e.status, Status::Exited | Status::Stopped)
-        {
-            e.notified = true;
-            finished.push(e.clone());
-        }
-    }
-    finished
-}
-
-/// 主對話是否有可喚醒的已完成背景任務。
-/// 排除 `User`、`Leave` 停止原因，以及已脫離（detached）的項目。
-pub fn has_finished_main() -> bool {
-    let tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
-    tasks.iter().any(|e| {
-        e.starter == Starter::Main
-            && !e.notified
-            && !e.detached
-            && matches!(e.status, Status::Exited | Status::Stopped)
-            && !matches!(
-                e.stop_reason,
-                Some(StopReason::User) | Some(StopReason::Leave)
-            )
+    let due = tasks.iter_mut().filter(|e| wanted(e));
+    due.map(|e| {
+        e.notified = true;
+        e.clone()
     })
+    .collect()
 }
 
-/// 主對話是否有 `Running`／`Stopping` 的背景任務。
+/// 取出要附在 `starter` 下一次請求的通知。先前對話的命令留給 [`take_main`] 顯示。
+pub(crate) fn take_for_model(starter: &Starter) -> Vec<String> {
+    take(|e| due(e, starter) && !e.detached).iter().map(prompt).collect()
+}
+
+/// 取出主對話所有已結束的命令，包括先前對話的。
+pub fn take_main() -> Vec<Finished> {
+    let finished = take(|e| due(e, &Starter::Main));
+    finished.iter().map(|e| Finished { summary: summary(e, &describe(e)), prompt: (!e.detached).then(|| prompt(e)) }).collect()
+}
+
+/// 有結束的命令需要喚醒閒置的主對話。使用者自己停止的不喚醒，等下一次請求時一起送。
+pub fn wakes_main() -> bool {
+    let tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
+    tasks.iter().any(|e| due(e, &Starter::Main) && e.stop_reason != Some(StopReason::User))
+}
+
+/// 主對話有背景命令還在執行。
 pub fn running_main() -> bool {
     let tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
-    tasks
-        .iter()
-        .any(|e| e.starter == Starter::Main && matches!(e.status, Status::Running | Status::Stopping))
+    tasks.iter().any(|e| e.starter == Starter::Main && matches!(e.status, Status::Running | Status::Stopping))
 }
 
-/// 為單一已完成的背景任務建構 `<task-notification>` 文字。
-/// 描述沒有時用命令第一行；把換行換成空白，`<`、`>`、`&` 轉義。
-pub fn notification_text(entry: &Entry) -> String {
-    let desc = entry.description.as_deref().unwrap_or_else(|| {
-        entry.command.lines().next().unwrap_or("")
-    });
-    let desc = desc
-        .replace(['\n', '\r'], " ")
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;");
+/// 切換對話：現有的命令之後只顯示結果，不送給模型。
+pub fn detach_main() {
+    let mut tasks = BACKGROUND_TASKS.lock().unwrap_or_else(|e| e.into_inner());
+    tasks.iter_mut().filter(|e| e.starter == Starter::Main).for_each(|e| e.detached = true);
+}
 
-    let (status, summary) = match entry.status {
-        Status::Exited => match entry.exit_code {
-            Some(0) => (
-                "completed",
-                format!("Background command \"{desc}\" completed (exit code 0)"),
-            ),
-            Some(n) => (
-                "failed",
-                format!("Background command \"{desc}\" failed with exit code {n}"),
-            ),
-            None => (
-                "failed",
-                format!("Background command \"{desc}\" was terminated by a signal"),
-            ),
-        },
-        Status::Stopped => (
-            "killed",
-            entry
-                .stop_reason
-                .as_ref()
-                .map(|r| r.message(&desc))
-                .unwrap_or_else(|| format!("Background command \"{desc}\" was stopped")),
-        ),
-        _ => unreachable!("take_finished 只回傳 Exited／Stopped"),
+/// 描述；沒有時用命令第一行。一律一行。
+fn describe(entry: &Entry) -> String {
+    let text = entry.description.as_deref().unwrap_or_else(|| entry.command.lines().next().unwrap_or(""));
+    text.replace(['\n', '\r'], " ")
+}
+
+fn summary(entry: &Entry, desc: &str) -> String {
+    match (&entry.status, &entry.stop_reason, entry.exit_code) {
+        (Status::Stopped, Some(reason), _) => reason.message(desc),
+        (Status::Stopped, None, _) => format!("Background command \"{desc}\" was stopped"),
+        (_, _, Some(0)) => format!("Background command \"{desc}\" completed (exit code 0)"),
+        (_, _, Some(code)) => format!("Background command \"{desc}\" failed with exit code {code}"),
+        (_, _, None) => format!("Background command \"{desc}\" was terminated by a signal"),
+    }
+}
+
+/// 送給模型的通知。描述由模型撰寫：跳脫標籤字元，避免冒充標籤；跳脫 `@`，避免被當成檔案引用而附上內容。
+fn prompt(entry: &Entry) -> String {
+    let desc = describe(entry).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('@', "&#64;");
+    let status = match (&entry.status, entry.exit_code) {
+        (Status::Stopped, _) => "killed",
+        (_, Some(0)) => "completed",
+        _ => "failed",
     };
-
     format!(
-        "<task-notification>\n<task-id>{}</task-id>\n<output-file>{}</output-file>\n<status>{}</status>\n<summary>{}</summary>\n</task-notification>",
+        "<task-notification>\n<task-id>{}</task-id>\n<output-file>{}</output-file>\n<status>{status}</status>\n<summary>{}</summary>\n</task-notification>",
         entry.task_id,
         entry.output_file.display(),
-        status,
-        summary
+        summary(entry, &desc),
     )
-}
-
-/// 產生主對話的背景任務通知 `Generation` 列表（不含已脫離項目）。
-pub(crate) fn background_notice_messages() -> Vec<Generation> {
-    let finished = take_finished(Starter::Main);
-    finished
-        .into_iter()
-        .filter(|e| !e.detached)
-        .map(|e| {
-            let text = notification_text(&e);
-            HistoryEntry::Injected { text }.to_generation()
-        })
-        .collect()
 }
 
 #[cfg(test)]
