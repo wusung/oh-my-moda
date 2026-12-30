@@ -110,3 +110,36 @@ PR #1031 只含**第 1 個 commit 的範圍**（定義、檢查、設定層）�
 **建議修正點**：在原分支修正、commit 後以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/quick_test.py test <crate> [--lib] <測試名>` 在 GitHub 跑相關測試到 QUICK PASS（本機不跑 cargo，全套由 CI 跑），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open D-330` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+### lead 審查 `e2799cc76`：架構正確，要修下列各點（2026-12-30）
+
+已改對：`layer` 參數還原、專案層移除、依 id 整筆套用的順序、`url_check`、`resolve_provider`、`limit` 檢查、型別合併、刪除 `project_limits`。以下由讀程式得知，路徑在 `/home/ubuntu/Workspace/oh-my-moda-wt/D-330-swe-20262686/oh-my-moda/crates/oh-my-moda-config/src/settings/`。
+
+**A. 必須修正**
+
+1. **停用的供應商完全沒有記錄（最嚴重）。** `from_file.rs` 的 `from_obj` 把 `providers_disabled` 一併刪掉了，只取 `providers` 與 `notices`。所以各層的 `providers_disabled` 永遠是空的，`acme` 無效時會退回 moda。補回 `let providers_disabled = providers_parse.disabled;` 與 `Settings { …, providers_disabled, … }`。測試 5、7 會因此失敗。
+2. **每一份沒有 `providers` 的設定檔都會跳警告。** `parse_providers_section(None)` 會走到「必須是 JSON 物件」。改成：`None` → 三個空集合、沒有 notice；`Some` 而不是物件 → 才寫 notice。補單元測試：`None` 沒有 notice，`Some([])` 恰好一則。另在 `provider_tests.rs` 補一項：沒有 `providers` 的設定檔沒有任何含 `providers` 的警告。
+3. **`layer_merge.rs` 的 `overlay!` 清單又加回 `providers: "providers"`。** 它會先把整段換成 managed 的內容，使用者層獨有的供應商與 `moda.apiKey` 都會消失，後面的逐 id 取代就沒有作用。刪除這一行。補測試：managed 只定義 `acme`、file 層有 `beta` 與 `moda.apiKey` → 三個都在。
+4. **`provider/layers.rs` 的 `keep_default`：** 沒有字串型別的 `apiKey` 時，現在留下 `"providers": {}`。要**移除整個 `providers` 鍵**，否則來源紀錄會以為這一層有設定；`providers` 不是物件時也一樣移除。`moda` 的物件直接用 `serde_json::json!` 建立，不需要 `from_value(...).expect(...)`。
+5. **managed 的 `notices` 沒有顯示**（修法 D 已寫）。找到讀取 managed 設定的地方加上，每則一次。
+6. **`moda.apiKey` 型別錯誤時**只略過該鍵並寫 notice，不要讓整筆 `moda` 變成錯誤。
+
+**B. 訊息**
+
+- `parse_input`：陣列項不是字串時，訊息被改成「必須是陣列」，還原為 `capabilities.input[{i}] 必須是字串`。
+- 下列路徑少了供應商 id：`parse_models` 的 `providers.{key}：模型名稱…` 與 `providers.{key}.models.{model_key}：不認得的鍵…`，要改為 `providers.<id>.models.<模型>`。
+- `parse_limit` 的第一個參數改名 `provider_id`；停用原因外層已加 `providers.<id>：`，內層不要再重複 id。
+
+**C. 測試**
+
+- `t2` 沒有涵蓋最高層是 `custom` 而 `local` 層定義 `evil`；補上。
+- `t4` 的「警告不含設定值」用 `sk` 判斷，太短，改用不會出現在其他文字的假值（例 `FAKE-KEY-330`）。另補模型層以外的重複檢查：同一則警告恰好一次。
+- `t8` 的 file 層要走 `merge_candidates` 產生，才會有來源紀錄；現在用 `from_obj` 直接建立，`provider_key` 應該是空的，測試不會成立。
+- **端到端測試沒有改。** `oh-my-moda-cli/tests/it/d330_providers.rs` 仍只呼叫函式庫。照本檔「測試」一節最後一段，改為真正啟動 `ommd`（可用 `d217_support` 的 `Sandbox` 與 `Stub`）。現有內容與單元測試重複的刪除，不重複的移到單元測試。
+
+**D. 規則**
+
+- **不可在本機跑 `cargo test`。** 畫面顯示你正在執行 `cargo test -p oh-my-moda-config --lib`，請停止；一律用 `quick_test.py`。
+- commit 之前要先通過 `quick_test.py check`。`e2799cc76` 的測試編譯不過（`4294967296` 超出 `i32`），表示 commit 前沒有檢查。
+
+**步驟：** 改完 A～C → `quick_test.py check oh-my-moda-config`、`quick_test.py check oh-my-moda-cli` 都成功且沒有新警告 → module_lint OK → commit → 依序 `quick_test.py test oh-my-moda-config --lib`、`quick_test.py test oh-my-moda-cli d330_` → 貼 hash、run 編號與輸出，逐點寫出 A 的 1～6 改在哪一行，沒做的照實寫。然後停下，不執行 `task_pr.py`。
