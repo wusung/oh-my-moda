@@ -1,5 +1,6 @@
 use crate::child_registry;
 use crate::events::McpEventSink;
+use crate::modern::{check_result_type, with_meta};
 use crate::reader::{self, Pending, Reply};
 use crate::stderr_tail::StderrTail;
 use anyhow::{anyhow, bail, Result};
@@ -40,6 +41,8 @@ pub(crate) struct StdioConnection {
     stderr: StderrTail,
     /// Replaces expanded `${VAR}` values in text the server sent (REQ-299).
     redactor: Redactor,
+    /// 已協商為新版 MCP 2026-07-28：所有請求都帶 `_meta` 三欄（D-307 第 2 批，AC-2）。
+    modern: bool,
     reader: JoinHandle<()>,
 }
 
@@ -106,6 +109,7 @@ impl StdioConnection {
             tools_changed,
             stderr,
             redactor: expanded.redactor().clone(),
+            modern: false,
             reader,
         })
     }
@@ -118,6 +122,16 @@ impl StdioConnection {
             Value::Object(map) => map.values_mut().for_each(|v| self.redact_value(v)),
             _ => {}
         }
+    }
+
+    /// 標記這條連線為新版 MCP 2026-07-28，之後所有請求都帶 `_meta` 三欄（AC-2）。
+    pub(crate) fn set_modern(&mut self) {
+        self.modern = true;
+    }
+
+    /// 這條連線是否已協商為新版 MCP 2026-07-28。
+    pub(crate) fn is_modern(&self) -> bool {
+        self.modern
     }
 
     pub(crate) fn is_closed(&self) -> bool {
@@ -138,7 +152,13 @@ impl StdioConnection {
         timeout_var: &str,
     ) -> Result<Value> {
         match self.request_raw(method, params, timeout, timeout_var).await? {
-            Ok(result) => Ok(result),
+            Ok(result) => {
+                // 新版連線：結果若要求額外輸入（input_required）→ 回 AC-8 錯誤，不當成成功（AC-8）。
+                if self.modern {
+                    check_result_type(&result)?;
+                }
+                Ok(result)
+            }
             Err(rpc_error) => Err(self.rpc_error(method, &rpc_error)),
         }
     }
@@ -156,6 +176,12 @@ impl StdioConnection {
             bail!("MCP server '{}' is not running (its process exited earlier); cannot send '{}'", self.server, method);
         }
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        // 新版連線：所有請求都帶 `_meta` 三欄（AC-2）。
+        let params = if self.modern {
+            with_meta(params)
+        } else {
+            params
+        };
         let msg = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
         let outcome = tokio::time::timeout(timeout, self.exchange(id, &msg)).await;
         self.pending.lock().unwrap().waiters.remove(&id);
@@ -222,7 +248,7 @@ impl StdioConnection {
         rx.await.map_err(|_| stdout_closed())
     }
 
-    fn rpc_error(&self, method: &str, err: &Value) -> anyhow::Error {
+    pub(crate) fn rpc_error(&self, method: &str, err: &Value) -> anyhow::Error {
         let message = err.get("message").and_then(Value::as_str).unwrap_or("unknown error");
         let message = self.redactor.redact(message);
         let code = err.get("code").map(Value::to_string).unwrap_or_else(|| "?".into());

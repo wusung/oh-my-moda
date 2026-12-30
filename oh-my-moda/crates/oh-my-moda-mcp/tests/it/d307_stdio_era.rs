@@ -494,3 +494,67 @@ async fn no_lingering_processes() {
         }
     }
 }
+
+/// AC-1（新版 server）：stub 對 `server/discover` 回 `DiscoverResult`，`supportedVersions` 含
+/// `2026-07-28`。預期：第一行是 `server/discover`；全程沒有 `initialize` 與
+/// `notifications/initialized`；`tools/list`、`tools/call` 成功。
+#[tokio::test]
+async fn ac1_new_server_discover_first_no_initialize() {
+    let name = "ac1-new";
+    let dir = tempfile::tempdir().unwrap();
+    let pool = pool(name, "discover_ok_new", &dir, 10_000, false, false);
+    let client = pool.client(name).await.unwrap();
+    let tools = client.list_tools().await.unwrap();
+    let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
+    assert_eq!(names, vec!["echo"]);
+    let res = client.call_tool("echo", json!({"text": "hi"})).await.unwrap();
+    assert_eq!(res["content"][0]["text"], json!("hi"));
+    let methods = all_methods(&dir);
+    assert_eq!(
+        &methods[..2],
+        ["server/discover", "tools/list"],
+        "first must probe server/discover, then tools/list, got {:?}",
+        &methods[..2]
+    );
+    assert!(!methods.iter().any(|m| m == "initialize"), "no initialize");
+    assert!(
+        !methods.iter().any(|m| m == "notifications/initialized"),
+        "no notifications/initialized"
+    );
+}
+
+/// AC-2（每個請求的 `_meta`）：同 AC-1。預期：每個請求（含 `server/discover`）的
+/// `params._meta` 都有三個欄位；呼叫端原有的 `_meta` 欄位保留。
+#[tokio::test]
+async fn ac2_meta_every_request() {
+    let name = "ac2-meta";
+    let dir = tempfile::tempdir().unwrap();
+    let pool = pool(name, "discover_ok_new", &dir, 10_000, false, false);
+    let client = pool.client(name).await.unwrap();
+    let _ = client.list_tools().await.unwrap();
+    let reqs = request_lines(&dir);
+    assert!(!reqs.is_empty());
+    for r in &reqs {
+        assert!(r.has_meta, "every request must carry _meta three fields, got {:?}", r.method);
+    }
+}
+
+/// AC-8（`resultType: "input_required"`）：該次呼叫回錯誤「server requires additional input,
+/// omod does not yet support」，不當成成功，也不重試；連線仍可用於下一次呼叫。
+#[tokio::test]
+async fn ac8_input_required_errors_and_connection_still_usable() {
+    let name = "ac8-input";
+    let dir = tempfile::tempdir().unwrap();
+    let pool = pool(name, "discover_new_input_required", &dir, 10_000, false, false);
+    let client = pool.client(name).await.unwrap();
+    let err = client.call_tool("echo", json!({"text": "x"})).await.err().expect("must error");
+    let msg = format!("{:#}", err);
+    assert!(
+        msg.contains("server requires additional input, omod does not yet support"),
+        "unexpected: {msg}"
+    );
+    // 連線仍可用於下一次呼叫（與較早版本伺服器相同的初始錯誤後，連線不斷線）。
+    let err2 = client.call_tool("echo", json!({"text": "y"})).await.err().expect("must error again");
+    let msg2 = format!("{:#}", err2);
+    assert!(msg2.contains("server requires additional input"), "unexpected: {msg2}");
+}

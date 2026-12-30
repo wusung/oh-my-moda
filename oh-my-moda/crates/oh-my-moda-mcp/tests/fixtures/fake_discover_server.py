@@ -166,7 +166,17 @@ for line in sys.stdin:
         args = (msg.get("params") or {}).get("arguments") or {}
         text = args.get("text", "")
         if name == "echo":
-            send({"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": text}], "isError": False}})
+            if MODE == "discover_new_input_required":
+                send({
+                    "jsonrpc": "2.0",
+                    "id": mid,
+                    "result": {
+                        "resultType": "input_required",
+                        "inputRequests": [{"name": "extra", "prompt": "please provide more"}],
+                    },
+                })
+            else:
+                send({"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": text}], "isError": False}})
         else:
             send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": "unknown tool"}})
         continue
@@ -215,6 +225,8 @@ for line in sys.stdin:
                           "data": {"supported": []}},
             })
         elif MODE == "discover_ok_new":
+            send({"jsonrpc": "2.0", "id": mid, "result": {"supportedVersions": ["2026-07-28"]}})
+        elif MODE == "discover_new_input_required":
             send({"jsonrpc": "2.0", "id": mid, "result": {"supportedVersions": ["2026-07-28"]}})
         elif MODE == "hang_all":
             pass  # never answer server/discover either

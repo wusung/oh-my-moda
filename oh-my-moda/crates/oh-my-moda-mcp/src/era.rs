@@ -14,6 +14,7 @@
 use crate::client::{CLIENT_NAME, PROTOCOL_VERSION};
 use crate::connection::StdioConnection;
 use crate::events::McpEventSink;
+use crate::modern::{complete_modern_probe, slow_start_fallback, with_meta};
 use crate::timeouts::McpTimeouts;
 use anyhow::{bail, Result};
 use oh_my_moda_config::mcp::{McpServer, McpServerEntry};
@@ -201,42 +202,35 @@ pub async fn detect_stdio(
         return direct_legacy(name, server, sink, timeouts.startup, remaining(deadline), &key).await;
     }
 
-    // 新連線：先送 `server/discover` 探測（第 1 批不帶新版 `_meta` 三欄）。
+    // 新連線：先送 `server/discover` 探測（帶新版 `_meta` 三欄，AC-2）。
     let conn = spawn_stdio(name, server, sink.clone())?;
     let probe_timeout = probe_timeout(remaining(deadline));
     let reply = conn
-        .request_raw("server/discover", json!({}), probe_timeout, "MCP_TIMEOUT")
+        .request_raw("server/discover", with_meta(json!({})), probe_timeout, "MCP_TIMEOUT")
         .await;
 
-    // A.4：連線在探測期間結束行程 → 重新啟動一次直接送 initialize。
+    // 探測逾時或傳輸錯誤：可能是啟動慢的新版 server，進入 slow_start_fallback。
+    let reply = match reply {
+        Ok(reply) => reply,
+        Err(_) => {
+            return slow_start_fallback(name, server, sink, timeouts, deadline, &key, &EraTable::instance()).await;
+        }
+    };
+    // A.4：連線在探測期間結束行程 → 重新啟動一次直接送 legacy initialize。
     if conn.is_closed() {
         conn.shutdown().await;
         return direct_legacy(name, server, sink, timeouts.startup, remaining(deadline), &key).await;
     }
 
-    let decision = match &reply {
-        Ok(reply) => decide(reply),
-        Err(_) => Decision::Legacy,
-    };
-
-    match decision {
-        Decision::Modern | Decision::Legacy => {
-            match handshake_legacy(name, &conn, timeouts.startup, remaining(deadline)).await {
-                Ok(init) => {
-                    EraTable::instance().set(key, ServerEra::Legacy);
-                    return Ok((conn, init));
-                }
-                Err(e) => {
-                    // initialize 失敗：連線若已結束，重新啟動一次直接送 initialize；
-                    // 第二次失敗才報錯（AC-5、A.4）。重新啟動前先 shutdown() 舊連線。
-                    if conn.is_closed() {
-                        conn.shutdown().await;
-                        return direct_legacy(name, server, sink, timeouts.startup, remaining(deadline), &key).await;
-                    }
-                    EraTable::instance().clear(&key);
-                    return Err(e);
-                }
-            }
+    match decide(&reply) {
+        Decision::Modern => {
+            let (conn, init) = complete_modern_probe(conn, &reply, &key, &EraTable::instance()).await?;
+            return Ok((conn, init));
+        }
+        Decision::Legacy => {
+            let init = handshake_legacy(name, &conn, timeouts.startup, remaining(deadline)).await?;
+            EraTable::instance().set(key, ServerEra::Legacy);
+            return Ok((conn, init));
         }
         Decision::Incompatible(versions) => {
             bail!(
@@ -250,7 +244,7 @@ pub async fn detect_stdio(
 }
 
 /// 直接送舊版握手（不探測），失敗時清快取。用於 AC-7 已知舊版與 A.4 重新啟動。
-async fn direct_legacy(
+pub(crate) async fn direct_legacy(
     name: &str,
     server: &McpServer,
     sink: Option<McpEventSink>,
@@ -275,7 +269,7 @@ async fn direct_legacy(
 /// 舊版握手：`initialize`（2025-06-18）→ `notifications/initialized`。
 /// 實際等待受 `remaining` 限制（總時間不超過 `MCP_TIMEOUT`，A.3），但逾時訊息
 /// 顯示使用者設定的 `startup`（`MCP_TIMEOUT`）並含 server 名稱。
-async fn handshake_legacy(
+pub(crate) async fn handshake_legacy(
     name: &str,
     conn: &StdioConnection,
     startup: Duration,
@@ -316,7 +310,7 @@ async fn handshake_legacy(
 }
 
 /// spawn 一個 stdio 連線。
-fn spawn_stdio(
+pub(crate) fn spawn_stdio(
     name: &str,
     server: &McpServer,
     sink: Option<McpEventSink>,

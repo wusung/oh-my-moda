@@ -15,6 +15,7 @@ mod connection;
 mod era;
 mod events;
 mod http;
+mod modern;
 mod outcome;
 mod paging;
 mod pool;
