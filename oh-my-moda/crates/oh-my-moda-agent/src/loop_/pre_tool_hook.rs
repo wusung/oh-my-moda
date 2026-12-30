@@ -76,6 +76,11 @@ impl HookGate {
         !self.ask.reason.is_empty() && msg == self.ask.reason
     }
 
+    #[cfg(test)]
+    pub(super) fn asking(reason: &str) -> Self {
+        Self { vote: HookVote::Ask, ask: HookAsk { reason: reason.into(), source: "[settings]".into() }, loss: None }
+    }
+
     /// `ask` 的處理（FR-004-08）：沒有使用者或核准工具能回答時，以 hook 的理由拒絕。
     /// `answerable` 是 `prompt_answer::decide_interactive()` 的結果。
     pub(super) fn ask_permission(&self, settings: &Settings, prompts: PermissionPrompts, answerable: bool) -> ToolPermission {

@@ -488,7 +488,7 @@ impl Agent {
                 return;
             }
             let mut event = event;
-            if let Some(msg) = event.get_mut("message") {
+            if let Some(msg) = event.get_mut("message").filter(|m| m.is_object()) {
                 msg["parent_tool_use_id"] = serde_json::json!(parent);
             }
             event["parent_tool_use_id"] = serde_json::json!(parent);

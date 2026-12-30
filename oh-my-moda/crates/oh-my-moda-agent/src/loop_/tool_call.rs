@@ -14,7 +14,6 @@ use oh_my_moda_config::permission::HookVote;
 use oh_my_moda_config::settings::PermissionPrompts;
 use oh_my_moda_model::traits::ToolCall;
 use serde_json::{json, Value};
-use std::io::IsTerminal;
 
 impl AgenticLoop {
     /// Process a single tool call, handling permissions, hooks, and execution.
@@ -56,17 +55,10 @@ impl AgenticLoop {
         let permission = self.registered_target_gate(&call.name, &call.args, target.as_ref(), &prepared.hook).await.with_loss(approved.as_ref());
         // REQ-047：有本機核准者時，閘門的放行與詢問都改由它決定；拒絕不變。
         let local = if matches!(permission, ToolPermission::Deny(_)) { None } else { self.ask_local_approver(call, arguments, &permission).await };
-        // `permission` 會被 match 移走，拒絕來源需先算好。
-        let deny_source = match &permission {
-            ToolPermission::Deny(msg) => {
-                if prepared.hook.is_hook_reason(msg) { Some(Source::Hook) } else { Some(Source::Gate) }
-            }
-            _ => None,
-        };
-        let prompt_deny_source = self.answer_source(&permission, local.is_some());
+        let source = self.denial_source(&permission, &prepared.hook, local.is_some()); // `permission` 會被 match 移走
         let answer = match permission {
             ToolPermission::Deny(msg) => {
-                return Ok(self.refuse(tool_call, deny_source.unwrap(), &format!("denied: {msg}"), msg, guard, tool_results, show_denial));
+                return Ok(self.refuse(tool_call, source, &format!("denied: {msg}"), msg, guard, tool_results, show_denial));
             }
             _ if local.is_some() => local.unwrap_or_else(|| prompt_answer::PromptAnswer::Deny(String::new())),
             ToolPermission::NeedsPrompt(reason, _) if approved.as_ref().is_some_and(|l| l.always_ask) => self.answer_always_ask(call, arguments, &reason).await?,
@@ -78,14 +70,13 @@ impl AgenticLoop {
             ToolPermission::NeedsPrompt(reason, offers) => self.answer_prompt(call, arguments, &reason, offers).await?,
             ToolPermission::HookAsk(ask) => self.answer_hook_ask(call, arguments, &ask).await?,
             ToolPermission::Allow => prompt_answer::PromptAnswer::Allow(None),
-            ToolPermission::ClassifierFailed(msg) => {
-                if let Some(denied_msg) =
-                    self.classifier_failed_denied(call, arguments, &msg, guard, tool_results, render_tool_events).await?
-                {
-                    return Ok((denied_msg, true));
+            ToolPermission::ClassifierFailed(msg) => match self.classifier_failed_denied(call, arguments, &msg, guard, tool_results, render_tool_events).await? {
+                Some(msg) => {
+                    self.report_denial(source, tool_call, &msg); // 用模型原本的參數，不是 hook 改寫後的
+                    return Ok((msg, true));
                 }
-                prompt_answer::PromptAnswer::Allow(None)
-            }
+                None => prompt_answer::PromptAnswer::Allow(None),
+            },
         };
         // REQ-043：`updated` 是 prompt tool 的 updatedInput；不重跑 hook。
         let updated = match answer {
@@ -95,7 +86,7 @@ impl AgenticLoop {
                 updated
             }
             prompt_answer::PromptAnswer::Deny(msg) => {
-                return Ok(self.refuse(tool_call, prompt_deny_source, &msg.clone(), msg, guard, tool_results, show_denial));
+                return Ok(self.refuse(tool_call, source, &msg.clone(), msg, guard, tool_results, show_denial));
             }
         };
         let merged_args = merge_args::merge_global_args(updated.as_ref().unwrap_or(&call.args), arguments);
@@ -206,7 +197,7 @@ impl AgenticLoop {
     /// 互動時強制詢問使用者；使用者拒絕、非 TTY 或 stdin 關閉時回傳拒絕訊息（Some），供呼叫端
     /// 作為 tool_result 回傳給模型；使用者核准時回傳 None，呼叫端繼續執行該工具。
     pub(super) async fn classifier_failed_denied(
-        &mut self,
+        &self,
         tool_call: &ToolCall,
         arguments: Option<&Value>,
         msg: &str,
@@ -227,12 +218,6 @@ impl AgenticLoop {
             crate::tool_render::render_refusal(&denied_msg, true);
         }
         tool_results.push(denied_msg.clone());
-        let source = if self.local_approver.is_some() || std::io::stdin().is_terminal() {
-            Source::User
-        } else {
-            Source::Default
-        };
-        self.report_denial(source, tool_call, &denied_msg);
         Ok(Some(denied_msg))
     }
 }

@@ -2,10 +2,12 @@
 //!
 //! `report_denial` 將拒絕記入 `session_rules.denials` 並透過 `event_sink`
 //! 送出 `permission_denied` 事件；兩件事互不依賴。
-//! `answer_source` 從權限判定與本機核准狀態推斷 `decision_reason_type` 的來源分類。
+//! `denial_source` 決定 `decision_reason_type`。
 
+use super::pre_tool_hook::HookGate;
 use super::{AgenticLoop, ToolPermission};
 use crate::denials::Source;
+use oh_my_moda_config::settings::{PermissionPrompts, PermissionsSettings};
 use oh_my_moda_model::traits::ToolCall;
 use serde_json::json;
 use std::io::IsTerminal;
@@ -29,20 +31,24 @@ impl AgenticLoop {
         }));
     }
 
-    /// 從權限判定與本機核准狀態推斷拒絕來源。
-    /// 有本機核准者或有人能回答 → `User`；否則 `HookAsk` → `Hook`，其他 → `Default`。
-    pub(super) fn answer_source(&self, permission: &ToolPermission, local: bool) -> Source {
-        if local {
-            return Source::User;
-        }
-        let answerable = super::prompt_answer::decide_interactive(&self.settings, std::io::stdin().is_terminal());
-        if answerable {
-            return Source::User;
-        }
-        match permission {
-            ToolPermission::HookAsk(_) => Source::Hook,
-            _ => Source::Default,
-        }
+    /// 這次判定若以拒絕收場，來源是什麼。`local`：由本機核准者決定。
+    pub(super) fn denial_source(&self, permission: &ToolPermission, hook: &HookGate, local: bool) -> Source {
+        classify(permission, hook, &self.settings.permissions, local, std::io::stdin().is_terminal())
+    }
+}
+
+fn classify(permission: &ToolPermission, hook: &HookGate, perms: &PermissionsSettings, local: bool, tty: bool) -> Source {
+    // 與 `answer_always_ask_with` 的判斷順序一致。
+    let answerable = perms.prompts != PermissionPrompts::Deny && if perms.headless { perms.prompt_tool.is_some() } else { tty };
+    match permission {
+        ToolPermission::Deny(msg) if hook.is_hook_reason(msg) => Source::Hook,
+        ToolPermission::Deny(_) => Source::Gate,
+        _ if local => Source::User,
+        ToolPermission::ClassifierFailed(_) if tty => Source::User, // 這種詢問不看 `prompts`
+        ToolPermission::ClassifierFailed(_) => Source::Default,
+        _ if answerable => Source::User,
+        ToolPermission::HookAsk(_) => Source::Hook,
+        _ => Source::Default,
     }
 }
 
